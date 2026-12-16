@@ -1,6 +1,7 @@
 module
 public import CertiFFI.Generic.Card.LessThanBit.Body
 public import IsaWitness.Release.Export.SvebRetArm
+public import CertiFFI.Generic.Card.LessThanBit.Progress
 /-!
 # CertiFFI.Generic.Card.LessThanBit
 
@@ -46,7 +47,9 @@ OPEN (not claimed, D1772.2): hypotheses of `card`:
   (route: `ExcCallOk.callOk_gcsPop`, IsaWitness main 90dc4cc3f, gives `ws = []` under PartTakenQ
   at an ExcCtx call site; not yet wired),
   (e) `userP` at the first cycle (part of `h0`).
-* `hProg`: progress at each body PC under the oracle `Q` (D2, surge; the first `CardProgress`
+* `hProg`: DISCHARGED in `card_quiet` by `Progress.progress` (surge's D2f) with
+  `Q := QuietPend`; `hq0`/`hkeep` (QuietPend at entry, kept by user cycles) stay OPEN as
+  environment facts. Formerly: progress at each body PC under the oracle `Q` (D2, surge; the first `CardProgress`
   QuietReq/ProgressAt is SUPERSEDED (D1746, vacuous): `Q` stays generic here until the
   pending-state replacement lands); `hq0`, `hkeep`: `Q` at entry and kept by user cycles
   (`QuietKept`: an environment fact, no pending interrupt across the run; the join takes the
@@ -110,6 +113,7 @@ variable
   [IsaWitness.ModelIface.Step.UserEndFrame.Facts]
   [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
   [IsaWitness.ModelIface.Step.S3Undef.Facts] [IsaWitness.ModelIface.Arch.S3ProfileOff.Facts]
+  [IsaWitness.ModelIface.Arch.S3Interrupt.Facts] [IsaWitness.ModelIface.Step.S3SyncEnd.Facts]
   [IsaWitness.ModelIface.Step.StepFacts]
   {real : Type} [SailReal real] [SailReal.Laws real] (inv : InventoryWitnesses)
 
@@ -208,6 +212,26 @@ theorem card (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (s : State
       exact ⟨hf.1, hf⟩)
     hProg hkeep s hpc ⟨rfl, h0⟩ hq0
   exact ⟨m, t, hrun, hret, hfin.2⟩
+
+open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend) in
+/-- **The card with progress discharged** (surge's D2f, `Progress.progress`): the oracle is
+`QuietPend` (no pending interrupt), kept by user cycles (`hkeep`, an environment fact) and holding
+at entry (`hq0`). -/
+theorem card_quiet (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (s : State)
+    (hpc : s.regs._PC = base) (hout : ¬ InLine base 35 s.regs.gpr[30])
+    (h0 : Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 0 (seeReset s))
+    (hRebuild : ∀ (k : Nat) (s' t' : State), k + 1 < 35 →
+      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr) k s' →
+      UserCycle real inv s' t' →
+      Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) (seeReset t'))
+    (hq0 : QuietPend s.regs)
+    (hkeep : OracleKeptG (UserCycle real inv) (fun s => QuietPend s.regs)) :
+    ∃ (m : Nat) (t : State), RunG (UserCycle real inv) m s t ∧ t.regs._PC = s.regs.gpr[30] ∧
+      t.regs.gpr[0] = flow a0 a1 a2 a3 b0 b1 b2 b3 :=
+  card I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 base s hpc hout h0
+    hRebuild (fun s => QuietPend s.regs) hq0 hkeep
+    (Progress.progress I hI inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr) base s.regs.gpr[30]
+      (Final a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr)) hS4 hpure hout)
 
 
 
