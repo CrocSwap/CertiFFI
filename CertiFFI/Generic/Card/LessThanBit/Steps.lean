@@ -29,6 +29,16 @@ theorem pc_next (base pc : BitVec 64) (k : Nat) (h : pc = base + BitVec.ofNat 64
     pc + 4#64 = base + BitVec.ofNat 64 (4 * (k + 1)) := by
   subst h; rw [BitVec.add_assoc]; congr 1; apply BitVec.eq_of_toNat_eq; simp; omega
 
+/-- Step safety holds along every run that stays in the region before its last state. -/
+theorem runIn_inv (step : State → State → Prop) (I : BitVec 64 → State → Prop)
+    (inRegion : BitVec 64 → Prop) (rank : BitVec 64 → State → Nat) (ret : BitVec 64)
+    (hs : StepSafeG step I inRegion rank ret) :
+    ∀ {n : Nat} {s t : State}, RunIn step inRegion n s t → I s.regs._PC s → I t.regs._PC t := by
+  intro n s t h
+  induction h with
+  | zero => exact id
+  | succ hin hst _ ih => exact fun hI => ih (hs _ _ _ hin rfl hI hst).1
+
 end CertiFFI.Generic.Card.LessThanBit
 
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
