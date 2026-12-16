@@ -5,7 +5,7 @@ public import IsaWitness.Release.Export.TwoRunCycle
 public import IsaWitness.ModelIface.Arch.Export.QuietPoll
 
 /-!
-# `Generic.Card.LessThanBit.CT0`: CT0's statement for the card (O1, tworun; FOR REVIEW, rev 4)
+# `Generic.Card.LessThanBit.CT0`: CT0's statement for the card (O1, tworun; FOR REVIEW, rev 5)
 
 **Claim** (`CT0LessThanBit base pa pb sec r0`, cited for every `sec` with `LimbPAs` and `FetchReady
 (¬ sec)` and every walk baseline `r0`): run the card's 35 words from `base` twice, from two states
@@ -31,7 +31,20 @@ after word 33). Uninterrupted window only: a run with a kernel entry inside the 
   `Debug.Off` (no self-hosted debug, PMU and SPE
   quiet), `Debug.UserCtx` (EL0 AArch64), no FEAT_NMI, no interrupt pending (`QuietPend`,
   `CC-TR-IRQPUBLIC`), FEAT_TME off, `BttNotReset`, `EdesrZero`, `FetchReady` on the public memory
-  (`CC-TR-CODEPUB`), `ProfInv` (BTYPE 0, no GCS).
+  (`CC-TR-CODEPUB`), `ProfInv` (BTYPE 0, no GCS), no FEAT_PMUv3_ICNTR (a chip-configuration
+  fact; evidence row via runtime-arch); and the walk baseline `WalkBase r0`: both runs have the
+  same value as `r0` in each of the walk-read system registers outside the public set: `VTCR_EL2`,
+  `VTTBR`, `VTTBR_EL2` (stage 2); `MPAM0_EL1`, `MPAM1_EL1`, `MPAM2_EL2`, `MPAM3_EL3`,
+  `MPAMHCR_EL2`, `MPAMIDR_EL1`, `MPAMSM_EL1`, `MPAMVPM0..7_EL2`, `MPAMVPMV_EL2` (MPAM);
+  `MECID_P0_EL2`, `MECID_P1_EL2`, `VMECID_P_EL2`, `MECID_A0_EL2`, `MECID_A1_EL2`, `VMECID_A_EL2`,
+  `MECID_RL_A_EL3` (MECID); `MAIR2_EL3`, `PIR_EL3`, `SCTLR2_EL3`, `POR_EL0..3`; `MDCCSR_EL0`,
+  `OSLSR_EL1`, `OSDLR_EL1`, `MDCR_EL3`, `SDER32_EL3`, `SDER32_EL2`, `DBGPRCR_EL1`, `EDSCR`,
+  `DBGPRCR`, `DBGOSDLR`, `GICC_CTLR`, `SPESampleCounterPending`, `SPESampleCounterValid`, the GIC
+  active/pending interrupt, the `DBGEN`/`SPIDEN`/`RLPIDEN`/`RTPIDEN` signals,
+  `__apply_effective_shareability`; and the same PSTATE apart from the flags `NZCV` and the public
+  `BTYPE`, `EL`, `IT`, `SS`, `nRW` (so both runs have equal `DIT`, `SSBS`, `TCO`, `PAN`, `DAIF`,
+  ...). The claim is for every `r0`, i.e. the two runs agree on these registers (Doug's
+  accepted `CC-TR-SYSREGEQ`, narrowed to the walk).
 * **Claim conditions**: `CC-TR-UNKNOWN` (`Low.choice` in `SLow`), `CC-TR-IRQPUBLIC` (`QuietPend`),
   `CC-TR-CODEPUB` (`FetchReady`), and `CC-TR-SYSREGEQ` as a condition on the START PAIR
   (`UserContentRegsEq s.regs s'.regs`: the two runs start with equal registers outside EL0 user
@@ -106,12 +119,60 @@ def WalkBase (r0 : Regs) (s : State) : Prop :=
     r0.bank_Bool .__apply_effective_shareability ∧
   pinPS s.regs.PSTATE = pinPS r0.PSTATE
 
+/-- The public-set filter before step `k`: drop the secret general-purpose registers. -/
+def ltbKeep (k : Nat) : Loc → Bool
+  | .gpr i => !secretGpr k i.val
+  | _ => true
+
 /-- Public registers before step `k` (`InGuardedPage` added: the fetch writes it from the public
 walk, so it is equal in both runs after each fetch). -/
 noncomputable def ltbPub (k : Nat) : List Loc :=
-  (cyclePubE ++ [Loc.bBool .InGuardedPage]).filter fun l => match l with
-    | .gpr i => !secretGpr k i.val
-    | _ => true
+  (cyclePubE ++ [Loc.bBool .InGuardedPage]).filter (ltbKeep k)
+
+theorem ltbKeep_of_ne {k : Nat} {l : Loc} (h : ∀ i, l ≠ .gpr i) : ltbKeep k l = true := by
+  cases l <;> simp_all [ltbKeep]
+
+theorem nongpr_req :
+    (∀ l ∈ IsaWitness.ModelIface.Step.TwoRun.endReads, ∀ i, l ≠ Loc.gpr i) ∧
+    (∀ l ∈ IsaWitness.ModelIface.Step.TwoRun.ssReads, ∀ i, l ≠ Loc.gpr i) := by
+  decide
+
+/-- `ltbPub k` meets the instruction step's per-location premises (review-ct LOW-2): the
+`cyclePubE` conditions, and `InGuardedPage` (in `endFp`) checked by `decide`. -/
+theorem ltbPub_ok (k : Nat) : CyclePubOK (ltbPub k) := by
+  have E := cyclePubOK_cyclePubE
+  have src : ∀ {l}, l ∈ ltbPub k → l ∈ cyclePubE ∨ l = Loc.bBool .InGuardedPage := by
+    intro l hl
+    have := (List.mem_filter.mp hl).1
+    simpa using this
+  have kp : ∀ {l}, l ∈ cyclePubE → (∀ i, l ≠ .gpr i) → l ∈ ltbPub k := fun hl hn =>
+    List.mem_filter.mpr ⟨List.mem_append_left _ hl, ltbKeep_of_ne hn⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro l hl; rcases src hl with h | rfl
+    · exact E.no l h
+    · decide
+  · intro l hl; rcases src hl with h | rfl
+    · exact E.fpA l h
+    · decide
+  · intro l hl; rcases src hl with h | rfl
+    · exact E.amb l h
+    · decide
+  · intro l hl; rcases src hl with h | rfl
+    · exact E.cond l h
+    · decide
+  · intro l hl; rcases src hl with h | rfl
+    · exact E.rest l h
+    · decide
+  · intro l hl; rcases src hl with h | rfl
+    · exact E.vlow l h
+    · decide
+  · intro l hl; rcases src hl with h | rfl
+    · exact E.fpE l h
+    · decide
+  · exact kp E.pc (by intro i h; cases h)
+  · intro l hl; exact kp (E.reads l hl) (nongpr_req.1 l hl)
+  · intro l hl; exact kp (E.en l hl) (nongpr_req.2 l hl)
+  · exact kp E.ss (by intro i h; cases h)
 
 /-- The 32 limb bytes at `p + 8` in the EL0 read view (`el0ReadByte?`, the view `CardEntryS` and
 `XView` use): readable, over Normal leaves, and their PAs (the read view's translation) in `sec`. -/
@@ -132,7 +193,8 @@ def LtbScope (base pa pb : BitVec 64) (sec : Nat → Prop) (r0 : Regs) (k : Nat)
   Debug.Off s ∧ Debug.UserCtx s ∧ featureAt s.regs .FEAT_NMI = false ∧
   IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend s.regs ∧
   featureAt s.regs .FEAT_TME = false ∧ BttNotReset s.regs ∧ EdesrZero s.regs ∧
-  FetchReady (fun p => ¬ sec p) s ∧ IsaWitness.Forms.TwoRun.ProfInv s.regs
+  FetchReady (fun p => ¬ sec p) s ∧ IsaWitness.Forms.TwoRun.ProfInv s.regs ∧
+  featureAt s.regs .FEAT_PMUv3_ICNTR = false
 
 /-- The label before step `k`. -/
 noncomputable def ltbLab (base pa pb : BitVec 64) (sec : Nat → Prop) (r0 : Regs) (k : Nat) :
