@@ -119,6 +119,14 @@ theorem static_0xa940a809 :
   static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
+theorem static_0xa940ac28 :
+    (∃ k, classifyForm 0xa940ac28#32 = some k ∧ (IsaWitness.Release.Export.L6Retry.fullInventory k).isSome) ∧
+    LdxpOverlap128Word 0xa940ac28#32 = false ∧ ImpDefSysWord 0xa940ac28#32 = false ∧ EsbWord 0xa940ac28#32 = false ∧
+    WordOK357S 0xa940ac28#32 ∧ (∀ f0 f, classifyForm 0xa940ac28#32 = some f0 →
+      classifyFormAbove f0.seeIndex 0xa940ac28#32 = some f → (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
 theorem static_0xa941a42c :
     (∃ k, classifyForm 0xa941a42c#32 = some k ∧ (IsaWitness.Release.Export.L6Retry.fullInventory k).isSome) ∧
     LdxpOverlap128Word 0xa941a42c#32 = false ∧ ImpDefSysWord 0xa941a42c#32 = false ∧ EsbWord 0xa941a42c#32 = false ∧
@@ -304,5 +312,13 @@ theorem words_static : ∀ j : Nat, 1 ≤ j → j < 35 →
   | 34, _, _ => static_0xd65f03c0
   | 0, h, _ => absurd h (by decide)
   | _ + 35, _, h => absurd h (by omega)
+
+/-- The static facts of the entry word (an LDP). -/
+theorem word0_static :
+    (∃ k, classifyForm (words 0) = some k ∧ (IsaWitness.Release.Export.L6Retry.fullInventory k).isSome) ∧
+    LdxpOverlap128Word (words 0) = false ∧ ImpDefSysWord (words 0) = false ∧ EsbWord (words 0) = false ∧
+    WordOK357S (words 0) ∧ (∀ f0 f, classifyForm (words 0) = some f0 →
+      classifyFormAbove f0.seeIndex (words 0) = some f → (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome = true) :=
+  static_0xa940ac28
 
 end CertiFFI.Generic.Card.LessThanBit.Words
