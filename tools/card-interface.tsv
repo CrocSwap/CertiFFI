@@ -59,3 +59,4 @@ IsaWitness.ModelIface.Step.Export.CallNoSee	card	batch12 DRAFT: LessThanBitClose
 IsaWitness.ModelIface.Step.Export.ModelCallsNoSee	card	batch12 DRAFT: LessThanBitClose concrete closure (D2045; l6-prove 23:31Z)
 IsaWitness.Release.Export.CanonDraws	card	batch12 DRAFT: LessThanBitClose concrete closure (D2045; l6-prove 23:31Z)
 Sail.AbstractRealRat	card	batch12 DRAFT: LessThanBitClose concrete closure (D2045; l6-prove 23:31Z)
+IsaWitness.ModelIface.Arch.Export.EntrySpsrBits	card	batch12 DRAFT: ResumeUser psr_dit/psr_ssbs/entrySpsr_bit (btypenext b06dd67)

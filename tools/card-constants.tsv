@@ -131,3 +131,6 @@ IsaWitness.Release.Export.CanonDraws.canon_drawsSafe	IsaWitness.Release.Export.C
 IsaWitness.Release.Export.CanonDraws.canon_seeClean	IsaWitness.Release.Export.CanonDraws	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
 Sail.instSailRealRat	Sail.AbstractRealRat	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
 Sail.SailReal.lawsRat	Sail.AbstractRealRat	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+IsaWitness.ModelIface.Arch.Export.EntrySpsrBits.psr_dit	IsaWitness.ModelIface.Arch.Export.EntrySpsrBits	batch12 DRAFT: ResumeUser (btypenext)
+IsaWitness.ModelIface.Arch.Export.EntrySpsrBits.psr_ssbs	IsaWitness.ModelIface.Arch.Export.EntrySpsrBits	batch12 DRAFT: ResumeUser (btypenext)
+IsaWitness.ModelIface.Arch.Export.EntrySpsrBits.entrySpsr_bit	IsaWitness.ModelIface.Arch.Export.EntrySpsrBits	batch12 DRAFT: ResumeUser (btypenext)
