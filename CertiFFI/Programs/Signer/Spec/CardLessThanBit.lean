@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Card.LessThanBitCite
+public import CertiFFI.Generic.Card.LessThanBitFrame
 public import CertiFFI.Programs.Signer.Spec.Proofs
 /-!
 # CertiFFI.Programs.Signer.Spec.CardLessThanBit
@@ -109,7 +109,8 @@ theorem cardLtbV1_spec {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
     {F : VA → Prop} {base lb : BitVec 64} {img : IsaWitness.Std.UserView.Abi.Image} {sealOff : Nat}
-    {Fr : UserSide → UserSide → Prop} {Ow : UserSide → UserSide → UserSide → Prop}
+    {Fr : (linuxOS vvar vdso fa).K → UserSide → (linuxOS vvar vdso fa).K → UserSide → Prop}
+    {Ow : UserSide → UserSide → UserSide → Prop}
     (h : CardLtbV1 I hI inv vvar vdso fa D tidOf main F base lb img sealOff
       CertiFFI.Generic.Card.LessThanBit.flow Fr Ow) :
     CardLtbV1 I hI inv vvar vdso fa D tidOf main F base lb img sealOff specRes Fr Ow := by
@@ -126,8 +127,26 @@ theorem card_v1S {vvar vdso : VA}
     {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64) (sealOff : Nat)
     (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealOff) :
-    CardLtbV1 I hI inv vvar vdso fa D tidOf main F base lb img sealOff specRes (fun _ _ => True)
+    CardLtbV1 I hI inv vvar vdso fa D tidOf main F base lb img sealOff specRes (fun _ _ _ _ => True)
       (fun _ _ _ => True) :=
   cardLtbV1_spec I hI inv (card_v1C I hI inv hCL hS4 hP hClean hDraws base lb img hfull sealOff hTV)
+
+open OSWitness.Linux (linuxOS) in
+include hCL hS4 hP hClean hDraws in
+/-- **The lessThanBit card in spec terms, with its frame**: `CardLtbV1F` with X0 =
+`Secp256k1.Words.lessThanBit` on the limbs (`specRes`), no writable region (`fun _ => False`) and
+stack depth 0, from `card_v1C'`. Side condition `hFlow`: the frame region `F` is in the low half.
+Premises: `TrustV` and the five model facts, as `card_v1C'`. -/
+theorem card_v1S' {vvar vdso : VA}
+    {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
+    {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
+    {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
+    (hfull : inv = Words.invNoLs64) (sealOff : Nat)
+    (hFlow : ∀ va, F va → va.getLsbD 55 = false)
+    (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealOff) :
+    CardLtbV1F I hI inv vvar vdso fa D tidOf main F base lb img sealOff specRes (fun _ => False)
+      0 :=
+  cardLtbV1_spec I hI inv
+    (card_v1C' I hI inv hCL hS4 hP hClean hDraws base lb img hfull sealOff hFlow hTV)
 
 end CertiFFI.Programs.Signer.Spec.CardLessThanBit

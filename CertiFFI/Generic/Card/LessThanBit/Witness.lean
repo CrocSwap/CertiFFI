@@ -173,6 +173,7 @@ theorem cardEntryS_stS : CardEntryS 0x80#64 0#64 0#64 LtbSealWitness.stS where
     exact ⟨LtbSealWitness.regime, LtbSealWitness.tge, LtbSealWitness.irq⟩
   chip := by rw [LtbSealWitness.seeReset_stS]; exact LtbSealWitness.chip
   os := by rw [LtbSealWitness.seeReset_stS]; exact LtbSealWitness.maintained
+  feat := ⟨by decide +kernel, by decide +kernel⟩
   run := by rw [LtbSealWitness.seeReset_stS]; exact LtbSealWitness.entryRun
   cfgScope := by rw [LtbSealWitness.seeReset_stS]; exact LtbSealWitness.cfgScope
   emu := by rw [LtbSealWitness.seeReset_stS]; exact LtbSealWitness.emu
