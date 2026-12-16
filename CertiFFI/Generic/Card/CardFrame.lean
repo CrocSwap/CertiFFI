@@ -37,6 +37,13 @@ card writes must be declared in `W` (reviewer-2 L2). -/
 def StackScratch (sp0 : OSWitness.Machine.VA) (depth : Nat) (va : OSWitness.Machine.VA) : Prop :=
   ∃ k, k < depth ∧ va = sp0 - BitVec.ofNat 64 (k + 1)
 
+/-- **Low-half footprint** (boss 23:28Z): every byte of `F` is a user (TTBR0, bit 55 clear) VA.
+A citation condition on the frame parameter `F` (like `LimbPAs`), not a premise: the cited frame
+region is in the low half, where `CardOwnWrites` speaks (the high half is OPEN,
+SVEB-HIGHHALF-FRAME). -/
+def LowHalfFootprint (F : OSWitness.Machine.VA → Prop) : Prop :=
+  ∀ va, F va → va.getLsbD 55 = false
+
 /-- **The card's own writes** (burn-3 (2), reviewer-2 M1): one OWN card cycle from user side `u` to
 `u'` changes the user-visible byte only at a declared output byte or the card's stack scratch
 (entry SP `sp0`). Stated per own cycle in the window, so env/kernel writes (constrained only on

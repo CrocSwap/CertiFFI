@@ -3,6 +3,7 @@ module
 public import CertiFFI.Generic.Card.LessThanBitCite
 public import CertiFFI.Generic.Card.LessThanBit.FrameV1
 public import IsaWitness.Chip.Interface.GB10
+public import IsaWitness.Release.Export.SvebUserKeptProj
 /-!
 # CertiFFI.Generic.Card.LessThanBitFrame
 
@@ -38,7 +39,10 @@ theorem presV1_trans {u0 u1 u2 : UserSide} (h1 : PreservedV1 u0 u1) (h2 : Preser
 `userRegs` definitionally (no `projRegs` simp: no auxiliary `_proof_` constants). -/
 theorem presV1_of_regFrameV1 {s t : State} (hs : s.regs.PSTATE.EL = 0#2)
     (hR : RegFrameV1 s.regs t.regs) : PreservedV1 (userSide s) (userSide t) := by
-  obtain ⟨hG, ⟨hsp, hel, -⟩, hfc, hdit, hss, htr, htro⟩ := hR
+  obtain ⟨hG, hUK, hfc, hdit, hss, htr, htro⟩ := hR
+  -- projections, so `UserKept` is never unfolded (sve-c: no `UserKept._proof_2` in the term)
+  have hsp := IsaWitness.Release.Export.SvebM1b.userKept_sp hUK
+  have hel := IsaWitness.Release.Export.SvebM1b.userKept_el hUK
   have ht : t.regs.PSTATE.EL = 0#2 := hel.trans hs
   refine ⟨fun i h1 h2 => hG i.val i.isLt ?_, hsp, hfc, ?_, ?_, htr, htro⟩
   · simp only [WriteSet, List.mem_cons, List.not_mem_nil, or_false]
@@ -147,7 +151,7 @@ theorem card_v1C' {vvar vdso : VA}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
     {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64) (sealOff : Nat)
-    (hFlow : ∀ va, F va → va.getLsbD 55 = false)
+    (hFlow : LowHalfFootprint F)
     (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealOff) :
     CardLtbV1F I hI inv vvar vdso fa D tidOf main F base lb img sealOff flow (fun _ => False)
       0 := by
