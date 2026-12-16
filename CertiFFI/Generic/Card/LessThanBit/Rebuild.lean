@@ -8,7 +8,6 @@ public import IsaWitness.Release.Export.SvebCanon
 public import CertiFFI.Generic.Card.LessThanBit.Words
 public import IsaWitness.Release.Export.SvebNextCfg
 public import IsaWitness.Release.Export.SvebLeafFlags
-public import IsaWitness.Release.Export.SvebStorePair
 public import IsaWitness.Release.Export.SvebSiteMem
 
 /-!
@@ -318,6 +317,8 @@ private theorem ldp_site {canon : InventoryWitnesses} {u : State} {c : Translate
         IsaWitness.Std.Leak.ReadReady st (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 F.Rn s0.regs + IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset F)
           (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false true D
             (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs)) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) true := by
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
   rintro s0 ⟨sF, drawn, reach⟩
   obtain ⟨sep, hb, hn, hlow⟩ := hv
   obtain ⟨-, -, hg⟩ := site_view hCL hS4 H reach sep
