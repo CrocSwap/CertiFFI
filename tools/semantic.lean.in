@@ -170,14 +170,21 @@ partial def phasecV1Args (e : Expr) : Array (FVarId × Nat) :=
     | .mdata _ b | .proj _ _ b => phasecV1Args b
     | _ => #[]
 
-syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" "[" ident,* "]" : command
+syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" "[" str,* "]" "[" str,* "]" : command
 
 @[command_elab phasecClaim] def phasecClaimElab : CommandElab := fun stx => liftTermElabM do
   let env ← getEnv
   let t := stx[1].getId
   let shape := stx[2].getId
   let rows : List String := (stx[4].getSepArgs.map fun s => s.isStrLit?.getD "").toList
-  let modelHeads : List Name := (stx[7].getSepArgs.map (·.getId)).toList
+  -- model/deployment premises: "Const=ID"; the registry's premises column for this claim
+  let headIds : List (Name × String) := (stx[7].getSepArgs.map fun s =>
+    let str := s.isStrLit?.getD ""
+    match str.splitOn "=" with
+    | [c, i] => (c.toName, i)
+    | _ => (.anonymous, str)).toList
+  let modelHeads := headIds.map (·.1)
+  let declared : List String := (stx[10].getSepArgs.map fun s => s.isStrLit?.getD "").toList
   let tag := m!"SEM C-claim BAD {t}"
   let some ci := env.find? t | logInfo m!"{tag}: not found"; return
   unless ci matches .thmInfo _ do logInfo m!"{tag}: not a theorem"; return
@@ -186,6 +193,7 @@ syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" "[" iden
   let propPos ← phasecPropParams
   let names ← phasecParamNames
   forallTelescope ci.type fun xs concl => do
+    let mut used : List String := []
     -- v1Deploy applications in the statement: (fvar, parameter index)
     let mut passed : Std.HashMap FVarId Nat := {}
     let mut exprs : Array Expr := #[concl]
@@ -197,16 +205,27 @@ syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" "[" iden
       let ty := d.type
       let isP ← isProp ty
       let carrying ← if isP then pure true else phasecProofCarrying ty
+      let hd := ty.getAppFn.constName?.getD .anonymous
       let ok ←
-        if isP && (trusted ++ modelHeads).contains (ty.getAppFn.constName?.getD .anonymous) then pure true
+        if isP && trusted.contains hd then
+          used := used ++ [hd.getString!]; pure true
+        else if isP && modelHeads.contains hd then
+          used := used ++ ((headIds.find? (·.1 == hd)).map (·.2)).toList; pure true
         else if carrying || isP then
           match passed[x.fvarId!]? with
           | some i =>
             let pname := (names[i]?.getD .anonymous).toString
-            pure (propPos[i]?.getD false && rows.contains pname)
+            if propPos[i]?.getD false && rows.contains pname then
+              used := used ++ [pname]; pure true
+            else pure false
           | none => pure false
         else pure (d.binderInfo != .instImplicit)
       unless ok do logInfo m!"{tag}: hypothesis {d.userName} : {(← ppExpr ty).pretty 100000} is not a named premise, a ledgered v1Deploy proposition parameter, or data"
+    -- the registry lists exactly the premises the hypotheses use (sve-c C-card design)
+    for u in used.eraseDups do
+      unless declared.contains u do logInfo m!"{tag}: premise {u} is used but not listed in claims.tsv"
+    for u in declared do
+      unless used.contains u do logInfo m!"{tag}: claims.tsv lists premise {u}, which no hypothesis uses"
     let h := concl.getAppFn.constName?.getD .anonymous
     let hm := phasecModOf env h
     unless h == shape do logInfo m!"{tag}: statement head {h}, registry says {shape}"
@@ -262,3 +281,134 @@ syntax (name := phasecClaimCover) "#phasec_claim_cover " "[" ident,* "]" "[" ide
       if (shapes.contains h || hm.components.take 3 == [`CertiFFI, `Generic, `Card]) && !regs.contains n then
         logInfo m!"SEM C-claim BAD {n}: concludes statement {h} but is not registered in tools/claims.tsv"
   logInfo m!"SEM COVER DONE {n0}"
+
+
+/-! ## C-card (PHASE-C-ARCH §3, burn-3 A1; sve-c design, sve-v GO)
+
+`#phasec_card [card modules] [OSWitness interface modules]`. `D` = every constant of the card
+modules present in the environment; `V` = the card vocabulary: `D`, the constants of the values of
+D's non-theorem constants (one level), closed under types, each inductive bringing its
+constructors, recursors and (for a structure) projections. `DO`, `O` likewise for the OSWitness
+interface. For every CertiFFI constant (internal and aux included: proofs live in `_proof_N`), each
+constant its type or value references:
+- defined in an IsaWitness-package module (IsaWitness, ArmFull, ArmCert, Sail): in `V ∪ O`, and a
+  theorem only if it is in `D` or is a projection or structure lemma of a structure in `V ∪ O`;
+- defined in an OSWitness module: in `O`, and a theorem only if in `DO` or a projection/structure
+  lemma of a structure in `O`.
+Prints `SEM CARD VOCAB V|O <count> <hash>` (G3, compared with the locked tools/card-vocab.tsv). -/
+def phasecIsaPkg (env : Environment) (n : Name) : Bool :=
+  [`IsaWitness, `ArmFull, `ArmCert, `Sail].contains (phasecModOf env n).getRoot
+
+def phasecOswPkg (env : Environment) (n : Name) : Bool := (phasecModOf env n).getRoot == `OSWitness
+
+/-- constants Lean derives for an inductive `I` (`I.rec`, `I.ctorIdx`, `I.ofNat_ctorIdx`, ...) -/
+def phasecDerived : List Name :=
+  [`rec, `casesOn, `recOn, `noConfusion, `noConfusionType, `below, `brecOn, `binductionOn,
+   `ctorIdx, `toCtorIdx, `ofNat, `ofNat_ctorIdx, `ctorElim, `ctorElimType]
+
+partial def phasecVocab (env : Environment) (D : Array Name) (inPkg : Name → Bool)
+    (insts : Array (Name × Array Name)) : NameSet := Id.run do
+  let mut work : List Name := D.toList
+  for d in D do
+    if let some ci := env.find? d then
+      if !(ci matches .thmInfo _) then
+        if let some v := ci.value? (allowOpaque := true) then
+          work := work ++ (v.getUsedConstants.filter inPkg).toList
+  let mut seen : NameSet := {}
+  while !work.isEmpty do
+    let n := work.head!
+    work := work.tail!
+    if seen.contains n then continue
+    seen := seen.insert n
+    let some ci := env.find? n | continue
+    let mut next := ci.type.getUsedConstants.filter inPkg
+    if let .inductInfo ii := ci then
+      next := next ++ ii.ctors.toArray
+      for s in phasecDerived do
+        if env.contains (n ++ s) then next := next.push (n ++ s)
+      if let some si := getStructureInfo? env n then
+        next := next ++ si.fieldNames.map (fun f => n ++ f)
+    for u in next do
+      unless seen.contains u do work := u :: work
+  -- instances for the vocabulary's types (DecidableEq, Inhabited, Repr, ...): an instance of the
+  -- package whose type uses only vocabulary constants (a proof deciding an equality names it)
+  for (n, us) in insts do
+    if inPkg n && !seen.contains n then
+      let us := us.filter inPkg
+      if !us.isEmpty && us.all seen.contains then seen := seen.insert n
+  return seen
+
+def phasecModDecls (env : Environment) (mods : List Name) : Array Name := Id.run do
+  let mut out : Array Name := #[]
+  for i in [0:env.header.moduleNames.size] do
+    if mods.contains env.header.moduleNames[i]! then
+      out := out ++ env.header.moduleData[i]!.constNames
+  return out
+
+def phasecVocabLine (tag : String) (s : NameSet) : String :=
+  let names := (s.toList.map toString).toArray.qsort (· < ·)
+  s!"SEM CARD VOCAB {tag} {names.size} {hash (String.intercalate "\n" names.toList)}"
+
+/-- a projection or structure lemma (`mk.inj`, `mk.injEq`, `mk.sizeOf_spec`) of a structure in `S`, or a
+derived theorem (`I.ofNat_ctorIdx`) of an inductive in `S` -/
+def phasecFieldOf (env : Environment) (S : NameSet) (n : Name) : Bool :=
+  match env.getProjectionFnInfo? n with
+  | some pi => match env.find? pi.ctorName with
+    | some (.ctorInfo c) => S.contains c.induct
+    | _ => false
+  | none =>
+    (match n with
+     | .str p s => ["ofNat_ctorIdx"].contains s && S.contains p
+     | _ => false) ||
+    phasecStructureLemma env n &&
+      (match n with
+       | .str p _ => match env.find? p with
+         | some (.ctorInfo c) => S.contains c.induct
+         | _ => false
+       | _ => false)
+
+syntax (name := phasecCard) "#phasec_card " "[" ident,* "]" "[" ident,* "]" : command
+
+@[command_elab phasecCard] def phasecCardElab : CommandElab := fun stx => liftTermElabM do
+  let env ← getEnv
+  let cardMods : List Name := (stx[2].getSepArgs.map (·.getId)).toList
+  let oswMods : List Name := (stx[5].getSepArgs.map (·.getId)).toList
+  let D := phasecModDecls env cardMods
+  let DO := phasecModDecls env oswMods
+  -- the package instances and the package constants their types use, computed once
+  let pkg := fun n => phasecOswPkg env n || phasecIsaPkg env n
+  let insts := (Meta.instanceExtension.getState env).instanceNames.foldl (fun acc n _ =>
+    if pkg n then match env.find? n with
+      | some ci => acc.push (n, ci.type.getUsedConstants.filter pkg)
+      | none => acc
+    else acc) (#[] : Array (Name × Array Name))
+  let V := if D.isEmpty then {} else phasecVocab env D (phasecIsaPkg env) insts
+  let O := if DO.isEmpty then {} else phasecVocab env DO pkg insts
+  let Dset : NameSet := D.foldl (·.insert ·) {}
+  let DOset : NameSet := DO.foldl (·.insert ·) {}
+  let VO : NameSet := O.foldl (·.insert ·) V
+  logInfo (phasecVocabLine "V" V)
+  logInfo (phasecVocabLine "O" O)
+  let mut n0 : Nat := 0
+  for i in [0:env.header.moduleNames.size] do
+    let m := env.header.moduleNames[i]!
+    unless m.getRoot == `CertiFFI do continue
+    for c in env.header.moduleData[i]!.constNames do
+      let some ci := env.find? c | continue
+      n0 := n0 + 1
+      let mut us := ci.type.getUsedConstants
+      if let some v := ci.value? (allowOpaque := true) then us := us ++ v.getUsedConstants
+      let uset : NameSet := us.foldl (·.insert ·) {}
+      for u in uset.toList do
+        let isThm := match env.find? u with | some (.thmInfo _) => true | _ => false
+        if phasecIsaPkg env u then
+          if !VO.contains u then
+            logInfo m!"SEM C-card BAD {c} ({m}): uses IsaWitness constant {u} ({phasecModOf env u}), outside the card vocabulary"
+          else if isThm && !Dset.contains u && !phasecFieldOf env VO u then
+            logInfo m!"SEM C-card BAD {c} ({m}): cites IsaWitness theorem {u} ({phasecModOf env u}), not exported by the card"
+        else if phasecOswPkg env u then
+          if !O.contains u then
+            logInfo m!"SEM C-card BAD {c} ({m}): uses OSWitness constant {u} ({phasecModOf env u}), outside the OSWitness interface vocabulary"
+          else if isThm && !DOset.contains u && !phasecFieldOf env O u then
+            logInfo m!"SEM C-card BAD {c} ({m}): cites OSWitness theorem {u} ({phasecModOf env u}), not in the OSWitness interface"
+  logInfo m!"SEM CARD DONE {n0}"

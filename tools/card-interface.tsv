@@ -1,0 +1,7 @@
+module	note
+IsaWitness.Cycle.Interface.ProgramRun	statements CycleKeeps, EntryToReturn, InstrRun (D1746 stub)
+IsaWitness.Cycle.Interface.ProgramRunS3	statement CycleKeepsS3 (D1746)
+IsaWitness.Cycle.Export.EntryToReturn	entryToReturn (M1b; sve-v scope note)
+IsaWitness.Cycle.Export.StepSplit	stepSplitGivesFacts (M1b)
+IsaWitness.Cycle.Export.ProgramRunS3	cycleKeepsS3 export (M1a P5; l6-prove)
+IsaWitness.Release.Signed	card_of_exports (S3; until ProgramCardV1 curates it)

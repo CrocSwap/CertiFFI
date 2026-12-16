@@ -12,8 +12,7 @@ violations, then `total`.
 Written new for phasec. The archive's certpass_check.py (certiffi-audit pipeline-d1519) and OSWitness
 tools/gates.py were read as references only.
 
-Not yet active (no waist): C-card. It lands, enforcing, in the commit that pins ProgramCardV1
-(boss, D527 / D1716), and C-card0 (the interim IsaWitness import quarantine) is deleted then.
+C-card replaces the interim C-card0 quarantine (lands with ProgramCardV1 / B2; boss D527).
 """
 import argparse, os, re, sys, time
 
@@ -356,11 +355,18 @@ def semantic(root, mods):
     except Exception as e:
         _SEM[key] = ([], f"cannot read the claim registry: {e}")
         return _SEM[key]
-    rows = ", ".join('"' + p + '"' for p in premises)
-    hl = ", ".join(heads)
-    body += "".join(f"\n#phasec_claim {thm} {shape} [{rows}] [{hl}]\n" for thm, shape in claims)
-    body += "\n#phasec_claim_cover [" + ", ".join(c for c, _ in claims) + "] [" + \
-        ", ".join(sorted({s for _, s in claims})) + "]\n"
+    q = lambda xs: ", ".join('"' + x + '"' for x in xs)
+    body += "".join(f"\n#phasec_claim {thm} {shape} [{q(premises)}] [{q(heads)}] [{q(pl)}]\n"
+                    for thm, shape, pl in claims)
+    body += "\n#phasec_claim_cover [" + ", ".join(c for c, _, _ in claims) + "] [" + \
+        ", ".join(sorted({s for _, s, _ in claims})) + "]\n"
+    try:
+        cardm = [r[0] for r in read_tsv(os.path.join(root, "tools", "card-interface.tsv"), 2)]
+        oswm = [r[0] for r in read_tsv(os.path.join(root, "tools", "oswitness-interface.tsv"), 2)]
+    except Exception as e:
+        _SEM[key] = ([], f"cannot read the interface lists: {e}")
+        return _SEM[key]
+    body += f"\n#phasec_card [{', '.join(cardm)}] [{', '.join(oswm)}]\n"
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
     with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
         gen = os.path.join(td, "PhasecSemantic.lean")
@@ -378,8 +384,10 @@ def semantic(root, mods):
         "semantic run did not complete: " + " | ".join(l for l in out[-3:])
     if err is None and not any("SEM COVER DONE" in l for l in out):
         err = "C-claim reverse check did not complete"
+    if err is None and not any("SEM CARD DONE" in l for l in out):
+        err = "C-card check did not complete"
     if err is None:
-        for thm, _ in claims:
+        for thm, _, _ in claims:
             if not any(f"SEM CLAIM DONE {thm} " in l for l in out):
                 err = f"C-claim check of {thm} did not complete"
     _SEM[key] = ([l.split("SEM ", 1)[1] for l in out if "SEM " in l and "DONE" not in l], err)
@@ -451,17 +459,22 @@ PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise")
 
 
 def read_claims(root):
-    """tools/claims.tsv: theorem, statement (the head constant of its conclusion), program, note.
+    """tools/claims.tsv: theorem, statement (the head constant of its conclusion), program, premises
+    (comma list: exactly the premises its hypotheses use: Trust, ExecSingleThread, Executes and
+    premises.tsv ids; `-` for none), note.
     tools/premises.tsv: id, kind, constant, statement, owner, evidence, verdict.
       kind v1deploy-param: id is a v1Deploy PROPOSITION parameter name, constant OSWitness.Deploy.v1Deploy;
       kind model-premise:  a premise about the model (Doug), constant its Lean statement or `-`;
       kind deployment-premise: a premise about the deployment (Doug), constant as for model-premise.
     A constant other than `-` may head a hypothesis of a registered claim (C-claim rule (1)), so it
     must state exactly the premise, not a larger predicate containing it.
-    Both hash-locked by G-lock. Returns (claims, v1Deploy parameter names, model-premise constants)."""
-    claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), 4)
+    Both hash-locked by G-lock. Returns (claims as (theorem, statement, premise ids), v1Deploy
+    parameter names, ["Constant=id", ...] for model/deployment premises)."""
+    claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), 5)
     prem = read_tsv(os.path.join(root, "tools", "premises.tsv"), 7)
-    for thm, shape, _, _ in claims:
+    for thm, shape, _, pl, _ in claims:
+        if any(not re.fullmatch(r"[A-Za-z0-9_.-]+", x) for x in pl.split(",")):
+            raise ValueError(f"claims.tsv: {thm}: bad premises column {pl!r}")
         if not NAME_RE.match(thm) or not NAME_RE.match(shape):
             raise ValueError(f"claims.tsv: bad name in {thm!r} / {shape!r}")
     params, heads = [], []
@@ -475,8 +488,8 @@ def read_claims(root):
         elif const != "-":
             if not NAME_RE.match(const):
                 raise ValueError(f"premises.tsv: {pid}: bad constant {const!r}")
-            heads.append(const)
-    return [(c[0], c[1]) for c in claims], params, heads
+            heads.append(f"{const}={pid}")
+    return [(c[0], c[1], [x for x in c[3].split(",") if x != "-"]) for c in claims], params, heads
 
 
 def c_claim(root, mods):
@@ -496,40 +509,57 @@ def g_exec(root, mods):
 
 
 
-# ---------------------------------------------------------------- C-card0 (interim; burn-3 F2)
+# ---------------------------------------------------------------- C-card (PHASE-C-ARCH §3; replaces C-card0)
 
 ISA_ROOTS = ("IsaWitness", "ArmFull", "ArmCert", "Sail")
+CARD_LANE = ["CertiFFI", "Generic", "Card"]
 
 
-def c_card0(root, mods):
-    """C-card0 (burn-3 F2; interim until C-card): an import of an IsaWitness-package module
-    (IsaWitness, ArmFull, ArmCert, Sail) is allowed only as a row `module<TAB>import` of the
-    hash-locked tools/isawitness-quarantine.tsv, which lists exactly the imports the Generic/Cycle
-    files had when the check landed. Any new module or new import fails, and so does a stale row
-    (the quarantine only shrinks). Deleted in the commit that lands C-card (ProgramCardV1).
-    Direct imports only: a local module re-exporting a quarantined import is C-card's case.
-    Also (sve-v r1): an OSWitness import must be one of the interface modules of the hash-locked
-    tools/oswitness-interface.tsv (PHASE-C-ARCH §2; sve-v decision 2). The semantic OSWitness name
-    list arrives with C-card."""
+def c_card(root, mods):
+    """C-card (PHASE-C-ARCH §3, burn-3 A1; sve-c design, sve-v GO). Each program's claim reaches
+    IsaWitness only through the card interface.
+    G1 (graph pre-filter): an IsaWitness-package import (IsaWitness, ArmFull, ArmCert, Sail) only in
+       a CertiFFI.Generic.Card module, and only of a module of the hash-locked tools/card-interface.tsv
+       (ProgramCardV1, the Cycle statement stubs and the Export modules the card cites). An
+       OSWitness import only of a module of tools/oswitness-interface.tsv.
+    G2 (semantic, tools/semantic.lean.in #phasec_card): every constant referenced by any CertiFFI
+       constant's type or value (aux included) that is defined in IsaWitness is in the card
+       vocabulary V (or the OSWitness interface vocabulary O), and if it is a theorem it is
+       exported by a card module or is a projection of a structure in the vocabulary; an OSWitness
+       constant likewise against O. So CertiFFI may name the vocabulary its statements need, but
+       cites IsaWitness facts only from the card.
+    G3: the vocabulary counts and digests equal the hash-locked tools/card-vocab.tsv, so a repin
+       or a new interface import that changes the vocabulary is a visible relock (boss).
+    Kernel reduction (decide, rfl) unfolds definitions without naming them: the check governs the
+    facts and names cited, not computation."""
+    v = []
     try:
-        rows = read_tsv(os.path.join(root, "tools", "isawitness-quarantine.tsv"), 2)
-    except Exception as e:
-        return [f"cannot read tools/isawitness-quarantine.tsv: {e}"]
-    try:
+        card = {r[0] for r in read_tsv(os.path.join(root, "tools", "card-interface.tsv"), 2)}
         osw = {r[0] for r in read_tsv(os.path.join(root, "tools", "oswitness-interface.tsv"), 2)}
+        lock = {r[0]: (r[1], r[2]) for r in read_tsv(os.path.join(root, "tools", "card-vocab.tsv"), 3)}
     except Exception as e:
-        return [f"cannot read tools/oswitness-interface.tsv: {e}"]
-    allowed = {(a, b) for a, b in rows}
-    seen, v = set(), []
+        return [f"cannot read the C-card lists: {e}"]
     for m in mods:
         for ln, imp, _, _ in m.imports:
-            if imp.split(".")[0] == "OSWitness" and imp not in osw:
+            root_ = imp.split(".")[0]
+            if root_ == "OSWitness" and imp not in osw:
                 v.append(f"{m.rel}:{ln}: import {imp} is not an OSWitness interface module (tools/oswitness-interface.tsv)")
-            if imp.split(".")[0] in ISA_ROOTS:
-                seen.add((m.name, imp))
-                if (m.name, imp) not in allowed:
-                    v.append(f"{m.rel}:{ln}: import {imp} is not in the IsaWitness quarantine (no waist until ProgramCardV1)")
-    v += [f"tools/isawitness-quarantine.tsv: stale row {a} -> {b} (delete it)" for a, b in sorted(allowed - seen)]
+            if root_ in ISA_ROOTS:
+                if m.parts[:3] != CARD_LANE:
+                    v.append(f"{m.rel}:{ln}: import {imp}: only CertiFFI.Generic.Card modules may import IsaWitness")
+                elif imp not in card:
+                    v.append(f"{m.rel}:{ln}: import {imp} is not a card interface module (tools/card-interface.tsv)")
+    v += sem_bad(root, mods, "C-card")
+    lines, err = semantic(root, mods)
+    if err is None:
+        got = {}
+        for l in lines:
+            if l.startswith("CARD VOCAB "):
+                tag, n, h = l.split()[2:5]
+                got[tag] = (n, h)
+        for tag in ("V", "O"):
+            if got.get(tag) != lock.get(tag):
+                v.append(f"card vocabulary {tag}: {got.get(tag)} differs from tools/card-vocab.tsv {lock.get(tag)} (relock: boss)")
     return v
 
 # ---------------------------------------------------------------- C-found (H10)
@@ -684,7 +714,7 @@ def g_lock(root, mods):
 
 
 LOCKED_TOOLS = ("tools/gates.py", "tools/semantic.lean.in", "tools/claims.tsv", "tools/premises.tsv",
-                "tools/programs.tsv", "tools/isawitness-quarantine.tsv", "tools/oswitness-interface.tsv", "tools/reference-transaction.sh",
+                "tools/programs.tsv", "tools/card-interface.tsv", "tools/card-vocab.tsv", "tools/oswitness-interface.tsv", "tools/reference-transaction.sh",
                 "tools/relock.py", "tools/test-gates.py")
 
 
@@ -727,7 +757,7 @@ def c_flow(root, mods):
 
 # ---------------------------------------------------------------- driver
 
-GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), ("C-card0", c_card0),
+GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), ("C-card", c_card),
          ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("G-exec", g_exec),
          ("C-found", c_found), ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
          ("C-srcpin", c_srcpin), ("C-flow", c_flow)]
