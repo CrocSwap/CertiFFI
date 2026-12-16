@@ -1,6 +1,7 @@
 module
 public import CertiFFI.Generic.Card.LessThanBit.Frame
 public import OSWitness.Standard.V1Abi
+public import IsaWitness.Release.Export.SvebUserKeptProj
 /-! # CertiFFI.Generic.Card.LessThanBit.FrameU
 
 The register frame at the ABI view (`abiView (userSide ·)`): `RegFrame` gives the general registers
@@ -33,7 +34,7 @@ theorem regFrameU_trans {u0 u1 u2 : UserSide} (h1 : RegFrameU u0 u1) (h2 : RegFr
 /-- `RegFrame` of the states gives the register frame of their ABI views. -/
 theorem frameU_of_regFrame {s t : State} (hR : RegFrame s.regs t.regs) :
     RegFrameU (userSide s) (userSide t) :=
-  ⟨fun i hn => hR.1 i.val i.isLt hn, hR.2.1, hR.2.2.2.2.2.2.2⟩
+  ⟨fun i hn => hR.1 i.val i.isLt hn, userKept_sp hR.2, userKept_vlow hR.2⟩
 
 /-- Equal registers give the register frame of the ABI views (env steps: `EnvChain` keeps
 `regs`). -/
