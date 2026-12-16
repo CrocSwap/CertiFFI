@@ -8,6 +8,7 @@ public import IsaWitness.Release.Export.SvebCanon
 public import CertiFFI.Generic.Card.LessThanBit.Words
 public import IsaWitness.Release.Export.SvebNextCfg
 public import IsaWitness.Release.Export.SvebLeafFlags
+public import IsaWitness.Release.Export.SvebCycleTaken
 public import IsaWitness.Release.Export.SvebSiteMem
 
 /-!
@@ -304,6 +305,30 @@ private theorem ldp_of_xview (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g
       (⟨1#1, 3#7, 9#5, 1#5, 12#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields) =
         24 by decide]
     exact ldpView_hi sep (fun i hi => hB i hi) hpb'
+
+/-- Below 2^55, bit 55 is clear. -/
+private theorem lo55_of {v : BitVec 64} (h : v.toNat < 2 ^ 55) : v.getLsbD 55 = false := by
+  unfold BitVec.getLsbD; exact Nat.testBit_lt_two_pow h
+
+/-- The card's code bytes are below bit 55. -/
+private theorem code_lo55 {base : BitVec 64} (hb : base.toNat + 140 ≤ 2 ^ 55) {j : Nat}
+    (hj : j < 35) :
+    (base + BitVec.ofNat 64 (4 * j)).getLsbD 55 = false ∧
+    (base + BitVec.ofNat 64 (4 * j) + 1).getLsbD 55 = false ∧
+    (base + BitVec.ofNat 64 (4 * j) + 2).getLsbD 55 = false ∧
+    (base + BitVec.ofNat 64 (4 * j) + 3).getLsbD 55 = false := by
+  have e1 : (1 : BitVec 64).toNat = 1 := rfl
+  have e2 : (2 : BitVec 64).toNat = 2 := rfl
+  have e3 : (3 : BitVec 64).toNat = 3 := rfl
+  refine ⟨lo55_of ?_, lo55_of ?_, lo55_of ?_, lo55_of ?_⟩ <;>
+    simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.reducePow, e1, e2, e3] at hb ⊢ <;> omega
+
+/-- The card's object bytes are below bit 55. -/
+private theorem obj_lo55 {p : BitVec 64} (hp : p.toNat + 40 ≤ 2 ^ 55) {i : Nat} (hi : i < 32) :
+    (p + 8 + BitVec.ofNat 64 i).getLsbD 55 = false := by
+  have e8 : (8 : BitVec 64).toNat = 8 := rfl
+  apply lo55_of
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.reducePow, e8] at hp ⊢; omega
 
 section Close
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
@@ -1223,6 +1248,57 @@ theorem body_read_frame (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : R
   | 33, _, h => frame33 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
   | 34, _, h => frame34 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
   | _ + 35, h, _ => absurd h (by omega)
+
+/-- **The card's view at the next cycle start** (lessThanBit V3, P2): one body cycle keeps
+`XView`. Bytes: `body_read_frame` (all view bytes are below bit 55). Read/descriptor separation,
+Normal leaves, fetch backing and fetchability: the two flag-only hops of the cycle
+(`SvebCycleTaken.cycle_taken`) with the configuration kept. -/
+theorem body_xview (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
+    (hav : ∀ k : Nat, k < 35 →
+      FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid (words k)) :
+    ∀ (k : Nat) (s t : State), k < 35 →
+      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s →
+      XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3 s → UserCycle real inv s t →
+      XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3 t := by
+  intro k s t hk hI' hX hc
+  have hR := body_read_frame I hI inv hCL hS4 hP hClean hDraws base pa pb a0 a1 a2 a3 b0 b1 b2 b3
+    g0 hav k s t hk hI' hX hc
+  obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k s hI'.2
+  obtain ⟨sX, t1, c1, t2, c2⟩ :=
+    IsaWitness.Release.Export.SvebCycleTaken.cycle_taken B (hav k hk) hc
+  have c2' : ∀ va, Translate.cfgAt (seeReset t) va = Translate.cfgAt sX va := fun va => (c2 va).trans (c1 va).symm
+  have rd : ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? (seeReset t) x = Translate.el0ReadByte? (seeReset s) x := by
+    intro x hx
+    rw [IsaWitness.Release.Export.SvebM1b.el0_seeReset,
+      IsaWitness.Release.Export.SvebM1b.el0_seeReset]
+    exact hR x hx
+  have nl : ∀ x, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) x →
+      IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset t) x := fun x h =>
+    IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken t2 c2'
+      (IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken t1 c1 h)
+  have fp : ∀ x, (Translate.el0FetchPA? (seeReset s) x).isSome →
+      (Translate.el0FetchPA? (seeReset t) x).isSome := fun x h =>
+    IsaWitness.Release.Export.SvebCycleTaken.fetchPA_of_taken t2 c2'
+      (IsaWitness.Release.Export.SvebCycleTaken.fetchPA_of_taken t1 c1 h)
+  obtain ⟨hC, hD, hA, hB, ha, hb, hF, hbase⟩ := hX
+  refine ⟨fun j hj => ?_, ?_, fun i hi => ?_, fun i hi => ?_, ha, hb, ?_, hbase⟩
+  · obtain ⟨r0, r1, r2, r3, f0, f1, f2, f3⟩ := hC j hj
+    obtain ⟨l0, l1, l2, l3⟩ := code_lo55 hbase hj
+    exact ⟨(rd _ l0).trans r0, (rd _ l1).trans r1, (rd _ l2).trans r2, (rd _ l3).trans r3,
+      fp _ f0, fp _ f1, fp _ f2, fp _ f3⟩
+  · exact (IsaWitness.Cycle.Proof.L6.L3A.read_map_taken t2 c2').1
+      ((IsaWitness.Cycle.Proof.L6.L3A.read_map_taken t1 c1).1 hD)
+  · exact ⟨(rd _ (obj_lo55 ha hi)).trans (hA i hi).1, nl _ (hA i hi).2⟩
+  · exact ⟨(rd _ (obj_lo55 hb hi)).trans (hB i hi).1, nl _ (hB i hi).2⟩
+  · intro j hj c' hc' a' ha' i hi
+    have hcs : Translate.cfgAt (seeReset s) (base + BitVec.ofNat 64 (4 * j)) = some c' :=
+      (c2 _).symm.trans hc'
+    have hcx : Translate.cfgAt sX (base + BitVec.ofNat 64 (4 * j)) = some c' := (c1 _).trans hcs
+    rw [IsaWitness.Release.Export.SvebCycleTaken.reads_of_taken t2 hcx,
+      IsaWitness.Release.Export.SvebCycleTaken.reads_of_taken t1 hcs] at ha'
+    obtain ⟨h1, h2⟩ := hF j hj c' hcs a' ha' i hi
+    exact ⟨t2.2.2.2 _ (t1.2.2.2 _ h1), h2⟩
 
 end Close
 
