@@ -21,19 +21,25 @@ OPEN (not claimed, D1772.2): hypotheses of `card`:
     separate CycleReadyKept route, reviewer-2 MED-1);
   - the fetched word, as determinism (any fetch at the PC returns `words k`): hfw_of_codeAt
     (landed) from CodeAt (abiView s);
-  - LDP sites: ReadReady (readReady_of_view; ReadDescDisjoint, UnalignedReadOk via NormalLeaf),
-    E0E = 0 through the model's BigEndian query, the value binding from the view bytes at the
-    cycle start (landed: `SvebSiteFrame.ldp_value_of_view`, with D-READDESCDISJ and D-NORMALLEAF),
-    FEAT_LSE2 (chip feature, D1629 ledger);
+  - LDP sites (landed: `SvebSiteMem.ldp_readReady` gives the Site's ReadReady clause as stated,
+    `SvebSiteMem.site_mem` gives bigEnd = false and FEAT_LSE2, `SvebSiteFrame.ldp_value_of_view`
+    the value binding); their remaining inputs per LDP word: the 16 bytes EL0-readable at the
+    cycle start, NormalLeaf per byte (D-NORMALLEAF), ReadDescDisjoint (D-READDESCDISJ) and
+    address + 16 <= 2^55; not yet wired into a Site construction lemma;
   - RET: RetReady (GCS off, profiling quiet; owner TBD), X30 < 2^55 (an entry value fact);
-  - BTI: no BTI fault at the reachable states.
+  - BTI: `SvebSiteMem.site_bti` gives no BTI fault from PSTATE.BTYPE = 0 at the cycle start.
+    For k > 0 the previous ALU step clears BTYPE. For k = 0 it is a CALLER premise (reviewer-2
+    MED-1): entry by a direct BL (BTYPE = 0), or the code page is not BTI-guarded. An indirect
+    call (BLR through a function pointer) into a guarded page sets BTYPE = 0b10 and is NOT covered
+    by this card.
 * M1a's open items carried here: (b) the memory ok-path frames for the LDP cycles, (c) RET's
   `gcsPop` (no CallFootprint; profiling via memCallWrites), so RET does not meet FormAvoidsOkPL
   (route: `ExcCallOk.callOk_gcsPop`, IsaWitness main 90dc4cc3f, gives `ws = []` under PartTakenQ
   at an ExcCtx call site; not yet wired),
   (e) `userP` at the first cycle (part of `h0`).
-* `hProg`: progress at each body PC under the oracle `Q` (D2: surge's `CardProgress.ProgressAt`
-  with `Q := QuietReq ∘ seeReset`); `hq0`, `hkeep`: `Q` at entry and kept by user cycles
+* `hProg`: progress at each body PC under the oracle `Q` (D2, surge; the first `CardProgress`
+  QuietReq/ProgressAt is SUPERSEDED (D1746, vacuous): `Q` stays generic here until the
+  pending-state replacement lands); `hq0`, `hkeep`: `Q` at entry and kept by user cycles
   (`QuietKept`: an environment fact, no pending interrupt across the run; the join takes the
   other branch as a kernel AsyncEvent).
 * `hout`: the return address is outside the body (RetOutside).
