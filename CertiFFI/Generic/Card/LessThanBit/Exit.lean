@@ -84,7 +84,7 @@ theorem formOk_of_ready (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64)
     (H : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I hI) inv u c0 acc)
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 k u) : FormRunOkAt real inv u (words k) := by
   have hpure : (Undef.model ModelGen.AccessDescriptor).Pure :=
-    IsaWitness.Forms.Kit.Draws.Rules.pure_AccessDescriptor
+    IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
   revert hsite
   match k, hk with
   | 0, _ => intro hsite; exact (ldp_arm I hI hS4 H (words 0) (by decide +kernel) ⟨1#1, 1#7, 11#5, 1#5, 8#5⟩ (by decide +kernel)
