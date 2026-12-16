@@ -6,7 +6,8 @@ public import CertiFFI.Generic.Card.LessThanBit.Body
 Function card (D1746 M1b, B2): a 35-instruction straight-line EL0 body (`Defs.words`: four LDP
 pair loads of two 4-limb objects, constant-time borrow arithmetic, LSR #63, RET). From the entry
 (PC = `base`), a run of user cycles (`UserCycle`, the D306 SEE reset) reaches X30, and X0 is the
-body's `flow` of the two objects' limbs (`a0..a3`, `b0..b3`).
+body's `flow` of the two objects' limbs (`a0..a3`, `b0..b3`); in spec terms (`lessThanBit a b`)
+by `CertiFFI.Programs.Signer.Function.LessThanBit.x0_spec`.
 
 Proved here: the register semantics of every instruction from the model
 (`Release.Export.SvebCardKit`: register-form, LDP, RET steps over `InstrFrame.endFp`), the
@@ -18,12 +19,16 @@ OPEN (not claimed, D1772.2): hypotheses of `card`:
   - the S3 bundle (S3HypFullG, CfgScope, WitnessedRetry, S3RunScope) and EL0 across cycles: S3Rebuild
     (l6-prove; CycleKeepsUserSplitPL covers the ALU cycles only, the LDP and RET cycles need a
     separate CycleReadyKept route, reviewer-2 MED-1);
-  - the fetched word: hfw_of_codeAt (landed) from CodeAt (abiView s);
+  - the fetched word, as determinism (any fetch at the PC returns `words k`): hfw_of_codeAt
+    (landed) from CodeAt (abiView s);
   - LDP sites: ReadReady (readReady_of_view; ReadDescDisjoint, UnalignedReadOk via NormalLeaf),
     E0E = 0 through the model's BigEndian query, the value binding from ObjAt (abiView s) and
     read64_of_bytes plus the fetch-prefix frame (sve-byte), FEAT_LSE2 (chip feature, D1629 ledger);
   - RET: RetReady (GCS off, profiling quiet; owner TBD), X30 < 2^55 (an entry value fact);
   - BTI: no BTI fault at the reachable states.
+* M1a's open items carried here: (b) the memory ok-path frames for the LDP cycles, (c) RET's
+  `gcsPop` (no CallFootprint; profiling via memCallWrites), so RET does not meet FormAvoidsOkPL,
+  (e) `userP` at the first cycle (part of `h0`).
 * `hProg`: progress, a user cycle exists at each body PC (D2, l6-prove).
 * `hout`: the return address is outside the body (RetOutside).
 * Release context: hCL, hS4, hP, hClean, hDraws, hpure and the Facts instances.
