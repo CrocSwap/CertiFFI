@@ -47,6 +47,83 @@ theorem runIn_inv (step : State → State → Prop) (I : BitVec 64 → State →
   | zero => exact id
   | succ hin hst _ ih => exact fun hI => ih (hs _ _ _ hin rfl hI hst).1
 
+/-- **x0 and x1 through the body** (F0): words 0–32 write neither (word 33 writes x0). -/
+theorem x01_frame (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) : ∀ k, k < 33 → ∀ g : Rs,
+    (step a0 a1 a2 a3 b0 b1 b2 b3 k g).x0 = g.x0 ∧ (step a0 a1 a2 a3 b0 b1 b2 b3 k g).x1 = g.x1 := by
+  intro k hk g
+  exact match k, hk with
+  | 0, _ => ⟨rfl, rfl⟩
+  | 1, _ => ⟨rfl, rfl⟩
+  | 2, _ => ⟨rfl, rfl⟩
+  | 3, _ => ⟨rfl, rfl⟩
+  | 4, _ => ⟨rfl, rfl⟩
+  | 5, _ => ⟨rfl, rfl⟩
+  | 6, _ => ⟨rfl, rfl⟩
+  | 7, _ => ⟨rfl, rfl⟩
+  | 8, _ => ⟨rfl, rfl⟩
+  | 9, _ => ⟨rfl, rfl⟩
+  | 10, _ => ⟨rfl, rfl⟩
+  | 11, _ => ⟨rfl, rfl⟩
+  | 12, _ => ⟨rfl, rfl⟩
+  | 13, _ => ⟨rfl, rfl⟩
+  | 14, _ => ⟨rfl, rfl⟩
+  | 15, _ => ⟨rfl, rfl⟩
+  | 16, _ => ⟨rfl, rfl⟩
+  | 17, _ => ⟨rfl, rfl⟩
+  | 18, _ => ⟨rfl, rfl⟩
+  | 19, _ => ⟨rfl, rfl⟩
+  | 20, _ => ⟨rfl, rfl⟩
+  | 21, _ => ⟨rfl, rfl⟩
+  | 22, _ => ⟨rfl, rfl⟩
+  | 23, _ => ⟨rfl, rfl⟩
+  | 24, _ => ⟨rfl, rfl⟩
+  | 25, _ => ⟨rfl, rfl⟩
+  | 26, _ => ⟨rfl, rfl⟩
+  | 27, _ => ⟨rfl, rfl⟩
+  | 28, _ => ⟨rfl, rfl⟩
+  | 29, _ => ⟨rfl, rfl⟩
+  | 30, _ => ⟨rfl, rfl⟩
+  | 31, _ => ⟨rfl, rfl⟩
+  | 32, _ => ⟨rfl, rfl⟩
+  | _ + 33, h => absurd h (by omega)
+
+theorem run_x01 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) : ∀ k, k ≤ 33 →
+    (run a0 a1 a2 a3 b0 b1 b2 b3 g0 k).x0 = g0.x0 ∧ (run a0 a1 a2 a3 b0 b1 b2 b3 g0 k).x1 = g0.x1 := by
+  intro k
+  induction k with
+  | zero => intro _; exact ⟨rfl, rfl⟩
+  | succ n ih =>
+    intro h
+    obtain ⟨h0, h1⟩ := ih (by omega)
+    obtain ⟨e0, e1⟩ := x01_frame a0 a1 a2 a3 b0 b1 b2 b3 n (by omega) (run a0 a1 a2 a3 b0 b1 b2 b3 g0 n)
+    exact ⟨by simp only [run, e0, h0], by simp only [run, e1, h1]⟩
+
+/-- The low 16 bytes of a 32-byte limb object are the LDP pair of its first two limbs. -/
+theorem pair16_lo (a0 a1 a2 a3 : BitVec 64) (i : Nat) (hi : i < 16) :
+    (pair16 a0 a1).extractLsb' (8 * i) 8 = limbByte a0 a1 a2 a3 i := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  simp only [pair16, limbByte, BitVec.getLsbD_extractLsb', BitVec.getLsbD_cast,
+    BitVec.getLsbD_append, hj, decide_true, Bool.true_and]
+  by_cases h : 8 * i + j < 64
+  · simp [h]
+  · have h2 : 8 * i + j - 64 < 64 := by omega
+    simp [h, h2]
+
+/-- The high 16 bytes are the pair of its last two limbs. -/
+theorem pair16_hi (a0 a1 a2 a3 : BitVec 64) (i : Nat) (hi : i < 16) :
+    (pair16 a2 a3).extractLsb' (8 * i) 8 = limbByte a0 a1 a2 a3 (16 + i) := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  simp only [pair16, limbByte, BitVec.getLsbD_extractLsb', BitVec.getLsbD_cast,
+    BitVec.getLsbD_append, hj, decide_true, Bool.true_and]
+  have n1 : ¬ 8 * (16 + i) + j < 64 := by omega
+  have n2 : ¬ 8 * (16 + i) + j - 64 < 64 := by omega
+  have e : 8 * (16 + i) + j - 64 - 64 = 8 * i + j := by omega
+  by_cases h : 8 * i + j < 64
+  · simp [n1, n2, e, h]
+  · simp [n1, n2, e, h]
+
 end CertiFFI.Generic.Card.LessThanBit
 
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
@@ -588,4 +665,5 @@ theorem step33 (hw : w = 0xd37ffd00#32) :
     (hbti := hbti _) (hW := ubfm_hW _ _) (d := 0) (F := fun g => g[8] >>> 63)
     (hWg := fun r => U.lsr_wr_gen _ (by decide +kernel) _ _ (ubfm_masks_get hm).1 (ubfm_masks_get hm).2 r)
     (hend := hend)
+
 end CertiFFI.Generic.Card.LessThanBit.Steps
