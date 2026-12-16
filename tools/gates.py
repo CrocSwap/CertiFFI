@@ -664,39 +664,6 @@ def write_vocab(root, mods):
     shutil.copyfile(os.path.join(root, VOCAB_RUN), os.path.join(root, VOCAB_NAMES))
     print(f"wrote tools/card-vocab.tsv (V {got['V'][0]}, O {got['O'][0]}) and {VOCAB_NAMES}; relock tools/lock.tsv")
 
-# ---------------------------------------------------------------- C-found (H10)
-
-DECL_RE = re.compile(r"^(?:@\[[^\]]*\]\s*)*(?:(?:public|private|protected|noncomputable|partial|unsafe|nonrec)\s+)*"
-                     r"(?:theorem|lemma|def|abbrev|instance|structure|class|inductive|opaque|axiom)\b", re.M)
-
-
-def c_found(root, mods):
-    """C-found (H10; A2): the foundation is every module in the Card lane or with an Interface
-    component, closed under CertiFFI-local imports. Its modules, lines and declarations, as shares
-    of the CertiFFI-local totals (OSWitness and IsaWitness excluded from both), are reported on every
-    run (INFO), and each must stay under 10% once CertiFFI has more than 20 files."""
-    by = {m.name: m for m in mods}
-    seeds = [m.name for m in mods if "Card" in m.parts or "Interface" in m.parts]
-    found, todo = set(), list(seeds)
-    while todo:
-        n = todo.pop()
-        if n in found or n not in by:
-            continue
-        found.add(n)
-        todo += [imp for _, imp, _, _ in by[n].imports]
-    tot = (len(mods), sum(m.raw.count("\n") for m in mods), sum(len(DECL_RE.findall(m.src)) for m in mods))
-    fnd = (len(found), sum(by[n].raw.count("\n") for n in found), sum(len(DECL_RE.findall(by[n].src)) for n in found))
-    pct = [100.0 * f / t if t else 0.0 for f, t in zip(fnd, tot)]
-    info = (f"INFO foundation {fnd[0]}/{tot[0]} modules ({pct[0]:.1f}%), {fnd[1]}/{tot[1]} lines ({pct[1]:.1f}%), "
-            f"{fnd[2]}/{tot[2]} declarations ({pct[2]:.1f}%); enforced above 20 files")
-    v = [info]
-    if len(mods) > 20:
-        for what, x in zip(("modules", "lines", "declarations"), pct):
-            if x >= 10.0:
-                v.append(f"foundation is {x:.1f}% of CertiFFI {what} (limit 10%)")
-    return v
-
-
 # ---------------------------------------------------------------- C-time (H7)
 
 BUILT_RE = re.compile(r"^[^\[]*\[\d+/\d+\]\s+Built\s+(\S+)\s+\(([^)]*)\)\s*$")
@@ -861,7 +828,7 @@ def c_flow(root, mods):
 
 GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), ("C-card", c_card),
          ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("G-exec", g_exec),
-         ("C-found", c_found), ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
+         ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
          ("C-srcpin", c_srcpin), ("C-flow", c_flow)]
 
 

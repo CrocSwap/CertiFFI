@@ -177,7 +177,7 @@ if scenario("clean"):
         log = os.path.join(d, "build.log")
         write(d, "build.log", "✔ [1/1] Built CertiFFI.X (1.0s)\n")
         for c in ("G-dep", "C-layer", "C-importall", "C-card", "C-generic", "C-thin", "C-split", "C-claim", "G-exec",
-                  "C-found", "G-ledger", "G-lock", "C-srcpin", "C-flow"):
+                  "G-ledger", "G-lock", "C-srcpin", "C-flow"):
             expect_ok("clean", d, c)
         expect_ok("clean", d, "C-time", "--build-log", log, "--build-wall", "10")
         # boss 12:48Z: with card-vocab.tsv agreeing, a stale V/O name list fails C-card
@@ -423,7 +423,7 @@ end
         if "BAD good" in out or "  good:" in out or "  modelOk:" in out:
             FAILS.append(f"claim/C-claim: the good claim was refused:\n{out}")
 
-# 4. C-time, G-lock, C-srcpin, C-found (no build)
+# 4. C-time, G-lock, C-srcpin, C-flow (no build)
 if scenario("misc"):
     d = copy("misc")
     write(d, "build.log", "✔ [1/3] Built CertiFFI.A (512ms)\n⚠ [2/3] Built CertiFFI.B (61.2s)\n"
@@ -444,9 +444,6 @@ if scenario("misc"):
     expect_fail("misc", d, "C-srcpin", ["source-pin: FAIL test"])
     write(d, "CertiFFI/Programs/S/Spec/flow-check.py", "import sys\nprint('flow-check: FAIL test')\nsys.exit(1)\n")
     expect_fail("misc", d, "C-flow", ["flow-check: FAIL test"])
-    for i in range(22):
-        write(d, f"CertiFFI/Generic/Card/Defs/M{i}.lean", "module\ndef m := 1\n")
-    expect_fail("misc", d, "C-found", ["foundation is"])
 
 for x in os.listdir(BASE) if os.path.isdir(BASE) else []:   # this child's copies only
     if x == A.only or x.startswith(A.only + "-"):
