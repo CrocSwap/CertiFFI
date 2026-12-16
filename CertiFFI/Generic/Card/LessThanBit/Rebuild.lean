@@ -607,6 +607,623 @@ theorem card_initV (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64)
     (ldp_of_xview base (track s.regs.gpr).x0 (track s.regs.gpr).x1 a0 a1 a2 a3 b0 b1 b2 b3
       (track s.regs.gpr) s 0 hX rfl (by omega) rfl rfl) hbt hbn hX
 
+/-- Word 0's low-half EL0 read frame. -/
+private theorem frame0 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 0 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 0) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨_, _, _, _, _, _, _, hfr⟩ := ldp_gprR I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf (by decide +kernel) ⟨1#1, 1#7, 11#5, 1#5, 8#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor (by decide +kernel) (by decide +kernel) b0 b1 hsite hend sep hcfg
+  exact hfr
+
+/-- Word 1's low-half EL0 read frame. -/
+private theorem frame1 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 1 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 1) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨_, _, _, _, _, _, _, hfr⟩ := ldp_gprR I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf (by decide +kernel) ⟨1#1, 1#7, 10#5, 0#5, 9#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor (by decide +kernel) (by decide +kernel) a0 a1 hsite hend sep hcfg
+  exact hfr
+
+/-- Word 2's low-half EL0 read frame. -/
+private theorem frame2 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 2 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 2) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step2 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 3's low-half EL0 read frame. -/
+private theorem frame3 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 3 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 3) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step3 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 4's low-half EL0 read frame. -/
+private theorem frame4 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 4 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 4) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step4 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 5's low-half EL0 read frame. -/
+private theorem frame5 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 5 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 5) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step5 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 6's low-half EL0 read frame. -/
+private theorem frame6 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 6 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 6) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step6 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 7's low-half EL0 read frame. -/
+private theorem frame7 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 7 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 7) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step7 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 8's low-half EL0 read frame. -/
+private theorem frame8 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 8 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 8) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step8 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 9's low-half EL0 read frame. -/
+private theorem frame9 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 9 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 9) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step9 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 10's low-half EL0 read frame. -/
+private theorem frame10 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 10 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 10) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step10 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 11's low-half EL0 read frame. -/
+private theorem frame11 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 11 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 11) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step11 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 12's low-half EL0 read frame. -/
+private theorem frame12 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 12 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 12) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨_, _, _, _, _, _, _, hfr⟩ := ldp_gprR I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf (by decide +kernel) ⟨1#1, 3#7, 14#5, 0#5, 13#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor (by decide +kernel) (by decide +kernel) a2 a3 hsite hend sep hcfg
+  exact hfr
+
+/-- Word 13's low-half EL0 read frame. -/
+private theorem frame13 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 13 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 13) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step13 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 14's low-half EL0 read frame. -/
+private theorem frame14 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 14 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 14) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step14 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 15's low-half EL0 read frame. -/
+private theorem frame15 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 15 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 15) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨_, _, _, _, _, _, _, hfr⟩ := ldp_gprR I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf (by decide +kernel) ⟨1#1, 3#7, 9#5, 1#5, 12#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor (by decide +kernel) (by decide +kernel) b2 b3 hsite hend sep hcfg
+  exact hfr
+
+/-- Word 16's low-half EL0 read frame. -/
+private theorem frame16 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 16 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 16) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step16 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 17's low-half EL0 read frame. -/
+private theorem frame17 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 17 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 17) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step17 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 18's low-half EL0 read frame. -/
+private theorem frame18 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 18 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 18) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step18 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 19's low-half EL0 read frame. -/
+private theorem frame19 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 19 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 19) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step19 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 20's low-half EL0 read frame. -/
+private theorem frame20 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 20 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 20) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step20 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 21's low-half EL0 read frame. -/
+private theorem frame21 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 21 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 21) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step21 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 22's low-half EL0 read frame. -/
+private theorem frame22 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 22 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 22) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step22 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 23's low-half EL0 read frame. -/
+private theorem frame23 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 23 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 23) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step23 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 24's low-half EL0 read frame. -/
+private theorem frame24 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 24 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 24) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step24 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 25's low-half EL0 read frame. -/
+private theorem frame25 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 25 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 25) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step25 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 26's low-half EL0 read frame. -/
+private theorem frame26 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 26 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 26) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step26 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 27's low-half EL0 read frame. -/
+private theorem frame27 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 27 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 27) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step27 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 28's low-half EL0 read frame. -/
+private theorem frame28 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 28 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 28) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step28 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 29's low-half EL0 read frame. -/
+private theorem frame29 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 29 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 29) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step29 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 30's low-half EL0 read frame. -/
+private theorem frame30 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 30 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 30) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step30 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 31's low-half EL0 read frame. -/
+private theorem frame31 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 31 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 31) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step31 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 32's low-half EL0 read frame. -/
+private theorem frame32 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 32 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 32) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step32 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 33's low-half EL0 read frame. -/
+private theorem frame33 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 33 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
+  have hend := kit_hend_of (w := words 33) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨sExec, ⟨sF, drawn, reach⟩, _, _, hm, _⟩ := Steps.step33 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+    hf hsite hend rfl
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- Word 34's (RET) EL0 read frame. -/
+private theorem frame34 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 34 s)
+    (hcyc : UserCycle real inv s t)
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q)
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
+    ∀ x : BitVec 64, x.getLsbD 55 = false →
+      Translate.el0ReadByte? t x = Translate.el0ReadByte? (seeReset s) x := by
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, ⟨hreach, hlow⟩, -⟩ := hI0
+  have hend := kit_hend_of (w := words 34) H hcs hWR hRS hcyc.1
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨_, _, sExec, ⟨sF, drawn, reach⟩, hm⟩ := ret_gpr_KR I hI hCL hS4 hP hClean hDraws H hcyc _
+    hf (by decide +kernel) ⟨30#5⟩ (by decide +kernel) hreach rfl hlow hend
+  exact fun x _ => cycle_el0ReadByte hCL hS4 H reach hm hcfg sep x
+
+/-- **V3: the body's read frame (low half).** A body cycle from a state with the line invariant and
+the view `XView` keeps every low-half EL0 byte read: the fetch prefix sets descriptor flags only
+(`ReadDescDisjoint` from `XView`), register words and RET write no memory, the LDP words' planned
+reads update flags only (`SvebCycleFrame`); the configuration is kept by `S3Rebuild.next_agree`
+under `hav`. The LDP read frame is low-half only (`PlannedReadPost`). -/
+theorem body_read_frame (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
+    (hav : ∀ k : Nat, k < 35 →
+      FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid (words k)) :
+    ∀ (k : Nat) (s t : State), k < 35 →
+      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s →
+      XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3 s → UserCycle real inv s t →
+      ∀ x : BitVec 64, x.getLsbD 55 = false →
+        Translate.el0ReadByte? t x = Translate.el0ReadByte? s x := by
+  intro k s t hk hI' hX hc x hx
+  obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k s hI'.2
+  have hcfg := IsaWitness.Release.Export.SvebM1b.cfg_of_seeAgree
+    (IsaWitness.Release.Export.S3Rebuild.next_agree B (hav k hk) hc)
+  have sep := hX.2.1
+  rw [← IsaWitness.Release.Export.SvebM1b.el0_seeReset s x]
+  exact match k, hk, hI' with
+  | 0, _, h => frame0 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 1, _, h => frame1 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 2, _, h => frame2 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 3, _, h => frame3 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 4, _, h => frame4 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 5, _, h => frame5 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 6, _, h => frame6 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 7, _, h => frame7 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 8, _, h => frame8 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 9, _, h => frame9 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 10, _, h => frame10 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 11, _, h => frame11 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 12, _, h => frame12 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 13, _, h => frame13 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 14, _, h => frame14 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 15, _, h => frame15 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 16, _, h => frame16 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 17, _, h => frame17 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 18, _, h => frame18 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 19, _, h => frame19 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 20, _, h => frame20 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 21, _, h => frame21 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 22, _, h => frame22 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 23, _, h => frame23 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 24, _, h => frame24 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 25, _, h => frame25 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 26, _, h => frame26 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 27, _, h => frame27 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 28, _, h => frame28 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 29, _, h => frame29 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 30, _, h => frame30 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 31, _, h => frame31 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 32, _, h => frame32 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 33, _, h => frame33 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | 34, _, h => frame34 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
+  | _ + 35, h, _ => absurd h (by omega)
+
 end Close
 
 end CertiFFI.Generic.Card.LessThanBit

@@ -89,7 +89,7 @@ theorem body2 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (2 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 2) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step2 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step2 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (2 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 2 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 2) from rfl, ← htr]
@@ -102,7 +102,7 @@ theorem body3 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (3 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 3) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step3 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step3 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (3 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 3 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 3) from rfl, ← htr]
@@ -115,7 +115,7 @@ theorem body4 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (4 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 4) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step4 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step4 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (4 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 4 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 4) from rfl, ← htr]
@@ -128,7 +128,7 @@ theorem body5 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (5 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 5) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step5 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step5 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (5 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 5 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 5) from rfl, ← htr]
@@ -141,7 +141,7 @@ theorem body6 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (6 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 6) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step6 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step6 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (6 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 6 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 6) from rfl, ← htr]
@@ -154,7 +154,7 @@ theorem body7 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (7 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 7) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step7 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step7 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (7 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 7 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 7) from rfl, ← htr]
@@ -167,7 +167,7 @@ theorem body8 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (8 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 8) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step8 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step8 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (8 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 8 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 8) from rfl, ← htr]
@@ -180,7 +180,7 @@ theorem body9 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (9 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 9) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step9 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step9 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (9 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 9 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 9) from rfl, ← htr]
@@ -193,7 +193,7 @@ theorem body10 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (10 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 10) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step10 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step10 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (10 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 10 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 10) from rfl, ← htr]
@@ -206,7 +206,7 @@ theorem body11 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (11 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 11) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step11 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step11 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (11 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 11 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 11) from rfl, ← htr]
@@ -232,7 +232,7 @@ theorem body13 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (13 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 13) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step13 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step13 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (13 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 13 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 13) from rfl, ← htr]
@@ -245,7 +245,7 @@ theorem body14 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (14 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 14) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step14 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step14 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (14 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 14 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 14) from rfl, ← htr]
@@ -271,7 +271,7 @@ theorem body16 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (16 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 16) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step16 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step16 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (16 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 16 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 16) from rfl, ← htr]
@@ -284,7 +284,7 @@ theorem body17 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (17 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 17) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step17 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step17 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (17 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 17 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 17) from rfl, ← htr]
@@ -297,7 +297,7 @@ theorem body18 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (18 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 18) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step18 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step18 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (18 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 18 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 18) from rfl, ← htr]
@@ -310,7 +310,7 @@ theorem body19 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (19 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 19) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step19 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step19 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (19 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 19 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 19) from rfl, ← htr]
@@ -323,7 +323,7 @@ theorem body20 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (20 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 20) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step20 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step20 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (20 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 20 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 20) from rfl, ← htr]
@@ -336,7 +336,7 @@ theorem body21 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (21 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 21) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step21 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step21 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (21 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 21 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 21) from rfl, ← htr]
@@ -349,7 +349,7 @@ theorem body22 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (22 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 22) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step22 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step22 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (22 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 22 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 22) from rfl, ← htr]
@@ -362,7 +362,7 @@ theorem body23 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (23 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 23) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step23 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step23 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (23 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 23 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 23) from rfl, ← htr]
@@ -375,7 +375,7 @@ theorem body24 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (24 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 24) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step24 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step24 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (24 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 24 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 24) from rfl, ← htr]
@@ -388,7 +388,7 @@ theorem body25 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (25 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 25) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step25 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step25 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (25 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 25 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 25) from rfl, ← htr]
@@ -401,7 +401,7 @@ theorem body26 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (26 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 26) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step26 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step26 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (26 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 26 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 26) from rfl, ← htr]
@@ -414,7 +414,7 @@ theorem body27 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (27 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 27) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step27 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step27 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (27 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 27 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 27) from rfl, ← htr]
@@ -427,7 +427,7 @@ theorem body28 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (28 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 28) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step28 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step28 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (28 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 28 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 28) from rfl, ← htr]
@@ -440,7 +440,7 @@ theorem body29 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (29 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 29) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step29 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step29 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (29 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 29 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 29) from rfl, ← htr]
@@ -453,7 +453,7 @@ theorem body30 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (30 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 30) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step30 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step30 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (30 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 30 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 30) from rfl, ← htr]
@@ -466,7 +466,7 @@ theorem body31 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (31 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 31) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step31 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step31 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (31 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 31 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 31) from rfl, ← htr]
@@ -479,7 +479,7 @@ theorem body32 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (32 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 32) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step32 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step32 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (32 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 32 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 32) from rfl, ← htr]
@@ -492,7 +492,7 @@ theorem body33 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (33 + 1) := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 33) H hcs hWR hRS hcyc.1
-  obtain ⟨_, _, hpc, _, hg⟩ := Steps.step33 I hI hCL hS4 hP hClean hDraws H hcyc hel _
+  obtain ⟨_, _, _, hpc, _, hg⟩ := Steps.step33 I hI hCL hS4 hP hClean hDraws H hcyc hel _
     hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (33 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 33 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 33) from rfl, ← htr]
