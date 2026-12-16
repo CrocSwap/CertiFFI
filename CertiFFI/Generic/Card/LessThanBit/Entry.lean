@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Generic.Card.LessThanBit.Rebuild
 public import CertiFFI.Generic.Card.LessThanBit.EntryImage
-public import IsaWitness.ModelIface.Step.Export.InterruptView
+public import IsaWitness.Release.Export.SeeResetView
 /-!
 # CertiFFI.Generic.Card.LessThanBit.Entry
 
@@ -18,8 +18,8 @@ x0/x1 and the card is not the ELF entry).
   stated with its conjuncts unfolded (definitionally `BodyXV … (XView base g0.x0 g0.x1 …) … s`; the
   join's no-cite file keeps `BodyX`/`BodyXV`/`HostCfg`). `LinuxQuiet` at the entry's kernel state is
   the join's input, paired with this.
-* Bridge: `seeReset` writes only `SEE`, not a translation-control location (`cfgAt_seeReset`), and
-  keeps memory, so the EL0 read and fetch views and `CodeImage` agree at `s` and `seeReset s`.
+* Bridge: `Release.Export.SeeResetView` (`seeReset` writes only `SEE`, not a translation-control
+  location, and keeps memory), so the EL0 read view and `CodeImage` agree at `s` and `seeReset s`.
 -/
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
@@ -38,22 +38,9 @@ namespace CertiFFI.Generic.Card.LessThanBit
 section Bridge
 variable [IsaWitness.ModelIface.Step.StepFacts]
 
-theorem el0ReadByte?_seeReset (s : State) (va : VA) :
-    el0ReadByte? (seeReset s) va = el0ReadByte? s va := by
-  simp only [el0ReadByte?, IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset]
-  rfl
-
-theorem el0FetchPA?_seeReset (s : State) (va : VA) :
-    el0FetchPA? (seeReset s) va = el0FetchPA? s va := by
-  simp only [el0FetchPA?, IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset]
-  rfl
-
-theorem codeImage_seeReset {base : VA} {s : State} (h : CodeImage base s) :
-    CodeImage base (seeReset s) := by
-  intro j hj
-  obtain ⟨r0, r1, r2, r3, f0, f1, f2, f3⟩ := h j hj
-  simp only [CodeAtPC, el0ReadByte?_seeReset, el0FetchPA?_seeReset]
-  exact ⟨r0, r1, r2, r3, f0, f1, f2, f3⟩
+private theorem codeImage_seeReset {base : VA} {s : State} (h : CodeImage base s) :
+    CodeImage base (seeReset s) :=
+  fun j hj => IsaWitness.Release.Export.SeeResetView.codeAtPC_seeReset (h j hj)
 
 end Bridge
 
@@ -186,8 +173,8 @@ theorem h0_of_entry (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base pa pb ret lb : V
     rw [hE.x0, hE.x1]
     refine ⟨hcodeR, hE.rdd, fun i hi => ⟨?_, hE.leafA i hi⟩, fun i hi => ⟨?_, hE.leafB i hi⟩,
       hE.boundA, hE.boundB, hE.walks, hE.boundBase⟩
-    · rw [el0ReadByte?_seeReset]; exact (hdata i hi).1
-    · rw [el0ReadByte?_seeReset]; exact (hdata i hi).2
+    · rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]; exact (hdata i hi).1
+    · rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]; exact (hdata i hi).2
   have hpcR : (seeReset s).regs._PC = base := hE.pc
   have hcode0 : ∃ e0 e1 e2 e3 : BitVec 8, codeWord e0 e1 e2 e3 = words 0 ∧
       CodeAtPC (seeReset s) (seeReset s).regs._PC e0 e1 e2 e3 := by
