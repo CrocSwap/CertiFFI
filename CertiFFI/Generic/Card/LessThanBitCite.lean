@@ -125,7 +125,8 @@ include hCL hS4 hP hClean hDraws in
 /-- **The lessThanBit card, citable form**: `CardLtbV1` with X0 = the card's `flow` and the trivial
 frame, from `card_v1T` with `card_hRes` and `card_hEnv`. Premise: `TrustV`. The inventory is
 `Words.invNoLs64` (the card fetches no LS64 form: `Words.form_noLs64`). Pre-seal calls are NOT
-covered (fresh review HIGH-1). -/
+covered (fresh review HIGH-1). With `Fr := True` the frame part is VACUOUS: this instance is not
+a frame result (reviewer-2); the frame instance comes with F4. -/
 theorem card_v1C {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}

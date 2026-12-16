@@ -5,6 +5,7 @@ public import CertiFFI.Generic.Card.LessThanBit.Rebuild
 public import OSWitness.Standard.V1Abi
 public import OSWitness.Standard.Statements
 public import OSWitness.Standard.V1CallLinuxA
+public import CertiFFI.Generic.Card.LessThanBit.EnvQuiet
 /-!
 # CertiFFI.Generic.Card.LessThanBit.TrustV
 
@@ -28,15 +29,18 @@ card's entry states. Definitions only; a `deployment-premise` row (constant `Tru
   satisfies `CardEntryU` and `Sealed` (the frame chain holds the post-seal sign call's record,
   so `mlockall`, the signal mask, `PR_SET_DUMPABLE` and seccomp are done; Doug A1, after the fresh
   review's HIGH-1: pre-seal calls are not mlocked or quiet):
-  - the entry kernel state is quiet (`LinuxQuiet` at `ks[i0]`);
+  - the entry kernel state is quiet (`LinuxQuiet` at `ks[i0]`) and its registered rseq_cs field is
+    isolated (`RseqCsIsolated`: no vvar byte, sync location or other thread's footprint; a static
+    layout fact, D-RSEQ; Doug (a): trusted once here, carried by the join);
   - every EL0 view state in the card window (from `i0` until the first `CardReturned`, the EL0 state
     at the return address) satisfies `CardEntryS` with the ranges fixed by `s0`, and the card's
     bytes are resident there (`ResidentX`: R1, folded in; a user-side fact, so it is the run's by
     `hys`);
   - every own step in the window is witnessed with an env chain `k, s ⇝ kp, p` whose endpoint, when
     at EL0, satisfies `CardEntryS`, has the card's bytes resident (`ViewKept` keeps content only
-    through the stored fallback, not readability), keeps the view on `F` from `s` (`ViewKept`) and
-    is quiet (`OwnStepW`; quietness is removable once the spine's env refinements land).
+    through the stored fallback, not readability) and keeps the view on `F` from `s` (`ViewKept`,
+    `OwnStepW`). Quietness at the endpoint is NOT assumed: `quiet_envChain` proves it from the
+    spine3 env laws and `RseqCsIsolated`.
     `p` is not a view state, so neither the run nor the window clause reaches it.
   The EL = 0 guards matter: at an EL ≠ 0 view state the user side is the saved context (PC := ELR),
   so an IRQ entry right after the `BL` would otherwise satisfy `CardEntryU` (reviewer-2).
@@ -177,7 +181,8 @@ def TrustV (vvar vdso : OSWitness.Machine.VA)
       prevState x main ys i0 = some s0 → s0.regs.PSTATE.EL = 0#2 →
       CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s0) →
       Sealed lb sealOff (userSide s0) →
-      (∀ k, ks[i0]? = some k → LinuxQuiet (tidOf main) F k (userSide s0)) ∧
+      (∀ k, ks[i0]? = some k → LinuxQuiet (tidOf main) F k (userSide s0) ∧
+        RseqCsIsolated (tidOf main) k) ∧
       (∀ i s, InWindow x main ys i0 ret i → prevState x main ys i = some s →
         s.regs.PSTATE.EL = 0#2 → CardEntryS base pa pb s ∧ ResidentX base pa pb s) ∧
       (∀ i s s' k k', i0 ≤ i → InWindow x main ys i0 ret (i + 1) →
@@ -186,8 +191,7 @@ def TrustV (vvar vdso : OSWitness.Machine.VA)
         OwnStepW (OSWitness.Linux.linuxOS vvar vdso fa)
           (fun k s kp p => p.regs.PSTATE.EL = 0#2 →
             CardEntryS base pa pb p ∧ ResidentX base pa pb p ∧
-            ViewKept (OSWitness.Linux.linuxOS vvar vdso fa) F k (userSide s) kp (userSide p) ∧
-            LinuxQuiet (tidOf main) F kp (userSide p))
+            ViewKept (OSWitness.Linux.linuxOS vvar vdso fa) F k (userSide s) kp (userSide p))
           real D (tidOf main) k s k' s')
 
 /-- `TrustV` gives `SeqViewV1` for the same view `ys` (reviewer-2 (4)): the join's interface is

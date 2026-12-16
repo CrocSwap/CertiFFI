@@ -1,4 +1,5 @@
 module
+public import CertiFFI.Generic.Card.LessThanBit.RseqIsoKeep
 public import CertiFFI.Generic.Card.LessThanBit
 public import OSWitness.Standard.V1Join
 public import CertiFFI.Generic.Card.LessThanBit.Progress
@@ -531,18 +532,19 @@ theorem card_lineX {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
       EntryStep real p t →
       O.Event p t k tid (.resume s' tid k') → ViewKept O F k (userSide t) k' (userSide s') →
       R s' → BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s')
+    (G : O.K → State → Prop)
     (hEnv : ∀ {k s k' p}, Quiet k (userSide s) ∧
-      BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s →
+      BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s ∧ G k s →
       EnvChain O D tid k s k' p → P k s k' p → Quiet k' (userSide p) ∧
         BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 p)
-    (G : O.K → State → Prop)
     (hGcyc : ∀ k p s', G k p → BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 p →
       UserCycle real inv p s' → G k s')
     (hGres : ∀ k p t s' k', G k p → BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 p →
       EntryStep real p t →
       O.Event p t k tid (.resume s' tid k') → ViewKept O F k (userSide t) k' (userSide s') →
       R s' → G k' s')
-    (hGenv : ∀ {k s k' p}, G k s → BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s →
+    (hGenv : ∀ {k s k' p}, Quiet k (userSide s) ∧
+      BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s ∧ G k s →
       EnvChain O D tid k s k' p →
       P k s k' p → G k' p)
     {x : RealRun} {main : Nat} {ys : List State} {ks : List O.K}
@@ -576,8 +578,7 @@ theorem card_lineX {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
       G k s)
     (fun k s => (s.regs._PC = g0.x30 ∧ Final a0 a1 a2 a3 b0 b1 b2 b3 g0 s ∧ G k s) ∨
       s.regs.PSTATE.EL ≠ 0#2) P R
-    (fun ⟨hq, hB, hg⟩ hc hP => ⟨(hEnv ⟨hq, hB⟩ hc hP).1, (hEnv ⟨hq, hB⟩ hc hP).2,
-      hGenv hg hB hc hP⟩) ?_ ?_
+    (fun hJ hc hP => ⟨(hEnv hJ hc hP).1, (hEnv hJ hc hP).2, hGenv hJ hc hP⟩) ?_ ?_
     (fun ⟨_, hB, _⟩ hel _ =>
       absurd (el0_of_bodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 _ hB) hel)
     hlen hstep hs0 hkE ⟨hq0, hB0, hG0⟩ n (Nat.le_refl _) hi hnb hns s k hsi hki
@@ -946,13 +947,16 @@ theorem card_v1T {vvar vdso : VA}
       ResidentX base g0.x0 g0.x1 s')
     (fun k p t s' k' hB he hev hv hR =>
       hRes a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR)
-    (fun hJ he hP => hEnv a0 a1 a2 a3 b0 b1 b2 b3 g0 hJ he hFc hP)
-    (fun _ _ => True) (fun _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ _ _ => trivial)
-    (fun _ _ _ _ => trivial) hlen
+    (fun k _ => RseqCsIsolated (tidOf main) k)
+    (fun ⟨hq, hB, hiso⟩ he hP => hEnv a0 a1 a2 a3 b0 b1 b2 b3 g0 ⟨hq, hB⟩ he hFc
+      (fun hel => ⟨(hP hel).1, (hP hel).2.1, (hP hel).2.2, (quiet_envChain he hq hiso).1⟩))
+    (fun _ _ _ hg _ _ => hg)
+    (fun _ _ _ _ _ hg hB he hev _ _ => rseqIso_resume hev (hkind _ _ hB he) hg)
+    (fun ⟨hq, _, hiso⟩ he _ => (quiet_envChain he hq hiso).2) hlen
     (fun j s s' k k' h1 h2 hs hy hk hk' =>
       ⟨hOwn j s s' k k' h1 (inWindow_mono hwin (by omega) (by omega)) hs hy hk hk',
         fun hel => hWin (j + 1) s' (inWindow_mono hwin (by omega) (by omega)) hy hel⟩)
-    hs0 hkE (hQ kE hkE) hB0 trivial hi0 hi hnb
+    hs0 hkE (hQ kE hkE).1 hB0 (hQ kE hkE).2 hi0 hi hnb
     (fun j h1 h2 s k hs hk hst => hns j h1 h2 s k hs hk
       (hst.imp (fun h => ⟨h.1, h.2.1⟩) id)) s k hsi hki with ⟨hq, hB, -⟩ | h | h
   · exact .inl ⟨hq, hB⟩
