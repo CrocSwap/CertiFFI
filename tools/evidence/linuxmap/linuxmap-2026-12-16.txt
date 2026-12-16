@@ -1,0 +1,24 @@
+# LinuxMapLaw evidence (GB10 2026-12-16T16:13:25Z, kernel 7.0.0-1019-nvidia); twin2.gdb on pinned signer 07fea54d
+TWIN: PR_SET_DUMPABLE(0) -> rewritten to (1)
+TWIN post-seal card entry: pc=0xfffff7ba5240 x0=0xfffff7fe7cd0 x1=0xfffff7a54c98 x30=0xfffff7bc55d8
+STATUS VmLck:	   75096 kB | VmPin:	       0 kB | VmRSS:	   75104 kB | VmPTE:	     184 kB
+VMA 54cfa000000-54cfe000000 rw-p 00000000 00:00 0  || rd wr mr mw me lo nr hg
+VMA aaaaaaaab000-aaaaaaaac000 rw-p 00000000 00:00 0                          [heap]  || rd wr mr mw me lo ac
+VMA fffff75c0000-fffff7a00000 rw-p 00000000 00:00 0  || rd wr mr mw me lo nr
+VMA fffff7a00000-fffff7b1f000 r--p 00000000 103:02 104006643                 /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf  || rd mr mw me lo
+VMA fffff7b2e000-fffff7e32000 r-xp 0011e000 103:02 104006643                 /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf  || rd ex mr mw me lo
+VMA fffff7e41000-fffff7e5d000 r--p 00421000 103:02 104006643                 /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf  || rd mr mw me lo ac
+VMA fffff7e6c000-fffff7e76000 rw-p 0043c000 103:02 104006643                 /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf  || rd wr mr mw me lo ac
+VMA fffff7e76000-fffff7eb1000 rw-p 00000000 00:00 0  || rd wr mr mw me lo ac
+VMA fffff7f50000-fffff7f60000 rw-p 00000000 00:00 0  || rd wr mr mw me lo nr
+VMA fffff7f70000-fffff7f80000 rw-p 00000000 00:00 0  || rd wr mr mw me lo nr
+VMA fffff7f90000-fffff7fa0000 rw-p 00000000 00:00 0  || rd wr mr mw me lo nr
+VMA fffff7fb0000-fffff7ff0000 rw-p 00000000 00:00 0  || rd wr mr mw me lo nr
+VMA fffff7ffa000-fffff7ffe000 r--p 00000000 00:00 0                          [vvar]  || rd mr pf io de dd
+VMA fffff7ffe000-fffff8000000 r-xp 00000000 00:00 0                          [vdso]  || rd ex mr mw me de
+VMA fffffffdf000-1000000000000 rw-p 00000000 00:00 0                         [stack]  || rd wr mr mw me gd lo ac
+WHOLE-PROCESS: 15 VMAs, 1 with io/pf/mt
+PAGEMAP pc range 0xfffff7b2e000-0xfffff7e32000 pages=772 present=772 not-present=0 pfn-field-zero=772
+PAGEMAP x0 range 0xfffff7fb0000-0xfffff7ff0000 pages=64 present=64 not-present=0 pfn-field-zero=64
+PAGEMAP x1 range 0xfffff7a00000-0xfffff7b1f000 pages=287 present=287 not-present=0 pfn-field-zero=287
+# HWCAP mte present: 0
