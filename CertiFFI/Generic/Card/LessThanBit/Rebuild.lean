@@ -9,6 +9,7 @@ public import CertiFFI.Generic.Card.LessThanBit.Words
 public import IsaWitness.Release.Export.SvebNextCfg
 public import IsaWitness.Release.Export.SvebLeafFlags
 public import IsaWitness.Release.Export.SvebCycleTaken
+public import IsaWitness.Release.Export.SvebViewKeep
 public import IsaWitness.Release.Export.SvebSiteMem
 
 /-!
@@ -1289,8 +1290,8 @@ private theorem body_xview (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 
     obtain ⟨l0, l1, l2, l3⟩ := code_lo55 hbase hj
     exact ⟨(rd _ l0).trans r0, (rd _ l1).trans r1, (rd _ l2).trans r2, (rd _ l3).trans r3,
       fp _ f0, fp _ f1, fp _ f2, fp _ f3⟩
-  · exact (IsaWitness.Cycle.Proof.L6.L3A.read_map_taken t2 c2').1
-      ((IsaWitness.Cycle.Proof.L6.L3A.read_map_taken t1 c1).1 hD)
+  · exact IsaWitness.Release.Export.SvebViewKeep.readDesc_of_taken t2 c2'
+      (IsaWitness.Release.Export.SvebViewKeep.readDesc_of_taken t1 c1 hD)
   · exact ⟨(rd _ (obj_lo55 ha hi)).trans (hA i hi).1, nl _ (hA i hi).2⟩
   · exact ⟨(rd _ (obj_lo55 hb hi)).trans (hB i hi).1, nl _ (hB i hi).2⟩
   · intro j hj c' hc' a' ha' i hi
@@ -1300,7 +1301,8 @@ private theorem body_xview (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 
     rw [IsaWitness.Release.Export.SvebCycleTaken.reads_of_taken t2 hcx,
       IsaWitness.Release.Export.SvebCycleTaken.reads_of_taken t1 hcs] at ha'
     obtain ⟨h1, h2⟩ := hF j hj c' hcs a' ha' i hi
-    exact ⟨t2.2.2.2 _ (t1.2.2.2 _ h1), h2⟩
+    exact ⟨IsaWitness.Release.Export.SvebViewKeep.dom_of_taken t2 _
+      (IsaWitness.Release.Export.SvebViewKeep.dom_of_taken t1 _ h1), h2⟩
 
 /-- **The next word's view facts** (`card_stepSafeR`'s `hNv`) from the line's PC fact and the
 view: the next PC is `base + 4 (k+1)` (`bodyAll`, `pc_next`), in the low half like the current
@@ -1340,7 +1342,7 @@ private theorem body_next (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 :
     by rw [hpt]; exact hXt.1 (k + 1) hk⟩, ?_⟩
   intro c' hc' a ha i hi
   have hct : Translate.cfgAt (seeReset t) (seeReset t).regs._PC = some c' := by
-    rw [c2, IsaWitness.Std.UserView.cfgAt_sameVARange (seeReset s) _ (seeReset s).regs._PC hr]
+    rw [c2, IsaWitness.Release.Export.SvebViewKeep.cfgAt_sameHalf (seeReset s) _ (seeReset s).regs._PC hr]
     exact hc'
   rw [hpt] at hct ha
   exact hXt.2.2.2.2.2.2.1 (k + 1) hk c' hct a ha i hi
