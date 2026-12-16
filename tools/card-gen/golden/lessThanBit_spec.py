@@ -7,3 +7,4 @@ elf_sha256 = '07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf'
 symbol = 'lp_secp256k1_Secp256k1_Words_lessThanBit'
 # limb name -> (base register, byte offset): Lean object limbs start at +8
 limbs = {**{f'a{i}': (0, 8 + 8 * i) for i in range(4)}, **{f'b{i}': (1, 8 + 8 * i) for i in range(4)}}
+tracked = [0, 1, 8, 9, 10, 11, 12, 13, 14, 30]
