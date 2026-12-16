@@ -1,6 +1,7 @@
 module
 public import CertiFFI.Generic.Card.LessThanBit.Defs
 public import IsaWitness.Release.Export.S3RebuildMem
+public import IsaWitness.Release.Export.S3RebuildStart
 
 /-!
 # CertiFFI.Generic.Card.LessThanBit.Rebuild
@@ -9,6 +10,8 @@ Card v2: `hRebuild` from `S3RebuildMem.s3RebuildFull`. `Ready k` at `seeReset s`
 `S3Rebuild.Start` at `s` (`start_of_ready`); one user cycle and the next word facts give a
 `Start` at the next state, hence `Ready (k+1)` with the next `Site` (`rebuild_of_next`). What is
 left per index: `hav` (the per-word rebuild obligation), the next-word facts and the next site.
+`ready0_of_entry` gives `h0` from `S3RebuildStart.start_of_entry` (entry premises, the first
+word's facts, site 0).
 -/
 
 @[expose] public section
@@ -17,7 +20,8 @@ open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.L6 IsaWitness.Cycle.Proof
 open IsaWitness.Release.Export.SvebM1b IsaWitness.Release.Export.S3Rebuild
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL IsaWitness.Release.Export.CycleKeepsUserSplitPT
 open IsaWitness.Release.Export.CodeFetchView IsaWitness.Release
-open IsaWitness.Release.Export.S3RebuildCfg
+open IsaWitness.Release.Export.S3RebuildCfg IsaWitness.Release.Export.S3RebuildStart
+open IsaWitness.Std.Release
 
 namespace CertiFFI.Generic.Card.LessThanBit
 set_option linter.unusedSectionVars false
@@ -119,5 +123,22 @@ theorem rebuild_of_next (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
   obtain ⟨c', acc', sF', B'⟩ :=
     IsaWitness.Release.Export.S3RebuildMem.s3RebuildFull B (hav k hk) hc N
   exact ready_of_start I hI inv a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) t B' hw N (hS k s t hk hI' hc)
+
+/-- **`h0` from `start_of_entry`.** The entry bundle `Ready 0` from the entry premises (chip, OS,
+entry run, configuration scope, emulator off, user state), the first word's facts, the LS64
+exclusion, the inventory inclusion, and site 0. -/
+theorem ready0_of_entry (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (s : State) {e0 e1 e2 e3 : BitVec 8}
+    (chip : ChipPremises (seeReset s)) (os : OsMaintainedPremises (seeReset s))
+    (run : EntryRun (seeReset s)) (hcs : CfgScope (seeReset s))
+    (hemu : ModelEmulatorOff (seeReset s))
+    (hP : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s))
+    (hw : codeWord e0 e1 e2 e3 = words 0) (N : NextWordFacts inv (seeReset s) e0 e1 e2 e3)
+    (hls : featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none)
+    (hcanon : ∀ (f : Form) (w : FormWitness f), inv f = some w →
+      IsaWitness.Release.Export.L6Retry.fullInventory f = some w)
+    (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 0 (seeReset s)) :
+    Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 0 (seeReset s) := by
+  obtain ⟨c, acc, sF, B⟩ := start_of_entry (real := real) chip os run hcs hemu hP N hls hcanon
+  exact ready_of_start I hI inv a0 a1 a2 a3 b0 b1 b2 b3 0 s B hw N hsite
 
 end CertiFFI.Generic.Card.LessThanBit
