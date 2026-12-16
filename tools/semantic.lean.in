@@ -462,6 +462,12 @@ syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" 
   let VO : NameSet := O.foldl (·.insert ·) V
   logInfo (phasecVocabLine "V" V)
   logInfo (phasecVocabLine "O" O)
+  -- the V and O name lists (boss 12:48Z): gates.py C-card prints a relock's delta against the
+  -- locked tools/card-vocab-names.tsv, so a review checks only the names that entered or left
+  let phasecNamesOf := fun (tag : String) (s : NameSet) =>
+    String.join (((s.toList.map toString).toArray.qsort (· < ·)).toList.map (fun n => tag ++ "\t" ++ n ++ "\n"))
+  IO.FS.createDirAll ".lake/probe"
+  IO.FS.writeFile ".lake/probe/card-vocab-names.tsv" (phasecNamesOf "V" V ++ phasecNamesOf "O" O)
   let mut n0 : Nat := 0
   for i in [0:env.header.moduleNames.size] do
     let m := env.header.moduleNames[i]!

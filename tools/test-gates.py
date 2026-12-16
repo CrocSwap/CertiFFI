@@ -180,6 +180,9 @@ if scenario("clean"):
                   "C-found", "G-ledger", "G-lock", "C-srcpin", "C-flow"):
             expect_ok("clean", d, c)
         expect_ok("clean", d, "C-time", "--build-log", log, "--build-wall", "10")
+        # boss 12:48Z: with card-vocab.tsv agreeing, a stale V/O name list fails C-card
+        append(d, "tools/card-vocab-names.tsv", "V\tPlanted.notInV\n")
+        expect_fail("clean", d, "C-card", ["tools/card-vocab-names.tsv: differs from the run\x27s V/O names while tools/card-vocab.tsv agrees (+0 -1"])
 
 # 1. graph and literal checks (no build)
 if scenario("graph"):
@@ -231,7 +234,8 @@ if scenario("card"):
         expect_fail("card", d, "C-card", ["NotCard.lean:2: import IsaWitness.Cycle.Interface.Vocab: only CertiFFI.Generic.Card modules may import IsaWitness",
                                           "CardBad.lean:2: import IsaWitness.Cycle.Proof.S3V2.PartMid is not a card interface module",
                                           "citesInternal (CertiFFI.Generic.Card.Defs.CardBad): uses IsaWitness constant IsaWitness.Std.Cycle.Proof.S3V2.s3_partMid",
-                                          "usesAux", "badSimp", "card vocabulary V:"])
+                                          "usesAux", "badSimp", "card vocabulary V:",
+                                          "card vocabulary V delta vs tools/card-vocab-names.tsv: +"])
         rc, out = gates(d, "C-card")
         if any(x in out for x in ("okDef", "okProj", "okUnfold", "okCases", "okInj", "okDecide")):
             FAILS.append(f"card/C-card: vocabulary use was refused:\n{out}")

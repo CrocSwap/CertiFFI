@@ -14,7 +14,7 @@ tools/gates.py were read as references only.
 
 C-card replaces the interim C-card0 quarantine (lands with ProgramCardV1 / B2; boss D527).
 """
-import argparse, os, re, sys, time
+import argparse, os, re, shutil, sys, time
 
 # ---------------------------------------------------------------- the source tree
 
@@ -573,7 +573,11 @@ def c_card(root, mods):
        theorem it declares (Lean-generated equation/structural lemmas of its defs exempt), and a
        registered claim declared in it fails C-claim. It never enters V (the IsaWitness vocabulary).
     G3: the vocabulary counts and digests equal the hash-locked tools/card-vocab.tsv, so a repin
-       or a new interface import that changes the vocabulary is a visible relock (boss).
+       or a new interface import that changes the vocabulary is a visible relock (boss). On a
+       difference C-card prints (INFO) the names that entered and left V/O against the locked
+       name list tools/card-vocab-names.tsv (boss 12:48Z: the relock review checks the delta);
+       when the counts and digests agree, that name list must equal the run's (it stays current).
+       `--write-vocab` writes both files from the run (the relock; boss OKs it at the land).
     Kernel reduction (decide, rfl) unfolds definitions without naming them: the check governs the
     facts and names cited, not computation."""
     v = []
@@ -605,7 +609,60 @@ def c_card(root, mods):
         for tag in ("V", "O"):
             if got.get(tag) != lock.get(tag):
                 v.append(f"card vocabulary {tag}: {got.get(tag)} differs from tools/card-vocab.tsv {lock.get(tag)} (relock: boss)")
+        v += vocab_delta(root, all(got.get(t) == lock.get(t) for t in ("V", "O")))
     return v
+
+
+VOCAB_NAMES = os.path.join("tools", "card-vocab-names.tsv")
+VOCAB_RUN = os.path.join(".lake", "probe", "card-vocab-names.tsv")   # written by the semantic run
+VOCAB_SHOW = 60
+
+
+def read_vocab_names(p):
+    with open(p, encoding="utf-8") as f:
+        return {tuple(l.rstrip("\n").split("\t", 1)) for l in f if l.strip()}
+
+
+def vocab_delta(root, locked_ok):
+    """The V/O names that entered and left against tools/card-vocab-names.tsv (INFO lines; the
+    full list goes to .lake/probe/card-vocab-delta.txt). When card-vocab.tsv agrees with the run,
+    a name list that differs from the run's is a violation (the locked list is stale)."""
+    cur, base = os.path.join(root, VOCAB_RUN), os.path.join(root, VOCAB_NAMES)
+    if not os.path.exists(cur):
+        return ["INFO card vocabulary delta: the semantic run wrote no name list"]
+    if not os.path.exists(base):
+        return [f"{VOCAB_NAMES}: missing (gates.py --write-vocab writes it)"]
+    c, b = read_vocab_names(cur), read_vocab_names(base)
+    if locked_ok:
+        return [] if c == b else [f"{VOCAB_NAMES}: differs from the run's V/O names while tools/card-vocab.tsv "
+                                  f"agrees (+{len(c - b)} -{len(b - c)}; gates.py --write-vocab)"]
+    out, full = [], []
+    for tag in ("V", "O"):
+        ent = sorted(n for t, n in c - b if t == tag)
+        lft = sorted(n for t, n in b - c if t == tag)
+        if not (ent or lft):
+            continue
+        out.append(f"INFO card vocabulary {tag} delta vs {VOCAB_NAMES}: +{len(ent)} -{len(lft)}")
+        for sign, ns in (("+", ent), ("-", lft)):
+            out += [f"INFO   {tag} {sign} {n}" for n in ns[:VOCAB_SHOW]]
+            if len(ns) > VOCAB_SHOW:
+                out.append(f"INFO   {tag} {sign} ... {len(ns) - VOCAB_SHOW} more (.lake/probe/card-vocab-delta.txt)")
+            full += [f"{tag}\t{sign}\t{n}" for n in ns]
+    with open(os.path.join(root, ".lake", "probe", "card-vocab-delta.txt"), "w", encoding="utf-8") as f:
+        f.write("".join(x + "\n" for x in full))
+    return out
+
+
+def write_vocab(root, mods):
+    """--write-vocab: tools/card-vocab.tsv and tools/card-vocab-names.tsv from the semantic run."""
+    lines, err = semantic(root, mods)
+    if err is not None:
+        sys.exit(f"--write-vocab: semantic run failed: {err}")
+    got = {l.split()[2]: l.split()[3:5] for l in lines if l.startswith("CARD VOCAB ")}
+    with open(os.path.join(root, "tools", "card-vocab.tsv"), "w", encoding="utf-8") as f:
+        f.write("tag\tcount\thash\n" + "".join(f"{t}\t{got[t][0]}\t{got[t][1]}\n" for t in ("V", "O")))
+    shutil.copyfile(os.path.join(root, VOCAB_RUN), os.path.join(root, VOCAB_NAMES))
+    print(f"wrote tools/card-vocab.tsv (V {got['V'][0]}, O {got['O'][0]}) and {VOCAB_NAMES}; relock tools/lock.tsv")
 
 # ---------------------------------------------------------------- C-found (H10)
 
@@ -759,7 +816,7 @@ def g_lock(root, mods):
 
 
 LOCKED_TOOLS = ("tools/gates.py", "tools/semantic.lean.in", "tools/claims.tsv", "tools/premises.tsv",
-                "tools/programs.tsv", "tools/card-interface.tsv", "tools/card-vocab.tsv", "tools/oswitness-interface.tsv", "tools/reference-transaction.sh",
+                "tools/programs.tsv", "tools/card-interface.tsv", "tools/card-vocab.tsv", "tools/card-vocab-names.tsv", "tools/oswitness-interface.tsv", "tools/reference-transaction.sh",
                 "tools/relock.py", "tools/test-gates.py")
 
 
@@ -814,12 +871,17 @@ def main():
     ap.add_argument("--only")
     ap.add_argument("--build-log", help="the hook's lake build log (C-time)")
     ap.add_argument("--build-wall", type=float, help="the hook's build wall time in seconds (C-time)")
+    ap.add_argument("--write-vocab", action="store_true", help="relock: write tools/card-vocab.tsv and "
+                    "tools/card-vocab-names.tsv from the semantic run, then exit")
     a = ap.parse_args()
     ARGS.build_log, ARGS.build_wall = a.build_log, a.build_wall
     root = os.path.abspath(a.root)
     t0 = time.perf_counter()
     mods = parse(root)
     print(f"parse: {len(mods)} files {time.perf_counter() - t0:.4f} s")
+    if a.write_vocab:
+        write_vocab(root, mods)
+        return
     bad = 0
     if not mods:
         print(f"no {LIB} sources under {root}"); bad += 1
