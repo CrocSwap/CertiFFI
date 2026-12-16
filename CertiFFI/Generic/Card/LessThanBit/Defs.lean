@@ -1,6 +1,8 @@
 module
 public import IsaWitness.Release.Export.SvebCardKit
 public import IsaWitness.Release.Export.S3Rebuild
+public import IsaWitness.Release.Export.SvebSiteFrame
+public import IsaWitness.Release.Export.CodeFetchView
 /-!
 # CertiFFI.Generic.Card.LessThanBit.Defs
 
@@ -186,6 +188,68 @@ variable
   [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
   {real : Type} [SailReal real] [SailReal.Laws real] (inv : InventoryWitnesses)
 
+/-- Byte `i` of the card's word `j`. -/
+def cb (j i : Nat) : BitVec 8 := (words j).extractLsb' (8 * i) 8
+
+/-- The card's 140 code bytes at `base`, readable with the image's values and fetchable. -/
+def CodeImage (base : BitVec 64) (s : State) : Prop :=
+  ∀ j, j < 35 → IsaWitness.Release.Export.CodeFetchView.CodeAtPC s
+    (base + BitVec.ofNat 64 (4 * j)) (cb j 0) (cb j 1) (cb j 2) (cb j 3)
+
+/-- Byte `i` (little-endian) of the four limbs `w0 … w3`. -/
+def limbByte (w0 w1 w2 w3 : BitVec 64) (i : Nat) : BitVec 8 :=
+  (w3 ++ w2 ++ w1 ++ w0).extractLsb' (8 * i) 8
+
+/-- The fetch walk of every line word is backed: each descriptor byte it reads is present and not
+MMIO (`SvebM1b.hcfg_next`'s `hdesc` at the next word). -/
+def FetchBacked (base : BitVec 64) (u : State) : Prop :=
+  ∀ j, j < 35 → ∀ c, Translate.cfgAt u (base + BitVec.ofNat 64 (4 * j)) = some c →
+    ∀ a ∈ (Translate.translate c (Translate.memOf u) fetchAccess
+      (base + BitVec.ofNat 64 (4 * j))).reads, ∀ i, i < 8 →
+        (u.mem.get? (a + i)).isSome ∧ Translate.isMMIO (a + i) = false
+
+/-- **The card's image `X`** (burn-3 F2, boss 120042Z: one definition), at the cycle start
+`seeReset s`: the 35 code words readable and fetchable; walk descriptors disjoint from every
+EL0-readable PA (global, so both objects and the code); both 32-byte objects `[pa + 8, pa + 40)`,
+`[pb + 8, pb + 40)` readable with the limb values over non-Device leaves; no wrap below `2^55`
+(`LdpView`'s Nat form); the line's fetch walks backed; the line below `2^55` (one VA half, so the
+PC's bit 55 is constant). With `pa = x0`, `pb = x1` at entry it covers the four LDP sites at every
+index. No AF clause: a hardware AF update writes only descriptor flags, which the cycle frames
+(`TakenInv`, `normalLeaf_of_taken`, `read_map_taken`) tolerate (Linux page aging clears AF on
+resident pages, so AF = 1 would not hold). -/
+def XView (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (s : State) : Prop :=
+  CodeImage base (seeReset s) ∧ IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s) ∧
+  (∀ i, i < 32 → Translate.el0ReadByte? (seeReset s) (pa + 8 + BitVec.ofNat 64 i) =
+      some (limbByte a0 a1 a2 a3 i) ∧
+    IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s)
+      (pa + 8 + BitVec.ofNat 64 i)) ∧
+  (∀ i, i < 32 → Translate.el0ReadByte? (seeReset s) (pb + 8 + BitVec.ofNat 64 i) =
+      some (limbByte b0 b1 b2 b3 i) ∧
+    IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s)
+      (pb + 8 + BitVec.ofNat 64 i)) ∧
+  pa.toNat + 40 ≤ 2 ^ 55 ∧ pb.toNat + 40 ≤ 2 ^ 55 ∧
+  FetchBacked base (seeReset s) ∧ base.toNat + 140 ≤ 2 ^ 55
+
+/-- **The view facts of an LDP site** at the cycle start `u`, for the 16 bytes at `va` holding
+`lo`, `hi` (little-endian): read/descriptor separation (D-READDESCDISJ), the bytes EL0-readable
+with those values, a Normal leaf per byte (D-NORMALLEAF), and no wrap below bit 55. -/
+def LdpView (va lo hi : BitVec 64) (u : State) : Prop :=
+  IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint u ∧
+  (∀ i < 16, Translate.el0ReadByte? u (va + BitVec.ofNat 64 i) =
+    some ((pair16 lo hi).extractLsb' (8 * i) 8)) ∧
+  (∀ i < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf u (va + BitVec.ofNat 64 i)) ∧
+  va.toNat + 16 ≤ 2 ^ 55
+
+/-- The LDP view facts at word `k` (the LDPs at 0, 1, 12, 15; `True` elsewhere). The address is
+the base register at `u` plus the offset. -/
+def LdpSite (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (u : State) : Prop :=
+  match k with
+  | 0 => LdpView (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 (⟨1#1, 1#7, 11#5, 1#5, 8#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields).Rn u.regs + IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset ⟨1#1, 1#7, 11#5, 1#5, 8#5⟩) b0 b1 u
+  | 1 => LdpView (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 (⟨1#1, 1#7, 10#5, 0#5, 9#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields).Rn u.regs + IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset ⟨1#1, 1#7, 10#5, 0#5, 9#5⟩) a0 a1 u
+  | 12 => LdpView (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 (⟨1#1, 3#7, 14#5, 0#5, 13#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields).Rn u.regs + IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset ⟨1#1, 3#7, 14#5, 0#5, 13#5⟩) a2 a3 u
+  | 15 => LdpView (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 (⟨1#1, 3#7, 9#5, 1#5, 12#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields).Rn u.regs + IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset ⟨1#1, 3#7, 9#5, 1#5, 12#5⟩) b2 b3 u
+  | _ => True
+
 /-- Per-site facts at the cycle-start state `u` of word `k` (D6; OPEN, reachable-state form). -/
 def Site (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (u : State) : Prop :=
   match k with
@@ -320,14 +384,16 @@ def Site (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (u : State) : Prop :=
 
 /-- The rebuild's remaining start facts for word `k` at `u` (with `Ready`'s S3 fields, exactly
 `S3Rebuild.Start` at `u`): retry scope, kept readiness, user state, the fetch of `words k`, the EL0
-fetch word in the code view (`fetchWord_of_code`), PC alignment, and `BTypeNext = 0` (every
-instruction end resets it; the BTYPE carry needs it). -/
+fetch word in the code view (`fetchWord_of_code`), PC alignment, `BTypeNext = 0` (every
+instruction end resets it; the BTYPE carry needs it), and the fetch configuration output size
+below 56 bits (the next word's `hcfg`, `SvebM1b.hcfg_next`). -/
 def StartX (k : Nat) (u : State) : Prop :=
   S3RetryScope real @LandScopeQ357S inv u ∧ CycleReadyKept u ∧
     IsaWitness.Release.Export.CycleKeepsUserOk.userP u ∧
     (∃ sF, __FetchInstr u.regs._PC u = .ok (.__A64, words k) sF) ∧
     fetchWord? u u.regs._PC = some (words k) ∧ u.regs._PC.toNat % 4 = 0 ∧
-    Register.BTypeNext.get u.regs = 0#2
+    Register.BTypeNext.get u.regs = 0#2 ∧
+    (∀ c, Translate.cfgAt u u.regs._PC = some c → c.oaBits < 56)
 
 /-- The cycle-start bundle for word `k` at `u`: the S3 hypotheses, the fetched word (any fetch at
 the PC returns `words k`: `hfw_of_codeAt` gives it from the code bytes in the view), EL0, the site
