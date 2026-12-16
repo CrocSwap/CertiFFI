@@ -29,8 +29,9 @@ card's entry states. Definitions only; a `deployment-premise` row (constant `Tru
   - the entry kernel state is quiet (`LinuxQuiet` at `ks[i0]`);
   - every EL0 view state in the card window (from `i0` until the first `CardReturned`, the EL0 state
     at the return address) satisfies `CardEntryS` with the ranges fixed by `s0`;
-  - every own step in the window is witnessed with an env endpoint `p` satisfying `CardEntryS` when
-    at EL0 (`OwnStepW`; `p` is not a view state).
+  - every own step in the window is witnessed with an env chain `k, s ⇝ kp, p` whose endpoint, when
+    at EL0, satisfies `CardEntryS`, keeps the view on `F` from `s` (`ViewKept`) and is quiet
+    (`OwnStepW`). `p` is not a view state, so neither the run nor the window clause reaches it.
   The EL = 0 guards matter: at an EL ≠ 0 view state the user side is the saved context (PC := ELR),
   so an IRQ entry right after the `BL` would otherwise satisfy `CardEntryU` (reviewer-2).
 * `trustV_seqView`: `TrustV` gives `SeqViewV1` for the same view (`ownStepW_own` forgets `P`).
@@ -96,11 +97,13 @@ def SeqViewV1Data (O : OSContract) (real : Type) [SailReal real] (D : Deployment
     (∃ kl sl kf p, ks[ys.length]? = some kl ∧ prevState x main ys ys.length = some sl ∧
       EnvChain O D (tidOf main) kl sl kf p ∧ O.Output kf = x.output)
 
-/-- An own step whose env endpoint `p` satisfies `P` (`OwnStep`'s arms, verbatim). -/
-def OwnStepW (P : State → Prop) (O : OSContract) (real : Type) [SailReal real]
+/-- An own step whose env chain `k, s ⇝ kp, p` satisfies `P k s kp p` (`OwnStep`'s arms,
+verbatim). -/
+def OwnStepW (O : OSContract) (P : O.K → State → O.K → State → Prop) (real : Type)
+    [SailReal real]
     (D : DeploymentConstraints O) (tid : O.Tid) (k : O.K) (s : State) (k' : O.K) (s' : State) :
     Prop :=
-  ∃ kp p, EnvChain O D tid k s kp p ∧ P p ∧
+  ∃ kp p, EnvChain O D tid k s kp p ∧ P k s kp p ∧
     ((SailCycleV42 real p s' ∧ p.regs.PSTATE.EL = 0#2 ∧ s'.regs.PSTATE.EL = 0#2 ∧ k' = kp) ∨
      (∃ t, EntryStep real p t ∧ O.Event p t kp tid (.resume s' tid k')) ∨
      (∃ t, EntryStep real p t ∧ O.Event p t kp tid (.block k') ∧ s' = t) ∨
@@ -109,9 +112,10 @@ def OwnStepW (P : State → Prop) (O : OSContract) (real : Type) [SailReal real]
           O.ReturnAs ⟨r', (userSide p).map, (userSide p).mem⟩ kp tid (.resume s' tid k')) ∨
         (s' = p ∧ k' = kp))))
 
-theorem ownStepW_own {P : State → Prop} {O : OSContract} {real : Type} [SailReal real]
+theorem ownStepW_own {O : OSContract} {P : O.K → State → O.K → State → Prop} {real : Type}
+    [SailReal real]
     {D : DeploymentConstraints O} {tid : O.Tid} {k k' : O.K} {s s' : State}
-    (h : OwnStepW P O real D tid k s k' s') : OwnStep O real D tid k s k' s' := by
+    (h : OwnStepW O P real D tid k s k' s') : OwnStep O real D tid k s k' s' := by
   obtain ⟨kp, p, he, -, h⟩ := h
   exact ⟨kp, p, he, h⟩
 
@@ -142,8 +146,11 @@ def TrustV (vvar vdso : OSWitness.Machine.VA)
       (∀ i s s' k k', i0 ≤ i → InWindow x main ys i0 ret (i + 1) →
         prevState x main ys i = some s → ys[i]? = some s' → ks[i]? = some k →
         ks[i + 1]? = some k' →
-        OwnStepW (fun p => p.regs.PSTATE.EL = 0#2 → CardEntryS base pa pb p)
-          (OSWitness.Linux.linuxOS vvar vdso fa) real D (tidOf main) k s k' s')
+        OwnStepW (OSWitness.Linux.linuxOS vvar vdso fa)
+          (fun k s kp p => p.regs.PSTATE.EL = 0#2 → CardEntryS base pa pb p ∧
+            ViewKept (OSWitness.Linux.linuxOS vvar vdso fa) F k (userSide s) kp (userSide p) ∧
+            LinuxQuiet (tidOf main) F kp (userSide p))
+          real D (tidOf main) k s k' s')
 
 /-- `TrustV` gives `SeqViewV1` for the same view `ys` (reviewer-2 (4)): the join's interface is
 unchanged. -/
