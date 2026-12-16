@@ -248,6 +248,30 @@ theorem x30_bound (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (hx : g0.x30.t
   have e' : (seeReset t).regs.gpr[30] = g0.x30 := e
   rw [e']; exact hx
 
+/-- **Step safety with an extra kept predicate** `X` (for the join's code/data image,
+l6-prove H2): `card_stepSafe` over `Inv k s ∧ X s`, with `X` carried by `hRebuildX`. -/
+theorem card_stepSafeX (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64)
+    (g0 : Rs) (hout : ¬ InLine base 35 g0.x30)
+    (hRebuildX : ∀ (k : Nat) (s' t' : State), k + 1 < 35 →
+      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s' → X s' →
+      UserCycle real inv s' t' →
+      Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) (seeReset t') ∧ X t') :
+    StepSafeG (UserCycle real inv)
+      (LineI base 35 g0.x30
+        (fun k s => Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧ X s)
+        (Final a0 a1 a2 a3 b0 b1 b2 b3 g0)) (InLine base 35) (lineRank base 35) g0.x30 :=
+  stepSafe_line (UserCycle real inv) base g0.x30 35
+    (fun k s => Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧ X s)
+    (Final a0 a1 a2 a3 b0 b1 b2 b3 g0) (by decide) (by decide) hout
+    (fun k s' t' hk hpc' hI' hc => by
+      obtain ⟨hp, htr⟩ := bodyAll I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3
+        _ k hk s' t' hI'.1 hc
+      obtain ⟨hr, hx⟩ := hRebuildX k s' t' hk hI'.1 hI'.2 hc
+      exact ⟨by rw [hp]; exact pc_next base _ k hpc', ⟨htr, hr⟩, hx⟩)
+    (fun s' t' _ hI' hc =>
+      have hf := last I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 _ s' t' hI'.1 hc
+      ⟨hf.1, hf⟩)
+
 /-- **Step safety of the body** (for the join, l6-prove J5'): from body index `k` every user cycle
 stays on the line (`Inv (k+1)` at the next PC) or ends in `Final` at the return address `g0.x30`. -/
 theorem card_stepSafe (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0 : Rs)
