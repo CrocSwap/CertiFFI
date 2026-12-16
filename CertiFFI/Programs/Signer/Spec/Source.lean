@@ -65,7 +65,10 @@ end CertiFFI.Programs.Signer.Spec
 end
 
 /- `Scalar` has a private constructor, which `deriving` refuses under `@[expose]`: its pin sits in a
-plain `public section`. `Scalar.isCanonical` only projects the fields and stays exposed. -/
+plain `public section`. The pin stays byte-identical (`source-pin.py`). The projections `l0..l7` are
+public regardless of `@[expose]`, and they are all the proofs use; the private `mk` only blocks
+construction (so a test states `isCanonicalFlow` on limbs, not on a `Scalar`). `Scalar.isCanonical`
+only projects the fields and stays exposed. -/
 public section
 namespace CertiFFI.Programs.Signer.Spec
 namespace Secp256k1

@@ -150,9 +150,20 @@ Memory READS are parameters: `h` is the 16-bit `ldrh` at `p + 4`; `g` the 64-bit
 `base`); `m` the 64-bit `ldr` at `g`. Returns `(x0, x1, x19, stores)`, `stores` as
 `(address, width in bits, value)` in program order.
 
-M2 OBLIGATION (as lane 2's MED-1): the stores at `p + 8, 16, 24, 32` are `x20..x23`, the packed
-words, which `lessThanBit`'s card reads as `w0..w3` (`Abi.ObjAt`); `m` points to the `Words` object
-`scalarModulus` (its fields are `Words.scalarModulus`). -/
+M2 CARD OBLIGATIONS (as lane 2's MED-1; not discharged here):
+(a) the stores at `p + 8, 16, 24, 32` are `x20..x23`, the packed words, which `lessThanBit`'s card
+    reads as `w0..w3` (`Abi.ObjAt`; `isCanonicalSeg2_fields`);
+(b) `adrp` gives `base + 0x45a000` for the (page-aligned, PIE) load base `base`;
+(c) `g` (GOT slot `0x45ad98`) points to `m`, the `Words` object `scalarModulus` with fields
+    `Words.scalarModulus`. Checked statically by reviewer-2: `R_AARCH64_RELATIVE` 0x45ad98 → 0x46cae8
+    (`lp_secp256k1_Secp256k1_Words_scalarModulus`, `.data`) → 0x54c98 (`.rodata`, rc 0, w0..w3 =
+    `Words.scalarModulus`). 0x46cae8 is writable `.data`, so the card must also show nothing writes it
+    after relocation except the module initializer storing the same pointer;
+(d) callee-saved preservation (AAPCS64): `x19..x23, x29, sp` across `lean_alloc_small_object_core`;
+    `x19` (`p`) and `x20..x23` across `lessThanBit`; `x20` (`r`) across `lean_free_object` /
+    `lean_dec_ref_cold` (segment 4 reads it);
+(e) allocation freshness: `[p, p + 40)` is disjoint from the frame `[sp', sp' + 64)` and from the
+    `scalarModulus` object and its global, so segment 2's stores clobber neither. -/
 def isCanonicalSeg2 (p x20 x21 x22 x23 base : BitVec 64) (h : BitVec 16) (g m : BitVec 64) :
     BitVec 64 × BitVec 64 × BitVec 64 × List (BitVec 64 × Nat × BitVec 64) :=
   let st := [(p + 8, 64, x20), (p + 16, 64, x21)]           -- stp x20, x21, [x0, #8]
