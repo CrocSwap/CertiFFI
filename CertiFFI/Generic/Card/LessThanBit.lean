@@ -44,6 +44,14 @@ OPEN (not claimed, D1772.2): hypotheses of `card`:
   other branch as a kernel AsyncEvent).
 * `hout`: the return address is outside the body (RetOutside).
 * Release context: hCL, hS4, hP, hClean, hDraws, hpure and the Facts instances.
+* Carries before the first claim (burn-3, cd62cc1 review):
+  1. Universal conclusion: `card` gives SOME returning run with X0 = flow. SatisfiesSafe and
+     callRule need EVERY run: add `card_safe` (∀ n t, a run that returns for the first time has
+     X0 = flow) from the same per-step invariant (bodyAll/last over arbitrary user cycles).
+  2. Joint satisfiability of h0/hRebuild/hkeep/hProg (owners: S3Rebuild l6-prove, D2 surge, this
+     card): show the OPEN hypotheses are not refuted by the model (no user cycle from Inv k breaks
+     Ready (k+1) via an SEE reset or an async entry), at least a one-cycle witness at k = 0 with
+     h0 and the first ALU step's hRebuild discharged. Until then the card may be vacuous.
 -/
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
