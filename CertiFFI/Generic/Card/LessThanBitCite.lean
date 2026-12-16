@@ -108,9 +108,7 @@ def CardLtbV1 (vvar vdso : VA)
     (Fr : UserSide → UserSide → Prop) (Ow : UserSide → UserSide → UserSide → Prop) : Prop :=
   ∀ (x : RealRun), D.Executes x →
     ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
-      LaunchK (linuxOS vvar vdso fa) tidOf main x k0 ∧
-        ys.map userSide = (x.states main).map userSide ∧
-      ks.length = ys.length + 1 ∧ ks[0]? = some k0 ∧
+      SeqViewV1Data (linuxOS vvar vdso fa) real D tidOf main x k0 ys ks ∧
       ∀ (i0 : Nat) (s0 : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
         prevState x main ys i0 = some s0 → s0.regs.PSTATE.EL = 0#2 →
         CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s0) →
@@ -165,14 +163,14 @@ theorem card_v1C {vvar vdso : VA}
     CardLtbV1 I hI inv vvar vdso fa D tidOf main F base lb img sealOff flow (fun _ _ => True)
       (fun _ _ _ => True) := by
   intro x hx'
-  obtain ⟨k0, ys, ks, hL, hys, hlen, hk0, h⟩ := card_v1T I hI inv hCL hS4 hP hClean hDraws base lb
+  obtain ⟨k0, ys, ks, hV, h⟩ := card_v1T I hI inv hCL hS4 hP hClean hDraws base lb
     img hfull
     (card_hRes I hI inv base
       (fun a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR =>
         hRes_user I hI inv hS4 base a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR)
       (card_hInvK I hI inv hCL hS4 hP hClean hDraws base hfull))
     (card_hEnv I hI inv hCL hS4 hP hClean hDraws base hfull) sealOff hTV x hx'
-  refine ⟨k0, ys, ks, hL, hys, hlen, hk0, ?_⟩
+  refine ⟨k0, ys, ks, hV, ?_⟩
   intro i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal hFc i hwin hi hnb hns
   obtain ⟨hst, -⟩ := h i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal hFc i hwin hi
     hnb (fun j h1 h2 s k hs hk hst => hns j h1 h2 s k hs hk

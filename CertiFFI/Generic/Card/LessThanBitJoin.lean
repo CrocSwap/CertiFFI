@@ -864,9 +864,7 @@ theorem card_v1T {vvar vdso : VA}
     (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealOff)
     (x : RealRun) (hx' : D.Executes x) :
     ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
-      LaunchK (linuxOS vvar vdso fa) tidOf main x k0 ∧
-        ys.map userSide = (x.states main).map userSide ∧
-      ks.length = ys.length + 1 ∧ ks[0]? = some k0 ∧
+      SeqViewV1Data (linuxOS vvar vdso fa) real D tidOf main x k0 ys ks ∧
       ∀ (i0 : Nat) (s0 : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
         prevState x main ys i0 = some s0 → s0.regs.PSTATE.EL = 0#2 →
         CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s0) →
@@ -888,8 +886,9 @@ theorem card_v1T {vvar vdso : VA}
           ks[j]? = some k → ks[j + 1]? = some k' →
           ∃ kp p, EnvChain (linuxOS vvar vdso fa) D (tidOf main) k s kp p) := by
   subst hfull
-  obtain ⟨k0, ys, ks, ⟨hL, hys, hlen, hk0, hstep, -⟩, hT⟩ := hTV x hx'
-  refine ⟨k0, ys, ks, hL, hys, hlen, hk0, ?_⟩
+  obtain ⟨k0, ys, ks, hV, hT⟩ := hTV x hx'
+  obtain ⟨-, -, hlen, -, -, -⟩ := id hV
+  refine ⟨k0, ys, ks, hV, ?_⟩
   intro i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal hFc i hwin hi hnb hns
   obtain ⟨hQ, hWin, hOwn⟩ := hT i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal
   refine ⟨?_, fun j s s' k k' h1 h2 hs hy hk hk' => ?_⟩
