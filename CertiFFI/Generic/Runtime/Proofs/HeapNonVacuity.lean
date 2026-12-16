@@ -6,8 +6,8 @@ public import CertiFFI.Generic.Runtime.Defs.Premise
 
 * `leanHeapPremise_of_noEntries`: with no card entry, the bundle holds with `Rep := False` (when
   any step relation). So the entry-integrity conjunct is what makes the premise say something (R2).
-* `not_leanHeapPremise_of_entry_in_image`: an entry whose argument block starts in the image refutes
-  the bundle. So the premise is not a tautology either.
+* `not_leanHeapPremise_of_entry_in_image`: an entry whose argument block starts in the image with a
+  nonzero reference count refutes the bundle. So the premise is not a tautology either.
 * `leanHeapPremise_with_entry` (burn-3): the bundle, entry integrity included, holds with a
   NONTRIVIAL heap model (`Rep h := h = [(p, n)]`) at a nonempty entry set, for any layout that the
   block `(p, n)` avoids. The contract halves hold there because no state meets the reservation
@@ -45,19 +45,23 @@ theorem leanHeapPremise_of_noEntries {St : Type} (step : St → St → Prop)
   · intro _ _ _ hE; exact hE.2.2.2.2.2.2.2.2.elim
   · intro _ _ _ hE; exact hE.2.2.2.2.2.2.elim
 
-/-- An entry whose argument block (of positive size) starts in the image refutes the bundle. -/
+/-- An entry whose argument block (of positive size) starts in the image, with a header `m_rc`
+that does not read 0, refutes the bundle. -/
 theorem not_leanHeapPremise_of_entry_in_image {St : Type} (step : St → St → Prop)
     (proj : St → CallViewW) (content : St → VA → Option (BitVec 8)) (KW : VA → Prop)
     (Resv : CallViewW → Nat → Prop) (Terminal : St → Prop) (L : Layout) (allocEntry freeEntry : VA)
     (sz K : Nat) (Entries : St → List (VA × Nat) → Prop) (s : St) (p : VA) (n : Nat)
-    (hn : 0 < n) (hent : Entries s [(p, n)]) (himg : L.image p) :
+    (hn : 0 < n) (hent : Entries s [(p, n)]) (himg : L.image p)
+    (hrc : readLE (proj s).toView p 4 ≠ some 0) :
     ¬ LeanHeapPremise step proj content KW Resv Terminal L allocEntry freeEntry sz K
       Entries := by
   rintro ⟨M, hS, _, _, hEnt⟩
   obtain ⟨h, hrep, hmem⟩ := hEnt s _ hent
   have hin : InBlock (p, n) p := ⟨0, hn, by simp [addr]⟩
-  have hr := hS.2.1 _ h hrep (p, n) (hmem _ (List.mem_singleton_self _)) p hin
-  exact (hS.1 _ _ (Or.inl hr.1)).2.1 himg
+  rcases hmem _ (List.mem_singleton_self _) with hl | hpers
+  · have hr := hS.2.1 _ h hrep (p, n) hl p hin
+    exact (hS.1 _ _ (Or.inl hr.1)).2.1 himg
+  · exact hrc hpers.2
 
 /-- The one-block heap model: the only valid heap holds exactly `(p, n)`, the region is that
 block, nothing is private. -/
@@ -95,7 +99,7 @@ theorem leanHeapPremise_with_entry {St : Type} (step : St → St → Prop) (proj
   · intro _ _ _ hE; exact hE.2.2.2.1.elim
   · intro _ _ _ hE; exact hE.2.2.2.1.elim
   · rintro s b ⟨_, rfl⟩
-    exact ⟨⟨[(p, n)]⟩, rfl, fun b hb => hb⟩
+    exact ⟨⟨[(p, n)]⟩, rfl, fun b hb => Or.inl hb⟩
 
 /-- Freshness (reviewer-2 (e)): the block `AllocSmall` returns shares no byte with a block live at
 entry. -/
