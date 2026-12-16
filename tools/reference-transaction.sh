@@ -11,6 +11,9 @@
 #     2026-12-16). The hook's own log and wall time feed C-time;
 #  3. the new commit's tools/gates.py (taken from the commit, not the worktree) with --root that
 #     worktree, --build-log, --build-wall. Any check failing refuses the land.
+#  -. No symlink under .lake/packages/<p> resolves outside <p>, and no file under a .lake/build of <p>
+#     is hard-linked (sve-v r4/r5, rule 6): the package oleans must be the package's own plain files,
+#     not links into a worktree that moves or an inode shared with another tree.
 #  0. tools/lock.tsv of the new commit has the sha256 pinned in $GIT_COMMON_DIR/phasec-lock.sha256
 #     (outside the repo, integrator-owned; burn-3 F1), so a commit cannot change a check and relock it.
 #     The lock pins gates.py, semantic.lean.in and this hook's source, so the gates.py taken from the
@@ -37,6 +40,36 @@ for p in json.load(open(os.path.join(w, "lake-manifest.json")))["packages"]:
        or g("rev-parse", "HEAD") != p["rev"] or g("status", "--porcelain"): sys.exit(1)
 ' "$1"
 }
+pkg_links() {  # $1 = worktree: package files that are not the package's own (sve-v r4, r5):
+  # a symlink anywhere under .lake/packages/<p> resolving outside <p>, or a hard-linked file
+  # (st_nlink > 1) under any .lake/build directory of <p> (rule 6: no linked olean farms)
+  python3 -I -c '
+import os, sys
+w = sys.argv[1]
+base = os.path.join(w, ".lake", "packages")
+sym, hard = [], []
+def walk(d, top, inbuild):
+    for e in os.scandir(d):
+        if e.is_symlink():
+            r = os.path.realpath(e.path)
+            if r != top and not r.startswith(top + os.sep):
+                sym.append(f"{os.path.relpath(e.path, w)} -> {r}")
+        elif e.is_dir(follow_symlinks=False):
+            walk(e.path, top, inbuild or (e.name == "build" and os.path.basename(d) == ".lake"))
+        elif inbuild and e.stat(follow_symlinks=False).st_nlink > 1:
+            hard.append(os.path.relpath(e.path, w))
+for n in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+    p = os.path.join(base, n)
+    if os.path.isdir(p) and not os.path.islink(p):
+        walk(p, os.path.realpath(p), False)
+    elif os.path.islink(p):
+        sym.append(f"{os.path.relpath(p, w)} -> {os.path.realpath(p)}")
+out = []
+if sym: out.append(f"{len(sym)} package symlinks resolve outside their package, e.g. {sym[0]}")
+if hard: out.append(f"{len(hard)} hard-linked files under a package .lake/build, e.g. {hard[0]}")
+print("; ".join(out))
+' "$1"
+}
 rc=0
 while read -r old new ref; do
   [ "$ref" = refs/heads/master ] || continue
@@ -51,6 +84,12 @@ while read -r old new ref; do
   done < <(git worktree list --porcelain)
   if [ -z "$w" ]; then
     say "master -> $new REFUSED: no clean registered worktree at $new with pinned packages"; rc=1; continue
+  fi
+  # sve-v r4: package build outputs must be the package's own files; a symlink into another
+  # checkout (e.g. a land worktree that moves with every land) breaks the pinned provenance
+  links=$(pkg_links "$w")
+  if [ -n "$links" ]; then
+    say "master -> $new REFUSED: $links"; rc=1; continue
   fi
   # burn-3 F1: the check code is the NEW commit's, so its lock must equal the integrator's pin, which
   # lives outside the repo (written only by the integrator on boss approval).
