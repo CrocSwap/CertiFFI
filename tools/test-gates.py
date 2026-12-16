@@ -157,6 +157,27 @@ if scenario("card"):
         if any(x in out for x in ("okDef", "okProj", "okUnfold", "okCases", "okInj", "okDecide")):
             FAILS.append(f"card/C-card: vocabulary use was refused:\n{out}")
 
+# 2c. supersession (D1746): a card citing a superseded M1 theorem fails C-card, since its module is not
+# in card-interface.tsv; the replacement passes. Needs the card modules in the store: SKIP (printed) until
+# the store is rebuilt at an IsaWitness rev that has them.
+SUPERSEDED_OLEAN = os.path.join(ROOT, ".lake", "packages", "IsaWitness", ".lake", "build", "lib", "lean",
+                                "IsaWitness", "Cycle", "Export", "ProgramRunUser.olean")
+if scenario("supersede"):
+    if not os.path.exists(SUPERSEDED_OLEAN):
+        print("SKIP supersede: the IsaWitness store has no Cycle.Export.ProgramRunUser (rebuild at the card rev)")
+    else:
+        d = copy("supersede")
+        write(d, "CertiFFI/Generic/Card/Defs/Sup.lean", "module\npublic import IsaWitness.Cycle.Export.ProgramRunUser\n"
+              "public import IsaWitness.Cycle.Export.StepSplit\n@[expose] public section\n"
+              "theorem okNew : True := by have := @IsaWitness.Std.Cycle.stepSplitG; trivial\n"
+              "theorem citesOld : True := by have := @IsaWitness.Std.Cycle.stepSplitGivesFacts; trivial\nend\n")
+        if build(d):
+            expect_fail("supersede", d, "C-card", ["import IsaWitness.Cycle.Export.StepSplit is not a card interface module",
+                                                   "citesOld (CertiFFI.Generic.Card.Defs.Sup)"])
+            rc, out = gates(d, "C-card")
+            if "okNew" in out:
+                FAILS.append(f"supersede/C-card: the replacement theorem was refused:\n{out}")
+
 # 2. semantic checks: C-thin, C-split, G-exec, C-generic (semantic), G-ledger
 if scenario("semantic"):
     d = copy("semantic")
