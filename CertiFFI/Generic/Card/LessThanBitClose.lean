@@ -1,36 +1,59 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Generic.Card.LessThanBitCite
-public import IsaWitness.Release.Export.CycleKeepsUserSplitPLWitness
-public import IsaWitness.Release.Export.SvebCanon
-public import IsaWitness.Release.Export.L6Retry
-/-!
-# CertiFFI.Generic.Card.LessThanBitClose (R7a closing corollary, REHEARSAL — not for landing)
-
-`card_v1C` with every typeclass premise instantiated by a named term or a global instance, at the
-full instance (`L6Retry.fullInstance`, canon = fullInventory). Elaboration reports any premise with
-no closed instance (the R7a gap list); `#print axioms` checks the result is std3.
--/
+public import IsaWitness.Release.Export.SveV1Closed
 @[expose] public noncomputable section
 namespace CertiFFI.Generic.Card.LessThanBitClose
 open CertiFFI.Generic.Card.LessThanBit
-set_option autoImplicit false
-
-attribute [local instance] IsaWitness.Release.missingSysStep_inst IsaWitness.Release.Export.L6Retry.formsOpen
-local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
-local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := IsaWitness.Release.s3V2Leaves_of_remaining
-
-/-- The base instance the card is stated at (`I.data = Forms.Export.data`). -/
-abbrev I0 := IsaWitness.Forms.Export.instance (Q := @IsaWitness.Std.Cycle.Proof.CensusEncQV2)
-  (V := IsaWitness.Release.Export.L6Retry.quiet)
-
-local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts (IsaWitness.Forms.Export.Inventory.canon I0 rfl) := by
-  rw [IsaWitness.Release.Export.SvebM1b.canon_eq_full I0 rfl]
-  exact IsaWitness.Release.s3V2Facts_of_remaining IsaWitness.Release.Export.L6Retry.fullInstance rfl
-
 set_option linter.defProp false in
-/-- `card_v1C` closed over its typeclass premises (R7a). -/
+/-- `card_v1C` closed over its typeclass premises (R7a), at the SveV1Closed instance. -/
 def card_v1C_closed (real : Type) [Sail.SailReal real] [Sail.SailReal.Laws real] :=
-  card_v1C (I := I0) (hI := rfl) (real := real)
-
+  @card_v1C _ _ IsaWitness.Release.Export.SveV1Closed.I0 IsaWitness.Release.Export.SveV1Closed.hI0
+    IsaWitness.Release.Export.SveV1Closed.missingSysValid
+    IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+    IsaWitness.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord
+    IsaWitness.Release.Export.SveV1Closed.step_S3ExecSet
+    IsaWitness.Release.Export.SveV1Closed.step_S3ExecChain
+    IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
+    IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch
+    IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopAddr
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopFull
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopFrame
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_WpDet
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Loop
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Pre
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_AFDB
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Igp
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_S1Top
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Tail
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchTransport
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchControl
+    IsaWitness.Release.Export.SveV1Closed.s3V2Top_Facts
+    IsaWitness.Release.Export.SveV1Closed.s3V2Top_Leaves
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+    IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Off_Pmu
+    IsaWitness.Release.Export.SveV1Closed.step_UserEndFrame
+    IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
+    IsaWitness.Release.Export.SveV1Closed.step_S3Undef
+    IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileOff
+    IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
+    IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
+    IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
+    IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
+    IsaWitness.Release.Export.SveV1Closed.arch_Fetch_Receipt_Lo32_Open
+    real _ _
 #print axioms card_v1C_closed
+
+end CertiFFI.Generic.Card.LessThanBitClose
