@@ -1,0 +1,2 @@
+program	elf_sha256	symbol_prefix
+signer-p2	07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf	lp_secp256k1_
