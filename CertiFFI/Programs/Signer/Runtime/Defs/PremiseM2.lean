@@ -13,11 +13,17 @@ instance and the deployment constraints. NO antecedent (reviewer-3 R5-b; spine A
 OSWitness a9ef059, so `stepV1` keeps content).
 
 * `LaunchRecord`: what the Join reads off the launch: vvar/vdso bases, the seccomp filter, the image
-  load base and length, the stack reservation `[stackLo, stackHi)` (rlimit plus guard gap, L2), the
+  load base, the stack reservation `[stackLo, stackHi)` (rlimit plus guard gap, L2), the
   registered rseq area, the main thread.
 * `KWof r`: the rseq kernel fields of the registered area and the [vvar] pages (design §2, R3).
 * `Resvof r v n`: `[v.sp - n, v.sp)` lies in the stack reservation.
-* `Lof r`: the stack reservation, the image, [vvar] and [vdso] (8192 bytes, row D-VDSO).
+* `Lof r`: the stack reservation, the PROTECTED image `protectedImage` from `r.base`, [vvar] and
+  [vdso] (8192 bytes, row D-VDSO). The protected image is the read-only part of 07fea54d (the R and
+  R+X PT_LOADs and the GNU_RELRO segment: text, `.rodata`, `.eh_frame`, `.data.rel.ro`, GOT) plus
+  the one `.data` slot the card reads, 0x46cae8 (row D-DATASLOT). The rest of `.data`/`.bss` is NOT
+  in it: mimalloc's `mi_theap_main` (0x470d00), `_mi_stats_main` (0x472ca8) and
+  `mi_process_heap_main` (`.bss` 0x491240) are written by the allocator's slow path and belong in
+  the model's `private_` (reviewer-3 R4).
 * `LaunchMatches r k s`: the record is THIS run's: at the entry's kernel state the registered rseq
   area is `r.rseqArea`, the [vvar] bytes are `[r.vvar, r.vvar + vvarLen)`, and SP is inside the
   stack reservation.
@@ -30,10 +36,10 @@ OSWitness a9ef059, so `stepV1` keeps content).
   stack bound K = 8192 (row D-ALLOCSTACK).
 
 OPEN (for review): `LaunchMatches` ties the rseq area, [vvar] and SP to the run, but not that
-`[stackLo, stackHi)` IS the stack reservation and `[base, base + imageLen)` IS the loaded image. A
+`[stackLo, stackHi)` IS the stack reservation and `base` IS the image's load base. A
 record that lies about those can make the premise false (never vacuous: a false premise is a
 visible trust row). The Join must instantiate them from the launch record (D-ALLOCSTACK's
-RLIMIT_STACK and the ELF's PT_LOAD extent).
+RLIMIT_STACK and the auxv AT_PHDR/AT_ENTRY base).
 -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime
@@ -53,8 +59,6 @@ structure LaunchRecord where
   fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction
   /-- The image load base (static PIE, randomized). -/
   base : VA
-  /-- The image extent from `base` (the last PT_LOAD's end). -/
-  imageLen : Nat
   /-- The stack reservation `[stackLo, stackHi)`: rlimit plus guard gap below the stack top. -/
   stackLo : VA
   stackHi : VA
@@ -77,13 +81,18 @@ def KWof (r : LaunchRecord) (va : VA) : Prop :=
   InBuffers (linuxRseq r.rseqArea).kernelFields va ∨ InRange r.vvar vvarLen va
 
 /-- The stack reservation covers `[v.sp - n, v.sp)`. -/
-def Resvof (r : LaunchRecord) (v : CallView) (n : Nat) : Prop :=
+def Resvof (r : LaunchRecord) (v : CallViewW) (n : Nat) : Prop :=
   r.stackLo.toNat + n ≤ v.sp.toNat ∧ v.sp.toNat ≤ r.stackHi.toNat
+
+/-- The protected image of signer-1657-p2 (07fea54d), as `(offset, length)` from the load base:
+the R PT_LOAD, the R+X PT_LOAD, GNU_RELRO, and the `.data` slot 0x46cae8 (8 bytes). -/
+def protectedImage : List (Nat × Nat) :=
+  [(0x0, 0x11e130), (0x12e140, 0x303850), (0x441990, 0x1b670), (0x46cae8, 8)]
 
 /-- The ranges the heap must avoid. -/
 def Lof (r : LaunchRecord) : Layout where
   stackResv va := r.stackLo.toNat ≤ va.toNat ∧ va.toNat < r.stackHi.toNat
-  image := InRange r.base r.imageLen
+  image va := ∃ o ∈ protectedImage, InRange (r.base + BitVec.ofNat 64 o.1) o.2 va
   envPages va := InRange r.vvar vvarLen va ∨ InRange r.vdso vdsoLen va
 
 /-- The record describes the run at kernel state `k`, model state `s`. -/
