@@ -123,7 +123,7 @@ for (name, rev), (_, _, P, tsha, asha, seal) in sorted(used.items()):
             for x in dns + fns + [""] * (dp == top):
                 f = os.path.join(dp, x) if x else dp
                 st = os.lstat(f)
-                if st.st_mode & 0o222: wr += 1
+                if st.st_mode & 0o222 and not os.path.islink(f): wr += 1   # the mode of a symlink is always 777
                 if st.st_ctime > float(seal): late += 1
                 if os.path.islink(f):
                     r = os.path.realpath(f)
