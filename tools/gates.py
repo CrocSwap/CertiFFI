@@ -148,27 +148,35 @@ def g_dep(root, mods):
             v.append(f"manifest: required package {n!r} missing")
         elif p.get("type") != "git" or p.get("rev") != rev:
             v.append(f"manifest: {n!r} at {p.get('rev')} ({p.get('type')}), lakefile pins {rev}")
-    # transitive packages: pinned by a required package's own manifest, or a path inside one
-    allowed = {}
+    # transitive packages: pinned by a required package's own manifest, or a path inside a required
+    # package. A package CertiFFI requires directly must have the same rev in every dependency's
+    # manifest (one IsaWitness for OSWitness and CertiFFI).
+    owners = {}
     for n in reqs:
         sub = os.path.join(root, ".lake", "packages", n, "lake-manifest.json")
         if os.path.exists(sub):
             for p in read_json(sub).get("packages", []):
-                allowed[p.get("name")] = (n, p)
+                owners.setdefault(p.get("name"), []).append((n, p))
+    for n, lst in owners.items():
+        if n in reqs:
+            for owner, q in lst:
+                if q.get("type") != "git" or q.get("rev") != reqs[n]:
+                    v.append(f"manifest of {owner}: {n} at {q.get('rev')}, CertiFFI pins {reqs[n]}")
+    pkroot = os.path.normpath(os.path.join(root, ".lake", "packages"))
     for n, p in pk.items():
         if n in reqs:
             continue
-        if n not in allowed:
+        if n not in owners:
             v.append(f"manifest: package {n!r} is not required by CertiFFI or by a required package")
             continue
-        owner, q = allowed[n]
         if p.get("type") == "git":
-            if p.get("rev") != q.get("rev"):
-                v.append(f"manifest: {n!r} at {p.get('rev')}, {owner} pins {q.get('rev')}")
+            for owner, q in owners[n]:
+                if p.get("rev") != q.get("rev"):
+                    v.append(f"manifest: {n!r} at {p.get('rev')}, {owner} pins {q.get('rev')}")
         elif p.get("type") == "path":
             d = os.path.normpath(os.path.join(root, p.get("dir", "")))
-            if not d.startswith(os.path.normpath(os.path.join(root, ".lake", "packages", owner)) + os.sep):
-                v.append(f"manifest: path package {n!r} at {p.get('dir')} is outside {owner}")
+            if not any(d.startswith(os.path.join(pkroot, r) + os.sep) for r in reqs):
+                v.append(f"manifest: path package {n!r} at {p.get('dir')} is outside every required package")
         else:
             v.append(f"manifest: package {n!r} has type {p.get('type')!r}")
     return v
@@ -481,15 +489,24 @@ def c_card0(root, mods):
     hash-locked tools/isawitness-quarantine.tsv, which lists exactly the imports the Generic/Cycle
     files had when the check landed. Any new module or new import fails, and so does a stale row
     (the quarantine only shrinks). Deleted in the commit that lands C-card (ProgramCardV1).
-    Direct imports only: a local module re-exporting a quarantined import is C-card's case."""
+    Direct imports only: a local module re-exporting a quarantined import is C-card's case.
+    Also (sve-v r1): an OSWitness import must be one of the interface modules of the hash-locked
+    tools/oswitness-interface.tsv (PHASE-C-ARCH §2; sve-v decision 2). The semantic OSWitness name
+    list arrives with C-card."""
     try:
         rows = read_tsv(os.path.join(root, "tools", "isawitness-quarantine.tsv"), 2)
     except Exception as e:
         return [f"cannot read tools/isawitness-quarantine.tsv: {e}"]
+    try:
+        osw = {r[0] for r in read_tsv(os.path.join(root, "tools", "oswitness-interface.tsv"), 2)}
+    except Exception as e:
+        return [f"cannot read tools/oswitness-interface.tsv: {e}"]
     allowed = {(a, b) for a, b in rows}
     seen, v = set(), []
     for m in mods:
         for ln, imp, _, _ in m.imports:
+            if imp.split(".")[0] == "OSWitness" and imp not in osw:
+                v.append(f"{m.rel}:{ln}: import {imp} is not an OSWitness interface module (tools/oswitness-interface.tsv)")
             if imp.split(".")[0] in ISA_ROOTS:
                 seen.add((m.name, imp))
                 if (m.name, imp) not in allowed:
@@ -649,7 +666,7 @@ def g_lock(root, mods):
 
 
 LOCKED_TOOLS = ("tools/gates.py", "tools/semantic.lean.in", "tools/claims.tsv", "tools/premises.tsv",
-                "tools/programs.tsv", "tools/isawitness-quarantine.tsv", "tools/reference-transaction.sh",
+                "tools/programs.tsv", "tools/isawitness-quarantine.tsv", "tools/oswitness-interface.tsv", "tools/reference-transaction.sh",
                 "tools/relock.py", "tools/test-gates.py")
 
 

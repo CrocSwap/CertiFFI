@@ -123,7 +123,9 @@ if scenario("graph"):
     expect_fail("graph", d, "C-thin", ["cross-lane import CertiFFI.Programs.S.Function.F"])
     write(d, "CertiFFI/Programs/S/Function/Plant.lean", "module\npublic import IsaWitness.Cycle.Proof.S3V2.PartMid\ndef p := 1\n")
     append(d, "tools/isawitness-quarantine.tsv", "CertiFFI.Generic.Gone\tIsaWitness.X\n")
+    write(d, "CertiFFI/Programs/S/Function/Plant2.lean", "module\npublic import OSWitness.Linux.Faults\npublic import OSWitness.Deploy.V1\ndef p2 := 1\n")
     expect_fail("graph", d, "C-card0", ["Plant.lean:2: import IsaWitness.Cycle.Proof.S3V2.PartMid is not in the IsaWitness quarantine",
+                                        "Plant2.lean:2: import OSWitness.Linux.Faults is not an OSWitness interface module",
                                         "stale row CertiFFI.Generic.Gone -> IsaWitness.X"])
 
 # 2. semantic checks: C-thin, C-split, G-exec, C-generic (semantic), G-ledger
