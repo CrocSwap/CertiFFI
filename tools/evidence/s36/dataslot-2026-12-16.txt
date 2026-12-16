@@ -123,3 +123,25 @@ for h in hits: print(f"{h[1]:#x} {h[2]} {h[3]}  [{h[4]}]  in {h[0]}")
 print(f"# {len({h[0] for h in hits})} functions: {sorted({h[0] for h in hits})}")
 print(f"# {sum(1 for h in hits if h[4].startswith('ESCAPE'))} escapes")
 print(f"# {sum(1 for h in hits if h[4]=='STORE')} stores, {sum(1 for h in hits if h[4]=='load')} loads, {sum(1 for h in hits if h[4].startswith('address'))} address formations")
+
+## RELRO pre-seal (burn-3 14:55Z): mprotect PROT_READ of [B+0x441000, +0x1c000) before SECCOMP_SET_MODE_FILTER, per run (image relink-1.elf sha256 07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf)
+r-10.st: line 30: 1976045 mprotect(0xf5aec1641000, 114688, PROT_READ) = 0
+r-10.st: seccomp at line 59
+r-1.st: line 30: 1975918 mprotect(0xf0dd4a041000, 114688, PROT_READ) = 0
+r-1.st: seccomp at line 59
+r-2.st: line 30: 1975924 mprotect(0xe658cf441000, 114688, PROT_READ) = 0
+r-2.st: seccomp at line 59
+r-3.st: line 30: 1975930 mprotect(0xe47c7da41000, 114688, PROT_READ) = 0
+r-3.st: seccomp at line 59
+r-4.st: line 30: 1975936 mprotect(0xea6fc0641000, 114688, PROT_READ) = 0
+r-4.st: seccomp at line 59
+r-5.st: line 30: 1975942 mprotect(0xe625bbc41000, 114688, PROT_READ) = 0
+r-5.st: seccomp at line 59
+r-6.st: line 30: 1975948 mprotect(0xeb69bb041000, 114688, PROT_READ) = 0
+r-6.st: seccomp at line 59
+r-7.st: line 29: 1975954 mprotect(0xe08c35241000, 114688, PROT_READ) = 0
+r-7.st: seccomp at line 58
+r-8.st: line 29: 1975960 mprotect(0xe1cfc3c41000, 114688, PROT_READ) = 0
+r-8.st: seccomp at line 58
+r-9.st: line 30: 1976008 mprotect(0xf36c76041000, 114688, PROT_READ) = 0
+r-9.st: seccomp at line 59
