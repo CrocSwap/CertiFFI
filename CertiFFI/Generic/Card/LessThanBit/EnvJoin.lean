@@ -1,7 +1,8 @@
 module
 public import CertiFFI.Generic.Card.LessThanBitJoin
 /-!
-# CertiFFI.Generic.Card.LessThanBit.EnvJoin (B2, sve-b): `card_v1T`'s `hEnv`, discharged
+# CertiFFI.Generic.Card.LessThanBit.EnvJoin (B2/B1, sve-b): `card_v1T`'s `hEnv` and `card_hRes`'s
+`hInvK`, discharged
 
 `card_hEnv` proves `card_v1T`'s `hEnv` exactly as stated there: an environment chain keeps
 the line, from `TrustV`'s `OwnStepW` endpoint clause. The register part rides on
@@ -142,6 +143,32 @@ theorem card_hEnv {vvar vdso : VA}
   refine ⟨hQ, ⟨j, hj, by rw [hreg]; exact hpc, ?_, hXp⟩, hS.host⟩
   exact card_envInv I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 base g0 hinv j hj
     s p hI' hpc hreg hXp hS.os.dataBacked hS.cfg0
+
+include hCL hS4 hP hClean hDraws in
+/-- **B1, `hInvK` of `card_hRes`, discharged.** The body invariant at word `k` carried from `p`
+to an EL0 state `s` with `p`'s PC, GPRs and `BTYPE`, its system half from `CardEntryS s` and
+its bytes from `XView s` (`card_resumeInv`; no LS64: `CardEntryS.noLs64`). -/
+theorem card_hInvK (base : BitVec 64)
+    (hfull : inv = IsaWitness.Release.Export.L6Retry.fullInventory) :
+    ∀ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : Nat), k < 35 →
+      ∀ p s : State, Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k p →
+      p.regs._PC = base + BitVec.ofNat 64 (4 * k) →
+      s.regs.PSTATE.EL = 0#2 → s.regs._PC = p.regs._PC → s.regs.gpr = p.regs.gpr →
+      s.regs.PSTATE.BTYPE = p.regs.PSTATE.BTYPE →
+      XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 s → CardEntryS base g0.x0 g0.x1 s →
+      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s := by
+  intro a0 a1 a2 a3 b0 b1 b2 b3 g0 k hk p s hI' hpc _ hpcs hgpr hbt hXs hS
+  have hcanon : ∀ (f : Form) (w : FormWitness f), inv f = some w →
+      IsaWitness.Release.Export.L6Retry.fullInventory f = some w := by
+    subst hfull; exact fun _ _ h => h
+  have hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome →
+      (inv f).isSome := by
+    subst hfull; exact fun _ h => h
+  have hls : featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none :=
+    fun h => absurd (h.symm.trans hS.noLs64) (by decide)
+  exact card_resumeInv I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 base g0 hcanon
+    hinv k hk p s hI' hpc hpcs hgpr hbt hXs hS.chip hS.os hS.run hS.cfgScope hS.emu hS.user hls
+    hS.cfg0 hS.btypeNext
 
 end EnvJoin
 

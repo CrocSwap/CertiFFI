@@ -1497,6 +1497,64 @@ theorem card_envInv (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0
   exact ⟨htrp, ready_of_start I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k p B' (codeWord_cb k hk) N hsp
     (by rw [hreg']; exact hbn0) hbtp⟩
 
+
+/-- **B1, `hInvK`'s body half.** The body invariant at word `k` carried from `p` to an EL0 state
+`s` with `p`'s PC, GPRs and `BTYPE` (a resume target): the register-level parts (`track gpr`,
+`BTYPE`, alignment, the RET's `x30` bound) by the equalities, the system half fresh at `s` from the
+entry facts (as `card_init` does at word 0, over `start_of_entry`), the code and LDP bytes from
+`XView s`. -/
+theorem card_resumeInv (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0 : Rs)
+    (hcanon : ∀ (f : Form) (w : FormWitness f), inv f = some w →
+      IsaWitness.Release.Export.L6Retry.fullInventory f = some w)
+    (hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
+    (k : Nat) (hk : k < 35) (p s : State)
+    (hI' : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k p)
+    (hpc : p.regs._PC = base + BitVec.ofNat 64 (4 * k))
+    (hpcs : s.regs._PC = p.regs._PC) (hgpr : s.regs.gpr = p.regs.gpr)
+    (hbt : s.regs.PSTATE.BTYPE = p.regs.PSTATE.BTYPE)
+    (hXs : XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 s)
+    (chip : ChipPremises (seeReset s)) (os : OsMaintainedPremises (seeReset s))
+    (hrun : EntryRun (seeReset s)) (hcs : CfgScope (seeReset s))
+    (hemu : ModelEmulatorOff (seeReset s))
+    (hU : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s))
+    (hls : featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none)
+    (hcfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset s) = some acc ∧
+      Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56)
+    (hbn : Register.BTypeNext.get (seeReset s).regs = 0#2) :
+    Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s := by
+  obtain ⟨-, -, -, -, -, -, -, -, hsite, -, -, -, -, -, hal0, -, -, hbt0⟩ := hI'.2
+  have htrs : track s.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 k := by rw [hgpr]; exact hI'.1
+  have hpcR : (seeReset s).regs._PC = base + BitVec.ofNat 64 (4 * k) := by
+    show s.regs._PC = _; rw [hpcs]; exact hpc
+  have hbtR : (seeReset s).regs.PSTATE.BTYPE = 0#2 := by
+    show s.regs.PSTATE.BTYPE = _; rw [hbt]; exact hbt0
+  have hal : (seeReset s).regs._PC.toNat % 4 = 0 := by
+    show s.regs._PC.toNat % 4 = 0; rw [hpcs]; exact hal0
+  have hst : (∃ f, classifyForm (codeWord (cb k 0) (cb k 1) (cb k 2) (cb k 3)) = some f ∧
+        (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome) ∧
+      LdxpOverlap128Word (codeWord (cb k 0) (cb k 1) (cb k 2) (cb k 3)) = false ∧
+      ImpDefSysWord (codeWord (cb k 0) (cb k 1) (cb k 2) (cb k 3)) = false ∧
+      EsbWord (codeWord (cb k 0) (cb k 1) (cb k 2) (cb k 3)) = false ∧
+      WordOK357S (codeWord (cb k 0) (cb k 1) (cb k 2) (cb k 3)) ∧
+      (∀ f0 f, classifyForm (codeWord (cb k 0) (cb k 1) (cb k 2) (cb k 3)) = some f0 →
+        classifyFormAbove f0.seeIndex (codeWord (cb k 0) (cb k 1) (cb k 2) (cb k 3)) = some f →
+        (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome = true) := by
+    rw [codeWord_cb k hk]
+    rcases Nat.eq_zero_or_pos k with rfl | h1
+    · exact Words.word0_static
+    · exact Words.words_static k h1 hk
+  obtain ⟨⟨f, h1, h2⟩, hl, hi, he, h3, hr⟩ := hst
+  have N : NextWordFacts inv (seeReset s) (cb k 0) (cb k 1) (cb k 2) (cb k 3) :=
+    ⟨hcfg0, hal, by rw [hpcR]; exact hXs.1 k hk, ⟨f, h1, hinv f h2⟩, hl, hi, he, h3,
+      fun f0 g a b => hinv g (hr f0 g a b)⟩
+  obtain ⟨c, acc, sF, B⟩ := start_of_entry (real := real) chip os hrun hcs hemu hU N hls hcanon
+  have hsp : Site a0 a1 a2 a3 b0 b1 b2 b3 k (seeReset s) :=
+    site_env I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 k hk B.H hbtR
+      (fun hj => ldp_of_xview base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 g0 s k hXs htrs hj rfl rfl)
+      (fun h => by subst h; show (s.regs.gpr[30]).toNat < _; rw [hgpr]; exact hsite.2)
+  exact ⟨htrs, ready_of_start I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k s B (codeWord_cb k hk) N hsp hbn
+    hbtR⟩
+
 end Close
 
 end CertiFFI.Generic.Card.LessThanBit
