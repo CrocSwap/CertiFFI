@@ -19,9 +19,7 @@ open IsaWitness.Release.Export.CycleKeepsUserSplitPT IsaWitness.Release.Export.S
 open IsaWitness.Release.Export.S3Rebuild IsaWitness.Release.Export.SvebM1b
 
 /-- Register words: index `k < 34`, not an LDP. -/
-def RegIdx (k : Nat) : Prop := k + 1 < 35 ∧ k ≠ 0 ∧ k ≠ 1 ∧ k ≠ 12 ∧ k ≠ 15
-
-theorem hav_reg : ∀ k : Nat, RegIdx k →
+theorem hav_reg : ∀ k : Nat, k + 1 < 35 ∧ k ≠ 0 ∧ k ≠ 1 ∧ k ≠ 12 ∧ k ≠ 15 →
     FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.L6Retry.fullInventory
       (rebuildAvoid ++ btLocs) (words k) := by
   intro k ⟨hk, h0, h1, h12, h15⟩

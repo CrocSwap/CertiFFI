@@ -1,5 +1,6 @@
 module
 public import CertiFFI.Generic.Card.LessThanBit.Defs
+public import CertiFFI.Generic.Card.LessThanBit
 public import IsaWitness.Release.Export.S3RebuildMem
 public import IsaWitness.Release.Export.S3RebuildStart
 public import IsaWitness.Release.Export.SvebBtypeEnd
@@ -33,6 +34,7 @@ set_option linter.unusedSectionVars false
 set_option autoImplicit false
 
 
+section Main
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
   [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
@@ -81,7 +83,7 @@ theorem start_of_ready (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (s : Stat
 
 /-- A rebuild `Start` at `t` fetching `words k`, with the next-word facts and the site, is
 `Ready k` at `seeReset t`. -/
-theorem ready_of_start (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (t : State)
+private theorem ready_of_start (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (t : State)
     {c : Translate.Cfg} {acc : AccessDescriptor} {sF : State} {e0 e1 e2 e3 : BitVec 8}
     (B : Start real inv t c acc (codeWord e0 e1 e2 e3) sF) (hw : codeWord e0 e1 e2 e3 = words k)
     (N : NextWordFacts inv (seeReset t) e0 e1 e2 e3)
@@ -100,37 +102,40 @@ theorem ready_of_start (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (t : Stat
 /-- **`hRebuild` from `s3RebuildFull`.** Per index: the rebuild obligation of the word (over
 `rebuildAvoid ++ btLocs`), a non-ERET word, the next word's facts, and the next site from the
 rebuilt `Start` with `BTYPE = 0` (the BTYPE carry, `next_btype_s3`). -/
-theorem rebuild_of_next (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
+private theorem rebuild_of_next (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
+    (Pre : Nat → State → Prop)
+    (hPre : ∀ k s, Pre k s → Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s)
     (hav : ∀ k : Nat, k + 1 < 35 →
       FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ btLocs) (words k))
     (hw : ∀ k : Nat, k + 1 < 35 → (words k).extractLsb' 12 20 ≠ eretTop)
     (hN : ∀ (k : Nat) (s t : State), k + 1 < 35 →
-      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s → UserCycle real inv s t →
+      Pre k s → UserCycle real inv s t →
       ∃ e0 e1 e2 e3 : BitVec 8, codeWord e0 e1 e2 e3 = words (k + 1) ∧
         NextWordFacts inv (seeReset t) e0 e1 e2 e3)
     (hS : ∀ (k : Nat) (s t : State) (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
-      k + 1 < 35 → Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s →
+      k + 1 < 35 → Pre k s →
       UserCycle real inv s t → Start real inv t c acc (words (k + 1)) sF →
       (seeReset t).regs.PSTATE.BTYPE = 0#2 → Site a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) (seeReset t)) :
     ∀ (k : Nat) (s t : State), k + 1 < 35 →
-      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s → UserCycle real inv s t →
+      Pre k s → UserCycle real inv s t →
       Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) (seeReset t) := by
-  intro k s t hk hI' hc
+  intro k s t hk hpre hc
+  have hI' := hPre k s hpre
   obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k s hI'.2
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hbn0⟩ := hI'.2
   have hbt : (seeReset t).regs.PSTATE.BTYPE = 0#2 :=
     (next_btype_s3 B (hav k hk) (hw k hk) hc).trans hbn0
-  obtain ⟨e0, e1, e2, e3, hw', N⟩ := hN k s t hk hI' hc
+  obtain ⟨e0, e1, e2, e3, hw', N⟩ := hN k s t hk hpre hc
   obtain ⟨c', acc', sF', B'⟩ := IsaWitness.Release.Export.S3RebuildMem.s3RebuildFull B
     (formAvoidsOkPL_append_left (hav k hk)) hc N
   exact ready_of_start I hI inv a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) t B' hw' N
-    (hS k s t c' acc' sF' hk hI' hc (hw' ▸ B') hbt) (next_btypeNext hc)
+    (hS k s t c' acc' sF' hk hpre hc (hw' ▸ B') hbt) (next_btypeNext hc)
 
 /-- **`h0` from `start_of_entry`.** The entry bundle `Ready 0` from the entry premises (chip, OS,
 entry run, configuration scope, emulator off, user state, `BTypeNext = 0`: the entry is just after
 an instruction end), the first word's facts, the LS64 exclusion, the inventory inclusion, and
 site 0. -/
-theorem ready0_of_entry (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (s : State) {e0 e1 e2 e3 : BitVec 8}
+private theorem ready0_of_entry (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (s : State) {e0 e1 e2 e3 : BitVec 8}
     (chip : ChipPremises (seeReset s)) (os : OsMaintainedPremises (seeReset s))
     (run : EntryRun (seeReset s)) (hcs : CfgScope (seeReset s))
     (hemu : ModelEmulatorOff (seeReset s))
@@ -161,18 +166,19 @@ theorem site_reg (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt) {canon : Invent
 
 /-- **`hS` for `rebuild_of_next`.** Every register-form site (all but the LDPs at 1, 12, 15 and the
 X30 bound of RET at 34) from the rebuilt `Start` and `BTYPE = 0` by `site_reg`. -/
-theorem hS_of (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
+private theorem hS_of (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
+    (Pre : Nat → State → Prop)
     (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
     (hldp : ∀ (k : Nat) (s t : State) (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
       (k + 1 = 1 ∨ k + 1 = 12 ∨ k + 1 = 15) → k + 1 < 35 →
-      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s → UserCycle real inv s t →
+      Pre k s → UserCycle real inv s t →
       Start real inv t c acc (words (k + 1)) sF → (seeReset t).regs.PSTATE.BTYPE = 0#2 →
       Site a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) (seeReset t))
     (h34 : ∀ (s t : State) (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
-      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 33 s → UserCycle real inv s t →
+      Pre 33 s → UserCycle real inv s t →
       Start real inv t c acc (words 34) sF → ((seeReset t).regs.gpr[30]).toNat < 2 ^ 55) :
     ∀ (k : Nat) (s t : State) (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
-      k + 1 < 35 → Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s →
+      k + 1 < 35 → Pre k s →
       UserCycle real inv s t → Start real inv t c acc (words (k + 1)) sF →
       (seeReset t).regs.PSTATE.BTYPE = 0#2 → Site a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) (seeReset t) := by
   intro k s t c acc sF hk hI' hc B hbt
@@ -212,5 +218,96 @@ theorem hS_of (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
   | 32, _ => exact site_reg inv hS4 _ B.H hbt
   | 33, _ => exact ⟨fun s0 h => site_reg inv hS4 _ B.H hbt _ s0 h, h34 s t c acc sF hI' hc B⟩
   | _ + 34, hk => omega
+
+end Main
+
+section Close
+variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
+  (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
+  [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
+variable
+  [IsaWitness.ModelIface.ModelFacts.ForArch]
+  [IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
+  [IsaWitness.ModelIface.Step.S3ExecSet.Facts]
+  [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
+  [IsaWitness.ModelIface.Step.S3MemHelpers.Facts]
+  [IsaWitness.ModelIface.Arch.S3Fetch.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts]
+  [IsaWitness.Cycle.Proof.S3V2Top.Facts (IsaWitness.Forms.Export.Inventory.canon I hI)]
+  [IsaWitness.Cycle.Proof.S3V2Top.Leaves]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreCompose.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreComposeMono.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Debug.Internal.Off.Pmu.Facts]
+  [IsaWitness.ModelIface.Step.UserEndFrame.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
+  [IsaWitness.ModelIface.Step.S3Undef.Facts] [IsaWitness.ModelIface.Arch.S3ProfileOff.Facts]
+  [IsaWitness.ModelIface.Arch.S3Interrupt.Facts] [IsaWitness.ModelIface.Step.S3SyncEnd.Facts]
+  [IsaWitness.ModelIface.Step.StepFacts]
+  {real : Type} [SailReal real] [SailReal.Laws real] (inv : InventoryWitnesses)
+
+variable (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
+  (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
+  (hP : PrimNoSee) (hClean : CanonSeeClean (IsaWitness.Forms.Export.Inventory.canon I hI))
+  (hDraws : ∀ (f : Form) (W : FormWitness f), (IsaWitness.Forms.Export.Inventory.canon I hI) f =
+      some W → ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe)
+include hCL hS4 hP hClean hDraws
+
+/-- **Step safety of the body from per-word inputs** (C-claim: the rebuild helpers above are
+private; this is their public composition). With an extra kept predicate `X` (the join's
+code/data image), the body's `hRebuild` is discharged by `rebuild_of_next` + `hS_of`, the RET
+bound by `x30_bound` from the entry premise `hx`, and what is left per index is: the avoid
+obligation `hav`, non-ERET words `hw`, the next word's facts `hN`, the LDP sites `hldp`, and
+`X` kept `hX`. -/
+theorem card_stepSafeR (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64)
+    (base : BitVec 64) (g0 : Rs) (hout : ¬ InLine base 35 g0.x30) (hx : g0.x30.toNat < 2 ^ 55)
+    (hav : ∀ k : Nat, k + 1 < 35 →
+      FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ btLocs) (words k))
+    (hw : ∀ k : Nat, k + 1 < 35 → (words k).extractLsb' 12 20 ≠ eretTop)
+    (hN : ∀ (k : Nat) (s t : State), k + 1 < 35 →
+      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s → X s → UserCycle real inv s t →
+      ∃ e0 e1 e2 e3 : BitVec 8, codeWord e0 e1 e2 e3 = words (k + 1) ∧
+        NextWordFacts inv (seeReset t) e0 e1 e2 e3)
+    (hldp : ∀ (k : Nat) (s t : State) (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      (k + 1 = 1 ∨ k + 1 = 12 ∨ k + 1 = 15) → k + 1 < 35 →
+      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s → X s → UserCycle real inv s t →
+      Start real inv t c acc (words (k + 1)) sF → (seeReset t).regs.PSTATE.BTYPE = 0#2 →
+      Site a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) (seeReset t))
+    (hX : ∀ (k : Nat) (s t : State), k + 1 < 35 →
+      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s → X s → UserCycle real inv s t → X t) :
+    StepSafeG (UserCycle real inv)
+      (LineI base 35 g0.x30
+        (fun k s => Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧ X s)
+        (Final a0 a1 a2 a3 b0 b1 b2 b3 g0)) (InLine base 35) (lineRank base 35) g0.x30 :=
+  card_stepSafeX I hI inv hCL hS4 hP hClean hDraws X a0 a1 a2 a3 b0 b1 b2 b3 base g0 hout
+    (fun k s' t' hk hI' hx' hc =>
+      ⟨rebuild_of_next I hI inv a0 a1 a2 a3 b0 b1 b2 b3 g0
+        (fun k s => Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧ X s) (fun _ _ h => h.1) hav hw
+        (fun k s t hk h hc => hN k s t hk h.1 h.2 hc)
+        (hS_of inv a0 a1 a2 a3 b0 b1 b2 b3 g0
+          (fun k s => Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧ X s) hS4
+          (fun k s t c acc sF hl hk h hc B hb => hldp k s t c acc sF hl hk h.1 h.2 hc B hb)
+          (fun s t _ _ _ h hc _ => x30_bound I hI inv hCL hS4 hP hClean hDraws
+            a0 a1 a2 a3 b0 b1 b2 b3 g0 hx s t h.1 hc))
+        k s' t' hk ⟨hI', hx'⟩ hc,
+       hX k s' t' hk hI' hx' hc⟩)
+
+end Close
 
 end CertiFFI.Generic.Card.LessThanBit

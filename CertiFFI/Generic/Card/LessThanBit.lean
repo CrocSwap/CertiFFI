@@ -18,7 +18,7 @@ straight-line run (region, rank, `line_entryToReturn`) and the value (`result`).
 OPEN (not claimed, D1772.2): hypotheses of `card`:
 * `h0`: the entry bundle `Ready 0 (seeReset s)`; `hRebuild`: `Ready (k + 1)` at the next state.
   Card v2 (`Rebuild.lean`): `Ready k` carries `StartX` (with the S3 fields it is exactly
-  `S3Rebuild.Start`), and `rebuild_of_next` DISCHARGES `hRebuild` by `s3RebuildFull` (IsaWitness
+  `S3Rebuild.Start`), and `card_stepSafeR` (Rebuild.lean) DISCHARGES `hRebuild` by `s3RebuildFull` (IsaWitness
   main; needs a pin >= the S3RebuildMem land) from three per-index inputs: `hav` (the word's
   `FormAvoidsOkPL ... rebuildAvoid`: a per-word decide at the concrete inventory), `hN` (the
   next word's `NextWordFacts`: code bytes at the PC, the ifetch translation with `oaBits < 56`,
