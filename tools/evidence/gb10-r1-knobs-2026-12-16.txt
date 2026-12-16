@@ -1,0 +1,218 @@
+# Residency premise R1 knobs on GB10 (Doug 2026-12-16): measured, unprivileged.
+# Part 1: r1-knobs.sh output. Part 2: seal-time smaps (gdb, catch seccomp; THPeligible/AnonHugePages/Locked/Rss/VmFlags), run 1 (run 2 identical in shape). Part 3: the scripts.
+
+## kernel
+7.0.0-1019-nvidia
+## boot
+2026-10-25 09:56:49
+/proc/sys/vm/compact_unevictable_allowed = 1
+/proc/sys/vm/compaction_proactiveness = 20
+/proc/sys/kernel/numa_balancing = 0
+/proc/sys/vm/zone_reclaim_mode = 0
+/sys/kernel/mm/ksm/run = 0
+/sys/kernel/mm/ksm/pages_shared = 0
+/sys/kernel/mm/ksm/pages_sharing = 0
+/sys/kernel/mm/transparent_hugepage/enabled = always [madvise] never
+/sys/kernel/mm/transparent_hugepage/defrag = always defer defer+madvise [madvise] never
+/sys/kernel/mm/transparent_hugepage/khugepaged/defrag = 1
+/sys/kernel/mm/transparent_hugepage/khugepaged/pages_to_scan = 4096
+/sys/kernel/mm/transparent_hugepage/shmem_enabled = always within_size advise [never] deny force
+/sys/devices/system/memory/auto_online_blocks = online
+/sys/devices/system/memory/block_size_bytes = 8000000
+/proc/sys/vm/swappiness = 60
+/proc/sys/vm/nr_hugepages = 0
+## per-size THP
+hugepages-1024kB: always inherit madvise [never]
+hugepages-128kB: always inherit madvise [never]
+hugepages-16kB: always inherit madvise [never]
+hugepages-2048kB: always [inherit] madvise never
+hugepages-256kB: always inherit madvise [never]
+hugepages-32kB: always inherit madvise [never]
+hugepages-512kB: always inherit madvise [never]
+hugepages-64kB: always inherit madvise [never]
+## NUMA nodes
+node0
+## zones (present pages)
+0, DMA 426977
+0, DMA32 0
+0, Normal 33030144
+0, Movable 0
+0, Device 0
+## memory blocks by state
+   1023 online
+## meminfo
+SwapTotal:      16777212 kB
+AnonHugePages:         0 kB
+CmaTotal:              0 kB
+CmaFree:               0 kB
+HugePages_Total:       0
+## cmdline tokens (cma / hugepages / transparent_hugepage / numa_balancing / movablecore / kernelcore / memhp)
+  none
+## config
+CONFIG_NUMA_BALANCING=y
+CONFIG_MEMORY_HOTPLUG=y
+CONFIG_MEMORY_HOTREMOVE=y
+CONFIG_COMPACTION=y
+CONFIG_COMPACT_UNEVICTABLE_DEFAULT=1
+CONFIG_MIGRATION=y
+CONFIG_KSM=y
+CONFIG_TRANSPARENT_HUGEPAGE=y
+CONFIG_CMA=y
+## signer pre-seal calls, per run (m14 strace): mlockall / THP prctl / madvise / seccomp line
+r-1.st: mlockall@57 thp_prctl@36 madvise@44, seccomp@59
+r-10.st: mlockall@57 thp_prctl@36 madvise@44, seccomp@59
+r-2.st: mlockall@57 thp_prctl@36 madvise@44, seccomp@59
+r-3.st: mlockall@57 thp_prctl@36 madvise@44, seccomp@59
+r-4.st: mlockall@57 thp_prctl@36 madvise@44, seccomp@59
+r-5.st: mlockall@57 thp_prctl@36 madvise@44, seccomp@59
+r-6.st: mlockall@57 thp_prctl@36 madvise@44, seccomp@59
+r-7.st: mlockall@56 thp_prctl@35 madvise@43, seccomp@58
+r-8.st: mlockall@56 thp_prctl@35 madvise@43, seccomp@58
+r-9.st: mlockall@57 thp_prctl@36 madvise@44, seccomp@59
+## other memory-policy calls in any run (mbind / set_mempolicy / migrate_pages / move_pages / munlock / PR_SET_MEMORY_MERGE / MADV_MERGEABLE)
+  none
+
+## seal-time smaps (gdb run 1)
+MAPS_AT_SEAL 75
+20201c00000-20205c00000 rw-p [anon] | Rss 65536 kB
+20201c00000-20205c00000 rw-p [anon] | AnonHugePages 0 kB
+20201c00000-20205c00000 rw-p [anon] | Locked 65536 kB
+20201c00000-20205c00000 rw-p [anon] | THPeligible 0
+20201c00000-20205c00000 rw-p [anon] | VmFlags rd wr mr mw me lo nr hg
+aaaaaaaab000-aaaaaaaac000 rw-p [heap] | Rss 4 kB
+aaaaaaaab000-aaaaaaaac000 rw-p [heap] | AnonHugePages 0 kB
+aaaaaaaab000-aaaaaaaac000 rw-p [heap] | Locked 4 kB
+aaaaaaaab000-aaaaaaaac000 rw-p [heap] | THPeligible 0
+aaaaaaaab000-aaaaaaaac000 rw-p [heap] | VmFlags rd wr mr mw me lo ac
+fffff75c0000-fffff7a00000 rw-p [anon] | Rss 4352 kB
+fffff75c0000-fffff7a00000 rw-p [anon] | AnonHugePages 0 kB
+fffff75c0000-fffff7a00000 rw-p [anon] | Locked 4352 kB
+fffff75c0000-fffff7a00000 rw-p [anon] | THPeligible 0
+fffff75c0000-fffff7a00000 rw-p [anon] | VmFlags rd wr mr mw me lo nr
+fffff7a00000-fffff7b1f000 r--p /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | Rss 1148 kB
+fffff7a00000-fffff7b1f000 r--p /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | AnonHugePages 0 kB
+fffff7a00000-fffff7b1f000 r--p /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | Locked 877 kB
+fffff7a00000-fffff7b1f000 r--p /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | THPeligible 0
+fffff7a00000-fffff7b1f000 r--p /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | VmFlags rd mr mw me lo
+fffff7b2e000-fffff7e32000 r-xp /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | Rss 3088 kB
+fffff7b2e000-fffff7e32000 r-xp /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | AnonHugePages 0 kB
+fffff7b2e000-fffff7e32000 r-xp /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | Locked 3085 kB
+fffff7b2e000-fffff7e32000 r-xp /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | THPeligible 0
+fffff7b2e000-fffff7e32000 r-xp /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | VmFlags rd ex mr mw me lo
+fffff7e41000-fffff7e5d000 r--p /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | Rss 112 kB
+fffff7e41000-fffff7e5d000 r--p /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | AnonHugePages 0 kB
+fffff7e41000-fffff7e5d000 r--p /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | Locked 112 kB
+fffff7e41000-fffff7e5d000 r--p /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | THPeligible 0
+fffff7e41000-fffff7e5d000 r--p /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | VmFlags rd mr mw me lo ac
+fffff7e6c000-fffff7e76000 rw-p /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | Rss 40 kB
+fffff7e6c000-fffff7e76000 rw-p /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | AnonHugePages 0 kB
+fffff7e6c000-fffff7e76000 rw-p /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | Locked 40 kB
+fffff7e6c000-fffff7e76000 rw-p /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | THPeligible 0
+fffff7e6c000-fffff7e76000 rw-p /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf | VmFlags rd wr mr mw me lo ac
+fffff7e76000-fffff7eb1000 rw-p [anon] | Rss 236 kB
+fffff7e76000-fffff7eb1000 rw-p [anon] | AnonHugePages 0 kB
+fffff7e76000-fffff7eb1000 rw-p [anon] | Locked 236 kB
+fffff7e76000-fffff7eb1000 rw-p [anon] | THPeligible 0
+fffff7e76000-fffff7eb1000 rw-p [anon] | VmFlags rd wr mr mw me lo ac
+fffff7f50000-fffff7f60000 rw-p [anon] | Rss 64 kB
+fffff7f50000-fffff7f60000 rw-p [anon] | AnonHugePages 0 kB
+fffff7f50000-fffff7f60000 rw-p [anon] | Locked 64 kB
+fffff7f50000-fffff7f60000 rw-p [anon] | THPeligible 0
+fffff7f50000-fffff7f60000 rw-p [anon] | VmFlags rd wr mr mw me lo nr
+fffff7f70000-fffff7f80000 rw-p [anon] | Rss 64 kB
+fffff7f70000-fffff7f80000 rw-p [anon] | AnonHugePages 0 kB
+fffff7f70000-fffff7f80000 rw-p [anon] | Locked 64 kB
+fffff7f70000-fffff7f80000 rw-p [anon] | THPeligible 0
+fffff7f70000-fffff7f80000 rw-p [anon] | VmFlags rd wr mr mw me lo nr
+fffff7f90000-fffff7fa0000 rw-p [anon] | Rss 64 kB
+fffff7f90000-fffff7fa0000 rw-p [anon] | AnonHugePages 0 kB
+fffff7f90000-fffff7fa0000 rw-p [anon] | Locked 64 kB
+fffff7f90000-fffff7fa0000 rw-p [anon] | THPeligible 0
+fffff7f90000-fffff7fa0000 rw-p [anon] | VmFlags rd wr mr mw me lo nr
+fffff7fb0000-fffff7ff0000 rw-p [anon] | Rss 256 kB
+fffff7fb0000-fffff7ff0000 rw-p [anon] | AnonHugePages 0 kB
+fffff7fb0000-fffff7ff0000 rw-p [anon] | Locked 256 kB
+fffff7fb0000-fffff7ff0000 rw-p [anon] | THPeligible 0
+fffff7fb0000-fffff7ff0000 rw-p [anon] | VmFlags rd wr mr mw me lo nr
+fffff7ffa000-fffff7ffe000 r--p [vvar] | Rss 0 kB
+fffff7ffa000-fffff7ffe000 r--p [vvar] | AnonHugePages 0 kB
+fffff7ffa000-fffff7ffe000 r--p [vvar] | Locked 0 kB
+fffff7ffa000-fffff7ffe000 r--p [vvar] | THPeligible 0
+fffff7ffa000-fffff7ffe000 r--p [vvar] | VmFlags rd mr pf io de dd
+fffff7ffe000-fffff8000000 r-xp [vdso] | Rss 8 kB
+fffff7ffe000-fffff8000000 r-xp [vdso] | AnonHugePages 0 kB
+fffff7ffe000-fffff8000000 r-xp [vdso] | Locked 0 kB
+fffff7ffe000-fffff8000000 r-xp [vdso] | THPeligible 0
+fffff7ffe000-fffff8000000 r-xp [vdso] | VmFlags rd ex mr mw me de
+fffffffdf000-1000000000000 rw-p [stack] | Rss 132 kB
+fffffffdf000-1000000000000 rw-p [stack] | AnonHugePages 0 kB
+fffffffdf000-1000000000000 rw-p [stack] | Locked 132 kB
+fffffffdf000-1000000000000 rw-p [stack] | THPeligible 0
+fffffffdf000-1000000000000 rw-p [stack] | VmFlags rd wr mr mw me gd lo ac
+
+# ---- r1-knobs.sh ----
+#!/bin/sh
+# R1 residency knobs on GB10, unprivileged. Prints every measured input.
+ST=/tmp/rta-j4/m14x/val     # m14 strace, 10 runs (env -i, stdin /dev/null, cwd /)
+echo "## kernel"; uname -r; echo "## boot"; uptime -s
+for f in /proc/sys/vm/compact_unevictable_allowed /proc/sys/vm/compaction_proactiveness \
+         /proc/sys/kernel/numa_balancing /proc/sys/vm/zone_reclaim_mode \
+         /sys/kernel/mm/ksm/run /sys/kernel/mm/ksm/pages_shared /sys/kernel/mm/ksm/pages_sharing \
+         /sys/kernel/mm/transparent_hugepage/enabled /sys/kernel/mm/transparent_hugepage/defrag \
+         /sys/kernel/mm/transparent_hugepage/khugepaged/defrag \
+         /sys/kernel/mm/transparent_hugepage/khugepaged/pages_to_scan \
+         /sys/kernel/mm/transparent_hugepage/shmem_enabled \
+         /sys/devices/system/memory/auto_online_blocks /sys/devices/system/memory/block_size_bytes \
+         /proc/sys/vm/swappiness /proc/sys/vm/nr_hugepages; do
+  printf "%s = %s\n" "$f" "$(cat $f 2>&1)"; done
+echo "## per-size THP"; for d in /sys/kernel/mm/transparent_hugepage/hugepages-*; do
+  [ -f $d/enabled ] && printf "%s: %s\n" "${d##*/}" "$(cat $d/enabled)"; done
+echo "## NUMA nodes"; ls /sys/devices/system/node | grep '^node'
+echo "## zones (present pages)"; grep -E "^Node|present" /proc/zoneinfo | paste - - | awk '{print $2,$4,$6}'
+echo "## memory blocks by state"; cat /sys/devices/system/memory/memory*/state | sort | uniq -c
+echo "## meminfo"; grep -E "Cma|HugePages_Total|AnonHugePages|SwapTotal" /proc/meminfo
+echo "## cmdline tokens (cma / hugepages / transparent_hugepage / numa_balancing / movablecore / kernelcore / memhp)"
+tr ' ' '\n' < /proc/cmdline | grep -iE 'cma|hugepage|numa_bal|movable|kernelcore|memhp' || echo "  none"
+echo "## config"; grep -E '^CONFIG_(CMA|MEMORY_HOTPLUG|MEMORY_HOTREMOVE|KSM|NUMA_BALANCING|TRANSPARENT_HUGEPAGE|COMPACTION|MIGRATION|COMPACT_UNEVICTABLE_DEFAULT)=' /boot/config-$(uname -r)
+echo "## signer pre-seal calls, per run (m14 strace): mlockall / THP prctl / madvise / seccomp line"
+for f in $ST/r-*.st; do
+  printf "%s: mlockall@%s thp_prctl@%s madvise@%s seccomp@%s\n" "${f##*/}" \
+    "$(grep -n 'mlockall(MCL_CURRENT|MCL_FUTURE) = 0' $f | cut -d: -f1)" \
+    "$(grep -n 'prctl(PR_SET_THP_DISABLE, 1, 0, 0, 0) = 0' $f | cut -d: -f1)" \
+    "$(grep -n 'madvise(' $f | cut -d: -f1 | tr '\n' ',')" \
+    "$(grep -n 'seccomp(SECCOMP_SET_MODE_FILTER' $f | cut -d: -f1)"; done
+echo "## other memory-policy calls in any run (mbind / set_mempolicy / migrate_pages / move_pages / munlock / PR_SET_MEMORY_MERGE / MADV_MERGEABLE)"
+grep -hE 'mbind|set_mempolicy|migrate_pages|move_pages|munlock|MEMORY_MERGE|MADV_MERGEABLE' $ST/r-*.st || echo "  none"
+# ---- thp.gdb (run: cd / && env -i gdb -q -batch -x thp.gdb signer-1657-p2.elf < /dev/null) ----
+set pagination off
+set confirm off
+catch syscall 167
+commands
+silent
+python
+import gdb
+if int(gdb.parse_and_eval("$x0"))==4 and int(gdb.parse_and_eval("$x8"))==167:
+    gdb.execute("set $x1=1")
+end
+continue
+end
+catch syscall 277
+commands
+silent
+python
+import gdb,re
+pid=gdb.selected_inferior().pid
+cur=None
+out=[]
+for l in open("/proc/%d/smaps"%pid):
+    if re.match(r"^[0-9a-f]+-[0-9a-f]+ ", l):
+        cur=l.split()
+    elif l.split(":")[0] in ("THPeligible","AnonHugePages","Locked","Rss","VmFlags"):
+        out.append("%s %s %s | %s %s" % (cur[0], cur[1], cur[5] if len(cur)>5 else "[anon]", l.split(":")[0], l.split(":",1)[1].strip()))
+print("MAPS_AT_SEAL %d" % len(out))
+for o in out: print(o)
+end
+continue
+end
+run
+quit
