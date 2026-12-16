@@ -26,15 +26,10 @@ theorem m2_alloc_call (hP : leanHeapPremiseM2) (r : LaunchRecord) (real : Type) 
     ∃ M : HeapModel, M.Sound (Lof r) (KWof r) ∧
       ∀ (calls : List (IsaWitness.Std.UserView.Abi.VA × Σ σ : Type, CallContractW σ))
         (s : CallSt OSWitness.Linux.LinuxK) (h : Heap),
-        (r.base + 0x310cc8#64, ⟨Heap, AllocSmall M 40 8192⟩) ∈ calls →
         (callProj r.os s).pc = r.base + 0x1b8e9c#64 →
         readLE (callProj r.os s).toView (callProj r.os s).pc 4 = some allocBlWord →
         BlEntryW (CallStep r.os real D (r.tidOf r.main)) (callProj r.os) (Resvof r)
           (r.base + 0x310cc8#64) (AllocSmall M 40 8192) h s →
-        (∃ u, CallStep r.os real D (r.tidOf r.main) s u ∧
-          (callProj r.os u).pc = r.base + 0x310cc8#64) →
-        (∃ t, StepWithCallsW (CallStep r.os real D (r.tidOf r.main)) (callProj r.os) Terminal
-          calls s t ∧ CallEndW (callProj r.os) Terminal s t) ∧
         ∀ t, StepWithCallsW (CallStep r.os real D (r.tidOf r.main)) (callProj r.os) Terminal
             calls s t →
           (CallStep r.os real D (r.tidOf r.main) s t ∧ ¬ BlStepW (callProj r.os) calls s t) ∨

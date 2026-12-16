@@ -44,24 +44,21 @@ theorem pc_ret (base : VA) : base + 0x1b8e9c#64 + 4 = base + 0x1b8ea0#64 := by
   rw [BitVec.add_assoc]; rfl
 
 /-- **callRule at isCanonical's allocation call** (interface v2), from the heap premise as a named
-hypothesis. A macro step from the `BL` state is an ordinary step (not executing the `BL`: e.g. an
-interrupt that resumes the same state; the caller's own step facts cover it), or terminal, or the
-whole call returning to `base + 0x1b8ea0` with `AllocSmall`'s `ReturnFactsW` and the freshness
+hypothesis. SAFETY only (the premise is safety-only, reviewer-3 R5 (iv)): a macro step from the
+`BL` state is an ordinary step (not executing the `BL`: e.g. an interrupt that resumes the same
+state; the caller's own step facts cover it), or terminal, or the whole call returning to `base + 0x1b8ea0` with `AllocSmall`'s `ReturnFactsW` and the freshness
 facts segment 2 needs. -/
-theorem isCanonical_alloc_call {St : Type} {step own : St → St → Prop} {proj : St → CallViewW}
+theorem isCanonical_alloc_call {St : Type} {step : St → St → Prop} {proj : St → CallViewW}
     {content : St → VA → Option (BitVec 8)} {KW : VA → Prop} {Resv : CallViewW → Nat → Prop}
     {Terminal : St → Prop} {L : Layout} {base freeEntry : VA} {K : Nat}
     {Entries : St → List (VA × Nat) → Prop}
-    (hP : LeanHeapPremise step own proj content KW Resv Terminal L (base + 0x310cc8#64) freeEntry
+    (hP : LeanHeapPremise step proj content KW Resv Terminal L (base + 0x310cc8#64) freeEntry
       40 K Entries) :
     ∃ M : HeapModel, M.Sound L KW ∧
       ∀ (calls : List (VA × Σ σ : Type, CallContractW σ)) (s : St) (h : Heap),
-        (base + 0x310cc8#64, ⟨Heap, AllocSmall M 40 K⟩) ∈ calls →
         (proj s).pc = base + 0x1b8e9c#64 →
         readLE (proj s).toView (proj s).pc 4 = some allocBlWord →
         BlEntryW step proj Resv (base + 0x310cc8#64) (AllocSmall M 40 K) h s →
-        (∃ u, step s u ∧ (proj u).pc = base + 0x310cc8#64) →
-        (∃ t, StepWithCallsW step proj Terminal calls s t ∧ CallEndW proj Terminal s t) ∧
         ∀ t, StepWithCallsW step proj Terminal calls s t →
           (step s t ∧ ¬ BlStepW proj calls s t) ∨ Terminal t ∨
           ((proj t).pc = base + 0x1b8ea0#64 ∧
@@ -73,14 +70,12 @@ theorem isCanonical_alloc_call {St : Type} {step own : St → St → Prop} {proj
                 ∀ va, InBlock ((proj t).gpr 0, 40) va →
                   ¬ L.stackResv va ∧ ¬ L.image va ∧ ¬ L.envPages va ∧ ¬ KW va) := by
   obtain ⟨M, hS, hA, _, _⟩ := hP
-  refine ⟨M, hS, fun calls s h hmem hpc hword hent hex => ?_⟩
+  refine ⟨M, hS, fun calls s h hpc hword hent t ht => ?_⟩
   have htgt : blTarget (proj s).toCallView = some (base + 0x310cc8#64) := by
     rw [blTarget_isCanonical_alloc _ hword]
     show some ((proj s).pc + 0x157e2c#64) = _
     rw [hpc, pc_target]
-  obtain ⟨hprog, hsafe⟩ := callRule (calls := calls) hA htgt hmem hent hex
-  refine ⟨hprog, fun t ht => ?_⟩
-  rcases hsafe t ht with hord | hT | ⟨hret, u, hsu, hbl, hRF⟩
+  rcases callRule_safe (calls := calls) hA htgt hent t ht with hord | hT | ⟨hret, u, hsu, hbl, hRF⟩
   · exact Or.inl hord
   · exact Or.inr (Or.inl hT)
   · refine Or.inr (Or.inr ⟨by rw [hret, hpc, pc_ret], u, hsu, hbl, hRF, fun h' hpost => ?_⟩)

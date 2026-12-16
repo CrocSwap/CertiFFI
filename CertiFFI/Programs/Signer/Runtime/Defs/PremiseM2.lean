@@ -41,7 +41,7 @@ OSWitness a9ef059, so `stepV1` keeps content).
   of some v1 sequential view of an execution, PC at `r.base + 0x1b8e38`, the record matching), each
   with its `Scalar` argument's block `(x0, 72)` (header plus eight limbs).
 * `leanHeapPremiseM2`: for every launch record and deployment, `LeanHeapPremise` at
-  `stepV1 := OSWitness.Standard.Call.CallStep` (own = step), `callProj`, `callContent`,
+  `stepV1 := OSWitness.Standard.Call.CallStep`, `callProj`, `callContent`,
   `Call.Terminal`, the allocator entry `base + 0x310cc8`, free entry `base + 0x2bfd34`, size 40 and
   stack bound K = 8192 (row D-ALLOCSTACK).
 
@@ -158,8 +158,8 @@ def EntriesIsCanonical (r : LaunchRecord) (real : Type) [SailReal real]
 /-- **The closed heap premise of the M2 card** (design §5, R-F). -/
 def leanHeapPremiseM2 : Prop :=
   ∀ (r : LaunchRecord) (real : Type) [SailReal real] (D : DeploymentConstraints r.os),
-    LeanHeapPremise (CallStep r.os real D (r.tidOf r.main)) (CallStep r.os real D (r.tidOf r.main))
-      (callProj r.os) (callContent r.os) (KWof r) (Resvof r) Terminal (Lof r)
+    LeanHeapPremise (CallStep r.os real D (r.tidOf r.main)) (callProj r.os) (callContent r.os)
+      (KWof r) (Resvof r) Terminal (Lof r)
       (r.base + allocOff) (r.base + freeOff) 40 8192 (EntriesIsCanonical r real D)
 
 end CertiFFI.Programs.Signer.Runtime
