@@ -31,8 +31,8 @@ private theorem emptyModel_sound (L : Layout) (KW : VA → Prop) : emptyModel.So
 /-- Without card entries the bundle is provable with `Rep := False`: the entry conjunct is what
 excludes that model (burn-3 R2). -/
 theorem leanHeapPremise_of_noEntries {St : Type} (step own : St → St → Prop)
-    (proj : St → CallView) (content : St → VA → Option (BitVec 8)) (KW : VA → Prop)
-    (Resv : CallView → Nat → Prop) (Terminal : St → Prop) (L : Layout) (allocEntry freeEntry : VA)
+    (proj : St → CallViewW) (content : St → VA → Option (BitVec 8)) (KW : VA → Prop)
+    (Resv : CallViewW → Nat → Prop) (Terminal : St → Prop) (L : Layout) (allocEntry freeEntry : VA)
     (sz K : Nat) (Entries : St → List (VA × Nat) → Prop)
     (hown : ∀ u u', own u u' → step u u') (hnone : ∀ s b, ¬ Entries s b) :
     LeanHeapPremise step own proj content KW Resv Terminal L allocEntry freeEntry sz K Entries := by
@@ -45,8 +45,8 @@ theorem leanHeapPremise_of_noEntries {St : Type} (step own : St → St → Prop)
 
 /-- An entry whose argument block (of positive size) starts in the image refutes the bundle. -/
 theorem not_leanHeapPremise_of_entry_in_image {St : Type} (step own : St → St → Prop)
-    (proj : St → CallView) (content : St → VA → Option (BitVec 8)) (KW : VA → Prop)
-    (Resv : CallView → Nat → Prop) (Terminal : St → Prop) (L : Layout) (allocEntry freeEntry : VA)
+    (proj : St → CallViewW) (content : St → VA → Option (BitVec 8)) (KW : VA → Prop)
+    (Resv : CallViewW → Nat → Prop) (Terminal : St → Prop) (L : Layout) (allocEntry freeEntry : VA)
     (sz K : Nat) (Entries : St → List (VA × Nat) → Prop) (s : St) (p : VA) (n : Nat)
     (hn : 0 < n) (hent : Entries s [(p, n)]) (himg : L.image p) :
     ¬ LeanHeapPremise step own proj content KW Resv Terminal L allocEntry freeEntry sz K
@@ -60,7 +60,7 @@ theorem not_leanHeapPremise_of_entry_in_image {St : Type} (step own : St → St 
 /-- Freshness (reviewer-2 (e)): the block `AllocSmall` returns shares no byte with a block live at
 entry. -/
 theorem allocSmall_fresh {M : HeapModel} {L : Layout} {KW : VA → Prop} {sz K : Nat}
-    {v v' : CallView} {h h' : Heap} (hS : M.Sound L KW) (hrep : M.Rep v h)
+    {v v' : CallViewW} {h h' : Heap} (hS : M.Sound L KW) (hrep : M.Rep v h)
     (hpost : (AllocSmall M sz K).post v h v' h') :
     ∀ b ∈ h.live, BlocksDisjoint (v'.gpr 0, sz) b :=
   fun b hb va hin hinb => (hS.2.1 v h hrep b hb va hinb).2 (hpost.2.1 va hin).1
@@ -68,10 +68,10 @@ theorem allocSmall_fresh {M : HeapModel} {L : Layout} {KW : VA → Prop} {sz K :
 /-- The block `AllocSmall` returns avoids the stack reservation, the image, the environment pages
 and `KW`. -/
 theorem allocSmall_avoids {M : HeapModel} {L : Layout} {KW : VA → Prop} {sz K : Nat}
-    {v v' : CallView} {h h' : Heap} (hS : M.Sound L KW)
+    {v v' : CallViewW} {h h' : Heap} (hS : M.Sound L KW)
     (hpost : (AllocSmall M sz K).post v h v' h') (va : VA) (hin : InBlock (v'.gpr 0, sz) va) :
     ¬ L.stackResv va ∧ ¬ L.image va ∧ ¬ L.envPages va ∧ ¬ KW va :=
-  hS.1 v' va (Or.inl (hpost.2.1 va hin).2.2.1)
+  hS.1 v' va (Or.inl (hpost.2.1 va hin).2.2.2.1)
 
 end CertiFFI.Generic.Runtime
 end
