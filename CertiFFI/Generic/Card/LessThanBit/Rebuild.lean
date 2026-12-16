@@ -12,8 +12,8 @@ public import IsaWitness.Release.Export.SvebSiteMem
 Card v2: `hRebuild` from `S3RebuildMem.s3RebuildFull`. `Ready k` at `seeReset s` is an
 `S3Rebuild.Start` at `s` (`start_of_ready`); one user cycle and the next word facts give a
 `Start` at the next state, hence `Ready (k+1)` with the next `Site` (`rebuild_of_next`). What is
-left per index: `hav` (the per-word rebuild obligation, over `rebuildAvoid ++ btLocs`), `hti`
-(the executing word in `__ThisInstr`), non-ERET words, the next-word facts and the next site (given
+left per index: `hav` (the per-word rebuild obligation, over `rebuildAvoid ++ btLocs`),
+non-ERET words, the next-word facts and the next site (given
 the rebuilt `Start` and `BTYPE = 0` from `SvebBtypeEnd.next_btype`).
 `ready0_of_entry` gives `h0` from `S3RebuildStart.start_of_entry` (entry premises, the first
 word's facts, site 0).
@@ -98,15 +98,11 @@ theorem ready_of_start (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (t : Stat
   exact hw
 
 /-- **`hRebuild` from `s3RebuildFull`.** Per index: the rebuild obligation of the word (over
-`rebuildAvoid ++ btLocs`), the word in `__ThisInstr` after the prefix, a non-ERET word, the next
-word's facts, and the next site from the rebuilt `Start` with `BTYPE = 0` (the BTYPE carry). -/
+`rebuildAvoid ++ btLocs`), a non-ERET word, the next word's facts, and the next site from the
+rebuilt `Start` with `BTYPE = 0` (the BTYPE carry, `next_btype_s3`). -/
 theorem rebuild_of_next (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
     (hav : ∀ k : Nat, k + 1 < 35 →
       FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ btLocs) (words k))
-    (hti : ∀ (k : Nat) (s : State), k + 1 < 35 →
-      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s →
-      ∀ sF sX drawn, ReachExec (seeReset s) sF sX drawn (words k) →
-        Register.__ThisInstr.get sX.regs = words k)
     (hw : ∀ k : Nat, k + 1 < 35 → (words k).extractLsb' 12 20 ≠ eretTop)
     (hN : ∀ (k : Nat) (s t : State), k + 1 < 35 →
       Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s → UserCycle real inv s t →
@@ -123,7 +119,7 @@ theorem rebuild_of_next (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
   obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k s hI'.2
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hbn0⟩ := hI'.2
   have hbt : (seeReset t).regs.PSTATE.BTYPE = 0#2 :=
-    (next_btype B (hav k hk) (hti k s hk hI') (hw k hk) hc).trans hbn0
+    (next_btype_s3 B (hav k hk) (hw k hk) hc).trans hbn0
   obtain ⟨e0, e1, e2, e3, hw', N⟩ := hN k s t hk hI' hc
   obtain ⟨c', acc', sF', B'⟩ := IsaWitness.Release.Export.S3RebuildMem.s3RebuildFull B
     (formAvoidsOkPL_append_left (hav k hk)) hc N
