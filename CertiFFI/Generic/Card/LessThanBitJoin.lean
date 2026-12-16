@@ -6,7 +6,6 @@ public import CertiFFI.Generic.Card.LessThanBit.Rebuild
 public import CertiFFI.Generic.Card.LessThanBit.Exit
 public import CertiFFI.Generic.Card.LessThanBit.Hav
 public import CertiFFI.Generic.Card.LessThanBit.EntryTrust
-public import IsaWitness.Release.Export.CanonDraws
 public import OSWitness.Standard.V1CallLinuxA
 public import OSWitness.Standard.V1SeqViewProof
 public import IsaWitness.ModelIface.Step.Export.InterruptView
