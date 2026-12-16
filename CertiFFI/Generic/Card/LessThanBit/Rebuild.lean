@@ -4,6 +4,7 @@ public import IsaWitness.Release.Export.S3RebuildMem
 public import IsaWitness.Release.Export.S3RebuildStart
 public import IsaWitness.Release.Export.SvebBtypeEnd
 public import IsaWitness.Release.Export.SvebCanon
+public import IsaWitness.Release.Export.SvebSiteMem
 
 /-!
 # CertiFFI.Generic.Card.LessThanBit.Rebuild
@@ -147,5 +148,73 @@ theorem ready0_of_entry (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (s : State) {e0 e1
     Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 0 (seeReset s) := by
   obtain ⟨c, acc, sF, B⟩ := start_of_entry (real := real) chip os run hcs hemu hP N hls hcanon
   exact ready_of_start I hI inv a0 a1 a2 a3 b0 b1 b2 b3 0 s B hw N hsite hbn
+
+/-- **A register-form site from `BTYPE = 0`**: no BTI fault at any SEE-set reach state of word
+`w` (`SvebSiteMem.site_bti`; `btiFault` reads only the registers). -/
+theorem site_reg (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt) {canon : InventoryWitnesses}
+    {u : State} {c : Translate.Cfg} {acc : AccessDescriptor} (w : BitVec 32)
+    (H : S3HypFullG canon inv u c acc) (hbt : u.regs.PSTATE.BTYPE = 0#2) :
+    ∀ (see : Int) (s0 : State), (∃ sF drawn, ReachExec u sF s0 drawn w) →
+      ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := by
+  rintro see s0 ⟨sF, drawn, reach⟩ s' hs'
+  have h := IsaWitness.Release.Export.SvebM1b.site_bti hS4 see H reach hbt
+  have e : btiFault s' = btiFault { s0 with regs := Register.SEE.set see s0.regs } := by
+    simp only [btiFault, hs']
+  rw [e]
+  exact h
+
+/-- **`hS` for `rebuild_of_next`.** Every register-form site (all but the LDPs at 1, 12, 15 and the
+X30 bound of RET at 34) from the rebuilt `Start` and `BTYPE = 0` by `site_reg`. -/
+theorem hS_of (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
+    (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
+    (hldp : ∀ (k : Nat) (s t : State) (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      (k + 1 = 1 ∨ k + 1 = 12 ∨ k + 1 = 15) → k + 1 < 35 →
+      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s → UserCycle real inv s t →
+      Start real inv t c acc (words (k + 1)) sF → (seeReset t).regs.PSTATE.BTYPE = 0#2 →
+      Site a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) (seeReset t))
+    (h34 : ∀ (s t : State) (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 33 s → UserCycle real inv s t →
+      Start real inv t c acc (words 34) sF → ((seeReset t).regs.gpr[30]).toNat < 2 ^ 55) :
+    ∀ (k : Nat) (s t : State) (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      k + 1 < 35 → Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s →
+      UserCycle real inv s t → Start real inv t c acc (words (k + 1)) sF →
+      (seeReset t).regs.PSTATE.BTYPE = 0#2 → Site a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) (seeReset t) := by
+  intro k s t c acc sF hk hI' hc B hbt
+  match k, hk with
+  | 0, _ => exact hldp 0 s t c acc sF (by decide) (by decide) hI' hc B hbt
+  | 1, _ => exact site_reg inv hS4 _ B.H hbt
+  | 2, _ => exact site_reg inv hS4 _ B.H hbt
+  | 3, _ => exact site_reg inv hS4 _ B.H hbt
+  | 4, _ => exact site_reg inv hS4 _ B.H hbt
+  | 5, _ => exact site_reg inv hS4 _ B.H hbt
+  | 6, _ => exact site_reg inv hS4 _ B.H hbt
+  | 7, _ => exact site_reg inv hS4 _ B.H hbt
+  | 8, _ => exact site_reg inv hS4 _ B.H hbt
+  | 9, _ => exact site_reg inv hS4 _ B.H hbt
+  | 10, _ => exact site_reg inv hS4 _ B.H hbt
+  | 11, _ => exact hldp 11 s t c acc sF (by decide) (by decide) hI' hc B hbt
+  | 12, _ => exact site_reg inv hS4 _ B.H hbt
+  | 13, _ => exact site_reg inv hS4 _ B.H hbt
+  | 14, _ => exact hldp 14 s t c acc sF (by decide) (by decide) hI' hc B hbt
+  | 15, _ => exact site_reg inv hS4 _ B.H hbt
+  | 16, _ => exact site_reg inv hS4 _ B.H hbt
+  | 17, _ => exact site_reg inv hS4 _ B.H hbt
+  | 18, _ => exact site_reg inv hS4 _ B.H hbt
+  | 19, _ => exact site_reg inv hS4 _ B.H hbt
+  | 20, _ => exact site_reg inv hS4 _ B.H hbt
+  | 21, _ => exact site_reg inv hS4 _ B.H hbt
+  | 22, _ => exact site_reg inv hS4 _ B.H hbt
+  | 23, _ => exact site_reg inv hS4 _ B.H hbt
+  | 24, _ => exact site_reg inv hS4 _ B.H hbt
+  | 25, _ => exact site_reg inv hS4 _ B.H hbt
+  | 26, _ => exact site_reg inv hS4 _ B.H hbt
+  | 27, _ => exact site_reg inv hS4 _ B.H hbt
+  | 28, _ => exact site_reg inv hS4 _ B.H hbt
+  | 29, _ => exact site_reg inv hS4 _ B.H hbt
+  | 30, _ => exact site_reg inv hS4 _ B.H hbt
+  | 31, _ => exact site_reg inv hS4 _ B.H hbt
+  | 32, _ => exact site_reg inv hS4 _ B.H hbt
+  | 33, _ => exact ⟨fun s0 h => site_reg inv hS4 _ B.H hbt _ s0 h, h34 s t c acc sF hI' hc B⟩
+  | _ + 34, hk => omega
 
 end CertiFFI.Generic.Card.LessThanBit
