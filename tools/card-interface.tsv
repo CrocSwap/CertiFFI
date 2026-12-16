@@ -1,4 +1,11 @@
 module	note
 IsaWitness.Cycle.Interface.ProgramRunUser	UserCycle, RunG, StepFactsG, EntryToReturnG, StepSplitG, CycleKeepsUser (D1746)
 IsaWitness.Cycle.Export.ProgramRunUser	entryToReturnG, stepSplitG, seeReset_eq_resetSeeState (D1746)
-IsaWitness.Release.Signed	card_of_exports
+IsaWitness.Cycle.Interface.ProgramRunUserSplitPL	M1a statement (split P, L)
+IsaWitness.Cycle.Export.ProgramRunUserSplitPL	M1a export
+IsaWitness.Release.Export.SvebCardKit	straight-line card machinery (D1743)
+IsaWitness.Release.Export.SvebStepHyps	card step hypotheses
+IsaWitness.Release.Export.SvebAbiView	ABI view
+IsaWitness.Release.Export.CodeFetchView	code bytes give the fetch hypothesis
+IsaWitness.Release.Export.ReadReadyView	read-ready view
+IsaWitness.Forms.Export	instruction forms

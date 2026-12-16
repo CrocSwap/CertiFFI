@@ -158,13 +158,13 @@ if scenario("card"):
             FAILS.append(f"card/C-card: vocabulary use was refused:\n{out}")
 
 # 2c. supersession (D1746): a card citing a superseded M1 theorem fails C-card, since its module is not
-# in card-interface.tsv; the replacement passes. Needs the card modules in the store: SKIP (printed) until
-# the store is rebuilt at an IsaWitness rev that has them.
+# in card-interface.tsv; the replacement passes. Needs the card modules in the store: a store without
+# them is a FAIL (burn-3), not a skip, since the card interface would then be unbuildable.
 SUPERSEDED_OLEAN = os.path.join(ROOT, ".lake", "packages", "IsaWitness", ".lake", "build", "lib", "lean",
                                 "IsaWitness", "Cycle", "Export", "ProgramRunUser.olean")
 if scenario("supersede"):
     if not os.path.exists(SUPERSEDED_OLEAN):
-        print("SKIP supersede: the IsaWitness store has no Cycle.Export.ProgramRunUser (rebuild at the card rev)")
+        FAILS.append("supersede: the IsaWitness store has no Cycle.Export.ProgramRunUser (rebuild at the card rev)")
     else:
         d = copy("supersede")
         write(d, "CertiFFI/Generic/Card/Defs/Sup.lean", "module\npublic import IsaWitness.Cycle.Export.ProgramRunUser\n"
