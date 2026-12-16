@@ -61,10 +61,10 @@ include hCL hS4 hP hClean hDraws hpure
 theorem body0 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 0 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (0 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 0) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, _, _, _, hpc, hg⟩ := ldp_gpr I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) (by decide +kernel) ⟨1#1, 1#7, 11#5, 1#5, 8#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) hpure (by decide +kernel) (by decide +kernel) b0 b1 hsite hend
+    hf (by decide +kernel) ⟨1#1, 1#7, 11#5, 1#5, 8#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) hpure (by decide +kernel) (by decide +kernel) b0 b1 hsite hend
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (0 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 0 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 0) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -74,10 +74,10 @@ theorem body0 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body1 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 1 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (1 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 1) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, _, _, _, hpc, hg⟩ := ldp_gpr I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) (by decide +kernel) ⟨1#1, 1#7, 10#5, 0#5, 9#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) hpure (by decide +kernel) (by decide +kernel) a0 a1 hsite hend
+    hf (by decide +kernel) ⟨1#1, 1#7, 10#5, 0#5, 9#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) hpure (by decide +kernel) (by decide +kernel) a0 a1 hsite hend
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (1 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 1 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 1) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -87,10 +87,10 @@ theorem body1 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body2 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 2 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (2 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 2) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step2 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (2 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 2 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 2) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -100,10 +100,10 @@ theorem body2 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body3 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 3 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (3 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 3) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step3 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (3 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 3 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 3) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -113,10 +113,10 @@ theorem body3 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body4 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 4 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (4 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 4) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step4 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (4 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 4 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 4) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -126,10 +126,10 @@ theorem body4 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body5 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 5 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (5 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 5) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step5 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (5 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 5 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 5) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -139,10 +139,10 @@ theorem body5 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body6 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 6 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (6 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 6) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step6 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (6 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 6 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 6) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -152,10 +152,10 @@ theorem body6 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body7 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 7 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (7 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 7) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step7 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (7 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 7 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 7) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -165,10 +165,10 @@ theorem body7 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body8 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 8 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (8 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 8) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step8 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (8 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 8 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 8) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -178,10 +178,10 @@ theorem body8 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body9 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 9 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (9 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 9) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step9 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (9 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 9 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 9) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -191,10 +191,10 @@ theorem body9 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body10 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 10 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (10 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 10) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step10 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (10 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 10 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 10) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -204,10 +204,10 @@ theorem body10 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body11 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 11 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (11 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 11) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step11 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (11 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 11 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 11) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -217,10 +217,10 @@ theorem body11 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body12 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 12 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (12 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 12) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, _, _, _, hpc, hg⟩ := ldp_gpr I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) (by decide +kernel) ⟨1#1, 3#7, 14#5, 0#5, 13#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) hpure (by decide +kernel) (by decide +kernel) a2 a3 hsite hend
+    hf (by decide +kernel) ⟨1#1, 3#7, 14#5, 0#5, 13#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) hpure (by decide +kernel) (by decide +kernel) a2 a3 hsite hend
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (12 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 12 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 12) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -230,10 +230,10 @@ theorem body12 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body13 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 13 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (13 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 13) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step13 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (13 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 13 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 13) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -243,10 +243,10 @@ theorem body13 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body14 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 14 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (14 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 14) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step14 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (14 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 14 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 14) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -256,10 +256,10 @@ theorem body14 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body15 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 15 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (15 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 15) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, _, _, _, hpc, hg⟩ := ldp_gpr I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) (by decide +kernel) ⟨1#1, 3#7, 9#5, 1#5, 12#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) hpure (by decide +kernel) (by decide +kernel) b2 b3 hsite hend
+    hf (by decide +kernel) ⟨1#1, 3#7, 9#5, 1#5, 12#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) hpure (by decide +kernel) (by decide +kernel) b2 b3 hsite hend
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (15 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 15 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 15) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -269,10 +269,10 @@ theorem body15 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body16 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 16 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (16 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 16) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step16 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (16 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 16 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 16) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -282,10 +282,10 @@ theorem body16 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body17 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 17 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (17 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 17) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step17 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (17 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 17 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 17) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -295,10 +295,10 @@ theorem body17 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body18 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 18 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (18 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 18) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step18 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (18 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 18 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 18) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -308,10 +308,10 @@ theorem body18 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body19 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 19 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (19 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 19) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step19 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (19 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 19 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 19) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -321,10 +321,10 @@ theorem body19 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body20 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 20 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (20 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 20) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step20 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (20 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 20 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 20) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -334,10 +334,10 @@ theorem body20 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body21 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 21 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (21 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 21) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step21 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (21 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 21 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 21) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -347,10 +347,10 @@ theorem body21 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body22 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 22 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (22 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 22) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step22 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (22 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 22 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 22) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -360,10 +360,10 @@ theorem body22 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body23 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 23 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (23 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 23) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step23 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (23 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 23 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 23) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -373,10 +373,10 @@ theorem body23 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body24 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 24 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (24 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 24) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step24 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (24 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 24 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 24) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -386,10 +386,10 @@ theorem body24 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body25 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 25 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (25 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 25) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step25 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (25 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 25 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 25) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -399,10 +399,10 @@ theorem body25 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body26 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 26 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (26 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 26) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step26 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (26 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 26 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 26) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -412,10 +412,10 @@ theorem body26 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body27 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 27 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (27 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 27) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step27 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (27 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 27 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 27) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -425,10 +425,10 @@ theorem body27 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body28 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 28 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (28 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 28) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step28 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (28 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 28 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 28) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -438,10 +438,10 @@ theorem body28 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body29 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 29 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (29 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 29) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step29 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (29 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 29 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 29) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -451,10 +451,10 @@ theorem body29 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body30 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 30 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (30 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 30) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step30 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (30 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 30 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 30) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -464,10 +464,10 @@ theorem body30 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body31 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 31 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (31 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 31) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step31 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (31 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 31 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 31) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -477,10 +477,10 @@ theorem body31 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body32 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 32 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (32 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 32) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step32 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (32 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 32 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 32) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -490,10 +490,10 @@ theorem body32 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
 theorem body33 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 33 s) (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (33 + 1) := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite⟩ := hI0
   have hend := kit_hend_of (w := words 33) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, hpc, _, hg⟩ := Steps.step33 I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    (kit_hfw_of_fetch hf) hsite hend rfl
+    hf hsite hend rfl
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (33 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 33 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 33) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl

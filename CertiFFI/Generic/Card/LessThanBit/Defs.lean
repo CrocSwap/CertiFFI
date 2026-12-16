@@ -333,13 +333,15 @@ def Site (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (u : State) : Prop :=
       (u.regs.gpr[30]).toNat < 2 ^ 55
   | _ => True
 
-/-- The cycle-start bundle for word `k` at `u` (the S3 hypotheses, the fetched word, EL0, the
-site facts). -/
+/-- The cycle-start bundle for word `k` at `u`: the S3 hypotheses, the fetched word (any fetch at
+the PC returns `words k`: `hfw_of_codeAt` gives it from the code bytes in the view), EL0, the site
+facts. -/
 def Ready (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (u : State) : Prop :=
-  ∃ (c0 : Translate.Cfg) (acc : AccessDescriptor) (sF0 : State),
-    S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I hI) inv u c0 acc ∧ CfgScope u ∧ WitnessedRetry inv u c0 acc ∧
-    S3RunScope real @LandScopeQ357S inv u ∧
-    __FetchInstr u.regs._PC u = .ok (.__A64, words k) sF0 ∧ u.regs.PSTATE.EL = 0#2 ∧
+  ∃ (c0 : Translate.Cfg) (acc : AccessDescriptor),
+    S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I hI) inv u c0 acc ∧ CfgScope u ∧
+    WitnessedRetry inv u c0 acc ∧ S3RunScope real @LandScopeQ357S inv u ∧
+    (∀ w' sF, __FetchInstr u.regs._PC u = .ok (.__A64, w') sF → w' = words k) ∧
+    u.regs.PSTATE.EL = 0#2 ∧
     Site a0 a1 a2 a3 b0 b1 b2 b3 k u
 
 /-- The body invariant at index `k`. -/

@@ -90,9 +90,9 @@ def Final (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (t : State) : Prop :=
 /-- The last step, `ret`. -/
 theorem last (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 34 s) (hcyc : UserCycle real inv s t) : Final a0 a1 a2 a3 b0 b1 b2 b3 g0 t := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hreach, hlow⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hreach, hlow⟩ := hI0
   have hend := kit_hend_of (w := words 34) H hcs hWR hRS hcyc.1
-  obtain ⟨hpc, hg, _⟩ := ret_gpr I hI hCL hS4 hP hClean hDraws H hcyc _ (kit_hfw_of_fetch hf) (by decide +kernel)
+  obtain ⟨hpc, hg, _⟩ := ret_gpr I hI hCL hS4 hP hClean hDraws H hcyc _ hf (by decide +kernel)
     ⟨30#5⟩ (by decide +kernel) hreach rfl hlow hend
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
   have h30 : s.regs.gpr[30] = (run a0 a1 a2 a3 b0 b1 b2 b3 g0 34).x30 := congrArg Rs.x30 htr
