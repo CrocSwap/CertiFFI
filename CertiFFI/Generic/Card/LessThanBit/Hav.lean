@@ -5,10 +5,12 @@ public import CertiFFI.Generic.Card.LessThanBit.Hav.R2
 public import CertiFFI.Generic.Card.LessThanBit.Hav.R3
 public import CertiFFI.Generic.Card.LessThanBit.Hav.R4
 public import CertiFFI.Generic.Card.LessThanBit.Hav.R5
+public import IsaWitness.Release.Export.SvebLdpAvoid
 
-/-! **`hav` at the register words** (card v2): the rebuild + BTYPE-carry avoid obligation of
-every non-LDP body word, at `fullInventory`. The LDP words (indices 0, 1, 12, 15) need the
-userPcall read adapter (`MemReadCallOk`) and stay open here. -/
+/-! **`hav`** (card v2): the rebuild + BTYPE-carry avoid obligation of every body word, at
+`fullInventory`. Register words: `hav_reg` (Hav/R1..R5). The LDP words (indices 0, 1, 12, 15):
+`SvebM1b.formAvoidsOkPL_mem` with the userPcall memory adapters. `hav_all` is
+`card_stepSafeR`'s `hav` at `inv := fullInventory`. -/
 
 @[expose] public section
 namespace CertiFFI.Generic.Card.LessThanBit.Hav
@@ -59,5 +61,41 @@ theorem hav_reg : ∀ k : Nat, k + 1 < 35 ∧ k ≠ 0 ∧ k ≠ 1 ∧ k ≠ 12 �
   | 12, _, _ => absurd rfl h12
   | 15, _, _ => absurd rfl h15
   | _ + 34, hk, _ => absurd hk (by omega)
+
+theorem hav_0xa940ac28 [IsaWitness.ModelIface.ModelFacts.ForArch] [IsaWitness.ModelIface.Step.StepFacts] :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.L6Retry.fullInventory
+      (rebuildAvoid ++ btLocs) 0xa940ac28#32 :=
+  formAvoidsOkPL_mem (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem hav_0xa940a809 [IsaWitness.ModelIface.ModelFacts.ForArch] [IsaWitness.ModelIface.Step.StepFacts] :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.L6Retry.fullInventory
+      (rebuildAvoid ++ btLocs) 0xa940a809#32 :=
+  formAvoidsOkPL_mem (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem hav_0xa941b80d [IsaWitness.ModelIface.ModelFacts.ForArch] [IsaWitness.ModelIface.Step.StepFacts] :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.L6Retry.fullInventory
+      (rebuildAvoid ++ btLocs) 0xa941b80d#32 :=
+  formAvoidsOkPL_mem (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem hav_0xa941a42c [IsaWitness.ModelIface.ModelFacts.ForArch] [IsaWitness.ModelIface.Step.StepFacts] :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.L6Retry.fullInventory
+      (rebuildAvoid ++ btLocs) 0xa941a42c#32 :=
+  formAvoidsOkPL_mem (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+/-- **`hav` at every body word.** -/
+theorem hav_all [IsaWitness.ModelIface.ModelFacts.ForArch] [IsaWitness.ModelIface.Step.StepFacts] :
+    ∀ k : Nat, k + 1 < 35 →
+      FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.L6Retry.fullInventory
+        (rebuildAvoid ++ btLocs) (words k) := by
+  intro k hk
+  by_cases h0 : k = 0
+  · subst h0; exact hav_0xa940ac28
+  by_cases h1 : k = 1
+  · subst h1; exact hav_0xa940a809
+  by_cases h12 : k = 12
+  · subst h12; exact hav_0xa941b80d
+  by_cases h15 : k = 15
+  · subst h15; exact hav_0xa941a42c
+  exact hav_reg k ⟨hk, h0, h1, h12, h15⟩
 
 end CertiFFI.Generic.Card.LessThanBit.Hav
