@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Generic.Card.LessThanBitJoin
+public import OSWitness.Standard.V1ResumeEl0
 
 /-!
 # `Generic.Card.LessThanBit.ResumeUser`: the user half of `hRes` (P1, tworun)
@@ -187,8 +188,7 @@ theorem hRes_user {vvar vdso : VA}
       s'.regs.PSTATE.BTYPE = p.regs.PSTATE.BTYPE ∧
       XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 s' := by
   have hel' : s'.regs.PSTATE.EL = 0#2 :=
-    (OSWitness.Linux.linuxOS_resumeShape vvar vdso fa _ _ _
-      (OSWitness.Linux.linuxOS_resumesNamed vvar vdso fa _ _ _ _ _ _ _ hev)).1.1
+    OSWitness.Standard.V1ResumeEl0.linuxOS_resume_el0 hev
   obtain ⟨hCE, hRX⟩ := hS hel'
   obtain ⟨⟨kk, hkk, hpc, hInv, hX⟩, hHost⟩ := hB
   obtain ⟨hc, hel0, hel⟩ := hE
@@ -249,5 +249,40 @@ theorem hRes_user {vvar vdso : VA}
     rw [h1, hgp]
     rfl
   · rw [ebt, hspT, entrySpsr_btype q rec d hqbt, hbt0]
+
+include hS4 in
+/-- **F2, resume frame (SP_EL0, FPCR).** At a resume of the card thread after a kernel entry from a
+body state `p`, the resume target's stack pointer and FP control are `p`s: the entry receipt keeps
+`SP_EL0` and `FPCR` (`entryKept_of_receipt`), and `ViewKept` keeps the user registers from the
+entry state `t` to `s'`. (`d8`-`d15` are not claimed: the receipt's footprint covers all of `_Z`.) -/
+theorem hRes_user_frame {vvar vdso : VA}
+    {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
+    {F : VA → Prop} (base : BitVec 64)
+    (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : OSWitness.Linux.LinuxK)
+    (p t s' : State) (k' : OSWitness.Linux.LinuxK)
+    (hB : BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+      base g0 p)
+    (hE : EntryStep real p t)
+    (hv : ViewKept (linuxOS vvar vdso fa) F k (userSide t) k' (userSide s')) :
+    (abiView (userSide s')).sp = (abiView (userSide p)).sp ∧
+      (abiView (userSide s')).fpcr = (abiView (userSide p)).fpcr := by
+  obtain ⟨⟨kk, hkk, -, hInv, -⟩, hHost⟩ := hB
+  obtain ⟨hc, -, hel⟩ := hE
+  obtain ⟨-, htge, -⟩ := hHost
+  obtain ⟨el, rec, -, hel3, -, hrec, -, -, -⟩ := Exit.card_exit_irq I hI inv
+    a0 a1 a2 a3 b0 b1 b2 b3 g0 hS4 kk hkk p t hInv (Or.inl htge) hc hel
+  obtain ⟨q, d, -, -, -, -, -, -, hfp, -, -⟩ := hrec
+  have hk := entryKept_of_receipt (extra := [.bBitVec_64 .HCR_EL2]) hel3 (by decide) hfp
+  simp only [entryKept, Prod.mk.injEq] at hk
+  obtain ⟨hsp, -, hfpcr, -⟩ := hk
+  have hR := hv.1
+  have esp := congrArg (fun r => r.sp) hR
+  have efc := congrArg (fun r => r.fpControl) hR
+  simp only [userSide, userRegs, projRegs] at esp efc
+  refine ⟨?_, ?_⟩
+  · show s'.regs.SP_EL0 = p.regs.SP_EL0
+    rw [esp, hsp]; rfl
+  · show s'.regs.FPCR = p.regs.FPCR
+    rw [efc, hfpcr]; rfl
 
 end CertiFFI.Generic.Card.LessThanBit
