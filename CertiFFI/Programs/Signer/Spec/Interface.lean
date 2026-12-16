@@ -82,5 +82,63 @@ abbrev LimbsBelow (a : Scalar) : Prop :=
 
 end Secp256k1.Scalar
 
+namespace Secp256k1.Scalar
+
+/-- The OR of the eight limbs in the compiled code's order (`x16` at the `tst`, `0x1b8e64`). -/
+def limbOr (l0 l1 l2 l3 l4 l5 l6 l7 : BitVec 64) : BitVec 64 :=
+  ((l0 ||| l1) ||| (l2 ||| l3)) ||| ((l4 ||| l5) ||| l6) ||| l7
+
+/-- Spec-level flow of `lp_secp256k1_Secp256k1_Scalar_isCanonical` (signer-1657-p2 `0x1b8e38`,
+57 instructions): the fast-path test of the high halves, then `lessThanBit` of the packed words
+(`orr x, lo, hi, lsl #32`) against `scalarModulus`, result `cset w0, eq` on `r = 1`. The calls
+(allocation, `lessThanBit`, release) are abstracted to their results; the per-instruction segments
+are `isCanonicalSeg0..4`. -/
+def isCanonicalFlow (l0 l1 l2 l3 l4 l5 l6 l7 : BitVec 64) : BitVec 64 :=
+  if limbOr l0 l1 l2 l3 l4 l5 l6 l7 &&& 0xffffffff00000000#64 ≠ 0#64 then 0#64
+  else if Words.lessThanBitFlow (l0 ||| l1 <<< 32) (l2 ||| l3 <<< 32) (l4 ||| l5 <<< 32)
+      (l6 ||| l7 <<< 32) Words.scalarModulus.w0.toBitVec Words.scalarModulus.w1.toBitVec
+      Words.scalarModulus.w2.toBitVec Words.scalarModulus.w3.toBitVec = 1#64 then 1#64
+  else 0#64
+
+/-- Segment 0 (`0x1b8e38`-`0x1b8e70`, 15 instructions): load the limbs (`ldp x8..x15` at
+`x0 + 8 .. 64`), OR them, `tst x16, #0xffffffff00000000`, `b.eq` to the slow path. Returns `x16`;
+the branch is taken iff `x16 &&& 0xffffffff00000000 = 0`. Not taken: `mov w0, wzr; ret` (result 0). -/
+def isCanonicalSeg0 (l0 l1 l2 l3 l4 l5 l6 l7 : BitVec 64) : BitVec 64 :=
+  let x8 := l0; let x9 := l1          -- ldp x8, x9, [x0, #8]
+  let x10 := l2; let x11 := l3        -- ldp x10, x11, [x0, #24]
+  let x12 := l4; let x13 := l5        -- ldp x12, x13, [x0, #40]
+  let x15 := x8 ||| x9                -- orr x15, x8, x9
+  let x16 := x10 ||| x11              -- orr x16, x10, x11
+  let x16 := x15 ||| x16              -- orr x16, x15, x16
+  let x14 := l6; let x15 := l7        -- ldp x14, x15, [x0, #56]
+  let x17 := x12 ||| x13              -- orr x17, x12, x13
+  let x17 := x17 ||| x14              -- orr x17, x17, x14
+  let x16 := x16 ||| x17              -- orr x16, x16, x17
+  let x16 := x16 ||| x15              -- orr x16, x16, x15
+  x16                                 -- tst x16, #0xffffffff00000000; b.eq 1b8e74
+                                      -- (not taken) mov w0, wzr; ret
+
+/-- Segment 1 (`0x1b8e74`-`0x1b8e9c`, 11 instructions): frame set-up and packing, up to
+`bl lean_alloc_small_object_core` with `w0 = 40`. Inputs: the limbs, `sp`, and the callee-saved
+`x19..x23, x29, x30`. Returns `(x0, x20, x21, x22, x23, sp', x29', stores)`; `stores` lists the
+64-bit stack stores as `(address, value)` in program order. -/
+def isCanonicalSeg1 (l0 l1 l2 l3 l4 l5 l6 l7 sp x19 x20 x21 x22 x23 x29 x30 : BitVec 64) :
+    BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64 ×
+      List (BitVec 64 × BitVec 64) :=
+  let sp := sp - 64                                         -- stp x29, x30, [sp, #-64]!
+  let st := [(sp, x29), (sp + 8, x30)]
+  let st := st ++ [(sp + 16, x23)]                          -- str x23, [sp, #16]
+  let st := st ++ [(sp + 32, x22), (sp + 40, x21)]          -- stp x22, x21, [sp, #32]
+  let st := st ++ [(sp + 48, x20), (sp + 56, x19)]          -- stp x20, x19, [sp, #48]
+  let x29 := sp                                             -- mov x29, sp
+  let x0 := 40#64                                           -- mov w0, #0x28
+  let x20 := l0 ||| l1 <<< 32                               -- orr x20, x8, x9, lsl #32
+  let x21 := l2 ||| l3 <<< 32                               -- orr x21, x10, x11, lsl #32
+  let x22 := l4 ||| l5 <<< 32                               -- orr x22, x12, x13, lsl #32
+  let x23 := l6 ||| l7 <<< 32                               -- orr x23, x14, x15, lsl #32
+  (x0, x20, x21, x22, x23, sp, x29, st)                     -- bl lean_alloc_small_object_core
+
+end Secp256k1.Scalar
+
 end CertiFFI.Programs.Signer.Spec
 end

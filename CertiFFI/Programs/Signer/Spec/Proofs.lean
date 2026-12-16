@@ -233,7 +233,8 @@ theorem Scalar.isCanonical_iff (a : Scalar) :
     · cases hl
   · rintro ⟨h0, h1, h2, h3, h4, h5, h6, h7, hlt⟩
     refine ⟨h0, h1, h2, h3, h4, h5, h6, h7, ?_⟩
-    rw [Words.lessThanBit_eq, if_pos]
+    rw [Words.lessThanBit_eq, ite_eq_left_iff]
+    intro hn; exfalso; apply hn
     unfold Words.toNat
     simp only [pack32_toNat _ _ h0 h1, pack32_toNat _ _ h2 h3, pack32_toNat _ _ h4 h5,
       pack32_toNat _ _ h6 h7]
@@ -243,6 +244,99 @@ theorem Scalar.isCanonical_iff (a : Scalar) :
 theorem Scalar.isCanonical_eq (a : Scalar) :
     a.isCanonical = decide (a.LimbsBelow ∧ a.toNat < Words.scalarModulus.toNat) := by
   rw [Bool.eq_iff_iff, Scalar.isCanonical_iff, decide_eq_true_iff]
+
+/-! ## `isCanonical`: the compiled flow -/
+
+theorem hiMask_eq_zero (x : BitVec 64) :
+    x &&& 0xffffffff00000000#64 = 0#64 ↔ x.toNat < 2 ^ 32 := by
+  have split : x = (x &&& 0xffffffff00000000#64) ||| (x &&& 0x00000000ffffffff#64) := by
+    rw [← BitVec.and_or_distrib_left]
+    have : (0xffffffff00000000#64 ||| 0x00000000ffffffff#64) = BitVec.allOnes 64 := by decide
+    rw [this, BitVec.and_allOnes]
+  have lo : (x &&& 0x00000000ffffffff#64).toNat = x.toNat % 2 ^ 32 := by
+    rw [BitVec.toNat_and]
+    have : (0x00000000ffffffff#64).toNat = 2 ^ 32 - 1 := rfl
+    rw [this, Nat.and_two_pow_sub_one_eq_mod]
+  constructor
+  · intro h
+    rw [split, h, BitVec.zero_or, lo]
+    exact Nat.mod_lt _ (by decide)
+  · intro h
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_and]
+    have hx : x.toNat = x.toNat &&& (2 ^ 32 - 1) := by
+      rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt h]
+    rw [hx, Nat.and_assoc]
+    have : (2 ^ 32 - 1) &&& (0xffffffff00000000#64).toNat = 0 := by decide
+    rw [this, Nat.and_zero]; rfl
+
+theorem pack_or (lo hi : BitVec 64) (h : lo.toNat < 2 ^ 32) :
+    lo ||| (hi <<< 32) = lo + (hi <<< 32) := by
+  rw [BitVec.add_eq_or_of_and_eq_zero]
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi64
+  simp only [BitVec.getLsbD_and, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_zero]
+  by_cases h32 : i < 32
+  · simp [h32]
+  · have hb : lo.getLsbD i = false := by
+      rw [BitVec.getLsbD]; apply Nat.testBit_lt_two_pow
+      exact Nat.lt_of_lt_of_le h (Nat.pow_le_pow_right (by decide) (by omega))
+    simp [hb]
+
+theorem limbOr_hi_eq_zero (l0 l1 l2 l3 l4 l5 l6 l7 : BitVec 64) :
+    Scalar.limbOr l0 l1 l2 l3 l4 l5 l6 l7 &&& 0xffffffff00000000#64 = 0#64 ↔
+      l0.toNat < 2 ^ 32 ∧ l1.toNat < 2 ^ 32 ∧ l2.toNat < 2 ^ 32 ∧ l3.toNat < 2 ^ 32 ∧
+        l4.toNat < 2 ^ 32 ∧ l5.toNat < 2 ^ 32 ∧ l6.toNat < 2 ^ 32 ∧ l7.toNat < 2 ^ 32 := by
+  unfold Scalar.limbOr
+  simp only [BitVec.and_or_distrib_right, BitVec.or_eq_zero_iff, hiMask_eq_zero]
+  constructor
+  · rintro ⟨⟨⟨⟨h0, h1⟩, h2, h3⟩, ⟨h4, h5⟩, h6⟩, h7⟩; exact ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩
+  · rintro ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩; exact ⟨⟨⟨⟨h0, h1⟩, h2, h3⟩, ⟨h4, h5⟩, h6⟩, h7⟩
+
+/-- Segment 0 computes `limbOr`. -/
+theorem Scalar.isCanonicalSeg0_eq (l0 l1 l2 l3 l4 l5 l6 l7 : BitVec 64) :
+    Scalar.isCanonicalSeg0 l0 l1 l2 l3 l4 l5 l6 l7 = Scalar.limbOr l0 l1 l2 l3 l4 l5 l6 l7 := rfl
+
+theorem pack_toBitVec (lo hi : UInt64) (hl : lo.toNat < 2 ^ 32) :
+    lo.toBitVec ||| hi.toBitVec <<< 32 = (lo + (hi <<< (32 : UInt64))).toBitVec := by
+  rw [pack_or _ _ hl, UInt64.toBitVec_add, UInt64.toBitVec_shiftLeft]
+  rfl
+
+/-- The spec-level flow returns the source's `isCanonical`, as `1`/`0`. -/
+theorem Scalar.isCanonicalFlow_eq (a : Scalar) :
+    Scalar.isCanonicalFlow a.l0.toBitVec a.l1.toBitVec a.l2.toBitVec a.l3.toBitVec a.l4.toBitVec
+      a.l5.toBitVec a.l6.toBitVec a.l7.toBitVec = if a.isCanonical then 1#64 else 0#64 := by
+  unfold Scalar.isCanonicalFlow
+  have hc : a.isCanonical = (decide a.LimbsBelow && (Words.lessThanBit
+      ⟨a.l0 + (a.l1 <<< (32 : UInt64)), a.l2 + (a.l3 <<< (32 : UInt64)),
+        a.l4 + (a.l5 <<< (32 : UInt64)), a.l6 + (a.l7 <<< (32 : UInt64))⟩
+      Words.scalarModulus == 1)) := by
+    unfold Scalar.isCanonical Scalar.LimbsBelow
+    simp only [lt_2_32_iff, Bool.and_assoc, Bool.decide_and]
+  rw [hc]
+  by_cases hL : a.LimbsBelow
+  · have hz := (limbOr_hi_eq_zero _ _ _ _ _ _ _ _).mpr hL
+    obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩ := hL
+    simp only [hz, ne_eq, not_true_eq_false, ↓reduceIte]
+    rw [pack_toBitVec _ _ h0, pack_toBitVec _ _ h2, pack_toBitVec _ _ h4, pack_toBitVec _ _ h6,
+      Words.lessThanBitFlow_eq]
+    have hd : decide a.LimbsBelow = true := decide_eq_true ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩
+    rw [hd, Bool.true_and]
+    by_cases hr : Words.lessThanBit
+        ⟨a.l0 + (a.l1 <<< (32 : UInt64)), a.l2 + (a.l3 <<< (32 : UInt64)),
+          a.l4 + (a.l5 <<< (32 : UInt64)), a.l6 + (a.l7 <<< (32 : UInt64))⟩
+        Words.scalarModulus = 1
+    · simp only [hr, beq_self_eq_true] <;> rfl
+    · have hr' : (Words.lessThanBit
+          ⟨a.l0 + (a.l1 <<< (32 : UInt64)), a.l2 + (a.l3 <<< (32 : UInt64)),
+            a.l4 + (a.l5 <<< (32 : UInt64)), a.l6 + (a.l7 <<< (32 : UInt64))⟩
+          Words.scalarModulus).toBitVec ≠ 1#64 := fun h => hr (UInt64.toBitVec_inj.mp h)
+      simp only [hr', hr, ↓reduceIte, beq_iff_eq] <;> rfl
+  · have hz : ¬ (Scalar.limbOr a.l0.toBitVec a.l1.toBitVec a.l2.toBitVec a.l3.toBitVec
+        a.l4.toBitVec a.l5.toBitVec a.l6.toBitVec a.l7.toBitVec &&& 0xffffffff00000000#64 = 0#64) :=
+      fun h => hL ((limbOr_hi_eq_zero _ _ _ _ _ _ _ _).mp h)
+    have hd : decide a.LimbsBelow = false := decide_eq_false hL
+    simp only [ne_eq, hz, not_false_eq_true, ↓reduceIte, hd, Bool.false_and] <;> rfl
 
 end Secp256k1
 end CertiFFI.Programs.Signer.Spec
