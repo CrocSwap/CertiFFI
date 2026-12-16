@@ -447,14 +447,17 @@ def read_tsv(path, ncols):
 NAME_RE = re.compile(r"^[A-Za-z_][\w'.]*$")
 
 
-PREMISE_KINDS = ("v1deploy-param", "model-premise")
+PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise")
 
 
 def read_claims(root):
     """tools/claims.tsv: theorem, statement (the head constant of its conclusion), program, note.
     tools/premises.tsv: id, kind, constant, statement, owner, evidence, verdict.
       kind v1deploy-param: id is a v1Deploy PROPOSITION parameter name, constant OSWitness.Deploy.v1Deploy;
-      kind model-premise:  a premise about the model (Doug), constant its Lean statement or `-`.
+      kind model-premise:  a premise about the model (Doug), constant its Lean statement or `-`;
+      kind deployment-premise: a premise about the deployment (Doug), constant as for model-premise.
+    A constant other than `-` may head a hypothesis of a registered claim (C-claim rule (1)), so it
+    must state exactly the premise, not a larger predicate containing it.
     Both hash-locked by G-lock. Returns (claims, v1Deploy parameter names, model-premise constants)."""
     claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), 4)
     prem = read_tsv(os.path.join(root, "tools", "premises.tsv"), 7)
