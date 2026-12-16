@@ -6,7 +6,8 @@ public import CertiFFI.Generic.Card.LessThanBit.Body
 Function card (D1746 M1b, B2): a 35-instruction straight-line EL0 body (`Defs.words`: four LDP
 pair loads of two 4-limb objects, constant-time borrow arithmetic, LSR #63, RET). From the entry
 (PC = `base`), a run of user cycles (`UserCycle`, the D306 SEE reset) reaches X30, and X0 is the
-body's `flow` of the two objects' limbs (`a0..a3`, `b0..b3`).
+body's `flow` of the two objects' limbs (`a0..a3`, `b0..b3`); in spec terms (`lessThanBit a b`)
+by `CertiFFI.Programs.Signer.Function.LessThanBit.x0_spec`.
 
 Proved here: the register semantics of every instruction from the model
 (`Release.Export.SvebCardKit`: register-form, LDP, RET steps over `InstrFrame.endFp`), the
@@ -18,12 +19,16 @@ OPEN (not claimed, D1772.2): hypotheses of `card`:
   - the S3 bundle (S3HypFullG, CfgScope, WitnessedRetry, S3RunScope) and EL0 across cycles: S3Rebuild
     (l6-prove; CycleKeepsUserSplitPL covers the ALU cycles only, the LDP and RET cycles need a
     separate CycleReadyKept route, reviewer-2 MED-1);
-  - the fetched word: hfw_of_codeAt (landed) from CodeAt (abiView s);
+  - the fetched word, as determinism (any fetch at the PC returns `words k`): hfw_of_codeAt
+    (landed) from CodeAt (abiView s);
   - LDP sites: ReadReady (readReady_of_view; ReadDescDisjoint, UnalignedReadOk via NormalLeaf),
     E0E = 0 through the model's BigEndian query, the value binding from ObjAt (abiView s) and
     read64_of_bytes plus the fetch-prefix frame (sve-byte), FEAT_LSE2 (chip feature, D1629 ledger);
   - RET: RetReady (GCS off, profiling quiet; owner TBD), X30 < 2^55 (an entry value fact);
   - BTI: no BTI fault at the reachable states.
+* M1a's open items carried here: (b) the memory ok-path frames for the LDP cycles, (c) RET's
+  `gcsPop` (no CallFootprint; profiling via memCallWrites), so RET does not meet FormAvoidsOkPL,
+  (e) `userP` at the first cycle (part of `h0`).
 * `hProg`: progress, a user cycle exists at each body PC (D2, l6-prove).
 * `hout`: the return address is outside the body (RetOutside).
 * Release context: hCL, hS4, hP, hClean, hDraws, hpure and the Facts instances.
@@ -90,9 +95,9 @@ def Final (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (t : State) : Prop :=
 /-- The last step, `ret`. -/
 theorem last (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 34 s) (hcyc : UserCycle real inv s t) : Final a0 a1 a2 a3 b0 b1 b2 b3 g0 t := by
-  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hreach, hlow⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hreach, hlow⟩ := hI0
   have hend := kit_hend_of (w := words 34) H hcs hWR hRS hcyc.1
-  obtain ⟨hpc, hg, _⟩ := ret_gpr I hI hCL hS4 hP hClean hDraws H hcyc _ (kit_hfw_of_fetch hf) (by decide +kernel)
+  obtain ⟨hpc, hg, _⟩ := ret_gpr I hI hCL hS4 hP hClean hDraws H hcyc _ hf (by decide +kernel)
     ⟨30#5⟩ (by decide +kernel) hreach rfl hlow hend
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
   have h30 : s.regs.gpr[30] = (run a0 a1 a2 a3 b0 b1 b2 b3 g0 34).x30 := congrArg Rs.x30 htr
