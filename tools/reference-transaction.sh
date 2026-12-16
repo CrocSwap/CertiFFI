@@ -86,7 +86,7 @@ def registry():
             out.append(f"store registry or its pin unreadable ({e})")
     return rows
 manifest = {q["name"]: q for q in json.load(open(os.path.join(w, "lake-manifest.json")))["packages"]}
-sym, hard, used = [], [], {}
+sym, hard, used, linked = [], [], {}, set()
 def walk(d, top, inbuild, pname):
     for e in os.scandir(d):
         if e.is_symlink():
@@ -96,7 +96,7 @@ def walk(d, top, inbuild, pname):
             q = manifest.get(pname, {})
             row = registry().get((pname, q.get("rev"))) if rel in SHARED else None
             if row is not None and r == os.path.join(os.path.realpath(row[2]), rel):
-                used[(pname, q["rev"])] = row; continue
+                used[(pname, q["rev"])] = row; linked.add((pname, rel)); continue
             sym.append(f"{os.path.relpath(e.path, w)} -> {r}")
         elif e.is_dir(follow_symlinks=False):
             walk(e.path, top, inbuild or (e.name == "build" and os.path.basename(d) == ".lake"), pname)
@@ -146,7 +146,15 @@ for (name, rev), (_, _, P, tsha, asha, seal) in sorted(used.items()):
 # burn-3 post-land (REQUIRED): every git package of the manifest is linked to its registered sealed
 # store; a package with its own .lake (built locally or copied, even with a hand-written built-rev)
 # is self-attested and refused. The store row also carries the stamp check (rule 4).
-unlinked = [n for n, q in manifest.items() if q.get("type") == "git" and (n, q.get("rev")) not in used]
+# burn-3 R2: the link is required per sub-path. <p>/.lake itself must be the store link (a real, self-built
+# .lake beside a linked model/.lake is refused), and <p>/model/.lake too wherever the checkout has a model/
+# (where lake would build the model; an OSWitness checkout has none).
+unlinked = []
+for n, q in manifest.items():
+    if q.get("type") != "git": continue
+    need = [".lake"] + (["model/.lake"] if os.path.isdir(os.path.join(base, n, "model")) else [])
+    miss = [r for r in need if (n, r) not in linked]
+    if miss: unlinked.append(n + " (" + " and ".join(miss) + ")")
 if unlinked: out.append("package not linked to a registered sealed store: " + ", ".join(sorted(unlinked)))
 if sym: out.append(f"{len(sym)} package symlinks resolve outside their package (not a registered shared store), e.g. {sym[0]}")
 if hard: out.append(f"{len(hard)} hard-linked files under a package .lake/build, e.g. {hard[0]}")
