@@ -13,7 +13,7 @@ Written new for phasec. The archive's certpass_check.py (certiffi-audit pipeline
 tools/gates.py were read as references only.
 
 Not yet active (no waist): C-card. It lands, enforcing, in the commit that pins ProgramCardV1
-(boss, D527 / D1716).
+(boss, D527 / D1716), and C-card0 (the interim IsaWitness import quarantine) is deleted then.
 """
 import argparse, os, re, sys, time
 
@@ -350,6 +350,8 @@ def semantic(root, mods):
         return _SEM[key]
     rows = ", ".join('"' + p + '"' for p in premises)
     body += "".join(f"\n#phasec_claim {thm} {shape} [{rows}]\n" for thm, shape in claims)
+    body += "\n#phasec_claim_cover [" + ", ".join(c for c, _ in claims) + "] [" + \
+        ", ".join(sorted({s for _, s in claims})) + "]\n"
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
     with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
         gen = os.path.join(td, "PhasecSemantic.lean")
@@ -365,6 +367,8 @@ def semantic(root, mods):
     done = [l for l in out if "SEM DONE" in l]
     err = None if (r.returncode == 0 and done) else \
         "semantic run did not complete: " + " | ".join(l for l in out[-3:])
+    if err is None and not any("SEM COVER DONE" in l for l in out):
+        err = "C-claim reverse check did not complete"
     if err is None:
         for thm, _ in claims:
             if not any(f"SEM CLAIM DONE {thm} " in l for l in out):
@@ -465,6 +469,34 @@ def g_exec(root, mods):
     return sem_bad(root, mods, "G-exec")
 
 
+
+# ---------------------------------------------------------------- C-card0 (interim; burn-3 F2)
+
+ISA_ROOTS = ("IsaWitness", "ArmFull", "ArmCert", "Sail")
+
+
+def c_card0(root, mods):
+    """C-card0 (burn-3 F2; interim until C-card): an import of an IsaWitness-package module
+    (IsaWitness, ArmFull, ArmCert, Sail) is allowed only as a row `module<TAB>import` of the
+    hash-locked tools/isawitness-quarantine.tsv, which lists exactly the imports the Generic/Cycle
+    files had when the check landed. Any new module or new import fails, and so does a stale row
+    (the quarantine only shrinks). Deleted in the commit that lands C-card (ProgramCardV1).
+    Direct imports only: a local module re-exporting a quarantined import is C-card's case."""
+    try:
+        rows = read_tsv(os.path.join(root, "tools", "isawitness-quarantine.tsv"), 2)
+    except Exception as e:
+        return [f"cannot read tools/isawitness-quarantine.tsv: {e}"]
+    allowed = {(a, b) for a, b in rows}
+    seen, v = set(), []
+    for m in mods:
+        for ln, imp, _, _ in m.imports:
+            if imp.split(".")[0] in ISA_ROOTS:
+                seen.add((m.name, imp))
+                if (m.name, imp) not in allowed:
+                    v.append(f"{m.rel}:{ln}: import {imp} is not in the IsaWitness quarantine (no waist until ProgramCardV1)")
+    v += [f"tools/isawitness-quarantine.tsv: stale row {a} -> {b} (delete it)" for a, b in sorted(allowed - seen)]
+    return v
+
 # ---------------------------------------------------------------- C-found (H10)
 
 DECL_RE = re.compile(r"^(?:@\[[^\]]*\]\s*)*(?:(?:public|private|protected|noncomputable|partial|unsafe|nonrec)\s+)*"
@@ -521,7 +553,8 @@ ARGS = argparse.Namespace(build_log=None, build_wall=None)
 def c_time(root, mods):
     """C-time (H7): parsed from the HOOK's build log (--build-log, --build-wall, given by
     tools/reference-transaction.sh; the lander's log is not trusted): every module built in this
-    land took at most 60 s, and the whole incremental build at most 240 s. Without a hook log the
+    land took at most 60 s, and the whole incremental build at most 240 s. Every ` Built ` line of the
+    log must parse (burn-3 r1: a format change would otherwise pass silently). Without a hook log the
     check fails (fail-closed); run it through the hook. A `Built` line whose time cannot be parsed
     fails."""
     if not ARGS.build_log or ARGS.build_wall is None:
@@ -538,6 +571,10 @@ def c_time(root, mods):
                 v.append(f"cannot parse the build time of {m[1]}: {m[2]!r}")
             elif d > 60.0:
                 v.append(f"{m[1]} built in {d:.1f} s (limit 60 s)")
+    with open(ARGS.build_log, encoding="utf-8", errors="replace") as f:
+        raw = f.read().count(" Built ")
+    if raw != n:
+        v.append(f"{raw} `Built` lines in the hook log but {n} parsed (Lake's format changed?)")
     if ARGS.build_wall > 240.0:
         v.append(f"incremental build took {ARGS.build_wall:.1f} s (limit 240 s)")
     return [f"INFO {n} modules built, {ARGS.build_wall:.1f} s wall"] + v
@@ -577,8 +614,10 @@ def g_lock(root, mods):
     """G-lock (carried): tools/lock.tsv rows are `file<TAB>path<TAB>sha256` (the file must exist with
     that hash) or `frozen<TAB>prefix<TAB>-` (every file under that prefix must have a file row).
     The lock covers the check code, the registries and name lists, and the frozen Card lane once it
-    is reviewed. Changing a locked file means changing lock.tsv in the same commit (a relock, visible
-    in review; boss decides)."""
+    is reviewed. lock.tsv itself is pinned OUTSIDE the repo by the land hook (burn-3 F1:
+    $GIT_COMMON_DIR/phasec-lock.sha256, written only by the integrator on boss approval), so a commit
+    cannot change a check and relock it. tools/ledger.tsv is not locked: its rows are drafts that
+    G-ledger requires and burn-3 rules on."""
     try:
         with open(os.path.join(root, "tools", "lock.tsv"), encoding="utf-8") as f:
             rows = [l.rstrip("\n").split("\t") for l in f if l.strip()][1:]
@@ -610,7 +649,8 @@ def g_lock(root, mods):
 
 
 LOCKED_TOOLS = ("tools/gates.py", "tools/semantic.lean.in", "tools/claims.tsv", "tools/premises.tsv",
-                "tools/programs.tsv", "tools/ledger.tsv", "tools/reference-transaction.sh")
+                "tools/programs.tsv", "tools/isawitness-quarantine.tsv", "tools/reference-transaction.sh",
+                "tools/relock.py", "tools/test-gates.py")
 
 
 # ---------------------------------------------------------------- C-srcpin (lane 2)
@@ -640,7 +680,7 @@ def c_srcpin(root, mods):
 
 # ---------------------------------------------------------------- driver
 
-GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall),
+GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), ("C-card0", c_card0),
          ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("G-exec", g_exec),
          ("C-found", c_found), ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
          ("C-srcpin", c_srcpin)]

@@ -34,10 +34,10 @@ def phasecStructureLemma (env : Environment) (n : Name) : Bool :=
       (match env.find? p with | some (.ctorInfo _) => true | _ => false)
   | _ => false
 
-/-- The user-facing constants a module declares: not internal (`_proof_1`, `match_1`, `eq_1`, ...),
+/-- The user-facing constants a module declares, private ones included (burn-3 F3): not internal (`_proof_1`, `match_1`, `eq_1`, ...),
 not auxiliary recursors or no-confusion. -/
 def phasecUserConst (env : Environment) (n : Name) : Bool :=
-  !n.isInternal && !isAuxRecursor env n && !isNoConfusion env n && !(env.isProjectionFn n) &&
+  !((privateToUserName? n).getD n).isInternal && !isAuxRecursor env n && !isNoConfusion env n && !(env.isProjectionFn n) &&
   !(phasecStructureLemma env n)
 
 
@@ -209,6 +209,11 @@ syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" : comman
     unless h == shape do logInfo m!"{tag}: statement head {h}, registry says {shape}"
     unless (hm.components.take 3 == [`CertiFFI, `Generic, `Card]) || hm.getRoot == `OSWitness do
       logInfo m!"{tag}: statement head {h} is defined in {hm}, not Generic.Card or OSWitness"
+    -- no proposition passed as an argument of the statement (a hypothesis hidden in the head's
+    -- arguments, burn-3 r1)
+    for a in concl.getAppArgs do
+      if ← (do let ty ← inferType a; pure ty.isProp) then
+        logInfo m!"{tag}: statement argument {(← ppExpr a).pretty 100000} is a proposition"
   -- closure: no opaque / unsafe / extern / implemented_by outside the toolchain
   let mut seen : NameHashSet := {}
   let mut todo : Array Name := #[t]
@@ -228,3 +233,29 @@ syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" : comman
     if let some v := c.value? (allowOpaque := true) then
       for d in v.getUsedConstants do unless seen.contains d do todo := todo.push d
   logInfo m!"SEM CLAIM DONE {t} {seen.size}"
+
+
+/-! ## C-claim, reverse direction (burn-3 F4)
+
+`#phasec_claim_cover [T, ...] [S, ...]`: every non-private CertiFFI theorem whose conclusion head
+(after instantiating all its leading binders) is a registered statement `S`, or is defined in a
+CertiFFI.Generic.Card module, is a registered theorem `T`. -/
+syntax (name := phasecClaimCover) "#phasec_claim_cover " "[" ident,* "]" "[" ident,* "]" : command
+
+@[command_elab phasecClaimCover] def phasecClaimCoverElab : CommandElab := fun stx => liftTermElabM do
+  let env ← getEnv
+  let regs : List Name := (stx[2].getSepArgs.map (·.getId)).toList
+  let shapes : List Name := (stx[5].getSepArgs.map (·.getId)).toList
+  let mut n0 : Nat := 0
+  for i in [0:env.header.moduleNames.size] do
+    let m := env.header.moduleNames[i]!
+    unless m.getRoot == `CertiFFI do continue
+    for n in env.header.moduleData[i]!.constNames do
+      let some (.thmInfo ti) := env.find? n | continue
+      if isPrivateName n || !phasecUserConst env n then continue
+      n0 := n0 + 1
+      let h ← forallTelescope ti.type fun _ c => pure (c.getAppFn.constName?.getD .anonymous)
+      let hm := phasecModOf env h
+      if (shapes.contains h || hm.components.take 3 == [`CertiFFI, `Generic, `Card]) && !regs.contains n then
+        logInfo m!"SEM C-claim BAD {n}: concludes statement {h} but is not registered in tools/claims.tsv"
+  logInfo m!"SEM COVER DONE {n0}"

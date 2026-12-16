@@ -11,6 +11,9 @@
 #     2026-12-16). The hook's own log and wall time feed C-time;
 #  3. the new commit's tools/gates.py (taken from the commit, not the worktree) with --root that
 #     worktree, --build-log, --build-wall. Any check failing refuses the land.
+#  0. tools/lock.tsv of the new commit has the sha256 pinned in $GIT_COMMON_DIR/phasec-lock.sha256
+#     (outside the repo, integrator-owned; burn-3 F1), so a commit cannot change a check and relock it.
+#     The lander's .lake/build is deleted before the build (its traces are not trusted).
 # Deleting master is refused. Fail-closed: anything unexpected refuses. Every decision is appended to
 # $GIT_COMMON_DIR/phasec-land.log (the hook log). It guards against mistakes, not a security boundary
 # (core.hooksPath or a direct ref edit skips it).
@@ -47,6 +50,16 @@ while read -r old new ref; do
   if [ -z "$w" ]; then
     say "master -> $new REFUSED: no clean registered worktree at $new with pinned packages"; rc=1; continue
   fi
+  # burn-3 F1: the check code is the NEW commit's, so its lock must equal the integrator's pin, which
+  # lives outside the repo (written only by the integrator on boss approval).
+  pin="$common/phasec-lock.sha256"
+  have=$(git show "$new:tools/lock.tsv" 2>/dev/null | sha256sum | cut -d" " -f1)
+  if [ ! -s "$pin" ]; then
+    say "master -> $new REFUSED: no lock pin $pin (integrator: write sha256 of the approved tools/lock.tsv)"; rc=1; continue
+  fi
+  if [ "$have" != "$(cut -d" " -f1 "$pin")" ]; then
+    say "master -> $new REFUSED: tools/lock.tsv ($have) differs from the integrator's pin (a relock needs boss approval and a new pin)"; rc=1; continue
+  fi
   t=$(mktemp -d /tmp/phasec-gate.XXXXXX)
   if ! git archive "$new" tools/gates.py | tar -x -C "$t" 2>/dev/null || [ ! -f "$t/tools/gates.py" ]; then
     say "master -> $new REFUSED: the commit has no tools/gates.py"; rm -rf "$t"; rc=1; continue
@@ -62,6 +75,9 @@ PY
   if [ -z "$libs" ]; then
     say "master -> $new REFUSED: cannot read the lean_lib list of $w/lakefile.toml"; rm -rf "$t"; rc=1; continue
   fi
+  # burn-3 r1: never trust the lander's CertiFFI build outputs (a cold CertiFFI build is seconds);
+  # the package oleans stay trusted (their checkouts are at the pinned rev and clean, pkgs_ok)
+  rm -rf "$w/.lake/build"
   s0=$(date +%s.%N)
   (cd "$w" && systemd-run --user --scope --quiet --slice=fleet.slice -p MemoryMax=12G \
       nice -n 19 env LEAN_NUM_THREADS=4 timeout 175 "$lake" build $libs) > "$blog" 2>&1

@@ -97,7 +97,7 @@ if scenario("clean"):
     if build(d):
         log = os.path.join(d, "build.log")
         write(d, "build.log", "✔ [1/1] Built CertiFFI.X (1.0s)\n")
-        for c in ("G-dep", "C-layer", "C-importall", "C-generic", "C-thin", "C-split", "C-claim", "G-exec",
+        for c in ("G-dep", "C-layer", "C-importall", "C-card0", "C-generic", "C-thin", "C-split", "C-claim", "G-exec",
                   "C-found", "G-ledger", "G-lock", "C-srcpin"):
             expect_ok("clean", d, c)
         expect_ok("clean", d, "C-time", "--build-log", log, "--build-wall", "10")
@@ -121,6 +121,10 @@ if scenario("graph"):
     expect_fail("graph", d, "C-generic", ["Generic imports CertiFFI.Programs.S.Function.F", "digest of signer-p2",
                                           "symbol prefix lp_secp256k1_"])
     expect_fail("graph", d, "C-thin", ["cross-lane import CertiFFI.Programs.S.Function.F"])
+    write(d, "CertiFFI/Programs/S/Function/Plant.lean", "module\npublic import IsaWitness.Cycle.Proof.S3V2.PartMid\ndef p := 1\n")
+    append(d, "tools/isawitness-quarantine.tsv", "CertiFFI.Generic.Gone\tIsaWitness.X\n")
+    expect_fail("graph", d, "C-card0", ["Plant.lean:2: import IsaWitness.Cycle.Proof.S3V2.PartMid is not in the IsaWitness quarantine",
+                                        "stale row CertiFFI.Generic.Gone -> IsaWitness.X"])
 
 # 2. semantic checks: C-thin, C-split, G-exec, C-generic (semantic), G-ledger
 if scenario("semantic"):
@@ -129,6 +133,7 @@ if scenario("semantic"):
     G, P = "CertiFFI/Generic/Foo", "CertiFFI/Programs/S"
     write(d, f"{G}/Interface/I.lean", MOD + "theorem t : True := trivial\ninstance instX : Inhabited (Fin 3) := ⟨0⟩\ndef okDef : Nat := 1\nend\n")
     write(d, f"{G}/Defs/D.lean", MOD + "theorem d : 1 = 1 := rfl\nstructure St where\n  n : Nat\n  ok : n = n\nend\n")
+    write(d, f"{G}/Interface/Priv.lean", "module\nprivate theorem plantThm : True := trivial\ndef okPub : Nat := 1\n")
     write(d, f"{G}/Proofs/P.lean", MOD + "def pubDef : Nat := 1\ntheorem fine : True := trivial\nend\nprivate def priv : Nat := 2\n")
     write(d, f"{G}/Proofs/Ax.lean", MOD + "axiom bad : False\ntheorem usesBad : 1 = 2 := bad.elim\nend\n")
     write(d, f"{P}/Function/F.lean", MOD + "def CertiFFI.Programs.S.Function.f : Nat := 5\nend\n")
@@ -138,7 +143,8 @@ if scenario("semantic"):
     write(d, "tools/ledger.tsv", "clause\tkernel\tmechanism\tevidence\tverdict\tjustification\n"
           "depA\tk\tm\te\tv\tj\nghost\tk\tm\te\tv\tj\n")
     if build(d):
-        expect_fail("semantic", d, "C-thin", ["Interface.I: theorem t", "Interface.I: instance instX"])
+        expect_fail("semantic", d, "C-thin", ["Interface.I: theorem t", "Interface.I: instance instX",
+                                              "Interface.Priv: theorem"])
         expect_fail("semantic", d, "C-split", ["Defs.D: proof-carrying d", "Proofs.P: non-private def pubDef"])
         rc, out = gates(d, "C-split")
         if "St.ok" in out or "mk.inj" in out:
@@ -162,6 +168,7 @@ def OSWitness.Deploy.v1Deploy (path : Nat) (chip : ChipA) (agree : chip.n = chip
     (maintains : 1 = 1) (Executes : Nat → Prop) : OSWitness.Deploy.DeploymentConstraints := ⟨Executes⟩
 def Shape (_ : OSWitness.Deploy.DeploymentConstraints) : Prop := True
 def NotShape (_ : OSWitness.Deploy.DeploymentConstraints) : Prop := True
+def PShape (_ : OSWitness.Deploy.DeploymentConstraints) (P : Prop) : Prop := P → True
 opaque hidden : Nat
 def usesHidden : Nat := hidden
 end
@@ -176,14 +183,19 @@ end
           f"theorem wrongShape {H} : NotShape {V} := trivial\n"
           f"theorem smuggle {H} (u : {{u : Unit // False}}) : Shape {V} := trivial\n"
           f"theorem inst {H} [Inhabited Nat] : Shape {V} := trivial\n"
-          f"theorem opaq {H} : Shape (v1Deploy (path + usesHidden) chip agree rfl E) := trivial\nend\n")
+          f"theorem opaq {H} : Shape (v1Deploy (path + usesHidden) chip agree rfl E) := trivial\n"
+          f"theorem unregistered {H} (h : 1 = 2) : Shape {V} := trivial\n"
+          f"theorem propArg {H} : PShape {V} (1 = 2 → False) := fun _ => trivial\nend\n")
     names = ["good", "extraHyp", "noRow", "wrongShape", "smuggle", "inst", "opaq"]
-    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tnote\n" + "".join(f"{n}\tShape\tS\ttest\n" for n in names))
+    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tnote\n" + "".join(f"{n}\tShape\tS\ttest\n" for n in names)
+          + "propArg\tPShape\tS\ttest\n")
     write(d, "tools/premises.tsv", "parameter\tconstant\tledger\tdecision\n"
           "chip\tOSWitness.Deploy.v1Deploy\tL1\tD1\nagree\tOSWitness.Deploy.v1Deploy\tL2\tD2\n")
     if build(d):
         expect_fail("claim", d, "C-claim", ["extraHyp: hypothesis h : 1 = 2", "noRow: hypothesis mt", "wrongShape: statement head NotShape",
-                                            "smuggle: hypothesis u", "inst: hypothesis", "opaq: closure has opaque hidden"])
+                                            "smuggle: hypothesis u", "inst: hypothesis", "opaq: closure has opaque hidden",
+                                            "unregistered: concludes statement Shape but is not registered",
+                                            "propArg: statement argument 1 = 2 → False is a proposition"])
         rc, out = gates(d, "C-claim")
         if "BAD good" in out or "  good:" in out:
             FAILS.append(f"claim/C-claim: the good claim was refused:\n{out}")
@@ -198,6 +210,9 @@ if scenario("misc"):
                                       "cannot parse the build time of CertiFFI.D", "incremental build took 250.0 s"],
                 "--build-log", log, "--build-wall", "250")
     expect_fail("misc", d, "C-time", ["no hook build log"])
+    write(d, "build2.log", "✔ [1/2] Built CertiFFI.A (1.0s)\nsomething Built CertiFFI.B in a new format\n")
+    expect_fail("misc", d, "C-time", ["2 `Built` lines in the hook log but 1 parsed"],
+                "--build-log", os.path.join(d, "build2.log"), "--build-wall", "5")
     append(d, "tools/programs.tsv", "x\t" + "0" * 64 + "\tzz_\n")
     write(d, "CertiFFI/Generic/Card/Defs/X.lean", "-- x\n")
     append(d, "tools/lock.tsv", "frozen\tCertiFFI/Generic/Card/\t-\n")
