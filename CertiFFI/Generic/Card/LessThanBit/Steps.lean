@@ -1,5 +1,6 @@
 module
 public import CertiFFI.Generic.Card.LessThanBit.Defs
+public import IsaWitness.Release.Export.SvebCycleFrame
 /-! # CertiFFI.Generic.Card.LessThanBit.Steps
 
 One GPR-level step lemma per register-form word of the body. -/
@@ -165,9 +166,9 @@ include hCL hS4 hP hClean hDraws H hcyc hs0 hfw hbti hend
 
 /-- Word 2: `orn x12, x8, x9` (0xaa29010c#32). -/
 theorem step2 (hw : w = 0xaa29010c#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 12 (s.regs.gpr[8] ||| ~~~s.regs.gpr[9]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 9#5, 0#6, 8#5, 12#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -183,9 +184,9 @@ theorem step2 (hw : w = 0xaa29010c#32) :
 
 /-- Word 3: `sub x13, x9, x8` (0xcb08012d#32). -/
 theorem step3 (hw : w = 0xcb08012d#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 13 (s.regs.gpr[9] - s.regs.gpr[8]) := by
-  exact regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  exact regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.AddSubShift.Sub.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 8#5, 0#6, 9#5, 13#5⟩ : IsaWitness.Forms.Impl.Forms.AddSubShift.Fields)) (hx := hw ▸ (by decide +kernel))
     (Wr := IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult false true ⟨1#1, 0#2, 8#5, 0#6, 9#5, 13#5⟩)
@@ -196,9 +197,9 @@ theorem step3 (hw : w = 0xcb08012d#32) :
 
 /-- Word 4: `bic x8, x8, x9` (0x8a290108#32). -/
 theorem step4 (hw : w = 0x8a290108#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 8 (s.regs.gpr[8] &&& ~~~s.regs.gpr[9]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 9#5, 0#6, 8#5, 8#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -214,9 +215,9 @@ theorem step4 (hw : w = 0x8a290108#32) :
 
 /-- Word 5: `and x9, x13, x12` (0x8a0c01a9#32). -/
 theorem step5 (hw : w = 0x8a0c01a9#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 9 (s.regs.gpr[13] &&&s.regs.gpr[12]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.And.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 12#5, 0#6, 13#5, 9#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.And.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -232,9 +233,9 @@ theorem step5 (hw : w = 0x8a0c01a9#32) :
 
 /-- Word 6: `orn x13, x11, x10` (0xaa2a016d#32). -/
 theorem step6 (hw : w = 0xaa2a016d#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 13 (s.regs.gpr[11] ||| ~~~s.regs.gpr[10]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 10#5, 0#6, 11#5, 13#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -250,9 +251,9 @@ theorem step6 (hw : w = 0xaa2a016d#32) :
 
 /-- Word 7: `orr x8, x9, x8` (0xaa080128#32). -/
 theorem step7 (hw : w = 0xaa080128#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 8 (s.regs.gpr[9] |||s.regs.gpr[8]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 8#5, 0#6, 9#5, 8#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -268,9 +269,9 @@ theorem step7 (hw : w = 0xaa080128#32) :
 
 /-- Word 8: `sub x9, x10, x11` (0xcb0b0149#32). -/
 theorem step8 (hw : w = 0xcb0b0149#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 9 (s.regs.gpr[10] - s.regs.gpr[11]) := by
-  exact regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  exact regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.AddSubShift.Sub.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 11#5, 0#6, 10#5, 9#5⟩ : IsaWitness.Forms.Impl.Forms.AddSubShift.Fields)) (hx := hw ▸ (by decide +kernel))
     (Wr := IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult false true ⟨1#1, 0#2, 11#5, 0#6, 10#5, 9#5⟩)
@@ -281,9 +282,9 @@ theorem step8 (hw : w = 0xcb0b0149#32) :
 
 /-- Word 9: `bic x10, x11, x10` (0x8a2a016a#32). -/
 theorem step9 (hw : w = 0x8a2a016a#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 10 (s.regs.gpr[11] &&& ~~~s.regs.gpr[10]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 10#5, 0#6, 11#5, 10#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -299,9 +300,9 @@ theorem step9 (hw : w = 0x8a2a016a#32) :
 
 /-- Word 10: `addasr x8, x9, x8` (0x8b88fd28#32). -/
 theorem step10 (hw : w = 0x8b88fd28#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 8 (s.regs.gpr[9] + s.regs.gpr[8].sshiftRight 63) := by
-  exact regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  exact regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.AddSubShift.Add.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 2#2, 8#5, 63#6, 9#5, 8#5⟩ : IsaWitness.Forms.Impl.Forms.AddSubShift.Fields)) (hx := hw ▸ (by decide +kernel))
     (Wr := IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult false false ⟨1#1, 2#2, 8#5, 63#6, 9#5, 8#5⟩)
@@ -312,9 +313,9 @@ theorem step10 (hw : w = 0x8b88fd28#32) :
 
 /-- Word 11: `and x11, x9, x13` (0x8a0d012b#32). -/
 theorem step11 (hw : w = 0x8a0d012b#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 11 (s.regs.gpr[9] &&&s.regs.gpr[13]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.And.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 13#5, 0#6, 9#5, 11#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.And.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -330,9 +331,9 @@ theorem step11 (hw : w = 0x8a0d012b#32) :
 
 /-- Word 13: `orr x10, x11, x10` (0xaa0a016a#32). -/
 theorem step13 (hw : w = 0xaa0a016a#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 10 (s.regs.gpr[11] |||s.regs.gpr[10]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 10#5, 0#6, 11#5, 10#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -348,9 +349,9 @@ theorem step13 (hw : w = 0xaa0a016a#32) :
 
 /-- Word 14: `bic x8, x8, x9` (0x8a290108#32). -/
 theorem step14 (hw : w = 0x8a290108#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 8 (s.regs.gpr[8] &&& ~~~s.regs.gpr[9]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 9#5, 0#6, 8#5, 8#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -366,9 +367,9 @@ theorem step14 (hw : w = 0x8a290108#32) :
 
 /-- Word 16: `orr x8, x10, x8` (0xaa080148#32). -/
 theorem step16 (hw : w = 0xaa080148#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 8 (s.regs.gpr[10] |||s.regs.gpr[8]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 8#5, 0#6, 10#5, 8#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -384,9 +385,9 @@ theorem step16 (hw : w = 0xaa080148#32) :
 
 /-- Word 17: `sub x10, x13, x12` (0xcb0c01aa#32). -/
 theorem step17 (hw : w = 0xcb0c01aa#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 10 (s.regs.gpr[13] - s.regs.gpr[12]) := by
-  exact regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  exact regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.AddSubShift.Sub.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 12#5, 0#6, 13#5, 10#5⟩ : IsaWitness.Forms.Impl.Forms.AddSubShift.Fields)) (hx := hw ▸ (by decide +kernel))
     (Wr := IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult false true ⟨1#1, 0#2, 12#5, 0#6, 13#5, 10#5⟩)
@@ -397,9 +398,9 @@ theorem step17 (hw : w = 0xcb0c01aa#32) :
 
 /-- Word 18: `orn x11, x12, x13` (0xaa2d018b#32). -/
 theorem step18 (hw : w = 0xaa2d018b#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 11 (s.regs.gpr[12] ||| ~~~s.regs.gpr[13]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 13#5, 0#6, 12#5, 11#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -415,9 +416,9 @@ theorem step18 (hw : w = 0xaa2d018b#32) :
 
 /-- Word 19: `bic x12, x12, x13` (0x8a2d018c#32). -/
 theorem step19 (hw : w = 0x8a2d018c#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 12 (s.regs.gpr[12] &&& ~~~s.regs.gpr[13]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 13#5, 0#6, 12#5, 12#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -433,9 +434,9 @@ theorem step19 (hw : w = 0x8a2d018c#32) :
 
 /-- Word 20: `addasr x8, x10, x8` (0x8b88fd48#32). -/
 theorem step20 (hw : w = 0x8b88fd48#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 8 (s.regs.gpr[10] + s.regs.gpr[8].sshiftRight 63) := by
-  exact regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  exact regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.AddSubShift.Add.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 2#2, 8#5, 63#6, 10#5, 8#5⟩ : IsaWitness.Forms.Impl.Forms.AddSubShift.Fields)) (hx := hw ▸ (by decide +kernel))
     (Wr := IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult false false ⟨1#1, 2#2, 8#5, 63#6, 10#5, 8#5⟩)
@@ -446,9 +447,9 @@ theorem step20 (hw : w = 0x8b88fd48#32) :
 
 /-- Word 21: `and x11, x10, x11` (0x8a0b014b#32). -/
 theorem step21 (hw : w = 0x8a0b014b#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 11 (s.regs.gpr[10] &&&s.regs.gpr[11]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.And.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 11#5, 0#6, 10#5, 11#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.And.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -464,9 +465,9 @@ theorem step21 (hw : w = 0x8a0b014b#32) :
 
 /-- Word 22: `orr x11, x11, x12` (0xaa0c016b#32). -/
 theorem step22 (hw : w = 0xaa0c016b#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 11 (s.regs.gpr[11] |||s.regs.gpr[12]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 12#5, 0#6, 11#5, 11#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -482,9 +483,9 @@ theorem step22 (hw : w = 0xaa0c016b#32) :
 
 /-- Word 23: `bic x8, x8, x10` (0x8a2a0108#32). -/
 theorem step23 (hw : w = 0x8a2a0108#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 8 (s.regs.gpr[8] &&& ~~~s.regs.gpr[10]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 10#5, 0#6, 8#5, 8#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -500,9 +501,9 @@ theorem step23 (hw : w = 0x8a2a0108#32) :
 
 /-- Word 24: `sub x10, x14, x9` (0xcb0901ca#32). -/
 theorem step24 (hw : w = 0xcb0901ca#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 10 (s.regs.gpr[14] - s.regs.gpr[9]) := by
-  exact regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  exact regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.AddSubShift.Sub.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 9#5, 0#6, 14#5, 10#5⟩ : IsaWitness.Forms.Impl.Forms.AddSubShift.Fields)) (hx := hw ▸ (by decide +kernel))
     (Wr := IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult false true ⟨1#1, 0#2, 9#5, 0#6, 14#5, 10#5⟩)
@@ -513,9 +514,9 @@ theorem step24 (hw : w = 0xcb0901ca#32) :
 
 /-- Word 25: `orr x8, x11, x8` (0xaa080168#32). -/
 theorem step25 (hw : w = 0xaa080168#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 8 (s.regs.gpr[11] |||s.regs.gpr[8]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 8#5, 0#6, 11#5, 8#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -531,9 +532,9 @@ theorem step25 (hw : w = 0xaa080168#32) :
 
 /-- Word 26: `orn x11, x9, x14` (0xaa2e012b#32). -/
 theorem step26 (hw : w = 0xaa2e012b#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 11 (s.regs.gpr[9] ||| ~~~s.regs.gpr[14]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 14#5, 0#6, 9#5, 11#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -549,9 +550,9 @@ theorem step26 (hw : w = 0xaa2e012b#32) :
 
 /-- Word 27: `bic x9, x9, x14` (0x8a2e0129#32). -/
 theorem step27 (hw : w = 0x8a2e0129#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 9 (s.regs.gpr[9] &&& ~~~s.regs.gpr[14]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 14#5, 0#6, 9#5, 9#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -567,9 +568,9 @@ theorem step27 (hw : w = 0x8a2e0129#32) :
 
 /-- Word 28: `addasr x8, x10, x8` (0x8b88fd48#32). -/
 theorem step28 (hw : w = 0x8b88fd48#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 8 (s.regs.gpr[10] + s.regs.gpr[8].sshiftRight 63) := by
-  exact regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  exact regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.AddSubShift.Add.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 2#2, 8#5, 63#6, 10#5, 8#5⟩ : IsaWitness.Forms.Impl.Forms.AddSubShift.Fields)) (hx := hw ▸ (by decide +kernel))
     (Wr := IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult false false ⟨1#1, 2#2, 8#5, 63#6, 10#5, 8#5⟩)
@@ -580,9 +581,9 @@ theorem step28 (hw : w = 0x8b88fd48#32) :
 
 /-- Word 29: `and x11, x10, x11` (0x8a0b014b#32). -/
 theorem step29 (hw : w = 0x8a0b014b#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 11 (s.regs.gpr[10] &&&s.regs.gpr[11]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.And.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 11#5, 0#6, 10#5, 11#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.And.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -598,9 +599,9 @@ theorem step29 (hw : w = 0x8a0b014b#32) :
 
 /-- Word 30: `orr x9, x11, x9` (0xaa090169#32). -/
 theorem step30 (hw : w = 0xaa090169#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 9 (s.regs.gpr[11] |||s.regs.gpr[9]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 9#5, 0#6, 11#5, 9#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -616,9 +617,9 @@ theorem step30 (hw : w = 0xaa090169#32) :
 
 /-- Word 31: `bic x8, x8, x10` (0x8a2a0108#32). -/
 theorem step31 (hw : w = 0x8a2a0108#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 8 (s.regs.gpr[8] &&& ~~~s.regs.gpr[10]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 10#5, 0#6, 8#5, 8#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -634,9 +635,9 @@ theorem step31 (hw : w = 0x8a2a0108#32) :
 
 /-- Word 32: `orr x8, x9, x8` (0xaa080128#32). -/
 theorem step32 (hw : w = 0xaa080128#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 8 (s.regs.gpr[9] |||s.regs.gpr[8]) := by
-  have := regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  have := regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := (⟨1#1, 0#2, 8#5, 0#6, 9#5, 8#5⟩ : IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.Fields))
     (hx := hw ▸ (by decide +kernel))
@@ -652,10 +653,10 @@ theorem step32 (hw : w = 0xaa080128#32) :
 
 /-- Word 33: `lsr x0, x8, #63` (0xd37ffd00, UBFM). -/
 theorem step33 (hw : w = 0xd37ffd00#32) :
-    ∃ sExec : State, projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 0 (s.regs.gpr[8] >>> 63) := by
   have hm : (IsaWitness.Forms.Impl.Forms.Bitfield.masks U.ux).isSome = true := (by decide +kernel)
-  exact regForm_gpr I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
+  exact regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.Bitfield.Ubfm.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
     (x := U.ux) (hx := hw ▸ (by decide +kernel))
     (Wr := IsaWitness.Forms.Impl.Forms.Bitfield.writeResult false true U.ux
