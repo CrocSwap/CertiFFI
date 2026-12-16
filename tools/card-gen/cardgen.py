@@ -19,7 +19,7 @@ Output: per-word Lean text (Steps.stepN; Body/Frame in later pieces).
 """
 import hashlib, struct, sys
 
-VERSION = 'card-gen 0.3 (G2)'
+VERSION = 'card-gen 0.4 (G3)'
 
 def elf_words(path, sha256, symbol):
     """Read a function's instruction words from a pinned ELF64 (little-endian) image.
@@ -334,6 +334,125 @@ def body_file(m, body_vars=None, version_line=None):
                 f'  simp [hsg, track, step, Vector.getElem_setIfInBounds]\n')
         out.append(pre + mid + post)
     return head + body_vars + '\n'.join(out) + f'\nend {NS}{m.name}\n'
+
+# ---------------------------------------------------------------- G3: frame twins (UserKept)
+
+import re as _re
+
+def user_text(n, w, e):
+    """Steps.userN: UserKept s.regs t.regs for a regForm word (SvebUserFrame.regForm_userR). Derived
+    from step_text by the kit's argument map: conclusion -> UserKept; hW := X_hW -> hWu := X_hWu;
+    d/F/hWg dropped (regForm_userR does not take them)."""
+    t = step_text(n, w, e)
+    if t is None:
+        return None
+    doc, rest = t.split('\n', 1)
+    doc = doc.replace('). -/', ').  User registers kept. -/')
+    rest = _re.sub(r'theorem step(\d+) (\(hw : w = [^)]*\)) :\n[\s\S]*?:= by\n',
+                   r'theorem user\1 \2 :\n    UserKept s.regs t.regs := by\n', rest, count=1)
+    rest = rest.replace('have := regForm_gprR', 'exact regForm_userR').replace('exact regForm_gprR', 'exact regForm_userR')
+    rest = _re.sub(r'\(hW := (\w+)_hW\b', r'(hWu := \1_hWu', rest)
+    rest = _re.sub(r' \(d := \d+\)[\s\S]*?(\s*)\(hend := hend\)', r'\1(hend := hend)', rest)
+    rest = _re.sub(r'  simpa \[[^\]]*\]\n    using this\n', '', rest)
+    return doc + '\n' + rest
+
+def user_section(words, effects):
+    return '\n'.join(t for n, (w, e) in enumerate(zip(words, effects)) if (t := user_text(n, w, e)))
+
+def _template(name):
+    import os
+    return open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'templates', name)).read()
+
+def _fill(t, **kw):
+    for k, v in kw.items():
+        t = t.replace('{' + k + '}', v)
+    return t
+
+def write_set(m):
+    ws = set()
+    for e in m.effects:
+        if e[0] == 'ldp':
+            ws |= {e[1], e[2]}
+        elif e[0] != 'ret':
+            ws.add(e[1])
+    return sorted(ws)
+
+def reg_ranges(rs):
+    out, i = [], 0
+    while i < len(rs):
+        j = i
+        while j + 1 < len(rs) and rs[j + 1] == rs[j] + 1:
+            j += 1
+        out.append(f'X{rs[i]}' if i == j else f'X{rs[i]}-X{rs[j]}')
+        i = j + 1
+    return ', '.join(out)
+
+def _wrap(text, first_prefix_len=0, width=98):
+    words, lines, cur = text.split(' '), [], ''
+    for w in words:
+        lim = width - (first_prefix_len if not lines else 0)
+        if cur and len(cur) + 1 + len(w) > lim:
+            lines.append(cur); cur = w
+        else:
+            cur = f'{cur} {w}' if cur else w
+    lines.append(cur)
+    return '\n'.join(lines)
+
+def framesteps_file(m, version_line=None):
+    card = NS + m.name
+    head = _fill(_template('framesteps_head.lean'), CARD=card)
+    if version_line:
+        head = head.replace('@[expose]', f'-- {version_line}\n@[expose]', 1)
+    return head + user_section(m.words, m.effects) + f'\nend {card}.Steps\n'
+
+def frame_file(m, version_line=None):
+    card, P, n = NS + m.name, ' '.join(m.limbs), len(m.words)
+    ws = write_set(m)
+    doc = _wrap(f'Frame at return (Doug, boss 190554Z), per card cycle. The card writes only `WriteSet` = '
+                f'{reg_ranges(ws)}: every cycle keeps the other general registers (`GprKept`) and the user '
+                f'registers (`UserKept`: `SP_EL0`, EL, NZCV, the low 128 bits of each `Z`). `frameAll`: word '
+                f'`k < {n}`\'s cycle from `Inv k` keeps `RegFrame`.') 
+    head = _fill(_template('frame_head.lean'), CARD=card, DOC=doc, WSDOC=reg_ranges(ws),
+                 WS='[' + ', '.join(map(str, ws)) + ']')
+    if version_line:
+        head = head.replace('@[expose]', f'-- {version_line}\n@[expose]', 1)
+    out = []
+    for k, e in enumerate(m.effects):
+        sig = (f'theorem frame{k} ({P} : BitVec 64) (g0 : Rs) (s t : State)\n'
+               f'    (hI0 : Inv I hI (real := real) inv {P} g0 {k} s)\n'
+               f'    (hcyc : UserCycle real inv s t) : RegFrame s.regs t.regs := by\n')
+        hend = f'  have hend := kit_hend_of (w := words {k}) H hcs hWR hRS hcyc.1\n'
+        if e[0] == 'ret':
+            out.append(f'/-- Word {k} (`ret`)\'s cycle keeps the register frame. -/\n' + sig +
+                       '  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, ⟨hreach, hlow⟩, -⟩ := hI0\n' + hend +
+                       f'  obtain ⟨-, hg, -⟩ := ret_gpr_K I hI hCL hS4 hP hClean hDraws H hcyc _ hf {DEC}\n'
+                       f'    ⟨30#5⟩ {DEC} hreach rfl hlow hend\n'
+                       f'  have hu := ret_user_K I hI hCL hS4 hP hClean hDraws H hcyc _ hf {DEC}\n'
+                       f'    ⟨30#5⟩ {DEC} hreach rfl hlow hel hend\n'
+                       '  exact ⟨fun i hi _ => by rw [hg]; rfl, hu⟩\n')
+            continue
+        ob = '  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0\n'
+        if e[0] == 'ldp':
+            args = (f'    hf {DEC} {ldp_lit(e, m.limbs)} {DEC} {DEC} {DEC} {DEC} '
+                    f'IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor {DEC} {DEC} {e[3]} {e[4]} hsite hend\n')
+            mid = (f'  obtain ⟨_, _, _, _, _, _, hg⟩ := ldp_gpr I hI hCL hS4 hP hClean hDraws H hcyc hel _\n' + args +
+                   f'  have hu := ldp_userR I hI hCL hS4 hP hClean hDraws H hcyc hel _\n' + args +
+                   '  exact ⟨gprKept_set2 _ _ _ _ (by decide) (by decide) hg, hu⟩\n')
+        else:
+            mid = (f'  obtain ⟨_, _, _, _, _, hg⟩ := Steps.step{k} I hI hCL hS4 hP hClean hDraws H hcyc hel _\n'
+                   f'    hf hsite hend rfl\n'
+                   f'  have hu := Steps.user{k} I hI hCL hS4 hP hClean hDraws H hcyc hel _\n'
+                   f'    hf hsite hend rfl\n'
+                   '  exact ⟨gprKept_set _ _ (by decide) hg, hu⟩\n')
+        out.append(f'/-- Word {k}\'s cycle keeps the register frame. -/\n' + sig + ob + hend + mid)
+    call = f'I hI inv hCL hS4 hP hClean hDraws {P} g0'
+    allf = (f'/-- **Every card cycle keeps the register frame** (word `k < {n}`, from `Inv k`). -/\n'
+            f'theorem frameAll ({P} : BitVec 64) (g0 : Rs) : ∀ (k : Nat), k < {n} →\n'
+            f'    ∀ (s t : State), Inv I hI (real := real) inv {P} g0 k s →\n'
+            f'      UserCycle real inv s t → RegFrame s.regs t.regs\n'
+            + ''.join(f'  | {k}, _ => frame{k} {call}\n' for k in range(n))
+            + f'  | n + {n}, h => absurd h (by omega)\n')
+    return head + '\n'.join(out) + '\n' + allf + f'\nend {card}\n'
 
 if __name__ == '__main__':
     import importlib.util
