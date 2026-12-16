@@ -15,6 +15,15 @@
 #     is hard-linked (sve-v r4/r5, rule 6): the package oleans must be the package's own plain files,
 #     not links into a worktree that moves or an inode shared with another tree. Each git package's
 #     .lake/build/built-rev (written by the integrator's package builder) equals its manifest rev.
+#     Shared store (Doug D1748): <p>/.lake and <p>/model/.lake may instead be symlinks into the sealed
+#     store P of the registry row (<p>, rev); the registry path and sha256 come from the integrator pin
+#     $GIT_COMMON_DIR/phasec-pkgreg.sha256. WHAT IS HASHED PER LAND (burn-3 S2): the trace files
+#     (P.traces.sha256, each verified) and the two manifest files themselves. Olean/ilean/ir content
+#     is NOT hashed per land (14 GB): it is protected by the seal, i.e. no write bits (rule 5) and
+#     no ctime after the seal epoch (rule 7), which a same-uid process cannot rewind. P.all.sha256 is
+#     verified file by file only at registration and on audit.
+#  4. After the build and gates, the worktree state, packages, lock rows and package/store checks
+#     are re-run (burn-3 S1); a change during the land refuses it.
 #  0. tools/lock.tsv of the new commit has the sha256 pinned in $GIT_COMMON_DIR/phasec-lock.sha256
 #     (outside the repo, integrator-owned; burn-3 F1), so a commit cannot change a check and relock it.
 #     The hook itself (burn-3 F1b; not gates.py, whose G-lock could be disabled) then checks every row
@@ -118,7 +127,9 @@ for (name, rev), (_, _, P, tsha, asha, seal) in sorted(used.items()):
     wr = late = hl = esc = 0
     for sub in SHARED:
         top = os.path.join(P, sub)
-        if not os.path.isdir(top): bad.append(f"no {sub}"); continue
+        if not os.path.isdir(top):
+            if sub == ".lake": bad.append("no .lake")   # model/.lake only where the package has a model
+            continue
         for dp, dns, fns in os.walk(top):
             for x in dns + fns + [""] * (dp == top):
                 f = os.path.join(dp, x) if x else dp
@@ -245,7 +256,18 @@ PY
   if ! out=$(python3 -I "$t/tools/gates.py" --root "$w" --build-log "$blog" --build-wall "$wall" 2>&1); then
     say "master -> $new REFUSED: gates failed (root $w)"; echo "$out" >&2; echo "$out" >> "$logf"; rc=1
   else
-    say "master -> $new admitted (build ${wall}s)"; echo "$out" >> "$logf"
+    # burn-3 S1: the checks above ran before the build; re-run them after the build and gates, so a
+    # package or tree changed meanwhile (any change bumps a ctime or the git state) refuses this land
+    post=""
+    [ -z "$(git -C "$w" status --porcelain 2>/dev/null)" ] && [ "$(git -C "$w" rev-parse HEAD)" = "$new" ] || post="worktree changed"
+    pkgs_ok "$w" || post="$post${post:+; }packages not at their pinned revs or not clean"
+    l2=$(lock_rows_ok "$new"); [ -n "$l2" ] && post="$post${post:+; }lock: $l2"
+    k2=$(pkg_links "$w" "$common"); [ -n "$k2" ] && post="$post${post:+; }$k2"
+    if [ -n "$post" ]; then
+      say "master -> $new REFUSED: changed during the land (post-build re-check): $post"; echo "$out" >> "$logf"; rc=1
+    else
+      say "master -> $new admitted (build ${wall}s)"; echo "$out" >> "$logf"
+    fi
   fi
   rm -rf "$t"
 done
