@@ -60,7 +60,7 @@ theorem launch_not_entry (r : LaunchRecord) (k0 : OSWitness.Linux.LinuxK)
     (s0 : IsaWitness.Std.State) (h : ImageAtLaunch r k0 s0) :
     (callProj r.os (.running k0 s0)).pc ≠ r.base + isCanonicalOff := by
   intro he
-  rw [h.2] at he
+  rw [h.2.2] at he
   have h2 : BitVec.ofNat 64 SignerImage.entryOff = isCanonicalOff := by
     have := congrArg (fun v => v - r.base) he
     simpa [BitVec.add_comm r.base] using this
