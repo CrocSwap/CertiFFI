@@ -320,12 +320,14 @@ def Site (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (u : State) : Prop :=
 
 /-- The rebuild's remaining start facts for word `k` at `u` (with `Ready`'s S3 fields, exactly
 `S3Rebuild.Start` at `u`): retry scope, kept readiness, user state, the fetch of `words k`, the EL0
-fetch word in the code view (`fetchWord_of_code`) and PC alignment. -/
+fetch word in the code view (`fetchWord_of_code`), PC alignment, and `BTypeNext = 0` (every
+instruction end resets it; the BTYPE carry needs it). -/
 def StartX (k : Nat) (u : State) : Prop :=
   S3RetryScope real @LandScopeQ357S inv u ∧ CycleReadyKept u ∧
     IsaWitness.Release.Export.CycleKeepsUserOk.userP u ∧
     (∃ sF, __FetchInstr u.regs._PC u = .ok (.__A64, words k) sF) ∧
-    fetchWord? u u.regs._PC = some (words k) ∧ u.regs._PC.toNat % 4 = 0
+    fetchWord? u u.regs._PC = some (words k) ∧ u.regs._PC.toNat % 4 = 0 ∧
+    Register.BTypeNext.get u.regs = 0#2
 
 /-- The cycle-start bundle for word `k` at `u`: the S3 hypotheses, the fetched word (any fetch at
 the PC returns `words k`: `hfw_of_codeAt` gives it from the code bytes in the view), EL0, the site
