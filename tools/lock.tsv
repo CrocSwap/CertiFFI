@@ -11,4 +11,4 @@ file	tools/oswitness-interface.tsv	108024d603687b3dc153a487a9e07a7d8719d7d023078
 file	tools/evidence/gb10-iomem-system-ram-2026-12-16.txt	cbd18a021eb7c4f110e9cc8d70965230df2c4d31e2fa8de3753cffcf36d70de7
 file	tools/test-hook-store.sh	884f4d5a8b8929f94b767f4fa550c8f1b128262b5449ca8a4f6bb17a94ace8ba
 file	tools/card-interface.tsv	6e859153470e3d55847ec214c8a0faadbf97d630a0fa9aacb24fe3e344e62edd
-file	tools/card-vocab.tsv	199798300f0cb46c13afee8822661251826d707e8f9095e7486d0591ddc60822
+file	tools/card-vocab.tsv	98b93dee509cf0930a1229e2e45f70e26af9d5435c9fd2cb2ec9613e885e13f8
