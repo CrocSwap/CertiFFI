@@ -2,6 +2,12 @@
 module
 public import CertiFFI.Generic.Card.LessThanBitCite
 public import CertiFFI.Generic.Card.LessThanBitFrame
+public import IsaWitness.ModelIface.Step.Export.C2
+public import IsaWitness.ModelIface.Arch.Export.S4
+public import IsaWitness.ModelIface.Step.Export.CallNoSee
+public import IsaWitness.ModelIface.Step.Export.ModelCallsNoSee
+public import IsaWitness.Release.Export.CanonDraws
+public import Sail.AbstractRealRat
 public import IsaWitness.Release.Export.SveV1Closed
 @[expose] public noncomputable section
 namespace CertiFFI.Generic.Card.LessThanBitClose
@@ -104,17 +110,26 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_Fetch_Receipt_Lo32_Open
 
 /-- **THE claim (boss 22:58Z)**: `card_v1C'` (the frame instance, `CardLtbV1F`) closed over its
-typeclass premises at the SveV1Closed instance, with `inv := invNoLs64` (`hfull := rfl`). Remaining
-premises: the five model facts (`hCL hS4 hP hClean hDraws`), `hFlow` (F in the low half) and
-`TrustV`. High-half frame OPEN (SVEB-HIGHHALF-FRAME); d8-d15 across resume not claimed. -/
-theorem card_v1C'_closed (real : Type) [Sail.SailReal real] [Sail.SailReal.Laws real]
-    {vvar vdso fa D tidOf main F} :
-    type_of% (card_v1C' (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0)
-    (inv := Words.invNoLs64) (real := real) (hfull := rfl) (vvar := vvar) (vdso := vdso) (fa := fa)
-    (D := D) (tidOf := tidOf) (main := main) (F := F)) :=
-  card_v1C' (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0)
-    (inv := Words.invNoLs64) (real := real) (hfull := rfl) (vvar := vvar) (vdso := vdso) (fa := fa)
-    (D := D) (tidOf := tidOf) (main := main) (F := F)
+typeclass premises at the SveV1Closed instance, with `inv := invNoLs64` (`hfull := rfl`), `real := Rat`
+(D2045) and the five model facts discharged by their IsaWitness Export theorems (l6-prove 23:31Z).
+Remaining: `D` (v1Deploy obligations, decision pending), `hFlow` (F in the low half) and `TrustV`. High-half frame OPEN (SVEB-HIGHHALF-FRAME); d8-d15 across resume not claimed. -/
+theorem card_v1C'_closed {vvar vdso fa D tidOf main F} :
+    type_of% (card_v1C' (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0) (inv := Words.invNoLs64) (real := Rat)
+      (hfull := rfl) (vvar := vvar) (vdso := vdso) (fa := fa) (D := D) (tidOf := tidOf)
+      (main := main) (F := F)
+      (hCL := IsaWitness.Export.C2.cfgAtControlLocal) (hS4 := IsaWitness.Export.S4.s4_fetchInstr)
+      (hP := ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+        IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩)
+      (hClean := IsaWitness.Release.Export.CanonDraws.canon_seeClean (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0))
+      (hDraws := IsaWitness.Release.Export.CanonDraws.canon_drawsSafe (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0) Rat)) :=
+  card_v1C' (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0) (inv := Words.invNoLs64) (real := Rat)
+      (hfull := rfl) (vvar := vvar) (vdso := vdso) (fa := fa) (D := D) (tidOf := tidOf)
+      (main := main) (F := F)
+      (hCL := IsaWitness.Export.C2.cfgAtControlLocal) (hS4 := IsaWitness.Export.S4.s4_fetchInstr)
+      (hP := ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+        IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩)
+      (hClean := IsaWitness.Release.Export.CanonDraws.canon_seeClean (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0))
+      (hDraws := IsaWitness.Release.Export.CanonDraws.canon_drawsSafe (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0) Rat)
 #print axioms card_v1C'_closed
 end Frame
 
