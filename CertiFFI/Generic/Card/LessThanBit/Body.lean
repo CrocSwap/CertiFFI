@@ -55,8 +55,7 @@ variable (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
   (hP : PrimNoSee) (hClean : CanonSeeClean (IsaWitness.Forms.Export.Inventory.canon I hI))
   (hDraws : ∀ (f : Form) (W : FormWitness f), (IsaWitness.Forms.Export.Inventory.canon I hI) f =
       some W → ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe)
-  (hpure : (Undef.model ModelGen.AccessDescriptor).Pure)
-include hCL hS4 hP hClean hDraws hpure
+include hCL hS4 hP hClean hDraws
 /-- Body step 0. -/
 theorem body0 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 0 s) (hcyc : UserCycle real inv s t) :
@@ -64,7 +63,7 @@ theorem body0 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 0) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, _, _, _, hpc, hg⟩ := ldp_gpr I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    hf (by decide +kernel) ⟨1#1, 1#7, 11#5, 1#5, 8#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) hpure (by decide +kernel) (by decide +kernel) b0 b1 hsite hend
+    hf (by decide +kernel) ⟨1#1, 1#7, 11#5, 1#5, 8#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) IsaWitness.Forms.Kit.Draws.Rules.pure_AccessDescriptor (by decide +kernel) (by decide +kernel) b0 b1 hsite hend
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (0 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 0 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 0) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -77,7 +76,7 @@ theorem body1 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 1) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, _, _, _, hpc, hg⟩ := ldp_gpr I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    hf (by decide +kernel) ⟨1#1, 1#7, 10#5, 0#5, 9#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) hpure (by decide +kernel) (by decide +kernel) a0 a1 hsite hend
+    hf (by decide +kernel) ⟨1#1, 1#7, 10#5, 0#5, 9#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) IsaWitness.Forms.Kit.Draws.Rules.pure_AccessDescriptor (by decide +kernel) (by decide +kernel) a0 a1 hsite hend
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (1 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 1 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 1) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -220,7 +219,7 @@ theorem body12 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 12) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, _, _, _, hpc, hg⟩ := ldp_gpr I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    hf (by decide +kernel) ⟨1#1, 3#7, 14#5, 0#5, 13#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) hpure (by decide +kernel) (by decide +kernel) a2 a3 hsite hend
+    hf (by decide +kernel) ⟨1#1, 3#7, 14#5, 0#5, 13#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) IsaWitness.Forms.Kit.Draws.Rules.pure_AccessDescriptor (by decide +kernel) (by decide +kernel) a2 a3 hsite hend
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (12 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 12 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 12) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
@@ -259,7 +258,7 @@ theorem body15 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hI0
   have hend := kit_hend_of (w := words 15) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, _, _, _, hpc, hg⟩ := ldp_gpr I hI hCL hS4 hP hClean hDraws H hcyc hel _
-    hf (by decide +kernel) ⟨1#1, 3#7, 9#5, 1#5, 12#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) hpure (by decide +kernel) (by decide +kernel) b2 b3 hsite hend
+    hf (by decide +kernel) ⟨1#1, 3#7, 9#5, 1#5, 12#5⟩ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) IsaWitness.Forms.Kit.Draws.Rules.pure_AccessDescriptor (by decide +kernel) (by decide +kernel) b2 b3 hsite hend
   refine ⟨hpc, ?_⟩
   rw [hg, show run a0 a1 a2 a3 b0 b1 b2 b3 g0 (15 + 1) = step a0 a1 a2 a3 b0 b1 b2 b3 15 (run a0 a1 a2 a3 b0 b1 b2 b3 g0 15) from rfl, ← htr]
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
