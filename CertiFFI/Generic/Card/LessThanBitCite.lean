@@ -82,6 +82,41 @@ variable (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
       some W → ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe)
 
 open OSWitness.Linux (linuxOS) in
+/-- The per-view body of `CardLtbV1`: for the view `(k0, ys, ks)` of run `x`, the per-entry,
+per-boundary statement (see `CardLtbV1`). -/
+def CardLtbV1Body (vvar vdso : VA)
+    (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
+    (D : DeploymentConstraints (linuxOS vvar vdso fa)) (tidOf : Nat → Nat) (main : Nat)
+    (F : VA → Prop) (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
+    (sealOff : Nat) (res : BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 →
+      BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64)
+    (Fr : UserSide → UserSide → Prop) (Ow : UserSide → UserSide → UserSide → Prop)
+    (x : RealRun) (k0 : (linuxOS vvar vdso fa).K) (ys : List State)
+    (ks : List (linuxOS vvar vdso fa).K) : Prop :=
+  ∀ (i0 : Nat) (s0 : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
+    prevState x main ys i0 = some s0 → s0.regs.PSTATE.EL = 0#2 →
+    CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s0) →
+    Sealed lb sealOff (userSide s0) →
+    (∀ va, InFc base pa pb va → F va) →
+  ∀ i, InWindow x main ys i0 ret i → i ≤ ys.length →
+    (∀ j, i0 ≤ j → j < i →
+      NoBlockAt (linuxOS vvar vdso fa) real D (tidOf main) x main ys ks j) →
+    (∀ j, i0 ≤ j → j < i → NoStopAt (fun _ s => (s.regs._PC = ret ∧
+      s.regs.gpr[0] = res a0 a1 a2 a3 b0 b1 b2 b3 ∧ Fr (userSide s0) (userSide s)) ∨
+      s.regs.PSTATE.EL ≠ 0#2) x main ys ks j) →
+    (∀ s k, prevState x main ys i = some s → ks[i]? = some k →
+      (LinuxQuiet (tidOf main) F k (userSide s) ∧
+        BodyXV I hI inv (XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+          base (track s0.regs.gpr) s) ∨
+      ((s.regs._PC = ret ∧ s.regs.gpr[0] = res a0 a1 a2 a3 b0 b1 b2 b3 ∧
+        Fr (userSide s0) (userSide s)) ∨ s.regs.PSTATE.EL ≠ 0#2)) ∧
+    (∀ j s s' k k' kp p, i0 ≤ j → j < i → prevState x main ys j = some s →
+      ys[j]? = some s' → ks[j]? = some k → ks[j + 1]? = some k' →
+      EnvChain (linuxOS vvar vdso fa) D (tidOf main) k s kp p →
+      SailCycleV42 real p s' → p.regs.PSTATE.EL = 0#2 → s'.regs.PSTATE.EL = 0#2 →
+      Ow (userSide s0) (userSide p) (userSide s'))
+
+open OSWitness.Linux (linuxOS) in
 /-- **The citable statement** (a statement def, so the claim's head is a Generic.Card constant;
 sve-c's C-claim). Parameters fixed per card instance:
 * `res`: the value X0 holds at return (`flow` here; the spec's `lessThanBit a b` in `card_v1S`);
@@ -109,28 +144,7 @@ def CardLtbV1 (vvar vdso : VA)
   ∀ (x : RealRun), D.Executes x →
     ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
       SeqViewV1Data (linuxOS vvar vdso fa) real D tidOf main x k0 ys ks ∧
-      ∀ (i0 : Nat) (s0 : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
-        prevState x main ys i0 = some s0 → s0.regs.PSTATE.EL = 0#2 →
-        CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s0) →
-        Sealed lb sealOff (userSide s0) →
-        (∀ va, InFc base pa pb va → F va) →
-      ∀ i, InWindow x main ys i0 ret i → i ≤ ys.length →
-        (∀ j, i0 ≤ j → j < i →
-          NoBlockAt (linuxOS vvar vdso fa) real D (tidOf main) x main ys ks j) →
-        (∀ j, i0 ≤ j → j < i → NoStopAt (fun _ s => (s.regs._PC = ret ∧
-          s.regs.gpr[0] = res a0 a1 a2 a3 b0 b1 b2 b3 ∧ Fr (userSide s0) (userSide s)) ∨
-          s.regs.PSTATE.EL ≠ 0#2) x main ys ks j) →
-        (∀ s k, prevState x main ys i = some s → ks[i]? = some k →
-          (LinuxQuiet (tidOf main) F k (userSide s) ∧
-            BodyXV I hI inv (XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
-              base (track s0.regs.gpr) s) ∨
-          ((s.regs._PC = ret ∧ s.regs.gpr[0] = res a0 a1 a2 a3 b0 b1 b2 b3 ∧
-            Fr (userSide s0) (userSide s)) ∨ s.regs.PSTATE.EL ≠ 0#2)) ∧
-        (∀ j s s' k k' kp p, i0 ≤ j → j < i → prevState x main ys j = some s →
-          ys[j]? = some s' → ks[j]? = some k → ks[j + 1]? = some k' →
-          EnvChain (linuxOS vvar vdso fa) D (tidOf main) k s kp p →
-          SailCycleV42 real p s' → p.regs.PSTATE.EL = 0#2 → s'.regs.PSTATE.EL = 0#2 →
-          Ow (userSide s0) (userSide p) (userSide s'))
+        CardLtbV1Body I hI inv vvar vdso fa D tidOf main F base lb img sealOff res Fr Ow x k0 ys ks
 
 open OSWitness.Linux (linuxOS) in
 /-- **The citable statement with the card frame** (Doug 21:05Z): `CardLtbV1` at
