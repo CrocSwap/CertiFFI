@@ -23,7 +23,7 @@ OPEN (not claimed, D1772.2): hypotheses of `card`:
     (landed) from CodeAt (abiView s);
   - LDP sites: ReadReady (readReady_of_view; ReadDescDisjoint, UnalignedReadOk via NormalLeaf),
     E0E = 0 through the model's BigEndian query, the value binding from the view bytes at the
-    cycle start (`SvebReachFrame`: reach_regs, reach_el0ReadByte, plannedRead_view, in review),
+    cycle start (landed: `SvebSiteFrame.ldp_value_of_view`, with D-READDESCDISJ and D-NORMALLEAF),
     FEAT_LSE2 (chip feature, D1629 ledger);
   - RET: RetReady (GCS off, profiling quiet; owner TBD), X30 < 2^55 (an entry value fact);
   - BTI: no BTI fault at the reachable states.
@@ -32,7 +32,10 @@ OPEN (not claimed, D1772.2): hypotheses of `card`:
   (route: `ExcCallOk.callOk_gcsPop`, IsaWitness main 90dc4cc3f, gives `ws = []` under PartTakenQ
   at an ExcCtx call site; not yet wired),
   (e) `userP` at the first cycle (part of `h0`).
-* `hProg`: progress, a user cycle exists at each body PC (D2, l6-prove).
+* `hProg`: progress at each body PC under the oracle `Q` (D2: surge's `CardProgress.ProgressAt`
+  with `Q := QuietReq ∘ seeReset`); `hq0`, `hkeep`: `Q` at entry and kept by user cycles
+  (`QuietKept`: an environment fact, no pending interrupt across the run; the join takes the
+  other branch as a kernel AsyncEvent).
 * `hout`: the return address is outside the body (RetOutside).
 * Release context: hCL, hS4, hP, hClean, hDraws, hpure and the Facts instances.
 -/
@@ -161,13 +164,14 @@ theorem card (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (s : State
     (h0 : Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 0 (seeReset s))
     (hRebuild : ∀ (k : Nat) (s' t' : State), k + 1 < 35 → Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr) k s' →
       UserCycle real inv s' t' → Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) (seeReset t'))
-    (hProg : ∀ (pc : BitVec 64) (s' : State), InLine base 35 pc → s'.regs._PC = pc →
-      LineI base 35 s.regs.gpr[30] (Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr))
-        (Final a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr)) pc s' → ∃ t', UserCycle real inv s' t') :
+    (Q : State → Prop) (hq0 : Q s) (hkeep : OracleKeptG (UserCycle real inv) Q)
+    (hProg : StepProgG (UserCycle real inv)
+      (LineI base 35 s.regs.gpr[30] (Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr))
+        (Final a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr))) (InLine base 35) Q) :
     ∃ (m : Nat) (t : State), RunG (UserCycle real inv) m s t ∧ t.regs._PC = s.regs.gpr[30] ∧
       t.regs.gpr[0] = flow a0 a1 a2 a3 b0 b1 b2 b3 := by
   obtain ⟨m, t, hrun, hret, hfin, _⟩ := line_entryToReturn (UserCycle real inv) base
-    s.regs.gpr[30] 35 (Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr)) (Final a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr)) (fun _ => True)
+    s.regs.gpr[30] 35 (Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr)) (Final a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr)) Q
     (by decide) (by decide) hout
     (fun k s' t' hk hpc' hI' hc => by
       obtain ⟨hp, htr⟩ := bodyAll I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 _ k hk s' t' hI' hc
@@ -175,8 +179,7 @@ theorem card (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (s : State
     (fun s' t' _ hI' hc => by
       have hf := last I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 _ s' t' hI' hc
       exact ⟨hf.1, hf⟩)
-    (fun pc s' hin hpc' hI' _ => hProg pc s' hin hpc' hI') (fun _ _ _ _ => trivial)
-    s hpc ⟨rfl, h0⟩ trivial
+    hProg hkeep s hpc ⟨rfl, h0⟩ hq0
   exact ⟨m, t, hrun, hret, hfin.2⟩
 
 
