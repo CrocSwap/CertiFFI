@@ -16,3 +16,8 @@ rev = "d7e620354be201c1a37b1d58c212d69946cbe301"
 name = "CertiFFI.Generic"
 roots = []
 globs = ["CertiFFI.Generic.+"]
+
+[[lean_lib]]
+name = "CertiFFI.Programs"
+roots = []
+globs = ["CertiFFI.Programs.+"]
