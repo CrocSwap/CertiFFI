@@ -21,5 +21,13 @@ mv $T/common/phasec-pkgreg.sha256 $T/pin.bak; run "no registry pin"; mv $T/pin.b
 chmod u+w $P/.lake/build/lib/A.olean; run "writable file"; chmod a-w $P/.lake/build/lib/A.olean
 sleep 0.05; chmod u+w $P/.lake/build/lib/A.olean; echo evil >> $P/.lake/build/lib/A.olean; chmod a-w $P/.lake/build/lib/A.olean; run "olean edited in place (trace intact)"
 chmod u+w $P/.lake/build/lib/A.trace; echo x >> $P/.lake/build/lib/A.trace; chmod a-w $P/.lake/build/lib/A.trace; run "tampered trace"
+# a second sealed store P2 at another rev, registered: linking to it while the manifest names $rev refuses
+P2=$T/store/P2; git clone -q $P $P2 && cd $P2 && echo s2 > src && git -c user.name=t -c user.email=t@t commit -qam s2; rev2=$(git rev-parse HEAD)
+mkdir -p .lake/build model/.lake/build; echo $rev2 > .lake/build/built-rev; : > $P2.traces.sha256; : > $P2.all.sha256; chmod -R a-w .lake model/.lake; seal2=$(date +%s.%N)
+printf "X\t$rev2\t$P2\t$(sha256sum < $P2.traces.sha256 | cut -d" " -f1)\t$(sha256sum < $P2.all.sha256 | cut -d" " -f1)\t$seal2\n" >> $T/reg.tsv
+echo "$(sha256sum < $T/reg.tsv | cut -d" " -f1) $T/reg.tsv" > $T/common/phasec-pkgreg.sha256
+rm $C/.lake $C/model/.lake; ln -s $P2/.lake $C/.lake; ln -s $P2/model/.lake $C/model/.lake; run "link to another rev's registered store"
+mf $rev2; run "same links, manifest at rev2 (ok)"
+chmod u+w $P2/.lake/build/built-rev; echo $rev > $P2/.lake/build/built-rev; chmod a-w $P2/.lake/build/built-rev; run "stale stamp in store"
 cp $T/reg.tsv $T/reg2.tsv; echo "junk" >> $T/reg.tsv; run "registry edited"
 cd $L; chmod -R u+w $T; rm -rf $T
