@@ -1,15 +1,18 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 /-!
-# Signer source, verbatim: `Words`, `Word.borrowBit`, `Words.lessThanBit` (Phase C lane 2, D1715)
+# Signer source, verbatim: `Words`, `Word.borrowBit`, `Words.lessThanBit`, `Words.scalarModulus`,
+# `Scalar`, `Scalar.isCanonical` (Phase C lane 2, D1715)
 
 The signer source (`signer-1657-p2`, ELF SHA-256 `07fea54d…`) is a non-`module` Lean package, so a
-`module` cannot import it. The definitions the `lessThanBit` card needs are copied here VERBATIM.
+`module` cannot import it. The definitions the `lessThanBit` and `isCanonical` cards need are copied here VERBATIM.
 Each block between `BEGIN-PIN <file> <first>-<last>` and `END-PIN` is byte-identical to those lines
 of `~/fleet/sprint/rta-libuv/base-src/src/<file>`. `Spec/source-pin.py` checks this, along with the
 files' SHA-256 against `SOURCE-SHA256SUMS`:
 - `Secp256k1/Field.lean` `62d4c9f0…`, lines 6-12;
-- `Secp256k1/Bytes.lean` `50246ed6…`, lines 49-51 and 67-75.
+- `Secp256k1/Bytes.lean` `50246ed6…`, lines 49-51, 67-75 and 78;
+- `Secp256k1/Scalar.lean` `1b5cb044…`, lines 7-17 (`Scalar`, with its `private mk`);
+- `Secp256k1/CanonicalBits.lean` `ff0b3c8e…`, lines 28-34.
 
 Only the enclosing `namespace` lines are added: the source's `Secp256k1`, `Word` and `Words`
 namespaces sit under `CertiFFI.Programs.Signer.Spec`.
@@ -52,7 +55,53 @@ namespace Words
   (Word.borrowBit a.w3 b.w3) ||| (Word.borrowBit d3 borrow2)
 -- END-PIN
 
+-- BEGIN-PIN Secp256k1/Bytes.lean 78-78
+def scalarModulus : Words := ⟨0xbfd25e8cd0364141, 0xbaaedce6af48a03b, 0xfffffffffffffffe, 0xffffffffffffffff⟩
+-- END-PIN
+
 end Words
+end Secp256k1
+end CertiFFI.Programs.Signer.Spec
+end
+
+/- `Scalar` has a private constructor, which `deriving` refuses under `@[expose]`: its pin sits in a
+plain `public section`. `Scalar.isCanonical` only projects the fields and stays exposed. -/
+public section
+namespace CertiFFI.Programs.Signer.Spec
+namespace Secp256k1
+
+-- BEGIN-PIN Secp256k1/Scalar.lean 7-17
+structure Scalar where
+  private mk ::
+  l0 : UInt64
+  l1 : UInt64
+  l2 : UInt64
+  l3 : UInt64
+  l4 : UInt64
+  l5 : UInt64
+  l6 : UInt64
+  l7 : UInt64
+  deriving Repr
+-- END-PIN
+
+end Secp256k1
+end CertiFFI.Programs.Signer.Spec
+end
+
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Spec
+namespace Secp256k1
+
+-- BEGIN-PIN Secp256k1/CanonicalBits.lean 28-34
+/-- True iff the eight Montgomery limbs are below 2^32 and their value is below n. Fixed-width word arithmetic
+    (the packed comparison is the constant-time `Words.lessThanBit`); safe on a secret scalar. -/
+def Scalar.isCanonical (a : Scalar) : Bool :=
+  a.l0 < 4294967296 && a.l1 < 4294967296 && a.l2 < 4294967296 && a.l3 < 4294967296 &&
+  a.l4 < 4294967296 && a.l5 < 4294967296 && a.l6 < 4294967296 && a.l7 < 4294967296 &&
+  (Words.mk (a.l0 + (a.l1 <<< (32 : UInt64))) (a.l2 + (a.l3 <<< (32 : UInt64)))
+    (a.l4 + (a.l5 <<< (32 : UInt64))) (a.l6 + (a.l7 <<< (32 : UInt64)))).lessThanBit Words.scalarModulus == 1
+-- END-PIN
+
 end Secp256k1
 end CertiFFI.Programs.Signer.Spec
 end
