@@ -13,7 +13,8 @@
 #     worktree, --build-log, --build-wall. Any check failing refuses the land.
 #  -. No symlink under .lake/packages/<p> resolves outside <p>, and no file under a .lake/build of <p>
 #     is hard-linked (sve-v r4/r5, rule 6): the package oleans must be the package's own plain files,
-#     not links into a worktree that moves or an inode shared with another tree.
+#     not links into a worktree that moves or an inode shared with another tree. Each git package's
+#     .lake/build/built-rev (written by the integrator's package builder) equals its manifest rev.
 #  0. tools/lock.tsv of the new commit has the sha256 pinned in $GIT_COMMON_DIR/phasec-lock.sha256
 #     (outside the repo, integrator-owned; burn-3 F1), so a commit cannot change a check and relock it.
 #     The lock pins gates.py, semantic.lean.in and this hook's source, so the gates.py taken from the
@@ -64,11 +65,23 @@ for n in sorted(os.listdir(base)) if os.path.isdir(base) else []:
         walk(p, os.path.realpath(p), False)
     elif os.path.islink(p):
         sym.append(f"{os.path.relpath(p, w)} -> {os.path.realpath(p)}")
+# burn-3: provenance stamp. The builder of an immutable package writes <p>/.lake/build/built-rev
+# containing the rev it built; it must equal the manifest rev of <p>.
+import json
+stamp = []
+for q in json.load(open(os.path.join(w, "lake-manifest.json")))["packages"]:
+    if q.get("type") != "git": continue
+    f = os.path.join(base, q["name"], ".lake", "build", "built-rev")
+    try: got = open(f).read().strip()
+    except OSError: got = "(missing)"
+    n, r = q["name"], q["rev"]
+    if got != r: stamp.append(f"{n}: built-rev {got}, manifest {r}")
 out = []
+if stamp: out.append("package build stamp mismatch: " + ", ".join(stamp))
 if sym: out.append(f"{len(sym)} package symlinks resolve outside their package, e.g. {sym[0]}")
 if hard: out.append(f"{len(hard)} hard-linked files under a package .lake/build, e.g. {hard[0]}")
 print("; ".join(out))
-' "$1"
+' "$1" || echo "package check crashed (refusing)"
 }
 rc=0
 while read -r old new ref; do
