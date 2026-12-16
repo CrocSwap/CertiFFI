@@ -75,7 +75,7 @@ theorem isCanonical_alloc_call {St : Type} {step : St → St → Prop} {proj : S
     rw [blTarget_isCanonical_alloc _ hword]
     show some ((proj s).pc + 0x157e2c#64) = _
     rw [hpc, pc_target]
-  rcases callRule_safe (calls := calls) hA htgt hent t ht with hord | hT | ⟨hret, u, hsu, hbl, hRF⟩
+  rcases callRule (calls := calls) hA htgt hent t ht with hord | hT | ⟨hret, u, hsu, hbl, hRF⟩
   · exact Or.inl hord
   · exact Or.inr (Or.inl hT)
   · refine Or.inr (Or.inr ⟨by rw [hret, hpc, pc_ret], u, hsu, hbl, hRF, fun h' hpost => ?_⟩)

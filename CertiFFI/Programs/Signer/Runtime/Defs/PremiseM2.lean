@@ -30,13 +30,21 @@ OSWitness a9ef059, so `stepV1` keeps content).
   every [vdso] byte of the record is a `.vdso` region; and `StackWindow`: SP is in
   `[stackLo, stackHi]`, every byte of the window is a recorded stack-growth page or an anonymous
   region, `stackHi` is neither (so the window ends at the first such byte above SP), and the window
-  is at most the soft RLIMIT_STACK. A lying record can only SHRINK the reservation, which weakens
-  what the premise gives and never falsifies it.
+  is at most the soft RLIMIT_STACK. ROW CONDITION C2 (reviewer-3, option (b)): `StackByte` admits
+  any anonymous region, and `LinuxK.regions` is per byte (no VMA identity), so "the region holding
+  SP" is not expressible. A window that is not the real stack would have to reach an anonymous
+  mapping within RLIMIT_STACK of the stack top with no non-stack byte between; the premise row
+  cites why no real run has one: arm64 uses the generic `mmap_base` (mm/util.c), whose gap below
+  the stack is clamp(RLIMIT_STACK, 128 MiB, ...) + stack_guard_gap + random pad, and the signer
+  makes no MAP_FIXED or hinted mapping there. Given that, a lying record can only SHRINK the
+  reservation, which weakens what the premise gives and never falsifies it.
 * The image base is tied by CONTENT (`EntriesIsCanonical`): the content at `r.base + 0x1b8e38` is
   isCanonical's exact code (`isCanonicalCode`, its 228 bytes per `.symtab`, the BL to the allocator
   among them). LaunchK records no image regions, so a tie to region backing could not be discharged
-  by the Join; the code bytes it needs anyway. Residual real-world claim (the premises.tsv row):
-  that byte string is at an executed PC only at the real base.
+  by the Join; the code bytes it needs anyway. ROW CONDITION C1 (reviewer-3): an evidence fact
+  that the byte string is at an executed PC only at the real base (once in the image's executable
+  load, not in [vdso], and no other executable mapping: post-seal the filter allows mprotect only
+  with prot 3 and mmap only anonymous; pre-seal the D-IMAGEUNMOD mapping list).
 * `EntriesIsCanonical r real D`: the isCanonical entry states of real executions (an EL0 view state
   of some v1 sequential view of an execution, PC at `r.base + 0x1b8e38`, the record matching), each
   with its `Scalar` argument's block `(x0, 72)` (header plus eight limbs).
