@@ -1,0 +1,360 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Generic.Card.LessThanBit.TrustV
+public import IsaWitness.Release.Export.LtbSealWitnessStart
+public import OSWitness.Standard.V1LaunchK
+public import OSWitness.Standard.V1LaunchView
+public import OSWitness.Standard.V1ResumeView
+/-!
+# CertiFFI.Generic.Card.LessThanBit.Witness
+
+A5/W6 (non-vacuity of `TrustV`; surge). The witness is the concrete state
+`IsaWitness.Release.Export.LtbSealWitness.stS`: the W11 witness with the card's code page and the
+seal frame record's saved LR at VA `8`, at the Linux launch layout (every GPR 0, PC `0x80`,
+SSBS 1). It is deliberately degenerate (`pa = pb = 0`, so both objects are the same bytes on the
+code page, with limbs `sealLR, 0, 0, 0`): it exists to show the clauses are jointly satisfiable,
+not to model a realistic call. Model-level, not Linux-realizable: the seal record and the objects
+sit at VA `0..0x27`, below Linux's `mmap_min_addr` (burn-3 19:40Z, D-SEALMARK; runtime-arch
+870c054). With `base = lb = 0x80`, `pa = pb = 0`, `ret = 0`, the kernel state
+`kW tid = launchKFor stS tid` (sve-v W6a: the launch record, no rseq, nothing pending) and the
+footprint `FW = InFc 0x80 0 0` (so `Fc ⊆ F` holds trivially, `fc_sub`):
+
+* `cardEntryU_stS` / `cardEntryS_stS` / `residentX_stS`: the entry facts and residency at `stS`;
+* `sealed_stS`: `stS` is post-seal at the claims row's `sealOff = 0x12e91c`: the one-record chain
+  from `x29 = 0` has its saved LR `0x80 + 0x12e91c` at VA `8` (limb `a0` of object A);
+* `linuxQuiet_launch` / `rseqIso_launch`: `LinuxQuiet` (every footprint and user side) and
+  `RseqCsIsolated` (vacuous: no rseq registration) at `launchKFor s tid`;
+* `launch_stS`: the Linux launch admits `stS` with `kW tid`;
+* `trustV_launch`: `TrustV`'s body, verbatim, holds for the run `runW` that starts at `stS` and
+  stops there (`ys = []`, `ks = [kW]`, sve-v W6b), with every clause at its one view state;
+* `trustV_of_executes` / `trustV_v1`: so `TrustV` itself holds for every deployment whose only
+  execution is `runW` (reviewer-2 MED-A: `card_v1T`'s `hTV` is inhabited by
+  `trustV_of_executes` for any `D` with that `Executes`). `trustV_v1` is the `v1Deploy` instance;
+  it stays conditional on `v1Deploy`'s own obligations (`launchFootprints`, `maintains`, the chip
+  and `agree`), which are taken as given;
+* `ownStepW_stS` (reviewer-2 MED-2, burn-3 17:50Z): at `stS` with `kW`, a one-step env chain
+  (`envChain_one`), `OwnStepW`'s predicate at its endpoint (`CardEntryS ∧ ResidentX ∧ ViewKept`;
+  no `LinuxQuiet` since l6-b2 dd667bd), and the kernel's asynchronous-entry `Event` resuming at
+  `stS` hold together.
+
+Scope (reviewer-2 MED-B): no Sail cycle is evaluated. The run takes no own step, so `TrustV`'s
+own-step clause is vacuous in `trustV_launch`. The resume part of `ownStepW_stS` shows only that
+the Linux `Event` law for an asynchronous entry is satisfiable: its entry state is `t := stS`, an
+EL0 state classified IRQ because its PC `0x80` sits at the IRQ vector offset, not the result of an
+`EntryStep`. It does not show `OwnStep`'s resume arm (`EntryStep p t ∧ Event p t …`) realizable;
+burn-3's 17:50Z ruling accepted the `Event`-level form for the freeze.
+-/
+@[expose] public noncomputable section
+set_option autoImplicit false
+
+namespace CertiFFI.Generic.Card.LessThanBit
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi
+open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
+open IsaWitness.Release.Export
+
+/-- The witness image: the card's 140 code bytes at entry offset 0. -/
+def imgW : Image := ⟨0, 140, codeBytes⟩
+
+private theorem addr_ofNat (m k : Nat) :
+    addr (BitVec.ofNat 64 m) k = BitVec.ofNat 64 (m + k) := by
+  unfold addr; apply BitVec.eq_of_toNat_eq; simp [Nat.add_mod]
+
+private theorem pageByte_all :
+    (List.range 140).all
+      (fun k => LtbSealWitness.pageByte (0x80 + k) == codeBytes.getD k 0) = true := by
+  decide +kernel
+
+private theorem pageByte_code (k : Nat) (hk : k < 140) :
+    LtbSealWitness.pageByte (0x80 + k) = codeBytes.getD k 0 :=
+  beq_iff_eq.mp (List.all_eq_true.mp pageByte_all k (List.mem_range.mpr hk))
+
+private theorem view_eq : OSWitness.Standard.abiView (userSide LtbSealWitness.stS) =
+    SvebAbiView.abiView LtbSealWitness.stS :=
+  OSWitness.Standard.abiView_userSide _ LtbSealWitness.el
+
+theorem witness_mem (n : Nat) (hn : n < 0x180) :
+    (SvebAbiView.abiView LtbSealWitness.stS).mem (BitVec.ofNat 64 n) =
+      some (LtbSealWitness.pageByte n) :=
+  (LtbSealWitness.readByte n hn).1
+
+theorem witness_exec (n : Nat) (hn : n < 0x180) :
+    (SvebAbiView.abiView LtbSealWitness.stS).exec (BitVec.ofNat 64 n) = true := by
+  rw [SvebAbiView.abiView_exec]; exact (LtbSealWitness.readByte n hn).2
+
+/-- The code page's bytes `[m, m + n)` as a little-endian number. -/
+private def pageNat (m : Nat) : Nat → Nat
+  | 0 => 0
+  | n + 1 => (LtbSealWitness.pageByte m).toNat + 256 * pageNat (m + 1) n
+
+private theorem readLE_page : ∀ (n m : Nat), m + n ≤ 0x180 →
+    readLE (SvebAbiView.abiView LtbSealWitness.stS) (BitVec.ofNat 64 m) n = some (pageNat m n)
+  | 0, _, _ => rfl
+  | n + 1, m, h => by
+    have ih := readLE_page n (m + 1) (by omega)
+    simp [readLE, witness_mem m (by omega), addr_ofNat, ih, pageNat]
+
+/-- The object at VA 0: limb 0 is the seal record's saved LR, the others are 0. -/
+private theorem obj : ∀ i < 4, read64 (SvebAbiView.abiView LtbSealWitness.stS)
+    (addr (BitVec.ofNat 64 0) (8 + 8 * i)) =
+      some ([LtbSealWitness.sealLR, 0#64, 0#64, 0#64].getD i 0) := by
+  intro i hi
+  unfold read64
+  rw [addr_ofNat, readLE_page 8 _ (by omega)]
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 by omega) with rfl | rfl | rfl | rfl <;> decide +kernel
+
+/-- **The user-side entry facts at the witness.** -/
+theorem cardEntryU_stS :
+    CardEntryU LtbSealWitness.sealLR 0 0 0 LtbSealWitness.sealLR 0 0 0 0x80#64 0#64 0#64 0#64
+      0x80#64 imgW
+      (userSide LtbSealWitness.stS) where
+  pc := by rw [view_eq, SvebAbiView.abiView_pc _ LtbSealWitness.el]; exact LtbSealWitness.pc
+  x0 := by rw [view_eq]; exact LtbSealWitness.x0
+  x1 := by rw [view_eq]; exact LtbSealWitness.x1
+  x30 := by rw [view_eq]; exact LtbSealWitness.x30
+  retOut := by decide
+  retLine := by
+    rintro ⟨k, hk, h⟩
+    have := congrArg BitVec.toNat h
+    simp only [BitVec.toNat_add, BitVec.toNat_ofNat] at this
+    omega
+  retLow := by decide
+  code := by
+    rw [view_eq]
+    refine ⟨rfl, fun k hk => ?_⟩
+    have hk' : k < 140 := hk
+    have e : addr (imgW.start 0x80#64) k = BitVec.ofNat 64 (0x80 + k) := by
+      show addr (addr (BitVec.ofNat 64 0x80) 0) k = _
+      rw [addr_ofNat, addr_ofNat]
+    rw [e]
+    refine ⟨?_, witness_exec _ (by omega)⟩
+    rw [witness_mem _ (by omega), pageByte_code k hk']
+    simp only [List.getD_eq_getElem?_getD]
+    rw [List.getElem?_eq_getElem (show k < codeBytes.length from hk)]
+    rfl
+  codeIs := rfl
+  start := by show addr (BitVec.ofNat 64 0x80) 0 = _; rw [addr_ofNat]
+  objA := by rw [view_eq]; exact obj
+  objB := by rw [view_eq]; exact obj
+  boundA := by decide
+  boundB := by decide
+  boundBase := by decide
+  align := by decide
+  btype := by
+    show (OSWitness.Machine.userRegs LtbSealWitness.stS).btype = 0#2
+    simp [OSWitness.Machine.userRegs, LtbSealWitness.el, LtbSealWitness.btype]
+  il := by
+    show (OSWitness.Machine.userRegs LtbSealWitness.stS).il = 0#1
+    simp [OSWitness.Machine.userRegs, LtbSealWitness.el, LtbSealWitness.il]
+
+private theorem objVA (p i : Nat) (_hp : p + 40 < 2 ^ 64) (_hi : i < 32) :
+    BitVec.ofNat 64 p + 8 + BitVec.ofNat 64 i = BitVec.ofNat 64 (p + 8 + i) := by
+  apply BitVec.eq_of_toNat_eq; simp [Nat.add_mod]
+
+/-- **The system-side entry facts at the witness.** -/
+theorem cardEntryS_stS : CardEntryS 0x80#64 0#64 0#64 LtbSealWitness.stS where
+  rdd := by rw [LtbSealWitness.seeReset_stS]; exact LtbSealWitness.readDescDisjoint
+  leafA := fun i hi _ => by
+    rw [LtbSealWitness.seeReset_stS, objVA 0 i (by omega) hi]
+    exact LtbSealWitness.normalLeaf _ (by omega)
+  leafB := fun i hi _ => by
+    rw [LtbSealWitness.seeReset_stS, objVA 0 i (by omega) hi]
+    exact LtbSealWitness.normalLeaf _ (by omega)
+  walks := by
+    rw [LtbSealWitness.seeReset_stS]
+    intro j _ c hc
+    exact LtbSealWitness.readsBacked _ c hc _
+  host := by
+    rw [LtbSealWitness.seeReset_stS]; unfold HostCfg
+    exact ⟨LtbSealWitness.regime, LtbSealWitness.tge, LtbSealWitness.irq⟩
+  chip := by rw [LtbSealWitness.seeReset_stS]; exact LtbSealWitness.chip
+  os := by rw [LtbSealWitness.seeReset_stS]; exact LtbSealWitness.maintained
+  run := by rw [LtbSealWitness.seeReset_stS]; exact LtbSealWitness.entryRun
+  cfgScope := by rw [LtbSealWitness.seeReset_stS]; exact LtbSealWitness.cfgScope
+  emu := by rw [LtbSealWitness.seeReset_stS]; exact LtbSealWitness.emu
+  user := by rw [LtbSealWitness.seeReset_stS]; exact LtbSealWitness.userP
+  cfg0 := by rw [LtbSealWitness.seeReset_stS]; exact LtbSealWitness.cfg0
+  btypeNext := by rw [LtbSealWitness.seeReset_stS]; exact LtbSealWitness.btypeNext
+
+/-! ## Residency and the footprint -/
+
+private theorem codeVA (j : Nat) (_hj : j < 140) :
+    0x80#64 + BitVec.ofNat 64 j = BitVec.ofNat 64 (0x80 + j) := by
+  apply BitVec.eq_of_toNat_eq; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
+
+/-- **Residency at the witness**: every byte of `Fc` reads at EL0, every code byte fetches. -/
+theorem residentX_stS : ResidentX 0x80#64 0#64 0#64 LtbSealWitness.stS := by
+  refine ⟨?_, fun j hj => ?_⟩
+  · rintro va (⟨j, hj, rfl⟩ | ⟨i, hi, rfl | rfl⟩)
+    · rw [codeVA j hj, (LtbSealWitness.readByte _ (by omega)).1]; rfl
+    · rw [objVA 0 i (by omega) hi, (LtbSealWitness.readByte _ (by omega)).1]; rfl
+    · rw [objVA 0 i (by omega) hi, (LtbSealWitness.readByte _ (by omega)).1]; rfl
+  · rw [codeVA j hj]; exact (LtbSealWitness.readByte _ (by omega)).2
+
+/-- The witness footprint: the card's own bytes. -/
+def FW : OSWitness.Machine.VA → Prop := InFc 0x80#64 0#64 0#64
+
+theorem fc_sub : ∀ va, InFc 0x80#64 0#64 0#64 va → FW va := fun _ h => h
+
+/-- **The seal marker at the witness, at the claims row's offset** (Doug A1, frame record): the
+chain `[0]` from `x29 = 0`; the record's saved-LR slot is VA `8`, which holds
+`sealLR = 0x80 + 0x12e91c` (also limb `a0` of object A). -/
+theorem sealed_stS : Sealed 0x80#64 0x12e91c (userSide LtbSealWitness.stS) := by
+  unfold Sealed; rw [view_eq]
+  have h29 : LtbSealWitness.stS.regs.gpr[29] = 0#64 := by decide +kernel
+  refine ⟨[0#64], congrArg some h29.symm, fun i _ _ _ h => by simp at h, 0#64, rfl, ?_⟩
+  rw [show addr 0x80#64 0x12e91c = LtbSealWitness.sealLR by unfold addr; decide]
+  exact obj 0 (by omega)
+
+/-! ## The launch kernel state -/
+
+/-- The witness kernel state: sve-v's launch record for `stS` (no rseq, nothing pending). -/
+abbrev kW (tid : Nat) : OSWitness.Linux.LinuxK := V1LaunchK.launchKFor LtbSealWitness.stS tid
+
+/-- `LinuxQuiet` at a launch record, for any footprint and user side: every action is `SIG_DFL`
+(`HandledBlocked` is vacuous), one thread, no rseq registration, no lazy-free page. -/
+theorem linuxQuiet_launch (s : State) (tid : Nat) (F : OSWitness.Machine.VA → Prop) (u : UserSide) :
+    LinuxQuiet tid F (V1LaunchK.launchKFor s tid) u where
+  handled := fun _ h => (h rfl).elim
+  single := rfl
+  rseq := fun _ h => by rw [V1LaunchK.launchKFor_rseq] at h; cases h
+  low := fun _ h => by rw [V1LaunchK.launchKFor_rseq] at h; cases h
+  lazy := fun _ _ h => h
+
+/-- `RseqCsIsolated` at a launch record: no rseq area is registered, so it is vacuous. -/
+theorem rseqIso_launch (s : State) (tid : Nat) :
+    RseqCsIsolated tid (V1LaunchK.launchKFor s tid) :=
+  fun _ h => by rw [V1LaunchK.launchKFor_rseq] at h; cases h
+
+private theorem launchRegs_stS :
+    OSWitness.Linux.LaunchRegs (userRegs LtbSealWitness.stS)
+      (V1LaunchK.launchAuxv (userRegs LtbSealWitness.stS).pc) :=
+  ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, fun _ => V1LaunchK.launchAuxv_entry _⟩
+
+private theorem resumeBase_stS : ResumeBase LtbSealWitness.stS := by
+  unfold ResumeBase; decide +kernel
+
+/-- **The launch at the witness**: Linux's launch admits `stS` with `kW tid`. -/
+theorem launch_stS (vvar vdso : OSWitness.Machine.VA)
+    (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
+    (tid : Nat) :
+    (OSWitness.Linux.linuxOS vvar vdso fa).launch.init LtbSealWitness.stS (kW tid) tid :=
+  V1LaunchK.launchKFor_init launchRegs_stS resumeBase_stS LtbSealWitness.btype LtbSealWitness.dit
+    LtbSealWitness.ssbs
+
+/-! ## `TrustV`'s body at the launch run -/
+
+/-- The run that starts thread `main` at `stS` (kernel state `kW tid`) and stops there. -/
+abbrev runW (vvar vdso : OSWitness.Machine.VA)
+    (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction) (tid main : Nat) :
+    RealRun :=
+  V1LaunchView.launchRun (OSWitness.Linux.linuxOS vvar vdso fa) LtbSealWitness.stS (kW tid) main
+
+/-- **`TrustV`'s body at the witness run** (base `0x80`, image `imgW`, footprint `FW`, seal
+offset `0x12e91c`): the view data and, at every post-seal card entry, the quiet entry, the window
+clause and the own-step clause. The one entry, `stS`, is post-seal (`sealed_stS`). -/
+theorem trustV_launch (vvar vdso : OSWitness.Machine.VA)
+    (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
+    (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
+    (tidOf : Nat → Nat) (main : Nat) :
+    SeqViewV1Data (OSWitness.Linux.linuxOS vvar vdso fa) real D tidOf main
+      (runW vvar vdso fa (tidOf main) main) (kW (tidOf main)) [] [kW (tidOf main)] ∧
+    ∀ (i0 : Nat) (s0 : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
+      prevState (runW vvar vdso fa (tidOf main) main) main [] i0 = some s0 →
+      s0.regs.PSTATE.EL = 0#2 →
+      CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 0x80#64 pa pb ret 0x80#64 imgW (userSide s0) →
+      Sealed 0x80#64 0x12e91c (userSide s0) →
+      (∀ k, [kW (tidOf main)][i0]? = some k → LinuxQuiet (tidOf main) FW k (userSide s0) ∧
+        RseqCsIsolated (tidOf main) k) ∧
+      (∀ i s, InWindow (runW vvar vdso fa (tidOf main) main) main [] i0 ret i →
+        prevState (runW vvar vdso fa (tidOf main) main) main [] i = some s →
+        s.regs.PSTATE.EL = 0#2 → CardEntryS 0x80#64 pa pb s ∧ ResidentX 0x80#64 pa pb s) ∧
+      (∀ i s s' k k', i0 ≤ i →
+        InWindow (runW vvar vdso fa (tidOf main) main) main [] i0 ret (i + 1) →
+        prevState (runW vvar vdso fa (tidOf main) main) main [] i = some s →
+        ([] : List State)[i]? = some s' →
+        [kW (tidOf main)][i]? = some k → [kW (tidOf main)][i + 1]? = some k' →
+        OwnStepW (OSWitness.Linux.linuxOS vvar vdso fa)
+          (fun k s kp p => p.regs.PSTATE.EL = 0#2 →
+            CardEntryS 0x80#64 pa pb p ∧ ResidentX 0x80#64 pa pb p ∧
+            ViewKept (OSWitness.Linux.linuxOS vvar vdso fa) FW k (userSide s) kp (userSide p))
+          real D (tidOf main) k s k' s') := by
+  refine ⟨V1LaunchView.launchRun_seqViewData (OSWitness.Linux.linuxOS vvar vdso fa) real D tidOf
+    (launch_stS vvar vdso fa (tidOf main)), ?_⟩
+  intro i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret h0 _ hU _
+  obtain ⟨rfl, rfl⟩ := V1LaunchView.launchRun_prevState (OSWitness.Linux.linuxOS vvar vdso fa) h0
+  have hpa : pa = 0#64 := hU.x0.symm.trans cardEntryU_stS.x0
+  have hpb : pb = 0#64 := hU.x1.symm.trans cardEntryU_stS.x1
+  subst hpa hpb
+  refine ⟨fun k hk => ?_, fun i s _ hs _ => ?_, fun _ _ _ _ _ _ _ _ hy => by simp at hy⟩
+  · cases hk; exact ⟨linuxQuiet_launch _ _ _ _, rseqIso_launch _ _⟩
+  · obtain ⟨-, rfl⟩ := V1LaunchView.launchRun_prevState (OSWitness.Linux.linuxOS vvar vdso fa) hs
+    exact ⟨cardEntryS_stS, residentX_stS⟩
+
+/-- **`TrustV` itself** for any deployment whose executions are only `runW` (reviewer-2 MED-A). -/
+theorem trustV_of_executes (vvar vdso : OSWitness.Machine.VA)
+    (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
+    (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
+    (tidOf : Nat → Nat) (main : Nat)
+    (hx : ∀ x, D.Executes x → x = runW vvar vdso fa (tidOf main) main) :
+    TrustV vvar vdso fa real D tidOf main FW 0x80#64 0x80#64 imgW 0x12e91c := by
+  intro x h
+  obtain rfl := hx x h
+  exact ⟨kW (tidOf main), [], [kW (tidOf main)], trustV_launch vvar vdso fa real D tidOf main⟩
+
+/-- `TrustV` at the v1 deployment whose one execution is `runW` (its other parameters as given). -/
+theorem trustV_v1 (vvar vdso : OSWitness.Machine.VA)
+    (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
+    (real : Type) [SailReal real] (tidOf : Nat → Nat) (main : Nat) (path fp lf chip agree mt) :
+    TrustV vvar vdso fa real
+      (OSWitness.Deploy.V1.v1Deploy (OSWitness.Linux.linuxOS vvar vdso fa) path fp lf chip agree mt
+        (· = runW vvar vdso fa (tidOf main) main))
+      tidOf main FW 0x80#64 0x80#64 imgW 0x12e91c :=
+  trustV_of_executes vvar vdso fa real _ tidOf main fun _ h => h
+
+/-! ## An env step and the `Event` law at the witness -/
+
+private theorem linuxCfg_stS : OSWitness.Linux.LinuxCfg LtbSealWitness.stS where
+  edscrNonDebug := by decide +kernel
+  mair := by
+    unfold IsaWitness.Std.MairEncodingsWellFormed IsaWitness.Std.MairByteOk; decide +kernel
+  e0pd1 := by
+    unfold IsaWitness.Std.Cycle.EL0E0pd1 IsaWitness.Std.Cycle.EL0E0pd1Of; decide +kernel
+  noAlignCheck := by decide +kernel
+
+/-- The Linux resume invariant at `stS` with `kW tid` (as `V1Witness.v1_resume_nonvacuous`). -/
+theorem resumeInv_stS (tid : Nat) :
+    OSWitness.Linux.linuxResumeInv LtbSealWitness.stS (kW tid) tid :=
+  ⟨resumeBase_stS,
+    fun _ _ _ => ⟨V1LaunchK.fullRegion, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩, rfl,
+    linuxCfg_stS, LtbSealWitness.dataBacked⟩
+
+/-- **Env step, predicate and `Event` law at the witness** (reviewer-2 MED-2): from `(kW tid, stS)`
+a one-step env chain to `(kW tid, stS)` (an identity hardware-flag `EnvStep`), `OwnStepW`'s
+predicate at that endpoint, and the Linux `Event` for an asynchronous entry whose entry state is
+`stS` itself, resuming at `stS` with `kW tid`. Scope: the `Event` law is satisfiable; no
+`EntryStep` is exhibited (see the module doc). -/
+theorem ownStepW_stS (vvar vdso : OSWitness.Machine.VA)
+    (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
+    (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa)) (tid : Nat)
+    (hD : ∀ k tid u k' u', EnvStep (OSWitness.Linux.linuxOS vvar vdso fa) k tid u k' u' →
+      D.envEffects k tid u k' u') :
+    EnvChain (OSWitness.Linux.linuxOS vvar vdso fa) D tid (kW tid) LtbSealWitness.stS (kW tid)
+        LtbSealWitness.stS ∧
+      (LtbSealWitness.stS.regs.PSTATE.EL = 0#2 →
+        CardEntryS 0x80#64 0#64 0#64 LtbSealWitness.stS ∧
+        ResidentX 0x80#64 0#64 0#64 LtbSealWitness.stS ∧
+        ViewKept (OSWitness.Linux.linuxOS vvar vdso fa) FW (kW tid) (userSide LtbSealWitness.stS)
+          (kW tid) (userSide LtbSealWitness.stS)) ∧
+      (OSWitness.Linux.linuxOS vvar vdso fa).Event LtbSealWitness.stS LtbSealWitness.stS (kW tid)
+        tid
+        (.resume LtbSealWitness.stS tid (kW tid)) := by
+  refine ⟨V1LaunchView.envChain_one (O := OSWitness.Linux.linuxOS vvar vdso fa) (D := D) hD,
+    fun _ => ⟨cardEntryS_stS, residentX_stS, viewKept_refl _ _ _ _⟩, ?_⟩
+  refine V1ResumeView.linuxOS_async_resume vvar vdso fa
+    (V1ResumeView.async_of_irq_pc ?_) rfl (V1LaunchK.launchKFor_rseq _ _ _)
+    (V1LaunchK.launchKFor_noDeliverable vvar vdso fa _ _ _) (resumeInv_stS tid)
+  rw [LtbSealWitness.pc]; decide
+
+end CertiFFI.Generic.Card.LessThanBit
