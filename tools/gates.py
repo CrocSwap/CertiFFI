@@ -610,7 +610,7 @@ def g_lock(root, mods):
 
 
 LOCKED_TOOLS = ("tools/gates.py", "tools/semantic.lean.in", "tools/claims.tsv", "tools/premises.tsv",
-                "tools/programs.tsv", "tools/ledger.tsv")
+                "tools/programs.tsv", "tools/ledger.tsv", "tools/reference-transaction.sh")
 
 
 # ---------------------------------------------------------------- C-srcpin (lane 2)
