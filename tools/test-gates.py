@@ -97,7 +97,7 @@ if scenario("clean"):
     if build(d):
         log = os.path.join(d, "build.log")
         write(d, "build.log", "✔ [1/1] Built CertiFFI.X (1.0s)\n")
-        for c in ("G-dep", "C-layer", "C-importall", "C-card0", "C-generic", "C-thin", "C-split", "C-claim", "G-exec",
+        for c in ("G-dep", "C-layer", "C-importall", "C-card", "C-generic", "C-thin", "C-split", "C-claim", "G-exec",
                   "C-found", "G-ledger", "G-lock", "C-srcpin", "C-flow"):
             expect_ok("clean", d, c)
         expect_ok("clean", d, "C-time", "--build-log", log, "--build-wall", "10")
@@ -122,11 +122,101 @@ if scenario("graph"):
                                           "symbol prefix lp_secp256k1_"])
     expect_fail("graph", d, "C-thin", ["cross-lane import CertiFFI.Programs.S.Function.F"])
     write(d, "CertiFFI/Programs/S/Function/Plant.lean", "module\npublic import IsaWitness.Cycle.Proof.S3V2.PartMid\ndef p := 1\n")
-    append(d, "tools/isawitness-quarantine.tsv", "CertiFFI.Generic.Gone\tIsaWitness.X\n")
     write(d, "CertiFFI/Programs/S/Function/Plant2.lean", "module\npublic import OSWitness.Linux.Faults\npublic import OSWitness.Deploy.V1\ndef p2 := 1\n")
-    expect_fail("graph", d, "C-card0", ["Plant.lean:2: import IsaWitness.Cycle.Proof.S3V2.PartMid is not in the IsaWitness quarantine",
-                                        "Plant2.lean:2: import OSWitness.Linux.Faults is not an OSWitness interface module",
-                                        "stale row CertiFFI.Generic.Gone -> IsaWitness.X"])
+    expect_fail("graph", d, "C-card", ["Plant.lean:2: import IsaWitness.Cycle.Proof.S3V2.PartMid: only CertiFFI.Generic.Card modules may import IsaWitness",
+                                       "Plant2.lean:2: import OSWitness.Linux.Faults is not an OSWitness interface module",
+                                       "Card/C.lean:3: import IsaWitness is not a card interface module"])
+
+# 2b. C-card semantic (card vocabulary) on real IsaWitness modules of the pinned store
+if scenario("card"):
+    d = copy("card")
+    with_programs_lib(d)
+    write(d, "tools/card-interface.tsv", "module\tkind\tnote\nIsaWitness.Cycle.Interface.Vocab\tcard\ttest card module\n")
+    write(d, "CertiFFI/Generic/Card/Defs/CardOk.lean", "module\npublic import IsaWitness.Cycle.Interface.Vocab\n@[expose] public section\n"
+          "noncomputable def okDef := @IsaWitness.Std.Cycle.ModelEmulatorOff\n"
+          "theorem okProj {s} (h : IsaWitness.Std.Cycle.DataMemoryBacked s) : ∀ va : BitVec 64, "
+          "(IsaWitness.Std.Translate.cfgAt s va).isSome := h.cfg\n"
+          "theorem okUnfold {s} (h : IsaWitness.Std.Cycle.ModelEmulatorOff s) : IsaWitness.Std.Cycle.ModelEmulatorOff s := by\n"
+          "  unfold IsaWitness.Std.Cycle.ModelEmulatorOff at h ⊢; exact h\n"
+          "theorem okCases {s} (h : IsaWitness.Std.Cycle.DataMemoryBacked s) : True := by cases h; trivial\n"
+          "theorem okInj {a b} (h : IsaWitness.Std.DebugOp.changeState a = IsaWitness.Std.DebugOp.changeState b) : a = b := by\n"
+          "  injection h\n"
+          "theorem okDecide : IsaWitness.Std.PacKey.ia ≠ IsaWitness.Std.PacKey.ib := by decide\nend\n")
+    write(d, "CertiFFI/Generic/Card/Defs/CardBad.lean", "module\npublic import IsaWitness.Cycle.Proof.S3V2.PartMid\n@[expose] public section\n"
+          "theorem citesInternal : True := by have := @IsaWitness.Std.Cycle.Proof.S3V2.s3_partMid; trivial\n"
+          "def usesAux : {n : Nat // True} := ⟨0, by have := @IsaWitness.Std.Cycle.Proof.S3V2.s3_partMid; trivial⟩\n"
+          "theorem badSimp : IsaWitness.Std.Cycle.Proof.S3V2.prefixRegFn = IsaWitness.Std.Cycle.Proof.S3V2.prefixRegFn := by\n"
+          "  simp [IsaWitness.Std.Cycle.Proof.S3V2.prefixRegFn]\nend\n")
+    write(d, "CertiFFI/Programs/S/Function/NotCard.lean", "module\npublic import IsaWitness.Cycle.Interface.Vocab\ndef nc := 1\n")
+    if build(d):
+        expect_fail("card", d, "C-card", ["NotCard.lean:2: import IsaWitness.Cycle.Interface.Vocab: only CertiFFI.Generic.Card modules may import IsaWitness",
+                                          "CardBad.lean:2: import IsaWitness.Cycle.Proof.S3V2.PartMid is not a card interface module",
+                                          "citesInternal (CertiFFI.Generic.Card.Defs.CardBad): uses IsaWitness constant IsaWitness.Std.Cycle.Proof.S3V2.s3_partMid",
+                                          "usesAux", "badSimp", "card vocabulary V:"])
+        rc, out = gates(d, "C-card")
+        if any(x in out for x in ("okDef", "okProj", "okUnfold", "okCases", "okInj", "okDecide")):
+            FAILS.append(f"card/C-card: vocabulary use was refused:\n{out}")
+
+# 2d. C-card G4 (boss C-card (A), 07:58Z): a kind-defs interface module adds vocabulary (uses) but
+# no citable theorem (theorem-bearing Data modules included); a bad kind fails
+if scenario("carddefs"):
+    d = copy("carddefs")
+    with_programs_lib(d)
+    write(d, "tools/card-interface.tsv", "module\tkind\tnote\n"
+          "IsaWitness.Cycle.Interface.Vocab\tcard\ttest card module\n"
+          "IsaWitness.Cycle.Interface.Outcome\tdefs\tclean definition-only module\n"
+          "IsaWitness.Forms.LogicalShift.Data\tdefs\tdefinition module holding theorems\n"
+          "IsaWitness.Forms.Common.Data0\tdefs\tdefinition module holding theorems\n"
+          "IsaWitness.Forms.Common.Data2\tdefs\tdeclares a Monad instance (not allowlisted)\n")
+    write(d, "CertiFFI/Generic/Card/Defs/DefsUse.lean", "module\npublic import IsaWitness.Cycle.Interface.Outcome\n"
+          "public import IsaWitness.Forms.LogicalShift.Data\npublic import IsaWitness.Forms.Common.Data0\n"
+          "public import IsaWitness.Forms.Common.Data2\n"
+          "@[expose] public section\n"
+          "noncomputable def okOutcome := @IsaWitness.Std.Cycle.CycleOutcome\n"
+          "theorem citesDefsThm : True := by have := @IsaWitness.Forms.Impl.Forms.LogicalShift.frames; trivial\n"
+          "theorem citesData0 : True := by have := @IsaWitness.Forms.Impl.agree_SP_EL0; trivial\n"
+          "def CardShape : Prop := True\n"
+          "theorem instStmt : @IsaWitness.Forms.Impl.Forms.ScalarFP.Effects.instMonad = "
+          "@IsaWitness.Forms.Impl.Forms.ScalarFP.Effects.instMonad := rfl\nend\n")
+    # burn-3 08:20Z plant 1: a card claim carrying a Prop-valued def of a defs module as a hypothesis
+    write(d, "CertiFFI/Generic/Card/Proofs/Smuggle.lean", "module\npublic import CertiFFI.Generic.Card.Defs.DefsUse\n"
+          "@[expose] public section\n"
+          "theorem smuggleDefs (s t : IsaWitness.Std.State) (h : IsaWitness.Std.Cycle.TakenMem s t) : "
+          "CardShape := trivial\nend\n")
+    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\n"
+          "smuggleDefs\tCardShape\tS\t-\tplant: defs-module Prop def as a hypothesis\n")
+    if build(d):
+        expect_fail("carddefs", d, "C-card", [
+            "citesDefsThm (CertiFFI.Generic.Card.Defs.DefsUse): cites IsaWitness theorem IsaWitness.Forms.Impl.Forms.LogicalShift.frames",
+            "citesData0 (CertiFFI.Generic.Card.Defs.DefsUse): cites IsaWitness theorem IsaWitness.Forms.Impl.agree_SP_EL0",
+            "instStmt (CertiFFI.Generic.Card.Defs.DefsUse): uses IsaWitness constant IsaWitness.Forms.Impl.Forms.ScalarFP.Effects.instMonad"])
+        expect_fail("carddefs", d, "C-claim", ["smuggleDefs: hypothesis h : IsaWitness.Std.Cycle.TakenMem s t is not a named premise"])
+        rc, out = gates(d, "C-card")
+        if "okOutcome" in out or "declares theorem" in out:
+            FAILS.append(f"carddefs/C-card: the clean definition-only module or its vocabulary was refused:\n{out}")
+        write(d, "tools/card-interface.tsv", "module\tkind\tnote\nIsaWitness.Cycle.Interface.Vocab\tcards\tbad kind\n")
+        expect_fail("carddefs", d, "C-card", ["kind 'cards' of IsaWitness.Cycle.Interface.Vocab is not one of"])
+
+# 2c. supersession (D1746): a card citing a superseded M1 theorem fails C-card, since its module is not
+# in card-interface.tsv; the replacement passes. Needs the card modules in the store: a store without
+# them is a FAIL (burn-3), not a skip, since the card interface would then be unbuildable.
+SUPERSEDED_OLEAN = os.path.join(ROOT, ".lake", "packages", "IsaWitness", ".lake", "build", "lib", "lean",
+                                "IsaWitness", "Cycle", "Export", "ProgramRunUser.olean")
+if scenario("supersede"):
+    if not os.path.exists(SUPERSEDED_OLEAN):
+        FAILS.append("supersede: the IsaWitness store has no Cycle.Export.ProgramRunUser (rebuild at the card rev)")
+    else:
+        d = copy("supersede")
+        write(d, "CertiFFI/Generic/Card/Defs/Sup.lean", "module\npublic import IsaWitness.Cycle.Export.ProgramRunUser\n"
+              "public import IsaWitness.Cycle.Export.StepSplit\n@[expose] public section\n"
+              "theorem okNew : True := by have := @IsaWitness.Std.Cycle.stepSplitG; trivial\n"
+              "theorem citesOld : True := by have := @IsaWitness.Std.Cycle.stepSplitGivesFacts; trivial\nend\n")
+        if build(d):
+            expect_fail("supersede", d, "C-card", ["import IsaWitness.Cycle.Export.StepSplit is not a card interface module",
+                                                   "citesOld (CertiFFI.Generic.Card.Defs.Sup)"])
+            rc, out = gates(d, "C-card")
+            if "okNew" in out:
+                FAILS.append(f"supersede/C-card: the replacement theorem was refused:\n{out}")
 
 # 2. semantic checks: C-thin, C-split, G-exec, C-generic (semantic), G-ledger
 if scenario("semantic"):
@@ -191,10 +281,17 @@ end
           f"theorem unregistered {H} (h : 1 = 2) : Shape {V} := trivial\n"
           f"theorem modelOk {H} (m : ModelOk) : Shape {V} := trivial\n"
           f"theorem modelBad {H} (m : ModelBad) : Shape {V} := trivial\n"
-          f"theorem propArg {H} : PShape {V} (1 = 2 → False) := fun _ => trivial\nend\n")
-    names = ["good", "extraHyp", "noRow", "wrongShape", "smuggle", "inst", "opaq", "modelOk", "modelBad"]
-    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tnote\n" + "".join(f"{n}\tShape\tS\ttest\n" for n in names)
-          + "propArg\tPShape\tS\ttest\n")
+          f"theorem propArg {H} : PShape {V} (1 = 2 → False) := fun _ => trivial\n"
+          f"theorem premMissing {H} (h1 : ExecSingleThread {V}) (h2 : Trust {V}) : Shape {V} := trivial\n"
+          f"theorem premExtra {H} : Shape {V} := trivial\nend\n")
+    names = ["extraHyp", "noRow", "wrongShape", "smuggle", "inst", "opaq", "modelBad"]
+    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\n"
+          + "good\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\n"
+          + "modelOk\tShape\tS\tchip,agree,M-TEST\ttest\n"
+          + "".join(f"{n}\tShape\tS\tchip,agree\ttest\n" for n in names)
+          + "propArg\tPShape\tS\tchip,agree\ttest\n"
+          + "premMissing\tShape\tS\tchip,agree,ExecSingleThread\ttest\n"
+          + "premExtra\tShape\tS\tchip,agree,M-TEST\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
           "agree\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
@@ -204,7 +301,9 @@ end
                                             "smuggle: hypothesis u", "inst: hypothesis", "opaq: closure has opaque hidden",
                                             "unregistered: concludes statement Shape but is not registered",
                                             "propArg: statement argument 1 = 2 → False is a proposition",
-                                            "modelBad: hypothesis m : ModelBad"])
+                                            "modelBad: hypothesis m : ModelBad",
+                                            "premMissing: premise Trust is used but not listed",
+                                            "premExtra: claims.tsv lists premise M-TEST, which no hypothesis uses"])
         rc, out = gates(d, "C-claim")
         if "BAD good" in out or "  good:" in out or "  modelOk:" in out:
             FAILS.append(f"claim/C-claim: the good claim was refused:\n{out}")
