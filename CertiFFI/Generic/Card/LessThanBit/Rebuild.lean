@@ -3,6 +3,7 @@ public import CertiFFI.Generic.Card.LessThanBit.Defs
 public import IsaWitness.Release.Export.S3RebuildMem
 public import IsaWitness.Release.Export.S3RebuildStart
 public import IsaWitness.Release.Export.SvebBtypeEnd
+public import IsaWitness.Release.Export.SvebCanon
 
 /-!
 # CertiFFI.Generic.Card.LessThanBit.Rebuild
@@ -30,18 +31,6 @@ namespace CertiFFI.Generic.Card.LessThanBit
 set_option linter.unusedSectionVars false
 set_option autoImplicit false
 
-/-- The canonical inventory is the full L6 inventory for every instance on the export data
-(`Instance.inventory` projects `fullData`; the validity proofs are irrelevant). -/
-theorem canon_eq_full {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
-    (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
-    [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V] :
-    IsaWitness.Forms.Export.Inventory.canon I hI =
-      IsaWitness.Release.Export.L6Retry.fullInventory := by
-  funext f
-  simp only [IsaWitness.Forms.Export.Inventory.canon,
-    IsaWitness.Release.Export.L6Retry.fullInventory, IsaWitness.Release.Export.L6Retry.fullInstance,
-    IsaWitness.Forms.Api.Instance.inventory, IsaWitness.Forms.Export.Inventory.fullInstance]
-  split <;> rfl
 
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
