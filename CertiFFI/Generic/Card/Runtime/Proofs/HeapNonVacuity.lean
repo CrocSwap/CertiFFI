@@ -13,6 +13,8 @@ public import CertiFFI.Generic.Card.Runtime.Defs.Premise
   block `(p, n)` avoids. The contract halves hold there because no state meets the reservation
   (`Resv := ⊥`): this witnesses that `Sound` and entry integrity are jointly satisfiable with a live
   argument block, not that the allocator's contracts are (that is the premise's evidence).
+* `callEntryW_resv`, `callEntryW_pre`: named projections of `CallEntryW` (C-card G2: no
+  IsaWitness auxiliary is cited).
 * `allocSmall_fresh`: under `Sound` and `Rep v h`, the block `AllocSmall` returns is disjoint from
   every block live at entry (reviewer-2 (e), N5 for the argument block).
 * `allocSmall_avoids`: the new block avoids the stack reservation, the image, [vdso]/[vvar] and KW
@@ -22,6 +24,28 @@ public import CertiFFI.Generic.Card.Runtime.Defs.Premise
 namespace CertiFFI.Generic.Runtime
 open IsaWitness.Std.UserView.Abi IsaWitness.Std.Cycle.Call
 set_option autoImplicit false
+
+/-- `CallEntryW`'s body restated here (C-card G2): elaborating `gpr 30` in this module makes
+its own `NeZero` instance, so a client that projects a `CallEntryW` hypothesis through these
+lemmas never cites IsaWitness's auxiliary `CallEntryW._proof_1`; the kernel accepts the
+restatement by unfolding and proof irrelevance. -/
+theorem callEntryW_unfold {St σ : Type} {proj : St → CallViewW} {Resv : CallViewW → Nat → Prop}
+    {entry : VA} {C : CallContractW σ} {s : St} {ret : VA} {g : σ}
+    (h : CallEntryW proj Resv entry C s ret g) :
+    (proj s).pc = entry ∧ (proj s).gpr 30 = ret ∧ SpAligned (proj s).toView ∧
+      Resv (proj s) C.stack ∧ C.pre (proj s) g := h
+
+/-- The reservation conjunct of a `CallEntryW`. -/
+theorem callEntryW_resv {St σ : Type} {proj : St → CallViewW} {Resv : CallViewW → Nat → Prop}
+    {entry : VA} {C : CallContractW σ} {s : St} {ret : VA} {g : σ}
+    (h : CallEntryW proj Resv entry C s ret g) : Resv (proj s) C.stack :=
+  (callEntryW_unfold h).2.2.2.1
+
+/-- The precondition conjunct of a `CallEntryW`. -/
+theorem callEntryW_pre {St σ : Type} {proj : St → CallViewW} {Resv : CallViewW → Nat → Prop}
+    {entry : VA} {C : CallContractW σ} {s : St} {ret : VA} {g : σ}
+    (h : CallEntryW proj Resv entry C s ret g) : C.pre (proj s) g :=
+  (callEntryW_unfold h).2.2.2.2
 
 /-- The empty heap model: no valid heap, no region, nothing private. -/
 private def emptyModel : HeapModel where
@@ -42,8 +66,8 @@ theorem leanHeapPremise_of_noEntries {St : Type} (step : St → St → Prop)
     (hnone : ∀ s b, ¬ Entries s b) :
     LeanHeapPremise step proj content KW Resv Terminal L allocEntry freeEntry sz K Entries := by
   refine ⟨emptyModel, emptyModel_sound L KW, ?_, ?_, fun s b h => (hnone s b h).elim⟩
-  · intro _ _ _ hE; exact hE.2.2.2.2.2.2.2.2.elim
-  · intro _ _ _ hE; exact hE.2.2.2.2.2.2.elim
+  · intro _ _ _ hE; exact (callEntryW_pre hE).2.2.2.2.elim
+  · intro _ _ _ hE; exact (callEntryW_pre hE).2.2.elim
 
 /-- An entry whose argument block (of positive size) starts in the image, with a header `m_rc`
 that does not read 0, refutes the bundle. -/
@@ -96,8 +120,8 @@ theorem leanHeapPremise_with_entry {St : Type} (step : St → St → Prop) (proj
     exact List.pairwise_singleton _ _
   · intro _ _ _ hr _ _
     exact hr
-  · intro _ _ _ hE; exact hE.2.2.2.1.elim
-  · intro _ _ _ hE; exact hE.2.2.2.1.elim
+  · intro _ _ _ hE; exact (callEntryW_resv hE).elim
+  · intro _ _ _ hE; exact (callEntryW_resv hE).elim
   · rintro s b ⟨_, rfl⟩
     exact ⟨⟨[(p, n)]⟩, rfl, fun b hb => Or.inl hb⟩
 
