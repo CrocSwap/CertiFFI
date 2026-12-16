@@ -503,7 +503,8 @@ theorem card_joinX {O : OSContract} {D : DeploymentConstraints O} {tidOf : Nat �
 
 /-- **J5'W.** `card_joinX` for ONE card entry over a given view, with the window form: the own
 steps in `[i0, iE)` are witnessed by `OwnStepW P` and their targets satisfy `R`, which `hEnv` and
-`hRes` may use (`TrustV` supplies both, `card_v1T`). -/
+`hRes` may use (`TrustV` supplies both, `card_v1T`). The line also keeps a further invariant `G`
+(the frame at return, F4) given its three step laws (card cycle, resume, env chain). -/
 theorem card_lineX {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
     {F : VA → Prop} {Quiet : O.K → UserSide → Prop}
     (L : QuietLaws O tid F Quiet) (X : State → Prop)
@@ -534,19 +535,30 @@ theorem card_lineX {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
       BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s →
       EnvChain O D tid k s k' p → P k s k' p → Quiet k' (userSide p) ∧
         BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 p)
+    (G : O.K → State → Prop)
+    (hGcyc : ∀ k p s', G k p → BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 p →
+      UserCycle real inv p s' → G k s')
+    (hGres : ∀ k p t s' k', G k p → BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 p →
+      EntryStep real p t →
+      O.Event p t k tid (.resume s' tid k') → ViewKept O F k (userSide t) k' (userSide s') →
+      R s' → G k' s')
+    (hGenv : ∀ {k s k' p}, G k s → BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s →
+      EnvChain O D tid k s k' p →
+      P k s k' p → G k' p)
     {x : RealRun} {main : Nat} {ys : List State} {ks : List O.K}
     (hlen : ks.length = ys.length + 1) {i0 iE : Nat}
     (hstep : ∀ i s s' k k', i0 ≤ i → i < iE → prevState x main ys i = some s → ys[i]? = some s' →
       ks[i]? = some k → ks[i + 1]? = some k' → OwnStepW O P real D tid k s k' s' ∧ R s')
     {s0 : State} {kE : O.K} (hs0 : prevState x main ys i0 = some s0) (hkE : ks[i0]? = some kE)
     (hq0 : Quiet kE (userSide s0)) (hB0 : BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s0)
-    (hi0 : i0 ≤ iE) (hi : iE ≤ ys.length)
+    (hG0 : G kE s0) (hi0 : i0 ≤ iE) (hi : iE ≤ ys.length)
     (hnb : ∀ j, i0 ≤ j → j < iE → NoBlockAt O real D tid x main ys ks j)
-    (hns : ∀ j, i0 ≤ j → j < iE → NoStopAt (fun _ s => (s.regs._PC = g0.x30 ∧
-          Final a0 a1 a2 a3 b0 b1 b2 b3 g0 s) ∨ s.regs.PSTATE.EL ≠ 0#2) x main ys ks j)
+    (hns : ∀ j, i0 ≤ j → j < iE → NoStopAt (fun k s => (s.regs._PC = g0.x30 ∧
+          Final a0 a1 a2 a3 b0 b1 b2 b3 g0 s ∧ G k s) ∨ s.regs.PSTATE.EL ≠ 0#2) x main ys ks j)
     (s : State) (k : O.K) (hsi : prevState x main ys iE = some s) (hki : ks[iE]? = some k) :
-    (Quiet k (userSide s) ∧ BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s) ∨
-      ((s.regs._PC = g0.x30 ∧ Final a0 a1 a2 a3 b0 b1 b2 b3 g0 s) ∨ s.regs.PSTATE.EL ≠ 0#2) := by
+    (Quiet k (userSide s) ∧ BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s ∧ G k s) ∨
+      ((s.regs._PC = g0.x30 ∧ Final a0 a1 a2 a3 b0 b1 b2 b3 g0 s ∧ G k s) ∨
+        s.regs.PSTATE.EL ≠ 0#2) := by
   have hStep : ∀ p s', BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 p →
       UserCycle real inv p s' → BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s' ∨
         (s'.regs._PC = g0.x30 ∧ Final a0 a1 a2 a3 b0 b1 b2 b3 g0 s') := by
@@ -560,24 +572,27 @@ theorem card_lineX {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
     · exact .inr hf
   obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le hi0
   refine steps_fromW
-    (fun k s => Quiet k (userSide s) ∧ BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s)
-    (fun _ s => (s.regs._PC = g0.x30 ∧ Final a0 a1 a2 a3 b0 b1 b2 b3 g0 s) ∨
-      s.regs.PSTATE.EL ≠ 0#2) P R hEnv ?_ ?_
-    (fun ⟨_, hB⟩ hel _ =>
+    (fun k s => Quiet k (userSide s) ∧ BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s ∧
+      G k s)
+    (fun k s => (s.regs._PC = g0.x30 ∧ Final a0 a1 a2 a3 b0 b1 b2 b3 g0 s ∧ G k s) ∨
+      s.regs.PSTATE.EL ≠ 0#2) P R
+    (fun ⟨hq, hB, hg⟩ hc hP => ⟨(hEnv ⟨hq, hB⟩ hc hP).1, (hEnv ⟨hq, hB⟩ hc hP).2,
+      hGenv hg hB hc hP⟩) ?_ ?_
+    (fun ⟨_, hB, _⟩ hel _ =>
       absurd (el0_of_bodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 _ hB) hel)
-    hlen hstep hs0 hkE ⟨hq0, hB0⟩ n (Nat.le_refl _) hi hnb hns s k hsi hki
-  · intro k p s' ⟨hq, hB⟩ hc
+    hlen hstep hs0 hkE ⟨hq0, hB0, hG0⟩ n (Nat.le_refl _) hi hnb hns s k hsi hki
+  · intro k p s' ⟨hq, hB, hg⟩ hc
     by_cases hel : s'.regs.PSTATE.EL = 0#2
     · obtain ⟨⟨j, hj, -, hInv, -⟩, -⟩ := id hB
       have hu := userCycle_of_sail I hI inv a0 a1 a2 a3 b0 b1 b2 b3 j hj p s' hInv.2 hc hel
       rcases hStep p s' hB hu with hB' | hf
-      · exact .inl ⟨hQuietCyc k p s' hq hB hu, hB'⟩
-      · exact .inr (.inl hf)
+      · exact .inl ⟨hQuietCyc k p s' hq hB hu, hB', hGcyc k p s' hg hB hu⟩
+      · exact .inr (.inl ⟨hf.1, hf.2, hGcyc k p s' hg hB hu⟩)
     · exact .inr (.inr hel)
-  · intro k p t s' k' ⟨hq, hB⟩ he hev hR
+  · intro k p t s' k' ⟨hq, hB, hg⟩ he hev hR
     obtain ⟨hv', hq'⟩ := resume_quiet L (hEntryQ k p t hq hB he) (hNoSvc p t hB he)
       (hNoEmu k p t hB he) hev
-    exact .inl ⟨hq', hRes k p t s' k' hB he hev hv' hR⟩
+    exact .inl ⟨hq', hRes k p t s' k' hB he hev hv' hR, hGres k p t s' k' hg hB he hev hv' hR⟩
 
 /-- **`hHostCyc`, proved** (Route A). A body cycle keeps the host configuration: the rebuild frame
 (`next_agree`, from the cycle's `Start` and the word's `hav`) keeps every translation-control
@@ -912,7 +927,7 @@ theorem card_v1T {vvar vdso : VA}
         p := by
     rintro p ⟨⟨k, hk, hpc, hInv, -⟩, hh⟩
     exact ⟨⟨k, hk, hpc, hInv⟩, hh⟩
-  exact card_lineX I hI _ (OSWitness.Standard.linuxQuietLaws_spine vvar vdso fa (tidOf main) F)
+  rcases card_lineX I hI _ (OSWitness.Standard.linuxQuietLaws_spine vvar vdso fa (tidOf main) F)
     (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3 base g0
     (card_stepSafeW I hI _ hCL hS4 hP hClean hDraws
       a0 a1 a2 a3 b0 b1 b2 b3 base g0 hout hx havN words_noEret Words.invNoLs64_of_full)
@@ -931,11 +946,18 @@ theorem card_v1T {vvar vdso : VA}
       ResidentX base g0.x0 g0.x1 s')
     (fun k p t s' k' hB he hev hv hR =>
       hRes a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR)
-    (fun hJ he hP => hEnv a0 a1 a2 a3 b0 b1 b2 b3 g0 hJ he hFc hP) hlen
+    (fun hJ he hP => hEnv a0 a1 a2 a3 b0 b1 b2 b3 g0 hJ he hFc hP)
+    (fun _ _ => True) (fun _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ _ _ => trivial)
+    (fun _ _ _ _ => trivial) hlen
     (fun j s s' k k' h1 h2 hs hy hk hk' =>
       ⟨hOwn j s s' k k' h1 (inWindow_mono hwin (by omega) (by omega)) hs hy hk hk',
         fun hel => hWin (j + 1) s' (inWindow_mono hwin (by omega) (by omega)) hy hel⟩)
-    hs0 hkE (hQ kE hkE) hB0 hi0 hi hnb hns s k hsi hki
+    hs0 hkE (hQ kE hkE) hB0 trivial hi0 hi hnb
+    (fun j h1 h2 s k hs hk hst => hns j h1 h2 s k hs hk
+      (hst.imp (fun h => ⟨h.1, h.2.1⟩) id)) s k hsi hki with ⟨hq, hB, -⟩ | h | h
+  · exact .inl ⟨hq, hB⟩
+  · exact .inr (.inl ⟨h.1, h.2.1⟩)
+  · exact .inr (.inr h)
 
 end EntryQuiet
 
