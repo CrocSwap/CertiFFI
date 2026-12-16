@@ -4,13 +4,18 @@ name = "CertiFFI"
 version = "0.1.0"
 enableArtifactCache = false
 restoreAllArtifacts = false
-defaultTargets = ["CertiFFI.Generic"]
+defaultTargets = ["CertiFFI.Generic", "CertiFFI.Programs"]
 moreLeanArgs = ["-j1", "-M12288", "-EhasSorry"]
 
 [[require]]
 name = "IsaWitness"
 git = "/home/doug/fleet/repos/IsaWitness"
 rev = "d7e620354be201c1a37b1d58c212d69946cbe301"
+
+[[require]]
+name = "OSWitness"
+git = "/home/doug/fleet/repos/OSWitness"
+rev = "3a05502fac49565db6fba794f0290fe1e4c7849a"
 
 [[lean_lib]]
 name = "CertiFFI.Generic"
