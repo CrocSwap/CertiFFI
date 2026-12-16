@@ -175,7 +175,8 @@ include hCL hS4 hP hClean hDraws in
 frame and own-writes relations, from `card_v1T` with `card_hRes` and `card_hEnv`. Premise: `TrustV`.
 The inventory is `Words.invNoLs64` (the card fetches no LS64 form: `Words.form_noLs64`). Pre-seal
 calls are NOT covered (fresh review HIGH-1). With `Fr`, `Ow := True` the frame and own-writes parts
-are VACUOUS: this instance is not a frame result (reviewer-2); the frame instance comes with F4. -/
+are VACUOUS: this instance is not a frame result (reviewer-2). **NOT CITABLE for any frame claim**
+(burn-3 23:00Z); the claim head is `card_v1C'` (`LessThanBitFrame`, `CardLtbV1F … ⊥ 0`). -/
 theorem card_v1C {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
