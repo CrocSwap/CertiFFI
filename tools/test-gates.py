@@ -135,18 +135,26 @@ if scenario("card"):
     write(d, "CertiFFI/Generic/Card/Defs/CardOk.lean", "module\npublic import IsaWitness.Cycle.Interface.Vocab\n@[expose] public section\n"
           "noncomputable def okDef := @IsaWitness.Std.Cycle.ModelEmulatorOff\n"
           "theorem okProj {s} (h : IsaWitness.Std.Cycle.DataMemoryBacked s) : ∀ va : BitVec 64, "
-          "(IsaWitness.Std.Translate.cfgAt s va).isSome := h.cfg\nend\n")
+          "(IsaWitness.Std.Translate.cfgAt s va).isSome := h.cfg\n"
+          "theorem okUnfold {s} (h : IsaWitness.Std.Cycle.ModelEmulatorOff s) : IsaWitness.Std.Cycle.ModelEmulatorOff s := by\n"
+          "  unfold IsaWitness.Std.Cycle.ModelEmulatorOff at h ⊢; exact h\n"
+          "theorem okCases {s} (h : IsaWitness.Std.Cycle.DataMemoryBacked s) : True := by cases h; trivial\n"
+          "theorem okInj {a b} (h : IsaWitness.Std.DebugOp.changeState a = IsaWitness.Std.DebugOp.changeState b) : a = b := by\n"
+          "  injection h\n"
+          "theorem okDecide : IsaWitness.Std.PacKey.ia ≠ IsaWitness.Std.PacKey.ib := by decide\nend\n")
     write(d, "CertiFFI/Generic/Card/Defs/CardBad.lean", "module\npublic import IsaWitness.Cycle.Proof.S3V2.PartMid\n@[expose] public section\n"
           "theorem citesInternal : True := by have := @IsaWitness.Std.Cycle.Proof.S3V2.s3_partMid; trivial\n"
-          "def usesAux : {n : Nat // True} := ⟨0, by have := @IsaWitness.Std.Cycle.Proof.S3V2.s3_partMid; trivial⟩\nend\n")
+          "def usesAux : {n : Nat // True} := ⟨0, by have := @IsaWitness.Std.Cycle.Proof.S3V2.s3_partMid; trivial⟩\n"
+          "theorem badSimp : IsaWitness.Std.Cycle.Proof.S3V2.prefixRegFn = IsaWitness.Std.Cycle.Proof.S3V2.prefixRegFn := by\n"
+          "  simp [IsaWitness.Std.Cycle.Proof.S3V2.prefixRegFn]\nend\n")
     write(d, "CertiFFI/Programs/S/Function/NotCard.lean", "module\npublic import IsaWitness.Cycle.Interface.Vocab\ndef nc := 1\n")
     if build(d):
         expect_fail("card", d, "C-card", ["NotCard.lean:2: import IsaWitness.Cycle.Interface.Vocab: only CertiFFI.Generic.Card modules may import IsaWitness",
                                           "CardBad.lean:2: import IsaWitness.Cycle.Proof.S3V2.PartMid is not a card interface module",
                                           "citesInternal (CertiFFI.Generic.Card.Defs.CardBad): uses IsaWitness constant IsaWitness.Std.Cycle.Proof.S3V2.s3_partMid",
-                                          "usesAux", "card vocabulary V:"])
+                                          "usesAux", "badSimp", "card vocabulary V:"])
         rc, out = gates(d, "C-card")
-        if "okDef" in out or "okProj" in out:
+        if any(x in out for x in ("okDef", "okProj", "okUnfold", "okCases", "okInj", "okDecide")):
             FAILS.append(f"card/C-card: vocabulary use was refused:\n{out}")
 
 # 2. semantic checks: C-thin, C-split, G-exec, C-generic (semantic), G-ledger

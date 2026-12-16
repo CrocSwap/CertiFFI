@@ -366,7 +366,7 @@ def semantic(root, mods):
     except Exception as e:
         _SEM[key] = ([], f"cannot read the interface lists: {e}")
         return _SEM[key]
-    body += f"\n#phasec_card [{', '.join(cardm)}] [{', '.join(oswm)}]\n"
+    body += f"\n#phasec_card {CARD_VOCAB_DEPTH} [{', '.join(cardm)}] [{', '.join(oswm)}]\n"
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
     with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
         gen = os.path.join(td, "PhasecSemantic.lean")
@@ -512,6 +512,9 @@ def g_exec(root, mods):
 # ---------------------------------------------------------------- C-card (PHASE-C-ARCH §3; replaces C-card0)
 
 ISA_ROOTS = ("IsaWitness", "ArmFull", "ArmCert", "Sail")
+# levels of card-statement bodies in the card vocabulary (burn-3 C-card condition 4). Changing it is a
+# change of this locked file (a relock); a deeper name a card needs is exported by ProgramCardV1.
+CARD_VOCAB_DEPTH = 1
 CARD_LANE = ["CertiFFI", "Generic", "Card"]
 
 
@@ -525,7 +528,9 @@ def c_card(root, mods):
     G2 (semantic, tools/semantic.lean.in #phasec_card): every constant referenced by any CertiFFI
        constant's type or value (aux included) that is defined in IsaWitness is in the card
        vocabulary V (or the OSWitness interface vocabulary O), and if it is a theorem it is
-       exported by a card module or is a projection of a structure in the vocabulary; an OSWitness
+       exported by a card module, a projection of a structure in the vocabulary, or a theorem Lean
+       generates for a vocabulary member (eq_N/eq_def/eq_unfold, injEq, ext_iff, ...); instances
+       join only for Decidable/BEq/Inhabited/Repr/SizeOf-style classes; an OSWitness
        constant likewise against O. So CertiFFI may name the vocabulary its statements need, but
        cites IsaWitness facts only from the card.
     G3: the vocabulary counts and digests equal the hash-locked tools/card-vocab.tsv, so a repin
