@@ -1,0 +1,95 @@
+/-
+phasec semantic checks (lane 4, sve-c; PHASE-C-ARCH §3). Generated into a temporary file by
+tools/gates.py, after `import Lean` and one `import` line per CertiFFI module. It reads only the
+built .olean environment. Each violation prints `SEM <check> BAD <text>`. A completed run prints
+`SEM DONE <locals> <closure>`. A run that does not print it fails every semantic check (fail-closed).
+
+Checks:
+- C-generic (semantic): no constant defined in a CertiFFI.Generic module mentions, in its type or
+  value, a constant defined in a CertiFFI.Programs module.
+- C-thin: a module with an `Interface` path component declares no theorem, no instance and no
+  opaque/axiom (user-named constants; auto-generated internal names belong to their parent def).
+- C-split: a module with a `Defs` or `Interface` component declares no constant whose type is a
+  Prop (a theorem, or a Prop-typed def/instance). A module with a `Proofs` component declares no
+  non-private def, abbrev, opaque, inductive or structure.
+- G-exec: every axiom in the closure of the CertiFFI constants is propext, Classical.choice or
+  Quot.sound. On a violation, every CertiFFI constant that reaches the axiom is named.
+-/
+open Lean Meta Elab Command
+
+def phasecModOf (env : Environment) (n : Name) : Name :=
+  match env.getModuleIdxFor? n with
+  | some i => env.header.moduleNames[i.toNat]!
+  | none => `_local
+
+def phasecHas (m : Name) (c : String) : Bool := m.components.any (· == Name.mkSimple c)
+
+/-- The user-facing constants a module declares: not internal (`_proof_1`, `match_1`, `eq_1`, ...),
+not auxiliary recursors or no-confusion. -/
+def phasecUserConst (env : Environment) (n : Name) : Bool :=
+  !n.isInternal && !isAuxRecursor env n && !isNoConfusion env n
+
+elab "#phasec_semantic" : command => liftTermElabM do
+  let env ← getEnv
+  let std3 : List Name := [``propext, ``Classical.choice, ``Quot.sound]
+  let mut locals : Array (Name × Name) := #[]
+  for i in [0:env.header.moduleNames.size] do
+    let m := env.header.moduleNames[i]!
+    if m.getRoot == `CertiFFI then
+      for n in env.header.moduleData[i]!.constNames do
+        locals := locals.push (n, m)
+  -- per-module checks
+  for (n, m) in locals do
+    let some ci := env.find? n | logInfo m!"SEM C-split BAD {n}: missing from the environment"; continue
+    let isGeneric := m.components.take 2 == [`CertiFFI, `Generic]
+    if isGeneric then
+      let mut cs := ci.type.getUsedConstants
+      if let some v := ci.value? (allowOpaque := true) then cs := cs ++ v.getUsedConstants
+      for c in cs do
+        let cm := phasecModOf env c
+        if cm.components.take 2 == [`CertiFFI, `Programs] then
+          logInfo m!"SEM C-generic BAD {n} ({m}) mentions {c} ({cm})"
+    unless phasecUserConst env n do continue
+    let inst := isInstanceCore env n
+    if phasecHas m "Interface" then
+      match ci with
+      | .thmInfo _ => logInfo m!"SEM C-thin BAD {m}: theorem {n}"
+      | .opaqueInfo _ => logInfo m!"SEM C-thin BAD {m}: opaque {n}"
+      | .axiomInfo _ => logInfo m!"SEM C-thin BAD {m}: axiom {n}"
+      | _ => if inst then logInfo m!"SEM C-thin BAD {m}: instance {n}"
+    if phasecHas m "Defs" || phasecHas m "Interface" then
+      let prf ← try isProp ci.type catch _ => pure true
+      if prf then logInfo m!"SEM C-split BAD {m}: proof-carrying {n}"
+    if phasecHas m "Proofs" && !isPrivateName n then
+      match ci with
+      | .defnInfo _ => logInfo m!"SEM C-split BAD {m}: non-private def {n}"
+      | .opaqueInfo _ => logInfo m!"SEM C-split BAD {m}: non-private opaque {n}"
+      | .inductInfo _ => logInfo m!"SEM C-split BAD {m}: non-private inductive {n}"
+      | _ => pure ()
+  -- G-exec: the axioms of the closure
+  let mut seen : NameHashSet := {}
+  let mut todo : Array Name := locals.map (·.1)
+  let mut bad : NameHashSet := {}
+  while !todo.isEmpty do
+    let n := todo.back!
+    todo := todo.pop
+    if seen.contains n then continue
+    seen := seen.insert n
+    match env.find? n with
+    | none => logInfo m!"SEM G-exec BAD unknown constant {n} in the closure"
+    | some ci =>
+      if ci matches .axiomInfo _ then
+        unless std3.contains n do bad := bad.insert n
+      for c in ci.type.getUsedConstants do
+        unless seen.contains c do todo := todo.push c
+      if let some v := ci.value? (allowOpaque := true) then
+        for c in v.getUsedConstants do
+          unless seen.contains c do todo := todo.push c
+  unless bad.isEmpty do
+    for (n, _) in locals do
+      let ax ← collectAxioms n
+      for a in ax do
+        if bad.contains a then logInfo m!"SEM G-exec BAD {n} uses axiom {a}"
+  logInfo m!"SEM DONE {locals.size} {seen.size}"
+
+#phasec_semantic

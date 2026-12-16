@@ -322,10 +322,101 @@ def c_generic_graph(root, mods):
     return v
 
 
+
+# ---------------------------------------------------------------- semantic checks (one Lean run)
+
+STD3 = ("propext", "Classical.choice", "Quot.sound")
+_SEM = {}
+
+
+def semantic(root, mods):
+    """Run tools/semantic.lean.in once over every built CertiFFI module; return
+    (lines, error or None). Every local module must have its .olean (build first)."""
+    key = root
+    if key in _SEM:
+        return _SEM[key]
+    import shutil, subprocess, tempfile
+    olean = lambda m: os.path.join(root, ".lake", "build", "lib", "lean", *m.split(".")) + ".olean"
+    missing = [m.name for m in mods if not os.path.exists(olean(m.name))]
+    if missing:
+        _SEM[key] = ([], "no .olean for " + ", ".join(missing) + " (build first)")
+        return _SEM[key]
+    with open(os.path.join(root, "tools", "semantic.lean.in"), encoding="utf-8") as f:
+        body = f.read()
+    lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
+    with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
+        gen = os.path.join(td, "PhasecSemantic.lean")
+        with open(gen, "w", encoding="utf-8") as f:
+            f.write("import Lean\n" + "".join(f"import {m.name}\n" for m in mods) + body)
+        try:
+            r = subprocess.run([lake, "env", "lean", gen], cwd=root, capture_output=True, text=True,
+                               timeout=170)
+        except subprocess.TimeoutExpired:
+            _SEM[key] = ([], "semantic run timed out (170 s)")
+            return _SEM[key]
+    out = (r.stdout + r.stderr).splitlines()
+    done = [l for l in out if "SEM DONE" in l]
+    err = None if (r.returncode == 0 and done) else \
+        "semantic run did not complete: " + " | ".join(l for l in out[-3:])
+    _SEM[key] = ([l.split("SEM ", 1)[1] for l in out if "SEM " in l and "SEM DONE" not in l], err)
+    return _SEM[key]
+
+
+def sem_bad(root, mods, check):
+    lines, err = semantic(root, mods)
+    if err:
+        return [err]
+    tag = check + " BAD "
+    return [l[len(tag):] for l in lines if l.startswith(tag)]
+
+
+def c_generic(root, mods):
+    """C-generic: the graph and literal parts (c_generic_graph), then the semantic part: no Generic
+    constant's type or value mentions a constant defined in a Programs module."""
+    return c_generic_graph(root, mods) + sem_bad(root, mods, "C-generic")
+
+
+def program_lane(name):
+    """(program, lane) of a CertiFFI.Programs.<p>.<lane>... module, else None."""
+    p = name.split(".")
+    if p[:2] != [LIB, "Programs"] or len(p) < 4:
+        return None
+    return (p[2], p[3])
+
+
+def c_thin(root, mods):
+    """C-thin. Graph: an import from one Programs lane into ANOTHER (another program, or another lane
+    of the same program) targets a module with an `Interface` component. CertiFFI.Generic.* may be
+    imported from anywhere (sve-v 2026-12-16). Semantic: an Interface module declares no theorem,
+    instance, opaque or axiom."""
+    v = []
+    local = {m.name for m in mods}
+    for m in mods:
+        a = program_lane(m.name)
+        if a is None:
+            continue
+        for ln, imp, _, _ in m.imports:
+            b = program_lane(imp)
+            if imp in local and b is not None and b != a and "Interface" not in imp.split("."):
+                v.append(f"{m.rel}:{ln}: cross-lane import {imp} is not an Interface module")
+    return v + sem_bad(root, mods, "C-thin")
+
+
+def c_split(root, mods):
+    """C-split: a Defs/Interface module declares no proof-carrying (Prop-typed) constant; a Proofs
+    module declares no non-private def, abbrev, opaque, inductive or structure."""
+    return sem_bad(root, mods, "C-split")
+
+
+def g_exec(root, mods):
+    """G-exec (carried): every axiom in the closure of the CertiFFI constants is one of propext,
+    Classical.choice, Quot.sound (sorryAx included in the refusal)."""
+    return sem_bad(root, mods, "G-exec")
+
 # ---------------------------------------------------------------- driver
 
 GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall),
-         ("C-generic", c_generic_graph)]
+         ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("G-exec", g_exec)]
 
 
 def main():
