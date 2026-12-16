@@ -7,7 +7,9 @@ public import CertiFFI.Generic.Card.LessThanBitJoin
 
 At a resume of the card thread after a kernel entry from a body state `p` (`BodyXV`):
 * the resume target `s'` is at EL0 (the contract resume law, `ResumeBase`);
-* its PC and general-purpose registers are `p`s: `ViewKept` keeps the user registers from the
+* its PC, general-purpose registers and `PSTATE.BTYPE` are `p`s (BTYPE: the saved SPSR's
+  bits 11:10 are `p`s BTYPE or zero, `psr_btype`/`entrySpsr_btype`; `p`s is zero, `StartX`):
+  `ViewKept` keeps the user registers from the
   entry state `t`, and the interrupt receipt of the entry (`Exit.card_exit_irq`) saves
   `ELR = p.PC` and keeps every GPR (`entryKept_of_receipt`);
 * `XView` holds at `s'`: the views at `t` are `p`s (`view_of_interrupt`), the code and data image is
@@ -22,6 +24,86 @@ open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.L6
 open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard
 open OSWitness.Standard.V1Join
 namespace CertiFFI.Generic.Card.LessThanBit
+
+open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
+open IsaWitness.Std.Exception
+private theorem factor_ok_ite {ε σ α : Type} (c : Prop) [Decidable c] (a b : α) (s : σ) :
+    (if c then (EStateM.Result.ok a s : EStateM.Result ε σ α) else .ok b s) =
+      .ok (if c then a else b) s := by
+  split <;> rfl
+
+private def btField (x : BitVec 64) := x.extractLsb' 10 2
+
+private theorem btField_update (x : BitVec 64) (i n : Nat) (y : BitVec n)
+    (h : i + n ≤ 10 ∨ 12 ≤ i) :
+    btField (Sail.BitVec.updateSubrange' x i n y) = btField x := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  have small : 10 + j < 64 := by omega
+  simp only [btField, Sail.BitVec.updateSubrange', BitVec.getLsbD_extractLsb', hj,
+    decide_true, Bool.true_and, BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_not,
+    BitVec.getLsbD_shiftLeft, BitVec.getLsbD_setWidth, BitVec.getLsbD_allOnes, small]
+  by_cases he : 10 + j < i
+  · simp [he]
+  · have ho : ¬10 + j - i < n := by omega
+    simp [he, ho, BitVec.getLsbD_of_ge y _ (by omega : n ≤ 10 + j - i)]
+
+private theorem btField_cond (x : BitVec 64) (i n : Nat) (y : BitVec n) (p : Prop) [Decidable p]
+    (h : i + n ≤ 10 ∨ 12 ≤ i) :
+    btField (if p then Sail.BitVec.updateSubrange' x i n y else x) = btField x := by
+  split
+  · exact btField_update x i n y h
+  · rfl
+
+private theorem btField_set (x : BitVec 64) (y : BitVec 2) :
+    btField (Sail.BitVec.updateSubrange' x 10 2 y) = y := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  have he : ¬10 + j < 10 := by omega
+  have small : 10 + j < 64 := by omega
+  simp only [btField, Sail.BitVec.updateSubrange', BitVec.getLsbD_extractLsb', hj,
+    decide_true, Bool.true_and, BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_not,
+    BitVec.getLsbD_shiftLeft, BitVec.getLsbD_setWidth, BitVec.getLsbD_allOnes, small,
+    Nat.add_sub_cancel_left, he]
+  simp [hj, show j < 64 by omega]
+
+private theorem btField_zeros : btField (Zeros (n := 64)) = 0#2 := by decide
+
+/-- The PSR an AArch64 exception entry saves carries `PSTATE.BTYPE` in bits 11:10 when FEAT_BTI is
+implemented, and zero there otherwise. -/
+theorem psr_btype [IsaWitness.ModelIface.ModelFacts.ForArch]
+    [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Facts] (s : State)
+    (hRW : s.regs.PSTATE.nRW = 0#1) (h64 : featureAt s.regs .FEAT_AA64EL0 = true)
+    (psr : BitVec 64) (hp : Query (GetPSRFromPSTATE .AArch64_NonDebugState 64) s psr) :
+    psr.extractLsb' 10 2 =
+      (if featureAt s.regs .FEAT_BTI then s.regs.PSTATE.BTYPE else 0#2) := by
+  have hMode : UsingAArch32 () s = .ok false s :=
+    IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Facts.usingAArch32_run s hRW h64
+  simp [Query, GetPSRFromPSTATE, bind, EStateM.bind, pure, EStateM.pure, PreSail.readReg_apply,
+    hMode, hRW, HavePANExt, HaveMTEExt, HaveGCS, HaveDITExt, HaveUAOExt, HaveFeatNMI,
+    HaveSSBSExt, HaveBTIExt, IsaWitness.Std.sail_ite_apply, factor_ok_ite, ArmFull.assert,
+    PreSail.assert] at hp
+  subst psr
+  simp only [Sail.BitVec.update, Sail.BitVec.updateSubrange]
+  show btField _ = _
+  rcases hb : featureAt s.regs .FEAT_BTI <;>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+  all_goals repeat' first
+    | rw [btField_set]
+    | (rw [btField_cond]; case h => decide)
+    | (rw [btField_update]; case h => decide)
+  all_goals exact btField_zeros
+
+/-- An entry's saved SPSR has BTYPE zero when the PSR it saved does. -/
+theorem entrySpsr_btype (q : EntryQ) (rec : ExceptionRecord) (d : EntryDraws)
+    (h : q.psr.extractLsb' 10 2 = 0#2) : (entrySpsr q rec d).extractLsb' 10 2 = 0#2 := by
+  show btField _ = _
+  simp only [entrySpsr, Sail.BitVec.updateSubrange]
+  split
+  · rw [btField_set]
+  · split
+    · rw [btField_update _ _ _ _ (by decide)]; exact h
+    · exact h
 
 open OSWitness.Linux (linuxOS)
 open IsaWitness.Std.Translate (el0ReadByte? el0FetchPA?)
@@ -102,6 +184,7 @@ theorem hRes_user {vvar vdso : VA}
     (hS : s'.regs.PSTATE.EL = 0#2 →
       CardEntryS base g0.x0 g0.x1 s' ∧ ResidentX base g0.x0 g0.x1 s') :
     s'.regs.PSTATE.EL = 0#2 ∧ s'.regs._PC = p.regs._PC ∧ s'.regs.gpr = p.regs.gpr ∧
+      s'.regs.PSTATE.BTYPE = p.regs.PSTATE.BTYPE ∧
       XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 s' := by
   have hel' : s'.regs.PSTATE.EL = 0#2 :=
     (OSWitness.Linux.linuxOS_resumeShape vvar vdso fa _ _ _
@@ -118,7 +201,8 @@ theorem hRes_user {vvar vdso : VA}
     (Or.inl htge) hc hel
   have hlow : t.regs.PSTATE.EL ≠ 3#2 := (irq_of_bodyV I hI inv hS4 a0 a1 a2 a3 b0 b1 b2 b3 base g0
     p t ⟨hBody, hreg, htge, hirq⟩ ⟨hc, hel0, hel⟩).1
-  obtain ⟨-, c0, acc, H, -⟩ := hInv
+  obtain ⟨-, c0, acc, H, -, -, -, -, -, -, hSX⟩ := hInv
+  have hbt0 : p.regs.PSTATE.BTYPE = 0#2 := hSX.2.2.2.2.2.2.2.2
   have ho : featureAt (seeReset p).regs .FEAT_RME = false := by
     rcases H.tr with ⟨hs⟩ | ⟨_, _, hs⟩ <;>
       exact IsaWitness.Std.Leak.AtEL.Irq.rmeOff_of_cfgAt hs.cfg
@@ -135,7 +219,13 @@ theorem hRes_user {vvar vdso : VA}
       fun i hi => ⟨(hDs' i hi).2, hCE.leafB i hi (by rw [(hDs' i hi).2]; rfl)⟩,
       hpa, hpb, hCE.walks, hbase⟩
   -- registers
-  obtain ⟨q, d, -, hr, -, -, -, -, hfp, -, -⟩ := hrec
+  obtain ⟨q, d, hRd, hr, hsp, -, -, -, hfp, -, -⟩ := hrec
+  have hqbt : q.psr.extractLsb' 10 2 = 0#2 := by
+    rw [psr_btype (seeReset p) H.ready.aarch64 H.ready.aa64el0 q.psr hRd.1]
+    have : (seeReset p).regs.PSTATE.BTYPE = 0#2 := hbt0
+    split <;> simp [this]
+  have hspT : spsrAt t.regs = entrySpsr q rec d := by
+    rcases hel3 with rfl | rfl | rfl <;> simp [spsrAt, hElT] <;> exact hsp
   have hpcT : elrAt t.regs = (seeReset p).regs._PC := by
     rcases hel3 with rfl | rfl | rfl <;> simp [elrAt, hElT] <;> exact hr
   have hne : t.regs.PSTATE.EL ≠ 0#2 := hel
@@ -147,7 +237,9 @@ theorem hRes_user {vvar vdso : VA}
   have egp := congrArg (fun r => r.gpr) hR
   simp only [userSide, userRegs, projRegs, hel', hne, beq_self_eq_true, ↓reduceIte,
     beq_iff_eq] at epc egp
-  refine ⟨hel', ?_, ?_, hXs⟩
+  have ebt := congrArg (fun r => r.btype) hR
+  simp only [userSide, userRegs, hel', hne, beq_self_eq_true, ↓reduceIte, beq_iff_eq] at ebt
+  refine ⟨hel', ?_, ?_, ?_, hXs⟩
   · rw [epc, hpcT]; rfl
   · have h1 : s'.regs.gpr = t.regs.gpr := by
       first
@@ -156,5 +248,6 @@ theorem hRes_user {vvar vdso : VA}
         | (funext i; exact congrFun egp i)
     rw [h1, hgp]
     rfl
+  · rw [ebt, hspT, entrySpsr_btype q rec d hqbt, hbt0]
 
 end CertiFFI.Generic.Card.LessThanBit

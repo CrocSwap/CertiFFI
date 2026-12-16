@@ -86,22 +86,13 @@ include hCL hS4 hP hClean hDraws in
 Linux deployment there is a v1 sequential view (`TrustV`'s; a `SeqViewV1` view) in which, at every
 card entry (an EL0 view state whose user side, the run's, satisfies `CardEntryU`, with the card's
 bytes in `F`), the line holds (`LinuxQuiet ∧ BodyXV`) or has returned or left EL0 at every boundary
-of the card window reached before the first block and the first stop. Premise: `TrustV`.
-TEMPORARY input `hBT` (tworun, the `BTYPE` half of `hRes_user`: `SPSR[11:10]` at the entry). -/
+of the card window reached before the first block and the first stop. Premise: `TrustV`. The
+inventory is `Words.invNoLs64` (the card fetches no LS64 form: `Words.form_noLs64`). -/
 theorem card_v1C {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
     {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
-    (hfull : inv = IsaWitness.Release.Export.L6Retry.fullInventory)
-    (hBT : ∀ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) k p t s' k',
-      BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
-        base g0 p → EntryStep real p t →
-      (linuxOS vvar vdso fa).Event p t k (tidOf main) (.resume s' (tidOf main) k') →
-      ViewKept (linuxOS vvar vdso fa) F k (userSide t) k' (userSide s') →
-      (∀ va, InFc base g0.x0 g0.x1 va → F va) →
-      (s'.regs.PSTATE.EL = 0#2 → CardEntryS base g0.x0 g0.x1 s' ∧
-        ResidentX base g0.x0 g0.x1 s') →
-      s'.regs.PSTATE.BTYPE = p.regs.PSTATE.BTYPE)
+    (hfull : inv = Words.invNoLs64)
     (hTV : TrustV vvar vdso fa real D tidOf main F base lb img)
     (x : RealRun) (hx' : D.Executes x) :
     ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
@@ -127,10 +118,7 @@ theorem card_v1C {vvar vdso : VA}
   card_v1T I hI inv hCL hS4 hP hClean hDraws base lb img hfull
     (card_hRes I hI inv base
       (fun a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR =>
-        have h := hRes_user I hI inv hS4 base a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv
-          hFc hR
-        ⟨h.1, h.2.1, h.2.2.1, hBT a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR,
-          h.2.2.2⟩)
+        hRes_user I hI inv hS4 base a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR)
       (card_hInvK I hI inv hCL hS4 hP hClean hDraws base hfull))
     (card_hEnv I hI inv hCL hS4 hP hClean hDraws base hfull) hTV x hx'
 
