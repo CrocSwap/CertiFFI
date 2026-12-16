@@ -56,7 +56,7 @@ OPEN (not claimed, D1772.2): hypotheses of `card`:
   other branch as a kernel AsyncEvent).
 * `hout`: the return address is outside the body (RetOutside).
 * Release context: hCL, hS4, hP, hClean, hDraws and the Facts instances (`hpure` is discharged
-  by `Draws.Rules.pure_AccessDescriptor`, reviewer-2 LOW-1).
+  by `DrawsPure.pure_AccessDescriptor`, reviewer-2 LOW-1).
 * Carries before the first claim (burn-3, cd62cc1 review):
   1. Universal conclusion (DONE, `card_safe`): `card` gives SOME returning run with X0 = flow;
      `card_safe` gives EVERY run: any `RunIn (UserCycle real inv) (InLine base 35) n s t` (each
