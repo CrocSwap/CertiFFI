@@ -165,15 +165,20 @@ if scenario("carddefs"):
     write(d, "tools/card-interface.tsv", "module\tkind\tnote\n"
           "IsaWitness.Cycle.Interface.Vocab\tcard\ttest card module\n"
           "IsaWitness.Cycle.Interface.Outcome\tdefs\tclean definition-only module\n"
-          "IsaWitness.Forms.LogicalShift.Data\tdefs\tdefinition module holding theorems\n")
+          "IsaWitness.Forms.LogicalShift.Data\tdefs\tdefinition module holding theorems\n"
+          "IsaWitness.Forms.Common.Data0\tdefs\tdefinition module holding theorems\n")
     write(d, "CertiFFI/Generic/Card/Defs/DefsUse.lean", "module\npublic import IsaWitness.Cycle.Interface.Outcome\n"
-          "public import IsaWitness.Forms.LogicalShift.Data\n@[expose] public section\n"
+          "public import IsaWitness.Forms.LogicalShift.Data\npublic import IsaWitness.Forms.Common.Data0\n"
+          "@[expose] public section\n"
           "noncomputable def okOutcome := @IsaWitness.Std.Cycle.CycleOutcome\n"
-          "theorem citesDefsThm : True := by have := @IsaWitness.Forms.Impl.Forms.LogicalShift.frames; trivial\nend\n")
+          "theorem citesDefsThm : True := by have := @IsaWitness.Forms.Impl.Forms.LogicalShift.frames; trivial\n"
+          "theorem citesData0 : True := by have := @IsaWitness.Forms.Impl.agree_SP_EL0; trivial\nend\n")
     if build(d):
         expect_fail("carddefs", d, "C-card", [
             "IsaWitness.Forms.LogicalShift.Data: declares theorem IsaWitness.Forms.Impl.Forms.LogicalShift.frames",
-            "citesDefsThm (CertiFFI.Generic.Card.Defs.DefsUse): cites IsaWitness theorem IsaWitness.Forms.Impl.Forms.LogicalShift.frames"])
+            "citesDefsThm (CertiFFI.Generic.Card.Defs.DefsUse): cites IsaWitness theorem IsaWitness.Forms.Impl.Forms.LogicalShift.frames",
+            "citesData0 (CertiFFI.Generic.Card.Defs.DefsUse): cites IsaWitness theorem IsaWitness.Forms.Impl.agree_SP_EL0",
+            "IsaWitness.Forms.Common.Data0: declares theorem IsaWitness.Forms.Impl.agree_SP_EL0"])
         rc, out = gates(d, "C-card")
         if "okOutcome" in out or "Cycle.Interface.Outcome: declares" in out:
             FAILS.append(f"carddefs/C-card: the clean definition-only module or its vocabulary was refused:\n{out}")

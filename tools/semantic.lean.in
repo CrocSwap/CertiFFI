@@ -446,7 +446,13 @@ syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" 
     let own := env.header.moduleData[i]!.constNames
     let S : NameSet := own.foldl (·.insert ·) {}
     for n in own do
-      let some (.thmInfo _) := env.find? n | continue
+      let some ci := env.find? n | continue
+      if phasecUserConst env n then
+        if ci matches .axiomInfo _ then
+          logInfo m!"SEM C-card BAD {m}: declares axiom {n} (a definition-only card interface module)"
+        if ci matches .opaqueInfo _ then
+          logInfo m!"SEM C-card BAD {m}: declares opaque {n} (a definition-only card interface module)"
+      unless ci matches .thmInfo _ do continue
       -- generated: a lemma of a constant of this module, or an equation lemma that Lean's
       -- generator names for its parent (a def of another module whose equations were realized here)
       if phasecUserConst env n && !(← phasecDerivedThmM S n) && !(phasecMatchEqn env n) &&
