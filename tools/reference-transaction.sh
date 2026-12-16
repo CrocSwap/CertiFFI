@@ -13,8 +13,9 @@
 #     worktree, --build-log, --build-wall. Any check failing refuses the land.
 #  -. No symlink under .lake/packages/<p> resolves outside <p>, and no file under a .lake/build of <p>
 #     is hard-linked (sve-v r4/r5, rule 6): the package oleans must be the package's own plain files,
-#     not links into a worktree that moves or an inode shared with another tree. Each git package's
-#     .lake/build/built-rev (written by the integrator's package builder) equals its manifest rev.
+#     not links into a worktree that moves or an inode shared with another tree. Every git package
+#     must be linked to its registered sealed store (below; burn-3 post-land): a package with its own
+#     .lake is refused, whatever stamp it carries.
 #     Shared store (Doug D1748): <p>/.lake and <p>/model/.lake may instead be symlinks into the sealed
 #     store P of the registry row (<p>, rev); the registry path and sha256 come from the integrator pin
 #     $GIT_COMMON_DIR/phasec-pkgreg.sha256. WHAT IS HASHED PER LAND (burn-3 S2): the trace files
@@ -85,7 +86,7 @@ def registry():
             out.append(f"store registry or its pin unreadable ({e})")
     return rows
 manifest = {q["name"]: q for q in json.load(open(os.path.join(w, "lake-manifest.json")))["packages"]}
-sym, hard, used = [], [], {}
+sym, hard, used, linked = [], [], {}, set()
 def walk(d, top, inbuild, pname):
     for e in os.scandir(d):
         if e.is_symlink():
@@ -95,7 +96,7 @@ def walk(d, top, inbuild, pname):
             q = manifest.get(pname, {})
             row = registry().get((pname, q.get("rev"))) if rel in SHARED else None
             if row is not None and r == os.path.join(os.path.realpath(row[2]), rel):
-                used[(pname, q["rev"])] = row; continue
+                used[(pname, q["rev"])] = row; linked.add((pname, rel)); continue
             sym.append(f"{os.path.relpath(e.path, w)} -> {r}")
         elif e.is_dir(follow_symlinks=False):
             walk(e.path, top, inbuild or (e.name == "build" and os.path.basename(d) == ".lake"), pname)
@@ -142,15 +143,19 @@ for (name, rev), (_, _, P, tsha, asha, seal) in sorted(used.items()):
                 elif x in fns and st.st_nlink > 1: hl += 1
     bad += [f"{k} {v}" for k, v in (("writable", wr), ("changed-after-seal", late), ("hard-linked", hl), ("escaping-links", esc)) if v]
     if bad: out.append(f"shared store {P} ({name} {rev[:12]}): " + ", ".join(bad))
-stamp = []
+# burn-3 post-land (REQUIRED): every git package of the manifest is linked to its registered sealed
+# store; a package with its own .lake (built locally or copied, even with a hand-written built-rev)
+# is self-attested and refused. The store row also carries the stamp check (rule 4).
+# burn-3 R2: the link is required per sub-path. <p>/.lake itself must be the store link (a real, self-built
+# .lake beside a linked model/.lake is refused), and <p>/model/.lake too wherever the checkout has a model/
+# (where lake would build the model; an OSWitness checkout has none).
+unlinked = []
 for n, q in manifest.items():
     if q.get("type") != "git": continue
-    f = os.path.join(base, n, ".lake", "build", "built-rev")
-    try: got = open(f).read().strip()
-    except OSError: got = "(missing)"
-    r = q["rev"]
-    if got != r: stamp.append(f"{n}: built-rev {got}, manifest {r}")
-if stamp: out.append("package build stamp mismatch: " + ", ".join(stamp))
+    need = [".lake"] + (["model/.lake"] if os.path.isdir(os.path.join(base, n, "model")) else [])
+    miss = [r for r in need if (n, r) not in linked]
+    if miss: unlinked.append(n + " (" + " and ".join(miss) + ")")
+if unlinked: out.append("package not linked to a registered sealed store: " + ", ".join(sorted(unlinked)))
 if sym: out.append(f"{len(sym)} package symlinks resolve outside their package (not a registered shared store), e.g. {sym[0]}")
 if hard: out.append(f"{len(hard)} hard-linked files under a package .lake/build, e.g. {hard[0]}")
 print("; ".join(out))

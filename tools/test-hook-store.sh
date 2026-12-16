@@ -31,9 +31,18 @@ chmod u+w $P/.lake/build/lib; ln $P/.lake/build/lib/A.olean $P/.lake/build/lib/B
 restore; chmod u+w $P/.lake/build/lib; ln -s /etc/hostname $P/.lake/build/lib/esc; chmod a-w $P/.lake/build/lib; seal_now; run "escaping inner link (resealed)"
 restore; (cd $P && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m move); seal_now; run "store HEAD moved off the registered rev"
 restore; seal_now; echo "{" > $T/w/lake-manifest.json; run "checker crash (bad manifest)"; mf $rev; run "back to ok"
-# a store without model/.lake (a package with no model, e.g. OSWitness): the consumer links only .lake
-restore; chmod -R u+w $P/model; rm -rf $P/model/.lake; chmod -R a-w $P/model; rm $C/model/.lake; seal_now; run "store with no model/.lake, consumer links only .lake (ok)"
+# a package with no model (e.g. OSWitness: no model/ in the checkout): the consumer links only .lake
+restore; chmod -R u+w $P/model; rm -rf $P/model/.lake; chmod -R a-w $P/model; rm $C/model/.lake; rmdir $C/model; seal_now; run "store with no model/.lake, checkout without model/, links only .lake (ok)"
+mkdir $C/model; run "same, but the checkout has a model/ (lake would build it locally, unsealed): refused"
 restore; seal_now; ln -s $P/model/.lake $C/model/.lake; run "back to ok (both links)"
+# burn-3 R2: a real self-built .lake with a hand stamp, only model/.lake linked to the store: refused
+rm -rf $T/w3; mkdir -p $T/w3/.lake/packages/X/.lake/build $T/w3/.lake/packages/X/model; cp $T/w/lake-manifest.json $T/w3/
+echo $rev > $T/w3/.lake/packages/X/.lake/build/built-rev; ln -s $(readlink -f $T/w/.lake/packages/X/model/.lake) $T/w3/.lake/packages/X/model/.lake
+echo "real .lake + only model/.lake linked: [$(pkg_links $T/w3 $T/common)]"
+# the store has model/.lake but the consumer links only .lake: refused
+rm -rf $T/w4; mkdir -p $T/w4/.lake/packages/X/model; cp $T/w/lake-manifest.json $T/w4/
+ln -s $(readlink -f $T/w/.lake/packages/X/.lake) $T/w4/.lake/packages/X/.lake
+echo "checkout has model/, links only .lake: [$(pkg_links $T/w4 $T/common)]"
 # a second sealed store P2 at another rev, registered: linking to it while the manifest names $rev refuses
 P2=$T/store/P2; git clone -q $P $P2 && cd $P2 && echo s2 > src && git -c user.name=t -c user.email=t@t commit -qam s2; rev2=$(git rev-parse HEAD)
 mkdir -p .lake/build model/.lake/build; echo $rev2 > .lake/build/built-rev; : > $P2.traces.sha256; : > $P2.all.sha256; chmod -R a-w .lake model/.lake; seal2=$(date +%s.%N)
@@ -42,5 +51,8 @@ echo "$(sha256sum < $T/reg.tsv | cut -d" " -f1) $T/reg.tsv" > $T/common/phasec-p
 rm $C/.lake $C/model/.lake; ln -s $P2/.lake $C/.lake; ln -s $P2/model/.lake $C/model/.lake; run "link to another rev's registered store"
 mf $rev2; run "same links, manifest at rev2 (ok)"
 chmod u+w $P2/.lake/build/built-rev; echo $rev > $P2/.lake/build/built-rev; chmod a-w $P2/.lake/build/built-rev; run "stale stamp in store"
+# a package with its own .lake and a correct hand-written built-rev (self-attested): refused
+mkdir -p $T/w2/.lake/packages/X/.lake/build; printf "{\"packages\":[{\"name\":\"X\",\"type\":\"git\",\"rev\":\"$rev\"}]}" > $T/w2/lake-manifest.json
+echo $rev > $T/w2/.lake/packages/X/.lake/build/built-rev; echo "hand-stamped local package: [$(pkg_links $T/w2 $T/common)]"
 cp $T/reg.tsv $T/reg2.tsv; echo "junk" >> $T/reg.tsv; run "registry edited"
 cd $L; chmod -R u+w $T; rm -rf $T
