@@ -43,47 +43,107 @@ for p in json.load(open(os.path.join(w, "lake-manifest.json")))["packages"]:
        or g("rev-parse", "HEAD") != p["rev"] or g("status", "--porcelain"): sys.exit(1)
 ' "$1"
 }
-pkg_links() {  # $1 = worktree: package files that are not the package's own (sve-v r4, r5):
-  # a symlink anywhere under .lake/packages/<p> resolving outside <p>, or a hard-linked file
-  # (st_nlink > 1) under any .lake/build directory of <p> (rule 6: no linked olean farms)
+pkg_links() {  # $1 = worktree, $2 = git common dir: package files that are not the package's own
+  # (sve-v r4/r5, rule 6; shared store: sve-v + sve-c, Doug D-?). Prints the violations; empty = ok.
   python3 -I -c '
-import os, sys
-w = sys.argv[1]
+import hashlib, json, os, subprocess, sys
+w, common = sys.argv[1], sys.argv[2]
 base = os.path.join(w, ".lake", "packages")
-sym, hard = [], []
-def walk(d, top, inbuild):
+# the integrator pin (boss approval) names the registry and its sha256: "<sha256> <path>";
+# registry rows: name, rev, store path P, sha256(P.traces.sha256), sha256(P.all.sha256), seal epoch
+REGPIN = os.path.join(common, "phasec-pkgreg.sha256")
+SHARED = (".lake", "model/.lake")                             # the only links allowed to leave <p>
+out = []
+def sha(f):
+    h = hashlib.sha256()
+    with open(f, "rb") as fh:
+        for blk in iter(lambda: fh.read(1 << 20), b""): h.update(blk)
+    return h.hexdigest()
+rows = None
+def registry():
+    global rows
+    if rows is None:
+        rows = {}
+        try:
+            pin, REG = open(REGPIN).read().split()[:2]
+            if sha(REG) != pin:
+                out.append(f"store registry {REG} differs from the pin {REGPIN}"); return rows
+            for l in open(REG).read().splitlines()[1:]:
+                r = l.split("\t")
+                if len(r) != 6: out.append(f"store registry: bad row {r}"); continue
+                rows[(r[0], r[1])] = r
+        except OSError as e:
+            out.append(f"store registry or its pin unreadable ({e})")
+    return rows
+manifest = {q["name"]: q for q in json.load(open(os.path.join(w, "lake-manifest.json")))["packages"]}
+sym, hard, used = [], [], {}
+def walk(d, top, inbuild, pname):
     for e in os.scandir(d):
         if e.is_symlink():
             r = os.path.realpath(e.path)
-            if r != top and not r.startswith(top + os.sep):
-                sym.append(f"{os.path.relpath(e.path, w)} -> {r}")
+            if r == top or r.startswith(top + os.sep): continue
+            rel = os.path.relpath(e.path, top)
+            q = manifest.get(pname, {})
+            row = registry().get((pname, q.get("rev"))) if rel in SHARED else None
+            if row is not None and r == os.path.join(os.path.realpath(row[2]), rel):
+                used[(pname, q["rev"])] = row; continue
+            sym.append(f"{os.path.relpath(e.path, w)} -> {r}")
         elif e.is_dir(follow_symlinks=False):
-            walk(e.path, top, inbuild or (e.name == "build" and os.path.basename(d) == ".lake"))
+            walk(e.path, top, inbuild or (e.name == "build" and os.path.basename(d) == ".lake"), pname)
         elif inbuild and e.stat(follow_symlinks=False).st_nlink > 1:
             hard.append(os.path.relpath(e.path, w))
 for n in sorted(os.listdir(base)) if os.path.isdir(base) else []:
     p = os.path.join(base, n)
     if os.path.isdir(p) and not os.path.islink(p):
-        walk(p, os.path.realpath(p), False)
+        walk(p, os.path.realpath(p), False, n)
     elif os.path.islink(p):
         sym.append(f"{os.path.relpath(p, w)} -> {os.path.realpath(p)}")
-# burn-3: provenance stamp. The builder of an immutable package writes <p>/.lake/build/built-rev
-# containing the rev it built; it must equal the manifest rev of <p>.
-import json
+# a shared store P: rules 3-7
+for (name, rev), (_, _, P, tsha, asha, seal) in sorted(used.items()):
+    P = os.path.realpath(P); bad = []
+    head = subprocess.run(["git", "-C", P, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    if head != rev: bad.append(f"HEAD {head or None}")
+    try: stamp = open(os.path.join(P, ".lake", "build", "built-rev")).read().strip()
+    except OSError: stamp = None
+    if stamp != rev: bad.append(f"built-rev {stamp}")
+    try:
+        if sha(P + ".all.sha256") != asha: bad.append("all-files manifest hash")
+        tm = P + ".traces.sha256"
+        if sha(tm) != tsha: bad.append("traces manifest hash")
+        else:
+            for l in open(tm).read().splitlines():
+                h, f = l.split("  ", 1)
+                if sha(os.path.join(P, f)) != h: bad.append(f"trace {f}"); break
+    except (OSError, ValueError) as e: bad.append(f"manifest unreadable ({e})")
+    wr = late = hl = esc = 0
+    for sub in SHARED:
+        top = os.path.join(P, sub)
+        if not os.path.isdir(top): bad.append(f"no {sub}"); continue
+        for dp, dns, fns in os.walk(top):
+            for x in dns + fns + [""] * (dp == top):
+                f = os.path.join(dp, x) if x else dp
+                st = os.lstat(f)
+                if st.st_mode & 0o222 and not os.path.islink(f): wr += 1   # the mode of a symlink is always 777
+                if st.st_ctime > float(seal): late += 1
+                if os.path.islink(f):
+                    r = os.path.realpath(f)
+                    if not r.startswith(os.path.realpath(top) + os.sep): esc += 1
+                elif x in fns and st.st_nlink > 1: hl += 1
+    bad += [f"{k} {v}" for k, v in (("writable", wr), ("changed-after-seal", late), ("hard-linked", hl), ("escaping-links", esc)) if v]
+    if bad: out.append(f"shared store {P} ({name} {rev[:12]}): " + ", ".join(bad))
 stamp = []
-for q in json.load(open(os.path.join(w, "lake-manifest.json")))["packages"]:
+for n, q in manifest.items():
     if q.get("type") != "git": continue
-    f = os.path.join(base, q["name"], ".lake", "build", "built-rev")
+    f = os.path.join(base, n, ".lake", "build", "built-rev")
     try: got = open(f).read().strip()
     except OSError: got = "(missing)"
-    n, r = q["name"], q["rev"]
+    r = q["rev"]
     if got != r: stamp.append(f"{n}: built-rev {got}, manifest {r}")
-out = []
 if stamp: out.append("package build stamp mismatch: " + ", ".join(stamp))
-if sym: out.append(f"{len(sym)} package symlinks resolve outside their package, e.g. {sym[0]}")
+if sym: out.append(f"{len(sym)} package symlinks resolve outside their package (not a registered shared store), e.g. {sym[0]}")
 if hard: out.append(f"{len(hard)} hard-linked files under a package .lake/build, e.g. {hard[0]}")
 print("; ".join(out))
-' "$1" || echo "package check crashed (refusing)"
+' "$1" "$2" || echo "package check crashed (refusing)"
 }
 lock_rows_ok() {  # $1 = commit: print what differs from the rows of $1:tools/lock.tsv (burn-3 F1b)
   python3 -I -c '
@@ -146,7 +206,7 @@ while read -r old new ref; do
   fi
   # sve-v r4: package build outputs must be the package's own files; a symlink into another
   # checkout (e.g. a land worktree that moves with every land) breaks the pinned provenance
-  links=$(pkg_links "$w")
+  links=$(pkg_links "$w" "$common")
   if [ -n "$links" ]; then
     say "master -> $new REFUSED: $links"; rc=1; continue
   fi
