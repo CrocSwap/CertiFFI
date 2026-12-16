@@ -1,0 +1,10 @@
+# D-NOPERF machine-wide additions (GB10 2026-12-16T16:15:39Z)
+nmi_watchdog=0 watchdog=1 (CONFIG_HARDLOCKUP_DETECTOR_PERF=y; nmi_watchdog=0, so no kernel-owned pmuv3 event)
+perf_user_access=0 perf_event_paranoid=4
+PMU interrupt lines (sum over CPUs) at t0 and t0+5s:
+arm_spe_pmu 0
+arm-pmu 8
+arm_spe_pmu 0
+arm-pmu 8
+pgrep perf: []
+lsmod arm_spe_pmu: arm_spe_pmu            28672  0
