@@ -84,16 +84,18 @@ open OSWitness.Linux (linuxOS) in
 include hCL hS4 hP hClean hDraws in
 /-- **The lessThanBit card, citable form** (`card_v1T`'s conclusion). For every execution of the v1
 Linux deployment there is a v1 sequential view (`TrustV`'s; a `SeqViewV1` view) in which, at every
-card entry (an EL0 view state whose user side, the run's, satisfies `CardEntryU`, with the card's
-bytes in `F`), the line holds (`LinuxQuiet ∧ BodyXV`) or has returned or left EL0 at every boundary
-of the card window reached before the first block and the first stop. Premise: `TrustV`. The
-inventory is `Words.invNoLs64` (the card fetches no LS64 form: `Words.form_noLs64`). -/
+POST-SEAL card entry (an EL0 view state whose user side, the run's, satisfies `CardEntryU` and
+`Sealed`, with the card's bytes in `F`), the line holds (`LinuxQuiet ∧ BodyXV`) or has returned or
+left EL0 at every boundary of the card window reached before the first block and the first stop.
+Premise: `TrustV`. The inventory is `Words.invNoLs64` (the card fetches no LS64 form:
+`Words.form_noLs64`). Pre-seal calls are NOT covered (fresh review HIGH-1). -/
 theorem card_v1C {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
     {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64)
-    (hTV : TrustV vvar vdso fa real D tidOf main F base lb img)
+    (sealVA : BitVec 64) (sealVal : BitVec 8)
+    (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealVA sealVal)
     (x : RealRun) (hx' : D.Executes x) :
     ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
       LaunchK (linuxOS vvar vdso fa) tidOf main x k0 ∧
@@ -102,6 +104,7 @@ theorem card_v1C {vvar vdso : VA}
       ∀ (i0 : Nat) (s0 : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
         prevState x main ys i0 = some s0 → s0.regs.PSTATE.EL = 0#2 →
         CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s0) →
+        Sealed sealVA sealVal (userSide s0) →
         (∀ va, InFc base pa pb va → F va) →
       ∀ i, InWindow x main ys i0 ret i → i ≤ ys.length →
         (∀ j, i0 ≤ j → j < i →
@@ -120,6 +123,6 @@ theorem card_v1C {vvar vdso : VA}
       (fun a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR =>
         hRes_user I hI inv hS4 base a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR)
       (card_hInvK I hI inv hCL hS4 hP hClean hDraws base hfull))
-    (card_hEnv I hI inv hCL hS4 hP hClean hDraws base hfull) hTV x hx'
+    (card_hEnv I hI inv hCL hS4 hP hClean hDraws base hfull) sealVA sealVal hTV x hx'
 
 end CertiFFI.Generic.Card.LessThanBit
