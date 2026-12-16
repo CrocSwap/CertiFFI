@@ -29,6 +29,8 @@ IsaWitness.Release.Export.SvebBtypeEnd	card	next_btype, next_btypeNext, hti_of_s
 IsaWitness.Release.Export.SvebCanon	card	canon_eq_full (sve-byte; no unfold in phasec)
 IsaWitness.Release.Export.UserMidThisInstr	card	userMid_thisInstr: __ThisInstr = opcode after userMid (sve-c)
 IsaWitness.Forms.Kit.Draws.Rules	card	pure_AccessDescriptor etc.: purity of model generators (rfl); cited by Progress/Body (burn-3: flagged, Forms.Kit row)
+IsaWitness.Release.Export.AbiBytes	card	ABI byte views for the card entry image (surge EntryImage)
+IsaWitness.Release.Export.CardExitHcr	card	E1 exit adapter facts: el_ne0_interrupt_hcr route (surge Exit)
 IsaWitness.Cycle.Interface.Outcome	defs	CycleExc, CycleOutcome (statement vocabulary of UserCycle/InstrCycle; boss C-card (A))
 IsaWitness.Forms.LogicalShift.Data	defs	AND/ORR/BIC/ORN form data (boss C-card (A))
 IsaWitness.Forms.LogicalShift.Table0	defs	AND/ORR/BIC/ORN form table (boss C-card (A))
