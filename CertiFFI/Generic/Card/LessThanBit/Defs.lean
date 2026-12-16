@@ -410,4 +410,27 @@ def Ready (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (u : State) : Prop :=
 def Inv (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : Nat) (s : State) : Prop :=
   track s.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 k ∧ Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 k (seeReset s)
 
+/-! ## Join statement material (moved from LessThanBitJoin, l6-prove; definitions only) -/
+
+/-- The host configuration at a body state (burn-3/reviewer-2 shape (b): in J, not a ∀ over
+model states): the EL0 regime is EL2&0 and `HCR_EL2.TGE = 1` (D-VHE), and physical IRQs are not
+routed to EL3 (`SCR_EL3.IRQ = 0`; the firmware NS-IRQ-routing item). -/
+def HostCfg (s : State) : Prop :=
+  Translate.runVal (ArmFull.Functions.TranslationRegime ArmFull.Functions.EL0) s =
+      some .Regime_EL20 ∧
+    ArmFull.Functions._get_HCR_EL2_Type_TGE (ArmFull.Register.HCR_EL2.get s.regs) = 1#1 ∧
+    ArmFull.Functions._get_SCR_EL3_Type_IRQ (ArmFull.Register.SCR_EL3.get s.regs) = 0#1
+
+/-- The body with a kept predicate `X` (the join's code/data image, burn-3 F2): at a body word,
+`Inv` and `X`. -/
+def BodyX (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0 : Rs)
+    (s : State) : Prop :=
+  ∃ k, k < 35 ∧ s.regs._PC = base + BitVec.ofNat 64 (4 * k) ∧
+      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧ X s
+
+/-- The join's invariant: `BodyX` and the host configuration at the cycle start. -/
+def BodyXV (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0 : Rs)
+    (s : State) : Prop :=
+  BodyX I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s ∧ HostCfg (seeReset s)
+
 end CertiFFI.Generic.Card.LessThanBit
