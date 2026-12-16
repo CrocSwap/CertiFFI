@@ -10,6 +10,27 @@ open IsaWitness.Release.Export.SvebM1b
 set_option autoImplicit false
 set_option linter.unusedSectionVars false
 
+namespace CertiFFI.Generic.Card.LessThanBit
+
+/-! Facts about the register-level run (`Defs`). -/
+
+theorem result (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) : (run a0 a1 a2 a3 b0 b1 b2 b3 g0 35).x0 = flow a0 a1 a2 a3 b0 b1 b2 b3 := rfl
+
+theorem step_x30 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (g : Rs) : (step a0 a1 a2 a3 b0 b1 b2 b3 k g).x30 = g.x30 := by
+  unfold step; split <;> rfl
+
+theorem run_x30 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) : ∀ k, (run a0 a1 a2 a3 b0 b1 b2 b3 g0 k).x30 = g0.x30
+  | 0 => rfl
+  | k + 1 => by simp only [run, step_x30]; exact run_x30 a0 a1 a2 a3 b0 b1 b2 b3 g0 k
+
+theorem step34 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g : Rs) : step a0 a1 a2 a3 b0 b1 b2 b3 34 g = g := rfl
+
+theorem pc_next (base pc : BitVec 64) (k : Nat) (h : pc = base + BitVec.ofNat 64 (4 * k)) :
+    pc + 4#64 = base + BitVec.ofNat 64 (4 * (k + 1)) := by
+  subst h; rw [BitVec.add_assoc]; congr 1; apply BitVec.eq_of_toNat_eq; simp; omega
+
+end CertiFFI.Generic.Card.LessThanBit
+
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
   [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
