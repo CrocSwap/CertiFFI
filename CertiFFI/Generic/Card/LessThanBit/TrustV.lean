@@ -28,10 +28,14 @@ card's entry states. Definitions only; a `deployment-premise` row (constant `Tru
   `CardEntryU`:
   - the entry kernel state is quiet (`LinuxQuiet` at `ks[i0]`);
   - every EL0 view state in the card window (from `i0` until the first `CardReturned`, the EL0 state
-    at the return address) satisfies `CardEntryS` with the ranges fixed by `s0`;
+    at the return address) satisfies `CardEntryS` with the ranges fixed by `s0`, and the card's
+    bytes are resident there (`ResidentX`: R1, folded in; a user-side fact, so it is the run's by
+    `hys`);
   - every own step in the window is witnessed with an env chain `k, s ⇝ kp, p` whose endpoint, when
-    at EL0, satisfies `CardEntryS`, keeps the view on `F` from `s` (`ViewKept`) and is quiet
-    (`OwnStepW`). `p` is not a view state, so neither the run nor the window clause reaches it.
+    at EL0, satisfies `CardEntryS`, has the card's bytes resident (`ViewKept` keeps content only
+    through the stored fallback, not readability), keeps the view on `F` from `s` (`ViewKept`) and
+    is quiet (`OwnStepW`; quietness is removable once the spine's env refinements land).
+    `p` is not a view state, so neither the run nor the window clause reaches it.
   The EL = 0 guards matter: at an EL ≠ 0 view state the user side is the saved context (PC := ELR),
   so an IRQ entry right after the `BL` would otherwise satisfy `CardEntryU` (reviewer-2).
 * `trustV_seqView`: `TrustV` gives `SeqViewV1` for the same view (`ownStepW_own` forgets `P`).
@@ -102,6 +106,22 @@ def SeqViewV1Data (O : OSContract) (real : Type) [SailReal real] (D : Deployment
     (∃ kl sl kf p, ks[ys.length]? = some kl ∧ prevState x main ys ys.length = some sl ∧
       EnvChain O D (tidOf main) kl sl kf p ∧ O.Output kf = x.output)
 
+section Resident
+open IsaWitness.Std.Translate (el0ReadByte? el0FetchPA?)
+
+/-- The card's code and data bytes (the VAs `Fc`). -/
+def InFc (base pa pb : BitVec 64) (va : BitVec 64) : Prop :=
+  (∃ j, j < 140 ∧ va = base + BitVec.ofNat 64 j) ∨
+    (∃ i, i < 32 ∧ (va = pa + 8 + BitVec.ofNat 64 i ∨ va = pb + 8 + BitVec.ofNat 64 i))
+
+/-- **R1's residency, in view form.** Every byte of `Fc` is EL0-readable at `s'`, and every code
+byte is EL0-fetchable. (The PA is free: a completed migration is allowed.) -/
+def ResidentX (base pa pb : BitVec 64) (s' : State) : Prop :=
+  (∀ va, InFc base pa pb va → (el0ReadByte? s' va).isSome) ∧
+    ∀ j, j < 140 → (el0FetchPA? s' (base + BitVec.ofNat 64 j)).isSome
+
+end Resident
+
 /-- An own step whose env chain `k, s ⇝ kp, p` satisfies `P k s kp p` (`OwnStep`'s arms,
 verbatim). -/
 def OwnStepW (O : OSContract) (P : O.K → State → O.K → State → Prop) (real : Type)
@@ -147,12 +167,13 @@ def TrustV (vvar vdso : OSWitness.Machine.VA)
       CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s0) →
       (∀ k, ks[i0]? = some k → LinuxQuiet (tidOf main) F k (userSide s0)) ∧
       (∀ i s, InWindow x main ys i0 ret i → prevState x main ys i = some s →
-        s.regs.PSTATE.EL = 0#2 → CardEntryS base pa pb s) ∧
+        s.regs.PSTATE.EL = 0#2 → CardEntryS base pa pb s ∧ ResidentX base pa pb s) ∧
       (∀ i s s' k k', i0 ≤ i → InWindow x main ys i0 ret (i + 1) →
         prevState x main ys i = some s → ys[i]? = some s' → ks[i]? = some k →
         ks[i + 1]? = some k' →
         OwnStepW (OSWitness.Linux.linuxOS vvar vdso fa)
-          (fun k s kp p => p.regs.PSTATE.EL = 0#2 → CardEntryS base pa pb p ∧
+          (fun k s kp p => p.regs.PSTATE.EL = 0#2 →
+            CardEntryS base pa pb p ∧ ResidentX base pa pb p ∧
             ViewKept (OSWitness.Linux.linuxOS vvar vdso fa) F k (userSide s) kp (userSide p) ∧
             LinuxQuiet (tidOf main) F kp (userSide p))
           real D (tidOf main) k s k' s')

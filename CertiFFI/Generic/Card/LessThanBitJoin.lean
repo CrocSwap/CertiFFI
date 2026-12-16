@@ -131,17 +131,6 @@ def DataImage (pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (s : State) : Prop :=
     el0ReadByte? s (pa + 8 + BitVec.ofNat 64 i) = some (limbByte a0 a1 a2 a3 i) ∧
     el0ReadByte? s (pb + 8 + BitVec.ofNat 64 i) = some (limbByte b0 b1 b2 b3 i)
 
-/-- The card's code and data bytes (the VAs `Fc`). -/
-def InFc (base pa pb : BitVec 64) (va : BitVec 64) : Prop :=
-  (∃ j, j < 140 ∧ va = base + BitVec.ofNat 64 j) ∨
-    (∃ i, i < 32 ∧ (va = pa + 8 + BitVec.ofNat 64 i ∨ va = pb + 8 + BitVec.ofNat 64 i))
-
-/-- **R1's residency, in view form.** Every byte of `Fc` is EL0-readable at `s'`, and every code
-byte is EL0-fetchable. (The PA is free: a completed migration is allowed.) -/
-def ResidentX (base pa pb : BitVec 64) (s' : State) : Prop :=
-  (∀ va, InFc base pa pb va → (el0ReadByte? s' va).isSome) ∧
-    ∀ j, j < 140 → (el0FetchPA? s' (base + BitVec.ofNat 64 j)).isSome
-
 /-- Content kept by the view, read back where resident. -/
 theorem mem_of_viewKept {O : OSContract} {F : VA → Prop} {k k' : O.K} {u u' : UserSide}
     (hv : ViewKept O F k u k' u') {va : VA} {b : BitVec 8} (hF : F va) (hb : u.mem va = some b)
@@ -836,7 +825,8 @@ theorem card_v1T {vvar vdso : VA}
         base g0 p → EntryStep real p t →
       (linuxOS vvar vdso fa).Event p t k (tidOf main) (.resume s' (tidOf main) k') →
       ViewKept (linuxOS vvar vdso fa) F k (userSide t) k' (userSide s') →
-      (s'.regs.PSTATE.EL = 0#2 → CardEntryS base g0.x0 g0.x1 s') →
+      (∀ va, InFc base g0.x0 g0.x1 va → F va) →
+      (s'.regs.PSTATE.EL = 0#2 → CardEntryS base g0.x0 g0.x1 s' ∧ ResidentX base g0.x0 g0.x1 s') →
       BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
         base g0 s')
     (hEnv : ∀ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) {k s kp p},
@@ -844,7 +834,8 @@ theorem card_v1T {vvar vdso : VA}
         BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
         base g0 s →
       EnvChain (linuxOS vvar vdso fa) D (tidOf main) k s kp p →
-      (p.regs.PSTATE.EL = 0#2 → CardEntryS base g0.x0 g0.x1 p ∧
+      (∀ va, InFc base g0.x0 g0.x1 va → F va) →
+      (p.regs.PSTATE.EL = 0#2 → CardEntryS base g0.x0 g0.x1 p ∧ ResidentX base g0.x0 g0.x1 p ∧
         ViewKept (linuxOS vvar vdso fa) F k (userSide s) kp (userSide p) ∧
         LinuxQuiet (tidOf main) F kp (userSide p)) →
       LinuxQuiet (tidOf main) F kp (userSide p) ∧
@@ -859,6 +850,7 @@ theorem card_v1T {vvar vdso : VA}
       ∀ (i0 : Nat) (s0 : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
         prevState x main ys i0 = some s0 → s0.regs.PSTATE.EL = 0#2 →
         CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s0) →
+        (∀ va, InFc base pa pb va → F va) →
       ∀ i, InWindow x main ys i0 ret i → i ≤ ys.length →
         (∀ j, i0 ≤ j → j < i →
           NoBlockAt (linuxOS vvar vdso fa) real D (tidOf main) x main ys ks j) →
@@ -874,10 +866,10 @@ theorem card_v1T {vvar vdso : VA}
   subst hfull
   obtain ⟨k0, ys, ks, ⟨hL, hys, hlen, hk0, hstep, -⟩, hT⟩ := hTV x hx'
   refine ⟨k0, ys, ks, hL, hys, hlen, hk0, ?_⟩
-  intro i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU i hwin hi hnb hns s k hsi hki
+  intro i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hFc i hwin hi hnb hns s k hsi hki
   obtain ⟨hQ, hWin, hOwn⟩ := hT i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU
   have hS0 : CardEntryS base pa pb s0 :=
-    hWin i0 s0 ⟨Nat.le_refl _, fun _ _ h1 h2 => absurd h2 (Nat.not_lt.mpr h1)⟩ hs0 hel0
+    (hWin i0 s0 ⟨Nat.le_refl _, fun _ _ h1 h2 => absurd h2 (Nat.not_lt.mpr h1)⟩ hs0 hel0).1
   have hB0 := bodyXV_of_entry I hI _ hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 base pa pb
     ret lb img s0 hU hS0 hel0 (fun h => absurd h (by rw [hS0.noLs64]; decide)) (fun _ _ h => h)
     (fun _ h => h)
@@ -927,8 +919,11 @@ theorem card_v1T {vvar vdso : VA}
       k p t hq (hbody p hB) hE)
     (fun p t hB hE hs => absurd hs (hkind p t hB hE))
     (fun _ p t hB hE => noEmu_of_kind (hkind p t hB hE))
-    _ (fun s' => s'.regs.PSTATE.EL = 0#2 → CardEntryS base g0.x0 g0.x1 s')
-    (hRes a0 a1 a2 a3 b0 b1 b2 b3 g0) (hEnv a0 a1 a2 a3 b0 b1 b2 b3 g0) hlen
+    _ (fun s' => s'.regs.PSTATE.EL = 0#2 → CardEntryS base g0.x0 g0.x1 s' ∧
+      ResidentX base g0.x0 g0.x1 s')
+    (fun k p t s' k' hB he hev hv hR =>
+      hRes a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR)
+    (fun hJ he hP => hEnv a0 a1 a2 a3 b0 b1 b2 b3 g0 hJ he hFc hP) hlen
     (fun j s s' k k' h1 h2 hs hy hk hk' =>
       ⟨hOwn j s s' k k' h1 (inWindow_mono hwin (by omega) (by omega)) hs hy hk hk',
         fun hel => hWin (j + 1) s' (inWindow_mono hwin (by omega) (by omega)) hy hel⟩)
