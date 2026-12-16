@@ -447,6 +447,15 @@ syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" 
       | none => acc
     else acc) (#[] : Array (Name × Name × Array Name))
   let V := if D.isEmpty then {} else phasecVocab env D (phasecIsaPkg env) insts depth
+  -- G4 (burn-3 08:20Z): an instance a definition-only module declares joins V only for an
+  -- allowlisted class (phasecInstClasses), however it was reached (seed or body closure)
+  let DDset : NameSet := DD.foldl (·.insert ·) {}
+  let instCls := fun (n : Name) => match env.find? n with
+    | some ci => ci.type.getForallBody.getAppFn.constName?.getD .anonymous
+    | none => Name.anonymous
+  let V : NameSet := V.toList.foldl (fun acc n =>
+    if DDset.contains n && isInstanceCore env n && !phasecInstClasses.contains (instCls n) then acc
+    else acc.insert n) {}
   let O := if DO.isEmpty then {} else phasecVocab env DO pkg insts depth
   let Dset : NameSet := (phasecModDecls env cardMods).foldl (·.insert ·) {}
   let DOset : NameSet := DO.foldl (·.insert ·) {}

@@ -166,17 +166,31 @@ if scenario("carddefs"):
           "IsaWitness.Cycle.Interface.Vocab\tcard\ttest card module\n"
           "IsaWitness.Cycle.Interface.Outcome\tdefs\tclean definition-only module\n"
           "IsaWitness.Forms.LogicalShift.Data\tdefs\tdefinition module holding theorems\n"
-          "IsaWitness.Forms.Common.Data0\tdefs\tdefinition module holding theorems\n")
+          "IsaWitness.Forms.Common.Data0\tdefs\tdefinition module holding theorems\n"
+          "IsaWitness.Forms.Common.Data2\tdefs\tdeclares a Monad instance (not allowlisted)\n")
     write(d, "CertiFFI/Generic/Card/Defs/DefsUse.lean", "module\npublic import IsaWitness.Cycle.Interface.Outcome\n"
           "public import IsaWitness.Forms.LogicalShift.Data\npublic import IsaWitness.Forms.Common.Data0\n"
+          "public import IsaWitness.Forms.Common.Data2\n"
           "@[expose] public section\n"
           "noncomputable def okOutcome := @IsaWitness.Std.Cycle.CycleOutcome\n"
           "theorem citesDefsThm : True := by have := @IsaWitness.Forms.Impl.Forms.LogicalShift.frames; trivial\n"
-          "theorem citesData0 : True := by have := @IsaWitness.Forms.Impl.agree_SP_EL0; trivial\nend\n")
+          "theorem citesData0 : True := by have := @IsaWitness.Forms.Impl.agree_SP_EL0; trivial\n"
+          "def CardShape : Prop := True\n"
+          "theorem instStmt : @IsaWitness.Forms.Impl.Forms.ScalarFP.Effects.instMonad = "
+          "@IsaWitness.Forms.Impl.Forms.ScalarFP.Effects.instMonad := rfl\nend\n")
+    # burn-3 08:20Z plant 1: a card claim carrying a Prop-valued def of a defs module as a hypothesis
+    write(d, "CertiFFI/Generic/Card/Proofs/Smuggle.lean", "module\npublic import CertiFFI.Generic.Card.Defs.DefsUse\n"
+          "@[expose] public section\n"
+          "theorem smuggleDefs (s t : IsaWitness.Std.State) (h : IsaWitness.Std.Cycle.TakenMem s t) : "
+          "CardShape := trivial\nend\n")
+    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\n"
+          "smuggleDefs\tCardShape\tS\t-\tplant: defs-module Prop def as a hypothesis\n")
     if build(d):
         expect_fail("carddefs", d, "C-card", [
             "citesDefsThm (CertiFFI.Generic.Card.Defs.DefsUse): cites IsaWitness theorem IsaWitness.Forms.Impl.Forms.LogicalShift.frames",
-            "citesData0 (CertiFFI.Generic.Card.Defs.DefsUse): cites IsaWitness theorem IsaWitness.Forms.Impl.agree_SP_EL0"])
+            "citesData0 (CertiFFI.Generic.Card.Defs.DefsUse): cites IsaWitness theorem IsaWitness.Forms.Impl.agree_SP_EL0",
+            "instStmt (CertiFFI.Generic.Card.Defs.DefsUse): uses IsaWitness constant IsaWitness.Forms.Impl.Forms.ScalarFP.Effects.instMonad"])
+        expect_fail("carddefs", d, "C-claim", ["smuggleDefs: hypothesis h : IsaWitness.Std.Cycle.TakenMem s t is not a named premise"])
         rc, out = gates(d, "C-card")
         if "okOutcome" in out or "declares theorem" in out:
             FAILS.append(f"carddefs/C-card: the clean definition-only module or its vocabulary was refused:\n{out}")
