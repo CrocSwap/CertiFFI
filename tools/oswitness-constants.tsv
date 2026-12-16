@@ -70,3 +70,4 @@ OSWitness.Standard.viewKept_refl	OSWitness.Standard.V1Call	batch12 DRAFT: LessTh
 OSWitness.Standard.V1ResumeEl0.linuxOS_resume_el0	OSWitness.Standard.V1ResumeEl0	batch12 DRAFT: LessThanBit ResumeUser (l6-b2 5545cf3)
 OSWitness.Standard.V1RseqIso.IsoFields	OSWitness.Standard.V1RseqIso	batch12 DRAFT: LessThanBit Join (l6-b2 5545cf3)
 OSWitness.Standard.V1RseqIso.linuxOS_event_resume_iso	OSWitness.Standard.V1RseqIso	batch12 DRAFT: LessThanBit Join (l6-b2 5545cf3)
+OSWitness.Linux.vvarLen	OSWitness.Linux.Vdso	batch12 repin2: Function.Runtime.Defs.PremiseM2

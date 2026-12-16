@@ -94,3 +94,20 @@ IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd	IsaWitness.Release.Export.S
 IsaWitness.Release.Export.SveV1Closed.step_S3Undef	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
 IsaWitness.Release.Export.SveV1Closed.step_StepFacts	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
 IsaWitness.Release.Export.SveV1Closed.step_UserEndFrame	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SvebM1b.ExtraKept	IsaWitness.Release.Export.SvebUserFrameV1	batch12 repin2: LessThanBitFrame
+IsaWitness.Release.Export.SvebM1b.ldp_userR	IsaWitness.Release.Export.SvebUserFrame	batch12 repin2: LessThanBit.Frame
+IsaWitness.Release.Export.SvebM1b.ret_user_K	IsaWitness.Release.Export.SvebUserFrame	batch12 repin2: LessThanBit.Frame
+IsaWitness.Release.Export.SvebM1b.UserKept	IsaWitness.Release.Export.SvebUserFrame	batch12 repin2: LessThanBit.Frame
+IsaWitness.Release.Export.SvebM1b.userKept_refl	IsaWitness.Release.Export.SvebUserFrame	batch12 repin2: LessThanBit.Frame
+IsaWitness.Release.Export.SvebM1b.userKept_trans	IsaWitness.Release.Export.SvebUserFrame	batch12 repin2: LessThanBit.Frame
+IsaWitness.Release.Export.SvebM1b.UserKeptV1	IsaWitness.Release.Export.SvebUserFrameV1	batch12 repin2: LessThanBitFrame
+IsaWitness.Release.Export.SvebM1b.regForm_userR	IsaWitness.Release.Export.SvebUserFrame	batch12 repin2: LessThanBit.FrameSteps
+IsaWitness.Release.Export.SvebM1b.userKept_writeX64	IsaWitness.Release.Export.SvebUserFrame	batch12 repin2: LessThanBit.FrameSteps
+IsaWitness.Release.Export.SvebM1b.extraKept_writeX64	IsaWitness.Release.Export.SvebUserFrameV1	batch12 repin2: LessThanBit.FrameStepsV1
+IsaWitness.Release.Export.SvebM1b.regForm_userV1R	IsaWitness.Release.Export.SvebUserFrameV1	batch12 repin2: LessThanBit.FrameStepsV1
+IsaWitness.Release.Export.SvebM1b.ldp_userV1R	IsaWitness.Release.Export.SvebUserFrameV1	batch12 repin2: LessThanBit.FrameV1
+IsaWitness.Release.Export.SvebM1b.ret_userV1_K	IsaWitness.Release.Export.SvebUserFrameV1	batch12 repin2: LessThanBit.FrameV1
+IsaWitness.Release.Export.SvebM1b.userKeptV1_refl	IsaWitness.Release.Export.SvebUserFrameV1	batch12 repin2: LessThanBit.FrameV1
+IsaWitness.Release.Export.SvebM1b.userKeptV1_trans	IsaWitness.Release.Export.SvebUserFrameV1	batch12 repin2: LessThanBit.FrameV1
+IsaWitness.Std.Cycle.Call.blTarget.match_1	IsaWitness.Cycle.Interface.CallContract	batch12 repin2: Function.IsCanonicalAllocCall
+IsaWitness.Chip.GB10.core	IsaWitness.Chip.Interface.GB10	batch12 repin2: LessThanBitFrame (FEAT_DIT/SSBS on GB10)
