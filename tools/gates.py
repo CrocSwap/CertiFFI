@@ -371,10 +371,12 @@ def semantic(root, mods):
         cardm, defm = read_card_interface(root)
         defm, nocite = local_defs(defm)
         oswm = [r[0] for r in read_tsv(os.path.join(root, "tools", "oswitness-interface.tsv"), 2)]
+        oswc = read_osw_constants(root)
     except Exception as e:
         _SEM[key] = ([], f"cannot read the interface lists: {e}")
         return _SEM[key]
-    body += f"\n#phasec_card {CARD_VOCAB_DEPTH} [{', '.join(cardm)}] [{', '.join(oswm)}] [{', '.join(defm)}]\n"
+    body += f"\n#phasec_card {CARD_VOCAB_DEPTH} [{', '.join(cardm)}] [{', '.join(oswm)}] [{', '.join(defm)}]" \
+            f" [{', '.join(c for c, _ in oswc)}] [{', '.join(m for _, m in oswc)}]\n"
     body += f"\n#phasec_nocite [{', '.join(nocite)}] [{', '.join(c for c, _, _ in claims)}]\n"
     body += f"\n#phasec_premise_proved [{q(heads)}]\n"
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
@@ -468,6 +470,18 @@ def read_tsv(path, ncols):
 
 
 CARD_KINDS = ("card", "defs")
+
+
+def read_osw_constants(root):
+    """tools/oswitness-constants.tsv (Doug 17:56Z): constant, module, note. A per-definition OSWitness
+    interface row: the constant seeds the OSWitness vocabulary O and is citable, and its module may be
+    imported; the module's other declarations are not admitted (unlike a module row of
+    tools/oswitness-interface.tsv). C-card checks in Lean that the constant is declared in that module."""
+    rows = read_tsv(os.path.join(root, "tools", "oswitness-constants.tsv"), 3)
+    for c, m, _ in rows:
+        if not (re.fullmatch(r"OSWitness(\.[A-Za-z_][\w']*)+", c) and re.fullmatch(r"OSWitness(\.[A-Za-z_]\w*)+", m)):
+            raise ValueError(f"oswitness-constants.tsv: bad row {c!r} {m!r}")
+    return [(c, m) for c, m, _ in rows]
 
 
 def read_card_interface(root):
@@ -599,6 +613,7 @@ def c_card(root, mods):
         cardm, defm = read_card_interface(root)
         card = set(cardm) | set(defm)
         osw = {r[0] for r in read_tsv(os.path.join(root, "tools", "oswitness-interface.tsv"), 2)}
+        osw |= {m for _, m in read_osw_constants(root)}   # per-definition rows (Doug 17:56Z)
         lock = {r[0]: (r[1], r[2]) for r in read_tsv(os.path.join(root, "tools", "card-vocab.tsv"), 3)}
     except Exception as e:
         return [f"cannot read the C-card lists: {e}"]
@@ -797,7 +812,7 @@ def g_lock(root, mods):
 
 
 LOCKED_TOOLS = ("tools/gates.py", "tools/semantic.lean.in", "tools/claims.tsv", "tools/premises.tsv",
-                "tools/programs.tsv", "tools/card-interface.tsv", "tools/card-statements.tsv", "tools/card-vocab.tsv", "tools/card-vocab-names.tsv", "tools/oswitness-interface.tsv", "tools/reference-transaction.sh",
+                "tools/programs.tsv", "tools/card-interface.tsv", "tools/card-statements.tsv", "tools/card-vocab.tsv", "tools/card-vocab-names.tsv", "tools/oswitness-interface.tsv", "tools/oswitness-constants.tsv", "tools/reference-transaction.sh",
                 "tools/relock.py", "tools/test-gates.py")
 
 

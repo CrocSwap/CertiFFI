@@ -250,15 +250,27 @@ if scenario("card"):
           "def usesAux : {n : Nat // True} := ⟨0, by have := @IsaWitness.Std.Cycle.Proof.S3V2.s3_partMid; trivial⟩\n"
           "theorem badSimp : IsaWitness.Std.Cycle.Proof.S3V2.prefixRegFn = IsaWitness.Std.Cycle.Proof.S3V2.prefixRegFn := by\n"
           "  simp [IsaWitness.Std.Cycle.Proof.S3V2.prefixRegFn]\nend\n")
+    # per-definition OSWitness rows (Doug 17:56Z): a listed constant is usable; an unlisted constant of
+    # the same module is not; a row with the wrong module or a missing constant fails
+    write(d, "tools/oswitness-constants.tsv", "constant\tmodule\tnote\n"
+          "OSWitness.Standard.V1Join.NoBlockAt\tOSWitness.Standard.V1Join\ttest\n"
+          "OSWitness.Standard.ViewKept\tOSWitness.Standard.V1Join\twrong module\n"
+          "OSWitness.Standard.V1Join.ghostConst\tOSWitness.Standard.V1Join\tmissing\n")
+    write(d, "CertiFFI/Generic/Card/Defs/OswRows.lean", "module\npublic import OSWitness.Standard.V1Join\n@[expose] public section\n"
+          "noncomputable def oswOk := @OSWitness.Standard.V1Join.NoBlockAt\n"
+          "noncomputable def oswBad := @OSWitness.Standard.V1Join.NoStopAt\nend\n")
     write(d, "CertiFFI/Programs/S/Function/NotCard.lean", "module\npublic import IsaWitness.Cycle.Interface.Vocab\ndef nc := 1\n")
     if build(d):
         expect_fail("card", d, "C-card", ["NotCard.lean:2: import IsaWitness.Cycle.Interface.Vocab: only CertiFFI.Generic.Card modules may import IsaWitness",
                                           "CardBad.lean:2: import IsaWitness.Cycle.Proof.S3V2.PartMid is not a card interface module",
                                           "citesInternal (CertiFFI.Generic.Card.Defs.CardBad): uses IsaWitness constant IsaWitness.Std.Cycle.Proof.S3V2.s3_partMid",
                                           "usesAux", "badSimp", "card vocabulary V:",
+                                          "oswBad (CertiFFI.Generic.Card.Defs.OswRows): uses OSWitness constant OSWitness.Standard.V1Join.NoStopAt",
+                                          "OSWitness.Standard.ViewKept: per-definition OSWitness row says module OSWitness.Standard.V1Join, but it is declared in",
+                                          "OSWitness.Standard.V1Join.ghostConst: per-definition OSWitness row names a constant that is not in the environment",
                                           "card vocabulary V delta vs tools/card-vocab-names.tsv: +"])
         rc, out = gates(d, "C-card")
-        if any(x in out for x in ("okDef", "okProj", "okUnfold", "okCases", "okInj", "okDecide")):
+        if any(x in out for x in ("okDef", "okProj", "okUnfold", "okCases", "okInj", "okDecide", "oswOk")):
             FAILS.append(f"card/C-card: vocabulary use was refused:\n{out}")
 
 # 2d. C-card G4 (boss C-card (A), 07:58Z): a kind-defs interface module adds vocabulary (uses) but
