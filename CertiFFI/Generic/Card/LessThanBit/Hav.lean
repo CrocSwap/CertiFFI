@@ -6,11 +6,14 @@ public import CertiFFI.Generic.Card.LessThanBit.Hav.R3
 public import CertiFFI.Generic.Card.LessThanBit.Hav.R4
 public import CertiFFI.Generic.Card.LessThanBit.Hav.R5
 public import IsaWitness.Release.Export.SvebLdpAvoid
+public import IsaWitness.Release.Export.SvebRetAvoid
 
 /-! **`hav`** (card v2): the rebuild + BTYPE-carry avoid obligation of every body word, at
 `fullInventory`. Register words: `hav_reg` (Hav/R1..R5). The LDP words (indices 0, 1, 12, 15):
 `SvebM1b.formAvoidsOkPL_mem` with the userPcall memory adapters. `hav_all` is
-`card_stepSafeR`'s `hav` at `inv := fullInventory`. -/
+`card_stepSafeR`'s `hav` at `inv := fullInventory`. The return word (index 34) avoids
+`rebuildAvoid` only (it writes the BTYPE locations): `hav_ret` (`SvebM1b.formAvoidsOkPL_ret`), for
+`next_agree` across the RET cycle. -/
 
 @[expose] public section
 namespace CertiFFI.Generic.Card.LessThanBit.Hav
@@ -97,5 +100,11 @@ theorem hav_all [IsaWitness.ModelIface.ModelFacts.ForArch] [IsaWitness.ModelIfac
   by_cases h15 : k = 15
   · subst h15; exact hav_0xa941a42c
   exact hav_reg k ⟨hk, h0, h1, h12, h15⟩
+
+/-- **`hav` at the return word**, over `rebuildAvoid` (RET writes the BTYPE locations, so not
+over `btLocs`). -/
+theorem hav_ret : FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.L6Retry.fullInventory
+    rebuildAvoid (words 34) :=
+  formAvoidsOkPL_ret (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 end CertiFFI.Generic.Card.LessThanBit.Hav
