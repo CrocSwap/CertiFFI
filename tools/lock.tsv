@@ -12,3 +12,4 @@ file	tools/evidence/gb10-iomem-system-ram-2026-12-16.txt	cbd18a021eb7c4f110e9cc8
 file	tools/test-hook-store.sh	884f4d5a8b8929f94b767f4fa550c8f1b128262b5449ca8a4f6bb17a94ace8ba
 file	tools/card-interface.tsv	a6287231ec012bb45473ebe24649a005a59401f1067ef0b749d6fbe05d894074
 file	tools/card-vocab.tsv	63e94afe22666db7f5f3b580a2add684a7669d2d5c48a2af7b014a6c96527c7f
+file	tools/isawitness-quarantine.tsv	ba9d224fc2e496098051935c103191a84dcdb2b0384fbecef8fa1b74bcd45799
