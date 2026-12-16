@@ -8,6 +8,7 @@ public import IsaWitness.Release.Export.SvebCanon
 public import CertiFFI.Generic.Card.LessThanBit.Words
 public import IsaWitness.Release.Export.SvebNextCfg
 public import IsaWitness.Release.Export.SvebLeafFlags
+public import IsaWitness.Release.Export.SvebStorePair
 public import IsaWitness.Release.Export.SvebSiteMem
 
 /-!
