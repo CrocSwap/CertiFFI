@@ -4,8 +4,13 @@
 sources into a scratch directory under <root>/.lake/probe/tests (the packages are symlinked, never
 copied or hard-linked), seeds violations, builds when the check is semantic, and asserts that the
 named check FAILS with each expected message (and that the unseeded tree passes).
-Usage: python3 tools/test-gates.py [--root DIR] [--only NAME]. Exit 0 iff every assertion holds."""
-import argparse, os, re, shutil, subprocess, sys, time
+Usage: python3 tools/test-gates.py [--root DIR] [--only NAME]. Exit 0 iff every assertion holds.
+Speed (boss rule 8, 12:24Z; nothing a gate enforces or a plant asserts changes): a scenario copy is
+seeded with the worktree's own CertiFFI build (a plain copy of .lake/build, never hard links), so
+Lake rebuilds only planted modules; gates.py runs once per distinct scenario tree state (all gates,
+one semantic pass) and each assertion reads its own check's section of that run; without --only the
+scenarios run as child processes, PAR at a time."""
+import argparse, hashlib, os, re, shutil, subprocess, sys, time
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--root", default=".")
@@ -26,6 +31,8 @@ def copy(name):
     for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
         shutil.copy(os.path.join(ROOT, x), d)
     os.symlink(os.path.join(ROOT, ".lake", "packages"), os.path.join(d, ".lake", "packages"))
+    if os.path.isdir(os.path.join(ROOT, ".lake", "build")):   # seed: Lake's traces are content hashes
+        shutil.copytree(os.path.join(ROOT, ".lake", "build"), os.path.join(d, ".lake", "build"))
     return d
 
 
@@ -62,10 +69,51 @@ def build(d):
     return r.returncode == 0
 
 
+_RUNS = {}
+# the gates that read the semantic run (gates.py sem_bad/semantic); they share one gates.py process per tree state
+SEMANTIC = {"C-card", "C-generic", "C-thin", "C-split", "C-claim", "G-exec", "G-ledger"}
+HDR = re.compile(r"^([A-Za-z][\w-]*): (OK|FAIL \d+) [\d.]+ s$")
+
+
+def tree_key(d, extra):
+    """Content hash of the scenario tree outside .lake (sources, registries, logs) plus the extra args."""
+    h = hashlib.sha256(repr(extra).encode())
+    for dp, dns, fns in os.walk(d):
+        dns[:] = sorted(x for x in dns if not (dp == d and x == ".lake"))
+        for fn in sorted(fns):
+            f = os.path.join(dp, fn)
+            h.update(os.path.relpath(f, d).encode() + b"\0")
+            with open(f, "rb") as fh:
+                h.update(hashlib.sha256(fh.read()).digest())
+    return h.hexdigest()
+
+
 def gates(d, only, *extra):
-    r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "gates.py"), "--root", d, "--only", only, *extra],
-                       capture_output=True, text=True)
-    return r.returncode, r.stdout + r.stderr
+    """rc and output of gates.py --only ONLY on d. A semantic gate is read from one all-gates run per
+    tree state (one semantic pass shared by its assertions): the parse line, ONLY's section, its status."""
+    if only not in SEMANTIC:   # cheap check: its own process, as before
+        r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "gates.py"), "--root", d, "--only", only, *extra],
+                           capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+    k = (d, tree_key(d, extra))
+    if k not in _RUNS:
+        r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "gates.py"), "--root", d, *extra],
+                           capture_output=True, text=True)
+        secs, cur, head = {}, None, []
+        for line in (r.stdout + r.stderr).splitlines():
+            m = HDR.match(line)
+            if m:
+                cur = m[1]; secs[cur] = [line]
+            elif cur and line.startswith("  "):
+                secs[cur].append(line)
+            else:
+                cur = None
+                if not secs: head.append(line)
+        _RUNS[k] = (head, secs, r.stdout + r.stderr)
+    head, secs, full = _RUNS[k]
+    if only not in secs:
+        return 1, full + f"\n(test-gates: no section for {only})"
+    return (1 if secs[only][0].split(": ", 1)[1].startswith("FAIL") else 0), "\n".join(head + secs[only])
 
 
 def expect_fail(scen, d, check, needles, *extra):
@@ -85,8 +133,39 @@ def expect_ok(scen, d, check, *extra):
         FAILS.append(f"{scen}/{check}: expected OK; got:\n{out}")
 
 
+PAR = 3
+
+
 def scenario(name):
-    return not A.only or A.only == name
+    return A.only == name
+
+
+if not A.only:   # parent: every scenario as a child process, PAR at a time
+    names = re.findall(r'^if scenario\("([\w-]+)"\)', open(__file__, encoding="utf-8").read(), re.M)
+    t0, running, results = time.perf_counter(), [], {}
+    todo = list(names)
+    while todo or running:
+        while todo and len(running) < PAR:
+            n = todo.pop(0)
+            running.append((n, time.perf_counter(), subprocess.Popen(
+                [sys.executable, "-u", __file__, "--root", ROOT, "--only", n],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)))
+        for item in list(running):
+            n, ts, pr = item
+            if pr.poll() is not None:
+                out = pr.stdout.read()
+                results[n] = (pr.returncode, time.perf_counter() - ts, out)
+                running.remove(item)
+        time.sleep(0.5)
+    bad = 0
+    for n in names:
+        rc, dt, out = results[n]
+        print(f"== {n}: rc={rc} {dt:.0f} s")
+        print(out.rstrip())
+        bad += rc != 0
+    print(f"test-gates (all, {PAR} parallel): {'OK' if not bad else str(bad) + ' scenarios failed'} "
+          f"{time.perf_counter() - t0:.0f} s")
+    sys.exit(1 if bad else 0)
 
 
 MOD = "module\n@[expose] public section\n"
@@ -333,7 +412,9 @@ if scenario("misc"):
         write(d, f"CertiFFI/Generic/Card/Defs/M{i}.lean", "module\ndef m := 1\n")
     expect_fail("misc", d, "C-found", ["foundation is"])
 
-shutil.rmtree(BASE, ignore_errors=True)
+for x in os.listdir(BASE) if os.path.isdir(BASE) else []:   # this child's copies only
+    if x == A.only or x.startswith(A.only + "-"):
+        shutil.rmtree(os.path.join(BASE, x), ignore_errors=True)
 for f in FAILS:
     print("FAILED " + f)
 print(f"test-gates: {'OK' if not FAILS else str(len(FAILS)) + ' failures'}")
