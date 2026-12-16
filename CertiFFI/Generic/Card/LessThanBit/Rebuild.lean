@@ -81,7 +81,7 @@ theorem start_of_ready (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (s : Stat
 
 /-- A rebuild `Start` at `t` fetching `words k`, with the next-word facts and the site, is
 `Ready k` at `seeReset t`. -/
-theorem ready_of_start (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (t : State)
+private theorem ready_of_start (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (t : State)
     {c : Translate.Cfg} {acc : AccessDescriptor} {sF : State} {e0 e1 e2 e3 : BitVec 8}
     (B : Start real inv t c acc (codeWord e0 e1 e2 e3) sF) (hw : codeWord e0 e1 e2 e3 = words k)
     (N : NextWordFacts inv (seeReset t) e0 e1 e2 e3)
@@ -100,7 +100,7 @@ theorem ready_of_start (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (t : Stat
 /-- **`hRebuild` from `s3RebuildFull`.** Per index: the rebuild obligation of the word (over
 `rebuildAvoid ++ btLocs`), a non-ERET word, the next word's facts, and the next site from the
 rebuilt `Start` with `BTYPE = 0` (the BTYPE carry, `next_btype_s3`). -/
-theorem rebuild_of_next (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
+private theorem rebuild_of_next (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
     (hav : ∀ k : Nat, k + 1 < 35 →
       FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ btLocs) (words k))
     (hw : ∀ k : Nat, k + 1 < 35 → (words k).extractLsb' 12 20 ≠ eretTop)
@@ -130,7 +130,7 @@ theorem rebuild_of_next (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
 entry run, configuration scope, emulator off, user state, `BTypeNext = 0`: the entry is just after
 an instruction end), the first word's facts, the LS64 exclusion, the inventory inclusion, and
 site 0. -/
-theorem ready0_of_entry (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (s : State) {e0 e1 e2 e3 : BitVec 8}
+private theorem ready0_of_entry (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (s : State) {e0 e1 e2 e3 : BitVec 8}
     (chip : ChipPremises (seeReset s)) (os : OsMaintainedPremises (seeReset s))
     (run : EntryRun (seeReset s)) (hcs : CfgScope (seeReset s))
     (hemu : ModelEmulatorOff (seeReset s))
@@ -161,7 +161,7 @@ theorem site_reg (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt) {canon : Invent
 
 /-- **`hS` for `rebuild_of_next`.** Every register-form site (all but the LDPs at 1, 12, 15 and the
 X30 bound of RET at 34) from the rebuilt `Start` and `BTYPE = 0` by `site_reg`. -/
-theorem hS_of (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
+private theorem hS_of (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
     (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
     (hldp : ∀ (k : Nat) (s t : State) (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
       (k + 1 = 1 ∨ k + 1 = 12 ∨ k + 1 = 15) → k + 1 < 35 →
