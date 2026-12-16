@@ -1,0 +1,18 @@
+# re-decoded from raw bytes (objdump showed .word): []
+## root __kernel_clock_gettime: 2 functions
+  0x000538  0x3e8 7012d9def8c7679457444cd7ba9abd5c1aa9157b5b6d508f35ed79bdf497b985 vdso_internal_538 | msr=0 svc=1 indirect=0 exits=2 reach=249/250 jt=0 | callee-saved OK
+  0x000920   0x28 c675f944ec1037aeae75fe757652cfe24c1e050f148cef0ec59d8e95927a6853 __kernel_clock_gettime | msr=0 svc=0 indirect=0 exits=1 reach=10/10 jt=0 | callee-saved OK
+  tree-sha256 (concatenated function bytes in address order): 041000f6002773f41f6ff5af7987c738fb61dd4040540e103b7a3edcd6c50dee
+## root __kernel_gettimeofday: 2 functions
+  0x000330  0x208 ab4ace0d8f784ba37f72b28c256972cee5b08391b4524978e68844bf3be69759 vdso_internal_330 | msr=0 svc=1 indirect=0 exits=2 reach=129/130 jt=0 | callee-saved OK
+  0x000948   0x28 7602e7ed19a5bed57900dc75f8bb8f5941a8b593e96075c2bed1749ed3b2d8b8 __kernel_gettimeofday | msr=0 svc=0 indirect=0 exits=1 reach=10/10 jt=0 | callee-saved OK
+  tree-sha256 (concatenated function bytes in address order): f36dad1a8ede85a1875278fed83436c343383341264510c39f3ca2c7f621b632
+## root __kernel_clock_getres: 1 functions
+  0x000970   0xbc 7273e8330f3216bfb4f1a90d81a1b89340ee5c88bc2a50f7af080c4c42bddd60 __kernel_clock_getres | msr=0 svc=1 indirect=0 exits=2 reach=47/60 jt=0 | callee-saved OK
+  tree-sha256 (concatenated function bytes in address order): 7273e8330f3216bfb4f1a90d81a1b89340ee5c88bc2a50f7af080c4c42bddd60
+## root __kernel_getrandom: 1 functions
+  0x000a68  0x3b4 d12d60f0503b53c9a19936dcc429b570493037f4702d54c786702066e6f3e6e8 __kernel_getrandom | msr=0 svc=3 indirect=0 exits=3 reach=225/314 jt=0 | callee-saved OK
+  tree-sha256 (concatenated function bytes in address order): d12d60f0503b53c9a19936dcc429b570493037f4702d54c786702066e6f3e6e8
+## root __kernel_rt_sigreturn: 1 functions
+  0x000a60    0x8 6391755e63a6191c1485f6a00e158666613f9e490df44c70cc86d41ffa7c7566 __kernel_rt_sigreturn | msr=0 svc=1 indirect=0 exits=0 reach=2/2 jt=0 | callee-saved OK
+  tree-sha256 (concatenated function bytes in address order): 6391755e63a6191c1485f6a00e158666613f9e490df44c70cc86d41ffa7c7566
