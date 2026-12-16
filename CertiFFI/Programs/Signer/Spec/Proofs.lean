@@ -338,6 +338,50 @@ theorem Scalar.isCanonicalFlow_eq (a : Scalar) :
     have hd : decide a.LimbsBelow = false := decide_eq_false hL
     simp only [ne_eq, hz, not_false_eq_true, ↓reduceIte, hd, Bool.false_and] <;> rfl
 
+/-! ## `isCanonical`: composing the segments -/
+
+/-- The fast path: when a high half is set, segment 0 does not branch and the result is `0`. -/
+theorem Scalar.isCanonical_fast (l0 l1 l2 l3 l4 l5 l6 l7 : BitVec 64)
+    (h : Scalar.isCanonicalSeg0 l0 l1 l2 l3 l4 l5 l6 l7 &&& 0xffffffff00000000#64 ≠ 0#64) :
+    Scalar.isCanonicalFlow l0 l1 l2 l3 l4 l5 l6 l7 = 0#64 := by
+  unfold Scalar.isCanonicalFlow
+  rw [Scalar.isCanonicalSeg0_eq] at h
+  simp only [h, ne_eq, not_false_eq_true, ↓reduceIte]
+
+/-- Segment 3 passes `lessThanBit`'s result through to `x20` on every release path. -/
+theorem Scalar.isCanonicalSeg3_fst (r p : BitVec 64) (rc : BitVec 32) :
+    (Scalar.isCanonicalSeg3 r p rc).1 = r := by
+  by_cases h1 : rc = 1#32 <;> by_cases h2 : rc.slt 2#32 <;> by_cases h0 : rc = 0#32 <;>
+    simp [Scalar.isCanonicalSeg3, Scalar.isCanonicalSeg3Cold, h1, h2, h0]
+
+/-- The slow path: segments 1-4 with `lessThanBit`'s result `r` from its flow on segment 1's packed
+words and `scalarModulus` return `isCanonicalFlow`, whatever the release path. -/
+theorem Scalar.isCanonical_slow (l0 l1 l2 l3 l4 l5 l6 l7 sp x19 x20 x21 x22 x23 x29 x30 : BitVec 64)
+    (p sp' v19 v20 v21 v22 v23 v29 v30 : BitVec 64) (rc : BitVec 32)
+    (h : Scalar.isCanonicalSeg0 l0 l1 l2 l3 l4 l5 l6 l7 &&& 0xffffffff00000000#64 = 0#64) :
+    let s1 := Scalar.isCanonicalSeg1 l0 l1 l2 l3 l4 l5 l6 l7 sp x19 x20 x21 x22 x23 x29 x30
+    let r := Words.lessThanBitFlow s1.2.1 s1.2.2.1 s1.2.2.2.1 s1.2.2.2.2.1
+      Words.scalarModulus.w0.toBitVec Words.scalarModulus.w1.toBitVec
+      Words.scalarModulus.w2.toBitVec Words.scalarModulus.w3.toBitVec
+    (Scalar.isCanonicalSeg4 (Scalar.isCanonicalSeg3 r p rc).1 sp' v19 v20 v21 v22 v23 v29 v30).1 =
+      Scalar.isCanonicalFlow l0 l1 l2 l3 l4 l5 l6 l7 := by
+  intro s1 r
+  rw [Scalar.isCanonicalSeg0_eq] at h
+  have h3 : (Scalar.isCanonicalSeg3 r p rc).1 = r := Scalar.isCanonicalSeg3_fst r p rc
+  unfold Scalar.isCanonicalSeg4
+  rw [h3]
+  unfold Scalar.isCanonicalFlow
+  simp only [h, ne_eq, not_true_eq_false, ↓reduceIte]
+  rfl
+
+/-- Segment 2 stores segment 1's packed words at `p + 8 .. p + 32` (the M2 binding to
+`lessThanBit`'s argument object). -/
+theorem Scalar.isCanonicalSeg2_fields (p x20 x21 x22 x23 base : BitVec 64) (h : BitVec 16)
+    (g m : BitVec 64) :
+    (Scalar.isCanonicalSeg2 p x20 x21 x22 x23 base h g m).2.2.2 =
+      [(p + 8, 64, x20), (p + 16, 64, x21), (p, 32, 1#64), (p + 4, 32, h.zeroExtend 64),
+        (p + 24, 64, x22), (p + 32, 64, x23)] := rfl
+
 end Secp256k1
 end CertiFFI.Programs.Signer.Spec
 end

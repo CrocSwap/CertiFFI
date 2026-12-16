@@ -16,6 +16,10 @@ SEGMENTS = [  # (def name, first address, end address (exclusive))
     ("lessThanBitFlow", 0x1a5240, 0x1a52cc),
     ("isCanonicalSeg0", 0x1b8e38, 0x1b8e74),
     ("isCanonicalSeg1", 0x1b8e74, 0x1b8ea0),
+    ("isCanonicalSeg2", 0x1b8ea0, 0x1b8ec8),
+    ("isCanonicalSeg3", 0x1b8ec8, 0x1b8ef0),
+    ("isCanonicalSeg3Cold", 0x1b8f0c, 0x1b8f1c),
+    ("isCanonicalSeg4", 0x1b8ef0, 0x1b8f0c),
 ]
 
 
@@ -40,7 +44,7 @@ def comments(src, name):
         sys.exit(f"flow-check: FAIL def {name} not found")
     out = []
     for line in m.group(0).splitlines():
-        if "--" not in line:
+        if "--" not in line or line.lstrip().startswith("/--"):
             continue
         for part in line.split("--", 1)[1].split(";"):
             p = norm(part)

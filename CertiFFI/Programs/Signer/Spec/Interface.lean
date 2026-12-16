@@ -140,5 +140,80 @@ def isCanonicalSeg1 (l0 l1 l2 l3 l4 l5 l6 l7 sp x19 x20 x21 x22 x23 x29 x30 : Bi
 
 end Secp256k1.Scalar
 
+namespace Secp256k1.Scalar
+
+/-- Segment 2 (`0x1b8ea0`-`0x1b8ec4`, 10 instructions): after `lean_alloc_small_object_core`
+returns the new object `p` in `x0`, store its header and the packed words, load the
+`scalarModulus` object pointer, `bl lessThanBit` with `x0 = p`, `x1 = m`.
+Memory READS are parameters: `h` is the 16-bit `ldrh` at `p + 4`; `g` the 64-bit `ldr` at
+`base + 0x45a000 + 3480` (a GOT slot; `adrp` gives `base + 0x45a000` for a page-aligned load base
+`base`); `m` the 64-bit `ldr` at `g`. Returns `(x0, x1, x19, stores)`, `stores` as
+`(address, width in bits, value)` in program order.
+
+M2 OBLIGATION (as lane 2's MED-1): the stores at `p + 8, 16, 24, 32` are `x20..x23`, the packed
+words, which `lessThanBit`'s card reads as `w0..w3` (`Abi.ObjAt`); `m` points to the `Words` object
+`scalarModulus` (its fields are `Words.scalarModulus`). -/
+def isCanonicalSeg2 (p x20 x21 x22 x23 base : BitVec 64) (h : BitVec 16) (g m : BitVec 64) :
+    BitVec 64 × BitVec 64 × BitVec 64 × List (BitVec 64 × Nat × BitVec 64) :=
+  let st := [(p + 8, 64, x20), (p + 16, 64, x21)]           -- stp x20, x21, [x0, #8]
+  let x10 := base + 0x45a000#64                             -- adrp x10, 45a000
+  let x9 := h.zeroExtend 64                                 -- ldrh w9, [x0, #4]
+  let _x10 := x10 + 3480#64                                 -- ldr x10, [x10, #3480]
+  let x10 := g
+  let x8 := 1#64                                            -- mov w8, #0x1
+  let x19 := p                                              -- mov x19, x0
+  let st := st ++ [(p, 32, x8), (p + 4, 32, x9)]            -- stp w8, w9, [x0]
+  let x1 := m                                               -- ldr x1, [x10]
+  let _ := x10
+  let st := st ++ [(p + 24, 64, x22), (p + 32, 64, x23)]    -- stp x22, x23, [x0, #24]
+  (p, x1, x19, st)                                          -- bl lp_secp256k1_Secp256k1_Words_lessThanBit
+
+/-- Segment 3's cold part (`0x1b8f0c`-`0x1b8f1c`, 4 instructions), reached when `rc < 2` and
+`rc ≠ 1`: a zero count is left alone (a persistent object), a negative one goes to
+`lean_dec_ref_cold` (a multi-threaded object). -/
+def isCanonicalSeg3Cold (x20 p : BitVec 64) (w8 : BitVec 32) :
+    BitVec 64 × Option String × Option (BitVec 64 × BitVec 32) :=
+  if w8 = 0#32 then (x20, none, none)                       -- cbz w8, 1b8ef0
+  else
+    let _x0 := p                                            -- mov x0, x19
+    (x20, some "lean_dec_ref_cold", none)                   -- bl lean_dec_ref_cold
+                                                            -- b 1b8ef0
+
+/-- Segment 3 (`0x1b8ec8`-`0x1b8ef0`, 10 instructions, and its cold part `isCanonicalSeg3Cold`):
+after `lessThanBit` returns `r` in `x0`, release the object `p` (`x19`). `rc` is the 32-bit
+`ldr w8, [x19]`. Returns `(x20, call, store)`: `x20 = r`; `call` the release routine called with
+`x0 = p`, if any; `store` the 32-bit store `(p, rc - 1)`, if any. -/
+def isCanonicalSeg3 (r p : BitVec 64) (rc : BitVec 32) :
+    BitVec 64 × Option String × Option (BitVec 64 × BitVec 32) :=
+  let w8 := rc                                              -- ldr w8, [x19]
+  let x20 := r                                              -- mov x20, x0
+  let w9 := w8 - 1#32                                       -- subs w9, w8, #0x1
+  if w8 = 1#32 then                                         -- b.ne 1b8ee4
+    let _x0 := p                                            -- mov x0, x19
+    (x20, some "lean_free_object", none)                    -- bl lean_free_object
+                                                            -- b 1b8ef0
+  else if w8.slt 2#32 then                                  -- cmp w8, #0x2; b.lt 1b8f0c
+    isCanonicalSeg3Cold x20 p w8
+  else
+    (x20, none, some (p, w9))                               -- str w9, [x19]
+
+/-- Segment 4 (`0x1b8ef0`-`0x1b8f0c`, 7 instructions): `x0 = [x20 = 1]`, restore the frame.
+The restored registers are the 64-bit loads `v20, v19` at `sp + 48, 56`, `v23` at `sp + 16`,
+`v22, v21` at `sp + 32, 40`, `v29, v30` at `sp, sp + 8` (parameters). Returns
+`(x0, x19, x20, x21, x22, x23, x29, x30, sp')`. -/
+def isCanonicalSeg4 (x20 sp v19 v20 v21 v22 v23 v29 v30 : BitVec 64) :
+    BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64 ×
+      BitVec 64 × BitVec 64 :=
+  let x0 := if x20 = 1#64 then 1#64 else 0#64               -- cmp x20, #0x1; cset w0, eq
+  let x20 := v20; let x19 := v19                            -- ldp x20, x19, [sp, #48]
+  let x23 := v23                                            -- ldr x23, [sp, #16]
+  let x22 := v22; let x21 := v21                            -- ldp x22, x21, [sp, #32]
+  let x29 := v29; let x30 := v30                            -- ldp x29, x30, [sp], #64
+  let sp := sp + 64
+  let _ := x20
+  (x0, x19, x20, x21, x22, x23, x29, x30, sp)               -- ret
+
+end Secp256k1.Scalar
+
 end CertiFFI.Programs.Signer.Spec
 end
