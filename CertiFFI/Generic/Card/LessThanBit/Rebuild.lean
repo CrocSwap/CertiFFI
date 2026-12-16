@@ -1,0 +1,123 @@
+module
+public import CertiFFI.Generic.Card.LessThanBit.Defs
+public import IsaWitness.Release.Export.S3RebuildMem
+
+/-!
+# CertiFFI.Generic.Card.LessThanBit.Rebuild
+
+Card v2: `hRebuild` from `S3RebuildMem.s3RebuildFull`. `Ready k` at `seeReset s` is an
+`S3Rebuild.Start` at `s` (`start_of_ready`); one user cycle and the next word facts give a
+`Start` at the next state, hence `Ready (k+1)` with the next `Site` (`rebuild_of_next`). What is
+left per index: `hav` (the per-word rebuild obligation), the next-word facts and the next site.
+-/
+
+@[expose] public section
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.L6 IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Release.Export.SvebM1b IsaWitness.Release.Export.S3Rebuild
+open IsaWitness.Release.Export.CycleKeepsUserSplitPL IsaWitness.Release.Export.CycleKeepsUserSplitPT
+open IsaWitness.Release.Export.CodeFetchView IsaWitness.Release
+open IsaWitness.Release.Export.S3RebuildCfg
+
+namespace CertiFFI.Generic.Card.LessThanBit
+set_option linter.unusedSectionVars false
+set_option autoImplicit false
+
+/-- The canonical inventory is the full L6 inventory for every instance on the export data
+(`Instance.inventory` projects `fullData`; the validity proofs are irrelevant). -/
+theorem canon_eq_full {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
+    (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
+    [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V] :
+    IsaWitness.Forms.Export.Inventory.canon I hI =
+      IsaWitness.Release.Export.L6Retry.fullInventory := by
+  funext f
+  simp only [IsaWitness.Forms.Export.Inventory.canon,
+    IsaWitness.Release.Export.L6Retry.fullInventory, IsaWitness.Release.Export.L6Retry.fullInstance,
+    IsaWitness.Forms.Api.Instance.inventory, IsaWitness.Forms.Export.Inventory.fullInstance]
+  split <;> rfl
+
+variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
+  (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
+  [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
+variable
+  [IsaWitness.ModelIface.ModelFacts.ForArch]
+  [IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
+  [IsaWitness.ModelIface.Step.S3ExecSet.Facts]
+  [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
+  [IsaWitness.ModelIface.Step.S3MemHelpers.Facts]
+  [IsaWitness.ModelIface.Arch.S3Fetch.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts]
+  [IsaWitness.Cycle.Proof.S3V2Top.Facts (IsaWitness.Forms.Export.Inventory.canon I hI)]
+  [IsaWitness.Cycle.Proof.S3V2Top.Leaves]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreCompose.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreComposeMono.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Debug.Internal.Off.Pmu.Facts]
+  [IsaWitness.ModelIface.Step.UserEndFrame.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
+  {real : Type} [SailReal real] [SailReal.Laws real] (inv : InventoryWitnesses)
+
+/-- `Ready k` at `seeReset s` is a rebuild `Start` at `s` fetching `words k`. -/
+theorem start_of_ready (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (s : State)
+    (h : Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 k (seeReset s)) :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      Start real inv s c acc (words k) sF := by
+  obtain ⟨c, acc, H, hcs, hWR, hRS, -, -, -, hRT, hK, hP, ⟨sF, hf⟩, -, -⟩ := h
+  rw [canon_eq_full I hI] at H
+  exact ⟨c, acc, sF, ⟨H, hcs, hWR, hRS, hRT, hf, hK, hP⟩⟩
+
+/-- A rebuild `Start` at `t` fetching `words k`, with the next-word facts and the site, is
+`Ready k` at `seeReset t`. -/
+theorem ready_of_start (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (t : State)
+    {c : Translate.Cfg} {acc : AccessDescriptor} {sF : State} {e0 e1 e2 e3 : BitVec 8}
+    (B : Start real inv t c acc (codeWord e0 e1 e2 e3) sF) (hw : codeWord e0 e1 e2 e3 = words k)
+    (N : NextWordFacts inv (seeReset t) e0 e1 e2 e3)
+    (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 k (seeReset t)) :
+    Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 k (seeReset t) := by
+  have H := B.H
+  rw [← canon_eq_full I hI] at H
+  refine ⟨c, acc, H, B.hcs, B.hWR, B.hRS, ?_, B.H.ready.el0, hsite, B.hRT, B.hK, B.hP,
+    ⟨sF, hw ▸ B.hfetch⟩, hw ▸ fetchWord_of_code N.hcode, N.hal⟩
+  intro w' sF' h
+  rw [B.hfetch] at h
+  cases h
+  exact hw
+
+/-- **`hRebuild` from `s3RebuildFull`.** Per index: the rebuild obligation of the word, the
+next-word facts and the next site. -/
+theorem rebuild_of_next (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
+    (hav : ∀ k : Nat, k + 1 < 35 → FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid (words k))
+    (hN : ∀ (k : Nat) (s t : State), k + 1 < 35 →
+      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s → UserCycle real inv s t →
+      ∃ e0 e1 e2 e3 : BitVec 8, codeWord e0 e1 e2 e3 = words (k + 1) ∧
+        NextWordFacts inv (seeReset t) e0 e1 e2 e3)
+    (hS : ∀ (k : Nat) (s t : State), k + 1 < 35 →
+      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s → UserCycle real inv s t →
+      Site a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) (seeReset t)) :
+    ∀ (k : Nat) (s t : State), k + 1 < 35 →
+      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s → UserCycle real inv s t →
+      Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) (seeReset t) := by
+  intro k s t hk hI' hc
+  obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k s hI'.2
+  obtain ⟨e0, e1, e2, e3, hw, N⟩ := hN k s t hk hI' hc
+  obtain ⟨c', acc', sF', B'⟩ :=
+    IsaWitness.Release.Export.S3RebuildMem.s3RebuildFull B (hav k hk) hc N
+  exact ready_of_start I hI inv a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) t B' hw N (hS k s t hk hI' hc)
+
+end CertiFFI.Generic.Card.LessThanBit

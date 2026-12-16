@@ -1,5 +1,6 @@
 module
 public import IsaWitness.Release.Export.SvebCardKit
+public import IsaWitness.Release.Export.S3Rebuild
 /-!
 # CertiFFI.Generic.Card.LessThanBit.Defs
 
@@ -318,6 +319,15 @@ def Site (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (u : State) : Prop :=
       (u.regs.gpr[30]).toNat < 2 ^ 55
   | _ => True
 
+/-- The rebuild's remaining start facts for word `k` at `u` (with `Ready`'s S3 fields, exactly
+`S3Rebuild.Start` at `u`): retry scope, kept readiness, user state, the fetch of `words k`, the EL0
+fetch word in the code view (`fetchWord_of_code`) and PC alignment. -/
+def StartX (k : Nat) (u : State) : Prop :=
+  S3RetryScope real @LandScopeQ357S inv u ∧ CycleReadyKept u ∧
+    IsaWitness.Release.Export.CycleKeepsUserOk.userP u ∧
+    (∃ sF, __FetchInstr u.regs._PC u = .ok (.__A64, words k) sF) ∧
+    fetchWord? u u.regs._PC = some (words k) ∧ u.regs._PC.toNat % 4 = 0
+
 /-- The cycle-start bundle for word `k` at `u`: the S3 hypotheses, the fetched word (any fetch at
 the PC returns `words k`: `hfw_of_codeAt` gives it from the code bytes in the view), EL0, the site
 facts. -/
@@ -327,7 +337,7 @@ def Ready (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (u : State) : Prop :=
     WitnessedRetry inv u c0 acc ∧ S3RunScope real @LandScopeQ357S inv u ∧
     (∀ w' sF, __FetchInstr u.regs._PC u = .ok (.__A64, w') sF → w' = words k) ∧
     u.regs.PSTATE.EL = 0#2 ∧
-    Site a0 a1 a2 a3 b0 b1 b2 b3 k u
+    Site a0 a1 a2 a3 b0 b1 b2 b3 k u ∧ StartX (real := real) inv k u
 
 /-- The body invariant at index `k`. -/
 def Inv (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : Nat) (s : State) : Prop :=

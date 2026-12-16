@@ -15,6 +15,12 @@ straight-line run (region, rank, `line_entryToReturn`) and the value (`result`).
 
 OPEN (not claimed, D1772.2): hypotheses of `card`:
 * `h0`: the entry bundle `Ready 0 (seeReset s)`; `hRebuild`: `Ready (k + 1)` at the next state.
+  Card v2 (`Rebuild.lean`): `Ready k` carries `StartX` (with the S3 fields it is exactly
+  `S3Rebuild.Start`), and `rebuild_of_next` DISCHARGES `hRebuild` by `s3RebuildFull` (IsaWitness
+  main; needs a pin >= the S3RebuildMem land) from three per-index inputs: `hav` (the word's
+  `FormAvoidsOkPL ... rebuildAvoid`: a per-word decide at the concrete inventory), `hN` (the
+  next word's `NextWordFacts`: code bytes at the PC, the ifetch translation with `oaBits < 56`,
+  alignment, word exclusions) and `hS` (the next `Site`).
   Their parts and owners:
   - the S3 bundle (S3HypFullG, CfgScope, WitnessedRetry, S3RunScope) and EL0 across cycles: S3Rebuild
     (l6-prove; CycleKeepsUserSplitPL covers the ALU cycles only, the LDP and RET cycles need a
@@ -26,7 +32,9 @@ OPEN (not claimed, D1772.2): hypotheses of `card`:
     the value binding); their remaining inputs per LDP word: the 16 bytes EL0-readable at the
     cycle start, NormalLeaf per byte (D-NORMALLEAF), ReadDescDisjoint (D-READDESCDISJ) and
     address + 16 <= 2^55; not yet wired into a Site construction lemma;
-  - RET: RetReady (GCS off, profiling quiet; owner TBD), X30 < 2^55 (an entry value fact);
+  - RET: `SvebRetArm.ret_arm` (IsaWitness main e6c9feee2) needs only no BTI fault (RetReady is
+    DO NOT CITE: its all-registers-kept profile clause is likely unsatisfiable), X30 < 2^55 (an
+    entry value fact);
   - BTI: `SvebSiteMem.site_bti` gives no BTI fault from PSTATE.BTYPE = 0 at the cycle start.
     For k > 0 the previous ALU step clears BTYPE. For k = 0 it is a CALLER premise (reviewer-2
     MED-1): entry by a direct BL (BTYPE = 0), or the code page is not BTI-guarded. An indirect
@@ -117,7 +125,7 @@ def Final (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (t : State) : Prop :=
 /-- The last step, `ret`. -/
 private theorem last (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 34 s) (hcyc : UserCycle real inv s t) : Final a0 a1 a2 a3 b0 b1 b2 b3 g0 t := by
-  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hreach, hlow⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, ⟨hreach, hlow⟩, -⟩ := hI0
   have hend := kit_hend_of (w := words 34) H hcs hWR hRS hcyc.1
   obtain ⟨hpc, hg, _⟩ := ret_gpr I hI hCL hS4 hP hClean hDraws H hcyc _ hf (by decide +kernel)
     ⟨30#5⟩ (by decide +kernel) hreach rfl hlow hend
