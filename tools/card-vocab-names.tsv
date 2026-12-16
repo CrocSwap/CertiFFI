@@ -15876,6 +15876,7 @@ O	OSWitness.Contract.RseqReg.noConfusion
 O	OSWitness.Contract.RseqReg.noConfusionType
 O	OSWitness.Contract.RseqReg.rec
 O	OSWitness.Contract.RseqReg.recOn
+O	OSWitness.Contract.RseqReg.zeroFields
 O	OSWitness.Contract.SameUpToHW
 O	OSWitness.Contract.SeccompAction
 O	OSWitness.Contract.SeccompAction._sizeOf_inst
@@ -16409,6 +16410,7 @@ O	OSWitness.Standard.QuietLaws.silent
 O	OSWitness.Standard.SameRM
 O	OSWitness.Standard.SeqViewSound
 O	OSWitness.Standard.SeqViewV1
+O	OSWitness.Standard.SeqViewV1Data
 O	OSWitness.Standard.StepOK
 O	OSWitness.Standard.V1Cfg.gb10Chip
 O	OSWitness.Standard.V1Cfg.gb10Feat
@@ -16435,6 +16437,7 @@ O	OSWitness.Standard.prevState.eq_2
 O	OSWitness.Standard.prevState.match_1
 O	OSWitness.Standard.readLE_congr
 O	OSWitness.Standard.seqViewSound
+O	OSWitness.Standard.seqViewV1_of_data
 O	OSWitness.Standard.seqViewV1_resume_linux
 O	OSWitness.Standard.seqView_core
 O	OSWitness.Standard.threadStates_cons
