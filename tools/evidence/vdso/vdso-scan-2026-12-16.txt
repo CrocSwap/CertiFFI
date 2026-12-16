@@ -1,0 +1,36 @@
+# vDSO scan (GB10 2026-12-16T15:27:36Z), kernel 7.0.0-1019-nvidia; dumped from /proc/self/mem [vdso]
+37cc48f20a583ec0afdb5ab0be912e061c08bb116d45dbcf123fe275256845ce  /tmp/rta-s34d/vdso.so
+msr count: 0
+ 350: mrs x2, cntvctss_el0
+ 4ac: mrs x2, cntvctss_el0
+ 574: mrs x2, cntvctss_el0
+ 67c: mrs x2, cntvctss_el0
+ 808: mrs x2, cntvctss_el0
+ a30: mrs x2, cntvctss_el0
+ a38: mrs x2, cntvctss_el0
+ a40: mrs x2, cntvctss_el0
+ a48: mrs x2, cntvctss_el0
+ a50: mrs x2, cntvctss_el0
+0000000000000970 g    DF .text	00000000000000bc  LINUX_2.6.39 __kernel_clock_getres
+0000000000000a60 g    D  .text	0000000000000008  LINUX_2.6.39 __kernel_rt_sigreturn
+0000000000000a68 g    DF .text	00000000000003b4  LINUX_2.6.39 __kernel_getrandom
+0000000000000948 g    DF .text	0000000000000028  LINUX_2.6.39 __kernel_gettimeofday
+0000000000000920 g    DF .text	0000000000000028  LINUX_2.6.39 __kernel_clock_gettime
+# once-flag at seal (gdb, 2 runs):
+SEAL mi_process_init _mi_once @img+0x498568 = 0x1 ; _mi_process_is_initialized @img+0x498380 = 1
+# ---- once.gdb ----
+set pagination off
+set confirm off
+catch syscall 277
+commands
+silent
+python
+import gdb, struct
+inf = gdb.selected_inferior()
+img = int(gdb.parse_and_eval("(long)&mi_options")) - 0x473ef8
+print("SEAL mi_process_init _mi_once @img+0x498568 = %#x ; _mi_process_is_initialized @img+0x498380 = %d" % (struct.unpack("<Q", bytes(inf.read_memory(img + 0x498568, 8)))[0], bytes(inf.read_memory(img + 0x498380, 1))[0]))
+end
+continue
+end
+run
+quit

@@ -1,0 +1,38 @@
+ELF /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf
+SHA256 07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf
+ENTRY mmap 0x402c00
+(1) operand refs to 0x402c00:
+  bl: 22
+    0x316734 in <_ZL22unix_mmap_prim_alignedPvmmiii>
+    0x316780 in <_ZL22unix_mmap_prim_alignedPvmmiii>
+    0x3555b4 in <uv__iou_init>
+    0x3555d4 in <uv__iou_init>
+    0x3ae958 in <__gconv_load_cache>
+    0x3af46c in <_nl_load_locale_from_archive>
+    0x3afe18 in <_nl_load_locale>
+    0x3b1804 in <__assert_fail_base>
+    0x3b3ae8 in <_nl_load_domain>
+    0x3b6ee0 in <__open_catalog>
+    0x3e07c8 in <__libc_message_impl>
+    0x3e0dac in <decide_maybe_mmap>
+    0x3eae88 in <__pthread_create_2_1>
+    0x3fdadc in <__spawnix>
+    0x41f314 in <__nscd_get_mapping>
+    0x422e2c in <_dl_map_object_from_fd.constprop.0>
+    0x422f7c in <_dl_map_object_from_fd.constprop.0>
+    0x423710 in <_dl_map_object_from_fd.constprop.0>
+    0x4238f8 in <_dl_map_object_from_fd.constprop.0>
+    0x423934 in <_dl_map_object_from_fd.constprop.0>
+    0x42488c in <_dl_sysdep_read_whole_file>
+    0x427488 in <_dl_bti_protect>
+(2) ADRP to page 0x402000: 1
+    0x402898 in <__gen_tempname> -> 0x4025a0
+(3) RELA entries with addend 0x402c00: 0
+(4) 8-byte copies of 0x402c00 in file: 5
+    file 0x55d6d8 in .symtab (alloc=False)
+    file 0x55d708 in .symtab (alloc=False)
+    file 0x55d720 in .symtab (alloc=False)
+    file 0x57a718 in .symtab (alloc=False)
+    file 0x5808c8 in .symtab (alloc=False)
+(5) instruction before entry: 402bfc: udf #0
+(6) PT_GNU_PROPERTY present: False | AArch64 feature note: none

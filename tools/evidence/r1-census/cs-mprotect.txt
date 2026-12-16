@@ -1,0 +1,33 @@
+ELF /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf
+SHA256 07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf
+ENTRY mprotect 0x403480
+(1) operand refs to 0x403480:
+  bl: 20
+    0x30700c in <_Z16_mi_os_commit_exP12mi_subproc_sPvmPbm>
+    0x3070f8 in <_Z15_mi_prim_commitPvmPb>
+    0x30759c in <_Z14_mi_os_protectPvm>
+    0x307664 in <_Z16_mi_os_unprotectPvm>
+    0x309394 in <_Z17_mi_page_map_initv>
+    0x310a7c in <_Z16_mi_prim_protectPvmb>
+    0x3eaee0 in <__pthread_create_2_1>
+    0x3eb144 in <__pthread_create_2_1>
+    0x3eb160 in <__pthread_create_2_1>
+    0x420204 in <_dl_make_stacks_executable>
+    0x420288 in <_dl_make_stacks_executable>
+    0x420310 in <_dl_make_stacks_executable>
+    0x420390 in <__nptl_change_stack_perm>
+    0x422e90 in <_dl_map_object_from_fd.constprop.0>
+    0x423b98 in <_dl_map_object_from_fd.constprop.0>
+    0x423bd0 in <_dl_map_object_from_fd.constprop.0>
+    0x4274c8 in <_dl_bti_protect>
+    0x42baa8 in <_dl_protect_relro>
+    0x42c7f8 in <_dl_relocate_object>
+    0x42cda8 in <_dl_relocate_object>
+(2) ADRP to page 0x403000: 0
+(3) RELA entries with addend 0x403480: 0
+(4) 8-byte copies of 0x403480 in file: 3
+    file 0x55d888 in .symtab (alloc=False)
+    file 0x55d8b8 in .symtab (alloc=False)
+    file 0x57a4a8 in .symtab (alloc=False)
+(5) instruction before entry: None
+(6) PT_GNU_PROPERTY present: False | AArch64 feature note: none
