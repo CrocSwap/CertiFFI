@@ -94,16 +94,17 @@ private theorem ready_of_start (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (
     (B : Start real inv t c acc (codeWord e0 e1 e2 e3) sF) (hw : codeWord e0 e1 e2 e3 = words k)
     (N : NextWordFacts inv (seeReset t) e0 e1 e2 e3)
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 k (seeReset t))
-    (hbn : Register.BTypeNext.get (seeReset t).regs = 0#2) :
+    (hbn : Register.BTypeNext.get (seeReset t).regs = 0#2)
+    (hbt : (seeReset t).regs.PSTATE.BTYPE = 0#2) :
     Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 k (seeReset t) := by
   have H := B.H
   rw [← canon_eq_full I hI] at H
   refine ⟨c, acc, H, B.hcs, B.hWR, B.hRS, ?_, B.H.ready.el0, hsite, B.hRT, B.hK, B.hP,
-    ⟨sF, hw ▸ B.hfetch⟩, hw ▸ fetchWord_of_code N.hcode, N.hal, hbn, fun c' hc' => by
+    ⟨sF, hw ▸ B.hfetch⟩, hw ▸ fetchWord_of_code N.hcode, N.hal, hbn, (fun c' hc' => by
       obtain ⟨c0, a0, ha0, hin, hoa⟩ := N.hcfg
       rw [hin.cfg] at hc'
       cases hc'
-      exact hoa⟩
+      exact hoa), hbt⟩
   intro w' sF' h
   rw [B.hfetch] at h
   cases h
@@ -139,7 +140,7 @@ private theorem rebuild_of_next (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
   obtain ⟨c', acc', sF', B'⟩ := IsaWitness.Release.Export.S3RebuildMem.s3RebuildFull B
     (formAvoidsOkPL_append_left (hav k hk)) hc N
   exact ready_of_start I hI inv a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) t B' hw' N
-    (hS k s t c' acc' sF' hk hpre hc (hw' ▸ B') hbt) (next_btypeNext hc)
+    (hS k s t c' acc' sF' hk hpre hc (hw' ▸ B') hbt) (next_btypeNext hc) hbt
 
 /-- **A register-form site from `BTYPE = 0`**: no BTI fault at any SEE-set reach state of word
 `w` (`SvebSiteMem.site_bti`; `btiFault` reads only the registers). -/
@@ -405,7 +406,7 @@ private theorem next_of_view (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
   obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k s hI'.2
   have hIn : Translate.InScope (seeReset s) (seeReset s).regs._PC acc c := by
     cases B.H.tr <;> assumption
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, hal0, -, hoaR⟩ := hI'.2
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, hal0, -, hoaR, -⟩ := hI'.2
   have hp := (bodyAll I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 k hk s t hI'
     hc).1
   obtain ⟨hcls, hl, hi, he, h3, hr⟩ := Words.words_static (k + 1) (by omega) hk
@@ -567,7 +568,7 @@ theorem card_init (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (ba
   obtain ⟨c, acc, sF, B⟩ := start_of_entry (real := real) chip os run hcs hemu hU N hls hcanon
   have hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 0 (seeReset s) :=
     ldp_site I hI inv hCL hS4 hP hClean hDraws ⟨1#1, 1#7, 11#5, 1#5, 8#5⟩ b0 b1 _ B.H hbt hldp0
-  have h0 := ready_of_start I hI inv a0 a1 a2 a3 b0 b1 b2 b3 0 s B hw N hsite hbn
+  have h0 := ready_of_start I hI inv a0 a1 a2 a3 b0 b1 b2 b3 0 s B hw N hsite hbn hbt
   refine Or.inl ⟨0, by decide, ?_, ⟨rfl, h0⟩, hX⟩
   rw [hpc]
   simp
@@ -1449,8 +1450,8 @@ private theorem site_env (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) {canon : Inventor
 
 /-- **B2, `hEnv`'s body half.** An environment step from a body state `s` to `p` keeps the
 registers (`EnvChain`); with `p`'s own view facts (`XView p`: code/object bytes, residency, walks),
-its data-memory backing and fetch configuration (TrustV's `OwnStepW` endpoint clause), and
-`PSTATE.BTYPE = 0` at `s`, the body invariant holds at `p` at the same index. The register part of
+and its data-memory backing and fetch configuration (TrustV's `OwnStepW` endpoint clause), the
+body invariant holds at `p` at the same index. The register part of
 `Ready` is carried by the equality (`SvebEnvRebuild.env_start`); every memory part is rebuilt at `p`. -/
 theorem card_envInv (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0 : Rs)
     (hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
@@ -1459,7 +1460,6 @@ theorem card_envInv (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0
     (hpc : s.regs._PC = base + BitVec.ofNat 64 (4 * k))
     (hreg : p.regs = s.regs)
     (hXp : XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 p)
-    (hbt : (seeReset s).regs.PSTATE.BTYPE = 0#2)
     (hdb : DataMemoryBacked (seeReset p))
     (hcfg : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset p) = some acc ∧
       Translate.InScope (seeReset p) (seeReset p).regs._PC acc c ∧ c.oaBits < 56) :
@@ -1467,7 +1467,7 @@ theorem card_envInv (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0
   have hreg' : (seeReset p).regs = (seeReset s).regs :=
     IsaWitness.Release.Export.SvebEnvRebuild.seeReset_regs hreg
   obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k s hI'.2
-  obtain ⟨-, -, -, -, -, -, -, -, hsite, -, -, -, -, -, hal0, hbn0, -⟩ := hI'.2
+  obtain ⟨-, -, -, -, -, -, -, -, hsite, -, -, -, -, -, hal0, hbn0, -, hbt⟩ := hI'.2
   have htrp : track p.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 k := by rw [hreg]; exact hI'.1
   have hpcp : (seeReset p).regs._PC = base + BitVec.ofNat 64 (4 * k) := by
     show p.regs._PC = _; rw [hreg]; exact hpc
@@ -1495,7 +1495,7 @@ theorem card_envInv (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0
       (fun hj => ldp_of_xview base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 g0 p k hXp htrp hj rfl rfl)
       (fun h => by subst h; rw [hreg']; exact hsite.2)
   exact ⟨htrp, ready_of_start I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k p B' (codeWord_cb k hk) N hsp
-    (by rw [hreg']; exact hbn0)⟩
+    (by rw [hreg']; exact hbn0) hbtp⟩
 
 end Close
 
