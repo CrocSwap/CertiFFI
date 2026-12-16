@@ -1,5 +1,6 @@
 module
-public import CertiFFI.Generic.Card.LessThanBit.RseqIsoKeep
+public import CertiFFI.Generic.Card.LessThanBit.EnvQuiet
+public import OSWitness.Standard.V1RseqIso
 public import CertiFFI.Generic.Card.LessThanBit
 public import OSWitness.Standard.V1Join
 public import CertiFFI.Generic.Card.LessThanBit.Progress
@@ -810,6 +811,18 @@ theorem card_v1F {vvar vdso : VA}
     (Words.formAvoidsOkPL_sub Words.invNoLs64_sub Hav.hav_ret) Words.invNoLs64_of_full hRes hEnv
     hSingle hTrust hx'
 
+/-- `RseqCsIsolated` reads only the fields `V1RseqIso.IsoFields` keeps. -/
+private theorem rseqCsIsolated_of_isoV {tid : Nat} {k k' : OSWitness.Linux.LinuxK}
+    (h : OSWitness.Standard.V1RseqIso.IsoFields k k') (hi : RseqCsIsolated tid k) :
+    RseqCsIsolated tid k' := by
+  obtain ⟨hr, hg, hs, ho⟩ := h
+  intro a ha i hi8
+  rw [hr] at ha
+  have hv : OSWitness.Linux.VvarByte k' = OSWitness.Linux.VvarByte k := by
+    funext va; simp only [OSWitness.Linux.VvarByte, hg]
+  rw [hv, hs, ho]
+  exact hi a ha i hi8
+
 /-- The window is downward closed. -/
 private theorem inWindow_mono {x : RealRun} {main : Nat} {ys : List State} {i0 : Nat}
     {ret : BitVec 64} {i i' : Nat} (h : InWindow x main ys i0 ret i) (h0 : i0 ≤ i') (h1 : i' ≤ i) :
@@ -959,7 +972,9 @@ theorem card_v1T {vvar vdso : VA}
     (fun ⟨hq, hB, hiso⟩ he hP => hEnv a0 a1 a2 a3 b0 b1 b2 b3 g0 ⟨hq, hB⟩ he hFc
       (fun hel => ⟨(hP hel).1, (hP hel).2.1, (hP hel).2.2, (quiet_envChain he hq hiso).1⟩))
     (fun _ _ _ hg _ _ => hg)
-    (fun _ _ _ _ _ hg hB he hev _ _ => rseqIso_resume hev (hkind _ _ hB he) hg)
+    (fun _ _ _ _ _ hg hB he hev _ _ => rseqCsIsolated_of_isoV
+      (OSWitness.Standard.V1RseqIso.linuxOS_event_resume_iso
+        (fun h => absurd h (hkind _ _ hB he)) hev) hg)
     (fun ⟨hq, _, hiso⟩ he _ => (quiet_envChain he hq hiso).2) hlen
     (fun j s s' k k' h1 h2 hs hy hk hk' =>
       ⟨hOwn j s s' k k' h1 (inWindow_mono hwin (by omega) (by omega)) hs hy hk hk',
