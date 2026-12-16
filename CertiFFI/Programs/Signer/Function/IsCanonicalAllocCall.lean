@@ -1,7 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Runtime.Proofs.HeapNonVacuity
-public import IsaWitness.Release.Export.CallRule
+public import CertiFFI.Generic.Card.Runtime.Proofs.HeapNonVacuity
 /-!
 # `isCanonical` segment 1: the allocation call through `callRule` (lane CC piece 5, non-vacuity)
 

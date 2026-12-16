@@ -1,9 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Runtime.Defs.Premise
+public import CertiFFI.Generic.Card.Runtime.Defs.Premise
 public import OSWitness.Standard.V1CallStep
 public import OSWitness.Linux.OS
-public import CertiFFI.Programs.Signer.Runtime.Defs.SignerImage
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerImage
 /-!
 # `leanHeapPremiseM2`: the closed heap premise of the M2 card (runtime-premise plan §5, R-F, S3.2)
 

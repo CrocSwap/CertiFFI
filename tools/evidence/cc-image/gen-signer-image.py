@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-# Generates CertiFFI/Programs/Signer/Runtime/Defs/SignerImage.lean from the pinned signer ELF
+# Generates CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerImage.lean from the pinned signer ELF
 # (lane CC, burn-3 D-LEANHEAP FAIL fix). Usage: python3 -I gen-signer-image.py ELF OUT.lean
 import hashlib, sys
 ELF_SHA = "07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf"
