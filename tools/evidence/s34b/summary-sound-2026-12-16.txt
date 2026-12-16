@@ -1,0 +1,3 @@
+# address-taken set = RELATIVE addends at a function start | adr/adrp+add-formed in code (5888) | pc-relative literal words (0); R_AARCH64_IRELATIVE relocations: 0
+# address-taken functions total: 6789; functions in image: 12196; resolve-indirect=True
+msr in closure: 0

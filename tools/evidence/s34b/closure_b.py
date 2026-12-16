@@ -260,6 +260,36 @@ for l in _rel.splitlines():
         try: a = int(l.split()[-1], 16)
         except ValueError: continue
         if a in syms: AT_REL.add(syms[a])
+N_IREL = sum(1 for l in _rel.splitlines() if "IRELATIVE" in l)
+AT_CODE, AT_LIT = set(), set()
+for _f, _ins in code.items():
+    _pg = {}
+    for (_a, _op, _args) in _ins:
+        _o = [x.strip() for x in _args.split(",")]
+        if _op == "adrp": _pg[_o[0]] = int(_o[1].split()[0], 16)
+        elif _op == "adr":
+            try: _v = int(_o[1].split()[0], 16)
+            except (ValueError, IndexError): continue
+            if _v in syms: AT_CODE.add(syms[_v])
+        elif _op == "add" and len(_o) == 3 and _o[1] in _pg and _o[2].startswith("#"):
+            try: _v = _pg[_o[1]] + int(_o[2][1:].split()[0], 0)
+            except ValueError: continue
+            if _v in syms: AT_CODE.add(syms[_v])
+        elif _op in ("ldr", "ldrsw") and len(_o) == 2 and re.match(r"[0-9a-f]+ <", _o[1]):
+            # pc-relative literal load: the 8-byte literal's value (after relocation) may be a code address
+            _la = int(_o[1].split()[0], 16)
+            _rv = None
+            for _l in ():
+                pass
+            try: _w = int.from_bytes(fbytes(_la, 8), "little")
+            except ValueError: continue
+            if _w in syms: AT_LIT.add(syms[_w])
+_LITREL = {}
+for l in _rel.splitlines():
+    if "R_AARCH64_RELATIVE" in l:
+        try: _LITREL[int(l.split()[0], 16)] = int(l.split()[-1], 16)
+        except ValueError: pass
+AT_REL |= AT_CODE | AT_LIT
 roots = [r for r in roots if not r.startswith("--")]
 def closure(root, prune):
     tree, frontier, ind, cut = set(), [root], {}, set()
@@ -290,7 +320,8 @@ if PRUNE:  # derive noreturn mechanically: a function with no exit point (ret / 
                     NORETURN.add(f); DERIVED.add(f)
         CHK.clear()
         if len(NORETURN) == before: break
-print(f"# address-taken functions (RELATIVE addends at a function start): {len(AT_REL)}; functions in image: {len(code)}; resolve-indirect={RESOLVE}")
+print(f"# address-taken set = RELATIVE addends at a function start | adr/adrp+add-formed in code ({len(AT_CODE)}) | pc-relative literal words ({len(AT_LIT)}); R_AARCH64_IRELATIVE relocations: {N_IREL}")
+print(f"# address-taken functions total: {len(AT_REL)}; functions in image: {len(code)}; resolve-indirect={RESOLVE}")
 print("# re-decoded from raw bytes (objdump showed .word):", REDECODED)
 for root in roots:
     tree, ind, cut = closure(root, PRUNE)
