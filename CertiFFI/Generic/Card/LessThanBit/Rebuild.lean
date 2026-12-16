@@ -209,6 +209,102 @@ private theorem hS_of (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
 
 end Main
 
+/-- The LDP view of the low pair `[p + 8, p + 24)` of a limb object. -/
+private theorem ldpView_lo {u : State} {p w0 w1 w2 w3 : BitVec 64}
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint u)
+    (hb : ∀ i, i < 32 → Translate.el0ReadByte? u (p + 8 + BitVec.ofNat 64 i) =
+        some (limbByte w0 w1 w2 w3 i) ∧
+      IsaWitness.Release.Export.ReadReadyView.NormalLeaf u (p + 8 + BitVec.ofNat 64 i))
+    (hp : p.toNat + 40 ≤ 2 ^ 55) : LdpView (p + 8) w0 w1 u := by
+  refine ⟨sep, fun i hi => ?_, fun i hi => (hb i (by omega)).2, ?_⟩
+  · rw [(hb i (by omega)).1, pair16_lo w0 w1 w2 w3 i hi]
+  · rw [BitVec.toNat_add, show (8 : BitVec 64).toNat = 8 from rfl]
+    omega
+
+/-- The LDP view of the high pair `[p + 24, p + 40)` of a limb object. -/
+private theorem ldpView_hi {u : State} {p w0 w1 w2 w3 : BitVec 64}
+    (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint u)
+    (hb : ∀ i, i < 32 → Translate.el0ReadByte? u (p + 8 + BitVec.ofNat 64 i) =
+        some (limbByte w0 w1 w2 w3 i) ∧
+      IsaWitness.Release.Export.ReadReadyView.NormalLeaf u (p + 8 + BitVec.ofNat 64 i))
+    (hp : p.toNat + 40 ≤ 2 ^ 55) : LdpView (p + 24) w2 w3 u := by
+  have e : ∀ i, p + 24 + BitVec.ofNat 64 i = p + 8 + BitVec.ofNat 64 (16 + i) := fun i => by
+    rw [BitVec.ofNat_add]
+    ac_nf
+  refine ⟨sep, fun i hi => ?_, fun i hi => ?_, ?_⟩
+  · rw [e, (hb (16 + i) (by omega)).1, pair16_hi w0 w1 w2 w3 i hi]
+  · rw [e]
+    exact (hb (16 + i) (by omega)).2
+  · rw [BitVec.toNat_add, show (24 : BitVec 64).toNat = 24 from rfl]
+    omega
+
+/-- **F1: the LDP sites from the image.** With `XView` at `t`, the tracked registers at word `j`
+and the entry `x0 = pa`, `x1 = pb`, the LDP word `j` (0, 1, 12, 15) has its view facts: words 0
+and 15 read `x1` (`pb`), words 1 and 12 read `x0` (`pa`), and no word before 33 writes either
+(`run_x01`). -/
+private theorem ldp_of_xview (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (t : State)
+    (j : Nat) (hX : XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3 t)
+    (htr : track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 j)
+    (hj : j = 0 ∨ j = 1 ∨ j = 12 ∨ j = 15) (hpa : g0.x0 = pa) (hpb : g0.x1 = pb) :
+    LdpSite a0 a1 a2 a3 b0 b1 b2 b3 j (seeReset t) := by
+  obtain ⟨-, sep, hA, hB, hpa', hpb', -, -⟩ := hX
+  have hx := run_x01 a0 a1 a2 a3 b0 b1 b2 b3 g0 j (by omega)
+  have h0 : (track (seeReset t).regs.gpr).x0 = pa := by
+    show (track t.regs.gpr).x0 = pa
+    rw [htr, hx.1, hpa]
+  have h1 : (track (seeReset t).regs.gpr).x1 = pb := by
+    show (track t.regs.gpr).x1 = pb
+    rw [htr, hx.2, hpb]
+  rcases hj with rfl | rfl | rfl | rfl
+  · show LdpView (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+      (⟨1#1, 1#7, 11#5, 1#5, 8#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields).Rn
+        (seeReset t).regs + IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset
+        ⟨1#1, 1#7, 11#5, 1#5, 8#5⟩) b0 b1 (seeReset t)
+    have e : IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+        (⟨1#1, 1#7, 11#5, 1#5, 8#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields).Rn
+        (seeReset t).regs = (track (seeReset t).regs.gpr).x1 := by
+      simp [IsaWitness.Forms.Impl.Forms.AddSubShift.rd64, track]
+    rw [e, h1, show IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset
+      (⟨1#1, 1#7, 11#5, 1#5, 8#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields) = 8
+      by decide]
+    exact ldpView_lo sep (fun i hi => hB i hi) hpb'
+  · show LdpView (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+      (⟨1#1, 1#7, 10#5, 0#5, 9#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields).Rn
+        (seeReset t).regs + IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset
+        ⟨1#1, 1#7, 10#5, 0#5, 9#5⟩) a0 a1 (seeReset t)
+    have e : IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+        (⟨1#1, 1#7, 10#5, 0#5, 9#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields).Rn
+        (seeReset t).regs = (track (seeReset t).regs.gpr).x0 := by
+      simp [IsaWitness.Forms.Impl.Forms.AddSubShift.rd64, track]
+    rw [e, h0, show IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset
+      (⟨1#1, 1#7, 10#5, 0#5, 9#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields) = 8
+      by decide]
+    exact ldpView_lo sep (fun i hi => hA i hi) hpa'
+  · show LdpView (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+      (⟨1#1, 3#7, 14#5, 0#5, 13#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields).Rn
+        (seeReset t).regs + IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset
+        ⟨1#1, 3#7, 14#5, 0#5, 13#5⟩) a2 a3 (seeReset t)
+    have e : IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+        (⟨1#1, 3#7, 14#5, 0#5, 13#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields).Rn
+        (seeReset t).regs = (track (seeReset t).regs.gpr).x0 := by
+      simp [IsaWitness.Forms.Impl.Forms.AddSubShift.rd64, track]
+    rw [e, h0, show IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset
+      (⟨1#1, 3#7, 14#5, 0#5, 13#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields) =
+        24 by decide]
+    exact ldpView_hi sep (fun i hi => hA i hi) hpa'
+  · show LdpView (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+      (⟨1#1, 3#7, 9#5, 1#5, 12#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields).Rn
+        (seeReset t).regs + IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset
+        ⟨1#1, 3#7, 9#5, 1#5, 12#5⟩) b2 b3 (seeReset t)
+    have e : IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+        (⟨1#1, 3#7, 9#5, 1#5, 12#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields).Rn
+        (seeReset t).regs = (track (seeReset t).regs.gpr).x1 := by
+      simp [IsaWitness.Forms.Impl.Forms.AddSubShift.rd64, track]
+    rw [e, h1, show IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset
+      (⟨1#1, 3#7, 9#5, 1#5, 12#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields) =
+        24 by decide]
+    exact ldpView_hi sep (fun i hi => hB i hi) hpb'
+
 section Close
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
@@ -444,6 +540,72 @@ theorem card_init (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (ba
   refine Or.inl ⟨0, by decide, ?_, ⟨rfl, h0⟩, hX⟩
   rw [hpc]
   simp
+
+/-- **The card's step over the view `XView`.** `card_stepSafeR` at `X := XView base g0.x0 g0.x1 …`,
+with the LDP site facts (`hldpv`) discharged inside the card by `ldp_of_xview` and `bodyAll`. -/
+theorem card_stepSafeV (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64)
+    (base : BitVec 64) (g0 : Rs) (hout : ¬ InLine base 35 g0.x30) (hx : g0.x30.toNat < 2 ^ 55)
+    (hav : ∀ k : Nat, k + 1 < 35 →
+      FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ btLocs) (words k))
+    (hw : ∀ k : Nat, k + 1 < 35 → (words k).extractLsb' 12 20 ≠ eretTop)
+    (hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
+    (hNv : ∀ (k : Nat) (s t : State), k + 1 < 35 →
+      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s →
+      XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 s → UserCycle real inv s t →
+      (seeReset t).regs._PC.getLsbD 55 = (seeReset s).regs._PC.getLsbD 55 ∧
+      (∃ e0 e1 e2 e3 : BitVec 8, codeWord e0 e1 e2 e3 = words (k + 1) ∧
+        IsaWitness.Release.Export.CodeFetchView.CodeAtPC (seeReset t) (seeReset t).regs._PC
+          e0 e1 e2 e3) ∧
+      (∀ c, Translate.cfgAt (seeReset s) (seeReset s).regs._PC = some c →
+        ∀ a ∈ (Translate.translate c (Translate.memOf (seeReset t)) fetchAccess
+          (seeReset t).regs._PC).reads, ∀ i < 8,
+          ((seeReset t).mem.get? (a + i)).isSome ∧ Translate.isMMIO (a + i) = false))
+    (hX : ∀ (k : Nat) (s t : State), k + 1 < 35 →
+      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s →
+      XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 s → UserCycle real inv s t →
+      XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 t) :
+    StepSafeG (UserCycle real inv)
+      (LineI base 35 g0.x30
+        (fun k s => Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧
+          XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 s)
+        (Final a0 a1 a2 a3 b0 b1 b2 b3 g0)) (InLine base 35) (lineRank base 35) g0.x30 :=
+  card_stepSafeR I hI inv hCL hS4 hP hClean hDraws (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3)
+    a0 a1 a2 a3 b0 b1 b2 b3 base g0 hout hx hav hw hinv hNv
+    (fun k s t hj hk hI' hXs hc =>
+      ldp_of_xview base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 g0 t (k + 1) (hX k s t hk hI' hXs hc)
+        (bodyAll I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 k hk s t hI' hc).2
+        (by omega) rfl rfl)
+    hX
+
+/-- **The card's start over the view `XView`.** `card_init` at `X := XView base x0 x1 …` (the
+entry `x0`, `x1`), with word 0's LDP site fact (`hldp0`) from `ldp_of_xview`. -/
+theorem card_initV (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64)
+    (s : State) (hpc : s.regs._PC = base)
+    (chip : ChipPremises (seeReset s)) (os : OsMaintainedPremises (seeReset s))
+    (run : EntryRun (seeReset s)) (hcs : CfgScope (seeReset s))
+    (hemu : ModelEmulatorOff (seeReset s))
+    (hU : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s))
+    (hls : featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none)
+    (hcanon : ∀ (f : Form) (w : FormWitness f), inv f = some w →
+      IsaWitness.Release.Export.L6Retry.fullInventory f = some w)
+    (hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
+    (hcfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset s) = some acc ∧
+      Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56)
+    (hal0 : (seeReset s).regs._PC.toNat % 4 = 0)
+    (hcode0 : ∃ e0 e1 e2 e3 : BitVec 8, codeWord e0 e1 e2 e3 = words 0 ∧
+      IsaWitness.Release.Export.CodeFetchView.CodeAtPC (seeReset s) (seeReset s).regs._PC
+        e0 e1 e2 e3)
+    (hbt : (seeReset s).regs.PSTATE.BTYPE = 0#2)
+    (hbn : Register.BTypeNext.get (seeReset s).regs = 0#2)
+    (hX : XView base (track s.regs.gpr).x0 (track s.regs.gpr).x1 a0 a1 a2 a3 b0 b1 b2 b3 s) :
+    LineI base 35 (track s.regs.gpr).x30
+      (fun k s' => Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr) k s' ∧
+        XView base (track s.regs.gpr).x0 (track s.regs.gpr).x1 a0 a1 a2 a3 b0 b1 b2 b3 s')
+      (Final a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr)) s.regs._PC s :=
+  card_init I hI inv hCL hS4 hP hClean hDraws (XView base (track s.regs.gpr).x0 (track s.regs.gpr).x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3 base s hpc
+    chip os run hcs hemu hU hls hcanon hinv hcfg0 hal0 hcode0
+    (ldp_of_xview base (track s.regs.gpr).x0 (track s.regs.gpr).x1 a0 a1 a2 a3 b0 b1 b2 b3
+      (track s.regs.gpr) s 0 hX rfl (by omega) rfl rfl) hbt hbn hX
 
 end Close
 
