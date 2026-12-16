@@ -138,7 +138,8 @@ structure CardEntry (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base pa pb ret lb : V
   ls64 : featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none
   canon : ∀ (f : Form) (w : FormWitness f), inv f = some w →
     IsaWitness.Release.Export.L6Retry.fullInventory f = some w
-  invAll : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome
+  invAll : ∀ f, f ∉ ls64Forms → (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome →
+    (inv f).isSome
   cfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset s) = some acc ∧
     Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56
   align : base.toNat % 4 = 0

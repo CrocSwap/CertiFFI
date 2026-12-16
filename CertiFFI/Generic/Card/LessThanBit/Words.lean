@@ -1,6 +1,7 @@
 module
 public import CertiFFI.Generic.Card.LessThanBit.Defs
 public import IsaWitness.Release.Export.S3Rebuild
+public import IsaWitness.Release.Export.SvebInvSub
 
 /-! **Static next-word facts of every body word after the first** (indices 1..34), at
 `fullInventory`: the classified form, the word exclusions, `WordOK357S`, and the retry forms. -/
@@ -320,5 +321,53 @@ theorem word0_static :
     WordOK357S (words 0) ∧ (∀ f0 f, classifyForm (words 0) = some f0 →
       classifyFormAbove f0.seeIndex (words 0) = some f → (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome = true) :=
   static_0xa940ac28
+
+
+/-! ## No card word is an LS64 word (LS64 route B: the card runs at an inventory without them) -/
+
+/-- No LS64 form's pattern matches a card word. -/
+theorem words_noLs64 : ∀ k, k < 35 → ∀ f ∈ ls64Forms, matchesForm f (words k) = false := by
+  decide +kernel
+
+/-- A card word classifies to no LS64 form. -/
+theorem form_noLs64 {k : Nat} (hk : k < 35) {f : Form} (h : classifyForm (words k) = some f) :
+    f ∉ ls64Forms := fun hm => by
+  have hmatch := List.find?_some h
+  rw [words_noLs64 k hk f hm] at hmatch
+  cases hmatch
+
+/-- A card word re-decodes (above any SEE) to no LS64 form. -/
+theorem formAbove_noLs64 {k : Nat} (hk : k < 35) {see : Int} {f : Form}
+    (h : classifyFormAbove see (words k) = some f) : f ∉ ls64Forms := fun hm => by
+  have hmatch := List.find?_some h
+  rw [words_noLs64 k hk f hm, Bool.and_false] at hmatch
+  cases hmatch
+
+/-! ## The card's inventory without LS64 -/
+
+/-- `FormAvoidsOkPL` passes to a sub-inventory (IsaWitness `SvebInvSub`). -/
+theorem formAvoidsOkPL_sub {S : ∀ {α : Type}, State → Call α → Prop} {P : State → Prop}
+    {inv inv' : InventoryWitnesses} (hsub : ∀ f W, inv f = some W → inv' f = some W)
+    {ls : List Loc} {w : BitVec 32} (h : FormAvoidsOkPL S P inv' ls w) :
+    FormAvoidsOkPL S P inv ls w :=
+  IsaWitness.Release.Export.SvebInvSub.formAvoidsOkPL_sub hsub h
+
+/-- `fullInventory` without the four LS64 forms: the card's inventory (LS64 route B). -/
+noncomputable def invNoLs64 : InventoryWitnesses := fun f =>
+  if f ∈ ls64Forms then none else IsaWitness.Release.Export.L6Retry.fullInventory f
+
+theorem invNoLs64_sub : ∀ f W, invNoLs64 f = some W →
+    IsaWitness.Release.Export.L6Retry.fullInventory f = some W := by
+  intro f W h; unfold invNoLs64 at h; split at h
+  · cases h
+  · exact h
+
+
+theorem invNoLs64_of_full : ∀ f, f ∉ ls64Forms →
+    (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (invNoLs64 f).isSome := by
+  intro f hf h; unfold invNoLs64; rw [if_neg hf]; exact h
+
+theorem invNoLs64_ls64 : ∀ f ∈ ls64Forms, invNoLs64 f = none := by
+  intro f hf; unfold invNoLs64; rw [if_pos hf]
 
 end CertiFFI.Generic.Card.LessThanBit.Words

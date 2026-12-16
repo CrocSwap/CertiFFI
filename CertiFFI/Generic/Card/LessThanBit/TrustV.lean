@@ -92,8 +92,6 @@ structure CardEntryS (base pa pb : BitVec 64) (s : State) : Prop where
   cfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset s) = some acc ∧
     Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56
   btypeNext : Register.BTypeNext.get (seeReset s).regs = 0#2
-  /-- No LS64 (chip: `ID_AA64ISAR1_EL1.LS64 = 0`); the inventory has the LS64 forms. -/
-  noLs64 : featureAt (seeReset s).regs .FEAT_LS64 = false
 
 /-- The data of a v1 sequential view (`SeqViewV1`'s body, for one existential). -/
 def SeqViewV1Data (O : OSContract) (real : Type) [SailReal real] (D : DeploymentConstraints O)

@@ -672,7 +672,8 @@ theorem card_v1X {vvar vdso : VA}
     (hav : ∀ k : Nat, k + 1 < 35 →
       FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ btLocs) (words k))
     (hav_ret : FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid (words 34))
-    (hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
+    (hinv : ∀ f, f ∉ ls64Forms → (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome →
+      (inv f).isSome)
     (hRes : ∀ k p t s' k', BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1
         a2 a3 b0 b1 b2 b3 base g0 p → EntryStep real p t →
       (linuxOS vvar vdso fa).Event p t k (tidOf main) (.resume s' (tidOf main) k') →
@@ -750,7 +751,7 @@ theorem card_v1F {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
     {x : RealRun} {F : VA → Prop}
-    (hfull : inv = IsaWitness.Release.Export.L6Retry.fullInventory)
+    (hfull : inv = Words.invNoLs64)
     (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0 : Rs)
     (hout : ¬ InLine base 35 g0.x30) (hx : g0.x30.toNat < 2 ^ 55)
     (hRes : ∀ k p t s' k', BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1
@@ -789,7 +790,9 @@ theorem card_v1F {vvar vdso : VA}
               s.regs.PSTATE.EL ≠ 0#2) := by
   subst hfull
   exact card_v1X I hI _ hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 base g0 hout hx
-    Hav.hav_all Hav.hav_ret (fun _ h => h) hRes hEnv hSingle hTrust hx'
+    (fun k hk => Words.formAvoidsOkPL_sub Words.invNoLs64_sub (Hav.hav_all k hk))
+    (Words.formAvoidsOkPL_sub Words.invNoLs64_sub Hav.hav_ret) Words.invNoLs64_of_full hRes hEnv
+    hSingle hTrust hx'
 
 /-- The window is downward closed. -/
 private theorem inWindow_mono {x : RealRun} {main : Nat} {ys : List State} {i0 : Nat}
@@ -806,8 +809,8 @@ satisfies `CardEntryU`, the line holds (`LinuxQuiet ∧ BodyXV` with `g0 := trac
 reached before the first block and the first stop.
 Discharged: everything `card_v1X` discharges; the entry's `BodyXV` (surge `bodyXV_of_entry`, its
 system half from `TrustV`'s window clause at `i0`), the entry's `LinuxQuiet` (`TrustV`), `hout`/`hx`
-(`CardEntryU.retLine/retLow`), the inventory facts at `fullInventory` (LS64:
-`CardEntryS.noLs64`). `Trust`/`hSingle` are gone: `TrustV` carries the view.
+(`CardEntryU.retLine/retLow`), the inventory facts at `inv = invNoLs64` (the card fetches no LS64
+form: `Words.form_noLs64`). `Trust`/`hSingle` are gone: `TrustV` carries the view.
 Inputs, by class: trusted `hTV` (deployment premise `TrustV`); OPEN, B1/B2: `hRes` (resume
 re-establishes `BodyXV`; its target's system half is `TrustV`'s), `hEnv` (an env chain keeps the
 line; its endpoint's system half, view on `F` and quietness are `TrustV`'s `OwnStepW`). Both are
@@ -818,7 +821,7 @@ theorem card_v1T {vvar vdso : VA}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
     {F : VA → Prop} (base lb : BitVec 64)
     (img : IsaWitness.Std.UserView.Abi.Image)
-    (hfull : inv = IsaWitness.Release.Export.L6Retry.fullInventory)
+    (hfull : inv = Words.invNoLs64)
     (hRes : ∀ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) k p t s' k',
       BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
         base g0 p → EntryStep real p t →
@@ -870,8 +873,8 @@ theorem card_v1T {vvar vdso : VA}
   have hS0 : CardEntryS base pa pb s0 :=
     (hWin i0 s0 ⟨Nat.le_refl _, fun _ _ h1 h2 => absurd h2 (Nat.not_lt.mpr h1)⟩ hs0 hel0).1
   have hB0 := bodyXV_of_entry I hI _ hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 base pa pb
-    ret lb img s0 hU hS0 hel0 (fun h => absurd h (by rw [hS0.noLs64]; decide)) (fun _ _ h => h)
-    (fun _ h => h)
+    ret lb img s0 hU hS0 hel0 (fun _ f hf => Words.invNoLs64_ls64 f hf) Words.invNoLs64_sub
+    Words.invNoLs64_of_full
   have hi0 : i0 ≤ i := hwin.1
   obtain ⟨kE, hkE⟩ : ∃ kE, ks[i0]? = some kE := ⟨_,
     List.getElem?_eq_getElem (Nat.lt_of_lt_of_eq (by omega : i0 < ys.length + 1) hlen.symm)⟩
@@ -881,32 +884,35 @@ theorem card_v1T {vvar vdso : VA}
   have e1 : (track s0.regs.gpr).x1 = pb := hU.x1
   have e30 : (track s0.regs.gpr).x30 = ret := hU.x30
   subst e0 e1 e30
+  have havN : ∀ k : Nat, k + 1 < 35 → FormAvoidsOkPL @scallPT userPcall Words.invNoLs64
+      (rebuildAvoid ++ btLocs) (words k) :=
+    fun k hk => Words.formAvoidsOkPL_sub Words.invNoLs64_sub (Hav.hav_all k hk)
   have hav35 : ∀ k : Nat, k < 35 → FormAvoidsOkPL @scallPT userPcall
-      IsaWitness.Release.Export.L6Retry.fullInventory rebuildAvoid (words k) := by
+      Words.invNoLs64 rebuildAvoid (words k) := by
     intro k hk
     by_cases h34 : k + 1 < 35
-    · exact IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop (Hav.hav_all k h34)
+    · exact IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop (havN k h34)
     · have : k = 34 := by omega
       subst this
-      exact Hav.hav_ret
+      exact Words.formAvoidsOkPL_sub Words.invNoLs64_sub Hav.hav_ret
   generalize track s0.regs.gpr = g0 at *
-  have hkind : ∀ p t, BodyXV I hI IsaWitness.Release.Export.L6Retry.fullInventory
+  have hkind : ∀ p t, BodyXV I hI Words.invNoLs64
       (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
         base g0 p → EntryStep real p t →
       (entryOf p t).kind ≠ .sync :=
     fun p t ⟨⟨k, hk, hpc, hInv, _⟩, hh⟩ hE =>
       (irq_of_bodyV I hI _ hS4 a0 a1 a2 a3 b0 b1 b2 b3 base g0 p t ⟨⟨k, hk, hpc, hInv⟩, hh⟩ hE).2
-  have hbody : ∀ p, BodyXV I hI IsaWitness.Release.Export.L6Retry.fullInventory
+  have hbody : ∀ p, BodyXV I hI Words.invNoLs64
       (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
         base g0 p →
-      BodyV I hI IsaWitness.Release.Export.L6Retry.fullInventory a0 a1 a2 a3 b0 b1 b2 b3 base g0
+      BodyV I hI Words.invNoLs64 a0 a1 a2 a3 b0 b1 b2 b3 base g0
         p := by
     rintro p ⟨⟨k, hk, hpc, hInv, -⟩, hh⟩
     exact ⟨⟨k, hk, hpc, hInv⟩, hh⟩
   exact card_lineX I hI _ (OSWitness.Standard.linuxQuietLaws_spine vvar vdso fa (tidOf main) F)
     (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3 base g0
     (card_stepSafeW I hI _ hCL hS4 hP hClean hDraws
-      a0 a1 a2 a3 b0 b1 b2 b3 base g0 hout hx Hav.hav_all words_noEret (fun _ h => h))
+      a0 a1 a2 a3 b0 b1 b2 b3 base g0 hout hx havN words_noEret Words.invNoLs64_of_full)
     (hostCfg_cycle I hI _ (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2
         b3 base g0 hav35)
     (quietCyc_of_frameLow I hI _ (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0

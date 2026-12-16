@@ -96,7 +96,7 @@ theorem card_hEnv {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
     {F : VA → Prop} (base : BitVec 64)
-    (hfull : inv = IsaWitness.Release.Export.L6Retry.fullInventory) :
+    (hfull : inv = Words.invNoLs64) :
     ∀ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) {k s kp p},
       LinuxQuiet (tidOf main) F k (userSide s) ∧
         BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
@@ -137,9 +137,9 @@ theorem card_hEnv {vvar vdso : VA}
       fun i hi => ⟨hrdA i hi, hS.leafA i hi (by rw [hrdA i hi]; rfl)⟩,
       fun i hi => ⟨hrdB i hi, hS.leafB i hi (by rw [hrdB i hi]; rfl)⟩,
       hpa, hpb, hS.walks, hbase⟩
-  have hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome →
+  have hinv : ∀ f, f ∉ ls64Forms → (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome →
       (inv f).isSome := by
-    subst hfull; exact fun f h => h
+    subst hfull; exact Words.invNoLs64_of_full
   refine ⟨hQ, ⟨j, hj, by rw [hreg]; exact hpc, ?_, hXp⟩, hS.host⟩
   exact card_envInv I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 base g0 hinv j hj
     s p hI' hpc hreg hXp hS.os.dataBacked hS.cfg0
@@ -147,9 +147,9 @@ theorem card_hEnv {vvar vdso : VA}
 include hCL hS4 hP hClean hDraws in
 /-- **B1, `hInvK` of `card_hRes`, discharged.** The body invariant at word `k` carried from `p`
 to an EL0 state `s` with `p`'s PC, GPRs and `BTYPE`, its system half from `CardEntryS s` and
-its bytes from `XView s` (`card_resumeInv`; no LS64: `CardEntryS.noLs64`). -/
+its bytes from `XView s` (`card_resumeInv`; no LS64: `inv = invNoLs64`). -/
 theorem card_hInvK (base : BitVec 64)
-    (hfull : inv = IsaWitness.Release.Export.L6Retry.fullInventory) :
+    (hfull : inv = Words.invNoLs64) :
     ∀ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : Nat), k < 35 →
       ∀ p s : State, Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k p →
       p.regs._PC = base + BitVec.ofNat 64 (4 * k) →
@@ -160,12 +160,12 @@ theorem card_hInvK (base : BitVec 64)
   intro a0 a1 a2 a3 b0 b1 b2 b3 g0 k hk p s hI' hpc _ hpcs hgpr hbt hXs hS
   have hcanon : ∀ (f : Form) (w : FormWitness f), inv f = some w →
       IsaWitness.Release.Export.L6Retry.fullInventory f = some w := by
-    subst hfull; exact fun _ _ h => h
-  have hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome →
+    subst hfull; exact Words.invNoLs64_sub
+  have hinv : ∀ f, f ∉ ls64Forms → (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome →
       (inv f).isSome := by
-    subst hfull; exact fun _ h => h
+    subst hfull; exact Words.invNoLs64_of_full
   have hls : featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none :=
-    fun h => absurd (h.symm.trans hS.noLs64) (by decide)
+    fun _ f hf => by subst hfull; exact Words.invNoLs64_ls64 f hf
   exact card_resumeInv I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 base g0 hcanon
     hinv k hk p s hI' hpc hpcs hgpr hbt hXs hS.chip hS.os hS.run hS.cfgScope hS.emu hS.user hls
     hS.cfg0 hS.btypeNext
