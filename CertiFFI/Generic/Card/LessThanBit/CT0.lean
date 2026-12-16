@@ -5,7 +5,7 @@ public import IsaWitness.Release.Export.TwoRunCycle
 public import IsaWitness.ModelIface.Arch.Export.QuietPoll
 
 /-!
-# `Generic.Card.LessThanBit.CT0`: CT0's statement for the card (O1, tworun; FOR REVIEW, rev 2)
+# `Generic.Card.LessThanBit.CT0`: CT0's statement for the card (O1, tworun; FOR REVIEW, rev 3)
 
 **Claim** (`CT0LessThanBit base pa pb sec`, cited for every `sec` with `LimbPAs` and
 `FetchReady (¬ sec)`): run the card's 35 words from `base` twice, from two
@@ -33,9 +33,11 @@ the window is not a `RunG 35` run of `UserCycle`, so CT0 says nothing about it.
   `CC-TR-IRQPUBLIC`), FEAT_TME off, `BttNotReset`, `EdesrZero`, `FetchReady` on the public memory
   (`CC-TR-CODEPUB`), `ProfInv` (BTYPE 0, no GCS).
 * **Claim conditions**: `CC-TR-UNKNOWN` (`Low.choice` in `SLow`), `CC-TR-IRQPUBLIC` (`QuietPend`),
-  `CC-TR-CODEPUB` (`FetchReady`), and `CC-TR-SYSREGEQ` as the explicit premise `LtbSysRegEq`
-  (related states at every label have equal registers outside EL0 user content) until launch-1's
-  walk congruence (O11) replaces it; then the premise is deleted and nothing else changes.
+  `CC-TR-CODEPUB` (`FetchReady`), and `CC-TR-SYSREGEQ` as a condition on the START PAIR
+  (`UserContentRegsEq s.regs s'.regs`: the two runs start with equal registers outside EL0 user
+  content; the PMU and other ambient registers are excluded from every label's public set, so
+  this cannot be a fact about the label: review-ct/burn-3 HIGH-B). With launch-1's walk
+  congruence (O11) it shrinks to `WalkRegsEq` on the start pair.
 * **Not covered**: timing, including operand-dependent latency; `PSTATE.DIT = 0` at entry (Doug
   D1983: DIT = 1 is the basis of the timing levels CT1/CT2); runs with a kernel entry inside the
   window (the env-step lift, open); SIMD low halves `d8 … d15` across a resume; pre-seal calls
@@ -90,19 +92,13 @@ noncomputable def ltbLab (base pa pb : BitVec 64) (sec : Nat → Prop) (k : Nat)
   lab := { pub := ltbPub k, pubMem := fun p => ¬ sec p, inv := fun _ => True }
   sinv := LtbScope base pa pb sec k
 
-/-- `CC-TR-SYSREGEQ` for the card's labels, explicit until O11: states related at any label have
-equal registers outside EL0 user content. -/
-noncomputable def LtbSysRegEq (base pa pb : BitVec 64) (sec : Nat → Prop) : Prop :=
-  ∀ k, k ≤ 35 → ∀ u u', SLow (ltbLab base pa pb sec k) u u' →
-    IsaWitness.Std.Leak.UserContentRegsEq u.regs u'.regs
-
 /-- **CT0 for the card** (statement): two runs from states public-equal at entry produce the
 same observations over the card's 35 steps, entry to return, both return to the caller's `x30`,
 and end public-equal. -/
 noncomputable def CT0LessThanBit (real : Type) [SailReal real] (inv : InventoryWitnesses)
     (base pa pb : BitVec 64) (sec : Nat → Prop) : Prop :=
-  LtbSysRegEq base pa pb sec →
-  ∀ s s' t, SLow (ltbLab base pa pb sec 0) s s' → RunG (UserCycle real inv) 35 s t →
+  ∀ s s' t, SLow (ltbLab base pa pb sec 0) s s' →
+    IsaWitness.Std.Leak.UserContentRegsEq s.regs s'.regs → RunG (UserCycle real inv) 35 s t →
     ∃ t', RunG (UserCycle real inv) 35 s' t' ∧
       SameObs IsaWitness.Std.Leak.eraseValue s t s' t' ∧
       t.regs._PC = s.regs.gpr[30] ∧ t'.regs._PC = t.regs._PC ∧
