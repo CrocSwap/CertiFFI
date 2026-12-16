@@ -5,6 +5,7 @@ public import IsaWitness.Release.Export.CardNoRetryG
 public import IsaWitness.Release.Export.CardRegArm
 public import IsaWitness.Release.Export.SvebD2Arms
 public import IsaWitness.Release.Export.SvebRetArm
+public import IsaWitness.Forms.Kit.Draws.Rules
 /-!
 # CertiFFI.Generic.Card.LessThanBit.Progress
 
@@ -523,12 +524,13 @@ theorem arm33 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
 /-- **D2f.** Progress at every body PC under `QuietPend`. -/
 theorem progress (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (base ret : BitVec 64)
     (Fin : State → Prop) (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
-    (hpure : (Undef.model ModelGen.AccessDescriptor).Pure)
     (hout : ¬ InLine base 35 ret) :
     StepProgG (UserCycle real inv)
       (LineI base 35 ret (Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0) Fin)
       (InLine base 35) (fun s => QuietPend s.regs) := by
   intro pc s hin _ hR hq
+  have hpure : (Undef.model ModelGen.AccessDescriptor).Pure :=
+    IsaWitness.Forms.Kit.Draws.Rules.pure_AccessDescriptor
   refine hR.elim (fun h => ?_) (fun h => absurd (h.1 ▸ hin) hout)
   obtain ⟨k, hk, -, -, hready⟩ := h
   obtain ⟨c0, acc, H, hcs, hWR, hRS, -, -, hsite, -, -, -, -, hw, hal, -⟩ := hready
