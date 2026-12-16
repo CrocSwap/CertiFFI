@@ -358,8 +358,15 @@ def semantic(root, mods):
     q = lambda xs: ", ".join('"' + x + '"' for x in xs)
     body += "".join(f"\n#phasec_claim {thm} {shape} [{q(premises)}] [{q(heads)}] [{q(pl)}]\n"
                     for thm, shape, pl in claims)
+    try:   # statement theorems (burn-3 MED-1): listed, never inferred from a name
+        stmts = [r[0] for r in read_tsv(os.path.join(root, "tools", "card-statements.tsv"), 2)]
+        if any(not re.fullmatch(r"[A-Za-z_][\w.']*", s) for s in stmts):
+            raise ValueError("bad name in tools/card-statements.tsv")
+    except Exception as e:
+        _SEM[key] = ([], f"cannot read tools/card-statements.tsv: {e}")
+        return _SEM[key]
     body += "\n#phasec_claim_cover [" + ", ".join(c for c, _, _ in claims) + "] [" + \
-        ", ".join(sorted({s for _, s, _ in claims})) + "]\n"
+        ", ".join(sorted({s for _, s, _ in claims})) + "] [" + ", ".join(stmts) + "]\n"
     try:
         cardm, defm = read_card_interface(root)
         defm, nocite = local_defs(defm)
@@ -790,7 +797,7 @@ def g_lock(root, mods):
 
 
 LOCKED_TOOLS = ("tools/gates.py", "tools/semantic.lean.in", "tools/claims.tsv", "tools/premises.tsv",
-                "tools/programs.tsv", "tools/card-interface.tsv", "tools/card-vocab.tsv", "tools/card-vocab-names.tsv", "tools/oswitness-interface.tsv", "tools/reference-transaction.sh",
+                "tools/programs.tsv", "tools/card-interface.tsv", "tools/card-statements.tsv", "tools/card-vocab.tsv", "tools/card-vocab-names.tsv", "tools/oswitness-interface.tsv", "tools/reference-transaction.sh",
                 "tools/relock.py", "tools/test-gates.py")
 
 

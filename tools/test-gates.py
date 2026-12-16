@@ -405,8 +405,10 @@ def PProved (_ : Nat) : Prop := True
 def Inv0 (n : Nat) : Prop := n = n
 def CardStmt (n : Nat) : Prop := n ≤ n + 1
 def CardStmt2 (n : Nat) : Prop := CardStmt n
+def CardStmt3 (n : Nat) : Prop := CardStmt2 n
 theorem card_v1Z (n : Nat) : CardStmt n := Nat.le_succ n
 theorem card_v1Q (n : Nat) : ∃ m, m = n + 1 := ⟨n + 1, rfl⟩
+theorem card_v1Plant (n : Nat) : n = n := rfl
 opaque hidden : Nat
 def usesHidden : Nat := hidden
 end
@@ -436,6 +438,7 @@ end
           "theorem stmtDirect (n : Nat) : CardStmt n := Nat.le_succ n\n"
           "theorem stmtUnfold (n : Nat) : n ≤ n + 1 := Nat.le_succ n\n"
           "theorem stmtAlias (n : Nat) : CardStmt2 n := Nat.le_succ n\n"
+          "theorem stmtAlias2 (n : Nat) : CardStmt3 n := Nat.le_succ n\n"
           "theorem stmtExists (k : Nat) : ∃ m, m = k + 1 := ⟨k + 1, rfl⟩\n"
           "theorem otherExists (k : Nat) : ∃ m, m ≤ k := ⟨k, Nat.le_refl k⟩\n"
           "theorem otherEq (k : Nat) : k * 1 = k := Nat.mul_one k\n"
@@ -449,6 +452,7 @@ end
           + "premMissing\tShape\tS\tchip,agree,ExecSingleThread\ttest\n"
           + "premExtra\tShape\tS\tchip,agree,M-TEST\ttest\n"
           + "rtOk\tShape\tS\tchip,agree,R-RT\ttest\n")
+    write(d, "tools/card-statements.tsv", "theorem\tnote\ncard_v1Z\ttest\ncard_v1Q\ttest\nghostStmt\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
           "agree\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
@@ -463,6 +467,9 @@ end
                                             "stmtDirect: concludes statement CardStmt but is not registered",
                                             "stmtUnfold: concludes card statement",
                                             "stmtAlias: concludes card statement",
+                                            "stmtAlias2: concludes card statement",
+                                            "card_v1Plant: a card_v1* theorem in neither",
+                                            "ghostStmt: listed in tools/card-statements.tsv but not a theorem",
                                             "stmtExists: concludes card statement card_v1Q (up to unfolding)",
                                             "propArg: statement argument 1 = 2 → False is a proposition",
                                             "modelBad: hypothesis m : ModelBad",
@@ -473,8 +480,11 @@ end
         rc, out = gates(d, "C-claim")
         if "BAD good" in out or "  good:" in out or "  modelOk:" in out or "  rtOk:" in out:
             FAILS.append(f"claim/C-claim: the good claim (or the runtime-premise claim rtOk) was refused:\n{out}")
+        for ln in out.splitlines():   # burn-3 MED-2: show which cover checks ran out of budget
+            if "heartbeat budget" in ln:
+                print("INFO claim: cover timeout:", ln.strip()[:200])
         for ok_name in ("invLemma", "otherExists", "otherEq", "otherLe", "card_v1Z", "card_v1Q", "notExact"):
-            if f"BAD {ok_name}:" in out:
+            if f"BAD {ok_name}:" in out or f"  {ok_name}:" in out:
                 FAILS.append(f"claim/C-claim reverse cover (Doug 16:52Z narrowing) flagged {ok_name}:\n{out}")
         if "premise M-TEST:" in out or "premise R-RT:" in out:
             FAILS.append(f"claim/C-claim: a premise without an exact proof was reported proved:\n{out}")

@@ -259,29 +259,38 @@ syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" "[" str,
 
 /-! ## C-claim, reverse direction (burn-3 F4; narrowed by Doug 16:52Z, option 1)
 
-`#phasec_claim_cover [T, ...] [S, ...]`. The card statements are the registered shapes `S` and the
-statement theorems: the theorems of CertiFFI.Generic.Card modules whose name starts with `card_v1`.
+`#phasec_claim_cover [T, ...] [S, ...] [C, ...]`. The card statements are the registered shapes `S`
+and the statement theorems: the registered theorems `T` and the listed ones `C`
+(tools/card-statements.tsv), each a theorem of a CertiFFI.Generic.Card module (burn-3 MED-1: listed,
+never inferred from a name). A public theorem of a Card module named `card_v1*` that is in neither list
+fails, and so does a listed name that is not a Card-module theorem.
 The statement heads are the `S` and each statement theorem's conclusion head when that head is a
 definition. Every non-private CertiFFI theorem that is neither registered (`T`) nor a statement
 theorem must not conclude a card statement:
 - its conclusion head (after instantiating all leading binders) is not a statement head;
 - its conclusion is not an instance, up to definitional unfolding, of a statement head applied to
   fresh arguments or of a statement theorem's conclusion. This is checked by `isDefEq` against each
-  pattern whose head, or head after one unfolding step, equals the conclusion's head or head after one
-  unfolding step, each check with its own heartbeat budget (a check that runs out counts as not
-  detected and is reported in the DONE line).
+  pattern sharing a key with the conclusion (keys: the head and the heads after up to 4 unfolding
+  steps, burn-3 LOW), each check with its own heartbeat budget; a check that runs out of budget is a
+  violation (burn-3 MED-2: undetermined is not admitted).
 Definitions used as invariants (BodyXV, XView, Inv, ...) are not statement heads, so a lemma
 concluding one is not a claim. -/
-syntax (name := phasecClaimCover) "#phasec_claim_cover " "[" ident,* "]" "[" ident,* "]" : command
+syntax (name := phasecClaimCover) "#phasec_claim_cover " "[" ident,* "]" "[" ident,* "]" "[" ident,* "]" : command
 
-/-- The head constant of `e` after one definitional unfolding step (anonymous if none). -/
-def phasecUnfoldHead (e : Expr) : MetaM Name := do
-  let e' ← withCurrHeartbeats <| withTheReader Core.Context
-      (fun ctx => { ctx with maxHeartbeats := 50000 * 1000 }) <|
-    tryCatchRuntimeEx (withTransparency .default (unfoldDefinition? e)) (fun _ => pure none)
-  pure <| match e' with
-    | some u => u.headBeta.getAppFn.constName?.getD .anonymous
-    | none => .anonymous
+/-- The heads of `e` and of its unfoldings, up to 4 definitional unfolding steps. -/
+def phasecUnfoldKeys (e : Expr) : MetaM (List Name) := do
+  let mut keys : List Name := []
+  let mut cur := e
+  for _ in [0:5] do
+    let h := cur.getAppFn.constName?.getD .anonymous
+    if h != .anonymous && !keys.contains h then keys := keys ++ [h]
+    let e' ← withCurrHeartbeats <| withTheReader Core.Context
+        (fun ctx => { ctx with maxHeartbeats := 50000 * 1000 }) <|
+      tryCatchRuntimeEx (withTransparency .default (unfoldDefinition? cur)) (fun _ => pure none)
+    match e' with
+    | some u => cur := u.headBeta
+    | none => break
+  pure keys
 
 /-- A card-statement pattern: a statement head applied to fresh metavariables, or a statement
 theorem's conclusion with its binders as fresh metavariables. -/
@@ -299,19 +308,31 @@ def phasecCoverPat (isThm : Bool) (n : Name) : MetaM Expr := do
   let env ← getEnv
   let regs : List Name := (stx[2].getSepArgs.map (·.getId)).toList
   let shapes : List Name := (stx[5].getSepArgs.map (·.getId)).toList
+  let listed : List Name := (stx[8].getSepArgs.map (·.getId)).toList
   let isCardMod (m : Name) : Bool := m.components.take 3 == [`CertiFFI, `Generic, `Card]
-  -- statement theorems and statement heads
+  -- statement theorems: the registered and listed Card-module theorems (burn-3 MED-1)
   let mut stmtThms : Array Name := #[]
+  for n in regs ++ listed do
+    match env.find? n with
+    | some (.thmInfo _) =>
+      if isCardMod (phasecModOf env n) then
+        unless stmtThms.contains n do stmtThms := stmtThms.push n
+      else if listed.contains n then
+        logInfo m!"SEM C-claim BAD {n}: listed in tools/card-statements.tsv but not a CertiFFI.Generic.Card theorem"
+    | _ =>
+      if listed.contains n then
+        logInfo m!"SEM C-claim BAD {n}: listed in tools/card-statements.tsv but not a theorem in the environment"
   for i in [0:env.header.moduleNames.size] do
     let m := env.header.moduleNames[i]!
     unless isCardMod m do continue
     for n in env.header.moduleData[i]!.constNames do
       let some (.thmInfo _) := env.find? n | continue
       if isPrivateName n || !phasecUserConst env n then continue
-      let isStmt := match n with
+      let named := match n with
         | .str _ s => s.startsWith "card_v1"
         | _ => false
-      if isStmt then stmtThms := stmtThms.push n
+      if named && !stmtThms.contains n then
+        logInfo m!"SEM C-claim BAD {n}: a card_v1* theorem in neither tools/claims.tsv nor tools/card-statements.tsv"
   let mut heads : Array Name := shapes.toArray
   for t in stmtThms do
     let some (.thmInfo ti) := env.find? t | continue
@@ -319,12 +340,10 @@ def phasecCoverPat (isThm : Bool) (n : Name) : MetaM Expr := do
     if let some (.defnInfo _) := env.find? h then
       unless heads.contains h do heads := heads.push h
   -- patterns with their keys (head, head after one unfolding); mvars discarded after each use
-  let mut pats : Array (Bool × Name × Name × Name) := #[]
+  let mut pats : Array (Bool × Name × List Name) := #[]
   for (isThm, n) in (heads.toList.map (false, ·)) ++ (stmtThms.toList.map (true, ·)) do
-    let keys ← withNewMCtxDepth do
-      let p ← phasecCoverPat isThm n
-      pure (p.getAppFn.constName?.getD .anonymous, ← phasecUnfoldHead p)
-    pats := pats.push (isThm, n, keys.1, keys.2)
+    let keys ← withNewMCtxDepth do phasecUnfoldKeys (← phasecCoverPat isThm n)
+    pats := pats.push (isThm, n, keys)
   logInfo m!"SEM COVER STATEMENTS heads {heads.toList} theorems {stmtThms.toList}"
   let mut n0 : Nat := 0
   let mut checks : Nat := 0
@@ -341,12 +360,11 @@ def phasecCoverPat (isThm : Bool) (n : Name) : MetaM Expr := do
         let h := c.getAppFn.constName?.getD .anonymous
         if heads.contains h then
           return (some m!"concludes statement {h}", 0, 0)
-        let hu ← phasecUnfoldHead c
+        let ck ← phasecUnfoldKeys c
         let mut c1 := 0
         let mut t1 := 0
-        for (isThm, pn, k1, k2) in pats do
-          let near := [k1, k2].any (fun k => k != .anonymous && (k == h || k == hu))
-          unless near do continue
+        for (isThm, pn, pk) in pats do
+          unless pk.any (ck.contains ·) do continue
           c1 := c1 + 1
           let r : Option Bool ← withCurrHeartbeats <| withTheReader Core.Context
               (fun ctx => { ctx with maxHeartbeats := 50000 * 1000 }) <|
@@ -355,7 +373,9 @@ def phasecCoverPat (isThm : Bool) (n : Name) : MetaM Expr := do
                 let p ← phasecCoverPat isThm pn
                 pure (some (← withTransparency .default (isDefEq p c))))
               (fun _ => pure none)
-          if r.isNone then t1 := t1 + 1
+          if r.isNone then
+            t1 := t1 + 1
+            logInfo m!"SEM C-claim BAD {n}: the cover check against card statement {pn} ran out of its heartbeat budget (undetermined, burn-3 MED-2)"
           if r == some true then
             return (some m!"concludes card statement {pn} (up to unfolding)", c1, t1)
         return (none, c1, t1)
