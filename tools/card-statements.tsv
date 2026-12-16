@@ -1,0 +1,4 @@
+theorem	note
+CertiFFI.Generic.Card.LessThanBit.card_v1X	card view statement (LessThanBitJoin), l6-prove
+CertiFFI.Generic.Card.LessThanBit.card_v1F	card statement, final form (LessThanBitJoin), l6-prove
+CertiFFI.Generic.Card.LessThanBit.card_v1T	card statement under TrustV (LessThanBitJoin), l6-prove A3

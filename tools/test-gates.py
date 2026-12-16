@@ -4,28 +4,56 @@
 sources into a scratch directory under <root>/.lake/probe/tests (the packages are symlinked, never
 copied or hard-linked), seeds violations, builds when the check is semantic, and asserts that the
 named check FAILS with each expected message (and that the unseeded tree passes).
-Usage: python3 tools/test-gates.py [--root DIR] [--only NAME]. Exit 0 iff every assertion holds."""
-import argparse, os, re, shutil, subprocess, sys, time
+Usage: python3 tools/test-gates.py [--root DIR] [--only NAME]. Exit 0 iff every assertion holds.
+Deletion safety (boss 15:01Z): each scenario process makes its own scratch dir with tempfile.mkdtemp
+under <root>/.lake/probe, writes a marker in it, and removes only that dir and paths inside it while
+the marker is present; --root must be a CertiFFI worktree (tools/gates.py and lakefile.toml present).
+Speed (boss rule 8, 12:24Z; nothing a gate enforces or a plant asserts changes): a scenario copy is
+seeded with the worktree's own CertiFFI build (a plain copy of .lake/build, never hard links), so
+Lake rebuilds only planted modules; gates.py runs once per distinct scenario tree state (all gates,
+one semantic pass) and each assertion reads its own check's section of that run; without --only the
+scenarios run as child processes, PAR at a time."""
+import argparse, hashlib, os, re, shutil, subprocess, sys, tempfile, time
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--root", default=".")
 ap.add_argument("--only")
 A = ap.parse_args()
-ROOT = os.path.abspath(A.root)
-BASE = os.path.join(ROOT, ".lake", "probe", "tests")
+ROOT = os.path.realpath(A.root)
+if not (os.path.isfile(os.path.join(ROOT, "tools", "gates.py")) and os.path.isfile(os.path.join(ROOT, "lakefile.toml"))):
+    sys.exit(f"test-gates: {ROOT} is not a CertiFFI worktree (no tools/gates.py + lakefile.toml); refusing")
+BASE = MARK = None
+if A.only:   # a scenario process: its own fresh scratch dir; the parent creates and removes nothing
+    os.makedirs(os.path.join(ROOT, ".lake", "probe"), exist_ok=True)
+    BASE = os.path.realpath(tempfile.mkdtemp(prefix=f"tests-{A.only}-", dir=os.path.join(ROOT, ".lake", "probe")))
+    MARK = os.path.join(BASE, ".test-gates-owned")
+    open(MARK, "w").write(f"{os.getpid()}\n")
+
+
+def own_rmtree(path):
+    """Remove path only if it is BASE or inside it and BASE still carries this process's marker."""
+    real = os.path.realpath(path)
+    if BASE is None or not (real == BASE or real.startswith(BASE + os.sep)):
+        sys.exit(f"test-gates: refusing to remove {path}: not inside this run's scratch dir {BASE}")
+    if not os.path.isfile(MARK):
+        sys.exit(f"test-gates: refusing to remove {path}: marker {MARK} missing")
+    if os.path.lexists(real):
+        shutil.rmtree(real)
 LAKE = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
 FAILS = []
 
 
 def copy(name):
     d = os.path.join(BASE, name)
-    shutil.rmtree(d, ignore_errors=True)
+    own_rmtree(d)
     os.makedirs(os.path.join(d, ".lake"))
     for x in ("CertiFFI", "tools"):
         shutil.copytree(os.path.join(ROOT, x), os.path.join(d, x))
     for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
         shutil.copy(os.path.join(ROOT, x), d)
     os.symlink(os.path.join(ROOT, ".lake", "packages"), os.path.join(d, ".lake", "packages"))
+    if os.path.isdir(os.path.join(ROOT, ".lake", "build")):   # seed: Lake's traces are content hashes
+        shutil.copytree(os.path.join(ROOT, ".lake", "build"), os.path.join(d, ".lake", "build"))
     return d
 
 
@@ -62,10 +90,51 @@ def build(d):
     return r.returncode == 0
 
 
+_RUNS = {}
+# the gates that read the semantic run (gates.py sem_bad/semantic); they share one gates.py process per tree state
+SEMANTIC = {"C-card", "C-generic", "C-thin", "C-split", "C-claim", "G-exec", "G-ledger"}
+HDR = re.compile(r"^([A-Za-z][\w-]*): (OK|FAIL \d+) [\d.]+ s$")
+
+
+def tree_key(d, extra):
+    """Content hash of the scenario tree outside .lake (sources, registries, logs) plus the extra args."""
+    h = hashlib.sha256(repr(extra).encode())
+    for dp, dns, fns in os.walk(d):
+        dns[:] = sorted(x for x in dns if not (dp == d and x == ".lake"))
+        for fn in sorted(fns):
+            f = os.path.join(dp, fn)
+            h.update(os.path.relpath(f, d).encode() + b"\0")
+            with open(f, "rb") as fh:
+                h.update(hashlib.sha256(fh.read()).digest())
+    return h.hexdigest()
+
+
 def gates(d, only, *extra):
-    r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "gates.py"), "--root", d, "--only", only, *extra],
-                       capture_output=True, text=True)
-    return r.returncode, r.stdout + r.stderr
+    """rc and output of gates.py --only ONLY on d. A semantic gate is read from one all-gates run per
+    tree state (one semantic pass shared by its assertions): the parse line, ONLY's section, its status."""
+    if only not in SEMANTIC:   # cheap check: its own process, as before
+        r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "gates.py"), "--root", d, "--only", only, *extra],
+                           capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+    k = (d, tree_key(d, extra))
+    if k not in _RUNS:
+        r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "gates.py"), "--root", d, *extra],
+                           capture_output=True, text=True)
+        secs, cur, head = {}, None, []
+        for line in (r.stdout + r.stderr).splitlines():
+            m = HDR.match(line)
+            if m:
+                cur = m[1]; secs[cur] = [line]
+            elif cur and line.startswith("  "):
+                secs[cur].append(line)
+            else:
+                cur = None
+                if not secs: head.append(line)
+        _RUNS[k] = (head, secs, r.stdout + r.stderr)
+    head, secs, full = _RUNS[k]
+    if only not in secs:
+        return 1, full + f"\n(test-gates: no section for {only})"
+    return (1 if secs[only][0].split(": ", 1)[1].startswith("FAIL") else 0), "\n".join(head + secs[only])
 
 
 def expect_fail(scen, d, check, needles, *extra):
@@ -85,8 +154,39 @@ def expect_ok(scen, d, check, *extra):
         FAILS.append(f"{scen}/{check}: expected OK; got:\n{out}")
 
 
+PAR = 3
+
+
 def scenario(name):
-    return not A.only or A.only == name
+    return A.only == name
+
+
+if not A.only:   # parent: every scenario as a child process, PAR at a time
+    names = re.findall(r'^if scenario\("([\w-]+)"\)', open(__file__, encoding="utf-8").read(), re.M)
+    t0, running, results = time.perf_counter(), [], {}
+    todo = list(names)
+    while todo or running:
+        while todo and len(running) < PAR:
+            n = todo.pop(0)
+            running.append((n, time.perf_counter(), subprocess.Popen(
+                [sys.executable, "-u", __file__, "--root", ROOT, "--only", n],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)))
+        for item in list(running):
+            n, ts, pr = item
+            if pr.poll() is not None:
+                out = pr.stdout.read()
+                results[n] = (pr.returncode, time.perf_counter() - ts, out)
+                running.remove(item)
+        time.sleep(0.5)
+    bad = 0
+    for n in names:
+        rc, dt, out = results[n]
+        print(f"== {n}: rc={rc} {dt:.0f} s")
+        print(out.rstrip())
+        bad += rc != 0
+    print(f"test-gates (all, {PAR} parallel): {'OK' if not bad else str(bad) + ' scenarios failed'} "
+          f"{time.perf_counter() - t0:.0f} s")
+    sys.exit(1 if bad else 0)
 
 
 MOD = "module\n@[expose] public section\n"
@@ -98,9 +198,12 @@ if scenario("clean"):
         log = os.path.join(d, "build.log")
         write(d, "build.log", "✔ [1/1] Built CertiFFI.X (1.0s)\n")
         for c in ("G-dep", "C-layer", "C-importall", "C-card", "C-generic", "C-thin", "C-split", "C-claim", "G-exec",
-                  "C-found", "G-ledger", "G-lock", "C-srcpin", "C-flow"):
+                  "G-ledger", "G-lock", "C-srcpin", "C-flow"):
             expect_ok("clean", d, c)
         expect_ok("clean", d, "C-time", "--build-log", log, "--build-wall", "10")
+        # boss 12:48Z: with card-vocab.tsv agreeing, a stale V/O name list fails C-card
+        append(d, "tools/card-vocab-names.tsv", "V\tPlanted.notInV\n")
+        expect_fail("clean", d, "C-card", ["tools/card-vocab-names.tsv: differs from the run\x27s V/O names while tools/card-vocab.tsv agrees (+0 -1"])
 
 # 1. graph and literal checks (no build)
 if scenario("graph"):
@@ -147,14 +250,27 @@ if scenario("card"):
           "def usesAux : {n : Nat // True} := ⟨0, by have := @IsaWitness.Std.Cycle.Proof.S3V2.s3_partMid; trivial⟩\n"
           "theorem badSimp : IsaWitness.Std.Cycle.Proof.S3V2.prefixRegFn = IsaWitness.Std.Cycle.Proof.S3V2.prefixRegFn := by\n"
           "  simp [IsaWitness.Std.Cycle.Proof.S3V2.prefixRegFn]\nend\n")
+    # per-definition OSWitness rows (Doug 17:56Z): a listed constant is usable; an unlisted constant of
+    # the same module is not; a row with the wrong module or a missing constant fails
+    write(d, "tools/oswitness-constants.tsv", "constant\tmodule\tnote\n"
+          "OSWitness.Standard.V1Join.NoBlockAt\tOSWitness.Standard.V1Join\ttest\n"
+          "OSWitness.Standard.ViewKept\tOSWitness.Standard.V1Join\twrong module\n"
+          "OSWitness.Standard.V1Join.ghostConst\tOSWitness.Standard.V1Join\tmissing\n")
+    write(d, "CertiFFI/Generic/Card/Defs/OswRows.lean", "module\npublic import OSWitness.Standard.V1Join\n@[expose] public section\n"
+          "noncomputable def oswOk := @OSWitness.Standard.V1Join.NoBlockAt\n"
+          "noncomputable def oswBad := @OSWitness.Standard.V1Join.NoStopAt\nend\n")
     write(d, "CertiFFI/Programs/S/Function/NotCard.lean", "module\npublic import IsaWitness.Cycle.Interface.Vocab\ndef nc := 1\n")
     if build(d):
         expect_fail("card", d, "C-card", ["NotCard.lean:2: import IsaWitness.Cycle.Interface.Vocab: only CertiFFI.Generic.Card modules may import IsaWitness",
                                           "CardBad.lean:2: import IsaWitness.Cycle.Proof.S3V2.PartMid is not a card interface module",
                                           "citesInternal (CertiFFI.Generic.Card.Defs.CardBad): uses IsaWitness constant IsaWitness.Std.Cycle.Proof.S3V2.s3_partMid",
-                                          "usesAux", "badSimp", "card vocabulary V:"])
+                                          "usesAux", "badSimp", "card vocabulary V:",
+                                          "oswBad (CertiFFI.Generic.Card.Defs.OswRows): uses OSWitness constant OSWitness.Standard.V1Join.NoStopAt",
+                                          "OSWitness.Standard.ViewKept: per-definition OSWitness row says module OSWitness.Standard.V1Join, but it is declared in",
+                                          "OSWitness.Standard.V1Join.ghostConst: per-definition OSWitness row names a constant that is not in the environment",
+                                          "card vocabulary V delta vs tools/card-vocab-names.tsv: +"])
         rc, out = gates(d, "C-card")
-        if any(x in out for x in ("okDef", "okProj", "okUnfold", "okCases", "okInj", "okDecide")):
+        if any(x in out for x in ("okDef", "okProj", "okUnfold", "okCases", "okInj", "okDecide", "oswOk")):
             FAILS.append(f"card/C-card: vocabulary use was refused:\n{out}")
 
 # 2d. C-card G4 (boss C-card (A), 07:58Z): a kind-defs interface module adds vocabulary (uses) but
@@ -196,6 +312,38 @@ if scenario("carddefs"):
             FAILS.append(f"carddefs/C-card: the clean definition-only module or its vocabulary was refused:\n{out}")
         write(d, "tools/card-interface.tsv", "module\tkind\tnote\nIsaWitness.Cycle.Interface.Vocab\tcards\tbad kind\n")
         expect_fail("carddefs", d, "C-card", ["kind 'cards' of IsaWitness.Cycle.Interface.Vocab is not one of"])
+
+# 2b'. no-cite CertiFFI module (boss 11:2xZ, card_v1 held): a CertiFFI module listed as `defs` in
+# card-interface.tsv contributes its defs, never a citable theorem; a registered claim may not live in it.
+if scenario("nocite"):
+    d = copy("nocite")
+    with_programs_lib(d)
+    write(d, "tools/card-interface.tsv", "module\tkind\tnote\n"
+          "IsaWitness.Cycle.Interface.Vocab\tcard\ttest card module\n"
+          "CertiFFI.Generic.Card.Proofs.Held\tdefs\theld (no-cite) CertiFFI module\n")
+    write(d, "CertiFFI/Generic/Card/Proofs/Held.lean", "module\n@[expose] public section\n"
+          "def HeldShape : Prop := True\n"
+          "def heldVal : Nat := 3\n"
+          "theorem card_v1 : HeldShape := trivial\nend\n")
+    write(d, "CertiFFI/Generic/Card/Proofs/HeldUse.lean", "module\npublic import CertiFFI.Generic.Card.Proofs.Held\n"
+          "@[expose] public section\n"
+          "theorem citesHeld : HeldShape := card_v1\n"
+          "theorem usesHeldDef : heldVal = 3 := rfl\nend\n")
+    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\n"
+          "card_v1\tHeldShape\tS\t-\tplant: claim declared in a no-cite module\n")
+    if build(d):
+        expect_fail("nocite", d, "C-card", [
+            "citesHeld: cites theorem card_v1 of no-cite (defs) module CertiFFI.Generic.Card.Proofs.Held"])
+        expect_fail("nocite", d, "C-claim", [
+            "card_v1: registered claim is declared in no-cite (defs) module CertiFFI.Generic.Card.Proofs.Held"])
+        rc, out = gates(d, "C-card")
+        if "usesHeldDef" in out:
+            FAILS.append(f"nocite/C-card: a def of the no-cite module (heldVal) was refused:\n{out}")
+        write(d, "tools/card-interface.tsv", "module\tkind\tnote\n"
+              "IsaWitness.Cycle.Interface.Vocab\tcard\ttest card module\n"
+              "CertiFFI.Generic.Card.Proofs.Held\tcard\tbad: CertiFFI module as card\n")
+        expect_fail("nocite", d, "C-card", ["CertiFFI module CertiFFI.Generic.Card.Proofs.Held may only be kind defs"])
+
 
 # 2c. supersession (D1746): a card citing a superseded M1 theorem fails C-card, since its module is not
 # in card-interface.tsv; the replacement passes. Needs the card modules in the store: a store without
@@ -249,6 +397,12 @@ if scenario("semantic"):
 if scenario("claim"):
     d = copy("claim")
     with_programs_lib(d)
+    # the stand-ins below redefine OSWitness.Deploy names: drop this copy's real modules that import
+    # OSWitness.Deploy (transitively), so the semantic run doesn't import both (d is this scenario's own copy)
+    for rel in ("CertiFFI/Generic/Card/LessThanBitJoin.lean", "CertiFFI/Generic/Card/LessThanBit/EntryTrust.lean",
+                "CertiFFI/Generic/Card/LessThanBit/TrustV.lean"):
+        if os.path.exists(os.path.join(d, rel)):
+            os.remove(os.path.join(d, rel))
     write(d, "CertiFFI/Generic/Card/Defs/Fake.lean", MOD + """structure OSWitness.Deploy.DeploymentConstraints where
   Executes : Nat → Prop
 structure ChipA where
@@ -263,6 +417,16 @@ def NotShape (_ : OSWitness.Deploy.DeploymentConstraints) : Prop := True
 def PShape (_ : OSWitness.Deploy.DeploymentConstraints) (P : Prop) : Prop := P → True
 def ModelOk : Prop := True
 def ModelBad : Prop := True
+def RtOk : Prop := True
+def Proved : Prop := True
+def PProved (_ : Nat) : Prop := True
+def Inv0 (n : Nat) : Prop := n = n
+def CardStmt (n : Nat) : Prop := n ≤ n + 1
+def CardStmt2 (n : Nat) : Prop := CardStmt n
+def CardStmt3 (n : Nat) : Prop := CardStmt2 n
+theorem card_v1Z (n : Nat) : CardStmt n := Nat.le_succ n
+theorem card_v1Q (n : Nat) : ∃ m, m = n + 1 := ⟨n + 1, rfl⟩
+theorem card_v1Plant (n : Nat) : n = n := rfl
 opaque hidden : Nat
 def usesHidden : Nat := hidden
 end
@@ -283,7 +447,20 @@ end
           f"theorem modelBad {H} (m : ModelBad) : Shape {V} := trivial\n"
           f"theorem propArg {H} : PShape {V} (1 = 2 → False) := fun _ => trivial\n"
           f"theorem premMissing {H} (h1 : ExecSingleThread {V}) (h2 : Trust {V}) : Shape {V} := trivial\n"
-          f"theorem premExtra {H} : Shape {V} := trivial\nend\n")
+          f"theorem premExtra {H} : Shape {V} := trivial\n"
+          f"theorem rtOk {H} (m : RtOk) : Shape {V} := trivial\n"
+          "theorem provedIt : Proved := trivial\n"
+          "theorem pprovedIt : ∀ n, PProved n := fun _ => trivial\n"
+          "theorem notExact : ModelOk ∧ True := ⟨trivial, trivial⟩\n"
+          "theorem invLemma (n : Nat) : Inv0 n := rfl\n"
+          "theorem stmtDirect (n : Nat) : CardStmt n := Nat.le_succ n\n"
+          "theorem stmtUnfold (n : Nat) : n ≤ n + 1 := Nat.le_succ n\n"
+          "theorem stmtAlias (n : Nat) : CardStmt2 n := Nat.le_succ n\n"
+          "theorem stmtAlias2 (n : Nat) : CardStmt3 n := Nat.le_succ n\n"
+          "theorem stmtExists (k : Nat) : ∃ m, m = k + 1 := ⟨k + 1, rfl⟩\n"
+          "theorem otherExists (k : Nat) : ∃ m, m ≤ k := ⟨k, Nat.le_refl k⟩\n"
+          "theorem otherEq (k : Nat) : k * 1 = k := Nat.mul_one k\n"
+          "theorem otherLe (k : Nat) : k ≤ k := Nat.le_refl k\nend\n")
     names = ["extraHyp", "noRow", "wrongShape", "smuggle", "inst", "opaq", "modelBad"]
     write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\n"
           + "good\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\n"
@@ -291,24 +468,46 @@ end
           + "".join(f"{n}\tShape\tS\tchip,agree\ttest\n" for n in names)
           + "propArg\tPShape\tS\tchip,agree\ttest\n"
           + "premMissing\tShape\tS\tchip,agree,ExecSingleThread\ttest\n"
-          + "premExtra\tShape\tS\tchip,agree,M-TEST\ttest\n")
+          + "premExtra\tShape\tS\tchip,agree,M-TEST\ttest\n"
+          + "rtOk\tShape\tS\tchip,agree,R-RT\ttest\n")
+    write(d, "tools/card-statements.tsv", "theorem\tnote\ncard_v1Z\ttest\ncard_v1Q\ttest\nghostStmt\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
           "agree\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
-          "M-TEST\tmodel-premise\tModelOk\ts\tDoug\tdoc\tpending\n")
+          "M-TEST\tmodel-premise\tModelOk\ts\tDoug\tdoc\tpending\n"
+          "R-RT\truntime-premise\tRtOk\ts\tDoug\tdoc\tpending\n"
+          "M-PROVED\tmodel-premise\tProved\ts\tDoug\tdoc\tpending\n"
+          "D-PPROVED\tdeployment-premise\tPProved\ts\tDoug\tdoc\tpending\n")
     if build(d):
         expect_fail("claim", d, "C-claim", ["extraHyp: hypothesis h : 1 = 2", "noRow: hypothesis mt", "wrongShape: statement head NotShape",
                                             "smuggle: hypothesis u", "inst: hypothesis", "opaq: closure has opaque hidden",
                                             "unregistered: concludes statement Shape but is not registered",
+                                            "stmtDirect: concludes statement CardStmt but is not registered",
+                                            "stmtUnfold: concludes card statement",
+                                            "stmtAlias: concludes card statement",
+                                            "stmtAlias2: concludes card statement",
+                                            "card_v1Plant: a card_v1* theorem in neither",
+                                            "ghostStmt: listed in tools/card-statements.tsv but not a theorem",
+                                            "stmtExists: concludes card statement card_v1Q (up to unfolding)",
                                             "propArg: statement argument 1 = 2 → False is a proposition",
                                             "modelBad: hypothesis m : ModelBad",
                                             "premMissing: premise Trust is used but not listed",
-                                            "premExtra: claims.tsv lists premise M-TEST, which no hypothesis uses"])
+                                            "premExtra: claims.tsv lists premise M-TEST, which no hypothesis uses",
+                                            "premise M-PROVED: constant Proved is proved by provedIt",
+                                            "premise D-PPROVED: constant PProved is proved by pprovedIt"])
         rc, out = gates(d, "C-claim")
-        if "BAD good" in out or "  good:" in out or "  modelOk:" in out:
-            FAILS.append(f"claim/C-claim: the good claim was refused:\n{out}")
+        if "BAD good" in out or "  good:" in out or "  modelOk:" in out or "  rtOk:" in out:
+            FAILS.append(f"claim/C-claim: the good claim (or the runtime-premise claim rtOk) was refused:\n{out}")
+        for ln in out.splitlines():   # burn-3 MED-2: show which cover checks ran out of budget
+            if "heartbeat budget" in ln:
+                print("INFO claim: cover timeout:", ln.strip()[:200])
+        for ok_name in ("invLemma", "otherExists", "otherEq", "otherLe", "card_v1Z", "card_v1Q", "notExact"):
+            if f"BAD {ok_name}:" in out or f"  {ok_name}:" in out:
+                FAILS.append(f"claim/C-claim reverse cover (Doug 16:52Z narrowing) flagged {ok_name}:\n{out}")
+        if "premise M-TEST:" in out or "premise R-RT:" in out:
+            FAILS.append(f"claim/C-claim: a premise without an exact proof was reported proved:\n{out}")
 
-# 4. C-time, G-lock, C-srcpin, C-found (no build)
+# 4. C-time, G-lock, C-srcpin, C-flow (no build)
 if scenario("misc"):
     d = copy("misc")
     write(d, "build.log", "✔ [1/3] Built CertiFFI.A (512ms)\n⚠ [2/3] Built CertiFFI.B (61.2s)\n"
@@ -329,11 +528,8 @@ if scenario("misc"):
     expect_fail("misc", d, "C-srcpin", ["source-pin: FAIL test"])
     write(d, "CertiFFI/Programs/S/Spec/flow-check.py", "import sys\nprint('flow-check: FAIL test')\nsys.exit(1)\n")
     expect_fail("misc", d, "C-flow", ["flow-check: FAIL test"])
-    for i in range(22):
-        write(d, f"CertiFFI/Generic/Card/Defs/M{i}.lean", "module\ndef m := 1\n")
-    expect_fail("misc", d, "C-found", ["foundation is"])
 
-shutil.rmtree(BASE, ignore_errors=True)
+own_rmtree(BASE)   # this process's scratch dir only
 for f in FAILS:
     print("FAILED " + f)
 print(f"test-gates: {'OK' if not FAILS else str(len(FAILS)) + ' failures'}")

@@ -1,0 +1,26 @@
+constant	module	note
+OSWitness.Standard.V1Join.NoBlockAt	OSWitness.Standard.V1Join	v1 join scope (card_v1T window)
+OSWitness.Standard.V1Join.NoStopAt	OSWitness.Standard.V1Join	v1 join scope (card_v1T window)
+OSWitness.Standard.V1Join.BlockStep	OSWitness.Standard.V1Join	v1 join: blocking step
+OSWitness.Standard.V1Join.ownStep_inv	OSWitness.Standard.V1Join	v1 join: invariant over own steps
+OSWitness.Standard.V1Join.resume_quiet	OSWitness.Standard.V1Join	v1 join: quiet across resume
+OSWitness.Standard.QuietLaws	OSWitness.Standard.V1Call	quiet laws structure
+OSWitness.Standard.ViewKept	OSWitness.Standard.V1Call	view kept across env steps (TrustV OwnStepW)
+OSWitness.Standard.LinuxQuiet	OSWitness.Standard.V1CallLinux	Linux quiet predicate (TrustV)
+OSWitness.Standard.LinuxQuiet.mk	OSWitness.Standard.V1CallLinux	LinuxQuiet constructor
+OSWitness.Standard.LinuxQuiet.handled	OSWitness.Standard.V1CallLinux	LinuxQuiet field
+OSWitness.Standard.LinuxQuiet.lazy	OSWitness.Standard.V1CallLinux	LinuxQuiet field
+OSWitness.Standard.LinuxQuiet.low	OSWitness.Standard.V1CallLinux	LinuxQuiet field
+OSWitness.Standard.LinuxQuiet.rseq	OSWitness.Standard.V1CallLinux	LinuxQuiet field
+OSWitness.Standard.LinuxQuiet.single	OSWitness.Standard.V1CallLinux	LinuxQuiet field
+OSWitness.Standard.linuxQuietLaws_spine	OSWitness.Standard.V1CallLinuxA	Linux quiet laws from the spine
+OSWitness.Standard.entryOf_kind_irq	OSWitness.Standard.V1CallLinuxA	IRQ entry kind
+OSWitness.Standard.linuxOS_async_not_emulated	OSWitness.Standard.V1CallLinuxA	async exceptions not emulated
+OSWitness.Standard.readLE_congr	OSWitness.Standard.V1CallLinuxA	readLE congruence
+OSWitness.Standard.abiView	OSWitness.Standard.V1Abi	ABI view (CardEntryU is stated on it)
+OSWitness.Standard.abiView_exec	OSWitness.Standard.V1Abi	abiView of an execution
+OSWitness.Machine.entryOf	OSWitness.Machine.Boundary	exception entry of a step
+OSWitness.Linux.linuxRseq	OSWitness.Linux.Rseq	rseq state
+OSWitness.Linux.readLE	OSWitness.Linux.Rseq	little-endian read
+OSWitness.Linux.space	OSWitness.Linux.State	address space of a Linux state
+OSWitness.Contract.AddrSpaceSpec.content	OSWitness.Contract.SpaceDefs	address-space content

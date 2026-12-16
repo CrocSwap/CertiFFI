@@ -1,0 +1,25 @@
+ELF /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf
+SHA256 07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf
+ENTRY madvise 0x402540
+(1) operand refs to 0x402540:
+  bl: 11
+    0x306e6c in <_Z30_mi_os_alloc_aligned_at_offsetP12mi_subproc_smmmbbP10mi_memid_s>
+    0x306f24 in <_Z15_mi_os_decommitP12mi_subproc_sPvm>
+    0x307238 in <_Z12_mi_os_resetP12mi_subproc_sPvm>
+    0x307280 in <_Z12_mi_os_resetP12mi_subproc_sPvm>
+    0x3072f4 in <_Z14_mi_prim_resetPvm>
+    0x307340 in <_Z14_mi_prim_resetPvm>
+    0x3074a0 in <_Z15_mi_os_purge_exP12mi_subproc_sPvmbmPFbbS1_mPbS1_ES1_>
+    0x310998 in <_ZL9unix_mmapPvmmibbPb>
+    0x310a48 in <_Z17_mi_prim_decommitPvmPb>
+    0x3ea404 in <start_thread>
+    0x3eb254 in <__pthread_create_2_1>
+(2) ADRP to page 0x402000: 1
+    0x402898 in <__gen_tempname> -> 0x4025a0
+(3) RELA entries with addend 0x402540: 0
+(4) 8-byte copies of 0x402540 in file: 3
+    file 0x55d480 in .symtab (alloc=False)
+    file 0x55d4b0 in .symtab (alloc=False)
+    file 0x57a490 in .symtab (alloc=False)
+(5) instruction before entry: None
+(6) PT_GNU_PROPERTY present: False | AArch64 feature note: none

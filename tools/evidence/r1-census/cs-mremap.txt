@@ -1,0 +1,14 @@
+ELF /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf
+SHA256 07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf
+ENTRY mremap 0x404d00
+(1) operand refs to 0x404d00:
+  bl: 1
+    0x3e0c50 in <mmap_remap_check>
+(2) ADRP to page 0x404000: 0
+(3) RELA entries with addend 0x404d00: 0
+(4) 8-byte copies of 0x404d00 in file: 3
+    file 0x55dfa8 in .symtab (alloc=False)
+    file 0x55dfd8 in .symtab (alloc=False)
+    file 0x580ad8 in .symtab (alloc=False)
+(5) instruction before entry: None
+(6) PT_GNU_PROPERTY present: False | AArch64 feature note: none

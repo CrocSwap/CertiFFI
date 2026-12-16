@@ -2,7 +2,11 @@
 # Shared-store package check (pkg_links in reference-transaction.sh): builds a fake sealed store and
 # consumer under .lake/probe/sc and prints the verdict for each case. Every case except "ok" must refuse.
 set -u
-L=$(git -C "$(dirname "$0")" rev-parse --show-toplevel); T=$L/.lake/probe/sc; chmod -R u+w $T 2>/dev/null; rm -rf $T; mkdir -p $T/common $T/w/.lake/packages
+# Deletion safety (boss 15:01Z): the scratch dir T is a fresh mktemp -d with a marker; every rm below is
+# of T or a path inside it, and the final removal checks the marker.
+L=$(git -C "$(dirname "$0")" rev-parse --show-toplevel) && [ -n "$L" ] && [ -f "$L/tools/reference-transaction.sh" ] || { echo "test-hook-store: cannot find the worktree; refusing"; exit 2; }
+T=$(mktemp -d /tmp/test-hook-store.XXXXXX) && [ -n "$T" ] && [ -d "$T" ] || { echo "test-hook-store: mktemp failed"; exit 2; }
+echo $$ > "$T/.test-hook-store-owned"; mkdir -p $T/common $T/w/.lake/packages
 source <(sed -n "/^pkg_links()/,/^}/p" $L/tools/reference-transaction.sh)
 P=$T/store/P; mkdir -p $P && cd $P && git init -q && echo s > src && git add src && git -c user.name=t -c user.email=t@t commit -qm s; rev=$(git rev-parse HEAD)
 mkdir -p .lake/build/lib model/.lake/build; echo $rev > .lake/build/built-rev; echo tr > .lake/build/lib/A.trace; echo ol > .lake/build/lib/A.olean; echo m > model/.lake/build/M.olean
@@ -55,4 +59,4 @@ chmod u+w $P2/.lake/build/built-rev; echo $rev > $P2/.lake/build/built-rev; chmo
 mkdir -p $T/w2/.lake/packages/X/.lake/build; printf "{\"packages\":[{\"name\":\"X\",\"type\":\"git\",\"rev\":\"$rev\"}]}" > $T/w2/lake-manifest.json
 echo $rev > $T/w2/.lake/packages/X/.lake/build/built-rev; echo "hand-stamped local package: [$(pkg_links $T/w2 $T/common)]"
 cp $T/reg.tsv $T/reg2.tsv; echo "junk" >> $T/reg.tsv; run "registry edited"
-cd $L; chmod -R u+w $T; rm -rf $T
+cd "$L"; case $T in /tmp/test-hook-store.*) [ -f "$T/.test-hook-store-owned" ] && { chmod -R u+w "$T"; rm -rf -- "$T"; } ;; esac

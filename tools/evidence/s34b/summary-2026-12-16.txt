@@ -1,0 +1,8 @@
+# S3.4b (GB10): closure_b.py ELF --prune-noreturn --resolve-indirect lean_alloc_small_object_core lean_free_object (summary; full per-function output kept on GB10 /tmp/rta-s34b/s34b.txt, 16 s run)
+# address-taken functions (RELATIVE addends at a function start): 907; functions in image: 12196; resolve-indirect=True
+## root lean_alloc_small_object_core: 9938 functions; pruned at noreturn: ['_ZL28demangling_terminate_handlerv', '_ZL29demangling_unexpected_handlerv', '_ZNSt3__112basic_stringIcNS_11char_traitsIcEENS
+## root lean_free_object: 9938 functions; pruned at noreturn: ['_ZL28demangling_terminate_handlerv', '_ZL29demangling_unexpected_handlerv', '_ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorI
+  tree-sha256 (concatenated function bytes in address order): 1b06a75f747d0842ffcc9f6364e70395bb172bedd8daa0acbbf0a31fee4a4853
+  tree-sha256 (concatenated function bytes in address order): 1b06a75f747d0842ffcc9f6364e70395bb172bedd8daa0acbbf0a31fee4a4853
+msr instructions in closure: 0
+callee-saved FAIL functions: _dl_runtime_resolve lean_apply_1 lean_apply_2 lean_apply_3 lean_apply_4 lean_apply_5 lean_apply_6 lean_apply_7 lean_apply_n lean_io_error_to_string __printf_buffer printf_positional ____strtold_l_internal __sysconf _Unwind_Resume _ZN4lean5curryEPvjPP11lean_object _ZN4leanL19lean_del_core_otherEP11lean_objecthS1_ _ZN4leanL20decode_uv_error_implEiiP11lean_object _ZNK12_GLOBAL__N_116itanium_demangle9ArrayType19printInitListAsTypeERNS0_12OutputBufferERKNS0_9NodeArrayE _ZNKSt3__18time_getIcNS_19istreambuf_iteratorIcNS_11char_traitsIcEEEEE6do_getES4_S4_RNS_8ios_baseERjP2tmcc _ZNKSt3__18time_getIwNS_19istreambuf_iteratorIwNS_11char_traitsIwEEEEE6do_getES4_S4_RNS_8ios_baseERjP2tmcc 

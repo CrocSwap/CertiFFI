@@ -228,7 +228,7 @@ while read -r old new ref; do
   fi
   t=$(mktemp -d /tmp/phasec-gate.XXXXXX)
   if ! git archive "$new" tools/gates.py | tar -x -C "$t" 2>/dev/null || [ ! -f "$t/tools/gates.py" ]; then
-    say "master -> $new REFUSED: the commit has no tools/gates.py"; rm -rf "$t"; rc=1; continue
+    say "master -> $new REFUSED: the commit has no tools/gates.py"; case $t in /tmp/phasec-gate.*) rm -rf -- "$t" ;; esac; rc=1; continue
   fi
   blog="$t/build.log"
   # every lean_lib of the commit's lakefile (defaultTargets may omit one; its modules must be built
@@ -239,11 +239,12 @@ print(" ".join(l["name"] for l in tomllib.load(open(sys.argv[1], "rb")).get("lea
 PY
 )
   if [ -z "$libs" ]; then
-    say "master -> $new REFUSED: cannot read the lean_lib list of $w/lakefile.toml"; rm -rf "$t"; rc=1; continue
+    say "master -> $new REFUSED: cannot read the lean_lib list of $w/lakefile.toml"; case $t in /tmp/phasec-gate.*) rm -rf -- "$t" ;; esac; rc=1; continue
   fi
   # burn-3 r1: never trust the lander's CertiFFI build outputs (a cold CertiFFI build is seconds);
   # the package oleans stay trusted (their checkouts are at the pinned rev and clean, pkgs_ok)
-  rm -rf "$w/.lake/build"
+  case $w in /*) [ -f "$w/lakefile.toml" ] && [ -f "$w/tools/gates.py" ] && rm -rf -- "$w/.lake/build" ;;
+    *) say "master -> $new REFUSED: worktree path '$w' is not absolute"; case $t in /tmp/phasec-gate.*) rm -rf -- "$t" ;; esac; rc=1; continue ;; esac
   s0=$(date +%s.%N)
   (cd "$w" && systemd-run --user --scope --quiet --slice=fleet.slice -p MemoryMax=12G \
       nice -n 19 env LEAN_NUM_THREADS=4 timeout 175 "$lake" build $libs) > "$blog" 2>&1
@@ -256,7 +257,7 @@ PY
     else
       say "master -> $new REFUSED: hook build failed (rc=$brc)"; tail -20 "$blog" >&2
     fi
-    rm -rf "$t"; rc=1; continue
+    case $t in /tmp/phasec-gate.*) rm -rf -- "$t" ;; esac; rc=1; continue
   fi
   if ! out=$(python3 -I "$t/tools/gates.py" --root "$w" --build-log "$blog" --build-wall "$wall" 2>&1); then
     say "master -> $new REFUSED: gates failed (root $w)"; echo "$out" >&2; echo "$out" >> "$logf"; rc=1
@@ -274,6 +275,6 @@ PY
       say "master -> $new admitted (build ${wall}s)"; echo "$out" >> "$logf"
     fi
   fi
-  rm -rf "$t"
+  case $t in /tmp/phasec-gate.*) rm -rf -- "$t" ;; esac
 done
 exit $rc

@@ -1,0 +1,147 @@
+# S3.6 evidence (GB10 2026-12-16T14:24:50Z): .data slot 0x46cae8 (lp_secp256k1_Secp256k1_Words_scalarModulus) on image signer-1657-p2.elf sha256 07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf
+## symbol / relocation / sections
+ 10312: 000000000046cae8     0 NOTYPE  LOCAL  DEFAULT   24 $d
+ 49001: 000000000046cae8     8 OBJECT  GLOBAL DEFAULT   24 lp_secp256k1_Secp256k1_Words_scalarModulus
+000000000045ad98  0000000000000403 R_AARCH64_RELATIVE                        46cae8
+000000000046cae8  0000000000000403 R_AARCH64_RELATIVE                        54c98
+  [ 7] .rodata           PROGBITS        00000000000337c0 0337c0 049e60 00 AMS  0   0 16
+  [19] .data.rel.ro      PROGBITS        0000000000441a40 421a40 0191d8 00  WA  0   0 16
+  [21] .got              PROGBITS        000000000045ad68 43ad68 001d48 00  WA  0   0  8
+  [24] .data             PROGBITS        000000000046cac0 43cac0 008ae4 00  WA  0   0 64
+  [25] .bss              NOBITS          0000000000475600 4455a4 03b258 00  WA  0   0 256
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x11e130 0x11e130 R   0x10000
+  LOAD           0x11e140 0x000000000012e140 0x000000000012e140 0x303850 0x303850 R E 0x10000
+  LOAD           0x421990 0x0000000000441990 0x0000000000441990 0x01b120 0x01b670 RW  0x10000
+  LOAD           0x43cab0 0x000000000046cab0 0x000000000046cab0 0x008af4 0x043da8 RW  0x10000
+  GNU_RELRO      0x421990 0x0000000000441990 0x0000000000441990 0x01b120 0x01b670 R   0x1
+## store census: python3 -I slotstores.py ELF 46cae8 (adrp+add/adr/GOT-word forms; x/w aliasing; escapes fail closed)
+# words holding the slot address (RELATIVE addend = slot): ['0x45ad98']
+0x1b8b08 ldr x8, [x8, #3480]  [address formed (load of a word holding the slot address)]  in lp_secp256k1_Secp256k1_PublicInverse_scalarInverse
+0x1b8b10 ldr x20, [x8]  [load]  in lp_secp256k1_Secp256k1_PublicInverse_scalarInverse
+0x1b8eac ldr x10, [x10, #3480]  [address formed (load of a word holding the slot address)]  in lp_secp256k1_Secp256k1_Scalar_isCanonical
+0x1b8ebc ldr x1, [x10]  [load]  in lp_secp256k1_Secp256k1_Scalar_isCanonical
+0x1c55bc ldr x10, [x10, #3480]  [address formed (load of a word holding the slot address)]  in secp_lean_secret_verify
+0x1c55cc ldr x1, [x10]  [load]  in secp_lean_secret_verify
+0x1c64e4 ldr x8, [x8, #3480]  [address formed (load of a word holding the slot address)]  in secp_lean_secret_object
+0x1c64e8 ldr x1, [x8]  [load]  in secp_lean_secret_object
+0x1cd2c0 ldr x8, [x8, #3480]  [address formed (load of a word holding the slot address)]  in secp_lean_context_payload_public_key
+0x1cd2c4 ldr x1, [x8]  [load]  in secp_lean_context_payload_public_key
+0x1ce4f4 ldr x8, [x8, #3480]  [address formed (load of a word holding the slot address)]  in lp_secp256k1_Secp256k1_ECDSA_xMatches
+0x1ce4f8 ldr x12, [x8]  [load]  in lp_secp256k1_Secp256k1_ECDSA_xMatches
+0x1d0f9c ldr x8, [x8, #3480]  [address formed (load of a word holding the slot address)]  in lp_secp256k1_Secp256k1_ECDSA_Internal_recoverableAttemptWithView
+0x1d0fa4 ldr x1, [x8]  [load]  in lp_secp256k1_Secp256k1_ECDSA_Internal_recoverableAttemptWithView
+# 7 functions: ['lp_secp256k1_Secp256k1_ECDSA_Internal_recoverableAttemptWithView', 'lp_secp256k1_Secp256k1_ECDSA_xMatches', 'lp_secp256k1_Secp256k1_PublicInverse_scalarInverse', 'lp_secp256k1_Secp256k1_Scalar_isCanonical', 'secp_lean_context_payload_public_key', 'secp_lean_secret_object', 'secp_lean_secret_verify']
+# 0 escapes
+# 0 stores, 7 loads, 7 address formations
+## relocation appliers and mprotect call sites (direct bl, whole image)
+      1 <_dl_bti_protect>: <mprotect>
+      3 <_dl_make_stacks_executable>: <mprotect>
+      3 <_dl_map_object_from_fd.constprop.0>: <mprotect>
+      1 <dl_open_worker_begin>: <_dl_relocate_object>
+      1 <_dl_protect_relro>: <mprotect>
+      2 <_dl_relocate_object>: <mprotect>
+      1 <__libc_start_main>: <_dl_relocate_static_pie>
+      1 <__nptl_change_stack_perm>: <mprotect>
+      3 <__pthread_create_2_1>: <mprotect>
+      1 <_Z14_mi_os_protectPvm>: <mprotect>
+      1 <_Z15_mi_prim_commitPvmPb>: <mprotect>
+      1 <_Z16_mi_os_commit_exP12mi_subproc_sPvmPbm>: <mprotect>
+      1 <_Z16_mi_os_unprotectPvm>: <mprotect>
+      1 <_Z16_mi_prim_protectPvmb>: <mprotect>
+      1 <_Z17_mi_page_map_initv>: <mprotect>
+## measured post-seal syscalls (m14 strace, 10 runs; lines after SECCOMP_SET_MODE_FILTER)
+r-10.st:  1 exit_group; 1 write;
+r-1.st:  1 exit_group; 1 write;
+r-2.st:  1 exit_group; 1 write;
+r-3.st:  1 exit_group; 1 write;
+r-4.st:  1 exit_group; 1 write;
+r-5.st:  1 exit_group; 1 write;
+r-6.st:  1 exit_group; 1 write;
+r-7.st:  1 exit_group; 1 write;
+r-8.st:  1 exit_group; 1 write;
+r-9.st:  1 exit_group; 1 write;
+
+# ---- slotstores.py ----
+"""S3.6: every instruction in the image that forms the address of a target slot (adrp page + add/ldr/str
+lo12 offset, or adr), and every store whose base register holds it. Usage: slotstores.py ELF ADDR"""
+import re, subprocess, sys
+elf, slot = sys.argv[1], int(sys.argv[2], 16)
+# GOT-style indirection: data words whose R_AARCH64_RELATIVE addend is the slot hold its address
+rel = subprocess.run(["readelf", "-rW", elf], capture_output=True, text=True).stdout
+GOT = {int(l.split()[0], 16) for l in rel.splitlines() if "R_AARCH64_RELATIVE" in l and int(l.split()[-1], 16) == slot}
+print("# words holding the slot address (RELATIVE addend = slot):", sorted(hex(g) for g in GOT))
+page, lo = slot & ~0xfff, slot & 0xfff
+dis = subprocess.run(["objdump", "-d", "--no-show-raw-insn", elf], capture_output=True, text=True).stdout
+HDR = re.compile(r"^([0-9a-f]+) <(.+)>:$"); INS = re.compile(r"^\s*([0-9a-f]+):\s+(\S+)\s*(.*)$")
+cur = None; adrp = {}; full = {}; hits = []
+for line in dis.splitlines():
+    m = HDR.match(line)
+    if m: cur = m.group(2); adrp = {}; full = {}; continue
+    m = INS.match(line)
+    if not m: continue
+    a, op, args = int(m.group(1), 16), m.group(2), m.group(3).split("//")[0].strip()
+    ops = [x.strip() for x in re.split(r",(?![^\[]*\])", args)]
+    if op == "adrp":
+        v = int(ops[1].split()[0], 16)
+        adrp[ops[0]] = v; full.pop(ops[0], None); continue
+    if op == "adr":
+        v = int(ops[1].split()[0], 16)
+        if v == slot: full[ops[0]] = v; hits.append((cur, a, op, args, "address formed (adr)"))
+        continue
+    if op == "add" and len(ops) == 3 and ops[1] in adrp and ops[2].startswith("#"):
+        v = adrp[ops[1]] + int(ops[2][1:].split()[0], 0)
+        if v == slot: full[ops[0]] = v; hits.append((cur, a, op, args, "address formed (adrp+add)"))
+        if ops[0] != ops[1]: pass
+        else: adrp.pop(ops[1], None)
+        continue
+    mm = re.search(r"\[(x\d+|sp)(?:,\s*#(-?(?:0x)?[0-9a-f]+))?\]", args)
+    if mm and op.startswith(("ld", "st")):
+        base, off = mm.group(1), int(mm.group(2), 0) if mm.group(2) else 0
+        addr = None
+        if base in adrp: addr = adrp[base] + off
+        elif base in full: addr = full[base] + off
+        pair = op.startswith(("ldp", "stp", "ldnp", "stnp"))
+        w = 16 if pair else 8
+        if addr is not None and addr <= slot < addr + w:
+            kind = "STORE" if op.startswith("st") else "load"
+            hits.append((cur, a, op, args, kind))
+        if addr is not None and addr in GOT and op in ("ldr",):
+            hits.append((cur, a, op, args, "address formed (load of a word holding the slot address)"))
+            full[ops[0]] = slot; adrp.pop(ops[0], None); continue
+    if op in ("mov", "orr") and len(ops) >= 2 and ops[-1] in full:
+        hits.append((cur, a, op, args, "ESCAPE (slot address copied; not followed)"))
+    elif any(o in full for o in ops[1:]) and not (mm and op.startswith(("ld", "st"))):
+        hits.append((cur, a, op, args, "ESCAPE (slot address used as operand; not followed)"))
+    if mm and op.startswith("st") and ops[0] in full:
+        hits.append((cur, a, op, args, "ESCAPE (slot address stored to memory; not followed)"))
+    # any other write to a tracked reg kills it
+    if ops and ops[0] and not op.startswith(("st", "cmp", "cmn", "tst", "b", "cb", "tb", "ret", "nop")):
+        for r in ([ops[0]] + ([ops[1]] if op.startswith("ldp") and len(ops) > 1 else [])):
+            if re.fullmatch(r"[xw]\d+", r):
+                for v in ("x" + r[1:], "w" + r[1:]): adrp.pop(v, None); full.pop(v, None)
+for h in hits: print(f"{h[1]:#x} {h[2]} {h[3]}  [{h[4]}]  in {h[0]}")
+print(f"# {len({h[0] for h in hits})} functions: {sorted({h[0] for h in hits})}")
+print(f"# {sum(1 for h in hits if h[4].startswith('ESCAPE'))} escapes")
+print(f"# {sum(1 for h in hits if h[4]=='STORE')} stores, {sum(1 for h in hits if h[4]=='load')} loads, {sum(1 for h in hits if h[4].startswith('address'))} address formations")
+
+## RELRO pre-seal (burn-3 14:55Z): mprotect PROT_READ of [B+0x441000, +0x1c000) before SECCOMP_SET_MODE_FILTER, per run (image relink-1.elf sha256 07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf)
+r-10.st: line 30: 1976045 mprotect(0xf5aec1641000, 114688, PROT_READ) = 0
+r-10.st: seccomp at line 59
+r-1.st: line 30: 1975918 mprotect(0xf0dd4a041000, 114688, PROT_READ) = 0
+r-1.st: seccomp at line 59
+r-2.st: line 30: 1975924 mprotect(0xe658cf441000, 114688, PROT_READ) = 0
+r-2.st: seccomp at line 59
+r-3.st: line 30: 1975930 mprotect(0xe47c7da41000, 114688, PROT_READ) = 0
+r-3.st: seccomp at line 59
+r-4.st: line 30: 1975936 mprotect(0xea6fc0641000, 114688, PROT_READ) = 0
+r-4.st: seccomp at line 59
+r-5.st: line 30: 1975942 mprotect(0xe625bbc41000, 114688, PROT_READ) = 0
+r-5.st: seccomp at line 59
+r-6.st: line 30: 1975948 mprotect(0xeb69bb041000, 114688, PROT_READ) = 0
+r-6.st: seccomp at line 59
+r-7.st: line 29: 1975954 mprotect(0xe08c35241000, 114688, PROT_READ) = 0
+r-7.st: seccomp at line 58
+r-8.st: line 29: 1975960 mprotect(0xe1cfc3c41000, 114688, PROT_READ) = 0
+r-8.st: seccomp at line 58
+r-9.st: line 30: 1976008 mprotect(0xf36c76041000, 114688, PROT_READ) = 0
+r-9.st: seccomp at line 59

@@ -1,0 +1,16 @@
+# SPE/BRBE exposure of the signer, GB10 2026-12-16T15:37:41Z, kernel 7.0.0-1019-nvidia
+perf_event_paranoid=4 perf_user_access=0 kptr_restrict=1
+event sources: arm_spe_0 armv8_pmuv3_0 armv8_pmuv3_1 
+arm_spe_0 type=13 cpumask=0-19
+lsmod: arm_spe_pmu            28672  0   (refcount column 0: perf_try_init_event takes try_module_get(pmu->module) per live event, so 0 live SPE events at sample time)
+pgrep -a perf: []
+CONFIG_ARM_SPE_PMU=m
+CONFIG_ARM64_BRBE=y
+CONFIG_CORESIGHT=m
+MIDR parts:  10 CPU part	: 0xd85; 10 CPU part	: 0xd87;
+pmuv3 caps: bus_slots bus_width slots threshold_max 
+## unprivileged perf_event_open (uid=1002), po.c:
+arm_spe_0 self (type 13)                 fd=-1 errno=13 (Permission denied)
+pmuv3 instructions self                  fd=-1 errno=13 (Permission denied)
+branch-stack (BRBE) self                 fd=-1 errno=13 (Permission denied)
+arm_spe_0 cpu0 system-wide               fd=-1 errno=13 (Permission denied)

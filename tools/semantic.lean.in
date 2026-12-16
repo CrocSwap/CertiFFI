@@ -257,18 +257,97 @@ syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" "[" str,
   logInfo m!"SEM CLAIM DONE {t} {seen.size}"
 
 
-/-! ## C-claim, reverse direction (burn-3 F4)
+/-! ## C-claim, reverse direction (burn-3 F4; narrowed by Doug 16:52Z, option 1)
 
-`#phasec_claim_cover [T, ...] [S, ...]`: every non-private CertiFFI theorem whose conclusion head
-(after instantiating all its leading binders) is a registered statement `S`, or is defined in a
-CertiFFI.Generic.Card module, is a registered theorem `T`. -/
-syntax (name := phasecClaimCover) "#phasec_claim_cover " "[" ident,* "]" "[" ident,* "]" : command
+`#phasec_claim_cover [T, ...] [S, ...] [C, ...]`. The card statements are the registered shapes `S`
+and the statement theorems: the registered theorems `T` and the listed ones `C`
+(tools/card-statements.tsv), each a theorem of a CertiFFI.Generic.Card module (burn-3 MED-1: listed,
+never inferred from a name). A public theorem of a Card module named `card_v1*` that is in neither list
+fails, and so does a listed name that is not a Card-module theorem.
+The statement heads are the `S` and each statement theorem's conclusion head when that head is a
+definition. Every non-private CertiFFI theorem that is neither registered (`T`) nor a statement
+theorem must not conclude a card statement:
+- its conclusion head (after instantiating all leading binders) is not a statement head;
+- its conclusion is not an instance, up to definitional unfolding, of a statement head applied to
+  fresh arguments or of a statement theorem's conclusion. This is checked by `isDefEq` against each
+  pattern sharing a key with the conclusion (keys: the head and the heads after up to 4 unfolding
+  steps, burn-3 LOW), each check with its own heartbeat budget; a check that runs out of budget is a
+  violation (burn-3 MED-2: undetermined is not admitted).
+Definitions used as invariants (BodyXV, XView, Inv, ...) are not statement heads, so a lemma
+concluding one is not a claim. -/
+syntax (name := phasecClaimCover) "#phasec_claim_cover " "[" ident,* "]" "[" ident,* "]" "[" ident,* "]" : command
+
+/-- The heads of `e` and of its unfoldings, up to 4 definitional unfolding steps. -/
+def phasecUnfoldKeys (e : Expr) : MetaM (List Name) := do
+  let mut keys : List Name := []
+  let mut cur := e
+  for _ in [0:5] do
+    let h := cur.getAppFn.constName?.getD .anonymous
+    if h != .anonymous && !keys.contains h then keys := keys ++ [h]
+    let e' ← withCurrHeartbeats <| withTheReader Core.Context
+        (fun ctx => { ctx with maxHeartbeats := 50000 * 1000 }) <|
+      tryCatchRuntimeEx (withTransparency .default (unfoldDefinition? cur)) (fun _ => pure none)
+    match e' with
+    | some u => cur := u.headBeta
+    | none => break
+  pure keys
+
+/-- A card-statement pattern: a statement head applied to fresh metavariables, or a statement
+theorem's conclusion with its binders as fresh metavariables. -/
+def phasecCoverPat (isThm : Bool) (n : Name) : MetaM Expr := do
+  let c ← mkConstWithFreshMVarLevels n
+  let ty ← inferType c
+  if isThm then
+    let (_, _, concl) ← forallMetaTelescopeReducing ty
+    pure concl
+  else
+    let (xs, _, _) ← forallMetaTelescopeReducing ty
+    pure (mkAppN c xs)
 
 @[command_elab phasecClaimCover] def phasecClaimCoverElab : CommandElab := fun stx => liftTermElabM do
   let env ← getEnv
   let regs : List Name := (stx[2].getSepArgs.map (·.getId)).toList
   let shapes : List Name := (stx[5].getSepArgs.map (·.getId)).toList
+  let listed : List Name := (stx[8].getSepArgs.map (·.getId)).toList
+  let isCardMod (m : Name) : Bool := m.components.take 3 == [`CertiFFI, `Generic, `Card]
+  -- statement theorems: the registered and listed Card-module theorems (burn-3 MED-1)
+  let mut stmtThms : Array Name := #[]
+  for n in regs ++ listed do
+    match env.find? n with
+    | some (.thmInfo _) =>
+      if isCardMod (phasecModOf env n) then
+        unless stmtThms.contains n do stmtThms := stmtThms.push n
+      else if listed.contains n then
+        logInfo m!"SEM C-claim BAD {n}: listed in tools/card-statements.tsv but not a CertiFFI.Generic.Card theorem"
+    | _ =>
+      if listed.contains n then
+        logInfo m!"SEM C-claim BAD {n}: listed in tools/card-statements.tsv but not a theorem in the environment"
+  for i in [0:env.header.moduleNames.size] do
+    let m := env.header.moduleNames[i]!
+    unless isCardMod m do continue
+    for n in env.header.moduleData[i]!.constNames do
+      let some (.thmInfo _) := env.find? n | continue
+      if isPrivateName n || !phasecUserConst env n then continue
+      let named := match n with
+        | .str _ s => s.startsWith "card_v1"
+        | _ => false
+      if named && !stmtThms.contains n then
+        logInfo m!"SEM C-claim BAD {n}: a card_v1* theorem in neither tools/claims.tsv nor tools/card-statements.tsv"
+  let mut heads : Array Name := shapes.toArray
+  for t in stmtThms do
+    let some (.thmInfo ti) := env.find? t | continue
+    let h ← forallTelescopeReducing ti.type fun _ c => pure (c.getAppFn.constName?.getD .anonymous)
+    if let some (.defnInfo _) := env.find? h then
+      unless heads.contains h do heads := heads.push h
+  -- patterns with their keys (head, head after one unfolding); mvars discarded after each use
+  let mut pats : Array (Bool × Name × List Name) := #[]
+  for (isThm, n) in (heads.toList.map (false, ·)) ++ (stmtThms.toList.map (true, ·)) do
+    let keys ← withNewMCtxDepth do phasecUnfoldKeys (← phasecCoverPat isThm n)
+    pats := pats.push (isThm, n, keys)
+  logInfo m!"SEM COVER STATEMENTS heads {heads.toList} theorems {stmtThms.toList}"
   let mut n0 : Nat := 0
+  let mut checks : Nat := 0
+  let mut timeouts : Nat := 0
   for i in [0:env.header.moduleNames.size] do
     let m := env.header.moduleNames[i]!
     unless m.getRoot == `CertiFFI do continue
@@ -276,11 +355,35 @@ syntax (name := phasecClaimCover) "#phasec_claim_cover " "[" ident,* "]" "[" ide
       let some (.thmInfo ti) := env.find? n | continue
       if isPrivateName n || !phasecUserConst env n then continue
       n0 := n0 + 1
-      let h ← forallTelescope ti.type fun _ c => pure (c.getAppFn.constName?.getD .anonymous)
-      let hm := phasecModOf env h
-      if (shapes.contains h || hm.components.take 3 == [`CertiFFI, `Generic, `Card]) && !regs.contains n then
-        logInfo m!"SEM C-claim BAD {n}: concludes statement {h} but is not registered in tools/claims.tsv"
-  logInfo m!"SEM COVER DONE {n0}"
+      if regs.contains n || stmtThms.contains n then continue
+      let (bad, c1, t1) ← forallTelescope ti.type fun _ c => do
+        let h := c.getAppFn.constName?.getD .anonymous
+        if heads.contains h then
+          return (some m!"concludes statement {h}", 0, 0)
+        let ck ← phasecUnfoldKeys c
+        let mut c1 := 0
+        let mut t1 := 0
+        for (isThm, pn, pk) in pats do
+          unless pk.any (ck.contains ·) do continue
+          c1 := c1 + 1
+          let r : Option Bool ← withCurrHeartbeats <| withTheReader Core.Context
+              (fun ctx => { ctx with maxHeartbeats := 50000 * 1000 }) <|
+            tryCatchRuntimeEx
+              (withNewMCtxDepth do
+                let p ← phasecCoverPat isThm pn
+                pure (some (← withTransparency .default (isDefEq p c))))
+              (fun _ => pure none)
+          if r.isNone then
+            t1 := t1 + 1
+            logInfo m!"SEM C-claim BAD {n}: the cover check against card statement {pn} ran out of its heartbeat budget (undetermined, burn-3 MED-2)"
+          if r == some true then
+            return (some m!"concludes card statement {pn} (up to unfolding)", c1, t1)
+        return (none, c1, t1)
+      checks := checks + c1
+      timeouts := timeouts + t1
+      if let some why := bad then
+        logInfo m!"SEM C-claim BAD {n}: {why} but is not registered in tools/claims.tsv"
+  logInfo m!"SEM COVER DONE {n0} checks {checks} timeouts {timeouts}"
 
 
 /-! ## C-card (PHASE-C-ARCH §3, burn-3 A1; sve-c design, sve-v GO)
@@ -413,7 +516,8 @@ def phasecFieldOf (env : Environment) (S : NameSet) (n : Name) : Bool :=
          | _ => false
        | _ => false)
 
-syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" "[" ident,* "]" : command
+syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" "[" ident,* "]"
+  "[" ident,* "]" "[" ident,* "]" : command
 
 @[command_elab phasecCard] def phasecCardElab : CommandElab := fun stx => liftTermElabM do
   let env ← getEnv
@@ -421,6 +525,17 @@ syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" 
   let cardMods : List Name := (stx[3].getSepArgs.map (·.getId)).toList
   let oswMods : List Name := (stx[6].getSepArgs.map (·.getId)).toList
   let defMods : List Name := (stx[9].getSepArgs.map (·.getId)).toList
+  -- per-definition OSWitness rows (Doug 17:56Z, tools/oswitness-constants.tsv): each constant seeds
+  -- O and is citable; it must be declared in the module its row names
+  let oswConsts : List Name := (stx[12].getSepArgs.map (·.getId)).toList
+  let oswConstMods : List Name := (stx[15].getSepArgs.map (·.getId)).toList
+  let mut oswC : Array Name := #[]
+  for (c, m) in oswConsts.zip oswConstMods do
+    if (env.find? c).isNone then
+      logInfo m!"SEM C-card BAD {c}: per-definition OSWitness row names a constant that is not in the environment"
+    else if phasecModOf env c != m then
+      logInfo m!"SEM C-card BAD {c}: per-definition OSWitness row says module {m}, but it is declared in {phasecModOf env c}"
+    else oswC := oswC.push c
   -- G4 (boss C-card (A), 07:58Z): a definition-only interface module's constants seed V (for
   -- `uses`), but its theorems are never citable (not in Dset: a cite fails below); it declares no
   -- axiom or opaque (burn-3), and each listed module must be in the environment
@@ -437,7 +552,7 @@ syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" 
           logInfo m!"SEM C-card BAD {m}: declares opaque {n} (a definition-only card interface module)"
   let DD := phasecModDecls env defMods
   let D := phasecModDecls env cardMods ++ DD
-  let DO := phasecModDecls env oswMods
+  let DO := phasecModDecls env oswMods ++ oswC
   -- the package instances and the package constants their types use, computed once
   let pkg := fun n => phasecOswPkg env n || phasecIsaPkg env n
   let insts := (Meta.instanceExtension.getState env).instanceNames.foldl (fun acc n _ =>
@@ -462,6 +577,12 @@ syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" 
   let VO : NameSet := O.foldl (·.insert ·) V
   logInfo (phasecVocabLine "V" V)
   logInfo (phasecVocabLine "O" O)
+  -- the V and O name lists (boss 12:48Z): gates.py C-card prints a relock's delta against the
+  -- locked tools/card-vocab-names.tsv, so a review checks only the names that entered or left
+  let phasecNamesOf := fun (tag : String) (s : NameSet) =>
+    String.join (((s.toList.map toString).toArray.qsort (· < ·)).toList.map (fun n => tag ++ "\t" ++ n ++ "\n"))
+  IO.FS.createDirAll ".lake/probe"
+  IO.FS.writeFile ".lake/probe/card-vocab-names.tsv" (phasecNamesOf "V" V ++ phasecNamesOf "O" O)
   let mut n0 : Nat := 0
   for i in [0:env.header.moduleNames.size] do
     let m := env.header.moduleNames[i]!
@@ -485,3 +606,83 @@ syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" 
           else if isThm && !DOset.contains u && !phasecFieldOf env O u && !(← phasecDerivedThmM O u) then
             logInfo m!"SEM C-card BAD {c} ({m}): cites OSWitness theorem {u} ({phasecModOf env u}), not in the OSWitness interface"
   logInfo m!"SEM CARD DONE {n0}"
+
+
+/-! ## No-cite CertiFFI modules (boss 11:2xZ, l6-prove: card_v1 held)
+
+`#phasec_nocite [M, ...] [T, ...]`: `M` are the CertiFFI modules of tools/card-interface.tsv (kind
+`defs` only). A CertiFFI constant declared outside them whose type or value uses a theorem declared
+in one of them is BAD (C-card): such a module contributes vocabulary (its defs), never a citable
+fact. Equation and structural lemmas Lean generates for a def of such a module are exempt
+(`phasecDerivedThmM`, the C-card rule). A registered claim `T` declared in one of them is BAD
+(C-claim). -/
+syntax (name := phasecNoCite) "#phasec_nocite " "[" ident,* "]" "[" ident,* "]" : command
+
+@[command_elab phasecNoCite] def phasecNoCiteElab : CommandElab := fun stx => liftTermElabM do
+  let env ← getEnv
+  let ms : List Name := (stx[2].getSepArgs.map (·.getId)).toList
+  let regs : List Name := (stx[5].getSepArgs.map (·.getId)).toList
+  for m in ms do
+    unless env.header.moduleNames.contains m do
+      logInfo m!"SEM C-card BAD {m}: no-cite (defs) module of tools/card-interface.tsv is not a built CertiFFI module"
+  let mut S : NameSet := {}
+  for i in [0:env.header.moduleNames.size] do
+    if ms.contains env.header.moduleNames[i]! then
+      for n in env.header.moduleData[i]!.constNames do
+        match env.find? n with
+        | some (.thmInfo _) => pure ()
+        | _ => S := S.insert n
+  for t in regs do
+    if ms.contains (phasecModOf env t) then
+      logInfo m!"SEM C-claim BAD {t}: registered claim is declared in no-cite (defs) module {phasecModOf env t}"
+  let mut n0 : Nat := 0
+  for i in [0:env.header.moduleNames.size] do
+    let m := env.header.moduleNames[i]!
+    unless m.getRoot == `CertiFFI do continue
+    if ms.contains m then continue
+    for n in env.header.moduleData[i]!.constNames do
+      let some c := env.find? n | continue
+      n0 := n0 + 1
+      let used := c.type.getUsedConstants ++ ((c.value? (allowOpaque := true)).map (·.getUsedConstants)).getD #[]
+      for d in used.toList.eraseDups do
+        let dm := phasecModOf env d
+        unless ms.contains dm do continue
+        let some (.thmInfo _) := env.find? d | continue
+        if ← phasecDerivedThmM S d then continue
+        logInfo m!"SEM C-card BAD {n}: cites theorem {d} of no-cite (defs) module {dm}"
+  logInfo m!"SEM NOCITE DONE {n0}"
+
+
+/-! ## Proved premises (S4.2; burn-3, docs/runtime-premises.md §Swap)
+
+`#phasec_premise_proved ["Const=ID", ...]`: the premises.tsv rows with a constant. A theorem of any
+imported module whose type is exactly `Const` (closed) or `∀ x₁ … xₙ, Const x₁ … xₙ` (parametric, in
+order) proves the premise; its row must then be deleted, so its presence is BAD (C-claim). Only an
+exact statement counts: a conjunction containing it, or an instance, does not. -/
+syntax (name := phasecPremProved) "#phasec_premise_proved " "[" str,* "]" : command
+
+/-- `t` is `∀ x₁ … xₙ, P x₁ … xₙ` (n ≥ 0, the arguments the bound variables in order) -/
+partial def phasecProvesExactly (P : Name) (t : Expr) (n : Nat := 0) : Bool :=
+  match t.consumeMData with
+  | .forallE _ _ b _ => phasecProvesExactly P b (n + 1)
+  | e =>
+    let args := e.getAppArgs
+    e.getAppFn.isConstOf P && args.size == n &&
+      (List.range n).all fun i => args[i]! == .bvar (n - 1 - i)
+
+@[command_elab phasecPremProved] def phasecPremProvedElab : CommandElab := fun stx => liftTermElabM do
+  let env ← getEnv
+  let rows : Array (Name × String) := stx[2].getSepArgs.filterMap fun s =>
+    match (s.isStrLit?.getD "").splitOn "=" with
+    | [c, i] => some (c.toName, i)
+    | _ => none
+  let mut n : Nat := 0
+  for i in [0:env.header.moduleNames.size] do
+    let md := env.header.moduleData[i]!
+    for ci in md.constants do
+      if let .thmInfo _ := ci then
+        n := n + 1
+        for (P, pid) in rows do
+          if phasecProvesExactly P ci.type then
+            logInfo m!"SEM C-claim BAD premise {pid}: constant {P} is proved by {ci.name} ({env.header.moduleNames[i]!}) while its tools/premises.tsv row remains (delete the row)"
+  logInfo m!"SEM PROVED DONE {n}"

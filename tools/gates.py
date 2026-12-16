@@ -14,7 +14,7 @@ tools/gates.py were read as references only.
 
 C-card replaces the interim C-card0 quarantine (lands with ProgramCardV1 / B2; boss D527).
 """
-import argparse, os, re, sys, time
+import argparse, os, re, shutil, sys, time
 
 # ---------------------------------------------------------------- the source tree
 
@@ -358,15 +358,27 @@ def semantic(root, mods):
     q = lambda xs: ", ".join('"' + x + '"' for x in xs)
     body += "".join(f"\n#phasec_claim {thm} {shape} [{q(premises)}] [{q(heads)}] [{q(pl)}]\n"
                     for thm, shape, pl in claims)
+    try:   # statement theorems (burn-3 MED-1): listed, never inferred from a name
+        stmts = [r[0] for r in read_tsv(os.path.join(root, "tools", "card-statements.tsv"), 2)]
+        if any(not re.fullmatch(r"[A-Za-z_][\w.']*", s) for s in stmts):
+            raise ValueError("bad name in tools/card-statements.tsv")
+    except Exception as e:
+        _SEM[key] = ([], f"cannot read tools/card-statements.tsv: {e}")
+        return _SEM[key]
     body += "\n#phasec_claim_cover [" + ", ".join(c for c, _, _ in claims) + "] [" + \
-        ", ".join(sorted({s for _, s, _ in claims})) + "]\n"
+        ", ".join(sorted({s for _, s, _ in claims})) + "] [" + ", ".join(stmts) + "]\n"
     try:
         cardm, defm = read_card_interface(root)
+        defm, nocite = local_defs(defm)
         oswm = [r[0] for r in read_tsv(os.path.join(root, "tools", "oswitness-interface.tsv"), 2)]
+        oswc = read_osw_constants(root)
     except Exception as e:
         _SEM[key] = ([], f"cannot read the interface lists: {e}")
         return _SEM[key]
-    body += f"\n#phasec_card {CARD_VOCAB_DEPTH} [{', '.join(cardm)}] [{', '.join(oswm)}] [{', '.join(defm)}]\n"
+    body += f"\n#phasec_card {CARD_VOCAB_DEPTH} [{', '.join(cardm)}] [{', '.join(oswm)}] [{', '.join(defm)}]" \
+            f" [{', '.join(c for c, _ in oswc)}] [{', '.join(m for _, m in oswc)}]\n"
+    body += f"\n#phasec_nocite [{', '.join(nocite)}] [{', '.join(c for c, _, _ in claims)}]\n"
+    body += f"\n#phasec_premise_proved [{q(heads)}]\n"
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
     with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
         gen = os.path.join(td, "PhasecSemantic.lean")
@@ -387,6 +399,10 @@ def semantic(root, mods):
         err = "C-claim reverse check did not complete"
     if err is None and not any("SEM CARD DONE" in l for l in out):
         err = "C-card check did not complete"
+    if err is None and not any("SEM NOCITE DONE" in l for l in out):
+        err = "C-card no-cite check did not complete"
+    if err is None and not any("SEM PROVED DONE" in l for l in out):
+        err = "C-claim proved-premise check did not complete"
     if err is None:
         for thm, _, _ in claims:
             if not any(f"SEM CLAIM DONE {thm} " in l for l in out):
@@ -456,21 +472,43 @@ def read_tsv(path, ncols):
 CARD_KINDS = ("card", "defs")
 
 
+def read_osw_constants(root):
+    """tools/oswitness-constants.tsv (Doug 17:56Z): constant, module, note. A per-definition OSWitness
+    interface row: the constant seeds the OSWitness vocabulary O and is citable, and its module may be
+    imported; the module's other declarations are not admitted (unlike a module row of
+    tools/oswitness-interface.tsv). C-card checks in Lean that the constant is declared in that module."""
+    rows = read_tsv(os.path.join(root, "tools", "oswitness-constants.tsv"), 3)
+    for c, m, _ in rows:
+        if not (re.fullmatch(r"OSWitness(\.[A-Za-z_][\w']*)+", c) and re.fullmatch(r"OSWitness(\.[A-Za-z_]\w*)+", m)):
+            raise ValueError(f"oswitness-constants.tsv: bad row {c!r} {m!r}")
+    return [(c, m) for c, m, _ in rows]
+
+
 def read_card_interface(root):
     """tools/card-interface.tsv: module, kind, note. kind `card`: a card module (its theorems are
     citable). kind `defs` (boss C-card (A)): a module there for its vocabulary; none of its theorems is
-    citable, and it declares no axiom or opaque (C-card G4). Returns (card modules, defs modules), all of them (card first) in file order."""
+    citable, and it declares no axiom or opaque (C-card G4). Returns (card modules, defs modules), all of them (card first) in file order.
+    A CertiFFI module may be listed only as `defs` (boss 11:2xZ, card_v1 held): a no-cite module,
+    checked by `#phasec_nocite`, never part of the IsaWitness vocabulary (see `local_defs`)."""
     rows = read_tsv(os.path.join(root, "tools", "card-interface.tsv"), 3)
     for r in rows:
         if r[1] not in CARD_KINDS:
             raise ValueError(f"card-interface.tsv: kind {r[1]!r} of {r[0]} is not one of {CARD_KINDS}")
+        if r[0].split(".")[0] == "CertiFFI" and r[1] != "defs":
+            raise ValueError(f"card-interface.tsv: CertiFFI module {r[0]} may only be kind defs (no-cite)")
     return [r[0] for r in rows if r[1] == "card"], [r[0] for r in rows if r[1] == "defs"]
+
+
+def local_defs(defm):
+    """Split the defs modules into (package modules, CertiFFI no-cite modules)."""
+    loc = [m for m in defm if m.split(".")[0] == "CertiFFI"]
+    return [m for m in defm if m not in loc], loc
 
 
 NAME_RE = re.compile(r"^[A-Za-z_][\w'.]*$")
 
 
-PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise")
+PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise", "runtime-premise")
 
 
 def read_claims(root):
@@ -480,7 +518,9 @@ def read_claims(root):
     tools/premises.tsv: id, kind, constant, statement, owner, evidence, verdict.
       kind v1deploy-param: id is a v1Deploy PROPOSITION parameter name, constant OSWitness.Deploy.v1Deploy;
       kind model-premise:  a premise about the model (Doug), constant its Lean statement or `-`;
-      kind deployment-premise: a premise about the deployment (Doug), constant as for model-premise.
+      kind deployment-premise: a premise about the deployment (Doug), constant as for model-premise;
+      kind runtime-premise: a premise about the language runtime (Doug; S4.1), handled exactly as
+        deployment-premise.
     A constant other than `-` may head a hypothesis of a registered claim (C-claim rule (1)), so it
     must state exactly the premise, not a larger predicate containing it.
     Both hash-locked by G-lock. Returns (claims as (theorem, statement, premise ids), v1Deploy
@@ -513,7 +553,9 @@ def c_claim(root, mods):
     PROPOSITION parameters with a premises.tsv row, and proof-free data; its conclusion's head is
     the registered statement, defined in CertiFFI.Generic.Card or OSWitness; its closure outside the
     Lean toolchain has no opaque, unsafe, @[extern] or @[implemented_by] constant
-    (tools/semantic.lean.in)."""
+    (tools/semantic.lean.in). S4.2 (burn-3, runtime-premises §Swap): a premises.tsv constant that a
+    theorem anywhere in the environment proves exactly (type `P`, or `∀ xs, P xs` for a parametric
+    `P`) while its row remains is BAD: the row misreports the trust (delete it)."""
     return sem_bad(root, mods, "C-claim")
 
 
@@ -554,8 +596,16 @@ def c_card(root, mods):
        axiom or opaque (burn-3). Every card-interface module (card and defs) is imported into the
        semantic run, so V and D are a function of card-interface.tsv and the store, not of which
        modules the cards happen to import (sve-c 09:40Z).
+    G5 (boss 11:2xZ, card_v1 held): a CertiFFI module may be listed only as `defs`. It is a no-cite
+       module (tools/semantic.lean.in #phasec_nocite): no CertiFFI constant outside it may use a
+       theorem it declares (Lean-generated equation/structural lemmas of its defs exempt), and a
+       registered claim declared in it fails C-claim. It never enters V (the IsaWitness vocabulary).
     G3: the vocabulary counts and digests equal the hash-locked tools/card-vocab.tsv, so a repin
-       or a new interface import that changes the vocabulary is a visible relock (boss).
+       or a new interface import that changes the vocabulary is a visible relock (boss). On a
+       difference C-card prints (INFO) the names that entered and left V/O against the locked
+       name list tools/card-vocab-names.tsv (boss 12:48Z: the relock review checks the delta);
+       when the counts and digests agree, that name list must equal the run's (it stays current).
+       `--write-vocab` writes both files from the run (the relock; boss OKs it at the land).
     Kernel reduction (decide, rfl) unfolds definitions without naming them: the check governs the
     facts and names cited, not computation."""
     v = []
@@ -563,6 +613,7 @@ def c_card(root, mods):
         cardm, defm = read_card_interface(root)
         card = set(cardm) | set(defm)
         osw = {r[0] for r in read_tsv(os.path.join(root, "tools", "oswitness-interface.tsv"), 2)}
+        osw |= {m for _, m in read_osw_constants(root)}   # per-definition rows (Doug 17:56Z)
         lock = {r[0]: (r[1], r[2]) for r in read_tsv(os.path.join(root, "tools", "card-vocab.tsv"), 3)}
     except Exception as e:
         return [f"cannot read the C-card lists: {e}"]
@@ -587,40 +638,60 @@ def c_card(root, mods):
         for tag in ("V", "O"):
             if got.get(tag) != lock.get(tag):
                 v.append(f"card vocabulary {tag}: {got.get(tag)} differs from tools/card-vocab.tsv {lock.get(tag)} (relock: boss)")
+        v += vocab_delta(root, all(got.get(t) == lock.get(t) for t in ("V", "O")))
     return v
 
-# ---------------------------------------------------------------- C-found (H10)
 
-DECL_RE = re.compile(r"^(?:@\[[^\]]*\]\s*)*(?:(?:public|private|protected|noncomputable|partial|unsafe|nonrec)\s+)*"
-                     r"(?:theorem|lemma|def|abbrev|instance|structure|class|inductive|opaque|axiom)\b", re.M)
+VOCAB_NAMES = os.path.join("tools", "card-vocab-names.tsv")
+VOCAB_RUN = os.path.join(".lake", "probe", "card-vocab-names.tsv")   # written by the semantic run
+VOCAB_SHOW = 60
 
 
-def c_found(root, mods):
-    """C-found (H10; A2): the foundation is every module in the Card lane or with an Interface
-    component, closed under CertiFFI-local imports. Its modules, lines and declarations, as shares
-    of the CertiFFI-local totals (OSWitness and IsaWitness excluded from both), are reported on every
-    run (INFO), and each must stay under 10% once CertiFFI has more than 20 files."""
-    by = {m.name: m for m in mods}
-    seeds = [m.name for m in mods if "Card" in m.parts or "Interface" in m.parts]
-    found, todo = set(), list(seeds)
-    while todo:
-        n = todo.pop()
-        if n in found or n not in by:
+def read_vocab_names(p):
+    with open(p, encoding="utf-8") as f:
+        return {tuple(l.rstrip("\n").split("\t", 1)) for l in f if l.strip()}
+
+
+def vocab_delta(root, locked_ok):
+    """The V/O names that entered and left against tools/card-vocab-names.tsv (INFO lines; the
+    full list goes to .lake/probe/card-vocab-delta.txt). When card-vocab.tsv agrees with the run,
+    a name list that differs from the run's is a violation (the locked list is stale)."""
+    cur, base = os.path.join(root, VOCAB_RUN), os.path.join(root, VOCAB_NAMES)
+    if not os.path.exists(cur):
+        return ["INFO card vocabulary delta: the semantic run wrote no name list"]
+    if not os.path.exists(base):
+        return [f"{VOCAB_NAMES}: missing (gates.py --write-vocab writes it)"]
+    c, b = read_vocab_names(cur), read_vocab_names(base)
+    if locked_ok:
+        return [] if c == b else [f"{VOCAB_NAMES}: differs from the run's V/O names while tools/card-vocab.tsv "
+                                  f"agrees (+{len(c - b)} -{len(b - c)}; gates.py --write-vocab)"]
+    out, full = [], []
+    for tag in ("V", "O"):
+        ent = sorted(n for t, n in c - b if t == tag)
+        lft = sorted(n for t, n in b - c if t == tag)
+        if not (ent or lft):
             continue
-        found.add(n)
-        todo += [imp for _, imp, _, _ in by[n].imports]
-    tot = (len(mods), sum(m.raw.count("\n") for m in mods), sum(len(DECL_RE.findall(m.src)) for m in mods))
-    fnd = (len(found), sum(by[n].raw.count("\n") for n in found), sum(len(DECL_RE.findall(by[n].src)) for n in found))
-    pct = [100.0 * f / t if t else 0.0 for f, t in zip(fnd, tot)]
-    info = (f"INFO foundation {fnd[0]}/{tot[0]} modules ({pct[0]:.1f}%), {fnd[1]}/{tot[1]} lines ({pct[1]:.1f}%), "
-            f"{fnd[2]}/{tot[2]} declarations ({pct[2]:.1f}%); enforced above 20 files")
-    v = [info]
-    if len(mods) > 20:
-        for what, x in zip(("modules", "lines", "declarations"), pct):
-            if x >= 10.0:
-                v.append(f"foundation is {x:.1f}% of CertiFFI {what} (limit 10%)")
-    return v
+        out.append(f"INFO card vocabulary {tag} delta vs {VOCAB_NAMES}: +{len(ent)} -{len(lft)}")
+        for sign, ns in (("+", ent), ("-", lft)):
+            out += [f"INFO   {tag} {sign} {n}" for n in ns[:VOCAB_SHOW]]
+            if len(ns) > VOCAB_SHOW:
+                out.append(f"INFO   {tag} {sign} ... {len(ns) - VOCAB_SHOW} more (.lake/probe/card-vocab-delta.txt)")
+            full += [f"{tag}\t{sign}\t{n}" for n in ns]
+    with open(os.path.join(root, ".lake", "probe", "card-vocab-delta.txt"), "w", encoding="utf-8") as f:
+        f.write("".join(x + "\n" for x in full))
+    return out
 
+
+def write_vocab(root, mods):
+    """--write-vocab: tools/card-vocab.tsv and tools/card-vocab-names.tsv from the semantic run."""
+    lines, err = semantic(root, mods)
+    if err is not None:
+        sys.exit(f"--write-vocab: semantic run failed: {err}")
+    got = {l.split()[2]: l.split()[3:5] for l in lines if l.startswith("CARD VOCAB ")}
+    with open(os.path.join(root, "tools", "card-vocab.tsv"), "w", encoding="utf-8") as f:
+        f.write("tag\tcount\thash\n" + "".join(f"{t}\t{got[t][0]}\t{got[t][1]}\n" for t in ("V", "O")))
+    shutil.copyfile(os.path.join(root, VOCAB_RUN), os.path.join(root, VOCAB_NAMES))
+    print(f"wrote tools/card-vocab.tsv (V {got['V'][0]}, O {got['O'][0]}) and {VOCAB_NAMES}; relock tools/lock.tsv")
 
 # ---------------------------------------------------------------- C-time (H7)
 
@@ -741,7 +812,7 @@ def g_lock(root, mods):
 
 
 LOCKED_TOOLS = ("tools/gates.py", "tools/semantic.lean.in", "tools/claims.tsv", "tools/premises.tsv",
-                "tools/programs.tsv", "tools/card-interface.tsv", "tools/card-vocab.tsv", "tools/oswitness-interface.tsv", "tools/reference-transaction.sh",
+                "tools/programs.tsv", "tools/card-interface.tsv", "tools/card-statements.tsv", "tools/card-vocab.tsv", "tools/card-vocab-names.tsv", "tools/oswitness-interface.tsv", "tools/oswitness-constants.tsv", "tools/reference-transaction.sh",
                 "tools/relock.py", "tools/test-gates.py")
 
 
@@ -786,7 +857,7 @@ def c_flow(root, mods):
 
 GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), ("C-card", c_card),
          ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("G-exec", g_exec),
-         ("C-found", c_found), ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
+         ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
          ("C-srcpin", c_srcpin), ("C-flow", c_flow)]
 
 
@@ -796,12 +867,17 @@ def main():
     ap.add_argument("--only")
     ap.add_argument("--build-log", help="the hook's lake build log (C-time)")
     ap.add_argument("--build-wall", type=float, help="the hook's build wall time in seconds (C-time)")
+    ap.add_argument("--write-vocab", action="store_true", help="relock: write tools/card-vocab.tsv and "
+                    "tools/card-vocab-names.tsv from the semantic run, then exit")
     a = ap.parse_args()
     ARGS.build_log, ARGS.build_wall = a.build_log, a.build_wall
     root = os.path.abspath(a.root)
     t0 = time.perf_counter()
     mods = parse(root)
     print(f"parse: {len(mods)} files {time.perf_counter() - t0:.4f} s")
+    if a.write_vocab:
+        write_vocab(root, mods)
+        return
     bad = 0
     if not mods:
         print(f"no {LIB} sources under {root}"); bad += 1

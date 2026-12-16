@@ -1,0 +1,116 @@
+# S3.4d evidence (GB10 2026-12-16T14:59:45Z): mimalloc output-path cut in STATE form (burn-3 15:05Z). Image 07fea54d (signer-1657-p2.elf). Freeze-safe: ELF reads + gdb only.
+## (1) state at the seal (gdb, catch seccomp(277), 3 runs; each run hits the catch twice, identical)
+SEAL deferred_arg @img+0x498450 = 0x0
+SEAL deferred_free? @img+0x498448 = 0x0
+SEAL error_count @img+0x498420 = 0x0
+SEAL mi_error_arg @img+0x498418 = 0x0
+SEAL mi_error_handler @img+0x4983d0 = 0x0
+SEAL mi_max_error_count @img+0x473dd0 = 0x20
+SEAL mi_max_warning_count @img+0x473dd8 = 0x20
+SEAL mi_out_arg @img+0x498408 = 0x0
+SEAL mi_out_default? @img+0x498400 = 0xfffff7d14f48 (img+0x314f48)
+SEAL option max_errors value=32 init=1
+SEAL option max_warnings value=32 init=1
+SEAL option show_errors value=0 init=1
+SEAL option verbose value=0 init=1
+SEAL warning_count @img+0x498338 = 0x0
+  mi_options entry layout: {long value @+0; int init @+8 (0 UNINIT, 1 DEFAULTED, 2 INITIALIZED); int option @+12; name @+16}; entries decoded from the image: 0 show_errors @0x473ef8, 2 verbose @0x473f38.
+  mi_out_default = img+0x314f48 = mi_out_buf_stderr (the built-in default); mi_error_handler and deferred_free are NULL.
+## (2) gating (disassembly)
+  _mi_verbose_message 0x2fb248: ldr init(verbose) [0x473f40]; cbz -> mi_option_init path; ldr value [0x473f38]; cbz value -> 0x2fb328 (epilogue, ret). With init!=0 and value 0 it returns without printing.
+  _mi_warning_message 0x2fb12c: verbose init/value as above; value 0 -> 0x2fb1d4: ldr init(show_errors) [0x473f00]; cbz -> init path; ldr value [0x473ef8]; cbz -> 0x2fb1a8 (no print).
+  _mi_error_message 0x2f812c: the same verbose/show_errors checks (0x473f40/0x473ef8), then the error handler pointer (NULL at the seal; mi_register_error is unreachable, S3.4c).
+## (3) store census over the 282-function enlarged closure (S3.4c): every store through a register formed from adrp of page 0x473000 or 0x498000 (taint through add/sub/mov/orr)
+0x305238 str x1, [x13, #312]  [COMPUTED (fails closed)]  in mi_option_set
+0x30523c str w9, [x13, #320]  [COMPUTED (fails closed)]  in mi_option_set
+# 282 functions scanned; 34 stores through a tainted base; 2 hit a gating slot or are COMPUTED
+  The only possible writes are mi_option_set 0x305238 (value) and 0x30523c (init := w9 = 2, INITIALIZED; never 0). Inside the closure mi_option_set is called only from mi_option_init 0x305148, with w0 = desc->option, so it writes only the entry of the desc being initialized. Each mi_option_init call in the message functions is on the init==0 (cbz) branch. show_errors and verbose have init=1 at the seal, and nothing in the closure writes 0 to an init field, so those calls never run post-seal.
+  0 stores in the closure reach mi_out_default (0x498400), mi_error_handler (0x4983d0) or deferred_free (0x498448).
+## (4) conclusion: post-seal, no closure path prints. Every message function returns at the gate, and the output-path sites (fputs FILE vtable, unwinder, pthread cleanup: S3.4c level 2) are unreachable from the card callees.
+## not done: the commit_fun +72 census (burn-3 optional); the hand argument in s34c-note.txt A still stands.
+
+# ---- outcensus.py ----
+"""S3.4d: census of stores that may hit mimalloc's output-gating state, over a set of functions.
+Usage: outcensus.py ELF FUNC... . A register is tainted if it is formed from adrp of the
+mi_options page (0x473000) or the handler page (0x498000), or derived from a tainted register by
+add/sub/mov/orr (index arithmetic included). Every store through a tainted base is listed with its
+address when static, else 'COMPUTED' (fails closed). Targets checked: mi_options entries
+show_errors (0x473ef8, +8 init) and verbose (0x473f38, +8 init), mi_out_default 0x498400,
+mi_error_handler 0x4983d0, deferred_free 0x498448."""
+import re, subprocess, sys
+elf, funcs = sys.argv[1], set(sys.argv[2:])
+PAGES = {0x473000, 0x498000}
+TGT = {0x473ef8: "show_errors.value", 0x473f00: "show_errors.init", 0x473f38: "verbose.value",
+       0x473f40: "verbose.init", 0x498400: "mi_out_default", 0x4983d0: "mi_error_handler", 0x498448: "deferred_free"}
+OPT_LO, OPT_HI = 0x473ef8, 0x473ef8 + 0x5e0
+dis = subprocess.run(["objdump", "-d", "--no-show-raw-insn", elf], capture_output=True, text=True).stdout
+HDR = re.compile(r"^([0-9a-f]+) <(.+)>:$"); INS = re.compile(r"^\s*([0-9a-f]+):\s+(\S+)\s*(.*)$")
+cur = None; val = {}; taint = set(); hits = []
+def X(r): return "x" + r[1:] if re.fullmatch(r"[wx]\d+", r) else r
+for line in dis.splitlines():
+    m = HDR.match(line)
+    if m: cur = m.group(2); val = {}; taint = set(); continue
+    m = INS.match(line)
+    if not m or cur not in funcs: continue
+    a, op, args = int(m.group(1), 16), m.group(2), m.group(3).split("//")[0].strip()
+    o = [x.strip() for x in re.split(r",(?![^\[]*\])", args)]
+    mm = re.search(r"\[(x\d+)(?:,\s*([^\]]+))?\]", args)
+    if op.startswith("st") and mm and X(mm.group(1)) in taint:
+        b = X(mm.group(1)); rest = mm.group(2) or ""
+        A = None
+        if b in val and (rest == "" or rest.startswith("#")):
+            A = val[b] + (int(rest[1:], 0) if rest.startswith("#") else 0)
+        width = 16 if op.startswith("stp") else 8
+        hit = "COMPUTED (fails closed)" if A is None else ", ".join(v for k, v in TGT.items() if A <= k < A + width) or ("in mi_options, other entry" if OPT_LO <= A < OPT_HI else "other")
+        hits.append((cur, a, op, args, hit))
+    if not o or not o[0] or op.startswith(("st", "cmp", "cmn", "tst", "b", "cb", "tb", "ret", "nop", "prfm")): continue
+    d = X(o[0])
+    if op == "adrp":
+        v = int(o[1].split()[0], 16)
+        if v in PAGES: taint.add(d); val[d] = v
+        else: taint.discard(d); val.pop(d, None)
+        continue
+    srcs = [X(s.split()[0]) for s in o[1:] if re.match(r"[xw]\d+", s)]
+    if op in ("add", "sub", "mov", "orr") and any(s in taint for s in srcs):
+        taint.add(d)
+        if op == "add" and len(o) == 3 and o[2].startswith("#") and X(o[1]) in val:
+            val[d] = val[X(o[1])] + int(o[2][1:].split()[0], 0)
+        elif op == "mov" and len(o) == 2 and X(o[1]) in val: val[d] = val[X(o[1])]
+        else: val.pop(d, None)
+    else:
+        taint.discard(d); val.pop(d, None)
+        if op.startswith("ldp") and len(o) > 1: taint.discard(X(o[1])); val.pop(X(o[1]), None)
+gate = [h for h in hits if h[4] not in ("other", "in mi_options, other entry")]
+for h in hits: print(f"{h[1]:#x} {h[2]} {h[3]}  [{h[4]}]  in {h[0]}")
+print(f"# {len(funcs)} functions scanned; {len(hits)} stores through a tainted base; {len(gate)} hit a gating slot or are COMPUTED")
+# ---- seal.gdb ----
+set pagination off
+set confirm off
+catch syscall 277
+commands
+silent
+python
+import gdb
+inf = gdb.selected_inferior()
+base = int(gdb.parse_and_eval("(long)&mi_options"))
+img = base - 0x473ef8
+import struct
+def q(a): return struct.unpack("<q", bytes(inf.read_memory(a, 8)))[0]
+def i4(a): return struct.unpack("<i", bytes(inf.read_memory(a, 4)))[0]
+for idx, nm in ((0, "show_errors"), (2, "verbose"), (19, "max_errors"), (20, "max_warnings")):
+    e = base + 32 * idx
+    print("SEAL option %s value=%d init=%d" % (nm, q(e), i4(e + 8)))
+for nm, off in (("mi_error_handler", 0x4983d0), ("mi_error_arg", 0x498418), ("mi_out_default?", 0x498400), ("mi_out_arg", 0x498408), ("deferred_free?", 0x498448), ("deferred_arg", 0x498450), ("mi_max_error_count", 0x473dd0), ("mi_max_warning_count", 0x473dd8), ("error_count", 0x498420), ("warning_count", 0x498338)):
+    v = q(img + off)
+    rel = v - img
+    print("SEAL %s @img+%#x = %#x%s" % (nm, off, v & 0xffffffffffffffff, (" (img+%#x)" % rel) if 0 <= rel < 0x600000 else ""))
+end
+continue
+end
+run
+quit
+
+## (5) launch condition (burn-3 15:10Z): this build DOES read the environment
+  mi_option_init calls _mi_prim_getenv (0x303740) twice. Its only external access is environ through the GOT (one adrp at 0x45c000; no bl, no svc). So there is no config file and no syscall: the options depend only on the exec environment.
+  MEASURED: all 10 m14 runs exec the signer with an EMPTY environment (strace execve: "/* 0 vars */", 10/10). So no MIMALLOC_* variable is present.
+  Required operator/launch premise: the signer is exec'd with no MIMALLOC_* variable (the deployment uses env -i, as here). The launch check can read /proc/PID/environ at the seal.
