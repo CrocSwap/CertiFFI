@@ -29,6 +29,14 @@ theorem pc_next (base pc : BitVec 64) (k : Nat) (h : pc = base + BitVec.ofNat 64
     pc + 4#64 = base + BitVec.ofNat 64 (4 * (k + 1)) := by
   subst h; rw [BitVec.add_assoc]; congr 1; apply BitVec.eq_of_toNat_eq; simp; omega
 
+/-- A run whose every state before the last has its PC in the region: the run up to (and
+including) the first step that leaves the region. -/
+inductive RunIn (step : State → State → Prop) (inRegion : BitVec 64 → Prop) :
+    Nat → State → State → Prop where
+  | zero (s : State) : RunIn step inRegion 0 s s
+  | succ {n : Nat} {s u t : State} : inRegion s.regs._PC → step s u → RunIn step inRegion n u t →
+      RunIn step inRegion (n + 1) s t
+
 /-- Step safety holds along every run that stays in the region before its last state. -/
 theorem runIn_inv (step : State → State → Prop) (I : BitVec 64 → State → Prop)
     (inRegion : BitVec 64 → Prop) (rank : BitVec 64 → State → Nat) (ret : BitVec 64)
