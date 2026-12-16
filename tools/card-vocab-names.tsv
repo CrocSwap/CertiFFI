@@ -14624,9 +14624,11 @@ O	OSWitness.Machine.Perms.write
 O	OSWitness.Machine.UserRegs
 O	OSWitness.Machine.UserRegs._sizeOf_1
 O	OSWitness.Machine.UserRegs._sizeOf_inst
+O	OSWitness.Machine.UserRegs.btype
 O	OSWitness.Machine.UserRegs.casesOn
 O	OSWitness.Machine.UserRegs.ctorIdx
 O	OSWitness.Machine.UserRegs.dit
+O	OSWitness.Machine.UserRegs.il
 O	OSWitness.Machine.UserRegs.mk
 O	OSWitness.Machine.UserRegs.mk._flat_ctor
 O	OSWitness.Machine.UserRegs.mk.inj
