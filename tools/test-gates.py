@@ -157,8 +157,8 @@ if scenario("card"):
         if any(x in out for x in ("okDef", "okProj", "okUnfold", "okCases", "okInj", "okDecide")):
             FAILS.append(f"card/C-card: vocabulary use was refused:\n{out}")
 
-# 2d. C-card G4 (boss C-card (A)): a definition-only (kind defs) interface module adds vocabulary
-# (uses) but no citable theorem, and declares no theorem beyond what Lean generates; a bad kind fails
+# 2d. C-card G4 (boss C-card (A), 07:58Z): a kind-defs interface module adds vocabulary (uses) but
+# no citable theorem (theorem-bearing Data modules included); a bad kind fails
 if scenario("carddefs"):
     d = copy("carddefs")
     with_programs_lib(d)
@@ -175,12 +175,10 @@ if scenario("carddefs"):
           "theorem citesData0 : True := by have := @IsaWitness.Forms.Impl.agree_SP_EL0; trivial\nend\n")
     if build(d):
         expect_fail("carddefs", d, "C-card", [
-            "IsaWitness.Forms.LogicalShift.Data: declares theorem IsaWitness.Forms.Impl.Forms.LogicalShift.frames",
             "citesDefsThm (CertiFFI.Generic.Card.Defs.DefsUse): cites IsaWitness theorem IsaWitness.Forms.Impl.Forms.LogicalShift.frames",
-            "citesData0 (CertiFFI.Generic.Card.Defs.DefsUse): cites IsaWitness theorem IsaWitness.Forms.Impl.agree_SP_EL0",
-            "IsaWitness.Forms.Common.Data0: declares theorem IsaWitness.Forms.Impl.agree_SP_EL0"])
+            "citesData0 (CertiFFI.Generic.Card.Defs.DefsUse): cites IsaWitness theorem IsaWitness.Forms.Impl.agree_SP_EL0"])
         rc, out = gates(d, "C-card")
-        if "okOutcome" in out or "Cycle.Interface.Outcome: declares" in out:
+        if "okOutcome" in out or "declares theorem" in out:
             FAILS.append(f"carddefs/C-card: the clean definition-only module or its vocabulary was refused:\n{out}")
         write(d, "tools/card-interface.tsv", "module\tkind\tnote\nIsaWitness.Cycle.Interface.Vocab\tcards\tbad kind\n")
         expect_fail("carddefs", d, "C-card", ["kind 'cards' of IsaWitness.Cycle.Interface.Vocab is not one of"])

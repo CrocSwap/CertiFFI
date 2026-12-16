@@ -287,8 +287,8 @@ syntax (name := phasecClaimCover) "#phasec_claim_cover " "[" ident,* "]" "[" ide
 
 `#phasec_card depth [card modules] [OSWitness interface modules] [definition-only modules]`. `D` =
 every constant of the card and definition-only modules present in the environment (only the card
-modules' theorems are citable; G4: a definition-only module declares no theorem Lean did not
-generate, and each must be in the environment); `V` = the card vocabulary: `D`, the constants of the values of
+modules' theorems are citable; G4: a definition-only module declares no axiom or opaque, and each
+must be in the environment); `V` = the card vocabulary: `D`, the constants of the values of
 D's non-theorem constants (one level), closed under types, each inductive bringing its
 constructors, recursors and (for a structure) projections. `DO`, `O` likewise for the OSWitness
 interface. For every CertiFFI constant (internal and aux included: proofs live in `_proof_N`), each
@@ -413,23 +413,6 @@ def phasecFieldOf (env : Environment) (S : NameSet) (n : Name) : Bool :=
          | _ => false
        | _ => false)
 
-/-- an equation lemma Lean generates for a match auxiliary (`f.match_1.eq_N`, `.splitter`,
-`.congr_eq_N`; realized in whatever module first needs it, so it may sit in a definition-only
-module although the matcher lives elsewhere) -/
-def phasecMatchEqn (env : Environment) (n : Name) : Bool :=
-  match n with
-  | .str p s =>
-    (Meta.isMatcherCore env p || Meta.isMatcherCore env ((privateToUserName? p).getD p)) &&
-      (s == "splitter" || (s.startsWith "eq_" && (s.drop 3).all Char.isDigit && s.length > 3) ||
-       (s.startsWith "congr_eq_" && (s.drop 9).all Char.isDigit && s.length > 9))
-  | _ => false
-
-/-- the simp congruence lemma Lean generates for a definition (`f.congr_simp`) -/
-def phasecCongrSimp (env : Environment) (n : Name) : Bool :=
-  match n with
-  | .str p "congr_simp" => (match env.find? p with | some (.defnInfo _) => true | _ => false)
-  | _ => false
-
 syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" "[" ident,* "]" : command
 
 @[command_elab phasecCard] def phasecCardElab : CommandElab := fun stx => liftTermElabM do
@@ -438,13 +421,13 @@ syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" 
   let cardMods : List Name := (stx[3].getSepArgs.map (·.getId)).toList
   let oswMods : List Name := (stx[6].getSepArgs.map (·.getId)).toList
   let defMods : List Name := (stx[9].getSepArgs.map (·.getId)).toList
-  -- G4 (boss C-card (A)): a definition-only interface module declares no theorem but the ones Lean
-  -- generates; its theorems seed V (for `uses`) but are never citable (not in Dset)
+  -- G4 (boss C-card (A), 07:58Z): a definition-only interface module's constants seed V (for
+  -- `uses`), but its theorems are never citable (not in Dset: a cite fails below); it declares no
+  -- axiom or opaque (burn-3), and each listed module must be in the environment
   for m in defMods do
     let some i := env.header.moduleNames.findIdx? (· == m)
       | do logInfo m!"SEM C-card BAD {m}: definition-only card interface module is not in the environment"; continue
     let own := env.header.moduleData[i]!.constNames
-    let S : NameSet := own.foldl (·.insert ·) {}
     for n in own do
       let some ci := env.find? n | continue
       if phasecUserConst env n then
@@ -452,13 +435,6 @@ syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" 
           logInfo m!"SEM C-card BAD {m}: declares axiom {n} (a definition-only card interface module)"
         if ci matches .opaqueInfo _ then
           logInfo m!"SEM C-card BAD {m}: declares opaque {n} (a definition-only card interface module)"
-      unless ci matches .thmInfo _ do continue
-      -- generated: a lemma of a constant of this module, or an equation lemma that Lean's
-      -- generator names for its parent (a def of another module whose equations were realized here)
-      if phasecUserConst env n && !(← phasecDerivedThmM S n) && !(phasecMatchEqn env n) &&
-          !(← phasecDerivedThmM (({} : NameSet).insert n.getPrefix) n) &&
-          !(phasecCongrSimp env n) then
-        logInfo m!"SEM C-card BAD {m}: declares theorem {n} (a definition-only card interface module, tools/card-interface.tsv kind defs)"
   let DD := phasecModDecls env defMods
   let D := phasecModDecls env cardMods ++ DD
   let DO := phasecModDecls env oswMods

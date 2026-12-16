@@ -458,9 +458,8 @@ CARD_KINDS = ("card", "defs")
 
 def read_card_interface(root):
     """tools/card-interface.tsv: module, kind, note. kind `card`: a card module (its theorems are
-    citable). kind `defs` (boss C-card (A)): a definition-only module, there for its vocabulary; it
-    must declare no theorem beyond what Lean generates (C-card G4), and none of its theorems is
-    citable. Returns (card modules, defs modules), all of them (card first) in file order."""
+    citable). kind `defs` (boss C-card (A)): a module there for its vocabulary; none of its theorems is
+    citable, and it declares no axiom or opaque (C-card G4). Returns (card modules, defs modules), all of them (card first) in file order."""
     rows = read_tsv(os.path.join(root, "tools", "card-interface.tsv"), 3)
     for r in rows:
         if r[1] not in CARD_KINDS:
@@ -549,10 +548,10 @@ def c_card(root, mods):
        join only for Decidable/BEq/Inhabited/Repr/SizeOf-style classes; an OSWitness
        constant likewise against O. So CertiFFI may name the vocabulary its statements need, but
        cites IsaWitness facts only from the card.
-    G4 (boss C-card (A)): a `defs` module of card-interface.tsv (definition-only, listed for its
-       vocabulary) declares no theorem but the ones Lean generates (equation, structure and
-       constructor lemmas; internal `_proof_N`/match auxiliaries), and none of its theorems is
-       citable (they are in V for `uses`, never in the citable set D). Fails, never warns.
+    G4 (boss C-card (A), 07:58Z): a `defs` module of card-interface.tsv (listed for its
+       vocabulary) widens what a card may USE, never what it may CITE: its constants are in V, but
+       none of its theorems is in the citable set D, so citing one fails as above. It declares no
+       axiom or opaque (burn-3), and every listed one is imported, so each is checked.
     G3: the vocabulary counts and digests equal the hash-locked tools/card-vocab.tsv, so a repin
        or a new interface import that changes the vocabulary is a visible relock (boss).
     Kernel reduction (decide, rfl) unfolds definitions without naming them: the check governs the
