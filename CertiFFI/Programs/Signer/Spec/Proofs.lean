@@ -107,22 +107,99 @@ theorem borrow_step (x y : UInt64) (c : Bool) :
       if x.toNat < y.toNat ∨ (x.toNat = y.toNat ∧ c = true) then 1 else 0 := by
   rw [Word.borrowBit_eq, borrowBit_sub_bit, bit_or]
 
+theorem bit (q : Prop) [Decidable q] :
+    (if q then (1 : UInt64) else 0) = if decide q then 1 else 0 := by
+  by_cases h : q <;> simp [h]
+
+/-- The four-limb lexicographic comparison is the comparison of the values. -/
+theorem lex4 (a0 a1 a2 a3 b0 b1 b2 b3 : Nat) (ha0 : a0 < 2 ^ 64) (ha1 : a1 < 2 ^ 64)
+    (ha2 : a2 < 2 ^ 64) (hb0 : b0 < 2 ^ 64) (hb1 : b1 < 2 ^ 64) (hb2 : b2 < 2 ^ 64) :
+    (a3 < b3 ∨ a3 = b3 ∧ (a2 < b2 ∨ a2 = b2 ∧ (a1 < b1 ∨ a1 = b1 ∧ a0 < b0))) ↔
+      a0 + 2 ^ 64 * a1 + 2 ^ 128 * a2 + 2 ^ 192 * a3 <
+        b0 + 2 ^ 64 * b1 + 2 ^ 128 * b2 + 2 ^ 192 * b3 := by
+  rw [← lex_lt a1 b1 a0 b0 (2 ^ 64) ha0 hb0,
+    ← lex_lt a2 b2 (a0 + 2 ^ 64 * a1) (b0 + 2 ^ 64 * b1) (2 ^ 128) (by omega) (by omega),
+    ← lex_lt a3 b3 (a0 + 2 ^ 64 * a1 + 2 ^ 128 * a2) (b0 + 2 ^ 64 * b1 + 2 ^ 128 * b2) (2 ^ 192)
+      (by omega) (by omega)]
+
 theorem Words.lessThanBit_eq (a b : Words) :
     Words.lessThanBit a b = if a.toNat < b.toNat then 1 else 0 := by
-  have ha0 := a.w0.toNat_lt; have ha1 := a.w1.toNat_lt; have ha2 := a.w2.toNat_lt
-  have hb0 := b.w0.toNat_lt; have hb1 := b.w1.toNat_lt; have hb2 := b.w2.toNat_lt
-  have bit : ∀ q : Prop, [Decidable q] → (if q then (1 : UInt64) else 0) = if decide q then 1 else 0 := by
-    intro q _; by_cases h : q <;> simp [h]
-  have l1 := lex_lt a.w1.toNat b.w1.toNat a.w0.toNat b.w0.toNat (2 ^ 64) ha0 hb0
-  have l2 := lex_lt a.w2.toNat b.w2.toNat (a.w0.toNat + 2 ^ 64 * a.w1.toNat)
-    (b.w0.toNat + 2 ^ 64 * b.w1.toNat) (2 ^ 128) (by omega) (by omega)
-  have l3 := lex_lt a.w3.toNat b.w3.toNat (a.w0.toNat + 2 ^ 64 * a.w1.toNat + 2 ^ 128 * a.w2.toNat)
-    (b.w0.toNat + 2 ^ 64 * b.w1.toNat + 2 ^ 128 * b.w2.toNat) (2 ^ 192) (by omega) (by omega)
   unfold Words.lessThanBit Words.toNat
   dsimp only
   rw [Word.borrowBit_eq a.w0 b.w0, bit, borrow_step, bit, borrow_step, bit, borrow_step]
   simp only [decide_eq_true_eq]
-  simp only [← l1, ← l2, ← l3]
+  simp only [lex4 _ _ _ _ _ _ _ _ a.w0.toNat_lt a.w1.toNat_lt a.w2.toNat_lt b.w0.toNat_lt b.w1.toNat_lt
+    b.w2.toNat_lt]
+
+/-! ## The compiled data flow -/
+
+/-- The compiler's per-limb borrow word `(d &&& (b ||| ~~~a)) ||| (b &&& ~~~a)`, `d = a - b`. -/
+theorem compiledBorrow_msb (a b : BitVec 64) :
+    (((a - b) &&& (b ||| ~~~a)).msb || (b &&& ~~~a).msb) = decide (a.toNat < b.toNat) := by
+  rw [← borrowFormula_msb]
+  simp only [BitVec.msb_or, BitVec.msb_and, BitVec.msb_not]
+  cases a.msb <;> cases b.msb <;> cases (a - b).msb <;> rfl
+
+/-- `asr #63` of a word is `0` or all ones, by its MSB. -/
+theorem sshiftRight63 (m : BitVec 64) : m.sshiftRight 63 = if m.msb then -1#64 else 0#64 := by
+  cases hm : m.msb
+  · rw [BitVec.sshiftRight_eq_of_msb_false hm, ushiftRight63, hm]; rfl
+  · rw [BitVec.sshiftRight_eq_of_msb_true hm, ushiftRight63]
+    have : (~~~m).msb = false := by rw [BitVec.msb_not, hm]; rfl
+    rw [this]; rfl
+
+/-- The compiler's incoming-borrow word: `msb ((d + (m asr 63)) &&& ~~~d)` is `d = 0 ∧ m.msb`. -/
+theorem compiledCarry_msb (d m : BitVec 64) :
+    ((d + m.sshiftRight 63) &&& ~~~d).msb = (decide (d.toNat = 0) && m.msb) := by
+  rw [sshiftRight63]
+  cases hm : m.msb
+  · simp only [Bool.and_false, Bool.false_eq_true, ite_false]
+    rw [BitVec.add_zero, BitVec.msb_and, BitVec.msb_not]
+    cases d.msb <;> rfl
+  · simp only [Bool.and_true, ite_true]
+    rw [BitVec.msb_and, BitVec.msb_not, msb_eq_le, msb_eq_le d, BitVec.toNat_add]
+    have hd := d.isLt
+    have hn : (-1#64).toNat = 2 ^ 64 - 1 := rfl
+    rw [hn]
+    generalize d.toNat = D at *
+    by_cases h0 : D = 0
+    · subst h0; rfl
+    · by_cases h1 : 2 ^ 63 ≤ D
+      · simp only [h1, h0, decide_true, decide_false, Bool.not_true, Bool.and_false]
+      · have : ¬ 2 ^ 63 ≤ (D + (2 ^ 64 - 1)) % 2 ^ 64 := by omega
+        simp only [h1, h0, this, decide_false, Bool.false_and]
+
+theorem msb_ushiftRight63 (x : BitVec 64) :
+    x >>> 63 = (if x.msb then 1 else 0 : UInt64).toBitVec := by
+  rw [ushiftRight63]; split <;> rfl
+
+theorem sub_toNat_eq_zero (x y : UInt64) : (x.toBitVec - y.toBitVec).toNat = 0 ↔ x.toNat = y.toNat := by
+  have hx := x.toNat_lt; have hy := y.toNat_lt
+  rw [BitVec.toNat_sub]
+  show (2 ^ 64 - y.toNat + x.toNat) % 2 ^ 64 = 0 ↔ x.toNat = y.toNat
+  omega
+
+/-- (b): the compiled data flow returns the source's value on the limbs `a0..a3`, `b0..b3`. -/
+theorem Words.lessThanBitFlow_eq (a0 a1 a2 a3 b0 b1 b2 b3 : UInt64) :
+    Words.lessThanBitFlow a0.toBitVec a1.toBitVec a2.toBitVec a3.toBitVec
+      b0.toBitVec b1.toBitVec b2.toBitVec b3.toBitVec =
+      (Words.lessThanBit ⟨a0, a1, a2, a3⟩ ⟨b0, b1, b2, b3⟩).toBitVec := by
+  unfold Words.lessThanBitFlow
+  dsimp only
+  rw [msb_ushiftRight63, Words.lessThanBit_eq]
+  congr 1
+  simp only [BitVec.msb_or, compiledCarry_msb, compiledBorrow_msb, sub_toNat_eq_zero,
+    UInt64.toNat_toBitVec, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+  unfold Words.toNat
+  dsimp only
+  simp only [lex4 _ _ _ _ _ _ _ _ a0.toNat_lt a1.toNat_lt a2.toNat_lt b0.toNat_lt b1.toNat_lt b2.toNat_lt]
+
+/-- (a) on limbs: the card's spec value. -/
+theorem Words.lessThanBit_limbs (a0 a1 a2 a3 b0 b1 b2 b3 : UInt64) :
+    Words.lessThanBit ⟨a0, a1, a2, a3⟩ ⟨b0, b1, b2, b3⟩ =
+      if a0.toNat + 2 ^ 64 * a1.toNat + 2 ^ 128 * a2.toNat + 2 ^ 192 * a3.toNat <
+          b0.toNat + 2 ^ 64 * b1.toNat + 2 ^ 128 * b2.toNat + 2 ^ 192 * b3.toNat then 1 else 0 :=
+  Words.lessThanBit_eq _ _
 
 end Secp256k1
 end CertiFFI.Programs.Signer.Spec
