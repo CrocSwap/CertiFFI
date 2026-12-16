@@ -111,12 +111,14 @@ elab "#phasec_semantic" : command => liftTermElabM do
 
 /-! ## C-claim (burn-3 A3; PHASE-C-ARCH §3)
 
-`#phasec_claim T S ["p", ...]` checks the registered end-to-end theorem `T`, whose statement head
-must be `S`, given the v1Deploy parameter names that have a premises.tsv row.
+`#phasec_claim T S ["p", ...] [M, ...]` checks the registered end-to-end theorem `T`, whose statement
+head must be `S`, given the v1Deploy parameter names that have a premises.tsv row and the Lean
+constants of the ledgered model premises `M` (premises.tsv kind model-premise).
 - `T` exists and is a theorem.
 - Its type's LEADING binders (syntactic: nothing is unfolded) are its hypotheses. Each is allowed iff
   (1) it is a Prop whose head constant is a named trusted premise: `OSWitness.Deploy.Trust`,
-      `OSWitness.Deploy.ExecSingleThread`, or the run admission `DeploymentConstraints.Executes`; or
+      `OSWitness.Deploy.ExecSingleThread`, the run admission `DeploymentConstraints.Executes`, or a
+      ledgered model premise `M`; or
   (2) it is passed, somewhere in the statement, to `OSWitness.Deploy.v1Deploy` at a parameter
       position that is a PROPOSITION (Prop-typed or of a type with a Prop field), and that parameter
       has a premises.tsv row; or
@@ -168,13 +170,14 @@ partial def phasecV1Args (e : Expr) : Array (FVarId × Nat) :=
     | .mdata _ b | .proj _ _ b => phasecV1Args b
     | _ => #[]
 
-syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" : command
+syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" "[" ident,* "]" : command
 
 @[command_elab phasecClaim] def phasecClaimElab : CommandElab := fun stx => liftTermElabM do
   let env ← getEnv
   let t := stx[1].getId
   let shape := stx[2].getId
   let rows : List String := (stx[4].getSepArgs.map fun s => s.isStrLit?.getD "").toList
+  let modelHeads : List Name := (stx[7].getSepArgs.map (·.getId)).toList
   let tag := m!"SEM C-claim BAD {t}"
   let some ci := env.find? t | logInfo m!"{tag}: not found"; return
   unless ci matches .thmInfo _ do logInfo m!"{tag}: not a theorem"; return
@@ -195,7 +198,7 @@ syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" : comman
       let isP ← isProp ty
       let carrying ← if isP then pure true else phasecProofCarrying ty
       let ok ←
-        if isP && trusted.contains (ty.getAppFn.constName?.getD .anonymous) then pure true
+        if isP && (trusted ++ modelHeads).contains (ty.getAppFn.constName?.getD .anonymous) then pure true
         else if carrying || isP then
           match passed[x.fvarId!]? with
           | some i =>

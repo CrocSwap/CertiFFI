@@ -98,7 +98,7 @@ if scenario("clean"):
         log = os.path.join(d, "build.log")
         write(d, "build.log", "✔ [1/1] Built CertiFFI.X (1.0s)\n")
         for c in ("G-dep", "C-layer", "C-importall", "C-card0", "C-generic", "C-thin", "C-split", "C-claim", "G-exec",
-                  "C-found", "G-ledger", "G-lock", "C-srcpin"):
+                  "C-found", "G-ledger", "G-lock", "C-srcpin", "C-flow"):
             expect_ok("clean", d, c)
         expect_ok("clean", d, "C-time", "--build-log", log, "--build-wall", "10")
 
@@ -171,6 +171,8 @@ def OSWitness.Deploy.v1Deploy (path : Nat) (chip : ChipA) (agree : chip.n = chip
 def Shape (_ : OSWitness.Deploy.DeploymentConstraints) : Prop := True
 def NotShape (_ : OSWitness.Deploy.DeploymentConstraints) : Prop := True
 def PShape (_ : OSWitness.Deploy.DeploymentConstraints) (P : Prop) : Prop := P → True
+def ModelOk : Prop := True
+def ModelBad : Prop := True
 opaque hidden : Nat
 def usesHidden : Nat := hidden
 end
@@ -187,19 +189,24 @@ end
           f"theorem inst {H} [Inhabited Nat] : Shape {V} := trivial\n"
           f"theorem opaq {H} : Shape (v1Deploy (path + usesHidden) chip agree rfl E) := trivial\n"
           f"theorem unregistered {H} (h : 1 = 2) : Shape {V} := trivial\n"
+          f"theorem modelOk {H} (m : ModelOk) : Shape {V} := trivial\n"
+          f"theorem modelBad {H} (m : ModelBad) : Shape {V} := trivial\n"
           f"theorem propArg {H} : PShape {V} (1 = 2 → False) := fun _ => trivial\nend\n")
-    names = ["good", "extraHyp", "noRow", "wrongShape", "smuggle", "inst", "opaq"]
+    names = ["good", "extraHyp", "noRow", "wrongShape", "smuggle", "inst", "opaq", "modelOk", "modelBad"]
     write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tnote\n" + "".join(f"{n}\tShape\tS\ttest\n" for n in names)
           + "propArg\tPShape\tS\ttest\n")
-    write(d, "tools/premises.tsv", "parameter\tconstant\tledger\tdecision\n"
-          "chip\tOSWitness.Deploy.v1Deploy\tL1\tD1\nagree\tOSWitness.Deploy.v1Deploy\tL2\tD2\n")
+    write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
+          "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
+          "agree\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
+          "M-TEST\tmodel-premise\tModelOk\ts\tDoug\tdoc\tpending\n")
     if build(d):
         expect_fail("claim", d, "C-claim", ["extraHyp: hypothesis h : 1 = 2", "noRow: hypothesis mt", "wrongShape: statement head NotShape",
                                             "smuggle: hypothesis u", "inst: hypothesis", "opaq: closure has opaque hidden",
                                             "unregistered: concludes statement Shape but is not registered",
-                                            "propArg: statement argument 1 = 2 → False is a proposition"])
+                                            "propArg: statement argument 1 = 2 → False is a proposition",
+                                            "modelBad: hypothesis m : ModelBad"])
         rc, out = gates(d, "C-claim")
-        if "BAD good" in out or "  good:" in out:
+        if "BAD good" in out or "  good:" in out or "  modelOk:" in out:
             FAILS.append(f"claim/C-claim: the good claim was refused:\n{out}")
 
 # 4. C-time, G-lock, C-srcpin, C-found (no build)
@@ -221,6 +228,8 @@ if scenario("misc"):
     expect_fail("misc", d, "G-lock", ["tools/programs.tsv: hash differs", "Card/Defs/X.lean: under frozen"])
     write(d, "CertiFFI/Programs/S/Spec/source-pin.py", "import sys\nprint('source-pin: FAIL test')\nsys.exit(1)\n")
     expect_fail("misc", d, "C-srcpin", ["source-pin: FAIL test"])
+    write(d, "CertiFFI/Programs/S/Spec/flow-check.py", "import sys\nprint('flow-check: FAIL test')\nsys.exit(1)\n")
+    expect_fail("misc", d, "C-flow", ["flow-check: FAIL test"])
     for i in range(22):
         write(d, f"CertiFFI/Generic/Card/Defs/M{i}.lean", "module\ndef m := 1\n")
     expect_fail("misc", d, "C-found", ["foundation is"])

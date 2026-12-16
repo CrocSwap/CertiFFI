@@ -1,1 +1,3 @@
-parameter	constant	ledger	decision
+id	kind	constant	statement	owner	evidence	verdict
+M-MEMCOVER	model-premise	-	The Sail model memory (State.mem) holds a byte for every physical address the EL0 translation maps to RAM, so LinuxMemBacked / IsaWitness DataMemoryBacked are about the real memory (a model-representation fact, not a Linux fact; burn-3 linuxcfg review (c))	Doug (with R-3 ModelEmulatorOff)	doc	pending
+R-3	model-premise	IsaWitness.Std.Cycle.ModelEmulatorOff	ModelEmulatorOff: the model's __emulator_termination_opcode = none (Doug D1707)	Doug	doc	pending

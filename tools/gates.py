@@ -352,12 +352,13 @@ def semantic(root, mods):
     with open(os.path.join(root, "tools", "semantic.lean.in"), encoding="utf-8") as f:
         body = f.read()
     try:
-        claims, premises = read_claims(root)
+        claims, premises, heads = read_claims(root)
     except Exception as e:
         _SEM[key] = ([], f"cannot read the claim registry: {e}")
         return _SEM[key]
     rows = ", ".join('"' + p + '"' for p in premises)
-    body += "".join(f"\n#phasec_claim {thm} {shape} [{rows}]\n" for thm, shape in claims)
+    hl = ", ".join(heads)
+    body += "".join(f"\n#phasec_claim {thm} {shape} [{rows}] [{hl}]\n" for thm, shape in claims)
     body += "\n#phasec_claim_cover [" + ", ".join(c for c, _ in claims) + "] [" + \
         ", ".join(sorted({s for _, s in claims})) + "]\n"
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
@@ -446,19 +447,33 @@ def read_tsv(path, ncols):
 NAME_RE = re.compile(r"^[A-Za-z_][\w'.]*$")
 
 
+PREMISE_KINDS = ("v1deploy-param", "model-premise")
+
+
 def read_claims(root):
     """tools/claims.tsv: theorem, statement (the head constant of its conclusion), program, note.
-    tools/premises.tsv: parameter (a v1Deploy PROPOSITION parameter name), constant, ledger, decision.
-    Both hash-locked by G-lock."""
+    tools/premises.tsv: id, kind, constant, statement, owner, evidence, verdict.
+      kind v1deploy-param: id is a v1Deploy PROPOSITION parameter name, constant OSWitness.Deploy.v1Deploy;
+      kind model-premise:  a premise about the model (Doug), constant its Lean statement or `-`.
+    Both hash-locked by G-lock. Returns (claims, v1Deploy parameter names, model-premise constants)."""
     claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), 4)
-    prem = read_tsv(os.path.join(root, "tools", "premises.tsv"), 4)
+    prem = read_tsv(os.path.join(root, "tools", "premises.tsv"), 7)
     for thm, shape, _, _ in claims:
         if not NAME_RE.match(thm) or not NAME_RE.match(shape):
             raise ValueError(f"claims.tsv: bad name in {thm!r} / {shape!r}")
-    for par, const, _, _ in prem:
-        if not re.fullmatch(r"[A-Za-z_]\w*", par) or const != "OSWitness.Deploy.v1Deploy":
-            raise ValueError(f"premises.tsv: bad row for {par!r} ({const})")
-    return [(c[0], c[1]) for c in claims], [p[0] for p in prem]
+    params, heads = [], []
+    for pid, kind, const, *_ in prem:
+        if kind not in PREMISE_KINDS:
+            raise ValueError(f"premises.tsv: {pid}: kind {kind!r} not in {PREMISE_KINDS}")
+        if kind == "v1deploy-param":
+            if not re.fullmatch(r"[A-Za-z_]\w*", pid) or const != "OSWitness.Deploy.v1Deploy":
+                raise ValueError(f"premises.tsv: bad v1deploy-param row {pid!r} ({const})")
+            params.append(pid)
+        elif const != "-":
+            if not NAME_RE.match(const):
+                raise ValueError(f"premises.tsv: {pid}: bad constant {const!r}")
+            heads.append(const)
+    return [(c[0], c[1]) for c in claims], params, heads
 
 
 def c_claim(root, mods):
@@ -670,20 +685,18 @@ LOCKED_TOOLS = ("tools/gates.py", "tools/semantic.lean.in", "tools/claims.tsv", 
                 "tools/relock.py", "tools/test-gates.py")
 
 
-# ---------------------------------------------------------------- C-srcpin (lane 2)
+# ---------------------------------------------------------------- lane 2 Spec scripts
 
-def c_srcpin(root, mods):
-    """C-srcpin (lane 2, sve-byte): every CertiFFI/Programs/<p>/Spec/source-pin.py runs with no
-    arguments (its own pinned source root) and exits 0: the pinned source files have their pinned
-    SHA-256, and every BEGIN-PIN block in Spec/Source.lean is byte-identical to its source lines.
-    30 s cap per script; a crash or a timeout fails."""
+def run_spec_scripts(root, script):
+    """Run every CertiFFI/Programs/<p>/Spec/<script> with no arguments (its own pinned defaults);
+    a nonzero exit, a crash or a 30 s timeout fails."""
     import subprocess
     v = []
     base = os.path.join(root, LIB, "Programs")
     if not os.path.isdir(base):
         return v
     for p in sorted(os.listdir(base)):
-        s = os.path.join(base, p, "Spec", "source-pin.py")
+        s = os.path.join(base, p, "Spec", script)
         if not os.path.isfile(s):
             continue
         try:
@@ -695,12 +708,26 @@ def c_srcpin(root, mods):
             v.append(f"{os.path.relpath(s, root)}: exit {r.returncode}: {tail}")
     return v
 
+
+def c_srcpin(root, mods):
+    """C-srcpin (lane 2, sve-byte): each Programs/<p>/Spec/source-pin.py exits 0: the pinned source
+    files have their pinned SHA-256, and every BEGIN-PIN block of Spec/Source.lean is byte-identical
+    to its source lines."""
+    return run_spec_scripts(root, "source-pin.py")
+
+
+def c_flow(root, mods):
+    """C-flow (lane 2, sve-byte): each Programs/<p>/Spec/flow-check.py exits 0: the instruction
+    comments of each flow def in Spec/Interface.lean equal objdump of the pinned ELF."""
+    return run_spec_scripts(root, "flow-check.py")
+
+
 # ---------------------------------------------------------------- driver
 
 GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), ("C-card0", c_card0),
          ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("G-exec", g_exec),
          ("C-found", c_found), ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
-         ("C-srcpin", c_srcpin)]
+         ("C-srcpin", c_srcpin), ("C-flow", c_flow)]
 
 
 def main():
