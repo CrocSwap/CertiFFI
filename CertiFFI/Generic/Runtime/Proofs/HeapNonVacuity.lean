@@ -5,7 +5,7 @@ public import CertiFFI.Generic.Runtime.Defs.Premise
 # Heap premise: non-vacuity and the freshness facts a card uses (S3.1-S3.2 checks)
 
 * `leanHeapPremise_of_noEntries`: with no card entry, the bundle holds with `Rep := False` (when
-  `own ⊆ step`). So the entry-integrity conjunct is what makes the premise say something (R2).
+  any step relation). So the entry-integrity conjunct is what makes the premise say something (R2).
 * `not_leanHeapPremise_of_entry_in_image`: an entry whose argument block starts in the image refutes
   the bundle. So the premise is not a tautology either.
 * `allocSmall_fresh`: under `Sound` and `Rep v h`, the block `AllocSmall` returns is disjoint from
@@ -30,26 +30,23 @@ private theorem emptyModel_sound (L : Layout) (KW : VA → Prop) : emptyModel.So
 
 /-- Without card entries the bundle is provable with `Rep := False`: the entry conjunct is what
 excludes that model (burn-3 R2). -/
-theorem leanHeapPremise_of_noEntries {St : Type} (step own : St → St → Prop)
+theorem leanHeapPremise_of_noEntries {St : Type} (step : St → St → Prop)
     (proj : St → CallViewW) (content : St → VA → Option (BitVec 8)) (KW : VA → Prop)
     (Resv : CallViewW → Nat → Prop) (Terminal : St → Prop) (L : Layout) (allocEntry freeEntry : VA)
     (sz K : Nat) (Entries : St → List (VA × Nat) → Prop)
-    (hown : ∀ u u', own u u' → step u u') (hnone : ∀ s b, ¬ Entries s b) :
-    LeanHeapPremise step own proj content KW Resv Terminal L allocEntry freeEntry sz K Entries := by
-  refine ⟨emptyModel, emptyModel_sound L KW, ⟨?_, hown, fun _ => 0, ?_⟩, ⟨?_, hown, fun _ => 0, ?_⟩,
-    fun s b h => (hnone s b h).elim⟩
+    (hnone : ∀ s b, ¬ Entries s b) :
+    LeanHeapPremise step proj content KW Resv Terminal L allocEntry freeEntry sz K Entries := by
+  refine ⟨emptyModel, emptyModel_sound L KW, ?_, ?_, fun s b h => (hnone s b h).elim⟩
   · intro _ _ _ hE; exact hE.2.2.2.2.2.2.2.2.elim
-  · intro _ _ _ _ hE; exact hE.2.2.2.2.2.2.2.2.elim
   · intro _ _ _ hE; exact hE.2.2.2.2.2.2.elim
-  · intro _ _ _ _ hE; exact hE.2.2.2.2.2.2.elim
 
 /-- An entry whose argument block (of positive size) starts in the image refutes the bundle. -/
-theorem not_leanHeapPremise_of_entry_in_image {St : Type} (step own : St → St → Prop)
+theorem not_leanHeapPremise_of_entry_in_image {St : Type} (step : St → St → Prop)
     (proj : St → CallViewW) (content : St → VA → Option (BitVec 8)) (KW : VA → Prop)
     (Resv : CallViewW → Nat → Prop) (Terminal : St → Prop) (L : Layout) (allocEntry freeEntry : VA)
     (sz K : Nat) (Entries : St → List (VA × Nat) → Prop) (s : St) (p : VA) (n : Nat)
     (hn : 0 < n) (hent : Entries s [(p, n)]) (himg : L.image p) :
-    ¬ LeanHeapPremise step own proj content KW Resv Terminal L allocEntry freeEntry sz K
+    ¬ LeanHeapPremise step proj content KW Resv Terminal L allocEntry freeEntry sz K
       Entries := by
   rintro ⟨M, hS, _, _, hEnt⟩
   obtain ⟨h, hrep, hmem⟩ := hEnt s _ hent
