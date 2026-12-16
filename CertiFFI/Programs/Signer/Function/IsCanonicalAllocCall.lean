@@ -1,0 +1,81 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Generic.Runtime.Proofs.HeapNonVacuity
+public import IsaWitness.Release.Export.CallRule
+/-!
+# `isCanonical` segment 1: the allocation call through `callRule` (lane CC piece 5, non-vacuity)
+
+The first real call site of the M2 card: `bl lean_alloc_small_object_core` at image offset
+`0x1b8e9c` of signer-1657-p2 (07fea54d; word `0x94055f8b`, target `0x310cc8`), with `w0 = 40`
+(`isCanonicalSeg1`). This module instantiates the generic `callRule` there, with the heap premise
+`LeanHeapPremise` as a NAMED HYPOTHESIS (not an axiom; its premises.tsv row is the closed
+`leanHeapPremiseM2`), generic in the step relation like the premise itself:
+
+* `blTarget_isCanonical_alloc`: the `BL` word at `pc` decodes to `pc + 0x157e2c`, so at
+  `base + 0x1b8e9c` the target is `base + 0x310cc8` (the allocator's entry).
+* `isCanonical_alloc_call`: from the premise, a heap model `M` (sound for the layout) such that at
+  that state, given the caller's `BL` facts (`BlEntry`: callee entry with `x0 = 40`, the
+  reservation, `Rep`) and the `BL` step, a whole macro step EXISTS, and every macro step ends
+  terminal or returns to `base + 0x1b8ea0` with `AllocSmall`'s post, `Preserved`, `tpidr`, the
+  content frame, and the freshness facts segment 2 needs (reviewer-2 (e)): the new 40-byte block is
+  disjoint from every block live at entry (the `Scalar` argument among them, N5) and avoids the
+  stack reservation, the image and `KW`.
+-/
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.IsCanonicalAllocCall
+open IsaWitness.Std.UserView.Abi IsaWitness.Std.Cycle.Call IsaWitness.Release.Export.CallRule
+open CertiFFI.Generic.Runtime
+set_option autoImplicit false
+
+/-- `bl lean_alloc_small_object_core` at `0x1b8e9c` (objdump of 07fea54d). -/
+def allocBlWord : Nat := 0x94055f8b
+
+theorem blTarget_isCanonical_alloc (v : CallView) (h : readLE v.toView v.pc 4 = some allocBlWord) :
+    blTarget v = some (v.pc + 0x157e2c#64) := by
+  unfold blTarget
+  rw [h]
+  rfl
+
+theorem pc_target (base : VA) : base + 0x1b8e9c#64 + 0x157e2c#64 = base + 0x310cc8#64 := by
+  rw [BitVec.add_assoc]; rfl
+
+theorem pc_ret (base : VA) : base + 0x1b8e9c#64 + 4 = base + 0x1b8ea0#64 := by
+  rw [BitVec.add_assoc]; rfl
+
+/-- **callRule at isCanonical's allocation call**, from the heap premise as a named hypothesis. -/
+theorem isCanonical_alloc_call {St : Type} {step own : St → St → Prop} {proj : St → CallView}
+    {content : St → VA → Option (BitVec 8)} {KW : VA → Prop} {Resv : CallView → Nat → Prop}
+    {Terminal : St → Prop} {L : Layout} {base freeEntry : VA} {K : Nat}
+    {Entries : St → List (VA × Nat) → Prop}
+    (hP : LeanHeapPremise step own proj content KW Resv Terminal L (base + 0x310cc8#64) freeEntry
+      40 K Entries) :
+    ∃ M : HeapModel, M.Sound L KW ∧
+      ∀ (calls : List (VA × Σ σ : Type, CallContract σ)) (s : St) (h : Heap),
+        (base + 0x310cc8#64, ⟨Heap, AllocSmall M 40 K⟩) ∈ calls →
+        (proj s).pc = base + 0x1b8e9c#64 →
+        readLE (proj s).toView (proj s).pc 4 = some allocBlWord →
+        BlEntry step proj Resv (base + 0x310cc8#64) (AllocSmall M 40 K) h s →
+        (∃ u, step s u) →
+        (∃ t, StepWithCalls step proj Terminal calls s t) ∧
+        ∀ t, StepWithCalls step proj Terminal calls s t →
+          Terminal t ∨ ((proj t).pc = base + 0x1b8ea0#64 ∧
+            ∃ u, step s u ∧ ReturnFacts proj content KW (AllocSmall M 40 K) u h t ∧
+              ∀ h', (AllocSmall M 40 K).post (proj u) h (proj t) h' →
+                (∀ b ∈ h.live, BlocksDisjoint ((proj t).gpr 0, 40) b) ∧
+                ∀ va, InBlock ((proj t).gpr 0, 40) va →
+                  ¬ L.stackResv va ∧ ¬ L.image va ∧ ¬ L.envPages va ∧ ¬ KW va) := by
+  obtain ⟨M, hS, hA, _, _⟩ := hP
+  refine ⟨M, hS, fun calls s h hmem hpc hword hent hex => ?_⟩
+  have htgt : blTarget (proj s) = some (base + 0x310cc8#64) := by
+    rw [blTarget_isCanonical_alloc _ hword, hpc, pc_target]
+  have hbl : AtContractedBl proj calls s := ⟨_, _, htgt, hmem⟩
+  obtain ⟨hprog, hsafe⟩ := callRule (calls := calls) hA hbl hent hex
+  refine ⟨hprog, fun t ht => ?_⟩
+  rcases hsafe t ht with hT | ⟨hret, u, hsu, hRF⟩
+  · exact Or.inl hT
+  · refine Or.inr ⟨by rw [hret, hpc, pc_ret], u, hsu, hRF, fun h' hpost => ?_⟩
+    have hrep : M.Rep (proj u) h := (hent u hsu).1.2.2.2.2.2.2.2.2
+    exact ⟨allocSmall_fresh hS hrep hpost, allocSmall_avoids hS hpost⟩
+
+end CertiFFI.Programs.Signer.Function.IsCanonicalAllocCall
+end
