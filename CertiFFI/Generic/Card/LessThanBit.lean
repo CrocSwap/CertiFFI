@@ -48,8 +48,8 @@ OPEN (not claimed, D1772.2): hypotheses of `card`:
   1. Universal conclusion (DONE, `card_safe`): `card` gives SOME returning run with X0 = flow;
      `card_safe` gives EVERY run: any `RunIn (UserCycle real inv) (InLine base 35) n s t` (each
      state before `t` in the body) with `t.PC = X30` has X0 = flow. It needs only h0, hRebuild
-     and hout (safety; no Q/hkeep/hProg). Its fit to SatisfiesSafe/callRule (not yet defined)
-     is for the claim reviewer.
+     and hout (safety; no Q/hkeep/hProg); burn-3 PASS (RunIn = first return, X30 outside the
+     body). `card_noEscape`: every such run ends in the body or at X30 with X0 = flow.
   2. Joint satisfiability of h0/hRebuild/hkeep/hProg (owners: S3Rebuild l6-prove, D2 surge, this
      card): show the OPEN hypotheses are not refuted by the model (no user cycle from Inv k breaks
      Ready (k+1) via an SEE reset or an async entry), at least a one-cycle witness at k = 0 with
@@ -226,5 +226,38 @@ theorem card_safe (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (s : 
   rcases hIt with ⟨k, hk, hpk, _⟩ | ⟨_, hf⟩
   · exact absurd ⟨k, hk, hret ▸ hpk⟩ hout
   · exact hf.2
+
+/-- **No escape** (burn-3 LOW): every run from the entry that stays in the body before its last
+state ends in the body or at X30 with X0 = `flow` (the "not returned, or returned with the result"
+half of a safety contract). -/
+theorem card_noEscape (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (s : State)
+    (hpc : s.regs._PC = base) (hout : ¬ InLine base 35 s.regs.gpr[30])
+    (h0 : Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 0 (seeReset s))
+    (hRebuild : ∀ (k : Nat) (s' t' : State), k + 1 < 35 →
+      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr) k s' →
+      UserCycle real inv s' t' → Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (k + 1)
+        (seeReset t')) :
+    ∀ (n : Nat) (t : State), RunIn (UserCycle real inv) (InLine base 35) n s t →
+      InLine base 35 t.regs._PC ∨
+        (t.regs._PC = s.regs.gpr[30] ∧ t.regs.gpr[0] = flow a0 a1 a2 a3 b0 b1 b2 b3) := by
+  intro n t hrun
+  by_cases hin : InLine base 35 t.regs._PC
+  · exact Or.inl hin
+  · right
+    have hs := stepSafe_line (UserCycle real inv) base s.regs.gpr[30] 35
+      (Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr))
+      (Final a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr)) (by decide) (by decide) hout
+      (fun k s' t' hk hpc' hI' hc => by
+        obtain ⟨hp, htr⟩ := bodyAll I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2
+          b3 _ k hk s' t' hI' hc
+        exact ⟨by rw [hp]; exact pc_next base _ k hpc', htr, hRebuild k s' t' hk hI' hc⟩)
+      (fun s' t' _ hI' hc =>
+        have hf := last I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 _ s' t' hI'
+          hc
+        ⟨hf.1, hf⟩)
+    have hIt := runIn_inv _ _ _ _ _ hs hrun (Or.inl ⟨0, by decide, by simp [hpc], rfl, h0⟩)
+    rcases hIt with ⟨k, hk, hpk, _⟩ | ⟨hr, hf⟩
+    · exact absurd ⟨k, hk, hpk⟩ hin
+    · exact ⟨hr, hf.2⟩
 
 end CertiFFI.Generic.Card.LessThanBit
