@@ -15,8 +15,9 @@ Sail instance and deployment, not quantified over all of them (a constructed `D`
 antecedent (reviewer-3 R5-b; spine A landed at OSWitness a9ef059, so `stepV1` keeps content).
 
 WHOLE-IMAGE PIN (burn-3): an entry counts only in an execution whose LAUNCH state holds the whole
-07fea54d image (`SignerImage.segments`: the four PT_LOADs' file bytes) at `r.base` and starts at
-`r.base + e_entry` (`ImageAtLaunch`). So the entries are those of runs of the real program from its
+07fea54d image (`SignerImage.segments`: the four PT_LOADs' file bytes, and zero in their
+`[filesz, memsz)` tails, .bss included: reviewer-3 R7) at `r.base` and starts at `r.base + e_entry`
+(`ImageAtLaunch`). So the entries are those of runs of the real program from its
 own start, not of arbitrary code containing isCanonical's bytes, and not a launch state placed at a
 call site with a chosen `x0` (`Proofs.M2AllocCall.launch_not_entry`).
 
@@ -171,11 +172,15 @@ def hexByteAt (h : String) (j : Nat) : Option (BitVec 8) :=
   else none
 
 /-- The launch state `(k0, s0)` holds the whole signer image at `r.base` (every PT_LOAD file byte,
-in content) and starts at the ELF entry point. -/
+in content), zero in each PT_LOAD's tail `[filesz, memsz)` (.bss, with mimalloc's
+`mi_process_heap_main`, and the RELRO tail: `execve` zero-fills them; reviewer-3 R7), and starts
+at the ELF entry point. -/
 def ImageAtLaunch (r : LaunchRecord) (k0 : LinuxK) (s0 : State) : Prop :=
   (∀ seg ∈ SignerImage.segments, ∀ j, j < seg.2.1 →
     callContent r.os (.running k0 s0) (r.base + BitVec.ofNat 64 (seg.1 + j)) =
-      hexByteAt seg.2.2 j) ∧
+      hexByteAt seg.2.2.2 j) ∧
+  (∀ seg ∈ SignerImage.segments, ∀ j, seg.2.1 ≤ j → j < seg.2.2.1 →
+    callContent r.os (.running k0 s0) (r.base + BitVec.ofNat 64 (seg.1 + j)) = some 0) ∧
   (callProj r.os (.running k0 s0)).pc = r.base + BitVec.ofNat 64 SignerImage.entryOff
 
 /-- The isCanonical entry states of real executions, with the `Scalar` argument's block. -/
