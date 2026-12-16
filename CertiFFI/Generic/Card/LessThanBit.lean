@@ -1,5 +1,7 @@
 module
 public import CertiFFI.Generic.Card.LessThanBit.Body
+public import IsaWitness.Release.Export.SvebRetArm
+public import CertiFFI.Generic.Card.LessThanBit.Progress
 /-!
 # CertiFFI.Generic.Card.LessThanBit
 
@@ -15,6 +17,12 @@ straight-line run (region, rank, `line_entryToReturn`) and the value (`result`).
 
 OPEN (not claimed, D1772.2): hypotheses of `card`:
 * `h0`: the entry bundle `Ready 0 (seeReset s)`; `hRebuild`: `Ready (k + 1)` at the next state.
+  Card v2 (`Rebuild.lean`): `Ready k` carries `StartX` (with the S3 fields it is exactly
+  `S3Rebuild.Start`), and `rebuild_of_next` DISCHARGES `hRebuild` by `s3RebuildFull` (IsaWitness
+  main; needs a pin >= the S3RebuildMem land) from three per-index inputs: `hav` (the word's
+  `FormAvoidsOkPL ... rebuildAvoid`: a per-word decide at the concrete inventory), `hN` (the
+  next word's `NextWordFacts`: code bytes at the PC, the ifetch translation with `oaBits < 56`,
+  alignment, word exclusions) and `hS` (the next `Site`).
   Their parts and owners:
   - the S3 bundle (S3HypFullG, CfgScope, WitnessedRetry, S3RunScope) and EL0 across cycles: S3Rebuild
     (l6-prove; CycleKeepsUserSplitPL covers the ALU cycles only, the LDP and RET cycles need a
@@ -26,7 +34,9 @@ OPEN (not claimed, D1772.2): hypotheses of `card`:
     the value binding); their remaining inputs per LDP word: the 16 bytes EL0-readable at the
     cycle start, NormalLeaf per byte (D-NORMALLEAF), ReadDescDisjoint (D-READDESCDISJ) and
     address + 16 <= 2^55; not yet wired into a Site construction lemma;
-  - RET: RetReady (GCS off, profiling quiet; owner TBD), X30 < 2^55 (an entry value fact);
+  - RET: `SvebRetArm.ret_arm` / `ret_gpr_K` (IsaWitness main e6c9feee2) need only no BTI fault;
+    Site 34 no longer carries RetReady (DO NOT CITE: its all-registers-kept profile clause is
+    likely unsatisfiable, surge 093104Z); X30 < 2^55 (an entry value fact);
   - BTI: `SvebSiteMem.site_bti` gives no BTI fault from PSTATE.BTYPE = 0 at the cycle start.
     For k > 0 the previous ALU step clears BTYPE. For k = 0 it is a CALLER premise (reviewer-2
     MED-1): entry by a direct BL (BTYPE = 0), or the code page is not BTI-guarded. An indirect
@@ -37,13 +47,16 @@ OPEN (not claimed, D1772.2): hypotheses of `card`:
   (route: `ExcCallOk.callOk_gcsPop`, IsaWitness main 90dc4cc3f, gives `ws = []` under PartTakenQ
   at an ExcCtx call site; not yet wired),
   (e) `userP` at the first cycle (part of `h0`).
-* `hProg`: progress at each body PC under the oracle `Q` (D2, surge; the first `CardProgress`
+* `hProg`: DISCHARGED in `card_quiet` by `Progress.progress` (surge's D2f) with
+  `Q := QuietPend`; `hq0`/`hkeep` (QuietPend at entry, kept by user cycles) stay OPEN as
+  environment facts. Formerly: progress at each body PC under the oracle `Q` (D2, surge; the first `CardProgress`
   QuietReq/ProgressAt is SUPERSEDED (D1746, vacuous): `Q` stays generic here until the
   pending-state replacement lands); `hq0`, `hkeep`: `Q` at entry and kept by user cycles
   (`QuietKept`: an environment fact, no pending interrupt across the run; the join takes the
   other branch as a kernel AsyncEvent).
 * `hout`: the return address is outside the body (RetOutside).
-* Release context: hCL, hS4, hP, hClean, hDraws, hpure and the Facts instances.
+* Release context: hCL, hS4, hP, hClean, hDraws and the Facts instances (`hpure` is discharged
+  by `Draws.Rules.pure_AccessDescriptor`, reviewer-2 LOW-1).
 * Carries before the first claim (burn-3, cd62cc1 review):
   1. Universal conclusion (DONE, `card_safe`): `card` gives SOME returning run with X0 = flow;
      `card_safe` gives EVERY run: any `RunIn (UserCycle real inv) (InLine base 35) n s t` (each
@@ -100,6 +113,9 @@ variable
   [IsaWitness.ModelIface.Arch.ArchFacts.Debug.Internal.Off.Pmu.Facts]
   [IsaWitness.ModelIface.Step.UserEndFrame.Facts]
   [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
+  [IsaWitness.ModelIface.Step.S3Undef.Facts] [IsaWitness.ModelIface.Arch.S3ProfileOff.Facts]
+  [IsaWitness.ModelIface.Arch.S3Interrupt.Facts] [IsaWitness.ModelIface.Step.S3SyncEnd.Facts]
+  [IsaWitness.ModelIface.Step.StepFacts]
   {real : Type} [SailReal real] [SailReal.Laws real] (inv : InventoryWitnesses)
 
 variable (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
@@ -107,8 +123,7 @@ variable (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
   (hP : PrimNoSee) (hClean : CanonSeeClean (IsaWitness.Forms.Export.Inventory.canon I hI))
   (hDraws : ∀ (f : Form) (W : FormWitness f), (IsaWitness.Forms.Export.Inventory.canon I hI) f =
       some W → ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe)
-  (hpure : (Undef.model ModelGen.AccessDescriptor).Pure)
-include hCL hS4 hP hClean hDraws hpure
+include hCL hS4 hP hClean hDraws
 
 /-- The final invariant: PC at the return address, X0 the specification's result. -/
 def Final (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (t : State) : Prop :=
@@ -117,9 +132,9 @@ def Final (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (t : State) : Prop :=
 /-- The last step, `ret`. -/
 private theorem last (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 34 s) (hcyc : UserCycle real inv s t) : Final a0 a1 a2 a3 b0 b1 b2 b3 g0 t := by
-  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, hreach, hlow⟩ := hI0
+  obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, ⟨hreach, hlow⟩, -⟩ := hI0
   have hend := kit_hend_of (w := words 34) H hcs hWR hRS hcyc.1
-  obtain ⟨hpc, hg, _⟩ := ret_gpr I hI hCL hS4 hP hClean hDraws H hcyc _ hf (by decide +kernel)
+  obtain ⟨hpc, hg, _⟩ := ret_gpr_K I hI hCL hS4 hP hClean hDraws H hcyc _ hf (by decide +kernel)
     ⟨30#5⟩ (by decide +kernel) hreach rfl hlow hend
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
   have h30 : s.regs.gpr[30] = (run a0 a1 a2 a3 b0 b1 b2 b3 g0 34).x30 := congrArg Rs.x30 htr
@@ -136,40 +151,40 @@ private theorem last (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : Stat
 theorem bodyAll (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) : ∀ (k : Nat), k + 1 < 35 → ∀ (s t : State),
     Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s → UserCycle real inv s t →
     t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (k + 1)
-  | 0, _ => body0 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 1, _ => body1 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 2, _ => body2 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 3, _ => body3 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 4, _ => body4 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 5, _ => body5 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 6, _ => body6 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 7, _ => body7 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 8, _ => body8 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 9, _ => body9 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 10, _ => body10 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 11, _ => body11 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 12, _ => body12 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 13, _ => body13 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 14, _ => body14 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 15, _ => body15 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 16, _ => body16 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 17, _ => body17 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 18, _ => body18 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 19, _ => body19 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 20, _ => body20 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 21, _ => body21 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 22, _ => body22 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 23, _ => body23 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 24, _ => body24 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 25, _ => body25 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 26, _ => body26 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 27, _ => body27 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 28, _ => body28 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 29, _ => body29 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 30, _ => body30 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 31, _ => body31 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 32, _ => body32 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
-  | 33, _ => body33 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 0, _ => body0 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 1, _ => body1 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 2, _ => body2 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 3, _ => body3 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 4, _ => body4 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 5, _ => body5 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 6, _ => body6 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 7, _ => body7 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 8, _ => body8 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 9, _ => body9 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 10, _ => body10 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 11, _ => body11 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 12, _ => body12 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 13, _ => body13 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 14, _ => body14 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 15, _ => body15 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 16, _ => body16 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 17, _ => body17 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 18, _ => body18 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 19, _ => body19 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 20, _ => body20 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 21, _ => body21 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 22, _ => body22 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 23, _ => body23 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 24, _ => body24 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 25, _ => body25 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 26, _ => body26 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 27, _ => body27 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 28, _ => body28 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 29, _ => body29 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 30, _ => body30 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 31, _ => body31 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 32, _ => body32 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 33, _ => body33 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0
   | n + 34, h => absurd h (by omega)
 
 /-- **lessThanBit, entry to return.** From the entry (PC = `base`, the entry bundle `h0`), under
@@ -190,15 +205,57 @@ theorem card (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (s : State
     s.regs.gpr[30] 35 (Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr)) (Final a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr)) Q
     (by decide) (by decide) hout
     (fun k s' t' hk hpc' hI' hc => by
-      obtain ⟨hp, htr⟩ := bodyAll I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 _ k hk s' t' hI' hc
+      obtain ⟨hp, htr⟩ := bodyAll I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 _ k hk s' t' hI' hc
       exact ⟨by rw [hp]; exact pc_next base _ k hpc', htr, hRebuild k s' t' hk hI' hc⟩)
     (fun s' t' _ hI' hc => by
-      have hf := last I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 _ s' t' hI' hc
+      have hf := last I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 _ s' t' hI' hc
       exact ⟨hf.1, hf⟩)
     hProg hkeep s hpc ⟨rfl, h0⟩ hq0
   exact ⟨m, t, hrun, hret, hfin.2⟩
 
+open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend) in
+/-- **The card with progress discharged** (surge's D2f, `Progress.progress`): the oracle is
+`QuietPend` (no pending interrupt), kept by user cycles (`hkeep`, an environment fact) and holding
+at entry (`hq0`). -/
+theorem card_quiet (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (s : State)
+    (hpc : s.regs._PC = base) (hout : ¬ InLine base 35 s.regs.gpr[30])
+    (h0 : Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 0 (seeReset s))
+    (hRebuild : ∀ (k : Nat) (s' t' : State), k + 1 < 35 →
+      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr) k s' →
+      UserCycle real inv s' t' →
+      Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) (seeReset t'))
+    (hq0 : QuietPend s.regs)
+    (hkeep : OracleKeptG (UserCycle real inv) (fun s => QuietPend s.regs)) :
+    ∃ (m : Nat) (t : State), RunG (UserCycle real inv) m s t ∧ t.regs._PC = s.regs.gpr[30] ∧
+      t.regs.gpr[0] = flow a0 a1 a2 a3 b0 b1 b2 b3 :=
+  card I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 base s hpc hout h0
+    hRebuild (fun s => QuietPend s.regs) hq0 hkeep
+    (Progress.progress I hI inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr) base s.regs.gpr[30]
+      (Final a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr)) hS4 hout)
 
+
+
+/-- **Step safety of the body** (for the join, l6-prove J5'): from body index `k` every user cycle
+stays on the line (`Inv (k+1)` at the next PC) or ends in `Final` at the return address `g0.x30`. -/
+theorem card_stepSafe (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0 : Rs)
+    (hout : ¬ InLine base 35 g0.x30)
+    (hRebuild : ∀ (k : Nat) (s' t' : State), k + 1 < 35 →
+      Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s' →
+      UserCycle real inv s' t' →
+      Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) (seeReset t')) :
+    StepSafeG (UserCycle real inv)
+      (LineI base 35 g0.x30 (Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0)
+        (Final a0 a1 a2 a3 b0 b1 b2 b3 g0)) (InLine base 35) (lineRank base 35) g0.x30 :=
+  stepSafe_line (UserCycle real inv) base g0.x30 35
+    (Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0)
+    (Final a0 a1 a2 a3 b0 b1 b2 b3 g0) (by decide) (by decide) hout
+    (fun k s' t' hk hpc' hI' hc => by
+      obtain ⟨hp, htr⟩ := bodyAll I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3
+        _ k hk s' t' hI' hc
+      exact ⟨by rw [hp]; exact pc_next base _ k hpc', htr, hRebuild k s' t' hk hI' hc⟩)
+    (fun s' t' _ hI' hc =>
+      have hf := last I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 _ s' t' hI' hc
+      ⟨hf.1, hf⟩)
 
 /-- **Every run** (burn-3 carry 1): any run from the entry that stays in the body until it
 reaches the return address returns X0 = `flow` of the limbs. Safety only: no progress oracle. -/
@@ -216,11 +273,11 @@ theorem card_safe (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (s : 
     (Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr))
     (Final a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr)) (by decide) (by decide) hout
     (fun k s' t' hk hpc' hI' hc => by
-      obtain ⟨hp, htr⟩ := bodyAll I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3
+      obtain ⟨hp, htr⟩ := bodyAll I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3
         _ k hk s' t' hI' hc
       exact ⟨by rw [hp]; exact pc_next base _ k hpc', htr, hRebuild k s' t' hk hI' hc⟩)
     (fun s' t' _ hI' hc =>
-      have hf := last I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 _ s' t' hI' hc
+      have hf := last I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 _ s' t' hI' hc
       ⟨hf.1, hf⟩)
   have hIt := runIn_inv _ _ _ _ _ hs hrun (Or.inl ⟨0, by decide, by simp [hpc], rfl, h0⟩)
   rcases hIt with ⟨k, hk, hpk, _⟩ | ⟨_, hf⟩
@@ -248,11 +305,11 @@ theorem card_noEscape (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (
       (Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr))
       (Final a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr)) (by decide) (by decide) hout
       (fun k s' t' hk hpc' hI' hc => by
-        obtain ⟨hp, htr⟩ := bodyAll I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2
+        obtain ⟨hp, htr⟩ := bodyAll I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2
           b3 _ k hk s' t' hI' hc
         exact ⟨by rw [hp]; exact pc_next base _ k hpc', htr, hRebuild k s' t' hk hI' hc⟩)
       (fun s' t' _ hI' hc =>
-        have hf := last I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 _ s' t' hI'
+        have hf := last I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 _ s' t' hI'
           hc
         ⟨hf.1, hf⟩)
     have hIt := runIn_inv _ _ _ _ _ hs hrun (Or.inl ⟨0, by decide, by simp [hpc], rfl, h0⟩)
