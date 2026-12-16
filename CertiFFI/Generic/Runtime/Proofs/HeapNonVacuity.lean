@@ -49,7 +49,8 @@ theorem not_leanHeapPremise_of_entry_in_image {St : Type} (step own : St → St 
     (Resv : CallView → Nat → Prop) (Terminal : St → Prop) (L : Layout) (allocEntry freeEntry : VA)
     (sz K : Nat) (Entries : St → List (VA × Nat) → Prop) (s : St) (p : VA) (n : Nat)
     (hn : 0 < n) (hent : Entries s [(p, n)]) (himg : L.image p) :
-    ¬ LeanHeapPremise step own proj content KW Resv Terminal L allocEntry freeEntry sz K Entries := by
+    ¬ LeanHeapPremise step own proj content KW Resv Terminal L allocEntry freeEntry sz K
+      Entries := by
   rintro ⟨M, hS, _, _, hEnt⟩
   obtain ⟨h, hrep, hmem⟩ := hEnt s _ hent
   have hin : InBlock (p, n) p := ⟨0, hn, by simp [addr]⟩
