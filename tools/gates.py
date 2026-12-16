@@ -343,6 +343,13 @@ def semantic(root, mods):
         return _SEM[key]
     with open(os.path.join(root, "tools", "semantic.lean.in"), encoding="utf-8") as f:
         body = f.read()
+    try:
+        claims, premises = read_claims(root)
+    except Exception as e:
+        _SEM[key] = ([], f"cannot read the claim registry: {e}")
+        return _SEM[key]
+    rows = ", ".join('"' + p + '"' for p in premises)
+    body += "".join(f"\n#phasec_claim {thm} {shape} [{rows}]\n" for thm, shape in claims)
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
     with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
         gen = os.path.join(td, "PhasecSemantic.lean")
@@ -358,7 +365,11 @@ def semantic(root, mods):
     done = [l for l in out if "SEM DONE" in l]
     err = None if (r.returncode == 0 and done) else \
         "semantic run did not complete: " + " | ".join(l for l in out[-3:])
-    _SEM[key] = ([l.split("SEM ", 1)[1] for l in out if "SEM " in l and "SEM DONE" not in l], err)
+    if err is None:
+        for thm, _ in claims:
+            if not any(f"SEM CLAIM DONE {thm} " in l for l in out):
+                err = f"C-claim check of {thm} did not complete"
+    _SEM[key] = ([l.split("SEM ", 1)[1] for l in out if "SEM " in l and "DONE" not in l], err)
     return _SEM[key]
 
 
@@ -408,6 +419,46 @@ def c_split(root, mods):
     return sem_bad(root, mods, "C-split")
 
 
+def read_tsv(path, ncols):
+    with open(path, encoding="utf-8") as f:
+        lines = [l.rstrip("\n") for l in f if l.strip()]
+    out = []
+    for l in lines[1:]:
+        c = l.split("\t")
+        if len(c) != ncols or not all(x.strip() for x in c):
+            raise ValueError(f"{os.path.basename(path)}: bad row {l!r}")
+        out.append(c)
+    return out
+
+
+NAME_RE = re.compile(r"^[A-Za-z_][\w'.]*$")
+
+
+def read_claims(root):
+    """tools/claims.tsv: theorem, statement (the head constant of its conclusion), program, note.
+    tools/premises.tsv: parameter (a v1Deploy PROPOSITION parameter name), constant, ledger, decision.
+    Both hash-locked by G-lock."""
+    claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), 4)
+    prem = read_tsv(os.path.join(root, "tools", "premises.tsv"), 4)
+    for thm, shape, _, _ in claims:
+        if not NAME_RE.match(thm) or not NAME_RE.match(shape):
+            raise ValueError(f"claims.tsv: bad name in {thm!r} / {shape!r}")
+    for par, const, _, _ in prem:
+        if not re.fullmatch(r"[A-Za-z_]\w*", par) or const != "OSWitness.Deploy.v1Deploy":
+            raise ValueError(f"premises.tsv: bad row for {par!r} ({const})")
+    return [(c[0], c[1]) for c in claims], [p[0] for p in prem]
+
+
+def c_claim(root, mods):
+    """C-claim (burn-3 A3): every registered end-to-end theorem (tools/claims.tsv) has as hypotheses
+    only the named trusted premises (Trust, ExecSingleThread, the run admission Executes), v1Deploy
+    PROPOSITION parameters with a premises.tsv row, and proof-free data; its conclusion's head is
+    the registered statement, defined in CertiFFI.Generic.Card or OSWitness; its closure outside the
+    Lean toolchain has no opaque, unsafe, @[extern] or @[implemented_by] constant
+    (tools/semantic.lean.in)."""
+    return sem_bad(root, mods, "C-claim")
+
+
 def g_exec(root, mods):
     """G-exec (carried): every axiom in the closure of the CertiFFI constants is one of propext,
     Classical.choice, Quot.sound (sorryAx included in the refusal)."""
@@ -416,7 +467,7 @@ def g_exec(root, mods):
 # ---------------------------------------------------------------- driver
 
 GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall),
-         ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("G-exec", g_exec)]
+         ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("G-exec", g_exec)]
 
 
 def main():
