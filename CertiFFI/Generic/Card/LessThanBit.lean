@@ -235,6 +235,19 @@ theorem card_quiet (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (s :
 
 
 
+/-- **`h34` from an entry bound**: X30 at the RET start is the entry `g0.x30` (no body word
+writes it), so a user-VA return address (`g0.x30 < 2^55`) gives the RET site's bound. -/
+theorem x30_bound (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (hx : g0.x30.toNat < 2 ^ 55) :
+    ∀ s t : State, Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 33 s →
+      UserCycle real inv s t → ((seeReset t).regs.gpr[30]).toNat < 2 ^ 55 := by
+  intro s t hI' hc
+  have htr := (bodyAll I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 33
+    (by decide) s t hI' hc).2
+  have e := congrArg Rs.x30 htr
+  rw [run_x30] at e
+  have e' : (seeReset t).regs.gpr[30] = g0.x30 := e
+  rw [e']; exact hx
+
 /-- **Step safety of the body** (for the join, l6-prove J5'): from body index `k` every user cycle
 stays on the line (`Inv (k+1)` at the next PC) or ends in `Final` at the return address `g0.x30`. -/
 theorem card_stepSafe (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0 : Rs)
