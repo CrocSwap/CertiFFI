@@ -106,6 +106,113 @@ theorem entrySpsr_btype (q : EntryQ) (rec : ExceptionRecord) (d : EntryDraws)
     · rw [btField_update _ _ _ _ (by decide)]; exact h
     · exact h
 
+private def bitF (k : Nat) (x : BitVec 64) := x.extractLsb' k 1
+
+private theorem bitF_update (x : BitVec 64) (k i n : Nat) (y : BitVec n) (hk : k < 64)
+    (h : i + n ≤ k ∨ k + 1 ≤ i) :
+    bitF k (Sail.BitVec.updateSubrange' x i n y) = bitF k x := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  have small : k + j < 64 := by omega
+  simp only [bitF, Sail.BitVec.updateSubrange', BitVec.getLsbD_extractLsb', hj,
+    decide_true, Bool.true_and, BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_not,
+    BitVec.getLsbD_shiftLeft, BitVec.getLsbD_setWidth, BitVec.getLsbD_allOnes, small]
+  by_cases he : k + j < i
+  · simp [he]
+  · have ho : ¬k + j - i < n := by omega
+    simp [he, ho, BitVec.getLsbD_of_ge y _ (by omega : n ≤ k + j - i)]
+
+private theorem bitF_cond (x : BitVec 64) (k i n : Nat) (y : BitVec n) (p : Prop) [Decidable p]
+    (hk : k < 64) (h : i + n ≤ k ∨ k + 1 ≤ i) :
+    bitF k (if p then Sail.BitVec.updateSubrange' x i n y else x) = bitF k x := by
+  split
+  · exact bitF_update x k i n y hk h
+  · rfl
+
+private theorem bitF_set (x : BitVec 64) (k : Nat) (y : BitVec 1) (hk : k < 64) :
+    bitF k (Sail.BitVec.updateSubrange' x k 1 y) = y := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  have he : ¬k + j < k := by omega
+  have small : k + j < 64 := by omega
+  simp only [bitF, Sail.BitVec.updateSubrange', BitVec.getLsbD_extractLsb', hj,
+    decide_true, Bool.true_and, BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_not,
+    BitVec.getLsbD_shiftLeft, BitVec.getLsbD_setWidth, BitVec.getLsbD_allOnes, small,
+    Nat.add_sub_cancel_left, he]
+  simp [hj, show j < 64 by omega]
+
+private theorem bit1_access (b : BitVec 1) : BitVec.access b 0 = b := by
+  revert b; decide
+
+private theorem bitF_zeros24 : bitF 24 (Zeros (n := 64)) = 0#1 := by decide
+private theorem bitF_zeros12 : bitF 12 (Zeros (n := 64)) = 0#1 := by decide
+
+/-- (F4, Doug's CardFrame yes 21:05Z) The PSR an AArch64 exception entry saves carries
+`PSTATE.DIT` in bit 24 when FEAT_DIT is implemented, and zero there otherwise. -/
+theorem psr_dit [IsaWitness.ModelIface.ModelFacts.ForArch]
+    [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Facts] (s : State)
+    (hRW : s.regs.PSTATE.nRW = 0#1) (h64 : featureAt s.regs .FEAT_AA64EL0 = true)
+    (psr : BitVec 64) (hp : Query (GetPSRFromPSTATE .AArch64_NonDebugState 64) s psr) :
+    psr.extractLsb' 24 1 =
+      (if featureAt s.regs .FEAT_DIT then s.regs.PSTATE.DIT else 0#1) := by
+  have hMode : UsingAArch32 () s = .ok false s :=
+    IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Facts.usingAArch32_run s hRW h64
+  simp [Query, GetPSRFromPSTATE, bind, EStateM.bind, pure, EStateM.pure, PreSail.readReg_apply,
+    hMode, hRW, HavePANExt, HaveMTEExt, HaveGCS, HaveDITExt, HaveUAOExt, HaveFeatNMI,
+    HaveSSBSExt, HaveBTIExt, IsaWitness.Std.sail_ite_apply, factor_ok_ite, ArmFull.assert,
+    PreSail.assert] at hp
+  subst psr
+  simp only [Sail.BitVec.update, Sail.BitVec.updateSubrange]
+  show bitF 24 _ = _
+  rcases hb : featureAt s.regs .FEAT_DIT <;>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+  all_goals repeat' first
+    | (rw [bitF_set] <;> try decide)
+    | (rw [bitF_cond] <;> try decide)
+    | (rw [bitF_update] <;> try decide)
+  all_goals first | exact bitF_zeros24 | rfl | (simp only [Bit]; exact bit1_access _)
+
+/-- (F4) The PSR an AArch64 exception entry saves carries `PSTATE.SSBS` in bit 12 when FEAT_SSBS
+is implemented, and zero there otherwise. -/
+theorem psr_ssbs [IsaWitness.ModelIface.ModelFacts.ForArch]
+    [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Facts] (s : State)
+    (hRW : s.regs.PSTATE.nRW = 0#1) (h64 : featureAt s.regs .FEAT_AA64EL0 = true)
+    (psr : BitVec 64) (hp : Query (GetPSRFromPSTATE .AArch64_NonDebugState 64) s psr) :
+    psr.extractLsb' 12 1 =
+      (if featureAt s.regs .FEAT_SSBS then s.regs.PSTATE.SSBS else 0#1) := by
+  have hMode : UsingAArch32 () s = .ok false s :=
+    IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Facts.usingAArch32_run s hRW h64
+  simp [Query, GetPSRFromPSTATE, bind, EStateM.bind, pure, EStateM.pure, PreSail.readReg_apply,
+    hMode, hRW, HavePANExt, HaveMTEExt, HaveGCS, HaveDITExt, HaveUAOExt, HaveFeatNMI,
+    HaveSSBSExt, HaveBTIExt, IsaWitness.Std.sail_ite_apply, factor_ok_ite, ArmFull.assert,
+    PreSail.assert] at hp
+  subst psr
+  simp only [Sail.BitVec.update, Sail.BitVec.updateSubrange]
+  show bitF 12 _ = _
+  rcases hb : featureAt s.regs .FEAT_SSBS <;>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+  all_goals repeat' first
+    | (rw [bitF_set] <;> try decide)
+    | (rw [bitF_cond] <;> try decide)
+    | (rw [bitF_update] <;> try decide)
+  all_goals first | exact bitF_zeros12 | rfl | (simp only [Bit]; exact bit1_access _)
+
+/-- (F4) An entry's saved SPSR keeps the saved PSR's bit `k` for `k ∉ {2, 3, 10, 11}` (the
+`nvAdj` and BTYPE updates); used at `k = 24` (DIT) and `k = 12` (SSBS). -/
+theorem entrySpsr_bit (q : EntryQ) (rec : ExceptionRecord) (d : EntryDraws) (k : Nat)
+    (hk : k < 64) (h3 : k < 2 ∨ 4 ≤ k) (h10 : k < 10 ∨ 12 ≤ k) :
+    (entrySpsr q rec d).extractLsb' k 1 = q.psr.extractLsb' k 1 := by
+  show bitF k _ = bitF k _
+  simp only [entrySpsr, Sail.BitVec.updateSubrange]
+  split
+  · rw [bitF_update _ _ _ _ _ hk (by omega)]
+    split
+    · rw [bitF_update _ _ _ _ _ hk (by omega)]
+    · rfl
+  · split
+    · rw [bitF_update _ _ _ _ _ hk (by omega)]
+    · rfl
+
 open OSWitness.Linux (linuxOS)
 open IsaWitness.Std.Translate (el0ReadByte? el0FetchPA?)
 
@@ -300,5 +407,76 @@ theorem hRes_user_frame {vvar vdso : VA}
     rw [erw, hrw]; rfl
   · show s'.regs.bank_BitVec_64 .TPIDRRO_EL0 = p.regs.bank_BitVec_64 .TPIDRRO_EL0
     rw [ero, hro]; rfl
+
+include hS4 in
+/-- **F4, resume PSTATE (DIT, SSBS)** (Doug's CardFrame yes, 21:05Z; for `PreservedV1`). At a resume
+of the card thread after a kernel entry from a body state `p`, the resume target's `DIT` and `SSBS`
+(the view's, from `PSTATE` at EL0) are `p`s when the feature is implemented, else zero: the entry
+saves them in SPSR bits 24 / 12 (`psr_dit` / `psr_ssbs`, kept by `entrySpsr_bit`), and `ViewKept`
+keeps the user view from the entry state `t` (EL ≠ 0, so its view reads that SPSR) to `s'`. On
+GB10 both features are implemented (`GB10Data`); `hRes_user_ditSsbs_of` takes that as premises. -/
+theorem hRes_user_ditSsbs {vvar vdso : VA}
+    {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
+    {tidOf : Nat → Nat} {main : Nat} {F : VA → Prop} (base : BitVec 64)
+    (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : OSWitness.Linux.LinuxK)
+    (p t s' : State) (k' : OSWitness.Linux.LinuxK)
+    (hB : BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+      base g0 p)
+    (hE : EntryStep real p t)
+    (hev : (linuxOS vvar vdso fa).Event p t k (tidOf main) (.resume s' (tidOf main) k'))
+    (hv : ViewKept (linuxOS vvar vdso fa) F k (userSide t) k' (userSide s')) :
+    (abiView (userSide s')).dit =
+        (if featureAt p.regs .FEAT_DIT then (abiView (userSide p)).dit else 0#1) ∧
+      (abiView (userSide s')).ssbs =
+        (if featureAt p.regs .FEAT_SSBS then (abiView (userSide p)).ssbs else 0#1) := by
+  have hel' : s'.regs.PSTATE.EL = 0#2 :=
+    OSWitness.Standard.V1ResumeEl0.linuxOS_resume_el0 hev
+  obtain ⟨⟨kk, hkk, -, hInv, -⟩, hHost⟩ := hB
+  obtain ⟨hc, -, hel⟩ := hE
+  obtain ⟨-, htge, -⟩ := hHost
+  obtain ⟨el, rec, -, hel3, hElT, hrec, -, -, -⟩ := Exit.card_exit_irq I hI inv
+    a0 a1 a2 a3 b0 b1 b2 b3 g0 hS4 kk hkk p t hInv (Or.inl htge) hc hel
+  obtain ⟨-, c0, acc, H, -⟩ := hInv
+  obtain ⟨q, d, hRd, -, hsp, -⟩ := hrec
+  have hspT : spsrAt t.regs = entrySpsr q rec d := by
+    rcases hel3 with rfl | rfl | rfl <;> simp [spsrAt, hElT] <;> exact hsp
+  have hne : t.regs.PSTATE.EL ≠ 0#2 := hel
+  have hp0 : p.regs.PSTATE.EL = 0#2 := H.ready.el0
+  have hR := hv.1
+  have edit := congrArg (fun r => r.dit) hR
+  have essbs := congrArg (fun r => r.ssbs) hR
+  simp only [userSide, userRegs, hel', hne, beq_self_eq_true, ↓reduceIte, beq_iff_eq]
+    at edit essbs
+  have hdit := psr_dit (seeReset p) H.ready.aarch64 H.ready.aa64el0 q.psr hRd.1
+  have hssbs := psr_ssbs (seeReset p) H.ready.aarch64 H.ready.aa64el0 q.psr hRd.1
+  refine ⟨?_, ?_⟩
+  · simp only [abiView, userSide, userRegs, hel', hp0, beq_self_eq_true, ↓reduceIte]
+    rw [edit, hspT, entrySpsr_bit q rec d 24 (by decide) (by decide) (by decide), hdit]
+    rfl
+  · simp only [abiView, userSide, userRegs, hel', hp0, beq_self_eq_true, ↓reduceIte]
+    rw [essbs, hspT, entrySpsr_bit q rec d 12 (by decide) (by decide) (by decide), hssbs]
+    rfl
+
+include hS4 in
+/-- `hRes_user_ditSsbs` with FEAT_DIT and FEAT_SSBS implemented (GB10: `GB10Data`): the resume
+target's `DIT` and `SSBS` are `p`s (`PreservedV1`'s `dit`, `ssbs` conjuncts across a resume). -/
+theorem hRes_user_ditSsbs_of {vvar vdso : VA}
+    {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
+    {tidOf : Nat → Nat} {main : Nat} {F : VA → Prop} (base : BitVec 64)
+    (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : OSWitness.Linux.LinuxK)
+    (p t s' : State) (k' : OSWitness.Linux.LinuxK)
+    (hB : BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+      base g0 p)
+    (hE : EntryStep real p t)
+    (hev : (linuxOS vvar vdso fa).Event p t k (tidOf main) (.resume s' (tidOf main) k'))
+    (hv : ViewKept (linuxOS vvar vdso fa) F k (userSide t) k' (userSide s'))
+    (hdit : featureAt p.regs .FEAT_DIT = true) (hssbs : featureAt p.regs .FEAT_SSBS = true) :
+    (abiView (userSide s')).dit = (abiView (userSide p)).dit ∧
+      (abiView (userSide s')).ssbs = (abiView (userSide p)).ssbs := by
+  obtain ⟨h1, h2⟩ :=
+    hRes_user_ditSsbs (hS4 := hS4) (hB := hB) (hE := hE) (hev := hev) (hv := hv)
+  rw [hdit] at h1
+  rw [hssbs] at h2
+  exact ⟨by simpa using h1, by simpa using h2⟩
 
 end CertiFFI.Generic.Card.LessThanBit
