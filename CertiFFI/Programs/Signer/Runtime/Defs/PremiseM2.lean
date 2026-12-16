@@ -13,7 +13,7 @@ instance and the deployment constraints. NO antecedent (reviewer-3 R5-b; spine A
 OSWitness a9ef059, so `stepV1` keeps content).
 
 * `LaunchRecord`: what the Join reads off the launch: vvar/vdso bases, the seccomp filter, the image
-  load base, the stack reservation `[stackLo, stackHi)` (rlimit plus guard gap, L2), the
+  load base, the stack reservation `[stackLo, stackHi)` (at most RLIMIT_STACK, L2), the
   registered rseq area, the main thread.
 * `KWof r`: the rseq kernel fields of the registered area and the [vvar] pages (design §2, R3).
 * `Resvof r v n`: `[v.sp - n, v.sp)` lies in the stack reservation.
@@ -24,9 +24,19 @@ OSWitness a9ef059, so `stepV1` keeps content).
   in it: mimalloc's `mi_theap_main` (0x470d00), `_mi_stats_main` (0x472ca8) and
   `mi_process_heap_main` (`.bss` 0x491240) are written by the allocator's slow path and belong in
   the model's `private_` (reviewer-3 R4).
-* `LaunchMatches r k s`: the record is THIS run's: at the entry's kernel state the registered rseq
-  area is `r.rseqArea`, the [vvar] bytes are `[r.vvar, r.vvar + vvarLen)`, and SP is inside the
-  stack reservation.
+* `LaunchMatches r k s`: the record is THIS run's (reviewer-3 R6: every field the premise reads is
+  tied to the run, so a record the Join never produces meets no entry): at the entry's kernel state
+  the registered rseq area is `r.rseqArea`; the [vvar] bytes are `[r.vvar, r.vvar + vvarLen)`;
+  every [vdso] byte of the record is a `.vdso` region; and `StackWindow`: SP is in
+  `[stackLo, stackHi]`, every byte of the window is a recorded stack-growth page or an anonymous
+  region, `stackHi` is neither (so the window ends at the first such byte above SP), and the window
+  is at most the soft RLIMIT_STACK. A lying record can only SHRINK the reservation, which weakens
+  what the premise gives and never falsifies it.
+* The image base is tied by CONTENT (`EntriesIsCanonical`): the content at `r.base + 0x1b8e38` is
+  isCanonical's exact code (`isCanonicalCode`, its 228 bytes per `.symtab`, the BL to the allocator
+  among them). LaunchK records no image regions, so a tie to region backing could not be discharged
+  by the Join; the code bytes it needs anyway. Residual real-world claim (the premises.tsv row):
+  that byte string is at an executed PC only at the real base.
 * `EntriesIsCanonical r real D`: the isCanonical entry states of real executions (an EL0 view state
   of some v1 sequential view of an execution, PC at `r.base + 0x1b8e38`, the record matching), each
   with its `Scalar` argument's block `(x0, 72)` (header plus eight limbs).
@@ -35,11 +45,8 @@ OSWitness a9ef059, so `stepV1` keeps content).
   `Call.Terminal`, the allocator entry `base + 0x310cc8`, free entry `base + 0x2bfd34`, size 40 and
   stack bound K = 8192 (row D-ALLOCSTACK).
 
-OPEN (for review): `LaunchMatches` ties the rseq area, [vvar] and SP to the run, but not that
-`[stackLo, stackHi)` IS the stack reservation and `base` IS the image's load base. A
-record that lies about those can make the premise false (never vacuous: a false premise is a
-visible trust row). The Join must instantiate them from the launch record (D-ALLOCSTACK's
-RLIMIT_STACK and the auxv AT_PHDR/AT_ENTRY base).
+The `Scalar` argument's block is `(x0, 72)`: header 8 plus 8 limbs of 8 bytes; isCanonical reads
+exactly `[x0 + 8, x0 + 72)` (ldp at offsets 8..56, objdump of 07fea54d; reviewer-3 D2).
 -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime
@@ -59,7 +66,7 @@ structure LaunchRecord where
   fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction
   /-- The image load base (static PIE, randomized). -/
   base : VA
-  /-- The stack reservation `[stackLo, stackHi)`: rlimit plus guard gap below the stack top. -/
+  /-- The stack reservation `[stackLo, stackHi)`: at most RLIMIT_STACK below the stack top. -/
   stackLo : VA
   stackHi : VA
   /-- The `struct rseq` glibc registered for the main thread. -/
@@ -95,12 +102,26 @@ def Lof (r : LaunchRecord) : Layout where
   image va := ∃ o ∈ protectedImage, InRange (r.base + BitVec.ofNat 64 o.1) o.2 va
   envPages va := InRange r.vvar vvarLen va ∨ InRange r.vdso vdsoLen va
 
+/-- `RLIMIT_STACK` (include/uapi/asm-generic/resource.h). -/
+def rlimitStack : Nat := 3
+
+/-- `va` is a recorded stack-growth page or an anonymous region at `k`. -/
+def StackByte (k : LinuxK) (va : VA) : Prop :=
+  k.stackReserve va ∨ ∃ p, k.regions va = some ⟨p, .anon⟩
+
+/-- The record's stack window is the run's: it holds SP, consists of stack bytes, ends at the first
+non-stack byte, and is at most the soft RLIMIT_STACK. -/
+def StackWindow (r : LaunchRecord) (k : LinuxK) (sp : VA) : Prop :=
+  r.stackLo.toNat ≤ sp.toNat ∧ sp.toNat ≤ r.stackHi.toNat ∧
+  (∀ va : VA, r.stackLo.toNat ≤ va.toNat → va.toNat < r.stackHi.toNat → StackByte k va) ∧
+  ¬ StackByte k r.stackHi ∧ r.stackHi.toNat - r.stackLo.toNat ≤ (k.rlimits rlimitStack).1
+
 /-- The record describes the run at kernel state `k`, model state `s`. -/
 def LaunchMatches (r : LaunchRecord) (k : LinuxK) (s : State) : Prop :=
   linuxRseqOf k (r.tidOf r.main) = some (linuxRseq r.rseqArea) ∧
   (∀ va, VvarByte k va ↔ InRange r.vvar vvarLen va) ∧
-  r.stackLo.toNat ≤ (IsaWitness.Release.Export.CallView.callView s).sp.toNat ∧
-  (IsaWitness.Release.Export.CallView.callView s).sp.toNat ≤ r.stackHi.toNat
+  (∀ va, InRange r.vdso vdsoLen va → ∃ p, k.regions va = some ⟨p, .vdso⟩) ∧
+  StackWindow r k (IsaWitness.Release.Export.CallView.callView s).sp
 
 /-- `lp_secp256k1_Secp256k1_Scalar_isCanonical` in signer-1657-p2 (07fea54d). -/
 def isCanonicalOff : VA := 0x1b8e38#64
@@ -109,12 +130,29 @@ def allocOff : VA := 0x310cc8#64
 /-- `lean_free_object`. -/
 def freeOff : VA := 0x2bfd34#64
 
+/-- isCanonical's code in 07fea54d, `[0x1b8e38, 0x1b8f1c)` (228 bytes, `.symtab`), as 32-bit
+words (objdump). -/
+def isCanonicalCode : List Nat :=
+  [0xa940a408, 0xa941ac0a, 0xa942b40c, 0xaa09010f, 0xaa0b0150, 0xaa1001f0, 0xa943bc0e, 0xaa0d0191,
+   0xaa0e0231, 0xaa110210, 0xaa0f0210, 0xf2607e1f, 0x54000060, 0x2a1f03e0, 0xd65f03c0, 0xa9bc7bfd,
+   0xf9000bf7, 0xa90257f6, 0xa9034ff4, 0x910003fd, 0x52800500, 0xaa098114, 0xaa0b8155, 0xaa0d8196,
+   0xaa0f81d7, 0x94055f8b, 0xa900d414, 0xd000150a, 0x79400809, 0xf946cd4a, 0x52800028, 0xaa0003f3,
+   0x29002408, 0xf9400141, 0xa901dc16, 0x97ffb0df, 0xb9400268, 0xaa0003f4, 0x71000509, 0x54000081,
+   0xaa1303e0, 0x94041b96, 0x14000004, 0x7100091f, 0x5400012b, 0xb9000269, 0xf100069f, 0x1a9f17e0,
+   0xa9434ff4, 0xf9400bf7, 0xa94257f6, 0xa8c47bfd, 0xd65f03c0, 0x34ffff28, 0xaa1303e0, 0x94041be4,
+   0x17fffff6]
+
+/-- The content at `a` is the word list `ws`. -/
+def CodeAt (v : CallViewW) (a : VA) (ws : List Nat) : Prop :=
+  ∀ j w, ws[j]? = some w → readLE v.toView (a + BitVec.ofNat 64 (4 * j)) 4 = some w
+
 /-- The isCanonical entry states of real executions, with the `Scalar` argument's block. -/
 def EntriesIsCanonical (r : LaunchRecord) (real : Type) [SailReal real]
     (D : DeploymentConstraints r.os) (st : CallSt LinuxK) (blocks : List (VA × Nat)) : Prop :=
   ∃ x, D.Executes x ∧ ∃ k0 ys ks, SeqViewV1Data r.os real D r.tidOf r.main x k0 ys ks ∧
     ∃ i s k, prevState x r.main ys i = some s ∧ ks[i]? = some k ∧ st = .running k s ∧
       s.regs.PSTATE.EL = 0#2 ∧ (callProj r.os st).pc = r.base + isCanonicalOff ∧
+      CodeAt (callProj r.os st) (r.base + isCanonicalOff) isCanonicalCode ∧
       LaunchMatches r k s ∧ blocks = [((callProj r.os st).gpr 0, 72)]
 
 /-- **The closed heap premise of the M2 card** (design §5, R-F). -/
