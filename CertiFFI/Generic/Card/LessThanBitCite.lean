@@ -95,9 +95,10 @@ POST-SEAL card entry (an EL0 view state whose user side, the run's, satisfies `C
 the first block and the first stop:
 * the state at `i` is inside the card (`LinuxQuiet ∧ BodyXV`), or returned (`PC = ret ∧ X0 = res ∧
   Fr`), or not at EL0;
-* every own step before `i` is an env chain to some `p` followed by the step from `p`, and when
-  that step is an EL0 Sail cycle its writes satisfy `Ow` (the card's own writes; env writes are
-  constrained on `F` only, by `TrustV`'s `ViewKept`). -/
+* for every own step before `i` and EVERY env chain `k, s ⇝ kp, p` of it (universal: an empty
+  chain `p := s` can't dodge it, reviewer-2), when `p → s'` is an EL0 Sail cycle its writes satisfy
+  `Ow` (the card's own writes; env writes are constrained on `F` only, by `TrustV`'s
+  `ViewKept`). -/
 def CardLtbV1 (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (D : DeploymentConstraints (linuxOS vvar vdso fa)) (tidOf : Nat → Nat) (main : Nat)
@@ -127,11 +128,11 @@ def CardLtbV1 (vvar vdso : VA)
               base (track s0.regs.gpr) s) ∨
           ((s.regs._PC = ret ∧ s.regs.gpr[0] = res a0 a1 a2 a3 b0 b1 b2 b3 ∧
             Fr (userSide s0) (userSide s)) ∨ s.regs.PSTATE.EL ≠ 0#2)) ∧
-        (∀ j s s' k k', i0 ≤ j → j < i → prevState x main ys j = some s → ys[j]? = some s' →
-          ks[j]? = some k → ks[j + 1]? = some k' →
-          ∃ kp p, EnvChain (linuxOS vvar vdso fa) D (tidOf main) k s kp p ∧
-            (SailCycleV42 real p s' → p.regs.PSTATE.EL = 0#2 → s'.regs.PSTATE.EL = 0#2 →
-              Ow (userSide s0) (userSide p) (userSide s')))
+        (∀ j s s' k k' kp p, i0 ≤ j → j < i → prevState x main ys j = some s →
+          ys[j]? = some s' → ks[j]? = some k → ks[j + 1]? = some k' →
+          EnvChain (linuxOS vvar vdso fa) D (tidOf main) k s kp p →
+          SailCycleV42 real p s' → p.regs.PSTATE.EL = 0#2 → s'.regs.PSTATE.EL = 0#2 →
+          Ow (userSide s0) (userSide p) (userSide s'))
 
 open OSWitness.Linux (linuxOS) in
 /-- **The citable statement with the card frame** (Doug 21:05Z): `CardLtbV1` at
@@ -173,15 +174,14 @@ theorem card_v1C {vvar vdso : VA}
     (card_hEnv I hI inv hCL hS4 hP hClean hDraws base hfull) sealOff hTV x hx'
   refine ⟨k0, ys, ks, hL, hys, hlen, hk0, ?_⟩
   intro i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal hFc i hwin hi hnb hns
-  obtain ⟨hst, hown⟩ := h i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal hFc i hwin hi
+  obtain ⟨hst, -⟩ := h i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal hFc i hwin hi
     hnb (fun j h1 h2 s k hs hk hst => hns j h1 h2 s k hs hk
       (hst.imp (fun hr => ⟨hr.1, hr.2.2, trivial⟩) id))
-  refine ⟨fun s k hsi hki => ?_, fun j s s' k k' h1 h2 hs hy hk hk' => ?_⟩
+  refine ⟨fun s k hsi hki => ?_, fun j s s' k k' kp p => ?_⟩
   · rcases hst s k hsi hki with ⟨hq, hB⟩ | ⟨hpc, hF⟩ | hel
     · exact .inl ⟨hq, hB⟩
     · exact .inr (.inl ⟨hpc, hF.2, trivial⟩)
     · exact .inr (.inr hel)
-  · obtain ⟨kp, p, hc⟩ := hown j s s' k k' h1 h2 hs hy hk hk'
-    exact ⟨kp, p, hc, fun _ _ _ => trivial⟩
+  · exact fun _ _ _ _ _ _ _ _ _ _ => trivial
 
 end CertiFFI.Generic.Card.LessThanBit
