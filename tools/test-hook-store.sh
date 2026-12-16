@@ -31,6 +31,9 @@ chmod u+w $P/.lake/build/lib; ln $P/.lake/build/lib/A.olean $P/.lake/build/lib/B
 restore; chmod u+w $P/.lake/build/lib; ln -s /etc/hostname $P/.lake/build/lib/esc; chmod a-w $P/.lake/build/lib; seal_now; run "escaping inner link (resealed)"
 restore; (cd $P && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m move); seal_now; run "store HEAD moved off the registered rev"
 restore; seal_now; echo "{" > $T/w/lake-manifest.json; run "checker crash (bad manifest)"; mf $rev; run "back to ok"
+# a store without model/.lake (a package with no model, e.g. OSWitness): the consumer links only .lake
+restore; chmod -R u+w $P/model; rm -rf $P/model/.lake; chmod -R a-w $P/model; rm $C/model/.lake; seal_now; run "store with no model/.lake, consumer links only .lake (ok)"
+restore; seal_now; ln -s $P/model/.lake $C/model/.lake; run "back to ok (both links)"
 # a second sealed store P2 at another rev, registered: linking to it while the manifest names $rev refuses
 P2=$T/store/P2; git clone -q $P $P2 && cd $P2 && echo s2 > src && git -c user.name=t -c user.email=t@t commit -qam s2; rev2=$(git rev-parse HEAD)
 mkdir -p .lake/build model/.lake/build; echo $rev2 > .lake/build/built-rev; : > $P2.traces.sha256; : > $P2.all.sha256; chmod -R a-w .lake model/.lake; seal2=$(date +%s.%N)

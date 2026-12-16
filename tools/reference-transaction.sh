@@ -127,7 +127,9 @@ for (name, rev), (_, _, P, tsha, asha, seal) in sorted(used.items()):
     wr = late = hl = esc = 0
     for sub in SHARED:
         top = os.path.join(P, sub)
-        if not os.path.isdir(top): bad.append(f"no {sub}"); continue
+        if not os.path.isdir(top):
+            if sub == ".lake": bad.append("no .lake")   # model/.lake only where the package has a model
+            continue
         for dp, dns, fns in os.walk(top):
             for x in dns + fns + [""] * (dp == top):
                 f = os.path.join(dp, x) if x else dp
