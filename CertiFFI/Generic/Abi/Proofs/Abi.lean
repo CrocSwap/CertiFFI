@@ -18,24 +18,24 @@ set_option autoImplicit false
 /-! ## AAPCS64 -/
 
 theorem Preserved.refl (v : View) : Preserved v v :=
-  ⟨fun _ _ => rfl, rfl, fun _ _ => rfl, rfl, rfl⟩
+  ⟨fun _ _ => rfl, rfl, fun _ _ => rfl, rfl, rfl, rfl⟩
 
 theorem Preserved.symm {v v' : View} (h : Preserved v v') : Preserved v' v :=
   ⟨fun i hi => (h.1 i hi).symm, h.2.1.symm, fun i hi => (h.2.2.1 i hi).symm, h.2.2.2.1.symm,
-    h.2.2.2.2.symm⟩
+    h.2.2.2.2.1.symm, h.2.2.2.2.2.symm⟩
 
 theorem Preserved.trans {v₁ v₂ v₃ : View} (h₁ : Preserved v₁ v₂) (h₂ : Preserved v₂ v₃) :
     Preserved v₁ v₃ :=
   ⟨fun i hi => (h₂.1 i hi).trans (h₁.1 i hi), h₂.2.1.trans h₁.2.1,
     fun i hi => (h₂.2.2.1 i hi).trans (h₁.2.2.1 i hi), h₂.2.2.2.1.trans h₁.2.2.2.1,
-    h₂.2.2.2.2.trans h₁.2.2.2.2⟩
+    h₂.2.2.2.2.1.trans h₁.2.2.2.2.1, h₂.2.2.2.2.2.trans h₁.2.2.2.2.2⟩
 
 /-- Registers equal on the preserved set give `Preserved` (memory is not read). -/
 theorem Preserved.of_regs {v v' : View} (hg : ∀ i : Fin 31, 19 ≤ i.val → v'.gpr i = v.gpr i)
     (hsp : v'.sp = v.sp) (hv : ∀ i : Fin 32, 8 ≤ i.val → i.val ≤ 15 → v'.vlow i = v.vlow i)
-    (hd : v'.dit = v.dit) (hs : v'.ssbs = v.ssbs) : Preserved v v' :=
+    (hf : v'.fpcr = v.fpcr) (hd : v'.dit = v.dit) (hs : v'.ssbs = v.ssbs) : Preserved v v' :=
   ⟨fun i hi => hg ⟨i, by omega⟩ hi.1, hsp,
-    fun i hi => by simp only [View.d, hv ⟨i, by omega⟩ hi.1 hi.2], hd, hs⟩
+    fun i hi => by simp only [View.d, hv ⟨i, by omega⟩ hi.1 hi.2], hf, hd, hs⟩
 
 /-! ## Frame: reads depend only on their range -/
 
@@ -94,8 +94,8 @@ theorem CodeAt.congr {v v' : View} {base : VA} {img : Image}
     (hm : MemAgree v v' (img.start base) img.code.length)
     (hx : ∀ k, k < img.code.length → v'.exec (addr (img.start base) k) =
       v.exec (addr (img.start base) k))
-    (h : CodeAt v base img) : CodeAt v' base img := fun k hk => by
-  rw [hm k hk, hx k hk]; exact h k hk
+    (h : CodeAt v base img) : CodeAt v' base img := ⟨h.1, fun k hk => by
+  rw [hm k hk, hx k hk]; exact h.2 k hk⟩
 
 /-- With unchanged memory, read permission and execute permission, every read-side fact is kept. -/
 theorem MemAgree.of_eq {v v' : View} (h : v'.mem = v.mem) (p : VA) (n : Nat) : MemAgree v v' p n :=

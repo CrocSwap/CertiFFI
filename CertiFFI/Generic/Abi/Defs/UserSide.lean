@@ -5,7 +5,7 @@ public import OSWitness.Contract.Effects
 /-!
 # The ABI view of an OSWitness user side (PHASE-C-ARCH §2, §4; sve-v Q1). Definitions only.
 
-`ofUserSide u`: the registers from `u.regs` (X0-X30, SP_EL0, PC, the low 128 bits of V0-V31,
+`ofUserSide u`: the registers from `u.regs` (X0-X30, SP_EL0, PC, the low 128 bits of V0-V31, FPCR,
 PSTATE.DIT, PSTATE.SSBS), `mem` the EL0 read byte, `readable`/`exec` the EL0 read/execute
 permission of the mapping `u.map` gives (false when unmapped). A card states the ABI vocabulary at
 `ofUserSide (userSide s)`.
@@ -20,6 +20,7 @@ def ofUserSide (u : UserSide) : View where
   sp := u.regs.sp
   gpr := u.regs.gpr
   vlow := u.regs.vlow
+  fpcr := u.regs.fpControl
   dit := u.regs.dit
   ssbs := u.regs.ssbs
   mem := u.mem

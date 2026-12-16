@@ -6,7 +6,7 @@ module
 The ABI vocabulary reads a state only through this record: the user registers a function card
 talks about, and the EL0 byte view with read and execute permission. It names no Sail or OSWitness
 constant, so the vocabulary stays program- and model-agnostic (C-generic). A card instantiates it
-from the state it reasons on (OSWitness `userSide`: `regs` for the register fields, `mem` for
+from the state it reasons on (OSWitness `userSide`: `regs` for the register fields (`fpcr` is `fpControl`), `mem` for
 `mem`, `map`'s `perms.read`/`perms.exec` for `readable`/`exec`).
 -/
 @[expose] public section
@@ -24,6 +24,8 @@ structure View where
   gpr : Fin 31 → BitVec 64
   /-- The low 128 bits of V0..V31. -/
   vlow : Fin 32 → BitVec 128
+  /-- FPCR. -/
+  fpcr : BitVec 64
   /-- PSTATE.DIT. -/
   dit : BitVec 1
   /-- PSTATE.SSBS. -/
