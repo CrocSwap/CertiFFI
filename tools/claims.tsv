@@ -1,1 +1,2 @@
 theorem	statement	program	premises	note
+CertiFFI.Generic.Card.LessThanBitClose.card_v1C'_closed	CertiFFI.Generic.Card.LessThanBit.CardLtbV1F	signer-p2	D-TRUSTV	DRAFT (boss 22:58Z: THE claim, frame instance). Frame covers the low-half VAs only: high half OPEN (SVEB-HIGHHALF-FRAME, burn-3); d8-d15 across resume not claimed (Doug 19:49Z)

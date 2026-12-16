@@ -2,3 +2,5 @@ theorem	note
 CertiFFI.Generic.Card.LessThanBit.card_v1X	card view statement (LessThanBitJoin), l6-prove
 CertiFFI.Generic.Card.LessThanBit.card_v1F	card statement, final form (LessThanBitJoin), l6-prove
 CertiFFI.Generic.Card.LessThanBit.card_v1T	card statement under TrustV (LessThanBitJoin), l6-prove A3
+CertiFFI.Generic.Card.LessThanBit.card_v1C	NOT CITABLE (boss 22:58Z): frame/own-writes vacuous (True); cite card_v1C' (LessThanBitCite), l6-prove
+CertiFFI.Generic.Card.LessThanBit.card_v1C'	frame instance statement (CardLtbV1F, LessThanBitFrame), l6-prove F4; claimed closed as LessThanBitClose.card_v1C'_closed
