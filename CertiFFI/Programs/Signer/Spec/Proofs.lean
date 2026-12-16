@@ -201,6 +201,49 @@ theorem Words.lessThanBit_limbs (a0 a1 a2 a3 b0 b1 b2 b3 : UInt64) :
           b0.toNat + 2 ^ 64 * b1.toNat + 2 ^ 128 * b2.toNat + 2 ^ 192 * b3.toNat then 1 else 0 :=
   Words.lessThanBit_eq _ _
 
+/-! ## `Scalar.isCanonical` -/
+
+/-- Packing two limbs below `2^32`: `lo + (hi <<< 32)` does not wrap. -/
+theorem pack32_toNat (lo hi : UInt64) (hl : lo.toNat < 2 ^ 32) (hh : hi.toNat < 2 ^ 32) :
+    (lo + (hi <<< (32 : UInt64))).toNat = lo.toNat + 2 ^ 32 * hi.toNat := by
+  have hs : (hi <<< (32 : UInt64)).toNat = hi.toNat * 2 ^ 32 := by
+    rw [UInt64.toNat_shiftLeft]
+    have : (32 : UInt64).toNat % 64 = 32 := rfl
+    rw [this, Nat.shiftLeft_eq, Nat.mod_eq_of_lt (by omega)]
+  rw [UInt64.toNat_add, hs, Nat.mod_eq_of_lt (by omega)]
+  omega
+
+theorem lt_2_32_iff (x : UInt64) : (x < 4294967296) ↔ x.toNat < 2 ^ 32 := UInt64.lt_iff_toNat_lt
+
+/-- `isCanonical` is "limbs below `2^32` and value below `n`" (the scalar group order). -/
+theorem Scalar.isCanonical_iff (a : Scalar) :
+    a.isCanonical = true ↔ a.LimbsBelow ∧ a.toNat < Words.scalarModulus.toNat := by
+  unfold Scalar.isCanonical Scalar.LimbsBelow
+  simp only [Bool.and_eq_true, decide_eq_true_eq, lt_2_32_iff, beq_iff_eq, and_assoc]
+  constructor
+  · rintro ⟨h0, h1, h2, h3, h4, h5, h6, h7, hl⟩
+    refine ⟨h0, h1, h2, h3, h4, h5, h6, h7, ?_⟩
+    rw [Words.lessThanBit_eq] at hl
+    split at hl
+    · rename_i hlt
+      unfold Words.toNat at hlt
+      simp only [pack32_toNat _ _ h0 h1, pack32_toNat _ _ h2 h3, pack32_toNat _ _ h4 h5,
+        pack32_toNat _ _ h6 h7] at hlt
+      unfold Scalar.toNat Words.toNat; omega
+    · cases hl
+  · rintro ⟨h0, h1, h2, h3, h4, h5, h6, h7, hlt⟩
+    refine ⟨h0, h1, h2, h3, h4, h5, h6, h7, ?_⟩
+    rw [Words.lessThanBit_eq, if_pos]
+    unfold Words.toNat
+    simp only [pack32_toNat _ _ h0 h1, pack32_toNat _ _ h2 h3, pack32_toNat _ _ h4 h5,
+      pack32_toNat _ _ h6 h7]
+    unfold Scalar.toNat Words.toNat at hlt; omega
+
+/-- `isCanonical` as a `Bool` equation. -/
+theorem Scalar.isCanonical_eq (a : Scalar) :
+    a.isCanonical = decide (a.LimbsBelow ∧ a.toNat < Words.scalarModulus.toNat) := by
+  rw [Bool.eq_iff_iff, Scalar.isCanonical_iff, decide_eq_true_iff]
+
 end Secp256k1
 end CertiFFI.Programs.Signer.Spec
 end

@@ -67,5 +67,20 @@ def lessThanBitFlow (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) : BitVec 64 :=
   x8 >>> 63                          -- lsr x0, x8, #63; ret
 
 end Secp256k1.Words
+namespace Secp256k1.Scalar
+
+/-- The value of a scalar's eight 32-bit limbs, `l0` least significant (`isCanonical` packs them in
+this order into `Words`). This is the representation value; `Scalar` is in Montgomery form. -/
+def toNat (a : Scalar) : Nat :=
+  a.l0.toNat + 2 ^ 32 * a.l1.toNat + 2 ^ 64 * a.l2.toNat + 2 ^ 96 * a.l3.toNat +
+    2 ^ 128 * a.l4.toNat + 2 ^ 160 * a.l5.toNat + 2 ^ 192 * a.l6.toNat + 2 ^ 224 * a.l7.toNat
+
+/-- The eight limbs are below `2^32`. -/
+abbrev LimbsBelow (a : Scalar) : Prop :=
+  a.l0.toNat < 2 ^ 32 ∧ a.l1.toNat < 2 ^ 32 ∧ a.l2.toNat < 2 ^ 32 ∧ a.l3.toNat < 2 ^ 32 ∧
+    a.l4.toNat < 2 ^ 32 ∧ a.l5.toNat < 2 ^ 32 ∧ a.l6.toNat < 2 ^ 32 ∧ a.l7.toNat < 2 ^ 32
+
+end Secp256k1.Scalar
+
 end CertiFFI.Programs.Signer.Spec
 end
