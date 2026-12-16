@@ -19,7 +19,7 @@ Output: per-word Lean text (Steps.stepN; Body/Frame in later pieces).
 """
 import hashlib, struct, sys
 
-VERSION = 'card-gen 0.4 (G3)'
+VERSION = 'card-gen 0.5 (G4)'
 
 def elf_words(path, sha256, symbol):
     """Read a function's instruction words from a pinned ELF64 (little-endian) image.
@@ -454,11 +454,126 @@ def frame_file(m, version_line=None):
             + f'  | n + {n}, h => absurd h (by omega)\n')
     return head + '\n'.join(out) + '\n' + allf + f'\nend {card}\n'
 
-if __name__ == '__main__':
-    import importlib.util
-    spec = importlib.util.spec_from_file_location('card', sys.argv[1])
-    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+# ---------------------------------------------------------------- G4: Site, Defs, Steps file, root, CLI
+
+SITE_LDP = '''  | {k} => ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn {w}) →
+      btiFault {{ s0 with regs := (Register.SEE.set {F}.form.seeIndex s0.regs) }} = false ∧
+      featureAt s0.regs .FEAT_LSE2 = true ∧
+      IsaWitness.Forms.Impl.LdstKit.bigEnd (Register.SEE.set {F}.form.seeIndex s0.regs) = false ∧
+      (∀ (st t1 : State) (v : BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 * 8)),
+        st.regs = Register.SEE.set {F}.form.seeIndex s0.regs → st.mem = s0.mem →
+        PlannedReadPost st (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 ({lit} : {F}.Fields).Rn s0.regs
+            + {F}.offset {lit}) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) v t1 →
+        v.extractLsb' 0 64 = {lo} ∧ v.extractLsb' 64 64 = {hi}) ∧
+      ∀ (st : State) (D : AccessDescriptor),
+        st.regs = Register.SEE.set {F}.form.seeIndex s0.regs → st.mem = s0.mem →
+        IsaWitness.Std.Leak.ReadReady st (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+            ({lit} : {F}.Fields).Rn s0.regs + {F}.offset {lit})
+          (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false true D
+            (Register.SEE.set {F}.form.seeIndex s0.regs))
+                (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) true
+'''
+SITE_REG = '''  | {k} => ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn {w}) →
+      ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false
+'''
+SITE_RET = '''  | {k} => (∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn {w}) →
+      ∀ s' : State, s'.regs = Register.SEE.set IsaWitness.Forms.Impl.Forms.Branch.RET.form.seeIndex s0.regs → btiFault s' = false) ∧
+      (u.regs.gpr[30]).toNat < 2 ^ 55
+'''
+
+def defs_site(m):
+    P = ' '.join(m.limbs)
+    out = ['/-- Per-site facts at the cycle-start state `u` of word `k` (D6; OPEN, reachable-state form). -/',
+           f'def Site ({P} : BitVec 64) (k : Nat) (u : State) : Prop :=', '  match k with']
+    body = ''
+    for k, (w, e) in enumerate(zip(m.words, m.effects)):
+        W = f'{w:#010x}#32'
+        if e[0] == 'ldp':
+            body += SITE_LDP.format(k=k, w=W, F=LDPF, lit=ldp_lit(e, m.limbs), lo=e[3], hi=e[4])
+        elif e[0] == 'ret':
+            body += SITE_RET.format(k=k, w=W)
+        else:
+            body += SITE_REG.format(k=k, w=W)
+    return '\n'.join(out) + '\n' + body + '  | _ => True\n'
+
+def defs_file(m, version_line=None):
+    """Defs.lean for a generated card, from templates/defs_{head,vars,body}.lean only (N5). Join-only
+    material (flow, XView, HostCfg, BodyX/BodyXV) is not generated."""
+    card, P, n = NS + m.name, ' '.join(m.limbs), len(m.words)
+    nb = sum(1 for e in m.effects if e[0] != 'ret')
+    doc = _wrap(f'The {n}-instruction EL0 body of the card (`words`), its register semantics (`Rs`, `step`, '
+                f'`run`) and the per-index cycle-start bundle (`Site`, `Ready`, `Inv`).')
+    head = _fill(_template('defs_head.lean'), CARD=card, DOC=doc)
+    if version_line:
+        head = head.replace('@[expose]', f'-- {version_line}\n@[expose]', 1)
+    sem = defs_semantics(m) + '\n' + defs_track(m) + '\n' + defs_words(m) + '\n'
+    body = _fill(_template('defs_body.lean'), N=str(n), NB=str(4 * n), P=P,
+                 LDPSITE=defs_ldpsite(m) if any(e[0] == 'ldp' for e in m.effects) else '', SITE=defs_site(m))
+    return head + '\n' + sem + _template('defs_vars.lean') + '\n' + body + f'\nend {card}\n'
+
+def steps_file(m, version_line=None):
+    card = NS + m.name
+    head = _fill(_template('steps_head.lean'), CARD=card)
+    if version_line:
+        head = head.replace('@[expose]', f'-- {version_line}\n@[expose]', 1)
+    return head + '\n' + steps_section(m.words, m.effects) + f'\nend {card}.Steps\n'
+
+def root_file(m, version_line=None):
+    card = NS + m.name
+    v = f'-- {version_line}\n' if version_line else ''
+    return (f'module\npublic import {card}.Body\npublic import IsaWitness.Release.Export.SvebRetArm\n'
+            f'/-! # {card}\n\nRoot of the generated card. -/\n{v}')
+
+# ---- encoder (synthetic specs only): the inverse of decode, checked by decode in check()
+def encode(e):
+    k = e[0]
+    if k in LOGICAL:
+        opc, N = LOGICAL[k][:2]
+        return (1 << 31) | (opc << 29) | (0b01010 << 24) | (N << 21) | (e[3] << 16) | (e[2] << 5) | e[1]
+    if k == 'sub':
+        return (1 << 31) | (1 << 30) | (0b01011 << 24) | (e[3] << 16) | (e[2] << 5) | e[1]
+    if k == 'addasr':
+        return (1 << 31) | (0b01011 << 24) | (2 << 22) | (e[3] << 16) | (e[4] << 10) | (e[2] << 5) | e[1]
+    if k == 'lsr':
+        return 0xd3400000 | (e[3] << 16) | (63 << 10) | (e[2] << 5) | e[1]
+    if k == 'ret':
+        return 0xd65f03c0
+    raise ValueError(k)
+
+def encode_ldp(t, t2, rn, off):
+    return 0xa9400000 | (((off // 8) & 0x7f) << 15) | (t2 << 10) | (rn << 5) | t
+
+def generate(m, outdir, synthetic=False):
+    """Write <outdir>/<Name>.lean and <outdir>/<Name>/{Defs,Steps,Body,FrameSteps,Frame}.lean."""
+    import os
     check(m.words, m.effects, m.limbs)
     if getattr(m, 'elf', None):
-        print('-- image:', check_image(m), file=sys.stderr)
-    print(steps_section(m.words, m.effects))
+        hl = header_line(check_image(m))
+    elif synthetic:
+        hl = f'Generated by {VERSION}. SYNTHETIC: not tied to an image (C1); not citable.'
+    else:
+        raise Refuse('spec has no pinned image (elf/elf_sha256/symbol); pass --synthetic for a test card')
+    if m.effects[-1][0] != 'ret' or any(e[0] == 'ret' for e in m.effects[:-1]):
+        raise Refuse('straight-line subset: exactly one ret, at the end')
+    d = os.path.join(outdir, m.name); os.makedirs(d, exist_ok=True)
+    files = {os.path.join(outdir, m.name + '.lean'): root_file(m, hl),
+             os.path.join(d, 'Defs.lean'): defs_file(m, hl), os.path.join(d, 'Steps.lean'): steps_file(m, hl),
+             os.path.join(d, 'Body.lean'): body_file(m, version_line=hl),
+             os.path.join(d, 'FrameSteps.lean'): framesteps_file(m, hl), os.path.join(d, 'Frame.lean'): frame_file(m, hl)}
+    for p, t in files.items():
+        open(p, 'w').write(t)
+    return list(files)
+
+if __name__ == '__main__':
+    import argparse, importlib.util
+    ap = argparse.ArgumentParser(description='Generate a card (Defs/Steps/Body/FrameSteps/Frame) from a spec.')
+    ap.add_argument('spec'); ap.add_argument('outdir', help='e.g. <phasec>/CertiFFI/Generic/Card')
+    ap.add_argument('--synthetic', action='store_true', help='allow a spec with no pinned image (test cards)')
+    a = ap.parse_args()
+    spec = importlib.util.spec_from_file_location('card', a.spec)
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    try:
+        for p in generate(m, a.outdir, a.synthetic):
+            print(p)
+    except Refuse as x:
+        print('REFUSED:', x, file=sys.stderr); sys.exit(2)
