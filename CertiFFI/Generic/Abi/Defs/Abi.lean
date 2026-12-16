@@ -6,7 +6,8 @@ public import CertiFFI.Generic.Abi.Defs.View
 
 * Bytes: `readLE v p n`, the little-endian value of the `n` EL0-readable bytes at `p`.
 * Lean objects: `ObjAt v p hdr fields`, a boxed object at `p`: an 8-byte header `hdr`, then the
-  scalar `UInt64` fields at `p + 8`, `p + 16`, …; `ReadableLeaf v p n`, every byte of the object
+  scalar `UInt64` fields at `p + 8`, `p + 16`, … (little-endian; the one memory encoding of a
+  Lean object in the repo, cited by the source specs); `ReadableLeaf v p n`, every byte of the object
   (header and `n` fields) is EL0-readable. The header is a parameter; `LeanHeader` reads the
   Lean 4 runtime layout (`lean_object`: `m_rc` i32, `m_cs_sz` u16, `m_other` u8, `m_tag` u8).
 * ELF image at a load base: `Image` (entry offset, length, code bytes), `base` a parameter
@@ -42,12 +43,17 @@ def read64 (v : View) (p : VA) : Option (BitVec 64) :=
 def Readable (v : View) (p : VA) (n : Nat) : Prop :=
   ∀ k, k < n → v.readable (addr p k) = true ∧ (v.mem (addr p k)).isSome = true
 
+/-- Frame: two views read the same bytes on `[p, p + n)`. -/
+def MemAgree (v v' : View) (p : VA) (n : Nat) : Prop :=
+  ∀ k, k < n → v'.mem (addr p k) = v.mem (addr p k)
+
 /-! ## Lean objects -/
 
 /-- A boxed Lean object at `p` with header word `hdr` and scalar `UInt64` fields `fields`
 (field `i` at `p + 8 + 8 i`). -/
-def ObjAt (v : View) (p : VA) (hdr : BitVec 64) (fields : List (BitVec 64)) : Prop :=
-  read64 v p = some hdr ∧ ∀ i (h : i < fields.length), read64 v (addr p (8 + 8 * i)) = some fields[i]
+def ObjAt (v : View) (p : VA) (hdr : BitVec 64) (fields : List UInt64) : Prop :=
+  read64 v p = some hdr ∧
+    ∀ i (h : i < fields.length), read64 v (addr p (8 + 8 * i)) = some fields[i].toBitVec
 
 /-- The object at `p` (header and `n` scalar fields) is EL0-readable: a leaf the function may load. -/
 def ReadableLeaf (v : View) (p : VA) (n : Nat) : Prop := Readable v p (8 + 8 * n)
@@ -76,7 +82,10 @@ def Image.start (img : Image) (base : VA) : VA := addr base img.entry
 def Image.InText (img : Image) (base va : VA) : Prop :=
   ∃ k, k < img.len ∧ va = addr (img.start base) k
 
-/-- The code bytes are at `base + entry`, in EL0-executable pages. -/
+/-- The code bytes are at `base + entry`, in EL0-executable pages. This is stated through the
+EL0 read byte and the execute permission. That the instruction fetch of such an address reads the
+same physical byte (fetch PA = read PA) belongs to the card's bridge to the cycle theorem (M1b),
+not to this vocabulary. -/
 def CodeAt (v : View) (base : VA) (img : Image) : Prop :=
   ∀ k (h : k < img.code.length),
     v.mem (addr (img.start base) k) = some img.code[k] ∧ v.exec (addr (img.start base) k) = true
