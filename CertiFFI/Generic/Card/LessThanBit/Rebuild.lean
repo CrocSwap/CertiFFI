@@ -260,7 +260,9 @@ include hCL hS4 hP hClean hDraws
 /-- The next word's facts from its view: the code bytes at the next PC, its fetch walk backed, the
 PC in the same VA half; the configuration by `SvebM1b.hcfg_next`, the static word facts by
 `Words.words_static`, and the alignment from the body step. -/
-private theorem next_of_view (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
+private theorem next_of_view [IsaWitness.ModelIface.Arch.S3Straddle.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts]
+    (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
     (hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
     (hav : ∀ k : Nat, k + 1 < 35 →
       FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ btLocs) (words k))
@@ -300,7 +302,9 @@ private theorem next_of_view (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
 (`site_bti`), FEAT_LSE2 and little-endian data (`site_mem`), the 16-byte read returns `lo`, `hi`
 (`ldp_value_of_view`) and is ready (`ldp_readReady`). NormalLeaf moves from the cycle start to
 the read state by `normalLeaf_site`; the base register is the cycle start's (`site_view`). -/
-private theorem ldp_site {canon : InventoryWitnesses} {u : State} {c : Translate.Cfg}
+private theorem ldp_site [IsaWitness.ModelIface.Arch.S3Straddle.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts]
+    {canon : InventoryWitnesses} {u : State} {c : Translate.Cfg}
     {acc : AccessDescriptor} (F : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields) (lo hi : BitVec 64) (w : BitVec 32)
     (H : S3HypFullG canon inv u c acc) (hbt : u.regs.PSTATE.BTYPE = 0#2)
     (hv : LdpView (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 F.Rn u.regs + IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset F) lo hi u) :
@@ -338,7 +342,9 @@ private theorem ldp_site {canon : InventoryWitnesses} {u : State} {c : Translate
         (hn i hi)) hlow D
 
 /-- **The LDP sites at 1, 12, 15 from their view facts.** -/
-private theorem site_of_ldp (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) {canon : InventoryWitnesses}
+private theorem site_of_ldp [IsaWitness.ModelIface.Arch.S3Straddle.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts]
+    (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) {canon : InventoryWitnesses}
     {u : State} {c : Translate.Cfg} {acc : AccessDescriptor} (k : Nat)
     (hk : k = 1 ∨ k = 12 ∨ k = 15) (H : S3HypFullG canon inv u c acc)
     (hbt : u.regs.PSTATE.BTYPE = 0#2) (hv : LdpSite a0 a1 a2 a3 b0 b1 b2 b3 k u) :
@@ -355,7 +361,9 @@ bound by `x30_bound` from the entry premise `hx`, and what is left per index is:
 obligation `hav`, non-ERET words `hw`, the next word's VIEW `hNv` (its code bytes, its fetch walk
 backed, the same VA half: `next_of_view` derives `NextWordFacts`), the inventory inclusion
 `hinv`, the LDP sites from their view facts `hldpv`, and `X` kept `hX`. -/
-theorem card_stepSafeR (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64)
+theorem card_stepSafeR [IsaWitness.ModelIface.Arch.S3Straddle.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts]
+    (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64)
     (base : BitVec 64) (g0 : Rs) (hout : ¬ InLine base 35 g0.x30) (hx : g0.x30.toNat < 2 ^ 55)
     (hav : ∀ k : Nat, k + 1 < 35 →
       FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ btLocs) (words k))
@@ -405,7 +413,9 @@ The first word's facts come from the view: the fetch configuration in scope with
 (`hldp0`) and `BTYPE = 0` (D-LTBTYPE); its static word facts are `Words.word0_static`. The
 chip, OS, entry-run, scope, emulator, user-state, LS64 and inventory premises are
 `S3RebuildStart.start_of_entry`'s. -/
-theorem card_init (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64)
+theorem card_init [IsaWitness.ModelIface.Arch.S3Straddle.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts]
+    (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64)
     (s : State) (hpc : s.regs._PC = base)
     (chip : ChipPremises (seeReset s)) (os : OsMaintainedPremises (seeReset s))
     (run : EntryRun (seeReset s)) (hcs : CfgScope (seeReset s))
