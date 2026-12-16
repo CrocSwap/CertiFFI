@@ -524,7 +524,8 @@ def local_defs(defm):
 NAME_RE = re.compile(r"^[A-Za-z_][\w'.]*$")
 
 
-PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise", "runtime-premise")
+PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise", "runtime-premise",
+                 "firmware-premise")
 
 
 def read_claims(root):
@@ -537,6 +538,8 @@ def read_claims(root):
       kind deployment-premise: a premise about the deployment (Doug), constant as for model-premise;
       kind runtime-premise: a premise about the language runtime (Doug; S4.1), handled exactly as
         deployment-premise.
+      kind firmware-premise: a vendor/firmware-attested premise (Doug D2041; EL3 / secure-firmware
+        configuration the deployment cannot observe from EL1/EL0), handled exactly as deployment-premise.
     A constant other than `-` may head a hypothesis of a registered claim (C-claim rule (1)), so it
     must state exactly the premise, not a larger predicate containing it.
     Both hash-locked by G-lock. Returns (claims as (theorem, statement, premise ids), v1Deploy
