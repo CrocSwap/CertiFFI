@@ -15,7 +15,7 @@ rev = "d57de7bd1e4cca1c92094f5cb5b791da17f51a46"
 [[require]]
 name = "OSWitness"
 git = "/home/doug/fleet/repos/OSWitness"
-rev = "1b11740cdfb89ec09ccceff4754f7b7eee27286f"
+rev = "a9ef05990ff1728fcc320bd4da77c1a0153dd3bc"
 
 [[lean_lib]]
 name = "CertiFFI.Generic"
