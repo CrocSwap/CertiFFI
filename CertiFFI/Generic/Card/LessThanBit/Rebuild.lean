@@ -5,6 +5,8 @@ public import IsaWitness.Release.Export.S3RebuildMem
 public import IsaWitness.Release.Export.S3RebuildStart
 public import IsaWitness.Release.Export.SvebBtypeEnd
 public import IsaWitness.Release.Export.SvebCanon
+public import CertiFFI.Generic.Card.LessThanBit.Words
+public import IsaWitness.Release.Export.SvebNextCfg
 public import IsaWitness.Release.Export.SvebSiteMem
 
 /-!
@@ -77,7 +79,7 @@ theorem start_of_ready (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (s : Stat
     (h : Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 k (seeReset s)) :
     ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
       Start real inv s c acc (words k) sF := by
-  obtain ⟨c, acc, H, hcs, hWR, hRS, -, -, -, hRT, hK, hP, ⟨sF, hf⟩, -, -, -⟩ := h
+  obtain ⟨c, acc, H, hcs, hWR, hRS, -, -, -, hRT, hK, hP, ⟨sF, hf⟩, -, -, -, -⟩ := h
   rw [canon_eq_full I hI] at H
   exact ⟨c, acc, sF, ⟨H, hcs, hWR, hRS, hRT, hf, hK, hP⟩⟩
 
@@ -93,7 +95,11 @@ private theorem ready_of_start (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (
   have H := B.H
   rw [← canon_eq_full I hI] at H
   refine ⟨c, acc, H, B.hcs, B.hWR, B.hRS, ?_, B.H.ready.el0, hsite, B.hRT, B.hK, B.hP,
-    ⟨sF, hw ▸ B.hfetch⟩, hw ▸ fetchWord_of_code N.hcode, N.hal, hbn⟩
+    ⟨sF, hw ▸ B.hfetch⟩, hw ▸ fetchWord_of_code N.hcode, N.hal, hbn, fun c' hc' => by
+      obtain ⟨c0, a0, ha0, hin, hoa⟩ := N.hcfg
+      rw [hin.cfg] at hc'
+      cases hc'
+      exact hoa⟩
   intro w' sF' h
   rw [B.hfetch] at h
   cases h
@@ -122,7 +128,7 @@ private theorem rebuild_of_next (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
   intro k s t hk hpre hc
   have hI' := hPre k s hpre
   obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k s hI'.2
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hbn0⟩ := hI'.2
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hbn0, -⟩ := hI'.2
   have hbt : (seeReset t).regs.PSTATE.BTYPE = 0#2 :=
     (next_btype_s3 B (hav k hk) (hw k hk) hc).trans hbn0
   obtain ⟨e0, e1, e2, e3, hw', N⟩ := hN k s t hk hpre hc
@@ -269,21 +275,68 @@ variable (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
       some W → ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe)
 include hCL hS4 hP hClean hDraws
 
+/-- The next word's facts from its view: the code bytes at the next PC, its fetch walk backed, the
+PC in the same VA half; the configuration by `SvebM1b.hcfg_next`, the static word facts by
+`Words.words_static`, and the alignment from the body step. -/
+private theorem next_of_view (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
+    (hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
+    (hav : ∀ k : Nat, k + 1 < 35 →
+      FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ btLocs) (words k))
+    (k : Nat) (s t : State) (hk : k + 1 < 35) (hI' : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s)
+    (hc : UserCycle real inv s t) {e0 e1 e2 e3 : BitVec 8}
+    (hw : codeWord e0 e1 e2 e3 = words (k + 1))
+    (hrange : (seeReset t).regs._PC.getLsbD 55 = (seeReset s).regs._PC.getLsbD 55)
+    (hcode : IsaWitness.Release.Export.CodeFetchView.CodeAtPC (seeReset t) (seeReset t).regs._PC
+      e0 e1 e2 e3)
+    (hdesc : ∀ c, Translate.cfgAt (seeReset s) (seeReset s).regs._PC = some c →
+        ∀ a ∈ (Translate.translate c (Translate.memOf (seeReset t)) fetchAccess
+          (seeReset t).regs._PC).reads, ∀ i < 8,
+          ((seeReset t).mem.get? (a + i)).isSome ∧ Translate.isMMIO (a + i) = false) :
+    NextWordFacts inv (seeReset t) e0 e1 e2 e3 := by
+  obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k s hI'.2
+  have hIn : Translate.InScope (seeReset s) (seeReset s).regs._PC acc c := by
+    cases B.H.tr <;> assumption
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, hal0, -, hoaR⟩ := hI'.2
+  have hp := (bodyAll I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 k hk s t hI'
+    hc).1
+  obtain ⟨hcls, hl, hi, he, h3, hr⟩ := Words.words_static (k + 1) (by omega) hk
+  rw [← hw] at hcls hl hi he h3 hr
+  have hcfg := hcfg_next B (formAvoidsOkPL_append_left (hav k hk)) hc (hoaR c hIn.cfg) hrange
+    (hdesc c hIn.cfg)
+  obtain ⟨f, h1, h2⟩ := hcls
+  refine ⟨hcfg, ?_, hcode, ⟨f, h1, hinv f h2⟩, hl, hi, he, h3,
+    fun f0 g a b => hinv g (hr f0 g a b)⟩
+  have e1 : (seeReset t).regs._PC = t.regs._PC := rfl
+  have e2 : (seeReset s).regs._PC = s.regs._PC := rfl
+  rw [e2] at hal0
+  rw [e1, hp, BitVec.toNat_add]
+  have : (4#64).toNat = 4 := rfl
+  rw [this]
+  omega
+
 /-- **Step safety of the body from per-word inputs** (C-claim: the rebuild helpers above are
 private; this is their public composition). With an extra kept predicate `X` (the join's
 code/data image), the body's `hRebuild` is discharged by `rebuild_of_next` + `hS_of`, the RET
 bound by `x30_bound` from the entry premise `hx`, and what is left per index is: the avoid
-obligation `hav`, non-ERET words `hw`, the next word's facts `hN`, the LDP sites `hldp`, and
-`X` kept `hX`. -/
+obligation `hav`, non-ERET words `hw`, the next word's VIEW `hNv` (its code bytes, its fetch walk
+backed, the same VA half: `next_of_view` derives `NextWordFacts`), the inventory inclusion
+`hinv`, the LDP sites `hldp`, and `X` kept `hX`. -/
 theorem card_stepSafeR (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64)
     (base : BitVec 64) (g0 : Rs) (hout : ¬ InLine base 35 g0.x30) (hx : g0.x30.toNat < 2 ^ 55)
     (hav : ∀ k : Nat, k + 1 < 35 →
       FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ btLocs) (words k))
     (hw : ∀ k : Nat, k + 1 < 35 → (words k).extractLsb' 12 20 ≠ eretTop)
-    (hN : ∀ (k : Nat) (s t : State), k + 1 < 35 →
+    (hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
+    (hNv : ∀ (k : Nat) (s t : State), k + 1 < 35 →
       Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s → X s → UserCycle real inv s t →
-      ∃ e0 e1 e2 e3 : BitVec 8, codeWord e0 e1 e2 e3 = words (k + 1) ∧
-        NextWordFacts inv (seeReset t) e0 e1 e2 e3)
+      (seeReset t).regs._PC.getLsbD 55 = (seeReset s).regs._PC.getLsbD 55 ∧
+      (∃ e0 e1 e2 e3 : BitVec 8, codeWord e0 e1 e2 e3 = words (k + 1) ∧
+        IsaWitness.Release.Export.CodeFetchView.CodeAtPC (seeReset t) (seeReset t).regs._PC
+          e0 e1 e2 e3) ∧
+      (∀ c, Translate.cfgAt (seeReset s) (seeReset s).regs._PC = some c →
+        ∀ a ∈ (Translate.translate c (Translate.memOf (seeReset t)) fetchAccess
+          (seeReset t).regs._PC).reads, ∀ i < 8,
+          ((seeReset t).mem.get? (a + i)).isSome ∧ Translate.isMMIO (a + i) = false))
     (hldp : ∀ (k : Nat) (s t : State) (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
       (k + 1 = 1 ∨ k + 1 = 12 ∨ k + 1 = 15) → k + 1 < 35 →
       Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s → X s → UserCycle real inv s t →
@@ -299,7 +352,10 @@ theorem card_stepSafeR (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64
     (fun k s' t' hk hI' hx' hc =>
       ⟨rebuild_of_next I hI inv a0 a1 a2 a3 b0 b1 b2 b3 g0
         (fun k s => Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧ X s) (fun _ _ h => h.1) hav hw
-        (fun k s t hk h hc => hN k s t hk h.1 h.2 hc)
+        (fun k s t hk h hc =>
+          let ⟨hr, ⟨e0, e1, e2, e3, hw, hcode⟩, hd⟩ := hNv k s t hk h.1 h.2 hc
+          ⟨e0, e1, e2, e3, hw, next_of_view I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3
+            g0 hinv hav k s t hk h.1 hc hw hr hcode hd⟩)
         (hS_of inv a0 a1 a2 a3 b0 b1 b2 b3 g0
           (fun k s => Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧ X s) hS4
           (fun k s t c acc sF hl hk h hc B hb => hldp k s t c acc sF hl hk h.1 h.2 hc B hb)
