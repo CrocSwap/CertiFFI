@@ -6,14 +6,14 @@ public import CertiFFI.Generic.Card.LessThanBitJoin
 
 B1 (l6-prove): `card_v1T`'s `hRes` from its two halves.
 
-* `hUser` (P1, tworun): the resume target `s'` is at EL0, has `p`'s user registers and the card's
-  image `XView`.
+* `hUser` (P1, tworun `hRes_user`): the resume target `s'` is at EL0 with `p`'s PC, GPRs and
+  `BTYPE` (from the interrupt receipt and the resume law) and the card's image `XView`.
 * `hInvK` (sve-byte, `Rebuild`): the body invariant at word `k` carried from `p` to an EL0 state
   `s` with `p`'s PC, GPRs and `BTYPE`, its system half rebuilt from `CardEntryS s` (as `card_init`
   does at word 0, over `start_of_entry`) and its bytes from `XView s`.
-* `card_hRes`: they give `hRes`. EL0 states with equal user registers have equal PC, GPRs and
-  `BTYPE` (`el0_regs_of_userSide`), so `s'` continues the line at `p`'s word with `p`'s GPRs; its
-  host configuration is `CardEntryS.host`.
+* `card_hRes`: they give `hRes`: `s'` continues the line at `p`'s word with `p`'s GPRs; its host
+  configuration is `CardEntryS.host`. (`el0_regs_of_userSide`: EL0 states with equal user registers
+  have equal PC, GPRs and `BTYPE`.)
 -/
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
@@ -104,7 +104,8 @@ theorem card_hRes {vvar vdso : VA}
       (∀ va, InFc base g0.x0 g0.x1 va → F va) →
       (s'.regs.PSTATE.EL = 0#2 → CardEntryS base g0.x0 g0.x1 s' ∧
         ResidentX base g0.x0 g0.x1 s') →
-      s'.regs.PSTATE.EL = 0#2 ∧ (userSide s').regs = (userSide p).regs ∧
+      s'.regs.PSTATE.EL = 0#2 ∧ s'.regs._PC = p.regs._PC ∧ s'.regs.gpr = p.regs.gpr ∧
+        s'.regs.PSTATE.BTYPE = p.regs.PSTATE.BTYPE ∧
         XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 s')
     (hInvK : ∀ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : Nat), k < 35 →
       ∀ p s : State, Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k p →
@@ -124,12 +125,10 @@ theorem card_hRes {vvar vdso : VA}
       BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
         base g0 s' := by
   intro a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR
-  obtain ⟨hel', hregs, hX'⟩ := hUser a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR
+  obtain ⟨hel', hpc', hg', hbt', hX'⟩ :=
+    hUser a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR
   obtain ⟨hS', -⟩ := hR hel'
   obtain ⟨⟨j, hj, hpc, hInv, -⟩, -⟩ := hB
-  obtain ⟨c0, acc0, H, -⟩ := hInv.2
-  have hel : p.regs.PSTATE.EL = 0#2 := H.ready.el0
-  obtain ⟨hpc', hg', hbt'⟩ := el0_regs_of_userSide hel hel' hregs
   have hInv' := hInvK a0 a1 a2 a3 b0 b1 b2 b3 g0 j hj p s' hInv hpc hel' hpc' hg' hbt' hX' hS'
   exact ⟨⟨j, hj, hpc'.trans hpc, hInv', hX'⟩, hS'.host⟩
 
