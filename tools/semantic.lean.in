@@ -325,6 +325,24 @@ def phasecDerivedThm (S : NameSet) (n : Name) : Bool :=
        (s.startsWith "eq_" && (s.drop 3).all Char.isDigit && s.length > 3))
   | _ => false
 
+/-- burn-3 LOW: an equation-shaped name (`eq_N`, `eq_def`, `eq_unfold`) counts as derived only if
+Lean's equation generator gives exactly that name for its parent (`getEqnsFor?`,
+`getUnfoldEqnFor?`, `getConstUnfoldEqnFor?`; for imported declarations these return the stored
+names), so a package theorem that is merely NAMED like an equation lemma is not exempt. The other
+derived suffixes are structural (constructor/structure auxiliaries) and keep the name check. -/
+def phasecDerivedThmM (S : NameSet) (n : Name) : MetaM Bool := do
+  unless phasecDerivedThm S n do return false
+  match n with
+  | .str p s =>
+    if s == "eq_def" then
+      return (← try getUnfoldEqnFor? p (nonRec := true) catch _ => pure none) == some n
+    else if s == "eq_unfold" then
+      return (← try getConstUnfoldEqnFor? p catch _ => pure none) == some n
+    else if s.startsWith "eq_" then
+      return ((← try getEqnsFor? p catch _ => pure none).getD #[]).contains n
+    else return true
+  | _ => return false
+
 partial def phasecVocab (env : Environment) (D : Array Name) (inPkg : Name → Bool)
     (insts : Array (Name × Name × Array Name)) (depth : Nat) : NameSet := Id.run do
   -- `depth` levels of bodies (gates.py CARD_VOCAB_DEPTH, locked; burn-3 condition 4: a name a
@@ -430,13 +448,13 @@ syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" 
       for u in uset.toList do
         let isThm := match env.find? u with | some (.thmInfo _) => true | _ => false
         if phasecIsaPkg env u then
-          if !VO.contains u && !phasecDerivedThm VO u then
+          if !VO.contains u && !(← phasecDerivedThmM VO u) then
             logInfo m!"SEM C-card BAD {c} ({m}): uses IsaWitness constant {u} ({phasecModOf env u}), outside the card vocabulary"
-          else if isThm && !Dset.contains u && !phasecFieldOf env VO u && !phasecDerivedThm VO u then
+          else if isThm && !Dset.contains u && !phasecFieldOf env VO u && !(← phasecDerivedThmM VO u) then
             logInfo m!"SEM C-card BAD {c} ({m}): cites IsaWitness theorem {u} ({phasecModOf env u}), not exported by the card"
         else if phasecOswPkg env u then
-          if !O.contains u && !phasecDerivedThm O u then
+          if !O.contains u && !(← phasecDerivedThmM O u) then
             logInfo m!"SEM C-card BAD {c} ({m}): uses OSWitness constant {u} ({phasecModOf env u}), outside the OSWitness interface vocabulary"
-          else if isThm && !DOset.contains u && !phasecFieldOf env O u && !phasecDerivedThm O u then
+          else if isThm && !DOset.contains u && !phasecFieldOf env O u && !(← phasecDerivedThmM O u) then
             logInfo m!"SEM C-card BAD {c} ({m}): cites OSWitness theorem {u} ({phasecModOf env u}), not in the OSWitness interface"
   logInfo m!"SEM CARD DONE {n0}"
