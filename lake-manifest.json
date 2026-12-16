@@ -15,6 +15,18 @@
    "configFile": "lakefile.toml"
   },
   {
+   "url": "/home/doug/fleet/repos/OSWitness",
+   "type": "git",
+   "subDir": null,
+   "scope": "",
+   "rev": "3a05502fac49565db6fba794f0290fe1e4c7849a",
+   "name": "OSWitness",
+   "manifestFile": "lake-manifest.json",
+   "inputRev": "3a05502fac49565db6fba794f0290fe1e4c7849a",
+   "inherited": false,
+   "configFile": "lakefile.toml"
+  },
+  {
    "type": "path",
    "scope": "",
    "name": "IsaWitnessModel",
