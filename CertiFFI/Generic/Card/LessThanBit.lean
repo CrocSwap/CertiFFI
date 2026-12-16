@@ -231,7 +231,7 @@ theorem card_quiet (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (s :
   card I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 base s hpc hout h0
     hRebuild (fun s => QuietPend s.regs) hq0 hkeep
     (Progress.progress I hI inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr) base s.regs.gpr[30]
-      (Final a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr)) hS4 hpure hout)
+      (Final a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr)) hS4 hout)
 
 
 
