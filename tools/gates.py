@@ -369,6 +369,7 @@ def semantic(root, mods):
         return _SEM[key]
     body += f"\n#phasec_card {CARD_VOCAB_DEPTH} [{', '.join(cardm)}] [{', '.join(oswm)}] [{', '.join(defm)}]\n"
     body += f"\n#phasec_nocite [{', '.join(nocite)}] [{', '.join(c for c, _, _ in claims)}]\n"
+    body += f"\n#phasec_premise_proved [{q(heads)}]\n"
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
     with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
         gen = os.path.join(td, "PhasecSemantic.lean")
@@ -391,6 +392,8 @@ def semantic(root, mods):
         err = "C-card check did not complete"
     if err is None and not any("SEM NOCITE DONE" in l for l in out):
         err = "C-card no-cite check did not complete"
+    if err is None and not any("SEM PROVED DONE" in l for l in out):
+        err = "C-claim proved-premise check did not complete"
     if err is None:
         for thm, _, _ in claims:
             if not any(f"SEM CLAIM DONE {thm} " in l for l in out):
@@ -484,7 +487,7 @@ def local_defs(defm):
 NAME_RE = re.compile(r"^[A-Za-z_][\w'.]*$")
 
 
-PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise")
+PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise", "runtime-premise")
 
 
 def read_claims(root):
@@ -494,7 +497,9 @@ def read_claims(root):
     tools/premises.tsv: id, kind, constant, statement, owner, evidence, verdict.
       kind v1deploy-param: id is a v1Deploy PROPOSITION parameter name, constant OSWitness.Deploy.v1Deploy;
       kind model-premise:  a premise about the model (Doug), constant its Lean statement or `-`;
-      kind deployment-premise: a premise about the deployment (Doug), constant as for model-premise.
+      kind deployment-premise: a premise about the deployment (Doug), constant as for model-premise;
+      kind runtime-premise: a premise about the language runtime (Doug; S4.1), handled exactly as
+        deployment-premise.
     A constant other than `-` may head a hypothesis of a registered claim (C-claim rule (1)), so it
     must state exactly the premise, not a larger predicate containing it.
     Both hash-locked by G-lock. Returns (claims as (theorem, statement, premise ids), v1Deploy
@@ -527,7 +532,9 @@ def c_claim(root, mods):
     PROPOSITION parameters with a premises.tsv row, and proof-free data; its conclusion's head is
     the registered statement, defined in CertiFFI.Generic.Card or OSWitness; its closure outside the
     Lean toolchain has no opaque, unsafe, @[extern] or @[implemented_by] constant
-    (tools/semantic.lean.in)."""
+    (tools/semantic.lean.in). S4.2 (burn-3, runtime-premises §Swap): a premises.tsv constant that a
+    theorem anywhere in the environment proves exactly (type `P`, or `∀ xs, P xs` for a parametric
+    `P`) while its row remains is BAD: the row misreports the trust (delete it)."""
     return sem_bad(root, mods, "C-claim")
 
 

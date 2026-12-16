@@ -536,3 +536,38 @@ syntax (name := phasecNoCite) "#phasec_nocite " "[" ident,* "]" "[" ident,* "]" 
         if ← phasecDerivedThmM S d then continue
         logInfo m!"SEM C-card BAD {n}: cites theorem {d} of no-cite (defs) module {dm}"
   logInfo m!"SEM NOCITE DONE {n0}"
+
+
+/-! ## Proved premises (S4.2; burn-3, docs/runtime-premises.md §Swap)
+
+`#phasec_premise_proved ["Const=ID", ...]`: the premises.tsv rows with a constant. A theorem of any
+imported module whose type is exactly `Const` (closed) or `∀ x₁ … xₙ, Const x₁ … xₙ` (parametric, in
+order) proves the premise; its row must then be deleted, so its presence is BAD (C-claim). Only an
+exact statement counts: a conjunction containing it, or an instance, does not. -/
+syntax (name := phasecPremProved) "#phasec_premise_proved " "[" str,* "]" : command
+
+/-- `t` is `∀ x₁ … xₙ, P x₁ … xₙ` (n ≥ 0, the arguments the bound variables in order) -/
+partial def phasecProvesExactly (P : Name) (t : Expr) (n : Nat := 0) : Bool :=
+  match t.consumeMData with
+  | .forallE _ _ b _ => phasecProvesExactly P b (n + 1)
+  | e =>
+    let args := e.getAppArgs
+    e.getAppFn.isConstOf P && args.size == n &&
+      (List.range n).all fun i => args[i]! == .bvar (n - 1 - i)
+
+@[command_elab phasecPremProved] def phasecPremProvedElab : CommandElab := fun stx => liftTermElabM do
+  let env ← getEnv
+  let rows : Array (Name × String) := stx[2].getSepArgs.filterMap fun s =>
+    match (s.isStrLit?.getD "").splitOn "=" with
+    | [c, i] => some (c.toName, i)
+    | _ => none
+  let mut n : Nat := 0
+  for i in [0:env.header.moduleNames.size] do
+    let md := env.header.moduleData[i]!
+    for ci in md.constants do
+      if let .thmInfo _ := ci then
+        n := n + 1
+        for (P, pid) in rows do
+          if phasecProvesExactly P ci.type then
+            logInfo m!"SEM C-claim BAD premise {pid}: constant {P} is proved by {ci.name} ({env.header.moduleNames[i]!}) while its tools/premises.tsv row remains (delete the row)"
+  logInfo m!"SEM PROVED DONE {n}"

@@ -378,6 +378,9 @@ def NotShape (_ : OSWitness.Deploy.DeploymentConstraints) : Prop := True
 def PShape (_ : OSWitness.Deploy.DeploymentConstraints) (P : Prop) : Prop := P → True
 def ModelOk : Prop := True
 def ModelBad : Prop := True
+def RtOk : Prop := True
+def Proved : Prop := True
+def PProved (_ : Nat) : Prop := True
 opaque hidden : Nat
 def usesHidden : Nat := hidden
 end
@@ -398,7 +401,11 @@ end
           f"theorem modelBad {H} (m : ModelBad) : Shape {V} := trivial\n"
           f"theorem propArg {H} : PShape {V} (1 = 2 → False) := fun _ => trivial\n"
           f"theorem premMissing {H} (h1 : ExecSingleThread {V}) (h2 : Trust {V}) : Shape {V} := trivial\n"
-          f"theorem premExtra {H} : Shape {V} := trivial\nend\n")
+          f"theorem premExtra {H} : Shape {V} := trivial\n"
+          f"theorem rtOk {H} (m : RtOk) : Shape {V} := trivial\n"
+          "theorem provedIt : Proved := trivial\n"
+          "theorem pprovedIt : ∀ n, PProved n := fun _ => trivial\n"
+          "theorem notExact : ModelOk ∧ True := ⟨trivial, trivial⟩\nend\n")
     names = ["extraHyp", "noRow", "wrongShape", "smuggle", "inst", "opaq", "modelBad"]
     write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\n"
           + "good\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\n"
@@ -406,11 +413,15 @@ end
           + "".join(f"{n}\tShape\tS\tchip,agree\ttest\n" for n in names)
           + "propArg\tPShape\tS\tchip,agree\ttest\n"
           + "premMissing\tShape\tS\tchip,agree,ExecSingleThread\ttest\n"
-          + "premExtra\tShape\tS\tchip,agree,M-TEST\ttest\n")
+          + "premExtra\tShape\tS\tchip,agree,M-TEST\ttest\n"
+          + "rtOk\tShape\tS\tchip,agree,R-RT\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
           "agree\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
-          "M-TEST\tmodel-premise\tModelOk\ts\tDoug\tdoc\tpending\n")
+          "M-TEST\tmodel-premise\tModelOk\ts\tDoug\tdoc\tpending\n"
+          "R-RT\truntime-premise\tRtOk\ts\tDoug\tdoc\tpending\n"
+          "M-PROVED\tmodel-premise\tProved\ts\tDoug\tdoc\tpending\n"
+          "D-PPROVED\tdeployment-premise\tPProved\ts\tDoug\tdoc\tpending\n")
     if build(d):
         expect_fail("claim", d, "C-claim", ["extraHyp: hypothesis h : 1 = 2", "noRow: hypothesis mt", "wrongShape: statement head NotShape",
                                             "smuggle: hypothesis u", "inst: hypothesis", "opaq: closure has opaque hidden",
@@ -418,10 +429,14 @@ end
                                             "propArg: statement argument 1 = 2 → False is a proposition",
                                             "modelBad: hypothesis m : ModelBad",
                                             "premMissing: premise Trust is used but not listed",
-                                            "premExtra: claims.tsv lists premise M-TEST, which no hypothesis uses"])
+                                            "premExtra: claims.tsv lists premise M-TEST, which no hypothesis uses",
+                                            "premise M-PROVED: constant Proved is proved by provedIt",
+                                            "premise D-PPROVED: constant PProved is proved by pprovedIt"])
         rc, out = gates(d, "C-claim")
-        if "BAD good" in out or "  good:" in out or "  modelOk:" in out:
-            FAILS.append(f"claim/C-claim: the good claim was refused:\n{out}")
+        if "BAD good" in out or "  good:" in out or "  modelOk:" in out or "  rtOk:" in out:
+            FAILS.append(f"claim/C-claim: the good claim (or the runtime-premise claim rtOk) was refused:\n{out}")
+        if "premise M-TEST:" in out or "premise R-RT:" in out:
+            FAILS.append(f"claim/C-claim: a premise without an exact proof was reported proved:\n{out}")
 
 # 4. C-time, G-lock, C-srcpin, C-flow (no build)
 if scenario("misc"):
