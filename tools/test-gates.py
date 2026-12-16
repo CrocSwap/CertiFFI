@@ -5,26 +5,47 @@ sources into a scratch directory under <root>/.lake/probe/tests (the packages ar
 copied or hard-linked), seeds violations, builds when the check is semantic, and asserts that the
 named check FAILS with each expected message (and that the unseeded tree passes).
 Usage: python3 tools/test-gates.py [--root DIR] [--only NAME]. Exit 0 iff every assertion holds.
+Deletion safety (boss 15:01Z): each scenario process makes its own scratch dir with tempfile.mkdtemp
+under <root>/.lake/probe, writes a marker in it, and removes only that dir and paths inside it while
+the marker is present; --root must be a CertiFFI worktree (tools/gates.py and lakefile.toml present).
 Speed (boss rule 8, 12:24Z; nothing a gate enforces or a plant asserts changes): a scenario copy is
 seeded with the worktree's own CertiFFI build (a plain copy of .lake/build, never hard links), so
 Lake rebuilds only planted modules; gates.py runs once per distinct scenario tree state (all gates,
 one semantic pass) and each assertion reads its own check's section of that run; without --only the
 scenarios run as child processes, PAR at a time."""
-import argparse, hashlib, os, re, shutil, subprocess, sys, time
+import argparse, hashlib, os, re, shutil, subprocess, sys, tempfile, time
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--root", default=".")
 ap.add_argument("--only")
 A = ap.parse_args()
-ROOT = os.path.abspath(A.root)
-BASE = os.path.join(ROOT, ".lake", "probe", "tests")
+ROOT = os.path.realpath(A.root)
+if not (os.path.isfile(os.path.join(ROOT, "tools", "gates.py")) and os.path.isfile(os.path.join(ROOT, "lakefile.toml"))):
+    sys.exit(f"test-gates: {ROOT} is not a CertiFFI worktree (no tools/gates.py + lakefile.toml); refusing")
+BASE = MARK = None
+if A.only:   # a scenario process: its own fresh scratch dir; the parent creates and removes nothing
+    os.makedirs(os.path.join(ROOT, ".lake", "probe"), exist_ok=True)
+    BASE = os.path.realpath(tempfile.mkdtemp(prefix=f"tests-{A.only}-", dir=os.path.join(ROOT, ".lake", "probe")))
+    MARK = os.path.join(BASE, ".test-gates-owned")
+    open(MARK, "w").write(f"{os.getpid()}\n")
+
+
+def own_rmtree(path):
+    """Remove path only if it is BASE or inside it and BASE still carries this process's marker."""
+    real = os.path.realpath(path)
+    if BASE is None or not (real == BASE or real.startswith(BASE + os.sep)):
+        sys.exit(f"test-gates: refusing to remove {path}: not inside this run's scratch dir {BASE}")
+    if not os.path.isfile(MARK):
+        sys.exit(f"test-gates: refusing to remove {path}: marker {MARK} missing")
+    if os.path.lexists(real):
+        shutil.rmtree(real)
 LAKE = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
 FAILS = []
 
 
 def copy(name):
     d = os.path.join(BASE, name)
-    shutil.rmtree(d, ignore_errors=True)
+    own_rmtree(d)
     os.makedirs(os.path.join(d, ".lake"))
     for x in ("CertiFFI", "tools"):
         shutil.copytree(os.path.join(ROOT, x), os.path.join(d, x))
@@ -460,9 +481,7 @@ if scenario("misc"):
     write(d, "CertiFFI/Programs/S/Spec/flow-check.py", "import sys\nprint('flow-check: FAIL test')\nsys.exit(1)\n")
     expect_fail("misc", d, "C-flow", ["flow-check: FAIL test"])
 
-for x in os.listdir(BASE) if os.path.isdir(BASE) else []:   # this child's copies only
-    if x == A.only or x.startswith(A.only + "-"):
-        shutil.rmtree(os.path.join(BASE, x), ignore_errors=True)
+own_rmtree(BASE)   # this process's scratch dir only
 for f in FAILS:
     print("FAILED " + f)
 print(f"test-gates: {'OK' if not FAILS else str(len(FAILS)) + ' failures'}")
