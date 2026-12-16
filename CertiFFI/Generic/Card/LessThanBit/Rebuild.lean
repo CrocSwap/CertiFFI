@@ -330,6 +330,10 @@ private theorem obj_lo55 {p : BitVec 64} (hp : p.toNat + 40 ≤ 2 ^ 55) {i : Nat
   apply lo55_of
   simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.reducePow, e8] at hp ⊢; omega
 
+/-- Each word is the `codeWord` of its four `cb` bytes. -/
+private theorem codeWord_cb : ∀ j, j < 35 → codeWord (cb j 0) (cb j 1) (cb j 2) (cb j 3) = words j := by
+  decide +kernel
+
 section Close
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
@@ -504,7 +508,7 @@ theorem card_stepSafeR (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64
         (fun k s => Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧ X s)
         (Final a0 a1 a2 a3 b0 b1 b2 b3 g0)) (InLine base 35) (lineRank base 35) g0.x30 :=
   card_stepSafeX I hI inv hCL hS4 hP hClean hDraws X a0 a1 a2 a3 b0 b1 b2 b3 base g0 hout
-    (fun k s' t' hk hI' hx' hc =>
+    (fun k s' t' hk _ hI' hx' hc =>
       ⟨rebuild_of_next I hI inv a0 a1 a2 a3 b0 b1 b2 b3 g0
         (fun k s => Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧ X s) (fun _ _ h => h.1) hav hw
         (fun k s t hk h hc =>
@@ -1197,18 +1201,17 @@ the view `XView` keeps every low-half EL0 byte read: the fetch prefix sets descr
 (`ReadDescDisjoint` from `XView`), register words and RET write no memory, the LDP words' planned
 reads update flags only (`SvebCycleFrame`); the configuration is kept by `S3Rebuild.next_agree`
 under `hav`. The LDP read frame is low-half only (`PlannedReadPost`). -/
-theorem body_read_frame (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
-    (hav : ∀ k : Nat, k < 35 →
-      FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid (words k)) :
+theorem body_read_frame (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) :
     ∀ (k : Nat) (s t : State), k < 35 →
+      FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid (words k) →
       Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s →
       XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3 s → UserCycle real inv s t →
       ∀ x : BitVec 64, x.getLsbD 55 = false →
         Translate.el0ReadByte? t x = Translate.el0ReadByte? s x := by
-  intro k s t hk hI' hX hc x hx
+  intro k s t hk havk hI' hX hc x hx
   obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k s hI'.2
   have hcfg := IsaWitness.Release.Export.SvebM1b.cfg_of_seeAgree
-    (IsaWitness.Release.Export.S3Rebuild.next_agree B (hav k hk) hc)
+    (IsaWitness.Release.Export.S3Rebuild.next_agree B havk hc)
   have sep := hX.2.1
   rw [← IsaWitness.Release.Export.SvebM1b.el0_seeReset s x]
   exact match k, hk, hI' with
@@ -1253,19 +1256,18 @@ theorem body_read_frame (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : R
 `XView`. Bytes: `body_read_frame` (all view bytes are below bit 55). Read/descriptor separation,
 Normal leaves, fetch backing and fetchability: the two flag-only hops of the cycle
 (`SvebCycleTaken.cycle_taken`) with the configuration kept. -/
-theorem body_xview (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
-    (hav : ∀ k : Nat, k < 35 →
-      FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid (words k)) :
+private theorem body_xview (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) :
     ∀ (k : Nat) (s t : State), k < 35 →
+      FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid (words k) →
       Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s →
       XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3 s → UserCycle real inv s t →
       XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3 t := by
-  intro k s t hk hI' hX hc
+  intro k s t hk havk hI' hX hc
   have hR := body_read_frame I hI inv hCL hS4 hP hClean hDraws base pa pb a0 a1 a2 a3 b0 b1 b2 b3
-    g0 hav k s t hk hI' hX hc
+    g0 k s t hk havk hI' hX hc
   obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k s hI'.2
   obtain ⟨sX, t1, c1, t2, c2⟩ :=
-    IsaWitness.Release.Export.SvebCycleTaken.cycle_taken B (hav k hk) hc
+    IsaWitness.Release.Export.SvebCycleTaken.cycle_taken B havk hc
   have c2' : ∀ va, Translate.cfgAt (seeReset t) va = Translate.cfgAt sX va := fun va => (c2 va).trans (c1 va).symm
   have rd : ∀ x : BitVec 64, x.getLsbD 55 = false →
       Translate.el0ReadByte? (seeReset t) x = Translate.el0ReadByte? (seeReset s) x := by
@@ -1299,6 +1301,96 @@ theorem body_xview (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
       IsaWitness.Release.Export.SvebCycleTaken.reads_of_taken t1 hcs] at ha'
     obtain ⟨h1, h2⟩ := hF j hj c' hcs a' ha' i hi
     exact ⟨t2.2.2.2 _ (t1.2.2.2 _ h1), h2⟩
+
+/-- **The next word's view facts** (`card_stepSafeR`'s `hNv`) from the line's PC fact and the
+view: the next PC is `base + 4 (k+1)` (`bodyAll`, `pc_next`), in the low half like the current
+one (the base bound), with the code bytes of `XView` at the next state (`body_xview`) and its
+fetch walk backed (`FetchBacked` at the next state, the configuration kept by `cycle_taken` and
+the same VA half, `cfgAt_sameVARange`). -/
+private theorem body_next (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
+    (k : Nat) (s t : State) (hk : k + 1 < 35)
+    (havk : FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid (words k))
+    (hI' : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s)
+    (hXs : XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3 s)
+    (hpc : s.regs._PC = base + BitVec.ofNat 64 (4 * k)) (hc : UserCycle real inv s t) :
+    (seeReset t).regs._PC.getLsbD 55 = (seeReset s).regs._PC.getLsbD 55 ∧
+      (∃ e0 e1 e2 e3 : BitVec 8, codeWord e0 e1 e2 e3 = words (k + 1) ∧
+        IsaWitness.Release.Export.CodeFetchView.CodeAtPC (seeReset t) (seeReset t).regs._PC
+          e0 e1 e2 e3) ∧
+      (∀ c, Translate.cfgAt (seeReset s) (seeReset s).regs._PC = some c →
+        ∀ a ∈ (Translate.translate c (Translate.memOf (seeReset t)) fetchAccess
+          (seeReset t).regs._PC).reads, ∀ i < 8,
+          ((seeReset t).mem.get? (a + i)).isSome ∧ Translate.isMMIO (a + i) = false) := by
+  have hXt := body_xview I hI inv hCL hS4 hP hClean hDraws base pa pb a0 a1 a2 a3 b0 b1 b2 b3 g0
+    k s t (by omega) havk hI' hXs hc
+  have hp := (bodyAll I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 k hk s t hI'
+    hc).1
+  have hpt : (seeReset t).regs._PC = base + BitVec.ofNat 64 (4 * (k + 1)) := by
+    show t.regs._PC = _
+    rw [hp]; exact pc_next base _ k hpc
+  have hps : (seeReset s).regs._PC = base + BitVec.ofNat 64 (4 * k) := hpc
+  have hbase := hXs.2.2.2.2.2.2.2
+  have l1 := (code_lo55 hbase hk).1
+  have l0 := (code_lo55 hbase (by omega : k < 35)).1
+  have hr : (seeReset t).regs._PC.getLsbD 55 = (seeReset s).regs._PC.getLsbD 55 := by
+    rw [hpt, hps, l1, l0]
+  obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k s hI'.2
+  obtain ⟨_, _, _, _, c2⟩ := IsaWitness.Release.Export.SvebCycleTaken.cycle_taken B havk hc
+  refine ⟨hr, ⟨cb (k + 1) 0, cb (k + 1) 1, cb (k + 1) 2, cb (k + 1) 3, codeWord_cb (k + 1) hk,
+    by rw [hpt]; exact hXt.1 (k + 1) hk⟩, ?_⟩
+  intro c' hc' a ha i hi
+  have hct : Translate.cfgAt (seeReset t) (seeReset t).regs._PC = some c' := by
+    rw [c2, IsaWitness.Std.UserView.cfgAt_sameVARange (seeReset s) _ (seeReset s).regs._PC hr]
+    exact hc'
+  rw [hpt] at hct ha
+  exact hXt.2.2.2.2.2.2.1 (k + 1) hk c' hct a ha i hi
+
+/-- **Step safety over the view, with no view hypotheses** (lessThanBit V3): `card_stepSafeX` at
+`X := XView base x0 x1 …`, the line's PC fact carried in the rebuild's precondition. The next
+word's view facts (`body_next`), the LDP sites (`ldp_of_xview`) and `XView` kept (`body_xview`)
+are proved in the card; what remains is the per-word avoid obligation `hav`, the non-ERET words
+`hw`, the inventory inclusion `hinv`, and the return address off the line and below bit 55. -/
+theorem card_stepSafeW (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0 : Rs)
+    (hout : ¬ InLine base 35 g0.x30) (hx : g0.x30.toNat < 2 ^ 55)
+    (hav : ∀ k : Nat, k + 1 < 35 →
+      FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ btLocs) (words k))
+    (hw : ∀ k : Nat, k + 1 < 35 → (words k).extractLsb' 12 20 ≠ eretTop)
+    (hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome) :
+    StepSafeG (UserCycle real inv)
+      (LineI base 35 g0.x30
+        (fun k s => Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧
+          XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 s)
+        (Final a0 a1 a2 a3 b0 b1 b2 b3 g0)) (InLine base 35) (lineRank base 35) g0.x30 :=
+  card_stepSafeX I hI inv hCL hS4 hP hClean hDraws
+    (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3 base g0 hout
+    (fun k s' t' hk hpc hI' hx' hc =>
+      ⟨rebuild_of_next I hI inv a0 a1 a2 a3 b0 b1 b2 b3 g0
+        (fun k s => Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧
+          XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 s ∧
+          s.regs._PC = base + BitVec.ofNat 64 (4 * k)) (fun _ _ h => h.1) hav hw
+        (fun k s t hk h hc =>
+          let ⟨hr, ⟨e0, e1, e2, e3, hw, hcode⟩, hd⟩ := body_next I hI inv hCL hS4 hP hClean hDraws
+            base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 g0 k s t hk
+            (formAvoidsOkPL_append_left (hav k hk)) h.1 h.2.1 h.2.2 hc
+          ⟨e0, e1, e2, e3, hw, next_of_view I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3
+            g0 hinv hav k s t hk h.1 hc hw hr hcode hd⟩)
+        (hS_of inv a0 a1 a2 a3 b0 b1 b2 b3 g0
+          (fun k s => Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧
+            XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 s ∧
+            s.regs._PC = base + BitVec.ofNat 64 (4 * k)) hS4
+          (fun k s t c acc sF hl hk h hc B hb => site_of_ldp I hI inv hCL hS4 hP hClean hDraws
+            a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) hl B.H hb
+            (ldp_of_xview base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 g0 t (k + 1)
+              (body_xview I hI inv hCL hS4 hP hClean hDraws base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3
+                g0 k s t (by omega) (formAvoidsOkPL_append_left (hav k hk)) h.1 h.2.1 hc)
+              (bodyAll I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 k hk s t h.1
+                hc).2
+              (by omega) rfl rfl))
+          (fun s t _ _ _ h hc _ => x30_bound I hI inv hCL hS4 hP hClean hDraws
+            a0 a1 a2 a3 b0 b1 b2 b3 g0 hx s t h.1 hc))
+        k s' t' hk ⟨hI', hx', hpc⟩ hc,
+       body_xview I hI inv hCL hS4 hP hClean hDraws base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 g0
+         k s' t' (by omega) (formAvoidsOkPL_append_left (hav k hk)) hI' hx' hc⟩)
 
 end Close
 
