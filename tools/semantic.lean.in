@@ -170,7 +170,7 @@ partial def phasecV1Args (e : Expr) : Array (FVarId × Nat) :=
     | .mdata _ b | .proj _ _ b => phasecV1Args b
     | _ => #[]
 
-syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" "[" str,* "]" "[" str,* "]" : command
+syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" "[" str,* "]" "[" str,* "]" str : command
 
 @[command_elab phasecClaim] def phasecClaimElab : CommandElab := fun stx => liftTermElabM do
   let env ← getEnv
@@ -186,13 +186,34 @@ syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" "[" str,
   let modelHeads := headIds.map (·.1)
   let declared : List String := (stx[10].getSepArgs.map fun s => s.isStrLit?.getD "").toList
   let tag := m!"SEM C-claim BAD {t}"
+  -- status (Doug D2049): OPEN = `t` is the claim stub, a Prop definition whose value is the statement
+  let isOpen := stx[12].isStrLit? == some "OPEN"
   let some ci := env.find? t | logInfo m!"{tag}: not found"; return
-  unless ci matches .thmInfo _ do logInfo m!"{tag}: not a theorem"; return
+  let target? : Option Expr :=
+    if isOpen then
+      match ci with
+      | .defnInfo di => if di.type.isProp then some di.value else none
+      | _ => none
+    else
+      match ci with
+      | .thmInfo ti =>
+        -- a proof stated as a stub (`theorem t : Stub`) is checked through the stub's value
+        match ti.type with
+        | .const c us =>
+          match env.find? c with
+          | some (.defnInfo di) =>
+            some (if di.type.isProp then di.value.instantiateLevelParams di.levelParams us else ti.type)
+          | _ => some ti.type
+        | _ => some ti.type
+      | _ => none
+  let some target := target? |
+    logInfo (if isOpen then m!"{tag}: OPEN row is not a Prop definition" else m!"{tag}: not a theorem")
+    logInfo m!"SEM CLAIM DONE {t} 0"; return
   let trusted : List Name := [`OSWitness.Deploy.Trust, `OSWitness.Deploy.ExecSingleThread,
     `OSWitness.Deploy.DeploymentConstraints.Executes]
   let propPos ← phasecPropParams
   let names ← phasecParamNames
-  forallTelescope ci.type fun xs concl => do
+  forallTelescope target fun xs concl => do
     let mut used : List String := []
     -- v1Deploy applications in the statement: (fvar, parameter index)
     let mut passed : Std.HashMap FVarId Nat := {}

@@ -356,7 +356,8 @@ def semantic(root, mods):
         _SEM[key] = ([], f"cannot read the claim registry: {e}")
         return _SEM[key]
     q = lambda xs: ", ".join('"' + x + '"' for x in xs)
-    body += "".join(f"\n#phasec_claim {thm} {shape} [{q(premises)}] [{q(heads)}] [{q(pl)}]\n"
+    status = claim_status(root)
+    body += "".join(f"\n#phasec_claim {thm} {shape} [{q(premises)}] [{q(heads)}] [{q(pl)}] \"{status[thm]}\"\n"
                     for thm, shape, pl in claims)
     try:   # statement theorems (burn-3 MED-1): listed, never inferred from a name
         stmts = [r[0] for r in read_tsv(os.path.join(root, "tools", "card-statements.tsv"), 2)]
@@ -366,7 +367,8 @@ def semantic(root, mods):
         _SEM[key] = ([], f"cannot read tools/card-statements.tsv: {e}")
         return _SEM[key]
     body += "\n#phasec_claim_cover [" + ", ".join(c for c, _, _ in claims) + "] [" + \
-        ", ".join(sorted({s for _, s, _ in claims})) + "] [" + ", ".join(stmts) + "]\n"
+        ", ".join(sorted({s for _, s, _ in claims} | {c for c, _, _ in claims if status[c] == "OPEN"})) + \
+        "] [" + ", ".join(stmts) + "]\n"
     try:
         cardm, defm = read_card_interface(root)
         defm, nocite = local_defs(defm)
@@ -524,13 +526,16 @@ def local_defs(defm):
 NAME_RE = re.compile(r"^[A-Za-z_][\w'.]*$")
 
 
+CLAIM_STATUS = ("PROVED", "OPEN")   # Doug D2049 (claim stub lands first)
 PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise", "runtime-premise")
 
 
 def read_claims(root):
     """tools/claims.tsv: theorem, statement (the head constant of its conclusion), program, premises
     (comma list: exactly the premises its hypotheses use: Trust, ExecSingleThread, Executes and
-    premises.tsv ids; `-` for none), note.
+    premises.tsv ids; `-` for none), note, status (Doug D2049 claim-first): PROVED (the theorem
+    column names a theorem) or OPEN (it names the claim stub: a Prop definition whose value is the
+    concrete statement; C-claim checks that statement as it checks a theorem's type).
     tools/premises.tsv: id, kind, constant, statement, owner, evidence, verdict.
       kind v1deploy-param: id is a v1Deploy PROPOSITION parameter name, constant OSWitness.Deploy.v1Deploy;
       kind model-premise:  a premise about the model (Doug), constant its Lean statement or `-`;
@@ -541,9 +546,11 @@ def read_claims(root):
     must state exactly the premise, not a larger predicate containing it.
     Both hash-locked by G-lock. Returns (claims as (theorem, statement, premise ids), v1Deploy
     parameter names, ["Constant=id", ...] for model/deployment premises)."""
-    claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), 5)
+    claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), 6)
     prem = read_tsv(os.path.join(root, "tools", "premises.tsv"), 7)
-    for thm, shape, _, pl, _ in claims:
+    for thm, shape, _, pl, _, st in claims:
+        if st not in CLAIM_STATUS:
+            raise ValueError(f"claims.tsv: {thm}: status {st!r} not in {CLAIM_STATUS}")
         if any(not re.fullmatch(r"[A-Za-z0-9_.-]+", x) for x in pl.split(",")):
             raise ValueError(f"claims.tsv: {thm}: bad premises column {pl!r}")
         if not NAME_RE.match(thm) or not NAME_RE.match(shape):
@@ -563,6 +570,11 @@ def read_claims(root):
     return [(c[0], c[1], [x for x in c[3].split(",") if x != "-"]) for c in claims], params, heads
 
 
+def claim_status(root):
+    """{theorem: status} from tools/claims.tsv (read_claims validates it)."""
+    return {c[0]: c[5] for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), 6)}
+
+
 def c_claim(root, mods):
     """C-claim (burn-3 A3): every registered end-to-end theorem (tools/claims.tsv) has as hypotheses
     only the named trusted premises (Trust, ExecSingleThread, the run admission Executes), v1Deploy
@@ -571,8 +583,18 @@ def c_claim(root, mods):
     Lean toolchain has no opaque, unsafe, @[extern] or @[implemented_by] constant
     (tools/semantic.lean.in). S4.2 (burn-3, runtime-premises §Swap): a premises.tsv constant that a
     theorem anywhere in the environment proves exactly (type `P`, or `∀ xs, P xs` for a parametric
-    `P`) while its row remains is BAD: the row misreports the trust (delete it)."""
-    return sem_bad(root, mods, "C-claim")
+    `P`) while its row remains is BAD: the row misreports the trust (delete it).
+    OPEN rows (Doug D2049): the named constant is a Prop definition (the claim stub) and its value
+    gets every check above; each OPEN row is printed (INFO), and its stub is a statement head of the
+    reverse check, so a theorem proving the stub must be registered. A PROVED row may name a theorem
+    stated as the stub (`theorem t : Stub`): its statement is checked through the stub's value, so
+    the proof cannot drift from the stub."""
+    bad = sem_bad(root, mods, "C-claim")
+    try:
+        opened = sorted(t for t, s in claim_status(root).items() if s == "OPEN")
+    except Exception:
+        opened = []
+    return bad + [f"INFO OPEN claim {t}" for t in opened]
 
 
 def g_exec(root, mods):

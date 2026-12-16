@@ -314,8 +314,8 @@ if scenario("carddefs"):
           "@[expose] public section\n"
           "theorem smuggleDefs (s t : IsaWitness.Std.State) (h : IsaWitness.Std.Cycle.TakenMem s t) : "
           "CardShape := trivial\nend\n")
-    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\n"
-          "smuggleDefs\tCardShape\tS\t-\tplant: defs-module Prop def as a hypothesis\n")
+    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\n"
+          "smuggleDefs\tCardShape\tS\t-\tplant: defs-module Prop def as a hypothesis\tPROVED\n")
     if build(d):
         expect_fail("carddefs", d, "C-card", [
             "citesDefsThm (CertiFFI.Generic.Card.Defs.DefsUse): cites IsaWitness theorem IsaWitness.Forms.Impl.Forms.LogicalShift.frames",
@@ -344,8 +344,8 @@ if scenario("nocite"):
           "@[expose] public section\n"
           "theorem citesHeld : HeldShape := card_v1\n"
           "theorem usesHeldDef : heldVal = 3 := rfl\nend\n")
-    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\n"
-          "card_v1\tHeldShape\tS\t-\tplant: claim declared in a no-cite module\n")
+    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\n"
+          "card_v1\tHeldShape\tS\t-\tplant: claim declared in a no-cite module\tPROVED\n")
     if build(d):
         expect_fail("nocite", d, "C-card", [
             "citesHeld: cites theorem card_v1 of no-cite (defs) module CertiFFI.Generic.Card.Proofs.Held"])
@@ -464,6 +464,12 @@ end
           f"theorem premMissing {H} (h1 : ExecSingleThread {V}) (h2 : Trust {V}) : Shape {V} := trivial\n"
           f"theorem premExtra {H} : Shape {V} := trivial\n"
           f"theorem rtOk {H} (m : RtOk) : Shape {V} := trivial\n"
+          f"def stubOk : Prop := ∀ {H}, ExecSingleThread {V} → Trust {V} → ∀ x, {V}.Executes x → Shape {V}\n"
+          f"def stubBad : Prop := ∀ {H}, 1 = 2 → Shape {V}\n"
+          f"theorem stubThm {H} : Shape {V} := trivial\n"
+          "theorem stubOkProof : stubOk := fun _ _ _ _ _ _ _ _ => trivial\n"
+          "theorem stubDrift : stubBad := fun _ _ _ _ _ => trivial\n"
+          "theorem stubUnreg : stubOk := fun _ _ _ _ _ _ _ _ => trivial\n"
           "theorem provedIt : Proved := trivial\n"
           "theorem pprovedIt : ∀ n, PProved n := fun _ => trivial\n"
           "theorem notExact : ModelOk ∧ True := ⟨trivial, trivial⟩\n"
@@ -477,14 +483,20 @@ end
           "theorem otherEq (k : Nat) : k * 1 = k := Nat.mul_one k\n"
           "theorem otherLe (k : Nat) : k ≤ k := Nat.le_refl k\nend\n")
     names = ["extraHyp", "noRow", "wrongShape", "smuggle", "inst", "opaq", "modelBad"]
-    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\n"
-          + "good\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\n"
-          + "modelOk\tShape\tS\tchip,agree,M-TEST\ttest\n"
-          + "".join(f"{n}\tShape\tS\tchip,agree\ttest\n" for n in names)
-          + "propArg\tPShape\tS\tchip,agree\ttest\n"
-          + "premMissing\tShape\tS\tchip,agree,ExecSingleThread\ttest\n"
-          + "premExtra\tShape\tS\tchip,agree,M-TEST\ttest\n"
-          + "rtOk\tShape\tS\tchip,agree,R-RT\ttest\n")
+    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\n"
+          + "good\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tPROVED\n"
+          + "modelOk\tShape\tS\tchip,agree,M-TEST\ttest\tPROVED\n"
+          + "".join(f"{n}\tShape\tS\tchip,agree\ttest\tPROVED\n" for n in names)
+          + "propArg\tPShape\tS\tchip,agree\ttest\tPROVED\n"
+          + "premMissing\tShape\tS\tchip,agree,ExecSingleThread\ttest\tPROVED\n"
+          + "premExtra\tShape\tS\tchip,agree,M-TEST\ttest\tPROVED\n"
+          + "rtOk\tShape\tS\tchip,agree,R-RT\ttest\tPROVED\n"
+          # Doug D2049 OPEN claim stubs
+          + "stubOk\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tOPEN\n"
+          + "stubBad\tShape\tS\tchip,agree\ttest\tOPEN\n"
+          + "stubThm\tShape\tS\tchip,agree\ttest\tOPEN\n"
+          + "stubOkProof\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tPROVED\n"
+          + "stubDrift\tShape\tS\tchip,agree\ttest\tPROVED\n")
     write(d, "tools/card-statements.tsv", "theorem\tnote\ncard_v1Z\ttest\ncard_v1Q\ttest\nghostStmt\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
@@ -509,8 +521,16 @@ end
                                             "premMissing: premise Trust is used but not listed",
                                             "premExtra: claims.tsv lists premise M-TEST, which no hypothesis uses",
                                             "premise M-PROVED: constant Proved is proved by provedIt",
-                                            "premise D-PPROVED: constant PProved is proved by pprovedIt"])
+                                            "premise D-PPROVED: constant PProved is proved by pprovedIt",
+                                            "stubBad: hypothesis",
+                                            "stubThm: OPEN row is not a Prop definition",
+                                            "stubDrift: hypothesis",
+                                            "stubUnreg: concludes statement stubOk but is not registered"])
         rc, out = gates(d, "C-claim")
+        if "INFO OPEN claim stubOk" not in out:
+            FAILS.append(f"claim/C-claim: the OPEN row stubOk is not listed (INFO):\n{out}")
+        if "  stubOk:" in out or "  stubOkProof:" in out:
+            FAILS.append(f"claim/C-claim: the good OPEN stub or its registered proof was refused:\n{out}")
         if "BAD good" in out or "  good:" in out or "  modelOk:" in out or "  rtOk:" in out:
             FAILS.append(f"claim/C-claim: the good claim (or the runtime-premise claim rtOk) was refused:\n{out}")
         for ln in out.splitlines():   # burn-3 MED-2: show which cover checks ran out of budget
