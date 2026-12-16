@@ -1,0 +1,160 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Generic.Card.LessThanBitJoin
+
+/-!
+# `Generic.Card.LessThanBit.ResumeUser`: the user half of `hRes` (P1, tworun)
+
+At a resume of the card thread after a kernel entry from a body state `p` (`BodyXV`):
+* the resume target `s'` is at EL0 (the contract resume law, `ResumeBase`);
+* its PC and general-purpose registers are `p`s: `ViewKept` keeps the user registers from the
+  entry state `t`, and the interrupt receipt of the entry (`Exit.card_exit_irq`) saves
+  `ELR = p.PC` and keeps every GPR (`entryKept_of_receipt`);
+* `XView` holds at `s'`: the views at `t` are `p`s (`view_of_interrupt`), the code and data image is
+  carried by `ViewKept` (`x_of_viewKept`, residency at `s'` from the antecedent), and the walk and
+  leaf facts at `s'` come from `CardEntryS s'`.
+-/
+@[expose] public section
+set_option autoImplicit false
+
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.L6
+open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard
+open OSWitness.Standard.V1Join
+namespace CertiFFI.Generic.Card.LessThanBit
+
+open OSWitness.Linux (linuxOS)
+open IsaWitness.Std.Translate (el0ReadByte? el0FetchPA?)
+
+/-- The SEE reset keeps the EL0 read and fetch views. -/
+theorem views_seeReset [IsaWitness.ModelIface.Step.StepFacts] (p : State) (x : BitVec 64) :
+    el0ReadByte? (seeReset p) x = el0ReadByte? p x ∧
+      el0FetchPA? (seeReset p) x = el0FetchPA? p x := by
+  have hm : Translate.memOf (seeReset p) = Translate.memOf p := rfl
+  refine ⟨?_, ?_⟩
+  · simp only [el0ReadByte?, IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset p x, hm]
+    rfl
+  · simp only [el0FetchPA?, IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset p x, hm]
+
+variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
+  (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
+  [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
+variable
+  [IsaWitness.ModelIface.ModelFacts.ForArch]
+  [IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
+  [IsaWitness.ModelIface.Step.S3ExecSet.Facts]
+  [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
+  [IsaWitness.ModelIface.Step.S3MemHelpers.Facts]
+  [IsaWitness.ModelIface.Arch.S3Fetch.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts]
+  [IsaWitness.Cycle.Proof.S3V2Top.Facts (IsaWitness.Forms.Export.Inventory.canon I hI)]
+  [IsaWitness.Cycle.Proof.S3V2Top.Leaves]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreCompose.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreComposeMono.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Debug.Internal.Off.Pmu.Facts]
+  [IsaWitness.ModelIface.Step.UserEndFrame.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
+  [IsaWitness.ModelIface.Step.S3Undef.Facts] [IsaWitness.ModelIface.Arch.S3ProfileOff.Facts]
+  [IsaWitness.ModelIface.Arch.S3Interrupt.Facts] [IsaWitness.ModelIface.Step.S3SyncEnd.Facts]
+  [IsaWitness.ModelIface.Step.StepFacts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Debug.Internal.Config.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.AbortHandoff.Facts.Part1]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.EntryCatchRuns.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.EntryIesbObserved.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.EntryInterruptRoutes.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.IntHookEl0.Facts]
+  [IsaWitness.ModelIface.Arch.Fetch.Internal.Receipt.Lo32.Open]
+  {real : Type} [SailReal real] [SailReal.Laws real] (inv : InventoryWitnesses)
+
+
+variable (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
+
+include hS4 in
+/-- **P1, `hRes` user half.** -/
+theorem hRes_user {vvar vdso : VA}
+    {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction} {tidOf : Nat → Nat}
+    {main : Nat} {F : VA → Prop} (base : BitVec 64)
+    (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : OSWitness.Linux.LinuxK)
+    (p t s' : State) (k' : OSWitness.Linux.LinuxK)
+    (hB : BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+      base g0 p)
+    (hE : EntryStep real p t)
+    (hev : (linuxOS vvar vdso fa).Event p t k (tidOf main) (.resume s' (tidOf main) k'))
+    (hv : ViewKept (linuxOS vvar vdso fa) F k (userSide t) k' (userSide s'))
+    (hFc : ∀ va, InFc base g0.x0 g0.x1 va → F va)
+    (hS : s'.regs.PSTATE.EL = 0#2 →
+      CardEntryS base g0.x0 g0.x1 s' ∧ ResidentX base g0.x0 g0.x1 s') :
+    s'.regs.PSTATE.EL = 0#2 ∧ s'.regs._PC = p.regs._PC ∧ s'.regs.gpr = p.regs.gpr ∧
+      XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 s' := by
+  have hel' : s'.regs.PSTATE.EL = 0#2 :=
+    (OSWitness.Linux.linuxOS_resumeShape vvar vdso fa _ _ _
+      (OSWitness.Linux.linuxOS_resumesNamed vvar vdso fa _ _ _ _ _ _ _ hev)).1.1
+  obtain ⟨hCE, hRX⟩ := hS hel'
+  obtain ⟨⟨kk, hkk, hpc, hInv, hX⟩, hHost⟩ := hB
+  obtain ⟨hc, hel0, hel⟩ := hE
+  have hBody : Body I hI inv a0 a1 a2 a3 b0 b1 b2 b3 base g0 p := ⟨kk, hkk, hpc, hInv⟩
+  obtain ⟨hreg, htge, hirq⟩ := hHost
+  -- the interrupt entry: receipt (ELR, frame) and outcome (views)
+  obtain ⟨el, rec, -, hel3, hElT, hrec, -, -, -⟩ := Exit.card_exit_irq I hI inv
+    a0 a1 a2 a3 b0 b1 b2 b3 g0 hS4 kk hkk p t hInv (Or.inl htge) hc hel
+  obtain ⟨cls, hint, hhcr⟩ := exit_of_body I hI inv hS4 a0 a1 a2 a3 b0 b1 b2 b3 base g0 p t hBody
+    (Or.inl htge) hc hel
+  have hlow : t.regs.PSTATE.EL ≠ 3#2 := (irq_of_bodyV I hI inv hS4 a0 a1 a2 a3 b0 b1 b2 b3 base g0
+    p t ⟨hBody, hreg, htge, hirq⟩ ⟨hc, hel0, hel⟩).1
+  obtain ⟨-, c0, acc, H, -⟩ := hInv
+  have ho : featureAt (seeReset p).regs .FEAT_RME = false := by
+    rcases H.tr with ⟨hs⟩ | ⟨_, _, hs⟩ <;>
+      exact IsaWitness.Std.Leak.AtEL.Irq.rmeOff_of_cfgAt hs.cfg
+  have hvT := IsaWitness.Std.Leak.AtEL.Irq.view_of_interrupt hint H.ready.el0 H.ready.aarch64 ho
+    hreg hlow hhcr
+  -- XView at s'
+  obtain ⟨hCode, -, hA, hBb, hpa, hpb, -, hbase⟩ := hX
+  obtain ⟨hCt, hDt⟩ := x_of_views hvT hCode (fun i hi => ⟨(hA i hi).1, (hBb i hi).1⟩)
+  obtain ⟨hCs, hDs⟩ := x_of_viewKept base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 hFc hv hCt hDt hRX
+  obtain ⟨hCs', hDs'⟩ := x_of_views (fun x => views_seeReset s' x) hCs hDs
+  have hXs : XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 s' :=
+    ⟨hCs', hCE.rdd,
+      fun i hi => ⟨(hDs' i hi).1, hCE.leafA i hi (by rw [(hDs' i hi).1]; rfl)⟩,
+      fun i hi => ⟨(hDs' i hi).2, hCE.leafB i hi (by rw [(hDs' i hi).2]; rfl)⟩,
+      hpa, hpb, hCE.walks, hbase⟩
+  -- registers
+  obtain ⟨q, d, -, hr, -, -, -, -, hfp, -, -⟩ := hrec
+  have hpcT : elrAt t.regs = (seeReset p).regs._PC := by
+    rcases hel3 with rfl | rfl | rfl <;> simp [elrAt, hElT] <;> exact hr
+  have hne : t.regs.PSTATE.EL ≠ 0#2 := hel
+  have hk := entryKept_of_receipt (extra := [.bBitVec_64 .HCR_EL2]) hel3 (by decide) hfp
+  simp only [entryKept, Prod.mk.injEq] at hk
+  obtain ⟨-, hgp, -⟩ := hk
+  have hR := hv.1
+  have epc := congrArg (fun r => r.pc) hR
+  have egp := congrArg (fun r => r.gpr) hR
+  simp only [userSide, userRegs, projRegs, hel', hne, beq_self_eq_true, ↓reduceIte,
+    beq_iff_eq] at epc egp
+  refine ⟨hel', ?_, ?_, hXs⟩
+  · rw [epc, hpcT]; rfl
+  · have h1 : s'.regs.gpr = t.regs.gpr := by
+      first
+        | exact Vector.ext (fun i hi => congrFun egp ⟨i, hi⟩)
+        | (apply Vector.ext; intro i hi; exact congrFun egp ⟨i, hi⟩)
+        | (funext i; exact congrFun egp i)
+    rw [h1, hgp]
+    rfl
+
+end CertiFFI.Generic.Card.LessThanBit
