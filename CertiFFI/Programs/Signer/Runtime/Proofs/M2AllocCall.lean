@@ -6,12 +6,15 @@ public import OSWitness.Standard.V1CallStepFacts
 /-!
 # The closed premise drives `callRule` at the real call site, over OSWitness (lane CC piece 5)
 
-`m2_alloc_call`: from `leanHeapPremiseM2` (the closed proposition the premises.tsv row names), for
-every launch record and deployment, `isCanonical_alloc_call` holds at the CONCRETE step
+`m2_alloc_call`: from `leanHeapPremiseM2 r real D` (the premise the premises.tsv row names, cited
+at the real launch record and deployment), `isCanonical_alloc_call` holds at the CONCRETE step
 `OSWitness.Standard.Call.CallStep` with the content projection and the narrowed, absorbing
 `Terminal`: the premise, the generic call rule and the call site compose with no further glue.
 `m2_terminal_absorbing`: the `Terminal` it is stated with is absorbing (`SatisfiesSafeW`'s
 requirement).
+`launch_not_entry` (burn-3 plant route): the launch state of an image-pinned run is never an
+isCanonical entry (it starts at `e_entry` = base + 0x12e140, not base + 0x1b8e38), so an "entry"
+cannot be a launch state with a chosen `x0`.
 -/
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Runtime
@@ -21,8 +24,8 @@ open IsaWitness.Release.Export.CallRule
 open Sail (SailReal)
 set_option autoImplicit false
 
-theorem m2_alloc_call (hP : leanHeapPremiseM2) (r : LaunchRecord) (real : Type) [SailReal real]
-    (D : OSWitness.Deploy.DeploymentConstraints r.os) :
+theorem m2_alloc_call (r : LaunchRecord) (real : Type) [SailReal real]
+    (D : OSWitness.Deploy.DeploymentConstraints r.os) (hP : leanHeapPremiseM2 r real D) :
     ∃ M : HeapModel, M.Sound (Lof r) (KWof r) ∧
       ∀ (calls : List (IsaWitness.Std.UserView.Abi.VA × Σ σ : Type, CallContractW σ))
         (s : CallSt OSWitness.Linux.LinuxK) (h : Heap),
@@ -44,12 +47,25 @@ theorem m2_alloc_call (hP : leanHeapPremiseM2) (r : LaunchRecord) (real : Type) 
                 ∀ va, InBlock ((callProj r.os t).gpr 0, 40) va →
                   ¬ (Lof r).stackResv va ∧ ¬ (Lof r).image va ∧ ¬ (Lof r).envPages va ∧
                     ¬ KWof r va) :=
-  isCanonical_alloc_call (hP r real D)
+  isCanonical_alloc_call hP
 
 theorem m2_terminal_absorbing (r : LaunchRecord) (real : Type) [SailReal real]
     (D : OSWitness.Deploy.DeploymentConstraints r.os) (x y : CallSt OSWitness.Linux.LinuxK)
     (hx : Terminal x) : ¬ CallStep r.os real D (r.tidOf r.main) x y :=
   callStep_terminal_absorbing hx
+
+/-- **The launch state is not an entry** (burn-3 D-LEANHEAP plant route): under the image pin the
+launch PC is the ELF entry, which is not isCanonical's. -/
+theorem launch_not_entry (r : LaunchRecord) (k0 : OSWitness.Linux.LinuxK)
+    (s0 : IsaWitness.Std.State) (h : ImageAtLaunch r k0 s0) :
+    (callProj r.os (.running k0 s0)).pc ≠ r.base + isCanonicalOff := by
+  intro he
+  rw [h.2] at he
+  have h2 : BitVec.ofNat 64 SignerImage.entryOff = isCanonicalOff := by
+    have := congrArg (fun v => v - r.base) he
+    simpa [BitVec.add_comm r.base] using this
+  revert h2
+  decide
 
 end CertiFFI.Programs.Signer.Runtime
 end

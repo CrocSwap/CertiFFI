@@ -8,6 +8,11 @@ public import CertiFFI.Generic.Runtime.Defs.Premise
   any step relation). So the entry-integrity conjunct is what makes the premise say something (R2).
 * `not_leanHeapPremise_of_entry_in_image`: an entry whose argument block starts in the image refutes
   the bundle. So the premise is not a tautology either.
+* `leanHeapPremise_with_entry` (burn-3): the bundle, entry integrity included, holds with a
+  NONTRIVIAL heap model (`Rep h := h = [(p, n)]`) at a nonempty entry set, for any layout that the
+  block `(p, n)` avoids. The contract halves hold there because no state meets the reservation
+  (`Resv := ⊥`): this witnesses that `Sound` and entry integrity are jointly satisfiable with a live
+  argument block, not that the allocator's contracts are (that is the premise's evidence).
 * `allocSmall_fresh`: under `Sound` and `Rep v h`, the block `AllocSmall` returns is disjoint from
   every block live at entry (reviewer-2 (e), N5 for the argument block).
 * `allocSmall_avoids`: the new block avoids the stack reservation, the image, [vdso]/[vvar] and KW
@@ -53,6 +58,44 @@ theorem not_leanHeapPremise_of_entry_in_image {St : Type} (step : St → St → 
   have hin : InBlock (p, n) p := ⟨0, hn, by simp [addr]⟩
   have hr := hS.2.1 _ h hrep (p, n) (hmem _ (List.mem_singleton_self _)) p hin
   exact (hS.1 _ _ (Or.inl hr.1)).2.1 himg
+
+/-- The one-block heap model: the only valid heap holds exactly `(p, n)`, the region is that
+block, nothing is private. -/
+private def oneBlockModel (p : VA) (n : Nat) : HeapModel where
+  Rep _ h := h = ⟨[(p, n)]⟩
+  region _ va := InBlock (p, n) va
+  private_ _ _ := False
+
+/-- **Satisfiable with a live argument block** (burn-3 D-LEANHEAP): with entries `s0 ↦ [(p, n)]`,
+the bundle holds with `Rep ≠ False`. -/
+theorem leanHeapPremise_with_entry {St : Type} (step : St → St → Prop) (proj : St → CallViewW)
+    (content : St → VA → Option (BitVec 8)) (KW : VA → Prop) (Terminal : St → Prop) (L : Layout)
+    (allocEntry freeEntry : VA) (sz K : Nat) (s0 : St) (p : VA) (n : Nat)
+    (hL : ∀ va, InBlock (p, n) va → ¬ L.stackResv va ∧ ¬ L.image va ∧ ¬ L.envPages va ∧ ¬ KW va) :
+    LeanHeapPremise step proj content KW (fun _ _ => False) Terminal L allocEntry freeEntry sz K
+      (fun s b => s = s0 ∧ b = [(p, n)]) := by
+  refine ⟨oneBlockModel p n, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
+  · intro _ va h
+    rcases h with h | h
+    · exact hL va h
+    · exact h.elim
+  · intro _ h hr b hb va hin
+    have hb' : b = (p, n) := by
+      have : h = ⟨[(p, n)]⟩ := hr
+      subst this
+      simpa using hb
+    subst hb'
+    exact ⟨hin, id⟩
+  · intro _ h hr
+    have : h = ⟨[(p, n)]⟩ := hr
+    subst this
+    exact List.pairwise_singleton _ _
+  · intro _ _ _ hr _ _
+    exact hr
+  · intro _ _ _ hE; exact hE.2.2.2.1.elim
+  · intro _ _ _ hE; exact hE.2.2.2.1.elim
+  · rintro s b ⟨_, rfl⟩
+    exact ⟨⟨[(p, n)]⟩, rfl, fun b hb => hb⟩
 
 /-- Freshness (reviewer-2 (e)): the block `AllocSmall` returns shares no byte with a block live at
 entry. -/

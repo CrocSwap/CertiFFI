@@ -3,14 +3,22 @@ module
 public import CertiFFI.Generic.Runtime.Defs.Premise
 public import OSWitness.Standard.V1CallStep
 public import OSWitness.Linux.OS
+public import CertiFFI.Programs.Signer.Runtime.Defs.SignerImage
 /-!
 # `leanHeapPremiseM2`: the closed heap premise of the M2 card (runtime-premise plan §5, R-F, S3.2)
 
-The CLOSED proposition the premises.tsv row (kind `runtime-premise`) names. Every argument of the
-generic `CertiFFI.Generic.Runtime.LeanHeapPremise` is a concrete definition; nothing is opaque and
-nothing is a parameter except what is universally quantified: the launch record, the Sail
-instance and the deployment constraints. NO antecedent (reviewer-3 R5-b; spine A landed at
-OSWitness a9ef059, so `stepV1` keeps content).
+The proposition the premises.tsv row (kind `runtime-premise`) names, PARAMETERIZED like TrustV
+(burn-3 D-LEANHEAP FAIL 20:27Z): `leanHeapPremiseM2 r real D` is cited at the REAL launch record,
+Sail instance and deployment, not quantified over all of them (a constructed `D` may set
+`Executes := fun _ => True`). Every other argument of the generic
+`CertiFFI.Generic.Runtime.LeanHeapPremise` is a concrete definition; nothing is opaque. NO
+antecedent (reviewer-3 R5-b; spine A landed at OSWitness a9ef059, so `stepV1` keeps content).
+
+WHOLE-IMAGE PIN (burn-3): an entry counts only in an execution whose LAUNCH state holds the whole
+07fea54d image (`SignerImage.segments`: the four PT_LOADs' file bytes) at `r.base` and starts at
+`r.base + e_entry` (`ImageAtLaunch`). So the entries are those of runs of the real program from its
+own start, not of arbitrary code containing isCanonical's bytes, and not a launch state placed at a
+call site with a chosen `x0` (`Proofs.M2AllocCall.launch_not_entry`).
 
 * `LaunchRecord`: what the Join reads off the launch: vvar/vdso bases, the seccomp filter, the image
   load base, the stack reservation `[stackLo, stackHi)` (at most RLIMIT_STACK, L2), the
@@ -154,21 +162,39 @@ def isCanonicalCode : List Nat :=
 def CodeAt (v : CallViewW) (a : VA) (ws : List Nat) : Prop :=
   ∀ j w, ws[j]? = some w → readLE v.toView (a + BitVec.ofNat 64 (4 * j)) 4 = some w
 
+/-- The byte at index `j` of a lowercase hex string (none past its end). -/
+def hexByteAt (h : String) (j : Nat) : Option (BitVec 8) :=
+  let nib (c : Char) : Nat := if c.isDigit then c.toNat - 48 else c.toNat - 87
+  if 2 * j + 1 < h.length then
+    some (BitVec.ofNat 8
+      (16 * nib (h.toList.getD (2 * j) '0') + nib (h.toList.getD (2 * j + 1) '0')))
+  else none
+
+/-- The launch state `(k0, s0)` holds the whole signer image at `r.base` (every PT_LOAD file byte,
+in content) and starts at the ELF entry point. -/
+def ImageAtLaunch (r : LaunchRecord) (k0 : LinuxK) (s0 : State) : Prop :=
+  (∀ seg ∈ SignerImage.segments, ∀ j, j < seg.2.1 →
+    callContent r.os (.running k0 s0) (r.base + BitVec.ofNat 64 (seg.1 + j)) =
+      hexByteAt seg.2.2 j) ∧
+  (callProj r.os (.running k0 s0)).pc = r.base + BitVec.ofNat 64 SignerImage.entryOff
+
 /-- The isCanonical entry states of real executions, with the `Scalar` argument's block. -/
 def EntriesIsCanonical (r : LaunchRecord) (real : Type) [SailReal real]
     (D : DeploymentConstraints r.os) (st : CallSt LinuxK) (blocks : List (VA × Nat)) : Prop :=
   ∃ x, D.Executes x ∧ ∃ k0 ys ks, SeqViewV1Data r.os real D r.tidOf r.main x k0 ys ks ∧
+    (∃ s0, prevState x r.main ys 0 = some s0 ∧ ImageAtLaunch r k0 s0) ∧
     ∃ i s k, prevState x r.main ys i = some s ∧ ks[i]? = some k ∧ st = .running k s ∧
       s.regs.PSTATE.EL = 0#2 ∧ (callProj r.os st).pc = r.base + isCanonicalOff ∧
       CodeAt (callProj r.os st) (r.base + isCanonicalOff) isCanonicalCode ∧
       LaunchMatches r k s ∧ blocks = [((callProj r.os st).gpr 0, 72)]
 
-/-- **The closed heap premise of the M2 card** (design §5, R-F). -/
-def leanHeapPremiseM2 : Prop :=
-  ∀ (r : LaunchRecord) (real : Type) [SailReal real] (D : DeploymentConstraints r.os),
-    LeanHeapPremise (CallStep r.os real D (r.tidOf r.main)) (callProj r.os) (callContent r.os)
-      (KWof r) (Resvof r) Terminal (Lof r)
-      (r.base + allocOff) (r.base + freeOff) 40 8192 (EntriesIsCanonical r real D)
+/-- **The heap premise of the M2 card** (design §5, R-F), at launch record `r`, Sail instance
+`real` and deployment `D` (cited at the real ones). -/
+def leanHeapPremiseM2 (r : LaunchRecord) (real : Type) [SailReal real]
+    (D : DeploymentConstraints r.os) : Prop :=
+  LeanHeapPremise (CallStep r.os real D (r.tidOf r.main)) (callProj r.os) (callContent r.os)
+    (KWof r) (Resvof r) Terminal (Lof r)
+    (r.base + allocOff) (r.base + freeOff) 40 8192 (EntriesIsCanonical r real D)
 
 end CertiFFI.Programs.Signer.Runtime
 end
