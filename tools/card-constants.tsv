@@ -37,5 +37,14 @@ IsaWitness.Std.mairByte	IsaWitness.Base.Interface.Readiness	batch12 DRAFT: LessT
 IsaWitness.Std.MairByteOk	IsaWitness.Base.Interface.Readiness	batch12 DRAFT: LessThanBit.Witness
 IsaWitness.Std.UserView.projRegs._proof_2	IsaWitness.Arch.Interface.UserView	batch12 DRAFT: LessThanBit.ResumeJoin
 IsaWitness.Std.UserView.projRegs._proof_4	IsaWitness.Arch.Interface.UserView	batch12 DRAFT: LessThanBit.ResumeJoin
-IsaWitness.Release.Export.LtbSealWitness.software	IsaWitness.Release.Export.LtbSealWitness	batch12 DRAFT: LessThanBit.Witness (w6h)
-IsaWitness.Release.Export.LtbSealWitness.mair	IsaWitness.Release.Export.LtbSealWitness	batch12 DRAFT: LessThanBit.Witness (w6h)
+IsaWitness.Release.Export.LtbSealWitness.software	IsaWitness.Release.Export.LtbSealWitnessSys	batch12 DRAFT: LessThanBit.Witness (w6h)
+IsaWitness.Release.Export.LtbSealWitness.mair	IsaWitness.Release.Export.LtbSealWitnessSys	batch12 DRAFT: LessThanBit.Witness (w6h)
+IsaWitness.Cycle.Proof.L6.entryInert	IsaWitness.Cycle.Proof.L6.EntryKept	batch12 DRAFT: LessThanBit.ResumeUser (l6-b2 5545cf3)
+IsaWitness.Cycle.Proof.L6.entryKept	IsaWitness.Cycle.Proof.L6.EntryKept	batch12 DRAFT: LessThanBit.ResumeUser (l6-b2 5545cf3)
+IsaWitness.Cycle.Proof.L6.entryKept_of_receipt	IsaWitness.Cycle.Proof.L6.EntryProjection	batch12 DRAFT: LessThanBit.ResumeUser (l6-b2 5545cf3)
+IsaWitness.ModelIface.Arch.Export.EntrySpsrBtype.entrySpsr_btype	IsaWitness.ModelIface.Arch.Export.EntrySpsrBtype	batch12 DRAFT: LessThanBit.ResumeUser (l6-b2 5545cf3)
+IsaWitness.ModelIface.Arch.Export.EntrySpsrBtype.psr_btype	IsaWitness.ModelIface.Arch.Export.EntrySpsrBtype	batch12 DRAFT: LessThanBit.ResumeUser (l6-b2 5545cf3)
+IsaWitness.Std.Exception.btypePreservedList	IsaWitness.Arch.Interface.Exception.Entry	batch12 DRAFT: LessThanBit.ResumeUser (l6-b2 5545cf3)
+IsaWitness.Std.Exception.entryView	IsaWitness.Arch.Interface.Exception.Entry	batch12 DRAFT: LessThanBit.ResumeUser (l6-b2 5545cf3)
+IsaWitness.Std.Exception.nvAdjCond	IsaWitness.Arch.Interface.Exception.Entry	batch12 DRAFT: LessThanBit.ResumeUser (l6-b2 5545cf3)
+IsaWitness.Std.Exception.vectorAddr	IsaWitness.Arch.Interface.Exception.Entry	batch12 DRAFT: LessThanBit.ResumeUser (l6-b2 5545cf3)

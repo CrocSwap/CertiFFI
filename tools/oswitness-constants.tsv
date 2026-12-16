@@ -67,3 +67,6 @@ OSWitness.Standard.V1LaunchView.launchRun_seqViewData	OSWitness.Standard.V1Launc
 OSWitness.Standard.V1ResumeView.async_of_irq_pc	OSWitness.Standard.V1ResumeView	batch12 DRAFT: LessThanBit.Witness
 OSWitness.Standard.V1ResumeView.gb10_classify_async	OSWitness.Standard.V1ResumeView	batch12 DRAFT: LessThanBit.Witness
 OSWitness.Standard.viewKept_refl	OSWitness.Standard.V1Call	batch12 DRAFT: LessThanBit.Witness
+OSWitness.Standard.V1ResumeEl0.linuxOS_resume_el0	OSWitness.Standard.V1ResumeEl0	batch12 DRAFT: LessThanBit ResumeUser (l6-b2 5545cf3)
+OSWitness.Standard.V1RseqIso.IsoFields	OSWitness.Standard.V1RseqIso	batch12 DRAFT: LessThanBit Join (l6-b2 5545cf3)
+OSWitness.Standard.V1RseqIso.linuxOS_event_resume_iso	OSWitness.Standard.V1RseqIso	batch12 DRAFT: LessThanBit Join (l6-b2 5545cf3)
