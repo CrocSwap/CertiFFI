@@ -1,6 +1,7 @@
 module
 public import IsaWitness.Release.Export.SvebCardKit
 public import IsaWitness.Release.Export.S3Rebuild
+public import IsaWitness.Release.Export.SvebSiteFrame
 /-!
 # CertiFFI.Generic.Card.LessThanBit.Defs
 
@@ -185,6 +186,26 @@ variable
   [IsaWitness.ModelIface.Step.UserEndFrame.Facts]
   [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
   {real : Type} [SailReal real] [SailReal.Laws real] (inv : InventoryWitnesses)
+
+/-- **The view facts of an LDP site** at the cycle start `u`, for the 16 bytes at `va` holding
+`lo`, `hi` (little-endian): read/descriptor separation (D-READDESCDISJ), the bytes EL0-readable
+with those values, a Normal leaf per byte (D-NORMALLEAF), and no wrap below bit 55. -/
+def LdpView (va lo hi : BitVec 64) (u : State) : Prop :=
+  IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint u ∧
+  (∀ i < 16, Translate.el0ReadByte? u (va + BitVec.ofNat 64 i) =
+    some ((pair16 lo hi).extractLsb' (8 * i) 8)) ∧
+  (∀ i < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf u (va + BitVec.ofNat 64 i)) ∧
+  va.toNat + 16 ≤ 2 ^ 55
+
+/-- The LDP view facts at word `k` (the LDPs at 0, 1, 12, 15; `True` elsewhere). The address is
+the base register at `u` plus the offset. -/
+def LdpSite (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (u : State) : Prop :=
+  match k with
+  | 0 => LdpView (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 (⟨1#1, 1#7, 11#5, 1#5, 8#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields).Rn u.regs + IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset ⟨1#1, 1#7, 11#5, 1#5, 8#5⟩) b0 b1 u
+  | 1 => LdpView (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 (⟨1#1, 1#7, 10#5, 0#5, 9#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields).Rn u.regs + IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset ⟨1#1, 1#7, 10#5, 0#5, 9#5⟩) a0 a1 u
+  | 12 => LdpView (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 (⟨1#1, 3#7, 14#5, 0#5, 13#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields).Rn u.regs + IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset ⟨1#1, 3#7, 14#5, 0#5, 13#5⟩) a2 a3 u
+  | 15 => LdpView (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 (⟨1#1, 3#7, 9#5, 1#5, 12#5⟩ : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields).Rn u.regs + IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset ⟨1#1, 3#7, 9#5, 1#5, 12#5⟩) b2 b3 u
+  | _ => True
 
 /-- Per-site facts at the cycle-start state `u` of word `k` (D6; OPEN, reachable-state form). -/
 def Site (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (u : State) : Prop :=

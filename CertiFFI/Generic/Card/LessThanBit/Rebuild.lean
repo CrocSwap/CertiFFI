@@ -7,6 +7,7 @@ public import IsaWitness.Release.Export.SvebBtypeEnd
 public import IsaWitness.Release.Export.SvebCanon
 public import CertiFFI.Generic.Card.LessThanBit.Words
 public import IsaWitness.Release.Export.SvebNextCfg
+public import IsaWitness.Release.Export.SvebLeafFlags
 public import IsaWitness.Release.Export.SvebSiteMem
 
 /-!
@@ -314,13 +315,65 @@ private theorem next_of_view (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
   rw [this]
   omega
 
+/-- **An LDP site from its view facts.** At every reach state of word `w`: no BTI fault
+(`site_bti`), FEAT_LSE2 and little-endian data (`site_mem`), the 16-byte read returns `lo`, `hi`
+(`ldp_value_of_view`) and is ready (`ldp_readReady`). NormalLeaf moves from the cycle start to
+the read state by `normalLeaf_site`; the base register is the cycle start's (`site_view`). -/
+private theorem ldp_site {canon : InventoryWitnesses} {u : State} {c : Translate.Cfg}
+    {acc : AccessDescriptor} (F : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields) (lo hi : BitVec 64) (w : BitVec 32)
+    (H : S3HypFullG canon inv u c acc) (hbt : u.regs.PSTATE.BTYPE = 0#2)
+    (hv : LdpView (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 F.Rn u.regs + IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset F) lo hi u) :
+    ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn w) →
+      btiFault { s0 with regs := (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) } = false ∧
+      featureAt s0.regs .FEAT_LSE2 = true ∧
+      IsaWitness.Forms.Impl.LdstKit.bigEnd (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) = false ∧
+      (∀ (st t1 : State) (v : BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 * 8)),
+        st.regs = Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs → st.mem = s0.mem →
+        PlannedReadPost st (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 F.Rn s0.regs + IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset F) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) v t1 →
+        v.extractLsb' 0 64 = lo ∧ v.extractLsb' 64 64 = hi) ∧
+      ∀ (st : State) (D : AccessDescriptor),
+        st.regs = Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs → st.mem = s0.mem →
+        IsaWitness.Std.Leak.ReadReady st (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 F.Rn s0.regs + IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset F)
+          (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false true D
+            (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs)) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) true := by
+  rintro s0 ⟨sF, drawn, reach⟩
+  obtain ⟨sep, hb, hn, hlow⟩ := hv
+  obtain ⟨-, -, hg⟩ := site_view hCL hS4 H reach sep
+    (st := { s0 with regs := Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs }) rfl rfl
+  have hrd : IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 F.Rn s0.regs = IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 F.Rn u.regs := by
+    unfold IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+    rw [show s0.regs.gpr = u.regs.gpr from hg]
+  obtain ⟨-, -, -, hbe, hlse⟩ := site_mem IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex H reach
+  refine ⟨site_bti hS4 _ H reach hbt, hlse, hbe, ?_, ?_⟩
+  · intro st t1 v hr hm hp
+    rw [hrd] at hp
+    exact ldp_value_of_view hCL hS4 H reach sep hb hr hm
+      (fun i hi => IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
+        (hn i hi)) hp
+  · intro st D hr hm
+    rw [hrd]
+    exact ldp_readReady hCL hS4 H reach sep hr hm (fun i hi => by rw [hb i hi]; rfl)
+      (fun i hi => IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
+        (hn i hi)) hlow D
+
+/-- **The LDP sites at 1, 12, 15 from their view facts.** -/
+private theorem site_of_ldp (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) {canon : InventoryWitnesses}
+    {u : State} {c : Translate.Cfg} {acc : AccessDescriptor} (k : Nat)
+    (hk : k = 1 ∨ k = 12 ∨ k = 15) (H : S3HypFullG canon inv u c acc)
+    (hbt : u.regs.PSTATE.BTYPE = 0#2) (hv : LdpSite a0 a1 a2 a3 b0 b1 b2 b3 k u) :
+    Site a0 a1 a2 a3 b0 b1 b2 b3 k u := by
+  rcases hk with rfl | rfl | rfl
+  · exact ldp_site I hI inv hCL hS4 hP hClean hDraws ⟨1#1, 1#7, 10#5, 0#5, 9#5⟩ a0 a1 _ H hbt hv
+  · exact ldp_site I hI inv hCL hS4 hP hClean hDraws ⟨1#1, 3#7, 14#5, 0#5, 13#5⟩ a2 a3 _ H hbt hv
+  · exact ldp_site I hI inv hCL hS4 hP hClean hDraws ⟨1#1, 3#7, 9#5, 1#5, 12#5⟩ b2 b3 _ H hbt hv
+
 /-- **Step safety of the body from per-word inputs** (C-claim: the rebuild helpers above are
 private; this is their public composition). With an extra kept predicate `X` (the join's
 code/data image), the body's `hRebuild` is discharged by `rebuild_of_next` + `hS_of`, the RET
 bound by `x30_bound` from the entry premise `hx`, and what is left per index is: the avoid
 obligation `hav`, non-ERET words `hw`, the next word's VIEW `hNv` (its code bytes, its fetch walk
 backed, the same VA half: `next_of_view` derives `NextWordFacts`), the inventory inclusion
-`hinv`, the LDP sites `hldp`, and `X` kept `hX`. -/
+`hinv`, the LDP sites from their view facts `hldpv`, and `X` kept `hX`. -/
 theorem card_stepSafeR (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64)
     (base : BitVec 64) (g0 : Rs) (hout : ¬ InLine base 35 g0.x30) (hx : g0.x30.toNat < 2 ^ 55)
     (hav : ∀ k : Nat, k + 1 < 35 →
@@ -337,11 +390,9 @@ theorem card_stepSafeR (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64
         ∀ a ∈ (Translate.translate c (Translate.memOf (seeReset t)) fetchAccess
           (seeReset t).regs._PC).reads, ∀ i < 8,
           ((seeReset t).mem.get? (a + i)).isSome ∧ Translate.isMMIO (a + i) = false))
-    (hldp : ∀ (k : Nat) (s t : State) (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
-      (k + 1 = 1 ∨ k + 1 = 12 ∨ k + 1 = 15) → k + 1 < 35 →
+    (hldpv : ∀ (k : Nat) (s t : State), (k + 1 = 1 ∨ k + 1 = 12 ∨ k + 1 = 15) → k + 1 < 35 →
       Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s → X s → UserCycle real inv s t →
-      Start real inv t c acc (words (k + 1)) sF → (seeReset t).regs.PSTATE.BTYPE = 0#2 →
-      Site a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) (seeReset t))
+      LdpSite a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) (seeReset t))
     (hX : ∀ (k : Nat) (s t : State), k + 1 < 35 →
       Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s → X s → UserCycle real inv s t → X t) :
     StepSafeG (UserCycle real inv)
@@ -358,7 +409,8 @@ theorem card_stepSafeR (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64
             g0 hinv hav k s t hk h.1 hc hw hr hcode hd⟩)
         (hS_of inv a0 a1 a2 a3 b0 b1 b2 b3 g0
           (fun k s => Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧ X s) hS4
-          (fun k s t c acc sF hl hk h hc B hb => hldp k s t c acc sF hl hk h.1 h.2 hc B hb)
+          (fun k s t c acc sF hl hk h hc B hb => site_of_ldp I hI inv hCL hS4 hP hClean hDraws
+            a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) hl B.H hb (hldpv k s t hl hk h.1 h.2 hc))
           (fun s t _ _ _ h hc _ => x30_bound I hI inv hCL hS4 hP hClean hDraws
             a0 a1 a2 a3 b0 b1 b2 b3 g0 hx s t h.1 hc))
         k s' t' hk ⟨hI', hx'⟩ hc,
