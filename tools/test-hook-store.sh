@@ -42,5 +42,8 @@ echo "$(sha256sum < $T/reg.tsv | cut -d" " -f1) $T/reg.tsv" > $T/common/phasec-p
 rm $C/.lake $C/model/.lake; ln -s $P2/.lake $C/.lake; ln -s $P2/model/.lake $C/model/.lake; run "link to another rev's registered store"
 mf $rev2; run "same links, manifest at rev2 (ok)"
 chmod u+w $P2/.lake/build/built-rev; echo $rev > $P2/.lake/build/built-rev; chmod a-w $P2/.lake/build/built-rev; run "stale stamp in store"
+# a package with its own .lake and a correct hand-written built-rev (self-attested): refused
+mkdir -p $T/w2/.lake/packages/X/.lake/build; printf "{\"packages\":[{\"name\":\"X\",\"type\":\"git\",\"rev\":\"$rev\"}]}" > $T/w2/lake-manifest.json
+echo $rev > $T/w2/.lake/packages/X/.lake/build/built-rev; echo "hand-stamped local package: [$(pkg_links $T/w2 $T/common)]"
 cp $T/reg.tsv $T/reg2.tsv; echo "junk" >> $T/reg.tsv; run "registry edited"
 cd $L; chmod -R u+w $T; rm -rf $T
