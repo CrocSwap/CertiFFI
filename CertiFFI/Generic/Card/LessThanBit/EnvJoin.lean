@@ -137,9 +137,9 @@ theorem card_hEnv {vvar vdso : VA}
       fun i hi => ⟨hrdA i hi, hS.leafA i hi (by rw [hrdA i hi]; rfl)⟩,
       fun i hi => ⟨hrdB i hi, hS.leafB i hi (by rw [hrdB i hi]; rfl)⟩,
       hpa, hpb, hS.walks, hbase⟩
-  have hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome →
+  have hinv : ∀ f, f ∉ ls64Forms → (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome →
       (inv f).isSome := by
-    subst hfull; exact fun f h => h
+    subst hfull; exact fun _ _ h => h
   refine ⟨hQ, ⟨j, hj, by rw [hreg]; exact hpc, ?_, hXp⟩, hS.host⟩
   exact card_envInv I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 base g0 hinv j hj
     s p hI' hpc hreg hXp hS.os.dataBacked hS.cfg0
@@ -161,9 +161,9 @@ theorem card_hInvK (base : BitVec 64)
   have hcanon : ∀ (f : Form) (w : FormWitness f), inv f = some w →
       IsaWitness.Release.Export.L6Retry.fullInventory f = some w := by
     subst hfull; exact fun _ _ h => h
-  have hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome →
+  have hinv : ∀ f, f ∉ ls64Forms → (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome →
       (inv f).isSome := by
-    subst hfull; exact fun _ h => h
+    subst hfull; exact fun _ _ h => h
   have hls : featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none :=
     fun h => absurd (h.symm.trans hS.noLs64) (by decide)
   exact card_resumeInv I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 base g0 hcanon

@@ -389,7 +389,8 @@ include hCL hS4 hP hClean hDraws
 PC in the same VA half; the configuration by `SvebM1b.hcfg_next`, the static word facts by
 `Words.words_static`, and the alignment from the body step. -/
 private theorem next_of_view (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
-    (hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
+    (hinv : ∀ f, f ∉ ls64Forms →
+      (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
     (hav : ∀ k : Nat, k + 1 < 35 →
       FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ btLocs) (words k))
     (k : Nat) (s t : State) (hk : k + 1 < 35) (hI' : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s)
@@ -414,8 +415,9 @@ private theorem next_of_view (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
   have hcfg := hcfg_next B (formAvoidsOkPL_append_left (hav k hk)) hc (hoaR c hIn.cfg) hrange
     (hdesc c hIn.cfg)
   obtain ⟨f, h1, h2⟩ := hcls
-  refine ⟨hcfg, ?_, hcode, ⟨f, h1, hinv f h2⟩, hl, hi, he, h3,
-    fun f0 g a b => hinv g (hr f0 g a b)⟩
+  refine ⟨hcfg, ?_, hcode, ⟨f, h1, hinv f (Words.form_noLs64 hk (hw ▸ h1)) h2⟩, hl, hi, he,
+    h3,
+    fun f0 g a b => hinv g (Words.formAbove_noLs64 hk (hw ▸ b)) (hr f0 g a b)⟩
   have e1 : (seeReset t).regs._PC = t.regs._PC := rfl
   have e2 : (seeReset s).regs._PC = s.regs._PC := rfl
   rw [e2] at hal0
@@ -490,7 +492,8 @@ theorem card_stepSafeR (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64
     (hav : ∀ k : Nat, k + 1 < 35 →
       FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ btLocs) (words k))
     (hw : ∀ k : Nat, k + 1 < 35 → (words k).extractLsb' 12 20 ≠ eretTop)
-    (hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
+    (hinv : ∀ f, f ∉ ls64Forms →
+      (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
     (hNv : ∀ (k : Nat) (s t : State), k + 1 < 35 →
       Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s → X s → UserCycle real inv s t →
       (seeReset t).regs._PC.getLsbD 55 = (seeReset s).regs._PC.getLsbD 55 ∧
@@ -544,7 +547,8 @@ theorem card_init (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (ba
     (hls : featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none)
     (hcanon : ∀ (f : Form) (w : FormWitness f), inv f = some w →
       IsaWitness.Release.Export.L6Retry.fullInventory f = some w)
-    (hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
+    (hinv : ∀ f, f ∉ ls64Forms →
+      (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
     (hcfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset s) = some acc ∧
       Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56)
     (hal0 : (seeReset s).regs._PC.toNat % 4 = 0)
@@ -563,8 +567,8 @@ theorem card_init (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (ba
   rw [← hw] at hst
   obtain ⟨⟨f, h1, h2⟩, hl, hi, he, h3, hr⟩ := hst
   have N : NextWordFacts inv (seeReset s) e0 e1 e2 e3 :=
-    ⟨hcfg0, hal0, hcode, ⟨f, h1, hinv f h2⟩, hl, hi, he, h3,
-      fun f0 g a b => hinv g (hr f0 g a b)⟩
+    ⟨hcfg0, hal0, hcode, ⟨f, h1, hinv f (Words.form_noLs64 (by decide) (hw ▸ h1)) h2⟩, hl, hi,
+      he, h3, fun f0 g a b => hinv g (Words.formAbove_noLs64 (by decide) (hw ▸ b)) (hr f0 g a b)⟩
   obtain ⟨c, acc, sF, B⟩ := start_of_entry (real := real) chip os run hcs hemu hU N hls hcanon
   have hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 0 (seeReset s) :=
     ldp_site I hI inv hCL hS4 hP hClean hDraws ⟨1#1, 1#7, 11#5, 1#5, 8#5⟩ b0 b1 _ B.H hbt hldp0
@@ -580,7 +584,8 @@ theorem card_stepSafeV (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64)
     (hav : ∀ k : Nat, k + 1 < 35 →
       FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ btLocs) (words k))
     (hw : ∀ k : Nat, k + 1 < 35 → (words k).extractLsb' 12 20 ≠ eretTop)
-    (hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
+    (hinv : ∀ f, f ∉ ls64Forms →
+      (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
     (hNv : ∀ (k : Nat) (s t : State), k + 1 < 35 →
       Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s →
       XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 s → UserCycle real inv s t →
@@ -620,7 +625,8 @@ theorem card_initV (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64)
     (hls : featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none)
     (hcanon : ∀ (f : Form) (w : FormWitness f), inv f = some w →
       IsaWitness.Release.Export.L6Retry.fullInventory f = some w)
-    (hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
+    (hinv : ∀ f, f ∉ ls64Forms →
+      (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
     (hcfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset s) = some acc ∧
       Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56)
     (hal0 : (seeReset s).regs._PC.toNat % 4 = 0)
@@ -1359,7 +1365,8 @@ theorem card_stepSafeW (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) 
     (hav : ∀ k : Nat, k + 1 < 35 →
       FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ btLocs) (words k))
     (hw : ∀ k : Nat, k + 1 < 35 → (words k).extractLsb' 12 20 ≠ eretTop)
-    (hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome) :
+    (hinv : ∀ f, f ∉ ls64Forms →
+      (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome) :
     StepSafeG (UserCycle real inv)
       (LineI base 35 g0.x30
         (fun k s => Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧
@@ -1454,7 +1461,8 @@ and its data-memory backing and fetch configuration (TrustV's `OwnStepW` endpoin
 body invariant holds at `p` at the same index. The register part of
 `Ready` is carried by the equality (`SvebEnvRebuild.env_start`); every memory part is rebuilt at `p`. -/
 theorem card_envInv (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0 : Rs)
-    (hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
+    (hinv : ∀ f, f ∉ ls64Forms →
+      (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
     (k : Nat) (hk : k < 35) (s p : State)
     (hI' : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s)
     (hpc : s.regs._PC = base + BitVec.ofNat 64 (4 * k))
@@ -1487,8 +1495,9 @@ theorem card_envInv (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0
     · exact Words.words_static k h1 hk
   obtain ⟨⟨f, h1, h2⟩, hl, hi, he, h3, hr⟩ := hst
   have N : NextWordFacts inv (seeReset p) (cb k 0) (cb k 1) (cb k 2) (cb k 3) :=
-    ⟨hcfg, by rw [hreg']; exact hal0, by rw [hpcp]; exact hXp.1 k hk, ⟨f, h1, hinv f h2⟩, hl, hi,
-      he, h3, fun f0 g a b => hinv g (hr f0 g a b)⟩
+    ⟨hcfg, by rw [hreg']; exact hal0, by rw [hpcp]; exact hXp.1 k hk,
+      ⟨f, h1, hinv f (Words.form_noLs64 hk (codeWord_cb k hk ▸ h1)) h2⟩, hl, hi, he, h3,
+      fun f0 g a b => hinv g (Words.formAbove_noLs64 hk (codeWord_cb k hk ▸ b)) (hr f0 g a b)⟩
   obtain ⟨c', acc', sF', B'⟩ := IsaWitness.Release.Export.SvebEnvRebuild.env_start B hreg hdb N
   have hsp : Site a0 a1 a2 a3 b0 b1 b2 b3 k (seeReset p) :=
     site_env I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 k hk B'.H hbtp
@@ -1506,7 +1515,8 @@ entry facts (as `card_init` does at word 0, over `start_of_entry`), the code and
 theorem card_resumeInv (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0 : Rs)
     (hcanon : ∀ (f : Form) (w : FormWitness f), inv f = some w →
       IsaWitness.Release.Export.L6Retry.fullInventory f = some w)
-    (hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
+    (hinv : ∀ f, f ∉ ls64Forms →
+      (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
     (k : Nat) (hk : k < 35) (p s : State)
     (hI' : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k p)
     (hpc : p.regs._PC = base + BitVec.ofNat 64 (4 * k))
@@ -1545,8 +1555,9 @@ theorem card_resumeInv (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) 
     · exact Words.words_static k h1 hk
   obtain ⟨⟨f, h1, h2⟩, hl, hi, he, h3, hr⟩ := hst
   have N : NextWordFacts inv (seeReset s) (cb k 0) (cb k 1) (cb k 2) (cb k 3) :=
-    ⟨hcfg0, hal, by rw [hpcR]; exact hXs.1 k hk, ⟨f, h1, hinv f h2⟩, hl, hi, he, h3,
-      fun f0 g a b => hinv g (hr f0 g a b)⟩
+    ⟨hcfg0, hal, by rw [hpcR]; exact hXs.1 k hk,
+      ⟨f, h1, hinv f (Words.form_noLs64 hk (codeWord_cb k hk ▸ h1)) h2⟩, hl, hi, he, h3,
+      fun f0 g a b => hinv g (Words.formAbove_noLs64 hk (codeWord_cb k hk ▸ b)) (hr f0 g a b)⟩
   obtain ⟨c, acc, sF, B⟩ := start_of_entry (real := real) chip os hrun hcs hemu hU N hls hcanon
   have hsp : Site a0 a1 a2 a3 b0 b1 b2 b3 k (seeReset s) :=
     site_env I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 k hk B.H hbtR

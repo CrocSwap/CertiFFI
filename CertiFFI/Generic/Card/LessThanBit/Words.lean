@@ -321,4 +321,128 @@ theorem word0_static :
       classifyFormAbove f0.seeIndex (words 0) = some f → (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome = true) :=
   static_0xa940ac28
 
+
+/-! ## No card word is an LS64 word (LS64 route B: the card runs at an inventory without them) -/
+
+/-- No LS64 form's pattern matches a card word. -/
+theorem words_noLs64 : ∀ k, k < 35 → ∀ f ∈ ls64Forms, matchesForm f (words k) = false := by
+  decide +kernel
+
+/-- A card word classifies to no LS64 form. -/
+theorem form_noLs64 {k : Nat} (hk : k < 35) {f : Form} (h : classifyForm (words k) = some f) :
+    f ∉ ls64Forms := fun hm => by
+  have hmatch := List.find?_some h
+  rw [words_noLs64 k hk f hm] at hmatch
+  cases hmatch
+
+/-- A card word re-decodes (above any SEE) to no LS64 form. -/
+theorem formAbove_noLs64 {k : Nat} (hk : k < 35) {see : Int} {f : Form}
+    (h : classifyFormAbove see (words k) = some f) : f ∉ ls64Forms := fun hm => by
+  have hmatch := List.find?_some h
+  rw [words_noLs64 k hk f hm, Bool.and_false] at hmatch
+  cases hmatch
+
+/-! ## The card's inventory without LS64 -/
+
+/-- A decode at a sub-inventory is a decode at the larger one, with the same witness. -/
+theorem classify_sub {inv inv' : InventoryWitnesses}
+    (hsub : ∀ f W, inv f = some W → inv' f = some W) {w : BitVec 32} {d : DecodedForm inv}
+    (h : classify inv w = some d) :
+    ∃ d' : DecodedForm inv', classify inv' w = some d' ∧ d'.form = d.form ∧
+      HEq d'.witness d.witness := by
+  unfold classify at h
+  split at h
+  · cases h
+  · rename_i f hf
+    split at h
+    · cases h
+    · rename_i W hW
+      split at h
+      · rename_i hm
+        cases h
+        refine ⟨⟨f, W, hsub f W hW, Classical.choose (W.spec.encode_onto w hm.1 hm.2)⟩, ?_, rfl,
+          HEq.rfl⟩
+        unfold classify
+        split
+        · rename_i hn; rw [hf] at hn; cases hn
+        · rename_i f2 hf2
+          rw [hf] at hf2; cases hf2
+          split
+          · rename_i hn; rw [hsub f W hW] at hn; cases hn
+          · rename_i W2 hW2
+            have e := (hsub f W hW).symm.trans hW2
+            cases e
+            rw [dite_cond_eq_true (eq_true hm)]
+      · cases h
+
+theorem classifyAbove_sub {inv inv' : InventoryWitnesses}
+    (hsub : ∀ f W, inv f = some W → inv' f = some W) {see : Int} {w : BitVec 32}
+    {d : DecodedForm inv} (h : classifyAbove inv see w = some d) :
+    ∃ d' : DecodedForm inv', classifyAbove inv' see w = some d' ∧ d'.form = d.form ∧
+      HEq d'.witness d.witness := by
+  unfold classifyAbove at h
+  split at h
+  · cases h
+  · rename_i f hf
+    split at h
+    · cases h
+    · rename_i W hW
+      split at h
+      · rename_i hm
+        cases h
+        refine ⟨⟨f, W, hsub f W hW, Classical.choose (W.spec.encode_onto w hm.1 hm.2)⟩, ?_, rfl,
+          HEq.rfl⟩
+        unfold classifyAbove
+        split
+        · rename_i hn; rw [hf] at hn; cases hn
+        · rename_i f2 hf2
+          rw [hf] at hf2; cases hf2
+          split
+          · rename_i hn; rw [hsub f W hW] at hn; cases hn
+          · rename_i W2 hW2
+            have e := (hsub f W hW).symm.trans hW2
+            cases e
+            rw [dite_cond_eq_true (eq_true hm)]
+      · cases h
+
+/-- `FormAvoidsOkPL` passes to a sub-inventory. -/
+theorem formAvoidsOkPL_sub {S : ∀ {α : Type}, State → Call α → Prop} {P : State → Prop}
+    {inv inv' : InventoryWitnesses} (hsub : ∀ f W, inv f = some W → inv' f = some W)
+    {ls : List Loc} {w : BitVec 32} (h : FormAvoidsOkPL S P inv' ls w) :
+    FormAvoidsOkPL S P inv ls w := by
+  intro d hd
+  obtain ⟨d', hd', hf, hw⟩ : ∃ d' : DecodedForm inv',
+      (classify inv' w = some d' ∨ ∃ see, classifyAbove inv' see w = some d') ∧
+        d'.form = d.form ∧ HEq d'.witness d.witness := by
+    rcases hd with hd | ⟨see, hd⟩
+    · obtain ⟨d', h1, h2, h3⟩ := classify_sub hsub hd
+      exact ⟨d', .inl h1, h2, h3⟩
+    · obtain ⟨d', h1, h2, h3⟩ := classifyAbove_sub hsub hd
+      exact ⟨d', .inr ⟨see, h1⟩, h2, h3⟩
+  have H := h d' hd'
+  obtain ⟨f, W, _, _⟩ := d
+  obtain ⟨f', W', _, _⟩ := d'
+  dsimp only at hf hw H ⊢
+  subst hf
+  cases eq_of_heq hw
+  exact H
+
+/-- `fullInventory` without the four LS64 forms: the card's inventory (LS64 route B). -/
+noncomputable def invNoLs64 : InventoryWitnesses := fun f =>
+  if f ∈ ls64Forms then none else IsaWitness.Release.Export.L6Retry.fullInventory f
+
+theorem invNoLs64_sub : ∀ f W, invNoLs64 f = some W →
+    IsaWitness.Release.Export.L6Retry.fullInventory f = some W := by
+  intro f W h; unfold invNoLs64 at h; split at h
+  · cases h
+  · exact h
+
+
+theorem invNoLs64_of_full : ∀ f, f ∉ ls64Forms →
+    (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (invNoLs64 f).isSome := by
+  intro f hf h; unfold invNoLs64; rw [if_neg hf]; exact h
+
+theorem invNoLs64_ls64 : ∀ f ∈ ls64Forms, invNoLs64 f = none := by
+  intro f hf; unfold invNoLs64; rw [if_pos hf]
+
 end CertiFFI.Generic.Card.LessThanBit.Words
