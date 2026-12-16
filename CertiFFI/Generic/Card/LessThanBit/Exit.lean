@@ -165,4 +165,37 @@ theorem card_exit_hcr (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
       Register.HCR_EL2.get t.regs = Register.HCR_EL2.get (seeReset p).regs :=
   exit_interrupt I hI inv a0 a1 a2 a3 b0 b1 b2 b3 hS4 k hk p t hinv.2 hroute hc hel
 
+/-- **Kit adapter, `Inv` level** (the join's `hkind`/`hlow`/`hNoSvc`/`hNoEmu`, and `hexit`): at body
+index `k` under `RouteQuiet`, a model cycle ending above EL0 is a physical IRQ entry at vector
+offset `0x80` (entry PC bits [8:7] = 1, so `entryKindOf = .irq`), not to EL3 when
+`SCR_EL3.IRQ = 0`, and it keeps HCR_EL2. Depends on the model's FIQ-free GIC abstraction
+(`CardExitHcr.el_ne0_irq`). -/
+theorem card_exit_irq (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
+    (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt) (k : Nat) (hk : k < 35) (p t : State)
+    (hinv : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k p)
+    (hroute : RouteQuiet (seeReset p).regs)
+    (hc : (__TopLevel (real := real) () : SailM Unit) (seeReset p) = .ok () t)
+    (hel : t.regs.PSTATE.EL ≠ 0#2) :
+    ∃ (el : BitVec 2) (rec : ExceptionRecord), rec.exceptype = .Exception_IRQ ∧
+      (el = 1#2 ∨ el = 2#2 ∨ el = 3#2) ∧ t.regs.PSTATE.EL = el ∧
+      IsaWitness.Std.Exception.Iesb.Receipt
+        { IsaWitness.Std.Exception.Iesb.entrySub with
+          spe := IsaWitness.Std.Exception.Iesb.entrySub.spe ++ [.bBitVec_64 .HCR_EL2] }
+        el rec (seeReset p).regs._PC 0x80 (seeReset p) t ∧
+      (ArmFull.Functions._get_SCR_EL3_Type_IRQ (Register.SCR_EL3.get (seeReset p).regs) = 0#1 → el ≠ 3#2) ∧
+      t.regs._PC.extractLsb' 7 2 = 1#2 ∧
+      Register.HCR_EL2.get t.regs = Register.HCR_EL2.get (seeReset p).regs := by
+  obtain ⟨c0, acc, H, hcs, hWR, hRS, -, -, hsite, -, -, -, -, hw, hal, -⟩ := hinv.2
+  have hIn : IsaWitness.Std.Translate.InScope (seeReset p) (seeReset p).regs._PC acc c0 := by
+    cases H.tr <;> assumption
+  have sc : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF (seeReset p) :=
+    ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, hal, H.ready.cfg.debugOff.mdscr.1,
+      ⟨acc, c0, H.hacc, hIn⟩⟩
+  have hok := formOk_of_ready I hI inv a0 a1 a2 a3 b0 b1 b2 b3 hS4 k hk (seeReset p) H hsite
+  obtain ⟨el, rec, hK, hel', hElT, hrec, hlow, hbits⟩ :=
+    el_ne0_irq I hI H hcs hWR hRS (words k) hw sc hok (nonRaiser_words k hk) hroute hc hel
+  obtain ⟨-, -, -, hhcr⟩ :=
+    el_ne0_interrupt_hcr I hI H hcs hWR hRS (words k) hw sc hok (nonRaiser_words k hk) hroute hc hel
+  exact ⟨el, rec, hK, hel', hElT, hrec, hlow, hbits, hhcr⟩
+
 end CertiFFI.Generic.Card.LessThanBit.Exit
