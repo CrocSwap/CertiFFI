@@ -259,6 +259,18 @@ if scenario("card"):
     write(d, "CertiFFI/Generic/Card/Defs/OswRows.lean", "module\npublic import OSWitness.Standard.V1Join\n@[expose] public section\n"
           "noncomputable def oswOk := @OSWitness.Standard.V1Join.NoBlockAt\n"
           "noncomputable def oswBad := @OSWitness.Standard.V1Join.NoStopAt\nend\n")
+    # per-definition card rows (boss 19:33Z): listed IsaWitness constants are usable (and a listed
+    # theorem citable) through their module's import; an unlisted constant of that module is not; a
+    # row with the wrong module or a missing constant fails
+    write(d, "tools/card-constants.tsv", "constant\tmodule\tnote\n"
+          "IsaWitness.Release.Export.L6Retry.fullInventory\tIsaWitness.Release.Export.L6Retry\ttest\n"
+          "IsaWitness.Release.Export.L6Retry.formsOpen\tIsaWitness.Release.Export.L6Retry\ttest theorem\n"
+          "IsaWitness.Release.Export.L6Retry.quiet\tIsaWitness.Cycle.Interface.Vocab\twrong module\n"
+          "IsaWitness.Release.Export.L6Retry.ghostC\tIsaWitness.Release.Export.L6Retry\tmissing\n")
+    write(d, "CertiFFI/Generic/Card/Defs/CardConst.lean", "module\npublic import IsaWitness.Release.Export.L6Retry\n@[expose] public section\n"
+          "noncomputable def cardcOk := IsaWitness.Release.Export.L6Retry.fullInventory\n"
+          "theorem cardcCite : True := by have := IsaWitness.Release.Export.L6Retry.formsOpen; trivial\n"
+          "theorem cardcBad : True := by have := @IsaWitness.Release.Export.L6Retry.seeRaised_events; trivial\nend\n")
     write(d, "CertiFFI/Programs/S/Function/NotCard.lean", "module\npublic import IsaWitness.Cycle.Interface.Vocab\ndef nc := 1\n")
     if build(d):
         expect_fail("card", d, "C-card", ["NotCard.lean:2: import IsaWitness.Cycle.Interface.Vocab: only CertiFFI.Generic.Card modules may import IsaWitness",
@@ -268,9 +280,12 @@ if scenario("card"):
                                           "oswBad (CertiFFI.Generic.Card.Defs.OswRows): uses OSWitness constant OSWitness.Standard.V1Join.NoStopAt",
                                           "OSWitness.Standard.ViewKept: per-definition OSWitness row says module OSWitness.Standard.V1Join, but it is declared in",
                                           "OSWitness.Standard.V1Join.ghostConst: per-definition OSWitness row names a constant that is not in the environment",
+                                          "cardcBad (CertiFFI.Generic.Card.Defs.CardConst): uses IsaWitness constant IsaWitness.Release.Export.L6Retry.seeRaised_events",
+                                          "IsaWitness.Release.Export.L6Retry.quiet: per-definition card row says module IsaWitness.Cycle.Interface.Vocab, but it is declared in",
+                                          "IsaWitness.Release.Export.L6Retry.ghostC: per-definition card row names a constant that is not in the environment",
                                           "card vocabulary V delta vs tools/card-vocab-names.tsv: +"])
         rc, out = gates(d, "C-card")
-        if any(x in out for x in ("okDef", "okProj", "okUnfold", "okCases", "okInj", "okDecide", "oswOk")):
+        if any(x in out for x in ("okDef", "okProj", "okUnfold", "okCases", "okInj", "okDecide", "oswOk", "cardcOk", "cardcCite")):
             FAILS.append(f"card/C-card: vocabulary use was refused:\n{out}")
 
 # 2d. C-card G4 (boss C-card (A), 07:58Z): a kind-defs interface module adds vocabulary (uses) but
