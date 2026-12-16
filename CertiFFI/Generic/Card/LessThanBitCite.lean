@@ -81,22 +81,23 @@ variable (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
       some W → ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe)
 
 open OSWitness.Linux (linuxOS) in
-include hCL hS4 hP hClean hDraws in
-/-- **The lessThanBit card, citable form** (`card_v1T`'s conclusion). For every execution of the v1
-Linux deployment there is a v1 sequential view (`TrustV`'s; a `SeqViewV1` view) in which, at every
-POST-SEAL card entry (an EL0 view state whose user side, the run's, satisfies `CardEntryU` and
-`Sealed`, with the card's bytes in `F`), the line holds (`LinuxQuiet ∧ BodyXV`) or has returned or
-left EL0 at every boundary of the card window reached before the first block and the first stop.
-Premise: `TrustV`. The inventory is `Words.invNoLs64` (the card fetches no LS64 form:
-`Words.form_noLs64`). Pre-seal calls are NOT covered (fresh review HIGH-1). -/
-theorem card_v1C {vvar vdso : VA}
-    {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
-    {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
-    {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
-    (hfull : inv = Words.invNoLs64)
-    (sealOff : Nat)
-    (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealOff)
-    (x : RealRun) (hx' : D.Executes x) :
+/-- **The citable statement** (a statement def, so the claim's head is a Generic.Card constant;
+sve-c's C-claim). `res` is the value X0 holds at return (`flow` here; the spec's
+`lessThanBit a b` in `card_v1S`), `Fr u0 u` the frame kept from the entry's user side `u0`
+(`True` until the frame lemmas F1–F3 are threaded, F4). For every execution of the v1 Linux
+deployment there is a v1 sequential view in which, at every POST-SEAL card entry (an EL0 view state
+whose user side, the run's, satisfies `CardEntryU` and `Sealed`, with the card's bytes in `F`), at
+every boundary of the card window reached before the first block and the first stop, the line holds
+(`LinuxQuiet ∧ BodyXV ∧ Fr`), or the card has returned (`PC = ret ∧ X0 = res ∧ Fr`), or the state
+is not at EL0. -/
+def CardLtbV1 (vvar vdso : VA)
+    (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
+    (D : DeploymentConstraints (linuxOS vvar vdso fa)) (tidOf : Nat → Nat) (main : Nat)
+    (F : VA → Prop) (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
+    (sealOff : Nat) (res : BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 →
+      BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64)
+    (Fr : UserSide → UserSide → Prop) : Prop :=
+  ∀ (x : RealRun), D.Executes x →
     ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
       LaunchK (linuxOS vvar vdso fa) tidOf main x k0 ∧
         ys.map userSide = (x.states main).map userSide ∧
@@ -110,19 +111,45 @@ theorem card_v1C {vvar vdso : VA}
         (∀ j, i0 ≤ j → j < i →
           NoBlockAt (linuxOS vvar vdso fa) real D (tidOf main) x main ys ks j) →
         (∀ j, i0 ≤ j → j < i → NoStopAt (fun _ s => (s.regs._PC = ret ∧
-          Final a0 a1 a2 a3 b0 b1 b2 b3 (track s0.regs.gpr) s) ∨ s.regs.PSTATE.EL ≠ 0#2)
-          x main ys ks j) →
+          s.regs.gpr[0] = res a0 a1 a2 a3 b0 b1 b2 b3 ∧ Fr (userSide s0) (userSide s)) ∨
+          s.regs.PSTATE.EL ≠ 0#2) x main ys ks j) →
         ∀ s k, prevState x main ys i = some s → ks[i]? = some k →
           (LinuxQuiet (tidOf main) F k (userSide s) ∧
             BodyXV I hI inv (XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
-              base (track s0.regs.gpr) s) ∨
-          ((s.regs._PC = ret ∧ Final a0 a1 a2 a3 b0 b1 b2 b3 (track s0.regs.gpr) s) ∨
-            s.regs.PSTATE.EL ≠ 0#2) :=
-  card_v1T I hI inv hCL hS4 hP hClean hDraws base lb img hfull
+              base (track s0.regs.gpr) s ∧ Fr (userSide s0) (userSide s)) ∨
+          ((s.regs._PC = ret ∧ s.regs.gpr[0] = res a0 a1 a2 a3 b0 b1 b2 b3 ∧
+            Fr (userSide s0) (userSide s)) ∨ s.regs.PSTATE.EL ≠ 0#2)
+
+open OSWitness.Linux (linuxOS) in
+include hCL hS4 hP hClean hDraws in
+/-- **The lessThanBit card, citable form**: `CardLtbV1` with X0 = the card's `flow` and the trivial
+frame, from `card_v1T` with `card_hRes` and `card_hEnv`. Premise: `TrustV`. The inventory is
+`Words.invNoLs64` (the card fetches no LS64 form: `Words.form_noLs64`). Pre-seal calls are NOT
+covered (fresh review HIGH-1). -/
+theorem card_v1C {vvar vdso : VA}
+    {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
+    {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
+    {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
+    (hfull : inv = Words.invNoLs64)
+    (sealOff : Nat)
+    (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealOff) :
+    CardLtbV1 I hI inv vvar vdso fa D tidOf main F base lb img sealOff flow (fun _ _ => True) := by
+  intro x hx'
+  obtain ⟨k0, ys, ks, hL, hys, hlen, hk0, h⟩ := card_v1T I hI inv hCL hS4 hP hClean hDraws base lb
+    img hfull
     (card_hRes I hI inv base
       (fun a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR =>
         hRes_user I hI inv hS4 base a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR)
       (card_hInvK I hI inv hCL hS4 hP hClean hDraws base hfull))
     (card_hEnv I hI inv hCL hS4 hP hClean hDraws base hfull) sealOff hTV x hx'
+  refine ⟨k0, ys, ks, hL, hys, hlen, hk0, ?_⟩
+  intro i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal hFc i hwin hi hnb hns s k hsi hki
+  rcases h i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal hFc i hwin hi hnb
+    (fun j h1 h2 s k hs hk hst => hns j h1 h2 s k hs hk
+      (hst.imp (fun hr => ⟨hr.1, hr.2.2, trivial⟩) id)) s k hsi hki with
+    ⟨hq, hB⟩ | ⟨hpc, hF⟩ | hel
+  · exact .inl ⟨hq, hB, trivial⟩
+  · exact .inr (.inl ⟨hpc, hF.2, trivial⟩)
+  · exact .inr (.inr hel)
 
 end CertiFFI.Generic.Card.LessThanBit
