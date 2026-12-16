@@ -372,7 +372,7 @@ def semantic(root, mods):
         gen = os.path.join(td, "PhasecSemantic.lean")
         with open(gen, "w", encoding="utf-8") as f:
             f.write("import Lean\n" + "".join(f"import {m.name}\n" for m in mods) +
-                    "".join(f"import {m}\n" for m in defm) + body)
+                    "".join(f"import {m}\n" for m in cardm + defm) + body)
         try:
             r = subprocess.run([lake, "env", "lean", gen], cwd=root, capture_output=True, text=True,
                                timeout=170)
@@ -551,7 +551,9 @@ def c_card(root, mods):
     G4 (boss C-card (A), 07:58Z): a `defs` module of card-interface.tsv (listed for its
        vocabulary) widens what a card may USE, never what it may CITE: its constants are in V, but
        none of its theorems is in the citable set D, so citing one fails as above. It declares no
-       axiom or opaque (burn-3), and every listed one is imported, so each is checked.
+       axiom or opaque (burn-3). Every card-interface module (card and defs) is imported into the
+       semantic run, so V and D are a function of card-interface.tsv and the store, not of which
+       modules the cards happen to import (sve-c 09:40Z).
     G3: the vocabulary counts and digests equal the hash-locked tools/card-vocab.tsv, so a repin
        or a new interface import that changes the vocabulary is a visible relock (boss).
     Kernel reduction (decide, rfl) unfolds definitions without naming them: the check governs the

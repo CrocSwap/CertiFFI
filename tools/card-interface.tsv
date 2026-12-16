@@ -9,6 +9,26 @@ IsaWitness.Release.Export.SvebAbiView	card	ABI view
 IsaWitness.Release.Export.CodeFetchView	card	code bytes give the fetch hypothesis
 IsaWitness.Release.Export.ReadReadyView	card	read-ready view
 IsaWitness.Forms.Export	card	instruction forms
+IsaWitness.Release.Export.SvebReachFrame	card	reach_regs, reach_el0ReadByte, plannedRead_view (sve-byte)
+IsaWitness.Release.Export.SvebSiteFrame	card	site_view, ldp_value_of_view: LDP value binding (sve-byte)
+IsaWitness.Release.Export.SvebSiteMem	card	LDP site memory parts (sve-byte)
+IsaWitness.Release.Export.SvebD2Arms	card	D2 LDP arm (sve-byte)
+IsaWitness.Release.Export.SvebRetArm	card	RET arm (sve-byte; main e6c9feee2)
+IsaWitness.Release.Export.S3Rebuild	card	s3Rebuild: cycle-start bundle at the next cycle (D1746)
+IsaWitness.Release.Export.S3RebuildMem	card	s3RebuildFull: DataMemoryBacked at the next cycle start (D1746)
+IsaWitness.Release.Export.S3RebuildStart	card	S3Rebuild.Start facts at the next cycle start
+IsaWitness.Release.Export.CardW11	card	W11 quiet-pending facts (card v2)
+IsaWitness.Release.Export.CardCore	card	card core vocabulary (surge D2f)
+IsaWitness.Release.Export.CardCycle	card	card cycle facts (surge D2f)
+IsaWitness.Release.Export.CardProgress	card	ProgressQuiet, quiet_cycleTakePending (surge D2f; no superseded names)
+IsaWitness.Release.Export.CardNoRetry	card	no-retry facts (surge D2f)
+IsaWitness.Release.Export.CardNoRetryG	card	no-retry, generic form (surge D2f)
+IsaWitness.Release.Export.CardRegArm	card	register-form arm (surge D2f)
+IsaWitness.ModelIface.Arch.Export.QuietPoll	card	QuietPoll export (surge D2f)
+IsaWitness.Release.Export.SvebBtypeEnd	card	next_btype, next_btypeNext, hti_of_s3: BTYPE carry (sve-byte)
+IsaWitness.Release.Export.SvebCanon	card	canon_eq_full (sve-byte; no unfold in phasec)
+IsaWitness.Release.Export.UserMidThisInstr	card	userMid_thisInstr: __ThisInstr = opcode after userMid (sve-c)
+IsaWitness.Forms.Kit.Draws.Rules	card	pure_AccessDescriptor etc.: purity of model generators (rfl); cited by Progress/Body (burn-3: flagged, Forms.Kit row)
 IsaWitness.Cycle.Interface.Outcome	defs	CycleExc, CycleOutcome (statement vocabulary of UserCycle/InstrCycle; boss C-card (A))
 IsaWitness.Forms.LogicalShift.Data	defs	AND/ORR/BIC/ORN form data (boss C-card (A))
 IsaWitness.Forms.LogicalShift.Table0	defs	AND/ORR/BIC/ORN form table (boss C-card (A))
