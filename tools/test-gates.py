@@ -402,6 +402,11 @@ def ModelBad : Prop := True
 def RtOk : Prop := True
 def Proved : Prop := True
 def PProved (_ : Nat) : Prop := True
+def Inv0 (n : Nat) : Prop := n = n
+def CardStmt (n : Nat) : Prop := n ≤ n + 1
+def CardStmt2 (n : Nat) : Prop := CardStmt n
+theorem card_v1Z (n : Nat) : CardStmt n := Nat.le_succ n
+theorem card_v1Q (n : Nat) : ∃ m, m = n + 1 := ⟨n + 1, rfl⟩
 opaque hidden : Nat
 def usesHidden : Nat := hidden
 end
@@ -426,7 +431,15 @@ end
           f"theorem rtOk {H} (m : RtOk) : Shape {V} := trivial\n"
           "theorem provedIt : Proved := trivial\n"
           "theorem pprovedIt : ∀ n, PProved n := fun _ => trivial\n"
-          "theorem notExact : ModelOk ∧ True := ⟨trivial, trivial⟩\nend\n")
+          "theorem notExact : ModelOk ∧ True := ⟨trivial, trivial⟩\n"
+          "theorem invLemma (n : Nat) : Inv0 n := rfl\n"
+          "theorem stmtDirect (n : Nat) : CardStmt n := Nat.le_succ n\n"
+          "theorem stmtUnfold (n : Nat) : n ≤ n + 1 := Nat.le_succ n\n"
+          "theorem stmtAlias (n : Nat) : CardStmt2 n := Nat.le_succ n\n"
+          "theorem stmtExists (k : Nat) : ∃ m, m = k + 1 := ⟨k + 1, rfl⟩\n"
+          "theorem otherExists (k : Nat) : ∃ m, m ≤ k := ⟨k, Nat.le_refl k⟩\n"
+          "theorem otherEq (k : Nat) : k * 1 = k := Nat.mul_one k\n"
+          "theorem otherLe (k : Nat) : k ≤ k := Nat.le_refl k\nend\n")
     names = ["extraHyp", "noRow", "wrongShape", "smuggle", "inst", "opaq", "modelBad"]
     write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\n"
           + "good\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\n"
@@ -447,6 +460,10 @@ end
         expect_fail("claim", d, "C-claim", ["extraHyp: hypothesis h : 1 = 2", "noRow: hypothesis mt", "wrongShape: statement head NotShape",
                                             "smuggle: hypothesis u", "inst: hypothesis", "opaq: closure has opaque hidden",
                                             "unregistered: concludes statement Shape but is not registered",
+                                            "stmtDirect: concludes statement CardStmt but is not registered",
+                                            "stmtUnfold: concludes card statement",
+                                            "stmtAlias: concludes card statement",
+                                            "stmtExists: concludes card statement card_v1Q (up to unfolding)",
                                             "propArg: statement argument 1 = 2 → False is a proposition",
                                             "modelBad: hypothesis m : ModelBad",
                                             "premMissing: premise Trust is used but not listed",
@@ -456,6 +473,9 @@ end
         rc, out = gates(d, "C-claim")
         if "BAD good" in out or "  good:" in out or "  modelOk:" in out or "  rtOk:" in out:
             FAILS.append(f"claim/C-claim: the good claim (or the runtime-premise claim rtOk) was refused:\n{out}")
+        for ok_name in ("invLemma", "otherExists", "otherEq", "otherLe", "card_v1Z", "card_v1Q", "notExact"):
+            if f"BAD {ok_name}:" in out:
+                FAILS.append(f"claim/C-claim reverse cover (Doug 16:52Z narrowing) flagged {ok_name}:\n{out}")
         if "premise M-TEST:" in out or "premise R-RT:" in out:
             FAILS.append(f"claim/C-claim: a premise without an exact proof was reported proved:\n{out}")
 
