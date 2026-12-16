@@ -98,6 +98,10 @@ structure CardEntryS (base pa pb : BitVec 64) (s : State) : Prop where
   cfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset s) = some acc ∧
     Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56
   btypeNext : Register.BTypeNext.get (seeReset s).regs = 0#2
+  /-- Chip configuration (Doug 22:40Z, hardware fact like `chip`): FEAT_DIT and FEAT_SSBS are
+  implemented (both gb10 cores, `GB10Data`; decided in `LessThanBitFrame.gb10_dit_ssbs`). Used for
+  DIT/SSBS across interrupt + resume (the entry saves them in SPSR only if implemented). -/
+  feat : featureAt s.regs .FEAT_DIT = true ∧ featureAt s.regs .FEAT_SSBS = true
 
 /-- The data of a v1 sequential view (`SeqViewV1`'s body, for one existential). -/
 def SeqViewV1Data (O : OSContract) (real : Type) [SailReal real] (D : DeploymentConstraints O)

@@ -90,29 +90,33 @@ def CardLtbV1Body (vvar vdso : VA)
     (F : VA → Prop) (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (sealOff : Nat) (res : BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 →
       BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64)
-    (Fr : UserSide → UserSide → Prop) (Ow : UserSide → UserSide → UserSide → Prop)
+    (Fr : (linuxOS vvar vdso fa).K → UserSide → (linuxOS vvar vdso fa).K → UserSide → Prop)
+    (Ow : UserSide → UserSide → UserSide → Prop)
     (x : RealRun) (k0 : (linuxOS vvar vdso fa).K) (ys : List State)
     (ks : List (linuxOS vvar vdso fa).K) : Prop :=
-  ∀ (i0 : Nat) (s0 : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
-    prevState x main ys i0 = some s0 → s0.regs.PSTATE.EL = 0#2 →
+  ∀ (i0 : Nat) (s0 : State) (kE : (linuxOS vvar vdso fa).K)
+    (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
+    prevState x main ys i0 = some s0 → ks[i0]? = some kE → s0.regs.PSTATE.EL = 0#2 →
     CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s0) →
     Sealed lb sealOff (userSide s0) →
     (∀ va, InFc base pa pb va → F va) →
   ∀ i, InWindow x main ys i0 ret i → i ≤ ys.length →
     (∀ j, i0 ≤ j → j < i →
       NoBlockAt (linuxOS vvar vdso fa) real D (tidOf main) x main ys ks j) →
-    (∀ j, i0 ≤ j → j < i → NoStopAt (fun _ s => (s.regs._PC = ret ∧
-      s.regs.gpr[0] = res a0 a1 a2 a3 b0 b1 b2 b3 ∧ Fr (userSide s0) (userSide s)) ∨
+    (∀ j, i0 ≤ j → j < i → NoStopAt (fun k s => (s.regs._PC = ret ∧
+      s.regs.gpr[0] = res a0 a1 a2 a3 b0 b1 b2 b3 ∧ Fr kE (userSide s0) k (userSide s)) ∨
       s.regs.PSTATE.EL ≠ 0#2) x main ys ks j) →
     (∀ s k, prevState x main ys i = some s → ks[i]? = some k →
       (LinuxQuiet (tidOf main) F k (userSide s) ∧
         BodyXV I hI inv (XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
           base (track s0.regs.gpr) s) ∨
       ((s.regs._PC = ret ∧ s.regs.gpr[0] = res a0 a1 a2 a3 b0 b1 b2 b3 ∧
-        Fr (userSide s0) (userSide s)) ∨ s.regs.PSTATE.EL ≠ 0#2)) ∧
+        Fr kE (userSide s0) k (userSide s)) ∨ s.regs.PSTATE.EL ≠ 0#2)) ∧
     (∀ j s s' k k' kp p, i0 ≤ j → j < i → prevState x main ys j = some s →
       ys[j]? = some s' → ks[j]? = some k → ks[j + 1]? = some k' →
       EnvChain (linuxOS vvar vdso fa) D (tidOf main) k s kp p →
+      (p.regs.PSTATE.EL = 0#2 → CardEntryS base pa pb p ∧ ResidentX base pa pb p ∧
+        ViewKept (linuxOS vvar vdso fa) F k (userSide s) kp (userSide p)) →
       SailCycleV42 real p s' → p.regs.PSTATE.EL = 0#2 → s'.regs.PSTATE.EL = 0#2 →
       Ow (userSide s0) (userSide p) (userSide s'))
 
@@ -120,19 +124,22 @@ open OSWitness.Linux (linuxOS) in
 /-- **The citable statement** (a statement def, so the claim's head is a Generic.Card constant;
 sve-c's C-claim). Parameters fixed per card instance:
 * `res`: the value X0 holds at return (`flow` here; the spec's `lessThanBit a b` in `card_v1S`);
-* `Fr u0 u`: the frame at RETURN from the entry's user side `u0` (`CardFrame F W depth`, Doug
-  21:05Z; `True` until F4 is threaded);
+* `Fr kE u0 k u`: the frame at RETURN `(k, u)` from the entry's kernel record `kE = ks[i0]` and
+  user side `u0` (`CardFrame space F W depth`, Doug 21:05Z rev 2 + 22:30Z content form);
 * `Ow u0 u u'`: what one OWN card cycle from `u` to `u'` may write (`CardOwnWrites W sp0 depth`
-  with `sp0` the entry SP; `True` until F4).
+  with `sp0` the entry SP; low-half VAs, Doug 22:30Z).
 For every execution of the v1 Linux deployment there is a v1 sequential view in which, at every
 POST-SEAL card entry (an EL0 view state whose user side, the run's, satisfies `CardEntryU` and
 `Sealed`, with the card's bytes in `F`), and every boundary `i` of the card window reached before
 the first block and the first stop:
 * the state at `i` is inside the card (`LinuxQuiet ∧ BodyXV`), or returned (`PC = ret ∧ X0 = res ∧
   Fr`), or not at EL0;
-* for every own step before `i` and EVERY env chain `k, s ⇝ kp, p` of it (universal: an empty
-  chain `p := s` can't dodge it, reviewer-2), when `p → s'` is an EL0 Sail cycle its writes satisfy
-  `Ow` (the card's own writes; env writes are constrained on `F` only, by `TrustV`'s
+* for every own step before `i` and EVERY env chain `k, s ⇝ kp, p` of it meeting `TrustV`'s
+  endpoint condition (`CardEntryS ∧ ResidentX ∧ ViewKept` at an EL0 `p`; Doug 22:40Z), when
+  `p → s'` is an EL0 Sail cycle its writes satisfy `Ow`: under TrustV's endpoint conditions, every
+  own card cycle writes only `W` ∪ scratch (universal over such chains: an empty chain `p := s`
+  can't dodge it, reviewer-2; TrustV's own witness chain is one of them) (the card's own
+  writes; env writes are constrained on `F` only, by `TrustV`'s
   `ViewKept`). -/
 def CardLtbV1 (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
@@ -140,7 +147,8 @@ def CardLtbV1 (vvar vdso : VA)
     (F : VA → Prop) (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (sealOff : Nat) (res : BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 →
       BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64)
-    (Fr : UserSide → UserSide → Prop) (Ow : UserSide → UserSide → UserSide → Prop) : Prop :=
+    (Fr : (linuxOS vvar vdso fa).K → UserSide → (linuxOS vvar vdso fa).K → UserSide → Prop)
+    (Ow : UserSide → UserSide → UserSide → Prop) : Prop :=
   ∀ (x : RealRun), D.Executes x →
     ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
       SeqViewV1Data (linuxOS vvar vdso fa) real D tidOf main x k0 ys ks ∧
@@ -148,7 +156,8 @@ def CardLtbV1 (vvar vdso : VA)
 
 open OSWitness.Linux (linuxOS) in
 /-- **The citable statement with the card frame** (Doug 21:05Z): `CardLtbV1` at
-`Fr := CardFrame F W depth` and `Ow u0 := CardOwnWrites W (entry SP of u0) depth`. lessThanBit's
+`Fr := CardFrame space F W depth` (content form, Doug 22:30Z) and
+`Ow u0 := CardOwnWrites W (entry SP of u0) depth` (low-half VAs). lessThanBit's
 instance is `W := ⊥`, `depth := 0` (F4). -/
 abbrev CardLtbV1F (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
@@ -157,7 +166,7 @@ abbrev CardLtbV1F (vvar vdso : VA)
     (sealOff : Nat) (res : BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 →
       BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64) (W : VA → Prop) (depth : Nat) : Prop :=
   CardLtbV1 I hI inv vvar vdso fa D tidOf main F base lb img sealOff res
-    (CertiFFI.Generic.Card.CardFrame F W depth)
+    (CertiFFI.Generic.Card.CardFrame (linuxOS vvar vdso fa).space F W depth)
     (fun u0 => CertiFFI.Generic.Card.CardOwnWrites W (abiView u0).sp depth)
 
 open OSWitness.Linux (linuxOS) in
@@ -174,8 +183,8 @@ theorem card_v1C {vvar vdso : VA}
     (hfull : inv = Words.invNoLs64)
     (sealOff : Nat)
     (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealOff) :
-    CardLtbV1 I hI inv vvar vdso fa D tidOf main F base lb img sealOff flow (fun _ _ => True)
-      (fun _ _ _ => True) := by
+    CardLtbV1 I hI inv vvar vdso fa D tidOf main F base lb img sealOff flow
+      (fun _ _ _ _ => True) (fun _ _ _ => True) := by
   intro x hx'
   obtain ⟨k0, ys, ks, hV, h⟩ := card_v1T I hI inv hCL hS4 hP hClean hDraws base lb
     img hfull
@@ -183,17 +192,19 @@ theorem card_v1C {vvar vdso : VA}
       (fun a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR =>
         hRes_user I hI inv hS4 base a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR)
       (card_hInvK I hI inv hCL hS4 hP hClean hDraws base hfull))
-    (card_hEnv I hI inv hCL hS4 hP hClean hDraws base hfull) sealOff hTV x hx'
+    (card_hEnv I hI inv hCL hS4 hP hClean hDraws base hfull) (fun _ _ _ _ => True)
+    (fun _ _ _ _ _ => trivial) (by intros; trivial) (by intros; trivial) (by intros; trivial)
+    sealOff hTV x hx'
   refine ⟨k0, ys, ks, hV, ?_⟩
-  intro i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal hFc i hwin hi hnb hns
-  obtain ⟨hst, -⟩ := h i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal hFc i hwin hi
-    hnb (fun j h1 h2 s k hs hk hst => hns j h1 h2 s k hs hk
-      (hst.imp (fun hr => ⟨hr.1, hr.2.2, trivial⟩) id))
+  intro i0 s0 kE a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hkE hel0 hU hSeal hFc i hwin hi hnb hns
+  obtain ⟨hst, -⟩ := h i0 s0 kE a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hkE hel0 hU hSeal hFc i
+    hwin hi hnb (fun j h1 h2 s k hs hk hst => hns j h1 h2 s k hs hk
+      (hst.imp (fun hr => ⟨hr.1, hr.2.1.2, trivial⟩) id))
   refine ⟨fun s k hsi hki => ?_, fun j s s' k k' kp p => ?_⟩
   · rcases hst s k hsi hki with ⟨hq, hB⟩ | ⟨hpc, hF⟩ | hel
     · exact .inl ⟨hq, hB⟩
-    · exact .inr (.inl ⟨hpc, hF.2, trivial⟩)
+    · exact .inr (.inl ⟨hpc, hF.1.2, trivial⟩)
     · exact .inr (.inr hel)
-  · exact fun _ _ _ _ _ _ _ _ _ _ => trivial
+  · exact fun _ _ _ _ _ _ _ _ _ _ _ => trivial
 
 end CertiFFI.Generic.Card.LessThanBit
