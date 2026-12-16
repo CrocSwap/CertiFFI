@@ -372,11 +372,13 @@ def semantic(root, mods):
         defm, nocite = local_defs(defm)
         oswm = [r[0] for r in read_tsv(os.path.join(root, "tools", "oswitness-interface.tsv"), 2)]
         oswc = read_osw_constants(root)
+        cardc = read_card_constants(root)
     except Exception as e:
         _SEM[key] = ([], f"cannot read the interface lists: {e}")
         return _SEM[key]
     body += f"\n#phasec_card {CARD_VOCAB_DEPTH} [{', '.join(cardm)}] [{', '.join(oswm)}] [{', '.join(defm)}]" \
-            f" [{', '.join(c for c, _ in oswc)}] [{', '.join(m for _, m in oswc)}]\n"
+            f" [{', '.join(c for c, _ in oswc)}] [{', '.join(m for _, m in oswc)}]" \
+            f" [{', '.join(c for c, _ in cardc)}] [{', '.join(m for _, m in cardc)}]\n"
     body += f"\n#phasec_nocite [{', '.join(nocite)}] [{', '.join(c for c, _, _ in claims)}]\n"
     body += f"\n#phasec_premise_proved [{q(heads)}]\n"
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
@@ -384,7 +386,7 @@ def semantic(root, mods):
         gen = os.path.join(td, "PhasecSemantic.lean")
         with open(gen, "w", encoding="utf-8") as f:
             f.write("import Lean\n" + "".join(f"import {m.name}\n" for m in mods) +
-                    "".join(f"import {m}\n" for m in cardm + defm) + body)
+                    "".join(f"import {m}\n" for m in dict.fromkeys(cardm + defm + [m for _, m in cardc])) + body)
         try:
             r = subprocess.run([lake, "env", "lean", gen], cwd=root, capture_output=True, text=True,
                                timeout=170)
@@ -470,6 +472,20 @@ def read_tsv(path, ncols):
 
 
 CARD_KINDS = ("card", "defs")
+
+
+def read_card_constants(root):
+    """tools/card-constants.tsv (boss 19:33Z, Doug's per-definition precedent): constant, module, note.
+    A per-definition card interface row: the IsaWitness constant seeds the card vocabulary V and is
+    citable, and its module may be imported by a CertiFFI.Generic.Card module; the module's other
+    declarations are not admitted (unlike a module row of tools/card-interface.tsv). C-card checks in
+    Lean that the constant is declared in that module."""
+    rows = read_tsv(os.path.join(root, "tools", "card-constants.tsv"), 3)
+    for c, m, _ in rows:
+        if not (re.fullmatch(r"[A-Za-z_][\w'.!?]*", c) and re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", m)
+                and m.split(".")[0] in ISA_ROOTS):
+            raise ValueError(f"card-constants.tsv: bad row {c!r} {m!r}")
+    return [(c, m) for c, m, _ in rows]
 
 
 def read_osw_constants(root):
@@ -611,7 +627,7 @@ def c_card(root, mods):
     v = []
     try:
         cardm, defm = read_card_interface(root)
-        card = set(cardm) | set(defm)
+        card = set(cardm) | set(defm) | {m for _, m in read_card_constants(root)}   # per-definition rows (boss 19:33Z)
         osw = {r[0] for r in read_tsv(os.path.join(root, "tools", "oswitness-interface.tsv"), 2)}
         osw |= {m for _, m in read_osw_constants(root)}   # per-definition rows (Doug 17:56Z)
         lock = {r[0]: (r[1], r[2]) for r in read_tsv(os.path.join(root, "tools", "card-vocab.tsv"), 3)}
@@ -812,7 +828,7 @@ def g_lock(root, mods):
 
 
 LOCKED_TOOLS = ("tools/gates.py", "tools/semantic.lean.in", "tools/claims.tsv", "tools/premises.tsv",
-                "tools/programs.tsv", "tools/card-interface.tsv", "tools/card-statements.tsv", "tools/card-vocab.tsv", "tools/card-vocab-names.tsv", "tools/oswitness-interface.tsv", "tools/oswitness-constants.tsv", "tools/reference-transaction.sh",
+                "tools/programs.tsv", "tools/card-interface.tsv", "tools/card-statements.tsv", "tools/card-vocab.tsv", "tools/card-vocab-names.tsv", "tools/oswitness-interface.tsv", "tools/oswitness-constants.tsv", "tools/card-constants.tsv", "tools/reference-transaction.sh",
                 "tools/relock.py", "tools/test-gates.py")
 
 

@@ -1,0 +1,47 @@
+TWIN: PR_SET_DUMPABLE(0) -> rewritten to (1)
+TWIN post-seal card entry: pc=0xfffff7ba5240 x0=0xfffff7fe7cd0 x1=0xfffff7a54c98 x30=0xfffff7bc55d8
+PMD 2e0a8c00000-2e0acc00000 rw-p 00000000 00:00 0  || AnonHugePages: 0 kB
+PMD 2e0a8c00000-2e0acc00000 rw-p 00000000 00:00 0  || ShmemPmdMapped: 0 kB
+PMD 2e0a8c00000-2e0acc00000 rw-p 00000000 00:00 0  || FilePmdMapped: 0 kB
+PMD aaaaaaaab000-aaaaaaaac000 rw-p 00000000 00:00 0                          [heap]  || AnonHugePages: 0 kB
+PMD aaaaaaaab000-aaaaaaaac000 rw-p 00000000 00:00 0                          [heap]  || ShmemPmdMapped: 0 kB
+PMD aaaaaaaab000-aaaaaaaac000 rw-p 00000000 00:00 0                          [heap]  || FilePmdMapped: 0 kB
+PMD fffff75c0000-fffff7a00000 rw-p 00000000 00:00 0  || AnonHugePages: 0 kB
+PMD fffff75c0000-fffff7a00000 rw-p 00000000 00:00 0  || ShmemPmdMapped: 0 kB
+PMD fffff75c0000-fffff7a00000 rw-p 00000000 00:00 0  || FilePmdMapped: 0 kB
+PMD fffff7a00000-fffff7b1f000 r--p 00000000 103:02 104006643                 /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf  || AnonHugePages: 0 kB
+PMD fffff7a00000-fffff7b1f000 r--p 00000000 103:02 104006643                 /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf  || ShmemPmdMapped: 0 kB
+PMD fffff7a00000-fffff7b1f000 r--p 00000000 103:02 104006643                 /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf  || FilePmdMapped: 0 kB
+PMD fffff7b2e000-fffff7e32000 r-xp 0011e000 103:02 104006643                 /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf  || AnonHugePages: 0 kB
+PMD fffff7b2e000-fffff7e32000 r-xp 0011e000 103:02 104006643                 /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf  || ShmemPmdMapped: 0 kB
+PMD fffff7b2e000-fffff7e32000 r-xp 0011e000 103:02 104006643                 /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf  || FilePmdMapped: 0 kB
+PMD fffff7e41000-fffff7e5d000 r--p 00421000 103:02 104006643                 /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf  || AnonHugePages: 0 kB
+PMD fffff7e41000-fffff7e5d000 r--p 00421000 103:02 104006643                 /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf  || ShmemPmdMapped: 0 kB
+PMD fffff7e41000-fffff7e5d000 r--p 00421000 103:02 104006643                 /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf  || FilePmdMapped: 0 kB
+PMD fffff7e6c000-fffff7e76000 rw-p 0043c000 103:02 104006643                 /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf  || AnonHugePages: 0 kB
+PMD fffff7e6c000-fffff7e76000 rw-p 0043c000 103:02 104006643                 /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf  || ShmemPmdMapped: 0 kB
+PMD fffff7e6c000-fffff7e76000 rw-p 0043c000 103:02 104006643                 /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf  || FilePmdMapped: 0 kB
+PMD fffff7e76000-fffff7eb1000 rw-p 00000000 00:00 0  || AnonHugePages: 0 kB
+PMD fffff7e76000-fffff7eb1000 rw-p 00000000 00:00 0  || ShmemPmdMapped: 0 kB
+PMD fffff7e76000-fffff7eb1000 rw-p 00000000 00:00 0  || FilePmdMapped: 0 kB
+PMD fffff7f50000-fffff7f60000 rw-p 00000000 00:00 0  || AnonHugePages: 0 kB
+PMD fffff7f50000-fffff7f60000 rw-p 00000000 00:00 0  || ShmemPmdMapped: 0 kB
+PMD fffff7f50000-fffff7f60000 rw-p 00000000 00:00 0  || FilePmdMapped: 0 kB
+PMD fffff7f70000-fffff7f80000 rw-p 00000000 00:00 0  || AnonHugePages: 0 kB
+PMD fffff7f70000-fffff7f80000 rw-p 00000000 00:00 0  || ShmemPmdMapped: 0 kB
+PMD fffff7f70000-fffff7f80000 rw-p 00000000 00:00 0  || FilePmdMapped: 0 kB
+PMD fffff7f90000-fffff7fa0000 rw-p 00000000 00:00 0  || AnonHugePages: 0 kB
+PMD fffff7f90000-fffff7fa0000 rw-p 00000000 00:00 0  || ShmemPmdMapped: 0 kB
+PMD fffff7f90000-fffff7fa0000 rw-p 00000000 00:00 0  || FilePmdMapped: 0 kB
+PMD fffff7fb0000-fffff7ff0000 rw-p 00000000 00:00 0  || AnonHugePages: 0 kB
+PMD fffff7fb0000-fffff7ff0000 rw-p 00000000 00:00 0  || ShmemPmdMapped: 0 kB
+PMD fffff7fb0000-fffff7ff0000 rw-p 00000000 00:00 0  || FilePmdMapped: 0 kB
+PMD fffff7ffa000-fffff7ffe000 r--p 00000000 00:00 0                          [vvar]  || AnonHugePages: 0 kB
+PMD fffff7ffa000-fffff7ffe000 r--p 00000000 00:00 0                          [vvar]  || ShmemPmdMapped: 0 kB
+PMD fffff7ffa000-fffff7ffe000 r--p 00000000 00:00 0                          [vvar]  || FilePmdMapped: 0 kB
+PMD fffff7ffe000-fffff8000000 r-xp 00000000 00:00 0                          [vdso]  || AnonHugePages: 0 kB
+PMD fffff7ffe000-fffff8000000 r-xp 00000000 00:00 0                          [vdso]  || ShmemPmdMapped: 0 kB
+PMD fffff7ffe000-fffff8000000 r-xp 00000000 00:00 0                          [vdso]  || FilePmdMapped: 0 kB
+PMD fffffffdf000-1000000000000 rw-p 00000000 00:00 0                         [stack]  || AnonHugePages: 0 kB
+PMD fffffffdf000-1000000000000 rw-p 00000000 00:00 0                         [stack]  || ShmemPmdMapped: 0 kB
+PMD fffffffdf000-1000000000000 rw-p 00000000 00:00 0                         [stack]  || FilePmdMapped: 0 kB

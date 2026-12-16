@@ -517,7 +517,7 @@ def phasecFieldOf (env : Environment) (S : NameSet) (n : Name) : Bool :=
        | _ => false)
 
 syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" "[" ident,* "]"
-  "[" ident,* "]" "[" ident,* "]" : command
+  "[" ident,* "]" "[" ident,* "]" "[" ident,* "]" "[" ident,* "]" : command
 
 @[command_elab phasecCard] def phasecCardElab : CommandElab := fun stx => liftTermElabM do
   let env ← getEnv
@@ -536,6 +536,17 @@ syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" 
     else if phasecModOf env c != m then
       logInfo m!"SEM C-card BAD {c}: per-definition OSWitness row says module {m}, but it is declared in {phasecModOf env c}"
     else oswC := oswC.push c
+  -- per-definition card rows (boss 19:33Z, tools/card-constants.tsv): each IsaWitness constant seeds
+  -- V and is citable; it must be declared in the module its row names
+  let cardConsts : List Name := (stx[18].getSepArgs.map (·.getId)).toList
+  let cardConstMods : List Name := (stx[21].getSepArgs.map (·.getId)).toList
+  let mut cardC : Array Name := #[]
+  for (c, m) in cardConsts.zip cardConstMods do
+    if (env.find? c).isNone then
+      logInfo m!"SEM C-card BAD {c}: per-definition card row names a constant that is not in the environment"
+    else if phasecModOf env c != m then
+      logInfo m!"SEM C-card BAD {c}: per-definition card row says module {m}, but it is declared in {phasecModOf env c}"
+    else cardC := cardC.push c
   -- G4 (boss C-card (A), 07:58Z): a definition-only interface module's constants seed V (for
   -- `uses`), but its theorems are never citable (not in Dset: a cite fails below); it declares no
   -- axiom or opaque (burn-3), and each listed module must be in the environment
@@ -551,7 +562,7 @@ syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" 
         if ci matches .opaqueInfo _ then
           logInfo m!"SEM C-card BAD {m}: declares opaque {n} (a definition-only card interface module)"
   let DD := phasecModDecls env defMods
-  let D := phasecModDecls env cardMods ++ DD
+  let D := phasecModDecls env cardMods ++ DD ++ cardC
   let DO := phasecModDecls env oswMods ++ oswC
   -- the package instances and the package constants their types use, computed once
   let pkg := fun n => phasecOswPkg env n || phasecIsaPkg env n
@@ -572,7 +583,7 @@ syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" 
     if DDset.contains n && isInstanceCore env n && !phasecInstClasses.contains (instCls n) then acc
     else acc.insert n) {}
   let O := if DO.isEmpty then {} else phasecVocab env DO pkg insts depth
-  let Dset : NameSet := (phasecModDecls env cardMods).foldl (·.insert ·) {}
+  let Dset : NameSet := (phasecModDecls env cardMods ++ cardC).foldl (·.insert ·) {}
   let DOset : NameSet := DO.foldl (·.insert ·) {}
   let VO : NameSet := O.foldl (·.insert ·) V
   logInfo (phasecVocabLine "V" V)

@@ -259,6 +259,18 @@ if scenario("card"):
     write(d, "CertiFFI/Generic/Card/Defs/OswRows.lean", "module\npublic import OSWitness.Standard.V1Join\n@[expose] public section\n"
           "noncomputable def oswOk := @OSWitness.Standard.V1Join.NoBlockAt\n"
           "noncomputable def oswBad := @OSWitness.Standard.V1Join.NoStopAt\nend\n")
+    # per-definition card rows (boss 19:33Z): listed IsaWitness constants are usable (and a listed
+    # theorem citable) through their module's import; an unlisted constant of that module is not; a
+    # row with the wrong module or a missing constant fails
+    write(d, "tools/card-constants.tsv", "constant\tmodule\tnote\n"
+          "IsaWitness.Release.Export.L6Retry.fullInventory\tIsaWitness.Release.Export.L6Retry\ttest\n"
+          "IsaWitness.Release.Export.L6Retry.formsOpen\tIsaWitness.Release.Export.L6Retry\ttest theorem\n"
+          "IsaWitness.Release.Export.L6Retry.quiet\tIsaWitness.Cycle.Interface.Vocab\twrong module\n"
+          "IsaWitness.Release.Export.L6Retry.ghostC\tIsaWitness.Release.Export.L6Retry\tmissing\n")
+    write(d, "CertiFFI/Generic/Card/Defs/CardConst.lean", "module\npublic import IsaWitness.Release.Export.L6Retry\n@[expose] public section\n"
+          "noncomputable def cardcOk := IsaWitness.Release.Export.L6Retry.fullInventory\n"
+          "theorem cardcCite : True := by have := IsaWitness.Release.Export.L6Retry.formsOpen; trivial\n"
+          "theorem cardcBad : True := by have := @IsaWitness.Release.Export.L6Retry.seeRaised_events; trivial\nend\n")
     write(d, "CertiFFI/Programs/S/Function/NotCard.lean", "module\npublic import IsaWitness.Cycle.Interface.Vocab\ndef nc := 1\n")
     if build(d):
         expect_fail("card", d, "C-card", ["NotCard.lean:2: import IsaWitness.Cycle.Interface.Vocab: only CertiFFI.Generic.Card modules may import IsaWitness",
@@ -268,9 +280,12 @@ if scenario("card"):
                                           "oswBad (CertiFFI.Generic.Card.Defs.OswRows): uses OSWitness constant OSWitness.Standard.V1Join.NoStopAt",
                                           "OSWitness.Standard.ViewKept: per-definition OSWitness row says module OSWitness.Standard.V1Join, but it is declared in",
                                           "OSWitness.Standard.V1Join.ghostConst: per-definition OSWitness row names a constant that is not in the environment",
+                                          "cardcBad (CertiFFI.Generic.Card.Defs.CardConst): uses IsaWitness constant IsaWitness.Release.Export.L6Retry.seeRaised_events",
+                                          "IsaWitness.Release.Export.L6Retry.quiet: per-definition card row says module IsaWitness.Cycle.Interface.Vocab, but it is declared in",
+                                          "IsaWitness.Release.Export.L6Retry.ghostC: per-definition card row names a constant that is not in the environment",
                                           "card vocabulary V delta vs tools/card-vocab-names.tsv: +"])
         rc, out = gates(d, "C-card")
-        if any(x in out for x in ("okDef", "okProj", "okUnfold", "okCases", "okInj", "okDecide", "oswOk")):
+        if any(x in out for x in ("okDef", "okProj", "okUnfold", "okCases", "okInj", "okDecide", "oswOk", "cardcOk", "cardcCite")):
             FAILS.append(f"card/C-card: vocabulary use was refused:\n{out}")
 
 # 2d. C-card G4 (boss C-card (A), 07:58Z): a kind-defs interface module adds vocabulary (uses) but
@@ -508,6 +523,39 @@ end
             FAILS.append(f"claim/C-claim: a premise without an exact proof was reported proved:\n{out}")
 
 # 4. C-time, G-lock, C-srcpin, C-flow (no build)
+# the land hook lets a no-move transaction through (git pack-refs/gc) and still refuses a move
+# (sve-c 19:56Z: the hook refused gc's pack-refs). A scratch repo under this run's BASE only.
+if scenario("hooknoop"):
+    d = os.path.join(BASE, "hooknoop-repo")
+    own_rmtree(d)
+    os.makedirs(os.path.join(d, ".hooks"))
+    g = lambda *a, **k: subprocess.run(["git", "-C", d, *a], capture_output=True, text=True, **k)
+    g("init", "-q", "-b", "master")
+    shutil.copy(os.path.join(ROOT, "tools", "reference-transaction.sh"), os.path.join(d, ".hooks", "reference-transaction"))
+    os.chmod(os.path.join(d, ".hooks", "reference-transaction"), 0o755)
+    env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x")
+    g("commit", "-q", "--allow-empty", "-m", "a", env=env)
+    a = g("rev-parse", "HEAD").stdout.strip()
+    g("commit", "-q", "--allow-empty", "-m", "b", env=env)
+    b = g("rev-parse", "HEAD").stdout.strip()
+    g("update-ref", "refs/heads/master", a, b)            # before the hook is active
+    g("config", "core.hooksPath", os.path.join(d, ".hooks"))
+    r = g("pack-refs", "--all")
+    ok1 = r.returncode == 0 and g("rev-parse", "refs/heads/master").stdout.strip() == a
+    print(f"{'PASS' if ok1 else 'MISS'} hooknoop: pack-refs admitted")
+    if not ok1:
+        FAILS.append(f"hooknoop: pack-refs refused or master moved:\n{r.stderr}")
+    r = g("update-ref", "-d", "refs/heads/master", a)    # master is packed now: a real deletion
+    ok3 = r.returncode != 0 and g("rev-parse", "refs/heads/master").stdout.strip() == a
+    print(f"{'PASS' if ok3 else 'MISS'} hooknoop: deleting a packed master refused")
+    if not ok3:
+        FAILS.append(f"hooknoop: deletion of packed master not refused:\n{r.stderr}")
+    r = g("update-ref", "refs/heads/master", b, a)
+    ok2 = r.returncode != 0 and g("rev-parse", "refs/heads/master").stdout.strip() == a
+    print(f"{'PASS' if ok2 else 'MISS'} hooknoop: a move without a clean registered worktree refused")
+    if not ok2:
+        FAILS.append(f"hooknoop: move of master not refused:\n{r.stderr}")
+
 if scenario("misc"):
     d = copy("misc")
     write(d, "build.log", "✔ [1/3] Built CertiFFI.A (512ms)\n⚠ [2/3] Built CertiFFI.B (61.2s)\n"
