@@ -216,3 +216,13 @@ continue
 end
 run
 quit
+
+## RE-MEASURE after Doug's change (D-R1-COMPACT)
+2026-12-16T13:36:38Z
+/proc/sys/vm/compact_unevictable_allowed = 0
+/proc/sys/vm/compaction_proactiveness = 20
+-rw-r--r-- 1 root root 35 Dec 16 22:34 /etc/sysctl.d/90-signer.conf
+--- /etc/sysctl.d/90-signer.conf
+vm.compact_unevictable_allowed = 0
+--- grep compact_unevictable over all sysctl config dirs
+/etc/sysctl.d/90-signer.conf:1:vm.compact_unevictable_allowed = 0
