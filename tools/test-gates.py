@@ -397,6 +397,12 @@ if scenario("semantic"):
 if scenario("claim"):
     d = copy("claim")
     with_programs_lib(d)
+    # the stand-ins below redefine OSWitness.Deploy names: drop this copy's real modules that import
+    # OSWitness.Deploy (transitively), so the semantic run doesn't import both (d is this scenario's own copy)
+    for rel in ("CertiFFI/Generic/Card/LessThanBitJoin.lean", "CertiFFI/Generic/Card/LessThanBit/EntryTrust.lean",
+                "CertiFFI/Generic/Card/LessThanBit/TrustV.lean"):
+        if os.path.exists(os.path.join(d, rel)):
+            os.remove(os.path.join(d, rel))
     write(d, "CertiFFI/Generic/Card/Defs/Fake.lean", MOD + """structure OSWitness.Deploy.DeploymentConstraints where
   Executes : Nat → Prop
 structure ChipA where
