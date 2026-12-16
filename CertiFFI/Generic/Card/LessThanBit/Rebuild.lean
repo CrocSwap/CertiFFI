@@ -19,8 +19,8 @@ Card v2: `hRebuild` from `S3RebuildMem.s3RebuildFull`. `Ready k` at `seeReset s`
 left per index: `hav` (the per-word rebuild obligation, over `rebuildAvoid ++ btLocs`),
 non-ERET words, the next-word facts and the next site (given
 the rebuilt `Start` and `BTYPE = 0` from `SvebBtypeEnd.next_btype`).
-`ready0_of_entry` gives `h0` from `S3RebuildStart.start_of_entry` (entry premises, the first
-word's facts, site 0).
+`card_init` gives the line invariant at index 0 from `S3RebuildStart.start_of_entry`'s entry
+premises and view facts of the first word (code bytes, fetch scope, LDP view, BTYPE = 0).
 -/
 
 @[expose] public section
@@ -137,25 +137,6 @@ private theorem rebuild_of_next (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
     (formAvoidsOkPL_append_left (hav k hk)) hc N
   exact ready_of_start I hI inv a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) t B' hw' N
     (hS k s t c' acc' sF' hk hpre hc (hw' ▸ B') hbt) (next_btypeNext hc)
-
-/-- **`h0` from `start_of_entry`.** The entry bundle `Ready 0` from the entry premises (chip, OS,
-entry run, configuration scope, emulator off, user state, `BTypeNext = 0`: the entry is just after
-an instruction end), the first word's facts, the LS64 exclusion, the inventory inclusion, and
-site 0. -/
-private theorem ready0_of_entry (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (s : State) {e0 e1 e2 e3 : BitVec 8}
-    (chip : ChipPremises (seeReset s)) (os : OsMaintainedPremises (seeReset s))
-    (run : EntryRun (seeReset s)) (hcs : CfgScope (seeReset s))
-    (hemu : ModelEmulatorOff (seeReset s))
-    (hP : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s))
-    (hw : codeWord e0 e1 e2 e3 = words 0) (N : NextWordFacts inv (seeReset s) e0 e1 e2 e3)
-    (hls : featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none)
-    (hcanon : ∀ (f : Form) (w : FormWitness f), inv f = some w →
-      IsaWitness.Release.Export.L6Retry.fullInventory f = some w)
-    (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 0 (seeReset s))
-    (hbn : Register.BTypeNext.get (seeReset s).regs = 0#2) :
-    Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 0 (seeReset s) := by
-  obtain ⟨c, acc, sF, B⟩ := start_of_entry (real := real) chip os run hcs hemu hP N hls hcanon
-  exact ready_of_start I hI inv a0 a1 a2 a3 b0 b1 b2 b3 0 s B hw N hsite hbn
 
 /-- **A register-form site from `BTYPE = 0`**: no BTI fault at any SEE-set reach state of word
 `w` (`SvebSiteMem.site_bti`; `btiFault` reads only the registers). -/
@@ -415,6 +396,52 @@ theorem card_stepSafeR (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64
             a0 a1 a2 a3 b0 b1 b2 b3 g0 hx s t h.1 hc))
         k s' t' hk ⟨hI', hx'⟩ hc,
        hX k s' t' hk hI' hx' hc⟩)
+
+
+/-- **The card's start from the entry premises and view facts.** At the entry state `s` (PC at
+`base`) the line invariant holds at index 0: `Inv 0 s` (with `g0 = track s.regs.gpr`) and `X s`.
+The first word's facts come from the view: the fetch configuration in scope with output size below
+56 bits (`hcfg0`), PC alignment, the code bytes at the PC (`hcode0`), the LDP view of word 0
+(`hldp0`) and `BTYPE = 0` (D-LTBTYPE); its static word facts are `Words.word0_static`. The
+chip, OS, entry-run, scope, emulator, user-state, LS64 and inventory premises are
+`S3RebuildStart.start_of_entry`'s. -/
+theorem card_init (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64)
+    (s : State) (hpc : s.regs._PC = base)
+    (chip : ChipPremises (seeReset s)) (os : OsMaintainedPremises (seeReset s))
+    (run : EntryRun (seeReset s)) (hcs : CfgScope (seeReset s))
+    (hemu : ModelEmulatorOff (seeReset s))
+    (hU : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s))
+    (hls : featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none)
+    (hcanon : ∀ (f : Form) (w : FormWitness f), inv f = some w →
+      IsaWitness.Release.Export.L6Retry.fullInventory f = some w)
+    (hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
+    (hcfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset s) = some acc ∧
+      Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56)
+    (hal0 : (seeReset s).regs._PC.toNat % 4 = 0)
+    (hcode0 : ∃ e0 e1 e2 e3 : BitVec 8, codeWord e0 e1 e2 e3 = words 0 ∧
+      IsaWitness.Release.Export.CodeFetchView.CodeAtPC (seeReset s) (seeReset s).regs._PC
+        e0 e1 e2 e3)
+    (hldp0 : LdpSite a0 a1 a2 a3 b0 b1 b2 b3 0 (seeReset s))
+    (hbt : (seeReset s).regs.PSTATE.BTYPE = 0#2)
+    (hbn : Register.BTypeNext.get (seeReset s).regs = 0#2) (hX : X s) :
+    LineI base 35 (track s.regs.gpr).x30
+      (fun k s' => Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr) k s' ∧
+        X s')
+      (Final a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr)) s.regs._PC s := by
+  obtain ⟨e0, e1, e2, e3, hw, hcode⟩ := hcode0
+  have hst := Words.word0_static
+  rw [← hw] at hst
+  obtain ⟨⟨f, h1, h2⟩, hl, hi, he, h3, hr⟩ := hst
+  have N : NextWordFacts inv (seeReset s) e0 e1 e2 e3 :=
+    ⟨hcfg0, hal0, hcode, ⟨f, h1, hinv f h2⟩, hl, hi, he, h3,
+      fun f0 g a b => hinv g (hr f0 g a b)⟩
+  obtain ⟨c, acc, sF, B⟩ := start_of_entry (real := real) chip os run hcs hemu hU N hls hcanon
+  have hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 0 (seeReset s) :=
+    ldp_site I hI inv hCL hS4 hP hClean hDraws ⟨1#1, 1#7, 11#5, 1#5, 8#5⟩ b0 b1 _ B.H hbt hldp0
+  have h0 := ready_of_start I hI inv a0 a1 a2 a3 b0 b1 b2 b3 0 s B hw N hsite hbn
+  refine Or.inl ⟨0, by decide, ?_, ⟨rfl, h0⟩, hX⟩
+  rw [hpc]
+  simp
 
 end Close
 
