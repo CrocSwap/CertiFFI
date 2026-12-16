@@ -16,14 +16,17 @@ code page, with limbs `sealLR, 0, 0, 0`): it exists to show the clauses are join
 not to model a realistic call. Model-level, not Linux-realizable: the seal record and the objects
 sit at VA `0..0x27`, below Linux's `mmap_min_addr` (burn-3 19:40Z, D-SEALMARK; runtime-arch
 870c054). With `base = lb = 0x80`, `pa = pb = 0`, `ret = 0`, the kernel state
-`kW tid = launchKFor stS tid` (sve-v W6a: the launch record, no rseq, nothing pending) and the
+`kW tid` (sve-v W6a's launch record `launchKFor stS tid`, nothing pending, with thread `tid`'s rseq
+area registered at `rseqW = 0x140`, burn-3 cond 3: the real branch of `RseqCsIsolated`) and the
 footprint `FW = InFc 0x80 0 0` (so `Fc ⊆ F` holds trivially, `fc_sub`):
 
 * `cardEntryU_stS` / `cardEntryS_stS` / `residentX_stS`: the entry facts and residency at `stS`;
 * `sealed_stS`: `stS` is post-seal at the claims row's `sealOff = 0x12e91c`: the one-record chain
   from `x29 = 0` has its saved LR `0x80 + 0x12e91c` at VA `8` (limb `a0` of object A);
-* `linuxQuiet_launch` / `rseqIso_launch`: `LinuxQuiet` (every footprint and user side) and
-  `RseqCsIsolated` (vacuous: no rseq registration) at `launchKFor s tid`;
+* `linuxQuiet_kW` / `rseqIso_kW`: `LinuxQuiet` and `RseqCsIsolated` at `kW` with the area
+  registered: `rseq_cs` (`[0x148, 0x150)`) reads `0`, is in the low half, lies in an anonymous
+  read-write region (no vvar byte), with no sync location and no owner; the kernel fields
+  `[0x140, 0x15c)` miss `FW`;
 * `launch_stS`: the Linux launch admits `stS` with `kW tid`;
 * `trustV_launch`: `TrustV`'s body, verbatim, holds for the run `runW` that starts at `stS` and
   stops there (`ys = []`, `ks = [kW]`, sve-v W6b), with every clause at its one view state;
@@ -35,7 +38,9 @@ footprint `FW = InFc 0x80 0 0` (so `Fc ⊆ F` holds trivially, `fc_sub`):
 * `ownStepW_stS` (reviewer-2 MED-2, burn-3 17:50Z): at `stS` with `kW`, a one-step env chain
   (`envChain_one`), `OwnStepW`'s predicate at its endpoint (`CardEntryS ∧ ResidentX ∧ ViewKept`;
   no `LinuxQuiet` since l6-b2 dd667bd), and the kernel's asynchronous-entry `Event` resuming at
-  `stS` hold together.
+  `stS` hold together. The `Event` takes the silent transition with the area registered: with
+  `rseq_cs = 0` it names no critical section (`linuxRseq_critical_none`), so it keeps the user
+  side (`silent_kW`).
 
 Scope (reviewer-2 MED-B): no Sail cycle is evaluated. The run takes no own step, so `TrustV`'s
 own-step clause is vacuous in `trustV_launch`. The resume part of `ownStepW_stS` shows only that
@@ -207,23 +212,79 @@ theorem sealed_stS : Sealed 0x80#64 0x12e91c (userSide LtbSealWitness.stS) := by
 
 /-! ## The launch kernel state -/
 
-/-- The witness kernel state: sve-v's launch record for `stS` (no rseq, nothing pending). -/
-abbrev kW (tid : Nat) : OSWitness.Linux.LinuxK := V1LaunchK.launchKFor LtbSealWitness.stS tid
+/-- The witness rseq area (burn-3 cond 3): VA `0x140`, 32 bytes, inside the witness page, past
+the code; its bytes are `0`, so `rseq_cs = 0` (no critical section), and it is outside `Fc`. -/
+def rseqW : OSWitness.Machine.VA := 0x140#64
 
-/-- `LinuxQuiet` at a launch record, for any footprint and user side: every action is `SIG_DFL`
-(`HandledBlocked` is vacuous), one thread, no rseq registration, no lazy-free page. -/
-theorem linuxQuiet_launch (s : State) (tid : Nat) (F : OSWitness.Machine.VA → Prop) (u : UserSide) :
-    LinuxQuiet tid F (V1LaunchK.launchKFor s tid) u where
+/-- The witness kernel state: sve-v's launch record for `stS` (nothing pending) with thread `tid`'s
+rseq area registered at `rseqW` (length 32, arm64 `RSEQ_SIG` `0xd428bc00`), as after the
+`rseq(R, 32, 0, SIG)` row (`LifeWitness.regK`). `LaunchK` does not read `rseqReg`. -/
+abbrev kW (tid : Nat) : OSWitness.Linux.LinuxK :=
+  { V1LaunchK.launchKFor LtbSealWitness.stS tid with
+    rseqReg := fun t => if t = tid then some (rseqW, 32, 0xd428bc00#32) else none }
+
+private theorem kW_rseq (tid : Nat) (a : OSWitness.Machine.VA × Nat × BitVec 32)
+    (h : (kW tid).rseqReg tid = some a) : a.1 = rseqW := by
+  simp only [ite_true, Option.some.injEq] at h; rw [← h]
+
+private theorem userMem (n : Nat) (hn : n < 0x180) :
+    (userSide LtbSealWitness.stS).mem (BitVec.ofNat 64 n) = some (LtbSealWitness.pageByte n) :=
+  (congrFun (congrArg View.mem view_eq) _).trans (witness_mem n hn)
+
+private theorem inc1 (m : Nat) :
+    BitVec.ofNat 64 m + 1#64 = BitVec.ofNat 64 (m + 1) := by
+  apply BitVec.eq_of_toNat_eq; simp [Nat.add_mod]
+
+private theorem readLE_user : ∀ (n m : Nat), m + n ≤ 0x180 →
+    OSWitness.Linux.readLE (userSide LtbSealWitness.stS).mem (BitVec.ofNat 64 m) n =
+      some (pageNat m n)
+  | 0, _, _ => rfl
+  | n + 1, m, h => by
+    have ih := readLE_user n (m + 1) (by omega)
+    simp [OSWitness.Linux.readLE, userMem m (by omega), inc1 m, ih, pageNat]
+
+/-- Nothing is stored aside at `kW`, so the process content is the user memory. -/
+private theorem content_kW (tid : Nat) :
+    OSWitness.Linux.space.content (kW tid) (userSide LtbSealWitness.stS) =
+      (userSide LtbSealWitness.stS).mem := by
+  funext va
+  show ((userSide LtbSealWitness.stS).mem va <|> none) = _
+  cases (userSide LtbSealWitness.stS).mem va <;> rfl
+
+/-- The witness page reads `0` at `rseq_cs` (`[0x148, 0x150)`). -/
+private theorem rseqCs_zero :
+    OSWitness.Linux.readLE (userSide LtbSealWitness.stS).mem (rseqW + 8#64) 8 = some 0 := by
+  rw [show rseqW + 8#64 = BitVec.ofNat 64 0x148 from rfl, readLE_user 8 0x148 (by omega)]
+  exact congrArg some (by decide +kernel)
+
+/-- `LinuxQuiet` at `kW` on the witness's user side: every action is `SIG_DFL` (`HandledBlocked`
+is vacuous), one thread, `rseq_cs` reads `0` and the rseq kernel fields `[0x140, 0x15c)` miss
+`Fc` (code `[0x80, 0x10c)`, object bytes `[8, 40)`), `rseq_cs` is in the low half, no lazy-free
+page. -/
+theorem linuxQuiet_kW (tid : Nat) :
+    LinuxQuiet tid FW (kW tid) (userSide LtbSealWitness.stS) where
   handled := fun _ h => (h rfl).elim
   single := rfl
-  rseq := fun _ h => by rw [V1LaunchK.launchKFor_rseq] at h; cases h
-  low := fun _ h => by rw [V1LaunchK.launchKFor_rseq] at h; cases h
+  rseq := fun a h => by
+    rw [kW_rseq tid a h, content_kW]
+    refine ⟨rseqCs_zero, fun va hF ⟨b, hb, hc⟩ => ?_⟩
+    simp only [OSWitness.Linux.linuxRseq, List.mem_cons, List.not_mem_nil, or_false] at hb
+    obtain ⟨i', hi', hva⟩ := hc
+    rcases hF with ⟨j, hj, rfl⟩ | ⟨i, hi, rfl | rfl⟩ <;>
+      rcases hb with rfl | rfl | rfl | rfl | rfl <;> simp only [rseqW] at hva <;> bv_omega
+  low := fun a h i hi => by
+    rw [kW_rseq tid a h]
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
   lazy := fun _ _ h => h
 
-/-- `RseqCsIsolated` at a launch record: no rseq area is registered, so it is vacuous. -/
-theorem rseqIso_launch (s : State) (tid : Nat) :
-    RseqCsIsolated tid (V1LaunchK.launchKFor s tid) :=
-  fun _ h => by rw [V1LaunchK.launchKFor_rseq] at h; cases h
+/-- `RseqCsIsolated` at `kW`: the `rseq_cs` bytes are in an anonymous read-write region (no vvar
+byte), no sync location is declared and no byte has an owner. -/
+theorem rseqIso_kW (tid : Nat) : RseqCsIsolated tid (kW tid) := fun a h i _ => by
+  rw [kW_rseq tid a h]
+  refine ⟨fun ⟨r, hr, hb, _⟩ => ?_, fun h => h, fun _ _ h => by cases h⟩
+  cases hr
+  rcases hb with hb | ⟨_, hb⟩ <;> cases hb
 
 private theorem launchRegs_stS :
     OSWitness.Linux.LaunchRegs (userRegs LtbSealWitness.stS)
@@ -240,8 +301,8 @@ theorem launch_stS (vvar vdso : OSWitness.Machine.VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (tid : Nat) :
     (OSWitness.Linux.linuxOS vvar vdso fa).launch.init LtbSealWitness.stS (kW tid) tid :=
-  V1LaunchK.launchKFor_init launchRegs_stS resumeBase_stS LtbSealWitness.btype LtbSealWitness.dit
-    LtbSealWitness.ssbs
+  ⟨launchRegs_stS, V1LaunchK.launchKFor_launchK _ _, resumeBase_stS, LtbSealWitness.btype,
+    LtbSealWitness.dit, LtbSealWitness.ssbs, rfl⟩
 
 /-! ## `TrustV`'s body at the launch run -/
 
@@ -288,7 +349,7 @@ theorem trustV_launch (vvar vdso : OSWitness.Machine.VA)
   have hpb : pb = 0#64 := hU.x1.symm.trans cardEntryU_stS.x1
   subst hpa hpb
   refine ⟨fun k hk => ?_, fun i s _ hs _ => ?_, fun _ _ _ _ _ _ _ _ hy => by simp at hy⟩
-  · cases hk; exact ⟨linuxQuiet_launch _ _ _ _, rseqIso_launch _ _⟩
+  · cases hk; exact ⟨linuxQuiet_kW _, rseqIso_kW _⟩
   · obtain ⟨-, rfl⟩ := V1LaunchView.launchRun_prevState (OSWitness.Linux.linuxOS vvar vdso fa) hs
     exact ⟨cardEntryS_stS, residentX_stS⟩
 
@@ -330,6 +391,21 @@ theorem resumeInv_stS (tid : Nat) :
     fun _ _ _ => ⟨V1LaunchK.fullRegion, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩, rfl,
     linuxCfg_stS, LtbSealWitness.dataBacked⟩
 
+/-- The silent transition that keeps the user side and kernel state is admitted at `kW`: the
+rseq area is registered but `rseq_cs = 0`, so it names no critical section and the PC stays
+(`linuxRseq_critical_none`); nothing else changes. -/
+private theorem silent_kW (tid : Nat) :
+    (OSWitness.Linux.gb10Faults OSWitness.Linux.linuxRseqOf).silent
+      (userSide LtbSealWitness.stS) (kW tid) tid (userSide LtbSealWitness.stS) (kW tid) := by
+  refine ⟨?_, ⟨(kW tid).stored, (kW tid).lazyFree, rfl⟩, fun _ _ => Or.inl rfl,
+    fun _ _ => Or.inl rfl, fun _ h => h⟩
+  have hr : OSWitness.Linux.linuxRseqOf (kW tid) tid = some (OSWitness.Linux.linuxRseq rseqW) := by
+    simp [OSWitness.Linux.linuxRseqOf, rseqW]
+  change OSWitness.Contract.RseqUpdate (OSWitness.Linux.linuxRseqOf (kW tid) tid) _ _
+  rw [hr]
+  refine ⟨fun _ _ => rfl, rfl, fun _ _ => Or.inl fun _ _ => rfl, ?_⟩
+  rw [OSWitness.Linux.linuxRseq_critical_none rseqW _ rseqCs_zero]
+
 /-- **Env step, predicate and `Event` law at the witness** (reviewer-2 MED-2): from `(kW tid, stS)`
 a one-step env chain to `(kW tid, stS)` (an identity hardware-flag `EnvStep`), `OwnStepW`'s
 predicate at that endpoint, and the Linux `Event` for an asynchronous entry whose entry state is
@@ -352,9 +428,12 @@ theorem ownStepW_stS (vvar vdso : OSWitness.Machine.VA)
         (.resume LtbSealWitness.stS tid (kW tid)) := by
   refine ⟨V1LaunchView.envChain_one (O := OSWitness.Linux.linuxOS vvar vdso fa) (D := D) hD,
     fun _ => ⟨cardEntryS_stS, residentX_stS, viewKept_refl _ _ _ _⟩, ?_⟩
-  refine V1ResumeView.linuxOS_async_resume vvar vdso fa
-    (V1ResumeView.async_of_irq_pc ?_) rfl (V1LaunchK.launchKFor_rseq _ _ _)
-    (V1LaunchK.launchKFor_noDeliverable vvar vdso fa _ _ _) (resumeInv_stS tid)
-  rw [LtbSealWitness.pc]; decide
+  have hasync : (entryOf LtbSealWitness.stS LtbSealWitness.stS).kind ≠ .sync :=
+    V1ResumeView.async_of_irq_pc (by rw [LtbSealWitness.pc]; decide)
+  refine .inr ?_
+  simp only [hasync, ↓reduceIte]
+  exact ⟨.silent, V1ResumeView.gb10_classify_async hasync, userSide LtbSealWitness.stS, kW tid,
+    silent_kW tid, .inl (.inl ⟨fun sig => V1LaunchK.launchKFor_noDeliverable vvar vdso fa
+      LtbSealWitness.stS tid tid sig, LtbSealWitness.stS, rfl, resumeInv_stS tid, rfl⟩)⟩
 
 end CertiFFI.Generic.Card.LessThanBit
