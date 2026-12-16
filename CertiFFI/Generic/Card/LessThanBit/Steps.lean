@@ -125,7 +125,7 @@ theorem pair16_hi (a0 a1 a2 a3 : BitVec 64) (i : Nat) (hi : i < 16) :
   · simp [n1, n2, e, h]
 
 /-- The LDP view of the low pair `[p + 8, p + 24)` of a limb object. -/
-theorem ldpView_lo {u : State} {p w0 w1 w2 w3 : BitVec 64}
+private theorem ldpView_lo {u : State} {p w0 w1 w2 w3 : BitVec 64}
     (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint u)
     (hb : ∀ i, i < 32 → Translate.el0ReadByte? u (p + 8 + BitVec.ofNat 64 i) =
         some (limbByte w0 w1 w2 w3 i) ∧
@@ -137,7 +137,7 @@ theorem ldpView_lo {u : State} {p w0 w1 w2 w3 : BitVec 64}
     omega
 
 /-- The LDP view of the high pair `[p + 24, p + 40)` of a limb object. -/
-theorem ldpView_hi {u : State} {p w0 w1 w2 w3 : BitVec 64}
+private theorem ldpView_hi {u : State} {p w0 w1 w2 w3 : BitVec 64}
     (sep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint u)
     (hb : ∀ i, i < 32 → Translate.el0ReadByte? u (p + 8 + BitVec.ofNat 64 i) =
         some (limbByte w0 w1 w2 w3 i) ∧
