@@ -5,6 +5,7 @@ public import CertiFFI.Generic.Card.LessThanBit.Progress
 public import CertiFFI.Generic.Card.LessThanBit.Rebuild
 public import CertiFFI.Generic.Card.LessThanBit.Exit
 public import CertiFFI.Generic.Card.LessThanBit.Hav
+public import CertiFFI.Generic.Card.LessThanBit.EntryTrust
 public import IsaWitness.Release.Export.CanonDraws
 public import OSWitness.Standard.V1CallLinuxA
 public import OSWitness.Standard.V1SeqViewProof
@@ -353,6 +354,74 @@ private theorem steps_from {O : OSContract} {D : DeploymentConstraints O} {tid :
     · exact h
     · exact absurd h (hnb (i0 + n) (by omega) (by omega) s s' k k' hs hy hk hk'')
 
+/-- `ownStep_inv` for a step witnessed by `OwnStepW P`: `hEnv` gets the env chain's `P`, `hRes`
+the target's `R`. -/
+private theorem ownStepW_inv {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
+    (J Stop : O.K → State → Prop) (P : O.K → State → O.K → State → Prop) (R : State → Prop)
+    (hEnv : ∀ {k s k' p}, J k s → EnvChain O D tid k s k' p → P k s k' p → J k' p)
+    (hCyc : ∀ {k p s'}, J k p → SailCycleV42 real p s' → J k s' ∨ Stop k s')
+    (hRes : ∀ {k p t s' k'}, J k p → EntryStep real p t → O.Event p t k tid (.resume s' tid k') →
+      R s' → J k' s' ∨ Stop k' s')
+    (hWake : ∀ {k p s' k'}, J k p → p.regs.PSTATE.EL ≠ 0#2 → (∃ r, O.threads.saved k tid = some r ∧
+      ((∃ r', WakeRegs r r' ∧ O.ReturnAs ⟨r', (userSide p).map, (userSide p).mem⟩ k tid
+        (.resume s' tid k')) ∨ (s' = p ∧ k' = k))) → J k' s' ∨ Stop k' s')
+    {k k' : O.K} {s s' : State} (hJ : J k s) (h : OwnStepW O P real D tid k s k' s') (hR : R s') :
+    (J k' s' ∨ Stop k' s') ∨ BlockStep O real D tid k s k' s' := by
+  obtain ⟨kp, p, henv, hP, hcyc | ⟨t, he, hev⟩ | ⟨t, he, hev, hst⟩ | ⟨hel, hw⟩⟩ := h
+  · exact .inl (hcyc.2.2.2 ▸ hCyc (hEnv hJ henv hP) hcyc.1)
+  · exact .inl (hRes (hEnv hJ henv hP) he hev hR)
+  · exact .inr ⟨kp, p, t, henv, he, hev, hst⟩
+  · exact .inl (hWake (hEnv hJ henv hP) hel hw)
+
+/-- `steps_from` over a window `[i0, iE)` whose own steps are witnessed by `OwnStepW P` and whose
+targets satisfy `R` (`TrustV`'s window clauses). -/
+private theorem steps_fromW {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
+    (J Stop : O.K → State → Prop) (P : O.K → State → O.K → State → Prop) (R : State → Prop)
+    (hEnv : ∀ {k s k' p}, J k s → EnvChain O D tid k s k' p → P k s k' p → J k' p)
+    (hCyc : ∀ {k p s'}, J k p → SailCycleV42 real p s' → J k s' ∨ Stop k s')
+    (hRes : ∀ {k p t s' k'}, J k p → EntryStep real p t → O.Event p t k tid (.resume s' tid k') →
+      R s' → J k' s' ∨ Stop k' s')
+    (hWake : ∀ {k p s' k'}, J k p → p.regs.PSTATE.EL ≠ 0#2 → (∃ r, O.threads.saved k tid = some r ∧
+      ((∃ r', WakeRegs r r' ∧ O.ReturnAs ⟨r', (userSide p).map, (userSide p).mem⟩ k tid
+        (.resume s' tid k')) ∨ (s' = p ∧ k' = k))) → J k' s' ∨ Stop k' s')
+    {x : RealRun} {main : Nat} {ys : List State} {ks : List O.K}
+    (hlen : ks.length = ys.length + 1) {i0 iE : Nat}
+    (hstep : ∀ i s s' k k', i0 ≤ i → i < iE → prevState x main ys i = some s → ys[i]? = some s' →
+      ks[i]? = some k → ks[i + 1]? = some k' → OwnStepW O P real D tid k s k' s' ∧ R s')
+    {s0 : State} {k0 : O.K} (hs0 : prevState x main ys i0 = some s0)
+    (hk0 : ks[i0]? = some k0) (hJ0 : J k0 s0) :
+    ∀ n, i0 + n ≤ iE → i0 + n ≤ ys.length →
+      (∀ j, i0 ≤ j → j < i0 + n → NoBlockAt O real D tid x main ys ks j) →
+      (∀ j, i0 ≤ j → j < i0 + n → NoStopAt Stop x main ys ks j) →
+      ∀ s k, prevState x main ys (i0 + n) = some s → ks[i0 + n]? = some k → J k s ∨ Stop k s := by
+  intro n
+  induction n with
+  | zero =>
+    intro _ _ _ _ s k hs hk
+    rw [Nat.add_zero, hs0] at hs
+    rw [Nat.add_zero, hk0] at hk
+    cases hs; cases hk
+    exact .inl hJ0
+  | succ n ih =>
+    intro hiE hi hnb hns s' k' hs' hk'
+    have hy : ys[i0 + n]? = some s' := hs'
+    have hk'' : ks[i0 + n + 1]? = some k' := hk'
+    obtain ⟨s, hs⟩ : ∃ s, prevState x main ys (i0 + n) = some s := by
+      cases n with
+      | zero => exact ⟨s0, hs0⟩
+      | succ m =>
+        refine ⟨ys[i0 + m]'(by omega), ?_⟩
+        show ys[i0 + m]? = _
+        simp
+    obtain ⟨k, hk⟩ : ∃ k, ks[i0 + n]? = some k := ⟨ks[i0 + n]'(by omega), by simp⟩
+    have hJS := ih (by omega) (by omega) (fun j h1 _ => hnb j h1 (by omega))
+      (fun j h1 _ => hns j h1 (by omega)) s k hs hk
+    have hJ : J k s := hJS.resolve_right (hns (i0 + n) (by omega) (by omega) s k hs hk)
+    obtain ⟨hW, hR⟩ := hstep (i0 + n) s s' k k' (by omega) (by omega) hs hy hk hk''
+    rcases ownStepW_inv J Stop P R hEnv hCyc hRes hWake hJ hW hR with h | h
+    · exact h
+    · exact absurd h (hnb (i0 + n) (by omega) (by omega) s s' k k' hs hy hk hk'')
+
 /-- Body states are at EL0 (`Ready`'s `el0`, read through `seeReset`). -/
 private theorem el0_of_bodyXV (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64)
     (base : BitVec 64) (g0 : Rs) (p : State)
@@ -443,6 +512,84 @@ theorem card_joinX {O : OSContract} {D : DeploymentConstraints O} {tidOf : Nat �
     obtain ⟨hv', hq'⟩ := resume_quiet L (hEntryQ k p t hq hB he) (hNoSvc p t hB he)
       (hNoEmu k p t hB he) hev
     exact .inl ⟨hq', hRes k p t s' k' hB he hev hv'⟩
+
+/-- **J5'W.** `card_joinX` for ONE card entry over a given view, with the window form: the own
+steps in `[i0, iE)` are witnessed by `OwnStepW P` and their targets satisfy `R`, which `hEnv` and
+`hRes` may use (`TrustV` supplies both, `card_v1T`). -/
+theorem card_lineX {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
+    {F : VA → Prop} {Quiet : O.K → UserSide → Prop}
+    (L : QuietLaws O tid F Quiet) (X : State → Prop)
+    (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0 : Rs)
+    (hs : StepSafeG (UserCycle real inv)
+      (LineI base 35 g0.x30
+        (fun k s => Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧ X s)
+        (Final a0 a1 a2 a3 b0 b1 b2 b3 g0)) (InLine base 35) (lineRank base 35) g0.x30)
+    (hHostCyc : ∀ p s', BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 p →
+      UserCycle real inv p s' →
+      BodyX I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s' → HostCfg (seeReset s'))
+    (hQuietCyc : ∀ k p s', Quiet k (userSide p) →
+      BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 p →
+      UserCycle real inv p s' → Quiet k (userSide s'))
+    (hEntryQ : ∀ k p t, Quiet k (userSide p) →
+      BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 p → EntryStep real p t →
+      Quiet k (userSide t))
+    (hNoSvc : ∀ p t, BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 p → EntryStep real p t →
+      (entryOf p t).kind = .sync → (entryOf p t).ec ≠ 0x15#6)
+    (hNoEmu : ∀ k p t, BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 p → EntryStep real p t →
+      ¬ O.faults.classify (entryOf p t) k tid .emulated)
+    (P : O.K → State → O.K → State → Prop) (R : State → Prop)
+    (hRes : ∀ k p t s' k', BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 p →
+      EntryStep real p t →
+      O.Event p t k tid (.resume s' tid k') → ViewKept O F k (userSide t) k' (userSide s') →
+      R s' → BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s')
+    (hEnv : ∀ {k s k' p}, Quiet k (userSide s) ∧
+      BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s →
+      EnvChain O D tid k s k' p → P k s k' p → Quiet k' (userSide p) ∧
+        BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 p)
+    {x : RealRun} {main : Nat} {ys : List State} {ks : List O.K}
+    (hlen : ks.length = ys.length + 1) {i0 iE : Nat}
+    (hstep : ∀ i s s' k k', i0 ≤ i → i < iE → prevState x main ys i = some s → ys[i]? = some s' →
+      ks[i]? = some k → ks[i + 1]? = some k' → OwnStepW O P real D tid k s k' s' ∧ R s')
+    {s0 : State} {kE : O.K} (hs0 : prevState x main ys i0 = some s0) (hkE : ks[i0]? = some kE)
+    (hq0 : Quiet kE (userSide s0)) (hB0 : BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s0)
+    (hi0 : i0 ≤ iE) (hi : iE ≤ ys.length)
+    (hnb : ∀ j, i0 ≤ j → j < iE → NoBlockAt O real D tid x main ys ks j)
+    (hns : ∀ j, i0 ≤ j → j < iE → NoStopAt (fun _ s => (s.regs._PC = g0.x30 ∧
+          Final a0 a1 a2 a3 b0 b1 b2 b3 g0 s) ∨ s.regs.PSTATE.EL ≠ 0#2) x main ys ks j)
+    (s : State) (k : O.K) (hsi : prevState x main ys iE = some s) (hki : ks[iE]? = some k) :
+    (Quiet k (userSide s) ∧ BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s) ∨
+      ((s.regs._PC = g0.x30 ∧ Final a0 a1 a2 a3 b0 b1 b2 b3 g0 s) ∨ s.regs.PSTATE.EL ≠ 0#2) := by
+  have hStep : ∀ p s', BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 p →
+      UserCycle real inv p s' → BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s' ∨
+        (s'.regs._PC = g0.x30 ∧ Final a0 a1 a2 a3 b0 b1 b2 b3 g0 s') := by
+    rintro p s' hBV hc
+    obtain ⟨⟨k, hk, hpc, hInv, hXp⟩, -⟩ := id hBV
+    have hin : InLine base 35 p.regs._PC := ⟨k, hk, hpc⟩
+    rcases (hs _ p s' hin rfl (.inl ⟨k, hk, hpc, hInv, hXp⟩) hc).1 with
+      ⟨k', hk', hpc', hInv', hX'⟩ | hf
+    · have hb : BodyX I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s' := ⟨k', hk', hpc', hInv', hX'⟩
+      exact .inl ⟨hb, hHostCyc p s' hBV hc hb⟩
+    · exact .inr hf
+  obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le hi0
+  refine steps_fromW
+    (fun k s => Quiet k (userSide s) ∧ BodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 s)
+    (fun _ s => (s.regs._PC = g0.x30 ∧ Final a0 a1 a2 a3 b0 b1 b2 b3 g0 s) ∨
+      s.regs.PSTATE.EL ≠ 0#2) P R hEnv ?_ ?_
+    (fun ⟨_, hB⟩ hel _ =>
+      absurd (el0_of_bodyXV I hI inv X a0 a1 a2 a3 b0 b1 b2 b3 base g0 _ hB) hel)
+    hlen hstep hs0 hkE ⟨hq0, hB0⟩ n (Nat.le_refl _) hi hnb hns s k hsi hki
+  · intro k p s' ⟨hq, hB⟩ hc
+    by_cases hel : s'.regs.PSTATE.EL = 0#2
+    · obtain ⟨⟨j, hj, -, hInv, -⟩, -⟩ := id hB
+      have hu := userCycle_of_sail I hI inv a0 a1 a2 a3 b0 b1 b2 b3 j hj p s' hInv.2 hc hel
+      rcases hStep p s' hB hu with hB' | hf
+      · exact .inl ⟨hQuietCyc k p s' hq hB hu, hB'⟩
+      · exact .inr (.inl hf)
+    · exact .inr (.inr hel)
+  · intro k p t s' k' ⟨hq, hB⟩ he hev hR
+    obtain ⟨hv', hq'⟩ := resume_quiet L (hEntryQ k p t hq hB he) (hNoSvc p t hB he)
+      (hNoEmu k p t hB he) hev
+    exact .inl ⟨hq', hRes k p t s' k' hB he hev hv' hR⟩
 
 /-- **`hHostCyc`, proved** (Route A). A body cycle keeps the host configuration: the rebuild frame
 (`next_agree`, from the cycle's `Start` and the word's `hav`) keeps every translation-control
@@ -655,6 +802,137 @@ theorem card_v1F {vvar vdso : VA}
   subst hfull
   exact card_v1X I hI _ hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 base g0 hout hx
     Hav.hav_all Hav.hav_ret (fun _ h => h) hRes hEnv hSingle hTrust hx'
+
+/-- The window is downward closed. -/
+private theorem inWindow_mono {x : RealRun} {main : Nat} {ys : List State} {i0 : Nat}
+    {ret : BitVec 64} {i i' : Nat} (h : InWindow x main ys i0 ret i) (h0 : i0 ≤ i') (h1 : i' ≤ i) :
+    InWindow x main ys i0 ret i' :=
+  ⟨h0, fun j sj hj hj' => h.2 j sj hj (by omega)⟩
+
+include hCL hS4 hP hClean hDraws in
+/-- **J6'T, the card from `TrustV`.** For every execution of the v1 Linux deployment, the view
+`TrustV` gives (one existential; `trustV_seqView`: it is a `SeqViewV1` view) satisfies: at every
+card entry, an EL0 view state `s0` at own-step boundary `i0` whose user side (the run's: `hys`)
+satisfies `CardEntryU`, the line holds (`LinuxQuiet ∧ BodyXV` with `g0 := track s0.regs.gpr`, so
+`g0.x0/x1/x30 = pa/pb/ret`) or has returned or left EL0 at every boundary `i` of the card window
+reached before the first block and the first stop.
+Discharged: everything `card_v1X` discharges; the entry's `BodyXV` (surge `bodyXV_of_entry`, its
+system half from `TrustV`'s window clause at `i0`), the entry's `LinuxQuiet` (`TrustV`), `hout`/`hx`
+(`CardEntryU.retLine/retLow`), the inventory facts at `fullInventory` (LS64:
+`CardEntryS.noLs64`). `Trust`/`hSingle` are gone: `TrustV` carries the view.
+Inputs, by class: trusted `hTV` (deployment premise `TrustV`); OPEN, B1/B2: `hRes` (resume
+re-establishes `BodyXV`; its target's system half is `TrustV`'s), `hEnv` (an env chain keeps the
+line; its endpoint's system half, view on `F` and quietness are `TrustV`'s `OwnStepW`). Both are
+stated for every `g0` and object values.
+The EL0 hypothesis at `i0` is about the view state; the run fixes only its user side. -/
+theorem card_v1T {vvar vdso : VA}
+    {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
+    {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
+    {F : VA → Prop} (base lb : BitVec 64)
+    (img : IsaWitness.Std.UserView.Abi.Image)
+    (hfull : inv = IsaWitness.Release.Export.L6Retry.fullInventory)
+    (hRes : ∀ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) k p t s' k',
+      BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+        base g0 p → EntryStep real p t →
+      (linuxOS vvar vdso fa).Event p t k (tidOf main) (.resume s' (tidOf main) k') →
+      ViewKept (linuxOS vvar vdso fa) F k (userSide t) k' (userSide s') →
+      (s'.regs.PSTATE.EL = 0#2 → CardEntryS base g0.x0 g0.x1 s') →
+      BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+        base g0 s')
+    (hEnv : ∀ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) {k s kp p},
+      LinuxQuiet (tidOf main) F k (userSide s) ∧
+        BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+        base g0 s →
+      EnvChain (linuxOS vvar vdso fa) D (tidOf main) k s kp p →
+      (p.regs.PSTATE.EL = 0#2 → CardEntryS base g0.x0 g0.x1 p ∧
+        ViewKept (linuxOS vvar vdso fa) F k (userSide s) kp (userSide p) ∧
+        LinuxQuiet (tidOf main) F kp (userSide p)) →
+      LinuxQuiet (tidOf main) F kp (userSide p) ∧
+        BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+        base g0 p)
+    (hTV : TrustV vvar vdso fa real D tidOf main F base lb img)
+    (x : RealRun) (hx' : D.Executes x) :
+    ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
+      LaunchK (linuxOS vvar vdso fa) tidOf main x k0 ∧
+        ys.map userSide = (x.states main).map userSide ∧
+      ks.length = ys.length + 1 ∧ ks[0]? = some k0 ∧
+      ∀ (i0 : Nat) (s0 : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
+        prevState x main ys i0 = some s0 → s0.regs.PSTATE.EL = 0#2 →
+        CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s0) →
+      ∀ i, InWindow x main ys i0 ret i → i ≤ ys.length →
+        (∀ j, i0 ≤ j → j < i →
+          NoBlockAt (linuxOS vvar vdso fa) real D (tidOf main) x main ys ks j) →
+        (∀ j, i0 ≤ j → j < i → NoStopAt (fun _ s => (s.regs._PC = ret ∧
+          Final a0 a1 a2 a3 b0 b1 b2 b3 (track s0.regs.gpr) s) ∨ s.regs.PSTATE.EL ≠ 0#2)
+          x main ys ks j) →
+        ∀ s k, prevState x main ys i = some s → ks[i]? = some k →
+          (LinuxQuiet (tidOf main) F k (userSide s) ∧
+            BodyXV I hI inv (XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+              base (track s0.regs.gpr) s) ∨
+          ((s.regs._PC = ret ∧ Final a0 a1 a2 a3 b0 b1 b2 b3 (track s0.regs.gpr) s) ∨
+            s.regs.PSTATE.EL ≠ 0#2) := by
+  subst hfull
+  obtain ⟨k0, ys, ks, ⟨hL, hys, hlen, hk0, hstep, -⟩, hT⟩ := hTV x hx'
+  refine ⟨k0, ys, ks, hL, hys, hlen, hk0, ?_⟩
+  intro i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU i hwin hi hnb hns s k hsi hki
+  obtain ⟨hQ, hWin, hOwn⟩ := hT i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU
+  have hS0 : CardEntryS base pa pb s0 :=
+    hWin i0 s0 ⟨Nat.le_refl _, fun _ _ h1 h2 => absurd h2 (Nat.not_lt.mpr h1)⟩ hs0 hel0
+  have hB0 := bodyXV_of_entry I hI _ hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 base pa pb
+    ret lb img s0 hU hS0 hel0 (fun h => absurd h (by rw [hS0.noLs64]; decide)) (fun _ _ h => h)
+    (fun _ h => h)
+  have hi0 : i0 ≤ i := hwin.1
+  obtain ⟨kE, hkE⟩ : ∃ kE, ks[i0]? = some kE := ⟨_,
+    List.getElem?_eq_getElem (Nat.lt_of_lt_of_eq (by omega : i0 < ys.length + 1) hlen.symm)⟩
+  have hout : ¬ InLine base 35 ret := hU.retLine
+  have hx : ret.toNat < 2 ^ 55 := hU.retLow
+  have e0 : (track s0.regs.gpr).x0 = pa := hU.x0
+  have e1 : (track s0.regs.gpr).x1 = pb := hU.x1
+  have e30 : (track s0.regs.gpr).x30 = ret := hU.x30
+  subst e0 e1 e30
+  have hav35 : ∀ k : Nat, k < 35 → FormAvoidsOkPL @scallPT userPcall
+      IsaWitness.Release.Export.L6Retry.fullInventory rebuildAvoid (words k) := by
+    intro k hk
+    by_cases h34 : k + 1 < 35
+    · exact IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop (Hav.hav_all k h34)
+    · have : k = 34 := by omega
+      subst this
+      exact Hav.hav_ret
+  generalize track s0.regs.gpr = g0 at *
+  have hkind : ∀ p t, BodyXV I hI IsaWitness.Release.Export.L6Retry.fullInventory
+      (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+        base g0 p → EntryStep real p t →
+      (entryOf p t).kind ≠ .sync :=
+    fun p t ⟨⟨k, hk, hpc, hInv, _⟩, hh⟩ hE =>
+      (irq_of_bodyV I hI _ hS4 a0 a1 a2 a3 b0 b1 b2 b3 base g0 p t ⟨⟨k, hk, hpc, hInv⟩, hh⟩ hE).2
+  have hbody : ∀ p, BodyXV I hI IsaWitness.Release.Export.L6Retry.fullInventory
+      (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+        base g0 p →
+      BodyV I hI IsaWitness.Release.Export.L6Retry.fullInventory a0 a1 a2 a3 b0 b1 b2 b3 base g0
+        p := by
+    rintro p ⟨⟨k, hk, hpc, hInv, -⟩, hh⟩
+    exact ⟨⟨k, hk, hpc, hInv⟩, hh⟩
+  exact card_lineX I hI _ (OSWitness.Standard.linuxQuietLaws_spine vvar vdso fa (tidOf main) F)
+    (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3 base g0
+    (card_stepSafeW I hI _ hCL hS4 hP hClean hDraws
+      a0 a1 a2 a3 b0 b1 b2 b3 base g0 hout hx Hav.hav_all words_noEret (fun _ h => h))
+    (hostCfg_cycle I hI _ (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2
+        b3 base g0 hav35)
+    (quietCyc_of_frameLow I hI _ (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0
+      b1 b2 b3 base g0 (fun k s t hk hInv hX hc => body_read_frame I hI _ hCL hS4 hP hClean
+        hDraws base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 g0 k s t hk (hav35 k hk) hInv hX hc))
+    (fun k p t hq hB hE => entryQ_of_route I hI _ a0 a1 a2 a3 b0 b1 b2 b3 base g0
+      (exit_of_body I hI _ hS4 a0 a1 a2 a3 b0 b1 b2 b3 base g0)
+      (fun p t hB hE => (irq_of_bodyV I hI _ hS4 a0 a1 a2 a3 b0 b1 b2 b3 base g0 p t hB hE).1)
+      k p t hq (hbody p hB) hE)
+    (fun p t hB hE hs => absurd hs (hkind p t hB hE))
+    (fun _ p t hB hE => noEmu_of_kind (hkind p t hB hE))
+    _ (fun s' => s'.regs.PSTATE.EL = 0#2 → CardEntryS base g0.x0 g0.x1 s')
+    (hRes a0 a1 a2 a3 b0 b1 b2 b3 g0) (hEnv a0 a1 a2 a3 b0 b1 b2 b3 g0) hlen
+    (fun j s s' k k' h1 h2 hs hy hk hk' =>
+      ⟨hOwn j s s' k k' h1 (inWindow_mono hwin (by omega) (by omega)) hs hy hk hk',
+        fun hel => hWin (j + 1) s' (inWindow_mono hwin (by omega) (by omega)) hy hel⟩)
+    hs0 hkE (hQ kE hkE) hB0 hi0 hi hnb hns s k hsi hki
 
 end EntryQuiet
 

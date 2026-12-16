@@ -53,6 +53,9 @@ structure CardEntryU (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base pa pb ret lb : 
   x1 : (abiView u).gpr 1 = pb
   x30 : (abiView u).gpr 30 = ret
   retOut : ret ≠ base
+  /-- The return address is outside the line and a user address (the caller's `x30`). -/
+  retLine : ¬ IsaWitness.Release.Export.SvebM1b.InLine base 35 ret
+  retLow : ret.toNat < 2 ^ 55
   code : CodeAt (abiView u) lb img
   codeIs : img.code = codeBytes
   start : img.start lb = base
@@ -85,6 +88,8 @@ structure CardEntryS (base pa pb : BitVec 64) (s : State) : Prop where
   cfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset s) = some acc ∧
     Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56
   btypeNext : Register.BTypeNext.get (seeReset s).regs = 0#2
+  /-- No LS64 (chip: `ID_AA64ISAR1_EL1.LS64 = 0`); the inventory has the LS64 forms. -/
+  noLs64 : featureAt (seeReset s).regs .FEAT_LS64 = false
 
 /-- The data of a v1 sequential view (`SeqViewV1`'s body, for one existential). -/
 def SeqViewV1Data (O : OSContract) (real : Type) [SailReal real] (D : DeploymentConstraints O)
