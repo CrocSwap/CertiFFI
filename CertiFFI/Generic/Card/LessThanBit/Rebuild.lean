@@ -9,6 +9,7 @@ public import CertiFFI.Generic.Card.LessThanBit.Words
 public import IsaWitness.Release.Export.SvebNextCfg
 public import IsaWitness.Release.Export.SvebLeafFlags
 public import IsaWitness.Release.Export.SvebCycleTaken
+public import IsaWitness.Release.Export.SvebEnvRebuild
 public import IsaWitness.Release.Export.SvebViewKeep
 public import IsaWitness.Release.Export.SvebSiteMem
 
@@ -1393,6 +1394,108 @@ theorem card_stepSafeW (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) 
         k s' t' hk ⟨hI', hx', hpc⟩ hc,
        body_xview I hI inv hCL hS4 hP hClean hDraws base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 g0
          k s' t' (by omega) (formAvoidsOkPL_append_left (hav k hk)) hI' hx' hc⟩)
+
+
+
+/-- The site facts at word `k < 35` from the S3 hypotheses and `BTYPE = 0`: the LDP view at the
+four LDP words (0, 1, 12, 15) and the `x30` bound at the RET (34); the rest need only `BTYPE`. -/
+private theorem site_env (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) {canon : InventoryWitnesses}
+    {u : State} {c : Translate.Cfg} {acc : AccessDescriptor} (k : Nat) (hk : k < 35)
+    (H : S3HypFullG canon inv u c acc) (hbt : u.regs.PSTATE.BTYPE = 0#2)
+    (hldp : k = 0 ∨ k = 1 ∨ k = 12 ∨ k = 15 → LdpSite a0 a1 a2 a3 b0 b1 b2 b3 k u)
+    (h34 : k = 34 → (u.regs.gpr[30]).toNat < 2 ^ 55) :
+    Site a0 a1 a2 a3 b0 b1 b2 b3 k u := by
+  match k, hk with
+  | 0, _ => exact ldp_site I hI inv hCL hS4 hP hClean hDraws ⟨1#1, 1#7, 11#5, 1#5, 8#5⟩ b0 b1 _
+              H hbt (hldp (by decide))
+  | 1, _ => exact site_of_ldp I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 1
+              (by decide) H hbt (hldp (by decide))
+  | 2, _ => exact site_reg inv hS4 _ H hbt
+  | 3, _ => exact site_reg inv hS4 _ H hbt
+  | 4, _ => exact site_reg inv hS4 _ H hbt
+  | 5, _ => exact site_reg inv hS4 _ H hbt
+  | 6, _ => exact site_reg inv hS4 _ H hbt
+  | 7, _ => exact site_reg inv hS4 _ H hbt
+  | 8, _ => exact site_reg inv hS4 _ H hbt
+  | 9, _ => exact site_reg inv hS4 _ H hbt
+  | 10, _ => exact site_reg inv hS4 _ H hbt
+  | 11, _ => exact site_reg inv hS4 _ H hbt
+  | 12, _ => exact site_of_ldp I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 12
+              (by decide) H hbt (hldp (by decide))
+  | 13, _ => exact site_reg inv hS4 _ H hbt
+  | 14, _ => exact site_reg inv hS4 _ H hbt
+  | 15, _ => exact site_of_ldp I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 15
+              (by decide) H hbt (hldp (by decide))
+  | 16, _ => exact site_reg inv hS4 _ H hbt
+  | 17, _ => exact site_reg inv hS4 _ H hbt
+  | 18, _ => exact site_reg inv hS4 _ H hbt
+  | 19, _ => exact site_reg inv hS4 _ H hbt
+  | 20, _ => exact site_reg inv hS4 _ H hbt
+  | 21, _ => exact site_reg inv hS4 _ H hbt
+  | 22, _ => exact site_reg inv hS4 _ H hbt
+  | 23, _ => exact site_reg inv hS4 _ H hbt
+  | 24, _ => exact site_reg inv hS4 _ H hbt
+  | 25, _ => exact site_reg inv hS4 _ H hbt
+  | 26, _ => exact site_reg inv hS4 _ H hbt
+  | 27, _ => exact site_reg inv hS4 _ H hbt
+  | 28, _ => exact site_reg inv hS4 _ H hbt
+  | 29, _ => exact site_reg inv hS4 _ H hbt
+  | 30, _ => exact site_reg inv hS4 _ H hbt
+  | 31, _ => exact site_reg inv hS4 _ H hbt
+  | 32, _ => exact site_reg inv hS4 _ H hbt
+  | 33, _ => exact site_reg inv hS4 _ H hbt
+  | 34, _ => exact ⟨fun s0 h => site_reg inv hS4 _ H hbt _ s0 h, h34 rfl⟩
+  | _ + 35, hk => omega
+
+/-- **B2, `hEnv`'s body half.** An environment step from a body state `s` to `p` keeps the
+registers (`EnvChain`); with `p`'s own view facts (`XView p`: code/object bytes, residency, walks),
+its data-memory backing and fetch configuration (TrustV's `OwnStepW` endpoint clause), and
+`PSTATE.BTYPE = 0` at `s`, the body invariant holds at `p` at the same index. The register part of
+`Ready` is carried by the equality (`SvebEnvRebuild.env_start`); every memory part is rebuilt at `p`. -/
+theorem card_envInv (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0 : Rs)
+    (hinv : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome)
+    (k : Nat) (hk : k < 35) (s p : State)
+    (hI' : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s)
+    (hpc : s.regs._PC = base + BitVec.ofNat 64 (4 * k))
+    (hreg : p.regs = s.regs)
+    (hXp : XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 p)
+    (hbt : (seeReset s).regs.PSTATE.BTYPE = 0#2)
+    (hdb : DataMemoryBacked (seeReset p))
+    (hcfg : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset p) = some acc ∧
+      Translate.InScope (seeReset p) (seeReset p).regs._PC acc c ∧ c.oaBits < 56) :
+    Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k p := by
+  have hreg' : (seeReset p).regs = (seeReset s).regs :=
+    IsaWitness.Release.Export.SvebEnvRebuild.seeReset_regs hreg
+  obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k s hI'.2
+  obtain ⟨-, -, -, -, -, -, -, -, hsite, -, -, -, -, -, hal0, hbn0, -⟩ := hI'.2
+  have htrp : track p.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 k := by rw [hreg]; exact hI'.1
+  have hpcp : (seeReset p).regs._PC = base + BitVec.ofNat 64 (4 * k) := by
+    show p.regs._PC = _; rw [hreg]; exact hpc
+  have hbtp : (seeReset p).regs.PSTATE.BTYPE = 0#2 := by rw [hreg']; exact hbt
+  have hst : (∃ f, classifyForm (codeWord (cb k 0) (cb k 1) (cb k 2) (cb k 3)) = some f ∧
+        (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome) ∧
+      LdxpOverlap128Word (codeWord (cb k 0) (cb k 1) (cb k 2) (cb k 3)) = false ∧
+      ImpDefSysWord (codeWord (cb k 0) (cb k 1) (cb k 2) (cb k 3)) = false ∧
+      EsbWord (codeWord (cb k 0) (cb k 1) (cb k 2) (cb k 3)) = false ∧
+      WordOK357S (codeWord (cb k 0) (cb k 1) (cb k 2) (cb k 3)) ∧
+      (∀ f0 f, classifyForm (codeWord (cb k 0) (cb k 1) (cb k 2) (cb k 3)) = some f0 →
+        classifyFormAbove f0.seeIndex (codeWord (cb k 0) (cb k 1) (cb k 2) (cb k 3)) = some f →
+        (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome = true) := by
+    rw [codeWord_cb k hk]
+    rcases Nat.eq_zero_or_pos k with rfl | h1
+    · exact Words.word0_static
+    · exact Words.words_static k h1 hk
+  obtain ⟨⟨f, h1, h2⟩, hl, hi, he, h3, hr⟩ := hst
+  have N : NextWordFacts inv (seeReset p) (cb k 0) (cb k 1) (cb k 2) (cb k 3) :=
+    ⟨hcfg, by rw [hreg']; exact hal0, by rw [hpcp]; exact hXp.1 k hk, ⟨f, h1, hinv f h2⟩, hl, hi,
+      he, h3, fun f0 g a b => hinv g (hr f0 g a b)⟩
+  obtain ⟨c', acc', sF', B'⟩ := IsaWitness.Release.Export.SvebEnvRebuild.env_start B hreg hdb N
+  have hsp : Site a0 a1 a2 a3 b0 b1 b2 b3 k (seeReset p) :=
+    site_env I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 k hk B'.H hbtp
+      (fun hj => ldp_of_xview base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 g0 p k hXp htrp hj rfl rfl)
+      (fun h => by subst h; rw [hreg']; exact hsite.2)
+  exact ⟨htrp, ready_of_start I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k p B' (codeWord_cb k hk) N hsp
+    (by rw [hreg']; exact hbn0)⟩
 
 end Close
 
