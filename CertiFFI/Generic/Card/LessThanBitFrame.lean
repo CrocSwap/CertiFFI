@@ -3,6 +3,7 @@ module
 public import CertiFFI.Generic.Card.LessThanBitCite
 public import CertiFFI.Generic.Card.LessThanBit.FrameV1
 public import IsaWitness.Chip.Interface.GB10
+public import IsaWitness.Release.Export.SvebUserKeptProj
 /-!
 # CertiFFI.Generic.Card.LessThanBitFrame
 
@@ -38,7 +39,10 @@ theorem presV1_trans {u0 u1 u2 : UserSide} (h1 : PreservedV1 u0 u1) (h2 : Preser
 `userRegs` definitionally (no `projRegs` simp: no auxiliary `_proof_` constants). -/
 theorem presV1_of_regFrameV1 {s t : State} (hs : s.regs.PSTATE.EL = 0#2)
     (hR : RegFrameV1 s.regs t.regs) : PreservedV1 (userSide s) (userSide t) := by
-  obtain ⟨hG, ⟨hsp, hel, -⟩, hfc, hdit, hss, htr, htro⟩ := hR
+  obtain ⟨hG, hUK, hfc, hdit, hss, htr, htro⟩ := hR
+  -- projections, so `UserKept` is never unfolded (sve-c: no `UserKept._proof_2` in the term)
+  have hsp := IsaWitness.Release.Export.SvebM1b.userKept_sp hUK
+  have hel := IsaWitness.Release.Export.SvebM1b.userKept_el hUK
   have ht : t.regs.PSTATE.EL = 0#2 := hel.trans hs
   refine ⟨fun i h1 h2 => hG i.val i.isLt ?_, hsp, hfc, ?_, ?_, htr, htro⟩
   · simp only [WriteSet, List.mem_cons, List.not_mem_nil, or_false]
@@ -147,7 +151,7 @@ theorem card_v1C' {vvar vdso : VA}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
     {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64) (sealOff : Nat)
-    (hFlow : ∀ va, F va → va.getLsbD 55 = false)
+    (hFlow : LowHalfFootprint F)
     (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealOff) :
     CardLtbV1F I hI inv vvar vdso fa D tidOf main F base lb img sealOff flow (fun _ => False)
       0 := by
@@ -210,5 +214,25 @@ theorem card_v1C' {vvar vdso : VA}
   · exact .inl ⟨hq, hB⟩
   · exact .inr (.inl ⟨hpc, hF.2, hfr k s hG⟩)
   · exact .inr (.inr hel)
+
+open OSWitness.Linux (linuxOS) in
+include hCL hS4 hP hClean hDraws in
+/-- **The launch-bound lessThanBit card** (D2042 Card head): `card_v1C'` plus a launch premise
+`LaunchedAt … entryPC AtLaunch` gives `CardLtbV1Launched … flow ⊥ 0 entryPC AtLaunch`. Premises:
+`TrustV`, the launch premise; citation condition `hFlow : LowHalfFootprint F`. -/
+theorem card_v1C'_launched {vvar vdso : VA}
+    {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
+    {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
+    {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
+    (hfull : inv = Words.invNoLs64) (sealOff : Nat) (hFlow : LowHalfFootprint F)
+    (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealOff)
+    {entryPC : VA} {AtLaunch : (linuxOS vvar vdso fa).K → State → Prop}
+    (hL : LaunchedAt (real := real) vvar vdso fa D tidOf main entryPC AtLaunch) :
+    CardLtbV1Launched I hI inv vvar vdso fa D tidOf main F base lb img sealOff flow (fun _ => False)
+      0 entryPC AtLaunch := by
+  intro x hx
+  obtain ⟨k0, ys, ks, hV, hB⟩ :=
+    card_v1C' I hI inv hCL hS4 hP hClean hDraws base lb img hfull sealOff hFlow hTV x hx
+  exact ⟨k0, ys, ks, hV, fun s0 h0 hpc => ⟨hL x hx k0 ys ks hV s0 h0 hpc, hB⟩⟩
 
 end CertiFFI.Generic.Card.LessThanBit
