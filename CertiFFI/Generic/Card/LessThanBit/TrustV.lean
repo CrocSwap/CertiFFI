@@ -4,6 +4,7 @@ public import CertiFFI.Generic.Card.LessThanBit.View
 public import CertiFFI.Generic.Card.LessThanBit.Rebuild
 public import OSWitness.Standard.V1Abi
 public import OSWitness.Standard.Statements
+public import OSWitness.Standard.V1CallLinuxA
 /-!
 # CertiFFI.Generic.Card.LessThanBit.TrustV
 
@@ -21,8 +22,18 @@ card's entry states. Definitions only; a `deployment-premise` row (constant `Tru
   `BTypeNext = 0`. Properties only (no register value is pinned, so a resume's TTBR/ASID change is
   irrelevant). Every field reads EL1-and-up state, ID registers, model constants or memory, except
   `TSTATE` (TSTART/TTEST UNDEFINED at EL0 on GB10), `PSTATE.IL` (user side) and `PSTATE.SS`.
-* `TrustV`: every execution has a v1 sequential view (ONE existential: the data of `SeqViewV1`)
-  whose card-entry view states satisfy `CardEntryS`. `trustV_seqView`: it gives `SeqViewV1`.
+* `TrustV` (Doug: window form, LinuxQuiet at entry; OwnStepW for the env endpoints): every
+  execution of the Linux deployment has a v1 sequential view (ONE existential, `SeqViewV1Data`) such
+  that for every card entry, i.e. an EL0 view state `s0` at index `i0` whose user side satisfies
+  `CardEntryU`:
+  - the entry kernel state is quiet (`LinuxQuiet` at `ks[i0]`);
+  - every EL0 view state in the card window (from `i0` until the first `CardReturned`, the EL0 state
+    at the return address) satisfies `CardEntryS` with the ranges fixed by `s0`;
+  - every own step in the window is witnessed with an env endpoint `p` satisfying `CardEntryS` when
+    at EL0 (`OwnStepW`; `p` is not a view state).
+  The EL = 0 guards matter: at an EL ≠ 0 view state the user side is the saved context (PC := ELR),
+  so an IRQ entry right after the `BL` would otherwise satisfy `CardEntryU` (reviewer-2).
+* `trustV_seqView`: `TrustV` gives `SeqViewV1` for the same view (`ownStepW_own` forgets `P`).
 -/
 @[expose] public section
 set_option autoImplicit false
@@ -33,7 +44,8 @@ open IsaWitness.Std.UserView.Abi OSWitness.Machine OSWitness.Contract OSWitness.
 open OSWitness.Deploy
 
 /-- The user-side entry facts (on the run's user side; the caller's `BL` to `base`). -/
-structure CardEntryU (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base pa pb ret lb : BitVec 64) (img : Image)
+structure CardEntryU (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base pa pb ret lb : BitVec 64)
+    (img : Image)
     (u : UserSide) : Prop where
   pc : (abiView u).pc = base
   x0 : (abiView u).gpr 0 = pa
@@ -43,8 +55,10 @@ structure CardEntryU (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base pa pb ret lb : 
   code : CodeAt (abiView u) lb img
   codeIs : img.code = codeBytes
   start : img.start lb = base
-  objA : ∀ i < 4, read64 (abiView u) (addr pa (8 + 8 * i)) = some ([a0, a1, a2, a3].getD i 0)
-  objB : ∀ i < 4, read64 (abiView u) (addr pb (8 + 8 * i)) = some ([b0, b1, b2, b3].getD i 0)
+  objA : ∀ i < 4,
+    read64 (abiView u) (addr pa (8 + 8 * i)) = some ([a0, a1, a2, a3].getD i 0)
+  objB : ∀ i < 4,
+    read64 (abiView u) (addr pb (8 + 8 * i)) = some ([b0, b1, b2, b3].getD i 0)
   boundA : pa.toNat + 40 ≤ 2 ^ 55
   boundB : pb.toNat + 40 ≤ 2 ^ 55
   boundBase : base.toNat + 140 ≤ 2 ^ 55
@@ -82,22 +96,64 @@ def SeqViewV1Data (O : OSContract) (real : Type) [SailReal real] (D : Deployment
     (∃ kl sl kf p, ks[ys.length]? = some kl ∧ prevState x main ys ys.length = some sl ∧
       EnvChain O D (tidOf main) kl sl kf p ∧ O.Output kf = x.output)
 
-/-- **TrustV** (Doug B): every execution has a v1 sequential view whose card-entry view states
-satisfy the system-side entry facts. -/
-def TrustV (O : OSContract) (real : Type) [SailReal real] (D : DeploymentConstraints O)
-    (tidOf : Nat → O.Tid) (main : Nat) (base lb : BitVec 64) (img : Image) : Prop :=
-  ∀ x, D.Executes x → ∃ (k0 : O.K) (ys : List State) (ks : List O.K),
-    SeqViewV1Data O real D tidOf main x k0 ys ks ∧
-    ∀ (i : Nat) (s : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
-      prevState x main ys i = some s →
-      CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s) →
-      CardEntryS base pa pb s
+/-- An own step whose env endpoint `p` satisfies `P` (`OwnStep`'s arms, verbatim). -/
+def OwnStepW (P : State → Prop) (O : OSContract) (real : Type) [SailReal real]
+    (D : DeploymentConstraints O) (tid : O.Tid) (k : O.K) (s : State) (k' : O.K) (s' : State) :
+    Prop :=
+  ∃ kp p, EnvChain O D tid k s kp p ∧ P p ∧
+    ((SailCycleV42 real p s' ∧ p.regs.PSTATE.EL = 0#2 ∧ s'.regs.PSTATE.EL = 0#2 ∧ k' = kp) ∨
+     (∃ t, EntryStep real p t ∧ O.Event p t kp tid (.resume s' tid k')) ∨
+     (∃ t, EntryStep real p t ∧ O.Event p t kp tid (.block k') ∧ s' = t) ∨
+     (p.regs.PSTATE.EL ≠ 0#2 ∧ ∃ r, O.threads.saved kp tid = some r ∧
+       ((∃ r', WakeRegs r r' ∧
+          O.ReturnAs ⟨r', (userSide p).map, (userSide p).mem⟩ kp tid (.resume s' tid k')) ∨
+        (s' = p ∧ k' = kp))))
 
-/-- `TrustV` gives the v1 view (reviewer-2: the join's interface is unchanged). -/
-theorem trustV_seqView {O : OSContract} {real : Type} [SailReal real] {D : DeploymentConstraints O}
-    {tidOf : Nat → O.Tid} {main : Nat} {base lb : BitVec 64} {img : Image}
-    (h : TrustV O real D tidOf main base lb img) (x : RealRun) (hx : D.Executes x) :
-    SeqViewV1 O real D tidOf main x := by
+theorem ownStepW_own {P : State → Prop} {O : OSContract} {real : Type} [SailReal real]
+    {D : DeploymentConstraints O} {tid : O.Tid} {k k' : O.K} {s s' : State}
+    (h : OwnStepW P O real D tid k s k' s') : OwnStep O real D tid k s k' s' := by
+  obtain ⟨kp, p, he, -, h⟩ := h
+  exact ⟨kp, p, he, h⟩
+
+/-- The card has returned: an EL0 state at the return address. -/
+def CardReturned (ret : BitVec 64) (s : State) : Prop :=
+  s.regs.PSTATE.EL = 0#2 ∧ s.regs._PC = ret
+
+/-- Index `i` is in the card window opened at `i0`: no return at any view state in `[i0, i)`. -/
+def InWindow (x : RealRun) (main : Nat) (ys : List State) (i0 : Nat) (ret : BitVec 64) (i : Nat) :
+    Prop :=
+  i0 ≤ i ∧ ∀ j sj, i0 ≤ j → j < i → prevState x main ys j = some sj → ¬ CardReturned ret sj
+
+/-- **TrustV** (Doug B: window form, LinuxQuiet at entry, OwnStepW). -/
+def TrustV (vvar vdso : OSWitness.Machine.VA)
+    (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
+    (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
+    (tidOf : Nat → Nat) (main : Nat) (F : OSWitness.Machine.VA → Prop) (base lb : BitVec 64)
+    (img : Image) : Prop :=
+  ∀ x, D.Executes x → ∃ (k0 : OSWitness.Linux.LinuxK) (ys : List State)
+      (ks : List OSWitness.Linux.LinuxK),
+    SeqViewV1Data (OSWitness.Linux.linuxOS vvar vdso fa) real D tidOf main x k0 ys ks ∧
+    ∀ (i0 : Nat) (s0 : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
+      prevState x main ys i0 = some s0 → s0.regs.PSTATE.EL = 0#2 →
+      CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s0) →
+      (∀ k, ks[i0]? = some k → LinuxQuiet (tidOf main) F k (userSide s0)) ∧
+      (∀ i s, InWindow x main ys i0 ret i → prevState x main ys i = some s →
+        s.regs.PSTATE.EL = 0#2 → CardEntryS base pa pb s) ∧
+      (∀ i s s' k k', i0 ≤ i → InWindow x main ys i0 ret (i + 1) →
+        prevState x main ys i = some s → ys[i]? = some s' → ks[i]? = some k →
+        ks[i + 1]? = some k' →
+        OwnStepW (fun p => p.regs.PSTATE.EL = 0#2 → CardEntryS base pa pb p)
+          (OSWitness.Linux.linuxOS vvar vdso fa) real D (tidOf main) k s k' s')
+
+/-- `TrustV` gives `SeqViewV1` for the same view `ys` (reviewer-2 (4)): the join's interface is
+unchanged. -/
+theorem trustV_seqView {vvar vdso : OSWitness.Machine.VA}
+    {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction} {real : Type}
+    [SailReal real] {D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa)}
+    {tidOf : Nat → Nat} {main : Nat} {F : OSWitness.Machine.VA → Prop} {base lb : BitVec 64}
+    {img : Image}
+    (h : TrustV vvar vdso fa real D tidOf main F base lb img) (x : RealRun) (hx : D.Executes x) :
+    SeqViewV1 (OSWitness.Linux.linuxOS vvar vdso fa) real D tidOf main x := by
   obtain ⟨k0, ys, ks, ⟨hL, hys, hlen, hk0, hstep, hout⟩, -⟩ := h x hx
   exact ⟨k0, ys, ks, hL, hys, hlen, hk0, hstep, hout⟩
 
