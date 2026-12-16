@@ -94,8 +94,8 @@ theorem card_v1C {vvar vdso : VA}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
     {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64)
-    (sealVA : BitVec 64) (sealVal : BitVec 8)
-    (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealVA sealVal)
+    (sealOff : Nat)
+    (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealOff)
     (x : RealRun) (hx' : D.Executes x) :
     ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
       LaunchK (linuxOS vvar vdso fa) tidOf main x k0 ∧
@@ -104,7 +104,7 @@ theorem card_v1C {vvar vdso : VA}
       ∀ (i0 : Nat) (s0 : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
         prevState x main ys i0 = some s0 → s0.regs.PSTATE.EL = 0#2 →
         CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s0) →
-        Sealed sealVA sealVal (userSide s0) →
+        Sealed lb sealOff (userSide s0) →
         (∀ va, InFc base pa pb va → F va) →
       ∀ i, InWindow x main ys i0 ret i → i ≤ ys.length →
         (∀ j, i0 ≤ j → j < i →
@@ -123,6 +123,6 @@ theorem card_v1C {vvar vdso : VA}
       (fun a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR =>
         hRes_user I hI inv hS4 base a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR)
       (card_hInvK I hI inv hCL hS4 hP hClean hDraws base hfull))
-    (card_hEnv I hI inv hCL hS4 hP hClean hDraws base hfull) sealVA sealVal hTV x hx'
+    (card_hEnv I hI inv hCL hS4 hP hClean hDraws base hfull) sealOff hTV x hx'
 
 end CertiFFI.Generic.Card.LessThanBit

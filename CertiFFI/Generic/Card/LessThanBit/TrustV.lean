@@ -25,9 +25,9 @@ card's entry states. Definitions only; a `deployment-premise` row (constant `Tru
 * `TrustV` (Doug: window form, LinuxQuiet at entry; OwnStepW for the env endpoints): every
   execution of the Linux deployment has a v1 sequential view (ONE existential, `SeqViewV1Data`) such
   that for every POST-SEAL card entry, i.e. an EL0 view state `s0` at index `i0` whose user side
-  satisfies `CardEntryU` and `Sealed` (the signer's seal flag is set: `v1_seal` writes it after
-  `mlockall`, the signal-mask change, `PR_SET_DUMPABLE` and the seccomp filter, and nothing clears
-  it; Doug option A, after the fresh review's HIGH-1: pre-seal calls are not mlocked or quiet):
+  satisfies `CardEntryU` and `Sealed` (the frame chain holds the post-seal sign call's record,
+  so `mlockall`, the signal mask, `PR_SET_DUMPABLE` and seccomp are done; Doug A1, after the fresh
+  review's HIGH-1: pre-seal calls are not mlocked or quiet):
   - the entry kernel state is quiet (`LinuxQuiet` at `ks[i0]`);
   - every EL0 view state in the card window (from `i0` until the first `CardReturned`, the EL0 state
     at the return address) satisfies `CardEntryS` with the ranges fixed by `s0`, and the card's
@@ -122,10 +122,16 @@ def ResidentX (base pa pb : BitVec 64) (s' : State) : Prop :=
 
 end Resident
 
-/-- The signer has sealed: the byte at `sealVA` of the user view is `sealVal`. A user-side fact, so
-it is the run's (by `hys`). -/
-def Sealed (sealVA : BitVec 64) (sealVal : BitVec 8) (u : UserSide) : Prop :=
-  (OSWitness.Standard.abiView u).mem sealVA = some sealVal
+/-- The signer has sealed (Doug A1, a frame-record marker): the frame-pointer chain from `x29`
+reaches a frame record whose saved LR is `lb + sealOff`. For the signer, `sealOff = 0x12e91c`, the
+return address of the post-seal `bl` to sign at `0x12e918`: it is never materialised, stored or
+branched to except by that `bl`, after `seccomp` returned (runtime-arch, seal-marker-2026-12-16).
+A user-side fact, so it is the run's (by `hys`). It is a frame RECORD on the chain, not just "some
+stack word": random pre-seal stack bytes could equal the value. -/
+def Sealed (lb : BitVec 64) (sealOff : Nat) (u : UserSide) : Prop :=
+  ∃ fps : List (BitVec 64), fps.head? = some ((abiView u).gpr 29) ∧
+    (∀ i fp fp', fps[i]? = some fp → fps[i + 1]? = some fp' → read64 (abiView u) fp = some fp') ∧
+    ∃ fp, fps.getLast? = some fp ∧ read64 (abiView u) (addr fp 8) = some (addr lb sealOff)
 
 /-- An own step whose env chain `k, s ⇝ kp, p` satisfies `P k s kp p` (`OwnStep`'s arms,
 verbatim). -/
@@ -163,14 +169,14 @@ def TrustV (vvar vdso : OSWitness.Machine.VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
     (tidOf : Nat → Nat) (main : Nat) (F : OSWitness.Machine.VA → Prop) (base lb : BitVec 64)
-    (img : Image) (sealVA : BitVec 64) (sealVal : BitVec 8) : Prop :=
+    (img : Image) (sealOff : Nat) : Prop :=
   ∀ x, D.Executes x → ∃ (k0 : OSWitness.Linux.LinuxK) (ys : List State)
       (ks : List OSWitness.Linux.LinuxK),
     SeqViewV1Data (OSWitness.Linux.linuxOS vvar vdso fa) real D tidOf main x k0 ys ks ∧
     ∀ (i0 : Nat) (s0 : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
       prevState x main ys i0 = some s0 → s0.regs.PSTATE.EL = 0#2 →
       CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s0) →
-      Sealed sealVA sealVal (userSide s0) →
+      Sealed lb sealOff (userSide s0) →
       (∀ k, ks[i0]? = some k → LinuxQuiet (tidOf main) F k (userSide s0)) ∧
       (∀ i s, InWindow x main ys i0 ret i → prevState x main ys i = some s →
         s.regs.PSTATE.EL = 0#2 → CardEntryS base pa pb s ∧ ResidentX base pa pb s) ∧
@@ -190,8 +196,8 @@ theorem trustV_seqView {vvar vdso : OSWitness.Machine.VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction} {real : Type}
     [SailReal real] {D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa)}
     {tidOf : Nat → Nat} {main : Nat} {F : OSWitness.Machine.VA → Prop} {base lb : BitVec 64}
-    {img : Image} {sealVA : BitVec 64} {sealVal : BitVec 8}
-    (h : TrustV vvar vdso fa real D tidOf main F base lb img sealVA sealVal) (x : RealRun)
+    {img : Image} {sealOff : Nat}
+    (h : TrustV vvar vdso fa real D tidOf main F base lb img sealOff) (x : RealRun)
     (hx : D.Executes x) :
     SeqViewV1 (OSWitness.Linux.linuxOS vvar vdso fa) real D tidOf main x := by
   obtain ⟨k0, ys, ks, ⟨hL, hys, hlen, hk0, hstep, hout⟩, -⟩ := h x hx

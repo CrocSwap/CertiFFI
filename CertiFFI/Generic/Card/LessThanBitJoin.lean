@@ -844,8 +844,8 @@ theorem card_v1T {vvar vdso : VA}
       LinuxQuiet (tidOf main) F kp (userSide p) ∧
         BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
         base g0 p)
-    (sealVA : BitVec 64) (sealVal : BitVec 8)
-    (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealVA sealVal)
+    (sealOff : Nat)
+    (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealOff)
     (x : RealRun) (hx' : D.Executes x) :
     ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
       LaunchK (linuxOS vvar vdso fa) tidOf main x k0 ∧
@@ -854,7 +854,7 @@ theorem card_v1T {vvar vdso : VA}
       ∀ (i0 : Nat) (s0 : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
         prevState x main ys i0 = some s0 → s0.regs.PSTATE.EL = 0#2 →
         CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s0) →
-        Sealed sealVA sealVal (userSide s0) →
+        Sealed lb sealOff (userSide s0) →
         (∀ va, InFc base pa pb va → F va) →
       ∀ i, InWindow x main ys i0 ret i → i ≤ ys.length →
         (∀ j, i0 ≤ j → j < i →
