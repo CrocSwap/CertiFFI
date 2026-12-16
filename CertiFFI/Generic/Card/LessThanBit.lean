@@ -1,5 +1,6 @@
 module
 public import CertiFFI.Generic.Card.LessThanBit.Body
+public import IsaWitness.Release.Export.SvebRetArm
 /-!
 # CertiFFI.Generic.Card.LessThanBit
 
@@ -32,9 +33,9 @@ OPEN (not claimed, D1772.2): hypotheses of `card`:
     the value binding); their remaining inputs per LDP word: the 16 bytes EL0-readable at the
     cycle start, NormalLeaf per byte (D-NORMALLEAF), ReadDescDisjoint (D-READDESCDISJ) and
     address + 16 <= 2^55; not yet wired into a Site construction lemma;
-  - RET: `SvebRetArm.ret_arm` (IsaWitness main e6c9feee2) needs only no BTI fault (RetReady is
-    DO NOT CITE: its all-registers-kept profile clause is likely unsatisfiable), X30 < 2^55 (an
-    entry value fact);
+  - RET: `SvebRetArm.ret_arm` / `ret_gpr_K` (IsaWitness main e6c9feee2) need only no BTI fault;
+    Site 34 no longer carries RetReady (DO NOT CITE: its all-registers-kept profile clause is
+    likely unsatisfiable, surge 093104Z); X30 < 2^55 (an entry value fact);
   - BTI: `SvebSiteMem.site_bti` gives no BTI fault from PSTATE.BTYPE = 0 at the cycle start.
     For k > 0 the previous ALU step clears BTYPE. For k = 0 it is a CALLER premise (reviewer-2
     MED-1): entry by a direct BL (BTYPE = 0), or the code page is not BTI-guarded. An indirect
@@ -108,6 +109,8 @@ variable
   [IsaWitness.ModelIface.Arch.ArchFacts.Debug.Internal.Off.Pmu.Facts]
   [IsaWitness.ModelIface.Step.UserEndFrame.Facts]
   [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
+  [IsaWitness.ModelIface.Step.S3Undef.Facts] [IsaWitness.ModelIface.Arch.S3ProfileOff.Facts]
+  [IsaWitness.ModelIface.Step.StepFacts]
   {real : Type} [SailReal real] [SailReal.Laws real] (inv : InventoryWitnesses)
 
 variable (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
@@ -127,7 +130,7 @@ private theorem last (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : Stat
     (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 34 s) (hcyc : UserCycle real inv s t) : Final a0 a1 a2 a3 b0 b1 b2 b3 g0 t := by
   obtain ⟨htr, c0, acc, H, hcs, hWR, hRS, hf, hel, ⟨hreach, hlow⟩, -⟩ := hI0
   have hend := kit_hend_of (w := words 34) H hcs hWR hRS hcyc.1
-  obtain ⟨hpc, hg, _⟩ := ret_gpr I hI hCL hS4 hP hClean hDraws H hcyc _ hf (by decide +kernel)
+  obtain ⟨hpc, hg, _⟩ := ret_gpr_K I hI hCL hS4 hP hClean hDraws H hcyc _ hf (by decide +kernel)
     ⟨30#5⟩ (by decide +kernel) hreach rfl hlow hend
   have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
   have h30 : s.regs.gpr[30] = (run a0 a1 a2 a3 b0 b1 b2 b3 g0 34).x30 := congrArg Rs.x30 htr

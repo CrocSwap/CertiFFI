@@ -314,8 +314,7 @@ def Site (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (u : State) : Prop :=
   | 33 => ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn 0xd37ffd00#32) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false
   | 34 => (∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn 0xd65f03c0#32) →
-      (∀ s' : State, s'.regs = Register.SEE.set IsaWitness.Forms.Impl.Forms.Branch.RET.form.seeIndex s0.regs → btiFault s' = false) ∧
-      RetReady (Register.SEE.set IsaWitness.Forms.Impl.Forms.Branch.RET.form.seeIndex s0.regs) s0.mem) ∧
+      ∀ s' : State, s'.regs = Register.SEE.set IsaWitness.Forms.Impl.Forms.Branch.RET.form.seeIndex s0.regs → btiFault s' = false) ∧
       (u.regs.gpr[30]).toNat < 2 ^ 55
   | _ => True
 
