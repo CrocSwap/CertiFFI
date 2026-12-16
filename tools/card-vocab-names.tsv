@@ -7112,6 +7112,7 @@ V	IsaWitness.Release.Export.L6Retry.fullInstance._proof_1
 V	IsaWitness.Release.Export.L6Retry.fullInstance.eq_1
 V	IsaWitness.Release.Export.L6Retry.fullInventory
 V	IsaWitness.Release.Export.L6Retry.quiet
+V	IsaWitness.Release.Export.ProfileCallOk.profileWs
 V	IsaWitness.Release.Export.ReadReadyView.AccScope
 V	IsaWitness.Release.Export.ReadReadyView.AccScope.casesOn
 V	IsaWitness.Release.Export.ReadReadyView.AccScope.el0
@@ -7278,12 +7279,18 @@ V	IsaWitness.Release.Export.SvebM1b.btLocs
 V	IsaWitness.Release.Export.SvebM1b.btLocs.eq_1
 V	IsaWitness.Release.Export.SvebM1b.btype_end_splitPL
 V	IsaWitness.Release.Export.SvebM1b.calls_of_btiL
+V	IsaWitness.Release.Export.SvebM1b.calls_of_memL
+V	IsaWitness.Release.Export.SvebM1b.calls_of_memL.match_1
+V	IsaWitness.Release.Export.SvebM1b.calls_of_retL
+V	IsaWitness.Release.Export.SvebM1b.calls_of_retL.match_1
 V	IsaWitness.Release.Export.SvebM1b.canon_eq_full
 V	IsaWitness.Release.Export.SvebM1b.eq_of_bytes
 V	IsaWitness.Release.Export.SvebM1b.eretTop
 V	IsaWitness.Release.Export.SvebM1b.formAvoidsOkPL_append_left
 V	IsaWitness.Release.Export.SvebM1b.formAvoidsOkPL_bt_orn
+V	IsaWitness.Release.Export.SvebM1b.formAvoidsOkPL_mem
 V	IsaWitness.Release.Export.SvebM1b.formAvoidsOkPL_of_checkL
+V	IsaWitness.Release.Export.SvebM1b.formAvoidsOkPL_ret
 V	IsaWitness.Release.Export.SvebM1b.form_mem_filter
 V	IsaWitness.Release.Export.SvebM1b.gpr_avoids_ambient
 V	IsaWitness.Release.Export.SvebM1b.gpr_avoids_endFp
@@ -9296,6 +9303,7 @@ V	IsaWitness.Std.Mem.Call.tagWrite
 V	IsaWitness.Std.Mem.Call.write
 V	IsaWitness.Std.Mem.Call.writeP
 V	IsaWitness.Std.Mem.Call.writePO
+V	IsaWitness.Std.Mem.CallFootprintOk.memReadOkWrites15
 V	IsaWitness.Std.Mem.ExclusiveMonitor.passAt
 V	IsaWitness.Std.Mem.ExclusiveMonitor.passMonitor
 V	IsaWitness.Std.Mem.ExclusiveMonitor.setMonitor
@@ -12314,6 +12322,7 @@ V	_private.IsaWitness.Release.Export.SvebCardKit.0.IsaWitness.Release.Export.Sve
 V	_private.IsaWitness.Release.Export.SvebCardKit.0.IsaWitness.Release.Export.SvebM1b.stepSafe_line._proof_1_2
 V	_private.IsaWitness.Release.Export.SvebCardKit.0.IsaWitness.Release.Export.SvebM1b.stepSafe_line._proof_1_3
 V	_private.IsaWitness.Release.Export.SvebCardKit.0.IsaWitness.Release.Export.SvebM1b.sub_hWg._proof_1_8
+V	_private.IsaWitness.Release.Export.SvebLdpAvoid.0.IsaWitness.Release.Export.SvebM1b.calls_of_memL._simp_1_1
 V	_private.IsaWitness.Release.Export.SvebLeafFlags.0.IsaWitness.Release.Export.SvebLeafFlags.WalkRel'
 V	_private.IsaWitness.Release.Export.SvebLeafFlags.0.IsaWitness.Release.Export.SvebLeafFlags.attrs_flags
 V	_private.IsaWitness.Release.Export.SvebLeafFlags.0.IsaWitness.Release.Export.SvebLeafFlags.field_congr_bits'
@@ -12359,6 +12368,7 @@ V	_private.IsaWitness.Release.Export.SvebRetArm.0.IsaWitness.Release.Export.Sveb
 V	_private.IsaWitness.Release.Export.SvebRetArm.0.IsaWitness.Release.Export.SvebM1b.ret_gpr_K._proof_1
 V	_private.IsaWitness.Release.Export.SvebRetArm.0.IsaWitness.Release.Export.SvebM1b.ret_gpr_K._proof_3
 V	_private.IsaWitness.Release.Export.SvebRetArm.0.IsaWitness.Release.Export.SvebM1b.ret_gpr_K.match_1_1
+V	_private.IsaWitness.Release.Export.SvebRetAvoid.0.IsaWitness.Release.Export.SvebM1b.calls_of_retL._simp_1_1
 V	_private.IsaWitness.Release.Export.SvebSiteFrame.0.IsaWitness.Release.Export.SvebM1b.eq_of_bytes._proof_1_1
 V	_private.IsaWitness.Release.Export.SvebSiteFrame.0.IsaWitness.Release.Export.SvebM1b.eq_of_bytes._proof_1_2
 V	sign_extend

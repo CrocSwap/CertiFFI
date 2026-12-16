@@ -34,6 +34,8 @@ IsaWitness.Release.Export.DrawsPure	card	pure_AccessDescriptor: purity of the Ac
 IsaWitness.Release.Export.SvebNextCfg	card	sve-byte LessThanBit card: next-config view
 IsaWitness.Release.Export.SvebLeafFlags	card	sve-byte LessThanBit card: leaf-flag view
 IsaWitness.ModelIface.Arch.Export.S3Straddle	card	closed S3Straddle.Facts instance (one instance; ArchS3Straddle.instFacts)
+IsaWitness.Release.Export.SvebLdpAvoid	card	sve-byte Hav: BTYPE avoid at the LDP sites
+IsaWitness.Release.Export.SvebRetAvoid	card	sve-byte Hav: BTYPE avoid at RET
 IsaWitness.Cycle.Interface.Outcome	defs	CycleExc, CycleOutcome (statement vocabulary of UserCycle/InstrCycle; boss C-card (A))
 IsaWitness.Forms.LogicalShift.Data	defs	AND/ORR/BIC/ORN form data (boss C-card (A))
 IsaWitness.Forms.LogicalShift.Table0	defs	AND/ORR/BIC/ORN form table (boss C-card (A))
