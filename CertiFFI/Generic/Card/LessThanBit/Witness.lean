@@ -377,11 +377,9 @@ theorem trustV_v1 (vvar vdso : OSWitness.Machine.VA)
 /-! ## An env step and the `Event` law at the witness -/
 
 private theorem linuxCfg_stS : OSWitness.Linux.LinuxCfg LtbSealWitness.stS where
-  edscrNonDebug := by decide +kernel
-  mair := by
-    unfold IsaWitness.Std.MairEncodingsWellFormed IsaWitness.Std.MairByteOk; decide +kernel
-  e0pd1 := by
-    unfold IsaWitness.Std.Cycle.EL0E0pd1 IsaWitness.Std.Cycle.EL0E0pd1Of; decide +kernel
+  edscrNonDebug := LtbSealWitness.software.edscrNonDebug
+  mair := LtbSealWitness.mair
+  e0pd1 := LtbSealWitness.software.e0pd1
   noAlignCheck := by decide +kernel
 
 /-- The Linux resume invariant at `stS` with `kW tid` (as `V1Witness.v1_resume_nonvacuous`). -/
