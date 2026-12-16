@@ -1,0 +1,176 @@
+module
+public import CertiFFI.Generic.Card.LessThanBit.Body
+/-!
+# CertiFFI.Generic.Card.LessThanBit
+
+Function card (D1746 M1b, B2): a 35-instruction straight-line EL0 body (`Defs.words`: four LDP
+pair loads of two 4-limb objects, constant-time borrow arithmetic, LSR #63, RET). From the entry
+(PC = `base`), a run of user cycles (`UserCycle`, the D306 SEE reset) reaches X30, and X0 is the
+body's `flow` of the two objects' limbs (`a0..a3`, `b0..b3`).
+
+Proved here: the register semantics of every instruction from the model
+(`Release.Export.SvebCardKit`: register-form, LDP, RET steps over `InstrFrame.endFp`), the
+straight-line run (region, rank, `line_entryToReturn`) and the value (`result`).
+
+OPEN (not claimed, D1772.2): hypotheses of `card`:
+* `h0`: the entry bundle `Ready 0 (seeReset s)`; `hRebuild`: `Ready (k + 1)` at the next state.
+  Their parts and owners:
+  - the S3 bundle (S3HypFullG, CfgScope, WitnessedRetry, S3RunScope) and EL0 across cycles: S3Rebuild
+    (l6-prove; CycleKeepsUserSplitPL covers the ALU cycles only, the LDP and RET cycles need a
+    separate CycleReadyKept route, reviewer-2 MED-1);
+  - the fetched word: hfw_of_codeAt (landed) from CodeAt (abiView s);
+  - LDP sites: ReadReady (readReady_of_view; ReadDescDisjoint, UnalignedReadOk via NormalLeaf),
+    E0E = 0 through the model's BigEndian query, the value binding from ObjAt (abiView s) and
+    read64_of_bytes plus the fetch-prefix frame (sve-byte), FEAT_LSE2 (chip feature, D1629 ledger);
+  - RET: RetReady (GCS off, profiling quiet; owner TBD), X30 < 2^55 (an entry value fact);
+  - BTI: no BTI fault at the reachable states.
+* `hProg`: progress, a user cycle exists at each body PC (D2, l6-prove).
+* `hout`: the return address is outside the body (RetOutside).
+* Release context: hCL, hS4, hP, hClean, hDraws, hpure and the Facts instances.
+-/
+@[expose] public section
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.L6 IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Release.Export.SvebM1b
+
+namespace CertiFFI.Generic.Card.LessThanBit
+set_option linter.unusedSectionVars false
+set_option linter.unusedSimpArgs false
+set_option autoImplicit false
+
+variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
+  (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
+  [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
+variable
+  [IsaWitness.ModelIface.ModelFacts.ForArch]
+  [IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
+  [IsaWitness.ModelIface.Step.S3ExecSet.Facts]
+  [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
+  [IsaWitness.ModelIface.Step.S3MemHelpers.Facts]
+  [IsaWitness.ModelIface.Arch.S3Fetch.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts]
+  [IsaWitness.Cycle.Proof.S3V2Top.Facts (IsaWitness.Forms.Export.Inventory.canon I hI)]
+  [IsaWitness.Cycle.Proof.S3V2Top.Leaves]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreCompose.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreComposeMono.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Debug.Internal.Off.Pmu.Facts]
+  [IsaWitness.ModelIface.Step.UserEndFrame.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
+  {real : Type} [SailReal real] [SailReal.Laws real] (inv : InventoryWitnesses)
+
+variable (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
+  (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
+  (hP : PrimNoSee) (hClean : CanonSeeClean (IsaWitness.Forms.Export.Inventory.canon I hI))
+  (hDraws : ∀ (f : Form) (W : FormWitness f), (IsaWitness.Forms.Export.Inventory.canon I hI) f =
+      some W → ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe)
+  (hpure : (Undef.model ModelGen.AccessDescriptor).Pure)
+include hCL hS4 hP hClean hDraws hpure
+
+/-- The final invariant: PC at the return address, X0 the specification's result. -/
+def Final (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (t : State) : Prop :=
+  t.regs._PC = g0.x30 ∧ t.regs.gpr[0] = flow a0 a1 a2 a3 b0 b1 b2 b3
+
+/-- The last step, `ret`. -/
+theorem last (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
+    (hI0 : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 34 s) (hcyc : UserCycle real inv s t) : Final a0 a1 a2 a3 b0 b1 b2 b3 g0 t := by
+  obtain ⟨htr, c0, acc, sF0, H, hcs, hWR, hRS, hf, hel, hreach, hlow⟩ := hI0
+  have hend := kit_hend_of (w := words 34) H hcs hWR hRS hcyc.1
+  obtain ⟨hpc, hg, _⟩ := ret_gpr I hI hCL hS4 hP hClean hDraws H hcyc _ (kit_hfw_of_fetch hf) (by decide +kernel)
+    ⟨30#5⟩ (by decide +kernel) hreach rfl hlow hend
+  have hsg : (seeReset s).regs.gpr = s.regs.gpr := rfl
+  have h30 : s.regs.gpr[30] = (run a0 a1 a2 a3 b0 b1 b2 b3 g0 34).x30 := congrArg Rs.x30 htr
+  have h0 : s.regs.gpr[0] = (run a0 a1 a2 a3 b0 b1 b2 b3 g0 34).x0 := congrArg Rs.x0 htr
+  have hr := result a0 a1 a2 a3 b0 b1 b2 b3 g0
+  have e : run a0 a1 a2 a3 b0 b1 b2 b3 g0 35 = run a0 a1 a2 a3 b0 b1 b2 b3 g0 34 :=
+    (run.eq_2 a0 a1 a2 a3 b0 b1 b2 b3 g0 34).trans (step34 a0 a1 a2 a3 b0 b1 b2 b3 _)
+  rw [e] at hr
+  refine ⟨?_, ?_⟩
+  · rw [hpc, hsg, h30, run_x30]
+  · rw [hg, hsg, h0, hr]
+
+/-- Every body step: PC + 4 and the tracked registers advance. -/
+theorem bodyAll (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) : ∀ (k : Nat), k + 1 < 35 → ∀ (s t : State),
+    Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s → UserCycle real inv s t →
+    t.regs._PC = s.regs._PC + 4#64 ∧ track t.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 (k + 1)
+  | 0, _ => body0 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 1, _ => body1 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 2, _ => body2 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 3, _ => body3 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 4, _ => body4 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 5, _ => body5 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 6, _ => body6 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 7, _ => body7 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 8, _ => body8 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 9, _ => body9 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 10, _ => body10 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 11, _ => body11 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 12, _ => body12 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 13, _ => body13 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 14, _ => body14 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 15, _ => body15 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 16, _ => body16 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 17, _ => body17 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 18, _ => body18 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 19, _ => body19 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 20, _ => body20 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 21, _ => body21 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 22, _ => body22 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 23, _ => body23 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 24, _ => body24 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 25, _ => body25 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 26, _ => body26 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 27, _ => body27 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 28, _ => body28 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 29, _ => body29 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 30, _ => body30 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 31, _ => body31 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 32, _ => body32 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | 33, _ => body33 I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 g0
+  | n + 34, h => absurd h (by omega)
+
+/-- **lessThanBit, entry to return.** From the entry (PC = `base`, the entry bundle `h0`), under
+the step-rebuild `hRebuild` and progress `hProg` (named OPEN hypotheses), a run of user cycles
+reaches X30 with X0 = `flow` of the two objects' limbs. -/
+theorem card (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (s : State) (hpc : s.regs._PC = base)
+    (hout : ¬ InLine base 35 s.regs.gpr[30])
+    (h0 : Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 0 (seeReset s))
+    (hRebuild : ∀ (k : Nat) (s' t' : State), k + 1 < 35 → Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr) k s' →
+      UserCycle real inv s' t' → Ready I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (k + 1) (seeReset t'))
+    (hProg : ∀ (pc : BitVec 64) (s' : State), InLine base 35 pc → s'.regs._PC = pc →
+      LineI base 35 s.regs.gpr[30] (Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr))
+        (Final a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr)) pc s' → ∃ t', UserCycle real inv s' t') :
+    ∃ (m : Nat) (t : State), RunG (UserCycle real inv) m s t ∧ t.regs._PC = s.regs.gpr[30] ∧
+      t.regs.gpr[0] = flow a0 a1 a2 a3 b0 b1 b2 b3 := by
+  obtain ⟨m, t, hrun, hret, hfin, _⟩ := line_entryToReturn (UserCycle real inv) base
+    s.regs.gpr[30] 35 (Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr)) (Final a0 a1 a2 a3 b0 b1 b2 b3 (track s.regs.gpr)) (fun _ => True)
+    (by decide) (by decide) hout
+    (fun k s' t' hk hpc' hI' hc => by
+      obtain ⟨hp, htr⟩ := bodyAll I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 _ k hk s' t' hI' hc
+      exact ⟨by rw [hp]; exact pc_next base _ k hpc', htr, hRebuild k s' t' hk hI' hc⟩)
+    (fun s' t' _ hI' hc => by
+      have hf := last I hI inv hCL hS4 hP hClean hDraws hpure a0 a1 a2 a3 b0 b1 b2 b3 _ s' t' hI' hc
+      exact ⟨hf.1, hf⟩)
+    (fun pc s' hin hpc' hI' _ => hProg pc s' hin hpc' hI') (fun _ _ _ _ => trivial)
+    s hpc ⟨rfl, h0⟩ trivial
+  exact ⟨m, t, hrun, hret, hfin.2⟩
+
+
+
+end CertiFFI.Generic.Card.LessThanBit
