@@ -1,0 +1,33 @@
+# gdb maps2.gdb (catch seccomp 277; prctl PR_SET_DUMPABLE arg rewritten 0->1 so smaps is readable). Lines are printed twice (syscall entry and exit); run 2 identical in shape.
+# set pagination off
+# set confirm off
+# catch syscall 167
+# commands
+# silent
+# python
+# import gdb
+# if int(gdb.parse_and_eval("$x0"))==4 and int(gdb.parse_and_eval("$x8"))==167:
+#     gdb.execute("set $x1=1")
+# end
+# continue
+# end
+# catch syscall 277
+# commands
+# silent
+# python
+# import gdb,re
+# pid=gdb.selected_inferior().pid
+# cur=None
+# out=[]
+# for l in open("/proc/%d/smaps"%pid):
+#     if re.match(r"^[0-9a-f]+-[0-9a-f]+ ", l):
+#         cur=l.split()
+#     elif l.startswith("VmFlags:"):
+#         out.append("%s %s %s | %s" % (cur[0], cur[1], cur[5] if len(cur)>5 else "[anon]", l.split(":",1)[1].strip()))
+# print("MAPS_AT_SEAL %d" % len(out))
+# for o in out: print(o)
+# end
+# continue
+# end
+# run
+# quit
