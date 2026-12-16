@@ -8,6 +8,7 @@ import cardgen
 spec = importlib.util.spec_from_file_location('s', os.path.join(here, 'golden', 'lessThanBit_spec.py'))
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 cardgen.check(m.words, m.effects)
+print('image:', cardgen.check_image(m))
 src = open(os.path.join(sys.argv[1], 'CertiFFI/Generic/Card/LessThanBit/Steps.lean')).read()
 i = src.index('/-- Word 2:'); j = src.index('end CertiFFI.Generic.Card.LessThanBit.Steps')
 gold = re.sub(r'\s+', '', src[i:j]); gen = re.sub(r'\s+', '', cardgen.steps_section(m.words, m.effects))

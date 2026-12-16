@@ -9,13 +9,58 @@ Input: a card spec (python module or JSON) with
 Kinds (straight-line subset, SvebCardKit lemmas):
   ('orr'|'orn'|'and'|'bic', d, n, m)  shifted-register logical, shift 0, 64-bit   (regForm_gprR)
   ('sub', d, n, m)                    SUB shifted register, shift 0, 64-bit       (regForm_gprR)
-  ('addasr', d, n, m)                 ADD d, n, m, ASR #63, 64-bit                (regForm_gprR)
-  ('lsr', d, n)                       LSR d, n, #63 (UBFM; kit supports d=0, n=8)  (regForm_gprR)
+  ('addasr', d, n, m, sh)             ADD d, n, m, ASR #sh, 64-bit (kit: sh = 63)  (regForm_gprR)
+  ('lsr', d, n, sh)                   LSR d, n, #sh (UBFM; kit: d=0, n=8, sh=63)   (regForm_gprR)
   ('ldp', t, t2, lo, hi)              LDP 64-bit signed offset, Rn != sp          (ldp_gpr)
   ('ret',)                            RET x30                                     (ret_gpr_K)
 Output: per-word Lean text (Steps.stepN; Body/Frame in later pieces).
 """
-import sys
+import hashlib, struct, sys
+
+VERSION = 'card-gen 0.2 (G1)'
+
+def elf_words(path, sha256, symbol):
+    """Read a function's instruction words from a pinned ELF64 (little-endian) image.
+    Refuses if the file's sha256 differs from the pin, or the symbol is missing/ambiguous.
+    Returns (words, vaddr, file offset, size)."""
+    data = open(path, 'rb').read()
+    got = hashlib.sha256(data).hexdigest()
+    if got != sha256:
+        raise Refuse(f'ELF sha256 {got} != pinned {sha256}')
+    if data[:4] != b'\x7fELF' or data[4] != 2 or data[5] != 1:
+        raise Refuse('not an ELF64 little-endian image')
+    shoff, = struct.unpack_from('<Q', data, 0x28)
+    shentsize, shnum = struct.unpack_from('<HH', data, 0x3a)
+    phoff, = struct.unpack_from('<Q', data, 0x20)
+    phentsize, phnum = struct.unpack_from('<HH', data, 0x36)
+    secs = [struct.unpack_from('<IIQQQQIIQQ', data, shoff + i * shentsize) for i in range(shnum)]
+    hits = []
+    for sec in secs:
+        if sec[1] != 2:  # SHT_SYMTAB
+            continue
+        strtab = secs[sec[6]]
+        for j in range(sec[5] // sec[9]):
+            name_off, info, other, shndx, value, size = struct.unpack_from('<IBBHQQ', data, sec[4] + j * sec[9])
+            p = strtab[4] + name_off
+            name = data[p:data.index(b'\0', p)].decode()
+            if name == symbol:
+                hits.append((value, size))
+    if len(hits) != 1:
+        raise Refuse(f'symbol {symbol}: {len(hits)} matches in .symtab')
+    value, size = hits[0]
+    for i in range(phnum):
+        ptype, flags, off, vaddr, paddr, filesz, memsz, align = struct.unpack_from('<IIQQQQQQ', data, phoff + i * phentsize)
+        if ptype == 1 and vaddr <= value and value + size <= vaddr + filesz:
+            fo = off + (value - vaddr)
+            return list(struct.unpack_from(f'<{size // 4}I', data, fo)), value, fo, size
+    raise Refuse(f'symbol {symbol} not inside a PT_LOAD segment')
+
+def check_image(m):
+    """C1: the spec's words must be the pinned image's bytes at the symbol."""
+    ws, va, fo, size = elf_words(m.elf, m.elf_sha256, m.symbol)
+    if list(m.words) != ws:
+        raise Refuse(f'spec words != ELF bytes at {m.symbol} ({len(m.words)} vs {len(ws)} words)')
+    return dict(sha256=m.elf_sha256, symbol=m.symbol, vaddr=va, offset=fo, size=size)
 
 def bits(w, lo, n):
     return (w >> lo) & ((1 << n) - 1)
@@ -45,10 +90,10 @@ def decode(w):
                                           bits(w, 10, 6), bits(w, 5, 5), bits(w, 0, 5))
         if S == 0 and op == 1 and shift == 0 and imm6 == 0:
             return ('sub', rd, rn, rm)
-        if S == 0 and op == 0 and shift == 2 and imm6 == 63:
-            return ('addasr', rd, rn, rm)
+        if S == 0 and op == 0 and shift == 2:
+            return ('addasr', rd, rn, rm, imm6)
     if w & 0xffc00000 == 0xd3400000 and bits(w, 16, 6) == 63 and bits(w, 10, 6) == 63:  # UBFM = LSR #63
-        return ('lsr', bits(w, 0, 5), bits(w, 5, 5))
+        return ('lsr', bits(w, 0, 5), bits(w, 5, 5), 63)
     if w & 0xffc00000 == 0xa9400000:  # LDP 64-bit signed offset
         return ('ldp', bits(w, 0, 5), bits(w, 10, 5), bits(w, 5, 5), bits(w, 15, 7))
     if w == 0xd65f03c0:
@@ -66,7 +111,9 @@ def check(words, effects):
             raise Refuse(f'word {k} {w:#010x}: decodes to {d}, declared {e}')
         if d[0] in ('orr', 'orn', 'and', 'bic', 'sub', 'addasr') and 31 in d[1:]:
             raise Refuse(f'word {k}: register 31 (zr/sp) operand not supported by the kit hWg')
-        if d[0] == 'lsr' and (d[1], d[2]) != (0, 8):
+        if d[0] == 'addasr' and d[4] != 63:
+            raise Refuse(f'word {k}: kit addAsr_hWg supports only asr #63; needs lane L1')
+        if d[0] == 'lsr' and (d[1], d[2], d[3]) != (0, 8, 63):
             raise Refuse(f'word {k}: kit UBFM supports only lsr x0, x8, #63 (U.ux); needs lane L1')
         if d[0] == 'ldp' and (d[3] == 31 or d[1] == 31 or d[2] == 31 or d[1] == d[2]):
             raise Refuse(f'word {k}: LDP with sp/zr or Rt = Rt2 not supported by ldp_gpr')
@@ -114,14 +161,15 @@ def step_text(n, w, e):
             f'  simpa [{FI}.LogicalImm.applyOp, {FI}.AddSubImm.opnd2]\n'
             f'    using this\n')
     if k in ('sub', 'addasr'):
-        _, d, rn, rm = e
+        _, d, rn, rm = e[:4]
+        sh = e[4] if k == 'addasr' else 0
         if k == 'sub':
             lit, form, opb = f'⟨1#1, 0#2, {rm}#5, 0#6, {rn}#5, {d}#5⟩', 'Sub', 'true'
             F, hwg, expr = f'g[{rn}] - g[{rm}]', 'sub_hWg', f'{G.format(rn)} - {G.format(rm)}'
         else:
-            lit, form, opb = f'⟨1#1, 2#2, {rm}#5, 63#6, {rn}#5, {d}#5⟩', 'Add', 'false'
-            F, hwg = f'g[{rn}] + g[{rm}].sshiftRight 63', 'addAsr_hWg'
-            expr = f'{G.format(rn)} + {G.format(rm)}.sshiftRight 63'
+            lit, form, opb = f'⟨1#1, 2#2, {rm}#5, {sh}#6, {rn}#5, {d}#5⟩', 'Add', 'false'
+            F, hwg = f'g[{rn}] + g[{rm}].sshiftRight {sh}', 'addAsr_hWg'
+            expr = f'{G.format(rn)} + {G.format(rm)}.sshiftRight {sh}'
         return head(n, w, e, d, expr) + (
             f'  exact regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw\n'
             f'    (D := {FI}.AddSubShift.{form}.data) (hdata := rfl) (hcf := hw ▸ {DEC})\n'
@@ -132,9 +180,9 @@ def step_text(n, w, e):
             f'    (F := fun g => {F})\n'
             f'    (hWg := fun r => {hwg} _ {" ".join([DEC]*6)} r) (hend := hend)\n')
     if k == 'lsr':
-        _, d, rn = e
-        expr = f'{G.format(rn)} >>> 63'
-        return (f'/-- Word {n}: `lsr x{d}, x{rn}, #63` ({w:#010x}, UBFM). -/\n'
+        _, d, rn, sh = e
+        expr = f'{G.format(rn)} >>> {sh}'
+        return (f'/-- Word {n}: `lsr x{d}, x{rn}, #{sh}` ({w:#010x}, UBFM). -/\n'
                 f'theorem step{n} (hw : w = {w:#010x}#32) :\n'
                 f'    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ '
                 f't.regs._PC = s.regs._PC + 4#64 ∧\n'
@@ -147,7 +195,7 @@ def step_text(n, w, e):
                 f'      (({FI}.Bitfield.masks U.ux).get hm).1\n'
                 f'      (({FI}.Bitfield.masks U.ux).get hm).2)\n'
                 f'    (hprog := kit_guardedCases_shape _ _ _ _ _ {DEC} _ _ _ (kit_bitfield_prog _ _ _ {DEC} hm) real)\n'
-                f'    (hbti := hbti _) (hW := ubfm_hW _ _) (d := {d}) (F := fun g => g[{rn}] >>> 63)\n'
+                f'    (hbti := hbti _) (hW := ubfm_hW _ _) (d := {d}) (F := fun g => g[{rn}] >>> {sh})\n'
                 f'    (hWg := fun r => U.lsr_wr_gen _ {DEC} _ _ (ubfm_masks_get hm).1 (ubfm_masks_get hm).2 r)\n'
                 f'    (hend := hend)\n')
     return None  # ldp/ret are handled in Body (G2)
@@ -165,4 +213,6 @@ if __name__ == '__main__':
     spec = importlib.util.spec_from_file_location('card', sys.argv[1])
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
     check(m.words, m.effects)
+    if getattr(m, 'elf', None):
+        print('-- image:', check_image(m), file=sys.stderr)
     print(steps_section(m.words, m.effects))
