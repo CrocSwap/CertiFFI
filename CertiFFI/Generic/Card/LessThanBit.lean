@@ -22,12 +22,15 @@ OPEN (not claimed, D1772.2): hypotheses of `card`:
   - the fetched word, as determinism (any fetch at the PC returns `words k`): hfw_of_codeAt
     (landed) from CodeAt (abiView s);
   - LDP sites: ReadReady (readReady_of_view; ReadDescDisjoint, UnalignedReadOk via NormalLeaf),
-    E0E = 0 through the model's BigEndian query, the value binding from ObjAt (abiView s) and
-    read64_of_bytes plus the fetch-prefix frame (sve-byte), FEAT_LSE2 (chip feature, D1629 ledger);
+    E0E = 0 through the model's BigEndian query, the value binding from the view bytes at the
+    cycle start (`SvebReachFrame`: reach_regs, reach_el0ReadByte, plannedRead_view, in review),
+    FEAT_LSE2 (chip feature, D1629 ledger);
   - RET: RetReady (GCS off, profiling quiet; owner TBD), X30 < 2^55 (an entry value fact);
   - BTI: no BTI fault at the reachable states.
 * M1a's open items carried here: (b) the memory ok-path frames for the LDP cycles, (c) RET's
-  `gcsPop` (no CallFootprint; profiling via memCallWrites), so RET does not meet FormAvoidsOkPL,
+  `gcsPop` (no CallFootprint; profiling via memCallWrites), so RET does not meet FormAvoidsOkPL
+  (route: `ExcCallOk.callOk_gcsPop`, IsaWitness main 90dc4cc3f, gives `ws = []` under PartTakenQ
+  at an ExcCtx call site; not yet wired),
   (e) `userP` at the first cycle (part of `h0`).
 * `hProg`: progress, a user cycle exists at each body PC (D2, l6-prove).
 * `hout`: the return address is outside the body (RetOutside).
