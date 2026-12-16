@@ -6,7 +6,7 @@
 # Any update of refs/heads/master must pass on the EXACT new commit:
 #  1. a registered git worktree whose HEAD is the new commit, clean (no modified or untracked files),
 #     with every git package (lake-manifest.json) its own checkout at the pinned rev, clean;
-#  2. `lake build` run HERE, by the hook, in that worktree: fleet.slice, nice 19, 12 GB, 4 threads,
+#  2. `lake build <every lean_lib>` run HERE, by the hook, in that worktree: fleet.slice, nice 19, 12 GB, 4 threads,
 #     175 s cap. A build that fails or exceeds 175 s refuses the land (the lander splits it; sve-v
 #     2026-12-16). The hook's own log and wall time feed C-time;
 #  3. the new commit's tools/gates.py (taken from the commit, not the worktree) with --root that
@@ -52,9 +52,19 @@ while read -r old new ref; do
     say "master -> $new REFUSED: the commit has no tools/gates.py"; rm -rf "$t"; rc=1; continue
   fi
   blog="$t/build.log"
+  # every lean_lib of the commit's lakefile (defaultTargets may omit one; its modules must be built
+  # for the semantic checks)
+  libs=$(python3 -I - "$w/lakefile.toml" 2>/dev/null <<'PY'
+import sys, tomllib
+print(" ".join(l["name"] for l in tomllib.load(open(sys.argv[1], "rb")).get("lean_lib", [])))
+PY
+)
+  if [ -z "$libs" ]; then
+    say "master -> $new REFUSED: cannot read the lean_lib list of $w/lakefile.toml"; rm -rf "$t"; rc=1; continue
+  fi
   s0=$(date +%s.%N)
   (cd "$w" && systemd-run --user --scope --quiet --slice=fleet.slice -p MemoryMax=12G \
-      nice -n 19 env LEAN_NUM_THREADS=4 timeout 175 "$lake" build) > "$blog" 2>&1
+      nice -n 19 env LEAN_NUM_THREADS=4 timeout 175 "$lake" build $libs) > "$blog" 2>&1
   brc=$?
   wall=$(python3 -c "import sys; print(f'{float(sys.argv[2]) - float(sys.argv[1]):.1f}')" "$s0" "$(date +%s.%N)")
   { echo "---- build $new in $w: rc=$brc wall=${wall}s"; grep -E "Built |error|Build completed" "$blog"; } >> "$logf"
