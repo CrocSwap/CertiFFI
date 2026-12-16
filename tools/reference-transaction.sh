@@ -17,8 +17,10 @@
 #     .lake/build/built-rev (written by the integrator's package builder) equals its manifest rev.
 #  0. tools/lock.tsv of the new commit has the sha256 pinned in $GIT_COMMON_DIR/phasec-lock.sha256
 #     (outside the repo, integrator-owned; burn-3 F1), so a commit cannot change a check and relock it.
-#     The lock pins gates.py, semantic.lean.in and this hook's source, so the gates.py taken from the
-#     new commit is byte-identical to the pinned one unless the pin itself was changed (boss).
+#     The hook itself (burn-3 F1b; not gates.py, whose G-lock could be disabled) then checks every row
+#     of that lock against the new commit's objects: each `file` row's hash, and every file under a
+#     `frozen` prefix has a row. So the gates.py, semantic.lean.in and registries it runs are the
+#     pinned ones unless the pin itself was changed (boss).
 #     The lander's .lake/build is deleted before the build (its traces are not trusted).
 # Deleting master is refused. Fail-closed: anything unexpected refuses. Every decision is appended to
 # $GIT_COMMON_DIR/phasec-land.log (the hook log). It guards against mistakes, not a security boundary
@@ -83,6 +85,31 @@ if hard: out.append(f"{len(hard)} hard-linked files under a package .lake/build,
 print("; ".join(out))
 ' "$1" || echo "package check crashed (refusing)"
 }
+lock_rows_ok() {  # $1 = commit: print what differs from the rows of $1:tools/lock.tsv (burn-3 F1b)
+  python3 -I -c '
+import hashlib, subprocess, sys
+c = sys.argv[1]
+git = lambda *a: subprocess.run(["git", *a], capture_output=True, check=True).stdout
+rows = [l.split("\t") for l in git("show", c + ":tools/lock.tsv").decode().splitlines()[1:] if l.strip()]
+tree = set(git("ls-tree", "-r", "--name-only", c).decode().splitlines())
+files, bad = {}, []
+for r in rows:
+    if len(r) != 3 or r[0] not in ("file", "frozen"):
+        bad.append(f"bad row {r}")
+    elif r[0] == "file":
+        files[r[1]] = r[2]
+for path, h in files.items():
+    if path not in tree:
+        bad.append(f"{path} missing")
+    elif hashlib.sha256(git("show", c + ":" + path)).hexdigest() != h:
+        bad.append(f"{path} hash")
+for r in rows:
+    if len(r) == 3 and r[0] == "frozen":
+        bad += [f"{x} unlocked under frozen {r[1]}" for x in sorted(tree)
+                if x.startswith(r[1].rstrip("/") + "/") and x not in files]
+print(", ".join(bad))
+' "$1" || echo "lock check crashed (refusing)"
+}
 rc=0
 while read -r old new ref; do
   [ "$ref" = refs/heads/master ] || continue
@@ -98,12 +125,6 @@ while read -r old new ref; do
   if [ -z "$w" ]; then
     say "master -> $new REFUSED: no clean registered worktree at $new with pinned packages"; rc=1; continue
   fi
-  # sve-v r4: package build outputs must be the package's own files; a symlink into another
-  # checkout (e.g. a land worktree that moves with every land) breaks the pinned provenance
-  links=$(pkg_links "$w")
-  if [ -n "$links" ]; then
-    say "master -> $new REFUSED: $links"; rc=1; continue
-  fi
   # burn-3 F1: the check code is the NEW commit's, so its lock must equal the integrator's pin, which
   # lives outside the repo (written only by the integrator on boss approval).
   pin="$common/phasec-lock.sha256"
@@ -116,6 +137,18 @@ while read -r old new ref; do
     changed=$(diff <(git show "$old:tools/lock.tsv" 2>/dev/null | sort) <(git show "$new:tools/lock.tsv" 2>/dev/null | sort) \
       | grep -E "^[<>]" | cut -f2 | sort -u | tr "\n" " ")
     say "master -> $new REFUSED: tools/lock.tsv ($have) differs from the integrator's pin; changed locked rows: ${changed:-unknown} (a relock needs boss approval and a new pin)"; rc=1; continue
+  fi
+  # burn-3 F1b: the hook itself (not gates.py) checks every row of the pinned lock against the new
+  # commit's objects, so the gates.py it runs is the pinned one. Fails closed on a crash.
+  lockbad=$(lock_rows_ok "$new")
+  if [ -n "$lockbad" ]; then
+    say "master -> $new REFUSED: locked files differ from the pinned lock: $lockbad"; rc=1; continue
+  fi
+  # sve-v r4: package build outputs must be the package's own files; a symlink into another
+  # checkout (e.g. a land worktree that moves with every land) breaks the pinned provenance
+  links=$(pkg_links "$w")
+  if [ -n "$links" ]; then
+    say "master -> $new REFUSED: $links"; rc=1; continue
   fi
   t=$(mktemp -d /tmp/phasec-gate.XXXXXX)
   if ! git archive "$new" tools/gates.py | tar -x -C "$t" 2>/dev/null || [ ! -f "$t/tools/gates.py" ]; then
