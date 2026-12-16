@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Runtime.Defs.Premise
+public import CertiFFI.Generic.Card.Runtime.Defs.Premise
 /-!
 # Heap premise: non-vacuity and the freshness facts a card uses (S3.1-S3.2 checks)
 

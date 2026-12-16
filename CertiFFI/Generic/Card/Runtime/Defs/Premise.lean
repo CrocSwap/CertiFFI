@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Runtime.Defs.Contracts
+public import CertiFFI.Generic.Card.Runtime.Defs.Contracts
+public import IsaWitness.Release.Export.CallRule
 /-!
 # The Lean heap premise, generic form (runtime-premise plan §5, S3.2). Definitions only.
 
@@ -13,7 +14,7 @@ public import CertiFFI.Generic.Runtime.Defs.Contracts
   with the object blocks its arguments point to, `Rep` holds and each block is LIVE in the ghost
   heap or is a PERSISTENT object (`PersistentIn`: in the protected image with header `m_rc = 0`;
   Lean places closed constants there, and `lean_dec_ref` never frees an rc-0 object; reviewer-3 (b)
-  on runtime-arch's census: 07fea54d holds 41 rc-0 Scalar-shaped constants).
+  on runtime-arch's census: the signer image holds rc-0 Scalar-shaped constants).
 
 Without the last conjunct the bundle is provable with `Rep := False`
 (`Proofs.HeapNonVacuity.leanHeapPremise_of_noEntries`); with it, an entry whose argument block

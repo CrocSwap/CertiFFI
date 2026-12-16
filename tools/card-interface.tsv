@@ -51,3 +51,5 @@ IsaWitness.Release.Export.SvebViewKeep	card	view kept across own steps (sve-byte
 IsaWitness.Release.Export.SeeResetView	card	seeReset view (surge, 983ec846f)
 IsaWitness.Release.Export.CardJoinKit	card	join kit (formAvoidsOkPL_append_drop etc.)
 IsaWitness.ModelIface.Step.Export.InterruptView	card	interrupt view (irq_of_bodyV)
+IsaWitness.Cycle.Interface.CallContractV2	defs	CallViewW, CallContractW, SatisfiesSafeW, BlStepW, ReturnFactsW (lane CC, D1976)
+IsaWitness.Release.Export.CallRule	card	callRule: partial-correctness call rule (lane CC, D1976; Doug R5 (iv))

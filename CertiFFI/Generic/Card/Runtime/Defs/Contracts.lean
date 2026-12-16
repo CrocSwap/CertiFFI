@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Runtime.Defs.Heap
+public import CertiFFI.Generic.Card.Runtime.Defs.Heap
 /-!
 # Allocator callee contracts (runtime-premise plan §4, S3.2). Definitions only.
 
