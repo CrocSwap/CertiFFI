@@ -47,7 +47,8 @@ private theorem cardEntry_of_split {a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64} {base p
     (hls64 : featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none)
     (hcanon : ∀ (f : Form) (w : FormWitness f), inv f = some w →
       IsaWitness.Release.Export.L6Retry.fullInventory f = some w)
-    (hinvAll : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome) :
+    (hinvAll : ∀ f, f ∉ ls64Forms → (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome →
+      (inv f).isSome) :
     CardEntry inv a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img s := by
   have hmem : ∀ va, (OSWitness.Standard.abiView (userSide s)).mem va =
       (IsaWitness.Release.Export.SvebAbiView.abiView s).mem va := fun _ => rfl
@@ -139,7 +140,8 @@ theorem bodyXV_of_entry (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base pa pb ret lb
     (hls64 : featureAt (seeReset s).regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none)
     (hcanon : ∀ (f : Form) (w : FormWitness f), inv f = some w →
       IsaWitness.Release.Export.L6Retry.fullInventory f = some w)
-    (hinvAll : ∀ f, (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome → (inv f).isSome) :
+    (hinvAll : ∀ f, f ∉ ls64Forms → (IsaWitness.Release.Export.L6Retry.fullInventory f).isSome →
+      (inv f).isSome) :
     BodyXV I hI (real := real) inv
       (XView base (track s.regs.gpr).x0 (track s.regs.gpr).x1 a0 a1 a2 a3 b0 b1 b2 b3)
       a0 a1 a2 a3 b0 b1 b2 b3 base (track s.regs.gpr) s :=
