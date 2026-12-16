@@ -12,6 +12,8 @@ Kinds (straight-line subset, SvebCardKit lemmas):
   ('addasr', d, n, m, sh)             ADD d, n, m, ASR #sh, 64-bit (kit: sh = 63)  (regForm_gprR)
   ('lsr', d, n, sh)                   LSR d, n, #sh (UBFM; kit: d=0, n=8, sh=63)   (regForm_gprR)
   ('ldp', t, t2, lo, hi)              LDP 64-bit signed offset, Rn != sp          (ldp_gpr)
+                                      lo/hi name limbs; spec.limbs[name] = (Rn, byte offset) is
+                                      checked against the decode (lo at off, hi at off + 8)
   ('ret',)                            RET x30                                     (ret_gpr_K)
 Output: per-word Lean text (Steps.stepN; Body/Frame in later pieces).
 """
@@ -94,17 +96,22 @@ def decode(w):
             return ('addasr', rd, rn, rm, imm6)
     if w & 0xffc00000 == 0xd3400000 and bits(w, 16, 6) == 63 and bits(w, 10, 6) == 63:  # UBFM = LSR #63
         return ('lsr', bits(w, 0, 5), bits(w, 5, 5), 63)
-    if w & 0xffc00000 == 0xa9400000:  # LDP 64-bit signed offset
-        return ('ldp', bits(w, 0, 5), bits(w, 10, 5), bits(w, 5, 5), bits(w, 15, 7))
+    if w & 0xffc00000 == 0xa9400000:  # LDP 64-bit signed offset: (Rt, Rt2, Rn, byte offset)
+        imm7 = bits(w, 15, 7)
+        return ('ldp', bits(w, 0, 5), bits(w, 10, 5), bits(w, 5, 5), (imm7 - 128 if imm7 & 64 else imm7) * 8)
     if w == 0xd65f03c0:
         return ('ret',)
     raise Refuse(f'unsupported word {w:#010x}')
 
-def check(words, effects):
+def check(words, effects, limbs):
+    """limbs: name -> (base register, byte offset) for every loaded value (RG1)."""
+    if len(words) != len(effects):
+        raise Refuse(f'{len(words)} words but {len(effects)} effects')
     for k, (w, e) in enumerate(zip(words, effects)):
         d = decode(w)
         if d[0] == 'ldp':
-            ok = e[0] == 'ldp' and (e[1], e[2]) == (d[1], d[2])
+            ok = (e[0] == 'ldp' and len(e) == 5 and (e[1], e[2]) == (d[1], d[2])
+                  and limbs.get(e[3]) == (d[3], d[4]) and limbs.get(e[4]) == (d[3], d[4] + 8))
         else:
             ok = tuple(d) == tuple(e[:len(d)]) and len(e) == len(d)
         if not ok:
@@ -117,6 +124,8 @@ def check(words, effects):
             raise Refuse(f'word {k}: kit UBFM supports only lsr x0, x8, #63 (U.ux); needs lane L1')
         if d[0] == 'ldp' and (d[3] == 31 or d[1] == 31 or d[2] == 31 or d[1] == d[2]):
             raise Refuse(f'word {k}: LDP with sp/zr or Rt = Rt2 not supported by ldp_gpr')
+        if d[0] == 'ldp' and d[3] in (d[1], d[2]):
+            raise Refuse(f'word {k}: LDP base overwritten by its own load (conservative; not in the kit golden)')
 
 G = 's.regs.gpr[{}]'
 DEC = '(by decide +kernel)'
@@ -212,7 +221,7 @@ if __name__ == '__main__':
     import importlib.util
     spec = importlib.util.spec_from_file_location('card', sys.argv[1])
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-    check(m.words, m.effects)
+    check(m.words, m.effects, m.limbs)
     if getattr(m, 'elf', None):
         print('-- image:', check_image(m), file=sys.stderr)
     print(steps_section(m.words, m.effects))

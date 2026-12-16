@@ -5,3 +5,5 @@ effects = [('ldp', 8, 11, 'b0', 'b1'), ('ldp', 9, 10, 'a0', 'a1'), ('orn', 12, 8
 elf = '/home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf'
 elf_sha256 = '07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf'
 symbol = 'lp_secp256k1_Secp256k1_Words_lessThanBit'
+# limb name -> (base register, byte offset): Lean object limbs start at +8
+limbs = {**{f'a{i}': (0, 8 + 8 * i) for i in range(4)}, **{f'b{i}': (1, 8 + 8 * i) for i in range(4)}}
