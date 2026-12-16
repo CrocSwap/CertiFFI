@@ -108,17 +108,6 @@ def flow (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) : BitVec 64 :=
   let x8 := x9 ||| x8                -- orr x8, x9, x8
   x8 >>> 63                          -- lsr x0, x8, #63; ret
 
-theorem result (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) : (run a0 a1 a2 a3 b0 b1 b2 b3 g0 35).x0 = flow a0 a1 a2 a3 b0 b1 b2 b3 := rfl
-
-theorem step_x30 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (g : Rs) : (step a0 a1 a2 a3 b0 b1 b2 b3 k g).x30 = g.x30 := by
-  unfold step; split <;> rfl
-
-theorem run_x30 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) : ∀ k, (run a0 a1 a2 a3 b0 b1 b2 b3 g0 k).x30 = g0.x30
-  | 0 => rfl
-  | k + 1 => by simp only [run, step_x30]; exact run_x30 a0 a1 a2 a3 b0 b1 b2 b3 g0 k
-
-theorem step34 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g : Rs) : step a0 a1 a2 a3 b0 b1 b2 b3 34 g = g := rfl
-
 def track (g : Vector (BitVec 64) 31) : Rs := ⟨g[0], g[1], g[8], g[9], g[10], g[11], g[12], g[13], g[14], g[30]⟩
 
 def words : Nat → BitVec 32
@@ -158,10 +147,6 @@ def words : Nat → BitVec 32
   | 33 => 0xd37ffd00#32
   | 34 => 0xd65f03c0#32
   | _ => 0#32
-
-theorem pc_next (base pc : BitVec 64) (k : Nat) (h : pc = base + BitVec.ofNat 64 (4 * k)) :
-    pc + 4#64 = base + BitVec.ofNat 64 (4 * (k + 1)) := by
-  subst h; rw [BitVec.add_assoc]; congr 1; apply BitVec.eq_of_toNat_eq; simp; omega
 
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
