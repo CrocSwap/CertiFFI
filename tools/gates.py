@@ -361,17 +361,18 @@ def semantic(root, mods):
     body += "\n#phasec_claim_cover [" + ", ".join(c for c, _, _ in claims) + "] [" + \
         ", ".join(sorted({s for _, s, _ in claims})) + "]\n"
     try:
-        cardm = [r[0] for r in read_tsv(os.path.join(root, "tools", "card-interface.tsv"), 2)]
+        cardm, defm = read_card_interface(root)
         oswm = [r[0] for r in read_tsv(os.path.join(root, "tools", "oswitness-interface.tsv"), 2)]
     except Exception as e:
         _SEM[key] = ([], f"cannot read the interface lists: {e}")
         return _SEM[key]
-    body += f"\n#phasec_card {CARD_VOCAB_DEPTH} [{', '.join(cardm)}] [{', '.join(oswm)}]\n"
+    body += f"\n#phasec_card {CARD_VOCAB_DEPTH} [{', '.join(cardm)}] [{', '.join(oswm)}] [{', '.join(defm)}]\n"
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
     with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
         gen = os.path.join(td, "PhasecSemantic.lean")
         with open(gen, "w", encoding="utf-8") as f:
-            f.write("import Lean\n" + "".join(f"import {m.name}\n" for m in mods) + body)
+            f.write("import Lean\n" + "".join(f"import {m.name}\n" for m in mods) +
+                    "".join(f"import {m}\n" for m in defm) + body)
         try:
             r = subprocess.run([lake, "env", "lean", gen], cwd=root, capture_output=True, text=True,
                                timeout=170)
@@ -450,6 +451,21 @@ def read_tsv(path, ncols):
             raise ValueError(f"{os.path.basename(path)}: bad row {l!r}")
         out.append(c)
     return out
+
+
+CARD_KINDS = ("card", "defs")
+
+
+def read_card_interface(root):
+    """tools/card-interface.tsv: module, kind, note. kind `card`: a card module (its theorems are
+    citable). kind `defs` (boss C-card (A)): a definition-only module, there for its vocabulary; it
+    must declare no theorem beyond what Lean generates (C-card G4), and none of its theorems is
+    citable. Returns (card modules, defs modules), all of them (card first) in file order."""
+    rows = read_tsv(os.path.join(root, "tools", "card-interface.tsv"), 3)
+    for r in rows:
+        if r[1] not in CARD_KINDS:
+            raise ValueError(f"card-interface.tsv: kind {r[1]!r} of {r[0]} is not one of {CARD_KINDS}")
+    return [r[0] for r in rows if r[1] == "card"], [r[0] for r in rows if r[1] == "defs"]
 
 
 NAME_RE = re.compile(r"^[A-Za-z_][\w'.]*$")
@@ -533,13 +549,18 @@ def c_card(root, mods):
        join only for Decidable/BEq/Inhabited/Repr/SizeOf-style classes; an OSWitness
        constant likewise against O. So CertiFFI may name the vocabulary its statements need, but
        cites IsaWitness facts only from the card.
+    G4 (boss C-card (A)): a `defs` module of card-interface.tsv (definition-only, listed for its
+       vocabulary) declares no theorem but the ones Lean generates (equation, structure and
+       constructor lemmas; internal `_proof_N`/match auxiliaries), and none of its theorems is
+       citable (they are in V for `uses`, never in the citable set D). Fails, never warns.
     G3: the vocabulary counts and digests equal the hash-locked tools/card-vocab.tsv, so a repin
        or a new interface import that changes the vocabulary is a visible relock (boss).
     Kernel reduction (decide, rfl) unfolds definitions without naming them: the check governs the
     facts and names cited, not computation."""
     v = []
     try:
-        card = {r[0] for r in read_tsv(os.path.join(root, "tools", "card-interface.tsv"), 2)}
+        cardm, defm = read_card_interface(root)
+        card = set(cardm) | set(defm)
         osw = {r[0] for r in read_tsv(os.path.join(root, "tools", "oswitness-interface.tsv"), 2)}
         lock = {r[0]: (r[1], r[2]) for r in read_tsv(os.path.join(root, "tools", "card-vocab.tsv"), 3)}
     except Exception as e:

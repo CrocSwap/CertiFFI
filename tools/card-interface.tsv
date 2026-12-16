@@ -1,11 +1,19 @@
-module	note
-IsaWitness.Cycle.Interface.ProgramRunUser	UserCycle, RunG, StepFactsG, EntryToReturnG, StepSplitG, CycleKeepsUser (D1746)
-IsaWitness.Cycle.Export.ProgramRunUser	entryToReturnG, stepSplitG, seeReset_eq_resetSeeState (D1746)
-IsaWitness.Cycle.Interface.ProgramRunUserSplitPL	M1a statement (split P, L)
-IsaWitness.Cycle.Export.ProgramRunUserSplitPL	M1a export
-IsaWitness.Release.Export.SvebCardKit	straight-line card machinery (D1743)
-IsaWitness.Release.Export.SvebStepHyps	card step hypotheses
-IsaWitness.Release.Export.SvebAbiView	ABI view
-IsaWitness.Release.Export.CodeFetchView	code bytes give the fetch hypothesis
-IsaWitness.Release.Export.ReadReadyView	read-ready view
-IsaWitness.Forms.Export	instruction forms
+module	kind	note
+IsaWitness.Cycle.Interface.ProgramRunUser	card	UserCycle, RunG, StepFactsG, EntryToReturnG, StepSplitG, CycleKeepsUser (D1746)
+IsaWitness.Cycle.Export.ProgramRunUser	card	entryToReturnG, stepSplitG, seeReset_eq_resetSeeState (D1746)
+IsaWitness.Cycle.Interface.ProgramRunUserSplitPL	card	M1a statement (split P, L)
+IsaWitness.Cycle.Export.ProgramRunUserSplitPL	card	M1a export
+IsaWitness.Release.Export.SvebCardKit	card	straight-line card machinery (D1743)
+IsaWitness.Release.Export.SvebStepHyps	card	card step hypotheses
+IsaWitness.Release.Export.SvebAbiView	card	ABI view
+IsaWitness.Release.Export.CodeFetchView	card	code bytes give the fetch hypothesis
+IsaWitness.Release.Export.ReadReadyView	card	read-ready view
+IsaWitness.Forms.Export	card	instruction forms
+IsaWitness.Cycle.Interface.Outcome	defs	CycleExc, CycleOutcome (statement vocabulary of UserCycle/InstrCycle; boss C-card (A))
+IsaWitness.Forms.LogicalShift.Data	defs	AND/ORR/BIC/ORN form data (boss C-card (A))
+IsaWitness.Forms.LogicalShift.Table0	defs	AND/ORR/BIC/ORN form table (boss C-card (A))
+IsaWitness.Forms.AddSubShift.Data	defs	ADD/SUB form data (boss C-card (A))
+IsaWitness.Forms.AddSubShift.Table0	defs	ADD/SUB form table (boss C-card (A))
+IsaWitness.Forms.Bitfield.Data	defs	UBFM form data (boss C-card (A))
+IsaWitness.Forms.Bitfield.Table0	defs	UBFM form table (boss C-card (A))
+IsaWitness.Forms.Common.Data0	defs	shared form data (boss C-card (A))

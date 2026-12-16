@@ -131,7 +131,7 @@ if scenario("graph"):
 if scenario("card"):
     d = copy("card")
     with_programs_lib(d)
-    write(d, "tools/card-interface.tsv", "module\tnote\nIsaWitness.Cycle.Interface.Vocab\ttest card module\n")
+    write(d, "tools/card-interface.tsv", "module\tkind\tnote\nIsaWitness.Cycle.Interface.Vocab\tcard\ttest card module\n")
     write(d, "CertiFFI/Generic/Card/Defs/CardOk.lean", "module\npublic import IsaWitness.Cycle.Interface.Vocab\n@[expose] public section\n"
           "noncomputable def okDef := @IsaWitness.Std.Cycle.ModelEmulatorOff\n"
           "theorem okProj {s} (h : IsaWitness.Std.Cycle.DataMemoryBacked s) : ∀ va : BitVec 64, "
@@ -156,6 +156,29 @@ if scenario("card"):
         rc, out = gates(d, "C-card")
         if any(x in out for x in ("okDef", "okProj", "okUnfold", "okCases", "okInj", "okDecide")):
             FAILS.append(f"card/C-card: vocabulary use was refused:\n{out}")
+
+# 2d. C-card G4 (boss C-card (A)): a definition-only (kind defs) interface module adds vocabulary
+# (uses) but no citable theorem, and declares no theorem beyond what Lean generates; a bad kind fails
+if scenario("carddefs"):
+    d = copy("carddefs")
+    with_programs_lib(d)
+    write(d, "tools/card-interface.tsv", "module\tkind\tnote\n"
+          "IsaWitness.Cycle.Interface.Vocab\tcard\ttest card module\n"
+          "IsaWitness.Cycle.Interface.Outcome\tdefs\tclean definition-only module\n"
+          "IsaWitness.Forms.LogicalShift.Data\tdefs\tdefinition module holding theorems\n")
+    write(d, "CertiFFI/Generic/Card/Defs/DefsUse.lean", "module\npublic import IsaWitness.Cycle.Interface.Outcome\n"
+          "public import IsaWitness.Forms.LogicalShift.Data\n@[expose] public section\n"
+          "noncomputable def okOutcome := @IsaWitness.Std.Cycle.CycleOutcome\n"
+          "theorem citesDefsThm : True := by have := @IsaWitness.Forms.Impl.Forms.LogicalShift.frames; trivial\nend\n")
+    if build(d):
+        expect_fail("carddefs", d, "C-card", [
+            "IsaWitness.Forms.LogicalShift.Data: declares theorem IsaWitness.Forms.Impl.Forms.LogicalShift.frames",
+            "citesDefsThm (CertiFFI.Generic.Card.Defs.DefsUse): cites IsaWitness theorem IsaWitness.Forms.Impl.Forms.LogicalShift.frames"])
+        rc, out = gates(d, "C-card")
+        if "okOutcome" in out or "Cycle.Interface.Outcome: declares" in out:
+            FAILS.append(f"carddefs/C-card: the clean definition-only module or its vocabulary was refused:\n{out}")
+        write(d, "tools/card-interface.tsv", "module\tkind\tnote\nIsaWitness.Cycle.Interface.Vocab\tcards\tbad kind\n")
+        expect_fail("carddefs", d, "C-card", ["kind 'cards' of IsaWitness.Cycle.Interface.Vocab is not one of"])
 
 # 2c. supersession (D1746): a card citing a superseded M1 theorem fails C-card, since its module is not
 # in card-interface.tsv; the replacement passes. Needs the card modules in the store: a store without
