@@ -15,9 +15,11 @@ now and a later proof can supply the real invariant (separation-logic "abstract 
   free blocks, and the UNMAPPED addresses the allocator may map; reviewer-3 R-B). Both sets depend
   on the view and may contain unmapped addresses.
 * `Layout`: what the launch record fixes and the heap must stay clear of: the stack RESERVATION
-  (rlimit plus guard gap, not the current VMA), the image (`.data`, `.rodata`, `.got`, text), and the
+  (rlimit plus guard gap, not the current VMA), the image (`.data`, `.rodata`, `.got`, text), and
+  the
   environment pages ([vdso]/[vvar]).
-* `HeapModel.Sound M L KW`: the four soundness conditions of §4 (a conjunction, not a structure: C-split forbids Prop-typed projections in Defs).
+* `HeapModel.Sound M L KW`: the four soundness conditions of §4 (a conjunction, not a structure:
+  C-split forbids Prop-typed projections in Defs).
 
 **Content, not residency (burn-3 R5).** Everything here reads a `CallView`. `Rep` and `Sound.stable`
 read `.mem`; the plan requires them to read CONTENT (`space.content`, resident or stored). A Join
