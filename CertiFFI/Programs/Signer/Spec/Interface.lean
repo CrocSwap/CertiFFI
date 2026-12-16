@@ -19,10 +19,17 @@ def toNat (a : Words) : Nat :=
   a.w0.toNat + 2 ^ 64 * a.w1.toNat + 2 ^ 128 * a.w2.toNat + 2 ^ 192 * a.w3.toNat
 
 /-- The compiled data flow of `lp_secp256k1_Secp256k1_Words_lessThanBit` (signer-1657-p2 at
-`0x1a5240`, 35 instructions), one `let` per instruction in program order, named by destination
-register. `a0..a3` and `b0..b3` are the scalar fields at `+8..+32` of the objects in `x0` and `x1`
-(the four `ldp`). `orn x, y = x ||| ~~~y`, `bic x, y = x &&& ~~~y`, `asr #63` is `sshiftRight 63`.
-The M1b card matches each instruction against this; `Proofs.lessThanBitFlow_eq` concludes the spec. -/
+`0x1a5240`, 35 instructions), in program order: one `let` per destination register written (each
+`ldp` writes two), each commented with its instruction; `lsr x0, x8, #63; ret` is the result.
+`orn x, y = x ||| ~~~y`, `bic x, y = x &&& ~~~y`, `asr #63` is `sshiftRight 63`.
+The M1b card matches each instruction against this; `Proofs.lessThanBitFlow_eq` concludes the spec.
+
+M1b OBLIGATION (reviewer-2 MED-1; not proved here): binding the parameters to the call. `a0..a3`
+and `b0..b3` are what the four `ldp` load: the `UInt64` scalar fields `w0..w3` at `+8, +16, +24, +32`
+of the objects whose addresses are in `x0` (`a`) and `x1` (`b`). That is Lean 4's layout of an
+all-scalar constructor (8-byte header, no object fields, scalars in declaration order) and
+AAPCS64's argument registers for this `@[noinline]` call with borrowed objects. The M1b card
+discharges it from the load facts at the `ldp` sites and surge's `Abi.ObjAt`. -/
 def lessThanBitFlow (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) : BitVec 64 :=
   -- ldp x8, x11, [x1, #8]; ldp x9, x10, [x0, #8]
   let x8 := b0; let x11 := b1; let x9 := a0; let x10 := a1
