@@ -32,4 +32,3 @@ fffff7fb0000-fffff7ff0000 rw-p [anon] | rd wr mr mw me lo nr
 fffff7ffa000-fffff7ffe000 r--p [vvar] | rd mr pf io de dd
 fffff7ffe000-fffff8000000 r-xp [vdso] | rd ex mr mw me de
 fffffffdf000-1000000000000 rw-p [stack] | rd wr mr mw me gd lo ac
-R x	XÏ‘¢û7³¡­¯†¾üÙã|¿ÔH_H˜„¾˜¤4N¯yæğA)jzQÓ½cÙ{´¼C+Ì5›Ùoß´å[Inferior 1 (process 3577489) exited normally]
