@@ -1,0 +1,104 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Generic.Card.LessThanBit.View
+public import CertiFFI.Generic.Card.LessThanBit.Rebuild
+public import OSWitness.Standard.V1Abi
+public import OSWitness.Standard.Statements
+/-!
+# CertiFFI.Generic.Card.LessThanBit.TrustV
+
+**TrustV** (Doug, 2026-12-16, choice B; l6-prove): the trusted sequential view, strengthened at the
+card's entry states. Definitions only; a `deployment-premise` row (constant `TrustV`).
+
+* `CardEntryU`: the user-side entry facts on `OSWitness.Standard.abiView u` (the caller's `BL` at
+  `base`: x0/x1 the objects, x30 the return, the image's code, the objects' limbs, bounds,
+  `BTYPE = 0`, `IL = 0`). They are about the user side, so they transfer from the run's user side
+  to the view's (`ys.map userSide = (x.states main).map userSide`).
+* `CardEntryS`: the system-side entry facts of the VIEW state, read at the cycle start
+  `seeReset s`: the walk facts on the card's ranges (Doug's conditional form: readable →
+  `NormalLeaf`; `FetchBacked`; the global `ReadDescDisjoint`), the host configuration (D-VHE),
+  the kernel-maintained configuration, chip facts, model constants, the fetch configuration, and
+  `BTypeNext = 0`. Properties only (no register value is pinned, so a resume's TTBR/ASID change is
+  irrelevant). Every field reads EL1-and-up state, ID registers, model constants or memory, except
+  `TSTATE` (TSTART/TTEST UNDEFINED at EL0 on GB10), `PSTATE.IL` (user side) and `PSTATE.SS`.
+* `TrustV`: every execution has a v1 sequential view (ONE existential: the data of `SeqViewV1`)
+  whose card-entry view states satisfy `CardEntryS`. `trustV_seqView`: it gives `SeqViewV1`.
+-/
+@[expose] public section
+set_option autoImplicit false
+
+namespace CertiFFI.Generic.Card.LessThanBit
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open IsaWitness.Std.UserView.Abi OSWitness.Machine OSWitness.Contract OSWitness.Standard
+open OSWitness.Deploy
+
+/-- The user-side entry facts (on the run's user side; the caller's `BL` to `base`). -/
+structure CardEntryU (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base pa pb ret lb : BitVec 64) (img : Image)
+    (u : UserSide) : Prop where
+  pc : (abiView u).pc = base
+  x0 : (abiView u).gpr 0 = pa
+  x1 : (abiView u).gpr 1 = pb
+  x30 : (abiView u).gpr 30 = ret
+  retOut : ret ≠ base
+  code : CodeAt (abiView u) lb img
+  codeIs : img.code = codeBytes
+  start : img.start lb = base
+  objA : ∀ i < 4, read64 (abiView u) (addr pa (8 + 8 * i)) = some ([a0, a1, a2, a3].getD i 0)
+  objB : ∀ i < 4, read64 (abiView u) (addr pb (8 + 8 * i)) = some ([b0, b1, b2, b3].getD i 0)
+  boundA : pa.toNat + 40 ≤ 2 ^ 55
+  boundB : pb.toNat + 40 ≤ 2 ^ 55
+  boundBase : base.toNat + 140 ≤ 2 ^ 55
+  align : base.toNat % 4 = 0
+  btype : u.regs.btype = 0#2
+  il : u.regs.il = 0#1
+
+/-- The system-side entry facts of a view state (ranges from the user side: `base`, `pa`, `pb`). -/
+structure CardEntryS (base pa pb : BitVec 64) (s : State) : Prop where
+  rdd : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)
+  leafA : ∀ i < 32, (Translate.el0ReadByte? (seeReset s) (pa + 8 + BitVec.ofNat 64 i)).isSome →
+    IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) (pa + 8 + BitVec.ofNat 64 i)
+  leafB : ∀ i < 32, (Translate.el0ReadByte? (seeReset s) (pb + 8 + BitVec.ofNat 64 i)).isSome →
+    IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) (pb + 8 + BitVec.ofNat 64 i)
+  walks : FetchBacked base (seeReset s)
+  host : HostCfg (seeReset s)
+  chip : IsaWitness.Std.Release.ChipPremises (seeReset s)
+  os : IsaWitness.Std.Release.OsMaintainedPremises (seeReset s)
+  run : IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset s)
+  cfgScope : IsaWitness.Std.Cycle.Proof.CfgScope (seeReset s)
+  emu : ModelEmulatorOff (seeReset s)
+  user : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s)
+  cfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset s) = some acc ∧
+    Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56
+  btypeNext : Register.BTypeNext.get (seeReset s).regs = 0#2
+
+/-- The data of a v1 sequential view (`SeqViewV1`'s body, for one existential). -/
+def SeqViewV1Data (O : OSContract) (real : Type) [SailReal real] (D : DeploymentConstraints O)
+    (tidOf : Nat → O.Tid) (main : Nat) (x : RealRun) (k0 : O.K) (ys : List State)
+    (ks : List O.K) : Prop :=
+  LaunchK O tidOf main x k0 ∧ ys.map userSide = (x.states main).map userSide ∧
+    ks.length = ys.length + 1 ∧ ks[0]? = some k0 ∧
+    (∀ i s s' k k', prevState x main ys i = some s → ys[i]? = some s' → ks[i]? = some k →
+      ks[i + 1]? = some k' → OwnStep O real D (tidOf main) k s k' s') ∧
+    (∃ kl sl kf p, ks[ys.length]? = some kl ∧ prevState x main ys ys.length = some sl ∧
+      EnvChain O D (tidOf main) kl sl kf p ∧ O.Output kf = x.output)
+
+/-- **TrustV** (Doug B): every execution has a v1 sequential view whose card-entry view states
+satisfy the system-side entry facts. -/
+def TrustV (O : OSContract) (real : Type) [SailReal real] (D : DeploymentConstraints O)
+    (tidOf : Nat → O.Tid) (main : Nat) (base lb : BitVec 64) (img : Image) : Prop :=
+  ∀ x, D.Executes x → ∃ (k0 : O.K) (ys : List State) (ks : List O.K),
+    SeqViewV1Data O real D tidOf main x k0 ys ks ∧
+    ∀ (i : Nat) (s : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
+      prevState x main ys i = some s →
+      CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s) →
+      CardEntryS base pa pb s
+
+/-- `TrustV` gives the v1 view (reviewer-2: the join's interface is unchanged). -/
+theorem trustV_seqView {O : OSContract} {real : Type} [SailReal real] {D : DeploymentConstraints O}
+    {tidOf : Nat → O.Tid} {main : Nat} {base lb : BitVec 64} {img : Image}
+    (h : TrustV O real D tidOf main base lb img) (x : RealRun) (hx : D.Executes x) :
+    SeqViewV1 O real D tidOf main x := by
+  obtain ⟨k0, ys, ks, ⟨hL, hys, hlen, hk0, hstep, hout⟩, -⟩ := h x hx
+  exact ⟨k0, ys, ks, hL, hys, hlen, hk0, hstep, hout⟩
+
+end CertiFFI.Generic.Card.LessThanBit
