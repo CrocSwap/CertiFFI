@@ -464,17 +464,196 @@ def g_exec(root, mods):
     Classical.choice, Quot.sound (sorryAx included in the refusal)."""
     return sem_bad(root, mods, "G-exec")
 
+
+# ---------------------------------------------------------------- C-found (H10)
+
+DECL_RE = re.compile(r"^(?:@\[[^\]]*\]\s*)*(?:(?:public|private|protected|noncomputable|partial|unsafe|nonrec)\s+)*"
+                     r"(?:theorem|lemma|def|abbrev|instance|structure|class|inductive|opaque|axiom)\b", re.M)
+
+
+def c_found(root, mods):
+    """C-found (H10; A2): the foundation is every module in the Card lane or with an Interface
+    component, closed under CertiFFI-local imports. Its modules, lines and declarations, as shares
+    of the CertiFFI-local totals (OSWitness and IsaWitness excluded from both), are reported on every
+    run (INFO), and each must stay under 10% once CertiFFI has more than 20 files."""
+    by = {m.name: m for m in mods}
+    seeds = [m.name for m in mods if "Card" in m.parts or "Interface" in m.parts]
+    found, todo = set(), list(seeds)
+    while todo:
+        n = todo.pop()
+        if n in found or n not in by:
+            continue
+        found.add(n)
+        todo += [imp for _, imp, _, _ in by[n].imports]
+    tot = (len(mods), sum(m.raw.count("\n") for m in mods), sum(len(DECL_RE.findall(m.src)) for m in mods))
+    fnd = (len(found), sum(by[n].raw.count("\n") for n in found), sum(len(DECL_RE.findall(by[n].src)) for n in found))
+    pct = [100.0 * f / t if t else 0.0 for f, t in zip(fnd, tot)]
+    info = (f"INFO foundation {fnd[0]}/{tot[0]} modules ({pct[0]:.1f}%), {fnd[1]}/{tot[1]} lines ({pct[1]:.1f}%), "
+            f"{fnd[2]}/{tot[2]} declarations ({pct[2]:.1f}%); enforced above 20 files")
+    v = [info]
+    if len(mods) > 20:
+        for what, x in zip(("modules", "lines", "declarations"), pct):
+            if x >= 10.0:
+                v.append(f"foundation is {x:.1f}% of CertiFFI {what} (limit 10%)")
+    return v
+
+
+# ---------------------------------------------------------------- C-time (H7)
+
+BUILT_RE = re.compile(r"^[^\[]*\[\d+/\d+\]\s+Built\s+(\S+)\s+\(([^)]*)\)\s*$")
+
+
+def parse_duration(s):
+    """`512ms`, `1.0s`, `1m 5s` (Lake's formats) -> seconds; None if not understood."""
+    s = s.strip()
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)ms", s)
+    if m: return float(m[1]) / 1000
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)s", s)
+    if m: return float(m[1])
+    m = re.fullmatch(r"(\d+)m\s*(?:(\d+(?:\.\d+)?)s)?", s)
+    if m: return 60 * int(m[1]) + float(m[2] or 0)
+    return None
+
+
+ARGS = argparse.Namespace(build_log=None, build_wall=None)
+
+
+def c_time(root, mods):
+    """C-time (H7): parsed from the HOOK's build log (--build-log, --build-wall, given by
+    tools/reference-transaction.sh; the lander's log is not trusted): every module built in this
+    land took at most 60 s, and the whole incremental build at most 240 s. Without a hook log the
+    check fails (fail-closed); run it through the hook. A `Built` line whose time cannot be parsed
+    fails."""
+    if not ARGS.build_log or ARGS.build_wall is None:
+        return ["no hook build log (C-time runs only inside the land hook)"]
+    v, n = [], 0
+    with open(ARGS.build_log, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = BUILT_RE.match(line.rstrip("\n"))
+            if not m:
+                continue
+            n += 1
+            d = parse_duration(m[2])
+            if d is None:
+                v.append(f"cannot parse the build time of {m[1]}: {m[2]!r}")
+            elif d > 60.0:
+                v.append(f"{m[1]} built in {d:.1f} s (limit 60 s)")
+    if ARGS.build_wall > 240.0:
+        v.append(f"incremental build took {ARGS.build_wall:.1f} s (limit 240 s)")
+    return [f"INFO {n} modules built, {ARGS.build_wall:.1f} s wall"] + v
+
+
+# ---------------------------------------------------------------- G-ledger
+
+def g_ledger(root, mods):
+    """G-ledger (carried): every public user-facing constant of a deployment-facing module (a
+    CertiFFI.Programs.<p>.* module with a `Deploy` component) has a row in tools/ledger.tsv
+    (clause, kernel, mechanism, evidence, verdict, justification), and every row names such a
+    constant (no stale rows). Read from the semantic run."""
+    lines, err = semantic(root, mods)
+    if err:
+        return [err]
+    have = {l[len("LEDGER "):].strip() for l in lines if l.startswith("LEDGER ")}
+    try:
+        rows = read_tsv(os.path.join(root, "tools", "ledger.tsv"), 6)
+    except Exception as e:
+        return [f"cannot read tools/ledger.tsv: {e}"]
+    clauses = [r[0] for r in rows]
+    v = [f"{c}: no ledger row in tools/ledger.tsv" for c in sorted(have - set(clauses))]
+    v += [f"tools/ledger.tsv: row {c} names no public Deploy constant" for c in clauses if c not in have]
+    v += [f"tools/ledger.tsv: duplicate row {c}" for c in sorted({c for c in clauses if clauses.count(c) > 1})]
+    return v
+
+
+# ---------------------------------------------------------------- G-lock
+
+def sha256_file(path):
+    import hashlib
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def g_lock(root, mods):
+    """G-lock (carried): tools/lock.tsv rows are `file<TAB>path<TAB>sha256` (the file must exist with
+    that hash) or `frozen<TAB>prefix<TAB>-` (every file under that prefix must have a file row).
+    The lock covers the check code, the registries and name lists, and the frozen Card lane once it
+    is reviewed. Changing a locked file means changing lock.tsv in the same commit (a relock, visible
+    in review; boss decides)."""
+    try:
+        with open(os.path.join(root, "tools", "lock.tsv"), encoding="utf-8") as f:
+            rows = [l.rstrip("\n").split("\t") for l in f if l.strip()][1:]
+    except OSError as e:
+        return [f"cannot read tools/lock.tsv: {e}"]
+    v, files, frozen = [], set(), []
+    for r in rows:
+        if len(r) != 3 or r[0] not in ("file", "frozen"):
+            v.append(f"lock.tsv: bad row {r!r}"); continue
+        if r[0] == "frozen":
+            frozen.append(r[1]); continue
+        files.add(r[1])
+        f = os.path.join(root, r[1])
+        if not os.path.isfile(f):
+            v.append(f"{r[1]}: locked but missing")
+        elif sha256_file(f) != r[2]:
+            v.append(f"{r[1]}: hash differs from lock.tsv")
+    for pre in frozen:
+        base = os.path.join(root, pre)
+        for d, _, fs in os.walk(base):
+            for x in fs:
+                rel = os.path.relpath(os.path.join(d, x), root)
+                if rel not in files:
+                    v.append(f"{rel}: under frozen {pre} but not locked")
+    for must in LOCKED_TOOLS:
+        if must not in files:
+            v.append(f"{must}: must be locked")
+    return v
+
+
+LOCKED_TOOLS = ("tools/gates.py", "tools/semantic.lean.in", "tools/claims.tsv", "tools/premises.tsv",
+                "tools/programs.tsv", "tools/ledger.tsv")
+
+
+# ---------------------------------------------------------------- C-srcpin (lane 2)
+
+def c_srcpin(root, mods):
+    """C-srcpin (lane 2, sve-byte): every CertiFFI/Programs/<p>/Spec/source-pin.py runs with no
+    arguments (its own pinned source root) and exits 0: the pinned source files have their pinned
+    SHA-256, and every BEGIN-PIN block in Spec/Source.lean is byte-identical to its source lines.
+    30 s cap per script; a crash or a timeout fails."""
+    import subprocess
+    v = []
+    base = os.path.join(root, LIB, "Programs")
+    if not os.path.isdir(base):
+        return v
+    for p in sorted(os.listdir(base)):
+        s = os.path.join(base, p, "Spec", "source-pin.py")
+        if not os.path.isfile(s):
+            continue
+        try:
+            r = subprocess.run([sys.executable, "-I", s], cwd=root, capture_output=True, text=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            v.append(f"{os.path.relpath(s, root)}: timed out (30 s)"); continue
+        if r.returncode != 0:
+            tail = " | ".join((r.stdout + r.stderr).strip().splitlines()[-3:])
+            v.append(f"{os.path.relpath(s, root)}: exit {r.returncode}: {tail}")
+    return v
+
 # ---------------------------------------------------------------- driver
 
 GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall),
-         ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("G-exec", g_exec)]
+         ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("G-exec", g_exec),
+         ("C-found", c_found), ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
+         ("C-srcpin", c_srcpin)]
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=".")
     ap.add_argument("--only")
+    ap.add_argument("--build-log", help="the hook's lake build log (C-time)")
+    ap.add_argument("--build-wall", type=float, help="the hook's build wall time in seconds (C-time)")
     a = ap.parse_args()
+    ARGS.build_log, ARGS.build_wall = a.build_log, a.build_wall
     root = os.path.abspath(a.root)
     t0 = time.perf_counter()
     mods = parse(root)
@@ -490,7 +669,11 @@ def main():
             v = fn(root, mods)
         except Exception as e:             # fail-closed
             v = [f"check crashed: {type(e).__name__}: {e}"]
+        info = [x for x in v if x.startswith("INFO ")]
+        v = [x for x in v if not x.startswith("INFO ")]
         print(f"{name}: {'OK' if not v else 'FAIL ' + str(len(v))} {time.perf_counter() - t:.4f} s")
+        for x in info:
+            print("  " + x)
         for x in v:
             print("  " + x)
         bad += len(v)

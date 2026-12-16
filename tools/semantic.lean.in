@@ -12,6 +12,8 @@ Checks:
 - C-split: a module with a `Defs` or `Interface` component declares no constant whose type is a
   Prop (a theorem, or a Prop-typed def/instance). A module with a `Proofs` component declares no
   non-private def, abbrev, opaque, inductive or structure.
+- G-ledger: every public user-facing constant of a Programs module with a `Deploy` component is
+  printed (`SEM LEDGER <name>`); gates.py compares them with tools/ledger.tsv.
 - G-exec: every axiom in the closure of the CertiFFI constants is propext, Classical.choice or
   Quot.sound. On a violation, every CertiFFI constant that reaches the axiom is named.
 -/
@@ -61,6 +63,8 @@ elab "#phasec_semantic" : command => liftTermElabM do
         if cm.components.take 2 == [`CertiFFI, `Programs] then
           logInfo m!"SEM C-generic BAD {n} ({m}) mentions {c} ({cm})"
     unless phasecUserConst env n do continue
+    if m.components.take 2 == [`CertiFFI, `Programs] && phasecHas m "Deploy" && !isPrivateName n then
+      logInfo m!"SEM LEDGER {n}"
     let inst := isInstanceCore env n
     if phasecHas m "Interface" then
       match ci with
