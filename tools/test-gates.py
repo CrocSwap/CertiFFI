@@ -44,14 +44,18 @@ def append(d, rel, text):
 def with_programs_lib(d):
     p = os.path.join(d, "lakefile.toml")
     t = open(p, encoding="utf-8").read()
-    t = t.replace('defaultTargets = ["CertiFFI.Generic"]', 'defaultTargets = ["CertiFFI.Generic", "CertiFFI.Programs"]')
-    t += '\n[[lean_lib]]\nname = "CertiFFI.Programs"\nroots = []\nglobs = ["CertiFFI.Programs.+"]\n'
+    if 'name = "CertiFFI.Programs"' not in t:
+        t += '\n[[lean_lib]]\nname = "CertiFFI.Programs"\nroots = []\nglobs = ["CertiFFI.Programs.+"]\n'
     open(p, "w", encoding="utf-8").write(t)
 
 
 def build(d):
+    """Build every lean_lib of the scenario's lakefile, as the land hook does."""
+    import tomllib
+    with open(os.path.join(d, "lakefile.toml"), "rb") as f:
+        libs = [l["name"] for l in tomllib.load(f).get("lean_lib", [])]
     r = subprocess.run(["systemd-run", "--user", "--scope", "--quiet", "--slice=fleet.slice", "-p", "MemoryMax=12G",
-                        "nice", "-n", "19", "env", "LEAN_NUM_THREADS=4", "timeout", "175", LAKE, "build"],
+                        "nice", "-n", "19", "env", "LEAN_NUM_THREADS=4", "timeout", "175", LAKE, "build", *libs],
                        cwd=d, capture_output=True, text=True)
     if r.returncode != 0:
         FAILS.append(f"{os.path.basename(d)}: scenario build failed: {(r.stdout + r.stderr)[-400:]}")
