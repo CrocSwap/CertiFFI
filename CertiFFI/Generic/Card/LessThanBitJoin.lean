@@ -878,17 +878,26 @@ theorem card_v1T {vvar vdso : VA}
         (∀ j, i0 ≤ j → j < i → NoStopAt (fun _ s => (s.regs._PC = ret ∧
           Final a0 a1 a2 a3 b0 b1 b2 b3 (track s0.regs.gpr) s) ∨ s.regs.PSTATE.EL ≠ 0#2)
           x main ys ks j) →
-        ∀ s k, prevState x main ys i = some s → ks[i]? = some k →
+        (∀ s k, prevState x main ys i = some s → ks[i]? = some k →
           (LinuxQuiet (tidOf main) F k (userSide s) ∧
             BodyXV I hI inv (XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
               base (track s0.regs.gpr) s) ∨
           ((s.regs._PC = ret ∧ Final a0 a1 a2 a3 b0 b1 b2 b3 (track s0.regs.gpr) s) ∨
-            s.regs.PSTATE.EL ≠ 0#2) := by
+            s.regs.PSTATE.EL ≠ 0#2)) ∧
+        (∀ j s s' k k', i0 ≤ j → j < i → prevState x main ys j = some s → ys[j]? = some s' →
+          ks[j]? = some k → ks[j + 1]? = some k' →
+          ∃ kp p, EnvChain (linuxOS vvar vdso fa) D (tidOf main) k s kp p) := by
   subst hfull
   obtain ⟨k0, ys, ks, ⟨hL, hys, hlen, hk0, hstep, -⟩, hT⟩ := hTV x hx'
   refine ⟨k0, ys, ks, hL, hys, hlen, hk0, ?_⟩
-  intro i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal hFc i hwin hi hnb hns s k hsi hki
+  intro i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal hFc i hwin hi hnb hns
   obtain ⟨hQ, hWin, hOwn⟩ := hT i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal
+  refine ⟨?_, fun j s s' k k' h1 h2 hs hy hk hk' => ?_⟩
+  rotate_left
+  · obtain ⟨kp, p, hc, -⟩ :=
+      hOwn j s s' k k' h1 (inWindow_mono hwin (by omega) (by omega)) hs hy hk hk'
+    exact ⟨kp, p, hc⟩
+  intro s k hsi hki
   have hS0 : CardEntryS base pa pb s0 :=
     (hWin i0 s0 ⟨Nat.le_refl _, fun _ _ h1 h2 => absurd h2 (Nat.not_lt.mpr h1)⟩ hs0 hel0).1
   have hB0 := bodyXV_of_entry I hI _ hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 base pa pb

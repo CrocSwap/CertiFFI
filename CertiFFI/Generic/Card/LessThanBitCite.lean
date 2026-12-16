@@ -3,6 +3,7 @@ module
 public import CertiFFI.Generic.Card.LessThanBit.ResumeJoin
 public import CertiFFI.Generic.Card.LessThanBit.ResumeUser
 public import CertiFFI.Generic.Card.LessThanBit.EnvJoin
+public import CertiFFI.Generic.Card.CardFrame
 /-!
 # CertiFFI.Generic.Card.LessThanBitCite
 
@@ -82,21 +83,28 @@ variable (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
 
 open OSWitness.Linux (linuxOS) in
 /-- **The citable statement** (a statement def, so the claim's head is a Generic.Card constant;
-sve-c's C-claim). `res` is the value X0 holds at return (`flow` here; the spec's
-`lessThanBit a b` in `card_v1S`), `Fr u0 u` the frame kept from the entry's user side `u0`
-(`True` until the frame lemmas F1–F3 are threaded, F4). For every execution of the v1 Linux
-deployment there is a v1 sequential view in which, at every POST-SEAL card entry (an EL0 view state
-whose user side, the run's, satisfies `CardEntryU` and `Sealed`, with the card's bytes in `F`), at
-every boundary of the card window reached before the first block and the first stop, the line holds
-(`LinuxQuiet ∧ BodyXV ∧ Fr`), or the card has returned (`PC = ret ∧ X0 = res ∧ Fr`), or the state
-is not at EL0. -/
+sve-c's C-claim). Parameters fixed per card instance:
+* `res`: the value X0 holds at return (`flow` here; the spec's `lessThanBit a b` in `card_v1S`);
+* `Fr u0 u`: the frame at RETURN from the entry's user side `u0` (`CardFrame F W depth`, Doug
+  21:05Z; `True` until F4 is threaded);
+* `Ow u0 u u'`: what one OWN card cycle from `u` to `u'` may write (`CardOwnWrites W sp0 depth`
+  with `sp0` the entry SP; `True` until F4).
+For every execution of the v1 Linux deployment there is a v1 sequential view in which, at every
+POST-SEAL card entry (an EL0 view state whose user side, the run's, satisfies `CardEntryU` and
+`Sealed`, with the card's bytes in `F`), and every boundary `i` of the card window reached before
+the first block and the first stop:
+* the state at `i` is inside the card (`LinuxQuiet ∧ BodyXV`), or returned (`PC = ret ∧ X0 = res ∧
+  Fr`), or not at EL0;
+* every own step before `i` is an env chain to some `p` followed by the step from `p`, and when
+  that step is an EL0 Sail cycle its writes satisfy `Ow` (the card's own writes; env writes are
+  constrained on `F` only, by `TrustV`'s `ViewKept`). -/
 def CardLtbV1 (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (D : DeploymentConstraints (linuxOS vvar vdso fa)) (tidOf : Nat → Nat) (main : Nat)
     (F : VA → Prop) (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (sealOff : Nat) (res : BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 →
       BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64)
-    (Fr : UserSide → UserSide → Prop) : Prop :=
+    (Fr : UserSide → UserSide → Prop) (Ow : UserSide → UserSide → UserSide → Prop) : Prop :=
   ∀ (x : RealRun), D.Executes x →
     ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
       LaunchK (linuxOS vvar vdso fa) tidOf main x k0 ∧
@@ -113,20 +121,39 @@ def CardLtbV1 (vvar vdso : VA)
         (∀ j, i0 ≤ j → j < i → NoStopAt (fun _ s => (s.regs._PC = ret ∧
           s.regs.gpr[0] = res a0 a1 a2 a3 b0 b1 b2 b3 ∧ Fr (userSide s0) (userSide s)) ∨
           s.regs.PSTATE.EL ≠ 0#2) x main ys ks j) →
-        ∀ s k, prevState x main ys i = some s → ks[i]? = some k →
+        (∀ s k, prevState x main ys i = some s → ks[i]? = some k →
           (LinuxQuiet (tidOf main) F k (userSide s) ∧
             BodyXV I hI inv (XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
-              base (track s0.regs.gpr) s ∧ Fr (userSide s0) (userSide s)) ∨
+              base (track s0.regs.gpr) s) ∨
           ((s.regs._PC = ret ∧ s.regs.gpr[0] = res a0 a1 a2 a3 b0 b1 b2 b3 ∧
-            Fr (userSide s0) (userSide s)) ∨ s.regs.PSTATE.EL ≠ 0#2)
+            Fr (userSide s0) (userSide s)) ∨ s.regs.PSTATE.EL ≠ 0#2)) ∧
+        (∀ j s s' k k', i0 ≤ j → j < i → prevState x main ys j = some s → ys[j]? = some s' →
+          ks[j]? = some k → ks[j + 1]? = some k' →
+          ∃ kp p, EnvChain (linuxOS vvar vdso fa) D (tidOf main) k s kp p ∧
+            (SailCycleV42 real p s' → p.regs.PSTATE.EL = 0#2 → s'.regs.PSTATE.EL = 0#2 →
+              Ow (userSide s0) (userSide p) (userSide s')))
+
+open OSWitness.Linux (linuxOS) in
+/-- **The citable statement with the card frame** (Doug 21:05Z): `CardLtbV1` at
+`Fr := CardFrame F W depth` and `Ow u0 := CardOwnWrites W (entry SP of u0) depth`. lessThanBit's
+instance is `W := ⊥`, `depth := 0` (F4). -/
+abbrev CardLtbV1F (vvar vdso : VA)
+    (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
+    (D : DeploymentConstraints (linuxOS vvar vdso fa)) (tidOf : Nat → Nat) (main : Nat)
+    (F : VA → Prop) (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
+    (sealOff : Nat) (res : BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 →
+      BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64) (W : VA → Prop) (depth : Nat) : Prop :=
+  CardLtbV1 I hI inv vvar vdso fa D tidOf main F base lb img sealOff res
+    (CertiFFI.Generic.Card.CardFrame F W depth)
+    (fun u0 => CertiFFI.Generic.Card.CardOwnWrites W (abiView u0).sp depth)
 
 open OSWitness.Linux (linuxOS) in
 include hCL hS4 hP hClean hDraws in
 /-- **The lessThanBit card, citable form**: `CardLtbV1` with X0 = the card's `flow` and the trivial
-frame, from `card_v1T` with `card_hRes` and `card_hEnv`. Premise: `TrustV`. The inventory is
-`Words.invNoLs64` (the card fetches no LS64 form: `Words.form_noLs64`). Pre-seal calls are NOT
-covered (fresh review HIGH-1). With `Fr := True` the frame part is VACUOUS: this instance is not
-a frame result (reviewer-2); the frame instance comes with F4. -/
+frame and own-writes relations, from `card_v1T` with `card_hRes` and `card_hEnv`. Premise: `TrustV`.
+The inventory is `Words.invNoLs64` (the card fetches no LS64 form: `Words.form_noLs64`). Pre-seal
+calls are NOT covered (fresh review HIGH-1). With `Fr`, `Ow := True` the frame and own-writes parts
+are VACUOUS: this instance is not a frame result (reviewer-2); the frame instance comes with F4. -/
 theorem card_v1C {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
@@ -134,7 +161,8 @@ theorem card_v1C {vvar vdso : VA}
     (hfull : inv = Words.invNoLs64)
     (sealOff : Nat)
     (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealOff) :
-    CardLtbV1 I hI inv vvar vdso fa D tidOf main F base lb img sealOff flow (fun _ _ => True) := by
+    CardLtbV1 I hI inv vvar vdso fa D tidOf main F base lb img sealOff flow (fun _ _ => True)
+      (fun _ _ _ => True) := by
   intro x hx'
   obtain ⟨k0, ys, ks, hL, hys, hlen, hk0, h⟩ := card_v1T I hI inv hCL hS4 hP hClean hDraws base lb
     img hfull
@@ -144,13 +172,16 @@ theorem card_v1C {vvar vdso : VA}
       (card_hInvK I hI inv hCL hS4 hP hClean hDraws base hfull))
     (card_hEnv I hI inv hCL hS4 hP hClean hDraws base hfull) sealOff hTV x hx'
   refine ⟨k0, ys, ks, hL, hys, hlen, hk0, ?_⟩
-  intro i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal hFc i hwin hi hnb hns s k hsi hki
-  rcases h i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal hFc i hwin hi hnb
-    (fun j h1 h2 s k hs hk hst => hns j h1 h2 s k hs hk
-      (hst.imp (fun hr => ⟨hr.1, hr.2.2, trivial⟩) id)) s k hsi hki with
-    ⟨hq, hB⟩ | ⟨hpc, hF⟩ | hel
-  · exact .inl ⟨hq, hB, trivial⟩
-  · exact .inr (.inl ⟨hpc, hF.2, trivial⟩)
-  · exact .inr (.inr hel)
+  intro i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal hFc i hwin hi hnb hns
+  obtain ⟨hst, hown⟩ := h i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal hFc i hwin hi
+    hnb (fun j h1 h2 s k hs hk hst => hns j h1 h2 s k hs hk
+      (hst.imp (fun hr => ⟨hr.1, hr.2.2, trivial⟩) id))
+  refine ⟨fun s k hsi hki => ?_, fun j s s' k k' h1 h2 hs hy hk hk' => ?_⟩
+  · rcases hst s k hsi hki with ⟨hq, hB⟩ | ⟨hpc, hF⟩ | hel
+    · exact .inl ⟨hq, hB⟩
+    · exact .inr (.inl ⟨hpc, hF.2, trivial⟩)
+    · exact .inr (.inr hel)
+  · obtain ⟨kp, p, hc⟩ := hown j s s' k k' h1 h2 hs hy hk hk'
+    exact ⟨kp, p, hc, fun _ _ _ => trivial⟩
 
 end CertiFFI.Generic.Card.LessThanBit
