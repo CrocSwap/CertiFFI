@@ -148,6 +148,14 @@ def words : Nat → BitVec 32
   | 34 => 0xd65f03c0#32
   | _ => 0#32
 
+/-- A run whose every state before the last has its PC in the region: the run up to (and
+including) the first step that leaves the region. -/
+inductive RunIn (step : State → State → Prop) (inRegion : BitVec 64 → Prop) :
+    Nat → State → State → Prop where
+  | zero (s : State) : RunIn step inRegion 0 s s
+  | succ {n : Nat} {s u t : State} : inRegion s.regs._PC → step s u → RunIn step inRegion n u t →
+      RunIn step inRegion (n + 1) s t
+
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
   [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
