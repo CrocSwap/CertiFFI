@@ -1,0 +1,264 @@
+/-
+phasec semantic checks (lane 4, sve-c; PHASE-C-ARCH §3). Generated into a temporary file by
+tools/gates.py, after `import Lean` and one `import` line per CertiFFI module. It reads only the
+built .olean environment. Each violation prints `SEM <check> BAD <text>`. A completed run prints
+`SEM DONE <locals> <closure>`. A run that does not print it fails every semantic check (fail-closed).
+
+Checks:
+- C-generic (semantic): no constant defined in a CertiFFI.Generic module mentions, in its type or
+  value, a constant defined in a CertiFFI.Programs module.
+- C-thin: a module with an `Interface` path component declares no theorem, no instance and no
+  opaque/axiom (user-named constants; auto-generated internal names belong to their parent def).
+- C-split: a module with a `Defs` or `Interface` component declares no constant whose type is a
+  Prop (a theorem, or a Prop-typed def/instance). A module with a `Proofs` component declares no
+  non-private def, abbrev, opaque, inductive or structure.
+- G-ledger: every public user-facing constant of a Programs module with a `Deploy` component is
+  printed (`SEM LEDGER <name>`); gates.py compares them with tools/ledger.tsv.
+- G-exec: every axiom in the closure of the CertiFFI constants is propext, Classical.choice or
+  Quot.sound. On a violation, every CertiFFI constant that reaches the axiom is named.
+-/
+open Lean Meta Elab Command
+
+def phasecModOf (env : Environment) (n : Name) : Name :=
+  match env.getModuleIdxFor? n with
+  | some i => env.header.moduleNames[i.toNat]!
+  | none => `_local
+
+def phasecHas (m : Name) (c : String) : Bool := m.components.any (· == Name.mkSimple c)
+
+/-- A lemma Lean generates for an inductive or structure (`C.mk.inj`, `C.mk.injEq`, `C.mk.sizeOf_spec`):
+part of its type declaration, not a user proof. -/
+def phasecStructureLemma (env : Environment) (n : Name) : Bool :=
+  match n with
+  | .str p s => ["inj", "injEq", "sizeOf_spec"].contains s &&
+      (match env.find? p with | some (.ctorInfo _) => true | _ => false)
+  | _ => false
+
+/-- The user-facing constants a module declares, private ones included (burn-3 F3): not internal (`_proof_1`, `match_1`, `eq_1`, ...),
+not auxiliary recursors or no-confusion. -/
+def phasecUserConst (env : Environment) (n : Name) : Bool :=
+  !((privateToUserName? n).getD n).isInternal && !isAuxRecursor env n && !isNoConfusion env n && !(env.isProjectionFn n) &&
+  !(phasecStructureLemma env n)
+
+
+
+elab "#phasec_semantic" : command => liftTermElabM do
+  let env ← getEnv
+  let std3 : List Name := [``propext, ``Classical.choice, ``Quot.sound]
+  let mut locals : Array (Name × Name) := #[]
+  for i in [0:env.header.moduleNames.size] do
+    let m := env.header.moduleNames[i]!
+    if m.getRoot == `CertiFFI then
+      for n in env.header.moduleData[i]!.constNames do
+        locals := locals.push (n, m)
+  -- per-module checks
+  for (n, m) in locals do
+    let some ci := env.find? n | logInfo m!"SEM C-split BAD {n}: missing from the environment"; continue
+    let isGeneric := m.components.take 2 == [`CertiFFI, `Generic]
+    if isGeneric then
+      let mut cs := ci.type.getUsedConstants
+      if let some v := ci.value? (allowOpaque := true) then cs := cs ++ v.getUsedConstants
+      for c in cs do
+        let cm := phasecModOf env c
+        if cm.components.take 2 == [`CertiFFI, `Programs] then
+          logInfo m!"SEM C-generic BAD {n} ({m}) mentions {c} ({cm})"
+    unless phasecUserConst env n do continue
+    if m.components.take 2 == [`CertiFFI, `Programs] && phasecHas m "Deploy" && !isPrivateName n then
+      logInfo m!"SEM LEDGER {n}"
+    let inst := isInstanceCore env n
+    if phasecHas m "Interface" then
+      match ci with
+      | .thmInfo _ => logInfo m!"SEM C-thin BAD {m}: theorem {n}"
+      | .opaqueInfo _ => logInfo m!"SEM C-thin BAD {m}: opaque {n}"
+      | .axiomInfo _ => logInfo m!"SEM C-thin BAD {m}: axiom {n}"
+      | _ => if inst then logInfo m!"SEM C-thin BAD {m}: instance {n}"
+    if phasecHas m "Defs" || phasecHas m "Interface" then
+      let prf ← try isProp ci.type catch _ => pure true
+      if prf then logInfo m!"SEM C-split BAD {m}: proof-carrying {n}"
+    if phasecHas m "Proofs" && !isPrivateName n then
+      match ci with
+      | .defnInfo _ => logInfo m!"SEM C-split BAD {m}: non-private def {n}"
+      | .opaqueInfo _ => logInfo m!"SEM C-split BAD {m}: non-private opaque {n}"
+      | .inductInfo _ => logInfo m!"SEM C-split BAD {m}: non-private inductive {n}"
+      | _ => pure ()
+  -- G-exec: the axioms of the closure
+  let mut seen : NameHashSet := {}
+  let mut todo : Array Name := locals.map (·.1)
+  let mut bad : NameHashSet := {}
+  while !todo.isEmpty do
+    let n := todo.back!
+    todo := todo.pop
+    if seen.contains n then continue
+    seen := seen.insert n
+    match env.find? n with
+    | none => logInfo m!"SEM G-exec BAD unknown constant {n} in the closure"
+    | some ci =>
+      if ci matches .axiomInfo _ then
+        unless std3.contains n do bad := bad.insert n
+      for c in ci.type.getUsedConstants do
+        unless seen.contains c do todo := todo.push c
+      if let some v := ci.value? (allowOpaque := true) then
+        for c in v.getUsedConstants do
+          unless seen.contains c do todo := todo.push c
+  unless bad.isEmpty do
+    for (n, _) in locals do
+      let ax ← collectAxioms n
+      for a in ax do
+        if bad.contains a then logInfo m!"SEM G-exec BAD {n} uses axiom {a}"
+  logInfo m!"SEM DONE {locals.size} {seen.size}"
+
+#phasec_semantic
+
+/-! ## C-claim (burn-3 A3; PHASE-C-ARCH §3)
+
+`#phasec_claim T S ["p", ...] [M, ...]` checks the registered end-to-end theorem `T`, whose statement
+head must be `S`, given the v1Deploy parameter names that have a premises.tsv row and the Lean
+constants of the ledgered model premises `M` (premises.tsv kind model-premise).
+- `T` exists and is a theorem.
+- Its type's LEADING binders (syntactic: nothing is unfolded) are its hypotheses. Each is allowed iff
+  (1) it is a Prop whose head constant is a named trusted premise: `OSWitness.Deploy.Trust`,
+      `OSWitness.Deploy.ExecSingleThread`, the run admission `DeploymentConstraints.Executes`, or a
+      ledgered model premise `M`; or
+  (2) it is passed, somewhere in the statement, to `OSWitness.Deploy.v1Deploy` at a parameter
+      position that is a PROPOSITION (Prop-typed or of a type with a Prop field), and that parameter
+      has a premises.tsv row; or
+  (3) it is DATA: not a Prop, not an instance argument, and its type (under arrows) is not an
+      inductive with a Prop-typed constructor field (no smuggled proof).
+- The conclusion's head constant is `S`, and `S` is defined in CertiFFI.Generic.Card (frozen) or in
+  OSWitness.
+- No constant in `T`'s closure defined outside the Lean toolchain (Init, Lean, Std, Lake) is opaque,
+  unsafe, @[extern] or @[implemented_by].
+-/
+
+def phasecToolchain (m : Name) : Bool := [`Init, `Lean, `Std, `Lake].contains m.getRoot
+
+/-- Does a type (under its arrows) carry a proof: an inductive with a Prop-typed constructor field? -/
+def phasecProofCarrying (ty : Expr) : MetaM Bool := do
+  forallTelescopeReducing ty fun _ b => do
+    let b ← whnf b
+    let some hn := b.getAppFn.constName? | return false
+    let some (.inductInfo ii) := (← getEnv).find? hn | return false
+    for ctor in ii.ctors do
+      let some (.ctorInfo ci) := (← getEnv).find? ctor | return true
+      let bad ← forallTelescopeReducing ci.type fun xs _ => do
+        for x in xs[ii.numParams:] do
+          if ← isProp (← inferType x) then return true
+        return false
+      if bad then return true
+    return false
+
+def phasecPropParams : MetaM (Array Bool) := do
+  let some ci := (← getEnv).find? `OSWitness.Deploy.v1Deploy | return #[]
+  forallTelescopeReducing ci.type fun xs _ => xs.mapM fun x => do
+    let t ← inferType x
+    return (← isProp t) || (← phasecProofCarrying t)
+
+def phasecParamNames : MetaM (Array Name) := do
+  let some ci := (← getEnv).find? `OSWitness.Deploy.v1Deploy | return #[]
+  forallTelescopeReducing ci.type fun xs _ => xs.mapM fun x => return (← x.fvarId!.getDecl).userName
+
+/-- Every `(fvar, index)` such that the fvar is argument `index` of an application of v1Deploy. -/
+partial def phasecV1Args (e : Expr) : Array (FVarId × Nat) :=
+  let here : Array (FVarId × Nat) :=
+    if e.isAppOf `OSWitness.Deploy.v1Deploy then
+      (e.getAppArgs.toList.zipIdx.filterMap fun (a, i) => if a.isFVar then some (a.fvarId!, i) else none).toArray
+    else #[]
+  here ++ match e with
+    | .app f a => phasecV1Args f ++ phasecV1Args a
+    | .lam _ t b _ | .forallE _ t b _ => phasecV1Args t ++ phasecV1Args b
+    | .letE _ t v b _ => phasecV1Args t ++ phasecV1Args v ++ phasecV1Args b
+    | .mdata _ b | .proj _ _ b => phasecV1Args b
+    | _ => #[]
+
+syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" "[" ident,* "]" : command
+
+@[command_elab phasecClaim] def phasecClaimElab : CommandElab := fun stx => liftTermElabM do
+  let env ← getEnv
+  let t := stx[1].getId
+  let shape := stx[2].getId
+  let rows : List String := (stx[4].getSepArgs.map fun s => s.isStrLit?.getD "").toList
+  let modelHeads : List Name := (stx[7].getSepArgs.map (·.getId)).toList
+  let tag := m!"SEM C-claim BAD {t}"
+  let some ci := env.find? t | logInfo m!"{tag}: not found"; return
+  unless ci matches .thmInfo _ do logInfo m!"{tag}: not a theorem"; return
+  let trusted : List Name := [`OSWitness.Deploy.Trust, `OSWitness.Deploy.ExecSingleThread,
+    `OSWitness.Deploy.DeploymentConstraints.Executes]
+  let propPos ← phasecPropParams
+  let names ← phasecParamNames
+  forallTelescope ci.type fun xs concl => do
+    -- v1Deploy applications in the statement: (fvar, parameter index)
+    let mut passed : Std.HashMap FVarId Nat := {}
+    let mut exprs : Array Expr := #[concl]
+    for x in xs do exprs := exprs.push (← inferType x)
+    for e in exprs do
+      for (f, i) in phasecV1Args e do passed := passed.insert f i
+    for x in xs do
+      let d ← x.fvarId!.getDecl
+      let ty := d.type
+      let isP ← isProp ty
+      let carrying ← if isP then pure true else phasecProofCarrying ty
+      let ok ←
+        if isP && (trusted ++ modelHeads).contains (ty.getAppFn.constName?.getD .anonymous) then pure true
+        else if carrying || isP then
+          match passed[x.fvarId!]? with
+          | some i =>
+            let pname := (names[i]?.getD .anonymous).toString
+            pure (propPos[i]?.getD false && rows.contains pname)
+          | none => pure false
+        else pure (d.binderInfo != .instImplicit)
+      unless ok do logInfo m!"{tag}: hypothesis {d.userName} : {(← ppExpr ty).pretty 100000} is not a named premise, a ledgered v1Deploy proposition parameter, or data"
+    let h := concl.getAppFn.constName?.getD .anonymous
+    let hm := phasecModOf env h
+    unless h == shape do logInfo m!"{tag}: statement head {h}, registry says {shape}"
+    unless (hm.components.take 3 == [`CertiFFI, `Generic, `Card]) || hm.getRoot == `OSWitness do
+      logInfo m!"{tag}: statement head {h} is defined in {hm}, not Generic.Card or OSWitness"
+    -- no proposition passed as an argument of the statement (a hypothesis hidden in the head's
+    -- arguments, burn-3 r1)
+    for a in concl.getAppArgs do
+      if ← (do let ty ← inferType a; pure ty.isProp) then
+        logInfo m!"{tag}: statement argument {(← ppExpr a).pretty 100000} is a proposition"
+  -- closure: no opaque / unsafe / extern / implemented_by outside the toolchain
+  let mut seen : NameHashSet := {}
+  let mut todo : Array Name := #[t]
+  while !todo.isEmpty do
+    let n := todo.back!
+    todo := todo.pop
+    if seen.contains n then continue
+    seen := seen.insert n
+    let some c := env.find? n | continue
+    unless phasecToolchain (phasecModOf env n) do
+      if c.isUnsafe then logInfo m!"{tag}: closure has unsafe {n}"
+      if c matches .opaqueInfo _ then logInfo m!"{tag}: closure has opaque {n}"
+      if isExtern env n then logInfo m!"{tag}: closure has @[extern] {n}"
+      if (Compiler.implementedByAttr.getParam? env n).isSome then
+        logInfo m!"{tag}: closure has @[implemented_by] {n}"
+    for d in c.type.getUsedConstants do unless seen.contains d do todo := todo.push d
+    if let some v := c.value? (allowOpaque := true) then
+      for d in v.getUsedConstants do unless seen.contains d do todo := todo.push d
+  logInfo m!"SEM CLAIM DONE {t} {seen.size}"
+
+
+/-! ## C-claim, reverse direction (burn-3 F4)
+
+`#phasec_claim_cover [T, ...] [S, ...]`: every non-private CertiFFI theorem whose conclusion head
+(after instantiating all its leading binders) is a registered statement `S`, or is defined in a
+CertiFFI.Generic.Card module, is a registered theorem `T`. -/
+syntax (name := phasecClaimCover) "#phasec_claim_cover " "[" ident,* "]" "[" ident,* "]" : command
+
+@[command_elab phasecClaimCover] def phasecClaimCoverElab : CommandElab := fun stx => liftTermElabM do
+  let env ← getEnv
+  let regs : List Name := (stx[2].getSepArgs.map (·.getId)).toList
+  let shapes : List Name := (stx[5].getSepArgs.map (·.getId)).toList
+  let mut n0 : Nat := 0
+  for i in [0:env.header.moduleNames.size] do
+    let m := env.header.moduleNames[i]!
+    unless m.getRoot == `CertiFFI do continue
+    for n in env.header.moduleData[i]!.constNames do
+      let some (.thmInfo ti) := env.find? n | continue
+      if isPrivateName n || !phasecUserConst env n then continue
+      n0 := n0 + 1
+      let h ← forallTelescope ti.type fun _ c => pure (c.getAppFn.constName?.getD .anonymous)
+      let hm := phasecModOf env h
+      if (shapes.contains h || hm.components.take 3 == [`CertiFFI, `Generic, `Card]) && !regs.contains n then
+        logInfo m!"SEM C-claim BAD {n}: concludes statement {h} but is not registered in tools/claims.tsv"
+  logInfo m!"SEM COVER DONE {n0}"

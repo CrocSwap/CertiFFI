@@ -1,0 +1,772 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""phasec admission checks (PHASE-C-ARCH §3; Doug D1700, D1715; lane 4, sve-c).
+
+Every check ENFORCES (D527: a check either enforces or does not exist). There are no allowlists:
+every count starts at 0. Fail-closed: a check that cannot decide fails the land.
+Run by the land hook (tools/reference-transaction.sh) on the exact new commit:
+    python3 tools/gates.py --root <worktree>
+Exit 0 iff every check passes. Output: one line per check, `NAME: OK|FAIL n <seconds> s`, then the
+violations, then `total`.
+
+Written new for phasec. The archive's certpass_check.py (certiffi-audit pipeline-d1519) and OSWitness
+tools/gates.py were read as references only.
+
+Not yet active (no waist): C-card. It lands, enforcing, in the commit that pins ProgramCardV1
+(boss, D527 / D1716), and C-card0 (the interim IsaWitness import quarantine) is deleted then.
+"""
+import argparse, os, re, sys, time
+
+# ---------------------------------------------------------------- the source tree
+
+LIB = "CertiFFI"
+DEPS = ("IsaWitness", "OSWitness")          # the only packages CertiFFI may require (§2)
+# Package roots that no CertiFFI module may import whole (C-importall).
+DEP_ROOTS = ("IsaWitness", "OSWitness", "ArmFull", "ArmCert", "Sail")
+
+IMPORT_RE = re.compile(r"^(?P<pub>public\s+)?(?P<meta>meta\s+)?import\s+(?P<all>all\s+)?(?P<mod>[A-Za-z_][\w.'«»]*)\s*$")
+
+
+def strip_comments(text):
+    """Remove `--` line comments and (nested) `/- -/` block comments, keeping line numbers."""
+    out, i, depth, n = [], 0, 0, len(text)
+    while i < n:
+        if text.startswith("/-", i):
+            depth += 1; i += 2; continue
+        if depth and text.startswith("-/", i):
+            depth -= 1; i += 2; continue
+        c = text[i]
+        if depth:
+            if c == "\n": out.append(c)
+            i += 1; continue
+        if text.startswith("--", i):
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        if c == '"':                       # skip string literals (a `--` inside one is not a comment)
+            j = i + 1
+            while j < n and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            out.append(text[i:j + 1]); i = j + 1; continue
+        out.append(c); i += 1
+    return "".join(out)
+
+
+class Module:
+    def __init__(self, rel, raw):
+        self.rel = rel
+        self.name = rel[:-5].replace(os.sep, ".")
+        self.raw = raw
+        self.src = strip_comments(raw)
+        self.imports = []                  # (line, module, public, all)
+        self.header_ok = True
+        body_started = False
+        for ln, line in enumerate(self.src.splitlines(), 1):
+            s = line.strip()
+            if not s or s == "module" or s.startswith("prelude"):
+                continue
+            m = IMPORT_RE.match(s)
+            if m and not body_started:
+                self.imports.append((ln, m["mod"], bool(m["pub"]), bool(m["all"])))
+            elif m:
+                self.header_ok = False     # an import after the header: Lean rejects it; so do we
+            else:
+                body_started = True
+        self.body = "\n".join(l for l in self.src.splitlines()
+                              if l.strip() and not IMPORT_RE.match(l.strip()) and l.strip() != "module")
+
+    @property
+    def parts(self):
+        return self.name.split(".")
+
+
+def parse(root):
+    mods = []
+    base = os.path.join(root, LIB)
+    if not os.path.isdir(base):
+        return mods
+    for d, _, fs in os.walk(base):
+        for f in sorted(fs):
+            if f.endswith(".lean"):
+                rel = os.path.relpath(os.path.join(d, f), root)
+                with open(os.path.join(root, rel), encoding="utf-8") as h:
+                    mods.append(Module(rel, h.read()))
+    return sorted(mods, key=lambda m: m.rel)
+
+
+# ---------------------------------------------------------------- lake metadata
+
+def read_toml(path):
+    try:
+        import tomllib
+    except ImportError:                    # Python < 3.11: fail closed
+        raise RuntimeError("tomllib unavailable (Python >= 3.11 required)")
+    with open(path, "rb") as f:
+        return tomllib.load(f)
+
+
+def read_json(path):
+    import json
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+HEX40 = re.compile(r"^[0-9a-f]{40}$")
+
+
+def g_dep(root, mods):
+    """G-dep (carried): CertiFFI requires exactly IsaWitness and OSWitness (§2; OSWitness may still be
+    absent), each from a git source pinned to a full 40-hex commit. lake-manifest.json lists each
+    required package at that same rev. Every other manifest package is a dependency of a required
+    package, at the rev that package's own manifest pins, or a path package inside a required
+    package. No Mathlib, no other package. lakefile.lean is refused (only lakefile.toml is read)."""
+    v = []
+    if os.path.exists(os.path.join(root, "lakefile.lean")):
+        v.append("lakefile.lean present (only lakefile.toml is allowed)")
+    try:
+        lf = read_toml(os.path.join(root, "lakefile.toml"))
+        man = read_json(os.path.join(root, "lake-manifest.json"))
+    except Exception as e:
+        return v + [f"cannot read lake metadata: {e}"]
+    reqs = {}
+    for r in lf.get("require", []):
+        n = r.get("name")
+        if n not in DEPS:
+            v.append(f"require {n!r}: CertiFFI may require only {', '.join(DEPS)}")
+            continue
+        if n in reqs:
+            v.append(f"require {n!r} twice")
+        if "git" not in r or not HEX40.match(str(r.get("rev", ""))):
+            v.append(f"require {n!r}: must be git with a full 40-hex rev")
+        reqs[n] = r.get("rev")
+    if "IsaWitness" not in reqs:
+        v.append("require IsaWitness missing")
+    pk = {p.get("name"): p for p in man.get("packages", [])}
+    for n, rev in reqs.items():
+        p = pk.get(n)
+        if p is None:
+            v.append(f"manifest: required package {n!r} missing")
+        elif p.get("type") != "git" or p.get("rev") != rev:
+            v.append(f"manifest: {n!r} at {p.get('rev')} ({p.get('type')}), lakefile pins {rev}")
+    # transitive packages: pinned by a required package's own manifest, or a path inside a required
+    # package. A package CertiFFI requires directly must have the same rev in every dependency's
+    # manifest (one IsaWitness for OSWitness and CertiFFI).
+    owners = {}
+    for n in reqs:
+        sub = os.path.join(root, ".lake", "packages", n, "lake-manifest.json")
+        if os.path.exists(sub):
+            for p in read_json(sub).get("packages", []):
+                owners.setdefault(p.get("name"), []).append((n, p))
+    for n, lst in owners.items():
+        if n in reqs:
+            for owner, q in lst:
+                if q.get("type") != "git" or q.get("rev") != reqs[n]:
+                    v.append(f"manifest of {owner}: {n} at {q.get('rev')}, CertiFFI pins {reqs[n]}")
+    pkroot = os.path.normpath(os.path.join(root, ".lake", "packages"))
+    for n, p in pk.items():
+        if n in reqs:
+            continue
+        if n not in owners:
+            v.append(f"manifest: package {n!r} is not required by CertiFFI or by a required package")
+            continue
+        if p.get("type") == "git":
+            for owner, q in owners[n]:
+                if p.get("rev") != q.get("rev"):
+                    v.append(f"manifest: {n!r} at {p.get('rev')}, {owner} pins {q.get('rev')}")
+        elif p.get("type") == "path":
+            d = os.path.normpath(os.path.join(root, p.get("dir", "")))
+            if not any(d.startswith(os.path.join(pkroot, r) + os.sep) for r in reqs):
+                v.append(f"manifest: path package {n!r} at {p.get('dir')} is outside every required package")
+        else:
+            v.append(f"manifest: package {n!r} has type {p.get('type')!r}")
+    return v
+
+
+# ---------------------------------------------------------------- C-layer
+
+# Lane ranks, bottom to top (§3 C-layer). A module's lane is the first path component (after
+# CertiFFI.Generic or CertiFFI.Programs.<prog>) that names one; a module in no ranked lane (shared
+# Generic libraries such as Cycle or Abi) is at the bottom, rank 0.
+LANE_RANK = {"Card": 0, "Function": 1, "Join": 2, "Program": 3}
+
+
+def lane_rank(name):
+    for c in name.split("."):
+        if c in LANE_RANK:
+            return LANE_RANK[c]
+    return 0
+
+
+def lakefile_mentions_certiffi(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return re.search(r"\bCertiFFI\b", f.read()) is not None
+    except OSError:
+        return False
+
+
+def c_layer(root, mods):
+    """C-layer (graph): no import edge points upward (Card < Function < Join < Program), and neither
+    IsaWitness nor OSWitness (nor any package under .lake/packages) requires CertiFFI. Also: every
+    module's imports are in its header."""
+    v = []
+    local = {m.name for m in mods}
+    for m in mods:
+        if not m.header_ok:
+            v.append(f"{m.rel}: import after the module header")
+        r = lane_rank(m.name)
+        for ln, imp, _, _ in m.imports:
+            if imp in local and lane_rank(imp) > r:
+                v.append(f"{m.rel}:{ln}: upward import {imp} (lane rank {lane_rank(imp)} > {r})")
+    pkgs = os.path.join(root, ".lake", "packages")
+    if os.path.isdir(pkgs):
+        for d, ds, fs in os.walk(pkgs):
+            ds[:] = [x for x in ds if x not in (".lake", ".git")]
+            for f in fs:
+                if f in ("lakefile.toml", "lakefile.lean") and lakefile_mentions_certiffi(os.path.join(d, f)):
+                    v.append(f"{os.path.relpath(os.path.join(d, f), root)}: a dependency names CertiFFI")
+    return v
+
+
+# ---------------------------------------------------------------- C-importall
+
+def dep_source(root, mod):
+    """The source file of a dependency module, searched in the required packages (and their path
+    packages); None if not found."""
+    rel = mod.replace(".", os.sep) + ".lean"
+    pk = os.path.join(root, ".lake", "packages")
+    if not os.path.isdir(pk):
+        return None
+    for p in sorted(os.listdir(pk)):
+        for base in (os.path.join(pk, p), os.path.join(pk, p, "model")):
+            f = os.path.join(base, rel)
+            if os.path.exists(f):
+                return f
+    return None
+
+
+def is_aggregate(src):
+    """A module with imports and no declarations of its own."""
+    s = strip_comments(src)
+    body = [l for l in s.splitlines() if l.strip() and l.strip() != "module" and not IMPORT_RE.match(l.strip())]
+    has_imports = any(IMPORT_RE.match(l.strip()) for l in s.splitlines())
+    return has_imports and not body
+
+
+def c_importall(root, mods):
+    """C-importall (graph): no `import all`; no import of a whole-library root (IsaWitness,
+    OSWitness, the model roots, CertiFFI, CertiFFI.Generic, CertiFFI.Programs, a program root
+    CertiFFI.Programs.<p>, or a lane root CertiFFI.Generic.<lane>); no import of an aggregate module
+    (imports only, no declarations), local or in a dependency. A local module that is itself an
+    aggregate fails too. A dependency module whose source cannot be found fails (fail-closed)."""
+    v = []
+    local = {m.name: m for m in mods}
+    for m in mods:
+        if is_aggregate(m.raw):
+            v.append(f"{m.rel}: aggregate module (imports only)")
+        for ln, imp, _, al in m.imports:
+            p = imp.split(".")
+            if al:
+                v.append(f"{m.rel}:{ln}: `import all {imp}`")
+            if imp in DEP_ROOTS or imp == LIB or imp in (f"{LIB}.Generic", f"{LIB}.Programs") \
+                    or (p[:2] == [LIB, "Programs"] and len(p) == 3) or (p[:2] == [LIB, "Generic"] and len(p) == 3):
+                v.append(f"{m.rel}:{ln}: import of a library root {imp}")
+                continue
+            if imp in local:
+                continue                   # a local aggregate is reported on its own file
+            if p[0] in ("Init", "Lean", "Std", "Lake"):
+                continue                   # the toolchain
+            f = dep_source(root, imp)
+            if f is None:
+                v.append(f"{m.rel}:{ln}: cannot find the source of {imp}")
+                continue
+            with open(f, encoding="utf-8") as h:
+                if is_aggregate(h.read()):
+                    v.append(f"{m.rel}:{ln}: import of an aggregate module {imp}")
+    return v
+
+
+# ---------------------------------------------------------------- C-generic (graph + literal)
+
+def read_programs(root):
+    """tools/programs.tsv: program, elf_sha256, symbol_prefix (header line first)."""
+    rows = []
+    with open(os.path.join(root, "tools", "programs.tsv"), encoding="utf-8") as f:
+        lines = [l.rstrip("\n") for l in f if l.strip()]
+    for l in lines[1:]:
+        c = l.split("\t")
+        if len(c) != 3 or not re.fullmatch(r"[0-9a-f]{64}", c[1]) or not c[2]:
+            raise ValueError(f"programs.tsv: bad row {l!r}")
+        rows.append(c)
+    return rows
+
+
+def c_generic_graph(root, mods):
+    """C-generic, graph and literal parts (the semantic part runs with the other semantic checks):
+    no CertiFFI.Generic module imports CertiFFI.Programs.*, and no Generic source (comments
+    included) contains a registered program's ELF digest (full, or its first 8 hex digits) or symbol
+    prefix (tools/programs.tsv)."""
+    try:
+        progs = read_programs(root)
+    except Exception as e:
+        return [f"cannot read tools/programs.tsv: {e}"]
+    v = []
+    for m in mods:
+        if m.parts[:2] != [LIB, "Generic"]:
+            continue
+        for ln, imp, _, _ in m.imports:
+            if imp.split(".")[:2] == [LIB, "Programs"]:
+                v.append(f"{m.rel}:{ln}: Generic imports {imp}")
+        low = m.raw.lower()
+        for prog, digest, prefix in progs:
+            for lit in (digest, digest[:8]):
+                i = low.find(lit)
+                if i >= 0:
+                    v.append(f"{m.rel}:{m.raw.count(chr(10), 0, i) + 1}: digest of {prog}")
+                    break
+            i = m.raw.find(prefix)
+            if i >= 0:
+                v.append(f"{m.rel}:{m.raw.count(chr(10), 0, i) + 1}: symbol prefix {prefix} of {prog}")
+    return v
+
+
+
+# ---------------------------------------------------------------- semantic checks (one Lean run)
+
+STD3 = ("propext", "Classical.choice", "Quot.sound")
+_SEM = {}
+
+
+def semantic(root, mods):
+    """Run tools/semantic.lean.in once over every built CertiFFI module; return
+    (lines, error or None). Every local module must have its .olean (build first)."""
+    key = root
+    if key in _SEM:
+        return _SEM[key]
+    import shutil, subprocess, tempfile
+    olean = lambda m: os.path.join(root, ".lake", "build", "lib", "lean", *m.split(".")) + ".olean"
+    missing = [m.name for m in mods if not os.path.exists(olean(m.name))]
+    if missing:
+        _SEM[key] = ([], "no .olean for " + ", ".join(missing) + " (build first)")
+        return _SEM[key]
+    with open(os.path.join(root, "tools", "semantic.lean.in"), encoding="utf-8") as f:
+        body = f.read()
+    try:
+        claims, premises, heads = read_claims(root)
+    except Exception as e:
+        _SEM[key] = ([], f"cannot read the claim registry: {e}")
+        return _SEM[key]
+    rows = ", ".join('"' + p + '"' for p in premises)
+    hl = ", ".join(heads)
+    body += "".join(f"\n#phasec_claim {thm} {shape} [{rows}] [{hl}]\n" for thm, shape in claims)
+    body += "\n#phasec_claim_cover [" + ", ".join(c for c, _ in claims) + "] [" + \
+        ", ".join(sorted({s for _, s in claims})) + "]\n"
+    lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
+    with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
+        gen = os.path.join(td, "PhasecSemantic.lean")
+        with open(gen, "w", encoding="utf-8") as f:
+            f.write("import Lean\n" + "".join(f"import {m.name}\n" for m in mods) + body)
+        try:
+            r = subprocess.run([lake, "env", "lean", gen], cwd=root, capture_output=True, text=True,
+                               timeout=170)
+        except subprocess.TimeoutExpired:
+            _SEM[key] = ([], "semantic run timed out (170 s)")
+            return _SEM[key]
+    out = (r.stdout + r.stderr).splitlines()
+    done = [l for l in out if "SEM DONE" in l]
+    err = None if (r.returncode == 0 and done) else \
+        "semantic run did not complete: " + " | ".join(l for l in out[-3:])
+    if err is None and not any("SEM COVER DONE" in l for l in out):
+        err = "C-claim reverse check did not complete"
+    if err is None:
+        for thm, _ in claims:
+            if not any(f"SEM CLAIM DONE {thm} " in l for l in out):
+                err = f"C-claim check of {thm} did not complete"
+    _SEM[key] = ([l.split("SEM ", 1)[1] for l in out if "SEM " in l and "DONE" not in l], err)
+    return _SEM[key]
+
+
+def sem_bad(root, mods, check):
+    lines, err = semantic(root, mods)
+    if err:
+        return [err]
+    tag = check + " BAD "
+    return [l[len(tag):] for l in lines if l.startswith(tag)]
+
+
+def c_generic(root, mods):
+    """C-generic: the graph and literal parts (c_generic_graph), then the semantic part: no Generic
+    constant's type or value mentions a constant defined in a Programs module."""
+    return c_generic_graph(root, mods) + sem_bad(root, mods, "C-generic")
+
+
+def program_lane(name):
+    """(program, lane) of a CertiFFI.Programs.<p>.<lane>... module, else None."""
+    p = name.split(".")
+    if p[:2] != [LIB, "Programs"] or len(p) < 4:
+        return None
+    return (p[2], p[3])
+
+
+def c_thin(root, mods):
+    """C-thin. Graph: an import from one Programs lane into ANOTHER (another program, or another lane
+    of the same program) targets a module with an `Interface` component. CertiFFI.Generic.* may be
+    imported from anywhere (sve-v 2026-12-16). Semantic: an Interface module declares no theorem,
+    instance, opaque or axiom."""
+    v = []
+    local = {m.name for m in mods}
+    for m in mods:
+        a = program_lane(m.name)
+        if a is None:
+            continue
+        for ln, imp, _, _ in m.imports:
+            b = program_lane(imp)
+            if imp in local and b is not None and b != a and "Interface" not in imp.split("."):
+                v.append(f"{m.rel}:{ln}: cross-lane import {imp} is not an Interface module")
+    return v + sem_bad(root, mods, "C-thin")
+
+
+def c_split(root, mods):
+    """C-split: a Defs/Interface module declares no proof-carrying (Prop-typed) constant; a Proofs
+    module declares no non-private def, abbrev, opaque, inductive or structure."""
+    return sem_bad(root, mods, "C-split")
+
+
+def read_tsv(path, ncols):
+    with open(path, encoding="utf-8") as f:
+        lines = [l.rstrip("\n") for l in f if l.strip()]
+    out = []
+    for l in lines[1:]:
+        c = l.split("\t")
+        if len(c) != ncols or not all(x.strip() for x in c):
+            raise ValueError(f"{os.path.basename(path)}: bad row {l!r}")
+        out.append(c)
+    return out
+
+
+NAME_RE = re.compile(r"^[A-Za-z_][\w'.]*$")
+
+
+PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise")
+
+
+def read_claims(root):
+    """tools/claims.tsv: theorem, statement (the head constant of its conclusion), program, note.
+    tools/premises.tsv: id, kind, constant, statement, owner, evidence, verdict.
+      kind v1deploy-param: id is a v1Deploy PROPOSITION parameter name, constant OSWitness.Deploy.v1Deploy;
+      kind model-premise:  a premise about the model (Doug), constant its Lean statement or `-`;
+      kind deployment-premise: a premise about the deployment (Doug), constant as for model-premise.
+    A constant other than `-` may head a hypothesis of a registered claim (C-claim rule (1)), so it
+    must state exactly the premise, not a larger predicate containing it.
+    Both hash-locked by G-lock. Returns (claims, v1Deploy parameter names, model-premise constants)."""
+    claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), 4)
+    prem = read_tsv(os.path.join(root, "tools", "premises.tsv"), 7)
+    for thm, shape, _, _ in claims:
+        if not NAME_RE.match(thm) or not NAME_RE.match(shape):
+            raise ValueError(f"claims.tsv: bad name in {thm!r} / {shape!r}")
+    params, heads = [], []
+    for pid, kind, const, *_ in prem:
+        if kind not in PREMISE_KINDS:
+            raise ValueError(f"premises.tsv: {pid}: kind {kind!r} not in {PREMISE_KINDS}")
+        if kind == "v1deploy-param":
+            if not re.fullmatch(r"[A-Za-z_]\w*", pid) or const != "OSWitness.Deploy.v1Deploy":
+                raise ValueError(f"premises.tsv: bad v1deploy-param row {pid!r} ({const})")
+            params.append(pid)
+        elif const != "-":
+            if not NAME_RE.match(const):
+                raise ValueError(f"premises.tsv: {pid}: bad constant {const!r}")
+            heads.append(const)
+    return [(c[0], c[1]) for c in claims], params, heads
+
+
+def c_claim(root, mods):
+    """C-claim (burn-3 A3): every registered end-to-end theorem (tools/claims.tsv) has as hypotheses
+    only the named trusted premises (Trust, ExecSingleThread, the run admission Executes), v1Deploy
+    PROPOSITION parameters with a premises.tsv row, and proof-free data; its conclusion's head is
+    the registered statement, defined in CertiFFI.Generic.Card or OSWitness; its closure outside the
+    Lean toolchain has no opaque, unsafe, @[extern] or @[implemented_by] constant
+    (tools/semantic.lean.in)."""
+    return sem_bad(root, mods, "C-claim")
+
+
+def g_exec(root, mods):
+    """G-exec (carried): every axiom in the closure of the CertiFFI constants is one of propext,
+    Classical.choice, Quot.sound (sorryAx included in the refusal)."""
+    return sem_bad(root, mods, "G-exec")
+
+
+
+# ---------------------------------------------------------------- C-card0 (interim; burn-3 F2)
+
+ISA_ROOTS = ("IsaWitness", "ArmFull", "ArmCert", "Sail")
+
+
+def c_card0(root, mods):
+    """C-card0 (burn-3 F2; interim until C-card): an import of an IsaWitness-package module
+    (IsaWitness, ArmFull, ArmCert, Sail) is allowed only as a row `module<TAB>import` of the
+    hash-locked tools/isawitness-quarantine.tsv, which lists exactly the imports the Generic/Cycle
+    files had when the check landed. Any new module or new import fails, and so does a stale row
+    (the quarantine only shrinks). Deleted in the commit that lands C-card (ProgramCardV1).
+    Direct imports only: a local module re-exporting a quarantined import is C-card's case.
+    Also (sve-v r1): an OSWitness import must be one of the interface modules of the hash-locked
+    tools/oswitness-interface.tsv (PHASE-C-ARCH §2; sve-v decision 2). The semantic OSWitness name
+    list arrives with C-card."""
+    try:
+        rows = read_tsv(os.path.join(root, "tools", "isawitness-quarantine.tsv"), 2)
+    except Exception as e:
+        return [f"cannot read tools/isawitness-quarantine.tsv: {e}"]
+    try:
+        osw = {r[0] for r in read_tsv(os.path.join(root, "tools", "oswitness-interface.tsv"), 2)}
+    except Exception as e:
+        return [f"cannot read tools/oswitness-interface.tsv: {e}"]
+    allowed = {(a, b) for a, b in rows}
+    seen, v = set(), []
+    for m in mods:
+        for ln, imp, _, _ in m.imports:
+            if imp.split(".")[0] == "OSWitness" and imp not in osw:
+                v.append(f"{m.rel}:{ln}: import {imp} is not an OSWitness interface module (tools/oswitness-interface.tsv)")
+            if imp.split(".")[0] in ISA_ROOTS:
+                seen.add((m.name, imp))
+                if (m.name, imp) not in allowed:
+                    v.append(f"{m.rel}:{ln}: import {imp} is not in the IsaWitness quarantine (no waist until ProgramCardV1)")
+    v += [f"tools/isawitness-quarantine.tsv: stale row {a} -> {b} (delete it)" for a, b in sorted(allowed - seen)]
+    return v
+
+# ---------------------------------------------------------------- C-found (H10)
+
+DECL_RE = re.compile(r"^(?:@\[[^\]]*\]\s*)*(?:(?:public|private|protected|noncomputable|partial|unsafe|nonrec)\s+)*"
+                     r"(?:theorem|lemma|def|abbrev|instance|structure|class|inductive|opaque|axiom)\b", re.M)
+
+
+def c_found(root, mods):
+    """C-found (H10; A2): the foundation is every module in the Card lane or with an Interface
+    component, closed under CertiFFI-local imports. Its modules, lines and declarations, as shares
+    of the CertiFFI-local totals (OSWitness and IsaWitness excluded from both), are reported on every
+    run (INFO), and each must stay under 10% once CertiFFI has more than 20 files."""
+    by = {m.name: m for m in mods}
+    seeds = [m.name for m in mods if "Card" in m.parts or "Interface" in m.parts]
+    found, todo = set(), list(seeds)
+    while todo:
+        n = todo.pop()
+        if n in found or n not in by:
+            continue
+        found.add(n)
+        todo += [imp for _, imp, _, _ in by[n].imports]
+    tot = (len(mods), sum(m.raw.count("\n") for m in mods), sum(len(DECL_RE.findall(m.src)) for m in mods))
+    fnd = (len(found), sum(by[n].raw.count("\n") for n in found), sum(len(DECL_RE.findall(by[n].src)) for n in found))
+    pct = [100.0 * f / t if t else 0.0 for f, t in zip(fnd, tot)]
+    info = (f"INFO foundation {fnd[0]}/{tot[0]} modules ({pct[0]:.1f}%), {fnd[1]}/{tot[1]} lines ({pct[1]:.1f}%), "
+            f"{fnd[2]}/{tot[2]} declarations ({pct[2]:.1f}%); enforced above 20 files")
+    v = [info]
+    if len(mods) > 20:
+        for what, x in zip(("modules", "lines", "declarations"), pct):
+            if x >= 10.0:
+                v.append(f"foundation is {x:.1f}% of CertiFFI {what} (limit 10%)")
+    return v
+
+
+# ---------------------------------------------------------------- C-time (H7)
+
+BUILT_RE = re.compile(r"^[^\[]*\[\d+/\d+\]\s+Built\s+(\S+)\s+\(([^)]*)\)\s*$")
+
+
+def parse_duration(s):
+    """`512ms`, `1.0s`, `1m 5s` (Lake's formats) -> seconds; None if not understood."""
+    s = s.strip()
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)ms", s)
+    if m: return float(m[1]) / 1000
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)s", s)
+    if m: return float(m[1])
+    m = re.fullmatch(r"(\d+)m\s*(?:(\d+(?:\.\d+)?)s)?", s)
+    if m: return 60 * int(m[1]) + float(m[2] or 0)
+    return None
+
+
+ARGS = argparse.Namespace(build_log=None, build_wall=None)
+
+
+def c_time(root, mods):
+    """C-time (H7): parsed from the HOOK's build log (--build-log, --build-wall, given by
+    tools/reference-transaction.sh; the lander's log is not trusted): every module built in this
+    land took at most 60 s, and the whole incremental build at most 240 s. Every ` Built ` line of the
+    log must parse (burn-3 r1: a format change would otherwise pass silently). Without a hook log the
+    check fails (fail-closed); run it through the hook. A `Built` line whose time cannot be parsed
+    fails."""
+    if not ARGS.build_log or ARGS.build_wall is None:
+        return ["no hook build log (C-time runs only inside the land hook)"]
+    v, n = [], 0
+    with open(ARGS.build_log, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = BUILT_RE.match(line.rstrip("\n"))
+            if not m:
+                continue
+            n += 1
+            d = parse_duration(m[2])
+            if d is None:
+                v.append(f"cannot parse the build time of {m[1]}: {m[2]!r}")
+            elif d > 60.0:
+                v.append(f"{m[1]} built in {d:.1f} s (limit 60 s)")
+    with open(ARGS.build_log, encoding="utf-8", errors="replace") as f:
+        raw = f.read().count(" Built ")
+    if raw != n:
+        v.append(f"{raw} `Built` lines in the hook log but {n} parsed (Lake's format changed?)")
+    if ARGS.build_wall > 240.0:
+        v.append(f"incremental build took {ARGS.build_wall:.1f} s (limit 240 s)")
+    return [f"INFO {n} modules built, {ARGS.build_wall:.1f} s wall"] + v
+
+
+# ---------------------------------------------------------------- G-ledger
+
+def g_ledger(root, mods):
+    """G-ledger (carried): every public user-facing constant of a deployment-facing module (a
+    CertiFFI.Programs.<p>.* module with a `Deploy` component) has a row in tools/ledger.tsv
+    (clause, kernel, mechanism, evidence, verdict, justification), and every row names such a
+    constant (no stale rows). Read from the semantic run."""
+    lines, err = semantic(root, mods)
+    if err:
+        return [err]
+    have = {l[len("LEDGER "):].strip() for l in lines if l.startswith("LEDGER ")}
+    try:
+        rows = read_tsv(os.path.join(root, "tools", "ledger.tsv"), 6)
+    except Exception as e:
+        return [f"cannot read tools/ledger.tsv: {e}"]
+    clauses = [r[0] for r in rows]
+    v = [f"{c}: no ledger row in tools/ledger.tsv" for c in sorted(have - set(clauses))]
+    v += [f"tools/ledger.tsv: row {c} names no public Deploy constant" for c in clauses if c not in have]
+    v += [f"tools/ledger.tsv: duplicate row {c}" for c in sorted({c for c in clauses if clauses.count(c) > 1})]
+    return v
+
+
+# ---------------------------------------------------------------- G-lock
+
+def sha256_file(path):
+    import hashlib
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def g_lock(root, mods):
+    """G-lock (carried): tools/lock.tsv rows are `file<TAB>path<TAB>sha256` (the file must exist with
+    that hash) or `frozen<TAB>prefix<TAB>-` (every file under that prefix must have a file row).
+    The lock covers the check code, the registries and name lists, and the frozen Card lane once it
+    is reviewed. lock.tsv itself is pinned OUTSIDE the repo by the land hook (burn-3 F1:
+    $GIT_COMMON_DIR/phasec-lock.sha256, written only by the integrator on boss approval), so a commit
+    cannot change a check and relock it. tools/ledger.tsv is not locked: its rows are drafts that
+    G-ledger requires and burn-3 rules on."""
+    try:
+        with open(os.path.join(root, "tools", "lock.tsv"), encoding="utf-8") as f:
+            rows = [l.rstrip("\n").split("\t") for l in f if l.strip()][1:]
+    except OSError as e:
+        return [f"cannot read tools/lock.tsv: {e}"]
+    v, files, frozen = [], set(), []
+    for r in rows:
+        if len(r) != 3 or r[0] not in ("file", "frozen"):
+            v.append(f"lock.tsv: bad row {r!r}"); continue
+        if r[0] == "frozen":
+            frozen.append(r[1]); continue
+        files.add(r[1])
+        f = os.path.join(root, r[1])
+        if not os.path.isfile(f):
+            v.append(f"{r[1]}: locked but missing")
+        elif sha256_file(f) != r[2]:
+            v.append(f"{r[1]}: hash differs from lock.tsv")
+    for pre in frozen:
+        base = os.path.join(root, pre)
+        for d, _, fs in os.walk(base):
+            for x in fs:
+                rel = os.path.relpath(os.path.join(d, x), root)
+                if rel not in files:
+                    v.append(f"{rel}: under frozen {pre} but not locked")
+    for must in LOCKED_TOOLS:
+        if must not in files:
+            v.append(f"{must}: must be locked")
+    return v
+
+
+LOCKED_TOOLS = ("tools/gates.py", "tools/semantic.lean.in", "tools/claims.tsv", "tools/premises.tsv",
+                "tools/programs.tsv", "tools/isawitness-quarantine.tsv", "tools/oswitness-interface.tsv", "tools/reference-transaction.sh",
+                "tools/relock.py", "tools/test-gates.py")
+
+
+# ---------------------------------------------------------------- lane 2 Spec scripts
+
+def run_spec_scripts(root, script):
+    """Run every CertiFFI/Programs/<p>/Spec/<script> with no arguments (its own pinned defaults);
+    a nonzero exit, a crash or a 30 s timeout fails."""
+    import subprocess
+    v = []
+    base = os.path.join(root, LIB, "Programs")
+    if not os.path.isdir(base):
+        return v
+    for p in sorted(os.listdir(base)):
+        s = os.path.join(base, p, "Spec", script)
+        if not os.path.isfile(s):
+            continue
+        try:
+            r = subprocess.run([sys.executable, "-I", s], cwd=root, capture_output=True, text=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            v.append(f"{os.path.relpath(s, root)}: timed out (30 s)"); continue
+        if r.returncode != 0:
+            tail = " | ".join((r.stdout + r.stderr).strip().splitlines()[-3:])
+            v.append(f"{os.path.relpath(s, root)}: exit {r.returncode}: {tail}")
+    return v
+
+
+def c_srcpin(root, mods):
+    """C-srcpin (lane 2, sve-byte): each Programs/<p>/Spec/source-pin.py exits 0: the pinned source
+    files have their pinned SHA-256, and every BEGIN-PIN block of Spec/Source.lean is byte-identical
+    to its source lines."""
+    return run_spec_scripts(root, "source-pin.py")
+
+
+def c_flow(root, mods):
+    """C-flow (lane 2, sve-byte): each Programs/<p>/Spec/flow-check.py exits 0: the instruction
+    comments of each flow def in Spec/Interface.lean equal objdump of the pinned ELF."""
+    return run_spec_scripts(root, "flow-check.py")
+
+
+# ---------------------------------------------------------------- driver
+
+GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), ("C-card0", c_card0),
+         ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("G-exec", g_exec),
+         ("C-found", c_found), ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
+         ("C-srcpin", c_srcpin), ("C-flow", c_flow)]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default=".")
+    ap.add_argument("--only")
+    ap.add_argument("--build-log", help="the hook's lake build log (C-time)")
+    ap.add_argument("--build-wall", type=float, help="the hook's build wall time in seconds (C-time)")
+    a = ap.parse_args()
+    ARGS.build_log, ARGS.build_wall = a.build_log, a.build_wall
+    root = os.path.abspath(a.root)
+    t0 = time.perf_counter()
+    mods = parse(root)
+    print(f"parse: {len(mods)} files {time.perf_counter() - t0:.4f} s")
+    bad = 0
+    if not mods:
+        print(f"no {LIB} sources under {root}"); bad += 1
+    for name, fn in GATES:
+        if a.only and a.only != name:
+            continue
+        t = time.perf_counter()
+        try:
+            v = fn(root, mods)
+        except Exception as e:             # fail-closed
+            v = [f"check crashed: {type(e).__name__}: {e}"]
+        info = [x for x in v if x.startswith("INFO ")]
+        v = [x for x in v if not x.startswith("INFO ")]
+        print(f"{name}: {'OK' if not v else 'FAIL ' + str(len(v))} {time.perf_counter() - t:.4f} s")
+        for x in info:
+            print("  " + x)
+        for x in v:
+            print("  " + x)
+        bad += len(v)
+    print(f"total {time.perf_counter() - t0:.4f} s")
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

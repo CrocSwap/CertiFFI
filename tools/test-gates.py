@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Negative and positive tests of tools/gates.py (lane 4, P6). Each scenario copies the worktree's
+sources into a scratch directory under <root>/.lake/probe/tests (the packages are symlinked, never
+copied or hard-linked), seeds violations, builds when the check is semantic, and asserts that the
+named check FAILS with each expected message (and that the unseeded tree passes).
+Usage: python3 tools/test-gates.py [--root DIR] [--only NAME]. Exit 0 iff every assertion holds."""
+import argparse, os, re, shutil, subprocess, sys, time
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--root", default=".")
+ap.add_argument("--only")
+A = ap.parse_args()
+ROOT = os.path.abspath(A.root)
+BASE = os.path.join(ROOT, ".lake", "probe", "tests")
+LAKE = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
+FAILS = []
+
+
+def copy(name):
+    d = os.path.join(BASE, name)
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(os.path.join(d, ".lake"))
+    for x in ("CertiFFI", "tools"):
+        shutil.copytree(os.path.join(ROOT, x), os.path.join(d, x))
+    for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
+        shutil.copy(os.path.join(ROOT, x), d)
+    os.symlink(os.path.join(ROOT, ".lake", "packages"), os.path.join(d, ".lake", "packages"))
+    return d
+
+
+def write(d, rel, text):
+    p = os.path.join(d, rel)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def append(d, rel, text):
+    with open(os.path.join(d, rel), "a", encoding="utf-8") as f:
+        f.write(text)
+
+
+def with_programs_lib(d):
+    p = os.path.join(d, "lakefile.toml")
+    t = open(p, encoding="utf-8").read()
+    if 'name = "CertiFFI.Programs"' not in t:
+        t += '\n[[lean_lib]]\nname = "CertiFFI.Programs"\nroots = []\nglobs = ["CertiFFI.Programs.+"]\n'
+    open(p, "w", encoding="utf-8").write(t)
+
+
+def build(d):
+    """Build every lean_lib of the scenario's lakefile, as the land hook does."""
+    import tomllib
+    with open(os.path.join(d, "lakefile.toml"), "rb") as f:
+        libs = [l["name"] for l in tomllib.load(f).get("lean_lib", [])]
+    r = subprocess.run(["systemd-run", "--user", "--scope", "--quiet", "--slice=fleet.slice", "-p", "MemoryMax=12G",
+                        "nice", "-n", "19", "env", "LEAN_NUM_THREADS=4", "timeout", "175", LAKE, "build", *libs],
+                       cwd=d, capture_output=True, text=True)
+    if r.returncode != 0:
+        FAILS.append(f"{os.path.basename(d)}: scenario build failed: {(r.stdout + r.stderr)[-400:]}")
+    return r.returncode == 0
+
+
+def gates(d, only, *extra):
+    r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "gates.py"), "--root", d, "--only", only, *extra],
+                       capture_output=True, text=True)
+    return r.returncode, r.stdout + r.stderr
+
+
+def expect_fail(scen, d, check, needles, *extra):
+    t = time.perf_counter()
+    rc, out = gates(d, check, *extra)
+    ok = rc != 0 and f"{check}: FAIL" in out and all(n in out for n in needles)
+    print(f"{'PASS' if ok else 'MISS'} {scen}: {check} fails ({time.perf_counter() - t:.2f} s)")
+    if not ok:
+        FAILS.append(f"{scen}/{check}: expected FAIL with {needles}; got:\n{out}")
+
+
+def expect_ok(scen, d, check, *extra):
+    rc, out = gates(d, check, *extra)
+    ok = rc == 0 and f"{check}: OK" in out
+    print(f"{'PASS' if ok else 'MISS'} {scen}: {check} passes")
+    if not ok:
+        FAILS.append(f"{scen}/{check}: expected OK; got:\n{out}")
+
+
+def scenario(name):
+    return not A.only or A.only == name
+
+
+MOD = "module\n@[expose] public section\n"
+
+# 0. the unseeded tree passes every check (C-time with a clean log)
+if scenario("clean"):
+    d = copy("clean")
+    if build(d):
+        log = os.path.join(d, "build.log")
+        write(d, "build.log", "✔ [1/1] Built CertiFFI.X (1.0s)\n")
+        for c in ("G-dep", "C-layer", "C-importall", "C-card0", "C-generic", "C-thin", "C-split", "C-claim", "G-exec",
+                  "C-found", "G-ledger", "G-lock", "C-srcpin", "C-flow"):
+            expect_ok("clean", d, c)
+        expect_ok("clean", d, "C-time", "--build-log", log, "--build-wall", "10")
+
+# 1. graph and literal checks (no build)
+if scenario("graph"):
+    d = copy("graph")
+    G = "CertiFFI/Generic"
+    write(d, f"{G}/Card/A.lean", "module\npublic import CertiFFI.Generic.Join.B\ndef a := 1\n")
+    write(d, f"{G}/Join/B.lean", "module\ndef b := 2\n")
+    write(d, f"{G}/Card/C.lean", "module\nimport all CertiFFI.Generic.Join.B\nimport IsaWitness\ndef c := 3\n")
+    write(d, f"{G}/Card/Agg.lean", "module\npublic import CertiFFI.Generic.Join.B\n")
+    write(d, f"{G}/Card/D.lean", "module\n-- lp_secp256k1_Foo 07FEA54D\nimport CertiFFI.Programs.S.Function.F\ndef d := 4\n")
+    write(d, "CertiFFI/Programs/S/Function/F.lean", "module\ndef f := 5\n")
+    write(d, "CertiFFI/Programs/S/Join/J.lean", "module\nimport CertiFFI.Programs.S.Function.F\ndef j := 6\n")
+    append(d, "lakefile.toml", '\n[[require]]\nname = "Mathlib"\ngit = "x"\nrev = "main"\n')
+    expect_fail("graph", d, "G-dep", ["require 'Mathlib'"])
+    expect_fail("graph", d, "C-layer", ["Card/A.lean:2: upward import CertiFFI.Generic.Join.B"])
+    expect_fail("graph", d, "C-importall", ["aggregate module", "`import all CertiFFI.Generic.Join.B`",
+                                            "library root IsaWitness"])
+    expect_fail("graph", d, "C-generic", ["Generic imports CertiFFI.Programs.S.Function.F", "digest of signer-p2",
+                                          "symbol prefix lp_secp256k1_"])
+    expect_fail("graph", d, "C-thin", ["cross-lane import CertiFFI.Programs.S.Function.F"])
+    write(d, "CertiFFI/Programs/S/Function/Plant.lean", "module\npublic import IsaWitness.Cycle.Proof.S3V2.PartMid\ndef p := 1\n")
+    append(d, "tools/isawitness-quarantine.tsv", "CertiFFI.Generic.Gone\tIsaWitness.X\n")
+    write(d, "CertiFFI/Programs/S/Function/Plant2.lean", "module\npublic import OSWitness.Linux.Faults\npublic import OSWitness.Deploy.V1\ndef p2 := 1\n")
+    expect_fail("graph", d, "C-card0", ["Plant.lean:2: import IsaWitness.Cycle.Proof.S3V2.PartMid is not in the IsaWitness quarantine",
+                                        "Plant2.lean:2: import OSWitness.Linux.Faults is not an OSWitness interface module",
+                                        "stale row CertiFFI.Generic.Gone -> IsaWitness.X"])
+
+# 2. semantic checks: C-thin, C-split, G-exec, C-generic (semantic), G-ledger
+if scenario("semantic"):
+    d = copy("semantic")
+    with_programs_lib(d)
+    G, P = "CertiFFI/Generic/Foo", "CertiFFI/Programs/S"
+    write(d, f"{G}/Interface/I.lean", MOD + "theorem t : True := trivial\ninstance instX : Inhabited (Fin 3) := ⟨0⟩\ndef okDef : Nat := 1\nend\n")
+    write(d, f"{G}/Defs/D.lean", MOD + "theorem d : 1 = 1 := rfl\nstructure St where\n  n : Nat\n  ok : n = n\nend\n")
+    write(d, f"{G}/Interface/Priv.lean", "module\nprivate theorem plantThm : True := trivial\ndef okPub : Nat := 1\n")
+    write(d, f"{G}/Proofs/P.lean", MOD + "def pubDef : Nat := 1\ntheorem fine : True := trivial\nend\nprivate def priv : Nat := 2\n")
+    write(d, f"{G}/Proofs/Ax.lean", MOD + "axiom bad : False\ntheorem usesBad : 1 = 2 := bad.elim\nend\n")
+    write(d, f"{P}/Function/F.lean", MOD + "def CertiFFI.Programs.S.Function.f : Nat := 5\nend\n")
+    write(d, f"{G}/Defs/G.lean", "module\npublic import CertiFFI.Programs.S.Function.F\n@[expose] public section\n"
+          "def g : Nat := CertiFFI.Programs.S.Function.f + 0\nend\n")
+    write(d, f"{P}/Deploy/Defs/Dep.lean", MOD + "def depA : Nat := 1\ndef depB : Nat := 2\nend\n")
+    write(d, "tools/ledger.tsv", "clause\tkernel\tmechanism\tevidence\tverdict\tjustification\n"
+          "depA\tk\tm\te\tv\tj\nghost\tk\tm\te\tv\tj\n")
+    if build(d):
+        expect_fail("semantic", d, "C-thin", ["Interface.I: theorem t", "Interface.I: instance instX",
+                                              "Interface.Priv: theorem"])
+        expect_fail("semantic", d, "C-split", ["Defs.D: proof-carrying d", "Proofs.P: non-private def pubDef"])
+        rc, out = gates(d, "C-split")
+        if "St.ok" in out or "mk.inj" in out:
+            FAILS.append("semantic/C-split: structure projections or generated lemmas were flagged")
+        expect_fail("semantic", d, "G-exec", ["usesBad uses axiom bad"])
+        expect_fail("semantic", d, "C-generic", ["g (CertiFFI.Generic.Foo.Defs.G) mentions CertiFFI.Programs.S.Function.f"])
+        expect_fail("semantic", d, "G-ledger", ["depB: no ledger row", "row ghost names no public Deploy constant"])
+
+# 3. C-claim with stand-ins for the OSWitness constants
+if scenario("claim"):
+    d = copy("claim")
+    with_programs_lib(d)
+    write(d, "CertiFFI/Generic/Card/Defs/Fake.lean", MOD + """structure OSWitness.Deploy.DeploymentConstraints where
+  Executes : Nat → Prop
+structure ChipA where
+  n : Nat
+  ok : n = n
+def OSWitness.Deploy.Trust (_ : OSWitness.Deploy.DeploymentConstraints) : Prop := True
+def OSWitness.Deploy.ExecSingleThread (_ : OSWitness.Deploy.DeploymentConstraints) : Prop := True
+def OSWitness.Deploy.v1Deploy (path : Nat) (chip : ChipA) (agree : chip.n = chip.n)
+    (maintains : 1 = 1) (Executes : Nat → Prop) : OSWitness.Deploy.DeploymentConstraints := ⟨Executes⟩
+def Shape (_ : OSWitness.Deploy.DeploymentConstraints) : Prop := True
+def NotShape (_ : OSWitness.Deploy.DeploymentConstraints) : Prop := True
+def PShape (_ : OSWitness.Deploy.DeploymentConstraints) (P : Prop) : Prop := P → True
+def ModelOk : Prop := True
+def ModelBad : Prop := True
+opaque hidden : Nat
+def usesHidden : Nat := hidden
+end
+""")
+    H = "(path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop)"
+    V = "(v1Deploy path chip agree rfl E)"
+    write(d, "CertiFFI/Programs/S/Program/Proofs/Claims.lean",
+          "module\npublic import CertiFFI.Generic.Card.Defs.Fake\npublic section\nopen OSWitness.Deploy\n"
+          f"theorem good {H} (h1 : ExecSingleThread {V}) (h2 : Trust {V}) (x : Nat) (hx : {V}.Executes x) : Shape {V} := trivial\n"
+          f"theorem extraHyp {H} (h : 1 = 2) : Shape {V} := trivial\n"
+          f"theorem noRow (path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (mt : 1 = 1) (E : Nat → Prop) : Shape (v1Deploy path chip agree mt E) := trivial\n"
+          f"theorem wrongShape {H} : NotShape {V} := trivial\n"
+          f"theorem smuggle {H} (u : {{u : Unit // False}}) : Shape {V} := trivial\n"
+          f"theorem inst {H} [Inhabited Nat] : Shape {V} := trivial\n"
+          f"theorem opaq {H} : Shape (v1Deploy (path + usesHidden) chip agree rfl E) := trivial\n"
+          f"theorem unregistered {H} (h : 1 = 2) : Shape {V} := trivial\n"
+          f"theorem modelOk {H} (m : ModelOk) : Shape {V} := trivial\n"
+          f"theorem modelBad {H} (m : ModelBad) : Shape {V} := trivial\n"
+          f"theorem propArg {H} : PShape {V} (1 = 2 → False) := fun _ => trivial\nend\n")
+    names = ["good", "extraHyp", "noRow", "wrongShape", "smuggle", "inst", "opaq", "modelOk", "modelBad"]
+    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tnote\n" + "".join(f"{n}\tShape\tS\ttest\n" for n in names)
+          + "propArg\tPShape\tS\ttest\n")
+    write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
+          "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
+          "agree\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
+          "M-TEST\tmodel-premise\tModelOk\ts\tDoug\tdoc\tpending\n")
+    if build(d):
+        expect_fail("claim", d, "C-claim", ["extraHyp: hypothesis h : 1 = 2", "noRow: hypothesis mt", "wrongShape: statement head NotShape",
+                                            "smuggle: hypothesis u", "inst: hypothesis", "opaq: closure has opaque hidden",
+                                            "unregistered: concludes statement Shape but is not registered",
+                                            "propArg: statement argument 1 = 2 → False is a proposition",
+                                            "modelBad: hypothesis m : ModelBad"])
+        rc, out = gates(d, "C-claim")
+        if "BAD good" in out or "  good:" in out or "  modelOk:" in out:
+            FAILS.append(f"claim/C-claim: the good claim was refused:\n{out}")
+
+# 4. C-time, G-lock, C-srcpin, C-found (no build)
+if scenario("misc"):
+    d = copy("misc")
+    write(d, "build.log", "✔ [1/3] Built CertiFFI.A (512ms)\n⚠ [2/3] Built CertiFFI.B (61.2s)\n"
+          "✔ [3/3] Built CertiFFI.C (1m 5s)\n✔ [3/3] Built CertiFFI.D (weird)\n")
+    log = os.path.join(d, "build.log")
+    expect_fail("misc", d, "C-time", ["CertiFFI.B built in 61.2 s", "CertiFFI.C built in 65.0 s",
+                                      "cannot parse the build time of CertiFFI.D", "incremental build took 250.0 s"],
+                "--build-log", log, "--build-wall", "250")
+    expect_fail("misc", d, "C-time", ["no hook build log"])
+    write(d, "build2.log", "✔ [1/2] Built CertiFFI.A (1.0s)\nsomething Built CertiFFI.B in a new format\n")
+    expect_fail("misc", d, "C-time", ["2 `Built` lines in the hook log but 1 parsed"],
+                "--build-log", os.path.join(d, "build2.log"), "--build-wall", "5")
+    append(d, "tools/programs.tsv", "x\t" + "0" * 64 + "\tzz_\n")
+    write(d, "CertiFFI/Generic/Card/Defs/X.lean", "-- x\n")
+    append(d, "tools/lock.tsv", "frozen\tCertiFFI/Generic/Card/\t-\n")
+    expect_fail("misc", d, "G-lock", ["tools/programs.tsv: hash differs", "Card/Defs/X.lean: under frozen"])
+    write(d, "CertiFFI/Programs/S/Spec/source-pin.py", "import sys\nprint('source-pin: FAIL test')\nsys.exit(1)\n")
+    expect_fail("misc", d, "C-srcpin", ["source-pin: FAIL test"])
+    write(d, "CertiFFI/Programs/S/Spec/flow-check.py", "import sys\nprint('flow-check: FAIL test')\nsys.exit(1)\n")
+    expect_fail("misc", d, "C-flow", ["flow-check: FAIL test"])
+    for i in range(22):
+        write(d, f"CertiFFI/Generic/Card/Defs/M{i}.lean", "module\ndef m := 1\n")
+    expect_fail("misc", d, "C-found", ["foundation is"])
+
+shutil.rmtree(BASE, ignore_errors=True)
+for f in FAILS:
+    print("FAILED " + f)
+print(f"test-gates: {'OK' if not FAILS else str(len(FAILS)) + ' failures'}")
+sys.exit(1 if FAILS else 0)
