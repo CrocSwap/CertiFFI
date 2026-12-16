@@ -4,21 +4,22 @@ public import CertiFFI.Generic.Card.LessThanBit.CT0Oblig
 public import CertiFFI.Generic.Card.LessThanBit.Words
 
 /-!
-# `LessThanBit.CT0Card`: CT0 for pairs of card runs (rev 6 proposal, FOR REVIEW / Doug)
+# `LessThanBit.CT0Card`: CT0 for pairs of card runs (rev 6.1)
 
 `CT0LessThanBit` (rev 5) starts from any pair in `LtbScope 0`. The proof route through the l6
 card's per-word facts (irqwitness's `step_core'`) needs the card's own invariant `Inv k ∧ XView`
 at every cycle start, including `k = 0`, which `LtbScope 0` does not give. Rev 6 adds it at the
 entry and keeps everything else:
 * `CardEntry … s`: for some limb values `a0..b3` and register file `g0` of THIS run (with
-  `g0.x0 = pa`, `g0.x1 = pb`), the l6 card invariant `Inv … g0 0 s` and `XView … s` hold. The
+  `g0.x0 = pa`, `g0.x1 = pb`, the return address `g0.x30` outside the line and below `2^55`),
+  the l6 card invariant `Inv … g0 0 s` and `XView … s` hold. The
   existential is per run, so the two runs may hold different secrets.
 * `CT0LessThanBitC`: `CT0LessThanBit` with `CardEntry` on both start states. The pub labels, the
   35-step run, the observations and the end conditions are unchanged.
 Chain labels (internal, not part of the claim): `ltbM k = ⟨(ltbLab k).lab, CardMid k⟩` for
 `1 ≤ k ≤ 34`, where `CardMid k` = PC at word `k`, the card invariant at `k`, `WalkBaseM r0` (the
-walk baseline with `EDSCR` pinned on bits below 25 only: each cycle's prefix writes `PipeAdv`
-and bits 30:29) and `QuietPend`.
+walk baseline without `EDSCR`: each cycle's prefix writes it, and the walk reads only `HDE`,
+which `Debug.Off` fixes) and `QuietPend`.
 -/
 
 @[expose] public section
@@ -66,12 +67,11 @@ variable
   {real : Type} [SailReal real] [SailReal.Laws real] (inv : InventoryWitnesses)
 
 
-/-- `WalkBase` with `EDSCR` pinned on bits `[0, 25)` only. -/
+/-- `WalkBase` without `EDSCR`: every cycle's prefix writes it (`PipeAdv`, bits 30:29), and the
+EL0 walk reads only its `HDE` bit, which `Debug.Off` fixes to zero in every scope state. -/
 def WalkBaseM (r0 : Regs) (s : State) : Prop :=
   (∀ reg, walkOff64 reg = true → s.regs.bank_BitVec_64 reg = r0.bank_BitVec_64 reg) ∧
   s.regs.bank_BitVec_128 ._VTTBR_EL2 = r0.bank_BitVec_128 ._VTTBR_EL2 ∧
-  (s.regs.bank_BitVec_32 ._EDSCR).extractLsb' 0 25 =
-    (r0.bank_BitVec_32 ._EDSCR).extractLsb' 0 25 ∧
   s.regs.bank_BitVec_32 ._DBGPRCR = r0.bank_BitVec_32 ._DBGPRCR ∧
   s.regs.bank_BitVec_32 ._DBGOSDLR = r0.bank_BitVec_32 ._DBGOSDLR ∧
   s.regs.bank_BitVec_32 .GICC_CTLR = r0.bank_BitVec_32 .GICC_CTLR ∧
@@ -91,9 +91,12 @@ def WalkBaseM (r0 : Regs) (s : State) : Prop :=
 
 variable (base pa pb : BitVec 64) (sec : Nat → Prop) (r0 : Regs)
 
-/-- The l6 card invariant before word `k`, for some limb values and register file of this run. -/
+/-- The l6 card invariant before word `k`, for some limb values and register file of this run
+whose return address lies outside the 35-word line and below `2^55` (the card's own entry
+facts). -/
 def CardInv (k : Nat) (s : State) : Prop :=
   ∃ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs), g0.x0 = pa ∧ g0.x1 = pb ∧
+    ¬ IsaWitness.Release.Export.SvebM1b.InLine base 35 g0.x30 ∧ g0.x30.toNat < 2 ^ 55 ∧
     Inv I hI (real := real) Words.invNoLs64 a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧
     XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3 s
 
@@ -122,5 +125,50 @@ noncomputable def CT0LessThanBitC : Prop :=
     ∃ t', RunG (UserCycle real Words.invNoLs64) 35 s' t' ∧
       SameObs IsaWitness.Std.Leak.eraseValue s t s' t' ∧ t.regs._PC = s.regs.gpr[30] ∧
       t'.regs._PC = t.regs._PC ∧ Low (ltbLab base pa pb sec r0 35).lab t t'
+
+/-! ## Per-word step labels (O9b)
+
+Word `k`'s instruction step runs from `ltbS k` (after `seeReset`) to `ltbES k`. Both must hold at
+every intermediate state of the step, so they carry only frame-stable facts: `LtbCoreM` (the
+static scope with `WalkBaseM`; at the start also `x0 = pa`, `x1 = pb` before word 33, which no
+earlier word writes) and, at the start, the PC and `SEE = -1`. `I := LtbCoreM ∧ (x0, x1)` and
+`R := PC ∧ SEE = -1` are the `I`/`R` of the decode rules (`decodeExecute_spair_of_srule_R`,
+`retWord_hdec`, `ldp_decodeExecute_spairY`). The boundary label `ltbM k` is linked by `hsee`
+(`O3C`) and the end label is upgraded to `ltbM (k + 1)` by the single-run step (`O13a`). -/
+
+/-- The frame-stable static scope (`LtbScope` without the PC and the entry-only `x0`/`x1`, and
+with `WalkBaseM`). -/
+def LtbCoreM (s : State) : Prop :=
+  CodeImage base s ∧ WalkBaseM r0 s ∧ LimbPAs pa sec s ∧ LimbPAs pb sec s ∧
+  Debug.Off s ∧ Debug.UserCtx s ∧ featureAt s.regs .FEAT_NMI = false ∧
+  IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend s.regs ∧
+  featureAt s.regs .FEAT_TME = false ∧ BttNotReset s.regs ∧ EdesrZero s.regs ∧
+  FetchReady (fun p => ¬ sec p) s ∧ IsaWitness.Forms.TwoRun.ProfInv s.regs ∧
+  featureAt s.regs .FEAT_PMUv3_ICNTR = false
+
+/-- Word `k`'s step start label (also its error label). -/
+noncomputable def ltbS (k : Nat) : SLab where
+  lab := IsaWitness.Forms.TwoRun.aluLab (ltbPub k) (fun p => ¬ sec p)
+  sinv := fun s => (LtbCoreM base pa pb sec r0 s ∧
+      (k < 33 → s.regs.gpr[0] = pa ∧ s.regs.gpr[1] = pb)) ∧
+    (s.regs._PC = base + BitVec.ofNat 64 (4 * k) ∧ Register.SEE.get s.regs = -1)
+
+/-- Word `k`'s step end label. -/
+noncomputable def ltbES (k : Nat) : SLab where
+  lab := (ltbLab base pa pb sec r0 (k + 1)).lab
+  sinv := LtbCoreM base pa pb sec r0
+
+/-- **O9b, word `k`**: the decode step of word `k` pairs from `ltbS k` to `ltbES k`. -/
+def O9bWord (real : Type) [SailReal real] (k : Nat) : Prop :=
+  SPairM IsaWitness.Std.Leak.eraseValue (ltbS base pa pb sec r0 k) (ltbS base pa pb sec r0 k)
+    (ltbES base pa pb sec r0 k) Eq
+    (__DecodeExecute (real := real) .__A64 (words k) : SailM Unit)
+    (__DecodeExecute (real := real) .__A64 (words k))
+
+/-- **O3C (hsee at the chain labels)**: the SEE reset maps related boundary pairs to related
+step starts. -/
+def O3CStmt : Prop :=
+  ∀ k, k < 35 → ∀ s s' : State, SLow (ltbM I hI (real := real) base pa pb sec r0 k) s s' →
+    SLow (ltbS base pa pb sec r0 k) (seeReset s) (seeReset s')
 
 end CertiFFI.Generic.Card.LessThanBit
