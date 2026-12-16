@@ -362,11 +362,13 @@ def semantic(root, mods):
         ", ".join(sorted({s for _, s, _ in claims})) + "]\n"
     try:
         cardm, defm = read_card_interface(root)
+        defm, nocite = local_defs(defm)
         oswm = [r[0] for r in read_tsv(os.path.join(root, "tools", "oswitness-interface.tsv"), 2)]
     except Exception as e:
         _SEM[key] = ([], f"cannot read the interface lists: {e}")
         return _SEM[key]
     body += f"\n#phasec_card {CARD_VOCAB_DEPTH} [{', '.join(cardm)}] [{', '.join(oswm)}] [{', '.join(defm)}]\n"
+    body += f"\n#phasec_nocite [{', '.join(nocite)}] [{', '.join(c for c, _, _ in claims)}]\n"
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
     with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
         gen = os.path.join(td, "PhasecSemantic.lean")
@@ -387,6 +389,8 @@ def semantic(root, mods):
         err = "C-claim reverse check did not complete"
     if err is None and not any("SEM CARD DONE" in l for l in out):
         err = "C-card check did not complete"
+    if err is None and not any("SEM NOCITE DONE" in l for l in out):
+        err = "C-card no-cite check did not complete"
     if err is None:
         for thm, _, _ in claims:
             if not any(f"SEM CLAIM DONE {thm} " in l for l in out):
@@ -459,12 +463,22 @@ CARD_KINDS = ("card", "defs")
 def read_card_interface(root):
     """tools/card-interface.tsv: module, kind, note. kind `card`: a card module (its theorems are
     citable). kind `defs` (boss C-card (A)): a module there for its vocabulary; none of its theorems is
-    citable, and it declares no axiom or opaque (C-card G4). Returns (card modules, defs modules), all of them (card first) in file order."""
+    citable, and it declares no axiom or opaque (C-card G4). Returns (card modules, defs modules), all of them (card first) in file order.
+    A CertiFFI module may be listed only as `defs` (boss 11:2xZ, card_v1 held): a no-cite module,
+    checked by `#phasec_nocite`, never part of the IsaWitness vocabulary (see `local_defs`)."""
     rows = read_tsv(os.path.join(root, "tools", "card-interface.tsv"), 3)
     for r in rows:
         if r[1] not in CARD_KINDS:
             raise ValueError(f"card-interface.tsv: kind {r[1]!r} of {r[0]} is not one of {CARD_KINDS}")
+        if r[0].split(".")[0] == "CertiFFI" and r[1] != "defs":
+            raise ValueError(f"card-interface.tsv: CertiFFI module {r[0]} may only be kind defs (no-cite)")
     return [r[0] for r in rows if r[1] == "card"], [r[0] for r in rows if r[1] == "defs"]
+
+
+def local_defs(defm):
+    """Split the defs modules into (package modules, CertiFFI no-cite modules)."""
+    loc = [m for m in defm if m.split(".")[0] == "CertiFFI"]
+    return [m for m in defm if m not in loc], loc
 
 
 NAME_RE = re.compile(r"^[A-Za-z_][\w'.]*$")
@@ -554,6 +568,10 @@ def c_card(root, mods):
        axiom or opaque (burn-3). Every card-interface module (card and defs) is imported into the
        semantic run, so V and D are a function of card-interface.tsv and the store, not of which
        modules the cards happen to import (sve-c 09:40Z).
+    G5 (boss 11:2xZ, card_v1 held): a CertiFFI module may be listed only as `defs`. It is a no-cite
+       module (tools/semantic.lean.in #phasec_nocite): no CertiFFI constant outside it may use a
+       theorem it declares (Lean-generated equation/structural lemmas of its defs exempt), and a
+       registered claim declared in it fails C-claim. It never enters V (the IsaWitness vocabulary).
     G3: the vocabulary counts and digests equal the hash-locked tools/card-vocab.tsv, so a repin
        or a new interface import that changes the vocabulary is a visible relock (boss).
     Kernel reduction (decide, rfl) unfolds definitions without naming them: the check governs the

@@ -485,3 +485,48 @@ syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" 
           else if isThm && !DOset.contains u && !phasecFieldOf env O u && !(← phasecDerivedThmM O u) then
             logInfo m!"SEM C-card BAD {c} ({m}): cites OSWitness theorem {u} ({phasecModOf env u}), not in the OSWitness interface"
   logInfo m!"SEM CARD DONE {n0}"
+
+
+/-! ## No-cite CertiFFI modules (boss 11:2xZ, l6-prove: card_v1 held)
+
+`#phasec_nocite [M, ...] [T, ...]`: `M` are the CertiFFI modules of tools/card-interface.tsv (kind
+`defs` only). A CertiFFI constant declared outside them whose type or value uses a theorem declared
+in one of them is BAD (C-card): such a module contributes vocabulary (its defs), never a citable
+fact. Equation and structural lemmas Lean generates for a def of such a module are exempt
+(`phasecDerivedThmM`, the C-card rule). A registered claim `T` declared in one of them is BAD
+(C-claim). -/
+syntax (name := phasecNoCite) "#phasec_nocite " "[" ident,* "]" "[" ident,* "]" : command
+
+@[command_elab phasecNoCite] def phasecNoCiteElab : CommandElab := fun stx => liftTermElabM do
+  let env ← getEnv
+  let ms : List Name := (stx[2].getSepArgs.map (·.getId)).toList
+  let regs : List Name := (stx[5].getSepArgs.map (·.getId)).toList
+  for m in ms do
+    unless env.header.moduleNames.contains m do
+      logInfo m!"SEM C-card BAD {m}: no-cite (defs) module of tools/card-interface.tsv is not a built CertiFFI module"
+  let mut S : NameSet := {}
+  for i in [0:env.header.moduleNames.size] do
+    if ms.contains env.header.moduleNames[i]! then
+      for n in env.header.moduleData[i]!.constNames do
+        match env.find? n with
+        | some (.thmInfo _) => pure ()
+        | _ => S := S.insert n
+  for t in regs do
+    if ms.contains (phasecModOf env t) then
+      logInfo m!"SEM C-claim BAD {t}: registered claim is declared in no-cite (defs) module {phasecModOf env t}"
+  let mut n0 : Nat := 0
+  for i in [0:env.header.moduleNames.size] do
+    let m := env.header.moduleNames[i]!
+    unless m.getRoot == `CertiFFI do continue
+    if ms.contains m then continue
+    for n in env.header.moduleData[i]!.constNames do
+      let some c := env.find? n | continue
+      n0 := n0 + 1
+      let used := c.type.getUsedConstants ++ ((c.value? (allowOpaque := true)).map (·.getUsedConstants)).getD #[]
+      for d in used.toList.eraseDups do
+        let dm := phasecModOf env d
+        unless ms.contains dm do continue
+        let some (.thmInfo _) := env.find? d | continue
+        if ← phasecDerivedThmM S d then continue
+        logInfo m!"SEM C-card BAD {n}: cites theorem {d} of no-cite (defs) module {dm}"
+  logInfo m!"SEM NOCITE DONE {n0}"

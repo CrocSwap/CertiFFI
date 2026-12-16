@@ -276,6 +276,38 @@ if scenario("carddefs"):
         write(d, "tools/card-interface.tsv", "module\tkind\tnote\nIsaWitness.Cycle.Interface.Vocab\tcards\tbad kind\n")
         expect_fail("carddefs", d, "C-card", ["kind 'cards' of IsaWitness.Cycle.Interface.Vocab is not one of"])
 
+# 2b'. no-cite CertiFFI module (boss 11:2xZ, card_v1 held): a CertiFFI module listed as `defs` in
+# card-interface.tsv contributes its defs, never a citable theorem; a registered claim may not live in it.
+if scenario("nocite"):
+    d = copy("nocite")
+    with_programs_lib(d)
+    write(d, "tools/card-interface.tsv", "module\tkind\tnote\n"
+          "IsaWitness.Cycle.Interface.Vocab\tcard\ttest card module\n"
+          "CertiFFI.Generic.Card.Proofs.Held\tdefs\theld (no-cite) CertiFFI module\n")
+    write(d, "CertiFFI/Generic/Card/Proofs/Held.lean", "module\n@[expose] public section\n"
+          "def HeldShape : Prop := True\n"
+          "def heldVal : Nat := 3\n"
+          "theorem card_v1 : HeldShape := trivial\nend\n")
+    write(d, "CertiFFI/Generic/Card/Proofs/HeldUse.lean", "module\npublic import CertiFFI.Generic.Card.Proofs.Held\n"
+          "@[expose] public section\n"
+          "theorem citesHeld : HeldShape := card_v1\n"
+          "theorem usesHeldDef : heldVal = 3 := rfl\nend\n")
+    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\n"
+          "card_v1\tHeldShape\tS\t-\tplant: claim declared in a no-cite module\n")
+    if build(d):
+        expect_fail("nocite", d, "C-card", [
+            "citesHeld: cites theorem card_v1 of no-cite (defs) module CertiFFI.Generic.Card.Proofs.Held"])
+        expect_fail("nocite", d, "C-claim", [
+            "card_v1: registered claim is declared in no-cite (defs) module CertiFFI.Generic.Card.Proofs.Held"])
+        rc, out = gates(d, "C-card")
+        if "usesHeldDef" in out:
+            FAILS.append(f"nocite/C-card: a def of the no-cite module (heldVal) was refused:\n{out}")
+        write(d, "tools/card-interface.tsv", "module\tkind\tnote\n"
+              "IsaWitness.Cycle.Interface.Vocab\tcard\ttest card module\n"
+              "CertiFFI.Generic.Card.Proofs.Held\tcard\tbad: CertiFFI module as card\n")
+        expect_fail("nocite", d, "C-card", ["CertiFFI module CertiFFI.Generic.Card.Proofs.Held may only be kind defs"])
+
+
 # 2c. supersession (D1746): a card citing a superseded M1 theorem fails C-card, since its module is not
 # in card-interface.tsv; the replacement passes. Needs the card modules in the store: a store without
 # them is a FAIL (burn-3), not a skip, since the card interface would then be unbuildable.
