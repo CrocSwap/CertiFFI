@@ -46,8 +46,8 @@ theorem pc_ret (base : VA) : base + 0x1b8e9c#64 + 4 = base + 0x1b8ea0#64 := by
 /-- **callRule at isCanonical's allocation call** (interface v2), from the heap premise as a named
 hypothesis. SAFETY only (the premise is safety-only, reviewer-3 R5 (iv)): a macro step from the
 `BL` state is an ordinary step (not executing the `BL`: e.g. an interrupt that resumes the same
-state; the caller's own step facts cover it), or terminal, or the whole call returning to `base + 0x1b8ea0` with `AllocSmall`'s `ReturnFactsW` and the freshness
-facts segment 2 needs. -/
+state; the caller's own step facts cover it), or terminal, or the whole call returning to
+`base + 0x1b8ea0` with `AllocSmall`'s `ReturnFactsW` and the freshness facts segment 2 needs. -/
 theorem isCanonical_alloc_call {St : Type} {step : St → St → Prop} {proj : St → CallViewW}
     {content : St → VA → Option (BitVec 8)} {KW : VA → Prop} {Resv : CallViewW → Nat → Prop}
     {Terminal : St → Prop} {L : Layout} {base freeEntry : VA} {K : Nat}
