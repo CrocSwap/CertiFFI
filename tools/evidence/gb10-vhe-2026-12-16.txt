@@ -73,3 +73,11 @@ grep -n 'check_override id_aa64mmfr1 ID_AA64MMFR1_EL1_VH_SHIFT\|mov_q	x0, HCR_HO
 grep -n 'define HCR_HOST_VHE_FLAGS' $S/arch/arm64/include/asm/kvm_arm.h
 grep -n 'kvm_arm.mode=nvhe\|kvm_arm.mode=protected' $S/arch/arm64/kernel/pi/idreg-override.c
 grep -rn 'write_sysreg_hcr(HCR_HOST_VHE_FLAGS)' $S/arch/arm64/kvm
+
+# ---- ROOT CONFIRMATION (copied verbatim from boss repo d08d04dc docs/oswitness/evidence/d-vhe-bootlog.txt) ----
+D-VHE root evidence (Doug ran on GB10 2026-12-16: sudo zgrep -h -iE 'started at EL|kvm \[' /var/log/kern.log.2.gz)
+Current boot: uptime -s = 2026-10-25 09:56:49 JST (host aitopatom-c56d). Matching lines:
+2026-10-25T09:56:55.196458+09:00 aitopatom-c56d kernel: CPU: All CPU(s) started at EL2
+2026-10-25T09:56:55.197057+09:00 aitopatom-c56d kernel: kvm [1]: VHE mode initialized successfully
+Every logged boot in the file (2025-07-02 through 2026-10-25, 12 boots) shows the same two lines.
+Cmdline (unprivileged, boss): no kvm-arm.mode=nvhe/protected. CONFIG_KVM=y; /dev/kvm present.
