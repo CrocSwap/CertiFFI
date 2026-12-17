@@ -173,8 +173,9 @@ abbrev CardLtbV1F (vvar vdso : VA)
 open OSWitness.Linux (linuxOS) in
 /-- **The launch-bound card statement** (Doug D2042: the headline claim's Card head): for every
 admitted run there is a v1 view such that, if the run launches at `entryPC`, its launch state
-satisfies `AtLaunch` AND the card statement with its frame (`CardLtbV1Body` at
-`CardFrame space F W depth` / `CardOwnWrites W sp0 depth`) holds of the same view. CONDITIONAL:
+satisfies `AtLaunch`, AND the card statement with its frame (`CardLtbV1Body` at
+`CardFrame space F W depth` / `CardOwnWrites W sp0 depth`) holds of the same view (Doug D2118: pin
+and body are siblings on the one view, strictly stronger than the body under the pin). CONDITIONAL:
 its non-vacuity witness at a fixed `D` is pending (surge's OSW v1Deploy fixes; reviewer-2 D2049). -/
 def CardLtbV1Launched (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
@@ -186,12 +187,12 @@ def CardLtbV1Launched (vvar vdso : VA)
   ∀ (x : RealRun), D.Executes x →
     ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
       SeqViewV1Data (linuxOS vvar vdso fa) real D tidOf main x k0 ys ks ∧
-      ∀ s0, prevState x main ys 0 = some s0 →
+      (∀ s0, prevState x main ys 0 = some s0 →
         (OSWitness.Standard.Call.callProj (linuxOS vvar vdso fa) (.running k0 s0)).pc = entryPC →
-        AtLaunch k0 s0 ∧
-          CardLtbV1Body I hI inv vvar vdso fa D tidOf main F base lb img sealOff res
-            (CertiFFI.Generic.Card.CardFrame (linuxOS vvar vdso fa).space F W depth)
-            (fun u0 => CertiFFI.Generic.Card.CardOwnWrites W (abiView u0).sp depth) x k0 ys ks
+        AtLaunch k0 s0) ∧
+      CardLtbV1Body I hI inv vvar vdso fa D tidOf main F base lb img sealOff res
+        (CertiFFI.Generic.Card.CardFrame (linuxOS vvar vdso fa).space F W depth)
+        (fun u0 => CertiFFI.Generic.Card.CardOwnWrites W (abiView u0).sp depth) x k0 ys ks
 
 open OSWitness.Linux (linuxOS) in
 include hCL hS4 hP hClean hDraws in
