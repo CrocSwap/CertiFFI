@@ -1,0 +1,187 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Generic.Card.LessThanBit.TrustV
+public import IsaWitness.Cycle.Interface.L6MemFetch
+/-!
+# CertiFFI.Generic.Deploy.Contract
+
+The program-independent deployment contract `Contract` (D2087 design note draft 4; Doug D2102 /
+D2103: launcher policy inside C, kernel-record gate, non-call weakening in contract scope), as
+DEFINITIONS ONLY (phase C1). Nothing here is cited; the claims about it are OPEN stubs in
+`ContractClaims`.
+
+* `SysCfgR` / `SysCfgM`: `CardEntryS`'s 11 program-independent fields, split by what they read
+  (MED-6): registers only, or memory and tables (`rdd`, `os.memCfg`, `os.dataBacked`).
+* `RangeOK Rd Rx Rw`: the range facts for read / fetch / write sets (generalises `leafA/leafB`,
+  `walks`, `ResidentX`).
+* `WinSpec`: what a program supplies as data, as functions of the entry user side.
+* `Launcher`: the launcher policy L (the seccomp filter program; `locked` reads the kernel record's
+  mlockall state, `(·.mlockedAll = true)` once the OSW spine field lands, D2103 / S0).
+* `SealedK`, `Admissible`: the kernel-record gate and the permission-aware guards (HIGH-2/3).
+* `NoSyncStep` / `NoCallSince`: Doug D2's guard (no synchronous exception entry at a window step).
+* `WindowBody`, `Contract`: one view per execution; every admissible window inside it.
+-/
+@[expose] public section
+set_option autoImplicit false
+
+namespace CertiFFI.Generic.Deploy
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
+open CertiFFI.Generic.Card.LessThanBit
+
+section Sys
+open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Translate
+
+/-- The register-only system facts of a state (read at the cycle start `seeReset s`). -/
+structure SysCfgR (s : State) : Prop where
+  host : HostCfg (seeReset s)
+  chip : IsaWitness.Std.Release.ChipPremises (seeReset s)
+  software : KernelMaintainedCfg (seeReset s).regs
+  debugOff : Debug.Off (seeReset s)
+  catchQuiet : Exception.CatchQuiet (seeReset s)
+  cycleReady : CycleReady (seeReset s).regs
+  syncCfg : UserView.CycleSynchronousEntryConfig (seeReset s).regs
+  pmuUserOff : PerfUserAccessOff (seeReset s)
+  noStep : (seeReset s).regs.PSTATE.SS = 0#1
+  run : IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset s)
+  cfgScope : IsaWitness.Std.Cycle.Proof.CfgScope (seeReset s)
+  emu : ModelEmulatorOff (seeReset s)
+  user : IsaWitness.Release.Export.CycleKeepsUserOk.userP (seeReset s)
+  cfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset s) = some acc ∧
+    Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56
+  btypeNext : Register.BTypeNext.get (seeReset s).regs = 0#2
+  feat : featureAt s.regs .FEAT_DIT = true ∧ featureAt s.regs .FEAT_SSBS = true
+
+/-- The memory/table-reading system facts (MED-6): call-gated in `WindowBody`. -/
+structure SysCfgM (s : State) : Prop where
+  rdd : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)
+  memCfg : Mem.Store.MemPremises (seeReset s)
+  dataBacked : Cycle.DataMemoryBacked (seeReset s)
+
+end Sys
+
+section Range
+open IsaWitness.Std.Translate (el0ReadByte? el0FetchPA?)
+
+/-- `FetchBacked` over a set of fetch VAs (the card's is `base + 4j`, `j < 35`). -/
+def FetchBackedOn (Rx : VA → Prop) (u : State) : Prop :=
+  ∀ va, Rx va → ∀ c, Translate.cfgAt u va = some c →
+    ∀ a ∈ (Translate.translate c (Translate.memOf u) fetchAccess va).reads, ∀ i, i < 8 →
+      (u.mem.get? (a + i)).isSome ∧ Translate.isMMIO (a + i) = false
+
+/-- The range facts for a read set `Rd`, a fetch set `Rx` and a write set `Rw` (sve-byte GAP 2):
+readable bytes have normal leaves, the fetch walks are backed, every byte is EL0-readable, the
+fetch set is EL0-fetchable, the write set EL0-writable. -/
+structure RangeOK (Rd Rx Rw : VA → Prop) (s : State) : Prop where
+  leaf : ∀ va, Rd va ∨ Rx va ∨ Rw va → (el0ReadByte? (seeReset s) va).isSome →
+    IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) va
+  walks : FetchBackedOn Rx (seeReset s)
+  read : ∀ va, Rd va ∨ Rx va ∨ Rw va → (el0ReadByte? s va).isSome
+  fetch : ∀ va, Rx va → (el0FetchPA? s va).isSome
+  write : ∀ va, Rw va → (IsaWitness.Std.Leak.el0WritePA? s va).isSome
+
+end Range
+
+/-- A window specification: what a program supplies, as data. Every field is a function of the
+entry user side `u0` (the card: objects `x0`/`x1`, return `x30`; isCanonical: also `sp`). -/
+structure WinSpec where
+  entry : UserSide → Prop
+  ret : UserSide → VA
+  Rd : UserSide → VA → Prop
+  Rx : UserSide → VA → Prop
+  Rw : UserSide → VA → Prop
+  F : UserSide → VA → Prop
+
+/-- The launcher policy L (Doug D2102 D3: one contract per launcher): its seccomp filter program
+and how the kernel record shows mlockall(MCL_CURRENT | MCL_FUTURE) in force. `locked` is
+`(·.mlockedAll = true)` once the OSW spine field lands (D2103, S0); until then it is a field of
+the launcher, and only that instance is ever cited. -/
+structure Launcher where
+  filters : List (List Nat)
+  locked : OSWitness.Linux.LinuxK → Prop
+
+/-- The kernel record after the seal (D2103 D1): the launcher's filter exactly, no-new-privs, not
+dumpable, one thread, every handled signal blocked and fatal by default, mlockall in force. -/
+structure SealedK (L : Launcher) (tid : Nat) (k : OSWitness.Linux.LinuxK) : Prop where
+  filter : k.seccompFilters = L.filters
+  nnp : k.noNewPrivs = true
+  dump : k.dumpable = false
+  single : k.threads = [tid]
+  handlers : OSWitness.Standard.HandledBlocked k tid
+  locked : L.locked k
+
+/-- The admissibility of window `W` entered at user side `u` with kernel record `k` (draft 4 §2;
+HIGH-2 `noVvar`/`noStack`, HIGH-3 permission-aware `readOK`/`writeOK`). -/
+structure Admissible (vvar : VA) (L : Launcher) (W : WinSpec) (tid : Nat)
+    (k : OSWitness.Linux.LinuxK) (u : UserSide) : Prop where
+  sealed : SealedK L tid k
+  exec : ∀ va, W.Rx u va → OSWitness.Linux.space.execAllowed k va
+  readOK : ∀ va, W.Rd u va ∨ W.Rx u va ∨ W.Rw u va →
+    ∃ r, k.regions va = some r ∧ r.perms.read = true
+  writeOK : ∀ va, W.Rw u va → ∃ r, k.regions va = some r ∧ r.perms.write = true
+  inF : ∀ va, W.Rd u va ∨ W.Rx u va ∨ W.Rw u va → W.F u va
+  low : ∀ va, W.F u va → va.getLsbD 55 = false
+  noVvar : ∀ va, W.F u va → ¬ InBuffers [⟨vvar, OSWitness.Linux.vvarLen⟩] va
+  noRseq : ∀ a, k.rseqReg tid = some a → ∀ va, W.F u va →
+    ¬ InBuffers (OSWitness.Linux.linuxRseq a.1).kernelFields va
+  noStack : ∀ va, W.F u va → ¬ k.stackReserve va
+  noLazy : ∀ va, W.F u va → ¬ k.lazyFree va
+
+/-- An own step from `(k, s)` to `(k', s')` takes no synchronous exception entry after its env
+chain (Doug D2: interrupts are allowed, calls and faults are not). -/
+def NoSyncStep (O : OSContract) (real : Type) [SailReal real] (D : DeploymentConstraints O)
+    (tid : O.Tid) (k : O.K) (s : State) : Prop :=
+  ∀ kp p t, EnvChain O D tid k s kp p → EntryStep real p t → (entryOf p t).kind ≠ .sync
+
+/-- No own step in `[i0, i)` of the view takes a synchronous entry. -/
+def NoCallSince (O : OSContract) (real : Type) [SailReal real] (D : DeploymentConstraints O)
+    (tid : O.Tid) (x : RealRun) (main : Nat) (ys : List State) (ks : List O.K) (i0 i : Nat) :
+    Prop :=
+  ∀ j s k, i0 ≤ j → j < i → prevState x main ys j = some s → ks[j]? = some k →
+    NoSyncStep O real D tid k s
+
+/-- The window body of `W` entered at view index `i0` (state `s0`): `TrustVBody`'s three clauses,
+with `CardEntryS ∧ ResidentX` replaced by `SysCfgR` (unconditional) and `SysCfgM ∧ RangeOK`
+(gated by `NoCallSince`, Doug D2), and `F := W.F u0`. -/
+def WindowBody (vvar vdso : VA)
+    (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
+    (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
+    (tidOf : Nat → Nat) (main : Nat) (W : WinSpec) (x : RealRun) (ys : List State)
+    (ks : List OSWitness.Linux.LinuxK) (i0 : Nat) (s0 : State) : Prop :=
+  let O := OSWitness.Linux.linuxOS vvar vdso fa
+  let u0 := userSide s0
+  (∀ k, ks[i0]? = some k → LinuxQuiet (tidOf main) (W.F u0) k u0 ∧
+    RseqCsIsolated (tidOf main) k) ∧
+  (∀ i s, InWindow x main ys i0 (W.ret u0) i → prevState x main ys i = some s →
+    s.regs.PSTATE.EL = 0#2 → SysCfgR s ∧
+      (NoCallSince O real D (tidOf main) x main ys ks i0 i →
+        SysCfgM s ∧ RangeOK (W.Rd u0) (W.Rx u0) (W.Rw u0) s)) ∧
+  (∀ i s s' k k', i0 ≤ i → InWindow x main ys i0 (W.ret u0) (i + 1) →
+    prevState x main ys i = some s → ys[i]? = some s' → ks[i]? = some k → ks[i + 1]? = some k' →
+    OwnStepW O
+      (fun k s kp p => p.regs.PSTATE.EL = 0#2 → SysCfgR p ∧
+        (NoCallSince O real D (tidOf main) x main ys ks i0 (i + 1) →
+          SysCfgM p ∧ RangeOK (W.Rd u0) (W.Rx u0) (W.Rw u0) p) ∧
+        ViewKept O (W.F u0) k (userSide s) kp (userSide p))
+      real D (tidOf main) k s k' s')
+
+/-- **The deployment contract** (D2087 draft 4, D2102/D2103): every execution has ONE v1
+sequential view on which the launch pin `Pin` holds and every admissible window has its body.
+`Pin` is the image binding at launch (`ImagePinAll`, every PT_LOAD of the launched image;
+program-independent, stated by the claims' instantiation). -/
+def Contract (vvar vdso : VA)
+    (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
+    (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
+    (tidOf : Nat → Nat) (main : Nat) (L : Launcher)
+    (Pin : RealRun → OSWitness.Linux.LinuxK → List State → Prop) : Prop :=
+  ∀ x, D.Executes x → ∃ (k0 : OSWitness.Linux.LinuxK) (ys : List State)
+      (ks : List OSWitness.Linux.LinuxK),
+    Card.LessThanBit.SeqViewV1Data (OSWitness.Linux.linuxOS vvar vdso fa) real D tidOf main x k0 ys
+      ks ∧
+    Pin x k0 ys ∧
+    ∀ (W : WinSpec) (i0 : Nat) (s0 : State) (k : OSWitness.Linux.LinuxK),
+      prevState x main ys i0 = some s0 → s0.regs.PSTATE.EL = 0#2 → ks[i0]? = some k →
+      W.entry (userSide s0) → Admissible vvar L W (tidOf main) k (userSide s0) →
+      WindowBody vvar vdso fa real D tidOf main W x ys ks i0 s0
+
+end CertiFFI.Generic.Deploy
