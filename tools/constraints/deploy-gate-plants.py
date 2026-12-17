@@ -94,12 +94,14 @@ def plant(name, expect, pre="PASS", ex="PASS", during="", cmd_rc=0, profile="p",
         shutil.rmtree(d)
 
 
-def lc_section():
+def lc_section(prod=False):
+    """The launchcfg section; prod=True also takes rc-run.sh's literal 'LC_PLANT=' line before it."""
     s = open(RCRUN).read()
-    return s[s.index("# BEGIN launchcfg"):s.index("# END launchcfg")]
+    a = s.index("# BEGIN launchcfg")
+    return s[s.rindex("\nLC_PLANT=", 0, a) + 1 if prod else a:s.index("# END launchcfg")]
 
 
-def lc_plant(name, expect, extra, want_rc):
+def lc_plant(name, expect, extra, want_rc, env_plant=None):
     """rc-run.sh's own launchcfg section (D2311 L3), run as a bash '&' job exactly as written, with a stand-in
     signer (/usr/bin/yes: dynamic, so --interp-ok, writing to /dev/null): PASS needs rc 0, the record line for
     $PID, $PID's exe = the stand-in (launchcfg exec'd in the SAME pid) and SigIgn 0 in that pid although bash's
@@ -112,15 +114,19 @@ def lc_plant(name, expect, extra, want_rc):
         sc = os.path.join(d, "lc.sh")
         open(sc, "w").write(
             f'#!/bin/bash\nset -u\nLC="{os.path.join(HERE, "LAUNCHCFG", "launchcfg.py")}"\nSIGNER=/usr/bin/yes\n'
-            f'D="{d}"\nRTA_GATE_RECORD="{rec}"\nLC_PLANT="--interp-ok {extra}"\n' + lc_section() +
+            f'D="{d}"\nRTA_GATE_RECORD="{rec}"\n' +
+            (f'LC_PLANT="--interp-ok {extra}"\n' + lc_section() if env_plant is None else lc_section(prod=True)) +
             'echo "EXE $(readlink /proc/$PID/exe) $(grep ^SigIgn: /proc/$PID/status | tr -d "\\t")"\n'
             'kill -9 $PID; wait $PID 2>/dev/null; exit 0\n')
-        r = subprocess.run(["bash", sc], capture_output=True, text=True, timeout=60, env={"PATH": "/usr/bin:/bin"})
+        env = {"PATH": "/usr/bin:/bin", **({"LC_PLANT": env_plant} if env_plant is not None else {})}
+        r = subprocess.run(["bash", sc], capture_output=True, text=True, timeout=60, env=env)
         lc = open(os.path.join(rec, "launchcfg.txt")).read() if os.path.exists(os.path.join(rec, "launchcfg.txt")) else ""
         pid = ([l.split()[2] for l in r.stdout.splitlines() if l.startswith("signer PID ")] or ["?"])[0]
         ok = (r.returncode == 0 and f"LAUNCHCFG PASS pid {pid} " in lc
               and f"EXE /usr/bin/yes SigIgn:0000000000000000" in r.stdout)
         good = r.returncode == want_rc and (ok or expect == "FAIL" and "LAUNCHCFG PASS" not in lc)
+        if env_plant is not None:   # the env's --interp-ok must have had no effect: refused for PT_INTERP
+            good = good and "has PT_INTERP" in lc
         v = "PASS" if ok else "FAIL"
         print(f"PLANT {name} {expect} {0 if ok else 1} VERDICT {v if good else 'WRONG'}")
         if os.environ.get("PLANT_VERBOSE") or not good:
@@ -161,3 +167,4 @@ plant("rcrun-stale-record-old-nonce-still-gated", "FAIL", ex="FAIL", via_rcrun=T
 # D2311 L3 (runtime-arch 18:40Z): rc-run.sh's launchcfg section, as written
 lc_plant("rcrun-launchcfg-signer-pid-clean", "PASS", "", 0)
 lc_plant("rcrun-launchcfg-refused-fails-run", "FAIL", "--skip ign", 6)
+lc_plant("rcrun-launchcfg-env-LC_PLANT-ignored", "FAIL", "", 6, env_plant="--interp-ok")

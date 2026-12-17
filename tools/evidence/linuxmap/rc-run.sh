@@ -36,6 +36,7 @@ try:
     while True: n += os.write(7, b"\0"*4096)
 except BlockingIOError: pass
 print("pipe pre-filled with", n, "bytes")'
+LC_PLANT=    # never from the environment (runtime-arch MED-1): only plants set it, in their extracted copy
 # BEGIN launchcfg (deploy-gate-plants.py runs this section as written). D2311 L3: a bash '&' job inherits SigIgn 0x6
 # (SIGINT/SIGQUIT), so 'env -i' alone contradicted v1LaunchCfg.inheritedIgnored = 0; launchcfg sets v1LaunchCfg, reads it
 # back, writes its record line into the run record and execs in the SAME pid ($! is the signer); refused -> rc 6, no exec.
