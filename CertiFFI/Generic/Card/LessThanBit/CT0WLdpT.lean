@@ -1,8 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Generic.Card.LessThanBit.CT0WAluX
-public import IsaWitness.Release.Export.CT0LdpWord
-public import IsaWitness.Release.Export.CT0LdpWordNs
+public import IsaWitness.Release.Export.CT0LdpCard
 
 /-! # `LessThanBit.CT0WLdpT`: the card's four `LDP` words (D2122 LDP template)
 
@@ -10,19 +9,18 @@ Words 0, 1, 12 and 15 of `lessThanBit` are 64-bit signed-offset `LDP` loads of l
 `ldp x8, x11, [x1, #8]`, `ldp x9, x10, [x0, #8]`, `ldp x13, x14, [x0, #24]` and
 `ldp x12, x9, [x1, #24]` (VAs `pb + 8`, `pa + 8`, `pa + 24`, `pb + 24`).
 
-Card-level assembly only (no model reasoning): `o9bL_ldp` instantiates the IsaWitness rule
-`ldpWord_spairNs` (`Release.Export.CT0LdpWordNs`; `SPESampleSubclass` stays secret) at the
-word's start label `ltbSL k x`, whose `I` part is `ltbIX k` (the ALU words' `I`) plus `LdpX x` =
-`LdpReadFacts`, the per-state facts the paired read needs (`LdpScope` of the pair's VA,
-`DataMemoryBacked`, `ReadDescDisjoint`, `FEAT_LSE2`, the VA below `2^55`, the 16 bytes readable
-over Normal leaves). `hcall` is `ldpReadFacts_hcall`. The closure record `LdpStepInv` of
-`ltbIL k x` and its two `X` frames are premises here; `CT0WLdpClose` supplies them.
-`o9bL_0`, `o9bL_1`, `o9bL_12`, `o9bL_15` are the four instances.
+Card-level assembly only (no model reasoning), over the card interface
+`Release.Export.CT0LdpCard` (G2 (B): real declarations). `o9bL_ldp` instantiates
+`CT0LdpCard.ldpWord_card` (E2 with `SPESampleSubclass` secret) at the word's start label
+`ltbSL k x`, whose `I` part is `ltbIX k` (the ALU words' `I`) plus `LdpX x` = `LdpReadFacts`, the
+per-state facts the paired read needs. The closure facts `LdpCoreInv` of `ltbIX k` and its two `X`
+frames are premises here; `CT0WLdpClose` supplies them. `o9bL_0`, `o9bL_1`, `o9bL_12`, `o9bL_15`
+are the four instances.
 -/
 
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.TwoRun IsaWitness.Forms
-open IsaWitness.Release.TwoRun.LdpWord IsaWitness.Release.TwoRun.LdpReadOk
+open IsaWitness.Release.Export.CT0LdpCard
 namespace CertiFFI.Generic.Card.LessThanBit.CT0WLdpT
 open CertiFFI.Generic.Card.LessThanBit.CT0WAluX
 set_option autoImplicit false
@@ -38,19 +36,19 @@ def x12w : Impl.Forms.LoadStore.LdpOffset.Fields := ⟨1#1, 3#7, 14#5, 0#5, 13#5
 /-- Word 15: `LDP x12, x9, [x1, #24]` (`0xa941a42c`). -/
 def x15w : Impl.Forms.LoadStore.LdpOffset.Fields := ⟨1#1, 3#7, 9#5, 1#5, 12#5⟩
 
-theorem words_0 : words 0 = Impl.Forms.LoadStore.LdpOffset.data.encode x0w := by decide
-theorem words_1 : words 1 = Impl.Forms.LoadStore.LdpOffset.data.encode x1w := by decide
-theorem words_12 : words 12 = Impl.Forms.LoadStore.LdpOffset.data.encode x12w := by decide
-theorem words_15 : words 15 = Impl.Forms.LoadStore.LdpOffset.data.encode x15w := by decide
+theorem words_0 : LdpEnc (words 0) x0w := by decide
+theorem words_1 : LdpEnc (words 1) x1w := by decide
+theorem words_12 : LdpEnc (words 12) x12w := by decide
+theorem words_15 : LdpEnc (words 15) x15w := by decide
 
 /-! ## Labels -/
 
 variable (base pa pb : BitVec 64) (sec : Nat → Prop) (r0 : Regs)
 
 /-- The per-state facts an `LDP` word's paired read needs, at the word's own start state
-(`LdpReadFacts`, `Release.Export.CT0LdpWordNs`). -/
+(`CT0LdpCard.LdpReadFacts`). -/
 abbrev LdpX (x : Impl.Forms.LoadStore.LdpOffset.Fields) (s : State) : Prop :=
-  IsaWitness.Release.TwoRun.LdpReadFacts.LdpReadFacts (fun p => ¬ sec p) x s
+  IsaWitness.Release.Export.CT0LdpCard.LdpReadFacts (fun p => ¬ sec p) x s
 
 /-- The `I` part of an `LDP` word's start label. -/
 def ltbIL (k : Nat) (x : Impl.Forms.LoadStore.LdpOffset.Fields) (s : State) : Prop :=
@@ -78,10 +76,9 @@ def HSub2 (k : Nat) (r1 r2 : BitVec 5) : Prop :=
     (IsaWitness.Forms.Impl.LdstKit.xFp r1).all (fun w => !w.overlaps l) = true) ∧
     (IsaWitness.Forms.Impl.LdstKit.xFp r2).all (fun w => !w.overlaps l) = true
 
-theorem cyc_mem (k : Nat) {l : Loc} (hl : l ∈ IsaWitness.Release.TwoRun.cyclePubE)
+theorem cyc_mem (k : Nat) {l : Loc} (hl : l ∈ IsaWitness.Release.TwoRun.cyclePubP)
     (hn : ∀ i, l ≠ .gpr i) : l ∈ ltbPub k :=
-  List.mem_filter.mpr ⟨List.mem_append_left _ (IsaWitness.Release.TwoRun.cyclePub_sub_P _ hl),
-    ltbKeep_of_ne hn⟩
+  List.mem_filter.mpr ⟨List.mem_append_left _ hl, ltbKeep_of_ne hn⟩
 
 theorem igp_mem (k : Nat) : Loc.bBool .InGuardedPage ∈ ltbPub k :=
   List.mem_filter.mpr ⟨List.mem_append_right _ (List.mem_singleton_self _), by simp [ltbKeep]⟩
@@ -117,26 +114,14 @@ theorem hsub_12 : HSub2 12 13#5 14#5 :=
 theorem hsub_15 : HSub2 15 12#5 9#5 :=
   hsub2_of 15 12#5 9#5 (by decide) (by decide) (by decide) (by decide)
 
-/-- The system-register reads but `SPESampleSubclass` are public at every step. -/
-theorem sys_mem (k : Nat) : ∀ l ∈ IsaWitness.Forms.TwoRun.sysReadsNs, l ∈ ltbPub k := by
-  intro l hl
-  exact cyc_mem k (by revert l hl; decide) (by revert l hl; decide)
-
-theorem ctl_cyc : ∀ l ∈ ArchFacts.translationControlLocs, l ∈ IsaWitness.Release.TwoRun.cyclePubE :=
-  fun l hl => IsaWitness.Release.TwoRun.cyclePub_sub_E l (by
-    unfold IsaWitness.Release.TwoRun.cyclePub
-    exact List.mem_append_right _ hl)
-
-theorem ctl_ng : ∀ i : Fin 31, Loc.gpr i ∉ ArchFacts.translationControlLocs := by decide
-
-/-- The translation controls are public at every step. -/
-theorem ctl_mem (k : Nat) : ∀ l ∈ ArchFacts.translationControlLocs, l ∈ ltbPub k :=
-  fun l hl => cyc_mem k (ctl_cyc l hl) (fun i h => ctl_ng i (h ▸ hl))
-
 /-! ## The template -/
 
 variable {base pa pb sec r0}
-variable [IsaWitness.ModelIface.ModelFacts.ForArch]
+variable [IsaWitness.ModelIface.Step.S3Straddle.Facts]
+  [IsaWitness.ModelIface.ModelFacts.ForArch]
+  [IsaWitness.ModelIface.Arch.S3Straddle.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts]
   [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
   [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts]
   [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts]
@@ -153,44 +138,30 @@ variable [IsaWitness.ModelIface.ModelFacts.ForArch]
   [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
   [IsaWitness.ModelIface.ModelFacts.Kit.LoadStore.BigEndian.Facts]
   [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StoreUnaligned.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts]
   [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
 variable {real : Type} [SailReal real]
 
-/-- **The `LDP` template**: `O9bWordL k x` from the word's encoding, its static field and
-public-set facts, the closure record of `ltbIL k x` and its two `X` frames. -/
+/-- **The `LDP` template**: `O9bWordL k x` from the word's encoding facts, the public-set facts,
+the closure facts of `ltbIX k` and its two `X` frames. -/
 theorem o9bL_ldp (k : Nat) (x : Impl.Forms.LoadStore.LdpOffset.Fields)
-    (hw : words k = Impl.Forms.LoadStore.LdpOffset.data.encode x)
-    (hsub : HSub2 k x.Rt x.Rt2)
-    (hsys : ∀ l ∈ IsaWitness.Forms.TwoRun.sysReadsNs, l ∈ ltbPub k)
-    (hctl : ∀ l ∈ ArchFacts.translationControlLocs, l ∈ ltbPub k)
-    (hsf : x.sf = 1#1) (hne : Impl.Forms.LoadStore.LdpOffset.ovLDP x = false)
-    (hRn31 : x.Rn.toNat ≠ 31) (hRn : ∀ hn : x.Rn.toNat < 31, Loc.gpr ⟨x.Rn.toNat, hn⟩ ∈ ltbPub k)
-    (htc : Impl.Forms.LoadStore.LdpOffset.tc x = true)
-    (Inv : LdpStepInv (fun p => ¬ sec p) r0 (ltbIL base pa pb sec r0 k x))
-    (hY1 : ∀ v s, ltbIL base pa pb sec r0 k x s →
-      ltbIL base pa pb sec r0 k x { s with regs := Impl.Forms.AddSubShift.writeX64 x.Rt v s.regs })
-    (hY2 : ∀ v s, ltbIL base pa pb sec r0 k x s →
-      ltbIL base pa pb sec r0 k x
+    (hw : LdpEnc (words k) x) (hsub : HSub2 k x.Rt x.Rt2)
+    (hRn : ∀ hn : x.Rn.toNat < 31, Loc.gpr ⟨x.Rn.toNat, hn⟩ ∈ ltbPub k)
+    (hJ : LdpCoreInv r0 (ltbIX base pa pb sec r0 k))
+    (hY1 : ∀ v s, ltbIX base pa pb sec r0 k s →
+      ltbIX base pa pb sec r0 k { s with regs := Impl.Forms.AddSubShift.writeX64 x.Rt v s.regs })
+    (hY2 : ∀ v s, ltbIX base pa pb sec r0 k s →
+      ltbIX base pa pb sec r0 k
         { s with regs := Impl.Forms.AddSubShift.writeX64 x.Rt2 v s.regs }) :
     O9bWordL base pa pb sec r0 real k x := by
-  letI : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
-  have her : IsaWitness.Std.Leak.eraseValue = IsaWitness.Std.Grades.gradeEraseValue :=
-    funext IsaWitness.Release.TwoRun.eraseValue_eq_gradeEraseValue
-  have hrule := IsaWitness.Release.TwoRun.LdpWordNs.ldpWord_spairNs (real := real)
+  have hrule := ldpWord_card (real := real) (pubMem := fun p => ¬ sec p)
     (R := fun s => s.regs._PC = base + BitVec.ofNat 64 (4 * k) ∧ Register.SEE.get s.regs = -1)
-    (feat_mem k) (pc_mem k) hsys hctl (fun _ hl hn => cyc_mem k hl hn) (igp_mem k) Inv x hsf hne
-    hRn31 hRn hY1 hY2
-    (fun s h => by
-      have := h.2.1.2.2
-      rw [htc]; exact this)
-    (fun s h hr => ready_of (by decide) rfl h.1 hr)
-    (fun s h _ => IsaWitness.Release.TwoRun.btiFault_of_btype (btype_of h.1) _ rfl)
-    (fun s h _ => h.2.2.2.2.1)
-    (fun s h _ => IsaWitness.Release.TwoRun.LdpReadFacts.ldpReadFacts_hcall h.2)
+    (words k) x hw (feat_mem k) (pc_mem k) (fun _ hl hn => cyc_mem k hl hn) (igp_mem k) hRn hJ
+    hY1 hY2 (fun s h hr => ready_of (by decide) rfl h hr) (fun s h => btype_of h)
   unfold O9bWordL
-  rw [hw, her]
-  refine SPairM.mono (SLab.Le.refl _) (SLab.Le.refl _) ?_ (fun _ _ h => h) hrule
+  refine IsaWitness.Release.Export.CT0AluCard.spairM_mono
+    (IsaWitness.Release.Export.CT0AluCard.slab_le_refl _)
+    (IsaWitness.Release.Export.CT0AluCard.slab_le_refl _) ?_
+    (fun _ _ h => h) hrule
   intro s s' h
   refine ⟨⟨fun l hl => h.1.regs l ?_, h.1.choice, h.1.occ, h.1.mem, trivial, trivial⟩,
     h.2.1.1.1.1, h.2.2.1.1.1⟩
@@ -200,33 +171,29 @@ theorem o9bL_ldp (k : Nat) (x : Impl.Forms.LoadStore.LdpOffset.Fields)
 /-! ## The four words -/
 
 /-- The template at word `k` with every static premise discharged: what is left is the closure
-record of `ltbIL k x` and its two `X` frames. -/
+facts of `ltbIX k` and its two `X` frames. -/
 abbrev O9bLFrom (k : Nat) (x : Impl.Forms.LoadStore.LdpOffset.Fields) : Prop :=
-  LdpStepInv (fun p => ¬ sec p) r0 (ltbIL base pa pb sec r0 k x) →
-  (∀ v s, ltbIL base pa pb sec r0 k x s →
-    ltbIL base pa pb sec r0 k x { s with regs := Impl.Forms.AddSubShift.writeX64 x.Rt v s.regs }) →
-  (∀ v s, ltbIL base pa pb sec r0 k x s →
-    ltbIL base pa pb sec r0 k x { s with regs := Impl.Forms.AddSubShift.writeX64 x.Rt2 v s.regs }) →
+  LdpCoreInv r0 (ltbIX base pa pb sec r0 k) →
+  (∀ v s, ltbIX base pa pb sec r0 k s →
+    ltbIX base pa pb sec r0 k { s with regs := Impl.Forms.AddSubShift.writeX64 x.Rt v s.regs }) →
+  (∀ v s, ltbIX base pa pb sec r0 k s →
+    ltbIX base pa pb sec r0 k { s with regs := Impl.Forms.AddSubShift.writeX64 x.Rt2 v s.regs }) →
   O9bWordL base pa pb sec r0 real k x
 
 theorem o9bL_0 : O9bLFrom (base := base) (pa := pa) (pb := pb) (sec := sec) (r0 := r0)
     (real := real) 0 x0w :=
-  o9bL_ldp 0 x0w words_0 hsub_0 (sys_mem 0) (ctl_mem 0) (by decide) (by decide) (by decide)
-    (by decide) rfl
+  o9bL_ldp 0 x0w words_0 hsub_0 (by decide)
 
 theorem o9bL_1 : O9bLFrom (base := base) (pa := pa) (pb := pb) (sec := sec) (r0 := r0)
     (real := real) 1 x1w :=
-  o9bL_ldp 1 x1w words_1 hsub_1 (sys_mem 1) (ctl_mem 1) (by decide) (by decide) (by decide)
-    (by decide) rfl
+  o9bL_ldp 1 x1w words_1 hsub_1 (by decide)
 
 theorem o9bL_12 : O9bLFrom (base := base) (pa := pa) (pb := pb) (sec := sec) (r0 := r0)
     (real := real) 12 x12w :=
-  o9bL_ldp 12 x12w words_12 hsub_12 (sys_mem 12) (ctl_mem 12) (by decide) (by decide) (by decide)
-    (by decide) rfl
+  o9bL_ldp 12 x12w words_12 hsub_12 (by decide)
 
 theorem o9bL_15 : O9bLFrom (base := base) (pa := pa) (pb := pb) (sec := sec) (r0 := r0)
     (real := real) 15 x15w :=
-  o9bL_ldp 15 x15w words_15 hsub_15 (sys_mem 15) (ctl_mem 15) (by decide) (by decide) (by decide)
-    (by decide) rfl
+  o9bL_ldp 15 x15w words_15 hsub_15 (by decide)
 
 end CertiFFI.Generic.Card.LessThanBit.CT0WLdpT

@@ -14,6 +14,7 @@ Proof: `CT0Run.ct0C_nonvacuous` gives `SLow (ltbLab 0)` on the pair and `CardEnt
 states, which is `SLow (ltbM 0)` (`ltbM 0`'s state invariant is `LtbScope 0 ∧ CardEntryC`).
 `CT0WLdpWitness.ltbSL_of_entry` (through `o3c`) and `ldp_rows_stK` (`ReadyCfg`, `LdpReadFacts`)
 then give `SLow (ltbSL 0 x0w) (seeReset (stK true)) (seeReset (stK false))`. `seeReset_stK`
+(cited through the `CT0WitnessFacts` bundle)
 (`SEE` is already `-1` at `stK`) rewrites the two state arguments, `seeReset (stK k)`, to `stK k`:
 the label is taken at word 0's actual step-start state.
 
@@ -83,7 +84,8 @@ theorem ct0_ldp_premises_witness (real : Type) [SailReal real] [SailReal.Laws re
   have h := CT0WLdpWitness.ltbSL_of_entry I hI (real := real) _ _ _ _ _ hM
     (CT0WLdpWitness.ldp_rows_stK true).1 (CT0WLdpWitness.ldp_rows_stK false).1
     (CT0WLdpWitness.ldp_rows_stK true).2 (CT0WLdpWitness.ldp_rows_stK false).2
-  rwa [seeReset_stK, seeReset_stK] at h
+  have e := IsaWitness.Release.Export.CT0WitnessFacts.ct0_witness_facts.2.1
+  rwa [e true, e false] at h
 end Generic
 
 section Closed
