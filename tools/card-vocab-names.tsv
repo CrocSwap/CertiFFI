@@ -16266,6 +16266,7 @@ O	OSWitness.Linux.LinuxK.dumpable
 O	OSWitness.Linux.LinuxK.fds
 O	OSWitness.Linux.LinuxK.lazyFree
 O	OSWitness.Linux.LinuxK.mk
+O	OSWitness.Linux.LinuxK.mlockedAll
 O	OSWitness.Linux.LinuxK.noConfusion
 O	OSWitness.Linux.LinuxK.noConfusionType
 O	OSWitness.Linux.LinuxK.noNewPrivs
