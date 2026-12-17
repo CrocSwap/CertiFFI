@@ -25,7 +25,7 @@ theorem trustVG_of_contract_pool : trustVG_of_contract_pool_claim := by
   intro e s hR hM hO
   cases e with
   | inl e =>
-    exact CertiFFI.Generic.Card.IsCanonical.iscSysP_of_contract _ Pool e s hR hM hO
+    exact CertiFFI.Generic.Card.IsCanonical.iscSysP_of_contract _ iscDepth Pool e s hR hM hO
   | inr e => exact CertiFFI.Generic.Card.ContractRepack.cardEntryS_of_contract _ _ _ s hR hM hO
 
 end CertiFFI.Programs.Signer.Runtime
