@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Generic.Card.LessThanBit.CT0SecKept
 public import CertiFFI.Generic.Card.LessThanBit.EntryTrust
+public import IsaWitness.Release.Export.CycleKeepsUser
+public import IsaWitness.ModelIface.Step.Export.L6DebugRegisters
 
 /-! # CT0EntryBridge (T6 condition (A)): CardEntryU ∧ CardEntryS ⇒ CardEntryC ∧ LtbScope 0
 
@@ -102,6 +104,66 @@ theorem entry_cardInv (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base pa pb ret lb :
   rw [hx0, hx1] at hX
   exact ⟨a0, a1, a2, a3, b0, b1, b2, b3, track s.regs.gpr, hx0, hx1, by rw [hx30]; exact hU.retLine,
     by rw [hx30]; exact hU.retLow, hInv, hX⟩
+
+omit hCL hS4 hP hClean hDraws in
+theorem see_back (s : State) :
+    Register.SEE.set (Register.SEE.get s.regs) (seeReset s).regs = s.regs := by
+  rcases s with ⟨r, m, tg, e, o, x⟩
+  simp only [seeReset, Register.SEE, Regs.ref_Int]
+  have h : (r.bank_Int.set .SEE (-1)).set .SEE (r.bank_Int .SEE) = r.bank_Int := by
+    funext y; by_cases hy : y = .SEE <;> simp [RegMap.set, hy]
+  rw [h]
+
+omit hCL hS4 hP hClean hDraws in
+/-- Agreement back from the cycle start to the entry state (`seeReset` writes only `SEE`). -/
+theorem agree_back [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts] {ls : List Loc}
+    (hls : ∀ l ∈ ls, (Loc.bInt .SEE).overlaps l = false) (s : State) :
+    Agree ls (seeReset s).regs s.regs := by
+  have h : Agree ls (seeReset s).regs
+      (Register.SEE.set (Register.SEE.get s.regs) (seeReset s).regs) := fun l hl =>
+    IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_of_restore
+      (IsaWitness.Release.Export.CycleKeepsUser.seeSet_restore (Register.SEE.get s.regs)
+        (seeReset s).regs) (fun x hx => by
+        rw [List.mem_singleton] at hx; subst hx; exact hls l hl) l (List.mem_singleton_self l)
+  rwa [see_back] at h
+
+omit hCL hS4 hP hClean hDraws in
+/-- The register facts of `LtbScope 0` from the card invariant's `S3HypFullG` at `seeReset s`
+(`seeReset` writes only `SEE`, which none of them reads). -/
+theorem entry_regs (base pa pb : BitVec 64) (s : State)
+    (hC : CardInv I hI (real := real) base pa pb 0 s)
+    (hK0 : KernelMaintainedCfg (seeReset s).regs) :
+    Debug.Off s ∧ Debug.UserCtx s ∧ featureAt s.regs .FEAT_NMI = false ∧
+      featureAt s.regs .FEAT_TME = false ∧ BttNotReset s.regs ∧ EdesrZero s.regs := by
+  obtain ⟨a0, a1, a2, a3, b0, b1, b2, b3, g0, -, -, -, -, hI', -⟩ := hC
+  obtain ⟨c0, acc, H, -⟩ := hI'.2
+  obtain ⟨-, hnmi, htme, -⟩ := H.intCfg
+  have hU : Debug.UserCtx s :=
+    ⟨H.ready.el0, H.ready.aarch64, H.ready.noAArch32Above, H.ready.securityEncoding,
+      H.ready.aa64el0, H.ready.census.pmuCounters⟩
+  have hNS : IsaWitness.Std.UserView.NonSecureCycle s.regs := H.nonSecure
+  have hK : KernelMaintainedCfg s.regs :=
+    IsaWitness.Release.Export.CycleKeepsUser.kmc_of_agree (agree_back (by decide +kernel) s) rfl
+      hK0 hK0.mair
+  have hOff : Debug.Off s := by
+    obtain ⟨m, ⟨⟨wv, hw, hde, tda, st⟩, hecc, edecr⟩, spe, speIdle, brbe⟩ := H.ready.cfg.debugOff
+    have ew := IsaWitness.Release.Export.CycleKeepsUser.answers_unique hw (IsaWitness.Std.Debug.edscr_answers (seeReset s))
+    have eB : Exception.edscrB (seeReset s).regs = Exception.edscrB s.regs := rfl
+    have e0 := IsaWitness.Release.Export.CycleKeepsUser.answers_unique hecc
+      (IsaWitness.Std.Debug.edeccr_answers (seeReset s))
+    have hecc' := IsaWitness.Std.Debug.edeccr_answers s
+    have e1 : BitVec.slice (Register.OSECCR_EL1.get (seeReset s).regs) 0 32 =
+      BitVec.slice (Register.OSECCR_EL1.get s.regs) 0 32 := rfl
+    rw [← e1, ← e0] at hecc'
+    refine ⟨m, ⟨⟨Exception.edscrB s.regs, IsaWitness.Std.Debug.edscr_answers s, ?_, ?_, ?_⟩,
+      hecc', edecr⟩,
+      IsaWitness.ModelIface.Step.Export.L6DebugRegisters.speOff_of_regs hU hNS hK, speIdle,
+      IsaWitness.ModelIface.Step.Export.L6DebugRegisters.brbeOff_of_regs hU hNS hK⟩
+    · rw [← eB, ← ew]; exact hde
+    · rw [← eB, ← ew]; exact tda
+    · rw [← eB, ← ew]; exact st
+  exact ⟨hOff, hU, hnmi, htme, H.hnoReset,
+    H.ready.cfg.cycleReady.edesrZero⟩
 
 end Mid
 
