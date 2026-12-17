@@ -214,6 +214,15 @@ if scenario("clean"):
                   "C-regress"):
             expect_ok("clean", d, c)
         expect_ok("clean", d, "C-time", "--build-log", log, "--build-wall", "10")
+        # Doug D2301: past the real exemptions' date (--today only moves the clock forward) every gate stays
+        # green and the exempted claims are NOT CITABLE
+        rc, out = gates(d, "C-claim", "--today", "2099-01-01")
+        nexp = out.count("INFO WARN EXPIRED claim ")
+        ok = rc == 0 and "C-claim: OK" in out and nexp == len(__import__("ast").literal_eval(
+            re.search(r"\nWITNESS_EXEMPT_IDS = (\{.*?\n\})", open(os.path.join(d, "tools", "gates.py"), encoding="utf-8").read(), re.S)[1]))
+        print(f"{'PASS' if ok else 'MISS'} clean: past the exemption dates C-claim passes, {nexp} claims NOT CITABLE")
+        if not ok:
+            FAILS.append(f"clean/C-claim --today 2099-01-01: expected OK with every exempted claim EXPIRED; got rc={rc}:\n{out}")
         # boss 12:48Z: with card-vocab.tsv agreeing, a stale V/O name list fails C-card
         append(d, "tools/card-vocab-names.tsv", "V\tPlanted.notInV\n")
         expect_fail("clean", d, "C-card", ["tools/card-vocab-names.tsv: differs from the run\x27s V/O names while tools/card-vocab.tsv agrees (+0 -1"])
@@ -588,6 +597,8 @@ end
           f"theorem q3LitBase {H} (h : ∀ x, E x → ∀ y : Nat, y = 0 → RtOk) : Shape {V} := trivial\n"
           f"theorem q3Susp {H} (h : ∀ x, E x → ∀ y : Nat, y = 18446744073709551616 → RtOk) : Shape {V} := trivial\n"
           f"theorem suspCiter : True := (fun _ => trivial) @q3Susp\n"
+          f"theorem q3Exp {H} (h : ∀ x, E x → ∀ y : Nat, y = 18446744073709551616 → RtOk) : Shape {V} := trivial\n"
+          f"theorem expCiter : True := (fun _ => trivial) @q3Exp\n"
           f"theorem q3Lit {H} (h : ∀ x, E x → ∀ y : Nat, y = 18446744073709551616 → RtOk) : Shape {V} := trivial\n"
           f"theorem q3Gone {H} (h : (∀ x, E x → ∀ y : Nat, y = y → RtOk) ∨ False) : Shape {V} := trivial\n"
           f"theorem q3DefBody {H} (h : ∀ x, E x → ∀ y : Nat, y = y → Q3Leaf y) : Shape {V} := trivial\n"
@@ -680,6 +691,7 @@ end
           + "q3LitBase\tShape\tS\tchip,agree\ttest\tPROVED\twLit0\th→\n"
           + "q3Lit\tShape\tS\tchip,agree\ttest\tPROVED\twLit64\th→\n"
           + "q3Susp\tShape\tS\tchip,agree\ttest\tSUSPENDED\twLit64\th→\n"
+          + "q3Exp\tShape\tS\tchip,agree\ttest\tPROVED\twLit64\th→\n"
           + "q3Gone\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th→\n"
           + "q3DefBody\tShape\tS\tchip,agree\ttest\tPROVED\twDefBody\th→\n"
           + "q3ShiftBase\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th.2→\n"
@@ -706,7 +718,7 @@ end
     assert gsrc.count("# end WITNESS_EXEMPT_IDS") == 1
     with open(gp, "w", encoding="utf-8") as f:
         f.write(gsrc.replace("# end WITNESS_EXEMPT_IDS",
-                             'WITNESS_EXEMPT_IDS.update({"q3Susp": (("h→", "D9000 test", "2099-12-31", HLIT),), "witRuled": (("h→", "D9000 test", "2099-12-31", HRULED),), "witRuledRoot": (("h", "D9000 test", "2099-12-31", HRULED),), "witGhost": (("h→", "D9000 test", "2099-12-31", HRULED),), "witRuledNotUnex": (("h→", "D9000 test", "2099-12-31", HRULED),), "vacRuled": (("h→", "D9000 test", "2099-12-31", HVAC),), "witRuledChg": (("h→", "D9000 test", "2099-12-31", HRULED),), "witRuledNoHash": (("h→", "D9000 test", "2099-12-31"),), "q3LitBase": (("h→", "D9000 test", "2099-12-31", HLIT),), "q3Lit": (("h→", "D9000 test", "2099-12-31", HLIT),), "q3Gone": (("h→", "D9000 test", "2099-12-31", HRULED),), "q3DefBody": (("h→", "D9000 test", "2099-12-31", HDEF),), "q3ShiftBase": (("h.2→", "D9000 test", "2099-12-31", HSHIFT),), "q3Shift": (("h.2→", "D9000 test", "2099-12-31", HSHIFT),), "q3Alpha": (("h→", "D9000 test", "2099-12-31", HRULED),), "q3Order": (("h→", "D9000 test", "2099-12-31", HRULED),), "q3RiBase": (("h→", "D9000 test", "2099-12-31", HRI1),), "q3Ri": (("h→", "D9000 test", "2099-12-31", HRI2, HRIQ3),), "q3RiBad": (("h→", "D9000 test", "2099-12-31", HRI3, HRIQ3),), "q3RiNs": (("h→", "D9000 test", "2099-12-31", HRI2, HRIGEN),), "q3PkgDef": (("h→", "D9000 test", "2099-12-31", "0000000000000000"),), "q3PkgUnreached": (("h→", "D9000 test", "2099-12-31", "0000000000000000"),), "q3PkgRepinSame": (("h→", "D9000 test", "2099-12-31", "0000000000000000"),)})\n# end WITNESS_EXEMPT_IDS'.replace("HRULED", repr(H_RULED)).replace("HVAC", repr(H_VAC)).replace("HLIT", repr(H_LIT)).replace("HDEF", repr(H_DEF)).replace("HSHIFT", repr(H_SHIFT)).replace("HRIQ3", repr(H_RI + "@CertiFFI.Programs.Q3.Facts")).replace("HRIGEN", repr(H_RI + "@CertiFFI.Generic.Q3")).replace("HRI1", repr(H_RI)).replace("HRI2", repr(H_RI2)).replace("HRI3", repr(H_RI3))))
+                             'WITNESS_EXEMPT_IDS.update({"q3Susp": (("h→", "D9000 test", "2099-12-31", HLIT),), "q3Exp": (("h→", "D9000 test", "2020-01-01", "0000000000000000"),), "witRuled": (("h→", "D9000 test", "2099-12-31", HRULED),), "witRuledRoot": (("h", "D9000 test", "2099-12-31", HRULED),), "witGhost": (("h→", "D9000 test", "2099-12-31", HRULED),), "witRuledNotUnex": (("h→", "D9000 test", "2099-12-31", HRULED),), "vacRuled": (("h→", "D9000 test", "2099-12-31", HVAC),), "witRuledChg": (("h→", "D9000 test", "2099-12-31", HRULED),), "witRuledNoHash": (("h→", "D9000 test", "2099-12-31"),), "q3LitBase": (("h→", "D9000 test", "2099-12-31", HLIT),), "q3Lit": (("h→", "D9000 test", "2099-12-31", HLIT),), "q3Gone": (("h→", "D9000 test", "2099-12-31", HRULED),), "q3DefBody": (("h→", "D9000 test", "2099-12-31", HDEF),), "q3ShiftBase": (("h.2→", "D9000 test", "2099-12-31", HSHIFT),), "q3Shift": (("h.2→", "D9000 test", "2099-12-31", HSHIFT),), "q3Alpha": (("h→", "D9000 test", "2099-12-31", HRULED),), "q3Order": (("h→", "D9000 test", "2099-12-31", HRULED),), "q3RiBase": (("h→", "D9000 test", "2099-12-31", HRI1),), "q3Ri": (("h→", "D9000 test", "2099-12-31", HRI2, HRIQ3),), "q3RiBad": (("h→", "D9000 test", "2099-12-31", HRI3, HRIQ3),), "q3RiNs": (("h→", "D9000 test", "2099-12-31", HRI2, HRIGEN),), "q3PkgDef": (("h→", "D9000 test", "2099-12-31", "0000000000000000"),), "q3PkgUnreached": (("h→", "D9000 test", "2099-12-31", "0000000000000000"),), "q3PkgRepinSame": (("h→", "D9000 test", "2099-12-31", "0000000000000000"),)})\n# end WITNESS_EXEMPT_IDS'.replace("HRULED", repr(H_RULED)).replace("HVAC", repr(H_VAC)).replace("HLIT", repr(H_LIT)).replace("HDEF", repr(H_DEF)).replace("HSHIFT", repr(H_SHIFT)).replace("HRIQ3", repr(H_RI + "@CertiFFI.Programs.Q3.Facts")).replace("HRIGEN", repr(H_RI + "@CertiFFI.Generic.Q3")).replace("HRI1", repr(H_RI)).replace("HRI2", repr(H_RI2)).replace("HRI3", repr(H_RI3))))
     write(d, "tools/card-statements.tsv", "theorem\tnote\ncard_v1Z\ttest\ncard_v1Q\ttest\nghostStmt\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
@@ -760,7 +772,6 @@ end
         f'"gDateNew": (("h→", "D9004 test re-ruling", "2099-12-30", "{H1}"),), '
         f'"gDateFirst": (("h→", "D9000 test", "2099-12-31", "{H1}"),), '
         f'"gRegExp": (("h→", "D9005 test ruling", "2099-12-31", "{H1}"),), '
-        f'"gExpired": (("h→", "D9000 test", "2020-01-01", "{H1}"),), '
         # reviewer-2 LOWs (D2266): malformed dates, a short entry, a cited ruling with no registered expiry
         f'"gBadDate": (("h→", "D9000 test", "2026-13-45", "{H1}"),), "gSoon": (("h→", "D9000 test", "soon", "{H1}"),), '
         f'"gShort": (("h→", "D9000 test"),), "gNoRul": (("h→", "Doug said so", "2099-12-31", "{H1}"),), "gRegNoExp": (("h→", "D9006 test ruling", "2099-12-31", "{H1}"),)'
@@ -775,7 +786,7 @@ end
             if f"{n}: ruled id h→: ruling id(s) {i} not in the land base's tools/rulings.tsv with {n} in scope" not in outg:
                 FAILS.append(f"claim/C-claim: the ruling guard accepted the unregistered ruling id {i} for {n}:\n{outg}")
         # Doug D2266: hard expiry dates
-        for nd in ("gExpired: ruled id h→: expired on 2020-01-01",
+        for nd in (
                    "gDateMove: ruled id h→: expiry date 2099-12-31 at the land base is now 2099-12-30 under the same ruling",
                    "gRegExp: ruled id h→: date 2099-12-31 is past ruling D9005's expiry 2099-06-30",
                    "gBadDate: ruled id h→: until '2026-13-45' is not a hard expiry date",
@@ -877,6 +888,14 @@ end
                 "INFO WARN SUSPENDED (NOT CITABLE; Doug re-rules) q3Susp: ruled id h→: clause hash " not in out or \
                 "INFO WARN SUSPENDED claim q3Susp: NOT CITABLE" not in out:
             FAILS.append(f"claim/C-claim: the SUSPENDED claim q3Susp is not reported as debt only:\n{out}")
+        # Doug D2301: an expired exemption makes its claim NOT CITABLE (citers FAIL; its stale ruled
+        # hash is debt), and nothing else about it fails
+        if "INFO WARN EXPIRED claim q3Exp: NOT CITABLE (Doug D2301): its exemption(s) h→ (until 2020-01-01)" not in out or \
+                "expCiter: cites the SUSPENDED claim q3Exp" not in out or \
+                "INFO WARN SUSPENDED (NOT CITABLE; Doug re-rules) q3Exp: ruled id h→: clause hash " not in out or \
+                any((l.startswith("  q3Exp:") or l.startswith("  BAD q3Exp")) and "INFO" not in l
+                    and "is not a named premise" not in l for l in out.splitlines()):   # the plants' h on purpose
+            FAILS.append(f"claim/C-claim: the expired claim q3Exp is not NOT CITABLE with debt only (D2301):\n{out}")
         if "suspCiter: cites the SUSPENDED claim q3Susp" not in out:
             FAILS.append(f"claim/C-claim: a theorem citing the SUSPENDED claim q3Susp was not refused:\n{out}")
         for bad_hash in ("q3LitBase", "q3ShiftBase", "q3Alpha", "q3Order", "witRuled", "vacRuled", "q3RiBase", "q3Ri"):   # burn-5: as issued

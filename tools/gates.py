@@ -430,7 +430,9 @@ def semantic(root, mods):
                     for thm, shape, pl in claims)
     witness = claim_witness(root)   # Doug D2084: each named witness against its generated type
     unex = claim_unexercised(root)
-    body += "".join(f"\n#phasec_witness {thm} {witness[thm]} \"{status[thm]}\" [{q(unex[thm])}] [{q(WITNESS_EXEMPT_GUARDS)}]"
+    expired = expired_claims(WITNESS_EXEMPT_IDS, run_date())   # Doug D2301: NOT CITABLE, as SUSPENDED
+    eff = {c: ("SUSPENDED" if c in expired and status[c] == "PROVED" else status[c]) for c in status}
+    body += "".join(f"\n#phasec_witness {thm} {witness[thm]} \"{eff[thm]}\" [{q(unex[thm])}] [{q(WITNESS_EXEMPT_GUARDS)}]"
                     f" [{q(['|'.join(e) for e in WITNESS_EXEMPT_IDS.get(thm, ())])}]\n"
                     for thm, _, _ in claims if witness[thm] != "-")
     try:   # statement theorems (burn-3 MED-1): listed, never inferred from a name
@@ -460,7 +462,7 @@ def semantic(root, mods):
     opened = [c for c, _, _ in claims if status[c] == "OPEN"]
     if opened:   # Doug D2052 (reviewer-3): an OPEN stub is not proved yet and is not citable
         body += f"\n#phasec_open [{', '.join(opened)}]\n"
-    suspended = [c for c, _, _ in claims if status[c] == "SUSPENDED"]
+    suspended = [c for c, _, _ in claims if eff[c] == "SUSPENDED"]
     if suspended:   # boss 08:45Z: NOT CITABLE until Doug re-rules
         body += f"\n#phasec_suspended [{', '.join(suspended)}]\n"
     body += "\n#phasec_all_end\n"
@@ -489,7 +491,8 @@ def semantic(root, mods):
     if err is None and any(s == "OPEN" for s in claim_status(root).values()) and \
             not any("SEM OPEN DONE" in l for l in out):
         err = "C-claim OPEN-stub check did not complete"
-    if err is None and any(s == "SUSPENDED" for s in claim_status(root).values()) and \
+    if err is None and (any(s == "SUSPENDED" for s in claim_status(root).values())
+                        or expired_claims(WITNESS_EXEMPT_IDS, run_date())) and \
             not any("SEM SUSPENDED DONE" in l for l in out):
         err = "C-claim SUSPENDED no-cite check did not complete"
     if err is None and not any("SEM PROVED DONE" in l for l in out):
@@ -778,8 +781,8 @@ def parse_date(s):
 
 
 def expiry_bad(table, today):
-    """Doug D2266: every WITNESS_EXEMPT_IDS entry's `until` is a hard expiry date; past it, C-claim fails
-    (the exemption lapses: only a new Doug ruling renews it). `today` is the UTC date of the run."""
+    """Doug D2266: every WITNESS_EXEMPT_IDS entry's `until` is a hard expiry date YYYY-MM-DD (a missing or
+    malformed one FAILs). Past it the entry lapses (Doug D2301: expired_claims, the claim NOT CITABLE)."""
     bad = []
     for t, es in sorted(table.items()):
         for e in es:
@@ -789,10 +792,26 @@ def expiry_bad(table, today):
             d = parse_date(e[2])
             if d is None:
                 bad.append(f"{t}: ruled id {e[0]}: until {e[2]!r} is not a hard expiry date YYYY-MM-DD (Doug D2266)")
-            elif today > d:
-                bad.append(f"{t}: ruled id {e[0]}: expired on {e[2]} (Doug D2266: the exemption has lapsed; "
-                           "only a new Doug ruling renews it)")
     return bad
+
+
+def run_date():
+    """The run's date: UTC today, or a later --today (a test may only move the clock forward, so it can
+    never un-expire an entry)."""
+    today = datetime.datetime.now(datetime.timezone.utc).date()
+    return max(today, parse_date(ARGS.today) or today) if getattr(ARGS, "today", None) else today
+
+
+def expired_claims(table, today):
+    """Doug D2301: {claim: [(id, until)]} for the entries past their hard date. Past it an entry stops
+    exempting: its claim is NOT CITABLE (passed to the semantic run as SUSPENDED: its citers FAIL, its
+    ruled hashes are debt), while C-claim stays green for everything else. Only a new Doug ruling renews."""
+    out = {}
+    for t, es in sorted(table.items()):
+        for e in es:
+            if len(e) >= 3 and parse_date(e[2]) is not None and today > parse_date(e[2]):
+                out.setdefault(t, []).append((e[0], e[2]))
+    return out
 
 
 def ruling_guard(root, status):
@@ -913,7 +932,10 @@ def c_claim(root, mods):
             for t, es in sorted(WITNESS_EXEMPT_IDS.items()) for e in es
             if len(e) not in (4, 5) or not re.fullmatch(r"[0-9a-f]{16}", e[3])
             or (len(e) == 5 and not re.fullmatch(r"[0-9a-f]{16}@(CertiFFI\.Programs\.\w+\.Facts|function)", e[4]))]
-    bad += expiry_bad(WITNESS_EXEMPT_IDS, datetime.datetime.now(datetime.timezone.utc).date())
+    bad += expiry_bad(WITNESS_EXEMPT_IDS, run_date())
+    bad += [f"INFO WARN EXPIRED claim {t}: NOT CITABLE (Doug D2301): its exemption(s) "
+            f"{', '.join(f'{i} (until {u})' for i, u in xs)} lapsed on {run_date()}; the unexercised clauses count as "
+            "unwitnessed; only a new Doug ruling renews" for t, xs in expired_claims(WITNESS_EXEMPT_IDS, run_date()).items()]
     bad += ruling_guard(root, {r[0]: r[5] for r in rows})
     unex = {r[0]: [x for x in r[7].split(",") if x != "-"] for r in rows}
     for t, es in sorted(WITNESS_EXEMPT_IDS.items()):   # review-ct HIGH-3: table rows are live
@@ -1082,7 +1104,7 @@ def parse_duration(s):
     return None
 
 
-ARGS = argparse.Namespace(build_log=None, build_wall=None, base=None)
+ARGS = argparse.Namespace(build_log=None, build_wall=None, base=None, today=None)
 
 
 def c_time(root, mods):
@@ -1669,8 +1691,12 @@ def main():
                     "C-claim's ruling guard compares WITNESS_EXEMPT_IDS and claim statuses against it")
     ap.add_argument("--write-vocab", action="store_true", help="relock: write tools/card-vocab.tsv and "
                     "tools/card-vocab-names.tsv from the semantic run, then exit")
+    ap.add_argument("--today", help="test only: run as of this later date YYYY-MM-DD (Doug D2301 expiry; "
+                    "never earlier than the real UTC date)")
     a = ap.parse_args()
-    ARGS.build_log, ARGS.build_wall, ARGS.base = a.build_log, a.build_wall, a.base
+    if a.today is not None and parse_date(a.today) is None:
+        ap.error("--today must be YYYY-MM-DD")
+    ARGS.build_log, ARGS.build_wall, ARGS.base, ARGS.today = a.build_log, a.build_wall, a.base, a.today
     root = os.path.abspath(a.root)
     t0 = time.perf_counter()
     mods = parse(root)
