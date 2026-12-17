@@ -1138,9 +1138,7 @@ if scenario("regen"):
     expect_fail("regen", d, "C-regen",
                 ["CertiFFI/Programs/Signer/HandP2.lean: carries a generator marker but no generator"])
     d = lcopy("regen-lock")   # a spec edit without relock: G-lock must refuse (reviewer-2 11:41Z)
-    edit(d, "tools/card-gen/golden/signer_p2_v2_spec.py", lambda x: x + "
-# planted
-")
+    edit(d, "tools/card-gen/golden/signer_p2_v2_spec.py", lambda x: x + "\n# planted\n")
     expect_fail("regen", d, "G-lock", ["tools/card-gen/golden/signer_p2_v2_spec.py: hash differs from lock.tsv"])
     d = lcopy("regen-tag")
     edit(d, "CertiFFI/Generic/Card/LessThanBit/WitnessR.lean",
