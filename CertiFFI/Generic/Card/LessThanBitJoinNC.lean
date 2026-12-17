@@ -147,9 +147,10 @@ private theorem inWindow_mono {x : RealRun} {main : Nat} {ys : List State} {i0 :
 
 include hCL hS4 hP hClean hDraws in
 /-- **J6'T-NC, the card from the non-call `TrustV` body** (contract claim 3, C3; Doug D2,
-guard (A)): `card_v1T` with `TrustVBodyNC` in place of `TrustVBody`. The card discharges the
-guard itself: inside its window every view step has a non-synchronous decomposition (its
-witnessed chain ends in a body state, whose entries are interrupts, `irq_of_bodyV`).
+guard (i') D2158): `card_v1T` with `TrustVBodyNC` in place of `TrustVBody`. The card discharges
+the guard itself: inside its window no view step has a `PredT`-good synchronous decomposition
+(EVERY env chain from a line state to a `PredT`-good endpoint ends in a body state, `hEnv`, whose
+entries are interrupts, `irq_of_bodyV`).
 (Original J6'T docstring follows.)
  For every execution of the v1 Linux deployment, the view
 `TrustV` gives (one existential; `trustV_seqView`: it is a `SeqViewV1` view) satisfies: at every
@@ -288,6 +289,9 @@ theorem card_v1TNC {vvar vdso : VA}
       exact Words.formAvoidsOkPL_sub Words.invNoLs64_sub Hav.hav_ret
   have hGs0 := hGx0 s0 kE _ _ hS0
   generalize track s0.regs.gpr = g0 at *
+  let NCP : Nat → Prop := fun n =>
+    CertiFFI.Generic.Deploy.NoCallSince (linuxOS vvar vdso fa) real D (tidOf main)
+      (CertiFFI.Generic.Deploy.PredT (linuxOS vvar vdso fa) F base g0.x0 g0.x1) x main ys ks i0 n
   have hkind : ∀ p t, BodyXV I hI Words.invNoLs64
       (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
         base g0 p → EntryStep real p t →
@@ -313,13 +317,9 @@ theorem card_v1TNC {vvar vdso : VA}
     (exit_of_body I hI Words.invNoLs64 hS4 a0 a1 a2 a3 b0 b1 b2 b3 base g0)
     (fun p t hB hE =>
       (irq_of_bodyV I hI Words.invNoLs64 hS4 a0 a1 a2 a3 b0 b1 b2 b3 base g0 p t hB hE).1)
-  have ncMono : ∀ {n} m, CertiFFI.Generic.Deploy.NoCallSince (linuxOS vvar vdso fa) real D
-      (tidOf main) x main ys ks i0 n → m ≤ n →
-      CertiFFI.Generic.Deploy.NoCallSince (linuxOS vvar vdso fa) real D (tidOf main) x main ys
-        ks i0 m :=
+  have ncMono : ∀ {n} m, NCP n → m ≤ n → NCP m :=
     fun _ h hm j s s' k k' a b => h j s s' k k' a (by omega)
-  have hline : ∀ iE, i0 ≤ iE → iE ≤ i → CertiFFI.Generic.Deploy.NoCallSince (linuxOS vvar vdso fa)
-      real D (tidOf main) x main ys ks i0 iE → ∀ s k, prevState x main ys iE = some s →
+  have hline : ∀ iE, i0 ≤ iE → iE ≤ i → NCP iE → ∀ s k, prevState x main ys iE = some s →
       ks[iE]? = some k →
       (LinuxQuiet (tidOf main) F k (userSide s) ∧
         BodyXV I hI Words.invNoLs64 (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3
@@ -367,49 +367,39 @@ theorem card_v1TNC {vvar vdso : VA}
     (fun j j1 j2 => hnb j j1 (by omega))
     (fun j j1 j2 s k hs hk hst => hns j j1 (by omega) s k hs hk
       (hst.imp (fun h => ⟨h.1, h.2.1, h.2.2.2⟩) id)) s k hsi hki
-  have hNC : ∀ n, i0 ≤ n → n ≤ i → CertiFFI.Generic.Deploy.NoCallSince (linuxOS vvar vdso fa)
-      real D (tidOf main) x main ys ks i0 n := by
-    have key : ∀ d, i0 + d ≤ i → CertiFFI.Generic.Deploy.NoCallSince (linuxOS vvar vdso fa)
-        real D (tidOf main) x main ys ks i0 (i0 + d) := by
+  have hNC : ∀ n, i0 ≤ n → n ≤ i → NCP n := by
+    have key : ∀ d, i0 + d ≤ i → NCP (i0 + d) := by
       intro d
       induction d with
       | zero =>
         intro _
+        simp only [NCP]
         unfold CertiFFI.Generic.Deploy.NoCallSince
         intro j _ _ _ _ h1 h2
         omega
       | succ d ih =>
         intro hn
         have ihn := ih (by omega)
+        simp only [NCP]
         unfold CertiFFI.Generic.Deploy.NoCallSince
-        intro j s s' k k' h1 h2 hs hy hk hk'
+        intro j s s' k k' h1 h2 hs hy hk hk' hst
         by_cases hjn : j < i0 + d
-        · exact ihn j s s' k k' h1 hjn hs hy hk hk'
+        · exact ihn j s s' k k' h1 hjn hs hy hk hk' hst
         have hj : j = i0 + d := by omega
         subst hj
-        obtain ⟨kp, p, hc, hP, harms⟩ := hOwn (i0 + d) s s' k k' h1
-          (inWindow_mono hwin (by omega) (by omega)) hs hy hk hk' ihn
+        unfold CertiFFI.Generic.Deploy.StepSyncP at hst
+        obtain ⟨kp, p, t, hc, hP, he, hsync, -⟩ := hst
         have hreg := envChain_regsJ hc
-        unfold CertiFFI.Generic.Deploy.StepNC
-        refine ⟨kp, p, hc, ?_⟩
         by_cases hsel : s.regs.PSTATE.EL = 0#2
         · rcases hline (i0 + d) h1 (by omega) ihn s k hs hk with ⟨hq, hB, hiso, -⟩ | ⟨hpc, -⟩ | hne
           · have hBp := (hEnv a0 a1 a2 a3 b0 b1 b2 b3 g0 ⟨hq, hB⟩ hc hFc
               (fun hel => ⟨(hP hel).1, (hP hel).2.1, (hP hel).2.2,
                 (quiet_envChain hc hq hiso).1⟩)).2
-            rcases harms with h | ⟨t, he, hev⟩ | ⟨t, he, hev, hst⟩ | h
-            · exact .inl h
-            · exact .inr (.inl ⟨t, he, hkind p t hBp he, hev⟩)
-            · exact .inr (.inr (.inl ⟨t, he, hkind p t hBp he, hev, hst⟩))
-            · exact .inr (.inr (.inr h))
+            exact hkind p t hBp he hsync
           · exact absurd ⟨hsel, hpc⟩ (hwin.2 (i0 + d) s h1 (by omega) hs)
           · exact absurd hsel hne
         · have hpel : p.regs.PSTATE.EL ≠ 0#2 := by rw [hreg]; exact hsel
-          rcases harms with h | ⟨t, he, hev⟩ | ⟨t, he, hev, hst⟩ | h
-          · exact absurd h.2.1 hpel
-          · exact absurd he.2.1 hpel
-          · exact absurd he.2.1 hpel
-          · exact .inr (.inr (.inr h))
+          exact absurd he.2.1 hpel
     intro n hn0 hn
     obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hn0
     exact key d hn

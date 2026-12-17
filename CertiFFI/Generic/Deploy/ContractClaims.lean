@@ -11,7 +11,8 @@ Phase C1 (claim first, boss / reviewer-2): the generic contract claims as OPEN s
 card, the signer composition, `contract_nonvacuous`) follow in C1b.
 
 * `TrustVBodyNC` / `TrustVLNC`: Doug D2 (contract scope only): `TrustVBody`'s clauses (2) and (3)
-  guarded by "no synchronous entry since the window opened" (`NoCallSince`). The cited `TrustV` /
+  guarded by "no `PredT`-good synchronous decomposition since the window opened" (`NoCallSince`,
+  D2158 form (i'); `syncKind_determined` is dropped: it is false). The cited `TrustV` /
   `TrustVL` are unchanged; `trustVLNC_of_trustVL_claim` is the sanity link (weaker hypothesis).
 * `trustVLNC_of_contract_claim`: `Contract` ∧ program facts → `TrustVLNC` (claim 2).
 * `rangeOK_of_regionExact_claim` (reviewer-2 ASK-1): the reduction that earns C's generality: on a
@@ -25,7 +26,15 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open CertiFFI.Generic.Card.LessThanBit
 
-/-- `TrustVBody` with clauses (2) and (3) guarded by `NoCallSince` (Doug D2, contract scope). -/
+/-- `TrustVBody`'s un-gated env predicate at the card objects `pa`/`pb` (D2158: the guard's
+`Pred` on the trust side). -/
+def PredT (O : OSContract) (F : VA → Prop) (base pa pb : BitVec 64) (k : O.K) (s : State)
+    (kp : O.K) (p : State) : Prop :=
+  p.regs.PSTATE.EL = 0#2 → CardEntryS base pa pb p ∧ ResidentX base pa pb p ∧
+    ViewKept O F k (userSide s) kp (userSide p)
+
+/-- `TrustVBody` with clauses (2) and (3) guarded by `NoCallSince (PredT …)` (Doug D2 / D2158,
+contract scope). -/
 def TrustVBodyNC (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
@@ -40,11 +49,13 @@ def TrustVBodyNC (vvar vdso : VA)
     (∀ k, ks[i0]? = some k → LinuxQuiet (tidOf main) F k (userSide s0) ∧
       RseqCsIsolated (tidOf main) k) ∧
     (∀ i s, InWindow x main ys i0 ret i → prevState x main ys i = some s →
-      s.regs.PSTATE.EL = 0#2 → NoCallSince O real D (tidOf main) x main ys ks i0 i →
+      s.regs.PSTATE.EL = 0#2 →
+      NoCallSince O real D (tidOf main) (PredT O F base pa pb) x main ys ks i0 i →
       CardEntryS base pa pb s ∧ ResidentX base pa pb s) ∧
     (∀ i s s' k k', i0 ≤ i → InWindow x main ys i0 ret (i + 1) →
       prevState x main ys i = some s → ys[i]? = some s' → ks[i]? = some k →
-      ks[i + 1]? = some k' → NoCallSince O real D (tidOf main) x main ys ks i0 i →
+      ks[i + 1]? = some k' →
+      NoCallSince O real D (tidOf main) (PredT O F base pa pb) x main ys ks i0 i →
       OwnStepW O
         (fun k s kp p => p.regs.PSTATE.EL = 0#2 →
           CardEntryS base pa pb p ∧ ResidentX base pa pb p ∧
@@ -74,18 +85,6 @@ def trustVLNC_of_trustVL_claim : Prop :=
     (AtLaunch : OSWitness.Linux.LinuxK → State → Prop),
     TrustVL vvar vdso fa real D tidOf main F base lb img sealOff entryPC AtLaunch →
       TrustVLNC vvar vdso fa real D tidOf main F base lb img sealOff entryPC AtLaunch
-
-/-- **OPEN (reviewer-2 05:00Z condition on guard (A); OSW-level, proved before `Contract` is
-cited).** At the v1 Linux contract, a step with a synchronous decomposition (a call or a fault)
-has no non-synchronous one: the entry kind is fixed by the real step, not chosen by the witness.
-So `NoCallSince` (∃ a non-synchronous decomposition of each step) means no step was a call. -/
-def syncKind_determined_claim : Prop :=
-  ∀ (vvar vdso : VA) (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
-    (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
-    (tid : Nat) (k : OSWitness.Linux.LinuxK) (s : State) (k' : OSWitness.Linux.LinuxK)
-    (s' : State),
-    StepSync (OSWitness.Linux.linuxOS vvar vdso fa) real D tid k s k' s' →
-      ¬ StepNC (OSWitness.Linux.linuxOS vvar vdso fa) real D tid k s k' s'
 
 /-! ## Program facts at a load base -/
 
