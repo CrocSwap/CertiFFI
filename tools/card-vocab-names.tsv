@@ -18142,6 +18142,7 @@ O	OSWitness.Contract.SignalSpec.noConfusionType
 O	OSWitness.Contract.SignalSpec.pending
 O	OSWitness.Contract.SignalSpec.rec
 O	OSWitness.Contract.SignalSpec.recOn
+O	OSWitness.Contract.SignalSpec.restart
 O	OSWitness.Contract.SignalSpec.sigreturn
 O	OSWitness.Contract.SysRegId
 O	OSWitness.Contract.SysRegId._sizeOf_inst
@@ -18422,6 +18423,8 @@ O	OSWitness.Linux.LinuxK.waiting
 O	OSWitness.Linux.LinuxK.written
 O	OSWitness.Linux.LinuxMemBacked
 O	OSWitness.Linux.RseqCsOnlyZero
+O	OSWitness.Linux.RseqRedirect
+O	OSWitness.Linux.RseqWritable
 O	OSWitness.Linux.SigState
 O	OSWitness.Linux.SigState._sizeOf_inst
 O	OSWitness.Linux.SigState.action
@@ -18436,6 +18439,8 @@ O	OSWitness.Linux.SigState.pending
 O	OSWitness.Linux.SigState.rec
 O	OSWitness.Linux.SigState.recOn
 O	OSWitness.Linux.SigState.sharedPending
+O	OSWitness.Linux.SilentK
+O	OSWitness.Linux.SilentSegv
 O	OSWitness.Linux.VvarByte
 O	OSWitness.Linux.auxvTypes
 O	OSWitness.Linux.dataPerms
@@ -18478,9 +18483,12 @@ O	OSWitness.Linux.provided
 O	OSWitness.Linux.provided_kernelRegions
 O	OSWitness.Linux.readLE
 O	OSWitness.Linux.readLE._f
+O	OSWitness.Linux.rseqRedirect_of_critical
+O	OSWitness.Linux.rseqWritable_linux
 O	OSWitness.Linux.sigBit
 O	OSWitness.Linux.sigDfl
 O	OSWitness.Linux.sigIgn
+O	OSWitness.Linux.silentK_of_writable
 O	OSWitness.Linux.space
 O	OSWitness.Linux.vvarBytes
 O	OSWitness.Linux.vvarLen
