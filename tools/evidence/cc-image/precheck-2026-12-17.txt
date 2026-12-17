@@ -11,6 +11,35 @@ G4 v1_seal (45 words at 0x12e554): exception-generation 3, plain 42 -> REFUSE 0x
 RESULT: REFUSE
 exit 1
 
+# word-class controls (reviewer-2 MED: FEAT_FPAC AUT* raise); objdump names in brackets
+# autiasp autibsp autia1716 autib1716 autibz | autia autib autiza | retaa retab braa blraa | ldraa ldrab
+# allowed: paciasp pacibsp bti btic nop xpaclri xpaci dsb-sy | mrs (refused w/o --allow-mrs) | msr svc
+d50323bf: aut-hint -> REFUSED
+d50323ff: aut-hint -> REFUSED
+d503219f: aut-hint -> REFUSED
+d50321df: aut-hint -> REFUSED
+d50323df: aut-hint -> REFUSED
+dac11020: aut -> REFUSED
+dac11420: aut -> REFUSED
+dac13be0: aut -> REFUSED
+d65f0bff: pac-branch -> REFUSED
+d65f0fff: pac-branch -> REFUSED
+d61f0820: pac-branch -> REFUSED
+d63f083f: pac-branch -> REFUSED
+f8200420: ldraa/ldrab -> REFUSED
+f8a00420: ldraa/ldrab -> REFUSED
+d503233f: hint -> allowed
+d503237f: hint -> allowed
+d503241f: hint -> allowed
+d503245f: hint -> allowed
+d503201f: hint -> allowed
+d50320ff: hint -> allowed
+dac143e0: plain -> allowed
+d5033f9f: barrier -> allowed
+d5384100: mrs -> MRS (refused unless --allow-mrs)
+d51b4420: msr -> REFUSED
+d4000001: exception-generation -> REFUSED
+
 # cross-check: readelf -lW / -d
 Elf file type is DYN (Position-Independent Executable file)
   DYNAMIC        0x43ac18 0x000000000045ac18 0x000000000045ac18 0x000150 0x000150 RW  0x8

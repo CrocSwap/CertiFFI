@@ -8,11 +8,14 @@ G3 (ELF shape, ProgBehaviour b2): ET_DYN with PT_DYNAMIC and no PT_INTERP (stati
 G4 (window words, evidence for non-raisers): every word of each card symbol is classified, and
    the tool refuses exception generation (SVC/HVC/SMC/BRK/HLT/DCPS), ERET/DRPS, SYS/SYSL
    (DC/IC/AT/TLBI), MSR (register and PSTATE-immediate) and MRS (unless --allow-mrs: harmless
-   once the "EL0 cycle keeps SysCfg" lemma exists, reviewer-2 MED-2). Hints and barriers are
-   allowed. G4 scans the card's OWN words: callees are G5. It is tool evidence; the Lean decode
+   once the "EL0 cycle keeps SysCfg" lemma exists, reviewer-2 MED-2), and every pointer-
+   authentication form that RAISES on failure under FEAT_FPAC (AUT* hints and data-processing,
+   RETAA/RETAB, BRA*/BLRA*, LDRAA/LDRAB). Other hints (NOP, BTI, YIELD, PAC*, XPAC*) and barriers
+   are allowed. G4 scans the card's OWN words: callees are G5. It is tool evidence; the Lean decode
    (`nonRaiser_words`) is the cross-check. It does not discharge a run-level premise.
 
   python3 -I tools/card-gen/precheck.py ELF SHA256 [--allow-mrs] SYMBOL...
+  python3 -I tools/card-gen/precheck.py --classify HEXWORD...   (controls: classify raw words)
 Prints a report and exits non-zero on any refusal.
 """
 import hashlib, os, struct, sys
@@ -50,9 +53,24 @@ def g3(d):
     return out, bad
 
 
+AUT_HINTS = {12, 14, 28, 29, 30, 31}  # AUTIA1716, AUTIB1716, AUTIAZ, AUTIASP, AUTIBZ, AUTIBSP
+
+
 def classify(w):
+    """(class, allowed). Pointer-authentication AUTHENTICATING forms RAISE on failure under
+    FEAT_FPAC (mandatory from Armv8.6; GB10 is Armv9.2), so they are refused (reviewer-2 MED):
+    AUT* hints, AUT* data-processing, RETAA/RETAB and BRA*/BLRA*, LDRAA/LDRAB. PAC* (sign) and XPAC*
+    (strip) never raise; PACIASP/PACIBSP write x30."""
     if w & 0xff000000 == 0xd4000000:
         return "exception-generation", False
+    if w & 0xfffff01f == 0xd503201f and ((w >> 5) & 0x7f) in AUT_HINTS:
+        return "aut-hint", False
+    if w & 0xffffc000 == 0xdac10000 and ((w >> 10) & 0x3f) in (4, 5, 6, 7, 12, 13, 14, 15):
+        return "aut", False
+    if w & 0xfe000000 == 0xd6000000 and (w >> 10) & 0x3e == 0x2:
+        return "pac-branch", False
+    if w & 0xff200400 == 0xf8200400:
+        return "ldraa/ldrab", False
     if w & 0xfffffc1f in (0xd69f03e0, 0xd6bf03e0):  # ERET, DRPS
         return "eret/drps", False
     if w & 0xffc00000 == 0xd5000000:  # system class
@@ -73,6 +91,11 @@ def classify(w):
 
 
 def main(argv):
+    if argv[0] == "--classify":
+        for h in argv[1:]:
+            c, ok = classify(int(h, 16))
+            print(f"{h}: {c} -> {'allowed' if ok else ('MRS (refused unless --allow-mrs)' if ok is None else 'REFUSED')}")
+        return
     allow_mrs = "--allow-mrs" in argv
     argv = [a for a in argv if a != "--allow-mrs"]
     elf, sha, syms = argv[0], argv[1], argv[2:]
@@ -102,6 +125,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 4:
+    if len(sys.argv) < 3:
         sys.exit(__doc__)
     main(sys.argv[1:])
