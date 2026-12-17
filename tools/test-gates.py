@@ -20,6 +20,9 @@ ap.add_argument("--root", default=".")
 ap.add_argument("--only")
 A = ap.parse_args()
 ROOT = os.path.realpath(A.root)
+# Doug D2171: the content hashes of the ruled plant clauses (witRuled's h→, vacRuled's h→), as C-claim prints them
+H_RULED = "11fd81ea73cb0c08"
+H_VAC = "5a052a1b74af5dbd"
 if not (os.path.isfile(os.path.join(ROOT, "tools", "gates.py")) and os.path.isfile(os.path.join(ROOT, "lakefile.toml"))):
     sys.exit(f"test-gates: {ROOT} is not a CertiFFI worktree (no tools/gates.py + lakefile.toml); refusing")
 BASE = MARK = None
@@ -560,6 +563,9 @@ end
           f"theorem lHypsFalse : ∀ (path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop) (k : Nat) (hk : k < 0) (h : ∀ m : Nat, m = m → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk), ¬ (∃ m : Nat, ∃ (_ : m = m), ∃ i : Nat, ∃ (_ : CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i), True) := fun _ _ _ _ _ hk _ _ => absurd hk (Nat.not_lt_zero _)\n"
           f"theorem witExemptBad {H} (h : ∀ x, E x → ∀ y : Nat, y < 0 → RtOk) : Shape {V} := trivial\n"
           f"theorem witRuled {H} (h : ∀ x, E x → ∀ y : Nat, y = y → RtOk) : Shape {V} := trivial\n"
+          # Doug D2171 (burn-5): the ruled clause of witRuled, changed (y = y + 0): its ruling's hash no longer matches
+          f"theorem witRuledChg {H} (h : ∀ x, E x → ∀ y : Nat, y = y + 0 → RtOk) : Shape {V} := trivial\n"
+          f"theorem witRuledNoHash {H} (h : ∀ x, E x → ∀ y : Nat, y = y → RtOk) : Shape {V} := trivial\n"
           f"theorem witRuledRoot {H} (h : ∀ x, E x → RtOk) : Shape {V} := trivial\n"
           # review-ct 02:31Z: HIGH-1 duplicate ids, HIGH-2 a mentioned Prop binder, HIGH-3 live table, MED-1 C1 listed
           f"theorem witDup {H} : (∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 x y → RtOk) → (∀ x, E x → ∀ y : Nat, y < 0 → RtOk) → Shape {V} := fun _ _ => trivial\n"
@@ -573,6 +579,7 @@ end
           f"theorem witUnsatSubW {H} (h : ∀ x, E x → (RtOk ∧ ∀ y : Nat, y < 0 → RtOk)) : Shape {V} := trivial\n"
           f"theorem wUnsatW : {X}, (∀ x, E x → (RtOk ∧ ∀ y : Nat, y < 0 → RtOk)) ∧ ∃ x, ∃ (_ : E x), RtOk ∧ ∀ y : Nat, y < 0 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ => ⟨trivial, fun _ h => absurd h (Nat.not_lt_zero _)⟩, 0, trivial, trivial, fun _ h => absurd h (Nat.not_lt_zero _)⟩\n"
           f"theorem wRuled : {X}, (∀ x, E x → ∀ y : Nat, y = y → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = y → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem wRuledChg : {X}, (∀ x, E x → ∀ y : Nat, y = y + 0 → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = y + 0 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
           f"theorem wOr : {X}, (∀ x, E x → (RtOk ∨ ∀ y : Nat, y = y → RtOk)) ∧ ∃ x, ∃ (_ : E x), (RtOk ∨ ∀ y : Nat, y = y → RtOk)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ => Or.inl trivial, 0, trivial, Or.inl trivial⟩\nend\n")
     names = ["extraHyp", "noRow", "wrongShape", "smuggle", "inst", "opaq", "modelBad"]
     write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\twitness\tunexercised\n"
@@ -619,6 +626,8 @@ end
           + "vacHypsFalse\tShape\tS\tchip,agree\ttest\tPROVED\twVacHyps\th→@lHypsFalse\n"
           + "witExemptBad\tShape\tS\tchip,agree\ttest\tPROVED\twExer\th→\n"
           + "witRuled\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th→\n"
+          + "witRuledChg\tShape\tS\tchip,agree\ttest\tPROVED\twRuledChg\th→\n"
+          + "witRuledNoHash\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th→\n"
           + "witRuledRoot\tShape\tS\tchip,agree\ttest\tPROVED\twExer\th\n"
           + "witDup\tShape\tS\tchip,agree\ttest\tPROVED\twExer\t-\n"
           + "witDep\tShape\tS\tchip,agree\ttest\tPROVED\twDep\t-\n"
@@ -633,7 +642,7 @@ end
     assert gsrc.count("# end WITNESS_EXEMPT_IDS") == 1
     with open(gp, "w", encoding="utf-8") as f:
         f.write(gsrc.replace("# end WITNESS_EXEMPT_IDS",
-                             'WITNESS_EXEMPT_IDS.update({"witRuled": (("h→", "D-TEST", "witness B"),), "witRuledRoot": (("h", "D-TEST", "witness B"),), "witGhost": (("h→", "D-TEST", "witness B"),), "witRuledNotUnex": (("h→", "D-TEST", "witness B"),), "vacRuled": (("h→", "D-TEST", "witness B"),)})\n# end WITNESS_EXEMPT_IDS'))
+                             'WITNESS_EXEMPT_IDS.update({"witRuled": (("h→", "D-TEST", "witness B", HRULED),), "witRuledRoot": (("h", "D-TEST", "witness B", HRULED),), "witGhost": (("h→", "D-TEST", "witness B", HRULED),), "witRuledNotUnex": (("h→", "D-TEST", "witness B", HRULED),), "vacRuled": (("h→", "D-TEST", "witness B", HVAC),), "witRuledChg": (("h→", "D-TEST", "witness B", HRULED),), "witRuledNoHash": (("h→", "D-TEST", "witness B"),)})\n# end WITNESS_EXEMPT_IDS'.replace("HRULED", repr(H_RULED)).replace("HVAC", repr(H_VAC))))
     write(d, "tools/card-statements.tsv", "theorem\tnote\ncard_v1Z\ttest\ncard_v1Q\ttest\nghostStmt\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
@@ -689,6 +698,9 @@ end
                                             "INFO vacLiteral: witness wVacN0: 1 guarded clauses exercised; unexercised: [h→@lLiteral] (with descendants: [h→]); by ruling: []; vacuous at claim level (D2157): [h→ (lLiteral)]",
                                             "witExemptBad: unexercised clause h→ has no exemptable guard",
                                             "INFO WARN by-ruling witness exemption (debt): witRuled: h→ (D-TEST; until witness B)",
+                                            f"witRuledChg: ruled id h→: clause hash ",
+                                            f"the ruling is for {H_RULED} (Doug D2171: the clause changed since the ruling",
+                                            "witRuledNoHash: WITNESS_EXEMPT_IDS entry ('h→', 'D-TEST', 'witness B') is not (id, ruling, until, clause hash) (Doug D2171)",
                                             "witRuledRoot: root clause h may not be exempted (W1)",
                                             "witDup: duplicate clause id",
                                             "witDep: witness wDep does not state the generated type",

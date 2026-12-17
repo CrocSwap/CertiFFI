@@ -222,6 +222,9 @@ structure PhasecClause where
   /-- Doug D2151: the clause's guard form, `ex` with the clause's own consequent replaced by `True`
   (the same binders, guards, antecedents, `∧`-siblings and `∃`s): the clause is not vacuous here -/
   gd : Expr := mkConst ``True
+  /-- Doug D2171: the clause's own content, its block `∀ xs, body` closed over the binders above it
+  (blocks and `∃`s on its path, not the `∧`-siblings); `∀ claim binders, own` is what its hash covers -/
+  own : Expr := mkConst ``True
 
 /-- The guarded clauses below `e` (path `id`), each with its exercised form at this level. -/
 partial def phasecClauses (id : String) (e : Expr) (root : Bool) (fuel : Nat)
@@ -256,9 +259,11 @@ partial def phasecClauses (id : String) (e : Expr) (root : Bool) (fuel : Nat)
       let inner ← phasecClauses (id ++ "→") body (root && !guarded) (fuel - 1) opq
       let mut res : Array PhasecClause := #[]
       if guarded then
-        res := res.push ⟨id, ← phasecMkExists xs body, root, gheads, ← phasecMkExists xs (mkConst ``True)⟩
+        res := res.push ⟨id, ← phasecMkExists xs body, root, gheads, ← phasecMkExists xs (mkConst ``True),
+          ← mkForallFVars xs body⟩
       for c in inner do
-        res := res.push { c with ex := ← phasecMkExists xs c.ex, gd := ← phasecMkExists xs c.gd }
+        res := res.push { c with ex := ← phasecMkExists xs c.ex, gd := ← phasecMkExists xs c.gd,
+                                 own := ← mkForallFVars xs c.own }
       return res
   let fn := e.getAppFn.constName?.getD .anonymous
   let args := e.getAppArgs
@@ -272,7 +277,8 @@ partial def phasecClauses (id : String) (e : Expr) (root : Bool) (fuel : Nat)
       return ← withLocalDecl n bi t fun v => do
         let inner ← phasecClauses (id ++ s!"∃{n}") (bd.instantiate1 v) root (fuel - 1) opq
         inner.mapM fun c => do
-          return { c with ex := ← phasecMkExists #[v] c.ex, gd := ← phasecMkExists #[v] c.gd }
+          return { c with ex := ← phasecMkExists #[v] c.ex, gd := ← phasecMkExists #[v] c.gd,
+                          own := ← mkForallFVars #[v] c.own }
     return #[]
   if fn == ``Or || fn == ``Iff then
     opq.modify (·.push id)
@@ -357,6 +363,44 @@ def phasecWitnessTarget (env : Environment) (ci : ConstantInfo) (status : String
     | _ => some ti.type
   | _ => none
 
+/-- Doug D2171: a 64-bit structural hash of a closed expression: constants by name and universe levels,
+literals by value, binders by type, body and binder info (binder names and metadata do not count). -/
+partial def phasecHash64 : Expr → UInt64
+  | .bvar i => mixHash 11 (hash i)
+  | .sort u => mixHash 13 (hash u)
+  | .const n us => mixHash 17 (mixHash (hash n) (hash us))
+  | .app f a => mixHash 19 (mixHash (phasecHash64 f) (phasecHash64 a))
+  | .lam _ t b bi => mixHash 23 (mixHash (hash bi) (mixHash (phasecHash64 t) (phasecHash64 b)))
+  | .forallE _ t b bi => mixHash 29 (mixHash (hash bi) (mixHash (phasecHash64 t) (phasecHash64 b)))
+  | .letE _ t v b _ => mixHash 31 (mixHash (phasecHash64 t) (mixHash (phasecHash64 v) (phasecHash64 b)))
+  | .lit (.natVal n) => mixHash 37 (hash n)
+  | .lit (.strVal s) => mixHash 41 (hash s)
+  | .mdata _ e => phasecHash64 e
+  | .proj n i e => mixHash 43 (mixHash (hash n) (mixHash (hash i) (phasecHash64 e)))
+  | .fvar i => mixHash 47 (hash i.name)
+  | .mvar i => mixHash 53 (hash i.name)
+
+/-- Doug D2171: the content hash of each clause `ids` names (16 hex digits of `phasecHash64` of
+`∀ claim binders, own`, mvars instantiated), in `ids` order; an id that is not a clause of the claim
+is absent (C-claim reports it as stale). -/
+def phasecClauseHashes (target : Expr) (ids : List String) : MetaM (Array (String × String)) :=
+  forallTelescope target fun xs concl => do
+    let opq ← IO.mkRef #[]
+    let mut cls : Array PhasecClause := #[]
+    for h in xs do
+      if ← isProp (← inferType h) then
+        cls := cls ++ (← phasecClauses (toString (← h.fvarId!.getDecl).userName.eraseMacroScopes) (← inferType h) true 64 opq)
+    cls := cls ++ (← phasecClauses "concl" concl true 64 opq)
+    let hex (n : Nat) : String :=
+      let d := String.mk (Nat.toDigits 16 n)
+      String.mk (List.replicate (16 - d.length) '0') ++ d
+    let mut out : Array (String × String) := #[]
+    for i in ids do
+      if let some c := cls.find? (·.id == i) then
+        let e ← instantiateMVars (← mkForallFVars xs c.own)
+        out := out.push (i, hex (phasecHash64 e).toNat)
+    return out
+
 @[command_elab phasecWitness] def phasecWitnessElab : CommandElab := fun stx => liftTermElabM do
   let env ← getEnv
   let t := stx[1].getId
@@ -364,12 +408,15 @@ def phasecWitnessTarget (env : Environment) (ci : ConstantInfo) (status : String
   let status := stx[3].isStrLit?.getD ""
   let exempt : List String := (stx[5].getSepArgs.map fun s => s.isStrLit?.getD "").toList
   let exemptGuards : List Name := (stx[8].getSepArgs.map fun s => (s.isStrLit?.getD "").toName).toList
-  -- Doug-listed ids for this claim, "id|ruling|until" (gates.py WITNESS_EXEMPT_IDS)
-  let ruled : List (String × String) := (stx[11].getSepArgs.map fun s =>
-    let v := s.isStrLit?.getD ""
-    match v.splitOn "|" with
-    | i :: r => (i, ", until ".intercalate r)
-    | [] => (v, "")).toList
+  -- Doug-listed ids for this claim, "id|ruling|until|hash" (gates.py WITNESS_EXEMPT_IDS; the hash is
+  -- the clause's content hash the ruling was given for, Doug D2171)
+  let ruledRaw : List (List String) := (stx[11].getSepArgs.map fun s => (s.isStrLit?.getD "").splitOn "|").toList
+  let ruled : List (String × String) := ruledRaw.map fun
+    | [i, r, u, _] => (i, s!"{r}, until {u}")
+    | v => ("|".intercalate v, "")
+  let ruledHash : List (String × String) := ruledRaw.filterMap fun
+    | [i, _, _, h] => some (i, h)
+    | _ => none
   let tag := m!"SEM C-claim BAD {t}"
   let done := m!"SEM WITNESS DONE {t} {w}"
   let some ci := env.find? t | logInfo m!"{tag}: not found"; logInfo done; return
@@ -387,6 +434,20 @@ def phasecWitnessTarget (env : Environment) (ci : ConstantInfo) (status : String
   let some (exp, ids, opq, errs, dropped, vac) := gen |
     logInfo m!"{tag}: witness {w}: generating the expected type ran out of its heartbeat budget"; logInfo done; return
   for e in errs do logInfo m!"{tag}: {e}"
+  for v in ruledRaw do
+    unless v.length == 4 do
+      logInfo m!"{tag}: WITNESS_EXEMPT_IDS entry {"|".intercalate v} is not (id, ruling, until, clause hash) (Doug D2171)"
+  -- Doug D2171: a ruling covers the clause content it was given for; a changed clause needs a new ruling
+  let hs : Option (Array (String × String)) ← withCurrHeartbeats <| withTheReader Core.Context
+      (fun ctx => { ctx with maxHeartbeats := 50000 * 1000 }) <|
+    tryCatchRuntimeEx (phasecClauseHashes target (ruledHash.map (·.1)) >>= pure ∘ some) (fun _ => pure none)
+  match hs with
+  | none => logInfo m!"{tag}: witness {w}: hashing the ruled clauses ran out of its heartbeat budget"
+  | some hs =>
+    for (i, h) in ruledHash do
+      if let some (_, a) := hs.find? (·.1 == i) then
+        unless a == h do
+          logInfo m!"{tag}: ruled id {i}: clause hash {a}, the ruling is for {h} (Doug D2171: the clause changed since the ruling; re-issue it with the new hash)"
   logInfo m!"SEM C-claim BAD INFO {t}: witness {w}: {ids.size} guarded clauses exercised; unexercised: {exempt} (with descendants: {dropped.toList}); by ruling: {(ruled.filter (exempt.contains ·.1)).map fun (i, r) => s!"{i} ({r})"}; vacuous at claim level (D2157): {(vac.filter (·.2.1 != "")).toList.map fun (i, l, _) => s!"{i} ({l})"}; not walked (∨/↔, C1 constraint, def not unfolded, depth; nothing below): {opq.toList}"
   let r : Option Bool ← withCurrHeartbeats <| withTheReader Core.Context
       (fun ctx => { ctx with maxHeartbeats := 50000 * 1000 }) <|

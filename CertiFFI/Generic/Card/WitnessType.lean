@@ -52,6 +52,9 @@ meta structure PhasecClause where
   /-- Doug D2151: the clause's guard form, `ex` with the clause's own consequent replaced by `True`
   (the same binders, guards, antecedents, `∧`-siblings and `∃`s): the clause is not vacuous here -/
   gd : Expr := mkConst ``True
+  /-- Doug D2171: the clause's own content, its block `∀ xs, body` closed over the binders above it
+  (blocks and `∃`s on its path, not the `∧`-siblings); `∀ claim binders, own` is what its hash covers -/
+  own : Expr := mkConst ``True
 
 /-- The guarded clauses below `e` (path `id`), each with its exercised form at this level. -/
 meta partial def phasecClauses (id : String) (e : Expr) (root : Bool) (fuel : Nat)
@@ -86,9 +89,11 @@ meta partial def phasecClauses (id : String) (e : Expr) (root : Bool) (fuel : Na
       let inner ← phasecClauses (id ++ "→") body (root && !guarded) (fuel - 1) opq
       let mut res : Array PhasecClause := #[]
       if guarded then
-        res := res.push ⟨id, ← phasecMkExists xs body, root, gheads, ← phasecMkExists xs (mkConst ``True)⟩
+        res := res.push ⟨id, ← phasecMkExists xs body, root, gheads, ← phasecMkExists xs (mkConst ``True),
+          ← mkForallFVars xs body⟩
       for c in inner do
-        res := res.push { c with ex := ← phasecMkExists xs c.ex, gd := ← phasecMkExists xs c.gd }
+        res := res.push { c with ex := ← phasecMkExists xs c.ex, gd := ← phasecMkExists xs c.gd,
+                                 own := ← mkForallFVars xs c.own }
       return res
   let fn := e.getAppFn.constName?.getD .anonymous
   let args := e.getAppArgs
@@ -102,7 +107,8 @@ meta partial def phasecClauses (id : String) (e : Expr) (root : Bool) (fuel : Na
       return ← withLocalDecl n bi t fun v => do
         let inner ← phasecClauses (id ++ s!"∃{n}") (bd.instantiate1 v) root (fuel - 1) opq
         inner.mapM fun c => do
-          return { c with ex := ← phasecMkExists #[v] c.ex, gd := ← phasecMkExists #[v] c.gd }
+          return { c with ex := ← phasecMkExists #[v] c.ex, gd := ← phasecMkExists #[v] c.gd,
+                          own := ← mkForallFVars #[v] c.own }
     return #[]
   if fn == ``Or || fn == ``Iff then
     opq.modify (·.push id)
