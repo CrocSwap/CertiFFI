@@ -62,7 +62,15 @@ D-RSEQ	svcUnresolved	__libc_start_call_main@0x3a4e54,__nptl_setxid@0x3ebd88,__np
 D-RSEQ	svcUnresolvedX8	8
 D-RSEQ	tpSites	947
 D-RSEQ	tpStores	0
+D-SEALMARK	markerFn	__wrap_secp256k1_ecdsa_sign
+D-SEALMARK	relative	8755
+D-SEALMARK	sealClosure	1
+D-SEALMARK	window	6
 D-VDSO	closureFns	7
 D-VDSO	mrs	10
+D-VDSO	postSealClosure	10478
+D-VDSO	postSealRoots	secp256k1_ecdsa_sign,v1_finish
+D-VDSO	postSealVdso	clock_gettime
 D-VDSO	sha	37cc48f20a583ec0afdb5ab0be912e061c08bb116d45dbcf123fe275256845ce
 D-VDSO	svcNrs	113,114,139,169,278
+D-VDSO	vdsoReaders	__gettimeofday,clock_getres,clock_gettime

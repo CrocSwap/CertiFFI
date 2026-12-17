@@ -94,3 +94,124 @@ finally:
 r = launch(B, ["relative/cmd"])
 print(f"PLANT relative-cmd-refused FAIL {0 if r.returncode == 0 else 1} "
       f"VERDICT {'PASS' if r.returncode == 0 else 'FAIL'}")
+
+# --- key fd (Doug D2406): the launcher passes the key file as fd K; the record names its identity
+import shutil
+d = tempfile.mkdtemp(prefix="rta-lc-key-", dir="/var/tmp" if os.path.isdir("/var/tmp") else None)
+try:
+    key = os.path.join(d, "signer.key")
+    open(key, "wb").write(os.urandom(32))
+    os.chmod(key, 0o400)
+    KB = B + ["--key-fd", "5", "--key-file", key]
+
+    def kplant(name, expect, opts, target, ok_fn, need=None):
+        r = launch(opts, target)
+        ok = r.returncode == 0 and ok_fn(r)
+        miss = need is not None and r.returncode != 0 and need not in r.stderr
+        v = "NONE (missing: %s)" % need if miss else ("PASS" if ok else "FAIL")
+        print(f"PLANT {name} {expect} {0 if ok else 1} VERDICT {v}")
+        if os.environ.get("PLANT_VERBOSE"):
+            print(r.stdout[:300] + r.stderr)
+    ino = os.stat(key).st_ino
+    # the deployment sees fd 5 open on the key file (readlink), fds 0-2 + 5 (+ ls's own)
+    kplant("key-fd-inherited-and-recorded", "PASS", KB, ["/bin/ls", "-l", "/proc/self/fd"],
+           lambda r: f"5 -> {key}" in r.stdout and f"keyfd 5 keyfile {key}" in r.stderr
+           and f"ino {ino} mode 0400" in r.stderr and "fds [0, 1, 2, 5]" in r.stderr)
+    kplant("key-contents-not-in-record", "PASS", KB, ["/bin/true"],
+           lambda r: open(key, "rb").read().hex() not in r.stderr and "keyfd 5" in r.stderr)
+    kplant("key-fd-readable-by-deployment", "PASS", KB, ["/bin/cat", "/proc/self/fdinfo/5"],
+           lambda r: "flags:" in r.stdout and int(r.stdout.split("flags:")[1].split()[0], 8)
+           & 0o3 == 0)
+    kplant("key-fd-cloexec-refused", "FAIL", KB + ["--skip", "keyinh"], ["/bin/true"],
+           lambda r: True, need="is close-on-exec")
+    os.chmod(key, 0o440)
+    kplant("key-file-group-readable-refused", "FAIL", KB, ["/bin/true"], lambda r: True,
+           need="has group/other bits")
+    os.chmod(key, 0o400)
+    kplant("key-file-missing-refused", "FAIL", B + ["--key-fd", "5", "--key-file", key + ".no"],
+           ["/bin/true"], lambda r: True, need="FileNotFoundError")
+    ln = os.path.join(d, "link.key")
+    os.symlink(key, ln)
+    kplant("key-file-symlink-refused", "FAIL", B + ["--key-fd", "5", "--key-file", ln],
+           ["/bin/true"], lambda r: True, need="LAUNCHCFG FAIL")
+    kplant("key-fd-below-3-refused", "FAIL", B + ["--key-fd", "2", "--key-file", key],
+           ["/bin/true"], lambda r: r.returncode == 0)
+    kplant("key-size-matches", "PASS", KB + ["--key-size", "32"], ["/bin/true"],
+           lambda r: "size 32 fstype 0xef53" in r.stderr or ("size 32 fstype" in r.stderr))
+    kplant("key-size-mismatch-refused", "FAIL", KB + ["--key-size", "31"], ["/bin/true"],
+           lambda r: True, need="need --key-size 31")
+    fifo = os.path.join(d, "fifo.key")
+    os.mkfifo(fifo, 0o600)
+    kplant("key-file-fifo-fails-closed", "FAIL", B + ["--key-fd", "5", "--key-file", fifo],
+           ["/bin/true"], lambda r: True, need="is not a regular file")
+    if os.path.isdir("/dev/shm") and os.access("/dev/shm", os.W_OK):
+        shm = tempfile.mkdtemp(prefix="rta-lc-key-", dir="/dev/shm")
+        try:
+            sk = os.path.join(shm, "signer.key")
+            open(sk, "wb").write(os.urandom(32))
+            os.chmod(sk, 0o400)
+            kplant("key-file-on-tmpfs-refused", "FAIL", B + ["--key-fd", "5", "--key-file", sk],
+                   ["/bin/true"], lambda r: True, need="is on tmpfs")
+        finally:
+            os.chmod(sk, 0o600)
+            shutil.rmtree(shm)
+    # --- D2410 path route: the key path is an ARGUMENT; no extra fd is inherited
+    PB = B + ["--key-file", key, "--key-size", "32"]
+    kplant("keypath-arg-recorded-no-extra-fd", "PASS", PB, ["/bin/ls", "/proc/self/fd", key],
+           lambda r: f"keypath {key} dev" in r.stderr and "fds [0, 1, 2]" in r.stderr
+           and key in r.stdout and "fstype 0x" in r.stderr
+           and [int(x) for x in r.stdout.split("/proc/self/fd:")[1].split()][:3] == [0, 1, 2]
+           and len(r.stdout.split("/proc/self/fd:")[1].split()) <= 4)
+    kplant("keypath-contents-not-in-record", "PASS", PB, ["/bin/ls", key],
+           lambda r: open(key, "rb").read().hex() not in r.stderr)
+    kplant("keypath-not-an-argument-refused", "FAIL", PB, ["/bin/true"], lambda r: True,
+           need="is not an argument of the deployment")
+    os.chmod(key, 0o404)
+    kplant("keypath-other-readable-refused", "FAIL", PB, ["/bin/ls", key], lambda r: True,
+           need="has group/other bits")
+    os.chmod(key, 0o400)
+    kplant("keypath-size-mismatch-refused", "FAIL", B + ["--key-file", key, "--key-size", "16"],
+           ["/bin/ls", key], lambda r: True, need="need --key-size 16")
+    kplant("keypath-symlink-refused", "FAIL", B + ["--key-file", ln], ["/bin/ls", ln],
+           lambda r: True, need="LAUNCHCFG FAIL")
+    kplant("keypath-fifo-fails-closed", "FAIL", B + ["--key-file", fifo], ["/bin/ls", fifo],
+           lambda r: True, need="is not a regular file")
+    if os.path.isdir("/dev/shm") and os.access("/dev/shm", os.W_OK):
+        shm = tempfile.mkdtemp(prefix="rta-lc-key-", dir="/dev/shm")
+        try:
+            sk = os.path.join(shm, "signer.key")
+            open(sk, "wb").write(os.urandom(32))
+            os.chmod(sk, 0o400)
+            kplant("keypath-on-tmpfs-refused", "FAIL", B + ["--key-file", sk], ["/bin/ls", sk],
+                   lambda r: True, need="is on tmpfs")
+        finally:
+            os.chmod(sk, 0o600)
+            shutil.rmtree(shm)
+    wd = os.path.join(d, "open")
+    os.mkdir(wd)
+    os.chmod(wd, 0o777)     # group/other-writable, not sticky: another uid could swap the key
+    wk = os.path.join(wd, "signer.key")
+    open(wk, "wb").write(os.urandom(32))
+    os.chmod(wk, 0o400)
+    kplant("keypath-dir-other-writable-refused", "FAIL", B + ["--key-file", wk], ["/bin/ls", wk],
+           lambda r: True, need="writable without the sticky bit")
+    os.chmod(wd, 0o1777)    # sticky: others cannot replace our file
+    kplant("keypath-dir-sticky-ok", "PASS", B + ["--key-file", wk], ["/bin/ls", wk],
+           lambda r: f"keypath {wk}" in r.stderr)
+    os.chmod(wd, 0o700)
+    lk = os.path.join(d, "linkdir")
+    os.symlink(wd, lk)       # a symlinked ANCESTOR (the file itself is not a link)
+    kplant("keypath-symlinked-parent-refused", "FAIL", B + ["--key-file", lk + "/signer.key"],
+           ["/bin/ls", lk + "/signer.key"], lambda r: True, need="is not canonical")
+    kplant("key-fd-without-file-refused", "FAIL", B + ["--key-fd", "5"], ["/bin/true"],
+           lambda r: r.returncode == 0)
+finally:
+    import shutil
+    for f in os.listdir(d):
+        try:
+            q = os.path.join(d, f)
+            if not os.path.islink(q):    # chmod follows links: leave them alone
+                os.chmod(q, 0o700 if os.path.isdir(q) else 0o600)
+        except OSError:
+            pass
+    shutil.rmtree(d)
