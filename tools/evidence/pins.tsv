@@ -116,3 +116,12 @@ tools/test-gates.py	0x1a5240	07fea54d	sym lp_secp256k1_Secp256k1_Words_lessThanB
 tools/test-gates.py	0x1ca9f0	07fea54d	sym lp_secp256k1___private_Secp256k1_ContextCore_0__Secp256k1_Context_payloadRead+0x2c54	test-gates plant: a real p2 image value so C-const sees an image constant
 tools/test-gates.py	0x473000	07fea54d	-	synthetic taint-census plant page, not tied to an image
 tools/test-gates.py	0x473eb8	07fea54d	-	synthetic taint-census plant address, not tied to an image
+tools/constraints/SECRET-NOSWAP/plants.py	0x10000	07fea54d	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
+tools/constraints/SECRET-NOSWAP/plants.py	0x11000	07fea54d	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
+tools/constraints/SECRET-NOSWAP/plants.py	0x20000	07fea54d	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
+tools/constraints/SECRET-NOSWAP/plants.py	0x30000	07fea54d	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
+tools/constraints/SECRET-NOSWAP/plants.py	0x32000	07fea54d	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
+tools/constraints/SECRET-NOSWAP/plants.py	0x40000	07fea54d	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
+tools/constraints/SECRET-NOSWAP/plants.py	0xfff0000	07fea54d	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
+tools/constraints/SECRET-NOSWAP/plants.py	0xfff4000	07fea54d	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
+tools/constraints/SECRET-NOSWAP/plants.py	0xfff8000	07fea54d	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
