@@ -1,7 +1,8 @@
 """R3 evidence check for premise D-CT0LAYOUT (Doug D2404(b), D2417 option (C), boss D2421/D2422; CT0 condition (A) layout,
 VA level, at EVERY post-seal card entry; reviewer-2 MED-1).
 
-Record (external.txt 'erecord'): ct-m3 sealpos-e mode E (l6-contract's sealpos.c + mode E, external.txt 'etool'),
+Record (reviewer-2 LOW-3: in the repo, lock-pinned): tools/evidence/ct0/E-2026-12-17-d69f2a75.txt, made by ct-m3's
+tools/evidence/ct0/sealpos-e.c mode E (l6-contract's sealpos.c + mode E),
 on the ELF external.txt names 'elf' (its sha256 must be @facts:Signer.sha). PR_SET_DUMPABLE(0) skipped at its svc as
 in l6's P/H runs (else /proc is refused after the seal), then hardware breakpoints only: sealPos, then the card entry,
 hit by hit, until the tracee EXITS. Asserted:
@@ -26,16 +27,14 @@ run, see the result row) and other runs (one run, ASLR off; positions are struct
 usage: python3 -I tools/evidence/check/D-CT0LAYOUT.py [REPO_ROOT]"""
 import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import Check, facts, external_file, external_sha
+from _common import Check, EV, facts, external_sha
 
 c = Check("D-CT0LAYOUT")
 fx = facts(c)
 PG, OBJ = 4096, 40
 ep, eh = external_sha(c, "elf")
 if eh != fx.raw("sha").lower().removeprefix("0x"): c.fail("record ELF %s is %s, not the pinned image" % (ep, eh[:8]))
-external_sha(c, "etool")
-_, _, raw = external_file(c, "erecord")
-E = raw.decode("utf-8")
+E = open(os.path.join(EV, "ct0", "E-2026-12-17-d69f2a75.txt"), encoding="utf-8").read()
 m = re.search(r"(?m)^mode E lb ([0-9a-f]+)$", E)
 if not m: c.fail("E record: no lb")
 lb = int(m.group(1), 16)

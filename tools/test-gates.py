@@ -1251,9 +1251,8 @@ if scenario("evidence"):
     write(d, "tools/evidence/check/D-VDSO.py", lgood)
     # D-CT0LAYOUT / D-CT0LIMBALIGN (reviewer-2 MED-1 condition, boss D2422): planted all-entries records FAIL the
     # checks, run directly (values derived from the record and the facts table, so this file adds no literals)
-    esrc = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-CT0LAYOUT\terecord")][0]
-    erec = open(os.path.expanduser(esrc), encoding="utf-8").read()
-    ecp = os.path.join(BASE, "ct0-erecord-plant.txt")
+    erel = "tools/evidence/ct0/E-2026-12-17-d69f2a75.txt"
+    erec = open(os.path.join(d, erel), encoding="utf-8").read()
     fxs = dict(l.split("\t")[:2] for l in open(os.path.join(d, "tools", "facts", "signer.tsv"), encoding="utf-8").read().splitlines() if "\t" in l)
     lbE = int(re.search(r"(?m)^mode E lb ([0-9a-f]+)$", erec)[1], 16)
     e1 = re.search(r"(?m)^E entry 1 pc (\S+) x0 ([0-9a-f]+) x1 ([0-9a-f]+) ", erec)
@@ -1261,10 +1260,9 @@ if scenario("evidence"):
     def e1set(x0=None, x1=None):
         return lambda s: s.replace(e1[0], "E entry 1 pc %s x0 %s x1 %s " % (e1[1], x0 or e1[2], x1 or e1[3]), 1)
     def ct0plant(name, chk, new, want):
-        write(BASE, "ct0-erecord-plant.txt", new(erec))
-        write(d, "tools/evidence/check/external.txt", egood.replace(esrc + "\tD-CT0", ecp + "\tD-CT0"))
+        write(d, erel, new(erec))
         r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", chk + ".py"), d], capture_output=True, text=True)
-        write(d, "tools/evidence/check/external.txt", egood)
+        write(d, erel, erec)
         ok = r.returncode != 0 and want in r.stdout + r.stderr
         print(f"{'PASS' if ok else 'MISS'} evidence: {chk} {name}")
         if not ok:

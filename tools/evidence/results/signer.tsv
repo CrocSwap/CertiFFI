@@ -16,13 +16,10 @@ D-ALLOCSTACK	decrefHwmGdb	5c65eb52b20addd4cb33c203a0f36c1e6e395f484053933eb54a9a
 D-ALLOCSTACK	handlerTerminal	sigaction->134,abort; filterAllow 22,64,94,98
 D-CT0LAYOUT	elf	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b
 D-CT0LAYOUT	entries	362 post-seal card entries, window sealPos..exit(0), 9 call sites
-D-CT0LAYOUT	erecord	a47fab0ad9274757e57bf13c4cf5878a766a464a6bbb73b1f2bfa1447305d54b
-D-CT0LAYOUT	etool	de517923b34f9fe3be821dd9f6f9de9e0f6925319dab2f6f35d5fa164cef7b29
 D-CT0LAYOUT	filePages	3 shared segment-boundary file pages; none under the card code or any IMAGE-R limbs
 D-CT0LAYOUT	operands	710 operand objects in the handed-out static .bss pool (anonymous, fully Locked, past PT_LOAD 3's file part), 14 in PT_LOAD 0 (R, public constants)
 D-CT0LAYOUT	poolNext	bump pointer constant at every entry
 D-CT0LIMBALIGN	align	x0 and x1 8-aligned at all 362 post-seal card entries; n (9 operand uses) at lb + an 8-aligned facts offset
-D-CT0LIMBALIGN	erecord	a47fab0ad9274757e57bf13c4cf5878a766a464a6bbb73b1f2bfa1447305d54b
 D-DATASLOT	escapes	0
 D-DATASLOT	formations	7
 D-DATASLOT	stores	0

@@ -1,19 +1,18 @@
 """R3 evidence check for premise D-CT0LIMBALIGN (Doug D2404(b); CT0 condition (A): pa.toNat % 8 = 0 and pb.toNat % 8 = 0,
 the object bases; the limbs are at +8).
 
-Record: the D-CT0LAYOUT all-entries record (external.txt 'erecord', the same file): at EVERY post-seal card entry
+Record: the D-CT0LAYOUT all-entries record (tools/evidence/ct0/E-2026-12-17-d69f2a75.txt): at EVERY post-seal card entry
 (1..N, window sealPos..exit), x0 % 8 == 0 and x1 % 8 == 0; lb page-aligned. Static part: x1 = lb +
 scalarModulusValueOff at the entries where the operand is n, with the offset 8-aligned.
 NOT re-checked: 8-alignment in OTHER runs for pool objects (Lean object slots; source argument, see the row).
 usage: python3 -I tools/evidence/check/D-CT0LIMBALIGN.py [REPO_ROOT]"""
 import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import Check, facts, external_file
+from _common import Check, EV, facts
 
 c = Check("D-CT0LIMBALIGN")
 fx = facts(c)
-_, _, raw = external_file(c, "erecord")
-E = raw.decode("utf-8")
+E = open(os.path.join(EV, "ct0", "E-2026-12-17-d69f2a75.txt"), encoding="utf-8").read()
 m = re.search(r"(?m)^mode E lb ([0-9a-f]+)$", E)
 we = re.findall(r"(?m)^E window end: tracee exited status 0; post-seal card entries (\d+)$", E)
 if not m or len(we) != 1: c.fail("E record: no lb or no window end")
