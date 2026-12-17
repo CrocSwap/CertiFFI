@@ -551,8 +551,10 @@ CLAIM_STATUS_RE = r"PROVED|OPEN|PROVED:[A-Za-z_][\w.']*"
 # witness predicate (to be fixed with the realistic witness); until then the check is the
 # joint-satisfiability type below.
 WITNESS_STEP = False
-# Doug D2099: a witness may leave unexercised only clauses guarded by one of these (a 0-step witness
-# does not reach the card window's steps); every other guarded clause is exercised.
+# Doug D2099/D2157: a witness may leave unexercised only clauses guarded by one of these (a 0-step
+# witness does not reach the card window's steps). The guard is necessary, not sufficient: such a
+# clause is also ruled by id (WITNESS_EXEMPT_IDS, with its content hash, D2171) or proved vacuous at
+# claim level (`id@L`, D2157). Every other guarded clause is exercised.
 WITNESS_EXEMPT_GUARDS = ("CertiFFI.Generic.Card.LessThanBit.InWindow",)
 # Doug-listed exemptions BY CLAUSE ID for one claim (reviewer-2 (b'): never by clause shape), each with
 # its ruling, expiry and the content hash of the clause it was given for (Doug D2171; C-claim prints the
