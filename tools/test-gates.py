@@ -20,6 +20,14 @@ ap.add_argument("--root", default=".")
 ap.add_argument("--only")
 A = ap.parse_args()
 ROOT = os.path.realpath(A.root)
+# Doug D2171: the content hashes of the ruled plant clauses (witRuled's h→, vacRuled's h→), as C-claim prints them
+H_RULED = "253b3f2f3f5b7568"
+H_VAC = "88ba417ecc991344"
+# burn-5 Q3 review plants: the rulings' hashes as issued (q3LitBase's clause; q3ShiftBase's h.2→;
+# q3DefBody's clause while Q3Leaf's body was `True`, before it became `y = y`)
+H_LIT = "4b9e3f2a3e7ebbd4"
+H_SHIFT = "e220713e1beb595a"
+H_DEF = "9cfaebfefb533477"
 if not (os.path.isfile(os.path.join(ROOT, "tools", "gates.py")) and os.path.isfile(os.path.join(ROOT, "lakefile.toml"))):
     sys.exit(f"test-gates: {ROOT} is not a CertiFFI worktree (no tools/gates.py + lakefile.toml); refusing")
 BASE = MARK = None
@@ -226,9 +234,9 @@ if scenario("graph"):
                                           "symbol prefix lp_secp256k1_"])
     expect_fail("graph", d, "C-thin", ["cross-lane import CertiFFI.Programs.S.Function.F"])
     write(d, "CertiFFI/Programs/S/Function/Plant.lean", "module\npublic import IsaWitness.Cycle.Proof.S3V2.PartMid\ndef p := 1\n")
-    write(d, "CertiFFI/Programs/S/Function/Plant2.lean", "module\npublic import OSWitness.Linux.Faults\npublic import OSWitness.Deploy.V1\ndef p2 := 1\n")
+    write(d, "CertiFFI/Programs/S/Function/Plant2.lean", "module\npublic import OSWitness.Linux.KillFacts\npublic import OSWitness.Deploy.V1\ndef p2 := 1\n")
     expect_fail("graph", d, "C-card", ["Plant.lean:2: import IsaWitness.Cycle.Proof.S3V2.PartMid: only CertiFFI.Generic.Card modules may import IsaWitness",
-                                       "Plant2.lean:2: import OSWitness.Linux.Faults is not an OSWitness interface module",
+                                       "Plant2.lean:2: import OSWitness.Linux.KillFacts is not an OSWitness interface module",
                                        "Card/C.lean:3: import IsaWitness is not a card interface module"])
 
 # 2b. C-card semantic (card vocabulary) on real IsaWitness modules of the pinned store
@@ -561,7 +569,23 @@ end
           f"theorem lHypsFalse : ∀ (path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop) (k : Nat) (hk : k < 0) (h : ∀ m : Nat, m = m → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk), ¬ (∃ m : Nat, ∃ (_ : m = m), ∃ i : Nat, ∃ (_ : CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i), True) := fun _ _ _ _ _ hk _ _ => absurd hk (Nat.not_lt_zero _)\n"
           f"theorem witExemptBad {H} (h : ∀ x, E x → ∀ y : Nat, y < 0 → RtOk) : Shape {V} := trivial\n"
           f"theorem witRuled {H} (h : ∀ x, E x → ∀ y : Nat, y = y → RtOk) : Shape {V} := trivial\n"
+          # Doug D2171 (burn-5): the ruled clause of witRuled, changed (y = y + 0): its ruling's hash no longer matches
+          f"theorem witRuledChg {H} (h : ∀ x, E x → ∀ y : Nat, y = y + 0 → RtOk) : Shape {V} := trivial\n"
+          f"theorem witRuledNoHash {H} (h : ∀ x, E x → ∀ y : Nat, y = y → RtOk) : Shape {V} := trivial\n"
           f"theorem witRuledRoot {H} (h : ∀ x, E x → RtOk) : Shape {V} := trivial\n"
+          # burn-5 Q3 review (06:44Z): H1 literals beyond 2^64, M1 a ruled id gone, M2 a reached def's body,
+          # a shifted conjunct, binder renames only, row order
+          f"def Q3Leaf (y : Nat) : Prop := y = y\n"
+          f"theorem q3LitBase {H} (h : ∀ x, E x → ∀ y : Nat, y = 0 → RtOk) : Shape {V} := trivial\n"
+          f"theorem q3Lit {H} (h : ∀ x, E x → ∀ y : Nat, y = 18446744073709551616 → RtOk) : Shape {V} := trivial\n"
+          f"theorem q3Gone {H} (h : (∀ x, E x → ∀ y : Nat, y = y → RtOk) ∨ False) : Shape {V} := trivial\n"
+          f"theorem q3DefBody {H} (h : ∀ x, E x → ∀ y : Nat, y = y → Q3Leaf y) : Shape {V} := trivial\n"
+          f"theorem q3ShiftBase {H} (h : (∀ x, E x → RtOk) ∧ (∀ x, E x → ∀ y : Nat, y = y → RtOk)) : Shape {V} := trivial\n"
+          # q3Shift: a conjunct moved ahead of the ruled one; its id now names no clause (M1), and were it a
+          # clause its content would differ (the hash covers all claim binders, N1). q3ShiftBase issued H_SHIFT
+          f"theorem q3Shift {H} (h : (∀ x, E x → ∀ y : Nat, y = y → RtOk) ∧ (∀ x, E x → RtOk)) : Shape {V} := trivial\n"
+          f"theorem q3Alpha {H} (h : ∀ a, E a → ∀ b : Nat, b = b → RtOk) : Shape {V} := trivial\n"
+          f"theorem q3Order {H} (h : ∀ x, E x → ∀ y : Nat, y = y → RtOk) : Shape {V} := trivial\n"
           # review-ct 02:31Z: HIGH-1 duplicate ids, HIGH-2 a mentioned Prop binder, HIGH-3 live table, MED-1 C1 listed
           f"theorem witDup {H} : (∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 x y → RtOk) → (∀ x, E x → ∀ y : Nat, y < 0 → RtOk) → Shape {V} := fun _ _ => trivial\n"
           f"theorem witDep {H} (h : ∀ x, E x → RtOk) (_ : h = h) : Shape {V} := trivial\n"
@@ -574,6 +598,10 @@ end
           f"theorem witUnsatSubW {H} (h : ∀ x, E x → (RtOk ∧ ∀ y : Nat, y < 0 → RtOk)) : Shape {V} := trivial\n"
           f"theorem wUnsatW : {X}, (∀ x, E x → (RtOk ∧ ∀ y : Nat, y < 0 → RtOk)) ∧ ∃ x, ∃ (_ : E x), RtOk ∧ ∀ y : Nat, y < 0 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ => ⟨trivial, fun _ h => absurd h (Nat.not_lt_zero _)⟩, 0, trivial, trivial, fun _ h => absurd h (Nat.not_lt_zero _)⟩\n"
           f"theorem wRuled : {X}, (∀ x, E x → ∀ y : Nat, y = y → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = y → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem wRuledChg : {X}, (∀ x, E x → ∀ y : Nat, y = y + 0 → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = y + 0 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem wLit0 : {X}, (∀ x, E x → ∀ y : Nat, y = 0 → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = 0 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem wLit64 : {X}, (∀ x, E x → ∀ y : Nat, y = 18446744073709551616 → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = 18446744073709551616 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem wDefBody : {X}, (∀ x, E x → ∀ y : Nat, y = y → Q3Leaf y) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = y → Q3Leaf y) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => by unfold Q3Leaf; first | rfl | trivial, 0, trivial, fun _ _ => by unfold Q3Leaf; first | rfl | trivial⟩\n"
           f"theorem wOr : {X}, (∀ x, E x → (RtOk ∨ ∀ y : Nat, y = y → RtOk)) ∧ ∃ x, ∃ (_ : E x), (RtOk ∨ ∀ y : Nat, y = y → RtOk)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ => Or.inl trivial, 0, trivial, Or.inl trivial⟩\nend\n")
     names = ["extraHyp", "noRow", "wrongShape", "smuggle", "inst", "opaq", "modelBad"]
     write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\twitness\tunexercised\n"
@@ -619,7 +647,17 @@ end
           + "vacWrongClause\tShape\tS\tchip,agree\ttest\tPROVED\twVacTwo\tg→@lWrongClause\n"
           + "vacHypsFalse\tShape\tS\tchip,agree\ttest\tPROVED\twVacHyps\th→@lHypsFalse\n"
           + "witExemptBad\tShape\tS\tchip,agree\ttest\tPROVED\twExer\th→\n"
+          + "q3Order\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th→\n"
           + "witRuled\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th→\n"
+          + "witRuledChg\tShape\tS\tchip,agree\ttest\tPROVED\twRuledChg\th→\n"
+          + "witRuledNoHash\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th→\n"
+          + "q3LitBase\tShape\tS\tchip,agree\ttest\tPROVED\twLit0\th→\n"
+          + "q3Lit\tShape\tS\tchip,agree\ttest\tPROVED\twLit64\th→\n"
+          + "q3Gone\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th→\n"
+          + "q3DefBody\tShape\tS\tchip,agree\ttest\tPROVED\twDefBody\th→\n"
+          + "q3ShiftBase\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th.2→\n"
+          + "q3Shift\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th.2→\n"
+          + "q3Alpha\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th→\n"
           + "witRuledRoot\tShape\tS\tchip,agree\ttest\tPROVED\twExer\th\n"
           + "witDup\tShape\tS\tchip,agree\ttest\tPROVED\twExer\t-\n"
           + "witDep\tShape\tS\tchip,agree\ttest\tPROVED\twDep\t-\n"
@@ -634,7 +672,7 @@ end
     assert gsrc.count("# end WITNESS_EXEMPT_IDS") == 1
     with open(gp, "w", encoding="utf-8") as f:
         f.write(gsrc.replace("# end WITNESS_EXEMPT_IDS",
-                             'WITNESS_EXEMPT_IDS.update({"witRuled": (("h→", "D-TEST", "witness B"),), "witRuledRoot": (("h", "D-TEST", "witness B"),), "witGhost": (("h→", "D-TEST", "witness B"),), "witRuledNotUnex": (("h→", "D-TEST", "witness B"),), "vacRuled": (("h→", "D-TEST", "witness B"),)})\n# end WITNESS_EXEMPT_IDS'))
+                             'WITNESS_EXEMPT_IDS.update({"witRuled": (("h→", "D-TEST", "witness B", HRULED),), "witRuledRoot": (("h", "D-TEST", "witness B", HRULED),), "witGhost": (("h→", "D-TEST", "witness B", HRULED),), "witRuledNotUnex": (("h→", "D-TEST", "witness B", HRULED),), "vacRuled": (("h→", "D-TEST", "witness B", HVAC),), "witRuledChg": (("h→", "D-TEST", "witness B", HRULED),), "witRuledNoHash": (("h→", "D-TEST", "witness B"),), "q3LitBase": (("h→", "D-TEST", "witness B", HLIT),), "q3Lit": (("h→", "D-TEST", "witness B", HLIT),), "q3Gone": (("h→", "D-TEST", "witness B", HRULED),), "q3DefBody": (("h→", "D-TEST", "witness B", HDEF),), "q3ShiftBase": (("h.2→", "D-TEST", "witness B", HSHIFT),), "q3Shift": (("h.2→", "D-TEST", "witness B", HSHIFT),), "q3Alpha": (("h→", "D-TEST", "witness B", HRULED),), "q3Order": (("h→", "D-TEST", "witness B", HRULED),)})\n# end WITNESS_EXEMPT_IDS'.replace("HRULED", repr(H_RULED)).replace("HVAC", repr(H_VAC)).replace("HLIT", repr(H_LIT)).replace("HDEF", repr(H_DEF)).replace("HSHIFT", repr(H_SHIFT))))
     write(d, "tools/card-statements.tsv", "theorem\tnote\ncard_v1Z\ttest\ncard_v1Q\ttest\nghostStmt\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
@@ -690,6 +728,15 @@ end
                                             "INFO vacLiteral: witness wVacN0: 1 guarded clauses exercised; unexercised: [h→@lLiteral] (with descendants: [h→]); by ruling: []; vacuous at claim level (D2157): [h→ (lLiteral)]",
                                             "witExemptBad: unexercised clause h→ has no exemptable guard",
                                             "INFO WARN by-ruling witness exemption (debt): witRuled: h→ (D-TEST; until witness B)",
+                                            f"witRuledChg: ruled id h→: clause hash ",
+                                            f"the ruling is for {H_RULED} (Doug D2171: the clause changed since the ruling",
+                                            "witRuledNoHash: WITNESS_EXEMPT_IDS entry ('h→', 'D-TEST', 'witness B') is not (id, ruling, until, clause hash) (Doug D2171)",
+                                            f"q3Lit: ruled id h→: clause hash ",
+                                            f"the ruling is for {H_LIT} (Doug D2171",
+                                            "q3Gone: ruled id h→ is not a clause of the claim (burn-5 M1",
+                                            f"the ruling is for {H_DEF} (Doug D2171",
+                                            "q3DefBody: ruled id h→: clause hash ",
+                                            "q3Shift: ruled id h.2→ is not a clause of the claim (burn-5 M1",
                                             "witRuledRoot: root clause h may not be exempted (W1)",
                                             "witDup: duplicate clause id",
                                             "witDep: witness wDep does not state the generated type",
@@ -706,7 +753,10 @@ end
             FAILS.append(f"claim/C-claim: the good OPEN stub or its registered proof was refused:\n{out}")
         if not any(l.strip().startswith("INFO witNegNeg:") and "h (C1 constraint)" in l for l in out.splitlines()):
             FAILS.append(f"claim/C-claim: the C1 constraint of witNegNeg is not listed in its label (review-ct MED-1):\n{out}")
-        for ok_name in ("witExer", "witNeg", "witOr", "witRuled", "witNegNeg", "vacClaimOk", "vacLiteral", "vacRuled"):   # D2084 v2: exercised / C1 / exempted / C2
+        for bad_hash in ("q3LitBase", "q3ShiftBase", "q3Alpha", "q3Order", "witRuled", "vacRuled"):   # burn-5: as issued
+            if f"BAD {bad_hash}: ruled id" in out or f"  {bad_hash}: ruled id" in out:
+                FAILS.append(f"claim/C-claim: {bad_hash}'s ruling hash does not match its unchanged clause:\n{out}")
+        for ok_name in ("witExer", "witNeg", "witOr", "witRuled", "witNegNeg", "vacClaimOk", "vacLiteral", "vacRuled", "q3LitBase", "q3Alpha", "q3Order"):   # D2084 v2: exercised / C1 / exempted / C2
             # its witness lines only: the plants carry an unlisted hypothesis h on purpose (premise check)
             if any(l.startswith(f"  {ok_name}:") and "INFO" not in l and "is not a named premise" not in l
                    for l in out.splitlines()):

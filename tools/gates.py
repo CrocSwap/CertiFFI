@@ -386,6 +386,9 @@ def semantic(root, mods):
         return _SEM[key]
     with open(os.path.join(root, "tools", "semantic.lean.in"), encoding="utf-8") as f:
         body = f.read()
+    # Doug D2143: every check of the run in one #phasec_all block, G-exec first: the later checks
+    # read the dependency map its closure walk builds (tools/semantic.lean.in); checks and order unchanged
+    body += "\n#phasec_all\n#phasec_semantic\n"
     try:
         claims, premises, heads = read_claims(root)
     except Exception as e:
@@ -398,7 +401,7 @@ def semantic(root, mods):
     witness = claim_witness(root)   # Doug D2084: each named witness against its generated type
     unex = claim_unexercised(root)
     body += "".join(f"\n#phasec_witness {thm} {witness[thm]} \"{status[thm]}\" [{q(unex[thm])}] [{q(WITNESS_EXEMPT_GUARDS)}]"
-                    f" [{q([i + '|' + r + '|' + u for i, r, u in WITNESS_EXEMPT_IDS.get(thm, ())])}]\n"
+                    f" [{q(['|'.join(e) for e in WITNESS_EXEMPT_IDS.get(thm, ())])}]\n"
                     for thm, _, _ in claims if witness[thm] != "-")
     try:   # statement theorems (burn-3 MED-1): listed, never inferred from a name
         stmts = [r[0] for r in read_tsv(os.path.join(root, "tools", "card-statements.tsv"), 2)]
@@ -427,6 +430,7 @@ def semantic(root, mods):
     opened = [c for c, _, _ in claims if status[c] == "OPEN"]
     if opened:   # Doug D2052 (reviewer-3): an OPEN stub is not proved yet and is not citable
         body += f"\n#phasec_open [{', '.join(opened)}]\n"
+    body += "\n#phasec_all_end\n"
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
     with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
         gen = os.path.join(td, "PhasecSemantic.lean")
@@ -583,32 +587,36 @@ CLAIM_STATUS_RE = r"PROVED|OPEN|PROVED:[A-Za-z_][\w.']*"
 # witness predicate (to be fixed with the realistic witness); until then the check is the
 # joint-satisfiability type below.
 WITNESS_STEP = False
-# Doug D2099: a witness may leave unexercised only clauses guarded by one of these (a 0-step witness
-# does not reach the card window's steps); every other guarded clause is exercised.
+# Doug D2099/D2157: a witness may leave unexercised only clauses guarded by one of these (a 0-step
+# witness does not reach the card window's steps). The guard is necessary, not sufficient: such a
+# clause is also ruled by id (WITNESS_EXEMPT_IDS, with its content hash, D2171) or proved vacuous at
+# claim level (`id@L`, D2157). Every other guarded clause is exercised.
 WITNESS_EXEMPT_GUARDS = ("CertiFFI.Generic.Card.LessThanBit.InWindow",)
 # Doug-listed exemptions BY CLAUSE ID for one claim (reviewer-2 (b'): never by clause shape), each with
-# its ruling and expiry: {claim theorem: ((clause id, ruling, until), ...)}. An id here may be
+# its ruling, expiry and the content hash of the clause it was given for (Doug D2171; C-claim prints the
+# current hash when it differs: a changed clause needs a re-issued ruling):
+# {claim theorem: ((clause id, ruling, until, clause hash), ...)}. An id here may be
 # exempted for that claim even without an exemptable guard; the INFO label names the ruling, and
 # C-claim prints a WARN line (debt, reviewer-2) for every entry while it exists. Empty until Doug rules.
 WITNESS_EXEMPT_IDS = {   # Doug D2106 + D2157: the two A2 witnesses only; remove the entries when B lands
     "CertiFFI.Programs.Signer.Runtime.card_v1C'_signer": (
         ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands'),
+         'the executed witness (B / contract GB10 witness) lands', '70420094e6e1c2e9'),
         ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands'),
+         'the executed witness (B / contract GB10 witness) lands', 'b7030dd4d9434832'),
         ('hTV→∃k0∃ys∃ks.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands'),
+         'the executed witness (B / contract GB10 witness) lands', 'a30d11296eb8d502'),
         ('concl→∃k0∃ys∃ks.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands'),),
+         'the executed witness (B / contract GB10 witness) lands', '0e395240a23f9003'),),
     "CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed": (
         ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands'),
+         'the executed witness (B / contract GB10 witness) lands', '7314c4f59b615ce4'),
         ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands'),
+         'the executed witness (B / contract GB10 witness) lands', '31190a6600ad99e1'),
         ('hTV→∃k0∃ys∃ks.2.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands'),
+         'the executed witness (B / contract GB10 witness) lands', '83e199e4bdaac61a'),
         ('concl→∃k0∃ys∃ks.2.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands'),),
+         'the executed witness (B / contract GB10 witness) lands', 'b42925571e3d6180'),),
 }
 # end WITNESS_EXEMPT_IDS (test-gates plants anchor here)
 PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise", "runtime-premise",
@@ -710,8 +718,11 @@ def c_claim(root, mods):
     other proposition binders, the cᵢ the generated guarded clauses of the hypotheses and the
     conclusion that the row's unexercised column does not exempt, Ex c a clause exercised in the
     same view; a root clause may not be exempted, every exempted id must be a clause id, and an
-    exempted clause must be guarded by one of WITNESS_EXEMPT_GUARDS (Doug D2099: InWindow); the
-    witness's axioms are propext, Classical.choice, Quot.sound only. The INFO label lists the
+    exempted clause must be guarded by one of WITNESS_EXEMPT_GUARDS (Doug D2099: InWindow). The guard
+    is necessary, not sufficient (reviewer-2 LOW): the clause must also be (a) proved vacuous at claim
+    level (`id@L`, Doug D2157) or (b) ruled by id in WITNESS_EXEMPT_IDS with the clause's current
+    content hash (Doug D2157/D2171). The witness's axioms are propext, Classical.choice, Quot.sound
+    only. The INFO label lists the
     exercised count, the unexercised ids and the opaque (∨/↔) positions."""
     bad = sem_bad(root, mods, "C-claim")
     try:
@@ -723,14 +734,17 @@ def c_claim(root, mods):
     bad += [f"{r[0]}: no non-vacuity witness (Doug D2084: name the witness theorem in the claims.tsv witness column)"
             for r in rows if r[6] == "-"]
     bad += [f"INFO WARN by-ruling witness exemption (debt): {t}: {i} ({r}; until {u})"
-            for t, es in sorted(WITNESS_EXEMPT_IDS.items()) for i, r, u in es]
+            for t, es in sorted(WITNESS_EXEMPT_IDS.items()) for i, r, u, *_ in es]
+    bad += [f"{t}: WITNESS_EXEMPT_IDS entry {e} is not (id, ruling, until, clause hash) (Doug D2171)"
+            for t, es in sorted(WITNESS_EXEMPT_IDS.items()) for e in es
+            if len(e) != 4 or not re.fullmatch(r"[0-9a-f]{16}", e[3])]
     unex = {r[0]: [x for x in r[7].split(",") if x != "-"] for r in rows}
     for t, es in sorted(WITNESS_EXEMPT_IDS.items()):   # review-ct HIGH-3: table rows are live
         if t not in unex:
             bad.append(f"WITNESS_EXEMPT_IDS names {t}, which is not a claims.tsv row (stale ruling entry)")
             continue
         bad += [f"{t}: WITNESS_EXEMPT_IDS id {i} is not in its unexercised column (stale ruling entry)"
-                for i, _, _ in es if i not in [x.split("@")[0] for x in unex[t]]]
+                for i, *_ in es if i not in [x.split("@")[0] for x in unex[t]]]
     for thm, _, _, pl, _, st, _, _ in rows:
         if st == "OPEN":
             bad += [f"{thm}: OPEN row names premise {p}, which has no tools/premises.tsv row"
