@@ -154,25 +154,54 @@ def parse_funcs(lines):
     return funcs
 
 
-def pool_only(funcs, pool_size):
-    """D-CT0LAYOUT (3), reviewer-2 LOW-2: mimalloc obtains address space only through the v2_pool_mmap hook.
-    funcs = parse_funcs(objdump -d). Mimalloc functions: names containing 'mi_' or 'unix_mmap' (over-inclusion
-    only strengthens it). Problems: a svc, or a direct call or tail call to mmap/__mmap/__mmap64/mremap/__mremap/
-    brk/__brk/sbrk/__sbrk, in a mimalloc function; a call to syscall() whose number (w0) is unresolved or is mmap
-    (222), mremap (216) or brk (214): w0 is known only after `mov w0|x0, #imm`, reset by any other write of x0/w0
-    (the second register of ldp/ldnp included), any call (bl, blr) and every branch target, and nothing resolves
-    in a function with a `br`; v2_pool_mmap missing, with a svc, an indirect branch or a call other than
-    __errno_location, or without pool_size as an immediate; unix_mmap_prim_aligned not calling v2_pool_mmap.
-    Returns (problems, number of mimalloc functions, resolved syscall() numbers, indirect branches in them)."""
+# pool_only: functions where the closure stops, each with its reason (reviewer-2 MED-1 on 1ec6d6f5). They are
+# checked at their call sites or by name; their own callees are not followed.
+POOL_STOPS = {
+    "v2_pool_mmap": "the pool hook itself: checked below (bound, callees, no svc)",
+    "syscall": "generic syscall(): the number is resolved and checked at every call site in the closure",
+    "__libc_message_impl": "glibc fatal-message path (assert/abort): maps the message buffer, then aborts; the "
+                           "mapping is returned to glibc, never to mimalloc",
+    "_nl_load_domain": "gettext catalog load (reached via terminate's abort message): a read-only file mapping "
+                       "returned to gettext, never to mimalloc",
+}
+
+
+def pool_only(lines, pool_size):
+    """D-CT0LAYOUT (3), reviewer-2 LOW-2 and MED-1: mimalloc obtains address space only through the v2_pool_mmap
+    hook. lines = objdump -d of the image. Seeds: functions named with 'mi_' or 'unix_mmap'. Closure: every
+    function reachable from a seed by a direct bl, b or b.cond to another function, not entering POOL_STOPS.
+    Problems: any svc in a seed (mimalloc has none); in ANY function of the closure: a direct call or tail call to mmap/__mmap/__mmap64/mremap/__mremap/
+    brk/__brk/sbrk/__sbrk; a svc whose number (svc_numbers) is unresolved or is mmap (222), mremap (216) or brk
+    (214); a call to syscall() whose number (w0) is unresolved or forbidden: w0 is known only after
+    `mov w0|x0, #imm`, reset by any other write of x0/w0 (the second register of a load pair included), any call
+    (bl, blr) and every branch target, and nothing resolves in a function with a `br`. And: v2_pool_mmap missing,
+    with a svc, an indirect branch or a callee other than __errno_location, or without pool_size as an immediate;
+    unix_mmap_prim_aligned not calling v2_pool_mmap.
+    Returns (problems, seeds, sorted non-seed closure, resolved syscall()/svc numbers, indirect branches in the
+    closure). Indirect calls (blr) are NOT followed: the residual."""
+    funcs = parse_funcs(lines)
     callee = lambda x: (re.search(r"<([^>+]+)(\+0x[0-9a-f]+)?>", x) or [None, None])[1]
     M = {f for f in funcs if "mi_" in f or "unix_mmap" in f}
-    bad, nsys = [], []
+    C, todo = set(M), sorted(M)
+    while todo:
+        f = todo.pop()
+        for a, op, x in funcs[f]:
+            if op == "bl" or (BRANCH.match(op) and op.startswith("b")):
+                g = callee(x)
+                if g and g != f and g in funcs and g not in C and g not in POOL_STOPS:
+                    C.add(g); todo.append(g)
+    bad, nums = [], []
     BADC = {"mmap", "__mmap", "__mmap64", "mremap", "__mremap", "brk", "__brk", "sbrk", "__sbrk"}
-    for f in sorted(M):
+    for f, a, n in svc_numbers(lines):
+        if f in M: bad.append("svc in mimalloc function %s at %x" % (f, a)); continue
+        if f in C:
+            if n is None or n in (222, 216, 214): bad.append("svc in %s at %x: number %s" % (f, a, n))
+            else: nums.append(n)
+    for f in sorted(C):
         ins = funcs[f]
         for a, op, x in ins:
-            if op == "svc": bad.append("svc in mimalloc function %s at %x" % (f, a))
-            if op in ("b", "bl") and callee(x) in BADC: bad.append("%s calls %s at %x" % (f, callee(x), a))
+            if (op == "bl" or (BRANCH.match(op) and op.startswith("b"))) and callee(x) in BADC:
+                bad.append("%s calls %s at %x" % (f, callee(x), a))
         targets = {int(m.group(1), 16) for a, op, x in ins if BRANCH.match(op) and op != "bl"
                    for m in [re.search(r"\b([0-9a-f]+) <", x)] if m}
         hasbr = any(op == "br" for _, op, _ in ins); v = None
@@ -182,7 +211,7 @@ def pool_only(funcs, pool_size):
             if op == "bl":
                 if callee(x) == "syscall":
                     if v is None or v in (222, 216, 214): bad.append("syscall() in %s at %x: number %s" % (f, a, v))
-                    else: nsys.append(v)
+                    else: nums.append(v)
                 v = None; continue
             if op == "blr": v = None; continue
             if ops and ops[0] in ("x0", "w0"):
@@ -198,8 +227,8 @@ def pool_only(funcs, pool_size):
     um = [f for f in M if "unix_mmap_prim_aligned" in f]
     if len(um) != 1 or "v2_pool_mmap" not in {callee(x) for _, op, x in funcs[um[0]] if op == "bl"}:
         bad.append("unix_mmap_prim_aligned does not call v2_pool_mmap")
-    nblr = sum(1 for f in M for _, op, _ in funcs[f] if op in ("blr", "br"))
-    return bad, len(M), nsys, nblr
+    nblr = sum(1 for f in C for _, op, _ in funcs[f] if op in ("blr", "br"))
+    return bad, sorted(M), sorted(C - M), nums, nblr
 
 
 def taint_census(funcs, scope, pages, entry=None):

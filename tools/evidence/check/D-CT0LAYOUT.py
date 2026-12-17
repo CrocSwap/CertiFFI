@@ -35,7 +35,7 @@ run, see the result row) and other runs (one run, ASLR off; positions are struct
 usage: python3 -I tools/evidence/check/D-CT0LAYOUT.py [REPO_ROOT]"""
 import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import Check, EV, facts, external_sha, image, parse_funcs, pool_only, run
+from _common import Check, EV, POOL_STOPS, facts, external_sha, image, pool_only, run
 
 c = Check("D-CT0LAYOUT")
 fx = facts(c)
@@ -103,11 +103,12 @@ for k, _, a0, a1, _ in ents:
             c.fail("entry %s x%d %x: neither in the handed-out pool nor in PT_LOAD 0" % (k, o, a))
 # (3) static: mimalloc obtains address space only through v2_pool_mmap
 img, _ = image(c, fx)   # the pinned image (sha-checked; = the record ELF, checked above)
-F = parse_funcs(run("objdump", "-d", "--no-show-raw-insn", img).splitlines())
-bad, M, nsys, nblr = pool_only(F, psz)
+bad, M, R, nsys, nblr = pool_only(run("objdump", "-d", "--no-show-raw-insn", img).splitlines(), psz)
 for b in bad: c.fail(b)
-c.result("staticPool", "%d mimalloc functions: no svc, no direct mmap/mremap/brk; syscall() numbers %s; v2_pool_mmap bounded by v2PoolSize, calls only __errno_location; %d indirect branches not covered"
-         % (M, sorted(set(nsys)), nblr))
+for f in R: print("INFO\tD-CT0LAYOUT\treachable non-mimalloc callee\t%s" % f)
+import hashlib
+c.result("staticPool", "%d mimalloc functions + %d reachable non-mimalloc callees (direct bl/b; list sha %s, INFO lines): no direct mmap/mremap/brk, svc and syscall() numbers resolved, none mmap/mremap/brk (%s); stops: %s; v2_pool_mmap bounded by v2PoolSize, calls only __errno_location; %d indirect branches in the closure not followed"
+         % (len(M), len(R), hashlib.sha256("\n".join(R).encode()).hexdigest()[:16], sorted(set(nsys)), sorted(POOL_STOPS), nblr))
 c.result("entries", "%d post-seal card entries, window sealPos..exit(0), %d call sites" % (N, len({e[4] for e in ents})))
 c.result("operands", "%d operand objects in the handed-out static .bss pool (anonymous, fully Locked, past PT_LOAD 3's file part), %d in PT_LOAD 0 (R, public constants)" % (cnt["POOL"], cnt["IMAGE-R"]))
 c.result("poolNext", "bump pointer %s at every entry" % ("constant" if len(nexts) == 1 else "%d distinct values" % len(nexts)))

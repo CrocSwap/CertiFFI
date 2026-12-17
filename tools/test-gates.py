@@ -1295,7 +1295,7 @@ if scenario("evidence"):
     1028:\tret
 """
     def poolplant(name, text, want):
-        bad = pcm.pool_only(pcm.parse_funcs(text.splitlines()), 1048576)[0]
+        bad = pcm.pool_only(text.splitlines(), 1048576)[0]
         ok = (not bad) if want is None else any(want in b for b in bad)
         print(f"{'PASS' if ok else 'MISS'} evidence: pool_only {name}")
         if not ok:
@@ -1308,6 +1308,10 @@ if scenario("evidence"):
     poolplant("svc in a mimalloc function", pgood.replace("    1028:\tret\n", "    1028:\tsvc\t#0x0\n"), "svc in mimalloc function")
     poolplant("hook calls mmap", pgood.replace("1100 <__errno_location>", "1300 <mmap>"), "call other than __errno_location")
     poolplant("hook without the pool bound", pgood.replace("#1048576", "#4096"), "pool size as an immediate")
+    poolplant("non-mimalloc helper called by mimalloc calls mmap (reviewer-2 MED-1)", pgood.replace("    1028:\tret\n",
+              "    1028:\tbl\t1300 <helper_x>\n0000000000001300 <helper_x>:\n    1300:\tbl\t1400 <mmap>\n"), "helper_x calls mmap")
+    poolplant("non-mimalloc helper with a svc 222", pgood.replace("    1028:\tret\n",
+              "    1028:\tb\t1300 <helper_x>\n0000000000001300 <helper_x>:\n    1300:\tmov\tx8, #0xde\n    1304:\tsvc\t#0x0\n"), "svc in helper_x at 1304: number 222")
     poolplant("prim_aligned bypasses the hook", pgood.replace("    1010:\tbl\t1000 <v2_pool_mmap>\n", "    1010:\tnop\n"), "does not call v2_pool_mmap")
     # R3a: a recorded strace run without the dumpable call FAILs D-NOPTRACE (external.txt redirected to a copy)
     src = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-NOPTRACE\tstrace1")][0]
