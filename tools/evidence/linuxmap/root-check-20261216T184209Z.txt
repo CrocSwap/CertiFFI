@@ -1,0 +1,24 @@
+PID 1735184 comm signer-1657-p2.
+status: State:	S (sleeping) | VmLck:	   75160 kB | VmRSS:	   75168 kB | VmPTE:	     192 kB | Threads:	1 | Seccomp:	2
+System RAM ranges: 7
+22fc9c00000-22fcdc00000 rw-p [anon]                                   pages=16384 present=16384 pfn0=0 PGTABLE=0 notSystemRAM=0 thp/huge=0
+aaaadf41f000-aaaadf420000 rw-p [heap]                                   pages=1 present=1 pfn0=0 PGTABLE=0 notSystemRAM=0 thp/huge=0
+f891803a0000-f891803b0000 rw-p [anon]                                   pages=16 present=16 pfn0=0 PGTABLE=0 notSystemRAM=0 thp/huge=0
+f891803c0000-f89180800000 rw-p [anon]                                   pages=1088 present=1088 pfn0=0 PGTABLE=0 notSystemRAM=0 thp/huge=0
+f89180800000-f8918091f000 r--p /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf pages=287 present=287 pfn0=0 PGTABLE=0 notSystemRAM=0 thp/huge=188
+f8918092e000-f89180c32000 r-xp /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf pages=772 present=772 pfn0=0 PGTABLE=0 notSystemRAM=0 thp/huge=30
+f89180c41000-f89180c5d000 r--p /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf pages=28 present=28 pfn0=0 PGTABLE=0 notSystemRAM=0 thp/huge=0
+f89180c6c000-f89180c76000 rw-p /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf pages=10 present=10 pfn0=0 PGTABLE=0 notSystemRAM=0 thp/huge=0
+f89180c76000-f89180cb1000 rw-p [anon]                                   pages=59 present=59 pfn0=0 PGTABLE=0 notSystemRAM=0 thp/huge=0
+f89180cc0000-f89180cd0000 rw-p [anon]                                   pages=16 present=16 pfn0=0 PGTABLE=0 notSystemRAM=0 thp/huge=0
+f89180ce0000-f89180cf0000 rw-p [anon]                                   pages=16 present=16 pfn0=0 PGTABLE=0 notSystemRAM=0 thp/huge=0
+f89180d00000-f89180d10000 rw-p [anon]                                   pages=16 present=16 pfn0=0 PGTABLE=0 notSystemRAM=0 thp/huge=0
+f89180d20000-f89180d60000 rw-p [anon]                                   pages=64 present=64 pfn0=0 PGTABLE=0 notSystemRAM=0 thp/huge=0
+f89180d6b000-f89180d6f000 r--p [vvar]                                   pages=4 present=0 pfn0=0 PGTABLE=0 notSystemRAM=0 thp/huge=0   (special: excluded from verdicts)
+f89180d6f000-f89180d71000 r-xp [vdso]                                   pages=2 present=2 pfn0=0 PGTABLE=0 notSystemRAM=0 thp/huge=0   (special: excluded from verdicts)
+ffffc8eda000-ffffc8efb000 rw-p [stack]                                  pages=33 present=33 pfn0=0 PGTABLE=0 notSystemRAM=0 thp/huge=0
+TOTAL over ordinary VMAs: {'pages': 18790, 'present': 18790, 'pfnzero': 0, 'pgtable': 0, 'notram': 0, 'thp': 218}
+VERDICT ReadDescDisjoint (no user-mapped PFN is a page-table page): True
+VERDICT FetchBacked (every present user PFN in System RAM): True
+VERDICT Resident (every page of every ordinary VMA present): True 
+VERDICT no THP/huge pages: False

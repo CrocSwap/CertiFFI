@@ -14,8 +14,9 @@ files' SHA-256 against `SOURCE-SHA256SUMS`:
 - `Secp256k1/Scalar.lean` `1b5cb044…`, lines 7-17 (`Scalar`, with its `private mk`);
 - `Secp256k1/CanonicalBits.lean` `ff0b3c8e…`, lines 28-34.
 
-Only the enclosing `namespace` lines are added: the source's `Secp256k1`, `Word` and `Words`
-namespaces sit under `CertiFFI.Programs.Signer.Spec`.
+Only the enclosing `namespace` lines are added, plus one constructor outside the pins
+(`Scalar.ofLimbs` and its projection lemmas, for concrete witnesses). The source's `Secp256k1`,
+`Word` and `Words` namespaces sit under `CertiFFI.Programs.Signer.Spec`.
 -/
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Spec
@@ -86,6 +87,33 @@ structure Scalar where
   l7 : UInt64
   deriving Repr
 -- END-PIN
+
+/-- A `Scalar` from its eight limbs (sve-byte, D2049 non-vacuity; Doug/boss 00:15Z). Not signer
+source: it sits outside the pinned blocks, so `source-pin.py` is unchanged, and this file is not
+compiled into the signer image (built from base-src). It is the only public constructor, for
+concrete witnesses. Its body is not exposed (the constructor is private), so its projections are
+the `ofLimbs_l*` lemmas. -/
+def Scalar.ofLimbs (l0 l1 l2 l3 l4 l5 l6 l7 : UInt64) : Scalar := Scalar.mk l0 l1 l2 l3 l4 l5 l6 l7
+
+section
+variable (l0 l1 l2 l3 l4 l5 l6 l7 : UInt64)
+theorem Scalar.ofLimbs_l0 : (Scalar.ofLimbs l0 l1 l2 l3 l4 l5 l6 l7).l0 = l0 := by
+  unfold Scalar.ofLimbs; rfl
+theorem Scalar.ofLimbs_l1 : (Scalar.ofLimbs l0 l1 l2 l3 l4 l5 l6 l7).l1 = l1 := by
+  unfold Scalar.ofLimbs; rfl
+theorem Scalar.ofLimbs_l2 : (Scalar.ofLimbs l0 l1 l2 l3 l4 l5 l6 l7).l2 = l2 := by
+  unfold Scalar.ofLimbs; rfl
+theorem Scalar.ofLimbs_l3 : (Scalar.ofLimbs l0 l1 l2 l3 l4 l5 l6 l7).l3 = l3 := by
+  unfold Scalar.ofLimbs; rfl
+theorem Scalar.ofLimbs_l4 : (Scalar.ofLimbs l0 l1 l2 l3 l4 l5 l6 l7).l4 = l4 := by
+  unfold Scalar.ofLimbs; rfl
+theorem Scalar.ofLimbs_l5 : (Scalar.ofLimbs l0 l1 l2 l3 l4 l5 l6 l7).l5 = l5 := by
+  unfold Scalar.ofLimbs; rfl
+theorem Scalar.ofLimbs_l6 : (Scalar.ofLimbs l0 l1 l2 l3 l4 l5 l6 l7).l6 = l6 := by
+  unfold Scalar.ofLimbs; rfl
+theorem Scalar.ofLimbs_l7 : (Scalar.ofLimbs l0 l1 l2 l3 l4 l5 l6 l7).l7 = l7 := by
+  unfold Scalar.ofLimbs; rfl
+end
 
 end Secp256k1
 end CertiFFI.Programs.Signer.Spec

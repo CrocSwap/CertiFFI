@@ -356,8 +356,14 @@ def semantic(root, mods):
         _SEM[key] = ([], f"cannot read the claim registry: {e}")
         return _SEM[key]
     q = lambda xs: ", ".join('"' + x + '"' for x in xs)
-    body += "".join(f"\n#phasec_claim {thm} {shape} [{q(premises)}] [{q(heads)}] [{q(pl)}]\n"
+    status = claim_status(root)
+    body += "".join(f"\n#phasec_claim {thm} {shape} [{q(premises)}] [{q(heads)}] [{q(pl)}] \"{status[thm]}\"\n"
                     for thm, shape, pl in claims)
+    witness = claim_witness(root)   # Doug D2084: each named witness against its generated type
+    unex = claim_unexercised(root)
+    body += "".join(f"\n#phasec_witness {thm} {witness[thm]} \"{status[thm]}\" [{q(unex[thm])}] [{q(WITNESS_EXEMPT_GUARDS)}]"
+                    f" [{q([i + '|' + r + '|' + u for i, r, u in WITNESS_EXEMPT_IDS.get(thm, ())])}]\n"
+                    for thm, _, _ in claims if witness[thm] != "-")
     try:   # statement theorems (burn-3 MED-1): listed, never inferred from a name
         stmts = [r[0] for r in read_tsv(os.path.join(root, "tools", "card-statements.tsv"), 2)]
         if any(not re.fullmatch(r"[A-Za-z_][\w.']*", s) for s in stmts):
@@ -366,25 +372,31 @@ def semantic(root, mods):
         _SEM[key] = ([], f"cannot read tools/card-statements.tsv: {e}")
         return _SEM[key]
     body += "\n#phasec_claim_cover [" + ", ".join(c for c, _, _ in claims) + "] [" + \
-        ", ".join(sorted({s for _, s, _ in claims})) + "] [" + ", ".join(stmts) + "]\n"
+        ", ".join(sorted({s for _, s, _ in claims} | {c for c, _, _ in claims if status[c] == "OPEN"})) + \
+        "] [" + ", ".join(stmts) + "]\n"
     try:
         cardm, defm = read_card_interface(root)
         defm, nocite = local_defs(defm)
         oswm = [r[0] for r in read_tsv(os.path.join(root, "tools", "oswitness-interface.tsv"), 2)]
         oswc = read_osw_constants(root)
+        cardc = read_card_constants(root)
     except Exception as e:
         _SEM[key] = ([], f"cannot read the interface lists: {e}")
         return _SEM[key]
     body += f"\n#phasec_card {CARD_VOCAB_DEPTH} [{', '.join(cardm)}] [{', '.join(oswm)}] [{', '.join(defm)}]" \
-            f" [{', '.join(c for c, _ in oswc)}] [{', '.join(m for _, m in oswc)}]\n"
+            f" [{', '.join(c for c, _ in oswc)}] [{', '.join(m for _, m in oswc)}]" \
+            f" [{', '.join(c for c, _ in cardc)}] [{', '.join(m for _, m in cardc)}]\n"
     body += f"\n#phasec_nocite [{', '.join(nocite)}] [{', '.join(c for c, _, _ in claims)}]\n"
     body += f"\n#phasec_premise_proved [{q(heads)}]\n"
+    opened = [c for c, _, _ in claims if status[c] == "OPEN"]
+    if opened:   # Doug D2052 (reviewer-3): an OPEN stub is not proved yet and is not citable
+        body += f"\n#phasec_open [{', '.join(opened)}]\n"
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
     with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
         gen = os.path.join(td, "PhasecSemantic.lean")
         with open(gen, "w", encoding="utf-8") as f:
             f.write("import Lean\n" + "".join(f"import {m.name}\n" for m in mods) +
-                    "".join(f"import {m}\n" for m in cardm + defm) + body)
+                    "".join(f"import {m}\n" for m in dict.fromkeys(cardm + defm + [m for _, m in cardc])) + body)
         try:
             r = subprocess.run([lake, "env", "lean", gen], cwd=root, capture_output=True, text=True,
                                timeout=170)
@@ -401,12 +413,17 @@ def semantic(root, mods):
         err = "C-card check did not complete"
     if err is None and not any("SEM NOCITE DONE" in l for l in out):
         err = "C-card no-cite check did not complete"
+    if err is None and any(s == "OPEN" for s in claim_status(root).values()) and \
+            not any("SEM OPEN DONE" in l for l in out):
+        err = "C-claim OPEN-stub check did not complete"
     if err is None and not any("SEM PROVED DONE" in l for l in out):
         err = "C-claim proved-premise check did not complete"
     if err is None:
         for thm, _, _ in claims:
             if not any(f"SEM CLAIM DONE {thm} " in l for l in out):
                 err = f"C-claim check of {thm} did not complete"
+            elif witness[thm] != "-" and not any(f"SEM WITNESS DONE {thm} " in l for l in out):
+                err = f"C-claim witness check of {thm} did not complete"
     _SEM[key] = ([l.split("SEM ", 1)[1] for l in out if "SEM " in l and "DONE" not in l], err)
     return _SEM[key]
 
@@ -472,6 +489,20 @@ def read_tsv(path, ncols):
 CARD_KINDS = ("card", "defs")
 
 
+def read_card_constants(root):
+    """tools/card-constants.tsv (boss 19:33Z, Doug's per-definition precedent): constant, module, note.
+    A per-definition card interface row: the IsaWitness constant seeds the card vocabulary V and is
+    citable, and its module may be imported by a CertiFFI.Generic.Card module; the module's other
+    declarations are not admitted (unlike a module row of tools/card-interface.tsv). C-card checks in
+    Lean that the constant is declared in that module."""
+    rows = read_tsv(os.path.join(root, "tools", "card-constants.tsv"), 3)
+    for c, m, _ in rows:
+        if not (re.fullmatch(r"[A-Za-z_][\w'.!?]*", c) and re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", m)
+                and m.split(".")[0] in ISA_ROOTS):
+            raise ValueError(f"card-constants.tsv: bad row {c!r} {m!r}")
+    return [(c, m) for c, m, _ in rows]
+
+
 def read_osw_constants(root):
     """tools/oswitness-constants.tsv (Doug 17:56Z): constant, module, note. A per-definition OSWitness
     interface row: the constant seeds the OSWitness vocabulary O and is citable, and its module may be
@@ -508,26 +539,69 @@ def local_defs(defm):
 NAME_RE = re.compile(r"^[A-Za-z_][\w'.]*$")
 
 
-PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise", "runtime-premise")
+CLAIM_STATUS = ("PROVED", "OPEN", "PROVED:<stub>")   # Doug D2049 (claim stub lands first), D2052
+CLAIM_STATUS_RE = r"PROVED|OPEN|PROVED:[A-Za-z_][\w.']*"
+# Doug D2084 (enforcing): every claim row names its non-vacuity witness. The step requirement (the
+# witness runs at least one card-window step) is designed as a later switch and is OFF: when it is
+# turned on, #phasec_witness also requires the witness to be stated through a step-executing
+# witness predicate (to be fixed with the realistic witness); until then the check is the
+# joint-satisfiability type below.
+WITNESS_STEP = False
+# Doug D2099: a witness may leave unexercised only clauses guarded by one of these (a 0-step witness
+# does not reach the card window's steps); every other guarded clause is exercised.
+WITNESS_EXEMPT_GUARDS = ("CertiFFI.Generic.Card.LessThanBit.InWindow",)
+# Doug-listed exemptions BY CLAUSE ID for one claim (reviewer-2 (b'): never by clause shape), each with
+# its ruling and expiry: {claim theorem: ((clause id, ruling, until), ...)}. An id here may be
+# exempted for that claim even without an exemptable guard; the INFO label names the ruling, and
+# C-claim prints a WARN line (debt, reviewer-2) for every entry while it exists. Empty until Doug rules.
+WITNESS_EXEMPT_IDS = {   # Doug D2106: the two A2 witnesses only; remove the entries when B lands
+    "CertiFFI.Programs.Signer.Runtime.card_v1C'_signer": (
+        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
+         'the executed witness (B / contract GB10 witness) lands'),
+        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
+         'the executed witness (B / contract GB10 witness) lands'),),
+    "CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed": (
+        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
+         'the executed witness (B / contract GB10 witness) lands'),
+        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
+         'the executed witness (B / contract GB10 witness) lands'),),
+}
+# end WITNESS_EXEMPT_IDS (test-gates plants anchor here)
+PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise", "runtime-premise",
+                 "firmware-premise")
 
 
 def read_claims(root):
     """tools/claims.tsv: theorem, statement (the head constant of its conclusion), program, premises
     (comma list: exactly the premises its hypotheses use: Trust, ExecSingleThread, Executes and
-    premises.tsv ids; `-` for none), note.
+    premises.tsv ids; `-` for none), note, status (Doug D2049 claim-first): PROVED (the theorem
+    column names a theorem) or OPEN (it names the claim stub: a Prop definition whose value is the
+    concrete statement; C-claim checks that statement as it checks a theorem's type), witness
+    (Doug D2084): the theorem witnessing that the claim's hypotheses are jointly satisfiable with
+    every guarded clause exercised, `-` for none (a C-claim failure); unexercised (D2084 spec v2):
+    comma list of the guarded-clause ids the witness does not exercise, `-` for none. The expected
+    type is generated from the claim (#phasec_witness).
     tools/premises.tsv: id, kind, constant, statement, owner, evidence, verdict.
       kind v1deploy-param: id is a v1Deploy PROPOSITION parameter name, constant OSWitness.Deploy.v1Deploy;
       kind model-premise:  a premise about the model (Doug), constant its Lean statement or `-`;
       kind deployment-premise: a premise about the deployment (Doug), constant as for model-premise;
       kind runtime-premise: a premise about the language runtime (Doug; S4.1), handled exactly as
         deployment-premise.
+      kind firmware-premise: a vendor/firmware-attested premise (Doug D2041; EL3 / secure-firmware
+        configuration the deployment cannot observe from EL1/EL0), handled exactly as deployment-premise.
     A constant other than `-` may head a hypothesis of a registered claim (C-claim rule (1)), so it
     must state exactly the premise, not a larger predicate containing it.
     Both hash-locked by G-lock. Returns (claims as (theorem, statement, premise ids), v1Deploy
     parameter names, ["Constant=id", ...] for model/deployment premises)."""
-    claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), 5)
+    claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)
     prem = read_tsv(os.path.join(root, "tools", "premises.tsv"), 7)
-    for thm, shape, _, pl, _ in claims:
+    for thm, shape, _, pl, _, st, wit, unex in claims:
+        if wit != "-" and not NAME_RE.match(wit):
+            raise ValueError(f"claims.tsv: {thm}: bad witness {wit!r}")
+        if unex != "-" and any(not x or '"' in x or "\\" in x for x in unex.split(",")):
+            raise ValueError(f"claims.tsv: {thm}: bad unexercised column {unex!r}")
+        if not re.fullmatch(CLAIM_STATUS_RE, st):
+            raise ValueError(f"claims.tsv: {thm}: status {st!r} not in {CLAIM_STATUS}")
         if any(not re.fullmatch(r"[A-Za-z0-9_.-]+", x) for x in pl.split(",")):
             raise ValueError(f"claims.tsv: {thm}: bad premises column {pl!r}")
         if not NAME_RE.match(thm) or not NAME_RE.match(shape):
@@ -547,6 +621,22 @@ def read_claims(root):
     return [(c[0], c[1], [x for x in c[3].split(",") if x != "-"]) for c in claims], params, heads
 
 
+def claim_status(root):
+    """{theorem: status} from tools/claims.tsv (read_claims validates it)."""
+    return {c[0]: c[5] for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)}
+
+
+def claim_witness(root):
+    """{theorem: witness} from tools/claims.tsv (`-`: none)."""
+    return {c[0]: c[6] for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)}
+
+
+def claim_unexercised(root):
+    """{theorem: [guarded-clause ids]} from tools/claims.tsv (D2084 spec v2; `-`: none)."""
+    return {c[0]: [x for x in c[7].split(",") if x != "-"]
+            for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)}
+
+
 def c_claim(root, mods):
     """C-claim (burn-3 A3): every registered end-to-end theorem (tools/claims.tsv) has as hypotheses
     only the named trusted premises (Trust, ExecSingleThread, the run admission Executes), v1Deploy
@@ -555,8 +645,52 @@ def c_claim(root, mods):
     Lean toolchain has no opaque, unsafe, @[extern] or @[implemented_by] constant
     (tools/semantic.lean.in). S4.2 (burn-3, runtime-premises §Swap): a premises.tsv constant that a
     theorem anywhere in the environment proves exactly (type `P`, or `∀ xs, P xs` for a parametric
-    `P`) while its row remains is BAD: the row misreports the trust (delete it)."""
-    return sem_bad(root, mods, "C-claim")
+    `P`) while its row remains is BAD: the row misreports the trust (delete it).
+    OPEN rows (Doug D2049): the named constant is a Prop definition (the claim stub) and its value
+    gets every check above; each OPEN row is printed (INFO), and its stub is a statement head of the
+    reverse check, so a theorem proving the stub must be registered. A PROVED row may name a theorem
+    stated as the stub (`theorem t : Stub`): its statement is checked through the stub's value, so
+    the proof cannot drift from the stub.
+    D2052 (reviewer-3): an OPEN stub is stated at the concrete instance (no type-parameter
+    hypothesis); every premise its row names has a tools/premises.tsv row (or is Trust,
+    ExecSingleThread, Executes); no theorem proves it yet (T absent: flip the row instead); no CertiFFI
+    constant cites it (not citable by cards or claims while OPEN). A row `PROVED:<stub>` names a
+    theorem whose statement must be definitionally equal (isDefEq, its own heartbeat budget) to the
+    stub's value (the flip check), and the theorem's statement then gets every check above.
+    Doug D2084 (enforcing), spec v2 (reviewer-2 W1-W5, PASS with C1-C3): every row names a witness
+    theorem (`-` is BAD) whose type is definitionally equal (isDefEq, its own heartbeat budget; out
+    of budget is BAD) to the type generated from the claim's statement (the stub's value for OPEN):
+    `∃ xs, (H₁ ∧ … ∧ Hₙ) ∧ (Ex c₁ ∧ … ∧ Ex cₘ)` (tools/semantic.lean.in #phasec_witness): the xᵢ its
+    binders that are not propositions or that a later binder or the conclusion mentions, the Hⱼ its
+    other proposition binders, the cᵢ the generated guarded clauses of the hypotheses and the
+    conclusion that the row's unexercised column does not exempt, Ex c a clause exercised in the
+    same view; a root clause may not be exempted, every exempted id must be a clause id, and an
+    exempted clause must be guarded by one of WITNESS_EXEMPT_GUARDS (Doug D2099: InWindow); the
+    witness's axioms are propext, Classical.choice, Quot.sound only. The INFO label lists the
+    exercised count, the unexercised ids and the opaque (∨/↔) positions."""
+    bad = sem_bad(root, mods, "C-claim")
+    try:
+        rows = read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)
+        pids = {r[0] for r in read_tsv(os.path.join(root, "tools", "premises.tsv"), 7)}
+    except Exception:
+        rows, pids = [], set()
+    named = {"Trust", "ExecSingleThread", "Executes"} | pids
+    bad += [f"{r[0]}: no non-vacuity witness (Doug D2084: name the witness theorem in the claims.tsv witness column)"
+            for r in rows if r[6] == "-"]
+    bad += [f"INFO WARN by-ruling witness exemption (debt): {t}: {i} ({r}; until {u})"
+            for t, es in sorted(WITNESS_EXEMPT_IDS.items()) for i, r, u in es]
+    unex = {r[0]: [x for x in r[7].split(",") if x != "-"] for r in rows}
+    for t, es in sorted(WITNESS_EXEMPT_IDS.items()):   # review-ct HIGH-3: table rows are live
+        if t not in unex:
+            bad.append(f"WITNESS_EXEMPT_IDS names {t}, which is not a claims.tsv row (stale ruling entry)")
+            continue
+        bad += [f"{t}: WITNESS_EXEMPT_IDS id {i} is not in its unexercised column (stale ruling entry)"
+                for i, _, _ in es if i not in unex[t]]
+    for thm, _, _, pl, _, st, _, _ in rows:
+        if st == "OPEN":
+            bad += [f"{thm}: OPEN row names premise {p}, which has no tools/premises.tsv row"
+                    for p in pl.split(",") if p != "-" and p not in named]
+    return bad + [f"INFO OPEN claim {r[0]}" for r in sorted(rows) if r[5] == "OPEN"]
 
 
 def g_exec(root, mods):
@@ -611,7 +745,7 @@ def c_card(root, mods):
     v = []
     try:
         cardm, defm = read_card_interface(root)
-        card = set(cardm) | set(defm)
+        card = set(cardm) | set(defm) | {m for _, m in read_card_constants(root)}   # per-definition rows (boss 19:33Z)
         osw = {r[0] for r in read_tsv(os.path.join(root, "tools", "oswitness-interface.tsv"), 2)}
         osw |= {m for _, m in read_osw_constants(root)}   # per-definition rows (Doug 17:56Z)
         lock = {r[0]: (r[1], r[2]) for r in read_tsv(os.path.join(root, "tools", "card-vocab.tsv"), 3)}
@@ -812,7 +946,7 @@ def g_lock(root, mods):
 
 
 LOCKED_TOOLS = ("tools/gates.py", "tools/semantic.lean.in", "tools/claims.tsv", "tools/premises.tsv",
-                "tools/programs.tsv", "tools/card-interface.tsv", "tools/card-statements.tsv", "tools/card-vocab.tsv", "tools/card-vocab-names.tsv", "tools/oswitness-interface.tsv", "tools/oswitness-constants.tsv", "tools/reference-transaction.sh",
+                "tools/programs.tsv", "tools/card-interface.tsv", "tools/card-statements.tsv", "tools/card-vocab.tsv", "tools/card-vocab-names.tsv", "tools/oswitness-interface.tsv", "tools/oswitness-constants.tsv", "tools/card-constants.tsv", "tools/reference-transaction.sh",
                 "tools/relock.py", "tools/test-gates.py")
 
 
@@ -853,12 +987,47 @@ def c_flow(root, mods):
     return run_spec_scripts(root, "flow-check.py")
 
 
+# ---------------------------------------------------------------- C-gen (card-gen output; reviewer-3 N7)
+
+CARDGEN = "Generated by card-gen"
+CARDGEN_SYNTH = "SYNTHETIC: not tied to an image"
+CARDGEN_SHA_RE = re.compile(r"^-- in the image sha256 ([0-9a-f]{64})$", re.M)
+CARDGEN_SYM_RE = re.compile(r"Generated by card-gen [^\n]*? from (\S+)")
+
+
+def c_gen(root, mods):
+    """C-gen (lane G, sve-byte; reviewer-3 N7, Doug yes 21:05Z): a module generated by
+    tools/card-gen is citable only if it is tied to a pinned image. FAIL for any module that says
+    `SYNTHETIC: not tied to an image` (card-gen's test cards), and for any module that says
+    `Generated by card-gen` unless its header records exactly one image sha256 and
+    tools/programs.tsv pins that sha, and the header's `from <symbol>` starts with that program's
+    symbol prefix (reviewer-3 tripwire: a header copied between programs fails). Reads the raw text
+    (headers are comments)."""
+    pinned = {r[1]: r[2] for r in read_programs(root)}
+    v = []
+    for m in mods:
+        if CARDGEN_SYNTH in m.raw:
+            v.append(f"{m.rel}: synthetic card-gen output ({CARDGEN_SYNTH!r}) is not citable")
+        elif CARDGEN in m.raw:
+            shas = CARDGEN_SHA_RE.findall(m.raw)
+            if len(shas) != 1:
+                v.append(f"{m.rel}: card-gen header records {len(shas)} image sha256 lines, not 1")
+            elif shas[0] not in pinned:
+                v.append(f"{m.rel}: card-gen image sha256 {shas[0]} is not in tools/programs.tsv")
+            else:
+                syms = CARDGEN_SYM_RE.findall(m.raw)
+                if len(syms) != 1 or not syms[0].startswith(pinned[shas[0]]):
+                    v.append(f"{m.rel}: card-gen header symbol {syms} does not start with the symbol prefix "
+                             f"{pinned[shas[0]]} of the program it names")
+    return v
+
+
 # ---------------------------------------------------------------- driver
 
 GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), ("C-card", c_card),
          ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("G-exec", g_exec),
          ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
-         ("C-srcpin", c_srcpin), ("C-flow", c_flow)]
+         ("C-srcpin", c_srcpin), ("C-flow", c_flow), ("C-gen", c_gen)]
 
 
 def main():
