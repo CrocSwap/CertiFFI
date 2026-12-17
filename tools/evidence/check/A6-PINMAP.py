@@ -8,7 +8,9 @@ PT_LOAD of some pinned image (tools/programs.tsv, ELFs through tools/images.tsv,
 tools/evidence/pins.tsv (locked) has one row per (file, value): file, value, image sha8, anchor, why.
  anchor  'sym NAME+0xOFF' | 'sec NAME+0xOFF' | 'secsize NAME' | 'load I start|end|filesz|memsz|fileend'
          (re-derived from the image)
-         '-'  not an image address (a mask, a size, a synthetic value); 'why' must say what it is.
+         '-'  not an image address (a mask, a size, a synthetic value); 'why' must say what it is; its image column is
+              'any' (reviewer-2 LOW: image-independent, so a repin does not touch it) and rule (5) runs against every
+              pinned image.
 FAIL: (1) a candidate literal with no row ('unregistered image address'); (2) a row whose literal no longer occurs in
 its file (stale row); (3) a row whose image sha8 is not pinned in tools/programs.tsv: the program was repinned, so the
 literal is stale; the failure prints the anchor's value in every pinned image (pinmap) as the candidate new value;
@@ -136,13 +138,16 @@ for key, (f, val, s8, anc, why) in sorted(reg.items()):
     if key not in found:
         bad.append("stale row: %s no longer in %s (or no longer inside a pinned image)" % (val, f)); continue
     if not why.strip(): bad.append("%s %s: empty why" % (f, val)); continue
+    if s8 == "any":
+        if anc != "-": bad.append("%s %s: image 'any' is only for '-' rows" % (f, val)); continue
+        hits = [(k, anchor_of(ix, key[1])) for k, ix in sorted(IX.items())]
+        hits = ["%s of %s" % (a, k) for k, (a, ex) in hits if ex]
+        if hits: bad.append("%s %s: marked not-an-address but it is exactly %s: anchor it" % (f, val, hits[0]))
+        continue
+    if anc == "-": bad.append("%s %s: '-' rows take image 'any'" % (f, val)); continue
     if s8 not in IX:
         cand = ", ".join("%s -> %s" % (k, "0x%x" % value(ix, anc) if anc != "-" and value(ix, anc) is not None else "??") for k, ix in sorted(IX.items()))
         bad.append("%s %s: image %s is not pinned (repin): re-derive; anchor %s in pinned images: %s" % (f, val, s8, anc, cand)); continue
-    if anc == "-":
-        a, ex = anchor_of(IX[s8], key[1])
-        if ex: bad.append("%s %s: marked not-an-address but it is exactly %s of %s: anchor it" % (f, val, a, s8))
-        continue
     got = value(IX[s8], anc)
     if got != key[1]: bad.append("%s %s: anchor %s gives %s in %s" % (f, val, anc, "??" if got is None else "0x%x" % got, s8))
 for b in bad[:40]: print("A6-PINMAP: " + b)

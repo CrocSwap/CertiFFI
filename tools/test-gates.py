@@ -1243,7 +1243,9 @@ if scenario("evidence"):
     a6plant("8-digit .bss address (reviewer-2 MED-1)", "tools/evidence/seal/marker.gdb",
             lambda s: s + "# x/8gx " + "0x1406" + "5bc4\n", "unregistered image address " + "0x1406" + "5bc4 in tools/evidence/seal/marker.gdb")
     a6plant("'-' on an exact image value", "tools/evidence/pins.tsv",
-            lambda s: s.replace("\tsym _ZL16mi_error_handler+0x0\t", "\t-\t"), "marked not-an-address but it is exactly")
+            lambda s: re.sub(r"\t[0-9a-f]{8}\tsym _ZL16mi_error_handler\+0x0\t", "\tany\t-\t", s, count=1), "marked not-an-address but it is exactly")
+    a6plant("dash row naming one image (reviewer-2 LOW)", "tools/evidence/pins.tsv",
+            lambda s: s.replace("\tany\t-\t", "\t07fea54d\t-\t", 1), "rows take image")
     write(d, "tools/evidence/check/D-VDSO.py", lgood + "\n# reads the " + "A6-" + "PINMAP rows\n")   # reviewer-2 LOW-2
     expect_fail("evidence", d, "C-evidence", ["required set FAIL", "D-VDSO.py", "names the A-row"])
     write(d, "tools/evidence/check/D-VDSO.py", lgood)
