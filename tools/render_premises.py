@@ -17,6 +17,7 @@ def facts(paths):
     d = {}
     for l in [l for p in paths.split(",") for l in open(p).read().splitlines()]:
         f = l.split("\t")
+        if f[:2] == ["name", "value"]: continue  # header row
         if f[0] in d: sys.exit("render: duplicate fact %s" % f[0])
         d[f[0]] = (f[1], f[2] if len(f) > 2 else "")
     return d
