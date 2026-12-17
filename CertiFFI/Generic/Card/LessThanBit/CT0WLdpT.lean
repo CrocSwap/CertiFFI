@@ -121,10 +121,10 @@ theorem sys_mem (k : Nat) : ∀ l ∈ IsaWitness.Forms.TwoRun.sysReadsNs, l ∈ 
   intro l hl
   exact cyc_mem k (by revert l hl; decide) (by revert l hl; decide)
 
-set_option maxRecDepth 20000 in
-set_option maxHeartbeats 4000000 in
 theorem ctl_cyc : ∀ l ∈ ArchFacts.translationControlLocs, l ∈ IsaWitness.Release.TwoRun.cyclePubE :=
-  by decide
+  fun l hl => IsaWitness.Release.TwoRun.cyclePub_sub_E l (by
+    unfold IsaWitness.Release.TwoRun.cyclePub
+    exact List.mem_append_right _ hl)
 
 theorem ctl_ng : ∀ i : Fin 31, Loc.gpr i ∉ ArchFacts.translationControlLocs := by decide
 
