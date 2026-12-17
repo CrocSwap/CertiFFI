@@ -96,8 +96,8 @@ private def withStack (k : OSWitness.Linux.LinuxK) : OSWitness.Linux.LinuxK :=
 
 private theorem launchK_withStack {k : OSWitness.Linux.LinuxK} {tid : Nat}
     (h : OSWitness.Linux.LaunchK k tid) : OSWitness.Linux.LaunchK (withStack k) tid := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, _⟩ := h
-  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, fun va hv => ite_eq_left hv⟩
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, _, h11, h12⟩ := h
+  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, fun va hv => ite_eq_left hv, h11, h12⟩
 
 /-! ## `runR`: the launch at `sR` -/
 
@@ -412,13 +412,18 @@ theorem card_v1C'_signer_witness :
   obtain ⟨⟨s', hs', ⟨⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13⟩,
     ⟨m1, m2, m3, m4, m5, m6, m7, m8, m9, m10⟩, hi'⟩⟩, hv'⟩ := id hV
   refine ⟨rA, [], fun _ => [], F0A, EA, imgL, trustV_A2 _ _ _,
-    ⟨runR, .inl rfl, _, [], [_], seqView_R, body_R _⟩, ?_, ?_, ?_, ?_, ?_, ?_,
-    ⟨runR, .inl rfl, _, [], [_], hV, hC⟩, ?_, ?_, ?_⟩
+    ⟨runR, .inl rfl, _, [], [_], seqView_R, body_R _⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ⟨runR, .inl rfl, _, [], [_], hV, hC⟩, ?_, ?_, ?_, ?_⟩
   · exact ⟨runR, .inl rfl, _, [], [_], ⟨⟨s, hs, ⟨⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11,
       r12, atBase_R _, r13 (atBase_R _)⟩, ⟨l1, l2, l3, l4, l5, l6, l7, l8, l9, l10⟩, hi⟩⟩, hv⟩,
       body_R _⟩
   · exact ⟨runR, .inl rfl, _, [], [_], ⟨⟨s, hs, ⟨⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11,
-      r12, r13⟩, ⟨l1, l2, l3, l4, l5, l6, l7, l8, l9, rA.stackLo, stack_R _, l10 _ (stack_R _)⟩,
+      r12, r13⟩, ⟨l1, l2, l3, l4, l5, l6, l7, l8, l9,
+        ⟨rA.stackLo, stack_R _, l10.1 _ (stack_R _)⟩, l10.2⟩,
+      hi⟩⟩, hv⟩, body_R _⟩
+  · exact ⟨runR, .inl rfl, _, [], [_], ⟨⟨s, hs, ⟨⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11,
+      r12, r13⟩, ⟨l1, l2, l3, l4, l5, l6, l7, l8, l9, l10.1, l10.2.1, 1, by decide, by decide,
+        l10.2.2 1 (by decide) (by decide)⟩,
       hi⟩⟩, hv⟩, body_R _⟩
   · exact ⟨runR, .inl rfl, _, [], [_], seqView_R, 0, sR, _, _, _, _, _, _, _, _, _, _, _, prev_R,
       rfl, cardEntryU_R, sealed_R, hB⟩
@@ -433,8 +438,13 @@ theorem card_v1C'_signer_witness :
   · exact ⟨runR, .inl rfl, _, [], [_], ⟨⟨s', hs', ⟨⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11,
       q12, hat, q13 hat⟩, ⟨m1, m2, m3, m4, m5, m6, m7, m8, m9, m10⟩, hi'⟩⟩, hv'⟩, hC⟩
   · exact ⟨runR, .inl rfl, _, [], [_], ⟨⟨s', hs', ⟨⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11,
-      q12, q13⟩, ⟨m1, m2, m3, m4, m5, m6, m7, m8, m9, rA.stackLo, hstk, m10 _ hstk⟩, hi'⟩⟩, hv'⟩,
+      q12, q13⟩, ⟨m1, m2, m3, m4, m5, m6, m7, m8, m9,
+        ⟨rA.stackLo, hstk, m10.1 _ hstk⟩, m10.2⟩, hi'⟩⟩, hv'⟩,
       hC⟩
+  · exact ⟨runR, .inl rfl, _, [], [_], ⟨⟨s', hs', ⟨⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11,
+      q12, q13⟩, ⟨m1, m2, m3, m4, m5, m6, m7, m8, m9, m10.1, m10.2.1, 1, by decide, by decide,
+        m10.2.2 1 (by decide) (by decide)⟩,
+      hi'⟩⟩, hv'⟩, hC⟩
   · exact ⟨runR, .inl rfl, _, [], [_], hV, 0, sR, _, _, _, _, _, _, _, _, _, _, _, _, prev_R, rfl,
       rfl, cardEntryU_R, sealed_R, inFc_fp,
       hC 0 sR _ _ _ _ _ _ _ _ _ _ _ _ prev_R rfl rfl cardEntryU_R sealed_R inFc_fp⟩
@@ -510,7 +520,7 @@ theorem card_v1C_launched_closed_witness : phasec_witness_type%
   obtain ⟨⟨s', hs', ⟨⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13⟩,
     ⟨m1, m2, m3, m4, m5, m6, m7, m8, m9, m10⟩, hi'⟩⟩, hv'⟩ := id hV
   refine ⟨rA, [], fun _ => [], F0A, EA, imgL, trustVL_A2 _ _ _,
-    ⟨runR, .inl rfl, _, [], [_], seqView_R, pinV_R, body_R _⟩, ?_, ?_,
+    ⟨runR, .inl rfl, _, [], [_], seqView_R, pinV_R, body_R _⟩, ?_, ?_, ?_,
     ⟨runL, .inr rfl, _, [], [_], seqView_L, ⟨sL, prev_L, pin_L, hI⟩, body_L _⟩,
     ⟨runL, .inr rfl, _, [], [_], seqView_L, ⟨sL, prev_L, pin_L, ⟨_, seg0_mem, hI.1 _ seg0_mem⟩,
       hI.2⟩, body_L _⟩,
@@ -530,7 +540,7 @@ theorem card_v1C_launched_closed_witness : phasec_witness_type%
     ⟨runR, .inl rfl, _, [], [_], seqView_R, pinV_R, 0, sR, _, _, _, _, _, _, _, _, _, _, _, prev_R,
       rfl, cardEntryU_R, sealed_R, ⟨_, rfl, linuxQuiet_kR _, _, kR_reg _, 0, by decide,
       rseqIso_kR _ _ (kR_reg _) 0 (by decide)⟩, hB.2⟩,
-    ⟨runL, .inr rfl, _, [], [_], hV, hpin, hC⟩, ?_, ?_,
+    ⟨runL, .inr rfl, _, [], [_], hV, hpin, hC⟩, ?_, ?_, ?_,
     ⟨runL, .inr rfl, _, [], [_], hV, ⟨sL, prev_L, pinPc _, hJ⟩, hC⟩,
     ⟨runL, .inr rfl, _, [], [_], hV, ⟨sL, prev_L, pinPc _, ⟨_, seg0_mem, hJ.1 _ seg0_mem⟩, hJ.2⟩,
       hC⟩,
@@ -547,13 +557,23 @@ theorem card_v1C_launched_closed_witness : phasec_witness_type%
       r12, atBase_R _, r13 (atBase_R _)⟩, ⟨l1, l2, l3, l4, l5, l6, l7, l8, l9, l10⟩, hi⟩⟩, hv⟩,
       pinV_R, body_R _⟩
   · exact ⟨runR, .inl rfl, _, [], [_], ⟨⟨s, hs, ⟨⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11,
-      r12, r13⟩, ⟨l1, l2, l3, l4, l5, l6, l7, l8, l9, rA.stackLo, stack_R _, l10 _ (stack_R _)⟩,
+      r12, r13⟩, ⟨l1, l2, l3, l4, l5, l6, l7, l8, l9,
+        ⟨rA.stackLo, stack_R _, l10.1 _ (stack_R _)⟩, l10.2⟩,
+      hi⟩⟩, hv⟩, pinV_R, body_R _⟩
+  · exact ⟨runR, .inl rfl, _, [], [_], ⟨⟨s, hs, ⟨⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11,
+      r12, r13⟩, ⟨l1, l2, l3, l4, l5, l6, l7, l8, l9, l10.1, l10.2.1, 1, by decide, by decide,
+        l10.2.2 1 (by decide) (by decide)⟩,
       hi⟩⟩, hv⟩, pinV_R, body_R _⟩
   · exact ⟨runL, .inr rfl, _, [], [_], ⟨⟨s', hs', ⟨⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11,
       q12, hat, q13 hat⟩, ⟨m1, m2, m3, m4, m5, m6, m7, m8, m9, m10⟩, hi'⟩⟩, hv'⟩, hpin, hC⟩
   · exact ⟨runL, .inr rfl, _, [], [_], ⟨⟨s', hs', ⟨⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11,
-      q12, q13⟩, ⟨m1, m2, m3, m4, m5, m6, m7, m8, m9, rA.stackLo, hstk, m10 _ hstk⟩, hi'⟩⟩, hv'⟩,
+      q12, q13⟩, ⟨m1, m2, m3, m4, m5, m6, m7, m8, m9,
+        ⟨rA.stackLo, hstk, m10.1 _ hstk⟩, m10.2⟩, hi'⟩⟩, hv'⟩,
       hpin, hC⟩
+  · exact ⟨runL, .inr rfl, _, [], [_], ⟨⟨s', hs', ⟨⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11,
+      q12, q13⟩, ⟨m1, m2, m3, m4, m5, m6, m7, m8, m9, m10.1, m10.2.1, 1, by decide, by decide,
+        m10.2.2 1 (by decide) (by decide)⟩,
+      hi'⟩⟩, hv'⟩, hpin, hC⟩
 
 end Witness
 

@@ -17145,8 +17145,10 @@ O	OSWitness.Deploy.LaunchConfig._sizeOf_inst
 O	OSWitness.Deploy.LaunchConfig.argv
 O	OSWitness.Deploy.LaunchConfig.casesOn
 O	OSWitness.Deploy.LaunchConfig.ctorIdx
+O	OSWitness.Deploy.LaunchConfig.dumpable0
 O	OSWitness.Deploy.LaunchConfig.env
 O	OSWitness.Deploy.LaunchConfig.files
+O	OSWitness.Deploy.LaunchConfig.filters0
 O	OSWitness.Deploy.LaunchConfig.footprint0
 O	OSWitness.Deploy.LaunchConfig.inheritedIgnored
 O	OSWitness.Deploy.LaunchConfig.inheritedMask
