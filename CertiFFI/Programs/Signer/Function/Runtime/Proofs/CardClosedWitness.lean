@@ -33,7 +33,10 @@ degenerate (objects A and B alias at VA 0, the seal frame record is at VA 0, `re
 (`runR`: entry at a non-ELF launch PC; `runL`: ELF launch with an empty user map); no model
 run is exhibited that launches the signer image and reaches the card (requires executing the
 signer's real startup); `runL`'s launch PC is in the kernel half (`0xfffffffffff88f80`);
-per-step OwnStep clause unexercised (0 executed steps), by ruling D2106;
+per-step OwnStep clause unexercised (0 executed steps), by ruling D2106; the window
+clauses guarded by InWindow are exercised at the window start i = i0 = 0 (CardEntryS and
+ResidentX at the entry) except the own-step ones: TrustV's OwnStepW clause, and the claim's
+window clause, whose per-step own-write sub-clause has no InWindow guard of its own;
 realistic executed witness pending (D2100 B).
 -/
 @[expose] public noncomputable section
@@ -388,11 +391,20 @@ private theorem trustVP_A2 : TrustVP rA.vvar rA.vdso rA.fa Rat DA rA.tidOf rA.ma
   · exact ⟨_, [], [_], seqView_R, ⟨rfl, rfl, atBase_R _, stack_R _⟩, body_R _⟩
   · exact ⟨_, [], [_], seqView_L, ⟨rfl, rfl, atBase_L _, stack_L _⟩, body_L _⟩
 
+/-- The empty window at its start: `InWindow x main ys i0 ret i0` with `i0 = 0`. -/
+private theorem inWindow0 (x : RealRun) (main : Nat) (ys : List State) (ret : BitVec 64) :
+    InWindow x main ys 0 ret 0 :=
+  ⟨Nat.le_refl 0, fun _ _ _ hj _ => absurd hj (Nat.not_lt_zero _)⟩
+
+/-- The card's first code byte is in `Fc`. -/
+private theorem inFc0 : InFc (rA.base + 0x1a5240#64) 0#64 0#64 (rA.base + 0x1a5240#64 + 0#64) :=
+  .inl ⟨0, by decide, rfl⟩
+
 set_option maxHeartbeats 4000000 in
 theorem card_v1C'_signer_witness :
     phasec_witness_type% CertiFFI.Programs.Signer.Runtime.card_v1C'_signer
-    ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2→.2.1", "hTV→∃k0∃ys∃ks.2→.2.2",
-      "concl→∃k0∃ys∃ks.1.2.2.2.2.1", "concl→∃k0∃ys∃ks.2→"]
+    ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2→.2.2", "concl→∃k0∃ys∃ks.1.2.2.2.2.1",
+      "concl→∃k0∃ys∃ks.2→"]
     ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "concl→∃k0∃ys∃ks.1.2.2.2.2.1"] := by
   have hB := body_R DA 0 sR _ _ _ _ _ _ _ _ _ _ _ prev_R rfl cardEntryU_R sealed_R
   obtain ⟨k0, ys, ks, hV, ⟨rfl, rfl, hat, hstk⟩, hC⟩ :=
@@ -413,6 +425,15 @@ theorem card_v1C'_signer_witness :
     ⟨m1, m2, m3, m4, m5, m6, m7, m8, m9, m10⟩, hi'⟩⟩, hv'⟩ := id hV
   refine ⟨rA, [], fun _ => [], F0A, EA, imgL, trustV_A2 _ _ _,
     ⟨runR, .inl rfl, _, [], [_], seqView_R, body_R _⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ⟨runR, .inl rfl, _, [], [_], seqView_R, 0, sR, _, _, _, _, _, _, _, _, _, _, _, prev_R,
+      rfl, cardEntryU_R, sealed_R, hB.1, ⟨0, sR, inWindow0 _ _ _ _, prev_R, el_stR,
+        hB.2.1 0 sR (inWindow0 _ _ _ _) prev_R el_stR⟩, hB.2.2⟩,
+    ⟨runR, .inl rfl, _, [], [_], seqView_R, 0, sR, _, _, _, _, _, _, _, _, _, _, _, prev_R,
+      rfl, cardEntryU_R, sealed_R, hB.1, ⟨0, sR, inWindow0 _ _ _ _, prev_R, el_stR, cardEntryS_R,
+        ⟨_, inFc0, residentX_R.1 _ inFc0⟩, residentX_R.2⟩, hB.2.2⟩,
+    ⟨runR, .inl rfl, _, [], [_], seqView_R, 0, sR, _, _, _, _, _, _, _, _, _, _, _, prev_R,
+      rfl, cardEntryU_R, sealed_R, hB.1, ⟨0, sR, inWindow0 _ _ _ _, prev_R, el_stR, cardEntryS_R,
+        residentX_R.1, ⟨0, by decide, residentX_R.2 0 (by decide)⟩⟩, hB.2.2⟩,
     ⟨runR, .inl rfl, _, [], [_], hV, hC⟩, ?_, ?_, ?_, ?_⟩
   · exact ⟨runR, .inl rfl, _, [], [_], ⟨⟨s, hs, ⟨⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11,
       r12, atBase_R _, r13 (atBase_R _)⟩, ⟨l1, l2, l3, l4, l5, l6, l7, l8, l9, l10⟩, hi⟩⟩, hv⟩,
@@ -491,8 +512,8 @@ private theorem seg2_mem : (0x441990, 0x1b120, 0x1b670, SignerImage.seg2) ∈ Si
 set_option maxHeartbeats 4000000 in
 theorem card_v1C_launched_closed_witness : phasec_witness_type%
     CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed
-    ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2.2→.2.1", "hTV→∃k0∃ys∃ks.2.2→.2.2",
-      "concl→∃k0∃ys∃ks.1.2.2.2.2.1", "concl→∃k0∃ys∃ks.2.2→"]
+    ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2.2→.2.2", "concl→∃k0∃ys∃ks.1.2.2.2.2.1",
+      "concl→∃k0∃ys∃ks.2.2→"]
     ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "concl→∃k0∃ys∃ks.1.2.2.2.2.1"] := by
   have hB := body_R DA 0 sR _ _ _ _ _ _ _ _ _ _ _ prev_R rfl cardEntryU_R sealed_R
   have hI := imageAtLaunch_L (rA.tidOf rA.main)
@@ -540,6 +561,15 @@ theorem card_v1C_launched_closed_witness : phasec_witness_type%
     ⟨runR, .inl rfl, _, [], [_], seqView_R, pinV_R, 0, sR, _, _, _, _, _, _, _, _, _, _, _, prev_R,
       rfl, cardEntryU_R, sealed_R, ⟨_, rfl, linuxQuiet_kR _, _, kR_reg _, 0, by decide,
       rseqIso_kR _ _ (kR_reg _) 0 (by decide)⟩, hB.2⟩,
+    ⟨runR, .inl rfl, _, [], [_], seqView_R, pinV_R, 0, sR, _, _, _, _, _, _, _, _, _, _, _, prev_R,
+      rfl, cardEntryU_R, sealed_R, hB.1, ⟨0, sR, inWindow0 _ _ _ _, prev_R, el_stR,
+        hB.2.1 0 sR (inWindow0 _ _ _ _) prev_R el_stR⟩, hB.2.2⟩,
+    ⟨runR, .inl rfl, _, [], [_], seqView_R, pinV_R, 0, sR, _, _, _, _, _, _, _, _, _, _, _, prev_R,
+      rfl, cardEntryU_R, sealed_R, hB.1, ⟨0, sR, inWindow0 _ _ _ _, prev_R, el_stR, cardEntryS_R,
+        ⟨_, inFc0, residentX_R.1 _ inFc0⟩, residentX_R.2⟩, hB.2.2⟩,
+    ⟨runR, .inl rfl, _, [], [_], seqView_R, pinV_R, 0, sR, _, _, _, _, _, _, _, _, _, _, _, prev_R,
+      rfl, cardEntryU_R, sealed_R, hB.1, ⟨0, sR, inWindow0 _ _ _ _, prev_R, el_stR, cardEntryS_R,
+        residentX_R.1, ⟨0, by decide, residentX_R.2 0 (by decide)⟩⟩, hB.2.2⟩,
     ⟨runL, .inr rfl, _, [], [_], hV, hpin, hC⟩, ?_, ?_, ?_,
     ⟨runL, .inr rfl, _, [], [_], hV, ⟨sL, prev_L, pinPc _, hJ⟩, hC⟩,
     ⟨runL, .inr rfl, _, [], [_], hV, ⟨sL, prev_L, pinPc _, ⟨_, seg0_mem, hJ.1 _ seg0_mem⟩, hJ.2⟩,
