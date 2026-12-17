@@ -43,6 +43,17 @@ def ldpVA (f : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields) (u : Stat
   IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 f.Rn u.regs +
     IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset f
 
+/-- The `LdpOffset` fields of the card's LDP words (0, 1, 12, 15), named once: `TouchedRes` and
+`ldpSite_eq_ldpVA` both use these constants (reviewer-2 LOW-1). -/
+def ldpF0 : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields :=
+  ⟨1#1, 1#7, 11#5, 1#5, 8#5⟩
+def ldpF1 : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields :=
+  ⟨1#1, 1#7, 10#5, 0#5, 9#5⟩
+def ldpF12 : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields :=
+  ⟨1#1, 3#7, 14#5, 0#5, 13#5⟩
+def ldpF15 : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields :=
+  ⟨1#1, 3#7, 9#5, 1#5, 12#5⟩
+
 /-- The 16 bytes of an LDP at `va` are EL0-readable (both 8-byte elements). -/
 def LdpRes (va : BitVec 64) (u : State) : Prop :=
   ∀ i < 16, (Translate.el0ReadByte? u (va + BitVec.ofNat 64 i)).isSome
@@ -53,10 +64,10 @@ addresses as `LdpSite`). -/
 def TouchedRes (k : Nat) (u : State) : Prop :=
   (∀ i < 4, (Translate.el0FetchPA? u (u.regs._PC + BitVec.ofNat 64 i)).isSome) ∧
   match k with
-  | 0 => LdpRes (ldpVA ⟨1#1, 1#7, 11#5, 1#5, 8#5⟩ u) u
-  | 1 => LdpRes (ldpVA ⟨1#1, 1#7, 10#5, 0#5, 9#5⟩ u) u
-  | 12 => LdpRes (ldpVA ⟨1#1, 3#7, 14#5, 0#5, 13#5⟩ u) u
-  | 15 => LdpRes (ldpVA ⟨1#1, 3#7, 9#5, 1#5, 12#5⟩ u) u
+  | 0 => LdpRes (ldpVA ldpF0 u) u
+  | 1 => LdpRes (ldpVA ldpF1 u) u
+  | 12 => LdpRes (ldpVA ldpF12 u) u
+  | 15 => LdpRes (ldpVA ldpF15 u) u
   | _ => True
 
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
@@ -100,13 +111,13 @@ variable
 definition, at each of the 4 LDP words; an edit to either field tuple breaks these. -/
 theorem ldpSite_eq_ldpVA (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) :
     (LdpSite a0 a1 a2 a3 b0 b1 b2 b3 0 u ↔
-      LdpView (ldpVA ⟨1#1, 1#7, 11#5, 1#5, 8#5⟩ u) b0 b1 u) ∧
+      LdpView (ldpVA ldpF0 u) b0 b1 u) ∧
     (LdpSite a0 a1 a2 a3 b0 b1 b2 b3 1 u ↔
-      LdpView (ldpVA ⟨1#1, 1#7, 10#5, 0#5, 9#5⟩ u) a0 a1 u) ∧
+      LdpView (ldpVA ldpF1 u) a0 a1 u) ∧
     (LdpSite a0 a1 a2 a3 b0 b1 b2 b3 12 u ↔
-      LdpView (ldpVA ⟨1#1, 3#7, 14#5, 0#5, 13#5⟩ u) a2 a3 u) ∧
+      LdpView (ldpVA ldpF12 u) a2 a3 u) ∧
     (LdpSite a0 a1 a2 a3 b0 b1 b2 b3 15 u ↔
-      LdpView (ldpVA ⟨1#1, 3#7, 9#5, 1#5, 12#5⟩ u) b2 b3 u) :=
+      LdpView (ldpVA ldpF15 u) b2 b3 u) :=
   ⟨Iff.rfl, Iff.rfl, Iff.rfl, Iff.rfl⟩
 
 /-- The residency-free half of `Ready k u`. -/
