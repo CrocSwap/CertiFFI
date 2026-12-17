@@ -2,7 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """R1-COMPACT, Linux instance: the host part of premise row D-R1-COMPACT (D2311 L1, ported into the registry in
 the NOPERF shape). vm.compact_unevictable_allowed = 0: compaction does not isolate or
-migrate the deployment's mlocked (unevictable) pages.
+migrate the deployment's mlocked (unevictable) pages, whichever path triggers it: kcompactd
+(background and proactive, vm.compaction_proactiveness), direct compaction in the allocator, and
+manual compaction (/proc/sys/vm/compact_memory, per-node compact). Other migration paths are other
+entries' scope (runtime-arch LOW-2): memory offline and CMA are R1-HOTPLUG's, THP collapse
+(khugepaged) is R1-THP's, NUMA migration is R1-NUMABAL's, KSM merging is R1-KSM's.
 Checked at launch AND at exit (the knob must hold for the whole run); the exit phase also compares
 with the launch reading.
 usage: python3 -I linux.py [--root /] --phase pre|exit --state FILE

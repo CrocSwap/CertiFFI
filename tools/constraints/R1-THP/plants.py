@@ -9,7 +9,10 @@ CHECK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "linux.py")
 T = "sys/kernel/mm/transparent_hugepage"
 NEV = "always madvise [never]\n"
 BASE = {f"{T}/enabled": NEV, f"{T}/hugepages-64kB/enabled": "always inherit madvise [never]\n",
-        f"{T}/hugepages-2048kB/enabled": "always [inherit] madvise never\n"}
+        f"{T}/hugepages-2048kB/enabled": "always [inherit] madvise never\n",
+        f"{T}/shmem_enabled": "always within_size advise [never] deny force\n",
+        f"{T}/hugepages-64kB/shmem_enabled": "always [inherit] within_size advise never\n",
+        f"{T}/hugepages-2048kB/shmem_enabled": "always inherit within_size advise [never]\n"}
 
 
 def write(d, files):
@@ -49,6 +52,15 @@ plant("per-size-always-under-never", "FAIL", pre={f"{T}/hugepages-64kB/enabled":
 plant("per-size-madvise-under-never", "FAIL", pre={f"{T}/hugepages-2048kB/enabled": "always inherit [madvise] never\n"},
       pre_only=True)
 plant("no-per-size-controls", "PASS", rmdir=(f"{T}/hugepages-64kB", f"{T}/hugepages-2048kB"))
+plant("shmem-deny", "PASS", pre={f"{T}/shmem_enabled": "always within_size advise never [deny] force\n"})
+plant("shmem-advise", "FAIL", pre={f"{T}/shmem_enabled": "always within_size [advise] never deny force\n"},
+      pre_only=True)
+plant("shmem-force", "FAIL", pre={f"{T}/shmem_enabled": "always within_size advise never deny [force]\n"},
+      pre_only=True)
+plant("per-size-shmem-always", "FAIL", pre={f"{T}/hugepages-64kB/shmem_enabled":
+      "[always] inherit within_size advise never\n"}, pre_only=True)
+plant("shmem-enabled-during-run", "FAIL", during={f"{T}/shmem_enabled": "always within_size [advise] never deny force\n"})
+plant("shmem-control-missing", "FAIL", drop=(f"{T}/shmem_enabled",), pre_only=True)
 plant("enabled-during-run", "FAIL", during={f"{T}/enabled": "always [madvise] never\n"})
 plant("per-size-enabled-during-run", "FAIL", during={f"{T}/hugepages-2048kB/enabled": "[always] inherit madvise never\n"})
 plant("no-selection", "FAIL", pre={f"{T}/enabled": "always madvise never\n"}, pre_only=True)

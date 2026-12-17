@@ -4,7 +4,9 @@
 '(a) THP never'), in the NOPERF shape. At launch AND at exit: the selected value of
 /sys/kernel/mm/transparent_hugepage/enabled is 'never', and every per-size mTHP control
 hugepages-*/enabled selects 'never' or 'inherit' (a per-size 'always'/'madvise' enables that
-size even under a global 'never'); unchanged between launch and exit. The row's (c) part (the
+size even under a global 'never'); the shmem/tmpfs/memfd THP control shmem_enabled selects 'never'
+or 'deny' and every hugepages-*/shmem_enabled selects 'never' or 'inherit' (runtime-arch LOW-1: a
+huge shmem mapping would escape the anon knob); unchanged between launch and exit. The row's (c) part (the
 image disables THP for itself / makes no madvise) is not a host check.
 usage: python3 -I linux.py [--root /] --phase pre|exit --state FILE
 'VERDICT PASS' (rc 0) or 'VERDICT FAIL' (rc 1); a missing control or any error fails closed."""
@@ -47,6 +49,15 @@ def main():
         size = rel.split("/")[-2]
         seen[size] = v
         cond(v in ("never", "inherit"), f"{size}/enabled = [{v}] (need [never] or [inherit])")
+    sh = selected(root, f"{BASE}/shmem_enabled")
+    seen["shmem_enabled"] = sh
+    cond(sh in ("never", "deny"), f"transparent_hugepage/shmem_enabled = [{sh}] (need [never] or [deny])")
+    for p in sorted(glob.glob(os.path.join(root, BASE, "hugepages-*kB", "shmem_enabled"))):
+        rel = os.path.relpath(p, root)
+        v = selected(root, rel)
+        size = rel.split("/")[-2]
+        seen[f"{size}/shmem"] = v
+        cond(v in ("never", "inherit"), f"{size}/shmem_enabled = [{v}] (need [never] or [inherit])")
     if a.phase == "pre":
         json.dump(seen, open(a.state, "w"))
         print(f"STATE {json.dumps(seen, sort_keys=True)} -> {a.state}")

@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """SSB-MITIGATED, Linux instance (Doug D2366). Generic meaning: from the seal on, at every step of
 every thread of the deployment, speculative store bypass (SSB, Spectre v4) is mitigated: no load
-speculatively bypasses an older store to the same address. (Under the kernel route below it holds
+speculatively bypasses an older store to the same address; and no deployment thread writes
+PSTATE.SSBS (burn-3 MED-1: the /proc per-thread status is the kernel's TIF_SSBD task flag, not
+PSTATE.SSBS; a user MSR persists until the kernel next re-imposes the task's choice, at context
+switch or prctl). (Under the kernel route below it holds
 for the whole run; the card runs post-seal, which is what CT0 needs.)
 
 Ways a deployment can satisfy it (this entry does not choose):
@@ -20,12 +23,20 @@ Ways a deployment can satisfy it (this entry does not choose):
       that installs a filter (flags 0) stays 'thread vulnerable' (measured 2026-12-17), so (3) is
       only as good as its per-thread reading, which this check takes anyway.
 (c) PROGRAM PART, every route: EL0 can set PSTATE.SSBS itself (MSR SSBS needs no privilege on
-FEAT_SSBS hardware; hiding the hwcap hides discovery, not the instruction), defeating (1) and (2)
-between exception returns. So the deployment's executable code must contain no MSR-to-SSBS
-encoding: --image PATH (the deployment's ELF; a profile parameter) is scanned over every
-executable PT_LOAD segment, word-aligned, for MSR SSBS, #imm ((w & 0xFFFFF0FF) == 0xD503403F) and
-MSR SSBS, Xt ((w & 0xFFFFFFE0) == 0xD51B42C0) (assembled with GNU as on GB10; MRS from SSBS is a
-read and is allowed). Required unless the CPU is not affected; without --image the check FAILs.
+FEAT_SSBS hardware, arch/arm64/kernel/proton-pack.c; hiding the hwcap hides discovery, not the
+instruction), defeating (1) and (2) until the kernel next rewrites the task's SSBS. So no
+EL0-executable code of the deployment contains an MSR-to-SSBS encoding:
+  * the image: --image PATH (the deployment's ELF; a profile parameter) is scanned over every
+    executable PT_LOAD segment, word-aligned, for MSR SSBS, #imm ((w & 0xFFFFF0FF) == 0xD503403F,
+    conservative: burn-3's exact mask is 0xFFFFFEFF) and MSR SSBS, Xt ((w & 0xFFFFFFE0) ==
+    0xD51B42C0) (assembled with GNU as on GB10; MRS from SSBS is a read and is allowed);
+  * the vDSO (reviewer-2 LOW-1: EL0 code in every process, not in the image): the kernel maps the
+    same vDSO into every process, so the check scans its own [vdso] (/proc/self/maps and
+    /proc/self/mem under --root) the same way.
+Required unless the CPU is not affected; without --image, or without a readable [vdso], FAIL.
+CITATION PLAN (reviewer-2 LOW-2): a profile citing this entry for the signer discharges
+NO-PRCTL-POSTSEAL from facts (prctl, 167, not in Signer.filterAllow, statically, as with 293),
+or uses PR_SPEC_FORCE_DISABLE; not by a bare --assume.
 
 Linux instance, at launch AND at exit:
   * kernel mode (/sys/devices/system/cpu/vulnerabilities/spec_store_bypass): 'Vulnerable' FAILs;
@@ -37,8 +48,10 @@ Linux instance, at launch AND at exit:
   * (c) the image scan above.
 (b) CHIP CONFORMANCE is a premise, not checked: the mitigation works on the chip (AArch64:
 FEAT_SSBS with PSTATE.SSBS = 0 honoured, or SMCCC ARCH_WORKAROUND_2); printed as INFO (MIDRs, the
-ssbs hwcap). On GB10 (Cortex-X925 0xd85, Cortex-A725 0xd87) CONFIG_ARM64_ERRATUM_3194386 hides the
-ssbs hwcap from EL0.
+ssbs hwcap). On GB10 (Cortex-X925 0xd85, Cortex-A725 0xd87) erratum 3194386 ("MSR SSBS is not
+self-synchronising") makes the kernel hide the ssbs hwcap from EL0 and add a speculation barrier
+after its own SSBS writes; the entry relies on that barrier for the kernel's transitions, one
+more reason the program's own writes are excluded by (c).
 usage: python3 -I linux.py [--root /] --phase pre|exit --state FILE [--pid PID ...]
        [--image PATH] [--assume NO-PRCTL-POSTSEAL]
 'VERDICT PASS' (rc 0) or 'VERDICT FAIL' (rc 1); a missing control or any error fails closed."""
@@ -62,9 +75,8 @@ def mode_of(s):
     return "vulnerable"
 
 
-def msr_ssbs_hits(path):
+def msr_ssbs_hits(b, path):
     """(segment vaddr, offset, word, form) of every MSR-to-SSBS word in an executable PT_LOAD."""
-    b = open(path, "rb").read()
     if b[:4] != b"\x7fELF" or b[4] != 2 or b[5] != 1:
         raise ValueError(f"{path}: not a 64-bit little-endian ELF")
     phoff, = struct.unpack_from("<Q", b, 0x20)
@@ -129,10 +141,21 @@ def main():
                         "defeat every route")
         else:
             print(f"NODE {os.path.abspath(a.image)}")
-            hits, nx = msr_ssbs_hits(a.image)
+            hits, nx = msr_ssbs_hits(open(a.image, "rb").read(), a.image)
             cond(not hits, f"(c) image {a.image}: {nx} executable segment(s), MSR-to-SSBS words: "
                            + (", ".join(f"{f} {w:#010x} at {v + o:#x}" for v, o, w, f in hits[:6])
                               or "none"))
+        vd = [l.split()[0] for l in read(root, "proc/self/maps").splitlines() if l.endswith("[vdso]")]
+        cond(len(vd) == 1, f"(c) [vdso] mappings in proc/self/maps: {len(vd)} (need 1)")
+        if len(vd) == 1:
+            lo, hi = (int(x, 16) for x in vd[0].split("-"))
+            print("NODE /proc/self/mem")
+            with open(os.path.join(root, "proc/self/mem"), "rb") as mem:
+                mem.seek(lo)
+                hits, nx = msr_ssbs_hits(mem.read(hi - lo), "[vdso]")
+            cond(not hits, f"(c) [vdso] {hi - lo} bytes: {nx} executable segment(s), MSR-to-SSBS "
+                           "words: " + (", ".join(f"{f} {w:#010x}" for v, o, w, f in hits[:6])
+                                        or "none"))
     midr = sorted({read(root, os.path.relpath(p, root)) for p in
                    glob.glob(os.path.join(root, "sys/devices/system/cpu/cpu*/regs/identification/"
                                                 "midr_el1"))})

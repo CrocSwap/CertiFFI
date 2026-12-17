@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """Plants for SSB-MITIGATED/linux.py. FAKE roots for each kernel mode and thread state, both ways,
-with a synthetic ELF64 image (mkelf) for the (c) MSR-SSBS scan; every fake plant also asserts the
+with a synthetic ELF64 image (mkelf) and a synthetic [vdso] (fake proc/self/maps + mem) for the
+(c) MSR-SSBS scan; every fake plant also asserts the
 NODE line of the sysfs control (a NODE regression is caught: runtime-arch MED-1). Where the real
 kernel is in prctl mode (GB10), REAL probes on --root / with a clean image: a child that never
 opts in FAILs ('thread vulnerable'); PR_SPEC_DISABLE alone FAILs ('thread mitigated' is
@@ -37,6 +38,20 @@ def mkelf(path, segs):
     open(path, "wb").write(hdr + ph + body)
 
 
+def vdso(words):
+    """A fake proc/self/maps + proc/self/mem with an ELF [vdso] of `words` at 0x2000."""
+    t = tempfile.mkdtemp(prefix="rta-ssb-vdso-")
+    mkelf(os.path.join(t, "v"), [(5, words)])
+    elf = open(os.path.join(t, "v"), "rb").read()
+    shutil.rmtree(t)
+    end = 0x2000 + (len(elf) + 0xFFF & ~0xFFF)
+    return {"proc/self/maps": f"00002000-{end:08x} r-xp 00000000 00:00 0      [vdso]\n",
+            "proc/self/mem": (b"\0" * 0x2000 + elf).ljust(end, b"\0")}
+
+
+VDSO = vdso([NOP, RET])
+
+
 def thr(tid, v):
     return {f"proc/{PID}/task/{tid}/status": f"Name:\tsigner\nSpeculation_Store_Bypass:\t{v}\n"}
 
@@ -44,7 +59,7 @@ def thr(tid, v):
 def write(d, files):
     for rel, t in files.items():
         os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
-        open(os.path.join(d, rel), "w").write(t)
+        open(os.path.join(d, rel), "wb" if isinstance(t, bytes) else "w").write(t)
 
 
 def run(root, phase, st, pids, image, assume):
@@ -69,7 +84,7 @@ def plant(name, expect, files, pids=(), during=None, pre_only=False, image=[(5, 
           assume=None, need=()):
     d = tempfile.mkdtemp(prefix="rta-ssb-")
     try:
-        write(d, dict(CPU, **files))
+        write(d, {**CPU, **VDSO, **files})
         img = None
         if image is not None:
             img = os.path.join(d, "image.elf")
@@ -123,6 +138,12 @@ plant("image-msr-in-data-segment-ok", "PASS", {VUL: FORCE}, image=[(5, [NOP, RET
 plant("image-second-exec-segment", "FAIL", {VUL: FORCE}, image=[(5, [NOP, RET]), (5, [MSR_X17])],
       pre_only=True)
 plant("image-no-exec-segment", "FAIL", {VUL: FORCE}, image=[(4, [NOP])], pre_only=True)
+plant("vdso-msr-ssbs-reg", "FAIL", {VUL: FORCE, **vdso([NOP, MSR_X17, RET])}, pre_only=True,
+      need=("[vdso]", "MSR SSBS, Xt 0xd51b42d1"))
+plant("vdso-msr-ssbs-imm", "FAIL", {VUL: FORCE, **vdso([MSR_IMM0, RET])}, pre_only=True)
+plant("vdso-missing", "FAIL", {VUL: FORCE, "proc/self/maps": "00400000-00401000 r-xp 0 0:0 0 x\n"},
+      pre_only=True, need=("[vdso] mappings in proc/self/maps: 0",))
+plant("vdso-clean-mrs-ok", "PASS", {VUL: FORCE, **vdso([MRS_X3, RET])}, need=("NODE /proc/self/mem",))
 plant("image-not-elf", "FAIL", {VUL: FORCE}, image=b"#!/bin/sh\n", pre_only=True,
       need=("not a 64-bit little-endian ELF",))
 
