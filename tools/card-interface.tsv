@@ -65,3 +65,4 @@ IsaWitness.Release.Export.EntryReadsView	card	batch12 DRAFT: ResumeUser (pipelin
 IsaWitness.Release.Export.IscSealWitnessStart	card	batch12 DRAFT: isCanonical witness pair (sve-byte abf1b16; boss OK 01:45Z)
 IsaWitness.Release.Export.IscSealWitness	card	batch12 DRAFT: isCanonical witness pair (sve-byte abf1b16; boss OK 01:45Z)
 IsaWitness.Release.Export.IscSealWitnessSys	card	batch12 DRAFT: isCanonical witness pair (sve-byte abf1b16; boss OK 01:45Z)
+IsaWitness.Release.Export.LtbSealWitnessRChip	card	batch12: LessThanBit.WitnessR (A2, surge f85398f)
