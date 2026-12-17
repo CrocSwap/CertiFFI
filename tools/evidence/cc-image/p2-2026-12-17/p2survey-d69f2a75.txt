@@ -1,0 +1,188 @@
+fns 520 region 0x12eaf4 0x154058 span 152932 sum 152308
+gaps 1 [('0x153d08', 624)]
+  gap 0x153d08 624 ['$x', '__clang_call_terminate', 
+'_Z24_mi_theap_malloc_zero_exP10mi_theap_smbmPP9mi_page_s', 'mi_theap_malloc_small']
+svc []
+indirect 75 [('_ZL18mi_try_new_reallocPvm', '0x131864', 'blr'), ('_ZL18mi_try_new_reallocPvm', 
+'0x131898', 'blr'), ('_ZL18mi_try_new_reallocPvm', '0x1318c4', 'blr'), 
+('_ZL18mi_try_new_reallocPvm', '0x13190c', 'blr'), ('_ZL18mi_try_new_reallocPvm', '0x131930', 
+'blr'), ('_ZL18mi_try_new_reallocPvm', '0x131954', 'blr'), ('_ZL18mi_try_new_reallocPvm', 
+'0x13197c', 'blr'), ('_ZL18mi_try_new_reallocPvm', '0x1319a0', 'blr'), 
+('_ZL18mi_try_new_reallocPvm', '0x1319c4', 'blr'), ('_ZL18mi_try_new_reallocPvm', '0x1319e8', 
+'blr'), ('_ZL18mi_try_new_reallocPvm', '0x131a2c', 'blr'), ('_ZL18mi_try_new_reallocPvm', 
+'0x131a64', 'blr'), ('_ZL18mi_try_new_reallocPvm', '0x131a9c', 'blr'), ('_ZL18mi_try_new_handlerb', 
+'0x131bf8', 'blr'), ('_ZL18mi_try_new_handlerb', '0x131c30', 'blr'), ('_Z17_mi_error_messageiPKcz', 
+'0x135690', 'blr'), 
+('_ZL23mi_manage_os_memory_ex2P12mi_subproc_sPvmib10mi_memid_sPFbbS1_mPbS1_ES1_PS1_', '0x13660c', 
+'blr'), ('_Z19_mi_verbose_messagePKcz', '0x138808', 'blr'), ('_Z19_mi_verbose_messagePKcz', 
+'0x138814', 'blr'), ('_Z21_mi_heap_visit_blocksP9mi_heap_sbbPFbPKS_PK14mi_heap_area_sPvmS6_ES6_', 
+'0x138c94', 'blr')]
+cond branches leaving their fn 0 []
+outbound direct targets:
+   ('_ZNSt9bad_allocC1Ev', 'bl') 2
+   ('_ZSt15get_new_handlerv', 'bl') 12
+   ('__aarch64_cas8_acq_rel', 'bl') 146
+   ('__aarch64_cas8_rel', 'bl') 104
+   ('__aarch64_cas8_relax', 'bl') 5
+   ('__aarch64_ldadd8_acq_rel', 'bl') 16
+   ('__aarch64_ldadd8_relax', 'bl') 190
+   ('__aarch64_ldclr8_acq_rel', 'bl') 12
+   ('__aarch64_ldclr8_relax', 'bl') 14
+   ('__aarch64_ldset8_acq_rel', 'bl') 49
+   ('__aarch64_ldset8_relax', 'bl') 16
+   ('__aarch64_swp8_rel', 'bl') 1
+   ('__aarch64_swp8_relax', 'bl') 16
+   ('__access', 'bl') 1
+   ('__clang_call_terminate', 'bl') 103
+   ('__clock_gettime', 'bl') 16
+   ('__close', 'bl') 3
+   ('__cxa_allocate_exception', 'bl') 2
+   ('__cxa_begin_catch', 'bl') 1
+   ('__cxa_end_catch', 'bl') 1
+   ('__cxa_throw', 'bl') 2
+   ('__errno_location', 'bl') 41
+   ('__getrusage', 'bl') 4
+   ('__open', 'bl') 4
+   ('__prctl', 'bl') 2
+   ('__pthread_key_create', 'b') 1
+   ('__pthread_key_create', 'bl') 2
+   ('__pthread_key_delete', 'b') 1
+   ('__pthread_key_delete', 'bl') 1
+   ('__pthread_mutex_destroy', 'b') 1
+   ('__pthread_mutex_destroy', 'bl') 12
+   ('__pthread_mutex_lock', 'bl') 40
+   ('__pthread_mutex_trylock', 'bl') 3
+   ('__pthread_mutex_unlock', 'b') 11
+   ('__pthread_mutex_unlock', 'bl') 48
+   ('__pthread_setspecific', 'b') 2
+   ('__pthread_setspecific', 'bl') 5
+   ('__realpath', 'b') 1
+   ('__realpath', 'bl') 1
+   ('__sleep', 'b') 1
+   ('__sleep', 'bl') 5
+   ('__sysconf', 'bl') 1
+   ('__sysinfo', 'bl') 1
+   ('__wrap_memcpy', 'b') 1
+   ('__wrap_memcpy', 'bl') 17
+   ('__wrap_memset', 'b') 19
+   ('__wrap_memset', 'bl') 53
+   ('clock', 'bl') 14
+   ('fputs', 'b') 2
+   ('fputs', 'bl') 2
+   ('getenv', 'bl') 1
+   ('lean_internal_panic_out_of_memory', 'bl') 1
+   ('pathconf', 'bl') 1
+   ('read', 'bl') 3
+   ('strtol', 'bl') 1
+   ('syscall', 'bl') 4
+   ('v2_pool_madvise', 'bl') 9
+   ('v2_pool_mmap', 'bl') 2
+   ('v2_pool_mprotect', 'bl') 6
+   ('v2_pool_munmap', 'bl') 7
+BLR/BR by function:
+   ('_Z11_mi_fprintfPFvPKcPvES1_S0_z', 'blr') 2
+   ('_Z15_mi_os_purge_exP12mi_subproc_sPvmbmPFbbS1_mPbS1_ES1_', 'br') 1
+   ('_Z15_mi_raw_messagePKcz', 'blr') 1
+   ('_Z17_mi_deferred_freeP10mi_theap_sb', 'blr') 1
+   ('_Z17_mi_error_messageiPKcz', 'blr') 1
+   ('_Z19_mi_verbose_messagePKcz', 'blr') 2
+   ('_Z21_mi_bitmap_forall_setP11mi_bitmap_sPFbmmP10mi_arena_sPvES2_S3_', 'blr') 8
+   ('_Z21_mi_heap_visit_blocksP9mi_heap_sbbPFbPKS_PK14mi_heap_area_sPvmS6_ES6_', 'blr') 1
+   ('_Z27_mi_theap_area_visit_blocksPK14mi_heap_area_sP9mi_page_sPFbPK9mi_heap_sS1_PvmS7_ES7_', 
+'blr') 3
+   ('_Z27_mi_theap_area_visit_blocksPK14mi_heap_area_sP9mi_page_sPFbPK9mi_heap_sS1_PvmS7_ES7_', 
+'br') 1
+   ('_Z28mi_bitmap_try_find_and_claimP11mi_bitmap_smPmPFbmP10mi_arena_sPbES3_', 'blr') 1
+   ('_Z29_mi_bitmap_forall_setc_rangesP11mi_bitmap_sPFbmmP10mi_arena_sPvES2_S3_', 'blr') 8
+   ('_Z30_mi_bitmap_forall_setc_rangesnP11mi_bitmap_smPFbmmP10mi_arena_sPvES2_S3_', 'blr') 8
+   ('_Z9_mi_fputsPFvPKcPvES1_S0_S0_', 'blr') 3
+   ('_Z9_mi_fputsPFvPKcPvES1_S0_S0_', 'br') 1
+   ('_ZL15mi_buffered_outPKcPv', 'blr') 4
+   ('_ZL18mi_try_new_handlerb', 'blr') 2
+   ('_ZL18mi_try_new_reallocPvm', 'blr') 13
+   ('_ZL18mi_vfprintf_threadPFvPKcPvES1_S0_S0_St9__va_list', 'blr') 4
+   ('_ZL19mi_theap_collect_exP10mi_theap_s12mi_collect_e', 'blr') 1
+   ('_ZL21mi_arena_try_alloc_atP10mi_arena_smbmP10mi_memid_s', 'blr') 1
+   ('_ZL21mi_heap_visit_page_atmmP10mi_arena_sPv', 'blr') 1
+   ('_ZL23mi_manage_os_memory_ex2P12mi_subproc_sPvmib10mi_memid_sPFbbS1_mPbS1_ES1_PS1_', 'blr') 1
+   ('_ZL26mi_arenas_page_alloc_freshP10mi_theap_smmmb', 'blr') 1
+   ('_ZL37mi_bbitmap_try_find_and_clear_genericP12mi_bbitmap_smmPmPFbP11mi_bchunk_smS1_PbE', 'blr') 
+1
+   ('mi_register_output', 'blr') 1
+   ('mi_subproc_visit_heaps', 'blr') 1
+   ('mi_theap_visit_blocks', 'blr') 2
+  _ZNSt9bad_allocC1Ev: closure 1 fns, svc-fns 0, blr 0, mapping []
+  _ZSt15get_new_handlerv: closure 1 fns, svc-fns 0, blr 0, mapping []
+  __aarch64_cas8_acq_rel: closure 1 fns, svc-fns 0, blr 0, mapping []
+  __aarch64_cas8_rel: closure 1 fns, svc-fns 0, blr 0, mapping []
+  __aarch64_cas8_relax: closure 1 fns, svc-fns 0, blr 0, mapping []
+  __aarch64_ldadd8_acq_rel: closure 1 fns, svc-fns 0, blr 0, mapping []
+  __aarch64_ldadd8_relax: closure 1 fns, svc-fns 0, blr 0, mapping []
+  __aarch64_ldclr8_acq_rel: closure 1 fns, svc-fns 0, blr 0, mapping []
+  __aarch64_ldclr8_relax: closure 1 fns, svc-fns 0, blr 0, mapping []
+  __aarch64_ldset8_acq_rel: closure 1 fns, svc-fns 0, blr 0, mapping []
+  __aarch64_ldset8_relax: closure 1 fns, svc-fns 0, blr 0, mapping []
+  __aarch64_swp8_rel: closure 1 fns, svc-fns 0, blr 0, mapping []
+  __aarch64_swp8_relax: closure 1 fns, svc-fns 0, blr 0, mapping []
+  __access: closure 1 fns, svc-fns 1, blr 0, mapping []
+  __clang_call_terminate: closure 485 fns, svc-fns 49, blr 126, mapping ['__mmap', '__munmap']
+  __clock_gettime: closure 1 fns, svc-fns 1, blr 1, mapping []
+  __close: closure 485 fns, svc-fns 49, blr 126, mapping ['__mmap', '__munmap']
+  __cxa_allocate_exception: closure 491 fns, svc-fns 49, blr 126, mapping ['__mmap', '__munmap']
+  __cxa_begin_catch: closure 485 fns, svc-fns 49, blr 126, mapping ['__mmap', '__munmap']
+  __cxa_end_catch: closure 488 fns, svc-fns 49, blr 128, mapping ['__mmap', '__munmap']
+  __cxa_throw: closure 491 fns, svc-fns 49, blr 127, mapping ['__mmap', '__munmap']
+  __errno_location: closure 1 fns, svc-fns 0, blr 0, mapping []
+  __getrusage: closure 1 fns, svc-fns 1, blr 0, mapping []
+  __open: closure 485 fns, svc-fns 49, blr 126, mapping ['__mmap', '__munmap']
+  __prctl: closure 29 fns, svc-fns 12, blr 1, mapping ['__mmap', '__munmap']
+  __pthread_key_create: closure 2 fns, svc-fns 0, blr 0, mapping []
+  __pthread_key_delete: closure 2 fns, svc-fns 0, blr 0, mapping []
+  __pthread_mutex_destroy: closure 1 fns, svc-fns 0, blr 0, mapping []
+  __pthread_mutex_lock: closure 485 fns, svc-fns 49, blr 126, mapping ['__mmap', '__munmap']
+  __pthread_mutex_trylock: closure 486 fns, svc-fns 50, blr 126, mapping ['__mmap', '__munmap']
+  __pthread_mutex_unlock: closure 485 fns, svc-fns 49, blr 126, mapping ['__mmap', '__munmap']
+  __pthread_setspecific: closure 485 fns, svc-fns 49, blr 126, mapping ['__mmap', '__munmap']
+  __realpath: closure 495 fns, svc-fns 56, blr 126, mapping ['__mmap', '__munmap']
+  __sleep: closure 485 fns, svc-fns 49, blr 126, mapping ['__mmap', '__munmap']
+  __sysconf: closure 57 fns, svc-fns 17, blr 5, mapping ['__mmap', '__munmap']
+  __sysinfo: closure 2 fns, svc-fns 1, blr 0, mapping []
+  __wrap_memcpy: closure 1 fns, svc-fns 0, blr 0, mapping []
+  __wrap_memset: closure 1 fns, svc-fns 0, blr 0, mapping []
+  clock: closure 30 fns, svc-fns 12, blr 2, mapping ['__mmap', '__munmap']
+  fputs: closure 486 fns, svc-fns 49, blr 127, mapping ['__mmap', '__munmap']
+  getenv: closure 3 fns, svc-fns 0, blr 0, mapping []
+  lean_internal_panic_out_of_memory: closure 493 fns, svc-fns 49, blr 132, mapping ['__mmap', 
+'__munmap']
+  pathconf: closure 537 fns, svc-fns 51, blr 131, mapping ['__mmap', '__munmap']
+  read: closure 485 fns, svc-fns 49, blr 126, mapping ['__mmap', '__munmap']
+  strtol: closure 5 fns, svc-fns 0, blr 0, mapping []
+  syscall: closure 2 fns, svc-fns 1, blr 0, mapping []
+shortest static paths to a mapping fn:
+   __mmap <- __libc_message_impl <- __libc_assert_fail <- __pthread_mutex_lock
+   __mmap <- __libc_message_impl <- __libc_fatal <- _IO_vtable_check <- fputs
+   __mmap <- __libc_message_impl <- __fortify_fail <- __stack_chk_fail <- clock
+   __mmap <- __libc_message_impl <- __fortify_fail <- __stack_chk_fail <- __prctl
+   __mmap <- __libc_message_impl <- __libc_assert_fail <- __sysconf
+   __mmap <- __libc_message_impl <- __libc_fatal <- __pthread_disable_asynccancel <- read
+   __mmap <- __libc_message_impl <- __libc_fatal <- __lll_lock_wait_private <- abort <- 
+_Unwind_RaiseException_Phase2 <- _Unwind_RaiseException <- __cxa_throw
+helpers reaching a mapping fn with __libc_message_impl cut:
+   __clang_call_terminate ['__mmap', '__munmap']
+   __close ['__mmap', '__munmap']
+   __cxa_allocate_exception ['__mmap', '__munmap']
+   __cxa_begin_catch ['__mmap', '__munmap']
+   __cxa_end_catch ['__mmap', '__munmap']
+   __cxa_throw ['__mmap', '__munmap']
+   __open ['__mmap', '__munmap']
+   __pthread_mutex_lock ['__mmap', '__munmap']
+   __pthread_mutex_trylock ['__mmap', '__munmap']
+   __pthread_mutex_unlock ['__mmap', '__munmap']
+   __pthread_setspecific ['__mmap', '__munmap']
+   __realpath ['__mmap', '__munmap']
+   __sleep ['__mmap', '__munmap']
+   fputs ['__mmap', '__munmap']
+   lean_internal_panic_out_of_memory ['__mmap', '__munmap']
+   pathconf ['__mmap', '__munmap']
+   read ['__mmap', '__munmap']
+done

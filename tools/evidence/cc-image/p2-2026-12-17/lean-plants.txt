@@ -1,0 +1,7 @@
+PLANT control: rc=0 errors=0 
+PLANT drop-v2_pool_mmap: rc=1 errors=1 error: (kernel) application type mismatch
+PLANT drop-a-blrSite: rc=1 errors=1 error: Tactic `decide` proved that the proposition
+PLANT syscall-nr-222: rc=1 errors=1 error: Tactic `decide` proved that the proposition
+PLANT mmap-as-helper (0x402cc0 __mmap added to helperTargets): error: Tactic `decide` proved that the proposition
+(drop-v2_pool_mmap: decide +kernel reports a false decision from the kernel as an application type 
+mismatch of of_decide_eq_true)
