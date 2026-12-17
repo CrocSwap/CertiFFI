@@ -9,6 +9,9 @@ On the pinned image (facts sha):
  (2) PER-SITE (objdump at facts addresses): the sites S (decref.isCanonDC, highBit130, highBit10c, FEadd, FEmul,
      FEhalf) are bl lean_dec_ref_cold; the allocations decref.isCanon64, highBit70, ScMul74 are
      bl lean_alloc_small_object_core, each followed at decref.isCanon80, highBit94, ScMul84 by the header stp;
+ (2b) COMPLETENESS: in the functions owning S, the bl lean_dec_ref_cold sites are exactly S; in the
+     allocating functions (isCanonical, highBit, Scalar_mul), the bl lean_alloc_small_object_core sites are exactly
+     the three facts ones;
  (3) hdrcheck.py: of the size-88 (FE) allocation sites, exactly one does not write header other = 0, tag = 0,
      and it is @facts decref.PVmul.
 The type premise (FE has no object fields), the static object K and the gdb samples are not re-checked here.
@@ -35,10 +38,12 @@ for n in need:
     if not re.search(n, out, re.M): c.fail("decref_path.py: no line matching %r" % n)
 reach = re.search(need[1], out, re.M).groups()
 
-dis = {}
+dis, owner, fn = {}, {}, None
 for l in run("objdump", "-d", "--no-show-raw-insn", img).splitlines():
+    m = re.match(r"^[0-9a-f]+ <(.+)>:$", l)
+    if m: fn = m.group(1); continue
     m = re.match(r"^\s*([0-9a-f]+):\s+(\S+)\s*(.*)$", l)
-    if m: dis[int(m.group(1), 16)] = (m.group(2), m.group(3).split("//")[0].strip())
+    if m: a = int(m.group(1), 16); dis[a] = (m.group(2), m.group(3).split("//")[0].strip()); owner[a] = fn
 def at(k, op, pat):
     a = A(k); i = dis.get(a)
     if not i or i[0] != op or not re.search(pat, i[1]): c.fail("decref.%s %#x: %r, want %s %s" % (k, a, i, op, pat))
@@ -47,6 +52,17 @@ for k in ("isCanonDC", "highBit130", "highBit10c", "FEadd", "FEmul", "FEhalf"): 
 for k, h in (("isCanon64", "isCanon80"), ("highBit70", "highBit94"), ("ScMul74", "ScMul84")):
     at(k, "bl", r"<lean_alloc_small_object_core>$"); at(h, "stp", r"^w\d+, w\d+, \[x0\]$")
 
+# completeness (reviewer-2 LOW-1): in each function owning a site of S, the bl lean_dec_ref_cold sites are
+# exactly S's; in each allocating function, the bl lean_alloc_small_object_core sites are exactly the facts ones
+S = ("isCanonDC", "highBit130", "highBit10c", "FEadd", "FEmul", "FEhalf")
+ALLOC = ("isCanon64", "highBit70", "ScMul74")
+def sites(fns, pat):
+    return {a for a, (op, args) in dis.items() if owner[a] in fns and op == "bl" and re.search(pat, args)}
+for keys, pat in ((S, r"<lean_dec_ref_cold>$"), (ALLOC, r"<lean_alloc_small_object_core>$")):
+    want = {A(k) for k in keys}
+    got = sites({owner[a] for a in want}, pat)
+    if got != want: c.fail("%s sites in %s: %s, facts %s" % (pat, sorted({owner[a] for a in want}),
+                           sorted(map(hex, got)), sorted(map(hex, want))))
 hc = run("python3", "-I", os.path.join(DR, "hdrcheck.py"), img)
 bad88 = [m for m in re.findall(r"^EXCEPTION \('[^']*', '0x([0-9a-f]+)', (\d+)\)$", hc, re.M) if m[1] == "88"]
 n88 = re.search(r"^ALLOC size=88 header\(other=0,tag=0\)-written=True count=(\d+)$", hc, re.M)
@@ -55,5 +71,5 @@ n40 = re.findall(r"^EXCEPTION \('([^']*)', '0x[0-9a-f]+', 40\)$", hc, re.M)
 c.result("pathReach", "%s/%s" % reach); c.result("fe88ok", n88.group(1)); c.result("fe88exceptions", len(bad88))
 c.result("size40exceptions", ",".join(sorted(n40)))
 c.ok("image %s: path lemma (cuts at the facts edges, callees ldadd4+mi_free, %s/%s reachable, clean); 9 per-site"
-     " instructions at facts addresses; FE size-88 header writes %s ok, 1 exception at decref.PVmul"
+     " instructions at facts addresses, complete in their functions; FE size-88 header writes %s ok, 1 exception at decref.PVmul"
      % (sha[:8], reach[0], reach[1], n88.group(1)))
