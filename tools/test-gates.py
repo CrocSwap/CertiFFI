@@ -1101,6 +1101,39 @@ if scenario("evidence"):
     shutil.copy(os.path.join(ROOT, "tools", "evidence", "check", "D-VDSO.py"), os.path.join(d, "tools", "evidence", "check", "D-VDSO.py"))
     shutil.copy(os.path.join(ROOT, "tools", "evidence", "check", "D-VDSO.py"), os.path.join(d, "tools", "evidence", "check", "D-EXTRA.py"))
     expect_fail("evidence", d, "C-evidence", ["check D-EXTRA.py is for a row not in required.txt"])
+    # boss 17:07Z: diff-triggered. A git scenario whose base is its own first commit.
+    shutil.copy(os.path.join(ROOT, "tools", "evidence", "check", "required.txt"), os.path.join(d, "tools", "evidence", "check", "required.txt"))
+    os.remove(os.path.join(d, "tools", "evidence", "check", "D-EXTRA.py"))
+    write(d, "tools/evidence/results/signer.tsv", open(os.path.join(ROOT, "tools/evidence/results/signer.tsv")).read())
+    img = [l.split("\t") for l in open(os.path.join(d, "tools", "images.tsv")).read().splitlines()[1:]]
+    pin = os.path.join(BASE, "pinned.elf")                   # the facts image, copied, so it can be swapped
+    fsha = re.search(r"(?m)^sha\t(\S+)", good)[1].removeprefix("0x")
+    other = [os.path.expanduser(p) for h, p in img if h != fsha][0]
+    def put(src):                                            # (the pinned image file is read-only)
+        if os.path.exists(pin): os.remove(pin)
+        shutil.copyfile(src, pin)
+    put(os.path.expanduser([p for h, p in img if h == fsha][0]))
+    write(d, "tools/images.tsv", "elf_sha256\tpath\n" + "".join(f"{h}\t{pin if h == fsha else p}\n" for h, p in img))
+    write(d, ".gitignore", ".lake/\n")
+    g = lambda *a: subprocess.run(["git", "-C", d, *a], capture_output=True, text=True,
+                                  env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x"))
+    g("init", "-q", "-b", "master"); g("add", "-A"); g("commit", "-q", "-m", "base")
+    base = g("rev-parse", "HEAD").stdout.strip()
+    rc, out = gates(d, "C-evidence", "--base", base)
+    ok = rc == 0 and "no input path changed: cheap OK" in out
+    print(f"{'PASS' if ok else 'MISS'} evidence: a land touching no input runs only the cheap part")
+    if not ok:
+        FAILS.append(f"evidence: expected cheap OK on an unchanged git tree; got:\n{out}")
+    put(other)                                               # swapped image bytes, no diff
+    expect_fail("evidence", d, "C-evidence", ["no input path changed", "cheap FAIL", "hash differs"], "--base", base)
+    put(os.path.expanduser([p for h, p in img if h == fsha][0]))
+    write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(dataSlot\.value\t)0x[0-9a-f]+", r"\g<1>0x10", good))
+    expect_fail("evidence", d, "C-evidence", ["input path(s) changed, e.g. tools/facts/signer.tsv", "full run FAIL",
+                                              "D-DATASLOT.py: exit 1"], "--base", base)
+    write(d, "tools/facts/signer.tsv", good)
+    write(d, "tools/evidence/check/D-NEW.py", "import sys\nsys.exit(0)\n")   # untracked new check: an input
+    expect_fail("evidence", d, "C-evidence", ["tools/evidence/check/D-NEW.py", "is for a row not in required.txt"], "--base", base)
+    os.remove(os.path.join(d, "tools", "evidence", "check", "D-NEW.py"))
     # reviewer-2 MED-1 / LOW-A: the svc tracker resets at a pair-load write, a branch target, a call and a
     # writeback, and resolves nothing in a function with a `br`
     sv = importlib.import_module("_common").svc_numbers("""0000000000001000 <f>:

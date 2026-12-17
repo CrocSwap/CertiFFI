@@ -12,7 +12,9 @@ objdump/readelf/nm versions and the Python version; an entry <key>.json is reuse
 the same key and has status OK or FAIL (anything else: full run); a cached FAIL stays FAIL; only a full
 run writes an entry.
 
-usage: python3 -I tools/evidence/check/run.py ROOT [--no-cache] [--write-results]
+usage: python3 -I tools/evidence/check/run.py ROOT [--no-cache] [--write-results] [--cheap]
+--cheap: only the required set and a re-hash of every image in tools/images.tsv (gates.py C-evidence on a land
+whose git diff touches no input).
 exit 0 iff every check passes and the results table matches (or a valid cached OK for the same key)."""
 import hashlib, json, os, re, subprocess, sys, tempfile
 
@@ -107,6 +109,20 @@ def main():
     rq = required(root)
     if rq:
         print("required set FAIL"); print("\n".join(rq)); sys.exit(1)
+    if "--cheap" in opts:                                    # C-evidence on a land that touches no input
+        bad = []
+        rows = open(os.path.join(root, "tools", "images.tsv")).read().splitlines()[1:]
+        for l in rows:
+            h, p = l.split("\t")[:2]
+            f = os.path.expanduser(p)
+            try:
+                if hashlib.sha256(open(f, "rb").read()).hexdigest() != h: bad.append(f"image {h[:8]}: {p} hash differs")
+            except OSError as e:
+                bad.append(f"image {h[:8]}: {p} unreadable: {e.strerror}")
+        if not rows: bad.append("tools/images.tsv lists no image")
+        print(f"cheap {'OK' if not bad else 'FAIL'} ({len(rows)} images re-hashed, required set OK)")
+        for x in bad: print(x)
+        sys.exit(1 if bad else 0)
     key = input_key(root)
     cdir = os.environ.get("PHASEC_EVIDENCE_CACHE")
     entry = os.path.join(cdir, key + ".json") if cdir else None

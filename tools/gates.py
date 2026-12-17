@@ -1250,27 +1250,50 @@ def run_spec_scripts(root, script):
     return v
 
 
+EVIDENCE_INPUTS = ("tools/images.tsv", "tools/facts/", "tools/evidence/", "tools/premises.tsv", "tools/gates.py")
+
+
+def evidence_diff(root):
+    """Paths the land changes against its base (--base, else refs/heads/master), from git: tracked changes
+    in the tree plus untracked files under tools/. None if git cannot tell (then the caller runs in full)."""
+    import subprocess
+    base = ARGS.base or "refs/heads/master"
+    r1 = subprocess.run(["git", "-C", root, "diff", "--name-only", base, "--"], capture_output=True, text=True)
+    r2 = subprocess.run(["git", "-C", root, "ls-files", "--others", "--exclude-standard", "--", "tools"],
+                        capture_output=True, text=True)
+    if r1.returncode != 0 or r2.returncode != 0:
+        return None
+    return [l for l in (r1.stdout + r2.stdout).splitlines() if l]
+
+
 def c_evidence(root, mods):
-    """C-evidence (R3, Doug D2336): every static evidence check tools/evidence/check/<ROW>.py passes on the
-    pinned image (facts table only, D2177) and their RESULT rows equal tools/evidence/results/signer.tsv.
-    The rows of tools/evidence/check/required.txt (lock-pinned) must each have a check. The land path runs
-    in full: it runs run.py --no-cache without $PHASEC_EVIDENCE_CACHE (a cache is for developer runs of run.py
-    only; reviewer-2 MED-2 and condition A).
+    """C-evidence (R3, Doug D2336; boss 17:07Z): every static evidence check tools/evidence/check/<ROW>.py
+    passes on the pinned image (facts table only, D2177) and their RESULT rows equal
+    tools/evidence/results/signer.tsv; the rows of tools/evidence/check/required.txt (lock-pinned) each have a
+    check. Diff-triggered, not cached: the FULL run happens iff the land's own git diff against its base
+    touches an input (EVIDENCE_INPUTS) or git cannot tell; otherwise the cheap part runs: the required set,
+    and every image of tools/images.tsv re-hashed against its sha (fails closed). The land path never reads
+    a cache: run.py gets --no-cache and no $PHASEC_EVIDENCE_CACHE (reviewer-2 MED-2, condition A).
     Enforcing (D527)."""
     import subprocess
     run = os.path.join(root, "tools", "evidence", "check", "run.py")
     if not os.path.isfile(run):
         return ["tools/evidence/check/run.py missing"]
+    ch = evidence_diff(root)
+    hit = None if ch is None else [p for p in ch if p.startswith(EVIDENCE_INPUTS)]
+    mode = ["--no-cache"] if hit is None or hit else ["--cheap"]
+    why = ("git diff unavailable" if hit is None else
+           f"{len(hit)} input path(s) changed, e.g. {hit[0]}" if hit else "no input path changed")
     try:
         env = {k: v for k, v in os.environ.items() if k != "PHASEC_EVIDENCE_CACHE"}   # the land path: never a cache
-        r = subprocess.run([sys.executable, "-I", run, root, "--no-cache"], cwd=root, capture_output=True, text=True,
+        r = subprocess.run([sys.executable, "-I", run, root, *mode], cwd=root, capture_output=True, text=True,
                            timeout=900, env=env)
     except subprocess.TimeoutExpired:
         return ["tools/evidence/check/run.py timed out (900 s)"]
     out = (r.stdout + r.stderr).strip().splitlines()
     if r.returncode == 0:
-        return ["INFO " + l for l in out[:1]]
-    return out or [f"run.py exit {r.returncode}"]
+        return [f"INFO {why}: " + l for l in out[:1]]
+    return [f"({why})"] + (out or [f"run.py exit {r.returncode}"])
 
 
 def c_srcpin(root, mods):
