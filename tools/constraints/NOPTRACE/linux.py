@@ -12,10 +12,12 @@ exec and the deployment's own PR_SET_DUMPABLE(0) the process IS dumpable (exec o
 non-setuid file gives SUID_DUMP_USER, LAUNCHCFG's dumpable0); at scope 0 any same-uid process
 could attach in that window, modify registers or memory and detach before the seal, and TracerPid
 0 at the seal would not see it. Scope >= 1 leaves only the launch chain (the launcher's ancestors)
-able to attach in the window. It is STOCK (Doug D2373/D2377): upstream yama_lsm.c defaults
-ptrace_scope to YAMA_SCOPE_RELATIONAL (1) when Yama is built in, and stock Ubuntu (24.04: procps
-/etc/sysctl.d/10-ptrace.conf, kernel.yama.ptrace_scope = 1; CONFIG_SECURITY_YAMA=y, 'yama' in
-CONFIG_LSM) keeps 1, measured on GB10.
+able to attach in the window; that launcher chain (launch.sh -> rc-run.sh's bash -> launchcfg,
+the deployment harness) is TRUSTED for the window (runtime-arch LOW). It is STOCK (Doug
+D2373/D2377), cited from upstream sources: security/yama/yama_lsm.c defaults ptrace_scope to
+YAMA_SCOPE_RELATIONAL (1) when Yama is built in, and Ubuntu's procps ships
+/etc/sysctl.d/10-ptrace.conf with kernel.yama.ptrace_scope = 1 (GB10's values, CONFIG_SECURITY_YAMA=y
+with yama in CONFIG_LSM and scope 1, corroborate only: GB10 is a vendor image).
 PER PROCESS, --pid PID (the deployment at the seal, the run record; without --pid the check FAILs
 closed: the tracer and dumpable facts are per process):
   * every thread (/proc/PID/task/*/status) reports TracerPid 0;
