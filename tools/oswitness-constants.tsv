@@ -71,3 +71,4 @@ OSWitness.Standard.V1RseqIso.IsoFields	OSWitness.Standard.V1RseqIso	batch12 DRAF
 OSWitness.Standard.V1RseqIso.linuxOS_event_resume_iso	OSWitness.Standard.V1RseqIso	batch12 DRAFT: LessThanBit Join (l6-b2 5545cf3)
 OSWitness.Linux.VvarByte	OSWitness.Linux.Vdso	vvar byte predicate (PremiseM2 LaunchMatches/Lof/KWof; Doug D2041, add-only)
 OSWitness.Linux.vvarLen	OSWitness.Linux.Vdso	vvar length (PremiseM2; Doug D2041, add-only)
+OSWitness.Standard.V1LaunchView.launchRun_prevState_zero	OSWitness.Standard.V1LaunchView	batch12 DRAFT: IsCanonical.Witness

@@ -63,3 +63,5 @@ IsaWitness.ModelIface.Arch.Export.EntrySpsrBits	card	batch12 DRAFT: ResumeUser p
 IsaWitness.Release.Export.SvebUserKeptProj	card	batch12 DRAFT: UserKept projections (sve-byte 34f6b1c63; FrameU, LessThanBitFrame)
 IsaWitness.Release.Export.EntryReadsView	card	batch12 DRAFT: ResumeUser (pipeline df54f815c, repin 5)
 IsaWitness.Release.Export.IscSealWitnessStart	card	batch12 DRAFT: isCanonical witness pair (sve-byte abf1b16; boss OK 01:45Z)
+IsaWitness.Release.Export.IscSealWitness	card	batch12 DRAFT: isCanonical witness pair (sve-byte abf1b16; boss OK 01:45Z)
+IsaWitness.Release.Export.IscSealWitnessSys	card	batch12 DRAFT: isCanonical witness pair (sve-byte abf1b16; boss OK 01:45Z)
