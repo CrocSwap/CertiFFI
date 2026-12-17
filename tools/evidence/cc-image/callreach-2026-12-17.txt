@@ -11,7 +11,7 @@ indirect sites: 0 (reach beyond them not followed; the filter still applies
   at every syscall, so they widen only the pointer-obligation set, not the syscall set)
 per-site pointer obligations: 0; unresolved indirect sites: 0
 RESULT: CLOSED
-exit (0 = CLOSED)
+exit 0 (0 = CLOSED)
 
 ########## root lp_secp256k1_Secp256k1_Scalar_isCanonical
 # G5 callee syscall reach, ELF 07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf
@@ -749,9 +749,15 @@ reachable functions: 732
   0x39e950 uw_install_context_1 -> __wrap_memcpy, abort
   0x39f794 uw_update_context -> _Unwind_Find_FDE, abort, index, uw_update_context_1
   0x39f480 uw_update_context_1 -> __wrap_memcpy, abort, execute_stack_op
-svc sites: 107 = 60 TERMINAL under L + 46 ALLOWED + 1 UNKNOWN
+wrapper svc sites (number from the caller's x0): 0x4037e4 in syscall; 5 reachable call sites
+svc sites: 111 = 65 TERMINAL under L + 46 ALLOWED + 0 UNKNOWN
 TERMINAL (v1Filter kills; no obligation):
   0x12e758 in __wrap_pthread_create: nr 124
+  0x3078d8 in _Z28_mi_prim_alloc_huge_os_pagesPvmiPbPS_ (via syscall): nr 235
+  0x307bec in _ZL19mi_os_numa_node_getv (via syscall): nr 168
+  0x310b78 in _Z19_mi_prim_random_bufPvm (via syscall): nr 278
+  0x3826c0 in __cxa_guard_acquire (via syscall): nr 178
+  0x382708 in __cxa_guard_acquire (via syscall): nr 178
   0x3b7ce8 in __libc_sigaction: nr 134
   0x3b7d80 in __libc_sigaction: nr 134
   0x3b8098 in abort: nr 135
@@ -859,7 +865,6 @@ ALLOWED (pointer-argument obligation per site):
   0x403488 in mprotect: nr 226  ptr: x0 addr (mprotect)
   0x4034c8 in munmap: nr 215  ptr: x0 addr (munmap)
 UNKNOWN number (filter decides; if allowed, pointer obligation as above):
-  0x4037e4 in syscall
 indirect sites: 509 (reach beyond them not followed; the filter still applies
   at every syscall, so they widen only the pointer-obligation set, not the syscall set)
   0x2be840 in _ZN4lean7lthread3impC2ERKNSt3__18functionIFvvEEE: blr x8 UNRESOLVED
@@ -1371,7 +1376,13 @@ indirect sites: 509 (reach beyond them not followed; the filter still applies
   0x41fb24 in _dl_catch_exception: blr x1 UNRESOLVED
   0x41fb58 in _dl_catch_exception: blr x1 UNRESOLVED
   0x426ce4 in __tunable_get_val: br x16 UNRESOLVED
-per-site pointer obligations: 47; unresolved indirect sites: 509
+per-site pointer obligations: 46; unresolved indirect sites: 509
 RESULT: OPEN: the listed pointer obligations stay ARGUED (D-SEALRES (b))
-exit (0 = CLOSED)
+exit 1 (0 = CLOSED)
 
+
+OPEN (reviewer-2 03:28Z, LOW now, matters for CT): TERMINAL means "the filter kills the process IF
+reached", not "unreachable". For each TERMINAL site of isCanonical (65), the ARGUED text must say why
+it is unreachable post-seal (e.g. mimalloc NUMA/random/huge-page init runs before the seal) or reached
+independently of secrets, because the kill's occurrence and timing is otherwise an observable. Not
+decided by this tool; per-site justification goes in the D-SEALRES (b) text.
