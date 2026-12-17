@@ -4,13 +4,13 @@
  (1) objdump: 0 msr; every mrs reads cntvctss_el0;
  (2) closure_vdso.py over every exported __kernel_* function: every function 'callee-saved OK' with msr=0,
      indirect=0, jt=0;
- (3) every svc has x8 set by an immediate mov in its function, and no such number is in
+ (3) every svc has x8 resolved (_common.svc_numbers, conservative) to an immediate, and none is in
      @facts:Signer.filterAllow (so each fallback is a seccomp kill post-seal).
 That the running kernel maps the same bytes is a per-boot host fact (launch check), not checked here.
 usage: python3 -I tools/evidence/check/D-VDSO.py [REPO_ROOT]"""
 import glob, hashlib, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import Check, facts, run, EV
+from _common import Check, facts, run, svc_numbers, EV
 
 c = Check("D-VDSO")
 fx = facts(c)
@@ -44,15 +44,9 @@ if sorted(r for r, _ in heads) != exports or len(rows) != sum(int(n) for _, n in
 bad = [r for r in rows if r[1] != "0" or r[2] != "0" or r[3] != "0" or r[4].strip() != "callee-saved OK"]
 if bad: c.fail("closure functions failing: %r" % bad)
 
-svcs, x8, cur = [], None, None
-for f, a, op, args in ins:
-    if f != cur: cur, x8 = f, None
-    ops = [o.strip() for o in args.split(",")]
-    if ops and ops[0] in ("x8", "w8"):
-        x8 = int(ops[1][1:], 0) if op == "mov" and len(ops) == 2 and ops[1].startswith("#") else None
-    if op == "svc":
-        if x8 is None: c.fail("svc at %#x in %s with unresolved x8" % (a, f))
-        svcs.append(x8)
+sv = svc_numbers(dis.splitlines())
+if [s for s in sv if s[2] is None]: c.fail("svc with unresolved x8: %r" % [s[:2] for s in sv if s[2] is None])
+svcs = [n for _, _, n in sv]
 if not svcs or set(svcs) & allow: c.fail("svc numbers %r meet the allowlist %r" % (sorted(set(svcs)), sorted(allow)))
 c.result("sha", h); c.result("mrs", len(mrs)); c.result("closureFns", len(rows)); c.result("svcNrs", ",".join(map(str, sorted(set(svcs)))))
 c.ok("vdso %s: 0 msr, %d mrs all cntvctss_el0; %d exports, %d closure functions callee-saved OK; svc %s outside %s"

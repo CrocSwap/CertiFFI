@@ -12,7 +12,8 @@ D-LTBTYPE	copies	.symtab:2
 D-RSEQ	rseqSvcFns	__tls_init_tp,start_thread
 D-RSEQ	rseqSymRefs	4
 D-RSEQ	svc	306
-D-RSEQ	svcUnresolvedX8	5
+D-RSEQ	svcUnresolved	__libc_start_call_main@0x3a4e54,__nptl_setxid@0x3ebd88,__nptl_setxid_sighandler@0x3eba64,start_thread@0x3ea51c,start_thread@0x3ea6d4,syscall@0x4038a4,v1_finish@0x12e5b0,v1_full_mask_svc@0x12e380
+D-RSEQ	svcUnresolvedX8	8
 D-RSEQ	tpSites	947
 D-RSEQ	tpStores	0
 D-VDSO	closureFns	7

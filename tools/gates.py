@@ -1253,9 +1253,9 @@ def run_spec_scripts(root, script):
 def c_evidence(root, mods):
     """C-evidence (R3, Doug D2336): every static evidence check tools/evidence/check/<ROW>.py passes on the
     pinned image (facts table only, D2177) and their RESULT rows equal tools/evidence/results/signer.tsv.
-    tools/evidence/check/run.py caches by a hash of every input (evidence tree, facts, images.tsv, image
-    bytes, tool versions); a missing or corrupt entry or any input change means a full run, and a cached
-    FAIL stays FAIL. Enforcing (D527)."""
+    The rows of tools/evidence/check/required.txt (lock-pinned) must each have a check. The land path runs
+    in full: run.py reads a cache only when $PHASEC_EVIDENCE_CACHE is set (developer runs; reviewer-2 MED-2).
+    Enforcing (D527)."""
     import subprocess
     run = os.path.join(root, "tools", "evidence", "check", "run.py")
     if not os.path.isfile(run):

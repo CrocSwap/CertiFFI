@@ -1074,6 +1074,53 @@ if scenario("evidence"):
     for f in os.listdir(os.environ["PHASEC_EVIDENCE_CACHE"]):
         write(os.environ["PHASEC_EVIDENCE_CACHE"], f, '{"key": "x", "status": "OK", "violations": []}')
     expect_fail("evidence", d, "C-evidence", ["full run FAIL"])
+    # reviewer-2 MED-2: the land path (no PHASEC_EVIDENCE_CACHE) never reads a cache: a forged OK entry at the
+    # CORRECT key does not let a planted failing check pass
+    write(d, "tools/evidence/results/signer.tsv", open(os.path.join(ROOT, "tools/evidence/results/signer.tsv")).read())
+    write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(dataSlot\.value\t)0x[0-9a-f]+", r"\g<1>0x10", good))
+    sys.path.insert(0, os.path.join(d, "tools", "evidence", "check"))
+    import importlib; runmod = importlib.import_module("run")
+    k = runmod.input_key(d)
+    write(os.environ["PHASEC_EVIDENCE_CACHE"], k + ".json", '{"key": "%s", "status": "OK", "violations": []}' % k)
+    rc, out = gates(d, "C-evidence")
+    ok = rc == 0 and "cached OK" in out
+    print(f"{'PASS' if ok else 'MISS'} evidence: (developer mode) the forged correct-key entry is what a cache would trust")
+    if not ok:
+        FAILS.append(f"evidence: forged-entry setup did not produce a cached OK in developer mode:\n{out}")
+    cache = os.environ.pop("PHASEC_EVIDENCE_CACHE")
+    expect_fail("evidence", d, "C-evidence", ["full run FAIL", "D-DATASLOT.py: exit 1"])
+    write(d, "tools/facts/signer.tsv", good)
+    # reviewer-2 LOW-2: the required set is pinned: a check deleted with its result rows FAILs, an unlisted check FAILs
+    os.remove(os.path.join(d, "tools", "evidence", "check", "D-VDSO.py"))
+    write(d, "tools/evidence/results/signer.tsv", "".join(l for l in open(os.path.join(ROOT, "tools/evidence/results/signer.tsv"))
+                                                         if not l.startswith("D-VDSO\t")))
+    expect_fail("evidence", d, "C-evidence", ["required row D-VDSO has no check tools/evidence/check/D-VDSO.py"])
+    shutil.copy(os.path.join(ROOT, "tools", "evidence", "check", "D-VDSO.py"), os.path.join(d, "tools", "evidence", "check", "D-VDSO.py"))
+    shutil.copy(os.path.join(ROOT, "tools", "evidence", "check", "D-VDSO.py"), os.path.join(d, "tools", "evidence", "check", "D-EXTRA.py"))
+    expect_fail("evidence", d, "C-evidence", ["check D-EXTRA.py is for a row not in required.txt"])
+    os.environ["PHASEC_EVIDENCE_CACHE"] = cache
+    # reviewer-2 MED-1: the svc tracker resets at a pair-load write, a branch target, a call and a writeback
+    sv = importlib.import_module("_common").svc_numbers("""0000000000001000 <f>:
+    1000:\tmov\tx8, #0x40
+    1004:\tldp\tx7, x8, [sp]
+    1008:\tsvc\t#0x0
+    100c:\tmov\tx8, #0x40
+    1010:\tcbz\tx0, 101c <f+0x1c>
+    1014:\tmov\tx8, #0x5d
+    1018:\tnop
+    101c:\tsvc\t#0x0
+    1020:\tmov\tw8, #0x125
+    1024:\tsvc\t#0x0
+    1028:\tbl\t2000 <g>
+    102c:\tsvc\t#0x0
+    1030:\tmov\tx8, #0x40
+    1034:\tldr\tx0, [x8], #16
+    1038:\tsvc\t#0x0
+""".splitlines())
+    ok = [n for _, _, n in sv] == [None, None, 293, None, None]
+    print(f"{'PASS' if ok else 'MISS'} evidence: svc_numbers resolves only the straight-line mov (ldp/branch target/call/writeback reset)")
+    if not ok:
+        FAILS.append(f"evidence: svc_numbers plant: got {sv}")
 
 # C-gen: card-gen output must be tied to a pinned image (reviewer-3 N7)
 if scenario("cgen"):

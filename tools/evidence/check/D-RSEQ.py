@@ -1,7 +1,10 @@
 """R3 evidence check for premise D-RSEQ (static parts (1)-(4) of the row; D2177: facts table only).
 
 On the pinned image (facts sha):
- (1) every `svc` whose x8/w8 resolves (last mov in the function) to rseq (293) is in __tls_init_tp or start_thread;
+ (1) every `svc` whose x8 resolves (_common.svc_numbers: conservative, resets at calls, branch targets and any
+     other x8 write) to rseq (293) is in __tls_init_tp or start_thread. Sites whose x8 does not resolve are
+     listed as RESULT rows (svcUnresolved): for them (1) says nothing, and the row rests on the gdb
+     single-registration measurement and the seal's seccomp kill of 293 (row (5)), not on this scan;
  (2) __rseq_offset / __rseq_size (symbols) are reached only from __tls_init_tp (slotstores.py census of each,
      through the GOT words whose RELATIVE addend is the symbol);
  (3) no section named *rseq*, and the only symbols named *rseq* are __rseq_offset and __rseq_size;
@@ -11,7 +14,7 @@ The gdb measurements (one registration, rseq_cs = 0 at entries) are logs of runs
 usage: python3 -I tools/evidence/check/D-RSEQ.py [REPO_ROOT]"""
 import glob, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import Check, facts, image, run, EV
+from _common import Check, facts, image, run, svc_numbers, EV
 
 c = Check("D-RSEQ")
 fx = facts(c)
@@ -27,23 +30,11 @@ if len(vals) != 1: c.fail("off logs disagree: %r" % vals)
 (roff, rsize), = vals
 if roff != -rsize: c.fail("__rseq_offset %d != -__rseq_size %d" % (roff, rsize))
 
-dis = run("objdump", "-d", "--no-show-raw-insn", img)
-HDR = re.compile(r"^([0-9a-f]+) <(.+)>:$"); INS = re.compile(r"^\s*([0-9a-f]+):\s+(\S+)\s*(.*)$")
-fn, x8, svc293, unresolved, nsvc = None, None, set(), 0, 0
-for l in dis.splitlines():
-    m = HDR.match(l)
-    if m: fn, x8 = m.group(2), None; continue
-    m = INS.match(l)
-    if not m: continue
-    op, args = m.group(2), m.group(3).split("//")[0].strip()
-    ops = [o.strip() for o in args.split(",")]
-    if ops and ops[0] in ("x8", "w8"):
-        x8 = int(ops[1][1:], 0) if op == "mov" and len(ops) == 2 and ops[1].startswith("#") else None
-    if op == "svc":
-        nsvc += 1
-        if x8 is None: unresolved += 1
-        elif x8 == 293: svc293.add(fn)
-    if op in ("bl", "blr", "ret", "br", "b"): x8 = None if op != "b" else x8
+sv = svc_numbers(run("objdump", "-d", "--no-show-raw-insn", img).splitlines())
+nsvc = len(sv)
+svc293 = {f for f, _, n in sv if n == 293}
+unres = sorted((f, a) for f, a, n in sv if n is None)
+unresolved = len(unres)
 if not svc293 or not svc293 <= ALLOWED_SVC: c.fail("rseq svc sites in %r" % sorted(svc293))
 
 syms = {}
@@ -68,7 +59,8 @@ if not re.search(r"off \+ w > -%d\b" % rsize, src): c.fail("tpstores.py window i
 out = run("python3", "-I", os.path.join(RS, "tpstores.py"), img)
 m = re.search(r"sites followed: (\d+); stores into \[tp-(\d+), tp\): (\d+)", out)
 if not m or int(m.group(1)) < 1 or int(m.group(2)) != rsize or int(m.group(3)) != 0: c.fail("tp census: %r" % out[:300])
-c.result("svc", nsvc); c.result("svcUnresolvedX8", unresolved); c.result("rseqSvcFns", ",".join(sorted(svc293)))
+c.result("svc", nsvc); c.result("svcUnresolvedX8", unresolved)
+c.result("svcUnresolved", ",".join("%s@%#x" % u for u in unres)); c.result("rseqSvcFns", ",".join(sorted(svc293)))
 c.result("rseqSymRefs", forms); c.result("tpSites", int(m.group(1))); c.result("tpStores", 0)
 c.ok("image %s: rseq svc only in %s (%d svc, %d with unresolved x8); __rseq_offset/size reached only from"
      " __tls_init_tp (%d refs); no rseq section; %s tp sites, 0 stores into [tp-%d, tp)"

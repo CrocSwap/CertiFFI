@@ -1,11 +1,16 @@
 """C-evidence runner (Doug D2336; R3, D527 enforcing): run every static evidence check
 tools/evidence/check/[A-Z]-*.py and compare their RESULT rows with tools/evidence/results/<program>.tsv.
 
-Cache (D2336 (1)): the key is a sha256 over every file under tools/evidence/, tools/facts/*.tsv,
-tools/images.tsv, the bytes of the pinned image (facts sha), the objdump/readelf/nm versions and the Python
-version. A cache entry <key>.json in $PHASEC_EVIDENCE_CACHE (default ~/.cache/phasec-c-evidence) is reused
-only if it parses, names the same key and has status OK or FAIL; anything else means a full run. A cached
-FAIL stays FAIL. Only a full run writes an entry.
+Required set (reviewer-2 LOW-2): every row listed in tools/evidence/check/required.txt (lock.tsv-pinned) must
+be a premise row of tools/premises.tsv and have its check script; a check script for an unlisted row fails.
+
+Cache (D2336 (1); reviewer-2 MED-2): OPT-IN ONLY. Without $PHASEC_EVIDENCE_CACHE every run is a full run, so
+the land path, which does not set it, never trusts a cache file (the key is computable and the directory is
+user-writable, so an entry is not evidence). With it set (developer runs), the key is a sha256 over every
+file under tools/evidence/, tools/facts/*.tsv, tools/images.tsv, the pinned image bytes, the
+objdump/readelf/nm versions and the Python version; an entry <key>.json is reused only if it parses, names
+the same key and has status OK or FAIL (anything else: full run); a cached FAIL stays FAIL; only a full
+run writes an entry.
 
 usage: python3 -I tools/evidence/check/run.py ROOT [--no-cache] [--write-results]
 exit 0 iff every check passes and the results table matches (or a valid cached OK for the same key)."""
@@ -49,6 +54,18 @@ def checks(root):
     d = os.path.join(root, "tools", "evidence", "check")
     return sorted(f for f in os.listdir(d) if re.match(r"^[A-Z]-[A-Z0-9-]+\.py$", f))
 
+def required(root):
+    """Violations of the pinned required set."""
+    p = os.path.join(root, "tools", "evidence", "check", "required.txt")
+    if not os.path.isfile(p): return ["tools/evidence/check/required.txt missing"]
+    req = [l.split("#")[0].strip() for l in open(p).read().splitlines()]
+    req = [r for r in req if r]
+    prem = {l.split("\t")[0] for l in open(os.path.join(root, "tools", "premises.tsv")).read().splitlines()[1:]}
+    have = {c[:-3] for c in checks(root)}
+    return ([f"required row {r} is not a premise row of tools/premises.tsv" for r in req if r not in prem] +
+            [f"required row {r} has no check tools/evidence/check/{r}.py" for r in req if r not in have] +
+            [f"check {h}.py is for a row not in required.txt" for h in sorted(have - set(req))])
+
 def full_run(root):
     """(violations, result rows)."""
     from concurrent.futures import ThreadPoolExecutor
@@ -87,10 +104,13 @@ def main():
         os.makedirs(os.path.dirname(results_path(root)), exist_ok=True)
         open(results_path(root), "w").write("row\tkey\tvalue\n" + "".join(r + "\n" for r in rows))
         print(f"wrote {len(rows)} result rows"); return
+    rq = required(root)
+    if rq:
+        print("required set FAIL"); print("\n".join(rq)); sys.exit(1)
     key = input_key(root)
-    cdir = os.environ.get("PHASEC_EVIDENCE_CACHE", os.path.expanduser("~/.cache/phasec-c-evidence"))
-    entry = os.path.join(cdir, key + ".json")
-    if "--no-cache" not in opts:
+    cdir = os.environ.get("PHASEC_EVIDENCE_CACHE")
+    entry = os.path.join(cdir, key + ".json") if cdir else None
+    if cdir and "--no-cache" not in opts:
         try:
             e = json.load(open(entry))
             if e.get("key") == key and e.get("status") in ("OK", "FAIL") and isinstance(e.get("violations"), list):
@@ -103,6 +123,7 @@ def main():
     v += [] if v else compare(root, rows)
     status = "OK" if not v else "FAIL"
     try:
+        if not cdir: raise OSError("no cache")
         os.makedirs(cdir, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=cdir)
         with os.fdopen(fd, "w") as f: json.dump({"key": key, "status": status, "violations": v}, f)
