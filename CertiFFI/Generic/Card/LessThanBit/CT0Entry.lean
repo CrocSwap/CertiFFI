@@ -2,7 +2,6 @@
 module
 public import CertiFFI.Generic.Card.LessThanBit.CT0WF
 public import CertiFFI.Generic.Card.LessThanBit.CT0
-public import IsaWitness.Release.Export.LtbCt0View
 
 /-!
 # `Generic.Card.LessThanBit.CT0Entry`: the card's entry facts at the CT0 witness states (O16)

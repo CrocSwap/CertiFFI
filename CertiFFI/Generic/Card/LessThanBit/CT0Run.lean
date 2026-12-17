@@ -4,14 +4,7 @@ public import CertiFFI.Generic.Card.LessThanBit.CT0WF
 public import CertiFFI.Generic.Card.LessThanBit.CT0Witness
 public import CertiFFI.Generic.Card.LessThanBit.Rebuild
 public import CertiFFI.Generic.Card.LessThanBit.Hav
-public import IsaWitness.Release.Export.SvebCardLineExact
-public import IsaWitness.Release.Export.CanonDraws
 public import IsaWitness.Release.Export.CardJoinKit
-public import IsaWitness.Release.Export.GicPendingMono
-public import IsaWitness.ModelIface.Arch.Export.S4
-public import IsaWitness.ModelIface.Step.Export.C2
-public import IsaWitness.ModelIface.Step.Export.CallNoSee
-public import IsaWitness.ModelIface.Step.Export.ModelCallsNoSee
 public import CertiFFI.Generic.Card.LessThanBit.CT0Card
 
 /-!

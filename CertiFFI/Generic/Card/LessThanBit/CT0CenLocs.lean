@@ -1,6 +1,5 @@
 module
 public import IsaWitness.Release.Export.S3RebuildCfg
-public import IsaWitness.ModelIface.Arch.Memory.Internal.CallFootprintOk.Ok15Base
 
 /-! # CT0 O13a: the walk baseline's frame-clean locations
 
@@ -8,7 +7,7 @@ public import IsaWitness.ModelIface.Arch.Memory.Internal.CallFootprintOk.Ok15Bas
 `VTTBR_EL2`, `DBGPRCR`, `DBGOSDLR`, the `DBGEN`/`SPIDEN`/`RLPIDEN`/`RTPIDEN` signals,
 `__apply_effective_shareability`, and the 23 PSTATE fields `pinPS` keeps. They are outside the
 cycle's prefix/fetch/mid footprint (`walkLocs_reach`), its end footprint (`walkLocs_end`) and
-`Mem_read`'s OK-path frame (`walkLocs_mem`), so a per-word census (`Cen`) keeps them.
+`Mem_read`'s OK-path frame, so a per-word census (`Cen`) keeps them.
 
 Not here: `_EDSCR` (the prefix writes `PipeAdv`; `CycleAmbient`), and `GICC_CTLR`,
 `SPESampleCounterPending/Valid`, `__GIC_Active`, `__GIC_Pending` (`Mem_read`'s OK frame). -/
@@ -44,9 +43,6 @@ theorem walkLocs_reach : ∀ l ∈ walkLocs, ∀ x ∈ prefixFp ++ fetchFp ++ us
     x.overlaps l = false := by decide +kernel
 
 theorem walkLocs_end : ∀ l ∈ walkLocs, ∀ x ∈ endFp, x.overlaps l = false := by decide +kernel
-
-theorem walkLocs_mem : ∀ y ∈ IsaWitness.Std.Mem.CallFootprintOk.memReadOkWrites15,
-    ∀ l ∈ walkLocs, y.overlaps l = false := by decide +kernel
 
 /-- The four `WalkBase` locations in `Mem_read`'s OK-path frame: kept by every non-LDP word
 (`Cen4`); at the LDP words by btypenext's `ldp_agreeR`. -/
