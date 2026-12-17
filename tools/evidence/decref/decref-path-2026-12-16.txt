@@ -1,0 +1,7 @@
+cut edge (tag>243 taken)  0x2bff18 -> 0x2bffd0  [b.hi 2bffd0]
+cut edge (tag>243 fallthrough) 0x2bffcc -> 0x2bffd0  [b.ls]
+unrestricted callees: ['_ZN4leanL19lean_del_core_otherEP11lean_objecthS1_', '__aarch64_ldadd4_acq_rel', 'mi_free']
+restricted callees (every freed object a ctor, tag<=243): ['__aarch64_ldadd4_acq_rel', 'mi_free']
+restricted path: 75/80 instructions reachable; msr/svc/indirect on path: none
+prologue saves ['x19', 'x20', 'x21', 'x22', 'x23', 'x24', 'x29', 'x30']; 1 ret(s); epilogue before ret restores ['x19', 'x20', 'x21', 'x22', 'x23', 'x24', 'x29', 'x30']; equal=True; any other write to sp: none
+__aarch64_ldadd4_acq_rel: 12 insns; callees none; msr/svc/indirect none; stack stores none; writes to x19-x29 none

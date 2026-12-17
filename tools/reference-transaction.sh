@@ -189,7 +189,19 @@ print(", ".join(bad))
 rc=0
 while read -r old new ref; do
   [ "$ref" = refs/heads/master ] || continue
-  [ "$new" = "$z" ] && { say "deleting master is refused"; rc=1; continue; }
+  # git pack-refs (run by gc) moves nothing but reports master twice (sve-c 19:56Z, gc was refused):
+  # (1) new = master's current value: a no-move update; (2) after packed-refs is written, the loose
+  # ref's prune as a deletion. (2) is let through only when the hook's parent is `git pack-refs` AND
+  # packed-refs already holds master at the same value, so master's value survives; any other
+  # deletion of master is refused.
+  if [ "$new" = "$z" ]; then
+    pc=$(tr '\0' ' ' < "/proc/$PPID/cmdline" 2>/dev/null)
+    case " $pc" in
+      *" pack-refs "*|*" pack-refs") grep -qx "$old refs/heads/master" "$(git rev-parse --git-common-dir)/packed-refs" 2>/dev/null && continue ;;
+    esac
+    say "deleting master is refused"; rc=1; continue
+  fi
+  [ "$new" = "$(git rev-parse -q --verify refs/heads/master 2>/dev/null)" ] && continue
   w=""
   while read -r key val; do
     case $key in

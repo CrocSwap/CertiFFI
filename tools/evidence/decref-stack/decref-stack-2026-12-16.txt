@@ -1,0 +1,83 @@
+# D-DECREF (C) stack bound (lane CC callee-contract-a94a, GB10 2026-12-16T19:59:21Z): pinned signer-1657-p2.elf sha256 07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf
+# Method = D-ALLOCSTACK s35b: at the exact entry *lean_dec_ref_cold paint 16 KiB below SP with 0xa5; at return (FinishBreakpoint) find the deepest overwritten byte. Pre-seal: first 3000 entries; post-seal: every entry after seccomp(277). Measurement class. cmd: env -i gdb -q -batch -x decref-hwm.gdb ELF < /dev/null (3 runs).
+## run 1
+HWM-NEW pre 96 ret=0x2c0b60
+HWM-SEAL seccomp entered; pre entries=12537
+HWM-NEW post 96 ret=0x1c57e0
+HWM pre lean_dec_ref_cold calls=3000 max_bytes_below_caller_sp=96
+HWM post lean_dec_ref_cold calls=2386 max_bytes_below_caller_sp=96
+HWM pre-seal entries seen=12537 (measured first 3000); lean_del_core_other pre=88 post=72
+HWM post site ret=0x1c57e0  calls=1 max=96
+HWM post site ret=0x1c66a8  calls=2 max=96
+HWM post site ret=0x1cc478  calls=1 max=96
+HWM post site ret=0x1d4ee0  calls=1 max=96
+HWM post site ret=0x1d4ef8  calls=1 max=96
+HWM post site ret=0x2c81e8  calls=24 max=96
+HWM post site ret=0x1c2800  calls=1 max=96
+HWM post site ret=0x1c0110  calls=10 max=96
+HWM post site ret=0x1c0c9c  calls=5 max=96
+HWM post site ret=0x1c0cac  calls=5 max=96
+HWM post site ret=0x1c0cc0  calls=5 max=96
+HWM post site ret=0x1c1090  calls=1 max=96
+HWM D-DECREF site isCanonical 0x1b8f14 calls=0 max=0
+HWM D-DECREF site highBit 0x1cde74 calls=2 max=64
+HWM D-DECREF site highBit 0x1cde98 calls=0 max=0
+HWM D-DECREF site FE_add 0x1317a4 calls=0 max=0
+HWM D-DECREF site FE_half 0x132a2c calls=0 max=0
+HWM D-DECREF site FE_mul 0x132f78 calls=0 max=0
+## run 2
+HWM-NEW pre 96 ret=0x2c0b60
+HWM-SEAL seccomp entered; pre entries=12538
+HWM-NEW post 96 ret=0x1c57e0
+HWM pre lean_dec_ref_cold calls=3000 max_bytes_below_caller_sp=96
+HWM post lean_dec_ref_cold calls=2386 max_bytes_below_caller_sp=96
+HWM pre-seal entries seen=12538 (measured first 3000); lean_del_core_other pre=89 post=72
+HWM post site ret=0x1c57e0  calls=1 max=96
+HWM post site ret=0x1c66a8  calls=2 max=96
+HWM post site ret=0x1cc478  calls=1 max=96
+HWM post site ret=0x1d4ee0  calls=1 max=96
+HWM post site ret=0x1d4ef8  calls=1 max=96
+HWM post site ret=0x2c81e8  calls=24 max=96
+HWM post site ret=0x1c2800  calls=1 max=96
+HWM post site ret=0x1c0110  calls=10 max=96
+HWM post site ret=0x1c0c9c  calls=5 max=96
+HWM post site ret=0x1c0cac  calls=5 max=96
+HWM post site ret=0x1c0cc0  calls=5 max=96
+HWM post site ret=0x1c1090  calls=1 max=96
+HWM D-DECREF site isCanonical 0x1b8f14 calls=0 max=0
+HWM D-DECREF site highBit 0x1cde74 calls=2 max=64
+HWM D-DECREF site highBit 0x1cde98 calls=0 max=0
+HWM D-DECREF site FE_add 0x1317a4 calls=0 max=0
+HWM D-DECREF site FE_half 0x132a2c calls=0 max=0
+HWM D-DECREF site FE_mul 0x132f78 calls=0 max=0
+## run 3
+HWM-NEW pre 96 ret=0x2c0b60
+HWM-SEAL seccomp entered; pre entries=12537
+HWM-NEW post 96 ret=0x1c57e0
+HWM pre lean_dec_ref_cold calls=3000 max_bytes_below_caller_sp=96
+HWM post lean_dec_ref_cold calls=2386 max_bytes_below_caller_sp=96
+HWM pre-seal entries seen=12537 (measured first 3000); lean_del_core_other pre=88 post=72
+HWM post site ret=0x1c57e0  calls=1 max=96
+HWM post site ret=0x1c66a8  calls=2 max=96
+HWM post site ret=0x1cc478  calls=1 max=96
+HWM post site ret=0x1d4ee0  calls=1 max=96
+HWM post site ret=0x1d4ef8  calls=1 max=96
+HWM post site ret=0x2c81e8  calls=24 max=96
+HWM post site ret=0x1c2800  calls=1 max=96
+HWM post site ret=0x1c0110  calls=10 max=96
+HWM post site ret=0x1c0c9c  calls=5 max=96
+HWM post site ret=0x1c0cac  calls=5 max=96
+HWM post site ret=0x1c0cc0  calls=5 max=96
+HWM post site ret=0x1c1090  calls=1 max=96
+HWM D-DECREF site isCanonical 0x1b8f14 calls=0 max=0
+HWM D-DECREF site highBit 0x1cde74 calls=2 max=64
+HWM D-DECREF site highBit 0x1cde98 calls=0 max=0
+HWM D-DECREF site FE_add 0x1317a4 calls=0 max=0
+HWM D-DECREF site FE_half 0x132a2c calls=0 max=0
+HWM D-DECREF site FE_mul 0x132f78 calls=0 max=0
+## static (S3.5 method): python3 -I stack.py ELF --prune-noreturn lean_dec_ref_cold
+## root lean_dec_ref_cold: direct-closure stack bound 5536 bytes below the caller's SP
+   recursion (cycle members, bound NOT valid through them): ['_Z15_mi_arenas_freeP12mi_subproc_sPvm10mi_memid_s', '_Z18_mi_malloc_genericP10mi_theap_smmPP9mi_page_s', '_ZL14mi_option_initP16mi_option_desc_s', '_ZL20mi_process_init_oncev', '_ZL39mi_theap_malloc_zero_aligned_at_genericP10mi_theap_smmmbPP9mi_page_s']
+   unknown frame or indirect call (bound NOT valid through them): 15: ['_Z15_mi_os_purge_exP12mi_subproc_sPvmbmPFbbS1_mPbS1_ES1_<indirect>', '_Z17_mi_deferred_freeP10mi_theap_sb<indirect>', '_Z17_mi_error_messageiPKcz<indirect>', '_Z19_mi_verbose_messagePKcz<indirect>', '_Z28mi_bitmap_try_find_and_claimP11mi_bitmap_smPmPFbmP10mi_arena_sPbES3_<indirect>', '_Z29_mi_bitmap_forall_setc_rangesP11mi_bit
+## RESULT
+Measured high-water below the caller SP, whole lean_dec_ref_cold call tree (incl. mi_free and 72 post-seal lean_del_core_other paths): 96 B pre-seal (3000 sampled) and 96 B post-seal (all 2386 calls), identical in 3/3 runs; D-DECREF site highBit 0x1cde74 (the only one firing post-seal, 2 calls/run): 64 B. K = 8192 (D-ALLOCSTACK) gives > 85x headroom. The static acyclic bound (5536 B, < K) is NOT a valid bound (recursion and indirect calls, as for S3.5); it is reported for comparison only. So (C) holds in the measured runs with the same K and the same Terminal argument as D-ALLOCSTACK (overflow faults into the guard gap, blocked SIGSEGV -> SIG_DFL kill).

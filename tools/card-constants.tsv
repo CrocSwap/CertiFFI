@@ -1,0 +1,185 @@
+constant	module	note
+IsaWitness.Release.Export.L6SvcFlatReadClosed.el0ReadByte_of_regs_mem	IsaWitness.Release.Export.L6SvcFlatReadClosed	batch12 DRAFT: LessThanBit.EnvQuiet
+IsaWitness.Release.Export.LtbSealWitness.btype	IsaWitness.Release.Export.LtbSealWitness	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.btypeNext	IsaWitness.Release.Export.LtbSealWitness	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.cfg0	IsaWitness.Release.Export.LtbSealWitnessStart	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.cfgScope	IsaWitness.Release.Export.LtbSealWitnessSys	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.chip	IsaWitness.Release.Export.LtbSealWitnessSys	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.dataBacked	IsaWitness.Release.Export.LtbSealWitnessSys	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.dit	IsaWitness.Release.Export.LtbSealWitness	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.el	IsaWitness.Release.Export.LtbSealWitness	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.emu	IsaWitness.Release.Export.LtbSealWitnessStart	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.entryRun	IsaWitness.Release.Export.LtbSealWitnessStart	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.il	IsaWitness.Release.Export.LtbSealWitness	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.irq	IsaWitness.Release.Export.LtbSealWitnessStart	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.maintained	IsaWitness.Release.Export.LtbSealWitnessSys	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.normalLeaf	IsaWitness.Release.Export.LtbSealWitnessStart	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.pageByte	IsaWitness.Release.Export.LtbSealWitness	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.pc	IsaWitness.Release.Export.LtbSealWitness	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.readByte	IsaWitness.Release.Export.LtbSealWitness	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.readDescDisjoint	IsaWitness.Release.Export.LtbSealWitnessStart	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.readsBacked	IsaWitness.Release.Export.LtbSealWitnessStart	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.regime	IsaWitness.Release.Export.LtbSealWitnessStart	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.sealLR	IsaWitness.Release.Export.LtbSealWitness	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.seeReset_stS	IsaWitness.Release.Export.LtbSealWitnessStart	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.ssbs	IsaWitness.Release.Export.LtbSealWitness	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.stS	IsaWitness.Release.Export.LtbSealWitness	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.tge	IsaWitness.Release.Export.LtbSealWitnessStart	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.userP	IsaWitness.Release.Export.LtbSealWitnessStart	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.x0	IsaWitness.Release.Export.LtbSealWitness	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.x1	IsaWitness.Release.Export.LtbSealWitness	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.LtbSealWitness.x30	IsaWitness.Release.Export.LtbSealWitness	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Release.Export.SvebEnvRebuild.env_start	IsaWitness.Release.Export.SvebEnvRebuild	batch12 DRAFT: LessThanBit.Rebuild
+IsaWitness.Release.Export.SvebEnvRebuild.seeReset_regs	IsaWitness.Release.Export.SvebEnvRebuild	batch12 DRAFT: LessThanBit.Rebuild
+IsaWitness.Release.Export.SvebInvSub.formAvoidsOkPL_sub	IsaWitness.Release.Export.SvebInvSub	batch12 DRAFT: LessThanBit.Words
+IsaWitness.Std.Cycle.EL0E0pd1Of	IsaWitness.Cycle.Interface.Vocab	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Std.mairByte	IsaWitness.Base.Interface.Readiness	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Std.MairByteOk	IsaWitness.Base.Interface.Readiness	batch12 DRAFT: LessThanBit.Witness
+IsaWitness.Std.UserView.projRegs._proof_2	IsaWitness.Arch.Interface.UserView	batch12 DRAFT: LessThanBit.ResumeJoin
+IsaWitness.Std.UserView.projRegs._proof_4	IsaWitness.Arch.Interface.UserView	batch12 DRAFT: LessThanBit.ResumeJoin
+IsaWitness.Release.Export.LtbSealWitness.software	IsaWitness.Release.Export.LtbSealWitnessSys	batch12 DRAFT: LessThanBit.Witness (w6h)
+IsaWitness.Release.Export.LtbSealWitness.mair	IsaWitness.Release.Export.LtbSealWitnessSys	batch12 DRAFT: LessThanBit.Witness (w6h)
+IsaWitness.Cycle.Proof.L6.entryInert	IsaWitness.Cycle.Proof.L6.EntryKept	batch12 DRAFT: LessThanBit.ResumeUser (l6-b2 5545cf3)
+IsaWitness.Cycle.Proof.L6.entryKept	IsaWitness.Cycle.Proof.L6.EntryKept	batch12 DRAFT: LessThanBit.ResumeUser (l6-b2 5545cf3)
+IsaWitness.Cycle.Proof.L6.entryKept_of_receipt	IsaWitness.Cycle.Proof.L6.EntryProjection	batch12 DRAFT: LessThanBit.ResumeUser (l6-b2 5545cf3)
+IsaWitness.ModelIface.Arch.Export.EntrySpsrBtype.entrySpsr_btype	IsaWitness.ModelIface.Arch.Export.EntrySpsrBtype	batch12 DRAFT: LessThanBit.ResumeUser (l6-b2 5545cf3)
+IsaWitness.ModelIface.Arch.Export.EntrySpsrBtype.psr_btype	IsaWitness.ModelIface.Arch.Export.EntrySpsrBtype	batch12 DRAFT: LessThanBit.ResumeUser (l6-b2 5545cf3)
+IsaWitness.Std.Exception.btypePreservedList	IsaWitness.Arch.Interface.Exception.Entry	batch12 DRAFT: LessThanBit.ResumeUser (l6-b2 5545cf3)
+IsaWitness.Std.Exception.entryView	IsaWitness.Arch.Interface.Exception.Entry	batch12 DRAFT: LessThanBit.ResumeUser (l6-b2 5545cf3)
+IsaWitness.Std.Exception.nvAdjCond	IsaWitness.Arch.Interface.Exception.Entry	batch12 DRAFT: LessThanBit.ResumeUser (l6-b2 5545cf3)
+IsaWitness.Std.Exception.vectorAddr	IsaWitness.Arch.Interface.Exception.Entry	batch12 DRAFT: LessThanBit.ResumeUser (l6-b2 5545cf3)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Off_Pmu	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_IntHookEl0	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreCompose	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchControl	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchTransport	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_AFDB	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Igp	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Loop	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Pre	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_S1Top	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Tail	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopAddr	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopFrame	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopFull	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_WpDet	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_Fetch_Receipt_Lo32_Open	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileOff	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.hI0	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.I0	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.missingSysValid	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.s3V2Top_Facts	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.s3V2Top_Leaves	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.step_S3ExecChain	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.step_S3ExecSet	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.step_S3Undef	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.step_StepFacts	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SveV1Closed.step_UserEndFrame	IsaWitness.Release.Export.SveV1Closed	batch12: LessThanBitClose (R7a, sve-byte SveV1Closed)
+IsaWitness.Release.Export.SvebM1b.ExtraKept	IsaWitness.Release.Export.SvebUserFrameV1	batch12 repin2: LessThanBitFrame
+IsaWitness.Release.Export.SvebM1b.ldp_userR	IsaWitness.Release.Export.SvebUserFrame	batch12 repin2: LessThanBit.Frame
+IsaWitness.Release.Export.SvebM1b.ret_user_K	IsaWitness.Release.Export.SvebUserFrame	batch12 repin2: LessThanBit.Frame
+IsaWitness.Release.Export.SvebM1b.UserKept	IsaWitness.Release.Export.SvebUserFrame	batch12 repin2: LessThanBit.Frame
+IsaWitness.Release.Export.SvebM1b.userKept_refl	IsaWitness.Release.Export.SvebUserFrame	batch12 repin2: LessThanBit.Frame
+IsaWitness.Release.Export.SvebM1b.userKept_trans	IsaWitness.Release.Export.SvebUserFrame	batch12 repin2: LessThanBit.Frame
+IsaWitness.Release.Export.SvebM1b.UserKeptV1	IsaWitness.Release.Export.SvebUserFrameV1	batch12 repin2: LessThanBitFrame
+IsaWitness.Release.Export.SvebM1b.regForm_userR	IsaWitness.Release.Export.SvebUserFrame	batch12 repin2: LessThanBit.FrameSteps
+IsaWitness.Release.Export.SvebM1b.userKept_writeX64	IsaWitness.Release.Export.SvebUserFrame	batch12 repin2: LessThanBit.FrameSteps
+IsaWitness.Release.Export.SvebM1b.extraKept_writeX64	IsaWitness.Release.Export.SvebUserFrameV1	batch12 repin2: LessThanBit.FrameStepsV1
+IsaWitness.Release.Export.SvebM1b.regForm_userV1R	IsaWitness.Release.Export.SvebUserFrameV1	batch12 repin2: LessThanBit.FrameStepsV1
+IsaWitness.Release.Export.SvebM1b.ldp_userV1R	IsaWitness.Release.Export.SvebUserFrameV1	batch12 repin2: LessThanBit.FrameV1
+IsaWitness.Release.Export.SvebM1b.ret_userV1_K	IsaWitness.Release.Export.SvebUserFrameV1	batch12 repin2: LessThanBit.FrameV1
+IsaWitness.Release.Export.SvebM1b.userKeptV1_refl	IsaWitness.Release.Export.SvebUserFrameV1	batch12 repin2: LessThanBit.FrameV1
+IsaWitness.Release.Export.SvebM1b.userKeptV1_trans	IsaWitness.Release.Export.SvebUserFrameV1	batch12 repin2: LessThanBit.FrameV1
+IsaWitness.Std.Cycle.Call.blTarget.match_1	IsaWitness.Cycle.Interface.CallContract	batch12 repin2: Function.IsCanonicalAllocCall
+IsaWitness.Chip.GB10.core	IsaWitness.Chip.Interface.GB10	batch12 repin2: LessThanBitFrame (FEAT_DIT/SSBS on GB10)
+IsaWitness.Export.ArchFacts.instFacts_15	IsaWitness.ModelIface.Arch.Export.ArchFacts	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+IsaWitness.Export.ArchFacts.instFactsOfFacts_11	IsaWitness.ModelIface.Arch.Export.ArchFacts	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+IsaWitness.Export.ArchFacts.instFactsOfFacts_12	IsaWitness.ModelIface.Arch.Export.ArchFacts	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+IsaWitness.Export.ArchFacts.instFactsOfFacts_5	IsaWitness.ModelIface.Arch.Export.ArchFacts	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+IsaWitness.Export.ArchFacts.instFactsOfFacts_6	IsaWitness.ModelIface.Arch.Export.ArchFacts	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+IsaWitness.Export.ArchFacts.instFactsOfFactsOfFacts	IsaWitness.ModelIface.Arch.Export.ArchFacts	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+IsaWitness.Export.ArchFacts.instPart0OfFacts	IsaWitness.ModelIface.Arch.Export.ArchFacts	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+IsaWitness.Export.C2.cfgAtControlLocal	IsaWitness.ModelIface.Step.Export.C2	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+IsaWitness.Export.CallNoSee.primNoSee_call	IsaWitness.ModelIface.Step.Export.CallNoSee	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+IsaWitness.Export.S4.fetchCongrOpen	IsaWitness.ModelIface.Arch.Export.S4	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+IsaWitness.Export.S4.s4ExcFramesFacts	IsaWitness.ModelIface.Arch.Export.S4	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+IsaWitness.Export.S4.s4_fetchInstr	IsaWitness.ModelIface.Arch.Export.S4	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+IsaWitness.Export.S4.s4FramesFacts	IsaWitness.ModelIface.Arch.Export.S4	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+IsaWitness.Export.S4.s4MappedFacts	IsaWitness.ModelIface.Arch.Export.S4	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+IsaWitness.Export.S6.s6FramesFacts	IsaWitness.ModelIface.Arch.Export.S6	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee	IsaWitness.ModelIface.Step.Export.ModelCallsNoSee	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+IsaWitness.Release.Export.CanonDraws.canon_drawsSafe	IsaWitness.Release.Export.CanonDraws	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+IsaWitness.Release.Export.CanonDraws.canon_seeClean	IsaWitness.Release.Export.CanonDraws	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+Sail.instSailRealRat	Sail.AbstractRealRat	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+Sail.SailReal.lawsRat	Sail.AbstractRealRat	batch12 DRAFT: LessThanBitClose.card_v1C'_closed (concrete closure)
+IsaWitness.ModelIface.Arch.Export.EntrySpsrBits.psr_dit	IsaWitness.ModelIface.Arch.Export.EntrySpsrBits	batch12 DRAFT: ResumeUser (btypenext)
+IsaWitness.ModelIface.Arch.Export.EntrySpsrBits.psr_ssbs	IsaWitness.ModelIface.Arch.Export.EntrySpsrBits	batch12 DRAFT: ResumeUser (btypenext)
+IsaWitness.ModelIface.Arch.Export.EntrySpsrBits.entrySpsr_bit	IsaWitness.ModelIface.Arch.Export.EntrySpsrBits	batch12 DRAFT: ResumeUser (btypenext)
+IsaWitness.Release.Export.SvebM1b.userKept_sp	IsaWitness.Release.Export.SvebUserKeptProj	batch12 DRAFT: FrameU / LessThanBitFrame (no UserKept destructuring)
+IsaWitness.Release.Export.SvebM1b.userKept_el	IsaWitness.Release.Export.SvebUserKeptProj	batch12 DRAFT: FrameU / LessThanBitFrame (no UserKept destructuring)
+IsaWitness.Release.Export.SvebM1b.userKept_vlow	IsaWitness.Release.Export.SvebUserKeptProj	batch12 DRAFT: FrameU / LessThanBitFrame (no UserKept destructuring)
+IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_Regime	IsaWitness.Release.Export.SveV1Closed	batch12 DRAFT: LessThanBitClose card_v1C'_closed named closed instance (sve-byte 9c578ba56, repin 4)
+IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess	IsaWitness.Release.Export.SveV1Closed	batch12 DRAFT: LessThanBitClose card_v1C'_closed named closed instance (sve-byte 9c578ba56, repin 4)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr	IsaWitness.Release.Export.SveV1Closed	batch12 DRAFT: LessThanBitClose card_v1C'_closed named closed instance (sve-byte 9c578ba56, repin 4)
+IsaWitness.Release.Export.EntryReadsView.psr_btype_of_reads	IsaWitness.Release.Export.EntryReadsView	batch12 DRAFT: LessThanBit.ResumeUser (pipeline df54f815c, repin 5)
+IsaWitness.Release.Export.EntryReadsView.psr_dit_of_reads	IsaWitness.Release.Export.EntryReadsView	batch12 DRAFT: LessThanBit.ResumeUser (pipeline df54f815c, repin 5)
+IsaWitness.Release.Export.EntryReadsView.psr_ssbs_of_reads	IsaWitness.Release.Export.EntryReadsView	batch12 DRAFT: LessThanBit.ResumeUser (pipeline df54f815c, repin 5)
+IsaWitness.Release.Export.EntryReadsView.views_seeReset	IsaWitness.Release.Export.EntryReadsView	batch12 DRAFT: LessThanBit.ResumeUser (pipeline df54f815c, repin 5)
+IsaWitness.Release.Export.LtbSealWitnessR.btype	IsaWitness.Release.Export.LtbSealWitnessR	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.btypeNext	IsaWitness.Release.Export.LtbSealWitnessR	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.cfg0	IsaWitness.Release.Export.LtbSealWitnessRStart	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.cfgScope	IsaWitness.Release.Export.LtbSealWitnessRSys	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.chip	IsaWitness.Release.Export.LtbSealWitnessRSys	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.dit	IsaWitness.Release.Export.LtbSealWitnessR	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.el	IsaWitness.Release.Export.LtbSealWitnessR	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.emu	IsaWitness.Release.Export.LtbSealWitnessRStart	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.entryRun	IsaWitness.Release.Export.LtbSealWitnessRStart	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.il	IsaWitness.Release.Export.LtbSealWitnessR	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.irq	IsaWitness.Release.Export.LtbSealWitnessRStart	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.lbR	IsaWitness.Release.Export.LtbSealWitnessR	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.maintained	IsaWitness.Release.Export.LtbSealWitnessRSys	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.normalLeaf	IsaWitness.Release.Export.LtbSealWitnessRStart	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.pageByte	IsaWitness.Release.Export.LtbSealWitnessR	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.pc	IsaWitness.Release.Export.LtbSealWitnessR	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.readByte	IsaWitness.Release.Export.LtbSealWitnessR	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.readDescDisjoint	IsaWitness.Release.Export.LtbSealWitnessRStart	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.readsBacked	IsaWitness.Release.Export.LtbSealWitnessRStart	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.regime	IsaWitness.Release.Export.LtbSealWitnessRStart	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.sealLR	IsaWitness.Release.Export.LtbSealWitnessR	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.seeReset_stS	IsaWitness.Release.Export.LtbSealWitnessRStart	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.ssbs	IsaWitness.Release.Export.LtbSealWitnessR	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.stS	IsaWitness.Release.Export.LtbSealWitnessR	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.tge	IsaWitness.Release.Export.LtbSealWitnessRStart	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.userP	IsaWitness.Release.Export.LtbSealWitnessRStart	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.x0	IsaWitness.Release.Export.LtbSealWitnessR	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.x1	IsaWitness.Release.Export.LtbSealWitnessR	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.Export.LtbSealWitnessR.x30	IsaWitness.Release.Export.LtbSealWitnessR	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Std.Translate.cfgAt	IsaWitness.Arch.Interface.Translate.Equiv	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Std.Translate.runVal	IsaWitness.Arch.Interface.Translate.Equiv	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Std.Translate.need	IsaWitness.Arch.Interface.Translate.Equiv	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Std.Translate.el0ReadByte?	IsaWitness.Arch.Interface.Translate.View	batch12: LessThanBit.WitnessR (A2, surge)
+ArmFull.Functions.TranslationRegime	ArmFull.Fn.M0196	batch12: LessThanBit.WitnessR (A2, surge)
+ArmFull.Functions.EL0	ArmFull.Fn.M0009	batch12: LessThanBit.WitnessR (A2, surge)
+ArmFull.Functions.AArch64_S1Enabled	ArmFull.Fn.M0184	batch12: LessThanBit.WitnessR (A2, surge)
+ArmFull.Regime	ArmFull.DefsP.T0_3	batch12: LessThanBit.WitnessR (A2, surge)
+ArmFull.AccessType	ArmFull.DefsP.T0_3	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Std.featureAt	IsaWitness.Base.Interface.Features	batch12: LessThanBit.WitnessR (A2, surge)

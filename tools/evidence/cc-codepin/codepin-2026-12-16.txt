@@ -1,0 +1,12 @@
+# C1 code pin (reviewer-3 R6), GB10 7.0.0-1019-nvidia, 2026-12-16T20:16:28Z. cmd: python3 -I codepin.py ELF
+elf /home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf sha256 07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf
+code sha256 b84b5b3d1def2ae1486a9c3ed91bab067dc79d3f1c7f479057f68c606ed8a505 first word a940a408
+occurrences in whole ELF file: 1 ['0x1a8e38']
+prefix 16 B occurrences: 1
+prefix 32 B occurrences: 1
+prefix 64 B occurrences: 1
+prefix 128 B occurrences: 1
+vdso 0x2000 bytes sha256 37cc48f20a583ec0afdb5ab0be912e061c08bb116d45dbcf123fe275256845ce
+occurrences in [vdso]: 0 ; of 16-byte prefix: 0
+exec mappings of this probe process (for shape): ['/usr/bin/python3.12', '/usr/lib/aarch64-linux-gnu/libcrypto.so.3', '/usr/lib/python3.12/lib-dynload/_hashlib.cpython-312-aarch64-linux-gnu.so', '/usr/lib/aarch64-linux-gnu/libc.so.6', '/usr/lib/aarch64-linux-gnu/libexpat.so.1.9.1', '/usr/lib/aarch64-linux-gnu/libz.so.1.3', '/usr/lib/aarch64-linux-gnu/libm.so.6', '/usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1', '[vdso]']
+# Result: isCanonical code (228 B at vaddr 0x1b8e38) occurs once in 07fea54d (file 0x1a8e38, the R+X load) and 0 times in GB10 [vdso] (8 KiB). The probe process exec list only shows the shape; the signer exec mappings are the image RX load and [vdso] (D-IMAGEUNMOD mapping list, pre-seal); post-seal the v1 filter admits mprotect only with prot=3 and mmap only anonymous (fd -1), so no new exec mapping can appear.
