@@ -1119,6 +1119,15 @@ if scenario("evidence"):
                                   env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x"))
     g("init", "-q", "-b", "master"); g("add", "-A"); g("commit", "-q", "-m", "base")
     base = g("rev-parse", "HEAD").stdout.strip()
+    # reviewer-2 C1: an out-of-repo record whose sha no longer matches its result row FAILs the cheap path. Simulated
+    # by a base whose results row for the record differs (the record itself is not ours to edit).
+    rp = os.path.join(d, "tools", "evidence", "results", "signer.tsv"); rgood = open(rp).read()
+    write(d, "tools/evidence/results/signer.tsv", re.sub(r"(?m)^(D-LAUNCHSTATE\tsharecord\t)[0-9a-f]", r"\g<1>0", rgood) if
+          not re.search(r"(?m)^D-LAUNCHSTATE\tsharecord\t0", rgood) else re.sub(r"(?m)^(D-LAUNCHSTATE\tsharecord\t)0", r"\g<1>1", rgood))
+    g("commit", "-q", "-am", "edited record"); b3 = g("rev-parse", "HEAD").stdout.strip()
+    expect_fail("evidence", d, "C-evidence", ["no input path changed", "cheap FAIL", "evidence-v1-launchstate-2026-12-17.md: hash differs"], "--base", b3)
+    write(d, "tools/evidence/results/signer.tsv", rgood)
+    g("commit", "-q", "-am", "restore"); base = g("rev-parse", "HEAD").stdout.strip()
     rc, out = gates(d, "C-evidence", "--base", base)
     ok = rc == 0 and "no input path changed: cheap OK" in out
     print(f"{'PASS' if ok else 'MISS'} evidence: a land touching no input runs only the cheap part")
@@ -1144,6 +1153,11 @@ if scenario("evidence"):
     write(d, "tools/evidence/check/D-NEW.py", "import sys\nsys.exit(0)\n")   # untracked new check: an input
     expect_fail("evidence", d, "C-evidence", ["tools/evidence/check/D-NEW.py", "is for a row not in required.txt"], "--base", base)
     os.remove(os.path.join(d, "tools", "evidence", "check", "D-NEW.py"))
+    # reviewer-2 C1: a check hashing an external file not in external.txt FAILs the full run
+    ep = os.path.join(d, "tools", "evidence", "check", "external.txt"); egood = open(ep).read()
+    write(d, "tools/evidence/check/external.txt", "".join(l for l in egood.splitlines(True) if "addendum2" not in l))
+    expect_fail("evidence", d, "C-evidence", ["is not listed in tools/evidence/check/external.txt"])
+    write(d, "tools/evidence/check/external.txt", egood)
     # reviewer-2 MED-1 / LOW-A: the svc tracker resets at a pair-load write, a branch target, a call and a
     # writeback, and resolves nothing in a function with a `br`
     sv = importlib.import_module("_common").svc_numbers("""0000000000001000 <f>:

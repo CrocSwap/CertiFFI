@@ -1,0 +1,6 @@
+# Out-of-repo files that evidence checks hash (reviewer-2 C1). Pinned by tools/lock.tsv. Format: path<TAB>row<TAB>key;
+# the file's sha256 is the result row (row, key). run.py --cheap re-hashes every entry on every land (fails closed),
+# and a full run fails unless the checks' EXTERNAL lines are exactly these entries.
+~/fleet/rw/rta-trustv/evidence-v1-launchstate-2026-12-17.md	D-LAUNCHSTATE	sharecord
+~/fleet/rw/rta-trustv/evidence-v1-launchstate-2026-12-17.addendum.md	D-LAUNCHSTATE	shaaddendum
+~/fleet/rw/rta-trustv/evidence-v1-launchstate-2026-12-17.addendum2.md	D-LAUNCHSTATE	shaaddendum2

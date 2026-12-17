@@ -9,7 +9,7 @@ NOT re-checked: what the records say (kernel source lines, /proc measurements, s
 usage: python3 -I tools/evidence/check/D-LAUNCHSTATE.py [REPO_ROOT]"""
 import hashlib, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import Check, facts, image, ROOT
+from _common import Check, facts, image, external_sha, ROOT
 
 c = Check("D-LAUNCHSTATE")
 fx = facts(c)
@@ -22,14 +22,10 @@ m = re.search(r"rta-trustv/([\w.-]+)\.md \(sha256 ([0-9a-f]{8,})\.\.\.\) \+ adde
               r"\+ addendum2 \(([0-9a-f]{8,})\.\.\.\)", ev)
 if not m: c.fail("evidence column does not cite the record and its two addenda in the expected form")
 # rta-trustv/ is the fleet's ~/fleet/rw/rta-trustv (the convention of the paths in tools/images.tsv); it does not
-# depend on where the image itself is read from (test copies move the image)
-base = os.path.expanduser(os.path.join("~", "fleet", "rw", "rta-trustv"))
+# depend on where the image itself is read from (test copies move the image). The files are hashed through
+# external_sha: each must be listed in external.txt, and run.py --cheap re-hashes them on every land.
 for suffix, pre in (("", m.group(2)), (".addendum", m.group(3)), (".addendum2", m.group(4))):
-    f = os.path.join(base, m.group(1) + suffix + ".md")
-    try:
-        h = hashlib.sha256(open(f, "rb").read()).hexdigest()
-    except OSError as e:
-        c.fail("%s: %s" % (f, e.strerror))
+    f = "~/fleet/rw/rta-trustv/" + m.group(1) + suffix + ".md"
+    h = external_sha(c, "sha" + (suffix.lstrip(".") or "record"), f)
     if not h.startswith(pre): c.fail("%s sha256 %s, the row cites %s..." % (os.path.basename(f), h[:16], pre))
-    c.result("sha" + (suffix.lstrip(".") or "record"), h)
 c.ok("the launch-state record and both addenda match the row's sha256 prefixes (full shas pinned)")
