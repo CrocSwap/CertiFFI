@@ -45,7 +45,7 @@ theorem ltbD_core : ∀ k, k < 35 → ∀ s, (ltbD base pa pb sec r0 k).sinv s �
     -, -, hns⟩ := hX
   exact ⟨⟨cb k 0, cb k 1, cb k 2, cb k 3, by rw [h.1.2.1]; exact hcode k hk,
       codeWord_cb k hk⟩,
-    hoff, huser, hnmi, hqp, htme, hbtt, hed, hicnt, hemu, hns, hprof.1, h.2⟩
+    hoff, huser, hnmi, hqp, htme, hbtt, hed, hicnt, hemu, hns, hprof.1, h.2.1⟩
 
 /-- **`hend`** at the card's decode end labels. -/
 theorem ltbESN_end : ∀ k, k < 35 → ∀ s, (ltbESN base pa pb sec r0 k).sinv s →

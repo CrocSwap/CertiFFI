@@ -182,7 +182,7 @@ theorem ltbD_of {base pa pb : BitVec 64} {sec : Nat → Prop} {r0 : Regs} {k : N
   have hL := fun x y off hy hoff hal hva =>
     inv_ldp I hI (sec := sec) hC h0.2 hEnv.2.2 x y off hy hoff hal hva
   have x01 := h0.1.1.2
-  refine ⟨⟨kindI_intro hX ?_ ?_ ?_ ?_ (fun _ => hBR), h0.1.2⟩, hRD⟩
+  refine ⟨⟨kindI_intro hX ?_ ?_ ?_ ?_ (fun _ => hBR), h0.1.2⟩, hRD, hEnv.2.2⟩
   · intro e; subst e
     exact hL x0w pb 8 (.inr rfl) (.inl rfl) hpb (va_0 _ (x01 (by decide)).2)
   · intro e; subst e
