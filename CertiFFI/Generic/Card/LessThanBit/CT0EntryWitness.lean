@@ -26,7 +26,10 @@ below `0x4000` (`tablesPublic_stS`), outside `secW`; `QuietPend` holds at `stS` 
 
 Witness note (reviewer-2 LOW (d)): `pa = pb = 0`, so both operands are the same object and
 `hLimbA` / `hLimbB` are one fact here; the deployment's distinct-operand case is not exercised.
-The objects and the code share one page (model-level, as `Witness.lean` says). -/
+`pa` and `pb` are not free at `stS`: `CardEntryU` ties them to `x0` and `x1`, both `0` there.
+Witness note (reviewer-2 LOW-1): the limb bytes (PA `0x20008 …`) sit on the SAME physical page as
+the code (PA `0x20080 …`). `CodePAs` is byte-level, so the witness is valid, but this is a
+model-level layout, not the deployment layout (D-CT0LAYOUT excludes code-page sharing). -/
 
 @[expose] public noncomputable section
 namespace CertiFFI.Generic.Card.LessThanBit.CT0EntryWitness
