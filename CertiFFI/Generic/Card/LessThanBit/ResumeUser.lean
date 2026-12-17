@@ -4,6 +4,7 @@ public import CertiFFI.Generic.Card.LessThanBitJoin
 public import OSWitness.Standard.V1ResumeEl0
 public import IsaWitness.ModelIface.Arch.Export.EntrySpsrBtype
 public import IsaWitness.ModelIface.Arch.Export.EntrySpsrBits
+public import IsaWitness.ModelIface.Step.Export.EntryReadsView
 
 /-!
 # `Generic.Card.LessThanBit.ResumeUser`: the user half of `hRes` (P1, tworun)
@@ -40,11 +41,7 @@ open IsaWitness.Std.Translate (el0ReadByte? el0FetchPA?)
 theorem views_seeReset [IsaWitness.ModelIface.Step.StepFacts] (p : State) (x : BitVec 64) :
     el0ReadByte? (seeReset p) x = el0ReadByte? p x ∧
       el0FetchPA? (seeReset p) x = el0FetchPA? p x := by
-  have hm : Translate.memOf (seeReset p) = Translate.memOf p := rfl
-  refine ⟨?_, ?_⟩
-  · simp only [el0ReadByte?, IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset p x, hm]
-    rfl
-  · simp only [el0FetchPA?, IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset p x, hm]
+  exact IsaWitness.ModelIface.Step.Export.EntryReadsView.views_seeReset p x
 
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
@@ -148,7 +145,8 @@ theorem hRes_user {vvar vdso : VA}
   -- registers
   obtain ⟨q, d, hRd, hr, hsp, -, -, -, hfp, -, -⟩ := hrec
   have hqbt : q.psr.extractLsb' 10 2 = 0#2 := by
-    rw [psr_btype (seeReset p) H.ready.aarch64 H.ready.aa64el0 q.psr hRd.1]
+    rw [IsaWitness.ModelIface.Step.Export.EntryReadsView.psr_btype_of_reads (seeReset p)
+      H.ready.aarch64 H.ready.aa64el0 hRd]
     have : (seeReset p).regs.PSTATE.BTYPE = 0#2 := hbt0
     split <;> simp [this]
   have hspT : spsrAt t.regs = entrySpsr q rec d := by
@@ -267,8 +265,10 @@ theorem hRes_user_ditSsbs {vvar vdso : VA}
   have essbs := congrArg (fun r => r.ssbs) hR
   simp only [userSide, userRegs, hel', hne, beq_self_eq_true, ↓reduceIte, beq_iff_eq]
     at edit essbs
-  have hdit := psr_dit (seeReset p) H.ready.aarch64 H.ready.aa64el0 q.psr hRd.1
-  have hssbs := psr_ssbs (seeReset p) H.ready.aarch64 H.ready.aa64el0 q.psr hRd.1
+  have hdit := IsaWitness.ModelIface.Step.Export.EntryReadsView.psr_dit_of_reads (seeReset p)
+    H.ready.aarch64 H.ready.aa64el0 hRd
+  have hssbs := IsaWitness.ModelIface.Step.Export.EntryReadsView.psr_ssbs_of_reads (seeReset p)
+    H.ready.aarch64 H.ready.aa64el0 hRd
   refine ⟨?_, ?_⟩
   · simp only [abiView, userSide, userRegs, hel', hp0, beq_self_eq_true, ↓reduceIte]
     rw [edit, hspT, entrySpsr_bit q rec d 24 (by decide) (by decide) (by decide), hdit]
