@@ -117,28 +117,6 @@ theorem hsub_15 : HSub2 15 12#5 9#5 :=
 /-! ## The template -/
 
 variable {base pa pb sec r0}
-variable [IsaWitness.ModelIface.Step.S3Straddle.Facts]
-  [IsaWitness.ModelIface.ModelFacts.ForArch]
-  [IsaWitness.ModelIface.Arch.S3Straddle.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts]
-  [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
-  [IsaWitness.ModelIface.ModelFacts.Kit.LoadStore.BigEndian.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StoreUnaligned.Facts]
-  [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
 variable {real : Type} [SailReal real]
 
 /-- **The `LDP` template**: `O9bWordL k x` from the word's encoding facts, the public-set facts,

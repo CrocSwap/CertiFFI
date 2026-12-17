@@ -114,28 +114,6 @@ theorem ltbIX_writeX64' {k : Nat} (d : BitVec 5) (hd : k < 33 → d.toNat ≠ 0 
 
 /-! ## The four words, premise-free -/
 
-variable [IsaWitness.ModelIface.Step.S3Straddle.Facts]
-  [IsaWitness.ModelIface.ModelFacts.ForArch]
-  [IsaWitness.ModelIface.Arch.S3Straddle.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts]
-  [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
-  [IsaWitness.ModelIface.ModelFacts.Kit.LoadStore.BigEndian.Facts]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StoreUnaligned.Facts]
-  [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
 variable {real : Type} [SailReal real]
 
 theorem o9bL_0c : O9bWordL base pa pb sec r0 real 0 x0w :=
