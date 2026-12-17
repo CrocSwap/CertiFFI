@@ -10,14 +10,14 @@ public import CertiFFI.Generic.Card.LessThanBit.Words
 card's per-word facts (irqwitness's `step_core'`) needs the card's own invariant `Inv k ∧ XView`
 at every cycle start, including `k = 0`, which `LtbScope 0` does not give. Rev 6 adds it at the
 entry and keeps everything else:
-* `CardEntry … s`: for some limb values `a0..b3` and register file `g0` of THIS run (with
+* `CardEntryC … s`: for some limb values `a0..b3` and register file `g0` of THIS run (with
   `g0.x0 = pa`, `g0.x1 = pb`, the return address `g0.x30` outside the line and below `2^55`),
   the l6 card invariant `Inv … g0 0 s` and `XView … s` hold. The
   existential is per run, so the two runs may hold different secrets.
-  `CardEntry` also requires every code word's PA outside `sec` (`CodePAs`; rev 5 asked it of
+  `CardEntryC` also requires every code word's PA outside `sec` (`CodePAs`; rev 5 asked it of
   word 0 only, through `FetchReady`), `LdpEnv` (EL2&0 regime, `FEAT_NV2` off, last encoding not
   T16) and 8-byte aligned limb arrays `pa`, `pb`.
-* `CT0LessThanBitC`: `CT0LessThanBit` with `CardEntry` on both start states. The pub labels, the
+* `CT0LessThanBitC`: `CT0LessThanBit` with `CardEntryC` on both start states. The pub labels, the
   35-step run, the observations and the end conditions are unchanged.
 Chain labels (internal, not part of the claim): `ltbM k = ⟨(ltbLab k).lab, CardMid k⟩` for
 `1 ≤ k ≤ 34`, where `CardMid k` = PC at word `k`, the card invariant at `k`, `WalkBaseM r0` (the
@@ -123,7 +123,7 @@ def LdpEnv (s : State) : Prop :=
 
 /-- The card-run entry condition (rev 6's added conjunct): the card invariant at word 0, and
 every code word's PA outside `sec`, `LdpEnv`, and both limb arrays 8-byte aligned. -/
-def CardEntry (s : State) : Prop :=
+def CardEntryC (s : State) : Prop :=
   CardInv I hI (real := real) base pa pb 0 s ∧ CodePAs base sec s ∧ LdpEnv s ∧
   pa.toNat % 8 = 0 ∧ pb.toNat % 8 = 0
 
@@ -140,14 +140,14 @@ after. -/
 noncomputable def ltbM (k : Nat) : SLab where
   lab := (ltbLab base pa pb sec r0 k).lab
   sinv := fun s => if k = 0 then LtbScope base pa pb sec r0 0 s ∧
-      CardEntry I hI (real := real) base pa pb sec s
+      CardEntryC I hI (real := real) base pa pb sec s
     else CardMid I hI (real := real) base pa pb r0 sec k s
 
 /-- **CT0 for pairs of card runs** (rev 6 proposal). -/
 noncomputable def CT0LessThanBitC : Prop :=
   ∀ s s' t, SLow (ltbLab base pa pb sec r0 0) s s' →
-    CardEntry I hI (real := real) base pa pb sec s →
-    CardEntry I hI (real := real) base pa pb sec s' →
+    CardEntryC I hI (real := real) base pa pb sec s →
+    CardEntryC I hI (real := real) base pa pb sec s' →
     IsaWitness.Std.Leak.UserContentRegsEq s.regs s'.regs →
     RunG (UserCycle real Words.invNoLs64) 35 s t →
     ∃ t', RunG (UserCycle real Words.invNoLs64) 35 s' t' ∧
