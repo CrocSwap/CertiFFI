@@ -236,7 +236,11 @@ def LaunchPin (vvar vdso : OSWitness.Machine.VA)
 
 /-- **TrustVL** (fix (1), Doug): `TrustV` with the launch image binding INSIDE its trusted view:
 the view `TrustV` asserts also pins the launch state (`LaunchPin … entryPC AtLaunch`). True of the
-real run: the view whose `k0.stored` holds the file bytes of non-resident image pages. -/
+real run: the view whose `k0.stored` holds the file bytes of non-resident image pages. STRENGTH
+(reviewer-2 (a)): in the current spine a resolved fault does not keep content (OSW
+`Linux/Faults.lean` `resolve`: the new `stored` is free), so the image pin is forced only for bytes
+resident at launch; non-resident bytes are pinned once `Faults.resolve` keeps content (pending,
+with D-IMAGEUNMOD). The card's own code bytes do not depend on it (TrustV's entry conditions). -/
 abbrev TrustVL (vvar vdso : OSWitness.Machine.VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
