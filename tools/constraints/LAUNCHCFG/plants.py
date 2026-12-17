@@ -155,6 +155,38 @@ try:
         finally:
             os.chmod(sk, 0o600)
             shutil.rmtree(shm)
+    # --- D2410 path route: the key path is an ARGUMENT; no extra fd is inherited
+    PB = B + ["--key-file", key, "--key-size", "32"]
+    kplant("keypath-arg-recorded-no-extra-fd", "PASS", PB, ["/bin/ls", "/proc/self/fd", key],
+           lambda r: f"keypath {key} dev" in r.stderr and "fds [0, 1, 2]" in r.stderr
+           and key in r.stdout and "fstype 0x" in r.stderr
+           and [int(x) for x in r.stdout.split("/proc/self/fd:")[1].split()][:3] == [0, 1, 2]
+           and len(r.stdout.split("/proc/self/fd:")[1].split()) <= 4)
+    kplant("keypath-contents-not-in-record", "PASS", PB, ["/bin/ls", key],
+           lambda r: open(key, "rb").read().hex() not in r.stderr)
+    kplant("keypath-not-an-argument-refused", "FAIL", PB, ["/bin/true"], lambda r: True,
+           need="is not an argument of the deployment")
+    os.chmod(key, 0o404)
+    kplant("keypath-other-readable-refused", "FAIL", PB, ["/bin/ls", key], lambda r: True,
+           need="has group/other bits")
+    os.chmod(key, 0o400)
+    kplant("keypath-size-mismatch-refused", "FAIL", B + ["--key-file", key, "--key-size", "16"],
+           ["/bin/ls", key], lambda r: True, need="need --key-size 16")
+    kplant("keypath-symlink-refused", "FAIL", B + ["--key-file", ln], ["/bin/ls", ln],
+           lambda r: True, need="LAUNCHCFG FAIL")
+    kplant("keypath-fifo-fails-closed", "FAIL", B + ["--key-file", fifo], ["/bin/ls", fifo],
+           lambda r: True, need="is not a regular file")
+    if os.path.isdir("/dev/shm") and os.access("/dev/shm", os.W_OK):
+        shm = tempfile.mkdtemp(prefix="rta-lc-key-", dir="/dev/shm")
+        try:
+            sk = os.path.join(shm, "signer.key")
+            open(sk, "wb").write(os.urandom(32))
+            os.chmod(sk, 0o400)
+            kplant("keypath-on-tmpfs-refused", "FAIL", B + ["--key-file", sk], ["/bin/ls", sk],
+                   lambda r: True, need="is on tmpfs")
+        finally:
+            os.chmod(sk, 0o600)
+            shutil.rmtree(shm)
     kplant("key-fd-without-file-refused", "FAIL", B + ["--key-fd", "5"], ["/bin/true"],
            lambda r: r.returncode == 0)
 finally:
