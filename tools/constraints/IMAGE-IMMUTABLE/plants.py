@@ -6,7 +6,7 @@ optional mutation, then exit). REAL (c) probes on --root /: a child that maps on
 an extra mapping of a non-image file FAILs; too many mappings for --segments FAILs.
 Prints 'PLANT <name> <expected> <rc> VERDICT <v>'; a plant whose reason line is missing prints
 'VERDICT NONE'."""
-import mmap, os, shutil, signal, subprocess, sys, tempfile, time
+import ctypes, mmap, os, shutil, signal, subprocess, sys, tempfile, time
 
 CHECK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "linux.py")
 
@@ -70,7 +70,10 @@ plant("image-deleted", "FAIL", mutate=lambda i, d: os.unlink(i[0]))
 plant("image-set-changed", "FAIL", pre_images=lambda i: i[:1], need=("not in both phases",))
 
 
-def real(name, expect, extra_map, segments, need):
+ALLOW = ("--filter-allow", "94,64,98,22")   # tools/facts/signer.tsv filterAllow
+
+
+def real(name, expect, extra_map, segments, need, extra=ALLOW, nodump=False, record=False):
     """A child maps image files then sleeps; images = the child's own interpreter files (every file
     mapping it already has) + the mapped image, optionally plus a non-image mapping."""
     d = tempfile.mkdtemp(prefix="rta-imgimm-real-")
@@ -84,19 +87,26 @@ def real(name, expect, extra_map, segments, need):
         keep = [mmap.mmap(os.open(img, os.O_RDONLY), 4096, prot=mmap.PROT_READ)]
         if extra_map:
             keep.append(mmap.mmap(os.open(other, os.O_RDONLY), 4096, prot=mmap.PROT_READ))
+        if record or nodump:   # the pre-dumpable probe point: the process's own maps, recorded
+            open(os.path.join(d, "maps.rec"), "w").write(open("/proc/self/maps").read())
+        if nodump:
+            ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)    # PR_SET_DUMPABLE 0
         os.write(wr, b"r")
         time.sleep(30)
         os._exit(0)
     os.close(wr)
     os.read(rd, 1)
     try:
-        maps = [l.split(None, 5) for l in open(f"/proc/{pid}/maps").read().splitlines()]
+        mp = os.path.join(d, "maps.rec") if record or nodump else f"/proc/{pid}/maps"
+        maps = [l.split(None, 5) for l in open(mp).read().splitlines()]
+        if record:
+            extra = tuple(extra) + ("--maps", mp)
         own = sorted({f[5].strip() for f in maps if len(f) > 5 and int(f[4]) != 0
                       and f[5].strip() not in (img, other)})
         nseg = sum(1 for f in maps if int(f[4]) != 0)
         st = os.path.join(d, "st.json")
-        r = run("pre", st, own + [img], ("--pid", str(pid), "--segments",
-                                          str(nseg + segments)))
+        r = run("pre", st, own + [img], ("--pid", str(pid), "--segments", str(nseg + segments),
+                                          *extra))
         report(name, expect, r, need)
     finally:
         os.kill(pid, signal.SIGKILL)
@@ -108,3 +118,12 @@ if os.path.exists("/proc/self/maps"):
     real("real-only-image-mappings", "PASS", False, 0, ("file mappings not of an image: []",))
     real("real-extra-non-image-mapping", "FAIL", True, 0, ("other.bin",))
     real("real-too-many-mappings", "FAIL", False, -1, ("file-backed mapping(s)",))
+    real("real-nondumpable-live-maps-unreadable", "FAIL", False, 0, ("unreadable (EACCES",),
+         nodump=True)
+    real("real-nondumpable-recorded-maps", "PASS", False, 0, ("file mappings not of an image: []",),
+         nodump=True, record=True)
+    real("real-recorded-maps-extra-mapping", "FAIL", True, 0, ("other.bin",), nodump=True,
+         record=True)
+    real("real-no-filter-allow", "FAIL", False, 0, ("needs --filter-allow",), extra=())
+    real("real-allowlist-has-mmap", "FAIL", False, 0, ("NO, allows [222]",),
+         extra=("--filter-allow", "94,64,98,22,222"))

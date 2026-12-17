@@ -6,6 +6,8 @@ the NOPERF shape). KSM is off: /sys/kernel/mm/ksm/run = 0 with pages_shared = pa
 host check.)
 Checked at launch AND at exit (the knob must hold for the whole run); the exit phase also compares
 with the launch reading.
+ROOT TRUST (reviewer-2 LOW-1): the knob is read at launch and at exit; a transient change by
+root between the two readings is invisible to them and is the row's root trust.
 usage: python3 -I linux.py [--root /] --phase pre|exit --state FILE
 'VERDICT PASS' (rc 0) or 'VERDICT FAIL' (rc 1); a missing control or any error fails closed (also a kernel
 without KSM: no named exception without a ruling)."""

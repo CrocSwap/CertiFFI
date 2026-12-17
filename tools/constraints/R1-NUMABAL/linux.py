@@ -5,6 +5,8 @@ the NOPERF shape). kernel.numa_balancing = 0 (no NUMA-hinting faults or migratio
 a single NUMA node (/sys/devices/system/node has node0 only).
 Checked at launch AND at exit (the knob must hold for the whole run); the exit phase also compares
 with the launch reading.
+ROOT TRUST (reviewer-2 LOW-1): the knob is read at launch and at exit; a transient change by
+root between the two readings is invisible to them and is the row's root trust.
 usage: python3 -I linux.py [--root /] --phase pre|exit --state FILE
 'VERDICT PASS' (rc 0) or 'VERDICT FAIL' (rc 1); a missing control or any error fails closed."""
 import argparse, json, os, sys

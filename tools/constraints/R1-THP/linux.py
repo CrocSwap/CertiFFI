@@ -8,6 +8,10 @@ size even under a global 'never'); the shmem/tmpfs/memfd THP control shmem_enabl
 or 'deny' and every hugepages-*/shmem_enabled selects 'never' or 'inherit' (runtime-arch LOW-1: a
 huge shmem mapping would escape the anon knob); unchanged between launch and exit. The row's (c) part (the
 image disables THP for itself / makes no madvise) is not a host check.
+TIER (Doug D2373): host 'THP never' is a root/host setting, so this entry serves
+ELEVATED grades only; the base-grade route is R1-THP-PROC (PR_SET_THP_DISABLE).
+ROOT TRUST (reviewer-2 LOW-1): the knob is read at launch and at exit; a transient change by
+root between the two readings is invisible to them and is the row's root trust.
 usage: python3 -I linux.py [--root /] --phase pre|exit --state FILE
 'VERDICT PASS' (rc 0) or 'VERDICT FAIL' (rc 1); a missing control or any error fails closed."""
 import argparse, glob, json, os, re, sys

@@ -6,7 +6,7 @@ REAL probes on --root / (run as non-root): a child that drops dumpable PASSes an
 counts; a dumpable child FAILs; a non-dumpable child that PTRACE_TRACEMEs (TracerPid = this
 process) FAILs. Prints 'PLANT <name> <expected> <rc> VERDICT <v>'; a plant whose reason line is
 missing prints 'VERDICT NONE'."""
-import ctypes, os, shutil, signal, subprocess, sys, tempfile, threading, time
+import ctypes, os, shutil, signal, struct, subprocess, sys, tempfile, threading, time
 
 CHECK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "linux.py")
 SCOPE = "proc/sys/kernel/yama/ptrace_scope"
@@ -14,8 +14,12 @@ PID = 4242
 ME = os.geteuid()
 
 
-def status(euid, tracer="0"):
-    return f"Name:\tsigner\nUid:\t{euid}\t{euid}\t{euid}\t{euid}\nTracerPid:\t{tracer}\n"
+def status(euid, tracer="0", seccomp="2"):
+    return (f"Name:\tsigner\nUid:\t{euid}\t{euid}\t{euid}\t{euid}\nTracerPid:\t{tracer}\n"
+            f"Seccomp:\t{seccomp}\n")
+
+
+SIGNER_ALLOW = "94,64,98,22"   # tools/facts/signer.tsv filterAllow (exit_group, write, futex, epoll_pwait)
 
 
 def write(d, files):
@@ -24,9 +28,10 @@ def write(d, files):
         open(os.path.join(d, rel), "w").write(t)
 
 
-def run(root, phase, st, pids):
+def run(root, phase, st, pids, allow=SIGNER_ALLOW):
     return subprocess.run([sys.executable, "-I", CHECK, "--root", root, "--phase", phase, "--state",
-                           st, *sum((["--pid", str(p)] for p in pids), [])],
+                           st, *sum((["--pid", str(p)] for p in pids), []),
+                           *(["--filter-allow", allow] if allow is not None else [])],
                           capture_output=True, text=True, timeout=60)
 
 
@@ -40,15 +45,15 @@ def report(name, expect, r, need=()):
         print(r.stdout + r.stderr)
 
 
-def plant(name, expect, files, pids=(), during=None, pre_only=False, need=()):
+def plant(name, expect, files, pids=(), during=None, pre_only=False, need=(), allow=SIGNER_ALLOW):
     d = tempfile.mkdtemp(prefix="rta-noptrace-")
     try:
         write(d, files)
         st = os.path.join(d, "st.json")
-        r = run(d, "pre", st, pids)
+        r = run(d, "pre", st, pids, allow)
         if not pre_only:
             write(d, during or {})
-            r = run(d, "exit", st, pids)
+            r = run(d, "exit", st, pids, allow)
         report(name, expect, r, ([f"NODE /{SCOPE}"] if SCOPE in files else []) + list(need))
     finally:
         shutil.rmtree(d)
@@ -56,6 +61,7 @@ def plant(name, expect, files, pids=(), during=None, pre_only=False, need=()):
 
 def proc(euid, tracer="0"):
     s = status(euid, tracer)
+    assert "Seccomp:\t2" in s
     return {f"proc/{PID}/status": s, f"proc/{PID}/task/{PID}/status": s}
 
 
@@ -73,6 +79,13 @@ plant("tracerpid-missing", "FAIL", dict({SCOPE: "1\n", f"proc/{PID}/status": sta
 plant("pid-without-threads", "FAIL", {SCOPE: "1\n", f"proc/{PID}/status": status(ME)}, pids=(PID,),
       pre_only=True)
 plant("scope-lowered-during-run", "FAIL", {SCOPE: "2\n"}, during={SCOPE: "1\n"})
+plant("not-under-filter", "FAIL", dict({SCOPE: "1\n", f"proc/{PID}/status": status(ME, seccomp="0")},
+      **{f"proc/{PID}/task/{PID}/status": status(ME, seccomp="0")}),
+      pids=(PID,), pre_only=True, need=("Seccomp 0 (need 2",))
+for n, why in ((167, "prctl"), (117, "ptrace"), (221, "execve"), (281, "execveat")):
+    plant(f"allowlist-has-{why}", "FAIL", {SCOPE: "1\n"}, pre_only=True, allow=SIGNER_ALLOW + f",{n}",
+          need=(f"NO, allows [{n}]",))
+plant("no-filter-allow", "FAIL", {SCOPE: "1\n"}, pre_only=True, allow=None, need=("needs --filter-allow",))
 
 
 def real(name, expect, dumpable, traceme, need, extra_thread=False):
@@ -85,6 +98,10 @@ def real(name, expect, dumpable, traceme, need, extra_thread=False):
             libc.ptrace(0, 0, 0, 0)               # PTRACE_TRACEME
         if not dumpable:
             libc.prctl(4, 0, 0, 0, 0)             # PR_SET_DUMPABLE 0
+        libc.prctl(38, 1, 0, 0, 0)                # PR_SET_NO_NEW_PRIVS, then an allow-all filter
+        filt = ctypes.create_string_buffer(struct.pack("HBBI", 0x06, 0, 0, 0x7fff0000))
+        prog = ctypes.create_string_buffer(struct.pack("HxxxxxxQ", 1, ctypes.addressof(filt)))
+        libc.syscall(277, 1, 0, prog)             # seccomp(SET_MODE_FILTER): Seccomp 2
         if extra_thread:
             threading.Thread(target=time.sleep, args=(30,), daemon=True).start()
         os.write(wr, b"r")

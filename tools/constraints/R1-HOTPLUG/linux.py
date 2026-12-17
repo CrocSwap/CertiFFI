@@ -7,6 +7,11 @@ migrates even mlocked pages, shows as a block leaving the set); CmaTotal = 0 in 
 the kernel command line has no cma=, movablecore=, kernelcore= or memhp_ token (no CMA area, no
 Movable zone a contiguous allocation could migrate from). The row's OPERATOR part (no one offlines
 memory and onlines it again between the two checks) is not checkable.
+Also outside this check (runtime-arch LOW-1), operator/hardware trust like re-onlining
+between the two checks: soft-offline (/sys/devices/system/memory/soft_offline_page,
+root) and memory-failure/hwpoison migration (RAS).
+ROOT TRUST (reviewer-2 LOW-1): the knob is read at launch and at exit; a transient change by
+root between the two readings is invisible to them and is the row's root trust.
 usage: python3 -I linux.py [--root /] --phase pre|exit --state FILE
 'VERDICT PASS' (rc 0) or 'VERDICT FAIL' (rc 1); a missing control or any error fails closed (also a kernel
 without memory hotplug or without a CmaTotal line: no named exception without a ruling)."""
