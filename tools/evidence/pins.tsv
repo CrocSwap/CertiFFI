@@ -127,3 +127,4 @@ tools/constraints/SECRET-NOSWAP/plants.py	0xfff4000	any	-	synthetic plant VA/map
 tools/constraints/SECRET-NOSWAP/plants.py	0xfff8000	any	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
 tools/constraints/LAUNCHCFG/launchcfg.py	0x1021994	any	-	TMPFS_MAGIC (statfs f_type), not an address
 tools/test-gates.py	0x7ffff	any	-	imm19 mask (ADR/ADRP immhi) in a synthetic encoding plant
+tools/constraints/LAUNCHCFG/launchcfg.py	0x200000	any	-	STATX_ATTR_DAX (statx stx_attributes flag), not an address
