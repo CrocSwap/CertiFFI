@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Generic.Card.LessThanBit.CT0WAlu
 public import IsaWitness.Release.Export.TwoRunCycleLdpR
+public import IsaWitness.Release.Export.TwoRunCycleLdpX
 
 /-! # `LessThanBit.CT0WLdp`: the card's four LDP words and their O9b reduction
 
@@ -9,7 +10,8 @@ Words 0, 1, 12 and 15 of `lessThanBit` are `LDP` (64-bit, signed offset) loads o
 `ldp x8, x11, [x1, #8]`, `ldp x9, x10, [x0, #8]`, `ldp x13, x14, [x0, #24]` and
 `ldp x12, x9, [x1, #24]`. `words_k` gives each as `LdpOffset`'s encoding of explicit fields
 (`decide`). `o9b_ldp` reduces `O9bWord k` for such a word to the premises of
-`Release.TwoRun.ldp_decodeExecute_spairW` at `I := LtbCoreM ∧ (x0, x1)` (the `I` part of
+`Release.TwoRun.ldp_decodeExecute_spairWX` (no `hexc`, which is vacuous at EL0 labels) at
+`I := LtbCoreM ∧ (x0, x1)` (the `I` part of
 `ltbS k`) and `R := PC ∧ SEE = -1`, plus the public-set inclusion `hsub2` (both loaded registers
 are secret at word `k + 1`). The rule asks per-state `LoadReady` and `WalkRegsEq` of related pairs
 (not `LoadTableInv`'s shared baseline, which `cyclePubE` labels cannot give). The offsets 8 and 24
@@ -80,7 +82,14 @@ theorem hsub_12 : HSub2 12 13#5 14#5 :=
 theorem hsub_15 : HSub2 15 12#5 9#5 :=
   hsub2_of 15 12#5 9#5 (by decide) (by decide) (by decide) (by decide)
 
-/-! ## Wiring `ldp_decodeExecute_spairW` into `O9bWord` -/
+/-- The four LDP words' base register is `x0` or `x1`, never SP (`rn_k` is word `k`): word 0
+`Rn = 1`, word 1 `Rn = 0`, word 12 `Rn = 0`, word 15 `Rn = 1`. -/
+theorem rn_0 : x0w.Rn.toNat ≠ 31 := by decide
+theorem rn_1 : x1w.Rn.toNat ≠ 31 := by decide
+theorem rn_12 : x12w.Rn.toNat ≠ 31 := by decide
+theorem rn_15 : x15w.Rn.toNat ≠ 31 := by decide
+
+/-! ## Wiring `ldp_decodeExecute_spairWX` into `O9bWord` -/
 
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.TwoRun IsaWitness.Release.TwoRun
 open IsaWitness.ModelIface.Step.TwoRun.WalkCongr IsaWitness.Std.Grades IsaWitness.Forms.TwoRun
@@ -95,7 +104,7 @@ def ltbI (k : Nat) (s : State) : Prop :=
 def ltbR (k : Nat) (s : State) : Prop :=
   s.regs._PC = base + BitVec.ofNat 64 (4 * k) ∧ Register.SEE.get s.regs = -1
 
-/-- **O9b for an LDP word**: `ldp_decodeExecute_spairW`'s premises at `ltbS k`'s `I`/`R` split
+/-- **O9b for an LDP word**: `ldp_decodeExecute_spairWX`'s premises at `ltbS k`'s `I`/`R` split
 give `O9bWord k`. -/
 theorem o9b_ldp (k : Nat) (x : Impl.Forms.LoadStore.LdpOffset.Fields)
     (hw : words k = Impl.Forms.LoadStore.LdpOffset.data.encode x)
@@ -127,14 +136,7 @@ theorem o9b_ldp (k : Nat) (x : Impl.Forms.LoadStore.LdpOffset.Fields)
           Impl.Forms.LoadStore.LdpOffset.offset x)
         (Impl.LdstKit.pbytes2 (Impl.Forms.LoadStore.LdpOffset.dsz x))
         (Impl.Forms.LoadStore.LdpOffset.tc x) s)
-    (hexc : SPairM gradeEraseValue ⟨aluLab (ltbPub k) (fun p => ¬ sec p),
-        ltbI base pa pb sec r0 k⟩
-      ⟨aluLab (ltbPub k) (fun p => ¬ sec p), ltbI base pa pb sec r0 k⟩
-      ⟨aluLab (ltbPub k) (fun p => ¬ sec p), ltbI base pa pb sec r0 k⟩ Eq
-      (IsaWitness.Std.Call.exc Exc.spAlignmentFault).run
-        (IsaWitness.Std.Call.exc Exc.spAlignmentFault).run)
-    (hundef : SUndefPair gradeEraseValue
-      ⟨aluLab (ltbPub k) (fun p => ¬ sec p), ltbI base pa pb sec r0 k⟩)
+    (hRn31 : x.Rn.toNat ≠ 31)
     (hRn : ∀ hn : x.Rn.toNat < 31, Loc.gpr ⟨x.Rn.toNat, hn⟩ ∈ ltbPub k)
     (hhalt : ∀ s, ltbI base pa pb sec r0 k s → haltedAt s.regs = false)
     (hready : ∀ s, ltbI base pa pb sec r0 k s → ltbR base k s →
@@ -146,8 +148,8 @@ theorem o9b_ldp (k : Nat) (x : Impl.Forms.LoadStore.LdpOffset.Fields)
   letI : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
   have her : IsaWitness.Std.Leak.eraseValue = gradeEraseValue :=
     funext eraseValue_eq_gradeEraseValue
-  have hrule := ldp_decodeExecute_spairW (real := real) (R := ltbR base k) hf hpc hsys hctl x
-    hLR hwalk hYeq hYup hocc hYsee hnoSPE hY1 hY2 hP haligned hexc hundef hRn hhalt hready hnoerr
+  have hrule := ldp_decodeExecute_spairWX (real := real) (R := ltbR base k) hf hpc hsys hctl x
+    hLR hwalk hYeq hYup hocc hYsee hnoSPE hY1 hY2 hP haligned hRn31 hRn hhalt hready hnoerr
   unfold O9bWord
   rw [hw, her]
   refine SPairM.mono (SLab.Le.refl _) (SLab.Le.refl _) ?_ (fun _ _ h => h) hrule
