@@ -110,22 +110,28 @@ structure SealedK (L : Launcher) (tid : Nat) (k : OSWitness.Linux.LinuxK) : Prop
   handlers : OSWitness.Standard.HandledBlocked k tid
   locked : L.locked k
 
-/-- The admissibility of window `W` entered at user side `u` with kernel record `k` (draft 4 §2;
-HIGH-2 `noVvar`/`noStack`, HIGH-3 permission-aware `readOK`/`writeOK`). -/
+/-- The admissibility of window `W` entered at state `s` with kernel record `k` (draft 4 §2;
+HIGH-2 `noVvar`/`noStack`, HIGH-3 permission-aware `readOK`/`writeOK`; Doug D2133: the entry facts
+`residentAtEntry` (EXACTLY the window's `RangeOK` at `s`) and `rseqCsClear` are checked here, on
+the program side, so `Contract` claims only their PERSISTENCE across non-call steps). -/
 structure Admissible (vvar : VA) (L : Launcher) (W : WinSpec) (tid : Nat)
-    (k : OSWitness.Linux.LinuxK) (u : UserSide) : Prop where
+    (k : OSWitness.Linux.LinuxK) (s : State) : Prop where
   sealed : SealedK L tid k
-  exec : ∀ va, W.Rx u va → OSWitness.Linux.space.execAllowed k va
-  readOK : ∀ va, W.Rd u va ∨ W.Rx u va ∨ W.Rw u va →
+  exec : ∀ va, W.Rx (userSide s) va → OSWitness.Linux.space.execAllowed k va
+  readOK : ∀ va, W.Rd (userSide s) va ∨ W.Rx (userSide s) va ∨ W.Rw (userSide s) va →
     ∃ r, k.regions va = some r ∧ r.perms.read = true
-  writeOK : ∀ va, W.Rw u va → ∃ r, k.regions va = some r ∧ r.perms.write = true
-  inF : ∀ va, W.Rd u va ∨ W.Rx u va ∨ W.Rw u va → W.F u va
-  low : ∀ va, W.F u va → va.getLsbD 55 = false
-  noVvar : ∀ va, W.F u va → ¬ InBuffers [⟨vvar, OSWitness.Linux.vvarLen⟩] va
-  noRseq : ∀ a, k.rseqReg tid = some a → ∀ va, W.F u va →
+  writeOK : ∀ va, W.Rw (userSide s) va → ∃ r, k.regions va = some r ∧ r.perms.write = true
+  inF : ∀ va, W.Rd (userSide s) va ∨ W.Rx (userSide s) va ∨ W.Rw (userSide s) va →
+    W.F (userSide s) va
+  low : ∀ va, W.F (userSide s) va → va.getLsbD 55 = false
+  noVvar : ∀ va, W.F (userSide s) va → ¬ InBuffers [⟨vvar, OSWitness.Linux.vvarLen⟩] va
+  noRseq : ∀ a, k.rseqReg tid = some a → ∀ va, W.F (userSide s) va →
     ¬ InBuffers (OSWitness.Linux.linuxRseq a.1).kernelFields va
-  noStack : ∀ va, W.F u va → ¬ k.stackReserve va
-  noLazy : ∀ va, W.F u va → ¬ k.lazyFree va
+  noStack : ∀ va, W.F (userSide s) va → ¬ k.stackReserve va
+  noLazy : ∀ va, W.F (userSide s) va → ¬ k.lazyFree va
+  residentAtEntry : RangeOK (W.Rd (userSide s)) (W.Rx (userSide s)) (W.Rw (userSide s)) s
+  rseqCsClear : ∀ a, k.rseqReg tid = some a →
+    OSWitness.Linux.readLE (OSWitness.Linux.space.content k (userSide s)) (a.1 + 8#64) 8 = some 0
 
 /-- An own step from `(k, s)` to `(k', s')` takes no synchronous exception entry after its env
 chain (Doug D2: interrupts are allowed, calls and faults are not). -/
@@ -165,8 +171,9 @@ def WindowBody (vvar vdso : VA)
         ViewKept O (W.F u0) k (userSide s) kp (userSide p))
       real D (tidOf main) k s k' s')
 
-/-- **The deployment contract** (D2087 draft 4, D2102/D2103): every execution has ONE v1
-sequential view on which the launch pin `Pin` holds and every admissible window has its body.
+/-- **The deployment contract** (D2087 draft 4, D2102/D2103; narrowed to persistence, D2133):
+every execution has ONE v1 sequential view on which the launch pin `Pin` holds and every
+admissible window has its body.
 `Pin` is the image binding at launch (`ImagePinAll`, every PT_LOAD of the launched image;
 program-independent, stated by the claims' instantiation). -/
 def Contract (vvar vdso : VA)
@@ -181,7 +188,7 @@ def Contract (vvar vdso : VA)
     Pin x k0 ys ∧
     ∀ (W : WinSpec) (i0 : Nat) (s0 : State) (k : OSWitness.Linux.LinuxK),
       prevState x main ys i0 = some s0 → s0.regs.PSTATE.EL = 0#2 → ks[i0]? = some k →
-      W.entry (userSide s0) → Admissible vvar L W (tidOf main) k (userSide s0) →
+      W.entry (userSide s0) → Admissible vvar L W (tidOf main) k s0 →
       WindowBody vvar vdso fa real D tidOf main W x ys ks i0 s0
 
 end CertiFFI.Generic.Deploy

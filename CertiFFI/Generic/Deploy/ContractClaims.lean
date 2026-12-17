@@ -133,7 +133,9 @@ in C4, never premised).
 * b5 `sealedAtEntries` (D-SEALMARK): at every card entry the kernel record is sealed.
 * b-in `inputsAdmissible` (D-SEALRES): at every card entry the card's inputs (the two limb
   objects, the card code) lie in regions with the needed permissions, inside `F`, and `F` is clear
-  of the rseq kernel fields, the unfaulted stack reserve and the lazy-free pages of that record. -/
+  of the rseq kernel fields, the unfaulted stack reserve and the lazy-free pages of that record;
+  the window's ranges are resident there (`RangeOK` at `s0`, D2133 residentAtEntry; the signer's
+  seal-to-entry bridge is D-SEALRES (b)) and `rseq_cs` reads 0 (D2133 rseqCsClear, D-RSEQ). -/
 structure ProgBehaviour (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
@@ -151,7 +153,10 @@ structure ProgBehaviour (vvar vdso : VA)
     (∀ va, W.Rw u va → ∃ r, k.regions va = some r ∧ r.perms.write = true) ∧
     (∀ a, k.rseqReg (tidOf main) = some a → ∀ va, F va →
       ¬ InBuffers (OSWitness.Linux.linuxRseq a.1).kernelFields va) ∧
-    (∀ va, F va → ¬ k.stackReserve va) ∧ (∀ va, F va → ¬ k.lazyFree va)
+    (∀ va, F va → ¬ k.stackReserve va) ∧ (∀ va, F va → ¬ k.lazyFree va) ∧
+    RangeOK (W.Rd u) (W.Rx u) (W.Rw u) s0 ∧
+    (∀ a, k.rseqReg (tidOf main) = some a →
+      OSWitness.Linux.readLE (OSWitness.Linux.space.content k u) (a.1 + 8#64) 8 = some 0)
 
 /-- **OPEN (C4 lemma, MED (c)).** `Admissible` of the card window at every card entry, derived
 from b5, b-in and the footprint's construction. -/
@@ -162,7 +167,7 @@ def admissible_of_behaviour_claim : Prop :=
     (P : CertiFFI.Generic.Abi.ProgramFacts) (F : VA → Prop),
     FootprintOK vvar F → ProgBehaviour vvar vdso fa real D tidOf main L b P F →
     ∀ x ys ks i0 s0 k, CardEntryAt vvar vdso fa real D tidOf main b P F x ys ks i0 s0 k →
-      Admissible vvar L (cardWin b P F) (tidOf main) k (userSide s0)
+      Admissible vvar L (cardWin b P F) (tidOf main) k s0
 
 /-- **OPEN (claim 2).** The contract at `D`, with the program's facts and behaviour, gives the
 non-call `TrustVLNC` at the program's card (base `b + card.entry`, seal offset, launched at
@@ -195,12 +200,17 @@ def RegionExact (k : OSWitness.Linux.LinuxK) (s : State) : Prop :=
     (r.perms.write = true → (IsaWitness.Std.Leak.el0WritePA? s va).isSome) ∧
     (r.perms.exec = true → (el0FetchPA? s va).isSome ∧ FetchBackedOn (· = va) (seeReset s))
 
-/-- **OPEN (reviewer-2 ASK-1).** On a permission-exact state, EVERY admissible window has its
-range facts. -/
+/-- **OPEN (P-side route, D2133; was reviewer-2 ASK-1).** On a permission-exact state, every
+window whose ranges lie in regions with the needed permissions has `RangeOK` there: how a program
+discharges `Admissible.residentAtEntry` from a region-exactness fact at the entry (for the signer,
+at the seal plus the D-SEALRES (b) bridge). -/
 def rangeOK_of_regionExact_claim : Prop :=
-  ∀ (vvar : VA) (L : Launcher) (tid : Nat) (k : OSWitness.Linux.LinuxK) (s : State),
-    RegionExact k s → ∀ (W : WinSpec) (u : UserSide), Admissible vvar L W tid k u →
-      RangeOK (W.Rd u) (W.Rx u) (W.Rw u) s
+  ∀ (k : OSWitness.Linux.LinuxK) (s : State), RegionExact k s →
+    ∀ (Rd Rx Rw : VA → Prop),
+      (∀ va, Rx va → OSWitness.Linux.space.execAllowed k va) →
+      (∀ va, Rd va ∨ Rx va ∨ Rw va → ∃ r, k.regions va = some r ∧ r.perms.read = true) →
+      (∀ va, Rw va → ∃ r, k.regions va = some r ∧ r.perms.write = true) →
+      RangeOK Rd Rx Rw s
 
 end Reduction
 end CertiFFI.Generic.Deploy
