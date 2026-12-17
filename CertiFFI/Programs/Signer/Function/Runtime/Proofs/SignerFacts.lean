@@ -80,7 +80,8 @@ theorem isCanonicalWriteRanges_writable : ∀ r ∈ Facts.isCanonicalWriteRanges
     (Facts.relro.endpage ≤ r.1 ∨ r.1 + r.2 ≤ Facts.relro.vaddr / 4096 * 4096) := by decide +kernel
 
 /-- Row V read ranges: each lies in a readable load (p_flags bit 2), and in a
-non-writable load's file part or inside GNU_RELRO's pages (read-only at the seal). -/
+non-writable load's file part or inside GNU_RELRO's pages (read-only at the seal).
+-/
 theorem isCanonicalReadRanges_readonly : ∀ r ∈ Facts.isCanonicalReadRanges,
     (∃ s ∈ loads, s.2 / 4 % 2 = 1 ∧ s.1.1 ≤ r.1 ∧ r.1 + r.2 ≤ s.1.1 + s.1.2.2.1) ∧
     ((∃ s ∈ loads, s.2 / 2 % 2 = 0 ∧ s.1.1 ≤ r.1 ∧ r.1 + r.2 ≤ s.1.1 + s.1.2.1) ∨
