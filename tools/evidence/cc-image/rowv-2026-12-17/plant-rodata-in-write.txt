@@ -1,0 +1,8 @@
+plant: scalarModulusValue (.rodata 0x54d40) appended to isCanonicalWriteRanges at c5dcf2d; Proofs/SignerFacts:
+CertiFFI/Programs/Signer/Function/Runtime/Proofs/SignerFacts.lean:30:76: error: Tactic `decide` proved that the proposition
+  isCanonical.card.code = List.flatMap (fun w => Generic.Card.LessThanBit.wordBytes (BitVec.ofNat 32 w)) isCanonicalCode
+is false
+CertiFFI/Programs/Signer/Function/Runtime/Proofs/SignerFacts.lean:80:84: error: Tactic `decide` proved that the proposition
+  ∀ (r : Nat × Nat),
+    r ∈ Facts.isCanonicalWriteRanges →
+      (∃ s, s ∈ loads ∧ s.snd / 2 % 2 = 1 ∧ s.fst.fst ≤ r.fst ∧ r.fst + r.snd ≤ s.fst.fst + s.fst.snd.snd.fst) ∧
