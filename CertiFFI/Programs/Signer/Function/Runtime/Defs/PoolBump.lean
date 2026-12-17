@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Interface.Facts
 /-!
 # CertiFFI.Programs.Signer.Function.Runtime.Defs.PoolBump
 
@@ -18,8 +19,9 @@ set_option autoImplicit false
 
 namespace CertiFFI.Programs.Signer.Runtime.PoolBump
 
-/-- The pool's size, `V2_POOL_BYTES` (word `0x12ea34`, `mov x1, #0x14000000`). -/
-def poolBytes : BitVec 64 := 0x14000000#64
+/-- The pool's size, `V2_POOL_BYTES` (word `0x12ea34`, `mov x1, #0x14000000`): the size of the
+`v2_pool` symbol, `Facts.v2PoolSize`. -/
+def poolBytes : BitVec 64 := BitVec.ofNat 64 Facts.v2PoolSize
 
 /-- The alignment loop (`0x12e9d4..0x12ea04`): from X3 = `0x1000` with the W0 counter at 5, double
 X3 while `size ≥ X3 << 1` and the counter allows. -/
