@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Generic.Card.LessThanBit.CT0Card
+public import IsaWitness.Release.Export.CT0AluCard
 
 /-! # `LessThanBit.CT0WAlu`: the card's 30 ALU/UBFM words as form encodings (generated)
 
@@ -180,7 +181,8 @@ theorem o9b_of_rule (base pa pb : BitVec 64) (sec : Nat → Prop) (r0 : Regs) (r
       (__DecodeExecute (real := real) .__A64 (words k) : SailM Unit)
       (__DecodeExecute (real := real) .__A64 (words k))) :
     O9bWord base pa pb sec r0 real k := by
-  refine SPairM.mono (SLab.Le.refl _) (SLab.Le.refl _) ?_ (fun _ _ h => h) hrule
+  refine IsaWitness.Release.Export.CT0AluCard.spairM_mono (IsaWitness.Release.Export.CT0AluCard.slab_le_refl _) (IsaWitness.Release.Export.CT0AluCard.slab_le_refl _) ?_
+    (fun _ _ h => h) hrule
   intro s s' h
   refine ⟨⟨fun l hl => h.1.regs l ?_, h.1.choice, h.1.occ, h.1.mem, trivial, trivial⟩,
     h.2.1.1, h.2.2.1⟩

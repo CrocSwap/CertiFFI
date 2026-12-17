@@ -54,7 +54,8 @@ theorem o9bX_of_rule (real : Type) [SailReal real] (k : Nat) (ws : List Loc)
       Eq (__DecodeExecute (real := real) .__A64 (words k) : SailM Unit)
       (__DecodeExecute (real := real) .__A64 (words k))) :
     O9bWordX base pa pb sec r0 real k := by
-  refine SPairM.mono (SLab.Le.refl _) (SLab.Le.refl _) ?_ (fun _ _ h => h) hrule
+  refine IsaWitness.Release.Export.CT0AluCard.spairM_mono (IsaWitness.Release.Export.CT0AluCard.slab_le_refl _) (IsaWitness.Release.Export.CT0AluCard.slab_le_refl _) ?_
+    (fun _ _ h => h) hrule
   intro s s' h
   refine ⟨⟨fun l hl => h.1.regs l ?_, h.1.choice, h.1.occ, h.1.mem, trivial, trivial⟩,
     h.2.1.1.1, h.2.2.1.1⟩

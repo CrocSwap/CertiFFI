@@ -3,6 +3,7 @@ module
 public import CertiFFI.Generic.Card.LessThanBit.Defs
 public import IsaWitness.Release.Export.TwoRunCycle
 public import IsaWitness.Release.Export.TwoRunRetOff
+public import IsaWitness.Release.Export.CT0AluCard
 public import IsaWitness.ModelIface.Arch.Export.QuietPoll
 
 /-!
@@ -143,42 +144,9 @@ theorem nongpr_req :
 
 /-- `ltbPub k` meets the instruction step's per-location premises (review-ct LOW-2): the
 `cyclePubP` conditions, and `InGuardedPage` (in `endFp`) checked by `decide`. -/
-theorem ltbPub_ok (k : Nat) : CyclePubOK (ltbPub k) := by
-  have E : CyclePubOK cyclePubP := by
-    obtain ⟨hno, hfpA, hamb, hcond, hrest, hvl, hfpE, hreads, hen, hss, -⟩ := cyclePubP_joint
-    exact ⟨hno, hfpA, hamb, hcond, hrest, hvl, hfpE, by decide, hreads, hen, hss⟩
-  have src : ∀ {l}, l ∈ ltbPub k → l ∈ cyclePubP ∨ l = Loc.bBool .InGuardedPage := by
-    intro l hl
-    have := (List.mem_filter.mp hl).1
-    simpa using this
-  have kp : ∀ {l}, l ∈ cyclePubP → (∀ i, l ≠ .gpr i) → l ∈ ltbPub k := fun hl hn =>
-    List.mem_filter.mpr ⟨List.mem_append_left _ hl, ltbKeep_of_ne hn⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro l hl; rcases src hl with h | rfl
-    · exact E.no l h
-    · decide
-  · intro l hl; rcases src hl with h | rfl
-    · exact E.fpA l h
-    · decide
-  · intro l hl; rcases src hl with h | rfl
-    · exact E.amb l h
-    · decide
-  · intro l hl; rcases src hl with h | rfl
-    · exact E.cond l h
-    · decide
-  · intro l hl; rcases src hl with h | rfl
-    · exact E.rest l h
-    · decide
-  · intro l hl; rcases src hl with h | rfl
-    · exact E.vlow l h
-    · decide
-  · intro l hl; rcases src hl with h | rfl
-    · exact E.fpE l h
-    · decide
-  · exact kp E.pc (by intro i h; cases h)
-  · intro l hl; exact kp (E.reads l hl) (nongpr_req.1 l hl)
-  · intro l hl; exact kp (E.en l hl) (nongpr_req.2 l hl)
-  · exact kp E.ss (by intro i h; cases h)
+theorem ltbPub_ok (k : Nat) : CyclePubOK (ltbPub k) :=
+  IsaWitness.Release.Export.CT0AluCard.cyclePubOK_filterP (ltbKeep k)
+    (fun _ h => ltbKeep_of_ne h)
 
 /-- The 32 limb bytes at `p + 8` in the EL0 read view (`el0ReadByte?`, the view `CardEntryS` and
 `XView` use): readable, over Normal leaves, and their PAs (the read view's translation) in `sec`. -/

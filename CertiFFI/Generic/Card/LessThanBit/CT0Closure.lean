@@ -1,9 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Generic.Card.LessThanBit.CT0WAluX
-public import IsaWitness.Release.Export.CT0Frame
-public import IsaWitness.Release.Export.CT0ViewDecode
-public import IsaWitness.Release.Export.CT0AluWord
+public import IsaWitness.Release.Export.CT0AluCard
 
 /-! # `LessThanBit.CT0Closure`: the step labels' closure records, by assembly (D2122)
 
@@ -13,7 +11,7 @@ public import IsaWitness.Release.Export.CT0AluWord
 
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.TwoRun
-open IsaWitness.Release.TwoRun IsaWitness.Release.TwoRun.ViewKeep IsaWitness.Release.TwoRun.AluWord
+open IsaWitness.Release.Export.CT0AluCard
 open IsaWitness.Forms
 open CertiFFI.Generic.Card.LessThanBit.CT0WAluX
 namespace CertiFFI.Generic.Card.LessThanBit.CT0Closure
@@ -31,7 +29,7 @@ theorem limbPAs_keep {s t : State} (hv : ViewKeep s t) (hm : t.mem = s.mem) {p :
   obtain ⟨a, b, d⟩ := h i hi
   refine ⟨by rw [hv.readByte]; exact a, hv.leaf _ b,
     fun c hct pa' u hok => d c ((hv.cfg _).symm.trans hct) pa' u ?_⟩
-  have e : Translate.memOf t = Translate.memOf s := by unfold Translate.memOf; rw [hm]
+  have e : Translate.memOf t = Translate.memOf s := memOf_congr hm
   rwa [e] at hok
 
 theorem ltbCoreM_seeSet {s : State} (v : Int) (h : LtbCoreM base pa pb sec r0 s) :
