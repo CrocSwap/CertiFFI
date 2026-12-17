@@ -86,3 +86,4 @@ IsaWitness.Forms.TwoRun.BranchProfile	defs	D2122 T-voc: ProfInv (CT0 statement v
 IsaWitness.Release.Export.IscSealWitnessV2Start	card	Step B v2: isCanonical witness at v2 sealOff (sve-b; boss 08:26Z; LtbSealWitnessR2 pattern)
 IsaWitness.Release.Export.IscSealWitnessV2	card	Step B v2: isCanonical witness at v2 sealOff (sve-b; boss 08:26Z; LtbSealWitnessR2 pattern)
 IsaWitness.Release.Export.IscSealWitnessV2Sys	card	Step B v2: isCanonical witness at v2 sealOff (sve-b; boss 08:26Z; LtbSealWitnessR2 pattern)
+IsaWitness.Release.Export.W1Seal	card	contract W1: seal state stP + svcCycle_stP (D2049 witness of SvcCycle; surge, isaw 2deed62bd)
