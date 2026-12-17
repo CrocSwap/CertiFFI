@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """Plants for SSB-MITIGATED/linux.py. FAKE roots for each kernel mode and thread state, both ways,
-and, where the real kernel is in prctl mode (GB10), two REAL probes on --root /: a child that
-never opts in ('thread vulnerable': FAIL, today's signer v2 at the seal) and a child that calls
-prctl(PR_SET_SPECULATION_CTRL, PR_SPEC_STORE_BYPASS, PR_SPEC_DISABLE) first ('thread mitigated':
-PASS) and then starts a second thread (inherits it: PASS). Prints
-'PLANT <name> <expected> <rc> VERDICT <v>'."""
-import ctypes, os, shutil, signal, subprocess, sys, tempfile, threading, time
+with a synthetic ELF64 image (mkelf) for the (c) MSR-SSBS scan; every fake plant also asserts the
+NODE line of the sysfs control (a NODE regression is caught: runtime-arch MED-1). Where the real
+kernel is in prctl mode (GB10), REAL probes on --root / with a clean image: a child that never
+opts in FAILs ('thread vulnerable'); PR_SPEC_DISABLE alone FAILs ('thread mitigated' is
+reversible) and PASSes under --assume NO-PRCTL-POSTSEAL; DISABLE then ENABLE FAILs ('thread
+vulnerable'); PR_SPEC_FORCE_DISABLE PASSes and a second thread inherits it. Prints
+'PLANT <name> <expected> <rc> VERDICT <v>'; a plant whose reason line is missing prints
+'VERDICT NONE'."""
+import ctypes, os, shutil, signal, struct, subprocess, sys, tempfile, threading, time
 
 CHECK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "linux.py")
 VUL = "sys/devices/system/cpu/vulnerabilities/spec_store_bypass"
@@ -15,6 +18,23 @@ FORCE = "Mitigation: Speculative Store Bypass disabled\n"
 CPU = {"proc/cpuinfo": "processor\t: 0\nFeatures\t: fp asimd sb\n",
        "sys/devices/system/cpu/cpu0/regs/identification/midr_el1": "0x00000000410fd851\n"}
 PID = 4242
+NOP, RET = 0xD503201F, 0xD65F03C0
+MSR_IMM0, MSR_IMM1, MSR_X17, MRS_X3 = 0xD503403F, 0xD503413F, 0xD51B42D1, 0xD53B42C3
+
+
+def mkelf(path, segs):
+    """A minimal ELF64 LE AArch64 file; segs = [(flags, [words])] (flags 5 = R+X, 4 = R)."""
+    n = len(segs)
+    off = 64 + 56 * n
+    body, ph = b"", b""
+    for i, (fl, words) in enumerate(segs):
+        data = b"".join(struct.pack("<I", w) for w in words)
+        ph += struct.pack("<IIQQQQQQ", 1, fl, off + len(body), 0x400000 + 0x10000 * i,
+                          0x400000 + 0x10000 * i, len(data), len(data), 0x10000)
+        body += data
+    hdr = (b"\x7fELF" + bytes([2, 1, 1]) + bytes(9) +
+           struct.pack("<HHIQQQIHHHHHH", 2, 183, 1, 0x400000, 64, 0, 0, 64, 56, n, 0, 0, 0))
+    open(path, "wb").write(hdr + ph + body)
 
 
 def thr(tid, v):
@@ -27,69 +47,96 @@ def write(d, files):
         open(os.path.join(d, rel), "w").write(t)
 
 
-def run(root, phase, st, pids):
+def run(root, phase, st, pids, image, assume):
+    args = sum((["--pid", str(p)] for p in pids), [])
+    args += ["--image", image] if image else []
+    args += ["--assume", assume] if assume else []
     return subprocess.run([sys.executable, "-I", CHECK, "--root", root, "--phase", phase, "--state",
-                           st, *sum((["--pid", str(p)] for p in pids), [])],
-                          capture_output=True, text=True, timeout=60)
+                           st, *args], capture_output=True, text=True, timeout=60)
 
 
 def report(name, expect, r, need=None):
-    """`need`: a line the output must contain (the plant fails for the RIGHT reason); else NONE."""
     v = [l for l in r.stdout.splitlines() if l.startswith("VERDICT ")]
-    if need is not None and need not in r.stdout:
-        v = ["VERDICT NONE (missing: " + need + ")"]
+    for n in ([need] if isinstance(need, str) else need or []):
+        if n not in r.stdout:
+            v = [f"VERDICT NONE (missing: {n})"]
     print(f"PLANT {name} {expect} {r.returncode} {v[-1] if v else 'VERDICT NONE'}")
     if os.environ.get("PLANT_VERBOSE"):
         print(r.stdout + r.stderr)
 
 
-def plant(name, expect, files, pids=(), during=None, pre_only=False):
+def plant(name, expect, files, pids=(), during=None, pre_only=False, image=[(5, [NOP, RET])],
+          assume=None, need=()):
     d = tempfile.mkdtemp(prefix="rta-ssb-")
     try:
         write(d, dict(CPU, **files))
+        img = None
+        if image is not None:
+            img = os.path.join(d, "image.elf")
+            if isinstance(image, bytes):
+                open(img, "wb").write(image)
+            else:
+                mkelf(img, image)
         st = os.path.join(d, "st.json")
-        r = run(d, "pre", st, pids)
+        r = run(d, "pre", st, pids, img, assume)
         if not pre_only:
             write(d, during or {})
-            r = run(d, "exit", st, pids)
-        report(name, expect, r)
+            r = run(d, "exit", st, pids, img, assume)
+        report(name, expect, r, ([f"NODE /{VUL}"] if VUL in files else []) + list(need))
     finally:
         shutil.rmtree(d)
 
 
-plant("prctl-mode-all-threads-mitigated", "PASS", dict({VUL: PRCTL}, **thr(4242, "thread mitigated"),
-      **thr(4243, "thread force mitigated")), pids=(PID,))
-plant("prctl-mode-one-thread-vulnerable", "FAIL", dict({VUL: PRCTL}, **thr(4242, "thread mitigated"),
+F = dict
+plant("prctl-force-mitigated-threads", "PASS", F({VUL: PRCTL}, **thr(4242, "thread force mitigated"),
+      **thr(4243, "thread force mitigated")), pids=(PID,), need=(f"NODE /proc/{PID}/task/4243/status",))
+plant("prctl-thread-mitigated-reversible", "FAIL", F({VUL: PRCTL}, **thr(4242, "thread mitigated")),
+      pids=(PID,), pre_only=True)
+plant("prctl-thread-mitigated-assumed", "PASS", F({VUL: PRCTL}, **thr(4242, "thread mitigated")),
+      pids=(PID,), assume="NO-PRCTL-POSTSEAL", need=("ASSUMED NO-PRCTL-POSTSEAL",))
+plant("prctl-one-thread-vulnerable", "FAIL", F({VUL: PRCTL}, **thr(4242, "thread force mitigated"),
       **thr(4243, "thread vulnerable")), pids=(PID,), pre_only=True)
-plant("signer-v2-today-thread-vulnerable", "FAIL", dict({VUL: PRCTL}, **thr(4242, "thread vulnerable")),
+plant("signer-v2-today-thread-vulnerable", "FAIL", F({VUL: PRCTL}, **thr(4242, "thread vulnerable")),
       pids=(PID,), pre_only=True)
 plant("prctl-mode-no-pid", "FAIL", {VUL: PRCTL}, pre_only=True)
-plant("prctl-mode-pid-without-threads", "FAIL", {VUL: PRCTL, f"proc/{PID}/cmdline": "x"}, pids=(PID,),
+plant("prctl-pid-without-threads", "FAIL", {VUL: PRCTL, f"proc/{PID}/cmdline": "x"}, pids=(PID,),
       pre_only=True)
-plant("prctl-mode-status-line-missing", "FAIL", dict({VUL: PRCTL}, **{f"proc/{PID}/task/4242/status":
+plant("prctl-status-line-missing", "FAIL", F({VUL: PRCTL}, **{f"proc/{PID}/task/4242/status":
       "Name:\tsigner\n"}), pids=(PID,), pre_only=True)
-plant("prctl-mode-unknown", "FAIL", dict({VUL: PRCTL}, **thr(4242, "unknown")), pids=(PID,), pre_only=True)
+plant("prctl-unknown", "FAIL", F({VUL: PRCTL}, **thr(4242, "unknown")), pids=(PID,), pre_only=True)
 plant("force-on-no-pid", "PASS", {VUL: FORCE})
-plant("force-on-globally-mitigated-thread", "PASS", dict({VUL: FORCE}, **thr(4242, "globally mitigated")),
+plant("force-on-globally-mitigated-thread", "PASS", F({VUL: FORCE}, **thr(4242, "globally mitigated")),
       pids=(PID,))
-plant("not-affected", "PASS", {VUL: "Not affected\n"})
+plant("not-affected-no-image-needed", "PASS", {VUL: "Not affected\n"}, image=None)
 plant("vulnerable-kernel", "FAIL", {VUL: "Vulnerable\n"}, pre_only=True)
 plant("force-on-dropped-during-run", "FAIL", {VUL: FORCE}, during={VUL: PRCTL})
 plant("sysfs-missing", "FAIL", {}, pre_only=True)
 plant("ssbs-hwcap-absent-is-info-only", "PASS", {VUL: FORCE, "proc/cpuinfo": "Features\t: fp\n"})
+plant("image-missing-arg", "FAIL", {VUL: FORCE}, image=None, pre_only=True, need=("(c) needs --image",))
+plant("image-msr-ssbs-imm0", "FAIL", {VUL: FORCE}, image=[(5, [NOP, MSR_IMM0, RET])], pre_only=True,
+      need=("MSR SSBS, #imm 0xd503403f",))
+plant("image-msr-ssbs-imm1", "FAIL", {VUL: FORCE}, image=[(5, [MSR_IMM1, RET])], pre_only=True)
+plant("image-msr-ssbs-reg", "FAIL", {VUL: FORCE}, image=[(5, [NOP, NOP, MSR_X17])], pre_only=True,
+      need=("MSR SSBS, Xt 0xd51b42d1",))
+plant("image-mrs-ssbs-read-ok", "PASS", {VUL: FORCE}, image=[(5, [MRS_X3, RET])])
+plant("image-msr-in-data-segment-ok", "PASS", {VUL: FORCE}, image=[(5, [NOP, RET]), (4, [MSR_IMM1])])
+plant("image-second-exec-segment", "FAIL", {VUL: FORCE}, image=[(5, [NOP, RET]), (5, [MSR_X17])],
+      pre_only=True)
+plant("image-no-exec-segment", "FAIL", {VUL: FORCE}, image=[(4, [NOP])], pre_only=True)
+plant("image-not-elf", "FAIL", {VUL: FORCE}, image=b"#!/bin/sh\n", pre_only=True,
+      need=("not a 64-bit little-endian ELF",))
 
 
-def real(name, expect, mitigate, need, extra_thread=False):
-    """A real child on --root /: optionally opts in, optionally starts a second thread, then waits;
-    the check runs on its pid."""
+def real(name, expect, ctl, need, extra_thread=False, assume=None):
+    """A real child on --root /: runs the prctl sequence `ctl` (PR_SPEC_* values), optionally starts
+    a second thread, then waits; the check runs on its pid with a clean synthetic image."""
     rd, wr = os.pipe()
     pid = os.fork()
     if pid == 0:
         os.close(rd)
-        if mitigate:
-            libc = ctypes.CDLL(None, use_errno=True)
-            if libc.prctl(53, 0, 4, 0, 0) != 0:   # PR_SET_SPECULATION_CTRL, STORE_BYPASS, DISABLE
-                os._exit(3)
+        libc = ctypes.CDLL(None, use_errno=True)
+        for v in ctl:
+            libc.prctl(53, 0, v, 0, 0)     # PR_SET_SPECULATION_CTRL, PR_SPEC_STORE_BYPASS, v
         if extra_thread:
             threading.Thread(target=time.sleep, args=(30,), daemon=True).start()
         os.write(wr, b"r")
@@ -99,7 +146,9 @@ def real(name, expect, mitigate, need, extra_thread=False):
     os.read(rd, 1)
     d = tempfile.mkdtemp(prefix="rta-ssb-real-")
     try:
-        report(name, expect, run("/", "pre", os.path.join(d, "st.json"), (pid,)), need)
+        img = os.path.join(d, "image.elf")
+        mkelf(img, [(5, [NOP, RET])])
+        report(name, expect, run("/", "pre", os.path.join(d, "st.json"), (pid,), img, assume), need)
     finally:
         os.kill(pid, signal.SIGKILL)
         os.waitpid(pid, 0)
@@ -111,6 +160,11 @@ try:
 except OSError:
     real_mode = ""
 if real_mode == PRCTL:
-    real("real-child-not-opted-in", "FAIL", False, "Speculation_Store_Bypass 'thread vulnerable'")
-    real("real-child-opted-in", "PASS", True, "Speculation_Store_Bypass 'thread mitigated'")
-    real("real-child-opted-in-second-thread", "PASS", True, "2 thread(s)", extra_thread=True)
+    DISABLE, ENABLE, FORCE_DISABLE = 4, 2, 8
+    real("real-not-opted-in", "FAIL", (), "Speculation_Store_Bypass 'thread vulnerable'")
+    real("real-disable-reversible", "FAIL", (DISABLE,), "Speculation_Store_Bypass 'thread mitigated'")
+    real("real-disable-assumed", "PASS", (DISABLE,), "ASSUMED NO-PRCTL-POSTSEAL", assume="NO-PRCTL-POSTSEAL")
+    real("real-disable-then-enable", "FAIL", (DISABLE, ENABLE), "Speculation_Store_Bypass 'thread vulnerable'")
+    real("real-force-disable", "PASS", (FORCE_DISABLE,), "'thread force mitigated'")
+    real("real-force-then-enable-refused", "PASS", (FORCE_DISABLE, ENABLE), "'thread force mitigated'")
+    real("real-force-second-thread", "PASS", (FORCE_DISABLE,), "2 thread(s)", extra_thread=True)
