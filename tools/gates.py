@@ -14,7 +14,7 @@ tools/gates.py were read as references only.
 
 C-card replaces the interim C-card0 quarantine (lands with ProgramCardV1 / B2; boss D527).
 """
-import argparse, os, re, shutil, sys, time
+import argparse, ast, os, re, shutil, subprocess, sys, time
 
 # ---------------------------------------------------------------- the source tree
 
@@ -610,22 +610,22 @@ WITNESS_EXEMPT_GUARDS = ("CertiFFI.Generic.Card.LessThanBit.InWindow",)
 WITNESS_EXEMPT_IDS = {   # Doug D2106 + D2157: the two A2 witnesses only; remove the entries when the executed witness B (not D2177 STEP B) lands
     "CertiFFI.Programs.Signer.Runtime.card_v1C'_signer": (
         ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', 'c914de9d2386b495'),
+         'the executed witness (B / contract GB10 witness) lands', 'c914de9d2386b495', '96e89b95d6e19748@function'),
         ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '7dc015dbd0dd05aa'),
+         'the executed witness (B / contract GB10 witness) lands', '7dc015dbd0dd05aa', 'b9514289e309e187@function'),
         ('hTV→∃k0∃ys∃ks.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '4d96b86897f8d425'),
+         'the executed witness (B / contract GB10 witness) lands', '4d96b86897f8d425', '04cc64289c8674d8@function'),
         ('concl→∃k0∃ys∃ks.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '33d972e41307b217'),),
+         'the executed witness (B / contract GB10 witness) lands', '33d972e41307b217', '138dde21858dd23a@function'),),
     "CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed": (
         ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '73ce342fd5062f62'),
+         'the executed witness (B / contract GB10 witness) lands', '73ce342fd5062f62', '326525ef2f75384a@function'),
         ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', 'ac03c9319fe83df0'),
+         'the executed witness (B / contract GB10 witness) lands', 'ac03c9319fe83df0', 'afbd6ca501f01768@function'),
         ('hTV→∃k0∃ys∃ks.2.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '3dfa1a26f593b915'),
+         'the executed witness (B / contract GB10 witness) lands', '3dfa1a26f593b915', '5744fbc7c0966b6d@function'),
         ('concl→∃k0∃ys∃ks.2.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', 'efba28f7108f66c5'),),
+         'the executed witness (B / contract GB10 witness) lands', 'efba28f7108f66c5', '301e64d27775cdbd@function'),),
 }
 # end WITNESS_EXEMPT_IDS (test-gates plants anchor here)
 PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise", "runtime-premise",
@@ -699,6 +699,72 @@ def claim_unexercised(root):
             for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)}
 
 
+def ruling_ids(r):
+    """The Doug/boss ruling ids a WITNESS_EXEMPT_IDS ruling field names (`D2106`, `D2157b`, ...)."""
+    return frozenset(re.findall(r"\bD\d+[a-z]?\b", r))
+
+
+def land_base(root):
+    """(WITNESS_EXEMPT_IDS, {claim: status}) at the land base: --base (the hook passes its old master
+    tip, so a racing land cannot move it), else refs/heads/master (a lander's own run)."""
+    base = ARGS.base or "refs/heads/master"
+    def show(path):
+        r = subprocess.run(["git", "-C", root, "show", f"{base}:{path}"], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise ValueError(f"cannot read {base}:{path}: {r.stderr.strip()[:160]}")
+        return r.stdout
+    table = None
+    for node in ast.parse(show("tools/gates.py")).body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "WITNESS_EXEMPT_IDS"
+                                                for t in node.targets):
+            table = ast.literal_eval(node.value)
+        elif table is not None and isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) and \
+                ast.unparse(node.value.func) == "WITNESS_EXEMPT_IDS.update" and len(node.value.args) == 1:
+            table.update(ast.literal_eval(node.value.args[0]))   # a literal update (the test plants)
+    if not isinstance(table, dict):
+        raise ValueError(f"{base}:tools/gates.py has no literal WITNESS_EXEMPT_IDS")
+    st = {c[0]: c[5] for c in (l.split("\t") for l in show("tools/claims.tsv").splitlines()[1:]) if len(c) == 8}
+    return base, table, st
+
+
+def ruling_guard(root, status):
+    """reviewer-2 LOW (process guard, 2026-12-17): a ruling binds the hash it was given for, so against
+    the land base: (1) a changed hash of a ruled (claim, id) needs a NEW ruling id in its ruling field,
+    or a 5th field `<base hash>@<evidence>`: `@CertiFFI.Programs.<P>.Facts` (a rename to generated facts
+    names; C-claim checks the unfolded hash) or `@function` (the gate's hash function changed: the
+    CertiFFI sources, lakefile and manifest equal the base's); (2) a SUSPENDED claim (boss 08:45Z)
+    leaves SUSPENDED only with a new ruling id on each of its entries. No base = BAD (fail-closed)."""
+    try:
+        base, table, bst = land_base(root)
+    except Exception as e:
+        return [f"C-claim ruling guard: cannot read the land base ({e}); fail-closed"]
+    bad, same_src = [], None
+    for t, es in sorted(WITNESS_EXEMPT_IDS.items()):
+        old = {be[0]: be for be in table.get(t, ()) if len(be) >= 4}
+        for e in es:
+            be = old.get(e[0])
+            if be is None or len(e) < 4:
+                continue   # a new entry is a new ruling (review); the format check covers its shape
+            fresh = ruling_ids(e[1]) != ruling_ids(be[1])
+            if e[3] != be[3] and not fresh:
+                prev, _, ev = (e[4] if len(e) == 5 else "").partition("@")
+                if prev != be[3]:
+                    bad.append(f"{t}: ruled id {e[0]}: hash {be[3]} at the land base is now {e[3]} with the same "
+                               f"ruling ({e[1]}) and no re-issue evidence <{be[3]}@...> (reviewer-2 guard: a new "
+                               "ruling id, or a 5th field)")
+                elif ev == "function":
+                    if same_src is None:
+                        same_src = subprocess.run(["git", "-C", root, "diff", "--quiet", base, "--", "CertiFFI",
+                                                   "lakefile.toml", "lake-manifest.json"]).returncode == 0
+                    if not same_src:
+                        bad.append(f"{t}: ruled id {e[0]}: re-issue '@function' but the CertiFFI sources, lakefile "
+                                   f"or manifest differ from the land base (a content change needs a new ruling)")
+            if bst.get(t) == "SUSPENDED" and status.get(t) != "SUSPENDED" and not fresh:
+                bad.append(f"{t}: SUSPENDED at the land base, now {status.get(t)}, with the same ruling ({e[1]}) "
+                           f"on {e[0]}: only a new ruling lifts a suspension (reviewer-2 guard)")
+    return bad
+
+
 def c_claim(root, mods):
     """C-claim (burn-3 A3): every registered end-to-end theorem (tools/claims.tsv) has as hypotheses
     only the named trusted premises (Trust, ExecSingleThread, the run admission Executes), v1Deploy
@@ -747,7 +813,8 @@ def c_claim(root, mods):
     bad += [f"{t}: WITNESS_EXEMPT_IDS entry {e} is not (id, ruling, until, clause hash[, previous hash@facts namespace]) (Doug D2171)"
             for t, es in sorted(WITNESS_EXEMPT_IDS.items()) for e in es
             if len(e) not in (4, 5) or not re.fullmatch(r"[0-9a-f]{16}", e[3])
-            or (len(e) == 5 and not re.fullmatch(r"[0-9a-f]{16}@CertiFFI\.Programs\.\w+\.Facts", e[4]))]
+            or (len(e) == 5 and not re.fullmatch(r"[0-9a-f]{16}@(CertiFFI\.Programs\.\w+\.Facts|function)", e[4]))]
+    bad += ruling_guard(root, {r[0]: r[5] for r in rows})
     unex = {r[0]: [x for x in r[7].split(",") if x != "-"] for r in rows}
     for t, es in sorted(WITNESS_EXEMPT_IDS.items()):   # review-ct HIGH-3: table rows are live
         if t not in unex:
@@ -915,7 +982,7 @@ def parse_duration(s):
     return None
 
 
-ARGS = argparse.Namespace(build_log=None, build_wall=None)
+ARGS = argparse.Namespace(build_log=None, build_wall=None, base=None)
 
 
 def c_time(root, mods):
@@ -1395,6 +1462,8 @@ def main():
     ap.add_argument("--only")
     ap.add_argument("--build-log", help="the hook's lake build log (C-time)")
     ap.add_argument("--build-wall", type=float, help="the hook's build wall time in seconds (C-time)")
+    ap.add_argument("--base", help="the land base commit (the hook's old master tip; default refs/heads/master): "
+                    "C-claim's ruling guard compares WITNESS_EXEMPT_IDS and claim statuses against it")
     ap.add_argument("--write-vocab", action="store_true", help="relock: write tools/card-vocab.tsv and "
                     "tools/card-vocab-names.tsv from the semantic run, then exit")
     a = ap.parse_args()

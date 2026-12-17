@@ -706,7 +706,7 @@ end
     assert gsrc.count("# end WITNESS_EXEMPT_IDS") == 1
     with open(gp, "w", encoding="utf-8") as f:
         f.write(gsrc.replace("# end WITNESS_EXEMPT_IDS",
-                             'WITNESS_EXEMPT_IDS.update({"q3Susp": (("h→", "D-TEST", "witness B", HLIT),), "witRuled": (("h→", "D-TEST", "witness B", HRULED),), "witRuledRoot": (("h", "D-TEST", "witness B", HRULED),), "witGhost": (("h→", "D-TEST", "witness B", HRULED),), "witRuledNotUnex": (("h→", "D-TEST", "witness B", HRULED),), "vacRuled": (("h→", "D-TEST", "witness B", HVAC),), "witRuledChg": (("h→", "D-TEST", "witness B", HRULED),), "witRuledNoHash": (("h→", "D-TEST", "witness B"),), "q3LitBase": (("h→", "D-TEST", "witness B", HLIT),), "q3Lit": (("h→", "D-TEST", "witness B", HLIT),), "q3Gone": (("h→", "D-TEST", "witness B", HRULED),), "q3DefBody": (("h→", "D-TEST", "witness B", HDEF),), "q3ShiftBase": (("h.2→", "D-TEST", "witness B", HSHIFT),), "q3Shift": (("h.2→", "D-TEST", "witness B", HSHIFT),), "q3Alpha": (("h→", "D-TEST", "witness B", HRULED),), "q3Order": (("h→", "D-TEST", "witness B", HRULED),), "q3RiBase": (("h→", "D-TEST", "witness B", HRI1),), "q3Ri": (("h→", "D-TEST", "witness B", HRI2, HRI1 + "@CertiFFI.Programs.Q3.Facts"),), "q3RiBad": (("h→", "D-TEST", "witness B", HRI3, HRI1 + "@CertiFFI.Programs.Q3.Facts"),), "q3RiNs": (("h→", "D-TEST", "witness B", HRI2, HRI1 + "@CertiFFI.Generic.Q3"),), "q3PkgDef": (("h→", "D-TEST", "witness B", "0000000000000000"),), "q3PkgUnreached": (("h→", "D-TEST", "witness B", "0000000000000000"),), "q3PkgRepinSame": (("h→", "D-TEST", "witness B", "0000000000000000"),)})\n# end WITNESS_EXEMPT_IDS'.replace("HRULED", repr(H_RULED)).replace("HVAC", repr(H_VAC)).replace("HLIT", repr(H_LIT)).replace("HDEF", repr(H_DEF)).replace("HSHIFT", repr(H_SHIFT)).replace("HRI1", repr(H_RI)).replace("HRI2", repr(H_RI2)).replace("HRI3", repr(H_RI3))))
+                             'WITNESS_EXEMPT_IDS.update({"q3Susp": (("h→", "D-TEST", "witness B", HLIT),), "witRuled": (("h→", "D-TEST", "witness B", HRULED),), "witRuledRoot": (("h", "D-TEST", "witness B", HRULED),), "witGhost": (("h→", "D-TEST", "witness B", HRULED),), "witRuledNotUnex": (("h→", "D-TEST", "witness B", HRULED),), "vacRuled": (("h→", "D-TEST", "witness B", HVAC),), "witRuledChg": (("h→", "D-TEST", "witness B", HRULED),), "witRuledNoHash": (("h→", "D-TEST", "witness B"),), "q3LitBase": (("h→", "D-TEST", "witness B", HLIT),), "q3Lit": (("h→", "D-TEST", "witness B", HLIT),), "q3Gone": (("h→", "D-TEST", "witness B", HRULED),), "q3DefBody": (("h→", "D-TEST", "witness B", HDEF),), "q3ShiftBase": (("h.2→", "D-TEST", "witness B", HSHIFT),), "q3Shift": (("h.2→", "D-TEST", "witness B", HSHIFT),), "q3Alpha": (("h→", "D-TEST", "witness B", HRULED),), "q3Order": (("h→", "D-TEST", "witness B", HRULED),), "q3RiBase": (("h→", "D-TEST", "witness B", HRI1),), "q3Ri": (("h→", "D-TEST", "witness B", HRI2, HRIQ3),), "q3RiBad": (("h→", "D-TEST", "witness B", HRI3, HRIQ3),), "q3RiNs": (("h→", "D-TEST", "witness B", HRI2, HRIGEN),), "q3PkgDef": (("h→", "D-TEST", "witness B", "0000000000000000"),), "q3PkgUnreached": (("h→", "D-TEST", "witness B", "0000000000000000"),), "q3PkgRepinSame": (("h→", "D-TEST", "witness B", "0000000000000000"),)})\n# end WITNESS_EXEMPT_IDS'.replace("HRULED", repr(H_RULED)).replace("HVAC", repr(H_VAC)).replace("HLIT", repr(H_LIT)).replace("HDEF", repr(H_DEF)).replace("HSHIFT", repr(H_SHIFT)).replace("HRIQ3", repr(H_RI + "@CertiFFI.Programs.Q3.Facts")).replace("HRIGEN", repr(H_RI + "@CertiFFI.Generic.Q3")).replace("HRI1", repr(H_RI)).replace("HRI2", repr(H_RI2)).replace("HRI3", repr(H_RI3))))
     write(d, "tools/card-statements.tsv", "theorem\tnote\ncard_v1Z\ttest\ncard_v1Q\ttest\nghostStmt\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
@@ -715,7 +715,52 @@ end
           "R-RT\truntime-premise\tRtOk\ts\tDoug\tdoc\tpending\n"
           "M-PROVED\tmodel-premise\tProved\ts\tDoug\tdoc\tpending\n"
           "D-PPROVED\tdeployment-premise\tPProved\ts\tDoug\tdoc\tpending\n")
+    # reviewer-2 ruling guard: this copy is its own git repo, whose master is the land base. At the base:
+    # the guard plants' hashes 1111..., q3Shift and q3Gone SUSPENDED. Now: changed hashes with no
+    # evidence (gNoEv) / a new ruling id (gNewRul) / rename evidence (gRename) / '@function' with equal
+    # sources (gFnOk) / evidence for another hash (gFnBad); q3Shift back to PROVED under the same ruling
+    # (BAD), q3Gone under a new ruling id (OK)
+    H1, H2 = "1111111111111111", "2222222222222222"
+    gnow, cnow = open(gp, encoding="utf-8").read(), open(os.path.join(d, "tools", "claims.tsv"), encoding="utf-8").read()
+    gbase = gnow.replace("# end WITNESS_EXEMPT_IDS", "WITNESS_EXEMPT_IDS.update({" + ", ".join(
+        f'"{n}": (("h→", "D-TEST", "witness B", "{H1}"),)' for n in ("gNoEv", "gNewRul", "gRename", "gFnOk", "gFnBad"))
+        + "})\n# end WITNESS_EXEMPT_IDS")
+    cbase = cnow
+    for n in ("q3Shift", "q3Gone"):
+        a = f"{n}\tShape\tS\tchip,agree\ttest\tPROVED\t"
+        assert cbase.count(a) == 1, n
+        cbase = cbase.replace(a, a.replace("PROVED", "SUSPENDED"))
+    write(d, "tools/gates.py", gbase)
+    write(d, "tools/claims.tsv", cbase)
+    write(d, ".gitignore", ".lake/\n")
+    gg = lambda *a: subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@x", *a],
+                                   capture_output=True, text=True)
+    for args in (("init", "-q", "-b", "master"), ("add", "-A"), ("commit", "-q", "-m", "land base")):
+        r = gg(*args)
+        if r.returncode != 0:
+            sys.exit(f"test-gates: claim: git {args[0]} failed: {r.stderr[:300]}")
+    a = '"q3Gone": (("h→", "D-TEST", "witness B", '
+    assert gnow.count(a) == 1
+    write(d, "tools/gates.py", gnow.replace(a, '"q3Gone": (("h→", "D9002 test re-ruling", "witness B", ').replace(
+        "# end WITNESS_EXEMPT_IDS", "WITNESS_EXEMPT_IDS.update({"
+        f'"gNoEv": (("h→", "D-TEST", "witness B", "{H2}"),), "gNewRul": (("h→", "D9001 test re-ruling", "witness B", "{H2}"),), '
+        f'"gRename": (("h→", "D-TEST", "witness B", "{H2}", "{H1}@CertiFFI.Programs.Q3.Facts"),), '
+        f'"gFnOk": (("h→", "D-TEST", "witness B", "{H2}", "{H1}@function"),), '
+        f'"gFnBad": (("h→", "D-TEST", "witness B", "{H2}", "{"3" * 16}@function"),)'
+        "})\n# end WITNESS_EXEMPT_IDS"))
+    write(d, "tools/claims.tsv", cnow)
     if build(d):
+        rcg, outg = gates(d, "C-claim")
+        for n in ("gNoEv", "gFnBad"):
+            if f"{n}: ruled id h→: hash {H1} at the land base is now {H2} with the same ruling" not in outg:
+                FAILS.append(f"claim/C-claim: the ruling guard missed {n}:\n{outg}")
+        if "q3Shift: SUSPENDED at the land base, now PROVED, with the same ruling" not in outg:
+            FAILS.append(f"claim/C-claim: the ruling guard let q3Shift leave SUSPENDED under the same ruling:\n{outg}")
+        for n in ("gNewRul: ruled id", "gRename: ruled id", "gFnOk: ruled id", "q3Gone: SUSPENDED at the land base",
+                  "cannot read the land base"):
+            if n in outg:
+                FAILS.append(f"claim/C-claim: the ruling guard refused a legitimate change ({n}):\n{outg}")
+        print(f"{'PASS' if rcg != 0 else 'MISS'} claim: ruling guard")
         expect_fail("claim", d, "C-claim", ["extraHyp: hypothesis h : 1 = 2", "noRow: hypothesis mt", "wrongShape: statement head NotShape",
                                             "smuggle: hypothesis u", "inst: hypothesis", "opaq: closure has opaque hidden",
                                             "unregistered: concludes statement Shape but is not registered",
@@ -834,12 +879,14 @@ end
             for nm, hx in issued.items():
                 a = f'"{nm}": (("h→", "D-TEST", "witness B", "0000000000000000"),)'
                 assert g2.count(a) == 1, nm
-                g2 = g2.replace(a, f'"{nm}": (("h→", "D-TEST", "witness B", "{hx}"),)')
+                g2 = g2.replace(a, f'"{nm}": (("h→", "D9003 test issue", "witness B", "{hx}"),)')
             with open(gp, "w", encoding="utf-8") as f:
                 f.write(g2)
             write(d, "Q3Pkg/Defs.lean", MOD + "def Q3Pkg.bound : Nat := 8\ndef Q3Pkg.stable : Nat := 3\ndef Q3Pkg.other : Nat := 2\n")
             write(d, "Q3Pkg/Same.lean", MOD + "/-! re-pinned: same meaning -/\ndef Q3Pkg.extra : Nat := 9\n\ndef Q3Pkg.same : Nat := 5\n")
+            append(d, "CertiFFI/Programs/S/Program/Proofs/Claims.lean", "-- a source change since the land base\n")
             if build(d):
+                expect_fail("claim-guard2", d, "C-claim", ["gFnOk: ruled id h→: re-issue '@function' but the CertiFFI sources"])
                 expect_fail("claim-q3pkg", d, "C-claim", [f"q3PkgDef: ruled id h→: clause hash ", f"the ruling is for {issued['q3PkgDef']}"])
                 rc2, out2 = gates(d, "C-claim")
                 for nm in ("q3PkgUnreached", "q3PkgRepinSame"):

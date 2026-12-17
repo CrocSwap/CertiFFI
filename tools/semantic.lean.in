@@ -645,6 +645,7 @@ def phasecWitnessRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := l
       | none =>
         logInfo m!"{tag}: ruled id {i} is not a clause of the claim (burn-5 M1: re-issue the ruling for the clause's current id and hash)"
     for (i, prev, ns) in reissue do
+      if ns == `function then continue   -- a hash-function re-issue: gates.py checks the sources (ruling guard)
       let okNs := match ns.components with
         | [`CertiFFI, `Programs, _, `Facts] => true
         | _ => false
