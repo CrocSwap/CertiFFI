@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Generic.Card.LessThanBit.CT0WAluX
 public import IsaWitness.Release.Export.CT0AluCard
+public import IsaWitness.Release.Export.CT0NsCard
 
 /-! # `LessThanBit.CT0Closure`: the step labels' closure records, by assembly (D2122)
 
@@ -65,11 +66,13 @@ theorem ltbCoreM_occ : SInvOccIndep (LtbCoreM base pa pb sec r0) := by
 
 theorem readyCfg_seeSet {s : State} (v : Int) (h : ReadyCfg s) :
     ReadyCfg { s with regs := Register.SEE.set v s.regs } :=
-  ⟨(implParams_seeSet v s.regs).2 h.1, (census_seeSet v s.regs).2 h.2⟩
+  ⟨(implParams_seeSet v s.regs).2 h.1, (census_seeSet v s.regs).2 h.2.1,
+    IsaWitness.Release.Export.CT0NsCard.nonSecure_seeSet v h.2.2⟩
 
 theorem readyCfg_writeX64 {s : State} (d : BitVec 5) (x : BitVec 64) (h : ReadyCfg s) :
     ReadyCfg { s with regs := Impl.Forms.AddSubShift.writeX64 d x s.regs } :=
-  ⟨(implParams_writeX64 d x s.regs).2 h.1, (census_writeX64 d x s.regs).2 h.2⟩
+  ⟨(implParams_writeX64 d x s.regs).2 h.1, (census_writeX64 d x s.regs).2 h.2.1,
+    IsaWitness.Release.Export.CT0NsCard.nonSecure_writeX64 d x h.2.2⟩
 
 /-- Word `k`'s start-label `I` part is an ALU closure record for destination `d` (which must not
 be `x0`/`x1` before word 33). -/
@@ -82,6 +85,6 @@ theorem ltbIX_rec (k : Nat) (d : BitVec 5) (hd : k < 33 → d.toNat ≠ 0 ∧ d.
   off _ h := h.1.1.2.2.2.2.1
   btype _ h := btype_of h
   impl _ h := h.2.1
-  census _ h := h.2.2
+  census _ h := h.2.2.1
 
 end CertiFFI.Generic.Card.LessThanBit.CT0Closure

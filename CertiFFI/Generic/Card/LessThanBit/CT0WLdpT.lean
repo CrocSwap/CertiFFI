@@ -64,7 +64,7 @@ noncomputable def ltbSL (k : Nat) (x : Impl.Forms.LoadStore.LdpOffset.Fields) : 
 def O9bWordL (real : Type) [SailReal real] (k : Nat)
     (x : Impl.Forms.LoadStore.LdpOffset.Fields) : Prop :=
   SPairM IsaWitness.Std.Leak.eraseValue (ltbSL base pa pb sec r0 k x)
-    (ltbSL base pa pb sec r0 k x) (ltbES base pa pb sec r0 k) Eq
+    (ltbSL base pa pb sec r0 k x) (ltbESN base pa pb sec r0 k) Eq
     (__DecodeExecute (real := real) .__A64 (words k) : SailM Unit)
     (__DecodeExecute (real := real) .__A64 (words k))
 
@@ -142,7 +142,7 @@ theorem o9bL_ldp (k : Nat) (x : Impl.Forms.LoadStore.LdpOffset.Fields)
     (fun _ _ h => h) hrule
   intro s s' h
   refine ⟨⟨fun l hl => h.1.regs l ?_, h.1.choice, h.1.occ, h.1.mem, trivial, trivial⟩,
-    h.2.1.1.1.1, h.2.2.1.1.1⟩
+    ⟨h.2.1.1.1.1, h.2.1.1.2.2.2⟩, ⟨h.2.2.1.1.1, h.2.2.1.2.2.2⟩⟩
   obtain ⟨⟨hl0, h1⟩, h2⟩ := hsub l hl
   exact List.mem_filter.mpr ⟨List.mem_filter.mpr ⟨hl0, h1⟩, h2⟩
 

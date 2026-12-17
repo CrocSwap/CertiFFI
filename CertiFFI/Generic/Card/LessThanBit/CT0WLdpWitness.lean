@@ -34,7 +34,9 @@ theorem ldp_rows_stK (k : Bool) :
     LdpX IsaWitness.Release.Export.LtbCt0Witness.secK x0w
       (seeReset (IsaWitness.Release.Export.LtbCt0Witness.stK k)) := by
   rw [IsaWitness.Release.Export.CT0WitnessFacts.ct0_witness_facts.2.1 k]
-  exact ⟨IsaWitness.Release.Export.CT0LdpCard.readyCfg_stK k,
+  exact ⟨⟨(IsaWitness.Release.Export.CT0LdpCard.readyCfg_stK k).1,
+      (IsaWitness.Release.Export.CT0LdpCard.readyCfg_stK k).2,
+      (IsaWitness.Release.Export.LtbCt0Witness.chip k).nonSecure⟩,
     IsaWitness.Release.Export.CT0LdpCard.ldpReadFacts_stK k⟩
 
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}

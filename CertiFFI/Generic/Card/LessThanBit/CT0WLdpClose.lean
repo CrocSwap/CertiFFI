@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Generic.Card.LessThanBit.CT0WLdpT
+public import IsaWitness.Release.Export.CT0NsCard
 
 /-! # `LessThanBit.CT0WLdpClose`: the `LDP` words' closure facts and their O9b (D2122)
 
@@ -91,7 +92,8 @@ theorem ltbIX_view {k : Nat} {s t : State} (hr : t.regs = s.regs) (hv : CT0AluCa
   refine ⟨⟨ltbCoreM_view hr hv h.1.1, ?_⟩, ?_⟩
   · show k < 33 → t.regs.gpr[0] = pa ∧ t.regs.gpr[1] = pb
     rw [hr]; exact h.1.2
-  · show ImplementationParametersWellFormed t.regs ∧ CensusReady t.regs
+  · show ImplementationParametersWellFormed t.regs ∧ CensusReady t.regs ∧
+      IsaWitness.Std.UserView.NonSecureCycle t.regs
     rw [hr]; exact h.2
 
 /-- The closure facts of the card's part of an `LDP` word's start label. -/
@@ -100,7 +102,8 @@ theorem ltbIX_core (k : Nat) :
   ⟨fun _ h => h.1.1.2.2.2.2.1, fun _ h => h.1.1.2.2.2.2.2.1,
     fun _ h => walkNonPubEq_of_core h.1.1, fun _ _ hr hv h => ltbIX_view hr hv h,
     fun v s h => ltbIX_seeSet _ (ltbCoreM_seeSet v h.1.1)
-      ⟨(CT0AluCard.implParams_seeSet _ s.regs).2 h.2.1, (CT0AluCard.census_seeSet _ s.regs).2 h.2.2⟩
+      ⟨(CT0AluCard.implParams_seeSet _ s.regs).2 h.2.1, (CT0AluCard.census_seeSet _ s.regs).2 h.2.2.1,
+        IsaWitness.Release.Export.CT0NsCard.nonSecure_seeSet _ h.2.2.2⟩
       h⟩
 
 /-- An `X[d]` write to neither `x0` nor `x1` before word 33. -/
@@ -109,7 +112,8 @@ theorem ltbIX_writeX64' {k : Nat} (d : BitVec 5) (hd : k < 33 → d.toNat ≠ 0 
       ltbIX base pa pb sec r0 k { s with regs := Impl.Forms.AddSubShift.writeX64 d v s.regs } :=
   fun v s h => ltbIX_writeX64 d v hd (ltbCoreM_writeX64 d v h.1.1)
     ⟨(CT0AluCard.implParams_writeX64 d v s.regs).2 h.2.1,
-      (CT0AluCard.census_writeX64 d v s.regs).2 h.2.2⟩ h
+      (CT0AluCard.census_writeX64 d v s.regs).2 h.2.2.1,
+      IsaWitness.Release.Export.CT0NsCard.nonSecure_writeX64 d v h.2.2.2⟩ h
 
 /-! ## The four words, premise-free -/
 

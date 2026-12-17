@@ -24,9 +24,11 @@ set_option autoImplicit false
 
 variable (base pa pb : BitVec 64) (sec : Nat → Prop) (r0 : Regs)
 
-/-- The two `UserReady` fields `LtbCoreM` lacks. -/
+/-- The two `UserReady` fields `LtbCoreM` lacks, and the cycle's non-secure configuration
+(`NonSecureCycle`, which the cycle end label needs: `CT0T6.EndCore.ns`). -/
 def ReadyCfg (s : State) : Prop :=
-  ImplementationParametersWellFormed s.regs ∧ CensusReady s.regs
+  ImplementationParametersWellFormed s.regs ∧ CensusReady s.regs ∧
+    IsaWitness.Std.UserView.NonSecureCycle s.regs
 
 /-- The `I` part of word `k`'s start label. -/
 def ltbIX (k : Nat) (s : State) : Prop :=
@@ -39,10 +41,16 @@ noncomputable def ltbSX (k : Nat) : SLab where
   sinv := fun s => ltbIX base pa pb sec r0 k s ∧
     (s.regs._PC = base + BitVec.ofNat 64 (4 * k) ∧ Register.SEE.get s.regs = -1)
 
+/-- The decode end label of word `k`: `ltbES k` with `NonSecureCycle`. -/
+noncomputable def ltbESN (k : Nat) : SLab where
+  lab := (ltbES base pa pb sec r0 k).lab
+  sinv := fun s => (ltbES base pa pb sec r0 k).sinv s ∧
+    IsaWitness.Std.UserView.NonSecureCycle s.regs
+
 /-- **O9b, word `k`** at `ltbSX k`. -/
 def O9bWordX (real : Type) [SailReal real] (k : Nat) : Prop :=
   SPairM IsaWitness.Std.Leak.eraseValue (ltbSX base pa pb sec r0 k) (ltbSX base pa pb sec r0 k)
-    (ltbES base pa pb sec r0 k) Eq
+    (ltbESN base pa pb sec r0 k) Eq
     (__DecodeExecute (real := real) .__A64 (words k) : SailM Unit)
     (__DecodeExecute (real := real) .__A64 (words k))
 
@@ -58,7 +66,7 @@ theorem o9bX_of_rule (real : Type) [SailReal real] (k : Nat) (ws : List Loc)
     (fun _ _ h => h) hrule
   intro s s' h
   refine ⟨⟨fun l hl => h.1.regs l ?_, h.1.choice, h.1.occ, h.1.mem, trivial, trivial⟩,
-    h.2.1.1.1, h.2.2.1.1⟩
+    ⟨h.2.1.1.1, h.2.1.2.2.2⟩, ⟨h.2.2.1.1, h.2.2.2.2.2⟩⟩
   exact List.mem_filter.mpr (hsub l hl)
 
 theorem feat_mem (k : Nat) : Loc.field .FeatureImpl ∈ ltbPub k :=
@@ -79,7 +87,7 @@ theorem ready_of {k : Nat} {f : Form} (hlt : (-1 : Int) < f.seeIndex) (hfl : f.s
     UserReady f s := by
   have u := h.1.1.2.2.2.2.2.1
   exact ⟨u.el0, u.aarch64, u.aa64el0, hr.2 ▸ hlt, fun k hk => (by rw [hfl] at hk; cases hk),
-    u.noAArch32Above, h.2.1, u.securityEncoding, h.2.2⟩
+    u.noAArch32Above, h.2.1, u.securityEncoding, h.2.2.1⟩
 
 /-! ## Frames of the start label's `I` part -/
 

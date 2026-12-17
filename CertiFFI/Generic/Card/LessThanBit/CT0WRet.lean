@@ -80,12 +80,13 @@ theorem ltbIR_rec :
     RetStepInvF (ltbIR (base := base) (pa := pa) (pb := pb) (sec := sec) (r0 := r0)) :=
   RetStepInvF.of_parts
     (fun s t h hf => ⟨⟨⟨ltbCoreM_ret hf h.1.1.1, fun hk => absurd hk (by decide)⟩,
-      (retFrame_implParams hf).2 h.1.2.1, (retFrame_census hf).2 h.1.2.2⟩,
+      (retFrame_implParams hf).2 h.1.2.1, (retFrame_census hf).2 h.1.2.2.1,
+      IsaWitness.Release.Export.CT0NsCard.nonSecure_retFrame hf h.1.2.2.2⟩,
       (retFrame_featureAt hf _).trans h.2⟩)
     (fun _ h => h.1.1.1.2.2.2.2.1) (fun _ h => h.1.1.1.2.2.2.2.2.1)
     (fun _ h => h.1.1.1.2.2.2.2.2.2.2.2.2.2.2.2.2) (fun _ h => h.1.1.1.2.2.2.2.2.2.2.2.2.2.1)
     (fun _ h => h.1.1.1.2.2.2.2.2.2.2.2.2.1) (fun _ h => h.1.1.1.2.2.2.2.2.2.2.2.2.2.2.1)
-    (fun _ h => h.2) (fun _ h => h.1.2.1) (fun _ h => h.1.2.2)
+    (fun _ h => h.2) (fun _ h => h.1.2.1) (fun _ h => h.1.2.2.1)
 end frame
 
 /-- Word 34's step start label: `ltbSX 34` with BRBE absent. -/
@@ -98,7 +99,7 @@ noncomputable def ltbSR : SLab where
 def O9bWordR (real : Type) [SailReal real] : Prop :=
   SPairM IsaWitness.Std.Leak.eraseValue (ltbSR (base := base) (pa := pa) (pb := pb) (sec := sec)
     (r0 := r0)) (ltbSR (base := base) (pa := pa) (pb := pb) (sec := sec) (r0 := r0))
-    (ltbES base pa pb sec r0 34) Eq
+    (ltbESN base pa pb sec r0 34) Eq
     (__DecodeExecute (real := real) .__A64 (words 34) : SailM Unit)
     (__DecodeExecute (real := real) .__A64 (words 34))
 
@@ -141,7 +142,7 @@ theorem o9bR_34_of (hspe : ∀ l ∈ IsaWitness.Release.Export.CT0RetCard.speRea
       hvl hrn hbr hspe hpm hamb)
   intro s s' h
   exact ⟨⟨fun l hl => h.1.regs l (pub35_sub l hl), h.1.choice, h.1.occ, h.1.mem, trivial, trivial⟩,
-    h.2.1.1.1.1, h.2.2.1.1.1⟩
+    ⟨h.2.1.1.1.1, h.2.1.1.2.2.2⟩, ⟨h.2.2.1.1.1, h.2.2.1.2.2.2⟩⟩
 
 set_option maxRecDepth 100000 in
 /-- **O9b, word 34**: the SPE controls and `PMSIDR_EL1` are in `ltbPub 34` (D2190, `cyclePubP`). -/
