@@ -142,21 +142,30 @@ private theorem el0_of_bodyXVF {X : State → Prop} {a0 a1 a2 a3 b0 b1 b2 b3 bas
 
 open OSWitness.Linux (linuxOS) in
 include hCL hS4 hP hClean hDraws in
-/-- **F4: the lessThanBit card with its frame** (`CardLtbV1F`, `W := ⊥`, `depth := 0`): at return,
+/-- **F4, generalized over a per-view fact `L` of the trusted view** (`TrustVP … L`; `L` is carried
+to the same view in the conclusion). `card_v1C'` is `L := True`; the launch-bound card is
+`L := LaunchPin`. -/
+/- F4: the lessThanBit card with its frame (`CardLtbV1F`, `W := ⊥`, `depth := 0`): at return,
 `PreservedV1` and the content of every `F` byte are the entry's; every own card cycle (from a
 TrustV endpoint) leaves every low-half byte of the EL0 view unchanged. Premise: `TrustV`. Citation
 side condition `hFlow`: `F` lies in the low half (bit 55 clear; the cited frame region). -/
-theorem card_v1C' {vvar vdso : VA}
+theorem card_v1C'P {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
     {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64) (sealOff : Nat)
     (hFlow : LowHalfFootprint F)
-    (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealOff) :
-    CardLtbV1F I hI inv vvar vdso fa D tidOf main F base lb img sealOff flow (fun _ => False)
-      0 := by
+    {L : RealRun → (linuxOS vvar vdso fa).K → List State → List (linuxOS vvar vdso fa).K → Prop}
+    (hTV : TrustVP vvar vdso fa real D tidOf main F base lb img sealOff L) :
+    ∀ (x : RealRun), D.Executes x →
+      ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
+        SeqViewV1Data (linuxOS vvar vdso fa) real D tidOf main x k0 ys ks ∧ L x k0 ys ks ∧
+        CardLtbV1Body I hI inv vvar vdso fa D tidOf main F base lb img sealOff flow
+          (CertiFFI.Generic.Card.CardFrame (linuxOS vvar vdso fa).space F (fun _ => False) 0)
+          (fun u0 => CertiFFI.Generic.Card.CardOwnWrites (fun _ => False) (abiView u0).sp 0)
+          x k0 ys ks := by
   intro x hx'
-  obtain ⟨k0, ys, ks, hV, h⟩ := card_v1T I hI inv hCL hS4 hP hClean hDraws base lb
+  obtain ⟨k0, ys, ks, hV, hLx, h⟩ := card_v1T I hI inv hCL hS4 hP hClean hDraws base lb
     img hfull
     (card_hRes I hI inv base
       (fun a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR =>
@@ -199,7 +208,7 @@ theorem card_v1C' {vvar vdso : VA}
         fun va hF hlo => ((hP help).2.2.2.2 va hF).trans (hcont va hF hlo),
         fun _ => (hP help).1.feat⟩)
     sealOff hTV x hx'
-  refine ⟨k0, ys, ks, hV, ?_⟩
+  refine ⟨k0, ys, ks, hV, hLx, ?_⟩
   intro i0 s0 kE a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hkE hel0 hU hSeal hFc i hwin hi hnb hns
   have hfr : ∀ k s, FrameInv vvar vdso fa F s0 kE k s →
       CardFrame (linuxOS vvar vdso fa).space F (fun _ => False) 0 kE (userSide s0) k (userSide s) :=
@@ -214,5 +223,43 @@ theorem card_v1C' {vvar vdso : VA}
   · exact .inl ⟨hq, hB⟩
   · exact .inr (.inl ⟨hpc, hF.2, hfr k s hG⟩)
   · exact .inr (.inr hel)
+
+open OSWitness.Linux (linuxOS) in
+include hCL hS4 hP hClean hDraws in
+/-- **F4: the lessThanBit card with its frame** (`CardLtbV1F`, `W := ⊥`, `depth := 0`): at return,
+`PreservedV1` and the content of every `F` byte are the entry's; every own card cycle (from a
+TrustV endpoint) leaves every low-half byte of the EL0 view unchanged. Premise: `TrustV`. Citation
+side condition `hFlow`: `F` lies in the low half (bit 55 clear; the cited frame region). -/
+theorem card_v1C' {vvar vdso : VA}
+    {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
+    {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
+    {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
+    (hfull : inv = Words.invNoLs64) (sealOff : Nat)
+    (hFlow : LowHalfFootprint F)
+    (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealOff) :
+    CardLtbV1F I hI inv vvar vdso fa D tidOf main F base lb img sealOff flow (fun _ => False)
+      0 := fun x hx =>
+  let ⟨k0, ys, ks, hV, _, hB⟩ := card_v1C'P I hI inv hCL hS4 hP hClean hDraws base lb img hfull
+    sealOff hFlow (trustVP_of_trustV hTV) x hx
+  ⟨k0, ys, ks, hV, hB⟩
+
+open OSWitness.Linux (linuxOS) in
+include hCL hS4 hP hClean hDraws in
+/-- **The launch-bound lessThanBit card** (D2042 Card head; burn-3 FAIL 00:15Z fix (1)): from
+`TrustVL … entryPC AtLaunch` (TrustV with the launch binding inside its one trusted view),
+`CardLtbV1Launched … flow ⊥ 0 entryPC AtLaunch`. Premise: `TrustVL`; citation condition
+`hFlow : LowHalfFootprint F`. CONDITIONAL: non-vacuity witness pending (reviewer-2 D2049). -/
+theorem card_v1C'_launched {vvar vdso : VA}
+    {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
+    {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
+    {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
+    (hfull : inv = Words.invNoLs64) (sealOff : Nat) (hFlow : LowHalfFootprint F)
+    {entryPC : VA} {AtLaunch : (linuxOS vvar vdso fa).K → State → Prop}
+    (hTV : TrustVL vvar vdso fa real D tidOf main F base lb img sealOff entryPC AtLaunch) :
+    CardLtbV1Launched I hI inv vvar vdso fa D tidOf main F base lb img sealOff flow (fun _ => False)
+      0 entryPC AtLaunch := fun x hx =>
+  let ⟨k0, ys, ks, hV, hLx, hB⟩ :=
+    card_v1C'P I hI inv hCL hS4 hP hClean hDraws base lb img hfull sealOff hFlow hTV x hx
+  ⟨k0, ys, ks, hV, fun s0 h0 hpc => ⟨hLx s0 h0 hpc, hB⟩⟩
 
 end CertiFFI.Generic.Card.LessThanBit
