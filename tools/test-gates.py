@@ -198,7 +198,8 @@ if scenario("clean"):
         log = os.path.join(d, "build.log")
         write(d, "build.log", "✔ [1/1] Built CertiFFI.X (1.0s)\n")
         for c in ("G-dep", "C-layer", "C-importall", "C-card", "C-generic", "C-thin", "C-split", "C-claim", "G-exec",
-                  "G-ledger", "G-lock", "C-srcpin", "C-flow", "C-gen"):
+                  "G-ledger", "G-lock", "C-srcpin", "C-flow", "C-gen",
+                  "C-regress"):
             expect_ok("clean", d, c)
         expect_ok("clean", d, "C-time", "--build-log", log, "--build-wall", "10")
         # boss 12:48Z: with card-vocab.tsv agreeing, a stale V/O name list fails C-card
@@ -819,6 +820,20 @@ if scenario("cgen"):
     print(f"{'PASS' if ok else 'MISS'} cgen: the pinned-sha module is not reported")
     if not ok:
         FAILS.append(f"cgen: GenOk reported:\n{out}")
+
+# D2177 STEP A acceptance: a listed regression that no longer elaborates fails C-regress
+if scenario("regress"):
+    d = copy("regress")
+    if build(d):
+        expect_ok("regress", d, "C-regress")
+        write(d, "tools/evidence/PlantRegress.lean", "example : (1 : Nat) = 2 := rfl\n")
+        append(d, "tools/regressions.tsv",
+               "tools/evidence/PlantRegress.lean\tplant: a false rfl\n"
+               "tools/evidence/Absent.lean\tplant: missing\n"
+               "CertiFFI/Outside.lean\tplant: not under tools/\n")
+        expect_fail("regress", d, "C-regress", ["tools/evidence/PlantRegress.lean: regression fails",
+                                                "tools/evidence/Absent.lean: missing",
+                                                "CertiFFI/Outside.lean: not a .lean file under tools/"])
 
 own_rmtree(BASE)   # this process's scratch dir only
 for f in FAILS:
