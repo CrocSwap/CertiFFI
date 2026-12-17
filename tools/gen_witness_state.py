@@ -5,7 +5,7 @@ The IsaWitness witness state LtbSealWitnessR<tag>{,Sys,Start,Chip} (Release/Expo
 template LtbSealWitnessR* with exactly four substitutions taken from the program-facts module:
 the card offset (Facts.lessThanBitOff), the seal offset (Facts.sealOff), and the two derived
 words lbR = 0x80 - cardOff and sealLR = lbR + sealOff (mod 2^64). The image -> tag map is
-tools/facts/witness-states.tsv (image sha256, tag). Generic WitnessR names that module.
+tools/witness-states.tsv (image sha256, tag). Generic WitnessR names that module.
 
   gen_witness_state.py [--root R] --check     verify .lake/packages/IsaWitness and WitnessR
   gen_witness_state.py --emit ISAW_ROOT       write the four files into an IsaWitness tree
@@ -24,7 +24,7 @@ def facts(root):
     return sha, get("lessThanBitOff"), get("sealOff")
 
 def tag_of(root, sha):
-    for line in open(os.path.join(root, "tools/facts/witness-states.tsv")):
+    for line in open(os.path.join(root, "tools/witness-states.tsv")):
         f = line.rstrip("\n").split("\t")
         if f and not line.startswith("#") and f[0] == sha:
             return f[1]
