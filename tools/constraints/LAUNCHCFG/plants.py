@@ -94,3 +94,54 @@ finally:
 r = launch(B, ["relative/cmd"])
 print(f"PLANT relative-cmd-refused FAIL {0 if r.returncode == 0 else 1} "
       f"VERDICT {'PASS' if r.returncode == 0 else 'FAIL'}")
+
+# --- key fd (Doug D2406): the launcher passes the key file as fd K; the record names its identity
+d = tempfile.mkdtemp(prefix="rta-lc-key-")
+try:
+    key = os.path.join(d, "signer.key")
+    open(key, "wb").write(os.urandom(32))
+    os.chmod(key, 0o400)
+    KB = B + ["--key-fd", "5", "--key-file", key]
+
+    def kplant(name, expect, opts, target, ok_fn, need=None):
+        r = launch(opts, target)
+        ok = r.returncode == 0 and ok_fn(r)
+        miss = need is not None and r.returncode != 0 and need not in r.stderr
+        v = "NONE (missing: %s)" % need if miss else ("PASS" if ok else "FAIL")
+        print(f"PLANT {name} {expect} {0 if ok else 1} VERDICT {v}")
+        if os.environ.get("PLANT_VERBOSE"):
+            print(r.stdout[:300] + r.stderr)
+    ino = os.stat(key).st_ino
+    # the deployment sees fd 5 open on the key file (readlink), fds 0-2 + 5 (+ ls's own)
+    kplant("key-fd-inherited-and-recorded", "PASS", KB, ["/bin/ls", "-l", "/proc/self/fd"],
+           lambda r: f"5 -> {key}" in r.stdout and f"keyfd 5 keyfile {key}" in r.stderr
+           and f"ino {ino} mode 0400" in r.stderr and "fds [0, 1, 2, 5]" in r.stderr)
+    kplant("key-contents-not-in-record", "PASS", KB, ["/bin/true"],
+           lambda r: open(key, "rb").read().hex() not in r.stderr and "keyfd 5" in r.stderr)
+    kplant("key-fd-readable-by-deployment", "PASS", KB, ["/bin/cat", "/proc/self/fdinfo/5"],
+           lambda r: "flags:" in r.stdout and int(r.stdout.split("flags:")[1].split()[0], 8)
+           & 0o3 == 0)
+    kplant("key-fd-cloexec-refused", "FAIL", KB + ["--skip", "keyinh"], ["/bin/true"],
+           lambda r: True, need="is close-on-exec")
+    os.chmod(key, 0o440)
+    kplant("key-file-group-readable-refused", "FAIL", KB, ["/bin/true"], lambda r: True,
+           need="has group/other bits")
+    os.chmod(key, 0o400)
+    kplant("key-file-missing-refused", "FAIL", B + ["--key-fd", "5", "--key-file", key + ".no"],
+           ["/bin/true"], lambda r: True, need="FileNotFoundError")
+    ln = os.path.join(d, "link.key")
+    os.symlink(key, ln)
+    kplant("key-file-symlink-refused", "FAIL", B + ["--key-fd", "5", "--key-file", ln],
+           ["/bin/true"], lambda r: True, need="LAUNCHCFG FAIL")
+    kplant("key-fd-below-3-refused", "FAIL", B + ["--key-fd", "2", "--key-file", key],
+           ["/bin/true"], lambda r: r.returncode == 0)
+    kplant("key-fd-without-file-refused", "FAIL", B + ["--key-fd", "5"], ["/bin/true"],
+           lambda r: r.returncode == 0)
+finally:
+    import shutil
+    for f in os.listdir(d):
+        try:
+            os.chmod(os.path.join(d, f), 0o600)
+        except OSError:
+            pass
+    shutil.rmtree(d)

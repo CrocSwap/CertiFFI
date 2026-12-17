@@ -18,6 +18,13 @@ Fields, as LaunchConfig names them:
                   setuid/setgid bit and no file capabilities, and the caller's real and effective
                   ids agree (fs/exec.c would_dump/begin_new_exec); these are read back;
   filters0        v1 []: no inherited seccomp filter (/proc/self/status Seccomp 0).
+KEY FD (Doug D2406): with --key-fd K --key-file PATH the launcher opens PATH O_RDONLY at fd K
+(K >= 3, NOT close-on-exec), the one extra fd the deployment inherits; the program reads its key
+from K only after its preinit locks (SECRET-NOSWAP F3) and closes K before the seal. Read back:
+fd K is open, inheritable and refers to PATH (same st_dev/st_ino as a fresh stat of PATH), PATH is
+a regular file owned by the launching uid with no group/other permission bits and no setuid/setgid
+bit. The record line carries the key file's IDENTITY (path, dev, ino, mode, uid, size), never its
+contents; openFds is then exactly 0, 1, 2 and K.
 footprint0/syncLocs0 are read off the launch state (A-F7 declared data), not set here.
 IMAGE IDENTITY (reviewer-2 LOW-1): CMD is opened ONCE (O_RDONLY, close-on-exec); the SHA-256 is
 taken over that fd and must equal --sha WANT when given; the stat, capability and PT_INTERP checks
@@ -29,7 +36,8 @@ prints 'LAUNCHCFG FAIL ...' and exits 6 without exec. With --record FILE the lin
 appended to FILE (the run record; opened and closed after the read-back, before the exec, so no fd
 leaks into the deployment).
 usage: python3 -I launchcfg.py [--record FILE] [--sha HEX] [--env NAME=VALUE]...
-       [--rlimit RES=SOFT:HARD]... [--interp-ok] [--skip env|mask|ign|fds|rlimit]
+       [--rlimit RES=SOFT:HARD]... [--interp-ok] [--key-fd K --key-file PATH]
+       [--skip env|mask|ign|fds|rlimit|keyinh]
        -- /abs/path/CMD [ARG...]
 --skip STEP (plants only): leave one step out; the read-back must then refuse the exec."""
 import fcntl, hashlib, os, resource, signal, stat, struct, sys
@@ -85,7 +93,36 @@ def sha_fd(fd):
         off += len(b)
 
 
-def check(cmd, fd, env, rl, interp_ok, want):
+def key_check(kfd, kpath, bad):
+    """Read back the key fd: open, inheritable, the declared file, owner-only. Returns the
+    identity string for the record (no contents)."""
+    try:
+        ks = os.fstat(kfd)
+    except OSError as e:
+        bad.append(f"key fd {kfd} not open: {e}")
+        return None
+    if fcntl.fcntl(kfd, fcntl.F_GETFD) & fcntl.FD_CLOEXEC:
+        bad.append(f"key fd {kfd} is close-on-exec (the deployment would not inherit it)")
+    if (fcntl.fcntl(kfd, fcntl.F_GETFL) & os.O_ACCMODE) != os.O_RDONLY:
+        bad.append(f"key fd {kfd} is not O_RDONLY")
+    ps = os.stat(kpath)
+    if (ps.st_dev, ps.st_ino) != (ks.st_dev, ks.st_ino):
+        bad.append(f"key fd {kfd} is not {kpath} (dev/ino differ)")
+    if not stat.S_ISREG(ks.st_mode):
+        bad.append(f"key file {kpath} is not a regular file")
+    if ks.st_uid != os.geteuid():
+        bad.append(f"key file {kpath} owned by uid {ks.st_uid}, not the launching uid "
+                   f"{os.geteuid()}")
+    if ks.st_mode & 0o077:
+        bad.append(f"key file {kpath} mode {stat.S_IMODE(ks.st_mode):04o} has group/other bits "
+                   "(need 0400 or 0600)")
+    if ks.st_mode & (stat.S_ISUID | stat.S_ISGID):
+        bad.append(f"key file {kpath} has a setuid/setgid bit")
+    return (f"keyfd {kfd} keyfile {kpath} dev {ks.st_dev} ino {ks.st_ino} "
+            f"mode {stat.S_IMODE(ks.st_mode):04o} uid {ks.st_uid} size {ks.st_size}")
+
+
+def check(cmd, fd, env, rl, interp_ok, want, kfd=None):
     bad = []
     if dict(os.environ) != env:
         bad.append(f"environment {sorted(os.environ)[:6]} != declared {sorted(env)}")
@@ -99,8 +136,11 @@ def check(cmd, fd, env, rl, interp_ok, want):
         bad.append(f"Seccomp = {st['Seccomp'].strip()} (need 0: no inherited filter)")
     fds = sorted(int(f) for f in os.listdir("/proc/self/fd"))
     fds = [f for f in fds if os.path.exists(f"/proc/self/fd/{f}")]  # drop listdir's own fd
-    if fds != sorted([0, 1, 2, fd]) or not fcntl.fcntl(fd, fcntl.F_GETFD) & fcntl.FD_CLOEXEC:
-        bad.append(f"open fds {fds[:8]} (need exactly [0, 1, 2] + the close-on-exec image fd {fd})")
+    want_fds = sorted([0, 1, 2, fd] + ([kfd] if kfd is not None else []))
+    if fds != want_fds or not fcntl.fcntl(fd, fcntl.F_GETFD) & fcntl.FD_CLOEXEC:
+        bad.append(f"open fds {fds[:8]} (need exactly [0, 1, 2]"
+                   f"{f' + the key fd {kfd}' if kfd is not None else ''}"
+                   f" + the close-on-exec image fd {fd})")
     for r, need in rl.items():
         got = resource.getrlimit(RES[r])
         if got != need:
@@ -128,6 +168,7 @@ def check(cmd, fd, env, rl, interp_ok, want):
 def main():
     a = sys.argv[1:]
     env, rl, skip, interp_ok, record, want = {}, {}, None, False, None, None
+    kfd, kpath = None, None
     while a and a[0] != "--":
         if a[0] == "--env" and len(a) > 1 and "=" in a[1]:
             k, v = a[1].split("=", 1)
@@ -142,21 +183,37 @@ def main():
             record, a = a[1], a[2:]
         elif a[0] == "--sha" and len(a) > 1:
             want, a = a[1].lower(), a[2:]
+        elif a[0] == "--key-fd" and len(a) > 1 and a[1].isdigit():
+            kfd, a = int(a[1]), a[2:]
+        elif a[0] == "--key-file" and len(a) > 1:
+            kpath, a = a[1], a[2:]
         elif a[0] == "--interp-ok":
             interp_ok, a = True, a[1:]
-        elif a[0] == "--skip" and len(a) > 1 and a[1] in ("env", "mask", "ign", "fds", "rlimit"):
+        elif a[0] == "--skip" and len(a) > 1 and a[1] in ("env", "mask", "ign", "fds", "rlimit",
+                                                          "keyinh"):
             skip, a = a[1], a[2:]
         else:
             break
-    if a[:1] != ["--"] or len(a) < 2 or not os.path.isabs(a[1]):
+    if (a[:1] != ["--"] or len(a) < 2 or not os.path.isabs(a[1])
+            or (kfd is None) != (kpath is None) or (kfd is not None and kfd < 3)
+            or (kpath is not None and not os.path.isabs(kpath))):
         print(__doc__.split("usage: ")[1].split("\n--skip")[0], file=sys.stderr)
         sys.exit(2)
     cmd = a[1]
     enforce(env, rl, skip)
-    sha = None
+    sha, kid = None, None
     try:
+        if kfd is not None:      # placed before the image fd, so the image fd cannot take K
+            k0 = os.open(kpath, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+            if k0 != kfd:
+                os.dup2(k0, kfd, inheritable=(skip != "keyinh"))
+                os.close(k0)
+            elif skip != "keyinh":
+                os.set_inheritable(kfd, True)
         fd = os.open(cmd, os.O_RDONLY | os.O_CLOEXEC)
-        bad, sha = check(cmd, fd, env, rl, interp_ok, want)
+        bad, sha = check(cmd, fd, env, rl, interp_ok, want, kfd)
+        if kfd is not None:
+            kid = key_check(kfd, kpath, bad)
     except PermissionError as e:
         bad = [f"{cmd} not readable by the caller (exec would clear dumpable): {e}"]
     except Exception as e:  # fail closed
@@ -164,7 +221,8 @@ def main():
     allrl = {k: resource.getrlimit(v) for k, v in sorted(RES.items())}
     line = ("LAUNCHCFG FAIL " + "; ".join(bad) if bad else
             f"LAUNCHCFG PASS pid {os.getpid()} sha256 {sha} argv {a[1:]} env {sorted(env)} "
-            f"fds [0, 1, 2] rlimits {allrl} SigBlk 0 SigIgn 0 Seccomp 0 dumpable-at-exec")
+            f"fds [0, 1, 2{f', {kfd}' if kfd is not None else ''}] rlimits {allrl} SigBlk 0 "
+            f"SigIgn 0 Seccomp 0 dumpable-at-exec{f' {kid}' if kid else ''}")
     print(line, file=sys.stderr)
     if record:
         try:
