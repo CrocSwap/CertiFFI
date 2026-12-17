@@ -103,6 +103,17 @@ structure CardEntryS (base pa pb : BitVec 64) (s : State) : Prop where
   implemented (both gb10 cores, `GB10Data`; decided in `LessThanBitFrame.gb10_dit_ssbs`). Used for
   DIT/SSBS across interrupt + resume (the entry saves them in SPSR only if implemented). -/
   feat : featureAt s.regs .FEAT_DIT = true ∧ featureAt s.regs .FEAT_SSBS = true
+  /-- Chip configuration (Doug D2404 (a), CT0 condition (A)): FEAT_NV2, FEAT_GCS and
+  FEAT_PMUv3_ICNTR are not implemented (both gb10 cores, `GB10Data`; `gb10_feat_off`). -/
+  featOff : featureAt s.regs .FEAT_NV2 = false ∧ featureAt s.regs .FEAT_GCS = false ∧
+    featureAt s.regs .FEAT_PMUv3_ICNTR = false
+  /-- Model constant (Doug D2404 (a)): the model's TLB is disabled (`ModelTlbDisabled`), beside
+  `emu` (`IsaWitness.Std.Cycle.ModelTlbDisabled s`, unfolded so the card vocabulary does not grow). -/
+  tlb : Register.__tlb_enabled.get s.regs = false
+  /-- A64 at the cycle start (Doug D2404 (a)): the last decoded encoding is not T16. On gb10 no core
+  implements AArch32 at EL0 (`FEAT_AA32EL0 = false`, `GB10Data`) or above (`ChipPremises`), so no
+  T16 encoding is ever decoded. -/
+  a64 : s.regs.«__ThisInstrEnc» ≠ .__T16
 
 /-- The data of a v1 sequential view (`SeqViewV1`'s body, for one existential). -/
 def SeqViewV1Data (O : OSContract) (real : Type) [SailReal real] (D : DeploymentConstraints O)

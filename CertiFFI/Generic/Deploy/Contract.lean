@@ -52,6 +52,13 @@ structure SysCfgR (s : State) : Prop where
     Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56
   btypeNext : Register.BTypeNext.get (seeReset s).regs = 0#2
   feat : featureAt s.regs .FEAT_DIT = true ∧ featureAt s.regs .FEAT_SSBS = true
+  /-- Doug D2404 (a), as `CardEntryS.featOff`: FEAT_NV2/GCS/PMUv3_ICNTR not implemented. -/
+  featOff : featureAt s.regs .FEAT_NV2 = false ∧ featureAt s.regs .FEAT_GCS = false ∧
+    featureAt s.regs .FEAT_PMUv3_ICNTR = false
+  /-- Doug D2404 (a), as `CardEntryS.tlb`: the model's TLB is disabled. -/
+  tlb : Register.__tlb_enabled.get s.regs = false
+  /-- Doug D2404 (a), as `CardEntryS.a64`: the last decoded encoding is not T16. -/
+  a64 : s.regs.«__ThisInstrEnc» ≠ .__T16
 
 /-- The memory/table-reading system facts (MED-6): call-gated in `WindowBody`. -/
 structure SysCfgM (s : State) : Prop where

@@ -66,6 +66,15 @@ theorem gb10_dit_ssbs : ∀ i : Fin 20,
       (IsaWitness.Chip.GB10.core i).implemented .FEAT_SSBS = some true := by
   decide
 
+/-- Doug D2404 (a): FEAT_NV2, FEAT_GCS, FEAT_PMUv3_ICNTR and FEAT_AA32EL0 are decided NOT implemented
+on every gb10 core (`GB10Data`); `CardEntryS.featOff` / `.a64` cite them. -/
+theorem gb10_feat_off : ∀ i : Fin 20,
+    (IsaWitness.Chip.GB10.core i).implemented .FEAT_NV2 = some false ∧
+      (IsaWitness.Chip.GB10.core i).implemented .FEAT_GCS = some false ∧
+      (IsaWitness.Chip.GB10.core i).implemented .FEAT_PMUv3_ICNTR = some false ∧
+      (IsaWitness.Chip.GB10.core i).implemented .FEAT_AA32EL0 = some false := by
+  decide
+
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
   [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]

@@ -50,11 +50,14 @@ theorem sysCfg_of_resume {O : OSContract} (D : DeploymentConstraints O) {s : Sta
       Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56)
     (btypeNext : ArmFull.Register.BTypeNext.get (seeReset s).regs = 0#2)
     (feat : featureAt s.regs .FEAT_DIT = true ∧ featureAt s.regs .FEAT_SSBS = true)
+    (featOff : featureAt s.regs .FEAT_NV2 = false ∧ featureAt s.regs .FEAT_GCS = false ∧
+      featureAt s.regs .FEAT_PMUv3_ICNTR = false)
+    (tlb : Register.__tlb_enabled.get s.regs = false) (a64 : s.regs.«__ThisInstrEnc» ≠ .__T16)
     (rdd : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset s)) :
     SysCfgR s ∧ SysCfgM s := by
   have h := osMaintained_of_resume D hR hQ hC hE hbe hU hNS
   exact ⟨⟨host, chip, h.software, h.debugOff, h.catchQuiet, h.cycleReady, h.syncCfg,
-    h.pmuUserOff, h.noStep, run, cfgScope, emu, user, cfg0, btypeNext, feat⟩,
+    h.pmuUserOff, h.noStep, run, cfgScope, emu, user, cfg0, btypeNext, feat, featOff, tlb, a64⟩,
     ⟨rdd, h.memCfg, h.dataBacked⟩⟩
 
 end CertiFFI.Generic.Card.ContractC5

@@ -59,7 +59,7 @@ def copy(name):
     d = os.path.join(BASE, name)
     own_rmtree(d)
     os.makedirs(os.path.join(d, ".lake"))
-    for x in ("CertiFFI", "tools"):
+    for x in ("CertiFFI", "tools", "docs"):        # docs: A6-PINMAP registers literals there
         shutil.copytree(os.path.join(ROOT, x), os.path.join(d, x))
     for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
         shutil.copy(os.path.join(ROOT, x), d)
@@ -1095,18 +1095,20 @@ if scenario("evidence"):
     # outside v1_seal's closure) FAILs. A patched copy of the pinned image, bound by its own sha in facts + images.tsv
     pimg = [os.path.expanduser(p) for h, p in (l.split("\t")[:2] for l in open(os.path.join(d, "tools", "images.tsv")).read().splitlines()[1:])
             if h == re.search(r"(?m)^sha\t(\S+)", good)[1].removeprefix("0x")][0]
-    eo, so = fhex("entryOff"), fhex("sealOff")
-    elf = bytearray(open(pimg, "rb").read())
-    ph = [__import__("struct").unpack_from("<IIQQQQQQ", elf, 64 + 56 * i) for i in range(__import__("struct").unpack_from("<H", elf, 56)[0])]
-    fo = [o + eo - v for t_, f_, o, v, _, fs, _, _ in ph if t_ == 1 and v <= eo < v + fs][0]
-    rel_ = so - eo
-    __import__("struct").pack_into("<I", elf, fo, ((rel_ & 3) << 29) | (0x10 << 24) | (((rel_ >> 2) & 0x7ffff) << 5) | 30)
-    adr_img = os.path.join(BASE, "adr-marker.elf"); open(adr_img, "wb").write(elf)
-    asha = hashlib.sha256(elf).hexdigest()
-    write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(sha\t)\S+", lambda m: m[1] + ("0x" if re.search(r"(?m)^sha\t0x", good) else "") + asha, good))
+    # reviewer-2 LOW-1: the same plant to sealRet (a return to sealPos without the seal) FAILs
+    eo = fhex("entryOff")
     igood = open(os.path.join(d, "tools", "images.tsv")).read()
-    append(d, "tools/images.tsv", f"{asha}\t{adr_img}\n")
-    check1("D-SEALMARK", ["forms a window or marker address", repr(hex(eo))], "pre-seal adr x30 to the marker FAILs")
+    for tgt, tag in ((fhex("sealOff"), "marker"), (fhex("postSealRootOff"), "sealret")):
+        elf = bytearray(open(pimg, "rb").read())
+        ph = [__import__("struct").unpack_from("<IIQQQQQQ", elf, 64 + 56 * i) for i in range(__import__("struct").unpack_from("<H", elf, 56)[0])]
+        fo = [o + eo - v for t_, f_, o, v, _, fs, _, _ in ph if t_ == 1 and v <= eo < v + fs][0]
+        rel_ = tgt - eo
+        __import__("struct").pack_into("<I", elf, fo, ((rel_ & 3) << 29) | (0x10 << 24) | (((rel_ >> 2) & 0x7ffff) << 5) | 30)
+        adr_img = os.path.join(BASE, f"adr-{tag}.elf"); open(adr_img, "wb").write(elf)
+        asha = hashlib.sha256(elf).hexdigest()
+        write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(sha\t)\S+", lambda m: m[1] + ("0x" if re.search(r"(?m)^sha\t0x", good) else "") + asha, good))
+        write(d, "tools/images.tsv", igood + f"{asha}\t{adr_img}\n")
+        check1("D-SEALMARK", ["forms a window or marker address", repr(hex(eo))], f"pre-seal adr x30 to the {tag} FAILs")
     write(d, "tools/images.tsv", igood); write(d, "tools/facts/signer.tsv", good)
     # Doug D2396 (D2311 L4 option A): post-seal vDSO reach must be D-VDSO's named functions; a check that no longer
     # names clock_gettime FAILs (the post-seal closure reaches it via the allocator's free path)
@@ -1180,6 +1182,10 @@ if scenario("evidence"):
     print(f"{'PASS' if ok else 'MISS'} evidence: a land touching no input runs only the cheap part")
     if not ok:
         FAILS.append(f"evidence: expected cheap OK on an unchanged git tree; got:\n{out}")
+    # A6-PINMAP on the cheap path: an image address added to a scanned file outside the evidence inputs (docs/)
+    write(d, "docs/a6plant.md", "# " + hex(0x1a5240) + "\n"); g("add", "-A"); g("commit", "-q", "-m", "doc")
+    expect_fail("evidence", d, "C-evidence", ["no input path changed", "cheap FAIL", "unregistered image address 0x1a5240 in docs/a6plant.md"], "--base", base)
+    os.remove(os.path.join(d, "docs", "a6plant.md")); g("commit", "-q", "-am", "undoc"); base = g("rev-parse", "HEAD").stdout.strip()
     # reviewer-2 LOW-1: a toolchain other than the committed stamp turns the cheap path into a full run
     write(d, "tools/evidence/toolchain.txt", "objdump: planted 0.0\n")
     g("commit", "-q", "-am", "stamp"); base2 = g("rev-parse", "HEAD").stdout.strip()
@@ -1211,6 +1217,39 @@ if scenario("evidence"):
     expect_fail("evidence", d, "C-evidence", ["required set FAIL", "D-VDSO.py", "reads outside the repo except through _common"])
     write(d, "tools/evidence/check/D-VDSO.py", lgood + "\n_x = os.path.join(ROOT, '..', 'x')\n")
     expect_fail("evidence", d, "C-evidence", ["required set FAIL", "D-VDSO.py", "reads outside the repo except through _common"])
+    write(d, "tools/evidence/check/D-VDSO.py", lgood)
+    # A6-PINMAP (Doug D2408): an unregistered image address in a non-Lean source FAILs C-evidence; the other
+    # failure kinds are run on the check directly (literals are spelled split so this file adds none)
+    write(d, "tools/evidence/a6plant.py", "# " + hex(0x1a5240) + "\n")
+    expect_fail("evidence", d, "C-evidence", ["A6-PINMAP.py: exit 1", "unregistered image address 0x1a5240 in tools/evidence/a6plant.py"])
+    os.remove(os.path.join(d, "tools", "evidence", "a6plant.py"))
+    a6 = os.path.join(d, "tools", "evidence", "check", "A6-PINMAP.py")
+    def a6run():
+        r = subprocess.run([sys.executable, "-I", a6, d], capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+    def a6plant(name, path, new, want):
+        fp = os.path.join(d, path); good = open(fp, encoding="utf-8").read()
+        write(d, path, new(good)); rc, out = a6run(); write(d, path, good)
+        ok = rc != 0 and want in out
+        print(f"{'PASS' if ok else 'MISS'} evidence: A6-PINMAP {name}")
+        if not ok:
+            FAILS.append(f"evidence: A6-PINMAP {name}: rc {rc}: {out[-300:]}")
+    lit = "0x1b8f" + "1c"
+    a6plant("edited literal -> stale row", "CertiFFI/Programs/Signer/Spec/flow-check.py",
+            lambda s: s.replace(lit, "0x1b8f" + "20"), "stale row: " + lit)
+    a6plant("p2 unpinned -> repin rows with candidates", "tools/programs.tsv",
+            lambda s: "".join(l for l in s.splitlines(True) if not l.startswith("signer-p2\t")),
+            "image 07fea54d is not pinned (repin)")
+    a6plant("anchor no longer gives the value", "tools/evidence/pins.tsv",
+            lambda s: s.replace("_ZL16mi_error_handler+0x0", "_ZL16mi_error_handler+0x8"), "anchor sym _ZL16mi_error_handler+0x8 gives")
+    a6plant("8-digit .bss address (reviewer-2 MED-1)", "tools/evidence/seal/marker.gdb",
+            lambda s: s + "# x/8gx " + "0x1406" + "5bc4\n", "unregistered image address " + "0x1406" + "5bc4 in tools/evidence/seal/marker.gdb")
+    a6plant("'-' on an exact image value", "tools/evidence/pins.tsv",
+            lambda s: re.sub(r"\t[0-9a-f]{8}\tsym _ZL16mi_error_handler\+0x0\t", "\tany\t-\t", s, count=1), "marked not-an-address but it is exactly")
+    a6plant("dash row naming one image (reviewer-2 LOW)", "tools/evidence/pins.tsv",
+            lambda s: s.replace("\tany\t-\t", "\t07fea54d\t-\t", 1), "rows take image")
+    write(d, "tools/evidence/check/D-VDSO.py", lgood + "\n# reads the " + "A6-" + "PINMAP rows\n")   # reviewer-2 LOW-2
+    expect_fail("evidence", d, "C-evidence", ["required set FAIL", "D-VDSO.py", "names the A-row"])
     write(d, "tools/evidence/check/D-VDSO.py", lgood)
     # R3a: a recorded strace run without the dumpable call FAILs D-NOPTRACE (external.txt redirected to a copy)
     src = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-NOPTRACE\tstrace1")][0]
