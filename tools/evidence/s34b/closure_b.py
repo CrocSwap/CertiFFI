@@ -243,6 +243,8 @@ def check(f):
             if lo <= t[0] <= hi and t[0] in idx: succ = succ + [idx[t[0]]]
             else: exitpoint = True
         elif op in ("brk", "udf", "hlt"): succ = []
+        # check()'s ONLY read of NORETURN: the incremental invalidation in the --prune-noreturn loop re-checks exactly
+        # the functions this predicate can change for. A new NORETURN read here must be mirrored there (or use --full-recheck).
         elif op == "bl" and t and t[1].split("+")[0] in NORETURN: succ = []
         if exitpoint:
             exits += 1
@@ -261,6 +263,7 @@ NORETURN = {"abort", "lean_internal_panic_out_of_memory", "lean_internal_panic",
             "__stack_chk_fail", "_Exit", "__assert_fail", "_mi_error_message_abort"}
 
 PRUNE = "--prune-noreturn" in roots
+FULL = "--full-recheck" in roots   # re-check every function each round (the pre-dc6ee064 behaviour; for equivalence checks)
 RESOLVE = "--resolve-indirect" in roots
 # address-taken set, part 1: functions whose start is the addend of an R_AARCH64_RELATIVE relocation (whole image)
 _rel = subprocess.run(["readelf", "-rW", elf], capture_output=True, text=True).stdout
@@ -328,6 +331,7 @@ if PRUNE:  # derive noreturn mechanically: a function with no exit point (ret / 
             for f in tree:
                 if code[f] and f not in NORETURN and chk(f)[1] == 0 and not any(op.startswith(".") for _, op, _ in code[f]):
                     NORETURN.add(f); DERIVED.add(f)
+        if FULL: CHK.clear()
         if len(NORETURN) == before: break
         # check(f) reads NORETURN only at `bl` to a noreturn callee: re-check exactly the callers of the newly derived
         # ones (same results as clearing CHK, without re-running every function; boss 22:55Z C-evidence time)
