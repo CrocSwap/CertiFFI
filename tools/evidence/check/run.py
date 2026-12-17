@@ -14,7 +14,8 @@ run writes an entry.
 
 usage: python3 -I tools/evidence/check/run.py ROOT [--no-cache] [--write-results] [--cheap]
 --cheap: only the required set and a re-hash of every image in tools/images.tsv (gates.py C-evidence on a land
-whose git diff touches no input).
+whose git diff touches no input); if the tools differ from tools/evidence/toolchain.txt (written by
+--write-results), a full run instead.
 exit 0 iff every check passes and the results table matches (or a valid cached OK for the same key)."""
 import hashlib, json, os, re, subprocess, sys, tempfile
 
@@ -36,6 +37,16 @@ def image_path(root):
         h, p = l.split("\t")[:2]
         if h == sha: return os.path.expanduser(p)
     return None
+
+def toolchain():
+    """The tools the checks run, one line each (reviewer-2 LOW-1): a change forces a full run."""
+    out = []
+    for tool in ("objdump", "readelf", "nm"):
+        r = subprocess.run([tool, "--version"], capture_output=True, text=True)
+        out.append(tool + ": " + (r.stdout.splitlines()[0] if r.stdout else "?"))
+    return "".join(l + "\n" for l in out + ["python: " + sys.version.split()[0]])
+
+TOOLCHAIN = os.path.join("tools", "evidence", "toolchain.txt")
 
 def input_key(root):
     h = hashlib.sha256(b"c-evidence v1\0")
@@ -105,10 +116,15 @@ def main():
         if v: print("\n".join(v)); sys.exit(1)
         os.makedirs(os.path.dirname(results_path(root)), exist_ok=True)
         open(results_path(root), "w").write("row\tkey\tvalue\n" + "".join(r + "\n" for r in rows))
+        open(os.path.join(root, TOOLCHAIN), "w").write(toolchain())
         print(f"wrote {len(rows)} result rows"); return
     rq = required(root)
     if rq:
         print("required set FAIL"); print("\n".join(rq)); sys.exit(1)
+    tc = os.path.join(root, TOOLCHAIN)
+    if "--cheap" in opts and (not os.path.isfile(tc) or open(tc).read() != toolchain()):
+        print("toolchain differs from tools/evidence/toolchain.txt: full run instead of cheap")
+        opts = (opts - {"--cheap"}) | {"--no-cache"}
     if "--cheap" in opts:                                    # C-evidence on a land that touches no input
         bad = []
         rows = open(os.path.join(root, "tools", "images.tsv")).read().splitlines()[1:]

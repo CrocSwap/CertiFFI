@@ -1124,6 +1124,16 @@ if scenario("evidence"):
     print(f"{'PASS' if ok else 'MISS'} evidence: a land touching no input runs only the cheap part")
     if not ok:
         FAILS.append(f"evidence: expected cheap OK on an unchanged git tree; got:\n{out}")
+    # reviewer-2 LOW-1: a toolchain other than the committed stamp turns the cheap path into a full run
+    write(d, "tools/evidence/toolchain.txt", "objdump: planted 0.0\n")
+    g("commit", "-q", "-am", "stamp"); base2 = g("rev-parse", "HEAD").stdout.strip()
+    rc, out = gates(d, "C-evidence", "--base", base2)
+    ok = rc == 0 and "toolchain differs from tools/evidence/toolchain.txt: full run instead of cheap" in out
+    print(f"{'PASS' if ok else 'MISS'} evidence: a toolchain change runs in full though no input path changed")
+    if not ok:
+        FAILS.append(f"evidence: expected a full run on a toolchain mismatch; got:\n{out}")
+    write(d, "tools/evidence/toolchain.txt", open(os.path.join(ROOT, "tools/evidence/toolchain.txt")).read())
+    g("commit", "-q", "-am", "restamp"); base = g("rev-parse", "HEAD").stdout.strip()
     put(other)                                               # swapped image bytes, no diff
     expect_fail("evidence", d, "C-evidence", ["no input path changed", "cheap FAIL", "hash differs"], "--base", base)
     put(os.path.expanduser([p for h, p in img if h == fsha][0]))
