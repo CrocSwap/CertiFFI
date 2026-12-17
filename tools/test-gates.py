@@ -803,10 +803,15 @@ if scenario("cconst"):
     write(d, P + "Word.lean", MOD + "def ccW : BitVec 32 := 0xa940ac28#32\ndef ccM : BitVec 32 := 0xfff00000#32\n")
     write(d, P + "Small.lean", MOD + "def ccS : Nat := 0x140\n")
     write(d, P + "ListWord.lean", MOD + "def ccL : Nat := 0x12e91d\n")
+    write(d, P + "Upper.lean", MOD + "def ccU : Nat := 0x1A5240\n")
+    write(d, P + "Cap.lean", MOD + "def ccX : Nat := 0X1a5240\n")
+    write(d, P + "OfNat.lean", MOD + "def ccO : BitVec 64 := BitVec.ofNat 64 1724992\n")
+    append(d, "tools/premises.tsv", "D-CCR2\tdeployment\t-\tup 0x12E91C cap 0X12e91c dec 1239324 tag {const:0x12e91c} "
+           "bare 12e91c\tsve-v\t-\t-\nD-CCWORD\tdeployment\t-\ta decade of 2026-12-17 runs\tsve-v\t-\t-\n")
     append(d, "tools/premises.tsv", "D-CCPLANT\tdeployment\t-\tseal at 0x12e91c and @facts:CcPlant.ccSealOff "
            "and @facts:CcPlant.nope\tsve-v\t-\t-\n")
-    write(d, "tools/facts/ccplant.tsv", "name\tvalue\tlocator\timage\nccSealOff\t0x12e91c\tsym x\t" + "ab" * 32 +
-          "\nccSmall\t0x8\tsym y\t" + "ab" * 32 + "\n")
+    write(d, "tools/facts/ccplant.tsv", "sha\t" + "ab" * 32 + "\tSHA\t\nccSealOff\t0x12e91c\tSYM\tx\n"
+          "ccSmall\t0x8\tSYM\ty\n")
     expect_fail("cconst", d, "C-const", [
         G + "Generic.lean:3: image constant 0x1a5240 (= symbol lp_secp256k1_Secp256k1_Words_lessThanBit",
         "Generic must take it as a parameter",
@@ -818,10 +823,14 @@ if scenario("cconst"):
         "CertiFFI/Programs/CcPlant/Data.lean: generated program-facts data does not name an image pinned",
         "D-CCPLANT: image address 0x12e91c (= facts CcPlant.ccSealOff) must be an @facts:",
         "D-CCPLANT: @facts:CcPlant.nope is not a def of a program-facts module",
-        "tools/facts/ccplant.tsv:3: row 'ccSmall"])
+        "tools/facts/ccplant.tsv:3: row 'ccSmall",
+        P + "Upper.lean:3: image constant 0x1A5240 ", P + "Cap.lean:3: image constant 0X1a5240 ",
+        P + "OfNat.lean:3: image constant 1724992 ",
+        "D-CCR2: image address 0x12E91C ", "D-CCR2: image address 0X12e91c ", "D-CCR2: image address 1239324 ",
+        "D-CCR2: image address 0x12e91c (= facts CcPlant.ccSealOff)", "D-CCR2: image address 12e91c "])
     rc, out = gates(d, "C-const")
     quiet = [x for x in ("Comment.lean", "Word.lean", "Small.lean", "ListWord.lean", "ccplant.tsv:2",
-                         "@facts:CcPlant.ccSealOff is not") if x in out]
+                         "@facts:CcPlant.ccSealOff is not", "D-CCWORD") if x in out]
     print(f"{'PASS' if not quiet else 'MISS'} cconst: comments, card words, small values, data-list words, good refs not reported")
     if quiet:
         FAILS.append(f"cconst: reported {quiet}:\n{out}")
