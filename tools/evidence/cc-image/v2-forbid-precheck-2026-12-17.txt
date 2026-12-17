@@ -1,0 +1,69 @@
+# D2139 pre-check: callreach --forbid mmap,munmap,mprotect,madvise --from 0x12e900, run on the
+# CURRENT image (signer-1657-p2, 07fea54d…) as a NEGATIVE CONTROL and to scope the v2 patch.
+# allowlist given as v2Filter {94,64,98,22}.
+svc sites: 117 = 68 TERMINAL under L + 49 ALLOWED + 0 UNKNOWN
+forbidden mmap @ 0x402c00: reachable post-root: YES (one chain: __libc_message_impl@0x3e07c8 <- __fortify_fail@0x406334 <- __stack_chk_fail@0x4068e0 <- __pthread_kill_implementation.constprop.0@0x3eccdc <- pthread_kill@0x3ecd08 <- gsignal@0x3b7b98 <- abort@0x3b80e4 <- secp256k1_ecdsa_sign@0x12f600 <- __wrap_secp256k1_ecdsa_sign@0x12e918 <- root@0x12e900); address taken in code: 0; relocation addend: no
+forbidden munmap @ 0x4034c0: reachable post-root: YES (one chain: __libc_message_impl@0x3e083c <- __fortify_fail@0x406334 <- __stack_chk_fail@0x4068e0 <- __pthread_kill_implementation.constprop.0@0x3eccdc <- pthread_kill@0x3ecd08 <- gsignal@0x3b7b98 <- abort@0x3b80e4 <- secp256k1_ecdsa_sign@0x12f600 <- __wrap_secp256k1_ecdsa_sign@0x12e918 <- root@0x12e900); address taken in code: 0; relocation addend: no
+forbidden mprotect @ 0x403480: reachable post-root: YES (one chain: _Z16_mi_os_commit_exP12mi_subproc_sPvmPbm@0x30700c <- _ZL26mi_page_map_set_range_primP9mi_page_smmm@0x315d84 <- _ZL24mi_arenas_page_free_primP9mi_page_s@0x2f74fc <- _Z20_mi_arenas_page_freeP9mi_page_sP10mi_theap_s@0x2f72c0 <- _Z23_mi_arenas_page_abandonP9mi_page_sP10mi_theap_s@0x2f79c4 <- _ZL22mi_free_try_collect_mtP9mi_page_sP10mi_block_s@0x310f8c <- _ZL16mi_free_block_mtP9mi_page_sP10mi_block_sbb@0x310dc4 <- mi_free@0x2f1848 <- free@0x12e9fc <- _Unwind_Find_FDE@0x3a4920 <- uw_frame_state_for@0x3a0984 <- _Unwind_ForcedUnwind_Phase2@0x3a1368 <- _Unwind_Resume@0x3a1a18 <- fputc@0x3df75c <- __abort_message@0x39c128 <- _ZSt11__terminatePFvvE@0x382980 <- _ZSt9terminatev@0x382940 <- __clang_call_terminate@0x2bec00 <- _Z18_mi_malloc_genericP10mi_theap_smmPP9mi_page_s@0x30907c <- mi_malloc@0x2f1ce4 <- malloc@0x12e9f8 <- __printf_buffer_flush_asprintf@0x3dfeac <- __printf_buffer_flush@0x3c924c <- __printf_buffer_putc_1@0x3c95dc <- __printf_buffer@0x3c8b48 <- __vfprintf_internal@0x3c8ed4 <- __fprintf@0x3c4f50 <- secp256k1_ecdsa_sign@0x12f5fc <- __wrap_secp256k1_ecdsa_sign@0x12e918 <- root@0x12e900); address taken in code: 0; relocation addend: no
+forbidden madvise @ 0x402540: reachable post-root: YES (one chain: _Z15_mi_os_purge_exP12mi_subproc_sPvmbmPFbbS1_mPbS1_ES1_@0x3074a0 <- _ZL14mi_arena_purgeP10mi_arena_smm@0x3136d4 <- _ZL23mi_arena_schedule_purgeP10mi_arena_smm@0x2f84e8 <- _Z15_mi_arenas_freeP12mi_subproc_sPvm10mi_memid_s@0x2f8010 <- _ZL24mi_arenas_page_free_primP9mi_page_s@0x2f77a0 <- _Z20_mi_arenas_page_freeP9mi_page_sP10mi_theap_s@0x2f72c0 <- _Z23_mi_arenas_page_abandonP9mi_page_sP10mi_theap_s@0x2f79c4 <- _ZL22mi_free_try_collect_mtP9mi_page_sP10mi_block_s@0x310f8c <- _ZL16mi_free_block_mtP9mi_page_sP10mi_block_sbb@0x310dc4 <- mi_free@0x2f1848 <- free@0x12e9fc <- _Unwind_Find_FDE@0x3a4920 <- uw_frame_state_for@0x3a0984 <- _Unwind_ForcedUnwind_Phase2@0x3a1368 <- _Unwind_Resume@0x3a1a18 <- fputc@0x3df75c <- __abort_message@0x39c128 <- _ZSt11__terminatePFvvE@0x382980 <- _ZSt9terminatev@0x382940 <- __clang_call_terminate@0x2bec00 <- _Z18_mi_malloc_genericP10mi_theap_smmPP9mi_page_s@0x30907c <- mi_malloc@0x2f1ce4 <- malloc@0x12e9f8 <- __printf_buffer_flush_asprintf@0x3dfeac <- __printf_buffer_flush@0x3c924c <- __printf_buffer_putc_1@0x3c95dc <- __printf_buffer@0x3c8b48 <- __vfprintf_internal@0x3c8ed4 <- __fprintf@0x3c4f50 <- secp256k1_ecdsa_sign@0x12f5fc <- __wrap_secp256k1_ecdsa_sign@0x12e918 <- root@0x12e900); address taken in code: 0; relocation addend: no
+RESULT: OPEN: the listed pointer obligations stay ARGUED (D-SEALRES (b))
+
+FINDING for D2139 (pipeline): the objcopy patch covers mimalloc.cpp.o only, but the four wrappers
+also have DIRECT callers in libc / libuv / ld.so code. Those post-seal reachable (over-approximation):
+  __libc_message_impl (mmap/munmap; abort/fortify-fail message path)
+  __pthread_create_2_1, __nptl_free_stacks, __nptl_change_stack_perm (thread creation; one chain:
+    lean_dec_ref_cold <- secp_lean_ecdsa_verify_key -> task_manager::resolve -> lthread -> __wrap_pthread_create)
+  _nl_load_locale, _nl_load_locale_from_archive, _nl_unload_locale (std::locale construction in
+    lean::lthread's ostringstream)
+  _nl_load_domain (strerror_r -> dcgettext, in secp256k1_ecdsa_sign's fprintf error path)
+So after the mimalloc patch the D2139 criterion "no reachable post-seal caller of the 4 wrappers
+from ANY object" will still FAIL statically, unless these are (a) shown infeasible (single thread: no
+lean Task is ever freed post-seal; fprintf/abort only on the failure path, which is terminal), i.e.
+listed with ARGUED infeasibility, or (b) also cut. Under v2Filter they are TERMINAL (killed if
+reached), so residency is unaffected; the remaining question is reviewer-2's observability point.
+
+THREAD PATH DEAD BY DATA FLOW (reviewer-2 04:26Z (1), runtime-arch addendum 5): callreach rooted at
+main (FULL reach, pre-seal included; allowlist argument irrelevant here), --forbid on every Lean
+Task/Promise creator and task-manager initializer present in the image:
+reachable functions: 994
+forbidden lean_task_spawn_core @ 0x2c18c0: reachable post-root: no; address taken in code: 0; relocation addend: no
+forbidden lean_task_pure @ 0x2c1a04: reachable post-root: no; address taken in code: 0; relocation addend: no
+forbidden lean_task_map_core @ 0x2c1a48: reachable post-root: no; address taken in code: 0; relocation addend: no
+forbidden lean_task_bind_core @ 0x2c1d20: reachable post-root: no; address taken in code: 0; relocation addend: no
+forbidden lean_io_as_task @ 0x2ef1c4: reachable post-root: no; address taken in code: 0; relocation addend: no
+forbidden lean_io_map_task @ 0x2ef2ac: reachable post-root: no; address taken in code: 0; relocation addend: no
+forbidden lean_io_bind_task @ 0x2ef3b0: reachable post-root: no; address taken in code: 0; relocation addend: no
+forbidden lean_io_promise_new @ 0x2c22c0: reachable post-root: no; address taken in code: 0; relocation addend: no
+forbidden _ZN4lean16lean_promise_newEv @ 0x2c21d8: reachable post-root: no; address taken in code: 0; relocation addend: no
+forbidden lean_init_task_manager @ 0x2c175c: reachable post-root: no; address taken in code: 0; relocation addend: no
+forbidden lean_init_task_manager_using @ 0x2c16f8: reachable post-root: no; address taken in code: 0; relocation addend: no
+forbidden _ZN4lean19scoped_task_managerC1Ej @ 0x2c1824: reachable post-root: no; address taken in code: 0; relocation addend: no
+forbidden _ZN4lean19scoped_task_managerC2Ej: ABSENT from the image
+Every creator: unreachable from main, address never taken in code, no dynamic-relocation addend
+(in a static PIE every data pointer to code carries a RELATIVE relocation, so a function-pointer
+table entry would show up here). No Lean Task or Promise object is ever created and no task manager
+is initialized, so lean_del_core_other's task branch (-> task_manager::resolve -> lthread ->
+__wrap_pthread_create, and the std::locale loads in lthread's ostringstream) is DEAD. The call
+graph over-approximates because it ignores the object-kind test. (The exit status is 1 because the
+run also prints its usual pointer obligations; every --forbid line above passes.)
+Consequence for v2: the residue is only the failure-path sites (__libc_message_impl; fprintf ->
+strerror_r -> dcgettext in secp256k1_ecdsa_sign), ARGUED per site (reviewer-2 (2)). When the v2 ELF
+exists, the acceptance run is --forbid mmap,munmap,mprotect,madvise passing except that listed
+residue.
+
+FAILURE-PATH SITE 1 (reviewer-2 (2)): secp256k1_ecdsa_sign's fprintf+abort at 0x12f5e0..0x12f600
+prints "[libsecp256k1-lean] illegal argument: %s" with %s = "secp256k1_context_is_proper(ctx)"
+(.rodata 0x48b52 / 0x49775). Its only entry is `cbz x0, 12f5e0` at 0x12f1e4, the function's 7th
+instruction: x0 = ctx == NULL. ctx is the context pointer passed by __wrap_secp256k1_ecdsa_sign,
+set up pre-seal and not secret. So this path is SECRET-INDEPENDENT (it runs iff ctx is NULL, on every
+call alike). The other residue sites (__libc_message_impl via __stack_chk_fail / __fortify_fail /
+abort) are still to be stated per site.
+
+FAILURE-PATH SITE 2 (reviewer-2 04:40Z): __stack_chk_fail / __fortify_fail -> __libc_message_impl
+(mmap/munmap). It is reached only on a memory-safety violation: a stack-canary mismatch, or a
+_FORTIFY_SOURCE bounds check failing. CT statement: ARGUED on the MEMORY SAFETY OF THE C PARTS
+(libc, libuv, the secp shim and the Lean runtime's C/C++). This rests on memory safety, not on any
+proved fact. If memory safety holds, the site is never reached on any input, secret or not. The
+same basis covers a bare abort() reached from those checks. RESIDUE LIST for the v2 acceptance
+run (--forbid mmap,munmap,mprotect,madvise passes except): site 1 (secp256k1_ecdsa_sign ctx == NULL,
+secret-independent) and site 2 (memory-safety-violation paths, argued).

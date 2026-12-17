@@ -29,4 +29,12 @@ theorem isCanonical_code : isCanonical.card.code =
     CertiFFI.Programs.Signer.Runtime.isCanonicalCode.flatMap fun w =>
       CertiFFI.Generic.Card.LessThanBit.wordBytes (BitVec.ofNat 32 w) := by decide +kernel
 
+theorem lessThanBitWords_bytes : lessThanBit.card.code =
+    lessThanBitWords.flatMap fun w =>
+      CertiFFI.Generic.Card.LessThanBit.wordBytes (BitVec.ofNat 32 w) := by decide +kernel
+
+theorem isCanonicalWords_bytes : isCanonical.card.code =
+    isCanonicalWords.flatMap fun w =>
+      CertiFFI.Generic.Card.LessThanBit.wordBytes (BitVec.ofNat 32 w) := by decide +kernel
+
 end CertiFFI.Programs.Signer.Runtime.SignerFacts

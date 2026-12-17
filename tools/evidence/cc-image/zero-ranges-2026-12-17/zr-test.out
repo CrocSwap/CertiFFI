@@ -1,0 +1,26 @@
+same CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerFacts/Data2.lean
+same CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerFacts/Data4.lean
+same CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerFacts/Data5.lean
+same CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerFacts/Data3.lean
+same CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerFacts/Data1.lean
+same CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerFacts/Data0.lean
+same CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerFacts.lean
+same CertiFFI/Programs/Signer/Function/Runtime/Proofs/SignerFacts.lean
+gen exit 0
+197:/-- `v2_pool`: (base-relative offset, byte length); in a writable load's zero tail. -/
+198-def v2Pool : Nat × Nat := (0x4a0000, 0x14000000)
+--
+200:/-- `v2_pool_next`: (base-relative offset, byte length); in a writable load's zero tail. -/
+201-def v2PoolNext : Nat × Nat := (0x490000, 0x8)
+32:/-- `v2_pool` lies in the zero tail `[vaddr + filesz, vaddr + memsz)` of a writable load
+33-(p_flags bit 1). -/
+34-theorem v2Pool_inZeroTail : ∃ s ∈ loads, s.1.1 + s.1.2.1 ≤ v2Pool.1 ∧
+35-    v2Pool.1 + v2Pool.2 ≤ s.1.1 + s.1.2.2.1 ∧ s.2 / 2 % 2 = 1 := by decide +kernel
+36-
+37:/-- `v2_pool_next` lies in the zero tail `[vaddr + filesz, vaddr + memsz)` of a writable load
+38-(p_flags bit 1). -/
+39-theorem v2PoolNext_inZeroTail : ∃ s ∈ loads, s.1.1 + s.1.2.1 ≤ v2PoolNext.1 ∧
+40-    v2PoolNext.1 + v2PoolNext.2 ≤ s.1.1 + s.1.2.2.1 ∧ s.2 / 2 % 2 = 1 := by decide +kernel
+41-
+'v2Pool_inZeroTail' does not depend on any axioms
+0.13 wall 375040 KiB

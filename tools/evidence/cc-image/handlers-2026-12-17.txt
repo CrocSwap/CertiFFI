@@ -787,4 +787,11 @@ non-local resume reachable: none (flagged: __libc_siglongjmp, __longjmp, setcont
 per-site pointer obligations: 9; unresolved indirect sites: 1
 RESULT: OPEN: the listed pointer obligations stay ARGUED (D-SEALRES (b))
 
-OPEN: (1) the sa_handler values of signals 7/11/33 and the SIGPIPE disposition (13) must be read at the seal (G8 gdb session; P-g records only the static side); (2) the pointer obligations listed per handler are the same ARGUED class as G5.
+RESOLVED by seal-time measurement (runtime-arch, gdb at the seal, 2 runs identical, 2026-12-17 03:17Z):
+  7/11 -> segv_handler image+0x2efcac (SA_ONSTACK|SA_SIGINFO); 13 -> SIG_IGN; 33 NOT installed (SigCgt 0x440).
+  SigBlk at the seal = every signal but KILL/STOP. rt_sigprocmask is outside v1Filter, so it is killed post-seal.
+  So NO handler can run after the seal (HandledBlocked holds literally). An asynchronous signal stays
+  pending; a synchronous fault on a blocked signal is force-delivered with SIG_DFL (force_sig_info_to_task).
+  SIGSEGV's default action is a core dump, suppressed by dumpable = false (SealedK), so it is a plain kill.
+  The per-handler analysis above is defence in depth for post-seal windows (reviewer-2 03:17Z).
+  Remaining: the pointer obligations listed per handler matter only pre-seal (outside the contract windows).

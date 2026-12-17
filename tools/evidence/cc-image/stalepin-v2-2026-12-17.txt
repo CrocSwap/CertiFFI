@@ -1,0 +1,53 @@
+# STALE-PIN CHECK 07fea54d -> v2 be61c458 (pipeline-f6d9, 2026-12-17 ~06:40Z; reviewer-2 ask)
+# Scope: every image constant pinned in phasec pipeline/program-facts (Lean, generators, golden
+# specs, tools/premises.tsv, docs/runtime-premises.md).  Raw: stalepin-v2-raw/
+#   pinmap.txt   tools/card-gen/pinmap.py over 12 pinned files (94 distinct addresses)
+#   regen.diff   programfacts.py re-run with a v2 spec (golden spec + elf/sha/seal_off) vs committed
+#   v2_spec.py   that spec
+
+A. GENERATED pins (programfacts.py; regenerate, do not hand-edit)
+  programfacts.py on be61c458 with seal_off 0x12e860: GENERATES CLEANLY (its own pre-checks pass:
+  disjoint loads, card in PF_X file part, D-SEALMARK site = BL secp256k1_ecdsa_sign return with
+  BL v1_seal 7 words before).  Diff vs the committed 07fea54d instance (header lines only):
+    sha 07fea54d.. -> be61c458..        entryOff 0x12e140 -> 0x12e080
+    loads seg0 (0x0, 0x11e130)        -> (0x0, 0x11e07c)
+          seg1 (0x12e140, 0x303850)   -> (0x12e080, 0x303990)
+          seg2 (0x441990, 0x1b120, 0x1b670) -> (0x441a10, 0x1b130, 0x1b5f0)
+          seg3 (0x46cab0, 0x8af4, 0x43da8)  -> (0x46cb40, 0x8b14, 0x1406e718)   <- 320 MiB pool
+    span 0x4b0858 -> 0x144db258;  sealOff 0x12e91c -> 0x12e860 (matches runtime-arch)
+    lessThanBit card 0x1a5240 -> 0x1ca838, 140 code bytes IDENTICAL
+    isCanonical card 0x1b8e38 -> 0x1de430, 228 bytes: 4 words differ (bl/adrp/ldr displacements)
+  Data0..5: same sizes except Data1/Data5 (segment bytes moved); zero tails are memsz only.
+  Cost: Ok and ImageStoredSigner's decide read offsets/sizes only, so memsz 0x1406e718 is free.
+  CONSEQUENCE: Proofs isCanonical_code (regression = PremiseM2.isCanonicalCode, hand-pinned
+  07fea54d words) will FAIL on v2 until isCanonicalCode is regenerated.  lessThanBit_code passes.
+
+B. GENERATOR with hard-coded pins: tools/evidence/cc-image/gen-signer-image.py asserts
+  ELF_SHA, SEGS and e_entry 0x12e140 literally (it refuses v2).  Needs a v2 version taking these
+  from the ELF (if it is the origin of a signed card: RULES 16, new versioned generator).
+
+C. HAND-STATED pins (pinmap.txt): 94 addresses; mapped 07fea54d -> be61c458 by symbol+offset,
+  code compared modulo PC-relative immediates; resized functions aligned by instruction diff.
+  same bytes 15 | same mod pcrel 20 | CHANGED-but-aligned 42 | by section 12 | unmapped 5.
+  Load-bearing ones:
+    D-SEALMARK  bl v1_seal 0x12e8fc -> 0x12e840; card call 0x12e918 -> 0x12e85c;
+                sealOff 0x12e91c -> 0x12e860 (__wrap_secp256k1_ecdsa_sign grew 608 -> 612 B)
+    D-LTBTYPE   lessThanBit 0x1a5240 -> 0x1ca838 (same bytes)
+    D-DATASLOT  scalarModulus slot 0x46cae8 -> 0x474480; its value base+0x54c98 -> base+0x54d20
+    D-DECREF    6 lean_dec_ref_cold sites move (isCanonical 0x1b8f14 -> 0x1de50c, highBit
+                0x1cde74/0x1cde98 -> 0x1f346c/0x1f3490, FE_add/FE_half/FE_mul/Scalar_mul ...)
+    PremiseM2   isCanonical range [0x1b8e38, 0x1b8f1c) -> [0x1de430, 0x1de514); protected
+                image (offset,len) list is segment-derived: regenerate from the loads above
+    IsCanonicalAllocCall  bl lean_alloc_small_object_core 0x1b8e9c -> 0x1de494 (target
+                0x310cc8 -> 0x14e17c); the word 0x94055f8b changes (displacement)
+    .bss moved past the pool: mi_process_heap_main 0x491240 -> 0x144a0000, _mi_once 0x498568
+                -> 0x144a7328; .data mi_theap_main / _mi_stats_main / mi_options move by -0x80
+  Unmapped 5 (segment-derived; take from the loads in A): 0x11e130 seg0 end -> 0x11e07c;
+    0x46cab0 seg3 vaddr -> 0x46cb40; 0x4b0858 span -> 0x144db258; 0x441000, 0x45d000 page
+    bounds of seg2 (RELRO) -> re-derive from 0x441a10 + 0x1b5f0.
+  CHANGED-but-aligned = same length, differing words; offsets mapped by alignment are
+  candidates, each must be confirmed by its owner (the pinning build check is the authority).
+
+VERDICT: every 07fea54d pin above is STALE on be61c458 except the lessThanBit code bytes.  None
+is inconsistent with runtime-arch's announced anchors (card 0x1ca838, sealOff 0x12e860,
+e_entry 0x12e080).  Pipeline-owned regenerations ready to land on request: SignerFacts (A).

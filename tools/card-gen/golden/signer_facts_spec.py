@@ -20,3 +20,16 @@ cards = [
 ]
 proofs_imports = ["CertiFFI.Generic.Card.LessThanBit.View",
                   "CertiFFI.Programs.Signer.Function.Runtime.Defs.PremiseM2"]
+# D2177: named image constants -> CertiFFI/Programs/Signer/Facts.lean + tools/facts/signer.tsv
+facts_ns = "CertiFFI.Programs.Signer.Facts"
+facts_module = "CertiFFI.Programs.Signer.Interface.Facts"  # C-thin: an Interface module
+facts_path = "CertiFFI/Programs/Signer/Interface/Facts.lean"
+facts_tsv = "tools/facts/signer.tsv"
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "signer_named.py")).read())
+words_bytes = "CertiFFI.Generic.Card.LessThanBit.wordBytes"
+filter_symbol = "v1_filter"  # D2177 R4a: seccomp filter facts from its bytes
+# MED-2 regression: filterAllow = the proved decision table's allow set (l6-c1, on master)
+filter_act = "CertiFFI.Programs.Signer.Runtime.SignerV1Filter.v1Act"
+filter_act_module = "CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerV1Filter"
+filter_proofs_ns = "CertiFFI.Programs.Signer.Runtime.FilterFacts"
+filter_proofs_path = "CertiFFI/Programs/Signer/Function/Runtime/Proofs/FilterFacts.lean"
