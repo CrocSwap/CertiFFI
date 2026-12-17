@@ -132,8 +132,8 @@ def ResidentX (base pa pb : BitVec 64) (s' : State) : Prop :=
 end Resident
 
 /-- The signer has sealed (Doug A1, a frame-record marker): the frame-pointer chain from `x29`
-reaches a frame record whose saved LR is `lb + sealOff`. For the signer, `sealOff = 0x12e91c`, the
-return address of the post-seal `bl` to sign at `0x12e918`: it is never materialised, stored or
+reaches a frame record whose saved LR is `lb + sealOff`. For the signer, `sealOff = Facts.sealOff`,
+the return address of the post-seal `bl` to sign at `Facts.cardCallOff`: never materialised, stored or
 branched to except by that `bl`, after `seccomp` returned (runtime-arch, seal-marker-2026-12-16).
 A user-side fact, so it is the run's (by `hys`). It is a frame RECORD on the chain, not just "some
 stack word": random pre-seal stack bytes could equal the value. -/
