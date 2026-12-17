@@ -12,8 +12,10 @@ The first real call site of the M2 card: `bl lean_alloc_small_object_core` at im
 `LeanHeapPremise` as a NAMED HYPOTHESIS (not an axiom; its premises.tsv row is the closed
 `leanHeapPremiseM2`), generic in the step relation like the premise itself:
 
-* `blTarget_isCanonical_alloc`: the `BL` word at `pc` decodes to `pc + 0x157e2c`, so at
-  `base + allocBlOff` the target is `base + allocTgtOff` (the allocator's entry).
+* `blTarget_isCanonical_alloc`: the `BL` word at `pc` decodes to `pc + allocDisp`, so at
+  `base + allocBlOff` the target is `base + allocTgtOff` (the allocator's entry). `allocDisp` and the
+  word `allocBlWord` are DERIVED from the generated offsets (A64 `BL imm26`), so a re-pin changes no
+  literal here (STEP B, d69f2a75: a backward call).
 * `isCanonical_alloc_call`: from the premise, a heap model `M` (sound for the layout) such that at
   that state, given the caller's `BL` facts (`BlEntryW`: callee entry with `x0 = 40`, the
   reservation, `Rep`) and a BL-executing step, a whole macro step EXISTS, and every macro step is
@@ -35,11 +37,17 @@ def allocBlOff : VA := BitVec.ofNat 64 Facts.decref.isCanon64
 def allocRetOff : VA := BitVec.ofNat 64 Facts.scalarIsCanonicalBlLeanAllocSmallObjectCore0RetOff
 def allocTgtOff : VA := BitVec.ofNat 64 Facts.allocSmall
 
-/-- `bl lean_alloc_small_object_core` at `allocBlOff` (objdump of the pinned image). -/
-def allocBlWord : Nat := 0x94055f8b
+/-- The call's displacement, `allocTgtOff - allocBlOff` (mod 2^64; negative when the allocator lies
+below the call site). -/
+def allocDisp : VA := allocTgtOff - allocBlOff
+
+/-- `bl lean_alloc_small_object_core` at `allocBlOff`: the A64 `BL` encoding (opcode `0b100101` in bits
+31-26, `imm26 = allocDisp / 4`) of the generated offsets. The caller ties it to the image: the word is
+read at `pc` (`readLE … = some allocBlWord`). -/
+def allocBlWord : Nat := (0b100101 <<< 26) + (allocDisp >>> 2).toNat % 2 ^ 26
 
 theorem blTarget_isCanonical_alloc (v : CallView) (h : readLE v.toView v.pc 4 = some allocBlWord) :
-    blTarget v = some (v.pc + 0x157e2c#64) := by
+    blTarget v = some (v.pc + allocDisp) := by
   -- `blTarget`'s body with this module's own match (C-card G2: IsaWitness's `blTarget.match_1`
   -- is never named; `show` is a definitional change)
   show (match readLE v.toView v.pc 4 with
@@ -52,7 +60,7 @@ theorem blTarget_isCanonical_alloc (v : CallView) (h : readLE v.toView v.pc 4 = 
   rw [h]
   rfl
 
-theorem pc_target (base : VA) : base + allocBlOff + 0x157e2c#64 = base + allocTgtOff := by
+theorem pc_target (base : VA) : base + allocBlOff + allocDisp = base + allocTgtOff := by
   rw [BitVec.add_assoc]; rfl
 
 theorem pc_ret (base : VA) : base + allocBlOff + 4 = base + allocRetOff := by
@@ -88,7 +96,7 @@ theorem isCanonical_alloc_call {St : Type} {step : St → St → Prop} {proj : S
   refine ⟨M, hS, fun calls s h hpc hword hent t ht => ?_⟩
   have htgt : blTarget (proj s).toCallView = some (base + allocTgtOff) := by
     rw [blTarget_isCanonical_alloc _ hword]
-    show some ((proj s).pc + 0x157e2c#64) = _
+    show some ((proj s).pc + allocDisp) = _
     rw [hpc, pc_target]
   rcases callRule (calls := calls) hA htgt hent t ht with hord | hT | ⟨hret, u, hsu, hbl, hRF⟩
   · exact Or.inl hord
