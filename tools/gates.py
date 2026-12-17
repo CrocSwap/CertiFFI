@@ -1181,7 +1181,16 @@ def c_const(root, mods):
             for l in open(os.path.join(fdir0, f), encoding="utf-8").read().splitlines():
                 c = l.split("\t")
                 if len(c) > 2 and c[2] == "ABI":
-                    abi.add(c[0])
+                    try:
+                        av = num_value(c[1])
+                    except ValueError:
+                        v.append(f"tools/facts/{f}: ABI row {c[0]!r} value does not parse"); continue
+                    sp = next((s for s in spans if s[0] <= av < s[1]), None)
+                    if sp:   # boss 07:48Z / reviewer-2: an ABI tag never covers an in-image value
+                        v.append(f"tools/facts/{f}: ABI row {c[0]} = {c[1]} lies inside the image span "
+                                 f"[{sp[0]:#x}, {sp[1]:#x}) of {sp[2]}; an image value cannot be tagged ABI")
+                    else:
+                        abi.add(c[0])
     for m in mods:
         if FACTS_HDR in m.raw:
             shas = FACTS_IMG_RE.findall(m.raw)
