@@ -18,7 +18,9 @@ DEFINITIONS ONLY (phase C1). Nothing here is cited; the claims about it are OPEN
 * `Launcher`: the launcher policy L (the seccomp filter program); mlockall in force is the kernel
   record's `mlockedAll` (OSW S0, D2103), read by `SealedK.locked`.
 * `SealedK`, `Admissible`: the kernel-record gate and the permission-aware guards (HIGH-2/3).
-* `NoSyncStep` / `NoCallSince`: Doug D2's guard (no synchronous exception entry at a window step).
+* `StepNC` / `StepSync` / `NoCallSince`: Doug D2's guard, form (A): every view step since the
+  window opened has a non-synchronous decomposition (`syncKind_determined_claim`: so none was a
+  call or fault).
 * `WindowBody`, `Contract`: one view per execution; every admissible window inside it.
 -/
 @[expose] public section
@@ -130,22 +132,42 @@ structure Admissible (vvar : VA) (L : Launcher) (W : WinSpec) (tid : Nat)
   rseqCsClear : ∀ a, k.rseqReg tid = some a →
     OSWitness.Linux.readLE (OSWitness.Linux.space.content k (userSide s)) (a.1 + 8#64) 8 = some 0
 
-/-- An own step from `(k, s)` to `(k', s')` takes no synchronous exception entry after its env
-chain (Doug D2: interrupts are allowed, calls and faults are not). -/
-def NoSyncStep (O : OSContract) (real : Type) [SailReal real] (D : DeploymentConstraints O)
-    (tid : O.Tid) (k : O.K) (s : State) : Prop :=
-  ∀ kp p t, EnvChain O D tid k s kp p → EntryStep real p t → (entryOf p t).kind ≠ .sync
+/-- A NON-SYNCHRONOUS decomposition of the step `(k, s) → (k', s')` (C3 guard (A), reviewer-2
+05:00Z): an env chain to `(kp, p)`, then an own EL0 cycle, an entry that is NOT synchronous
+(interrupts) resuming or blocking, or the EL≠0 arms of `OwnStepW`. With
+`syncKind_determined_claim` it means the actual step took no synchronous entry (no call, no
+fault). -/
+def StepNC (O : OSContract) (real : Type) [SailReal real] (D : DeploymentConstraints O)
+    (tid : O.Tid) (k : O.K) (s : State) (k' : O.K) (s' : State) : Prop :=
+  ∃ kp p, EnvChain O D tid k s kp p ∧
+    ((SailCycleV42 real p s' ∧ p.regs.PSTATE.EL = 0#2 ∧ s'.regs.PSTATE.EL = 0#2 ∧ k' = kp) ∨
+     (∃ t, EntryStep real p t ∧ (entryOf p t).kind ≠ .sync ∧
+        O.Event p t kp tid (.resume s' tid k')) ∨
+     (∃ t, EntryStep real p t ∧ (entryOf p t).kind ≠ .sync ∧ O.Event p t kp tid (.block k') ∧
+        s' = t) ∨
+     (p.regs.PSTATE.EL ≠ 0#2 ∧ ∃ r, O.threads.saved kp tid = some r ∧
+       ((∃ r', WakeRegs r r' ∧
+          O.ReturnAs ⟨r', (userSide p).map, (userSide p).mem⟩ kp tid (.resume s' tid k')) ∨
+        (s' = p ∧ k' = kp))))
 
-/-- No own step in `[i0, i)` of the view takes a synchronous entry. -/
+/-- A SYNCHRONOUS decomposition of the step: an env chain, then a synchronous entry (a call or a
+fault) whose event resumes or blocks. -/
+def StepSync (O : OSContract) (real : Type) [SailReal real] (D : DeploymentConstraints O)
+    (tid : O.Tid) (k : O.K) (s : State) (k' : O.K) (s' : State) : Prop :=
+  ∃ kp p t, EnvChain O D tid k s kp p ∧ EntryStep real p t ∧ (entryOf p t).kind = .sync ∧
+    (O.Event p t kp tid (.resume s' tid k') ∨ (O.Event p t kp tid (.block k') ∧ s' = t))
+
+/-- Every view step in `[i0, i)` has a non-synchronous decomposition (Doug D2, guard (A)). -/
 def NoCallSince (O : OSContract) (real : Type) [SailReal real] (D : DeploymentConstraints O)
     (tid : O.Tid) (x : RealRun) (main : Nat) (ys : List State) (ks : List O.K) (i0 i : Nat) :
     Prop :=
-  ∀ j s k, i0 ≤ j → j < i → prevState x main ys j = some s → ks[j]? = some k →
-    NoSyncStep O real D tid k s
+  ∀ j s s' k k', i0 ≤ j → j < i → prevState x main ys j = some s → ys[j]? = some s' →
+    ks[j]? = some k → ks[j + 1]? = some k' → StepNC O real D tid k s k' s'
 
 /-- The window body of `W` entered at view index `i0` (state `s0`): `TrustVBody`'s three clauses,
 with `CardEntryS ∧ ResidentX` replaced by `SysCfgR` (unconditional) and `SysCfgM ∧ RangeOK`
-(gated by `NoCallSince`, Doug D2), and `F := W.F u0`. -/
+(gated by `NoCallSince` up to the current state, i.e. `[i0, i)`: clause (3)'s predicate is
+about the pre-action state `p` of step `i`), and `F := W.F u0`. -/
 def WindowBody (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
@@ -163,7 +185,7 @@ def WindowBody (vvar vdso : VA)
     prevState x main ys i = some s → ys[i]? = some s' → ks[i]? = some k → ks[i + 1]? = some k' →
     OwnStepW O
       (fun k s kp p => p.regs.PSTATE.EL = 0#2 → SysCfgR p ∧
-        (NoCallSince O real D (tidOf main) x main ys ks i0 (i + 1) →
+        (NoCallSince O real D (tidOf main) x main ys ks i0 i →
           SysCfgM p ∧ RangeOK (W.Rd u0) (W.Rx u0) (W.Rw u0) p) ∧
         ViewKept O (W.F u0) k (userSide s) kp (userSide p))
       real D (tidOf main) k s k' s')

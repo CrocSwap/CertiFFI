@@ -44,7 +44,7 @@ def TrustVBodyNC (vvar vdso : VA)
       CardEntryS base pa pb s ∧ ResidentX base pa pb s) ∧
     (∀ i s s' k k', i0 ≤ i → InWindow x main ys i0 ret (i + 1) →
       prevState x main ys i = some s → ys[i]? = some s' → ks[i]? = some k →
-      ks[i + 1]? = some k' → NoCallSince O real D (tidOf main) x main ys ks i0 (i + 1) →
+      ks[i + 1]? = some k' → NoCallSince O real D (tidOf main) x main ys ks i0 i →
       OwnStepW O
         (fun k s kp p => p.regs.PSTATE.EL = 0#2 →
           CardEntryS base pa pb p ∧ ResidentX base pa pb p ∧
@@ -74,6 +74,18 @@ def trustVLNC_of_trustVL_claim : Prop :=
     (AtLaunch : OSWitness.Linux.LinuxK → State → Prop),
     TrustVL vvar vdso fa real D tidOf main F base lb img sealOff entryPC AtLaunch →
       TrustVLNC vvar vdso fa real D tidOf main F base lb img sealOff entryPC AtLaunch
+
+/-- **OPEN (reviewer-2 05:00Z condition on guard (A); OSW-level, proved before `Contract` is
+cited).** At the v1 Linux contract, a step with a synchronous decomposition (a call or a fault)
+has no non-synchronous one: the entry kind is fixed by the real step, not chosen by the witness.
+So `NoCallSince` (∃ a non-synchronous decomposition of each step) means no step was a call. -/
+def syncKind_determined_claim : Prop :=
+  ∀ (vvar vdso : VA) (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
+    (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
+    (tid : Nat) (k : OSWitness.Linux.LinuxK) (s : State) (k' : OSWitness.Linux.LinuxK)
+    (s' : State),
+    StepSync (OSWitness.Linux.linuxOS vvar vdso fa) real D tid k s k' s' →
+      ¬ StepNC (OSWitness.Linux.linuxOS vvar vdso fa) real D tid k s k' s'
 
 /-! ## Program facts at a load base -/
 
