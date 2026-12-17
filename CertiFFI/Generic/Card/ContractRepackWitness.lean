@@ -6,7 +6,8 @@ public import CertiFFI.Generic.Card.LessThanBit.WitnessR
 # CertiFFI.Generic.Card.ContractRepackWitness
 
 D2049 (reviewer-2, C2): the hypotheses of `cardEntryS_of_contract` hold together at a real card
-entry state: at surge's realistic signer entry `stR` (base `lbW + imgR.entry`, objects at
+entry state: at surge's realistic signer entry `stR` (base `lbW cardOff + (imgR cardOff).entry`
+for every card offset `cardOff`, objects at
 `0`), `SysCfgR`, `SysCfgM` and the card window's `RangeOK` (read set `cardRd 0 0`, fetch set
 `cardRx base`, no write set). `SysCfgR`/`SysCfgM` come from `cardEntryS_stR` by
 `sysCfg_of_cardEntryS`; the ranges from the witness page facts (`normalLeaf`, `readsBacked`,
@@ -31,13 +32,13 @@ private theorem codeVA' (j : Nat) (_hj : j < 140) :
 
 /-- **D2049 witness (C2).** The premises of `cardEntryS_of_contract` hold together at the real
 card entry `stR`. -/
-theorem cardEntryS_of_contract_witness :
+theorem cardEntryS_of_contract_witness (cardOff : Nat) :
     SysCfgR stR ∧ SysCfgM stR ∧
-      RangeOK (cardRd 0#64 0#64) (cardRx (lbW + BitVec.ofNat 64 imgR.entry)) (fun _ => False)
-        stR := by
-  obtain ⟨hR, hM⟩ := sysCfg_of_cardEntryS _ _ _ _ cardEntryS_stR
+      RangeOK (cardRd 0#64 0#64)
+        (cardRx (lbW cardOff + BitVec.ofNat 64 (imgR cardOff).entry)) (fun _ => False) stR := by
+  obtain ⟨hR, hM⟩ := sysCfg_of_cardEntryS _ _ _ _ (cardEntryS_stR cardOff)
   refine ⟨hR, hM, ?_⟩
-  rw [show lbW + BitVec.ofNat 64 imgR.entry = 0x80#64 from base_80]
+  rw [show lbW cardOff + BitVec.ofNat 64 (imgR cardOff).entry = 0x80#64 from base_80 cardOff]
   refine ⟨?_, ?_, ?_, ?_, fun _ h => h.elim⟩
   · rintro va ((⟨i, hi, rfl | rfl⟩) | ⟨j, hj, rfl⟩ | h) _
     · rw [LtbSealWitnessR.seeReset_stS, objVA' i hi]

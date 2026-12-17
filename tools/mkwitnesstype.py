@@ -7,7 +7,7 @@ _g = open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "gates.py"
 GUARDS = ast.literal_eval(re.search(r"(?m)^WITNESS_EXEMPT_GUARDS = (\(.*?\))", _g).group(1))
 assert all(re.fullmatch(r"[A-Za-z_][\w.']*", g) for g in GUARDS)
 a = sem.index("def phasecModOf"); head = sem[a:sem.index("\n\n", a) + 1]
-c = sem.index("def phasecMkExists"); d = sem.index("@[command_elab phasecWitness]")
+c = sem.index("def phasecMkExists"); d = sem.index("/-- Doug D2171: a 64-bit structural hash")
 gen = head + "\n" + sem[c:d]
 gen = re.sub(r"(?m)^(partial def |def |structure )", r"meta \1", gen)
 out = '''/- SPDX-License-Identifier: Apache-2.0 -/

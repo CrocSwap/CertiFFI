@@ -4,6 +4,7 @@ public import CertiFFI.Generic.Card.Runtime.Defs.Premise
 public import OSWitness.Standard.V1CallStep
 public import OSWitness.Linux.OS
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerImage
+public import CertiFFI.Programs.Signer.Interface.Facts
 /-!
 # `leanHeapPremiseM2`: the closed heap premise of the M2 card (runtime-premise plan §5, R-F, S3.2)
 
@@ -108,10 +109,12 @@ def KWof (r : LaunchRecord) (va : VA) : Prop :=
 def Resvof (r : LaunchRecord) (v : CallViewW) (n : Nat) : Prop :=
   r.stackLo.toNat + n ≤ v.sp.toNat ∧ v.sp.toNat ≤ r.stackHi.toNat
 
-/-- The protected image of signer-1657-p2 (07fea54d), as `(offset, length)` from the load base:
-the R PT_LOAD, the R+X PT_LOAD, GNU_RELRO, and the `.data` slot 0x46cae8 (8 bytes). -/
+/-- The protected image of the signer, as `(offset, length)` from the load base: the R PT_LOAD, the
+R+X PT_LOAD, GNU_RELRO (= PT_LOAD 2), and the `.data` slot `Words.scalarModulus` (8 bytes). Every
+offset and length is a generated `Facts` name (Doug D2177). -/
 def protectedImage : List (Nat × Nat) :=
-  [(0x0, 0x11e130), (0x12e140, 0x303850), (0x441990, 0x1b670), (0x46cae8, 8)]
+  [(Facts.load0Vaddr, Facts.load0Memsz), (Facts.load1Vaddr, Facts.load1Memsz),
+   (Facts.load2Vaddr, Facts.load2Memsz), (Facts.dataSlot, 8)]
 
 /-- The ranges the heap must avoid. -/
 def Lof (r : LaunchRecord) : Layout where
@@ -140,15 +143,15 @@ def LaunchMatches (r : LaunchRecord) (k : LinuxK) (s : State) : Prop :=
   (∀ va, InRange r.vdso vdsoLen va → ∃ p, k.regions va = some ⟨p, .vdso⟩) ∧
   StackWindow r k (IsaWitness.Release.Export.CallView.callView s).sp
 
-/-- `lp_secp256k1_Secp256k1_Scalar_isCanonical` in signer-1657-p2 (07fea54d). -/
-def isCanonicalOff : VA := 0x1b8e38#64
+/-- `lp_secp256k1_Secp256k1_Scalar_isCanonical` (generated `Facts` name, Doug D2177). -/
+def isCanonicalOff : VA := BitVec.ofNat 64 Facts.isCanonicalOff
 /-- `lean_alloc_small_object_core`. -/
-def allocOff : VA := 0x310cc8#64
+def allocOff : VA := BitVec.ofNat 64 Facts.allocSmall
 /-- `lean_free_object`. -/
-def freeOff : VA := 0x2bfd34#64
+def freeOff : VA := BitVec.ofNat 64 Facts.freeObject
 
-/-- isCanonical's code in 07fea54d, `[0x1b8e38, 0x1b8f1c)` (228 bytes, `.symtab`), as 32-bit
-words (objdump). -/
+/-- isCanonical's code, `[isCanonicalOff, + Facts.isCanonicalSize)` (`.symtab`), as 32-bit words
+(objdump of the pinned image). -/
 def isCanonicalCode : List Nat :=
   [0xa940a408, 0xa941ac0a, 0xa942b40c, 0xaa09010f, 0xaa0b0150, 0xaa1001f0, 0xa943bc0e, 0xaa0d0191,
    0xaa0e0231, 0xaa110210, 0xaa0f0210, 0xf2607e1f, 0x54000060, 0x2a1f03e0, 0xd65f03c0, 0xa9bc7bfd,

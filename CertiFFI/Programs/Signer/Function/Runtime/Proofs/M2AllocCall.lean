@@ -13,7 +13,7 @@ at the real launch record and deployment), `isCanonical_alloc_call` holds at the
 `m2_terminal_absorbing`: the `Terminal` it is stated with is absorbing (`SatisfiesSafeW`'s
 requirement).
 `launch_not_entry` (burn-3 plant route): the launch state of an image-pinned run is never an
-isCanonical entry (it starts at `e_entry` = base + 0x12e140, not base + 0x1b8e38), so an "entry"
+isCanonical entry (it starts at `e_entry` = base + `Facts.entryOff`, not base + `isCanonicalOff`), so an "entry"
 cannot be a launch state with a chosen `x0`.
 -/
 @[expose] public section
@@ -29,14 +29,14 @@ theorem m2_alloc_call (r : LaunchRecord) (real : Type) [SailReal real]
     ∃ M : HeapModel, M.Sound (Lof r) (KWof r) ∧
       ∀ (calls : List (IsaWitness.Std.UserView.Abi.VA × Σ σ : Type, CallContractW σ))
         (s : CallSt OSWitness.Linux.LinuxK) (h : Heap),
-        (callProj r.os s).pc = r.base + 0x1b8e9c#64 →
+        (callProj r.os s).pc = r.base + allocBlOff →
         readLE (callProj r.os s).toView (callProj r.os s).pc 4 = some allocBlWord →
         BlEntryW (CallStep r.os real D (r.tidOf r.main)) (callProj r.os) (Resvof r)
-          (r.base + 0x310cc8#64) (AllocSmall M 40 8192) h s →
+          (r.base + allocTgtOff) (AllocSmall M 40 8192) h s →
         ∀ t, StepWithCallsW (CallStep r.os real D (r.tidOf r.main)) (callProj r.os) Terminal
             calls s t →
           (CallStep r.os real D (r.tidOf r.main) s t ∧ ¬ BlStepW (callProj r.os) calls s t) ∨
-          Terminal t ∨ ((callProj r.os t).pc = r.base + 0x1b8ea0#64 ∧
+          Terminal t ∨ ((callProj r.os t).pc = r.base + allocRetOff ∧
             ∃ u, CallStep r.os real D (r.tidOf r.main) s u ∧ BlStepW (callProj r.os) calls s u ∧
               ReturnFactsW (callProj r.os) (callContent r.os) (KWof r) (AllocSmall M 40 8192) u h
                 t ∧

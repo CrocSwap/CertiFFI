@@ -13,3 +13,5 @@ CertiFFI.Generic.Card.LessThanBit.card_v1C'PNC	NOT CITABLE: contract-scope card_
 CertiFFI.Generic.Card.LessThanBit.card_v1C'_launched_nc	NOT CITABLE: contract-scope CardLtbV1Launched (TrustVLNC); proved under Contract, D-CONTRACT not landed, W4 OPEN (burn-3 e76ba76), l6-contract
 CertiFFI.Generic.Card.ContractCard.card_v1C'_launched_nc_closed	NOT CITABLE: contract claim 3 (closed instance); proved under Contract, D-CONTRACT not landed, W4 OPEN (burn-3 e76ba76), l6-contract
 CertiFFI.Generic.Card.ContractCard.card_v1C_contract	NOT CITABLE: contract claim 4; proved under Contract, D-CONTRACT not landed, W4 OPEN (burn-3 e76ba76), l6-contract
+CertiFFI.Generic.Card.IsCanonical.iscSys_of_contract	NOT CITABLE: Row V, D2049 witness OPEN, AllocSmallIn OPEN (reviewer-2 07:27Z, boss 07:29Z), sve-b
+CertiFFI.Generic.Card.IsCanonical.iscSysP_of_contract	NOT CITABLE: Row V, D2049 witness OPEN, AllocSmallIn OPEN (reviewer-2 07:27Z, boss 07:29Z), sve-b

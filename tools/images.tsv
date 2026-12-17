@@ -1,0 +1,3 @@
+elf_sha256	path
+07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf	~/fleet/sprint/rta-libuv/signer-1657-p2.elf
+d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	~/fleet/rw/rta-trustv/d2170-v2-nomap-epollnull-2026-12-17/signer-v2.elf
