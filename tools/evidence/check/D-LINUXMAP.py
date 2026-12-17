@@ -15,7 +15,7 @@ tools/evidence/linuxmap/:
      PT_LOAD, which that VMA maps. [vdso], the only other EL0-executable mapping, is a kernel special mapping and is
      excluded (runtime-arch's census argument). 'All states of the run, including after a kernel remap' is not a
      snapshot property: that part rests on runtime-arch's vendor census and the row text, not on this check.
-The records must all be of the pinned image (@facts:Signer.sha), mapped through tools/images.tsv (reviewer-2
+The records must all be of the pinned image (@facts:Signer.sha): the root record by its D2403 header sha256, the twin by its sha8 (reviewer-2
 MED-1); root run and twin must agree (LOW-1). Under D2382, once V3b / P7 land, 'Resident True' moves to the
 elevated profile only (reviewer-2 LOW-2).
 NOT re-checked: the kernel source argument (MAIR_EL1_SET, protection_map, pagetable_alloc), and the [vvar]/[vdso]
@@ -65,8 +65,10 @@ if not vals or any(v != "0" for _, v in vals): c.fail("PMD values %r" % [x for x
 c.result("pmd", "%d values, all 0 kB" % len(vals))
 # reviewer-2 MED-1 / LOW-1: the records must be of the PINNED image (facts sha), the root run and the twin alike
 imgs = [l.split("\t")[:2] for l in open(os.path.join(ROOT, "tools", "images.tsv"), encoding="utf-8").read().splitlines()[1:] if l]
-by_name = {p.rsplit("/", 1)[-1]: h for h, p in imgs}
-root_sha = {by_name.get(n) for n in img}
+# the root record states its image: the D2403 header 'image sha256 <sha>' (run.sh verified it before the launch);
+# not the ELF's file name, which depends on where the image file lives
+hs = re.findall(r"(?m)^# D2403 root run: image sha256 ([0-9a-f]{64});", rc)
+root_sha = {h for h, _ in imgs if hs and h == hs[0]} if len(hs) == 1 else {None}
 twin_sha = {h for h, _ in imgs if m2 and h.startswith(m2.group(1))}
 if len(root_sha) != 1 or None in root_sha or len(twin_sha) != 1:
     c.fail("cannot map the records' images %r / %r to tools/images.tsv" % (sorted(img), m2.group(1) if m2 else None))
