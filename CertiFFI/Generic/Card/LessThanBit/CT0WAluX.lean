@@ -3,6 +3,7 @@ module
 public import CertiFFI.Generic.Card.LessThanBit.CT0WAlu
 public import IsaWitness.Release.Export.TwoRunCycle
 public import IsaWitness.Release.Export.TwoRunRetOff
+public import IsaWitness.Release.Export.KitL1Val
 
 /-! # `LessThanBit.CT0WAluX`: the ALU/UBFM words' decode pairing (O9b) at the `ReadyCfg` label
 
@@ -82,6 +83,35 @@ theorem ready_of {k : Nat} {f : Form} (hlt : (-1 : Int) < f.seeIndex) (hfl : f.s
   have u := h.1.1.2.2.2.2.2.1
   exact ⟨u.el0, u.aarch64, u.aa64el0, hr.2 ▸ hlt, fun k hk => (by rw [hfl] at hk; cases hk),
     u.noAArch32Above, h.2.1, u.securityEncoding, h.2.2⟩
+
+/-! ## Frames of the start label's `I` part -/
+
+theorem ltbIX_occ {k : Nat} (hc : SInvOccIndep (LtbCoreM base pa pb sec r0)) :
+    SInvOccIndep (ltbIX base pa pb sec r0 k) :=
+  fun s f h => ⟨⟨hc s f h.1.1, h.1.2⟩, h.2⟩
+
+theorem ltbIX_seeSet {k : Nat} {s : State} (v : Int)
+    (hc : LtbCoreM base pa pb sec r0 { s with regs := Register.SEE.set v s.regs })
+    (hr : ReadyCfg { s with regs := Register.SEE.set v s.regs })
+    (h : ltbIX base pa pb sec r0 k s) :
+    ltbIX base pa pb sec r0 k { s with regs := Register.SEE.set v s.regs } :=
+  ⟨⟨hc, h.1.2⟩, hr⟩
+
+theorem ltbIX_writeX64 {k : Nat} {s : State} (d : BitVec 5) (x : BitVec 64)
+    (hd : k < 33 → d.toNat ≠ 0 ∧ d.toNat ≠ 1)
+    (hc : LtbCoreM base pa pb sec r0
+      { s with regs := Impl.Forms.AddSubShift.writeX64 d x s.regs })
+    (hr : ReadyCfg { s with regs := Impl.Forms.AddSubShift.writeX64 d x s.regs })
+    (h : ltbIX base pa pb sec r0 k s) :
+    ltbIX base pa pb sec r0 k { s with regs := Impl.Forms.AddSubShift.writeX64 d x s.regs } := by
+  refine ⟨⟨hc, fun hk => ?_⟩, hr⟩
+  obtain ⟨h0, h1⟩ := h.1.2 hk
+  obtain ⟨a, b⟩ := hd hk
+  show (Impl.Forms.AddSubShift.writeX64 d x s.regs).gpr[0] = pa ∧
+    (Impl.Forms.AddSubShift.writeX64 d x s.regs).gpr[1] = pb
+  rw [IsaWitness.Release.Export.KitL1.writeX64_gprA]
+  exact ⟨(Vector.getElem_setIfInBounds_ne (by decide) a).trans h0,
+    (Vector.getElem_setIfInBounds_ne (by decide) b).trans h1⟩
 
 /-! ## Per-form O9b -/
 variable {real : Type} [SailReal real] [SailReal.Laws real]
