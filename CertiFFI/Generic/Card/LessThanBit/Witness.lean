@@ -369,9 +369,9 @@ theorem trustV_of_executes (vvar vdso : OSWitness.Machine.VA)
 /-- `TrustV` at the v1 deployment whose one execution is `runW` (its other parameters as given). -/
 theorem trustV_v1 (vvar vdso : OSWitness.Machine.VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
-    (real : Type) [SailReal real] (tidOf : Nat → Nat) (main : Nat) (path fp lf chip agree mt) :
+    (real : Type) [SailReal real] (tidOf : Nat → Nat) (main : Nat) (path fp chip agree mt) :
     TrustV vvar vdso fa real
-      (OSWitness.Deploy.V1.v1Deploy (OSWitness.Linux.linuxOS vvar vdso fa) path fp lf chip agree mt
+      (OSWitness.Deploy.V1.v1Deploy (OSWitness.Linux.linuxOS vvar vdso fa) path fp chip agree mt
         (· = runW vvar vdso fa (tidOf main) main))
       tidOf main FW 0x80#64 0x80#64 imgW 0x12e91c :=
   trustV_of_executes vvar vdso fa real _ tidOf main fun _ h => h
