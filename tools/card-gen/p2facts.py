@@ -55,9 +55,10 @@ def cond(a, w):
 
 def safe(w):
     """x0-preserving: data-processing (imm or reg) with Rd != 0, or a store without writeback
-    (unsigned-offset STR*, or unscaled STUR*)."""
+    (unsigned-offset STR*, or unscaled STUR*). Both store masks require opc = 00 (a store): the
+    sign-extending loads LDRS* / LDURS* (opc = 1x, burn-3 MED-1) and PRFM are not safe."""
     dp = (w >> 25) & 0xE == 0x8 or (w >> 25) & 0x7 == 0x5
-    st = w & 0x3B400000 == 0x39000000 or w & 0x3B600C00 == 0x38000000
+    st = w & 0x3BC00000 == 0x39000000 or w & 0x3BE00C00 == 0x38000000
     return (dp and w & 0x1F != 0) or st
 
 
@@ -172,7 +173,9 @@ def main(spec, emit=True):
                 "",
                 "The ONE-LEVEL fact only. `helperTargets` and `blrSites` are named DATA: nothing",
                 "here says what a helper or an indirect call does (residuals for Doug,",
-                "D-LEANHEAP).",
+                "D-LEANHEAP). `syscallSites_ok` covers entry into a site window from inside",
+                "mimalloc by direct branches only: entry from outside mimalloc, or through the",
+                "`blrSites` indirect branches, is part of the residual.",
                 "-/", "@[expose] public section", "set_option autoImplicit false",
                 f"namespace {m.ns}", f"open {m.signerfacts_ns}", ""]
     D += ["/-- The mimalloc region `[lo, hi)` minus its one non-mimalloc gap `[gapLo, gapHi)`. -/",
@@ -195,7 +198,8 @@ def main(spec, emit=True):
     D += ["", f"/-- `{m.syscall_sym}` -/", f"def syscallEntry : Nat := {hx(sysc)}",
           f"/-- `{m.errno_sym}` -/", f"def errnoEntry : Nat := {hx(errno)}"]
     D += lst("syscallNrsNonMem", "Nat", [str(x) for x in m.syscall_nrs], per=8,
-             doc="getcpu 168, getrandom 278, mbind 235: no mapping call")
+             doc="getcpu 168, getrandom 278, mbind 235: none maps, unmaps, protects or "
+             "remaps memory")
     D += lst("syscallSites", "(Nat × Nat × Nat)",
              [f"({hx(b)}, {hx(k)}, {nr})" for b, k, nr in sites],
              per=2, doc="(BL syscall, MOVZ W0, nr)")
@@ -217,10 +221,11 @@ def main(spec, emit=True):
           "    let i := (w >>> 5) &&& 0x3FFF",
           "    some ((pc : Int) + 4 * (if i ≥ 0x2000 then (i : Int) - 0x4000 else i))",
           "  else none",
-          "/-- x0-preserving: data-processing with Rd ≠ 0, or a store without writeback. -/",
+          "/-- x0-preserving: data-processing with Rd ≠ 0, or a store (opc = 00) without",
+          "writeback: unsigned-offset `STR*` or unscaled `STUR*`. No load (`LDRS*` included). -/",
           "def safe (w : Nat) : Bool :=",
           "  ((w >>> 25 &&& 0xE == 0x8 || w >>> 25 &&& 0x7 == 0x5) && w &&& 0x1F != 0) ||",
-          "    w &&& 0x3B400000 == 0x39000000 || w &&& 0x3B600C00 == 0x38000000",
+          "    w &&& 0x3BC00000 == 0x39000000 || w &&& 0x3BE00C00 == 0x38000000",
           "def inWindow (t : Int) : Bool :=",
           "  syscallSites.any fun s => decide ((s.2.1 : Int) < t ∧ t ≤ s.1)",
           "def allowed (t : Nat) : Bool :=",
