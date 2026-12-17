@@ -1223,8 +1223,10 @@ def c_const(root, mods):
     Card instruction encodings, ISA decode masks and synthetic witness addresses are not image values
     and pass (boss 06:22Z). Generated image data (programfacts segment data, gen-signer-image, and
     p2facts MimallocP2: exactly one `-- image sha256:` line) is exempt but must name a pinned image.
-    Exemption is by header marker: a hand-written module that copies a marker escapes the scan; the
-    generators are reviewed and C-gen/regeneration checks are what tie a marked module to its generator.
+    Exemption is by marker text ALONE (reviewer-2 MED): no gate reruns a generator, so a marked
+    module is tied to its generator only by review, and a hand edit inside one (a changed data word) is
+    invisible here. Pending: a C-regen gate (rerun each generator on the pinned ELF, cmp). The p2facts
+    marker counts only in the first 6 lines (reviewer-2 LOW); the two older markers sit in doc text.
     Known gap (reviewer-2 LOW): in row prose a bare hex run is checked only at 5-6 digits (7+ collide
     with git short shas), so a row must write an image address as 0x... or as an @facts: reference."""
     pinned = {r[1] for r in read_programs(root)}
@@ -1307,7 +1309,7 @@ def c_const(root, mods):
             generated.add(m.rel)
             for val, name in (facts_constants(m).items() if "/Proofs/" not in m.rel.replace(os.sep, "/") else ()):
                 V.setdefault(val, f"facts data {name}")
-        elif P2FACTS_MARKER in m.raw:
+        elif P2FACTS_MARKER in "\n".join(m.raw.splitlines()[:6]):
             shas = P2FACTS_SHA_RE.findall(m.raw)
             if len(shas) != 1 or shas[0] not in pinned:
                 v.append(f"{m.rel}: generated p2facts data does not name exactly one image pinned in tools/programs.tsv")
