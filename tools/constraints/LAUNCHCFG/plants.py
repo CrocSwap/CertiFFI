@@ -199,6 +199,10 @@ try:
     kplant("keypath-dir-sticky-ok", "PASS", B + ["--key-file", wk], ["/bin/ls", wk],
            lambda r: f"keypath {wk}" in r.stderr)
     os.chmod(wd, 0o700)
+    lk = os.path.join(d, "linkdir")
+    os.symlink(wd, lk)       # a symlinked ANCESTOR (the file itself is not a link)
+    kplant("keypath-symlinked-parent-refused", "FAIL", B + ["--key-file", lk + "/signer.key"],
+           ["/bin/ls", lk + "/signer.key"], lambda r: True, need="is not canonical")
     kplant("key-fd-without-file-refused", "FAIL", B + ["--key-fd", "5"], ["/bin/true"],
            lambda r: r.returncode == 0)
 finally:
@@ -206,7 +210,8 @@ finally:
     for f in os.listdir(d):
         try:
             q = os.path.join(d, f)
-            os.chmod(q, 0o700 if os.path.isdir(q) and not os.path.islink(q) else 0o600)
+            if not os.path.islink(q):    # chmod follows links: leave them alone
+                os.chmod(q, 0o700 if os.path.isdir(q) else 0o600)
         except OSError:
             pass
     shutil.rmtree(d)

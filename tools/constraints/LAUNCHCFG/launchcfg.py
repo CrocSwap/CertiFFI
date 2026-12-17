@@ -126,6 +126,9 @@ def fs_type(fd):
 def dir_check(kpath, bad):
     """Ancestors of the key path: owner launcher-uid or root; group/other-writable only if
     sticky (then another uid cannot replace our file)."""
+    if os.path.realpath(kpath) != kpath:     # reviewer-2 LOW-3: no symlinked ancestor
+        bad.append(f"key path {kpath} is not canonical (realpath {os.path.realpath(kpath)}): "
+                   "a symlinked ancestor could be retargeted")
     d = os.path.dirname(kpath)
     while True:
         st = os.stat(d)
