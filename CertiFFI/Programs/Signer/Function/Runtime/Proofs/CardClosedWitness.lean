@@ -2,10 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.CardClosed
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.ImageStoredSigner
-public import CertiFFI.Generic.Card.LessThanBit.Witness
-public import IsaWitness.Release.Export.LtbSealWitnessRChip
-public import IsaWitness.Arch.Interface.Translate.Equiv
-public import IsaWitness.Arch.Interface.Translate.View
+public import CertiFFI.Generic.Card.LessThanBit.WitnessR
 public import CertiFFI.Generic.Card.WitnessType
 /-!
 # CertiFFI.Programs.Signer.Runtime.CardClosedWitness
@@ -16,9 +13,9 @@ claims' own instance (`D := signerD r …`, `F := SignerFootprint r`, base `r.ba
 `lb = r.base`, seal offset `0x12e91c`) hold at one concrete record `rA` with the execution set
 `E := {runR, runL}`, and their guards are exercised.
 
-* `runR`: the launch of `LtbSealWitnessR.stS` (every GPR 0), which is a card entry: `CardEntryU`
-  and `Sealed rA.base 0x12e91c` hold there (`entryR`), with `LinuxQuiet`, `RseqCsIsolated`,
-  `CardEntryS` and `ResidentX`.
+* `runR`: the launch of `WitnessR.stR` (`LtbSealWitnessR.stS`, every GPR 0), a card entry:
+  `CardEntryU` and `Sealed rA.base 0x12e91c` hold there (`entryR`), with `LinuxQuiet`,
+  `RseqCsIsolated`, `CardEntryS` and `ResidentX`.
 * `runL`: an ELF launch at `rA.base + entryOff` from a state with no EL0 mapping, whose kernel
   record stores the signer image at `rA.base` (`imageAtLaunch_L`): the launch pin is met there.
 
@@ -48,18 +45,19 @@ open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open IsaWitness.Release.Export
 open CertiFFI.Generic.Card.LessThanBit
 open CertiFFI.Generic.Abi (imageStored)
+open CertiFFI.Generic.Card.LessThanBit.WitnessR
 
 /-! ## The record and the image -/
 
 /-- The entry state of `runR`. -/
-private abbrev sR : State := LtbSealWitnessR.stS
+private abbrev sR : State := stR
 
-/-- The record: load base `lbR` (wrapped), rseq area `0x140` (on the witness page). -/
+/-- The record: load base `lbW` (wrapped), rseq area `0x140` (on the witness page). -/
 private def rA : LaunchRecord where
   vvar := 0x7fff00000000#64
   vdso := 0x7fff00004000#64
   fa := fun _ _ _ => .allow
-  base := LtbSealWitnessR.lbR
+  base := lbW
   stackLo := 0x7fffeffff000#64
   stackHi := 0x7ffff0000000#64
   rseqArea := 0x140#64
@@ -67,160 +65,17 @@ private def rA : LaunchRecord where
   tidOf := id
 
 /-- The lessThanBit card in the signer image: entry offset `0x1a5240`, 140 bytes. -/
-private def imgL : Image := ⟨0x1a5240, 140, codeBytes⟩
+private abbrev imgL : Image := imgR
 
-private theorem addr_ofNat (m k : Nat) :
-    addr (BitVec.ofNat 64 m) k = BitVec.ofNat 64 (m + k) := by
-  unfold addr; apply BitVec.eq_of_toNat_eq; simp [Nat.add_mod]
-
-private theorem start_80 : imgL.start rA.base = BitVec.ofNat 64 0x80 := by
-  show addr LtbSealWitnessR.lbR 0x1a5240 = _; unfold addr; decide
-
-private theorem base_80 : rA.base + 0x1a5240#64 = 0x80#64 := LtbSealWitnessR.lbR_card
-
-/-! ## The card entry at `sR` -/
-
-private theorem pageByte_all :
-    (List.range 140).all
-      (fun k => LtbSealWitnessR.pageByte (0x80 + k) == codeBytes.getD k 0) = true := by
-  decide +kernel
-
-private theorem pageByte_code (k : Nat) (hk : k < 140) :
-    LtbSealWitnessR.pageByte (0x80 + k) = codeBytes.getD k 0 :=
-  beq_iff_eq.mp (List.all_eq_true.mp pageByte_all k (List.mem_range.mpr hk))
-
-private theorem view_eq : OSWitness.Standard.abiView (userSide sR) = SvebAbiView.abiView sR :=
-  OSWitness.Standard.abiView_userSide _ LtbSealWitnessR.el
-
-private theorem witness_mem (n : Nat) (hn : n < 0x180) :
-    (SvebAbiView.abiView sR).mem (BitVec.ofNat 64 n) = some (LtbSealWitnessR.pageByte n) :=
-  (LtbSealWitnessR.readByte n hn).1
-
-private theorem witness_exec (n : Nat) (hn : n < 0x180) :
-    (SvebAbiView.abiView sR).exec (BitVec.ofNat 64 n) = true := by
-  rw [SvebAbiView.abiView_exec]; exact (LtbSealWitnessR.readByte n hn).2
-
-/-- The page's bytes `[m, m + n)` as a little-endian number. -/
-private def pageNatR (m : Nat) : Nat → Nat
-  | 0 => 0
-  | n + 1 => (LtbSealWitnessR.pageByte m).toNat + 256 * pageNatR (m + 1) n
-
-private theorem readLE_page : ∀ (n m : Nat), m + n ≤ 0x180 →
-    readLE (SvebAbiView.abiView sR) (BitVec.ofNat 64 m) n = some (pageNatR m n)
-  | 0, _, _ => rfl
-  | n + 1, m, h => by
-    have ih := readLE_page n (m + 1) (by omega)
-    simp [readLE, witness_mem m (by omega), addr_ofNat, ih, pageNatR]
-
-/-- The object at VA 0: limb 0 is the seal record's saved LR, the others are 0. -/
-private theorem obj : ∀ i < 4, read64 (SvebAbiView.abiView sR)
-    (addr (BitVec.ofNat 64 0) (8 + 8 * i)) =
-      some ([LtbSealWitnessR.sealLR, 0#64, 0#64, 0#64].getD i 0) := by
-  intro i hi
-  unfold read64
-  rw [addr_ofNat, readLE_page 8 _ (by omega)]
-  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 by omega) with rfl | rfl | rfl | rfl <;> decide +kernel
-
-/-- **The user-side entry facts at `sR`**, at the claims' base `rA.base + 0x1a5240` and
-`lb = rA.base`, image `imgL`. -/
 private theorem cardEntryU_R :
-    CardEntryU LtbSealWitnessR.sealLR 0 0 0 LtbSealWitnessR.sealLR 0 0 0 (rA.base + 0x1a5240#64)
-      0#64 0#64 0#64 rA.base imgL (userSide sR) where
-  pc := by
-    rw [base_80, view_eq, SvebAbiView.abiView_pc _ LtbSealWitnessR.el]; exact LtbSealWitnessR.pc
-  x0 := by rw [view_eq]; exact LtbSealWitnessR.x0
-  x1 := by rw [view_eq]; exact LtbSealWitnessR.x1
-  x30 := by rw [view_eq]; exact LtbSealWitnessR.x30
-  retOut := by rw [base_80]; decide
-  retLine := by
-    rw [base_80]
-    rintro ⟨k, hk, h⟩
-    have := congrArg BitVec.toNat h
-    simp only [BitVec.toNat_add, BitVec.toNat_ofNat] at this
-    omega
-  retLow := by decide
-  code := by
-    rw [view_eq]
-    refine ⟨rfl, fun k hk => ?_⟩
-    have hk' : k < 140 := hk
-    have e : addr (imgL.start rA.base) k = BitVec.ofNat 64 (0x80 + k) := by
-      rw [start_80, addr_ofNat]
-    rw [e]
-    refine ⟨?_, witness_exec _ (by omega)⟩
-    rw [witness_mem _ (by omega), pageByte_code k hk']
-    simp only [List.getD_eq_getElem?_getD]
-    rw [List.getElem?_eq_getElem (show k < codeBytes.length from hk)]
-    rfl
-  codeIs := rfl
-  start := by rw [start_80, base_80]
-  objA := by rw [view_eq]; exact obj
-  objB := by rw [view_eq]; exact obj
-  boundA := by decide
-  boundB := by decide
-  boundBase := by rw [base_80]; decide
-  align := by rw [base_80]; decide
-  btype := by
-    show (OSWitness.Machine.userRegs sR).btype = 0#2
-    simp [OSWitness.Machine.userRegs, LtbSealWitnessR.el, LtbSealWitnessR.btype]
-  il := by
-    show (OSWitness.Machine.userRegs sR).il = 0#1
-    simp [OSWitness.Machine.userRegs, LtbSealWitnessR.el, LtbSealWitnessR.il]
+    CardEntryU sealLRW 0 0 0 sealLRW 0 0 0 (rA.base + 0x1a5240#64)
+      0#64 0#64 0#64 rA.base imgL (userSide sR) := cardEntryU_stR
 
-/-- **The seal marker at `sR`**: the chain `[0]` from `x29 = 0`; the saved-LR slot (VA 8) holds
-`rA.base + 0x12e91c`. -/
-private theorem sealed_R : Sealed rA.base 0x12e91c (userSide sR) := by
-  unfold Sealed; rw [view_eq]
-  have h29 : sR.regs.gpr[29] = 0#64 := by decide +kernel
-  refine ⟨[0#64], congrArg some h29.symm, fun i _ _ _ h => by simp at h, 0#64, rfl, ?_⟩
-  rw [show addr rA.base 0x12e91c = LtbSealWitnessR.sealLR by
-    show addr LtbSealWitnessR.lbR 0x12e91c = _; unfold addr; decide]
-  exact obj 0 (by omega)
+private theorem sealed_R : Sealed rA.base 0x12e91c (userSide sR) := sealed_stR
 
-private theorem objVA (p i : Nat) (_hp : p + 40 < 2 ^ 64) (_hi : i < 32) :
-    BitVec.ofNat 64 p + 8 + BitVec.ofNat 64 i = BitVec.ofNat 64 (p + 8 + i) := by
-  apply BitVec.eq_of_toNat_eq; simp [Nat.add_mod]
+private theorem cardEntryS_R : CardEntryS (rA.base + 0x1a5240#64) 0#64 0#64 sR := cardEntryS_stR
 
-/-- **The system-side entry facts at `sR`.** -/
-private theorem cardEntryS_R : CardEntryS (rA.base + 0x1a5240#64) 0#64 0#64 sR := by
-  rw [base_80]
-  exact {
-    rdd := by rw [LtbSealWitnessR.seeReset_stS]; exact LtbSealWitnessR.readDescDisjoint
-    leafA := fun i hi _ => by
-      rw [LtbSealWitnessR.seeReset_stS, objVA 0 i (by omega) hi]
-      exact LtbSealWitnessR.normalLeaf _ (by omega)
-    leafB := fun i hi _ => by
-      rw [LtbSealWitnessR.seeReset_stS, objVA 0 i (by omega) hi]
-      exact LtbSealWitnessR.normalLeaf _ (by omega)
-    walks := by
-      rw [LtbSealWitnessR.seeReset_stS]
-      intro j _ c hc
-      exact LtbSealWitnessR.readsBacked _ c hc _
-    host := by
-      rw [LtbSealWitnessR.seeReset_stS]; unfold HostCfg
-      exact ⟨LtbSealWitnessR.regime, LtbSealWitnessR.tge, LtbSealWitnessR.irq⟩
-    chip := by rw [LtbSealWitnessR.seeReset_stS]; exact LtbSealWitnessR.chip
-    os := by rw [LtbSealWitnessR.seeReset_stS]; exact LtbSealWitnessR.maintained
-    feat := ⟨by decide +kernel, by decide +kernel⟩
-    run := by rw [LtbSealWitnessR.seeReset_stS]; exact LtbSealWitnessR.entryRun
-    cfgScope := by rw [LtbSealWitnessR.seeReset_stS]; exact LtbSealWitnessR.cfgScope
-    emu := by rw [LtbSealWitnessR.seeReset_stS]; exact LtbSealWitnessR.emu
-    user := by rw [LtbSealWitnessR.seeReset_stS]; exact LtbSealWitnessR.userP
-    cfg0 := by rw [LtbSealWitnessR.seeReset_stS]; exact LtbSealWitnessR.cfg0
-    btypeNext := by rw [LtbSealWitnessR.seeReset_stS]; exact LtbSealWitnessR.btypeNext }
-
-private theorem codeVA (j : Nat) (_hj : j < 140) :
-    0x80#64 + BitVec.ofNat 64 j = BitVec.ofNat 64 (0x80 + j) := by
-  apply BitVec.eq_of_toNat_eq; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
-
-/-- **Residency at `sR`**: every byte of `Fc` reads at EL0, every code byte fetches. -/
-private theorem residentX_R : ResidentX (rA.base + 0x1a5240#64) 0#64 0#64 sR := by
-  rw [base_80]
-  refine ⟨?_, fun j hj => ?_⟩
-  · rintro va (⟨j, hj, rfl⟩ | ⟨i, hi, rfl | rfl⟩)
-    · rw [codeVA j hj, (LtbSealWitnessR.readByte _ (by omega)).1]; rfl
-    · rw [objVA 0 i (by omega) hi, (LtbSealWitnessR.readByte _ (by omega)).1]; rfl
-    · rw [objVA 0 i (by omega) hi, (LtbSealWitnessR.readByte _ (by omega)).1]; rfl
-  · rw [codeVA j hj]; exact (LtbSealWitnessR.readByte _ (by omega)).2
+private theorem residentX_R : ResidentX (rA.base + 0x1a5240#64) 0#64 0#64 sR := residentX_stR
 
 /-! ## The launch records' stack page -/
 
@@ -257,21 +112,6 @@ private theorem kR_rseq (tid : Nat) (a : OSWitness.Machine.VA × Nat × BitVec 3
   change (if tid = tid then some (rA.rseqArea, 32, 0xd428bc00#32) else none) = some a at h
   simp only [ite_true, Option.some.injEq] at h; rw [← h]
 
-private theorem userMem (n : Nat) (hn : n < 0x180) :
-    (userSide sR).mem (BitVec.ofNat 64 n) = some (LtbSealWitnessR.pageByte n) :=
-  (congrFun (congrArg View.mem view_eq) _).trans (witness_mem n hn)
-
-private theorem inc1 (m : Nat) :
-    BitVec.ofNat 64 m + 1#64 = BitVec.ofNat 64 (m + 1) := by
-  apply BitVec.eq_of_toNat_eq; simp [Nat.add_mod]
-
-private theorem readLE_user : ∀ (n m : Nat), m + n ≤ 0x180 →
-    OSWitness.Linux.readLE (userSide sR).mem (BitVec.ofNat 64 m) n = some (pageNatR m n)
-  | 0, _, _ => rfl
-  | n + 1, m, h => by
-    have ih := readLE_user n (m + 1) (by omega)
-    simp [OSWitness.Linux.readLE, userMem m (by omega), inc1 m, ih, pageNatR]
-
 private theorem content_kR (tid : Nat) :
     OSWitness.Linux.space.content (kR tid) (userSide sR) = (userSide sR).mem := by
   funext va
@@ -279,9 +119,7 @@ private theorem content_kR (tid : Nat) :
   cases (userSide sR).mem va <;> rfl
 
 private theorem rseqCs_zero :
-    OSWitness.Linux.readLE (userSide sR).mem (rA.rseqArea + 8#64) 8 = some 0 := by
-  rw [show rA.rseqArea + 8#64 = BitVec.ofNat 64 0x148 from rfl, readLE_user 8 0x148 (by omega)]
-  exact congrArg some (by decide +kernel)
+    OSWitness.Linux.readLE (userSide sR).mem (rA.rseqArea + 8#64) 8 = some 0 := rseqCs_stR
 
 /-- `LinuxQuiet` at `kR` for the signer footprint: `SignerFootprint rA` excludes the rseq kernel
 fields of `rA.rseqArea`, which is `kR`'s registration. -/
@@ -308,74 +146,19 @@ private theorem rseqIso_kR (tid : Nat) : RseqCsIsolated tid (kR tid) := fun a h 
     rcases hb with hb | ⟨_, hb⟩ <;> cases hb
   · unfold InStack; simp only [rA, BitVec.toNat_add, BitVec.toNat_ofNat]; omega
 
-private theorem launchRegs_R :
-    OSWitness.Linux.LaunchRegs (userRegs sR) (V1LaunchK.launchAuxv (userRegs sR).pc) :=
-  ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    by decide +kernel, by decide +kernel, fun _ => V1LaunchK.launchAuxv_entry _⟩
-
-private theorem resumeBase_R : ResumeBase sR := by unfold ResumeBase; decide +kernel
-
 private theorem launch_R (tid : Nat) : rA.os.launch.init sR (kR tid) tid :=
-  ⟨launchRegs_R, launchK_withStack (V1LaunchK.launchKFor_launchK _ _), resumeBase_R,
-    LtbSealWitnessR.btype,
-    LtbSealWitnessR.dit, LtbSealWitnessR.ssbs, rfl⟩
+  ⟨launchRegs_stR, launchK_withStack (V1LaunchK.launchKFor_launchK _ _), resumeBase_stR,
+    btype_stR, dit_stR, ssbs_stR, rfl⟩
 
 /-- The run that launches thread `main` at `sR` and stops there (0 executed steps). -/
 private abbrev runR : RealRun := V1LaunchView.launchRun rA.os sR (kR (rA.tidOf rA.main)) rA.main
 
 /-! ## `runL`: an ELF launch with the signer image stored -/
 
-/-- The launch registers: every GPR, vector and FP control/status register 0, `SP_EL0 = 0`, PC
-`pc`, EL0, AArch64, `SSBS = 1`. -/
-private def regsL (pc : BitVec 64) : ArmFull.Regs :=
-  { (default : ArmFull.Regs) with
-    gpr := Vector.replicate 31 0#64
-    _Z := Vector.replicate 32 0#2048
-    FPCR := 0#64
-    FPSR := 0#64
-    SP_EL0 := 0#64
-    _PC := pc
-    bank_BitVec_64 := fun _ => 0#64
-    PSTATE := { (default : ArmFull.Regs).PSTATE with
-      EL := 0#2, nRW := 0#1, SS := 0#1, BTYPE := 0#2, DIT := 0#1, SSBS := 1#1,
-      N := 0#1, Z := 0#1, C := 0#1, V := 0#1 } }
+/-- The launch state of `runL`: no EL0 memory, PC at the signer's ELF entry `rA.base + entryOff`. -/
+private abbrev sL : State := WitnessR.sL
 
-/-- A launch state with no memory and stage-1 translation off at EL0, PC `pc`. -/
-private def sAt (pc : BitVec 64) : State := { (default : State) with regs := regsL pc }
-
-/-- The launch state of `runL`: PC at the signer's ELF entry `rA.base + entryOff`. -/
-private abbrev sL : State := sAt (rA.base + BitVec.ofNat 64 SignerImage.entryOff)
-
-section Empty
-open IsaWitness.Std.Translate Sail ArmFull ArmFull.Functions
-set_option maxRecDepth 20000
-
-private theorem pcfree (pc va : BitVec 64) : cfgAt (sAt pc) va = cfgAt (sAt 0#64) va := by
-  unfold sAt regsL; rfl
-
-private theorem regime0 : runVal (TranslationRegime EL0) (sAt 0#64) = some .Regime_EL10 := by
-  have hmap : (runVal (TranslationRegime EL0) (sAt 0#64)).map Regime.ctorIdx = some 4 := by
-    decide +kernel
-  cases h : runVal (TranslationRegime EL0) (sAt 0#64) with
-  | none => rw [h] at hmap; cases hmap
-  | some r => rw [h] at hmap; cases r <;> first | rfl | (exfalso; revert hmap; decide)
-
-private theorem s1off0 :
-    runVal (AArch64_S1Enabled .Regime_EL10 .AccessType_GPR) (sAt 0#64) = some false := by
-  decide +kernel
-
-/-- No VA has an EL0 translation configuration at `sAt pc`. -/
-private theorem cfgAt_none (pc va : BitVec 64) : cfgAt (sAt pc) va = none := by
-  rw [pcfree]; unfold cfgAt; rw [regime0]
-  simp only [need]
-  rfl
-
-/-- **The user memory at `sAt pc` is empty.** -/
-private theorem el0Read_none (pc va : BitVec 64) : el0ReadByte? (sAt pc) va = none := by
-  unfold el0ReadByte?; rw [cfgAt_none]; rfl
-
-end Empty
+private theorem pc_entry : pcL = rA.base + BitVec.ofNat 64 SignerImage.entryOff := by decide
 
 /-- The launch kernel record of `runL`: the image's file bytes are stored aside at `rA.base`. -/
 private abbrev kL (tid : Nat) : OSWitness.Linux.LinuxK :=
@@ -384,17 +167,9 @@ private abbrev kL (tid : Nat) : OSWitness.Linux.LinuxK :=
 
 private theorem elL : sL.regs.PSTATE.EL = 0#2 := rfl
 
-private theorem launchRegs_L :
-    OSWitness.Linux.LaunchRegs (userRegs sL) (V1LaunchK.launchAuxv (userRegs sL).pc) :=
-  ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    by decide +kernel, by decide +kernel, fun _ => V1LaunchK.launchAuxv_entry _⟩
-
-private theorem resumeBase_L : ResumeBase sL := by unfold ResumeBase; decide +kernel
-
 private theorem launch_L (tid : Nat) : rA.os.launch.init sL (kL tid) tid :=
-  ⟨launchRegs_L, launchK_withStack (V1LaunchK.launchKFor_launchK _ _), resumeBase_L, rfl, rfl, rfl,
-    rfl⟩
+  ⟨launchRegs_sL, launchK_withStack (V1LaunchK.launchKFor_launchK _ _), resumeBase_sL, rfl, rfl,
+    rfl, rfl⟩
 
 /-- The run that launches thread `main` at `sL` and stops there. -/
 private abbrev runL : RealRun := V1LaunchView.launchRun rA.os sL (kL (rA.tidOf rA.main)) rA.main
@@ -404,7 +179,7 @@ private theorem content_L (tid : Nat) (va : OSWitness.Machine.VA) :
     OSWitness.Standard.Call.callContent rA.os (.running (kL tid) sL) va =
       imageStored hexByteAt rA.base SignerImage.segments va := by
   show ((userSide sL).mem va <|> (kL tid).stored va) = _
-  rw [show (userSide sL).mem va = none from el0Read_none _ va]
+  rw [show (userSide sL).mem va = none from userMem_sAt _ va]
   rfl
 
 /-- **The launch pin's image at `runL`**: the signer's file bytes and zero tails at `rA.base`, and
@@ -412,7 +187,7 @@ the launch PC at the ELF entry. -/
 private theorem imageAtLaunch_L (tid : Nat) : ImageAtLaunch rA (kL tid) sL :=
   ⟨fun _ hs _ hj => by rw [content_L]; exact signer_imageStored_file _ hs hj,
    fun _ hs _ hf hj => by rw [content_L]; exact signer_imageStored_tail _ hs hf hj,
-   rfl⟩
+   pc_entry⟩
 
 /-! ## `TrustV` / `TrustVL` at `E := {runR, runL}` -/
 
@@ -459,8 +234,7 @@ private theorem pcR_ne :
     ¬ (OSWitness.Standard.Call.callProj rA.os (.running (kR (rA.tidOf rA.main)) sR)).pc =
       rA.base + BitVec.ofNat 64 SignerImage.entryOff := by
   show ¬ (userRegs sR).pc = _
-  simp only [userRegs, LtbSealWitnessR.el]
-  decide
+  rw [pc_stR]; decide
 
 /-- **`TrustVL` at the claims' instance** (`card_v1C_launched_closed`'s hypothesis): the launch pin
 `ImageAtLaunch rA` at `entryPC = rA.base + entryOff`. -/
@@ -560,7 +334,7 @@ attribute [local instance high] SveV1Closed.modelFacts_Model_SimdAccess
 attribute [local instance high] SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
 /-- The witness's `F₀`: the EL0 ID view of the witness state. -/
-private abbrev F0A : ArmFull.Feature → Bool := IsaWitness.Std.featureAt sR.regs
+private abbrev F0A : ArmFull.Feature → Bool := F0W
 
 /-- The witness deployment: `signerD rA [] (fun _ => []) F0A EA`. -/
 private abbrev DA : DeploymentConstraints rA.os := signerD rA [] (fun _ => []) F0A EA
