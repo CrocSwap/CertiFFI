@@ -40,26 +40,88 @@ def phasecUserConst (env : Environment) (n : Name) : Bool :=
   !((privateToUserName? n).getD n).isInternal && !isAuxRecursor env n && !isNoConfusion env n && !(env.isProjectionFn n) &&
   !(phasecStructureLemma env n)
 
+/-- Doug D2143: the dependency map of a run, built once by the G-exec walk and read by the later
+checks of the same `#phasec_all` block: per constant of the closure, the constants its type uses and
+the constants its value uses (`value?` with opaques; none: empty). A constant outside the map is
+computed directly, so a check given the empty map (a command run alone) walks exactly as before. -/
+structure PhasecDeps where
+  ty : Std.HashMap Name (Array Name) := {}
+  val : Std.HashMap Name (Array Name) := {}
 
+/-- `ci.type.getUsedConstants`, from the map when it has `ci`. -/
+def PhasecDeps.tyOf (d : PhasecDeps) (ci : ConstantInfo) : Array Name :=
+  match d.ty.get? ci.name with
+  | some a => a
+  | none => ci.type.getUsedConstants
 
-elab "#phasec_semantic" : command => liftTermElabM do
-  let env ← getEnv
+/-- The constants of `ci.value? (allowOpaque := true)` (empty without a value), from the map when
+it has `ci`. -/
+def PhasecDeps.valOf (d : PhasecDeps) (ci : ConstantInfo) : Array Name :=
+  match d.val.get? ci.name with
+  | some a => a
+  | none => match ci.value? (allowOpaque := true) with
+    | some v => v.getUsedConstants
+    | none => #[]
+
+/-- `phasecModOf env n`, with `names = env.header.moduleNames` read once per check (D2143). -/
+def phasecModIn (names : Array Name) (env : Environment) (n : Name) : Name :=
+  match env.getModuleIdxFor? n with
+  | some i => names[i.toNat]!
+  | none => `_local
+
+/-- G-exec's closure walk from `roots` (D2143: an IO definition, building the run's dependency map):
+the map, the names not in the environment (in walk order), the non-std3 axioms, and the closure size. -/
+def phasecClosure (env : Environment) (roots : Array Name) :
+    IO (PhasecDeps × Array Name × NameHashSet × Nat) := do
   let std3 : List Name := [``propext, ``Classical.choice, ``Quot.sound]
+  let mut seen : NameHashSet := {}
+  let mut ty : Std.HashMap Name (Array Name) := {}
+  let mut val : Std.HashMap Name (Array Name) := {}
+  let mut todo : Array Name := roots
+  let mut unknown : Array Name := #[]
+  let mut bad : NameHashSet := {}
+  while !todo.isEmpty do
+    let n := todo.back!
+    todo := todo.pop
+    if seen.contains n then continue
+    seen := seen.insert n
+    match env.find? n with
+    | none => unknown := unknown.push n
+    | some ci =>
+      if ci matches .axiomInfo _ then
+        unless std3.contains n do bad := bad.insert n
+      let ts := ci.type.getUsedConstants
+      let vs := match ci.value? (allowOpaque := true) with
+        | some v => v.getUsedConstants
+        | none => #[]
+      ty := ty.insert n ts
+      val := val.insert n vs
+      for c in ts do
+        unless seen.contains c do todo := todo.push c
+      for c in vs do
+        unless seen.contains c do todo := todo.push c
+  return ({ ty, val }, unknown, bad, seen.size)
+
+def phasecSemanticRun : CommandElabM PhasecDeps := liftTermElabM do
+  let env ← getEnv
+  let names := env.header.moduleNames
   let mut locals : Array (Name × Name) := #[]
   for i in [0:env.header.moduleNames.size] do
     let m := env.header.moduleNames[i]!
     if m.getRoot == `CertiFFI then
       for n in env.header.moduleData[i]!.constNames do
         locals := locals.push (n, m)
+  -- G-exec's closure walk first (D2143: it builds the run's dependency map); logged below, in the
+  -- original order
+  let (deps, unknown, bad, size) ← phasecClosure env (locals.map (·.1))
   -- per-module checks
   for (n, m) in locals do
     let some ci := env.find? n | logInfo m!"SEM C-split BAD {n}: missing from the environment"; continue
     let isGeneric := m.components.take 2 == [`CertiFFI, `Generic]
     if isGeneric then
-      let mut cs := ci.type.getUsedConstants
-      if let some v := ci.value? (allowOpaque := true) then cs := cs ++ v.getUsedConstants
+      let cs := deps.tyOf ci ++ deps.valOf ci
       for c in cs do
-        let cm := phasecModOf env c
+        let cm := phasecModIn names env c
         if cm.components.take 2 == [`CertiFFI, `Programs] then
           logInfo m!"SEM C-generic BAD {n} ({m}) mentions {c} ({cm})"
     unless phasecUserConst env n do continue
@@ -82,32 +144,20 @@ elab "#phasec_semantic" : command => liftTermElabM do
       | .inductInfo _ => logInfo m!"SEM C-split BAD {m}: non-private inductive {n}"
       | _ => pure ()
   -- G-exec: the axioms of the closure
-  let mut seen : NameHashSet := {}
-  let mut todo : Array Name := locals.map (·.1)
-  let mut bad : NameHashSet := {}
-  while !todo.isEmpty do
-    let n := todo.back!
-    todo := todo.pop
-    if seen.contains n then continue
-    seen := seen.insert n
-    match env.find? n with
-    | none => logInfo m!"SEM G-exec BAD unknown constant {n} in the closure"
-    | some ci =>
-      if ci matches .axiomInfo _ then
-        unless std3.contains n do bad := bad.insert n
-      for c in ci.type.getUsedConstants do
-        unless seen.contains c do todo := todo.push c
-      if let some v := ci.value? (allowOpaque := true) then
-        for c in v.getUsedConstants do
-          unless seen.contains c do todo := todo.push c
+  for n in unknown do
+    logInfo m!"SEM G-exec BAD unknown constant {n} in the closure"
   unless bad.isEmpty do
     for (n, _) in locals do
       let ax ← collectAxioms n
       for a in ax do
         if bad.contains a then logInfo m!"SEM G-exec BAD {n} uses axiom {a}"
-  logInfo m!"SEM DONE {locals.size} {seen.size}"
+  logInfo m!"SEM DONE {locals.size} {size}"
+  return deps
 
-#phasec_semantic
+syntax (name := phasecSemantic) "#phasec_semantic" : command
+
+@[command_elab phasecSemantic] def phasecSemanticElab : CommandElab := fun _ => do
+  discard phasecSemanticRun
 
 /-! ## C-claim (burn-3 A3; PHASE-C-ARCH §3)
 
@@ -498,8 +548,33 @@ partial def phasecV1Args (e : Expr) : Array (FVarId × Nat) :=
 
 syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" "[" str,* "]" "[" str,* "]" str : command
 
-@[command_elab phasecClaim] def phasecClaimElab : CommandElab := fun stx => liftTermElabM do
+/-- C-claim's closure walk from `t` (D2143: an IO definition over the run's dependency map): every
+constant outside the toolchain that is unsafe, opaque, @[extern] or @[implemented_by], in walk order,
+and the closure size. -/
+def phasecClaimClosure (deps : PhasecDeps) (env : Environment) (names : Array Name) (t : Name) :
+    IO (Array (Name × String) × Nat) := do
+  let mut seen : NameHashSet := {}
+  let mut todo : Array Name := #[t]
+  let mut found : Array (Name × String) := #[]
+  while !todo.isEmpty do
+    let n := todo.back!
+    todo := todo.pop
+    if seen.contains n then continue
+    seen := seen.insert n
+    let some c := env.find? n | continue
+    unless phasecToolchain (phasecModIn names env n) do
+      if c.isUnsafe then found := found.push (n, "unsafe")
+      if c matches .opaqueInfo _ then found := found.push (n, "opaque")
+      if isExtern env n then found := found.push (n, "@[extern]")
+      if (Compiler.implementedByAttr.getParam? env n).isSome then
+        found := found.push (n, "@[implemented_by]")
+    for d in deps.tyOf c do unless seen.contains d do todo := todo.push d
+    for d in deps.valOf c do unless seen.contains d do todo := todo.push d
+  return (found, seen.size)
+
+def phasecClaimRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := liftTermElabM do
   let env ← getEnv
+  let names := env.header.moduleNames
   let t := stx[1].getId
   let shape := stx[2].getId
   let rows : List String := (stx[4].getSepArgs.map fun s => s.isStrLit?.getD "").toList
@@ -604,24 +679,11 @@ syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" "[" str,
       if ← (do let ty ← inferType a; pure ty.isProp) then
         logInfo m!"{tag}: statement argument {(← ppExpr a).pretty 100000} is a proposition"
   -- closure: no opaque / unsafe / extern / implemented_by outside the toolchain
-  let mut seen : NameHashSet := {}
-  let mut todo : Array Name := #[t]
-  while !todo.isEmpty do
-    let n := todo.back!
-    todo := todo.pop
-    if seen.contains n then continue
-    seen := seen.insert n
-    let some c := env.find? n | continue
-    unless phasecToolchain (phasecModOf env n) do
-      if c.isUnsafe then logInfo m!"{tag}: closure has unsafe {n}"
-      if c matches .opaqueInfo _ then logInfo m!"{tag}: closure has opaque {n}"
-      if isExtern env n then logInfo m!"{tag}: closure has @[extern] {n}"
-      if (Compiler.implementedByAttr.getParam? env n).isSome then
-        logInfo m!"{tag}: closure has @[implemented_by] {n}"
-    for d in c.type.getUsedConstants do unless seen.contains d do todo := todo.push d
-    if let some v := c.value? (allowOpaque := true) then
-      for d in v.getUsedConstants do unless seen.contains d do todo := todo.push d
-  logInfo m!"SEM CLAIM DONE {t} {seen.size}"
+  let (found, size) ← phasecClaimClosure deps env names t
+  for (n, k) in found do logInfo m!"{tag}: closure has {k} {n}"
+  logInfo m!"SEM CLAIM DONE {t} {size}"
+
+@[command_elab phasecClaim] def phasecClaimElab : CommandElab := fun stx => phasecClaimRun {} stx
 
 
 /-! ## C-claim, OPEN stubs (Doug D2052, reviewer-3)
@@ -631,7 +693,7 @@ as `S`: flip the row to PROVED instead), and no other CertiFFI constant cites on
 not citable by cards or claims). -/
 syntax (name := phasecOpen) "#phasec_open " "[" ident,* "]" : command
 
-@[command_elab phasecOpen] def phasecOpenElab : CommandElab := fun stx => liftTermElabM do
+def phasecOpenRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := liftTermElabM do
   let env ← getEnv
   let stubs : List Name := (stx[2].getSepArgs.map (·.getId)).toList
   for i in [0:env.header.moduleNames.size] do
@@ -644,12 +706,13 @@ syntax (name := phasecOpen) "#phasec_open " "[" ident,* "]" : command
           if stubs.contains s then
             logInfo m!"SEM C-claim BAD {s}: OPEN, but {n} proves it: flip the row to PROVED ({n})"
             continue
-      let mut used := c.type.getUsedConstants
-      if let some v := c.value? (allowOpaque := true) then used := used ++ v.getUsedConstants
+      let used := deps.tyOf c ++ deps.valOf c
       for s in stubs do
         if used.contains s then
           logInfo m!"SEM C-claim BAD {n}: cites the OPEN claim stub {s} (not citable while OPEN)"
   logInfo m!"SEM OPEN DONE {stubs.length}"
+
+@[command_elab phasecOpen] def phasecOpenElab : CommandElab := fun stx => phasecOpenRun {} stx
 
 
 /-! ## C-claim, reverse direction (burn-3 F4; narrowed by Doug 16:52Z, option 1)
@@ -801,6 +864,13 @@ def phasecIsaPkg (env : Environment) (n : Name) : Bool :=
 
 def phasecOswPkg (env : Environment) (n : Name) : Bool := (phasecModOf env n).getRoot == `OSWitness
 
+/-- `phasecIsaPkg` / `phasecOswPkg` over the hoisted module names (`phasecModIn`, D2143) -/
+def phasecIsaPkgIn (names : Array Name) (env : Environment) (n : Name) : Bool :=
+  [`IsaWitness, `ArmFull, `ArmCert, `Sail].contains (phasecModIn names env n).getRoot
+
+def phasecOswPkgIn (names : Array Name) (env : Environment) (n : Name) : Bool :=
+  (phasecModIn names env n).getRoot == `OSWitness
+
 /-- constants Lean derives for an inductive `I` (`I.rec`, `I.ctorIdx`, `I.ofNat_ctorIdx`, ...) -/
 def phasecDerived : List Name :=
   [`rec, `casesOn, `recOn, `noConfusion, `noConfusionType, `below, `brecOn, `binductionOn,
@@ -843,7 +913,7 @@ def phasecDerivedThmM (S : NameSet) (n : Name) : MetaM Bool := do
     else return true
   | _ => return false
 
-partial def phasecVocab (env : Environment) (D : Array Name) (inPkg : Name → Bool)
+partial def phasecVocab (deps : PhasecDeps) (env : Environment) (D : Array Name) (inPkg : Name → Bool)
     (insts : Array (Name × Name × Array Name)) (depth : Nat) : NameSet := Id.run do
   -- `depth` levels of bodies (gates.py CARD_VOCAB_DEPTH, locked; burn-3 condition 4: a name a
   -- card needs deeper is EXPORTED by ProgramCardV1, not reached by raising the depth)
@@ -854,8 +924,7 @@ partial def phasecVocab (env : Environment) (D : Array Name) (inPkg : Name → B
     for d in level do
       if let some ci := env.find? d then
         if !(ci matches .thmInfo _) then
-          if let some v := ci.value? (allowOpaque := true) then
-            nxt := nxt ++ v.getUsedConstants.filter inPkg
+          nxt := nxt ++ (deps.valOf ci).filter inPkg
     work := work ++ nxt.toList
     level := nxt
   let mut seen : NameSet := {}
@@ -865,7 +934,7 @@ partial def phasecVocab (env : Environment) (D : Array Name) (inPkg : Name → B
     if seen.contains n then continue
     seen := seen.insert n
     let some ci := env.find? n | continue
-    let mut next := ci.type.getUsedConstants.filter inPkg
+    let mut next := (deps.tyOf ci).filter inPkg
     if let .inductInfo ii := ci then
       next := next ++ ii.ctors.toArray
       for s in phasecDerived do
@@ -914,8 +983,9 @@ def phasecFieldOf (env : Environment) (S : NameSet) (n : Name) : Bool :=
 syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" "[" ident,* "]"
   "[" ident,* "]" "[" ident,* "]" "[" ident,* "]" "[" ident,* "]" : command
 
-@[command_elab phasecCard] def phasecCardElab : CommandElab := fun stx => liftTermElabM do
+def phasecCardRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := liftTermElabM do
   let env ← getEnv
+  let names := env.header.moduleNames
   let depth := stx[1].isNatLit?.getD 1
   let cardMods : List Name := (stx[3].getSepArgs.map (·.getId)).toList
   let oswMods : List Name := (stx[6].getSepArgs.map (·.getId)).toList
@@ -960,14 +1030,14 @@ syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" 
   let D := phasecModDecls env cardMods ++ DD ++ cardC
   let DO := phasecModDecls env oswMods ++ oswC
   -- the package instances and the package constants their types use, computed once
-  let pkg := fun n => phasecOswPkg env n || phasecIsaPkg env n
+  let pkg := fun n => phasecOswPkgIn names env n || phasecIsaPkgIn names env n
   let insts := (Meta.instanceExtension.getState env).instanceNames.foldl (fun acc n _ =>
     if pkg n then match env.find? n with
       | some ci => acc.push (n, ci.type.getForallBody.getAppFn.constName?.getD .anonymous,
                              ci.type.getUsedConstants.filter pkg)
       | none => acc
     else acc) (#[] : Array (Name × Name × Array Name))
-  let V := if D.isEmpty then {} else phasecVocab env D (phasecIsaPkg env) insts depth
+  let V := if D.isEmpty then {} else phasecVocab deps env D (phasecIsaPkgIn names env) insts depth
   -- G4 (burn-3 08:20Z): an instance a definition-only module declares joins V only for an
   -- allowlisted class (phasecInstClasses), however it was reached (seed or body closure)
   let DDset : NameSet := DD.foldl (·.insert ·) {}
@@ -977,7 +1047,7 @@ syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" 
   let V : NameSet := V.toList.foldl (fun acc n =>
     if DDset.contains n && isInstanceCore env n && !phasecInstClasses.contains (instCls n) then acc
     else acc.insert n) {}
-  let O := if DO.isEmpty then {} else phasecVocab env DO pkg insts depth
+  let O := if DO.isEmpty then {} else phasecVocab deps env DO pkg insts depth
   let Dset : NameSet := (phasecModDecls env cardMods ++ cardC).foldl (·.insert ·) {}
   let DOset : NameSet := DO.foldl (·.insert ·) {}
   let VO : NameSet := O.foldl (·.insert ·) V
@@ -996,22 +1066,23 @@ syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" 
     for c in env.header.moduleData[i]!.constNames do
       let some ci := env.find? c | continue
       n0 := n0 + 1
-      let mut us := ci.type.getUsedConstants
-      if let some v := ci.value? (allowOpaque := true) then us := us ++ v.getUsedConstants
+      let us := deps.tyOf ci ++ deps.valOf ci
       let uset : NameSet := us.foldl (·.insert ·) {}
       for u in uset.toList do
         let isThm := match env.find? u with | some (.thmInfo _) => true | _ => false
-        if phasecIsaPkg env u then
+        if phasecIsaPkgIn names env u then
           if !VO.contains u && !(← phasecDerivedThmM VO u) then
             logInfo m!"SEM C-card BAD {c} ({m}): uses IsaWitness constant {u} ({phasecModOf env u}), outside the card vocabulary"
           else if isThm && !Dset.contains u && !phasecFieldOf env VO u && !(← phasecDerivedThmM VO u) then
             logInfo m!"SEM C-card BAD {c} ({m}): cites IsaWitness theorem {u} ({phasecModOf env u}), not exported by the card"
-        else if phasecOswPkg env u then
+        else if phasecOswPkgIn names env u then
           if !O.contains u && !(← phasecDerivedThmM O u) then
             logInfo m!"SEM C-card BAD {c} ({m}): uses OSWitness constant {u} ({phasecModOf env u}), outside the OSWitness interface vocabulary"
           else if isThm && !DOset.contains u && !phasecFieldOf env O u && !(← phasecDerivedThmM O u) then
             logInfo m!"SEM C-card BAD {c} ({m}): cites OSWitness theorem {u} ({phasecModOf env u}), not in the OSWitness interface"
   logInfo m!"SEM CARD DONE {n0}"
+
+@[command_elab phasecCard] def phasecCardElab : CommandElab := fun stx => phasecCardRun {} stx
 
 
 /-! ## No-cite CertiFFI modules (boss 11:2xZ, l6-prove: card_v1 held)
@@ -1024,8 +1095,9 @@ fact. Equation and structural lemmas Lean generates for a def of such a module a
 (C-claim). -/
 syntax (name := phasecNoCite) "#phasec_nocite " "[" ident,* "]" "[" ident,* "]" : command
 
-@[command_elab phasecNoCite] def phasecNoCiteElab : CommandElab := fun stx => liftTermElabM do
+def phasecNoCiteRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := liftTermElabM do
   let env ← getEnv
+  let names := env.header.moduleNames
   let ms : List Name := (stx[2].getSepArgs.map (·.getId)).toList
   let regs : List Name := (stx[5].getSepArgs.map (·.getId)).toList
   for m in ms do
@@ -1049,14 +1121,16 @@ syntax (name := phasecNoCite) "#phasec_nocite " "[" ident,* "]" "[" ident,* "]" 
     for n in env.header.moduleData[i]!.constNames do
       let some c := env.find? n | continue
       n0 := n0 + 1
-      let used := c.type.getUsedConstants ++ ((c.value? (allowOpaque := true)).map (·.getUsedConstants)).getD #[]
+      let used := deps.tyOf c ++ deps.valOf c
       for d in used.toList.eraseDups do
-        let dm := phasecModOf env d
+        let dm := phasecModIn names env d
         unless ms.contains dm do continue
         let some (.thmInfo _) := env.find? d | continue
         if ← phasecDerivedThmM S d then continue
         logInfo m!"SEM C-card BAD {n}: cites theorem {d} of no-cite (defs) module {dm}"
   logInfo m!"SEM NOCITE DONE {n0}"
+
+@[command_elab phasecNoCite] def phasecNoCiteElab : CommandElab := fun stx => phasecNoCiteRun {} stx
 
 
 /-! ## Proved premises (S4.2; burn-3, docs/runtime-premises.md §Swap)
@@ -1092,3 +1166,28 @@ partial def phasecProvesExactly (P : Name) (t : Expr) (n : Nat := 0) : Bool :=
           if phasecProvesExactly P ci.type then
             logInfo m!"SEM C-claim BAD premise {pid}: constant {P} is proved by {ci.name} ({env.header.moduleNames[i]!}) while its tools/premises.tsv row remains (delete the row)"
   logInfo m!"SEM PROVED DONE {n}"
+
+
+/-! ## Doug D2143: one dependency map per run
+
+Each command alone builds what it needs itself (unchanged verdicts). gates.py runs every check of a
+run inside one `#phasec_all ... #phasec_all_end`, in the order listed: `#phasec_semantic` (first)
+builds the closure's dependency map in its G-exec walk, and the later checks read it instead of
+recomputing `getUsedConstants` per walk. The checks, their messages and their order are unchanged. -/
+syntax (name := phasecAll) "#phasec_all" (ppLine command)* ppLine "#phasec_all_end" : command
+
+@[command_elab phasecAll] def phasecAllElab : CommandElab := fun stx => do
+  let mut deps : PhasecDeps := {}
+  for c in stx[1].getArgs do
+    if c.getKind == ``phasecSemantic then
+      deps ← withRef c <| try phasecSemanticRun catch ex => do logException ex; pure {}
+      continue
+    withRef c <| withLogging do
+      if c.getKind == ``phasecClaim then phasecClaimRun deps c
+      else if c.getKind == ``phasecOpen then phasecOpenRun deps c
+      else if c.getKind == ``phasecCard then phasecCardRun deps c
+      else if c.getKind == ``phasecNoCite then phasecNoCiteRun deps c
+      else if c.getKind == ``phasecWitness then phasecWitnessElab c
+      else if c.getKind == ``phasecClaimCover then phasecClaimCoverElab c
+      else if c.getKind == ``phasecPremProved then phasecPremProvedElab c
+      else throwErrorAt c "#phasec_all: not a phasec check"

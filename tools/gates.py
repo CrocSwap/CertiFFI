@@ -350,6 +350,9 @@ def semantic(root, mods):
         return _SEM[key]
     with open(os.path.join(root, "tools", "semantic.lean.in"), encoding="utf-8") as f:
         body = f.read()
+    # Doug D2143: every check of the run in one #phasec_all block, G-exec first: the later checks
+    # read the dependency map its closure walk builds (tools/semantic.lean.in); checks and order unchanged
+    body += "\n#phasec_all\n#phasec_semantic\n"
     try:
         claims, premises, heads = read_claims(root)
     except Exception as e:
@@ -391,6 +394,7 @@ def semantic(root, mods):
     opened = [c for c, _, _ in claims if status[c] == "OPEN"]
     if opened:   # Doug D2052 (reviewer-3): an OPEN stub is not proved yet and is not citable
         body += f"\n#phasec_open [{', '.join(opened)}]\n"
+    body += "\n#phasec_all_end\n"
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
     with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
         gen = os.path.join(td, "PhasecSemantic.lean")
