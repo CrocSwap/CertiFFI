@@ -127,4 +127,13 @@ tools/constraints/SECRET-NOSWAP/plants.py	0xfff4000	any	-	synthetic plant VA/map
 tools/constraints/SECRET-NOSWAP/plants.py	0xfff8000	any	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
 tools/constraints/LAUNCHCFG/launchcfg.py	0x1021994	any	-	TMPFS_MAGIC (statfs f_type), not an address
 tools/test-gates.py	0x7ffff	any	-	imm19 mask (ADR/ADRP immhi) in a synthetic encoding plant
+tools/evidence/ct0/sealpos-e.c	0x12e0c0	d69f2a75	sym _start+0x0	ENTRY: launch pc, lb = pc - ENTRY
+tools/evidence/ct0/sealpos-e.c	0x12e4ac	d69f2a75	sym prepare_process+0x58	PRESEAL: after the PR_SET_DUMPABLE(0) svc; mode E breaks at PRESEAL-4
+tools/evidence/ct0/sealpos-e.c	0x12e884	d69f2a75	sym __wrap_secp256k1_ecdsa_sign+0x170	SEALRET: sealPos (Facts.postSealRootOff), window start
+tools/evidence/ct0/sealpos-e.c	0x1ca878	d69f2a75	sym lp_secp256k1_Secp256k1_Words_lessThanBit+0x0	CARD: card entry breakpoint (Facts.lessThanBitOff)
+tools/evidence/ct0/sealpos-e.c	0x473dc0	d69f2a75	sym _mi_page_map+0x0	PAGEMAP: mode A page-map root
+tools/evidence/ct0/sealpos-e.c	0x490000	d69f2a75	sym v2_pool_next+0x0	pool bump pointer read at each entry (Facts.v2PoolNextOff)
+tools/evidence/ct0/sealpos-e.c	0x4a0000	d69f2a75	sym v2_pool+0x0	pool base (Facts.v2PoolOff), printed in mode H
+tools/evidence/ct0/sealpos-e.c	0x144a0000	d69f2a75	sym mi_process_heap_main+0x0	HEAPMAIN: mode A
+tools/evidence/ct0/sealpos-e.c	0x144a7198	d69f2a75	sym _mi_page_map_max_address+0x0	PMMAX: mode A
 tools/constraints/LAUNCHCFG/launchcfg.py	0x200000	any	-	STATX_ATTR_DAX (statx stx_attributes flag), not an address

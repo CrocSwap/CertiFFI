@@ -18,7 +18,8 @@ literal is stale; the failure prints the anchor's value in every pinned image (p
 whose value IS an exact symbol/section/segment value of the row's image (then it must be anchored).
 NOT scanned: CertiFFI Lean (C-const), tools/premises.tsv (C-const), tools/facts/ (C-regen), records (*.txt, *.log,
 tools/evidence/results/, tools/evidence/cc-image/, tools/evidence/linuxmap/*.txt), tools/lock.tsv, this table,
-dot-directories.
+dot-directories, C sources outside tools/evidence/ (C sources under it, e.g. tracers with #define image offsets,
+ARE scanned, and C integer suffixes such as ULL are accepted: reviewer-2 LOW-4).
 KNOWN LIMITS: literals below 64 KiB (4 hex digits or fewer: PT_LOAD 0 headers, .dynsym, .rela; mostly 0x1000-style
 noise) are not scanned (reviewer-2 LOW-1); only literals, not computed addresses; decimal spellings are not scanned.
 usage: python3 -I tools/evidence/check/A6-PINMAP.py [REPO_ROOT] [--draft]   (--draft prints candidate rows, no verdict)"""
@@ -28,7 +29,7 @@ from _common import Check, ROOT, pinned_images
 
 c = Check("A6-PINMAP")
 DRAFT = "--draft" in sys.argv
-LIT = re.compile(r"\b0[xX]([0-9a-fA-F]{5,16})\b")
+LIT = re.compile(r"\b0[xX]([0-9a-fA-F]{5,16})(?:[uU][lL]{0,2}|[lL]{1,2}[uU]?)?\b")   # C suffixes (reviewer-2 LOW-4)
 SKIP_DIRS = {os.path.join("tools", "facts"), os.path.join("tools", "evidence", "results"),
              os.path.join("tools", "evidence", "cc-image")}
 SKIP_FILES = {os.path.join("tools", "premises.tsv"), os.path.join("tools", "lock.tsv"),
@@ -105,7 +106,8 @@ for d, dirs, files in os.walk(ROOT):
                      and os.path.normpath(os.path.join(rel_d, x)) not in SKIP_DIRS)
     for f in sorted(files):
         rel = os.path.normpath(os.path.join(rel_d, f))
-        if rel in SKIP_FILES or f.endswith((".lean", ".olean", ".ilean", ".txt", ".log", ".elf", ".c", ".trace")): continue
+        if rel in SKIP_FILES or f.endswith((".lean", ".olean", ".ilean", ".txt", ".log", ".elf", ".trace")): continue
+        if f.endswith(".c") and not rel.startswith(os.path.join("tools", "evidence") + os.sep): continue   # reviewer-2 LOW-4
         if rel.startswith(os.path.join("tools", "evidence", "linuxmap") + os.sep) and f.endswith(".txt"): continue
         try: t = open(os.path.join(d, f), encoding="utf-8").read()
         except (UnicodeDecodeError, OSError): continue

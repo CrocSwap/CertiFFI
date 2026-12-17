@@ -1244,6 +1244,8 @@ if scenario("evidence"):
             lambda s: s.replace("_ZL16mi_error_handler+0x0", "_ZL16mi_error_handler+0x8"), "anchor sym _ZL16mi_error_handler+0x8 gives")
     a6plant("8-digit .bss address (reviewer-2 MED-1)", "tools/evidence/seal/marker.gdb",
             lambda s: s + "# x/8gx " + "0x1406" + "5bc4\n", "unregistered image address " + "0x1406" + "5bc4 in tools/evidence/seal/marker.gdb")
+    a6plant("C-suffixed literal in an evidence .c file (reviewer-2 LOW-4)", "tools/evidence/ct0/sealpos-e.c",
+            lambda s: s + "// " + "0x1ca8" + "7cULL\n", "unregistered image address " + "0x1ca8" + "7c in tools/evidence/ct0/sealpos-e.c")
     a6plant("'-' on an exact image value", "tools/evidence/pins.tsv",
             lambda s: re.sub(r"\t[0-9a-f]{8}\tsym _ZL16mi_error_handler\+0x0\t", "\tany\t-\t", s, count=1), "marked not-an-address but it is exactly")
     a6plant("dash row naming one image (reviewer-2 LOW)", "tools/evidence/pins.tsv",
@@ -1251,6 +1253,66 @@ if scenario("evidence"):
     write(d, "tools/evidence/check/D-VDSO.py", lgood + "\n# reads the " + "A6-" + "PINMAP rows\n")   # reviewer-2 LOW-2
     expect_fail("evidence", d, "C-evidence", ["required set FAIL", "D-VDSO.py", "names the A-row"])
     write(d, "tools/evidence/check/D-VDSO.py", lgood)
+    # D-CT0LAYOUT / D-CT0LIMBALIGN (reviewer-2 MED-1 condition, boss D2422): planted all-entries records FAIL the
+    # checks, run directly (values derived from the record and the facts table, so this file adds no literals)
+    erel = "tools/evidence/ct0/E-2026-12-17-d69f2a75.txt"
+    erec = open(os.path.join(d, erel), encoding="utf-8").read()
+    fxs = dict(l.split("\t")[:2] for l in open(os.path.join(d, "tools", "facts", "signer.tsv"), encoding="utf-8").read().splitlines() if "\t" in l)
+    lbE = int(re.search(r"(?m)^mode E lb ([0-9a-f]+)$", erec)[1], 16)
+    e1 = re.search(r"(?m)^E entry 1 pc (\S+) x0 ([0-9a-f]+) x1 ([0-9a-f]+) ", erec)
+    v0 = int(re.search(r"(?m)^E entry 1 x0map ([0-9a-f]+)-", erec)[1], 16)
+    def e1set(x0=None, x1=None):
+        return lambda s: s.replace(e1[0], "E entry 1 pc %s x0 %s x1 %s " % (e1[1], x0 or e1[2], x1 or e1[3]), 1)
+    def ct0plant(name, chk, new, want):
+        write(d, erel, new(erec))
+        r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", chk + ".py"), d], capture_output=True, text=True)
+        write(d, erel, erec)
+        ok = r.returncode != 0 and want in r.stdout + r.stderr
+        print(f"{'PASS' if ok else 'MISS'} evidence: {chk} {name}")
+        if not ok:
+            FAILS.append(f"evidence: {chk} {name}: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
+    ct0plant("x0 in .bss outside the handed-out pool", "D-CT0LAYOUT", e1set(x0="%x" % (v0 + 0x100)), "neither in the handed-out pool nor in PT_LOAD 0")
+    ct0plant("x1 outside pool and image (e.g. a fresh mmap)", "D-CT0LAYOUT", e1set(x1="%x" % (lbE - (1 << 20))), "entry 1 x1")
+    ct0plant("IMAGE-R limbs on the PT_LOAD 0/1 shared file page", "D-CT0LAYOUT",
+             e1set(x1="%x" % (lbE + (int(fxs["load0Filesz"], 16) & ~0xfff) + 0x10)), "limbs on a shared file page")
+    ct0plant("window ends without the exit (early detach)", "D-CT0LAYOUT",
+             lambda s: re.sub(r"(?m)^E window end: .*\n", "", s), "early detach")
+    ct0plant("a card entry missing from the record", "D-CT0LAYOUT",
+             lambda s: re.sub(r"(?m)^E entry 2 pc .*\n", "", s), "entries are not exactly 1..")
+    ct0plant("x0 4 mod 8", "D-CT0LIMBALIGN", e1set(x0="%x" % (int(e1[2], 16) - 4)), "not 8-aligned")
+    # D-CT0LAYOUT (3) static pool-only (reviewer-2 LOW-2): _common.pool_only on synthetic disassembly
+    pcm = importlib.import_module("_common")
+    pgood = """0000000000001000 <v2_pool_mmap>:
+    1000:\tmov\tx1, #1048576
+    1004:\tbl\t1100 <__errno_location>
+    1008:\tret
+0000000000001010 <_ZL22unix_mmap_prim_alignedPvmmiii>:
+    1010:\tbl\t1000 <v2_pool_mmap>
+    1014:\tret
+0000000000001020 <_mi_prim_x>:
+    1020:\tmov\tw0, #0xeb
+    1024:\tbl\t1200 <syscall>
+    1028:\tret
+"""
+    def poolplant(name, text, want):
+        bad = pcm.pool_only(text.splitlines(), 1048576)[0]
+        ok = (not bad) if want is None else any(want in b for b in bad)
+        print(f"{'PASS' if ok else 'MISS'} evidence: pool_only {name}")
+        if not ok:
+            FAILS.append(f"evidence: pool_only {name}: {bad}")
+    poolplant("baseline is clean", pgood, None)
+    poolplant("mimalloc function calls mmap", pgood.replace("    1028:\tret\n", "    1028:\tbl\t1300 <mmap>\n"), "calls mmap")
+    poolplant("syscall() number 222 (mmap)", pgood.replace("#0xeb", "#0xde"), "number 222")
+    poolplant("syscall() number unresolved at a branch target", pgood.replace("    1024:\tbl\t1200 <syscall>\n",
+              "    1022:\tcbz\tx1, 1024 <_mi_prim_x+0x4>\n    1024:\tbl\t1200 <syscall>\n"), "number None")
+    poolplant("svc in a mimalloc function", pgood.replace("    1028:\tret\n", "    1028:\tsvc\t#0x0\n"), "svc in mimalloc function")
+    poolplant("hook calls mmap", pgood.replace("1100 <__errno_location>", "1300 <mmap>"), "call other than __errno_location")
+    poolplant("hook without the pool bound", pgood.replace("#1048576", "#4096"), "pool size as an immediate")
+    poolplant("non-mimalloc helper called by mimalloc calls mmap (reviewer-2 MED-1)", pgood.replace("    1028:\tret\n",
+              "    1028:\tbl\t1300 <helper_x>\n0000000000001300 <helper_x>:\n    1300:\tbl\t1400 <mmap>\n"), "helper_x calls mmap")
+    poolplant("non-mimalloc helper with a svc 222", pgood.replace("    1028:\tret\n",
+              "    1028:\tb\t1300 <helper_x>\n0000000000001300 <helper_x>:\n    1300:\tmov\tx8, #0xde\n    1304:\tsvc\t#0x0\n"), "svc in helper_x at 1304: number 222")
+    poolplant("prim_aligned bypasses the hook", pgood.replace("    1010:\tbl\t1000 <v2_pool_mmap>\n", "    1010:\tnop\n"), "does not call v2_pool_mmap")
     # R3a: a recorded strace run without the dumpable call FAILs D-NOPTRACE (external.txt redirected to a copy)
     src = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-NOPTRACE\tstrace1")][0]
     cp = os.path.join(BASE, "full-1-plant.txt")
