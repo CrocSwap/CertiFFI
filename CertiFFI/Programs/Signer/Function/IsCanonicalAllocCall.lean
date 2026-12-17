@@ -32,7 +32,15 @@ def allocBlWord : Nat := 0x94055f8b
 
 theorem blTarget_isCanonical_alloc (v : CallView) (h : readLE v.toView v.pc 4 = some allocBlWord) :
     blTarget v = some (v.pc + 0x157e2c#64) := by
-  unfold blTarget
+  -- `blTarget`'s body with this module's own match (C-card G2: IsaWitness's `blTarget.match_1`
+  -- is never named; `show` is a definitional change)
+  show (match readLE v.toView v.pc 4 with
+    | some n =>
+      let w : BitVec 32 := BitVec.ofNat 32 n
+      if w.extractLsb' 26 6 = 0b100101#6 then
+        some (v.pc + ((BitVec.append (w.extractLsb' 0 26) (0#2 : BitVec 2)).signExtend 64))
+      else none
+    | none => none) = _
   rw [h]
   rfl
 
@@ -78,7 +86,7 @@ theorem isCanonical_alloc_call {St : Type} {step : St → St → Prop} {proj : S
   · exact Or.inl hord
   · exact Or.inr (Or.inl hT)
   · refine Or.inr (Or.inr ⟨by rw [hret, hpc, pc_ret], u, hsu, hbl, hRF, fun h' hpost => ?_⟩)
-    have hrep : M.Rep (proj u) h := (hent u hsu (blStep_pc htgt hbl)).1.2.2.2.2.2.2.2.2
+    have hrep : M.Rep (proj u) h := (callEntryW_pre (hent u hsu (blStep_pc htgt hbl)).1).2.2.2.2
     exact ⟨allocSmall_fresh hS hrep hpost, fun va hin => (hpost.2.1 va hin).2.2.1,
       allocSmall_avoids hS hpost⟩
 

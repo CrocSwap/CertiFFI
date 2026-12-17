@@ -4,7 +4,6 @@ public import CertiFFI.Generic.Card.LessThanBit.ResumeJoin
 public import CertiFFI.Generic.Card.LessThanBit.ResumeUser
 public import CertiFFI.Generic.Card.LessThanBit.EnvJoin
 public import CertiFFI.Generic.Card.CardFrame
-public import OSWitness.Standard.V1CallStep
 /-!
 # CertiFFI.Generic.Card.LessThanBitCite
 
@@ -169,43 +168,6 @@ abbrev CardLtbV1F (vvar vdso : VA)
   CardLtbV1 I hI inv vvar vdso fa D tidOf main F base lb img sealOff res
     (CertiFFI.Generic.Card.CardFrame (linuxOS vvar vdso fa).space F W depth)
     (fun u0 => CertiFFI.Generic.Card.CardOwnWrites W (abiView u0).sp depth)
-
-open OSWitness.Linux (linuxOS) in
-/-- **The launch premise shape** (Card-visible; D2042): in every admitted run's view, a run whose
-launch PC is `entryPC` has launch state satisfying `AtLaunch`. Program specifics (the entry offset,
-the image) enter only through `entryPC` and `AtLaunch`; the signer's `SignerLaunched` is this at
-`entryPC := r.base + e_entry`, `AtLaunch := ImageAtLaunch r`. -/
-def LaunchedAt (vvar vdso : VA)
-    (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
-    (D : DeploymentConstraints (linuxOS vvar vdso fa)) (tidOf : Nat → Nat) (main : Nat)
-    (entryPC : VA) (AtLaunch : (linuxOS vvar vdso fa).K → State → Prop) : Prop :=
-  ∀ (x : RealRun), D.Executes x → ∀ k0 ys ks,
-    SeqViewV1Data (linuxOS vvar vdso fa) real D tidOf main x k0 ys ks →
-    ∀ s0, prevState x main ys 0 = some s0 →
-      (OSWitness.Standard.Call.callProj (linuxOS vvar vdso fa) (.running k0 s0)).pc = entryPC →
-      AtLaunch k0 s0
-
-open OSWitness.Linux (linuxOS) in
-/-- **The launch-bound card statement** (Doug D2042: the headline claim's Card head): for every
-admitted run there is a v1 view such that, if the run launches at `entryPC`, its launch state
-satisfies `AtLaunch` AND the card statement with its frame (`CardLtbV1Body` at
-`CardFrame space F W depth` / `CardOwnWrites W sp0 depth`) holds of the same view. -/
-def CardLtbV1Launched (vvar vdso : VA)
-    (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
-    (D : DeploymentConstraints (linuxOS vvar vdso fa)) (tidOf : Nat → Nat) (main : Nat)
-    (F : VA → Prop) (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
-    (sealOff : Nat) (res : BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 →
-      BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64) (W : VA → Prop) (depth : Nat)
-    (entryPC : VA) (AtLaunch : (linuxOS vvar vdso fa).K → State → Prop) : Prop :=
-  ∀ (x : RealRun), D.Executes x →
-    ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
-      SeqViewV1Data (linuxOS vvar vdso fa) real D tidOf main x k0 ys ks ∧
-      ∀ s0, prevState x main ys 0 = some s0 →
-        (OSWitness.Standard.Call.callProj (linuxOS vvar vdso fa) (.running k0 s0)).pc = entryPC →
-        AtLaunch k0 s0 ∧
-          CardLtbV1Body I hI inv vvar vdso fa D tidOf main F base lb img sealOff res
-            (CertiFFI.Generic.Card.CardFrame (linuxOS vvar vdso fa).space F W depth)
-            (fun u0 => CertiFFI.Generic.Card.CardOwnWrites W (abiView u0).sp depth) x k0 ys ks
 
 open OSWitness.Linux (linuxOS) in
 include hCL hS4 hP hClean hDraws in

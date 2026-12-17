@@ -51,7 +51,6 @@ OSWitness.Linux.RseqCsOnlyZero	OSWitness.Linux.Rseq	batch12 DRAFT: LessThanBit.W
 OSWitness.Linux.sigBit	OSWitness.Linux.Signals	batch12 DRAFT: LessThanBit.Witness
 OSWitness.Linux.sigDfl	OSWitness.Linux.Signals	batch12 DRAFT: LessThanBit.Witness
 OSWitness.Linux.sigIgn	OSWitness.Linux.Signals	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Linux.VvarByte	OSWitness.Linux.Vdso	batch12 DRAFT: LessThanBit.EnvQuiet
 OSWitness.Linux.vvarBytes	OSWitness.Linux.Vdso	batch12 DRAFT: LessThanBit.EnvQuiet
 OSWitness.Standard.abiView_userSide	OSWitness.Standard.V1Abi	batch12 DRAFT: LessThanBit.Witness
 OSWitness.Standard.V1LaunchK.fullRegion	OSWitness.Standard.V1LaunchK	batch12 DRAFT: LessThanBit.Witness
@@ -70,4 +69,5 @@ OSWitness.Standard.viewKept_refl	OSWitness.Standard.V1Call	batch12 DRAFT: LessTh
 OSWitness.Standard.V1ResumeEl0.linuxOS_resume_el0	OSWitness.Standard.V1ResumeEl0	batch12 DRAFT: LessThanBit ResumeUser (l6-b2 5545cf3)
 OSWitness.Standard.V1RseqIso.IsoFields	OSWitness.Standard.V1RseqIso	batch12 DRAFT: LessThanBit Join (l6-b2 5545cf3)
 OSWitness.Standard.V1RseqIso.linuxOS_event_resume_iso	OSWitness.Standard.V1RseqIso	batch12 DRAFT: LessThanBit Join (l6-b2 5545cf3)
-OSWitness.Linux.vvarLen	OSWitness.Linux.Vdso	batch12 repin2: Function.Runtime.Defs.PremiseM2
+OSWitness.Linux.VvarByte	OSWitness.Linux.Vdso	vvar byte predicate (PremiseM2 LaunchMatches/Lof/KWof; Doug D2041, add-only)
+OSWitness.Linux.vvarLen	OSWitness.Linux.Vdso	vvar length (PremiseM2; Doug D2041, add-only)
