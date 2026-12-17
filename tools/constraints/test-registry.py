@@ -42,6 +42,8 @@ def run(d):
 P = "HOST-X\tpolicy\tno principal outside T reads X\tCT-P\tlinux=tools/constraints/HOST-X/linux.py\t-\t{st}\n"
 PF = {"tools/constraints/HOST-X/linux.py": GOOD_CHECK, "tools/constraints/HOST-X/plants.py": GOOD_PLANTS}
 A = "LEAK-X\tassumption\thidden state is a function of the observation\tCT0\t-\t{row}\tcited:{row}\n"
+L = "LAUNCH-X\tlauncher\tthe launcher sets the launch state\tfunctional\tlauncher=tools/constraints/LAUNCH-X/launch.py\tD-LAUNCHSTATE\tcited:D-LAUNCHSTATE\n"
+LF = {"tools/constraints/LAUNCH-X/launch.py": "pass\n", "tools/constraints/LAUNCH-X/plants.py": GOOD_PLANTS}
 S = [
     ("empty registry", tree(), None),
     ("policy, library, plants green", tree(P.format(st="library"), files=PF), None),
@@ -62,6 +64,11 @@ S = [
     ("row not in premises", tree(P.format(st="library").replace("\t-\tlibrary", "\tD-NOSUCH\tlibrary"), files=PF), "not a premises.tsv id"),
     ("plant expectation not met", tree(P.format(st="library"), files={**PF, "tools/constraints/HOST-X/plants.py": "print('PLANT open FAIL 0 VERDICT PASS')\n"}), "does not meet"),
     ("plants print nothing", tree(P.format(st="library"), files={**PF, "tools/constraints/HOST-X/plants.py": "pass\n"}), "0 plants"),
+    ("launcher, cited, plants green", tree(L, files=LF), None),
+    ("launcher plants run", tree(L, files={**LF, "tools/constraints/LAUNCH-X/plants.py": "pass\n"}), "0 plants"),
+    ("launcher instance names another id", tree(L.replace("LAUNCH-X/launch.py", "LAUNCH-Y/launch.py"), files=LF), "bad instance"),
+    ("launcher not lock-listed", tree(L, files=LF, lock_skip=("tools/constraints/LAUNCH-X/launch.py",)), "not lock-listed"),
+    ("profile requires a launcher", tree(L, "v1-signer\tLAUNCH-X\tt\n", LF), "no deploy profile may require it"),
     ("registry not lock-listed", tree(lock_skip=("tools/constraints.tsv",)), "constraints.tsv is not lock-listed"),
 ]
 fails = []
