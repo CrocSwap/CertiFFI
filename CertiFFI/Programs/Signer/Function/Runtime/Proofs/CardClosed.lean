@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.Defs.PremiseM2
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.CardClosedDefs
 public import CertiFFI.Generic.Card.LessThanBitClose
 public import OSWitness.Standard.V1Cfg
 public import OSWitness.Deploy.V1
@@ -32,27 +32,9 @@ open OSWitness.Linux (linuxOS)
 namespace CertiFFI.Programs.Signer.Runtime
 set_option autoImplicit false
 
-/-- **The signer card footprint** (boss 00:20Z): the user (low-half) bytes the environment keeps
-during a card window, i.e. every low-half byte except the vvar pages (kernel timekeeping writes
-them) and the kernel-written fields of the main thread's `struct rseq`. Evidence that no other
-environment write touches it during the window: D-TRUSTV (ViewKept/LinuxQuiet; lazy-free pages
-need no `MADV_FREE` by the signer). -/
-def SignerFootprint (r : LaunchRecord) (va : VA) : Prop :=
-  va.getLsbD 55 = false ∧ ¬ InRange r.vvar OSWitness.Linux.vvarLen va ∧
-    ¬ InBuffers (OSWitness.Linux.linuxRseq r.rseqArea).kernelFields va
-
 /-- The footprint is in the low half (citation condition of the frame card). -/
 theorem signerFootprint_lowHalf (r : LaunchRecord) : LowHalfFootprint (SignerFootprint r) :=
   fun _ h => h.1
-
-/-- **The fixed v1 deployment** of the signer (OSW `v1Deploy`, D2052/D2055 form): GB10 chip at
-the measured EL0 ID view `F₀`, its agreement theorem, `v1Maintains`. `path`, `fp`, `F₀`,
-`Executes` are the deployment's parameters. -/
-abbrev signerD (r : LaunchRecord) (path : List UInt8) (fp : State → List Buffer)
-    (F₀ : ArmFull.Feature → Bool) (E : RealRun → Prop) : DeploymentConstraints r.os :=
-  OSWitness.Deploy.V1.v1Deploy r.os path fp (OSWitness.Standard.V1Cfg.gb10Chip F₀)
-    (OSWitness.Standard.V1Cfg.gb10Chip_agree F₀ _)
-    (fun _ _ _ hR hQ hC hE => OSWitness.Standard.V1Cfg.v1Maintains hR hQ hC hE) E
 
 /-- **The component, concrete**: `card_v1C'_closed` at `D := signerD`, `F := SignerFootprint r`,
 the signer's card base `r.base + 0x1a5240` and seal offset `0x12e91c`. Premise: `TrustV`
