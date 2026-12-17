@@ -1,4 +1,5 @@
 row	key	value
+A6-PINMAP	pins	128 literals in 25 files: 88 anchored (07fea54d 76, d69f2a75 12), 40 not addresses
 D-ALLOCOUT	closureFunctions	282
 D-ALLOCOUT	enlargedRoots	13
 D-ALLOCOUT	escapes	_Z17_mi_prim_mem_init(x0=_ZL16mi_os_mem_config+0x0)x1;_Z20_mi_os_alloc_aligned(x5=_ZL17mi_page_map_memid+0x0)x1;_ZL14mi_option_init(x0=_ZL10mi_options+0x0)x2;_ZL14mi_option_init(x0=_ZL10mi_options+0x100)x1;_ZL14mi_option_init(x0=_ZL10mi_options+0x120)x2;_ZL14mi_option_init(x0=_ZL10mi_options+0x40)x4;_ZL14mi_option_init(x0=_ZL10mi_options+0x80)x2;_ZL14mi_option_init(x0=_ZL10mi_options+0xa0)x1;_ZL14mi_option_init(x0=_ZL10mi_options+0xc0)x2;_ZL14mi_option_init(x0=_ZL10mi_options+0xe0)x2;_ZL14mi_option_init(x0=None)x1;_ZL15mi_lock_acquire(x0=_ZL16mi_page_map_lock+0x0)x1;_ZL15mi_lock_acquire(x0=_ZZ15mi_process_initE8_mi_once+0x8)x2;___pthread_mutex_lock(x0=_ZL12out_buf_lock+0x0)x2;___pthread_mutex_unlock(x0=_ZL12out_buf_lock+0x0)x2;___pthread_mutex_unlock(x0=_ZL16mi_page_map_lock+0x0)x2;___pthread_mutex_unlock(x0=_ZZ15mi_process_initE8_mi_once+0x8)x2
@@ -27,6 +28,10 @@ D-LEANHEAP	callChain	isCanonical 3, verify_key 1, fastCheck 1; no b, no adr
 D-LEANHEAP	codePin	228 B once at 0x1ce470; vdso 0
 D-LEANHEAP	pool	[0x4a0000, +0x14000000) in RW zero tail
 D-LEANHEAP	rc0ScalarConstants	52
+D-LINUXMAP	cardFetchRAM	text VMA 772 pages all present, notSystemRAM 0, PGTABLE 0; lessThanBit 140 B, isCanonical 228 B inside the executable PT_LOAD; [vdso] excluded
+D-LINUXMAP	pmd	27 values, all 0 kB
+D-LINUXMAP	rootRun	83153 pages all present; pgtable 0, notram 0; on signer-v2.elf
+D-LINUXMAP	twin	9 VMAs, io/pf only [vvar]; pagemap 772/82022/287 present; on d69f2a75
 D-LTBTYPE	adrp	13
 D-LTBTYPE	bl	11
 D-LTBTYPE	copies	.symtab:2
