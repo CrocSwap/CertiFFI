@@ -40,7 +40,8 @@ theorem startOf_aligned (size next base : BitVec 64) :
 
 /-- **P1a.** A successful run of `v2_pool_mmap` returns `r` with `[r, r + lenOf size)` inside
 `[base, base + poolBytes)`, `r` page-aligned, `lenOf size ≥ size`, and stores `next' = r - base +
-lenOf size`, the offset of the block's end. -/
+lenOf size`, the offset of the block's end.
+NOT CITABLE: D2049 full-window witness OPEN, AllocSmallIn OPEN. -/
 theorem run_some {size prot flags fd next base r n' : BitVec 64}
     (hb : base.toNat + 0x14000000 < 2 ^ 64) (h : run size prot flags fd next base = some (r, n')) :
     base.toNat ≤ r.toNat ∧ r.toNat + (lenOf size).toNat ≤ base.toNat + 0x14000000 ∧
@@ -108,7 +109,8 @@ theorem startOf_ge (size next base : BitVec 64)
 
 /-- **P1a, freshness** (reviewer-2 P3 note): a successful run's block starts at or after the old
 bump offset and the new offset is strictly larger, so the blocks of a run are disjoint and never
-reused (the pool is bump-only: `MAP_ANONYMOUS` zero-fill holds for fresh `.bss`). -/
+reused (the pool is bump-only: `MAP_ANONYMOUS` zero-fill holds for fresh `.bss`).
+NOT CITABLE: D2049 full-window witness OPEN, AllocSmallIn OPEN. -/
 theorem run_fresh {size prot flags fd next base r n' : BitVec 64}
     (hb : base.toNat + 0x14000000 + 0x10000 < 2 ^ 64) (hn : next.toNat ≤ 0x14000000)
     (h : run size prot flags fd next base = some (r, n')) :

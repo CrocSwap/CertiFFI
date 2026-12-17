@@ -18,7 +18,7 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.UserView OSWitnes
 open OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open CertiFFI.Generic.Card.LessThanBit
 
-/-- **Claim 1, family form.** -/
+/-- **Claim 1, family form.** NOT CITABLE: D2049 full-window witness OPEN, AllocSmallIn OPEN. -/
 theorem trustVGPNC_of_trustVGP : trustVGPNC_of_trustVGP_claim := by
   intro vvar vdso fa real _ D tidOf main lb sealOff E Entry retOf F Sys L h x hx
   obtain ⟨k0, ys, ks, hV, hL, hB⟩ := h x hx
@@ -42,7 +42,8 @@ private theorem ks_of_prev {O : OSContract} {real : Type} [SailReal real]
     obtain ⟨hj, -⟩ := List.getElem?_eq_some_iff.mp h
     exact ⟨ks[j + 1]'(by omega), List.getElem?_eq_getElem (by omega)⟩
 
-/-- **Claim 2, family form (row V generic).** -/
+/-- **Claim 2, family form (row V generic).**
+NOT CITABLE: D2049 full-window witness OPEN, AllocSmallIn OPEN. -/
 theorem trustVGNC_of_contract : trustVGNC_of_contract_claim := by
   intro vvar vdso fa real _ D tidOf main L Pin lb sealOff E Entry retOf Rd Rx Rw F Sys hR hA hC
     x hx
@@ -73,7 +74,8 @@ theorem trustVGNC_of_contract : trustVGNC_of_contract_claim := by
     obtain ⟨hM', hO⟩ := hM (hmono i hnc)
     exact ⟨hR e p hR' hM' hO, hVk⟩
 
-/-- **The family form of `admissible_of_behaviour`.** -/
+/-- **The family form of `admissible_of_behaviour`.**
+NOT CITABLE: D2049 full-window witness OPEN, AllocSmallIn OPEN. -/
 theorem gAdmissible_of_behaviour : gAdmissible_of_behaviour_claim := by
   intro vvar vdso fa real _ D tidOf main L lb sealOff E Entry retOf Rd Rx Rw F hB x ys ks i0 s0 k e
     hE

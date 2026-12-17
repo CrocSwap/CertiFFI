@@ -16,7 +16,7 @@ set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime
 open CertiFFI.Generic.Deploy
 
-/-- **Row V b2.** -/
+/-- **Row V b2.** NOT CITABLE: D2049 full-window witness OPEN, AllocSmallIn OPEN. -/
 theorem trustVG_of_contract_pool : trustVG_of_contract_pool_claim := by
   intro r real _ D L Pool hB hC
   refine trustVGNC_of_contract r.vvar r.vdso r.fa real D r.tidOf r.main L (iscPin r) r.base sealOff

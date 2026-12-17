@@ -14,7 +14,8 @@ set_option autoImplicit false
 namespace CertiFFI.Generic.Deploy
 open IsaWitness.Std OSWitness.Machine
 
-/-- **The reduction** (reviewer-2 ASK-1). -/
+/-- **The reduction** (reviewer-2 ASK-1).
+NOT CITABLE: D2049 full-window witness OPEN, AllocSmallIn OPEN. -/
 theorem rangeOK_of_regionExact : rangeOK_of_regionExact_claim := by
   intro k s hX Rd Rx Rw hx hr hw
   refine ⟨fun va hva _ => ?_, fun va hva => ?_, fun va hva => ?_, fun va hva => ?_,

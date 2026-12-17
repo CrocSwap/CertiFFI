@@ -35,7 +35,8 @@ theorem trustVG_of_contract_of_stubs (h2 : trustVGNC_of_contract_claim)
   exact h2 r.vvar r.vdso r.fa real D r.tidOf r.main L (iscPin r) r.base sealOff IscFam
     (iscEntryE r) iscRetE iscRdE (iscRxE r) iscRwE (iscFE r) (iscSysE r) (iscRepackE hI r) hA hC
 
-/-- **The consumer.** Row V turns the non-call claim into the contract-cited claim. -/
+/-- **The consumer.** Row V turns the non-call claim into the contract-cited claim.
+NOT CITABLE: D2049 full-window witness OPEN, AllocSmallIn OPEN. -/
 theorem isCanonicalV1C_of_nc (hV : trustVG_of_contract_claim) (hNC : IsCanonicalV1TypeNC) :
     IsCanonicalV1TypeC := by
   intro r path fp F₀ E L hC hB hH
