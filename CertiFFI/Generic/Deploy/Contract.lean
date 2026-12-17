@@ -15,8 +15,8 @@ DEFINITIONS ONLY (phase C1). Nothing here is cited; the claims about it are OPEN
 * `RangeOK Rd Rx Rw`: the range facts for read / fetch / write sets (generalises `leafA/leafB`,
   `walks`, `ResidentX`).
 * `WinSpec`: what a program supplies as data, as functions of the entry user side.
-* `Launcher`: the launcher policy L (the seccomp filter program; `locked` reads the kernel record's
-  mlockall state, `(·.mlockedAll = true)` once the OSW spine field lands, D2103 / S0).
+* `Launcher`: the launcher policy L (the seccomp filter program); mlockall in force is the kernel
+  record's `mlockedAll` (OSW S0, D2103), read by `SealedK.locked`.
 * `SealedK`, `Admissible`: the kernel-record gate and the permission-aware guards (HIGH-2/3).
 * `NoSyncStep` / `NoCallSince`: Doug D2's guard (no synchronous exception entry at a window step).
 * `WindowBody`, `Contract`: one view per execution; every admissible window inside it.
@@ -92,13 +92,10 @@ structure WinSpec where
   Rw : UserSide → VA → Prop
   F : UserSide → VA → Prop
 
-/-- The launcher policy L (Doug D2102 D3: one contract per launcher): its seccomp filter program
-and how the kernel record shows mlockall(MCL_CURRENT | MCL_FUTURE) in force. `locked` is
-`(·.mlockedAll = true)` once the OSW spine field lands (D2103, S0); until then it is a field of
-the launcher, and only that instance is ever cited. -/
+/-- The launcher policy L (Doug D2102 D3: one contract per launcher): its seccomp filter program.
+A cited `Contract` fixes it concretely (`filters := [v1Filter]`, reviewer-2 (a)). -/
 structure Launcher where
   filters : List (List Nat)
-  locked : OSWitness.Linux.LinuxK → Prop
 
 /-- The kernel record after the seal (D2103 D1): the launcher's filter exactly, no-new-privs, not
 dumpable, one thread, every handled signal blocked and fatal by default, mlockall in force. -/
@@ -108,7 +105,7 @@ structure SealedK (L : Launcher) (tid : Nat) (k : OSWitness.Linux.LinuxK) : Prop
   dump : k.dumpable = false
   single : k.threads = [tid]
   handlers : OSWitness.Standard.HandledBlocked k tid
-  locked : L.locked k
+  locked : k.mlockedAll = true
 
 /-- The admissibility of window `W` entered at state `s` with kernel record `k` (draft 4 §2;
 HIGH-2 `noVvar`/`noStack`, HIGH-3 permission-aware `readOK`/`writeOK`; Doug D2133: the entry facts
