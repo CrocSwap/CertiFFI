@@ -12,3 +12,4 @@ OSWitness.Standard.V1CallStep	CallStep, callProj, callContent (lane CC heap prem
 OSWitness.Standard.V1CallStepFacts	callStep_terminal_absorbing (lane CC)
 OSWitness.Linux.OS	LinuxK, regions (lane CC heap premise)
 OSWitness.Standard.V1SeqViewIdx	ownIdx, ViewAt, EnvSeg, OwnStepP, seqView_coreW (D2311 M2/M3, irqwitness; M1 SegStart/SegEnds cite ownIdx/EnvSeg)
+OSWitness.Deploy.MemLink.Interface	CycleProj, CycleObs (D2311 B4 sealPos; phase 3 RunTrust C2At/HwISAC/CovRange/TrustLinkFrom)
