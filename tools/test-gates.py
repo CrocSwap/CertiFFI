@@ -460,8 +460,9 @@ theorem card_v1Q (n : Nat) : ∃ m, m = n + 1 := ⟨n + 1, rfl⟩
 theorem card_v1Plant (n : Nat) : n = n := rfl
 opaque hidden : Nat
 def usesHidden : Nat := hidden
--- D2099 stand-in for the exemptable window guard (the real module imports OSWitness, dropped above)
-def CertiFFI.Generic.Card.LessThanBit.InWindow (y : Nat) : Prop := y < 0
+-- D2099 stand-in for the exemptable window guard (the real module imports OSWitness, dropped above),
+-- parameterised like the real one (review-ct 05:01Z): the window [i0, i0 + n) is empty iff n = 0
+def CertiFFI.Generic.Card.LessThanBit.InWindow (i0 n i : Nat) : Prop := i0 ≤ i ∧ i < i0 + n
 end
 """)
     H = "(path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop)"
@@ -527,18 +528,41 @@ end
           f"theorem witRoot {H} (h : ∀ x, E x → RtOk) : Shape {V} := trivial\n"
           f"theorem witStale {H} (h : ∀ x, E x → RtOk) : Shape {V} := trivial\n"
           f"theorem witNeg {H} (h : ∀ x, E x → ¬ x = 1) : Shape {V} := trivial\n"
-          f"theorem witFalse {H} (h : ∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow y → RtOk) : Shape {V} := trivial\n"
-          f"theorem witFalseNo {H} (h : ∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow y → RtOk) : Shape {V} := trivial\n"
+          # Doug D2157 (review-ct 05:33Z table): unexercised only by ruling or claim-level vacuity (id@L)
+          f"theorem vacWitOnly {H} (k : Nat) (hk : k ≤ 1) (h : ∀ m : Nat, m = m → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk) : Shape {V} := trivial\n"
+          f"theorem vacExtraHyp {H} (k : Nat) (hk : k ≤ 1) (h : ∀ m : Nat, m = m → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk) : Shape {V} := trivial\n"
+          f"theorem vacRuled {H} (k : Nat) (hk : k ≤ 1) (h : ∀ m : Nat, m = m → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk) : Shape {V} := trivial\n"
+          f"theorem vacClaimOk {H} (k : Nat) (hk : k = 0) (h : ∀ m : Nat, m = m → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk) : Shape {V} := trivial\n"
+          f"theorem vacSorry {H} (k : Nat) (hk : k = 0) (h : ∀ m : Nat, m = m → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk) : Shape {V} := trivial\n"
+          f"theorem vacLiteral {H} (h : ∀ n : Nat, n = 0 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) : Shape {V} := trivial\n"
+          f"theorem vacSat {H} (h : ∀ n : Nat, n = 1 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) : Shape {V} := trivial\n"
+          f"theorem vacMixed {H} (h : ∀ n : Nat, (n = 0 ∨ n = 1) → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) : Shape {V} := trivial\n"
+          f"theorem vacWrongClause {H} (h : ∀ n : Nat, n = 0 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) (g : ∀ n : Nat, n = 1 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) : Shape {V} := trivial\n"
+          f"theorem vacHypsFalse {H} (k : Nat) (hk : k < 0) (h : ∀ m : Nat, m = m → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk) : Shape {V} := trivial\n"
           f"theorem witOr {H} (h : ∀ x, E x → (RtOk ∨ ∀ y : Nat, y = y → RtOk)) : Shape {V} := trivial\n"
           f"theorem wVac : {X}, ∀ x, E x → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => False, fun _ h => h.elim⟩\n"
           f"theorem wExer : {X}, (∀ x, E x → RtOk) ∧ ∃ x, ∃ (_ : E x), RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ => trivial, 0, trivial, trivial⟩\n"
           f"theorem wNeg : {X}, ∀ x, E x → ¬ x = 1) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => False, fun _ h => h.elim⟩\n"
-          f"theorem wFalseEx : {X}, (∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow y → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow y → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem wVacK1 : {X} (k : Nat), (k ≤ 1 ∧ (∀ m : Nat, m = m → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk)) ∧ (∃ m : Nat, ∃ (_ : m = m), ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, 0, ⟨Nat.zero_le _, fun _ _ _ _ => trivial⟩, 0, rfl, fun _ _ => trivial⟩\n"
+          f"theorem wVacK0 : {X} (k : Nat), (k = 0 ∧ (∀ m : Nat, m = m → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk)) ∧ (∃ m : Nat, ∃ (_ : m = m), ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, 0, ⟨rfl, fun _ _ _ _ => trivial⟩, 0, rfl, fun _ _ => trivial⟩\n"
+          f"theorem wVacN0 : {X}, (∀ n : Nat, n = 0 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) ∧ (∃ n : Nat, ∃ (_ : n = 0), ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, rfl, fun _ _ => trivial⟩\n"
+          f"theorem wVacN1 : {X}, (∀ n : Nat, n = 1 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) ∧ (∃ n : Nat, ∃ (_ : n = 1), ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 1, rfl, fun _ _ => trivial⟩\n"
+          f"theorem wVacMixed : {X}, (∀ n : Nat, (n = 0 ∨ n = 1) → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) ∧ (∃ n : Nat, ∃ (_ : (n = 0 ∨ n = 1)), ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 1, Or.inr rfl, fun _ _ => trivial⟩\n"
+          f"theorem wVacTwo : {X}, ((∀ n : Nat, n = 0 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) ∧ (∀ n : Nat, n = 1 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk)) ∧ (∃ n : Nat, ∃ (_ : n = 0), ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, ⟨fun _ _ _ _ => trivial, fun _ _ _ _ => trivial⟩, 0, rfl, fun _ _ => trivial⟩\n"
+          f"theorem wVacHyps : {X} (k : Nat), (∀ m : Nat, m = m → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk) ∧ (∃ m : Nat, ∃ (_ : m = m), ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, 0, fun _ _ _ _ => trivial, 0, rfl, fun _ _ => trivial⟩\n"
+          f"theorem lWitOnly : ∀ (path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop) (k : Nat) (hk : k ≤ 1) (h : ∀ m : Nat, m = m → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk), ¬ (∃ m : Nat, ∃ (_ : m = m), ∃ i : Nat, ∃ (_ : CertiFFI.Generic.Card.LessThanBit.InWindow 0 0 i), True) := fun _ _ _ _ _ _ _ ⟨_, _, i, hi, _⟩ => by simp [CertiFFI.Generic.Card.LessThanBit.InWindow] at hi\n"
+          f"theorem lExtraHyp : ∀ (path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop) (k : Nat) (hk : k ≤ 1) (h : ∀ m : Nat, m = m → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk) (_ : k = 0), ¬ (∃ m : Nat, ∃ (_ : m = m), ∃ i : Nat, ∃ (_ : CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i), True) := fun _ _ _ _ k _ _ hk0 ⟨_, _, i, hi, _⟩ => by subst hk0; simp [CertiFFI.Generic.Card.LessThanBit.InWindow] at hi\n"
+          f"theorem lClaimOk : ∀ (path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop) (k : Nat) (hk : k = 0) (h : ∀ m : Nat, m = m → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk), ¬ (∃ m : Nat, ∃ (_ : m = m), ∃ i : Nat, ∃ (_ : CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i), True) := fun _ _ _ _ k hk _ ⟨_, _, i, hi, _⟩ => by subst hk; simp [CertiFFI.Generic.Card.LessThanBit.InWindow] at hi\n"
+          f"theorem lSorry : ∀ (path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop) (k : Nat) (hk : k = 0) (h : ∀ m : Nat, m = m → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk), ¬ (∃ m : Nat, ∃ (_ : m = m), ∃ i : Nat, ∃ (_ : CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i), True) := witAxiom.elim\n"
+          f"theorem lLiteral : ∀ (path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop) (h : ∀ n : Nat, n = 0 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk), ¬ (∃ n : Nat, ∃ (_ : n = 0), ∃ i : Nat, ∃ (_ : CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i), True) := fun _ _ _ _ _ ⟨n, hn, i, hi, _⟩ => by subst hn; simp [CertiFFI.Generic.Card.LessThanBit.InWindow] at hi\n"
+          f"theorem lMixed : ∀ (path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop) (h : ∀ n : Nat, (n = 0 ∨ n = 1) → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk), ¬ (∃ n : Nat, ∃ (_ : n = 0), ∃ i : Nat, ∃ (_ : CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i), True) := fun _ _ _ _ _ ⟨n, hn, i, hi, _⟩ => by subst hn; simp [CertiFFI.Generic.Card.LessThanBit.InWindow] at hi\n"
+          f"theorem lWrongClause : ∀ (path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop) (h : ∀ n : Nat, n = 0 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) (g : ∀ n : Nat, n = 1 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk), ¬ (∃ n : Nat, ∃ (_ : n = 0), ∃ i : Nat, ∃ (_ : CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i), True) := fun _ _ _ _ _ _ ⟨n, hn, i, hi, _⟩ => by subst hn; simp [CertiFFI.Generic.Card.LessThanBit.InWindow] at hi\n"
+          f"theorem lHypsFalse : ∀ (path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop) (k : Nat) (hk : k < 0) (h : ∀ m : Nat, m = m → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk), ¬ (∃ m : Nat, ∃ (_ : m = m), ∃ i : Nat, ∃ (_ : CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i), True) := fun _ _ _ _ _ hk _ _ => absurd hk (Nat.not_lt_zero _)\n"
           f"theorem witExemptBad {H} (h : ∀ x, E x → ∀ y : Nat, y < 0 → RtOk) : Shape {V} := trivial\n"
           f"theorem witRuled {H} (h : ∀ x, E x → ∀ y : Nat, y = y → RtOk) : Shape {V} := trivial\n"
           f"theorem witRuledRoot {H} (h : ∀ x, E x → RtOk) : Shape {V} := trivial\n"
           # review-ct 02:31Z: HIGH-1 duplicate ids, HIGH-2 a mentioned Prop binder, HIGH-3 live table, MED-1 C1 listed
-          f"theorem witDup {H} : (∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow y → RtOk) → (∀ x, E x → ∀ y : Nat, y < 0 → RtOk) → Shape {V} := fun _ _ => trivial\n"
+          f"theorem witDup {H} : (∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 x y → RtOk) → (∀ x, E x → ∀ y : Nat, y < 0 → RtOk) → Shape {V} := fun _ _ => trivial\n"
           f"theorem witDep {H} (h : ∀ x, E x → RtOk) (_ : h = h) : Shape {V} := trivial\n"
           f"theorem wDep : {X}, ∃ (h : ∀ x, E x → RtOk), h = h) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => False, fun _ hx => hx.elim, rfl⟩\n"
           f"theorem witNegNeg {H} (h : ∀ x, E x → ¬¬ RtOk) : Shape {V} := trivial\n"
@@ -582,9 +606,17 @@ end
           + "witRoot\tShape\tS\tchip,agree\ttest\tPROVED\twVac\th\n"
           + "witStale\tShape\tS\tchip,agree\ttest\tPROVED\twExer\tnope\n"
           + "witNeg\tShape\tS\tchip,agree\ttest\tPROVED\twNeg\t-\n"
-          + "witFalse\tShape\tS\tchip,agree\ttest\tPROVED\twFalseEx\th→\n"
-          + "witFalseNo\tShape\tS\tchip,agree\ttest\tPROVED\twFalseEx\t-\n"
           + "witOr\tShape\tS\tchip,agree\ttest\tPROVED\twOr\t-\n"
+          + "vacWitOnly\tShape\tS\tchip,agree\ttest\tPROVED\twVacK1\th→@lWitOnly\n"
+          + "vacExtraHyp\tShape\tS\tchip,agree\ttest\tPROVED\twVacK1\th→@lExtraHyp\n"
+          + "vacRuled\tShape\tS\tchip,agree\ttest\tPROVED\twVacK1\th→\n"
+          + "vacClaimOk\tShape\tS\tchip,agree\ttest\tPROVED\twVacK0\th→@lClaimOk\n"
+          + "vacSorry\tShape\tS\tchip,agree\ttest\tPROVED\twVacK0\th→@lSorry\n"
+          + "vacLiteral\tShape\tS\tchip,agree\ttest\tPROVED\twVacN0\th→@lLiteral\n"
+          + "vacSat\tShape\tS\tchip,agree\ttest\tPROVED\twVacN1\th→\n"
+          + "vacMixed\tShape\tS\tchip,agree\ttest\tPROVED\twVacMixed\th→@lMixed\n"
+          + "vacWrongClause\tShape\tS\tchip,agree\ttest\tPROVED\twVacTwo\tg→@lWrongClause\n"
+          + "vacHypsFalse\tShape\tS\tchip,agree\ttest\tPROVED\twVacHyps\th→@lHypsFalse\n"
           + "witExemptBad\tShape\tS\tchip,agree\ttest\tPROVED\twExer\th→\n"
           + "witRuled\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th→\n"
           + "witRuledRoot\tShape\tS\tchip,agree\ttest\tPROVED\twExer\th\n"
@@ -601,7 +633,7 @@ end
     assert gsrc.count("# end WITNESS_EXEMPT_IDS") == 1
     with open(gp, "w", encoding="utf-8") as f:
         f.write(gsrc.replace("# end WITNESS_EXEMPT_IDS",
-                             'WITNESS_EXEMPT_IDS.update({"witRuled": (("h→", "D-TEST", "witness B"),), "witRuledRoot": (("h", "D-TEST", "witness B"),), "witGhost": (("h→", "D-TEST", "witness B"),), "witRuledNotUnex": (("h→", "D-TEST", "witness B"),)})\n# end WITNESS_EXEMPT_IDS'))
+                             'WITNESS_EXEMPT_IDS.update({"witRuled": (("h→", "D-TEST", "witness B"),), "witRuledRoot": (("h", "D-TEST", "witness B"),), "witGhost": (("h→", "D-TEST", "witness B"),), "witRuledNotUnex": (("h→", "D-TEST", "witness B"),), "vacRuled": (("h→", "D-TEST", "witness B"),)})\n# end WITNESS_EXEMPT_IDS'))
     write(d, "tools/card-statements.tsv", "theorem\tnote\ncard_v1Z\ttest\ncard_v1Q\ttest\nghostStmt\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
@@ -645,6 +677,16 @@ end
                                             "witVac: witness wVac does not state the generated type",
                                             "witRoot: root clause h may not be exempted",
                                             "witStale: unexercised id nope is not a guarded clause",
+                                            "vacWitOnly: claim-level vacuity lemma lWitOnly for h→ does not state the generated type",
+                                            "vacExtraHyp: claim-level vacuity lemma lExtraHyp for h→ does not state the generated type",
+                                            "INFO WARN by-ruling witness exemption (debt): vacRuled: h→ (D-TEST; until witness B)",
+                                            "vacSorry: claim-level vacuity lemma lSorry uses axiom witAxiom",
+                                            "vacSat: unexercised id h→ is neither ruled by id (gates.py WITNESS_EXEMPT_IDS) nor proved vacuous at claim level",
+                                            "vacMixed: claim-level vacuity lemma lMixed for h→ does not state the generated type",
+                                            "vacWrongClause: claim-level vacuity lemma lWrongClause for g→ does not state the generated type",
+                                            "vacHypsFalse: witness wVacHyps does not state the generated type",
+                                            "INFO vacClaimOk: witness wVacK0: 1 guarded clauses exercised; unexercised: [h→@lClaimOk] (with descendants: [h→]); by ruling: []; vacuous at claim level (D2157): [h→ (lClaimOk)]",
+                                            "INFO vacLiteral: witness wVacN0: 1 guarded clauses exercised; unexercised: [h→@lLiteral] (with descendants: [h→]); by ruling: []; vacuous at claim level (D2157): [h→ (lLiteral)]",
                                             "witExemptBad: unexercised clause h→ has no exemptable guard",
                                             "INFO WARN by-ruling witness exemption (debt): witRuled: h→ (D-TEST; until witness B)",
                                             "witRuledRoot: root clause h may not be exempted (W1)",
@@ -655,9 +697,7 @@ end
                                             "witUnsatSub: unexercised clause h→.2 has no exemptable guard",
                                             "witUnsatSubW: witness wUnsatW does not state the generated type",
                                             "INFO witRuled: witness wRuled: 1 guarded clauses exercised; unexercised: [h→] (with descendants: [h→]); by ruling: [h→ (D-TEST, until witness B)]",
-                                            "witFalseNo: witness wFalseEx does not state the generated type",
-                                            "INFO witFalse: witness wFalseEx: 1 guarded clauses exercised; unexercised: [h→] (with descendants: [h→]); by ruling: []",
-                                            "INFO witOr: witness wOr: 1 guarded clauses exercised; unexercised: [] (with descendants: []); by ruling: []; not walked (∨/↔, C1 constraint, def not unfolded, depth; nothing below): [h→]"])
+                                            "INFO witOr: witness wOr: 1 guarded clauses exercised; unexercised: [] (with descendants: []); by ruling: []; vacuous at claim level (D2157): []; not walked (∨/↔, C1 constraint, def not unfolded, depth; nothing below): [h→]"])
         rc, out = gates(d, "C-claim")
         if "INFO OPEN claim stubOk" not in out:
             FAILS.append(f"claim/C-claim: the OPEN row stubOk is not listed (INFO):\n{out}")
@@ -665,7 +705,7 @@ end
             FAILS.append(f"claim/C-claim: the good OPEN stub or its registered proof was refused:\n{out}")
         if not any(l.strip().startswith("INFO witNegNeg:") and "h (C1 constraint)" in l for l in out.splitlines()):
             FAILS.append(f"claim/C-claim: the C1 constraint of witNegNeg is not listed in its label (review-ct MED-1):\n{out}")
-        for ok_name in ("witExer", "witNeg", "witFalse", "witOr", "witRuled", "witNegNeg"):   # D2084 v2: exercised / C1 / exempted / C2
+        for ok_name in ("witExer", "witNeg", "witOr", "witRuled", "witNegNeg", "vacClaimOk", "vacLiteral", "vacRuled"):   # D2084 v2: exercised / C1 / exempted / C2
             # its witness lines only: the plants carry an unlisted hypothesis h on purpose (premise check)
             if any(l.startswith(f"  {ok_name}:") and "INFO" not in l and "is not a named premise" not in l
                    for l in out.splitlines()):
