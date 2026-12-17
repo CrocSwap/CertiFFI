@@ -183,7 +183,7 @@ def g_dep(root, mods):
 
 def zombie_imports(root, mods, reqs):
     """D2315 (Doug; burn-3 15:17Z; reviewer-2 15:28Z): every import of a module of a required package (IsaWitness.*,
-    OSWitness.*) names a module whose .lean exists, under that package's library root <Name>/, at the package's
+    OSWitness.*) names a module whose .lean exists, under that package's library root (<Name>.lean, <Name>/), at the package's
     pinned 40-hex rev. A sealed store can carry the outputs of deleted modules (Lake never removes outputs: 1216
     such modules in isaw-pkg-142c67db0e7), and an import of one would resolve against its stale olean where a cold
     build fails. Read from the git objects of the package checkout at the pin; fails closed when the rev is missing,
@@ -199,7 +199,7 @@ def zombie_imports(root, mods, reqs):
             v.append(f"zombie-import check: {len(users)} import(s) of {name} but no 40-hex pinned rev ({rev!r})")
             continue
         pkg = os.path.join(root, ".lake", "packages", name)
-        r = subprocess.run(["git", "-C", pkg, "ls-tree", "-r", "--name-only", rev, "--", name + "/"],
+        r = subprocess.run(["git", "-C", pkg, "ls-tree", "-r", "--name-only", rev, "--", name + "/", name + ".lean"],
                            capture_output=True, text=True)
         if r.returncode:
             v.append(f"zombie-import check: cannot list {name} at {rev[:12]} ({r.stderr.strip()[:100]})")
