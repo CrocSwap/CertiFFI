@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Generic.Card.LessThanBit.Witness
-public import IsaWitness.Release.Export.LtbSealWitnessRChip
+public import IsaWitness.Release.Export.LtbSealWitnessR2Chip
 public import IsaWitness.Arch.Interface.Translate.Equiv
 public import IsaWitness.Arch.Interface.Translate.View
 /-!
@@ -10,8 +10,8 @@ public import IsaWitness.Arch.Interface.Translate.View
 The IsaWitness-level part of the A2 witness (Doug D2100; surge): the state facts the signer's
 `CardClosedWitness` instantiates (C-card: only `CertiFFI.Generic.Card` modules import IsaWitness).
 
-* `stR := LtbSealWitnessR.stS`: the W11 witness page with the card's code at VA `0x80` and the
-  seal frame record's saved LR `LtbSealWitnessR.sealLR` at VA `8`, every GPR 0, PC `0x80`.
+* `stR := LtbSealWitnessR2.stS`: the W11 witness page with the card's code at VA `0x80` and the
+  seal frame record's saved LR `LtbSealWitnessR2.sealLR` at VA `8`, every GPR 0, PC `0x80`.
   For the image's card offset `cardOff` and seal offset `sealOff` (parameters, no image
   literals here, Doug D2177), with the wrapped load base `lbW cardOff = 0x80 - cardOff` and the
   hypothesis `SealAt cardOff sealOff` (`lbW cardOff + sealOff` is the state's saved LR, closed by
@@ -35,13 +35,13 @@ open IsaWitness.Release.Export
 open CertiFFI.Generic.Card.LessThanBit
 
 /-- The witness state. -/
-abbrev stR : State := LtbSealWitnessR.stS
+abbrev stR : State := LtbSealWitnessR2.stS
 
 /-- The wrapped load base for a card at VA `0x80`: `0x80 - cardOff mod 2^64`. -/
 def lbW (cardOff : Nat) : BitVec 64 := 0x80#64 - BitVec.ofNat 64 cardOff
 
 /-- The seal record's saved LR at VA `8` (the witness state's). -/
-abbrev sealLRW : BitVec 64 := LtbSealWitnessR.sealLR
+abbrev sealLRW : BitVec 64 := LtbSealWitnessR2.sealLR
 
 /-- The state's saved LR is the image's seal marker at `lbW cardOff`. -/
 abbrev SealAt (cardOff sealOff : Nat) : Prop := addr (lbW cardOff) sealOff = sealLRW
@@ -55,10 +55,10 @@ def F0W : ArmFull.Feature → Bool := featureAt stR.regs
 /-- The lessThanBit card in the image: entry offset `cardOff`, 140 bytes. -/
 def imgR : Image := ⟨cardOff, 140, codeBytes⟩
 
-theorem el_stR : stR.regs.PSTATE.EL = 0#2 := LtbSealWitnessR.el
+theorem el_stR : stR.regs.PSTATE.EL = 0#2 := LtbSealWitnessR2.el
 
 theorem pc_stR : (userRegs stR).pc = 0x80#64 := by
-  simp only [userRegs, LtbSealWitnessR.el]; exact LtbSealWitnessR.pc
+  simp only [userRegs, LtbSealWitnessR2.el]; exact LtbSealWitnessR2.pc
 
 private theorem addr_ofNat (m k : Nat) :
     addr (BitVec.ofNat 64 m) k = BitVec.ofNat 64 (m + k) := by
@@ -72,28 +72,28 @@ private theorem start_80 : (imgR cardOff).start (lbW cardOff) = BitVec.ofNat 64 
 
 private theorem pageByte_all :
     (List.range 140).all
-      (fun k => LtbSealWitnessR.pageByte (0x80 + k) == codeBytes.getD k 0) = true := by
+      (fun k => LtbSealWitnessR2.pageByte (0x80 + k) == codeBytes.getD k 0) = true := by
   decide +kernel
 
 private theorem pageByte_code (k : Nat) (hk : k < 140) :
-    LtbSealWitnessR.pageByte (0x80 + k) = codeBytes.getD k 0 :=
+    LtbSealWitnessR2.pageByte (0x80 + k) = codeBytes.getD k 0 :=
   beq_iff_eq.mp (List.all_eq_true.mp pageByte_all k (List.mem_range.mpr hk))
 
 private theorem view_eq : OSWitness.Standard.abiView (userSide stR) = SvebAbiView.abiView stR :=
-  OSWitness.Standard.abiView_userSide _ LtbSealWitnessR.el
+  OSWitness.Standard.abiView_userSide _ LtbSealWitnessR2.el
 
 private theorem witness_mem (n : Nat) (hn : n < 0x180) :
-    (SvebAbiView.abiView stR).mem (BitVec.ofNat 64 n) = some (LtbSealWitnessR.pageByte n) :=
-  (LtbSealWitnessR.readByte n hn).1
+    (SvebAbiView.abiView stR).mem (BitVec.ofNat 64 n) = some (LtbSealWitnessR2.pageByte n) :=
+  (LtbSealWitnessR2.readByte n hn).1
 
 private theorem witness_exec (n : Nat) (hn : n < 0x180) :
     (SvebAbiView.abiView stR).exec (BitVec.ofNat 64 n) = true := by
-  rw [SvebAbiView.abiView_exec]; exact (LtbSealWitnessR.readByte n hn).2
+  rw [SvebAbiView.abiView_exec]; exact (LtbSealWitnessR2.readByte n hn).2
 
 /-- The page's bytes `[m, m + n)` as a little-endian number. -/
 private def pageNatR (m : Nat) : Nat → Nat
   | 0 => 0
-  | n + 1 => (LtbSealWitnessR.pageByte m).toNat + 256 * pageNatR (m + 1) n
+  | n + 1 => (LtbSealWitnessR2.pageByte m).toNat + 256 * pageNatR (m + 1) n
 
 private theorem readLE_page : ∀ (n m : Nat), m + n ≤ 0x180 →
     readLE (SvebAbiView.abiView stR) (BitVec.ofNat 64 m) n = some (pageNatR m n)
@@ -117,11 +117,11 @@ theorem cardEntryU_stR :
     CardEntryU sealLRW 0 0 0 sealLRW 0 0 0 (lbW cardOff + BitVec.ofNat 64 cardOff)
       0#64 0#64 0#64 (lbW cardOff) (imgR cardOff) (userSide stR) where
   pc := by
-    rw [base_80 cardOff, view_eq, SvebAbiView.abiView_pc _ LtbSealWitnessR.el]
-    exact LtbSealWitnessR.pc
-  x0 := by rw [view_eq]; exact LtbSealWitnessR.x0
-  x1 := by rw [view_eq]; exact LtbSealWitnessR.x1
-  x30 := by rw [view_eq]; exact LtbSealWitnessR.x30
+    rw [base_80 cardOff, view_eq, SvebAbiView.abiView_pc _ LtbSealWitnessR2.el]
+    exact LtbSealWitnessR2.pc
+  x0 := by rw [view_eq]; exact LtbSealWitnessR2.x0
+  x1 := by rw [view_eq]; exact LtbSealWitnessR2.x1
+  x30 := by rw [view_eq]; exact LtbSealWitnessR2.x30
   retOut := by rw [base_80 cardOff]; decide
   retLine := by
     rw [base_80 cardOff]
@@ -152,10 +152,10 @@ theorem cardEntryU_stR :
   align := by rw [base_80 cardOff]; decide
   btype := by
     show (OSWitness.Machine.userRegs stR).btype = 0#2
-    simp [OSWitness.Machine.userRegs, LtbSealWitnessR.el, LtbSealWitnessR.btype]
+    simp [OSWitness.Machine.userRegs, LtbSealWitnessR2.el, LtbSealWitnessR2.btype]
   il := by
     show (OSWitness.Machine.userRegs stR).il = 0#1
-    simp [OSWitness.Machine.userRegs, LtbSealWitnessR.el, LtbSealWitnessR.il]
+    simp [OSWitness.Machine.userRegs, LtbSealWitnessR2.el, LtbSealWitnessR2.il]
 
 end Img
 
@@ -180,29 +180,29 @@ variable (cardOff : Nat)
 theorem cardEntryS_stR : CardEntryS (lbW cardOff + BitVec.ofNat 64 cardOff) 0#64 0#64 stR := by
   rw [base_80 cardOff]
   exact {
-    rdd := by rw [LtbSealWitnessR.seeReset_stS]; exact LtbSealWitnessR.readDescDisjoint
+    rdd := by rw [LtbSealWitnessR2.seeReset_stS]; exact LtbSealWitnessR2.readDescDisjoint
     leafA := fun i hi _ => by
-      rw [LtbSealWitnessR.seeReset_stS, objVA 0 i (by omega) hi]
-      exact LtbSealWitnessR.normalLeaf _ (by omega)
+      rw [LtbSealWitnessR2.seeReset_stS, objVA 0 i (by omega) hi]
+      exact LtbSealWitnessR2.normalLeaf _ (by omega)
     leafB := fun i hi _ => by
-      rw [LtbSealWitnessR.seeReset_stS, objVA 0 i (by omega) hi]
-      exact LtbSealWitnessR.normalLeaf _ (by omega)
+      rw [LtbSealWitnessR2.seeReset_stS, objVA 0 i (by omega) hi]
+      exact LtbSealWitnessR2.normalLeaf _ (by omega)
     walks := by
-      rw [LtbSealWitnessR.seeReset_stS]
+      rw [LtbSealWitnessR2.seeReset_stS]
       intro j _ c hc
-      exact LtbSealWitnessR.readsBacked _ c hc _
+      exact LtbSealWitnessR2.readsBacked _ c hc _
     host := by
-      rw [LtbSealWitnessR.seeReset_stS]; unfold HostCfg
-      exact ⟨LtbSealWitnessR.regime, LtbSealWitnessR.tge, LtbSealWitnessR.irq⟩
-    chip := by rw [LtbSealWitnessR.seeReset_stS]; exact LtbSealWitnessR.chip
-    os := by rw [LtbSealWitnessR.seeReset_stS]; exact LtbSealWitnessR.maintained
+      rw [LtbSealWitnessR2.seeReset_stS]; unfold HostCfg
+      exact ⟨LtbSealWitnessR2.regime, LtbSealWitnessR2.tge, LtbSealWitnessR2.irq⟩
+    chip := by rw [LtbSealWitnessR2.seeReset_stS]; exact LtbSealWitnessR2.chip
+    os := by rw [LtbSealWitnessR2.seeReset_stS]; exact LtbSealWitnessR2.maintained
     feat := ⟨by decide +kernel, by decide +kernel⟩
-    run := by rw [LtbSealWitnessR.seeReset_stS]; exact LtbSealWitnessR.entryRun
-    cfgScope := by rw [LtbSealWitnessR.seeReset_stS]; exact LtbSealWitnessR.cfgScope
-    emu := by rw [LtbSealWitnessR.seeReset_stS]; exact LtbSealWitnessR.emu
-    user := by rw [LtbSealWitnessR.seeReset_stS]; exact LtbSealWitnessR.userP
-    cfg0 := by rw [LtbSealWitnessR.seeReset_stS]; exact LtbSealWitnessR.cfg0
-    btypeNext := by rw [LtbSealWitnessR.seeReset_stS]; exact LtbSealWitnessR.btypeNext }
+    run := by rw [LtbSealWitnessR2.seeReset_stS]; exact LtbSealWitnessR2.entryRun
+    cfgScope := by rw [LtbSealWitnessR2.seeReset_stS]; exact LtbSealWitnessR2.cfgScope
+    emu := by rw [LtbSealWitnessR2.seeReset_stS]; exact LtbSealWitnessR2.emu
+    user := by rw [LtbSealWitnessR2.seeReset_stS]; exact LtbSealWitnessR2.userP
+    cfg0 := by rw [LtbSealWitnessR2.seeReset_stS]; exact LtbSealWitnessR2.cfg0
+    btypeNext := by rw [LtbSealWitnessR2.seeReset_stS]; exact LtbSealWitnessR2.btypeNext }
 
 private theorem codeVA (j : Nat) (_hj : j < 140) :
     0x80#64 + BitVec.ofNat 64 j = BitVec.ofNat 64 (0x80 + j) := by
@@ -213,15 +213,15 @@ theorem residentX_stR : ResidentX (lbW cardOff + BitVec.ofNat 64 cardOff) 0#64 0
   rw [base_80 cardOff]
   refine ⟨?_, fun j hj => ?_⟩
   · rintro va (⟨j, hj, rfl⟩ | ⟨i, hi, rfl | rfl⟩)
-    · rw [codeVA j hj, (LtbSealWitnessR.readByte _ (by omega)).1]; rfl
-    · rw [objVA 0 i (by omega) hi, (LtbSealWitnessR.readByte _ (by omega)).1]; rfl
-    · rw [objVA 0 i (by omega) hi, (LtbSealWitnessR.readByte _ (by omega)).1]; rfl
-  · rw [codeVA j hj]; exact (LtbSealWitnessR.readByte _ (by omega)).2
+    · rw [codeVA j hj, (LtbSealWitnessR2.readByte _ (by omega)).1]; rfl
+    · rw [objVA 0 i (by omega) hi, (LtbSealWitnessR2.readByte _ (by omega)).1]; rfl
+    · rw [objVA 0 i (by omega) hi, (LtbSealWitnessR2.readByte _ (by omega)).1]; rfl
+  · rw [codeVA j hj]; exact (LtbSealWitnessR2.readByte _ (by omega)).2
 
 end Img2
 
 private theorem userMem (n : Nat) (hn : n < 0x180) :
-    (userSide stR).mem (BitVec.ofNat 64 n) = some (LtbSealWitnessR.pageByte n) :=
+    (userSide stR).mem (BitVec.ofNat 64 n) = some (LtbSealWitnessR2.pageByte n) :=
   (congrFun (congrArg View.mem view_eq) _).trans (witness_mem n hn)
 
 private theorem inc1 (m : Nat) :
@@ -251,9 +251,9 @@ theorem launchRegs_stR :
 
 theorem resumeBase_stR : ResumeBase stR := by unfold ResumeBase; decide +kernel
 
-theorem btype_stR : stR.regs.PSTATE.BTYPE = 0#2 := LtbSealWitnessR.btype
-theorem dit_stR : stR.regs.PSTATE.DIT = 0#1 := LtbSealWitnessR.dit
-theorem ssbs_stR : stR.regs.PSTATE.SSBS = 1#1 := LtbSealWitnessR.ssbs
+theorem btype_stR : stR.regs.PSTATE.BTYPE = 0#2 := LtbSealWitnessR2.btype
+theorem dit_stR : stR.regs.PSTATE.DIT = 0#1 := LtbSealWitnessR2.dit
+theorem ssbs_stR : stR.regs.PSTATE.SSBS = 1#1 := LtbSealWitnessR2.ssbs
 
 /-! ## A launch state with no EL0 memory -/
 

@@ -72,3 +72,7 @@ OSWitness.Standard.V1RseqIso.linuxOS_event_resume_iso	OSWitness.Standard.V1RseqI
 OSWitness.Linux.VvarByte	OSWitness.Linux.Vdso	vvar byte predicate (PremiseM2 LaunchMatches/Lof/KWof; Doug D2041, add-only)
 OSWitness.Linux.vvarLen	OSWitness.Linux.Vdso	vvar length (PremiseM2; Doug D2041, add-only)
 OSWitness.Standard.V1LaunchView.launchRun_prevState_zero	OSWitness.Standard.V1LaunchView	batch12 DRAFT: IsCanonical.Witness
+OSWitness.Linux.SilentK	OSWitness.Linux.Faults	rseq silent kernel-state clause of silentWith (Doug D2276; silent_kW)
+OSWitness.Linux.silentK_of_writable	OSWitness.Linux.Faults	D2276: writable rseq fields + fixup give the kept arm (silent_kW)
+OSWitness.Linux.rseqWritable_linux	OSWitness.Linux.Faults	D2276: a writable 32-byte struct rseq region gives RseqWritable (silent_kW)
+OSWitness.Linux.rseqRedirect_of_critical	OSWitness.Linux.Faults	D2276: no named critical section makes the fixup vacuous (silent_kW)

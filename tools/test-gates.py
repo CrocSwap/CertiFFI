@@ -13,7 +13,7 @@ seeded with the worktree's own CertiFFI build (a plain copy of .lake/build, neve
 Lake rebuilds only planted modules; gates.py runs once per distinct scenario tree state (all gates,
 one semantic pass) and each assertion reads its own check's section of that run; without --only the
 scenarios run as child processes, PAR at a time."""
-import argparse, hashlib, os, re, shutil, subprocess, sys, tempfile, time
+import argparse, hashlib, importlib.util, os, re, shutil, subprocess, sys, tempfile, time
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--root", default=".")
@@ -28,6 +28,10 @@ H_VAC = "88ba417ecc991344"
 H_LIT = "4b9e3f2a3e7ebbd4"
 H_SHIFT = "e220713e1beb595a"
 H_DEF = "9cfaebfefb533477"
+# reviewer-2 LOW / boss 08:16Z: re-issue evidence (q3RiBase's literal clause; q3Ri / q3RiBad, swept)
+H_RI = "ab98e1c3537694d2"
+H_RI2 = "c8ae2b034a116290"
+H_RI3 = "1f245b63b9ee21dc"
 if not (os.path.isfile(os.path.join(ROOT, "tools", "gates.py")) and os.path.isfile(os.path.join(ROOT, "lakefile.toml"))):
     sys.exit(f"test-gates: {ROOT} is not a CertiFFI worktree (no tools/gates.py + lakefile.toml); refusing")
 BASE = MARK = None
@@ -207,9 +211,18 @@ if scenario("clean"):
         write(d, "build.log", "✔ [1/1] Built CertiFFI.X (1.0s)\n")
         for c in ("G-dep", "C-layer", "C-importall", "C-card", "C-generic", "C-thin", "C-split", "C-claim", "G-exec",
                   "G-ledger", "G-lock", "C-srcpin", "C-flow", "C-gen",
-                  "C-regress"):
+                  "C-regress", "C-evidence"):
             expect_ok("clean", d, c)
         expect_ok("clean", d, "C-time", "--build-log", log, "--build-wall", "10")
+        # Doug D2301: past the real exemptions' date (--today only moves the clock forward) every gate stays
+        # green and the exempted claims are NOT CITABLE
+        rc, out = gates(d, "C-claim", "--today", "2099-01-01")
+        nexp = out.count("INFO WARN EXPIRED claim ")
+        ok = rc == 0 and "C-claim: OK" in out and nexp == len(__import__("ast").literal_eval(
+            re.search(r"\nWITNESS_EXEMPT_IDS = (\{.*?\n\})", open(os.path.join(d, "tools", "gates.py"), encoding="utf-8").read(), re.S)[1]))
+        print(f"{'PASS' if ok else 'MISS'} clean: past the exemption dates C-claim passes, {nexp} claims NOT CITABLE")
+        if not ok:
+            FAILS.append(f"clean/C-claim --today 2099-01-01: expected OK with every exempted claim EXPIRED; got rc={rc}:\n{out}")
         # boss 12:48Z: with card-vocab.tsv agreeing, a stale V/O name list fails C-card
         append(d, "tools/card-vocab-names.tsv", "V\tPlanted.notInV\n")
         expect_fail("clean", d, "C-card", ["tools/card-vocab-names.tsv: differs from the run\x27s V/O names while tools/card-vocab.tsv agrees (+0 -1"])
@@ -477,8 +490,13 @@ end
     H = "(path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop)"
     V = "(v1Deploy path chip agree rfl E)"
     X = "(∃ (path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop)"   # D2084 witnesses
+    # boss D-OVERNIGHT Q3 C2: a planted package (root Q3Pkg: not CertiFFI, not Init/Std/Lean), so the
+    # reach follows it by meaning; state 2 (below) re-pins it
+    append(d, "lakefile.toml", '\n[[lean_lib]]\nname = "Q3Pkg"\nroots = []\nglobs = ["Q3Pkg.+"]\n')
+    write(d, "Q3Pkg/Defs.lean", MOD + "def Q3Pkg.bound : Nat := 7\ndef Q3Pkg.stable : Nat := 3\ndef Q3Pkg.other : Nat := 1\n")
+    write(d, "Q3Pkg/Same.lean", MOD + "def Q3Pkg.same : Nat := 5\n")
     write(d, "CertiFFI/Programs/S/Program/Proofs/Claims.lean",
-          "module\npublic import CertiFFI.Generic.Card.Defs.Fake\npublic section\nopen OSWitness.Deploy\n"
+          "module\npublic import CertiFFI.Generic.Card.Defs.Fake\npublic import Q3Pkg.Defs\npublic import Q3Pkg.Same\npublic section\nopen OSWitness.Deploy\n"
           f"theorem good {H} (h1 : ExecSingleThread {V}) (h2 : Trust {V}) (x : Nat) (hx : {V}.Executes x) : Shape {V} := trivial\n"
           f"theorem extraHyp {H} (h : 1 = 2) : Shape {V} := trivial\n"
           f"theorem noRow (path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (mt : 1 = 1) (E : Nat → Prop) : Shape (v1Deploy path chip agree mt E) := trivial\n"
@@ -577,6 +595,10 @@ end
           # a shifted conjunct, binder renames only, row order
           f"def Q3Leaf (y : Nat) : Prop := y = y\n"
           f"theorem q3LitBase {H} (h : ∀ x, E x → ∀ y : Nat, y = 0 → RtOk) : Shape {V} := trivial\n"
+          f"theorem q3Susp {H} (h : ∀ x, E x → ∀ y : Nat, y = 18446744073709551616 → RtOk) : Shape {V} := trivial\n"
+          f"theorem suspCiter : True := (fun _ => trivial) @q3Susp\n"
+          f"theorem q3Exp {H} (h : ∀ x, E x → ∀ y : Nat, y = 18446744073709551616 → RtOk) : Shape {V} := trivial\n"
+          f"theorem expCiter : True := (fun _ => trivial) @q3Exp\n"
           f"theorem q3Lit {H} (h : ∀ x, E x → ∀ y : Nat, y = 18446744073709551616 → RtOk) : Shape {V} := trivial\n"
           f"theorem q3Gone {H} (h : (∀ x, E x → ∀ y : Nat, y = y → RtOk) ∨ False) : Shape {V} := trivial\n"
           f"theorem q3DefBody {H} (h : ∀ x, E x → ∀ y : Nat, y = y → Q3Leaf y) : Shape {V} := trivial\n"
@@ -586,6 +608,15 @@ end
           f"theorem q3Shift {H} (h : (∀ x, E x → ∀ y : Nat, y = y → RtOk) ∧ (∀ x, E x → RtOk)) : Shape {V} := trivial\n"
           f"theorem q3Alpha {H} (h : ∀ a, E a → ∀ b : Nat, b = b → RtOk) : Shape {V} := trivial\n"
           f"theorem q3Order {H} (h : ∀ x, E x → ∀ y : Nat, y = y → RtOk) : Shape {V} := trivial\n"
+          # re-issue evidence: a literal swept to a generated facts name (OK), one whose bound also changed (FAIL)
+          f"def CertiFFI.Programs.Q3.Facts.q3Bound : Nat := 7\n"
+          f"theorem q3RiBase {H} (h : ∀ x, E x → ∀ y : Nat, y = 7 → RtOk) : Shape {V} := trivial\n"
+          f"theorem q3Ri {H} (h : ∀ x, E x → ∀ y : Nat, y = CertiFFI.Programs.Q3.Facts.q3Bound → RtOk) : Shape {V} := trivial\n"
+          f"theorem q3RiBad {H} (h : ∀ x, E x → ∀ y : Nat, y = CertiFFI.Programs.Q3.Facts.q3Bound + 1 → RtOk) : Shape {V} := trivial\n"
+          f"theorem q3PkgDef {H} (h : ∀ x, E x → ∀ y : Nat, y = Q3Pkg.bound → RtOk) : Shape {V} := trivial\n"
+          f"theorem q3PkgUnreached {H} (h : ∀ x, E x → ∀ y : Nat, y = Q3Pkg.stable → RtOk) : Shape {V} := trivial\n"
+          f"theorem q3PkgRepinSame {H} (h : ∀ x, E x → ∀ y : Nat, y = Q3Pkg.same → RtOk) : Shape {V} := trivial\n"
+          f"theorem q3RiNs {H} (h : ∀ x, E x → ∀ y : Nat, y = CertiFFI.Programs.Q3.Facts.q3Bound → RtOk) : Shape {V} := trivial\n"
           # review-ct 02:31Z: HIGH-1 duplicate ids, HIGH-2 a mentioned Prop binder, HIGH-3 live table, MED-1 C1 listed
           f"theorem witDup {H} : (∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 x y → RtOk) → (∀ x, E x → ∀ y : Nat, y < 0 → RtOk) → Shape {V} := fun _ _ => trivial\n"
           f"theorem witDep {H} (h : ∀ x, E x → RtOk) (_ : h = h) : Shape {V} := trivial\n"
@@ -599,6 +630,12 @@ end
           f"theorem wUnsatW : {X}, (∀ x, E x → (RtOk ∧ ∀ y : Nat, y < 0 → RtOk)) ∧ ∃ x, ∃ (_ : E x), RtOk ∧ ∀ y : Nat, y < 0 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ => ⟨trivial, fun _ h => absurd h (Nat.not_lt_zero _)⟩, 0, trivial, trivial, fun _ h => absurd h (Nat.not_lt_zero _)⟩\n"
           f"theorem wRuled : {X}, (∀ x, E x → ∀ y : Nat, y = y → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = y → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
           f"theorem wRuledChg : {X}, (∀ x, E x → ∀ y : Nat, y = y + 0 → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = y + 0 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem wRi7 : {X}, (∀ x, E x → ∀ y : Nat, y = 7 → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = 7 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem wRiF : {X}, (∀ x, E x → ∀ y : Nat, y = CertiFFI.Programs.Q3.Facts.q3Bound → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = CertiFFI.Programs.Q3.Facts.q3Bound → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem wRiF1 : {X}, (∀ x, E x → ∀ y : Nat, y = CertiFFI.Programs.Q3.Facts.q3Bound + 1 → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = CertiFFI.Programs.Q3.Facts.q3Bound + 1 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem wPkgD : {X}, (∀ x, E x → ∀ y : Nat, y = Q3Pkg.bound → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = Q3Pkg.bound → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem wPkgU : {X}, (∀ x, E x → ∀ y : Nat, y = Q3Pkg.stable → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = Q3Pkg.stable → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem wPkgS : {X}, (∀ x, E x → ∀ y : Nat, y = Q3Pkg.same → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = Q3Pkg.same → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
           f"theorem wLit0 : {X}, (∀ x, E x → ∀ y : Nat, y = 0 → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = 0 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
           f"theorem wLit64 : {X}, (∀ x, E x → ∀ y : Nat, y = 18446744073709551616 → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = 18446744073709551616 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
           f"theorem wDefBody : {X}, (∀ x, E x → ∀ y : Nat, y = y → Q3Leaf y) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = y → Q3Leaf y) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => by unfold Q3Leaf; first | rfl | trivial, 0, trivial, fun _ _ => by unfold Q3Leaf; first | rfl | trivial⟩\n"
@@ -653,11 +690,20 @@ end
           + "witRuledNoHash\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th→\n"
           + "q3LitBase\tShape\tS\tchip,agree\ttest\tPROVED\twLit0\th→\n"
           + "q3Lit\tShape\tS\tchip,agree\ttest\tPROVED\twLit64\th→\n"
+          + "q3Susp\tShape\tS\tchip,agree\ttest\tSUSPENDED\twLit64\th→\n"
+          + "q3Exp\tShape\tS\tchip,agree\ttest\tPROVED\twLit64\th→\n"
           + "q3Gone\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th→\n"
           + "q3DefBody\tShape\tS\tchip,agree\ttest\tPROVED\twDefBody\th→\n"
           + "q3ShiftBase\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th.2→\n"
           + "q3Shift\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th.2→\n"
           + "q3Alpha\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th→\n"
+          + "q3RiBase\tShape\tS\tchip,agree\ttest\tPROVED\twRi7\th→\n"
+          + "q3Ri\tShape\tS\tchip,agree\ttest\tPROVED\twRiF\th→\n"
+          + "q3RiBad\tShape\tS\tchip,agree\ttest\tPROVED\twRiF1\th→\n"
+          + "q3RiNs\tShape\tS\tchip,agree\ttest\tPROVED\twRiF\th→\n"
+          + "q3PkgDef\tShape\tS\tchip,agree\ttest\tPROVED\twPkgD\th→\n"
+          + "q3PkgUnreached\tShape\tS\tchip,agree\ttest\tPROVED\twPkgU\th→\n"
+          + "q3PkgRepinSame\tShape\tS\tchip,agree\ttest\tPROVED\twPkgS\th→\n"
           + "witRuledRoot\tShape\tS\tchip,agree\ttest\tPROVED\twExer\th\n"
           + "witDup\tShape\tS\tchip,agree\ttest\tPROVED\twExer\t-\n"
           + "witDep\tShape\tS\tchip,agree\ttest\tPROVED\twDep\t-\n"
@@ -672,7 +718,25 @@ end
     assert gsrc.count("# end WITNESS_EXEMPT_IDS") == 1
     with open(gp, "w", encoding="utf-8") as f:
         f.write(gsrc.replace("# end WITNESS_EXEMPT_IDS",
-                             'WITNESS_EXEMPT_IDS.update({"witRuled": (("h→", "D-TEST", "witness B", HRULED),), "witRuledRoot": (("h", "D-TEST", "witness B", HRULED),), "witGhost": (("h→", "D-TEST", "witness B", HRULED),), "witRuledNotUnex": (("h→", "D-TEST", "witness B", HRULED),), "vacRuled": (("h→", "D-TEST", "witness B", HVAC),), "witRuledChg": (("h→", "D-TEST", "witness B", HRULED),), "witRuledNoHash": (("h→", "D-TEST", "witness B"),), "q3LitBase": (("h→", "D-TEST", "witness B", HLIT),), "q3Lit": (("h→", "D-TEST", "witness B", HLIT),), "q3Gone": (("h→", "D-TEST", "witness B", HRULED),), "q3DefBody": (("h→", "D-TEST", "witness B", HDEF),), "q3ShiftBase": (("h.2→", "D-TEST", "witness B", HSHIFT),), "q3Shift": (("h.2→", "D-TEST", "witness B", HSHIFT),), "q3Alpha": (("h→", "D-TEST", "witness B", HRULED),), "q3Order": (("h→", "D-TEST", "witness B", HRULED),)})\n# end WITNESS_EXEMPT_IDS'.replace("HRULED", repr(H_RULED)).replace("HVAC", repr(H_VAC)).replace("HLIT", repr(H_LIT)).replace("HDEF", repr(H_DEF)).replace("HSHIFT", repr(H_SHIFT))))
+                             'WITNESS_EXEMPT_IDS.update({"q3Susp": (("h→", "D9000 test", "2099-12-31", HLIT),), "q3Exp": (("h→", "D9000 test", "2020-01-01", "0000000000000000"),), "witRuled": (("h→", "D9000 test", "2099-12-31", HRULED),), "witRuledRoot": (("h", "D9000 test", "2099-12-31", HRULED),), "witGhost": (("h→", "D9000 test", "2099-12-31", HRULED),), "witRuledNotUnex": (("h→", "D9000 test", "2099-12-31", HRULED),), "vacRuled": (("h→", "D9000 test", "2099-12-31", HVAC),), "witRuledChg": (("h→", "D9000 test", "2099-12-31", HRULED),), "witRuledNoHash": (("h→", "D9000 test", "2099-12-31"),), "q3LitBase": (("h→", "D9000 test", "2099-12-31", HLIT),), "q3Lit": (("h→", "D9000 test", "2099-12-31", HLIT),), "q3Gone": (("h→", "D9000 test", "2099-12-31", HRULED),), "q3DefBody": (("h→", "D9000 test", "2099-12-31", HDEF),), "q3ShiftBase": (("h.2→", "D9000 test", "2099-12-31", HSHIFT),), "q3Shift": (("h.2→", "D9000 test", "2099-12-31", HSHIFT),), "q3Alpha": (("h→", "D9000 test", "2099-12-31", HRULED),), "q3Order": (("h→", "D9000 test", "2099-12-31", HRULED),), "q3RiBase": (("h→", "D9000 test", "2099-12-31", HRI1),), "q3Ri": (("h→", "D9000 test", "2099-12-31", HRI2, HRIQ3),), "q3RiBad": (("h→", "D9000 test", "2099-12-31", HRI3, HRIQ3),), "q3RiNs": (("h→", "D9000 test", "2099-12-31", HRI2, HRIGEN),), "q3PkgDef": (("h→", "D9000 test", "2099-12-31", "0000000000000000"),), "q3PkgUnreached": (("h→", "D9000 test", "2099-12-31", "0000000000000000"),), "q3PkgRepinSame": (("h→", "D9000 test", "2099-12-31", "0000000000000000"),)})\n# end WITNESS_EXEMPT_IDS'.replace("HRULED", repr(H_RULED)).replace("HVAC", repr(H_VAC)).replace("HLIT", repr(H_LIT)).replace("HDEF", repr(H_DEF)).replace("HSHIFT", repr(H_SHIFT)).replace("HRIQ3", repr(H_RI + "@CertiFFI.Programs.Q3.Facts")).replace("HRIGEN", repr(H_RI + "@CertiFFI.Generic.Q3")).replace("HRI1", repr(H_RI)).replace("HRI2", repr(H_RI2)).replace("HRI3", repr(H_RI3))))
+    # Doug D2301 (reviewer-2 LOW-1 (b)): each dated claim's note carries gates.expiry_note (setup), except
+    # the plants: witRuledChg has none, witRuledNotUnex a wrong date, premMissing (no exemption) a stale one
+    _sp = importlib.util.spec_from_file_location("scen_gates", gp)
+    _sg = importlib.util.module_from_spec(_sp)
+    _sp.loader.exec_module(_sg)
+    _cp = os.path.join(d, "tools", "claims.tsv")
+    _rows = open(_cp, encoding="utf-8").read().split("\n")
+    for _k, _l in enumerate(_rows[1:], 1):
+        _c = _l.split("\t")
+        if len(_c) < 8:
+            continue
+        _w = _sg.expiry_note(_sg.WITNESS_EXEMPT_IDS.get(_c[0], ()))
+        _w = {"witRuledChg": None, "witRuledNotUnex": "NOT CITABLE after 2099-12-30 (D2301)",
+              "premMissing": "NOT CITABLE after 2099-01-01 (D2301)"}.get(_c[0], _w)
+        if _w:
+            _c[4] += " " + _w
+            _rows[_k] = "\t".join(_c)
+    write(d, "tools/claims.tsv", "\n".join(_rows))
     write(d, "tools/card-statements.tsv", "theorem\tnote\ncard_v1Z\ttest\ncard_v1Q\ttest\nghostStmt\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
@@ -681,7 +745,88 @@ end
           "R-RT\truntime-premise\tRtOk\ts\tDoug\tdoc\tpending\n"
           "M-PROVED\tmodel-premise\tProved\ts\tDoug\tdoc\tpending\n"
           "D-PPROVED\tdeployment-premise\tPProved\ts\tDoug\tdoc\tpending\n")
+    # reviewer-2 ruling guard: this copy is its own git repo, whose master is the land base. At the base:
+    # the guard plants' hashes 1111..., q3Shift and q3Gone SUSPENDED. Now: changed hashes with no
+    # evidence (gNoEv) / a new ruling id (gNewRul) / rename evidence (gRename) / '@function' with equal
+    # sources (gFnOk) / evidence for another hash (gFnBad); q3Shift back to PROVED under the same ruling
+    # (BAD), q3Gone under a new ruling id (OK)
+    H1, H2 = "1111111111111111", "2222222222222222"
+    gnow, cnow = open(gp, encoding="utf-8").read(), open(os.path.join(d, "tools", "claims.tsv"), encoding="utf-8").read()
+    gbase = gnow.replace("# end WITNESS_EXEMPT_IDS", "WITNESS_EXEMPT_IDS.update({" + ", ".join(
+        f'"{n}": (("h→", "D9000 test", "2099-12-31", "{H1}"),)' for n in ("gNoEv", "gNewRul", "gRename", "gFnOk", "gFnBad", "gFakeRul", "gScope", "gDateMove", "gDateNew", "gRegExp"))
+        + f', "gDateFirst": (("h→", "D9000 test", "until the executed witness lands", "{H1}"),)'
+        + "})\n# end WITNESS_EXEMPT_IDS")
+    cbase = cnow
+    for n in ("q3Shift", "q3Gone"):
+        # (the note column may carry the D2301 expiry text)
+        cbase, k = re.subn(rf"^({re.escape(n)}\tShape\tS\tchip,agree\t[^\t]*\t)PROVED\t", r"\1SUSPENDED\t", cbase, flags=re.M)
+        assert k == 1, n
+    write(d, "tools/gates.py", gbase)
+    write(d, "tools/claims.tsv", cbase)
+    # D9000: the plants' standing test ruling, its scope every planted WITNESS_EXEMPT_IDS name (this file's)
+    d9000 = ",".join(sorted(set(re.findall(r'"(\w+)": \(\("h', open(__file__, encoding="utf-8").read()))))
+    write(d, "tools/rulings.tsv", "id\tby\tdate\tscope\tnote\texpires\n"
+          f"D9000\tDoug\t2026-12-17\t{d9000}\ttest\t2099-12-31\n"
+          "D9001\tDoug\t2026-12-17\tgNewRul\ttest\t2099-12-31\nD9002\tDoug\t2026-12-17\tq3Gone\ttest\t2099-12-31\n"
+          "D9003\tDoug\t2026-12-17\tq3PkgDef,q3PkgUnreached,q3PkgRepinSame\ttest\t2099-12-31\n"
+          "D9004\tDoug\t2026-12-17\tgDateNew\ttest\t2099-12-31\nD9006\tDoug\t2026-12-17\tgRegNoExp\ttest\t-\nD9005\tDoug\t2026-12-17\tgRegExp\ttest\t2099-06-30\n")
+    write(d, ".gitignore", ".lake/\n")
+    gg = lambda *a: subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@x", *a],
+                                   capture_output=True, text=True)
+    for args in (("init", "-q", "-b", "master"), ("add", "-A"), ("commit", "-q", "-m", "land base")):
+        r = gg(*args)
+        if r.returncode != 0:
+            sys.exit(f"test-gates: claim: git {args[0]} failed: {r.stderr[:300]}")
+    a = '"q3Gone": (("h→", "D9000 test", "2099-12-31", '
+    assert gnow.count(a) == 1
+    write(d, "tools/gates.py", gnow.replace(a, '"q3Gone": (("h→", "D9002 test re-ruling", "2099-12-31", ').replace(
+        "# end WITNESS_EXEMPT_IDS", "WITNESS_EXEMPT_IDS.update({"
+        f'"gNoEv": (("h→", "D9000 test", "2099-12-31", "{H2}"),), "gNewRul": (("h→", "D9001 test re-ruling", "2099-12-31", "{H2}"),), '
+        f'"gRename": (("h→", "D9000 test", "2099-12-31", "{H2}", "{H1}@CertiFFI.Programs.Q3.Facts"),), '
+        f'"gFnOk": (("h→", "D9000 test", "2099-12-31", "{H2}", "{H1}@function"),), '
+        f'"gFnBad": (("h→", "D9000 test", "2099-12-31", "{H2}", "{"3" * 16}@function"),), '
+        f'"gFakeRul": (("h→", "D9999 invented", "2099-12-31", "{H2}"),), "gScope": (("h→", "D9002 other claim", "2099-12-31", "{H2}"),), '
+        f'"gDateMove": (("h→", "D9000 test", "2099-12-30", "{H2}", "{H1}@function"),), '
+        f'"gDateNew": (("h→", "D9004 test re-ruling", "2099-12-30", "{H1}"),), '
+        f'"gDateFirst": (("h→", "D9000 test", "2099-12-31", "{H1}"),), '
+        f'"gRegExp": (("h→", "D9005 test ruling", "2099-12-31", "{H1}"),), '
+        # reviewer-2 LOWs (D2266): malformed dates, a short entry, a cited ruling with no registered expiry
+        f'"gBadDate": (("h→", "D9000 test", "2026-13-45", "{H1}"),), "gSoon": (("h→", "D9000 test", "soon", "{H1}"),), '
+        f'"gShort": (("h→", "D9000 test"),), "gNoRul": (("h→", "Doug said so", "2099-12-31", "{H1}"),), "gRegNoExp": (("h→", "D9006 test ruling", "2099-12-31", "{H1}"),)'
+        "})\n# end WITNESS_EXEMPT_IDS"))
+    write(d, "tools/claims.tsv", cnow)
     if build(d):
+        rcg, outg = gates(d, "C-claim")
+        for n in ("gNoEv", "gFnBad"):
+            if f"{n}: ruled id h→: hash {H1} at the land base is now {H2} with the same ruling" not in outg:
+                FAILS.append(f"claim/C-claim: the ruling guard missed {n}:\n{outg}")
+        for n, i in (("gFakeRul", "D9999"), ("gScope", "D9002")):
+            if f"{n}: ruled id h→: ruling id(s) {i} not in the land base's tools/rulings.tsv with {n} in scope" not in outg:
+                FAILS.append(f"claim/C-claim: the ruling guard accepted the unregistered ruling id {i} for {n}:\n{outg}")
+        # Doug D2266: hard expiry dates
+        for nd in (
+                   "gDateMove: ruled id h→: expiry date 2099-12-31 at the land base is now 2099-12-30 under the same ruling",
+                   "gRegExp: ruled id h→: date 2099-12-31 is past ruling D9005's expiry 2099-06-30",
+                   "gBadDate: ruled id h→: until '2026-13-45' is not a hard expiry date",
+                   "gSoon: ruled id h→: until 'soon' is not a hard expiry date",
+                   "gShort: WITNESS_EXEMPT_IDS entry ('h→', 'D9000 test') has no until date",
+                   "gRegNoExp: ruled id h→: ruling D9006 has no registered expiry date",
+                   "gNoRul: ruled id h→: ruling field 'Doug said so' names no ruling id registered"):
+            if nd not in outg:
+                FAILS.append(f"claim/C-claim: D2266 date check missed: {nd}:\n{outg}")
+        for nd in ("gDateNew: ruled id h→: expiry date", "gDateFirst: ruled id h→: expiry date",
+                   "gNoEv: ruled id h→: expired", "gDateNew: ruled id h→: date", "gNewRul: ruled id h→: ruling D9001 has no",
+                   "q3Gone: ruled id h→: ruling D9002 has no", "names no ruling id registered in the land base's tools/rulings.tsv with witRuled ",
+                   "gNewRul: ruled id h→: ruling field", "q3Gone: ruled id h→: ruling field", "gDateNew: ruled id h→: ruling field"):
+            if nd in outg:
+                FAILS.append(f"claim/C-claim: D2266 date check refused a legitimate entry ({nd}):\n{outg}")
+        if "q3Shift: SUSPENDED at the land base, now PROVED, with the same ruling" not in outg:
+            FAILS.append(f"claim/C-claim: the ruling guard let q3Shift leave SUSPENDED under the same ruling:\n{outg}")
+        for n in ("gNewRul: ruled id", "gRename: ruled id", "gFnOk: ruled id", "q3Gone: SUSPENDED at the land base",
+                  "cannot read the land base"):
+            if n in outg:
+                FAILS.append(f"claim/C-claim: the ruling guard refused a legitimate change ({n}):\n{outg}")
+        print(f"{'PASS' if rcg != 0 else 'MISS'} claim: ruling guard")
         expect_fail("claim", d, "C-claim", ["extraHyp: hypothesis h : 1 = 2", "noRow: hypothesis mt", "wrongShape: statement head NotShape",
                                             "smuggle: hypothesis u", "inst: hypothesis", "opaq: closure has opaque hidden",
                                             "unregistered: concludes statement Shape but is not registered",
@@ -718,7 +863,7 @@ end
                                             "witStale: unexercised id nope is not a guarded clause",
                                             "vacWitOnly: claim-level vacuity lemma lWitOnly for h→ does not state the generated type",
                                             "vacExtraHyp: claim-level vacuity lemma lExtraHyp for h→ does not state the generated type",
-                                            "INFO WARN by-ruling witness exemption (debt): vacRuled: h→ (D-TEST; until witness B)",
+                                            "INFO WARN by-ruling witness exemption (debt): vacRuled: h→ (D9000 test; until 2099-12-31)",
                                             "vacSorry: claim-level vacuity lemma lSorry uses axiom witAxiom",
                                             "vacSat: unexercised id h→ is neither ruled by id (gates.py WITNESS_EXEMPT_IDS) nor proved vacuous at claim level",
                                             "vacMixed: claim-level vacuity lemma lMixed for h→ does not state the generated type",
@@ -727,10 +872,13 @@ end
                                             "INFO vacClaimOk: witness wVacK0: 1 guarded clauses exercised; unexercised: [h→@lClaimOk] (with descendants: [h→]); by ruling: []; vacuous at claim level (D2157): [h→ (lClaimOk)]",
                                             "INFO vacLiteral: witness wVacN0: 1 guarded clauses exercised; unexercised: [h→@lLiteral] (with descendants: [h→]); by ruling: []; vacuous at claim level (D2157): [h→ (lLiteral)]",
                                             "witExemptBad: unexercised clause h→ has no exemptable guard",
-                                            "INFO WARN by-ruling witness exemption (debt): witRuled: h→ (D-TEST; until witness B)",
+                                            "INFO WARN by-ruling witness exemption (debt): witRuled: h→ (D9000 test; until 2099-12-31)",
                                             f"witRuledChg: ruled id h→: clause hash ",
                                             f"the ruling is for {H_RULED} (Doug D2171: the clause changed since the ruling",
-                                            "witRuledNoHash: WITNESS_EXEMPT_IDS entry ('h→', 'D-TEST', 'witness B') is not (id, ruling, until, clause hash) (Doug D2171)",
+                                            "witRuledNoHash: WITNESS_EXEMPT_IDS entry ('h→', 'D9000 test', '2099-12-31') is not (id, ruling, until, clause hash[, previous hash@facts namespace]) (Doug D2171)",
+                                            f"q3RiBad: ruled id h→: re-issue evidence fails: with CertiFFI.Programs.Q3.Facts.* unfolded the clause hashes to ",
+                                            f"not the previous {H_RI} (more than a renaming to facts names",
+                                            "q3RiNs: WITNESS_EXEMPT_IDS entry ('h→', 'D9000 test', '2099-12-31', ",
                                             f"q3Lit: ruled id h→: clause hash ",
                                             f"the ruling is for {H_LIT} (Doug D2171",
                                             "q3Gone: ruled id h→ is not a clause of the claim (burn-5 M1",
@@ -742,9 +890,12 @@ end
                                             "witDep: witness wDep does not state the generated type",
                                             "WITNESS_EXEMPT_IDS names witGhost, which is not a claims.tsv row",
                                             "witRuledNotUnex: WITNESS_EXEMPT_IDS id h→ is not in its unexercised column",
+                                            "witRuledChg: tools/claims.tsv note must carry 'NOT CITABLE after 2099-12-31 (D2301)' exactly once",
+                                            "witRuledNotUnex: tools/claims.tsv note must carry 'NOT CITABLE after 2099-12-31 (D2301)' exactly once",
+                                            "premMissing: tools/claims.tsv note says ['NOT CITABLE after 2099-01-01 (D2301)'] but the claim has no dated exemption",
                                             "witUnsatSub: unexercised clause h→.2 has no exemptable guard",
                                             "witUnsatSubW: witness wUnsatW does not state the generated type",
-                                            "INFO witRuled: witness wRuled: 1 guarded clauses exercised; unexercised: [h→] (with descendants: [h→]); by ruling: [h→ (D-TEST, until witness B)]",
+                                            "INFO witRuled: witness wRuled: 1 guarded clauses exercised; unexercised: [h→] (with descendants: [h→]); by ruling: [h→ (D9000 test, until 2099-12-31)]",
                                             "INFO witOr: witness wOr: 1 guarded clauses exercised; unexercised: [] (with descendants: []); by ruling: []; vacuous at claim level (D2157): []; not walked (∨/↔, C1 constraint, def not unfolded, depth; nothing below): [h→]"])
         rc, out = gates(d, "C-claim")
         if "INFO OPEN claim stubOk" not in out:
@@ -753,10 +904,25 @@ end
             FAILS.append(f"claim/C-claim: the good OPEN stub or its registered proof was refused:\n{out}")
         if not any(l.strip().startswith("INFO witNegNeg:") and "h (C1 constraint)" in l for l in out.splitlines()):
             FAILS.append(f"claim/C-claim: the C1 constraint of witNegNeg is not listed in its label (review-ct MED-1):\n{out}")
-        for bad_hash in ("q3LitBase", "q3ShiftBase", "q3Alpha", "q3Order", "witRuled", "vacRuled"):   # burn-5: as issued
+        # boss 08:45Z: a SUSPENDED claim's moved ruled hash is debt (INFO), and citing it is BAD
+        if "  q3Susp: ruled id" in out or "BAD q3Susp: ruled id" in out or \
+                "INFO WARN SUSPENDED (NOT CITABLE; Doug re-rules) q3Susp: ruled id h→: clause hash " not in out or \
+                "INFO WARN SUSPENDED claim q3Susp: NOT CITABLE" not in out:
+            FAILS.append(f"claim/C-claim: the SUSPENDED claim q3Susp is not reported as debt only:\n{out}")
+        # Doug D2301: an expired exemption makes its claim NOT CITABLE (citers FAIL; its stale ruled
+        # hash is debt), and nothing else about it fails
+        if "INFO WARN EXPIRED claim q3Exp: NOT CITABLE (Doug D2301): its exemption(s) h→ (until 2020-01-01)" not in out or \
+                "expCiter: cites the SUSPENDED claim q3Exp" not in out or \
+                "INFO WARN SUSPENDED (NOT CITABLE; Doug re-rules) q3Exp: ruled id h→: clause hash " not in out or \
+                any((l.startswith("  q3Exp:") or l.startswith("  BAD q3Exp")) and "INFO" not in l
+                    and "is not a named premise" not in l for l in out.splitlines()):   # the plants' h on purpose
+            FAILS.append(f"claim/C-claim: the expired claim q3Exp is not NOT CITABLE with debt only (D2301):\n{out}")
+        if "suspCiter: cites the SUSPENDED claim q3Susp" not in out:
+            FAILS.append(f"claim/C-claim: a theorem citing the SUSPENDED claim q3Susp was not refused:\n{out}")
+        for bad_hash in ("q3LitBase", "q3ShiftBase", "q3Alpha", "q3Order", "witRuled", "vacRuled", "q3RiBase", "q3Ri"):   # burn-5: as issued
             if f"BAD {bad_hash}: ruled id" in out or f"  {bad_hash}: ruled id" in out:
                 FAILS.append(f"claim/C-claim: {bad_hash}'s ruling hash does not match its unchanged clause:\n{out}")
-        for ok_name in ("witExer", "witNeg", "witOr", "witRuled", "witNegNeg", "vacClaimOk", "vacLiteral", "vacRuled", "q3LitBase", "q3Alpha", "q3Order"):   # D2084 v2: exercised / C1 / exempted / C2
+        for ok_name in ("witExer", "witNeg", "witOr", "witRuled", "witNegNeg", "vacClaimOk", "vacLiteral", "vacRuled", "q3LitBase", "q3Alpha", "q3Order", "q3RiBase", "q3Ri"):   # D2084 v2: exercised / C1 / exempted / C2
             # its witness lines only: the plants carry an unlisted hypothesis h on purpose (premise check)
             if any(l.startswith(f"  {ok_name}:") and "INFO" not in l and "is not a named premise" not in l
                    for l in out.splitlines()):
@@ -773,6 +939,45 @@ end
                 FAILS.append(f"claim/C-claim reverse cover (Doug 16:52Z narrowing) flagged {ok_name}:\n{out}")
         if "premise M-TEST:" in out or "premise R-RT:" in out:
             FAILS.append(f"claim/C-claim: a premise without an exact proof was reported proved:\n{out}")
+        # boss D-OVERNIGHT Q3 C2, state 2: issue each package plant's ruling with the hash state 1
+        # computed, then re-pin the planted package: q3PkgDef's reached definition changes (FAIL);
+        # q3PkgUnreached's module changes but not its reached constant (OK); q3PkgRepinSame's module is
+        # rewritten with the same meaning (comment, an added declaration) (OK)
+        issued = {}
+        for nm in ("q3PkgDef", "q3PkgUnreached", "q3PkgRepinSame"):
+            m = re.search(rf"  {nm}: ruled id h→: clause hash ([0-9a-f]{{16}}), the ruling is for 0{{16}}", out)
+            if m:
+                issued[nm] = m[1]
+            else:
+                FAILS.append(f"claim/C-claim: state 1 printed no clause hash for {nm}:\n{out}")
+        if len(issued) == 3:
+            with open(gp, encoding="utf-8") as f:
+                g2 = f.read()
+            for nm, hx in issued.items():
+                a = f'"{nm}": (("h→", "D9000 test", "2099-12-31", "0000000000000000"),)'
+                assert g2.count(a) == 1, nm
+                g2 = g2.replace(a, f'"{nm}": (("h→", "D9003 test issue", "2099-12-31", "{hx}"),)')
+            with open(gp, "w", encoding="utf-8") as f:
+                f.write(g2)
+            write(d, "Q3Pkg/Defs.lean", MOD + "def Q3Pkg.bound : Nat := 8\ndef Q3Pkg.stable : Nat := 3\ndef Q3Pkg.other : Nat := 2\n")
+            write(d, "Q3Pkg/Same.lean", MOD + "/-! re-pinned: same meaning -/\ndef Q3Pkg.extra : Nat := 9\n\ndef Q3Pkg.same : Nat := 5\n")
+            append(d, "CertiFFI/Programs/S/Program/Proofs/Claims.lean", "-- a source change since the land base\n")
+            if build(d):
+                expect_fail("claim-guard2", d, "C-claim", ["gFnOk: ruled id h→: re-issue '@function' but the CertiFFI sources"])
+                # --base is honoured (the hook passes its old tip): move this copy's master to a decoy
+                # commit whose table equals the current one; against --base <the land base> gNoEv stays BAD
+                b0 = gg("rev-parse", "HEAD").stdout.strip()
+                for args in (("add", "-A"), ("commit", "-q", "-m", "decoy master")):
+                    r = gg(*args)
+                    if r.returncode != 0:
+                        sys.exit(f"test-gates: claim: git {args[0]} failed: {r.stderr[:300]}")
+                expect_fail("claim-base", d, "C-claim", [f"gNoEv: ruled id h→: hash {H1} at the land base is now {H2}"],
+                            "--base", b0)
+                expect_fail("claim-q3pkg", d, "C-claim", [f"q3PkgDef: ruled id h→: clause hash ", f"the ruling is for {issued['q3PkgDef']}"])
+                rc2, out2 = gates(d, "C-claim")
+                for nm in ("q3PkgUnreached", "q3PkgRepinSame"):
+                    if f"  {nm}: ruled id" in out2:
+                        FAILS.append(f"claim/C-claim: {nm}'s ruling no longer matches after a same-meaning re-pin:\n{out2}")
 
 # review-ct 02:47Z: CertiFFI/Generic/Card/WitnessType.lean is the gate generator, regenerated (no drift)
 _wt = os.path.join(ROOT, "CertiFFI", "Generic", "Card", "WitnessType.lean")
@@ -840,6 +1045,139 @@ if scenario("misc"):
     write(d, "CertiFFI/Programs/S/Spec/flow-check.py", "import sys\nprint('flow-check: FAIL test')\nsys.exit(1)\n")
     expect_fail("misc", d, "C-flow", ["flow-check: FAIL test"])
 
+# C-evidence (R3, Doug D2336): static evidence checks, cached by input hash, failing closed
+if scenario("evidence"):
+    CACHE = os.path.join(BASE, "evcache")
+    def runev(d, scen, want_ok, needles, *args):
+        """run.py directly (developer mode: PHASEC_EVIDENCE_CACHE set); assert rc and needles."""
+        r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "run.py"), d, *args],
+                           capture_output=True, text=True, env=dict(os.environ, PHASEC_EVIDENCE_CACHE=CACHE))
+        out = r.stdout + r.stderr
+        ok = (r.returncode == 0) == want_ok and all(n in out for n in needles)
+        print(f"{'PASS' if ok else 'MISS'} evidence: {scen}")
+        if not ok:
+            FAILS.append(f"evidence/{scen}: expected rc {'0' if want_ok else '!=0'} with {needles}; got rc {r.returncode}:\n{out}")
+    d = copy("evidence")
+    # sve-v 18:51Z: a copy inside the land tree has no diff of its own, so C-evidence runs in FULL there, whatever
+    # the enclosing branch touches (the plants below rely on it)
+    rc, out = gates(d, "C-evidence")
+    okf = rc == 0 and "no git diff of its own" in out and "full run OK" in out
+    print(f"{'PASS' if okf else 'MISS'} evidence: a nested copy runs C-evidence in full")
+    if not okf:
+        FAILS.append(f"evidence: expected a full run in a nested copy; got:\n{out}")
+    # developer cache (run.py with PHASEC_EVIDENCE_CACHE): full run writes, unchanged tree reads a cached OK
+    runev(d, "dev: first run is a full OK", True, ["full run OK"])
+    runev(d, "dev: second run is a cached OK", True, ["cached OK"])
+    # stale-cache plant: an input changes while the cache holds OK for the old key -> full run -> FAIL
+    p = os.path.join(d, "tools", "facts", "signer.tsv")
+    good = open(p, encoding="utf-8").read()
+    write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(dataSlot\.value\t)0x[0-9a-f]+", r"\g<1>0x10", good))
+    runev(d, "dev: stale cache, changed facts -> full run FAIL", False, ["full run FAIL", "D-DATASLOT.py: exit 1"])
+    expect_fail("evidence", d, "C-evidence", ["D-DATASLOT.py: exit 1", "RELATIVE reloc at the slot"])
+    write(d, "tools/facts/signer.tsv", good)
+    # a changed results table FAILs; a cached FAIL stays FAIL; a corrupt or foreign entry means a full run
+    append(d, "tools/evidence/results/signer.tsv", "D-PLANT\tk\tv\n")
+    expect_fail("evidence", d, "C-evidence", ["results table differs: -1 +0", "- D-PLANT\tk\tv"])
+    runev(d, "dev: results plant -> full run FAIL", False, ["full run FAIL", "results table differs"])
+    runev(d, "dev: cached FAIL stays FAIL", False, ["cached FAIL", "results table differs"])
+    for f in os.listdir(CACHE):
+        write(CACHE, f, "{not json")
+    runev(d, "dev: corrupt entry -> full run", False, ["full run FAIL"])
+    for f in os.listdir(CACHE):
+        write(CACHE, f, '{"key": "x", "status": "OK", "violations": []}')
+    runev(d, "dev: foreign-key entry -> full run", False, ["full run FAIL"])
+    write(d, "tools/evidence/results/signer.tsv", open(os.path.join(ROOT, "tools/evidence/results/signer.tsv")).read())
+    # reviewer-2 MED-2 + condition A: the land path (gates.py) never reads a cache, even with PHASEC_EVIDENCE_CACHE
+    # exported: a forged OK entry at the CORRECT key does not let a planted failing check pass
+    write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(dataSlot\.value\t)0x[0-9a-f]+", r"\g<1>0x10", good))
+    sys.path.insert(0, os.path.join(d, "tools", "evidence", "check"))
+    import importlib; runmod = importlib.import_module("run")
+    k = runmod.input_key(d)
+    write(CACHE, k + ".json", '{"key": "%s", "status": "OK", "violations": []}' % k)
+    runev(d, "dev: a forged correct-key OK is what a cache would trust", True, ["cached OK"])
+    os.environ["PHASEC_EVIDENCE_CACHE"] = CACHE
+    expect_fail("evidence", d, "C-evidence", ["full run FAIL", "D-DATASLOT.py: exit 1"])
+    del os.environ["PHASEC_EVIDENCE_CACHE"]
+    write(d, "tools/facts/signer.tsv", good)
+    # reviewer-2 LOW-2: the required set is pinned: a check deleted with its result rows FAILs, an unlisted check FAILs
+    os.remove(os.path.join(d, "tools", "evidence", "check", "D-VDSO.py"))
+    write(d, "tools/evidence/results/signer.tsv", "".join(l for l in open(os.path.join(ROOT, "tools/evidence/results/signer.tsv"))
+                                                         if not l.startswith("D-VDSO\t")))
+    expect_fail("evidence", d, "C-evidence", ["required row D-VDSO has no check tools/evidence/check/D-VDSO.py"])
+    shutil.copy(os.path.join(ROOT, "tools", "evidence", "check", "D-VDSO.py"), os.path.join(d, "tools", "evidence", "check", "D-VDSO.py"))
+    shutil.copy(os.path.join(ROOT, "tools", "evidence", "check", "D-VDSO.py"), os.path.join(d, "tools", "evidence", "check", "D-EXTRA.py"))
+    expect_fail("evidence", d, "C-evidence", ["check D-EXTRA.py is for a row not in required.txt"])
+    # boss 17:07Z: diff-triggered. A git scenario whose base is its own first commit.
+    shutil.copy(os.path.join(ROOT, "tools", "evidence", "check", "required.txt"), os.path.join(d, "tools", "evidence", "check", "required.txt"))
+    os.remove(os.path.join(d, "tools", "evidence", "check", "D-EXTRA.py"))
+    write(d, "tools/evidence/results/signer.tsv", open(os.path.join(ROOT, "tools/evidence/results/signer.tsv")).read())
+    img = [l.split("\t") for l in open(os.path.join(d, "tools", "images.tsv")).read().splitlines()[1:]]
+    pin = os.path.join(BASE, "pinned.elf")                   # the facts image, copied, so it can be swapped
+    fsha = re.search(r"(?m)^sha\t(\S+)", good)[1].removeprefix("0x")
+    other = [os.path.expanduser(p) for h, p in img if h != fsha][0]
+    def put(src):                                            # (the pinned image file is read-only)
+        if os.path.exists(pin): os.remove(pin)
+        shutil.copyfile(src, pin)
+    put(os.path.expanduser([p for h, p in img if h == fsha][0]))
+    write(d, "tools/images.tsv", "elf_sha256\tpath\n" + "".join(f"{h}\t{pin if h == fsha else p}\n" for h, p in img))
+    write(d, ".gitignore", ".lake/\n")
+    g = lambda *a: subprocess.run(["git", "-C", d, *a], capture_output=True, text=True,
+                                  env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x"))
+    g("init", "-q", "-b", "master"); g("add", "-A"); g("commit", "-q", "-m", "base")
+    base = g("rev-parse", "HEAD").stdout.strip()
+    rc, out = gates(d, "C-evidence", "--base", base)
+    ok = rc == 0 and "no input path changed: cheap OK" in out
+    print(f"{'PASS' if ok else 'MISS'} evidence: a land touching no input runs only the cheap part")
+    if not ok:
+        FAILS.append(f"evidence: expected cheap OK on an unchanged git tree; got:\n{out}")
+    # reviewer-2 LOW-1: a toolchain other than the committed stamp turns the cheap path into a full run
+    write(d, "tools/evidence/toolchain.txt", "objdump: planted 0.0\n")
+    g("commit", "-q", "-am", "stamp"); base2 = g("rev-parse", "HEAD").stdout.strip()
+    rc, out = gates(d, "C-evidence", "--base", base2)
+    ok = rc == 0 and "toolchain differs from tools/evidence/toolchain.txt: full run instead of cheap" in out
+    print(f"{'PASS' if ok else 'MISS'} evidence: a toolchain change runs in full though no input path changed")
+    if not ok:
+        FAILS.append(f"evidence: expected a full run on a toolchain mismatch; got:\n{out}")
+    write(d, "tools/evidence/toolchain.txt", open(os.path.join(ROOT, "tools/evidence/toolchain.txt")).read())
+    g("commit", "-q", "-am", "restamp"); base = g("rev-parse", "HEAD").stdout.strip()
+    put(other)                                               # swapped image bytes, no diff
+    expect_fail("evidence", d, "C-evidence", ["no input path changed", "cheap FAIL", "hash differs"], "--base", base)
+    put(os.path.expanduser([p for h, p in img if h == fsha][0]))
+    write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(dataSlot\.value\t)0x[0-9a-f]+", r"\g<1>0x10", good))
+    expect_fail("evidence", d, "C-evidence", ["input path(s) changed, e.g. tools/facts/signer.tsv", "full run FAIL",
+                                              "D-DATASLOT.py: exit 1"], "--base", base)
+    write(d, "tools/facts/signer.tsv", good)
+    write(d, "tools/evidence/check/D-NEW.py", "import sys\nsys.exit(0)\n")   # untracked new check: an input
+    expect_fail("evidence", d, "C-evidence", ["tools/evidence/check/D-NEW.py", "is for a row not in required.txt"], "--base", base)
+    os.remove(os.path.join(d, "tools", "evidence", "check", "D-NEW.py"))
+    # reviewer-2 MED-1 / LOW-A: the svc tracker resets at a pair-load write, a branch target, a call and a
+    # writeback, and resolves nothing in a function with a `br`
+    sv = importlib.import_module("_common").svc_numbers("""0000000000001000 <f>:
+    1000:\tmov\tx8, #0x40
+    1004:\tldp\tx7, x8, [sp]
+    1008:\tsvc\t#0x0
+    100c:\tmov\tx8, #0x40
+    1010:\tcbz\tx0, 101c <f+0x1c>
+    1014:\tmov\tx8, #0x5d
+    1018:\tnop
+    101c:\tsvc\t#0x0
+    1020:\tmov\tw8, #0x125
+    1024:\tsvc\t#0x0
+    1028:\tbl\t2000 <g>
+    102c:\tsvc\t#0x0
+    1030:\tmov\tx8, #0x40
+    1034:\tldr\tx0, [x8], #16
+    1038:\tsvc\t#0x0
+0000000000002000 <g>:
+    2000:\tmov\tx8, #0x40
+    2004:\tsvc\t#0x0
+    2008:\tbr\tx1
+""".splitlines())
+    ok = [n for _, _, n in sv] == [None, None, 293, None, None, None]
+    print(f"{'PASS' if ok else 'MISS'} evidence: svc_numbers resolves only the straight-line mov (ldp/branch target/call/writeback/br reset)")
+    if not ok:
+        FAILS.append(f"evidence: svc_numbers plant: got {sv}")
+
 # C-gen: card-gen output must be tied to a pinned image (reviewer-3 N7)
 if scenario("cgen"):
     d = copy("cgen")
@@ -897,13 +1235,13 @@ if scenario("cconst"):
           "def ccSmall : Nat := 0x7\nend CertiFFI.Programs.CcPlant.Facts\n")
     write(d, "CertiFFI/Programs/CcPlant/Data.lean", MOD +
           "/-! Generated by tools/card-gen/programfacts.py from the ELF with sha256\n`" + "ab" * 32 + "` -/\n"
-          "def ccCard : Nat × List Nat := (0x1ca878, [0xd503201f, 0x12e91d])\n")
+          "def ccCard : Nat × List Nat := (0x1ca9f0, [0xd503201f, 0x12e91d])\n")
     write(d, G + "Generic.lean", MOD + "def ccBase : Nat := 0x1a5240\n")
     write(d, P + "Dec.lean", MOD + "def ccDec : Nat := 1724992\n")
     write(d, P + "Wide.lean", MOD + "def ccWide : BitVec 64 := 0x1a5240#64\n")
     write(d, P + "Under.lean", MOD + "def ccUnder : Nat := 0x1a_5240\n")
     write(d, P + "UseFacts.lean", MOD + "def ccSeal : Nat := 0x12e91c\n")
-    write(d, P + "UseData.lean", MOD + "def ccCardB : Nat := 0x1ca878\n")
+    write(d, P + "UseData.lean", MOD + "def ccCardB : Nat := 0x1ca9f0\n")
     write(d, P + "Comment.lean", MOD + "-- the card base 0x1a5240\n/- sealOff 0x12e91c -/\ndef ccC : Nat := 1\n")
     write(d, P + "Word.lean", MOD + "def ccW : BitVec 32 := 0xa940ac28#32\ndef ccM : BitVec 32 := 0xfff00000#32\n")
     write(d, P + "Small.lean", MOD + "def ccS : Nat := 0x140\n")
@@ -912,6 +1250,10 @@ if scenario("cconst"):
     write(d, P + "AbiUse.lean", MOD + "def ccMask : Nat := 0x80000000\n")   # ABI-kind fact value: not an image constant
     write(d, P + "Cap.lean", MOD + "def ccX : Nat := 0X1a5240\n")
     write(d, P + "OfNat.lean", MOD + "def ccO : BitVec 64 := BitVec.ofNat 64 1724992\n")
+    pin = [r.split("\t")[1] for r in open(os.path.join(d, "tools", "programs.tsv"), encoding="utf-8").read().splitlines()[1:] if r.strip()][0]
+    write(d, P + "P2Good.lean", MOD + "-- Generated by p2facts (tools/card-gen/p2facts.py) -- do not edit\n-- image sha256: " + pin + "\ndef ccP2 : Nat := 0x1a5240\n")   # pinned: exempt
+    write(d, P + "P2Late.lean", MOD + "def ccPad1 : Nat := 1\ndef ccPad2 : Nat := 2\ndef ccPad3 : Nat := 3\ndef ccPad4 : Nat := 4\n" + "-- Generated by p2facts (tools/card-gen/p2facts.py) -- do not edit\n-- image sha256: " + pin + "\ndef ccP2l : Nat := 0x1a5240\n")   # marker below line 6: scanned
+    write(d, P + "P2Bad.lean", MOD + "-- Generated by p2facts (tools/card-gen/p2facts.py) -- do not edit\n-- image sha256: " + "ab" * 32 + "\ndef ccP2b : Nat := 0x1a5240\n")   # unpinned: BAD
     append(d, "tools/premises.tsv", "D-CCR2\tdeployment\t-\tup 0x12E91C cap 0X12e91c dec 1239324 tag {const:0x12e91c} "
            "bare 12e91c\tsve-v\t-\t-\nD-CCWORD\tdeployment\t-\ta decade of 2026-12-17 runs\tsve-v\t-\t-\n")
     append(d, "tools/premises.tsv", "D-CCPLANT\tdeployment\t-\tseal at 0x12e91c and @facts:CcPlant.ccSealOff "
@@ -927,9 +1269,11 @@ if scenario("cconst"):
         P + "Dec.lean:3: image constant 1724992 ", P + "Wide.lean:3: image constant 0x1a5240#64 ",
         P + "Under.lean:3: image constant 0x1a_5240 ",
         P + "UseFacts.lean:3: image constant 0x12e91c (= facts ",
-        P + "UseData.lean:3: image constant 0x1ca878 (= facts data ccCard)",
+        P + "UseData.lean:3: image constant 0x1ca9f0 (= facts data ccCard)",
         "CertiFFI/Programs/CcPlant/Facts.lean: program-facts module names image ['" + "ab" * 32 + "']",
         "CertiFFI/Programs/CcPlant/Data.lean: generated program-facts data does not name an image pinned",
+        P + "P2Bad.lean: generated p2facts data does not name exactly one image pinned",
+        P + "P2Late.lean:9: image constant 0x1a5240 ",
         "D-CCPLANT: image address 0x12e91c (= facts ",
         "D-CCPLANT: @facts:CcPlant.nope is not a def of a program-facts module",
         "tools/facts/ccplant.tsv:3: row 'ccSmall",
@@ -943,7 +1287,7 @@ if scenario("cconst"):
         "D-CCR2: image address 0x12e91c (= facts ", "D-CCR2: image address 12e91c "])
     rc, out = gates(d, "C-const")
     quiet = [x for x in ("Comment.lean", "Word.lean", "Small.lean", "ListWord.lean", "ccplant.tsv:2",
-                         "@facts:CcPlant.ccSealOff is not", "D-CCWORD", "witness-states", "AbiUse.lean", "row filterDefault") if x in out]
+                         "@facts:CcPlant.ccSealOff is not", "D-CCWORD", "witness-states", "AbiUse.lean", "row filterDefault", "P2Good.lean", "P2Bad.lean:5") if x in out]
     print(f"{'PASS' if not quiet else 'MISS'} cconst: comments, card words, small values, data-list words, good refs not reported")
     if quiet:
         FAILS.append(f"cconst: reported {quiet}:\n{out}")
@@ -951,6 +1295,107 @@ if scenario("cconst"):
     t = [t[0]] + [r.split("\t")[0] + "\t" + os.path.join(d, "lean-toolchain") for r in t[1:]]
     write(d, "tools/images.tsv", "\n".join(t) + "\n")
     expect_fail("cconst", d, "C-const", ["lean-toolchain has sha256", "not the pinned"])
+
+if scenario("regen"):
+    def lcopy(name):   # light copy: no build seed (C-regen runs no Lean)
+        d = os.path.join(BASE, name)
+        own_rmtree(d)
+        os.makedirs(os.path.join(d, ".lake"))
+        for x in ("CertiFFI", "tools"):
+            shutil.copytree(os.path.join(ROOT, x), os.path.join(d, x))
+        for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
+            shutil.copy(os.path.join(ROOT, x), d)
+        os.symlink(os.path.join(ROOT, ".lake", "packages"), os.path.join(d, ".lake", "packages"))
+        return d
+    RD = "CertiFFI/Programs/Signer/Function/Runtime/Defs/"
+    def edit(d, rel, f):
+        p = os.path.join(d, rel)
+        src = open(p, encoding="utf-8").read()
+        new = f(src)
+        assert new != src, rel
+        open(p, "w", encoding="utf-8").write(new)
+    def flip_word(src):   # first 64-hex data word: last digit 0 <-> 1
+        i = src.index("0x", src.index("def "))
+        j = i + 2
+        while src[j] in "0123456789abcdef":
+            j += 1
+        return src[:j - 1] + ("1" if src[j - 1] != "1" else "0") + src[j:]
+    def flip_str(src):    # first hex character inside the first string literal after a def
+        i = src.index('"', src.index("def ")) + 1
+        return src[:i] + ("1" if src[i] != "1" else "2") + src[i + 1:]
+    d = lcopy("regen-ok")
+    expect_ok("regen", d, "C-regen")
+    for tag, rel, f in [("data", RD + "SignerFacts/Data0.lean", flip_word),
+                        ("image", RD + "SignerImage.lean", flip_str),
+                        ("p2", RD + "MimallocP2.lean",
+                         lambda x: re.sub(r"0x1([0-9a-f]{5})\b", r"0x2\1", x, count=1)),
+                        ("facts", "CertiFFI/Programs/Signer/Interface/Facts.lean",
+                         lambda x: x.replace("def sealOff : Nat := 0x", "def sealOff : Nat := 0x1", 1))]:
+        d = lcopy("regen-" + tag)
+        edit(d, rel, f)
+        expect_fail("regen", d, "C-regen", [rel + ": differs from its generator's output"])
+    d = lcopy("regen-borrow")
+    write(d, "CertiFFI/Programs/Signer/HandP2.lean",
+          "module\n-- Generated by p2facts (tools/card-gen/p2facts.py) -- do not edit\n-- image sha256: "
+          "d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b\ndef hand : Nat := 0x1a5240\n")
+    expect_fail("regen", d, "C-regen",
+                ["CertiFFI/Programs/Signer/HandP2.lean: carries a generator marker but no generator"])
+    d = lcopy("regen-lock")   # a spec edit without relock: G-lock must refuse (reviewer-2 11:41Z)
+    edit(d, "tools/card-gen/golden/signer_p2_v2_spec.py", lambda x: x + "\n# planted\n")
+    expect_fail("regen", d, "G-lock", ["tools/card-gen/golden/signer_p2_v2_spec.py: hash differs from lock.tsv"])
+    d = lcopy("regen-tag")
+    edit(d, "CertiFFI/Generic/Card/LessThanBit/WitnessR.lean",
+         lambda x: x.replace("LtbSealWitnessR2Chip", "LtbSealWitnessR1Chip", 1))
+    expect_fail("regen", d, "C-regen", ["generator witness-state - failed", "needs tag '2'"])
+
+if scenario("zombie"):   # D2315: an import of an IsaWitness module deleted at the pinned rev FAILs G-dep
+    d = copy("zombie-bad")
+    write(d, "CertiFFI/Generic/Card/ZombieImport.lean",
+          "module\n\npublic import IsaWitness.Base.Lint\n\nnamespace CertiFFI.Generic.Card.ZombieImport\n"
+          "end CertiFFI.Generic.Card.ZombieImport\n")
+    expect_fail("zombie", d, "G-dep", ["imports IsaWitness.Base.Lint, which has no source at the pinned IsaWitness"])
+    d = copy("zombie-osw")   # reviewer-2 MED-1: a deleted OSWitness module (OSW store outputs can be stale too)
+    write(d, "CertiFFI/Generic/Card/ZombieImport.lean",
+          "module\n\npublic import OSWitness.Contract.AllLaws\n\nnamespace CertiFFI.Generic.Card.ZombieImport\n"
+          "end CertiFFI.Generic.Card.ZombieImport\n")
+    expect_fail("zombie", d, "G-dep", ["imports OSWitness.Contract.AllLaws, which has no source at the pinned OSWitness"])
+    d = copy("zombie-ok")   # a live isaw module passes
+    write(d, "CertiFFI/Generic/Card/ZombieImport.lean",
+          "module\n\npublic import IsaWitness.Release.Export.LtbSealWitnessR2\n\n"
+          "namespace CertiFFI.Generic.Card.ZombieImport\nend CertiFFI.Generic.Card.ZombieImport\n")
+    expect_ok("zombie", d, "G-dep")
+
+if scenario("constraint"):   # C-constraint (Doug D2306/D2307): the deployment-constraint registry gate
+    def ccopy(name):   # light copy: C-constraint and G-lock run no Lean
+        d = os.path.join(BASE, name)
+        own_rmtree(d)
+        os.makedirs(d)
+        shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(d, "tools"))
+        for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
+            shutil.copy(os.path.join(ROOT, x), d)
+        os.makedirs(os.path.join(d, "CertiFFI"))
+        open(os.path.join(d, "CertiFFI", "Placeholder.lean"), "w").write("-- test-gates constraint scenario\n")
+        return d
+    def cedit(d, rel, f):
+        p = os.path.join(d, rel)
+        t = f(open(p, encoding="utf-8").read())
+        open(p, "w", encoding="utf-8").write(t)
+    d = ccopy("constraint-clean")
+    expect_ok("constraint", d, "C-constraint")
+    d = ccopy("constraint-dup")   # a duplicated registry row
+    cedit(d, "tools/constraints.tsv", lambda x: x + x.splitlines(True)[-1])
+    expect_fail("constraint", d, "C-constraint", ["duplicate id"])
+    expect_fail("constraint", d, "G-lock", ["tools/constraints.tsv: hash differs from lock.tsv"])
+    d = ccopy("constraint-toothless")   # a check that always passes: its FAIL plants must catch it
+    cedit(d, "tools/constraints/HOST-READOUT-PRIV/linux.py",
+          lambda x: x.replace("    main()\n    except SystemExit:", "    print('VERDICT PASS'); sys.exit(0)\n    except SystemExit:", 1))
+    expect_fail("constraint", d, "C-constraint", ["HOST-READOUT-PRIV: plant open-cppc-feedback_ctrs FAIL 0 VERDICT PASS does not meet its expectation"])
+    d = ccopy("constraint-nochecker")   # the registry without its checker fails closed
+    os.remove(os.path.join(d, "tools", "constraints", "registry.py"))
+    expect_fail("constraint", d, "C-constraint", ["tools/constraints.tsv exists but tools/constraints/registry.py does not"])
+    d = ccopy("constraint-cited-unrequired")   # a cited row must name its row column
+    cedit(d, "tools/constraints.tsv", lambda x: x.replace("\tD-NOPERF\tcited:D-NOPERF", "\tD-NOPERF\tcited:D-NOPTRACE"))
+    expect_fail("constraint", d, "C-constraint", ["NOPERF: status cited:D-NOPTRACE must name its row column"])
 
 own_rmtree(BASE)   # this process's scratch dir only
 for f in FAILS:

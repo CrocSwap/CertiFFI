@@ -400,14 +400,28 @@ theorem resumeInv_stS (tid : Nat) :
 
 /-- The silent transition that keeps the user side and kernel state is admitted at `kW`: the
 rseq area is registered but `rseq_cs = 0`, so it names no critical section and the PC stays
-(`linuxRseq_critical_none`); nothing else changes. -/
+(`linuxRseq_critical_none`); the area is in a writable region, so no `SIGSEGV` is forced (Doug
+D2276); nothing else changes. -/
 theorem silent_kW (tid : Nat) :
     (OSWitness.Linux.gb10Faults OSWitness.Linux.linuxRseqOf).silent
       (userSide LtbSealWitness.stS) (kW tid) tid (userSide LtbSealWitness.stS) (kW tid) := by
-  refine ⟨?_, ⟨(kW tid).stored, (kW tid).lazyFree, rfl⟩, fun _ _ => Or.inl rfl,
-    fun _ _ => Or.inl rfl, fun _ h => h⟩
   have hr : OSWitness.Linux.linuxRseqOf (kW tid) tid = some (OSWitness.Linux.linuxRseq rseqW) := by
     simp [OSWitness.Linux.linuxRseqOf, rseqW]
+  -- Doug D2276: the rseq area at `rseqW` lies in `V1LaunchK.fullRegion` (writable), so the silent
+  -- event takes the kept arm; `rseq_cs = 0` names no critical section, so the fixup keeps PC.
+  have key : ∀ (reg : Option OSWitness.Contract.RseqReg) (k : OSWitness.Linux.LinuxK)
+      (u : UserSide), reg = some (OSWitness.Linux.linuxRseq rseqW) →
+      (∀ a, (⟨rseqW, 32⟩ : OSWitness.Contract.Buffer).Contains a →
+        ∃ r, k.regions a = some r ∧ r.perms.write = true) →
+      (OSWitness.Linux.linuxRseq rseqW).critical u.mem = none →
+      OSWitness.Linux.SilentK reg k tid k k u u := by
+    rintro _ k u rfl hw hc
+    exact OSWitness.Linux.silentK_of_writable k (OSWitness.Linux.rseqWritable_linux rseqW k hw)
+      (OSWitness.Linux.rseqRedirect_of_critical u hc)
+  have hK := key _ (kW tid) (userSide LtbSealWitness.stS) hr (fun _ _ => ⟨_, rfl, rfl⟩)
+    (OSWitness.Linux.linuxRseq_critical_none rseqW _ rseqCs_zero)
+  refine ⟨?_, ⟨(kW tid).stored, (kW tid).lazyFree, hK⟩, fun _ _ => Or.inl rfl,
+    fun _ _ => Or.inl rfl, fun _ h => h⟩
   change OSWitness.Contract.RseqUpdate (OSWitness.Linux.linuxRseqOf (kW tid) tid) _ _
   rw [hr]
   refine ⟨fun _ _ => rfl, rfl, fun _ _ => Or.inl fun _ _ => rfl, ?_⟩

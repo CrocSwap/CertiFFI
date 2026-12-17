@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Plants for the deploy gate (deploy-gate.py + launch.sh) and for rc-run.sh's gate stanza: each builds a
+scratch tools tree (the real gate and wrapper; a fake registry; a fake check FAKE whose verdict per phase
+is read from the fake root; a check NONODE that declares no node; and the REAL NOPERF check) and runs it.
+Prints 'PLANT <name> <expected> <rc> VERDICT <v>' where rc is 0 iff the run record is PASS and v is the
+record verdict ('FAIL' when the launch was refused). Each plant also asserts the wrapper's exit code and
+whether the command ran; a mismatch prints 'VERDICT WRONG'."""
+import os, shutil, struct, subprocess, sys, tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RCRUN = os.path.join(os.path.dirname(HERE), "evidence", "linuxmap", "rc-run.sh")
+FAKE = '''import argparse, os, sys
+ap = argparse.ArgumentParser(); ap.add_argument("--root"); ap.add_argument("--phase"); ap.add_argument("--state")
+a = ap.parse_args()
+v = open(os.path.join(a.root, "verdict-" + a.phase)).read().strip()
+print("NODE /node0")
+print("VERDICT " + v); sys.exit(0 if v == "PASS" else 1)
+'''
+NONODE = 'import sys\nprint("PASS nothing read")\nprint("VERDICT PASS")\n'
+REG = "\n".join(["id\tkind\tgeneric\tgrades\tinstances\trow\tstatus",
+                 "FAKE\tpolicy\ta fake host condition\tCT-P\tlinux=tools/constraints/FAKE/linux.py\t-\trequired:p",
+                 "NONODE\tpolicy\ta check that declares no node\tCT-P\tlinux=tools/constraints/NONODE/linux.py\t-\trequired:q",
+                 "NOPERF\tpolicy\tthe real NOPERF check\tCT0\tlinux=tools/constraints/NOPERF/linux.py\t-\trequired:np",
+                 "LEAK\tassumption\tan assumption\tCT0\t-\tD-LEAKCONTRACT\tcited:D-LEAKCONTRACT"]) + "\n"
+PROFILES = "profile\tconstraint\tnote\np\tFAKE\tt\nq\tNONODE\tt\nnp\tNOPERF\tt\npa\tFAKE\tt\npa\tLEAK\tt\n"
+NOPERF_ROOT = {"proc/sys/kernel/perf_event_paranoid": "4\n", "proc/sys/kernel/perf_user_access": "0\n",
+               "proc/sys/kernel/osrelease": "7.0.0-1019-nvidia\n", "sys/module/arm_spe_pmu/refcnt": "0\n",
+               "proc/interrupts": "           CPU0       CPU1\n 255:          0          0  GICv3  21 Level     arm_spe_pmu\n"}
+
+
+def stanza():
+    s = open(RCRUN).read()
+    a, b = s.index("# BEGIN deploy-gate"), s.index("# END deploy-gate")
+    return s[a:b]
+
+
+def plant(name, expect, pre="PASS", ex="PASS", during="", cmd_rc=0, profile="p", want_rc=None, want_ran=True,
+          skip_pre=False, via_rcrun=False, stale=None):
+    d = tempfile.mkdtemp(prefix="rta-dg-")
+    try:
+        t = os.path.join(d, "tools", "constraints")
+        for sub in ("FAKE", "NONODE", "NOPERF"):
+            os.makedirs(os.path.join(t, sub))
+        for f in ("deploy-gate.py", "launch.sh"):
+            shutil.copy(os.path.join(HERE, f), t)
+        shutil.copy(os.path.join(HERE, "NOPERF", "linux.py"), os.path.join(t, "NOPERF"))
+        open(os.path.join(t, "FAKE", "linux.py"), "w").write(FAKE)
+        open(os.path.join(t, "NONODE", "linux.py"), "w").write(NONODE)
+        open(os.path.join(d, "tools", "constraints.tsv"), "w").write(REG)
+        open(os.path.join(d, "tools", "deploy-profiles.tsv"), "w").write(PROFILES)
+        root = os.path.join(d, "root")
+        for rel, txt in dict(NOPERF_ROOT, **{"verdict-pre": pre, "verdict-exit": ex, "node0": "1\n"}).items():
+            os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+            open(os.path.join(root, rel), "w").write(txt)
+        os.chmod(os.path.join(root, "node0"), 0o400)
+        rec, ran = os.path.join(d, "rec"), os.path.join(d, "ran")
+        gate = os.path.join(t, "deploy-gate.py")
+        if skip_pre:  # exit without a pre record
+            r = subprocess.run([sys.executable, "-I", gate, "--profile", profile, "--phase", "exit", "--record", rec,
+                                "--root", root], capture_output=True, text=True, timeout=60)
+            v = ([l.split()[1] for l in r.stdout.splitlines() if l.startswith("VERDICT ")] or ["NONE"])[-1]
+            print(f"PLANT {name} {expect} {0 if v == 'PASS' else 1} VERDICT {v}")
+            return
+        wr = os.path.join(t, "launch-plant.sh")   # the real wrapper, pointed at the fake root
+        open(wr, "w").write(open(os.path.join(t, "launch.sh")).read().replace('--record "$R"', '--record "$R" --root "$RTA_ROOT"'))
+        body = f'touch "{ran}"; {(during or ":").replace("ROOT", root)}; exit {cmd_rc}'
+        env = dict(os.environ, RTA_ROOT=root)
+        env.pop("RTA_GATE_RECORD", None)
+        env.pop("RTA_GATE_NONCE", None)
+        if stale:   # an OLD record with pre.verdict PASS, named by a leftover RTA_GATE_RECORD (reviewer-2 LOW)
+            old = os.path.join(d, "old-rec")
+            os.makedirs(old)
+            open(os.path.join(old, "pre.verdict"), "w").write("PASS\n")
+            open(os.path.join(old, "pre.nonce"), "w").write("old-nonce\n")
+            env["RTA_GATE_RECORD"] = old
+            if stale == "nonce":
+                env["RTA_GATE_NONCE"] = "old-nonce"
+                os.utime(os.path.join(old, "pre.verdict"), (1, 1))
+        if via_rcrun:   # rc-run.sh's own BEGIN..END deploy-gate stanza in front of the body (reviewer-2 MED-2)
+            sc = os.path.join(d, "rc-run-plant.sh")
+            open(sc, "w").write(f'#!/bin/bash\nGATE_LAUNCH="{wr}"\nGATE_PROFILE={profile}\nGATE_REC="{rec}"\n'
+                                + stanza() + body + "\n")
+            cmd = ["bash", sc]
+        else:
+            cmd = ["sh", wr, profile, rec, "--", "sh", "-c", body]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, env=env)
+        v = open(os.path.join(rec, "verdict")).read().strip() if os.path.exists(os.path.join(rec, "verdict")) else "FAIL"
+        good = (want_rc is None or r.returncode == want_rc) and os.path.exists(ran) == want_ran
+        print(f"PLANT {name} {expect} {0 if v == 'PASS' else 1} VERDICT {v if good else 'WRONG'}")
+        if os.environ.get("PLANT_VERBOSE") or not good:
+            print(f"  (rc {r.returncode}, want {want_rc}; ran {os.path.exists(ran)}, want {want_ran})\n" + r.stdout + r.stderr)
+    finally:
+        shutil.rmtree(d)
+
+
+def lc_section(prod=False):
+    """The launchcfg section; prod=True also takes rc-run.sh's literal 'LC_PLANT=' line before it."""
+    s = open(RCRUN).read()
+    a = s.index("# BEGIN launchcfg")
+    return s[s.rindex("\nLC_PLANT=", 0, a) + 1 if prod else a:s.index("# END launchcfg")]
+
+
+def lc_plant(name, expect, extra, want_rc, env_plant=None, want=None):
+    """rc-run.sh's own launchcfg section (D2311 L3), run as a bash '&' job exactly as written, with a stand-in
+    signer (/usr/bin/yes: dynamic, so --interp-ok, writing to /dev/null): PASS needs rc 0, the record line for
+    $PID, $PID's exe = the stand-in (launchcfg exec'd in the SAME pid) and SigIgn 0 in that pid although bash's
+    '&' job ignored SIGINT/SIGQUIT; a refused launch must exit 6 with no PASS record."""
+    d = tempfile.mkdtemp(prefix="rta-dg-lc-")
+    try:
+        rec = os.path.join(d, "rec")
+        os.makedirs(rec)
+        os.symlink("/dev/null", os.path.join(d, "p"))
+        sc = os.path.join(d, "lc.sh")
+        open(sc, "w").write(
+            f'#!/bin/bash\nset -u\nLC="{os.path.join(HERE, "LAUNCHCFG", "launchcfg.py")}"\nSIGNER=/usr/bin/yes\n'
+            f'D="{d}"\nRTA_GATE_RECORD="{rec}"\n' +
+            (f'WANT={want}\n' if want else 'WANT=$(sha256sum /usr/bin/yes | cut -d" " -f1)\n') +
+            (f'LC_PLANT="--interp-ok {extra}"\n' + lc_section() if env_plant is None else lc_section(prod=True)) +
+            'echo "EXE $(readlink /proc/$PID/exe) $(grep ^SigIgn: /proc/$PID/status | tr -d "\\t")"\n'
+            'kill -9 $PID; wait $PID 2>/dev/null; exit 0\n')
+        env = {"PATH": "/usr/bin:/bin", **({"LC_PLANT": env_plant} if env_plant is not None else {})}
+        r = subprocess.run(["bash", sc], capture_output=True, text=True, timeout=60, env=env)
+        lc = open(os.path.join(rec, "launchcfg.txt")).read() if os.path.exists(os.path.join(rec, "launchcfg.txt")) else ""
+        pid = ([l.split()[2] for l in r.stdout.splitlines() if l.startswith("signer PID ")] or ["?"])[0]
+        ok = (r.returncode == 0 and f"LAUNCHCFG PASS pid {pid} " in lc
+              and f"EXE /usr/bin/yes SigIgn:0000000000000000" in r.stdout)
+        good = r.returncode == want_rc and (ok or expect == "FAIL" and "LAUNCHCFG PASS" not in lc)
+        if env_plant is not None:   # the env's --interp-ok must have had no effect: refused for PT_INTERP
+            good = good and "has PT_INTERP" in lc
+        v = "PASS" if ok else "FAIL"
+        print(f"PLANT {name} {expect} {0 if ok else 1} VERDICT {v if good else 'WRONG'}")
+        if os.environ.get("PLANT_VERBOSE") or not good:
+            print(f"  (rc {r.returncode}, want {want_rc})\n" + r.stdout + r.stderr + lc)
+    finally:
+        shutil.rmtree(d)
+
+
+ACL = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *x) for x in
+      [(1, 4, 0xFFFFFFFF), (2, 4, 4242), (4, 0, 0xFFFFFFFF), (0x10, 4, 0xFFFFFFFF), (0x20, 0, 0xFFFFFFFF)])
+PAR = "ROOT/proc/sys/kernel/perf_event_paranoid"
+plant("quiet-run", "PASS", want_rc=0)
+plant("cmd-status-passes-through", "PASS", cmd_rc=7, want_rc=7)
+plant("pre-fail-refuses-launch", "FAIL", pre="FAIL", want_rc=3, want_ran=False)
+plant("unknown-profile-refuses", "FAIL", profile="nope", want_rc=3, want_ran=False)
+plant("exit-fail", "FAIL", ex="FAIL", want_rc=4)
+plant("throttled-run-invalid", "INVALID", ex="INVALID", want_rc=5)
+plant("chmod-during-run", "FAIL", during='chmod 0444 "ROOT/node0"', want_rc=4)
+plant("acl-during-run", "FAIL", during=f'python3 -c "import os; os.setxattr(\'ROOT/node0\', \'system.posix_acl_access\', bytes.fromhex(\'{ACL.hex()}\'))"', want_rc=4)
+plant("node-removed-during-run", "FAIL", during='rm -f "ROOT/node0"', want_rc=4)
+plant("assumption-in-profile-listed", "PASS", profile="pa", want_rc=0)
+plant("exit-without-pre", "FAIL", skip_pre=True)
+# reviewer-2 MED-1: a check that declares no node is refused; the REAL NOPERF check under the gate
+plant("check-declares-no-node-refused", "FAIL", profile="q", want_rc=3, want_ran=False)
+plant("real-noperf-quiet", "PASS", profile="np", want_rc=0)
+plant("real-noperf-paranoid-lowered-midrun", "FAIL", profile="np", during=f'echo -1 > "{PAR}"', want_rc=4)
+plant("real-noperf-paranoid-chmod-midrun", "FAIL", profile="np", during=f'chmod 0666 "{PAR}"', want_rc=4)
+plant("real-noperf-spe-irq-midrun", "FAIL", profile="np",
+      during='sed -i "s/ 255:          0/ 255:          9/" "ROOT/proc/interrupts"', want_rc=4)
+# reviewer-2 MED-2: rc-run.sh's gate stanza (extracted from rc-run.sh itself): the procedure's exit status follows the record
+plant("rcrun-quiet", "PASS", via_rcrun=True, want_rc=0)
+plant("rcrun-exit-fail-nonzero", "FAIL", ex="FAIL", via_rcrun=True, want_rc=4)
+plant("rcrun-invalid-nonzero", "INVALID", ex="INVALID", via_rcrun=True, want_rc=5)
+plant("rcrun-pre-fail-refused", "FAIL", pre="FAIL", via_rcrun=True, want_rc=3, want_ran=False)
+# reviewer-2 LOW: a stale record must not let rc-run.sh skip the gate: it re-execs under launch.sh, whose exit FAIL -> 4
+plant("rcrun-stale-record-no-nonce-still-gated", "FAIL", ex="FAIL", via_rcrun=True, want_rc=4, stale="record")
+plant("rcrun-stale-record-old-nonce-still-gated", "FAIL", ex="FAIL", via_rcrun=True, want_rc=4, stale="nonce")
+# D2311 L3 (runtime-arch 18:40Z): rc-run.sh's launchcfg section, as written
+lc_plant("rcrun-launchcfg-signer-pid-clean", "PASS", "", 0)
+lc_plant("rcrun-launchcfg-refused-fails-run", "FAIL", "--skip ign", 6)
+lc_plant("rcrun-launchcfg-env-LC_PLANT-ignored", "FAIL", "", 6, env_plant="--interp-ok")
+lc_plant("rcrun-launchcfg-wrong-image-sha-refused", "FAIL", "", 6, want="0" * 64)

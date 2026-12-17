@@ -14,7 +14,7 @@ claims' own instance (`D := signerD r …`, `F := SignerFootprint r`, base `r.ba
 `lb = r.base`, seal offset `Facts.sealOff`) hold at one concrete record `rA` with the execution set
 `E := {runR, runL}`, and their guards are exercised.
 
-* `runR`: the launch of `WitnessR.stR` (`LtbSealWitnessR.stS`, every GPR 0), a card entry:
+* `runR`: the launch of `WitnessR.stR` (`LtbSealWitnessR2.stS`, every GPR 0), a card entry:
   `CardEntryU` and `Sealed rA.base Facts.sealOff` hold there (`entryR`), with `LinuxQuiet`,
   `RseqCsIsolated`, `CardEntryS` and `ResidentX`.
 * `runL`: an ELF launch at `rA.base + entryOff` from a state with no EL0 mapping, whose kernel

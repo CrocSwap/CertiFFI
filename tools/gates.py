@@ -14,7 +14,7 @@ tools/gates.py were read as references only.
 
 C-card replaces the interim C-card0 quarantine (lands with ProgramCardV1 / B2; boss D527).
 """
-import argparse, os, re, shutil, sys, time
+import argparse, ast, datetime, os, re, shutil, subprocess, sys, time
 
 # ---------------------------------------------------------------- the source tree
 
@@ -178,6 +178,36 @@ def g_dep(root, mods):
                 v.append(f"manifest: path package {n!r} at {p.get('dir')} is outside every required package")
         else:
             v.append(f"manifest: package {n!r} has type {p.get('type')!r}")
+    return v + zombie_imports(root, mods, reqs)
+
+
+def zombie_imports(root, mods, reqs):
+    """D2315 (Doug; burn-3 15:17Z; reviewer-2 15:28Z): every import of a module of a required package (IsaWitness.*,
+    OSWitness.*) names a module whose .lean exists, under that package's library root (<Name>.lean, <Name>/), at the package's
+    pinned 40-hex rev. A sealed store can carry the outputs of deleted modules (Lake never removes outputs: 1216
+    such modules in isaw-pkg-142c67db0e7), and an import of one would resolve against its stale olean where a cold
+    build fails. Read from the git objects of the package checkout at the pin; fails closed when the rev is missing,
+    not 40-hex, or unreadable."""
+    v = []
+    for name in DEPS:
+        users = [(m, ln, imp) for m in mods for ln, imp, _, _ in m.imports
+                 if imp == name or imp.startswith(name + ".")]
+        if not users:
+            continue
+        rev = reqs.get(name)
+        if not rev or not HEX40.match(str(rev)):
+            v.append(f"zombie-import check: {len(users)} import(s) of {name} but no 40-hex pinned rev ({rev!r})")
+            continue
+        pkg = os.path.join(root, ".lake", "packages", name)
+        r = subprocess.run(["git", "-C", pkg, "ls-tree", "-r", "--name-only", rev, "--", name + "/", name + ".lean"],
+                           capture_output=True, text=True)
+        if r.returncode:
+            v.append(f"zombie-import check: cannot list {name} at {rev[:12]} ({r.stderr.strip()[:100]})")
+            continue
+        have = {f[:-len(".lean")].replace("/", ".") for f in r.stdout.splitlines() if f.endswith(".lean")}
+        v += [f"{m.rel}:{ln}: imports {imp}, which has no source at the pinned {name} {rev[:12]} "
+              f"(a deleted module; only a stale olean could satisfy it)"
+              for m, ln, imp in users if imp not in have]
     return v
 
 
@@ -400,7 +430,10 @@ def semantic(root, mods):
                     for thm, shape, pl in claims)
     witness = claim_witness(root)   # Doug D2084: each named witness against its generated type
     unex = claim_unexercised(root)
-    body += "".join(f"\n#phasec_witness {thm} {witness[thm]} \"{status[thm]}\" [{q(unex[thm])}] [{q(WITNESS_EXEMPT_GUARDS)}]"
+    expired = expired_claims(WITNESS_EXEMPT_IDS, run_date())   # Doug D2301: NOT CITABLE, as SUSPENDED
+    # every citable status (PROVED, PROVED:<stub>; review-citable LOW) becomes NOT CITABLE; OPEN is not citable anyway
+    eff = {c: ("SUSPENDED" if c in expired and status[c] not in ("OPEN", "SUSPENDED") else status[c]) for c in status}
+    body += "".join(f"\n#phasec_witness {thm} {witness[thm]} \"{eff[thm]}\" [{q(unex[thm])}] [{q(WITNESS_EXEMPT_GUARDS)}]"
                     f" [{q(['|'.join(e) for e in WITNESS_EXEMPT_IDS.get(thm, ())])}]\n"
                     for thm, _, _ in claims if witness[thm] != "-")
     try:   # statement theorems (burn-3 MED-1): listed, never inferred from a name
@@ -430,6 +463,9 @@ def semantic(root, mods):
     opened = [c for c, _, _ in claims if status[c] == "OPEN"]
     if opened:   # Doug D2052 (reviewer-3): an OPEN stub is not proved yet and is not citable
         body += f"\n#phasec_open [{', '.join(opened)}]\n"
+    suspended = [c for c, _, _ in claims if eff[c] == "SUSPENDED"]
+    if suspended:   # boss 08:45Z: NOT CITABLE until Doug re-rules
+        body += f"\n#phasec_suspended [{', '.join(suspended)}]\n"
     body += "\n#phasec_all_end\n"
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
     with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
@@ -456,6 +492,10 @@ def semantic(root, mods):
     if err is None and any(s == "OPEN" for s in claim_status(root).values()) and \
             not any("SEM OPEN DONE" in l for l in out):
         err = "C-claim OPEN-stub check did not complete"
+    if err is None and (any(s == "SUSPENDED" for s in claim_status(root).values())
+                        or expired_claims(WITNESS_EXEMPT_IDS, run_date())) and \
+            not any("SEM SUSPENDED DONE" in l for l in out):
+        err = "C-claim SUSPENDED no-cite check did not complete"
     if err is None and not any("SEM PROVED DONE" in l for l in out):
         err = "C-claim proved-premise check did not complete"
     if err is None:
@@ -579,8 +619,11 @@ def local_defs(defm):
 NAME_RE = re.compile(r"^[A-Za-z_][\w'.]*$")
 
 
-CLAIM_STATUS = ("PROVED", "OPEN", "PROVED:<stub>")   # Doug D2049 (claim stub lands first), D2052
-CLAIM_STATUS_RE = r"PROVED|OPEN|PROVED:[A-Za-z_][\w.']*"
+# SUSPENDED (boss 08:45Z, D-OVERNIGHT): a proved claim whose by-ruling exemptions await Doug's
+# re-ruling for changed content: every check runs as for PROVED, a ruled clause whose hash moved is
+# printed as debt (the recorded ruling hash is kept), and the claim is NOT CITABLE (#phasec_suspended)
+CLAIM_STATUS = ("PROVED", "OPEN", "PROVED:<stub>", "SUSPENDED")   # Doug D2049 (claim stub lands first), D2052
+CLAIM_STATUS_RE = r"PROVED|OPEN|SUSPENDED|PROVED:[A-Za-z_][\w.']*"
 # Doug D2084 (enforcing): every claim row names its non-vacuity witness. The step requirement (the
 # witness runs at least one card-window step) is designed as a later switch and is OFF: when it is
 # turned on, #phasec_witness also requires the witness to be stated through a step-executing
@@ -595,28 +638,29 @@ WITNESS_EXEMPT_GUARDS = ("CertiFFI.Generic.Card.LessThanBit.InWindow",)
 # Doug-listed exemptions BY CLAUSE ID for one claim (reviewer-2 (b'): never by clause shape), each with
 # its ruling, expiry and the content hash of the clause it was given for (Doug D2171; C-claim prints the
 # current hash when it differs: a changed clause needs a re-issued ruling):
-# {claim theorem: ((clause id, ruling, until, clause hash), ...)}. An id here may be
+# {claim theorem: ((clause id, ruling, until, clause hash), ...)}; `until` is a hard expiry date
+# YYYY-MM-DD (Doug D2266): past it C-claim fails, and only a new ruling id moves it. An id here may be
 # exempted for that claim even without an exemptable guard; the INFO label names the ruling, and
 # C-claim prints a WARN line (debt, reviewer-2) for every entry while it exists. Empty until Doug rules.
-WITNESS_EXEMPT_IDS = {   # Doug D2106 + D2157: the two A2 witnesses only; remove the entries when B lands
+WITNESS_EXEMPT_IDS = {   # Doug D2106 + D2157: the two A2 witnesses only; each entry lapses on its date (D2266), or is removed when the executed witness B lands
     "CertiFFI.Programs.Signer.Runtime.card_v1C'_signer": (
-        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '96e89b95d6e19748'),
-        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', 'b9514289e309e187'),
-        ('hTV→∃k0∃ys∃ks.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '04cc64289c8674d8'),
-        ('concl→∃k0∃ys∃ks.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '138dde21858dd23a'),),
+        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2329 (re-issue of D2266 at the repin 13/14 content: the OSW rseq and C4(a) restart meaning changes, see tools/rulings.tsv)',
+         '2026-12-24', 'a7cb3cdce4cf0460'),
+        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2329 (re-issue of D2266 at the repin 13/14 content: the OSW rseq and C4(a) restart meaning changes, see tools/rulings.tsv)',
+         '2026-12-24', '65a56da56c67659f'),
+        ('hTV→∃k0∃ys∃ks.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2329 (re-issue of D2266 at the repin 13/14 content: the OSW rseq and C4(a) restart meaning changes, see tools/rulings.tsv)',
+         '2026-12-24', '36c4c71afb640370'),
+        ('concl→∃k0∃ys∃ks.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2329 (re-issue of D2266 at the repin 13/14 content: the OSW rseq and C4(a) restart meaning changes, see tools/rulings.tsv)',
+         '2026-12-24', '0584e2c336506522'),),
     "CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed": (
-        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '326525ef2f75384a'),
-        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', 'afbd6ca501f01768'),
-        ('hTV→∃k0∃ys∃ks.2.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '5744fbc7c0966b6d'),
-        ('concl→∃k0∃ys∃ks.2.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '301e64d27775cdbd'),),
+        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2329 (re-issue of D2266 at the repin 13/14 content: the OSW rseq and C4(a) restart meaning changes, see tools/rulings.tsv)',
+         '2026-12-24', 'a5d162404d0325cf'),
+        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2329 (re-issue of D2266 at the repin 13/14 content: the OSW rseq and C4(a) restart meaning changes, see tools/rulings.tsv)',
+         '2026-12-24', '925f42ff1adb5fad'),
+        ('hTV→∃k0∃ys∃ks.2.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2329 (re-issue of D2266 at the repin 13/14 content: the OSW rseq and C4(a) restart meaning changes, see tools/rulings.tsv)',
+         '2026-12-24', '9a18ffbd072e98a8'),
+        ('concl→∃k0∃ys∃ks.2.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2329 (re-issue of D2266 at the repin 13/14 content: the OSW rseq and C4(a) restart meaning changes, see tools/rulings.tsv)',
+         '2026-12-24', '3aabfba6411f4d58'),),
 }
 # end WITNESS_EXEMPT_IDS (test-gates plants anchor here)
 PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise", "runtime-premise",
@@ -690,6 +734,164 @@ def claim_unexercised(root):
             for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)}
 
 
+def ruling_ids(r):
+    """The Doug/boss ruling ids a WITNESS_EXEMPT_IDS ruling field names (`D2106`, `D2157b`, ...)."""
+    return frozenset(re.findall(r"\bD\d+[a-z]?\b", r))
+
+
+def land_base(root):
+    """(WITNESS_EXEMPT_IDS, {claim: status}) at the land base: --base (the hook passes its old master
+    tip, so a racing land cannot move it), else refs/heads/master (a lander's own run)."""
+    base = ARGS.base or "refs/heads/master"
+    def show(path):
+        r = subprocess.run(["git", "-C", root, "show", f"{base}:{path}"], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise ValueError(f"cannot read {base}:{path}: {r.stderr.strip()[:160]}")
+        return r.stdout
+    table = None
+    for node in ast.parse(show("tools/gates.py")).body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "WITNESS_EXEMPT_IDS"
+                                                for t in node.targets):
+            table = ast.literal_eval(node.value)
+        elif table is not None and isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) and \
+                ast.unparse(node.value.func) == "WITNESS_EXEMPT_IDS.update" and len(node.value.args) == 1:
+            table.update(ast.literal_eval(node.value.args[0]))   # a literal update (the test plants)
+    if not isinstance(table, dict):
+        raise ValueError(f"{base}:tools/gates.py has no literal WITNESS_EXEMPT_IDS")
+    st = {c[0]: c[5] for c in (l.split("\t") for l in show("tools/claims.tsv").splitlines()[1:]) if len(c) == 8}
+    try:   # reviewer-2 LOW: the rulings registry AT THE BASE (a commit cannot register the ruling it cites)
+        reg = {}
+        for l in show("tools/rulings.tsv").splitlines()[1:]:
+            c = l.split("\t")
+            if len(c) in (5, 6) and re.fullmatch(r"D\d+[a-z]?", c[0]):
+                # (scope, expires): Doug D2266 adds the ruling's hard expiry date (6th column)
+                reg[c[0]] = (frozenset(x for x in c[3].split(",") if x), c[5] if len(c) == 6 else None)
+    except ValueError:
+        reg = None   # no registry at the base: every new ruling id is BAD below
+    return base, table, st, reg
+
+
+def parse_date(s):
+    """`YYYY-MM-DD` as a date, else None (Doug D2266: an exemption's `until` is a hard date)."""
+    if not isinstance(s, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
+        return None
+    try:
+        return datetime.date.fromisoformat(s)
+    except ValueError:
+        return None
+
+
+def expiry_bad(table, today):
+    """Doug D2266: every WITNESS_EXEMPT_IDS entry's `until` is a hard expiry date YYYY-MM-DD (a missing or
+    malformed one FAILs). Past it the entry lapses (Doug D2301: expired_claims, the claim NOT CITABLE)."""
+    bad = []
+    for t, es in sorted(table.items()):
+        for e in es:
+            if len(e) < 3:   # reviewer-2 LOW (D2266): a short entry has no date: BAD, not skipped
+                bad.append(f"{t}: WITNESS_EXEMPT_IDS entry {e!r} has no until date (Doug D2266)")
+                continue
+            d = parse_date(e[2])
+            if d is None:
+                bad.append(f"{t}: ruled id {e[0]}: until {e[2]!r} is not a hard expiry date YYYY-MM-DD (Doug D2266)")
+    return bad
+
+
+def run_date():
+    """The run's date: UTC today, or a later --today (a test may only move the clock forward, so it can
+    never un-expire an entry)."""
+    today = datetime.datetime.now(datetime.timezone.utc).date()
+    return max(today, parse_date(ARGS.today) or today) if getattr(ARGS, "today", None) else today
+
+
+def expiry_note(entries):
+    """Doug D2301 (reviewer-2 LOW-1 (b)): the text a claims.tsv note must carry for a claim with dated
+    exemptions, the earliest date (any one expired entry makes the claim NOT CITABLE), so the file alone
+    says when the claim stops being citable; None without a dated entry."""
+    ds = [parse_date(e[2]) for e in entries if len(e) >= 3 and parse_date(e[2]) is not None]
+    return f"NOT CITABLE after {min(ds)} (D2301)" if ds else None
+
+
+def expired_claims(table, today):
+    """Doug D2301: {claim: [(id, until)]} for the entries past their hard date. Past it an entry stops
+    exempting: its claim is NOT CITABLE (passed to the semantic run as SUSPENDED: its citers FAIL, its
+    ruled hashes are debt), while C-claim stays green for everything else. Only a new Doug ruling renews."""
+    out = {}
+    for t, es in sorted(table.items()):
+        for e in es:
+            if len(e) >= 3 and parse_date(e[2]) is not None and today > parse_date(e[2]):
+                out.setdefault(t, []).append((e[0], e[2]))
+    return out
+
+
+def ruling_guard(root, status):
+    """reviewer-2 LOW (process guard, 2026-12-17): a ruling binds the hash it was given for, so against
+    the land base: (1) a changed hash of a ruled (claim, id) needs a NEW ruling id in its ruling field
+    (registered at the base in tools/rulings.tsv, its scope naming the claim; an unregistered new id is BAD),
+    or a 5th field `<base hash>@<evidence>`: `@CertiFFI.Programs.<P>.Facts` (a rename to generated facts
+    names; C-claim checks the unfolded hash) or `@function` (the gate's hash function changed: the
+    CertiFFI sources, lakefile and manifest equal the base's); (2) a SUSPENDED claim (boss 08:45Z)
+    leaves SUSPENDED only with a new ruling id on each of its entries. No base = BAD (fail-closed)."""
+    try:
+        base, table, bst, reg = land_base(root)
+    except Exception as e:
+        return [f"C-claim ruling guard: cannot read the land base ({e}); fail-closed"]
+    bad, same_src = [], None
+    for t, es in sorted(WITNESS_EXEMPT_IDS.items()):
+        old = {be[0]: be for be in table.get(t, ()) if len(be) >= 4}
+        for e in es:
+            # every entry (a new one too) cites a Doug ruling id registered at the land base with this
+            # claim in scope; free text alone is not a ruling (reviewer-2 LOW 4, D2266)
+            if reg is not None and len(e) >= 2 and not any(t in reg.get(i, ((), None))[0] for i in ruling_ids(e[1])):
+                bad.append(f"{t}: ruled id {e[0]}: ruling field {e[1]!r} names no ruling id registered in the land "
+                           f"base's tools/rulings.tsv with {t} in scope (D2266: only a registered Doug ruling exempts)")
+            # every entry (a new one too): each ruling it cites has a registered expiry, and the entry's
+            # date is within it (Doug D2266; reviewer-2 LOW 3)
+            if reg is not None and len(e) >= 3 and parse_date(e[2]) is not None:
+                for i in sorted(ruling_ids(e[1])):
+                    x = reg.get(i, ((), None))[1]
+                    if parse_date(x) is None:
+                        bad.append(f"{t}: ruled id {e[0]}: ruling {i} has no registered expiry date at the land "
+                                   f"base (tools/rulings.tsv expires column; Doug D2266)")
+                    elif parse_date(e[2]) > parse_date(x):
+                        bad.append(f"{t}: ruled id {e[0]}: date {e[2]} is past ruling {i}'s expiry {x} "
+                                   f"(tools/rulings.tsv at the land base; Doug D2266)")
+            be = old.get(e[0])
+            if be is None or len(e) < 4:
+                continue   # a new entry is a new ruling (review); the format check covers its shape
+            new_ids = ruling_ids(e[1]) - ruling_ids(be[1])
+            unreg = sorted(i for i in new_ids if reg is None or t not in reg.get(i, ((), None))[0])
+            if unreg:
+                bad.append(f"{t}: ruled id {e[0]}: ruling id(s) {', '.join(unreg)} not in the land base's "
+                           f"tools/rulings.tsv with {t} in scope (reviewer-2 guard: register the ruling first)")
+            fresh = bool(new_ids) and not unreg
+            if e[3] != be[3] and not fresh:
+                prev, _, ev = (e[4] if len(e) == 5 else "").partition("@")
+                if prev != be[3]:
+                    bad.append(f"{t}: ruled id {e[0]}: hash {be[3]} at the land base is now {e[3]} with the same "
+                               f"ruling ({e[1]}) and no re-issue evidence <{be[3]}@...> (reviewer-2 guard: a new "
+                               "ruling id, or a 5th field)")
+                elif ev == "function":
+                    if same_src is None:   # commit to commit (no index: stale stat info misreports), and
+                        # the checked-out tree clean on the same paths
+                        src = ["--", "CertiFFI", "lakefile.toml", "lake-manifest.json"]
+                        same_src = subprocess.run(["git", "-C", root, "diff", "--quiet", base, "HEAD", *src]
+                                                  ).returncode == 0 and not subprocess.run(
+                            ["git", "-C", root, "status", "--porcelain", "--untracked-files=no", *src],
+                            capture_output=True, text=True).stdout.strip()
+                    if not same_src:
+                        bad.append(f"{t}: ruled id {e[0]}: re-issue '@function' but the CertiFFI sources, lakefile "
+                                   f"or manifest differ from the land base (a content change needs a new ruling)")
+            # Doug D2266: an entry's expiry date moves only under a new ruling id (a rename or function
+            # re-issue never moves it); a legacy condition (not a date) may get its first date (narrows)
+            if e[2] != be[2] and not fresh and parse_date(be[2]) is not None:
+                bad.append(f"{t}: ruled id {e[0]}: expiry date {be[2]} at the land base is now {e[2]} under the same "
+                           f"ruling ({e[1]}): only a new Doug ruling id moves the date (D2266)")
+            if bst.get(t) == "SUSPENDED" and status.get(t) != "SUSPENDED" and not fresh:
+                bad.append(f"{t}: SUSPENDED at the land base, now {status.get(t)}, with the same ruling ({e[1]}) "
+                           f"on {e[0]}: only a new ruling lifts a suspension (reviewer-2 guard)")
+    return bad
+
+
 def c_claim(root, mods):
     """C-claim (burn-3 A3): every registered end-to-end theorem (tools/claims.tsv) has as hypotheses
     only the named trusted premises (Trust, ExecSingleThread, the run admission Executes), v1Deploy
@@ -734,10 +936,23 @@ def c_claim(root, mods):
     bad += [f"{r[0]}: no non-vacuity witness (Doug D2084: name the witness theorem in the claims.tsv witness column)"
             for r in rows if r[6] == "-"]
     bad += [f"INFO WARN by-ruling witness exemption (debt): {t}: {i} ({r}; until {u})"
-            for t, es in sorted(WITNESS_EXEMPT_IDS.items()) for i, r, u, *_ in es]
-    bad += [f"{t}: WITNESS_EXEMPT_IDS entry {e} is not (id, ruling, until, clause hash) (Doug D2171)"
+            for t, es in sorted(WITNESS_EXEMPT_IDS.items()) for i, r, u, *_ in (e for e in es if len(e) >= 3)]
+    bad += [f"{t}: WITNESS_EXEMPT_IDS entry {e} is not (id, ruling, until, clause hash[, previous hash@facts namespace]) (Doug D2171)"
             for t, es in sorted(WITNESS_EXEMPT_IDS.items()) for e in es
-            if len(e) != 4 or not re.fullmatch(r"[0-9a-f]{16}", e[3])]
+            if len(e) not in (4, 5) or not re.fullmatch(r"[0-9a-f]{16}", e[3])
+            or (len(e) == 5 and not re.fullmatch(r"[0-9a-f]{16}@(CertiFFI\.Programs\.\w+\.Facts|function)", e[4]))]
+    bad += expiry_bad(WITNESS_EXEMPT_IDS, run_date())
+    bad += [f"INFO WARN EXPIRED claim {t}: NOT CITABLE (Doug D2301): its exemption(s) "
+            f"{', '.join(f'{i} (until {u})' for i, u in xs)} lapsed after its date (run date {run_date()}); the unexercised clauses count as "
+            "unwitnessed; only a new Doug ruling renews" for t, xs in expired_claims(WITNESS_EXEMPT_IDS, run_date()).items()]
+    bad += ruling_guard(root, {r[0]: r[5] for r in rows})
+    for r in rows:   # Doug D2301 (reviewer-2 LOW-1 (b)): claims.tsv states the exemption expiry, checked
+        want, have = expiry_note(WITNESS_EXEMPT_IDS.get(r[0], ())), re.findall(r"NOT CITABLE after \S+ \(D2301\)", r[4])
+        if want is not None and have != [want]:
+            bad.append(f"{r[0]}: tools/claims.tsv note must carry '{want}' exactly once (Doug D2301: the earliest "
+                       f"until of its WITNESS_EXEMPT_IDS entries; found {have})")
+        elif want is None and have:
+            bad.append(f"{r[0]}: tools/claims.tsv note says {have} but the claim has no dated exemption (stale; D2301)")
     unex = {r[0]: [x for x in r[7].split(",") if x != "-"] for r in rows}
     for t, es in sorted(WITNESS_EXEMPT_IDS.items()):   # review-ct HIGH-3: table rows are live
         if t not in unex:
@@ -749,7 +964,9 @@ def c_claim(root, mods):
         if st == "OPEN":
             bad += [f"{thm}: OPEN row names premise {p}, which has no tools/premises.tsv row"
                     for p in pl.split(",") if p != "-" and p not in named]
-    return bad + [f"INFO OPEN claim {r[0]}" for r in sorted(rows) if r[5] == "OPEN"]
+    return bad + [f"INFO OPEN claim {r[0]}" for r in sorted(rows) if r[5] == "OPEN"] + \
+        [f"INFO WARN SUSPENDED claim {r[0]}: NOT CITABLE until Doug re-rules its by-ruling exemptions (boss 08:45Z)"
+         for r in sorted(rows) if r[5] == "SUSPENDED"]
 
 
 def g_exec(root, mods):
@@ -903,7 +1120,7 @@ def parse_duration(s):
     return None
 
 
-ARGS = argparse.Namespace(build_log=None, build_wall=None)
+ARGS = argparse.Namespace(build_log=None, build_wall=None, base=None, today=None)
 
 
 def c_time(root, mods):
@@ -1033,6 +1250,58 @@ def run_spec_scripts(root, script):
     return v
 
 
+EVIDENCE_INPUTS = ("tools/images.tsv", "tools/facts/", "tools/evidence/", "tools/premises.tsv", "tools/gates.py")
+
+
+def evidence_diff(root):
+    """Paths the land changes against its base (--base, else refs/heads/master), from git: tracked changes
+    in the tree plus untracked files under tools/. None if git cannot tell, or if root is not its own git top level
+    (then the caller runs in full)."""
+    import subprocess
+    base = ARGS.base or "refs/heads/master"
+    # sve-v 18:51Z: a tree inside another repository (test-gates copies under .lake/probe) would be diffed as the
+    # ENCLOSING repository; only a tree that is its own git top level has a diff of its own (fail closed: full run)
+    top = subprocess.run(["git", "-C", root, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if top.returncode != 0 or os.path.realpath(top.stdout.strip()) != os.path.realpath(root):
+        return None
+    r1 = subprocess.run(["git", "-C", root, "diff", "--name-only", base, "--"], capture_output=True, text=True)
+    r2 = subprocess.run(["git", "-C", root, "ls-files", "--others", "--exclude-standard", "--", "tools"],
+                        capture_output=True, text=True)
+    if r1.returncode != 0 or r2.returncode != 0:
+        return None
+    return [l for l in (r1.stdout + r2.stdout).splitlines() if l]
+
+
+def c_evidence(root, mods):
+    """C-evidence (R3, Doug D2336; boss 17:07Z): every static evidence check tools/evidence/check/<ROW>.py
+    passes on the pinned image (facts table only, D2177) and their RESULT rows equal
+    tools/evidence/results/signer.tsv; the rows of tools/evidence/check/required.txt (lock-pinned) each have a
+    check. Diff-triggered, not cached: the FULL run happens iff the land's own git diff against its base
+    touches an input (EVIDENCE_INPUTS) or git cannot tell; otherwise the cheap part runs: the required set,
+    and every image of tools/images.tsv re-hashed against its sha (fails closed). The land path never reads
+    a cache: run.py gets --no-cache and no $PHASEC_EVIDENCE_CACHE (reviewer-2 MED-2, condition A).
+    Enforcing (D527)."""
+    import subprocess
+    run = os.path.join(root, "tools", "evidence", "check", "run.py")
+    if not os.path.isfile(run):
+        return ["tools/evidence/check/run.py missing"]
+    ch = evidence_diff(root)
+    hit = None if ch is None else [p for p in ch if p.startswith(EVIDENCE_INPUTS)]
+    mode = ["--no-cache"] if hit is None or hit else ["--cheap"]
+    why = ("no git diff of its own (not a git top level, or git failed)" if hit is None else
+           f"{len(hit)} input path(s) changed, e.g. {hit[0]}" if hit else "no input path changed")
+    try:
+        env = {k: v for k, v in os.environ.items() if k != "PHASEC_EVIDENCE_CACHE"}   # the land path: never a cache
+        r = subprocess.run([sys.executable, "-I", run, root, *mode], cwd=root, capture_output=True, text=True,
+                           timeout=900, env=env)
+    except subprocess.TimeoutExpired:
+        return ["tools/evidence/check/run.py timed out (900 s)"]
+    out = (r.stdout + r.stderr).strip().splitlines()
+    if r.returncode == 0:
+        return [f"INFO {why}: " + l for l in out[:1]]
+    return [f"({why})"] + (out or [f"run.py exit {r.returncode}"])
+
+
 def c_srcpin(root, mods):
     """C-srcpin (lane 2, sve-byte): each Programs/<p>/Spec/source-pin.py exits 0: the pinned source
     files have their pinned SHA-256, and every BEGIN-PIN block of Spec/Source.lean is byte-identical
@@ -1045,6 +1314,29 @@ def c_flow(root, mods):
     comments of each flow def in Spec/Interface.lean equal objdump of the pinned ELF."""
     return run_spec_scripts(root, "flow-check.py")
 
+
+
+def c_constraint(root, mods):
+    """C-constraint (Doug D2300 design, D2306 build, D2307 rule-4 yes): the deployment-constraint
+    registry (tools/constraints.tsv, tools/deploy-profiles.tsv) is well-formed and every host check meets
+    its plants; tools/constraints/registry.py does the work (python3 -I), this gate runs it and reports
+    its BAD lines. A tree with no registry at all passes (no library); a registry without its checker,
+    a checker crash, a timeout or a nonzero exit without a BAD line fails closed."""
+    reg = os.path.join(root, "tools", "constraints.tsv")
+    chk = os.path.join(root, "tools", "constraints", "registry.py")
+    if not os.path.exists(reg) and not os.path.exists(chk):
+        return []
+    if not os.path.isfile(chk):
+        return ["tools/constraints.tsv exists but tools/constraints/registry.py does not"]
+    try:
+        r = subprocess.run([sys.executable, "-I", chk, "--root", root], capture_output=True, text=True, timeout=170)
+    except subprocess.TimeoutExpired:
+        return ["tools/constraints/registry.py timed out (170 s)"]
+    out = r.stdout.splitlines()
+    v = [l[4:] for l in out if l.startswith("BAD ")] + [l for l in out if l.startswith("INFO ")]
+    if r.returncode != 0 and not any(not x.startswith("INFO ") for x in v):
+        v.append(f"tools/constraints/registry.py exit {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
+    return v
 
 # ---------------------------------------------------------------- C-gen (card-gen output; reviewer-3 N7)
 
@@ -1081,6 +1373,98 @@ def c_gen(root, mods):
     return v
 
 
+
+# ---------------------------------------------------------------- C-regen (D2177/D527; reviewer-2 MEDs 11:17Z/11:19Z; boss 11:22Z; sve-v-6050)
+
+REGEN_TSV = os.path.join("tools", "regen.tsv")
+REGEN_MARKERS = None   # filled below from the C-const markers
+
+
+def c_regen(root, mods):
+    """C-regen: the C-const exemption for generated modules is enforced, not trusted. Every generator
+    in tools/regen.tsv (locked) is re-run on its pinned inputs in a scratch copy of CertiFFI/ and
+    tools/ (no Lean, no network; the ELF comes from tools/images.tsv by its sha). FAIL when
+    (1) a generator fails; (2) any file it writes differs byte-for-byte from the tree (a hand edit
+    in generated output); (3) a module carrying a generator marker (programfacts header or segment
+    data, gen-signer-image, p2facts) is written by no registered generator (a hand module cannot
+    borrow a marker to escape C-const); (4) gen_witness_state.py --check fails (the
+    LtbSealWitnessR<tag> modules in the pinned IsaWitness and WitnessR's tag). Rows:
+    `programfacts <spec>`, `p2facts <spec>`, `signer-image <elf sha> <facts tsv> <out .lean>`,
+    `witness-state -`."""
+    import shutil, subprocess, tempfile, filecmp
+    rows = []
+    try:
+        for ln in open(os.path.join(root, REGEN_TSV), encoding="utf-8").read().splitlines()[1:]:
+            if ln.strip() and not ln.startswith("#"):
+                rows.append(ln.split("\t"))
+    except OSError as e:
+        return [f"cannot read {REGEN_TSV}: {e}"]
+    images = {}
+    try:
+        for ln in open(os.path.join(root, "tools", "images.tsv"), encoding="utf-8").read().splitlines()[1:]:
+            if ln.strip():
+                sha, path = ln.split("\t")[:2]
+                images[sha] = os.path.expanduser(path)
+    except OSError as e:
+        return [f"cannot read tools/images.tsv: {e}"]
+    v = []
+    tmp = tempfile.mkdtemp(prefix="phasec-regen-")
+    try:
+        for x in ("CertiFFI", "tools"):
+            shutil.copytree(os.path.join(root, x), os.path.join(tmp, x), symlinks=True)
+        for dp, _, fs in os.walk(tmp):          # every file starts at mtime 0: written files show up
+            for f in fs:
+                os.utime(os.path.join(dp, f), (0, 0), follow_symlinks=False)
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        for r in rows:
+            kind = r[0]
+            if kind in ("programfacts", "p2facts"):
+                cmd = ["python3", "-I", f"tools/card-gen/{kind}.py", r[1]]
+                cwd = tmp
+            elif kind == "signer-image":
+                elf = images.get(r[1])
+                if not elf:
+                    v.append(f"{REGEN_TSV}: signer-image sha {r[1][:16]} is not in tools/images.tsv")
+                    continue
+                cmd = ["python3", "-I", "tools/evidence/cc-image/gen-signer-image.py", elf, r[2],
+                       "tools/programs.tsv", r[3]]
+                cwd = tmp
+            elif kind == "witness-state":
+                cmd = ["python3", "-I", os.path.join(root, "tools", "gen_witness_state.py"), "--root", root]
+                cwd = root
+            else:
+                v.append(f"{REGEN_TSV}: unknown generator kind {kind!r}")
+                continue
+            p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, env=env, timeout=120)
+            if p.returncode != 0:
+                msg = (p.stdout + p.stderr).strip().splitlines()
+                v.append(f"generator {' '.join(r)} failed (rc {p.returncode}): "
+                         + " | ".join(msg[-3:]))
+        written = set()
+        for dp, _, fs in os.walk(tmp):
+            for f in fs:
+                a = os.path.join(dp, f)
+                rel = os.path.relpath(a, tmp)
+                if os.path.islink(a) or "__pycache__" in rel:
+                    continue
+                if os.stat(a).st_mtime != 0:
+                    written.add(rel)
+                    b = os.path.join(root, rel)
+                    if not os.path.exists(b):
+                        v.append(f"{rel}: generated, but not in the tree")
+                    elif not filecmp.cmp(a, b, shallow=False):
+                        v.append(f"{rel}: differs from its generator's output (hand edit in generated "
+                                 f"output, or stale generation)")
+        for m in mods:
+            head = "\n".join(m.raw.splitlines()[:6])
+            marked = (FACTS_DATA_MARKER in m.raw or IMAGE_DATA_MARKER in m.raw or P2FACTS_MARKER in head
+                      or "Generated by program-facts (tools/card-gen/programfacts.py)" in m.raw)
+            if marked and m.rel not in written:
+                v.append(f"{m.rel}: carries a generator marker but no generator in {REGEN_TSV} writes it")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return v
+
 # ---------------------------------------------------------------- driver
 
 
@@ -1097,11 +1481,13 @@ FACTS_DATA_MARKER = "Generated by tools/card-gen/programfacts.py from the ELF wi
 FACTS_DATA_SHA_RE = re.compile(re.escape(FACTS_DATA_MARKER) + r"\s*`([0-9a-f]{64})`")
 # Generated image data (not facts): exempt from the scan, but tied to a pinned image like facts.
 IMAGE_DATA_MARKER = "GENERATED by tools/evidence/cc-image/gen-signer-image.py"
+P2FACTS_MARKER = "-- Generated by p2facts (tools/card-gen/p2facts.py) -- do not edit"   # P2 MimallocP2 (D2177)
+P2FACTS_SHA_RE = re.compile(r"^-- image sha256: ([0-9a-f]{64})$", re.M)
 CONST_MIN = 0x1000          # smaller values are not image constants for this check (page size floor)
 NUM_RE = re.compile(r"(?<![\w.'])(0[xX][0-9a-fA-F_]+|0[bB][01_]+|[0-9][0-9_]*)(?:#\d+)?(?![\w.'])")
 # reviewer-2 (06:35Z): in row text, a bare hex run (5-16 digits, with both a digit and a letter, so
 # decimals and English words are not hex) is an address too.
-BARE_HEX_RE = re.compile(r"(?<![\w.'/-])(?!D\d+(?![\w.']))(?!0[bBxX])(?=[0-9a-fA-F]*[0-9])(?=[0-9a-fA-F]*[a-fA-F])"
+BARE_HEX_RE = re.compile(r"(?<![\w.'/-])(?!D\d+[a-z]?(?![\w.']))(?!0[bBxX])(?=[0-9a-fA-F]*[0-9])(?=[0-9a-fA-F]*[a-fA-F])"
                          r"([0-9a-fA-F]{5,6})(?![\w.'/-])")
 FACTS_ABI_NAMES = {"filterArch", "filterDefault"}   # burn-3 LOW-1: the only facts that may be kind ABI
 FACTS_NONTABLES = {"witness-states.tsv"}   # tools/facts/ files that are not program-facts tables (by name)
@@ -1208,8 +1594,12 @@ def c_const(root, mods):
     `#width`) in any other CertiFFI module outside comments, or anywhere in tools/premises.tsv (rows
     cite `@facts:<P>.<name>`, which must resolve). tools/facts/*.tsv must agree with Facts.lean.
     Card instruction encodings, ISA decode masks and synthetic witness addresses are not image values
-    and pass (boss 06:22Z). Generated image data (programfacts segment data, gen-signer-image) is
-    exempt but must name a pinned image.
+    and pass (boss 06:22Z). Generated image data (programfacts segment data, gen-signer-image, and
+    p2facts MimallocP2: exactly one `-- image sha256:` line) is exempt but must name a pinned image.
+    Exemption is by marker text ALONE (reviewer-2 MED): no gate reruns a generator, so a marked
+    module is tied to its generator only by review, and a hand edit inside one (a changed data word) is
+    invisible here. Pending: a C-regen gate (rerun each generator on the pinned ELF, cmp). The p2facts
+    marker counts only in the first 6 lines (reviewer-2 LOW); the two older markers sit in doc text.
     Known gap (reviewer-2 LOW): in row prose a bare hex run is checked only at 5-6 digits (7+ collide
     with git short shas), so a row must write an image address as 0x... or as an @facts: reference."""
     pinned = {r[1] for r in read_programs(root)}
@@ -1290,8 +1680,13 @@ def c_const(root, mods):
             if not (set(FACTS_DATA_SHA_RE.findall(m.raw)) <= pinned and FACTS_DATA_SHA_RE.search(m.raw)):
                 v.append(f"{m.rel}: generated program-facts data does not name an image pinned in tools/programs.tsv")
             generated.add(m.rel)
-            for val, name in facts_constants(m).items():
+            for val, name in (facts_constants(m).items() if "/Proofs/" not in m.rel.replace(os.sep, "/") else ()):
                 V.setdefault(val, f"facts data {name}")
+        elif P2FACTS_MARKER in "\n".join(m.raw.splitlines()[:6]):
+            shas = P2FACTS_SHA_RE.findall(m.raw)
+            if len(shas) != 1 or shas[0] not in pinned:
+                v.append(f"{m.rel}: generated p2facts data does not name exactly one image pinned in tools/programs.tsv")
+            generated.add(m.rel)   # scanned out, like image data; its values are not facts
         elif IMAGE_DATA_MARKER in m.raw:
             if not any(s[:16] in m.raw for s in pinned):
                 v.append(f"{m.rel}: generated image data does not name an image pinned in tools/programs.tsv")
@@ -1374,7 +1769,8 @@ GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), (
          ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("G-exec", g_exec),
          ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
          ("C-srcpin", c_srcpin), ("C-flow", c_flow), ("C-gen", c_gen), ("C-const", c_const),
-         ("C-regress", c_regress)]
+         ("C-regress", c_regress), ("C-regen", c_regen), ("C-constraint", c_constraint),
+         ("C-evidence", c_evidence)]
 
 
 def main():
@@ -1383,10 +1779,16 @@ def main():
     ap.add_argument("--only")
     ap.add_argument("--build-log", help="the hook's lake build log (C-time)")
     ap.add_argument("--build-wall", type=float, help="the hook's build wall time in seconds (C-time)")
+    ap.add_argument("--base", help="the land base commit (the hook's old master tip; default refs/heads/master): "
+                    "C-claim's ruling guard compares WITNESS_EXEMPT_IDS and claim statuses against it")
     ap.add_argument("--write-vocab", action="store_true", help="relock: write tools/card-vocab.tsv and "
                     "tools/card-vocab-names.tsv from the semantic run, then exit")
+    ap.add_argument("--today", help="test only: run as of this later date YYYY-MM-DD (Doug D2301 expiry; "
+                    "never earlier than the real UTC date)")
     a = ap.parse_args()
-    ARGS.build_log, ARGS.build_wall = a.build_log, a.build_wall
+    if a.today is not None and parse_date(a.today) is None:
+        ap.error("--today must be YYYY-MM-DD")
+    ARGS.build_log, ARGS.build_wall, ARGS.base, ARGS.today = a.build_log, a.build_wall, a.base, a.today
     root = os.path.abspath(a.root)
     t0 = time.perf_counter()
     mods = parse(root)

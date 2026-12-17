@@ -11,3 +11,4 @@ OSWitness.Standard.V1SeqViewProof	seqViewSound (the Join cites it; burn-3 C-card
 OSWitness.Standard.V1CallStep	CallStep, callProj, callContent (lane CC heap premise)
 OSWitness.Standard.V1CallStepFacts	callStep_terminal_absorbing (lane CC)
 OSWitness.Linux.OS	LinuxK, regions (lane CC heap premise)
+OSWitness.Standard.V1SeqViewIdx	ownIdx, ViewAt, EnvSeg, OwnStepP, seqView_coreW (D2311 M2/M3, irqwitness; M1 SegStart/SegEnds cite ownIdx/EnvSeg)

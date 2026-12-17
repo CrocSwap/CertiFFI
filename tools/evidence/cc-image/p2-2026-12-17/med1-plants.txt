@@ -1,0 +1,36 @@
+burn-3 MED-1 (safe admitted LDRSW/LDRSB/LDURSW X0): fix = store masks require opc = 00.
+
+== Python plants (tools/card-gen/tests/test_p2facts.py), fixed generator:
+control: real image passes; 4 syscall sites
+PLANT bl-to-__mmap refused: branch at 0x144dcc to 0x402cc0: not allowed
+PLANT syscall-w0-222 refused: syscall at 0x144dcc: W0 not a MOVZ of a listed number
+PLANT svc-in-mimalloc refused: SVC in mimalloc at 0x12ebb4
+PLANT ldrsw-x0-in-window refused: syscall at 0x144dcc: W0 not a MOVZ of a listed number
+PLANT ldrsb-x0-in-window refused: syscall at 0x144dcc: W0 not a MOVZ of a listed number
+PLANT ldursw-x0-in-window refused: syscall at 0x144dcc: W0 not a MOVZ of a listed number
+
+== the same three plants against the 4cd34e31 generator (old mask): all NOT REFUSED (recorded run)
+PLANT ldrsw-x0-in-window NOT REFUSED
+PLANT ldrsb-x0-in-window NOT REFUSED
+PLANT ldursw-x0-in-window NOT REFUSED
+
+== Lean plant (lake env lean, against the regenerated Defs/MimallocP2):
+import CertiFFI.Programs.Signer.Function.Runtime.Defs.MimallocP2
+open CertiFFI.Programs.Signer.Runtime.MimallocP2 CertiFFI.Programs.Signer.Runtime.SignerFacts
+-- burn-3 MED-1: the sign-extending loads into X0 are not safe (the old mask admitted them)
+example : safe 0xB9800020 = false := by decide
+example : safe 0x39800020 = false := by decide
+example : safe 0xB8800020 = false := by decide
+-- the real site windows still decide (control) and a planted LDRSW X0 at MOVZ + 4 of site 0
+def segWordP (a : Nat) : Nat := if a = 0x144db0 + 4 then 0xB9800020 else segWord a
+def siteOkP (s : Nat × Nat × Nat) : Bool :=
+  syscallNrsNonMem.contains s.2.2 && segWordP s.2.1 == 0x52800000 + (s.2.2 <<< 5) &&
+    branchTarget? s.1 (segWordP s.1) == some (syscallEntry : Int) &&
+    (List.range ((s.1 - s.2.1) / 4 - 1)).all
+      (fun i => safe (segWordP (s.2.1 + 4 + 4 * i)))
+theorem controlP : syscallSites.all siteOk = true := by decide +kernel
+theorem plantP : syscallSites.all siteOkP = true := by decide +kernel
+-- output (only plantP fails; the examples and controlP close):
+.scratch/P2Plant.lean:15:55: error: Tactic `decide` proved that the proposition
+  syscallSites.all siteOkP = true
+is false

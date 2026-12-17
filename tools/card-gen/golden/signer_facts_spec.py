@@ -8,9 +8,10 @@ proofs_module = "CertiFFI.Programs.Signer.Function.Runtime.Proofs.SignerFacts"
 defs_path = "CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerFacts.lean"
 proofs_path = "CertiFFI/Programs/Signer/Function/Runtime/Proofs/SignerFacts.lean"
 seal_symbol = "v1_seal"
-marker_call = "secp256k1_ecdsa_sign"  # D-SEALMARK: saved LR lb + 0x12e91c
-seal_window = 16                      # BL v1_seal at 0x12e8fc, 7 words before
-seal_off = 0x12e91c
+marker_call = "secp256k1_ecdsa_sign"  # D-SEALMARK: saved LR lb + sealOff (this v1 image only)
+seal_window = 16                      # BL v1_seal 7 words before the card call
+seal_off = 0x12e91c  # the v1 07fea54d image's sealOff (historical spec); the live v2 image's offsets
+                     # are generated: Facts.sealOff / Facts.postSealRootOff (signer_facts_v2_spec.py)
 cards = [
     ("lessThanBit", "lp_secp256k1_Secp256k1_Words_lessThanBit",
      "CertiFFI.Generic.Card.LessThanBit.codeBytes"),

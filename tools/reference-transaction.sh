@@ -341,7 +341,7 @@ PY
     fi
     case $t in /tmp/phasec-gate.*) rm -rf -- "$t" ;; esac; rc=1; continue
   fi
-  if ! out=$(python3 -I "$t/tools/gates.py" --root "$w" --build-log "$blog" --build-wall "$wall" 2>&1); then
+  if ! out=$(python3 -I "$t/tools/gates.py" --root "$w" --base "$old" --build-log "$blog" --build-wall "$wall" 2>&1); then
     say "master -> $new REFUSED: gates failed (root $w)"; echo "$out" >&2; echo "$out" >> "$logf"; rc=1
   else
     # burn-3 S1: the checks above ran before the build; re-run them after the build and gates, so a

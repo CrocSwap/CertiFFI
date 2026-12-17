@@ -43,8 +43,9 @@ theorem startOf_aligned (size next base : BitVec 64) :
 lenOf size`, the offset of the block's end.
 NOT CITABLE: D2049 full-window witness OPEN, AllocSmallIn OPEN. -/
 theorem run_some {size prot flags fd next base r n' : BitVec 64}
-    (hb : base.toNat + 0x14000000 < 2 ^ 64) (h : run size prot flags fd next base = some (r, n')) :
-    base.toNat ≤ r.toNat ∧ r.toNat + (lenOf size).toNat ≤ base.toNat + 0x14000000 ∧
+    (hb : base.toNat + Facts.v2PoolSize < 2 ^ 64)
+    (h : run size prot flags fd next base = some (r, n')) :
+    base.toNat ≤ r.toNat ∧ r.toNat + (lenOf size).toNat ≤ base.toNat + Facts.v2PoolSize ∧
       size.toNat ≤ (lenOf size).toNat ∧ r &&& 0xfff#64 = 0#64 ∧
       n'.toNat + base.toNat = r.toNat + (lenOf size).toNat := by
   unfold run at h
@@ -112,7 +113,7 @@ bump offset and the new offset is strictly larger, so the blocks of a run are di
 reused (the pool is bump-only: `MAP_ANONYMOUS` zero-fill holds for fresh `.bss`).
 NOT CITABLE: D2049 full-window witness OPEN, AllocSmallIn OPEN. -/
 theorem run_fresh {size prot flags fd next base r n' : BitVec 64}
-    (hb : base.toNat + 0x14000000 + 0x10000 < 2 ^ 64) (hn : next.toNat ≤ 0x14000000)
+    (hb : base.toNat + Facts.v2PoolSize + 0x10000 < 2 ^ 64) (hn : next.toNat ≤ Facts.v2PoolSize)
     (h : run size prot flags fd next base = some (r, n')) :
     next.toNat + base.toNat ≤ r.toNat ∧ next.toNat < n'.toNat := by
   have hs := run_some (by omega) h
@@ -137,7 +138,7 @@ theorem run_fresh {size prot flags fd next base r n' : BitVec 64}
 /-- Non-vacuity witness for `run_some`: a one-page anonymous RW request at bump offset 0 succeeds,
 at the pool base. -/
 theorem run_witness :
-    run 0x1000#64 3#64 0x22#64 0xffffffffffffffff#64 0#64 0x4a0000#64 =
-      some (0x4a0000#64, 0x1000#64) := by decide
+    run 0x1000#64 3#64 0x22#64 0xffffffffffffffff#64 0#64 (BitVec.ofNat 64 Facts.v2PoolOff) =
+      some ((BitVec.ofNat 64 Facts.v2PoolOff), 0x1000#64) := by decide
 
 end CertiFFI.Programs.Signer.Runtime.PoolBump

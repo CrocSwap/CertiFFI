@@ -41,23 +41,23 @@ theorem cardEntryS_of_contract_witness (cardOff : Nat) :
   rw [show lbW cardOff + BitVec.ofNat 64 (imgR cardOff).entry = 0x80#64 from base_80 cardOff]
   refine ⟨?_, ?_, ?_, ?_, fun _ h => h.elim⟩
   · rintro va ((⟨i, hi, rfl | rfl⟩) | ⟨j, hj, rfl⟩ | h) _
-    · rw [LtbSealWitnessR.seeReset_stS, objVA' i hi]
-      exact LtbSealWitnessR.normalLeaf _ (by omega)
-    · rw [LtbSealWitnessR.seeReset_stS, objVA' i hi]
-      exact LtbSealWitnessR.normalLeaf _ (by omega)
-    · rw [LtbSealWitnessR.seeReset_stS, codeVA' j hj]
-      exact LtbSealWitnessR.normalLeaf _ (by omega)
+    · rw [LtbSealWitnessR2.seeReset_stS, objVA' i hi]
+      exact LtbSealWitnessR2.normalLeaf _ (by omega)
+    · rw [LtbSealWitnessR2.seeReset_stS, objVA' i hi]
+      exact LtbSealWitnessR2.normalLeaf _ (by omega)
+    · rw [LtbSealWitnessR2.seeReset_stS, codeVA' j hj]
+      exact LtbSealWitnessR2.normalLeaf _ (by omega)
     · exact h.elim
-  · rw [LtbSealWitnessR.seeReset_stS]
+  · rw [LtbSealWitnessR2.seeReset_stS]
     intro va _ c hc
-    exact LtbSealWitnessR.readsBacked _ c hc _
+    exact LtbSealWitnessR2.readsBacked _ c hc _
   · rintro va ((⟨i, hi, rfl | rfl⟩) | ⟨j, hj, rfl⟩ | h)
-    · rw [objVA' i hi, (LtbSealWitnessR.readByte _ (by omega)).1]; rfl
-    · rw [objVA' i hi, (LtbSealWitnessR.readByte _ (by omega)).1]; rfl
-    · rw [codeVA' j hj, (LtbSealWitnessR.readByte _ (by omega)).1]; rfl
+    · rw [objVA' i hi, (LtbSealWitnessR2.readByte _ (by omega)).1]; rfl
+    · rw [objVA' i hi, (LtbSealWitnessR2.readByte _ (by omega)).1]; rfl
+    · rw [codeVA' j hj, (LtbSealWitnessR2.readByte _ (by omega)).1]; rfl
     · exact h.elim
   · rintro va ⟨j, hj, rfl⟩
     rw [codeVA' j hj]
-    exact (LtbSealWitnessR.readByte _ (by omega)).2
+    exact (LtbSealWitnessR2.readByte _ (by omega)).2
 
 end CertiFFI.Generic.Card.ContractRepack
