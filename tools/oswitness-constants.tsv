@@ -24,3 +24,5 @@ OSWitness.Linux.linuxRseq	OSWitness.Linux.Rseq	rseq state
 OSWitness.Linux.readLE	OSWitness.Linux.Rseq	little-endian read
 OSWitness.Linux.space	OSWitness.Linux.State	address space of a Linux state
 OSWitness.Contract.AddrSpaceSpec.content	OSWitness.Contract.SpaceDefs	address-space content
+OSWitness.Linux.VvarByte	OSWitness.Linux.Vdso	vvar byte predicate (PremiseM2 LaunchMatches/Lof/KWof; Doug D2041, add-only)
+OSWitness.Linux.vvarLen	OSWitness.Linux.Vdso	vvar length (PremiseM2; Doug D2041, add-only)
