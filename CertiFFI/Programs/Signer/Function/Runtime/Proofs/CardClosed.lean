@@ -25,8 +25,8 @@ against osw/surge-vacuity de3800a, D2052/D2055), and `F := SignerFootprint r`.
   `entryPC := r.base + e_entry`, `AtLaunch := ImageAtLaunch r`).
 
 Remaining hypothesis: `TrustV` / `TrustVL` at the instance (row D-TRUSTV). CONDITIONAL: the
-non-vacuity witness `trustVL_nonvacuous` at `signerD` is pending (reviewer-2 D2049); the image pin
-is forced only for launch-resident bytes until `Faults.resolve` keeps content (pending).
+non-vacuity witness `trustVL_nonvacuous` at `signerD` is pending (reviewer-2 D2049).
+`SignerFootprint` excludes the rseq `kernelFields`, which contain its `zeroFields` (`rseq_cs`).
 -/
 @[expose] public noncomputable section
 open IsaWitness.Std UserView OSWitness.Machine OSWitness.Contract OSWitness.Deploy
