@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.CardLaunched
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.PremiseM2
+public import CertiFFI.Generic.Card.LessThanBitFrame
 public import IsaWitness.ModelIface.Step.Export.C2
 public import IsaWitness.ModelIface.Arch.Export.S4
 public import IsaWitness.ModelIface.Step.Export.CallNoSee
@@ -24,8 +25,10 @@ against osw/surge-vacuity de3800a, D2052/D2055), and `F := SignerFootprint r`.
 * `card_v1C_launched_closed`: the launched headline (`CardLtbV1Launched` at
   `entryPC := r.base + e_entry`, `AtLaunch := ImageAtLaunch r`).
 
-Remaining hypothesis: `TrustV` / `TrustVL` at the instance (row D-TRUSTV). CONDITIONAL: the
-non-vacuity witness `trustVL_nonvacuous` at `signerD` is pending (reviewer-2 D2049).
+Remaining hypothesis: `TrustV` / `TrustVL` (rows D-TRUSTV / D-TRUSTVL). CONDITIONAL: the
+witness AT this instance (`lb = r.base`, `base = r.base + 0x1a5240`, `F = SignerFootprint r`) is
+pending (a witness state with the signer offsets; reviewer-2 D2049); the generic head
+`card_v1C'_launched` is witnessed by `trustVL_nonvacuous` (`TrustVLWitness`).
 `SignerFootprint` excludes the rseq `kernelFields`, which contain its `zeroFields` (`rseq_cs`).
 -/
 @[expose] public noncomputable section
@@ -103,7 +106,7 @@ theorem card_v1C'_signer (r : LaunchRecord) (path : List UInt8) (fp : State → 
 
 /-- **The launched headline, concrete** (D2042): the Card head `CardLtbV1Launched` at the closed
 instance, `D := signerD`, `F := SignerFootprint r`, launched at `r.base + e_entry` with the
-signer image. Premise: `TrustVL` (D-TRUSTV with the image conjunct). CONDITIONAL (see module). -/
+signer image. Premise: `TrustVL` (D-TRUSTVL). CONDITIONAL (see module). -/
 theorem card_v1C_launched_closed (r : LaunchRecord) (path : List UInt8)
     (fp : State → List Buffer) (F₀ : ArmFull.Feature → Bool) (E : RealRun → Prop)
     (img : Abi.Image)
@@ -114,13 +117,13 @@ theorem card_v1C_launched_closed (r : LaunchRecord) (path : List UInt8)
       (signerD r path fp F₀ E) r.tidOf r.main (SignerFootprint r) (r.base + 0x1a5240#64) r.base
       img 0x12e91c flow (fun _ => False) 0 (r.base + BitVec.ofNat 64 SignerImage.entryOff)
       (ImageAtLaunch r) :=
-  card_v1C_launched I0 hI0 Words.invNoLs64 IsaWitness.Export.C2.cfgAtControlLocal
+  card_v1C'_launched I0 hI0 Words.invNoLs64 IsaWitness.Export.C2.cfgAtControlLocal
     IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
     (CanonDraws.canon_seeClean I0 hI0)
     (CanonDraws.canon_drawsSafe I0 hI0 Rat)
-    r (r.base + 0x1a5240#64) img rfl 0x12e91c (signerFootprint_lowHalf r) hTV
+    (r.base + 0x1a5240#64) r.base img rfl 0x12e91c (signerFootprint_lowHalf r) hTV
 
 end Closed
 end CertiFFI.Programs.Signer.Runtime
