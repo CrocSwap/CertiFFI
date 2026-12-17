@@ -1470,6 +1470,34 @@ if scenario("zombie"):   # D2315: an import of an IsaWitness module deleted at t
           "namespace CertiFFI.Generic.Card.ZombieImport\nend CertiFFI.Generic.Card.ZombieImport\n")
     expect_ok("zombie", d, "G-dep")
 
+if scenario("closureb"):   # reviewer-2 LOW (9ae6b178): closure_b's incremental noreturn invalidation == --full-recheck
+    cb = os.path.join(ROOT, "tools", "evidence", "s34b", "closure_b.py")
+    want = [l.split("\t")[1] for l in open(os.path.join(ROOT, "tools", "facts", "signer.tsv")).read().splitlines()
+            if l.startswith("sha\t")][0]
+    img = [os.path.expanduser(l.split("\t")[1]) for l in open(os.path.join(ROOT, "tools", "images.tsv")).read().splitlines()[1:]
+           if l.split("\t")[0] == want]
+    if not img or hashlib.sha256(open(img[0], "rb").read()).hexdigest() != want:
+        FAILS.append(f"closureb: pinned signer image {want[:8]} not found / hash mismatch via tools/images.tsv")
+    else:
+        def cbrun(script, *extra):
+            return subprocess.run([sys.executable, "-I", script, img[0], "v1_seal", "--resolve-indirect", "--prune-noreturn", *extra],
+                                  capture_output=True, text=True, check=True).stdout
+        inc, full = cbrun(cb), cbrun(cb, "--full-recheck")
+        ok = inc == full
+        print(f"{'PASS' if ok else 'MISS'} closureb: incremental == --full-recheck on v1_seal")
+        if not ok: FAILS.append("closureb: incremental invalidation output differs from --full-recheck (stale check() cache)")
+        # negative control: with the invalidation disabled the cache goes stale and the comparison must see it
+        src = open(cb).read()
+        if src.count("            del CHK[f]\n") != 1:
+            FAILS.append("closureb: control plant site 'del CHK[f]' not found exactly once")
+        else:
+            plant = os.path.join(BASE, "closure_b_plant.py")
+            open(plant, "w").write(src.replace("            del CHK[f]\n", "            pass\n"))
+            pl = cbrun(plant)
+            caught = pl != cbrun(plant, "--full-recheck") and pl != full
+            print(f"{'PASS' if caught else 'MISS'} closureb: control (invalidation disabled) differs from --full-recheck")
+            if not caught: FAILS.append("closureb: the control with invalidation disabled was not detected")
+
 if scenario("constraint"):   # C-constraint (Doug D2306/D2307): the deployment-constraint registry gate
     def ccopy(name):   # light copy: C-constraint and G-lock run no Lean
         d = os.path.join(BASE, name)
