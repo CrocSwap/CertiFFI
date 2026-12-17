@@ -1074,6 +1074,14 @@ if scenario("evidence"):
     write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(dataSlot\.value\t)0x[0-9a-f]+", r"\g<1>0x10", good))
     runev(d, "dev: stale cache, changed facts -> full run FAIL", False, ["full run FAIL", "D-DATASLOT.py: exit 1"])
     expect_fail("evidence", d, "C-evidence", ["D-DATASLOT.py: exit 1", "RELATIVE reloc at the slot"])
+    # D2311 L7 (D-SEALMARK static part): a moved seal return FAILs the layout; the negative control, facts that
+    # take the marker-writing bl for v1_seal's call (sealRet := the marker PC), FAILs: that bl is not v1_seal
+    fhex = lambda k: int(re.search(rf"(?m)^{k}\t(0x[0-9a-f]+)", good)[1], 16)
+    setf = lambda t, k, v: re.sub(rf"(?m)^({k}\t)0x[0-9a-f]+", lambda m: m[1] + hex(v), t)
+    write(d, "tools/facts/signer.tsv", setf(good, "postSealRootOff", fhex("postSealRootOff") + 4))
+    expect_fail("evidence", d, "C-evidence", ["D-SEALMARK.py: exit 1", "D-SEALMARK: FAIL: layout"])
+    write(d, "tools/facts/signer.tsv", setf(setf(good, "sealCallOff", fhex("cardCallOff")), "postSealRootOff", fhex("sealOff")))
+    expect_fail("evidence", d, "C-evidence", ["D-SEALMARK.py: exit 1", "expected bl <v1_seal>"])
     write(d, "tools/facts/signer.tsv", good)
     # a changed results table FAILs; a cached FAIL stays FAIL; a corrupt or foreign entry means a full run
     append(d, "tools/evidence/results/signer.tsv", "D-PLANT\tk\tv\n")
