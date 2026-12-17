@@ -260,6 +260,6 @@ theorem card_v1C'_launched {vvar vdso : VA}
       0 entryPC AtLaunch := fun x hx =>
   let ⟨k0, ys, ks, hV, hLx, hB⟩ :=
     card_v1C'P I hI inv hCL hS4 hP hClean hDraws base lb img hfull sealOff hFlow hTV x hx
-  ⟨k0, ys, ks, hV, fun s0 h0 hpc => ⟨hLx s0 h0 hpc, hB⟩⟩
+  ⟨k0, ys, ks, hV, hLx, hB⟩
 
 end CertiFFI.Generic.Card.LessThanBit
