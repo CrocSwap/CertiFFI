@@ -1083,6 +1083,14 @@ if scenario("evidence"):
     write(d, "tools/facts/signer.tsv", setf(setf(good, "sealCallOff", fhex("cardCallOff")), "postSealRootOff", fhex("sealOff")))
     expect_fail("evidence", d, "C-evidence", ["D-SEALMARK.py: exit 1", "expected bl <v1_seal>"])
     write(d, "tools/facts/signer.tsv", good)
+    # Doug D2396 (D2311 L4 option A): post-seal vDSO reach must be D-VDSO's named functions; a check that no longer
+    # names clock_gettime FAILs (the post-seal closure reaches it via the allocator's free path)
+    vp = os.path.join(d, "tools", "evidence", "check", "D-VDSO.py")
+    vsrc = open(vp, encoding="utf-8").read()
+    assert vsrc.count('NAMED = {"clock_gettime", ') == 1
+    write(d, "tools/evidence/check/D-VDSO.py", vsrc.replace('NAMED = {"clock_gettime", ', 'NAMED = {'))
+    expect_fail("evidence", d, "C-evidence", ["D-VDSO.py: exit 1", "not all named by D-VDSO"])
+    write(d, "tools/evidence/check/D-VDSO.py", vsrc)
     # a changed results table FAILs; a cached FAIL stays FAIL; a corrupt or foreign entry means a full run
     append(d, "tools/evidence/results/signer.tsv", "D-PLANT\tk\tv\n")
     expect_fail("evidence", d, "C-evidence", ["results table differs: -1 +0", "- D-PLANT\tk\tv"])
