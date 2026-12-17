@@ -5,7 +5,7 @@ public import OSWitness.Standard.V1CallStep
 public import OSWitness.Linux.OS
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerImage
 public import CertiFFI.Programs.Signer.Interface.Facts
-public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerFacts
+public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.SignerFacts
 /-!
 # `leanHeapPremiseM2`: the closed heap premise of the M2 card (runtime-premise plan §5, R-F, S3.2)
 
@@ -151,10 +151,20 @@ def allocOff : VA := BitVec.ofNat 64 Facts.allocSmall
 /-- `lean_free_object`. -/
 def freeOff : VA := BitVec.ofNat 64 Facts.freeObject
 
+/-- isCanonical's code words **with their tie to the image** (reviewer-2 STEP B (a)): the generated
+`SignerFacts.isCanonicalWords`, carried with `isCanonical_ok` (the card's bytes are the pinned image's
+bytes at `Facts.isCanonicalOff`, in an executable load) and `isCanonicalWords_bytes` (the words encode
+exactly those bytes). Every premise that cites `isCanonicalCode` reaches both proofs, so a wrong
+generated word breaks the premise's own closure, not only the facts module. -/
+def isCanonicalCodeTied : {ws : List Nat // SignerFacts.isCanonical.Ok ∧
+    SignerFacts.isCanonical.card.code =
+      ws.flatMap fun w => CertiFFI.Generic.Card.LessThanBit.wordBytes (BitVec.ofNat 32 w)} :=
+  ⟨SignerFacts.isCanonicalWords, SignerFacts.isCanonical_ok, SignerFacts.isCanonicalWords_bytes⟩
+
 /-- isCanonical's code, `[isCanonicalOff, + Facts.isCanonicalSize)` (`.symtab`), as 32-bit words:
-the generated program facts of the pinned image (`SignerFacts.isCanonicalWords`, D2177; no hand list,
-so a re-pin follows the image; `SignerFacts.isCanonical_code` ties it to the card's bytes). -/
-def isCanonicalCode : List Nat := SignerFacts.isCanonicalWords
+the generated words of the pinned image (`isCanonicalCodeTied`; no hand list, so a re-pin follows
+the image). -/
+def isCanonicalCode : List Nat := isCanonicalCodeTied.1
 
 /-- The content at `a` is the word list `ws`. -/
 def CodeAt (v : CallViewW) (a : VA) (ws : List Nat) : Prop :=

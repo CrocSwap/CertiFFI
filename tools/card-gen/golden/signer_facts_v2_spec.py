@@ -13,12 +13,12 @@ seal_window = 16  # max words from BL v1_seal to the card call
 cards = [
     ("lessThanBit", "lp_secp256k1_Secp256k1_Words_lessThanBit",
      "CertiFFI.Generic.Card.LessThanBit.codeBytes"),
-    ("isCanonical", "lp_secp256k1_Secp256k1_Scalar_isCanonical",
-     "CertiFFI.Programs.Signer.Runtime.isCanonicalCode.flatMap fun w =>\n"
-     "      CertiFFI.Generic.Card.LessThanBit.wordBytes (BitVec.ofNat 32 w)"),
+    # no regression row: PremiseM2.isCanonicalCode IS isCanonicalWords, tied to the card's bytes by
+    # isCanonicalWords_bytes and carried into the premise (reviewer-2 STEP B (a), sve-c), so the
+    # proofs module does not import PremiseM2 (PremiseM2 imports it)
+    ("isCanonical", "lp_secp256k1_Secp256k1_Scalar_isCanonical", None),
 ]
-proofs_imports = ["CertiFFI.Generic.Card.LessThanBit.View",
-                  "CertiFFI.Programs.Signer.Function.Runtime.Defs.PremiseM2"]
+proofs_imports = ["CertiFFI.Generic.Card.LessThanBit.View"]
 # D2139 static allocator pool (bump-only .bss, locked by mlockall before the seal; sve-b row V)
 zero_ranges = [("v2Pool", "v2_pool"), ("v2PoolNext", "v2_pool_next")]
 # D2177: named image constants -> CertiFFI/Programs/Signer/Facts.lean + tools/facts/signer.tsv

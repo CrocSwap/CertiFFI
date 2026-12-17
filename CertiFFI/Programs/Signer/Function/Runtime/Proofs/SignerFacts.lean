@@ -2,7 +2,6 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerFacts
 public import CertiFFI.Generic.Card.LessThanBit.View
-public import CertiFFI.Programs.Signer.Function.Runtime.Defs.PremiseM2
 /-!
 # Program facts decided (D2087 pipeline P-b)
 
@@ -24,10 +23,6 @@ theorem lessThanBit_code : lessThanBit.card.code =
     CertiFFI.Generic.Card.LessThanBit.codeBytes := by decide +kernel
 
 theorem isCanonical_ok : isCanonical.Ok := by decide +kernel
-
-theorem isCanonical_code : isCanonical.card.code =
-    CertiFFI.Programs.Signer.Runtime.isCanonicalCode.flatMap fun w =>
-      CertiFFI.Generic.Card.LessThanBit.wordBytes (BitVec.ofNat 32 w) := by decide +kernel
 
 theorem allocSmallCore_ok : allocSmallCore.Ok := by decide +kernel
 
