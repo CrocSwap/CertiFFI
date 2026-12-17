@@ -202,7 +202,10 @@ theorem cardEntryS_stR : CardEntryS (lbW cardOff + BitVec.ofNat 64 cardOff) 0#64
     emu := by rw [LtbSealWitnessR2.seeReset_stS]; exact LtbSealWitnessR2.emu
     user := by rw [LtbSealWitnessR2.seeReset_stS]; exact LtbSealWitnessR2.userP
     cfg0 := by rw [LtbSealWitnessR2.seeReset_stS]; exact LtbSealWitnessR2.cfg0
-    btypeNext := by rw [LtbSealWitnessR2.seeReset_stS]; exact LtbSealWitnessR2.btypeNext }
+    btypeNext := by rw [LtbSealWitnessR2.seeReset_stS]; exact LtbSealWitnessR2.btypeNext
+    featOff := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+    tlb := by decide +kernel
+    a64 := by intro h; cases h }
 
 private theorem codeVA (j : Nat) (_hj : j < 140) :
     0x80#64 + BitVec.ofNat 64 j = BitVec.ofNat 64 (0x80 + j) := by

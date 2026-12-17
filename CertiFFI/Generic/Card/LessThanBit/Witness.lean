@@ -182,6 +182,9 @@ theorem cardEntryS_stS : CardEntryS 0x80#64 0#64 0#64 LtbSealWitness.stS where
   user := by rw [LtbSealWitness.seeReset_stS]; exact LtbSealWitness.userP
   cfg0 := by rw [LtbSealWitness.seeReset_stS]; exact LtbSealWitness.cfg0
   btypeNext := by rw [LtbSealWitness.seeReset_stS]; exact LtbSealWitness.btypeNext
+  featOff := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+  tlb := by decide +kernel
+  a64 := by intro h; cases h
 
 /-! ## Residency and the footprint -/
 
