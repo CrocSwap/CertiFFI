@@ -228,9 +228,9 @@ if scenario("graph"):
                                           "symbol prefix lp_secp256k1_"])
     expect_fail("graph", d, "C-thin", ["cross-lane import CertiFFI.Programs.S.Function.F"])
     write(d, "CertiFFI/Programs/S/Function/Plant.lean", "module\npublic import IsaWitness.Cycle.Proof.S3V2.PartMid\ndef p := 1\n")
-    write(d, "CertiFFI/Programs/S/Function/Plant2.lean", "module\npublic import OSWitness.Linux.Faults\npublic import OSWitness.Deploy.V1\ndef p2 := 1\n")
+    write(d, "CertiFFI/Programs/S/Function/Plant2.lean", "module\npublic import OSWitness.Linux.KillFacts\npublic import OSWitness.Deploy.V1\ndef p2 := 1\n")
     expect_fail("graph", d, "C-card", ["Plant.lean:2: import IsaWitness.Cycle.Proof.S3V2.PartMid: only CertiFFI.Generic.Card modules may import IsaWitness",
-                                       "Plant2.lean:2: import OSWitness.Linux.Faults is not an OSWitness interface module",
+                                       "Plant2.lean:2: import OSWitness.Linux.KillFacts is not an OSWitness interface module",
                                        "Card/C.lean:3: import IsaWitness is not a card interface module"])
 
 # 2b. C-card semantic (card vocabulary) on real IsaWitness modules of the pinned store
