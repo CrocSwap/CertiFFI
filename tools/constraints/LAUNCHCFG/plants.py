@@ -228,3 +228,15 @@ print(f"PLANT image-dax-refused FAIL {0 if ok else 1} "
 r = launch(B + ["--fake-statx-attr", "100000"], ["/bin/true"])   # another attr bit (verity)
 ok = r.returncode == 0
 print(f"PLANT other-statx-attr-ok PASS {0 if ok else 1} VERDICT {'PASS' if ok else 'FAIL'}")
+r = launch(B + ["--fake-statx-mask", "100000"], ["/bin/true"])   # the fs does not report DAX
+ok = r.returncode == 0
+miss = "does not report DAX" not in r.stderr
+print(f"PLANT fs-not-reporting-dax-refused FAIL {0 if ok else 1} "
+      f"VERDICT {'NONE (missing reason)' if miss and not ok else 'PASS' if ok else 'FAIL'}")
+# reviewer-2 LOW-1: a hooked run's record never matches the deploy's '^LAUNCHCFG PASS pid' wait
+r = launch(B + ["--fake-statx-attr", "0"], ["/bin/true"])
+import re as _re
+ok = r.returncode == 0 and not _re.search(r"^LAUNCHCFG PASS pid", r.stderr, _re.M) \
+    and "LAUNCHCFG PLANT-HOOK fake-statx-attr PASS pid" in r.stderr
+print(f"PLANT plant-hook-marked-not-deployable PASS {0 if ok else 1} "
+      f"VERDICT {'PASS' if ok else 'FAIL'}")
