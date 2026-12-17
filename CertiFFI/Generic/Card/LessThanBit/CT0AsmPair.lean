@@ -33,4 +33,19 @@ theorem spairM_restart {er : Event → Event} {S Se E D : SLab} {P : State → P
   obtain ⟨hv, ho, hl, e1, e2⟩ := hr
   exact ⟨hv, ho, hl, ⟨e1, hkeep s t hs.2.1 ht⟩, ⟨e2, hkeep s' t' hs.2.2 ht'⟩⟩
 
+/-- `spairM_restart` without an end fact: a decode pairing restarted at a stronger label `D` on
+which the action never errs, so its error label may be `D` itself. -/
+theorem spairM_restart0 {er : Event → Event} {S Se E D : SLab}
+    {ε : Type} {m : EStateM ε State Unit}
+    (h : SPairM er S Se E Eq m m) (hDS : D.Le S)
+    (hok : ∀ s, D.sinv s → ∃ t, m s = .ok () t) :
+    SPairM er D D E Eq m m := by
+  intro s s' hs
+  have hr := h s s' (hDS s s' hs)
+  obtain ⟨t, ht⟩ := hok s hs.2.1
+  obtain ⟨t', ht'⟩ := hok s' hs.2.2
+  unfold SPairAt at hr ⊢
+  rw [ht, ht'] at hr ⊢
+  exact hr
+
 end CertiFFI.Generic.Card.LessThanBit.CT0AsmPair
