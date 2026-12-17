@@ -23,7 +23,8 @@ open CertiFFI.Generic.Card.LessThanBit CertiFFI.Generic.Deploy
 open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Translate
 
 /-- **C5.** At a deployment resume state with the EL0 user context, the OS-maintained premises
-hold at the cycle start. -/
+hold at the cycle start. Non-vacuity OPEN (W4): witnessed at W4's post-seal write resume; until
+then not citable by any claims.tsv or premise row (reviewer-2). -/
 theorem osMaintained_of_resume {O : OSContract} (D : DeploymentConstraints O) {s : State}
     {k : O.K} {tid : O.Tid} (hR : O.resumeInv s k tid) (hQ : D.observers.Quiet s)
     (hC : ∃ c ∈ D.placement.cpus, D.chip.onCore c s) (hE : ModelEmulatorOff s)
@@ -33,7 +34,8 @@ theorem osMaintained_of_resume {O : OSContract} (D : DeploymentConstraints O) {s
     (D.maintains s k tid hR hQ hC hE) hbe hU hNS
 
 /-- **C5, `SysCfgR` form.** The OS-maintained fields of `SysCfgR` / `SysCfgM` at a resume state
-come from `osMaintained_of_resume`; the others are the remaining hypotheses. -/
+come from `osMaintained_of_resume`; the others are the remaining hypotheses. Non-vacuity OPEN
+(W4): witnessed at W4's post-seal write resume; until then not citable (reviewer-2). -/
 theorem sysCfg_of_resume {O : OSContract} (D : DeploymentConstraints O) {s : State}
     {k : O.K} {tid : O.Tid} (hR : O.resumeInv s k tid) (hQ : D.observers.Quiet s)
     (hC : ∃ c ∈ D.placement.cpus, D.chip.onCore c s) (hE : ModelEmulatorOff s)
