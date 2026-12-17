@@ -1541,6 +1541,46 @@ if scenario("constraint"):   # C-constraint (Doug D2306/D2307): the deployment-c
     cedit(d, "tools/constraints.tsv", lambda x: x.replace("\tD-NOPERF\tcited:D-NOPERF", "\tD-NOPERF\tcited:D-NOPTRACE"))
     expect_fail("constraint", d, "C-constraint", ["NOPERF: status cited:D-NOPTRACE must name its row column"])
 
+# boss D2426 (rule 4): tools/lock.tsv merge driver (tools/lockmerge.py). Two branches that relock disjoint locked
+# files merge cleanly and the merged lock equals a relock of the merged tree (G-lock OK); both rehashing the same
+# file is a conflict in lock.tsv (the lander relocks).
+if scenario("lockmerge"):
+    d = os.path.join(BASE, "lockmerge"); own_rmtree(d); os.makedirs(d)
+    lk = [l.split("\t") for l in open(os.path.join(ROOT, "tools", "lock.tsv"), encoding="utf-8").read().splitlines()[1:]]
+    for x in ["tools", "CertiFFI", ".gitattributes"] + sorted({r[1].split("/")[0] for r in lk if r[0] == "file"} - {"tools", "CertiFFI"}):
+        (shutil.copytree if os.path.isdir(os.path.join(ROOT, x)) else shutil.copy)(os.path.join(ROOT, x), os.path.join(d, x))
+    g = lambda *a: subprocess.run(["git", "-C", d, *a], capture_output=True, text=True,
+                                  env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x"))
+    g("init", "-q", "-b", "master")
+    g("config", "merge.phasec-lock.driver", f"{sys.executable} tools/lockmerge.py %O %A %B")
+    g("add", "-A"); g("commit", "-q", "-m", "base")
+    files = [r[1] for r in lk if r[0] == "file" and r[1].endswith(".tsv") and r[1] != "tools/lock.tsv"][:2]
+    relock = lambda: subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "relock.py"), "--root", d], check=True)
+    def side(br, f, line):
+        g("checkout", "-q", "-b", br, "master"); append(d, f, line); relock(); g("commit", "-q", "-am", br)
+    side("a", files[0], "# lockmerge plant a\n"); side("b", files[1], "# lockmerge plant b\n")
+    # control: without the driver configured, git's text merge of the same two relocks conflicts (adjacent rows)
+    g("checkout", "-q", "-b", "b0", "b"); g("config", "--unset", "merge.phasec-lock.driver")
+    r0 = g("merge", "--no-edit", "-q", "a"); g("merge", "--abort")
+    ok0 = r0.returncode != 0 and "Merge conflict in tools/lock.tsv" in r0.stdout + r0.stderr
+    print(f"{'PASS' if ok0 else 'MISS'} lockmerge: control: the text merge of the same relocks conflicts")
+    if not ok0: FAILS.append(f"lockmerge control: expected a text-merge conflict; rc {r0.returncode}: {r0.stdout}{r0.stderr}")
+    g("checkout", "-q", "b"); g("config", "merge.phasec-lock.driver", f"{sys.executable} tools/lockmerge.py %O %A %B")
+    r = g("merge", "--no-edit", "-q", "a")
+    merged = open(os.path.join(d, "tools", "lock.tsv"), encoding="utf-8").read()
+    relock(); manual = open(os.path.join(d, "tools", "lock.tsv"), encoding="utf-8").read()
+    rc, out = gates(d, "G-lock")
+    ok = r.returncode == 0 and sorted(merged.splitlines()) == sorted(manual.splitlines()) and rc == 0 and "G-lock: OK" in out
+    print(f"{'PASS' if ok else 'MISS'} lockmerge: disjoint relocks merge cleanly; lock = relock of the merged tree; G-lock OK")
+    if not ok: FAILS.append(f"lockmerge disjoint: merge rc {r.returncode} {r.stdout}{r.stderr}; same={merged == manual}; G-lock rc {rc}: {out}")
+    g("checkout", "-q", "-b", "c", "master"); append(d, files[0], "# lockmerge plant c\n"); relock(); g("commit", "-q", "-am", "c")
+    r = g("merge", "--no-edit", "-q", "a")
+    o = r.stdout + r.stderr
+    ok = r.returncode != 0 and "Merge conflict in tools/lock.tsv" in o and f"lockmerge: CONFLICT {files[0]}" in o
+    print(f"{'PASS' if ok else 'MISS'} lockmerge: both sides rehash one file -> lock.tsv conflict (relock needed)")
+    if not ok: FAILS.append(f"lockmerge same-file: expected a lock.tsv conflict; merge rc {r.returncode}: {o}")
+    g("merge", "--abort")
+
 own_rmtree(BASE)   # this process's scratch dir only
 for f in FAILS:
     print("FAILED " + f)
