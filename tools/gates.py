@@ -359,6 +359,9 @@ def semantic(root, mods):
     status = claim_status(root)
     body += "".join(f"\n#phasec_claim {thm} {shape} [{q(premises)}] [{q(heads)}] [{q(pl)}] \"{status[thm]}\"\n"
                     for thm, shape, pl in claims)
+    witness = claim_witness(root)   # Doug D2084: each named witness against its generated type
+    body += "".join(f"\n#phasec_witness {thm} {witness[thm]} \"{status[thm]}\"\n"
+                    for thm, _, _ in claims if witness[thm] != "-")
     try:   # statement theorems (burn-3 MED-1): listed, never inferred from a name
         stmts = [r[0] for r in read_tsv(os.path.join(root, "tools", "card-statements.tsv"), 2)]
         if any(not re.fullmatch(r"[A-Za-z_][\w.']*", s) for s in stmts):
@@ -417,6 +420,8 @@ def semantic(root, mods):
         for thm, _, _ in claims:
             if not any(f"SEM CLAIM DONE {thm} " in l for l in out):
                 err = f"C-claim check of {thm} did not complete"
+            elif witness[thm] != "-" and not any(f"SEM WITNESS DONE {thm} " in l for l in out):
+                err = f"C-claim witness check of {thm} did not complete"
     _SEM[key] = ([l.split("SEM ", 1)[1] for l in out if "SEM " in l and "DONE" not in l], err)
     return _SEM[key]
 
@@ -534,6 +539,12 @@ NAME_RE = re.compile(r"^[A-Za-z_][\w'.]*$")
 
 CLAIM_STATUS = ("PROVED", "OPEN", "PROVED:<stub>")   # Doug D2049 (claim stub lands first), D2052
 CLAIM_STATUS_RE = r"PROVED|OPEN|PROVED:[A-Za-z_][\w.']*"
+# Doug D2084 (enforcing): every claim row names its non-vacuity witness. The step requirement (the
+# witness runs at least one card-window step) is designed as a later switch and is OFF: when it is
+# turned on, #phasec_witness also requires the witness to be stated through a step-executing
+# witness predicate (to be fixed with the realistic witness); until then the check is the
+# joint-satisfiability type below.
+WITNESS_STEP = False
 PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise", "runtime-premise",
                  "firmware-premise")
 
@@ -543,7 +554,9 @@ def read_claims(root):
     (comma list: exactly the premises its hypotheses use: Trust, ExecSingleThread, Executes and
     premises.tsv ids; `-` for none), note, status (Doug D2049 claim-first): PROVED (the theorem
     column names a theorem) or OPEN (it names the claim stub: a Prop definition whose value is the
-    concrete statement; C-claim checks that statement as it checks a theorem's type).
+    concrete statement; C-claim checks that statement as it checks a theorem's type), witness
+    (Doug D2084): the theorem witnessing that the claim's hypotheses are jointly satisfiable, `-` for
+    none (a C-claim failure). Its expected type is generated from the claim (#phasec_witness).
     tools/premises.tsv: id, kind, constant, statement, owner, evidence, verdict.
       kind v1deploy-param: id is a v1Deploy PROPOSITION parameter name, constant OSWitness.Deploy.v1Deploy;
       kind model-premise:  a premise about the model (Doug), constant its Lean statement or `-`;
@@ -556,9 +569,11 @@ def read_claims(root):
     must state exactly the premise, not a larger predicate containing it.
     Both hash-locked by G-lock. Returns (claims as (theorem, statement, premise ids), v1Deploy
     parameter names, ["Constant=id", ...] for model/deployment premises)."""
-    claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), 6)
+    claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), 7)
     prem = read_tsv(os.path.join(root, "tools", "premises.tsv"), 7)
-    for thm, shape, _, pl, _, st in claims:
+    for thm, shape, _, pl, _, st, wit in claims:
+        if wit != "-" and not NAME_RE.match(wit):
+            raise ValueError(f"claims.tsv: {thm}: bad witness {wit!r}")
         if not re.fullmatch(CLAIM_STATUS_RE, st):
             raise ValueError(f"claims.tsv: {thm}: status {st!r} not in {CLAIM_STATUS}")
         if any(not re.fullmatch(r"[A-Za-z0-9_.-]+", x) for x in pl.split(",")):
@@ -582,7 +597,12 @@ def read_claims(root):
 
 def claim_status(root):
     """{theorem: status} from tools/claims.tsv (read_claims validates it)."""
-    return {c[0]: c[5] for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), 6)}
+    return {c[0]: c[5] for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), 7)}
+
+
+def claim_witness(root):
+    """{theorem: witness} from tools/claims.tsv (`-`: none)."""
+    return {c[0]: c[6] for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), 7)}
 
 
 def c_claim(root, mods):
@@ -604,15 +624,23 @@ def c_claim(root, mods):
     ExecSingleThread, Executes); no theorem proves it yet (T absent: flip the row instead); no CertiFFI
     constant cites it (not citable by cards or claims while OPEN). A row `PROVED:<stub>` names a
     theorem whose statement must be definitionally equal (isDefEq, its own heartbeat budget) to the
-    stub's value (the flip check), and the theorem's statement then gets every check above."""
+    stub's value (the flip check), and the theorem's statement then gets every check above.
+    Doug D2084 (enforcing): every row names a witness theorem (`-` is BAD) whose type is
+    definitionally equal (isDefEq, its own heartbeat budget; out of budget is BAD) to the type
+    generated from the claim's statement (the stub's value for OPEN): `∃ x₁ … xₖ, H₁ ∧ … ∧ Hₙ`, the
+    xᵢ its binders that are not propositions or that a later binder or the conclusion mentions (in order), the Hⱼ its
+    other proposition binders (in order), every constant as the statement fixes it (`True` for no
+    Hⱼ); the witness's axioms are propext, Classical.choice, Quot.sound only."""
     bad = sem_bad(root, mods, "C-claim")
     try:
-        rows = read_tsv(os.path.join(root, "tools", "claims.tsv"), 6)
+        rows = read_tsv(os.path.join(root, "tools", "claims.tsv"), 7)
         pids = {r[0] for r in read_tsv(os.path.join(root, "tools", "premises.tsv"), 7)}
     except Exception:
         rows, pids = [], set()
     named = {"Trust", "ExecSingleThread", "Executes"} | pids
-    for thm, _, _, pl, _, st in rows:
+    bad += [f"{r[0]}: no non-vacuity witness (Doug D2084: name the witness theorem in the claims.tsv witness column)"
+            for r in rows if r[6] == "-"]
+    for thm, _, _, pl, _, st, _ in rows:
         if st == "OPEN":
             bad += [f"{thm}: OPEN row names premise {p}, which has no tools/premises.tsv row"
                     for p in pl.split(",") if p != "-" and p not in named]

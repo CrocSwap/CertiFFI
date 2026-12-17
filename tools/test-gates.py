@@ -314,8 +314,8 @@ if scenario("carddefs"):
           "@[expose] public section\n"
           "theorem smuggleDefs (s t : IsaWitness.Std.State) (h : IsaWitness.Std.Cycle.TakenMem s t) : "
           "CardShape := trivial\nend\n")
-    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\n"
-          "smuggleDefs\tCardShape\tS\t-\tplant: defs-module Prop def as a hypothesis\tPROVED\n")
+    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\twitness\n"
+          "smuggleDefs\tCardShape\tS\t-\tplant: defs-module Prop def as a hypothesis\tPROVED\t-\n")
     if build(d):
         expect_fail("carddefs", d, "C-card", [
             "citesDefsThm (CertiFFI.Generic.Card.Defs.DefsUse): cites IsaWitness theorem IsaWitness.Forms.Impl.Forms.LogicalShift.frames",
@@ -344,8 +344,8 @@ if scenario("nocite"):
           "@[expose] public section\n"
           "theorem citesHeld : HeldShape := card_v1\n"
           "theorem usesHeldDef : heldVal = 3 := rfl\nend\n")
-    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\n"
-          "card_v1\tHeldShape\tS\t-\tplant: claim declared in a no-cite module\tPROVED\n")
+    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\twitness\n"
+          "card_v1\tHeldShape\tS\t-\tplant: claim declared in a no-cite module\tPROVED\t-\n")
     if build(d):
         expect_fail("nocite", d, "C-card", [
             "citesHeld: cites theorem card_v1 of no-cite (defs) module CertiFFI.Generic.Card.Proofs.Held"])
@@ -464,6 +464,7 @@ end
 """)
     H = "(path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop)"
     V = "(v1Deploy path chip agree rfl E)"
+    X = "(∃ (path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop)"   # D2084 witnesses
     write(d, "CertiFFI/Programs/S/Program/Proofs/Claims.lean",
           "module\npublic import CertiFFI.Generic.Card.Defs.Fake\npublic section\nopen OSWitness.Deploy\n"
           f"theorem good {H} (h1 : ExecSingleThread {V}) (h2 : Trust {V}) (x : Nat) (hx : {V}.Executes x) : Shape {V} := trivial\n"
@@ -504,27 +505,46 @@ end
           "theorem stmtExists (k : Nat) : ∃ m, m = k + 1 := ⟨k + 1, rfl⟩\n"
           "theorem otherExists (k : Nat) : ∃ m, m ≤ k := ⟨k, Nat.le_refl k⟩\n"
           "theorem otherEq (k : Nat) : k * 1 = k := Nat.mul_one k\n"
-          "theorem otherLe (k : Nat) : k ≤ k := Nat.le_refl k\nend\n")
+          "theorem otherLe (k : Nat) : k ≤ k := Nat.le_refl k\n"
+          # Doug D2084: witnesses (agree, a proof binder later binders mention, is existential)
+          f"theorem wGood : {X} (x : Nat), ExecSingleThread (v1Deploy path chip agree rfl E) ∧ Trust (v1Deploy path chip agree rfl E) ∧ (v1Deploy path chip agree rfl E).Executes x) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, 0, trivial, trivial, trivial⟩\n"
+          f"theorem wModel : {X}, ModelOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, trivial⟩\n"
+          f"theorem wRt : {X}, RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, trivial⟩\n"
+          f"theorem wRtExtra : {X}, RtOk ∧ RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, trivial, trivial⟩\n"
+          "axiom witAxiom : False\n"
+          f"theorem wRtSorry : {X}, RtOk) := witAxiom.elim\n"
+          f"theorem wRtUnfold : {X}, True) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, trivial⟩\n"
+          f"theorem witWrong {H} (m : RtOk) : Shape {V} := trivial\n"
+          f"theorem witExtra {H} (m : RtOk) : Shape {V} := trivial\n"
+          f"theorem witAx {H} (m : RtOk) : Shape {V} := trivial\n"
+          f"theorem witDefW {H} (m : RtOk) : Shape {V} := trivial\n"
+          f"theorem witUnfold {H} (m : RtOk) : Shape {V} := trivial\nend\n")
     names = ["extraHyp", "noRow", "wrongShape", "smuggle", "inst", "opaq", "modelBad"]
-    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\n"
-          + "good\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tPROVED\n"
-          + "modelOk\tShape\tS\tchip,agree,M-TEST\ttest\tPROVED\n"
-          + "".join(f"{n}\tShape\tS\tchip,agree\ttest\tPROVED\n" for n in names)
-          + "propArg\tPShape\tS\tchip,agree\ttest\tPROVED\n"
-          + "premMissing\tShape\tS\tchip,agree,ExecSingleThread\ttest\tPROVED\n"
-          + "premExtra\tShape\tS\tchip,agree,M-TEST\ttest\tPROVED\n"
-          + "rtOk\tShape\tS\tchip,agree,R-RT\ttest\tPROVED\n"
+    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\twitness\n"
+          + "good\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tPROVED\twGood\n"
+          + "modelOk\tShape\tS\tchip,agree,M-TEST\ttest\tPROVED\twModel\n"
+          + "".join(f"{n}\tShape\tS\tchip,agree\ttest\tPROVED\t-\n" for n in names)
+          + "propArg\tPShape\tS\tchip,agree\ttest\tPROVED\t-\n"
+          + "premMissing\tShape\tS\tchip,agree,ExecSingleThread\ttest\tPROVED\t-\n"
+          + "premExtra\tShape\tS\tchip,agree,M-TEST\ttest\tPROVED\t-\n"
+          + "rtOk\tShape\tS\tchip,agree,R-RT\ttest\tPROVED\twRt\n"
           # Doug D2049 OPEN claim stubs
-          + "stubOk\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tOPEN\n"
-          + "stubBad\tShape\tS\tchip,agree\ttest\tOPEN\n"
-          + "stubThm\tShape\tS\tchip,agree\ttest\tOPEN\n"
-          + "stubOkProof\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tPROVED\n"
-          + "stubFlipOk\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tPROVED:stubDone\n"
-          + "stubFlipBad\tShape\tS\tchip,agree\ttest\tPROVED:stubDone\n"
-          + "stubDrift\tShape\tS\tchip,agree\ttest\tPROVED\n"
-          + "stubType\tShape\tS\tchip,agree\ttest\tOPEN\n"
-          + "stubNoRow\tShape\tS\tchip,agree,M-NONE\ttest\tOPEN\n"
-          + "stubProved\tShape\tS\tchip,agree\ttest\tOPEN\n")
+          + "stubOk\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tOPEN\twGood\n"
+          + "stubBad\tShape\tS\tchip,agree\ttest\tOPEN\t-\n"
+          + "stubThm\tShape\tS\tchip,agree\ttest\tOPEN\t-\n"
+          + "stubOkProof\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tPROVED\twGood\n"
+          + "stubFlipOk\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tPROVED:stubDone\twGood\n"
+          + "stubFlipBad\tShape\tS\tchip,agree\ttest\tPROVED:stubDone\t-\n"
+          + "stubDrift\tShape\tS\tchip,agree\ttest\tPROVED\t-\n"
+          + "stubType\tShape\tS\tchip,agree\ttest\tOPEN\t-\n"
+          + "stubNoRow\tShape\tS\tchip,agree,M-NONE\ttest\tOPEN\t-\n"
+          + "stubProved\tShape\tS\tchip,agree\ttest\tOPEN\t-\n"
+          # Doug D2084 witness column
+          + "witWrong\tShape\tS\tchip,agree,R-RT\ttest\tPROVED\twGood\n"
+          + "witExtra\tShape\tS\tchip,agree,R-RT\ttest\tPROVED\twRtExtra\n"
+          + "witAx\tShape\tS\tchip,agree,R-RT\ttest\tPROVED\twRtSorry\n"
+          + "witDefW\tShape\tS\tchip,agree,R-RT\ttest\tPROVED\tInv0\n"
+          + "witUnfold\tShape\tS\tchip,agree,R-RT\ttest\tPROVED\twRtUnfold\n")
     write(d, "tools/card-statements.tsv", "theorem\tnote\ncard_v1Z\ttest\ncard_v1Q\ttest\nghostStmt\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
@@ -559,12 +579,19 @@ end
                                             "stubNoRow: OPEN row names premise M-NONE",
                                             "stubProved: OPEN, but stubUnreg proves it",
                                             "stubUnreg: concludes statement stubProved but is not registered",
-                                            "citesStub: cites the OPEN claim stub stubOk"])
+                                            "citesStub: cites the OPEN claim stub stubOk",
+                                            "extraHyp: no non-vacuity witness",
+                                            "witWrong: witness wGood does not state the generated type",
+                                            "witExtra: witness wRtExtra does not state the generated type",
+                                            "witAx: witness wRtSorry uses axiom witAxiom",
+                                            "witDefW: witness Inv0 is not a theorem"])
         rc, out = gates(d, "C-claim")
         if "INFO OPEN claim stubOk" not in out:
             FAILS.append(f"claim/C-claim: the OPEN row stubOk is not listed (INFO):\n{out}")
         if "  stubOk:" in out or "  stubOkProof:" in out or "  stubFlipOk:" in out:
             FAILS.append(f"claim/C-claim: the good OPEN stub or its registered proof was refused:\n{out}")
+        if "  witUnfold:" in out:   # D2084: definitional equality, not syntax (RtOk := True)
+            FAILS.append(f"claim/C-claim: a witness equal to the generated type up to unfolding was refused:\n{out}")
         if "BAD good" in out or "  good:" in out or "  modelOk:" in out or "  rtOk:" in out:
             FAILS.append(f"claim/C-claim: the good claim (or the runtime-premise claim rtOk) was refused:\n{out}")
         for ln in out.splitlines():   # burn-3 MED-2: show which cover checks ran out of budget

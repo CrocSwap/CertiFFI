@@ -157,6 +157,76 @@ def phasecParamNames : MetaM (Array Name) := do
   let some ci := (← getEnv).find? `OSWitness.Deploy.v1Deploy | return #[]
   forallTelescopeReducing ci.type fun xs _ => xs.mapM fun x => return (← x.fvarId!.getDecl).userName
 
+/-- Doug D2084 (enforcing): the non-vacuity witness of a claim. The expected type is GENERATED
+from the claim's statement (the stub's value for OPEN; through the stub for `theorem t : Stub`):
+`∃ x₁ … xₖ, H₁ ∧ … ∧ Hₙ`: the xᵢ are the binders that are not propositions or that a later binder's
+type or the conclusion mentions (free variables, and proof parameters such as a v1Deploy `agree`, kept
+in order), the Hⱼ
+the other proposition binders (hypotheses, in order); every constant as the statement fixes it; `True`
+when there is no Hⱼ. The conclusion is not part of it. The witness `w` must be a theorem whose type is
+definitionally equal to it (isDefEq at default transparency, on the main elaboration thread, with its
+own heartbeat budget: out of budget is BAD, undetermined), and its axioms are std3 only. -/
+syntax (name := phasecWitness) "#phasec_witness " ident ident str : command
+
+/-- The generated witness type of a claim statement (D2084). -/
+def phasecWitnessType (target : Expr) : MetaM Expr :=
+  forallTelescope target fun xs concl => do
+    let mut hyps : Array Expr := #[]
+    let mut vars : Array Expr := #[]
+    for i in [0:xs.size] do
+      let x := xs[i]!
+      let mut later := concl.containsFVar x.fvarId!
+      for y in xs[i+1:] do
+        if (← inferType y).containsFVar x.fvarId! then later := true
+      if (← isProp (← inferType x)) && !later then hyps := hyps.push x else vars := vars.push x
+    let hts ← hyps.mapM inferType
+    let body : Expr :=
+      if hts.isEmpty then mkConst ``True else hts.pop.foldr mkAnd hts.back!
+    let mut e := body
+    for v in vars.reverse do
+      e ← mkAppM ``Exists #[← mkLambdaFVars #[v] e]
+    return e
+
+@[command_elab phasecWitness] def phasecWitnessElab : CommandElab := fun stx => liftTermElabM do
+  let env ← getEnv
+  let t := stx[1].getId
+  let w := stx[2].getId
+  let status := stx[3].isStrLit?.getD ""
+  let tag := m!"SEM C-claim BAD {t}"
+  let done := m!"SEM WITNESS DONE {t} {w}"
+  let some ci := env.find? t | logInfo m!"{tag}: not found"; logInfo done; return
+  let target? : Option Expr :=
+    match ci with
+    | .defnInfo di => if status == "OPEN" && di.type.isProp then some di.value else none
+    | .thmInfo ti =>
+      match ti.type with
+      | .const c us =>
+        match env.find? c with
+        | some (.defnInfo di) =>
+          some (if di.type.isProp then di.value.instantiateLevelParams di.levelParams us else ti.type)
+        | _ => some ti.type
+      | _ => some ti.type
+    | _ => none
+  let some target := target? | logInfo m!"{tag}: witness: the claim is not a theorem or OPEN stub"; logInfo done; return
+  let some (.thmInfo wi) := env.find? w | logInfo m!"{tag}: witness {w} is not a theorem"; logInfo done; return
+  unless wi.levelParams.length == ci.levelParams.length do
+    logInfo m!"{tag}: witness {w} has {wi.levelParams.length} universe parameters, the claim {ci.levelParams.length}"
+    logInfo done; return
+  let wty := wi.type.instantiateLevelParams wi.levelParams (ci.levelParams.map mkLevelParam)
+  let exp ← phasecWitnessType target
+  let r : Option Bool ← withCurrHeartbeats <| withTheReader Core.Context
+      (fun ctx => { ctx with maxHeartbeats := 50000 * 1000 }) <|
+    tryCatchRuntimeEx (withTransparency .default (isDefEq wty exp) >>= pure ∘ some) (fun _ => pure none)
+  match r with
+  | none => logInfo m!"{tag}: witness {w}: the check against the generated type ran out of its heartbeat budget (undetermined)"
+  | some false => logInfo m!"{tag}: witness {w} does not state the generated type {(← ppExpr exp).pretty 100000}"
+  | some true => pure ()
+  let ax ← collectAxioms w
+  for a in ax do
+    unless [``propext, ``Classical.choice, ``Quot.sound].contains a do
+      logInfo m!"{tag}: witness {w} uses axiom {a}"
+  logInfo done
+
 /-- Every `(fvar, index)` such that the fvar is argument `index` of an application of v1Deploy. -/
 partial def phasecV1Args (e : Expr) : Array (FVarId × Nat) :=
   let here : Array (FVarId × Nat) :=
