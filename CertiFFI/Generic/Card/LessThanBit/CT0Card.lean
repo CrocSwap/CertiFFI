@@ -4,7 +4,7 @@ public import CertiFFI.Generic.Card.LessThanBit.CT0Oblig
 public import CertiFFI.Generic.Card.LessThanBit.Words
 
 /-!
-# `LessThanBit.CT0Card`: CT0 for pairs of card runs (rev 6.4)
+# `LessThanBit.CT0Card`: CT0 for pairs of card runs (rev 6.5)
 
 `CT0LessThanBit` (rev 5) starts from any pair in `LtbScope 0`. The proof route through the l6
 card's per-word facts (irqwitness's `step_core'`) needs the card's own invariant `Inv k ∧ XView`
@@ -164,15 +164,16 @@ earlier word writes) and, at the start, the PC and `SEE = -1`. `I := LtbCoreM �
 `retWord_hdec`, `ldp_decodeExecute_spairY`). The boundary label `ltbM k` is linked by `hsee`
 (`O3C`) and the end label is upgraded to `ltbM (k + 1)` by the single-run step (`O13a`). -/
 
-/-- The frame-stable static scope (`LtbScope` without the PC and the entry-only `x0`/`x1`, and
-with `WalkBaseM`). -/
+/-- The frame-stable static scope: `LtbScope` without the PC, the entry-only `x0`/`x1` and
+`FetchReady` (which reads the fetch's access draw, so it does not survive `choiceOcc` changes; it is
+a start-only fact, `ltbS0`), with `WalkBaseM`, plus `EmulatorTerminationOff` (for `StepReady`). -/
 def LtbCoreM (s : State) : Prop :=
   CodeImage base s ∧ WalkBaseM r0 s ∧ LimbPAs pa sec s ∧ LimbPAs pb sec s ∧
   Debug.Off s ∧ Debug.UserCtx s ∧ featureAt s.regs .FEAT_NMI = false ∧
   IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend s.regs ∧
   featureAt s.regs .FEAT_TME = false ∧ BttNotReset s.regs ∧ EdesrZero s.regs ∧
-  FetchReady (fun p => ¬ sec p) s ∧ IsaWitness.Forms.TwoRun.ProfInv s.regs ∧
-  featureAt s.regs .FEAT_PMUv3_ICNTR = false
+  IsaWitness.Forms.TwoRun.ProfInv s.regs ∧ featureAt s.regs .FEAT_PMUv3_ICNTR = false ∧
+  IsaWitness.Std.EmulatorTerminationOff s.regs
 
 /-- Word `k`'s step start label (also its error label). -/
 noncomputable def ltbS (k : Nat) : SLab where
@@ -180,6 +181,12 @@ noncomputable def ltbS (k : Nat) : SLab where
   sinv := fun s => (LtbCoreM base pa pb sec r0 s ∧
       (k < 33 → s.regs.gpr[0] = pa ∧ s.regs.gpr[1] = pb)) ∧
     (s.regs._PC = base + BitVec.ofNat 64 (4 * k) ∧ Register.SEE.get s.regs = -1)
+
+/-- Word `k`'s cycle start label: `ltbS k` and the fetch precondition `FetchReady (¬ sec)`, which
+is needed only before the fetch. -/
+noncomputable def ltbS0 (k : Nat) : SLab where
+  lab := (ltbS base pa pb sec r0 k).lab
+  sinv := fun s => (ltbS base pa pb sec r0 k).sinv s ∧ FetchReady (fun p => ¬ sec p) s
 
 /-- Word `k`'s step end label. -/
 noncomputable def ltbES (k : Nat) : SLab where
@@ -197,6 +204,6 @@ def O9bWord (real : Type) [SailReal real] (k : Nat) : Prop :=
 step starts. -/
 def O3CStmt : Prop :=
   ∀ k, k < 35 → ∀ s s' : State, SLow (ltbM I hI (real := real) base pa pb sec r0 k) s s' →
-    SLow (ltbS base pa pb sec r0 k) (seeReset s) (seeReset s')
+    SLow (ltbS0 base pa pb sec r0 k) (seeReset s) (seeReset s')
 
 end CertiFFI.Generic.Card.LessThanBit
