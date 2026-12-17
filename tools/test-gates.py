@@ -459,6 +459,8 @@ theorem card_v1Z (n : Nat) : CardStmt n := Nat.le_succ n
 theorem card_v1Q (n : Nat) : ∃ m, m = n + 1 := ⟨n + 1, rfl⟩
 theorem card_v1Plant (n : Nat) : n = n := rfl
 opaque hidden : Nat
+-- review-ct D2151 witWinUndet: a guard nobody can decide
+opaque Opq : Nat → Prop
 def usesHidden : Nat := hidden
 -- D2099 stand-in for the exemptable window guard (the real module imports OSWitness, dropped above),
 -- parameterised like the real one (review-ct 05:01Z): the window [i0, i0 + n) is empty iff n = 0
@@ -528,20 +530,26 @@ end
           f"theorem witRoot {H} (h : ∀ x, E x → RtOk) : Shape {V} := trivial\n"
           f"theorem witStale {H} (h : ∀ x, E x → RtOk) : Shape {V} := trivial\n"
           f"theorem witNeg {H} (h : ∀ x, E x → ¬ x = 1) : Shape {V} := trivial\n"
-          f"theorem witFalse {H} (h : ∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 x y → RtOk) : Shape {V} := trivial\n"
-          f"theorem witFalseNo {H} (h : ∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 x y → RtOk) : Shape {V} := trivial\n"
-          # Doug D2151 (review-ct plants P1/P2/P4/P6): a non-ruled exemption is unsatisfiable at the witness
-          f"theorem witWinSat {H} (h : ∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 x y → RtOk) : Shape {V} := trivial\n"
-          f"theorem witWinMixed {H} (h : ∀ x, (x = 0 ∨ x = 1) → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 x y → RtOk) : Shape {V} := trivial\n"
-          f"theorem witWinCo {H} (h : ∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 1 y → y = 5 → RtOk) : Shape {V} := trivial\n"
+          # Doug D2151 (review-ct 05:05Z table): a non-ruled exemption is unsatisfiable at the witness; the parent
+          # guards are literals, not E (the witness chooses E)
+          f"theorem witWinEmpty {H} (h : ∀ n : Nat, n = 0 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) : Shape {V} := trivial\n"
+          f"theorem witWinNo {H} (h : ∀ n : Nat, n = 1 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) : Shape {V} := trivial\n"
+          f"theorem witWinSat {H} (h : ∀ n : Nat, n = 1 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) : Shape {V} := trivial\n"
+          f"theorem witWinRuled {H} (h : ∀ n : Nat, n = 1 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) : Shape {V} := trivial\n"
+          f"theorem witWinMixed {H} (h : ∀ n : Nat, (n = 0 ∨ n = 1) → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) : Shape {V} := trivial\n"
+          f"theorem witWinCoGuard {H} (h : ∀ n : Nat, n = 1 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → i = 5 → RtOk) : Shape {V} := trivial\n"
+          f"theorem witWinUndet {H} (h : ∀ n : Nat, n = 1 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → Opq i → RtOk) : Shape {V} := trivial\n"
+          f"theorem witWinDegenerate {H} (k : Nat) (hk : k ≤ 1) (h : ∀ m : Nat, m = m → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk) : Shape {V} := trivial\n"
           f"theorem witOr {H} (h : ∀ x, E x → (RtOk ∨ ∀ y : Nat, y = y → RtOk)) : Shape {V} := trivial\n"
           f"theorem wVac : {X}, ∀ x, E x → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => False, fun _ h => h.elim⟩\n"
           f"theorem wExer : {X}, (∀ x, E x → RtOk) ∧ ∃ x, ∃ (_ : E x), RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ => trivial, 0, trivial, trivial⟩\n"
           f"theorem wNeg : {X}, ∀ x, E x → ¬ x = 1) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => False, fun _ h => h.elim⟩\n"
-          f"theorem wFalseEx : {X}, (∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 x y → RtOk) ∧ (∃ x, ∃ (_ : E x), ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 x y → RtOk) ∧ ¬ (∃ x, ∃ (_ : E x), ∃ y : Nat, ∃ (_ : CertiFFI.Generic.Card.LessThanBit.InWindow 0 x y), True)) := ⟨0, ⟨0, rfl⟩, rfl, fun x => x = 0, fun _ _ _ _ => trivial, ⟨0, rfl, fun _ _ => trivial⟩, fun ⟨x, hx, y, hy, _⟩ => by subst hx; simp [CertiFFI.Generic.Card.LessThanBit.InWindow] at hy⟩\n"
-          f"theorem wWinOld : {X}, (∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 x y → RtOk) ∧ (∃ x, ∃ (_ : E x), ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 x y → RtOk)) := ⟨0, ⟨0, rfl⟩, rfl, fun x => x = 1, fun _ _ _ _ => trivial, 1, rfl, fun _ _ => trivial⟩\n"
-          f"theorem wWinMixed : {X}, (∀ x, (x = 0 ∨ x = 1) → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 x y → RtOk) ∧ (∃ x, ∃ (_ : x = 0 ∨ x = 1), ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 x y → RtOk) ∧ ¬ (∃ y : Nat, ∃ (_ : CertiFFI.Generic.Card.LessThanBit.InWindow 0 0 y), True)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, ⟨0, Or.inl rfl, fun _ _ => trivial⟩, fun ⟨y, hy, _⟩ => by simp [CertiFFI.Generic.Card.LessThanBit.InWindow] at hy⟩\n"
-          f"theorem wWinCo : {X}, (∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 1 y → y = 5 → RtOk) ∧ (∃ x, ∃ (_ : E x), ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 1 y → y = 5 → RtOk) ∧ ¬ (∃ x, ∃ (_ : E x), ∃ y : Nat, ∃ (_ : CertiFFI.Generic.Card.LessThanBit.InWindow 0 1 y), ∃ (_ : y = 5), True)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ _ => trivial, ⟨0, trivial, fun _ _ _ => trivial⟩, fun ⟨_, _, y, hy, h5, _⟩ => by subst h5; simp [CertiFFI.Generic.Card.LessThanBit.InWindow] at hy⟩\n"
+          f"theorem wWinEmpty : {X}, (∀ n : Nat, n = 0 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) ∧ (∃ n : Nat, ∃ (_ : n = 0), ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) ∧ ¬ (∃ n : Nat, ∃ (_ : n = 0), ∃ i : Nat, ∃ (_ : CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i), True)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, ⟨0, rfl, fun _ _ => trivial⟩, fun ⟨n, hn, i, hi, _⟩ => by subst hn; simp [CertiFFI.Generic.Card.LessThanBit.InWindow] at hi⟩\n"
+          f"theorem wWinOld : {X}, (∀ n : Nat, n = 1 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) ∧ (∃ n : Nat, ∃ (_ : n = 1), ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 1, rfl, fun _ _ => trivial⟩\n"
+          f"theorem wWinMixed : {X}, (∀ n : Nat, (n = 0 ∨ n = 1) → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) ∧ (∃ n : Nat, ∃ (_ : (n = 0 ∨ n = 1)), ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → RtOk) ∧ ¬ (∃ i : Nat, ∃ (_ : CertiFFI.Generic.Card.LessThanBit.InWindow 0 0 i), True)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, ⟨0, Or.inl rfl, fun _ _ => trivial⟩, fun ⟨i, hi, _⟩ => by simp [CertiFFI.Generic.Card.LessThanBit.InWindow] at hi⟩\n"
+          f"theorem wWinCoGuard : {X}, (∀ n : Nat, n = 1 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → i = 5 → RtOk) ∧ (∃ n : Nat, ∃ (_ : n = 1), ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → i = 5 → RtOk) ∧ ¬ (∃ n : Nat, ∃ (_ : n = 1), ∃ i : Nat, ∃ (_ : CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i), ∃ (_ : i = 5), True)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ _ => trivial, ⟨1, rfl, fun _ _ _ => trivial⟩, fun ⟨n, hn, i, hi, h5, _⟩ => by subst hn; subst h5; simp [CertiFFI.Generic.Card.LessThanBit.InWindow] at hi⟩\n"
+          f"theorem wWinUndetOld : {X}, (∀ n : Nat, n = 1 → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → Opq i → RtOk) ∧ (∃ n : Nat, ∃ (_ : n = 1), ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 n i → Opq i → RtOk)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ _ => trivial, 1, rfl, fun _ _ _ => trivial⟩\n"
+          f"theorem wWinDegenerate : {X} (k : Nat), (k ≤ 1 ∧ ∀ m : Nat, m = m → ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk) ∧ (∃ m : Nat, ∃ (_ : m = m), ∀ i : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i → RtOk) ∧ ¬ (∃ m : Nat, ∃ (_ : m = m), ∃ i : Nat, ∃ (_ : CertiFFI.Generic.Card.LessThanBit.InWindow 0 k i), True)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, 0, ⟨Nat.zero_le _, fun _ _ _ _ => trivial⟩, ⟨0, rfl, fun _ _ => trivial⟩, fun ⟨_, _, i, hi, _⟩ => by simp [CertiFFI.Generic.Card.LessThanBit.InWindow] at hi⟩\n"
           f"theorem witExemptBad {H} (h : ∀ x, E x → ∀ y : Nat, y < 0 → RtOk) : Shape {V} := trivial\n"
           f"theorem witRuled {H} (h : ∀ x, E x → ∀ y : Nat, y = y → RtOk) : Shape {V} := trivial\n"
           f"theorem witRuledRoot {H} (h : ∀ x, E x → RtOk) : Shape {V} := trivial\n"
@@ -590,11 +598,14 @@ end
           + "witRoot\tShape\tS\tchip,agree\ttest\tPROVED\twVac\th\n"
           + "witStale\tShape\tS\tchip,agree\ttest\tPROVED\twExer\tnope\n"
           + "witNeg\tShape\tS\tchip,agree\ttest\tPROVED\twNeg\t-\n"
-          + "witFalse\tShape\tS\tchip,agree\ttest\tPROVED\twFalseEx\th→\n"
-          + "witFalseNo\tShape\tS\tchip,agree\ttest\tPROVED\twFalseEx\t-\n"
+          + "witWinEmpty\tShape\tS\tchip,agree\ttest\tPROVED\twWinEmpty\th→\n"
+          + "witWinNo\tShape\tS\tchip,agree\ttest\tPROVED\twWinOld\t-\n"
           + "witWinSat\tShape\tS\tchip,agree\ttest\tPROVED\twWinOld\th→\n"
+          + "witWinRuled\tShape\tS\tchip,agree\ttest\tPROVED\twWinOld\th→\n"
           + "witWinMixed\tShape\tS\tchip,agree\ttest\tPROVED\twWinMixed\th→\n"
-          + "witWinCo\tShape\tS\tchip,agree\ttest\tPROVED\twWinCo\th→\n"
+          + "witWinCoGuard\tShape\tS\tchip,agree\ttest\tPROVED\twWinCoGuard\th→\n"
+          + "witWinUndet\tShape\tS\tchip,agree\ttest\tPROVED\twWinUndetOld\th→\n"
+          + "witWinDegenerate\tShape\tS\tchip,agree\ttest\tPROVED\twWinDegenerate\th→\n"
           + "witOr\tShape\tS\tchip,agree\ttest\tPROVED\twOr\t-\n"
           + "witExemptBad\tShape\tS\tchip,agree\ttest\tPROVED\twExer\th→\n"
           + "witRuled\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th→\n"
@@ -612,7 +623,7 @@ end
     assert gsrc.count("# end WITNESS_EXEMPT_IDS") == 1
     with open(gp, "w", encoding="utf-8") as f:
         f.write(gsrc.replace("# end WITNESS_EXEMPT_IDS",
-                             'WITNESS_EXEMPT_IDS.update({"witRuled": (("h→", "D-TEST", "witness B"),), "witRuledRoot": (("h", "D-TEST", "witness B"),), "witGhost": (("h→", "D-TEST", "witness B"),), "witRuledNotUnex": (("h→", "D-TEST", "witness B"),)})\n# end WITNESS_EXEMPT_IDS'))
+                             'WITNESS_EXEMPT_IDS.update({"witRuled": (("h→", "D-TEST", "witness B"),), "witRuledRoot": (("h", "D-TEST", "witness B"),), "witGhost": (("h→", "D-TEST", "witness B"),), "witRuledNotUnex": (("h→", "D-TEST", "witness B"),), "witWinRuled": (("h→", "D-TEST", "witness B"),)})\n# end WITNESS_EXEMPT_IDS'))
     write(d, "tools/card-statements.tsv", "theorem\tnote\ncard_v1Z\ttest\ncard_v1Q\ttest\nghostStmt\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
@@ -666,11 +677,13 @@ end
                                             "witUnsatSub: unexercised clause h→.2 has no exemptable guard",
                                             "witUnsatSubW: witness wUnsatW does not state the generated type",
                                             "INFO witRuled: witness wRuled: 1 guarded clauses exercised; unexercised: [h→] (with descendants: [h→]); by ruling: [h→ (D-TEST, until witness B)]",
-                                            "witFalseNo: witness wFalseEx does not state the generated type",
+                                            "witWinNo: witness wWinOld does not state the generated type",
                                             "witWinSat: witness wWinOld does not state the generated type",
                                             "witWinMixed: witness wWinMixed does not state the generated type",
-                                            "INFO witFalse: witness wFalseEx: 1 guarded clauses exercised; unexercised: [h→] (with descendants: [h→]); by ruling: []; unsatisfiable at the witness (D2151, ¬ guard form proved): [h→]",
-                                            "INFO witFalse: witness wFalseEx: 1 guarded clauses exercised; unexercised: [h→] (with descendants: [h→]); by ruling: []",
+                                            "witWinUndet: witness wWinUndetOld does not state the generated type",
+                                            "INFO WARN by-ruling witness exemption (debt): witWinRuled: h→ (D-TEST; until witness B)",
+                                            "INFO witWinEmpty: witness wWinEmpty: 1 guarded clauses exercised; unexercised: [h→] (with descendants: [h→]); by ruling: []; unsatisfiable at the witness (D2151, ¬ guard form proved): [h→]",
+                                            "INFO witWinDegenerate: witness wWinDegenerate: 1 guarded clauses exercised; unexercised: [h→] (with descendants: [h→]); by ruling: []; unsatisfiable at the witness (D2151, ¬ guard form proved): [h→]",
                                             "INFO witOr: witness wOr: 1 guarded clauses exercised; unexercised: [] (with descendants: []); by ruling: []; unsatisfiable at the witness (D2151, ¬ guard form proved): []; not walked (∨/↔, C1 constraint, def not unfolded, depth; nothing below): [h→]"])
         rc, out = gates(d, "C-claim")
         if "INFO OPEN claim stubOk" not in out:
@@ -679,7 +692,7 @@ end
             FAILS.append(f"claim/C-claim: the good OPEN stub or its registered proof was refused:\n{out}")
         if not any(l.strip().startswith("INFO witNegNeg:") and "h (C1 constraint)" in l for l in out.splitlines()):
             FAILS.append(f"claim/C-claim: the C1 constraint of witNegNeg is not listed in its label (review-ct MED-1):\n{out}")
-        for ok_name in ("witExer", "witNeg", "witFalse", "witOr", "witRuled", "witNegNeg", "witWinCo"):   # D2084 v2: exercised / C1 / exempted / C2
+        for ok_name in ("witExer", "witNeg", "witOr", "witRuled", "witNegNeg", "witWinEmpty", "witWinRuled", "witWinCoGuard", "witWinDegenerate"):   # D2084 v2: exercised / C1 / exempted / C2
             # its witness lines only: the plants carry an unlisted hypothesis h on purpose (premise check)
             if any(l.startswith(f"  {ok_name}:") and "INFO" not in l and "is not a named premise" not in l
                    for l in out.splitlines()):
