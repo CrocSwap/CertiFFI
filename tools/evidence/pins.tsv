@@ -16,6 +16,11 @@ docs/runtime-premises.md	0x2ca34c	07fea54d	sym lean_internal_panic+0x20	premise 
 docs/runtime-premises.md	0x2ca358	07fea54d	sym lean_internal_panic+0x2c	premise prose cites p2 addresses
 docs/runtime-premises.md	0x310cc8	07fea54d	sym lean_alloc_small_object_core+0x0	premise prose cites p2 addresses
 docs/runtime-premises.md	0x46cae8	07fea54d	sym lp_secp256k1_Secp256k1_Words_scalarModulus+0x0	premise prose cites p2 addresses
+tools/card-gen/factsloc.py	0x2000000	07fea54d	-	imm26 sign bit
+tools/card-gen/factsloc.py	0x3ffffff	07fea54d	-	imm26 mask (B/BL decode)
+tools/card-gen/factsloc.py	0x4000000	07fea54d	-	imm26 range (2^26)
+tools/card-gen/factsloc.py	0x10000000	07fea54d	-	ADR/ADRP opcode pattern
+tools/card-gen/factsloc.py	0x14000000	07fea54d	-	B/BL opcode pattern
 tools/card-gen/golden/signer_facts_spec.py	0x12e91c	07fea54d	sym __wrap_secp256k1_ecdsa_sign+0x188	golden spec: p2 sealOff
 tools/card-gen/golden/signer_named.py	0x1c000	07fea54d	sec .rela.dyn+0x1bcd8	golden: relro.pagespan of p2
 tools/card-gen/golden/signer_named.py	0x3b2b4	07fea54d	sec .rodata+0x7af4	golden: rwload1.memtail of p2
@@ -35,15 +40,30 @@ tools/card-gen/golden/signer_named.py	0x45ca48	07fea54d	sec .got+0x1ce0	golden: 
 tools/card-gen/golden/signer_named.py	0x45ca50	07fea54d	sec .got+0x1ce8	golden: got.rseqSize of p2
 tools/card-gen/golden/signer_named.py	0x45cb18	d69f2a75	sec .got+0x1cf0	golden: got.rseqOffset of v2
 tools/card-gen/golden/signer_named.py	0x45cb20	d69f2a75	sec .got+0x1cf8	golden: got.rseqSize of v2
+tools/card-gen/golden/signer_named.py	0x14065bc4	d69f2a75	sym v2_pool+0x13bc5bc4	golden: rwload1.memtail of v2
 tools/card-gen/golden/signer_p2_v2_spec.py	0x12e0c0	d69f2a75	sym _start+0x0	golden spec: v2 e_entry
 tools/card-gen/p2facts.py	0x40000	07fea54d	-	p2facts size bound, not an address
 tools/card-gen/p2facts.py	0x7ffff	07fea54d	-	p2facts mask/limit, not an address
 tools/card-gen/p2facts.py	0x80000	07fea54d	-	p2facts size bound, not an address
+tools/card-gen/p2facts.py	0x2000000	07fea54d	-	imm26 sign bit
+tools/card-gen/p2facts.py	0x3ffffff	07fea54d	-	imm26 mask (B/BL decode)
+tools/card-gen/p2facts.py	0x4000000	07fea54d	-	imm26 range (2^26)
+tools/card-gen/pinmap.py	0x2000000	07fea54d	-	CBZ/TBZ opcode bit (decode)
+tools/card-gen/pinmap.py	0x10000000	07fea54d	-	ADR/ADRP opcode pattern
+tools/card-gen/pinmap.py	0x14000000	07fea54d	-	B/BL opcode pattern
+tools/card-gen/programfacts.py	0x2000000	07fea54d	-	imm26 sign bit
+tools/card-gen/programfacts.py	0x3ffffff	07fea54d	-	imm26 mask (B/BL decode)
+tools/card-gen/programfacts.py	0x4000000	07fea54d	-	imm26 range (2^26)
+tools/card-gen/tests/test_p2facts.py	0x3ffffff	07fea54d	-	imm26 mask in a synthetic encoding test
+tools/constraints/HOST-READOUT-PRIV/plants.py	0x2000001	07fea54d	-	synthetic version constant in a plant
 tools/constraints/SSB-MITIGATED/plants.py	0x10000	07fea54d	-	synthetic plant value (64 KiB), not an image address
 tools/constraints/SSB-MITIGATED/plants.py	0x400000	07fea54d	-	synthetic plant value (4 MiB), not an image address
+tools/constraints/readpriv.py	0x2000000	07fea54d	-	perf_event_attr/BPF version constant, not an address
+tools/constraints/readpriv.py	0x3000000	07fea54d	-	version constant, not an address
 tools/evidence/cc-codepin/codepin.py	0x10000	07fea54d	-	64 KiB alignment constant
 tools/evidence/cc-codepin/codepin.py	0x12e140	07fea54d	sym _start+0x0	codepin: p2 card and entry
 tools/evidence/cc-codepin/codepin.py	0x1b8e38	07fea54d	sym lp_secp256k1_Secp256k1_Scalar_isCanonical+0x0	codepin: p2 card and entry
+tools/evidence/check/D-LTBTYPE.py	0x1405b258	d69f2a75	secsize .bss	doc comment: the .bss sh_size of d69f2a75 (covers .symtab)
 tools/evidence/decref-stack/decref-hwm.gdb	0x12e258	07fea54d	sym main+0x0	decref HWM breakpoints (p2 sites)
 tools/evidence/decref-stack/decref-hwm.gdb	0x1317a4	07fea54d	sym lp_secp256k1_Secp256k1_FE_add+0x244	decref HWM breakpoints (p2 sites)
 tools/evidence/decref-stack/decref-hwm.gdb	0x1317a8	07fea54d	sym lp_secp256k1_Secp256k1_FE_add+0x248	decref HWM breakpoints (p2 sites)

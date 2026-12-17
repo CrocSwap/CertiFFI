@@ -3,10 +3,11 @@ is registered, tied to an image, and re-derived from that image on every full C-
 
 C-const already bans image constants in CertiFFI Lean and tools/premises.tsv, and C-regen re-runs the generated facts.
 This check covers the rest: gdb/py/sh evidence scripts, flow-check.py, golden specs, test plants and docs. Literal =
-'0x' + 5 or 6 hex digits (pinmap.py's pattern). It is an IMAGE ADDRESS CANDIDATE when it lies inside a section or a
+'0x' + 5 to 16 hex digits (reviewer-2 MED-1: the v2 image's .bss arena reaches 8 digits). It is an IMAGE ADDRESS CANDIDATE when it lies inside a section or a
 PT_LOAD of some pinned image (tools/programs.tsv, ELFs through tools/images.tsv, sha-checked).
 tools/evidence/pins.tsv (locked) has one row per (file, value): file, value, image sha8, anchor, why.
- anchor  'sym NAME+0xOFF' | 'sec NAME+0xOFF' | 'load I start|end|filesz|memsz|fileend'  (re-derived from the image)
+ anchor  'sym NAME+0xOFF' | 'sec NAME+0xOFF' | 'secsize NAME' | 'load I start|end|filesz|memsz|fileend'
+         (re-derived from the image)
          '-'  not an image address (a mask, a size, a synthetic value); 'why' must say what it is.
 FAIL: (1) a candidate literal with no row ('unregistered image address'); (2) a row whose literal no longer occurs in
 its file (stale row); (3) a row whose image sha8 is not pinned in tools/programs.tsv: the program was repinned, so the
@@ -16,6 +17,8 @@ whose value IS an exact symbol/section/segment value of the row's image (then it
 NOT scanned: CertiFFI Lean (C-const), tools/premises.tsv (C-const), tools/facts/ (C-regen), records (*.txt, *.log,
 tools/evidence/results/, tools/evidence/cc-image/, tools/evidence/linuxmap/*.txt), tools/lock.tsv, this table,
 dot-directories.
+KNOWN LIMITS: literals below 64 KiB (4 hex digits or fewer: PT_LOAD 0 headers, .dynsym, .rela; mostly 0x1000-style
+noise) are not scanned (reviewer-2 LOW-1); only literals, not computed addresses; decimal spellings are not scanned.
 usage: python3 -I tools/evidence/check/A6-PINMAP.py [REPO_ROOT] [--draft]   (--draft prints candidate rows, no verdict)"""
 import os, re, sys, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -23,7 +26,7 @@ from _common import Check, ROOT, pinned_images
 
 c = Check("A6-PINMAP")
 DRAFT = "--draft" in sys.argv
-LIT = re.compile(r"\b0[xX]([0-9a-fA-F]{5,6})\b")
+LIT = re.compile(r"\b0[xX]([0-9a-fA-F]{5,16})\b")
 SKIP_DIRS = {os.path.join("tools", "facts"), os.path.join("tools", "evidence", "results"),
              os.path.join("tools", "evidence", "cc-image")}
 SKIP_FILES = {os.path.join("tools", "premises.tsv"), os.path.join("tools", "lock.tsv"),
@@ -60,6 +63,10 @@ def value(ix, anchor):
             return None if s is None or off > max(s[1], 0) else s[0] + off
         s = [x for x in ix["secs"] if x[0] == m[2]]
         return None if len(s) != 1 or off > s[0][2] else s[0][1] + off
+    m = re.fullmatch(r"secsize (\S+)", anchor)
+    if m:
+        s = [x for x in ix["secs"] if x[0] == m[1]]
+        return s[0][2] if len(s) == 1 else None
     m = re.fullmatch(r"load (\d+) (start|end|filesz|memsz|fileend)", anchor)
     if m and int(m[1]) < len(ix["loads"]):
         va, fs, ms = ix["loads"][int(m[1])]

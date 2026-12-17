@@ -77,7 +77,9 @@ def required(root):
     req = [r for r in req if r]
     prem = {l.split("\t")[0] for l in open(os.path.join(root, "tools", "premises.tsv")).read().splitlines()[1:]}
     have = {c[:-3] for c in checks(root)}
-    # A-item rows (per-program-manual-steps A<n>, e.g. A6-PINMAP, Doug D2408) are pipeline cross-checks, not premises
+    # A-item rows (per-program-manual-steps A<n>, e.g. A6-PINMAP, Doug D2408) are pipeline cross-checks, not premises.
+    # They are safe without a premise row only because they can only ADD failures: no other check may consume an
+    # A-check's result rows as evidence (reviewer-2 LOW-2); lint() fails any check that names another A-row.
     return ([f"required row {r} is not a premise row of tools/premises.tsv" for r in req
              if r not in prem and not re.fullmatch(r"A[0-9]+-[A-Z0-9-]+", r)] +
             [f"required row {r} has no check tools/evidence/check/{r}.py" for r in req if r not in have] +
@@ -101,6 +103,8 @@ def lint(root):
         for n, l in enumerate(open(os.path.join(d, f), encoding="utf-8").read().splitlines(), 1):
             code = l.split("#")[0]
             if LINT.search(code): out.append(f"check {f}:{n} reads outside the repo except through _common: {l.strip()[:80]}")
+            for a in re.findall(r"\bA[0-9]+-[A-Z0-9-]+", l):
+                if f != a + ".py": out.append(f"check {f}:{n} names the A-row {a}: an A-check's results are not evidence for another check")
     return out
 
 def full_run(root):

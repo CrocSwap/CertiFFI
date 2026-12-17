@@ -1199,8 +1199,13 @@ if scenario("evidence"):
             "image 07fea54d is not pinned (repin)")
     a6plant("anchor no longer gives the value", "tools/evidence/pins.tsv",
             lambda s: s.replace("_ZL16mi_error_handler+0x0", "_ZL16mi_error_handler+0x8"), "anchor sym _ZL16mi_error_handler+0x8 gives")
+    a6plant("8-digit .bss address (reviewer-2 MED-1)", "tools/evidence/seal/marker.gdb",
+            lambda s: s + "# x/8gx " + "0x1406" + "5bc4\n", "unregistered image address " + "0x1406" + "5bc4 in tools/evidence/seal/marker.gdb")
     a6plant("'-' on an exact image value", "tools/evidence/pins.tsv",
             lambda s: s.replace("\tsym _ZL16mi_error_handler+0x0\t", "\t-\t"), "marked not-an-address but it is exactly")
+    write(d, "tools/evidence/check/D-VDSO.py", lgood + "\n# reads the " + "A6-" + "PINMAP rows\n")   # reviewer-2 LOW-2
+    expect_fail("evidence", d, "C-evidence", ["required set FAIL", "D-VDSO.py", "names the A-row"])
+    write(d, "tools/evidence/check/D-VDSO.py", lgood)
     # R3a: a recorded strace run without the dumpable call FAILs D-NOPTRACE (external.txt redirected to a copy)
     src = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-NOPTRACE\tstrace1")][0]
     cp = os.path.join(BASE, "full-1-plant.txt")
