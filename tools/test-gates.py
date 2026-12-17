@@ -13,7 +13,7 @@ seeded with the worktree's own CertiFFI build (a plain copy of .lake/build, neve
 Lake rebuilds only planted modules; gates.py runs once per distinct scenario tree state (all gates,
 one semantic pass) and each assertion reads its own check's section of that run; without --only the
 scenarios run as child processes, PAR at a time."""
-import argparse, hashlib, os, re, shutil, subprocess, sys, tempfile, time
+import argparse, hashlib, importlib.util, os, re, shutil, subprocess, sys, tempfile, time
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--root", default=".")
@@ -719,6 +719,24 @@ end
     with open(gp, "w", encoding="utf-8") as f:
         f.write(gsrc.replace("# end WITNESS_EXEMPT_IDS",
                              'WITNESS_EXEMPT_IDS.update({"q3Susp": (("h→", "D9000 test", "2099-12-31", HLIT),), "q3Exp": (("h→", "D9000 test", "2020-01-01", "0000000000000000"),), "witRuled": (("h→", "D9000 test", "2099-12-31", HRULED),), "witRuledRoot": (("h", "D9000 test", "2099-12-31", HRULED),), "witGhost": (("h→", "D9000 test", "2099-12-31", HRULED),), "witRuledNotUnex": (("h→", "D9000 test", "2099-12-31", HRULED),), "vacRuled": (("h→", "D9000 test", "2099-12-31", HVAC),), "witRuledChg": (("h→", "D9000 test", "2099-12-31", HRULED),), "witRuledNoHash": (("h→", "D9000 test", "2099-12-31"),), "q3LitBase": (("h→", "D9000 test", "2099-12-31", HLIT),), "q3Lit": (("h→", "D9000 test", "2099-12-31", HLIT),), "q3Gone": (("h→", "D9000 test", "2099-12-31", HRULED),), "q3DefBody": (("h→", "D9000 test", "2099-12-31", HDEF),), "q3ShiftBase": (("h.2→", "D9000 test", "2099-12-31", HSHIFT),), "q3Shift": (("h.2→", "D9000 test", "2099-12-31", HSHIFT),), "q3Alpha": (("h→", "D9000 test", "2099-12-31", HRULED),), "q3Order": (("h→", "D9000 test", "2099-12-31", HRULED),), "q3RiBase": (("h→", "D9000 test", "2099-12-31", HRI1),), "q3Ri": (("h→", "D9000 test", "2099-12-31", HRI2, HRIQ3),), "q3RiBad": (("h→", "D9000 test", "2099-12-31", HRI3, HRIQ3),), "q3RiNs": (("h→", "D9000 test", "2099-12-31", HRI2, HRIGEN),), "q3PkgDef": (("h→", "D9000 test", "2099-12-31", "0000000000000000"),), "q3PkgUnreached": (("h→", "D9000 test", "2099-12-31", "0000000000000000"),), "q3PkgRepinSame": (("h→", "D9000 test", "2099-12-31", "0000000000000000"),)})\n# end WITNESS_EXEMPT_IDS'.replace("HRULED", repr(H_RULED)).replace("HVAC", repr(H_VAC)).replace("HLIT", repr(H_LIT)).replace("HDEF", repr(H_DEF)).replace("HSHIFT", repr(H_SHIFT)).replace("HRIQ3", repr(H_RI + "@CertiFFI.Programs.Q3.Facts")).replace("HRIGEN", repr(H_RI + "@CertiFFI.Generic.Q3")).replace("HRI1", repr(H_RI)).replace("HRI2", repr(H_RI2)).replace("HRI3", repr(H_RI3))))
+    # Doug D2301 (reviewer-2 LOW-1 (b)): each dated claim's note carries gates.expiry_note (setup), except
+    # the plants: witRuledChg has none, witRuledNotUnex a wrong date, premMissing (no exemption) a stale one
+    _sp = importlib.util.spec_from_file_location("scen_gates", gp)
+    _sg = importlib.util.module_from_spec(_sp)
+    _sp.loader.exec_module(_sg)
+    _cp = os.path.join(d, "tools", "claims.tsv")
+    _rows = open(_cp, encoding="utf-8").read().split("\n")
+    for _k, _l in enumerate(_rows[1:], 1):
+        _c = _l.split("\t")
+        if len(_c) < 8:
+            continue
+        _w = _sg.expiry_note(_sg.WITNESS_EXEMPT_IDS.get(_c[0], ()))
+        _w = {"witRuledChg": None, "witRuledNotUnex": "NOT CITABLE after 2099-12-30 (D2301)",
+              "premMissing": "NOT CITABLE after 2099-01-01 (D2301)"}.get(_c[0], _w)
+        if _w:
+            _c[4] += " " + _w
+            _rows[_k] = "\t".join(_c)
+    write(d, "tools/claims.tsv", "\n".join(_rows))
     write(d, "tools/card-statements.tsv", "theorem\tnote\ncard_v1Z\ttest\ncard_v1Q\ttest\nghostStmt\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
@@ -740,9 +758,9 @@ end
         + "})\n# end WITNESS_EXEMPT_IDS")
     cbase = cnow
     for n in ("q3Shift", "q3Gone"):
-        a = f"{n}\tShape\tS\tchip,agree\ttest\tPROVED\t"
-        assert cbase.count(a) == 1, n
-        cbase = cbase.replace(a, a.replace("PROVED", "SUSPENDED"))
+        # (the note column may carry the D2301 expiry text)
+        cbase, k = re.subn(rf"^({re.escape(n)}\tShape\tS\tchip,agree\t[^\t]*\t)PROVED\t", r"\1SUSPENDED\t", cbase, flags=re.M)
+        assert k == 1, n
     write(d, "tools/gates.py", gbase)
     write(d, "tools/claims.tsv", cbase)
     # D9000: the plants' standing test ruling, its scope every planted WITNESS_EXEMPT_IDS name (this file's)
@@ -872,6 +890,9 @@ end
                                             "witDep: witness wDep does not state the generated type",
                                             "WITNESS_EXEMPT_IDS names witGhost, which is not a claims.tsv row",
                                             "witRuledNotUnex: WITNESS_EXEMPT_IDS id h→ is not in its unexercised column",
+                                            "witRuledChg: tools/claims.tsv note must carry 'NOT CITABLE after 2099-12-31 (D2301)' exactly once",
+                                            "witRuledNotUnex: tools/claims.tsv note must carry 'NOT CITABLE after 2099-12-31 (D2301)' exactly once",
+                                            "premMissing: tools/claims.tsv note says ['NOT CITABLE after 2099-01-01 (D2301)'] but the claim has no dated exemption",
                                             "witUnsatSub: unexercised clause h→.2 has no exemptable guard",
                                             "witUnsatSubW: witness wUnsatW does not state the generated type",
                                             "INFO witRuled: witness wRuled: 1 guarded clauses exercised; unexercised: [h→] (with descendants: [h→]); by ruling: [h→ (D9000 test, until 2099-12-31)]",

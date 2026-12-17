@@ -431,7 +431,8 @@ def semantic(root, mods):
     witness = claim_witness(root)   # Doug D2084: each named witness against its generated type
     unex = claim_unexercised(root)
     expired = expired_claims(WITNESS_EXEMPT_IDS, run_date())   # Doug D2301: NOT CITABLE, as SUSPENDED
-    eff = {c: ("SUSPENDED" if c in expired and status[c] == "PROVED" else status[c]) for c in status}
+    # every citable status (PROVED, PROVED:<stub>; review-citable LOW) becomes NOT CITABLE; OPEN is not citable anyway
+    eff = {c: ("SUSPENDED" if c in expired and status[c] not in ("OPEN", "SUSPENDED") else status[c]) for c in status}
     body += "".join(f"\n#phasec_witness {thm} {witness[thm]} \"{eff[thm]}\" [{q(unex[thm])}] [{q(WITNESS_EXEMPT_GUARDS)}]"
                     f" [{q(['|'.join(e) for e in WITNESS_EXEMPT_IDS.get(thm, ())])}]\n"
                     for thm, _, _ in claims if witness[thm] != "-")
@@ -643,23 +644,23 @@ WITNESS_EXEMPT_GUARDS = ("CertiFFI.Generic.Card.LessThanBit.InWindow",)
 # C-claim prints a WARN line (debt, reviewer-2) for every entry while it exists. Empty until Doug rules.
 WITNESS_EXEMPT_IDS = {   # Doug D2106 + D2157: the two A2 witnesses only; each entry lapses on its date (D2266), or is removed when the executed witness B lands
     "CertiFFI.Programs.Signer.Runtime.card_v1C'_signer": (
-        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2266 (Doug v2 re-rule of D2106/D2157)',
-         '2026-12-24', '493989a80d5118a1'),
-        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2266 (Doug v2 re-rule of D2106/D2157)',
-         '2026-12-24', '70e7e8e4b79874b6'),
-        ('hTV→∃k0∃ys∃ks.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2266 (Doug v2 re-rule of D2106/D2157)',
-         '2026-12-24', '91a92a99a7f9fb11'),
-        ('concl→∃k0∃ys∃ks.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2266 (Doug v2 re-rule of D2106/D2157)',
-         '2026-12-24', '8424fd369408aab3'),),
+        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2329 (re-issue of D2266 at the repin 13/14 content: the OSW rseq and C4(a) restart meaning changes, see tools/rulings.tsv)',
+         '2026-12-24', 'a7cb3cdce4cf0460'),
+        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2329 (re-issue of D2266 at the repin 13/14 content: the OSW rseq and C4(a) restart meaning changes, see tools/rulings.tsv)',
+         '2026-12-24', '65a56da56c67659f'),
+        ('hTV→∃k0∃ys∃ks.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2329 (re-issue of D2266 at the repin 13/14 content: the OSW rseq and C4(a) restart meaning changes, see tools/rulings.tsv)',
+         '2026-12-24', '36c4c71afb640370'),
+        ('concl→∃k0∃ys∃ks.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2329 (re-issue of D2266 at the repin 13/14 content: the OSW rseq and C4(a) restart meaning changes, see tools/rulings.tsv)',
+         '2026-12-24', '0584e2c336506522'),),
     "CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed": (
-        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2266 (Doug v2 re-rule of D2106/D2157)',
-         '2026-12-24', '1b3999d68828a916'),
-        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2266 (Doug v2 re-rule of D2106/D2157)',
-         '2026-12-24', '8b794b4eb04e30e4'),
-        ('hTV→∃k0∃ys∃ks.2.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2266 (Doug v2 re-rule of D2106/D2157)',
-         '2026-12-24', '584e70be05ebc549'),
-        ('concl→∃k0∃ys∃ks.2.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2266 (Doug v2 re-rule of D2106/D2157)',
-         '2026-12-24', 'ba751aa544b4db39'),),
+        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2329 (re-issue of D2266 at the repin 13/14 content: the OSW rseq and C4(a) restart meaning changes, see tools/rulings.tsv)',
+         '2026-12-24', 'a5d162404d0325cf'),
+        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2329 (re-issue of D2266 at the repin 13/14 content: the OSW rseq and C4(a) restart meaning changes, see tools/rulings.tsv)',
+         '2026-12-24', '925f42ff1adb5fad'),
+        ('hTV→∃k0∃ys∃ks.2.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2329 (re-issue of D2266 at the repin 13/14 content: the OSW rseq and C4(a) restart meaning changes, see tools/rulings.tsv)',
+         '2026-12-24', '9a18ffbd072e98a8'),
+        ('concl→∃k0∃ys∃ks.2.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2329 (re-issue of D2266 at the repin 13/14 content: the OSW rseq and C4(a) restart meaning changes, see tools/rulings.tsv)',
+         '2026-12-24', '3aabfba6411f4d58'),),
 }
 # end WITNESS_EXEMPT_IDS (test-gates plants anchor here)
 PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise", "runtime-premise",
@@ -802,6 +803,14 @@ def run_date():
     return max(today, parse_date(ARGS.today) or today) if getattr(ARGS, "today", None) else today
 
 
+def expiry_note(entries):
+    """Doug D2301 (reviewer-2 LOW-1 (b)): the text a claims.tsv note must carry for a claim with dated
+    exemptions, the earliest date (any one expired entry makes the claim NOT CITABLE), so the file alone
+    says when the claim stops being citable; None without a dated entry."""
+    ds = [parse_date(e[2]) for e in entries if len(e) >= 3 and parse_date(e[2]) is not None]
+    return f"NOT CITABLE after {min(ds)} (D2301)" if ds else None
+
+
 def expired_claims(table, today):
     """Doug D2301: {claim: [(id, until)]} for the entries past their hard date. Past it an entry stops
     exempting: its claim is NOT CITABLE (passed to the semantic run as SUSPENDED: its citers FAIL, its
@@ -934,9 +943,16 @@ def c_claim(root, mods):
             or (len(e) == 5 and not re.fullmatch(r"[0-9a-f]{16}@(CertiFFI\.Programs\.\w+\.Facts|function)", e[4]))]
     bad += expiry_bad(WITNESS_EXEMPT_IDS, run_date())
     bad += [f"INFO WARN EXPIRED claim {t}: NOT CITABLE (Doug D2301): its exemption(s) "
-            f"{', '.join(f'{i} (until {u})' for i, u in xs)} lapsed on {run_date()}; the unexercised clauses count as "
+            f"{', '.join(f'{i} (until {u})' for i, u in xs)} lapsed after its date (run date {run_date()}); the unexercised clauses count as "
             "unwitnessed; only a new Doug ruling renews" for t, xs in expired_claims(WITNESS_EXEMPT_IDS, run_date()).items()]
     bad += ruling_guard(root, {r[0]: r[5] for r in rows})
+    for r in rows:   # Doug D2301 (reviewer-2 LOW-1 (b)): claims.tsv states the exemption expiry, checked
+        want, have = expiry_note(WITNESS_EXEMPT_IDS.get(r[0], ())), re.findall(r"NOT CITABLE after \S+ \(D2301\)", r[4])
+        if want is not None and have != [want]:
+            bad.append(f"{r[0]}: tools/claims.tsv note must carry '{want}' exactly once (Doug D2301: the earliest "
+                       f"until of its WITNESS_EXEMPT_IDS entries; found {have})")
+        elif want is None and have:
+            bad.append(f"{r[0]}: tools/claims.tsv note says {have} but the claim has no dated exemption (stale; D2301)")
     unex = {r[0]: [x for x in r[7].split(",") if x != "-"] for r in rows}
     for t, es in sorted(WITNESS_EXEMPT_IDS.items()):   # review-ct HIGH-3: table rows are live
         if t not in unex:
