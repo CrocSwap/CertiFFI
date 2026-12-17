@@ -100,7 +100,6 @@ theorem va_eq {s t : State} (hk : ObsKeep s t) (x : IsaWitness.Forms.Impl.Forms.
   simp only [IsaWitness.Release.TwoRun.LdpReadOk.ldpVA, IsaWitness.Forms.Impl.Forms.AddSubShift.rd64,
     gpr_eq hk]
 
-variable [IsaWitness.ModelIface.Step.StepFacts]
 
 /-- **`hfrR`** at the card's decode labels. -/
 theorem ltbD_frR : ∀ k, k < 35 → ∀ s t, (ltbD base pa pb sec r0 k).sinv s → ObsKeep s t →
