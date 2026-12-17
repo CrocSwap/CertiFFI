@@ -46,6 +46,12 @@ def allocDisp : VA := allocTgtOff - allocBlOff
 read at `pc` (`readLE … = some allocBlWord`). -/
 def allocBlWord : Nat := (0b100101 <<< 26) + (allocDisp >>> 2).toNat % 2 ^ 26
 
+/-- The displacement is encodable by `BL` (reviewer-2 LOW): 4-aligned and within the signed 28-bit
+range `[-2^27, 2^27)`, so `allocBlWord` encodes exactly `allocDisp` (no silent truncation). Decided on
+the generated offsets: a re-pin outside the range fails here, not deep in a proof. -/
+theorem allocDisp_ok : allocDisp.toNat % 4 = 0 ∧ (allocDisp + BitVec.ofNat 64 (2 ^ 27)).toNat < 2 ^ 28 := by
+  decide +kernel
+
 theorem blTarget_isCanonical_alloc (v : CallView) (h : readLE v.toView v.pc 4 = some allocBlWord) :
     blTarget v = some (v.pc + allocDisp) := by
   -- `blTarget`'s body with this module's own match (C-card G2: IsaWitness's `blTarget.match_1`

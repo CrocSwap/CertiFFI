@@ -24,6 +24,16 @@ open IsaWitness.Release.Export.CallRule
 open Sail (SailReal)
 set_option autoImplicit false
 
+/-- reviewer-2 (tie): `allocBlWord` is the premise's OWN code word at the call site, decided. The call
+site lies 4-aligned inside isCanonical, and the word of `isCanonicalCode` (the code the premise's entry
+integrity fixes at `r.base + isCanonicalOff`) at that index is `allocBlWord`. So the
+`readLE … = some allocBlWord` hypothesis of `m2_alloc_call` is what the premise's code provides there. -/
+theorem allocBlWord_in_code :
+    Facts.isCanonicalOff ≤ Facts.decref.isCanon64 ∧
+    (Facts.decref.isCanon64 - Facts.isCanonicalOff) % 4 = 0 ∧
+    isCanonicalCode[(Facts.decref.isCanon64 - Facts.isCanonicalOff) / 4]? = some allocBlWord := by
+  decide +kernel
+
 theorem m2_alloc_call (r : LaunchRecord) (real : Type) [SailReal real]
     (D : OSWitness.Deploy.DeploymentConstraints r.os) (hP : leanHeapPremiseM2 r real D) :
     ∃ M : HeapModel, M.Sound (Lof r) (KWof r) ∧
