@@ -1,8 +1,9 @@
 """C-evidence runner (Doug D2336; R3, D527 enforcing): run every static evidence check
-tools/evidence/check/[A-Z]-*.py and compare their RESULT rows with tools/evidence/results/<program>.tsv.
+tools/evidence/check/[A-Z]-*.py and A<n>-*.py and compare their RESULT rows with tools/evidence/results/<program>.tsv.
 
 Required set (reviewer-2 LOW-2): every row listed in tools/evidence/check/required.txt (lock.tsv-pinned) must
-be a premise row of tools/premises.tsv and have its check script; a check script for an unlisted row fails.
+be a premise row of tools/premises.tsv (or an A<n>- pipeline cross-check of per-program-manual-steps, e.g.
+A6-PINMAP, Doug D2408) and have its check script; a check script for an unlisted row fails.
 
 Cache (D2336 (1); reviewer-2 MED-2): OPT-IN ONLY. Without $PHASEC_EVIDENCE_CACHE every run is a full run, so
 the land path, which does not set it, never trusts a cache file (the key is computable and the directory is
@@ -13,8 +14,8 @@ the same key and has status OK or FAIL (anything else: full run); a cached FAIL 
 run writes an entry.
 
 usage: python3 -I tools/evidence/check/run.py ROOT [--no-cache] [--write-results] [--cheap]
---cheap: only the required set and a re-hash of every image in tools/images.tsv and every file of
-check/external.txt against its result row (gates.py C-evidence on a land
+--cheap: only the required set, a re-hash of every image in tools/images.tsv and every file of
+check/external.txt against its result row, and the A6-PINMAP check (its scan reaches files outside the inputs) (gates.py C-evidence on a land
 whose git diff touches no input); if the tools differ from tools/evidence/toolchain.txt (written by
 --write-results), a full run instead.
 exit 0 iff every check passes and the results table matches (or a valid cached OK for the same key)."""
@@ -66,7 +67,7 @@ def input_key(root):
 
 def checks(root):
     d = os.path.join(root, "tools", "evidence", "check")
-    return sorted(f for f in os.listdir(d) if re.match(r"^[A-Z]-[A-Z0-9-]+\.py$", f))
+    return sorted(f for f in os.listdir(d) if re.match(r"^[A-Z][0-9]*-[A-Z0-9-]+\.py$", f))
 
 def required(root):
     """Violations of the pinned required set."""
@@ -76,7 +77,9 @@ def required(root):
     req = [r for r in req if r]
     prem = {l.split("\t")[0] for l in open(os.path.join(root, "tools", "premises.tsv")).read().splitlines()[1:]}
     have = {c[:-3] for c in checks(root)}
-    return ([f"required row {r} is not a premise row of tools/premises.tsv" for r in req if r not in prem] +
+    # A-item rows (per-program-manual-steps A<n>, e.g. A6-PINMAP, Doug D2408) are pipeline cross-checks, not premises
+    return ([f"required row {r} is not a premise row of tools/premises.tsv" for r in req
+             if r not in prem and not re.fullmatch(r"A[0-9]+-[A-Z0-9-]+", r)] +
             [f"required row {r} has no check tools/evidence/check/{r}.py" for r in req if r not in have] +
             [f"check {h}.py is for a row not in required.txt" for h in sorted(have - set(req))] + lint(root))
 
@@ -175,7 +178,17 @@ def main():
                 if res.get((row, k)) != h: bad.append(f"external {p}: hash differs from result {row} {k}")
             except OSError as err:
                 bad.append(f"external {p}: unreadable: {err.strerror}")
-        print(f"cheap {'OK' if not bad else 'FAIL'} ({len(rows)} images and {len(ext)} external files re-hashed, required set OK)")
+        # A6-PINMAP scans files outside the evidence inputs (docs, card-gen, flow-check, test plants), so a land the
+        # diff trigger sends here must still run it (about 0.3 s)
+        a6 = os.path.join(root, "tools", "evidence", "check", "A6-PINMAP.py")
+        if os.path.isfile(a6):
+            r = subprocess.run([sys.executable, "-I", a6, root], cwd=root, capture_output=True, text=True, timeout=TIMEOUT)
+            if r.returncode != 0: bad.append("A6-PINMAP: " + " | ".join((r.stdout + r.stderr).strip().splitlines()[-3:]))
+            else:
+                got = sorted("\t".join(l.split("\t")[1:4]) for l in r.stdout.splitlines() if l.startswith("RESULT\t"))
+                if got != sorted("\t".join(k) + "\t" + v for k, v in res.items() if k[0] == "A6-PINMAP"):
+                    bad.append("A6-PINMAP: result rows differ from tools/evidence/results: " + "; ".join(got))
+        print(f"cheap {'OK' if not bad else 'FAIL'} ({len(rows)} images and {len(ext)} external files re-hashed, A6-PINMAP run, required set OK)")
         for x in bad: print(x)
         sys.exit(1 if bad else 0)
     key = input_key(root)

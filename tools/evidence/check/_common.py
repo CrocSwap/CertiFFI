@@ -79,6 +79,22 @@ def image(chk, fx):
             return img, sha
     chk.fail("image %s not in tools/images.tsv" % sha[:8])
 
+def pinned_images(chk):
+    """{sha: path} for EVERY image pinned in tools/programs.tsv (A6-PINMAP), each sha-checked through
+    tools/images.tsv, like image()."""
+    paths = {}
+    for l in open(os.path.join(ROOT, "tools", "images.tsv")).read().splitlines()[1:]:
+        if l.strip(): h, p = l.split("\t")[:2]; paths[h] = p
+    out = {}
+    for l in open(os.path.join(ROOT, "tools", "programs.tsv")).read().splitlines()[1:]:
+        if not l.strip(): continue
+        sha = l.split("\t")[1]
+        if sha not in paths: chk.fail("pinned image %s not in tools/images.tsv" % sha[:8])
+        img = os.path.expanduser(paths[sha])
+        if hashlib.sha256(open(img, "rb").read()).hexdigest() != sha: chk.fail("image hash mismatch: %s" % img)
+        out[sha] = img
+    return out
+
 def run(*a):
     """Run a tool; `python3` means this interpreter (sys.executable), the one run.py's cache key hashes."""
     a = [sys.executable if x == "python3" else x for x in a]
