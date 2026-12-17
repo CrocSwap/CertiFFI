@@ -77,7 +77,7 @@ def iscFv (r : LaunchRecord) (pa sp0 : VA) (va : VA) : Prop :=
     ((Lof r).image va ∨ InRange pa 72 va ∨ (sp0.toNat ≤ va.toNat ∧ va.toNat < r.stackHi.toNat))
 
 /-- `Words.lessThanBit` (the inner call's target; generated `Facts` name, Doug D2177). -/
-def ltbOff : VA := BitVec.ofNat 64 Facts.fnWordsLessThanBitOff
+def ltbOff : VA := BitVec.ofNat 64 Facts.lessThanBitOff
 
 /-- The argument type: the signer's `Scalar` (eight `UInt64` limbs, Montgomery form). -/
 abbrev Scalar := CertiFFI.Programs.Signer.Spec.Secp256k1.Scalar
@@ -95,9 +95,9 @@ def iscRes (a : Scalar) : BitVec 8 := if a.isCanonical then 1#8 else 0#8
 def sealOff : Nat := Facts.sealOff
 
 /-- lessThanBit's pinned code image: its `Facts.lessThanBitSize` bytes at image offset
-`Facts.fnWordsLessThanBitOff` (reviewer-3 N1: the premise is about this one image, not a quantified
+`Facts.lessThanBitOff` (reviewer-3 N1: the premise is about this one image, not a quantified
 one). -/
-def ltbImg : Image := ⟨Facts.fnWordsLessThanBitOff, Facts.lessThanBitSize,
+def ltbImg : Image := ⟨Facts.lessThanBitOff, Facts.lessThanBitSize,
   CertiFFI.Generic.Card.LessThanBit.codeBytes⟩
 
 /-- **The deployment premise of the isCanonical claim**: one `TrustVGP` over isCanonical's

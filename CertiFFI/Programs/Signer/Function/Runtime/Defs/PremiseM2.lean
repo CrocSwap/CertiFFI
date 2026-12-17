@@ -4,7 +4,7 @@ public import CertiFFI.Generic.Card.Runtime.Defs.Premise
 public import OSWitness.Standard.V1CallStep
 public import OSWitness.Linux.OS
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerImage
-public import CertiFFI.Programs.Signer.Facts
+public import CertiFFI.Programs.Signer.Interface.Facts
 /-!
 # `leanHeapPremiseM2`: the closed heap premise of the M2 card (runtime-premise plan §5, R-F, S3.2)
 
@@ -114,7 +114,7 @@ R+X PT_LOAD, GNU_RELRO (= PT_LOAD 2), and the `.data` slot `Words.scalarModulus`
 offset and length is a generated `Facts` name (Doug D2177). -/
 def protectedImage : List (Nat × Nat) :=
   [(Facts.load0Vaddr, Facts.load0Memsz), (Facts.load1Vaddr, Facts.load1Memsz),
-   (Facts.load2Vaddr, Facts.load2Memsz), (Facts.wordsScalarModulusOff, 8)]
+   (Facts.load2Vaddr, Facts.load2Memsz), (Facts.dataSlot, 8)]
 
 /-- The ranges the heap must avoid. -/
 def Lof (r : LaunchRecord) : Layout where
@@ -144,11 +144,11 @@ def LaunchMatches (r : LaunchRecord) (k : LinuxK) (s : State) : Prop :=
   StackWindow r k (IsaWitness.Release.Export.CallView.callView s).sp
 
 /-- `lp_secp256k1_Secp256k1_Scalar_isCanonical` (generated `Facts` name, Doug D2177). -/
-def isCanonicalOff : VA := BitVec.ofNat 64 Facts.fnScalarIsCanonicalOff
+def isCanonicalOff : VA := BitVec.ofNat 64 Facts.isCanonicalOff
 /-- `lean_alloc_small_object_core`. -/
-def allocOff : VA := BitVec.ofNat 64 Facts.fnLeanAllocSmallObjectCoreOff
+def allocOff : VA := BitVec.ofNat 64 Facts.allocSmall
 /-- `lean_free_object`. -/
-def freeOff : VA := BitVec.ofNat 64 Facts.fnLeanFreeObjectOff
+def freeOff : VA := BitVec.ofNat 64 Facts.freeObject
 
 /-- isCanonical's code, `[isCanonicalOff, + Facts.isCanonicalSize)` (`.symtab`), as 32-bit words
 (objdump of the pinned image). -/

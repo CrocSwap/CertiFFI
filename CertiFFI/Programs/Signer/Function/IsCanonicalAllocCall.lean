@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Generic.Card.Runtime.Proofs.HeapNonVacuity
-public import CertiFFI.Programs.Signer.Facts
+public import CertiFFI.Programs.Signer.Interface.Facts
 /-!
 # `isCanonical` segment 1: the allocation call through `callRule` (lane CC piece 5, non-vacuity)
 
@@ -31,9 +31,9 @@ set_option autoImplicit false
 
 /-- The `bl lean_alloc_small_object_core` site in `isCanonical`, its return address and the
 allocator's entry, base-relative (generated `Facts` names, Doug D2177). -/
-def allocBlOff : VA := BitVec.ofNat 64 Facts.scalarIsCanonicalBlLeanAllocSmallObjectCore0Off
+def allocBlOff : VA := BitVec.ofNat 64 Facts.decref.isCanon64
 def allocRetOff : VA := BitVec.ofNat 64 Facts.scalarIsCanonicalBlLeanAllocSmallObjectCore0RetOff
-def allocTgtOff : VA := BitVec.ofNat 64 Facts.fnLeanAllocSmallObjectCoreOff
+def allocTgtOff : VA := BitVec.ofNat 64 Facts.allocSmall
 
 /-- `bl lean_alloc_small_object_core` at `allocBlOff` (objdump of the pinned image). -/
 def allocBlWord : Nat := 0x94055f8b

@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Spec.Source
-public import CertiFFI.Programs.Signer.Facts
+public import CertiFFI.Programs.Signer.Interface.Facts
 /-!
 # The `lessThanBit` spec interface (Phase C lane 2, D1715)
 
