@@ -3,7 +3,7 @@ module
 public import CertiFFI.Generic.Deploy.Contract
 public import IsaWitness.Release.Export.OsMaintainedSeeReset
 /-!
-# CertiFFI.Generic.Deploy.ContractC5
+# CertiFFI.Generic.Card.ContractC5
 
 Contract phase C5 (resume keeps the OS-maintained configuration): at a resume state `s` of the
 deployment (`D.maintains`'s premises), the OS-maintained cycle-start premises hold at the cycle
@@ -16,7 +16,7 @@ run and fetch facts, `ReadDescDisjoint`) are not fixed by the OS and stay hypoth
 public section
 set_option autoImplicit false
 
-namespace CertiFFI.Generic.Deploy.ContractC5
+namespace CertiFFI.Generic.Card.ContractC5
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Release OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open CertiFFI.Generic.Card.LessThanBit CertiFFI.Generic.Deploy
@@ -57,4 +57,4 @@ theorem sysCfg_of_resume {O : OSContract} (D : DeploymentConstraints O) {s : Sta
     h.pmuUserOff, h.noStep, run, cfgScope, emu, user, cfg0, btypeNext, feat⟩,
     ⟨rdd, h.memCfg, h.dataBacked⟩⟩
 
-end CertiFFI.Generic.Deploy.ContractC5
+end CertiFFI.Generic.Card.ContractC5
