@@ -397,15 +397,14 @@ facts from `retLine`/`retLow`), the PC, the code image, `x0`/`x1`, `Debug.Off`, 
 off, `BttNotReset`, `EdesrZero`, `BTYPE = 0`, the limb bytes readable at Normal leaves, the EL2&0
 regime and the fetch facts of `FetchReady`.
 
-Named inputs (boss 19:20Z; none is a premise of the claim, each names its deployment source):
-* loader/allocator layout (`sec` holds the limb pages, and the code and walk-table pages are
-  outside it): `hLimbA`, `hLimbB` (the limbs' read PAs in `sec`), `hCP` (`CodePAs`), `hTab`
-  (the fetch walk's tables public);
-* chip (GB10 cores, `GB10Data`): `hNV2` (`FEAT_NV2` off), `hGCS` (`FEAT_GCS` off), `hICNTR`
-  (`FEAT_PMUv3_ICNTR` off); A64 code at entry (`hA64`: the caller's `BL` was decoded as A64, so the
-  last encoding is not T16);
-* allocator alignment: `hpa`, `hpb` (the limb arrays 8-byte aligned);
-* model constant `ModelTlbDisabled`: `htlb`;
+From `CardEntryS`'s chip and model fields (Doug D2404 (a), the fold): `FEAT_NV2`, `FEAT_GCS`,
+`FEAT_PMUv3_ICNTR` off (`featOff`), A64 at entry (`a64`), the model's TLB disabled (`tlb`).
+
+Named inputs (none is a premise of the claim; each names its source):
+* layout (D-CT0LAYOUT, D2404 (b)/D2417/D2421: `sec` is the read PAs of BOTH limb arrays; the code
+  and walk-table pages are outside it): `hLimbA`, `hLimbB` (the limbs' read PAs in `sec`), `hCP`
+  (`CodePAs`), `hTab` (the fetch walk's tables public);
+* allocator alignment (D-CT0LIMBALIGN): `hpa`, `hpb` (the limb arrays 8-byte aligned);
 * claim condition `CC-TR-IRQPUBLIC` (no interrupt pending at entry): `hQ`;
 * the two-run join (one walk baseline `r0` for both runs: the same kernel configuration; not a
   single-entry fact): `hW`. -/
@@ -424,14 +423,13 @@ theorem condA (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base pa pb ret lb : BitVec 
     (hCP : CodePAs base sec s)
     (hTab : TablesPublic (fun p => ¬ sec p)
       { s with regs := IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs s.regs none })
-    (hNV2 : featureAt s.regs .FEAT_NV2 = false) (hGCS : featureAt s.regs .FEAT_GCS = false)
-    (hICNTR : featureAt s.regs .FEAT_PMUv3_ICNTR = false)
-    (hA64 : s.regs.«__ThisInstrEnc» ≠ .__T16)
     (hpa : pa.toNat % 8 = 0) (hpb : pb.toNat % 8 = 0)
-    (htlb : Register.__tlb_enabled.get s.regs = false)
     (hQ : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend s.regs)
     (hW : WalkBase r0 s) :
     CardEntryC I hI (real := real) base pa pb sec s ∧ LtbScope base pa pb sec r0 0 s := by
+  obtain ⟨hNV2, hGCS, hICNTR⟩ := hS.featOff
+  have hA64 := hS.a64
+  have htlb := hS.tlb
   have hC := entry_cardInv I hI hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb
     img s hU hS hEL
   have hpc := pc_eq hU hEL
