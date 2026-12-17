@@ -330,6 +330,42 @@ def c_generic_graph(root, mods):
 
 
 
+def c_regress(root, mods):
+    """C-regress (D2177 STEP A acceptance, reviewer-2): every Lean regression file listed in
+    tools/regressions.tsv (path relative to root, under tools/; note) elaborates against the built
+    tree (`lake env lean -DwarningAsError=true`, nothing written under root). A listed file that is
+    missing, outside tools/, or not a .lean file fails; an empty registry passes."""
+    import subprocess
+    path = os.path.join(root, "tools", "regressions.tsv")
+    if not os.path.exists(path):
+        return []
+    try:
+        rows = read_tsv(path, 2)
+    except Exception as e:
+        return [f"cannot read tools/regressions.tsv: {e}"]
+    lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
+    v = []
+    for rel, _ in rows:
+        f = os.path.realpath(os.path.join(root, rel))
+        if not (f.startswith(os.path.join(os.path.realpath(root), "tools") + os.sep)
+                and f.endswith(".lean")):
+            v.append(f"tools/regressions.tsv: {rel}: not a .lean file under tools/")
+            continue
+        if not os.path.isfile(f):
+            v.append(f"tools/regressions.tsv: {rel}: missing")
+            continue
+        try:
+            r = subprocess.run([lake, "env", "lean", "-DwarningAsError=true", f], cwd=root,
+                               capture_output=True, text=True, timeout=120)
+        except subprocess.TimeoutExpired:
+            v.append(f"{rel}: regression run timed out (120 s)")
+            continue
+        if r.returncode != 0:
+            errs = [l for l in (r.stdout + r.stderr).splitlines() if "error" in l] or ["(no output)"]
+            v.append(f"{rel}: regression fails: {errs[0][:300]}")
+    return v
+
+
 # ---------------------------------------------------------------- semantic checks (one Lean run)
 
 STD3 = ("propext", "Classical.choice", "Quot.sound")
@@ -1036,7 +1072,8 @@ def c_gen(root, mods):
 GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), ("C-card", c_card),
          ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("G-exec", g_exec),
          ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
-         ("C-srcpin", c_srcpin), ("C-flow", c_flow), ("C-gen", c_gen)]
+         ("C-srcpin", c_srcpin), ("C-flow", c_flow), ("C-gen", c_gen),
+         ("C-regress", c_regress)]
 
 
 def main():
