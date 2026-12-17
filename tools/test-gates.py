@@ -1074,7 +1074,48 @@ if scenario("evidence"):
     write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(dataSlot\.value\t)0x[0-9a-f]+", r"\g<1>0x10", good))
     runev(d, "dev: stale cache, changed facts -> full run FAIL", False, ["full run FAIL", "D-DATASLOT.py: exit 1"])
     expect_fail("evidence", d, "C-evidence", ["D-DATASLOT.py: exit 1", "RELATIVE reloc at the slot"])
+    # D2311 plants run their one check directly (a C-evidence full run each would cost ~40 s; C-evidence's own
+    # wiring of a failing check is covered by the D-DATASLOT plants above)
+    def check1(name, needles, what):
+        r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", name + ".py"), d], capture_output=True, text=True)
+        o = r.stdout + r.stderr
+        ok = r.returncode != 0 and all(n in o for n in needles)
+        print(f"{'PASS' if ok else 'MISS'} evidence: {name}: {what}")
+        if not ok: FAILS.append(f"evidence/{name} {what}: expected rc!=0 with {needles}; got rc {r.returncode}:\n{o}")
+    # D2311 L7 (D-SEALMARK static part): a moved seal return FAILs the layout; the negative control, facts that
+    # take the marker-writing bl for v1_seal's call (sealRet := the marker PC), FAILs: that bl is not v1_seal
+    fhex = lambda k: int(re.search(rf"(?m)^{k}\t(0x[0-9a-f]+)", good)[1], 16)
+    setf = lambda t, k, v: re.sub(rf"(?m)^({k}\t)0x[0-9a-f]+", lambda m: m[1] + hex(v), t)
+    write(d, "tools/facts/signer.tsv", setf(good, "postSealRootOff", fhex("postSealRootOff") + 4))
+    check1("D-SEALMARK", ["D-SEALMARK: FAIL: layout"], "moved seal return FAILs the layout")
+    write(d, "tools/facts/signer.tsv", setf(setf(good, "sealCallOff", fhex("cardCallOff")), "postSealRootOff", fhex("sealOff")))
+    check1("D-SEALMARK", ["expected bl <v1_seal>"], "static negative control (sealRet := the marker PC) FAILs")
     write(d, "tools/facts/signer.tsv", good)
+    # reviewer-2 C1/C3: pre-seal code that forms the marker value (adr x30, lb + sealOff at Facts.entryOff, a function
+    # outside v1_seal's closure) FAILs. A patched copy of the pinned image, bound by its own sha in facts + images.tsv
+    pimg = [os.path.expanduser(p) for h, p in (l.split("\t")[:2] for l in open(os.path.join(d, "tools", "images.tsv")).read().splitlines()[1:])
+            if h == re.search(r"(?m)^sha\t(\S+)", good)[1].removeprefix("0x")][0]
+    eo, so = fhex("entryOff"), fhex("sealOff")
+    elf = bytearray(open(pimg, "rb").read())
+    ph = [__import__("struct").unpack_from("<IIQQQQQQ", elf, 64 + 56 * i) for i in range(__import__("struct").unpack_from("<H", elf, 56)[0])]
+    fo = [o + eo - v for t_, f_, o, v, _, fs, _, _ in ph if t_ == 1 and v <= eo < v + fs][0]
+    rel_ = so - eo
+    __import__("struct").pack_into("<I", elf, fo, ((rel_ & 3) << 29) | (0x10 << 24) | (((rel_ >> 2) & 0x7ffff) << 5) | 30)
+    adr_img = os.path.join(BASE, "adr-marker.elf"); open(adr_img, "wb").write(elf)
+    asha = hashlib.sha256(elf).hexdigest()
+    write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(sha\t)\S+", lambda m: m[1] + ("0x" if re.search(r"(?m)^sha\t0x", good) else "") + asha, good))
+    igood = open(os.path.join(d, "tools", "images.tsv")).read()
+    append(d, "tools/images.tsv", f"{asha}\t{adr_img}\n")
+    check1("D-SEALMARK", ["forms a window or marker address", repr(hex(eo))], "pre-seal adr x30 to the marker FAILs")
+    write(d, "tools/images.tsv", igood); write(d, "tools/facts/signer.tsv", good)
+    # Doug D2396 (D2311 L4 option A): post-seal vDSO reach must be D-VDSO's named functions; a check that no longer
+    # names clock_gettime FAILs (the post-seal closure reaches it via the allocator's free path)
+    vp = os.path.join(d, "tools", "evidence", "check", "D-VDSO.py")
+    vsrc = open(vp, encoding="utf-8").read()
+    assert vsrc.count('NAMED = {"clock_gettime", ') == 1
+    write(d, "tools/evidence/check/D-VDSO.py", vsrc.replace('NAMED = {"clock_gettime", ', 'NAMED = {'))
+    check1("D-VDSO", ["not all named by D-VDSO"], "a check not naming clock_gettime FAILs")
+    write(d, "tools/evidence/check/D-VDSO.py", vsrc)
     # a changed results table FAILs; a cached FAIL stays FAIL; a corrupt or foreign entry means a full run
     append(d, "tools/evidence/results/signer.tsv", "D-PLANT\tk\tv\n")
     expect_fail("evidence", d, "C-evidence", ["results table differs: -1 +0", "- D-PLANT\tk\tv"])
@@ -1125,6 +1166,15 @@ if scenario("evidence"):
                                   env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x"))
     g("init", "-q", "-b", "master"); g("add", "-A"); g("commit", "-q", "-m", "base")
     base = g("rev-parse", "HEAD").stdout.strip()
+    # reviewer-2 C1: an out-of-repo record whose sha no longer matches its result row FAILs the cheap path. Simulated
+    # by a base whose results row for the record differs (the record itself is not ours to edit).
+    rp = os.path.join(d, "tools", "evidence", "results", "signer.tsv"); rgood = open(rp).read()
+    write(d, "tools/evidence/results/signer.tsv", re.sub(r"(?m)^(D-LAUNCHSTATE\tsharecord\t)[0-9a-f]", r"\g<1>0", rgood) if
+          not re.search(r"(?m)^D-LAUNCHSTATE\tsharecord\t0", rgood) else re.sub(r"(?m)^(D-LAUNCHSTATE\tsharecord\t)0", r"\g<1>1", rgood))
+    g("commit", "-q", "-am", "edited record"); b3 = g("rev-parse", "HEAD").stdout.strip()
+    expect_fail("evidence", d, "C-evidence", ["no input path changed", "cheap FAIL", "evidence-v1-launchstate-2026-12-17.md: hash differs"], "--base", b3)
+    write(d, "tools/evidence/results/signer.tsv", rgood)
+    g("commit", "-q", "-am", "restore"); base = g("rev-parse", "HEAD").stdout.strip()
     rc, out = gates(d, "C-evidence", "--base", base)
     ok = rc == 0 and "no input path changed: cheap OK" in out
     print(f"{'PASS' if ok else 'MISS'} evidence: a land touching no input runs only the cheap part")
@@ -1150,6 +1200,25 @@ if scenario("evidence"):
     write(d, "tools/evidence/check/D-NEW.py", "import sys\nsys.exit(0)\n")   # untracked new check: an input
     expect_fail("evidence", d, "C-evidence", ["tools/evidence/check/D-NEW.py", "is for a row not in required.txt"], "--base", base)
     os.remove(os.path.join(d, "tools", "evidence", "check", "D-NEW.py"))
+    # reviewer-2 C1: a check hashing an external file not in external.txt FAILs the full run
+    ep = os.path.join(d, "tools", "evidence", "check", "external.txt"); egood = open(ep).read()
+    write(d, "tools/evidence/check/external.txt", "".join(l for l in egood.splitlines(True) if "addendum2" not in l))
+    expect_fail("evidence", d, "C-evidence", ["external.txt lists 0 files for D-LAUNCHSTATE shaaddendum2"])
+    write(d, "tools/evidence/check/external.txt", egood)
+    # reviewer-2 LOW (C1 follow-up): a check reading an outside path directly FAILs the required set
+    lp = os.path.join(d, "tools", "evidence", "check", "D-VDSO.py"); lgood = open(lp).read()
+    write(d, "tools/evidence/check/D-VDSO.py", lgood + "\n_x = open(os.path.expanduser('~/x')) if False else None\n")
+    expect_fail("evidence", d, "C-evidence", ["required set FAIL", "D-VDSO.py", "reads outside the repo except through _common"])
+    write(d, "tools/evidence/check/D-VDSO.py", lgood + "\n_x = os.path.join(ROOT, '..', 'x')\n")
+    expect_fail("evidence", d, "C-evidence", ["required set FAIL", "D-VDSO.py", "reads outside the repo except through _common"])
+    write(d, "tools/evidence/check/D-VDSO.py", lgood)
+    # R3a: a recorded strace run without the dumpable call FAILs D-NOPTRACE (external.txt redirected to a copy)
+    src = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-NOPTRACE\tstrace1")][0]
+    cp = os.path.join(BASE, "full-1-plant.txt")
+    write(BASE, "full-1-plant.txt", "".join(l for l in open(os.path.expanduser(src)).read().splitlines(True) if "PR_SET_DUMPABLE" not in l))
+    write(d, "tools/evidence/check/external.txt", egood.replace(src + "\tD-NOPTRACE\tstrace1", cp + "\tD-NOPTRACE\tstrace1"))
+    expect_fail("evidence", d, "C-evidence", ["D-NOPTRACE.py: exit 1", "dumpable calls []"])
+    write(d, "tools/evidence/check/external.txt", egood)
     # reviewer-2 MED-1 / LOW-A: the svc tracker resets at a pair-load write, a branch target, a call and a
     # writeback, and resolves nothing in a function with a `br`
     sv = importlib.import_module("_common").svc_numbers("""0000000000001000 <f>:
@@ -1173,6 +1242,42 @@ if scenario("evidence"):
     2004:\tsvc\t#0x0
     2008:\tbr\tx1
 """.splitlines())
+    # reviewer-2 MED-1 / MED-2 on D-ALLOCOUT: the taint census merges paths and reports argument escapes
+    cm = importlib.import_module("_common")
+    st, es = cm.taint_census(cm.parse_funcs("""0000000000001000 <f>:
+    1000:\tadrp\tx1, 473000 <p>
+    1004:\tcbz\tx0, 1010 <f+0x10>
+    1008:\tmov\tx1, x2
+    100c:\tb\t1018 <f+0x18>
+    1010:\tstr\tw3, [x1, #3768]
+    1014:\tret
+    1018:\tadrp\tx0, 473000 <p>
+    101c:\tbl\t2000 <memset>
+    1020:\tbl\t3000 <g>
+    1024:\tstr\tw3, [x0]
+    1028:\tret
+0000000000003000 <g>:
+    3000:\tadrp\tx0, 473000 <p>
+    3004:\tret
+""".splitlines()), {"f", "g"}, {0x473000})
+    okc = ([(a, A) for _, a, _, _, A in st] == [(0x1010, 0x473eb8), (0x1024, None)]
+           and [(a, cal) for _, a, cal, _ in es] == [(0x101c, "memset")])
+    print(f"{'PASS' if okc else 'MISS'} evidence: taint_census finds the store reached by a branch, the returned pointer and the escape")
+    if not okc:
+        FAILS.append(f"evidence: taint_census plant: got {st} {es}")
+    # reviewer-2 C2: a mov w9, #0 reaching an init-word store shows 0 among its possible values
+    ci = cm.parse_funcs("""0000000000001000 <f>:
+    1000:\tmov\tw9, #0x2
+    1004:\tcbz\tx0, 1010 <f+0x10>
+    1008:\tmov\tw9, #0x0
+    100c:\tnop
+    1010:\tstr\tw9, [x19, #8]
+    1014:\tret
+""".splitlines())["f"]
+    okk = cm.const_states(ci)[4].get("x9") == frozenset({0, 2})
+    print(f"{'PASS' if okk else 'MISS'} evidence: const_states sees the zero reaching the init store")
+    if not okk:
+        FAILS.append(f"evidence: const_states plant: got {cm.const_states(ci)[4]}")
     ok = [n for _, _, n in sv] == [None, None, 293, None, None, None]
     print(f"{'PASS' if ok else 'MISS'} evidence: svc_numbers resolves only the straight-line mov (ldp/branch target/call/writeback/br reset)")
     if not ok:

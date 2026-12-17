@@ -19,6 +19,34 @@ class Check:
     def ok(self, msg):
         print("%s: OK %s" % (self.row, msg))
 
+def external_file(chk, key):
+    """(path, sha256, bytes) of the out-of-repo file external.txt lists for (chk.row, key); see external_sha."""
+    p, h = external_sha(chk, key)
+    return p, h, _EXT_DATA.pop(p)
+
+
+_EXT_DATA = {}
+
+
+def external_sha(chk, key):
+    """sha256 of an out-of-repo file (reviewer-2 C1). Its path is the one tools/evidence/check/external.txt
+    (lock-pinned) lists for (chk.row, key), as `path<TAB>row<TAB>key`; checks never name outside paths (the
+    run.py lint). The sha is the result row (row, key), so run.py --cheap re-hashes it on every land. Prints an
+    EXTERNAL line that run.py matches against external.txt (the list cannot drift). Returns (path, sha)."""
+    ext = [l.split("\t") for l in open(os.path.join(EV, "check", "external.txt"), encoding="utf-8").read().splitlines()
+           if l and not l.startswith("#")]
+    ps = [e[0] for e in ext if e[1:3] == [chk.row, key]]
+    if len(ps) != 1: chk.fail("tools/evidence/check/external.txt lists %d files for %s %s" % (len(ps), chk.row, key))
+    try:
+        data = open(os.path.expanduser(ps[0]), "rb").read()
+    except OSError as e:
+        chk.fail("%s: %s" % (ps[0], e.strerror))
+    h = hashlib.sha256(data).hexdigest(); _EXT_DATA[ps[0]] = data
+    print("EXTERNAL\t%s\t%s\t%s" % (chk.row, key, ps[0]))
+    chk.result(key, h)
+    return ps[0], h
+
+
 def facts(chk, program="signer"):
     F = {}
     for l in open(os.path.join(ROOT, "tools", "facts", program + ".tsv")).read().splitlines()[1:]:
@@ -95,4 +123,214 @@ def svc_numbers(lines):
             if any(d in ("x8", "w8") for d in dests) or wb:
                 x8 = int(ops[1][1:], 0) if (op == "mov" and len(ops) == 2 and ops[0] in ("x8", "w8")
                                             and re.match(r"^#(0x[0-9a-f]+|\d+)$", ops[1])) else None
+    return out
+
+
+def parse_funcs(lines):
+    """objdump -d lines -> {function: [(address, op, args)]} (comments stripped)."""
+    HDR = re.compile(r"^([0-9a-f]+) <(.+)>:$"); INS = re.compile(r"^\s*([0-9a-f]+):\s+(\S+)\s*(.*)$")
+    funcs, fn = {}, None
+    for l in lines:
+        m = HDR.match(l)
+        if m: fn = m.group(2); funcs.setdefault(fn, []); continue
+        m = INS.match(l)
+        if m and fn is not None: funcs[fn].append((int(m.group(1), 16), m.group(2), m.group(3).split("//")[0].strip()))
+    return funcs
+
+
+def taint_census(funcs, scope, pages, entry=None):
+    """S3.4d taint scan as a forward dataflow over each function's CFG (reviewer-2 MED-1 on D-ALLOCOUT),
+    with argument escapes (MED-2).
+
+    State per instruction: register -> static address or None (tainted, value unknown); absent = untainted.
+    A register becomes tainted when it is formed by `adrp` of a page in `pages` (value known), or by
+    add/sub/mov/orr from a tainted register (value kept through add #imm and mov); a writeback addressing
+    mode drops its base's value; any other write of a register, the second register of a load pair
+    included, untaints it. A call (bl/blr) untaints x0..x18 (caller-saved), except that x0 is tainted
+    (value unknown) after a call to a function of `scope` that may return a tainted x0 (a ret with x0
+    tainted, or a tail b to such a function); a blr counts as such a call if any function does; iterated to a fixpoint over
+    `scope`. Successors: the next instruction (unless b, ret or br) and the target of
+    b/b.cond/cbz/cbnz/tbz/tbnz inside the function; a `br` (jump table) flows to EVERY instruction of the
+    function. Join: tainted if tainted on any predecessor; value kept only if every predecessor on which it
+    is tainted has the same value. Iterated to a fixpoint, so a store reached along any path through a
+    tainted base is listed, COMPUTED (None) unless its address is the same on every such path.
+    An outline atomic (bl __aarch64_{cas,swp,ldadd,ldclr,ldeor,ldset}N_*) is a store through its pointer
+    argument (x2 for cas, else x1), listed with op = the helper's name.
+    Returns (stores, escapes): stores = [(fn, addr, op, args, static address or None)]; escapes =
+    [(fn, addr, callee, [(register, static value or None)])] for every bl/blr, and every b leaving the
+    function, at which an argument register x0..x7 (other than an atomic's pointer) is tainted."""
+    X = lambda r: "x" + r[1:] if re.fullmatch(r"[wx]\d+", r) else r
+    TOPV = object()
+    def join(s1, s2):
+        out = dict(s1)
+        for r, v in s2.items():
+            out[r] = v if r not in out else (out[r] if out[r] == v else None)
+        return out
+    CALLER_SAVED = ["x%d" % i for i in range(19)]
+    def transfer(st, op, args, R):
+        st = dict(st)
+        if op in ("bl", "blr"):
+            callee = args.split("<")[-1].rstrip(">") if "<" in args else None
+            for r in CALLER_SAVED: st.pop(r, None)
+            if (callee in R) if op == "bl" else bool(R): st["x0"] = None
+            return st
+        o = [x.strip() for x in re.split(r",(?![^\[]*\])", args)] if args else []
+        mm = re.search(r"\[(x\d+|sp)(?:,\s*([^\]]+))?\]", args)
+        if mm and re.search(r"\]!|\],\s*#", args) and X(mm.group(1)) in st: st[X(mm.group(1))] = None
+        if not o or not o[0] or op.startswith(("st", "cmp", "cmn", "tst", "b", "cb", "tb", "ret", "nop", "prfm")):
+            return st
+        d = X(o[0])
+        if op == "adrp":
+            v = int(o[1].split()[0], 16)
+            if v in pages: st[d] = v
+            else: st.pop(d, None)
+            return st
+        srcs = [X(s.split()[0]) for s in o[1:] if re.match(r"[xw]\d+", s)]
+        if op in ("add", "sub", "mov", "orr") and any(s in st for s in srcs):
+            if op == "add" and len(o) == 3 and re.fullmatch(r"#(0x[0-9a-f]+|\d+)", o[2]) and st.get(X(o[1])) is not None:
+                st[d] = st[X(o[1])] + int(o[2][1:], 0)
+            elif op == "mov" and len(o) == 2 and X(o[1]) in st: st[d] = st[X(o[1])]
+            else: st[d] = None
+        else:
+            st.pop(d, None)
+            if op in LOADPAIR and len(o) > 1: st.pop(X(o[1]), None)
+        return st
+    R = set()
+    while True:
+        stores, escapes, R2 = [], [], set()
+        for fn in sorted(scope):
+            s, e, rt = _census_fn(funcs.get(fn, []), fn, transfer, join, R, X, (entry or {}).get(fn, {}))
+            stores += s; escapes += e
+            if rt: R2.add(fn)
+        if R2 <= R: return stores, escapes
+        R |= R2
+
+
+def _census_fn(ins, fn, transfer, join, R, X, start):
+    stores, escapes, rets = [], [], False
+    if True:
+        if not ins: return [], [], False
+        idx = {a: i for i, (a, _, _) in enumerate(ins)}
+        succ = []
+        for i, (a, op, args) in enumerate(ins):
+            s = []
+            if op == "br": s = list(range(len(ins)))
+            elif op != "ret" and op != "b": s = [i + 1] if i + 1 < len(ins) else []
+            if BRANCH.match(op) and op != "bl":
+                m = re.search(r"\b([0-9a-f]+) <", args)
+                if m and int(m.group(1), 16) in idx: s.append(idx[int(m.group(1), 16)])
+            succ.append(s)
+        IN = [None] * len(ins); IN[0] = dict(start)
+        work = [0]
+        while work:
+            i = work.pop()
+            out = transfer(IN[i], ins[i][1], ins[i][2], R)
+            for j in succ[i]:
+                nj = out if IN[j] is None else join(IN[j], out)
+                if nj != IN[j]: IN[j] = nj; work.append(j)
+        for i, (a, op, args) in enumerate(ins):
+            st = IN[i]
+            if st is None: continue      # unreachable from the entry inside the function
+            callee = None
+            if op in ("bl", "blr"): callee = args.split("<")[-1].rstrip(">") if "<" in args else args
+            elif op == "b":
+                m = re.search(r"\b([0-9a-f]+) <([^>]+)>", args)
+                if m and int(m.group(1), 16) not in idx: callee = m.group(2)
+            if op == "ret" and "x0" in st: rets = True
+            if callee is not None:
+                if op == "b" and callee in R: rets = True       # a tail call returns what its target returns
+                m = re.match(r"__aarch64_(cas|swp|ld(add|clr|eor|set))(\d+)_", callee)
+                if m:   # outline atomics: a store of N bytes through x1 (swp/ld*) or x2 (cas)
+                    p = "x2" if m.group(1) == "cas" else "x1"
+                    if p in st: stores.append((fn, a, callee, p, st[p]))
+                    regs = sorted(r for r in st if re.fullmatch(r"x[0-7]", r) and r != p)
+                else:
+                    regs = sorted(r for r in st if re.fullmatch(r"x[0-7]", r))
+                if regs: escapes.append((fn, a, callee, [(r, st[r]) for r in regs]))
+            mm = re.search(r"\[(x\d+|sp)(?:,\s*([^\]]+))?\]", args)
+            if op.startswith("st") and mm and X(mm.group(1)) in st:
+                b, rest = X(mm.group(1)), mm.group(2) or ""
+                A = (st[b] + (int(rest[1:], 0) if rest.startswith("#") else 0)
+                     if st[b] is not None and (rest == "" or re.fullmatch(r"#-?(0x[0-9a-f]+|\d+)", rest)) else None)
+                stores.append((fn, a, op, args, A))
+    return stores, escapes, rets
+
+
+def const_states(ins):
+    """Constant propagation over one function (reviewer-2 C2 on D-ALLOCOUT): for each instruction, the state
+    before it maps a register (x-name) to the frozenset of constants it may hold; a register not in the map
+    may hold anything. Defs: mov #imm / movz without shift / mov from wzr|xzr / mov reg (copy) / csel, csinc
+    and cset (from both inputs; csinc's second input + 1, cset 0 or 1); any other write, and any call for
+    x0..x18, makes it unknown. Same CFG and join (union, unknown absorbing) as taint_census."""
+    X = lambda r: "x" + r[1:] if re.fullmatch(r"[wx]\d+", r) else ("zr" if r in ("wzr", "xzr") else r)
+    def val(st, r):
+        return frozenset([0]) if X(r) == "zr" else st.get(X(r))
+    def transfer(st, op, args):
+        st = dict(st)
+        if op in ("bl", "blr"):
+            for i in range(19): st.pop("x%d" % i, None)
+            return st
+        o = [x.strip() for x in re.split(r",(?![^\[]*\])", args)] if args else []
+        if not o or op.startswith(("st", "cmp", "cmn", "tst", "b", "cb", "tb", "ret", "nop", "prfm")): return st
+        d = X(o[0]); new = None
+        if op in ("mov", "movz") and len(o) == 2 and re.fullmatch(r"#(0x[0-9a-f]+|\d+)", o[1]): new = frozenset([int(o[1][1:], 0)])
+        elif op == "mov" and len(o) == 2: new = val(st, o[1])
+        elif op == "csel" and len(o) == 4:
+            a, b = val(st, o[1]), val(st, o[2]); new = a | b if a is not None and b is not None else None
+        elif op == "csinc" and len(o) == 4:
+            a, b = val(st, o[1]), val(st, o[2]); new = a | frozenset(x + 1 for x in b) if a is not None and b is not None else None
+        elif op == "cset": new = frozenset([0, 1])
+        if new is None: st.pop(d, None)
+        else: st[d] = new
+        if op in LOADPAIR and len(o) > 1: st.pop(X(o[1]), None)
+        return st
+    def join(s1, s2):
+        return {r: s1[r] | s2[r] for r in s1.keys() & s2.keys()}
+    idx = {a: i for i, (a, _, _) in enumerate(ins)}
+    succ = []
+    for i, (a, op, args) in enumerate(ins):
+        s = []
+        if op == "br": s = list(range(len(ins)))
+        elif op not in ("ret", "b"): s = [i + 1] if i + 1 < len(ins) else []
+        if BRANCH.match(op) and op != "bl":
+            m = re.search(r"\b([0-9a-f]+) <", args)
+            if m and int(m.group(1), 16) in idx: s.append(idx[int(m.group(1), 16)])
+        succ.append(s)
+    IN = [None] * len(ins)
+    if not ins: return IN
+    IN[0] = {}; work = [0]
+    while work:
+        i = work.pop()
+        out = transfer(IN[i], ins[i][1], ins[i][2])
+        for j in succ[i]:
+            nj = out if IN[j] is None else join(IN[j], out)
+            if nj != IN[j]: IN[j] = nj; work.append(j)
+    return IN
+
+
+def strace_runs(chk):
+    """The full-strace runs external.txt lists for chk.row under keys strace1, strace2, ...: [(path, [lines])].
+    Each line is 'PID call(args) = ret'; the pid prefix is dropped."""
+    ext = [l.split("\t") for l in open(os.path.join(EV, "check", "external.txt"), encoding="utf-8").read().splitlines()
+           if l and not l.startswith("#")]
+    keys = sorted((e[2] for e in ext if e[1] == chk.row and re.fullmatch(r"strace\d+", e[2])), key=lambda k: int(k[6:]))
+    if not keys: chk.fail("external.txt lists no strace runs for %s" % chk.row)
+    out = []
+    for k in keys:
+        p, _, data = external_file(chk, k)
+        out.append((p, [re.sub(r"^\d+\s+", "", l) for l in data.decode("utf-8", "replace").splitlines() if l.strip()]))
+    return out
+
+
+def strace_shape(chk, runs):
+    """Common shape of the recorded runs: exactly one seccomp(SECCOMP_SET_MODE_FILTER ...) = 0, and after it only
+    write(...) and a final exit_group(...). Returns [(pre-seal calls, post-seal calls)]."""
+    out = []
+    for p, ls in runs:
+        s = [i for i, l in enumerate(ls) if l.startswith("seccomp(SECCOMP_SET_MODE_FILTER")]
+        if len(s) != 1 or not ls[s[0]].endswith("= 0"): chk.fail("%s: %d seccomp filter installs" % (p, len(s)))
+        post = ls[s[0] + 1:]
+        if not post or not post[-1].startswith("exit_group(") or any(not l.startswith(("write(", "exit_group(")) for l in post):
+            chk.fail("%s: post-seal calls %r" % (p, [l.split("(")[0] for l in post]))
+        out.append((ls[:s[0]], post))
     return out

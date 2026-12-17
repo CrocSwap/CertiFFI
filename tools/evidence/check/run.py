@@ -13,7 +13,8 @@ the same key and has status OK or FAIL (anything else: full run); a cached FAIL 
 run writes an entry.
 
 usage: python3 -I tools/evidence/check/run.py ROOT [--no-cache] [--write-results] [--cheap]
---cheap: only the required set and a re-hash of every image in tools/images.tsv (gates.py C-evidence on a land
+--cheap: only the required set and a re-hash of every image in tools/images.tsv and every file of
+check/external.txt against its result row (gates.py C-evidence on a land
 whose git diff touches no input); if the tools differ from tools/evidence/toolchain.txt (written by
 --write-results), a full run instead.
 exit 0 iff every check passes and the results table matches (or a valid cached OK for the same key)."""
@@ -77,7 +78,27 @@ def required(root):
     have = {c[:-3] for c in checks(root)}
     return ([f"required row {r} is not a premise row of tools/premises.tsv" for r in req if r not in prem] +
             [f"required row {r} has no check tools/evidence/check/{r}.py" for r in req if r not in have] +
-            [f"check {h}.py is for a row not in required.txt" for h in sorted(have - set(req))])
+            [f"check {h}.py is for a row not in required.txt" for h in sorted(have - set(req))] + lint(root))
+
+LINT = re.compile(r"expanduser|expandvars|os\.environ|getenv|Path\.home|"
+                  r"\b(?:open|listdir|scandir|glob|iglob|join|Path|isfile|exists|isdir)\([^)]*[\"'](?:/[\w.~-]|~)|"
+                  r"[\"']\.\.(?:/|[\"'])")
+
+def lint(root):
+    """reviewer-2 LOW: a check reads outside the repo only through _common (image() and external_sha()). Every
+    tools/evidence/check/*.py except _common.py and run.py must not use expanduser/expandvars, the environment, the
+    home directory, or a path-like literal (/x, ~) passed to open, listdir, glob, os.path.join and the like
+    (a literal used for matching, such as "/proc/", is fine), or a parent-step literal ".." / "../" anywhere.
+    RESIDUAL (accepted, reviewer-2 LOW-2): a path literal bound to a name first (p = "/etc/x"; open(p)) or built by
+    string operations passes the lint; review covers it."""
+    d = os.path.join(root, "tools", "evidence", "check")
+    out = []
+    for f in sorted(os.listdir(d)):
+        if not f.endswith(".py") or f in ("_common.py", "run.py"): continue
+        for n, l in enumerate(open(os.path.join(d, f), encoding="utf-8").read().splitlines(), 1):
+            code = l.split("#")[0]
+            if LINT.search(code): out.append(f"check {f}:{n} reads outside the repo except through _common: {l.strip()[:80]}")
+    return out
 
 def full_run(root):
     """(violations, result rows)."""
@@ -90,12 +111,21 @@ def full_run(root):
             return [f"{c}: timed out ({TIMEOUT} s)"], []
         if r.returncode != 0:
             return [f"{c}: exit {r.returncode}: " + " | ".join((r.stdout + r.stderr).strip().splitlines()[-2:])], []
-        return [], [l for l in r.stdout.splitlines() if l.startswith("RESULT\t")]
+        return [], [l for l in r.stdout.splitlines() if l.startswith(("RESULT\t", "EXTERNAL\t"))]
     v, rows = [], []
     with ThreadPoolExecutor(max_workers=4) as ex:
         for a, b in ex.map(one, checks(root)):
             v += a; rows += b
-    return v, sorted(set("\t".join(l.split("\t")[1:4]) for l in rows))
+    ext = sorted(set("\t".join([l.split("\t")[3], l.split("\t")[1], l.split("\t")[2]]) for l in rows if l.startswith("EXTERNAL\t")))
+    want = sorted(external(root))
+    if not v and ext != want:   # reviewer-2 C1: the external list cannot drift
+        v += [f"external.txt differs from the files checks hash: -{sorted(set(want) - set(ext))} +{sorted(set(ext) - set(want))}"]
+    return v, sorted(set("\t".join(l.split("\t")[1:4]) for l in rows if l.startswith("RESULT\t")))
+
+def external(root):
+    p = os.path.join(root, "tools", "evidence", "check", "external.txt")
+    return ["\t".join(l.split("\t")[:3]) for l in open(p, encoding="utf-8").read().splitlines()
+            if l and not l.startswith("#")] if os.path.isfile(p) else []
 
 def results_path(root):
     return os.path.join(root, "tools", "evidence", "results", "signer.tsv")
@@ -136,7 +166,16 @@ def main():
             except OSError as e:
                 bad.append(f"image {h[:8]}: {p} unreadable: {e.strerror}")
         if not rows: bad.append("tools/images.tsv lists no image")
-        print(f"cheap {'OK' if not bad else 'FAIL'} ({len(rows)} images re-hashed, required set OK)")
+        res = {tuple(l.split("\t")[:2]): l.split("\t")[2] for l in open(results_path(root)).read().splitlines()[1:] if l.count("\t") == 2}
+        ext = external(root)
+        for e in ext:                                        # reviewer-2 C1: out-of-repo records, like images
+            p, row, k = e.split("\t")
+            try:
+                h = hashlib.sha256(open(os.path.expanduser(p), "rb").read()).hexdigest()
+                if res.get((row, k)) != h: bad.append(f"external {p}: hash differs from result {row} {k}")
+            except OSError as err:
+                bad.append(f"external {p}: unreadable: {err.strerror}")
+        print(f"cheap {'OK' if not bad else 'FAIL'} ({len(rows)} images and {len(ext)} external files re-hashed, required set OK)")
         for x in bad: print(x)
         sys.exit(1 if bad else 0)
     key = input_key(root)
