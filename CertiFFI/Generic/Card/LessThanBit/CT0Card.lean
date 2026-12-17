@@ -4,7 +4,7 @@ public import CertiFFI.Generic.Card.LessThanBit.CT0Oblig
 public import CertiFFI.Generic.Card.LessThanBit.Words
 
 /-!
-# `LessThanBit.CT0Card`: CT0 for pairs of card runs (rev 6.3)
+# `LessThanBit.CT0Card`: CT0 for pairs of card runs (rev 6.4)
 
 `CT0LessThanBit` (rev 5) starts from any pair in `LtbScope 0`. The proof route through the l6
 card's per-word facts (irqwitness's `step_core'`) needs the card's own invariant `Inv k ∧ XView`
@@ -15,7 +15,8 @@ entry and keeps everything else:
   the l6 card invariant `Inv … g0 0 s` and `XView … s` hold. The
   existential is per run, so the two runs may hold different secrets.
   `CardEntry` also requires every code word's PA outside `sec` (`CodePAs`; rev 5 asked it of
-  word 0 only, through `FetchReady`).
+  word 0 only, through `FetchReady`), `LdpEnv` (EL2&0 regime, `FEAT_NV2` off, last encoding not
+  T16) and 8-byte aligned limb arrays `pa`, `pb`.
 * `CT0LessThanBitC`: `CT0LessThanBit` with `CardEntry` on both start states. The pub labels, the
   35-step run, the observations and the end conditions are unchanged.
 Chain labels (internal, not part of the claim): `ltbM k = ⟨(ltbLab k).lab, CardMid k⟩` for
@@ -112,10 +113,19 @@ def CardInv (k : Nat) (s : State) : Prop :=
     Inv I hI (real := real) Words.invNoLs64 a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧
     XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3 s
 
+/-- Per-state facts the LDP read pairing needs that the card invariant does not carry: the EL2&0
+translation regime, `FEAT_NV2` off, and the last decoded encoding not T16 (irqwitness's audit of
+`LoadReady`/`DataAbortReady`). The card's deployment state has them (`HostCfg`, the chip
+features, A64-only code). -/
+def LdpEnv (s : State) : Prop :=
+  Translate.runVal (TranslationRegime EL0) s = some .Regime_EL20 ∧
+  featureAt s.regs .FEAT_NV2 = false ∧ s.regs.«__ThisInstrEnc» ≠ .__T16
+
 /-- The card-run entry condition (rev 6's added conjunct): the card invariant at word 0, and
-every code word's PA outside `sec`. -/
+every code word's PA outside `sec`, `LdpEnv`, and both limb arrays 8-byte aligned. -/
 def CardEntry (s : State) : Prop :=
-  CardInv I hI (real := real) base pa pb 0 s ∧ CodePAs base sec s
+  CardInv I hI (real := real) base pa pb 0 s ∧ CodePAs base sec s ∧ LdpEnv s ∧
+  pa.toNat % 8 = 0 ∧ pb.toNat % 8 = 0
 
 /-- The chain's state invariant before word `k` (`1 ≤ k ≤ 34`). The `sec` facts (limb PAs
 secret, code and tables public) are carried: the card invariant does not mention `sec`. -/
@@ -123,7 +133,7 @@ def CardMid (sec : Nat → Prop) (k : Nat) (s : State) : Prop :=
   s.regs._PC = base + BitVec.ofNat 64 (4 * k) ∧ CardInv I hI (real := real) base pa pb k s ∧
   WalkBaseM r0 s ∧ IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend s.regs ∧
   LimbPAs pa sec s ∧ LimbPAs pb sec s ∧ FetchReady (fun p => ¬ sec p) s ∧ CodePAs base sec s ∧
-  featureAt s.regs .FEAT_GCS = false ∧ featureAt s.regs .FEAT_PMUv3_ICNTR = false
+  featureAt s.regs .FEAT_GCS = false ∧ featureAt s.regs .FEAT_PMUv3_ICNTR = false ∧ LdpEnv s
 
 /-- The chain label before word `k`: `ltbLab 0` with the card entry at `k = 0`, `CardMid`
 after. -/
