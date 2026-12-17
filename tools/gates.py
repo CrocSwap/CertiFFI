@@ -607,7 +607,7 @@ WITNESS_EXEMPT_GUARDS = ("CertiFFI.Generic.Card.LessThanBit.InWindow",)
 # {claim theorem: ((clause id, ruling, until, clause hash), ...)}. An id here may be
 # exempted for that claim even without an exemptable guard; the INFO label names the ruling, and
 # C-claim prints a WARN line (debt, reviewer-2) for every entry while it exists. Empty until Doug rules.
-WITNESS_EXEMPT_IDS = {   # Doug D2106 + D2157: the two A2 witnesses only; remove the entries when B lands
+WITNESS_EXEMPT_IDS = {   # Doug D2106 + D2157: the two A2 witnesses only; remove the entries when the executed witness B (not D2177 STEP B) lands
     "CertiFFI.Programs.Signer.Runtime.card_v1C'_signer": (
         ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
          'the executed witness (B / contract GB10 witness) lands', 'c914de9d2386b495'),
