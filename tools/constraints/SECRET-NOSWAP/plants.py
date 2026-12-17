@@ -77,7 +77,8 @@ def plant(name, expect, fs, secrets=("10000-11000",), pid=PID, allow=ALLOW, need
         ex = [x.replace("@D", d) for x in extra]
         report(name, expect, run(d, os.path.join(d, "st.json"), pid, secrets, allow, ex,
                                  os.path.join(d, "trace.txt") if trace else None),
-               ((f"NODE /proc/{PID}/smaps",) if pid else ()) + tuple(need))
+               ((f"NODE /proc/{PID}/smaps",) if pid and "--smaps" not in ex else ())
+               + tuple(need))
     finally:
         shutil.rmtree(d)
 
@@ -140,8 +141,19 @@ plant("no-pid", "FAIL", files(LOCKED), pid=None, need=("needs --pid",))
 plant("smaps-missing", "FAIL",
       {k: v for k, v in files(LOCKED).items() if not k.endswith("smaps")})
 plant("secret-from-run-record", "PASS",
-      {**files(LOCKED), "run.rec": "BASE 0x10000\nSECRET 10010-10fe0\n"}, secrets=(),
+      {**files(LOCKED), "run.rec": f"PID {PID}\nBASE 0x10000\nSECRET 10010-10fe0\n"},
+      secrets=(),
       extra=("--secret-from", "@D/run.rec"), need=("secret 0x10000-0x11000: locked",))
+plant("run-record-other-pid", "FAIL",
+      {**files(LOCKED), "run.rec": "PID 999\nSECRET 10000-11000\n"}, secrets=(),
+      extra=("--secret-from", "@D/run.rec"), need=("FAIL run record",))
+plant("trace-from-other-pid", "FAIL",
+      files(LOCKED, trace=TRACE.replace(f"{PID} ", "999 ")), need=("FAIL the trace is this run",))
+plant("recorded-smaps-other-pid", "FAIL",
+      {**files(LOCKED), "rec.smaps": "PID 999\n" + LOCKED}, extra=("--smaps", "@D/rec.smaps"),
+      need=("FAIL recorded smaps",))
+plant("recorded-smaps-this-pid", "PASS",
+      {**files(LOCKED), "rec.smaps": f"PID {PID}\n" + LOCKED}, extra=("--smaps", "@D/rec.smaps"))
 STK = vma(0xfff0000, 0xfff8000, True, "[stack]")
 plant("lock-stack-locked", "PASS",
       files(LOCKED + STK, trace=tr(LOCK, "mlock(0xfff4000, 16384) = 0", READ, SEAL)),
@@ -170,7 +182,8 @@ if mode != "late":
 if mode == "unlock":
     libc.munlock(ctypes.c_void_p(b + 4096), 4096)
     libc.mlock2(ctypes.c_void_p(b + 4096), 4096, 0)
-open(os.path.join(d, "smaps.rec"), "w").write(open("/proc/self/smaps").read())
+open(os.path.join(d, "smaps.rec"), "w").write("PID %d\n" % os.getpid()
+                                               + open("/proc/self/smaps").read())
 if mode.startswith("nodump"):
     libc.prctl(4, 0, 0, 0, 0)
 print(os.getpid(), "%x-%x" % (b + 4096, b + 3 * 4096), flush=True)

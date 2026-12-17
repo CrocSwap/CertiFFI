@@ -39,6 +39,9 @@ Check, with --pid PID (the deployment at the seal; without --pid FAIL):
   * after the seal the program cannot undo the locking: the post-seal allowlist --filter-allow
     N,N,... (a profile parameter from @facts:Signer.filterAllow; without it FAIL) is a SUBSET of
     an explicit safe set with no memory-management or exec syscall (reviewer-2 LOW-1).
+  * SAME RUN (reviewer-2 LOW, ASLR): the trace has lines from --pid (strace -f prefixes each
+    line with its pid), and a recorded --smaps or --secret-from file carries a 'PID <pid>' line
+    (the recorder writes it); a mismatch is a FAIL.
 INFO only: /proc/swaps (with no swap configured the meaning holds trivially, but that is a host
 setting, not this route).
 ROOT/HOST TRUST: hibernation images, kdump/crash dumps, /dev/mem and other root readers write or
@@ -93,11 +96,18 @@ def covered(lo, hi, ivs):
     return p >= hi
 
 
-def trace_check(path, secrets, inputs, cond, stack=()):
+def same_pid(path, pid, cond, what):
+    ok = any(l.split() == ["PID", str(pid)] for l in open(path, errors="replace"))
+    cond(ok, f"{what} {path} names this run (a 'PID {pid}' line)")
+
+
+def trace_check(path, secrets, inputs, cond, stack=(), pid=None):
     """MED-1 order + LOW-2 lock-to-seal window, over an strace -f -y log."""
     locks, locked_all, first_in, seal = [], False, None, None
     lines = open(path, errors="replace").read().splitlines()
     print(f"INFO trace {len(lines)} lines")
+    mine = sum(1 for l in lines if l.split(None, 1)[:1] == [str(pid)])
+    cond(mine > 0, f"the trace is this run's: {mine} line(s) from pid {pid}")
     for n, l in enumerate(lines, 1):
         m = LINE.match(l)
         if not m:
@@ -187,11 +197,13 @@ def main():
         secrets = [rng(r) for r in a.secret]
         if a.secret_from:
             print(f"NODE {os.path.abspath(a.secret_from)}")
+            same_pid(a.secret_from, a.pid, cond, "run record")
             secrets += [rng(l.split()[1]) for l in open(a.secret_from)
                         if l.startswith("SECRET ")]
         if a.smaps:
             src = os.path.abspath(a.smaps)
             print(f"NODE {src}")
+            same_pid(src, a.pid, cond, "recorded smaps")
         else:
             src = os.path.join(root, f"proc/{a.pid}/smaps")
             print(f"NODE /proc/{a.pid}/smaps")
@@ -245,7 +257,7 @@ def main():
         cond(False, "needs --trace (the run's strace -f -y log: lock-before-input order)")
     elif a.pid is not None:
         print(f"NODE {os.path.abspath(a.trace)}")
-        trace_check(a.trace, secrets, a.input, cond, stack)
+        trace_check(a.trace, secrets, a.input, cond, stack, a.pid)
     filter_allow(a.filter_allow, cond)
     try:
         sw = [l for l in open(os.path.join(root, "proc/swaps")).read().splitlines()[1:]
