@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Generic.Abi.Defs.ProgramFacts
 public import CertiFFI.Programs.Signer.Interface.Facts
+public import CertiFFI.Programs.Signer.Interface.FactsRows
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerFacts.Data0
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerFacts.Data1
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerFacts.Data2
