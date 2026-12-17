@@ -12,6 +12,10 @@ and must die by SIGILL; a CONTROL (mrs cntvct_el0, EL0-readable) must return nor
 so a probe that cannot execute code at all is not read as 'trapped' (non-vacuity witness).
 Scope: the probe observes the trap configuration at the probe child's own EL0 resumes; the sysctl is
 what makes it hold for every task (a task's PMUSERENR is set only through perf user access).
+'Every CPU it may run on' is checked over the CPUs online at probe time (or --cpus); a CPU onlined
+mid-run is D-R1-HOTPLUG's scope, not this check's (reviewer-2 LOW-2). Not covered here (reviewer-2
+LOW-1): SPE/BRBE (D-NOPERF); the generic timer CNTVCT/CNTPCT, EL0-readable by design and relied on by the
+control (CT1/CT-T self-timing); host sysfs/driver readouts (HOST-READOUT-PRIV).
 usage: python3 -I linux.py [--root /] [--cpus SET] [--phase pre|exit] [--state F]
        [--probe-override JSON]  (plants only, refused for --root /: {cpu: {probe: exit code}})
 'VERDICT PASS' (rc 0) or 'VERDICT FAIL' (rc 1); errors fail closed."""
