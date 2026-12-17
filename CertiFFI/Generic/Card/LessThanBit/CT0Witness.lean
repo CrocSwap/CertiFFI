@@ -1,5 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunRegAgree
+public import CertiFFI.Generic.Card.LessThanBit.CT0WF
 public import CertiFFI.Generic.Card.LessThanBit.CT0
 public import CertiFFI.Generic.Card.LessThanBit.CT0Entry
 
@@ -52,9 +54,9 @@ theorem limbs_stK (k : Bool) : ∀ i, i < 32 →
   intro i hi
   refine ⟨?_, ?_⟩
   · rw [show (0#64 : BitVec 64) = BitVec.ofNat 64 0 from rfl, va_eq 0 i,
-      IsaWitness.Release.Export.LtbCt0Witness.readByte_stK k _ (by omega), limbsA k i hi]
+      CT0WF.readByte_stK k _ (by omega), limbsA k i hi]
   · rw [show (0x40#64 : BitVec 64) = BitVec.ofNat 64 0x40 from rfl, va_eq 0x40 i,
-      IsaWitness.Release.Export.LtbCt0Witness.readByte_stK k _ (by omega), limbsB k i hi]
+      CT0WF.readByte_stK k _ (by omega), limbsB k i hi]
 
 /-- The two answers differ: `1 < 0` is false, `0 < 1` is true. -/
 theorem flow_differs : flow 1 0 0 0 0 0 0 0 ≠ flow 0 0 0 0 1 0 0 0 := by decide
@@ -62,8 +64,8 @@ theorem flow_differs : flow 1 0 0 0 0 0 0 0 ≠ flow 0 0 0 0 1 0 0 0 := by decid
 /-- The two witness states are related at the card's entry label. -/
 theorem slow_stK :
     SLow (ltbLab 0x80#64 0#64 0x40#64 secK CT0Entry.r0K 0) (stK true) (stK false) := by
-  refine ⟨⟨fun l _ => IsaWitness.Std.UserView.LocAlg.copy_self _ _, rfl, rfl,
-    fun p hp => IsaWitness.Release.Export.LtbCt0Witness.mem_stK_low true false p hp,
+  refine ⟨⟨IsaWitness.Release.Export.TwoRunRegAgree.agree_refl _ _, rfl, rfl,
+    fun p hp => CT0WF.mem_stK_low true false p hp,
     trivial, trivial⟩, ?_, ?_⟩
   · exact CT0Entry.scope_stK true
   · exact CT0Entry.scope_stK false

@@ -1,4 +1,7 @@
 module
+public import IsaWitness.Release.Export.SeeResetView
+public import IsaWitness.Release.Export.TwoRunRegAgree
+public import CertiFFI.Generic.Card.LessThanBit.CT0WF
 public import CertiFFI.Generic.Card.LessThanBit.CT0Run
 public import CertiFFI.Generic.Card.LessThanBit.CT0Scope
 public import CertiFFI.Generic.Card.LessThanBit.Cen
@@ -28,6 +31,9 @@ Named hypotheses (OPEN):
 @[expose] public section
 set_option autoImplicit false
 
+open IsaWitness.Release.Export.TwoRunRegAgree (agree_bank64 agree_bank128 agree_bank32
+  agree_bankSignal
+  agree_bankBool agree_bankVecBool32 agree_bankOptIrq)
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.L6 IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open IsaWitness.Release.Export.SvebM1b IsaWitness.Release.Export.S3Rebuild
@@ -55,20 +61,8 @@ def G4Kept (s t : State) : Prop :=
 
 /-- `G4Kept` from agreement on `g4Locs`. -/
 theorem g4Kept_of_agree {s t : State} (h : Agree g4Locs s.regs t.regs) : G4Kept s t := by
-  have g : ∀ l ∈ g4Locs, l.copy s.regs t.regs = t.regs := fun l hl => h l hl
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · have := congrArg (fun q : Regs => q.bank_BitVec_32 .GICC_CTLR)
-      (g (.bBitVec_32 .GICC_CTLR) (by decide))
-    simp only [Loc.copy] at this; simpa using this.symm
-  · have := congrArg (fun q : Regs => q.bank_Vector_Bool_32 .SPESampleCounterPending)
-      (g (.bVector_Bool_32 .SPESampleCounterPending) (by decide))
-    simp only [Loc.copy] at this; simpa using this.symm
-  · have := congrArg (fun q : Regs => q.bank_Vector_Bool_32 .SPESampleCounterValid)
-      (g (.bVector_Bool_32 .SPESampleCounterValid) (by decide))
-    simp only [Loc.copy] at this; simpa using this.symm
-  · have := congrArg (fun q : Regs => q.bank_Option_InterruptID .__GIC_Active) 
-      (g (.bOption_InterruptID .__GIC_Active) (by decide))
-    simp only [Loc.copy] at this; simpa using this.symm
+  exact ⟨(agree_bank32 h (by decide)).symm, (agree_bankVecBool32 h (by decide)).symm,
+    (agree_bankVecBool32 h (by decide)).symm, (agree_bankOptIrq h (by decide)).symm⟩
 
 /-- `WalkBase` gives `WalkBaseM`. -/
 theorem walkBaseM_of {r0 : Regs} {s : State} (h : WalkBase r0 s) : WalkBaseM r0 s := by
@@ -100,7 +94,7 @@ theorem limbPAs_seeReset [IsaWitness.ModelIface.Step.StepFacts] {p : BitVec 64}
   intro i hi
   obtain ⟨h1, h2, h3⟩ := h i hi
   refine ⟨?_, ?_, ?_⟩
-  · simpa only [Translate.el0ReadByte?, hc, hm, hmem] using h1
+  · rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]; exact h1
   · intro c hc'; rw [hc] at hc'; rw [hm]; exact h2 c hc'
   · intro c hc'; rw [hc] at hc'; rw [hm]; exact h3 c hc'
 
@@ -201,7 +195,7 @@ theorem step_core (a0 a1 a2 a3 b0 b1 b2 b3 base : BitVec 64) (g0 : Rs) (r0 : Reg
       (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset (fun l hl => by
       have h : (walkLocs.all fun l => !(Loc.bInt .SEE).overlaps l) = true := by decide +kernel
       simpa using List.all_eq_true.1 h l hl) s) hag0
-  have hm0 := IsaWitness.Release.Export.GicPendingMono.instrCycle_gicPendingMono
+  have hm0 := CT0WF.instrCycle_gicPendingMono
     (show InstrCycle real Words.invNoLs64 (seeReset s) t from hc)
   have hm : ArmFull.Register.__GIC_Pending.get t.regs = none ∨
       ArmFull.Register.__GIC_Pending.get t.regs = ArmFull.Register.__GIC_Pending.get s.regs := hm0
@@ -267,7 +261,7 @@ private theorem g4_ldp0 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : S
   have ha := ldp_agreeR I hI hCL hS4 hP hClean hDraws H hc hel _
     hf (by decide +kernel) ⟨1#1, 1#7, 11#5, 1#5, 8#5⟩ (by decide +kernel) (by decide +kernel)
     (by decide +kernel) (by decide +kernel)
-    IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
+    CT0WF.pure_AccessDescriptor
     (by decide +kernel) (by decide +kernel) b0 b1 hsite hend
   have hag : Agree g4Locs (seeReset s).regs t.regs := fun l hl =>
     ha l (by revert l; decide +kernel) (by revert l; decide +kernel)
@@ -290,7 +284,7 @@ private theorem g4_ldp1 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : S
   have ha := ldp_agreeR I hI hCL hS4 hP hClean hDraws H hc hel _
     hf (by decide +kernel) ⟨1#1, 1#7, 10#5, 0#5, 9#5⟩ (by decide +kernel) (by decide +kernel)
     (by decide +kernel) (by decide +kernel)
-    IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
+    CT0WF.pure_AccessDescriptor
     (by decide +kernel) (by decide +kernel) a0 a1 hsite hend
   have hag : Agree g4Locs (seeReset s).regs t.regs := fun l hl =>
     ha l (by revert l; decide +kernel) (by revert l; decide +kernel)
@@ -313,7 +307,7 @@ private theorem g4_ldp12 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : 
   have ha := ldp_agreeR I hI hCL hS4 hP hClean hDraws H hc hel _
     hf (by decide +kernel) ⟨1#1, 3#7, 14#5, 0#5, 13#5⟩ (by decide +kernel) (by decide +kernel)
     (by decide +kernel) (by decide +kernel)
-    IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
+    CT0WF.pure_AccessDescriptor
     (by decide +kernel) (by decide +kernel) a2 a3 hsite hend
   have hag : Agree g4Locs (seeReset s).regs t.regs := fun l hl =>
     ha l (by revert l; decide +kernel) (by revert l; decide +kernel)
@@ -336,7 +330,7 @@ private theorem g4_ldp15 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : 
   have ha := ldp_agreeR I hI hCL hS4 hP hClean hDraws H hc hel _
     hf (by decide +kernel) ⟨1#1, 3#7, 9#5, 1#5, 12#5⟩ (by decide +kernel) (by decide +kernel)
     (by decide +kernel) (by decide +kernel)
-    IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
+    CT0WF.pure_AccessDescriptor
     (by decide +kernel) (by decide +kernel) b2 b3 hsite hend
   have hag : Agree g4Locs (seeReset s).regs t.regs := fun l hl =>
     ha l (by revert l; decide +kernel) (by revert l; decide +kernel)
@@ -443,7 +437,7 @@ theorem step_coreM (a0 a1 a2 a3 b0 b1 b2 b3 base : BitVec 64) (g0 : Rs) (r0 : Re
       (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset (fun l hl => by
       have h : (walkLocs.all fun l => !(Loc.bInt .SEE).overlaps l) = true := by decide +kernel
       simpa using List.all_eq_true.1 h l hl) s) hag0
-  have hm0 := IsaWitness.Release.Export.GicPendingMono.instrCycle_gicPendingMono
+  have hm0 := CT0WF.instrCycle_gicPendingMono
     (show InstrCycle real Words.invNoLs64 (seeReset s) t from hc)
   have hm : ArmFull.Register.__GIC_Pending.get t.regs = none ∨
       ArmFull.Register.__GIC_Pending.get t.regs = ArmFull.Register.__GIC_Pending.get s.regs := hm0
@@ -656,7 +650,7 @@ theorem cardMid_stepStart [IsaWitness.ModelIface.Step.StepFacts] (base pa pb : B
   obtain ⟨-, -, -, -, hLA, hLB, hFR, -, hgcs, hicn, -⟩ := hM
   exact ⟨⟨hcode, hW, limbPAs_seeReset hLA, limbPAs_seeReset hLB, hOff, hCtx, hnmi, hq, htme,
     hbtt, hed, ⟨hbt, hgcs⟩, hicn, hemu⟩, hargs,
-    IsaWitness.Release.TwoRun.fetchReady_seeReset hFR⟩
+    IsaWitness.Release.Export.TwoRunRegAgree.fetchReady_seeReset hFR⟩
 
 omit hCL hS4 hP hClean hDraws in
 set_option linter.unusedSectionVars false in

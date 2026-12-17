@@ -1,4 +1,5 @@
 module
+public import IsaWitness.Release.Export.TwoRunRegAgree
 public import IsaWitness.Release.Export.TwoRunCycleKeep
 public import CertiFFI.Generic.Card.LessThanBit.CT0Oblig
 public import CertiFFI.Generic.Card.LessThanBit.CT0Card
@@ -16,6 +17,9 @@ locations of `Mem_read`'s OK frame (`GICC_CTLR`, `SPESampleCounterPending/Valid`
 
 @[expose] public section
 namespace CertiFFI.Generic.Card.LessThanBit.CT0Scope
+open IsaWitness.Release.Export.TwoRunRegAgree (agree_bank64 agree_bank128 agree_bank32
+  agree_bankSignal
+  agree_bankBool agree_bankVecBool32 agree_bankOptIrq)
 open Sail ArmFull IsaWitness.Std IsaWitness.ModelIface.Model
 open IsaWitness.Std.Cycle.InstrFrame
 open CertiFFI.Generic.Card.LessThanBit CT0CenLocs
@@ -34,7 +38,7 @@ theorem pinPS_of_agree {r r' : Regs} (h : Agree walkLocs r r') :
     have hm : Loc.pstate f ∈ walkLocs := by
       simp only [walkLocs, List.mem_append, List.mem_map]
       exact .inr ⟨f, hf, rfl⟩
-    exact (IsaWitness.Std.SimdAccess.agree_pstateField h f hm).symm
+    exact (IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h f hm).symm
   generalize r.PSTATE = p at hf ⊢
   generalize r'.PSTATE = p' at hf ⊢
   cases p
@@ -77,40 +81,20 @@ theorem walkBase_keep {r0 : Regs} {s t : State} (hW : WalkBase r0 s)
       s.regs.bank_Option_InterruptID .__GIC_Pending) :
     WalkBase r0 t := by
   obtain ⟨h64, h128, hed, hdp, hdo, hgc, hsp, hsv, hga, hgp, hdb, hsi, hrl, hrt, hsh, hps⟩ := hW
-  have g : ∀ l ∈ walkLocs, l.copy s.regs t.regs = t.regs := fun l hl => hag l hl
-  refine ⟨fun reg hr => ?_, ?_, hEd.trans hed, ?_, ?_, hGc.trans hgc, hSp.trans hsp,
-    hSv.trans hsv, hGa.trans hga, hGp.trans hgp, ?_, ?_, ?_, ?_, ?_,
+  have hm : ∀ reg, walkOff64 reg = true → Loc.bBitVec_64 reg ∈ walkLocs := fun reg hr => by
+    simp only [walkLocs, List.mem_append, List.mem_map]
+    exact .inl (.inl ⟨reg, walk64_of hr, rfl⟩)
+  exact ⟨fun reg hr => (agree_bank64 hag (hm reg hr)).symm.trans (h64 reg hr),
+    (agree_bank128 hag (by decide)).symm.trans h128, hEd.trans hed,
+    (agree_bank32 hag (by decide)).symm.trans hdp,
+    (agree_bank32 hag (by decide)).symm.trans hdo, hGc.trans hgc, hSp.trans hsp,
+    hSv.trans hsv, hGa.trans hga, hGp.trans hgp,
+    (agree_bankSignal hag (by decide)).symm.trans hdb,
+    (agree_bankSignal hag (by decide)).symm.trans hsi,
+    (agree_bankSignal hag (by decide)).symm.trans hrl,
+    (agree_bankSignal hag (by decide)).symm.trans hrt,
+    (agree_bankBool hag (by decide)).symm.trans hsh,
     (pinPS_of_agree hag).trans hps⟩
-  · have hm : Loc.bBitVec_64 reg ∈ walkLocs := by
-      simp only [walkLocs, List.mem_append, List.mem_map]
-      exact .inl (.inl ⟨reg, walk64_of hr, rfl⟩)
-    have := congrArg (fun q : Regs => q.bank_BitVec_64 reg) (g _ hm)
-    simp only [Loc.copy] at this
-    rw [← h64 reg hr]; simpa using this.symm
-  all_goals first
-    | (have := congrArg (fun q : Regs => q.bank_BitVec_128 ._VTTBR_EL2)
-          (g (.bBitVec_128 ._VTTBR_EL2) (by decide))
-       simp only [Loc.copy] at this; rw [← h128]; simpa using this.symm)
-    | (have := congrArg (fun q : Regs => q.bank_BitVec_32 ._DBGPRCR)
-          (g (.bBitVec_32 ._DBGPRCR) (by decide))
-       simp only [Loc.copy] at this; rw [← hdp]; simpa using this.symm)
-    | (have := congrArg (fun q : Regs => q.bank_BitVec_32 ._DBGOSDLR)
-          (g (.bBitVec_32 ._DBGOSDLR) (by decide))
-       simp only [Loc.copy] at this; rw [← hdo]; simpa using this.symm)
-    | (have := congrArg (fun q : Regs => q.bank_Signal .DBGEN) (g (.bSignal .DBGEN) (by decide))
-       simp only [Loc.copy] at this; rw [← hdb]; simpa using this.symm)
-    | (have := congrArg (fun q : Regs => q.bank_Signal .SPIDEN)
-          (g (.bSignal .SPIDEN) (by decide))
-       simp only [Loc.copy] at this; rw [← hsi]; simpa using this.symm)
-    | (have := congrArg (fun q : Regs => q.bank_Signal .RLPIDEN)
-          (g (.bSignal .RLPIDEN) (by decide))
-       simp only [Loc.copy] at this; rw [← hrl]; simpa using this.symm)
-    | (have := congrArg (fun q : Regs => q.bank_Signal .RTPIDEN)
-          (g (.bSignal .RTPIDEN) (by decide))
-       simp only [Loc.copy] at this; rw [← hrt]; simpa using this.symm)
-    | (have := congrArg (fun q : Regs => q.bank_Bool .__apply_effective_shareability)
-          (g (.bBool .__apply_effective_shareability) (by decide))
-       simp only [Loc.copy] at this; rw [← hsh]; simpa using this.symm)
 
 
 /-- `walkBase_keep` for `WalkBaseM` (no `EDSCR`, rev 6.1). -/
@@ -127,40 +111,19 @@ theorem walkBaseM_keep {r0 : Regs} {s t : State} (hW : WalkBaseM r0 s)
       s.regs.bank_Option_InterruptID .__GIC_Pending) :
     WalkBaseM r0 t := by
   obtain ⟨h64, h128, hdp, hdo, hgc, hsp, hsv, hga, hgp, hdb, hsi, hrl, hrt, hsh, hps⟩ := hW
-  have g : ∀ l ∈ walkLocs, l.copy s.regs t.regs = t.regs := fun l hl => hag l hl
-  refine ⟨fun reg hr => ?_, ?_, ?_, ?_, hGc.trans hgc, hSp.trans hsp,
-    hSv.trans hsv, hGa.trans hga, hGp.trans hgp, ?_, ?_, ?_, ?_, ?_,
+  have hm : ∀ reg, walkOff64 reg = true → Loc.bBitVec_64 reg ∈ walkLocs := fun reg hr => by
+    simp only [walkLocs, List.mem_append, List.mem_map]
+    exact .inl (.inl ⟨reg, walk64_of hr, rfl⟩)
+  exact ⟨fun reg hr => (agree_bank64 hag (hm reg hr)).symm.trans (h64 reg hr),
+    (agree_bank128 hag (by decide)).symm.trans h128, (agree_bank32 hag (by decide)).symm.trans hdp,
+    (agree_bank32 hag (by decide)).symm.trans hdo, hGc.trans hgc, hSp.trans hsp,
+    hSv.trans hsv, hGa.trans hga, hGp.trans hgp,
+    (agree_bankSignal hag (by decide)).symm.trans hdb,
+    (agree_bankSignal hag (by decide)).symm.trans hsi,
+    (agree_bankSignal hag (by decide)).symm.trans hrl,
+    (agree_bankSignal hag (by decide)).symm.trans hrt,
+    (agree_bankBool hag (by decide)).symm.trans hsh,
     (pinPS_of_agree hag).trans hps⟩
-  · have hm : Loc.bBitVec_64 reg ∈ walkLocs := by
-      simp only [walkLocs, List.mem_append, List.mem_map]
-      exact .inl (.inl ⟨reg, walk64_of hr, rfl⟩)
-    have := congrArg (fun q : Regs => q.bank_BitVec_64 reg) (g _ hm)
-    simp only [Loc.copy] at this
-    rw [← h64 reg hr]; simpa using this.symm
-  all_goals first
-    | (have := congrArg (fun q : Regs => q.bank_BitVec_128 ._VTTBR_EL2)
-          (g (.bBitVec_128 ._VTTBR_EL2) (by decide))
-       simp only [Loc.copy] at this; rw [← h128]; simpa using this.symm)
-    | (have := congrArg (fun q : Regs => q.bank_BitVec_32 ._DBGPRCR)
-          (g (.bBitVec_32 ._DBGPRCR) (by decide))
-       simp only [Loc.copy] at this; rw [← hdp]; simpa using this.symm)
-    | (have := congrArg (fun q : Regs => q.bank_BitVec_32 ._DBGOSDLR)
-          (g (.bBitVec_32 ._DBGOSDLR) (by decide))
-       simp only [Loc.copy] at this; rw [← hdo]; simpa using this.symm)
-    | (have := congrArg (fun q : Regs => q.bank_Signal .DBGEN) (g (.bSignal .DBGEN) (by decide))
-       simp only [Loc.copy] at this; rw [← hdb]; simpa using this.symm)
-    | (have := congrArg (fun q : Regs => q.bank_Signal .SPIDEN)
-          (g (.bSignal .SPIDEN) (by decide))
-       simp only [Loc.copy] at this; rw [← hsi]; simpa using this.symm)
-    | (have := congrArg (fun q : Regs => q.bank_Signal .RLPIDEN)
-          (g (.bSignal .RLPIDEN) (by decide))
-       simp only [Loc.copy] at this; rw [← hrl]; simpa using this.symm)
-    | (have := congrArg (fun q : Regs => q.bank_Signal .RTPIDEN)
-          (g (.bSignal .RTPIDEN) (by decide))
-       simp only [Loc.copy] at this; rw [← hrt]; simpa using this.symm)
-    | (have := congrArg (fun q : Regs => q.bank_Bool .__apply_effective_shareability)
-          (g (.bBool .__apply_effective_shareability) (by decide))
-       simp only [Loc.copy] at this; rw [← hsh]; simpa using this.symm)
 
 section Census
 open Sail.ConcurrencyInterfaceV1 ArmFull.Functions

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Generic.Card.LessThanBit.CT0WF
 public import CertiFFI.Generic.Card.LessThanBit.CT0Witness
 public import CertiFFI.Generic.Card.LessThanBit.Rebuild
 public import CertiFFI.Generic.Card.LessThanBit.Hav
@@ -190,28 +191,28 @@ theorem inv0_stK (k : Bool) :
   have hS := card_stepSafeW I hI Words.invNoLs64 hCL hS4 hP hClean hDraws
     (limbA k) 0 0 0 (limbB k) 0 0 0 0x80#64 g0 hout hx hav
     (fun j hj => noEret j (by omega)) Words.invNoLs64_of_full
-  have hpc : (stK k).regs._PC = 0x80#64 := IsaWitness.Release.Export.LtbCt0Witness.pc
-  have hss := IsaWitness.Release.Export.LtbCt0Witness.seeReset_stK k
+  have hpc : (stK k).regs._PC = 0x80#64 := CT0WF.pc
+  have hss := CT0WF.seeReset_stK k
   have hX : XView 0x80#64 (track (stK k).regs.gpr).x0 (track (stK k).regs.gpr).x1
       (limbA k) 0 0 0 (limbB k) 0 0 0 (stK k) := by
-    rw [show (track (stK k).regs.gpr).x0 = 0#64 from IsaWitness.Release.Export.LtbCt0Witness.x0,
-      show (track (stK k).regs.gpr).x1 = 0x40#64 from IsaWitness.Release.Export.LtbCt0Witness.x1]
+    rw [show (track (stK k).regs.gpr).x0 = 0#64 from CT0WF.x0,
+      show (track (stK k).regs.gpr).x1 = 0x40#64 from CT0WF.x1]
     exact CT0Entry.xview_stK k
   have hc0 := CT0Entry.codeImage_stK k 0 (by decide)
   rw [show (0x80#64 : BitVec 64) + BitVec.ofNat 64 (4 * 0) = 0x80#64 from rfl] at hc0
   have hL := card_initV I hI Words.invNoLs64 hCL hS4 hP hClean hDraws
     (limbA k) 0 0 0 (limbB k) 0 0 0 0x80#64 (stK k) hpc
-    (by rw [hss]; exact IsaWitness.Release.Export.LtbCt0Witness.chip k)
-    (by rw [hss]; exact IsaWitness.Release.Export.LtbCt0Witness.maintained k)
-    (by rw [hss]; exact IsaWitness.Release.Export.LtbCt0Witness.entryRun k)
-    (by rw [hss]; exact IsaWitness.Release.Export.LtbCt0Witness.cfgScope k)
-    (by rw [hss]; exact IsaWitness.Release.Export.LtbCt0Witness.emu k)
-    (by rw [hss]; exact IsaWitness.Release.Export.LtbCt0Witness.userP k)
+    (by rw [hss]; exact CT0WF.chip k)
+    (by rw [hss]; exact CT0WF.maintained k)
+    (by rw [hss]; exact CT0WF.entryRun k)
+    (by rw [hss]; exact CT0WF.cfgScope k)
+    (by rw [hss]; exact CT0WF.emu k)
+    (by rw [hss]; exact CT0WF.userP k)
     (fun _ f hf => Words.invNoLs64_ls64 f hf) Words.invNoLs64_sub Words.invNoLs64_of_full
-    (by rw [hss]; exact IsaWitness.Release.Export.LtbCt0Witness.cfg0_stK k)
+    (by rw [hss]; exact CT0WF.cfg0_stK k)
     (by rw [hss, hpc]; decide)
     (by rw [hss, hpc]; exact ⟨cb 0 0, cb 0 1, cb 0 2, cb 0 3, cw0, hc0⟩)
-    (by rw [hss]; exact IsaWitness.Release.Export.LtbCt0Witness.profInv.1)
+    (by rw [hss]; exact CT0WF.profInv.1)
     (by rw [hss]; exact btn) hX
   rw [hg] at hL
   have h0 : Inv I hI (real := real) Words.invNoLs64 (limbA k) 0 0 0 (limbB k) 0 0 0 g0 0 (stK k) ∧
@@ -242,28 +243,28 @@ theorem run_stK (k : Bool)
   have hS := card_stepSafeW I hI Words.invNoLs64 hCL hS4 hP hClean hDraws
     (limbA k) 0 0 0 (limbB k) 0 0 0 0x80#64 g0 hout hx hav
     (fun j hj => noEret j (by omega)) Words.invNoLs64_of_full
-  have hpc : (stK k).regs._PC = 0x80#64 := IsaWitness.Release.Export.LtbCt0Witness.pc
-  have hss := IsaWitness.Release.Export.LtbCt0Witness.seeReset_stK k
+  have hpc : (stK k).regs._PC = 0x80#64 := CT0WF.pc
+  have hss := CT0WF.seeReset_stK k
   have hX : XView 0x80#64 (track (stK k).regs.gpr).x0 (track (stK k).regs.gpr).x1
       (limbA k) 0 0 0 (limbB k) 0 0 0 (stK k) := by
-    rw [show (track (stK k).regs.gpr).x0 = 0#64 from IsaWitness.Release.Export.LtbCt0Witness.x0,
-      show (track (stK k).regs.gpr).x1 = 0x40#64 from IsaWitness.Release.Export.LtbCt0Witness.x1]
+    rw [show (track (stK k).regs.gpr).x0 = 0#64 from CT0WF.x0,
+      show (track (stK k).regs.gpr).x1 = 0x40#64 from CT0WF.x1]
     exact CT0Entry.xview_stK k
   have hc0 := CT0Entry.codeImage_stK k 0 (by decide)
   rw [show (0x80#64 : BitVec 64) + BitVec.ofNat 64 (4 * 0) = 0x80#64 from rfl] at hc0
   have hL := card_initV I hI Words.invNoLs64 hCL hS4 hP hClean hDraws
     (limbA k) 0 0 0 (limbB k) 0 0 0 0x80#64 (stK k) hpc
-    (by rw [hss]; exact IsaWitness.Release.Export.LtbCt0Witness.chip k)
-    (by rw [hss]; exact IsaWitness.Release.Export.LtbCt0Witness.maintained k)
-    (by rw [hss]; exact IsaWitness.Release.Export.LtbCt0Witness.entryRun k)
-    (by rw [hss]; exact IsaWitness.Release.Export.LtbCt0Witness.cfgScope k)
-    (by rw [hss]; exact IsaWitness.Release.Export.LtbCt0Witness.emu k)
-    (by rw [hss]; exact IsaWitness.Release.Export.LtbCt0Witness.userP k)
+    (by rw [hss]; exact CT0WF.chip k)
+    (by rw [hss]; exact CT0WF.maintained k)
+    (by rw [hss]; exact CT0WF.entryRun k)
+    (by rw [hss]; exact CT0WF.cfgScope k)
+    (by rw [hss]; exact CT0WF.emu k)
+    (by rw [hss]; exact CT0WF.userP k)
     (fun _ f hf => Words.invNoLs64_ls64 f hf) Words.invNoLs64_sub Words.invNoLs64_of_full
-    (by rw [hss]; exact IsaWitness.Release.Export.LtbCt0Witness.cfg0_stK k)
+    (by rw [hss]; exact CT0WF.cfg0_stK k)
     (by rw [hss, hpc]; decide)
     (by rw [hss, hpc]; exact ⟨cb 0 0, cb 0 1, cb 0 2, cb 0 3, cw0, hc0⟩)
-    (by rw [hss]; exact IsaWitness.Release.Export.LtbCt0Witness.profInv.1)
+    (by rw [hss]; exact CT0WF.profInv.1)
     (by rw [hss]; exact btn) hX
   rw [hg] at hL
   have hav35 : ∀ j : Nat, j < 35 →
@@ -335,7 +336,7 @@ theorem run_stK (k : Bool)
         (Final (limbA k) 0 0 0 (limbB k) 0 0 0 g0) hS4 hout pc s hin hps
         (hR.imp (fun ⟨j, hj, e, h⟩ => ⟨j, hj, e, h.1⟩) id) hq)
     hkeepL (35 - 1) 0 (stK k) (by omega) (by decide) (by rw [hpc]; rfl) h0
-    IsaWitness.Release.Export.LtbCt0Witness.quiet
+    CT0WF.quiet
   subst hg
   exact ⟨t, hrun, hfin⟩
 
@@ -356,7 +357,7 @@ theorem ct0_runs
       flow 1 0 0 0 0 0 0 0 ≠ flow 0 0 0 0 1 0 0 0 := by
   obtain ⟨t, h, -, ht⟩ := run_stK I hI hCL hS4 hP hClean hDraws true hGIC
   obtain ⟨t', h', -, ht'⟩ := run_stK I hI hCL hS4 hP hClean hDraws false hGIC
-  exact ⟨slow_stK, IsaWitness.Release.Export.LtbCt0Witness.userContentRegsEq_stK true false,
+  exact ⟨slow_stK, CT0WF.userContentRegsEq_stK true false,
     ⟨t, h, ht⟩, ⟨t', h', ht'⟩, flow_differs⟩
 
 end Run
@@ -382,11 +383,11 @@ theorem codePAs_stK (k : Bool) : CodePAs 0x80#64 secK (stK k) := by
   have e : (0x80#64 : BitVec 64) + BitVec.ofNat 64 (4 * j) = BitVec.ofNat 64 (0x80 + 4 * j) := by
     apply BitVec.eq_of_toNat_eq; simp
   rw [e] at hc hr
-  rw [IsaWitness.Release.Export.LtbCt0Witness.cfgAt_stK] at hc
-  rw [IsaWitness.Release.Export.LtbCt0Witness.translate_stK k _ c hc,
-    IsaWitness.Release.Export.LtbWitness.mem] at hr
+  rw [CT0WF.cfgAt_stK] at hc
+  rw [CT0WF.translate_stK k _ c hc,
+    CT0WF.ltbMem] at hr
   have hk := List.all_eq_true.mp chkFAll j (List.mem_range.mpr hj)
-  rw [← IsaWitness.Release.Export.LtbWitness.cfgAt_low (0x80 + 4 * j) (by omega), hc] at hk
+  rw [← CT0WF.cfgAt_low (0x80 + 4 * j) (by omega), hc] at hk
   simp only [chkF, hr, beq_iff_eq] at hk
   change ¬ secK (pa + i)
   subst hk
@@ -447,18 +448,6 @@ variable
   [IsaWitness.ModelIface.Step.StepFacts]
   {real : Type} [SailReal real] [SailReal.Laws real]
 
-variable
-  [Exception.Internal.AbortHandoff.Facts.Part0] [Exception.Internal.AbortHandoff.Facts.Part1]
-  [Exception.EntryAbortRoute.Facts] [Exception.Internal.EntryLiveness.Facts]
-  [Exception.Internal.EntryReportRuns.Facts] [Exception.Internal.AbortTarget.Facts]
-  [Exception.Internal.EntryIesbObserved.Facts]
-  [IsaWitness.ModelIface.ModelFacts.Model.Regime.Facts]
-  [IsaWitness.ModelIface.ModelFacts.Model.SimdAccess.Facts]
-  [IsaWitness.ModelIface.Arch.Fetch.Internal.S4Frames.Facts]
-  [IsaWitness.ModelIface.Arch.Fetch.Internal.S4ExcFrames.Facts]
-  [Exception.Internal.TranslateFault.Facts]
-  [Exception.Internal.EntrySecurityState.Facts] [Exception.Internal.S6Frames.Facts]
-  [IsaWitness.ModelIface.Arch.Fetch.Internal.S4Mapped.Facts]
 include I hI
 
 /-- **CT0's run existence, model facts discharged** (burn-3 21:04Z): `ct0_runs` with the card's
@@ -474,12 +463,11 @@ theorem ct0_runs_discharged :
       (∃ t', RunG (UserCycle real Words.invNoLs64) 35 (stK false) t' ∧
         t'.regs.gpr[0] = flow 0 0 0 0 1 0 0 0) ∧
       flow 1 0 0 0 0 0 0 0 ≠ flow 0 0 0 0 1 0 0 0 :=
-  ct0_runs I hI IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
-    ⟨IsaWitness.Export.CallNoSee.primNoSee_call
-      IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (IsaWitness.Release.Export.CanonDraws.canon_seeClean I hI)
-    (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe I hI real)
-    (fun _ _ h => IsaWitness.Release.Export.GicPendingMono.instrCycle_gicPendingMono h)
+  ct0_runs I hI CT0WF.cfgAtControlLocal CT0WF.s4_fetchInstr
+    CT0WF.primNoSee
+    (CT0WF.canon_seeClean I hI)
+    (CT0WF.canon_drawsSafe I hI real)
+    (fun _ _ h => CT0WF.instrCycle_gicPendingMono h)
 
 /-- **CT0 rev 6 non-vacuity** (review-ct, Doug D2049): the CT0 witness pair is related by the
 entry label, both states satisfy rev 6's `CardEntryC` (the l6 card invariant at word 0, with
@@ -495,14 +483,13 @@ theorem ct0C_nonvacuous :
       (∃ t', RunG (UserCycle real Words.invNoLs64) 35 (stK false) t') := by
   have hE : ∀ k : Bool, CardEntryC I hI (real := real) 0x80#64 0#64 0x40#64 secK (stK k) :=
     fun k => by
-    have h := inv0_stK I hI IsaWitness.Export.C2.cfgAtControlLocal
-      IsaWitness.Export.S4.s4_fetchInstr
-      ⟨IsaWitness.Export.CallNoSee.primNoSee_call
-        IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-      (IsaWitness.Release.Export.CanonDraws.canon_seeClean I hI)
-      (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe I hI real) k
-    have e0 : (track (stK k).regs.gpr).x0 = 0#64 := IsaWitness.Release.Export.LtbCt0Witness.x0
-    have e1 : (track (stK k).regs.gpr).x1 = 0x40#64 := IsaWitness.Release.Export.LtbCt0Witness.x1
+    have h := inv0_stK I hI CT0WF.cfgAtControlLocal
+      CT0WF.s4_fetchInstr
+      CT0WF.primNoSee
+      (CT0WF.canon_seeClean I hI)
+      (CT0WF.canon_drawsSafe I hI real) k
+    have e0 : (track (stK k).regs.gpr).x0 = 0#64 := CT0WF.x0
+    have e1 : (track (stK k).regs.gpr).x1 = 0x40#64 := CT0WF.x1
     rw [e0, e1] at h
     exact ⟨⟨_, _, _, _, _, _, _, _, _, e0, e1, x30_out k, x30_low k, h.1, h.2⟩, codePAs_stK k,
       ldpEnv_stK k, by decide, by decide⟩

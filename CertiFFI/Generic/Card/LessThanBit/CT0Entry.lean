@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Generic.Card.LessThanBit.CT0WF
 public import CertiFFI.Generic.Card.LessThanBit.CT0
 public import IsaWitness.Release.Export.LtbCt0View
 
@@ -52,7 +53,7 @@ theorem codeByte (k : Bool) (j i : Nat) (hj : j < 35) (hi : i < 4) :
     el0ReadByte? (stK k) (BitVec.ofNat 64 (0x80 + 4 * j + i)) = some (cb j i) ∧
       (el0FetchPA? (stK k) (BitVec.ofNat 64 (0x80 + 4 * j + i))).isSome := by
   rw [← page_words j hj i hi]
-  exact IsaWitness.Release.Export.LtbCt0Witness.codeByte_stK k _ (by omega) (by omega)
+  exact CT0WF.codeByte_stK k _ (by omega) (by omega)
 
 /-- **The card's code image at `stK k`.** -/
 theorem codeImage_stK (k : Bool) : CodeImage 0x80#64 (stK k) := by
@@ -79,8 +80,8 @@ theorem limbRead (k : Bool) (o : Nat) (ho : o = 0 ∨ o = 0x40) (i : Nat) (hi : 
     IsaWitness.Release.Export.ReadReadyView.NormalLeaf (stK k)
       (BitVec.ofNat 64 o + 8 + BitVec.ofNat 64 i) := by
   rw [va_eq]
-  refine ⟨?_, IsaWitness.Release.Export.LtbCt0Witness.normalLeaf_stK k _ (by omega)⟩
-  rw [IsaWitness.Release.Export.LtbCt0Witness.readByte_stK k _ (by omega)]
+  refine ⟨?_, CT0WF.normalLeaf_stK k _ (by omega)⟩
+  rw [CT0WF.readByte_stK k _ (by omega)]
   congr 1
   revert i
   rcases ho with rfl | rfl <;> cases k <;> decide
@@ -91,7 +92,7 @@ theorem limbPAs_stK (k : Bool) (o : Nat) (ho : o = 0 ∨ o = 0x40) :
   intro i hi
   obtain ⟨r, n⟩ := limbRead k o ho i hi
   exact ⟨by rw [r]; rfl, n,
-    IsaWitness.Release.Export.LtbCt0Witness.limbPAs k _ o rfl ho i hi⟩
+    CT0WF.limbPAs k _ o rfl ho i hi⟩
 
 /-- The walk baseline for the witness pair (rev 4): `stK`'s registers, the same for both `k`. -/
 noncomputable def r0K : Regs := IsaWitness.Release.Export.LtbCt0Witness.regsK
@@ -103,23 +104,23 @@ theorem walkBase_stK (k : Bool) : WalkBase r0K (stK k) :=
 /-- **CT0's entry scope at `stK k`** (rev 5: `WalkBase r0K`, no `FEAT_PMUv3_ICNTR`). -/
 theorem scope_stK (k : Bool) : LtbScope 0x80#64 0#64 0x40#64 secK r0K 0 (stK k) := by
   obtain ⟨hpc, hx, -, -, off, user, nmi, quiet, tme, btt, edesr, fr, prof⟩ :=
-    IsaWitness.Release.Export.LtbCt0Witness.scope_stK k
+    CT0WF.scope_stK k
   exact ⟨hpc, codeImage_stK k, walkBase_stK k, hx, limbPAs_stK k 0 (.inl rfl),
     limbPAs_stK k 0x40 (.inr rfl),
     off, user, nmi, quiet, tme, btt, edesr, fr, prof, by cases k <;> decide +kernel⟩
 
 theorem fetchBacked_stK (k : Bool) : FetchBacked 0x80#64 (stK k) :=
   fun _ _ c hc =>
-    IsaWitness.Release.Export.LtbCt0Witness.readsBacked_stK k _ c hc _
+    CT0WF.readsBacked_stK k _ c hc _
 
 /-- **The card's view at `stK k`**, at the limbs `a = (limbA k, 0, 0, 0)`,
 `b = (limbB k, 0, 0, 0)`. -/
 theorem xview_stK (k : Bool) :
     XView 0x80#64 0#64 0x40#64 (limbA k) 0 0 0 (limbB k) 0 0 0 (stK k) := by
   unfold XView
-  rw [IsaWitness.Release.Export.LtbCt0Witness.seeReset_stK]
+  rw [CT0WF.seeReset_stK]
   refine ⟨codeImage_stK k,
-    IsaWitness.Release.Export.LtbCt0Witness.readDescDisjoint_stK k,
+    CT0WF.readDescDisjoint_stK k,
     fun i hi => limbRead k 0 (.inl rfl) i hi, fun i hi => limbRead k 0x40 (.inr rfl) i hi,
     by decide, by decide, fetchBacked_stK k, by decide⟩
 
