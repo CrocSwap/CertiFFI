@@ -88,7 +88,9 @@ def lint(root):
     """reviewer-2 LOW: a check reads outside the repo only through _common (image() and external_sha()). Every
     tools/evidence/check/*.py except _common.py and run.py must not use expanduser/expandvars, the environment, the
     home directory, or a path-like literal (/x, ~) passed to open, listdir, glob, os.path.join and the like
-    (a literal used for matching, such as "/proc/", is fine), or a parent-step literal ".." / "../" anywhere."""
+    (a literal used for matching, such as "/proc/", is fine), or a parent-step literal ".." / "../" anywhere.
+    RESIDUAL (accepted, reviewer-2 LOW-2): a path literal bound to a name first (p = "/etc/x"; open(p)) or built by
+    string operations passes the lint; review covers it."""
     d = os.path.join(root, "tools", "evidence", "check")
     out = []
     for f in sorted(os.listdir(d)):

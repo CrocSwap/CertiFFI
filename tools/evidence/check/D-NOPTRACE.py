@@ -1,7 +1,8 @@
 """R3 evidence check for premise D-NOPTRACE (the static and recorded parts; D2177: facts table only).
 
- (1) Filter: ptrace 117, process_vm_readv 270, process_vm_writev 271 and prctl 167 are not in
-     @facts:Signer.filterAllow, so post-seal the signer cannot invite a tracer or reset dumpable (seccomp kill).
+ (1) Filter: ptrace 117, process_vm_readv 270, process_vm_writev 271, prctl 167, execve 221 and execveat 281
+     are not in @facts:Signer.filterAllow, so post-seal the signer cannot invite a tracer, reset dumpable, or exec
+     (an exec resets dumpability; reviewer-2 LOW-1) (seccomp kill).
  (2) The 10 full-strace runs of the pinned image (external.txt, hashed): each installs the filter once, makes only
      write and exit_group after it, and before it calls prctl(PR_SET_DUMPABLE, SUID_DUMP_DISABLE) = 0 exactly once;
      no run calls ptrace, process_vm_readv/writev or prctl(PR_SET_PTRACER), and none clones.
@@ -18,7 +19,7 @@ from _common import Check, facts, strace_runs, strace_shape, EV
 c = Check("D-NOPTRACE")
 fx = facts(c)
 allow = {int(x) for x in fx.raw("filterAllow").split(",")}
-if allow & {117, 167, 270, 271}: c.fail("filterAllow %r admits ptrace/prctl/process_vm" % sorted(allow))
+if allow & {117, 167, 221, 270, 271, 281}: c.fail("filterAllow %r admits ptrace/prctl/execve/process_vm" % sorted(allow))
 
 runs = strace_runs(c)
 for (p, ls), (pre, post) in zip(runs, strace_shape(c, runs)):
@@ -37,5 +38,5 @@ if got != want: c.fail("probe lines %r" % got)
 if not re.search(r"(?m)^kernel\.yama\.ptrace_scope = 1$", log): c.fail("ptrace_scope line")
 if not re.search(r"(?m)^## signer: any PR_SET_PTRACER / ptrace / process_vm_\* in any run\n  none$", log):
     c.fail("the log does not record 'none' for PR_SET_PTRACER / ptrace / process_vm_*")
-c.ok("117/167/270/271 not allowed; %d strace runs: dumpable 0 once pre-seal, no tracer invitation; probe: EACCES x3 "
+c.ok("117/167/221/270/271/281 not allowed; %d strace runs: dumpable 0 once pre-seal, no tracer invitation; probe: EACCES x3 "
      "normal, OK x3 control" % len(runs))
