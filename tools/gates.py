@@ -1101,7 +1101,7 @@ CONST_MIN = 0x1000          # smaller values are not image constants for this ch
 NUM_RE = re.compile(r"(?<![\w.'])(0[xX][0-9a-fA-F_]+|0[bB][01_]+|[0-9][0-9_]*)(?:#\d+)?(?![\w.'])")
 # reviewer-2 (06:35Z): in row text, a bare hex run (5-16 digits, with both a digit and a letter, so
 # decimals and English words are not hex) is an address too.
-BARE_HEX_RE = re.compile(r"(?<![\w.'/-])(?!D\d+(?![\w.']))(?!0[bBxX])(?=[0-9a-fA-F]*[0-9])(?=[0-9a-fA-F]*[a-fA-F])"
+BARE_HEX_RE = re.compile(r"(?<![\w.'/-])(?!D\d+[a-z]?(?![\w.']))(?!0[bBxX])(?=[0-9a-fA-F]*[0-9])(?=[0-9a-fA-F]*[a-fA-F])"
                          r"([0-9a-fA-F]{5,6})(?![\w.'/-])")
 FACTS_ABI_NAMES = {"filterArch", "filterDefault"}   # burn-3 LOW-1: the only facts that may be kind ABI
 FACTS_NONTABLES = {"witness-states.tsv"}   # tools/facts/ files that are not program-facts tables (by name)
