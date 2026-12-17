@@ -10,8 +10,11 @@ public import CertiFFI.Generic.Card.ContractRepack
 isCanonical's trust premise derived from the program-independent contract `Contract` (D2087; Doug
 D2102 D2, D2158 guard (i')), in place of a per-program TrustV row:
 * `iscRdE` / `iscRxE` / `iscRwE`: the window sets of the family `IscE Scalar ⊕ LtbEntry`
-  (isCanonical: `iscRd`, `iscRx`; the inner lessThanBit: `cardRd`, `cardRx`; no write set);
-* `iscTrustNC`: `iscTrust` with the non-call body (`TrustVGPNC`), same family, same launch pin;
+  (isCanonical: `iscRd`, `iscRx`, write set its own 64-byte frame `iscFrame`, reviewer-2 MED-1 (a);
+  the inner lessThanBit: `cardRd`, `cardRx`, no write set);
+* `iscTrustNC`: `iscTrust`'s family and launch pin with the non-call body (`TrustVGPNC`). Two
+  changes on isCanonical's side for MED-1 (a): the window footprint also covers the frame
+  (`Admissible.inF` needs `Rw ⊆ F`), and `Sys` is `iscSysW` (`iscSys` and the frame writable);
 * `iscAdmissible`: the program-side obligation (`GAdmissible` at the family; to be derived from
   b5 / b-in as `admissible_of_behaviour` does for the card);
 * `trustVG_of_contract_claim` (OPEN): `Contract` at launcher `L` with isCanonical's launch pin, and
@@ -43,15 +46,15 @@ def iscEntryE (r : LaunchRecord) : IscFam → UserSide → Prop :=
 /-- The family's return address (as in `iscTrust`). -/
 def iscRetE : IscFam → VA := Sum.elim (fun e => e.ret) (fun e => e.2.2.2.2.2.2.2.2.2.2)
 
-/-- The family's footprint (as in `iscTrust`). -/
+/-- The family's window footprint: `iscTrust`'s, and isCanonical's own frame (MED-1 (a)). -/
 def iscFE (r : LaunchRecord) : IscFam → VA → Prop :=
-  Sum.elim (fun e => iscFv r e.pa e.sp0)
+  Sum.elim (fun e va => iscFv r e.pa e.sp0 va ∨ CertiFFI.Generic.Card.IsCanonical.iscFrame e.sp0 va)
     (fun e => CertiFFI.Generic.Card.LessThanBit.InFc (r.base + ltbOff) e.2.2.2.2.2.2.2.2.1
       e.2.2.2.2.2.2.2.2.2.1)
 
-/-- The family's `Sys` (as in `iscTrust`). -/
+/-- The family's `Sys`: `iscTrust`'s, with isCanonical's frame writable (`iscSysW`, MED-1 (a)). -/
 def iscSysE (r : LaunchRecord) : IscFam → State → Prop :=
-  Sum.elim (CertiFFI.Generic.Card.IsCanonical.iscSys (r.base + isCanonicalOff))
+  Sum.elim (CertiFFI.Generic.Card.IsCanonical.iscSysW (r.base + isCanonicalOff))
     (CertiFFI.Generic.Card.TrustVG.ltbSys (r.base + ltbOff))
 
 /-- The family's read sets. -/
@@ -65,16 +68,17 @@ def iscRxE (r : LaunchRecord) : IscFam → VA → Prop :=
   Sum.elim (fun _ => CertiFFI.Generic.Card.IsCanonical.iscRx (r.base + isCanonicalOff))
     (fun _ => CertiFFI.Generic.Card.ContractRepack.cardRx (r.base + ltbOff))
 
-/-- The family's write sets: none. -/
-def iscRwE : IscFam → VA → Prop := fun _ _ => False
+/-- The family's write sets: isCanonical's own frame; none for the inner lessThanBit. -/
+def iscRwE : IscFam → VA → Prop :=
+  Sum.elim (fun e => CertiFFI.Generic.Card.IsCanonical.iscFrame e.sp0) (fun _ _ => False)
 
 /-- isCanonical's launch pin (as in `iscTrust`), in `Contract`'s per-view form. -/
 def iscPin (r : LaunchRecord) : RealRun → OSWitness.Linux.LinuxK → List State → Prop :=
   fun x k0 ys => CertiFFI.Generic.Card.LessThanBit.LaunchPin r.vvar r.vdso r.fa r.main
     (r.base + BitVec.ofNat 64 SignerImage.entryOff) (ImageAtLaunch r) x k0 ys []
 
-/-- **The non-call trust premise of the isCanonical claim**: `iscTrust`'s family, footprints,
-`Sys` and launch pin, with the non-call body (`TrustVGPNC`). -/
+/-- **The non-call trust premise of the isCanonical claim**: `iscTrust`'s family and launch pin,
+with the non-call body (`TrustVGPNC`), the frame in the footprint and `iscSysW`. -/
 def iscTrustNC (r : LaunchRecord) (real : Type) [Sail.SailReal real]
     (D : DeploymentConstraints r.os) : Prop :=
   TrustVGPNC r.vvar r.vdso r.fa real D r.tidOf r.main r.base sealOff (iscEntryE r) iscRetE
