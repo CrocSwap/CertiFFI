@@ -50,7 +50,8 @@ def ContractBodyAt (vvar vdso : VA)
 /-- **OPEN (W4).** At the signer's instance with the v1 launcher `⟨[prog]⟩`: claims 2/4's
 hypotheses hold together, the contract holds, and one execution's view carries the contract body,
 a card entry, the guard holding over an executed window step, and the guard tripping at a real
-post-seal call. -/
+post-seal call: the run's own cycle at that step is an SVC entry (EC `0x15`) for
+`write(1, _, 64)` (burn-3 MED-W4-1), so the tripping decomposition is the real call's. -/
 def contract_nonvacuous_claim (prog : List Nat)
     (act : Nat → (Fin 6 → BitVec 64) → SeccompAction) : Prop :=
   ∃ (r : LaunchRecord) (path : List UInt8) (fp : State → List Buffer)
@@ -88,6 +89,10 @@ def contract_nonvacuous_claim (prog : List Nat)
           StepSyncP (linuxOS r.vvar r.vdso r.fa) Rat (signerD r path fp F₀ E) (r.tidOf r.main)
             (PredW (linuxOS r.vvar r.vdso r.fa)
               (cardWin r.base SignerFacts.lessThanBit (SignerFootprint r)) (userSide s0))
-            k1 s k1' s')
+            k1 s k1' s' ∧
+          -- MED-W4-1 (burn-3): the step at j is the REAL post-seal write svc, not a mimic
+          ∃ t, EntryStep Rat s t ∧ (entryOf s t).kind = .sync ∧ (entryOf s t).ec = 0x15#6 ∧
+            callNr (userSide s) = 64 ∧ callArgs (userSide s) 0 = 1#64 ∧
+            callArgs (userSide s) 2 = 64#64)
 
 end CertiFFI.Programs.Signer.Runtime
