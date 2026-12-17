@@ -23,8 +23,11 @@ KEY FD (Doug D2406): with --key-fd K --key-file PATH the launcher opens PATH O_R
 from K only after its preinit locks (SECRET-NOSWAP F3) and closes K before the seal. Read back:
 fd K is open, inheritable and refers to PATH (same st_dev/st_ino as a fresh stat of PATH), PATH is
 a regular file owned by the launching uid with no group/other permission bits and no setuid/setgid
-bit. The record line carries the key file's IDENTITY (path, dev, ino, mode, uid, size), never its
-contents; openFds is then exactly 0, 1, 2 and K.
+bit, on a filesystem that is neither tmpfs nor ramfs (reviewer-2 MED-1: tmpfs page cache is
+swap-backed, so an at-rest key there could reach swap whatever the program locks; fstatfs f_type),
+and, with --key-size N, exactly N bytes (LOW-2). The open is O_NONBLOCK, so a FIFO or device at
+PATH fails closed instead of hanging (LOW-1). The record line carries the key file's IDENTITY (path,
+dev, ino, mode, uid, size, fs type), never its contents; openFds is then exactly 0, 1, 2 and K.
 footprint0/syncLocs0 are read off the launch state (A-F7 declared data), not set here.
 IMAGE IDENTITY (reviewer-2 LOW-1): CMD is opened ONCE (O_RDONLY, close-on-exec); the SHA-256 is
 taken over that fd and must equal --sha WANT when given; the stat, capability and PT_INTERP checks
@@ -36,11 +39,11 @@ prints 'LAUNCHCFG FAIL ...' and exits 6 without exec. With --record FILE the lin
 appended to FILE (the run record; opened and closed after the read-back, before the exec, so no fd
 leaks into the deployment).
 usage: python3 -I launchcfg.py [--record FILE] [--sha HEX] [--env NAME=VALUE]...
-       [--rlimit RES=SOFT:HARD]... [--interp-ok] [--key-fd K --key-file PATH]
+       [--rlimit RES=SOFT:HARD]... [--interp-ok] [--key-fd K --key-file PATH [--key-size N]]
        [--skip env|mask|ign|fds|rlimit|keyinh]
        -- /abs/path/CMD [ARG...]
 --skip STEP (plants only): leave one step out; the read-back must then refuse the exec."""
-import fcntl, hashlib, os, resource, signal, stat, struct, sys
+import ctypes, fcntl, hashlib, os, resource, signal, stat, struct, sys
 
 RES = {"STACK": resource.RLIMIT_STACK, "NOFILE": resource.RLIMIT_NOFILE,
        "CORE": resource.RLIMIT_CORE, "AS": resource.RLIMIT_AS, "DATA": resource.RLIMIT_DATA,
@@ -93,7 +96,19 @@ def sha_fd(fd):
         off += len(b)
 
 
-def key_check(kfd, kpath, bad):
+NOSWAP_FS = {0x01021994: "tmpfs", 0x858458F6: "ramfs"}
+
+
+def fs_type(fd):
+    """f_type of fstatfs(fd) (struct statfs starts with a long f_type on Linux 64-bit)."""
+    buf = ctypes.create_string_buffer(256)
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.fstatfs(fd, buf) != 0:
+        raise OSError(ctypes.get_errno(), "fstatfs")
+    return struct.unpack_from("<q", buf.raw, 0)[0] & 0xFFFFFFFF
+
+
+def key_check(kfd, kpath, bad, ksize=None):
     """Read back the key fd: open, inheritable, the declared file, owner-only. Returns the
     identity string for the record (no contents)."""
     try:
@@ -118,8 +133,15 @@ def key_check(kfd, kpath, bad):
                    "(need 0400 or 0600)")
     if ks.st_mode & (stat.S_ISUID | stat.S_ISGID):
         bad.append(f"key file {kpath} has a setuid/setgid bit")
+    ft = fs_type(kfd)
+    if ft in NOSWAP_FS:
+        bad.append(f"key file {kpath} is on {NOSWAP_FS[ft]} (f_type {ft:#x}): its page cache is "
+                   "swap-backed or RAM-only, outside the program's locks (use a disk filesystem)")
+    if ksize is not None and ks.st_size != ksize:
+        bad.append(f"key file {kpath} is {ks.st_size} bytes (need --key-size {ksize})")
     return (f"keyfd {kfd} keyfile {kpath} dev {ks.st_dev} ino {ks.st_ino} "
-            f"mode {stat.S_IMODE(ks.st_mode):04o} uid {ks.st_uid} size {ks.st_size}")
+            f"mode {stat.S_IMODE(ks.st_mode):04o} uid {ks.st_uid} size {ks.st_size} "
+            f"fstype {ft:#x}")
 
 
 def check(cmd, fd, env, rl, interp_ok, want, kfd=None):
@@ -168,7 +190,7 @@ def check(cmd, fd, env, rl, interp_ok, want, kfd=None):
 def main():
     a = sys.argv[1:]
     env, rl, skip, interp_ok, record, want = {}, {}, None, False, None, None
-    kfd, kpath = None, None
+    kfd, kpath, ksize = None, None, None
     while a and a[0] != "--":
         if a[0] == "--env" and len(a) > 1 and "=" in a[1]:
             k, v = a[1].split("=", 1)
@@ -185,6 +207,8 @@ def main():
             want, a = a[1].lower(), a[2:]
         elif a[0] == "--key-fd" and len(a) > 1 and a[1].isdigit():
             kfd, a = int(a[1]), a[2:]
+        elif a[0] == "--key-size" and len(a) > 1 and a[1].isdigit():
+            ksize, a = int(a[1]), a[2:]
         elif a[0] == "--key-file" and len(a) > 1:
             kpath, a = a[1], a[2:]
         elif a[0] == "--interp-ok":
@@ -196,7 +220,8 @@ def main():
             break
     if (a[:1] != ["--"] or len(a) < 2 or not os.path.isabs(a[1])
             or (kfd is None) != (kpath is None) or (kfd is not None and kfd < 3)
-            or (kpath is not None and not os.path.isabs(kpath))):
+            or (kpath is not None and not os.path.isabs(kpath))
+            or (ksize is not None and kfd is None)):
         print(__doc__.split("usage: ")[1].split("\n--skip")[0], file=sys.stderr)
         sys.exit(2)
     cmd = a[1]
@@ -204,7 +229,8 @@ def main():
     sha, kid = None, None
     try:
         if kfd is not None:      # placed before the image fd, so the image fd cannot take K
-            k0 = os.open(kpath, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+            k0 = os.open(kpath, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
+            os.set_blocking(k0, True)    # O_NONBLOCK only for the open (a FIFO fails closed)
             if k0 != kfd:
                 os.dup2(k0, kfd, inheritable=(skip != "keyinh"))
                 os.close(k0)
@@ -213,7 +239,7 @@ def main():
         fd = os.open(cmd, os.O_RDONLY | os.O_CLOEXEC)
         bad, sha = check(cmd, fd, env, rl, interp_ok, want, kfd)
         if kfd is not None:
-            kid = key_check(kfd, kpath, bad)
+            kid = key_check(kfd, kpath, bad, ksize)
     except PermissionError as e:
         bad = [f"{cmd} not readable by the caller (exec would clear dumpable): {e}"]
     except Exception as e:  # fail closed

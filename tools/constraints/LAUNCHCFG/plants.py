@@ -96,7 +96,8 @@ print(f"PLANT relative-cmd-refused FAIL {0 if r.returncode == 0 else 1} "
       f"VERDICT {'PASS' if r.returncode == 0 else 'FAIL'}")
 
 # --- key fd (Doug D2406): the launcher passes the key file as fd K; the record names its identity
-d = tempfile.mkdtemp(prefix="rta-lc-key-")
+import shutil
+d = tempfile.mkdtemp(prefix="rta-lc-key-", dir="/var/tmp" if os.path.isdir("/var/tmp") else None)
 try:
     key = os.path.join(d, "signer.key")
     open(key, "wb").write(os.urandom(32))
@@ -135,6 +136,25 @@ try:
            ["/bin/true"], lambda r: True, need="LAUNCHCFG FAIL")
     kplant("key-fd-below-3-refused", "FAIL", B + ["--key-fd", "2", "--key-file", key],
            ["/bin/true"], lambda r: r.returncode == 0)
+    kplant("key-size-matches", "PASS", KB + ["--key-size", "32"], ["/bin/true"],
+           lambda r: "size 32 fstype 0xef53" in r.stderr or ("size 32 fstype" in r.stderr))
+    kplant("key-size-mismatch-refused", "FAIL", KB + ["--key-size", "31"], ["/bin/true"],
+           lambda r: True, need="need --key-size 31")
+    fifo = os.path.join(d, "fifo.key")
+    os.mkfifo(fifo, 0o600)
+    kplant("key-file-fifo-fails-closed", "FAIL", B + ["--key-fd", "5", "--key-file", fifo],
+           ["/bin/true"], lambda r: True, need="is not a regular file")
+    if os.path.isdir("/dev/shm") and os.access("/dev/shm", os.W_OK):
+        shm = tempfile.mkdtemp(prefix="rta-lc-key-", dir="/dev/shm")
+        try:
+            sk = os.path.join(shm, "signer.key")
+            open(sk, "wb").write(os.urandom(32))
+            os.chmod(sk, 0o400)
+            kplant("key-file-on-tmpfs-refused", "FAIL", B + ["--key-fd", "5", "--key-file", sk],
+                   ["/bin/true"], lambda r: True, need="is on tmpfs")
+        finally:
+            os.chmod(sk, 0o600)
+            shutil.rmtree(shm)
     kplant("key-fd-without-file-refused", "FAIL", B + ["--key-fd", "5"], ["/bin/true"],
            lambda r: r.returncode == 0)
 finally:
