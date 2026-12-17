@@ -38,6 +38,7 @@ def main():
     ap.add_argument("--root", default="/")
     ap.add_argument("--etc")
     ap.add_argument("--trusted", default="0")
+    ap.add_argument("--fcap-override", help="plants only (refused for --root /): JSON {relpath: hex xattr}")
     a = ap.parse_args()
     root = os.path.abspath(a.root)
     T = {int(x) for x in a.trusted.split(",")}
@@ -83,6 +84,16 @@ def main():
         r = readpriv.exposed(ci, T, groups) if mhz else None
         fail |= r is not None
         print(f"{'FAIL' if r else 'PASS'} freq /proc/cpuinfo {mhz} MHz lines" + (f", {r}" if r else ""))
+    # grants that bypass node modes (reviewer-2 MED-2): root-equivalent groups/sudoers, file caps, process caps
+    fo = None
+    if a.fcap_override:
+        if root == "/":
+            raise SystemExit("--fcap-override is for plants only")
+        import json
+        fo = json.load(open(a.fcap_override))
+    for ok, kind, what, why in readpriv.grants(root, a.etc or os.path.join(root, "etc"), T, groups, fo):
+        fail |= not ok
+        print(f"{'PASS' if ok else 'FAIL'} grant:{kind} {what} {why}")
     print(f"VERDICT {'FAIL' if fail else 'PASS'}")
     sys.exit(1 if fail else 0)
 
