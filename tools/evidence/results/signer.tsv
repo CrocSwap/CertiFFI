@@ -1,9 +1,9 @@
 row	key	value
 D-ALLOCOUT	closureFunctions	282
 D-ALLOCOUT	enlargedRoots	13
+D-ALLOCOUT	escapes	_Z17_mi_prim_mem_init(x0=_ZL16mi_os_mem_config+0x0)x1;_Z20_mi_os_alloc_aligned(x5=_ZL17mi_page_map_memid+0x0)x1;_ZL14mi_option_init(x0=_ZL10mi_options+0x0)x2;_ZL14mi_option_init(x0=_ZL10mi_options+0x100)x1;_ZL14mi_option_init(x0=_ZL10mi_options+0x120)x2;_ZL14mi_option_init(x0=_ZL10mi_options+0x40)x4;_ZL14mi_option_init(x0=_ZL10mi_options+0x80)x2;_ZL14mi_option_init(x0=_ZL10mi_options+0xa0)x1;_ZL14mi_option_init(x0=_ZL10mi_options+0xc0)x2;_ZL14mi_option_init(x0=_ZL10mi_options+0xe0)x2;_ZL14mi_option_init(x0=None)x1;_ZL15mi_lock_acquire(x0=_ZL16mi_page_map_lock+0x0)x1;_ZL15mi_lock_acquire(x0=_ZZ15mi_process_initE8_mi_once+0x8)x2;___pthread_mutex_lock(x0=_ZL12out_buf_lock+0x0)x2;___pthread_mutex_unlock(x0=_ZL12out_buf_lock+0x0)x2;___pthread_mutex_unlock(x0=_ZL16mi_page_map_lock+0x0)x2;___pthread_mutex_unlock(x0=_ZZ15mi_process_initE8_mi_once+0x8)x2
 D-ALLOCOUT	gateStores	0x14272c,0x142730
 D-ALLOCOUT	registrarsUnreachable	mi_register_deferred_free,mi_register_error,mi_register_output
-D-ALLOCOUT	taintedStores	34
 D-ALLOCREGS	closure	lean_alloc_small_object_core:10437,lean_free_object:10437
 D-ALLOCREGS	imageMsr	6
 D-ALLOCREGS	imageMsrFns	__libc_arm_za_disable,__libc_setup_tls,__wrap_secp256k1_ecdsa_sign

@@ -96,3 +96,133 @@ def svc_numbers(lines):
                 x8 = int(ops[1][1:], 0) if (op == "mov" and len(ops) == 2 and ops[0] in ("x8", "w8")
                                             and re.match(r"^#(0x[0-9a-f]+|\d+)$", ops[1])) else None
     return out
+
+
+def parse_funcs(lines):
+    """objdump -d lines -> {function: [(address, op, args)]} (comments stripped)."""
+    HDR = re.compile(r"^([0-9a-f]+) <(.+)>:$"); INS = re.compile(r"^\s*([0-9a-f]+):\s+(\S+)\s*(.*)$")
+    funcs, fn = {}, None
+    for l in lines:
+        m = HDR.match(l)
+        if m: fn = m.group(2); funcs.setdefault(fn, []); continue
+        m = INS.match(l)
+        if m and fn is not None: funcs[fn].append((int(m.group(1), 16), m.group(2), m.group(3).split("//")[0].strip()))
+    return funcs
+
+
+def taint_census(funcs, scope, pages):
+    """S3.4d taint scan as a forward dataflow over each function's CFG (reviewer-2 MED-1 on D-ALLOCOUT),
+    with argument escapes (MED-2).
+
+    State per instruction: register -> static address or None (tainted, value unknown); absent = untainted.
+    A register becomes tainted when it is formed by `adrp` of a page in `pages` (value known), or by
+    add/sub/mov/orr from a tainted register (value kept through add #imm and mov); a writeback addressing
+    mode drops its base's value; any other write of a register, the second register of a load pair
+    included, untaints it. A call (bl/blr) untaints x0..x18 (caller-saved), except that x0 is tainted
+    (value unknown) after a call to a function of `scope` that may return a tainted x0 (a ret with x0
+    tainted, or a tail b to such a function); a blr counts as such a call if any function does; iterated to a fixpoint over
+    `scope`. Successors: the next instruction (unless b, ret or br) and the target of
+    b/b.cond/cbz/cbnz/tbz/tbnz inside the function; a `br` (jump table) flows to EVERY instruction of the
+    function. Join: tainted if tainted on any predecessor; value kept only if every predecessor on which it
+    is tainted has the same value. Iterated to a fixpoint, so a store reached along any path through a
+    tainted base is listed, COMPUTED (None) unless its address is the same on every such path.
+    An outline atomic (bl __aarch64_{cas,swp,ldadd,ldclr,ldeor,ldset}N_*) is a store through its pointer
+    argument (x2 for cas, else x1), listed with op = the helper's name.
+    Returns (stores, escapes): stores = [(fn, addr, op, args, static address or None)]; escapes =
+    [(fn, addr, callee, [(register, static value or None)])] for every bl/blr, and every b leaving the
+    function, at which an argument register x0..x7 (other than an atomic's pointer) is tainted."""
+    X = lambda r: "x" + r[1:] if re.fullmatch(r"[wx]\d+", r) else r
+    TOPV = object()
+    def join(s1, s2):
+        out = dict(s1)
+        for r, v in s2.items():
+            out[r] = v if r not in out else (out[r] if out[r] == v else None)
+        return out
+    CALLER_SAVED = ["x%d" % i for i in range(19)]
+    def transfer(st, op, args, R):
+        st = dict(st)
+        if op in ("bl", "blr"):
+            callee = args.split("<")[-1].rstrip(">") if "<" in args else None
+            for r in CALLER_SAVED: st.pop(r, None)
+            if (callee in R) if op == "bl" else bool(R): st["x0"] = None
+            return st
+        o = [x.strip() for x in re.split(r",(?![^\[]*\])", args)] if args else []
+        mm = re.search(r"\[(x\d+|sp)(?:,\s*([^\]]+))?\]", args)
+        if mm and re.search(r"\]!|\],\s*#", args) and X(mm.group(1)) in st: st[X(mm.group(1))] = None
+        if not o or not o[0] or op.startswith(("st", "cmp", "cmn", "tst", "b", "cb", "tb", "ret", "nop", "prfm")):
+            return st
+        d = X(o[0])
+        if op == "adrp":
+            v = int(o[1].split()[0], 16)
+            if v in pages: st[d] = v
+            else: st.pop(d, None)
+            return st
+        srcs = [X(s.split()[0]) for s in o[1:] if re.match(r"[xw]\d+", s)]
+        if op in ("add", "sub", "mov", "orr") and any(s in st for s in srcs):
+            if op == "add" and len(o) == 3 and re.fullmatch(r"#(0x[0-9a-f]+|\d+)", o[2]) and st.get(X(o[1])) is not None:
+                st[d] = st[X(o[1])] + int(o[2][1:], 0)
+            elif op == "mov" and len(o) == 2 and X(o[1]) in st: st[d] = st[X(o[1])]
+            else: st[d] = None
+        else:
+            st.pop(d, None)
+            if op in LOADPAIR and len(o) > 1: st.pop(X(o[1]), None)
+        return st
+    R = set()
+    while True:
+        stores, escapes, R2 = [], [], set()
+        for fn in sorted(scope):
+            s, e, rt = _census_fn(funcs.get(fn, []), fn, transfer, join, R, X)
+            stores += s; escapes += e
+            if rt: R2.add(fn)
+        if R2 <= R: return stores, escapes
+        R |= R2
+
+
+def _census_fn(ins, fn, transfer, join, R, X):
+    stores, escapes, rets = [], [], False
+    if True:
+        if not ins: return [], [], False
+        idx = {a: i for i, (a, _, _) in enumerate(ins)}
+        succ = []
+        for i, (a, op, args) in enumerate(ins):
+            s = []
+            if op == "br": s = list(range(len(ins)))
+            elif op != "ret" and op != "b": s = [i + 1] if i + 1 < len(ins) else []
+            if BRANCH.match(op) and op != "bl":
+                m = re.search(r"\b([0-9a-f]+) <", args)
+                if m and int(m.group(1), 16) in idx: s.append(idx[int(m.group(1), 16)])
+            succ.append(s)
+        IN = [None] * len(ins); IN[0] = {}
+        work = [0]
+        while work:
+            i = work.pop()
+            out = transfer(IN[i], ins[i][1], ins[i][2], R)
+            for j in succ[i]:
+                nj = out if IN[j] is None else join(IN[j], out)
+                if nj != IN[j]: IN[j] = nj; work.append(j)
+        for i, (a, op, args) in enumerate(ins):
+            st = IN[i]
+            if st is None: continue      # unreachable from the entry inside the function
+            callee = None
+            if op in ("bl", "blr"): callee = args.split("<")[-1].rstrip(">") if "<" in args else args
+            elif op == "b":
+                m = re.search(r"\b([0-9a-f]+) <([^>]+)>", args)
+                if m and int(m.group(1), 16) not in idx: callee = m.group(2)
+            if op == "ret" and "x0" in st: rets = True
+            if callee is not None:
+                if op == "b" and callee in R: rets = True       # a tail call returns what its target returns
+                m = re.match(r"__aarch64_(cas|swp|ld(add|clr|eor|set))(\d+)_", callee)
+                if m:   # outline atomics: a store of N bytes through x1 (swp/ld*) or x2 (cas)
+                    p = "x2" if m.group(1) == "cas" else "x1"
+                    if p in st: stores.append((fn, a, callee, p, st[p]))
+                    regs = sorted(r for r in st if re.fullmatch(r"x[0-7]", r) and r != p)
+                else:
+                    regs = sorted(r for r in st if re.fullmatch(r"x[0-7]", r))
+                if regs: escapes.append((fn, a, callee, [(r, st[r]) for r in regs]))
+            mm = re.search(r"\[(x\d+|sp)(?:,\s*([^\]]+))?\]", args)
+            if op.startswith("st") and mm and X(mm.group(1)) in st:
+                b, rest = X(mm.group(1)), mm.group(2) or ""
+                A = (st[b] + (int(rest[1:], 0) if rest.startswith("#") else 0)
+                     if st[b] is not None and (rest == "" or re.fullmatch(r"#-?(0x[0-9a-f]+|\d+)", rest)) else None)
+                stores.append((fn, a, op, args, A))
+    return stores, escapes, rets

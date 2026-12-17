@@ -1,8 +1,8 @@
 """R3 evidence check for premise D-LAUNCHSTATE (boss 16:43Z: the sha check; the row is otherwise class A).
 
 The row's evidence column (tools/premises.tsv) cites rta-trustv/<NAME>.md (sha256 <p>...) + addendum (<q>...)
-+ addendum2 (<r>...). Each file, rta-trustv resolved as the rta-trustv directory of the pinned image's path
-in tools/images.tsv (<NAME>.addendum.md, <NAME>.addendum2.md for the addenda), must exist, and its sha256 must
++ addendum2 (<r>...). Each file, rta-trustv resolved as ~/fleet/rw/rta-trustv (the path convention of
+tools/images.tsv) (<NAME>.addendum.md, <NAME>.addendum2.md for the addenda), must exist, and its sha256 must
 start with the cited prefix. The full sha256 of each is a result row, so a change to any file FAILs C-evidence
 even where the row's prefix still matches.
 NOT re-checked: what the records say (kernel source lines, /proc measurements, strace lines).
@@ -21,9 +21,9 @@ ev = row[0][5]
 m = re.search(r"rta-trustv/([\w.-]+)\.md \(sha256 ([0-9a-f]{8,})\.\.\.\) \+ addendum \(([0-9a-f]{8,})\.\.\.\) "
               r"\+ addendum2 \(([0-9a-f]{8,})\.\.\.\)", ev)
 if not m: c.fail("evidence column does not cite the record and its two addenda in the expected form")
-p = os.path.abspath(img).split(os.sep)
-if "rta-trustv" not in p: c.fail("pinned image path has no rta-trustv directory")
-base = os.sep.join(p[:p.index("rta-trustv") + 1])
+# rta-trustv/ is the fleet's ~/fleet/rw/rta-trustv (the convention of the paths in tools/images.tsv); it does not
+# depend on where the image itself is read from (test copies move the image)
+base = os.path.expanduser(os.path.join("~", "fleet", "rw", "rta-trustv"))
 for suffix, pre in (("", m.group(2)), (".addendum", m.group(3)), (".addendum2", m.group(4))):
     f = os.path.join(base, m.group(1) + suffix + ".md")
     try:

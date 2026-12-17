@@ -6,7 +6,9 @@ On the pinned image (facts sha):
      (recursion, indirect calls); the check requires that stack.py still lists both caveats per root.
  (2) The Terminal line, static part. The handler @facts:Signer.segvHandler (= symbol segv_handler) has exactly
      one ret, and the straight-line block that ends in it calls sigaction with no branch and no branch target
-     between the call and the ret. Every other way out is the final bl abort. sigaction tail-branches to
+     between the call and the ret. Every other way out is the final bl abort, and every branch stays inside
+     segv_handler. abort never returns: no ret, br or blr, and no branch out of its range; its first svc
+     (address order) resolves to 131, 134 or 135 and is not in filterAllow (reviewer-2 MED-1). sigaction tail-branches to
      __libc_sigaction, whose svc sites all have x8 = 134 (rt_sigaction). None of the syscalls the row names,
      openat 56, rt_sigaction 134, rt_sigprocmask 135 and tgkill 131, is in @facts:Signer.filterAllow.
  (3) The high-water scripts take their sites from facts. s35b/hwm.gdb breaks only at *<allocSmall>,
@@ -46,6 +48,7 @@ for l in dis.splitlines():
 sh = fx.sym("segvHandler")
 if sh != "segv_handler" or not fns.get(sh) or fns[sh][0][0] != fx.hex("segvHandler"): c.fail("segvHandler is not segv_handler")
 ins = fns[sh]
+allow = {int(x) for x in fx.raw("filterAllow").split(",")}
 BR = re.compile(r"^(b|b\.\w+|cbn?z|tbn?z)$")
 tgt = {int(m.group(1), 16) for _, op, a in ins if BR.match(op) for m in [re.search(r"\b([0-9a-f]+) <", a)] if m}
 rets = [i for i, (_, op, _) in enumerate(ins) if op == "ret"]
@@ -58,12 +61,25 @@ if j < 0: c.fail("no bl sigaction before the ret")
 if any(ins[i][0] in tgt for i in range(j + 1, rets[0] + 1)): c.fail("a branch target between bl sigaction and ret")
 if not (ins[-1][1] == "bl" and ins[-1][2].endswith("<abort>")): c.fail("segv_handler does not end in bl abort: %r" % (ins[-1],))
 if any(op in ("br", "blr") for _, op, _ in ins): c.fail("indirect branch in segv_handler")
+lo, hi = ins[0][0], ins[-1][0]
+if any(not lo <= x <= hi for x in tgt): c.fail("segv_handler branches out of its range (reviewer-2 LOW-1)")
+# reviewer-2 MED-1: abort never returns, and its first syscall is not allowed
+ab = fns.get("abort", [])
+if not ab: c.fail("no abort")
+alo, ahi = ab[0][0], ab[-1][0]
+for x, op, a in ab:
+    if op in ("ret", "br", "blr"): c.fail("abort has %s at %#x" % (op, x))
+    m = re.search(r"\b([0-9a-f]+) <", a)
+    if (op == "b" or re.match(r"^(b\.\w+|cbn?z|tbn?z)$", op)) and m and not alo <= int(m.group(1), 16) <= ahi:
+        c.fail("abort branches out of its range at %#x" % x)
+asv = [n for f, x, n in svc_numbers(dis.splitlines()) if f == "abort"]
+if not asv or asv[0] is None or asv[0] in allow or asv[0] not in (131, 134, 135):
+    c.fail("abort's first svc is %r (filterAllow %r)" % (asv[:1], sorted(allow)))
 sa = fns.get("sigaction", [])
 if not any(op == "b" and a.endswith("<__libc_sigaction>") for _, op, a in sa): c.fail("sigaction does not branch to __libc_sigaction")
 lines = [l for l in dis.splitlines()]
 nums = {n for f, _, n in svc_numbers(lines) if f == "__libc_sigaction"}
 if nums != {134}: c.fail("__libc_sigaction svc numbers %r" % nums)
-allow = {int(x) for x in fx.raw("filterAllow").split(",")}
 if allow & {56, 131, 134, 135}: c.fail("filterAllow %r admits a handler-path syscall" % sorted(allow))
 c.result("handlerTerminal", "sigaction->134,abort; filterAllow %s" % ",".join(map(str, sorted(allow))))
 

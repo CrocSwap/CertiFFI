@@ -1167,6 +1167,29 @@ if scenario("evidence"):
     2004:\tsvc\t#0x0
     2008:\tbr\tx1
 """.splitlines())
+    # reviewer-2 MED-1 / MED-2 on D-ALLOCOUT: the taint census merges paths and reports argument escapes
+    cm = importlib.import_module("_common")
+    st, es = cm.taint_census(cm.parse_funcs("""0000000000001000 <f>:
+    1000:\tadrp\tx1, 473000 <p>
+    1004:\tcbz\tx0, 1010 <f+0x10>
+    1008:\tmov\tx1, x2
+    100c:\tb\t1018 <f+0x18>
+    1010:\tstr\tw3, [x1, #3768]
+    1014:\tret
+    1018:\tadrp\tx0, 473000 <p>
+    101c:\tbl\t2000 <memset>
+    1020:\tbl\t3000 <g>
+    1024:\tstr\tw3, [x0]
+    1028:\tret
+0000000000003000 <g>:
+    3000:\tadrp\tx0, 473000 <p>
+    3004:\tret
+""".splitlines()), {"f", "g"}, {0x473000})
+    okc = ([(a, A) for _, a, _, _, A in st] == [(0x1010, 0x473eb8), (0x1024, None)]
+           and [(a, cal) for _, a, cal, _ in es] == [(0x101c, "memset")])
+    print(f"{'PASS' if okc else 'MISS'} evidence: taint_census finds the store reached by a branch, the returned pointer and the escape")
+    if not okc:
+        FAILS.append(f"evidence: taint_census plant: got {st} {es}")
     ok = [n for _, _, n in sv] == [None, None, 293, None, None, None]
     print(f"{'PASS' if ok else 'MISS'} evidence: svc_numbers resolves only the straight-line mov (ldp/branch target/call/writeback/br reset)")
     if not ok:
