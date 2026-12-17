@@ -19,6 +19,15 @@ class Check:
     def ok(self, msg):
         print("%s: OK %s" % (self.row, msg))
 
+def external_file(chk, key):
+    """(path, sha256, bytes) of the out-of-repo file external.txt lists for (chk.row, key); see external_sha."""
+    p, h = external_sha(chk, key)
+    return p, h, _EXT_DATA.pop(p)
+
+
+_EXT_DATA = {}
+
+
 def external_sha(chk, key):
     """sha256 of an out-of-repo file (reviewer-2 C1). Its path is the one tools/evidence/check/external.txt
     (lock-pinned) lists for (chk.row, key), as `path<TAB>row<TAB>key`; checks never name outside paths (the
@@ -29,9 +38,10 @@ def external_sha(chk, key):
     ps = [e[0] for e in ext if e[1:3] == [chk.row, key]]
     if len(ps) != 1: chk.fail("tools/evidence/check/external.txt lists %d files for %s %s" % (len(ps), chk.row, key))
     try:
-        h = hashlib.sha256(open(os.path.expanduser(ps[0]), "rb").read()).hexdigest()
+        data = open(os.path.expanduser(ps[0]), "rb").read()
     except OSError as e:
         chk.fail("%s: %s" % (ps[0], e.strerror))
+    h = hashlib.sha256(data).hexdigest(); _EXT_DATA[ps[0]] = data
     print("EXTERNAL\t%s\t%s\t%s" % (chk.row, key, ps[0]))
     chk.result(key, h)
     return ps[0], h
@@ -296,3 +306,31 @@ def const_states(ins):
             nj = out if IN[j] is None else join(IN[j], out)
             if nj != IN[j]: IN[j] = nj; work.append(j)
     return IN
+
+
+def strace_runs(chk):
+    """The full-strace runs external.txt lists for chk.row under keys strace1, strace2, ...: [(path, [lines])].
+    Each line is 'PID call(args) = ret'; the pid prefix is dropped."""
+    ext = [l.split("\t") for l in open(os.path.join(EV, "check", "external.txt"), encoding="utf-8").read().splitlines()
+           if l and not l.startswith("#")]
+    keys = sorted((e[2] for e in ext if e[1] == chk.row and re.fullmatch(r"strace\d+", e[2])), key=lambda k: int(k[6:]))
+    if not keys: chk.fail("external.txt lists no strace runs for %s" % chk.row)
+    out = []
+    for k in keys:
+        p, _, data = external_file(chk, k)
+        out.append((p, [re.sub(r"^\d+\s+", "", l) for l in data.decode("utf-8", "replace").splitlines() if l.strip()]))
+    return out
+
+
+def strace_shape(chk, runs):
+    """Common shape of the recorded runs: exactly one seccomp(SECCOMP_SET_MODE_FILTER ...) = 0, and after it only
+    write(...) and a final exit_group(...). Returns [(pre-seal calls, post-seal calls)]."""
+    out = []
+    for p, ls in runs:
+        s = [i for i, l in enumerate(ls) if l.startswith("seccomp(SECCOMP_SET_MODE_FILTER")]
+        if len(s) != 1 or not ls[s[0]].endswith("= 0"): chk.fail("%s: %d seccomp filter installs" % (p, len(s)))
+        post = ls[s[0] + 1:]
+        if not post or not post[-1].startswith("exit_group(") or any(not l.startswith(("write(", "exit_group(")) for l in post):
+            chk.fail("%s: post-seal calls %r" % (p, [l.split("(")[0] for l in post]))
+        out.append((ls[:s[0]], post))
+    return out

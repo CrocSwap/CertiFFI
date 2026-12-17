@@ -80,12 +80,14 @@ def required(root):
             [f"required row {r} has no check tools/evidence/check/{r}.py" for r in req if r not in have] +
             [f"check {h}.py is for a row not in required.txt" for h in sorted(have - set(req))] + lint(root))
 
-LINT = re.compile(r"expanduser|expandvars|os\.environ|getenv|Path\.home|[\"'](?:/[\w.~-]|~)[^\"']*[\"']")
+LINT = re.compile(r"expanduser|expandvars|os\.environ|getenv|Path\.home|"
+                  r"\b(?:open|listdir|scandir|glob|iglob|join|Path|isfile|exists|isdir)\([^)]*[\"'](?:/[\w.~-]|~)")
 
 def lint(root):
     """reviewer-2 LOW: a check reads outside the repo only through _common (image() and external_sha()). Every
     tools/evidence/check/*.py except _common.py and run.py must not use expanduser/expandvars, the environment, the
-    home directory, or a string literal that starts like a path (/x, ~)."""
+    home directory, or a path-like literal (/x, ~) passed to open, listdir, glob, os.path.join and the like
+    (a literal used for matching, such as "/proc/", is fine)."""
     d = os.path.join(root, "tools", "evidence", "check")
     out = []
     for f in sorted(os.listdir(d)):
