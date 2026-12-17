@@ -1,0 +1,61 @@
+{
+ "profile": "v1-signer",
+ "phase": "exit",
+ "time": 1797542092.3740857,
+ "checks": {
+  "NOPERF": {
+   "verdict": "PASS",
+   "rc": 0,
+   "status": "cited:D-NOPERF",
+   "secs": 0.028,
+   "lines": [
+    "NODE /proc/sys/kernel/perf_event_paranoid",
+    "PASS perf_event_paranoid = 4 (need >= 2)",
+    "NODE /proc/sys/kernel/perf_user_access",
+    "PASS perf_user_access = 0 (need 0)",
+    "NODE /sys/module/arm_spe_pmu/refcnt",
+    "PASS arm_spe_pmu refcnt = 0 (need 0: no live SPE event)",
+    "NODE /proc/interrupts",
+    "PASS arm_spe_pmu IRQ line in /proc/interrupts: 0",
+    "PASS arm_spe_pmu IRQ count launch 0 -> exit 0 (need unchanged)",
+    "VERDICT PASS"
+   ],
+   "snap": {
+    "/proc/interrupts": [
+     33060,
+     0,
+     0,
+     "",
+     1797533420985821311,
+     1797533420985821311
+    ],
+    "/proc/sys/kernel/perf_event_paranoid": [
+     33188,
+     0,
+     0,
+     "",
+     1797531714665134776,
+     1797531714665134776
+    ],
+    "/proc/sys/kernel/perf_user_access": [
+     33188,
+     0,
+     0,
+     "",
+     1797531714666134788,
+     1797531714666134788
+    ],
+    "/sys/module/arm_spe_pmu/refcnt": [
+     33060,
+     0,
+     0,
+     "",
+     1797533420985821311,
+     1797533420985821311
+    ]
+   },
+   "moved": []
+  }
+ },
+ "verdict": "PASS"
+}

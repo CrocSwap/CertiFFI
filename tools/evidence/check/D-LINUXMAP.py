@@ -9,6 +9,9 @@ tools/evidence/linuxmap/:
      one is [vvar]; the r-xp ELF text VMA's flags include lo and exclude io/pf/mt; every PAGEMAP range has
      present == pages.
  (3) pmd-*.txt: every AnonHugePages / ShmemPmdMapped / FilePmdMapped value is 0 kB.
+(1b) same-run linkage (reviewer-2 LOW-1): the deploy-gate record of that run (deploy-gate-v1-signer-<ts>/, committed
+     beside it) has pre.verdict and verdict PASS and a 'LAUNCHCFG PASS pid P sha256 S' line with P = the root
+     record's PID and S = the pinned image sha: the measured process is the one the gate and launchcfg launched.
 (iv) Doug D2407 (EL0-fetchable card pages map PAs in System RAM), the measurable part, at the measured instant: the
      root run's r-xp ELF text VMA has present == pages, notSystemRAM 0, PGTABLE 0; and the card code (lessThanBit,
      isCanonical: facts offset + symbol size, re-derived from the pinned image) lies inside the image's executable
@@ -43,6 +46,14 @@ for v in ("ReadDescDisjoint", "FetchBacked", "Resident"):
 special = [l.split()[2] for l in rc.splitlines() if "(special: excluded" in l]
 if sorted(special) != ["[vdso]", "[vvar]"]: c.fail("special VMAs %r" % special)
 img = set(re.findall(r"/([\w.-]+\.elf)\b", rc))
+gd = sorted(glob.glob(os.path.join(D, "deploy-gate-v1-signer-*")))
+if len(gd) != 1: c.fail("%d deploy-gate records" % len(gd))
+for f in ("pre.verdict", "verdict"):
+    if open(os.path.join(gd[0], f), encoding="utf-8").read().strip() != "PASS": c.fail("deploy gate %s not PASS" % f)
+lcl = re.findall(r"(?m)^LAUNCHCFG PASS pid (\d+) sha256 ([0-9a-f]{64}) ", open(os.path.join(gd[0], "launchcfg.txt"), encoding="utf-8").read())
+rpid = re.search(r"(?m)^PID (\d+) comm ", rc)
+if len(lcl) != 1 or not rpid or lcl[0][0] != rpid.group(1): c.fail("launchcfg pid %r is not the root record's PID %s" % (lcl, rpid and rpid.group(1)))
+if lcl[0][1] != fx.raw("sha").lower().removeprefix("0x"): c.fail("launchcfg sha is not the pinned image")
 c.result("rootRun", "%s pages all present; pgtable 0, notram 0; on %s" % (m.group(1), ",".join(sorted(img))))
 
 lm = one("linuxmap-*.txt")
