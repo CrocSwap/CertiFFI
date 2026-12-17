@@ -1,0 +1,3 @@
+id	by	date	scope	note
+D2106	Doug	2026-12-17	CertiFFI.Programs.Signer.Runtime.card_v1C'_signer,CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed	by-id exemption of the per-step OwnStep clauses for the two A2 witnesses (WITNESS_EXEMPT_IDS); until the executed witness B lands
+D2157	Doug	2026-12-17	CertiFFI.Programs.Signer.Runtime.card_v1C'_signer,CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed	an unexercised claims.tsv id only by ruling or claim-level vacuity; the remaining per-step ids of the two A2 witnesses ruled

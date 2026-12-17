@@ -723,7 +723,7 @@ end
     H1, H2 = "1111111111111111", "2222222222222222"
     gnow, cnow = open(gp, encoding="utf-8").read(), open(os.path.join(d, "tools", "claims.tsv"), encoding="utf-8").read()
     gbase = gnow.replace("# end WITNESS_EXEMPT_IDS", "WITNESS_EXEMPT_IDS.update({" + ", ".join(
-        f'"{n}": (("h→", "D-TEST", "witness B", "{H1}"),)' for n in ("gNoEv", "gNewRul", "gRename", "gFnOk", "gFnBad"))
+        f'"{n}": (("h→", "D-TEST", "witness B", "{H1}"),)' for n in ("gNoEv", "gNewRul", "gRename", "gFnOk", "gFnBad", "gFakeRul", "gScope"))
         + "})\n# end WITNESS_EXEMPT_IDS")
     cbase = cnow
     for n in ("q3Shift", "q3Gone"):
@@ -732,6 +732,9 @@ end
         cbase = cbase.replace(a, a.replace("PROVED", "SUSPENDED"))
     write(d, "tools/gates.py", gbase)
     write(d, "tools/claims.tsv", cbase)
+    write(d, "tools/rulings.tsv", "id\tby\tdate\tscope\tnote\n"
+          "D9001\tDoug\t2026-12-17\tgNewRul\ttest\nD9002\tDoug\t2026-12-17\tq3Gone\ttest\n"
+          "D9003\tDoug\t2026-12-17\tq3PkgDef,q3PkgUnreached,q3PkgRepinSame\ttest\n")
     write(d, ".gitignore", ".lake/\n")
     gg = lambda *a: subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@x", *a],
                                    capture_output=True, text=True)
@@ -746,7 +749,8 @@ end
         f'"gNoEv": (("h→", "D-TEST", "witness B", "{H2}"),), "gNewRul": (("h→", "D9001 test re-ruling", "witness B", "{H2}"),), '
         f'"gRename": (("h→", "D-TEST", "witness B", "{H2}", "{H1}@CertiFFI.Programs.Q3.Facts"),), '
         f'"gFnOk": (("h→", "D-TEST", "witness B", "{H2}", "{H1}@function"),), '
-        f'"gFnBad": (("h→", "D-TEST", "witness B", "{H2}", "{"3" * 16}@function"),)'
+        f'"gFnBad": (("h→", "D-TEST", "witness B", "{H2}", "{"3" * 16}@function"),), '
+        f'"gFakeRul": (("h→", "D9999 invented", "witness B", "{H2}"),), "gScope": (("h→", "D9002 other claim", "witness B", "{H2}"),)'
         "})\n# end WITNESS_EXEMPT_IDS"))
     write(d, "tools/claims.tsv", cnow)
     if build(d):
@@ -754,6 +758,9 @@ end
         for n in ("gNoEv", "gFnBad"):
             if f"{n}: ruled id h→: hash {H1} at the land base is now {H2} with the same ruling" not in outg:
                 FAILS.append(f"claim/C-claim: the ruling guard missed {n}:\n{outg}")
+        for n, i in (("gFakeRul", "D9999"), ("gScope", "D9002")):
+            if f"{n}: ruled id h→: ruling id(s) {i} not in the land base's tools/rulings.tsv with {n} in scope" not in outg:
+                FAILS.append(f"claim/C-claim: the ruling guard accepted the unregistered ruling id {i} for {n}:\n{outg}")
         if "q3Shift: SUSPENDED at the land base, now PROVED, with the same ruling" not in outg:
             FAILS.append(f"claim/C-claim: the ruling guard let q3Shift leave SUSPENDED under the same ruling:\n{outg}")
         for n in ("gNewRul: ruled id", "gRename: ruled id", "gFnOk: ruled id", "q3Gone: SUSPENDED at the land base",

@@ -724,18 +724,27 @@ def land_base(root):
     if not isinstance(table, dict):
         raise ValueError(f"{base}:tools/gates.py has no literal WITNESS_EXEMPT_IDS")
     st = {c[0]: c[5] for c in (l.split("\t") for l in show("tools/claims.tsv").splitlines()[1:]) if len(c) == 8}
-    return base, table, st
+    try:   # reviewer-2 LOW: the rulings registry AT THE BASE (a commit cannot register the ruling it cites)
+        reg = {}
+        for l in show("tools/rulings.tsv").splitlines()[1:]:
+            c = l.split("\t")
+            if len(c) == 5 and re.fullmatch(r"D\d+[a-z]?", c[0]):
+                reg[c[0]] = frozenset(x for x in c[3].split(",") if x)
+    except ValueError:
+        reg = None   # no registry at the base: every new ruling id is BAD below
+    return base, table, st, reg
 
 
 def ruling_guard(root, status):
     """reviewer-2 LOW (process guard, 2026-12-17): a ruling binds the hash it was given for, so against
-    the land base: (1) a changed hash of a ruled (claim, id) needs a NEW ruling id in its ruling field,
+    the land base: (1) a changed hash of a ruled (claim, id) needs a NEW ruling id in its ruling field
+    (registered at the base in tools/rulings.tsv, its scope naming the claim; an unregistered new id is BAD),
     or a 5th field `<base hash>@<evidence>`: `@CertiFFI.Programs.<P>.Facts` (a rename to generated facts
     names; C-claim checks the unfolded hash) or `@function` (the gate's hash function changed: the
     CertiFFI sources, lakefile and manifest equal the base's); (2) a SUSPENDED claim (boss 08:45Z)
     leaves SUSPENDED only with a new ruling id on each of its entries. No base = BAD (fail-closed)."""
     try:
-        base, table, bst = land_base(root)
+        base, table, bst, reg = land_base(root)
     except Exception as e:
         return [f"C-claim ruling guard: cannot read the land base ({e}); fail-closed"]
     bad, same_src = [], None
@@ -745,7 +754,12 @@ def ruling_guard(root, status):
             be = old.get(e[0])
             if be is None or len(e) < 4:
                 continue   # a new entry is a new ruling (review); the format check covers its shape
-            fresh = ruling_ids(e[1]) != ruling_ids(be[1])
+            new_ids = ruling_ids(e[1]) - ruling_ids(be[1])
+            unreg = sorted(i for i in new_ids if reg is None or t not in reg.get(i, ()))
+            if unreg:
+                bad.append(f"{t}: ruled id {e[0]}: ruling id(s) {', '.join(unreg)} not in the land base's "
+                           f"tools/rulings.tsv with {t} in scope (reviewer-2 guard: register the ruling first)")
+            fresh = bool(new_ids) and not unreg
             if e[3] != be[3] and not fresh:
                 prev, _, ev = (e[4] if len(e) == 5 else "").partition("@")
                 if prev != be[3]:
