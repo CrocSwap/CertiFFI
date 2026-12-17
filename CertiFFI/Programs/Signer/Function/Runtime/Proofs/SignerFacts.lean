@@ -79,11 +79,12 @@ theorem isCanonicalWriteRanges_writable : ∀ r ∈ Facts.isCanonicalWriteRanges
     (∃ s ∈ loads, s.2 / 2 % 2 = 1 ∧ s.1.1 ≤ r.1 ∧ r.1 + r.2 ≤ s.1.1 + s.1.2.2.1) ∧
     (Facts.relro.endpage ≤ r.1 ∨ r.1 + r.2 ≤ Facts.relro.vaddr / 4096 * 4096) := by decide +kernel
 
-/-- Row V read ranges: each lies in a non-writable load's file part or inside
-GNU_RELRO's pages. -/
+/-- Row V read ranges: each lies in a readable load (p_flags bit 2), and in a
+non-writable load's file part or inside GNU_RELRO's pages (read-only at the seal). -/
 theorem isCanonicalReadRanges_readonly : ∀ r ∈ Facts.isCanonicalReadRanges,
-    (∃ s ∈ loads, s.2 / 2 % 2 = 0 ∧ s.1.1 ≤ r.1 ∧ r.1 + r.2 ≤ s.1.1 + s.1.2.1) ∨
-    (Facts.relro.vaddr / 4096 * 4096 ≤ r.1 ∧ r.1 + r.2 ≤ Facts.relro.endpage) := by decide +kernel
+    (∃ s ∈ loads, s.2 / 4 % 2 = 1 ∧ s.1.1 ≤ r.1 ∧ r.1 + r.2 ≤ s.1.1 + s.1.2.2.1) ∧
+    ((∃ s ∈ loads, s.2 / 2 % 2 = 0 ∧ s.1.1 ≤ r.1 ∧ r.1 + r.2 ≤ s.1.1 + s.1.2.1) ∨
+     (Facts.relro.vaddr / 4096 * 4096 ≤ r.1 ∧ r.1 + r.2 ≤ Facts.relro.endpage)) := by decide +kernel
 
 /-- Row V F1: the fast path S contains no `SVC` and no indirect branch, and every
 `BL`/`B` leaving an S function lands on an S or C entry. With each S card's `_ok` and
