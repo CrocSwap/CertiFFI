@@ -1103,6 +1103,7 @@ NUM_RE = re.compile(r"(?<![\w.'])(0[xX][0-9a-fA-F_]+|0[bB][01_]+|[0-9][0-9_]*)(?
 # decimals and English words are not hex) is an address too.
 BARE_HEX_RE = re.compile(r"(?<![\w.'/-])(?!D\d+(?![\w.']))(?!0[bBxX])(?=[0-9a-fA-F]*[0-9])(?=[0-9a-fA-F]*[a-fA-F])"
                          r"([0-9a-fA-F]{5,6})(?![\w.'/-])")
+FACTS_ABI_NAMES = {"filterArch", "filterDefault"}   # burn-3 LOW-1: the only facts that may be kind ABI
 FACTS_NONTABLES = {"witness-states.tsv"}   # tools/facts/ files that are not program-facts tables (by name)
 SPAN_FLOOR = 0x1000   # the span rule starts past the ELF header page: flags/counts below it are not addresses
 ELF_MAPPING_SYM = re.compile(r"^\$[a-z](\..*)?$")
@@ -1246,7 +1247,10 @@ def c_const(root, mods):
                     except ValueError:
                         v.append(f"tools/facts/{f}: ABI row {c[0]!r} value does not parse"); continue
                     sp = next((s for s in spans if s[0] <= av < s[1]), None)
-                    if sp:   # boss 07:48Z / reviewer-2: an ABI tag never covers an in-image value
+                    if c[0] not in FACTS_ABI_NAMES:
+                        v.append(f"tools/facts/{f}: ABI row {c[0]} is not in FACTS_ABI_NAMES (gates.py); "
+                                 f"only listed Linux ABI facts may be kind ABI")
+                    elif sp:   # boss 07:48Z / reviewer-2: an ABI tag never covers an in-image value
                         v.append(f"tools/facts/{f}: ABI row {c[0]} = {c[1]} lies inside the image span "
                                  f"[{sp[0]:#x}, {sp[1]:#x}) of {sp[2]}; an image value cannot be tagged ABI")
                     else:
@@ -1306,6 +1310,7 @@ def c_const(root, mods):
     fdir = os.path.join(root, "tools", "facts")
     ftsvs = sorted(f for f in os.listdir(fdir) if f.endswith(".tsv")) if os.path.isdir(fdir) else []
     byname = {k.split(".", 1)[1]: r for k, r in refs.items()}
+    tables = []
     for f in ftsvs:
         rows = open(os.path.join(fdir, f), encoding="utf-8").read().splitlines()
         if f in FACTS_NONTABLES:
@@ -1314,6 +1319,7 @@ def c_const(root, mods):
             v.append(f"tools/facts/{f}: no SHA-kind imageSha256 row: every tools/facts/*.tsv is a facts table "
                      f"unless listed in FACTS_NONTABLES (reviewer-2 MED, fail closed)")
             continue
+        tables.append(f)
         sha = next((r.split("\t")[1] for r in rows if r.split("\t")[0] in ("imageSha256", "sha")
                     and r.split("\t")[2:3] == ["SHA"]), None)
         if sha not in pinned:
@@ -1350,7 +1356,7 @@ def c_const(root, mods):
     rp = os.path.join(root, "tools", "render_premises.py")
     if os.path.isfile(rp):           # premises.tsv cites @facts:; it must render against the facts table
         import subprocess
-        for f in ftsvs or [None]:
+        for f in tables or [None]:
             if f is None:
                 v.append("tools/render_premises.py exists but tools/facts/ has no table"); break
             try:
