@@ -136,6 +136,30 @@ theorem card_v1C'_closed {vvar vdso fa D tidOf main F} :
       (hClean := IsaWitness.Release.Export.CanonDraws.canon_seeClean (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0))
       (hDraws := IsaWitness.Release.Export.CanonDraws.canon_drawsSafe (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0) Rat)
 #print axioms card_v1C'_closed
+
+/-- The launch-bound Card head `card_v1C'_launched` (`CardLtbV1Launched`, premise `TrustVL`) closed
+exactly as `card_v1C'_closed`: SveV1Closed instance (named closed instances), `inv := invNoLs64`,
+`real := Rat`, the five model facts discharged by their IsaWitness Export theorems. The deployment
+data (`D`, `F`, `entryPC`, `AtLaunch`, `base`, `lb`, `img`, `sealOff`, `hFlow`, `hTV`) stay generic: a
+program instantiates them without importing IsaWitness (l6-prove 01:26Z, CardClosed). -/
+theorem card_v1C'_launched_closed {vvar vdso fa D tidOf main F entryPC AtLaunch} :
+    type_of% (card_v1C'_launched (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0) (inv := Words.invNoLs64) (real := Rat)
+      (hfull := rfl) (vvar := vvar) (vdso := vdso) (fa := fa) (D := D) (tidOf := tidOf)
+      (main := main) (F := F) (entryPC := entryPC) (AtLaunch := AtLaunch)
+      (hCL := IsaWitness.Export.C2.cfgAtControlLocal) (hS4 := IsaWitness.Export.S4.s4_fetchInstr)
+      (hP := ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+        IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩)
+      (hClean := IsaWitness.Release.Export.CanonDraws.canon_seeClean (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0))
+      (hDraws := IsaWitness.Release.Export.CanonDraws.canon_drawsSafe (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0) Rat)) :=
+  card_v1C'_launched (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0) (inv := Words.invNoLs64) (real := Rat)
+      (hfull := rfl) (vvar := vvar) (vdso := vdso) (fa := fa) (D := D) (tidOf := tidOf)
+      (main := main) (F := F) (entryPC := entryPC) (AtLaunch := AtLaunch)
+      (hCL := IsaWitness.Export.C2.cfgAtControlLocal) (hS4 := IsaWitness.Export.S4.s4_fetchInstr)
+      (hP := ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+        IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩)
+      (hClean := IsaWitness.Release.Export.CanonDraws.canon_seeClean (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0))
+      (hDraws := IsaWitness.Release.Export.CanonDraws.canon_drawsSafe (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0) Rat)
+#print axioms card_v1C'_launched_closed
 end Frame
 
 end CertiFFI.Generic.Card.LessThanBitClose

@@ -61,3 +61,4 @@ IsaWitness.Release.Export.CanonDraws	card	batch12 DRAFT: LessThanBitClose concre
 Sail.AbstractRealRat	card	batch12 DRAFT: LessThanBitClose concrete closure (D2045; l6-prove 23:31Z)
 IsaWitness.ModelIface.Arch.Export.EntrySpsrBits	card	batch12 DRAFT: ResumeUser psr_dit/psr_ssbs/entrySpsr_bit (btypenext b06dd67)
 IsaWitness.Release.Export.SvebUserKeptProj	card	batch12 DRAFT: UserKept projections (sve-byte 34f6b1c63; FrameU, LessThanBitFrame)
+IsaWitness.Release.Export.EntryReadsView	card	batch12 DRAFT: ResumeUser (pipeline df54f815c, repin 5)

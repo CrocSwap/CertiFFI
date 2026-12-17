@@ -140,3 +140,7 @@ IsaWitness.Release.Export.SvebM1b.userKept_vlow	IsaWitness.Release.Export.SvebUs
 IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_Regime	IsaWitness.Release.Export.SveV1Closed	batch12 DRAFT: LessThanBitClose card_v1C'_closed named closed instance (sve-byte 9c578ba56, repin 4)
 IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess	IsaWitness.Release.Export.SveV1Closed	batch12 DRAFT: LessThanBitClose card_v1C'_closed named closed instance (sve-byte 9c578ba56, repin 4)
 IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr	IsaWitness.Release.Export.SveV1Closed	batch12 DRAFT: LessThanBitClose card_v1C'_closed named closed instance (sve-byte 9c578ba56, repin 4)
+IsaWitness.Release.Export.EntryReadsView.psr_btype_of_reads	IsaWitness.Release.Export.EntryReadsView	batch12 DRAFT: LessThanBit.ResumeUser (pipeline df54f815c, repin 5)
+IsaWitness.Release.Export.EntryReadsView.psr_dit_of_reads	IsaWitness.Release.Export.EntryReadsView	batch12 DRAFT: LessThanBit.ResumeUser (pipeline df54f815c, repin 5)
+IsaWitness.Release.Export.EntryReadsView.psr_ssbs_of_reads	IsaWitness.Release.Export.EntryReadsView	batch12 DRAFT: LessThanBit.ResumeUser (pipeline df54f815c, repin 5)
+IsaWitness.Release.Export.EntryReadsView.views_seeReset	IsaWitness.Release.Export.EntryReadsView	batch12 DRAFT: LessThanBit.ResumeUser (pipeline df54f815c, repin 5)
