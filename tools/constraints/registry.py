@@ -111,6 +111,14 @@ def check(root, plants=True):
         for p, c in pairs:
             if c == cid and not (status == f"required:{p}" or status.startswith("cited:")):
                 bad.append(f"{w} deploy-profiles.tsv profile {p} requires it, but its status is {status}")
+    dg = os.path.join(t, "constraints", "deploy-gate.py")
+    if os.path.exists(dg):  # the deploy gate and its wrapper come with their plants
+        for f in ("tools/constraints/deploy-gate.py", "tools/constraints/launch.sh", "tools/constraints/deploy-gate-plants.py"):
+            if not os.path.isfile(os.path.join(root, f)):
+                bad.append(f"{f} missing (the deploy gate is present)")
+            elif f not in locked:
+                bad.append(f"{f} is not lock-listed")
+        checks.append(("deploy-gate", "tools/constraints/deploy-gate-plants.py"))
     if plants:
         for cid, pl in checks:
             t0 = time.time()

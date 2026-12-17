@@ -33,6 +33,7 @@ def main():
     ap.add_argument("--root", default="/")
     ap.add_argument("--cpus", help="the placement CPU set (default: every CPU with a cpufreq policy)")
     ap.add_argument("--phase", choices=("pre", "exit"), default="pre")
+    ap.add_argument("--state", help="deploy-gate interface; unused (exit re-reads the controls)")
     a = ap.parse_args()
     root = os.path.abspath(a.root)
     base = os.path.join(root, CPU)

@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Launch wrapper with the deploy gate (Doug D2300/D2306/D2307): launch.sh PROFILE RECORD_DIR -- CMD [ARG...]
+# Runs deploy-gate.py --phase pre; does NOT exec CMD unless it says PASS (rc 3: refused). Then runs CMD,
+# then deploy-gate.py --phase exit (always, also when CMD fails). Exit status: CMD's status if the run
+# record's verdict is PASS, else 4 (FAIL) or 5 (INVALID). The record (pre.json, exit.json, verdict) is in RECORD_DIR.
+set -u
+[ $# -ge 4 ] && [ "$3" = "--" ] || { echo "usage: launch.sh PROFILE RECORD_DIR -- CMD [ARG...]" >&2; exit 2; }
+P=$1; R=$2; shift 3
+G="$(dirname "$0")/deploy-gate.py"
+python3 -I "$G" --profile "$P" --phase pre --record "$R" || { echo "deploy gate: pre FAIL, launch refused (record $R)" >&2; exit 3; }
+"$@"; rc=$?
+python3 -I "$G" --profile "$P" --phase exit --record "$R"
+v=$(cat "$R/verdict" 2>/dev/null || echo FAIL)
+case "$v" in PASS) exit $rc ;; INVALID) exit 5 ;; *) exit 4 ;; esac

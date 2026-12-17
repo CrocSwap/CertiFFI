@@ -38,6 +38,8 @@ def main():
     ap.add_argument("--root", default="/")
     ap.add_argument("--etc")
     ap.add_argument("--trusted", default="0")
+    ap.add_argument("--phase", choices=("pre", "exit"), default="pre", help="deploy-gate interface; the same check in both phases")
+    ap.add_argument("--state", help="deploy-gate interface; unused (no state between phases)")
     ap.add_argument("--fcap-override", help="plants only (refused for --root /): JSON {relpath: hex xattr}")
     a = ap.parse_args()
     root = os.path.abspath(a.root)
