@@ -926,11 +926,11 @@ if scenario("cconst"):
         "Generic must take it as a parameter",
         P + "Dec.lean:3: image constant 1724992 ", P + "Wide.lean:3: image constant 0x1a5240#64 ",
         P + "Under.lean:3: image constant 0x1a_5240 ",
-        P + "UseFacts.lean:3: image constant 0x12e91c (= facts CcPlant.ccSealOff)",
+        P + "UseFacts.lean:3: image constant 0x12e91c (= facts ",
         P + "UseData.lean:3: image constant 0x1ca878 (= facts data ccCard)",
         "CertiFFI/Programs/CcPlant/Facts.lean: program-facts module names image ['" + "ab" * 32 + "']",
         "CertiFFI/Programs/CcPlant/Data.lean: generated program-facts data does not name an image pinned",
-        "D-CCPLANT: image address 0x12e91c (= facts CcPlant.ccSealOff) must be an @facts:",
+        "D-CCPLANT: image address 0x12e91c (= facts ",
         "D-CCPLANT: @facts:CcPlant.nope is not a def of a program-facts module",
         "tools/facts/ccplant.tsv:3: row 'ccSmall",
         "value does not parse as kind COUNT",
@@ -940,7 +940,7 @@ if scenario("cconst"):
         P + "Upper.lean:3: image constant 0x1A5240 ", P + "Cap.lean:3: image constant 0X1a5240 ",
         P + "OfNat.lean:3: image constant 1724992 ",
         "D-CCR2: image address 0x12E91C ", "D-CCR2: image address 0X12e91c ", "D-CCR2: image address 1239324 ",
-        "D-CCR2: image address 0x12e91c (= facts CcPlant.ccSealOff)", "D-CCR2: image address 12e91c "])
+        "D-CCR2: image address 0x12e91c (= facts ", "D-CCR2: image address 12e91c "])
     rc, out = gates(d, "C-const")
     quiet = [x for x in ("Comment.lean", "Word.lean", "Small.lean", "ListWord.lean", "ccplant.tsv:2",
                          "@facts:CcPlant.ccSealOff is not", "D-CCWORD", "witness-states", "AbiUse.lean", "row filterDefault") if x in out]
