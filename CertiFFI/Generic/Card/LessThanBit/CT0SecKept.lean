@@ -5,7 +5,7 @@ public import IsaWitness.Release.Export.SvebCycleTaken
 public import IsaWitness.Release.Export.SvebLeafFlags
 public import IsaWitness.Release.Export.TwoRunSeeReset
 public import IsaWitness.Release.Export.TwoRunFetchHDE
-public import IsaWitness.ModelIface.Step.Frame.Internal.BookScope
+public import IsaWitness.Release.Export.CT0FetchScope
 
 /-! # CT0 `SecKept`: limb PAs, code PAs, and `FetchReady` kept across a card body cycle
 
@@ -79,22 +79,6 @@ private theorem pa_eq_of_taken2
   subst hm1
   cases hout1
   rfl
-
-private theorem book_fwd (s : State) :
-    IsaWitness.Std.Kit.Closure.WKeep.W
-      IsaWitness.Std.UserView.CycleExecuteFrames.bookkeepingReg
-      (IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs s.regs none) s =
-      { s with regs := IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs s.regs none } := by
-  rcases s with ⟨r, m, t, e, o, x⟩
-  simp only [IsaWitness.Std.Kit.Closure.WKeep.W,
-    IsaWitness.Std.UserView.CycleExecuteFrames.bookkeepingReg,
-    IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs]
-  congr 1
-  cases r
-  simp [Register.__InstructionStep, Register.BTypeCompatible]
-  repeat' apply And.intro
-  all_goals (funext k; simp only [Sail.ConcurrencyInterfaceV1.RegMap.set_apply]; repeat' split)
-  all_goals simp_all
 
 private theorem cfgAt_fetchInstrRegs [IsaWitness.ModelIface.Step.StepFacts]
     (s : State) (va : BitVec 64) :
@@ -367,9 +351,7 @@ theorem secKept (base pa pb : BitVec 64) (sec : Nat → Prop) :
         have hI_tN : Translate.InScope
             { t with regs := IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs t.regs none }
             t.regs._PC acc20 c20 := by
-          have h := IsaWitness.Std.UserView.BookScope.inScope_Book
-            (IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs t.regs none) hI_t
-          rwa [book_fwd] at h
+          exact IsaWitness.Release.Export.CT0FetchScope.inScope_fetchInstrRegs hI_t
         have hreg20 : c20.regime = .Regime_EL20 := by
           have hEL_s : Translate.runVal (TranslationRegime EL0) s = some .Regime_EL20 := by
             obtain ⟨_, cS0, _, _, _, _, hrg, hIS0, _, _⟩ := hFR.inScope
