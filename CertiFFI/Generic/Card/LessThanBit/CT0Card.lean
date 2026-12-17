@@ -19,7 +19,9 @@ entry and keeps everything else:
 Chain labels (internal, not part of the claim): `ltbM k = ⟨(ltbLab k).lab, CardMid k⟩` for
 `1 ≤ k ≤ 34`, where `CardMid k` = PC at word `k`, the card invariant at `k`, `WalkBaseM r0` (the
 walk baseline without `EDSCR`: each cycle's prefix writes it, and the walk reads only `HDE`,
-which `Debug.Off` fixes) and `QuietPend`.
+which `Debug.Off` fixes) and `QuietPend`, plus the `sec` facts of the entry scope (limb PAs in
+`sec`, fetch ready with
+`¬ sec` public).
 -/
 
 @[expose] public section
@@ -103,10 +105,12 @@ def CardInv (k : Nat) (s : State) : Prop :=
 /-- The card-run entry condition (rev 6's added conjunct). -/
 def CardEntry (s : State) : Prop := CardInv I hI (real := real) base pa pb 0 s
 
-/-- The chain's state invariant before word `k` (`1 ≤ k ≤ 34`). -/
-def CardMid (k : Nat) (s : State) : Prop :=
+/-- The chain's state invariant before word `k` (`1 ≤ k ≤ 34`). The `sec` facts (limb PAs
+secret, code and tables public) are carried: the card invariant does not mention `sec`. -/
+def CardMid (sec : Nat → Prop) (k : Nat) (s : State) : Prop :=
   s.regs._PC = base + BitVec.ofNat 64 (4 * k) ∧ CardInv I hI (real := real) base pa pb k s ∧
-  WalkBaseM r0 s ∧ IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend s.regs
+  WalkBaseM r0 s ∧ IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend s.regs ∧
+  LimbPAs pa sec s ∧ LimbPAs pb sec s ∧ FetchReady (fun p => ¬ sec p) s
 
 /-- The chain label before word `k`: `ltbLab 0` with the card entry at `k = 0`, `CardMid`
 after. -/
@@ -114,7 +118,7 @@ noncomputable def ltbM (k : Nat) : SLab where
   lab := (ltbLab base pa pb sec r0 k).lab
   sinv := fun s => if k = 0 then LtbScope base pa pb sec r0 0 s ∧
       CardEntry I hI (real := real) base pa pb s
-    else CardMid I hI (real := real) base pa pb r0 k s
+    else CardMid I hI (real := real) base pa pb r0 sec k s
 
 /-- **CT0 for pairs of card runs** (rev 6 proposal). -/
 noncomputable def CT0LessThanBitC : Prop :=
