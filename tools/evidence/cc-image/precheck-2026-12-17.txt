@@ -1,0 +1,17 @@
+# python3 -I tools/card-gen/precheck.py signer-1657-p2.elf 07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf lessThanBit isCanonical
+# precheck G3/G4, ELF 07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf
+G3 e_type 3 (3 = ET_DYN); PT_INTERP 0; PT_DYNAMIC 1; PT_LOAD 4; DT_NEEDED 0 -> OK
+G4 lp_secp256k1_Secp256k1_Words_lessThanBit (35 words at 0x1a5240): plain 35 -> OK
+G4 lp_secp256k1_Secp256k1_Scalar_isCanonical (57 words at 0x1b8e38): plain 57 -> OK
+RESULT: OK
+exit 0
+
+# positive control: v1_seal (3 SVCs) must be refused
+G4 v1_seal (45 words at 0x12e554): exception-generation 3, plain 42 -> REFUSE 0x12e5a8:d4000001:exception-generation 0x12e5bc:d4000001:exception-generation 0x12e5d0:d4000001:exception-generation
+RESULT: REFUSE
+exit 1
+
+# cross-check: readelf -lW / -d
+Elf file type is DYN (Position-Independent Executable file)
+  DYNAMIC        0x43ac18 0x000000000045ac18 0x000000000045ac18 0x000150 0x000150 RW  0x8
+NEEDED entries: 0
