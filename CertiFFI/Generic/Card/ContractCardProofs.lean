@@ -60,6 +60,11 @@ attribute [local instance] arch_ArchFacts_Exception_EntryIesbObserved
 attribute [local instance] arch_ArchFacts_Exception_EntryInterruptRoutes
 attribute [local instance] arch_ArchFacts_Exception_IntHookEl0
 attribute [local instance] arch_Fetch_Receipt_Lo32_Open
+-- the 3 named closed instances, preferred over the anonymous instFacts_73/74 and Internal
+-- openIgpFacts (C-card, burn-3 FAIL e76ba76; as LessThanBitClose Frame)
+attribute [local instance high] arch_ArchFacts_Open_Translate_IgpCongr
+attribute [local instance high] modelFacts_Model_Regime
+attribute [local instance high] modelFacts_Model_SimdAccess
 
 /-- **Claim 3.** -/
 theorem card_v1C'_launched_nc_closed : card_v1C'_launched_nc_claim := by

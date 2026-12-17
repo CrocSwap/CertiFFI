@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import OSWitness.Contract.Row
+public import OSWitness.Contract.Resume
 /-!
 # CertiFFI.Generic.Deploy.Seccomp
 
