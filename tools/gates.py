@@ -1044,6 +1044,7 @@ NUM_RE = re.compile(r"(?<![\w.'])(0[xX][0-9a-fA-F_]+|0[bB][01_]+|[0-9][0-9_]*)(?
 # decimals and English words are not hex) is an address too.
 BARE_HEX_RE = re.compile(r"(?<![\w.'/-])(?!D\d+(?![\w.']))(?!0[bBxX])(?=[0-9a-fA-F]*[0-9])(?=[0-9a-fA-F]*[a-fA-F])"
                          r"([0-9a-fA-F]{5,6})(?![\w.'/-])")
+FACTS_NONTABLES = {"witness-states.tsv"}   # tools/facts/ files that are not program-facts tables (by name)
 SPAN_FLOOR = 0x1000   # the span rule starts past the ELF header page: flags/counts below it are not addresses
 ELF_MAPPING_SYM = re.compile(r"^\$[a-z](\..*)?$")
 
@@ -1248,8 +1249,12 @@ def c_const(root, mods):
     byname = {k.split(".", 1)[1]: r for k, r in refs.items()}
     for f in ftsvs:
         rows = open(os.path.join(fdir, f), encoding="utf-8").read().splitlines()
+        if f in FACTS_NONTABLES:
+            continue        # a known non-facts table (surge's witness-states.tsv); its own check owns it
         if not any(r.split("\t")[0] in ("imageSha256", "sha") and r.split("\t")[2:3] == ["SHA"] for r in rows):
-            continue        # not a program-facts table (e.g. surge's witness-states.tsv); its own check owns it
+            v.append(f"tools/facts/{f}: no SHA-kind imageSha256 row: every tools/facts/*.tsv is a facts table "
+                     f"unless listed in FACTS_NONTABLES (reviewer-2 MED, fail closed)")
+            continue
         sha = next((r.split("\t")[1] for r in rows if r.split("\t")[0] in ("imageSha256", "sha")
                     and r.split("\t")[2:3] == ["SHA"]), None)
         if sha not in pinned:

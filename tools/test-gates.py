@@ -814,6 +814,7 @@ if scenario("cconst"):
     write(d, "tools/facts/ccplant.tsv", "sha\t" + "ab" * 32 + "\tSHA\t\nccSealOff\t0x12e91c\tSYM\tx\n"
           "ccSmall\t0x8\tSYM\ty\nccAbi\t0x80000000\tABI\tSECCOMP_RET_KILL_PROCESS\nccAbiIn\t0x12e91c\tABI\tbogus\n")
     write(d, "tools/facts/witness-states.tsv", "sha\ttag\n" + "ab" * 32 + "\t1\n")   # not a facts table: skipped
+    write(d, "tools/facts/signer2.tsv", "name\tvalue\tkind\tderivation\nccSealOff2\t0x12e91c\tSYM\tx\n")   # no sha row: BAD
     write(d, "tools/facts/ccbad.tsv", "imageSha256\t" + "ab" * 32 + "\tSHA\t\nccSealOff\tzz\tCOUNT\tx\n")
     expect_fail("cconst", d, "C-const", [
         G + "Generic.lean:3: image constant 0x1a5240 (= symbol lp_secp256k1_Secp256k1_Words_lessThanBit",
@@ -828,6 +829,7 @@ if scenario("cconst"):
         "D-CCPLANT: @facts:CcPlant.nope is not a def of a program-facts module",
         "tools/facts/ccplant.tsv:3: row 'ccSmall",
         "value does not parse as kind COUNT",
+        "tools/facts/signer2.tsv: no SHA-kind imageSha256 row",
         "ABI row ccAbiIn = 0x12e91c lies inside the image span",
         P + "Upper.lean:3: image constant 0x1A5240 ", P + "Cap.lean:3: image constant 0X1a5240 ",
         P + "OfNat.lean:3: image constant 1724992 ",
