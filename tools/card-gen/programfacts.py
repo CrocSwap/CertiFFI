@@ -533,6 +533,8 @@ def main(spec_path):
             if loc.startswith("("):
                 t = ast.literal_eval(loc)
                 k, dv = t[0].upper(), " ".join(repr(e) for e in t[1:])
+            elif n in ("filterArch", "filterDefault"):  # Linux ABI values (AUDIT_ARCH, SECCOMP_RET)
+                k, dv = "ABI", loc
             else:
                 k, dv = "BUILTIN", loc
             tv = hexv(v, loc)

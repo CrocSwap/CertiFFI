@@ -108,8 +108,8 @@ load2Off	0x421990	LOAD	2 'off'
 load3Off	0x43cab0	LOAD	3 'off'
 gotScalarModulusWordPageFloor	0x45a000	PAGEFLOOR	('gotrel', 'lp_secp256k1_Secp256k1_Words_scalarModulus')
 filterOff	0x545b0	BUILTIN	sym v1_filter
-filterArch	0xc00000b7	BUILTIN	v1_filter insn 1 jeq k
-filterDefault	0x80000000	BUILTIN	v1_filter ret k at insn 10
+filterArch	0xc00000b7	ABI	v1_filter insn 1 jeq k
+filterDefault	0x80000000	ABI	v1_filter ret k at insn 10
 filterSym	v1_filter	STR	nm
 filterInsns	102	COUNT	nm -S / 8
 filterAllow	94,64,98,22,222,215,226	SET	jeq k on nr, insns 3-9
