@@ -1349,6 +1349,38 @@ if scenario("zombie"):   # D2315: an import of an IsaWitness module deleted at t
           "namespace CertiFFI.Generic.Card.ZombieImport\nend CertiFFI.Generic.Card.ZombieImport\n")
     expect_ok("zombie", d, "G-dep")
 
+if scenario("constraint"):   # C-constraint (Doug D2306/D2307): the deployment-constraint registry gate
+    def ccopy(name):   # light copy: C-constraint and G-lock run no Lean
+        d = os.path.join(BASE, name)
+        own_rmtree(d)
+        os.makedirs(d)
+        shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(d, "tools"))
+        for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
+            shutil.copy(os.path.join(ROOT, x), d)
+        os.makedirs(os.path.join(d, "CertiFFI"))
+        open(os.path.join(d, "CertiFFI", "Placeholder.lean"), "w").write("-- test-gates constraint scenario\n")
+        return d
+    def cedit(d, rel, f):
+        p = os.path.join(d, rel)
+        t = f(open(p, encoding="utf-8").read())
+        open(p, "w", encoding="utf-8").write(t)
+    d = ccopy("constraint-clean")
+    expect_ok("constraint", d, "C-constraint")
+    d = ccopy("constraint-dup")   # a duplicated registry row
+    cedit(d, "tools/constraints.tsv", lambda x: x + x.splitlines(True)[-1])
+    expect_fail("constraint", d, "C-constraint", ["duplicate id"])
+    expect_fail("constraint", d, "G-lock", ["tools/constraints.tsv: hash differs from lock.tsv"])
+    d = ccopy("constraint-toothless")   # a check that always passes: its FAIL plants must catch it
+    cedit(d, "tools/constraints/HOST-READOUT-PRIV/linux.py",
+          lambda x: x.replace("    main()\n    except SystemExit:", "    print('VERDICT PASS'); sys.exit(0)\n    except SystemExit:", 1))
+    expect_fail("constraint", d, "C-constraint", ["HOST-READOUT-PRIV: plant open-cppc-feedback_ctrs FAIL 0 VERDICT PASS does not meet its expectation"])
+    d = ccopy("constraint-nochecker")   # the registry without its checker fails closed
+    os.remove(os.path.join(d, "tools", "constraints", "registry.py"))
+    expect_fail("constraint", d, "C-constraint", ["tools/constraints.tsv exists but tools/constraints/registry.py does not"])
+    d = ccopy("constraint-cited-unrequired")   # a cited row must name its row column
+    cedit(d, "tools/constraints.tsv", lambda x: x.replace("\tD-NOPERF\tcited:D-NOPERF", "\tD-NOPERF\tcited:D-NOPTRACE"))
+    expect_fail("constraint", d, "C-constraint", ["NOPERF: status cited:D-NOPTRACE must name its row column"])
+
 own_rmtree(BASE)   # this process's scratch dir only
 for f in FAILS:
     print("FAILED " + f)

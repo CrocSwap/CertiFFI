@@ -9,6 +9,22 @@ WANT=07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf
 RC=/home/doug/fleet/rw/rta-trustv/root-check.py
 OUT=/home/doug/fleet/rw/rta-trustv/root-check-$(date -u +%Y%m%dT%H%M%SZ).txt
 [ "$(sha256sum "$SIGNER" | cut -d" " -f1)" = "$WANT" ] || { echo "signer sha mismatch"; exit 1; }
+# deploy gate (Doug D2300/D2306/D2307; reviewer-2 MED-2): this whole procedure runs under launch.sh, which runs
+# the gate's pre phase (no launch unless PASS: exit 3), then this script, then the exit phase, and exits 4
+# (FAIL) or 5 (INVALID) unless the run record is PASS. The record is $GATE_REC (verdict in $GATE_REC/verdict).
+GATE_LAUNCH="$(cd "$(dirname "$0")/../../constraints" && pwd)/launch.sh"
+GATE_PROFILE=v1-signer
+GATE_REC=/home/doug/fleet/rw/rta-trustv/deploy-gate-v1-signer-$(date -u +%Y%m%dT%H%M%SZ)
+# BEGIN deploy-gate (deploy-gate-plants.py runs this stanza as written)
+# Already under the gate only if THIS launch's record says pre PASS: pre.nonce must equal the RTA_GATE_NONCE that
+# launch.sh exported for this command, and pre.verdict must be under 60 s old (reviewer-2 LOW: a stale env var).
+GATE_R="${RTA_GATE_RECORD:-/nonexistent}"
+if ! { grep -qx PASS "$GATE_R/pre.verdict" && [ -n "${RTA_GATE_NONCE:-}" ] &&
+       [ "$(cat "$GATE_R/pre.nonce")" = "$RTA_GATE_NONCE" ] &&
+       [ $(( $(date +%s) - $(stat -c %Y "$GATE_R/pre.verdict") )) -lt 60 ]; } 2>/dev/null; then
+  exec sh "$GATE_LAUNCH" "$GATE_PROFILE" "$GATE_REC" -- bash "$0" "$@"
+fi
+# END deploy-gate
 D=$(mktemp -d /tmp/rta-rc.XXXXXX); mkfifo "$D/p"
 exec 7<>"$D/p"                                   # holds both ends of the pipe open in this shell only
 python3 -I -c 'import os,fcntl; fcntl.fcntl(7,fcntl.F_SETFL,os.O_NONBLOCK)

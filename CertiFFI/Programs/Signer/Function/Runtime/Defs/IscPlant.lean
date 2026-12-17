@@ -21,7 +21,7 @@ Page offsets (= VAs):
 * `0x400..0x448`: the argument object: header `m_rc = 1`, tag 0, then 8 zero limbs (scalar 0);
 * `0xec0..0xf00`: isCanonical's own frame (zero; on the present page, so warm);
 * `0xf00..0xf10`: the caller's frame record (= entry `x29` = entry SP): saved FP 0 (chain end),
-  saved LR `iscLb + 0x12e91c (mod 2^64)` (so `Sealed iscLb 0x12e91c` at the entry).
+  saved LR `iscLb + Facts.sealOff (mod 2^64)` (so `Sealed iscLb Facts.sealOff` at the entry).
 Entry registers: PC `0x200`, `x0 = 0x400`, `x29 = SP = 0xf00` (16-aligned), `x30 = iscRet`
 (outside the 228 code bytes; l6 places the post-call code), BTYPE 0.
 -/

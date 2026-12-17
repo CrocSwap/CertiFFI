@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Plants for C-constraint (tools/constraints/registry.py): each scenario mutates a scratch copy of the
+registry files and expects OK or BAD with a needle. Usage: python3 -I tools/constraints/test-registry.py [--root DIR]
+Prints 'test-registry: N/N OK' (rc 0) or the failing scenarios (rc 1)."""
+import argparse, hashlib, os, shutil, subprocess, sys, tempfile
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--root", default=".")
+a = ap.parse_args()
+ROOT = os.path.abspath(a.root)
+REG = os.path.join(ROOT, "tools", "constraints", "registry.py")
+HEAD = "id\tkind\tgeneric\tgrades\tinstances\trow\tstatus\n"
+GOOD_CHECK = "import sys; print('VERDICT PASS'); sys.exit(0)\n"
+GOOD_PLANTS = "print('PLANT clean PASS 0 VERDICT PASS')\nprint('PLANT open FAIL 1 VERDICT FAIL')\n"
+
+
+def tree(rows="", profiles="", files=None, lock_skip=()):
+    d = tempfile.mkdtemp(prefix="rta-creg-")
+    os.makedirs(os.path.join(d, "tools", "constraints"))
+    shutil.copy(os.path.join(ROOT, "tools", "premises.tsv"), os.path.join(d, "tools", "premises.tsv"))
+    shutil.copy(REG, os.path.join(d, "tools", "constraints", "registry.py"))
+    w = {"tools/constraints.tsv": HEAD + rows, "tools/deploy-profiles.tsv": "profile\tconstraint\tnote\n" + profiles}
+    w.update(files or {})
+    for rel, text in w.items():
+        os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
+        open(os.path.join(d, rel), "w", encoding="utf-8").write(text)
+    lock = ["kind\tpath\tsha256"]
+    for rel in ["tools/constraints.tsv", "tools/deploy-profiles.tsv", "tools/constraints/registry.py"] + list(files or {}):
+        if rel not in lock_skip:
+            lock.append(f"file\t{rel}\t{hashlib.sha256(open(os.path.join(d, rel), 'rb').read()).hexdigest()}")
+    open(os.path.join(d, "tools", "lock.tsv"), "w").write("\n".join(lock) + "\n")
+    return d
+
+
+def run(d):
+    r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "constraints", "registry.py"), "--root", d],
+                       capture_output=True, text=True, timeout=120)
+    return r.returncode, r.stdout + r.stderr
+
+
+P = "HOST-X\tpolicy\tno principal outside T reads X\tCT-P\tlinux=tools/constraints/HOST-X/linux.py\t-\t{st}\n"
+PF = {"tools/constraints/HOST-X/linux.py": GOOD_CHECK, "tools/constraints/HOST-X/plants.py": GOOD_PLANTS}
+A = "LEAK-X\tassumption\thidden state is a function of the observation\tCT0\t-\t{row}\tcited:{row}\n"
+S = [
+    ("empty registry", tree(), None),
+    ("policy, library, plants green", tree(P.format(st="library"), files=PF), None),
+    ("policy, required by its profile", tree(P.format(st="required:v1-signer"), "v1-signer\tHOST-X\tt\n", PF), None),
+    ("assumption cites its model-premise row", tree(A.format(row="D-LEAKCONTRACT")), None),
+    ("duplicate id", tree(P.format(st="library") * 2, files=PF), "duplicate id"),
+    ("bad grade", tree(P.format(st="library").replace("CT-P", "CT-Q"), files=PF), "grades"),
+    ("assumption on a deployment row", tree(A.format(row="D-NOPERF")), "model-premise row"),
+    ("assumption with a check", tree(A.format(row="D-LEAKCONTRACT").replace("\t-\tD-LEAK", "\tlinux=tools/constraints/LEAK-X/linux.py\tD-LEAK")), "no host check"),
+    ("check missing", tree(P.format(st="library"), files={"tools/constraints/HOST-X/plants.py": GOOD_PLANTS}), "linux.py missing"),
+    ("check not lock-listed", tree(P.format(st="library"), files=PF, lock_skip=("tools/constraints/HOST-X/linux.py",)), "not lock-listed"),
+    ("plants missing", tree(P.format(st="library"), files={"tools/constraints/HOST-X/linux.py": GOOD_CHECK}), "plants.py missing"),
+    ("instance names another id", tree(P.format(st="library").replace("HOST-X/linux", "HOST-Y/linux"), files=PF), "bad instance"),
+    ("required without a profile row", tree(P.format(st="required:v1-signer"), files=PF), "no (v1-signer, HOST-X) row"),
+    ("profile requires a library entry", tree(P.format(st="library"), "v1-signer\tHOST-X\tt\n", PF), "status is library"),
+    ("profile requires an unknown id", tree(profiles="v1-signer\tNOPE\tt\n"), "unknown constraint"),
+    ("cited names another row", tree(P.format(st="cited:D-NOPERF"), files=PF), "must name its row column"),
+    ("row not in premises", tree(P.format(st="library").replace("\t-\tlibrary", "\tD-NOSUCH\tlibrary"), files=PF), "not a premises.tsv id"),
+    ("plant expectation not met", tree(P.format(st="library"), files={**PF, "tools/constraints/HOST-X/plants.py": "print('PLANT open FAIL 0 VERDICT PASS')\n"}), "does not meet"),
+    ("plants print nothing", tree(P.format(st="library"), files={**PF, "tools/constraints/HOST-X/plants.py": "pass\n"}), "0 plants"),
+    ("registry not lock-listed", tree(lock_skip=("tools/constraints.tsv",)), "constraints.tsv is not lock-listed"),
+]
+fails = []
+for name, d, needle in S:
+    rc, out = run(d)
+    ok = (rc == 0 and "C-constraint: OK" in out) if needle is None else (rc == 1 and needle in out and "C-constraint: BAD" in out)
+    print(f"{'ok ' if ok else 'FAIL'} {name}: rc {rc}" + ("" if ok else f"\n{out}"))
+    if not ok:
+        fails.append(name)
+    shutil.rmtree(d)
+print(f"test-registry: {len(S) - len(fails)}/{len(S)} OK")
+sys.exit(1 if fails else 0)
