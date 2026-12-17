@@ -1,117 +1,149 @@
 name	value	kind	derivation
-entryOff	0x12e140	BUILTIN	e_entry
-span	0x4b0858	BUILTIN	max(vaddr + memsz)
+entryOff	0x12e0c0	BUILTIN	e_entry
+span	0x144db258	BUILTIN	max(vaddr + memsz)
 loadCount	0x4	BUILTIN	PT_LOAD count
 load0Vaddr	0x0	BUILTIN	PT_LOAD 0 p_vaddr
-load0Filesz	0x11e130	BUILTIN	PT_LOAD 0 p_filesz
-load0Memsz	0x11e130	BUILTIN	PT_LOAD 0 p_memsz
+load0Filesz	0x11e09c	BUILTIN	PT_LOAD 0 p_filesz
+load0Memsz	0x11e09c	BUILTIN	PT_LOAD 0 p_memsz
 load0Flags	0x4	BUILTIN	PT_LOAD 0 p_flags
-load1Vaddr	0x12e140	BUILTIN	PT_LOAD 1 p_vaddr
-load1Filesz	0x303850	BUILTIN	PT_LOAD 1 p_filesz
-load1Memsz	0x303850	BUILTIN	PT_LOAD 1 p_memsz
+load1Vaddr	0x12e0c0	BUILTIN	PT_LOAD 1 p_vaddr
+load1Filesz	0x303990	BUILTIN	PT_LOAD 1 p_filesz
+load1Memsz	0x303990	BUILTIN	PT_LOAD 1 p_memsz
 load1Flags	0x5	BUILTIN	PT_LOAD 1 p_flags
-load2Vaddr	0x441990	BUILTIN	PT_LOAD 2 p_vaddr
-load2Filesz	0x1b120	BUILTIN	PT_LOAD 2 p_filesz
-load2Memsz	0x1b670	BUILTIN	PT_LOAD 2 p_memsz
+load2Vaddr	0x441a50	BUILTIN	PT_LOAD 2 p_vaddr
+load2Filesz	0x1b130	BUILTIN	PT_LOAD 2 p_filesz
+load2Memsz	0x1b5b0	BUILTIN	PT_LOAD 2 p_memsz
 load2Flags	0x6	BUILTIN	PT_LOAD 2 p_flags
-load3Vaddr	0x46cab0	BUILTIN	PT_LOAD 3 p_vaddr
-load3Filesz	0x8af4	BUILTIN	PT_LOAD 3 p_filesz
-load3Memsz	0x43da8	BUILTIN	PT_LOAD 3 p_memsz
+load3Vaddr	0x46cb80	BUILTIN	PT_LOAD 3 p_vaddr
+load3Filesz	0x8b14	BUILTIN	PT_LOAD 3 p_filesz
+load3Memsz	0x1406e6d8	BUILTIN	PT_LOAD 3 p_memsz
 load3Flags	0x6	BUILTIN	PT_LOAD 3 p_flags
-lessThanBitOff	0x1a5240	BUILTIN	sym lp_secp256k1_Secp256k1_Words_lessThanBit
+lessThanBitOff	0x1ca878	BUILTIN	sym lp_secp256k1_Secp256k1_Words_lessThanBit
 lessThanBitSize	0x8c	BUILTIN	size lp_secp256k1_Secp256k1_Words_lessThanBit
-isCanonicalOff	0x1b8e38	BUILTIN	sym lp_secp256k1_Secp256k1_Scalar_isCanonical
+isCanonicalOff	0x1de470	BUILTIN	sym lp_secp256k1_Secp256k1_Scalar_isCanonical
 isCanonicalSize	0xe4	BUILTIN	size lp_secp256k1_Secp256k1_Scalar_isCanonical
-sealCallOff	0x12e8fc	BUILTIN	last BL v1_seal before cardCallOff
-postSealRootOff	0x12e900	BUILTIN	after sealCallOff
-cardCallOff	0x12e918	BUILTIN	first BL secp256k1_ecdsa_sign after sealCallOff
-sealOff	0x12e91c	BUILTIN	after cardCallOff (D-SEALMARK)
-sha	07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf	SHA	
-sha8	07fea54d	SHA	8
-lessThanBit.page	0x1a5000	PAGEFLOOR	('sym', 'lp_secp256k1_Secp256k1_Words_lessThanBit')
-ltb.adrp0	0x1a520c	SYM	'_init_lp_secp256k1_Secp256k1_Words_toBE___closed__0'
-ltb.prevRet	0x1a523c	OCC	'_init_lp_secp256k1_Secp256k1_Words_toBE___closed__0' 3596551104 0
-ltb.adrp1	0x1a5628	SYM	'_init_lp_secp256k1_Secp256k1_PublicVerification_recode___closed__0'
-x29.start	0x12e144	OCC	'_start' 3531603997 0
-x29.longjmp	0x3f0f28	OCC	'__longjmp' 2839875613 0
-x29.threadStart0	0x4047d0	DUP	'thread_start' 0 2
-x29.threadStart1	0x4048c0	DUP	'thread_start' 1 2
-preparePrrocess	0x12e4d4	SYM	'prepare_process'
-v1Seal	0x12e554	SYM	'v1_seal'
-v1Seal.p80	0x12e5d4	OCC	'v1_seal' 3036676096 3
-v1Seal.pa8	0x12e5fc	OCC	'v1_seal' 3596551104 0
-sign.warmCall	0x12e818	OCC	'__wrap_secp256k1_ecdsa_sign' 2483027968 0
-sign.warmRet	0x12e81c	AFTER	('bl', '__wrap_secp256k1_ecdsa_sign', 'secp256k1_ecdsa_sign', 0)
-preinitPolicy	0x441a30	SYM	'preinit_policy'
-decref.cold	0x2bfea4	SYM	'lean_dec_ref_cold'
-decref.cold74	0x2bff18	OCC	'lean_dec_ref_cold' 1409286152 0
-decref.cold128	0x2bffcc	OCC	'lean_dec_ref_cold' 1409286153 2
-decref.cold134	0x2bffd8	OCC	'lean_dec_ref_cold' 2483027968 3
-decref.FEadd	0x1317a4	OCC	'lp_secp256k1_Secp256k1_FE_add' 2483027968 1
-decref.FEhalf	0x132a2c	OCC	'lp_secp256k1_Secp256k1_FE_half' 2483027968 1
-decref.FEmul	0x132f78	OCC	'lp_secp256k1_Secp256k1_FE_mul' 2483027968 1
-decref.ScMul74	0x13353c	OCC	'lp_secp256k1_Secp256k1_Scalar_mul' 2483027968 0
-decref.ScMul84	0x13354c	OCC	'lp_secp256k1_Secp256k1_Scalar_mul' 687875080 0
-decref.PVmul	0x1a8a14	OCC	'lp_secp256k1_Secp256k1_PublicVerification_multiply' 2483027968 10
-decref.isCanon64	0x1b8e9c	OCC	'lp_secp256k1_Secp256k1_Scalar_isCanonical' 2483027968 0
-decref.isCanon80	0x1b8eb8	OCC	'lp_secp256k1_Secp256k1_Scalar_isCanonical' 687875080 0
-decref.isCanonDC	0x1b8f14	OCC	'lp_secp256k1_Secp256k1_Scalar_isCanonical' 2483027968 3
-decref.highBit70	0x1cddd8	OCC	'lp_secp256k1___private_Secp256k1_ECDSA_0__Secp256k1_ECDSA_highBit' 2483027968 1
-decref.highBit94	0x1cddfc	OCC	'lp_secp256k1___private_Secp256k1_ECDSA_0__Secp256k1_ECDSA_highBit' 687875080 0
-decref.highBit10c	0x1cde74	OCC	'lp_secp256k1___private_Secp256k1_ECDSA_0__Secp256k1_ECDSA_highBit' 2483027968 4
-decref.highBit130	0x1cde98	OCC	'lp_secp256k1___private_Secp256k1_ECDSA_0__Secp256k1_ECDSA_highBit' 2483027968 5
-highBit.closed0	0x551f8	SYM	'lp_secp256k1___private_Secp256k1_ECDSA_0__Secp256k1_ECDSA_highBit___closed__0_value'
-isCanonical.fileoff	0x1a8e38	FILEOFF	('sym', 'lp_secp256k1_Secp256k1_Scalar_isCanonical')
-allocSmall	0x310cc8	SYM	'lean_alloc_small_object_core'
-freeObject	0x2bfd34	SYM	'lean_free_object'
-mi.theapMain	0x470d00	SYM	'mi_theap_main'
-mi.statsMain	0x472ca8	SYM	'_mi_stats_main'
-mi.processHeapMain	0x491240	SYM	'mi_process_heap_main'
-mi.processInitOnce	0x498568	SYM	'_ZZ15mi_process_initE8_mi_once'
-mi.threadInitEC	0x300478	OCC	'mi_thread_init' 2483027968 6
-mi.threadInitExF8	0x30206c	OCC	'_ZL17mi_thread_init_exP9mi_heap_s' 2483027968 6
-mi.primGetenv	0x303740	SYM	'_Z15_mi_prim_getenvPKcPcm'
-mi.errorMsgGate	0x2f812c	OCC	'_Z17_mi_error_messageiPKcz' 2415919112 0
-mi.warnMsgGate	0x2fb12c	OCC	'_Z19_mi_warning_messagePKcz' 2415919112 0
-mi.verboseMsgGate	0x2fb248	OCC	'_Z19_mi_verbose_messagePKcz' 2415919112 0
-mi.optionSet3c	0x305238	OCC	'mi_option_set' 4177567137 0
-mi.optionSet40	0x30523c	OCC	'mi_option_set' 3103867305 0
-mi.outBufStderr	0x314f48	SYM	'_ZL17mi_out_buf_stderrPKcPv'
-mi.options	0x473ef8	SYM	'_ZL10mi_options'
-mi.options.verbose	0x473f38	SYMOFF	'_ZL10mi_options' 64
-segvHandler	0x2efcac	SYM	'segv_handler'
-rseqOffset	0x459b58	SYM	'__rseq_offset'
-rseqSize	0x459b60	SYM	'__rseq_size'
-got.rseqOffset	0x45ca48	GOTREL	'__rseq_offset'
-got.rseqSize	0x45ca50	GOTREL	'__rseq_size'
-dataSlot	0x46cae8	SYM	'lp_secp256k1_Secp256k1_Words_scalarModulus'
-dataSlot.value	0x54c98	SYM	'lp_secp256k1_Secp256k1_Words_scalarModulus___closed__0_value'
-got.dataSlot	0x45ad98	GOTREL	'lp_secp256k1_Secp256k1_Words_scalarModulus'
-rodata.start	0x337c0	SECSTART	'.rodata'
-rodata.end	0x7d620	SECEND	'.rodata'
-relro.vaddr	0x441990	RELRO	'vaddr'
+allocSmallCoreOff	0x14e1bc	BUILTIN	sym lean_alloc_small_object_core
+allocSmallCoreSize	0x84	BUILTIN	size lean_alloc_small_object_core
+freeObjectFnOff	0x2e535c	BUILTIN	sym lean_free_object
+freeObjectFnSize	0xa4	BUILTIN	size lean_free_object
+decRefColdOff	0x2e54cc	BUILTIN	sym lean_dec_ref_cold
+decRefColdSize	0x140	BUILTIN	size lean_dec_ref_cold
+miFreeOff	0x12ecbc	BUILTIN	sym mi_free
+miFreeSize	0x84	BUILTIN	size mi_free
+miFreeSizeOff	0x12efa8	BUILTIN	sym mi_free_size
+miFreeSizeSize	0x4	BUILTIN	size mi_free_size
+ldadd4AcqRelOff	0x39e790	BUILTIN	sym __aarch64_ldadd4_acq_rel
+ldadd4AcqRelSize	0x30	BUILTIN	size __aarch64_ldadd4_acq_rel
+sealCallOff	0x12e880	BUILTIN	last BL v1_seal before cardCallOff
+postSealRootOff	0x12e884	BUILTIN	after sealCallOff
+cardCallOff	0x12e89c	BUILTIN	first BL secp256k1_ecdsa_sign after sealCallOff
+sealOff	0x12e8a0	BUILTIN	after cardCallOff (D-SEALMARK)
+v2PoolOff	0x4a0000	BUILTIN	sym v2_pool
+v2PoolSize	0x14000000	BUILTIN	size v2_pool
+v2PoolNextOff	0x490000	BUILTIN	sym v2_pool_next
+v2PoolNextSize	0x8	BUILTIN	size v2_pool_next
+cutZ18MiMallocGenericP10miTheapSmmPP9miPageSOff	0x1461c8	BUILTIN	sym _Z18_mi_malloc_genericP10mi_theap_smmPP9mi_page_s
+cutLeanInternalPanicOutOfMemoryOff	0x2ef984	BUILTIN	sym lean_internal_panic_out_of_memory
+cutZN4lean3mpzD1EvOff	0x2f1974	BUILTIN	sym _ZN4lean3mpzD1Ev
+cutZL21miFreeGenericLocalP9miPageSPvOff	0x12eb44	BUILTIN	sym _ZL21mi_free_generic_localP9mi_page_sPv
+cutZ15MiPageRetireP9miPageSOff	0x145c28	BUILTIN	sym _Z15_mi_page_retireP9mi_page_s
+cutZL18miFreeGenericMtP9miPageSPvbOff	0x12ebb4	BUILTIN	sym _ZL18mi_free_generic_mtP9mi_page_sPvb
+cutZL16miFreeBlockMtP9miPageSP10miBlockSbbOff	0x14e240	BUILTIN	sym _ZL16mi_free_block_mtP9mi_page_sP10mi_block_sbb
+cutZN4leanL19leanDelCoreOtherEP11leanObjecthS1Off	0x2ef3ac	BUILTIN	sym _ZN4leanL19lean_del_core_otherEP11lean_objecthS1_
+miPageMapOff	0x473dc0	SYM	'_mi_page_map'
+miPageMapSize	0x8	SIZE	'_mi_page_map'
+lseAtomicsOff	0x144d4fe0	SYM	'__aarch64_have_lse_atomics'
+lseAtomicsSize	0x1	SIZE	'__aarch64_have_lse_atomics'
+gotDataSlotWordOff	0x45ae90	GOTREL	'lp_secp256k1_Secp256k1_Words_scalarModulus'
+gotDataSlotWordSize	0x8	CONST	8
+scalarModulusValueOff	0x54d40	SYM	'lp_secp256k1_Secp256k1_Words_scalarModulus___closed__0_value'
+scalarModulusValueSize	0x28	SIZE	'lp_secp256k1_Secp256k1_Words_scalarModulus___closed__0_value'
+sha	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	SHA	
+sha8	d69f2a75	SHA	8
+lessThanBit.page	0x1ca000	PAGEFLOOR	('sym', 'lp_secp256k1_Secp256k1_Words_lessThanBit')
+ltb.adrp0	0x1ca844	SYM	'_init_lp_secp256k1_Secp256k1_Words_toBE___closed__0'
+ltb.prevRet	0x1ca874	OCC	'_init_lp_secp256k1_Secp256k1_Words_toBE___closed__0' 3596551104 0
+ltb.adrp1	0x1cac60	SYM	'_init_lp_secp256k1_Secp256k1_PublicVerification_recode___closed__0'
+x29.start	0x12e0c4	OCC	'_start' 3531603997 0
+x29.longjmp	0x3f0fe8	OCC	'__longjmp' 2839875613 0
+x29.threadStart0	0x404890	DUP	'thread_start' 0 2
+x29.threadStart1	0x404980	DUP	'thread_start' 1 2
+preparePrrocess	0x12e454	SYM	'prepare_process'
+v1Seal	0x12e4d4	SYM	'v1_seal'
+v1Seal.p80	0x12e554	OCC	'v1_seal' 3036676096 3
+v1Seal.pa8	0x12e57c	OCC	'v1_seal' 3596551104 0
+sign.warmCall	0x12e79c	OCC	'__wrap_secp256k1_ecdsa_sign' 2483027968 0
+sign.warmRet	0x12e7a0	AFTER	('bl', '__wrap_secp256k1_ecdsa_sign', 'secp256k1_ecdsa_sign', 0)
+preinitPolicy	0x441af0	SYM	'preinit_policy'
+decref.cold	0x2e54cc	SYM	'lean_dec_ref_cold'
+decref.cold74	0x2e5540	OCC	'lean_dec_ref_cold' 1409286152 0
+decref.cold128	0x2e55f4	OCC	'lean_dec_ref_cold' 1409286153 2
+decref.cold134	0x2e5600	OCC	'lean_dec_ref_cold' 2483027968 3
+decref.FEadd	0x156ddc	OCC	'lp_secp256k1_Secp256k1_FE_add' 2483027968 1
+decref.FEhalf	0x158064	OCC	'lp_secp256k1_Secp256k1_FE_half' 2483027968 1
+decref.FEmul	0x1585b0	OCC	'lp_secp256k1_Secp256k1_FE_mul' 2483027968 1
+decref.ScMul74	0x158b74	OCC	'lp_secp256k1_Secp256k1_Scalar_mul' 2483027968 0
+decref.ScMul84	0x158b84	OCC	'lp_secp256k1_Secp256k1_Scalar_mul' 687875080 0
+decref.PVmul	0x1ce04c	OCC	'lp_secp256k1_Secp256k1_PublicVerification_multiply' 2483027968 10
+decref.isCanon64	0x1de4d4	OCC	'lp_secp256k1_Secp256k1_Scalar_isCanonical' 2483027968 0
+decref.isCanon80	0x1de4f0	OCC	'lp_secp256k1_Secp256k1_Scalar_isCanonical' 687875080 0
+decref.isCanonDC	0x1de54c	OCC	'lp_secp256k1_Secp256k1_Scalar_isCanonical' 2483027968 3
+decref.highBit70	0x1f3410	OCC	'lp_secp256k1___private_Secp256k1_ECDSA_0__Secp256k1_ECDSA_highBit' 2483027968 1
+decref.highBit94	0x1f3434	OCC	'lp_secp256k1___private_Secp256k1_ECDSA_0__Secp256k1_ECDSA_highBit' 687875080 0
+decref.highBit10c	0x1f34ac	OCC	'lp_secp256k1___private_Secp256k1_ECDSA_0__Secp256k1_ECDSA_highBit' 2483027968 4
+decref.highBit130	0x1f34d0	OCC	'lp_secp256k1___private_Secp256k1_ECDSA_0__Secp256k1_ECDSA_highBit' 2483027968 5
+highBit.closed0	0x552a0	SYM	'lp_secp256k1___private_Secp256k1_ECDSA_0__Secp256k1_ECDSA_highBit___closed__0_value'
+isCanonical.fileoff	0x1ce470	FILEOFF	('sym', 'lp_secp256k1_Secp256k1_Scalar_isCanonical')
+allocSmall	0x14e1bc	SYM	'lean_alloc_small_object_core'
+freeObject	0x2e535c	SYM	'lean_free_object'
+mi.theapMain	0x470cc0	SYM	'mi_theap_main'
+mi.statsMain	0x472c68	SYM	'_mi_stats_main'
+mi.processHeapMain	0x144a0000	SYM	'mi_process_heap_main'
+mi.processInitOnce	0x144a7328	SYM	'_ZZ15mi_process_initE8_mi_once'
+mi.threadInitEC	0x13d96c	OCC	'mi_thread_init' 2483027968 6
+mi.threadInitExF8	0x13f560	OCC	'_ZL17mi_thread_init_exP9mi_heap_s' 2483027968 6
+mi.primGetenv	0x140c34	SYM	'_Z15_mi_prim_getenvPKcPcm'
+mi.errorMsgGate	0x135620	OCC	'_Z17_mi_error_messageiPKcz' 2415919112 0
+mi.warnMsgGate	0x138620	OCC	'_Z19_mi_warning_messagePKcz' 2415919112 0
+mi.verboseMsgGate	0x13873c	OCC	'_Z19_mi_verbose_messagePKcz' 2415919112 0
+mi.optionSet3c	0x14272c	OCC	'mi_option_set' 4177567137 0
+mi.optionSet40	0x142730	OCC	'mi_option_set' 3103867305 0
+mi.outBufStderr	0x15243c	SYM	'_ZL17mi_out_buf_stderrPKcPv'
+mi.options	0x473eb8	SYM	'_ZL10mi_options'
+mi.options.verbose	0x473ef8	SYMOFF	'_ZL10mi_options' 64
+segvHandler	0x3152d4	SYM	'segv_handler'
+rseqOffset	0x459c18	SYM	'__rseq_offset'
+rseqSize	0x459c20	SYM	'__rseq_size'
+got.rseqOffset	0x45cb18	GOTREL	'__rseq_offset'
+got.rseqSize	0x45cb20	GOTREL	'__rseq_size'
+dataSlot	0x4744c0	SYM	'lp_secp256k1_Secp256k1_Words_scalarModulus'
+dataSlot.value	0x54d40	SYM	'lp_secp256k1_Secp256k1_Words_scalarModulus___closed__0_value'
+got.dataSlot	0x45ae90	GOTREL	'lp_secp256k1_Secp256k1_Words_scalarModulus'
+rodata.start	0x337f0	SECSTART	'.rodata'
+rodata.end	0x7d500	SECEND	'.rodata'
+relro.vaddr	0x441a50	RELRO	'vaddr'
 relro.page	0x441000	PAGEFLOOR	('relro', 'vaddr')
 relro.endpage	0x45d000	PAGECEIL	('add', ('relro', 'vaddr'), ('relro', 'memsz'))
 relro.pagespan	0x1c000	SUB	('pageceil', ('add', ('relro', 'vaddr'), ('relro', 'memsz'))) ('pagefloor', ('relro', 'vaddr'))
-rwload1.memtail	0x3b2b4	SUB	('load', 3, 'memsz') ('load', 3, 'filesz')
-load1Off	0x11e140	LOAD	1 'off'
-scalarIsCanonicalPlus2cOff	0x1b8e64	OCC	'lp_secp256k1_Secp256k1_Scalar_isCanonical' 4066410015 0
-scalarIsCanonicalPlus38Off	0x1b8e70	OCC	'lp_secp256k1_Secp256k1_Scalar_isCanonical' 3596551104 0
-scalarIsCanonicalPlus3cOff	0x1b8e74	OCC	'lp_secp256k1_Secp256k1_Scalar_isCanonical' 2847702013 0
-scalarIsCanonicalBlLeanAllocSmallObjectCore0RetOff	0x1b8ea0	AFTER	('bl', 'lp_secp256k1_Secp256k1_Scalar_isCanonical', 'lean_alloc_small_object_core', 0)
-scalarIsCanonicalBlWordsLessThanBit0Off	0x1b8ec4	BL	'lp_secp256k1_Secp256k1_Scalar_isCanonical' 'lp_secp256k1_Secp256k1_Words_lessThanBit' 0
-scalarIsCanonicalBlWordsLessThanBit0RetOff	0x1b8ec8	AFTER	('bl', 'lp_secp256k1_Secp256k1_Scalar_isCanonical', 'lp_secp256k1_Secp256k1_Words_lessThanBit', 0)
-scalarIsCanonicalPlusb8Off	0x1b8ef0	OCC	'lp_secp256k1_Secp256k1_Scalar_isCanonical' 4043310751 0
-scalarIsCanonicalPlusd4Off	0x1b8f0c	OCC	'lp_secp256k1_Secp256k1_Scalar_isCanonical' 872415240 0
-fnInitializeSecp256k1Secp256k1CanonicalBitsOff	0x1b8f1c	SYM	'initialize_secp256k1_Secp256k1_CanonicalBits'
-load2Off	0x421990	LOAD	2 'off'
-load3Off	0x43cab0	LOAD	3 'off'
+rwload1.memtail	0x14065bc4	SUB	('load', 3, 'memsz') ('load', 3, 'filesz')
+load1Off	0x11e0c0	LOAD	1 'off'
+scalarIsCanonicalPlus2cOff	0x1de49c	OCC	'lp_secp256k1_Secp256k1_Scalar_isCanonical' 4066410015 0
+scalarIsCanonicalPlus38Off	0x1de4a8	OCC	'lp_secp256k1_Secp256k1_Scalar_isCanonical' 3596551104 0
+scalarIsCanonicalPlus3cOff	0x1de4ac	OCC	'lp_secp256k1_Secp256k1_Scalar_isCanonical' 2847702013 0
+scalarIsCanonicalBlLeanAllocSmallObjectCore0RetOff	0x1de4d8	AFTER	('bl', 'lp_secp256k1_Secp256k1_Scalar_isCanonical', 'lean_alloc_small_object_core', 0)
+scalarIsCanonicalBlWordsLessThanBit0Off	0x1de4fc	BL	'lp_secp256k1_Secp256k1_Scalar_isCanonical' 'lp_secp256k1_Secp256k1_Words_lessThanBit' 0
+scalarIsCanonicalBlWordsLessThanBit0RetOff	0x1de500	AFTER	('bl', 'lp_secp256k1_Secp256k1_Scalar_isCanonical', 'lp_secp256k1_Secp256k1_Words_lessThanBit', 0)
+scalarIsCanonicalPlusb8Off	0x1de528	OCC	'lp_secp256k1_Secp256k1_Scalar_isCanonical' 4043310751 0
+scalarIsCanonicalPlusd4Off	0x1de544	OCC	'lp_secp256k1_Secp256k1_Scalar_isCanonical' 872415240 0
+fnInitializeSecp256k1Secp256k1CanonicalBitsOff	0x1de554	SYM	'initialize_secp256k1_Secp256k1_CanonicalBits'
+load2Off	0x421a50	LOAD	2 'off'
+load3Off	0x43cb80	LOAD	3 'off'
 gotScalarModulusWordPageFloor	0x45a000	PAGEFLOOR	('gotrel', 'lp_secp256k1_Secp256k1_Words_scalarModulus')
-filterOff	0x545b0	BUILTIN	sym v1_filter
-filterArch	0xc00000b7	BUILTIN	v1_filter insn 1 jeq k
-filterDefault	0x80000000	BUILTIN	v1_filter ret k at insn 10
-filterSym	v1_filter	STR	nm
-filterInsns	102	COUNT	nm -S / 8
-filterAllow	94,64,98,22,222,215,226	SET	jeq k on nr, insns 3-9
-filterAllowHex	0x5e,0x40,0x62,0x16,0xde,0xd7,0xe2	SET	jeq k on nr, insns 3-9
-filterAllowCount	7	COUNT	jeq on nr
+filterOff	0x545e0	BUILTIN	sym v2_filter
+filterArch	0xc00000b7	BUILTIN	v2_filter insn 1 jeq k
+filterDefault	0x80000000	BUILTIN	v2_filter ret k at insn 7
+filterSym	v2_filter	STR	nm
+filterInsns	59	COUNT	nm -S / 8
+filterAllow	94,64,98,22	SET	jeq k on nr, insns 3-6
+filterAllowHex	0x5e,0x40,0x62,0x16	SET	jeq k on nr, insns 3-6
+filterAllowCount	4	COUNT	jeq on nr
