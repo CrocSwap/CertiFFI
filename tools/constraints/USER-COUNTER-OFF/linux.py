@@ -3,7 +3,10 @@
 """USER-COUNTER-OFF, Linux instance (Doug D2312). Generic meaning: EL0 cannot read or drive the PMU: every
 EL0 access to the PMU counters, the cycle counter, the PMU control register and the software increment
 traps, at every EL0 resume of the deployment, on every CPU it may run on (AArch64: PMUSERENR_EL0 EN,
-SW, CR, ER clear). Justifies CT0's end-of-cycle exclusion: ambient counter state cannot reach the
+SW, CR, ER, UEN, IR clear; the Lean form PerfUserAccessOff = PMUSERENR_EL0 &&& 0x3D = 0 is EN/CR/ER/UEN/IR;
+SW is stronger. The probe cannot see UEN/IR (an unimplemented PMICNTR also SIGILLs); for those the evidence
+is the sysctl plus drivers/perf/arm_pmuv3.c:790-792: armv8pmu_disable_user_access writes the whole
+register 0. A KVM vcpu path (kvm_set_pmuserenr, :784) does not apply on the VHE host with no guest). Justifies CT0's end-of-cycle exclusion: ambient counter state cannot reach the
 program's trace. Linux instance: kernel.perf_user_access = 0 (the kernel then never sets PMUSERENR for
 a task), and a PROBE: on each placement CPU, a fresh non-dumpable child runs, at EL0, each of
   mrs pmcr_el0 (EN), msr pmswinc_el0 (SW), mrs pmccntr_el0 (CR), mrs pmevcntr0_el0 and mrs
