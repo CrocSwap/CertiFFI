@@ -1,0 +1,12 @@
+# D-LINUXMAP (iv) DAX exclusion (reviewer-2 MED-1, D2407), measured 2026-12-17T20:52:14Z on aitopatom-c56d, kernel 7.0.0-1019-nvidia
+## image /home/doug/fleet/rw/linuxmap-root/bin/signer-v2.elf sha256 d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b
+findmnt -no TARGET,SOURCE,FSTYPE,OPTIONS -T: /      /dev/nvme0n1p2 ext4   rw,relatime,errors=remount-ro
+lsattr: --------------e------- /home/doug/fleet/rw/linuxmap-root/bin/signer-v2.elf
+## image /home/doug/fleet/rw/l6-d2293/s2.elf sha256 d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b
+findmnt -no TARGET,SOURCE,FSTYPE,OPTIONS -T: /      /dev/nvme0n1p2 ext4   rw,relatime,errors=remount-ro
+lsattr: --------------e------- /home/doug/fleet/rw/l6-d2293/s2.elf
+mounts with dax in /proc/mounts: 0
+pmem/dax devices: 0
+statx /home/doug/fleet/rw/linuxmap-root/bin/signer-v2.elf rc 0 stx_size 7808336 stx_attributes 0x0 stx_attributes_mask 0x303874 STATX_ATTR_DAX(0x200000) set=False supported=True
+statx /home/doug/fleet/rw/l6-d2293/s2.elf rc 0 stx_size 7808336 stx_attributes 0x0 stx_attributes_mask 0x303874 STATX_ATTR_DAX(0x200000) set=False supported=True
+# statx layout: stx_attributes @8, stx_size @40, stx_attributes_mask @56 (include/uapi/linux/stat.h)
