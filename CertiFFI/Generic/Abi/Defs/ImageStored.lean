@@ -10,6 +10,9 @@ every segment), a function of the SAME segment data a launch premise reads. So a
 whose stored content is `imageStored` satisfies the premise by construction, with no literal copy
 of the image and no per-byte proof. `SegsDisjoint` (pairwise VA-disjoint) and `SegsFit` (every
 segment ends below `2 ^ 64`) are the two side conditions, decided once per image.
+
+`imageStored` is the IMAGE content only: bytes between or outside the segments are `none`
+(unmapped by the image). Stack, heap and other launch memory are chosen separately, not here.
 -/
 @[expose] public section
 set_option autoImplicit false
