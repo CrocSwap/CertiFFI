@@ -28,9 +28,10 @@ def write(d, files):
         open(os.path.join(d, rel), "w").write(t)
 
 
-def run(root, phase, st, pids, allow=SIGNER_ALLOW):
+def run(root, phase, st, pids, allow=SIGNER_ALLOW, elevated=False):
     return subprocess.run([sys.executable, "-I", CHECK, "--root", root, "--phase", phase, "--state",
                            st, *sum((["--pid", str(p)] for p in pids), []),
+                           *(["--elevated"] if elevated else []),
                            *(["--filter-allow", allow] if allow is not None else [])],
                           capture_output=True, text=True, timeout=60)
 
@@ -45,16 +46,17 @@ def report(name, expect, r, need=()):
         print(r.stdout + r.stderr)
 
 
-def plant(name, expect, files, pids=(), during=None, pre_only=False, need=(), allow=SIGNER_ALLOW):
+def plant(name, expect, files, pids=(), during=None, pre_only=False, need=(), allow=SIGNER_ALLOW,
+          elevated=True):
     d = tempfile.mkdtemp(prefix="rta-noptrace-")
     try:
         write(d, files)
         st = os.path.join(d, "st.json")
-        r = run(d, "pre", st, pids, allow)
+        r = run(d, "pre", st, pids, allow, elevated)
         if not pre_only:
             write(d, during or {})
-            r = run(d, "exit", st, pids, allow)
-        report(name, expect, r, ([f"NODE /{SCOPE}"] if SCOPE in files else []) + list(need))
+            r = run(d, "exit", st, pids, allow, elevated)
+        report(name, expect, r, ([f"NODE /{SCOPE}"] if SCOPE in files and elevated else []) + list(need))
     finally:
         shutil.rmtree(d)
 
@@ -65,7 +67,12 @@ def proc(euid, tracer="0"):
     return {f"proc/{PID}/status": s, f"proc/{PID}/task/{PID}/status": s}
 
 
+# the fake plants below run the ELEVATED form (ptrace_scope a hard condition) unless elevated=False
 plant("scope-1-no-pid", "FAIL", {SCOPE: "1\n"}, pre_only=True, need=("need --pid",))
+plant("base-scope-0-is-info", "FAIL", {SCOPE: "0\n"}, pre_only=True, elevated=False,
+      need=("INFO kernel.yama.ptrace_scope = 0", "need --pid"))
+plant("base-no-yama-is-info", "FAIL", {}, pre_only=True, elevated=False,
+      need=("absent (no Yama)", "need --pid"))
 plant("scope-0", "FAIL", {SCOPE: "0\n"}, pre_only=True, need=("ptrace_scope = 0",))
 plant("scope-missing", "FAIL", {}, pre_only=True)
 plant("dumpable-process", "FAIL", dict({SCOPE: "1\n"}, **proc(ME)), pids=(PID,), pre_only=True,
@@ -88,7 +95,7 @@ for n, why in ((167, "prctl"), (117, "ptrace"), (221, "execve"), (281, "execveat
 plant("no-filter-allow", "FAIL", {SCOPE: "1\n"}, pre_only=True, allow=None, need=("needs --filter-allow",))
 
 
-def real(name, expect, dumpable, traceme, need, extra_thread=False):
+def real(name, expect, dumpable, traceme, need, extra_thread=False, fake_scope=None):
     rd, wr = os.pipe()
     pid = os.fork()
     if pid == 0:
@@ -111,7 +118,13 @@ def real(name, expect, dumpable, traceme, need, extra_thread=False):
     os.read(rd, 1)
     d = tempfile.mkdtemp(prefix="rta-noptrace-real-")
     try:
-        report(name, expect, run("/", "pre", os.path.join(d, "st.json"), (pid,)), need)
+        root = "/"
+        if fake_scope is not None:   # a fake ptrace_scope, the REAL process through a symlink
+            root = os.path.join(d, "root")
+            write(root, {SCOPE: f"{fake_scope}\n"})
+            os.symlink(f"/proc/{pid}", os.path.join(root, "proc", str(pid)))
+        report(name, expect, run(root, "pre", os.path.join(d, "st.json"), (pid,),
+                                 elevated=fake_scope is None), need)
     finally:
         os.kill(pid, signal.SIGKILL)
         os.waitpid(pid, 0)
@@ -127,3 +140,6 @@ if ME != 0 and real_scope >= 1:
     real("real-nondumpable-two-threads", "PASS", False, False, ("2 thread(s)",), extra_thread=True)
     real("real-dumpable", "FAIL", True, False, ("dumpable)",))
     real("real-traced", "FAIL", False, True, (f"TracerPid {os.getpid()}",))
+    real("real-base-scope-0-nondumpable", "PASS", False, False,
+         ("INFO kernel.yama.ptrace_scope = 0", "status owner 0"), fake_scope=0)
+    real("real-base-scope-0-dumpable", "FAIL", True, False, ("dumpable)",), fake_scope=0)
