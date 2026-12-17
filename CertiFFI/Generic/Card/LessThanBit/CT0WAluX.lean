@@ -12,9 +12,9 @@ but `ImplementationParametersWellFormed` and `CensusReady` (register-only, from 
 `UserReadyCycle`: irqwitness's `cardMid_readyExtras`). So the word's start label here is
 `ltbSX k = ltbS k` plus `ReadyCfg`; the end label is `ltbES k` as before.
 
-`o9bX_<form>` turns one word's encoding facts into `O9bWordX k`, given the frames of `ltbIX k`
-under the step's `SEE` write and its `X[Rd]` write and under `choiceOcc` changes (supplied by the
-`LtbCoreM` frames of `CT0WLdpFrame` and `readyCfg_*` here). Standard axioms only. -/
+`o9bX_of_rule` turns a form's `aluWord_<form>` export into `O9bWordX k` (the generated
+`CT0Words`); `ltbIX_*` are the label's frames under the step's `SEE` and `X[Rd]` writes and under
+`choiceOcc` changes. Standard axioms only. -/
 
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.TwoRun IsaWitness.Release.TwoRun
@@ -68,10 +68,6 @@ theorem pc_mem (k : Nat) : Loc.field ._PC ∈ ltbPub k :=
 
 variable {base pa pb sec r0}
 
-theorem halt_of (k : Nat) : ∀ s, ltbIX base pa pb sec r0 k s → haltedAt s.regs = false := by
-  haveI := IsaWitness.Std.SveV1.stepSupplier
-  exact fun s h => UserView.haltedAt_of_off h.1.1.2.2.2.2.1
-
 theorem btype_of {k : Nat} {s : State} (h : ltbIX base pa pb sec r0 k s) :
     s.regs.PSTATE.BTYPE = 0#2 :=
   h.1.1.2.2.2.2.2.2.2.2.2.2.2.1.1
@@ -112,181 +108,5 @@ theorem ltbIX_writeX64 {k : Nat} {s : State} (d : BitVec 5) (x : BitVec 64)
   rw [IsaWitness.Release.Export.KitL1.writeX64_gprA]
   exact ⟨(Vector.getElem_setIfInBounds_ne (by decide) a).trans h0,
     (Vector.getElem_setIfInBounds_ne (by decide) b).trans h1⟩
-
-/-! ## Per-form O9b -/
-variable {real : Type} [SailReal real] [SailReal.Laws real]
-
-/-- `ADD` word: `O9bWordX k` from the encoding, field check and label frames. -/
-theorem o9bX_add (k : Nat) (x : Impl.Forms.AddSubShift.Fields) (hw : words k = Impl.Forms.AddSubShift.Add.data.encode x)
-    (hx : Impl.Forms.AddSubShift.bad x = false)
-    (hsub : ∀ l ∈ ltbPub (k + 1), l ∈ ltbPub k ∧
-      (IsaWitness.Forms.Impl.LdstKit.xFp x.Rd).all (fun w => !w.overlaps l) = true)
-    (hocc : SInvOccIndep (ltbIX base pa pb sec r0 k))
-    (hsee : ∀ v s, ltbIX base pa pb sec r0 k s →
-      ltbIX base pa pb sec r0 k { s with regs := Register.SEE.set v s.regs })
-    (hX : ∀ v s, ltbIX base pa pb sec r0 k s →
-      ltbIX base pa pb sec r0 k
-        { s with regs := Impl.Forms.AddSubShift.writeX64 x.Rd v s.regs }) :
-    O9bWordX base pa pb sec r0 real k := by
-  haveI := IsaWitness.Std.SveV1.stepSupplier
-  refine o9bX_of_rule base pa pb sec r0 real k _ hsub ?_
-  rw [hw]
-  exact addShift_decodeExecute_spairR (er := IsaWitness.Std.Leak.eraseValue)
-    (R := fun s => s.regs._PC = base + BitVec.ofNat 64 (4 * k) ∧ Register.SEE.get s.regs = -1)
-    (feat_mem k) (pc_mem k) hocc (halt_of k) x (fun s h => hsee _ s h) hX
-    (fun s h hr => ready_of (by decide) rfl h hr)
-    (fun pc s e t h hr he => by
-      obtain ⟨t', ht⟩ := addShift_decode_ok x hx pc (ready_of (by decide) rfl h hr)
-        (btiFault_of_btype (btype_of h))
-      rw [ht] at he; cases he)
-
-/-- `SUB` word: `O9bWordX k` from the encoding, field check and label frames. -/
-theorem o9bX_sub (k : Nat) (x : Impl.Forms.AddSubShift.Fields) (hw : words k = Impl.Forms.AddSubShift.Sub.data.encode x)
-    (hx : Impl.Forms.AddSubShift.bad x = false)
-    (hsub : ∀ l ∈ ltbPub (k + 1), l ∈ ltbPub k ∧
-      (IsaWitness.Forms.Impl.LdstKit.xFp x.Rd).all (fun w => !w.overlaps l) = true)
-    (hocc : SInvOccIndep (ltbIX base pa pb sec r0 k))
-    (hsee : ∀ v s, ltbIX base pa pb sec r0 k s →
-      ltbIX base pa pb sec r0 k { s with regs := Register.SEE.set v s.regs })
-    (hX : ∀ v s, ltbIX base pa pb sec r0 k s →
-      ltbIX base pa pb sec r0 k
-        { s with regs := Impl.Forms.AddSubShift.writeX64 x.Rd v s.regs }) :
-    O9bWordX base pa pb sec r0 real k := by
-  haveI := IsaWitness.Std.SveV1.stepSupplier
-  refine o9bX_of_rule base pa pb sec r0 real k _ hsub ?_
-  rw [hw]
-  exact subShift_decodeExecute_spairR (er := IsaWitness.Std.Leak.eraseValue)
-    (R := fun s => s.regs._PC = base + BitVec.ofNat 64 (4 * k) ∧ Register.SEE.get s.regs = -1)
-    (feat_mem k) (pc_mem k) hocc (halt_of k) x (fun s h => hsee _ s h) hX
-    (fun s h hr => ready_of (by decide) rfl h hr)
-    (fun pc s e t h hr he => by
-      obtain ⟨t', ht⟩ := subShift_decode_ok x hx pc (ready_of (by decide) rfl h hr)
-        (btiFault_of_btype (btype_of h))
-      rw [ht] at he; cases he)
-
-/-- `AND` word: `O9bWordX k` from the encoding, field check and label frames. -/
-theorem o9bX_and (k : Nat) (x : Impl.Forms.LogicalShift.And.Fields) (hw : words k = Impl.Forms.LogicalShift.And.data.encode x)
-    (hx : Impl.Forms.LogicalShift.bad (Impl.Forms.LogicalShift.And.operands x) =
-      false)
-    (hsub : ∀ l ∈ ltbPub (k + 1), l ∈ ltbPub k ∧
-      (IsaWitness.Forms.Impl.LdstKit.xFp x.Rd).all (fun w => !w.overlaps l) = true)
-    (hocc : SInvOccIndep (ltbIX base pa pb sec r0 k))
-    (hsee : ∀ v s, ltbIX base pa pb sec r0 k s →
-      ltbIX base pa pb sec r0 k { s with regs := Register.SEE.set v s.regs })
-    (hX : ∀ v s, ltbIX base pa pb sec r0 k s →
-      ltbIX base pa pb sec r0 k
-        { s with regs := Impl.Forms.AddSubShift.writeX64 x.Rd v s.regs }) :
-    O9bWordX base pa pb sec r0 real k := by
-  haveI := IsaWitness.Std.SveV1.stepSupplier
-  refine o9bX_of_rule base pa pb sec r0 real k _ hsub ?_
-  rw [hw]
-  exact andShift_decodeExecute_spairR (er := IsaWitness.Std.Leak.eraseValue)
-    (R := fun s => s.regs._PC = base + BitVec.ofNat 64 (4 * k) ∧ Register.SEE.get s.regs = -1)
-    (feat_mem k) (pc_mem k) hocc (halt_of k) x (fun s h => hsee _ s h) hX
-    (fun s h hr => ready_of (by decide) rfl h hr)
-    (fun pc s e t h hr he => by
-      obtain ⟨t', ht⟩ := andShift_decode_ok x hx pc (ready_of (by decide) rfl h hr)
-        (btiFault_of_btype (btype_of h))
-      rw [ht] at he; cases he)
-
-/-- `BIC` word: `O9bWordX k` from the encoding, field check and label frames. -/
-theorem o9bX_bic (k : Nat) (x : Impl.Forms.LogicalShift.Bic.Fields) (hw : words k = Impl.Forms.LogicalShift.Bic.data.encode x)
-    (hx : Impl.Forms.LogicalShift.bad (Impl.Forms.LogicalShift.Bic.operands x) =
-      false)
-    (hsub : ∀ l ∈ ltbPub (k + 1), l ∈ ltbPub k ∧
-      (IsaWitness.Forms.Impl.LdstKit.xFp x.Rd).all (fun w => !w.overlaps l) = true)
-    (hocc : SInvOccIndep (ltbIX base pa pb sec r0 k))
-    (hsee : ∀ v s, ltbIX base pa pb sec r0 k s →
-      ltbIX base pa pb sec r0 k { s with regs := Register.SEE.set v s.regs })
-    (hX : ∀ v s, ltbIX base pa pb sec r0 k s →
-      ltbIX base pa pb sec r0 k
-        { s with regs := Impl.Forms.AddSubShift.writeX64 x.Rd v s.regs }) :
-    O9bWordX base pa pb sec r0 real k := by
-  haveI := IsaWitness.Std.SveV1.stepSupplier
-  refine o9bX_of_rule base pa pb sec r0 real k _ hsub ?_
-  rw [hw]
-  exact bicShift_decodeExecute_spairR (er := IsaWitness.Std.Leak.eraseValue)
-    (R := fun s => s.regs._PC = base + BitVec.ofNat 64 (4 * k) ∧ Register.SEE.get s.regs = -1)
-    (feat_mem k) (pc_mem k) hocc (halt_of k) x (fun s h => hsee _ s h) hX
-    (fun s h hr => ready_of (by decide) rfl h hr)
-    (fun pc s e t h hr he => by
-      obtain ⟨t', ht⟩ := bicShift_decode_ok x hx pc (ready_of (by decide) rfl h hr)
-        (btiFault_of_btype (btype_of h))
-      rw [ht] at he; cases he)
-
-/-- `ORN` word: `O9bWordX k` from the encoding, field check and label frames. -/
-theorem o9bX_orn (k : Nat) (x : Impl.Forms.LogicalShift.Orn.Fields) (hw : words k = Impl.Forms.LogicalShift.Orn.data.encode x)
-    (hx : Impl.Forms.LogicalShift.bad (Impl.Forms.LogicalShift.Orn.operands x) =
-      false)
-    (hsub : ∀ l ∈ ltbPub (k + 1), l ∈ ltbPub k ∧
-      (IsaWitness.Forms.Impl.LdstKit.xFp x.Rd).all (fun w => !w.overlaps l) = true)
-    (hocc : SInvOccIndep (ltbIX base pa pb sec r0 k))
-    (hsee : ∀ v s, ltbIX base pa pb sec r0 k s →
-      ltbIX base pa pb sec r0 k { s with regs := Register.SEE.set v s.regs })
-    (hX : ∀ v s, ltbIX base pa pb sec r0 k s →
-      ltbIX base pa pb sec r0 k
-        { s with regs := Impl.Forms.AddSubShift.writeX64 x.Rd v s.regs }) :
-    O9bWordX base pa pb sec r0 real k := by
-  haveI := IsaWitness.Std.SveV1.stepSupplier
-  refine o9bX_of_rule base pa pb sec r0 real k _ hsub ?_
-  rw [hw]
-  exact ornShift_decodeExecute_spairR (er := IsaWitness.Std.Leak.eraseValue)
-    (R := fun s => s.regs._PC = base + BitVec.ofNat 64 (4 * k) ∧ Register.SEE.get s.regs = -1)
-    (feat_mem k) (pc_mem k) hocc (halt_of k) x (fun s h => hsee _ s h) hX
-    (fun s h hr => ready_of (by decide) rfl h hr)
-    (fun pc s e t h hr he => by
-      obtain ⟨t', ht⟩ := ornShift_decode_ok x hx pc (ready_of (by decide) rfl h hr)
-        (btiFault_of_btype (btype_of h))
-      rw [ht] at he; cases he)
-
-/-- `ORR` word: `O9bWordX k` from the encoding, field check and label frames. -/
-theorem o9bX_orr (k : Nat) (x : Impl.Forms.LogicalShift.Orr.Fields) (hw : words k = Impl.Forms.LogicalShift.Orr.data.encode x)
-    (hx : Impl.Forms.LogicalShift.bad (Impl.Forms.LogicalShift.Orr.operands x) =
-      false)
-    (hsub : ∀ l ∈ ltbPub (k + 1), l ∈ ltbPub k ∧
-      (IsaWitness.Forms.Impl.LdstKit.xFp x.Rd).all (fun w => !w.overlaps l) = true)
-    (hocc : SInvOccIndep (ltbIX base pa pb sec r0 k))
-    (hsee : ∀ v s, ltbIX base pa pb sec r0 k s →
-      ltbIX base pa pb sec r0 k { s with regs := Register.SEE.set v s.regs })
-    (hX : ∀ v s, ltbIX base pa pb sec r0 k s →
-      ltbIX base pa pb sec r0 k
-        { s with regs := Impl.Forms.AddSubShift.writeX64 x.Rd v s.regs }) :
-    O9bWordX base pa pb sec r0 real k := by
-  haveI := IsaWitness.Std.SveV1.stepSupplier
-  refine o9bX_of_rule base pa pb sec r0 real k _ hsub ?_
-  rw [hw]
-  exact orrShift_decodeExecute_spairR (er := IsaWitness.Std.Leak.eraseValue)
-    (R := fun s => s.regs._PC = base + BitVec.ofNat 64 (4 * k) ∧ Register.SEE.get s.regs = -1)
-    (feat_mem k) (pc_mem k) hocc (halt_of k) x (fun s h => hsee _ s h) hX
-    (fun s h hr => ready_of (by decide) rfl h hr)
-    (fun pc s e t h hr he => by
-      obtain ⟨t', ht⟩ := orrShift_decode_ok x hx pc (ready_of (by decide) rfl h hr)
-        (btiFault_of_btype (btype_of h))
-      rw [ht] at he; cases he)
-
-/-- `UBFM` word: `O9bWordX k` from the encoding, field check and label frames. -/
-theorem o9bX_ubfm (k : Nat) (x : Impl.Forms.MaskImmediate.Fields) (hw : words k = Impl.Forms.Bitfield.Ubfm.data.encode x)
-    (hw' : Impl.Forms.Bitfield.wrongFields x = false)
-    (hm : (Impl.Forms.Bitfield.masks x).isSome = true)
-    (hsub : ∀ l ∈ ltbPub (k + 1), l ∈ ltbPub k ∧
-      (IsaWitness.Forms.Impl.LdstKit.xFp x.Rd).all (fun w => !w.overlaps l) = true)
-    (hocc : SInvOccIndep (ltbIX base pa pb sec r0 k))
-    (hsee : ∀ v s, ltbIX base pa pb sec r0 k s →
-      ltbIX base pa pb sec r0 k { s with regs := Register.SEE.set v s.regs })
-    (hX : ∀ v s, ltbIX base pa pb sec r0 k s →
-      ltbIX base pa pb sec r0 k
-        { s with regs := Impl.Forms.AddSubShift.writeX64 x.Rd v s.regs }) :
-    O9bWordX base pa pb sec r0 real k := by
-  haveI := IsaWitness.Std.SveV1.stepSupplier
-  refine o9bX_of_rule base pa pb sec r0 real k _ hsub ?_
-  rw [hw]
-  exact ubfmShift_decodeExecute_spairR (er := IsaWitness.Std.Leak.eraseValue)
-    (R := fun s => s.regs._PC = base + BitVec.ofNat 64 (4 * k) ∧ Register.SEE.get s.regs = -1)
-    (feat_mem k) (pc_mem k) hocc (halt_of k) x (fun s h => hsee _ s h) hX
-    (fun s h hr => ready_of (by decide) rfl h hr)
-    (fun pc s e t h hr he => by
-      obtain ⟨t', ht⟩ := ubfm_decode_ok x hw' hm pc (ready_of (by decide) rfl h hr)
-        (btiFault_of_btype (btype_of h))
-      rw [ht] at he; cases he)
 
 end CertiFFI.Generic.Card.LessThanBit.CT0WAluX
