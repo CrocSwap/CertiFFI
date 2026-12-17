@@ -5,8 +5,8 @@ public import CertiFFI.Programs.Signer.Spec.Proofs
 /-!
 # CertiFFI.Programs.Signer.Spec.CardLessThanBit
 
-`card_v1S`: the citable lessThanBit card in the spec's terms. `card_v1C` (Generic) concludes the
-statement `CardLtbV1 … flow …` (X0 = the card's own `flow` of the limbs); `card_v1S` concludes
+`ltbSpec_v1S`: the citable lessThanBit card in the spec's terms. `card_v1C` (Generic) concludes the
+statement `CardLtbV1 … flow …` (X0 = the card's own `flow` of the limbs); `ltbSpec_v1S` concludes
 `CardLtbV1 … specRes …`, X0 = the source function's value
 `(Secp256k1.Words.lessThanBit ⟨a0, a1, a2, a3⟩ ⟨b0, b1, b2, b3⟩).toBitVec`, through `flow_eq` (the
 card's `flow` is the spec's `lessThanBitFlow`, `rfl`) and `Words.lessThanBitFlow_eq`
@@ -121,7 +121,7 @@ include hCL hS4 hP hClean hDraws in
 /-- **The lessThanBit card in spec terms**: `CardLtbV1` with X0 = `Secp256k1.Words.lessThanBit` on
 the limbs (`specRes`), with `card_v1C`'s frame and own-writes (vacuous for now). Post-seal entries
 only (`Sealed`). Premises: `TrustV` and the five model facts, as `card_v1C`. -/
-theorem card_v1S {vvar vdso : VA}
+theorem ltbSpec_v1S {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
     {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
@@ -137,7 +137,7 @@ include hCL hS4 hP hClean hDraws in
 `Secp256k1.Words.lessThanBit` on the limbs (`specRes`), no writable region (`fun _ => False`) and
 stack depth 0, from `card_v1C'`. Side condition `hFlow`: the frame region `F` is in the low half.
 Premises: `TrustV` and the five model facts, as `card_v1C'`. -/
-theorem card_v1S' {vvar vdso : VA}
+theorem ltbSpec_v1S' {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
     {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
