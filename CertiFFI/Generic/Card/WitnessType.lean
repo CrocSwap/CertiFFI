@@ -49,6 +49,9 @@ meta structure PhasecClause where
   ex : Expr
   root : Bool
   guards : Array Name := #[]
+  /-- Doug D2151: the clause's guard form, `ex` with the clause's own consequent replaced by `True`
+  (the same binders, guards, antecedents, `∧`-siblings and `∃`s): the clause is not vacuous here -/
+  gd : Expr := mkConst ``True
 
 /-- The guarded clauses below `e` (path `id`), each with its exercised form at this level. -/
 meta partial def phasecClauses (id : String) (e : Expr) (root : Bool) (fuel : Nat)
@@ -82,22 +85,24 @@ meta partial def phasecClauses (id : String) (e : Expr) (root : Bool) (fuel : Na
           if let some g := tx.getAppFn.constName? then gheads := gheads.push g
       let inner ← phasecClauses (id ++ "→") body (root && !guarded) (fuel - 1) opq
       let mut res : Array PhasecClause := #[]
-      if guarded then res := res.push ⟨id, ← phasecMkExists xs body, root, gheads⟩
+      if guarded then
+        res := res.push ⟨id, ← phasecMkExists xs body, root, gheads, ← phasecMkExists xs (mkConst ``True)⟩
       for c in inner do
-        res := res.push { c with ex := ← phasecMkExists xs c.ex }
+        res := res.push { c with ex := ← phasecMkExists xs c.ex, gd := ← phasecMkExists xs c.gd }
       return res
   let fn := e.getAppFn.constName?.getD .anonymous
   let args := e.getAppArgs
   if fn == ``And && args.size == 2 then
     let l ← phasecClauses (id ++ ".1") args[0]! root (fuel - 1) opq
     let r ← phasecClauses (id ++ ".2") args[1]! root (fuel - 1) opq
-    return (l.map fun c => { c with ex := mkAnd c.ex args[1]! }) ++
-      (r.map fun c => { c with ex := mkAnd args[0]! c.ex })
+    return (l.map fun c => { c with ex := mkAnd c.ex args[1]!, gd := mkAnd c.gd args[1]! }) ++
+      (r.map fun c => { c with ex := mkAnd args[0]! c.ex, gd := mkAnd args[0]! c.gd })
   if fn == ``Exists && args.size == 2 then
     if let .lam n t bd bi := args[1]! then
       return ← withLocalDecl n bi t fun v => do
         let inner ← phasecClauses (id ++ s!"∃{n}") (bd.instantiate1 v) root (fuel - 1) opq
-        inner.mapM fun c => do return { c with ex := ← phasecMkExists #[v] c.ex }
+        inner.mapM fun c => do
+          return { c with ex := ← phasecMkExists #[v] c.ex, gd := ← phasecMkExists #[v] c.gd }
     return #[]
   if fn == ``Or || fn == ``Iff then
     opq.modify (·.push id)
@@ -146,11 +151,18 @@ meta def phasecWitnessType (target : Expr) (exempt : List String) (exemptGuards 
     let covered (c : PhasecClause) : Bool := exempt.any fun x => c.id == x || below c.id x
     let kept := cls.filter (!covered ·)
     let dropped := (cls.filter covered).map (·.id)
+    -- Doug D2151: an exempted id not listed by ruling is exempt only as UNSATISFIABLE at the witness:
+    -- the witness also proves `¬ gd` for it (its guard form: no instance of the clause's guards and
+    -- antecedents in this view), in the same `∃ xs` (in the order of the unexercised column)
+    let unsat := (exempt.filter (!exemptIds.contains ·)).filterMap fun x => cls.find? (·.id == x)
     let hts ← hyps.mapM inferType
     let hconj : Expr := if hts.isEmpty then mkConst ``True else hts.pop.foldr mkAnd hts.back!
     let exs := kept.map (·.ex)
+    let nots := unsat.toArray.map fun c => mkNot c.gd
+    let conj (es : Array Expr) : Expr := es.pop.foldr mkAnd es.back!
     let body : Expr :=
-      if exs.isEmpty then hconj else mkAnd hconj (exs.pop.foldr mkAnd exs.back!)
+      if exs.isEmpty then hconj else mkAnd hconj (conj exs)
+    let body : Expr := if nots.isEmpty then body else mkAnd body (conj nots)
     return (← phasecMkExists vars body, kept.map (·.id), ← opq.get, errs, dropped)
 
 /-- The statement a witness is generated for: an OPEN stub's value; a theorem's type, through a Prop
