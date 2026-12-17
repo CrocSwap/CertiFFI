@@ -365,7 +365,7 @@ private def chkF (cc : Translate.Cfg) (i : Nat) : Bool :=
   | none => true
 
 set_option maxRecDepth 20000 in
-set_option maxHeartbeats 1800000 in
+set_option maxHeartbeats 2000000 in
 private theorem chkFAll : (List.range 35).all (fun j =>
     match Translate.cfgAt IsaWitness.Release.Export.LtbWitness.stC 0#64 with
     | some cc => chkF cc (0x80 + 4 * j)
