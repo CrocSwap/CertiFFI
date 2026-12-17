@@ -63,7 +63,7 @@ theorem walkBaseM_ret {s t : State} (h : RetFrame s t) (hw : WalkBaseM r0 s) : W
 
 theorem ltbCoreM_ret {s t : State} (h : RetFrame s t) (hc : LtbCoreM base pa pb sec r0 s) :
     LtbCoreM base pa pb sec r0 t := by
-  have hv := IsaWitness.Release.Export.CT0AluCard.ViewKeep.ofInt (retFrame_viewKeep h)
+  have hv := retFrame_viewKeep h
   obtain ⟨hcode, hwb, hla, hlb, -, -, hnmi, hqp, htme, -, -, hprof, hicnt, -⟩ := hc
   exact ⟨codeImage_keep hv hcode, walkBaseM_ret h hwb, limbPAs_keep hv h.mem hla,
     limbPAs_keep hv h.mem hlb, h.off, h.user, (retFrame_featureAt h _).trans hnmi,
