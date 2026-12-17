@@ -128,5 +128,21 @@ theorem x_of_viewKept_via_xc {F : VA → Prop} {k k' : O.K} {t s' : State}
   obtain ⟨c', d'⟩ := xc_of_viewKept O hFc hv c d
   exact image_of_xc O c' d' hR
 
+/-- **XC across a cycle or an exception entry** (D2376 V3a-2): the content view depends on the user
+side only through its memory, so equal memory carries `XC` at the same `k`: an own card cycle (the
+card has no store) or an entry (the saved context keeps memory: `view_of_interrupt`, irqwitness V2).
+Across env segments `XC` comes from TrustV B3's `ViewKept` by `xc_of_viewKept`; no env-chain lemma
+is needed. -/
+theorem xc_congr_mem {k : O.K} {u u' : UserSide} {base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64}
+    (hm : u'.mem = u.mem) (hC : CodeC O base k u) (hD : DataC O pa pb a0 a1 a2 a3 b0 b1 b2 b3 k u) :
+    CodeC O base k u' ∧ DataC O pa pb a0 a1 a2 a3 b0 b1 b2 b3 k u' := by
+  have e : ∀ va, O.space.content k u' va = O.space.content k u va := fun va => by
+    simp only [AddrSpaceSpec.content, hm]
+  refine ⟨fun j hj => ?_, fun i hi => ?_⟩
+  · obtain ⟨c0, c1, c2, c3⟩ := hC j hj
+    exact ⟨(e _).trans c0, (e _).trans c1, (e _).trans c2, (e _).trans c3⟩
+  · obtain ⟨d0, d1⟩ := hD i hi
+    exact ⟨(e _).trans d0, (e _).trans d1⟩
+
 end ContentView
 end CertiFFI.Generic.Card.LessThanBit
