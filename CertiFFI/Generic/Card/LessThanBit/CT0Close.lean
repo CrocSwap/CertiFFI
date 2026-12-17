@@ -74,6 +74,7 @@ theorem ct0C_nonvacuous' :
 theorem ct0_exports_nonvacuous' (k : Bool) :
     type_of% (CT0ExportWitness.ct0_exports_nonvacuous (I := SveV1Closed.I0) (hI := SveV1Closed.hI0)
       (real := Rat) k) :=
-  CT0ExportWitness.ct0_exports_nonvacuous (I := SveV1Closed.I0) (hI := SveV1Closed.hI0) (real := Rat) k
+  CT0ExportWitness.ct0_exports_nonvacuous (I := SveV1Closed.I0) (hI := SveV1Closed.hI0)
+    (real := Rat) k
 
 end CertiFFI.Generic.Card.LessThanBit.CT0Close
