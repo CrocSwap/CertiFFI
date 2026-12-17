@@ -1,4 +1,9 @@
 row	key	value
+D-ALLOCOUT	closureFunctions	282
+D-ALLOCOUT	enlargedRoots	13
+D-ALLOCOUT	gateStores	0x14272c,0x142730
+D-ALLOCOUT	registrarsUnreachable	mi_register_deferred_free,mi_register_error,mi_register_output
+D-ALLOCOUT	taintedStores	34
 D-ALLOCREGS	closure	lean_alloc_small_object_core:10437,lean_free_object:10437
 D-ALLOCREGS	imageMsr	6
 D-ALLOCREGS	imageMsrFns	__libc_arm_za_disable,__libc_setup_tls,__wrap_secp256k1_ecdsa_sign
