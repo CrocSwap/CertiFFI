@@ -174,8 +174,9 @@ def WindowBody (vvar vdso : VA)
 /-- **The deployment contract** (D2087 draft 4, D2102/D2103; narrowed to persistence, D2133):
 every execution has ONE v1 sequential view on which the launch pin `Pin` holds and every
 admissible window has its body.
-`Pin` is the image binding at launch (`ImagePinAll`, every PT_LOAD of the launched image;
-program-independent, stated by the claims' instantiation). -/
+`Pin` is the image binding at launch, PER PROGRAM (reviewer-2 (b), interim until OSW names the
+launched executable; the intended program-independent form `∀ P, LaunchedAs P x →
+ImageAtLaunchP …` is OPEN): the claims instantiate it at the program's `LaunchPin`. -/
 def Contract (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
