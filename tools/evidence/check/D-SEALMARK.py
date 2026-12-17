@@ -6,9 +6,12 @@ cardCall = @facts:Signer.cardCallOff, marker = @facts:Signer.sealOff:
      at cardCall is `bl secp256k1_ecdsa_sign` (the marker-writing bl: its return address is lb + marker);
  (2) [sealRet, cardCall) holds no branch, call, svc or eret: control reaches the marker-writing bl from sealRet only by
      falling through;
- (3) nothing enters (sealRet, cardCall] other than that fall-through: no direct branch or call anywhere in the image
-     targets it, no adr or adrp+add forms an address in it, and no R_AARCH64_RELATIVE addend points into it
-     (address arithmetic beyond these forms is out of scope, as in closure_b's address-taken set);
+ (3) nothing enters (sealRet, cardCall] other than that fall-through, and nothing else makes the marker value:
+     over the WHOLE image (every function, pre-seal code, handlers and the libc start path included; reviewer-2 C3),
+     no direct branch or call targets (sealRet, marker], no adr or adrp+add forms an address in (sealRet, marker],
+     and no R_AARCH64_RELATIVE addend (the only way a PIE data or literal-pool word holds an image address) lies in
+     it. The interval includes the marker itself (reviewer-2 C1): only the bl at cardCall puts lb + marker in a
+     register (x30). Address arithmetic beyond these forms is out of scope, as in closure_b's address-taken set;
  (4) v1_seal's sound indirect closure (closure_b --resolve-indirect --prune-noreturn) does not contain the function
      holding the marker-writing bl, so v1_seal cannot reach that bl before it returns.
 Together: in every run, the marker-writing bl executes only after v1_seal has returned to sealRet
@@ -52,11 +55,11 @@ CTRL = re.compile(r"^(b|bl|blr|br|braa|brab|blraa|blrab|ret|reta\w*|b\.\w+|cbn?z
 mid = [a for a in range(sealRet, cardCall, 4)]
 if any(a not in ins for a in mid): c.fail("window not fully decoded")
 if [a for a in mid if CTRL.match(ins[a][0])]: c.fail("control transfer in [sealRet, cardCall)")
-win = lambda v: sealRet < v <= cardCall
+win = lambda v: sealRet < v <= marker
 into = [(a, op) for a, (op, ar) in ins.items() if re.match(r"^(b|bl|b\.\w+|cbn?z|tbn?z)$", op)
         and (lambda t: t and win(int(t.group(1), 16)))(re.search(r"\b([0-9a-f]+) <", ar))]
 if into: c.fail("direct branches into the window: %r" % [(hex(a), owner[a], op) for a, op in into][:5])
-if [a for a, v in formed if win(v)]: c.fail("adr/adrp+add forms a window address at %r" % [hex(a) for a, v in formed if win(v)][:5])
+if [a for a, v in formed if win(v)]: c.fail("adr/adrp+add forms a window or marker address at %r" % [(hex(a), owner[a]) for a, v in formed if win(v)][:5])
 rel = re.findall(r"R_AARCH64_RELATIVE\s+([0-9a-f]+)", run("readelf", "-rW", img))
 nrel = len(rel)
 if [v for v in rel if win(int(v, 16))]: c.fail("RELATIVE addend into the window")
@@ -69,5 +72,5 @@ if owner[cardCall] in fns: c.fail("v1_seal's closure contains %s (the marker-wri
 c.result("sealClosure", heads[0][1]); c.result("window", "%d" % len(mid)); c.result("relative", nrel)
 c.result("markerFn", owner[cardCall])
 c.ok("image %s: bl v1_seal at sealCall, fall-through %d instructions to the marker-writing bl at cardCall; no branch, adr, "
-     "adrp+add or RELATIVE addend into the window; v1_seal closure (%s functions) excludes %s"
+     "adrp+add or RELATIVE addend anywhere in the image into (sealRet, marker]; v1_seal closure (%s functions) excludes %s"
      % (sha[:8], len(mid), heads[0][1], owner[cardCall]))

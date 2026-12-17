@@ -1074,22 +1074,47 @@ if scenario("evidence"):
     write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(dataSlot\.value\t)0x[0-9a-f]+", r"\g<1>0x10", good))
     runev(d, "dev: stale cache, changed facts -> full run FAIL", False, ["full run FAIL", "D-DATASLOT.py: exit 1"])
     expect_fail("evidence", d, "C-evidence", ["D-DATASLOT.py: exit 1", "RELATIVE reloc at the slot"])
+    # D2311 plants run their one check directly (a C-evidence full run each would cost ~40 s; C-evidence's own
+    # wiring of a failing check is covered by the D-DATASLOT plants above)
+    def check1(name, needles, what):
+        r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", name + ".py"), d], capture_output=True, text=True)
+        o = r.stdout + r.stderr
+        ok = r.returncode != 0 and all(n in o for n in needles)
+        print(f"{'PASS' if ok else 'MISS'} evidence: {name}: {what}")
+        if not ok: FAILS.append(f"evidence/{name} {what}: expected rc!=0 with {needles}; got rc {r.returncode}:\n{o}")
     # D2311 L7 (D-SEALMARK static part): a moved seal return FAILs the layout; the negative control, facts that
     # take the marker-writing bl for v1_seal's call (sealRet := the marker PC), FAILs: that bl is not v1_seal
     fhex = lambda k: int(re.search(rf"(?m)^{k}\t(0x[0-9a-f]+)", good)[1], 16)
     setf = lambda t, k, v: re.sub(rf"(?m)^({k}\t)0x[0-9a-f]+", lambda m: m[1] + hex(v), t)
     write(d, "tools/facts/signer.tsv", setf(good, "postSealRootOff", fhex("postSealRootOff") + 4))
-    expect_fail("evidence", d, "C-evidence", ["D-SEALMARK.py: exit 1", "D-SEALMARK: FAIL: layout"])
+    check1("D-SEALMARK", ["D-SEALMARK: FAIL: layout"], "moved seal return FAILs the layout")
     write(d, "tools/facts/signer.tsv", setf(setf(good, "sealCallOff", fhex("cardCallOff")), "postSealRootOff", fhex("sealOff")))
-    expect_fail("evidence", d, "C-evidence", ["D-SEALMARK.py: exit 1", "expected bl <v1_seal>"])
+    check1("D-SEALMARK", ["expected bl <v1_seal>"], "static negative control (sealRet := the marker PC) FAILs")
     write(d, "tools/facts/signer.tsv", good)
+    # reviewer-2 C1/C3: pre-seal code that forms the marker value (adr x30, lb + sealOff at Facts.entryOff, a function
+    # outside v1_seal's closure) FAILs. A patched copy of the pinned image, bound by its own sha in facts + images.tsv
+    pimg = [os.path.expanduser(p) for h, p in (l.split("\t")[:2] for l in open(os.path.join(d, "tools", "images.tsv")).read().splitlines()[1:])
+            if h == re.search(r"(?m)^sha\t(\S+)", good)[1].removeprefix("0x")][0]
+    eo, so = fhex("entryOff"), fhex("sealOff")
+    elf = bytearray(open(pimg, "rb").read())
+    ph = [__import__("struct").unpack_from("<IIQQQQQQ", elf, 64 + 56 * i) for i in range(__import__("struct").unpack_from("<H", elf, 56)[0])]
+    fo = [o + eo - v for t_, f_, o, v, _, fs, _, _ in ph if t_ == 1 and v <= eo < v + fs][0]
+    rel_ = so - eo
+    __import__("struct").pack_into("<I", elf, fo, ((rel_ & 3) << 29) | (0x10 << 24) | (((rel_ >> 2) & 0x7ffff) << 5) | 30)
+    adr_img = os.path.join(BASE, "adr-marker.elf"); open(adr_img, "wb").write(elf)
+    asha = hashlib.sha256(elf).hexdigest()
+    write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(sha\t)\S+", lambda m: m[1] + ("0x" if re.search(r"(?m)^sha\t0x", good) else "") + asha, good))
+    igood = open(os.path.join(d, "tools", "images.tsv")).read()
+    append(d, "tools/images.tsv", f"{asha}\t{adr_img}\n")
+    check1("D-SEALMARK", ["forms a window or marker address", repr(hex(eo))], "pre-seal adr x30 to the marker FAILs")
+    write(d, "tools/images.tsv", igood); write(d, "tools/facts/signer.tsv", good)
     # Doug D2396 (D2311 L4 option A): post-seal vDSO reach must be D-VDSO's named functions; a check that no longer
     # names clock_gettime FAILs (the post-seal closure reaches it via the allocator's free path)
     vp = os.path.join(d, "tools", "evidence", "check", "D-VDSO.py")
     vsrc = open(vp, encoding="utf-8").read()
     assert vsrc.count('NAMED = {"clock_gettime", ') == 1
     write(d, "tools/evidence/check/D-VDSO.py", vsrc.replace('NAMED = {"clock_gettime", ', 'NAMED = {'))
-    expect_fail("evidence", d, "C-evidence", ["D-VDSO.py: exit 1", "not all named by D-VDSO"])
+    check1("D-VDSO", ["not all named by D-VDSO"], "a check not naming clock_gettime FAILs")
     write(d, "tools/evidence/check/D-VDSO.py", vsrc)
     # a changed results table FAILs; a cached FAIL stays FAIL; a corrupt or foreign entry means a full run
     append(d, "tools/evidence/results/signer.tsv", "D-PLANT\tk\tv\n")
