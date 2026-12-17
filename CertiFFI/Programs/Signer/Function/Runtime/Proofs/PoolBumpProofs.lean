@@ -31,10 +31,12 @@ theorem alignOf_cases (size : BitVec 64) :
   · exact .inr (.inr (.inr (.inl rfl)))
   · exact .inr (.inr (.inr (.inr rfl)))
 
-theorem startOf_aligned (size next base : BitVec 64) : startOf size next base &&& 0xfff#64 = 0#64 := by
+theorem startOf_aligned (size next base : BitVec 64) :
+    startOf size next base &&& 0xfff#64 = 0#64 := by
   unfold startOf
   rw [BitVec.and_assoc]
-  rcases alignOf_cases size with h | h | h | h | h <;> rw [h] <;> simp (config := { decide := true })
+  rcases alignOf_cases size with h | h | h | h | h <;> rw [h] <;>
+    simp (config := { decide := true })
 
 /-- **P1a.** A successful run of `v2_pool_mmap` returns `r` with `[r, r + lenOf size)` inside
 `[base, base + poolBytes)`, `r` page-aligned, `lenOf size ≥ size`, and stores `next' = r - base +
@@ -97,7 +99,8 @@ theorem startOf_ge (size next base : BitVec 64)
     generalize (0x8000#64 - 1#64 + (next + base)) >>> 15 <<< 15 = R at *
     have : (2 : Nat) ^ 15 = 32768 := rfl
     bv_omega
-  · rw [show -(0x10000#64) = BitVec.allOnes 64 <<< 16 from by decide, ← BitVec.shiftLeft_ushiftRight]
+  · rw [show -(0x10000#64) = BitVec.allOnes 64 <<< 16 from by decide,
+      ← BitVec.shiftLeft_ushiftRight]
     have := floor_ge (0x10000#64 - 1#64 + (next + base)) 16
     generalize (0x10000#64 - 1#64 + (next + base)) >>> 16 <<< 16 = R at *
     have : (2 : Nat) ^ 16 = 65536 := rfl

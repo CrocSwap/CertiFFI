@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 /-!
-# CertiFFI.Generic.Card.Seal.IscPlant (row V witness: the isCanonical planting; DEFINITIONS ONLY)
+# CertiFFI.Programs.Signer.Function.Runtime.Defs.IscPlant (row V witness planting; DEFS ONLY)
 
 The bytes that runC's initial state `stP` (surge W1, `W1State.byteP`) carries so that the run can
 make one post-seal isCanonical entry (the D2049 witness of `iscBehaviour`; l6-contract W4, surge
@@ -27,7 +27,7 @@ Entry registers: PC `0x200`, `x0 = 0x400`, `x29 = SP = 0xf00` (16-aligned), `x30
 @[expose] public section
 set_option autoImplicit false
 
-namespace CertiFFI.Generic.Card.Seal.IscPlant
+namespace CertiFFI.Programs.Signer.Runtime.IscPlant
 
 /-- The witness load base, wrapped: `0x200 − 0x1b8e38 (mod 2^64)`. -/
 def iscLb : Nat := (2 ^ 64 + 0x200 - 0x1b8e38) % 2 ^ 64
@@ -84,4 +84,4 @@ def entrySP : Nat := recOff
 def entryX29 : Nat := entrySP
 def entryX30 : Nat := iscRet
 
-end CertiFFI.Generic.Card.Seal.IscPlant
+end CertiFFI.Programs.Signer.Runtime.IscPlant
