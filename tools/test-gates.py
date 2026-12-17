@@ -894,6 +894,15 @@ end
             append(d, "CertiFFI/Programs/S/Program/Proofs/Claims.lean", "-- a source change since the land base\n")
             if build(d):
                 expect_fail("claim-guard2", d, "C-claim", ["gFnOk: ruled id h→: re-issue '@function' but the CertiFFI sources"])
+                # --base is honoured (the hook passes its old tip): move this copy's master to a decoy
+                # commit whose table equals the current one; against --base <the land base> gNoEv stays BAD
+                b0 = gg("rev-parse", "HEAD").stdout.strip()
+                for args in (("add", "-A"), ("commit", "-q", "-m", "decoy master")):
+                    r = gg(*args)
+                    if r.returncode != 0:
+                        sys.exit(f"test-gates: claim: git {args[0]} failed: {r.stderr[:300]}")
+                expect_fail("claim-base", d, "C-claim", [f"gNoEv: ruled id h→: hash {H1} at the land base is now {H2}"],
+                            "--base", b0)
                 expect_fail("claim-q3pkg", d, "C-claim", [f"q3PkgDef: ruled id h→: clause hash ", f"the ruling is for {issued['q3PkgDef']}"])
                 rc2, out2 = gates(d, "C-claim")
                 for nm in ("q3PkgUnreached", "q3PkgRepinSame"):

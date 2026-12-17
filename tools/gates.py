@@ -1485,7 +1485,7 @@ def main():
     ap.add_argument("--write-vocab", action="store_true", help="relock: write tools/card-vocab.tsv and "
                     "tools/card-vocab-names.tsv from the semantic run, then exit")
     a = ap.parse_args()
-    ARGS.build_log, ARGS.build_wall = a.build_log, a.build_wall
+    ARGS.build_log, ARGS.build_wall, ARGS.base = a.build_log, a.build_wall, a.base
     root = os.path.abspath(a.root)
     t0 = time.perf_counter()
     mods = parse(root)
