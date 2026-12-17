@@ -5,8 +5,8 @@ public import CertiFFI.Generic.Card.LessThanBitFrame
 /-!
 # CertiFFI.Programs.Signer.Runtime.CardLaunched
 
-`card_v1C_launched`: `card_v1C'` (the frame card) with `TrustV` cited at the launch record
-(`lb := r.base`) together with
+`card_v1C_launched`: the Card head `CardLtbV1Launched` via `card_v1C'_launched` (the frame
+card), with `TrustV` cited at the launch record (`lb := r.base`) together with
 `SignerLaunched` gives, for every admitted run, a v1 view such that, if the run is launched at
 `r.base` (launch PC = `r.base + e_entry`), its launch state holds the signer image AND the card
 statement holds of the same view (burn-3 MED: the per-entry facts are scoped to the runs
@@ -86,31 +86,18 @@ variable (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
       some W → ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe)
 
 include hCL hS4 hP hClean hDraws in
-/-- **The lessThanBit card at the launched signer.** `TrustV` at the launch record (`lb :=
-r.base`) and `SignerLaunched`: for every admitted run there is a v1 view such that, if the run's
-launch PC is the signer entry at `r.base`, its launch state holds the signer image and the card
-statement WITH its frame (`CardLtbV1Body` at `CardFrame space F ⊥ 0` / `CardOwnWrites ⊥ sp0 0`,
-as `card_v1C'`) holds of the view. Side condition `hFlow`: `F` lies in the low half. -/
+/-- **The lessThanBit card at the launched signer** (the Card head `CardLtbV1Launched` at
+`entryPC := r.base + e_entry`, `AtLaunch := ImageAtLaunch r`): `card_v1C'_launched` with
+`SignerLaunched` as its launch premise. Premises: `TrustV` at `lb := r.base`, `SignerLaunched`;
+citation condition `hFlow : LowHalfFootprint F`. -/
 theorem card_v1C_launched (r : LaunchRecord) {D : DeploymentConstraints r.os}
     {F : VA → Prop} (base : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64) (sealOff : Nat)
-    (hFlow : ∀ va, F va → va.getLsbD 55 = false)
+    (hFlow : CertiFFI.Generic.Card.LowHalfFootprint F)
     (hTV : TrustV r.vvar r.vdso r.fa real D r.tidOf r.main F base r.base img sealOff)
     (hSL : SignerLaunched r real D) :
-    ∀ x, D.Executes x → ∃ k0 ys ks,
-      OSWitness.Standard.SeqViewV1Data r.os real D r.tidOf r.main x k0 ys ks ∧
-      ∀ s0, prevState x r.main ys 0 = some s0 →
-        (callProj r.os (.running k0 s0)).pc = r.base + BitVec.ofNat 64 SignerImage.entryOff →
-        ImageAtLaunch r k0 s0 ∧
-          CardLtbV1Body I hI inv r.vvar r.vdso r.fa D r.tidOf r.main F base r.base img sealOff
-            flow
-            (CertiFFI.Generic.Card.CardFrame (linuxOS r.vvar r.vdso r.fa).space F
-              (fun _ => False) 0)
-            (fun u0 => CertiFFI.Generic.Card.CardOwnWrites (fun _ => False) (abiView u0).sp 0)
-            x k0 ys ks := by
-  intro x hx
-  obtain ⟨k0, ys, ks, hV, hB⟩ :=
-    card_v1C' I hI inv hCL hS4 hP hClean hDraws base r.base img hfull sealOff hFlow hTV x hx
-  exact ⟨k0, ys, ks, hV, fun s0 h0 hpc => ⟨hSL x hx k0 ys ks hV s0 h0 hpc, hB⟩⟩
+    CardLtbV1Launched I hI inv r.vvar r.vdso r.fa D r.tidOf r.main F base r.base img sealOff
+      flow (fun _ => False) 0 (r.base + BitVec.ofNat 64 SignerImage.entryOff) (ImageAtLaunch r) :=
+  card_v1C'_launched I hI inv hCL hS4 hP hClean hDraws base r.base img hfull sealOff hFlow hTV hSL
 
 end CertiFFI.Programs.Signer.Runtime
