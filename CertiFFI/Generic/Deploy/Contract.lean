@@ -1,7 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Generic.Card.LessThanBit.TrustV
-public import IsaWitness.Cycle.Interface.L6MemFetch
 /-!
 # CertiFFI.Generic.Deploy.Contract
 
