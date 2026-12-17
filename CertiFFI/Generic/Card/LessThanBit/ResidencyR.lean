@@ -96,6 +96,19 @@ variable
   [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
   {real : Type} [SailReal real] [SailReal.Laws real] (inv : InventoryWitnesses)
 
+/-- **Sync with `LdpSite`** (reviewer-2 LOW-1): `TouchedRes`'s LDP addresses are `LdpSite`'s, by
+definition, at each of the 4 LDP words; an edit to either field tuple breaks these. -/
+theorem ldpSite_eq_ldpVA (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) :
+    (LdpSite a0 a1 a2 a3 b0 b1 b2 b3 0 u ↔
+      LdpView (ldpVA ⟨1#1, 1#7, 11#5, 1#5, 8#5⟩ u) b0 b1 u) ∧
+    (LdpSite a0 a1 a2 a3 b0 b1 b2 b3 1 u ↔
+      LdpView (ldpVA ⟨1#1, 1#7, 10#5, 0#5, 9#5⟩ u) a0 a1 u) ∧
+    (LdpSite a0 a1 a2 a3 b0 b1 b2 b3 12 u ↔
+      LdpView (ldpVA ⟨1#1, 3#7, 14#5, 0#5, 13#5⟩ u) a2 a3 u) ∧
+    (LdpSite a0 a1 a2 a3 b0 b1 b2 b3 15 u ↔
+      LdpView (ldpVA ⟨1#1, 3#7, 9#5, 1#5, 12#5⟩ u) b2 b3 u) :=
+  ⟨Iff.rfl, Iff.rfl, Iff.rfl, Iff.rfl⟩
+
 /-- The residency-free half of `Ready k u`. -/
 def ReadySys (k : Nat) (u : State) : Prop :=
   ∃ (c0 : Translate.Cfg) (acc : AccessDescriptor),
