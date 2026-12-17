@@ -1,8 +1,15 @@
 # Premise rows whose static evidence C-evidence must re-check (reviewer-2 LOW-2). Pinned by tools/lock.tsv:
 # a row leaves this list only by a reviewed relock. R3a adds the remaining class-C rows as their checks land.
+D-ALLOCOUT
 D-ALLOCREGS
+D-ALLOCSTACK
 D-DATASLOT
+D-DECREF
+D-LAUNCHSTATE
+D-LEANHEAP
 D-LTBTYPE
+D-NOPTRACE
+D-NORESIDUAL
+D-NORMALLEAF
 D-RSEQ
 D-VDSO
-D-DECREF

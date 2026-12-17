@@ -1,0 +1,26 @@
+# Out-of-repo files that evidence checks hash (reviewer-2 C1). Pinned by tools/lock.tsv. Format: path<TAB>row<TAB>key;
+# the file's sha256 is the result row (row, key). run.py --cheap re-hashes every entry on every land (fails closed),
+# and a full run fails unless the checks' EXTERNAL lines are exactly these entries.
+~/fleet/rw/rta-trustv/evidence-v1-launchstate-2026-12-17.md	D-LAUNCHSTATE	sharecord
+~/fleet/rw/rta-trustv/evidence-v1-launchstate-2026-12-17.addendum.md	D-LAUNCHSTATE	shaaddendum
+~/fleet/rw/rta-trustv/evidence-v1-launchstate-2026-12-17.addendum2.md	D-LAUNCHSTATE	shaaddendum2
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-1.txt	D-NOPTRACE	strace1
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-2.txt	D-NOPTRACE	strace2
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-3.txt	D-NOPTRACE	strace3
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-4.txt	D-NOPTRACE	strace4
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-5.txt	D-NOPTRACE	strace5
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-6.txt	D-NOPTRACE	strace6
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-7.txt	D-NOPTRACE	strace7
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-8.txt	D-NOPTRACE	strace8
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-9.txt	D-NOPTRACE	strace9
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-10.txt	D-NOPTRACE	strace10
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-1.txt	D-NORMALLEAF	strace1
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-2.txt	D-NORMALLEAF	strace2
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-3.txt	D-NORMALLEAF	strace3
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-4.txt	D-NORMALLEAF	strace4
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-5.txt	D-NORMALLEAF	strace5
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-6.txt	D-NORMALLEAF	strace6
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-7.txt	D-NORMALLEAF	strace7
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-8.txt	D-NORMALLEAF	strace8
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-9.txt	D-NORMALLEAF	strace9
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-10.txt	D-NORMALLEAF	strace10

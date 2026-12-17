@@ -1,8 +1,18 @@
 row	key	value
+D-ALLOCOUT	closureFunctions	282
+D-ALLOCOUT	enlargedRoots	13
+D-ALLOCOUT	escapes	_Z17_mi_prim_mem_init(x0=_ZL16mi_os_mem_config+0x0)x1;_Z20_mi_os_alloc_aligned(x5=_ZL17mi_page_map_memid+0x0)x1;_ZL14mi_option_init(x0=_ZL10mi_options+0x0)x2;_ZL14mi_option_init(x0=_ZL10mi_options+0x100)x1;_ZL14mi_option_init(x0=_ZL10mi_options+0x120)x2;_ZL14mi_option_init(x0=_ZL10mi_options+0x40)x4;_ZL14mi_option_init(x0=_ZL10mi_options+0x80)x2;_ZL14mi_option_init(x0=_ZL10mi_options+0xa0)x1;_ZL14mi_option_init(x0=_ZL10mi_options+0xc0)x2;_ZL14mi_option_init(x0=_ZL10mi_options+0xe0)x2;_ZL14mi_option_init(x0=None)x1;_ZL15mi_lock_acquire(x0=_ZL16mi_page_map_lock+0x0)x1;_ZL15mi_lock_acquire(x0=_ZZ15mi_process_initE8_mi_once+0x8)x2;___pthread_mutex_lock(x0=_ZL12out_buf_lock+0x0)x2;___pthread_mutex_unlock(x0=_ZL12out_buf_lock+0x0)x2;___pthread_mutex_unlock(x0=_ZL16mi_page_map_lock+0x0)x2;___pthread_mutex_unlock(x0=_ZZ15mi_process_initE8_mi_once+0x8)x2
+D-ALLOCOUT	gateStores	0x14272c,0x142730
+D-ALLOCOUT	optionInitInitStores	0x370:1/2,0xa10:2,0xae0:1
+D-ALLOCOUT	registrarsUnreachable	mi_register_deferred_free,mi_register_error,mi_register_output
 D-ALLOCREGS	closure	lean_alloc_small_object_core:10437,lean_free_object:10437
 D-ALLOCREGS	imageMsr	6
 D-ALLOCREGS	imageMsrFns	__libc_arm_za_disable,__libc_setup_tls,__wrap_secp256k1_ecdsa_sign
 D-ALLOCREGS	unscanned	_fini
+D-ALLOCSTACK	boundAlloc	5296
+D-ALLOCSTACK	boundFree	5680
+D-ALLOCSTACK	decrefHwmGdb	5c65eb52b20addd4cb33c203a0f36c1e6e395f484053933eb54a9ac0a92d072a
+D-ALLOCSTACK	handlerTerminal	sigaction->134,abort; filterAllow 22,64,94,98
 D-DATASLOT	escapes	0
 D-DATASLOT	formations	7
 D-DATASLOT	stores	0
@@ -10,9 +20,40 @@ D-DECREF	fe88exceptions	1
 D-DECREF	fe88ok	1851
 D-DECREF	pathReach	75/80
 D-DECREF	size40exceptions	lp_secp256k1_Secp256k1_GLV_decompose,lp_secp256k1_Secp256k1_PublicInverse_loop,lp_secp256k1_Secp256k1_PublicInverse_loop
+D-LAUNCHSTATE	shaaddendum	f33ea4dc0996d3778b7dfa48567705d61143ac51dd0dfd1ac817b25aeb54f39c
+D-LAUNCHSTATE	shaaddendum2	d37437b2a24361677471578aa6d682bbb896c4ca826d11d16f51dd22e5f8d218
+D-LAUNCHSTATE	sharecord	8d02b014caf7181b480de1fc8d9743eca81581333a0721181e5b1fd0ba7ed142
+D-LEANHEAP	callChain	isCanonical 3, verify_key 1, fastCheck 1; no b, no adr
+D-LEANHEAP	codePin	228 B once at 0x1ce470; vdso 0
+D-LEANHEAP	pool	[0x4a0000, +0x14000000) in RW zero tail
+D-LEANHEAP	rc0ScalarConstants	52
 D-LTBTYPE	adrp	13
 D-LTBTYPE	bl	11
 D-LTBTYPE	copies	.symtab:2
+D-NOPTRACE	strace1	d4f520e8eecf1ce7baa9f73afe9a272c634f0fb8962a23bcf407b1fb4ce27ef3
+D-NOPTRACE	strace10	637399faaf897fb6ac3b7b550c8703bd29c9543b97c0852bb1f36c42355094ef
+D-NOPTRACE	strace2	7972b6d06c7f68c2ad4390fe1cd58ebe4e6023f018658ffa1ac7d02643f0ecea
+D-NOPTRACE	strace3	422b382adff5fdcf268961258040710080a2101074e299897a3a0558c4c47edb
+D-NOPTRACE	strace4	80392ff65edd2a937c94b351cadd2c45374db2b66562acc0327de9a1caf3c41c
+D-NOPTRACE	strace5	91b6b1c717f12fde5c8e10a7e600a4b9ab697654d0c121d9718dccf830afb7f0
+D-NOPTRACE	strace6	5ae0f79d87f1c825d067015e994aae70fcdcb79b7a4af2c1d8494807ef95e5cd
+D-NOPTRACE	strace7	261d8e73ce3e665df1f8629ee3137ba425bbcea06f0923d0e0a4611ab7a98686
+D-NOPTRACE	strace8	8abc77b373212c1fb1f81aaef68e24c6905623b083891ebcb996e445c887ba2f
+D-NOPTRACE	strace9	b45b8050b7ba794516d769ebe8fd39e70508f28a23d1e2cb5478bcc7f6abf893
+D-NOPTRACE	straceRuns	10 runs: dumpable 0 pre-seal once each; no ptrace/process_vm/PTRACER/clone
+D-NORESIDUAL	textVmFlags	rd ex mr mw me lo (2 runs)
+D-NORMALLEAF	mapsAtSeal	2 runs x 16 mappings; io/pf only [vvar]
+D-NORMALLEAF	strace1	d4f520e8eecf1ce7baa9f73afe9a272c634f0fb8962a23bcf407b1fb4ce27ef3
+D-NORMALLEAF	strace10	637399faaf897fb6ac3b7b550c8703bd29c9543b97c0852bb1f36c42355094ef
+D-NORMALLEAF	strace2	7972b6d06c7f68c2ad4390fe1cd58ebe4e6023f018658ffa1ac7d02643f0ecea
+D-NORMALLEAF	strace3	422b382adff5fdcf268961258040710080a2101074e299897a3a0558c4c47edb
+D-NORMALLEAF	strace4	80392ff65edd2a937c94b351cadd2c45374db2b66562acc0327de9a1caf3c41c
+D-NORMALLEAF	strace5	91b6b1c717f12fde5c8e10a7e600a4b9ab697654d0c121d9718dccf830afb7f0
+D-NORMALLEAF	strace6	5ae0f79d87f1c825d067015e994aae70fcdcb79b7a4af2c1d8494807ef95e5cd
+D-NORMALLEAF	strace7	261d8e73ce3e665df1f8629ee3137ba425bbcea06f0923d0e0a4611ab7a98686
+D-NORMALLEAF	strace8	8abc77b373212c1fb1f81aaef68e24c6905623b083891ebcb996e445c887ba2f
+D-NORMALLEAF	strace9	b45b8050b7ba794516d769ebe8fd39e70508f28a23d1e2cb5478bcc7f6abf893
+D-NORMALLEAF	straceRuns	10 runs: no mmap/mremap/ioctl; openat only /proc, /sys or non-literal
 D-RSEQ	rseqSvcFns	__tls_init_tp,start_thread
 D-RSEQ	rseqSymRefs	4
 D-RSEQ	svc	306
