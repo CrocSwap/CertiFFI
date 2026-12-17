@@ -19,6 +19,13 @@ D-DECREF	fe88exceptions	1
 D-DECREF	fe88ok	1851
 D-DECREF	pathReach	75/80
 D-DECREF	size40exceptions	lp_secp256k1_Secp256k1_GLV_decompose,lp_secp256k1_Secp256k1_PublicInverse_loop,lp_secp256k1_Secp256k1_PublicInverse_loop
+D-LAUNCHSTATE	shaaddendum	f33ea4dc0996d3778b7dfa48567705d61143ac51dd0dfd1ac817b25aeb54f39c
+D-LAUNCHSTATE	shaaddendum2	d37437b2a24361677471578aa6d682bbb896c4ca826d11d16f51dd22e5f8d218
+D-LAUNCHSTATE	sharecord	8d02b014caf7181b480de1fc8d9743eca81581333a0721181e5b1fd0ba7ed142
+D-LEANHEAP	callChain	isCanonical 3, verify_key 1, fastCheck 1; no b, no adr
+D-LEANHEAP	codePin	228 B once at 0x1ce470; vdso 0
+D-LEANHEAP	pool	[0x4a0000, +0x14000000) in RW zero tail
+D-LEANHEAP	rc0ScalarConstants	52
 D-LTBTYPE	adrp	13
 D-LTBTYPE	bl	11
 D-LTBTYPE	copies	.symtab:2
