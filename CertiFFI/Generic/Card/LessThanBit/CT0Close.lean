@@ -1,80 +1,94 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Card.LessThanBit.CT0ExportWitness
-public import IsaWitness.Release.Export.SveV1Closed
+public import CertiFFI.Generic.Card.LessThanBit.CT0Assembly
+public import IsaWitness.ModelIface.Step.Export.C2
+public import IsaWitness.ModelIface.Arch.Export.S4
+public import IsaWitness.ModelIface.Step.Export.CallNoSee
+public import IsaWitness.ModelIface.Step.Export.ModelCallsNoSee
+public import IsaWitness.Release.Export.CanonDraws
 public import Sail.AbstractRealRat
+public import IsaWitness.Release.Export.SveV1Closed
 
-/-! # CT0 witnesses closed over their class premises (D2122, reviewer-2 04:40Z)
+/-! # `LessThanBit.CT0Close`: `CT0LessThanBitC` closed (T6, O15)
 
-`ct0C_nonvacuous` (CT0's two-run non-vacuity) and `ct0_exports_nonvacuous` (the D2049 instances of
-the D2122 exports at CT0's first cycle) at the `SveV1Closed` instance (`I0`, `hI0`, every model
-fact class by its exported closed value; `real := Rat`), as master's `LessThanBitClose`. No class
-binders.
--/
+`CT0Assembly.ct0C` at the SveV1Closed instance (`I0`, `hI0`, its named closed instances),
+`real := Rat` (D2045), with the five model facts discharged by their IsaWitness Export theorems,
+exactly as `LessThanBitClose.card_v1C'_closed`. No hypothesis remains: for every
+`base pa pb sec r0`, the card statement `CT0LessThanBitC` (CT0Card rev 6.5) holds. -/
 
 @[expose] public noncomputable section
 namespace CertiFFI.Generic.Card.LessThanBit.CT0Close
 open CertiFFI.Generic.Card.LessThanBit
-set_option autoImplicit false
-open IsaWitness.Release.Export
 
-attribute [local instance] SveV1Closed.missingSysValid
-attribute [local instance] SveV1Closed.modelFacts_ForArch
-attribute [local instance] SveV1Closed.modelFacts_Kit_Memory_Security
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
-attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchWord
-attribute [local instance] SveV1Closed.step_S3ExecSet
-attribute [local instance] SveV1Closed.step_S3ExecChain
-attribute [local instance] SveV1Closed.step_S3MemHelpers
-attribute [local instance] SveV1Closed.arch_S3Fetch
-attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopAddr
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopFull
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopFrame
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_WpDet
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Loop
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Pre
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_AFDB
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Igp
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_S1Top
-attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Tail
-attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchTransport
-attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchControl
-attribute [local instance] SveV1Closed.s3V2Top_Facts
-attribute [local instance] SveV1Closed.s3V2Top_Leaves
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
-attribute [local instance] SveV1Closed.modelFacts_Model_EndOfDecode
-attribute [local instance] SveV1Closed.arch_ArchFacts_Debug_Off_Pmu
-attribute [local instance] SveV1Closed.step_UserEndFrame
-attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
-attribute [local instance] SveV1Closed.step_S3Undef
-attribute [local instance] SveV1Closed.arch_S3ProfileOff
-attribute [local instance] SveV1Closed.arch_S3Interrupt
-attribute [local instance] SveV1Closed.step_S3SyncEnd
-attribute [local instance] SveV1Closed.step_StepFacts
-attribute [local instance] SveV1Closed.arch_ArchFacts_Debug_Config
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
-attribute [local instance] SveV1Closed.arch_Fetch_Receipt_Lo32_Open
-attribute [local instance high] SveV1Closed.modelFacts_Model_Regime
-attribute [local instance high] SveV1Closed.modelFacts_Model_SimdAccess
-attribute [local instance high] SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
-/-- **CT0 two-run non-vacuity, closed**: `ct0C_nonvacuous` at `SveV1Closed`, `real := Rat`. -/
-theorem ct0C_nonvacuous' :
-    type_of% (CT0Run.ct0C_nonvacuous (I := SveV1Closed.I0) (hI := SveV1Closed.hI0) (real := Rat)) :=
-  CT0Run.ct0C_nonvacuous (I := SveV1Closed.I0) (hI := SveV1Closed.hI0) (real := Rat)
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3ExecSet
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3ExecChain
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopAddr
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopFull
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_TopFrame
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_WpDet
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Loop
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Pre
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_AFDB
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Igp
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_S1Top
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate_L2_Tail
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchTransport
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchControl
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.s3V2Top_Facts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.s3V2Top_Leaves
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Off_Pmu
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_UserEndFrame
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3Undef
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileOff
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_Fetch_Receipt_Lo32_Open
+-- the 3 named closed instances (sve-byte 9c578ba56, repin 4), preferred over the anonymous
+-- `instFacts_73/74` and Internal `openIgpFacts` that resolution otherwise picks (C-card)
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_Regime
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
-/-- **The D2122 exports' D2049 instances at CT0's first cycle, closed.** -/
-theorem ct0_exports_nonvacuous' (k : Bool) :
-    type_of% (CT0ExportWitness.ct0_exports_nonvacuous (I := SveV1Closed.I0) (hI := SveV1Closed.hI0)
-      (real := Rat) k) :=
-  CT0ExportWitness.ct0_exports_nonvacuous (I := SveV1Closed.I0) (hI := SveV1Closed.hI0)
-    (real := Rat) k
+
+
+/-- **CT0 for the card's runs, closed**: `CT0LessThanBitC` at the SveV1Closed instance,
+`real := Rat`, binder-free. -/
+theorem ct0C_closed (base pa pb : BitVec 64) (sec : Nat → Prop) (r0 : ArmFull.Regs) :
+    CT0LessThanBitC IsaWitness.Release.Export.SveV1Closed.I0
+      IsaWitness.Release.Export.SveV1Closed.hI0 (real := Rat) base pa pb sec r0 :=
+  CT0Assembly.ct0C (I := IsaWitness.Release.Export.SveV1Closed.I0)
+    (hI := IsaWitness.Release.Export.SveV1Closed.hI0) (real := Rat)
+    (hCL := IsaWitness.Export.C2.cfgAtControlLocal) (hS4 := IsaWitness.Export.S4.s4_fetchInstr)
+    (hP := ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+      IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩)
+    (hClean := IsaWitness.Release.Export.CanonDraws.canon_seeClean
+      (I := IsaWitness.Release.Export.SveV1Closed.I0)
+      (hI := IsaWitness.Release.Export.SveV1Closed.hI0))
+    (hDraws := IsaWitness.Release.Export.CanonDraws.canon_drawsSafe
+      (I := IsaWitness.Release.Export.SveV1Closed.I0)
+      (hI := IsaWitness.Release.Export.SveV1Closed.hI0) Rat)
+    base pa pb sec r0
 
 end CertiFFI.Generic.Card.LessThanBit.CT0Close
