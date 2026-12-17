@@ -35,6 +35,7 @@ OK_THREAD = ("not vulnerable", "thread mitigated", "thread force mitigated", "gl
 
 
 def read(root, rel):
+    print(f"NODE /{rel}")
     return open(os.path.join(root, rel)).read().strip()
 
 
@@ -73,11 +74,12 @@ def main():
         tasks = sorted(glob.glob(os.path.join(root, f"proc/{pid}/task/*/status")))
         cond(bool(tasks), f"pid {pid}: {len(tasks)} thread(s) (need >= 1)")
         for t in tasks:
+            print(f"NODE /{os.path.relpath(t, root)}")
             st = dict(l.split(":", 1) for l in open(t).read().splitlines() if ":" in l)
             v = st.get("Speculation_Store_Bypass", "<missing>").strip()
             tid = t.split("/")[-2]
             cond(v in OK_THREAD, f"pid {pid} tid {tid}: Speculation_Store_Bypass {v!r}")
-    midr = sorted({open(p).read().strip() for p in
+    midr = sorted({read(root, os.path.relpath(p, root)) for p in
                    glob.glob(os.path.join(root, "sys/devices/system/cpu/cpu*/regs/identification/"
                                                 "midr_el1"))})
     feats = [l for l in read(root, "proc/cpuinfo").splitlines() if l.startswith("Features")]
