@@ -28,6 +28,10 @@ D-LEANHEAP	callChain	isCanonical 3, verify_key 1, fastCheck 1; no b, no adr
 D-LEANHEAP	codePin	228 B once at 0x1ce470; vdso 0
 D-LEANHEAP	pool	[0x4a0000, +0x14000000) in RW zero tail
 D-LEANHEAP	rc0ScalarConstants	52
+D-LINUXMAP	cardFetchRAM	text VMA 772 pages all present, notSystemRAM 0, PGTABLE 0; lessThanBit 140 B, isCanonical 228 B inside the executable PT_LOAD; [vdso] excluded
+D-LINUXMAP	pmd	27 values, all 0 kB
+D-LINUXMAP	rootRun	83153 pages all present; pgtable 0, notram 0; on signer-v2.elf
+D-LINUXMAP	twin	9 VMAs, io/pf only [vvar]; pagemap 772/82022/287 present; on d69f2a75
 D-LTBTYPE	adrp	13
 D-LTBTYPE	bl	11
 D-LTBTYPE	copies	.symtab:2

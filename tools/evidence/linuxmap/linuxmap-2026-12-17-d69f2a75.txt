@@ -1,0 +1,39 @@
+# LinuxMapLaw evidence (GB10 2026-12-17T20:54:36Z, kernel 7.0.0-1019-nvidia); twin4.gdb on pinned signer d69f2a75 (bin/signer-v2.elf, sha d69f2a7503ffc80b; ct-m3 re-take for D2403/D2407, gdb -batch as doug under env -i, 2026-12-17T20:54:36Z)
+PRCTL PR_SET_THP_DISABLE(1)
+TWIN: PR_SET_DUMPABLE(0) -> rewritten to (1)
+TWIN post-seal card entry: pc=0xffffe3bca878 x0=0xffffe42e7be0 x1=0xffffe3a54d40 x30=0xffffe3beac10
+SMAPS ffffe3a00000-ffffe3b1f000 r--p 00000000 103:02 117377274                 /home/doug/fleet/rw/linuxmap-root/bin/signer-v2.elf
+SMAPS     MMUPageSize:           4 kB
+SMAPS     Rss:                1148 kB
+SMAPS     AnonHugePages:         0 kB
+SMAPS     Locked:              878 kB
+SMAPS     THPeligible:           0
+SMAPS     VmFlags: rd mr mw me lo
+SMAPS ffffe3b2e000-ffffe3e32000 r-xp 0011e000 103:02 117377274                 /home/doug/fleet/rw/linuxmap-root/bin/signer-v2.elf
+SMAPS     MMUPageSize:           4 kB
+SMAPS     Rss:                3088 kB
+SMAPS     AnonHugePages:         0 kB
+SMAPS     Locked:             3088 kB
+SMAPS     THPeligible:           0
+SMAPS     VmFlags: rd ex mr mw me lo
+SMAPS ffffe3e76000-fffff7edc000 rw-p 00000000 00:00 0
+SMAPS     MMUPageSize:           4 kB
+SMAPS     Rss:              328088 kB
+SMAPS     AnonHugePages:         0 kB
+SMAPS     Locked:           328088 kB
+SMAPS     THPeligible:           0
+SMAPS     VmFlags: rd wr mr mw me lo ac
+STATUS VmLck:	  332612 kB | VmPin:	       0 kB | VmRSS:	  332620 kB | VmPTE:	     676 kB
+VMA aaaaaaaab000-aaaaaaaac000 rw-p 00000000 00:00 0                          [heap]  || rd wr mr mw me lo ac
+VMA ffffe3a00000-ffffe3b1f000 r--p 00000000 103:02 117377274                 /home/doug/fleet/rw/linuxmap-root/bin/signer-v2.elf  || rd mr mw me lo
+VMA ffffe3b2e000-ffffe3e32000 r-xp 0011e000 103:02 117377274                 /home/doug/fleet/rw/linuxmap-root/bin/signer-v2.elf  || rd ex mr mw me lo
+VMA ffffe3e41000-ffffe3e5d000 r--p 00421000 103:02 117377274                 /home/doug/fleet/rw/linuxmap-root/bin/signer-v2.elf  || rd mr mw me lo ac
+VMA ffffe3e6c000-ffffe3e76000 rw-p 0043c000 103:02 117377274                 /home/doug/fleet/rw/linuxmap-root/bin/signer-v2.elf  || rd wr mr mw me lo ac
+VMA ffffe3e76000-fffff7edc000 rw-p 00000000 00:00 0  || rd wr mr mw me lo ac
+VMA fffff7ffa000-fffff7ffe000 r--p 00000000 00:00 0                          [vvar]  || rd mr pf io de dd
+VMA fffff7ffe000-fffff8000000 r-xp 00000000 00:00 0                          [vdso]  || rd ex mr mw me de
+VMA fffffffdf000-1000000000000 rw-p 00000000 00:00 0                         [stack]  || rd wr mr mw me gd lo ac
+WHOLE-PROCESS: 9 VMAs, 1 with io/pf/mt
+PAGEMAP pc range 0xffffe3b2e000-0xffffe3e32000 pages=772 present=772 not-present=0 pfn-field-zero=772
+PAGEMAP x0 range 0xffffe3e76000-0xfffff7edc000 pages=82022 present=82022 not-present=0 pfn-field-zero=82022
+PAGEMAP x1 range 0xffffe3a00000-0xffffe3b1f000 pages=287 present=287 not-present=0 pfn-field-zero=287
