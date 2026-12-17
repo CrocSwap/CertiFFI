@@ -13,11 +13,13 @@ changes so an id goes stale or repeats, this module fails to build. No declarati
 set_option autoImplicit false
 
 example : Prop := phasec_witness_type% CertiFFI.Programs.Signer.Runtime.card_v1C'_signer
-  ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2→.2.1", "hTV→∃k0∃ys∃ks.2→.2.2",
-   "concl→∃k0∃ys∃ks.1.2.2.2.2.1", "concl→∃k0∃ys∃ks.2→"]
-  ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "concl→∃k0∃ys∃ks.1.2.2.2.2.1"]
+  ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2→.2.2", "concl→∃k0∃ys∃ks.1.2.2.2.2.1",
+   "concl→∃k0∃ys∃ks.2→→.2"]
+  ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2→.2.2", "concl→∃k0∃ys∃ks.1.2.2.2.2.1",
+   "concl→∃k0∃ys∃ks.2→→.2"]
 
 example : Prop := phasec_witness_type% CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed
-  ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2.2→.2.1", "hTV→∃k0∃ys∃ks.2.2→.2.2",
-   "concl→∃k0∃ys∃ks.1.2.2.2.2.1", "concl→∃k0∃ys∃ks.2.2→"]
-  ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "concl→∃k0∃ys∃ks.1.2.2.2.2.1"]
+  ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2.2→.2.2", "concl→∃k0∃ys∃ks.1.2.2.2.2.1",
+   "concl→∃k0∃ys∃ks.2.2→→.2"]
+  ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2.2→.2.2", "concl→∃k0∃ys∃ks.1.2.2.2.2.1",
+   "concl→∃k0∃ys∃ks.2.2→→.2"]
