@@ -8,6 +8,10 @@ D-ALLOCREGS	closure	lean_alloc_small_object_core:10437,lean_free_object:10437
 D-ALLOCREGS	imageMsr	6
 D-ALLOCREGS	imageMsrFns	__libc_arm_za_disable,__libc_setup_tls,__wrap_secp256k1_ecdsa_sign
 D-ALLOCREGS	unscanned	_fini
+D-ALLOCSTACK	boundAlloc	5296
+D-ALLOCSTACK	boundFree	5680
+D-ALLOCSTACK	decrefHwmGdb	5c65eb52b20addd4cb33c203a0f36c1e6e395f484053933eb54a9ac0a92d072a
+D-ALLOCSTACK	handlerTerminal	sigaction->134,abort; filterAllow 22,64,94,98
 D-DATASLOT	escapes	0
 D-DATASLOT	formations	7
 D-DATASLOT	stores	0

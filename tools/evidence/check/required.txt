@@ -2,6 +2,7 @@
 # a row leaves this list only by a reviewed relock. R3a adds the remaining class-C rows as their checks land.
 D-ALLOCOUT
 D-ALLOCREGS
+D-ALLOCSTACK
 D-DATASLOT
 D-DECREF
 D-LTBTYPE
