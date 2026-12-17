@@ -18,14 +18,19 @@ segment ends below `2 ^ 64`) are the two side conditions, decided once per image
 set_option autoImplicit false
 namespace CertiFFI.Generic.Abi
 
-/-- One loadable segment: `(off, filesz, memsz, data)`. -/
-abbrev Seg := Nat × Nat × Nat × String
+/-- One loadable segment: `(off, filesz, memsz, data)`, with the file bytes in any encoding `α`. -/
+abbrev SegOf (α : Type) := Nat × Nat × Nat × α
+
+/-- A segment with the file bytes as a lowercase hex string (the cited signer image form). -/
+abbrev Seg := SegOf String
 
 /-- Offset `o` (from the image base) lies in segment `s`. -/
-def segHit (o : Nat) (s : Seg) : Bool := decide (s.1 ≤ o) && decide (o < s.1 + s.2.2.1)
+def segHit {α : Type} (o : Nat) (s : SegOf α) : Bool :=
+  decide (s.1 ≤ o) && decide (o < s.1 + s.2.2.1)
 
 /-- The image content at `va`: the hit segment's file byte, zero in its tail, `none` outside. -/
-def imageStored (byteAt : String → Nat → Option (BitVec 8)) (base : BitVec 64) (segs : List Seg)
+def imageStored {α : Type} (byteAt : α → Nat → Option (BitVec 8)) (base : BitVec 64)
+    (segs : List (SegOf α))
     (va : BitVec 64) : Option (BitVec 8) :=
   let o := (va - base).toNat
   match segs.find? (segHit o) with
@@ -33,20 +38,21 @@ def imageStored (byteAt : String → Nat → Option (BitVec 8)) (base : BitVec 6
   | none => none
 
 /-- Two segments do not overlap. -/
-def SegDisjoint (a b : Seg) : Prop := a.1 + a.2.2.1 ≤ b.1 ∨ b.1 + b.2.2.1 ≤ a.1
+def SegDisjoint {α : Type} (a b : SegOf α) : Prop := a.1 + a.2.2.1 ≤ b.1 ∨ b.1 + b.2.2.1 ≤ a.1
 
-instance (a b : Seg) : Decidable (SegDisjoint a b) := inferInstanceAs (Decidable (_ ∨ _))
+instance {α : Type} (a b : SegOf α) : Decidable (SegDisjoint a b) :=
+  inferInstanceAs (Decidable (_ ∨ _))
 
 /-- The segments are pairwise disjoint. -/
-def SegsDisjoint (segs : List Seg) : Prop := segs.Pairwise SegDisjoint
+def SegsDisjoint {α : Type} (segs : List (SegOf α)) : Prop := segs.Pairwise SegDisjoint
 
-instance (segs : List Seg) : Decidable (SegsDisjoint segs) :=
+instance {α : Type} (segs : List (SegOf α)) : Decidable (SegsDisjoint segs) :=
   inferInstanceAs (Decidable (segs.Pairwise SegDisjoint))
 
 /-- Every segment ends below `2 ^ 64`. -/
-def SegsFit (segs : List Seg) : Prop := ∀ s ∈ segs, s.1 + s.2.2.1 < 2 ^ 64
+def SegsFit {α : Type} (segs : List (SegOf α)) : Prop := ∀ s ∈ segs, s.1 + s.2.2.1 < 2 ^ 64
 
-instance (segs : List Seg) : Decidable (SegsFit segs) :=
+instance {α : Type} (segs : List (SegOf α)) : Decidable (SegsFit segs) :=
   inferInstanceAs (Decidable (∀ s ∈ segs, _))
 
 end CertiFFI.Generic.Abi
