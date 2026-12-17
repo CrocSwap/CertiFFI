@@ -1058,7 +1058,13 @@ if scenario("evidence"):
         if not ok:
             FAILS.append(f"evidence/{scen}: expected rc {'0' if want_ok else '!=0'} with {needles}; got rc {r.returncode}:\n{out}")
     d = copy("evidence")
-    expect_ok("evidence", d, "C-evidence")                      # the land path: a full run
+    # sve-v 18:51Z: a copy inside the land tree has no diff of its own, so C-evidence runs in FULL there, whatever
+    # the enclosing branch touches (the plants below rely on it)
+    rc, out = gates(d, "C-evidence")
+    okf = rc == 0 and "no git diff of its own" in out and "full run OK" in out
+    print(f"{'PASS' if okf else 'MISS'} evidence: a nested copy runs C-evidence in full")
+    if not okf:
+        FAILS.append(f"evidence: expected a full run in a nested copy; got:\n{out}")
     # developer cache (run.py with PHASEC_EVIDENCE_CACHE): full run writes, unchanged tree reads a cached OK
     runev(d, "dev: first run is a full OK", True, ["full run OK"])
     runev(d, "dev: second run is a cached OK", True, ["cached OK"])

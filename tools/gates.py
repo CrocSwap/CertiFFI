@@ -1255,9 +1255,15 @@ EVIDENCE_INPUTS = ("tools/images.tsv", "tools/facts/", "tools/evidence/", "tools
 
 def evidence_diff(root):
     """Paths the land changes against its base (--base, else refs/heads/master), from git: tracked changes
-    in the tree plus untracked files under tools/. None if git cannot tell (then the caller runs in full)."""
+    in the tree plus untracked files under tools/. None if git cannot tell, or if root is not its own git top level
+    (then the caller runs in full)."""
     import subprocess
     base = ARGS.base or "refs/heads/master"
+    # sve-v 18:51Z: a tree inside another repository (test-gates copies under .lake/probe) would be diffed as the
+    # ENCLOSING repository; only a tree that is its own git top level has a diff of its own (fail closed: full run)
+    top = subprocess.run(["git", "-C", root, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if top.returncode != 0 or os.path.realpath(top.stdout.strip()) != os.path.realpath(root):
+        return None
     r1 = subprocess.run(["git", "-C", root, "diff", "--name-only", base, "--"], capture_output=True, text=True)
     r2 = subprocess.run(["git", "-C", root, "ls-files", "--others", "--exclude-standard", "--", "tools"],
                         capture_output=True, text=True)
@@ -1282,7 +1288,7 @@ def c_evidence(root, mods):
     ch = evidence_diff(root)
     hit = None if ch is None else [p for p in ch if p.startswith(EVIDENCE_INPUTS)]
     mode = ["--no-cache"] if hit is None or hit else ["--cheap"]
-    why = ("git diff unavailable" if hit is None else
+    why = ("no git diff of its own (not a git top level, or git failed)" if hit is None else
            f"{len(hit)} input path(s) changed, e.g. {hit[0]}" if hit else "no input path changed")
     try:
         env = {k: v for k, v in os.environ.items() if k != "PHASEC_EVIDENCE_CACHE"}   # the land path: never a cache
