@@ -163,4 +163,178 @@ def x33 : Impl.Forms.MaskImmediate.Fields := ⟨1#1, 1#1, 63#6, 63#6, 8#5, 0#5�
 
 theorem words_33 : words 33 = Impl.Forms.Bitfield.Ubfm.data.encode x33 := by decide
 
+/-! ## Wiring a class decode rule into `O9bWord` -/
+
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.TwoRun IsaWitness.Release.TwoRun in
+/-- A decode rule from `ltbS k`'s `I ∧ R` split (start = error label) to the `I` label minus the
+written register lifts to `O9bWord k`, given that `ltbPub (k + 1)` stays inside `ltbPub k` minus
+that register. -/
+theorem o9b_of_rule (base pa pb : BitVec 64) (sec : Nat → Prop) (r0 : Regs) (real : Type)
+    [SailReal real] (k : Nat) (ws : List Loc)
+    (hsub : ∀ l ∈ ltbPub (k + 1), l ∈ ltbPub k ∧ ws.all (fun w => !w.overlaps l) = true)
+    (hrule : SPairM IsaWitness.Std.Leak.eraseValue (ltbS base pa pb sec r0 k)
+      (ltbS base pa pb sec r0 k)
+      ((⟨IsaWitness.Forms.TwoRun.aluLab (ltbPub k) (fun p => ¬ sec p),
+        fun s => LtbCoreM base pa pb sec r0 s ∧
+          (k < 33 → s.regs.gpr[0] = pa ∧ s.regs.gpr[1] = pb)⟩ : SLab).drop ws) Eq
+      (__DecodeExecute (real := real) .__A64 (words k) : SailM Unit)
+      (__DecodeExecute (real := real) .__A64 (words k))) :
+    O9bWord base pa pb sec r0 real k := by
+  refine SPairM.mono (SLab.Le.refl _) (SLab.Le.refl _) ?_ (fun _ _ h => h) hrule
+  intro s s' h
+  refine ⟨⟨fun l hl => h.1.regs l ?_, h.1.choice, h.1.occ, h.1.mem, trivial, trivial⟩,
+    h.2.1.1, h.2.2.1⟩
+  exact List.mem_filter.mpr (hsub l hl)
+
+/-! ## Public-set inclusion per word -/
+
+open IsaWitness.Std in
+/-- The next public set stays inside the current one minus a written register that is secret at
+the next step. -/
+theorem hsub_of (k : Nat) (rd : BitVec 5) (hrd : rd.toNat < 31)
+    (hs : secretGpr (k + 1) rd.toNat = true) :
+    ∀ l ∈ ltbPub (k + 1), l ∈ ltbPub k ∧
+      (IsaWitness.Forms.Impl.LdstKit.xFp rd).all (fun w => !w.overlaps l) = true := by
+  intro l hl
+  obtain ⟨hmem, hkeep⟩ := List.mem_filter.mp hl
+  refine ⟨List.mem_filter.mpr ⟨hmem, ?_⟩, ?_⟩
+  · cases l with
+    | gpr i =>
+      simp only [ltbKeep, secretGpr, Bool.not_eq_true', Bool.or_eq_false_iff,
+        Bool.and_eq_false_iff, decide_eq_false_iff_not] at hkeep ⊢
+      omega
+    | _ => rfl
+  · simp only [IsaWitness.Forms.Impl.LdstKit.xFp, hrd, dite_true, List.all_cons, List.all_nil,
+      Bool.and_true, Bool.not_eq_true']
+    cases l with
+    | gpr i =>
+      simp only [IsaWitness.Std.Loc.overlaps, beq_eq_false_iff_ne, ne_eq,
+        IsaWitness.Std.Loc.gpr.injEq]
+      intro h
+      subst h
+      simp only [ltbKeep] at hkeep
+      rw [hs] at hkeep
+      exact absurd hkeep (by decide)
+    | _ => rfl
+
+theorem hsub_2 : ∀ l ∈ ltbPub 3, l ∈ ltbPub 2 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 12#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 2 12#5 (by decide) (by decide)
+
+theorem hsub_3 : ∀ l ∈ ltbPub 4, l ∈ ltbPub 3 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 13#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 3 13#5 (by decide) (by decide)
+
+theorem hsub_4 : ∀ l ∈ ltbPub 5, l ∈ ltbPub 4 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 8#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 4 8#5 (by decide) (by decide)
+
+theorem hsub_5 : ∀ l ∈ ltbPub 6, l ∈ ltbPub 5 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 9#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 5 9#5 (by decide) (by decide)
+
+theorem hsub_6 : ∀ l ∈ ltbPub 7, l ∈ ltbPub 6 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 13#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 6 13#5 (by decide) (by decide)
+
+theorem hsub_7 : ∀ l ∈ ltbPub 8, l ∈ ltbPub 7 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 8#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 7 8#5 (by decide) (by decide)
+
+theorem hsub_8 : ∀ l ∈ ltbPub 9, l ∈ ltbPub 8 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 9#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 8 9#5 (by decide) (by decide)
+
+theorem hsub_9 : ∀ l ∈ ltbPub 10, l ∈ ltbPub 9 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 10#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 9 10#5 (by decide) (by decide)
+
+theorem hsub_10 : ∀ l ∈ ltbPub 11, l ∈ ltbPub 10 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 8#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 10 8#5 (by decide) (by decide)
+
+theorem hsub_11 : ∀ l ∈ ltbPub 12, l ∈ ltbPub 11 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 11#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 11 11#5 (by decide) (by decide)
+
+theorem hsub_13 : ∀ l ∈ ltbPub 14, l ∈ ltbPub 13 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 10#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 13 10#5 (by decide) (by decide)
+
+theorem hsub_14 : ∀ l ∈ ltbPub 15, l ∈ ltbPub 14 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 8#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 14 8#5 (by decide) (by decide)
+
+theorem hsub_16 : ∀ l ∈ ltbPub 17, l ∈ ltbPub 16 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 8#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 16 8#5 (by decide) (by decide)
+
+theorem hsub_17 : ∀ l ∈ ltbPub 18, l ∈ ltbPub 17 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 10#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 17 10#5 (by decide) (by decide)
+
+theorem hsub_18 : ∀ l ∈ ltbPub 19, l ∈ ltbPub 18 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 11#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 18 11#5 (by decide) (by decide)
+
+theorem hsub_19 : ∀ l ∈ ltbPub 20, l ∈ ltbPub 19 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 12#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 19 12#5 (by decide) (by decide)
+
+theorem hsub_20 : ∀ l ∈ ltbPub 21, l ∈ ltbPub 20 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 8#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 20 8#5 (by decide) (by decide)
+
+theorem hsub_21 : ∀ l ∈ ltbPub 22, l ∈ ltbPub 21 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 11#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 21 11#5 (by decide) (by decide)
+
+theorem hsub_22 : ∀ l ∈ ltbPub 23, l ∈ ltbPub 22 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 11#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 22 11#5 (by decide) (by decide)
+
+theorem hsub_23 : ∀ l ∈ ltbPub 24, l ∈ ltbPub 23 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 8#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 23 8#5 (by decide) (by decide)
+
+theorem hsub_24 : ∀ l ∈ ltbPub 25, l ∈ ltbPub 24 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 10#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 24 10#5 (by decide) (by decide)
+
+theorem hsub_25 : ∀ l ∈ ltbPub 26, l ∈ ltbPub 25 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 8#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 25 8#5 (by decide) (by decide)
+
+theorem hsub_26 : ∀ l ∈ ltbPub 27, l ∈ ltbPub 26 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 11#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 26 11#5 (by decide) (by decide)
+
+theorem hsub_27 : ∀ l ∈ ltbPub 28, l ∈ ltbPub 27 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 9#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 27 9#5 (by decide) (by decide)
+
+theorem hsub_28 : ∀ l ∈ ltbPub 29, l ∈ ltbPub 28 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 8#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 28 8#5 (by decide) (by decide)
+
+theorem hsub_29 : ∀ l ∈ ltbPub 30, l ∈ ltbPub 29 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 11#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 29 11#5 (by decide) (by decide)
+
+theorem hsub_30 : ∀ l ∈ ltbPub 31, l ∈ ltbPub 30 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 9#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 30 9#5 (by decide) (by decide)
+
+theorem hsub_31 : ∀ l ∈ ltbPub 32, l ∈ ltbPub 31 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 8#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 31 8#5 (by decide) (by decide)
+
+theorem hsub_32 : ∀ l ∈ ltbPub 33, l ∈ ltbPub 32 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 8#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 32 8#5 (by decide) (by decide)
+
+theorem hsub_33 : ∀ l ∈ ltbPub 34, l ∈ ltbPub 33 ∧
+    (IsaWitness.Forms.Impl.LdstKit.xFp 0#5).all (fun w => !w.overlaps l) = true :=
+  hsub_of 33 0#5 (by decide) (by decide)
+
 end CertiFFI.Generic.Card.LessThanBit.CT0WAlu
