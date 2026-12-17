@@ -56,11 +56,7 @@ def TrustVBodyNC (vvar vdso : VA)
       prevState x main ys i = some s → ys[i]? = some s' → ks[i]? = some k →
       ks[i + 1]? = some k' →
       NoCallSince O real D (tidOf main) (PredT O F base pa pb) x main ys ks i0 i →
-      OwnStepW O
-        (fun k s kp p => p.regs.PSTATE.EL = 0#2 →
-          CardEntryS base pa pb p ∧ ResidentX base pa pb p ∧
-            ViewKept O F k (userSide s) kp (userSide p))
-        real D (tidOf main) k s k' s')
+      OwnStepW O (PredT O F base pa pb) real D (tidOf main) k s k' s')
 
 /-- `TrustVL` with the non-call body. -/
 def TrustVLNC (vvar vdso : VA)
