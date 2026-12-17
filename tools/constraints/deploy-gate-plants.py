@@ -36,7 +36,7 @@ def stanza():
 
 
 def plant(name, expect, pre="PASS", ex="PASS", during="", cmd_rc=0, profile="p", want_rc=None, want_ran=True,
-          skip_pre=False, via_rcrun=False):
+          skip_pre=False, via_rcrun=False, stale=None):
     d = tempfile.mkdtemp(prefix="rta-dg-")
     try:
         t = os.path.join(d, "tools", "constraints")
@@ -67,6 +67,16 @@ def plant(name, expect, pre="PASS", ex="PASS", during="", cmd_rc=0, profile="p",
         body = f'touch "{ran}"; {(during or ":").replace("ROOT", root)}; exit {cmd_rc}'
         env = dict(os.environ, RTA_ROOT=root)
         env.pop("RTA_GATE_RECORD", None)
+        env.pop("RTA_GATE_NONCE", None)
+        if stale:   # an OLD record with pre.verdict PASS, named by a leftover RTA_GATE_RECORD (reviewer-2 LOW)
+            old = os.path.join(d, "old-rec")
+            os.makedirs(old)
+            open(os.path.join(old, "pre.verdict"), "w").write("PASS\n")
+            open(os.path.join(old, "pre.nonce"), "w").write("old-nonce\n")
+            env["RTA_GATE_RECORD"] = old
+            if stale == "nonce":
+                env["RTA_GATE_NONCE"] = "old-nonce"
+                os.utime(os.path.join(old, "pre.verdict"), (1, 1))
         if via_rcrun:   # rc-run.sh's own BEGIN..END deploy-gate stanza in front of the body (reviewer-2 MED-2)
             sc = os.path.join(d, "rc-run-plant.sh")
             open(sc, "w").write(f'#!/bin/bash\nGATE_LAUNCH="{wr}"\nGATE_PROFILE={profile}\nGATE_REC="{rec}"\n'
@@ -110,3 +120,6 @@ plant("rcrun-quiet", "PASS", via_rcrun=True, want_rc=0)
 plant("rcrun-exit-fail-nonzero", "FAIL", ex="FAIL", via_rcrun=True, want_rc=4)
 plant("rcrun-invalid-nonzero", "INVALID", ex="INVALID", via_rcrun=True, want_rc=5)
 plant("rcrun-pre-fail-refused", "FAIL", pre="FAIL", via_rcrun=True, want_rc=3, want_ran=False)
+# reviewer-2 LOW: a stale record must not let rc-run.sh skip the gate: it re-execs under launch.sh, whose exit FAIL -> 4
+plant("rcrun-stale-record-no-nonce-still-gated", "FAIL", ex="FAIL", via_rcrun=True, want_rc=4, stale="record")
+plant("rcrun-stale-record-old-nonce-still-gated", "FAIL", ex="FAIL", via_rcrun=True, want_rc=4, stale="nonce")

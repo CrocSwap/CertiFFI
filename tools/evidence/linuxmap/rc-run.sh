@@ -16,7 +16,12 @@ GATE_LAUNCH="$(cd "$(dirname "$0")/../../constraints" && pwd)/launch.sh"
 GATE_PROFILE=v1-signer
 GATE_REC=/home/doug/fleet/rw/rta-trustv/deploy-gate-v1-signer-$(date -u +%Y%m%dT%H%M%SZ)
 # BEGIN deploy-gate (deploy-gate-plants.py runs this stanza as written)
-if ! grep -qx PASS "${RTA_GATE_RECORD:-/nonexistent}/pre.verdict" 2>/dev/null; then
+# Already under the gate only if THIS launch's record says pre PASS: pre.nonce must equal the RTA_GATE_NONCE that
+# launch.sh exported for this command, and pre.verdict must be under 60 s old (reviewer-2 LOW: a stale env var).
+GATE_R="${RTA_GATE_RECORD:-/nonexistent}"
+if ! { grep -qx PASS "$GATE_R/pre.verdict" && [ -n "${RTA_GATE_NONCE:-}" ] &&
+       [ "$(cat "$GATE_R/pre.nonce")" = "$RTA_GATE_NONCE" ] &&
+       [ $(( $(date +%s) - $(stat -c %Y "$GATE_R/pre.verdict") )) -lt 60 ]; } 2>/dev/null; then
   exec sh "$GATE_LAUNCH" "$GATE_PROFILE" "$GATE_REC" -- bash "$0" "$@"
 fi
 # END deploy-gate
