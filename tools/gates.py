@@ -753,7 +753,8 @@ def expiry_bad(table, today):
     bad = []
     for t, es in sorted(table.items()):
         for e in es:
-            if len(e) < 3:
+            if len(e) < 3:   # reviewer-2 LOW (D2266): a short entry has no date: BAD, not skipped
+                bad.append(f"{t}: WITNESS_EXEMPT_IDS entry {e!r} has no until date (Doug D2266)")
                 continue
             d = parse_date(e[2])
             if d is None:
@@ -780,6 +781,17 @@ def ruling_guard(root, status):
     for t, es in sorted(WITNESS_EXEMPT_IDS.items()):
         old = {be[0]: be for be in table.get(t, ()) if len(be) >= 4}
         for e in es:
+            # every entry (a new one too): each ruling it cites has a registered expiry, and the entry's
+            # date is within it (Doug D2266; reviewer-2 LOW 3)
+            if reg is not None and len(e) >= 3 and parse_date(e[2]) is not None:
+                for i in sorted(ruling_ids(e[1])):
+                    x = reg.get(i, ((), None))[1]
+                    if parse_date(x) is None:
+                        bad.append(f"{t}: ruled id {e[0]}: ruling {i} has no registered expiry date at the land "
+                                   f"base (tools/rulings.tsv expires column; Doug D2266)")
+                    elif parse_date(e[2]) > parse_date(x):
+                        bad.append(f"{t}: ruled id {e[0]}: date {e[2]} is past ruling {i}'s expiry {x} "
+                                   f"(tools/rulings.tsv at the land base; Doug D2266)")
             be = old.get(e[0])
             if be is None or len(e) < 4:
                 continue   # a new entry is a new ruling (review); the format check covers its shape
@@ -811,12 +823,6 @@ def ruling_guard(root, status):
             if e[2] != be[2] and not fresh and parse_date(be[2]) is not None:
                 bad.append(f"{t}: ruled id {e[0]}: expiry date {be[2]} at the land base is now {e[2]} under the same "
                            f"ruling ({e[1]}): only a new Doug ruling id moves the date (D2266)")
-            if reg is not None and parse_date(e[2]) is not None:   # within each registered ruling's expiry
-                for i in sorted(ruling_ids(e[1])):
-                    x = reg.get(i, ((), None))[1]
-                    if parse_date(x) is not None and parse_date(e[2]) > parse_date(x):
-                        bad.append(f"{t}: ruled id {e[0]}: date {e[2]} is past ruling {i}'s expiry {x} "
-                                   f"(tools/rulings.tsv at the land base; Doug D2266)")
             if bst.get(t) == "SUSPENDED" and status.get(t) != "SUSPENDED" and not fresh:
                 bad.append(f"{t}: SUSPENDED at the land base, now {status.get(t)}, with the same ruling ({e[1]}) "
                            f"on {e[0]}: only a new ruling lifts a suspension (reviewer-2 guard)")
@@ -867,7 +873,7 @@ def c_claim(root, mods):
     bad += [f"{r[0]}: no non-vacuity witness (Doug D2084: name the witness theorem in the claims.tsv witness column)"
             for r in rows if r[6] == "-"]
     bad += [f"INFO WARN by-ruling witness exemption (debt): {t}: {i} ({r}; until {u})"
-            for t, es in sorted(WITNESS_EXEMPT_IDS.items()) for i, r, u, *_ in es]
+            for t, es in sorted(WITNESS_EXEMPT_IDS.items()) for i, r, u, *_ in (e for e in es if len(e) >= 3)]
     bad += [f"{t}: WITNESS_EXEMPT_IDS entry {e} is not (id, ruling, until, clause hash[, previous hash@facts namespace]) (Doug D2171)"
             for t, es in sorted(WITNESS_EXEMPT_IDS.items()) for e in es
             if len(e) not in (4, 5) or not re.fullmatch(r"[0-9a-f]{16}", e[3])

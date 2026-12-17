@@ -734,9 +734,9 @@ end
     write(d, "tools/gates.py", gbase)
     write(d, "tools/claims.tsv", cbase)
     write(d, "tools/rulings.tsv", "id\tby\tdate\tscope\tnote\texpires\n"
-          "D9001\tDoug\t2026-12-17\tgNewRul\ttest\t-\nD9002\tDoug\t2026-12-17\tq3Gone\ttest\t-\n"
-          "D9003\tDoug\t2026-12-17\tq3PkgDef,q3PkgUnreached,q3PkgRepinSame\ttest\t-\n"
-          "D9004\tDoug\t2026-12-17\tgDateNew\ttest\t-\nD9005\tDoug\t2026-12-17\tgRegExp\ttest\t2099-06-30\n")
+          "D9001\tDoug\t2026-12-17\tgNewRul\ttest\t2099-12-31\nD9002\tDoug\t2026-12-17\tq3Gone\ttest\t2099-12-31\n"
+          "D9003\tDoug\t2026-12-17\tq3PkgDef,q3PkgUnreached,q3PkgRepinSame\ttest\t2099-12-31\n"
+          "D9004\tDoug\t2026-12-17\tgDateNew\ttest\t2099-12-31\nD9006\tDoug\t2026-12-17\tgRegNoExp\ttest\t-\nD9005\tDoug\t2026-12-17\tgRegExp\ttest\t2099-06-30\n")
     write(d, ".gitignore", ".lake/\n")
     gg = lambda *a: subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@x", *a],
                                    capture_output=True, text=True)
@@ -757,7 +757,10 @@ end
         f'"gDateNew": (("h→", "D9004 test re-ruling", "2099-12-30", "{H1}"),), '
         f'"gDateFirst": (("h→", "D-TEST", "2099-12-31", "{H1}"),), '
         f'"gRegExp": (("h→", "D9005 test ruling", "2099-12-31", "{H1}"),), '
-        f'"gExpired": (("h→", "D-TEST", "2020-01-01", "{H1}"),)'
+        f'"gExpired": (("h→", "D-TEST", "2020-01-01", "{H1}"),), '
+        # reviewer-2 LOWs (D2266): malformed dates, a short entry, a cited ruling with no registered expiry
+        f'"gBadDate": (("h→", "D-TEST", "2026-13-45", "{H1}"),), "gSoon": (("h→", "D-TEST", "soon", "{H1}"),), '
+        f'"gShort": (("h→", "D-TEST"),), "gRegNoExp": (("h→", "D9006 test ruling", "2099-12-31", "{H1}"),)'
         "})\n# end WITNESS_EXEMPT_IDS"))
     write(d, "tools/claims.tsv", cnow)
     if build(d):
@@ -771,11 +774,16 @@ end
         # Doug D2266: hard expiry dates
         for nd in ("gExpired: ruled id h→: expired on 2020-01-01",
                    "gDateMove: ruled id h→: expiry date 2099-12-31 at the land base is now 2099-12-30 under the same ruling",
-                   "gRegExp: ruled id h→: date 2099-12-31 is past ruling D9005's expiry 2099-06-30"):
+                   "gRegExp: ruled id h→: date 2099-12-31 is past ruling D9005's expiry 2099-06-30",
+                   "gBadDate: ruled id h→: until '2026-13-45' is not a hard expiry date",
+                   "gSoon: ruled id h→: until 'soon' is not a hard expiry date",
+                   "gShort: WITNESS_EXEMPT_IDS entry ('h→', 'D-TEST') has no until date",
+                   "gRegNoExp: ruled id h→: ruling D9006 has no registered expiry date"):
             if nd not in outg:
                 FAILS.append(f"claim/C-claim: D2266 date check missed: {nd}:\n{outg}")
         for nd in ("gDateNew: ruled id h→: expiry date", "gDateFirst: ruled id h→: expiry date",
-                   "gNoEv: ruled id h→: expired", "gDateNew: ruled id h→: date"):
+                   "gNoEv: ruled id h→: expired", "gDateNew: ruled id h→: date", "gNewRul: ruled id h→: ruling D9001 has no",
+                   "q3Gone: ruled id h→: ruling D9002 has no"):
             if nd in outg:
                 FAILS.append(f"claim/C-claim: D2266 date check refused a legitimate entry ({nd}):\n{outg}")
         if "q3Shift: SUSPENDED at the land base, now PROVED, with the same ruling" not in outg:
