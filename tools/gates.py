@@ -430,6 +430,9 @@ def semantic(root, mods):
     opened = [c for c, _, _ in claims if status[c] == "OPEN"]
     if opened:   # Doug D2052 (reviewer-3): an OPEN stub is not proved yet and is not citable
         body += f"\n#phasec_open [{', '.join(opened)}]\n"
+    suspended = [c for c, _, _ in claims if status[c] == "SUSPENDED"]
+    if suspended:   # boss 08:45Z: NOT CITABLE until Doug re-rules
+        body += f"\n#phasec_suspended [{', '.join(suspended)}]\n"
     body += "\n#phasec_all_end\n"
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
     with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
@@ -456,6 +459,9 @@ def semantic(root, mods):
     if err is None and any(s == "OPEN" for s in claim_status(root).values()) and \
             not any("SEM OPEN DONE" in l for l in out):
         err = "C-claim OPEN-stub check did not complete"
+    if err is None and any(s == "SUSPENDED" for s in claim_status(root).values()) and \
+            not any("SEM SUSPENDED DONE" in l for l in out):
+        err = "C-claim SUSPENDED no-cite check did not complete"
     if err is None and not any("SEM PROVED DONE" in l for l in out):
         err = "C-claim proved-premise check did not complete"
     if err is None:
@@ -579,8 +585,11 @@ def local_defs(defm):
 NAME_RE = re.compile(r"^[A-Za-z_][\w'.]*$")
 
 
-CLAIM_STATUS = ("PROVED", "OPEN", "PROVED:<stub>")   # Doug D2049 (claim stub lands first), D2052
-CLAIM_STATUS_RE = r"PROVED|OPEN|PROVED:[A-Za-z_][\w.']*"
+# SUSPENDED (boss 08:45Z, D-OVERNIGHT): a proved claim whose by-ruling exemptions await Doug's
+# re-ruling for changed content: every check runs as for PROVED, a ruled clause whose hash moved is
+# printed as debt (the recorded ruling hash is kept), and the claim is NOT CITABLE (#phasec_suspended)
+CLAIM_STATUS = ("PROVED", "OPEN", "PROVED:<stub>", "SUSPENDED")   # Doug D2049 (claim stub lands first), D2052
+CLAIM_STATUS_RE = r"PROVED|OPEN|SUSPENDED|PROVED:[A-Za-z_][\w.']*"
 # Doug D2084 (enforcing): every claim row names its non-vacuity witness. The step requirement (the
 # witness runs at least one card-window step) is designed as a later switch and is OFF: when it is
 # turned on, #phasec_witness also requires the witness to be stated through a step-executing
@@ -749,7 +758,9 @@ def c_claim(root, mods):
         if st == "OPEN":
             bad += [f"{thm}: OPEN row names premise {p}, which has no tools/premises.tsv row"
                     for p in pl.split(",") if p != "-" and p not in named]
-    return bad + [f"INFO OPEN claim {r[0]}" for r in sorted(rows) if r[5] == "OPEN"]
+    return bad + [f"INFO OPEN claim {r[0]}" for r in sorted(rows) if r[5] == "OPEN"] + \
+        [f"INFO WARN SUSPENDED claim {r[0]}: NOT CITABLE until Doug re-rules its by-ruling exemptions (boss 08:45Z)"
+         for r in sorted(rows) if r[5] == "SUSPENDED"]
 
 
 def g_exec(root, mods):

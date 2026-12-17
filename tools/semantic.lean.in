@@ -583,7 +583,12 @@ def phasecWitnessRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := l
     for (i, h) in ruledHash do
       match hs.find? (·.1 == i) with
       | some (_, a) =>
-        unless a == h do
+        if status == "SUSPENDED" then
+          -- boss 08:45Z (D-OVERNIGHT): the claim is NOT CITABLE until Doug re-rules; the ruling
+          -- stays recorded for the content it was given for, and the current hash is the debt
+          unless a == h do
+            logInfo m!"SEM C-claim BAD INFO WARN SUSPENDED (NOT CITABLE; Doug re-rules) {t}: ruled id {i}: clause hash {a}, the ruling is for {h}"
+        else unless a == h do
           logInfo m!"{tag}: ruled id {i}: clause hash {a}, the ruling is for {h} (Doug D2171: the clause changed since the ruling; re-issue it with the new hash)"
       | none =>
         logInfo m!"{tag}: ruled id {i} is not a clause of the claim (burn-5 M1: re-issue the ruling for the clause's current id and hash)"
@@ -804,6 +809,27 @@ def phasecOpenRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lift
   logInfo m!"SEM OPEN DONE {stubs.length}"
 
 @[command_elab phasecOpen] def phasecOpenElab : CommandElab := fun stx => phasecOpenRun {} stx
+
+/-- `#phasec_suspended [T, ...]` (boss 08:45Z, D-OVERNIGHT): a SUSPENDED claim (its by-ruling
+exemptions await Doug's re-ruling for changed content) is NOT CITABLE: no other CertiFFI constant
+mentions it, in its type or value. -/
+syntax (name := phasecSuspended) "#phasec_suspended " "[" ident,* "]" : command
+
+def phasecSuspendedRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := liftTermElabM do
+  let env ← getEnv
+  let thms : List Name := (stx[2].getSepArgs.map (·.getId)).toList
+  for i in [0:env.header.moduleNames.size] do
+    unless env.header.moduleNames[i]!.getRoot == `CertiFFI do continue
+    for n in env.header.moduleData[i]!.constNames do
+      if thms.contains n then continue
+      let some c := env.find? n | continue
+      let used := deps.tyOf c ++ deps.valOf c
+      for s in thms do
+        if used.contains s then
+          logInfo m!"SEM C-claim BAD {n}: cites the SUSPENDED claim {s} (NOT CITABLE until Doug re-rules)"
+  logInfo m!"SEM SUSPENDED DONE {thms.length}"
+
+@[command_elab phasecSuspended] def phasecSuspendedElab : CommandElab := fun stx => phasecSuspendedRun {} stx
 
 
 /-! ## C-claim, reverse direction (burn-3 F4; narrowed by Doug 16:52Z, option 1)
@@ -1276,6 +1302,7 @@ syntax (name := phasecAll) "#phasec_all" (ppLine command)* ppLine "#phasec_all_e
     withRef c <| withLogging do
       if c.getKind == ``phasecClaim then phasecClaimRun deps c
       else if c.getKind == ``phasecOpen then phasecOpenRun deps c
+      else if c.getKind == ``phasecSuspended then phasecSuspendedRun deps c
       else if c.getKind == ``phasecCard then phasecCardRun deps c
       else if c.getKind == ``phasecNoCite then phasecNoCiteRun deps c
       else if c.getKind == ``phasecWitness then phasecWitnessRun deps c

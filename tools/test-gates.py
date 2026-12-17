@@ -577,6 +577,8 @@ end
           # a shifted conjunct, binder renames only, row order
           f"def Q3Leaf (y : Nat) : Prop := y = y\n"
           f"theorem q3LitBase {H} (h : ∀ x, E x → ∀ y : Nat, y = 0 → RtOk) : Shape {V} := trivial\n"
+          f"theorem q3Susp {H} (h : ∀ x, E x → ∀ y : Nat, y = 18446744073709551616 → RtOk) : Shape {V} := trivial\n"
+          f"theorem suspCiter : True := (fun _ => trivial) @q3Susp\n"
           f"theorem q3Lit {H} (h : ∀ x, E x → ∀ y : Nat, y = 18446744073709551616 → RtOk) : Shape {V} := trivial\n"
           f"theorem q3Gone {H} (h : (∀ x, E x → ∀ y : Nat, y = y → RtOk) ∨ False) : Shape {V} := trivial\n"
           f"theorem q3DefBody {H} (h : ∀ x, E x → ∀ y : Nat, y = y → Q3Leaf y) : Shape {V} := trivial\n"
@@ -653,6 +655,7 @@ end
           + "witRuledNoHash\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th→\n"
           + "q3LitBase\tShape\tS\tchip,agree\ttest\tPROVED\twLit0\th→\n"
           + "q3Lit\tShape\tS\tchip,agree\ttest\tPROVED\twLit64\th→\n"
+          + "q3Susp\tShape\tS\tchip,agree\ttest\tSUSPENDED\twLit64\th→\n"
           + "q3Gone\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th→\n"
           + "q3DefBody\tShape\tS\tchip,agree\ttest\tPROVED\twDefBody\th→\n"
           + "q3ShiftBase\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th.2→\n"
@@ -672,7 +675,7 @@ end
     assert gsrc.count("# end WITNESS_EXEMPT_IDS") == 1
     with open(gp, "w", encoding="utf-8") as f:
         f.write(gsrc.replace("# end WITNESS_EXEMPT_IDS",
-                             'WITNESS_EXEMPT_IDS.update({"witRuled": (("h→", "D-TEST", "witness B", HRULED),), "witRuledRoot": (("h", "D-TEST", "witness B", HRULED),), "witGhost": (("h→", "D-TEST", "witness B", HRULED),), "witRuledNotUnex": (("h→", "D-TEST", "witness B", HRULED),), "vacRuled": (("h→", "D-TEST", "witness B", HVAC),), "witRuledChg": (("h→", "D-TEST", "witness B", HRULED),), "witRuledNoHash": (("h→", "D-TEST", "witness B"),), "q3LitBase": (("h→", "D-TEST", "witness B", HLIT),), "q3Lit": (("h→", "D-TEST", "witness B", HLIT),), "q3Gone": (("h→", "D-TEST", "witness B", HRULED),), "q3DefBody": (("h→", "D-TEST", "witness B", HDEF),), "q3ShiftBase": (("h.2→", "D-TEST", "witness B", HSHIFT),), "q3Shift": (("h.2→", "D-TEST", "witness B", HSHIFT),), "q3Alpha": (("h→", "D-TEST", "witness B", HRULED),), "q3Order": (("h→", "D-TEST", "witness B", HRULED),)})\n# end WITNESS_EXEMPT_IDS'.replace("HRULED", repr(H_RULED)).replace("HVAC", repr(H_VAC)).replace("HLIT", repr(H_LIT)).replace("HDEF", repr(H_DEF)).replace("HSHIFT", repr(H_SHIFT))))
+                             'WITNESS_EXEMPT_IDS.update({"q3Susp": (("h→", "D-TEST", "witness B", HLIT),), "witRuled": (("h→", "D-TEST", "witness B", HRULED),), "witRuledRoot": (("h", "D-TEST", "witness B", HRULED),), "witGhost": (("h→", "D-TEST", "witness B", HRULED),), "witRuledNotUnex": (("h→", "D-TEST", "witness B", HRULED),), "vacRuled": (("h→", "D-TEST", "witness B", HVAC),), "witRuledChg": (("h→", "D-TEST", "witness B", HRULED),), "witRuledNoHash": (("h→", "D-TEST", "witness B"),), "q3LitBase": (("h→", "D-TEST", "witness B", HLIT),), "q3Lit": (("h→", "D-TEST", "witness B", HLIT),), "q3Gone": (("h→", "D-TEST", "witness B", HRULED),), "q3DefBody": (("h→", "D-TEST", "witness B", HDEF),), "q3ShiftBase": (("h.2→", "D-TEST", "witness B", HSHIFT),), "q3Shift": (("h.2→", "D-TEST", "witness B", HSHIFT),), "q3Alpha": (("h→", "D-TEST", "witness B", HRULED),), "q3Order": (("h→", "D-TEST", "witness B", HRULED),)})\n# end WITNESS_EXEMPT_IDS'.replace("HRULED", repr(H_RULED)).replace("HVAC", repr(H_VAC)).replace("HLIT", repr(H_LIT)).replace("HDEF", repr(H_DEF)).replace("HSHIFT", repr(H_SHIFT))))
     write(d, "tools/card-statements.tsv", "theorem\tnote\ncard_v1Z\ttest\ncard_v1Q\ttest\nghostStmt\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
@@ -753,6 +756,13 @@ end
             FAILS.append(f"claim/C-claim: the good OPEN stub or its registered proof was refused:\n{out}")
         if not any(l.strip().startswith("INFO witNegNeg:") and "h (C1 constraint)" in l for l in out.splitlines()):
             FAILS.append(f"claim/C-claim: the C1 constraint of witNegNeg is not listed in its label (review-ct MED-1):\n{out}")
+        # boss 08:45Z: a SUSPENDED claim's moved ruled hash is debt (INFO), and citing it is BAD
+        if "  q3Susp: ruled id" in out or "BAD q3Susp: ruled id" in out or \
+                "INFO WARN SUSPENDED (NOT CITABLE; Doug re-rules) q3Susp: ruled id h→: clause hash " not in out or \
+                "INFO WARN SUSPENDED claim q3Susp: NOT CITABLE" not in out:
+            FAILS.append(f"claim/C-claim: the SUSPENDED claim q3Susp is not reported as debt only:\n{out}")
+        if "suspCiter: cites the SUSPENDED claim q3Susp" not in out:
+            FAILS.append(f"claim/C-claim: a theorem citing the SUSPENDED claim q3Susp was not refused:\n{out}")
         for bad_hash in ("q3LitBase", "q3ShiftBase", "q3Alpha", "q3Order", "witRuled", "vacRuled"):   # burn-5: as issued
             if f"BAD {bad_hash}: ruled id" in out or f"  {bad_hash}: ruled id" in out:
                 FAILS.append(f"claim/C-claim: {bad_hash}'s ruling hash does not match its unchanged clause:\n{out}")

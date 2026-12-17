@@ -151,10 +151,10 @@ def allocOff : VA := BitVec.ofNat 64 Facts.allocSmall
 /-- `lean_free_object`. -/
 def freeOff : VA := BitVec.ofNat 64 Facts.freeObject
 
-/-- isCanonical's code words **with their tie to the image** (reviewer-2 STEP B (a)): the generated
-`SignerFacts.isCanonicalWords`, carried with `isCanonical_ok` (the card's bytes are the pinned image's
-bytes at `Facts.isCanonicalOff`, in an executable load) and `isCanonicalWords_bytes` (the words encode
-exactly those bytes). Every premise that cites `isCanonicalCode` reaches both proofs, so a wrong
+/-- isCanonical's code words **with their tie to the image** (reviewer-2 STEP B (a)): the
+generated `SignerFacts.isCanonicalWords`, carried with `isCanonical_ok` (the card's bytes are the
+pinned image's bytes at `Facts.isCanonicalOff`, in an executable load) and
+`isCanonicalWords_bytes` (the words encode exactly those bytes). Every premise that cites `isCanonicalCode` reaches both proofs, so a wrong
 generated word breaks the premise's own closure, not only the facts module. -/
 def isCanonicalCodeTied : {ws : List Nat // SignerFacts.isCanonical.Ok ∧
     SignerFacts.isCanonical.card.code =
