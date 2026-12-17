@@ -160,9 +160,10 @@ meta def phasecWitnessType (target : Expr) (exempt : List String) (exemptGuards 
     let exs := kept.map (·.ex)
     let nots := unsat.toArray.map fun c => mkNot c.gd
     let conj (es : Array Expr) : Expr := es.pop.foldr mkAnd es.back!
-    let body : Expr :=
-      if exs.isEmpty then hconj else mkAnd hconj (conj exs)
-    let body : Expr := if nots.isEmpty then body else mkAnd body (conj nots)
+    let tail : Option Expr :=
+      if exs.isEmpty then (if nots.isEmpty then none else some (conj nots))
+      else some (if nots.isEmpty then conj exs else mkAnd (conj exs) (conj nots))
+    let body : Expr := match tail with | some t => mkAnd hconj t | none => hconj
     return (← phasecMkExists vars body, kept.map (·.id), ← opq.get, errs, dropped)
 
 /-- The statement a witness is generated for: an OPEN stub's value; a theorem's type, through a Prop
