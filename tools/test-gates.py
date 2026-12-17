@@ -535,6 +535,16 @@ end
           f"theorem wNeg : {X}, ∀ x, E x → ¬ x = 1) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => False, fun _ h => h.elim⟩\n"
           f"theorem wFalseEx : {X}, (∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow y → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow y → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
           f"theorem witExemptBad {H} (h : ∀ x, E x → ∀ y : Nat, y < 0 → RtOk) : Shape {V} := trivial\n"
+          f"theorem witRuled {H} (h : ∀ x, E x → ∀ y : Nat, y = y → RtOk) : Shape {V} := trivial\n"
+          f"theorem witRuledRoot {H} (h : ∀ x, E x → RtOk) : Shape {V} := trivial\n"
+          # review-ct 02:31Z: HIGH-1 duplicate ids, HIGH-2 a mentioned Prop binder, HIGH-3 live table, MED-1 C1 listed
+          f"theorem witDup {H} : (∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow y → RtOk) → (∀ x, E x → ∀ y : Nat, y < 0 → RtOk) → Shape {V} := fun _ _ => trivial\n"
+          f"theorem witDep {H} (h : ∀ x, E x → RtOk) (_ : h = h) : Shape {V} := trivial\n"
+          f"theorem wDep : {X}, ∃ (h : ∀ x, E x → RtOk), h = h) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => False, fun _ hx => hx.elim, rfl⟩\n"
+          f"theorem witNegNeg {H} (h : ∀ x, E x → ¬¬ RtOk) : Shape {V} := trivial\n"
+          f"theorem wNegNeg : {X}, ∀ x, E x → ¬¬ RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => False, fun _ h => h.elim⟩\n"
+          f"theorem witRuledNotUnex {H} (h : ∀ x, E x → RtOk) : Shape {V} := trivial\n"
+          f"theorem wRuled : {X}, (∀ x, E x → ∀ y : Nat, y = y → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = y → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
           f"theorem wOr : {X}, (∀ x, E x → (RtOk ∨ ∀ y : Nat, y = y → RtOk)) ∧ ∃ x, ∃ (_ : E x), (RtOk ∨ ∀ y : Nat, y = y → RtOk)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ => Or.inl trivial, 0, trivial, Or.inl trivial⟩\nend\n")
     names = ["extraHyp", "noRow", "wrongShape", "smuggle", "inst", "opaq", "modelBad"]
     write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\twitness\tunexercised\n"
@@ -571,7 +581,21 @@ end
           + "witFalse\tShape\tS\tchip,agree\ttest\tPROVED\twFalseEx\th→\n"
           + "witFalseNo\tShape\tS\tchip,agree\ttest\tPROVED\twFalseEx\t-\n"
           + "witOr\tShape\tS\tchip,agree\ttest\tPROVED\twOr\t-\n"
-          + "witExemptBad\tShape\tS\tchip,agree\ttest\tPROVED\twExer\th→\n")
+          + "witExemptBad\tShape\tS\tchip,agree\ttest\tPROVED\twExer\th→\n"
+          + "witRuled\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th→\n"
+          + "witRuledRoot\tShape\tS\tchip,agree\ttest\tPROVED\twExer\th\n"
+          + "witDup\tShape\tS\tchip,agree\ttest\tPROVED\twExer\t-\n"
+          + "witDep\tShape\tS\tchip,agree\ttest\tPROVED\twDep\t-\n"
+          + "witNegNeg\tShape\tS\tchip,agree\ttest\tPROVED\twNegNeg\t-\n"
+          + "witRuledNotUnex\tShape\tS\tchip,agree\ttest\tPROVED\twExer\t-\n")
+    # reviewer-2 (b'): a Doug-listed exemption by clause id (an Eq guard, not InWindow), in this copy only
+    gp = os.path.join(d, "tools", "gates.py")
+    with open(gp, encoding="utf-8") as f:
+        gsrc = f.read()
+    assert gsrc.count("# end WITNESS_EXEMPT_IDS") == 1
+    with open(gp, "w", encoding="utf-8") as f:
+        f.write(gsrc.replace("# end WITNESS_EXEMPT_IDS",
+                             'WITNESS_EXEMPT_IDS.update({"witRuled": (("h→", "D-TEST", "witness B"),), "witRuledRoot": (("h", "D-TEST", "witness B"),), "witGhost": (("h→", "D-TEST", "witness B"),), "witRuledNotUnex": (("h→", "D-TEST", "witness B"),)})\n# end WITNESS_EXEMPT_IDS'))
     write(d, "tools/card-statements.tsv", "theorem\tnote\ncard_v1Z\ttest\ncard_v1Q\ttest\nghostStmt\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
@@ -616,16 +640,27 @@ end
                                             "witRoot: root clause h may not be exempted",
                                             "witStale: unexercised id nope is not a guarded clause",
                                             "witExemptBad: unexercised clause h→ has no exemptable guard",
+                                            "INFO WARN by-ruling witness exemption (debt): witRuled: h→ (D-TEST; until witness B)",
+                                            "witRuledRoot: root clause h may not be exempted (W1)",
+                                            "witDup: duplicate clause id",
+                                            "witDep: witness wDep does not state the generated type",
+                                            "WITNESS_EXEMPT_IDS names witGhost, which is not a claims.tsv row",
+                                            "witRuledNotUnex: WITNESS_EXEMPT_IDS id h→ is not in its unexercised column",
+                                            "INFO witRuled: witness wRuled: 1 guarded clauses exercised; unexercised: [h→] (with descendants: [h→]); by ruling: [h→ (D-TEST, until witness B)]",
                                             "witFalseNo: witness wFalseEx does not state the generated type",
-                                            "INFO witFalse: witness wFalseEx: 1 guarded clauses exercised; unexercised: [h→]",
-                                            "INFO witOr: witness wOr: 1 guarded clauses exercised; unexercised: []; opaque (∨/↔, nothing below): [h→]"])
+                                            "INFO witFalse: witness wFalseEx: 1 guarded clauses exercised; unexercised: [h→] (with descendants: [h→]); by ruling: []",
+                                            "INFO witOr: witness wOr: 1 guarded clauses exercised; unexercised: [] (with descendants: []); by ruling: []; not walked (∨/↔, C1 constraint, def not unfolded, depth; nothing below): [h→]"])
         rc, out = gates(d, "C-claim")
         if "INFO OPEN claim stubOk" not in out:
             FAILS.append(f"claim/C-claim: the OPEN row stubOk is not listed (INFO):\n{out}")
         if "  stubOk:" in out or "  stubOkProof:" in out or "  stubFlipOk:" in out:
             FAILS.append(f"claim/C-claim: the good OPEN stub or its registered proof was refused:\n{out}")
-        for ok_name in ("witExer", "witNeg", "witFalse", "witOr"):   # D2084 v2: exercised / C1 / exempted / C2
-            if any(l.startswith(f"  {ok_name}:") and "INFO" not in l for l in out.splitlines()):
+        if not any(l.strip().startswith("INFO witNegNeg:") and "h (C1 constraint)" in l for l in out.splitlines()):
+            FAILS.append(f"claim/C-claim: the C1 constraint of witNegNeg is not listed in its label (review-ct MED-1):\n{out}")
+        for ok_name in ("witExer", "witNeg", "witFalse", "witOr", "witRuled", "witNegNeg"):   # D2084 v2: exercised / C1 / exempted / C2
+            # its witness lines only: the plants carry an unlisted hypothesis h on purpose (premise check)
+            if any(l.startswith(f"  {ok_name}:") and "INFO" not in l and "is not a named premise" not in l
+                   for l in out.splitlines()):
                 FAILS.append(f"claim/C-claim: the D2084 v2 witness of {ok_name} was refused:\n{out}")
         if "  witUnfold:" in out:   # D2084: definitional equality, not syntax (RtOk := True)
             FAILS.append(f"claim/C-claim: a witness equal to the generated type up to unfolding was refused:\n{out}")
