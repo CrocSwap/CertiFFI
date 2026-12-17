@@ -27,9 +27,6 @@ D-LEANHEAP	callChain	isCanonical 3, verify_key 1, fastCheck 1; no b, no adr
 D-LEANHEAP	codePin	228 B once at 0x1ce470; vdso 0
 D-LEANHEAP	pool	[0x4a0000, +0x14000000) in RW zero tail
 D-LEANHEAP	rc0ScalarConstants	52
-D-LINUXMAP	pmd	45 values, all 0 kB
-D-LINUXMAP	rootRun	18790 pages all present; pgtable 0, notram 0; on signer-1657-p2.elf
-D-LINUXMAP	twin	15 VMAs, io/pf only [vvar]; pagemap 772/64/287 present; on 07fea54d
 D-LTBTYPE	adrp	13
 D-LTBTYPE	bl	11
 D-LTBTYPE	copies	.symtab:2

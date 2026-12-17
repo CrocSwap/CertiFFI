@@ -9,15 +9,18 @@ tools/evidence/linuxmap/:
      one is [vvar]; the r-xp ELF text VMA's flags include lo and exclude io/pf/mt; every PAGEMAP range has
      present == pages.
  (3) pmd-*.txt: every AnonHugePages / ShmemPmdMapped / FilePmdMapped value is 0 kB.
-The image each record was taken on is a result row (the row's evidence names the measured image).
+The records must all be of the pinned image (@facts:Signer.sha), mapped through tools/images.tsv (reviewer-2
+MED-1); root run and twin must agree (LOW-1). Under D2382, once V3b / P7 land, 'Resident True' moves to the
+elevated profile only (reviewer-2 LOW-2).
 NOT re-checked: the kernel source argument (MAIR_EL1_SET, protection_map, pagetable_alloc), and the [vvar]/[vdso]
 PG_table argument.
 usage: python3 -I tools/evidence/check/D-LINUXMAP.py [REPO_ROOT]"""
 import glob, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import Check, EV
+from _common import Check, facts, EV, ROOT
 
 c = Check("D-LINUXMAP")
+fx = facts(c)
 D = os.path.join(EV, "linuxmap")
 def one(pat):
     fs = sorted(glob.glob(os.path.join(D, pat)))
@@ -54,4 +57,16 @@ pmd = one("pmd-*.txt")
 vals = re.findall(r"(?m)^PMD .*\|\| (AnonHugePages|ShmemPmdMapped|FilePmdMapped):\s*(\d+) kB$", pmd)
 if not vals or any(v != "0" for _, v in vals): c.fail("PMD values %r" % [x for x in vals if x[1] != "0"][:3])
 c.result("pmd", "%d values, all 0 kB" % len(vals))
+# reviewer-2 MED-1 / LOW-1: the records must be of the PINNED image (facts sha), the root run and the twin alike
+imgs = [l.split("\t")[:2] for l in open(os.path.join(ROOT, "tools", "images.tsv"), encoding="utf-8").read().splitlines()[1:] if l]
+by_name = {p.rsplit("/", 1)[-1]: h for h, p in imgs}
+root_sha = {by_name.get(n) for n in img}
+twin_sha = {h for h, _ in imgs if m2 and h.startswith(m2.group(1))}
+if len(root_sha) != 1 or None in root_sha or len(twin_sha) != 1:
+    c.fail("cannot map the records' images %r / %r to tools/images.tsv" % (sorted(img), m2.group(1) if m2 else None))
+if root_sha != twin_sha: c.fail("the root run (%s) and the twin (%s) are of different images" % (root_sha.pop()[:8], twin_sha.pop()[:8]))
+pinned = fx.raw("sha").lower().removeprefix("0x")
+rec = root_sha.pop()
+if rec != pinned:
+    c.fail("records are on %s, the pinned signer is %s: re-run root-check, the twin and pmd at %s" % (rec[:8], pinned[:8], pinned[:8]))
 c.ok("root run verdicts True, twin io/pf only [vvar], pagemap present, no PMD mappings (records taken on %s)" % ",".join(sorted(img)))
