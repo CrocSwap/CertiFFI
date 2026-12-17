@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunRegAgree
 public import CertiFFI.Generic.Card.LessThanBit.CT0WF
 public import CertiFFI.Generic.Card.LessThanBit.CT0Witness
 public import CertiFFI.Generic.Card.LessThanBit.Rebuild
@@ -488,6 +489,24 @@ theorem ct0C_nonvacuous :
       ldpEnv_stK k, by decide, by decide⟩
   obtain ⟨hs, hu, ⟨t, ht, -⟩, ⟨t', ht', -⟩, -⟩ := ct0_runs_discharged I hI (real := real)
   exact ⟨hs, hE true, hE false, hu, ⟨t, ht⟩, ⟨t', ht'⟩⟩
+
+include I hI real in
+/-- **D2190 at the witness** (reviewer-2, D2049): word 0's start label holds at the real
+`seeReset` pair; its public set `ltbPub 0` contains each `profPubLocs` register (`MDCR_EL3`,
+`PMBLIMITR_EL1`, `PMBSR_EL1`, `PMSCR_EL1`, `PMSCR_EL2`, `PMSIDR_EL1`), and the pair agrees on
+them (the two states share the register file `regsK`). -/
+theorem ct0C_profPub_seeReset :
+    SLow (ltbLab 0x80#64 0#64 0x40#64 secK CT0Entry.r0K 0)
+        (seeReset (stK true)) (seeReset (stK false)) ∧
+      (∀ l ∈ profPubLocs, l ∈ ltbPub 0) ∧
+      Agree profPubLocs (seeReset (stK true)).regs (seeReset (stK false)).regs := by
+  rw [CT0WF.seeReset_stK, CT0WF.seeReset_stK]
+  refine ⟨(ct0_runs_discharged I hI (real := real)).1, ?_, ?_⟩
+  · have hng : ∀ l ∈ profPubLocs, ∀ i, l ≠ Loc.gpr i := by decide
+    intro l hl
+    exact List.mem_filter.mpr ⟨List.mem_append_left _ (List.mem_append_right _ hl),
+      ltbKeep_of_ne (hng l hl)⟩
+  · exact IsaWitness.Release.Export.TwoRunRegAgree.agree_refl _ _
 
 end Discharged
 
