@@ -18,6 +18,29 @@ Fields, as LaunchConfig names them:
                   setuid/setgid bit and no file capabilities, and the caller's real and effective
                   ids agree (fs/exec.c would_dump/begin_new_exec); these are read back;
   filters0        v1 []: no inherited seccomp filter (/proc/self/status Seccomp 0).
+KEY PATH (Doug D2410, the deployed route): with --key-file PATH (no --key-fd) the key file's path
+is a command-line ARGUMENT of the deployment (PATH must be one of ARG...; the path is not secret)
+and the program opens and reads it itself after its preinit locks, into the locked arena, and
+closes it before the seal. The launcher opens PATH only to check it (O_RDONLY|O_NOFOLLOW|
+O_NONBLOCK, close-on-exec, closed again before the image fd is opened, so openFds stays 0, 1, 2)
+with the same identity, permission, filesystem and size checks as below, and records the identity.
+Every ancestor directory of PATH must be owned by the launching uid or root and not writable by
+group/other unless sticky (reviewer-2 LOW-2: no other uid can substitute the file between this
+check and the program's open). That the program's later open finds the same dev/ino is a v3
+program fact (it fstat()s its fd and
+compares with the run record), not checked here.
+KEY FD (Doug D2406; D2410: an alternative only if the path route is impossible in the Lean
+runtime): with --key-fd K --key-file PATH the launcher opens PATH O_RDONLY at fd K
+(K >= 3, NOT close-on-exec), the one extra fd the deployment inherits; the program reads its key
+from K only after its preinit locks (SECRET-NOSWAP F3) and closes K before the seal. Read back:
+fd K is open, inheritable and refers to PATH (same st_dev/st_ino as a fresh stat of PATH), PATH is
+a regular file owned by the launching uid with no group/other permission bits and no setuid/setgid
+bit, on an ALLOWLISTED disk filesystem, ext4, xfs or btrfs (fstatfs f_type; reviewer-2 MED-1:
+tmpfs page cache is swap-backed, so an at-rest key there could reach swap whatever the program
+locks; LOW-3: an allowlist, since overlayfs/FUSE over tmpfs report their own f_type),
+and, with --key-size N, exactly N bytes (LOW-2). The open is O_NONBLOCK, so a FIFO or device at
+PATH fails closed instead of hanging (LOW-1). The record line carries the key file's IDENTITY (path,
+dev, ino, mode, uid, size, fs type), never its contents; openFds is then exactly 0, 1, 2 and K.
 footprint0/syncLocs0 are read off the launch state (A-F7 declared data), not set here.
 IMAGE IDENTITY (reviewer-2 LOW-1): CMD is opened ONCE (O_RDONLY, close-on-exec); the SHA-256 is
 taken over that fd and must equal --sha WANT when given; the stat, capability and PT_INTERP checks
@@ -29,10 +52,11 @@ prints 'LAUNCHCFG FAIL ...' and exits 6 without exec. With --record FILE the lin
 appended to FILE (the run record; opened and closed after the read-back, before the exec, so no fd
 leaks into the deployment).
 usage: python3 -I launchcfg.py [--record FILE] [--sha HEX] [--env NAME=VALUE]...
-       [--rlimit RES=SOFT:HARD]... [--interp-ok] [--skip env|mask|ign|fds|rlimit]
+       [--rlimit RES=SOFT:HARD]... [--interp-ok] [[--key-fd K] --key-file PATH [--key-size N]]
+       [--skip env|mask|ign|fds|rlimit|keyinh]
        -- /abs/path/CMD [ARG...]
 --skip STEP (plants only): leave one step out; the read-back must then refuse the exec."""
-import fcntl, hashlib, os, resource, signal, stat, struct, sys
+import ctypes, fcntl, hashlib, os, resource, signal, stat, struct, sys
 
 RES = {"STACK": resource.RLIMIT_STACK, "NOFILE": resource.RLIMIT_NOFILE,
        "CORE": resource.RLIMIT_CORE, "AS": resource.RLIMIT_AS, "DATA": resource.RLIMIT_DATA,
@@ -85,7 +109,81 @@ def sha_fd(fd):
         off += len(b)
 
 
-def check(cmd, fd, env, rl, interp_ok, want):
+KEY_FS = {0xEF53: "ext4", 0x58465342: "xfs", 0x9123683E: "btrfs"}    # allowlist (LOW-3)
+FS_NAME = {0x01021994: "tmpfs", 0x858458F6: "ramfs", 0x794C7630: "overlayfs",
+           0x65735546: "fuse"}
+
+
+def fs_type(fd):
+    """f_type of fstatfs(fd) (struct statfs starts with a long f_type on Linux 64-bit)."""
+    buf = ctypes.create_string_buffer(256)
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.fstatfs(fd, buf) != 0:
+        raise OSError(ctypes.get_errno(), "fstatfs")
+    return struct.unpack_from("<q", buf.raw, 0)[0] & 0xFFFFFFFF
+
+
+def dir_check(kpath, bad):
+    """Ancestors of the key path: owner launcher-uid or root; group/other-writable only if
+    sticky (then another uid cannot replace our file)."""
+    if os.path.realpath(kpath) != kpath:     # reviewer-2 LOW-3: no symlinked ancestor
+        bad.append(f"key path {kpath} is not canonical (realpath {os.path.realpath(kpath)}): "
+                   "a symlinked ancestor could be retargeted")
+    d = os.path.dirname(kpath)
+    while True:
+        st = os.stat(d)
+        if st.st_uid not in (os.geteuid(), 0):
+            bad.append(f"key path ancestor {d} owned by uid {st.st_uid} (need the launching uid "
+                       "or root)")
+        if st.st_mode & 0o022 and not st.st_mode & stat.S_ISVTX:
+            bad.append(f"key path ancestor {d} mode {stat.S_IMODE(st.st_mode):04o} is group/other-"
+                       "writable without the sticky bit")
+        if d == "/":
+            return
+        d = os.path.dirname(d)
+
+
+def key_check(kfd, kpath, bad, ksize=None, inherit=True):
+    """Read back the key fd (inherit: the deployment's fd K; else the launcher's own check fd for
+    the path route): open, the declared file, owner-only, allowlisted fs. Returns the identity
+    string for the record (no contents)."""
+    try:
+        ks = os.fstat(kfd)
+    except OSError as e:
+        bad.append(f"key fd {kfd} not open: {e}")
+        return None
+    if inherit and fcntl.fcntl(kfd, fcntl.F_GETFD) & fcntl.FD_CLOEXEC:
+        bad.append(f"key fd {kfd} is close-on-exec (the deployment would not inherit it)")
+    if (fcntl.fcntl(kfd, fcntl.F_GETFL) & os.O_ACCMODE) != os.O_RDONLY:
+        bad.append(f"key fd {kfd} is not O_RDONLY")
+    ps = os.stat(kpath)
+    if (ps.st_dev, ps.st_ino) != (ks.st_dev, ks.st_ino):
+        bad.append(f"key fd {kfd} is not {kpath} (dev/ino differ)")
+    if not stat.S_ISREG(ks.st_mode):
+        bad.append(f"key file {kpath} is not a regular file")
+    if ks.st_uid != os.geteuid():
+        bad.append(f"key file {kpath} owned by uid {ks.st_uid}, not the launching uid "
+                   f"{os.geteuid()}")
+    if ks.st_mode & 0o077:
+        bad.append(f"key file {kpath} mode {stat.S_IMODE(ks.st_mode):04o} has group/other bits "
+                   "(need 0400 or 0600)")
+    if ks.st_mode & (stat.S_ISUID | stat.S_ISGID):
+        bad.append(f"key file {kpath} has a setuid/setgid bit")
+    dir_check(kpath, bad)
+    ft = fs_type(kfd)
+    if ft not in KEY_FS:
+        bad.append(f"key file {kpath} is on {FS_NAME.get(ft, 'an unlisted fs')} (f_type {ft:#x}), "
+                   "not ext4/xfs/btrfs: its page cache may be swap-backed, outside the program's "
+                   "locks")
+    if ksize is not None and ks.st_size != ksize:
+        bad.append(f"key file {kpath} is {ks.st_size} bytes (need --key-size {ksize})")
+    return (f"{f'keyfd {kfd} keyfile' if inherit else 'keypath'} {kpath} dev {ks.st_dev} "
+            f"ino {ks.st_ino} "
+            f"mode {stat.S_IMODE(ks.st_mode):04o} uid {ks.st_uid} size {ks.st_size} "
+            f"fstype {ft:#x}")
+
+
+def check(cmd, fd, env, rl, interp_ok, want, kfd=None):
     bad = []
     if dict(os.environ) != env:
         bad.append(f"environment {sorted(os.environ)[:6]} != declared {sorted(env)}")
@@ -99,8 +197,11 @@ def check(cmd, fd, env, rl, interp_ok, want):
         bad.append(f"Seccomp = {st['Seccomp'].strip()} (need 0: no inherited filter)")
     fds = sorted(int(f) for f in os.listdir("/proc/self/fd"))
     fds = [f for f in fds if os.path.exists(f"/proc/self/fd/{f}")]  # drop listdir's own fd
-    if fds != sorted([0, 1, 2, fd]) or not fcntl.fcntl(fd, fcntl.F_GETFD) & fcntl.FD_CLOEXEC:
-        bad.append(f"open fds {fds[:8]} (need exactly [0, 1, 2] + the close-on-exec image fd {fd})")
+    want_fds = sorted([0, 1, 2, fd] + ([kfd] if kfd is not None else []))
+    if fds != want_fds or not fcntl.fcntl(fd, fcntl.F_GETFD) & fcntl.FD_CLOEXEC:
+        bad.append(f"open fds {fds[:8]} (need exactly [0, 1, 2]"
+                   f"{f' + the key fd {kfd}' if kfd is not None else ''}"
+                   f" + the close-on-exec image fd {fd})")
     for r, need in rl.items():
         got = resource.getrlimit(RES[r])
         if got != need:
@@ -128,6 +229,7 @@ def check(cmd, fd, env, rl, interp_ok, want):
 def main():
     a = sys.argv[1:]
     env, rl, skip, interp_ok, record, want = {}, {}, None, False, None, None
+    kfd, kpath, ksize = None, None, None
     while a and a[0] != "--":
         if a[0] == "--env" and len(a) > 1 and "=" in a[1]:
             k, v = a[1].split("=", 1)
@@ -142,21 +244,51 @@ def main():
             record, a = a[1], a[2:]
         elif a[0] == "--sha" and len(a) > 1:
             want, a = a[1].lower(), a[2:]
+        elif a[0] == "--key-fd" and len(a) > 1 and a[1].isdigit():
+            kfd, a = int(a[1]), a[2:]
+        elif a[0] == "--key-size" and len(a) > 1 and a[1].isdigit():
+            ksize, a = int(a[1]), a[2:]
+        elif a[0] == "--key-file" and len(a) > 1:
+            kpath, a = a[1], a[2:]
         elif a[0] == "--interp-ok":
             interp_ok, a = True, a[1:]
-        elif a[0] == "--skip" and len(a) > 1 and a[1] in ("env", "mask", "ign", "fds", "rlimit"):
+        elif a[0] == "--skip" and len(a) > 1 and a[1] in ("env", "mask", "ign", "fds", "rlimit",
+                                                          "keyinh"):
             skip, a = a[1], a[2:]
         else:
             break
-    if a[:1] != ["--"] or len(a) < 2 or not os.path.isabs(a[1]):
+    if (a[:1] != ["--"] or len(a) < 2 or not os.path.isabs(a[1])
+            or (kfd is not None and kpath is None) or (kfd is not None and kfd < 3)
+            or (kpath is not None and not os.path.isabs(kpath))
+            or (ksize is not None and kpath is None)):
         print(__doc__.split("usage: ")[1].split("\n--skip")[0], file=sys.stderr)
         sys.exit(2)
     cmd = a[1]
     enforce(env, rl, skip)
-    sha = None
+    sha, kid = None, None
     try:
+        if kfd is not None:      # placed before the image fd, so the image fd cannot take K
+            k0 = os.open(kpath, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
+            os.set_blocking(k0, True)    # O_NONBLOCK only for the open (a FIFO fails closed)
+            if k0 != kfd:
+                os.dup2(k0, kfd, inheritable=(skip != "keyinh"))
+                os.close(k0)
+            elif skip != "keyinh":
+                os.set_inheritable(kfd, True)
+        pre = []
+        if kpath is not None and kfd is None:    # D2410 path route: check, close, pass as ARG
+            k0 = os.open(kpath, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
+            try:
+                kid = key_check(k0, kpath, pre, ksize, inherit=False)
+            finally:
+                os.close(k0)
+            if kpath not in a[2:]:
+                pre.append(f"key path {kpath} is not an argument of the deployment {a[1:]}")
         fd = os.open(cmd, os.O_RDONLY | os.O_CLOEXEC)
-        bad, sha = check(cmd, fd, env, rl, interp_ok, want)
+        bad, sha = check(cmd, fd, env, rl, interp_ok, want, kfd)
+        bad = pre + bad
+        if kfd is not None:
+            kid = key_check(kfd, kpath, bad, ksize)
     except PermissionError as e:
         bad = [f"{cmd} not readable by the caller (exec would clear dumpable): {e}"]
     except Exception as e:  # fail closed
@@ -164,7 +296,8 @@ def main():
     allrl = {k: resource.getrlimit(v) for k, v in sorted(RES.items())}
     line = ("LAUNCHCFG FAIL " + "; ".join(bad) if bad else
             f"LAUNCHCFG PASS pid {os.getpid()} sha256 {sha} argv {a[1:]} env {sorted(env)} "
-            f"fds [0, 1, 2] rlimits {allrl} SigBlk 0 SigIgn 0 Seccomp 0 dumpable-at-exec")
+            f"fds [0, 1, 2{f', {kfd}' if kfd is not None else ''}] rlimits {allrl} SigBlk 0 "
+            f"SigIgn 0 Seccomp 0 dumpable-at-exec{f' {kid}' if kid else ''}")
     print(line, file=sys.stderr)
     if record:
         try:
