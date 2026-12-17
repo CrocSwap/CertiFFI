@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Generic.Card.LessThanBit.CT0WLdpClose
 public import CertiFFI.Generic.Card.LessThanBit.CT0O3CO13b
-public import IsaWitness.Release.Export.CT0AluWord
+public import IsaWitness.Release.Export.CT0LdpCard
 public import IsaWitness.Release.Export.CT0WitnessFacts
 
 /-! # `LessThanBit.CT0WLdpWitness`: the `LDP` start label on a related entry pair (D2049)
@@ -15,7 +15,8 @@ only: `o3c`, then the two extra conjuncts.
 D2049 (reviewer-2, 06:23Z): `O9bWordL 0 x0w` (`CT0WLdpClose.o9bL_0c`) is non-vacuous when its
 start label holds on a real pair. At CT0's witness pair (`stK true`, `stK false`, related by
 `ltbM 0` per `CT0Run.ct0C_nonvacuous`), `seeReset (stK k) = stK k`, `ReadyCfg` is
-`aluBase_stK`'s and `LdpReadFacts` is `ldpReadFacts_stK`'s, so this lemma gives
+`CT0LdpCard.readyCfg_stK`'s and `LdpReadFacts` is `CT0LdpCard.ldpReadFacts_stK`'s, so this
+lemma gives
 `SLow (ltbSL 0 x0w) (stK true) (stK false)`. Word 0 only: the start labels of words 1, 12 and 15
 are reached through the CT0 chain, covered by the chain's own witness; no per-word witness is
 claimed for them.
@@ -33,9 +34,8 @@ theorem ldp_rows_stK (k : Bool) :
     LdpX IsaWitness.Release.Export.LtbCt0Witness.secK x0w
       (seeReset (IsaWitness.Release.Export.LtbCt0Witness.stK k)) := by
   rw [IsaWitness.Release.Export.CT0WitnessFacts.ct0_witness_facts.2.1 k]
-  have b := IsaWitness.Release.TwoRun.AluWordWitness.aluBase_stK k
-  exact ⟨⟨b.2.2.2.1, b.2.2.2.2⟩,
-    IsaWitness.Release.TwoRun.LdpReadFactsWitness.ldpReadFacts_stK k⟩
+  exact ⟨IsaWitness.Release.Export.CT0LdpCard.readyCfg_stK k,
+    IsaWitness.Release.Export.CT0LdpCard.ldpReadFacts_stK k⟩
 
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
