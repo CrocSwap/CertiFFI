@@ -96,13 +96,12 @@ theorem ltbIX_view {k : Nat} {s t : State} (hr : t.regs = s.regs) (hv : CT0AluCa
 
 /-- The closure facts of the card's part of an `LDP` word's start label. -/
 theorem ltbIX_core (k : Nat) :
-    CT0LdpCard.LdpCoreInv r0 (ltbIX base pa pb sec r0 k) where
-  debugOff _ h := h.1.1.2.2.2.2.1
-  userCtx _ h := h.1.1.2.2.2.2.2.1
-  walkBase _ h := walkNonPubEq_of_core h.1.1
-  view _ _ hr hv h := ltbIX_view hr hv h
-  see v s h := ltbIX_seeSet _ (ltbCoreM_seeSet v h.1.1)
-    ⟨(CT0AluCard.implParams_seeSet _ s.regs).2 h.2.1, (CT0AluCard.census_seeSet _ s.regs).2 h.2.2⟩ h
+    CT0LdpCard.LdpCoreInv r0 (ltbIX base pa pb sec r0 k) :=
+  ⟨fun _ h => h.1.1.2.2.2.2.1, fun _ h => h.1.1.2.2.2.2.2.1,
+    fun _ h => walkNonPubEq_of_core h.1.1, fun _ _ hr hv h => ltbIX_view hr hv h,
+    fun v s h => ltbIX_seeSet _ (ltbCoreM_seeSet v h.1.1)
+      ⟨(CT0AluCard.implParams_seeSet _ s.regs).2 h.2.1, (CT0AluCard.census_seeSet _ s.regs).2 h.2.2⟩
+      h⟩
 
 /-- An `X[d]` write to neither `x0` nor `x1` before word 33. -/
 theorem ltbIX_writeX64' {k : Nat} (d : BitVec 5) (hd : k < 33 → d.toNat ≠ 0 ∧ d.toNat ≠ 1) :
