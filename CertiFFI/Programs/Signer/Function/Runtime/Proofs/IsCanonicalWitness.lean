@@ -18,7 +18,9 @@ namespace CertiFFI.Programs.Signer.Runtime
 witness's seal LR and the others 0 has exactly the witness limbs, so `isc_witness`'s `ha` holds
 for the claim's own `iscLimbs`. -/
 theorem iscLimbs_witness :
-    iscLimbs (CertiFFI.Programs.Signer.Spec.Secp256k1.Scalar.ofLimbs 0x12e964 0 0 0 0 0 0 0) =
+    iscLimbs
+        (CertiFFI.Programs.Signer.Spec.Secp256k1.Scalar.ofLimbs (UInt64.ofNat (0x48 + sealOff))
+          0 0 0 0 0 0 0) =
       CertiFFI.Generic.Card.IsCanonical.Witness.limbsW := by
   simp only [iscLimbs, CertiFFI.Programs.Signer.Spec.Secp256k1.Scalar.ofLimbs_l0,
     CertiFFI.Programs.Signer.Spec.Secp256k1.Scalar.ofLimbs_l1,
