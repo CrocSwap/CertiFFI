@@ -1254,14 +1254,17 @@ def c_evidence(root, mods):
     """C-evidence (R3, Doug D2336): every static evidence check tools/evidence/check/<ROW>.py passes on the
     pinned image (facts table only, D2177) and their RESULT rows equal tools/evidence/results/signer.tsv.
     The rows of tools/evidence/check/required.txt (lock-pinned) must each have a check. The land path runs
-    in full: run.py reads a cache only when $PHASEC_EVIDENCE_CACHE is set (developer runs; reviewer-2 MED-2).
+    in full: it runs run.py --no-cache without $PHASEC_EVIDENCE_CACHE (a cache is for developer runs of run.py
+    only; reviewer-2 MED-2 and condition A).
     Enforcing (D527)."""
     import subprocess
     run = os.path.join(root, "tools", "evidence", "check", "run.py")
     if not os.path.isfile(run):
         return ["tools/evidence/check/run.py missing"]
     try:
-        r = subprocess.run([sys.executable, "-I", run, root], cwd=root, capture_output=True, text=True, timeout=900)
+        env = {k: v for k, v in os.environ.items() if k != "PHASEC_EVIDENCE_CACHE"}   # the land path: never a cache
+        r = subprocess.run([sys.executable, "-I", run, root, "--no-cache"], cwd=root, capture_output=True, text=True,
+                           timeout=900, env=env)
     except subprocess.TimeoutExpired:
         return ["tools/evidence/check/run.py timed out (900 s)"]
     out = (r.stdout + r.stderr).strip().splitlines()

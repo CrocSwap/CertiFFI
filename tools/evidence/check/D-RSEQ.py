@@ -4,7 +4,8 @@ On the pinned image (facts sha):
  (1) every `svc` whose x8 resolves (_common.svc_numbers: conservative, resets at calls, branch targets and any
      other x8 write) to rseq (293) is in __tls_init_tp or start_thread. Sites whose x8 does not resolve are
      listed as RESULT rows (svcUnresolved): for them (1) says nothing, and the row rests on the gdb
-     single-registration measurement and the seal's seccomp kill of 293 (row (5)), not on this scan;
+     single-registration measurement and the seal's seccomp kill of 293 (row (5); 293 not in
+     @facts:Signer.filterAllow is checked here), not on this scan;
  (2) __rseq_offset / __rseq_size (symbols) are reached only from __tls_init_tp (slotstores.py census of each,
      through the GOT words whose RELATIVE addend is the symbol);
  (3) no section named *rseq*, and the only symbols named *rseq* are __rseq_offset and __rseq_size;
@@ -36,6 +37,8 @@ svc293 = {f for f, _, n in sv if n == 293}
 unres = sorted((f, a) for f, a, n in sv if n is None)
 unresolved = len(unres)
 if not svc293 or not svc293 <= ALLOWED_SVC: c.fail("rseq svc sites in %r" % sorted(svc293))
+allow = {int(x) for x in fx.raw("filterAllow").split(",")}
+if 293 in allow: c.fail("rseq (293) is in @facts:Signer.filterAllow %r" % sorted(allow))
 
 syms = {}
 for l in run("nm", img).splitlines():

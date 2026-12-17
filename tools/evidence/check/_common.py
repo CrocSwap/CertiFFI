@@ -65,7 +65,8 @@ def svc_numbers(lines):
     Per function, x8 is known only after `mov x8|w8, #imm` with no intervening event that may change it or
     join paths: ANY other instruction writing x8/w8 (first operand; second of a load pair; a writeback base
     `[x8, ...]!` / `[x8], #`), any call (bl, blr; x8 is caller-saved), and every branch target inside the
-    function (a label reached by b/b.cond/cbz/cbnz/tbz/tbnz) reset it to unknown. Returns a list of
+    function (a label reached by b/b.cond/cbz/cbnz/tbz/tbnz) reset it to unknown; in a function with any
+    `br` (jump table, unlabelled targets) no svc resolves. Returns a list of
     (function, address, number or None)."""
     HDR = re.compile(r"^([0-9a-f]+) <(.+)>:$"); INS = re.compile(r"^\s*([0-9a-f]+):\s+(\S+)\s*(.*)$")
     funcs, fn = {}, None
@@ -82,8 +83,9 @@ def svc_numbers(lines):
                 m = re.search(r"\b([0-9a-f]+) <", args)
                 if m: targets.add(int(m.group(1), 16))
         x8 = None
+        hasbr = any(op == "br" for _, op, _ in ins)   # jump tables: targets unlabelled, nothing resolves
         for a, op, args in ins:
-            if a in targets: x8 = None
+            if a in targets or hasbr: x8 = None
             ops = [o.strip() for o in re.split(r",(?![^\[]*\])", args)] if args else []
             if op == "svc":
                 out.append((fn, a, x8)); continue

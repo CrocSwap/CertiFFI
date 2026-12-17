@@ -1047,48 +1047,51 @@ if scenario("misc"):
 
 # C-evidence (R3, Doug D2336): static evidence checks, cached by input hash, failing closed
 if scenario("evidence"):
-    os.environ["PHASEC_EVIDENCE_CACHE"] = os.path.join(BASE, "evcache")
+    CACHE = os.path.join(BASE, "evcache")
+    def runev(d, scen, want_ok, needles, *args):
+        """run.py directly (developer mode: PHASEC_EVIDENCE_CACHE set); assert rc and needles."""
+        r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "run.py"), d, *args],
+                           capture_output=True, text=True, env=dict(os.environ, PHASEC_EVIDENCE_CACHE=CACHE))
+        out = r.stdout + r.stderr
+        ok = (r.returncode == 0) == want_ok and all(n in out for n in needles)
+        print(f"{'PASS' if ok else 'MISS'} evidence: {scen}")
+        if not ok:
+            FAILS.append(f"evidence/{scen}: expected rc {'0' if want_ok else '!=0'} with {needles}; got rc {r.returncode}:\n{out}")
     d = copy("evidence")
-    expect_ok("evidence", d, "C-evidence")                      # full run; writes the cache entry
-    rc, out = gates(d, "C-evidence")
-    ok = rc == 0 and "cached OK" in out
-    print(f"{'PASS' if ok else 'MISS'} evidence: second run is a cached OK")
-    if not ok:
-        FAILS.append(f"evidence: expected a cached OK on the unchanged tree; got:\n{out}")
+    expect_ok("evidence", d, "C-evidence")                      # the land path: a full run
+    # developer cache (run.py with PHASEC_EVIDENCE_CACHE): full run writes, unchanged tree reads a cached OK
+    runev(d, "dev: first run is a full OK", True, ["full run OK"])
+    runev(d, "dev: second run is a cached OK", True, ["cached OK"])
     # stale-cache plant: an input changes while the cache holds OK for the old key -> full run -> FAIL
     p = os.path.join(d, "tools", "facts", "signer.tsv")
     good = open(p, encoding="utf-8").read()
     write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(dataSlot\.value\t)0x[0-9a-f]+", r"\g<1>0x10", good))
+    runev(d, "dev: stale cache, changed facts -> full run FAIL", False, ["full run FAIL", "D-DATASLOT.py: exit 1"])
     expect_fail("evidence", d, "C-evidence", ["D-DATASLOT.py: exit 1", "RELATIVE reloc at the slot"])
     write(d, "tools/facts/signer.tsv", good)
-    # a changed results table: full run, table differs
+    # a changed results table FAILs; a cached FAIL stays FAIL; a corrupt or foreign entry means a full run
     append(d, "tools/evidence/results/signer.tsv", "D-PLANT\tk\tv\n")
     expect_fail("evidence", d, "C-evidence", ["results table differs: -1 +0", "- D-PLANT\tk\tv"])
-    # a cached FAIL stays FAIL: the planted table's key now holds a FAIL entry; rerun without a change
-    expect_fail("evidence", d, "C-evidence", ["cached FAIL", "results table differs"])
-    # a corrupt cache entry means a full run (still FAIL on the planted tree)
-    for f in os.listdir(os.environ["PHASEC_EVIDENCE_CACHE"]):
-        write(os.environ["PHASEC_EVIDENCE_CACHE"], f, "{not json")
-    expect_fail("evidence", d, "C-evidence", ["full run FAIL", "results table differs"])
-    # a forged OK entry with the wrong key field is ignored (full run, FAIL)
-    for f in os.listdir(os.environ["PHASEC_EVIDENCE_CACHE"]):
-        write(os.environ["PHASEC_EVIDENCE_CACHE"], f, '{"key": "x", "status": "OK", "violations": []}')
-    expect_fail("evidence", d, "C-evidence", ["full run FAIL"])
-    # reviewer-2 MED-2: the land path (no PHASEC_EVIDENCE_CACHE) never reads a cache: a forged OK entry at the
-    # CORRECT key does not let a planted failing check pass
+    runev(d, "dev: results plant -> full run FAIL", False, ["full run FAIL", "results table differs"])
+    runev(d, "dev: cached FAIL stays FAIL", False, ["cached FAIL", "results table differs"])
+    for f in os.listdir(CACHE):
+        write(CACHE, f, "{not json")
+    runev(d, "dev: corrupt entry -> full run", False, ["full run FAIL"])
+    for f in os.listdir(CACHE):
+        write(CACHE, f, '{"key": "x", "status": "OK", "violations": []}')
+    runev(d, "dev: foreign-key entry -> full run", False, ["full run FAIL"])
     write(d, "tools/evidence/results/signer.tsv", open(os.path.join(ROOT, "tools/evidence/results/signer.tsv")).read())
+    # reviewer-2 MED-2 + condition A: the land path (gates.py) never reads a cache, even with PHASEC_EVIDENCE_CACHE
+    # exported: a forged OK entry at the CORRECT key does not let a planted failing check pass
     write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(dataSlot\.value\t)0x[0-9a-f]+", r"\g<1>0x10", good))
     sys.path.insert(0, os.path.join(d, "tools", "evidence", "check"))
     import importlib; runmod = importlib.import_module("run")
     k = runmod.input_key(d)
-    write(os.environ["PHASEC_EVIDENCE_CACHE"], k + ".json", '{"key": "%s", "status": "OK", "violations": []}' % k)
-    rc, out = gates(d, "C-evidence")
-    ok = rc == 0 and "cached OK" in out
-    print(f"{'PASS' if ok else 'MISS'} evidence: (developer mode) the forged correct-key entry is what a cache would trust")
-    if not ok:
-        FAILS.append(f"evidence: forged-entry setup did not produce a cached OK in developer mode:\n{out}")
-    cache = os.environ.pop("PHASEC_EVIDENCE_CACHE")
+    write(CACHE, k + ".json", '{"key": "%s", "status": "OK", "violations": []}' % k)
+    runev(d, "dev: a forged correct-key OK is what a cache would trust", True, ["cached OK"])
+    os.environ["PHASEC_EVIDENCE_CACHE"] = CACHE
     expect_fail("evidence", d, "C-evidence", ["full run FAIL", "D-DATASLOT.py: exit 1"])
+    del os.environ["PHASEC_EVIDENCE_CACHE"]
     write(d, "tools/facts/signer.tsv", good)
     # reviewer-2 LOW-2: the required set is pinned: a check deleted with its result rows FAILs, an unlisted check FAILs
     os.remove(os.path.join(d, "tools", "evidence", "check", "D-VDSO.py"))
@@ -1098,8 +1101,8 @@ if scenario("evidence"):
     shutil.copy(os.path.join(ROOT, "tools", "evidence", "check", "D-VDSO.py"), os.path.join(d, "tools", "evidence", "check", "D-VDSO.py"))
     shutil.copy(os.path.join(ROOT, "tools", "evidence", "check", "D-VDSO.py"), os.path.join(d, "tools", "evidence", "check", "D-EXTRA.py"))
     expect_fail("evidence", d, "C-evidence", ["check D-EXTRA.py is for a row not in required.txt"])
-    os.environ["PHASEC_EVIDENCE_CACHE"] = cache
-    # reviewer-2 MED-1: the svc tracker resets at a pair-load write, a branch target, a call and a writeback
+    # reviewer-2 MED-1 / LOW-A: the svc tracker resets at a pair-load write, a branch target, a call and a
+    # writeback, and resolves nothing in a function with a `br`
     sv = importlib.import_module("_common").svc_numbers("""0000000000001000 <f>:
     1000:\tmov\tx8, #0x40
     1004:\tldp\tx7, x8, [sp]
@@ -1116,9 +1119,13 @@ if scenario("evidence"):
     1030:\tmov\tx8, #0x40
     1034:\tldr\tx0, [x8], #16
     1038:\tsvc\t#0x0
+0000000000002000 <g>:
+    2000:\tmov\tx8, #0x40
+    2004:\tsvc\t#0x0
+    2008:\tbr\tx1
 """.splitlines())
-    ok = [n for _, _, n in sv] == [None, None, 293, None, None]
-    print(f"{'PASS' if ok else 'MISS'} evidence: svc_numbers resolves only the straight-line mov (ldp/branch target/call/writeback reset)")
+    ok = [n for _, _, n in sv] == [None, None, 293, None, None, None]
+    print(f"{'PASS' if ok else 'MISS'} evidence: svc_numbers resolves only the straight-line mov (ldp/branch target/call/writeback/br reset)")
     if not ok:
         FAILS.append(f"evidence: svc_numbers plant: got {sv}")
 
