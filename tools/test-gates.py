@@ -1242,6 +1242,8 @@ if scenario("evidence"):
             lambda s: s.replace("_ZL16mi_error_handler+0x0", "_ZL16mi_error_handler+0x8"), "anchor sym _ZL16mi_error_handler+0x8 gives")
     a6plant("8-digit .bss address (reviewer-2 MED-1)", "tools/evidence/seal/marker.gdb",
             lambda s: s + "# x/8gx " + "0x1406" + "5bc4\n", "unregistered image address " + "0x1406" + "5bc4 in tools/evidence/seal/marker.gdb")
+    a6plant("C-suffixed literal in an evidence .c file (reviewer-2 LOW-4)", "tools/evidence/ct0/sealpos-e.c",
+            lambda s: s + "// " + "0x1ca8" + "7cULL\n", "unregistered image address " + "0x1ca8" + "7c in tools/evidence/ct0/sealpos-e.c")
     a6plant("'-' on an exact image value", "tools/evidence/pins.tsv",
             lambda s: re.sub(r"\t[0-9a-f]{8}\tsym _ZL16mi_error_handler\+0x0\t", "\tany\t-\t", s, count=1), "marked not-an-address but it is exactly")
     a6plant("dash row naming one image (reviewer-2 LOW)", "tools/evidence/pins.tsv",
