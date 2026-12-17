@@ -781,6 +781,11 @@ def ruling_guard(root, status):
     for t, es in sorted(WITNESS_EXEMPT_IDS.items()):
         old = {be[0]: be for be in table.get(t, ()) if len(be) >= 4}
         for e in es:
+            # every entry (a new one too) cites a Doug ruling id registered at the land base with this
+            # claim in scope; free text alone is not a ruling (reviewer-2 LOW 4, D2266)
+            if reg is not None and len(e) >= 2 and not any(t in reg.get(i, ((), None))[0] for i in ruling_ids(e[1])):
+                bad.append(f"{t}: ruled id {e[0]}: ruling field {e[1]!r} names no ruling id registered in the land "
+                           f"base's tools/rulings.tsv with {t} in scope (D2266: only a registered Doug ruling exempts)")
             # every entry (a new one too): each ruling it cites has a registered expiry, and the entry's
             # date is within it (Doug D2266; reviewer-2 LOW 3)
             if reg is not None and len(e) >= 3 and parse_date(e[2]) is not None:

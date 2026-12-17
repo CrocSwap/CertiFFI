@@ -706,7 +706,7 @@ end
     assert gsrc.count("# end WITNESS_EXEMPT_IDS") == 1
     with open(gp, "w", encoding="utf-8") as f:
         f.write(gsrc.replace("# end WITNESS_EXEMPT_IDS",
-                             'WITNESS_EXEMPT_IDS.update({"q3Susp": (("h→", "D-TEST", "2099-12-31", HLIT),), "witRuled": (("h→", "D-TEST", "2099-12-31", HRULED),), "witRuledRoot": (("h", "D-TEST", "2099-12-31", HRULED),), "witGhost": (("h→", "D-TEST", "2099-12-31", HRULED),), "witRuledNotUnex": (("h→", "D-TEST", "2099-12-31", HRULED),), "vacRuled": (("h→", "D-TEST", "2099-12-31", HVAC),), "witRuledChg": (("h→", "D-TEST", "2099-12-31", HRULED),), "witRuledNoHash": (("h→", "D-TEST", "2099-12-31"),), "q3LitBase": (("h→", "D-TEST", "2099-12-31", HLIT),), "q3Lit": (("h→", "D-TEST", "2099-12-31", HLIT),), "q3Gone": (("h→", "D-TEST", "2099-12-31", HRULED),), "q3DefBody": (("h→", "D-TEST", "2099-12-31", HDEF),), "q3ShiftBase": (("h.2→", "D-TEST", "2099-12-31", HSHIFT),), "q3Shift": (("h.2→", "D-TEST", "2099-12-31", HSHIFT),), "q3Alpha": (("h→", "D-TEST", "2099-12-31", HRULED),), "q3Order": (("h→", "D-TEST", "2099-12-31", HRULED),), "q3RiBase": (("h→", "D-TEST", "2099-12-31", HRI1),), "q3Ri": (("h→", "D-TEST", "2099-12-31", HRI2, HRIQ3),), "q3RiBad": (("h→", "D-TEST", "2099-12-31", HRI3, HRIQ3),), "q3RiNs": (("h→", "D-TEST", "2099-12-31", HRI2, HRIGEN),), "q3PkgDef": (("h→", "D-TEST", "2099-12-31", "0000000000000000"),), "q3PkgUnreached": (("h→", "D-TEST", "2099-12-31", "0000000000000000"),), "q3PkgRepinSame": (("h→", "D-TEST", "2099-12-31", "0000000000000000"),)})\n# end WITNESS_EXEMPT_IDS'.replace("HRULED", repr(H_RULED)).replace("HVAC", repr(H_VAC)).replace("HLIT", repr(H_LIT)).replace("HDEF", repr(H_DEF)).replace("HSHIFT", repr(H_SHIFT)).replace("HRIQ3", repr(H_RI + "@CertiFFI.Programs.Q3.Facts")).replace("HRIGEN", repr(H_RI + "@CertiFFI.Generic.Q3")).replace("HRI1", repr(H_RI)).replace("HRI2", repr(H_RI2)).replace("HRI3", repr(H_RI3))))
+                             'WITNESS_EXEMPT_IDS.update({"q3Susp": (("h→", "D9000 test", "2099-12-31", HLIT),), "witRuled": (("h→", "D9000 test", "2099-12-31", HRULED),), "witRuledRoot": (("h", "D9000 test", "2099-12-31", HRULED),), "witGhost": (("h→", "D9000 test", "2099-12-31", HRULED),), "witRuledNotUnex": (("h→", "D9000 test", "2099-12-31", HRULED),), "vacRuled": (("h→", "D9000 test", "2099-12-31", HVAC),), "witRuledChg": (("h→", "D9000 test", "2099-12-31", HRULED),), "witRuledNoHash": (("h→", "D9000 test", "2099-12-31"),), "q3LitBase": (("h→", "D9000 test", "2099-12-31", HLIT),), "q3Lit": (("h→", "D9000 test", "2099-12-31", HLIT),), "q3Gone": (("h→", "D9000 test", "2099-12-31", HRULED),), "q3DefBody": (("h→", "D9000 test", "2099-12-31", HDEF),), "q3ShiftBase": (("h.2→", "D9000 test", "2099-12-31", HSHIFT),), "q3Shift": (("h.2→", "D9000 test", "2099-12-31", HSHIFT),), "q3Alpha": (("h→", "D9000 test", "2099-12-31", HRULED),), "q3Order": (("h→", "D9000 test", "2099-12-31", HRULED),), "q3RiBase": (("h→", "D9000 test", "2099-12-31", HRI1),), "q3Ri": (("h→", "D9000 test", "2099-12-31", HRI2, HRIQ3),), "q3RiBad": (("h→", "D9000 test", "2099-12-31", HRI3, HRIQ3),), "q3RiNs": (("h→", "D9000 test", "2099-12-31", HRI2, HRIGEN),), "q3PkgDef": (("h→", "D9000 test", "2099-12-31", "0000000000000000"),), "q3PkgUnreached": (("h→", "D9000 test", "2099-12-31", "0000000000000000"),), "q3PkgRepinSame": (("h→", "D9000 test", "2099-12-31", "0000000000000000"),)})\n# end WITNESS_EXEMPT_IDS'.replace("HRULED", repr(H_RULED)).replace("HVAC", repr(H_VAC)).replace("HLIT", repr(H_LIT)).replace("HDEF", repr(H_DEF)).replace("HSHIFT", repr(H_SHIFT)).replace("HRIQ3", repr(H_RI + "@CertiFFI.Programs.Q3.Facts")).replace("HRIGEN", repr(H_RI + "@CertiFFI.Generic.Q3")).replace("HRI1", repr(H_RI)).replace("HRI2", repr(H_RI2)).replace("HRI3", repr(H_RI3))))
     write(d, "tools/card-statements.tsv", "theorem\tnote\ncard_v1Z\ttest\ncard_v1Q\ttest\nghostStmt\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
@@ -723,8 +723,8 @@ end
     H1, H2 = "1111111111111111", "2222222222222222"
     gnow, cnow = open(gp, encoding="utf-8").read(), open(os.path.join(d, "tools", "claims.tsv"), encoding="utf-8").read()
     gbase = gnow.replace("# end WITNESS_EXEMPT_IDS", "WITNESS_EXEMPT_IDS.update({" + ", ".join(
-        f'"{n}": (("h→", "D-TEST", "2099-12-31", "{H1}"),)' for n in ("gNoEv", "gNewRul", "gRename", "gFnOk", "gFnBad", "gFakeRul", "gScope", "gDateMove", "gDateNew", "gRegExp"))
-        + f', "gDateFirst": (("h→", "D-TEST", "until the executed witness lands", "{H1}"),)'
+        f'"{n}": (("h→", "D9000 test", "2099-12-31", "{H1}"),)' for n in ("gNoEv", "gNewRul", "gRename", "gFnOk", "gFnBad", "gFakeRul", "gScope", "gDateMove", "gDateNew", "gRegExp"))
+        + f', "gDateFirst": (("h→", "D9000 test", "until the executed witness lands", "{H1}"),)'
         + "})\n# end WITNESS_EXEMPT_IDS")
     cbase = cnow
     for n in ("q3Shift", "q3Gone"):
@@ -733,7 +733,10 @@ end
         cbase = cbase.replace(a, a.replace("PROVED", "SUSPENDED"))
     write(d, "tools/gates.py", gbase)
     write(d, "tools/claims.tsv", cbase)
+    # D9000: the plants' standing test ruling, its scope every planted WITNESS_EXEMPT_IDS name (this file's)
+    d9000 = ",".join(sorted(set(re.findall(r'"(\w+)": \(\("h', open(__file__, encoding="utf-8").read()))))
     write(d, "tools/rulings.tsv", "id\tby\tdate\tscope\tnote\texpires\n"
+          f"D9000\tDoug\t2026-12-17\t{d9000}\ttest\t2099-12-31\n"
           "D9001\tDoug\t2026-12-17\tgNewRul\ttest\t2099-12-31\nD9002\tDoug\t2026-12-17\tq3Gone\ttest\t2099-12-31\n"
           "D9003\tDoug\t2026-12-17\tq3PkgDef,q3PkgUnreached,q3PkgRepinSame\ttest\t2099-12-31\n"
           "D9004\tDoug\t2026-12-17\tgDateNew\ttest\t2099-12-31\nD9006\tDoug\t2026-12-17\tgRegNoExp\ttest\t-\nD9005\tDoug\t2026-12-17\tgRegExp\ttest\t2099-06-30\n")
@@ -744,23 +747,23 @@ end
         r = gg(*args)
         if r.returncode != 0:
             sys.exit(f"test-gates: claim: git {args[0]} failed: {r.stderr[:300]}")
-    a = '"q3Gone": (("h→", "D-TEST", "2099-12-31", '
+    a = '"q3Gone": (("h→", "D9000 test", "2099-12-31", '
     assert gnow.count(a) == 1
     write(d, "tools/gates.py", gnow.replace(a, '"q3Gone": (("h→", "D9002 test re-ruling", "2099-12-31", ').replace(
         "# end WITNESS_EXEMPT_IDS", "WITNESS_EXEMPT_IDS.update({"
-        f'"gNoEv": (("h→", "D-TEST", "2099-12-31", "{H2}"),), "gNewRul": (("h→", "D9001 test re-ruling", "2099-12-31", "{H2}"),), '
-        f'"gRename": (("h→", "D-TEST", "2099-12-31", "{H2}", "{H1}@CertiFFI.Programs.Q3.Facts"),), '
-        f'"gFnOk": (("h→", "D-TEST", "2099-12-31", "{H2}", "{H1}@function"),), '
-        f'"gFnBad": (("h→", "D-TEST", "2099-12-31", "{H2}", "{"3" * 16}@function"),), '
+        f'"gNoEv": (("h→", "D9000 test", "2099-12-31", "{H2}"),), "gNewRul": (("h→", "D9001 test re-ruling", "2099-12-31", "{H2}"),), '
+        f'"gRename": (("h→", "D9000 test", "2099-12-31", "{H2}", "{H1}@CertiFFI.Programs.Q3.Facts"),), '
+        f'"gFnOk": (("h→", "D9000 test", "2099-12-31", "{H2}", "{H1}@function"),), '
+        f'"gFnBad": (("h→", "D9000 test", "2099-12-31", "{H2}", "{"3" * 16}@function"),), '
         f'"gFakeRul": (("h→", "D9999 invented", "2099-12-31", "{H2}"),), "gScope": (("h→", "D9002 other claim", "2099-12-31", "{H2}"),), '
-        f'"gDateMove": (("h→", "D-TEST", "2099-12-30", "{H2}", "{H1}@function"),), '
+        f'"gDateMove": (("h→", "D9000 test", "2099-12-30", "{H2}", "{H1}@function"),), '
         f'"gDateNew": (("h→", "D9004 test re-ruling", "2099-12-30", "{H1}"),), '
-        f'"gDateFirst": (("h→", "D-TEST", "2099-12-31", "{H1}"),), '
+        f'"gDateFirst": (("h→", "D9000 test", "2099-12-31", "{H1}"),), '
         f'"gRegExp": (("h→", "D9005 test ruling", "2099-12-31", "{H1}"),), '
-        f'"gExpired": (("h→", "D-TEST", "2020-01-01", "{H1}"),), '
+        f'"gExpired": (("h→", "D9000 test", "2020-01-01", "{H1}"),), '
         # reviewer-2 LOWs (D2266): malformed dates, a short entry, a cited ruling with no registered expiry
-        f'"gBadDate": (("h→", "D-TEST", "2026-13-45", "{H1}"),), "gSoon": (("h→", "D-TEST", "soon", "{H1}"),), '
-        f'"gShort": (("h→", "D-TEST"),), "gRegNoExp": (("h→", "D9006 test ruling", "2099-12-31", "{H1}"),)'
+        f'"gBadDate": (("h→", "D9000 test", "2026-13-45", "{H1}"),), "gSoon": (("h→", "D9000 test", "soon", "{H1}"),), '
+        f'"gShort": (("h→", "D9000 test"),), "gNoRul": (("h→", "Doug said so", "2099-12-31", "{H1}"),), "gRegNoExp": (("h→", "D9006 test ruling", "2099-12-31", "{H1}"),)'
         "})\n# end WITNESS_EXEMPT_IDS"))
     write(d, "tools/claims.tsv", cnow)
     if build(d):
@@ -777,13 +780,15 @@ end
                    "gRegExp: ruled id h→: date 2099-12-31 is past ruling D9005's expiry 2099-06-30",
                    "gBadDate: ruled id h→: until '2026-13-45' is not a hard expiry date",
                    "gSoon: ruled id h→: until 'soon' is not a hard expiry date",
-                   "gShort: WITNESS_EXEMPT_IDS entry ('h→', 'D-TEST') has no until date",
-                   "gRegNoExp: ruled id h→: ruling D9006 has no registered expiry date"):
+                   "gShort: WITNESS_EXEMPT_IDS entry ('h→', 'D9000 test') has no until date",
+                   "gRegNoExp: ruled id h→: ruling D9006 has no registered expiry date",
+                   "gNoRul: ruled id h→: ruling field 'Doug said so' names no ruling id registered"):
             if nd not in outg:
                 FAILS.append(f"claim/C-claim: D2266 date check missed: {nd}:\n{outg}")
         for nd in ("gDateNew: ruled id h→: expiry date", "gDateFirst: ruled id h→: expiry date",
                    "gNoEv: ruled id h→: expired", "gDateNew: ruled id h→: date", "gNewRul: ruled id h→: ruling D9001 has no",
-                   "q3Gone: ruled id h→: ruling D9002 has no"):
+                   "q3Gone: ruled id h→: ruling D9002 has no", "names no ruling id registered in the land base's tools/rulings.tsv with witRuled ",
+                   "gNewRul: ruled id h→: ruling field", "q3Gone: ruled id h→: ruling field", "gDateNew: ruled id h→: ruling field"):
             if nd in outg:
                 FAILS.append(f"claim/C-claim: D2266 date check refused a legitimate entry ({nd}):\n{outg}")
         if "q3Shift: SUSPENDED at the land base, now PROVED, with the same ruling" not in outg:
@@ -829,7 +834,7 @@ end
                                             "witStale: unexercised id nope is not a guarded clause",
                                             "vacWitOnly: claim-level vacuity lemma lWitOnly for h→ does not state the generated type",
                                             "vacExtraHyp: claim-level vacuity lemma lExtraHyp for h→ does not state the generated type",
-                                            "INFO WARN by-ruling witness exemption (debt): vacRuled: h→ (D-TEST; until 2099-12-31)",
+                                            "INFO WARN by-ruling witness exemption (debt): vacRuled: h→ (D9000 test; until 2099-12-31)",
                                             "vacSorry: claim-level vacuity lemma lSorry uses axiom witAxiom",
                                             "vacSat: unexercised id h→ is neither ruled by id (gates.py WITNESS_EXEMPT_IDS) nor proved vacuous at claim level",
                                             "vacMixed: claim-level vacuity lemma lMixed for h→ does not state the generated type",
@@ -838,13 +843,13 @@ end
                                             "INFO vacClaimOk: witness wVacK0: 1 guarded clauses exercised; unexercised: [h→@lClaimOk] (with descendants: [h→]); by ruling: []; vacuous at claim level (D2157): [h→ (lClaimOk)]",
                                             "INFO vacLiteral: witness wVacN0: 1 guarded clauses exercised; unexercised: [h→@lLiteral] (with descendants: [h→]); by ruling: []; vacuous at claim level (D2157): [h→ (lLiteral)]",
                                             "witExemptBad: unexercised clause h→ has no exemptable guard",
-                                            "INFO WARN by-ruling witness exemption (debt): witRuled: h→ (D-TEST; until 2099-12-31)",
+                                            "INFO WARN by-ruling witness exemption (debt): witRuled: h→ (D9000 test; until 2099-12-31)",
                                             f"witRuledChg: ruled id h→: clause hash ",
                                             f"the ruling is for {H_RULED} (Doug D2171: the clause changed since the ruling",
-                                            "witRuledNoHash: WITNESS_EXEMPT_IDS entry ('h→', 'D-TEST', '2099-12-31') is not (id, ruling, until, clause hash[, previous hash@facts namespace]) (Doug D2171)",
+                                            "witRuledNoHash: WITNESS_EXEMPT_IDS entry ('h→', 'D9000 test', '2099-12-31') is not (id, ruling, until, clause hash[, previous hash@facts namespace]) (Doug D2171)",
                                             f"q3RiBad: ruled id h→: re-issue evidence fails: with CertiFFI.Programs.Q3.Facts.* unfolded the clause hashes to ",
                                             f"not the previous {H_RI} (more than a renaming to facts names",
-                                            "q3RiNs: WITNESS_EXEMPT_IDS entry ('h→', 'D-TEST', '2099-12-31', ",
+                                            "q3RiNs: WITNESS_EXEMPT_IDS entry ('h→', 'D9000 test', '2099-12-31', ",
                                             f"q3Lit: ruled id h→: clause hash ",
                                             f"the ruling is for {H_LIT} (Doug D2171",
                                             "q3Gone: ruled id h→ is not a clause of the claim (burn-5 M1",
@@ -858,7 +863,7 @@ end
                                             "witRuledNotUnex: WITNESS_EXEMPT_IDS id h→ is not in its unexercised column",
                                             "witUnsatSub: unexercised clause h→.2 has no exemptable guard",
                                             "witUnsatSubW: witness wUnsatW does not state the generated type",
-                                            "INFO witRuled: witness wRuled: 1 guarded clauses exercised; unexercised: [h→] (with descendants: [h→]); by ruling: [h→ (D-TEST, until 2099-12-31)]",
+                                            "INFO witRuled: witness wRuled: 1 guarded clauses exercised; unexercised: [h→] (with descendants: [h→]); by ruling: [h→ (D9000 test, until 2099-12-31)]",
                                             "INFO witOr: witness wOr: 1 guarded clauses exercised; unexercised: [] (with descendants: []); by ruling: []; vacuous at claim level (D2157): []; not walked (∨/↔, C1 constraint, def not unfolded, depth; nothing below): [h→]"])
         rc, out = gates(d, "C-claim")
         if "INFO OPEN claim stubOk" not in out:
@@ -909,7 +914,7 @@ end
             with open(gp, encoding="utf-8") as f:
                 g2 = f.read()
             for nm, hx in issued.items():
-                a = f'"{nm}": (("h→", "D-TEST", "2099-12-31", "0000000000000000"),)'
+                a = f'"{nm}": (("h→", "D9000 test", "2099-12-31", "0000000000000000"),)'
                 assert g2.count(a) == 1, nm
                 g2 = g2.replace(a, f'"{nm}": (("h→", "D9003 test issue", "2099-12-31", "{hx}"),)')
             with open(gp, "w", encoding="utf-8") as f:
