@@ -74,3 +74,8 @@ IsaWitness.Release.Export.LtbCt0Witness	card	D2122: CT0 witness states (stK defs
 IsaWitness.Release.Export.LtbCt0Scope	card	D2122: CT0 witness scope facts (_proof_N aux in stK defs)
 IsaWitness.Release.Export.TwoRunSecKeep	card	D2122 L-a/L-b/L-c: PA/NormalLeaf/FetchReady kept across TakenInv hops, WalkNonPubEq + walkRegsEqHDE_of_agree_debugOff (launch-1, 6d466a136)
 IsaWitness.Release.Export.TwoRunSeeReset	card	D2122 seeReset preservation for Low/FetchReady/Agree (launch-1, in cfa8e5b75)
+IsaWitness.Release.Export.CycleKeepsUser	card	D2122: agree_comp, agree_seeReset (CT0Step)
+IsaWitness.Release.Export.SvebLdpAgree	card	D2122: SvebM1b.ldp_agreeR (CT0Step LDP arms)
+IsaWitness.Release.Export.S3RebuildCfg	card	D2122: avoidLocs_sub, CfgCarry (CT0Step, CT0CenLocs, CT0ExportWitness)
+IsaWitness.Base.Interface.TwoRun	defs	D2122 T-voc: Lab/SLab/Low/SLow two-run labels (CT0 statement vocabulary)
+IsaWitness.Forms.TwoRun.BranchProfile	defs	D2122 T-voc: ProfInv (CT0 statement vocabulary)

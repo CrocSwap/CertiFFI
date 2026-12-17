@@ -1,0 +1,62 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Generic.Card.ContractRepackProofs
+public import CertiFFI.Generic.Card.LessThanBit.WitnessR
+/-!
+# CertiFFI.Generic.Card.ContractRepackWitness
+
+D2049 (reviewer-2, C2): the hypotheses of `cardEntryS_of_contract` hold together at a real card
+entry state: at surge's realistic signer entry `stR` (base `lbW + imgR.entry`, objects at
+`0`), `SysCfgR`, `SysCfgM` and the card window's `RangeOK` (read set `cardRd 0 0`, fetch set
+`cardRx base`, no write set). `SysCfgR`/`SysCfgM` come from `cardEntryS_stR` by
+`sysCfg_of_cardEntryS`; the ranges from the witness page facts (`normalLeaf`, `readsBacked`,
+`readByte`).
+-/
+public section
+set_option autoImplicit false
+
+namespace CertiFFI.Generic.Card.ContractRepack
+open IsaWitness.Std IsaWitness.Std.UserView OSWitness.Machine
+open IsaWitness.Release.Export
+open CertiFFI.Generic.Card.LessThanBit CertiFFI.Generic.Card.LessThanBit.WitnessR
+open CertiFFI.Generic.Deploy
+
+private theorem objVA' (i : Nat) (_hi : i < 32) :
+    (0#64 : BitVec 64) + 8 + BitVec.ofNat 64 i = BitVec.ofNat 64 (8 + i) := by
+  apply BitVec.eq_of_toNat_eq; simp [Nat.add_mod]
+
+private theorem codeVA' (j : Nat) (_hj : j < 140) :
+    0x80#64 + BitVec.ofNat 64 j = BitVec.ofNat 64 (0x80 + j) := by
+  apply BitVec.eq_of_toNat_eq; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
+
+/-- **D2049 witness (C2).** The premises of `cardEntryS_of_contract` hold together at the real
+card entry `stR`. -/
+theorem cardEntryS_of_contract_witness :
+    SysCfgR stR ∧ SysCfgM stR ∧
+      RangeOK (cardRd 0#64 0#64) (cardRx (lbW + BitVec.ofNat 64 imgR.entry)) (fun _ => False)
+        stR := by
+  obtain ⟨hR, hM⟩ := sysCfg_of_cardEntryS _ _ _ _ cardEntryS_stR
+  refine ⟨hR, hM, ?_⟩
+  rw [show lbW + BitVec.ofNat 64 imgR.entry = 0x80#64 from base_80]
+  refine ⟨?_, ?_, ?_, ?_, fun _ h => h.elim⟩
+  · rintro va ((⟨i, hi, rfl | rfl⟩) | ⟨j, hj, rfl⟩ | h) _
+    · rw [LtbSealWitnessR.seeReset_stS, objVA' i hi]
+      exact LtbSealWitnessR.normalLeaf _ (by omega)
+    · rw [LtbSealWitnessR.seeReset_stS, objVA' i hi]
+      exact LtbSealWitnessR.normalLeaf _ (by omega)
+    · rw [LtbSealWitnessR.seeReset_stS, codeVA' j hj]
+      exact LtbSealWitnessR.normalLeaf _ (by omega)
+    · exact h.elim
+  · rw [LtbSealWitnessR.seeReset_stS]
+    intro va _ c hc
+    exact LtbSealWitnessR.readsBacked _ c hc _
+  · rintro va ((⟨i, hi, rfl | rfl⟩) | ⟨j, hj, rfl⟩ | h)
+    · rw [objVA' i hi, (LtbSealWitnessR.readByte _ (by omega)).1]; rfl
+    · rw [objVA' i hi, (LtbSealWitnessR.readByte _ (by omega)).1]; rfl
+    · rw [codeVA' j hj, (LtbSealWitnessR.readByte _ (by omega)).1]; rfl
+    · exact h.elim
+  · rintro va ⟨j, hj, rfl⟩
+    rw [codeVA' j hj]
+    exact (LtbSealWitnessR.readByte _ (by omega)).2
+
+end CertiFFI.Generic.Card.ContractRepack
