@@ -11,9 +11,11 @@ MOVZ X1, #0; SVC #0` at VA 0, PC 0; a synthetic seal prefix, not the deployed `v
 `SVC #0` cycle runs and ends in an SVC exception entry (EC `0x15`) to EL1/EL2 with `stP`'s EL0
 configuration and memory and its projected registers with the PC advanced by 4.
 
-Scope (reviewer-2, D2169): the memory conclusion is the `noUpd` case (`stP`'s code leaf has
-`AF = 1`); memory equality across the SVC in general goes through `svcCycle_af` at an `AF = 0`
-variant of `stP` (follow-up W1-AF, surge).
+Scope (reviewer-2, D2169): the memory conclusion here is only the `noUpd` case at `stP` (whose
+code leaf has `AF = 1`). The general case is `SvcCycleAF.svcCycle_af`, witnessed by
+`SvcCycleAFWitness.svcCycle_af_witness` (launch-1, `AF = 0` code leaf). Consumer rule: a W2, W3
+or l6-contract theorem that needs memory equality across the SVC goes through `svcCycle_af`,
+never through this `noUpd` case; its own D2049 witness may still sit at `stP`.
 -/
 @[expose] public section
 set_option autoImplicit false
