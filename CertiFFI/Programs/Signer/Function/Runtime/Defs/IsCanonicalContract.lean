@@ -25,6 +25,15 @@ D2102 D2, D2158 guard (i')), in place of a per-program TrustV row:
   consumes); `IsCanonicalV1TypeC`: the claim type with `Contract` and `iscAdmissible` in place of
   any trust premise; the program side is `iscBehaviour` (the form that is cited; only at the
   D-CONTRACT row's concrete launcher, reviewer-2 LOW-1).
+
+**Stated v1 limitation (reviewer-2 MED-1 (b)).** isCanonical's stores into the freshly allocated
+block (`stp x20, x21, [x0]` right after the allocator call, `stp w8, w9, [x0]`,
+`stp x22, x23, [x0, #16]`, `str w9, [x19]`) are NOT in any window write set here, so on v1 the
+contract does not keep them non-faulting: a data abort there trips the non-call guard. Agreed
+route (b2), at the v2 re-pin: the pool's static range (ProgramFacts symbol bounds) joins `iscRwE`
+and `iscFE`, with `Admissible` shown for it at the real entry, and the allocator tree's callee
+contract states that every block lies in the pool. Route (b1), a generic write-persistence clause
+in `Contract`, is l6-contract's and Doug's to decide, only if v1 must close.
 -/
 @[expose] public section
 open IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi OSWitness.Standard OSWitness.Machine
