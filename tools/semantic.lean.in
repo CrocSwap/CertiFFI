@@ -180,6 +180,13 @@ OPEN; through the stub for `theorem t : Stub`):
   exempted id must be a generated clause id, and an exempted clause must have a guard whose head is
   one of the exemptable guards (Doug D2099: `InWindow`, gates.py WITNESS_EXEMPT_GUARDS) or be listed
   for this claim by id with a Doug ruling (gates.py WITNESS_EXEMPT_IDS; never by shape), else BAD.
+* (Doug D2157, superseding D2151's witness-level route) an exempted id is unexercised ONLY if (b) it is
+  listed by ruling, or (a) it is VACUOUS AT CLAIM LEVEL: its column entry is `id@L` and `L` is a
+  theorem (std3 axioms) whose type is definitionally equal to the GENERATED `∀ xs', ¬ G u`, where xs'
+  are ALL the claim's binders (data and hypotheses, in order) and G u (u's guard form) is Ex u with u's
+  own consequent replaced by `True`: no instance satisfying the claim's hypotheses reaches u's guards
+  and antecedents. Vacuity at the witness's chosen instance does not exempt. An exempted id with
+  neither is BAD.
 
 The witness `w` must be a theorem whose type is definitionally equal to it (isDefEq at default
 transparency, on the main elaboration thread, with its own heartbeat budget: out of budget is BAD,
@@ -212,6 +219,9 @@ structure PhasecClause where
   ex : Expr
   root : Bool
   guards : Array Name := #[]
+  /-- Doug D2151: the clause's guard form, `ex` with the clause's own consequent replaced by `True`
+  (the same binders, guards, antecedents, `∧`-siblings and `∃`s): the clause is not vacuous here -/
+  gd : Expr := mkConst ``True
 
 /-- The guarded clauses below `e` (path `id`), each with its exercised form at this level. -/
 partial def phasecClauses (id : String) (e : Expr) (root : Bool) (fuel : Nat)
@@ -245,22 +255,24 @@ partial def phasecClauses (id : String) (e : Expr) (root : Bool) (fuel : Nat)
           if let some g := tx.getAppFn.constName? then gheads := gheads.push g
       let inner ← phasecClauses (id ++ "→") body (root && !guarded) (fuel - 1) opq
       let mut res : Array PhasecClause := #[]
-      if guarded then res := res.push ⟨id, ← phasecMkExists xs body, root, gheads⟩
+      if guarded then
+        res := res.push ⟨id, ← phasecMkExists xs body, root, gheads, ← phasecMkExists xs (mkConst ``True)⟩
       for c in inner do
-        res := res.push { c with ex := ← phasecMkExists xs c.ex }
+        res := res.push { c with ex := ← phasecMkExists xs c.ex, gd := ← phasecMkExists xs c.gd }
       return res
   let fn := e.getAppFn.constName?.getD .anonymous
   let args := e.getAppArgs
   if fn == ``And && args.size == 2 then
     let l ← phasecClauses (id ++ ".1") args[0]! root (fuel - 1) opq
     let r ← phasecClauses (id ++ ".2") args[1]! root (fuel - 1) opq
-    return (l.map fun c => { c with ex := mkAnd c.ex args[1]! }) ++
-      (r.map fun c => { c with ex := mkAnd args[0]! c.ex })
+    return (l.map fun c => { c with ex := mkAnd c.ex args[1]!, gd := mkAnd c.gd args[1]! }) ++
+      (r.map fun c => { c with ex := mkAnd args[0]! c.ex, gd := mkAnd args[0]! c.gd })
   if fn == ``Exists && args.size == 2 then
     if let .lam n t bd bi := args[1]! then
       return ← withLocalDecl n bi t fun v => do
         let inner ← phasecClauses (id ++ s!"∃{n}") (bd.instantiate1 v) root (fuel - 1) opq
-        inner.mapM fun c => do return { c with ex := ← phasecMkExists #[v] c.ex }
+        inner.mapM fun c => do
+          return { c with ex := ← phasecMkExists #[v] c.ex, gd := ← phasecMkExists #[v] c.gd }
     return #[]
   if fn == ``Or || fn == ``Iff then
     opq.modify (·.push id)
@@ -273,10 +285,16 @@ partial def phasecClauses (id : String) (e : Expr) (root : Bool) (fuel : Nat)
 
 /-- The generated witness type of a claim statement (D2084 v2), the exercised clause ids, the opaque
 positions, and the problems with the exemption list. -/
-def phasecWitnessType (target : Expr) (exempt : List String) (exemptGuards : List Name)
+def phasecWitnessType (target : Expr) (exemptRaw : List String) (exemptGuards : List Name)
     (exemptIds : List String := []) :
-    MetaM (Expr × Array String × Array String × Array String × Array String) :=
+    MetaM (Expr × Array String × Array String × Array String × Array String ×
+      Array (String × String × Expr)) :=
   forallTelescope target fun xs concl => do
+    -- a column entry is `id` or `id@L` (Doug D2157: L proves the id vacuous at claim level)
+    let entry (x : String) : String × String := match x.splitOn "@" with
+      | [i, l] => (i, l)
+      | _ => (x, "")
+    let exempt : List String := exemptRaw.map fun x => (entry x).1
     let mut hyps : Array Expr := #[]
     let mut vars : Array Expr := #[]
     for i in [0:xs.size] do
@@ -309,12 +327,20 @@ def phasecWitnessType (target : Expr) (exempt : List String) (exemptGuards : Lis
     let covered (c : PhasecClause) : Bool := exempt.any fun x => c.id == x || below c.id x
     let kept := cls.filter (!covered ·)
     let dropped := (cls.filter covered).map (·.id)
+    -- Doug D2157: each exempted id not listed by ruling, with its claim-level vacuity type
+    -- `∀ xs', ¬ G u` (xs' = every binder of the claim) and the lemma its column entry names ("" none)
+    let mut vac : Array (String × String × Expr) := #[]
+    for x in exemptRaw do
+      let (i, l) := entry x
+      if exemptIds.contains i then continue
+      if let some c := cls.find? (·.id == i) then
+        vac := vac.push (i, l, ← mkForallFVars xs (mkNot c.gd))
     let hts ← hyps.mapM inferType
     let hconj : Expr := if hts.isEmpty then mkConst ``True else hts.pop.foldr mkAnd hts.back!
     let exs := kept.map (·.ex)
     let body : Expr :=
       if exs.isEmpty then hconj else mkAnd hconj (exs.pop.foldr mkAnd exs.back!)
-    return (← phasecMkExists vars body, kept.map (·.id), ← opq.get, errs, dropped)
+    return (← phasecMkExists vars body, kept.map (·.id), ← opq.get, errs, dropped, vac)
 
 /-- The statement a witness is generated for: an OPEN stub's value; a theorem's type, through a Prop
 definition it is stated as (`theorem t : Stub`); else none. Shared with phasec_witness_type%. -/
@@ -353,14 +379,15 @@ def phasecWitnessTarget (env : Environment) (ci : ConstantInfo) (status : String
     logInfo m!"{tag}: witness {w} has {wi.levelParams.length} universe parameters, the claim {ci.levelParams.length}"
     logInfo done; return
   let wty := wi.type.instantiateLevelParams wi.levelParams (ci.levelParams.map mkLevelParam)
-  let gen : Option (Expr × Array String × Array String × Array String × Array String) ←
+  let gen : Option (Expr × Array String × Array String × Array String × Array String ×
+      Array (String × String × Expr)) ←
     withCurrHeartbeats <| withTheReader Core.Context
       (fun ctx => { ctx with maxHeartbeats := 50000 * 1000 }) <|
     tryCatchRuntimeEx (phasecWitnessType target exempt exemptGuards (ruled.map (·.1)) >>= pure ∘ some) (fun _ => pure none)
-  let some (exp, ids, opq, errs, dropped) := gen |
+  let some (exp, ids, opq, errs, dropped, vac) := gen |
     logInfo m!"{tag}: witness {w}: generating the expected type ran out of its heartbeat budget"; logInfo done; return
   for e in errs do logInfo m!"{tag}: {e}"
-  logInfo m!"SEM C-claim BAD INFO {t}: witness {w}: {ids.size} guarded clauses exercised; unexercised: {exempt} (with descendants: {dropped.toList}); by ruling: {(ruled.filter (exempt.contains ·.1)).map fun (i, r) => s!"{i} ({r})"}; not walked (∨/↔, C1 constraint, def not unfolded, depth; nothing below): {opq.toList}"
+  logInfo m!"SEM C-claim BAD INFO {t}: witness {w}: {ids.size} guarded clauses exercised; unexercised: {exempt} (with descendants: {dropped.toList}); by ruling: {(ruled.filter (exempt.contains ·.1)).map fun (i, r) => s!"{i} ({r})"}; vacuous at claim level (D2157): {(vac.filter (·.2.1 != "")).toList.map fun (i, l, _) => s!"{i} ({l})"}; not walked (∨/↔, C1 constraint, def not unfolded, depth; nothing below): {opq.toList}"
   let r : Option Bool ← withCurrHeartbeats <| withTheReader Core.Context
       (fun ctx => { ctx with maxHeartbeats := 50000 * 1000 }) <|
     tryCatchRuntimeEx (withTransparency .default (isDefEq wty exp) >>= pure ∘ some) (fun _ => pure none)
@@ -372,6 +399,27 @@ def phasecWitnessTarget (env : Environment) (ci : ConstantInfo) (status : String
   for a in ax do
     unless [``propext, ``Classical.choice, ``Quot.sound].contains a do
       logInfo m!"{tag}: witness {w} uses axiom {a}"
+  -- Doug D2157: every exempted id not listed by ruling has a claim-level vacuity lemma
+  for (i, l, vty) in vac do
+    if l == "" then
+      logInfo m!"{tag}: unexercised id {i} is neither ruled by id (gates.py WITNESS_EXEMPT_IDS) nor proved vacuous at claim level (Doug D2157: write the column entry as {i}@L, L : the generated ∀ xs, ¬ G)"
+      continue
+    let some (.thmInfo li) := env.find? l.toName |
+      logInfo m!"{tag}: claim-level vacuity lemma {l} for {i} is not a theorem"; continue
+    unless li.levelParams.length == ci.levelParams.length do
+      logInfo m!"{tag}: claim-level vacuity lemma {l} has {li.levelParams.length} universe parameters, the claim {ci.levelParams.length}"
+      continue
+    let lty := li.type.instantiateLevelParams li.levelParams (ci.levelParams.map mkLevelParam)
+    let rv : Option Bool ← withCurrHeartbeats <| withTheReader Core.Context
+        (fun ctx => { ctx with maxHeartbeats := 50000 * 1000 }) <|
+      tryCatchRuntimeEx (withTransparency .default (isDefEq lty vty) >>= pure ∘ some) (fun _ => pure none)
+    match rv with
+    | none => logInfo m!"{tag}: claim-level vacuity lemma {l} for {i}: the check ran out of its heartbeat budget (undetermined)"
+    | some false => logInfo m!"{tag}: claim-level vacuity lemma {l} for {i} does not state the generated type {(← ppExpr vty).pretty 100000}"
+    | some true => pure ()
+    for a in ← collectAxioms l.toName do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains a do
+        logInfo m!"{tag}: claim-level vacuity lemma {l} uses axiom {a}"
   logInfo done
 
 /-- Every `(fvar, index)` such that the fvar is argument `index` of an application of v1Deploy. -/
