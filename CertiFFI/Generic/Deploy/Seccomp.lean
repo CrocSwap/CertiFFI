@@ -19,7 +19,14 @@ rather than by a hand-chosen decision function.
   `n` needs at most `n` steps).
 * `retAction`: `SECCOMP_RET_ACTION_FULL` (`k & 0xffff0000`) to OSW's `SeccompAction`.
 * `seccompFa`: several filters run on every call and the most restrictive action wins (kernel
-  `seccomp_run_filters`); no filter allows.
+  `seccomp_run_filters`); no filter allows. On equal rank the earlier list element wins (the
+  kernel keeps the first evaluated, newest first); this matters only for `errno` data and not
+  while `SealedK` pins one filter.
+
+Faithful only for programs without instruction-pointer loads, `JA`, `RET|A` or ALU/X
+instructions: those evaluate to kill here, where the kernel may allow. The cited programs use
+only opcodes 0x20, 0x15, 0x25, 0x45 and 0x06 (v1 and v2 words checked), and `v1Prog_eval` /
+`v2Prog_eval` fix their decisions outright. `nr` is read mod 2^32 as in `seccomp_data.nr`.
 -/
 @[expose] public section
 set_option autoImplicit false
