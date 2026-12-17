@@ -28,6 +28,10 @@ H_VAC = "88ba417ecc991344"
 H_LIT = "4b9e3f2a3e7ebbd4"
 H_SHIFT = "e220713e1beb595a"
 H_DEF = "9cfaebfefb533477"
+# reviewer-2 LOW / boss 08:16Z: re-issue evidence (q3RiBase's literal clause; q3Ri / q3RiBad, swept)
+H_RI = "ab98e1c3537694d2"
+H_RI2 = "c8ae2b034a116290"
+H_RI3 = "1f245b63b9ee21dc"
 if not (os.path.isfile(os.path.join(ROOT, "tools", "gates.py")) and os.path.isfile(os.path.join(ROOT, "lakefile.toml"))):
     sys.exit(f"test-gates: {ROOT} is not a CertiFFI worktree (no tools/gates.py + lakefile.toml); refusing")
 BASE = MARK = None
@@ -477,8 +481,13 @@ end
     H = "(path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop)"
     V = "(v1Deploy path chip agree rfl E)"
     X = "(∃ (path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop)"   # D2084 witnesses
+    # boss D-OVERNIGHT Q3 C2: a planted package (root Q3Pkg: not CertiFFI, not Init/Std/Lean), so the
+    # reach follows it by meaning; state 2 (below) re-pins it
+    append(d, "lakefile.toml", '\n[[lean_lib]]\nname = "Q3Pkg"\nroots = []\nglobs = ["Q3Pkg.+"]\n')
+    write(d, "Q3Pkg/Defs.lean", MOD + "def Q3Pkg.bound : Nat := 7\ndef Q3Pkg.stable : Nat := 3\ndef Q3Pkg.other : Nat := 1\n")
+    write(d, "Q3Pkg/Same.lean", MOD + "def Q3Pkg.same : Nat := 5\n")
     write(d, "CertiFFI/Programs/S/Program/Proofs/Claims.lean",
-          "module\npublic import CertiFFI.Generic.Card.Defs.Fake\npublic section\nopen OSWitness.Deploy\n"
+          "module\npublic import CertiFFI.Generic.Card.Defs.Fake\npublic import Q3Pkg.Defs\npublic import Q3Pkg.Same\npublic section\nopen OSWitness.Deploy\n"
           f"theorem good {H} (h1 : ExecSingleThread {V}) (h2 : Trust {V}) (x : Nat) (hx : {V}.Executes x) : Shape {V} := trivial\n"
           f"theorem extraHyp {H} (h : 1 = 2) : Shape {V} := trivial\n"
           f"theorem noRow (path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (mt : 1 = 1) (E : Nat → Prop) : Shape (v1Deploy path chip agree mt E) := trivial\n"
@@ -588,6 +597,15 @@ end
           f"theorem q3Shift {H} (h : (∀ x, E x → ∀ y : Nat, y = y → RtOk) ∧ (∀ x, E x → RtOk)) : Shape {V} := trivial\n"
           f"theorem q3Alpha {H} (h : ∀ a, E a → ∀ b : Nat, b = b → RtOk) : Shape {V} := trivial\n"
           f"theorem q3Order {H} (h : ∀ x, E x → ∀ y : Nat, y = y → RtOk) : Shape {V} := trivial\n"
+          # re-issue evidence: a literal swept to a generated facts name (OK), one whose bound also changed (FAIL)
+          f"def CertiFFI.Programs.Q3.Facts.q3Bound : Nat := 7\n"
+          f"theorem q3RiBase {H} (h : ∀ x, E x → ∀ y : Nat, y = 7 → RtOk) : Shape {V} := trivial\n"
+          f"theorem q3Ri {H} (h : ∀ x, E x → ∀ y : Nat, y = CertiFFI.Programs.Q3.Facts.q3Bound → RtOk) : Shape {V} := trivial\n"
+          f"theorem q3RiBad {H} (h : ∀ x, E x → ∀ y : Nat, y = CertiFFI.Programs.Q3.Facts.q3Bound + 1 → RtOk) : Shape {V} := trivial\n"
+          f"theorem q3PkgDef {H} (h : ∀ x, E x → ∀ y : Nat, y = Q3Pkg.bound → RtOk) : Shape {V} := trivial\n"
+          f"theorem q3PkgUnreached {H} (h : ∀ x, E x → ∀ y : Nat, y = Q3Pkg.stable → RtOk) : Shape {V} := trivial\n"
+          f"theorem q3PkgRepinSame {H} (h : ∀ x, E x → ∀ y : Nat, y = Q3Pkg.same → RtOk) : Shape {V} := trivial\n"
+          f"theorem q3RiNs {H} (h : ∀ x, E x → ∀ y : Nat, y = CertiFFI.Programs.Q3.Facts.q3Bound → RtOk) : Shape {V} := trivial\n"
           # review-ct 02:31Z: HIGH-1 duplicate ids, HIGH-2 a mentioned Prop binder, HIGH-3 live table, MED-1 C1 listed
           f"theorem witDup {H} : (∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow 0 x y → RtOk) → (∀ x, E x → ∀ y : Nat, y < 0 → RtOk) → Shape {V} := fun _ _ => trivial\n"
           f"theorem witDep {H} (h : ∀ x, E x → RtOk) (_ : h = h) : Shape {V} := trivial\n"
@@ -601,6 +619,12 @@ end
           f"theorem wUnsatW : {X}, (∀ x, E x → (RtOk ∧ ∀ y : Nat, y < 0 → RtOk)) ∧ ∃ x, ∃ (_ : E x), RtOk ∧ ∀ y : Nat, y < 0 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ => ⟨trivial, fun _ h => absurd h (Nat.not_lt_zero _)⟩, 0, trivial, trivial, fun _ h => absurd h (Nat.not_lt_zero _)⟩\n"
           f"theorem wRuled : {X}, (∀ x, E x → ∀ y : Nat, y = y → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = y → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
           f"theorem wRuledChg : {X}, (∀ x, E x → ∀ y : Nat, y = y + 0 → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = y + 0 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem wRi7 : {X}, (∀ x, E x → ∀ y : Nat, y = 7 → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = 7 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem wRiF : {X}, (∀ x, E x → ∀ y : Nat, y = CertiFFI.Programs.Q3.Facts.q3Bound → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = CertiFFI.Programs.Q3.Facts.q3Bound → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem wRiF1 : {X}, (∀ x, E x → ∀ y : Nat, y = CertiFFI.Programs.Q3.Facts.q3Bound + 1 → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = CertiFFI.Programs.Q3.Facts.q3Bound + 1 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem wPkgD : {X}, (∀ x, E x → ∀ y : Nat, y = Q3Pkg.bound → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = Q3Pkg.bound → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem wPkgU : {X}, (∀ x, E x → ∀ y : Nat, y = Q3Pkg.stable → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = Q3Pkg.stable → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem wPkgS : {X}, (∀ x, E x → ∀ y : Nat, y = Q3Pkg.same → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = Q3Pkg.same → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
           f"theorem wLit0 : {X}, (∀ x, E x → ∀ y : Nat, y = 0 → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = 0 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
           f"theorem wLit64 : {X}, (∀ x, E x → ∀ y : Nat, y = 18446744073709551616 → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = 18446744073709551616 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
           f"theorem wDefBody : {X}, (∀ x, E x → ∀ y : Nat, y = y → Q3Leaf y) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = y → Q3Leaf y) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => by unfold Q3Leaf; first | rfl | trivial, 0, trivial, fun _ _ => by unfold Q3Leaf; first | rfl | trivial⟩\n"
@@ -661,6 +685,13 @@ end
           + "q3ShiftBase\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th.2→\n"
           + "q3Shift\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th.2→\n"
           + "q3Alpha\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th→\n"
+          + "q3RiBase\tShape\tS\tchip,agree\ttest\tPROVED\twRi7\th→\n"
+          + "q3Ri\tShape\tS\tchip,agree\ttest\tPROVED\twRiF\th→\n"
+          + "q3RiBad\tShape\tS\tchip,agree\ttest\tPROVED\twRiF1\th→\n"
+          + "q3RiNs\tShape\tS\tchip,agree\ttest\tPROVED\twRiF\th→\n"
+          + "q3PkgDef\tShape\tS\tchip,agree\ttest\tPROVED\twPkgD\th→\n"
+          + "q3PkgUnreached\tShape\tS\tchip,agree\ttest\tPROVED\twPkgU\th→\n"
+          + "q3PkgRepinSame\tShape\tS\tchip,agree\ttest\tPROVED\twPkgS\th→\n"
           + "witRuledRoot\tShape\tS\tchip,agree\ttest\tPROVED\twExer\th\n"
           + "witDup\tShape\tS\tchip,agree\ttest\tPROVED\twExer\t-\n"
           + "witDep\tShape\tS\tchip,agree\ttest\tPROVED\twDep\t-\n"
@@ -675,7 +706,7 @@ end
     assert gsrc.count("# end WITNESS_EXEMPT_IDS") == 1
     with open(gp, "w", encoding="utf-8") as f:
         f.write(gsrc.replace("# end WITNESS_EXEMPT_IDS",
-                             'WITNESS_EXEMPT_IDS.update({"q3Susp": (("h→", "D-TEST", "witness B", HLIT),), "witRuled": (("h→", "D-TEST", "witness B", HRULED),), "witRuledRoot": (("h", "D-TEST", "witness B", HRULED),), "witGhost": (("h→", "D-TEST", "witness B", HRULED),), "witRuledNotUnex": (("h→", "D-TEST", "witness B", HRULED),), "vacRuled": (("h→", "D-TEST", "witness B", HVAC),), "witRuledChg": (("h→", "D-TEST", "witness B", HRULED),), "witRuledNoHash": (("h→", "D-TEST", "witness B"),), "q3LitBase": (("h→", "D-TEST", "witness B", HLIT),), "q3Lit": (("h→", "D-TEST", "witness B", HLIT),), "q3Gone": (("h→", "D-TEST", "witness B", HRULED),), "q3DefBody": (("h→", "D-TEST", "witness B", HDEF),), "q3ShiftBase": (("h.2→", "D-TEST", "witness B", HSHIFT),), "q3Shift": (("h.2→", "D-TEST", "witness B", HSHIFT),), "q3Alpha": (("h→", "D-TEST", "witness B", HRULED),), "q3Order": (("h→", "D-TEST", "witness B", HRULED),)})\n# end WITNESS_EXEMPT_IDS'.replace("HRULED", repr(H_RULED)).replace("HVAC", repr(H_VAC)).replace("HLIT", repr(H_LIT)).replace("HDEF", repr(H_DEF)).replace("HSHIFT", repr(H_SHIFT))))
+                             'WITNESS_EXEMPT_IDS.update({"q3Susp": (("h→", "D-TEST", "witness B", HLIT),), "witRuled": (("h→", "D-TEST", "witness B", HRULED),), "witRuledRoot": (("h", "D-TEST", "witness B", HRULED),), "witGhost": (("h→", "D-TEST", "witness B", HRULED),), "witRuledNotUnex": (("h→", "D-TEST", "witness B", HRULED),), "vacRuled": (("h→", "D-TEST", "witness B", HVAC),), "witRuledChg": (("h→", "D-TEST", "witness B", HRULED),), "witRuledNoHash": (("h→", "D-TEST", "witness B"),), "q3LitBase": (("h→", "D-TEST", "witness B", HLIT),), "q3Lit": (("h→", "D-TEST", "witness B", HLIT),), "q3Gone": (("h→", "D-TEST", "witness B", HRULED),), "q3DefBody": (("h→", "D-TEST", "witness B", HDEF),), "q3ShiftBase": (("h.2→", "D-TEST", "witness B", HSHIFT),), "q3Shift": (("h.2→", "D-TEST", "witness B", HSHIFT),), "q3Alpha": (("h→", "D-TEST", "witness B", HRULED),), "q3Order": (("h→", "D-TEST", "witness B", HRULED),), "q3RiBase": (("h→", "D-TEST", "witness B", HRI1),), "q3Ri": (("h→", "D-TEST", "witness B", HRI2, HRI1 + "@CertiFFI.Programs.Q3.Facts"),), "q3RiBad": (("h→", "D-TEST", "witness B", HRI3, HRI1 + "@CertiFFI.Programs.Q3.Facts"),), "q3RiNs": (("h→", "D-TEST", "witness B", HRI2, HRI1 + "@CertiFFI.Generic.Q3"),), "q3PkgDef": (("h→", "D-TEST", "witness B", "0000000000000000"),), "q3PkgUnreached": (("h→", "D-TEST", "witness B", "0000000000000000"),), "q3PkgRepinSame": (("h→", "D-TEST", "witness B", "0000000000000000"),)})\n# end WITNESS_EXEMPT_IDS'.replace("HRULED", repr(H_RULED)).replace("HVAC", repr(H_VAC)).replace("HLIT", repr(H_LIT)).replace("HDEF", repr(H_DEF)).replace("HSHIFT", repr(H_SHIFT)).replace("HRI1", repr(H_RI)).replace("HRI2", repr(H_RI2)).replace("HRI3", repr(H_RI3))))
     write(d, "tools/card-statements.tsv", "theorem\tnote\ncard_v1Z\ttest\ncard_v1Q\ttest\nghostStmt\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
@@ -733,7 +764,10 @@ end
                                             "INFO WARN by-ruling witness exemption (debt): witRuled: h→ (D-TEST; until witness B)",
                                             f"witRuledChg: ruled id h→: clause hash ",
                                             f"the ruling is for {H_RULED} (Doug D2171: the clause changed since the ruling",
-                                            "witRuledNoHash: WITNESS_EXEMPT_IDS entry ('h→', 'D-TEST', 'witness B') is not (id, ruling, until, clause hash) (Doug D2171)",
+                                            "witRuledNoHash: WITNESS_EXEMPT_IDS entry ('h→', 'D-TEST', 'witness B') is not (id, ruling, until, clause hash[, previous hash@facts namespace]) (Doug D2171)",
+                                            f"q3RiBad: ruled id h→: re-issue evidence fails: with CertiFFI.Programs.Q3.Facts.* unfolded the clause hashes to ",
+                                            f"not the previous {H_RI} (more than a renaming to facts names",
+                                            "q3RiNs: WITNESS_EXEMPT_IDS entry ('h→', 'D-TEST', 'witness B', ",
                                             f"q3Lit: ruled id h→: clause hash ",
                                             f"the ruling is for {H_LIT} (Doug D2171",
                                             "q3Gone: ruled id h→ is not a clause of the claim (burn-5 M1",
@@ -763,10 +797,10 @@ end
             FAILS.append(f"claim/C-claim: the SUSPENDED claim q3Susp is not reported as debt only:\n{out}")
         if "suspCiter: cites the SUSPENDED claim q3Susp" not in out:
             FAILS.append(f"claim/C-claim: a theorem citing the SUSPENDED claim q3Susp was not refused:\n{out}")
-        for bad_hash in ("q3LitBase", "q3ShiftBase", "q3Alpha", "q3Order", "witRuled", "vacRuled"):   # burn-5: as issued
+        for bad_hash in ("q3LitBase", "q3ShiftBase", "q3Alpha", "q3Order", "witRuled", "vacRuled", "q3RiBase", "q3Ri"):   # burn-5: as issued
             if f"BAD {bad_hash}: ruled id" in out or f"  {bad_hash}: ruled id" in out:
                 FAILS.append(f"claim/C-claim: {bad_hash}'s ruling hash does not match its unchanged clause:\n{out}")
-        for ok_name in ("witExer", "witNeg", "witOr", "witRuled", "witNegNeg", "vacClaimOk", "vacLiteral", "vacRuled", "q3LitBase", "q3Alpha", "q3Order"):   # D2084 v2: exercised / C1 / exempted / C2
+        for ok_name in ("witExer", "witNeg", "witOr", "witRuled", "witNegNeg", "vacClaimOk", "vacLiteral", "vacRuled", "q3LitBase", "q3Alpha", "q3Order", "q3RiBase", "q3Ri"):   # D2084 v2: exercised / C1 / exempted / C2
             # its witness lines only: the plants carry an unlisted hypothesis h on purpose (premise check)
             if any(l.startswith(f"  {ok_name}:") and "INFO" not in l and "is not a named premise" not in l
                    for l in out.splitlines()):
@@ -783,6 +817,34 @@ end
                 FAILS.append(f"claim/C-claim reverse cover (Doug 16:52Z narrowing) flagged {ok_name}:\n{out}")
         if "premise M-TEST:" in out or "premise R-RT:" in out:
             FAILS.append(f"claim/C-claim: a premise without an exact proof was reported proved:\n{out}")
+        # boss D-OVERNIGHT Q3 C2, state 2: issue each package plant's ruling with the hash state 1
+        # computed, then re-pin the planted package: q3PkgDef's reached definition changes (FAIL);
+        # q3PkgUnreached's module changes but not its reached constant (OK); q3PkgRepinSame's module is
+        # rewritten with the same meaning (comment, an added declaration) (OK)
+        issued = {}
+        for nm in ("q3PkgDef", "q3PkgUnreached", "q3PkgRepinSame"):
+            m = re.search(rf"  {nm}: ruled id h→: clause hash ([0-9a-f]{{16}}), the ruling is for 0{{16}}", out)
+            if m:
+                issued[nm] = m[1]
+            else:
+                FAILS.append(f"claim/C-claim: state 1 printed no clause hash for {nm}:\n{out}")
+        if len(issued) == 3:
+            with open(gp, encoding="utf-8") as f:
+                g2 = f.read()
+            for nm, hx in issued.items():
+                a = f'"{nm}": (("h→", "D-TEST", "witness B", "0000000000000000"),)'
+                assert g2.count(a) == 1, nm
+                g2 = g2.replace(a, f'"{nm}": (("h→", "D-TEST", "witness B", "{hx}"),)')
+            with open(gp, "w", encoding="utf-8") as f:
+                f.write(g2)
+            write(d, "Q3Pkg/Defs.lean", MOD + "def Q3Pkg.bound : Nat := 8\ndef Q3Pkg.stable : Nat := 3\ndef Q3Pkg.other : Nat := 2\n")
+            write(d, "Q3Pkg/Same.lean", MOD + "/-! re-pinned: same meaning -/\ndef Q3Pkg.extra : Nat := 9\n\ndef Q3Pkg.same : Nat := 5\n")
+            if build(d):
+                expect_fail("claim-q3pkg", d, "C-claim", [f"q3PkgDef: ruled id h→: clause hash ", f"the ruling is for {issued['q3PkgDef']}"])
+                rc2, out2 = gates(d, "C-claim")
+                for nm in ("q3PkgUnreached", "q3PkgRepinSame"):
+                    if f"  {nm}: ruled id" in out2:
+                        FAILS.append(f"claim/C-claim: {nm}'s ruling no longer matches after a same-meaning re-pin:\n{out2}")
 
 # review-ct 02:47Z: CertiFFI/Generic/Card/WitnessType.lean is the gate generator, regenerated (no drift)
 _wt = os.path.join(ROOT, "CertiFFI", "Generic", "Card", "WitnessType.lean")
