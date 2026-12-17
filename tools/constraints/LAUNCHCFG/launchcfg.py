@@ -24,7 +24,10 @@ and the program opens and reads it itself after its preinit locks, into the lock
 closes it before the seal. The launcher opens PATH only to check it (O_RDONLY|O_NOFOLLOW|
 O_NONBLOCK, close-on-exec, closed again before the image fd is opened, so openFds stays 0, 1, 2)
 with the same identity, permission, filesystem and size checks as below, and records the identity.
-That the program's later open finds the same dev/ino is a v3 program fact (it fstat()s its fd and
+Every ancestor directory of PATH must be owned by the launching uid or root and not writable by
+group/other unless sticky (reviewer-2 LOW-2: no other uid can substitute the file between this
+check and the program's open). That the program's later open finds the same dev/ino is a v3
+program fact (it fstat()s its fd and
 compares with the run record), not checked here.
 KEY FD (Doug D2406; D2410: an alternative only if the path route is impossible in the Lean
 runtime): with --key-fd K --key-file PATH the launcher opens PATH O_RDONLY at fd K
@@ -120,6 +123,23 @@ def fs_type(fd):
     return struct.unpack_from("<q", buf.raw, 0)[0] & 0xFFFFFFFF
 
 
+def dir_check(kpath, bad):
+    """Ancestors of the key path: owner launcher-uid or root; group/other-writable only if
+    sticky (then another uid cannot replace our file)."""
+    d = os.path.dirname(kpath)
+    while True:
+        st = os.stat(d)
+        if st.st_uid not in (os.geteuid(), 0):
+            bad.append(f"key path ancestor {d} owned by uid {st.st_uid} (need the launching uid "
+                       "or root)")
+        if st.st_mode & 0o022 and not st.st_mode & stat.S_ISVTX:
+            bad.append(f"key path ancestor {d} mode {stat.S_IMODE(st.st_mode):04o} is group/other-"
+                       "writable without the sticky bit")
+        if d == "/":
+            return
+        d = os.path.dirname(d)
+
+
 def key_check(kfd, kpath, bad, ksize=None, inherit=True):
     """Read back the key fd (inherit: the deployment's fd K; else the launcher's own check fd for
     the path route): open, the declared file, owner-only, allowlisted fs. Returns the identity
@@ -146,6 +166,7 @@ def key_check(kfd, kpath, bad, ksize=None, inherit=True):
                    "(need 0400 or 0600)")
     if ks.st_mode & (stat.S_ISUID | stat.S_ISGID):
         bad.append(f"key file {kpath} has a setuid/setgid bit")
+    dir_check(kpath, bad)
     ft = fs_type(kfd)
     if ft not in KEY_FS:
         bad.append(f"key file {kpath} is on {FS_NAME.get(ft, 'an unlisted fs')} (f_type {ft:#x}), "

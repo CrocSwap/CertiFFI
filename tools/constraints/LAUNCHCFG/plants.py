@@ -187,13 +187,26 @@ try:
         finally:
             os.chmod(sk, 0o600)
             shutil.rmtree(shm)
+    wd = os.path.join(d, "open")
+    os.mkdir(wd)
+    os.chmod(wd, 0o777)     # group/other-writable, not sticky: another uid could swap the key
+    wk = os.path.join(wd, "signer.key")
+    open(wk, "wb").write(os.urandom(32))
+    os.chmod(wk, 0o400)
+    kplant("keypath-dir-other-writable-refused", "FAIL", B + ["--key-file", wk], ["/bin/ls", wk],
+           lambda r: True, need="writable without the sticky bit")
+    os.chmod(wd, 0o1777)    # sticky: others cannot replace our file
+    kplant("keypath-dir-sticky-ok", "PASS", B + ["--key-file", wk], ["/bin/ls", wk],
+           lambda r: f"keypath {wk}" in r.stderr)
+    os.chmod(wd, 0o700)
     kplant("key-fd-without-file-refused", "FAIL", B + ["--key-fd", "5"], ["/bin/true"],
            lambda r: r.returncode == 0)
 finally:
     import shutil
     for f in os.listdir(d):
         try:
-            os.chmod(os.path.join(d, f), 0o600)
+            q = os.path.join(d, f)
+            os.chmod(q, 0o700 if os.path.isdir(q) and not os.path.islink(q) else 0o600)
         except OSError:
             pass
     shutil.rmtree(d)
