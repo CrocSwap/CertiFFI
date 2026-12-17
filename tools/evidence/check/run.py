@@ -78,7 +78,22 @@ def required(root):
     have = {c[:-3] for c in checks(root)}
     return ([f"required row {r} is not a premise row of tools/premises.tsv" for r in req if r not in prem] +
             [f"required row {r} has no check tools/evidence/check/{r}.py" for r in req if r not in have] +
-            [f"check {h}.py is for a row not in required.txt" for h in sorted(have - set(req))])
+            [f"check {h}.py is for a row not in required.txt" for h in sorted(have - set(req))] + lint(root))
+
+LINT = re.compile(r"expanduser|expandvars|os\.environ|getenv|Path\.home|[\"'](?:/[\w.~-]|~)[^\"']*[\"']")
+
+def lint(root):
+    """reviewer-2 LOW: a check reads outside the repo only through _common (image() and external_sha()). Every
+    tools/evidence/check/*.py except _common.py and run.py must not use expanduser/expandvars, the environment, the
+    home directory, or a string literal that starts like a path (/x, ~)."""
+    d = os.path.join(root, "tools", "evidence", "check")
+    out = []
+    for f in sorted(os.listdir(d)):
+        if not f.endswith(".py") or f in ("_common.py", "run.py"): continue
+        for n, l in enumerate(open(os.path.join(d, f), encoding="utf-8").read().splitlines(), 1):
+            code = l.split("#")[0]
+            if LINT.search(code): out.append(f"check {f}:{n} reads outside the repo except through _common: {l.strip()[:80]}")
+    return out
 
 def full_run(root):
     """(violations, result rows)."""

@@ -1156,8 +1156,13 @@ if scenario("evidence"):
     # reviewer-2 C1: a check hashing an external file not in external.txt FAILs the full run
     ep = os.path.join(d, "tools", "evidence", "check", "external.txt"); egood = open(ep).read()
     write(d, "tools/evidence/check/external.txt", "".join(l for l in egood.splitlines(True) if "addendum2" not in l))
-    expect_fail("evidence", d, "C-evidence", ["is not listed in tools/evidence/check/external.txt"])
+    expect_fail("evidence", d, "C-evidence", ["external.txt lists 0 files for D-LAUNCHSTATE shaaddendum2"])
     write(d, "tools/evidence/check/external.txt", egood)
+    # reviewer-2 LOW (C1 follow-up): a check reading an outside path directly FAILs the required set
+    lp = os.path.join(d, "tools", "evidence", "check", "D-VDSO.py"); lgood = open(lp).read()
+    write(d, "tools/evidence/check/D-VDSO.py", lgood + "\n_x = open(os.path.expanduser('~/x')) if False else None\n")
+    expect_fail("evidence", d, "C-evidence", ["required set FAIL", "D-VDSO.py", "reads outside the repo except through _common"])
+    write(d, "tools/evidence/check/D-VDSO.py", lgood)
     # reviewer-2 MED-1 / LOW-A: the svc tracker resets at a pair-load write, a branch target, a call and a
     # writeback, and resolves nothing in a function with a `br`
     sv = importlib.import_module("_common").svc_numbers("""0000000000001000 <f>:

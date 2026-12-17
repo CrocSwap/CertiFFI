@@ -19,20 +19,22 @@ class Check:
     def ok(self, msg):
         print("%s: OK %s" % (self.row, msg))
 
-def external_sha(chk, key, path):
-    """sha256 of an out-of-repo file (reviewer-2 C1). The file must be listed in tools/evidence/check/external.txt
-    (lock-pinned) as `path<TAB>row<TAB>key`; the sha is the result row (row, key), so run.py --cheap re-hashes it on
-    every land. Prints an EXTERNAL line that run.py matches against external.txt (the list cannot drift)."""
+def external_sha(chk, key):
+    """sha256 of an out-of-repo file (reviewer-2 C1). Its path is the one tools/evidence/check/external.txt
+    (lock-pinned) lists for (chk.row, key), as `path<TAB>row<TAB>key`; checks never name outside paths (the
+    run.py lint). The sha is the result row (row, key), so run.py --cheap re-hashes it on every land. Prints an
+    EXTERNAL line that run.py matches against external.txt (the list cannot drift). Returns (path, sha)."""
     ext = [l.split("\t") for l in open(os.path.join(EV, "check", "external.txt"), encoding="utf-8").read().splitlines()
            if l and not l.startswith("#")]
-    if [path, chk.row, key] not in ext: chk.fail("%s is not listed in tools/evidence/check/external.txt as %s %s" % (path, chk.row, key))
+    ps = [e[0] for e in ext if e[1:3] == [chk.row, key]]
+    if len(ps) != 1: chk.fail("tools/evidence/check/external.txt lists %d files for %s %s" % (len(ps), chk.row, key))
     try:
-        h = hashlib.sha256(open(os.path.expanduser(path), "rb").read()).hexdigest()
+        h = hashlib.sha256(open(os.path.expanduser(ps[0]), "rb").read()).hexdigest()
     except OSError as e:
-        chk.fail("%s: %s" % (path, e.strerror))
-    print("EXTERNAL\t%s\t%s\t%s" % (chk.row, key, path))
+        chk.fail("%s: %s" % (ps[0], e.strerror))
+    print("EXTERNAL\t%s\t%s\t%s" % (chk.row, key, ps[0]))
     chk.result(key, h)
-    return h
+    return ps[0], h
 
 
 def facts(chk, program="signer"):
