@@ -1290,7 +1290,7 @@ def c_const(root, mods):
             if not (set(FACTS_DATA_SHA_RE.findall(m.raw)) <= pinned and FACTS_DATA_SHA_RE.search(m.raw)):
                 v.append(f"{m.rel}: generated program-facts data does not name an image pinned in tools/programs.tsv")
             generated.add(m.rel)
-            for val, name in facts_constants(m).items():
+            for val, name in (facts_constants(m).items() if "/Defs/" in m.rel.replace(os.sep, "/") else ()):
                 V.setdefault(val, f"facts data {name}")
         elif IMAGE_DATA_MARKER in m.raw:
             if not any(s[:16] in m.raw for s in pinned):
