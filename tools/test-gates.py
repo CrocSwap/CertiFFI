@@ -412,12 +412,28 @@ if scenario("semantic"):
 if scenario("claim"):
     d = copy("claim")
     with_programs_lib(d)
-    # the stand-ins below redefine OSWitness.Deploy names: drop this copy's real modules that import
-    # OSWitness.Deploy (transitively), so the semantic run doesn't import both (d is this scenario's own copy)
-    for rel in ("CertiFFI/Generic/Card/LessThanBitJoin.lean", "CertiFFI/Generic/Card/LessThanBit/EntryTrust.lean",
-                "CertiFFI/Generic/Card/LessThanBit/TrustV.lean"):
-        if os.path.exists(os.path.join(d, rel)):
-            os.remove(os.path.join(d, rel))
+    # the stand-ins below redefine OSWitness.Deploy names: drop every module of this copy that imports an
+    # OSWitness module, transitively, so the semantic run doesn't import both (a fixed list went stale when
+    # master d861c1e's heap stack started importing OSWitness.Deploy.Interface; d is this scenario's own copy)
+    srcs = {}
+    for dp, _, fs in os.walk(os.path.join(d, "CertiFFI")):
+        for fn in fs:
+            if fn.endswith(".lean"):
+                p = os.path.join(dp, fn)
+                with open(p, encoding="utf-8") as f:
+                    srcs[os.path.relpath(p, d)[:-5].replace(os.sep, ".")] = (p, re.findall(
+                        r"^(?:public )?(?:meta )?import (\S+)", f.read(), re.M))
+    drop = {m for m, (_, im) in srcs.items() if any(i.startswith("OSWitness.") for i in im)}
+    while True:
+        more = {m for m, (_, im) in srcs.items() if m not in drop and any(i in drop for i in im)}
+        if not more:
+            break
+        drop |= more
+    for m in sorted(drop):
+        p = srcs[m][0]
+        if not os.path.realpath(p).startswith(os.path.realpath(d) + os.sep):
+            sys.exit(f"test-gates: refusing to remove {p}: outside the scenario copy {d}")
+        os.remove(p)
     write(d, "CertiFFI/Generic/Card/Defs/Fake.lean", MOD + """structure OSWitness.Deploy.DeploymentConstraints where
   Executes : Nat → Prop
 structure ChipA where
