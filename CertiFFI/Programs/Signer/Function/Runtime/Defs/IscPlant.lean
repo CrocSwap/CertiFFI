@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Interface.Facts
 /-!
 # CertiFFI.Programs.Signer.Function.Runtime.Defs.IscPlant (row V witness planting; DEFS ONLY)
 
@@ -29,14 +30,14 @@ set_option autoImplicit false
 
 namespace CertiFFI.Programs.Signer.Runtime.IscPlant
 
-/-- The witness load base, wrapped: `0x200 − 0x1b8e38 (mod 2^64)`. -/
-def iscLb : Nat := (2 ^ 64 + 0x200 - 0x1b8e38) % 2 ^ 64
+/-- The witness load base, wrapped: `0x200 − Facts.isCanonicalOff (mod 2^64)`. -/
+def iscLb : Nat := (2 ^ 64 + 0x200 - Facts.isCanonicalOff) % 2 ^ 64
 
-/-- isCanonical's entry VA: `iscLb + 0x1b8e38 (mod 2^64)` = `0x200`. -/
-def iscVA : Nat := (iscLb + 0x1b8e38) % 2 ^ 64
+/-- isCanonical's entry VA: `iscLb + Facts.isCanonicalOff (mod 2^64)` = `0x200`. -/
+def iscVA : Nat := (iscLb + Facts.isCanonicalOff) % 2 ^ 64
 
-/-- The seal marker: `iscLb + 0x12e91c (mod 2^64)`. -/
-def sealLR : Nat := (iscLb + 0x12e91c) % 2 ^ 64
+/-- The seal marker: `iscLb + Facts.sealOff (mod 2^64)` (generated `Facts` names, Doug D2177). -/
+def sealLR : Nat := (iscLb + Facts.sealOff) % 2 ^ 64
 
 /-- The return address of the planted call (post-call code; l6 may move it, outside the code). -/
 def iscRet : Nat := 0x10
