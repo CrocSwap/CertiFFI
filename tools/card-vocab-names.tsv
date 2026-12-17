@@ -19062,7 +19062,13 @@ O	OSWitness.Deploy.MemLink.TrustOfLinkFrom
 O	OSWitness.Deploy.MemLink.cycleIdx
 O	OSWitness.Deploy.MemLink.cycleIdx._sparseCasesOn_1
 O	OSWitness.Deploy.MemLink.cycleIdx.match_1
+O	OSWitness.Deploy.MemLink.sailCycle_of_memmodel
+O	OSWitness.Deploy.MemLink.scRun_iff
 O	OSWitness.Deploy.MemLink.sealPos
+O	OSWitness.Deploy.MemLink.sealPos_spec
+O	OSWitness.Deploy.MemLink.sealPos_unique
+O	OSWitness.Deploy.MemLink.trust_of_link
+O	OSWitness.Deploy.MemLink.trust_of_linkFrom
 O	OSWitness.Deploy.MemoryPolicy
 O	OSWitness.Deploy.MemoryPolicy._sizeOf_inst
 O	OSWitness.Deploy.MemoryPolicy.casesOn
@@ -19401,6 +19407,7 @@ O	OSWitness.Machine.RunStep.post
 O	OSWitness.Machine.RunStep.pre
 O	OSWitness.Machine.RunStep.rec
 O	OSWitness.Machine.RunStep.recOn
+O	OSWitness.Machine.SCRun
 O	OSWitness.Machine.SailCycleV42
 O	OSWitness.Machine.StartsAt
 O	OSWitness.Machine.StepKind
