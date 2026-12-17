@@ -467,7 +467,12 @@ theorem ct0_runs_discharged :
 entry label, both states satisfy rev 6's `CardEntryC` (the l6 card invariant at word 0, with
 `x0 = 0`, `x1 = 0x40`, the return address off the line and below `2^55`), their registers
 agree outside user content, and both run 35 user cycles.
-Model facts discharged as in `ct0_runs_discharged`. -/
+Model facts discharged as in `ct0_runs_discharged`.
+
+Witness note (reviewer-2 LOW-1): this is model-level non-vacuity only. Both limb objects sit on
+the CODE page (`x0 = 0`, `x1 = 0x40`: limbs at PA `0x20008` and `0x20048`), a layout that
+D-CT0LAYOUT's deployment classes (heap arena / image R segment, never a code page) exclude. It
+does not exercise the deployment layout. -/
 theorem ct0C_nonvacuous :
     SLow (ltbLab 0x80#64 0#64 0x40#64 secK CT0Entry.r0K 0) (stK true) (stK false) ∧
       CardEntryC I hI (real := real) 0x80#64 0#64 0x40#64 secK (stK true) ∧
