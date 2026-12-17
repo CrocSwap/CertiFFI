@@ -1162,6 +1162,8 @@ if scenario("evidence"):
     lp = os.path.join(d, "tools", "evidence", "check", "D-VDSO.py"); lgood = open(lp).read()
     write(d, "tools/evidence/check/D-VDSO.py", lgood + "\n_x = open(os.path.expanduser('~/x')) if False else None\n")
     expect_fail("evidence", d, "C-evidence", ["required set FAIL", "D-VDSO.py", "reads outside the repo except through _common"])
+    write(d, "tools/evidence/check/D-VDSO.py", lgood + "\n_x = os.path.join(ROOT, '..', 'x')\n")
+    expect_fail("evidence", d, "C-evidence", ["required set FAIL", "D-VDSO.py", "reads outside the repo except through _common"])
     write(d, "tools/evidence/check/D-VDSO.py", lgood)
     # R3a: a recorded strace run without the dumpable call FAILs D-NOPTRACE (external.txt redirected to a copy)
     src = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-NOPTRACE\tstrace1")][0]
