@@ -314,8 +314,8 @@ if scenario("carddefs"):
           "@[expose] public section\n"
           "theorem smuggleDefs (s t : IsaWitness.Std.State) (h : IsaWitness.Std.Cycle.TakenMem s t) : "
           "CardShape := trivial\nend\n")
-    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\n"
-          "smuggleDefs\tCardShape\tS\t-\tplant: defs-module Prop def as a hypothesis\tPROVED\n")
+    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\twitness\tunexercised\n"
+          "smuggleDefs\tCardShape\tS\t-\tplant: defs-module Prop def as a hypothesis\tPROVED\t-\t-\n")
     if build(d):
         expect_fail("carddefs", d, "C-card", [
             "citesDefsThm (CertiFFI.Generic.Card.Defs.DefsUse): cites IsaWitness theorem IsaWitness.Forms.Impl.Forms.LogicalShift.frames",
@@ -344,8 +344,8 @@ if scenario("nocite"):
           "@[expose] public section\n"
           "theorem citesHeld : HeldShape := card_v1\n"
           "theorem usesHeldDef : heldVal = 3 := rfl\nend\n")
-    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\n"
-          "card_v1\tHeldShape\tS\t-\tplant: claim declared in a no-cite module\tPROVED\n")
+    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\twitness\tunexercised\n"
+          "card_v1\tHeldShape\tS\t-\tplant: claim declared in a no-cite module\tPROVED\t-\t-\n")
     if build(d):
         expect_fail("nocite", d, "C-card", [
             "citesHeld: cites theorem card_v1 of no-cite (defs) module CertiFFI.Generic.Card.Proofs.Held"])
@@ -460,10 +460,13 @@ theorem card_v1Q (n : Nat) : ∃ m, m = n + 1 := ⟨n + 1, rfl⟩
 theorem card_v1Plant (n : Nat) : n = n := rfl
 opaque hidden : Nat
 def usesHidden : Nat := hidden
+-- D2099 stand-in for the exemptable window guard (the real module imports OSWitness, dropped above)
+def CertiFFI.Generic.Card.LessThanBit.InWindow (y : Nat) : Prop := y < 0
 end
 """)
     H = "(path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop)"
     V = "(v1Deploy path chip agree rfl E)"
+    X = "(∃ (path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (E : Nat → Prop)"   # D2084 witnesses
     write(d, "CertiFFI/Programs/S/Program/Proofs/Claims.lean",
           "module\npublic import CertiFFI.Generic.Card.Defs.Fake\npublic section\nopen OSWitness.Deploy\n"
           f"theorem good {H} (h1 : ExecSingleThread {V}) (h2 : Trust {V}) (x : Nat) (hx : {V}.Executes x) : Shape {V} := trivial\n"
@@ -504,27 +507,101 @@ end
           "theorem stmtExists (k : Nat) : ∃ m, m = k + 1 := ⟨k + 1, rfl⟩\n"
           "theorem otherExists (k : Nat) : ∃ m, m ≤ k := ⟨k, Nat.le_refl k⟩\n"
           "theorem otherEq (k : Nat) : k * 1 = k := Nat.mul_one k\n"
-          "theorem otherLe (k : Nat) : k ≤ k := Nat.le_refl k\nend\n")
+          "theorem otherLe (k : Nat) : k ≤ k := Nat.le_refl k\n"
+          # Doug D2084: witnesses (agree, a proof binder later binders mention, is existential)
+          f"theorem wGood : {X} (x : Nat), ExecSingleThread (v1Deploy path chip agree rfl E) ∧ Trust (v1Deploy path chip agree rfl E) ∧ (v1Deploy path chip agree rfl E).Executes x) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, 0, trivial, trivial, trivial⟩\n"
+          f"theorem wModel : {X}, ModelOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, trivial⟩\n"
+          f"theorem wRt : {X}, RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, trivial⟩\n"
+          f"theorem wRtExtra : {X}, RtOk ∧ RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, trivial, trivial⟩\n"
+          "axiom witAxiom : False\n"
+          f"theorem wRtSorry : {X}, RtOk) := witAxiom.elim\n"
+          f"theorem wRtUnfold : {X}, True) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, trivial⟩\n"
+          f"theorem witWrong {H} (m : RtOk) : Shape {V} := trivial\n"
+          f"theorem witExtra {H} (m : RtOk) : Shape {V} := trivial\n"
+          f"theorem witAx {H} (m : RtOk) : Shape {V} := trivial\n"
+          f"theorem witDefW {H} (m : RtOk) : Shape {V} := trivial\n"
+          f"theorem witUnfold {H} (m : RtOk) : Shape {V} := trivial\n"
+          # D2084 spec v2 plants: a guarded hypothesis must be exercised (E := False no longer passes)
+          f"theorem witVac {H} (h : ∀ x, E x → RtOk) : Shape {V} := trivial\n"
+          f"theorem witExer {H} (h : ∀ x, E x → RtOk) : Shape {V} := trivial\n"
+          f"theorem witRoot {H} (h : ∀ x, E x → RtOk) : Shape {V} := trivial\n"
+          f"theorem witStale {H} (h : ∀ x, E x → RtOk) : Shape {V} := trivial\n"
+          f"theorem witNeg {H} (h : ∀ x, E x → ¬ x = 1) : Shape {V} := trivial\n"
+          f"theorem witFalse {H} (h : ∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow y → RtOk) : Shape {V} := trivial\n"
+          f"theorem witFalseNo {H} (h : ∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow y → RtOk) : Shape {V} := trivial\n"
+          f"theorem witOr {H} (h : ∀ x, E x → (RtOk ∨ ∀ y : Nat, y = y → RtOk)) : Shape {V} := trivial\n"
+          f"theorem wVac : {X}, ∀ x, E x → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => False, fun _ h => h.elim⟩\n"
+          f"theorem wExer : {X}, (∀ x, E x → RtOk) ∧ ∃ x, ∃ (_ : E x), RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ => trivial, 0, trivial, trivial⟩\n"
+          f"theorem wNeg : {X}, ∀ x, E x → ¬ x = 1) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => False, fun _ h => h.elim⟩\n"
+          f"theorem wFalseEx : {X}, (∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow y → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow y → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem witExemptBad {H} (h : ∀ x, E x → ∀ y : Nat, y < 0 → RtOk) : Shape {V} := trivial\n"
+          f"theorem witRuled {H} (h : ∀ x, E x → ∀ y : Nat, y = y → RtOk) : Shape {V} := trivial\n"
+          f"theorem witRuledRoot {H} (h : ∀ x, E x → RtOk) : Shape {V} := trivial\n"
+          # review-ct 02:31Z: HIGH-1 duplicate ids, HIGH-2 a mentioned Prop binder, HIGH-3 live table, MED-1 C1 listed
+          f"theorem witDup {H} : (∀ x, E x → ∀ y : Nat, CertiFFI.Generic.Card.LessThanBit.InWindow y → RtOk) → (∀ x, E x → ∀ y : Nat, y < 0 → RtOk) → Shape {V} := fun _ _ => trivial\n"
+          f"theorem witDep {H} (h : ∀ x, E x → RtOk) (_ : h = h) : Shape {V} := trivial\n"
+          f"theorem wDep : {X}, ∃ (h : ∀ x, E x → RtOk), h = h) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => False, fun _ hx => hx.elim, rfl⟩\n"
+          f"theorem witNegNeg {H} (h : ∀ x, E x → ¬¬ RtOk) : Shape {V} := trivial\n"
+          f"theorem wNegNeg : {X}, ∀ x, E x → ¬¬ RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => False, fun _ h => h.elim⟩\n"
+          f"theorem witRuledNotUnex {H} (h : ∀ x, E x → RtOk) : Shape {V} := trivial\n"
+          # review-ct 03:37Z: an unsatisfiable nested clause is neither exemptable nor skippable
+          f"theorem witUnsatSub {H} (h : ∀ x, E x → (RtOk ∧ ∀ y : Nat, y < 0 → RtOk)) : Shape {V} := trivial\n"
+          f"theorem witUnsatSubW {H} (h : ∀ x, E x → (RtOk ∧ ∀ y : Nat, y < 0 → RtOk)) : Shape {V} := trivial\n"
+          f"theorem wUnsatW : {X}, (∀ x, E x → (RtOk ∧ ∀ y : Nat, y < 0 → RtOk)) ∧ ∃ x, ∃ (_ : E x), RtOk ∧ ∀ y : Nat, y < 0 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ => ⟨trivial, fun _ h => absurd h (Nat.not_lt_zero _)⟩, 0, trivial, trivial, fun _ h => absurd h (Nat.not_lt_zero _)⟩\n"
+          f"theorem wRuled : {X}, (∀ x, E x → ∀ y : Nat, y = y → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = y → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
+          f"theorem wOr : {X}, (∀ x, E x → (RtOk ∨ ∀ y : Nat, y = y → RtOk)) ∧ ∃ x, ∃ (_ : E x), (RtOk ∨ ∀ y : Nat, y = y → RtOk)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ => Or.inl trivial, 0, trivial, Or.inl trivial⟩\nend\n")
     names = ["extraHyp", "noRow", "wrongShape", "smuggle", "inst", "opaq", "modelBad"]
-    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\n"
-          + "good\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tPROVED\n"
-          + "modelOk\tShape\tS\tchip,agree,M-TEST\ttest\tPROVED\n"
-          + "".join(f"{n}\tShape\tS\tchip,agree\ttest\tPROVED\n" for n in names)
-          + "propArg\tPShape\tS\tchip,agree\ttest\tPROVED\n"
-          + "premMissing\tShape\tS\tchip,agree,ExecSingleThread\ttest\tPROVED\n"
-          + "premExtra\tShape\tS\tchip,agree,M-TEST\ttest\tPROVED\n"
-          + "rtOk\tShape\tS\tchip,agree,R-RT\ttest\tPROVED\n"
+    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\twitness\tunexercised\n"
+          + "good\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tPROVED\twGood\t-\n"
+          + "modelOk\tShape\tS\tchip,agree,M-TEST\ttest\tPROVED\twModel\t-\n"
+          + "".join(f"{n}\tShape\tS\tchip,agree\ttest\tPROVED\t-\t-\n" for n in names)
+          + "propArg\tPShape\tS\tchip,agree\ttest\tPROVED\t-\t-\n"
+          + "premMissing\tShape\tS\tchip,agree,ExecSingleThread\ttest\tPROVED\t-\t-\n"
+          + "premExtra\tShape\tS\tchip,agree,M-TEST\ttest\tPROVED\t-\t-\n"
+          + "rtOk\tShape\tS\tchip,agree,R-RT\ttest\tPROVED\twRt\t-\n"
           # Doug D2049 OPEN claim stubs
-          + "stubOk\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tOPEN\n"
-          + "stubBad\tShape\tS\tchip,agree\ttest\tOPEN\n"
-          + "stubThm\tShape\tS\tchip,agree\ttest\tOPEN\n"
-          + "stubOkProof\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tPROVED\n"
-          + "stubFlipOk\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tPROVED:stubDone\n"
-          + "stubFlipBad\tShape\tS\tchip,agree\ttest\tPROVED:stubDone\n"
-          + "stubDrift\tShape\tS\tchip,agree\ttest\tPROVED\n"
-          + "stubType\tShape\tS\tchip,agree\ttest\tOPEN\n"
-          + "stubNoRow\tShape\tS\tchip,agree,M-NONE\ttest\tOPEN\n"
-          + "stubProved\tShape\tS\tchip,agree\ttest\tOPEN\n")
+          + "stubOk\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tOPEN\twGood\t-\n"
+          + "stubBad\tShape\tS\tchip,agree\ttest\tOPEN\t-\t-\n"
+          + "stubThm\tShape\tS\tchip,agree\ttest\tOPEN\t-\t-\n"
+          + "stubOkProof\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tPROVED\twGood\t-\n"
+          + "stubFlipOk\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tPROVED:stubDone\twGood\t-\n"
+          + "stubFlipBad\tShape\tS\tchip,agree\ttest\tPROVED:stubDone\t-\t-\n"
+          + "stubDrift\tShape\tS\tchip,agree\ttest\tPROVED\t-\t-\n"
+          + "stubType\tShape\tS\tchip,agree\ttest\tOPEN\t-\t-\n"
+          + "stubNoRow\tShape\tS\tchip,agree,M-NONE\ttest\tOPEN\t-\t-\n"
+          + "stubProved\tShape\tS\tchip,agree\ttest\tOPEN\t-\t-\n"
+          # Doug D2084 witness column
+          + "witWrong\tShape\tS\tchip,agree,R-RT\ttest\tPROVED\twGood\t-\n"
+          + "witExtra\tShape\tS\tchip,agree,R-RT\ttest\tPROVED\twRtExtra\t-\n"
+          + "witAx\tShape\tS\tchip,agree,R-RT\ttest\tPROVED\twRtSorry\t-\n"
+          + "witDefW\tShape\tS\tchip,agree,R-RT\ttest\tPROVED\tInv0\t-\n"
+          + "witUnfold\tShape\tS\tchip,agree,R-RT\ttest\tPROVED\twRtUnfold\t-\n"
+          # D2084 spec v2: guarded clauses exercised (reviewer-2 C1-C3)
+          + "witVac\tShape\tS\tchip,agree\ttest\tPROVED\twVac\t-\n"
+          + "witExer\tShape\tS\tchip,agree\ttest\tPROVED\twExer\t-\n"
+          + "witRoot\tShape\tS\tchip,agree\ttest\tPROVED\twVac\th\n"
+          + "witStale\tShape\tS\tchip,agree\ttest\tPROVED\twExer\tnope\n"
+          + "witNeg\tShape\tS\tchip,agree\ttest\tPROVED\twNeg\t-\n"
+          + "witFalse\tShape\tS\tchip,agree\ttest\tPROVED\twFalseEx\th→\n"
+          + "witFalseNo\tShape\tS\tchip,agree\ttest\tPROVED\twFalseEx\t-\n"
+          + "witOr\tShape\tS\tchip,agree\ttest\tPROVED\twOr\t-\n"
+          + "witExemptBad\tShape\tS\tchip,agree\ttest\tPROVED\twExer\th→\n"
+          + "witRuled\tShape\tS\tchip,agree\ttest\tPROVED\twRuled\th→\n"
+          + "witRuledRoot\tShape\tS\tchip,agree\ttest\tPROVED\twExer\th\n"
+          + "witDup\tShape\tS\tchip,agree\ttest\tPROVED\twExer\t-\n"
+          + "witDep\tShape\tS\tchip,agree\ttest\tPROVED\twDep\t-\n"
+          + "witNegNeg\tShape\tS\tchip,agree\ttest\tPROVED\twNegNeg\t-\n"
+          + "witRuledNotUnex\tShape\tS\tchip,agree\ttest\tPROVED\twExer\t-\n"
+          + "witUnsatSub\tShape\tS\tchip,agree\ttest\tPROVED\twExer\th→.2\n"
+          + "witUnsatSubW\tShape\tS\tchip,agree\ttest\tPROVED\twUnsatW\t-\n")
+    # reviewer-2 (b'): a Doug-listed exemption by clause id (an Eq guard, not InWindow), in this copy only
+    gp = os.path.join(d, "tools", "gates.py")
+    with open(gp, encoding="utf-8") as f:
+        gsrc = f.read()
+    assert gsrc.count("# end WITNESS_EXEMPT_IDS") == 1
+    with open(gp, "w", encoding="utf-8") as f:
+        f.write(gsrc.replace("# end WITNESS_EXEMPT_IDS",
+                             'WITNESS_EXEMPT_IDS.update({"witRuled": (("h→", "D-TEST", "witness B"),), "witRuledRoot": (("h", "D-TEST", "witness B"),), "witGhost": (("h→", "D-TEST", "witness B"),), "witRuledNotUnex": (("h→", "D-TEST", "witness B"),)})\n# end WITNESS_EXEMPT_IDS'))
     write(d, "tools/card-statements.tsv", "theorem\tnote\ncard_v1Z\ttest\ncard_v1Q\ttest\nghostStmt\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
@@ -559,12 +636,42 @@ end
                                             "stubNoRow: OPEN row names premise M-NONE",
                                             "stubProved: OPEN, but stubUnreg proves it",
                                             "stubUnreg: concludes statement stubProved but is not registered",
-                                            "citesStub: cites the OPEN claim stub stubOk"])
+                                            "citesStub: cites the OPEN claim stub stubOk",
+                                            "extraHyp: no non-vacuity witness",
+                                            "witWrong: witness wGood does not state the generated type",
+                                            "witExtra: witness wRtExtra does not state the generated type",
+                                            "witAx: witness wRtSorry uses axiom witAxiom",
+                                            "witDefW: witness Inv0 is not a theorem",
+                                            "witVac: witness wVac does not state the generated type",
+                                            "witRoot: root clause h may not be exempted",
+                                            "witStale: unexercised id nope is not a guarded clause",
+                                            "witExemptBad: unexercised clause h→ has no exemptable guard",
+                                            "INFO WARN by-ruling witness exemption (debt): witRuled: h→ (D-TEST; until witness B)",
+                                            "witRuledRoot: root clause h may not be exempted (W1)",
+                                            "witDup: duplicate clause id",
+                                            "witDep: witness wDep does not state the generated type",
+                                            "WITNESS_EXEMPT_IDS names witGhost, which is not a claims.tsv row",
+                                            "witRuledNotUnex: WITNESS_EXEMPT_IDS id h→ is not in its unexercised column",
+                                            "witUnsatSub: unexercised clause h→.2 has no exemptable guard",
+                                            "witUnsatSubW: witness wUnsatW does not state the generated type",
+                                            "INFO witRuled: witness wRuled: 1 guarded clauses exercised; unexercised: [h→] (with descendants: [h→]); by ruling: [h→ (D-TEST, until witness B)]",
+                                            "witFalseNo: witness wFalseEx does not state the generated type",
+                                            "INFO witFalse: witness wFalseEx: 1 guarded clauses exercised; unexercised: [h→] (with descendants: [h→]); by ruling: []",
+                                            "INFO witOr: witness wOr: 1 guarded clauses exercised; unexercised: [] (with descendants: []); by ruling: []; not walked (∨/↔, C1 constraint, def not unfolded, depth; nothing below): [h→]"])
         rc, out = gates(d, "C-claim")
         if "INFO OPEN claim stubOk" not in out:
             FAILS.append(f"claim/C-claim: the OPEN row stubOk is not listed (INFO):\n{out}")
         if "  stubOk:" in out or "  stubOkProof:" in out or "  stubFlipOk:" in out:
             FAILS.append(f"claim/C-claim: the good OPEN stub or its registered proof was refused:\n{out}")
+        if not any(l.strip().startswith("INFO witNegNeg:") and "h (C1 constraint)" in l for l in out.splitlines()):
+            FAILS.append(f"claim/C-claim: the C1 constraint of witNegNeg is not listed in its label (review-ct MED-1):\n{out}")
+        for ok_name in ("witExer", "witNeg", "witFalse", "witOr", "witRuled", "witNegNeg"):   # D2084 v2: exercised / C1 / exempted / C2
+            # its witness lines only: the plants carry an unlisted hypothesis h on purpose (premise check)
+            if any(l.startswith(f"  {ok_name}:") and "INFO" not in l and "is not a named premise" not in l
+                   for l in out.splitlines()):
+                FAILS.append(f"claim/C-claim: the D2084 v2 witness of {ok_name} was refused:\n{out}")
+        if "  witUnfold:" in out:   # D2084: definitional equality, not syntax (RtOk := True)
+            FAILS.append(f"claim/C-claim: a witness equal to the generated type up to unfolding was refused:\n{out}")
         if "BAD good" in out or "  good:" in out or "  modelOk:" in out or "  rtOk:" in out:
             FAILS.append(f"claim/C-claim: the good claim (or the runtime-premise claim rtOk) was refused:\n{out}")
         for ln in out.splitlines():   # burn-3 MED-2: show which cover checks ran out of budget
@@ -575,6 +682,17 @@ end
                 FAILS.append(f"claim/C-claim reverse cover (Doug 16:52Z narrowing) flagged {ok_name}:\n{out}")
         if "premise M-TEST:" in out or "premise R-RT:" in out:
             FAILS.append(f"claim/C-claim: a premise without an exact proof was reported proved:\n{out}")
+
+# review-ct 02:47Z: CertiFFI/Generic/Card/WitnessType.lean is the gate generator, regenerated (no drift)
+_wt = os.path.join(ROOT, "CertiFFI", "Generic", "Card", "WitnessType.lean")
+if os.path.exists(_wt):
+    with tempfile.TemporaryDirectory() as _td:
+        _out = os.path.join(_td, "WitnessType.lean")
+        _r = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "mkwitnesstype.py"),
+                             os.path.join(ROOT, "tools", "semantic.lean.in"), _out], capture_output=True, text=True)
+        with open(_wt, encoding="utf-8") as f:
+            if _r.returncode != 0 or not os.path.exists(_out) or open(_out, encoding="utf-8").read() != f.read():
+                FAILS.append("witnesstype: CertiFFI/Generic/Card/WitnessType.lean differs from tools/mkwitnesstype.py output (regenerate it)")
 
 # 4. C-time, G-lock, C-srcpin, C-flow (no build)
 # the land hook lets a no-move transaction through (git pack-refs/gc) and still refuses a move

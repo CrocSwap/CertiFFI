@@ -1,0 +1,190 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public meta import Lean.Elab.Term
+/-!
+# CertiFFI.Generic.Card.WitnessType
+
+`phasec_witness_type% claim [unexercised ids] [by-ruling ids]` (Doug D2084/D2099/D2106; sve-c): the
+spec-v2 non-vacuity witness type of the claim theorem `claim`, exactly as the phasec C-claim gate
+generates it. The generator below is copied verbatim from tools/semantic.lean.in (`phasecModOf`,
+`phasecMkExists` .. `phasecWitnessType`), so a witness stated with it is the gate's type. The
+exemptable guards are gates.py's WITNESS_EXEMPT_GUARDS (D2099). The unexercised ids are the claims.tsv column; the
+by-ruling ids are the claim's gates.py WITNESS_EXEMPT_IDS entries. Any generator error (root or stale
+id, missing guard) is an elaboration error. Authoring aid only: it adds no premises.
+-/
+
+public section
+set_option autoImplicit false
+open Lean Meta Elab Term
+
+namespace CertiFFI.Generic.Card.WitnessType
+
+meta def phasecModOf (env : Environment) (n : Name) : Name :=
+  match env.getModuleIdxFor? n with
+  | some i => env.header.moduleNames[i.toNat]!
+  | none => `_local
+
+meta def phasecMkExists (xs : Array Expr) (b : Expr) : MetaM Expr := do
+  let mut e := b
+  for x in xs.reverse do
+    e ← mkAppM ``Exists #[← mkLambdaFVars #[x] e]
+  return e
+
+meta def phasecUnfoldable (env : Environment) (c : Name) : Bool :=
+  let r := (phasecModOf env c).getRoot
+  r == `CertiFFI || r == `OSWitness
+
+/-- Unfold the head while it is a definition of a CertiFFI or OSWitness module. -/
+meta partial def phasecClauseHead (e : Expr) (fuel : Nat) : MetaM Expr := do
+  if fuel == 0 then return e
+  let e ← whnfCore e
+  let some c := e.getAppFn.constName? | return e
+  if !phasecUnfoldable (← getEnv) c then return e
+  match ← unfoldDefinition? e with
+  | some e' => phasecClauseHead e' (fuel - 1)
+  | none => return e
+
+meta structure PhasecClause where
+  id : String
+  ex : Expr
+  root : Bool
+  guards : Array Name := #[]
+
+/-- The guarded clauses below `e` (path `id`), each with its exercised form at this level. -/
+meta partial def phasecClauses (id : String) (e : Expr) (root : Bool) (fuel : Nat)
+    (opq : IO.Ref (Array String)) : MetaM (Array PhasecClause) := do
+  if fuel == 0 then
+    opq.modify (·.push s!"{id} (depth)"); return #[]
+  let e ← phasecClauseHead e 32
+  if e.isForall then
+    -- a block: the binders up to the first data binder that follows a guard (so
+    -- `∀ x, E x → ∀ y, G y → B` is two clauses, the inner one exemptable)
+    let k ← forallTelescope e fun xs _ => do
+      let mut seenGuard := false
+      let mut k := 0
+      for x in xs do
+        let p ← isProp (← inferType x)
+        if !p && seenGuard then break
+        if p then seenGuard := true
+        k := k + 1
+      return k
+    return ← forallBoundedTelescope e (some k) fun xs body => do
+      let bh ← phasecClauseHead body 32
+      if bh.isConstOf ``False || bh.isAppOfArity ``Not 1 || bh.isAppOfArity ``Ne 3 then
+        opq.modify (·.push s!"{id} (C1 constraint)")
+        return #[]
+      let mut guarded := false
+      let mut gheads : Array Name := #[]
+      for x in xs do
+        let tx ← inferType x
+        if ← isProp tx then
+          guarded := true
+          if let some g := tx.getAppFn.constName? then gheads := gheads.push g
+      let inner ← phasecClauses (id ++ "→") body (root && !guarded) (fuel - 1) opq
+      let mut res : Array PhasecClause := #[]
+      if guarded then res := res.push ⟨id, ← phasecMkExists xs body, root, gheads⟩
+      for c in inner do
+        res := res.push { c with ex := ← phasecMkExists xs c.ex }
+      return res
+  let fn := e.getAppFn.constName?.getD .anonymous
+  let args := e.getAppArgs
+  if fn == ``And && args.size == 2 then
+    let l ← phasecClauses (id ++ ".1") args[0]! root (fuel - 1) opq
+    let r ← phasecClauses (id ++ ".2") args[1]! root (fuel - 1) opq
+    return (l.map fun c => { c with ex := mkAnd c.ex args[1]! }) ++
+      (r.map fun c => { c with ex := mkAnd args[0]! c.ex })
+  if fn == ``Exists && args.size == 2 then
+    if let .lam n t bd bi := args[1]! then
+      return ← withLocalDecl n bi t fun v => do
+        let inner ← phasecClauses (id ++ s!"∃{n}") (bd.instantiate1 v) root (fuel - 1) opq
+        inner.mapM fun c => do return { c with ex := ← phasecMkExists #[v] c.ex }
+    return #[]
+  if fn == ``Or || fn == ``Iff then
+    opq.modify (·.push id)
+  else if fn != .anonymous && !phasecUnfoldable (← getEnv) fn then
+    if let some u ← unfoldDefinition? e then
+      let u ← whnfCore u
+      if u.isForall || u.isAppOfArity ``And 2 || u.isAppOfArity ``Exists 2 then
+        opq.modify (·.push s!"{id} (not unfolded: {fn})")
+  return #[]
+
+/-- The generated witness type of a claim statement (D2084 v2), the exercised clause ids, the opaque
+positions, and the problems with the exemption list. -/
+meta def phasecWitnessType (target : Expr) (exempt : List String) (exemptGuards : List Name)
+    (exemptIds : List String := []) :
+    MetaM (Expr × Array String × Array String × Array String × Array String) :=
+  forallTelescope target fun xs concl => do
+    let mut hyps : Array Expr := #[]
+    let mut vars : Array Expr := #[]
+    for i in [0:xs.size] do
+      let x := xs[i]!
+      let mut later := concl.containsFVar x.fvarId!
+      for y in xs[i+1:] do
+        if (← inferType y).containsFVar x.fvarId! then later := true
+      if (← isProp (← inferType x)) && !later then hyps := hyps.push x else vars := vars.push x
+    let opq ← IO.mkRef #[]
+    let mut cls : Array PhasecClause := #[]
+    for h in xs do   -- every Prop binder, also one kept in the ∃ part (review-ct HIGH-2)
+      if ← isProp (← inferType h) then
+        cls := cls ++ (← phasecClauses (toString (← h.fvarId!.getDecl).userName.eraseMacroScopes) (← inferType h) true 64 opq)
+    cls := cls ++ (← phasecClauses "concl" concl true 64 opq)
+    let mut errs : Array String := #[]
+    let mut seen : Std.HashSet String := {}
+    for c in cls do   -- review-ct HIGH-1: an id names one clause
+      if seen.contains c.id then errs := errs.push s!"duplicate clause id {c.id} (name the hypotheses apart)"
+      seen := seen.insert c.id
+    for x in exempt do
+      let cs := cls.filter (·.id == x)
+      if cs.isEmpty then errs := errs.push s!"unexercised id {x} is not a guarded clause of the claim (stale?)"
+      for c in cs do
+        if c.root then errs := errs.push s!"root clause {x} may not be exempted (W1)"
+        else if !c.guards.any (exemptGuards.contains ·) && !exemptIds.contains x then
+          errs := errs.push s!"unexercised clause {x} has no exemptable guard (Doug D2099: only clauses guarded by {exemptGuards}; its guards: {c.guards.toList})"
+    -- a descendant continues the path with a whole component (. → ∃), never inside a binder name
+    let below (c x : String) : Bool :=
+      c.startsWith x && c.length > x.length && ['.', '→', '∃'].contains (String.Pos.Raw.get c ⟨x.utf8ByteSize⟩)
+    let covered (c : PhasecClause) : Bool := exempt.any fun x => c.id == x || below c.id x
+    let kept := cls.filter (!covered ·)
+    let dropped := (cls.filter covered).map (·.id)
+    let hts ← hyps.mapM inferType
+    let hconj : Expr := if hts.isEmpty then mkConst ``True else hts.pop.foldr mkAnd hts.back!
+    let exs := kept.map (·.ex)
+    let body : Expr :=
+      if exs.isEmpty then hconj else mkAnd hconj (exs.pop.foldr mkAnd exs.back!)
+    return (← phasecMkExists vars body, kept.map (·.id), ← opq.get, errs, dropped)
+
+/-- The statement a witness is generated for: an OPEN stub's value; a theorem's type, through a Prop
+definition it is stated as (`theorem t : Stub`); else none. Shared with phasec_witness_type%. -/
+meta def phasecWitnessTarget (env : Environment) (ci : ConstantInfo) (status : String) : Option Expr :=
+  match ci with
+  | .defnInfo di => if status == "OPEN" && di.type.isProp then some di.value else none
+  | .thmInfo ti =>
+    match ti.type with
+    | .const c us =>
+      match env.find? c with
+      | some (.defnInfo di) =>
+        some (if di.type.isProp then di.value.instantiateLevelParams di.levelParams us else ti.type)
+      | _ => some ti.type
+    | _ => some ti.type
+  | _ => none
+
+
+syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]" "[" str,* "]" : term
+
+@[term_elab phasecWitnessTypeStx] meta def phasecWitnessTypeElab : TermElab := fun stx _ => do
+  let n ← realizeGlobalConstNoOverloadWithInfo stx[1]
+  let ci ← getConstInfo n
+  let strs (i : Nat) : List String := (stx[i].getSepArgs.map fun s => s.isStrLit?.getD "").toList
+  -- the gate's target (a stub-stated theorem is generated through the stub; a Prop def as an OPEN stub).
+  -- Under the module system an imported theorem whose proof is not exposed arrives as an axiom-shaped
+  -- constant; it is the same statement, so it is read as the theorem (the gate's own run sees thmInfo).
+  let ci := match ci with
+    | .axiomInfo ai => ConstantInfo.thmInfo { ai.toConstantVal with value := mkConst ``True, all := [ai.name] }
+    | c => c
+  let some target := phasecWitnessTarget (← getEnv) ci "OPEN" |
+    throwError "phasec_witness_type% {n}: not a theorem or OPEN stub"
+  let (ty, _, _, errs, _) ← phasecWitnessType target (strs 3) [`CertiFFI.Generic.Card.LessThanBit.InWindow] (strs 6)
+  unless errs.isEmpty do throwError "phasec_witness_type% {n}: {errs.toList}"
+  return ty
+
+end CertiFFI.Generic.Card.WitnessType

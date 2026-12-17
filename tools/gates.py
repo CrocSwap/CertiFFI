@@ -359,6 +359,11 @@ def semantic(root, mods):
     status = claim_status(root)
     body += "".join(f"\n#phasec_claim {thm} {shape} [{q(premises)}] [{q(heads)}] [{q(pl)}] \"{status[thm]}\"\n"
                     for thm, shape, pl in claims)
+    witness = claim_witness(root)   # Doug D2084: each named witness against its generated type
+    unex = claim_unexercised(root)
+    body += "".join(f"\n#phasec_witness {thm} {witness[thm]} \"{status[thm]}\" [{q(unex[thm])}] [{q(WITNESS_EXEMPT_GUARDS)}]"
+                    f" [{q([i + '|' + r + '|' + u for i, r, u in WITNESS_EXEMPT_IDS.get(thm, ())])}]\n"
+                    for thm, _, _ in claims if witness[thm] != "-")
     try:   # statement theorems (burn-3 MED-1): listed, never inferred from a name
         stmts = [r[0] for r in read_tsv(os.path.join(root, "tools", "card-statements.tsv"), 2)]
         if any(not re.fullmatch(r"[A-Za-z_][\w.']*", s) for s in stmts):
@@ -417,6 +422,8 @@ def semantic(root, mods):
         for thm, _, _ in claims:
             if not any(f"SEM CLAIM DONE {thm} " in l for l in out):
                 err = f"C-claim check of {thm} did not complete"
+            elif witness[thm] != "-" and not any(f"SEM WITNESS DONE {thm} " in l for l in out):
+                err = f"C-claim witness check of {thm} did not complete"
     _SEM[key] = ([l.split("SEM ", 1)[1] for l in out if "SEM " in l and "DONE" not in l], err)
     return _SEM[key]
 
@@ -534,6 +541,32 @@ NAME_RE = re.compile(r"^[A-Za-z_][\w'.]*$")
 
 CLAIM_STATUS = ("PROVED", "OPEN", "PROVED:<stub>")   # Doug D2049 (claim stub lands first), D2052
 CLAIM_STATUS_RE = r"PROVED|OPEN|PROVED:[A-Za-z_][\w.']*"
+# Doug D2084 (enforcing): every claim row names its non-vacuity witness. The step requirement (the
+# witness runs at least one card-window step) is designed as a later switch and is OFF: when it is
+# turned on, #phasec_witness also requires the witness to be stated through a step-executing
+# witness predicate (to be fixed with the realistic witness); until then the check is the
+# joint-satisfiability type below.
+WITNESS_STEP = False
+# Doug D2099: a witness may leave unexercised only clauses guarded by one of these (a 0-step witness
+# does not reach the card window's steps); every other guarded clause is exercised.
+WITNESS_EXEMPT_GUARDS = ("CertiFFI.Generic.Card.LessThanBit.InWindow",)
+# Doug-listed exemptions BY CLAUSE ID for one claim (reviewer-2 (b'): never by clause shape), each with
+# its ruling and expiry: {claim theorem: ((clause id, ruling, until), ...)}. An id here may be
+# exempted for that claim even without an exemptable guard; the INFO label names the ruling, and
+# C-claim prints a WARN line (debt, reviewer-2) for every entry while it exists. Empty until Doug rules.
+WITNESS_EXEMPT_IDS = {   # Doug D2106: the two A2 witnesses only; remove the entries when B lands
+    "CertiFFI.Programs.Signer.Runtime.card_v1C'_signer": (
+        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
+         'the executed witness (B / contract GB10 witness) lands'),
+        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
+         'the executed witness (B / contract GB10 witness) lands'),),
+    "CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed": (
+        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
+         'the executed witness (B / contract GB10 witness) lands'),
+        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
+         'the executed witness (B / contract GB10 witness) lands'),),
+}
+# end WITNESS_EXEMPT_IDS (test-gates plants anchor here)
 PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise", "runtime-premise",
                  "firmware-premise")
 
@@ -543,7 +576,11 @@ def read_claims(root):
     (comma list: exactly the premises its hypotheses use: Trust, ExecSingleThread, Executes and
     premises.tsv ids; `-` for none), note, status (Doug D2049 claim-first): PROVED (the theorem
     column names a theorem) or OPEN (it names the claim stub: a Prop definition whose value is the
-    concrete statement; C-claim checks that statement as it checks a theorem's type).
+    concrete statement; C-claim checks that statement as it checks a theorem's type), witness
+    (Doug D2084): the theorem witnessing that the claim's hypotheses are jointly satisfiable with
+    every guarded clause exercised, `-` for none (a C-claim failure); unexercised (D2084 spec v2):
+    comma list of the guarded-clause ids the witness does not exercise, `-` for none. The expected
+    type is generated from the claim (#phasec_witness).
     tools/premises.tsv: id, kind, constant, statement, owner, evidence, verdict.
       kind v1deploy-param: id is a v1Deploy PROPOSITION parameter name, constant OSWitness.Deploy.v1Deploy;
       kind model-premise:  a premise about the model (Doug), constant its Lean statement or `-`;
@@ -556,9 +593,13 @@ def read_claims(root):
     must state exactly the premise, not a larger predicate containing it.
     Both hash-locked by G-lock. Returns (claims as (theorem, statement, premise ids), v1Deploy
     parameter names, ["Constant=id", ...] for model/deployment premises)."""
-    claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), 6)
+    claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)
     prem = read_tsv(os.path.join(root, "tools", "premises.tsv"), 7)
-    for thm, shape, _, pl, _, st in claims:
+    for thm, shape, _, pl, _, st, wit, unex in claims:
+        if wit != "-" and not NAME_RE.match(wit):
+            raise ValueError(f"claims.tsv: {thm}: bad witness {wit!r}")
+        if unex != "-" and any(not x or '"' in x or "\\" in x for x in unex.split(",")):
+            raise ValueError(f"claims.tsv: {thm}: bad unexercised column {unex!r}")
         if not re.fullmatch(CLAIM_STATUS_RE, st):
             raise ValueError(f"claims.tsv: {thm}: status {st!r} not in {CLAIM_STATUS}")
         if any(not re.fullmatch(r"[A-Za-z0-9_.-]+", x) for x in pl.split(",")):
@@ -582,7 +623,18 @@ def read_claims(root):
 
 def claim_status(root):
     """{theorem: status} from tools/claims.tsv (read_claims validates it)."""
-    return {c[0]: c[5] for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), 6)}
+    return {c[0]: c[5] for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)}
+
+
+def claim_witness(root):
+    """{theorem: witness} from tools/claims.tsv (`-`: none)."""
+    return {c[0]: c[6] for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)}
+
+
+def claim_unexercised(root):
+    """{theorem: [guarded-clause ids]} from tools/claims.tsv (D2084 spec v2; `-`: none)."""
+    return {c[0]: [x for x in c[7].split(",") if x != "-"]
+            for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)}
 
 
 def c_claim(root, mods):
@@ -604,15 +656,37 @@ def c_claim(root, mods):
     ExecSingleThread, Executes); no theorem proves it yet (T absent: flip the row instead); no CertiFFI
     constant cites it (not citable by cards or claims while OPEN). A row `PROVED:<stub>` names a
     theorem whose statement must be definitionally equal (isDefEq, its own heartbeat budget) to the
-    stub's value (the flip check), and the theorem's statement then gets every check above."""
+    stub's value (the flip check), and the theorem's statement then gets every check above.
+    Doug D2084 (enforcing), spec v2 (reviewer-2 W1-W5, PASS with C1-C3): every row names a witness
+    theorem (`-` is BAD) whose type is definitionally equal (isDefEq, its own heartbeat budget; out
+    of budget is BAD) to the type generated from the claim's statement (the stub's value for OPEN):
+    `∃ xs, (H₁ ∧ … ∧ Hₙ) ∧ (Ex c₁ ∧ … ∧ Ex cₘ)` (tools/semantic.lean.in #phasec_witness): the xᵢ its
+    binders that are not propositions or that a later binder or the conclusion mentions, the Hⱼ its
+    other proposition binders, the cᵢ the generated guarded clauses of the hypotheses and the
+    conclusion that the row's unexercised column does not exempt, Ex c a clause exercised in the
+    same view; a root clause may not be exempted, every exempted id must be a clause id, and an
+    exempted clause must be guarded by one of WITNESS_EXEMPT_GUARDS (Doug D2099: InWindow); the
+    witness's axioms are propext, Classical.choice, Quot.sound only. The INFO label lists the
+    exercised count, the unexercised ids and the opaque (∨/↔) positions."""
     bad = sem_bad(root, mods, "C-claim")
     try:
-        rows = read_tsv(os.path.join(root, "tools", "claims.tsv"), 6)
+        rows = read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)
         pids = {r[0] for r in read_tsv(os.path.join(root, "tools", "premises.tsv"), 7)}
     except Exception:
         rows, pids = [], set()
     named = {"Trust", "ExecSingleThread", "Executes"} | pids
-    for thm, _, _, pl, _, st in rows:
+    bad += [f"{r[0]}: no non-vacuity witness (Doug D2084: name the witness theorem in the claims.tsv witness column)"
+            for r in rows if r[6] == "-"]
+    bad += [f"INFO WARN by-ruling witness exemption (debt): {t}: {i} ({r}; until {u})"
+            for t, es in sorted(WITNESS_EXEMPT_IDS.items()) for i, r, u in es]
+    unex = {r[0]: [x for x in r[7].split(",") if x != "-"] for r in rows}
+    for t, es in sorted(WITNESS_EXEMPT_IDS.items()):   # review-ct HIGH-3: table rows are live
+        if t not in unex:
+            bad.append(f"WITNESS_EXEMPT_IDS names {t}, which is not a claims.tsv row (stale ruling entry)")
+            continue
+        bad += [f"{t}: WITNESS_EXEMPT_IDS id {i} is not in its unexercised column (stale ruling entry)"
+                for i, _, _ in es if i not in unex[t]]
+    for thm, _, _, pl, _, st, _, _ in rows:
         if st == "OPEN":
             bad += [f"{thm}: OPEN row names premise {p}, which has no tools/premises.tsv row"
                     for p in pl.split(",") if p != "-" and p not in named]

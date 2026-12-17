@@ -2,3 +2,9 @@ theorem	note
 CertiFFI.Generic.Card.LessThanBit.card_v1X	card view statement (LessThanBitJoin), l6-prove
 CertiFFI.Generic.Card.LessThanBit.card_v1F	card statement, final form (LessThanBitJoin), l6-prove
 CertiFFI.Generic.Card.LessThanBit.card_v1T	card statement under TrustV (LessThanBitJoin), l6-prove A3
+CertiFFI.Generic.Card.LessThanBit.card_v1C	NOT CITABLE (boss 22:58Z): frame/own-writes vacuous (True); cite card_v1C' (LessThanBitCite), l6-prove
+CertiFFI.Generic.Card.LessThanBit.card_v1C'	frame instance statement (CardLtbV1F, LessThanBitFrame), l6-prove F4; claimed closed as LessThanBitClose.card_v1C'_closed
+CertiFFI.Generic.Card.LessThanBitClose.card_v1C'_closed	component: card_v1C' closed at SveV1Closed/Rat, model facts discharged; generic D/F
+CertiFFI.Generic.Card.LessThanBit.card_v1C'_launched	generic Card head (l6-prove; TrustVL form)
+CertiFFI.Generic.Card.LessThanBit.card_v1C'P	generic over the per-view fact L (l6-prove TrustVP); card_v1C' is its L := True wrapper
+CertiFFI.Generic.Card.LessThanBitClose.card_v1C'_launched_closed	component: card_v1C'_launched closed at SveV1Closed/Rat, model facts discharged; generic D/F (programs instantiate)
