@@ -175,7 +175,12 @@ syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]
   let n ← realizeGlobalConstNoOverloadWithInfo stx[1]
   let ci ← getConstInfo n
   let strs (i : Nat) : List String := (stx[i].getSepArgs.map fun s => s.isStrLit?.getD "").toList
-  -- the gate's target (a stub-stated theorem is generated through the stub; a Prop def as an OPEN stub)
+  -- the gate's target (a stub-stated theorem is generated through the stub; a Prop def as an OPEN stub).
+  -- Under the module system an imported theorem whose proof is not exposed arrives as an axiom-shaped
+  -- constant; it is the same statement, so it is read as the theorem (the gate's own run sees thmInfo).
+  let ci := match ci with
+    | .axiomInfo ai => ConstantInfo.thmInfo { ai.toConstantVal with value := mkConst ``True, all := [ai.name] }
+    | c => c
   let some target := phasecWitnessTarget (← getEnv) ci "OPEN" |
     throwError "phasec_witness_type% {n}: not a theorem or OPEN stub"
   let (ty, _, _, errs, _) ← phasecWitnessType target (strs 3) [`CertiFFI.Generic.Card.LessThanBit.InWindow] (strs 6)
