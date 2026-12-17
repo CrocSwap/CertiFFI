@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""NOPTRACE, Linux instance: premise row D-NOPTRACE (D2311 L2, note v5.10: '(a) no tracer or
+cross-process access (observers.tracer = false; ptrace_scope; TracerPid 0; root trust). (c)
+non-dumpable before the seal'), NOPERF shape.
+HOST, at launch AND at exit, unchanged: Yama is present and kernel.yama.ptrace_scope >= 1 (1: a
+non-root tracer may attach only to its own descendants; with the deployment non-dumpable no
+non-root process can attach at all, and ptrace, process_vm_readv and /proc/PID/mem share that
+access check; 2/3 are stricter). CAP_SYS_PTRACE holders (root) are the row's 'root trust'.
+PER PROCESS, --pid PID (the deployment at the seal, the run record; without --pid the check FAILs
+closed: the tracer and dumpable facts are per process):
+  * every thread (/proc/PID/task/*/status) reports TracerPid 0;
+  * the process is non-dumpable, read from /proc: a non-dumpable task's /proc/PID files are owned
+    by root (task_dump_owner), a dumpable one's by its euid. So the status file's owner must be 0
+    while the process's euid (status 'Uid:' 2nd field) is not 0; a root deployment cannot be told
+    apart and FAILs closed.
+usage: python3 -I linux.py [--root /] --phase pre|exit --state FILE [--pid PID ...]
+'VERDICT PASS' (rc 0) or 'VERDICT FAIL' (rc 1); a missing control or any error fails closed."""
+import argparse, glob, json, os, sys
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default="/")
+    ap.add_argument("--phase", choices=("pre", "exit"), required=True)
+    ap.add_argument("--state", required=True)
+    ap.add_argument("--pid", type=int, action="append", default=[])
+    a = ap.parse_args()
+    root = os.path.abspath(a.root)
+    fail = False
+
+    def cond(ok, what):
+        nonlocal fail
+        fail |= not ok
+        print(f"{'PASS' if ok else 'FAIL'} {what}")
+
+    def node(rel):
+        print(f"NODE /{rel}")
+        return os.path.join(root, rel)
+
+    scope = int(open(node("proc/sys/kernel/yama/ptrace_scope")).read().split()[0])
+    cond(scope >= 1, f"kernel.yama.ptrace_scope = {scope} (need >= 1)")
+    cond(bool(a.pid), f"per-process check of {len(a.pid)} process(es)" if a.pid else
+         "the tracer and dumpable facts need --pid (the deployment's process at the seal)")
+    for pid in a.pid:
+        st_path = node(f"proc/{pid}/status")
+        st = dict(l.split(":", 1) for l in open(st_path).read().splitlines() if ":" in l)
+        euid = int(st["Uid"].split()[1])
+        owner = os.stat(st_path).st_uid
+        cond(owner == 0 and euid != 0,
+             f"pid {pid} non-dumpable: /proc/{pid}/status owner {owner}, euid {euid} (need owner 0 "
+             f"and euid != 0; " + ("root deployment: cannot tell, fail closed)" if euid == 0 else
+                                   "dumpable)" if owner == euid else "unexpected owner)"))
+        tasks = sorted(glob.glob(os.path.join(root, f"proc/{pid}/task/*/status")))
+        cond(bool(tasks), f"pid {pid}: {len(tasks)} thread(s) (need >= 1)")
+        for t in tasks:
+            tid = t.split("/")[-2]
+            ts = dict(l.split(":", 1) for l in open(node(f"proc/{pid}/task/{tid}/status")).read()
+                      .splitlines() if ":" in l)
+            tp = ts.get("TracerPid", "<missing>").strip()
+            cond(tp == "0", f"pid {pid} tid {tid}: TracerPid {tp} (need 0)")
+    seen = {"ptrace_scope": scope}
+    if a.phase == "pre":
+        json.dump(seen, open(a.state, "w"))
+        print(f"STATE {json.dumps(seen)} -> {a.state}")
+    else:
+        before = json.load(open(a.state))
+        cond(before == seen, f"ptrace_scope launch {before['ptrace_scope']} -> exit {scope} "
+                             f"(need unchanged)")
+    print(f"VERDICT {'FAIL' if fail else 'PASS'}")
+    sys.exit(1 if fail else 0)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception as e:  # fail closed
+        print(f"ERROR {type(e).__name__}: {e}")
+        print("VERDICT FAIL")
+        sys.exit(1)
