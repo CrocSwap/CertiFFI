@@ -165,6 +165,159 @@ theorem entry_regs (base pa pb : BitVec 64) (s : State)
   exact ⟨hOff, hU, hnmi, htme, H.hnoReset,
     H.ready.cfg.cycleReady.edesrZero⟩
 
+omit hCL hS4 hP hClean hDraws in
+private theorem okResult_eq_some_alts' {r : Translate.Result} {pa : Nat}
+    {u : Option Translate.LeafUpdate} (h : Translate.okResult r = some (pa, u)) :
+    ∃ attrs nG gp, r.alts = [{ outcome := .ok pa attrs nG gp, update := u }] := by
+  unfold Translate.okResult at h
+  rcases hA : r.alts with _ | ⟨a, rest⟩
+  · simp [hA] at h
+  · rcases rest with _ | ⟨b, rest'⟩
+    · rcases a with ⟨out, upd⟩
+      rcases out with ⟨pa', attrs, nG, gp⟩ | ⟨fk, lv⟩
+      · simp [hA] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact ⟨attrs, nG, gp, rfl⟩
+      · simp [hA] at h
+    · simp [hA] at h
+
+omit hCL hS4 hP hClean hDraws in
+private theorem book_fwd' (s : State) :
+    IsaWitness.Std.Kit.Closure.WKeep.W
+      IsaWitness.Std.UserView.CycleExecuteFrames.bookkeepingReg
+      (IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs s.regs none) s =
+      { s with regs := IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs s.regs none } := by
+  rcases s with ⟨r, m, t, e, o, x⟩
+  simp only [IsaWitness.Std.Kit.Closure.WKeep.W,
+    IsaWitness.Std.UserView.CycleExecuteFrames.bookkeepingReg,
+    IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs]
+  congr 1
+  cases r
+  simp [Register.__InstructionStep, Register.BTypeCompatible]
+  repeat' apply And.intro
+  all_goals (funext k; simp only [Sail.ConcurrencyInterfaceV1.RegMap.set_apply]; repeat' split)
+  all_goals simp_all
+
+omit hCL hS4 hP hClean hDraws in
+/-- **`FetchReady (¬ sec)` at a card entry**, from the card invariant's `S3HypFullG` at
+`seeReset s` (as `CT0SecKept` at `t`), the EL2&0 regime (`HostCfg`), and three named inputs:
+the walk tables public (`hTab`, loader/allocator layout), the code PAs outside `sec` (`hCP`,
+same layout), the model's TLB disabled (`htlb`, model constant `ModelTlbDisabled`). -/
+theorem entry_fetchReady (base pa pb : BitVec 64) (sec : Nat → Prop) (s : State)
+    (hC : CardInv I hI (real := real) base pa pb 0 s) (hpc : s.regs._PC = base)
+    (hal : base.toNat % 4 = 0)
+    (hreg : Translate.runVal (TranslationRegime EL0) (seeReset s) = some .Regime_EL20)
+    (htlb : Register.__tlb_enabled.get s.regs = false)
+    (hTab : TablesPublic (fun p => ¬ sec p)
+      { s with regs := IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs s.regs none })
+    (hCP : CodePAs base sec s) :
+    FetchReady (fun p => ¬ sec p) s := by
+  obtain ⟨a0, a1, a2, a3, b0, b1, b2, b3, g0, -, -, -, -, hI', hX⟩ := hC
+  obtain ⟨c20, acc20, H2, -⟩ := hI'.2
+  have hpt : s.regs._PC = base + BitVec.ofNat 64 (4 * 0) := by rw [hpc]; simp
+  have hI_tr : Translate.InScope (seeReset s) (seeReset s).regs._PC acc20 c20 := by
+    rcases H2.tr with ⟨hs, _, _⟩ | ⟨_, _, hs, _⟩ <;> exact hs
+  have hI_t : Translate.InScope s s.regs._PC acc20 c20 := by
+    have hsee : IsaWitness.ModelIface.Step.TwoRun.SeeIndep.SeeEq (seeReset s) s := by
+      unfold IsaWitness.ModelIface.Step.TwoRun.SeeIndep.SeeEq
+      rcases s with ⟨r, m, tg, e, o, x⟩
+      simp only [seeReset, Register.SEE, Regs.ref_Int]
+      congr 1; cases r
+      simp only [Regs.mk.injEq, true_and, and_true]
+      funext k; simp only [Sail.ConcurrencyInterfaceV1.RegMap.set_apply]; split <;> simp_all
+    exact IsaWitness.ModelIface.Step.TwoRun.SeeIndep.inScope_seeEq hsee hI_tr
+  refine {
+    aligned := by rw [hpc]; exact hal
+    a64 := H2.ready.aarch64
+    legal := H2.hnoIllegal
+    el0 := H2.ready.el0
+    no32 := H2.ready.noAArch32Above
+    secValid := H2.ready.securityEncoding
+    nonSecure := by
+      obtain ⟨hrme, hel3, hns1⟩ := H2.nonSecure
+      have hrme' : featureAt s.regs .FEAT_RME = false := hrme
+      have hel3' : Regime.haveEL s.regs EL3 = true := hel3
+      have hns1' : _get_SCR_EL3_Type_NS (Register.SCR_EL3.get s.regs) = 1#1 := hns1
+      simp [IsaWitness.Std.Mem.security0, hrme', hel3']; exact hns1'
+    ssOff := H2.ready.cfg.debugOff.mdscr.1
+    mdeOff := H2.ready.cfg.debugOff.mdscr.2
+    hdeOff := by
+      have h := IsaWitness.Release.TwoRun.edscr_hde_zero_of_debugOff_closed H2.ready.cfg.debugOff
+      exact h
+    tlbOff := htlb
+    rmeOff := H2.nonSecure.1
+    lse2On := H2.memCfg.lse2
+    tables := hTab
+    inScope := by
+      have hacc_t : ifetchAcc s = some acc20 := by
+        have := H2.hacc
+        rwa [IsaWitness.Release.TwoRun.ifetchAcc_seeReset] at this
+      have hacc_eq : Translate.accessOf acc20 true = fetchAccess :=
+        hSF.ifetchAcc_access H2.hacc
+      have hty : acc20.acctype = .AccessType_IFETCH := by
+        have h := congrArg Translate.Access.fetch hacc_eq
+        simp only [Translate.accessOf, fetchAccess] at h
+        cases hacc_t2 : acc20.acctype <;> rw [hacc_t2] at h <;>
+          first | rfl | exact absurd h (by decide)
+      have hI_tN : Translate.InScope
+          { s with regs := IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs s.regs none }
+          s.regs._PC acc20 c20 := by
+        have h := IsaWitness.Std.UserView.BookScope.inScope_Book
+          (IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs s.regs none) hI_t
+        rwa [book_fwd'] at h
+      have hc20_sr : Translate.cfgAt (seeReset s) (seeReset s).regs._PC = some c20 := hI_tr.cfg
+      have hreg20 : c20.regime = .Regime_EL20 := by
+        obtain ⟨_, hfc⟩ := IsaWitness.Std.Translate.Proof.cfgAt_facts hc20_sr
+        have h1 := hfc.regime
+        rw [hreg] at h1
+        exact Option.some.inj h1.symm
+      have hfp_t : (Translate.el0FetchPA? (seeReset s) (seeReset s).regs._PC).isSome := by
+        have := (hX.1 0 (by omega)).2.2.2.2.1
+        rwa [← hpt] at this
+      rcases hok : Translate.okResult (Translate.translate c20 (Translate.memOf s)
+          fetchAccess s.regs._PC) with _ | ⟨pa2, upd2⟩
+      · unfold Translate.el0FetchPA? at hfp_t
+        simp [hc20_sr] at hfp_t
+        change ((Translate.okResult (Translate.translate c20 (Translate.memOf s)
+          fetchAccess s.regs._PC)).bind _).isSome = true at hfp_t
+        rw [hok] at hfp_t; simp at hfp_t
+      have hmapped : ∀ alt ∈ (Translate.translate c20 (Translate.memOf (seeReset s))
+          (Translate.accessOf acc20 true) (seeReset s).regs._PC).alts,
+          ∃ pa a g p, alt.outcome = .ok pa a g p ∧
+            (∀ i < 4, Translate.isMMIO (pa + i) = false) ∧ pa + 4 < 2 ^ 56 ∧
+            (∀ i < 4, ((Translate.applyUpdate c20.ee (seeReset s).mem alt.update).get?
+              (pa + i)).isSome) := by
+        rcases H2.tr with ⟨_, _, hAll⟩ | ⟨fk, lv, _, _, hFault⟩
+        · exact hAll
+        · exfalso
+          obtain ⟨attrs, nG, gp, halts⟩ := okResult_eq_some_alts' hok
+          have hm : { outcome := .ok pa2 attrs nG gp, update := upd2 } ∈
+              (Translate.translate c20 (Translate.memOf (seeReset s))
+                (Translate.accessOf acc20 true) (seeReset s).regs._PC).alts := by
+            rw [hacc_eq]; show _ ∈ (Translate.translate c20 (Translate.memOf s)
+              fetchAccess s.regs._PC).alts; rw [halts]; exact List.mem_cons_self
+          have hf := hFault _ hm
+          cases hf
+      obtain ⟨attrs, nG, gp, halts⟩ := okResult_eq_some_alts' hok
+      have hm : { outcome := .ok pa2 attrs nG gp, update := upd2 } ∈
+          (Translate.translate c20 (Translate.memOf (seeReset s))
+            (Translate.accessOf acc20 true) (seeReset s).regs._PC).alts := by
+        rw [hacc_eq]; show _ ∈ (Translate.translate c20 (Translate.memOf s)
+          fetchAccess s.regs._PC).alts; rw [halts]; exact List.mem_cons_self
+      obtain ⟨pa2', _, _, _, hout2, hmmio, _, hback⟩ := hmapped _ hm
+      cases hout2
+      have hpub : ∀ i < 4, ¬ sec (pa2 + i) := by
+        have hc20_t : Translate.cfgAt s (base + BitVec.ofNat 64 (4 * 0)) = some c20 := by
+          rw [← hpt]; exact hI_t.cfg
+        have hok' : Translate.okResult (Translate.translate c20 (Translate.memOf s)
+            { fetch := true, read := false, write := false, aligned := true }
+            (base + BitVec.ofNat 64 (4 * 0))) = some (pa2, upd2) := by
+          rw [← hpt]; exact hok
+        exact hCP 0 (by omega) c20 hc20_t pa2 upd2 hok'
+      exact ⟨acc20, c20, pa2, upd2, hacc_t, hty, hreg20, hI_tN, hok, fun i hi =>
+        ⟨hmmio i hi, hpub i hi, hback i hi⟩⟩
+  }
+
 end Mid
 
 end CertiFFI.Generic.Card.LessThanBit.CT0EntryBridge
