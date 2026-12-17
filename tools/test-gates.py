@@ -1181,6 +1181,11 @@ if scenario("zombie"):   # D2315: an import of an IsaWitness module deleted at t
           "module\n\npublic import IsaWitness.Base.Lint\n\nnamespace CertiFFI.Generic.Card.ZombieImport\n"
           "end CertiFFI.Generic.Card.ZombieImport\n")
     expect_fail("zombie", d, "G-dep", ["imports IsaWitness.Base.Lint, which has no source at the pinned IsaWitness"])
+    d = copy("zombie-osw")   # reviewer-2 MED-1: a deleted OSWitness module (OSW store outputs can be stale too)
+    write(d, "CertiFFI/Generic/Card/ZombieImport.lean",
+          "module\n\npublic import OSWitness.Contract.AllLaws\n\nnamespace CertiFFI.Generic.Card.ZombieImport\n"
+          "end CertiFFI.Generic.Card.ZombieImport\n")
+    expect_fail("zombie", d, "G-dep", ["imports OSWitness.Contract.AllLaws, which has no source at the pinned OSWitness"])
     d = copy("zombie-ok")   # a live isaw module passes
     write(d, "CertiFFI/Generic/Card/ZombieImport.lean",
           "module\n\npublic import IsaWitness.Release.Export.LtbSealWitnessR2\n\n"
