@@ -134,3 +134,6 @@ Sail.SailReal.lawsRat	Sail.AbstractRealRat	batch12 DRAFT: LessThanBitClose.card_
 IsaWitness.ModelIface.Arch.Export.EntrySpsrBits.psr_dit	IsaWitness.ModelIface.Arch.Export.EntrySpsrBits	batch12 DRAFT: ResumeUser (btypenext)
 IsaWitness.ModelIface.Arch.Export.EntrySpsrBits.psr_ssbs	IsaWitness.ModelIface.Arch.Export.EntrySpsrBits	batch12 DRAFT: ResumeUser (btypenext)
 IsaWitness.ModelIface.Arch.Export.EntrySpsrBits.entrySpsr_bit	IsaWitness.ModelIface.Arch.Export.EntrySpsrBits	batch12 DRAFT: ResumeUser (btypenext)
+IsaWitness.Release.Export.SvebM1b.userKept_sp	IsaWitness.Release.Export.SvebUserKeptProj	batch12 DRAFT: FrameU / LessThanBitFrame (no UserKept destructuring)
+IsaWitness.Release.Export.SvebM1b.userKept_el	IsaWitness.Release.Export.SvebUserKeptProj	batch12 DRAFT: FrameU / LessThanBitFrame (no UserKept destructuring)
+IsaWitness.Release.Export.SvebM1b.userKept_vlow	IsaWitness.Release.Export.SvebUserKeptProj	batch12 DRAFT: FrameU / LessThanBitFrame (no UserKept destructuring)
