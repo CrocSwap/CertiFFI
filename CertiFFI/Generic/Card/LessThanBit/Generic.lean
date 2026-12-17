@@ -10,7 +10,8 @@ D2311 phase 1, interfaces (Doug D2334; design note D2311 v5.8-FINAL §3). Defini
 exact-split lemma for `CardEntryS`. No new premise, no axiom.
 
 * `ChipConfAt s` (piece C1, (b) only): the chip-conformance fields of `CardEntryS` at a view state:
-  `ChipPremises` at `seeReset s`, and FEAT_DIT/FEAT_SSBS. Per l6-contract's clause map (note §2.1),
+  `ChipPremises` at `seeReset s`, FEAT_DIT/FEAT_SSBS, and (Doug D2404 (a)) FEAT_NV2/FEAT_GCS/
+  FEAT_PMUv3_ICNTR off. Per l6-contract's clause map (note §2.1),
   these are the pure-(b) fields. The mixed fields stay in `CardEntrySRest` until their per-field
   split: `host` (D-VHE (a) + SCR_EL3.IRQ (b)), `os` (kernel-maintained (a) + Debug.Off reset
   values (b) + MemPremises model), `run` ((b)+(a)) and `cfg0` ((a) + PARange (b)).
@@ -37,6 +38,9 @@ open OSWitness.Deploy
 structure ChipConfAt (s : State) : Prop where
   chip : IsaWitness.Std.Release.ChipPremises (seeReset s)
   feat : featureAt s.regs .FEAT_DIT = true ∧ featureAt s.regs .FEAT_SSBS = true
+  /-- FEAT_NV2, FEAT_GCS, FEAT_PMUv3_ICNTR not implemented (Doug D2404 (a)). -/
+  featOff : featureAt s.regs .FEAT_NV2 = false ∧ featureAt s.regs .FEAT_GCS = false ∧
+    featureAt s.regs .FEAT_PMUv3_ICNTR = false
 
 /-- The fields of `CardEntryS` other than `ChipConfAt`: the deployment (a), program (c) and model
 fields, and the mixed fields whose (b) part is split out later (module doc). -/
@@ -56,15 +60,19 @@ structure CardEntrySRest (base pa pb : BitVec 64) (s : State) : Prop where
   cfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset s) = some acc ∧
     Translate.InScope (seeReset s) (seeReset s).regs._PC acc c ∧ c.oaBits < 56
   btypeNext : Register.BTypeNext.get (seeReset s).regs = 0#2
+  /-- Model constant (Doug D2404 (a)). -/
+  tlb : Register.__tlb_enabled.get s.regs = false
+  /-- A64 at the cycle start (Doug D2404 (a)). -/
+  a64 : s.regs.«__ThisInstrEnc» ≠ .__T16
 
 /-- The split is exact: `CardEntryS` is `ChipConfAt` plus `CardEntrySRest`, with no field lost or
 added. -/
 theorem cardEntryS_iff (base pa pb : BitVec 64) (s : State) :
     CardEntryS base pa pb s ↔ ChipConfAt s ∧ CardEntrySRest base pa pb s :=
-  ⟨fun h => ⟨⟨h.chip, h.feat⟩, ⟨h.rdd, h.leafA, h.leafB, h.walks, h.host, h.os, h.run, h.cfgScope,
-      h.emu, h.user, h.cfg0, h.btypeNext⟩⟩,
+  ⟨fun h => ⟨⟨h.chip, h.feat, h.featOff⟩, ⟨h.rdd, h.leafA, h.leafB, h.walks, h.host, h.os, h.run,
+      h.cfgScope, h.emu, h.user, h.cfg0, h.btypeNext, h.tlb, h.a64⟩⟩,
    fun ⟨c, r⟩ => ⟨r.rdd, r.leafA, r.leafB, r.walks, r.host, c.chip, r.os, r.run, r.cfgScope, r.emu,
-      r.user, r.cfg0, r.btypeNext, c.feat⟩⟩
+      r.user, r.cfg0, r.btypeNext, c.feat, c.featOff, r.tlb, r.a64⟩⟩
 
 /-- The program interface (c) of the generic card (note §3): the image and the card's offsets,
 relative to the image's load base `lb`. Data only in phase 1. -/
