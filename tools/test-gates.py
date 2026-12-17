@@ -675,8 +675,8 @@ end
         if "premise M-TEST:" in out or "premise R-RT:" in out:
             FAILS.append(f"claim/C-claim: a premise without an exact proof was reported proved:\n{out}")
 
-# review-ct 02:47Z: CertiFFI/Generic/WitnessType.lean is the gate generator, regenerated (no drift)
-_wt = os.path.join(ROOT, "CertiFFI", "Generic", "WitnessType.lean")
+# review-ct 02:47Z: CertiFFI/Generic/Card/WitnessType.lean is the gate generator, regenerated (no drift)
+_wt = os.path.join(ROOT, "CertiFFI", "Generic", "Card", "WitnessType.lean")
 if os.path.exists(_wt):
     with tempfile.TemporaryDirectory() as _td:
         _out = os.path.join(_td, "WitnessType.lean")
@@ -684,7 +684,7 @@ if os.path.exists(_wt):
                              os.path.join(ROOT, "tools", "semantic.lean.in"), _out], capture_output=True, text=True)
         with open(_wt, encoding="utf-8") as f:
             if _r.returncode != 0 or not os.path.exists(_out) or open(_out, encoding="utf-8").read() != f.read():
-                FAILS.append("witnesstype: CertiFFI/Generic/WitnessType.lean differs from tools/mkwitnesstype.py output (regenerate it)")
+                FAILS.append("witnesstype: CertiFFI/Generic/Card/WitnessType.lean differs from tools/mkwitnesstype.py output (regenerate it)")
 
 # 4. C-time, G-lock, C-srcpin, C-flow (no build)
 # the land hook lets a no-move transaction through (git pack-refs/gc) and still refuses a move

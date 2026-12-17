@@ -1,4 +1,4 @@
-"""Regenerate CertiFFI/Generic/WitnessType.lean from the gate generator in tools/semantic.lean.in. Usage: python3 -I tools/mkwitnesstype.py tools/semantic.lean.in CertiFFI/Generic/WitnessType.lean (run after any edit of the generator; review-ct 02:47Z).
+"""Regenerate CertiFFI/Generic/Card/WitnessType.lean from the gate generator in tools/semantic.lean.in. Usage: python3 -I tools/mkwitnesstype.py tools/semantic.lean.in CertiFFI/Generic/Card/WitnessType.lean (run after any edit of the generator; review-ct 02:47Z).
 (one source: the phasecModOf head and phasecMkExists .. phasecWitnessType)."""
 import re, sys
 sem = open(sys.argv[1], encoding="utf-8").read()
@@ -10,7 +10,7 @@ out = '''/- SPDX-License-Identifier: Apache-2.0 -/
 module
 public meta import Lean.Elab.Term
 /-!
-# CertiFFI.Generic.WitnessType
+# CertiFFI.Generic.Card.WitnessType
 
 `phasec_witness_type% claim [unexercised ids] [by-ruling ids]` (Doug D2084/D2099/D2106; sve-c): the
 spec-v2 non-vacuity witness type of the claim theorem `claim`, exactly as the phasec C-claim gate
@@ -25,7 +25,7 @@ public section
 set_option autoImplicit false
 open Lean Meta Elab Term
 
-namespace CertiFFI.Generic.WitnessType
+namespace CertiFFI.Generic.Card.WitnessType
 
 ''' + gen + '''
 syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]" "[" str,* "]" : term
@@ -39,6 +39,6 @@ syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]
   unless errs.isEmpty do throwError "phasec_witness_type% {n}: {errs.toList}"
   return ty
 
-end CertiFFI.Generic.WitnessType
+end CertiFFI.Generic.Card.WitnessType
 '''
 open(sys.argv[2], "w", encoding="utf-8").write(out); print("ok")

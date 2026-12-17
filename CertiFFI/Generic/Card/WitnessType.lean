@@ -2,7 +2,7 @@
 module
 public meta import Lean.Elab.Term
 /-!
-# CertiFFI.Generic.WitnessType
+# CertiFFI.Generic.Card.WitnessType
 
 `phasec_witness_type% claim [unexercised ids] [by-ruling ids]` (Doug D2084/D2099/D2106; sve-c): the
 spec-v2 non-vacuity witness type of the claim theorem `claim`, exactly as the phasec C-claim gate
@@ -17,7 +17,7 @@ public section
 set_option autoImplicit false
 open Lean Meta Elab Term
 
-namespace CertiFFI.Generic.WitnessType
+namespace CertiFFI.Generic.Card.WitnessType
 
 meta def phasecModOf (env : Environment) (n : Name) : Name :=
   match env.getModuleIdxFor? n with
@@ -165,4 +165,4 @@ syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]
   unless errs.isEmpty do throwError "phasec_witness_type% {n}: {errs.toList}"
   return ty
 
-end CertiFFI.Generic.WitnessType
+end CertiFFI.Generic.Card.WitnessType
