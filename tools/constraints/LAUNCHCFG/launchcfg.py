@@ -20,9 +20,11 @@ Fields, as LaunchConfig names them:
   filters0        v1 []: no inherited seccomp filter (/proc/self/status Seccomp 0).
 footprint0/syncLocs0 are read off the launch state (A-F7 declared data), not set here.
 On success prints 'LAUNCHCFG PASS ...' (the record line) to stderr and execs; on any mismatch
-prints 'LAUNCHCFG FAIL ...' and exits 6 without exec.
-usage: python3 -I launchcfg.py [--env NAME=VALUE]... [--rlimit RES=SOFT:HARD]... [--interp-ok]
-       [--skip env|mask|ign|fds|rlimit] -- /abs/path/CMD [ARG...]
+prints 'LAUNCHCFG FAIL ...' and exits 6 without exec. With --record FILE the line is also
+appended to FILE (the run record; opened and closed after the read-back, before the exec, so no fd
+leaks into the deployment).
+usage: python3 -I launchcfg.py [--record FILE] [--env NAME=VALUE]... [--rlimit RES=SOFT:HARD]...
+       [--interp-ok] [--skip env|mask|ign|fds|rlimit] -- /abs/path/CMD [ARG...]
 --skip STEP (plants only): leave one step out; the read-back must then refuse the exec."""
 import os, resource, signal, stat, struct, sys
 
@@ -106,7 +108,7 @@ def check(cmd, env, rl, interp_ok):
 
 def main():
     a = sys.argv[1:]
-    env, rl, skip, interp_ok = {}, {}, None, False
+    env, rl, skip, interp_ok, record = {}, {}, None, False, None
     while a and a[0] != "--":
         if a[0] == "--env" and len(a) > 1 and "=" in a[1]:
             k, v = a[1].split("=", 1)
@@ -117,6 +119,8 @@ def main():
             s, h = sh.split(":")
             rl[r] = (lim(s), lim(h))
             a = a[2:]
+        elif a[0] == "--record" and len(a) > 1:
+            record, a = a[1], a[2:]
         elif a[0] == "--interp-ok":
             interp_ok, a = True, a[1:]
         elif a[0] == "--skip" and len(a) > 1 and a[1] in ("env", "mask", "ign", "fds", "rlimit"):
@@ -132,11 +136,19 @@ def main():
         bad = check(cmd, env, rl, interp_ok)
     except Exception as e:  # fail closed
         bad = [f"{type(e).__name__}: {e}"]
+    line = ("LAUNCHCFG FAIL " + "; ".join(bad) if bad else
+            f"LAUNCHCFG PASS pid {os.getpid()} argv {a[1:]} env {sorted(env)} fds [0, 1, 2] "
+            f"rlimits {rl} SigBlk 0 SigIgn 0 Seccomp 0 dumpable-at-exec")
+    print(line, file=sys.stderr)
+    if record:
+        try:
+            with open(record, "a") as f:
+                f.write(line + "\n")
+        except OSError as e:
+            print(f"LAUNCHCFG FAIL record {record}: {e}", file=sys.stderr)
+            sys.exit(6)
     if bad:
-        print("LAUNCHCFG FAIL " + "; ".join(bad), file=sys.stderr)
         sys.exit(6)
-    print(f"LAUNCHCFG PASS pid {os.getpid()} argv {a[1:]} env {sorted(env)} fds [0, 1, 2] "
-          f"rlimits {rl} SigBlk 0 SigIgn 0 Seccomp 0 dumpable-at-exec", file=sys.stderr)
     os.execve(cmd, a[1:], env)
 
 

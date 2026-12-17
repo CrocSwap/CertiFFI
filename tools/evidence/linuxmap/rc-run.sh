@@ -1,5 +1,7 @@
 #!/bin/bash
-# rc-run.sh [--no-root-check]  -- run the PINNED signer as deployed (env -i, no args, stdin /dev/null),
+# rc-run.sh [--no-root-check]  -- run the PINNED signer as deployed (launch state set and read back by
+# tools/constraints/LAUNCHCFG/launchcfg.py = v1LaunchCfg: empty env, no args, fds 0-2, stack rlimit, no
+# blocked or ignored signal; stdin /dev/null),
 # hold it alive AFTER the seal by making its final 64-byte write(1) block on a pre-filled pipe,
 # run root-check.py on it as root, then drain the pipe so the signer finishes and exits normally.
 # Nothing is attached to the signer (no gdb, no ptrace, dumpable untouched).
@@ -7,6 +9,7 @@ set -u
 SIGNER=/home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf
 WANT=07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf
 RC=/home/doug/fleet/rw/rta-trustv/root-check.py
+LC="$(cd "$(dirname "$0")/../../constraints/LAUNCHCFG" && pwd)/launchcfg.py"   # D2311 L3 launcher
 OUT=/home/doug/fleet/rw/rta-trustv/root-check-$(date -u +%Y%m%dT%H%M%SZ).txt
 [ "$(sha256sum "$SIGNER" | cut -d" " -f1)" = "$WANT" ] || { echo "signer sha mismatch"; exit 1; }
 # deploy gate (Doug D2300/D2306/D2307; reviewer-2 MED-2): this whole procedure runs under launch.sh, which runs
@@ -33,8 +36,15 @@ try:
     while True: n += os.write(7, b"\0"*4096)
 except BlockingIOError: pass
 print("pipe pre-filled with", n, "bytes")'
-env -i "$SIGNER" </dev/null >"$D/p" 7>&- &     # own BLOCKING open of the fifo (O_NONBLOCK on fd 7 must not be shared); fd 7 closed: signer sees only 0,1,2
-PID=$!; echo "signer PID $PID"
+# BEGIN launchcfg (deploy-gate-plants.py runs this section as written). D2311 L3: a bash '&' job inherits SigIgn 0x6
+# (SIGINT/SIGQUIT), so 'env -i' alone contradicted v1LaunchCfg.inheritedIgnored = 0; launchcfg sets v1LaunchCfg, reads it
+# back, writes its record line into the run record and execs in the SAME pid ($! is the signer); refused -> rc 6, no exec.
+LC_REC="${RTA_GATE_RECORD:?}/launchcfg.txt"
+python3 -I "$LC" --record "$LC_REC" --rlimit STACK=8388608:unlimited ${LC_PLANT:-} -- "$SIGNER" </dev/null >"$D/p" 7>&- &
+PID=$!; echo "signer PID $PID"     # own BLOCKING open of the fifo (O_NONBLOCK on fd 7 must not be shared); fd 7 closed
+for i in $(seq 1 100); do grep -q "^LAUNCHCFG .* pid $PID \|^LAUNCHCFG FAIL" "$LC_REC" 2>/dev/null && break; python3 -c "import time; time.sleep(0.05)"; done
+grep -q "^LAUNCHCFG PASS pid $PID " "$LC_REC" || { echo "launchcfg: no PASS record for pid $PID: $(tail -1 "$LC_REC" 2>/dev/null)"; kill -9 $PID 2>/dev/null; exit 6; }
+# END launchcfg
 for i in $(seq 1 100); do                         # wait until sealed (Seccomp: 2) and blocked (State: S)
   st=$(cat /proc/$PID/status 2>/dev/null) || { echo "signer exited early"; exit 1; }
   echo "$st" | grep -q "^Seccomp:[[:space:]]*2" && echo "$st" | grep -q "^State:[[:space:]]*S" && break
