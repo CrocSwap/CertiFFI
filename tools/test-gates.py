@@ -1095,18 +1095,20 @@ if scenario("evidence"):
     # outside v1_seal's closure) FAILs. A patched copy of the pinned image, bound by its own sha in facts + images.tsv
     pimg = [os.path.expanduser(p) for h, p in (l.split("\t")[:2] for l in open(os.path.join(d, "tools", "images.tsv")).read().splitlines()[1:])
             if h == re.search(r"(?m)^sha\t(\S+)", good)[1].removeprefix("0x")][0]
-    eo, so = fhex("entryOff"), fhex("sealOff")
-    elf = bytearray(open(pimg, "rb").read())
-    ph = [__import__("struct").unpack_from("<IIQQQQQQ", elf, 64 + 56 * i) for i in range(__import__("struct").unpack_from("<H", elf, 56)[0])]
-    fo = [o + eo - v for t_, f_, o, v, _, fs, _, _ in ph if t_ == 1 and v <= eo < v + fs][0]
-    rel_ = so - eo
-    __import__("struct").pack_into("<I", elf, fo, ((rel_ & 3) << 29) | (0x10 << 24) | (((rel_ >> 2) & 0x7ffff) << 5) | 30)
-    adr_img = os.path.join(BASE, "adr-marker.elf"); open(adr_img, "wb").write(elf)
-    asha = hashlib.sha256(elf).hexdigest()
-    write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(sha\t)\S+", lambda m: m[1] + ("0x" if re.search(r"(?m)^sha\t0x", good) else "") + asha, good))
+    # reviewer-2 LOW-1: the same plant to sealRet (a return to sealPos without the seal) FAILs
+    eo = fhex("entryOff")
     igood = open(os.path.join(d, "tools", "images.tsv")).read()
-    append(d, "tools/images.tsv", f"{asha}\t{adr_img}\n")
-    check1("D-SEALMARK", ["forms a window or marker address", repr(hex(eo))], "pre-seal adr x30 to the marker FAILs")
+    for tgt, tag in ((fhex("sealOff"), "marker"), (fhex("postSealRootOff"), "sealret")):
+        elf = bytearray(open(pimg, "rb").read())
+        ph = [__import__("struct").unpack_from("<IIQQQQQQ", elf, 64 + 56 * i) for i in range(__import__("struct").unpack_from("<H", elf, 56)[0])]
+        fo = [o + eo - v for t_, f_, o, v, _, fs, _, _ in ph if t_ == 1 and v <= eo < v + fs][0]
+        rel_ = tgt - eo
+        __import__("struct").pack_into("<I", elf, fo, ((rel_ & 3) << 29) | (0x10 << 24) | (((rel_ >> 2) & 0x7ffff) << 5) | 30)
+        adr_img = os.path.join(BASE, f"adr-{tag}.elf"); open(adr_img, "wb").write(elf)
+        asha = hashlib.sha256(elf).hexdigest()
+        write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(sha\t)\S+", lambda m: m[1] + ("0x" if re.search(r"(?m)^sha\t0x", good) else "") + asha, good))
+        write(d, "tools/images.tsv", igood + f"{asha}\t{adr_img}\n")
+        check1("D-SEALMARK", ["forms a window or marker address", repr(hex(eo))], f"pre-seal adr x30 to the {tag} FAILs")
     write(d, "tools/images.tsv", igood); write(d, "tools/facts/signer.tsv", good)
     # Doug D2396 (D2311 L4 option A): post-seal vDSO reach must be D-VDSO's named functions; a check that no longer
     # names clock_gettime FAILs (the post-seal closure reaches it via the allocator's free path)
