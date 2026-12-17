@@ -1249,6 +1249,35 @@ if scenario("evidence"):
     write(d, "tools/evidence/check/D-VDSO.py", lgood + "\n# reads the " + "A6-" + "PINMAP rows\n")   # reviewer-2 LOW-2
     expect_fail("evidence", d, "C-evidence", ["required set FAIL", "D-VDSO.py", "names the A-row"])
     write(d, "tools/evidence/check/D-VDSO.py", lgood)
+    # D-CT0LAYOUT / D-CT0LIMBALIGN (reviewer-2 MED-1 condition, boss D2422): planted all-entries records FAIL the
+    # checks, run directly (values derived from the record and the facts table, so this file adds no literals)
+    esrc = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-CT0LAYOUT\terecord")][0]
+    erec = open(os.path.expanduser(esrc), encoding="utf-8").read()
+    ecp = os.path.join(BASE, "ct0-erecord-plant.txt")
+    fxs = dict(l.split("\t")[:2] for l in open(os.path.join(d, "tools", "facts", "signer.tsv"), encoding="utf-8").read().splitlines() if "\t" in l)
+    lbE = int(re.search(r"(?m)^mode E lb ([0-9a-f]+)$", erec)[1], 16)
+    e1 = re.search(r"(?m)^E entry 1 pc (\S+) x0 ([0-9a-f]+) x1 ([0-9a-f]+) ", erec)
+    v0 = int(re.search(r"(?m)^E entry 1 x0map ([0-9a-f]+)-", erec)[1], 16)
+    def e1set(x0=None, x1=None):
+        return lambda s: s.replace(e1[0], "E entry 1 pc %s x0 %s x1 %s " % (e1[1], x0 or e1[2], x1 or e1[3]), 1)
+    def ct0plant(name, chk, new, want):
+        write(BASE, "ct0-erecord-plant.txt", new(erec))
+        write(d, "tools/evidence/check/external.txt", egood.replace(esrc + "\tD-CT0", ecp + "\tD-CT0"))
+        r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", chk + ".py"), d], capture_output=True, text=True)
+        write(d, "tools/evidence/check/external.txt", egood)
+        ok = r.returncode != 0 and want in r.stdout + r.stderr
+        print(f"{'PASS' if ok else 'MISS'} evidence: {chk} {name}")
+        if not ok:
+            FAILS.append(f"evidence: {chk} {name}: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
+    ct0plant("x0 in .bss outside the handed-out pool", "D-CT0LAYOUT", e1set(x0="%x" % (v0 + 0x100)), "neither in the handed-out pool nor in PT_LOAD 0")
+    ct0plant("x1 outside pool and image (e.g. a fresh mmap)", "D-CT0LAYOUT", e1set(x1="%x" % (lbE - (1 << 20))), "entry 1 x1")
+    ct0plant("IMAGE-R limbs on the PT_LOAD 0/1 shared file page", "D-CT0LAYOUT",
+             e1set(x1="%x" % (lbE + (int(fxs["load0Filesz"], 16) & ~0xfff) + 0x10)), "limbs on a shared file page")
+    ct0plant("window ends without the exit (early detach)", "D-CT0LAYOUT",
+             lambda s: re.sub(r"(?m)^E window end: .*\n", "", s), "early detach")
+    ct0plant("a card entry missing from the record", "D-CT0LAYOUT",
+             lambda s: re.sub(r"(?m)^E entry 2 pc .*\n", "", s), "entries are not exactly 1..")
+    ct0plant("x0 4 mod 8", "D-CT0LIMBALIGN", e1set(x0="%x" % (int(e1[2], 16) - 4)), "not 8-aligned")
     # R3a: a recorded strace run without the dumpable call FAILs D-NOPTRACE (external.txt redirected to a copy)
     src = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-NOPTRACE\tstrace1")][0]
     cp = os.path.join(BASE, "full-1-plant.txt")

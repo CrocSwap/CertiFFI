@@ -24,3 +24,7 @@
 ~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-8.txt	D-NORMALLEAF	strace8
 ~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-9.txt	D-NORMALLEAF	strace9
 ~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-10.txt	D-NORMALLEAF	strace10
+~/fleet/rw/l6-d2293/s2.elf	D-CT0LAYOUT	elf
+~/fleet/rw/ct-m3/ct0e-records/sealpos-e.c	D-CT0LAYOUT	etool
+~/fleet/rw/ct-m3/ct0e-records/E.txt	D-CT0LAYOUT	erecord
+~/fleet/rw/ct-m3/ct0e-records/E.txt	D-CT0LIMBALIGN	erecord
