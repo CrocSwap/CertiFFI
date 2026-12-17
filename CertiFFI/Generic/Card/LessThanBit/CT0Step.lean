@@ -9,7 +9,6 @@ public import CertiFFI.Generic.Card.LessThanBit.Cen4
 public import CertiFFI.Generic.Card.LessThanBit.CT0Card
 public import IsaWitness.Release.Export.SvebLdpAgree
 public import IsaWitness.ModelIface.Step.Export.InterruptView
-public import IsaWitness.Release.TwoRun.SeeResetPair
 public import IsaWitness.Release.Export.TwoRunCycleKeep
 public import IsaWitness.Release.Export.TwoRunLdpScope
 
