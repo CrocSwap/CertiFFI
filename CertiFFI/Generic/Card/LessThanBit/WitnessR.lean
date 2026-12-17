@@ -265,29 +265,13 @@ section Empty
 open IsaWitness.Std.Translate Sail ArmFull ArmFull.Functions
 set_option maxRecDepth 20000
 
-private theorem pcfree (pc va : BitVec 64) : cfgAt (sAt pc) va = cfgAt (sAt 0#64) va := by
+private theorem readfree (pc va : BitVec 64) :
+    el0ReadByte? (sAt pc) va = el0ReadByte? (sAt 0#64) va := by
   unfold sAt regsL; rfl
 
-private theorem regime0 : runVal (TranslationRegime EL0) (sAt 0#64) = some .Regime_EL10 := by
-  have hmap : (runVal (TranslationRegime EL0) (sAt 0#64)).map Regime.ctorIdx = some 4 := by
-    decide +kernel
-  cases h : runVal (TranslationRegime EL0) (sAt 0#64) with
-  | none => rw [h] at hmap; cases hmap
-  | some r => rw [h] at hmap; cases r <;> first | rfl | (exfalso; revert hmap; decide)
-
-private theorem s1off0 :
-    runVal (AArch64_S1Enabled .Regime_EL10 .AccessType_GPR) (sAt 0#64) = some false := by
-  decide +kernel
-
-/-- No VA has an EL0 translation configuration at `sAt pc`. -/
-private theorem cfgAt_none (pc va : BitVec 64) : cfgAt (sAt pc) va = none := by
-  rw [pcfree]; unfold cfgAt; rw [regime0]
-  simp only [need]
-  rfl
-
-/-- **The user memory at `sAt pc` is empty.** -/
+/-- **The user memory at `sAt pc` is empty** (by evaluation: no EL0 translation configuration). -/
 theorem el0Read_none (pc va : BitVec 64) : el0ReadByte? (sAt pc) va = none := by
-  unfold el0ReadByte?; rw [cfgAt_none]; rfl
+  rw [readfree]; exact (rfl : el0ReadByte? (sAt 0#64) va = none)
 
 end Empty
 
