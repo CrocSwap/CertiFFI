@@ -767,9 +767,13 @@ def ruling_guard(root, status):
                                f"ruling ({e[1]}) and no re-issue evidence <{be[3]}@...> (reviewer-2 guard: a new "
                                "ruling id, or a 5th field)")
                 elif ev == "function":
-                    if same_src is None:
-                        same_src = subprocess.run(["git", "-C", root, "diff", "--quiet", base, "--", "CertiFFI",
-                                                   "lakefile.toml", "lake-manifest.json"]).returncode == 0
+                    if same_src is None:   # commit to commit (no index: stale stat info misreports), and
+                        # the checked-out tree clean on the same paths
+                        src = ["--", "CertiFFI", "lakefile.toml", "lake-manifest.json"]
+                        same_src = subprocess.run(["git", "-C", root, "diff", "--quiet", base, "HEAD", *src]
+                                                  ).returncode == 0 and not subprocess.run(
+                            ["git", "-C", root, "status", "--porcelain", "--untracked-files=no", *src],
+                            capture_output=True, text=True).stdout.strip()
                     if not same_src:
                         bad.append(f"{t}: ruled id {e[0]}: re-issue '@function' but the CertiFFI sources, lakefile "
                                    f"or manifest differ from the land base (a content change needs a new ruling)")
