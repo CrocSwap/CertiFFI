@@ -1,0 +1,42 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.IsCanonicalContract
+public import CertiFFI.Generic.Card.ContractRepackProofs
+/-!
+# CertiFFI.Programs.Signer.Runtime.IsCanonicalContractStubs (row V: the consumer over OPEN stubs)
+
+Row V's composition, compiled against the OPEN stubs (interface first): from the family form of
+claim 2 (`trustVGNC_of_contract_claim`) and isCanonical's repack (`iscSys_of_contract_claim`), with
+the card's PROVED repack (`cardEntryS_of_contract`), `trustVG_of_contract_claim` follows; and with
+it, a proof of `IsCanonicalV1TypeNC` gives `IsCanonicalV1TypeC`. Both OPEN stubs are explicit
+hypotheses here; no theorem below is cited as a closed claim until they are proved.
+-/
+public section
+set_option autoImplicit false
+
+namespace CertiFFI.Programs.Signer.Runtime
+open CertiFFI.Generic.Deploy
+
+/-- The family's repack, from isCanonical's (OPEN) and the card's (proved). -/
+theorem iscRepackE (hI : CertiFFI.Generic.Card.IsCanonical.iscSys_of_contract_claim)
+    (r : LaunchRecord) : GRepack iscRdE (iscRxE r) iscRwE (iscSysE r) := by
+  intro e s hR hM hO
+  cases e with
+  | inl e => exact hI _ e s hR hM hO
+  | inr e => exact CertiFFI.Generic.Card.ContractRepack.cardEntryS_of_contract _ _ _ s hR hM hO
+
+/-- **Row V, over the OPEN stubs.** -/
+theorem trustVG_of_contract_of_stubs (h2 : trustVGNC_of_contract_claim)
+    (hI : CertiFFI.Generic.Card.IsCanonical.iscSys_of_contract_claim) :
+    trustVG_of_contract_claim := by
+  intro r real _ D L hA hC
+  exact h2 r.vvar r.vdso r.fa real D r.tidOf r.main L (iscPin r) r.base sealOff IscFam
+    (iscEntryE r) iscRetE iscRdE (iscRxE r) iscRwE (iscFE r) (iscSysE r) (iscRepackE hI r) hA hC
+
+/-- **The consumer.** Row V turns the non-call claim into the contract-cited claim. -/
+theorem isCanonicalV1C_of_nc (hV : trustVG_of_contract_claim) (hNC : IsCanonicalV1TypeNC) :
+    IsCanonicalV1TypeC := by
+  intro r path fp F₀ E L hC hA hH
+  exact hNC r path fp F₀ E (hV r Rat _ L hA hC) hH
+
+end CertiFFI.Programs.Signer.Runtime
