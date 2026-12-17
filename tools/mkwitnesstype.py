@@ -46,7 +46,7 @@ syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]
     | c => c
   let some target := phasecWitnessTarget (← getEnv) ci "OPEN" |
     throwError "phasec_witness_type% {n}: not a theorem or OPEN stub"
-  let (ty, _, _, errs, _) ← phasecWitnessType target (strs 3) [@@GUARDS@@] (strs 6)
+  let (ty, _, _, errs, _, _) ← phasecWitnessType target (strs 3) [@@GUARDS@@] (strs 6)
   unless errs.isEmpty do throwError "phasec_witness_type% {n}: {errs.toList}"
   return ty
 

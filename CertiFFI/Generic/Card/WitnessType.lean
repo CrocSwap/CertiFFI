@@ -115,10 +115,16 @@ meta partial def phasecClauses (id : String) (e : Expr) (root : Bool) (fuel : Na
 
 /-- The generated witness type of a claim statement (D2084 v2), the exercised clause ids, the opaque
 positions, and the problems with the exemption list. -/
-meta def phasecWitnessType (target : Expr) (exempt : List String) (exemptGuards : List Name)
+meta def phasecWitnessType (target : Expr) (exemptRaw : List String) (exemptGuards : List Name)
     (exemptIds : List String := []) :
-    MetaM (Expr × Array String × Array String × Array String × Array String) :=
+    MetaM (Expr × Array String × Array String × Array String × Array String ×
+      Array (String × String × Expr)) :=
   forallTelescope target fun xs concl => do
+    -- a column entry is `id` or `id@L` (Doug D2157: L proves the id vacuous at claim level)
+    let entry (x : String) : String × String := match x.splitOn "@" with
+      | [i, l] => (i, l)
+      | _ => (x, "")
+    let exempt : List String := exemptRaw.map fun x => (entry x).1
     let mut hyps : Array Expr := #[]
     let mut vars : Array Expr := #[]
     for i in [0:xs.size] do
@@ -151,20 +157,20 @@ meta def phasecWitnessType (target : Expr) (exempt : List String) (exemptGuards 
     let covered (c : PhasecClause) : Bool := exempt.any fun x => c.id == x || below c.id x
     let kept := cls.filter (!covered ·)
     let dropped := (cls.filter covered).map (·.id)
-    -- Doug D2151: an exempted id not listed by ruling is exempt only as UNSATISFIABLE at the witness:
-    -- the witness also proves `¬ gd` for it (its guard form: no instance of the clause's guards and
-    -- antecedents in this view), in the same `∃ xs` (in the order of the unexercised column)
-    let unsat := (exempt.filter (!exemptIds.contains ·)).filterMap fun x => cls.find? (·.id == x)
+    -- Doug D2157: each exempted id not listed by ruling, with its claim-level vacuity type
+    -- `∀ xs', ¬ G u` (xs' = every binder of the claim) and the lemma its column entry names ("" none)
+    let mut vac : Array (String × String × Expr) := #[]
+    for x in exemptRaw do
+      let (i, l) := entry x
+      if exemptIds.contains i then continue
+      if let some c := cls.find? (·.id == i) then
+        vac := vac.push (i, l, ← mkForallFVars xs (mkNot c.gd))
     let hts ← hyps.mapM inferType
     let hconj : Expr := if hts.isEmpty then mkConst ``True else hts.pop.foldr mkAnd hts.back!
     let exs := kept.map (·.ex)
-    let nots := unsat.toArray.map fun c => mkNot c.gd
-    let conj (es : Array Expr) : Expr := es.pop.foldr mkAnd es.back!
-    let tail : Option Expr :=
-      if exs.isEmpty then (if nots.isEmpty then none else some (conj nots))
-      else some (if nots.isEmpty then conj exs else mkAnd (conj exs) (conj nots))
-    let body : Expr := match tail with | some t => mkAnd hconj t | none => hconj
-    return (← phasecMkExists vars body, kept.map (·.id), ← opq.get, errs, dropped)
+    let body : Expr :=
+      if exs.isEmpty then hconj else mkAnd hconj (exs.pop.foldr mkAnd exs.back!)
+    return (← phasecMkExists vars body, kept.map (·.id), ← opq.get, errs, dropped, vac)
 
 /-- The statement a witness is generated for: an OPEN stub's value; a theorem's type, through a Prop
 definition it is stated as (`theorem t : Stub`); else none. Shared with phasec_witness_type%. -/
@@ -196,7 +202,7 @@ syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]
     | c => c
   let some target := phasecWitnessTarget (← getEnv) ci "OPEN" |
     throwError "phasec_witness_type% {n}: not a theorem or OPEN stub"
-  let (ty, _, _, errs, _) ← phasecWitnessType target (strs 3) [`CertiFFI.Generic.Card.LessThanBit.InWindow] (strs 6)
+  let (ty, _, _, errs, _, _) ← phasecWitnessType target (strs 3) [`CertiFFI.Generic.Card.LessThanBit.InWindow] (strs 6)
   unless errs.isEmpty do throwError "phasec_witness_type% {n}: {errs.toList}"
   return ty
 

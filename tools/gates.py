@@ -554,16 +554,24 @@ WITNESS_EXEMPT_GUARDS = ("CertiFFI.Generic.Card.LessThanBit.InWindow",)
 # its ruling and expiry: {claim theorem: ((clause id, ruling, until), ...)}. An id here may be
 # exempted for that claim even without an exemptable guard; the INFO label names the ruling, and
 # C-claim prints a WARN line (debt, reviewer-2) for every entry while it exists. Empty until Doug rules.
-WITNESS_EXEMPT_IDS = {   # Doug D2106: the two A2 witnesses only; remove the entries when B lands
+WITNESS_EXEMPT_IDS = {   # Doug D2106 + D2157: the two A2 witnesses only; remove the entries when B lands
     "CertiFFI.Programs.Signer.Runtime.card_v1C'_signer": (
         ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
          'the executed witness (B / contract GB10 witness) lands'),
         ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
+         'the executed witness (B / contract GB10 witness) lands'),
+        ('hTV→∃k0∃ys∃ks.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
+         'the executed witness (B / contract GB10 witness) lands'),
+        ('concl→∃k0∃ys∃ks.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
          'the executed witness (B / contract GB10 witness) lands'),),
     "CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed": (
         ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
          'the executed witness (B / contract GB10 witness) lands'),
         ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
+         'the executed witness (B / contract GB10 witness) lands'),
+        ('hTV→∃k0∃ys∃ks.2.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
+         'the executed witness (B / contract GB10 witness) lands'),
+        ('concl→∃k0∃ys∃ks.2.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
          'the executed witness (B / contract GB10 witness) lands'),),
 }
 # end WITNESS_EXEMPT_IDS (test-gates plants anchor here)
@@ -632,7 +640,8 @@ def claim_witness(root):
 
 
 def claim_unexercised(root):
-    """{theorem: [guarded-clause ids]} from tools/claims.tsv (D2084 spec v2; `-`: none)."""
+    """{theorem: [guarded-clause ids; `id@L`: L proves it vacuous at claim level, Doug D2157]} from
+    tools/claims.tsv (D2084 spec v2; `-`: none)."""
     return {c[0]: [x for x in c[7].split(",") if x != "-"]
             for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)}
 
@@ -685,7 +694,7 @@ def c_claim(root, mods):
             bad.append(f"WITNESS_EXEMPT_IDS names {t}, which is not a claims.tsv row (stale ruling entry)")
             continue
         bad += [f"{t}: WITNESS_EXEMPT_IDS id {i} is not in its unexercised column (stale ruling entry)"
-                for i, _, _ in es if i not in unex[t]]
+                for i, _, _ in es if i not in [x.split("@")[0] for x in unex[t]]]
     for thm, _, _, pl, _, st, _, _ in rows:
         if st == "OPEN":
             bad += [f"{thm}: OPEN row names premise {p}, which has no tools/premises.tsv row"
