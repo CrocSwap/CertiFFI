@@ -9,13 +9,22 @@ public import CertiFFI.Generic.Card.IsCanonical.ContractRepackPool
 MED-1 (b), route b2, condition 1): the write set is the whole stack scratch `[sp0 - iscDepth, sp0)`
 or `Pool`, the window footprint covers both, and `Sys` is `iscSysP` (all of it EL0-writable). The
 window covers the callees' execution (D2059 (1)), so `Pool` must hold every other data byte the
-call tree touches: at the v2 re-pin, the `v2_pool` range from ProgramFacts (`SignerFacts.v2Pool`,
-pipeline) at `r.base`, and the allocator metadata, thread-local data and runtime globals the
-callees use (to be enumerated with the callee contracts).
+call tree touches for the window to cover it. `Pool` only bounds coverage, not soundness: a
+fault on data outside the write set trips the guard and ends the window (reviewer-2, 07:14Z). At
+the v2 re-pin `Pool` is instantiated with the data ranges of the D2049 witness's fast-path run
+(D2177 named facts, pipeline: `v2Pool`, `v2PoolNext`, `_mi_page_map`,
+`__aarch64_have_lse_atomics`, the `scalarModulus` GOT slot and value, and the TLS block).
 Condition 2 (every isCanonical allocation lies in the pool) is the allocator contract
 `AllocSmallIn … Pool` (`Generic/Card/Runtime/Defs/ContractsPool`), cited by the isCanonical
 proof, not by this row. Admissibility of the pool (inF, writeOK, noStack, noLazy) is the program
 side, in `iscBehaviourP`.
+
+**Scope (reviewer-2, 07:14Z).** isCanonical's guarantee holds up to the first syscall or fault in
+its call tree: the window ends there (the non-call guard trips) and makes no further claim. Slow
+paths (`_mi_malloc_generic`, the OS and option-init paths, `lean_del_core_other` finalizers, the
+unwinder) are NOT covered. At v2 the direct-BL closure has 613 functions with 262 SVC/BLR sites
+(pipeline-f6d9, d69f2a75); covering them needs cut premises or a heap-invariant proof (coverage
+item for Doug). No text citing this row may read as covering the whole function unconditionally.
 -/
 @[expose] public section
 open IsaWitness.Std.UserView OSWitness.Standard OSWitness.Machine OSWitness.Contract

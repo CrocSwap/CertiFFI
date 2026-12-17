@@ -34,6 +34,13 @@ route (b2), at the v2 re-pin: the pool's static range (ProgramFacts symbol bound
 and `iscFE`, with `Admissible` shown for it at the real entry, and the allocator tree's callee
 contract states that every block lies in the pool. Route (b1), a generic write-persistence clause
 in `Contract`, is l6-contract's and Doug's to decide, only if v1 must close.
+
+**Scope (reviewer-2, 07:14Z).** isCanonical's guarantee holds up to the first syscall or fault in
+its call tree: the window ends there (the non-call guard trips) and makes no further claim. Slow
+paths (`_mi_malloc_generic`, the OS and option-init paths, `lean_del_core_other` finalizers, the
+unwinder) are NOT covered. At v2 the direct-BL closure has 613 functions with 262 SVC/BLR sites
+(pipeline-f6d9, d69f2a75); covering them needs cut premises or a heap-invariant proof (coverage
+item for Doug). No text citing this row may read as covering the whole function unconditionally.
 -/
 @[expose] public section
 open IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi OSWitness.Standard OSWitness.Machine
