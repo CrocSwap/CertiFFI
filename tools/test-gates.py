@@ -1175,6 +1175,18 @@ if scenario("regen"):
          lambda x: x.replace("LtbSealWitnessR2Chip", "LtbSealWitnessR1Chip", 1))
     expect_fail("regen", d, "C-regen", ["generator witness-state - failed", "needs tag '2'"])
 
+if scenario("zombie"):   # D2315: an import of an IsaWitness module deleted at the pinned rev FAILs G-dep
+    d = copy("zombie-bad")
+    write(d, "CertiFFI/Generic/Card/ZombieImport.lean",
+          "module\n\npublic import IsaWitness.Base.Lint\n\nnamespace CertiFFI.Generic.Card.ZombieImport\n"
+          "end CertiFFI.Generic.Card.ZombieImport\n")
+    expect_fail("zombie", d, "G-dep", ["imports IsaWitness.Base.Lint, which has no source at the pinned IsaWitness"])
+    d = copy("zombie-ok")   # a live isaw module passes
+    write(d, "CertiFFI/Generic/Card/ZombieImport.lean",
+          "module\n\npublic import IsaWitness.Release.Export.LtbSealWitnessR2\n\n"
+          "namespace CertiFFI.Generic.Card.ZombieImport\nend CertiFFI.Generic.Card.ZombieImport\n")
+    expect_ok("zombie", d, "G-dep")
+
 own_rmtree(BASE)   # this process's scratch dir only
 for f in FAILS:
     print("FAILED " + f)

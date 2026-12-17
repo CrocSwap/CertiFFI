@@ -178,7 +178,26 @@ def g_dep(root, mods):
                 v.append(f"manifest: path package {n!r} at {p.get('dir')} is outside every required package")
         else:
             v.append(f"manifest: package {n!r} has type {p.get('type')!r}")
-    return v
+    return v + zombie_imports(root, mods, reqs.get("IsaWitness"))
+
+
+def zombie_imports(root, mods, rev):
+    """D2315 (Doug; burn-3 15:17Z): every `import IsaWitness.*` names a module whose .lean exists at the pinned
+    IsaWitness rev. A sealed store can carry the outputs of deleted modules (Lake never removes outputs: 1216 such
+    modules in isaw-pkg-142c67db0e7), and an import of one would resolve against its stale olean where a cold
+    build fails. Read from the package checkout's git objects at the pinned rev; fails closed when that rev is
+    unreadable."""
+    if not rev:
+        return []
+    pkg = os.path.join(root, ".lake", "packages", "IsaWitness")
+    r = subprocess.run(["git", "-C", pkg, "ls-tree", "-r", "--name-only", rev], capture_output=True, text=True)
+    if r.returncode:
+        return [f"zombie-import check: cannot list IsaWitness at {rev[:12]} ({r.stderr.strip()[:100]})"]
+    have = {f[:-len(".lean")].replace("/", ".") for f in r.stdout.splitlines() if f.endswith(".lean")}
+    return [f"{m.rel}:{ln}: imports {imp}, which has no source at the pinned IsaWitness {rev[:12]} "
+            f"(a deleted module; only a stale olean could satisfy it)"
+            for m in mods for ln, imp, _, _ in m.imports
+            if (imp == "IsaWitness" or imp.startswith("IsaWitness.")) and imp not in have]
 
 
 # ---------------------------------------------------------------- C-layer
