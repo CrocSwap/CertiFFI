@@ -8114,6 +8114,8 @@ V	IsaWitness.Release.Export.LtbWitness.cardWord
 V	IsaWitness.Release.Export.LtbWitness.chkC.match_1
 V	IsaWitness.Release.Export.LtbWitness.pageByte
 V	IsaWitness.Release.Export.LtbWitness.stC
+V	IsaWitness.Release.Export.OsMaintainedSeeReset.agree_rebuild_seeReset
+V	IsaWitness.Release.Export.OsMaintainedSeeReset.osMaintained_seeReset
 V	IsaWitness.Release.Export.ProfileCallOk.profileWs
 V	IsaWitness.Release.Export.ReadReadyView.AccScope
 V	IsaWitness.Release.Export.ReadReadyView.AccScope.casesOn
@@ -14342,6 +14344,8 @@ V	_private.IsaWitness.Release.Export.LtbSealWitnessRChip.0.IsaWitness.Release.Ex
 V	_private.IsaWitness.Release.Export.LtbSealWitnessRChip.0.IsaWitness.Release.Export.LtbSealWitnessR.matched._proof_1_1
 V	_private.IsaWitness.Release.Export.LtbSealWitnessRChip.0.IsaWitness.Release.Export.LtbSealWitnessR.matched._proof_1_2
 V	_private.IsaWitness.Release.Export.LtbSealWitnessRChip.0.IsaWitness.Release.Export.LtbSealWitnessR.matched._proof_1_3
+V	_private.IsaWitness.Release.Export.OsMaintainedSeeReset.0.IsaWitness.Release.Export.OsMaintainedSeeReset.agree_rebuild_seeReset._proof_1_1
+V	_private.IsaWitness.Release.Export.OsMaintainedSeeReset.0.IsaWitness.Release.Export.OsMaintainedSeeReset.osMaintained_seeReset._proof_1_1
 V	_private.IsaWitness.Release.Export.ReadReadyView.0.IsaWitness.Release.Export.ReadReadyView.access_load
 V	_private.IsaWitness.Release.Export.ReadReadyView.0.IsaWitness.Release.Export.ReadReadyView.byte_toNat._proof_1_1
 V	_private.IsaWitness.Release.Export.ReadReadyView.0.IsaWitness.Release.Export.ReadReadyView.byte_toNat._proof_1_2
