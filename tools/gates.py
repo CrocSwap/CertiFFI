@@ -14,7 +14,7 @@ tools/gates.py were read as references only.
 
 C-card replaces the interim C-card0 quarantine (lands with ProgramCardV1 / B2; boss D527).
 """
-import argparse, ast, os, re, shutil, subprocess, sys, time
+import argparse, ast, datetime, os, re, shutil, subprocess, sys, time
 
 # ---------------------------------------------------------------- the source tree
 
@@ -604,28 +604,29 @@ WITNESS_EXEMPT_GUARDS = ("CertiFFI.Generic.Card.LessThanBit.InWindow",)
 # Doug-listed exemptions BY CLAUSE ID for one claim (reviewer-2 (b'): never by clause shape), each with
 # its ruling, expiry and the content hash of the clause it was given for (Doug D2171; C-claim prints the
 # current hash when it differs: a changed clause needs a re-issued ruling):
-# {claim theorem: ((clause id, ruling, until, clause hash), ...)}. An id here may be
+# {claim theorem: ((clause id, ruling, until, clause hash), ...)}; `until` is a hard expiry date
+# YYYY-MM-DD (Doug D2266): past it C-claim fails, and only a new ruling id moves it. An id here may be
 # exempted for that claim even without an exemptable guard; the INFO label names the ruling, and
 # C-claim prints a WARN line (debt, reviewer-2) for every entry while it exists. Empty until Doug rules.
-WITNESS_EXEMPT_IDS = {   # Doug D2106 + D2157: the two A2 witnesses only; remove the entries when the executed witness B (not D2177 STEP B) lands
+WITNESS_EXEMPT_IDS = {   # Doug D2106 + D2157: the two A2 witnesses only; each entry lapses on its date (D2266), or is removed when the executed witness B lands
     "CertiFFI.Programs.Signer.Runtime.card_v1C'_signer": (
         ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', 'e56fe20a6004c4e8', '96e89b95d6e19748@function'),
+         '2026-12-24', 'e56fe20a6004c4e8', '96e89b95d6e19748@function'),
         ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', 'e0ac64f064198927', 'b9514289e309e187@function'),
+         '2026-12-24', 'e0ac64f064198927', 'b9514289e309e187@function'),
         ('hTV→∃k0∃ys∃ks.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '6e098adb3fe999f8', '04cc64289c8674d8@function'),
+         '2026-12-24', '6e098adb3fe999f8', '04cc64289c8674d8@function'),
         ('concl→∃k0∃ys∃ks.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '98e320b0125cde9a', '138dde21858dd23a@function'),),
+         '2026-12-24', '98e320b0125cde9a', '138dde21858dd23a@function'),),
     "CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed": (
         ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '77685d59f23b4ac4', '326525ef2f75384a@function'),
+         '2026-12-24', '77685d59f23b4ac4', '326525ef2f75384a@function'),
         ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', 'cdb8c2e9451fd436', 'afbd6ca501f01768@function'),
+         '2026-12-24', 'cdb8c2e9451fd436', 'afbd6ca501f01768@function'),
         ('hTV→∃k0∃ys∃ks.2.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '09ff2d116bb0f99b', '5744fbc7c0966b6d@function'),
+         '2026-12-24', '09ff2d116bb0f99b', '5744fbc7c0966b6d@function'),
         ('concl→∃k0∃ys∃ks.2.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '06c32a920b55e68b', '301e64d27775cdbd@function'),),
+         '2026-12-24', '06c32a920b55e68b', '301e64d27775cdbd@function'),),
 }
 # end WITNESS_EXEMPT_IDS (test-gates plants anchor here)
 PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise", "runtime-premise",
@@ -728,11 +729,39 @@ def land_base(root):
         reg = {}
         for l in show("tools/rulings.tsv").splitlines()[1:]:
             c = l.split("\t")
-            if len(c) == 5 and re.fullmatch(r"D\d+[a-z]?", c[0]):
-                reg[c[0]] = frozenset(x for x in c[3].split(",") if x)
+            if len(c) in (5, 6) and re.fullmatch(r"D\d+[a-z]?", c[0]):
+                # (scope, expires): Doug D2266 adds the ruling's hard expiry date (6th column)
+                reg[c[0]] = (frozenset(x for x in c[3].split(",") if x), c[5] if len(c) == 6 else None)
     except ValueError:
         reg = None   # no registry at the base: every new ruling id is BAD below
     return base, table, st, reg
+
+
+def parse_date(s):
+    """`YYYY-MM-DD` as a date, else None (Doug D2266: an exemption's `until` is a hard date)."""
+    if not isinstance(s, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
+        return None
+    try:
+        return datetime.date.fromisoformat(s)
+    except ValueError:
+        return None
+
+
+def expiry_bad(table, today):
+    """Doug D2266: every WITNESS_EXEMPT_IDS entry's `until` is a hard expiry date; past it, C-claim fails
+    (the exemption lapses: only a new Doug ruling renews it). `today` is the UTC date of the run."""
+    bad = []
+    for t, es in sorted(table.items()):
+        for e in es:
+            if len(e) < 3:
+                continue
+            d = parse_date(e[2])
+            if d is None:
+                bad.append(f"{t}: ruled id {e[0]}: until {e[2]!r} is not a hard expiry date YYYY-MM-DD (Doug D2266)")
+            elif today > d:
+                bad.append(f"{t}: ruled id {e[0]}: expired on {e[2]} (Doug D2266: the exemption has lapsed; "
+                           "only a new Doug ruling renews it)")
+    return bad
 
 
 def ruling_guard(root, status):
@@ -755,7 +784,7 @@ def ruling_guard(root, status):
             if be is None or len(e) < 4:
                 continue   # a new entry is a new ruling (review); the format check covers its shape
             new_ids = ruling_ids(e[1]) - ruling_ids(be[1])
-            unreg = sorted(i for i in new_ids if reg is None or t not in reg.get(i, ()))
+            unreg = sorted(i for i in new_ids if reg is None or t not in reg.get(i, ((), None))[0])
             if unreg:
                 bad.append(f"{t}: ruled id {e[0]}: ruling id(s) {', '.join(unreg)} not in the land base's "
                            f"tools/rulings.tsv with {t} in scope (reviewer-2 guard: register the ruling first)")
@@ -777,6 +806,17 @@ def ruling_guard(root, status):
                     if not same_src:
                         bad.append(f"{t}: ruled id {e[0]}: re-issue '@function' but the CertiFFI sources, lakefile "
                                    f"or manifest differ from the land base (a content change needs a new ruling)")
+            # Doug D2266: an entry's expiry date moves only under a new ruling id (a rename or function
+            # re-issue never moves it); a legacy condition (not a date) may get its first date (narrows)
+            if e[2] != be[2] and not fresh and parse_date(be[2]) is not None:
+                bad.append(f"{t}: ruled id {e[0]}: expiry date {be[2]} at the land base is now {e[2]} under the same "
+                           f"ruling ({e[1]}): only a new Doug ruling id moves the date (D2266)")
+            if reg is not None and parse_date(e[2]) is not None:   # within each registered ruling's expiry
+                for i in sorted(ruling_ids(e[1])):
+                    x = reg.get(i, ((), None))[1]
+                    if parse_date(x) is not None and parse_date(e[2]) > parse_date(x):
+                        bad.append(f"{t}: ruled id {e[0]}: date {e[2]} is past ruling {i}'s expiry {x} "
+                                   f"(tools/rulings.tsv at the land base; Doug D2266)")
             if bst.get(t) == "SUSPENDED" and status.get(t) != "SUSPENDED" and not fresh:
                 bad.append(f"{t}: SUSPENDED at the land base, now {status.get(t)}, with the same ruling ({e[1]}) "
                            f"on {e[0]}: only a new ruling lifts a suspension (reviewer-2 guard)")
@@ -832,6 +872,7 @@ def c_claim(root, mods):
             for t, es in sorted(WITNESS_EXEMPT_IDS.items()) for e in es
             if len(e) not in (4, 5) or not re.fullmatch(r"[0-9a-f]{16}", e[3])
             or (len(e) == 5 and not re.fullmatch(r"[0-9a-f]{16}@(CertiFFI\.Programs\.\w+\.Facts|function)", e[4]))]
+    bad += expiry_bad(WITNESS_EXEMPT_IDS, datetime.datetime.now(datetime.timezone.utc).date())
     bad += ruling_guard(root, {r[0]: r[5] for r in rows})
     unex = {r[0]: [x for x in r[7].split(",") if x != "-"] for r in rows}
     for t, es in sorted(WITNESS_EXEMPT_IDS.items()):   # review-ct HIGH-3: table rows are live

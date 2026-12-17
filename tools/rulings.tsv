@@ -1,3 +1,4 @@
-id	by	date	scope	note
-D2106	Doug	2026-12-17	CertiFFI.Programs.Signer.Runtime.card_v1C'_signer,CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed	by-id exemption of the per-step OwnStep clauses for the two A2 witnesses (WITNESS_EXEMPT_IDS); until the executed witness B lands
-D2157	Doug	2026-12-17	CertiFFI.Programs.Signer.Runtime.card_v1C'_signer,CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed	an unexercised claims.tsv id only by ruling or claim-level vacuity; the remaining per-step ids of the two A2 witnesses ruled
+id	by	date	scope	note	expires
+D2106	Doug	2026-12-17	CertiFFI.Programs.Signer.Runtime.card_v1C'_signer,CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed	by-id exemption of the per-step OwnStep clauses for the two A2 witnesses (WITNESS_EXEMPT_IDS); until the executed witness B lands	2026-12-24
+D2157	Doug	2026-12-17	CertiFFI.Programs.Signer.Runtime.card_v1C'_signer,CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed	an unexercised claims.tsv id only by ruling or claim-level vacuity; the remaining per-step ids of the two A2 witnesses ruled	2026-12-24
+D2266	Doug	2026-12-17	CertiFFI.Programs.Signer.Runtime.card_v1C'_signer,CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed	v2 re-rule (STEP B, d69f2a75): the same 4 per-step clause ids per claim exempt at v2 (0 executed steps), with the v2 clause hashes; hard expiry	2026-12-24
