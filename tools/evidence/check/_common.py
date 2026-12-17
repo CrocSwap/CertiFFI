@@ -126,7 +126,7 @@ def parse_funcs(lines):
     return funcs
 
 
-def taint_census(funcs, scope, pages):
+def taint_census(funcs, scope, pages, entry=None):
     """S3.4d taint scan as a forward dataflow over each function's CFG (reviewer-2 MED-1 on D-ALLOCOUT),
     with argument escapes (MED-2).
 
@@ -187,14 +187,14 @@ def taint_census(funcs, scope, pages):
     while True:
         stores, escapes, R2 = [], [], set()
         for fn in sorted(scope):
-            s, e, rt = _census_fn(funcs.get(fn, []), fn, transfer, join, R, X)
+            s, e, rt = _census_fn(funcs.get(fn, []), fn, transfer, join, R, X, (entry or {}).get(fn, {}))
             stores += s; escapes += e
             if rt: R2.add(fn)
         if R2 <= R: return stores, escapes
         R |= R2
 
 
-def _census_fn(ins, fn, transfer, join, R, X):
+def _census_fn(ins, fn, transfer, join, R, X, start):
     stores, escapes, rets = [], [], False
     if True:
         if not ins: return [], [], False
@@ -208,7 +208,7 @@ def _census_fn(ins, fn, transfer, join, R, X):
                 m = re.search(r"\b([0-9a-f]+) <", args)
                 if m and int(m.group(1), 16) in idx: s.append(idx[int(m.group(1), 16)])
             succ.append(s)
-        IN = [None] * len(ins); IN[0] = {}
+        IN = [None] * len(ins); IN[0] = dict(start)
         work = [0]
         while work:
             i = work.pop()
@@ -242,3 +242,55 @@ def _census_fn(ins, fn, transfer, join, R, X):
                      if st[b] is not None and (rest == "" or re.fullmatch(r"#-?(0x[0-9a-f]+|\d+)", rest)) else None)
                 stores.append((fn, a, op, args, A))
     return stores, escapes, rets
+
+
+def const_states(ins):
+    """Constant propagation over one function (reviewer-2 C2 on D-ALLOCOUT): for each instruction, the state
+    before it maps a register (x-name) to the frozenset of constants it may hold; a register not in the map
+    may hold anything. Defs: mov #imm / movz without shift / mov from wzr|xzr / mov reg (copy) / csel, csinc
+    and cset (from both inputs; csinc's second input + 1, cset 0 or 1); any other write, and any call for
+    x0..x18, makes it unknown. Same CFG and join (union, unknown absorbing) as taint_census."""
+    X = lambda r: "x" + r[1:] if re.fullmatch(r"[wx]\d+", r) else ("zr" if r in ("wzr", "xzr") else r)
+    def val(st, r):
+        return frozenset([0]) if X(r) == "zr" else st.get(X(r))
+    def transfer(st, op, args):
+        st = dict(st)
+        if op in ("bl", "blr"):
+            for i in range(19): st.pop("x%d" % i, None)
+            return st
+        o = [x.strip() for x in re.split(r",(?![^\[]*\])", args)] if args else []
+        if not o or op.startswith(("st", "cmp", "cmn", "tst", "b", "cb", "tb", "ret", "nop", "prfm")): return st
+        d = X(o[0]); new = None
+        if op in ("mov", "movz") and len(o) == 2 and re.fullmatch(r"#(0x[0-9a-f]+|\d+)", o[1]): new = frozenset([int(o[1][1:], 0)])
+        elif op == "mov" and len(o) == 2: new = val(st, o[1])
+        elif op == "csel" and len(o) == 4:
+            a, b = val(st, o[1]), val(st, o[2]); new = a | b if a is not None and b is not None else None
+        elif op == "csinc" and len(o) == 4:
+            a, b = val(st, o[1]), val(st, o[2]); new = a | frozenset(x + 1 for x in b) if a is not None and b is not None else None
+        elif op == "cset": new = frozenset([0, 1])
+        if new is None: st.pop(d, None)
+        else: st[d] = new
+        if op in LOADPAIR and len(o) > 1: st.pop(X(o[1]), None)
+        return st
+    def join(s1, s2):
+        return {r: s1[r] | s2[r] for r in s1.keys() & s2.keys()}
+    idx = {a: i for i, (a, _, _) in enumerate(ins)}
+    succ = []
+    for i, (a, op, args) in enumerate(ins):
+        s = []
+        if op == "br": s = list(range(len(ins)))
+        elif op not in ("ret", "b"): s = [i + 1] if i + 1 < len(ins) else []
+        if BRANCH.match(op) and op != "bl":
+            m = re.search(r"\b([0-9a-f]+) <", args)
+            if m and int(m.group(1), 16) in idx: s.append(idx[int(m.group(1), 16)])
+        succ.append(s)
+    IN = [None] * len(ins)
+    if not ins: return IN
+    IN[0] = {}; work = [0]
+    while work:
+        i = work.pop()
+        out = transfer(IN[i], ins[i][1], ins[i][2])
+        for j in succ[i]:
+            nj = out if IN[j] is None else join(IN[j], out)
+            if nj != IN[j]: IN[j] = nj; work.append(j)
+    return IN

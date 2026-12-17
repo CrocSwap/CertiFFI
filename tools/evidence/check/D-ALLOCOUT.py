@@ -29,7 +29,7 @@ facts OCC rows mi.errorMsgGate, mi.warnMsgGate and mi.verboseMsgGate pin those i
 usage: python3 -I tools/evidence/check/D-ALLOCOUT.py [REPO_ROOT]"""
 import os, re, shutil, struct, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import Check, facts, image, run, parse_funcs, taint_census, LOADPAIR, EV
+from _common import Check, facts, image, run, parse_funcs, taint_census, const_states, LOADPAIR, EV
 
 c = Check("D-ALLOCOUT")
 fx = facts(c)
@@ -181,6 +181,29 @@ for (cal, rv), sites in sorted(ESC.items(), key=str):
     else:
         bad.append((cal, rv, "callee not argued"))
 if bad: c.fail("tainted argument escapes not covered by the argument: %r" % bad[:8])
+# reviewer-2 C2: post-seal, show_errors / verbose stay put only while their init word is nonzero (the guard above).
+# Their writers: mi_option_set (init write 2, (4) below) and mi_option_init itself. In mi_option_init, called with a
+# gating desc, every store is at a static address inside that desc's entry, and every store to the init word
+# [desc+8, desc+12) stores a register whose possible values (constant propagation) are known and all nonzero.
+mi = funcs_all.get(MIOI, [])
+cst = const_states(mi)
+initst = set()
+for V in sorted(gating_entries):
+    st2, es2 = taint_census(funcs_all, {MIOI}, PAGES, entry={MIOI: {"x0": V}})
+    if es2: c.fail("mi_option_init(desc=%#x) passes the desc on: %r" % (V, [(hex(a), cal) for _, a, cal, _ in es2]))
+    for f, a, op, args, A in st2:
+        if A is None or not V <= A < V + 32: c.fail("mi_option_init(desc=%#x) stores outside the entry at %#x" % (V, a))
+        width = int(re.match(r"__aarch64_\w+?(\d+)_", op).group(1)) if op.startswith("__aarch64") else 16 if op.startswith("stp") else 8 if op in ("str", "stur") and args.startswith("x") else 4 if op in ("str", "stur") else 2 if "h" in op[2:] else 1 if "b" in op[2:] else 8
+        if A < V + 12 and V + 8 < A + width:
+            if op not in ("str", "stur") or not args.startswith("w") or A != V + 8:
+                c.fail("mi_option_init init-word store of unexpected form at %#x: %s %s" % (a, op, args))
+            i = [k for k, (x, _, _) in enumerate(mi) if x == a][0]
+            vals = (cst[i] or {}).get("x" + args.split(",")[0].strip()[1:])
+            if vals is None or 0 in vals: c.fail("mi_option_init init store at %#x may store %r" % (a, sorted(vals) if vals else "anything"))
+            initst.add("%#x:%s" % (a - mi[0][0], "/".join(map(str, sorted(vals)))))
+if not initst: c.fail("no init-word store found in mi_option_init (the C2 check would be vacuous)")
+c.result("optionInitInitStores", ",".join(sorted(initst)))
+
 c.result("escapes", ";".join("%s(%s)x%d" % (cal.split("P")[0], ",".join("%s=%s" % rv1 for rv1 in rv), len(s)) for (cal, rv), s in sorted(ESC.items(), key=str)))
 # MED-3 (reviewer-2): the tainted-store count is NOT pinned until the row and its artifact agree (19 vs 34)
 c.result("gateStores", ",".join(hex(a) for a in want))

@@ -1204,6 +1204,19 @@ if scenario("evidence"):
     print(f"{'PASS' if okc else 'MISS'} evidence: taint_census finds the store reached by a branch, the returned pointer and the escape")
     if not okc:
         FAILS.append(f"evidence: taint_census plant: got {st} {es}")
+    # reviewer-2 C2: a mov w9, #0 reaching an init-word store shows 0 among its possible values
+    ci = cm.parse_funcs("""0000000000001000 <f>:
+    1000:\tmov\tw9, #0x2
+    1004:\tcbz\tx0, 1010 <f+0x10>
+    1008:\tmov\tw9, #0x0
+    100c:\tnop
+    1010:\tstr\tw9, [x19, #8]
+    1014:\tret
+""".splitlines())["f"]
+    okk = cm.const_states(ci)[4].get("x9") == frozenset({0, 2})
+    print(f"{'PASS' if okk else 'MISS'} evidence: const_states sees the zero reaching the init store")
+    if not okk:
+        FAILS.append(f"evidence: const_states plant: got {cm.const_states(ci)[4]}")
     ok = [n for _, _, n in sv] == [None, None, 293, None, None, None]
     print(f"{'PASS' if ok else 'MISS'} evidence: svc_numbers resolves only the straight-line mov (ldp/branch target/call/writeback/br reset)")
     if not ok:
