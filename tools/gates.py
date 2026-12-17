@@ -330,6 +330,42 @@ def c_generic_graph(root, mods):
 
 
 
+def c_regress(root, mods):
+    """C-regress (D2177 STEP A acceptance, reviewer-2): every Lean regression file listed in
+    tools/regressions.tsv (path relative to root, under tools/; note) elaborates against the built
+    tree (`lake env lean -DwarningAsError=true`, nothing written under root). A listed file that is
+    missing, outside tools/, or not a .lean file fails; an empty registry passes."""
+    import subprocess
+    path = os.path.join(root, "tools", "regressions.tsv")
+    if not os.path.exists(path):
+        return []
+    try:
+        rows = read_tsv(path, 2)
+    except Exception as e:
+        return [f"cannot read tools/regressions.tsv: {e}"]
+    lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
+    v = []
+    for rel, _ in rows:
+        f = os.path.realpath(os.path.join(root, rel))
+        if not (f.startswith(os.path.join(os.path.realpath(root), "tools") + os.sep)
+                and f.endswith(".lean")):
+            v.append(f"tools/regressions.tsv: {rel}: not a .lean file under tools/")
+            continue
+        if not os.path.isfile(f):
+            v.append(f"tools/regressions.tsv: {rel}: missing")
+            continue
+        try:
+            r = subprocess.run([lake, "env", "lean", "-DwarningAsError=true", f], cwd=root,
+                               capture_output=True, text=True, timeout=120)
+        except subprocess.TimeoutExpired:
+            v.append(f"{rel}: regression run timed out (120 s)")
+            continue
+        if r.returncode != 0:
+            errs = [l for l in (r.stdout + r.stderr).splitlines() if "error" in l] or ["(no output)"]
+            v.append(f"{rel}: regression fails: {errs[0][:300]}")
+    return v
+
+
 # ---------------------------------------------------------------- semantic checks (one Lean run)
 
 STD3 = ("propext", "Classical.choice", "Quot.sound")
@@ -350,6 +386,9 @@ def semantic(root, mods):
         return _SEM[key]
     with open(os.path.join(root, "tools", "semantic.lean.in"), encoding="utf-8") as f:
         body = f.read()
+    # Doug D2143: every check of the run in one #phasec_all block, G-exec first: the later checks
+    # read the dependency map its closure walk builds (tools/semantic.lean.in); checks and order unchanged
+    body += "\n#phasec_all\n#phasec_semantic\n"
     try:
         claims, premises, heads = read_claims(root)
     except Exception as e:
@@ -362,7 +401,7 @@ def semantic(root, mods):
     witness = claim_witness(root)   # Doug D2084: each named witness against its generated type
     unex = claim_unexercised(root)
     body += "".join(f"\n#phasec_witness {thm} {witness[thm]} \"{status[thm]}\" [{q(unex[thm])}] [{q(WITNESS_EXEMPT_GUARDS)}]"
-                    f" [{q([i + '|' + r + '|' + u for i, r, u in WITNESS_EXEMPT_IDS.get(thm, ())])}]\n"
+                    f" [{q(['|'.join(e) for e in WITNESS_EXEMPT_IDS.get(thm, ())])}]\n"
                     for thm, _, _ in claims if witness[thm] != "-")
     try:   # statement theorems (burn-3 MED-1): listed, never inferred from a name
         stmts = [r[0] for r in read_tsv(os.path.join(root, "tools", "card-statements.tsv"), 2)]
@@ -391,6 +430,7 @@ def semantic(root, mods):
     opened = [c for c, _, _ in claims if status[c] == "OPEN"]
     if opened:   # Doug D2052 (reviewer-3): an OPEN stub is not proved yet and is not citable
         body += f"\n#phasec_open [{', '.join(opened)}]\n"
+    body += "\n#phasec_all_end\n"
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
     with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
         gen = os.path.join(td, "PhasecSemantic.lean")
@@ -547,24 +587,36 @@ CLAIM_STATUS_RE = r"PROVED|OPEN|PROVED:[A-Za-z_][\w.']*"
 # witness predicate (to be fixed with the realistic witness); until then the check is the
 # joint-satisfiability type below.
 WITNESS_STEP = False
-# Doug D2099: a witness may leave unexercised only clauses guarded by one of these (a 0-step witness
-# does not reach the card window's steps); every other guarded clause is exercised.
+# Doug D2099/D2157: a witness may leave unexercised only clauses guarded by one of these (a 0-step
+# witness does not reach the card window's steps). The guard is necessary, not sufficient: such a
+# clause is also ruled by id (WITNESS_EXEMPT_IDS, with its content hash, D2171) or proved vacuous at
+# claim level (`id@L`, D2157). Every other guarded clause is exercised.
 WITNESS_EXEMPT_GUARDS = ("CertiFFI.Generic.Card.LessThanBit.InWindow",)
 # Doug-listed exemptions BY CLAUSE ID for one claim (reviewer-2 (b'): never by clause shape), each with
-# its ruling and expiry: {claim theorem: ((clause id, ruling, until), ...)}. An id here may be
+# its ruling, expiry and the content hash of the clause it was given for (Doug D2171; C-claim prints the
+# current hash when it differs: a changed clause needs a re-issued ruling):
+# {claim theorem: ((clause id, ruling, until, clause hash), ...)}. An id here may be
 # exempted for that claim even without an exemptable guard; the INFO label names the ruling, and
 # C-claim prints a WARN line (debt, reviewer-2) for every entry while it exists. Empty until Doug rules.
-WITNESS_EXEMPT_IDS = {   # Doug D2106: the two A2 witnesses only; remove the entries when B lands
+WITNESS_EXEMPT_IDS = {   # Doug D2106 + D2157: the two A2 witnesses only; remove the entries when B lands
     "CertiFFI.Programs.Signer.Runtime.card_v1C'_signer": (
-        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
-         'the executed witness (B / contract GB10 witness) lands'),
-        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
-         'the executed witness (B / contract GB10 witness) lands'),),
+        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
+         'the executed witness (B / contract GB10 witness) lands', '96e89b95d6e19748'),
+        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
+         'the executed witness (B / contract GB10 witness) lands', 'b9514289e309e187'),
+        ('hTV→∃k0∃ys∃ks.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
+         'the executed witness (B / contract GB10 witness) lands', '04cc64289c8674d8'),
+        ('concl→∃k0∃ys∃ks.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
+         'the executed witness (B / contract GB10 witness) lands', '138dde21858dd23a'),),
     "CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed": (
-        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
-         'the executed witness (B / contract GB10 witness) lands'),
-        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
-         'the executed witness (B / contract GB10 witness) lands'),),
+        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
+         'the executed witness (B / contract GB10 witness) lands', '326525ef2f75384a'),
+        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
+         'the executed witness (B / contract GB10 witness) lands', 'afbd6ca501f01768'),
+        ('hTV→∃k0∃ys∃ks.2.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
+         'the executed witness (B / contract GB10 witness) lands', '5744fbc7c0966b6d'),
+        ('concl→∃k0∃ys∃ks.2.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
+         'the executed witness (B / contract GB10 witness) lands', '301e64d27775cdbd'),),
 }
 # end WITNESS_EXEMPT_IDS (test-gates plants anchor here)
 PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise", "runtime-premise",
@@ -632,7 +684,8 @@ def claim_witness(root):
 
 
 def claim_unexercised(root):
-    """{theorem: [guarded-clause ids]} from tools/claims.tsv (D2084 spec v2; `-`: none)."""
+    """{theorem: [guarded-clause ids; `id@L`: L proves it vacuous at claim level, Doug D2157]} from
+    tools/claims.tsv (D2084 spec v2; `-`: none)."""
     return {c[0]: [x for x in c[7].split(",") if x != "-"]
             for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)}
 
@@ -665,8 +718,11 @@ def c_claim(root, mods):
     other proposition binders, the cᵢ the generated guarded clauses of the hypotheses and the
     conclusion that the row's unexercised column does not exempt, Ex c a clause exercised in the
     same view; a root clause may not be exempted, every exempted id must be a clause id, and an
-    exempted clause must be guarded by one of WITNESS_EXEMPT_GUARDS (Doug D2099: InWindow); the
-    witness's axioms are propext, Classical.choice, Quot.sound only. The INFO label lists the
+    exempted clause must be guarded by one of WITNESS_EXEMPT_GUARDS (Doug D2099: InWindow). The guard
+    is necessary, not sufficient (reviewer-2 LOW): the clause must also be (a) proved vacuous at claim
+    level (`id@L`, Doug D2157) or (b) ruled by id in WITNESS_EXEMPT_IDS with the clause's current
+    content hash (Doug D2157/D2171). The witness's axioms are propext, Classical.choice, Quot.sound
+    only. The INFO label lists the
     exercised count, the unexercised ids and the opaque (∨/↔) positions."""
     bad = sem_bad(root, mods, "C-claim")
     try:
@@ -678,14 +734,17 @@ def c_claim(root, mods):
     bad += [f"{r[0]}: no non-vacuity witness (Doug D2084: name the witness theorem in the claims.tsv witness column)"
             for r in rows if r[6] == "-"]
     bad += [f"INFO WARN by-ruling witness exemption (debt): {t}: {i} ({r}; until {u})"
-            for t, es in sorted(WITNESS_EXEMPT_IDS.items()) for i, r, u in es]
+            for t, es in sorted(WITNESS_EXEMPT_IDS.items()) for i, r, u, *_ in es]
+    bad += [f"{t}: WITNESS_EXEMPT_IDS entry {e} is not (id, ruling, until, clause hash) (Doug D2171)"
+            for t, es in sorted(WITNESS_EXEMPT_IDS.items()) for e in es
+            if len(e) != 4 or not re.fullmatch(r"[0-9a-f]{16}", e[3])]
     unex = {r[0]: [x for x in r[7].split(",") if x != "-"] for r in rows}
     for t, es in sorted(WITNESS_EXEMPT_IDS.items()):   # review-ct HIGH-3: table rows are live
         if t not in unex:
             bad.append(f"WITNESS_EXEMPT_IDS names {t}, which is not a claims.tsv row (stale ruling entry)")
             continue
         bad += [f"{t}: WITNESS_EXEMPT_IDS id {i} is not in its unexercised column (stale ruling entry)"
-                for i, _, _ in es if i not in unex[t]]
+                for i, *_ in es if i not in [x.split("@")[0] for x in unex[t]]]
     for thm, _, _, pl, _, st, _, _ in rows:
         if st == "OPEN":
             bad += [f"{thm}: OPEN row names premise {p}, which has no tools/premises.tsv row"
@@ -1024,10 +1083,298 @@ def c_gen(root, mods):
 
 # ---------------------------------------------------------------- driver
 
+
+# ---------------------------------------------------------------- C-const (D2177; Doug yes, D527; sve-v-6050)
+
+# pipeline schema v0 (06:22Z): CertiFFI/Programs/<P>/Facts.lean, header + `image sha256: <64hex>`
+FACTS_HDR = "Generated by program-facts (tools/card-gen/programfacts.py) -- do not edit"
+FACTS_IMG_RE = re.compile(r"^\s*image sha256: ([0-9a-f]{64})\s*$", re.M)
+FACTS_DEF_RE = re.compile(r"def ([A-Za-z_][\w'.]*) : (Nat|String|List Nat) := (0x[0-9a-fA-F_]+|[0-9][0-9_]*|"
+                          r"\"[^\"\\]*\"|\[[0-9a-fA-Fx_, ]*\])$")
+FACTS_REF_RE = re.compile(r"@facts:([A-Z][A-Za-z0-9]*\.[A-Za-z][A-Za-z0-9_.]*[A-Za-z0-9_])")
+# programfacts segment data modules (SignerFacts/Data*): generated data, exempt, tied to a pinned image
+FACTS_DATA_MARKER = "Generated by tools/card-gen/programfacts.py from the ELF with sha256"
+FACTS_DATA_SHA_RE = re.compile(re.escape(FACTS_DATA_MARKER) + r"\s*`([0-9a-f]{64})`")
+# Generated image data (not facts): exempt from the scan, but tied to a pinned image like facts.
+IMAGE_DATA_MARKER = "GENERATED by tools/evidence/cc-image/gen-signer-image.py"
+CONST_MIN = 0x1000          # smaller values are not image constants for this check (page size floor)
+NUM_RE = re.compile(r"(?<![\w.'])(0[xX][0-9a-fA-F_]+|0[bB][01_]+|[0-9][0-9_]*)(?:#\d+)?(?![\w.'])")
+# reviewer-2 (06:35Z): in row text, a bare hex run (5-16 digits, with both a digit and a letter, so
+# decimals and English words are not hex) is an address too.
+BARE_HEX_RE = re.compile(r"(?<![\w.'/-])(?!D\d+(?![\w.']))(?!0[bBxX])(?=[0-9a-fA-F]*[0-9])(?=[0-9a-fA-F]*[a-fA-F])"
+                         r"([0-9a-fA-F]{5,6})(?![\w.'/-])")
+FACTS_ABI_NAMES = {"filterArch", "filterDefault"}   # burn-3 LOW-1: the only facts that may be kind ABI
+FACTS_NONTABLES = {"witness-states.tsv"}   # tools/facts/ files that are not program-facts tables (by name)
+SPAN_FLOOR = 0x1000   # the span rule starts past the ELF header page: flags/counts below it are not addresses
+ELF_MAPPING_SYM = re.compile(r"^\$[a-z](\..*)?$")
+
+
+def num_value(lit):
+    t = lit.replace("_", "").lower()
+    return int(t[2:], 16) if t.startswith("0x") else int(t[2:], 2) if t.startswith("0b") else int(t, 10)
+
+
+def read_images(root):
+    """tools/images.tsv: elf_sha256, path (header line first). Every program of tools/programs.tsv
+    needs a row whose file exists and hashes to that sha."""
+    rows = {}
+    with open(os.path.join(root, "tools", "images.tsv"), encoding="utf-8") as f:
+        lines = [l.rstrip("\n") for l in f if l.strip()]
+    for l in lines[1:]:
+        c = l.split("\t")
+        if len(c) != 2 or not re.fullmatch(r"[0-9a-f]{64}", c[0]):
+            raise ValueError(f"images.tsv: bad row {l!r}")
+        rows[c[0]] = os.path.expanduser(c[1])
+    return rows
+
+
+def elf_constants(path):
+    """value -> description for ELF symbol values (mapping symbols $x/$d dropped), section and
+    PT_LOAD/RELRO/TLS bounds, all >= CONST_MIN."""
+    import subprocess
+    V = {}
+    def add(v, what):
+        if v >= CONST_MIN:
+            V.setdefault(v, what)
+    out = subprocess.run(["readelf", "-sW", path], capture_output=True, text=True, check=True).stdout
+    for l in out.splitlines():
+        c = l.split()
+        if len(c) >= 8 and c[0].endswith(":") and re.fullmatch(r"[0-9a-f]+", c[1]) \
+                and not ELF_MAPPING_SYM.match(c[7]):
+            add(int(c[1], 16), "symbol " + c[7])
+    out = subprocess.run(["readelf", "-lW", path], capture_output=True, text=True, check=True).stdout
+    for l in out.splitlines():
+        c = l.split()
+        if c and c[0] in ("LOAD", "GNU_RELRO", "TLS", "DYNAMIC") and len(c) >= 6:
+            va, filesz, memsz = int(c[2], 16), int(c[4], 16), int(c[5], 16)
+            add(va, f"{c[0]} start"); add(va + memsz, f"{c[0]} end"); add(memsz, f"{c[0]} memsz")
+            add(filesz, f"{c[0]} filesz"); add(va + filesz, f"{c[0]} file end")
+    out = subprocess.run(["readelf", "-SW", path], capture_output=True, text=True, check=True).stdout
+    for l in out.splitlines():
+        m = re.match(r"\s*\[\s*\d+\]\s+(\S+)\s+\S+\s+([0-9a-f]+)\s+[0-9a-f]+\s+([0-9a-f]+)", l)
+        if m:
+            va, sz = int(m[2], 16), int(m[3], 16)
+            if va:
+                add(va, f"section {m[1]} start"); add(va + sz, f"section {m[1]} end")
+    return V
+
+
+def elf_span(path):
+    """[lowest PT_LOAD vaddr (the image base), highest vaddr + memsz) of an ELF."""
+    import subprocess
+    lo, hi = None, None
+    out = subprocess.run(["readelf", "-lW", path], capture_output=True, text=True, check=True).stdout
+    for l in out.splitlines():
+        c = l.split()
+        if c and c[0] == "LOAD" and len(c) >= 6:
+            va, memsz = int(c[2], 16), int(c[5], 16)
+            lo = va if lo is None else min(lo, va)
+            hi = va + memsz if hi is None else max(hi, va + memsz)
+    return (lo or 0, hi or 0)
+
+
+def facts_constants(m):
+    """value -> name for the named constants of a generated facts module: numeric literals outside
+    `[...]` list literals (lists hold card code words and segment bytes, which are data)."""
+    V, depth, name = {}, 0, "?"
+    for line in m.src.splitlines():
+        d = re.match(r"\s*(?:def|abbrev)\s+(\S+)", line)
+        if d:
+            name = d[1]
+        fld = re.match(r"\s*(\w+)\s*:=", line)
+        i = 0
+        while i < len(line):
+            ch = line[i]
+            if ch == "[":
+                depth += 1; i += 1; continue
+            if ch == "]":
+                depth = max(0, depth - 1); i += 1; continue
+            mm = NUM_RE.match(line, i) if (i == 0 or not (line[i - 1].isalnum() or line[i - 1] in "_.'")) else None
+            if mm and depth == 0:
+                v = num_value(mm[1])
+                if v >= CONST_MIN:
+                    V.setdefault(v, f"{name}.{fld[1]}" if fld else name)
+                i = mm.end(); continue
+            i += 1
+    return V
+
+
+def c_const(root, mods):
+    """C-const (Doug D2177): a numeric image constant may appear only in a generated program-facts
+    module (CertiFFI/Programs/<P>/Interface/Facts.lean, pipeline schema v0, tied to an image pinned in
+    tools/programs.tsv). Image constants are identified BY VALUE: the facts modules' named
+    constants plus each pinned image's ELF symbol values and segment/section bounds (tools/images.tsv),
+    every value >= 0x1000. FAIL: such a value as a numeric literal (hex, binary, decimal, `_`, any
+    `#width`) in any other CertiFFI module outside comments, or anywhere in tools/premises.tsv (rows
+    cite `@facts:<P>.<name>`, which must resolve). tools/facts/*.tsv must agree with Facts.lean.
+    Card instruction encodings, ISA decode masks and synthetic witness addresses are not image values
+    and pass (boss 06:22Z). Generated image data (programfacts segment data, gen-signer-image) is
+    exempt but must name a pinned image.
+    Known gap (reviewer-2 LOW): in row prose a bare hex run is checked only at 5-6 digits (7+ collide
+    with git short shas), so a row must write an image address as 0x... or as an @facts: reference."""
+    pinned = {r[1] for r in read_programs(root)}
+    v = []
+    try:
+        images = read_images(root)
+    except (OSError, ValueError) as e:
+        return [f"tools/images.tsv: {e}"]
+    V, spans = {}, []
+    for sha in sorted(pinned):
+        p = images.get(sha)
+        if p is None:
+            v.append(f"tools/images.tsv: no ELF path for pinned image {sha[:16]}"); continue
+        try:
+            got = sha256_file(p)
+        except OSError as e:
+            v.append(f"tools/images.tsv: {p}: {e.strerror}"); continue
+        if got != sha:
+            v.append(f"tools/images.tsv: {p} has sha256 {got[:16]}, not the pinned {sha[:16]}"); continue
+        for val, what in elf_constants(p).items():
+            V.setdefault(val, f"{what} of {sha[:8]}")
+        spans.append((*elf_span(p), sha[:8]))
+    generated, refs = set(), {}          # refs: "<P>.<name>" -> (value, image sha)
+    # facts rows of kind ABI (Linux ABI / filter policy values that the image merely carries, e.g.
+    # AUDIT_ARCH_AARCH64, SECCOMP_RET_KILL_PROCESS) stay citable but are not image constants by value
+    abi = set()
+    fdir0 = os.path.join(root, "tools", "facts")
+    for f in (sorted(os.listdir(fdir0)) if os.path.isdir(fdir0) else []):
+        if f.endswith(".tsv"):
+            for l in open(os.path.join(fdir0, f), encoding="utf-8").read().splitlines():
+                c = l.split("\t")
+                if len(c) > 2 and c[2] == "ABI":
+                    try:
+                        av = num_value(c[1])
+                    except ValueError:
+                        v.append(f"tools/facts/{f}: ABI row {c[0]!r} value does not parse"); continue
+                    sp = next((s for s in spans if s[0] <= av < s[1]), None)
+                    if c[0] not in FACTS_ABI_NAMES:
+                        v.append(f"tools/facts/{f}: ABI row {c[0]} is not in FACTS_ABI_NAMES (gates.py); "
+                                 f"only listed Linux ABI facts may be kind ABI")
+                    elif sp:   # boss 07:48Z / reviewer-2: an ABI tag never covers an in-image value
+                        v.append(f"tools/facts/{f}: ABI row {c[0]} = {c[1]} lies inside the image span "
+                                 f"[{sp[0]:#x}, {sp[1]:#x}) of {sp[2]}; an image value cannot be tagged ABI")
+                    else:
+                        abi.add(c[0])
+    for m in mods:
+        if FACTS_HDR in m.raw:
+            shas = FACTS_IMG_RE.findall(m.raw)
+            parts = m.rel.split(os.sep)
+            if len(shas) != 1 or shas[0] not in pinned:
+                v.append(f"{m.rel}: program-facts module names image {shas or 'none'}, "
+                         f"not exactly one image pinned in tools/programs.tsv")
+            if parts[:2] != [LIB, "Programs"] or parts[3:] not in (["Facts.lean"], ["Interface", "Facts.lean"]):
+                v.append(f"{m.rel}: a program-facts module must be {LIB}/Programs/<Program>/Interface/Facts.lean")
+            prog = parts[2] if len(parts) > 2 else "?"
+            if m.imports:
+                v.append(f"{m.rel}: a program-facts module imports nothing (data only)")
+            generated.add(m.rel)
+            for ln, line in enumerate(m.src.splitlines(), 1):
+                s = line.strip()
+                if not s or s in ("module", "@[expose] public section", "public section", "end") \
+                        or re.match(r"(namespace|end|set_option)\b", s):
+                    continue
+                d = FACTS_DEF_RE.match(s)
+                if not d:
+                    v.append(f"{m.rel}:{ln}: a program-facts module has only `def <name> : Nat | String | "
+                             f"List Nat := <literal>` lines")
+                    continue
+                val = num_value(d[3]) if d[2] == "Nat" else d[3].strip('"') if d[2] == "String" else \
+                    tuple(num_value(x.strip()) for x in d[3].strip("[]").split(",") if x.strip())
+                refs[f"{prog}.{d[1]}"] = (val, shas[0] if shas else "")
+                if d[2] == "Nat" and d[3].lower().startswith("0x") and val >= CONST_MIN and d[1] not in abi:
+                    V[val] = f"facts {prog}.{d[1]}"
+            sd = refs.get(f"{prog}.imageSha256")
+            if sd and shas and sd[0] != int(shas[0], 16):
+                v.append(f"{m.rel}: imageSha256 def disagrees with the header image sha256")
+        elif FACTS_DATA_MARKER in m.raw:
+            if not (set(FACTS_DATA_SHA_RE.findall(m.raw)) <= pinned and FACTS_DATA_SHA_RE.search(m.raw)):
+                v.append(f"{m.rel}: generated program-facts data does not name an image pinned in tools/programs.tsv")
+            generated.add(m.rel)
+            for val, name in facts_constants(m).items():
+                V.setdefault(val, f"facts data {name}")
+        elif IMAGE_DATA_MARKER in m.raw:
+            if not any(s[:16] in m.raw for s in pinned):
+                v.append(f"{m.rel}: generated image data does not name an image pinned in tools/programs.tsv")
+            generated.add(m.rel)
+    for m in mods:
+        if m.rel in generated:
+            continue
+        generic = m.rel.startswith(os.path.join(LIB, "Generic") + os.sep)
+        for ln, line in enumerate(m.src.splitlines(), 1):
+            for mm in NUM_RE.finditer(line):
+                val = num_value(mm[1])
+                if val in V:
+                    where = "Generic must take it as a parameter" if generic else "use the generated facts name"
+                    v.append(f"{m.rel}:{ln}: image constant {mm[0]} (= {V[val]}) outside the generated "
+                             f"program-facts module; {where}")
+    fdir = os.path.join(root, "tools", "facts")
+    ftsvs = sorted(f for f in os.listdir(fdir) if f.endswith(".tsv")) if os.path.isdir(fdir) else []
+    byname = {k.split(".", 1)[1]: r for k, r in refs.items()}
+    tables = []
+    for f in ftsvs:
+        rows = open(os.path.join(fdir, f), encoding="utf-8").read().splitlines()
+        if f in FACTS_NONTABLES:
+            continue        # a known non-facts table (surge's witness-states.tsv); its own check owns it
+        if not any(r.split("\t")[0] in ("imageSha256", "sha") and r.split("\t")[2:3] == ["SHA"] for r in rows):
+            v.append(f"tools/facts/{f}: no SHA-kind imageSha256 row: every tools/facts/*.tsv is a facts table "
+                     f"unless listed in FACTS_NONTABLES (reviewer-2 MED, fail closed)")
+            continue
+        tables.append(f)
+        sha = next((r.split("\t")[1] for r in rows if r.split("\t")[0] in ("imageSha256", "sha")
+                    and r.split("\t")[2:3] == ["SHA"]), None)
+        if sha not in pinned:
+            v.append(f"tools/facts/{f}: its imageSha256 row names {sha!r}, not an image pinned in tools/programs.tsv")
+        for i, l in enumerate(rows, 1):
+            c = l.split("\t")
+            if len(c) < 2 or c[0] in ("name", "sha", "sha8"):
+                continue
+            kind = c[2] if len(c) > 2 else ""
+            try:
+                want = int(c[1], 16) if kind == "SHA" else c[1] if kind == "STR" else \
+                    tuple(num_value(x) for x in c[1].split(",")) if kind == "SET" else num_value(c[1])
+            except ValueError:
+                v.append(f"tools/facts/{f}:{i}: row {l[:80]!r}: value does not parse as kind {kind or '?'}")
+                continue
+            r = byname.get(c[0])
+            if r is None or r[0] != want or (r[1] and r[1] != sha):
+                v.append(f"tools/facts/{f}:{i}: row {l[:80]!r} does not match a Facts.lean def (name, value, image)")
+    pp = os.path.join(root, "tools", "premises.tsv")
+    for i, l in enumerate(open(pp, encoding="utf-8").read().splitlines(), 1):
+        rid = l.split("\t", 1)[0]
+        lits = [(mm[0], num_value(mm[1]), mm[1][:2].lower() == "0x") for mm in NUM_RE.finditer(l)]
+        lits += [(mm[0], int(mm[1], 16), True) for mm in BARE_HEX_RE.finditer(l)]
+        for text, val, hexlit in lits:
+            span = next((s for s in spans if hexlit and s[0] + SPAN_FLOOR <= val < s[1]), None)
+            if val in V or span:
+                what = V.get(val) or f"inside the image span [{span[0]:#x}, {span[1]:#x}) of {span[2]}"
+                v.append(f"tools/premises.tsv:{i} {rid}: image address {text} (= {what}) must be an "
+                         f"@facts:<Program>.<name> reference")
+        for r in FACTS_REF_RE.findall(l):
+            if r not in refs:
+                v.append(f"tools/premises.tsv:{i} {rid}: @facts:{r} is not a def of a program-facts module")
+    # boss 06:38Z: one pin source; the rendered rows must equal the render of the facts TSV
+    rp = os.path.join(root, "tools", "render_premises.py")
+    if os.path.isfile(rp):           # premises.tsv cites @facts:; it must render against the facts table
+        import subprocess
+        for f in tables or [None]:
+            if f is None:
+                v.append("tools/render_premises.py exists but tools/facts/ has no table"); break
+            try:
+                r = subprocess.run([sys.executable, "-I", rp, "tools/premises.tsv", f"tools/facts/{f}"],
+                                   cwd=root, capture_output=True, text=True, timeout=30)
+                if r.returncode != 0:
+                    tail = " | ".join(r.stderr.strip().splitlines()[-2:])
+                    v.append(f"tools/render_premises.py premises.tsv facts/{f}: exit {r.returncode}: {tail}")
+            except subprocess.TimeoutExpired:
+                v.append(f"tools/render_premises.py premises.tsv facts/{f}: timed out (30 s)")
+    return v
+
+
 GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), ("C-card", c_card),
          ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("G-exec", g_exec),
          ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
-         ("C-srcpin", c_srcpin), ("C-flow", c_flow), ("C-gen", c_gen)]
+         ("C-srcpin", c_srcpin), ("C-flow", c_flow), ("C-gen", c_gen), ("C-const", c_const),
+         ("C-regress", c_regress)]
 
 
 def main():

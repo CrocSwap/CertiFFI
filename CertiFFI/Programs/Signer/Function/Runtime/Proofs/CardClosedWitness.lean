@@ -4,17 +4,18 @@ public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.CardClosed
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.ImageStoredSigner
 public import CertiFFI.Generic.Card.LessThanBit.WitnessR
 public import CertiFFI.Generic.Card.WitnessType
+public import CertiFFI.Programs.Signer.Interface.Facts
 /-!
 # CertiFFI.Programs.Signer.Runtime.CardClosedWitness
 
 The A2 witness (Doug D2100) for the two concrete lessThanBit claims of `CardClosed`
 (`card_v1C'_signer`, `card_v1C_launched_closed`): their hypotheses `TrustV` / `TrustVL` at the
-claims' own instance (`D := signerD r …`, `F := SignerFootprint r`, base `r.base + 0x1a5240`,
-`lb = r.base`, seal offset `0x12e91c`) hold at one concrete record `rA` with the execution set
+claims' own instance (`D := signerD r …`, `F := SignerFootprint r`, base `r.base + Facts.lessThanBitOff`,
+`lb = r.base`, seal offset `Facts.sealOff`) hold at one concrete record `rA` with the execution set
 `E := {runR, runL}`, and their guards are exercised.
 
 * `runR`: the launch of `WitnessR.stR` (`LtbSealWitnessR.stS`, every GPR 0), a card entry:
-  `CardEntryU` and `Sealed rA.base 0x12e91c` hold there (`entryR`), with `LinuxQuiet`,
+  `CardEntryU` and `Sealed rA.base Facts.sealOff` hold there (`entryR`), with `LinuxQuiet`,
   `RseqCsIsolated`, `CardEntryS` and `ResidentX`.
 * `runL`: an ELF launch at `rA.base + entryOff` from a state with no EL0 mapping, whose kernel
   record stores the signer image at `rA.base` (`imageAtLaunch_L`): the launch pin is met there.
@@ -27,13 +28,18 @@ pin's clauses at `runL`, the card body's at `runR`, per-view fact `LAL` (pin and
 witness theorems are public (C-split: a Proofs module declares no non-private def).
 
 LABEL: formal non-vacuity at a model-admitted wrapped (kernel-half) load base
-(`rA.base = 0x80 - 0x1a5240 mod 2^64`; `LaunchRecord.base` and the launch PC are unconstrained);
+(`rA.base = 0x80 - Facts.lessThanBitOff mod 2^64`; `LaunchRecord.base` and the launch PC are unconstrained);
 degenerate (objects A and B alias at VA 0, the seal frame record is at VA 0, `ret = 0`);
 `rA.fa` allows every call; the card entry and the launch pin are exercised in DIFFERENT runs
 (`runR`: entry at a non-ELF launch PC; `runL`: ELF launch with an empty user map); no model
 run is exhibited that launches the signer image and reaches the card (requires executing the
 signer's real startup); `runL`'s launch PC is in the kernel half (`0xfffffffffff88f80`);
-per-step OwnStep clause unexercised (0 executed steps), by ruling D2106;
+per-step OwnStep clause unexercised (0 executed steps), by ruling D2106; the window
+clauses guarded by InWindow are exercised at the window start i = i0 = 0: TrustV's
+CardEntryS/ResidentX clause at the entry, and the claim's window clause (its conclusion at
+i = 0 from the card body over the empty step range, the at-`i` disjunct at `sR`); unexercised
+by ruling D2106/D2157 (0 executed steps): the per-step own-write children, TrustV's OwnStepW
+clause and the claim's `∀ j < i` own-write clause;
 realistic executed witness pending (D2100 B).
 -/
 @[expose] public noncomputable section
@@ -57,25 +63,25 @@ private def rA : LaunchRecord where
   vvar := 0x7fff00000000#64
   vdso := 0x7fff00004000#64
   fa := fun _ _ _ => .allow
-  base := lbW
+  base := lbW Facts.lessThanBitOff
   stackLo := 0x7fffeffff000#64
   stackHi := 0x7ffff0000000#64
   rseqArea := 0x140#64
   main := 0
   tidOf := id
 
-/-- The lessThanBit card in the signer image: entry offset `0x1a5240`, 140 bytes. -/
-private abbrev imgL : Image := imgR
+/-- The lessThanBit card in the signer image: entry offset `Facts.lessThanBitOff`, 140 bytes. -/
+private abbrev imgL : Image := imgR Facts.lessThanBitOff
 
 private theorem cardEntryU_R :
-    CardEntryU sealLRW 0 0 0 sealLRW 0 0 0 (rA.base + 0x1a5240#64)
-      0#64 0#64 0#64 rA.base imgL (userSide sR) := cardEntryU_stR
+    CardEntryU sealLRW 0 0 0 sealLRW 0 0 0 (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff)
+      0#64 0#64 0#64 rA.base imgL (userSide sR) := cardEntryU_stR _
 
-private theorem sealed_R : Sealed rA.base 0x12e91c (userSide sR) := sealed_stR
+private theorem sealed_R : Sealed rA.base Facts.sealOff (userSide sR) := sealed_stR (by decide)
 
-private theorem cardEntryS_R : CardEntryS (rA.base + 0x1a5240#64) 0#64 0#64 sR := cardEntryS_stR
+private theorem cardEntryS_R : CardEntryS (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) 0#64 0#64 sR := cardEntryS_stR _
 
-private theorem residentX_R : ResidentX (rA.base + 0x1a5240#64) 0#64 0#64 sR := residentX_stR
+private theorem residentX_R : ResidentX (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) 0#64 0#64 sR := residentX_stR _
 
 /-! ## The launch records' stack page -/
 
@@ -156,9 +162,9 @@ private abbrev runR : RealRun := V1LaunchView.launchRun rA.os sR (kR (rA.tidOf r
 /-! ## `runL`: an ELF launch with the signer image stored -/
 
 /-- The launch state of `runL`: no EL0 memory, PC at the signer's ELF entry `rA.base + entryOff`. -/
-private abbrev sL : State := WitnessR.sL
+private abbrev sL : State := WitnessR.sL Facts.lessThanBitOff Facts.entryOff
 
-private theorem pc_entry : pcL = rA.base + BitVec.ofNat 64 SignerImage.entryOff := by decide
+private theorem pc_entry : pcL Facts.lessThanBitOff Facts.entryOff = rA.base + BitVec.ofNat 64 SignerImage.entryOff := by decide
 
 /-- The launch kernel record of `runL`: the image's file bytes are stored aside at `rA.base`. -/
 private abbrev kL (tid : Nat) : OSWitness.Linux.LinuxK :=
@@ -168,7 +174,7 @@ private abbrev kL (tid : Nat) : OSWitness.Linux.LinuxK :=
 private theorem elL : sL.regs.PSTATE.EL = 0#2 := rfl
 
 private theorem launch_L (tid : Nat) : rA.os.launch.init sL (kL tid) tid :=
-  ⟨launchRegs_sL, launchK_withStack (V1LaunchK.launchKFor_launchK _ _), resumeBase_sL, rfl, rfl,
+  ⟨launchRegs_sAt _, launchK_withStack (V1LaunchK.launchKFor_launchK _ _), resumeBase_sAt _, rfl, rfl,
     rfl, rfl⟩
 
 /-- The run that launches thread `main` at `sL` and stops there. -/
@@ -196,7 +202,7 @@ private def EA (x : RealRun) : Prop := x = runR ∨ x = runL
 
 private theorem body_R (D : DeploymentConstraints rA.os) :
     TrustVBody rA.vvar rA.vdso rA.fa Rat D rA.tidOf rA.main (SignerFootprint rA)
-      (rA.base + 0x1a5240#64) rA.base imgL 0x12e91c runR [] [kR (rA.tidOf rA.main)] := by
+      (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) rA.base imgL Facts.sealOff runR [] [kR (rA.tidOf rA.main)] := by
   intro i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret h0 _ hU _
   obtain ⟨rfl, rfl⟩ := V1LaunchView.launchRun_prevState rA.os h0
   have hpa : pa = 0#64 := hU.x0.symm.trans cardEntryU_R.x0
@@ -207,11 +213,11 @@ private theorem body_R (D : DeploymentConstraints rA.os) :
   · obtain ⟨-, rfl⟩ := V1LaunchView.launchRun_prevState rA.os hs
     exact ⟨cardEntryS_R, residentX_R⟩
 
-private theorem pcL_ne : ¬ sL.regs._PC = rA.base + 0x1a5240#64 := by decide
+private theorem pcL_ne : ¬ sL.regs._PC = rA.base + BitVec.ofNat 64 Facts.lessThanBitOff := by decide
 
 private theorem body_L (D : DeploymentConstraints rA.os) :
     TrustVBody rA.vvar rA.vdso rA.fa Rat D rA.tidOf rA.main (SignerFootprint rA)
-      (rA.base + 0x1a5240#64) rA.base imgL 0x12e91c runL [] [kL (rA.tidOf rA.main)] := by
+      (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) rA.base imgL Facts.sealOff runL [] [kL (rA.tidOf rA.main)] := by
   intro i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret h0 _ hU _
   obtain ⟨rfl, rfl⟩ := V1LaunchView.launchRun_prevState rA.os h0
   have hpc := hU.pc
@@ -223,7 +229,7 @@ private theorem body_L (D : DeploymentConstraints rA.os) :
 private theorem trustV_A2 (path : List UInt8) (fp : State → List Buffer)
     (F₀ : ArmFull.Feature → Bool) :
     TrustV rA.vvar rA.vdso rA.fa Rat (signerD rA path fp F₀ EA) rA.tidOf rA.main
-      (SignerFootprint rA) (rA.base + 0x1a5240#64) rA.base imgL 0x12e91c := by
+      (SignerFootprint rA) (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) rA.base imgL Facts.sealOff := by
   rintro x (rfl | rfl)
   · exact ⟨_, [], [_], V1LaunchView.launchRun_seqViewData rA.os Rat _ rA.tidOf (launch_R _),
       body_R _⟩
@@ -241,7 +247,7 @@ private theorem pcR_ne :
 private theorem trustVL_A2 (path : List UInt8) (fp : State → List Buffer)
     (F₀ : ArmFull.Feature → Bool) :
     TrustVL rA.vvar rA.vdso rA.fa Rat (signerD rA path fp F₀ EA) rA.tidOf rA.main
-      (SignerFootprint rA) (rA.base + 0x1a5240#64) rA.base imgL 0x12e91c
+      (SignerFootprint rA) (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) rA.base imgL Facts.sealOff
       (rA.base + BitVec.ofNat 64 SignerImage.entryOff) (ImageAtLaunch rA) := by
   rintro x (rfl | rfl)
   · refine ⟨_, [], [_], V1LaunchView.launchRun_seqViewData rA.os Rat _ rA.tidOf (launch_R _),
@@ -357,11 +363,11 @@ private theorem small_fp (va : OSWitness.Machine.VA) (h : va.toNat < 0x140) :
       (simp only at h hj; rw [show rA.rseqArea = 0x140#64 from rfl] at h; bv_omega)
 
 private theorem inFc_fp (va : OSWitness.Machine.VA)
-    (h : InFc (rA.base + 0x1a5240#64) 0#64 0#64 va) :
+    (h : InFc (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) 0#64 0#64 va) :
     SignerFootprint rA va := by
   apply small_fp
   rcases h with ⟨j, hj, rfl⟩ | ⟨i, hi, rfl | rfl⟩
-  · rw [show rA.base + 0x1a5240#64 = 0x80#64 by decide]; bv_omega
+  · rw [show rA.base + BitVec.ofNat 64 Facts.lessThanBitOff = 0x80#64 by decide]; bv_omega
   · bv_omega
   · bv_omega
 
@@ -383,17 +389,31 @@ private theorem seqView_L :
 
 private theorem trustVP_A2 : TrustVP rA.vvar rA.vdso rA.fa Rat DA rA.tidOf rA.main
     (SignerFootprint rA)
-    (rA.base + 0x1a5240#64) rA.base imgL 0x12e91c LA := by
+    (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) rA.base imgL Facts.sealOff LA := by
   rintro x (rfl | rfl)
   · exact ⟨_, [], [_], seqView_R, ⟨rfl, rfl, atBase_R _, stack_R _⟩, body_R _⟩
   · exact ⟨_, [], [_], seqView_L, ⟨rfl, rfl, atBase_L _, stack_L _⟩, body_L _⟩
 
+/-- The empty window at its start: `InWindow x main ys i0 ret i0` with `i0 = 0`. -/
+private theorem inWindow0 (x : RealRun) (main : Nat) (ys : List State) (ret : BitVec 64) :
+    InWindow x main ys 0 ret 0 :=
+  ⟨Nat.le_refl 0, fun _ _ _ hj _ => absurd hj (Nat.not_lt_zero _)⟩
+
+/-- A premise over the empty step range `0 ≤ j < 0`. -/
+private theorem noJ0 {P : Nat → Prop} : ∀ j, 0 ≤ j → j < 0 → P j :=
+  fun _ _ hj => absurd hj (Nat.not_lt_zero _)
+
+/-- The card's first code byte is in `Fc`. -/
+private theorem inFc0 : InFc (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) 0#64 0#64 (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff + 0#64) :=
+  .inl ⟨0, by decide, rfl⟩
+
 set_option maxHeartbeats 4000000 in
 theorem card_v1C'_signer_witness :
     phasec_witness_type% CertiFFI.Programs.Signer.Runtime.card_v1C'_signer
-    ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2→.2.1", "hTV→∃k0∃ys∃ks.2→.2.2",
-      "concl→∃k0∃ys∃ks.1.2.2.2.2.1", "concl→∃k0∃ys∃ks.2→"]
-    ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "concl→∃k0∃ys∃ks.1.2.2.2.2.1"] := by
+    ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2→.2.2", "concl→∃k0∃ys∃ks.1.2.2.2.2.1",
+      "concl→∃k0∃ys∃ks.2→→.2"]
+    ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2→.2.2", "concl→∃k0∃ys∃ks.1.2.2.2.2.1",
+      "concl→∃k0∃ys∃ks.2→→.2"] := by
   have hB := body_R DA 0 sR _ _ _ _ _ _ _ _ _ _ _ prev_R rfl cardEntryU_R sealed_R
   obtain ⟨k0, ys, ks, hV, ⟨rfl, rfl, hat, hstk⟩, hC⟩ :=
     card_v1C'P (I := SveV1Closed.I0)
@@ -405,15 +425,26 @@ theorem card_v1C'_signer_witness :
         (I := SveV1Closed.I0) (hI := SveV1Closed.hI0))
       (hDraws := CanonDraws.canon_drawsSafe
         (I := SveV1Closed.I0) (hI := SveV1Closed.hI0) Rat)
-      (rA.base + 0x1a5240#64) rA.base imgL rfl 0x12e91c (signerFootprint_lowHalf rA) trustVP_A2
+      (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) rA.base imgL rfl Facts.sealOff (signerFootprint_lowHalf rA) trustVP_A2
       runR (.inl rfl)
+  have hC0 := hC 0 sR _ _ _ _ _ _ _ _ _ _ _ _ prev_R rfl rfl cardEntryU_R sealed_R inFc_fp 0
+    (inWindow0 _ _ _ _) (Nat.zero_le _) noJ0 noJ0
   obtain ⟨⟨s, hs, ⟨⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13⟩,
     ⟨l1, l2, l3, l4, l5, l6, l7, l8, l9, l10⟩, hi⟩⟩, hv⟩ := id seqView_R
   obtain ⟨⟨s', hs', ⟨⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13⟩,
     ⟨m1, m2, m3, m4, m5, m6, m7, m8, m9, m10⟩, hi'⟩⟩, hv'⟩ := id hV
   refine ⟨rA, [], fun _ => [], F0A, EA, imgL, trustV_A2 _ _ _,
     ⟨runR, .inl rfl, _, [], [_], seqView_R, body_R _⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ⟨runR, .inl rfl, _, [], [_], hV, hC⟩, ?_, ?_, ?_, ?_⟩
+    ⟨runR, .inl rfl, _, [], [_], seqView_R, 0, sR, _, _, _, _, _, _, _, _, _, _, _, prev_R,
+      rfl, cardEntryU_R, sealed_R, hB.1, ⟨0, sR, inWindow0 _ _ _ _, prev_R, el_stR,
+        hB.2.1 0 sR (inWindow0 _ _ _ _) prev_R el_stR⟩, hB.2.2⟩,
+    ⟨runR, .inl rfl, _, [], [_], seqView_R, 0, sR, _, _, _, _, _, _, _, _, _, _, _, prev_R,
+      rfl, cardEntryU_R, sealed_R, hB.1, ⟨0, sR, inWindow0 _ _ _ _, prev_R, el_stR, cardEntryS_R,
+        ⟨_, inFc0, residentX_R.1 _ inFc0⟩, residentX_R.2⟩, hB.2.2⟩,
+    ⟨runR, .inl rfl, _, [], [_], seqView_R, 0, sR, _, _, _, _, _, _, _, _, _, _, _, prev_R,
+      rfl, cardEntryU_R, sealed_R, hB.1, ⟨0, sR, inWindow0 _ _ _ _, prev_R, el_stR, cardEntryS_R,
+        residentX_R.1, ⟨0, by decide, residentX_R.2 0 (by decide)⟩⟩, hB.2.2⟩,
+    ⟨runR, .inl rfl, _, [], [_], hV, hC⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact ⟨runR, .inl rfl, _, [], [_], ⟨⟨s, hs, ⟨⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11,
       r12, atBase_R _, r13 (atBase_R _)⟩, ⟨l1, l2, l3, l4, l5, l6, l7, l8, l9, l10⟩, hi⟩⟩, hv⟩,
       body_R _⟩
@@ -448,6 +479,12 @@ theorem card_v1C'_signer_witness :
   · exact ⟨runR, .inl rfl, _, [], [_], hV, 0, sR, _, _, _, _, _, _, _, _, _, _, _, _, prev_R, rfl,
       rfl, cardEntryU_R, sealed_R, inFc_fp,
       hC 0 sR _ _ _ _ _ _ _ _ _ _ _ _ prev_R rfl rfl cardEntryU_R sealed_R inFc_fp⟩
+  · exact ⟨runR, .inl rfl, _, [], [_], hV, 0, sR, _, _, _, _, _, _, _, _, _, _, _, _, prev_R, rfl,
+      rfl, cardEntryU_R, sealed_R, inFc_fp, 0, inWindow0 _ _ _ _, Nat.zero_le _, noJ0, noJ0,
+      hC0⟩
+  · exact ⟨runR, .inl rfl, _, [], [_], hV, 0, sR, _, _, _, _, _, _, _, _, _, _, _, _, prev_R, rfl,
+      rfl, cardEntryU_R, sealed_R, inFc_fp, 0, inWindow0 _ _ _ _, Nat.zero_le _, noJ0, noJ0,
+      ⟨_, _, prev_R, rfl, hC0.1 _ _ prev_R rfl⟩, hC0.2⟩
 
 /-- The launch pin on runR's view: vacuous (runR's launch PC is not the ELF entry). -/
 private theorem pinV_R : LaunchPin rA.vvar rA.vdso rA.fa rA.main
@@ -477,23 +514,25 @@ private def LAL (x : RealRun) (k0 : OSWitness.Linux.LinuxK) (ys : List State)
 
 private theorem trustVPL_A2 : TrustVP rA.vvar rA.vdso rA.fa Rat DA rA.tidOf rA.main
     (SignerFootprint rA)
-    (rA.base + 0x1a5240#64) rA.base imgL 0x12e91c LAL := by
+    (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) rA.base imgL Facts.sealOff LAL := by
   rintro x (rfl | rfl)
   · exact ⟨_, [], [_], seqView_R, ⟨pinV_R, rfl, rfl, atBase_R _, stack_R _⟩, body_R _⟩
   · exact ⟨_, [], [_], seqView_L, ⟨pinV_L, rfl, rfl, atBase_L _, stack_L _⟩, body_L _⟩
 
-private theorem seg0_mem : (0x0, 0x11e130, 0x11e130, SignerImage.seg0) ∈ SignerImage.segments :=
+private theorem seg0_mem : (Facts.load0Vaddr, Facts.load0Filesz, Facts.load0Memsz, SignerImage.seg0) ∈ SignerImage.segments :=
   List.Mem.head _
 
-private theorem seg2_mem : (0x441990, 0x1b120, 0x1b670, SignerImage.seg2) ∈ SignerImage.segments :=
+private theorem seg2_mem : (Facts.load2Vaddr, Facts.load2Filesz, Facts.load2Memsz,
+    SignerImage.seg2) ∈ SignerImage.segments :=
   List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _))
 
 set_option maxHeartbeats 4000000 in
 theorem card_v1C_launched_closed_witness : phasec_witness_type%
     CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed
-    ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2.2→.2.1", "hTV→∃k0∃ys∃ks.2.2→.2.2",
-      "concl→∃k0∃ys∃ks.1.2.2.2.2.1", "concl→∃k0∃ys∃ks.2.2→"]
-    ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "concl→∃k0∃ys∃ks.1.2.2.2.2.1"] := by
+    ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2.2→.2.2", "concl→∃k0∃ys∃ks.1.2.2.2.2.1",
+      "concl→∃k0∃ys∃ks.2.2→→.2"]
+    ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2.2→.2.2", "concl→∃k0∃ys∃ks.1.2.2.2.2.1",
+      "concl→∃k0∃ys∃ks.2.2→→.2"] := by
   have hB := body_R DA 0 sR _ _ _ _ _ _ _ _ _ _ _ prev_R rfl cardEntryU_R sealed_R
   have hI := imageAtLaunch_L (rA.tidOf rA.main)
   obtain ⟨k0, ys, ks, hV, ⟨hpin, rfl, rfl, hat, hstk⟩, hC⟩ :=
@@ -503,7 +542,7 @@ theorem card_v1C_launched_closed_witness : phasec_witness_type%
         IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩)
       (hClean := CanonDraws.canon_seeClean (I := SveV1Closed.I0) (hI := SveV1Closed.hI0))
       (hDraws := CanonDraws.canon_drawsSafe (I := SveV1Closed.I0) (hI := SveV1Closed.hI0) Rat)
-      (rA.base + 0x1a5240#64) rA.base imgL rfl 0x12e91c (signerFootprint_lowHalf rA) trustVPL_A2
+      (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) rA.base imgL rfl Facts.sealOff (signerFootprint_lowHalf rA) trustVPL_A2
       runL (.inr rfl)
   obtain ⟨k1, ys1, ks1, hV1, ⟨hpin1, rfl, rfl, -, -⟩, hC1⟩ :=
     card_v1C'P (I := SveV1Closed.I0) (hI := SveV1Closed.hI0) (inv := Words.invNoLs64) (real := Rat)
@@ -512,8 +551,10 @@ theorem card_v1C_launched_closed_witness : phasec_witness_type%
         IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩)
       (hClean := CanonDraws.canon_seeClean (I := SveV1Closed.I0) (hI := SveV1Closed.hI0))
       (hDraws := CanonDraws.canon_drawsSafe (I := SveV1Closed.I0) (hI := SveV1Closed.hI0) Rat)
-      (rA.base + 0x1a5240#64) rA.base imgL rfl 0x12e91c (signerFootprint_lowHalf rA) trustVPL_A2
+      (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) rA.base imgL rfl Facts.sealOff (signerFootprint_lowHalf rA) trustVPL_A2
       runR (.inl rfl)
+  have hC10 := hC1 0 sR _ _ _ _ _ _ _ _ _ _ _ _ prev_R rfl rfl cardEntryU_R sealed_R inFc_fp 0
+    (inWindow0 _ _ _ _) (Nat.zero_le _) noJ0 noJ0
   have hJ := hpin sL prev_L (pinPc k0)
   obtain ⟨⟨s, hs, ⟨⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13⟩,
     ⟨l1, l2, l3, l4, l5, l6, l7, l8, l9, l10⟩, hi⟩⟩, hv⟩ := id seqView_R
@@ -528,8 +569,8 @@ theorem card_v1C_launched_closed_witness : phasec_witness_type%
       hI.1 _ seg0_mem 0 (by decide)⟩, hI.2⟩, body_L _⟩,
     ⟨runL, .inr rfl, _, [], [_], seqView_L, ⟨sL, prev_L, pin_L, hI.1, ⟨_, seg2_mem,
       hI.2.1 _ seg2_mem⟩, hI.2.2⟩, body_L _⟩,
-    ⟨runL, .inr rfl, _, [], [_], seqView_L, ⟨sL, prev_L, pin_L, hI.1, ⟨_, seg2_mem, 0x1b120,
-      by decide, by decide, hI.2.1 _ seg2_mem 0x1b120 (by decide) (by decide)⟩, hI.2.2⟩, body_L _⟩,
+    ⟨runL, .inr rfl, _, [], [_], seqView_L, ⟨sL, prev_L, pin_L, hI.1, ⟨_, seg2_mem, Facts.load2Filesz,
+      by decide, by decide, hI.2.1 _ seg2_mem Facts.load2Filesz (by decide) (by decide)⟩, hI.2.2⟩, body_L _⟩,
     ⟨runR, .inl rfl, _, [], [_], seqView_R, pinV_R, 0, sR, _, _, _, _, _, _, _, _, _, _, _, prev_R,
       rfl, cardEntryU_R, sealed_R, hB⟩,
     ⟨runR, .inl rfl, _, [], [_], seqView_R, pinV_R, 0, sR, _, _, _, _, _, _, _, _, _, _, _, prev_R,
@@ -540,6 +581,15 @@ theorem card_v1C_launched_closed_witness : phasec_witness_type%
     ⟨runR, .inl rfl, _, [], [_], seqView_R, pinV_R, 0, sR, _, _, _, _, _, _, _, _, _, _, _, prev_R,
       rfl, cardEntryU_R, sealed_R, ⟨_, rfl, linuxQuiet_kR _, _, kR_reg _, 0, by decide,
       rseqIso_kR _ _ (kR_reg _) 0 (by decide)⟩, hB.2⟩,
+    ⟨runR, .inl rfl, _, [], [_], seqView_R, pinV_R, 0, sR, _, _, _, _, _, _, _, _, _, _, _, prev_R,
+      rfl, cardEntryU_R, sealed_R, hB.1, ⟨0, sR, inWindow0 _ _ _ _, prev_R, el_stR,
+        hB.2.1 0 sR (inWindow0 _ _ _ _) prev_R el_stR⟩, hB.2.2⟩,
+    ⟨runR, .inl rfl, _, [], [_], seqView_R, pinV_R, 0, sR, _, _, _, _, _, _, _, _, _, _, _, prev_R,
+      rfl, cardEntryU_R, sealed_R, hB.1, ⟨0, sR, inWindow0 _ _ _ _, prev_R, el_stR, cardEntryS_R,
+        ⟨_, inFc0, residentX_R.1 _ inFc0⟩, residentX_R.2⟩, hB.2.2⟩,
+    ⟨runR, .inl rfl, _, [], [_], seqView_R, pinV_R, 0, sR, _, _, _, _, _, _, _, _, _, _, _, prev_R,
+      rfl, cardEntryU_R, sealed_R, hB.1, ⟨0, sR, inWindow0 _ _ _ _, prev_R, el_stR, cardEntryS_R,
+        residentX_R.1, ⟨0, by decide, residentX_R.2 0 (by decide)⟩⟩, hB.2.2⟩,
     ⟨runL, .inr rfl, _, [], [_], hV, hpin, hC⟩, ?_, ?_, ?_,
     ⟨runL, .inr rfl, _, [], [_], hV, ⟨sL, prev_L, pinPc _, hJ⟩, hC⟩,
     ⟨runL, .inr rfl, _, [], [_], hV, ⟨sL, prev_L, pinPc _, ⟨_, seg0_mem, hJ.1 _ seg0_mem⟩, hJ.2⟩,
@@ -548,11 +598,16 @@ theorem card_v1C_launched_closed_witness : phasec_witness_type%
       hJ.1 _ seg0_mem 0 (by decide)⟩, hJ.2⟩, hC⟩,
     ⟨runL, .inr rfl, _, [], [_], hV, ⟨sL, prev_L, pinPc _, hJ.1, ⟨_, seg2_mem,
       hJ.2.1 _ seg2_mem⟩, hJ.2.2⟩, hC⟩,
-    ⟨runL, .inr rfl, _, [], [_], hV, ⟨sL, prev_L, pinPc _, hJ.1, ⟨_, seg2_mem, 0x1b120,
-      by decide, by decide, hJ.2.1 _ seg2_mem 0x1b120 (by decide) (by decide)⟩, hJ.2.2⟩, hC⟩,
+    ⟨runL, .inr rfl, _, [], [_], hV, ⟨sL, prev_L, pinPc _, hJ.1, ⟨_, seg2_mem, Facts.load2Filesz,
+      by decide, by decide, hJ.2.1 _ seg2_mem Facts.load2Filesz (by decide) (by decide)⟩, hJ.2.2⟩, hC⟩,
     ⟨runR, .inl rfl, _, [], [_], hV1, hpin1, 0, sR, _, _, _, _, _, _, _, _, _, _, _, _, prev_R, rfl,
       rfl, cardEntryU_R, sealed_R, inFc_fp,
-      hC1 0 sR _ _ _ _ _ _ _ _ _ _ _ _ prev_R rfl rfl cardEntryU_R sealed_R inFc_fp⟩⟩
+      hC1 0 sR _ _ _ _ _ _ _ _ _ _ _ _ prev_R rfl rfl cardEntryU_R sealed_R inFc_fp⟩,
+    ⟨runR, .inl rfl, _, [], [_], hV1, hpin1, 0, sR, _, _, _, _, _, _, _, _, _, _, _, _, prev_R, rfl,
+      rfl, cardEntryU_R, sealed_R, inFc_fp, 0, inWindow0 _ _ _ _, Nat.zero_le _, noJ0, noJ0, hC10⟩,
+    ⟨runR, .inl rfl, _, [], [_], hV1, hpin1, 0, sR, _, _, _, _, _, _, _, _, _, _, _, _, prev_R, rfl,
+      rfl, cardEntryU_R, sealed_R, inFc_fp, 0, inWindow0 _ _ _ _, Nat.zero_le _, noJ0, noJ0,
+      ⟨_, _, prev_R, rfl, hC10.1 _ _ prev_R rfl⟩, hC10.2⟩⟩
   · exact ⟨runR, .inl rfl, _, [], [_], ⟨⟨s, hs, ⟨⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11,
       r12, atBase_R _, r13 (atBase_R _)⟩, ⟨l1, l2, l3, l4, l5, l6, l7, l8, l9, l10⟩, hi⟩⟩, hv⟩,
       pinV_R, body_R _⟩

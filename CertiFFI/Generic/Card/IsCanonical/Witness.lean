@@ -19,7 +19,7 @@ boss/reviewer-3 00:48Z: the generic `TrustVGP` level, not a `LaunchRecord`).
 
 The state is `IsaWitness.Release.Export.IscSealWitness.stS` (W11 tables; isCanonical's 57 words at
 page offset `0x48`; PC `0x48`; `x0 = SP = x30 = x29 = 0`; the seal record's saved LR
-`0x48 + 0x12e91c` at VA `8`, which is also limb `l0` of the argument object at `pa = 0`). The kernel
+`sealLR` (the image's seal offset above base `0x48`) at VA `8`, which is also limb `l0` of the argument object at `pa = 0`). The kernel
 state `kW tid` registers thread `tid`'s rseq area at `0x140` (bytes `[0x12c, 0x180)` are zero, so
 `rseq_cs = 0`).
 
@@ -31,7 +31,7 @@ them then.
 
 Scope (reviewer-3 C3):
 * WITNESSED at the one entry state, for every `e` with `iscEntry`: `EntryU` (incl. `retOut`,
-  `spAlign`, the eight limbs), `Sealed 0x48 0x12e91c`, `iscSys` (`EntryS` and `ResidentI`),
+  `spAlign`, the eight limbs), `Sealed 0x48 sealOff` (for `addr 0x48 sealOff = sealLR`), `iscSys` (`EntryS` and `ResidentI`),
   `LinuxQuiet` and `RseqCsIsolated` at `kW` for the footprint `FW`;
 * `FW` has iscFv's three components (reviewer-3 C2): the code bytes (the image-like term,
   `[0x48, 0x12c)`), the argument object `[0, 0x48)`, and a stack term `[sp0, 0x10)` with
@@ -168,13 +168,19 @@ def FW (va : VA) : Prop :=
     ((∃ j, j < 228 ∧ va = 0x48#64 + BitVec.ofNat 64 j) ∨ (∃ j, j < 72 ∧ va = BitVec.ofNat 64 j) ∨
       va.toNat < 0x10)
 
+/-- The witness state's saved LR at VA `8` (a seal offset `sealOff` gives it at `addr base sealOff`). -/
+abbrev iscSealLR : BitVec 64 := IscSealWitness.sealLR
+
 /-- **The seal marker at the witness**: the chain `[0]` from `x29 = 0`; the record's saved-LR slot
-is VA `8`, which holds `sealLR = 0x48 + 0x12e91c` (also limb `l0`). -/
-theorem sealed_stS : Sealed 0x48#64 0x12e91c (userSide S) := by
+is VA `8`, which holds `sealLR` (also limb `l0`): post-seal for any seal offset `sealOff` with
+`addr 0x48 sealOff = sealLR` (no image literal here, Doug D2177; the program side decides it at
+its generated seal offset). -/
+theorem sealed_stS (sealOff : Nat) (hseal : addr 0x48#64 sealOff = IscSealWitness.sealLR) :
+    Sealed 0x48#64 sealOff (userSide S) := by
   unfold Sealed; rw [view_eq]
   have h29 : IscSealWitness.stS.regs.gpr[29] = 0#64 := by decide +kernel
   refine ⟨[0#64], congrArg some h29.symm, fun i _ _ _ h => by simp at h, 0#64, rfl, ?_⟩
-  rw [show addr 0x48#64 0x12e91c = IscSealWitness.sealLR by unfold addr; decide]
+  rw [hseal]
   exact obj 0 (by omega)
 
 /-! ## The launch kernel state (copied from surge-program-a's LessThanBit witness) -/
@@ -272,15 +278,15 @@ abbrev runW (vvar vdso : VA)
     RealRun :=
   V1LaunchView.launchRun (OSWitness.Linux.linuxOS vvar vdso fa) S (kW tid) main
 
-/-- **`TrustVGBody` at the witness run** for isCanonical's entries (base and `lb` `0x48`, seal
-offset `0x12e91c`, footprint `FW`): at every post-seal isCanonical entry, the quiet entry, the
+/-- **`TrustVGBody` at the witness run** for isCanonical's entries (base and `lb` `0x48`, any seal
+offset `sealOff`, footprint `FW`): at every post-seal isCanonical entry, the quiet entry, the
 window clause (`iscSys`) and the own-step clause. The one entry, `stS`, is post-seal
 (`sealed_stS`) and satisfies `iscEntry` for any argument with limbs `limbsW` (`entryU_stS`). -/
 theorem trustVGBody_launch {A : Type} (limbs : A → List (BitVec 64)) (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
-    (tidOf : Nat → Nat) (main : Nat) :
-    CertiFFI.Generic.Card.TrustVG.TrustVGBody vvar vdso fa real D tidOf main 0x48#64 0x12e91c
+    (tidOf : Nat → Nat) (main : Nat) (sealOff : Nat) :
+    CertiFFI.Generic.Card.TrustVG.TrustVGBody vvar vdso fa real D tidOf main 0x48#64 sealOff
       (iscEntry limbs 0x48#64) (fun e => e.ret) (fun _ => FW) (iscSys 0x48#64)
       (runW vvar vdso fa (tidOf main) main) [] [kW (tidOf main)] := by
   intro i0 s0 e h0 _ hE _
@@ -297,9 +303,9 @@ with the launch pin at any `entryPC` (`AtLaunch := True`, vacuous by design: see
 theorem trustVGP_of_executes {A : Type} (limbs : A → List (BitVec 64)) (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
-    (tidOf : Nat → Nat) (main : Nat) (entryPC : VA)
+    (tidOf : Nat → Nat) (main : Nat) (entryPC : VA) (sealOff : Nat)
     (hx : ∀ x, D.Executes x → x = runW vvar vdso fa (tidOf main) main) :
-    CertiFFI.Generic.Card.TrustVG.TrustVGP vvar vdso fa real D tidOf main 0x48#64 0x12e91c
+    CertiFFI.Generic.Card.TrustVG.TrustVGP vvar vdso fa real D tidOf main 0x48#64 sealOff
       (iscEntry limbs 0x48#64) (fun e => e.ret) (fun _ => FW) (iscSys 0x48#64)
       (LaunchPin vvar vdso fa main entryPC (fun _ _ => True)) := by
   intro x h
@@ -307,7 +313,7 @@ theorem trustVGP_of_executes {A : Type} (limbs : A → List (BitVec 64)) (vvar v
   exact ⟨kW (tidOf main), [], [kW (tidOf main)],
     V1LaunchView.launchRun_seqViewData (OSWitness.Linux.linuxOS vvar vdso fa) real D tidOf
       (launch_stS vvar vdso fa (tidOf main)),
-    fun _ _ _ => trivial, trustVGBody_launch limbs vvar vdso fa real D tidOf main⟩
+    fun _ _ _ => trivial, trustVGBody_launch limbs vvar vdso fa real D tidOf main sealOff⟩
 
 private theorem sp_stS : (OSWitness.Standard.abiView (userSide S)).sp = 0#64 := by
   rw [view_eq]; decide +kernel
@@ -315,11 +321,11 @@ private theorem sp_stS : (OSWitness.Standard.abiView (userSide S)).sp = 0#64 := 
 /-- The entry facts hold TOGETHER at the witness for a concrete entry (the non-vacuity content,
 reviewer-3): `iscEntry`, `Sealed`, `iscSys`, `LinuxQuiet` and `RseqCsIsolated`. -/
 theorem entry_jointly {A : Type} (limbs : A → List (BitVec 64)) (a : A) (ha : limbs a = limbsW)
-    (tid : Nat) :
+    (tid : Nat) (sealOff : Nat) (hseal : addr 0x48#64 sealOff = IscSealWitness.sealLR) :
     iscEntry limbs 0x48#64 ⟨a, 0#64, 0#64, 0#64⟩ (userSide S) ∧
-      Sealed 0x48#64 0x12e91c (userSide S) ∧ iscSys 0x48#64 ⟨a, 0#64, 0#64, 0#64⟩ S ∧
+      Sealed 0x48#64 sealOff (userSide S) ∧ iscSys 0x48#64 ⟨a, 0#64, 0#64, 0#64⟩ S ∧
       LinuxQuiet tid FW (kW tid) (userSide S) ∧ RseqCsIsolated tid (kW tid) :=
-  ⟨⟨entryU_stS limbs a ha, sp_stS⟩, sealed_stS,
+  ⟨⟨entryU_stS limbs a ha, sp_stS⟩, sealed_stS sealOff hseal,
     ⟨entryS_stS, residentI_stS⟩, linuxQuiet_kW tid, rseqIso_kW tid⟩
 
 /-- **The isCanonical witness, bundled** (reviewer-3 A1; cite THIS name): at the one run `runW`,
@@ -329,17 +335,18 @@ clause is discharged at a concrete state, not vacuously. -/
 theorem isc_witness {A : Type} (limbs : A → List (BitVec 64)) (a : A) (ha : limbs a = limbsW)
     (vvar vdso : VA) (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
-    (tidOf : Nat → Nat) (main : Nat) :
+    (tidOf : Nat → Nat) (main : Nat) (sealOff : Nat)
+    (hseal : addr 0x48#64 sealOff = IscSealWitness.sealLR) :
     prevState (runW vvar vdso fa (tidOf main) main) main [] 0 = some S ∧
       IscSealWitness.stS.regs.PSTATE.EL = 0#2 ∧
       iscEntry limbs 0x48#64 ⟨a, 0#64, 0#64, 0#64⟩ (userSide S) ∧
-      Sealed 0x48#64 0x12e91c (userSide S) ∧
-      CertiFFI.Generic.Card.TrustVG.TrustVGBody vvar vdso fa real D tidOf main 0x48#64 0x12e91c
+      Sealed 0x48#64 sealOff (userSide S) ∧
+      CertiFFI.Generic.Card.TrustVG.TrustVGBody vvar vdso fa real D tidOf main 0x48#64 sealOff
         (iscEntry limbs 0x48#64) (fun e => e.ret) (fun _ => FW) (iscSys 0x48#64)
         (runW vvar vdso fa (tidOf main) main) [] [kW (tidOf main)] :=
   ⟨V1LaunchView.launchRun_prevState_zero (O := OSWitness.Linux.linuxOS vvar vdso fa) _ _ _,
-    IscSealWitness.el, (entry_jointly limbs a ha (tidOf main)).1, sealed_stS,
-    trustVGBody_launch limbs vvar vdso fa real D tidOf main⟩
+    IscSealWitness.el, (entry_jointly limbs a ha (tidOf main) sealOff hseal).1,
+    sealed_stS sealOff hseal, trustVGBody_launch limbs vvar vdso fa real D tidOf main sealOff⟩
 
 /-- **Non-vacuity at a concrete deployment** (reviewer-3 A3, as l6-prove's `trustVL_nonvacuous`):
 the v1 GB10 deployment in the stub's own form (l6-prove's `signerD`: `gb10Chip F₀`, `agree` and
@@ -349,7 +356,7 @@ execution. -/
 theorem isc_nonvacuous {A : Type} (limbs : A → List (BitVec 64)) (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (real : Type) [SailReal real] (tidOf : Nat → Nat) (main : Nat) (path : List UInt8)
-    (fp : State → List Buffer) (F₀ : ArmFull.Feature → Bool) (entryPC : VA) :
+    (fp : State → List Buffer) (F₀ : ArmFull.Feature → Bool) (entryPC : VA) (sealOff : Nat) :
     DeploymentConstraints.Executes
       (OSWitness.Deploy.V1.v1Deploy (OSWitness.Linux.linuxOS vvar vdso fa) path fp
         (OSWitness.Standard.V1Cfg.gb10Chip F₀) (OSWitness.Standard.V1Cfg.gb10Chip_agree F₀ _)
@@ -361,10 +368,10 @@ theorem isc_nonvacuous {A : Type} (limbs : A → List (BitVec 64)) (vvar vdso : 
         (OSWitness.Standard.V1Cfg.gb10Chip F₀) (OSWitness.Standard.V1Cfg.gb10Chip_agree F₀ _)
         (fun _ _ _ hR hQ hC hE => OSWitness.Standard.V1Cfg.v1Maintains hR hQ hC hE)
         (· = runW vvar vdso fa (tidOf main) main))
-      tidOf main 0x48#64 0x12e91c
+      tidOf main 0x48#64 sealOff
       (iscEntry limbs 0x48#64) (fun e => e.ret) (fun _ => FW) (iscSys 0x48#64)
       (LaunchPin vvar vdso fa main entryPC (fun _ _ => True)) :=
-  ⟨rfl, trustVGP_of_executes limbs vvar vdso fa real _ tidOf main entryPC fun _ h => h⟩
+  ⟨rfl, trustVGP_of_executes limbs vvar vdso fa real _ tidOf main entryPC sealOff fun _ h => h⟩
 
 /-! ## The heap side at the same entry (reviewer-3 C3) -/
 

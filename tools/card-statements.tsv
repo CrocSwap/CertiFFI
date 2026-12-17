@@ -8,3 +8,10 @@ CertiFFI.Generic.Card.LessThanBitClose.card_v1C'_closed	component: card_v1C' clo
 CertiFFI.Generic.Card.LessThanBit.card_v1C'_launched	generic Card head (l6-prove; TrustVL form)
 CertiFFI.Generic.Card.LessThanBit.card_v1C'P	generic over the per-view fact L (l6-prove TrustVP); card_v1C' is its L := True wrapper
 CertiFFI.Generic.Card.LessThanBitClose.card_v1C'_launched_closed	component: card_v1C'_launched closed at SveV1Closed/Rat, model facts discharged; generic D/F (programs instantiate)
+CertiFFI.Generic.Card.LessThanBit.card_v1TNC	NOT CITABLE: contract-scope (guard (i') NoCallSince) card_v1T; proved under Contract, D-CONTRACT not landed, W4 OPEN (burn-3 e76ba76), l6-contract
+CertiFFI.Generic.Card.LessThanBit.card_v1C'PNC	NOT CITABLE: contract-scope card_v1C'P (TrustVBodyNC); proved under Contract, D-CONTRACT not landed, W4 OPEN (burn-3 e76ba76), l6-contract
+CertiFFI.Generic.Card.LessThanBit.card_v1C'_launched_nc	NOT CITABLE: contract-scope CardLtbV1Launched (TrustVLNC); proved under Contract, D-CONTRACT not landed, W4 OPEN (burn-3 e76ba76), l6-contract
+CertiFFI.Generic.Card.ContractCard.card_v1C'_launched_nc_closed	NOT CITABLE: contract claim 3 (closed instance); proved under Contract, D-CONTRACT not landed, W4 OPEN (burn-3 e76ba76), l6-contract
+CertiFFI.Generic.Card.ContractCard.card_v1C_contract	NOT CITABLE: contract claim 4; proved under Contract, D-CONTRACT not landed, W4 OPEN (burn-3 e76ba76), l6-contract
+CertiFFI.Generic.Card.IsCanonical.iscSys_of_contract	NOT CITABLE: Row V, D2049 witness OPEN, AllocSmallIn OPEN (reviewer-2 07:27Z, boss 07:29Z), sve-b
+CertiFFI.Generic.Card.IsCanonical.iscSysP_of_contract	NOT CITABLE: Row V, D2049 witness OPEN, AllocSmallIn OPEN (reviewer-2 07:27Z, boss 07:29Z), sve-b

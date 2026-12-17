@@ -6,9 +6,21 @@
 # Any update of refs/heads/master must pass on the EXACT new commit:
 #  1. a registered git worktree whose HEAD is the new commit, clean (no modified or untracked files),
 #     with every git package (lake-manifest.json) its own checkout at the pinned rev, clean;
-#  2. `lake build <every lean_lib>` run HERE, by the hook, in that worktree: fleet.slice, nice 19, 12 GB, 4 threads,
-#     175 s cap. A build that fails or exceeds 175 s refuses the land (the lander splits it; sve-v
-#     2026-12-16). The hook's own log and wall time feed C-time;
+#  2. `lake build <every lean_lib>` run HERE, by the hook, in that worktree: fleet.slice, 12 GB, 4 threads,
+#     normal priority on the reserved land cores (D994), 300 s cap (Doug D2188). A build that fails or
+#     exceeds 300 s refuses the land. The hook's own log and wall time feed C-time.
+#     WARM SEED (Doug D2188): the build starts from the hook's OWN output for the current master, i.e.
+#     the .lake/build of the last land this hook admitted, saved at admission under
+#     $GIT_COMMON_DIR/phasec-seed/<sha>/build with the sha256 of its file manifest in
+#     $GIT_COMMON_DIR/phasec-seed.pin ("<sha> <manifest sha256>"). It is used only if the pin names
+#     the CURRENT master (old value of this update) and the copy placed in the worktree hashes to the
+#     pinned manifest, with regular files and directories only. Otherwise (no pin, stale, foreign or
+#     tampered seed) the seed is not used and the build is cold, as before; the hook log says why.
+#     The restored copy is then pruned of every output whose module has no .lean source in the new
+#     commit (burn-3 MED-2: a deleted module's olean must not satisfy an import), and lake rebuilds
+#     every module whose inputs changed (sources, package traces), plus dependents. The manifest of
+#     the build is taken right after the build, before the gates; at admission the seed is saved only
+#     if the copy still hashes to it (burn-3 MED-1: nothing written to the worktree meanwhile).
 #  3. the new commit's tools/gates.py (taken from the commit, not the worktree) with --root that
 #     worktree, --build-log, --build-wall. Any check failing refuses the land.
 #  -. No symlink under .lake/packages/<p> resolves outside <p>, and no file under a .lake/build of <p>
@@ -31,7 +43,8 @@
 #     of that lock against the new commit's objects: each `file` row's hash, and every file under a
 #     `frozen` prefix has a row. So the gates.py, semantic.lean.in and registries it runs are the
 #     pinned ones unless the pin itself was changed (boss).
-#     The lander's .lake/build is deleted before the build (its traces are not trusted).
+#     The lander's .lake/build is deleted before the build (its traces are not trusted); only the
+#     verified seed (above) is put in its place.
 # Deleting master is refused. Fail-closed: anything unexpected refuses. Every decision is appended to
 # $GIT_COMMON_DIR/phasec-land.log (the hook log). It guards against mistakes, not a security boundary
 # (core.hooksPath or a direct ref edit skips it).
@@ -186,6 +199,59 @@ for r in rows:
 print(", ".join(bad))
 ' "$1" || echo "lock check crashed (refusing)"
 }
+seed_manifest() {  # $1 = a build dir: sha256 of its file manifest; empty if it holds anything but files/dirs
+  [ -d "$1" ] && [ ! -L "$1" ] || return 0
+  [ -z "$(find "$1" ! -type f ! -type d -print -quit)" ] || return 0
+  (cd "$1" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum) | sha256sum | cut -d" " -f1
+}
+seed_restore() {  # $1 = worktree, $2 = current master, $3 = git common dir; prints "warm <sha>" or "cold: <why>"
+  local pin="$3/phasec-seed.pin" s h d got
+  rm -rf -- "$1/.lake/build"
+  [ -s "$pin" ] || { echo "cold: no seed pin"; return 0; }
+  read -r s h < "$pin"
+  [ "$s" = "$2" ] || { echo "cold: the seed is for ${s:0:12}, master is ${2:0:12} (stale)"; return 0; }
+  d="$3/phasec-seed/$s/build"
+  [ -d "$d" ] || { echo "cold: no seed directory for ${s:0:12}"; return 0; }
+  mkdir -p "$1/.lake" && cp -a -- "$d" "$1/.lake/build" && chmod -R u+w "$1/.lake/build" \
+    || { rm -rf -- "$1/.lake/build"; echo "cold: copying the seed failed"; return 0; }
+  got=$(seed_manifest "$1/.lake/build")    # the copy that lake will use, not the seed, is verified
+  if [ -z "$got" ] || [ "$got" != "$h" ]; then
+    rm -rf -- "$1/.lake/build"; echo "cold: the seed copy does not hash to the pinned manifest (tampered or foreign)"; return 0
+  fi
+  # burn-3 MED-2: drop outputs of modules the new commit has no source for (deleted or renamed)
+  local f rel b d n=0
+  while IFS= read -r -d "" f; do
+    rel=${f#"$1/.lake/build/"}
+    case $rel in
+      lib/lean/*) rel=${rel#lib/lean/} ;;
+      ir/*) rel=${rel#ir/} ;;
+      *) rm -f -- "$f"; n=$((n + 1)); continue ;;
+    esac
+    b=${rel##*/}; d=${rel%"$b"}
+    [ -f "$1/$d${b%%.*}.lean" ] || { rm -f -- "$f"; n=$((n + 1)); }
+  done < <(find "$1/.lake/build" -type f -print0)
+  echo "warm ${s:0:12} (pruned $n orphan files)"
+}
+seed_save() {  # $1 = worktree, $2 = admitted commit, $3 = git common dir, $4 = manifest taken right after the build
+  local root="$3/phasec-seed" tmp h prev x
+  [ -n "${4:-}" ] || { echo "not seeded: no post-build manifest"; return 0; }
+  mkdir -p "$root" || { echo "not seeded: cannot create $root"; return 0; }
+  tmp=$(mktemp -d "$root/.tmp.XXXXXX") || { echo "not seeded: mktemp failed"; return 0; }
+  if ! cp -a -- "$1/.lake/build" "$tmp/build"; then chmod -R u+w "$tmp"; rm -rf -- "$tmp"; echo "not seeded: copy failed"; return 0; fi
+  h=$(seed_manifest "$tmp/build")
+  if [ -z "$h" ]; then chmod -R u+w "$tmp"; rm -rf -- "$tmp"; echo "not seeded: the build holds links or special files"; return 0; fi
+  if [ "$h" != "$4" ]; then chmod -R u+w "$tmp"; rm -rf -- "$tmp"; echo "not seeded: .lake/build changed after the build (burn-3 MED-1)"; return 0; fi
+  chmod -R a-w "$tmp/build"
+  [ -e "$root/$2" ] && { chmod -R u+w "$root/$2"; rm -rf -- "$root/$2"; }
+  mv -- "$tmp" "$root/$2" && echo "$2 $h" > "$3/phasec-seed.pin.tmp" && mv -- "$3/phasec-seed.pin.tmp" "$3/phasec-seed.pin" \
+    || { echo "not seeded: install failed"; return 0; }
+  for x in "$root"/*; do   # keep only this seed (sha-named dirs and stale .tmp dirs of this root)
+    [ "$x" = "$root/$2" ] && continue
+    case $(basename "$x") in [0-9a-f]*|.tmp.*) chmod -R u+w "$x"; rm -rf -- "$x" ;; esac
+  done
+  for x in "$root"/.tmp.*; do [ -e "$x" ] && { chmod -R u+w "$x"; rm -rf -- "$x"; }; done
+  echo "seeded ${2:0:12}"
+}
 rc=0
 while read -r old new ref; do
   [ "$ref" = refs/heads/master ] || continue
@@ -257,15 +323,19 @@ PY
   # the package oleans stay trusted (their checkouts are at the pinned rev and clean, pkgs_ok)
   case $w in /*) [ -f "$w/lakefile.toml" ] && [ -f "$w/tools/gates.py" ] && rm -rf -- "$w/.lake/build" ;;
     *) say "master -> $new REFUSED: worktree path '$w' is not absolute"; case $t in /tmp/phasec-gate.*) rm -rf -- "$t" ;; esac; rc=1; continue ;; esac
+  # Doug D2188 (b): start from the verified seed of the current master's admitted build, if any
+  seed=$(seed_restore "$w" "$old" "$common")
+  echo "---- seed for $new: $seed" >> "$logf"
   s0=$(date +%s.%N)
   (cd "$w" && systemd-run --user --scope --quiet --slice=fleet.slice -p MemoryMax=12G \
-      nice -n 19 env LEAN_NUM_THREADS=4 timeout 175 "$lake" build $libs) > "$blog" 2>&1
+      taskset -c 0-9,15-19 env LEAN_NUM_THREADS=4 timeout 300 "$lake" build $libs) > "$blog" 2>&1
   brc=$?
+  bman=$( [ $brc -eq 0 ] && seed_manifest "$w/.lake/build")   # burn-3 MED-1: before the gates run
   wall=$(python3 -c "import sys; print(f'{float(sys.argv[2]) - float(sys.argv[1]):.1f}')" "$s0" "$(date +%s.%N)")
-  { echo "---- build $new in $w: rc=$brc wall=${wall}s"; grep -E "Built |error|Build completed" "$blog"; } >> "$logf"
+  { echo "---- build $new in $w: rc=$brc wall=${wall}s (${seed%% *})"; grep -E "Built |error|Build completed" "$blog"; } >> "$logf"
   if [ $brc -ne 0 ]; then
     if [ $brc -eq 124 ]; then
-      say "master -> $new REFUSED: hook build exceeded 175 s (split the land)"
+      say "master -> $new REFUSED: hook build exceeded 300 s (split the land)"
     else
       say "master -> $new REFUSED: hook build failed (rc=$brc)"; tail -20 "$blog" >&2
     fi
@@ -284,7 +354,7 @@ PY
     if [ -n "$post" ]; then
       say "master -> $new REFUSED: changed during the land (post-build re-check): $post"; echo "$out" >> "$logf"; rc=1
     else
-      say "master -> $new admitted (build ${wall}s)"; echo "$out" >> "$logf"
+      say "master -> $new admitted (build ${wall}s, ${seed%% *}); $(seed_save "$w" "$new" "$common" "$bman")"; echo "$out" >> "$logf"
     fi
   fi
   case $t in /tmp/phasec-gate.*) rm -rf -- "$t" ;; esac
