@@ -159,11 +159,20 @@ def parse_funcs(lines):
 POOL_STOPS = {
     "v2_pool_mmap": "the pool hook itself: checked below (bound, callees, no svc)",
     "syscall": "generic syscall(): the number is resolved and checked at every call site in the closure",
-    "__libc_message_impl": "glibc fatal-message path (assert/abort): maps the message buffer, then aborts; the "
-                           "mapping is returned to glibc, never to mimalloc",
-    "_nl_load_domain": "gettext catalog load (reached via terminate's abort message): a read-only file mapping "
-                       "returned to gettext, never to mimalloc",
+    "__libc_message_impl": "glibc fatal-message path: maps the message buffer, then the process aborts "
+                           "(ABORT-ONLY, checked: see POOL_LIBC_STOPS)",
+    "_nl_load_domain": "gettext catalog load: maps the .mo file PROT_READ, MAP_PRIVATE (READ-ONLY, checked: see "
+                       "POOL_LIBC_STOPS); mimalloc writes every block, so no object can live there",
 }
+# The two libc stops, each with a CHECKED reason (reviewer-2 LOW-1 on 54b66500):
+#   ABORT-ONLY: reached only through POOL_ABORT, functions that certainly end the process (assert failure,
+#     fortify failure, __libc_fatal, std::terminate, abort): the closure that also stops at POOL_ABORT must not
+#     reach it;
+#   READ-ONLY: every mmap call in it passes a resolved prot of PROT_READ (1): mimalloc writes every block it hands
+#     out, so no object can live in such a mapping.
+POOL_ABORT = ("__libc_assert_fail", "__fortify_fail", "__libc_fatal", "abort", "__abort_message",
+              "_ZSt9terminatev", "_ZSt11__terminatePFvvE", "__clang_call_terminate")
+POOL_LIBC_STOPS = {"__libc_message_impl": "abort-only", "_nl_load_domain": "read-only"}
 
 
 def pool_only(lines, pool_size):
@@ -177,20 +186,51 @@ def pool_only(lines, pool_size):
     (bl, blr) and every branch target, and nothing resolves in a function with a `br`. And: v2_pool_mmap missing,
     with a svc, an indirect branch or a callee other than __errno_location, or without pool_size as an immediate;
     unix_mmap_prim_aligned not calling v2_pool_mmap.
+    And, per POOL_LIBC_STOPS: an abort-only stop still reachable when the closure also stops at POOL_ABORT; a
+    read-only stop with an mmap call whose prot (w2/x2, resolved like w0 above) is not PROT_READ (1).
     Returns (problems, seeds, sorted non-seed closure, resolved syscall()/svc numbers, indirect branches in the
     closure). Indirect calls (blr) are NOT followed: the residual."""
     funcs = parse_funcs(lines)
     callee = lambda x: (re.search(r"<([^>+]+)(\+0x[0-9a-f]+)?>", x) or [None, None])[1]
     M = {f for f in funcs if "mi_" in f or "unix_mmap" in f}
-    C, todo = set(M), sorted(M)
-    while todo:
-        f = todo.pop()
-        for a, op, x in funcs[f]:
-            if op == "bl" or (BRANCH.match(op) and op.startswith("b")):
-                g = callee(x)
-                if g and g != f and g in funcs and g not in C and g not in POOL_STOPS:
-                    C.add(g); todo.append(g)
+    def closure(stops):
+        C, todo = set(M), sorted(M)
+        while todo:
+            f = todo.pop()
+            for a, op, x in funcs[f]:
+                if op == "bl" or (BRANCH.match(op) and op.startswith("b")):
+                    g = callee(x)
+                    if g and g != f and g in funcs and g not in C and g not in stops:
+                        C.add(g); todo.append(g)
+        return C
+    C = closure(POOL_STOPS)
     bad, nums = [], []
+    C2 = closure(set(POOL_STOPS) | set(POOL_ABORT))
+    def regat(ins, reg, want):
+        """[(addr, value or None)] of register reg (0..30) at each bl/b to a function in want; same resolver."""
+        targets = {int(m.group(1), 16) for a, op, x in ins if BRANCH.match(op) and op != "bl"
+                   for m in [re.search(r"\b([0-9a-f]+) <", x)] if m}
+        hasbr = any(op == "br" for _, op, _ in ins); v = None; out = []; names = ("x%d" % reg, "w%d" % reg)
+        for a, op, x in ins:
+            if a in targets or hasbr: v = None
+            ops = [o.strip() for o in x.split(",")] if x else []
+            if op in ("bl", "b") and callee(x) in want: out.append((a, v))
+            if op in ("bl", "blr"): v = None; continue
+            if ops and ops[0] in names:
+                v = int(ops[1][1:], 0) if op == "mov" and len(ops) == 2 and re.match(r"^#(0x[0-9a-f]+|\d+)$", ops[1]) else None
+            elif op in LOADPAIR and len(ops) > 1 and ops[1] in names: v = None
+        return out
+    for s, kind in sorted(POOL_LIBC_STOPS.items()):
+        if kind == "abort-only":
+            for f in sorted(C2):
+                if any((op == "bl" or (BRANCH.match(op) and op.startswith("b"))) and callee(x) == s for _, op, x in funcs[f]):
+                    bad.append("abort-only stop %s reached from %s on a path that avoids %s" % (s, f, "/".join(POOL_ABORT)))
+        elif kind == "read-only":
+            sites = regat(funcs.get(s, []), 2, {"mmap", "__mmap", "__mmap64"})
+            for a, v in sites:
+                if v != 1: bad.append("read-only stop %s: mmap at %x with prot %s, not PROT_READ" % (s, a, v))
+            if any(op in ("svc", "blr") for _, op, _ in funcs.get(s, [])) or any(op in ("bl", "b") and callee(x) in ("mremap", "__mremap", "mprotect", "__mprotect") for _, op, x in funcs.get(s, [])):
+                bad.append("read-only stop %s has a svc, an indirect call, or an mremap/mprotect call" % s)
     BADC = {"mmap", "__mmap", "__mmap64", "mremap", "__mremap", "brk", "__brk", "sbrk", "__sbrk"}
     for f, a, n in svc_numbers(lines):
         if f in M: bad.append("svc in mimalloc function %s at %x" % (f, a)); continue
