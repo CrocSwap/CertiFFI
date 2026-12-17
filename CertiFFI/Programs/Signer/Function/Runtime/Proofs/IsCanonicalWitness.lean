@@ -31,4 +31,10 @@ theorem iscLimbs_witness :
     CertiFFI.Generic.Card.IsCanonical.Witness.limbsW]
   decide
 
+/-- The generic isCanonical witness's seal hypothesis holds at the claim's seal offset (`sealOff`, the
+generated `Facts.sealOff`; Doug D2177: the Generic witness takes the offset as a parameter). -/
+theorem iscSeal_at_sealOff :
+    0x48#64 + BitVec.ofNat 64 sealOff = CertiFFI.Generic.Card.IsCanonical.Witness.iscSealLR := by
+  decide
+
 end CertiFFI.Programs.Signer.Runtime

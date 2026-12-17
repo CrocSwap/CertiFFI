@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Spec.Source
+public import CertiFFI.Programs.Signer.Facts
 /-!
 # The `lessThanBit` spec interface (Phase C lane 2, D1715)
 
@@ -167,7 +168,7 @@ M2 CARD OBLIGATIONS (as lane 2's MED-1; not discharged here):
 def isCanonicalSeg2 (p x20 x21 x22 x23 base : BitVec 64) (h : BitVec 16) (g m : BitVec 64) :
     BitVec 64 × BitVec 64 × BitVec 64 × List (BitVec 64 × Nat × BitVec 64) :=
   let st := [(p + 8, 64, x20), (p + 16, 64, x21)]           -- stp x20, x21, [x0, #8]
-  let x10 := base + 0x45a000#64                             -- adrp x10, 45a000
+  let x10 := base + BitVec.ofNat 64 Facts.gotScalarModulusWordPageFloor  -- adrp x10, <page>
   let x9 := h.zeroExtend 64                                 -- ldrh w9, [x0, #4]
   let _x10 := x10 + 3480#64                                 -- ldr x10, [x10, #3480]
   let x10 := g

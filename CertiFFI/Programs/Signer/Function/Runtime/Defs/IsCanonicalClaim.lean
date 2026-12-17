@@ -76,8 +76,8 @@ def iscFv (r : LaunchRecord) (pa sp0 : VA) (va : VA) : Prop :=
   va.getLsbD 55 = false ∧
     ((Lof r).image va ∨ InRange pa 72 va ∨ (sp0.toNat ≤ va.toNat ∧ va.toNat < r.stackHi.toNat))
 
-/-- `Words.lessThanBit` in 07fea54d (the inner call's target). -/
-def ltbOff : VA := 0x1a5240#64
+/-- `Words.lessThanBit` (the inner call's target; generated `Facts` name, Doug D2177). -/
+def ltbOff : VA := BitVec.ofNat 64 Facts.fnWordsLessThanBitOff
 
 /-- The argument type: the signer's `Scalar` (eight `UInt64` limbs, Montgomery form). -/
 abbrev Scalar := CertiFFI.Programs.Signer.Spec.Secp256k1.Scalar
@@ -92,11 +92,13 @@ def iscLimbs (a : Scalar) : List (BitVec 64) :=
 def iscRes (a : Scalar) : BitVec 8 := if a.isCanonical then 1#8 else 0#8
 
 /-- The seal marker's offset (D-SEALMARK): the return address of the post-seal `bl` to sign. -/
-def sealOff : Nat := 0x12e91c
+def sealOff : Nat := Facts.sealOff
 
-/-- lessThanBit's pinned code image in 07fea54d: its 140 bytes at image offset `0x1a5240`
-(reviewer-3 N1: the premise is about this one image, not a quantified one). -/
-def ltbImg : Image := ⟨0x1a5240, 140, CertiFFI.Generic.Card.LessThanBit.codeBytes⟩
+/-- lessThanBit's pinned code image: its `Facts.lessThanBitSize` bytes at image offset
+`Facts.fnWordsLessThanBitOff` (reviewer-3 N1: the premise is about this one image, not a quantified
+one). -/
+def ltbImg : Image := ⟨Facts.fnWordsLessThanBitOff, Facts.lessThanBitSize,
+  CertiFFI.Generic.Card.LessThanBit.codeBytes⟩
 
 /-- **The deployment premise of the isCanonical claim**: one `TrustVGP` over isCanonical's
 entries and the inner lessThanBit entries, with the launch pin in the same view. It SUBSUMES

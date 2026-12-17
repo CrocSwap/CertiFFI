@@ -22,8 +22,9 @@ area registered at `rseqW = 0x140`, burn-3 cond 3: the real branch of `RseqCsIso
 footprint `FW = InFc 0x80 0 0` (so `Fc ⊆ F` holds trivially, `fc_sub`):
 
 * `cardEntryU_stS` / `cardEntryS_stS` / `residentX_stS`: the entry facts and residency at `stS`;
-* `sealed_stS`: `stS` is post-seal at the claims row's `sealOff = 0x12e91c`: the one-record chain
-  from `x29 = 0` has its saved LR `0x80 + 0x12e91c` at VA `8` (limb `a0` of object A);
+* `sealed_stS`: `stS` is post-seal at any seal offset `sealOff` with `addr 0x80 sealOff = sealLR`
+  (the program side decides it at its generated seal offset; no image literal here, Doug D2177):
+  the one-record chain from `x29 = 0` has its saved LR `sealLR` at VA `8` (limb `a0` of object A);
 * `linuxQuiet_kW` / `rseqIso_kW`: `LinuxQuiet` and `RseqCsIsolated` at `kW` with the area
   registered: `rseq_cs` (`[0x148, 0x150)`) reads `0`, is in the low half, lies in an anonymous
   read-write region (no vvar byte), with no sync location and no owner; the kernel fields
@@ -202,14 +203,18 @@ def FW : OSWitness.Machine.VA → Prop := InFc 0x80#64 0#64 0#64
 
 theorem fc_sub : ∀ va, InFc 0x80#64 0#64 0#64 va → FW va := fun _ h => h
 
+/-- The witness state's saved LR at VA `8` (a seal offset `sealOff` gives it at `addr base sealOff`). -/
+abbrev ltbSealLR : BitVec 64 := LtbSealWitness.sealLR
+
 /-- **The seal marker at the witness, at the claims row's offset** (Doug A1, frame record): the
 chain `[0]` from `x29 = 0`; the record's saved-LR slot is VA `8`, which holds
-`sealLR = 0x80 + 0x12e91c` (also limb `a0` of object A). -/
-theorem sealed_stS : Sealed 0x80#64 0x12e91c (userSide LtbSealWitness.stS) := by
+`sealLR` (also limb `a0` of object A), for any `sealOff` with `addr 0x80 sealOff = sealLR`. -/
+theorem sealed_stS (sealOff : Nat) (hseal : addr 0x80#64 sealOff = LtbSealWitness.sealLR) :
+    Sealed 0x80#64 sealOff (userSide LtbSealWitness.stS) := by
   unfold Sealed; rw [view_eq]
   have h29 : LtbSealWitness.stS.regs.gpr[29] = 0#64 := by decide +kernel
   refine ⟨[0#64], congrArg some h29.symm, fun i _ _ _ h => by simp at h, 0#64, rfl, ?_⟩
-  rw [show addr 0x80#64 0x12e91c = LtbSealWitness.sealLR by unfold addr; decide]
+  rw [hseal]
   exact obj 0 (by omega)
 
 /-! ## The launch kernel state -/
@@ -314,20 +319,20 @@ abbrev runW (vvar vdso : OSWitness.Machine.VA)
     RealRun :=
   V1LaunchView.launchRun (OSWitness.Linux.linuxOS vvar vdso fa) LtbSealWitness.stS (kW tid) main
 
-/-- **`TrustV`'s body at the witness run** (base `0x80`, image `imgW`, footprint `FW`, seal
-offset `0x12e91c`): the view data and, at every post-seal card entry, the quiet entry, the window
+/-- **`TrustV`'s body at the witness run** (base `0x80`, image `imgW`, footprint `FW`, any seal
+offset `sealOff`): the view data and, at every post-seal card entry, the quiet entry, the window
 clause and the own-step clause. The one entry, `stS`, is post-seal (`sealed_stS`). -/
 theorem trustV_launch (vvar vdso : OSWitness.Machine.VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
-    (tidOf : Nat → Nat) (main : Nat) :
+    (tidOf : Nat → Nat) (main : Nat) (sealOff : Nat) :
     SeqViewV1Data (OSWitness.Linux.linuxOS vvar vdso fa) real D tidOf main
       (runW vvar vdso fa (tidOf main) main) (kW (tidOf main)) [] [kW (tidOf main)] ∧
     ∀ (i0 : Nat) (s0 : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
       prevState (runW vvar vdso fa (tidOf main) main) main [] i0 = some s0 →
       s0.regs.PSTATE.EL = 0#2 →
       CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 0x80#64 pa pb ret 0x80#64 imgW (userSide s0) →
-      Sealed 0x80#64 0x12e91c (userSide s0) →
+      Sealed 0x80#64 sealOff (userSide s0) →
       (∀ k, [kW (tidOf main)][i0]? = some k → LinuxQuiet (tidOf main) FW k (userSide s0) ∧
         RseqCsIsolated (tidOf main) k) ∧
       (∀ i s, InWindow (runW vvar vdso fa (tidOf main) main) main [] i0 ret i →
@@ -359,22 +364,24 @@ theorem trustV_launch (vvar vdso : OSWitness.Machine.VA)
 theorem trustV_of_executes (vvar vdso : OSWitness.Machine.VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
-    (tidOf : Nat → Nat) (main : Nat)
+    (tidOf : Nat → Nat) (main : Nat) (sealOff : Nat)
     (hx : ∀ x, D.Executes x → x = runW vvar vdso fa (tidOf main) main) :
-    TrustV vvar vdso fa real D tidOf main FW 0x80#64 0x80#64 imgW 0x12e91c := by
+    TrustV vvar vdso fa real D tidOf main FW 0x80#64 0x80#64 imgW sealOff := by
   intro x h
   obtain rfl := hx x h
-  exact ⟨kW (tidOf main), [], [kW (tidOf main)], trustV_launch vvar vdso fa real D tidOf main⟩
+  exact ⟨kW (tidOf main), [], [kW (tidOf main)],
+    trustV_launch vvar vdso fa real D tidOf main sealOff⟩
 
 /-- `TrustV` at the v1 deployment whose one execution is `runW` (its other parameters as given). -/
 theorem trustV_v1 (vvar vdso : OSWitness.Machine.VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
-    (real : Type) [SailReal real] (tidOf : Nat → Nat) (main : Nat) (path fp chip agree mt) :
+    (real : Type) [SailReal real] (tidOf : Nat → Nat) (main : Nat) (sealOff : Nat)
+    (path fp chip agree mt) :
     TrustV vvar vdso fa real
       (OSWitness.Deploy.V1.v1Deploy (OSWitness.Linux.linuxOS vvar vdso fa) path fp chip agree mt
         (· = runW vvar vdso fa (tidOf main) main))
-      tidOf main FW 0x80#64 0x80#64 imgW 0x12e91c :=
-  trustV_of_executes vvar vdso fa real _ tidOf main fun _ h => h
+      tidOf main FW 0x80#64 0x80#64 imgW sealOff :=
+  trustV_of_executes vvar vdso fa real _ tidOf main sealOff fun _ h => h
 
 /-! ## An env step and the `Event` law at the witness -/
 
