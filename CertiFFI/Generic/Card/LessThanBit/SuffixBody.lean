@@ -36,6 +36,9 @@ quantified on its own (burn-3 MED-1 on S1a; the M1 binding gap).
   - `SealK kS`;
   - a launch prefix view whose last record is `kS`;
   - the exact split `ys.length + (threadStates seq main).length = (x.states main).length`;
+  - the pre-seal guard on that split (irqwitness MED-G): no prefix state before the boundary is
+    `Sealed` (user side only, so a fact of the real run; static basis L7). It replaces a
+    `SealedAfterSeal` stated against `sealPos`, which counts recorded cycles, not states;
   - `TrustBodyRun` on the suffix.
 -/
 
@@ -123,7 +126,8 @@ def StartSeal (vvar vdso : OSWitness.Machine.VA)
     (∃ (k0 : OSWitness.Linux.LinuxK) (ys : List State) (ksp : List OSWitness.Linux.LinuxK),
       PrefixView (OSWitness.Linux.linuxOS vvar vdso fa) real D tidOf main x s0 k0 ys ksp ∧
       ksp.getLast? = some kS ∧
-      ys.length + (threadStates seq main).length = (x.states main).length) ∧
+      ys.length + (threadStates seq main).length = (x.states main).length ∧
+      (∀ i s, i < ys.length → prevState x main ys i = some s → ¬ Sealed lb sealOff (userSide s))) ∧
     TrustBodyRun vvar vdso fa tidOf main F base lb img sealOff s0 seq ks
 
 end CertiFFI.Generic.Card.LessThanBit
