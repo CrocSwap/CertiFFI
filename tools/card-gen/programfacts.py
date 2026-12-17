@@ -389,12 +389,14 @@ def main(spec_path):
               "    (∃ s ∈ loads, s.2 / 2 % 2 = 1 ∧ s.1.1 ≤ r.1 ∧ "
               "r.1 + r.2 ≤ s.1.1 + s.1.2.2.1) ∧",
               f"    ({re_} ≤ r.1 ∨ r.1 + r.2 ≤ {rv} / 4096 * 4096) := by decide +kernel", "",
-              "/-- Row V read ranges: each lies in a non-writable load's file part or inside",
-              "GNU_RELRO's pages. -/",
+              "/-- Row V read ranges: each lies in a readable load (p_flags bit 2), and in a",
+              "non-writable load's file part or inside GNU_RELRO's pages (read-only at the seal). -/",
               f"theorem {m.data_read_def}_readonly : ∀ r ∈ {short}.{m.data_read_def},",
-              "    (∃ s ∈ loads, s.2 / 2 % 2 = 0 ∧ s.1.1 ≤ r.1 ∧ "
+              "    (∃ s ∈ loads, s.2 / 4 % 2 = 1 ∧ s.1.1 ≤ r.1 ∧ "
+              "r.1 + r.2 ≤ s.1.1 + s.1.2.2.1) ∧",
+              "    ((∃ s ∈ loads, s.2 / 2 % 2 = 0 ∧ s.1.1 ≤ r.1 ∧ "
               "r.1 + r.2 ≤ s.1.1 + s.1.2.1) ∨",
-              f"    ({rv} / 4096 * 4096 ≤ r.1 ∧ r.1 + r.2 ≤ {re_}) := by decide +kernel", ""]
+              f"     ({rv} / 4096 * 4096 ≤ r.1 ∧ r.1 + r.2 ≤ {re_})) := by decide +kernel", ""]
     if F and fast:
         P += ["/-- Row V F1: the fast path S contains no `SVC` and no indirect branch, and every",
               "`BL`/`B` leaving an S function lands on an S or C entry. With each S card's "
