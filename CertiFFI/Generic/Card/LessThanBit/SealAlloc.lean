@@ -10,7 +10,7 @@ Doug D2367: allocator page ownership is a MEASURED SEAL-TIME FACT. It is not OPE
 entry assumption. It is a clause of the D2311 start instance (`StartSeal`, on the user side of the
 recorded seal-cycle start `s0`; boss 18:23Z). Definitions only. No premise, no axiom.
 
-The allocator is the Lean runtime's mimalloc v3 (`mi_version` = 30405 in signer v2 d69f2a75): a
+The allocator is the Lean runtime's mimalloc v3 (`mi_version` = 30405 in the measured image): a
 global two-level page map, no segments (runtime-arch 18:30Z, from `mi_free`). `(r)`-class: the
 layout is generic over images on the same runtime; an image instantiates `AllocLayout` from its
 facts.
