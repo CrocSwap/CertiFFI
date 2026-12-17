@@ -12,8 +12,8 @@ public import CertiFFI.Generic.Abi.Defs.ImageStored
 set_option autoImplicit false
 namespace CertiFFI.Generic.Abi
 
-private theorem find_hit {o : Nat} {seg : Seg} :
-    ∀ segs : List Seg, SegsDisjoint segs → seg ∈ segs → segHit o seg = true →
+private theorem find_hit {α : Type} {o : Nat} {seg : SegOf α} :
+    ∀ segs : List (SegOf α), SegsDisjoint segs → seg ∈ segs → segHit o seg = true →
       segs.find? (segHit o) = some seg
   | [], _, hs, _ => by simp at hs
   | a :: t, hD, hs, hh => by
@@ -31,8 +31,9 @@ private theorem find_hit {o : Nat} {seg : Seg} :
       exact find_hit t hD'.2 ht hh
 
 /-- **The stored content of a segment byte.** -/
-theorem imageStored_seg (byteAt : String → Nat → Option (BitVec 8)) (base : BitVec 64)
-    (segs : List Seg) (hD : SegsDisjoint segs) (hF : SegsFit segs) {seg : Seg} (hs : seg ∈ segs)
+theorem imageStored_seg {α : Type} (byteAt : α → Nat → Option (BitVec 8)) (base : BitVec 64)
+    (segs : List (SegOf α)) (hD : SegsDisjoint segs) (hF : SegsFit segs) {seg : SegOf α}
+    (hs : seg ∈ segs)
     {j : Nat} (hj : j < seg.2.2.1) :
     imageStored byteAt base segs (base + BitVec.ofNat 64 (seg.1 + j)) =
       if j < seg.2.1 then byteAt seg.2.2.2 j else some 0 := by
@@ -44,5 +45,14 @@ theorem imageStored_seg (byteAt : String → Nat → Option (BitVec 8)) (base : 
     unfold segHit; simp only [Bool.and_eq_true, decide_eq_true_eq]; omega
   unfold imageStored
   simp only [ho, find_hit segs hD hs hh, Nat.add_sub_cancel_left]
+
+/-- The stored content is base-relative: the content at `base + v` is the content at `v` for
+base 0. -/
+theorem imageStored_shift {α : Type} (byteAt : α → Nat → Option (BitVec 8)) (base v : BitVec 64)
+    (segs : List (SegOf α)) :
+    imageStored byteAt base segs (base + v) = imageStored byteAt 0 segs v := by
+  have h : base + v - base = v - 0 := by
+    rw [BitVec.add_comm, BitVec.add_sub_cancel]; exact (BitVec.sub_zero v).symm
+  simp only [imageStored, h]
 
 end CertiFFI.Generic.Abi
