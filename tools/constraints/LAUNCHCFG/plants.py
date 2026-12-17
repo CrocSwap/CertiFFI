@@ -215,3 +215,16 @@ finally:
         except OSError:
             pass
     shutil.rmtree(d)
+
+# --- D-LINUXMAP (iv): the image is not DAX (statx STATX_ATTR_DAX); GB10 has no DAX fs, so fake it
+r = launch(B, ["/bin/true"])
+ok = r.returncode == 0 and "dax 0 (" in r.stderr
+print(f"PLANT image-not-dax-recorded PASS {0 if ok else 1} VERDICT {'PASS' if ok else 'FAIL'}")
+r = launch(B + ["--fake-statx-attr", "200000"], ["/bin/true"])
+ok = r.returncode == 0
+miss = "is DAX" not in r.stderr
+print(f"PLANT image-dax-refused FAIL {0 if ok else 1} "
+      f"VERDICT {'NONE (missing reason)' if miss and not ok else 'PASS' if ok else 'FAIL'}")
+r = launch(B + ["--fake-statx-attr", "100000"], ["/bin/true"])   # another attr bit (verity)
+ok = r.returncode == 0
+print(f"PLANT other-statx-attr-ok PASS {0 if ok else 1} VERDICT {'PASS' if ok else 'FAIL'}")

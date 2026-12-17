@@ -45,7 +45,10 @@ footprint0/syncLocs0 are read off the launch state (A-F7 declared data), not set
 IMAGE IDENTITY (reviewer-2 LOW-1): CMD is opened ONCE (O_RDONLY, close-on-exec); the SHA-256 is
 taken over that fd and must equal --sha WANT when given; the stat, capability and PT_INTERP checks
 read the same fd, and the exec is execveat(fd, AT_EMPTY_PATH) of that fd, so no path swap between
-check and exec. The record line carries the sha and EVERY rlimit (reviewer-2 LOW-2: the ones not
+check and exec. NOT DAX (D-LINUXMAP (iv), runtime-arch/reviewer-2): statx(fd) must not set
+STATX_ATTR_DAX (a DAX image maps device pages directly, outside the page-cache facts the card
+assumes); the record says 'dax 0' and whether the filesystem reports the attribute at all.
+The record line carries the sha and EVERY rlimit (reviewer-2 LOW-2: the ones not
 set are inherited; the run record shows what the deployment got).
 On success prints 'LAUNCHCFG PASS ...' (the record line) to stderr and execs; on any mismatch
 prints 'LAUNCHCFG FAIL ...' and exits 6 without exec. With --record FILE the line is also
@@ -55,7 +58,9 @@ usage: python3 -I launchcfg.py [--record FILE] [--sha HEX] [--env NAME=VALUE]...
        [--rlimit RES=SOFT:HARD]... [--interp-ok] [[--key-fd K] --key-file PATH [--key-size N]]
        [--skip env|mask|ign|fds|rlimit|keyinh]
        -- /abs/path/CMD [ARG...]
---skip STEP (plants only): leave one step out; the read-back must then refuse the exec."""
+--skip STEP (plants only): leave one step out; the read-back must then refuse the exec.
+--fake-statx-attr HEX (plants only): use HEX as statx stx_attributes of the image (no DAX
+filesystem on GB10)."""
 import ctypes, fcntl, hashlib, os, resource, signal, stat, struct, sys
 
 RES = {"STACK": resource.RLIMIT_STACK, "NOFILE": resource.RLIMIT_NOFILE,
@@ -183,7 +188,22 @@ def key_check(kfd, kpath, bad, ksize=None, inherit=True):
             f"fstype {ft:#x}")
 
 
-def check(cmd, fd, env, rl, interp_ok, want, kfd=None):
+STATX_ATTR_DAX = 0x00200000
+
+
+def statx_attr(fd):
+    """(stx_attributes, stx_attributes_mask) of fd via statx(2) (no Python wrapper).
+    struct statx: attributes u64 at 8, attributes_mask u64 at 0x38."""
+    nr = {"aarch64": 291, "x86_64": 332}[os.uname().machine]
+    buf = ctypes.create_string_buffer(256)
+    libc = ctypes.CDLL(None, use_errno=True)
+    # AT_EMPTY_PATH 0x1000, mask STATX_BASIC_STATS 0x7ff
+    if libc.syscall(nr, fd, b"", 0x1000, 0x7FF, buf) != 0:
+        raise OSError(ctypes.get_errno(), "statx")
+    return struct.unpack_from("<Q", buf.raw, 8)[0], struct.unpack_from("<Q", buf.raw, 0x38)[0]
+
+
+def check(cmd, fd, env, rl, interp_ok, want, kfd=None, fake_attr=None):
     bad = []
     if dict(os.environ) != env:
         bad.append(f"environment {sorted(os.environ)[:6]} != declared {sorted(env)}")
@@ -221,6 +241,12 @@ def check(cmd, fd, env, rl, interp_ok, want, kfd=None):
         pass
     if os.getresuid()[:2] != (os.getuid(),) * 2 or os.getresgid()[:2] != (os.getgid(),) * 2:
         bad.append("real and effective ids differ")
+    attr, amask = statx_attr(fd)
+    if fake_attr is not None:
+        attr = fake_attr
+    if attr & STATX_ATTR_DAX:
+        bad.append(f"{cmd} is DAX (statx STATX_ATTR_DAX): device pages mapped directly")
+    check.dax = f"dax 0 ({'reported' if amask & STATX_ATTR_DAX else 'not reported by the fs'})"
     if not interp_ok and has_interp(fd, cmd):
         bad.append(f"{cmd} has PT_INTERP (files [] needs a static executable)")
     return bad, sha
@@ -229,7 +255,7 @@ def check(cmd, fd, env, rl, interp_ok, want, kfd=None):
 def main():
     a = sys.argv[1:]
     env, rl, skip, interp_ok, record, want = {}, {}, None, False, None, None
-    kfd, kpath, ksize = None, None, None
+    kfd, kpath, ksize, fake_attr = None, None, None, None
     while a and a[0] != "--":
         if a[0] == "--env" and len(a) > 1 and "=" in a[1]:
             k, v = a[1].split("=", 1)
@@ -246,6 +272,8 @@ def main():
             want, a = a[1].lower(), a[2:]
         elif a[0] == "--key-fd" and len(a) > 1 and a[1].isdigit():
             kfd, a = int(a[1]), a[2:]
+        elif a[0] == "--fake-statx-attr" and len(a) > 1:
+            fake_attr, a = int(a[1], 16), a[2:]
         elif a[0] == "--key-size" and len(a) > 1 and a[1].isdigit():
             ksize, a = int(a[1]), a[2:]
         elif a[0] == "--key-file" and len(a) > 1:
@@ -285,7 +313,7 @@ def main():
             if kpath not in a[2:]:
                 pre.append(f"key path {kpath} is not an argument of the deployment {a[1:]}")
         fd = os.open(cmd, os.O_RDONLY | os.O_CLOEXEC)
-        bad, sha = check(cmd, fd, env, rl, interp_ok, want, kfd)
+        bad, sha = check(cmd, fd, env, rl, interp_ok, want, kfd, fake_attr)
         bad = pre + bad
         if kfd is not None:
             kid = key_check(kfd, kpath, bad, ksize)
@@ -297,7 +325,8 @@ def main():
     line = ("LAUNCHCFG FAIL " + "; ".join(bad) if bad else
             f"LAUNCHCFG PASS pid {os.getpid()} sha256 {sha} argv {a[1:]} env {sorted(env)} "
             f"fds [0, 1, 2{f', {kfd}' if kfd is not None else ''}] rlimits {allrl} SigBlk 0 "
-            f"SigIgn 0 Seccomp 0 dumpable-at-exec{f' {kid}' if kid else ''}")
+            f"SigIgn 0 Seccomp 0 dumpable-at-exec {getattr(check, 'dax', 'dax ?')}"
+            f"{f' {kid}' if kid else ''}")
     print(line, file=sys.stderr)
     if record:
         try:
