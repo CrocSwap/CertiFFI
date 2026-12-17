@@ -25,7 +25,8 @@ set_option autoImplicit false
 
 private theorem mem_ltbPub_of_cyclePubE {k : Nat} {l : Loc}
     (hl : l ∈ cyclePubE) (hng : ∀ i, l ≠ .gpr i) : l ∈ ltbPub k :=
-  List.mem_filter.mpr ⟨List.mem_append_left _ hl, ltbKeep_of_ne hng⟩
+  List.mem_filter.mpr ⟨List.mem_append_left _ (IsaWitness.Release.TwoRun.cyclePub_sub_P _ hl),
+    ltbKeep_of_ne hng⟩
 
 private theorem mem_ltbPub_igp (k : Nat) : Loc.bBool .InGuardedPage ∈ ltbPub k :=
   List.mem_filter.mpr ⟨List.mem_append_right _ (List.mem_singleton_self _), by simp [ltbKeep]⟩

@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Generic.Card.LessThanBit.Defs
 public import IsaWitness.Release.Export.TwoRunCycle
+public import IsaWitness.Release.Export.TwoRunRetOff
 public import IsaWitness.ModelIface.Arch.Export.QuietPoll
 
 /-!
@@ -22,7 +23,8 @@ after word 33). Uninterrupted window only: a run with a kernel entry inside the 
   the EL0 fetch and read views, as `XView`/`CardEntryU.code`); `FetchReady (¬ sec)` makes them
   public. The **secret**: the limb bytes (memory outside `pubMem`) and the scratch registers.
 * **Labels** (`ltbLab sec k`, one per step `k`): public registers `ltbPub k` = the cycle's public
-  set `cyclePubE` without `x8 … x14` (and without `x0` from step 34 on); public memory = every PA
+  set `cyclePubP` (`cyclePubE` plus the SPE/PMU profiling controls, Doug D2190) without
+  `x8 … x14` (and without `x0` from step 34 on); public memory = every PA
   outside `sec`. `x0`, `x1` (the limb pointers, LDP bases at words 0, 1, 12, 15) and `x30` (the
   return address) are public.
 * **Scope** (`LtbScope base pa pb sec k`, in each label's `sinv`): at word `k`'s PC; the code
@@ -60,8 +62,10 @@ after word 33). Uninterrupted window only: a run with a kernel entry inside the 
   observer beyond the architectural one (the observations are the model's events: PCs, addresses,
   access kinds; no caches, predictors or other microarchitectural state).
 
-PENDING the M3 store: the public base becomes `cyclePubP` (`cyclePubE` plus the profiling reads)
-and the scope gains `BrbeOffR` (from `CardEntryS` chip facts). Not proved here: statement only.
+Public base (Doug D2190): `cyclePubP` = `cyclePubE` plus `profPubLocs` (`MDCR_EL3`,
+`PMBLIMITR_EL1`, `PMBSR_EL1`, `PMSCR_EL1`, `PMSCR_EL2`, `PMSIDR_EL1`): EL1/EL2/EL3 profiling
+configuration that EL0 cannot write, so the related runs agree on it. The `RET` step's branch
+profiling reads it.
 -/
 
 @[expose] public section
@@ -127,7 +131,7 @@ def ltbKeep (k : Nat) : Loc → Bool
 /-- Public registers before step `k` (`InGuardedPage` added: the fetch writes it from the public
 walk, so it is equal in both runs after each fetch). -/
 noncomputable def ltbPub (k : Nat) : List Loc :=
-  (cyclePubE ++ [Loc.bBool .InGuardedPage]).filter (ltbKeep k)
+  (cyclePubP ++ [Loc.bBool .InGuardedPage]).filter (ltbKeep k)
 
 theorem ltbKeep_of_ne {k : Nat} {l : Loc} (h : ∀ i, l ≠ .gpr i) : ltbKeep k l = true := by
   cases l <;> simp_all [ltbKeep]
@@ -138,14 +142,16 @@ theorem nongpr_req :
   decide
 
 /-- `ltbPub k` meets the instruction step's per-location premises (review-ct LOW-2): the
-`cyclePubE` conditions, and `InGuardedPage` (in `endFp`) checked by `decide`. -/
+`cyclePubP` conditions, and `InGuardedPage` (in `endFp`) checked by `decide`. -/
 theorem ltbPub_ok (k : Nat) : CyclePubOK (ltbPub k) := by
-  have E := cyclePubOK_cyclePubE
-  have src : ∀ {l}, l ∈ ltbPub k → l ∈ cyclePubE ∨ l = Loc.bBool .InGuardedPage := by
+  have E : CyclePubOK cyclePubP := by
+    obtain ⟨hno, hfpA, hamb, hcond, hrest, hvl, hfpE, hreads, hen, hss, -⟩ := cyclePubP_joint
+    exact ⟨hno, hfpA, hamb, hcond, hrest, hvl, hfpE, by decide, hreads, hen, hss⟩
+  have src : ∀ {l}, l ∈ ltbPub k → l ∈ cyclePubP ∨ l = Loc.bBool .InGuardedPage := by
     intro l hl
     have := (List.mem_filter.mp hl).1
     simpa using this
-  have kp : ∀ {l}, l ∈ cyclePubE → (∀ i, l ≠ .gpr i) → l ∈ ltbPub k := fun hl hn =>
+  have kp : ∀ {l}, l ∈ cyclePubP → (∀ i, l ≠ .gpr i) → l ∈ ltbPub k := fun hl hn =>
     List.mem_filter.mpr ⟨List.mem_append_left _ hl, ltbKeep_of_ne hn⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro l hl; rcases src hl with h | rfl

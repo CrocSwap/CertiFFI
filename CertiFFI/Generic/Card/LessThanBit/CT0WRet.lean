@@ -10,7 +10,8 @@ Word 34 is `RET X30`. Its start label `ltbSR 34` is `ltbSX 34` plus `BrbeOffR` (
 facts: `ProfOffR` from `Debug.Off`). The label's `I` part `ltbIR` is a `RetStepInv` record
 (`RetStepInv.of_parts`): `LtbCoreM` moves along `RetFrame` (views along `ViewKeep`, each register
 fact along its `RetFrame` frame, `WalkBaseM` bank by bank off `retFp`). `o9bR_34` is
-`retWord_spairP` at `P := ltbPub 34`, ended at `ltbES 34`. -/
+`retWord_spairP` at `P := ltbPub 34`, ended at `ltbES 34`; its profiling premises hold at
+`ltbPub 34` since the public base is `cyclePubP` (Doug D2190). -/
 
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.TwoRun
@@ -53,8 +54,10 @@ theorem walkBaseM_ret {s t : State} (h : RetFrame s t) (hw : WalkBaseM r0 s) : W
     (retFrame_bank32 h _ (by decide)).trans h32b, (retFrame_bank32 h _ (by decide)).trans h32c,
     (retFrame_bankVB32 h _ (by decide)).trans hv1, (retFrame_bankVB32 h _ (by decide)).trans hv2,
     (retFrame_bankIntId h _ (by decide)).trans hi1, (retFrame_bankIntId h _ (by decide)).trans hi2,
-    (retFrame_bankSignal h _ (by decide)).trans hs1, (retFrame_bankSignal h _ (by decide)).trans hs2,
-    (retFrame_bankSignal h _ (by decide)).trans hs3, (retFrame_bankSignal h _ (by decide)).trans hs4,
+    (retFrame_bankSignal h _ (by decide)).trans hs1,
+    (retFrame_bankSignal h _ (by decide)).trans hs2,
+    (retFrame_bankSignal h _ (by decide)).trans hs3,
+    (retFrame_bankSignal h _ (by decide)).trans hs4,
     (retFrame_bankBool h _ (by decide)).trans hb, ?_⟩
   rw [retFrame_pstate h]
   exact hps
@@ -126,9 +129,8 @@ variable [IsaWitness.ModelIface.Step.StepFacts] [IsaWitness.ModelIface.ModelFact
   [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts]
   [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreComposeMono.Facts]
 
-/-- Word 34 from `retWord_spairP`. PENDING (statement): `hspe`, `hpm` hold once `ltbPub`'s base is
-`cyclePubP`; today `ltbPub 34` lacks the SPE controls and `PMSIDR_EL1`. -/
-theorem o9bR_34 (hspe : ∀ l ∈ IsaWitness.Std.UserView.SpeQuery.speReads, l ∈ ltbPub 34)
+/-- Word 34 from `retWord_spairP`, the profiling premises explicit. -/
+theorem o9bR_34_of (hspe : ∀ l ∈ IsaWitness.Std.UserView.SpeQuery.speReads, l ∈ ltbPub 34)
     (hpm : Loc.bBitVec_64 .PMSIDR_EL1 ∈ ltbPub 34) :
     O9bWordR (base := base) (pa := pa) (pb := pb) (sec := sec) (r0 := r0) real := by
   obtain ⟨hvl, hrn, hbr, hamb⟩ := pub34_ok
@@ -142,6 +144,11 @@ theorem o9bR_34 (hspe : ∀ l ∈ IsaWitness.Std.UserView.SpeQuery.speReads, l �
   intro s s' h
   exact ⟨⟨fun l hl => h.1.regs l (pub35_sub l hl), h.1.choice, h.1.occ, h.1.mem, trivial, trivial⟩,
     h.2.1.1.1.1, h.2.2.1.1.1⟩
+
+set_option maxRecDepth 100000 in
+/-- **O9b, word 34**: the SPE controls and `PMSIDR_EL1` are in `ltbPub 34` (D2190, `cyclePubP`). -/
+theorem o9bR_34 : O9bWordR (base := base) (pa := pa) (pb := pb) (sec := sec) (r0 := r0) real :=
+  o9bR_34_of (by decide +kernel) (by decide +kernel)
 end rule
 
 end CertiFFI.Generic.Card.LessThanBit.CT0WRet

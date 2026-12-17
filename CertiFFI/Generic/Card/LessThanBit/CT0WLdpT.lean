@@ -80,7 +80,8 @@ def HSub2 (k : Nat) (r1 r2 : BitVec 5) : Prop :=
 
 theorem cyc_mem (k : Nat) {l : Loc} (hl : l ∈ IsaWitness.Release.TwoRun.cyclePubE)
     (hn : ∀ i, l ≠ .gpr i) : l ∈ ltbPub k :=
-  List.mem_filter.mpr ⟨List.mem_append_left _ hl, ltbKeep_of_ne hn⟩
+  List.mem_filter.mpr ⟨List.mem_append_left _ (IsaWitness.Release.TwoRun.cyclePub_sub_P _ hl),
+    ltbKeep_of_ne hn⟩
 
 theorem igp_mem (k : Nat) : Loc.bBool .InGuardedPage ∈ ltbPub k :=
   List.mem_filter.mpr ⟨List.mem_append_right _ (List.mem_singleton_self _), by simp [ltbKeep]⟩
