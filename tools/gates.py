@@ -1172,6 +1172,16 @@ def c_const(root, mods):
             V.setdefault(val, f"{what} of {sha[:8]}")
         spans.append((*elf_span(p), sha[:8]))
     generated, refs = set(), {}          # refs: "<P>.<name>" -> (value, image sha)
+    # facts rows of kind ABI (Linux ABI / filter policy values that the image merely carries, e.g.
+    # AUDIT_ARCH_AARCH64, SECCOMP_RET_KILL_PROCESS) stay citable but are not image constants by value
+    abi = set()
+    fdir0 = os.path.join(root, "tools", "facts")
+    for f in (sorted(os.listdir(fdir0)) if os.path.isdir(fdir0) else []):
+        if f.endswith(".tsv"):
+            for l in open(os.path.join(fdir0, f), encoding="utf-8").read().splitlines():
+                c = l.split("\t")
+                if len(c) > 2 and c[2] == "ABI":
+                    abi.add(c[0])
     for m in mods:
         if FACTS_HDR in m.raw:
             shas = FACTS_IMG_RE.findall(m.raw)
@@ -1198,7 +1208,7 @@ def c_const(root, mods):
                 val = num_value(d[3]) if d[2] == "Nat" else d[3].strip('"') if d[2] == "String" else \
                     tuple(num_value(x.strip()) for x in d[3].strip("[]").split(",") if x.strip())
                 refs[f"{prog}.{d[1]}"] = (val, shas[0] if shas else "")
-                if d[2] == "Nat" and d[3].lower().startswith("0x") and val >= CONST_MIN:
+                if d[2] == "Nat" and d[3].lower().startswith("0x") and val >= CONST_MIN and d[1] not in abi:
                     V[val] = f"facts {prog}.{d[1]}"
             sd = refs.get(f"{prog}.imageSha256")
             if sd and shas and sd[0] != int(shas[0], 16):
