@@ -105,7 +105,7 @@ private theorem flow_eq_specRes : CertiFFI.Generic.Card.LessThanBit.flow = specR
 open OSWitness.Linux (linuxOS) in
 /-- `CardLtbV1` with X0 = the card's `flow` is `CardLtbV1` with X0 = the spec's `lessThanBit`, for
 any frame `Fr` and own-writes `Ow` (so it carries over to `CardLtbV1F`). -/
-theorem cardLtbV1_spec {vvar vdso : VA}
+private theorem cardLtbV1_spec {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
     {F : VA → Prop} {base lb : BitVec 64} {img : IsaWitness.Std.UserView.Abi.Image} {sealOff : Nat}
@@ -121,7 +121,7 @@ include hCL hS4 hP hClean hDraws in
 /-- **The lessThanBit card in spec terms**: `CardLtbV1` with X0 = `Secp256k1.Words.lessThanBit` on
 the limbs (`specRes`), with `card_v1C`'s frame and own-writes (vacuous for now). Post-seal entries
 only (`Sealed`). Premises: `TrustV` and the five model facts, as `card_v1C`. -/
-theorem ltbSpec_v1S {vvar vdso : VA}
+private theorem ltbSpec_v1S {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
     {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
