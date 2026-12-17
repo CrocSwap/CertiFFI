@@ -109,34 +109,70 @@ def cardWin (b : VA) (P : CertiFFI.Generic.Abi.ProgramFacts) (F : VA → Prop) :
   Rw _ _ := False
   F _ := F
 
-/-- The program-behaviour obligations used by claim 2 (draft 4 §5; reviewer-2 ASK-2: a named
-P-row premise, supplied at the witness run by construction). `sealedAtEntries` (b5, D-SEALMARK):
-at every card entry of every valid view, the kernel record is sealed. It is stated over every
-valid view because `SealedK`'s fields (filter, nnp, dumpable, threads, locked) are fixed by the
-call rows the run executed, so all valid views agree on them (reviewer-2: check).
-`windowAdmissible`: at such an entry the card's window is admissible (inputs readable and outside
-the unfaulted stack reserve; b1/b7). -/
+/-- The footprint's construction facts (no run fact): low half, clear of the vvar pages. -/
+structure FootprintOK (vvar : VA) (F : VA → Prop) : Prop where
+  low : ∀ va, F va → va.getLsbD 55 = false
+  noVvar : ∀ va, F va → ¬ InBuffers [⟨vvar, OSWitness.Linux.vvarLen⟩] va
+
+/-- The guard of a card entry on a valid view: `s0` is the EL0 state at view index `i0` (record
+`k`) and the card window's entry predicate holds there. -/
+def CardEntryAt (vvar vdso : VA)
+    (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
+    (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
+    (tidOf : Nat → Nat) (main : Nat) (b : VA) (P : CertiFFI.Generic.Abi.ProgramFacts)
+    (F : VA → Prop) (x : RealRun) (ys : List State) (ks : List OSWitness.Linux.LinuxK)
+    (i0 : Nat) (s0 : State) (k : OSWitness.Linux.LinuxK) : Prop :=
+  D.Executes x ∧ (∃ k0, Card.LessThanBit.SeqViewV1Data (OSWitness.Linux.linuxOS vvar vdso fa)
+    real D tidOf main x k0 ys ks) ∧
+  prevState x main ys i0 = some s0 ∧ s0.regs.PSTATE.EL = 0#2 ∧ ks[i0]? = some k ∧
+  (cardWin b P F).entry (userSide s0)
+
+/-- The run-level program obligations of claim 2 (draft 4 §5; reviewer-2 ASK-2 and C1a MED (c):
+two named, separately evidenced P premises; `Admissible` is DERIVED from them and `FootprintOK`
+in C4, never premised).
+* b5 `sealedAtEntries` (D-SEALMARK): at every card entry the kernel record is sealed.
+* b-in `inputsAdmissible` (D-SEALRES): at every card entry the card's inputs (the two limb
+  objects, the card code) lie in regions with the needed permissions, inside `F`, and `F` is clear
+  of the rseq kernel fields, the unfaulted stack reserve and the lazy-free pages of that record. -/
 structure ProgBehaviour (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
     (tidOf : Nat → Nat) (main : Nat) (L : Launcher) (b : VA)
     (P : CertiFFI.Generic.Abi.ProgramFacts) (F : VA → Prop) : Prop where
-  admissibleAtEntries : ∀ x, D.Executes x → ∀ k0 ys ks,
-    Card.LessThanBit.SeqViewV1Data (OSWitness.Linux.linuxOS vvar vdso fa) real D tidOf main x k0
-      ys ks →
-    ∀ i0 s0 k, prevState x main ys i0 = some s0 → s0.regs.PSTATE.EL = 0#2 → ks[i0]? = some k →
-      (cardWin b P F).entry (userSide s0) →
+  sealedAtEntries : ∀ x ys ks i0 s0 k,
+    CardEntryAt vvar vdso fa real D tidOf main b P F x ys ks i0 s0 k → SealedK L (tidOf main) k
+  inputsAdmissible : ∀ x ys ks i0 s0 k,
+    CardEntryAt vvar vdso fa real D tidOf main b P F x ys ks i0 s0 k →
+    let W := cardWin b P F
+    let u := userSide s0
+    (∀ va, W.Rx u va → OSWitness.Linux.space.execAllowed k va) ∧
+    (∀ va, W.Rd u va ∨ W.Rx u va ∨ W.Rw u va →
+      (∃ r, k.regions va = some r ∧ r.perms.read = true) ∧ F va) ∧
+    (∀ va, W.Rw u va → ∃ r, k.regions va = some r ∧ r.perms.write = true) ∧
+    (∀ a, k.rseqReg (tidOf main) = some a → ∀ va, F va →
+      ¬ InBuffers (OSWitness.Linux.linuxRseq a.1).kernelFields va) ∧
+    (∀ va, F va → ¬ k.stackReserve va) ∧ (∀ va, F va → ¬ k.lazyFree va)
+
+/-- **OPEN (C4 lemma, MED (c)).** `Admissible` of the card window at every card entry, derived
+from b5, b-in and the footprint's construction. -/
+def admissible_of_behaviour_claim : Prop :=
+  ∀ (vvar vdso : VA) (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
+    (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
+    (tidOf : Nat → Nat) (main : Nat) (L : Launcher) (b : VA)
+    (P : CertiFFI.Generic.Abi.ProgramFacts) (F : VA → Prop),
+    FootprintOK vvar F → ProgBehaviour vvar vdso fa real D tidOf main L b P F →
+    ∀ x ys ks i0 s0 k, CardEntryAt vvar vdso fa real D tidOf main b P F x ys ks i0 s0 k →
       Admissible vvar L (cardWin b P F) (tidOf main) k (userSide s0)
 
 /-- **OPEN (claim 2).** The contract at `D`, with the program's facts and behaviour, gives the
 non-call `TrustVLNC` at the program's card (base `b + card.entry`, seal offset, launched at
-`b + entryOff` with the program's image). `F` is the program's footprint (low half, no vvar). -/
+`b + entryOff` with the program's image). `F` is the program's footprint (`FootprintOK`). -/
 def trustVLNC_of_contract_claim : Prop :=
   ∀ (vvar vdso : VA) (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
     (tidOf : Nat → Nat) (main : Nat) (L : Launcher) (b : VA)
     (P : CertiFFI.Generic.Abi.ProgramFacts) (F : VA → Prop),
-    P.Ok → LaunchOK b P → CertiFFI.Generic.Card.LowHalfFootprint F →
+    P.Ok → LaunchOK b P → FootprintOK vvar F →
     ProgBehaviour vvar vdso fa real D tidOf main L b P F →
     Contract vvar vdso fa real D tidOf main L
       (fun x k0 ys => LaunchPin vvar vdso fa main (b + BitVec.ofNat 64 P.entryOff)
