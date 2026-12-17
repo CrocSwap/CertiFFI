@@ -26,7 +26,7 @@ def chunkByteAt (cs : List (List Nat)) (j : Nat) : Option (BitVec 8) :=
   ((cs[j / 4096]?).bind fun c => c[(j % 4096) / 32]?).map fun n =>
     BitVec.ofNat 8 (n >>> (8 * (j % 32)))
 
-/-- A program's base-free facts. `loads` holds the PT_LOADs `(off, filesz, memsz, chunks)` with
+/-- A program's base-free facts. `loads` holds the PT_LOADs `(vaddr, filesz, memsz, chunks)` with
 their `p_flags`, in ONE list. `card` is the card's code, base-relative (`Image.entry` is an
 offset). `sealOff` is the seal marker (D-SEALMARK): the saved-LR offset whose presence in the
 frame chain means the seal has returned. -/

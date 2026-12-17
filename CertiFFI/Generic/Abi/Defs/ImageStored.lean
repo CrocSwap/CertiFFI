@@ -3,13 +3,14 @@ module
 /-!
 # Launch image content by construction (ImageAtLaunch witness, boss 00:41Z). Definitions only.
 
-An ELF image's loadable segments as `(off, filesz, memsz, data)`: the segment starts at
-`base + off`, its first `filesz` bytes are `byteAt data j`, and the rest up to `memsz` is zero
-(`execve`'s .bss fill). `imageStored byteAt base segs va` is that content at `va` (`none` outside
-every segment), a function of the SAME segment data a launch premise reads. So a launch record
-whose stored content is `imageStored` satisfies the premise by construction, with no literal copy
-of the image and no per-byte proof. `SegsDisjoint` (pairwise VA-disjoint) and `SegsFit` (every
-segment ends below `2 ^ 64`) are the two side conditions, decided once per image.
+An ELF image's loadable segments as `(vaddr, filesz, memsz, data)`: the segment starts at `base +
+vaddr` (`p_vaddr`, not the file offset), its first `filesz` bytes are `byteAt data j`, and the
+rest up to `memsz` is zero (`execve`'s .bss fill). `imageStored byteAt base segs va` is that
+content at `va` (`none` outside every segment), a function of the SAME segment data a launch
+premise reads. So a launch record whose stored content is `imageStored` satisfies the premise by
+construction, with no literal copy of the image and no per-byte proof. `SegsDisjoint` (pairwise
+VA-disjoint) and `SegsFit` (every segment ends below `2 ^ 64`) are the two side conditions,
+decided once per image.
 
 `imageStored` is the IMAGE content only: bytes between or outside the segments are `none`
 (unmapped by the image). Stack, heap and other launch memory are chosen separately, not here.
@@ -18,7 +19,8 @@ segment ends below `2 ^ 64`) are the two side conditions, decided once per image
 set_option autoImplicit false
 namespace CertiFFI.Generic.Abi
 
-/-- One loadable segment: `(off, filesz, memsz, data)`, with the file bytes in any encoding `α`. -/
+/-- One loadable segment `(vaddr, filesz, memsz, data)`: `vaddr` is the base-relative `p_vaddr`
+(NOT the file offset `p_offset`), and the file bytes are in any encoding `α`. -/
 abbrev SegOf (α : Type) := Nat × Nat × Nat × α
 
 /-- A segment with the file bytes as a lowercase hex string (the cited signer image form). -/
