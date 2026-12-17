@@ -4,7 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.CardClosed
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.ImageStoredSigner
 public import CertiFFI.Generic.Card.LessThanBit.WitnessR
 public import CertiFFI.Generic.Card.WitnessType
-public import CertiFFI.Programs.Signer.Facts
+public import CertiFFI.Programs.Signer.Interface.Facts
 /-!
 # CertiFFI.Programs.Signer.Runtime.CardClosedWitness
 

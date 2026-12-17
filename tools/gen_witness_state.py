@@ -18,7 +18,7 @@ EXP = "IsaWitness/Release/Export/"
 WR = "CertiFFI/Generic/Card/LessThanBit/WitnessR.lean"
 
 def facts(root):
-    s = open(os.path.join(root, "CertiFFI/Programs/Signer/Facts.lean")).read()
+    s = open(os.path.join(root, "CertiFFI/Programs/Signer/Interface/Facts.lean")).read()
     sha = re.search(r"image sha256: ([0-9a-f]{64})", s).group(1)
     get = lambda n: int(re.search(r"def %s : Nat := (0x[0-9a-f]+)" % n, s).group(1), 16)
     return sha, get("lessThanBitOff"), get("sealOff")

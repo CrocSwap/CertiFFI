@@ -4,7 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.Defs.CardClosedDefs
 public import CertiFFI.Generic.Card.LessThanBitClose
 public import OSWitness.Standard.V1Cfg
 public import OSWitness.Deploy.V1
-public import CertiFFI.Programs.Signer.Facts
+public import CertiFFI.Programs.Signer.Interface.Facts
 /-!
 # CertiFFI.Programs.Signer.Runtime.CardClosed
 
