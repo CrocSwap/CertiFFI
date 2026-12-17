@@ -184,15 +184,16 @@ theorem step_core (a0 a1 a2 a3 b0 b1 b2 b3 base : BitVec 64) (g0 : Rs) (r0 : Reg
   obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI Words.invNoLs64 a0 a1 a2 a3 b0 b1 b2 b3
     k s hIX.1.2
   have hcen : FormAvoidsOkPL @scallPT userPcall Words.invNoLs64
-      (rebuildAvoid ++ btLocs ++ walkLocs) (words k) :=
+      (rebuildAvoid ++ btLocs ++ CT0CenLocs.walkLocs) (words k) :=
     Words.formAvoidsOkPL_sub Words.invNoLs64_sub (Cen.cen_all k (by omega))
-  have hag0 := walk_agree (als := rebuildAvoid ++ btLocs ++ walkLocs) B
-    (fun l hl => List.mem_append_left (btLocs ++ walkLocs) (avoidLocs_sub l hl))
+  have hag0 := walk_agree (als := rebuildAvoid ++ btLocs ++ CT0CenLocs.walkLocs) B
+    (fun l hl => List.mem_append_left (btLocs ++ CT0CenLocs.walkLocs) (avoidLocs_sub l hl))
     (fun l hl => List.mem_append_right rebuildAvoid (List.mem_append_right btLocs hl)) hcen hc
-  have hag : Agree walkLocs s.regs t.regs :=
+  have hag : Agree CT0CenLocs.walkLocs s.regs t.regs :=
     IsaWitness.Release.Export.CycleKeepsUser.agree_comp
       (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset (fun l hl => by
-      have h : (walkLocs.all fun l => !(Loc.bInt .SEE).overlaps l) = true := by decide +kernel
+      have h : (CT0CenLocs.walkLocs.all fun l => !(Loc.bInt .SEE).overlaps l) = true := by
+        decide +kernel
       simpa using List.all_eq_true.1 h l hl) s) hag0
   have hm0 := CT0WF.instrCycle_gicPendingMono
     (show InstrCycle real Words.invNoLs64 (seeReset s) t from hc)
@@ -426,15 +427,16 @@ theorem step_coreM (a0 a1 a2 a3 b0 b1 b2 b3 base : BitVec 64) (g0 : Rs) (r0 : Re
   obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI Words.invNoLs64 a0 a1 a2 a3 b0 b1 b2 b3
     k s hIX.1.2
   have hcen : FormAvoidsOkPL @scallPT userPcall Words.invNoLs64
-      (rebuildAvoid ++ btLocs ++ walkLocs) (words k) :=
+      (rebuildAvoid ++ btLocs ++ CT0CenLocs.walkLocs) (words k) :=
     Words.formAvoidsOkPL_sub Words.invNoLs64_sub (Cen.cen_all k (by omega))
-  have hag0 := walk_agree (als := rebuildAvoid ++ btLocs ++ walkLocs) B
-    (fun l hl => List.mem_append_left (btLocs ++ walkLocs) (avoidLocs_sub l hl))
+  have hag0 := walk_agree (als := rebuildAvoid ++ btLocs ++ CT0CenLocs.walkLocs) B
+    (fun l hl => List.mem_append_left (btLocs ++ CT0CenLocs.walkLocs) (avoidLocs_sub l hl))
     (fun l hl => List.mem_append_right rebuildAvoid (List.mem_append_right btLocs hl)) hcen hc
-  have hag : Agree walkLocs s.regs t.regs :=
+  have hag : Agree CT0CenLocs.walkLocs s.regs t.regs :=
     IsaWitness.Release.Export.CycleKeepsUser.agree_comp
       (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset (fun l hl => by
-      have h : (walkLocs.all fun l => !(Loc.bInt .SEE).overlaps l) = true := by decide +kernel
+      have h : (CT0CenLocs.walkLocs.all fun l => !(Loc.bInt .SEE).overlaps l) = true := by
+        decide +kernel
       simpa using List.all_eq_true.1 h l hl) s) hag0
   have hm0 := CT0WF.instrCycle_gicPendingMono
     (show InstrCycle real Words.invNoLs64 (seeReset s) t from hc)
