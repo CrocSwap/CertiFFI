@@ -22,7 +22,7 @@ check verdict differs from its expectation, or a plants.py that fails or prints 
 import argparse, os, re, subprocess, sys, time
 
 GRADES = ("CT0", "CT-T", "CT-P", "functional")
-KINDS = ("policy", "assumption")
+KINDS = ("policy", "assumption", "launcher")
 OSES = ("linux",)
 ID = re.compile(r"[A-Z][A-Z0-9-]*")
 
@@ -96,6 +96,21 @@ def check(root, plants=True):
                         bad.append(f"{w} {pl} is not lock-listed")
                     else:
                         checks.append((cid, pl))
+        elif kind == "launcher":  # D2311 L3 (runtime-arch 18:40Z): a launcher helper, no --phase check
+            m = re.fullmatch(r"launcher=(tools/constraints/([A-Z][A-Z0-9-]*)/[a-z0-9]+\.py)", inst)
+            if not m or m.group(2) != cid:
+                bad.append(f"{w} bad instance {inst!r} (want launcher=tools/constraints/{cid}/<name>.py)")
+            else:
+                n0 = len(bad)
+                for path in (m.group(1), os.path.join(os.path.dirname(m.group(1)), "plants.py")):
+                    if not os.path.isfile(os.path.join(root, path)):
+                        bad.append(f"{w} {path} missing")
+                    elif path not in locked:
+                        bad.append(f"{w} {path} is not lock-listed")
+                if len(bad) == n0:
+                    checks.append((cid, os.path.join(os.path.dirname(m.group(1)), "plants.py")))
+            if any(c == cid for _, c in pairs):
+                bad.append(f"{w} a launcher is not a gate check: no deploy profile may require it")
         if row != "-" and row not in prem:
             bad.append(f"{w} row {row!r} is not a premises.tsv id")
         if status == "library":
