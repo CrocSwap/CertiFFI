@@ -25,4 +25,3 @@ def SuffixViewAt (O : OSContract) (real : Type) [SailReal real] (D : DeploymentC
     EnvChain O D (tidOf main) kl sl kf p ∧ O.Output kf = x.output
 
 end CertiFFI.Generic.Card.LessThanBit
-

@@ -96,7 +96,8 @@ theorem trustVL_of_splice
         kp.getLast? = some kS ∧
         ys.length + (threadStates seq main).length = (x.states main).length ∧
         (∀ i s, i < ys.length → prevState x main ys i = some s → ¬ Sealed lb sealOff (userSide s)) ∧
-        LaunchPin vvar vdso fa main entryPC AtLaunch x k0 ys kp) ∧ TrustBodyRun vvar vdso fa tidOf main F base lb img sealOff s0 seq ks)
+        LaunchPin vvar vdso fa main entryPC AtLaunch x k0 ys kp) ∧
+      TrustBodyRun vvar vdso fa tidOf main F base lb img sealOff s0 seq ks)
     (hM5 : ∀ x, D.Executes x → ∀ n, sealPos P r x = some n →
       ∃ s0 kS seq ks vs, Start x s0 kS seq ks ∧
         SuffixViewAt (linuxOS vvar vdso fa) real D tidOf main x s0 kS seq ks vs)
@@ -106,6 +107,7 @@ theorem trustVL_of_splice
     (hguard : ∀ x, D.Executes x → sealPos P r x = none →
       ∀ i s, prevState x main (x.states main) i = some s → ¬ Sealed lb sealOff (userSide s)) :
     TrustVL vvar vdso fa real D tidOf main F base lb img sealOff entryPC AtLaunch :=
+  -- LaunchPin reads only the launch state and k. Its two list arguments reduce away at index zero.
   assemble (fun x k => LaunchPin vvar vdso fa main entryPC AtLaunch x k [] [])
     unpack hM5 hpreNone hguard
 
