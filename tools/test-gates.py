@@ -1278,6 +1278,35 @@ if scenario("evidence"):
     ct0plant("a card entry missing from the record", "D-CT0LAYOUT",
              lambda s: re.sub(r"(?m)^E entry 2 pc .*\n", "", s), "entries are not exactly 1..")
     ct0plant("x0 4 mod 8", "D-CT0LIMBALIGN", e1set(x0="%x" % (int(e1[2], 16) - 4)), "not 8-aligned")
+    # D-CT0LAYOUT (3) static pool-only (reviewer-2 LOW-2): _common.pool_only on synthetic disassembly
+    pcm = importlib.import_module("_common")
+    pgood = """0000000000001000 <v2_pool_mmap>:
+    1000:\tmov\tx1, #1048576
+    1004:\tbl\t1100 <__errno_location>
+    1008:\tret
+0000000000001010 <_ZL22unix_mmap_prim_alignedPvmmiii>:
+    1010:\tbl\t1000 <v2_pool_mmap>
+    1014:\tret
+0000000000001020 <_mi_prim_x>:
+    1020:\tmov\tw0, #0xeb
+    1024:\tbl\t1200 <syscall>
+    1028:\tret
+"""
+    def poolplant(name, text, want):
+        bad = pcm.pool_only(pcm.parse_funcs(text.splitlines()), 1048576)[0]
+        ok = (not bad) if want is None else any(want in b for b in bad)
+        print(f"{'PASS' if ok else 'MISS'} evidence: pool_only {name}")
+        if not ok:
+            FAILS.append(f"evidence: pool_only {name}: {bad}")
+    poolplant("baseline is clean", pgood, None)
+    poolplant("mimalloc function calls mmap", pgood.replace("    1028:\tret\n", "    1028:\tbl\t1300 <mmap>\n"), "calls mmap")
+    poolplant("syscall() number 222 (mmap)", pgood.replace("#0xeb", "#0xde"), "number 222")
+    poolplant("syscall() number unresolved at a branch target", pgood.replace("    1024:\tbl\t1200 <syscall>\n",
+              "    1022:\tcbz\tx1, 1024 <_mi_prim_x+0x4>\n    1024:\tbl\t1200 <syscall>\n"), "number None")
+    poolplant("svc in a mimalloc function", pgood.replace("    1028:\tret\n", "    1028:\tsvc\t#0x0\n"), "svc in mimalloc function")
+    poolplant("hook calls mmap", pgood.replace("1100 <__errno_location>", "1300 <mmap>"), "call other than __errno_location")
+    poolplant("hook without the pool bound", pgood.replace("#1048576", "#4096"), "pool size as an immediate")
+    poolplant("prim_aligned bypasses the hook", pgood.replace("    1010:\tbl\t1000 <v2_pool_mmap>\n", "    1010:\tnop\n"), "does not call v2_pool_mmap")
     # R3a: a recorded strace run without the dumpable call FAILs D-NOPTRACE (external.txt redirected to a copy)
     src = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-NOPTRACE\tstrace1")][0]
     cp = os.path.join(BASE, "full-1-plant.txt")

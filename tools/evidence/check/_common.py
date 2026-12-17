@@ -154,6 +154,54 @@ def parse_funcs(lines):
     return funcs
 
 
+def pool_only(funcs, pool_size):
+    """D-CT0LAYOUT (3), reviewer-2 LOW-2: mimalloc obtains address space only through the v2_pool_mmap hook.
+    funcs = parse_funcs(objdump -d). Mimalloc functions: names containing 'mi_' or 'unix_mmap' (over-inclusion
+    only strengthens it). Problems: a svc, or a direct call or tail call to mmap/__mmap/__mmap64/mremap/__mremap/
+    brk/__brk/sbrk/__sbrk, in a mimalloc function; a call to syscall() whose number (w0) is unresolved or is mmap
+    (222), mremap (216) or brk (214): w0 is known only after `mov w0|x0, #imm`, reset by any other write of x0/w0
+    (the second register of ldp/ldnp included), any call (bl, blr) and every branch target, and nothing resolves
+    in a function with a `br`; v2_pool_mmap missing, with a svc, an indirect branch or a call other than
+    __errno_location, or without pool_size as an immediate; unix_mmap_prim_aligned not calling v2_pool_mmap.
+    Returns (problems, number of mimalloc functions, resolved syscall() numbers, indirect branches in them)."""
+    callee = lambda x: (re.search(r"<([^>+]+)(\+0x[0-9a-f]+)?>", x) or [None, None])[1]
+    M = {f for f in funcs if "mi_" in f or "unix_mmap" in f}
+    bad, nsys = [], []
+    BADC = {"mmap", "__mmap", "__mmap64", "mremap", "__mremap", "brk", "__brk", "sbrk", "__sbrk"}
+    for f in sorted(M):
+        ins = funcs[f]
+        for a, op, x in ins:
+            if op == "svc": bad.append("svc in mimalloc function %s at %x" % (f, a))
+            if op in ("b", "bl") and callee(x) in BADC: bad.append("%s calls %s at %x" % (f, callee(x), a))
+        targets = {int(m.group(1), 16) for a, op, x in ins if BRANCH.match(op) and op != "bl"
+                   for m in [re.search(r"\b([0-9a-f]+) <", x)] if m}
+        hasbr = any(op == "br" for _, op, _ in ins); v = None
+        for a, op, x in ins:
+            if a in targets or hasbr: v = None
+            ops = [o.strip() for o in x.split(",")] if x else []
+            if op == "bl":
+                if callee(x) == "syscall":
+                    if v is None or v in (222, 216, 214): bad.append("syscall() in %s at %x: number %s" % (f, a, v))
+                    else: nsys.append(v)
+                v = None; continue
+            if op == "blr": v = None; continue
+            if ops and ops[0] in ("x0", "w0"):
+                v = int(ops[1][1:], 0) if op == "mov" and len(ops) == 2 and re.match(r"^#(0x[0-9a-f]+|\d+)$", ops[1]) else None
+            elif op in LOADPAIR and len(ops) > 1 and ops[1] in ("x0", "w0"): v = None
+    hk = funcs.get("v2_pool_mmap")
+    if hk is None: bad.append("no v2_pool_mmap")
+    else:
+        if any(op in ("svc", "blr", "br") for _, op, _ in hk) or {callee(x) for _, op, x in hk if op in ("bl", "b") and callee(x) != "v2_pool_mmap"} - {"__errno_location"}:
+            bad.append("v2_pool_mmap has a svc, an indirect branch or a call other than __errno_location")
+        if not any(op == "mov" and re.fullmatch(r"x\d+, #(0x[0-9a-f]+|\d+)", x) and int(x.split("#")[1], 0) == pool_size for _, op, x in hk):
+            bad.append("v2_pool_mmap does not carry the pool size as an immediate")
+    um = [f for f in M if "unix_mmap_prim_aligned" in f]
+    if len(um) != 1 or "v2_pool_mmap" not in {callee(x) for _, op, x in funcs[um[0]] if op == "bl"}:
+        bad.append("unix_mmap_prim_aligned does not call v2_pool_mmap")
+    nblr = sum(1 for f in M for _, op, _ in funcs[f] if op in ("blr", "br"))
+    return bad, len(M), nsys, nblr
+
+
 def taint_census(funcs, scope, pages, entry=None):
     """S3.4d taint scan as a forward dataflow over each function's CFG (reviewer-2 MED-1 on D-ALLOCOUT),
     with argument escapes (MED-2).

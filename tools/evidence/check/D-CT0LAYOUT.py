@@ -19,6 +19,14 @@ hit by hit, until the tracee EXITS. Asserted:
      anything else FAILs;
  (2) the card code [lb+lessThanBitOff, +lessThanBitSize) is in PT_LOAD 1 (flags R+X), in the ELF's r-xp mapping, and
      its file pages are not shared by two PT_LOADs.
+ (3) STATIC, on the same ELF (reviewer-2 LOW-2: the pool is mimalloc's only OS memory source, in every run): in
+     the mimalloc functions (names containing 'mi_' or 'unix_mmap'; over-inclusion only strengthens it) there is no
+     svc and no direct call or tail call to mmap/__mmap/__mmap64/mremap/__mremap/brk/__brk/sbrk/__sbrk; every
+     call to syscall() has a resolved constant number (w0 = mov #imm, reset at calls, other w0/x0 writes and
+     branch targets) that is not mmap (222), mremap (216) or brk (214); v2_pool_mmap (the hook that
+     unix_mmap_prim_aligned calls) has no svc, no indirect call, calls only __errno_location, and carries
+     v2PoolSize as its bound. Not covered: indirect calls (blr) inside mimalloc (output handlers, visitors, purge
+     callbacks); their count is a result row.
 sec (CT0's instance parameter) := the read PAs of the limbs of BOTH operands at the entry (LtbScope has LimbPAs pa sec
 and LimbPAs pb sec); IMAGE-R operands are public constants, put in sec, which only strengthens the claim.
 PA side: D-LINUXMAP (FetchBacked, ReadDescDisjoint). Pending (D2417 (A)): PFN disjointness at the v3 root run.
@@ -27,7 +35,7 @@ run, see the result row) and other runs (one run, ASLR off; positions are struct
 usage: python3 -I tools/evidence/check/D-CT0LAYOUT.py [REPO_ROOT]"""
 import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import Check, EV, facts, external_sha
+from _common import Check, EV, facts, external_sha, image, parse_funcs, pool_only, run
 
 c = Check("D-CT0LAYOUT")
 fx = facts(c)
@@ -93,6 +101,13 @@ for k, _, a0, a1, _ in ents:
             cnt["IMAGE-R"] += 1
         else:
             c.fail("entry %s x%d %x: neither in the handed-out pool nor in PT_LOAD 0" % (k, o, a))
+# (3) static: mimalloc obtains address space only through v2_pool_mmap
+img, _ = image(c, fx)   # the pinned image (sha-checked; = the record ELF, checked above)
+F = parse_funcs(run("objdump", "-d", "--no-show-raw-insn", img).splitlines())
+bad, M, nsys, nblr = pool_only(F, psz)
+for b in bad: c.fail(b)
+c.result("staticPool", "%d mimalloc functions: no svc, no direct mmap/mremap/brk; syscall() numbers %s; v2_pool_mmap bounded by v2PoolSize, calls only __errno_location; %d indirect branches not covered"
+         % (M, sorted(set(nsys)), nblr))
 c.result("entries", "%d post-seal card entries, window sealPos..exit(0), %d call sites" % (N, len({e[4] for e in ents})))
 c.result("operands", "%d operand objects in the handed-out static .bss pool (anonymous, fully Locked, past PT_LOAD 3's file part), %d in PT_LOAD 0 (R, public constants)" % (cnt["POOL"], cnt["IMAGE-R"]))
 c.result("poolNext", "bump pointer %s at every entry" % ("constant" if len(nexts) == 1 else "%d distinct values" % len(nexts)))
