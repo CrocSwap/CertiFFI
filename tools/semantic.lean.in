@@ -170,7 +170,7 @@ partial def phasecV1Args (e : Expr) : Array (FVarId × Nat) :=
     | .mdata _ b | .proj _ _ b => phasecV1Args b
     | _ => #[]
 
-syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" "[" str,* "]" "[" str,* "]" : command
+syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" "[" str,* "]" "[" str,* "]" str : command
 
 @[command_elab phasecClaim] def phasecClaimElab : CommandElab := fun stx => liftTermElabM do
   let env ← getEnv
@@ -186,13 +186,51 @@ syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" "[" str,
   let modelHeads := headIds.map (·.1)
   let declared : List String := (stx[10].getSepArgs.map fun s => s.isStrLit?.getD "").toList
   let tag := m!"SEM C-claim BAD {t}"
+  -- status (Doug D2049): OPEN = `t` is the claim stub, a Prop definition whose value is the statement
+  let status := stx[12].isStrLit?.getD ""
+  let isOpen := status == "OPEN"
+  -- D2052 flip check: `PROVED:S` names the stub S this theorem proves; its statement must be
+  -- definitionally equal to S's value
+  let flipStub : Option Name :=
+    if status.startsWith "PROVED:" then some (status.drop 7).toName else none
   let some ci := env.find? t | logInfo m!"{tag}: not found"; return
-  unless ci matches .thmInfo _ do logInfo m!"{tag}: not a theorem"; return
+  if let some s := flipStub then
+    match ci, env.find? s with
+    | .thmInfo ti, some (.defnInfo di) =>
+      if di.type.isProp then
+        let r : Option Bool ← withCurrHeartbeats <| withTheReader Core.Context
+            (fun ctx => { ctx with maxHeartbeats := 50000 * 1000 }) <|
+          tryCatchRuntimeEx (withTransparency .default (isDefEq ti.type di.value) >>= pure ∘ some)
+            (fun _ => pure none)
+        if r != some true then
+          logInfo m!"{tag}: flip check: its statement is not definitionally equal to the stub {s}{if r.isNone then " (ran out of budget)" else ""}"
+      else logInfo m!"{tag}: flip check: {s} is not a Prop definition"
+    | _, _ => logInfo m!"{tag}: flip check: {t} is not a theorem or {s} is not a Prop definition"
+  let target? : Option Expr :=
+    if isOpen then
+      match ci with
+      | .defnInfo di => if di.type.isProp then some di.value else none
+      | _ => none
+    else
+      match ci with
+      | .thmInfo ti =>
+        -- a proof stated as a stub (`theorem t : Stub`) is checked through the stub's value
+        match ti.type with
+        | .const c us =>
+          match env.find? c with
+          | some (.defnInfo di) =>
+            some (if di.type.isProp then di.value.instantiateLevelParams di.levelParams us else ti.type)
+          | _ => some ti.type
+        | _ => some ti.type
+      | _ => none
+  let some target := target? |
+    logInfo (if isOpen then m!"{tag}: OPEN row is not a Prop definition" else m!"{tag}: not a theorem")
+    logInfo m!"SEM CLAIM DONE {t} 0"; return
   let trusted : List Name := [`OSWitness.Deploy.Trust, `OSWitness.Deploy.ExecSingleThread,
     `OSWitness.Deploy.DeploymentConstraints.Executes]
   let propPos ← phasecPropParams
   let names ← phasecParamNames
-  forallTelescope ci.type fun xs concl => do
+  forallTelescope target fun xs concl => do
     let mut used : List String := []
     -- v1Deploy applications in the statement: (fvar, parameter index)
     let mut passed : Std.HashMap FVarId Nat := {}
@@ -220,6 +258,9 @@ syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" "[" str,
             else pure false
           | none => pure false
         else pure (d.binderInfo != .instImplicit)
+      -- D2052: an OPEN stub is stated at the concrete instance (no type parameter such as `real`)
+      if isOpen && (← whnf ty).isSort then
+        logInfo m!"{tag}: hypothesis {d.userName} : {(← ppExpr ty).pretty 100000} is a type parameter: an OPEN stub is stated at the concrete instance"
       unless ok do logInfo m!"{tag}: hypothesis {d.userName} : {(← ppExpr ty).pretty 100000} is not a named premise, a ledgered v1Deploy proposition parameter, or data"
     -- the registry lists exactly the premises the hypotheses use (sve-c C-card design)
     for u in used.eraseDups do
@@ -255,6 +296,34 @@ syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" "[" str,
     if let some v := c.value? (allowOpaque := true) then
       for d in v.getUsedConstants do unless seen.contains d do todo := todo.push d
   logInfo m!"SEM CLAIM DONE {t} {seen.size}"
+
+
+/-! ## C-claim, OPEN stubs (Doug D2052, reviewer-3)
+
+`#phasec_open [S, ...]`: the OPEN claim stubs. No CertiFFI theorem proves a stub yet (a theorem stated
+as `S`: flip the row to PROVED instead), and no other CertiFFI constant cites one (an OPEN claim is
+not citable by cards or claims). -/
+syntax (name := phasecOpen) "#phasec_open " "[" ident,* "]" : command
+
+@[command_elab phasecOpen] def phasecOpenElab : CommandElab := fun stx => liftTermElabM do
+  let env ← getEnv
+  let stubs : List Name := (stx[2].getSepArgs.map (·.getId)).toList
+  for i in [0:env.header.moduleNames.size] do
+    unless env.header.moduleNames[i]!.getRoot == `CertiFFI do continue
+    for n in env.header.moduleData[i]!.constNames do
+      if stubs.any (fun s => s == n || s.isPrefixOf n) then continue
+      let some c := env.find? n | continue
+      if let .thmInfo ti := c then
+        if let .const s _ := ti.type then
+          if stubs.contains s then
+            logInfo m!"SEM C-claim BAD {s}: OPEN, but {n} proves it: flip the row to PROVED ({n})"
+            continue
+      let mut used := c.type.getUsedConstants
+      if let some v := c.value? (allowOpaque := true) then used := used ++ v.getUsedConstants
+      for s in stubs do
+        if used.contains s then
+          logInfo m!"SEM C-claim BAD {n}: cites the OPEN claim stub {s} (not citable while OPEN)"
+  logInfo m!"SEM OPEN DONE {stubs.length}"
 
 
 /-! ## C-claim, reverse direction (burn-3 F4; narrowed by Doug 16:52Z, option 1)
