@@ -5,6 +5,7 @@ public import IsaWitness.Release.Export.LtbSealWitnessStart
 public import OSWitness.Standard.V1LaunchK
 public import OSWitness.Standard.V1LaunchView
 public import OSWitness.Standard.V1ResumeView
+public import CertiFFI.Generic.Card.CardFrame
 /-!
 # CertiFFI.Generic.Card.LessThanBit.Witness
 
@@ -87,7 +88,7 @@ theorem witness_exec (n : Nat) (hn : n < 0x180) :
   rw [SvebAbiView.abiView_exec]; exact (LtbSealWitness.readByte n hn).2
 
 /-- The code page's bytes `[m, m + n)` as a little-endian number. -/
-private def pageNat (m : Nat) : Nat → Nat
+def pageNat (m : Nat) : Nat → Nat
   | 0 => 0
   | n + 1 => (LtbSealWitness.pageByte m).toNat + 256 * pageNat (m + 1) n
 
@@ -236,7 +237,7 @@ private theorem inc1 (m : Nat) :
     BitVec.ofNat 64 m + 1#64 = BitVec.ofNat 64 (m + 1) := by
   apply BitVec.eq_of_toNat_eq; simp [Nat.add_mod]
 
-private theorem readLE_user : ∀ (n m : Nat), m + n ≤ 0x180 →
+theorem readLE_user : ∀ (n m : Nat), m + n ≤ 0x180 →
     OSWitness.Linux.readLE (userSide LtbSealWitness.stS).mem (BitVec.ofNat 64 m) n =
       some (pageNat m n)
   | 0, _, _ => rfl
@@ -253,7 +254,7 @@ private theorem content_kW (tid : Nat) :
   cases (userSide LtbSealWitness.stS).mem va <;> rfl
 
 /-- The witness page reads `0` at `rseq_cs` (`[0x148, 0x150)`). -/
-private theorem rseqCs_zero :
+theorem rseqCs_zero :
     OSWitness.Linux.readLE (userSide LtbSealWitness.stS).mem (rseqW + 8#64) 8 = some 0 := by
   rw [show rseqW + 8#64 = BitVec.ofNat 64 0x148 from rfl, readLE_user 8 0x148 (by omega)]
   exact congrArg some (by decide +kernel)
@@ -393,7 +394,7 @@ theorem resumeInv_stS (tid : Nat) :
 /-- The silent transition that keeps the user side and kernel state is admitted at `kW`: the
 rseq area is registered but `rseq_cs = 0`, so it names no critical section and the PC stays
 (`linuxRseq_critical_none`); nothing else changes. -/
-private theorem silent_kW (tid : Nat) :
+theorem silent_kW (tid : Nat) :
     (OSWitness.Linux.gb10Faults OSWitness.Linux.linuxRseqOf).silent
       (userSide LtbSealWitness.stS) (kW tid) tid (userSide LtbSealWitness.stS) (kW tid) := by
   refine ⟨?_, ⟨(kW tid).stored, (kW tid).lazyFree, rfl⟩, fun _ _ => Or.inl rfl,
@@ -434,5 +435,45 @@ theorem ownStepW_stS (vvar vdso : OSWitness.Machine.VA)
   exact ⟨.silent, V1ResumeView.gb10_classify_async hasync, userSide LtbSealWitness.stS, kW tid,
     silent_kW tid, .inl (.inl ⟨fun sig => V1LaunchK.launchKFor_noDeliverable vvar vdso fa
       LtbSealWitness.stS tid tid sig, LtbSealWitness.stS, rfl, resumeInv_stS tid, rfl⟩)⟩
+
+/-! ## Witness audit (Doug D2060): the frame parameters are satisfiable -/
+
+/-- The witness footprint is in the low half (`LowHalfFootprint`, the citation condition on `F`). -/
+theorem lowHalf_FW : CertiFFI.Generic.Card.LowHalfFootprint FW := by
+  have key : ∀ x : BitVec 64, x.toNat < 2 ^ 55 → x.getLsbD 55 = false := fun x hx => by
+    rw [← BitVec.testBit_toNat]; exact Nat.testBit_lt_two_pow hx
+  intro va h
+  rcases h with ⟨j, hj, rfl⟩ | ⟨i, hi, rfl | rfl⟩ <;> apply key <;>
+    simp [BitVec.toNat_add, BitVec.toNat_ofNat] <;> omega
+
+/-- `CardFrame` holds of a return that changes nothing (any space, footprint, outputs, depth). -/
+theorem cardFrame_refl {K : Type} (S : OSWitness.Contract.AddrSpaceSpec K)
+    (F W : OSWitness.Machine.VA → Prop) (depth : Nat) (k : K) (u : UserSide) :
+    CertiFFI.Generic.Card.CardFrame S F W depth k u k u :=
+  ⟨by unfold CertiFFI.Generic.Card.PreservedV1; simp, fun _ _ _ _ => rfl⟩
+
+/-- `CardOwnWrites` holds of a cycle that changes no byte. -/
+theorem cardOwnWrites_refl (W : OSWitness.Machine.VA → Prop) (sp0 : OSWitness.Machine.VA)
+    (depth : Nat) (u : UserSide) : CertiFFI.Generic.Card.CardOwnWrites W sp0 depth u u :=
+  fun _ _ h => absurd rfl h
+
+/-- **Joint card-entry non-vacuity** (boss/reviewer-2 D2060, without the chip conjunct): one EL0
+state meets `CardEntryU`, `CardEntryS` and `ResidentX` together (`stS`: base and `lb` `0x80`,
+`pa = pb = 0`, image `imgW`). The two objects alias here, the degenerate case: `CardEntryU` asks
+no disjointness, and a disjoint-objects instance (`pa = 0`, `pb = 0x40`, as at `LtbCt0Witness.stK`)
+is the representative one. -/
+theorem cardEntry_nonvacuous_noChip :
+    ∃ (s : State) (a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb : BitVec 64) (img : Image),
+      s.regs.PSTATE.EL = 0#2 ∧
+      CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s) ∧
+      CardEntryS base pa pb s ∧ ResidentX base pa pb s :=
+  ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, LtbSealWitness.el, cardEntryU_stS, cardEntryS_stS,
+    residentX_stS⟩
+
+/-- `CardEntryS.feat` at the W11 base state (burn-3 pre-review D, item 2): FEAT_DIT and FEAT_SSBS
+are implemented in W11's chip configuration, which every card witness state inherits. -/
+theorem feat_W11 : featureAt IsaWitness.Release.L6.L3A.W11.st.regs .FEAT_DIT = true ∧
+    featureAt IsaWitness.Release.L6.L3A.W11.st.regs .FEAT_SSBS = true :=
+  ⟨by decide +kernel, by decide +kernel⟩
 
 end CertiFFI.Generic.Card.LessThanBit
