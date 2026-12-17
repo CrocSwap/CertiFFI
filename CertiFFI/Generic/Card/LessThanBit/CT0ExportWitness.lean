@@ -83,7 +83,7 @@ set_option maxRecDepth 40000 in
 /-- **D2049 for X1, X2a-c, X4, X4b at CT0's first cycle.** -/
 theorem ct0_exports_nonvacuous (k : Bool) :
     ∃ t, UserCycle real Words.invNoLs64 (stK k) t ∧
-      Agree walkLocs (seeReset (stK k)).regs t.regs ∧
+      Agree CT0CenLocs.walkLocs (seeReset (stK k)).regs t.regs ∧
       Translate.runVal (TranslationRegime EL0) t =
         Translate.runVal (TranslationRegime EL0) (stK k) ∧
       (∀ f, featureAt t.regs f = featureAt (stK k).regs f) ∧
@@ -127,8 +127,8 @@ theorem ct0_exports_nonvacuous (k : Bool) :
       (by decide) (by decide),
     fun D => IsaWitness.Release.Export.TwoRunLdpScope.machineScope_of_ready hFR true D _ hAcc⟩
   exact IsaWitness.Release.Export.TwoRunCycleKeep.cycle_keeps_outside
-    (als := rebuildAvoid ++ btLocs ++ walkLocs) walkLocs_reach walkLocs_end B
-    (fun l hl => List.mem_append_left (btLocs ++ walkLocs) (avoidLocs_sub l hl))
+    (als := rebuildAvoid ++ btLocs ++ CT0CenLocs.walkLocs) walkLocs_reach walkLocs_end B
+    (fun l hl => List.mem_append_left (btLocs ++ CT0CenLocs.walkLocs) (avoidLocs_sub l hl))
     (fun l hl => List.mem_append_right rebuildAvoid (List.mem_append_right btLocs hl))
     (Words.formAvoidsOkPL_sub Words.invNoLs64_sub (Cen.cen_all 0 (by decide))) hc
 
