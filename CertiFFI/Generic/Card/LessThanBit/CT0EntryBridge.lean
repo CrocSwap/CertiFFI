@@ -318,6 +318,147 @@ theorem entry_fetchReady (base pa pb : BitVec 64) (sec : Nat → Prop) (s : Stat
         ⟨hmmio i hi, hpub i hi, hback i hi⟩⟩
   }
 
+omit hCL hS4 hP hClean hDraws in
+/-- **`LimbPAs p sec` at a card entry**: readability and Normal leaves from `XView` at
+`seeReset s` (moved back by `el0ReadByte?_seeReset` and `cfgAt_seeReset`), and the limb bytes'
+PAs in `sec` (`hsec`, loader/allocator layout: `sec` holds the limb pages). -/
+theorem entry_limbPAs {p : BitVec 64} {sec : Nat → Prop} {s : State}
+    (hR : ∀ i, i < 32 → (Translate.el0ReadByte? (seeReset s) (p + 8 + BitVec.ofNat 64 i)).isSome ∧
+      IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) (p + 8 + BitVec.ofNat 64 i))
+    (hsec : ∀ i, i < 32 → ∀ c, Translate.cfgAt s (p + 8 + BitVec.ofNat 64 i) = some c →
+      ∀ pa u, Translate.okResult (Translate.translate c (Translate.memOf s)
+        { fetch := false, read := true, write := false, aligned := true }
+        (p + 8 + BitVec.ofNat 64 i)) = some (pa, u) → sec pa.toNat) :
+    LimbPAs p sec s := by
+  have hm : Translate.memOf (seeReset s) = Translate.memOf s := rfl
+  have hc := IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset s
+  intro i hi
+  obtain ⟨h1, h2⟩ := hR i hi
+  refine ⟨?_, ?_, hsec i hi⟩
+  · rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset] at h1; exact h1
+  · intro c hc'; rw [← hc] at hc'; have := h2 c hc'; rw [hm] at this; exact this
+
+omit hCL hS4 hP hClean hDraws in
+private theorem readLE_mem_congr' {v w : View} (h : ∀ va, v.mem va = w.mem va) :
+    ∀ (n : Nat) (p : Abi.VA), readLE v p n = readLE w p n
+  | 0, _ => rfl
+  | n + 1, p => by simp only [readLE, h, readLE_mem_congr' h n]
+
+omit hCL hS4 hP hClean hDraws in
+/-- **`CodeImage base` at a card entry** (`CardEntryU.code`/`codeIs`/`start` through the ABI view,
+as `EntryTrust`'s split). -/
+theorem entry_codeImage {a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64} {base pa pb ret lb : BitVec 64}
+    {img : Image} {s : State}
+    (hU : CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s)) :
+    CodeImage base s := by
+  have hmem : ∀ va, (OSWitness.Standard.abiView (userSide s)).mem va =
+      (IsaWitness.Release.Export.SvebAbiView.abiView s).mem va := fun _ => rfl
+  have hr64 : ∀ p, read64 (OSWitness.Standard.abiView (userSide s)) p =
+      read64 (IsaWitness.Release.Export.SvebAbiView.abiView s) p := fun p => by
+    unfold read64; rw [readLE_mem_congr' hmem]
+  have hcode : CodeAt (IsaWitness.Release.Export.SvebAbiView.abiView s) lb img := by
+    obtain ⟨hl, hb⟩ := hU.code
+    exact ⟨hl, fun k hk => ⟨(hb k hk).1, OSWitness.Standard.abiView_exec s _ (hb k hk).2⟩⟩
+  have hA := fun i hi => (hr64 _).symm.trans (hU.objA i hi)
+  have hB := fun i hi => (hr64 _).symm.trans (hU.objB i hi)
+  obtain ⟨h, -⟩ := x_of_entry hcode hU.codeIs hA hB
+  rwa [hU.start] at h
+
+omit hCL hS4 hP hClean hDraws in
+/-- The EL2&0 regime at the entry state itself (from `HostCfg` at `seeReset s`, through the
+fetch configuration at the PC, which `seeReset` keeps). -/
+theorem entry_regime (base pa pb : BitVec 64) (s : State)
+    (hC : CardInv I hI (real := real) base pa pb 0 s)
+    (hreg : Translate.runVal (TranslationRegime EL0) (seeReset s) = some .Regime_EL20) :
+    Translate.runVal (TranslationRegime EL0) s = some .Regime_EL20 := by
+  obtain ⟨a0, a1, a2, a3, b0, b1, b2, b3, g0, -, -, -, -, hI', -⟩ := hC
+  obtain ⟨c20, acc20, H2, -⟩ := hI'.2
+  have hI_tr : Translate.InScope (seeReset s) (seeReset s).regs._PC acc20 c20 := by
+    rcases H2.tr with ⟨hs, _, _⟩ | ⟨_, _, hs, _⟩ <;> exact hs
+  have hI_t : Translate.InScope s s.regs._PC acc20 c20 := by
+    have hsee : IsaWitness.ModelIface.Step.TwoRun.SeeIndep.SeeEq (seeReset s) s := by
+      unfold IsaWitness.ModelIface.Step.TwoRun.SeeIndep.SeeEq
+      rcases s with ⟨r, m, tg, e, o, x⟩
+      simp only [seeReset, Register.SEE, Regs.ref_Int]
+      congr 1; cases r
+      simp only [Regs.mk.injEq, true_and, and_true]
+      funext k; simp only [Sail.ConcurrencyInterfaceV1.RegMap.set_apply]; split <;> simp_all
+    exact IsaWitness.ModelIface.Step.TwoRun.SeeIndep.inScope_seeEq hsee hI_tr
+  obtain ⟨_, hfc0⟩ := IsaWitness.Std.Translate.Proof.cfgAt_facts hI_tr.cfg
+  obtain ⟨_, hfc⟩ := IsaWitness.Std.Translate.Proof.cfgAt_facts hI_t.cfg
+  rw [hfc.regime, ← hfc0.regime, hreg]
+
+/-- **T6 condition (A) (review-ct, rev 6 → 6.4)**: at a post-seal card entry `s` (EL0; `TrustV`'s
+`CardEntryU` on the user side and `CardEntryS` on the view state), the card's entry condition
+`CardEntryC` and the entry scope `LtbScope 0` hold.
+
+Derived from `CardEntryU`/`CardEntryS`: the card invariant at word 0 (`bodyXV_of_entry`, `x30`
+facts from `retLine`/`retLow`), the PC, the code image, `x0`/`x1`, `Debug.Off`, `UserCtx`, NMI/TME
+off, `BttNotReset`, `EdesrZero`, `BTYPE = 0`, the limb bytes readable at Normal leaves, the EL2&0
+regime and the fetch facts of `FetchReady`.
+
+Named inputs (boss 19:20Z; none is a premise of the claim, each names its deployment source):
+* loader/allocator layout (`sec` holds the limb pages, and the code and walk-table pages are
+  outside it): `hLimbA`, `hLimbB` (the limbs' read PAs in `sec`), `hCP` (`CodePAs`), `hTab`
+  (the fetch walk's tables public);
+* chip (GB10 cores, `GB10Data`): `hNV2` (`FEAT_NV2` off), `hGCS` (`FEAT_GCS` off), `hICNTR`
+  (`FEAT_PMUv3_ICNTR` off); A64 code at entry (`hA64`: the caller's `BL` was decoded as A64, so the
+  last encoding is not T16);
+* allocator alignment: `hpa`, `hpb` (the limb arrays 8-byte aligned);
+* model constant `ModelTlbDisabled`: `htlb`;
+* claim condition `CC-TR-IRQPUBLIC` (no interrupt pending at entry): `hQ`;
+* the two-run join (one walk baseline `r0` for both runs: the same kernel configuration; not a
+  single-entry fact): `hW`. -/
+theorem condA (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base pa pb ret lb : BitVec 64) (img : Image)
+    (sec : Nat → Prop) (r0 : Regs) (s : State)
+    (hU : CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s))
+    (hS : CardEntryS base pa pb s) (hEL : s.regs.PSTATE.EL = 0#2)
+    (hLimbA : ∀ i, i < 32 → ∀ c, Translate.cfgAt s (pa + 8 + BitVec.ofNat 64 i) = some c →
+      ∀ q u, Translate.okResult (Translate.translate c (Translate.memOf s)
+        { fetch := false, read := true, write := false, aligned := true }
+        (pa + 8 + BitVec.ofNat 64 i)) = some (q, u) → sec q.toNat)
+    (hLimbB : ∀ i, i < 32 → ∀ c, Translate.cfgAt s (pb + 8 + BitVec.ofNat 64 i) = some c →
+      ∀ q u, Translate.okResult (Translate.translate c (Translate.memOf s)
+        { fetch := false, read := true, write := false, aligned := true }
+        (pb + 8 + BitVec.ofNat 64 i)) = some (q, u) → sec q.toNat)
+    (hCP : CodePAs base sec s)
+    (hTab : TablesPublic (fun p => ¬ sec p)
+      { s with regs := IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs s.regs none })
+    (hNV2 : featureAt s.regs .FEAT_NV2 = false) (hGCS : featureAt s.regs .FEAT_GCS = false)
+    (hICNTR : featureAt s.regs .FEAT_PMUv3_ICNTR = false)
+    (hA64 : s.regs.«__ThisInstrEnc» ≠ .__T16)
+    (hpa : pa.toNat % 8 = 0) (hpb : pb.toNat % 8 = 0)
+    (htlb : Register.__tlb_enabled.get s.regs = false)
+    (hQ : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend s.regs)
+    (hW : WalkBase r0 s) :
+    CardEntryC I hI (real := real) base pa pb sec s ∧ LtbScope base pa pb sec r0 0 s := by
+  have hC := entry_cardInv I hI hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb
+    img s hU hS hEL
+  have hpc := pc_eq hU hEL
+  obtain ⟨hOff, hCtx, hnmi, htme, hbtt, hed⟩ := entry_regs I hI base pa pb s hC hS.os.software
+  have hFR := entry_fetchReady I hI base pa pb sec s hC hpc hU.align hS.host.1 htlb hTab hCP
+  have hX : ∃ a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64, XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3 s := by
+    obtain ⟨a0, a1, a2, a3, b0, b1, b2, b3, -, -, -, -, -, -, hX⟩ := hC
+    exact ⟨a0, a1, a2, a3, b0, b1, b2, b3, hX⟩
+  obtain ⟨c0, c1, c2, c3, d0, d1, d2, d3, hX⟩ := hX
+  have hRA : ∀ i, i < 32 →
+      (Translate.el0ReadByte? (seeReset s) (pa + 8 + BitVec.ofNat 64 i)).isSome ∧
+      IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) (pa + 8 + BitVec.ofNat 64 i) :=
+    fun i hi => by obtain ⟨e, hn⟩ := hX.2.2.1 i hi; exact ⟨by rw [e]; rfl, hn⟩
+  have hRB : ∀ i, i < 32 →
+      (Translate.el0ReadByte? (seeReset s) (pb + 8 + BitVec.ofNat 64 i)).isSome ∧
+      IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) (pb + 8 + BitVec.ofNat 64 i) :=
+    fun i hi => by obtain ⟨e, hn⟩ := hX.2.2.2.1 i hi; exact ⟨by rw [e]; rfl, hn⟩
+  have hbt : s.regs.PSTATE.BTYPE = 0#2 := by
+    have h := hU.btype
+    simp only [userSide, OSWitness.Machine.userRegs, hEL] at h
+    simpa using h
+  have hreg := entry_regime I hI base pa pb s hC hS.host.1
+  refine ⟨⟨hC, hCP, ⟨hreg, hNV2, hA64⟩, hpa, hpb⟩, ?_, entry_codeImage hU, hW, fun _ => ⟨hU.x0, hU.x1⟩,
+    entry_limbPAs hRA hLimbA, entry_limbPAs hRB hLimbB, hOff, hCtx, hnmi, hQ, htme, hbtt, hed, hFR,
+    ⟨hbt, hGCS⟩, hICNTR⟩
+  rw [hpc]; simp
+
 end Mid
 
 end CertiFFI.Generic.Card.LessThanBit.CT0EntryBridge
