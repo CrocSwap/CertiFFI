@@ -467,9 +467,16 @@ end
           f"def stubOk : Prop := ∀ {H}, ExecSingleThread {V} → Trust {V} → ∀ x, {V}.Executes x → Shape {V}\n"
           f"def stubBad : Prop := ∀ {H}, 1 = 2 → Shape {V}\n"
           f"theorem stubThm {H} : Shape {V} := trivial\n"
-          "theorem stubOkProof : stubOk := fun _ _ _ _ _ _ _ _ => trivial\n"
+          f"def stubDone : Prop := ∀ {H}, ExecSingleThread {V} → Trust {V} → ∀ x, {V}.Executes x → Shape {V}\n"
+          "theorem stubOkProof : stubDone := fun _ _ _ _ _ _ _ _ => trivial\n"
+          f"theorem stubFlipOk {H} (h1 : ExecSingleThread {V}) (h2 : Trust {V}) (x : Nat) (hx : {V}.Executes x) : Shape {V} := trivial\n"
+          f"theorem stubFlipBad {H} : Shape {V} := trivial\n"
           "theorem stubDrift : stubBad := fun _ _ _ _ _ => trivial\n"
-          "theorem stubUnreg : stubOk := fun _ _ _ _ _ _ _ _ => trivial\n"
+          f"def stubType : Prop := ∀ (α : Type) {H}, Shape {V}\n"
+          f"def stubNoRow : Prop := ∀ {H}, Shape {V}\n"
+          f"def stubProved : Prop := ∀ {H}, Shape {V}\n"
+          "theorem stubUnreg : stubProved := fun _ _ _ _ => trivial\n"
+          "theorem citesStub (h : stubOk) : True := trivial\n"
           "theorem provedIt : Proved := trivial\n"
           "theorem pprovedIt : ∀ n, PProved n := fun _ => trivial\n"
           "theorem notExact : ModelOk ∧ True := ⟨trivial, trivial⟩\n"
@@ -496,7 +503,12 @@ end
           + "stubBad\tShape\tS\tchip,agree\ttest\tOPEN\n"
           + "stubThm\tShape\tS\tchip,agree\ttest\tOPEN\n"
           + "stubOkProof\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tPROVED\n"
-          + "stubDrift\tShape\tS\tchip,agree\ttest\tPROVED\n")
+          + "stubFlipOk\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tPROVED:stubDone\n"
+          + "stubFlipBad\tShape\tS\tchip,agree\ttest\tPROVED:stubDone\n"
+          + "stubDrift\tShape\tS\tchip,agree\ttest\tPROVED\n"
+          + "stubType\tShape\tS\tchip,agree\ttest\tOPEN\n"
+          + "stubNoRow\tShape\tS\tchip,agree,M-NONE\ttest\tOPEN\n"
+          + "stubProved\tShape\tS\tchip,agree\ttest\tOPEN\n")
     write(d, "tools/card-statements.tsv", "theorem\tnote\ncard_v1Z\ttest\ncard_v1Q\ttest\nghostStmt\ttest\n")
     write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
           "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
@@ -525,11 +537,17 @@ end
                                             "stubBad: hypothesis",
                                             "stubThm: OPEN row is not a Prop definition",
                                             "stubDrift: hypothesis",
-                                            "stubUnreg: concludes statement stubOk but is not registered"])
+                                            "stubBad: OPEN, but stubDrift proves it",
+                                            "stubFlipBad: flip check: its statement is not definitionally equal to the stub stubDone",
+                                            "stubType: hypothesis α : Type is a type parameter",
+                                            "stubNoRow: OPEN row names premise M-NONE",
+                                            "stubProved: OPEN, but stubUnreg proves it",
+                                            "stubUnreg: concludes statement stubProved but is not registered",
+                                            "citesStub: cites the OPEN claim stub stubOk"])
         rc, out = gates(d, "C-claim")
         if "INFO OPEN claim stubOk" not in out:
             FAILS.append(f"claim/C-claim: the OPEN row stubOk is not listed (INFO):\n{out}")
-        if "  stubOk:" in out or "  stubOkProof:" in out:
+        if "  stubOk:" in out or "  stubOkProof:" in out or "  stubFlipOk:" in out:
             FAILS.append(f"claim/C-claim: the good OPEN stub or its registered proof was refused:\n{out}")
         if "BAD good" in out or "  good:" in out or "  modelOk:" in out or "  rtOk:" in out:
             FAILS.append(f"claim/C-claim: the good claim (or the runtime-premise claim rtOk) was refused:\n{out}")

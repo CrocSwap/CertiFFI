@@ -383,6 +383,9 @@ def semantic(root, mods):
             f" [{', '.join(c for c, _ in cardc)}] [{', '.join(m for _, m in cardc)}]\n"
     body += f"\n#phasec_nocite [{', '.join(nocite)}] [{', '.join(c for c, _, _ in claims)}]\n"
     body += f"\n#phasec_premise_proved [{q(heads)}]\n"
+    opened = [c for c, _, _ in claims if status[c] == "OPEN"]
+    if opened:   # Doug D2052 (reviewer-3): an OPEN stub is not proved yet and is not citable
+        body += f"\n#phasec_open [{', '.join(opened)}]\n"
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
     with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
         gen = os.path.join(td, "PhasecSemantic.lean")
@@ -405,6 +408,9 @@ def semantic(root, mods):
         err = "C-card check did not complete"
     if err is None and not any("SEM NOCITE DONE" in l for l in out):
         err = "C-card no-cite check did not complete"
+    if err is None and any(s == "OPEN" for s in claim_status(root).values()) and \
+            not any("SEM OPEN DONE" in l for l in out):
+        err = "C-claim OPEN-stub check did not complete"
     if err is None and not any("SEM PROVED DONE" in l for l in out):
         err = "C-claim proved-premise check did not complete"
     if err is None:
@@ -526,7 +532,8 @@ def local_defs(defm):
 NAME_RE = re.compile(r"^[A-Za-z_][\w'.]*$")
 
 
-CLAIM_STATUS = ("PROVED", "OPEN")   # Doug D2049 (claim stub lands first)
+CLAIM_STATUS = ("PROVED", "OPEN", "PROVED:<stub>")   # Doug D2049 (claim stub lands first), D2052
+CLAIM_STATUS_RE = r"PROVED|OPEN|PROVED:[A-Za-z_][\w.']*"
 PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise", "runtime-premise")
 
 
@@ -549,7 +556,7 @@ def read_claims(root):
     claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), 6)
     prem = read_tsv(os.path.join(root, "tools", "premises.tsv"), 7)
     for thm, shape, _, pl, _, st in claims:
-        if st not in CLAIM_STATUS:
+        if not re.fullmatch(CLAIM_STATUS_RE, st):
             raise ValueError(f"claims.tsv: {thm}: status {st!r} not in {CLAIM_STATUS}")
         if any(not re.fullmatch(r"[A-Za-z0-9_.-]+", x) for x in pl.split(",")):
             raise ValueError(f"claims.tsv: {thm}: bad premises column {pl!r}")
@@ -588,13 +595,25 @@ def c_claim(root, mods):
     gets every check above; each OPEN row is printed (INFO), and its stub is a statement head of the
     reverse check, so a theorem proving the stub must be registered. A PROVED row may name a theorem
     stated as the stub (`theorem t : Stub`): its statement is checked through the stub's value, so
-    the proof cannot drift from the stub."""
+    the proof cannot drift from the stub.
+    D2052 (reviewer-3): an OPEN stub is stated at the concrete instance (no type-parameter
+    hypothesis); every premise its row names has a tools/premises.tsv row (or is Trust,
+    ExecSingleThread, Executes); no theorem proves it yet (T absent: flip the row instead); no CertiFFI
+    constant cites it (not citable by cards or claims while OPEN). A row `PROVED:<stub>` names a
+    theorem whose statement must be definitionally equal (isDefEq, its own heartbeat budget) to the
+    stub's value (the flip check), and the theorem's statement then gets every check above."""
     bad = sem_bad(root, mods, "C-claim")
     try:
-        opened = sorted(t for t, s in claim_status(root).items() if s == "OPEN")
+        rows = read_tsv(os.path.join(root, "tools", "claims.tsv"), 6)
+        pids = {r[0] for r in read_tsv(os.path.join(root, "tools", "premises.tsv"), 7)}
     except Exception:
-        opened = []
-    return bad + [f"INFO OPEN claim {t}" for t in opened]
+        rows, pids = [], set()
+    named = {"Trust", "ExecSingleThread", "Executes"} | pids
+    for thm, _, _, pl, _, st in rows:
+        if st == "OPEN":
+            bad += [f"{thm}: OPEN row names premise {p}, which has no tools/premises.tsv row"
+                    for p in pl.split(",") if p != "-" and p not in named]
+    return bad + [f"INFO OPEN claim {r[0]}" for r in sorted(rows) if r[5] == "OPEN"]
 
 
 def g_exec(root, mods):
