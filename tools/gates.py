@@ -559,11 +559,19 @@ WITNESS_EXEMPT_IDS = {   # Doug D2106: the two A2 witnesses only; remove the ent
         ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
          'the executed witness (B / contract GB10 witness) lands'),
         ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
+         'the executed witness (B / contract GB10 witness) lands'),
+        ('hTV→∃k0∃ys∃ks.2→.2.2', 'per-step OwnStepW clause unexercised (0 executed steps), by ruling D2106/D2157',
+         'the executed witness (B / contract GB10 witness) lands'),
+        ('concl→∃k0∃ys∃ks.2→→.2', 'per-step own-write clause (∀ j < i) unexercised (0 executed steps), by ruling D2106/D2157',
          'the executed witness (B / contract GB10 witness) lands'),),
     "CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed": (
         ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
          'the executed witness (B / contract GB10 witness) lands'),
         ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step OwnStep clause unexercised (0 executed steps), by ruling D2106',
+         'the executed witness (B / contract GB10 witness) lands'),
+        ('hTV→∃k0∃ys∃ks.2.2→.2.2', 'per-step OwnStepW clause unexercised (0 executed steps), by ruling D2106/D2157',
+         'the executed witness (B / contract GB10 witness) lands'),
+        ('concl→∃k0∃ys∃ks.2.2→→.2', 'per-step own-write clause (∀ j < i) unexercised (0 executed steps), by ruling D2106/D2157',
          'the executed witness (B / contract GB10 witness) lands'),),
 }
 # end WITNESS_EXEMPT_IDS (test-gates plants anchor here)
