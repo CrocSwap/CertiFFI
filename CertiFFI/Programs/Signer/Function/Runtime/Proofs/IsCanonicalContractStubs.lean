@@ -2,14 +2,16 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.IsCanonicalContract
 public import CertiFFI.Generic.Card.ContractRepackProofs
+public import CertiFFI.Generic.Deploy.TrustVGNCProofs
 /-!
 # CertiFFI.Programs.Signer.Runtime.IsCanonicalContractStubs (row V: the consumer over OPEN stubs)
 
 Row V's composition, compiled against the OPEN stubs (interface first): from the family form of
 claim 2 (`trustVGNC_of_contract_claim`) and isCanonical's repack (`iscSys_of_contract_claim`), with
 the card's PROVED repack (`cardEntryS_of_contract`), `trustVG_of_contract_claim` follows; and with
-it, a proof of `IsCanonicalV1TypeNC` gives `IsCanonicalV1TypeC`. Both OPEN stubs are explicit
-hypotheses here; no theorem below is cited as a closed claim until they are proved.
+it and the proved `gAdmissible_of_behaviour`, a proof of `IsCanonicalV1TypeNC` gives
+`IsCanonicalV1TypeC`. Both OPEN stubs are explicit hypotheses here (both are now proved; the
+closed composition is `trustVG_of_contract` in `IsCanonicalContractProof`).
 -/
 public section
 set_option autoImplicit false
@@ -36,7 +38,8 @@ theorem trustVG_of_contract_of_stubs (h2 : trustVGNC_of_contract_claim)
 /-- **The consumer.** Row V turns the non-call claim into the contract-cited claim. -/
 theorem isCanonicalV1C_of_nc (hV : trustVG_of_contract_claim) (hNC : IsCanonicalV1TypeNC) :
     IsCanonicalV1TypeC := by
-  intro r path fp F₀ E L hC hA hH
-  exact hNC r path fp F₀ E (hV r Rat _ L hA hC) hH
+  intro r path fp F₀ E L hC hB hH
+  exact hNC r path fp F₀ E (hV r Rat _ L (gAdmissible_of_behaviour _ _ _ _ _ _ _ L _ _ _ _ _ _ _
+    _ _ hB) hC) hH
 
 end CertiFFI.Programs.Signer.Runtime

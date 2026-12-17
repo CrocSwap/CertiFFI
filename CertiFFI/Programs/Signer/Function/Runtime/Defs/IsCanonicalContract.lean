@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.IsCanonicalClaim
 public import CertiFFI.Generic.Deploy.TrustVGNCClaims
+public import CertiFFI.Generic.Deploy.TrustVGBehaviour
 public import CertiFFI.Generic.Card.IsCanonical.ContractRepack
 public import CertiFFI.Generic.Card.ContractRepack
 /-!
@@ -15,13 +16,15 @@ D2102 D2, D2158 guard (i')), in place of a per-program TrustV row:
 * `iscTrustNC`: `iscTrust`'s family and launch pin with the non-call body (`TrustVGPNC`). Two
   changes on isCanonical's side for MED-1 (a): the window footprint also covers the frame
   (`Admissible.inF` needs `Rw ⊆ F`), and `Sys` is `iscSysW` (`iscSys` and the frame writable);
-* `iscAdmissible`: the program-side obligation (`GAdmissible` at the family; to be derived from
-  b5 / b-in as `admissible_of_behaviour` does for the card);
+* `iscAdmissible`: the program-side obligation (`GAdmissible` at the family), DERIVED from
+* `iscBehaviour`: the family's named program premises (b5 `sealedAtEntries`, the per-entry
+  footprint facts, b-in `inputsAdmissible`; `GBehaviour`), by `gAdmissible_of_behaviour`;
 * `trustVG_of_contract_claim` (OPEN): `Contract` at launcher `L` with isCanonical's launch pin, and
   `iscAdmissible`, give `iscTrustNC`;
 * `IsCanonicalV1TypeNC`: the claim type with `iscTrustNC` as its trust premise (the form the proof
   consumes); `IsCanonicalV1TypeC`: the claim type with `Contract` and `iscAdmissible` in place of
-  any trust premise (the form that is cited).
+  any trust premise; the program side is `iscBehaviour` (the form that is cited; only at the
+  D-CONTRACT row's concrete launcher, reviewer-2 LOW-1).
 -/
 @[expose] public section
 open IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi OSWitness.Standard OSWitness.Machine
@@ -93,6 +96,12 @@ def iscAdmissible (r : LaunchRecord) (real : Type) [Sail.SailReal real]
   GAdmissible r.vvar r.vdso r.fa real D r.tidOf r.main L r.base sealOff (iscEntryE r) iscRetE
     iscRdE (iscRxE r) iscRwE (iscFE r)
 
+/-- The family's named program premises (b5, footprint at entries, b-in). -/
+def iscBehaviour (r : LaunchRecord) (real : Type) [Sail.SailReal real]
+    (D : DeploymentConstraints r.os) (L : Launcher) : Prop :=
+  GBehaviour r.vvar r.vdso r.fa real D r.tidOf r.main L r.base sealOff (iscEntryE r) iscRdE
+    (iscRxE r) iscRwE (iscFE r)
+
 /-- **OPEN (row V, `trustVG_of_contract`).** The contract at launcher `L` with isCanonical's
 launch pin, and the program-side admissibility, give `iscTrustNC`. -/
 def trustVG_of_contract_claim : Prop :=
@@ -121,12 +130,13 @@ def IsCanonicalV1TypeNC : Prop :=
       (r.base + BitVec.ofNat 64 SignerImage.entryOff) (ImageAtLaunch r)
 
 /-- The isCanonical claim type over the CONTRACT (the form that is cited: no per-program trust
-premise; the program side is `iscAdmissible`). -/
+premise; the program side is `iscBehaviour`). Cite only at the D-CONTRACT row's concrete launcher
+(reviewer-2 LOW-1). -/
 def IsCanonicalV1TypeC : Prop :=
   ∀ (r : LaunchRecord) (path : List UInt8) (fp : State → List Buffer)
     (F₀ : ArmFull.Feature → Bool) (E : RealRun → Prop) (L : Launcher),
     Contract r.vvar r.vdso r.fa Rat (iscD r path fp F₀ E) r.tidOf r.main L (iscPin r) →
-    iscAdmissible r Rat (iscD r path fp F₀ E) L →
+    iscBehaviour r Rat (iscD r path fp F₀ E) L →
     leanHeapPremiseM2 r Rat (iscD r path fp F₀ E) →
     CertiFFI.Generic.Card.IsCanonical.CardIscV1Launched Rat r.vvar r.vdso r.fa
       (iscD r path fp F₀ E) r.tidOf r.main iscLimbs iscRes (iscF r)

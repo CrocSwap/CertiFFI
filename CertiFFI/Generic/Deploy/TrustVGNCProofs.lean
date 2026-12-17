@@ -1,10 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Generic.Deploy.TrustVGNCClaims
+public import CertiFFI.Generic.Deploy.TrustVGBehaviour
 /-!
 # CertiFFI.Generic.Deploy.TrustVGNCProofs (row V, family forms of contract claims 1 and 2)
 
-`trustVGPNC_of_trustVGP` and `trustVGNC_of_contract`, each of its claim's type. The guard transfer
+`trustVGPNC_of_trustVGP`, `trustVGNC_of_contract` and `gAdmissible_of_behaviour`, each of its
+claim's type. The guard transfer
 is D2158's direction, as in `trustVLNC_of_contract`: by `GRepack`, `PredW`-good chains are
 `PredTG`-good, so the `PredTG` guard implies the `PredW` guard.
 -/
@@ -70,5 +72,14 @@ theorem trustVGNC_of_contract : trustVGNC_of_contract_claim := by
     obtain ⟨hR', hM, hVk⟩ := h hel
     obtain ⟨hM', hO⟩ := hM (hmono i hnc)
     exact ⟨hR e p hR' hM' hO, hVk⟩
+
+/-- **The family form of `admissible_of_behaviour`.** -/
+theorem gAdmissible_of_behaviour : gAdmissible_of_behaviour_claim := by
+  intro vvar vdso fa real _ D tidOf main L lb sealOff E Entry retOf Rd Rx Rw F hB x ys ks i0 s0 k e
+    hE
+  obtain ⟨hex, hrd, hwr, hrs, hst, hlz, hrg, hcs⟩ := hB.inputsAdmissible x ys ks i0 s0 k e hE
+  exact ⟨hB.sealedAtEntries x ys ks i0 s0 k e hE, hex, fun va h => (hrd va h).1, hwr,
+    fun va h => (hrd va h).2, (hB.footprintAtEntries x ys ks i0 s0 k e hE).low,
+    (hB.footprintAtEntries x ys ks i0 s0 k e hE).noVvar, hrs, hst, hlz, hrg, hcs⟩
 
 end CertiFFI.Generic.Deploy
