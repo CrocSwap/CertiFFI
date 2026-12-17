@@ -2,6 +2,7 @@
 module
 
 public import CertiFFI.Generic.Card.LessThanBit.TrustV
+public import CertiFFI.Generic.Card.LessThanBit.SealAlloc
 public import OSWitness.Standard.V1SeqViewIdx
 
 /-!
@@ -34,6 +35,8 @@ quantified on its own (burn-3 MED-1 on S1a; the M1 binding gap).
 * `StartSeal SealK` (the D2350 instance; D-TRUSTVPRE's content; `SealK` is S2's statement, a
   parameter here):
   - `SealK kS`;
+  - `SealAlloc AL (userSide s0)` (Doug D2367: allocator page ownership measured at the seal, on the
+    recorded seal-cycle start; boss 18:23Z placement);
   - a launch prefix view whose last record is `kS`;
   - the exact split `ys.length + (threadStates seq main).length = (x.states main).length`;
   - the pre-seal guard on that split (irqwitness MED-G): no prefix state before the boundary is
@@ -119,10 +122,10 @@ def StartSeal (vvar vdso : OSWitness.Machine.VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
     (tidOf : Nat → Nat) (main : Nat) (F : OSWitness.Machine.VA → Prop) (base lb : BitVec 64)
-    (img : Image) (sealOff : Nat) (SealK : OSWitness.Linux.LinuxK → Prop)
+    (img : Image) (sealOff : Nat) (SealK : OSWitness.Linux.LinuxK → Prop) (AL : AllocLayout)
     (x : RealRun) (s0 : State) (kS : OSWitness.Linux.LinuxK) (seq : List RunStep)
     (ks : List OSWitness.Linux.LinuxK) : Prop :=
-  SealK kS ∧
+  SealK kS ∧ SealAlloc AL (userSide s0) ∧
     (∃ (k0 : OSWitness.Linux.LinuxK) (ys : List State) (ksp : List OSWitness.Linux.LinuxK),
       PrefixView (OSWitness.Linux.linuxOS vvar vdso fa) real D tidOf main x s0 k0 ys ksp ∧
       ksp.getLast? = some kS ∧
