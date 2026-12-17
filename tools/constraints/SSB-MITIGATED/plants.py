@@ -62,9 +62,10 @@ def write(d, files):
         open(os.path.join(d, rel), "wb" if isinstance(t, bytes) else "w").write(t)
 
 
-def run(root, phase, st, pids, image, assume):
+def run(root, phase, st, pids, image, assume, more=()):
     args = sum((["--pid", str(p)] for p in pids), [])
     args += ["--image", image] if image else []
+    args += sum((["--image", m] for m in more), [])
     args += ["--assume", assume] if assume else []
     return subprocess.run([sys.executable, "-I", CHECK, "--root", root, "--phase", phase, "--state",
                            st, *args], capture_output=True, text=True, timeout=60)
@@ -189,3 +190,25 @@ if real_mode == PRCTL:
     real("real-force-disable", "PASS", (FORCE_DISABLE,), "'thread force mitigated'")
     real("real-force-then-enable-refused", "PASS", (FORCE_DISABLE, ENABLE), "'thread force mitigated'")
     real("real-force-second-thread", "PASS", (FORCE_DISABLE,), "2 thread(s)", extra_thread=True)
+
+
+def dyn(name, expect, images, need):
+    """burn-3 LOW-2: a DYNAMIC image passes only with its interpreter and every DT_NEEDED object
+    also given (and scanned); real host files, fake root (force-on kernel, clean vDSO)."""
+    d = tempfile.mkdtemp(prefix="rta-ssb-dyn-")
+    try:
+        write(d, {**CPU, **VDSO, VUL: FORCE})
+        r = run(d, "pre", os.path.join(d, "st.json"), (), images[0], None, images[1:])
+        report(name, expect, r, need)
+    finally:
+        shutil.rmtree(d)
+
+
+LD, LIBC = "/lib/ld-linux-aarch64.so.1", "/lib/aarch64-linux-gnu/libc.so.6"
+if all(os.path.exists(p) for p in ("/bin/true", LD, LIBC)):
+    dyn("dynamic-image-alone", "FAIL", ["/bin/true"], ("not scanned: ['ld-linux-aarch64.so.1', 'libc.so.6']",))
+    dyn("dynamic-image-libc-missing", "FAIL", ["/bin/true", LD], ("not scanned: ['libc.so.6']",))
+    dyn("dynamic-image-with-every-object", "PASS", ["/bin/true", LD, LIBC], ("image " + LIBC,))
+SIGNER = "/home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf"
+if os.path.exists(SIGNER):
+    dyn("static-pie-signer-alone", "PASS", [SIGNER], ("interpreter/needed objects none",))

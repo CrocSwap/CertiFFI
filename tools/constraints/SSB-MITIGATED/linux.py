@@ -33,6 +33,10 @@ EL0-executable code of the deployment contains an MSR-to-SSBS encoding:
   * the vDSO (reviewer-2 LOW-1: EL0 code in every process, not in the image): the kernel maps the
     same vDSO into every process, so the check scans its own [vdso] (/proc/self/maps and
     /proc/self/mem under --root) the same way.
+  * dynamic images (burn-3 LOW-2): the first --image is the deployment; its PT_INTERP and every
+    DT_NEEDED object (recursively, of every scanned image) must also be given as an --image
+    (matched by basename / soname) and is scanned the same way; otherwise FAIL closed (the
+    signer is static-pie: no PT_INTERP, no DT_NEEDED).
 Required unless the CPU is not affected; without --image, or without a readable [vdso], FAIL.
 CITATION PLAN (reviewer-2 LOW-2): a profile citing this entry for the signer discharges
 NO-PRCTL-POSTSEAL from facts (prctl, 167, not in Signer.filterAllow, statically, as with 293),
@@ -53,7 +57,7 @@ self-synchronising") makes the kernel hide the ssbs hwcap from EL0 and add a spe
 after its own SSBS writes; the entry relies on that barrier for the kernel's transitions, one
 more reason the program's own writes are excluded by (c).
 usage: python3 -I linux.py [--root /] --phase pre|exit --state FILE [--pid PID ...]
-       [--image PATH] [--assume NO-PRCTL-POSTSEAL]
+       [--image PATH]... [--assume NO-PRCTL-POSTSEAL]
 'VERDICT PASS' (rc 0) or 'VERDICT FAIL' (rc 1); a missing control or any error fails closed."""
 import argparse, glob, json, os, struct, sys
 
@@ -97,13 +101,43 @@ def msr_ssbs_hits(b, path):
     return hits, nx
 
 
+def dyn_deps(b, path):
+    """(PT_INTERP path or None, [DT_NEEDED names]) of an ELF64 LE image."""
+    phoff, = struct.unpack_from("<Q", b, 0x20)
+    phentsize, phnum = struct.unpack_from("<HH", b, 0x36)
+    ph = [struct.unpack_from("<IIQQQQ", b, phoff + i * phentsize) for i in range(phnum)]
+    interp = None
+    for t, _, off, _, _, sz in ph:
+        if t == 3:
+            interp = b[off:off + sz].split(b"\0")[0].decode()
+    loads = [(v, off, sz) for t, _, off, v, _, sz in ph if t == 1]
+
+    def at(va):
+        for v, off, sz in loads:
+            if v <= va < v + sz:
+                return off + va - v
+        raise ValueError(f"{path}: dynamic address {va:#x} outside every PT_LOAD")
+    needed, strtab = [], None
+    for t, _, off, _, _, sz in ph:
+        if t == 2:
+            ents = [struct.unpack_from("<qQ", b, off + 16 * i) for i in range(sz // 16)]
+            strtab = next((v for tag, v in ents if tag == 5), None)
+            idx = [v for tag, v in ents if tag == 1]
+            if idx and strtab is None:
+                raise ValueError(f"{path}: DT_NEEDED without DT_STRTAB")
+            for i in idx:
+                o = at(strtab) + i
+                needed.append(b[o:b.index(b"\0", o)].decode())
+    return interp, needed
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default="/")
     ap.add_argument("--phase", choices=("pre", "exit"), required=True)
     ap.add_argument("--state", required=True)
     ap.add_argument("--pid", type=int, action="append", default=[])
-    ap.add_argument("--image")
+    ap.add_argument("--image", action="append", default=[])
     ap.add_argument("--assume", action="append", default=[], choices=("NO-PRCTL-POSTSEAL",))
     a = ap.parse_args()
     root = os.path.abspath(a.root)
@@ -140,11 +174,19 @@ def main():
             cond(False, "(c) needs --image PATH (the deployment's ELF): EL0 MSR SSBS would "
                         "defeat every route")
         else:
-            print(f"NODE {os.path.abspath(a.image)}")
-            hits, nx = msr_ssbs_hits(open(a.image, "rb").read(), a.image)
-            cond(not hits, f"(c) image {a.image}: {nx} executable segment(s), MSR-to-SSBS words: "
-                           + (", ".join(f"{f} {w:#010x} at {v + o:#x}" for v, o, w, f in hits[:6])
-                              or "none"))
+            names = {os.path.basename(p): p for p in a.image}
+            for img in a.image:
+                print(f"NODE {os.path.abspath(img)}")
+                b = open(img, "rb").read()
+                hits, nx = msr_ssbs_hits(b, img)
+                cond(not hits, f"(c) image {img}: {nx} executable segment(s), MSR-to-SSBS words: "
+                               + (", ".join(f"{f} {w:#010x} at {v + o:#x}" for v, o, w, f in hits[:6])
+                                  or "none"))
+                interp, needed = dyn_deps(b, img)
+                deps = list(dict.fromkeys(([os.path.basename(interp)] if interp else []) + needed))
+                miss = [n for n in deps if n not in names]
+                cond(not miss, f"(c) image {img}: interpreter/needed objects {deps or 'none'}; not "
+                               f"scanned: {miss or 'none'} (need every one given as an --image)")
         vd = [l.split()[0] for l in read(root, "proc/self/maps").splitlines() if l.endswith("[vdso]")]
         cond(len(vd) == 1, f"(c) [vdso] mappings in proc/self/maps: {len(vd)} (need 1)")
         if len(vd) == 1:
