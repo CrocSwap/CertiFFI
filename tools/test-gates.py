@@ -812,6 +812,8 @@ if scenario("cconst"):
            "and @facts:CcPlant.nope\tsve-v\t-\t-\n")
     write(d, "tools/facts/ccplant.tsv", "sha\t" + "ab" * 32 + "\tSHA\t\nccSealOff\t0x12e91c\tSYM\tx\n"
           "ccSmall\t0x8\tSYM\ty\n")
+    write(d, "tools/facts/witness-states.tsv", "sha\ttag\n" + "ab" * 32 + "\t1\n")   # not a facts table: skipped
+    write(d, "tools/facts/ccbad.tsv", "imageSha256\t" + "ab" * 32 + "\tSHA\t\nccSealOff\tzz\tCOUNT\tx\n")
     expect_fail("cconst", d, "C-const", [
         G + "Generic.lean:3: image constant 0x1a5240 (= symbol lp_secp256k1_Secp256k1_Words_lessThanBit",
         "Generic must take it as a parameter",
@@ -824,13 +826,14 @@ if scenario("cconst"):
         "D-CCPLANT: image address 0x12e91c (= facts CcPlant.ccSealOff) must be an @facts:",
         "D-CCPLANT: @facts:CcPlant.nope is not a def of a program-facts module",
         "tools/facts/ccplant.tsv:3: row 'ccSmall",
+        "value does not parse as kind COUNT",
         P + "Upper.lean:3: image constant 0x1A5240 ", P + "Cap.lean:3: image constant 0X1a5240 ",
         P + "OfNat.lean:3: image constant 1724992 ",
         "D-CCR2: image address 0x12E91C ", "D-CCR2: image address 0X12e91c ", "D-CCR2: image address 1239324 ",
         "D-CCR2: image address 0x12e91c (= facts CcPlant.ccSealOff)", "D-CCR2: image address 12e91c "])
     rc, out = gates(d, "C-const")
     quiet = [x for x in ("Comment.lean", "Word.lean", "Small.lean", "ListWord.lean", "ccplant.tsv:2",
-                         "@facts:CcPlant.ccSealOff is not", "D-CCWORD") if x in out]
+                         "@facts:CcPlant.ccSealOff is not", "D-CCWORD", "witness-states") if x in out]
     print(f"{'PASS' if not quiet else 'MISS'} cconst: comments, card words, small values, data-list words, good refs not reported")
     if quiet:
         FAILS.append(f"cconst: reported {quiet}:\n{out}")

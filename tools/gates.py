@@ -1229,7 +1229,10 @@ def c_const(root, mods):
     byname = {k.split(".", 1)[1]: r for k, r in refs.items()}
     for f in ftsvs:
         rows = open(os.path.join(fdir, f), encoding="utf-8").read().splitlines()
-        sha = next((r.split("\t")[1] for r in rows if r.split("\t")[0] in ("imageSha256", "sha")), None)
+        if not any(r.split("\t")[0] in ("imageSha256", "sha") and r.split("\t")[2:3] == ["SHA"] for r in rows):
+            continue        # not a program-facts table (e.g. surge's witness-states.tsv); its own check owns it
+        sha = next((r.split("\t")[1] for r in rows if r.split("\t")[0] in ("imageSha256", "sha")
+                    and r.split("\t")[2:3] == ["SHA"]), None)
         if sha not in pinned:
             v.append(f"tools/facts/{f}: its imageSha256 row names {sha!r}, not an image pinned in tools/programs.tsv")
         for i, l in enumerate(rows, 1):
@@ -1237,8 +1240,12 @@ def c_const(root, mods):
             if len(c) < 2 or c[0] in ("name", "sha", "sha8"):
                 continue
             kind = c[2] if len(c) > 2 else ""
-            want = int(c[1], 16) if kind == "SHA" else c[1] if kind == "STR" else \
-                tuple(num_value(x) for x in c[1].split(",")) if kind == "SET" else num_value(c[1])
+            try:
+                want = int(c[1], 16) if kind == "SHA" else c[1] if kind == "STR" else \
+                    tuple(num_value(x) for x in c[1].split(",")) if kind == "SET" else num_value(c[1])
+            except ValueError:
+                v.append(f"tools/facts/{f}:{i}: row {l[:80]!r}: value does not parse as kind {kind or '?'}")
+                continue
             r = byname.get(c[0])
             if r is None or r[0] != want or (r[1] and r[1] != sha):
                 v.append(f"tools/facts/{f}:{i}: row {l[:80]!r} does not match a Facts.lean def (name, value, image)")
