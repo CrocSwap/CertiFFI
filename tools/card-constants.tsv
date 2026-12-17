@@ -137,3 +137,6 @@ IsaWitness.ModelIface.Arch.Export.EntrySpsrBits.entrySpsr_bit	IsaWitness.ModelIf
 IsaWitness.Release.Export.SvebM1b.userKept_sp	IsaWitness.Release.Export.SvebUserKeptProj	batch12 DRAFT: FrameU / LessThanBitFrame (no UserKept destructuring)
 IsaWitness.Release.Export.SvebM1b.userKept_el	IsaWitness.Release.Export.SvebUserKeptProj	batch12 DRAFT: FrameU / LessThanBitFrame (no UserKept destructuring)
 IsaWitness.Release.Export.SvebM1b.userKept_vlow	IsaWitness.Release.Export.SvebUserKeptProj	batch12 DRAFT: FrameU / LessThanBitFrame (no UserKept destructuring)
+IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_Regime	IsaWitness.Release.Export.SveV1Closed	batch12 DRAFT: LessThanBitClose card_v1C'_closed named closed instance (sve-byte 9c578ba56, repin 4)
+IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess	IsaWitness.Release.Export.SveV1Closed	batch12 DRAFT: LessThanBitClose card_v1C'_closed named closed instance (sve-byte 9c578ba56, repin 4)
+IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr	IsaWitness.Release.Export.SveV1Closed	batch12 DRAFT: LessThanBitClose card_v1C'_closed named closed instance (sve-byte 9c578ba56, repin 4)

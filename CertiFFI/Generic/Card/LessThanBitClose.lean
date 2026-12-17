@@ -108,6 +108,11 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_Fetch_Receipt_Lo32_Open
+-- the 3 named closed instances (sve-byte 9c578ba56, repin 4), preferred over the anonymous
+-- `instFacts_73/74` and Internal `openIgpFacts` that resolution otherwise picks (C-card)
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_Regime
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
 /-- **THE claim (boss 22:58Z)**: `card_v1C'` (the frame instance, `CardLtbV1F`) closed over its
 typeclass premises at the SveV1Closed instance, with `inv := invNoLs64` (`hfull := rfl`), `real := Rat`
