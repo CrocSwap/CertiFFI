@@ -4,7 +4,7 @@ public import CertiFFI.Generic.Card.LessThanBit.CT0Oblig
 public import CertiFFI.Generic.Card.LessThanBit.Words
 
 /-!
-# `LessThanBit.CT0Card`: CT0 for pairs of card runs (rev 6.1)
+# `LessThanBit.CT0Card`: CT0 for pairs of card runs (rev 6.3)
 
 `CT0LessThanBit` (rev 5) starts from any pair in `LtbScope 0`. The proof route through the l6
 card's per-word facts (irqwitness's `step_core'`) needs the card's own invariant `Inv k ∧ XView`
@@ -14,6 +14,8 @@ entry and keeps everything else:
   `g0.x0 = pa`, `g0.x1 = pb`, the return address `g0.x30` outside the line and below `2^55`),
   the l6 card invariant `Inv … g0 0 s` and `XView … s` hold. The
   existential is per run, so the two runs may hold different secrets.
+  `CardEntry` also requires every code word's PA outside `sec` (`CodePAs`; rev 5 asked it of
+  word 0 only, through `FetchReady`).
 * `CT0LessThanBitC`: `CT0LessThanBit` with `CardEntry` on both start states. The pub labels, the
   35-step run, the observations and the end conditions are unchanged.
 Chain labels (internal, not part of the claim): `ltbM k = ⟨(ltbLab k).lab, CardMid k⟩` for
@@ -91,6 +93,14 @@ def WalkBaseM (r0 : Regs) (s : State) : Prop :=
     r0.bank_Bool .__apply_effective_shareability ∧
   pinPS s.regs.PSTATE = pinPS r0.PSTATE
 
+/-- Every code word's PA (all four bytes) lies outside `sec` (irqwitness: `FetchReady` at the
+current PC alone cannot be kept, since `sec` may contain a later word's PA). -/
+def CodePAs (base : BitVec 64) (sec : Nat → Prop) (s : State) : Prop :=
+  ∀ j, j < 35 → ∀ c, Translate.cfgAt s (base + BitVec.ofNat 64 (4 * j)) = some c →
+    ∀ pa u, Translate.okResult (Translate.translate c (Translate.memOf s)
+      { fetch := true, read := false, write := false, aligned := true }
+      (base + BitVec.ofNat 64 (4 * j))) = some (pa, u) → ∀ i, i < 4 → ¬ sec (pa.toNat + i)
+
 variable (base pa pb : BitVec 64) (sec : Nat → Prop) (r0 : Regs)
 
 /-- The l6 card invariant before word `k`, for some limb values and register file of this run
@@ -102,28 +112,32 @@ def CardInv (k : Nat) (s : State) : Prop :=
     Inv I hI (real := real) Words.invNoLs64 a0 a1 a2 a3 b0 b1 b2 b3 g0 k s ∧
     XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3 s
 
-/-- The card-run entry condition (rev 6's added conjunct). -/
-def CardEntry (s : State) : Prop := CardInv I hI (real := real) base pa pb 0 s
+/-- The card-run entry condition (rev 6's added conjunct): the card invariant at word 0, and
+every code word's PA outside `sec`. -/
+def CardEntry (s : State) : Prop :=
+  CardInv I hI (real := real) base pa pb 0 s ∧ CodePAs base sec s
 
 /-- The chain's state invariant before word `k` (`1 ≤ k ≤ 34`). The `sec` facts (limb PAs
 secret, code and tables public) are carried: the card invariant does not mention `sec`. -/
 def CardMid (sec : Nat → Prop) (k : Nat) (s : State) : Prop :=
   s.regs._PC = base + BitVec.ofNat 64 (4 * k) ∧ CardInv I hI (real := real) base pa pb k s ∧
   WalkBaseM r0 s ∧ IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend s.regs ∧
-  LimbPAs pa sec s ∧ LimbPAs pb sec s ∧ FetchReady (fun p => ¬ sec p) s
+  LimbPAs pa sec s ∧ LimbPAs pb sec s ∧ FetchReady (fun p => ¬ sec p) s ∧ CodePAs base sec s ∧
+  featureAt s.regs .FEAT_GCS = false ∧ featureAt s.regs .FEAT_PMUv3_ICNTR = false
 
 /-- The chain label before word `k`: `ltbLab 0` with the card entry at `k = 0`, `CardMid`
 after. -/
 noncomputable def ltbM (k : Nat) : SLab where
   lab := (ltbLab base pa pb sec r0 k).lab
   sinv := fun s => if k = 0 then LtbScope base pa pb sec r0 0 s ∧
-      CardEntry I hI (real := real) base pa pb s
+      CardEntry I hI (real := real) base pa pb sec s
     else CardMid I hI (real := real) base pa pb r0 sec k s
 
 /-- **CT0 for pairs of card runs** (rev 6 proposal). -/
 noncomputable def CT0LessThanBitC : Prop :=
   ∀ s s' t, SLow (ltbLab base pa pb sec r0 0) s s' →
-    CardEntry I hI (real := real) base pa pb s → CardEntry I hI (real := real) base pa pb s' →
+    CardEntry I hI (real := real) base pa pb sec s →
+    CardEntry I hI (real := real) base pa pb sec s' →
     IsaWitness.Std.Leak.UserContentRegsEq s.regs s'.regs →
     RunG (UserCycle real Words.invNoLs64) 35 s t →
     ∃ t', RunG (UserCycle real Words.invNoLs64) 35 s' t' ∧
