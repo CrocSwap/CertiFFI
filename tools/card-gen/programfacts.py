@@ -56,6 +56,28 @@ def loads_of(d):
     return e_entry, out
 
 
+def check_placement(loads, relro, ranges):
+    """Row V: fail closed unless each "w" range is in a PF_W load's memory and outside
+    GNU_RELRO's pages, and each "r" range is in a PF_R load and in a non-writable load's
+    file part or inside GNU_RELRO's pages (the Lean lemmas decide the same)."""
+    lo = hi = 0
+    if relro is not None:
+        lo, hi = relro["vaddr"] // 4096 * 4096, -(-(relro["vaddr"] + relro["memsz"]) // 4096) * 4096
+    for n, off, size, mode in ranges:
+        def inl(bit, filepart, want):
+            return any((l[3] >> bit) & 1 == want and l[0] <= off
+                       and off + size <= l[0] + (l[1] if filepart else l[2]) for l in loads)
+        in_relro = lo <= off and off + size <= hi
+        if mode == "w":
+            if not inl(1, False, 1) or not (hi <= off or off + size <= lo):
+                raise Refuse(f"write range {n} [{off:#x}, +{size:#x}) not PF_W outside RELRO")
+        elif mode == "r":
+            if not inl(2, False, 1) or not (inl(1, True, 0) or in_relro):
+                raise Refuse(f"read range {n} [{off:#x}, +{size:#x}) not read-only at the seal")
+        else:
+            raise Refuse(f"data range {n}: mode {mode!r} is not w or r")
+
+
 def symbol_value(d, sha, name):
     _, va, _, size = elf_words_raw(d, name)
     return va
@@ -206,6 +228,9 @@ def main(spec_path):
             named += [(f"{n}Off", factsloc.resolve(img, lo), repr(lo)),
                       (f"{n}Size", factsloc.resolve(img, ls), repr(ls))]
         builtin = {n: v for n, v, _ in named}
+        check_placement(loads, img.relro,
+                        [(n, builtin[f"{n}Off"], builtin[f"{n}Size"], md)
+                         for n, _, _, md in getattr(m, "data_ranges", [])])
         extra = [(n, None, loc) for n, loc in getattr(m, "named", [])]
         for n, v0, loc in extra:
             v = factsloc.resolve(img, loc) if v0 is None else v0
@@ -390,7 +415,8 @@ def main(spec_path):
               "r.1 + r.2 ≤ s.1.1 + s.1.2.2.1) ∧",
               f"    ({re_} ≤ r.1 ∨ r.1 + r.2 ≤ {rv} / 4096 * 4096) := by decide +kernel", "",
               "/-- Row V read ranges: each lies in a readable load (p_flags bit 2), and in a",
-              "non-writable load's file part or inside GNU_RELRO's pages (read-only at the seal). -/",
+              "non-writable load's file part or inside GNU_RELRO's pages (read-only at the seal).",
+              "-/",
               f"theorem {m.data_read_def}_readonly : ∀ r ∈ {short}.{m.data_read_def},",
               "    (∃ s ∈ loads, s.2 / 4 % 2 = 1 ∧ s.1.1 ≤ r.1 ∧ "
               "r.1 + r.2 ≤ s.1.1 + s.1.2.2.1) ∧",
