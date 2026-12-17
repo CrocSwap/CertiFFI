@@ -15592,6 +15592,20 @@ O	OSWitness.Chip.ChipAssumptions.noConfusionType
 O	OSWitness.Chip.ChipAssumptions.onCore
 O	OSWitness.Chip.ChipAssumptions.rec
 O	OSWitness.Chip.ChipAssumptions.recOn
+O	OSWitness.Chip.IdView
+O	OSWitness.Chip.IdView._sizeOf_inst
+O	OSWitness.Chip.IdView.casesOn
+O	OSWitness.Chip.IdView.cntfrq
+O	OSWitness.Chip.IdView.ctorIdx
+O	OSWitness.Chip.IdView.ctr
+O	OSWitness.Chip.IdView.dczid
+O	OSWitness.Chip.IdView.features
+O	OSWitness.Chip.IdView.mk
+O	OSWitness.Chip.IdView.noConfusion
+O	OSWitness.Chip.IdView.noConfusionType
+O	OSWitness.Chip.IdView.rec
+O	OSWitness.Chip.IdView.recOn
+O	OSWitness.Chip.idViewOf
 O	OSWitness.Contract.AddrSpaceSpec
 O	OSWitness.Contract.AddrSpaceSpec._sizeOf_inst
 O	OSWitness.Contract.AddrSpaceSpec.casesOn
@@ -16109,7 +16123,6 @@ O	OSWitness.Deploy.DeploymentConstraints.envEffects
 O	OSWitness.Deploy.DeploymentConstraints.envNamed
 O	OSWitness.Deploy.DeploymentConstraints.excludedKills
 O	OSWitness.Deploy.DeploymentConstraints.launchCfg
-O	OSWitness.Deploy.DeploymentConstraints.launchFootprints
 O	OSWitness.Deploy.DeploymentConstraints.maintains
 O	OSWitness.Deploy.DeploymentConstraints.memory
 O	OSWitness.Deploy.DeploymentConstraints.mk
@@ -16614,7 +16627,9 @@ O	OSWitness.Standard.SeqViewV1
 O	OSWitness.Standard.SeqViewV1Data
 O	OSWitness.Standard.StepOK
 O	OSWitness.Standard.V1Cfg.gb10Chip
+O	OSWitness.Standard.V1Cfg.gb10Chip_agree
 O	OSWitness.Standard.V1Cfg.gb10Feat
+O	OSWitness.Standard.V1Cfg.gb10IdView
 O	OSWitness.Standard.V1Cfg.gb10_params
 O	OSWitness.Standard.V1Cfg.gb10_syncCfg
 O	OSWitness.Standard.V1Cfg.linuxCfg_software
@@ -16643,6 +16658,7 @@ O	OSWitness.Standard.seqViewV1_resume_linux
 O	OSWitness.Standard.seqView_core
 O	OSWitness.Standard.threadStates_cons
 O	OSWitness.Standard.v1SeqViewSound
+O	OSWitness.Standard.v1SeqViewSound._proof_1
 O	OSWitness.Standard.v1SeqView_linux
 O	OSWitness.Standard.wakeStep_admits
 O	Sail.ConcurrencyInterfaceV1.Access_kind
