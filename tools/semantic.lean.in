@@ -316,6 +316,21 @@ def phasecWitnessType (target : Expr) (exempt : List String) (exemptGuards : Lis
       if exs.isEmpty then hconj else mkAnd hconj (exs.pop.foldr mkAnd exs.back!)
     return (← phasecMkExists vars body, kept.map (·.id), ← opq.get, errs, dropped)
 
+/-- The statement a witness is generated for: an OPEN stub's value; a theorem's type, through a Prop
+definition it is stated as (`theorem t : Stub`); else none. Shared with phasec_witness_type%. -/
+def phasecWitnessTarget (env : Environment) (ci : ConstantInfo) (status : String) : Option Expr :=
+  match ci with
+  | .defnInfo di => if status == "OPEN" && di.type.isProp then some di.value else none
+  | .thmInfo ti =>
+    match ti.type with
+    | .const c us =>
+      match env.find? c with
+      | some (.defnInfo di) =>
+        some (if di.type.isProp then di.value.instantiateLevelParams di.levelParams us else ti.type)
+      | _ => some ti.type
+    | _ => some ti.type
+  | _ => none
+
 @[command_elab phasecWitness] def phasecWitnessElab : CommandElab := fun stx => liftTermElabM do
   let env ← getEnv
   let t := stx[1].getId
@@ -332,19 +347,7 @@ def phasecWitnessType (target : Expr) (exempt : List String) (exemptGuards : Lis
   let tag := m!"SEM C-claim BAD {t}"
   let done := m!"SEM WITNESS DONE {t} {w}"
   let some ci := env.find? t | logInfo m!"{tag}: not found"; logInfo done; return
-  let target? : Option Expr :=
-    match ci with
-    | .defnInfo di => if status == "OPEN" && di.type.isProp then some di.value else none
-    | .thmInfo ti =>
-      match ti.type with
-      | .const c us =>
-        match env.find? c with
-        | some (.defnInfo di) =>
-          some (if di.type.isProp then di.value.instantiateLevelParams di.levelParams us else ti.type)
-        | _ => some ti.type
-      | _ => some ti.type
-    | _ => none
-  let some target := target? | logInfo m!"{tag}: witness: the claim is not a theorem or OPEN stub"; logInfo done; return
+  let some target := phasecWitnessTarget env ci status | logInfo m!"{tag}: witness: the claim is not a theorem or OPEN stub"; logInfo done; return
   let some (.thmInfo wi) := env.find? w | logInfo m!"{tag}: witness {w} is not a theorem"; logInfo done; return
   unless wi.levelParams.length == ci.levelParams.length do
     logInfo m!"{tag}: witness {w} has {wi.levelParams.length} universe parameters, the claim {ci.levelParams.length}"

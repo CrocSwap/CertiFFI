@@ -544,6 +544,10 @@ end
           f"theorem witNegNeg {H} (h : ∀ x, E x → ¬¬ RtOk) : Shape {V} := trivial\n"
           f"theorem wNegNeg : {X}, ∀ x, E x → ¬¬ RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => False, fun _ h => h.elim⟩\n"
           f"theorem witRuledNotUnex {H} (h : ∀ x, E x → RtOk) : Shape {V} := trivial\n"
+          # review-ct 03:37Z: an unsatisfiable nested clause is neither exemptable nor skippable
+          f"theorem witUnsatSub {H} (h : ∀ x, E x → (RtOk ∧ ∀ y : Nat, y < 0 → RtOk)) : Shape {V} := trivial\n"
+          f"theorem witUnsatSubW {H} (h : ∀ x, E x → (RtOk ∧ ∀ y : Nat, y < 0 → RtOk)) : Shape {V} := trivial\n"
+          f"theorem wUnsatW : {X}, (∀ x, E x → (RtOk ∧ ∀ y : Nat, y < 0 → RtOk)) ∧ ∃ x, ∃ (_ : E x), RtOk ∧ ∀ y : Nat, y < 0 → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ => ⟨trivial, fun _ h => absurd h (Nat.not_lt_zero _)⟩, 0, trivial, trivial, fun _ h => absurd h (Nat.not_lt_zero _)⟩\n"
           f"theorem wRuled : {X}, (∀ x, E x → ∀ y : Nat, y = y → RtOk) ∧ ∃ x, ∃ (_ : E x), ∀ y : Nat, y = y → RtOk) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ _ _ => trivial, 0, trivial, fun _ _ => trivial⟩\n"
           f"theorem wOr : {X}, (∀ x, E x → (RtOk ∨ ∀ y : Nat, y = y → RtOk)) ∧ ∃ x, ∃ (_ : E x), (RtOk ∨ ∀ y : Nat, y = y → RtOk)) := ⟨0, ⟨0, rfl⟩, rfl, fun _ => True, fun _ _ => Or.inl trivial, 0, trivial, Or.inl trivial⟩\nend\n")
     names = ["extraHyp", "noRow", "wrongShape", "smuggle", "inst", "opaq", "modelBad"]
@@ -587,7 +591,9 @@ end
           + "witDup\tShape\tS\tchip,agree\ttest\tPROVED\twExer\t-\n"
           + "witDep\tShape\tS\tchip,agree\ttest\tPROVED\twDep\t-\n"
           + "witNegNeg\tShape\tS\tchip,agree\ttest\tPROVED\twNegNeg\t-\n"
-          + "witRuledNotUnex\tShape\tS\tchip,agree\ttest\tPROVED\twExer\t-\n")
+          + "witRuledNotUnex\tShape\tS\tchip,agree\ttest\tPROVED\twExer\t-\n"
+          + "witUnsatSub\tShape\tS\tchip,agree\ttest\tPROVED\twExer\th→.2\n"
+          + "witUnsatSubW\tShape\tS\tchip,agree\ttest\tPROVED\twUnsatW\t-\n")
     # reviewer-2 (b'): a Doug-listed exemption by clause id (an Eq guard, not InWindow), in this copy only
     gp = os.path.join(d, "tools", "gates.py")
     with open(gp, encoding="utf-8") as f:
@@ -646,6 +652,8 @@ end
                                             "witDep: witness wDep does not state the generated type",
                                             "WITNESS_EXEMPT_IDS names witGhost, which is not a claims.tsv row",
                                             "witRuledNotUnex: WITNESS_EXEMPT_IDS id h→ is not in its unexercised column",
+                                            "witUnsatSub: unexercised clause h→.2 has no exemptable guard",
+                                            "witUnsatSubW: witness wUnsatW does not state the generated type",
                                             "INFO witRuled: witness wRuled: 1 guarded clauses exercised; unexercised: [h→] (with descendants: [h→]); by ruling: [h→ (D-TEST, until witness B)]",
                                             "witFalseNo: witness wFalseEx does not state the generated type",
                                             "INFO witFalse: witness wFalseEx: 1 guarded clauses exercised; unexercised: [h→] (with descendants: [h→]); by ruling: []",
@@ -675,8 +683,8 @@ end
         if "premise M-TEST:" in out or "premise R-RT:" in out:
             FAILS.append(f"claim/C-claim: a premise without an exact proof was reported proved:\n{out}")
 
-# review-ct 02:47Z: CertiFFI/Generic/WitnessType.lean is the gate generator, regenerated (no drift)
-_wt = os.path.join(ROOT, "CertiFFI", "Generic", "WitnessType.lean")
+# review-ct 02:47Z: CertiFFI/Generic/Card/WitnessType.lean is the gate generator, regenerated (no drift)
+_wt = os.path.join(ROOT, "CertiFFI", "Generic", "Card", "WitnessType.lean")
 if os.path.exists(_wt):
     with tempfile.TemporaryDirectory() as _td:
         _out = os.path.join(_td, "WitnessType.lean")
@@ -684,7 +692,7 @@ if os.path.exists(_wt):
                              os.path.join(ROOT, "tools", "semantic.lean.in"), _out], capture_output=True, text=True)
         with open(_wt, encoding="utf-8") as f:
             if _r.returncode != 0 or not os.path.exists(_out) or open(_out, encoding="utf-8").read() != f.read():
-                FAILS.append("witnesstype: CertiFFI/Generic/WitnessType.lean differs from tools/mkwitnesstype.py output (regenerate it)")
+                FAILS.append("witnesstype: CertiFFI/Generic/Card/WitnessType.lean differs from tools/mkwitnesstype.py output (regenerate it)")
 
 # 4. C-time, G-lock, C-srcpin, C-flow (no build)
 # the land hook lets a no-move transaction through (git pack-refs/gc) and still refuses a move

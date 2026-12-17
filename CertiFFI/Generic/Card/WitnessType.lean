@@ -2,13 +2,13 @@
 module
 public meta import Lean.Elab.Term
 /-!
-# CertiFFI.Generic.WitnessType
+# CertiFFI.Generic.Card.WitnessType
 
 `phasec_witness_type% claim [unexercised ids] [by-ruling ids]` (Doug D2084/D2099/D2106; sve-c): the
 spec-v2 non-vacuity witness type of the claim theorem `claim`, exactly as the phasec C-claim gate
 generates it. The generator below is copied verbatim from tools/semantic.lean.in (`phasecModOf`,
 `phasecMkExists` .. `phasecWitnessType`), so a witness stated with it is the gate's type. The
-exemptable guards are D2099's (`InWindow`). The unexercised ids are the claims.tsv column; the
+exemptable guards are gates.py's WITNESS_EXEMPT_GUARDS (D2099). The unexercised ids are the claims.tsv column; the
 by-ruling ids are the claim's gates.py WITNESS_EXEMPT_IDS entries. Any generator error (root or stale
 id, missing guard) is an elaboration error. Authoring aid only: it adds no premises.
 -/
@@ -17,7 +17,7 @@ public section
 set_option autoImplicit false
 open Lean Meta Elab Term
 
-namespace CertiFFI.Generic.WitnessType
+namespace CertiFFI.Generic.Card.WitnessType
 
 meta def phasecModOf (env : Environment) (n : Name) : Name :=
   match env.getModuleIdxFor? n with
@@ -153,6 +153,21 @@ meta def phasecWitnessType (target : Expr) (exempt : List String) (exemptGuards 
       if exs.isEmpty then hconj else mkAnd hconj (exs.pop.foldr mkAnd exs.back!)
     return (← phasecMkExists vars body, kept.map (·.id), ← opq.get, errs, dropped)
 
+/-- The statement a witness is generated for: an OPEN stub's value; a theorem's type, through a Prop
+definition it is stated as (`theorem t : Stub`); else none. Shared with phasec_witness_type%. -/
+meta def phasecWitnessTarget (env : Environment) (ci : ConstantInfo) (status : String) : Option Expr :=
+  match ci with
+  | .defnInfo di => if status == "OPEN" && di.type.isProp then some di.value else none
+  | .thmInfo ti =>
+    match ti.type with
+    | .const c us =>
+      match env.find? c with
+      | some (.defnInfo di) =>
+        some (if di.type.isProp then di.value.instantiateLevelParams di.levelParams us else ti.type)
+      | _ => some ti.type
+    | _ => some ti.type
+  | _ => none
+
 
 syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]" "[" str,* "]" : term
 
@@ -160,9 +175,16 @@ syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]
   let n ← realizeGlobalConstNoOverloadWithInfo stx[1]
   let ci ← getConstInfo n
   let strs (i : Nat) : List String := (stx[i].getSepArgs.map fun s => s.isStrLit?.getD "").toList
-  let (ty, _, _, errs, _) ← phasecWitnessType (ci.instantiateTypeLevelParams (ci.levelParams.map mkLevelParam))
-    (strs 3) [`CertiFFI.Generic.Card.LessThanBit.InWindow] (strs 6)
+  -- the gate's target (a stub-stated theorem is generated through the stub; a Prop def as an OPEN stub).
+  -- Under the module system an imported theorem whose proof is not exposed arrives as an axiom-shaped
+  -- constant; it is the same statement, so it is read as the theorem (the gate's own run sees thmInfo).
+  let ci := match ci with
+    | .axiomInfo ai => ConstantInfo.thmInfo { ai.toConstantVal with value := mkConst ``True, all := [ai.name] }
+    | c => c
+  let some target := phasecWitnessTarget (← getEnv) ci "OPEN" |
+    throwError "phasec_witness_type% {n}: not a theorem or OPEN stub"
+  let (ty, _, _, errs, _) ← phasecWitnessType target (strs 3) [`CertiFFI.Generic.Card.LessThanBit.InWindow] (strs 6)
   unless errs.isEmpty do throwError "phasec_witness_type% {n}: {errs.toList}"
   return ty
 
-end CertiFFI.Generic.WitnessType
+end CertiFFI.Generic.Card.WitnessType
