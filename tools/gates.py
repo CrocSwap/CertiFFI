@@ -610,22 +610,22 @@ WITNESS_EXEMPT_GUARDS = ("CertiFFI.Generic.Card.LessThanBit.InWindow",)
 WITNESS_EXEMPT_IDS = {   # Doug D2106 + D2157: the two A2 witnesses only; remove the entries when the executed witness B (not D2177 STEP B) lands
     "CertiFFI.Programs.Signer.Runtime.card_v1C'_signer": (
         ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', 'c914de9d2386b495', '96e89b95d6e19748@function'),
+         'the executed witness (B / contract GB10 witness) lands', 'e56fe20a6004c4e8', '96e89b95d6e19748@function'),
         ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '7dc015dbd0dd05aa', 'b9514289e309e187@function'),
+         'the executed witness (B / contract GB10 witness) lands', 'e0ac64f064198927', 'b9514289e309e187@function'),
         ('hTV→∃k0∃ys∃ks.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '4d96b86897f8d425', '04cc64289c8674d8@function'),
+         'the executed witness (B / contract GB10 witness) lands', '6e098adb3fe999f8', '04cc64289c8674d8@function'),
         ('concl→∃k0∃ys∃ks.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '33d972e41307b217', '138dde21858dd23a@function'),),
+         'the executed witness (B / contract GB10 witness) lands', '98e320b0125cde9a', '138dde21858dd23a@function'),),
     "CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed": (
         ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '73ce342fd5062f62', '326525ef2f75384a@function'),
+         'the executed witness (B / contract GB10 witness) lands', '77685d59f23b4ac4', '326525ef2f75384a@function'),
         ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', 'ac03c9319fe83df0', 'afbd6ca501f01768@function'),
+         'the executed witness (B / contract GB10 witness) lands', 'cdb8c2e9451fd436', 'afbd6ca501f01768@function'),
         ('hTV→∃k0∃ys∃ks.2.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '3dfa1a26f593b915', '5744fbc7c0966b6d@function'),
+         'the executed witness (B / contract GB10 witness) lands', '09ff2d116bb0f99b', '5744fbc7c0966b6d@function'),
         ('concl→∃k0∃ys∃ks.2.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', 'efba28f7108f66c5', '301e64d27775cdbd@function'),),
+         'the executed witness (B / contract GB10 witness) lands', '06c32a920b55e68b', '301e64d27775cdbd@function'),),
 }
 # end WITNESS_EXEMPT_IDS (test-gates plants anchor here)
 PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise", "runtime-premise",

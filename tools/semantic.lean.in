@@ -477,8 +477,9 @@ in name order. The walk follows CertiFFI and the packages (IsaWitness, OSWitness
 covers the MEANING of every definition its clause reaches, local or package, unfolded or not: a
 re-pin that changes a reached package definition re-issues the ruling, and one that changes nothing
 reached does not (plants q3PkgDef / q3PkgUnreached / q3PkgRepinSame). A local constant hashes by its
-printed type and value (`Expr.dbgToString`, then the 64-bit string hash); a package constant by Lean's
-cached structural hash `Expr.hash` (O(1); bodies run to 1.4 MB printed). Cost: ~1 s per claim
+printed type and value (`Expr.dbgToString`, then the 64-bit string hash), and so does a package constant the
+statement names directly (reviewer-2 LOW); any other package constant by Lean's cached structural hash
+`Expr.hash` (O(1); bodies run to 1.4 MB printed; 64-bit, not cryptographic: the store pins catch a tuned edit). Cost: ~1 s per claim
 (the per-edge filter is a per-module table: this file is interpreted). -/
 def phasecReachHashM (deps : PhasecDeps) (env : Environment) (e : Expr) (unfold : Option Name := none) :
     StateM (Std.HashMap PhasecHKey UInt64) UInt64 := do
@@ -500,6 +501,9 @@ def phasecReachHashM (deps : PhasecDeps) (env : Environment) (e : Expr) (unfold 
     | none => true
   let mut seen : NameHashSet := {}
   let mut todo : Array Name := (T e).getUsedConstants.filter isLocal
+  -- reviewer-2 LOW (C2): a package constant the statement names directly hashes by its printed form
+  -- too (cryptographic strength is not claimed; a tuned Expr.hash collision is harder to hide there)
+  let direct : NameHashSet := todo.foldl (·.insert ·) {}
   let mut found : Array Name := #[]
   while h : todo.size > 0 do
     let n := todo[todo.size - 1]
@@ -526,7 +530,7 @@ def phasecReachHashM (deps : PhasecDeps) (env : Environment) (e : Expr) (unfold 
     let isLc := isLoc n
     -- a package constant (IsaWitness, OSWitness, the Sail model: ~42k per claim, bodies up to 1.4 MB
     -- printed) by Lean's cached structural hash (O(1), alpha-invariant); a local one printed
-    let ph (e : Expr) : UInt64 := if isLc then hash (T e).dbgToString else hash e
+    let ph (e : Expr) : UInt64 := if isLc || direct.contains n then hash (T e).dbgToString else hash e
     let tv : UInt64 := ph ci.type
     let vv : UInt64 := match ci with
       | .defnInfo d => ph d.value
