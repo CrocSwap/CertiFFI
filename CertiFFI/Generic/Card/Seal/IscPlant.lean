@@ -3,42 +3,40 @@ module
 /-!
 # CertiFFI.Generic.Card.Seal.IscPlant (row V witness: the isCanonical planting; DEFINITIONS ONLY)
 
-The pages that runC's initial state `stP` (surge W1, `W1State.byteP`) carries so that the run can
+The bytes that runC's initial state `stP` (surge W1, `W1State.byteP`) carries so that the run can
 make one post-seal isCanonical entry (the D2049 witness of `iscBehaviour`; l6-contract W4, surge
-06:16Z: by construction, not by a frame lemma). surge extends `byteP` and the RAM list with these
-and re-runs W1State / W1Start / W1Cycle.
+06:16Z: by construction). surge extends `byteP` with these and re-runs W1State / W1Start /
+W1Cycle. Deferred by boss (06:17Z) until runC's card part lands; the layout is fixed now.
 
-Layout at l6-contract's witness load base `iscLb = 0x10000` (CONTRACT-BUILD-PLAN-l6 §2), so every
-address is the signer image's own: isCanonical at `iscLb + 0x1b8e38`, the seal marker
-`iscLb + 0x12e91c`. Both new VA pages are in W11's one L3 table (PA `0x3000`, VA `[0, 2 MiB)`):
-* code page: VA `0x1c8000` → PA `0x22000`, EL0 read-only and executable (W11's code-page
-  descriptor attributes `0x7c3`); isCanonical's 57 words at page offset `0xe38`
-  (VA `0x1c8e38`, 228 bytes, to `0x1c8f1c`). L3 entry `0x1c8` at PA `0x3e40`.
-* data page: VA `0x1f0000` → PA `0x23000`, EL0 read-write, never executable (AP[2:1] = `01`,
-  UXN and PXN: `0x0060000000000743`). L3 entry `0x1f0` at PA `0x3f80`. It holds:
-  - the argument object at `0x1f0000`, 72 bytes: header `m_rc = 1`, tag 0, then 8 zero limbs
-    (the scalar 0, canonical);
-  - the caller's frame record at `0x1f0f00` (= entry `x29` = entry SP): saved FP 0 (chain end),
-    saved LR `iscLb + 0x12e91c` (so `Sealed iscLb 0x12e91c` at the entry);
-  - isCanonical's own frame `[0x1f0ec0, 0x1f0f00)` (zero, warm: on a mapped, present page).
-* entry registers: PC `0x1c8e38`, `x0 = 0x1f0000`, `x29 = SP = 0x1f0f00` (16-aligned),
-  `x30 = iscRet` (outside the 228 code bytes; l6 places the post-call code), BTYPE 0.
-PAs `0x22000..0x24000` are new RAM (outside W11's `[0, 0x4000) ∪ [0x20000, 0x21000)`); the two
-descriptor slots lie in W11's table page (bytes now zero, as W11 sets only each page's first 8).
+ONE page (surge 06:30Z): isaw's `ChainLayout` is single-leaf, so everything sits on W1's code
+page (VA `0` → PA `0x20000`), which W1 makes EL0 read-write and executable (`pageDesc`: AP[2:1]
+= `01`, UXN = 0). The load base is WRAPPED, as A2's: `iscLb = 0x200 − 0x1b8e38 (mod 2^64)`, so
+isCanonical (`iscLb + 0x1b8e38`) is at VA `0x200`. STATED LIMITATION: the base is degenerate
+(kernel half), not the image's own addresses; a realistic base needs a multi-leaf `ChainLayout`
+in IsaWitness (surge's estimate 3-4 h).
+Page offsets (= VAs):
+* `0x000..0x010`: W1's seal prefix (surge's; untouched);
+* `0x200..0x2e4`: isCanonical's 57 words;
+* `0x400..0x448`: the argument object: header `m_rc = 1`, tag 0, then 8 zero limbs (scalar 0);
+* `0xec0..0xf00`: isCanonical's own frame (zero; on the present page, so warm);
+* `0xf00..0xf10`: the caller's frame record (= entry `x29` = entry SP): saved FP 0 (chain end),
+  saved LR `iscLb + 0x12e91c (mod 2^64)` (so `Sealed iscLb 0x12e91c` at the entry).
+Entry registers: PC `0x200`, `x0 = 0x400`, `x29 = SP = 0xf00` (16-aligned), `x30 = iscRet`
+(outside the 228 code bytes; l6 places the post-call code), BTYPE 0.
 -/
 @[expose] public section
 set_option autoImplicit false
 
 namespace CertiFFI.Generic.Card.Seal.IscPlant
 
-/-- The witness load base (l6-contract's plan). -/
-def iscLb : Nat := 0x10000
+/-- The witness load base, wrapped: `0x200 − 0x1b8e38 (mod 2^64)`. -/
+def iscLb : Nat := (2 ^ 64 + 0x200 - 0x1b8e38) % 2 ^ 64
 
-/-- isCanonical's entry VA: `iscLb + 0x1b8e38`. -/
-def iscVA : Nat := iscLb + 0x1b8e38
+/-- isCanonical's entry VA: `iscLb + 0x1b8e38 (mod 2^64)` = `0x200`. -/
+def iscVA : Nat := (iscLb + 0x1b8e38) % 2 ^ 64
 
-/-- The seal marker: `iscLb + 0x12e91c`. -/
-def sealLR : Nat := iscLb + 0x12e91c
+/-- The seal marker: `iscLb + 0x12e91c (mod 2^64)`. -/
+def sealLR : Nat := (iscLb + 0x12e91c) % 2 ^ 64
 
 /-- The return address of the planted call (post-call code; l6 may move it, outside the code). -/
 def iscRet : Nat := 0x10
@@ -54,54 +52,35 @@ def iscCode : List Nat :=
    0xa9434ff4, 0xf9400bf7, 0xa94257f6, 0xa8c47bfd, 0xd65f03c0, 0x34ffff28, 0xaa1303e0, 0x94041be4,
    0x17fffff6]
 
-/-- Code page: VA and PA bases, and isCanonical's offset in it. -/
-def codeVA : Nat := 0x1c8000
-def codePA : Nat := 0x22000
-def codeOff : Nat := 0xe38
+/-- W1's page: PA base; its L3 descriptor made EL0 read-write and executable (AP[2:1] = `01`,
+UXN = PXN = 0; W11's attributes otherwise). -/
+def pagePA : Nat := 0x20000
+def pageDesc : Nat := pagePA + 0x743
 
-/-- Data page: VA and PA bases; the object, the frame record (entry `x29` = SP). -/
-def dataVA : Nat := 0x1f0000
-def dataPA : Nat := 0x23000
-def objOff : Nat := 0
+/-- Offsets on the page: isCanonical's code, the object, the frame record. -/
+def codeOff : Nat := 0x200
+def objOff : Nat := 0x400
 def recOff : Nat := 0xf00
-
-/-- The L3 descriptors (W11's table page is PA `0x3000`) and their slots. -/
-def codeDesc : Nat := codePA + 0x7c3
-def dataDesc : Nat := 0x0060000000000743 + dataPA
-def codeSlot : Nat := 0x3000 + 8 * (codeVA / 4096)
-def dataSlot : Nat := 0x3000 + 8 * (dataVA / 4096)
 
 /-- Byte `i` (little-endian) of the natural number `n`. -/
 def byteOf (n i : Nat) : BitVec 8 := BitVec.ofNat 8 (n / 256 ^ i)
 
-/-- The code page's byte at offset `o`. -/
-def codeByte (o : Nat) : BitVec 8 :=
+/-- **The planted byte at page offset `o`** (`none`: not planted; W1's `pageByte` falls
+through, e.g. the seal prefix at `0..15`): the code, the object header (`m_rc = 1`, rest 0), zero
+limbs, the zero frame, and the frame record (saved FP 0, saved LR `sealLR`). -/
+def plantByte (o : Nat) : Option (BitVec 8) :=
   if codeOff ≤ o ∧ o < codeOff + 228 then
-    byteOf (iscCode.getD ((o - codeOff) / 4) 0) ((o - codeOff) % 4)
-  else 0
-
-/-- The data page's byte at offset `o`: the object header (`m_rc = 1`, rest 0), zero limbs, the
-frame record (saved FP 0, saved LR `sealLR`), zero elsewhere (the frame included). -/
-def dataByte (o : Nat) : BitVec 8 :=
-  if objOff ≤ o ∧ o < objOff + 8 then byteOf 1 (o - objOff)
-  else if recOff + 8 ≤ o ∧ o < recOff + 16 then byteOf sealLR (o - recOff - 8)
-  else 0
-
-/-- **The planted bytes by PA** (`none`: not planted; surge's `byteP` falls through). -/
-def plantByte (x : Nat) : Option (BitVec 8) :=
-  if x / 4096 = codePA / 4096 then some (codeByte (x % 4096))
-  else if x / 4096 = dataPA / 4096 then some (dataByte (x % 4096))
-  else if codeSlot ≤ x ∧ x < codeSlot + 8 then some (byteOf codeDesc (x - codeSlot))
-  else if dataSlot ≤ x ∧ x < dataSlot + 8 then some (byteOf dataDesc (x - dataSlot))
+    some (byteOf (iscCode.getD ((o - codeOff) / 4) 0) ((o - codeOff) % 4))
+  else if objOff ≤ o ∧ o < objOff + 8 then some (byteOf 1 (o - objOff))
+  else if objOff + 8 ≤ o ∧ o < objOff + 72 then some 0
+  else if recOff - 64 ≤ o ∧ o < recOff + 8 then some 0
+  else if recOff + 8 ≤ o ∧ o < recOff + 16 then some (byteOf sealLR (o - recOff - 8))
   else none
-
-/-- The new RAM: the two planted pages. -/
-def plantRam : List Nat := (List.range 8192).map (codePA + ·)
 
 /-- The entry register values (PC, `x0`, `x29`, SP, `x30`). -/
 def entryPC : Nat := iscVA
-def entryX0 : Nat := dataVA + objOff
-def entrySP : Nat := dataVA + recOff
+def entryX0 : Nat := objOff
+def entrySP : Nat := recOff
 def entryX29 : Nat := entrySP
 def entryX30 : Nat := iscRet
 
