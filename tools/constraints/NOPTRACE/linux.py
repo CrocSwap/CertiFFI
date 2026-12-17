@@ -3,13 +3,19 @@
 """NOPTRACE, Linux instance: premise row D-NOPTRACE (D2311 L2, note v5.10: '(a) no tracer or
 cross-process access (observers.tracer = false; ptrace_scope; TracerPid 0; root trust). (c)
 non-dumpable before the seal'), NOPERF shape.
-TIERS (Doug D2373, boss/runtime-arch 18:42Z): the BASE form is program-satisfiable and holds on
-stock Linux: the per-process facts below (non-dumpable, TracerPid 0, the post-seal allowlist).
-With the deployment non-dumpable no non-root process can attach at any ptrace_scope (ptrace,
-process_vm_readv and /proc/PID/mem share that access check), so kernel.yama.ptrace_scope is
-INFO in the base form. --elevated makes it a host condition: Yama present, ptrace_scope >= 1 (a
-non-root tracer may attach only to its own descendants; 2/3 are stricter) at launch AND at exit,
-unchanged. CAP_SYS_PTRACE holders (root) are the row's 'root trust' in both forms.
+HOST, at launch AND at exit, unchanged: Yama is present and kernel.yama.ptrace_scope >= 1 (1: a
+non-root tracer may attach only to its own descendants; with the deployment non-dumpable no
+non-root process can attach at all, and ptrace, process_vm_readv and /proc/PID/mem share that
+access check; 2/3 are stricter). CAP_SYS_PTRACE holders (root) are the row's 'root trust'.
+WHY ptrace_scope IS PART OF THE BASE FORM (reviewer-2 MED 18:55Z, reverting b63bdf03): between
+exec and the deployment's own PR_SET_DUMPABLE(0) the process IS dumpable (exec of a readable
+non-setuid file gives SUID_DUMP_USER, LAUNCHCFG's dumpable0); at scope 0 any same-uid process
+could attach in that window, modify registers or memory and detach before the seal, and TracerPid
+0 at the seal would not see it. Scope >= 1 leaves only the launch chain (the launcher's ancestors)
+able to attach in the window. It is STOCK (Doug D2373/D2377): upstream yama_lsm.c defaults
+ptrace_scope to YAMA_SCOPE_RELATIONAL (1) when Yama is built in, and stock Ubuntu (24.04: procps
+/etc/sysctl.d/10-ptrace.conf, kernel.yama.ptrace_scope = 1; CONFIG_SECURITY_YAMA=y, 'yama' in
+CONFIG_LSM) keeps 1, measured on GB10.
 PER PROCESS, --pid PID (the deployment at the seal, the run record; without --pid the check FAILs
 closed: the tracer and dumpable facts are per process):
   * every thread (/proc/PID/task/*/status) reports TracerPid 0;
@@ -26,7 +32,7 @@ Without --filter-allow the check FAILs.
 ROOT TRUST (reviewer-2 LOW-1): ptrace_scope is read at launch and exit; a transient root change
 between the two, and any CAP_SYS_PTRACE holder, are the row's root trust.
 usage: python3 -I linux.py [--root /] --phase pre|exit --state FILE [--pid PID ...]
-       [--filter-allow N,N,...] [--elevated]
+       [--filter-allow N,N,...]
 'VERDICT PASS' (rc 0) or 'VERDICT FAIL' (rc 1); a missing control or any error fails closed."""
 import argparse, glob, json, os, sys
 
@@ -52,7 +58,6 @@ def main():
     ap.add_argument("--state", required=True)
     ap.add_argument("--pid", type=int, action="append", default=[])
     ap.add_argument("--filter-allow")
-    ap.add_argument("--elevated", action="store_true")
     a = ap.parse_args()
     root = os.path.abspath(a.root)
     fail = False
@@ -66,14 +71,8 @@ def main():
         print(f"NODE /{rel}")
         return os.path.join(root, rel)
 
-    if a.elevated:
-        scope = int(open(node("proc/sys/kernel/yama/ptrace_scope")).read().split()[0])
-        cond(scope >= 1, f"kernel.yama.ptrace_scope = {scope} (elevated: need >= 1)")
-    else:
-        sp = os.path.join(root, "proc/sys/kernel/yama/ptrace_scope")
-        scope = int(open(sp).read().split()[0]) if os.path.exists(sp) else None
-        print(f"INFO kernel.yama.ptrace_scope = {scope if scope is not None else 'absent (no Yama)'}"
-              " (base form: not required; the deployment is non-dumpable)")
+    scope = int(open(node("proc/sys/kernel/yama/ptrace_scope")).read().split()[0])
+    cond(scope >= 1, f"kernel.yama.ptrace_scope = {scope} (need >= 1)")
     cond(bool(a.pid), f"per-process check of {len(a.pid)} process(es)" if a.pid else
          "the tracer and dumpable facts need --pid (the deployment's process at the seal)")
     for pid in a.pid:
@@ -97,15 +96,14 @@ def main():
             cond(sc == "2", f"pid {pid} tid {tid}: Seccomp {sc} (need 2: under the post-seal filter)")
     filter_allow(a.filter_allow, POSTSEAL_DENY, cond, "no PR_SET_DUMPABLE/PR_SET_PTRACER, "
                  "PTRACE_TRACEME or exec after the seal")
-    seen = {"ptrace_scope": scope} if a.elevated else {}
+    seen = {"ptrace_scope": scope}
     if a.phase == "pre":
         json.dump(seen, open(a.state, "w"))
         print(f"STATE {json.dumps(seen)} -> {a.state}")
     else:
         before = json.load(open(a.state))
-        if a.elevated:
-            cond(before == seen, f"ptrace_scope launch {before.get('ptrace_scope')} -> exit {scope} "
-                                 f"(elevated: need unchanged)")
+        cond(before == seen, f"ptrace_scope launch {before['ptrace_scope']} -> exit {scope} "
+                             f"(need unchanged)")
     print(f"VERDICT {'FAIL' if fail else 'PASS'}")
     sys.exit(1 if fail else 0)
 
