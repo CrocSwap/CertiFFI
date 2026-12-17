@@ -101,7 +101,7 @@ def lc_section(prod=False):
     return s[s.rindex("\nLC_PLANT=", 0, a) + 1 if prod else a:s.index("# END launchcfg")]
 
 
-def lc_plant(name, expect, extra, want_rc, env_plant=None):
+def lc_plant(name, expect, extra, want_rc, env_plant=None, want=None):
     """rc-run.sh's own launchcfg section (D2311 L3), run as a bash '&' job exactly as written, with a stand-in
     signer (/usr/bin/yes: dynamic, so --interp-ok, writing to /dev/null): PASS needs rc 0, the record line for
     $PID, $PID's exe = the stand-in (launchcfg exec'd in the SAME pid) and SigIgn 0 in that pid although bash's
@@ -115,6 +115,7 @@ def lc_plant(name, expect, extra, want_rc, env_plant=None):
         open(sc, "w").write(
             f'#!/bin/bash\nset -u\nLC="{os.path.join(HERE, "LAUNCHCFG", "launchcfg.py")}"\nSIGNER=/usr/bin/yes\n'
             f'D="{d}"\nRTA_GATE_RECORD="{rec}"\n' +
+            (f'WANT={want}\n' if want else 'WANT=$(sha256sum /usr/bin/yes | cut -d" " -f1)\n') +
             (f'LC_PLANT="--interp-ok {extra}"\n' + lc_section() if env_plant is None else lc_section(prod=True)) +
             'echo "EXE $(readlink /proc/$PID/exe) $(grep ^SigIgn: /proc/$PID/status | tr -d "\\t")"\n'
             'kill -9 $PID; wait $PID 2>/dev/null; exit 0\n')
@@ -168,3 +169,4 @@ plant("rcrun-stale-record-old-nonce-still-gated", "FAIL", ex="FAIL", via_rcrun=T
 lc_plant("rcrun-launchcfg-signer-pid-clean", "PASS", "", 0)
 lc_plant("rcrun-launchcfg-refused-fails-run", "FAIL", "--skip ign", 6)
 lc_plant("rcrun-launchcfg-env-LC_PLANT-ignored", "FAIL", "", 6, env_plant="--interp-ok")
+lc_plant("rcrun-launchcfg-wrong-image-sha-refused", "FAIL", "", 6, want="0" * 64)

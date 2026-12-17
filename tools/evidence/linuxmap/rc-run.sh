@@ -41,7 +41,7 @@ LC_PLANT=    # never from the environment (runtime-arch MED-1): only plants set 
 # (SIGINT/SIGQUIT), so 'env -i' alone contradicted v1LaunchCfg.inheritedIgnored = 0; launchcfg sets v1LaunchCfg, reads it
 # back, writes its record line into the run record and execs in the SAME pid ($! is the signer); refused -> rc 6, no exec.
 LC_REC="${RTA_GATE_RECORD:?}/launchcfg.txt"
-python3 -I "$LC" --record "$LC_REC" --rlimit STACK=8388608:unlimited ${LC_PLANT:-} -- "$SIGNER" </dev/null >"$D/p" 7>&- &
+python3 -I "$LC" --record "$LC_REC" --sha "$WANT" --rlimit STACK=8388608:unlimited ${LC_PLANT:-} -- "$SIGNER" </dev/null >"$D/p" 7>&- &
 PID=$!; echo "signer PID $PID"     # own BLOCKING open of the fifo (O_NONBLOCK on fd 7 must not be shared); fd 7 closed
 for i in $(seq 1 100); do grep -q "^LAUNCHCFG .* pid $PID \|^LAUNCHCFG FAIL" "$LC_REC" 2>/dev/null && break; python3 -c "import time; time.sleep(0.05)"; done
 grep -q "^LAUNCHCFG PASS pid $PID " "$LC_REC" || { echo "launchcfg: no PASS record for pid $PID: $(tail -1 "$LC_REC" 2>/dev/null)"; kill -9 $PID 2>/dev/null; exit 6; }

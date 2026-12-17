@@ -19,14 +19,20 @@ Fields, as LaunchConfig names them:
                   ids agree (fs/exec.c would_dump/begin_new_exec); these are read back;
   filters0        v1 []: no inherited seccomp filter (/proc/self/status Seccomp 0).
 footprint0/syncLocs0 are read off the launch state (A-F7 declared data), not set here.
+IMAGE IDENTITY (reviewer-2 LOW-1): CMD is opened ONCE (O_RDONLY, close-on-exec); the SHA-256 is
+taken over that fd and must equal --sha WANT when given; the stat, capability and PT_INTERP checks
+read the same fd, and the exec is execveat(fd, AT_EMPTY_PATH) of that fd, so no path swap between
+check and exec. The record line carries the sha and EVERY rlimit (reviewer-2 LOW-2: the ones not
+set are inherited; the run record shows what the deployment got).
 On success prints 'LAUNCHCFG PASS ...' (the record line) to stderr and execs; on any mismatch
 prints 'LAUNCHCFG FAIL ...' and exits 6 without exec. With --record FILE the line is also
 appended to FILE (the run record; opened and closed after the read-back, before the exec, so no fd
 leaks into the deployment).
-usage: python3 -I launchcfg.py [--record FILE] [--env NAME=VALUE]... [--rlimit RES=SOFT:HARD]...
-       [--interp-ok] [--skip env|mask|ign|fds|rlimit] -- /abs/path/CMD [ARG...]
+usage: python3 -I launchcfg.py [--record FILE] [--sha HEX] [--env NAME=VALUE]...
+       [--rlimit RES=SOFT:HARD]... [--interp-ok] [--skip env|mask|ign|fds|rlimit]
+       -- /abs/path/CMD [ARG...]
 --skip STEP (plants only): leave one step out; the read-back must then refuse the exec."""
-import os, resource, signal, stat, struct, sys
+import fcntl, hashlib, os, resource, signal, stat, struct, sys
 
 RES = {"STACK": resource.RLIMIT_STACK, "NOFILE": resource.RLIMIT_NOFILE,
        "CORE": resource.RLIMIT_CORE, "AS": resource.RLIMIT_AS, "DATA": resource.RLIMIT_DATA,
@@ -39,8 +45,8 @@ def lim(v):
     return INF if v in ("unlimited", "inf") else int(v)
 
 
-def has_interp(path):
-    b = open(path, "rb").read(1 << 16)
+def has_interp(fd, path):
+    b = os.pread(fd, 1 << 16, 0)
     if b[:4] != b"\x7fELF" or b[4] != 2 or b[5] != 1:
         raise ValueError(f"{path}: not a 64-bit little-endian ELF")
     phoff, = struct.unpack_from("<Q", b, 0x20)
@@ -69,7 +75,17 @@ def enforce(env, rl, skip):
         os.closerange(3, 1 << 20)
 
 
-def check(cmd, env, rl, interp_ok):
+def sha_fd(fd):
+    h, off = hashlib.sha256(), 0
+    while True:
+        b = os.pread(fd, 1 << 20, off)
+        if not b:
+            return h.hexdigest()
+        h.update(b)
+        off += len(b)
+
+
+def check(cmd, fd, env, rl, interp_ok, want):
     bad = []
     if dict(os.environ) != env:
         bad.append(f"environment {sorted(os.environ)[:6]} != declared {sorted(env)}")
@@ -83,32 +99,35 @@ def check(cmd, env, rl, interp_ok):
         bad.append(f"Seccomp = {st['Seccomp'].strip()} (need 0: no inherited filter)")
     fds = sorted(int(f) for f in os.listdir("/proc/self/fd"))
     fds = [f for f in fds if os.path.exists(f"/proc/self/fd/{f}")]  # drop listdir's own fd
-    if fds != [0, 1, 2]:
-        bad.append(f"open fds {fds[:8]} (need exactly [0, 1, 2])")
-    for r, want in rl.items():
+    if fds != sorted([0, 1, 2, fd]) or not fcntl.fcntl(fd, fcntl.F_GETFD) & fcntl.FD_CLOEXEC:
+        bad.append(f"open fds {fds[:8]} (need exactly [0, 1, 2] + the close-on-exec image fd {fd})")
+    for r, need in rl.items():
         got = resource.getrlimit(RES[r])
-        if got != want:
-            bad.append(f"RLIMIT_{r} = {got} (need {want})")
-    s = os.stat(cmd)
-    if not os.access(cmd, os.R_OK):
-        bad.append(f"{cmd} not readable by the caller (exec would clear dumpable)")
+        if got != need:
+            bad.append(f"RLIMIT_{r} = {got} (need {need})")
+    s = os.fstat(fd)          # readable by the caller: the O_RDONLY open succeeded
+    if not stat.S_ISREG(s.st_mode):
+        bad.append(f"{cmd} is not a regular file")
     if s.st_mode & (stat.S_ISUID | stat.S_ISGID):
         bad.append(f"{cmd} has a setuid/setgid bit")
+    sha = sha_fd(fd)
+    if want is not None and sha != want:
+        bad.append(f"{cmd} sha256 {sha} != --sha {want}")
     try:
-        os.getxattr(cmd, "security.capability")
+        os.getxattr(fd, "security.capability")
         bad.append(f"{cmd} has file capabilities")
     except OSError:
         pass
     if os.getresuid()[:2] != (os.getuid(),) * 2 or os.getresgid()[:2] != (os.getgid(),) * 2:
         bad.append("real and effective ids differ")
-    if not interp_ok and has_interp(cmd):
+    if not interp_ok and has_interp(fd, cmd):
         bad.append(f"{cmd} has PT_INTERP (files [] needs a static executable)")
-    return bad
+    return bad, sha
 
 
 def main():
     a = sys.argv[1:]
-    env, rl, skip, interp_ok, record = {}, {}, None, False, None
+    env, rl, skip, interp_ok, record, want = {}, {}, None, False, None, None
     while a and a[0] != "--":
         if a[0] == "--env" and len(a) > 1 and "=" in a[1]:
             k, v = a[1].split("=", 1)
@@ -121,6 +140,8 @@ def main():
             a = a[2:]
         elif a[0] == "--record" and len(a) > 1:
             record, a = a[1], a[2:]
+        elif a[0] == "--sha" and len(a) > 1:
+            want, a = a[1].lower(), a[2:]
         elif a[0] == "--interp-ok":
             interp_ok, a = True, a[1:]
         elif a[0] == "--skip" and len(a) > 1 and a[1] in ("env", "mask", "ign", "fds", "rlimit"):
@@ -132,13 +153,18 @@ def main():
         sys.exit(2)
     cmd = a[1]
     enforce(env, rl, skip)
+    sha = None
     try:
-        bad = check(cmd, env, rl, interp_ok)
+        fd = os.open(cmd, os.O_RDONLY | os.O_CLOEXEC)
+        bad, sha = check(cmd, fd, env, rl, interp_ok, want)
+    except PermissionError as e:
+        bad = [f"{cmd} not readable by the caller (exec would clear dumpable): {e}"]
     except Exception as e:  # fail closed
         bad = [f"{type(e).__name__}: {e}"]
+    allrl = {k: resource.getrlimit(v) for k, v in sorted(RES.items())}
     line = ("LAUNCHCFG FAIL " + "; ".join(bad) if bad else
-            f"LAUNCHCFG PASS pid {os.getpid()} argv {a[1:]} env {sorted(env)} fds [0, 1, 2] "
-            f"rlimits {rl} SigBlk 0 SigIgn 0 Seccomp 0 dumpable-at-exec")
+            f"LAUNCHCFG PASS pid {os.getpid()} sha256 {sha} argv {a[1:]} env {sorted(env)} "
+            f"fds [0, 1, 2] rlimits {allrl} SigBlk 0 SigIgn 0 Seccomp 0 dumpable-at-exec")
     print(line, file=sys.stderr)
     if record:
         try:
@@ -149,7 +175,7 @@ def main():
             sys.exit(6)
     if bad:
         sys.exit(6)
-    os.execve(cmd, a[1:], env)
+    os.execve(fd, a[1:], env)    # execveat(fd, "", AT_EMPTY_PATH): the image that was checked
 
 
 if __name__ == "__main__":

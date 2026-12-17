@@ -39,7 +39,8 @@ def plant(name, expect, opts, want_env=None, need_err=None):
         e = launch(opts, ["/usr/bin/env"])
         fds = sorted(int(x) for x in f.stdout.split())
         same_pid = f"pid {kv['Pid'].strip()} " in r.stderr
-        # ls holds one fd (its directory listing) open itself: fds 0-2 plus that one
+        # ls holds one fd (its directory listing) open itself: fds 0-2 plus that one (the image fd
+        # was close-on-exec and is gone)
         ok = (int(kv["SigBlk"], 16) == 0 and int(kv["SigIgn"], 16) == 0
               and kv["Seccomp"].strip() == "0" and fds[:3] == [0, 1, 2] and len(fds) <= 4
               and stack == ["8388608", "unlimited"] and sorted(e.stdout.splitlines())
@@ -61,10 +62,21 @@ plant("declared-env-only", "PASS", B + ["--env", "RTA_GATE_NONCE=n1", "--env", "
 plant("env-not-cleared", "FAIL", B + ["--skip", "env"], need_err="'SECRET'] != declared []")
 plant("mask-not-cleared", "FAIL", B + ["--skip", "mask"], need_err="SigBlk = 0x800")
 plant("sig-ign-not-reset", "FAIL", B + ["--skip", "ign"], need_err="SigIgn")
-plant("fds-not-closed", "FAIL", B + ["--skip", "fds"], need_err="open fds [0, 1, 2, 7, 9]")
+plant("fds-not-closed", "FAIL", B + ["--skip", "fds"], need_err="open fds [0, 1, 2, 3, 7, 9] (need exactly [0, 1, 2] + the close-on-exec image fd 3)")
 plant("rlimit-not-set", "FAIL", B + ["--skip", "rlimit"], need_err="RLIMIT_STACK = (1048576")
 plant("rlimit-undeclared-stack-differs", "FAIL", ["--interp-ok"])
 plant("dynamic-exe-without-interp-ok", "FAIL", ["--rlimit", STACK], need_err="has PT_INTERP")
+import hashlib
+CAT = hashlib.sha256(open("/bin/cat", "rb").read()).hexdigest()
+r = launch(B + ["--sha", CAT], ["/bin/cat", "/proc/self/status"])
+print(f"PLANT sha-matches-exec-by-fd PASS {0 if r.returncode == 0 and 'sha256 ' + CAT in r.stderr else 1} "
+      f"VERDICT {'PASS' if r.returncode == 0 and 'sha256 ' + CAT in r.stderr else 'FAIL'}")
+r = launch(B + ["--sha", "0" * 64], ["/bin/cat", "/proc/self/status"])
+print(f"PLANT sha-mismatch-refused FAIL {0 if r.returncode == 0 else 1} "
+      f"VERDICT {'PASS' if r.returncode == 0 else 'FAIL' if '!= --sha' in r.stderr else 'NONE'}")
+r = launch(B, ["/bin/cat", "/proc/self/status"])
+ok = r.returncode == 0 and "'MEMLOCK': (" in r.stderr and "'NOFILE': (" in r.stderr
+print(f"PLANT record-has-every-rlimit PASS {0 if ok else 1} VERDICT {'PASS' if ok else 'FAIL'}")
 d = tempfile.mkdtemp(prefix="rta-lc-")
 try:
     nr = os.path.join(d, "sh")
