@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""C-constraint (Doug D2300/D2306): the deployment-constraint registry is well-formed and every
+host check meets its plants. NOT wired into tools/gates.py until Doug's rule-4 yes (D2306); run as
+  python3 -I tools/constraints/registry.py [--root DIR] [--no-plants]
+It prints one line per finding, then 'C-constraint: OK' (rc 0) or 'C-constraint: BAD' (rc 1).
+
+tools/constraints.tsv: id, kind, generic, grades, instances, row, status
+  id        [A-Z][A-Z0-9-]*, unique
+  kind      policy (a host condition with a check per OS) | assumption (no host check possible:
+            instances '-', and row names a premises.tsv model-premise row)
+  generic   the OS/chip-agnostic meaning (doc predicate); non-empty
+  grades    comma list from GRADES
+  instances comma list os=tools/constraints/<id>/<os>.py (policy) or '-' (assumption); each check
+            file exists and is lock-listed, and its directory has plants.py
+  row       '-' or a premises.tsv id (D2300 D-b: no row until cited)
+  status    library | required:<profile> | cited:<row>; required:P needs (P, id) in
+            tools/deploy-profiles.tsv and every (P, id) there needs status required:P or cited:*;
+            cited:R needs row == R and R in premises.tsv
+A check's plants.py prints lines 'PLANT <name> <expected PASS|FAIL> <rc> <VERDICT ...>'; a plant whose
+check verdict differs from its expectation, or a plants.py that fails or prints no PLANT, is BAD."""
+import argparse, os, re, subprocess, sys, time
+
+GRADES = ("CT0", "CT-T", "CT-P", "functional")
+KINDS = ("policy", "assumption")
+OSES = ("linux",)
+ID = re.compile(r"[A-Z][A-Z0-9-]*")
+
+
+def tsv(path, n):
+    rows = [l.split("\t") for l in open(path, encoding="utf-8").read().splitlines()]
+    if not rows or len(rows[0]) != n:
+        raise ValueError(f"{path}: header must have {n} columns")
+    for i, r in enumerate(rows[1:], 2):
+        if len(r) != n:
+            raise ValueError(f"{path}:{i}: {len(r)} columns, want {n}")
+    return rows[1:]
+
+
+def check(root, plants=True):
+    bad = []
+    t = os.path.join(root, "tools")
+    try:
+        reg = tsv(os.path.join(t, "constraints.tsv"), 7)
+        prof = tsv(os.path.join(t, "deploy-profiles.tsv"), 3)
+        prem = {r[0]: r[1] for r in tsv(os.path.join(t, "premises.tsv"), 7)}
+        locked = {l.split("\t")[1] for l in open(os.path.join(t, "lock.tsv"), encoding="utf-8").read().splitlines()[1:]
+                  if l.startswith("file\t")}
+    except (OSError, ValueError) as e:
+        return [f"registry unreadable: {e}"]
+    for f in ("tools/constraints.tsv", "tools/deploy-profiles.tsv", "tools/constraints/registry.py"):
+        if f not in locked:
+            bad.append(f"{f} is not lock-listed")
+    ids = [r[0] for r in reg]
+    for d in sorted({i for i in ids if ids.count(i) > 1}):
+        bad.append(f"{d}: duplicate id")
+    pairs = {(p, c) for p, c, _ in prof}
+    for p, c, _ in prof:
+        if c not in ids:
+            bad.append(f"deploy-profiles.tsv: profile {p} requires unknown constraint {c}")
+    checks = []
+    for cid, kind, generic, grades, inst, row, status in reg:
+        w = f"{cid}:"
+        if not ID.fullmatch(cid):
+            bad.append(f"{w} bad id")
+        if kind not in KINDS:
+            bad.append(f"{w} kind {kind!r} not in {KINDS}")
+        if not generic.strip() or generic == "-":
+            bad.append(f"{w} empty generic meaning")
+        gs = grades.split(",")
+        if not grades or any(g not in GRADES for g in gs):
+            bad.append(f"{w} grades {grades!r} not a comma list from {GRADES}")
+        if kind == "assumption":
+            if inst != "-":
+                bad.append(f"{w} an assumption has no host check (instances must be '-')")
+            if prem.get(row) != "model-premise":
+                bad.append(f"{w} an assumption must name its premises.tsv model-premise row (got {row!r})")
+        elif kind == "policy":
+            if inst == "-":
+                bad.append(f"{w} a policy needs at least one OS instance")
+            else:
+                for it in inst.split(","):
+                    m = re.fullmatch(r"([a-z0-9]+)=(tools/constraints/([A-Z][A-Z0-9-]*)/([a-z0-9]+)\.py)", it)
+                    if not m or m.group(1) != m.group(4) or m.group(3) != cid or m.group(1) not in OSES:
+                        bad.append(f"{w} bad instance {it!r} (want <os>=tools/constraints/{cid}/<os>.py, os in {OSES})")
+                        continue
+                    path = m.group(2)
+                    if not os.path.isfile(os.path.join(root, path)):
+                        bad.append(f"{w} check {path} missing")
+                    elif path not in locked:
+                        bad.append(f"{w} check {path} is not lock-listed")
+                    pl = os.path.join(os.path.dirname(path), "plants.py")
+                    if not os.path.isfile(os.path.join(root, pl)):
+                        bad.append(f"{w} {pl} missing")
+                    elif pl not in locked:
+                        bad.append(f"{w} {pl} is not lock-listed")
+                    else:
+                        checks.append((cid, pl))
+        if row != "-" and row not in prem:
+            bad.append(f"{w} row {row!r} is not a premises.tsv id")
+        if status == "library":
+            pass
+        elif status.startswith("required:"):
+            if (status[9:], cid) not in pairs:
+                bad.append(f"{w} status {status} but deploy-profiles.tsv has no ({status[9:]}, {cid}) row")
+        elif status.startswith("cited:"):
+            if status[6:] != row or row not in prem:
+                bad.append(f"{w} status {status} must name its row column, a premises.tsv id")
+        else:
+            bad.append(f"{w} status {status!r} not library | required:<profile> | cited:<row>")
+        for p, c in pairs:
+            if c == cid and not (status == f"required:{p}" or status.startswith("cited:")):
+                bad.append(f"{w} deploy-profiles.tsv profile {p} requires it, but its status is {status}")
+    if plants:
+        for cid, pl in checks:
+            t0 = time.time()
+            try:
+                r = subprocess.run([sys.executable, "-I", os.path.join(root, pl)], capture_output=True, text=True,
+                                   timeout=120, cwd=root)
+            except subprocess.TimeoutExpired:
+                bad.append(f"{cid}: {pl} timed out (120 s)")
+                continue
+            got = [l.split() for l in r.stdout.splitlines() if l.startswith("PLANT ")]
+            if r.returncode != 0 or not got:
+                bad.append(f"{cid}: {pl} rc {r.returncode}, {len(got)} plants: {(r.stdout + r.stderr)[-300:]}")
+            for g in got:
+                # PLANT <name> <expected> <rc> VERDICT <v>
+                if len(g) < 6 or g[2] != g[5] or (g[3] == "0") != (g[5] == "PASS"):
+                    bad.append(f"{cid}: plant {' '.join(g[1:])} does not meet its expectation")
+            print(f"INFO {cid}: {len(got)} plants, {time.time() - t0:.2f} s")
+    return bad
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default=".")
+    ap.add_argument("--no-plants", action="store_true")
+    a = ap.parse_args()
+    t0 = time.time()
+    bad = check(a.root, not a.no_plants)
+    for b in bad:
+        print("BAD " + b)
+    print(f"C-constraint: {'BAD' if bad else 'OK'} {time.time() - t0:.4f} s")
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()
