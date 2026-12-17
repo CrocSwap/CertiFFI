@@ -27,7 +27,8 @@ for v, s, n in fns:
     for i, w in enumerate(ws):
         at = v + 4 * i
         if w & 0xFFE0001F == 0xD4000001: svc.append((n, hex(at)))
-        if w & 0xFFFFFC1F in (0xD63F0000, 0xD61F0000): ind.append((n, hex(at), "blr" if w & 0x200000 else "br"))
+        if w & 0xFFFFFC1F in (0xD63F0000, 0xD61F0000):
+            ind.append((n, hex(at), "blr" if w & 0x200000 else "br"))
         if w >> 26 in (0b100101, 0b000101):
             imm = w & 0x3ffffff; t = at + 4 * (imm - 0x4000000 if imm & 0x2000000 else imm)
             if not inm(t): out[(byaddr.get(t, hex(t)), "bl" if w >> 31 else "b")] += 1
@@ -36,7 +37,8 @@ for v, s, n in fns:
             imm = (w >> 5) & 0x7FFFF; t = at + 4 * (imm - 0x80000 if imm & 0x40000 else imm)
         elif w & 0x7E000000 == 0x36000000:  # tbz/tbnz
             imm = (w >> 5) & 0x3FFF; t = at + 4 * (imm - 0x4000 if imm & 0x2000 else imm)
-        if t is not None and not (v <= t < v + s): cond_out.append((n, hex(at), byaddr.get(t, hex(t)), inm(t)))
+        if t is not None and not (v <= t < v + s):
+            cond_out.append((n, hex(at), byaddr.get(t, hex(t)), inm(t)))
 print("svc", svc); print("indirect", len(ind), ind[:20])
 print("cond branches leaving their fn", len(cond_out), cond_out[:10])
 print("outbound direct targets:")
@@ -44,12 +46,14 @@ for k, c in sorted(out.items()): print("  ", k, c)
 print("BLR/BR by function:")
 for k, c in sorted(collections.Counter((n, kind) for n, _, kind in ind).items()): print("  ", k, c)
 # transitive static closure from the helper set (direct BL/B only), stop at BLR (report)
-helpers = sorted({k[0] for k in out} - {"v2_pool_mmap", "v2_pool_munmap", "v2_pool_mprotect", "v2_pool_madvise"})
+POOL = {"v2_pool_mmap", "v2_pool_munmap", "v2_pool_mprotect", "v2_pool_madvise"}
+helpers = sorted({k[0] for k in out}.difference(POOL))
 fsz = {}
 for n, xs in img.syms.items():
     for x in xs:
         if x[2] == 2 and x[1]: fsz.setdefault(x[0], (n, x[1]))
-BAD = {"__mmap", "mmap", "__munmap", "munmap", "__mprotect", "mprotect", "__madvise", "madvise", "mremap", "__mremap", "__mmap64"}
+BAD = {"__mmap", "mmap", "__munmap", "munmap", "__mprotect", "mprotect", "__madvise", "madvise",
+       "mremap", "__mremap", "__mmap64"}
 def callees(a):
     n, s = fsz[a]; ws = struct.unpack(f"<{s // 4}I", img.read(a, s)); r = set(); sv = 0; bl = 0
     for i, w in enumerate(ws):
