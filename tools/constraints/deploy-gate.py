@@ -6,14 +6,20 @@ record. Enforcing (D527): the launch wrapper (launch.sh) does not exec the deplo
 PASS, and the run record's verdict is the 'exit' verdict.
 usage: python3 -I deploy-gate.py --profile P --phase pre|exit --record DIR [--root /] [--os linux]
   pre:  run each required check with --phase pre --state DIR/<id>.state; snapshot the metadata (mode,
-        uid, gid, POSIX ACL, mtime, ctime) of every node a check names; write DIR/pre.json.
-        VERDICT PASS only if every check passed.
+        uid, gid, POSIX ACL, mtime, ctime) of every node the check declares on a 'NODE <path>' line (and
+        only those); a policy check that declares no node FAILs (reviewer-2 MED-1: an empty snapshot
+        would watch nothing); write DIR/pre.json and DIR/pre.verdict. VERDICT PASS only if every check passed.
   exit: (needs DIR/pre.json) the same checks with --phase exit; a node whose metadata changed during the
         run FAILs it (reviewer-2 MED-3: a chmod or ACL change mid-run is not invisible); a check verdict
         INVALID makes the run INVALID; write DIR/exit.json and DIR/verdict (PASS|FAIL|INVALID).
 An assumption in a profile is listed (ASSUMED), not checked. Unknown profile, a policy without an
 instance for --os, a missing pre record, or any error: VERDICT FAIL. rc 0 iff VERDICT PASS.
-Residual: a kernel that re-instantiates a procfs/sysfs inode may move its ctime: a false FAIL (safe side)."""
+Residuals, both directions (reviewer-2 MED-1, LOW-2): (1) a kernel that re-instantiates a procfs/sysfs
+inode may move its ctime: a false FAIL (safe side); (2) procfs/sysfs need NOT move ctime or mtime on a
+VALUE write (a sysctl write, a cpufreq store): the snapshot catches chmod/chown/ACL changes and removal,
+while value changes are caught only by each check's exit-phase re-read, so a value toggled and restored
+between pre and exit is NOT detected. The honest mid-run guard for sysctls is the exit re-read plus this
+stated limit."""
 import argparse, json, os, re, subprocess, sys, time
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -70,10 +76,11 @@ def main():
         v = ([l.split()[1] for l in lines if l.startswith("VERDICT ")] or ["FAIL"])[-1]
         if r.returncode != 0 and v == "PASS":
             v = "FAIL"
-        nodes = sorted({t for l in lines for t in l.split() if t.startswith("/") and
-                        os.path.exists(os.path.join(root, t.lstrip("/")))})
-        snap = {n: meta(os.path.join(root, n.lstrip("/"))) for n in nodes}
+        nodes = sorted({l[5:].strip() for l in lines if l.startswith("NODE /")})
+        snap = {n: meta(os.path.join(root, n.lstrip("/"))) for n in nodes if os.path.exists(os.path.join(root, n.lstrip("/")))}
         moved = []
+        if not nodes:
+            moved.append("the check declares no NODE: nothing would be watched (reviewer-2 MED-1)")
         if pre is not None:
             before = pre["checks"].get(cid)
             if before is None:
@@ -98,6 +105,8 @@ def main():
         verdict = "FAIL"
     rec["verdict"] = verdict
     json.dump(rec, open(os.path.join(a.record, f"{a.phase}.json"), "w"), indent=1)
+    if a.phase == "pre":
+        open(os.path.join(a.record, "pre.verdict"), "w").write(verdict + "\n")
     if a.phase == "exit":
         open(os.path.join(a.record, "verdict"), "w").write(verdict + "\n")
     print(f"VERDICT {verdict}")

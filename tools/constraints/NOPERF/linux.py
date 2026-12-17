@@ -9,12 +9,22 @@ usage: python3 -I linux.py [--root /] --phase pre --state FILE      (writes the 
        python3 -I linux.py [--root /] --phase exit --state FILE     (compares with it)
 'VERDICT PASS' (rc 0) or 'VERDICT FAIL' (rc 1); a missing control or any error fails closed, except
 that an unloaded arm_spe_pmu module (no SPE driver: no SPE session possible) passes the SPE items."""
-import argparse, json, os, sys
+import argparse, json, os, re, sys
+
+
+def pre_517(root):
+    """True iff <root>/proc/sys/kernel/osrelease names a kernel before 5.17 (no arm64 perf_user_access)."""
+    try:
+        m = re.match(r"(\d+)\.(\d+)", open(os.path.join(root, "proc/sys/kernel/osrelease")).read())
+        return bool(m) and (int(m[1]), int(m[2])) < (5, 17)
+    except OSError:
+        return False
 
 
 def spe_irqs(root):
     """Sum of the per-CPU columns of the arm_spe_pmu line(s): only the first <ncpu> fields after the
     colon (the header names the CPU columns); the controller, hwirq number and name are not counts."""
+    print("NODE /proc/interrupts")
     lines = open(os.path.join(root, "proc/interrupts")).read().splitlines()
     ncpu = len(lines[0].split())
     tot, n = 0, 0
@@ -39,15 +49,22 @@ def main():
         fail |= not ok
         print(f"{'PASS' if ok else 'FAIL'} {what}")
 
-    par = int(open(os.path.join(root, "proc/sys/kernel/perf_event_paranoid")).read().split()[0])
+    def node(rel):
+        print(f"NODE /{rel}")
+        return os.path.join(root, rel)
+
+    par = int(open(node("proc/sys/kernel/perf_event_paranoid")).read().split()[0])
     cond(par >= 2, f"perf_event_paranoid = {par} (need >= 2)")
     pua = os.path.join(root, "proc/sys/kernel/perf_user_access")
     if os.path.exists(pua):
-        v = open(pua).read().strip()
+        v = open(node("proc/sys/kernel/perf_user_access")).read().strip()
         cond(v == "0", f"perf_user_access = {v} (need 0)")
+    else:  # reviewer-2 LOW-1: fail closed, except the named exception PRE-5.17
+        cond(pre_517(root), "perf_user_access knob absent: allowed only on a kernel before 5.17 (named exception "
+             "PRE-5.17: arm64 EL0 PMU access did not exist), else fail closed")
     mod = os.path.join(root, "sys/module/arm_spe_pmu")
     if os.path.isdir(mod):
-        rc = open(os.path.join(mod, "refcnt")).read().strip()
+        rc = open(node("sys/module/arm_spe_pmu/refcnt")).read().strip()
         cond(rc == "0", f"arm_spe_pmu refcnt = {rc} (need 0: no live SPE event)")
         irq = spe_irqs(root)
         cond(irq is not None, f"arm_spe_pmu IRQ line in /proc/interrupts: {irq if irq is not None else 'missing'}")

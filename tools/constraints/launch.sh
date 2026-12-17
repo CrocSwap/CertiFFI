@@ -9,7 +9,7 @@ set -u
 P=$1; R=$2; shift 3
 G="$(dirname "$0")/deploy-gate.py"
 python3 -I "$G" --profile "$P" --phase pre --record "$R" || { echo "deploy gate: pre FAIL, launch refused (record $R)" >&2; exit 3; }
-"$@"; rc=$?
+RTA_GATE_RECORD="$R" "$@"; rc=$?   # the command sees the record (rc-run.sh: run under the gate exactly once)
 python3 -I "$G" --profile "$P" --phase exit --record "$R"
 v=$(cat "$R/verdict" 2>/dev/null || echo FAIL)
 case "$v" in PASS) exit $rc ;; INVALID) exit 5 ;; *) exit 4 ;; esac

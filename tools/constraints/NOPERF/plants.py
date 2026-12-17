@@ -8,6 +8,7 @@ import os, shutil, subprocess, sys, tempfile
 CHECK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "linux.py")
 IRQ = " 255:" + "          0" * 4 + "  GICv3  21 Level     arm_spe_pmu\n"
 BASE = {"proc/sys/kernel/perf_event_paranoid": "4\n", "proc/sys/kernel/perf_user_access": "0\n",
+        "proc/sys/kernel/osrelease": "7.0.0-1019-nvidia\n",
         "sys/module/arm_spe_pmu/refcnt": "0\n",
         "proc/interrupts": "           CPU0       CPU1       CPU2       CPU3\n" + IRQ}
 
@@ -51,3 +52,6 @@ plant("spe-irq-during-run", "FAIL", during={"proc/interrupts": BASE["proc/interr
 plant("hwirq-number-is-not-a-count", "PASS", during={"proc/interrupts": BASE["proc/interrupts"].replace("GICv3  21", "GICv3  22")})
 plant("spe-irq-line-missing", "FAIL", pre={"proc/interrupts": "           CPU0\n"}, pre_only=True)
 plant("paranoid-missing", "FAIL", drop=("proc/sys/kernel/perf_event_paranoid",), pre_only=True)
+plant("user-access-knob-absent-fails-closed", "FAIL", drop=("proc/sys/kernel/perf_user_access",), pre_only=True)
+plant("user-access-knob-absent-pre-5.17", "PASS", drop=("proc/sys/kernel/perf_user_access",),
+      pre={"proc/sys/kernel/osrelease": "5.15.0-91-generic\n"})

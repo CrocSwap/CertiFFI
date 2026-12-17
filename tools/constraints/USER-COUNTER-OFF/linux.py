@@ -15,7 +15,7 @@ what makes it hold for every task (a task's PMUSERENR is set only through perf u
 usage: python3 -I linux.py [--root /] [--cpus SET] [--phase pre|exit] [--state F]
        [--probe-override JSON]  (plants only, refused for --root /: {cpu: {probe: exit code}})
 'VERDICT PASS' (rc 0) or 'VERDICT FAIL' (rc 1); errors fail closed."""
-import argparse, ctypes, json, mmap, os, struct, sys
+import argparse, ctypes, json, mmap, os, re, struct, sys
 
 RET = 0xD65F03C0
 CONTROL = ("cntvct_el0", 0xD53BE040)
@@ -46,6 +46,15 @@ def run_word(word, cpu):
     return os.waitstatus_to_exitcode(st)
 
 
+def pre_517(root):
+    """True iff <root>/proc/sys/kernel/osrelease names a kernel before 5.17 (no arm64 perf_user_access)."""
+    try:
+        m = re.match(r"(\d+)\.(\d+)", open(os.path.join(root, "proc/sys/kernel/osrelease")).read())
+        return bool(m) and (int(m[1]), int(m[2])) < (5, 17)
+    except OSError:
+        return False
+
+
 def cpuset(spec):
     out = set()
     for part in spec.strip().split(","):
@@ -72,10 +81,14 @@ def main():
 
     pua = os.path.join(root, "proc/sys/kernel/perf_user_access")
     if os.path.exists(pua):
+        print("NODE /proc/sys/kernel/perf_user_access")
         v = open(pua).read().strip()
         cond(v == "0", f"/proc/sys/kernel/perf_user_access = {v} (need 0)")
-    else:
-        print("ABSENT /proc/sys/kernel/perf_user_access (no perf user-access support: the probe decides)")
+    else:  # reviewer-2 LOW-1: fail closed, except the named exception PRE-5.17
+        cond(pre_517(root), "perf_user_access knob absent: allowed only on a kernel before 5.17 (named exception "
+             "PRE-5.17), else fail closed")
+    if not a.cpus:
+        print("NODE /sys/devices/system/cpu/online")
     cpus = cpuset(a.cpus) if a.cpus else cpuset(open(os.path.join(root, "sys/devices/system/cpu/online")).read())
     override = None
     if a.probe_override:

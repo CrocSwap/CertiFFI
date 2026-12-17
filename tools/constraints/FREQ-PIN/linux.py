@@ -24,7 +24,11 @@ def cpus(spec):
     return out
 
 
+ROOT = "/"
+
+
 def rd(p):
+    print(f"NODE /{os.path.relpath(p, ROOT)}")
     return open(p).read().strip()
 
 
@@ -35,7 +39,8 @@ def main():
     ap.add_argument("--phase", choices=("pre", "exit"), default="pre")
     ap.add_argument("--state", help="deploy-gate interface; unused (exit re-reads the controls)")
     a = ap.parse_args()
-    root = os.path.abspath(a.root)
+    global ROOT
+    root = ROOT = os.path.abspath(a.root)
     base = os.path.join(root, CPU)
     fail, invalid, seen = False, False, set()
 

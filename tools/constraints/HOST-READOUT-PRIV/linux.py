@@ -49,6 +49,7 @@ def main():
 
     def node(cls, p, why_ok="trusted only"):
         nonlocal fail
+        print(f"NODE /{os.path.relpath(p, root)}")
         r = readpriv.exposed(p, T, groups)
         fail |= r is not None
         print(f"{'FAIL' if r else 'PASS'} {cls} /{os.path.relpath(p, root)} {r or why_ok}")

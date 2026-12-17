@@ -9,11 +9,17 @@ WANT=07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf
 RC=/home/doug/fleet/rw/rta-trustv/root-check.py
 OUT=/home/doug/fleet/rw/rta-trustv/root-check-$(date -u +%Y%m%dT%H%M%SZ).txt
 [ "$(sha256sum "$SIGNER" | cut -d" " -f1)" = "$WANT" ] || { echo "signer sha mismatch"; exit 1; }
-# deploy gate (Doug D2300/D2306/D2307): every constraint profile v1-signer requires, before the launch; no launch
-# unless PASS. The exit phase runs after the signer exits; the run record is $REC (verdict in $REC/verdict).
-GATE="$(cd "$(dirname "$0")/../../constraints" && pwd)/deploy-gate.py"
-REC=/home/doug/fleet/rw/rta-trustv/deploy-gate-v1-signer-$(date -u +%Y%m%dT%H%M%SZ)
-python3 -I "$GATE" --profile v1-signer --phase pre --record "$REC" || { echo "deploy gate: pre FAIL, launch refused ($REC)"; exit 3; }
+# deploy gate (Doug D2300/D2306/D2307; reviewer-2 MED-2): this whole procedure runs under launch.sh, which runs
+# the gate's pre phase (no launch unless PASS: exit 3), then this script, then the exit phase, and exits 4
+# (FAIL) or 5 (INVALID) unless the run record is PASS. The record is $GATE_REC (verdict in $GATE_REC/verdict).
+GATE_LAUNCH="$(cd "$(dirname "$0")/../../constraints" && pwd)/launch.sh"
+GATE_PROFILE=v1-signer
+GATE_REC=/home/doug/fleet/rw/rta-trustv/deploy-gate-v1-signer-$(date -u +%Y%m%dT%H%M%SZ)
+# BEGIN deploy-gate (deploy-gate-plants.py runs this stanza as written)
+if ! grep -qx PASS "${RTA_GATE_RECORD:-/nonexistent}/pre.verdict" 2>/dev/null; then
+  exec sh "$GATE_LAUNCH" "$GATE_PROFILE" "$GATE_REC" -- bash "$0" "$@"
+fi
+# END deploy-gate
 D=$(mktemp -d /tmp/rta-rc.XXXXXX); mkfifo "$D/p"
 exec 7<>"$D/p"                                   # holds both ends of the pipe open in this shell only
 python3 -I -c 'import os,fcntl; fcntl.fcntl(7,fcntl.F_SETFL,os.O_NONBLOCK)
@@ -40,5 +46,4 @@ for _ in range(200):
     except BlockingIOError: time.sleep(0.01)
 print("drained", len(got), "bytes; signer output (last 64 bytes):", got[-64:].hex())'
 wait $PID; echo "signer exit status $?"
-python3 -I "$GATE" --profile v1-signer --phase exit --record "$REC"; echo "deploy gate: run record $(cat "$REC/verdict" 2>/dev/null || echo FAIL) ($REC)"
 exec 7>&-; rm -rf "$D"
