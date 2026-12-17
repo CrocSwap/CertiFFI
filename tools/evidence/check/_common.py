@@ -180,8 +180,9 @@ def pool_only(lines, pool_size):
     hook. lines = objdump -d of the image. Seeds: functions named with 'mi_' or 'unix_mmap'. Closure: every
     function reachable from a seed by a direct bl, b or b.cond to another function, not entering POOL_STOPS.
     Problems: any svc in a seed (mimalloc has none); in ANY function of the closure: a direct call or tail call to mmap/__mmap/__mmap64/mremap/__mremap/
-    brk/__brk/sbrk/__sbrk; a svc whose number (svc_numbers) is unresolved or is mmap (222), mremap (216) or brk
-    (214); a call to syscall() whose number (w0) is unresolved or forbidden: w0 is known only after
+    brk/__brk/sbrk/__sbrk/mprotect/__mprotect/pkey_mprotect (so no closure function can make the read-only stop's
+    mapping writable); a svc whose number (svc_numbers) is unresolved or is mmap (222), mremap (216), brk (214),
+    mprotect (226) or pkey_mprotect (288); a call to syscall() whose number (w0) is unresolved or forbidden: w0 is known only after
     `mov w0|x0, #imm`, reset by any other write of x0/w0 (the second register of a load pair included), any call
     (bl, blr) and every branch target, and nothing resolves in a function with a `br`. And: v2_pool_mmap missing,
     with a svc, an indirect branch or a callee other than __errno_location, or without pool_size as an immediate;
@@ -231,11 +232,13 @@ def pool_only(lines, pool_size):
                 if v != 1: bad.append("read-only stop %s: mmap at %x with prot %s, not PROT_READ" % (s, a, v))
             if any(op in ("svc", "blr") for _, op, _ in funcs.get(s, [])) or any(op in ("bl", "b") and callee(x) in ("mremap", "__mremap", "mprotect", "__mprotect") for _, op, x in funcs.get(s, [])):
                 bad.append("read-only stop %s has a svc, an indirect call, or an mremap/mprotect call" % s)
-    BADC = {"mmap", "__mmap", "__mmap64", "mremap", "__mremap", "brk", "__brk", "sbrk", "__sbrk"}
+    BADC = {"mmap", "__mmap", "__mmap64", "mremap", "__mremap", "brk", "__brk", "sbrk", "__sbrk",
+            "mprotect", "__mprotect", "pkey_mprotect"}   # mprotect: reviewer-2 LOW-1 on 882ba16f (read-only stop)
+    BADN = (222, 216, 214, 226, 288)                         # mmap, mremap, brk, mprotect, pkey_mprotect
     for f, a, n in svc_numbers(lines):
         if f in M: bad.append("svc in mimalloc function %s at %x" % (f, a)); continue
         if f in C:
-            if n is None or n in (222, 216, 214): bad.append("svc in %s at %x: number %s" % (f, a, n))
+            if n is None or n in BADN: bad.append("svc in %s at %x: number %s" % (f, a, n))
             else: nums.append(n)
     for f in sorted(C):
         ins = funcs[f]
@@ -250,7 +253,7 @@ def pool_only(lines, pool_size):
             ops = [o.strip() for o in x.split(",")] if x else []
             if op == "bl":
                 if callee(x) == "syscall":
-                    if v is None or v in (222, 216, 214): bad.append("syscall() in %s at %x: number %s" % (f, a, v))
+                    if v is None or v in BADN: bad.append("syscall() in %s at %x: number %s" % (f, a, v))
                     else: nums.append(v)
                 v = None; continue
             if op == "blr": v = None; continue
