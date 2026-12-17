@@ -470,4 +470,10 @@ theorem cardEntry_nonvacuous_noChip :
   ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, LtbSealWitness.el, cardEntryU_stS, cardEntryS_stS,
     residentX_stS⟩
 
+/-- `CardEntryS.feat` at the W11 base state (burn-3 pre-review D, item 2): FEAT_DIT and FEAT_SSBS
+are implemented in W11's chip configuration, which every card witness state inherits. -/
+theorem feat_W11 : featureAt IsaWitness.Release.L6.L3A.W11.st.regs .FEAT_DIT = true ∧
+    featureAt IsaWitness.Release.L6.L3A.W11.st.regs .FEAT_SSBS = true :=
+  ⟨by decide +kernel, by decide +kernel⟩
+
 end CertiFFI.Generic.Card.LessThanBit
