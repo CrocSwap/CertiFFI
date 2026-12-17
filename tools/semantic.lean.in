@@ -414,27 +414,106 @@ def phasecWitnessTarget (env : Environment) (ci : ConstantInfo) (status : String
   | _ => none
 
 /-- Doug D2171: a 64-bit structural hash of a closed expression: constants by name and universe levels,
-literals by value, binders by type, body and binder info (binder names and metadata do not count). -/
-partial def phasecHash64 : Expr → UInt64
-  | .bvar i => mixHash 11 (hash i)
-  | .sort u => mixHash 13 (hash u)
-  | .const n us => mixHash 17 (mixHash (hash n) (hash us))
-  | .app f a => mixHash 19 (mixHash (phasecHash64 f) (phasecHash64 a))
-  | .lam _ t b bi => mixHash 23 (mixHash (hash bi) (mixHash (phasecHash64 t) (phasecHash64 b)))
-  | .forallE _ t b bi => mixHash 29 (mixHash (hash bi) (mixHash (phasecHash64 t) (phasecHash64 b)))
-  | .letE _ t v b _ => mixHash 31 (mixHash (phasecHash64 t) (mixHash (phasecHash64 v) (phasecHash64 b)))
-  | .lit (.natVal n) => mixHash 37 (hash n)
-  | .lit (.strVal s) => mixHash 41 (hash s)
-  | .mdata _ e => phasecHash64 e
-  | .proj n i e => mixHash 43 (mixHash (hash n) (mixHash (hash i) (phasecHash64 e)))
-  | .fvar i => mixHash 47 (hash i.name)
-  | .mvar i => mixHash 53 (hash i.name)
+literals by value, binders by type, body and binder info (binder names and metadata do not count).
+Natural-number literals fold every 64-bit limb (burn-5 H1: `n` and `n + 2^64` differ). Memoized on
+`Expr.equal` (binder info counts), so shared subterms are hashed once. -/
+partial def phasecNatHash (n : Nat) (acc : UInt64) : UInt64 :=
+  let acc := mixHash acc (UInt64.ofNat (n % 2 ^ 64))
+  if n < 2 ^ 64 then acc else phasecNatHash (n >>> 64) acc
 
-/-- Doug D2171: the content hash of each clause `ids` names (16 hex digits of `phasecHash64` of
-`∀ claim binders, own`, mvars instantiated), in `ids` order; an id that is not a clause of the claim
-is absent (C-claim reports it as stale). -/
-def phasecClauseHashes (target : Expr) (ids : List String) : MetaM (Array (String × String)) :=
+structure PhasecHKey where
+  e : Expr
+
+instance : BEq PhasecHKey := ⟨fun a b => a.e.equal b.e⟩
+instance : Hashable PhasecHKey := ⟨fun a => hash a.e⟩
+
+partial def phasecHash64M (e : Expr) : StateM (Std.HashMap PhasecHKey UInt64) UInt64 := do
+  -- memo only subterms of depth >= 8: below that a subterm is hashed directly (sharing there costs at
+  -- most a constant factor), so the map stays small on large data definitions (D2171 cost)
+  let memo := e.approxDepth ≥ 8
+  if memo then
+    if let some h := (← get)[PhasecHKey.mk e]? then return h
+  let h ← match e with
+    | .bvar i => pure (mixHash 11 (hash i))
+    | .sort u => pure (mixHash 13 (hash u))
+    | .const n us => pure (mixHash 17 (mixHash (hash n) (hash us)))
+    | .app f a => return mixHash 19 (mixHash (← phasecHash64M f) (← phasecHash64M a))
+    | .lam _ t b bi => return mixHash 23 (mixHash (hash bi) (mixHash (← phasecHash64M t) (← phasecHash64M b)))
+    | .forallE _ t b bi => return mixHash 29 (mixHash (hash bi) (mixHash (← phasecHash64M t) (← phasecHash64M b)))
+    | .letE _ t v b _ => return mixHash 31 (mixHash (← phasecHash64M t) (mixHash (← phasecHash64M v) (← phasecHash64M b)))
+    | .lit (.natVal n) => pure (mixHash 37 (phasecNatHash n 7))
+    | .lit (.strVal s) => pure (mixHash 41 (hash s))
+    | .mdata _ e => phasecHash64M e
+    | .proj n i e => return mixHash 43 (mixHash (hash n) (mixHash (hash i) (← phasecHash64M e)))
+    | .fvar i => pure (mixHash 47 (hash i.name))
+    | .mvar i => pure (mixHash 53 (hash i.name))
+  if memo then modify (·.insert (PhasecHKey.mk e) h)
+  return h
+
+def phasecHash64 (e : Expr) : UInt64 := (phasecHash64M e).run' {}
+
+/-- burn-5 M2: the hash of every CertiFFI-local constant `e` reaches, transitively, through types and
+definition bodies (a theorem by its type only; an inductive with its constructors), folded in name
+order. A constant of a package (IsaWitness, OSWitness, ...) or of the toolchain stops the walk: those
+are pinned by the package store hash (repin) and the toolchain. So a ruling covers the meaning of
+every local definition its clause mentions, unfolded or not. A reached constant hashes by its printed
+type and value (`Expr.dbgToString`, then the 64-bit string hash). -/
+def phasecReachHashM (deps : PhasecDeps) (env : Environment) (e : Expr) :
+    StateM (Std.HashMap PhasecHKey UInt64) UInt64 := do
+  let isLocal (n : Name) : Bool := match env.getModuleIdxFor? n with
+    | some i => (env.header.moduleNames[i.toNat]?.getD .anonymous).getRoot == `CertiFFI
+    | none => true
+  let mut seen : NameHashSet := {}
+  let mut todo : Array Name := e.getUsedConstants.filter isLocal
+  let mut found : Array Name := #[]
+  while h : todo.size > 0 do
+    let n := todo[todo.size - 1]
+    todo := todo.pop
+    if seen.contains n then continue
+    seen := seen.insert n
+    let some ci := env.find? n | continue
+    found := found.push n
+    let mut cs := deps.tyOf ci
+    match ci with
+    | .defnInfo _ | .opaqueInfo _ => cs := cs ++ deps.valOf ci
+    | .inductInfo d => cs := cs ++ d.ctors.toArray
+    | .ctorInfo d => cs := cs.push d.induct
+    | _ => pure ()
+    for c in cs do
+      if isLocal c && !seen.contains c then todo := todo.push c
+  let mut acc : UInt64 := 59
+  for n in found.qsort Name.lt do
+    let some ci := env.find? n | continue
+    -- the printed form (compiled; full literals; binder names count, so a renamed bound variable in
+    -- a reached definition re-issues the ruling: conservative): the interpreted structural hash costs
+    -- ~8 µs a node, and a reached image definition has hundreds of thousands (D2171 cost)
+    let tv : UInt64 := hash ci.type.dbgToString
+    let vv : UInt64 := match ci with
+      | .defnInfo d => hash d.value.dbgToString
+      | .opaqueInfo d => hash d.value.dbgToString
+      | _ => 0
+    acc := mixHash acc (mixHash (hash n) (mixHash tv vv))
+  return acc
+
+/-- Doug D2171: the content hash of each clause `ids` names, in `ids` order: 16 hex digits of the
+structural hash of `∀ claim binders, own` (mvars instantiated) mixed with the hash of every
+CertiFFI-local constant the claim statement reaches (burn-5 M2, `phasecReachHashM`; the whole
+statement's reach, a superset of the clause's, computed once per claim). An id that is not a clause of
+the claim is absent (the witness check reports it BAD, burn-5 M1).
+Scope (burn-5 N1-N4, q3Aux):
+* `own` is closed over ALL claim binders (every hypothesis), so a change to any hypothesis changes
+  every ruled clause's hash: each ruling is re-issued. Conservative by design.
+* A change to a conjunct sibling of a ruled clause does not change its hash (Doug: by design).
+* A toolchain bump may change how names and strings hash: every hash then fails closed and the
+  rulings are re-issued with the printed hashes.
+* 64-bit, not cryptographic: a crafted collision is feasible with effort. That is acceptable for a
+  non-adversarial fleet, where the hash detects drift, not attacks.
+* Auxiliary declarations (`match_n`, `proof_n`) hash by name, so a change that renumbers them
+  changes the hash (a false FAIL: re-issue). -/
+def phasecClauseHashes (deps : PhasecDeps) (target : Expr) (ids : List String) :
+    MetaM (Array (String × String)) :=
   forallTelescope target fun xs concl => do
+    let env ← getEnv
     let opq ← IO.mkRef #[]
     let mut cls : Array PhasecClause := #[]
     for h in xs do
@@ -444,14 +523,21 @@ def phasecClauseHashes (target : Expr) (ids : List String) : MetaM (Array (Strin
     let hex (n : Nat) : String :=
       let d := String.mk (Nat.toDigits 16 n)
       String.mk (List.replicate (16 - d.length) '0') ++ d
-    let mut out : Array (String × String) := #[]
+    let mut es : Array (String × Expr) := #[]
     for i in ids do
       if let some c := cls.find? (·.id == i) then
-        let e ← instantiateMVars (← mkForallFVars xs c.own)
-        out := out.push (i, hex (phasecHash64 e).toNat)
-    return out
+        es := es.push (i, ← instantiateMVars (← mkForallFVars xs c.own))
+    -- one memo for all the claim's ruled clauses (they share the claim binders and most of the reach)
+    -- the reach of the whole claim statement, once: a superset of each clause's (`own` is closed over
+    -- every claim binder already, N1)
+    let go : StateM (Std.HashMap PhasecHKey UInt64) (Array (String × String)) := do
+      let rh ← phasecReachHashM deps env target
+      es.mapM fun (ie : String × Expr) => do
+        return (ie.1, hex (mixHash (← phasecHash64M ie.2) rh).toNat)
+    let hs := go.run' {}
+    return hs
 
-@[command_elab phasecWitness] def phasecWitnessElab : CommandElab := fun stx => liftTermElabM do
+def phasecWitnessRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := liftTermElabM do
   let env ← getEnv
   let t := stx[1].getId
   let w := stx[2].getId
@@ -490,14 +576,17 @@ def phasecClauseHashes (target : Expr) (ids : List String) : MetaM (Array (Strin
   -- Doug D2171: a ruling covers the clause content it was given for; a changed clause needs a new ruling
   let hs : Option (Array (String × String)) ← withCurrHeartbeats <| withTheReader Core.Context
       (fun ctx => { ctx with maxHeartbeats := 50000 * 1000 }) <|
-    tryCatchRuntimeEx (phasecClauseHashes target (ruledHash.map (·.1)) >>= pure ∘ some) (fun _ => pure none)
+    tryCatchRuntimeEx (phasecClauseHashes deps target (ruledHash.map (·.1)) >>= pure ∘ some) (fun _ => pure none)
   match hs with
   | none => logInfo m!"{tag}: witness {w}: hashing the ruled clauses ran out of its heartbeat budget"
   | some hs =>
     for (i, h) in ruledHash do
-      if let some (_, a) := hs.find? (·.1 == i) then
+      match hs.find? (·.1 == i) with
+      | some (_, a) =>
         unless a == h do
           logInfo m!"{tag}: ruled id {i}: clause hash {a}, the ruling is for {h} (Doug D2171: the clause changed since the ruling; re-issue it with the new hash)"
+      | none =>
+        logInfo m!"{tag}: ruled id {i} is not a clause of the claim (burn-5 M1: re-issue the ruling for the clause's current id and hash)"
   logInfo m!"SEM C-claim BAD INFO {t}: witness {w}: {ids.size} guarded clauses exercised; unexercised: {exempt} (with descendants: {dropped.toList}); by ruling: {(ruled.filter (exempt.contains ·.1)).map fun (i, r) => s!"{i} ({r})"}; vacuous at claim level (D2157): {(vac.filter (·.2.1 != "")).toList.map fun (i, l, _) => s!"{i} ({l})"}; not walked (∨/↔, C1 constraint, def not unfolded, depth; nothing below): {opq.toList}"
   let r : Option Bool ← withCurrHeartbeats <| withTheReader Core.Context
       (fun ctx => { ctx with maxHeartbeats := 50000 * 1000 }) <|
@@ -532,6 +621,8 @@ def phasecClauseHashes (target : Expr) (ids : List String) : MetaM (Array (Strin
       unless [``propext, ``Classical.choice, ``Quot.sound].contains a do
         logInfo m!"{tag}: claim-level vacuity lemma {l} uses axiom {a}"
   logInfo done
+
+@[command_elab phasecWitness] def phasecWitnessElab : CommandElab := phasecWitnessRun {}
 
 /-- Every `(fvar, index)` such that the fvar is argument `index` of an application of v1Deploy. -/
 partial def phasecV1Args (e : Expr) : Array (FVarId × Nat) :=
@@ -1187,7 +1278,7 @@ syntax (name := phasecAll) "#phasec_all" (ppLine command)* ppLine "#phasec_all_e
       else if c.getKind == ``phasecOpen then phasecOpenRun deps c
       else if c.getKind == ``phasecCard then phasecCardRun deps c
       else if c.getKind == ``phasecNoCite then phasecNoCiteRun deps c
-      else if c.getKind == ``phasecWitness then phasecWitnessElab c
+      else if c.getKind == ``phasecWitness then phasecWitnessRun deps c
       else if c.getKind == ``phasecClaimCover then phasecClaimCoverElab c
       else if c.getKind == ``phasecPremProved then phasecPremProvedElab c
       else throwErrorAt c "#phasec_all: not a phasec check"

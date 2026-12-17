@@ -563,22 +563,22 @@ WITNESS_EXEMPT_GUARDS = ("CertiFFI.Generic.Card.LessThanBit.InWindow",)
 WITNESS_EXEMPT_IDS = {   # Doug D2106 + D2157: the two A2 witnesses only; remove the entries when B lands
     "CertiFFI.Programs.Signer.Runtime.card_v1C'_signer": (
         ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '4febee257d897fc4'),
+         'the executed witness (B / contract GB10 witness) lands', '70420094e6e1c2e9'),
         ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '8676f79eeda3be41'),
+         'the executed witness (B / contract GB10 witness) lands', 'b7030dd4d9434832'),
         ('hTV→∃k0∃ys∃ks.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '872cc4ce8aa407ed'),
+         'the executed witness (B / contract GB10 witness) lands', 'a30d11296eb8d502'),
         ('concl→∃k0∃ys∃ks.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '4f0106aaf1c11b3d'),),
+         'the executed witness (B / contract GB10 witness) lands', '0e395240a23f9003'),),
     "CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed": (
         ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', 'f0d8ceddadd0c824'),
+         'the executed witness (B / contract GB10 witness) lands', '7314c4f59b615ce4'),
         ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '5c7d9d3d8364feb4'),
+         'the executed witness (B / contract GB10 witness) lands', '31190a6600ad99e1'),
         ('hTV→∃k0∃ys∃ks.2.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', '85ad6f52a18c10a5'),
+         'the executed witness (B / contract GB10 witness) lands', '83e199e4bdaac61a'),
         ('concl→∃k0∃ys∃ks.2.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2106/D2157',
-         'the executed witness (B / contract GB10 witness) lands', 'db60d50316e05b26'),),
+         'the executed witness (B / contract GB10 witness) lands', 'b42925571e3d6180'),),
 }
 # end WITNESS_EXEMPT_IDS (test-gates plants anchor here)
 PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise", "runtime-premise",
@@ -680,8 +680,11 @@ def c_claim(root, mods):
     other proposition binders, the cᵢ the generated guarded clauses of the hypotheses and the
     conclusion that the row's unexercised column does not exempt, Ex c a clause exercised in the
     same view; a root clause may not be exempted, every exempted id must be a clause id, and an
-    exempted clause must be guarded by one of WITNESS_EXEMPT_GUARDS (Doug D2099: InWindow); the
-    witness's axioms are propext, Classical.choice, Quot.sound only. The INFO label lists the
+    exempted clause must be guarded by one of WITNESS_EXEMPT_GUARDS (Doug D2099: InWindow). The guard
+    is necessary, not sufficient (reviewer-2 LOW): the clause must also be (a) proved vacuous at claim
+    level (`id@L`, Doug D2157) or (b) ruled by id in WITNESS_EXEMPT_IDS with the clause's current
+    content hash (Doug D2157/D2171). The witness's axioms are propext, Classical.choice, Quot.sound
+    only. The INFO label lists the
     exercised count, the unexercised ids and the opaque (∨/↔) positions."""
     bad = sem_bad(root, mods, "C-claim")
     try:
