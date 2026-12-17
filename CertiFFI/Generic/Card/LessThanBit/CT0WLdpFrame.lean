@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Generic.Card.LessThanBit.CT0WLdp
 public import IsaWitness.Release.Export.TwoRunLeafUpdate
-public import IsaWitness.Release.TwoRun.FetchReadyFrame
+public import IsaWitness.Release.Export.CT0Frame
 
 /-! # `LessThanBit.CT0WLdpFrame`: `LtbCoreM` kept by the in-step updates of a word
 

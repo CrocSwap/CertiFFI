@@ -3,7 +3,7 @@ module
 public import CertiFFI.Generic.Card.LessThanBit.CT0Card
 public import IsaWitness.Release.Export.TwoRunFetchHDE
 public import IsaWitness.Release.Export.TwoRunSeeReset
-public import IsaWitness.Release.TwoRun.FetchReadyFrame
+public import IsaWitness.Release.Export.CT0Frame
 
 /-!
 # `LessThanBit.CT0O3CO13b`: discharges `O3CStmt` and `WalkRegsEqHDE` (`O13b`) for CT0 rev 6.5
