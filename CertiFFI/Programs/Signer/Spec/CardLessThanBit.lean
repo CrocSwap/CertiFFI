@@ -137,7 +137,7 @@ include hCL hS4 hP hClean hDraws in
 `Secp256k1.Words.lessThanBit` on the limbs (`specRes`), no writable region (`fun _ => False`) and
 stack depth 0, from `card_v1C'`. Side condition `hFlow`: the frame region `F` is in the low half.
 Premises: `TrustV` and the five model facts, as `card_v1C'`. -/
-theorem ltbSpec_v1S' {vvar vdso : VA}
+private theorem ltbSpec_v1S' {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
     {F : VA → Prop} (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
