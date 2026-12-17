@@ -9,7 +9,13 @@ tools/evidence/linuxmap/:
      one is [vvar]; the r-xp ELF text VMA's flags include lo and exclude io/pf/mt; every PAGEMAP range has
      present == pages.
  (3) pmd-*.txt: every AnonHugePages / ShmemPmdMapped / FilePmdMapped value is 0 kB.
-The records must all be of the pinned image (@facts:Signer.sha), mapped through tools/images.tsv (reviewer-2
+(iv) Doug D2407 (EL0-fetchable card pages map PAs in System RAM), the measurable part, at the measured instant: the
+     root run's r-xp ELF text VMA has present == pages, notSystemRAM 0, PGTABLE 0; and the card code (lessThanBit,
+     isCanonical: facts offset + symbol size, re-derived from the pinned image) lies inside the image's executable
+     PT_LOAD, which that VMA maps. [vdso], the only other EL0-executable mapping, is a kernel special mapping and is
+     excluded (runtime-arch's census argument). 'All states of the run, including after a kernel remap' is not a
+     snapshot property: that part rests on runtime-arch's vendor census and the row text, not on this check.
+The records must all be of the pinned image (@facts:Signer.sha): the root record by its D2403 header sha256, the twin by its sha8 (reviewer-2
 MED-1); root run and twin must agree (LOW-1). Under D2382, once V3b / P7 land, 'Resident True' moves to the
 elevated profile only (reviewer-2 LOW-2).
 NOT re-checked: the kernel source argument (MAIR_EL1_SET, protection_map, pagetable_alloc), and the [vvar]/[vdso]
@@ -17,7 +23,7 @@ PG_table argument.
 usage: python3 -I tools/evidence/check/D-LINUXMAP.py [REPO_ROOT]"""
 import glob, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import Check, facts, EV, ROOT
+from _common import Check, facts, image, run, EV, ROOT
 
 c = Check("D-LINUXMAP")
 fx = facts(c)
@@ -59,8 +65,10 @@ if not vals or any(v != "0" for _, v in vals): c.fail("PMD values %r" % [x for x
 c.result("pmd", "%d values, all 0 kB" % len(vals))
 # reviewer-2 MED-1 / LOW-1: the records must be of the PINNED image (facts sha), the root run and the twin alike
 imgs = [l.split("\t")[:2] for l in open(os.path.join(ROOT, "tools", "images.tsv"), encoding="utf-8").read().splitlines()[1:] if l]
-by_name = {p.rsplit("/", 1)[-1]: h for h, p in imgs}
-root_sha = {by_name.get(n) for n in img}
+# the root record states its image: the D2403 header 'image sha256 <sha>' (run.sh verified it before the launch);
+# not the ELF's file name, which depends on where the image file lives
+hs = re.findall(r"(?m)^# D2403 root run: image sha256 ([0-9a-f]{64});", rc)
+root_sha = {h for h, _ in imgs if hs and h == hs[0]} if len(hs) == 1 else {None}
 twin_sha = {h for h, _ in imgs if m2 and h.startswith(m2.group(1))}
 if len(root_sha) != 1 or None in root_sha or len(twin_sha) != 1:
     c.fail("cannot map the records' images %r / %r to tools/images.tsv" % (sorted(img), m2.group(1) if m2 else None))
@@ -69,4 +77,26 @@ pinned = fx.raw("sha").lower().removeprefix("0x")
 rec = root_sha.pop()
 if rec != pinned:
     c.fail("records are on %s, the pinned signer is %s: re-run root-check, the twin and pmd at %s" % (rec[:8], pinned[:8], pinned[:8]))
+# (iv) Doug D2407: card pages EL0-fetchable -> present leaf PAs in System RAM (snapshot)
+tv = [l for l in rc.splitlines() if re.match(r"[0-9a-f]+-[0-9a-f]+ r-xp \S+\.elf ", l)]
+if len(tv) != 1: c.fail("root run: %d r-xp ELF text VMAs" % len(tv))
+mt = re.search(r"pages=(\d+) present=(\d+) pfn0=(\d+) PGTABLE=(\d+) notSystemRAM=(\d+)", tv[0])
+if not mt or mt.group(1) != mt.group(2) or mt.group(3, 4, 5) != ("0", "0", "0"): c.fail("(iv) text VMA %r" % tv[0][:120])
+elf, _ = image(c, fx)
+segs = [l.split() for l in run("readelf", "-lW", elf).splitlines() if l.split()[:1] == ["LOAD"]]
+xs = [(int(s[2], 16), int(s[2], 16) + int(s[5], 16)) for s in segs if "E" in s[6:-1]]
+if len(xs) != 1: c.fail("(iv) %d executable PT_LOADs" % len(xs))
+syms = {}
+for l in run("readelf", "-sW", elf).splitlines():
+    q = l.split()
+    if len(q) >= 8 and q[0].endswith(":") and re.fullmatch("[0-9a-f]+", q[1]): syms.setdefault(q[7], (int(q[1], 16), int(q[2], 0)))
+cards = []
+for k in ("lessThanBitOff", "isCanonicalOff"):
+    off, name = fx.hex(k), fx.sym(k)
+    if name not in syms or syms[name][0] != off or syms[name][1] <= 0: c.fail("(iv) %s: symbol %s does not give %#x" % (k, name, off))
+    lo, hi = off, off + syms[name][1]
+    if not (xs[0][0] <= lo and hi <= xs[0][1]): c.fail("(iv) %s [%#x,%#x) outside the executable PT_LOAD" % (k, lo, hi))
+    cards.append("%s %d B" % (k[:-3], hi - lo))
+c.result("cardFetchRAM", "text VMA %s pages all present, notSystemRAM 0, PGTABLE 0; %s inside the executable PT_LOAD; [vdso] excluded"
+         % (mt.group(1), ", ".join(cards)))
 c.ok("root run verdicts True, twin io/pf only [vvar], pagemap present, no PMD mappings (records taken on %s)" % ",".join(sorted(img)))
