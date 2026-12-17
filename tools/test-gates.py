@@ -211,7 +211,7 @@ if scenario("clean"):
         write(d, "build.log", "✔ [1/1] Built CertiFFI.X (1.0s)\n")
         for c in ("G-dep", "C-layer", "C-importall", "C-card", "C-generic", "C-thin", "C-split", "C-claim", "G-exec",
                   "G-ledger", "G-lock", "C-srcpin", "C-flow", "C-gen",
-                  "C-regress"):
+                  "C-regress", "C-evidence"):
             expect_ok("clean", d, c)
         expect_ok("clean", d, "C-time", "--build-log", log, "--build-wall", "10")
         # Doug D2301: past the real exemptions' date (--today only moves the clock forward) every gate stays
@@ -1023,6 +1023,36 @@ if scenario("misc"):
     expect_fail("misc", d, "C-srcpin", ["source-pin: FAIL test"])
     write(d, "CertiFFI/Programs/S/Spec/flow-check.py", "import sys\nprint('flow-check: FAIL test')\nsys.exit(1)\n")
     expect_fail("misc", d, "C-flow", ["flow-check: FAIL test"])
+
+# C-evidence (R3, Doug D2336): static evidence checks, cached by input hash, failing closed
+if scenario("evidence"):
+    os.environ["PHASEC_EVIDENCE_CACHE"] = os.path.join(BASE, "evcache")
+    d = copy("evidence")
+    expect_ok("evidence", d, "C-evidence")                      # full run; writes the cache entry
+    rc, out = gates(d, "C-evidence")
+    ok = rc == 0 and "cached OK" in out
+    print(f"{'PASS' if ok else 'MISS'} evidence: second run is a cached OK")
+    if not ok:
+        FAILS.append(f"evidence: expected a cached OK on the unchanged tree; got:\n{out}")
+    # stale-cache plant: an input changes while the cache holds OK for the old key -> full run -> FAIL
+    p = os.path.join(d, "tools", "facts", "signer.tsv")
+    good = open(p, encoding="utf-8").read()
+    write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(dataSlot\.value\t)0x[0-9a-f]+", r"\g<1>0x10", good))
+    expect_fail("evidence", d, "C-evidence", ["D-DATASLOT.py: exit 1", "RELATIVE reloc at the slot"])
+    write(d, "tools/facts/signer.tsv", good)
+    # a changed results table: full run, table differs
+    append(d, "tools/evidence/results/signer.tsv", "D-PLANT\tk\tv\n")
+    expect_fail("evidence", d, "C-evidence", ["results table differs: -1 +0", "- D-PLANT\tk\tv"])
+    # a cached FAIL stays FAIL: the planted table's key now holds a FAIL entry; rerun without a change
+    expect_fail("evidence", d, "C-evidence", ["cached FAIL", "results table differs"])
+    # a corrupt cache entry means a full run (still FAIL on the planted tree)
+    for f in os.listdir(os.environ["PHASEC_EVIDENCE_CACHE"]):
+        write(os.environ["PHASEC_EVIDENCE_CACHE"], f, "{not json")
+    expect_fail("evidence", d, "C-evidence", ["full run FAIL", "results table differs"])
+    # a forged OK entry with the wrong key field is ignored (full run, FAIL)
+    for f in os.listdir(os.environ["PHASEC_EVIDENCE_CACHE"]):
+        write(os.environ["PHASEC_EVIDENCE_CACHE"], f, '{"key": "x", "status": "OK", "violations": []}')
+    expect_fail("evidence", d, "C-evidence", ["full run FAIL"])
 
 # C-gen: card-gen output must be tied to a pinned image (reviewer-3 N7)
 if scenario("cgen"):

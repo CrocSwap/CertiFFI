@@ -1,0 +1,117 @@
+"""C-evidence runner (Doug D2336; R3, D527 enforcing): run every static evidence check
+tools/evidence/check/[A-Z]-*.py and compare their RESULT rows with tools/evidence/results/<program>.tsv.
+
+Cache (D2336 (1)): the key is a sha256 over every file under tools/evidence/, tools/facts/*.tsv,
+tools/images.tsv, the bytes of the pinned image (facts sha), the objdump/readelf/nm versions and the Python
+version. A cache entry <key>.json in $PHASEC_EVIDENCE_CACHE (default ~/.cache/phasec-c-evidence) is reused
+only if it parses, names the same key and has status OK or FAIL; anything else means a full run. A cached
+FAIL stays FAIL. Only a full run writes an entry.
+
+usage: python3 -I tools/evidence/check/run.py ROOT [--no-cache] [--write-results]
+exit 0 iff every check passes and the results table matches (or a valid cached OK for the same key)."""
+import hashlib, json, os, re, subprocess, sys, tempfile
+
+TIMEOUT = 180
+
+def files_under(root, rel):
+    out = []
+    for dp, dns, fns in os.walk(os.path.join(root, rel)):
+        dns[:] = sorted(x for x in dns if x != "__pycache__")
+        out += [os.path.join(dp, f) for f in sorted(fns) if not f.endswith(".pyc")]
+    return out
+
+def image_path(root):
+    sha = None
+    for l in open(os.path.join(root, "tools", "facts", "signer.tsv")).read().splitlines():
+        f = l.split("\t")
+        if f[0] == "sha": sha = f[1].removeprefix("0x")
+    for l in open(os.path.join(root, "tools", "images.tsv")).read().splitlines()[1:]:
+        h, p = l.split("\t")[:2]
+        if h == sha: return os.path.expanduser(p)
+    return None
+
+def input_key(root):
+    h = hashlib.sha256(b"c-evidence v1\0")
+    paths = files_under(root, "tools/evidence") + sorted(
+        os.path.join(root, "tools", "facts", f) for f in os.listdir(os.path.join(root, "tools", "facts")))
+    paths.append(os.path.join(root, "tools", "images.tsv"))
+    img = image_path(root)
+    for p in paths + ([img] if img and os.path.isfile(img) else []):
+        name = os.path.relpath(p, root) if p != img else "IMAGE"
+        h.update(name.encode() + b"\0" + hashlib.sha256(open(p, "rb").read()).digest())
+    for tool in ("objdump", "readelf", "nm"):
+        r = subprocess.run([tool, "--version"], capture_output=True, text=True)
+        h.update((tool + ":" + r.stdout.splitlines()[0] if r.stdout else tool + ":?").encode() + b"\0")
+    h.update(sys.version.encode())
+    return h.hexdigest()
+
+def checks(root):
+    d = os.path.join(root, "tools", "evidence", "check")
+    return sorted(f for f in os.listdir(d) if re.match(r"^[A-Z]-[A-Z0-9-]+\.py$", f))
+
+def full_run(root):
+    """(violations, result rows)."""
+    from concurrent.futures import ThreadPoolExecutor
+    def one(c):
+        s = os.path.join(root, "tools", "evidence", "check", c)
+        try:
+            r = subprocess.run([sys.executable, "-I", s, root], cwd=root, capture_output=True, text=True, timeout=TIMEOUT)
+        except subprocess.TimeoutExpired:
+            return [f"{c}: timed out ({TIMEOUT} s)"], []
+        if r.returncode != 0:
+            return [f"{c}: exit {r.returncode}: " + " | ".join((r.stdout + r.stderr).strip().splitlines()[-2:])], []
+        return [], [l for l in r.stdout.splitlines() if l.startswith("RESULT\t")]
+    v, rows = [], []
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for a, b in ex.map(one, checks(root)):
+            v += a; rows += b
+    return v, sorted(set("\t".join(l.split("\t")[1:4]) for l in rows))
+
+def results_path(root):
+    return os.path.join(root, "tools", "evidence", "results", "signer.tsv")
+
+def compare(root, rows):
+    p = results_path(root)
+    if not os.path.isfile(p): return ["tools/evidence/results/signer.tsv missing (run with --write-results)"]
+    want = [l for l in open(p).read().splitlines()[1:] if l]
+    if want == rows: return []
+    a, b = set(want), set(rows)
+    return [f"results table differs: -{len(a - b)} +{len(b - a)}"] + \
+           [f"  - {x}" for x in sorted(a - b)[:10]] + [f"  + {x}" for x in sorted(b - a)[:10]]
+
+def main():
+    root = os.path.abspath(sys.argv[1]); opts = set(sys.argv[2:])
+    if "--write-results" in opts:
+        v, rows = full_run(root)
+        if v: print("\n".join(v)); sys.exit(1)
+        os.makedirs(os.path.dirname(results_path(root)), exist_ok=True)
+        open(results_path(root), "w").write("row\tkey\tvalue\n" + "".join(r + "\n" for r in rows))
+        print(f"wrote {len(rows)} result rows"); return
+    key = input_key(root)
+    cdir = os.environ.get("PHASEC_EVIDENCE_CACHE", os.path.expanduser("~/.cache/phasec-c-evidence"))
+    entry = os.path.join(cdir, key + ".json")
+    if "--no-cache" not in opts:
+        try:
+            e = json.load(open(entry))
+            if e.get("key") == key and e.get("status") in ("OK", "FAIL") and isinstance(e.get("violations"), list):
+                print(f"cached {e['status']} {key[:16]}")
+                for x in e["violations"]: print(x)
+                sys.exit(0 if e["status"] == "OK" and not e["violations"] else 1)
+        except Exception:
+            pass                                     # missing or corrupt: full run
+    v, rows = full_run(root)
+    v += [] if v else compare(root, rows)
+    status = "OK" if not v else "FAIL"
+    try:
+        os.makedirs(cdir, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=cdir)
+        with os.fdopen(fd, "w") as f: json.dump({"key": key, "status": status, "violations": v}, f)
+        os.replace(tmp, entry)
+    except OSError:
+        pass
+    print(f"full run {status} {key[:16]} ({len(checks(root))} checks, {len(rows)} result rows)")
+    for x in v: print(x)
+    sys.exit(0 if not v else 1)
+
+if __name__ == "__main__":
+    main()

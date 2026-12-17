@@ -1234,6 +1234,26 @@ def run_spec_scripts(root, script):
     return v
 
 
+def c_evidence(root, mods):
+    """C-evidence (R3, Doug D2336): every static evidence check tools/evidence/check/<ROW>.py passes on the
+    pinned image (facts table only, D2177) and their RESULT rows equal tools/evidence/results/signer.tsv.
+    tools/evidence/check/run.py caches by a hash of every input (evidence tree, facts, images.tsv, image
+    bytes, tool versions); a missing or corrupt entry or any input change means a full run, and a cached
+    FAIL stays FAIL. Enforcing (D527)."""
+    import subprocess
+    run = os.path.join(root, "tools", "evidence", "check", "run.py")
+    if not os.path.isfile(run):
+        return ["tools/evidence/check/run.py missing"]
+    try:
+        r = subprocess.run([sys.executable, "-I", run, root], cwd=root, capture_output=True, text=True, timeout=900)
+    except subprocess.TimeoutExpired:
+        return ["tools/evidence/check/run.py timed out (900 s)"]
+    out = (r.stdout + r.stderr).strip().splitlines()
+    if r.returncode == 0:
+        return ["INFO " + l for l in out[:1]]
+    return out or [f"run.py exit {r.returncode}"]
+
+
 def c_srcpin(root, mods):
     """C-srcpin (lane 2, sve-byte): each Programs/<p>/Spec/source-pin.py exits 0: the pinned source
     files have their pinned SHA-256, and every BEGIN-PIN block of Spec/Source.lean is byte-identical
@@ -1678,7 +1698,7 @@ GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), (
          ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("G-exec", g_exec),
          ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
          ("C-srcpin", c_srcpin), ("C-flow", c_flow), ("C-gen", c_gen), ("C-const", c_const),
-         ("C-regress", c_regress), ("C-regen", c_regen)]
+         ("C-regress", c_regress), ("C-regen", c_regen), ("C-evidence", c_evidence)]
 
 
 def main():
