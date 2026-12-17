@@ -1251,6 +1251,7 @@ def c_const(root, mods):
     fdir = os.path.join(root, "tools", "facts")
     ftsvs = sorted(f for f in os.listdir(fdir) if f.endswith(".tsv")) if os.path.isdir(fdir) else []
     byname = {k.split(".", 1)[1]: r for k, r in refs.items()}
+    tables = []
     for f in ftsvs:
         rows = open(os.path.join(fdir, f), encoding="utf-8").read().splitlines()
         if f in FACTS_NONTABLES:
@@ -1259,6 +1260,7 @@ def c_const(root, mods):
             v.append(f"tools/facts/{f}: no SHA-kind imageSha256 row: every tools/facts/*.tsv is a facts table "
                      f"unless listed in FACTS_NONTABLES (reviewer-2 MED, fail closed)")
             continue
+        tables.append(f)
         sha = next((r.split("\t")[1] for r in rows if r.split("\t")[0] in ("imageSha256", "sha")
                     and r.split("\t")[2:3] == ["SHA"]), None)
         if sha not in pinned:
@@ -1295,7 +1297,7 @@ def c_const(root, mods):
     rp = os.path.join(root, "tools", "render_premises.py")
     if os.path.isfile(rp):           # premises.tsv cites @facts:; it must render against the facts table
         import subprocess
-        for f in ftsvs or [None]:
+        for f in tables or [None]:
             if f is None:
                 v.append("tools/render_premises.py exists but tools/facts/ has no table"); break
             try:

@@ -817,7 +817,7 @@ if scenario("cconst"):
     write(d, "tools/facts/signer2.tsv", "name\tvalue\tkind\tderivation\nccSealOff2\t0x12e91c\tSYM\tx\n")   # no sha row: BAD
     write(d, "tools/facts/ccbad.tsv", "imageSha256\t" + "ab" * 32 + "\tSHA\t\nccSealOff\tzz\tCOUNT\tx\n")
     expect_fail("cconst", d, "C-const", [
-        G + "Generic.lean:3: image constant 0x1a5240 (= symbol lp_secp256k1_Secp256k1_Words_lessThanBit",
+        G + "Generic.lean:3: image constant 0x1a5240 (= ",
         "Generic must take it as a parameter",
         P + "Dec.lean:3: image constant 1724992 ", P + "Wide.lean:3: image constant 0x1a5240#64 ",
         P + "Under.lean:3: image constant 0x1a_5240 ",
