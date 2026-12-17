@@ -882,7 +882,9 @@ POST-SEAL entries only (`Sealed` at `s0`, a run fact; Doug option A). -/
 theorem card_v1T {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
-    {F : VA → Prop} (base lb : BitVec 64)
+    {F : VA → Prop}
+    {L : RealRun → (linuxOS vvar vdso fa).K → List State → List (linuxOS vvar vdso fa).K → Prop}
+    (base lb : BitVec 64)
     (img : IsaWitness.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64)
     (hRes : ∀ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) k p t s' k',
@@ -932,10 +934,10 @@ theorem card_v1T {vvar vdso : VA}
         ViewKept (linuxOS vvar vdso fa) F k (userSide s) kp (userSide p)) →
       Gx s0 kE kp p)
     (sealOff : Nat)
-    (hTV : TrustV vvar vdso fa real D tidOf main F base lb img sealOff)
+    (hTV : TrustVP vvar vdso fa real D tidOf main F base lb img sealOff L)
     (x : RealRun) (hx' : D.Executes x) :
     ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
-      SeqViewV1Data (linuxOS vvar vdso fa) real D tidOf main x k0 ys ks ∧
+      SeqViewV1Data (linuxOS vvar vdso fa) real D tidOf main x k0 ys ks ∧ L x k0 ys ks ∧
       ∀ (i0 : Nat) (s0 : State) (kE : (linuxOS vvar vdso fa).K)
         (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
         prevState x main ys i0 = some s0 → ks[i0]? = some kE → s0.regs.PSTATE.EL = 0#2 →
@@ -963,9 +965,9 @@ theorem card_v1T {vvar vdso : VA}
           ∀ y : BitVec 64, y.getLsbD 55 = false →
             Translate.el0ReadByte? s' y = Translate.el0ReadByte? p y) := by
   subst hfull
-  obtain ⟨k0, ys, ks, hV, hT⟩ := hTV x hx'
+  obtain ⟨k0, ys, ks, hV, hLx, hT⟩ := hTV x hx'
   obtain ⟨-, -, hlen, -, -, -⟩ := id hV
-  refine ⟨k0, ys, ks, hV, ?_⟩
+  refine ⟨k0, ys, ks, hV, hLx, ?_⟩
   intro i0 s0 kE a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hkE hel0 hU hSeal hFc i hwin hi hnb hns
   obtain ⟨hQ, hWin, hOwn⟩ := hT i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal
   have hS0 : CardEntryS base pa pb s0 :=

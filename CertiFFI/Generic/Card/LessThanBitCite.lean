@@ -4,6 +4,7 @@ public import CertiFFI.Generic.Card.LessThanBit.ResumeJoin
 public import CertiFFI.Generic.Card.LessThanBit.ResumeUser
 public import CertiFFI.Generic.Card.LessThanBit.EnvJoin
 public import CertiFFI.Generic.Card.CardFrame
+public import OSWitness.Standard.V1CallStep
 /-!
 # CertiFFI.Generic.Card.LessThanBitCite
 
@@ -170,6 +171,29 @@ abbrev CardLtbV1F (vvar vdso : VA)
     (fun u0 => CertiFFI.Generic.Card.CardOwnWrites W (abiView u0).sp depth)
 
 open OSWitness.Linux (linuxOS) in
+/-- **The launch-bound card statement** (Doug D2042: the headline claim's Card head): for every
+admitted run there is a v1 view such that, if the run launches at `entryPC`, its launch state
+satisfies `AtLaunch` AND the card statement with its frame (`CardLtbV1Body` at
+`CardFrame space F W depth` / `CardOwnWrites W sp0 depth`) holds of the same view. CONDITIONAL:
+its non-vacuity witness at a fixed `D` is pending (surge's OSW v1Deploy fixes; reviewer-2 D2049). -/
+def CardLtbV1Launched (vvar vdso : VA)
+    (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
+    (D : DeploymentConstraints (linuxOS vvar vdso fa)) (tidOf : Nat → Nat) (main : Nat)
+    (F : VA → Prop) (base lb : BitVec 64) (img : IsaWitness.Std.UserView.Abi.Image)
+    (sealOff : Nat) (res : BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 →
+      BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64) (W : VA → Prop) (depth : Nat)
+    (entryPC : VA) (AtLaunch : (linuxOS vvar vdso fa).K → State → Prop) : Prop :=
+  ∀ (x : RealRun), D.Executes x →
+    ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
+      SeqViewV1Data (linuxOS vvar vdso fa) real D tidOf main x k0 ys ks ∧
+      ∀ s0, prevState x main ys 0 = some s0 →
+        (OSWitness.Standard.Call.callProj (linuxOS vvar vdso fa) (.running k0 s0)).pc = entryPC →
+        AtLaunch k0 s0 ∧
+          CardLtbV1Body I hI inv vvar vdso fa D tidOf main F base lb img sealOff res
+            (CertiFFI.Generic.Card.CardFrame (linuxOS vvar vdso fa).space F W depth)
+            (fun u0 => CertiFFI.Generic.Card.CardOwnWrites W (abiView u0).sp depth) x k0 ys ks
+
+open OSWitness.Linux (linuxOS) in
 include hCL hS4 hP hClean hDraws in
 /-- **The lessThanBit card, citable form**: `CardLtbV1` with X0 = the card's `flow` and the trivial
 frame and own-writes relations, from `card_v1T` with `card_hRes` and `card_hEnv`. Premise: `TrustV`.
@@ -187,7 +211,7 @@ theorem card_v1C {vvar vdso : VA}
     CardLtbV1 I hI inv vvar vdso fa D tidOf main F base lb img sealOff flow
       (fun _ _ _ _ => True) (fun _ _ _ => True) := by
   intro x hx'
-  obtain ⟨k0, ys, ks, hV, h⟩ := card_v1T I hI inv hCL hS4 hP hClean hDraws base lb
+  obtain ⟨k0, ys, ks, hV, -, h⟩ := card_v1T I hI inv hCL hS4 hP hClean hDraws base lb
     img hfull
     (card_hRes I hI inv base
       (fun a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR =>
@@ -195,7 +219,7 @@ theorem card_v1C {vvar vdso : VA}
       (card_hInvK I hI inv hCL hS4 hP hClean hDraws base hfull))
     (card_hEnv I hI inv hCL hS4 hP hClean hDraws base hfull) (fun _ _ _ _ => True)
     (fun _ _ _ _ _ => trivial) (by intros; trivial) (by intros; trivial) (by intros; trivial)
-    sealOff hTV x hx'
+    sealOff (trustVP_of_trustV hTV) x hx'
   refine ⟨k0, ys, ks, hV, ?_⟩
   intro i0 s0 kE a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hkE hel0 hU hSeal hFc i hwin hi hnb hns
   obtain ⟨hst, -⟩ := h i0 s0 kE a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hkE hel0 hU hSeal hFc i
