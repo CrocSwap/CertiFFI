@@ -6,6 +6,10 @@ D-ALLOCREGS	unscanned	_fini
 D-DATASLOT	escapes	0
 D-DATASLOT	formations	7
 D-DATASLOT	stores	0
+D-DECREF	fe88exceptions	1
+D-DECREF	fe88ok	1851
+D-DECREF	pathReach	75/80
+D-DECREF	size40exceptions	lp_secp256k1_Secp256k1_GLV_decompose,lp_secp256k1_Secp256k1_PublicInverse_loop,lp_secp256k1_Secp256k1_PublicInverse_loop
 D-LTBTYPE	adrp	13
 D-LTBTYPE	bl	11
 D-LTBTYPE	copies	.symtab:2
