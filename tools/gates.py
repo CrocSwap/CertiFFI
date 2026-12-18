@@ -698,15 +698,21 @@ def card_routes(root):
 
 
 def read_card_constants(root):
-    """tools/card-constants.tsv (boss 19:33Z, Doug's per-definition precedent): constant, module, note.
-    A per-definition card interface row: the IsaWitness constant seeds the card vocabulary V and is
-    citable, and its module may be imported by a CertiFFI.Card module; the module's other
-    declarations are not admitted (unlike a module row of tools/card-interface.tsv). C-card checks in
-    Lean that the constant is declared in that module."""
+    """Read exact theorem grants. Import routes confer no theorem privileges."""
     rows = read_tsv(os.path.join(root, "tools", "card-constants.tsv"), 3)
     if len({c for c, _, _ in rows}) != len(rows):
         raise ValueError("duplicate named card grant")
     for c, m, _ in rows:
+        if c.rsplit(".", 1)[-1] in {
+            "retWord_spair",
+            "retWord_hdec",
+            "ret_decodeExecute_spair_off",
+            "ret_decodeExecute_spair_offR",
+            "ret_decodeExecute_spair_offS",
+            "ret_decodeExecute_spair_offSR",
+            "sret_decode_pair_off",
+        }:
+            raise ValueError(f"card-constants.tsv: known-vacuous RET grant {c}")
         if not (re.fullmatch(r"[A-Za-z_][\w'.!?]*", c) and re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", m)
                 and m.split(".")[0] in ISA_ROOTS):
             raise ValueError(f"card-constants.tsv: bad row {c!r} {m!r}")

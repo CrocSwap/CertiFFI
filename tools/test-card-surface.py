@@ -53,6 +53,17 @@ def test(root):
     entry = "Sample.fact\t" + public + "\trequired by consumer\n"
     p.write_text("constant\tmodule\tnote\n" + entry * 2)
     reject(g.read_card_constants, root)
+    for n in (
+        "retWord_spair",
+        "retWord_hdec",
+        "ret_decodeExecute_spair_off",
+        "ret_decodeExecute_spair_offR",
+        "ret_decodeExecute_spair_offS",
+        "ret_decodeExecute_spair_offSR",
+        "sret_decode_pair_off",
+    ):
+        p.write_text("constant\tmodule\tnote\n" + entry.replace("Sample.fact", "Sample." + n))
+        reject(g.read_card_constants, root)
 
 
 if __name__ == "__main__":

@@ -1431,6 +1431,17 @@ def phasecCardRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lift
   IO.FS.createDirAll ".lake/probe"
   IO.FS.writeFile ".lake/probe/card-vocab-names.tsv" (phasecNamesOf "V" V ++ phasecNamesOf "O" O)
   let named : NameSet := cardC.foldl (·.insert ·) {}
+  -- Trace each reachable declaration once across all consumers, including helper bodies.
+  let banned : NameSet := ([
+    "IsaWitness.Release.TwoRun.RetWord.retWord_spair".toName,
+    "IsaWitness.Release.TwoRun.retWord_hdec".toName,
+    "IsaWitness.Release.TwoRun.ret_decodeExecute_spair_off".toName,
+    "IsaWitness.Release.TwoRun.ret_decodeExecute_spair_offR".toName,
+    "IsaWitness.Release.TwoRun.ret_decodeExecute_spair_offS".toName,
+    "IsaWitness.Release.TwoRun.ret_decodeExecute_spair_offSR".toName,
+    "IsaWitness.Release.TwoRun.sret_decode_pair_off".toName
+  ] : List Name).foldl (·.insert ·) {}
+  let mut pending : Array Name := cardC
   let mut cited : NameSet := {}
   let mut n0 : Nat := 0
   for i in [0:env.header.moduleNames.size] do
@@ -1440,6 +1451,7 @@ def phasecCardRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lift
       let some ci := env.find? c | continue
       n0 := n0 + 1
       let us := deps.tyOf ci ++ deps.valOf ci
+      pending := pending ++ us
       let uset : NameSet := us.foldl (·.insert ·) {}
       for u in uset.toList do
         let isThm := match env.find? u with | some (.thmInfo _) => true | _ => false
@@ -1454,6 +1466,18 @@ def phasecCardRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lift
             logInfo m!"SEM C-card BAD {c} ({m}): uses OSWitness constant {u} ({phasecModOf env u}), outside the OSWitness interface vocabulary"
           else if isThm && !DOset.contains u && !phasecFieldOf env O u && !(← phasecDerivedThmM O u) then
             logInfo m!"SEM C-card BAD {c} ({m}): cites OSWitness theorem {u} ({phasecModOf env u}), not in the OSWitness interface"
+  let mut visited : NameHashSet := {}
+  while !pending.isEmpty do
+    let n := pending.back!
+    pending := pending.pop
+    if visited.contains n then continue
+    visited := visited.insert n
+    if banned.contains n then
+      logInfo m!"SEM C-card BAD {n}: reachable known-vacuous RET declaration"
+    if phasecToolchain (phasecModIn modNames env n) then continue
+    let some ci := env.find? n | continue
+    for d in deps.tyOf ci ++ deps.valOf ci do
+      unless visited.contains d do pending := pending.push d
   for n in cardC do
     unless cited.contains n do
       logInfo m!"SEM C-card BAD {n}: unused named grant"

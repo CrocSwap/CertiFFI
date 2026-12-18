@@ -1,0 +1,108 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Rules.Release.Export.WriteReadyNormal
+/-! Write readiness across a fetch access-flag update for a Normal-memory pair store. -/
+@[expose] public noncomputable section
+open IsaWitness.Release.Export.ReadReadyView (NormalLeaf)
+open CertiFFI.Card.Rules.Release.Export.ReadReadyView
+open CertiFFI.Card.Rules.Release.Export.ReadReadyView.AccScope
+open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open CertiFFI.Card.Rules.Release.Export.WriteReadyView
+namespace CertiFFI.Card.Rules.Release.Export.WriteReadyViewAF
+open Sail ArmFull
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
+open IsaWitness.Std.UserView IsaWitness.Std.Translate IsaWitness.Std.Mem.Store
+open IsaWitness.Release.TwoRun CertiFFI.Card.Rules.Release.Export.WriteReadyView
+set_option autoImplicit false
+
+theorem store_writeReady_normal_af [IsaWitness.ModelIface.ModelFacts.ForArch]
+    [IsaWitness.ModelIface.Arch.S3Fetch.Facts]
+    [IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
+    [IsaWitness.ModelIface.Step.S3ExecSet.Facts]
+    [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
+    [IsaWitness.ModelIface.Step.S3MemHelpers.Facts]
+    [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts]
+    [IsaWitness.ModelIface.Arch.S3Straddle.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts]
+    [IsaWitness.ModelIface.Step.S3Undef.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts]
+    (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
+    (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
+    {canon inv : InventoryWitnesses} {s sF s0 st : State} {c : Translate.Cfg}
+    {acc : AccessDescriptor} {drawn : ArmFull.__InstrEnc × BitVec 32} {w : BitVec 32} {see : Int}
+    (H : S3HypFullG canon inv s c acc) (reach : ReachExec s sF s0 drawn w)
+    (hr : st.regs = Register.SEE.set see s0.regs) (hm : st.mem = s0.mem)
+    {va : BitVec 64} {n : Nat} (hw : ∀ i < n, (el0Write? s (va + BitVec.ofNat 64 i)).isSome)
+    (hn : ∀ i < n, IsaWitness.Release.Export.ReadReadyView.NormalLeaf st (va + BitVec.ofNat 64 i))
+    (size : n = 1 ∨ n = 2 ∨ n = 4 ∨ n = 8 ∨ n = 16)
+    {pair : Bool} (hpair : pair = true → n = 8 ∨ n = 16)
+    (hlow : va.toNat + n ≤ 2 ^ 55) (tc : Bool) (D : AccessDescriptor) :
+    IsaWitness.Std.Leak.WriteReady st va
+      (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false tc D st.regs) n pair false := by
+  let U : State := { s0 with regs := Register.SEE.set see s0.regs }
+  have hrU : st.regs = U.regs := hr
+  have hmU : st.mem = U.mem := hm
+  obtain ⟨bu, mu, eu, -, -⟩ := SvebM1b.site_mem see H reach
+  obtain ⟨-, cfg, alt, ha, hm0⟩ :=
+    IsaWitness.Std.SveV1.fetchTaken hCL hS4 (SvebM1b.reachFetchHyp H) reach
+  have hfa : accessOf acc true = fetchAccess :=
+    IsaWitness.ModelIface.Arch.S3Fetch.Facts.ifetchAcc_access H.hacc
+  have halt : alt ∈ (translate c (memOf s) fetchAccess s.regs._PC).alts := hfa ▸ ha
+  have hc₀ : cfgAt s s.regs._PC = some c := by
+    rcases H.tr with ⟨hIn, _, _⟩ | ⟨_, _, hIn, _⟩ <;> exact hIn.cfg
+  have cU : ∀ q, cfgAt U q = cfgAt s q := fun q =>
+    (IsaWitness.ModelIface.Step.S3Undef.Facts.see_cfgAt s0 see q).trans (cfg q)
+  have hwU : ∀ i < n, (el0Write? U (va + BitVec.ofNat 64 i)).isSome := fun i hi =>
+    el0Write?_of_afOnly_fetch hc₀ halt cU hm0 (hw i hi)
+  have hnU : ∀ i < n, IsaWitness.Release.Export.ReadReadyView.NormalLeaf U (va + BitVec.ofNat 64 i) :=
+    fun i hi c' hc' => by
+      have he := IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts.cfgAt_regs_only
+        U st (va + BitVec.ofNat 64 i) hrU
+      have h := hn i hi c' (he.trans hc')
+      have mo : memOf st = memOf U := by unfold memOf; rw [hmU]
+      rwa [mo] at h
+  have hNonSec : IsaWitness.Std.UserView.NonSecureCycle U.regs := eu.1.1.1.2
+  have hTme : featureAt U.regs .FEAT_TME = false := eu.1.1.2.1.1.2.1
+  have hss : Mem.security0 U.regs = SecurityState.SS_NonSecure := by
+    have h1 := hNonSec.1
+    have h2 := hNonSec.2.1
+    have h3 := hNonSec.2.2
+    unfold Mem.security0
+    rw [h1, h2, h3]
+    rfl
+  have htme : Mem.tmeFlag U.regs = false := by simp [Mem.tmeFlag, hTme]
+  have A := dataStoreAcc_accGPR0 tc D U.regs
+  have S := accScope_accGPR0 tc D U.regs hss htme
+  have M :
+      ReadReadyView.MachineScope U
+        (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false tc D U.regs) := by
+    obtain ⟨c1, sc⟩ := IsaWitness.Std.Cycle.Proof.S3V2Surge.inScope_of_execInvW' bu eu va _
+      S.el0 S.nonsecure S.kind S.plain
+    refine ⟨?_, sc.execEL0, sc.aarch64, sc.aa64el0, sc.noA32, sc.curSS, sc.noSPE, sc.debugQuiet⟩
+    intro x c' hc'
+    obtain ⟨c2, sc2⟩ := IsaWitness.Std.Cycle.Proof.S3V2Surge.inScope_of_execInvW' bu eu x _
+      S.el0 S.nonsecure S.kind S.plain
+    rw [sc2.cfg] at hc'
+    cases hc'
+    exact sc2.s1on
+  have R := writeReady_normal (pair := pair) (hi := false) bu mu A S M hwU hnU rfl size
+    (fun h => ⟨hpair h, rfl⟩) hlow
+  rw [hrU]
+  exact writeReady_congr hrU hmU R
+
+end CertiFFI.Card.Rules.Release.Export.WriteReadyViewAF
