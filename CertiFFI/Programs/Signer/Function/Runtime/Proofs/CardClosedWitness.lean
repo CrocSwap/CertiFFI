@@ -128,29 +128,27 @@ private theorem rseqCs_zero :
     OSWitness.Linux.readLE (userSide sR).mem (rA.rseqArea + 8#64) 8 = some 0 := rseqCs_stR
 
 /-- `LinuxQuiet` at `kR` for the signer footprint: `SignerFootprint rA` excludes the rseq kernel
-fields of `rA.rseqArea`, which is `kR`'s registration. -/
+fields of the registration at `rA.rseqArea` and their top-byte aliases. -/
 private theorem linuxQuiet_kR (tid : Nat) :
     LinuxQuiet tid (SignerFootprint rA) (kR tid) (userSide sR) where
   handled := fun _ h => (h rfl).elim
   single := rfl
   rseq := fun a h => by
     rw [kR_rseq tid a h, content_kR]
-    exact ⟨rseqCs_zero, fun va hF => hF.2.2⟩
+    exact ⟨rseqCs_zero, fun _ hF ⟨w, hw, he⟩ => hF.2.2 ⟨w, he, hw⟩⟩
   low := fun a h i hi => by
     rw [kR_rseq tid a h]
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 by omega) with
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
   lazy := fun _ _ h => h
 
-private theorem rseqIso_kR (tid : Nat) : RseqCsIsolated tid (kR tid) := fun a h i hi => by
-  rw [kR_rseq tid a h]
-  have hreg : ∀ va, ¬ InStack va → (kR tid).regions va = some V1LaunchK.fullRegion :=
-    fun va hv => ite_eq_right hv
-  refine ⟨fun ⟨r, hr, hb, _⟩ => ?_, fun h => h, fun _ _ h => by cases h⟩
-  rw [hreg _ ?_] at hr
-  · cases hr
-    rcases hb with hb | ⟨_, hb⟩ <;> cases hb
-  · unfold InStack; simp only [rA, BitVec.toNat_add, BitVec.toNat_ofNat]; omega
+/-- Neither the anonymous stack page nor the default region can host a
+vvar byte, including at a tagged alias of any registered rseq_cs byte. -/
+private theorem rseqIso_kR (tid : Nat) : RseqCsIsolated tid (kR tid) := fun _ _ _ _ => by
+  refine ⟨fun w ⟨r, hr, hb, _⟩ _ => ?_, fun h => h, fun _ _ h => by cases h⟩
+  change (if InStack w then some ⟨OSWitness.Linux.dataPerms, .anon⟩
+    else some V1LaunchK.fullRegion) = some r at hr
+  split at hr <;> cases hr <;> rcases hb with hb | ⟨_, hb⟩ <;> cases hb
 
 private theorem launch_R (tid : Nat) : rA.os.launch.init sR (kR tid) tid :=
   ⟨launchRegs_stR, launchK_withStack (V1LaunchK.launchKFor_launchK _ _), resumeBase_stR,
@@ -349,18 +347,20 @@ private theorem kR_reg (tid : Nat) :
     (kR tid).rseqReg tid = some (rA.rseqArea, 32, 0xd428bc00#32) := by
   change (if tid = tid then _ else _) = _; simp
 
+/-- Every byte below the witness registration is separated from vvar and
+the rseq kernel fields even after discarding the top byte. -/
 private theorem small_fp (va : OSWitness.Machine.VA) (h : va.toNat < 0x140) :
     SignerFootprint rA va := by
   refine ⟨Nat.testBit_lt_two_pow (Nat.lt_trans h (by decide)), ?_, ?_⟩
-  · rintro ⟨j, hj, rfl⟩
+  · rintro ⟨w, he, j, hj, rfl⟩
     simp only [OSWitness.Linux.vvarLen, OSWitness.Linux.vvarPages, OSWitness.Linux.pageBytes] at hj
-    change (0x7fff00000000#64 + BitVec.ofNat 64 j).toNat < 0x140 at h
+    change (0x7fff00000000#64 + BitVec.ofNat 64 j).toNat % 2^56 = va.toNat % 2^56 at he
     bv_omega
-  · rintro ⟨b, hb, j, hj, rfl⟩
+  · rintro ⟨w, he, b, hb, j, hj, rfl⟩
     simp only [OSWitness.Linux.linuxRseq, List.mem_cons, List.not_mem_nil, or_false] at hb
-    change (b.base + BitVec.ofNat 64 j).toNat < 0x140 at h
+    change (b.base + BitVec.ofNat 64 j).toNat % 2^56 = va.toNat % 2^56 at he
     rcases hb with rfl | rfl | rfl | rfl | rfl <;>
-      (simp only at h hj; rw [show rA.rseqArea = 0x140#64 from rfl] at h; bv_omega)
+      (simp only at he hj; rw [show rA.rseqArea = 0x140#64 from rfl] at he; bv_omega)
 
 private theorem inFc_fp (va : OSWitness.Machine.VA)
     (h : InFc (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) 0#64 0#64 va) :

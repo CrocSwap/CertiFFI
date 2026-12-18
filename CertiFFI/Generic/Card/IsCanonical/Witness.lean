@@ -232,15 +232,14 @@ theorem linuxQuiet_kW (tid : Nat) : LinuxQuiet tid FW (kW tid) (userSide S) wher
   single := rfl
   rseq := fun a h => by
     rw [kW_rseq tid a h, content_kW]
-    refine ⟨rseqCs_zero, fun va hF ⟨b, hb, hc⟩ => ?_⟩
+    refine ⟨rseqCs_zero, fun va hF => ?_⟩
+    have small : va.toNat < 0x140 := by
+      rcases hF.2 with ⟨j, hj, rfl⟩ | ⟨j, hj, rfl⟩ | hlt <;> bv_omega
+    rintro ⟨w, ⟨b, hb, i, hi, rfl⟩, he⟩
     simp only [OSWitness.Linux.linuxRseq, List.mem_cons, List.not_mem_nil, or_false] at hb
-    obtain ⟨i', hi', hva⟩ := hc
-    obtain ⟨-, hF⟩ := hF
-    rcases hF with ⟨j, hj, rfl⟩ | ⟨j, hj, rfl⟩ | hlt <;>
-      rcases hb with rfl | rfl | rfl | rfl | rfl <;> simp only [rseqW] at hva
-    all_goals first
-      | bv_omega
-      | (subst hva; simp only [BitVec.toNat_add, BitVec.toNat_ofNat] at hlt; omega)
+    unfold OSWitness.Contract.TagAlias at he
+    rcases hb with rfl | rfl | rfl | rfl | rfl <;>
+      simp only [rseqW] at hi he <;> bv_omega
   low := fun a h i hi => by
     rw [kW_rseq tid a h]
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 by omega) with
@@ -248,9 +247,8 @@ theorem linuxQuiet_kW (tid : Nat) : LinuxQuiet tid FW (kW tid) (userSide S) wher
   lazy := fun _ _ h => h
 
 /-- `RseqCsIsolated` at `kW`. -/
-theorem rseqIso_kW (tid : Nat) : RseqCsIsolated tid (kW tid) := fun a h i _ => by
-  rw [kW_rseq tid a h]
-  refine ⟨fun ⟨r, hr, hb, _⟩ => ?_, fun h => h, fun _ _ h => by cases h⟩
+theorem rseqIso_kW (tid : Nat) : RseqCsIsolated tid (kW tid) := fun _ _ _ _ => by
+  refine ⟨fun _ ⟨r, hr, hb, _⟩ _ => ?_, fun h => h, fun _ _ h => by cases h⟩
   cases hr
   rcases hb with hb | ⟨_, hb⟩ <;> cases hb
 

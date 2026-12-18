@@ -27,7 +27,7 @@ footprint `FW = InFc 0x80 0 0` (so `Fc ⊆ F` holds trivially, `fc_sub`):
   the one-record chain from `x29 = 0` has its saved LR `sealLR` at VA `8` (limb `a0` of object A);
 * `linuxQuiet_kW` / `rseqIso_kW`: `LinuxQuiet` and `RseqCsIsolated` at `kW` with the area
   registered: `rseq_cs` (`[0x148, 0x150)`) reads `0`, is in the low half, lies in an anonymous
-  read-write region (no vvar byte), with no sync location and no owner; the kernel fields
+  read-write region (no vvar byte at any alias), with no sync location and no owner; the kernel fields
   `[0x140, 0x15c)` miss `FW`;
 * `launch_stS`: the Linux launch admits `stS` with `kW tid`;
 * `trustV_launch`: `TrustV`'s body, verbatim, holds for the run `runW` that starts at `stS` and
@@ -277,11 +277,14 @@ theorem linuxQuiet_kW (tid : Nat) :
   single := rfl
   rseq := fun a h => by
     rw [kW_rseq tid a h, content_kW]
-    refine ⟨rseqCs_zero, fun va hF ⟨b, hb, hc⟩ => ?_⟩
+    refine ⟨rseqCs_zero, fun va hF => ?_⟩
+    have small : va.toNat < 0x140 := by
+      rcases hF with ⟨j, hj, rfl⟩ | ⟨n, hn, rfl | rfl⟩ <;> bv_omega
+    rintro ⟨w, ⟨b, hb, i, hi, rfl⟩, he⟩
     simp only [OSWitness.Linux.linuxRseq, List.mem_cons, List.not_mem_nil, or_false] at hb
-    obtain ⟨i', hi', hva⟩ := hc
-    rcases hF with ⟨j, hj, rfl⟩ | ⟨i, hi, rfl | rfl⟩ <;>
-      rcases hb with rfl | rfl | rfl | rfl | rfl <;> simp only [rseqW] at hva <;> bv_omega
+    unfold OSWitness.Contract.TagAlias at he
+    rcases hb with rfl | rfl | rfl | rfl | rfl <;>
+      simp only [rseqW] at hi he <;> bv_omega
   low := fun a h i hi => by
     rw [kW_rseq tid a h]
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 by omega) with
@@ -290,9 +293,8 @@ theorem linuxQuiet_kW (tid : Nat) :
 
 /-- `RseqCsIsolated` at `kW`: the `rseq_cs` bytes are in an anonymous read-write region (no vvar
 byte), no sync location is declared and no byte has an owner. -/
-theorem rseqIso_kW (tid : Nat) : RseqCsIsolated tid (kW tid) := fun a h i _ => by
-  rw [kW_rseq tid a h]
-  refine ⟨fun ⟨r, hr, hb, _⟩ => ?_, fun h => h, fun _ _ h => by cases h⟩
+theorem rseqIso_kW (tid : Nat) : RseqCsIsolated tid (kW tid) := fun _ _ _ _ => by
+  refine ⟨fun _ ⟨r, hr, hb, _⟩ _ => ?_, fun h => h, fun _ _ h => by cases h⟩
   cases hr
   rcases hb with hb | ⟨_, hb⟩ <;> cases hb
 

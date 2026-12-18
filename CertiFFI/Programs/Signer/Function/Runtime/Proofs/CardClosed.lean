@@ -19,11 +19,10 @@ fixed v1 deployment `signerD` (OSW `v1Deploy` at `chip := gb10Chip F₀`, `agree
 * `card_v1C_launched_closed`: the launched headline (`CardLtbV1Launched` at
   `entryPC := r.base + e_entry`, `AtLaunch := ImageAtLaunch r`).
 
-Remaining hypothesis: `TrustV` / `TrustVL` (rows D-TRUSTV / D-TRUSTVL). CONDITIONAL: the
-witness AT this instance (`lb = r.base`, `base = r.base + Facts.lessThanBitOff`, `F = SignerFootprint r`) is
-pending (a witness state with the signer offsets; reviewer-2 D2049); the generic head
-`card_v1C'_launched` is witnessed by `trustVL_nonvacuous` (`TrustVLWitness`).
-`SignerFootprint` excludes the rseq `kernelFields`, which contain its `zeroFields` (`rseq_cs`).
+The claims remain conditional on `TrustV` / `TrustVL` (D-TRUSTV / D-TRUSTVL).
+`CardClosedWitness` exercises the concrete instance with zero-step views.
+It does not exercise the per-step obligations. The signer footprint excludes
+every top-byte alias of vvar and of the rseq kernel fields, including rseq_cs.
 -/
 @[expose] public noncomputable section
 open IsaWitness.Std UserView OSWitness.Machine OSWitness.Contract OSWitness.Deploy

@@ -23,11 +23,12 @@ open IsaWitness.Std (State)
 namespace CertiFFI.Generic.Card.LessThanBit
 set_option autoImplicit false
 
-/-- The 8 bytes of `rseq_cs` of `tid`'s registered rseq area (if any) are no vvar byte, no
-synchronization location and owned by no other thread. -/
+/-- The 8 bytes of `rseq_cs` of `tid`'s registered rseq area (if any) are no top-byte alias of a
+vvar byte (a vvar update is seen at every alias under TBI, D2475), no synchronization location and
+owned by no other thread. -/
 def RseqCsIsolated (tid : Nat) (k : LinuxK) : Prop :=
   ∀ a, k.rseqReg tid = some a → ∀ i < 8,
-    ¬ VvarByte k (a.1 + 8#64 + BitVec.ofNat 64 i) ∧
+    (∀ w, VvarByte k w → ¬ TagAlias w (a.1 + 8#64 + BitVec.ofNat 64 i)) ∧
       ¬ k.syncSet (a.1 + 8#64 + BitVec.ofNat 64 i) ∧
       ∀ t', t' ≠ tid → k.owner (a.1 + 8#64 + BitVec.ofNat 64 i) ≠ some t'
 
@@ -98,12 +99,12 @@ theorem quiet_envStep {tid : Nat} {F : VA → Prop} {k k' : LinuxK} {u u' : User
   rcases h with ⟨hk, hv⟩ | ⟨hk, hh⟩ | hc | hl | ⟨hk, hr⟩ | ⟨hk, hp⟩
   · -- vvar update: memory kept outside the vvar bytes
     rw [hk]
-    have hm : MemConfined (vvarBytes k) u.mem u'.mem := by
+    have hm : MemConfinedT (vvarBytes k) u.mem u'.mem := by
       have := hv.2.2.1
       rwa [show (linuxOS vvar vdso fa).provided.kernelRegions = vvarBytes from
         provided_kernelRegions vvar] at this
-    exact ⟨same u' fun a ha i hi8 =>
-      hm _ fun hb => (hi a ha i hi8).1 ((inBuffers_vvarBytes k _).mp hb), hi⟩
+    exact ⟨same u' fun a ha i hi8 => hm _ fun ⟨w, hb, ht⟩ =>
+      (hi a ha i hi8).1 w ((inBuffers_vvarBytes k _).mp hb) ht, hi⟩
   · -- hardware flag update: memory kept
     rw [hk]
     exact ⟨same u' fun _ _ _ _ => congrFun hh.2.1 _, hi⟩
@@ -159,5 +160,25 @@ theorem quiet_envChain {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tid :
   | env h1 he _ _ _ ih =>
     obtain ⟨hq', hi'⟩ := quiet_envStep (D.envNamed _ _ _ _ _ he) (linuxQuiet_of_sameRM h1 hq) hi
     exact ih hq' hi'
+
+/-- D2476. D-LINUXMAP (v) supplies the two address bounds at citation.
+Raw disjointness (D-RSEQ), synchronization and ownership remain separate
+obligations. For these low addresses, a top-byte alias is equality. -/
+theorem rseqCsIsolated_of_low {tid : Nat} {k : LinuxK}
+    (hvvar : ∀ w, VvarByte k w → w.toNat < 2 ^ 56)
+    (hrseq : ∀ a, k.rseqReg tid = some a → ∀ i < 8,
+      (a.1 + 8#64 + BitVec.ofNat 64 i).toNat < 2 ^ 56)
+    (hraw : ∀ a, k.rseqReg tid = some a → ∀ i < 8,
+      ¬ VvarByte k (a.1 + 8#64 + BitVec.ofNat 64 i) ∧
+        ¬ k.syncSet (a.1 + 8#64 + BitVec.ofNat 64 i) ∧
+        ∀ t', t' ≠ tid → k.owner (a.1 + 8#64 + BitVec.ofNat 64 i) ≠ some t') :
+    RseqCsIsolated tid k := by
+  intro a ha i hi
+  obtain ⟨hne, hrest⟩ := hraw a ha i hi
+  refine ⟨?_, hrest⟩
+  intro w hw halias
+  unfold TagAlias at halias
+  rw [Nat.mod_eq_of_lt (hvvar w hw), Nat.mod_eq_of_lt (hrseq a ha i hi)] at halias
+  exact hne (BitVec.eq_of_toNat_eq halias ▸ hw)
 
 end CertiFFI.Generic.Card.LessThanBit

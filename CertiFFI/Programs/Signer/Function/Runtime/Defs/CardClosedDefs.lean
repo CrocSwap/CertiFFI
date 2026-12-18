@@ -17,14 +17,21 @@ open OSWitness.Linux (linuxOS)
 namespace CertiFFI.Programs.Signer.Runtime
 set_option autoImplicit false
 
-/-- **The signer card footprint** (boss 00:20Z): the user (low-half) bytes the environment keeps
-during a card window, i.e. every low-half byte except the vvar pages (kernel timekeeping writes
-them) and the kernel-written fields of the main thread's `struct rseq`. Evidence that no other
-environment write touches it during the window: D-TRUSTV (ViewKept/LinuxQuiet; lazy-free pages
-need no `MADV_FREE` by the signer). -/
+/-- All virtual addresses sharing bits 55..0 with a byte in `P`.
+The v0.1 interface has no KitMem tag closure. -/
+def SignerTagClosed (P : VA → Prop) (va : VA) : Prop :=
+  ∃ w : VA, w.toNat % 2^56 = va.toNat % 2^56 ∧ P w
+
+/-- The low-half bytes preserved during a signer card window. With TBI0
+enabled, a kernel write to vvar or to an rseq kernel field can change
+content at every top-byte alias. Excluding the entire alias classes gives
+the tag interior of the raw footprint. The exclusion applies independently
+of the current TCR. The card still requires each accessed byte to lie in
+this footprint, and ViewKept still requires content equality there. -/
 def SignerFootprint (r : LaunchRecord) (va : VA) : Prop :=
-  va.getLsbD 55 = false ∧ ¬ InRange r.vvar OSWitness.Linux.vvarLen va ∧
-    ¬ InBuffers (OSWitness.Linux.linuxRseq r.rseqArea).kernelFields va
+  va.getLsbD 55 = false ∧
+    ¬ SignerTagClosed (InRange r.vvar OSWitness.Linux.vvarLen) va ∧
+    ¬ SignerTagClosed (InBuffers (OSWitness.Linux.linuxRseq r.rseqArea).kernelFields) va
 
 /-- **The fixed v1 deployment** of the signer (OSW `v1Deploy`, D2052/D2055 form): GB10 chip at
 the measured EL0 ID view `F₀`, its agreement theorem, `v1Maintains`. `path`, `fp`, `F₀`,

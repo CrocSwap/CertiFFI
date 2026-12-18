@@ -111,3 +111,5 @@ tools/evidence/ct0/sealpos-e.c	0x4a0000	d69f2a75	sym v2_pool+0x0	pool base (Fact
 tools/evidence/ct0/sealpos-e.c	0x144a0000	d69f2a75	sym mi_process_heap_main+0x0	HEAPMAIN: mode A
 tools/evidence/ct0/sealpos-e.c	0x144a7198	d69f2a75	sym _mi_page_map_max_address+0x0	PMMAX: mode A
 tools/constraints/LAUNCHCFG/launchcfg.py	0x200000	any	-	STATX_ATTR_DAX (statx stx_attributes flag), not an address
+tools/evidence/d2475/README.md	0x20160	any	-	Synthetic W11 leaf PA of the vvar sequence word, independent of the signer image
+tools/evidence/d2476/README.md	0x20160	any	-	IscVarW synthetic getrandom buffer PA, independent of the signer image
