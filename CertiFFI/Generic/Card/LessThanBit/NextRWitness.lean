@@ -14,8 +14,9 @@ public import CertiFFI.Generic.Card.LessThanBit.NextR
 `nextR_hyps`: at the IRQ-pending `stQ` (the card at `0x80`, line word `0`, the card inventory),
 `CodeR` (from the entry `XView` by `XView.toXViewR`), `CodeLeafOK` (isaw
 `SvebCodeLeaf.codeLeafOK_of_code` from `XView`'s code image and separation), the PC tie, the
-configuration facts (from `InvR`'s `S3HypFullG`), the alignment and word 0's static facts hold
-jointly, with the conclusion `NextWordFactsR`. A model instance, not image-bound evidence.
+configuration facts (from `InvR`'s `S3HypFullG`), the alignment and word 0's six static facts
+(all stated, reviewer-2 LOW-1) hold jointly, with the conclusion `NextWordFactsR`. A model
+instance, not image-bound evidence.
 The `stQ` entry facts are private copies of `ExitRWitness`'s (that file is edited separately).
 -/
 @[expose] public noncomputable section
@@ -27,6 +28,7 @@ open OSWitness.Contract IsaWitness.Release.Export IsaWitness.Release.Export.Card
 open CertiFFI.Generic.Card.LessThanBit
 open IsaWitness.Release.Export.LtbSealIrqWitness (stQ)
 open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.L6
+open IsaWitness.Std.Release
 
 attribute [local instance] SveV1Closed.missingSysValid
 attribute [local instance] SveV1Closed.modelFacts_ForArch
@@ -128,6 +130,10 @@ private theorem cardEntryS_stQ : CardEntryS 0x80#64 0#64 0#64 stQ where
   tlb := by decide +kernel
   a64 := by intro h; cases h
 
+/-- The card's word 0 as the fetch assembles it. -/
+abbrev cw0 : BitVec 32 :=
+  IsaWitness.Release.Export.CodeFetchView.codeWord (cb 0 0) (cb 0 1) (cb 0 2) (cb 0 3)
+
 set_option maxHeartbeats 200000 in
 /-- **3c-3 W: `nextWordFactsR_of_views`'s hypotheses hold jointly** at `stQ` (line base `0x80`,
 word `0`, the card inventory): `CodeR` (from `XView` by `XView.toXViewR`), `CodeLeafOK` (from
@@ -139,6 +145,13 @@ theorem nextR_hyps :
     (∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc stQ = some acc ∧
       Translate.InScope stQ stQ.regs._PC acc c ∧ c.oaBits < 56) ∧
     stQ.regs._PC.toNat % 4 = 0 ∧
+    (∃ f, classifyForm cw0 = some f ∧ (Words.invNoLs64 f).isSome) ∧
+    LdxpOverlap128Word cw0 = false ∧
+    ImpDefSysWord cw0 = false ∧
+    EsbWord cw0 = false ∧
+    WordOK357S cw0 ∧
+    (∀ f0 f, classifyForm cw0 = some f0 →
+      classifyFormAbove f0.seeIndex cw0 = some f → (Words.invNoLs64 f).isSome) ∧
     IsaWitness.Release.Export.S3RebuildR.NextWordFactsR Words.invNoLs64 stQ
       (cb 0 0) (cb 0 1) (cb 0 2) (cb 0 3) := by
   obtain ⟨⟨k, hk, -, hInv, hX⟩, -⟩ :=
@@ -174,15 +187,19 @@ theorem nextR_hyps :
   have cw : IsaWitness.Release.Export.CodeFetchView.codeWord (cb 0 0) (cb 0 1) (cb 0 2) (cb 0 3) =
       words 0 := by decide +kernel
   obtain ⟨⟨f, h1, h2⟩, hl, hi, he, h3, hr⟩ := Words.word0_static
-  refine ⟨hR, hL, hp, hcfg, hal, nextWordFactsR_of_views hR hL (by decide) hp hcfg hal ?_ ?_ ?_
-    ?_ ?_ ?_⟩ <;> rw [cw]
-  · exact ⟨f, h1, Words.invNoLs64_of_full f (Words.form_noLs64 (by decide) h1) h2⟩
-  · exact hl
-  · exact hi
-  · exact he
-  · exact h3
-  · exact fun f0 g a b => Words.invNoLs64_of_full g (Words.formAbove_noLs64 (by decide) b)
+  have s1 : ∃ f, classifyForm (IsaWitness.Release.Export.CodeFetchView.codeWord (cb 0 0) (cb 0 1)
+      (cb 0 2) (cb 0 3)) = some f ∧ (Words.invNoLs64 f).isSome := by
+    rw [cw]; exact ⟨f, h1, Words.invNoLs64_of_full f (Words.form_noLs64 (by decide) h1) h2⟩
+  have s6 : ∀ f0 f, classifyForm (IsaWitness.Release.Export.CodeFetchView.codeWord (cb 0 0)
+      (cb 0 1) (cb 0 2) (cb 0 3)) = some f0 → classifyFormAbove f0.seeIndex
+      (IsaWitness.Release.Export.CodeFetchView.codeWord (cb 0 0) (cb 0 1) (cb 0 2) (cb 0 3)) =
+        some f → (Words.invNoLs64 f).isSome := by
+    rw [cw]
+    exact fun f0 g a b => Words.invNoLs64_of_full g (Words.formAbove_noLs64 (by decide) b)
       (hr f0 g a b)
+  rw [← cw] at hl hi he h3
+  exact ⟨hR, hL, hp, hcfg, hal, s1, hl, hi, he, h3, s6,
+    nextWordFactsR_of_views hR hL (by decide) hp hcfg hal s1 hl hi he h3 s6⟩
 
 end CertiFFI.Generic.Card.LessThanBit.NextRWitness
 
