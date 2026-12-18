@@ -2193,6 +2193,7 @@ def c_release(root, mods):
 
 # ---------------------------------------------------------------- C-level (D2461 P10; Doug D2487)
 DEPLOY_LEVELS = ("chip", "os-deployment")
+PROGRAM_SCOPED_KINDS = ("launcher", "program-gate")
 HALF_RE = re.compile(r"tools/premises\.tsv#([A-Za-z0-9][A-Za-z0-9-]*)")
 FACTS_RE = re.compile(r"@facts:([A-Z][A-Za-z0-9]*)\.")
 
@@ -2205,8 +2206,10 @@ def c_level(root, mods):
      L1 every premises.tsv level is valid, and a half names an existing premises.tsv row whose level is chip or
         os-deployment (a split is across levels: a deployment half and a program half).
      L2 a chip/os-deployment row whose statement names a program fact (@facts:<Program>.) has a program half.
-     L3 no constraints.tsv entry other than kind 'launcher' cites (column row) a program-level row: the library
-        of deployment constraints stays program-generic (a per-program check is a launcher entry).
+     L3 the library of deployment constraints stays program-generic: only a constraints.tsv entry of kind
+        'launcher' or 'program-gate' (PROGRAM_SCOPED_KINDS) may cite (column row) a program-level row, and a
+        'program-gate' entry MUST cite a program set row (runtime-arch/ct-m3, boss D2490: a gate check of one
+        program's process or image; the registry keeps it to that program's deploy profile).
      L4 no program set row has the id of a chip/os-deployment premises.tsv row (no deployment fact in a set);
         a set row's own level must be program (program_premises).
      L5 every chip/os-deployment row still in premises.tsv is in the library (a constraints.tsv entry cites it)
@@ -2262,9 +2265,12 @@ def c_level(root, mods):
     for c in cons:
         if c.get("row", "-") != "-":
             cited.setdefault(c["row"], []).append(c["id"])
-            if c["row"] in prog_rows and c["kind"] != "launcher":
+            if c["row"] in prog_rows and c["kind"] not in PROGRAM_SCOPED_KINDS:
                 v.append(f"L3 {c['id']}: a {c['kind']} entry of the deployment library cites the program row "
-                         f"{c['row']} (a per-program check is kind launcher; the library stays program-generic)")
+                         f"{c['row']} (a per-program check is kind launcher or program-gate; the library stays "
+                         "program-generic)")
+        if c["kind"] == "program-gate" and c.get("row", "-") not in sets:
+            v.append(f"L3 {c['id']}: a program-gate entry must cite a program set row, not {c.get('row', '-')!r}")
     for sid, (prog, r) in sets.items():
         if sid in prem and prem[sid][li] in DEPLOY_LEVELS:
             v.append(f"L4 programs/{prog}/premises.tsv: {sid} is a {prem[sid][li]} row of premises.tsv "

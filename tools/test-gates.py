@@ -1129,6 +1129,18 @@ if scenario("misc"):
         "L2 D-LINUXMAP:")
     _lv("L3 a policy entry citing a program set row", [(_sx(_cp), _col(_cg, "VHE", _ch.index("row"), "D-DECREF"))],
         "L3 VHE: a policy entry of the deployment library cites the program row D-DECREF")
+    _lv("L3 a program-gate entry citing a deployment row", [(_sx(_cp), _col(_cg, "VHE", _ch.index("kind"), "program-gate"))],
+        "L3 VHE: a program-gate entry must cite a program set row, not 'D-VHE'")
+    _lv("L3 a program-gate entry citing nothing", [(_sx(_cp), _col(_col(_cg, "NOPERF", _ch.index("kind"), "program-gate"), "NOPERF", _ch.index("row"), "-"))],
+        "L3 NOPERF: a program-gate entry must cite a program set row, not '-'")
+    _pgk = _cg
+    for _cid in [x.split(":")[0][3:] for x in _lv0 if x.startswith("L3 ")]:
+        _pgk = _col(_pgk, _cid, _ch.index("kind"), "program-gate")
+    write(d, _sx(_cp), _pgk)
+    _l3 = [x for x in _mg.c_level(d, []) if x.startswith("L3 ")]
+    write(d, _sx(_cp), _cg)
+    print(f"{'PASS' if not _l3 else 'MISS'} misc: C-level L3 accepts program-gate entries citing set rows")
+    if _l3: FAILS.append(f"misc: C-level program-gate re-kind still FAILs L3: {_l3!r}")
     _dc = next(l for l in _xg.splitlines() if l.startswith("D-DECREF\t"))
     _lv("L4 a deployment row's id in a program set", [(_sx(_xp), _xg.rstrip("\n") + "\n" + "D-NOPERF" + _dc[len("D-DECREF"):] + "\n")],
         "L4 programs/signer-v2/premises.tsv: D-NOPERF is a os-deployment row")
