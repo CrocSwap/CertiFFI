@@ -15,8 +15,9 @@ residency assumption), a model cycle from `seeReset p` that ends above EL0 is on
   keeps HCR_EL2 (`Exit.exit_interrupt`, through `InvR`'s `TouchedRes → ReadyRes`);
 * the fetch's own instruction abort (the fetch translation's `.fault` arm,
   `CardFetchAbortExit.el_ne0_fetchAbort_exit`): `el ∈ {1, 2}`, `ELR_ELx` = the PC, a synchronous
-  vector slot, HCR_EL2 and the user registers kept, the EL0 views kept under the EL2&0 host, and
-  the saved SPSR from the entry's reads;
+  vector slot, HCR_EL2 and the user registers kept, the EL0 views kept under the EL2&0 host,
+  the saved SPSR from the entry's reads, and the routed level stated at the cycle start
+  `seeReset p` (reviewer-2 MED-1);
 * the residual case for V3a-1b: an LDP word (0, 1, 12, 15) whose fetch bytes are EL0-fetchable but
   whose 16 load bytes are not all EL0-readable (`¬ TouchedRes`). V3a-1b classifies it as the
   LDP's data abort (irqwitness V2g). Until V3a-1b discharges (C), this theorem does NOT close the
@@ -133,6 +134,9 @@ theorem card_exit_irq_or_abort (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
         q0.regs.PSTATE.nRW = (seeReset p).regs.PSTATE.nRW ∧
         q0.regs.FeatureImpl = (seeReset p).regs.FeatureImpl ∧
         el = IsaWitness.Std.Exception.abortTarget (IsaWitness.Std.Regime.el2Enabled q0).1
+          ((Register.HCR_EL2.get (seeReset p).regs).getLsbD 27) false ∧
+        el = IsaWitness.Std.Exception.abortTarget
+          (IsaWitness.Std.Regime.el2Enabled (seeReset p)).1
           ((Register.HCR_EL2.get (seeReset p).regs).getLsbD 27) false) ∨
     ((k = 0 ∨ k = 1 ∨ k = 12 ∨ k = 15) ∧
       (∀ i < 4, (Translate.el0FetchPA? (seeReset p)
