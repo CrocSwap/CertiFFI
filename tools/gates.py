@@ -14,7 +14,7 @@ tools/gates.py were read as references only.
 
 C-card replaces the interim C-card0 quarantine (lands with ProgramCardV1 / B2; boss D527).
 """
-import argparse, ast, datetime, json, os, re, shutil, subprocess, sys, time
+import argparse, ast, glob, hashlib, datetime, json, os, re, shutil, subprocess, sys, time
 
 # ---------------------------------------------------------------- the source tree
 
@@ -474,7 +474,7 @@ def semantic(root, mods):
     suspended = [c for c, _, _ in claims if eff[c] == "SUSPENDED"]
     if suspended:   # boss 08:45Z: NOT CITABLE until Doug re-rules
         body += f"\n#phasec_suspended [{', '.join(suspended)}]\n"
-    body += "\n#phasec_all_end\n"
+    body += "\n#phasec_all_end\n" + bridge_command()
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
     with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
         gen = os.path.join(td, "PhasecSemantic.lean")
@@ -717,7 +717,8 @@ def read_claims(root):
     (Doug D2084): the theorem witnessing that the claim's hypotheses are jointly satisfiable with
     every guarded clause exercised, `-` for none (a C-claim failure); unexercised (D2084 spec v2):
     comma list of the guarded-clause ids the witness does not exercise, `-` for none. The expected
-    type is generated from the claim (#phasec_witness).
+    type is generated from the claim (#phasec_witness). wkind (Doug D2464, provisional D2466): the
+    witness's kind, joint | recorded | replay (`-` when there is no witness); C-wkind checks it.
     tools/premises.tsv: id, kind, constant, statement, owner, evidence, verdict, level.
       level (D2461 P1, boss D2473): model | chip | os-deployment | program | retiring (PREMISE_LEVELS).
       kind v1deploy-param: id is a v1Deploy PROPOSITION parameter name, constant OSWitness.Deploy.v1Deploy;
@@ -731,9 +732,9 @@ def read_claims(root):
     must state exactly the premise, not a larger predicate containing it.
     Both hash-locked by G-lock. Returns (claims as (theorem, statement, premise ids), v1Deploy
     parameter names, ["Constant=id", ...] for model/deployment premises)."""
-    claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)
+    claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)
     prem = read_tsv(os.path.join(root, "tools", "premises.tsv"), 8)
-    for thm, shape, _, pl, _, st, wit, unex in claims:
+    for thm, shape, _, pl, _, st, wit, unex, _ in claims:
         if wit != "-" and not NAME_RE.match(wit):
             raise ValueError(f"claims.tsv: {thm}: bad witness {wit!r}")
         if unex != "-" and any(not x or '"' in x or "\\" in x for x in unex.split(",")):
@@ -778,19 +779,19 @@ def read_claims(root):
 
 def claim_status(root):
     """{theorem: status} from tools/claims.tsv (read_claims validates it)."""
-    return {c[0]: c[5] for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)}
+    return {c[0]: c[5] for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)}
 
 
 def claim_witness(root):
     """{theorem: witness} from tools/claims.tsv (`-`: none)."""
-    return {c[0]: c[6] for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)}
+    return {c[0]: c[6] for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)}
 
 
 def claim_unexercised(root):
     """{theorem: [guarded-clause ids; `id@L`: L proves it vacuous at claim level, Doug D2157]} from
     tools/claims.tsv (D2084 spec v2; `-`: none)."""
     return {c[0]: [x for x in c[7].split(",") if x != "-"]
-            for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)}
+            for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)}
 
 
 def ruling_ids(r):
@@ -817,7 +818,7 @@ def land_base(root):
             table.update(ast.literal_eval(node.value.args[0]))   # a literal update (the test plants)
     if not isinstance(table, dict):
         raise ValueError(f"{base}:tools/gates.py has no literal WITNESS_EXEMPT_IDS")
-    st = {c[0]: c[5] for c in (l.split("\t") for l in show("tools/claims.tsv").splitlines()[1:]) if len(c) == 8}
+    st = {c[0]: c[5] for c in (l.split("\t") for l in show("tools/claims.tsv").splitlines()[1:]) if len(c) in (8, CLAIMS_COLS)}
     try:   # reviewer-2 LOW: the rulings registry AT THE BASE (a commit cannot register the ruling it cites)
         reg = {}
         for l in show("tools/rulings.tsv").splitlines()[1:]:
@@ -987,7 +988,7 @@ def c_claim(root, mods):
     exercised count, the unexercised ids and the opaque (∨/↔) positions."""
     bad = sem_bad(root, mods, "C-claim")
     try:
-        rows = read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)
+        rows = read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)
         pids = {r[0] for r in read_tsv(os.path.join(root, "tools", "premises.tsv"), 8)} | set(program_premises(root))
     except Exception:
         rows, pids = [], set()
@@ -1019,13 +1020,22 @@ def c_claim(root, mods):
             continue
         bad += [f"{t}: WITNESS_EXEMPT_IDS id {i} is not in its unexercised column (stale ruling entry)"
                 for i, *_ in es if i not in [x.split("@")[0] for x in unex[t]]]
-    for thm, _, _, pl, _, st, _, _ in rows:
+    for thm, _, _, pl, _, st, _, _, _ in rows:
         if st == "OPEN":
             bad += [f"{thm}: OPEN row names premise {p}, which has no tools/premises.tsv row"
                     for p in pl.split(",") if p != "-" and p not in named]
     return bad + [f"INFO OPEN claim {r[0]}" for r in sorted(rows) if r[5] == "OPEN"] + \
         [f"INFO WARN SUSPENDED claim {r[0]}: NOT CITABLE until Doug re-rules its by-ruling exemptions (boss 08:45Z)"
          for r in sorted(rows) if r[5] == "SUSPENDED"]
+
+
+def c_fixture(root, mods):
+    """C-fixture (K5, Doug D2466; D2464 ladder T2, catalog class 23, the FE.square fixture pool): no constant
+    defined in a witness/fixture/test/plant module (a module path segment containing Witness or Fixture, or
+    equal to Test(s), Plant(s) or A2W; the IsaWitness and OSWitness roots excepted) lies in the STATEMENT
+    closure of a registered claim: from the claim theorem's type through every constant's type and every
+    non-theorem's value (tools/semantic.lean.in phasecStatementFixtures, in the C-claim run)."""
+    return sem_bad(root, mods, "C-fixture")
 
 
 def g_exec(root, mods):
@@ -1932,7 +1942,8 @@ def c_const(root, mods):
     `#width`) in any other CertiFFI module outside comments, or anywhere in tools/premises.tsv (rows
     cite `@facts:<P>.<name>`, which must resolve). tools/facts/*.tsv must agree with Facts.lean.
     Card instruction encodings, ISA decode masks and synthetic witness addresses are not image values
-    and pass (boss 06:22Z). Generated image data (programfacts segment data, gen-signer-image, and
+    and pass (boss 06:22Z). Witness modules (*Witness*, A2W: the T3 joint witnesses) get NO exemption:
+    an image value there is written by its facts name like anywhere else (Doug D2464 K7(a), D2466). Generated image data (programfacts segment data, gen-signer-image, and
     p2facts MimallocP2: exactly one `-- image sha256:` line) is exempt but must name a pinned image.
     Exemption is by marker text ALONE (reviewer-2 MED): no gate reruns a generator, so a marked
     module is tied to its generator only by review, and a hand edit inside one (a changed data word) is
@@ -2102,6 +2113,1051 @@ def c_const(root, mods):
                 v.append(f"tools/render_premises.py premises.tsv facts/{f}: timed out (30 s)")
     return v
 
+# ---------------------------------------------------------------- C-imgbind (D2466 K4, design runtime-arch)
+
+IMGBIND_MARK = "historical:"
+IMGBIND_SENT_RE = re.compile(r"\.\s+(?=[A-Z(])")     # runtime-arch 06:29Z: sentence ends only, not ';'
+IMGBIND_SCRIPT_RE = re.compile(r"(?<![\w./-])((?:[\w.-]+/)*[\w.-]+\.(?:sh|py|gdb))\b")
+
+
+def _trust_refs(root):
+    """tools/evidence/check/_common.trust_refs, the one parser of a premise row's cited ids (K6 uses it too)."""
+    import importlib.util
+    sp = importlib.util.spec_from_file_location("phasec_evidence_common",
+                                                os.path.join(root, "tools", "evidence", "check", "_common.py"))
+    mod = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(mod)
+    return mod.trust_refs
+
+
+IMGBIND_ALLOW_GUARDS = ("noclosure", "unrun", "golden")
+
+
+def _lean_comment_spans(t):
+    """(start, end) of every Lean comment (`--` to the line end; `/- -/`, nested), skipping string literals."""
+    out, i, n = [], 0, len(t)
+    while i < n:
+        c = t[i]
+        if c == '"':
+            i += 1
+            while i < n and t[i] != '"':
+                i += 2 if t[i] == "\\" else 1
+            i += 1
+        elif t.startswith("--", i):
+            j = t.find("\n", i)
+            j = n if j < 0 else j
+            out.append((i, j)); i = j
+        elif t.startswith("/-", i):
+            d, j = 1, i + 2
+            while j < n and d:
+                if t.startswith("/-", j): d += 1; j += 2
+                elif t.startswith("-/", j): d -= 1; j += 2
+                else: j += 1
+            out.append((i, j)); i = j
+        else:
+            i += 1
+    return out
+
+
+def _py_prose_spans(t):
+    """Docstrings (ast) and #-comments (tokenize) of a Python file, or None when it does not parse."""
+    import io, tokenize
+    try:
+        tree = ast.parse(t)
+        toks = list(tokenize.generate_tokens(io.StringIO(t).readline))
+    except (SyntaxError, ValueError, tokenize.TokenError):
+        return None
+    starts = [0]
+    for line in t.splitlines(True):
+        starts.append(starts[-1] + len(line))
+    lines = t.splitlines(True)
+
+    def off(ln, col_bytes):   # ast columns are UTF-8 byte offsets
+        return starts[ln - 1] + len(lines[ln - 1].encode("utf-8")[:col_bytes].decode("utf-8", "ignore"))
+    out = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+            d = node.body[0]
+            if isinstance(d, ast.Expr) and isinstance(d.value, ast.Constant) and isinstance(d.value.value, str):
+                out.append((off(d.lineno, d.col_offset), off(d.end_lineno, d.end_col_offset)))
+    for tok in toks:
+        if tok.type == tokenize.COMMENT:
+            out.append((starts[tok.start[0] - 1] + tok.start[1], starts[tok.end[0] - 1] + tok.end[1]))
+    return out
+
+
+def _sh_comment_spans(t):
+    """#-comments of a shell script: a # at a line start or after whitespace, outside quotes (approximate)."""
+    out, pos = [], 0
+    for line in t.splitlines(True):
+        q = None
+        for k, ch in enumerate(line):
+            if q:
+                if ch == q: q = None
+            elif ch in "'\"":
+                q = ch
+            elif ch == "#" and (k == 0 or line[k - 1] in " \t"):
+                out.append((pos + k, pos + len(line.rstrip("\n")))); break
+        pos += len(line)
+    return out
+
+
+def _join_comment_lines(t, spans):
+    """Merge comment spans on consecutive lines (only whitespace and one newline between them) into one prose
+    block, so a sentence that wraps over several #/-- lines keeps its marker (runtime-arch R2 08:14Z)."""
+    out = []
+    for a, b in sorted(spans):     # same kind only: '#' with '#', '--' with '--' (never a docstring or /- -/)
+        if out and t[a:a + 1] in ("#", "-") and t[a:a + 2] == t[out[-1][0]:out[-1][0] + 2] \
+                and re.fullmatch(r"[ \t]*\n[ \t]*", t[out[-1][1]:a]):
+            out[-1] = (out[-1][0], b)
+        else:
+            out.append((a, b))
+    return out
+
+
+def _stale_named_constants(root, stale, claim_imgs, images):
+    """K4 addendum (reviewer-2 06:55Z, runtime-arch 07:03Z/07:30Z): value -> description of the named image
+    constants a STALE image has and no claim image has. Locators: every tools/card-gen/golden/*_named.py `named`
+    list and every tools/facts/*.tsv `sym S`/`size S` derivation, resolved with tools/card-gen/factsloc.py on
+    each image (the programfacts machinery, no new evaluator). A value counts when it is >= CONST_MIN, differs
+    from the same locator on every claim image, is no claim image's value of any locator, and is no value of a
+    claim image's ELF (elf_constants: a v2 symbol that happens to equal a v1 locator value is not stale). A locator that
+    refuses on the stale image contributes nothing. Returns (values, problems); problems are fail-closed."""
+    import glob
+    import importlib.util
+    locs, probs = [], []
+    for np_ in sorted(glob.glob(os.path.join(root, "tools", "card-gen", "golden", "*_named.py"))):
+        ns = {}
+        try:
+            exec(compile(open(np_, encoding="utf-8").read(), np_, "exec"), ns)
+        except Exception as e:
+            probs.append(f"C-imgbind: {os.path.relpath(np_, root)} does not load ({type(e).__name__}); "
+                         f"the stale-constant scan is blind"); continue
+        locs += [(n, lo) for n, lo in ns.get("named", [])]
+    for fp in sorted(glob.glob(os.path.join(root, "tools", "facts", "*.tsv"))):
+        for l in open(fp, encoding="utf-8").read().splitlines()[1:]:
+            c = l.split("\t")
+            d = c[3].split() if len(c) > 3 else []
+            if len(d) == 2 and d[0] in ("sym", "size"):
+                locs.append((c[0], (d[0], d[1])))
+    if not locs or not stale:
+        return {}, probs
+    try:
+        sp = importlib.util.spec_from_file_location("phasec_factsloc", os.path.join(root, "tools", "card-gen", "factsloc.py"))
+        fl = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(fl)
+    except Exception as e:
+        return {}, probs + [f"C-imgbind: tools/card-gen/factsloc.py does not load ({type(e).__name__}); the "
+                            f"stale-constant scan is blind"]
+    def res(img, lo):
+        try:
+            x = fl.resolve(img, lo)
+        except Exception:
+            return None
+        return x if isinstance(x, int) else None
+    def img_of(sha):
+        pth = images.get(sha)
+        try:
+            return fl.Img(os.path.expanduser(pth)) if pth else None
+        except Exception:
+            return None
+    cimgs = []
+    for sha in sorted(claim_imgs):
+        im = img_of(sha)
+        if im is None:
+            return {}, probs + [f"C-imgbind: cannot load the claim image {sha[:8]} ({images.get(sha)}); the "
+                                f"stale-constant scan is blind"]
+        cimgs.append(im)
+    cvals = [{n: res(im, lo) for n, lo in locs} for im in cimgs]
+    mine = {x for cv in cvals for x in cv.values() if x is not None}
+    import subprocess
+    for sha in sorted(claim_imgs):       # runtime-arch R1 08:14Z: a value a claim image's ELF has (any .symtab
+        try:                             # st_value, section or segment bound) is not stale-only
+            mine |= set(elf_constants(os.path.expanduser(images[sha])))
+        except (OSError, ValueError, KeyError, subprocess.CalledProcessError):
+            return {}, probs + [f"C-imgbind: cannot read the claim image {sha[:8]}'s ELF; the stale-constant scan "
+                                f"is blind"]
+    out = {}
+    for sha in sorted(stale):
+        im = img_of(sha)
+        if im is None:
+            probs.append(f"C-imgbind: cannot load the stale image {sha[:8]} ({images.get(sha)}); the "
+                         f"stale-constant scan is blind")
+            continue
+        for n, lo in locs:
+            x = res(im, lo)
+            if x is None or x < CONST_MIN or x in mine or any(cv.get(n) == x for cv in cvals):
+                continue
+            out.setdefault(x, f"{n} of {sha[:8]}")
+    return out, probs
+
+
+def _imgbind_scan_files(root, mods, imgs, claim_imgs, images):
+    """K4 scope extension (reviewer-2 MED-1, runtime-arch 06:32Z/06:43Z): every git-tracked *.lean, *.py, *.sh
+    and docs/* file. A STALE image is an images.tsv image no citable or OPEN claim is on. Its sha (8 hex) in
+    PROSE (docs/*; *.py docstrings and #-comments; *.sh #-comments; *.lean comments and docstrings) needs
+    `historical:` earlier in the same sentence (paragraph-bounded); anywhere else (code, strings) it is BAD
+    unless tools/imgbind-allow.tsv lists the file. A *.py that does not parse is BAD whole. In Lean CODE (the
+    C-const file set), a numeric literal equal to a by-value constant of a stale image's ELF (>= CONST_MIN)
+    that no claim image's ELF also has is BAD unless the file is allowlisted.
+    tools/imgbind-allow.tsv (lock-pinned): path, reason, guard. guard noclosure: a .lean module in no claim's
+    statement-or-proof closure (the semantic run's C-imgbind MODS lines; INFO 'unverified' under
+    --no-semantic); unrun: no gate invokes the script (its path or name is not in tools/gates.py or
+    tools/evidence/check/run.py; test-gates.py only edits scripts as plant targets); golden: fixed input by design, the reason says why. A noclosure or unrun
+    row exempts the file's CODE only (its prose still needs the marker); a golden row exempts the whole file,
+    prose included (a golden is compared or sed-matched byte for byte, so it cannot take a marker)."""
+    import subprocess
+    v = []
+    stale = [s for s in imgs if s not in claim_imgs]
+    allow, ap = {}, os.path.join(root, "tools", "imgbind-allow.tsv")
+    if os.path.exists(ap):
+        ls = [l.rstrip("\n") for l in open(ap, encoding="utf-8") if l.strip()]
+        if not ls or ls[0].split("\t") != ["path", "reason", "guard"]:
+            v.append("tools/imgbind-allow.tsv: header must be path, reason, guard")
+        for l in ls[1:]:
+            c = l.split("\t")
+            if len(c) != 3 or not c[1].strip() or c[2] not in IMGBIND_ALLOW_GUARDS:
+                v.append(f"tools/imgbind-allow.tsv: bad row {l!r} (3 columns, a reason, guard in "
+                         f"{'/'.join(IMGBIND_ALLOW_GUARDS)})"); continue
+            if c[0] in allow:
+                v.append(f"tools/imgbind-allow.tsv: {c[0]} listed twice"); continue
+            allow[c[0]] = (c[1], c[2])
+    r = subprocess.run(["git", "-C", root, "ls-files", "-z", "--", "*.lean", "*.py", "*.sh", "docs/*"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        return v + [f"C-imgbind: git ls-files failed: {r.stderr.strip()[:200]}"]
+    files = sorted({f for f in r.stdout.split("\0") if f})
+    for f in sorted(set(allow) - set(files)):
+        v.append(f"tools/imgbind-allow.tsv: {f} is not a git-tracked *.lean/*.py/*.sh/docs file")
+    used = set()
+    s8s = sorted({s[:8] for s in stale})
+    # tokens: the stale sha8, the stale image's build name (its images.tsv path's file stem) and its
+    # stale-only named constants (reviewer-2 06:55Z); same prose/code rules for all three
+    toks = [(re.escape(s8), f"the stale image {s8}") for s8 in s8s]
+    for sha in sorted(stale):
+        stem = os.path.splitext(os.path.basename(images.get(sha) or ""))[0]
+        if len(stem) >= 6:
+            toks.append((rf"(?<![\w.-]){re.escape(stem)}(?![\w-])", f"the stale image's build name {stem} ({sha[:8]})"))
+    sconst, sprobs = _stale_named_constants(root, stale, claim_imgs, images)
+    v += sprobs
+    toks = [(re.compile(rx, re.I), lab) for rx, lab in toks]
+    hexlit = re.compile(r"(?<![\w])0[xX]([0-9a-fA-F]+)(?![0-9a-fA-F_])")    # one pass; values looked up
+    for f in files:
+        try:
+            t = open(os.path.join(root, f), encoding="utf-8", errors="replace").read()
+        except OSError as e:
+            v.append(f"{f}: {e.strerror}"); continue
+        hits = [(m.start(), lab) for rx, lab in toks for m in rx.finditer(t)]
+        if sconst:
+            hits += [(m.start(), f"{int(m[1], 16):#x}, a constant only the stale image has ({sconst[int(m[1], 16)]})")
+                     for m in hexlit.finditer(t) if int(m[1], 16) in sconst]
+        if not hits:
+            continue
+        if f.startswith("docs/"):
+            spans = [(0, len(t))]
+        elif f.endswith(".py"):
+            spans = _py_prose_spans(t)
+            if spans is None:
+                v.append(f"{f}: does not parse as Python, so its stale-image mentions {sorted({x for _, x in hits})} "
+                         f"cannot be placed (BAD whole)")
+                continue
+        elif f.endswith(".sh"):
+            spans = _sh_comment_spans(t)
+        else:
+            spans = _lean_comment_spans(t)
+        spans = _join_comment_lines(t, spans)
+        for o, lab in sorted(hits):
+            ln = t.count("\n", 0, o) + 1
+            sp = next(((a, b) for a, b in spans if a <= o < b), None)
+            if sp is None:
+                if f in allow:
+                    used.add(f); continue
+                v.append(f"{f}:{ln}: names {lab} in code (no claim is on it); "
+                         f"name the current image, or list the file in tools/imgbind-allow.tsv")
+                continue
+            if allow.get(f, ("", ""))[1] == "golden":        # fixed input: its prose is not editable either
+                used.add(f); continue
+            pre = re.split(r"\n[ \t]*(?:#|--)?[ \t]*\n", t[sp[0]:o])[-1]       # this paragraph
+            pre = re.split(r"(?<=[.!?])[ \t]*\n", pre)[-1]                       # a line ending . ! ? ends a sentence
+            pre = re.sub(r"\n[ \t]*(?:#+|--)?[ \t]*", " ", pre)                  # joined comment lines
+            if IMGBIND_MARK not in IMGBIND_SENT_RE.split(pre)[-1]:
+                v.append(f"{f}:{ln}: names {lab} with no '{IMGBIND_MARK}' earlier in the sentence")
+    # stale-image literals in Lean code (the C-const file set: generated data modules are exempt there too)
+    vals, mine, blind = {}, set(), False
+    for sha in sorted(set(imgs)):
+        pth = images.get(sha)
+        try:
+            ks = elf_constants(os.path.expanduser(pth)) if pth else None
+        except (OSError, ValueError, subprocess.CalledProcessError):
+            ks = None
+        if ks is None:   # fail closed: either side unreadable leaves the literal check blind
+            v.append(f"C-imgbind: cannot read the {'stale' if sha in stale else 'claim'} image {sha[:8]}'s ELF "
+                     f"({pth}); the stale-literal check is skipped")
+            blind = True
+            continue
+        for val, what in ks.items():
+            if val < CONST_MIN:
+                continue
+            if sha in stale:
+                vals.setdefault(val, f"{what} of {sha[:8]}")
+            else:
+                mine.add(val)
+    vals = {} if blind else {k: w for k, w in vals.items() if k not in mine}
+    for m in mods:
+        rel = m.rel.replace(os.sep, "/")
+        if not vals or FACTS_HDR in m.raw or FACTS_DATA_MARKER in m.raw or IMAGE_DATA_MARKER in m.raw \
+                or P2FACTS_MARKER in "\n".join(m.raw.splitlines()[:6]):
+            continue
+        for ln, line in enumerate(m.src.splitlines(), 1):
+            for mm in NUM_RE.finditer(line):
+                val = num_value(mm[1])
+                if val in vals:
+                    if rel in allow:
+                        used.add(rel); continue
+                    v.append(f"{rel}:{ln}: {mm[0]} is a constant of a stale image ({vals[val]}), which no "
+                             f"claim image has; list the file in tools/imgbind-allow.tsv if it is not citable")
+    # guards
+    runners = ""
+    # the gate runners (test-gates.py only edits scripts as plant targets and runs none of them)
+    for g in ("gates.py", os.path.join("evidence", "check", "run.py")):
+        gp = os.path.join(root, "tools", g)
+        if os.path.exists(gp):
+            runners += open(gp, encoding="utf-8", errors="replace").read()
+        elif any(gd == "unrun" for _, gd in allow.values()):
+            v.append(f"tools/imgbind-allow.tsv: the gate runner tools/{g} is missing, so no 'unrun' guard can be checked")
+    cmods = None
+    for f, (why, guard) in sorted(allow.items()):
+        if f not in used and f in files:
+            v.append(f"INFO tools/imgbind-allow.tsv: {f} has no stale-image hit now; drop its row")
+        if guard == "unrun":
+            if f in runners or os.path.basename(f) in runners:
+                v.append(f"tools/imgbind-allow.tsv: {f} is guarded 'unrun' but tools/gates.py or tools/evidence/check/run.py names it")
+        elif guard == "noclosure":
+            if not f.endswith(".lean"):
+                v.append(f"tools/imgbind-allow.tsv: {f}: guard noclosure is for a .lean module"); continue
+            if cmods is None:
+                lines, err = semantic(root, mods)
+                if err:
+                    cmods = err
+                else:
+                    cmods = {}
+                    for l in lines:
+                        if l.startswith("C-imgbind MODS "):
+                            w = l.split()
+                            for mn in w[3:]:
+                                cmods.setdefault(mn, w[2])
+            mn = f[:-5].replace("/", ".")
+            if isinstance(cmods, str):
+                if cmods.startswith("INFO "):
+                    v.append(f"INFO tools/imgbind-allow.tsv: {f}: noclosure unverified (semantic run not done here)")
+                else:
+                    v.append(f"tools/imgbind-allow.tsv: {f}: noclosure cannot be checked: {cmods}")
+            elif mn in cmods:
+                v.append(f"tools/imgbind-allow.tsv: {f} is guarded 'noclosure' but is in the closure of claim {cmods[mn]}")
+    return v
+
+
+def c_imgbind(root, mods):
+    """C-imgbind (Doug D2464 K4, provisional D2466): the premise evidence of a claim is bound to the
+    claim's image. For each claims.tsv row that is citable (PROVED, PROVED:<stub>) or OPEN, the image
+    is programs.tsv[program].elf_sha256. Its premise rows are its premises column's premises.tsv ids
+    plus the ids those rows cite (_common.trust_refs: the conjunct rows, as K6 and C-evidence's
+    trust_cover count them). FAIL, per such row:
+     (1) its statement or evidence names another images.tsv image (its 8-hex prefix, which also
+         catches a v1-<sha>/ path) and `historical:` does not occur earlier in the same SENTENCE
+         (runtime-arch K4 decision A: a sentence ends at '. ' before a capital or '(', never at ';');
+     (2) it names a procedure script (*.sh, *.py, *.gdb, resolved in git's tools/evidence and
+         tools/constraints: a path-qualified mention by path suffix, a bare name only when exactly one
+         file has it; an ambiguous bare name is INFO; a script named only in historical sentences is
+         not a procedure of the row) whose text pins an image (an images.tsv sha
+         prefix of 16 hex, or 8 hex) but not the claim's image;
+     A row in no such claim's set is unbound: a mention of an image no such claim is on is INFO only.
+     (3) it names such an image-pinning script but does not record both that script's sha256 (8-hex
+         prefix of the committed file) and the claim image's sha.
+    A script that pins no image is image-independent and needs neither. Not semantic: text only."""
+    import hashlib
+    v = []
+    try:
+        claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)
+        prem = read_tsv(os.path.join(root, "tools", "premises.tsv"), 8)
+        progs = {r[0]: r[1] for r in read_programs(root)}
+        imgs = sorted(read_images(root))
+        trust_refs = _trust_refs(root)
+    except (OSError, ValueError, AttributeError) as e:
+        return [f"C-imgbind: cannot read its inputs: {e}"]
+    P = {r[0]: r for r in prem}
+    r = subprocess.run(["git", "-C", root, "ls-files", "-z", "tools/evidence", "tools/constraints"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        return [f"C-imgbind: git ls-files failed: {r.stderr.strip()[:200]}"]
+    files = [f for f in r.stdout.split("\0") if f]
+    pins_of, sha_of = {}, {}
+
+    def resolve(name):
+        if "/" in name:
+            return [f for f in files if f == name or f.endswith("/" + name)]
+        hit = [f for f in files if os.path.basename(f) == name]
+        return hit if len(hit) == 1 else (None if hit else [])
+
+    def pins(f):
+        if f not in pins_of:
+            with open(os.path.join(root, f), "rb") as fh:
+                b = fh.read()
+            t = b.decode("utf-8", "replace")
+            sha_of[f] = hashlib.sha256(b).hexdigest()
+            pins_of[f] = [s for s in imgs if s[:16] in t or s[:8] in t]
+        return pins_of[f]
+
+    seen = set()
+    for thm, _, prog, pl, _, st, _, _, _ in claims:
+        if not (st == "PROVED" or st == "OPEN" or st.startswith("PROVED:")):
+            continue
+        cur = progs.get(prog)
+        if cur is None:
+            v.append(f"{thm}: program {prog!r} is not a tools/programs.tsv row, so its image is unknown"); continue
+        ids = [i for i in pl.split(",") if i in P]
+        rows = set(ids)
+        for i in ids:
+            rows |= {x for x in trust_refs(P[i][3] + " " + P[i][5], [i], P) if x in P}
+        for i in sorted(rows):
+            if (i, cur) in seen:
+                continue
+            seen.add((i, cur))
+            live = set()        # procedure names in a non-historical position of the evidence
+            for field, txt in (("evidence", P[i][5]), ("statement", P[i][3])):
+                for sent in IMGBIND_SENT_RE.split(txt):
+                    for s8 in sorted({s[:8] for s in imgs if s != cur}):
+                        for m in re.finditer(s8, sent):
+                            if IMGBIND_MARK not in sent[:m.start()]:
+                                v.append(f"{i} (premise of {thm.rsplit('.', 1)[-1]}, image {cur[:8]}): its {field} "
+                                         f"names image {s8} with no '{IMGBIND_MARK}' earlier in the sentence: "
+                                         f"...{sent[max(0, m.start() - 40):m.end() + 12]}...")
+                    if field == "evidence":
+                        for m in IMGBIND_SCRIPT_RE.finditer(sent):
+                            if IMGBIND_MARK not in sent[:m.start()]:
+                                live.add(m[1])
+            procs = set()
+            for name in sorted(live):
+                fs = resolve(name)
+                if fs is None:
+                    v.append(f"INFO {i}: procedure name {name} is ambiguous (several files have it); "
+                             f"write its path to bind it"); continue
+                procs |= set(fs)       # a file named twice (path and bare name) is one procedure
+            for f in sorted(procs):
+                if True:
+                    pp = pins(f)
+                    if not pp:
+                        continue
+                    if cur not in pp:
+                        v.append(f"{i} (premise of {thm.rsplit('.', 1)[-1]}): procedure {f} pins image "
+                                 f"{','.join(x[:8] for x in pp)}, not the claim image {cur[:8]}")
+                    miss = [w for w, ok in (("its sha256 " + sha_of[f][:8], sha_of[f][:8] in P[i][5]),
+                                            ("the image sha " + cur[:8], cur[:8] in P[i][5])) if not ok]
+                    if miss:
+                        v.append(f"{i}: evidence names the image-pinning procedure {f} but does not record "
+                                 f"{' or '.join(miss)}")
+    # runtime-arch 06:33Z: a row in no claim's set has no claim image; another-image mentions (an image no
+    # citable/OPEN claim is on) are reported INFO, never BAD (a row Doug cites later is then bound)
+    bound = {i for i, _ in seen}
+    claim_imgs = {c for _, c in seen} | {progs[r[2]] for r in claims if r[2] in progs and
+                                         (r[5] in ("PROVED", "OPEN") or r[5].startswith("PROVED:"))}
+    for i in sorted(set(P) - bound):
+        for field, txt in (("evidence", P[i][5]), ("statement", P[i][3])):
+            for sent in IMGBIND_SENT_RE.split(txt):
+                for s8 in sorted({s[:8] for s in imgs if s not in claim_imgs}):
+                    if any(IMGBIND_MARK not in sent[:m.start()] for m in re.finditer(s8, sent)):
+                        v.append(f"INFO {i} (in no claim's premise set): its {field} names image {s8}, which no "
+                                 f"citable claim is on, with no '{IMGBIND_MARK}' earlier in the sentence")
+    return v + _imgbind_scan_files(root, mods, imgs, claim_imgs, read_images(root))
+
+
+# ---------------------------------------------------------------- D2464 witness ladder: K1 C-wkind, K3 C-fidelity
+
+CLAIMS_COLS = 9                       # D2466: tools/claims.tsv gained the wkind column
+WKINDS = ("joint", "recorded", "replay")
+LADDER_COLS = ["claim", "image_sha", "model", "chip", "stamp", "audit", "note"]
+# tools/fidelity/stamps.tsv (D2464 T1, K3). One row per fidelity stamp:
+#   id          the stamp's name, cited by tools/ladder.tsv's stamp column.
+#   model       the model key: chash of the canonical ArmFull + Sail.AbstractRealRat import closure (model_keys).
+#   chip        the chip key (tools/fidelity/chipkey.py) of the machine the replay was recorded on.
+#   image_sha   sha256 of the traced ELF: the program's tools/programs.tsv pin.
+#   replay_sha  chash of that closure under the keyword strip: the model tree the replay actually ran.
+#   slices_sha  sha256 of the recording the replay compared against (the trace, e.g. full.txt); it identifies the
+#               recorded run and its slices. The gate cannot recompute it; the verdict must state it.
+#   coverage    free text: what the replay compared and every exclusion (E1..), as the signer states it.
+#   result      PASS or FAIL.
+#   signed      the signer's bus id (reviewer-2-<hex4>).
+#   date        YYYY-MM-DD.
+#   verdict     the bus id of the signer's verdict message. The message is kept verbatim as
+#               tools/fidelity/verdicts/<verdict>.md (a copy of the bus message file: its header lines id:, from:,
+#               to:, subject:, created:, a blank line, then the body), and tools/fidelity/verdicts.tsv records that
+#               the copy was compared byte for byte with the bus store (tools/fidelity/verdict-record.py).
+STAMP_COLS = ["id", "model", "chip", "image_sha", "replay_sha", "slices_sha", "coverage", "result", "signed", "date",
+              "verdict"]
+VERDICT_DIR = os.path.join("tools", "fidelity", "verdicts")
+BUSID_RE = re.compile(r"\d{8}T\d{6}\.\d{6}Z-[0-9a-f]{4}")
+# tools/fidelity/verdicts.tsv (reviewer-2 LOW-2): one row per vendored verdict. sha256 is the bus message file's
+# sha256 as tools/fidelity/verdict-record.py found it in the bus store (every copy there byte-identical),
+# checked_by the bus id of the agent who ran it, date YYYY-MM-DD.
+VERDICT_REC_COLS = ["id", "sha256", "from", "checked_by", "date"]
+
+
+def _verdict_files(root):
+    """{id: (header dict, body)} of every tools/fidelity/verdicts/*.md (cached per root)."""
+    if root in _VERDICTS:
+        return _VERDICTS[root]
+    out = {}
+    for f in sorted(glob.glob(os.path.join(root, VERDICT_DIR, "*.md"))):
+        try:
+            text = open(f, encoding="utf-8").read()
+        except OSError:
+            continue
+        head, _, body = text.partition("\n\n")
+        out[os.path.basename(f)[:-3]] = (dict(l.split(": ", 1) for l in head.splitlines() if ": " in l), body)
+    _VERDICTS[root] = out
+    return out
+
+
+_VERDICTS = {}
+
+
+def verdict_binding(root, sr, audits):
+    """boss D2481 (reviewer-2): a stamp row is bound to the signer's bus verdict, not to a git author (which is
+    self-declared). The row's verdict id names tools/fidelity/verdicts/<id>.md, a verbatim copy of the bus message.
+    Its header must carry the same id and `from:` the row's signer. Its text must name the stamp id and
+    the FULL value of each of model, chip, image_sha, replay_sha and slices_sha (reviewer-2 LOW-1), so the row says
+    what was signed, and the word PASS for a PASS row; and the FULL sha256 of every audit record a ladder row pairs
+    with this stamp. It must be the signer's LATEST verdict naming the stamp (reviewer-2 MED-1): a later
+    tools/fidelity/verdicts/ file from the signer that names the stamp supersedes it (bus ids sort by time), so a
+    narrowing or withdrawal, once vendored, cannot be bypassed by citing the earlier PASS. tools/fidelity/
+    verdicts.tsv must record the copy's sha256 as checked against the bus store (reviewer-2 LOW-2). A copy can still be edited in a
+    commit: G-lock locks it, and anyone with bus read access can compare it with the bus file (sha256). This binds
+    the row to the verdict text; it does not authenticate the sender. Returns the problems."""
+    out, sid, vid = [], sr[0], sr[10]
+    if not BUSID_RE.fullmatch(vid):
+        return [f"stamp {sid}: verdict {vid!r} is not a bus message id"]
+    path = os.path.join(root, VERDICT_DIR, vid + ".md")
+    try:
+        text = open(path, encoding="utf-8").read()
+    except OSError:
+        return [f"stamp {sid}: no {VERDICT_DIR}/{vid}.md (the verbatim bus verdict)"]
+    head, _, body = text.partition("\n\n")
+    hdr = dict(l.split(": ", 1) for l in head.splitlines() if ": " in l)
+    if hdr.get("id") != vid:
+        out.append(f"stamp {sid}: {VERDICT_DIR}/{vid}.md has header id {hdr.get('id')!r}")
+    if hdr.get("from") != sr[8]:
+        out.append(f"stamp {sid}: verdict {vid} is from {hdr.get('from')!r}, not the signer {sr[8]!r}")
+    names = lambda b: re.search(rf"(?<![\w-]){re.escape(sid)}(?![\w-])", b)
+    if not names(body):
+        out.append(f"stamp {sid}: verdict {vid} does not name the stamp")
+    if sr[7] == "PASS" and not re.search(r"\bPASS\b", body):
+        out.append(f"stamp {sid}: verdict {vid} does not say PASS")
+    for col, x in (("model", sr[1]), ("chip", sr[2]), ("image_sha", sr[3]), ("replay_sha", sr[4]), ("slices_sha", sr[5])):
+        if x not in body:
+            out.append(f"stamp {sid}: verdict {vid} does not state its full {col} {x[:8]}")
+    later = sorted(k for k, (h, b) in _verdict_files(root).items()
+                   if k > vid and h.get("from") == sr[8] and names(b))
+    if later:
+        out.append(f"stamp {sid}: verdict {vid} is superseded: {sr[8]}'s later verdict {later[-1]} also names the "
+                   f"stamp, so cite the latest")
+    try:
+        rec = {r[0]: r for r in read_table(root, os.path.join("tools", "fidelity", "verdicts.tsv"), VERDICT_REC_COLS)}
+    except (OSError, ValueError) as e:
+        rec = {}
+        out.append(f"stamp {sid}: tools/fidelity/verdicts.tsv unreadable ({e})")
+    r = rec.get(vid)
+    h = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    if r is None:
+        out.append(f"stamp {sid}: verdict {vid} has no tools/fidelity/verdicts.tsv row (the copy was never compared "
+                   f"with the bus store: tools/fidelity/verdict-record.py)")
+    elif r[1] != h or r[2] != hdr.get("from") or (not BUSID_RE.fullmatch(r[3]) and not re.fullmatch(r"[a-z0-9-]+-[0-9a-f]{4}", r[3])):
+        out.append(f"stamp {sid}: tools/fidelity/verdicts.tsv row {vid} does not match the copy (sha256 {h[:16]}, "
+                   f"from {hdr.get('from')!r}) or names no checker")
+    for a in sorted(audits):
+        try:
+            h = hashlib.sha256(open(os.path.join(root, a), "rb").read()).hexdigest()
+        except OSError:
+            continue   # a missing record is ladder_check's finding
+        if h not in body:
+            out.append(f"stamp {sid}: verdict {vid} does not name the sha256 of the audit record {a} ({h[:16]})")
+    return out
+MODEL_DIR = os.path.join(".lake", "packages", "IsaWitness", "model")
+SHA64_RE = re.compile(r"[0-9a-f]{64}")
+
+
+MODEL_ROOTS = ("ArmFull", "Sail.AbstractRealRat")   # the T0 replay's model imports (pipeline-f6d9 07:09Z)
+
+
+def _stripcheck(root):
+    import importlib.util
+    sp = importlib.util.spec_from_file_location("phasec_stripcheck", os.path.join(root, "tools", "fidelity", "stripcheck.py"))
+    mod = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(mod)
+    return mod
+
+
+_MODELKEY = {}
+
+
+def model_keys(root):
+    """(model key, strip key) or None (runtime-arch 07:09Z, pipeline's tools/fidelity/stripcheck.py). The model
+    key is the CANONICAL source import closure of MODEL_ROOTS inside the pinned IsaWitness model package
+    (.lake/packages/IsaWitness/model, lake-manifest's IsaWitnessModel): sha256 over the sorted
+    `module\0sha256(file)\n` lines (stripcheck.chash). The strip key is the same closure after the D553 keyword
+    strip (stripcheck.transform: `noncomputable def` -> `def` in ArmFull.Fn.* and ArmFull's initialState), i.e.
+    the tree a T0/T1 replay may run. A content key over the closure only: a repin or a file outside the closure
+    leaves it, any closure edit moves it and makes every stamp for the old key stale."""
+    if root in _MODELKEY:
+        return _MODELKEY[root]
+    d = os.path.join(root, MODEL_DIR)
+    sc, src = None, {}
+    try:
+        sc = _stripcheck(root)
+        src, _ = sc.closure(d, list(MODEL_ROOTS))
+    except (OSError, UnicodeDecodeError, AttributeError, SyntaxError):
+        src = {}
+    _MODELKEY[root] = (sc.chash(src), sc.chash({m: sc.transform(m, x) for m, x in src.items()})) if src else None
+    return _MODELKEY[root]
+
+
+def model_key(root):
+    k = model_keys(root)
+    return k[0] if k else None
+
+
+def read_table(root, rel, cols):
+    """A lock-pinned TSV with exactly the header `cols` and that many non-empty columns per row."""
+    with open(os.path.join(root, rel), encoding="utf-8") as f:
+        ls = [l.rstrip("\n") for l in f if l.strip()]
+    if not ls or ls[0].split("\t") != cols:
+        raise ValueError(f"{rel}: header must be {', '.join(cols)}")
+    out = []
+    for l in ls[1:]:
+        c = l.split("\t")
+        if len(c) != len(cols) or not all(x.strip() for x in c):
+            raise ValueError(f"{rel}: bad row {l[:120]!r} ({len(cols)} non-empty columns)")
+        out.append(c)
+    return out
+
+
+def citable_status(st):
+    return st == "PROVED" or st.startswith("PROVED:")
+
+
+_LADDER = {}
+
+
+def ladder_check(root):
+    """K3 (Doug D2464 T1, provisional D2466; design runtime-arch): (findings, {claim: current}). Every
+    claims.tsv claim that is citable (PROVED, PROVED:<stub>) or OPEN has exactly one tools/ladder.tsv row
+    (claim, image_sha, model, chip, stamp, audit, note); SUSPENDED and unknown claims have none. image_sha is
+    programs.tsv[program]; model is the current model_key; chip is a 64-hex chip key (tools/fidelity/chipkey.py).
+    stamp is a tools/fidelity/stamps.tsv id whose (model, chip, image_sha) equal the row's, whose replay_sha is
+    the model closure under the keyword strip (the tree the replay ran), result PASS, signed by reviewer-2 and
+    bound to the signer's bus verdict (verdict_binding: boss D2481). There is NO pending class (Doug D2485): a
+    citable or OPEN claim without a valid stamp FAILs, so a claim's checks and its stamp land in one commit. audit:
+    a signer program's claim needs its T0 record (a tools/fidelity/ file: one full differential replay per image);
+    OPEN is only for a non-signer program's claim; n/a only for a non-signer program."""
+    if root in _LADDER:
+        return _LADDER[root]
+    v, cur = [], {}
+    try:
+        claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)
+        progs = {r[0]: r[1] for r in read_programs(root)}
+        L = read_table(root, os.path.join("tools", "ladder.tsv"), LADDER_COLS)
+        S = read_table(root, os.path.join("tools", "fidelity", "stamps.tsv"), STAMP_COLS)
+    except (OSError, ValueError) as e:
+        _LADDER[root] = ([f"C-fidelity: cannot read its inputs: {e}"], {})
+        return _LADDER[root]
+    keys = model_keys(root)
+    mk, sk = keys if keys else (None, None)
+    if mk is None:
+        v.append(f"the model closure of {', '.join(MODEL_ROOTS)} under {MODEL_DIR} cannot be read: no model key, "
+                 f"so no stamp is current")
+    stamps = {}
+    for r in S:
+        if r[0] in stamps:
+            v.append(f"tools/fidelity/stamps.tsv: id {r[0]} listed twice"); continue
+        if r[7] not in ("PASS", "FAIL") or not all(SHA64_RE.fullmatch(x) for x in (r[1], r[2], r[3], r[4])) \
+                or parse_date(r[9]) is None:
+            v.append(f"tools/fidelity/stamps.tsv: {r[0]}: result PASS|FAIL, 64-hex model/chip/image_sha/replay_sha "
+                     f"and a YYYY-MM-DD date"); continue
+        stamps[r[0]] = r
+    lad = {}
+    for r in L:
+        if r[0] in lad:
+            v.append(f"tools/ladder.tsv: {r[0]} has two rows")
+        lad[r[0]] = r
+    cit = {c[0]: (c[2], c[5]) for c in claims if citable_status(c[5]) or c[5] == "OPEN"}
+    for c in sorted(set(lad) - set(cit)):
+        v.append(f"tools/ladder.tsv: {c} is not a citable or OPEN claims.tsv row (SUSPENDED and unknown claims have none)")
+    today = run_date()
+    for thm, (prog, st) in sorted(cit.items()):
+        n = len([x for x in v if not x.startswith("INFO ")])
+        r = lad.get(thm)
+        if r is None:
+            v.append(f"{thm}: no tools/ladder.tsv row (D2464: a citable or OPEN claim needs one)")
+            cur[thm] = False
+            continue
+        _, img, model, chip, stamp, audit, _ = r
+        want = progs.get(prog)
+        if img != want:
+            v.append(f"{thm}: ladder image_sha {img[:16]} is not programs.tsv[{prog}] = {(want or 'none')[:16]}")
+        if mk and model != mk:
+            v.append(f"{thm}: ladder model {model[:16]} is not the current model key {mk[:16]} (the model changed: "
+                     f"its stamp is stale, re-stamp)")
+        if not SHA64_RE.fullmatch(chip):
+            v.append(f"{thm}: ladder chip {chip!r} is not a 64-hex chip key (tools/fidelity/chipkey.py)")
+        if stamp.startswith("PENDING:"):
+            v.append(f"{thm}: stamp {stamp}: there is no PENDING class (Doug D2485); the claim needs a PASS "
+                     f"fidelity stamp")
+        else:
+            sr = stamps.get(stamp)
+            if sr is None:
+                v.append(f"{thm}: stamp {stamp} is not a tools/fidelity/stamps.tsv id")
+            else:
+                if (sr[1], sr[2], sr[3]) != (model, chip, img):
+                    v.append(f"{thm}: stamp {stamp} is for another (model, chip, image) than the ladder row")
+                if sk and sr[4] != sk:
+                    v.append(f"{thm}: stamp {stamp}'s replay tree {sr[4][:16]} is not the model closure under the "
+                             f"keyword strip ({sk[:16]}): the replay ran on another model")
+                if sr[7] != "PASS":
+                    v.append(f"{thm}: stamp {stamp} has result {sr[7]}")
+                if not re.fullmatch(r"reviewer-2(-[0-9a-f]{4})?", sr[8]):
+                    v.append(f"{thm}: stamp {stamp} is signed {sr[8]!r}, not by reviewer-2")
+                for x in verdict_binding(root, sr, {l[5] for l in L if l[4] == stamp and l[5].startswith("tools/fidelity/")}):
+                    v.append(f"{thm}: {x}")
+        signer = prog.startswith("signer")
+        if audit == "n/a":
+            if signer:
+                v.append(f"{thm}: audit n/a, but a signer claim needs its T0 record")
+        elif audit == "OPEN":
+            if signer:
+                v.append(f"{thm}: audit OPEN: a signer claim needs its T0 record (one full differential replay per "
+                         f"image; Doug D2485: no pending class)")
+        elif not (audit.startswith("tools/fidelity/") and os.path.isfile(os.path.join(root, audit))):
+            v.append(f"{thm}: audit {audit!r} is not OPEN, n/a or a tools/fidelity/ record file")
+        cur[thm] = len([x for x in v if not x.startswith("INFO ")]) == n
+    _LADDER[root] = (v, cur)
+    return _LADDER[root]
+
+
+def c_fidelity(root, mods):
+    """C-fidelity (Doug D2464 K3, T1; provisional D2466): ladder_check's findings."""
+    return ladder_check(root)[0]
+
+
+CONJ_COLS = ["claim", "premise", "conjunct", "source"]
+
+
+def _evidence_common(root):
+    """tools/evidence/check/_common.py (trust_refs, trust_cover, trust_inputs), loaded from the tree."""
+    import importlib.util
+    sp = importlib.util.spec_from_file_location("phasec_evidence_common_k6",
+                                                os.path.join(root, "tools", "evidence", "check", "_common.py"))
+    mod = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(mod)
+    return mod
+
+
+def bridge_expected(root):
+    """K6: [(claim, premise, conjunct, trust_cover class)] for every citable or OPEN claims.tsv claim, every
+    premises.tsv premise of it, and every id that premise's statement + evidence cites (_common.trust_refs,
+    wildcards expanded), classified by _common.trust_cover with the v1-signer deploy profile. A retired id
+    (TRUST_RETIRED) is no conjunct: trust_cover already requires that it is no premises.tsv row."""
+    cm = _evidence_common(root)
+    P, req, gated = cm.trust_inputs(root)
+    kinds = {k: r[1] for k, r in P.items()}
+    out, stale = [], set()
+    rows = [c for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)
+            if citable_status(c[5]) or c[5] == "OPEN"]
+    cited = {x for c in rows for x in c[3].split(",") if x in P}      # premises a claim cites directly (bundles)
+    for c in rows:
+        for pr in [x for x in c[3].split(",") if x != "-"]:
+            if pr not in P:
+                continue                     # not a premises.tsv row (Trust, Executes, ...): C-claim owns it
+            refs = cm.trust_refs(P[pr][3] + " " + P[pr][5], [pr], P)
+            _, _, table = cm.trust_cover(refs, kinds, req, gated)
+            cls = dict(table)
+            out += [(c[0], pr, i, cls.get(i)) for i in refs if cls.get(i) != "retired"]
+            stale.update((c[0], pr, i) for i in refs if cls.get(i) == "retired")
+    return out, (P, req, gated, cm, cited, stale)
+
+
+def c_cover(root, mods):
+    """K6 C-cover (Doug D2464, provisional D2466; design runtime-arch; renamed from C-bridge at runtime-arch's
+    08:15Z review: it is the COVERAGE half; the clause bridge is separate): every (claim, premise, conjunct) of
+    bridge_expected has exactly one tools/conjuncts.tsv row (lock-listed; claim | premise | conjunct | source),
+    and no row is stale. source is one of:
+      <premises.tsv id>  checked: the id is in tools/evidence/check/required.txt (C-evidence, CHK) or is
+                         cited by a constraint the v1-signer deploy profile requires (deploy gate, LIVE);
+      lemma:<name>       a Lean name in tools/card-vocab-names.tsv;
+      OPEN:<id> / ATTESTED:<id>   counted and reported (INFO), never as checked.
+    tools/mkconjuncts.py writes the table from trust_cover (runtime-arch reviews every row)."""
+    v = []
+    cp = os.path.join(root, "tools", "conjuncts.tsv")
+    if not os.path.exists(cp):
+        return ["tools/conjuncts.tsv is missing (tools/mkconjuncts.py writes it)"]
+    ls = [l.rstrip("\n") for l in open(cp, encoding="utf-8") if l.strip()]
+    if not ls or ls[0].split("\t") != CONJ_COLS:
+        return [f"tools/conjuncts.tsv: header must be {' | '.join(CONJ_COLS)}"]
+    exp, (P, req, gated, _, cited, stale) = bridge_expected(root)
+    want = {(a, b, c): k for a, b, c, k in exp}
+    vocab = {l.split("\t")[1] for l in open(os.path.join(root, VOCAB_NAMES), encoding="utf-8").read().splitlines()
+             if "\t" in l}
+    seen, count = set(), {}
+    for l in ls[1:]:
+        c = l.split("\t")
+        if len(c) != 4 or not all(x.strip() for x in c):
+            v.append(f"tools/conjuncts.tsv: bad row {l!r} (4 non-empty columns)"); continue
+        key, src = tuple(c[:3]), c[3]
+        if key in seen:
+            v.append(f"tools/conjuncts.tsv: {' / '.join(key)} listed twice"); continue
+        seen.add(key)
+        if key not in want:
+            v.append(f"tools/conjuncts.tsv: {' / '.join(key)} is no conjunct of a citable or OPEN claim (stale row)")
+            continue
+        claim = key[0]
+        cnt = count.setdefault(claim, {"checked": 0, "lemma": 0, "OPEN": 0, "ATTESTED": 0})
+        m = re.fullmatch(r"(lemma|OPEN|ATTESTED):(\S+)", src)
+        if m and m[1] == "lemma":
+            if m[2] not in vocab:
+                v.append(f"{claim}: conjunct {key[2]} (premise {key[1]}): lemma {m[2]} is not a Lean name in "
+                         f"{VOCAB_NAMES}")
+                continue
+            cnt["lemma"] += 1
+        elif m:
+            cnt[m[1]] += 1
+        elif src in P:
+            if src not in req and not gated.get(src):
+                v.append(f"{claim}: conjunct {key[2]} (premise {key[1]}): source {src} has no CHK/LIVE evidence (not "
+                         f"in tools/evidence/check/required.txt, cited by no profile-required constraint)")
+                continue
+            cnt["checked"] += 1
+        else:
+            v.append(f"{claim}: conjunct {key[2]} (premise {key[1]}): source {src!r} is no premises.tsv id, "
+                     f"lemma:<name>, OPEN:<id> or ATTESTED:<id>")
+    for key in sorted(set(want) - seen):
+        v.append(f"{key[0]}: conjunct {key[2]} of premise {key[1]} has no tools/conjuncts.tsv row (unmapped; "
+                 f"trust_cover: {want[key] or 'no class'})")
+    for key in sorted(want):
+        if key[2] in cited:              # runtime-arch (B)1: a claim-cited bundle counted inside another bundle
+            v.append(f"INFO {key[0]}: conjunct {key[2]} of premise {key[1]} is itself a premise a claim cites "
+                     f"(bundle-in-bundle)")
+    for key in sorted(stale):            # runtime-arch (C)b: a retired id still mentioned in a live bundle
+        v.append(f"INFO {key[0]}: premise {key[1]} still mentions the retired id {key[2]} (stale mention)")
+    for claim, n in sorted(count.items()):
+        v.append(f"INFO {claim}: {sum(n.values())} conjuncts: {n['checked']} checked (CHK/LIVE), {n['lemma']} lemma, "
+                 f"{n['OPEN']} OPEN, {n['ATTESTED']} ATTESTED (OPEN and ATTESTED are not checked)")
+    return v
+
+
+BRIDGE_COLS = ["program", "target", "expected", "note"]
+D2460_MAP = os.path.join("tools", "d2460-map.tsv")   # runtime-arch's D2460 RunTrust field map, vendored verbatim
+BUNDLE_IDS = ("D-TRUSTV", "D-TRUSTVL")
+# D2479. The projection paths come from the same environment as C-claim. Inherited
+# fields have one coverage row, on the parent. The other D2460 labels describe
+# concepts, not projections of the four structures. Do not silently extend that set.
+BRIDGE_NS = "CertiFFI.Generic.Card.LessThanBit."
+BRIDGE_STRUCTS = ("CardEntryS", "RunConditions", "RunTrust", "RunTrustL")
+BRIDGE_LABELS = {"AL", "B1", "B2/B3", "B3", "LaunchPin", "P (input)", "PrefixView", "SealAlloc",
+                 "SealK", "StartSeal(L)", "link"}
+BRIDGE_RANK = {"OPEN": 0, "pending-only": 1, "support-only": 2, "direct": 3}
+COVER_STATUS = {"direct-covered": "direct", "support-only": "support-only", "pending-only": "pending-only", "GAP": "GAP"}
+
+
+def bridge_command():
+    return "run_cmd phasecBridge #[" + ", ".join("`" + BRIDGE_NS + n for n in BRIDGE_STRUCTS) + "]\n"
+
+
+def lean_struct_fields(lines):
+    """Decode one sorted, nonempty path array per fully qualified structure. Never trust a partial run."""
+    paths = {}
+    for line in lines:
+        if not line.startswith("BRIDGE "):
+            continue
+        _, name, data = line.split(" ", 2)
+        if name == "BAD":
+            raise ValueError(data)
+        st = name.removeprefix(BRIDGE_NS)
+        if st not in BRIDGE_STRUCTS or name != BRIDGE_NS + st or st in paths:
+            raise ValueError(f"unexpected or duplicate structure {name}")
+        fs = json.loads(data)
+        if (not isinstance(fs, list) or not fs or not all(isinstance(f, str) and f for f in fs)
+                or fs != sorted(set(fs))):
+            raise ValueError(f"malformed, empty or duplicate paths for {name}")
+        paths[st] = fs
+    missing = sorted(set(BRIDGE_STRUCTS) - paths.keys())
+    if missing:
+        raise ValueError(f"missing Lean structure output: {', '.join(missing)}")
+    direct = {st: [f for f in fs if "." not in f] for st, fs in paths.items()}
+    for st, fs in paths.items():
+        inherited = ["toRunConditions." + f for f in direct["RunConditions"]] if st in ("RunTrust", "RunTrustL") else []
+        if [f for f in fs if "." in f] != inherited:
+            raise ValueError(f"{st}: inherited projection paths disagree with the registered parents")
+    return direct
+
+
+def c_bridge(root, mods):
+    """K6 C-bridge (Doug D2464, provisional D2466; design runtime-arch 08:15Z/08:42Z): a RATCHET over clause
+    attribution. Computed relation per (program, target): tools/programs/<program>/coverage.tsv (splice D2461
+    P5/P6, generated from tools/program-premises/edges.tsv): direct-covered -> direct, support-only, pending-only,
+    GAP; a target with no tie is OPEN. Expected: tools/bridge-clauses.tsv (lock-listed; program | target |
+    expected | note), expected in direct | support-only | pending-only | GAP | OPEN. FAIL: a computed relation
+    weaker than expected (direct > support-only > pending-only > OPEN); an expected GAP with no GAP tie, or a GAP
+    tie the table does not expect; a coverage target with no row; a field of a BRIDGE_STRUCTS structure with no
+    row (OPEN when nothing attributes it: D2049, an unattributed field is still listed); a row naming a field the
+    structure does not have. INFO: a relation STRONGER than expected (tighten the row). Labels outside
+    BRIDGE_STRUCTS are reported as not checked against Lean (provisional)."""
+    v = []
+    import glob
+    bp = os.path.join(root, "tools", "bridge-clauses.tsv")
+    # D2460 field map (runtime-arch 09:45Z): every field it lists needs a row, so a field nobody attributes is
+    # still listed and a field dropped from the table is caught; bundle-only = backed only by D-TRUSTV/L plus
+    # non-program rows (premises.tsv level != program), the cycle content until edges carry bundle stems
+    mp = os.path.join(root, D2460_MAP)
+    dmap = {}
+    if not os.path.exists(mp):
+        v.append(f"{D2460_MAP} is missing (the D2460 field map C-bridge lists every field from)")
+    else:
+        ml = open(mp, encoding="utf-8").read().splitlines()
+        if not ml or not ml[0].startswith("field\trows\t"):
+            v.append(f"{D2460_MAP}: header must start field, rows")
+        for l in ml[1:]:
+            c = l.split("\t")
+            if len(c) >= 2 and c[0].strip():
+                dmap[c[0]] = [x for x in c[1].split(",") if x and x != "NONE"]
+    # a backer's level resolves through tools/premises.tsv AND the program premise sets (program_premises: after
+    # D2461 P8 the program rows live only in tools/programs/<p>/premises.tsv; reviewer-2 10:25Z, runtime-arch
+    # 10:16Z): a set row is level program. Unreadable inputs or an unknown backer fail closed.
+    levels = {}
+    try:
+        levels = {r[0]: r[7] for r in read_tsv(os.path.join(root, "tools", "premises.tsv"), 8)}
+        for pid in program_premises(root):
+            levels[pid] = "program"
+    except (OSError, ValueError) as e:
+        v.append(f"C-bridge: tools/premises.tsv or a program premise set is unreadable ({e}): bundle-only cannot be "
+                 f"computed")
+    for f, rows in sorted(dmap.items()):
+        for r in rows:
+            if r not in levels and r not in BUNDLE_IDS:
+                v.append(f"{D2460_MAP}: {f}: backer {r} is in neither tools/premises.tsv nor a program premise set, so "
+                         f"its level is unknown")
+    if not os.path.exists(bp):
+        return ["tools/bridge-clauses.tsv is missing"]
+    ls = [l.rstrip("\n") for l in open(bp, encoding="utf-8") if l.strip()]
+    if not ls or ls[0].split("\t") != BRIDGE_COLS:
+        return [f"tools/bridge-clauses.tsv: header must be {' | '.join(BRIDGE_COLS)}"]
+    table = {}
+    for l in ls[1:]:
+        c = l.split("\t")
+        if len(c) != 4 or not all(x.strip() for x in c[:3]) or c[2] not in BRIDGE_RANK and c[2] != "GAP":
+            v.append(f"tools/bridge-clauses.tsv: bad row {l!r} (program, target, expected in "
+                     f"{'|'.join(list(BRIDGE_RANK) + ['GAP'])}, note)"); continue
+        if (c[0], c[1]) in table:
+            v.append(f"tools/bridge-clauses.tsv: {c[0]} / {c[1]} listed twice"); continue
+        table[(c[0], c[1])] = c[2]
+    comp = {}
+    covs = sorted(glob.glob(os.path.join(root, "tools", "programs", "*", "coverage.tsv")))
+    if not covs:
+        v.append("no tools/programs/*/coverage.tsv: nothing to ratchet against")
+    for cp in covs:
+        cl = open(cp, encoding="utf-8").read().splitlines()
+        hdr = cl[0].split("\t") if cl else []
+        if "program" not in hdr or "target" not in hdr or "status" not in hdr:
+            v.append(f"{os.path.relpath(cp, root)}: header lacks program/target/status"); continue
+        ip, it, ist = hdr.index("program"), hdr.index("target"), hdr.index("status")
+        for l in cl[1:]:
+            c = l.split("\t")
+            if len(c) != len(hdr):
+                v.append(f"{os.path.relpath(cp, root)}: bad row {l[:80]!r}"); continue
+            if c[ist] not in COVER_STATUS:
+                v.append(f"{os.path.relpath(cp, root)}: {c[it]}: unknown status {c[ist]!r}"); continue
+            comp[(c[ip], c[it])] = COVER_STATUS[c[ist]]
+    progs = sorted({k[0] for k in comp} | {k[0] for k in table})
+    for key in sorted(set(comp) - set(table)):
+        v.append(f"{key[0]}: {key[1]} is attributed ({comp[key]}) but has no tools/bridge-clauses.tsv row")
+    fields = {}
+    lines, err = semantic(root, mods)
+    if err:
+        v.append(err)
+    else:
+        try:
+            fields = lean_struct_fields(lines)
+        except ValueError as e:
+            v.append(f"C-bridge: {e}")
+    for st, fl in sorted(fields.items()):
+        for prog in progs:
+            for f in fl:
+                if (prog, f"{st}.{f}") not in table:
+                    v.append(f"{prog}: {st}.{f} (a Lean field of {st}) has no tools/bridge-clauses.tsv row "
+                             f"(OPEN if nothing attributes it)")
+    for prog in progs:
+        for f in sorted(dmap):
+            if (prog, f) not in table:
+                v.append(f"{prog}: {f} (a field of the D2460 map) has no tools/bridge-clauses.tsv row (OPEN if no edge)")
+    bundle_only = sorted(f for f, rows in dmap.items() if any(r in BUNDLE_IDS for r in rows)
+                         and not any(levels.get(r) == "program" for r in rows if r not in BUNDLE_IDS)
+                         and all((prog, f) not in comp for prog in progs))       # and no edge attributes it
+    if bundle_only:
+        v.append(f"INFO C-bridge: {len(bundle_only)} fields whose only backer is the bundle (D-TRUSTV/L) plus non-program "
+                 f"rows (the cycle content; FAIL comes when edges carry bundle stems): {', '.join(bundle_only)}")
+    unchecked = set()
+    for (prog, tgt), exp in sorted(table.items()):
+        st, _, f = tgt.partition(".")
+        if st in fields:
+            if f not in fields[st]:
+                v.append(f"{prog}: {tgt}: {st} has no field {f!r} in Lean"); continue
+        elif st in BRIDGE_LABELS:
+            unchecked.add(st)
+        elif st not in BRIDGE_STRUCTS:
+            v.append(f"{prog}: {tgt}: unknown C-bridge structure or label {st!r}")
+        got = comp.get((prog, tgt), "OPEN")
+        if exp == "GAP" or got == "GAP":
+            if exp != got:
+                v.append(f"{prog}: {tgt}: expected {exp}, attribution is {got}"
+                         + (" (the GAP tie is gone: re-rule the row)" if exp == "GAP" else " (a new GAP)"))
+            continue
+        if BRIDGE_RANK[got] < BRIDGE_RANK[exp]:
+            v.append(f"{prog}: {tgt}: attribution weakened to {got} (expected {exp})")
+        elif BRIDGE_RANK[got] > BRIDGE_RANK[exp]:
+            v.append(f"INFO {prog}: {tgt}: attribution is {got}, stronger than the expected {exp}: tighten the row")
+    if unchecked:
+        v.append(f"INFO C-bridge: labels outside BRIDGE_STRUCTS (not checked against Lean): {', '.join(sorted(unchecked))}")
+    n = {}
+    for (prog, _), exp in table.items():
+        n.setdefault(prog, {}).setdefault(exp, 0)
+        n[prog][exp] += 1
+    for prog, d in sorted(n.items()):
+        v.append(f"INFO {prog}: {sum(d.values())} clauses: " + ", ".join(f"{d[k]} {k}" for k in
+                 ("direct", "support-only", "pending-only", "GAP", "OPEN") if d.get(k)))
+    return v
+
+
+def c_wkind(root, mods):
+    """C-wkind (Doug D2464 K1, provisional D2466; supersedes D2305's claim-level 'recorded or replay only'):
+    every claims.tsv row's wkind is joint, recorded or replay when it names a witness, `-` when it does not. A
+    joint witness (T3: synthesized, all hypothesis fields together) needs the claim's ladder row to be current
+    (C-fidelity clean for that claim)."""
+    v = []
+    try:
+        claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)
+    except (OSError, ValueError) as e:
+        return [f"C-wkind: {e}"]
+    cur = ladder_check(root)[1]
+    for c in claims:
+        thm, st, wit, wk = c[0], c[5], c[6], c[8]
+        if wit == "-":
+            if wk != "-":
+                v.append(f"{thm}: wkind {wk} but the claim names no witness (write -)")
+            continue
+        if wk not in WKINDS:
+            v.append(f"{thm}: wkind {wk!r} is not joint, recorded or replay (D2464)")
+        elif wk == "joint" and (citable_status(st) or st == "OPEN") and not cur.get(thm):
+            v.append(f"{thm}: wkind joint needs a current tools/ladder.tsv row (see C-fidelity: a valid T1 "
+                     f"stamp; Doug D2485: no pending class)")
+    return v
+
 
 # C-release (Doug D2467 versioned releases, sve-v V3; design note d2454-versioned-releases.md §7): consumer tag pinning.
 RELEASE_TAG = re.compile(r"v[0-9]+\.[0-9]+(\.[0-9]+)?")
@@ -2192,9 +3248,9 @@ def c_release(root, mods):
 
 
 GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), ("C-card", c_card),
-         ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("G-exec", g_exec),
+         ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("C-fixture", c_fixture), ("G-exec", g_exec),
          ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
-         ("C-srcpin", c_srcpin), ("C-flow", c_flow), ("C-gen", c_gen), ("C-const", c_const),
+         ("C-srcpin", c_srcpin), ("C-flow", c_flow), ("C-gen", c_gen), ("C-const", c_const), ("C-imgbind", c_imgbind), ("C-wkind", c_wkind), ("C-fidelity", c_fidelity), ("C-cover", c_cover), ("C-bridge", c_bridge),
          ("C-regress", c_regress), ("C-regen", c_regen), ("C-constraint", c_constraint),
          ("C-evidence", c_evidence), ("C-release", c_release)]
 

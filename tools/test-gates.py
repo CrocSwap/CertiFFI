@@ -69,7 +69,22 @@ def copy(name):
     return d
 
 
+def claims9(text):
+    """D2466 K1: tools/claims.tsv has a 9th column, wkind. A plant table written with the 8 earlier columns gets
+    `wkind` in its header and `recorded` on each row that names a witness (`-` on one that does not), so the
+    plants keep testing what they test; the ladder scenario plants wkind itself."""
+    out = []
+    for i, l in enumerate(text.split("\n")):
+        c = l.split("\t")
+        if len(c) == 8:
+            l += "\twkind" if i == 0 else ("\t-" if c[6] == "-" else "\trecorded")
+        out.append(l)
+    return "\n".join(out)
+
+
 def write(d, rel, text):
+    if rel.replace(os.sep, "/") == "tools/claims.tsv":
+        text = claims9(text)
     p = os.path.join(d, rel)
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "w", encoding="utf-8") as f:
@@ -104,7 +119,7 @@ def build(d):
 
 _RUNS = {}
 # the gates that read the semantic run (gates.py sem_bad/semantic); they share one gates.py process per tree state
-SEMANTIC = {"C-card", "C-generic", "C-thin", "C-split", "C-claim", "G-exec", "G-ledger"}
+SEMANTIC = {"C-card", "C-generic", "C-thin", "C-split", "C-claim", "C-fixture", "G-exec", "G-ledger"}
 HDR = re.compile(r"^([A-Za-z][\w-]*): (OK|FAIL \d+) [\d.]+ s$")
 
 
@@ -497,8 +512,18 @@ end
     append(d, "lakefile.toml", '\n[[lean_lib]]\nname = "Q3Pkg"\nroots = []\nglobs = ["Q3Pkg.+"]\n')
     write(d, "Q3Pkg/Defs.lean", MOD + "def Q3Pkg.bound : Nat := 7\ndef Q3Pkg.stable : Nat := 3\ndef Q3Pkg.other : Nat := 1\n")
     write(d, "Q3Pkg/Same.lean", MOD + "def Q3Pkg.same : Nat := 5\n")
+    # K5 C-fixture (Doug D2466): a fixture-pool bound (the FE.square Card1WritePool class) reached from a claim
+    # STATEMENT fails; the same constant used only inside a PROOF is not in the statement closure and passes
+    write(d, "CertiFFI/Programs/S/Fixtures/Pool.lean", MOD + "def CertiFFI.Programs.S.Fixtures.poolHi : Nat := 32\ndef CertiFFI.Programs.S.Fixtures.poolLo : Nat := 4\n"
+          "def CertiFFI.Programs.S.Fixtures.inPool (x : Nat) : Prop := x < CertiFFI.Programs.S.Fixtures.poolHi\nend\n")
     write(d, "CertiFFI/Programs/S/Program/Proofs/Claims.lean",
-          "module\npublic import CertiFFI.Generic.Card.Defs.Fake\npublic import Q3Pkg.Defs\npublic import Q3Pkg.Same\npublic section\nopen OSWitness.Deploy\n"
+          "module\npublic import CertiFFI.Generic.Card.Defs.Fake\npublic import CertiFFI.Programs.S.Fixtures.Pool\npublic import Q3Pkg.Defs\npublic import Q3Pkg.Same\npublic section\nopen OSWitness.Deploy\n"
+          f"theorem fixLeak {H} (h : ∀ x, CertiFFI.Programs.S.Fixtures.inPool x) : Shape {V} := trivial\n"
+          f"theorem fixProofOnly {H} : Shape {V} := (fun (_ : Nat) => trivial) CertiFFI.Programs.S.Fixtures.poolHi\n"
+          # runtime-arch 06:14Z: two def levels down (statement -> fixDeepA -> fixDeepB := poolLo) must FAIL too
+          "def fixDeepB (x : Nat) : Prop := CertiFFI.Programs.S.Fixtures.poolLo ≤ x\n"
+          "def fixDeepA (x : Nat) : Prop := fixDeepB x ∧ x = x\n"
+          f"theorem fixDeep {H} (h : ∀ x, fixDeepA x) : Shape {V} := trivial\n"
           f"theorem good {H} (h1 : ExecSingleThread {V}) (h2 : Trust {V}) (x : Nat) (hx : {V}.Executes x) : Shape {V} := trivial\n"
           f"theorem extraHyp {H} (h : 1 = 2) : Shape {V} := trivial\n"
           f"theorem noRow (path : Nat) (chip : ChipA) (agree : chip.n = chip.n) (mt : 1 = 1) (E : Nat → Prop) : Shape (v1Deploy path chip agree mt E) := trivial\n"
@@ -645,6 +670,10 @@ end
     names = ["extraHyp", "noRow", "wrongShape", "smuggle", "inst", "opaq", "modelBad"]
     write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\twitness\tunexercised\n"
           + "good\tShape\tS\tExecSingleThread,Trust,Executes,chip,agree\ttest\tPROVED\twGood\t-\n"
+          + "fixLeak\tShape\tS\tchip,agree\tK5 plant\tPROVED\t-\t-\n"
+          + "fixProofOnly\tShape\tS\tchip,agree\tK5 control\tPROVED\t-\t-\n"
+          + "fixDeep\tShape\tS\tchip,agree\tK5 plant (2 levels)\tPROVED\t-\t-\n"
+
           + "modelOk\tShape\tS\tchip,agree,M-TEST\ttest\tPROVED\twModel\t-\n"
           + "".join(f"{n}\tShape\tS\tchip,agree\ttest\tPROVED\t-\t-\n" for n in names)
           + "propArg\tPShape\tS\tchip,agree\ttest\tPROVED\t-\t-\n"
@@ -829,6 +858,22 @@ end
             if n in outg:
                 FAILS.append(f"claim/C-claim: the ruling guard refused a legitimate change ({n}):\n{outg}")
         print(f"{'PASS' if rcg != 0 else 'MISS'} claim: ruling guard")
+        expect_fail("claim", d, "C-fixture", ["fixLeak: statement closure has CertiFFI.Programs.S.Fixtures.inPool "
+                                              "from the fixture-like module CertiFFI.Programs.S.Fixtures.Pool",
+                                              "fixLeak: statement closure has CertiFFI.Programs.S.Fixtures.poolHi",
+                                              "fixDeep: statement closure has CertiFFI.Programs.S.Fixtures.poolLo"])
+        write(d, "tools/imgbind-allow.tsv", "path\treason\tguard\nCertiFFI/Programs/S/Fixtures/Pool.lean\tplant\tnoclosure\n")
+        subprocess.run(["git", "-C", d, "add", "-A"], capture_output=True)
+        SEMANTIC.add("C-imgbind")
+        expect_fail("claim", d, "C-imgbind", ["tools/imgbind-allow.tsv: CertiFFI/Programs/S/Fixtures/Pool.lean is "
+                                              "guarded 'noclosure' but is in the closure of claim"])
+        SEMANTIC.discard("C-imgbind")
+        _rc, _out = gates(d, "C-fixture")
+        _sec = _out.split("C-fixture:", 1)[-1].split("\nG-exec:", 1)[0]
+        _ok = "fixProofOnly" not in _sec and "good:" not in _sec
+        print(f"{'PASS' if _ok else 'MISS'} claim: C-fixture skips a fixture constant used only in a proof")
+        if not _ok:
+            FAILS.append(f"claim/C-fixture: flagged a proof-only use or a clean claim:\n{_sec[:1500]}")
         expect_fail("claim", d, "C-claim", ["extraHyp: hypothesis h : 1 = 2", "noRow: hypothesis mt", "wrongShape: statement head NotShape",
                                             "smuggle: hypothesis u", "inst: hypothesis", "opaq: closure has opaque hidden",
                                             "unregistered: concludes statement Shape but is not registered",
@@ -1828,6 +1873,10 @@ if scenario("cconst"):
     write(d, P + "Upper.lean", MOD + "def ccU : Nat := 0x1A5240\n")
     write(d, P + "AbiUse.lean", MOD + "def ccMask : Nat := 0x80000000\n")   # ABI-kind fact value: not an image constant
     write(d, P + "Cap.lean", MOD + "def ccX : Nat := 0X1a5240\n")
+    # D2466 K7(a) (runtime-arch 06:28Z): a witness module gets no exemption: an image value written as a literal
+    # FAILs (sealRet-style); a synthetic witness address that is no image value passes
+    write(d, P + "A2W/SealWitness.lean", MOD + "def ccWitSeal : Nat := 0x12e91c\n")
+    write(d, P + "Proofs/CcWitnessSynth.lean", MOD + "def ccWitSynth : Nat := 0x20000\n")
     write(d, P + "OfNat.lean", MOD + "def ccO : BitVec 64 := BitVec.ofNat 64 1724992\n")
     pin = [r.split("\t")[1] for r in open(os.path.join(d, "tools", "programs.tsv"), encoding="utf-8").read().splitlines()[1:] if r.strip()][0]
     write(d, P + "P2Good.lean", MOD + "-- Generated by p2facts (tools/card-gen/p2facts.py) -- do not edit\n-- image sha256: " + pin + "\ndef ccP2 : Nat := 0x1a5240\n")   # pinned: exempt
@@ -1862,11 +1911,12 @@ if scenario("cconst"):
         "ABI row ccAbiX is not in FACTS_ABI_NAMES",
         P + "Upper.lean:3: image constant 0x1A5240 ", P + "Cap.lean:3: image constant 0X1a5240 ",
         P + "OfNat.lean:3: image constant 1724992 ",
+        P + "A2W/SealWitness.lean:3: image constant 0x12e91c (= facts ",
         "D-CCR2: image address 0x12E91C ", "D-CCR2: image address 0X12e91c ", "D-CCR2: image address 1239324 ",
         "D-CCR2: image address 0x12e91c (= facts ", "D-CCR2: image address 12e91c "])
     rc, out = gates(d, "C-const")
     quiet = [x for x in ("Comment.lean", "Word.lean", "Small.lean", "ListWord.lean", "ccplant.tsv:2",
-                         "@facts:CcPlant.ccSealOff is not", "D-CCWORD", "witness-states", "AbiUse.lean", "row filterDefault", "P2Good.lean", "P2Bad.lean:5") if x in out]
+                         "@facts:CcPlant.ccSealOff is not", "D-CCWORD", "witness-states", "AbiUse.lean", "row filterDefault", "P2Good.lean", "P2Bad.lean:5", "CcWitnessSynth") if x in out]
     print(f"{'PASS' if not quiet else 'MISS'} cconst: comments, card words, small values, data-list words, good refs not reported")
     if quiet:
         FAILS.append(f"cconst: reported {quiet}:\n{out}")
@@ -2067,6 +2117,563 @@ if scenario("constraint"):   # C-constraint (Doug D2306/D2307): the deployment-c
     d = ccopy("constraint-cited-unrequired")   # a cited row must name its row column
     cedit(d, "tools/constraints.tsv", lambda x: x.replace("\tD-NOPERF\tcited:D-NOPERF", "\tD-NOPERF\tcited:D-NOPTRACE"))
     expect_fail("constraint", d, "C-constraint", ["NOPERF: status cited:D-NOPTRACE must name its row column"])
+
+# Doug D2464 K4 (D2466, runtime-arch decisions 06:28Z/06:29Z): C-imgbind on synthetic tables (images A, B)
+if scenario("imgbind"):
+    d = os.path.join(BASE, "imgbind")   # light copy (C-imgbind runs no Lean), its own git repository
+    own_rmtree(d)
+    os.makedirs(d)
+    shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(d, "tools"))
+    for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
+        shutil.copy(os.path.join(ROOT, x), d)
+    os.makedirs(os.path.join(d, "CertiFFI"))
+    open(os.path.join(d, "CertiFFI", "Placeholder.lean"), "w").write("-- test-gates imgbind scenario\n")
+    _im = [r.split("\t") for r in open(os.path.join(ROOT, "tools", "images.tsv"), encoding="utf-8").read().splitlines()[1:]]
+    IA, IAP = next((r[0], r[1]) for r in _im if r[0].startswith("d69f2a75"))   # the claim image: v2
+    IB, IBP = next((r[0], r[1]) for r in _im if r[0].startswith("07fea54d"))   # the stale image: v1
+    A8, B8 = IA[:8], IB[:8]
+    write(d, "tools/images.tsv", f"elf_sha256\tpath\n{IA}\t{IAP}\n{IB}\t{IBP}\n")
+    write(d, "tools/programs.tsv", f"program\telf_sha256\tsymbol_prefix\npa\t{IA}\tp_\npb\t{IB}\tp_\n")
+    write(d, "tools/evidence/ib/pinb.sh", f"#!/bin/sh\n# runs the image {IB[:16]}\n")
+    write(d, "tools/evidence/ib/pina.sh", f"#!/bin/sh\n# runs the image {IA[:16]}\n")
+    write(d, "tools/evidence/ib/plain.sh", "#!/bin/sh\n# image-independent\n")
+    write(d, "tools/evidence/ib/x/dup.sh", f"#!/bin/sh\n# {IA[:16]}\n")
+    write(d, "tools/constraints/ib/dup.sh", f"#!/bin/sh\n# {IA[:16]}\n")
+    sh = lambda rel: hashlib.sha256(open(os.path.join(d, rel), "rb").read()).hexdigest()[:8]
+    rows = {   # id -> (evidence, expected: None = no finding, else a needle)
+        "D-BADMENT": ("Measured at bbbbbbbb before the move.", "D-BADMENT (premise of cA, image aaaaaaaa): its evidence names image bbbbbbbb"),
+        "D-MARKED": ("historical: (v1 bbbbbbbb; boss D2466) the dated records stay. Now on aaaaaaaa.", None),
+        "D-NEXTSENT": ("historical: the old run. Then bbbbbbbb again.", "D-NEXTSENT (premise of cA, image aaaaaaaa): its evidence names image bbbbbbbb"),
+        "D-PATH": ("records in linuxmap/v1-bbbbbbbb/x.txt", "D-PATH (premise of cA, image aaaaaaaa): its evidence names image bbbbbbbb"),
+        "D-PINB": (f"ran tools/evidence/ib/pinb.sh (sha256 {sh('tools/evidence/ib/pinb.sh')}) on aaaaaaaa.",
+                   "D-PINB (premise of cA): procedure tools/evidence/ib/pinb.sh pins image bbbbbbbb, not the claim image aaaaaaaa"),
+        "D-NOREC": ("ran pina.sh.", f"D-NOREC: evidence names the image-pinning procedure tools/evidence/ib/pina.sh but does not record its sha256 {sh('tools/evidence/ib/pina.sh')} or the image sha aaaaaaaa"),
+        "D-REC": (f"ran pina.sh (sha256 {sh('tools/evidence/ib/pina.sh')}) and tools/evidence/ib/pina.sh on aaaaaaaa.", None),
+        "D-HISTSCRIPT": ("historical: (v1) ran pinb.sh on the old image.", None),
+        "D-AMB": ("ran dup.sh.", "INFO D-AMB: procedure name dup.sh is ambiguous"),
+        "D-PLAIN": ("ran plain.sh.", None),
+        "D-TOP": ("see D-DEEP.", None),
+        "D-DEEP": ("at bbbbbbbb.", "D-DEEP (premise of cA, image aaaaaaaa): its evidence names image bbbbbbbb"),
+        "D-SUSP": ("at bbbbbbbb.", "INFO D-SUSP (in no claim's premise set): its evidence names image bbbbbbbb"),
+        "D-OUTOK": ("historical: at bbbbbbbb.", None),
+    }
+    rows = {k: (e.replace("bbbbbbbb", B8).replace("aaaaaaaa", A8), n and n.replace("bbbbbbbb", B8).replace("aaaaaaaa", A8))
+            for k, (e, n) in rows.items()}
+    # K4 scope extension (reviewer-2 MED-1, runtime-arch 06:32Z/06:43Z): tracked *.lean/*.py/*.sh/docs files
+    _sg = importlib.util.spec_from_file_location("tg_gates", os.path.join(d, "tools", "gates.py"))
+    _gm = importlib.util.module_from_spec(_sg); _argv = sys.argv; sys.argv = ["gates.py"]
+    try:
+        _sg.loader.exec_module(_gm)
+    finally:
+        sys.argv = _argv
+    _cur = set(_gm.elf_constants(os.path.expanduser(IAP)))
+    LIT = max(k for k in _gm.elf_constants(os.path.expanduser(IBP)) if k >= _gm.CONST_MIN and k not in _cur)
+    write(d, "docs/ib.md", f"Measured at {B8} first.\n\nhistorical: (v1 {B8}; boss D2466) the records stay.\n\n"
+          f"historical: the old run.\n\nThen at {B8} again.\n")
+    write(d, "tools/ib/a.py", f'"""Tool.\n\nhistorical: (v1 {B8}) built for the old image."""\n'
+          f"# runs at {B8} now\nIMG = \"{B8}\"\n")
+    write(d, "tools/ib/bad.py", f"def broken(:\n    return '{B8}'\n")
+    # reviewer-2 06:55Z: the v1 build name and v1-only named constants, same prose/code rules. The plant values are
+    # derived from the images here (factsloc, the golden expect table), never written as literals (A6-PINMAP)
+    _ex = {}
+    exec(open(os.path.join(d, "tools", "card-gen", "golden", "signer_named.py")).read(), _ex)
+    _sc, _sp = _gm._stale_named_constants(d, [IB], [IA], {IA: IAP, IB: IBP})
+    VA = next(x for x, w in sorted(_sc.items()) if w.startswith("isCanonicalOff of"))    # v1 isCanonical entry
+    VB = _ex["expect"]["got.dataSlot"][IB[:8]]                                            # a v1 .got word
+    VS = next(e[IB[:8]] for e in _ex["expect"].values() if e[IB[:8]] == e[IA[:8]])       # both images have it
+    write(d, "tools/ib/v.py", f'"""Seal at {VA:#x} then.\n\nhistorical: (v1) at 0x{VA:X} and signer-1657-p2.\n"""\n'
+          f"X = 0x00{VB:x}\nY = {VS:#x}\n")
+    write(d, "docs/ib2.md", "Built as signer-1657-p2 once.\n")
+    # runtime-arch R2: a sentence wrapping over consecutive comment lines keeps its marker; a new sentence does not
+    write(d, "tools/ib/w.py", f"# historical: (v1) the old card sat\n# at {VA:#x} on that build.\n# The card is at\n"
+          f"# {VA:#x} now.\nZ = 1\n")
+    write(d, "tools/ib/w.sh", f"#!/bin/sh\n# historical: (v1) the old card sat\n  # at {VA:#x} on that build.\nexit 0\n")
+    write(d, "CertiFFI/Ib/W.lean", f"-- historical: (v1) the old card sat\n-- at {VA:#x} on that build.\ndef ibW : Nat := 1\n")
+    # runtime-arch R1: a v1 locator value that is also a v2 ELF symbol (v1 __aarch64_ldadd4_acq_rel == v2
+    # __aarch64_ldclr8_relax) is not stale-only, even in code
+    import importlib.util as _ilu
+    _fs = _ilu.spec_from_file_location("tg_factsloc", os.path.join(d, "tools", "card-gen", "factsloc.py"))
+    _fl = _ilu.module_from_spec(_fs); _fs.loader.exec_module(_fl)
+    VC = _fl.resolve(_fl.Img(os.path.expanduser(IBP)), ("sym", "__aarch64_ldadd4_acq_rel"))
+    _ce = _gm.elf_constants(os.path.expanduser(IAP))
+    write(d, "tools/ib/coll.py", f"T = [{VC:#x}]\n")
+    write(d, "tools/ib/b.sh", f"#!/bin/sh\n# historical: (v1 {B8}) old.\n# runs {B8}\nIMG={B8}\n")
+    write(d, "tools/ib/c.sh", f"#!/bin/sh\n# runs at {B8}\nIMG={B8}\n")      # allowlisted unrun: code spared, prose not
+    write(d, "tools/ib/g.py", f'"""Spec at {B8}."""\n# fixed at {B8}\nIMG = "{B8}"\n')   # golden: whole file
+    write(d, "tools/ib/run1.sh", f"#!/bin/sh\nIMG={B8}\n")                    # allowlisted unrun, but gates.py names it
+    append(d, "tools/gates.py", "\n# test-gates imgbind plant: tools/ib/run1.sh\n")
+    write(d, "tools/ib/run2.sh", f"#!/bin/sh\nIMG={B8}\n")                    # allowlisted unrun, but run.py names it
+    append(d, "tools/evidence/check/run.py", "\n# test-gates imgbind plant: tools/ib/run2.sh\n")
+    write(d, "CertiFFI/Ib/L.lean", f"-- historical: (v1 {B8}) the old image.\n-- at {B8} now\n"
+          f"def ibS : String := \"{B8}\"\ndef ibLit : Nat := {LIT:#x}\n")
+    write(d, "CertiFFI/Ib/LitOk.lean", f"def ibLitOk : Nat := {LIT:#x}\n")    # allowlisted, golden
+    write(d, "tools/imgbind-allow.tsv", "path\treason\tguard\ntools/ib/c.sh\tnot run by any gate\tunrun\n"
+          "tools/ib/run1.sh\tclaims unrun\tunrun\ntools/ib/run2.sh\tclaims unrun\tunrun\nCertiFFI/Ib/LitOk.lean\tgolden v1 table\tgolden\n"
+          "tools/ib/gone.sh\tdeleted\tunrun\nCertiFFI/Ib/Nc.lean\tnot cited\tnoclosure\n"
+          "tools/ib/a.py\t\tgolden\n" "tools/ib/g.py\tgolden v1 spec\tgolden\n")
+    write(d, "CertiFFI/Ib/Nc.lean", "def ibNc : Nat := 1\n")
+    write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\tlevel\n" + "".join(
+        f"{k}\tdeployment-premise\t-\tthe {k} premise.\ttest\t{e}\tok\tos-deployment\n" for k, (e, _) in rows.items()))
+    direct = ",".join(k for k in rows if k not in ("D-DEEP", "D-SUSP", "D-OUTOK"))
+    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\twitness\tunexercised\n"
+          f"X.cA\tShape\tpa\t{direct}\ttest\tPROVED\t-\t-\nX.cS\tShape\tpa\tD-SUSP\ttest\tSUSPENDED\t-\t-\n"
+          "X.cU\tShape\tnope\t-\ttest\tOPEN\t-\t-\n")
+    subprocess.run(["git", "init", "-q", d], check=True)
+    subprocess.run(["git", "-C", d, "add", "-A"], check=True)
+    def iexpect(what, ok, detail):
+        print(f"{'PASS' if ok else 'MISS'} imgbind: {what}")
+        if not ok:
+            FAILS.append(f"imgbind: {what}:\n{detail}")
+    rc, out = gates(d, "C-imgbind")
+    _need = [f"docs/ib.md:1: names the stale image {B8} with no 'historical:'",
+             f"docs/ib.md:7: names the stale image {B8} with no 'historical:'",
+             f"tools/ib/a.py:4: names the stale image {B8} with no 'historical:'",
+             f"tools/ib/a.py:5: names the stale image {B8} in code",
+             "tools/ib/bad.py: does not parse as Python",
+             f"tools/ib/b.sh:3: names the stale image {B8} with no 'historical:'",
+             f"tools/ib/b.sh:4: names the stale image {B8} in code",
+             f"CertiFFI/Ib/L.lean:2: names the stale image {B8} with no 'historical:'",
+             f"CertiFFI/Ib/L.lean:3: names the stale image {B8} in code",
+             f"CertiFFI/Ib/L.lean:4: {LIT:#x} is a constant of a stale image",
+             "tools/imgbind-allow.tsv: tools/ib/run1.sh is guarded 'unrun' but tools/gates.py",
+             "tools/imgbind-allow.tsv: tools/ib/run2.sh is guarded 'unrun' but tools/gates.py or tools/evidence/check/run.py",
+             "tools/imgbind-allow.tsv: tools/ib/gone.sh is not a git-tracked",
+             "tools/imgbind-allow.tsv: bad row 'tools/ib/a.py",
+             "tools/imgbind-allow.tsv: CertiFFI/Ib/Nc.lean: noclosure cannot be checked",
+             f"tools/ib/c.sh:2: names the stale image {B8} with no 'historical:'",
+             f"tools/ib/v.py:1: names {VA:#x}, a constant only the stale image has (isCanonicalOff of",
+             f"tools/ib/v.py:5: names {VB:#x}, a constant only the stale image has (got.dataSlot of",
+             "docs/ib2.md:1: names the stale image's build name signer-1657-p2",
+             f"tools/ib/w.py:4: names {VA:#x}, a constant only the stale image has"]
+    iexpect("C-imgbind file scan: prose without the marker, code, unparsable .py, stale literal, guard plants FAIL",
+            all(n in out for n in _need), "missing: " + str([n for n in _need if n not in out]) + "\n" + out[-2500:])
+    _spare = ["docs/ib.md:3:", "tools/ib/a.py:1:", "tools/ib/a.py:3:", "tools/ib/b.sh:2:",
+              "tools/ib/c.sh:3:", "tools/ib/g.py", "tools/ib/v.py:3:", "tools/ib/v.py:6:", "tools/ib/w.py:2:",
+              "tools/ib/w.sh", "CertiFFI/Ib/W.lean", "tools/ib/coll.py", "CertiFFI/Ib/L.lean:1:", "CertiFFI/Ib/LitOk.lean:"]
+    iexpect("C-imgbind file scan spares marked prose, allowlisted code/literals and a golden file's prose",
+            not [x for x in _spare if re.search(r"^  " + re.escape(x), out, re.M)],
+            str([x for x in _spare if re.search(r"^  " + re.escape(x), out, re.M)]) + "\n" + out[-2500:])
+    # runtime-arch 07:30Z non-vacuity: every signer_named.py expect value whose v1 differs from v2 is v1-only
+    _want = {e[IB[:8]] for e in _ex["expect"].values() if e[IB[:8]] != e[IA[:8]]}
+    iexpect("R1 witness: the v1 value that is also a v2 ELF symbol exists and is not stale-only",
+            VC in _ce and VC not in _sc, f"{VC:#x} in v2 ELF: {VC in _ce}; flagged: {VC in _sc}")
+    iexpect("the stale-only constant set holds every expect value that differs between the images (and none equal)",
+            len(_want) >= 9 and _want <= set(_sc) and not _sp
+            and not {e[IB[:8]] for e in _ex["expect"].values() if e[IB[:8]] == e[IA[:8]]} & set(_sc),
+            f"{len(_sc)} values; missing {sorted(hex(x) for x in _want - set(_sc))}; problems {_sp}")
+    rc2, out2 = gates(d, "C-imgbind", "--no-semantic")
+    iexpect("C-imgbind under --no-semantic: noclosure is INFO unverified, not a pass and not BAD",
+            "INFO tools/imgbind-allow.tsv: CertiFFI/Ib/Nc.lean: noclosure unverified" in out2
+            and "Nc.lean: noclosure cannot be checked" not in out2, out2[-1500:])
+    iexpect("C-imgbind fails with every planted finding",
+           rc != 0 and all(n in out for _, n in rows.values() if n) and "X.cU: program 'nope'" in out, out[-1500:])
+    bad = [k for k, (_, n) in rows.items() if n is None and re.search(rf"^  (INFO )?{k}\b", out, re.M)]
+    iexpect("C-imgbind reports an unbound row's stale-image mention as INFO only (never BAD)",
+            not re.search(r"^  D-SUSP\b", out, re.M), out[-800:])
+    iexpect("C-imgbind spares the marked, recorded, historical-script, image-free and non-citable rows",
+           not bad, f"flagged: {bad}\n{out[-1500:]}")
+    iexpect("C-imgbind reports a procedure named twice (path and bare name) once",
+           out.count("D-REC") == 0 and out.count("D-NOREC: evidence names") == 1, out[-800:])
+
+# Doug D2464 K1 C-wkind and K3 C-fidelity (D2466): synthetic claims, ladder, stamps and rulings on a light copy
+if scenario("ladder"):
+    d = os.path.join(BASE, "ladder")   # light copy (no Lean); the model key reads the real model package
+    own_rmtree(d)
+    os.makedirs(os.path.join(d, ".lake"))
+    shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(d, "tools"))
+    for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
+        shutil.copy(os.path.join(ROOT, x), d)
+    # a synthetic model package (the closure of ArmFull + Sail.AbstractRealRat, plus a file outside it)
+    M = os.path.join(".lake", "packages", "IsaWitness", "model")
+    write(d, f"{M}/ArmFull.lean", "import ArmFull.Fn.A\nnoncomputable def initialState : Nat := 0\n")
+    write(d, f"{M}/ArmFull/Fn/A.lean", "noncomputable def a : Nat := 1\n")
+    write(d, f"{M}/Sail/AbstractRealRat.lean", "def r : Nat := 2\n")
+    write(d, f"{M}/Extra.lean", "def e : Nat := 3\n")
+    _sg = importlib.util.spec_from_file_location("tg_gates_l", os.path.join(d, "tools", "gates.py"))
+    _gm = importlib.util.module_from_spec(_sg); _argv = sys.argv; sys.argv = ["gates.py"]
+    try:
+        _sg.loader.exec_module(_gm)
+    finally:
+        sys.argv = _argv
+    MK, SK = _gm.model_keys(d)
+    _sc = _gm._stripcheck(d)
+    _src, _ = _sc.closure(os.path.join(d, M), list(_gm.MODEL_ROOTS))
+    _tok = {m: _sc.transform(m, x) for m, x in _src.items()}
+    _tok["Sail.AbstractRealRat"] = _tok["Sail.AbstractRealRat"].replace(b"2", b"3")   # one token beyond the keyword
+    TK = _sc.chash(_tok)
+    CH, CH2 = "c" * 64, "d" * 64
+    progs = {r.split("\t")[0]: r.split("\t")[1] for r in open(os.path.join(d, "tools", "programs.tsv"), encoding="utf-8").read().splitlines()[1:] if r}
+    SIG = next(k for k in progs if k.startswith("signer"))
+    IMG = progs[SIG]
+    append(d, "tools/programs.tsv", f"tp\t{'e' * 64}\ttp_\n")
+    cl = {   # claim: (program, status, witness, wkind)
+        "lOkPend": (SIG, "PROVED", "w", "joint"), "lOkStamp": (SIG, "PROVED", "w", "joint"),
+        "lNoRow": (SIG, "PROVED", "w", "joint"), "lImg": (SIG, "PROVED", "w", "recorded"),
+        "lModel": (SIG, "PROVED", "w", "recorded"), "lPendExp": (SIG, "PROVED", "w", "recorded"),
+        "lPendNo": (SIG, "PROVED", "w", "recorded"), "lFail": (SIG, "PROVED", "w", "recorded"),
+        "lUnsigned": (SIG, "PROVED", "w", "recorded"), "lMis": (SIG, "PROVED", "w", "recorded"),
+        "lAuditOpen": (SIG, "PROVED", "w", "recorded"), "lAuditNaSig": (SIG, "PROVED", "w", "recorded"),
+        "lTpNa": ("tp", "OPEN", "w", "replay"), "lSusp": (SIG, "SUSPENDED", "w", "joint"),
+        "lBogus": (SIG, "PROVED", "w", "bogus"), "lNoWit": (SIG, "PROVED", "-", "joint"),
+        "lRecNoRow": (SIG, "PROVED", "w", "recorded"),
+        "lNoStrip": (SIG, "PROVED", "w", "recorded"), "lTok": (SIG, "PROVED", "w", "recorded"),
+    }
+    write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\twitness\tunexercised\twkind\n" +
+          "".join(f"X.{k}\tShape\t{pg}\t-\tplant\t{st}\t{w}\t-\t{wk}\n" for k, (pg, st, w, wk) in cl.items()))
+    write(d, "tools/rulings.tsv", "id\tby\tdate\tscope\tnote\texpires\nD9100\tDoug\t2026-12-18\tX\tplant\t2099-12-31\n"
+          "D9101\tDoug\t2020-01-01\tX\tplant\t2020-01-02\nD9102\tDoug\t2026-12-18\tX\tplant\n")
+    write(d, "tools/fidelity/t0-plant.txt", "T0 plant record\n")
+    # boss D2481 (reviewer-2): a stamp is bound to the signer's bus verdict (tools/fidelity/verdicts/<id>.md, the
+    # verbatim bus message): the verdict must be from the signer and state the stamp id, its 5 hashes and the sha256
+    # of each audit record a ladder row pairs with it.
+    write(d, "tools/fidelity/t0-other.txt", "another T0 record\n")
+    _h0 = hashlib.sha256(b"T0 plant record\n").hexdigest()
+    V = lambda n: f"20261218T1200{n:02d}.000000Z-abcd"
+    _recs = []
+    def _verd(vid, frm, sids, hs, audit=_h0, word="PASS", rec=True, recsha=None):
+        txt = (f"id: {vid}\nfrom: {frm}\nto: role:boss\nsubject: plant\ncreated: 2026-12-18T12:00:00Z\n\n"
+               f"SIGNED VERDICT for {', '.join(sids)}: {word}. " + " ".join(hs)
+               + (f" audit sha256 {audit}" if audit else "") + "\n")
+        write(d, f"tools/fidelity/verdicts/{vid}.md", txt)
+        if rec:
+            _recs.append(f"{vid}\t{recsha or hashlib.sha256(txt.encode()).hexdigest()}\t{frm}\tsve-c-8557\t2026-12-18\n")
+    _verd(V(1), "reviewer-2-b0ef", ["S-OK", "S-FAIL", "S-UNS", "S-NOSTRIP", "S-TOK", "S-TP"],
+          [MK, CH, IMG, SK, TK, "e" * 64, "f" * 64])
+    _verd(V(2), "runtime-arch-790c", ["S-FORGE"], [MK, CH, IMG, SK, "f" * 64])
+    _verd(V(4), "reviewer-2-b0ef", ["S-HASH"], [MK, CH, IMG, SK])          # slices 99999999 not stated
+    _verd(V(5), "reviewer-2-b0ef", ["S-AUD"], [MK, CH, IMG, SK, "f" * 64])  # names t0-plant's sha, not t0-other's
+    _verd(V(6), "reviewer-2-b0ef", ["S-OKX"], [MK, CH, IMG, SK, "f" * 64])  # names another stamp only
+    # reviewer-2 MED-1 / LOW-1 / LOW-2
+    _verd(V(7), "reviewer-2-b0ef", ["S-SUP"], [MK, CH, IMG, SK, "f" * 64])      # superseded by V(8)
+    _verd(V(8), "reviewer-2-b0ef", ["S-SUP"], [MK, CH, IMG, SK, "f" * 64], word="WITHDRAWN")
+    _verd(V(9), "reviewer-2-b0ef", ["S-NOPASS"], [MK, CH, IMG, SK, "f" * 64], word="FAIL")
+    _verd(V(10), "reviewer-2-b0ef", ["S-PREFIX"], [MK, CH, IMG[:8], SK, "f" * 64])   # image_sha by prefix only
+    _verd(V(11), "reviewer-2-b0ef", ["S-NOREC"], [MK, CH, IMG, SK, "f" * 64], rec=False)
+    _verd(V(12), "reviewer-2-b0ef", ["S-RECBAD"], [MK, CH, IMG, SK, "f" * 64], recsha="0" * 64)
+    write(d, "tools/fidelity/verdicts.tsv", "id\tsha256\tfrom\tchecked_by\tdate\n" + "".join(_recs))
+    _row = lambda sid, vid, sl="f" * 64, who="reviewer-2-b0ef": (
+        f"{sid}\t{MK}\t{CH}\t{IMG}\t{SK}\t{sl}\tcov.txt\tPASS\t{who}\t2026-12-18\t{vid}\n")
+    write(d, "tools/fidelity/stamps.tsv", "id\tmodel\tchip\timage_sha\treplay_sha\tslices_sha\tcoverage\tresult\tsigned\tdate\tverdict\n"
+          + _row("S-OK", V(1))
+          + f"S-FAIL\t{MK}\t{CH}\t{IMG}\t{SK}\t{'f' * 64}\tcov.txt\tFAIL\treviewer-2-b0ef\t2026-12-18\t{V(1)}\n"
+          + _row("S-UNS", V(1), who="pipeline")
+          + f"S-NOSTRIP\t{MK}\t{CH}\t{IMG}\t{MK}\t{'f' * 64}\tcov.txt\tPASS\treviewer-2-b0ef\t2026-12-18\t{V(1)}\n"
+          + f"S-TOK\t{MK}\t{CH}\t{IMG}\t{TK}\t{'f' * 64}\tcov.txt\tPASS\treviewer-2-b0ef\t2026-12-18\t{V(1)}\n"
+          + f"S-TP\t{MK}\t{CH}\t{'e' * 64}\t{SK}\t{'f' * 64}\tcov.txt\tPASS\treviewer-2-b0ef\t2026-12-18\t{V(1)}\n"
+          + _row("S-FORGE", V(2)) + _row("S-NOV", V(3)) + _row("S-HASH", V(4), sl="9" * 64) + _row("S-AUD", V(5))
+          + _row("S-BADID", "msg-1") + _row("S-OTHER", V(6)) + _row("S-SUP", V(7)) + _row("S-NOPASS", V(9))
+          + _row("S-PREFIX", V(10)) + _row("S-NOREC", V(11)) + _row("S-RECBAD", V(12)))
+    T0 = "tools/fidelity/t0-plant.txt"
+    lr = {
+        "lForge": (IMG, MK, CH, "S-FORGE", "tools/fidelity/t0-plant.txt"),
+        "lNoV": (IMG, MK, CH, "S-NOV", "tools/fidelity/t0-plant.txt"),
+        "lHash": (IMG, MK, CH, "S-HASH", "tools/fidelity/t0-plant.txt"),
+        "lAud": (IMG, MK, CH, "S-AUD", "tools/fidelity/t0-other.txt"),
+        "lBadId": (IMG, MK, CH, "S-BADID", "tools/fidelity/t0-plant.txt"),
+        "lOther": (IMG, MK, CH, "S-OTHER", "tools/fidelity/t0-plant.txt"),
+        "lSup": (IMG, MK, CH, "S-SUP", "tools/fidelity/t0-plant.txt"),
+        "lNoPass": (IMG, MK, CH, "S-NOPASS", "tools/fidelity/t0-plant.txt"),
+        "lPrefix": (IMG, MK, CH, "S-PREFIX", "tools/fidelity/t0-plant.txt"),
+        "lNoRec": (IMG, MK, CH, "S-NOREC", "tools/fidelity/t0-plant.txt"),
+        "lRecBad": (IMG, MK, CH, "S-RECBAD", "tools/fidelity/t0-plant.txt"),   # claim: (image, model, chip, stamp, audit)
+        "lOkPend": (IMG, MK, CH, "PENDING:D9100", "OPEN"), "lOkStamp": (IMG, MK, CH, "S-OK", T0),
+        "lImg": ("e" * 64, MK, CH, "S-OK", T0), "lModel": (IMG, "0" * 64, CH, "S-OK", T0),
+        "lPendExp": (IMG, MK, CH, "PENDING:D9101", "OPEN"), "lPendNo": (IMG, MK, CH, "PENDING:D9999", "OPEN"),
+        "lFail": (IMG, MK, CH, "S-FAIL", T0), "lUnsigned": (IMG, MK, CH, "S-UNS", T0), "lMis": (IMG, MK, CH2, "S-OK", T0),
+        "lAuditOpen": (IMG, MK, CH, "S-OK", "OPEN"), "lAuditNaSig": (IMG, MK, CH, "S-OK", "n/a"),
+        "lTpNa": ("e" * 64, MK, CH, "S-TP", "n/a"), "lSusp": (IMG, MK, CH, "S-OK", T0),
+        "lBogus": (IMG, MK, CH, "S-OK", T0), "lNoWit": (IMG, MK, CH, "S-OK", T0),
+        "lGhost": (IMG, MK, CH, "S-OK", T0), "lDash": (IMG, MK, CH, "-", T0), "lNoExp": (IMG, MK, CH, "PENDING:D9102", "OPEN"),
+        "lNoStrip": (IMG, MK, CH, "S-NOSTRIP", T0), "lTok": (IMG, MK, CH, "S-TOK", T0),
+    }
+    for _k in ("lForge", "lNoV", "lHash", "lAud", "lBadId", "lOther", "lSup", "lNoPass", "lPrefix", "lNoRec", "lRecBad"):
+        cl[_k] = (SIG, "PROVED", "w", "recorded")
+        append(d, "tools/claims.tsv", f"X.{_k}\tShape\t{SIG}\t-\tplant\tPROVED\tw\t-\trecorded\n")
+    cl["lDash"] = (SIG, "PROVED", "w", "recorded")
+    append(d, "tools/claims.tsv", f"X.lDash\tShape\t{SIG}\t-\tplant\tPROVED\tw\t-\trecorded\n")
+    cl["lNoExp"] = (SIG, "PROVED", "w", "recorded")
+    append(d, "tools/claims.tsv", f"X.lNoExp\tShape\t{SIG}\t-\tplant\tPROVED\tw\t-\trecorded\n")
+    write(d, "tools/ladder.tsv", "claim\timage_sha\tmodel\tchip\tstamp\taudit\tnote\n" +
+          "".join(f"X.{k}\t{a}\t{b}\t{c}\t{e}\t{f}\tplant\n" for k, (a, b, c, e, f) in lr.items()))
+    def lexpect(what, ok, detail):
+        print(f"{'PASS' if ok else 'MISS'} ladder: {what}")
+        if not ok:
+            FAILS.append(f"ladder: {what}:\n{detail}")
+    rc, out = gates(d, "C-fidelity")
+    need = ["X.lNoRow: no tools/ladder.tsv row", f"X.lImg: ladder image_sha {'e' * 16} is not programs.tsv[{SIG}]",
+            "X.lModel: ladder model 0000000000000000 is not the current model key",
+            # Doug D2485: no PENDING class; a claim with no valid stamp FAILs, whatever the ruling says
+            "X.lOkPend: stamp PENDING:D9100: there is no PENDING class (Doug D2485)",
+            "X.lPendExp: stamp PENDING:D9101: there is no PENDING class", "X.lPendNo: stamp PENDING:D9999: there is no PENDING class",
+            "X.lNoExp: stamp PENDING:D9102: there is no PENDING class", "X.lDash: stamp - is not a tools/fidelity/stamps.tsv id",
+            "X.lFail: stamp S-FAIL has result FAIL", "X.lUnsigned: stamp S-UNS is signed 'pipeline', not by reviewer-2",
+            "X.lMis: stamp S-OK is for another (model, chip, image) than the ladder row",
+            "X.lAuditOpen: audit OPEN: a signer claim needs its T0 record",
+            "X.lAuditNaSig: audit n/a, but a signer claim needs its T0 record",
+            "tools/ladder.tsv: X.lSusp is not a citable or OPEN claims.tsv row",
+            "tools/ladder.tsv: X.lGhost is not a citable or OPEN claims.tsv row",
+            "X.lRecNoRow: no tools/ladder.tsv row",
+            "X.lNoStrip: stamp S-NOSTRIP's replay tree",
+            "X.lForge: stamp S-FORGE: verdict 20261218T120002.000000Z-abcd is from 'runtime-arch-790c', not the signer 'reviewer-2-b0ef'",
+            "X.lNoV: stamp S-NOV: no tools/fidelity/verdicts/20261218T120003.000000Z-abcd.md",
+            "X.lHash: stamp S-HASH: verdict 20261218T120004.000000Z-abcd does not state its full slices_sha 99999999",
+            "X.lAud: stamp S-AUD: verdict 20261218T120005.000000Z-abcd does not name the sha256 of the audit record tools/fidelity/t0-other.txt",
+            "X.lBadId: stamp S-BADID: verdict 'msg-1' is not a bus message id",
+            "X.lOther: stamp S-OTHER: verdict 20261218T120006.000000Z-abcd does not name the stamp",
+            "X.lSup: stamp S-SUP: verdict 20261218T120007.000000Z-abcd is superseded: reviewer-2-b0ef's later verdict 20261218T120008.000000Z-abcd",
+            "X.lNoPass: stamp S-NOPASS: verdict 20261218T120009.000000Z-abcd does not say PASS",
+            f"X.lPrefix: stamp S-PREFIX: verdict 20261218T120010.000000Z-abcd does not state its full image_sha {IMG[:8]}",
+            "X.lNoRec: stamp S-NOREC: verdict 20261218T120011.000000Z-abcd has no tools/fidelity/verdicts.tsv row",
+            "X.lRecBad: stamp S-RECBAD: tools/fidelity/verdicts.tsv row 20261218T120012.000000Z-abcd does not match the copy",
+            "X.lUnsigned: stamp S-UNS: verdict 20261218T120001.000000Z-abcd is from 'reviewer-2-b0ef', not the signer 'pipeline'", "X.lTok: stamp S-TOK's replay tree"]
+    lexpect("C-fidelity fails each planted ladder/stamp/ruling/audit defect",
+            rc != 0 and all(n in out for n in need), "missing: " + str([n for n in need if n not in out]) + "\n" + out[-2500:])
+    clean = [k for k in ("lOkStamp", "lTpNa", "lBogus", "lNoWit") if re.search(rf"^  X\.{k}\b", out, re.M)]
+    lexpect("C-fidelity passes a PASS reviewer-2 stamp with a T0 record, a non-signer n/a, and rows K1 judges",
+            not clean, f"{clean}\n{out[-2500:]}")
+    rc, out = gates(d, "C-wkind")
+    need = ["X.lBogus: wkind 'bogus' is not joint, recorded or replay", "X.lNoWit: wkind joint but the claim names no witness",
+            "X.lNoRow: wkind joint needs a current tools/ladder.tsv row",
+            "X.lOkPend: wkind joint needs a current tools/ladder.tsv row"]
+    lexpect("C-wkind fails an unknown kind, a kind without a witness, and joint without a current ladder row",
+            rc != 0 and all(n in out for n in need), "missing: " + str([n for n in need if n not in out]) + "\n" + out[-2500:])
+    spared = [k for k in ("lOkStamp", "lRecNoRow", "lImg", "lSusp", "lTpNa") if re.search(rf"^  X\.{k}\b", out, re.M)]
+    lexpect("C-wkind spares joint with a current (stamped) row, recorded/replay rows and a SUSPENDED joint claim",
+            not spared, f"{spared}\n{out[-2500:]}")
+    # runtime-arch 07:30Z: stamps and ladder rows are read from the tree, so they are lock-listed: the planted
+    # (unrelocked) stamps.tsv and ladder.tsv of this scenario fail G-lock
+    rc, out = gates(d, "G-lock")
+    lexpect("G-lock fails a tools/fidelity/stamps.tsv or tools/ladder.tsv edit without a relock",
+            rc != 0 and "tools/fidelity/stamps.tsv: hash differs from lock.tsv" in out
+            and "tools/ladder.tsv: hash differs from lock.tsv" in out, out[-1500:])
+    # runtime-arch 07:09Z plant (b): a file of the model package outside the closure does not move the key;
+    # one inside it does
+    append(d, f"{M}/Extra.lean", "def e2 : Nat := 4\n")
+    _gm._MODELKEY.clear()
+    k1 = _gm.model_key(d)
+    append(d, f"{M}/ArmFull/Fn/A.lean", "def a2 : Nat := 5\n")
+    _gm._MODELKEY.clear()
+    k2 = _gm.model_key(d)
+    lexpect("the model key ignores a file outside the closure and moves on a closure edit",
+            k1 == MK and k2 != MK, f"{MK[:16]} {k1[:16]} {k2[:16]}")
+
+# D2466 K6 (Doug D2464, provisional; design runtime-arch): C-cover (coverage half) maps every (claim, premise, conjunct) of
+# _common.trust_refs to a tools/conjuncts.tsv row whose source is CHK/LIVE, a vocab lemma, or OPEN/ATTESTED (INFO)
+if scenario("bridge"):
+    d = os.path.join(BASE, "bridge")   # light copy (C-cover reads tools/ only)
+    own_rmtree(d)
+    os.makedirs(d)
+    shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(d, "tools"))
+    def bexpect(what, ok, detail):
+        print(f"{'PASS' if ok else 'MISS'} bridge: {what}")
+        if not ok:
+            FAILS.append(f"bridge: {what}:\n{detail}")
+    rc, out = gates(d, "C-cover", "--no-semantic")
+    bexpect("C-cover passes the real table (mkconjuncts.py --check agrees)",
+            "C-cover: OK" in out and subprocess.run(
+                [sys.executable, os.path.join(d, "tools", "mkconjuncts.py"), "--check"], capture_output=True).returncode == 0,
+            out[-1500:])
+    SG, LC = "CertiFFI.Programs.Signer.Runtime.card_v1C'_signer", "CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed"
+    T = open(os.path.join(d, "tools", "conjuncts.tsv"), encoding="utf-8").read()
+    def sub(t, a, b):
+        assert t.count(a) == 1, a
+        return t.replace(a, b)
+    T = sub(T, f"{SG}\tD-TRUSTV\tR-3\tlemma:IsaWitness.Std.Cycle.ModelEmulatorOff\n", "")            # unmapped
+    T = sub(T, f"{LC}\tD-TRUSTVL\tD-NOPERF\tD-NOPERF\n", f"{LC}\tD-TRUSTVL\tD-NOPERF\tM-MEMCOVER\n")  # no CHK/LIVE
+    T = sub(T, f"{LC}\tD-TRUSTVL\tR-3\tlemma:IsaWitness.Std.Cycle.ModelEmulatorOff\n",
+            f"{LC}\tD-TRUSTVL\tR-3\tlemma:IsaWitness.Std.Cycle.NoSuchLemma\n")                          # invented lemma
+    T = sub(T, f"{LC}\tD-TRUSTVL\tD-VDSO\tD-VDSO\n", f"{LC}\tD-TRUSTVL\tD-VDSO\tmaybe\n")             # bad source
+    T = sub(T, f"{LC}\tD-TRUSTVL\tD-VHE\tD-VHE\n", f"{LC}\tD-TRUSTVL\tD-VHE\tD-VHE\n" * 2)            # duplicate
+    T = sub(T, f"{LC}\tD-TRUSTVL\tD-RSEQ\tD-RSEQ\n", f"{LC}\tD-TRUSTVL\tD-RSEQ\tUNCLASSIFIED\n")      # generator's mark
+    T += f"X.cNone\tD-TRUSTV\tD-VHE\tD-VHE\n"                                                           # stale
+    write(d, "tools/conjuncts.tsv", T)
+    # a new id cited in a premise's evidence is a new conjunct (trust_refs is the one parser)
+    pl = open(os.path.join(d, "tools", "premises.tsv"), encoding="utf-8").read().split("\n")
+    for k, l in enumerate(pl):
+        if l.startswith("D-TRUSTV\t"):
+            c = l.split("\t"); c[5] += " Planted: also relies on D-NOPTRACE."; pl[k] = "\t".join(c)
+    write(d, "tools/premises.tsv", "\n".join(pl))
+    rc, out = gates(d, "C-cover", "--no-semantic")
+    need = [f"{SG}: conjunct R-3 of premise D-TRUSTV has no tools/conjuncts.tsv row",
+            f"{SG}: conjunct D-NOPTRACE of premise D-TRUSTV has no tools/conjuncts.tsv row",
+            f"{LC}: conjunct D-NOPERF (premise D-TRUSTVL): source M-MEMCOVER has no CHK/LIVE evidence",
+            f"{LC}: conjunct R-3 (premise D-TRUSTVL): lemma IsaWitness.Std.Cycle.NoSuchLemma is not a Lean name",
+            f"{LC}: conjunct D-VDSO (premise D-TRUSTVL): source 'maybe' is no premises.tsv id",
+            f"{LC}: conjunct D-RSEQ (premise D-TRUSTVL): source 'UNCLASSIFIED' is no premises.tsv id",
+            f"tools/conjuncts.tsv: {LC} / D-TRUSTVL / D-VHE listed twice",
+            "tools/conjuncts.tsv: X.cNone / D-TRUSTV / D-VHE is no conjunct of a citable or OPEN claim (stale row)"]
+    bexpect("C-cover fails an unmapped or newly cited conjunct, a source without CHK/LIVE evidence, an invented "
+            "lemma, a bad or unclassified source, a duplicate and a stale row",
+            "C-cover: FAIL" in out and all(n in out for n in need), "missing: " + str([n for n in need if n not in out]) + "\n" + out[-2500:])
+    bexpect("C-cover reports a claim-cited bundle inside another bundle as INFO bundle-in-bundle",
+            f"INFO {SG}: conjunct D-TRUSTVL of premise D-TRUSTV is itself a premise a claim cites (bundle-in-bundle)" in out,
+            out[-1500:])
+    bexpect("C-cover reports a retired id still mentioned in a live bundle as INFO stale mention",
+            f"INFO {LC}: premise D-TRUSTVL still mentions the retired id D-SIGNERLAUNCH (stale mention)" in out, out[-1500:])
+    bexpect("C-cover counts OPEN and ATTESTED as INFO, never as checked",
+            f"INFO {LC}: " in out and "3 OPEN, 2 ATTESTED (OPEN and ATTESTED are not checked)" in out, out[-1500:])
+
+
+# D2466 K6 C-bridge (runtime-arch 08:42Z): a ratchet of clause attribution (coverage.tsv) against
+# tools/bridge-clauses.tsv, plus the Lean fields of the trust structures
+if scenario("cbridge"):
+    d = os.path.join(BASE, "cbridge")   # light copy: tools/ only, plants live in scratch
+    own_rmtree(d)
+    os.makedirs(d)
+    shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(d, "tools"))
+    def cbexpect(what, ok, detail):
+        print(f"{'PASS' if ok else 'MISS'} cbridge: {what}")
+        if not ok:
+            FAILS.append(f"cbridge: {what}:\n{detail}")
+    # Run the production emitter on the built modules and on isolated Lean structures.
+    # Reuse that output through semantic's in-memory cache while mutating only scratch TSVs.
+    spec = importlib.util.spec_from_file_location("bridge_gates", os.path.join(d, "tools", "gates.py"))
+    bg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bg)
+    template = open(os.path.join(d, "tools/semantic.lean.in"), encoding="utf-8").read()
+
+    def emit_bridge(source, reach=False):
+        probe = """
+run_cmd do
+  let e := mkConst `CertiFFI.Generic.Card.LessThanBit.CardEntryS
+  let h := ((phasecReachHashM {} (← getEnv) e).run {}).1
+  logInfo m!"REACH {h}"
+""" if reach else ""
+        write(d, "Probe.lean", "import Lean\n" + source + "\n" + template + "\n" + bg.bridge_command() + probe)
+        r = subprocess.run(["lake", "env", "lean", os.path.join(d, "Probe.lean")], cwd=ROOT,
+                           capture_output=True, text=True, timeout=90)
+        if r.returncode:
+            raise AssertionError((r.stdout + r.stderr)[-1600:])
+        if reach:
+            hashes.append(next(l for l in r.stdout.splitlines() if l.startswith("REACH ")))
+        return [l.removeprefix("SEM ") for l in r.stdout.splitlines() if l.startswith("SEM BRIDGE ")]
+
+    def bridge_errors(lines):
+        bg._SEM[d] = (lines, None)
+        try:
+            return "\n".join(x for x in bg.c_bridge(d, []) if not x.startswith("INFO "))
+        finally:
+            bg._SEM.pop(d, None)
+
+    real = emit_bridge("import CertiFFI.Generic.Card.LessThanBit.RunTrust\n"
+                       "import CertiFFI.Generic.Card.LessThanBit.TrustV")
+    direct = bg.lean_struct_fields(real)
+    errors = bridge_errors(real)
+    cbexpect("elaborated structures agree with the real table", not errors, errors)
+    cbexpect("reject missing, duplicate, empty and malformed output",
+             all(bridge_errors(xs) for xs in (real[1:], real + real[:1],
+                 [real[0].split("[")[0] + "[]"] + real[1:], ["BRIDGE bad"])), str(real))
+
+    absent = emit_bridge("namespace CertiFFI.Generic.Card.LessThanBit\n"
+                         "structure RunConditions : Prop where\n"
+                         "def RunTrust := True\nend CertiFFI.Generic.Card.LessThanBit")
+    cbexpect("Lean rejects absent structures, defs and empty structures",
+             len(absent) == 4 and all(l.startswith("BRIDGE BAD ") for l in absent)
+             and any("empty structure" in l for l in absent) and "missing structure" in bridge_errors(absent), str(absent))
+    cbexpect("truncated inherited paths fail even when direct fields agree",
+             "inherited projection" in bridge_errors([l.replace(',"toRunConditions.c2"', '') for l in real]), str(real))
+
+    # A single fixture plants a new field, a rename, a new parent field, a fake inside
+    # a comment and a Prop-valued field. Vary only the conjunct to test C-claim's reach.
+    def plant_bridge(extra):
+        src = ["namespace CertiFFI.Generic.Card.LessThanBit"]
+        for st in ("RunConditions", "RunTrust", "RunTrustL", "CardEntryS"):
+            parent = " extends RunConditions" if st in ("RunTrust", "RunTrustL") else ""
+            src.append(f"structure {st} : Prop{parent} where")
+            for f in direct[st]:
+                if (st, f) == ("RunTrustL", "link"):
+                    f = "renamed"
+                src.append(f"  {f} : True")
+            if st == "CardEntryS":
+                src.extend(["  /-", "  fakeField : True", "  -/", "  added : True" + extra])
+            if st == "RunConditions":
+                src.append("  parentOnly : True")
+        src.append("end CertiFFI.Generic.Card.LessThanBit")
+        return "\n".join(src)
+
+    hashes = []
+    before, after = [emit_bridge(plant_bridge(extra), True) for extra in ("", " ∧ True")]
+    cbexpect("conjunct changes C-claim reach, not the field list", before == after and len(set(hashes)) == 2, str(hashes))
+    errors = bridge_errors(after)
+    cbexpect("addition, rename in both directions and inherited field are caught, comment ignored",
+             all(x in errors for x in ("CardEntryS.added (a Lean field", "RunTrustL.renamed (a Lean field",
+                 "RunTrustL.link: RunTrustL has no field", "RunConditions.parentOnly (a Lean field"))
+             and sum("toRunConditions.parentOnly" in l for l in after) == 2 and "fakeField" not in str(after), errors)
+    tsv = "tools/bridge-clauses.tsv"
+    saved = open(os.path.join(d, tsv), encoding="utf-8").read()
+    mp = "tools/d2460-map.tsv"
+    saved_map = open(os.path.join(d, mp), encoding="utf-8").read()
+    try:
+        write(d, mp, saved_map.replace("RunTrustL.link\t", "RunTrustL.renamed\t"))
+        write(d, tsv, saved.replace("\tRunTrustL.link\t", "\tRunTrustL.renamed\t") +
+              "signer-v2\tCardEntryS.added\tOPEN\tplant\nsigner-v2\tRunConditions.parentOnly\tOPEN\tplant\n")
+        errors = bridge_errors(after)
+        cbexpect("matching new, renamed and parent rows pass", not errors, errors)
+        append(d, tsv, "signer-v2\tCardEntryS.fakeField\tOPEN\tplant\n")
+        cbexpect("row for comment-only field fails", "has no field 'fakeField'" in bridge_errors(after), "")
+    finally:
+        write(d, tsv, saved)
+        write(d, mp, saved_map)
+    rc, out = gates(d, "C-bridge", "--no-semantic")
+    cbexpect("no-semantic reports unverified fields", "C-bridge: OK" in out and "INFO semantic part not run" in out, out[-1500:])
+    cbexpect("C-bridge counts the 13 bundle-only fields (D2460 backers D-TRUSTV/L plus non-program rows, no edge) as INFO",
+             "INFO C-bridge: 13 fields whose only backer is the bundle" in out, out[-1500:])
+    # reviewer-2 / runtime-arch 10:25Z: on a P8-shaped tree (D-SEALMARK only in the program set) a field it backs
+    # is still not bundle-only; a field backed only by the bundle is; an unknown backer fails closed
+    pl = open(os.path.join(d, "tools", "premises.tsv"), encoding="utf-8").read()
+    write(d, "tools/premises.tsv", "".join(l for l in pl.splitlines(True) if not l.startswith("D-SEALMARK\t")))
+    append(d, "tools/d2460-map.tsv", "Plant.setBacked\tD-TRUSTV,D-SEALMARK\tplant\t-\t-\n"
+           "Plant.bundleBacked\tD-TRUSTVL\tplant\t-\t-\nPlant.ghost\tD-TRUSTV,D-NOSUCH\tplant\t-\t-\n")
+    append(d, "tools/bridge-clauses.tsv", "".join(f"signer-v2\tPlant.{x}\tOPEN\tplant\n" for x in
+                                                  ("setBacked", "bundleBacked", "ghost")))
+    rc, out = gates(d, "C-bridge", "--no-semantic")
+    _bl = next((l for l in out.splitlines() if "fields whose only backer is the bundle" in l), "")
+    cbexpect("P8-shaped tree: a field backed by a set-only program row is not bundle-only; a bundle-only field is",
+             "Plant.bundleBacked" in _bl and "Plant.setBacked" not in _bl, _bl or out[-1500:])
+    cbexpect("an unknown D2460 backer fails closed",
+             "tools/d2460-map.tsv: Plant.ghost: backer D-NOSUCH is in neither tools/premises.tsv nor a program premise set"
+             in out and "C-bridge: FAIL" in out, out[-1500:])
+    write(d, "tools/premises.tsv", pl)
+    for f in ("tools/d2460-map.tsv", "tools/bridge-clauses.tsv"):
+        write(d, f, open(os.path.join(ROOT, f), encoding="utf-8").read())
+    CV = os.path.join("tools", "programs", "signer-v2", "coverage.tsv")
+    cv = open(os.path.join(d, CV), encoding="utf-8").read().split("\n")
+    def setst(tgt, st):
+        for k, l in enumerate(cv):
+            c = l.split("\t")
+            if len(c) > 3 and c[2] == tgt:
+                c[3] = st; cv[k] = "\t".join(c); return
+        raise AssertionError(tgt)
+    setst("B1.RseqCsIsolated", "support-only")          # D-RSEQ's direct edge dropped
+    setst("CardEntryS.btypeNext", "support-only")       # the btypeNext GAP tie removed
+    setst("CardEntryS.rdd", "GAP")                      # a new GAP
+    setst("CardEntryS.walks", "direct-covered")         # stronger than the table: INFO
+    _c = cv[1].split("\t"); _c[2] = "CardEntryS.newField"; _c[3] = "support-only"
+    cv.insert(2, "\t".join(_c))                         # an attributed field with no row
+    write(d, CV, "\n".join(cv))
+    bt = open(os.path.join(d, "tools", "bridge-clauses.tsv"), encoding="utf-8").read()
+    bt = "".join(l for l in bt.splitlines(True) if not l.startswith("signer-v2\tCardEntryS.host\t"))   # Lean field, no row
+    bt = "".join(l for l in bt.splitlines(True) if not l.startswith("signer-v2\tSealAlloc.WF\t"))         # D2460 field, no row
+    bt += "signer-v2\tCardEntryS.bogus\tOPEN\tplant\n"                                                  # not a Lean field
+    bt += "signer-v2\tCardEntryS.btypeNext\tGAP\tplant duplicate\n"                                     # duplicate
+    write(d, "tools/bridge-clauses.tsv", bt)
+    rc, out = gates(d, "C-bridge", "--no-semantic")
+    semantic_errors = bridge_errors(real)
+    need = ["signer-v2: B1.RseqCsIsolated: attribution weakened to support-only (expected direct)",
+            "signer-v2: CardEntryS.btypeNext: expected GAP, attribution is support-only (the GAP tie is gone",
+            "signer-v2: CardEntryS.rdd: expected support-only, attribution is GAP (a new GAP)",
+            "signer-v2: SealAlloc.WF (a field of the D2460 map) has no tools/bridge-clauses.tsv row",
+            "signer-v2: CardEntryS.newField is attributed (support-only) but has no tools/bridge-clauses.tsv row",
+            "signer-v2: CardEntryS.host (a Lean field of CardEntryS) has no tools/bridge-clauses.tsv row",
+            "signer-v2: CardEntryS.bogus: CardEntryS has no field 'bogus' in Lean",
+            "tools/bridge-clauses.tsv: signer-v2 / CardEntryS.btypeNext listed twice"]
+    cbexpect("C-bridge fails a weakened direct tie, a removed GAP tie, a new GAP, an unlisted attributed field, a "
+             "Lean field with no row, a row naming no Lean field and a duplicate",
+             rc != 0 and "C-bridge: FAIL" in out and all(n in semantic_errors for n in need),
+             "missing: " + str([n for n in need if n not in semantic_errors]) + "\n" + semantic_errors[-2500:])
+    cbexpect("C-bridge reports a relation stronger than the table as INFO (tighten), never FAIL",
+             "INFO signer-v2: CardEntryS.walks: attribution is direct, stronger than the expected support-only" in out
+             and "  signer-v2: CardEntryS.walks" not in out, out[-1500:])
 
 # Doug D2440: G-lock fails when a lock.tsv row the land base has disappears while its file still exists (a rebase
 # resolved with --theirs dropped tools/lockmerge.py's row unnoticed); a row removed together with its file is fine

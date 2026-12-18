@@ -1,0 +1,66 @@
+field	rows	row status (ct-m3, phasec 11464851)	if seal-start (runtime-arch)	note (splice)
+P (input)	NONE	NO ROW	scope to post-seal via derived Q (splice), else the whole-run prefix cost remains	OSW CycleProj ledger. Need faithful first sealRet PC projection including absence.
+RunConditions.c2	NONE	NO ROW	scope to post-seal via derived Q (splice), else the whole-run prefix cost remains	OSW C2At ledger. All P.obs including pre-seal.
+RunConditions.isa	NONE	NO ROW	scope to post-seal via derived Q (splice), else the whole-run prefix cost remains	OSW HwISAC ledger. All recorded cycles.
+RunConditions.range	NONE	NO ROW	scope to post-seal via derived Q (splice), else the whole-run prefix cost remains	OSW CovRange ledger. Coverage and range, distinct from M-MEMCOVER.
+RunConditions.single	NONE	NO ROW	Threads=1 at seal MEASURED (thp/seal-real-20261218T035521Z, stack 7); needs a gate line + row, + T2	OSW ExecSingleThread ledger. Ledger cites 5c1c11bc, refresh v2 coverage. D-RSEQ entry alone insufficient.
+RunConditions.guard	D-SEALMARK	D-SEALMARK:CHK	kept; first-genuine-seal linkage becomes load-bearing	Explicit sealPos none arm. Relies on P fidelity.
+RunTrust.link	NONE	NO ROW	Start = recorded seal state; output needs accumulated output in kS or empty prefix	GAP TrustLinkFrom at first hit with StartSeal. OSW TrustLink covers whole runs only. D-TRUSTV is output.
+RunTrustL.link	NONE	NO ROW	Start = recorded seal state; output needs accumulated output in kS or empty prefix	GAP same with StartSealL on selected suffix. D-TRUSTVL is output.
+link.SeqRunKFromWith	NONE	NO ROW	Start = recorded seal state; output needs accumulated output in kS or empty prefix	GAP shared suffix ks length, initial kS, SCRunWith RecordedFrom offset n and kernel/wake/env, first cycle regs, main only, no atomic sp, cycle k unchanged and EL0.
+link.suffix/output	NONE	NO ROW	Start = recorded seal state; output needs accumulated output in kS or empty prefix	GAP threadStates userSide suffix and final ks.last Output = x.output on that witness.
+RunTrust.preNone	NONE	NO ROW	DROPPED (never-sealing runs lose their guarantee)	No dedicated row. Whole SeqViewV1Data via OSW TrustLink + common conditions possible. Old D-TRUSTV contains it.
+RunTrustL.preNone	NONE	NO ROW	DROPPED (never-sealing runs lose their guarantee)	GAP whole SeqViewV1Data with SAME LaunchPin. Old D-TRUSTVL contains it.
+StartSeal(L).PrefixView.LaunchK	NONE	NO ROW	DROPPED (no prefix)	OSW launch.init + x.start. D-LAUNCHSTATE supplies separate LaunchCfgK values, outside this field.
+PrefixView.agreement	NONE	NO ROW	DROPPED (no prefix)	GAP userSide = take ys.length from real main states on chosen prefix.
+PrefixView.ks	NONE	NO ROW	DROPPED (no prefix)	GAP ks length = ys.length+1 and ks[0] = k0 on chosen prefix.
+PrefixView.OwnStep	NONE	NO ROW	DROPPED (no prefix)	GAP each pre-seal OwnStep on same view. Whole OSW TrustLink does not specify this junction.
+PrefixView.end	NONE	NO ROW	DROPPED (no prefix)	GAP prevState at ys.length = s0 exactly.
+StartSeal(L).last	NONE	NO ROW	DROPPED (no prefix)	GAP ksp.last = suffix kS exactly.
+StartSeal(L).length	NONE	NO ROW	DROPPED (no prefix)	GAP prefix + suffix lengths exhaust main states.
+StartSeal(L).guard	D-SEALMARK	D-SEALMARK:CHK	kept; first-genuine-seal linkage becomes load-bearing	No earlier marker. Need faithful projection and alignment to prefix.
+LaunchPin.pc (L both arms)	D-TRUSTVL	D-TRUSTVL:cover-checked (stack7)	DROPPED; replaced by SealPin (new seal-time row; ImageAtLaunch lost)	Old (0) conditional at index 0 if callProj.pc = r.base + e_entry. No independent joint row.
+LaunchPin.AtLaunch (L both arms)	D-TRUSTVL,D-IMAGEUNMOD	D-TRUSTVL:cover-checked (stack7); D-IMAGEUNMOD:LIVE/HALF launch->exit (stack7); not at seal (needs root)	DROPPED; replaced by SealPin (new seal-time row; ImageAtLaunch lost)	Old (0) ImageAtLaunch r, four PT_LOAD file bytes and zero tails including nonresident stored bytes. Immutability supports only. GAP same chosen witness.
+StartSeal(L).SealK	NONE	NO ROW	becomes a direct seal-time premise (already measured at the seal)	GAP predicate parameter only. Following targets from v5.13 are intended, not Lean projections.
+SealK.dumpable	D-NOPTRACE,D-SEALMARK	D-NOPTRACE:CHK; D-SEALMARK:CHK	becomes a direct seal-time premise (already measured at the seal)	Intended 0 after prepare_process.
+SealK.seccompFilters	D-SEALMARK,D-SEALRES	D-SEALMARK:CHK; D-SEALRES:NOT STARTED (needs v3 root run)	becomes a direct seal-time premise (already measured at the seal)	Intended exact v2 filter list. Install + allowlist alone do not exclude inherited filters. D-LAUNCHSTATE initially [].
+SealK.SigBlk	D-SEALMARK	D-SEALMARK:CHK	becomes a direct seal-time premise (already measured at the seal)	Intended blocked mask modulo unmaskables. Check actual SIGTRAP handling.
+SealK.mlockedAll	D-R1-MLOCK,D-SEALMARK,D-SEALRES	D-R1-MLOCK:CHK (stack7); D-SEALMARK:CHK; D-SEALRES:NOT STARTED (needs v3 root run)	becomes a direct seal-time premise (already measured at the seal)	Intended MCL_CURRENT and MCL_FUTURE success.
+AL.pageMap	NONE	NO ROW	seal-time by definition (s0 = seal state); recorded snapshot can discharge	GAP deployed _mi_page_map root address.
+AL.l1Len	NONE	NO ROW	seal-time by definition (s0 = seal state); recorded snapshot can discharge	GAP deployed L1 span.
+AL.l2Len	NONE	NO ROW	seal-time by definition (s0 = seal state); recorded snapshot can discharge	GAP deployed L2 span.
+AL.abandoned	NONE	NO ROW	seal-time by definition (s0 = seal state); recorded snapshot can discharge	GAP complete counter address list.
+SealAlloc.WF	NONE	NO ROW	seal-time by definition (s0 = seal state); recorded snapshot can discharge	Positive lengths and nonempty list. Check by computation once AL fixed.
+SealAlloc.root	NONE	NO ROW	seal-time by definition (s0 = seal state); recorded snapshot can discharge	GAP read64 at AL.pageMap returns nonzero at s0.
+SealAlloc.L1	NONE	NO ROW	seal-time by definition (s0 = seal state); recorded snapshot can discharge	GAP every L1 slot readable.
+SealAlloc.L2	NONE	NO ROW	seal-time by definition (s0 = seal state); recorded snapshot can discharge	GAP every slot of every nonnull L2 readable.
+SealAlloc.owner	NONE	NO ROW	seal-time by definition (s0 = seal state); recorded snapshot can discharge	GAP every nonnull pg reads exact tlsRW. D-LEANHEAP and D-ALLOCOUT/ALLOCREGS/ALLOCSTACK concern other obligations.
+SealAlloc.abandoned	NONE	NO ROW	seal-time by definition (s0 = seal state); recorded snapshot can discharge	GAP all named counters readable zero.
+StartSeal(L).TrustBodyRun	NONE	NO ROW	unchanged (post-seal body)	GAP on chosen suffix. Following rows map OLD D-TRUSTV or D-TRUSTVL (1)-(3) and supporting evidence only. Never use output as input.
+B1.LinuxQuiet	D-TRUSTV,D-TRUSTVL,D-SEALRES,D-NOPTRACE,D-NOPERF,D-IMAGEUNMOD,D-VDSO,D-LINUXMAP	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); D-SEALRES:NOT STARTED (needs v3 root run); D-NOPTRACE:CHK; D-NOPERF:LIVE; D-IMAGEUNMOD:LIVE/HALF launch->exit (stack7); not at seal (needs root); D-VDSO:CHK; D-LINUXMAP:CHK/HALF (MAIR source-only)	unchanged (post-seal body)	Aggregate evidence named in D-TRUSTVL (1).
+B1.LinuxQuiet.handled	D-TRUSTV,D-TRUSTVL,D-SEALMARK	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); D-SEALMARK:CHK	unchanged (post-seal body)	HandledBlocked at SegStart.
+B1.LinuxQuiet.single	D-TRUSTV,D-TRUSTVL,D-RSEQ	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); D-RSEQ:CHK	unchanged (post-seal body)	Kernel threads = [tid] at entry.
+B1.LinuxQuiet.rseq	D-TRUSTV,D-TRUSTVL,D-RSEQ	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); D-RSEQ:CHK	unchanged (post-seal body)	rseq_cs zero and kernel fields disjoint F.
+B1.LinuxQuiet.low	D-TRUSTV,D-TRUSTVL	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7)	unchanged (post-seal body)	Low-half rseq_cs via access_ok and VA_BITS. No separate row.
+B1.LinuxQuiet.lazy	D-TRUSTV,D-TRUSTVL,D-SEALRES	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); D-SEALRES:NOT STARTED (needs v3 root run)	unchanged (post-seal body)	No lazyFree in F. Residency alone insufficient.
+B1.RseqCsIsolated	D-TRUSTV,D-TRUSTVL,D-RSEQ	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); D-RSEQ:CHK	unchanged (post-seal body)	Each SegStart at sealed EL0 CardEntryU.
+B2/B3.CardEntryS	D-TRUSTV,D-TRUSTVL	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7)	unchanged (post-seal body)	All 17 fields at each window EL0 state and qualifying SegEnds endpoint. See supporting rows below.
+CardEntryS.rdd	D-READDESCDISJ,D-LINUXMAP	D-READDESCDISJ:HALF (waits v3 root run); D-LINUXMAP:CHK/HALF (MAIR source-only)	unchanged (post-seal body)	ReadDescDisjoint.
+CardEntryS.leafA	D-NORMALLEAF,D-LINUXMAP	D-NORMALLEAF:CHK; D-LINUXMAP:CHK/HALF (MAIR source-only)	unchanged (post-seal body)	NormalLeaf for readable A bytes.
+CardEntryS.leafB	D-NORMALLEAF,D-LINUXMAP	D-NORMALLEAF:CHK; D-LINUXMAP:CHK/HALF (MAIR source-only)	unchanged (post-seal body)	NormalLeaf for readable B bytes.
+CardEntryS.walks	D-TRUSTV,D-TRUSTVL,D-LINUXMAP,M-MEMCOVER	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); D-LINUXMAP:CHK/HALF (MAIR source-only); M-MEMCOVER:?	unchanged (post-seal body)	FetchBacked. Memory coverage supports.
+CardEntryS.host	D-TRUSTV,D-TRUSTVL,D-VHE	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); D-VHE:LIVE	unchanged (post-seal body)	HostCfg supporting configuration.
+CardEntryS.chip	D-TRUSTV,D-TRUSTVL,D-FIRMWARE-EL3,D-NORME	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); D-FIRMWARE-EL3:firmware premise; D-NORME:splice R3 P4 (not gated)	unchanged (post-seal body)	Chip premises. RME only one part.
+CardEntryS.os	D-TRUSTV,D-TRUSTVL,D-EXTDEBUG,D-NOPERF,D-NOPTRACE,D-LINUXMAP,M-MEMCOVER,D-TLBMAINT,D-NORMALLEAF,R-3	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); D-EXTDEBUG:ATTESTED; D-NOPERF:LIVE; D-NOPTRACE:CHK; D-LINUXMAP:CHK/HALF (MAIR source-only); M-MEMCOVER:?; D-TLBMAINT:CHK (stack7); D-NORMALLEAF:CHK; R-3:?	unchanged (post-seal body)	OsMaintainedPremises supporting exclusions.
+CardEntryS.run	D-TRUSTV,D-TRUSTVL,D-NOPTRACE	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); D-NOPTRACE:CHK	unchanged (post-seal body)	EntryRun hnoReset at entry premised in old row. IL, EL0t kernel arguments.
+CardEntryS.cfgScope	D-TRUSTV,D-TRUSTVL	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7)	unchanged (post-seal body)	CfgScope.
+CardEntryS.emu	D-TRUSTV,D-TRUSTVL,R-3	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); R-3:?	unchanged (post-seal body)	ModelEmulatorOff.
+CardEntryS.user	D-TRUSTV,D-TRUSTVL	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7)	unchanged (post-seal body)	userP.
+CardEntryS.cfg0	D-TRUSTV,D-TRUSTVL	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7)	unchanged (post-seal body)	ifetchAcc, InScope and oaBits < 56.
+CardEntryS.btypeNext	D-TRUSTV,D-TRUSTVL,D-LTBTYPE	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); D-LTBTYPE:CHK	unchanged (post-seal body)	Old evidence cites D-LTBTYPE (entry PSTATE.BTYPE only, verify bridge to BTypeNext across window).
+CardEntryS.feat	D-TRUSTV,D-TRUSTVL	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7)	unchanged (post-seal body)	GB10 features. D-IDVIEW is EL0 view only.
+CardEntryS.featOff	D-TRUSTV,D-TRUSTVL	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7)	unchanged (post-seal body)	GB10Data NV2/GCS/PMUv3_ICNTR off.
+CardEntryS.tlb	D-TRUSTV,D-TRUSTVL	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7)	unchanged (post-seal body)	Model constant false. D-TLBMAINT concerns real maintenance separately.
+CardEntryS.a64	D-TRUSTV,D-TRUSTVL	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7)	unchanged (post-seal body)	No T16.
+B2/B3.ResidentX	D-TRUSTV,D-TRUSTVL,D-SEALRES,D-LINUXMAP,D-R1-MLOCK,D-R1-COMPACT,D-R1-NUMABAL,D-R1-KSM,D-R1-THP,D-R1-HOTPLUG	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); D-SEALRES:NOT STARTED (needs v3 root run); D-LINUXMAP:CHK/HALF (MAIR source-only); D-R1-MLOCK:CHK (stack7); D-R1-COMPACT:LIVE; D-R1-NUMABAL:LIVE; D-R1-KSM:LIVE; D-R1-THP:LIVE@SEAL (stack7); D-R1-HOTPLUG:LIVE	unchanged (post-seal body)	140 readable and fetchable code bytes and two 32-byte reads. Both window states and env endpoints.
+B3.ViewKept	D-TRUSTV,D-TRUSTVL,D-SEALRES,D-NOPTRACE,D-NOPERF,D-IMAGEUNMOD,D-VDSO	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); D-SEALRES:NOT STARTED (needs v3 root run); D-NOPTRACE:CHK; D-NOPERF:LIVE; D-IMAGEUNMOD:LIVE/HALF launch->exit (stack7); not at seal (needs root); D-VDSO:CHK	unchanged (post-seal body)	Regs unchanged, all regions equal, F content equal. Supporting exclusions alone insufficient.

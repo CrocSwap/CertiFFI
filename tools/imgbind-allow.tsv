@@ -1,0 +1,20 @@
+path	reason	guard
+tools/test-gates.py	plants: synthetic and v1 shas as test data	golden
+tools/card-gen/golden/signer_named.py	expect table at both images (sha8 -> value); programfacts refuses a mismatch; v1 column is fixed input (runtime-arch 07:08Z)	golden
+tools/card-gen/golden/lessThanBit_spec.py	check_golden.py regression input for LessThanBit/Steps.lean (runtime-arch 07:08Z)	golden
+tools/card-gen/golden/signer_facts_spec.py	v1 spec; template input of v2full.sh stale-pin regen (do not edit line 1); live spec is signer_facts_v2_spec.py (runtime-arch 07:08Z)	golden
+tools/evidence/cc-image/v2-d69f2a75-raw/v2full.sh	v1 sha and path are sed search patterns rewriting the v1 spec to v2 (runtime-arch 07:08Z)	golden
+tools/evidence/cc-image/d2177-onevocab/respec.py	dated D2177 evidence script; no gate runs it; its record is dated (runtime-arch 07:08Z)	unrun
+tools/evidence/cc-image/d2177-onevocab/mergepins.py	dated D2177 evidence script; no gate runs it; its record is dated (runtime-arch 07:08Z)	unrun
+tools/evidence/cc-image/d2177-stepA/fd-test.sh	dated D2177 evidence script; no gate runs it; its record is dated (runtime-arch 07:08Z)	unrun
+tools/evidence/linuxmap/rc-run.sh	v1 launcher, superseded by d2403-user.sh; record kept (runtime-arch 07:08Z proposal; ct-m3 owns)	unrun
+tools/evidence/linuxmap/rc-pages.sh	v1 launcher, superseded by d2403-user.sh; record kept (runtime-arch 07:08Z proposal; ct-m3 owns)	unrun
+tools/evidence/cc-image/d2177-stepA/ax.sh	dated D2177 evidence script; no gate runs it (runtime-arch 08:14Z)	unrun
+tools/evidence/cc-image/d2177-onevocab/icdiff.py	dated D2177 evidence script; no gate runs it (runtime-arch 08:14Z)	unrun
+tools/evidence/cc-image/v2-d69f2a75-raw/xc.sh	dated D2170 evidence script; no gate runs it (runtime-arch 08:14Z)	unrun
+tools/evidence/linuxmap/root-pages.py	v1 root folio tool; run only by rc-pages.sh, itself unrun; code lines are the v1 card offsets it measured (runtime-arch 08:14Z)	unrun
+tools/gen_witness_state.py	V1 = (lessThanBitOff, sealOff) are the source constants of the v1 template it rewrites per image (runtime-arch 08:14Z)	golden
+tools/evidence/cc-image/stalepin-v2-raw/v2_spec.py	v2full.sh sed OUTPUT record; a byte record (runtime-arch 08:14Z)	golden
+tools/evidence/cc-image/v2-d69f2a75-raw/v2_spec.py	v2full.sh sed OUTPUT record; a byte record (runtime-arch 08:14Z)	golden
+tools/constraints/SSB-MITIGATED/plants.py	plant data naming the v1 build (runtime-arch 08:14Z)	golden
+tools/card-gen/tests/test_seccomp_filter.py	test data naming the v1 build (runtime-arch 08:14Z)	golden

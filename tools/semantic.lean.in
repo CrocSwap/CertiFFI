@@ -102,6 +102,34 @@ def phasecClosure (env : Environment) (roots : Array Name) :
         unless seen.contains c do todo := todo.push c
   return ({ ty, val }, unknown, bad, seen.size)
 
+/- D2479. A field is one stored projection, including a single Prop or structure-valued
+   projection. Recurse only through embedded parents. Report each inherited projection
+   with its path so the gate can check the parent rows without counting them twice. -/
+partial def phasecBridgePaths (env : Environment) (n : Name) : Elab.Command.CommandElabM (Array String) := do
+  let some info := getStructureInfo? env n | throwError "C-bridge: missing structure {n}"
+  if info.fieldNames.isEmpty then throwError "C-bridge: empty structure {n}"
+  let mut paths := #[]
+  for f in info.fieldNames do
+    if let some parent := isSubobjectField? env n f then
+      unless parent == `CertiFFI.Generic.Card.LessThanBit.RunConditions && f == `toRunConditions do
+        throwError "C-bridge: unregistered parent {n}.{f} : {parent}"
+      for p in ← phasecBridgePaths env parent do
+        paths := paths.push s!"{f}.{p}"
+    else
+      paths := paths.push f.toString
+  return paths.qsort (· < ·)
+
+def phasecBridge (roots : Array Name) : Elab.Command.CommandElabM Unit := do
+  let env ← getEnv
+  for n in roots do
+    -- A missing structure fails C-bridge alone. Other semantic gates also run on
+    -- small fixture environments where these structures need not be imported.
+    try
+      let paths ← phasecBridgePaths env n
+      logInfo m!"SEM BRIDGE {n.toString} {(toJson paths).compress}"
+    catch ex =>
+      logInfo m!"SEM BRIDGE BAD {ex.toMessageData}"
+
 def phasecSemanticRun : CommandElabM PhasecDeps := liftTermElabM do
   let env ← getEnv
   let modNames := env.header.moduleNames
@@ -720,8 +748,9 @@ syntax (name := phasecClaim) "#phasec_claim " ident ident "[" str,* "]" "[" str,
 constant outside the toolchain that is unsafe, opaque, @[extern] or @[implemented_by], in walk order,
 and the closure size. -/
 def phasecClaimClosure (deps : PhasecDeps) (env : Environment) (modNames : Array Name) (t : Name) :
-    IO (Array (Name × String) × Nat) := do
+    IO (Array (Name × String) × Nat × NameHashSet) := do
   let mut seen : NameHashSet := {}
+  let mut mods : NameHashSet := {}   -- K4 imgbind-allow noclosure (D2466): the closure's non-toolchain modules
   let mut todo : Array Name := #[t]
   let mut found : Array (Name × String) := #[]
   while !todo.isEmpty do
@@ -730,7 +759,9 @@ def phasecClaimClosure (deps : PhasecDeps) (env : Environment) (modNames : Array
     if seen.contains n then continue
     seen := seen.insert n
     let some c := env.find? n | continue
-    unless phasecToolchain (phasecModIn modNames env n) do
+    let m := phasecModIn modNames env n
+    unless phasecToolchain m do
+      mods := mods.insert m
       if c.isUnsafe then found := found.push (n, "unsafe")
       if c matches .opaqueInfo _ then found := found.push (n, "opaque")
       if isExtern env n then found := found.push (n, "@[extern]")
@@ -738,7 +769,41 @@ def phasecClaimClosure (deps : PhasecDeps) (env : Environment) (modNames : Array
         found := found.push (n, "@[implemented_by]")
     for d in deps.tyOf c do unless seen.contains d do todo := todo.push d
     for d in deps.valOf c do unless seen.contains d do todo := todo.push d
-  return (found, seen.size)
+  return (found, seen.size, mods)
+
+/-- K5 C-fixture (Doug D2466, D2464 ladder; the FE.square class, catalog 23): a module path segment that
+names a witness, fixture, test or plant module. The package roots `IsaWitness` and `OSWitness` are not such
+segments. -/
+def phasecFixtureSeg (s : String) : Bool :=
+  s != "IsaWitness" && s != "OSWitness" &&
+    ((s.splitOn "Witness").length > 1 || (s.splitOn "Fixture").length > 1 ||
+      ["Test", "Tests", "Plant", "Plants", "A2W"].contains s)
+
+def phasecFixtureMod (m : Name) : Bool := m.components.any fun c => phasecFixtureSeg c.toString
+
+/-- K5: the STATEMENT closure of claim `t`: from the constants of its type, through every constant's type
+and the value of every non-theorem (a definition's body shapes the statement; a proof does not, so the
+claim's own proof and every lemma proof are not entered). Every constant there defined in a fixture-like
+module (phasecFixtureMod), outside the toolchain, in walk order, with its module. -/
+def phasecStatementFixtures (deps : PhasecDeps) (env : Environment) (modNames : Array Name) (t : Name) :
+    IO (Array (Name × Name)) := do
+  -- rooted at t itself: a theorem is entered by its type only; an OPEN stub (a Prop def) by its value too
+  let some _ := env.find? t | return #[]
+  let mut seen : NameHashSet := {}
+  let mut todo : Array Name := #[t]
+  let mut found : Array (Name × Name) := #[]
+  while !todo.isEmpty do
+    let n := todo.back!
+    todo := todo.pop
+    if seen.contains n then continue
+    seen := seen.insert n
+    let some c := env.find? n | continue
+    let m := phasecModIn modNames env n
+    if !phasecToolchain m && phasecFixtureMod m then found := found.push (n, m)
+    for d in deps.tyOf c do unless seen.contains d do todo := todo.push d
+    unless c matches .thmInfo _ do
+      for d in deps.valOf c do unless seen.contains d do todo := todo.push d
+  return found
 
 def phasecClaimRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := liftTermElabM do
   let env ← getEnv
@@ -847,8 +912,12 @@ def phasecClaimRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lif
       if ← (do let ty ← inferType a; pure ty.isProp) then
         logInfo m!"{tag}: statement argument {(← ppExpr a).pretty 100000} is a proposition"
   -- closure: no opaque / unsafe / extern / implemented_by outside the toolchain
-  let (found, size) ← phasecClaimClosure deps env modNames t
+  let (found, size, cmods) ← phasecClaimClosure deps env modNames t
   for (n, k) in found do logInfo m!"{tag}: closure has {k} {n}"
+  logInfo m!"SEM C-imgbind MODS {t} {" ".intercalate ((cmods.toArray.map (·.toString)).qsort (· < ·)).toList}"
+  -- K5 C-fixture (Doug D2466): no witness/fixture/test/plant-module constant in the statement closure
+  for (n, m) in ← phasecStatementFixtures deps env modNames t do
+    logInfo m!"SEM C-fixture BAD {t}: statement closure has {n} from the fixture-like module {m}"
   logInfo m!"SEM CLAIM DONE {t} {size}"
 
 @[command_elab phasecClaim] def phasecClaimElab : CommandElab := fun stx => phasecClaimRun {} stx

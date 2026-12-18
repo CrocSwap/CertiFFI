@@ -1,0 +1,66 @@
+program	target	expected	note
+signer-v2	P (input)	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	RunConditions.c2	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	RunConditions.isa	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	RunConditions.range	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	RunConditions.single	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	RunConditions.guard	direct	direct tie (D-SEALMARK)
+signer-v2	RunTrust.link	OPEN	D2460 map row; no edge; D2460 backers: NO ROW; D2460: GAP
+signer-v2	RunTrustL.link	OPEN	D2460 map row; no edge; D2460 backers: NO ROW; D2460: GAP
+signer-v2	link.SeqRunKFromWith	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	link.suffix/output	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	RunTrust.preNone	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	RunTrustL.preNone	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	StartSeal(L).PrefixView.LaunchK	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	PrefixView.agreement	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	PrefixView.ks	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	PrefixView.OwnStep	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	PrefixView.end	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	StartSeal(L).last	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	StartSeal(L).length	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	StartSeal(L).guard	direct	direct tie (D-SEALMARK)
+signer-v2	LaunchPin.pc (L both arms)	OPEN	bundle-only: D2460 map row; no edge; D2460 backers: D-TRUSTVL:cover-checked (stack7)
+signer-v2	LaunchPin.AtLaunch (L both arms)	support-only	support only: needs a separate argument (D-IMAGEUNMOD)
+signer-v2	StartSeal(L).SealK	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	SealK.dumpable	support-only	support only: needs a separate argument (D-SEALMARK)
+signer-v2	SealK.seccompFilters	support-only	support only: needs a separate argument (D-SEALMARK|D-SEALRES)
+signer-v2	SealK.SigBlk	support-only	support only: needs a separate argument (D-SEALMARK)
+signer-v2	SealK.mlockedAll	support-only	support only: needs a separate argument (D-R1-MLOCK|D-SEALMARK|D-SEALRES)
+signer-v2	AL.pageMap	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	AL.l1Len	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	AL.l2Len	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	AL.abandoned	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	SealAlloc.WF	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	SealAlloc.root	OPEN	D2460 map row; no edge; D2460 backers: NO ROW; D2460: GAP
+signer-v2	SealAlloc.L1	OPEN	D2460 map row; no edge; D2460 backers: NO ROW; D2460: GAP
+signer-v2	SealAlloc.L2	OPEN	D2460 map row; no edge; D2460 backers: NO ROW; D2460: GAP
+signer-v2	SealAlloc.owner	OPEN	D2460 map row; no edge; D2460 backers: NO ROW; D2460: GAP
+signer-v2	SealAlloc.abandoned	OPEN	D2460 map row; no edge; D2460 backers: NO ROW; D2460: GAP
+signer-v2	StartSeal(L).TrustBodyRun	OPEN	D2460 map row; no edge; D2460 backers: NO ROW
+signer-v2	B1.LinuxQuiet	support-only	support only: needs a separate argument (D-IMAGEUNMOD|D-SEALRES)
+signer-v2	B1.LinuxQuiet.handled	support-only	support only: needs a separate argument (D-SEALMARK)
+signer-v2	B1.LinuxQuiet.single	support-only	support only: needs a separate argument (D-RSEQ)
+signer-v2	B1.LinuxQuiet.rseq	support-only	support only: needs a separate argument (D-RSEQ)
+signer-v2	B1.LinuxQuiet.low	OPEN	bundle-only: D2460 map row; no edge; D2460 backers: D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7)
+signer-v2	B1.LinuxQuiet.lazy	support-only	support only: needs a separate argument (D-SEALRES)
+signer-v2	B1.RseqCsIsolated	direct	direct tie (D-RSEQ)
+signer-v2	B2/B3.CardEntryS	OPEN	bundle-only: D2460 map row; no edge; D2460 backers: D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7)
+signer-v2	CardEntryS.rdd	support-only	support only: needs a separate argument; tightened from pending-only at stack 15 (D-LINUXMAP)
+signer-v2	CardEntryS.leafA	support-only	support only: needs a separate argument; tightened from pending-only at stack 15 (D-NORMALLEAF|D-LINUXMAP)
+signer-v2	CardEntryS.leafB	support-only	support only: needs a separate argument; tightened from pending-only at stack 15 (D-NORMALLEAF|D-LINUXMAP)
+signer-v2	CardEntryS.walks	support-only	support only: needs a separate argument; tightened from pending-only at stack 15 (D-LINUXMAP)
+signer-v2	CardEntryS.host	OPEN	bundle-only: D2460 map row; no edge; D2460 backers: D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); D-VHE:LIVE
+signer-v2	CardEntryS.chip	OPEN	bundle-only: D2460 map row; no edge; D2460 backers: D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); D-FIRMWARE-EL3:firmware premise; D-NORME:splice R3 P4 (not gated)
+signer-v2	CardEntryS.os	support-only	support only: needs a separate argument; tightened from pending-only at stack 15 (D-NOPTRACE|D-LINUXMAP|D-TLBMAINT)
+signer-v2	CardEntryS.run	support-only	support only: needs a separate argument; tightened from pending-only at stack 15 (D-NOPTRACE)
+signer-v2	CardEntryS.cfgScope	OPEN	bundle-only: D2460 map row; no edge; D2460 backers: D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7)
+signer-v2	CardEntryS.emu	OPEN	bundle-only: D2460 map row; no edge; D2460 backers: D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); R-3:?
+signer-v2	CardEntryS.user	OPEN	bundle-only: D2460 map row; no edge; D2460 backers: D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7)
+signer-v2	CardEntryS.cfg0	OPEN	bundle-only: D2460 map row; no edge; D2460 backers: D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7)
+signer-v2	CardEntryS.btypeNext	GAP	known GAP (D2461) (D-LTBTYPE)
+signer-v2	CardEntryS.feat	OPEN	bundle-only: D2460 map row; no edge; D2460 backers: D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7)
+signer-v2	CardEntryS.featOff	OPEN	bundle-only: D2460 map row; no edge; D2460 backers: D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7)
+signer-v2	CardEntryS.tlb	OPEN	bundle-only: D2460 map row; no edge; D2460 backers: D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7)
+signer-v2	CardEntryS.a64	OPEN	bundle-only: D2460 map row; no edge; D2460 backers: D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7)
+signer-v2	B2/B3.ResidentX	support-only	support only: needs a separate argument (D-R1-MLOCK|D-SEALRES)
+signer-v2	B3.ViewKept	support-only	support only: needs a separate argument (D-IMAGEUNMOD|D-SEALRES)

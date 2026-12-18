@@ -113,3 +113,8 @@ tools/evidence/ct0/sealpos-e.c	0x144a7198	d69f2a75	sym _mi_page_map_max_address+
 tools/constraints/LAUNCHCFG/launchcfg.py	0x200000	any	-	STATX_ATTR_DAX (statx stx_attributes flag), not an address
 tools/evidence/d2475/README.md	0x20160	any	-	Synthetic W11 leaf PA of the vvar sequence word, independent of the signer image
 tools/evidence/d2476/README.md	0x20160	any	-	IscVarW synthetic getrandom buffer PA, independent of the signer image
+tools/test-gates.py	0x20000	any	-	test plant (K7(a) cconst): a synthetic witness constant, not an image address
+tools/fidelity/t0-d69f2a75.md	0x12e0c0	d69f2a75	sym _start+0x0	T0 audit record (D2485): ENTRY of the v2 recording
+tools/fidelity/t0-d69f2a75.md	0x12e884	d69f2a75	sym __wrap_secp256k1_ecdsa_sign+0x170	T0 audit record (D2485): SEAL pc of the v2 recording
+tools/fidelity/t0-d69f2a75.md	0x1ca878	d69f2a75	sym lp_secp256k1_Secp256k1_Words_lessThanBit+0x0	T0 audit record (D2485): CARD entry of the v2 recording
+tools/fidelity/t0-d69f2a75.md	0x431a50	d69f2a75	load 1 end	T0 audit record (D2485): end of the exec segment compared with the ELF bytes
