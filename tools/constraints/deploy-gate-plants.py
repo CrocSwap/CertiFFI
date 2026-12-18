@@ -170,3 +170,72 @@ lc_plant("rcrun-launchcfg-signer-pid-clean", "PASS", "", 0)
 lc_plant("rcrun-launchcfg-refused-fails-run", "FAIL", "--skip ign", 6)
 lc_plant("rcrun-launchcfg-env-LC_PLANT-ignored", "FAIL", "", 6, env_plant="--interp-ok")
 lc_plant("rcrun-launchcfg-wrong-image-sha-refused", "FAIL", "", 6, want="0" * 64)
+
+
+# reviewer-2 LOW-1 on 10f5cab7 (R3 P1): plants through the REAL v1-signer profile, with the real registry, the
+# real profile file and the real checks it requires, on a fake root that satisfies every requirement. Each
+# requirement has a plant that breaks only its condition and must refuse the launch; so a profile edit that
+# drops a requirement turns that plant PASS (wrong), and a requirement added without a root here fails the
+# quiet baseline. VPROOT_BREAK must name exactly the profile's required policies (checked below).
+TOOLS = os.path.dirname(HERE)
+VPROOT = dict(NOPERF_ROOT, **{
+    "proc/sys/vm/compact_unevictable_allowed": "0\n",
+    "proc/sys/kernel/numa_balancing": "0\n", "sys/devices/system/node/node0/cpulist": "0-19\n",
+    "sys/kernel/mm/ksm/run": "0\n", "sys/kernel/mm/ksm/pages_shared": "0\n", "sys/kernel/mm/ksm/pages_sharing": "0\n",
+    "sys/devices/system/memory/memory0/state": "online\n", "sys/devices/system/memory/memory1/state": "online\n",
+    "proc/meminfo": "MemTotal:       131072 kB\nCmaTotal:              0 kB\n",
+    "proc/cmdline": "BOOT_IMAGE=/vmlinuz root=UUID=x ro quiet splash\n"})
+VPROOT_BREAK = {
+    "NOPERF": {"proc/sys/kernel/perf_event_paranoid": "-1\n"},
+    "R1-COMPACT": {"proc/sys/vm/compact_unevictable_allowed": "1\n"},
+    "R1-NUMABAL": {"proc/sys/kernel/numa_balancing": "1\n"},
+    "R1-KSM": {"sys/kernel/mm/ksm/run": "1\n"},
+    "R1-HOTPLUG": {"sys/devices/system/memory/memory1/state": "offline\n"},
+}
+
+
+def vplant(name, expect, brk=None, want_rc=0, want_ran=True, profile="v1-signer"):
+    d = tempfile.mkdtemp(prefix="rta-dg-v1-")
+    try:
+        t = os.path.join(d, "tools", "constraints")
+        os.makedirs(t)
+        for f in ("constraints.tsv", "deploy-profiles.tsv"):
+            shutil.copy(os.path.join(TOOLS, f), os.path.join(d, "tools", f))
+        for f in ("deploy-gate.py", "launch.sh"):
+            shutil.copy(os.path.join(HERE, f), t)
+        req = [l.split("\t")[1] for l in open(os.path.join(TOOLS, "deploy-profiles.tsv")).read().splitlines()[1:]
+               if l.split("\t")[0] == profile]
+        for c in req:
+            if os.path.isdir(os.path.join(HERE, c)):
+                shutil.copytree(os.path.join(HERE, c), os.path.join(t, c))
+        root = os.path.join(d, "root")
+        for rel, txt in dict(VPROOT, **(brk or {})).items():
+            os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+            open(os.path.join(root, rel), "w").write(txt)
+        rec, ran = os.path.join(d, "rec"), os.path.join(d, "ran")
+        wr = os.path.join(t, "launch-plant.sh")
+        open(wr, "w").write(open(os.path.join(t, "launch.sh")).read().replace('--record "$R"', '--record "$R" --root "$RTA_ROOT"'))
+        env = dict(os.environ, RTA_ROOT=root)
+        env.pop("RTA_GATE_RECORD", None)
+        env.pop("RTA_GATE_NONCE", None)
+        r = subprocess.run(["sh", wr, profile, rec, "--", "sh", "-c", f'touch "{ran}"'], capture_output=True, text=True,
+                           timeout=120, env=env)
+        v = open(os.path.join(rec, "verdict")).read().strip() if os.path.exists(os.path.join(rec, "verdict")) else "FAIL"
+        good = r.returncode == want_rc and os.path.exists(ran) == want_ran
+        print(f"PLANT {name} {expect} {0 if v == 'PASS' else 1} VERDICT {v if good else 'WRONG'}")
+        if os.environ.get("PLANT_VERBOSE") or not good:
+            print(f"  (rc {r.returncode}, want {want_rc}; ran {os.path.exists(ran)}, want {want_ran})\n" + r.stdout + r.stderr)
+    finally:
+        shutil.rmtree(d)
+
+
+V1REQ = sorted(l.split("\t")[1] for l in open(os.path.join(TOOLS, "deploy-profiles.tsv")).read().splitlines()[1:]
+               if l.split("\t")[0] == "v1-signer")
+V1POL = sorted(c for c in V1REQ if os.path.isfile(os.path.join(HERE, c, "linux.py")))
+print(f"PLANT v1-signer-plant-set-matches-profile PASS {0 if V1POL == sorted(VPROOT_BREAK) else 1} VERDICT "
+      f"{'PASS' if V1POL == sorted(VPROOT_BREAK) else 'FAIL'}")
+if V1POL != sorted(VPROOT_BREAK):
+    print(f"  (profile requires {V1POL}; plants break {sorted(VPROOT_BREAK)})")
+vplant("v1-signer-quiet", "PASS")
+for c in sorted(VPROOT_BREAK):
+    vplant(f"v1-signer-{c.lower()}-broken-refused", "FAIL", VPROOT_BREAK[c], want_rc=3, want_ran=False)
