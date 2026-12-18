@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""git merge driver for tools/lock.tsv (boss D2426, rule 4: removes friction; not a check).
+
+A 3-way merge per row (kind, path): a row changed (added, removed or rehashed) on one side only takes that side;
+a row both sides changed the same way is kept; a row both sides changed differently is a CONFLICT (exit 1, git-style
+markers around those rows only), because the right hash is that of the merged file, which only a relock over the
+merged tree knows. So when two branches touch disjoint locked files (the stacked-land case) the merged lock equals a
+relock of the merged tree; otherwise the lander relocks as before. G-lock and the boss pin are unchanged: a wrong
+lock still fails G-lock.
+
+Install once per clone (without it git falls back to its text merge; .gitattributes names the driver):
+  git config merge.phasec-lock.name "phasec lock.tsv per-row 3-way merge"
+  git config merge.phasec-lock.driver "python3 tools/lockmerge.py %O %A %B"
+usage: lockmerge.py ANCESTOR OURS THEIRS  (the result is written to OURS)"""
+import sys
+
+
+def parse(p):
+    lines = [l.rstrip("\n") for l in open(p, encoding="utf-8") if l.strip()]
+    rows = {}
+    for l in lines[1:]:
+        f = l.split("\t")
+        if len(f) < 2 or (f[0], f[1]) in rows:   # reviewer-2 LOW-2: a malformed or duplicated row is an error
+            print("lockmerge: malformed or duplicate row %r; leaving the text merge to the lander" % l, file=sys.stderr)
+            sys.exit(1)
+        rows[(f[0], f[1])] = l
+    return (lines[0] if lines else ""), rows
+
+
+def merge(o, a, b):
+    (ho, ro), (ha, ra), (hb, rb) = o, a, b
+    if not (ho == ha == hb):
+        return None, ["header differs"]
+    # reviewer-2 LOW-1: ours' order (relock.py keeps a lock's row order), each row only theirs has placed right
+    # after its predecessor in theirs, so a driver-merged lock is byte-identical to the text merge + relock
+    keys = list(ra)
+    prev = None
+    for k in rb:
+        if k not in keys:
+            keys.insert(keys.index(prev) + 1 if prev in keys else 0, k)
+        prev = k
+    keys += [k for k in ro if k not in keys]           # (rows both sides removed stay removed below)
+    out, bad = [], []
+    for k in keys:
+        x, y, z = ro.get(k), ra.get(k), rb.get(k)
+        if y == z: r = y
+        elif y == x: r = z
+        elif z == x: r = y
+        else:
+            bad.append(k[1])
+            out += ["<<<<<<< ours"] + ([y] if y else []) + ["======="] + ([z] if z else []) + [">>>>>>> theirs"]
+            continue
+        if r is not None:
+            out.append(r)
+    return [ha] + out, bad
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 4:
+        sys.exit(__doc__)
+    res, bad = merge(parse(sys.argv[1]), parse(sys.argv[2]), parse(sys.argv[3]))
+    if res is None:
+        print("lockmerge: %s; leaving the text merge to the lander" % bad[0], file=sys.stderr)
+        sys.exit(1)
+    with open(sys.argv[2], "w", encoding="utf-8") as f:
+        f.write("".join(l + "\n" for l in res))
+    for p in bad:
+        print("lockmerge: CONFLICT %s: both sides rehashed it; relock the merged tree (tools/relock.py)" % p,
+              file=sys.stderr)
+    sys.exit(1 if bad else 0)

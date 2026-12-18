@@ -1,4 +1,5 @@
 row	key	value
+A6-PINMAP	pins	138 literals in 26 files: 97 anchored (07fea54d 76, d69f2a75 21), 41 not addresses
 D-ALLOCOUT	closureFunctions	282
 D-ALLOCOUT	enlargedRoots	13
 D-ALLOCOUT	escapes	_Z17_mi_prim_mem_init(x0=_ZL16mi_os_mem_config+0x0)x1;_Z20_mi_os_alloc_aligned(x5=_ZL17mi_page_map_memid+0x0)x1;_ZL14mi_option_init(x0=_ZL10mi_options+0x0)x2;_ZL14mi_option_init(x0=_ZL10mi_options+0x100)x1;_ZL14mi_option_init(x0=_ZL10mi_options+0x120)x2;_ZL14mi_option_init(x0=_ZL10mi_options+0x40)x4;_ZL14mi_option_init(x0=_ZL10mi_options+0x80)x2;_ZL14mi_option_init(x0=_ZL10mi_options+0xa0)x1;_ZL14mi_option_init(x0=_ZL10mi_options+0xc0)x2;_ZL14mi_option_init(x0=_ZL10mi_options+0xe0)x2;_ZL14mi_option_init(x0=None)x1;_ZL15mi_lock_acquire(x0=_ZL16mi_page_map_lock+0x0)x1;_ZL15mi_lock_acquire(x0=_ZZ15mi_process_initE8_mi_once+0x8)x2;___pthread_mutex_lock(x0=_ZL12out_buf_lock+0x0)x2;___pthread_mutex_unlock(x0=_ZL12out_buf_lock+0x0)x2;___pthread_mutex_unlock(x0=_ZL16mi_page_map_lock+0x0)x2;___pthread_mutex_unlock(x0=_ZZ15mi_process_initE8_mi_once+0x8)x2
@@ -13,6 +14,13 @@ D-ALLOCSTACK	boundAlloc	5296
 D-ALLOCSTACK	boundFree	5680
 D-ALLOCSTACK	decrefHwmGdb	5c65eb52b20addd4cb33c203a0f36c1e6e395f484053933eb54a9ac0a92d072a
 D-ALLOCSTACK	handlerTerminal	sigaction->134,abort; filterAllow 22,64,94,98
+D-CT0LAYOUT	elf	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b
+D-CT0LAYOUT	entries	362 post-seal card entries, window sealPos..exit(0), 9 call sites
+D-CT0LAYOUT	filePages	3 shared segment-boundary file pages; none under the card code or any IMAGE-R limbs
+D-CT0LAYOUT	operands	710 operand objects in the handed-out static .bss pool (anonymous, fully Locked, past PT_LOAD 3's file part), 14 in PT_LOAD 0 (R, public constants)
+D-CT0LAYOUT	poolNext	bump pointer constant at every entry
+D-CT0LAYOUT	staticPool	529 mimalloc functions + 438 reachable non-mimalloc callees (direct bl/b; list sha 36a033bc1c6dffe1, INFO lines): no direct mmap/mremap/brk, svc and syscall() numbers resolved, none mmap/mremap/brk ([17, 25, 43, 48, 56, 57, 61, 62, 63, 78, 79, 80, 94, 98, 113, 115, 119, 120, 121, 123, 125, 126, 131, 134, 135, 158, 165, 167, 168, 172, 174, 175, 176, 177, 178, 179, 235, 261, 278, 439]); stops: ['__libc_message_impl', '_nl_load_domain', 'syscall', 'v2_pool_mmap']; v2_pool_mmap bounded by v2PoolSize, calls only __errno_location; 196 indirect branches in the closure not followed
+D-CT0LIMBALIGN	align	x0 and x1 8-aligned at all 362 post-seal card entries; n (9 operand uses) at lb + an 8-aligned facts offset
 D-DATASLOT	escapes	0
 D-DATASLOT	formations	7
 D-DATASLOT	stores	0
@@ -27,6 +35,10 @@ D-LEANHEAP	callChain	isCanonical 3, verify_key 1, fastCheck 1; no b, no adr
 D-LEANHEAP	codePin	228 B once at 0x1ce470; vdso 0
 D-LEANHEAP	pool	[0x4a0000, +0x14000000) in RW zero tail
 D-LEANHEAP	rc0ScalarConstants	52
+D-LINUXMAP	cardFetchRAM	text VMA 772 pages all present, notSystemRAM 0, PGTABLE 0; lessThanBit 140 B, isCanonical 228 B inside the executable PT_LOAD; [vdso] excluded
+D-LINUXMAP	pmd	27 values, all 0 kB
+D-LINUXMAP	rootRun	83153 pages all present; pgtable 0, notram 0; on signer-v2.elf
+D-LINUXMAP	twin	9 VMAs, io/pf only [vvar]; pagemap 772/82022/287 present; on d69f2a75
 D-LTBTYPE	adrp	13
 D-LTBTYPE	bl	11
 D-LTBTYPE	copies	.symtab:2

@@ -59,7 +59,7 @@ def copy(name):
     d = os.path.join(BASE, name)
     own_rmtree(d)
     os.makedirs(os.path.join(d, ".lake"))
-    for x in ("CertiFFI", "tools"):
+    for x in ("CertiFFI", "tools", "docs"):        # docs: A6-PINMAP registers literals there
         shutil.copytree(os.path.join(ROOT, x), os.path.join(d, x))
     for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
         shutil.copy(os.path.join(ROOT, x), d)
@@ -199,6 +199,8 @@ if not A.only:   # parent: every scenario as a child process, PAR at a time
     print(f"test-gates (all, {PAR} parallel): {'OK' if not bad else str(bad) + ' scenarios failed'} "
           f"{time.perf_counter() - t0:.0f} s")
     sys.exit(1 if bad else 0)
+if A.only not in re.findall(r'^if scenario\("([\w-]+)"\)', open(__file__, encoding="utf-8").read(), re.M):
+    sys.exit(f"test-gates: no scenario {A.only!r}" + (" (boss D2436: run evidence-a and evidence-b)" if A.only == "evidence" else ""))
 
 
 MOD = "module\n@[expose] public section\n"
@@ -1046,7 +1048,23 @@ if scenario("misc"):
     expect_fail("misc", d, "C-flow", ["flow-check: FAIL test"])
 
 # C-evidence (R3, Doug D2336): static evidence checks, cached by input hash, failing closed
-if scenario("evidence"):
+# evidence is split in two halves, each under the 5-min probe limit (boss D2436, rule 8). The halves are the old
+# block cut once: evidence-a ends with its copy restored and checks that it equals a fresh copy, so evidence-b
+# starting from a fresh copy runs exactly what the single block ran. Each half also pins its check count.
+EV_N = {"evidence-a": 19, "evidence-b": 43}   # PASS/MISS lines per half; a dropped or added check changes it
+_ev_seen = [0]
+def _ev_count(line):
+    if line.startswith(("PASS evidence:", "MISS evidence:")): _ev_seen[0] += 1
+_builtin_print = print
+def print(*a, **k):   # module-level: the helpers here (expect_fail, runev, ...) resolve print to this
+    if a and isinstance(a[0], str): _ev_count(a[0])
+    _builtin_print(*a, **k)
+def ev_done(half):
+    ok = _ev_seen[0] == EV_N[half]
+    _builtin_print(f"{'PASS' if ok else 'MISS'} {half}: {_ev_seen[0]} evidence checks ran, pinned {EV_N[half]}")
+    if not ok: FAILS.append(f"{half}: ran {_ev_seen[0]} evidence checks, EV_N pins {EV_N[half]}")
+
+if scenario("evidence-a"):
     CACHE = os.path.join(BASE, "evcache")
     def runev(d, scen, want_ok, needles, *args):
         """run.py directly (developer mode: PHASEC_EVIDENCE_CACHE set); assert rc and needles."""
@@ -1095,18 +1113,20 @@ if scenario("evidence"):
     # outside v1_seal's closure) FAILs. A patched copy of the pinned image, bound by its own sha in facts + images.tsv
     pimg = [os.path.expanduser(p) for h, p in (l.split("\t")[:2] for l in open(os.path.join(d, "tools", "images.tsv")).read().splitlines()[1:])
             if h == re.search(r"(?m)^sha\t(\S+)", good)[1].removeprefix("0x")][0]
-    eo, so = fhex("entryOff"), fhex("sealOff")
-    elf = bytearray(open(pimg, "rb").read())
-    ph = [__import__("struct").unpack_from("<IIQQQQQQ", elf, 64 + 56 * i) for i in range(__import__("struct").unpack_from("<H", elf, 56)[0])]
-    fo = [o + eo - v for t_, f_, o, v, _, fs, _, _ in ph if t_ == 1 and v <= eo < v + fs][0]
-    rel_ = so - eo
-    __import__("struct").pack_into("<I", elf, fo, ((rel_ & 3) << 29) | (0x10 << 24) | (((rel_ >> 2) & 0x7ffff) << 5) | 30)
-    adr_img = os.path.join(BASE, "adr-marker.elf"); open(adr_img, "wb").write(elf)
-    asha = hashlib.sha256(elf).hexdigest()
-    write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(sha\t)\S+", lambda m: m[1] + ("0x" if re.search(r"(?m)^sha\t0x", good) else "") + asha, good))
+    # reviewer-2 LOW-1: the same plant to sealRet (a return to sealPos without the seal) FAILs
+    eo = fhex("entryOff")
     igood = open(os.path.join(d, "tools", "images.tsv")).read()
-    append(d, "tools/images.tsv", f"{asha}\t{adr_img}\n")
-    check1("D-SEALMARK", ["forms a window or marker address", repr(hex(eo))], "pre-seal adr x30 to the marker FAILs")
+    for tgt, tag in ((fhex("sealOff"), "marker"), (fhex("postSealRootOff"), "sealret")):
+        elf = bytearray(open(pimg, "rb").read())
+        ph = [__import__("struct").unpack_from("<IIQQQQQQ", elf, 64 + 56 * i) for i in range(__import__("struct").unpack_from("<H", elf, 56)[0])]
+        fo = [o + eo - v for t_, f_, o, v, _, fs, _, _ in ph if t_ == 1 and v <= eo < v + fs][0]
+        rel_ = tgt - eo
+        __import__("struct").pack_into("<I", elf, fo, ((rel_ & 3) << 29) | (0x10 << 24) | (((rel_ >> 2) & 0x7ffff) << 5) | 30)
+        adr_img = os.path.join(BASE, f"adr-{tag}.elf"); open(adr_img, "wb").write(elf)
+        asha = hashlib.sha256(elf).hexdigest()
+        write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(sha\t)\S+", lambda m: m[1] + ("0x" if re.search(r"(?m)^sha\t0x", good) else "") + asha, good))
+        write(d, "tools/images.tsv", igood + f"{asha}\t{adr_img}\n")
+        check1("D-SEALMARK", ["forms a window or marker address", repr(hex(eo))], f"pre-seal adr x30 to the {tag} FAILs")
     write(d, "tools/images.tsv", igood); write(d, "tools/facts/signer.tsv", good)
     # Doug D2396 (D2311 L4 option A): post-seal vDSO reach must be D-VDSO's named functions; a check that no longer
     # names clock_gettime FAILs (the post-seal closure reaches it via the allocator's free path)
@@ -1148,10 +1168,30 @@ if scenario("evidence"):
     shutil.copy(os.path.join(ROOT, "tools", "evidence", "check", "D-VDSO.py"), os.path.join(d, "tools", "evidence", "check", "D-VDSO.py"))
     shutil.copy(os.path.join(ROOT, "tools", "evidence", "check", "D-VDSO.py"), os.path.join(d, "tools", "evidence", "check", "D-EXTRA.py"))
     expect_fail("evidence", d, "C-evidence", ["check D-EXTRA.py is for a row not in required.txt"])
-    # boss 17:07Z: diff-triggered. A git scenario whose base is its own first commit.
     shutil.copy(os.path.join(ROOT, "tools", "evidence", "check", "required.txt"), os.path.join(d, "tools", "evidence", "check", "required.txt"))
     os.remove(os.path.join(d, "tools", "evidence", "check", "D-EXTRA.py"))
     write(d, "tools/evidence/results/signer.tsv", open(os.path.join(ROOT, "tools/evidence/results/signer.tsv")).read())
+    # the seam: this copy is back to a fresh copy (no file added, removed or changed), so evidence-b may start
+    # from a fresh copy; the developer cache is no longer exported
+    import filecmp
+    def _diff(a, b, rel=""):
+        c = filecmp.dircmp(a, b)
+        out = [rel + x for x in c.left_only + c.right_only + c.diff_files + c.funny_files]
+        out += [y for x in c.common_dirs for y in _diff(os.path.join(a, x), os.path.join(b, x), rel + x + "/")]
+        return out
+    seam = [y for x in ("CertiFFI", "tools", "docs") for y in _diff(os.path.join(d, x), os.path.join(ROOT, x), x + "/")]
+    seam = [x for x in seam if "__pycache__" not in x]
+    ok = not seam and "PHASEC_EVIDENCE_CACHE" not in os.environ
+    _builtin_print(f"{'PASS' if ok else 'MISS'} evidence-a: the copy at the seam equals a fresh copy")
+    if not ok: FAILS.append(f"evidence-a seam: copy differs from ROOT: {seam[:10]}")
+    ev_done("evidence-a")
+
+if scenario("evidence-b"):
+    d = copy("evidence")
+    good = open(os.path.join(d, "tools", "facts", "signer.tsv"), encoding="utf-8").read()
+    sys.path.insert(0, os.path.join(d, "tools", "evidence", "check"))   # as evidence-a set it: _common from the copy
+    import importlib
+    # boss 17:07Z: diff-triggered. A git scenario whose base is its own first commit.
     img = [l.split("\t") for l in open(os.path.join(d, "tools", "images.tsv")).read().splitlines()[1:]]
     pin = os.path.join(BASE, "pinned.elf")                   # the facts image, copied, so it can be swapped
     fsha = re.search(r"(?m)^sha\t(\S+)", good)[1].removeprefix("0x")
@@ -1180,6 +1220,10 @@ if scenario("evidence"):
     print(f"{'PASS' if ok else 'MISS'} evidence: a land touching no input runs only the cheap part")
     if not ok:
         FAILS.append(f"evidence: expected cheap OK on an unchanged git tree; got:\n{out}")
+    # A6-PINMAP on the cheap path: an image address added to a scanned file outside the evidence inputs (docs/)
+    write(d, "docs/a6plant.md", "# " + hex(0x1a5240) + "\n"); g("add", "-A"); g("commit", "-q", "-m", "doc")
+    expect_fail("evidence", d, "C-evidence", ["no input path changed", "cheap FAIL", "unregistered image address 0x1a5240 in docs/a6plant.md"], "--base", base)
+    os.remove(os.path.join(d, "docs", "a6plant.md")); g("commit", "-q", "-am", "undoc"); base = g("rev-parse", "HEAD").stdout.strip()
     # reviewer-2 LOW-1: a toolchain other than the committed stamp turns the cheap path into a full run
     write(d, "tools/evidence/toolchain.txt", "objdump: planted 0.0\n")
     g("commit", "-q", "-am", "stamp"); base2 = g("rev-parse", "HEAD").stdout.strip()
@@ -1212,6 +1256,110 @@ if scenario("evidence"):
     write(d, "tools/evidence/check/D-VDSO.py", lgood + "\n_x = os.path.join(ROOT, '..', 'x')\n")
     expect_fail("evidence", d, "C-evidence", ["required set FAIL", "D-VDSO.py", "reads outside the repo except through _common"])
     write(d, "tools/evidence/check/D-VDSO.py", lgood)
+    # A6-PINMAP (Doug D2408): an unregistered image address in a non-Lean source FAILs C-evidence; the other
+    # failure kinds are run on the check directly (literals are spelled split so this file adds none)
+    write(d, "tools/evidence/a6plant.py", "# " + hex(0x1a5240) + "\n")
+    expect_fail("evidence", d, "C-evidence", ["A6-PINMAP.py: exit 1", "unregistered image address 0x1a5240 in tools/evidence/a6plant.py"])
+    os.remove(os.path.join(d, "tools", "evidence", "a6plant.py"))
+    a6 = os.path.join(d, "tools", "evidence", "check", "A6-PINMAP.py")
+    def a6run():
+        r = subprocess.run([sys.executable, "-I", a6, d], capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+    def a6plant(name, path, new, want):
+        fp = os.path.join(d, path); good = open(fp, encoding="utf-8").read()
+        write(d, path, new(good)); rc, out = a6run(); write(d, path, good)
+        ok = rc != 0 and want in out
+        print(f"{'PASS' if ok else 'MISS'} evidence: A6-PINMAP {name}")
+        if not ok:
+            FAILS.append(f"evidence: A6-PINMAP {name}: rc {rc}: {out[-300:]}")
+    lit = "0x1b8f" + "1c"
+    a6plant("edited literal -> stale row", "CertiFFI/Programs/Signer/Spec/flow-check.py",
+            lambda s: s.replace(lit, "0x1b8f" + "20"), "stale row: " + lit)
+    a6plant("p2 unpinned -> repin rows with candidates", "tools/programs.tsv",
+            lambda s: "".join(l for l in s.splitlines(True) if not l.startswith("signer-p2\t")),
+            "image 07fea54d is not pinned (repin)")
+    a6plant("anchor no longer gives the value", "tools/evidence/pins.tsv",
+            lambda s: s.replace("_ZL16mi_error_handler+0x0", "_ZL16mi_error_handler+0x8"), "anchor sym _ZL16mi_error_handler+0x8 gives")
+    a6plant("8-digit .bss address (reviewer-2 MED-1)", "tools/evidence/seal/marker.gdb",
+            lambda s: s + "# x/8gx " + "0x1406" + "5bc4\n", "unregistered image address " + "0x1406" + "5bc4 in tools/evidence/seal/marker.gdb")
+    a6plant("C-suffixed literal in an evidence .c file (reviewer-2 LOW-4)", "tools/evidence/ct0/sealpos-e.c",
+            lambda s: s + "// " + "0x1ca8" + "7cULL\n", "unregistered image address " + "0x1ca8" + "7c in tools/evidence/ct0/sealpos-e.c")
+    a6plant("'-' on an exact image value", "tools/evidence/pins.tsv",
+            lambda s: re.sub(r"\t[0-9a-f]{8}\tsym _ZL16mi_error_handler\+0x0\t", "\tany\t-\t", s, count=1), "marked not-an-address but it is exactly")
+    a6plant("dash row naming one image (reviewer-2 LOW)", "tools/evidence/pins.tsv",
+            lambda s: s.replace("\tany\t-\t", "\t07fea54d\t-\t", 1), "rows take image")
+    write(d, "tools/evidence/check/D-VDSO.py", lgood + "\n# reads the " + "A6-" + "PINMAP rows\n")   # reviewer-2 LOW-2
+    expect_fail("evidence", d, "C-evidence", ["required set FAIL", "D-VDSO.py", "names the A-row"])
+    write(d, "tools/evidence/check/D-VDSO.py", lgood)
+    # D-CT0LAYOUT / D-CT0LIMBALIGN (reviewer-2 MED-1 condition, boss D2422): planted all-entries records FAIL the
+    # checks, run directly (values derived from the record and the facts table, so this file adds no literals)
+    erel = "tools/evidence/ct0/E-2026-12-17-d69f2a75.txt"
+    erec = open(os.path.join(d, erel), encoding="utf-8").read()
+    fxs = dict(l.split("\t")[:2] for l in open(os.path.join(d, "tools", "facts", "signer.tsv"), encoding="utf-8").read().splitlines() if "\t" in l)
+    lbE = int(re.search(r"(?m)^mode E lb ([0-9a-f]+)$", erec)[1], 16)
+    e1 = re.search(r"(?m)^E entry 1 pc (\S+) x0 ([0-9a-f]+) x1 ([0-9a-f]+) ", erec)
+    v0 = int(re.search(r"(?m)^E entry 1 x0map ([0-9a-f]+)-", erec)[1], 16)
+    def e1set(x0=None, x1=None):
+        return lambda s: s.replace(e1[0], "E entry 1 pc %s x0 %s x1 %s " % (e1[1], x0 or e1[2], x1 or e1[3]), 1)
+    def ct0plant(name, chk, new, want):
+        write(d, erel, new(erec))
+        r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", chk + ".py"), d], capture_output=True, text=True)
+        write(d, erel, erec)
+        ok = r.returncode != 0 and want in r.stdout + r.stderr
+        print(f"{'PASS' if ok else 'MISS'} evidence: {chk} {name}")
+        if not ok:
+            FAILS.append(f"evidence: {chk} {name}: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
+    ct0plant("x0 in .bss outside the handed-out pool", "D-CT0LAYOUT", e1set(x0="%x" % (v0 + 0x100)), "neither in the handed-out pool nor in PT_LOAD 0")
+    ct0plant("x1 outside pool and image (e.g. a fresh mmap)", "D-CT0LAYOUT", e1set(x1="%x" % (lbE - (1 << 20))), "entry 1 x1")
+    ct0plant("IMAGE-R limbs on the PT_LOAD 0/1 shared file page", "D-CT0LAYOUT",
+             e1set(x1="%x" % (lbE + (int(fxs["load0Filesz"], 16) & ~0xfff) + 0x10)), "limbs on a shared file page")
+    ct0plant("window ends without the exit (early detach)", "D-CT0LAYOUT",
+             lambda s: re.sub(r"(?m)^E window end: .*\n", "", s), "early detach")
+    ct0plant("a card entry missing from the record", "D-CT0LAYOUT",
+             lambda s: re.sub(r"(?m)^E entry 2 pc .*\n", "", s), "entries are not exactly 1..")
+    ct0plant("x0 4 mod 8", "D-CT0LIMBALIGN", e1set(x0="%x" % (int(e1[2], 16) - 4)), "not 8-aligned")
+    # D-CT0LAYOUT (3) static pool-only (reviewer-2 LOW-2): _common.pool_only on synthetic disassembly
+    pcm = importlib.import_module("_common")
+    pgood = """0000000000001000 <v2_pool_mmap>:
+    1000:\tmov\tx1, #1048576
+    1004:\tbl\t1100 <__errno_location>
+    1008:\tret
+0000000000001010 <_ZL22unix_mmap_prim_alignedPvmmiii>:
+    1010:\tbl\t1000 <v2_pool_mmap>
+    1014:\tret
+0000000000001020 <_mi_prim_x>:
+    1020:\tmov\tw0, #0xeb
+    1024:\tbl\t1200 <syscall>
+    1028:\tret
+"""
+    def poolplant(name, text, want):
+        bad = pcm.pool_only(text.splitlines(), 1048576)[0]
+        ok = (not bad) if want is None else any(want in b for b in bad)
+        print(f"{'PASS' if ok else 'MISS'} evidence: pool_only {name}")
+        if not ok:
+            FAILS.append(f"evidence: pool_only {name}: {bad}")
+    poolplant("baseline is clean", pgood, None)
+    poolplant("mimalloc function calls mmap", pgood.replace("    1028:\tret\n", "    1028:\tbl\t1300 <mmap>\n"), "calls mmap")
+    poolplant("syscall() number 222 (mmap)", pgood.replace("#0xeb", "#0xde"), "number 222")
+    poolplant("syscall() number unresolved at a branch target", pgood.replace("    1024:\tbl\t1200 <syscall>\n",
+              "    1022:\tcbz\tx1, 1024 <_mi_prim_x+0x4>\n    1024:\tbl\t1200 <syscall>\n"), "number None")
+    poolplant("svc in a mimalloc function", pgood.replace("    1028:\tret\n", "    1028:\tsvc\t#0x0\n"), "svc in mimalloc function")
+    poolplant("hook calls mmap", pgood.replace("1100 <__errno_location>", "1300 <mmap>"), "call other than __errno_location")
+    poolplant("hook without the pool bound", pgood.replace("#1048576", "#4096"), "pool size as an immediate")
+    poolplant("non-mimalloc helper called by mimalloc calls mmap (reviewer-2 MED-1)", pgood.replace("    1028:\tret\n",
+              "    1028:\tbl\t1300 <helper_x>\n0000000000001300 <helper_x>:\n    1300:\tbl\t1400 <mmap>\n"), "helper_x calls mmap")
+    poolplant("non-mimalloc helper with a svc 222", pgood.replace("    1028:\tret\n",
+              "    1028:\tb\t1300 <helper_x>\n0000000000001300 <helper_x>:\n    1300:\tmov\tx8, #0xde\n    1304:\tsvc\t#0x0\n"), "svc in helper_x at 1304: number 222")
+    poolplant("abort-only stop reached on a non-abort path (reviewer-2 LOW-1)", pgood.replace("    1028:\tret\n",
+              "    1028:\tbl\t1300 <__libc_message_impl>\n0000000000001300 <__libc_message_impl>:\n    1300:\tret\n"),
+              "abort-only stop __libc_message_impl reached from _mi_prim_x")
+    poolplant("read-only stop mapping writable (reviewer-2 LOW-1)", pgood.replace("    1028:\tret\n",
+              "    1028:\tbl\t1300 <_nl_load_domain>\n0000000000001300 <_nl_load_domain>:\n    1300:\tmov\tw2, #0x3\n    1304:\tbl\t1400 <mmap>\n"), "read-only stop _nl_load_domain: mmap at")
+    poolplant("libc stop behind abort is fine", pgood.replace("    1028:\tret\n",
+              "    1028:\tbl\t1300 <abort>\n0000000000001300 <abort>:\n    1300:\tbl\t1400 <__libc_message_impl>\n0000000000001400 <__libc_message_impl>:\n    1400:\tret\n"), None)
+    poolplant("helper mprotects (reviewer-2 LOW-1 on 882ba16f)", pgood.replace("    1028:\tret\n",
+              "    1028:\tbl\t1300 <helper_y>\n0000000000001300 <helper_y>:\n    1300:\tbl\t1400 <mprotect>\n"), "helper_y calls mprotect")
+    poolplant("prim_aligned bypasses the hook", pgood.replace("    1010:\tbl\t1000 <v2_pool_mmap>\n", "    1010:\tnop\n"), "does not call v2_pool_mmap")
     # R3a: a recorded strace run without the dumpable call FAILs D-NOPTRACE (external.txt redirected to a copy)
     src = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-NOPTRACE\tstrace1")][0]
     cp = os.path.join(BASE, "full-1-plant.txt")
@@ -1282,6 +1430,7 @@ if scenario("evidence"):
     print(f"{'PASS' if ok else 'MISS'} evidence: svc_numbers resolves only the straight-line mov (ldp/branch target/call/writeback/br reset)")
     if not ok:
         FAILS.append(f"evidence: svc_numbers plant: got {sv}")
+    ev_done("evidence-b")
 
 # C-gen: card-gen output must be tied to a pinned image (reviewer-3 N7)
 if scenario("cgen"):
@@ -1470,6 +1619,50 @@ if scenario("zombie"):   # D2315: an import of an IsaWitness module deleted at t
           "namespace CertiFFI.Generic.Card.ZombieImport\nend CertiFFI.Generic.Card.ZombieImport\n")
     expect_ok("zombie", d, "G-dep")
 
+if scenario("closureb"):   # reviewer-2 LOW (9ae6b178): closure_b's incremental noreturn invalidation == --full-recheck
+    cb = os.path.join(ROOT, "tools", "evidence", "s34b", "closure_b.py")
+    want = [l.split("\t")[1] for l in open(os.path.join(ROOT, "tools", "facts", "signer.tsv")).read().splitlines()
+            if l.startswith("sha\t")][0]
+    img = [os.path.expanduser(l.split("\t")[1]) for l in open(os.path.join(ROOT, "tools", "images.tsv")).read().splitlines()[1:]
+           if l.split("\t")[0] == want]
+    if not img or hashlib.sha256(open(img[0], "rb").read()).hexdigest() != want:
+        FAILS.append(f"closureb: pinned signer image {want[:8]} not found / hash mismatch via tools/images.tsv")
+    else:
+        def cbrun(script, *extra):
+            return subprocess.run([sys.executable, "-I", script, img[0], "v1_seal", "--resolve-indirect", "--prune-noreturn", *extra],
+                                  capture_output=True, text=True, check=True).stdout
+        inc, full = cbrun(cb), cbrun(cb, "--full-recheck")
+        ok = inc == full
+        print(f"{'PASS' if ok else 'MISS'} closureb: incremental == --full-recheck on v1_seal")
+        if not ok: FAILS.append("closureb: incremental invalidation output differs from --full-recheck (stale check() cache)")
+        # negative control: with the invalidation disabled the cache goes stale and the comparison must see it
+        src = open(cb).read()
+        # (sve-v 00:22Z) disabling the invalidation alone is NOT a reliable plant: whether a stale entry survives
+        # depends on the order check() first meets each function. The plant also warms the cache for the whole tree
+        # before the derivation, so every caller of a derived noreturn function (v1_seal on d69f2a75) is stale.
+        if src.count("            del CHK[f]\n") != 1 or src.count("\nif PRUNE:") != 1:
+            FAILS.append("closureb: control plant sites ('del CHK[f]', 'if PRUNE:') not found exactly once")
+        else:
+            plant = os.path.join(BASE, "closure_b_plant.py")
+            open(plant, "w").write(src.replace("            del CHK[f]\n", "            pass\n").replace(
+                "\nif PRUNE:", "\nfor _r in roots:   # PLANT: warm the cache before the derivation\n"
+                "    for _f in sorted(closure(_r, False)[0]):\n        if code.get(_f): chk(_f)\nif PRUNE:", 1))
+            pl = cbrun(plant)
+            caught = pl != cbrun(plant, "--full-recheck") and pl != full
+            print(f"{'PASS' if caught else 'MISS'} closureb: control (invalidation disabled + warm cache) differs from --full-recheck")
+            if not caught: FAILS.append("closureb: the control with invalidation disabled was not detected")
+        # reviewer-2 LOW-1: a derivation that exhausts its round cap must fail loudly (v1_seal needs 2 rounds; cap it at 1)
+        if src.count("range(1, 7)") != 1:
+            FAILS.append("closureb: round-cap plant site 'range(1, 7)' not found exactly once")
+        else:
+            capped = os.path.join(BASE, "closure_b_cap1.py")
+            open(capped, "w").write(src.replace("range(1, 7)", "range(1, 2)"))
+            r = subprocess.run([sys.executable, "-I", capped, img[0], "v1_seal", "--resolve-indirect", "--prune-noreturn"],
+                               capture_output=True, text=True)
+            loud = r.returncode != 0 and "did not reach a fixpoint" in r.stderr
+            print(f"{'PASS' if loud else 'MISS'} closureb: a capped-out derivation (cap 1) exits non-zero")
+            if not loud: FAILS.append("closureb: the capped-out derivation did not fail")
+
 if scenario("constraint"):   # C-constraint (Doug D2306/D2307): the deployment-constraint registry gate
     def ccopy(name):   # light copy: C-constraint and G-lock run no Lean
         d = os.path.join(BASE, name)
@@ -1501,6 +1694,54 @@ if scenario("constraint"):   # C-constraint (Doug D2306/D2307): the deployment-c
     d = ccopy("constraint-cited-unrequired")   # a cited row must name its row column
     cedit(d, "tools/constraints.tsv", lambda x: x.replace("\tD-NOPERF\tcited:D-NOPERF", "\tD-NOPERF\tcited:D-NOPTRACE"))
     expect_fail("constraint", d, "C-constraint", ["NOPERF: status cited:D-NOPTRACE must name its row column"])
+
+# boss D2426 (rule 4): tools/lock.tsv merge driver (tools/lockmerge.py). Two branches that relock disjoint locked
+# files merge cleanly and the merged lock equals a relock of the merged tree (G-lock OK); both rehashing the same
+# file is a conflict in lock.tsv (the lander relocks).
+if scenario("lockmerge"):
+    d = os.path.join(BASE, "lockmerge"); own_rmtree(d); os.makedirs(d)
+    lk = [l.split("\t") for l in open(os.path.join(ROOT, "tools", "lock.tsv"), encoding="utf-8").read().splitlines()[1:]]
+    for x in ["tools", "CertiFFI", ".gitattributes"] + sorted({r[1].split("/")[0] for r in lk if r[0] == "file"} - {"tools", "CertiFFI"}):
+        (shutil.copytree if os.path.isdir(os.path.join(ROOT, x)) else shutil.copy)(os.path.join(ROOT, x), os.path.join(d, x))
+    g = lambda *a: subprocess.run(["git", "-C", d, *a], capture_output=True, text=True,
+                                  env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x"))
+    g("init", "-q", "-b", "master")
+    g("config", "merge.phasec-lock.driver", f"{sys.executable} tools/lockmerge.py %O %A %B")
+    g("add", "-A"); g("commit", "-q", "-m", "base")
+    files = [r[1] for r in lk if r[0] == "file" and r[1].endswith(".tsv") and r[1] != "tools/lock.tsv"][:2]
+    relock = lambda: subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "relock.py"), "--root", d], check=True)
+    def side(br, f, line):
+        g("checkout", "-q", "-b", br, "master"); append(d, f, line); relock(); g("commit", "-q", "-am", br)
+    side("a", files[0], "# lockmerge plant a\n"); side("b", files[1], "# lockmerge plant b\n")
+    # control: without the driver configured, git's text merge of the same two relocks conflicts (adjacent rows)
+    g("checkout", "-q", "-b", "b0", "b"); g("config", "--unset", "merge.phasec-lock.driver")
+    r0 = g("merge", "--no-edit", "-q", "a"); g("merge", "--abort")
+    ok0 = r0.returncode != 0 and "Merge conflict in tools/lock.tsv" in r0.stdout + r0.stderr
+    print(f"{'PASS' if ok0 else 'MISS'} lockmerge: control: the text merge of the same relocks conflicts")
+    if not ok0: FAILS.append(f"lockmerge control: expected a text-merge conflict; rc {r0.returncode}: {r0.stdout}{r0.stderr}")
+    g("checkout", "-q", "b"); g("config", "merge.phasec-lock.driver", f"{sys.executable} tools/lockmerge.py %O %A %B")
+    r = g("merge", "--no-edit", "-q", "a")
+    merged = open(os.path.join(d, "tools", "lock.tsv"), encoding="utf-8").read()
+    relock(); manual = open(os.path.join(d, "tools", "lock.tsv"), encoding="utf-8").read()
+    rc, out = gates(d, "G-lock")
+    ok = r.returncode == 0 and merged == manual and rc == 0 and "G-lock: OK" in out   # byte-identical (LOW-1)
+    print(f"{'PASS' if ok else 'MISS'} lockmerge: disjoint relocks merge cleanly; lock = relock of the merged tree; G-lock OK")
+    if not ok: FAILS.append(f"lockmerge disjoint: merge rc {r.returncode} {r.stdout}{r.stderr}; same={merged == manual}; G-lock rc {rc}: {out}")
+    g("checkout", "-q", "-b", "c", "master"); append(d, files[0], "# lockmerge plant c\n"); relock(); g("commit", "-q", "-am", "c")
+    r = g("merge", "--no-edit", "-q", "a")
+    o = r.stdout + r.stderr
+    ok = r.returncode != 0 and "Merge conflict in tools/lock.tsv" in o and f"lockmerge: CONFLICT {files[0]}" in o
+    print(f"{'PASS' if ok else 'MISS'} lockmerge: both sides rehash one file -> lock.tsv conflict (relock needed)")
+    if not ok: FAILS.append(f"lockmerge same-file: expected a lock.tsv conflict; merge rc {r.returncode}: {o}")
+    g("merge", "--abort")
+    # reviewer-2 LOW-2: a duplicated lock row is not silently de-duplicated: the driver refuses (exit 1)
+    lm = os.path.join(d, "tools", "lockmerge.py"); good = open(os.path.join(d, "tools", "lock.tsv"), encoding="utf-8").read()
+    write(d, "dup.tsv", good + good.splitlines(True)[1])
+    rd = subprocess.run([sys.executable, "-I", lm, os.path.join(d, "dup.tsv"), os.path.join(d, "tools", "lock.tsv"),
+                         os.path.join(d, "tools", "lock.tsv")], capture_output=True, text=True)
+    ok = rd.returncode == 1 and "duplicate row" in rd.stderr and open(os.path.join(d, "tools", "lock.tsv"), encoding="utf-8").read() == good
+    print(f"{'PASS' if ok else 'MISS'} lockmerge: a duplicated row makes the driver refuse, lock untouched")
+    if not ok: FAILS.append(f"lockmerge dup: rc {rd.returncode}: {rd.stderr}")
 
 own_rmtree(BASE)   # this process's scratch dir only
 for f in FAILS:
