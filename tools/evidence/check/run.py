@@ -71,15 +71,11 @@ def checks(root):
 
 def program_ids(root):
     """D2461 P7 (boss D2473): the ids of the generated program premise sets (tools/program-premises/sets.tsv,
-    tools/programs/<program>/premises.tsv); gates.py program_premises validates them."""
-    sp = os.path.join(root, "tools", "program-premises", "sets.tsv")
-    if not os.path.isfile(sp): return set()
-    out = set()
-    for l in open(sp).read().splitlines()[1:]:
-        if not l.strip(): continue
-        p = os.path.join(root, "tools", "programs", l.split("\t")[0], "premises.tsv")
-        out |= {x.split("\t")[0] for x in open(p).read().splitlines()[1:] if x.strip()}
-    return out
+    tools/programs/<program>/premises.tsv), validated by _common.program_sets (reviewer-2 LOW-2: the same
+    rules as gates.py program_premises, so a standalone run never takes a stale or unpinned set)."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from _common import program_sets
+    return set(program_sets(root))
 
 def required(root):
     """Violations of the pinned required set."""
@@ -87,7 +83,11 @@ def required(root):
     if not os.path.isfile(p): return ["tools/evidence/check/required.txt missing"]
     req = [l.split("#")[0].strip() for l in open(p).read().splitlines()]
     req = [r for r in req if r]
-    prem = {l.split("\t")[0] for l in open(os.path.join(root, "tools", "premises.tsv")).read().splitlines()[1:]} | program_ids(root)
+    try:
+        sets = program_ids(root)
+    except ValueError as e:
+        return [f"program premise sets: {e}"]
+    prem = {l.split("\t")[0] for l in open(os.path.join(root, "tools", "premises.tsv")).read().splitlines()[1:]} | sets
     have = {c[:-3] for c in checks(root)}
     # A-item rows (per-program-manual-steps A<n>, e.g. A6-PINMAP, Doug D2408) are pipeline cross-checks, not premises.
     # They are safe without a premise row only because they can only ADD failures: no other check may consume an

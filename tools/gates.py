@@ -759,12 +759,15 @@ def read_claims(root):
                 raise ValueError(f"premises.tsv: {pid}: bad constant {const!r}")
             heads.append(f"{const}={pid}")
     # D2461 P7: the program sets' rows are premises too. During the migration an id may still be in
-    # premises.tsv (until P8 retires it there); then kind and constant must agree, and it counts once.
+    # premises.tsv (until P8 retires it there); then kind, constant and verdict must agree (reviewer-2 LOW-1:
+    # P8 must not silently swap a verdict), and it counts once. Statement/evidence text may differ (split halves).
     have = {r[0]: r for r in prem}
     for pid, (prog, r) in program_premises(root).items():
         if pid in have:
             if have[pid][1:3] != r[1:3]:
                 raise ValueError(f"programs/{prog}/premises.tsv: {pid}: kind/constant {r[1:3]} differ from premises.tsv's {have[pid][1:3]}")
+            if have[pid][6] != r[6]:
+                raise ValueError(f"programs/{prog}/premises.tsv: {pid}: verdict {r[6]!r} differs from premises.tsv's {have[pid][6]!r}")
             continue
         if r[2] != "-":
             if not NAME_RE.match(r[2]):

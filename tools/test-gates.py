@@ -1080,6 +1080,11 @@ if scenario("misc"):
     _p7("P8 shape: D-LAUNCHSTATE's check reads its row from the set", [(_sx(_pp), _nop8)],
         lambda: subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-LAUNCHSTATE.py"), d],
                                capture_output=True, text=True).returncode, lambda g: g == 0)
+    _dv = _dl.split("\t"); _dv[6] = "pending" if _dv[6] != "pending" else "checked"
+    _p7("a set verdict that differs from premises.tsv's (reviewer-2 LOW-1)", [(_sx(_xp), _xg.replace(_dl, "\t".join(_dv)))],
+        lambda: _mg.read_claims(d), lambda g: "differs from premises.tsv's" in str(g))
+    _p7("run.py refuses an unpinned set standalone (reviewer-2 LOW-2)", [(_sx(_sp), _sg0.replace("d69f2a75", "d69f2a76", 1))],
+        lambda: _rm.required(d), lambda g: any("is not its tools/programs.tsv pin" in x for x in g))
     _p7("an id in neither premises.tsv nor a set is refused", [(_sx(_pp), _nop8), (_sx(_xp), _xg.replace(_dl + "\n", ""))],
         lambda: _rm.required(d), lambda g: any("D-DECREF is not a premise row" in x for x in g))
     write(d, "build.log", "✔ [1/3] Built CertiFFI.A (512ms)\n⚠ [2/3] Built CertiFFI.B (61.2s)\n"
