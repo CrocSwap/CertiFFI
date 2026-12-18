@@ -109,8 +109,8 @@ D-TLBMAINT	strace8	8abc77b373212c1fb1f81aaef68e24c6905623b083891ebcb996e445c887b
 D-TLBMAINT	strace9	b45b8050b7ba794516d769ebe8fd39e70508f28a23d1e2cb5478bcc7f6abf893
 D-TLBMAINT	tlbflush	9ddec5414470e6b0d8867189c12419ec9166af3f1969ce29a340981a14e17bbb
 D-TLBMAINT	vmscan	5f1aa6ae2535f9c416370731b6686334a9c7896a82501468f7490b3429ddd853
-D-TRUSTV	conjuncts	25 cited rows: 10 C-evidence, 6 deploy-gate, 4 OPEN, 5 model/firmware/retired
-D-TRUSTVL	conjuncts	25 cited rows: 10 C-evidence, 6 deploy-gate, 4 OPEN, 5 model/firmware/retired
+D-TRUSTV	conjuncts	25 cited rows: 10 C-evidence, 8 deploy-gate, 2 OPEN, 5 model/firmware/retired
+D-TRUSTVL	conjuncts	25 cited rows: 10 C-evidence, 8 deploy-gate, 2 OPEN, 5 model/firmware/retired
 D-VDSO	closureFns	7
 D-VDSO	mrs	10
 D-VDSO	postSealClosure	10478

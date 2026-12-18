@@ -475,8 +475,7 @@ def strace_shape(chk, runs):
 TRUST_RETIRED = {"D-SIGNERLAUNCH": "retired by D-TRUSTVL (burn-3 00:15Z)"}
 # R3 conjunct rows not yet machine-covered, each with the piece that closes it (boss D2448). A cited row that is
 # uncovered must be here (else FAIL); an entry that is covered now, or no longer cited, prints INFO to drop it.
-TRUST_OPEN = {"D-R1-THP": "R3 P1b (deploy-gate params)",
-              "D-IMAGEUNMOD": "R3 P1b (deploy-gate params)", "D-SEALRES": "R3 P8 (root run)", "D-READDESCDISJ": "R3 P9 (root run)"}
+TRUST_OPEN = {"D-SEALRES": "R3 P8 (root run)", "D-READDESCDISJ": "R3 P9 (root run)"}   # D-R1-THP, D-IMAGEUNMOD: deploy-gate since P1b
 # Rows no host or static check can show (boss D2448 R3 P7, plan class 'doc/attestation, no check possible'): named
 # here with their basis so they are never silently 'pending'. Reported as class ATTESTED, never as checked.
 TRUST_ATTESTED = {"D-EXTDEBUG": "Doug D1702 attestation: no external debugger since cold reset; the nine external-debug "
