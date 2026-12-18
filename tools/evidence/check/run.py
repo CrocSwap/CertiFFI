@@ -69,18 +69,30 @@ def checks(root):
     d = os.path.join(root, "tools", "evidence", "check")
     return sorted(f for f in os.listdir(d) if re.match(r"^[A-Z][0-9]*-[A-Z0-9-]+\.py$", f))
 
+def program_ids(root):
+    """D2461 P7 (boss D2473): the ids of the generated program premise sets (tools/program-premises/sets.tsv,
+    tools/programs/<program>/premises.tsv), validated by _common.program_sets (reviewer-2 LOW-2: the same
+    rules as gates.py program_premises, so a standalone run never takes a stale or unpinned set)."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from _common import program_sets
+    return set(program_sets(root))
+
 def required(root):
     """Violations of the pinned required set."""
     p = os.path.join(root, "tools", "evidence", "check", "required.txt")
     if not os.path.isfile(p): return ["tools/evidence/check/required.txt missing"]
     req = [l.split("#")[0].strip() for l in open(p).read().splitlines()]
     req = [r for r in req if r]
-    prem = {l.split("\t")[0] for l in open(os.path.join(root, "tools", "premises.tsv")).read().splitlines()[1:]}
+    try:
+        sets = program_ids(root)
+    except ValueError as e:
+        return [f"program premise sets: {e}"]
+    prem = {l.split("\t")[0] for l in open(os.path.join(root, "tools", "premises.tsv")).read().splitlines()[1:]} | sets
     have = {c[:-3] for c in checks(root)}
     # A-item rows (per-program-manual-steps A<n>, e.g. A6-PINMAP, Doug D2408) are pipeline cross-checks, not premises.
     # They are safe without a premise row only because they can only ADD failures: no other check may consume an
     # A-check's result rows as evidence (reviewer-2 LOW-2); lint() fails any check that names another A-row.
-    return ([f"required row {r} is not a premise row of tools/premises.tsv" for r in req
+    return ([f"required row {r} is not a premise row of tools/premises.tsv or of a program set" for r in req
              if r not in prem and not re.fullmatch(r"A[0-9]+-[A-Z0-9-]+", r)] +
             [f"required row {r} has no check tools/evidence/check/{r}.py" for r in req if r not in have] +
             [f"check {h}.py is for a row not in required.txt" for h in sorted(have - set(req))] + lint(root))

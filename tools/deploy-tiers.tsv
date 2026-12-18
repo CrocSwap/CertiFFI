@@ -1,0 +1,2 @@
+profile	tier	note
+v1-signer	elevated	D2373 census: it requires R1-COMPACT (vm.compact_unevictable_allowed = 0, an operator sysctl with no program route, satisfier root). D2462: R1-COMPACT and its profile entry retire when the D2376 card version (tolerate compaction) lands; then this profile is base.

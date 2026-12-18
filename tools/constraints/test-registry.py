@@ -10,25 +10,28 @@ ap.add_argument("--root", default=".")
 a = ap.parse_args()
 ROOT = os.path.abspath(a.root)
 REG = os.path.join(ROOT, "tools", "constraints", "registry.py")
-HEAD = "id\tkind\tgeneric\tgrades\tinstances\trow\tstatus\n"
+HEAD = "id\tkind\tgeneric\tgrades\tinstances\trow\tstatus\ttier\tsatisfier\n"
 GOOD_CHECK = "import sys; print('VERDICT PASS'); sys.exit(0)\n"
 GOOD_PLANTS = "print('PLANT clean PASS 0 VERDICT PASS')\nprint('PLANT open FAIL 1 VERDICT FAIL')\n"
 
 
-def tree(rows="", profiles="", files=None, lock_skip=(), claims="T\tS\tp\t-\tscoped by CLAIM-X\tPROVED\t-\t-\n"):
+def tree(rows="", profiles="", files=None, lock_skip=(), tiers=None, claims="T\tS\tp\t-\tscoped by CLAIM-X\tPROVED\t-\t-\n"):
     d = tempfile.mkdtemp(prefix="rta-creg-")
     os.makedirs(os.path.join(d, "tools", "constraints"))
     shutil.copy(os.path.join(ROOT, "tools", "premises.tsv"), os.path.join(d, "tools", "premises.tsv"))
     if claims is not None:
         open(os.path.join(d, "tools", "claims.tsv"), "w").write("theorem\tstatement\tprogram\tpremises\tnote\tstatus\twitness\tunexercised\n" + claims)
     shutil.copy(REG, os.path.join(d, "tools", "constraints", "registry.py"))
-    w = {"tools/constraints.tsv": HEAD + rows, "tools/deploy-profiles.tsv": "profile\tconstraint\tnote\n" + profiles}
+    if tiers is None:  # default: every profile used is base (D2373)
+        tiers = "".join(f"{p}\tbase\tt\n" for p in sorted({l.split(chr(9))[0] for l in profiles.splitlines() if l}))
+    w = {"tools/constraints.tsv": HEAD + rows, "tools/deploy-profiles.tsv": "profile\tconstraint\tnote\n" + profiles,
+         "tools/deploy-tiers.tsv": "profile\ttier\tnote\n" + tiers}
     w.update(files or {})
     for rel, text in w.items():
         os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
         open(os.path.join(d, rel), "w", encoding="utf-8").write(text)
     lock = ["kind\tpath\tsha256"]
-    for rel in ["tools/constraints.tsv", "tools/deploy-profiles.tsv", "tools/constraints/registry.py"] + list(files or {}):
+    for rel in ["tools/constraints.tsv", "tools/deploy-profiles.tsv", "tools/deploy-tiers.tsv", "tools/constraints/registry.py"] + list(files or {}):
         if rel not in lock_skip:
             lock.append(f"file\t{rel}\t{hashlib.sha256(open(os.path.join(d, rel), 'rb').read()).hexdigest()}")
     open(os.path.join(d, "tools", "lock.tsv"), "w").write("\n".join(lock) + "\n")
@@ -41,17 +44,33 @@ def run(d):
     return r.returncode, r.stdout + r.stderr
 
 
-P = "HOST-X\tpolicy\tno principal outside T reads X\tCT-P\tlinux=tools/constraints/HOST-X/linux.py\t-\t{st}\n"
+P = "HOST-X\tpolicy\tno principal outside T reads X\tCT-P\tlinux=tools/constraints/HOST-X/linux.py\t-\t{st}\tbase\tstock\n"
 PF = {"tools/constraints/HOST-X/linux.py": GOOD_CHECK, "tools/constraints/HOST-X/plants.py": GOOD_PLANTS}
-A = "LEAK-X\tassumption\thidden state is a function of the observation\tCT0\t-\t{row}\tcited:{row}\n"
-L = "LAUNCH-X\tlauncher\tthe launcher sets the launch state\tfunctional\tlauncher=tools/constraints/LAUNCH-X/launch.py\tD-LAUNCHSTATE\tcited:D-LAUNCHSTATE\n"
+A = "LEAK-X\tassumption\thidden state is a function of the observation\tCT0\t-\t{row}\tcited:{row}\tbase\t-\n"
+L = "LAUNCH-X\tlauncher\tthe launcher sets the launch state\tfunctional\tlauncher=tools/constraints/LAUNCH-X/launch.py\tD-LAUNCHSTATE\tcited:D-LAUNCHSTATE\tbase\tprogram\n"
 LF = {"tools/constraints/LAUNCH-X/launch.py": "pass\n", "tools/constraints/LAUNCH-X/plants.py": GOOD_PLANTS}
-CC = "CLAIM-X\tclaim-condition\tthe claim covers only quiet entries\tCT0\t{inst}\t{row}\t{st}\n"   # Doug D2434
+CC = "CLAIM-X\tclaim-condition\tthe claim covers only quiet entries\tCT0\t{inst}\t{row}\t{st}\tbase\t-\n"   # Doug D2434
+PE = P.replace("\tbase\tstock\n", "\televated\troot\n")   # D2373: an elevated (root) entry
 S = [
     ("empty registry", tree(), None),
+    ("D2373: base entry with satisfier root", tree(P.format(st="library").replace("\tbase\tstock", "\tbase\tstock,root"), files=PF), "base tier with satisfier root"),
+    ("D2373: elevated entry without root", tree(P.format(st="library").replace("\tbase\tstock", "\televated\tprogram"), files=PF), "elevated tier without satisfier root"),
+    ("D2373: elevated library entry", tree(PE.format(st="library"), files=PF), None),
+    ("D2373: base profile requires an elevated entry", tree(PE.format(st="required:v1-signer"), "v1-signer\tHOST-X\tt\n", PF), "base profile v1-signer requires elevated entry HOST-X"),
+    ("D2373: elevated profile requires an elevated entry", tree(PE.format(st="required:v1-signer"), "v1-signer\tHOST-X\tt\n", PF, tiers="v1-signer\televated\tt\n"), None),
+    ("D2373: profile without a tier", tree(P.format(st="required:v1-signer"), "v1-signer\tHOST-X\tt\n", PF, tiers=""), "has no tier"),
+    ("D2373: tier for an unknown profile", tree(P.format(st="library"), files=PF, tiers="ghost\tbase\tt\n"), "not a deploy-profiles.tsv profile"),
+    ("D2373: bad tier value", tree(P.format(st="library").replace("\tbase\tstock", "\tmiddle\tstock"), files=PF), "tier 'middle'"),
+    ("D2373: bad satisfier", tree(P.format(st="library").replace("\tbase\tstock", "\tbase\tvendor"), files=PF), "satisfier 'vendor'"),
+    ("D2373: assumption with a satisfier", tree(A.format(row="D-LEAKCONTRACT").replace("\tbase\t-", "\tbase\tstock")), "satisfier must be '-'"),
+    ("D2373: tiers file not lock-listed", tree(lock_skip=("tools/deploy-tiers.tsv",)), "deploy-tiers.tsv is not lock-listed"),
+    ("D2373: tiers file missing column", tree(tiers="v1-signer\tbase\n", profiles="v1-signer\tHOST-X\tt\n", rows=P.format(st="required:v1-signer"), files=PF), "registry unreadable"),
     ("policy, library, plants green", tree(P.format(st="library"), files=PF), None),
     ("policy, required by its profile", tree(P.format(st="required:v1-signer"), "v1-signer\tHOST-X\tt\n", PF), None),
     ("assumption cites its model-premise row", tree(A.format(row="D-LEAKCONTRACT")), None),
+    ("P3a: assumption cites a chip-level row", tree(A.format(row="D-NORME")), None),
+    ("P3a: assumption cites a firmware chip row", tree(A.format(row="D-FIRMWARE-EL3")), None),
+    ("P3a: assumption on an os-deployment row", tree(A.format(row="D-TLBMAINT")), "model-premise row or a chip-level row"),
     ("duplicate id", tree(P.format(st="library") * 2, files=PF), "duplicate id"),
     ("bad grade", tree(P.format(st="library").replace("CT-P", "CT-Q"), files=PF), "grades"),
     ("assumption on a deployment row", tree(A.format(row="D-NOPERF")), "model-premise row"),

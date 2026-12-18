@@ -16,6 +16,8 @@ def plant(check, files, name, expect="FAIL", *, pre=None, during=None):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 if value is None:
                     path.unlink()
+                elif isinstance(value, bytes):
+                    path.write_bytes(value)
                 else:
                     path.write_text(value)
 

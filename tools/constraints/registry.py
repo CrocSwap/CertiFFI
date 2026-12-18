@@ -5,10 +5,11 @@ host check meets its plants. NOT wired into tools/gates.py until Doug's rule-4 y
   python3 -I tools/constraints/registry.py [--root DIR] [--no-plants]
 It prints one line per finding, then 'C-constraint: OK' (rc 0) or 'C-constraint: BAD' (rc 1).
 
-tools/constraints.tsv: id, kind, generic, grades, instances, row, status
+tools/constraints.tsv: id, kind, generic, grades, instances, row, status, tier, satisfier
   id        [A-Z][A-Z0-9-]*, unique
   kind      policy (a host condition with a check per OS) | assumption (no host check possible:
-            instances '-', and row names a premises.tsv model-premise row) | launcher (a launcher helper) |
+            instances '-', and row names a premises.tsv model-premise row or a row of level chip, D2461 P3a: a chip
+            fact no host can check, e.g. attested firmware state) | launcher (a launcher helper) |
             claim-condition (Doug D2434: a condition the claim is STATED UNDER, a scope restriction, not a host
             fact: instances '-', row '-' or an existing premises.tsv id of any kind, status library or
             cited:<row>; no deploy profile may require it)
@@ -20,12 +21,22 @@ tools/constraints.tsv: id, kind, generic, grades, instances, row, status
   status    library | required:<profile> | cited:<row>; required:P needs (P, id) in
             tools/deploy-profiles.tsv and every (P, id) there needs status required:P or cited:*;
             cited:R needs row == R and R in premises.tsv
+  tier      base | elevated (Doug D2373): a base entry holds on stock Linux or is program-satisfiable; root
+            (a host change only root can make) is for elevated entries only
+  satisfier who makes it hold: a comma list from SATISFIERS (stock: the stock OS/kernel/chip default or fact;
+            program: the deployment does it itself; root: a host change needing root; operational: trust that
+            nobody does X), or '-' for an assumption or claim-condition (no host fact). base => no 'root';
+            elevated => 'root' (an entry nobody needs root for is base).
+tools/deploy-tiers.tsv: profile, tier, note (lock-listed, required): exactly one row per deploy-profiles.tsv
+profile and none for an unknown profile; a base profile may require only base entries (D2373).
 A check's plants.py prints lines 'PLANT <name> <expected PASS|FAIL> <rc> <VERDICT ...>'; a plant whose
 check verdict differs from its expectation, or a plants.py that fails or prints no PLANT, is BAD."""
 import argparse, os, re, subprocess, sys, time
 
 GRADES = ("CT0", "CT-T", "CT-P", "functional")
 KINDS = ("policy", "assumption", "launcher", "claim-condition")
+TIERS = ("base", "elevated")
+SATISFIERS = ("stock", "program", "root", "operational")
 OSES = ("linux",)
 ID = re.compile(r"[A-Z][A-Z0-9-]*")
 
@@ -44,14 +55,17 @@ def check(root, plants=True):
     bad = []
     t = os.path.join(root, "tools")
     try:
-        reg = tsv(os.path.join(t, "constraints.tsv"), 7)
+        reg = tsv(os.path.join(t, "constraints.tsv"), 9)
         prof = tsv(os.path.join(t, "deploy-profiles.tsv"), 3)
-        prem = {r[0]: r[1] for r in tsv(os.path.join(t, "premises.tsv"), 7)}
+        tiers = tsv(os.path.join(t, "deploy-tiers.tsv"), 3)
+        prem8 = tsv(os.path.join(t, "premises.tsv"), 8)
+        prem = {r[0]: r[1] for r in prem8}
+        plevel = {r[0]: r[7] for r in prem8}
         locked = {l.split("\t")[1] for l in open(os.path.join(t, "lock.tsv"), encoding="utf-8").read().splitlines()[1:]
                   if l.startswith("file\t")}
     except (OSError, ValueError) as e:
         return [f"registry unreadable: {e}"]
-    for f in ("tools/constraints.tsv", "tools/deploy-profiles.tsv", "tools/constraints/registry.py"):
+    for f in ("tools/constraints.tsv", "tools/deploy-profiles.tsv", "tools/deploy-tiers.tsv", "tools/constraints/registry.py"):
         if f not in locked:
             bad.append(f"{f} is not lock-listed")
     ids = [r[0] for r in reg]
@@ -62,8 +76,32 @@ def check(root, plants=True):
         if c not in ids:
             bad.append(f"deploy-profiles.tsv: profile {p} requires unknown constraint {c}")
     checks = []
-    for cid, kind, generic, grades, inst, row, status in reg:
+    # Doug D2373 (D2461 P2): entry tier + satisfier, profile tier
+    ptier = {}
+    for p, tr, _ in tiers:
+        if p in ptier: bad.append(f"deploy-tiers.tsv: profile {p} has two tiers")
+        if tr not in TIERS: bad.append(f"deploy-tiers.tsv: profile {p} tier {tr!r} not in {TIERS}")
+        ptier[p] = tr
+    for p in sorted({p for p, _, _ in prof} - set(ptier)): bad.append(f"deploy-profiles.tsv: profile {p} has no tier in deploy-tiers.tsv")
+    for p in sorted(set(ptier) - {p for p, _, _ in prof}): bad.append(f"deploy-tiers.tsv: profile {p} is not a deploy-profiles.tsv profile")
+    etier = {r[0]: r[7] for r in reg}
+    for p, c, _ in prof:
+        if ptier.get(p) == "base" and etier.get(c) == "elevated":
+            bad.append(f"deploy-profiles.tsv: base profile {p} requires elevated entry {c} (D2373: root only for elevated)")
+    for cid, kind, generic, grades, inst, row, status, tier, sat in reg:
         w = f"{cid}:"
+        if tier not in TIERS:
+            bad.append(f"{w} tier {tier!r} not in {TIERS}")
+        if kind in ("assumption", "claim-condition"):
+            if sat != "-": bad.append(f"{w} an {kind} has no host fact, so satisfier must be '-' (got {sat!r})")
+        else:
+            ss = sat.split(",")
+            if not sat or sat == "-" or any(x not in SATISFIERS for x in ss) or len(set(ss)) != len(ss):
+                bad.append(f"{w} satisfier {sat!r} not a comma list from {SATISFIERS}")
+            elif tier == "base" and "root" in ss:
+                bad.append(f"{w} base tier with satisfier root (D2373: root only for elevated)")
+            elif tier == "elevated" and "root" not in ss:
+                bad.append(f"{w} elevated tier without satisfier root (an entry nobody needs root for is base)")
         if not ID.fullmatch(cid):
             bad.append(f"{w} bad id")
         if kind not in KINDS:
@@ -76,8 +114,8 @@ def check(root, plants=True):
         if kind == "assumption":
             if inst != "-":
                 bad.append(f"{w} an assumption has no host check (instances must be '-')")
-            if prem.get(row) != "model-premise":
-                bad.append(f"{w} an assumption must name its premises.tsv model-premise row (got {row!r})")
+            if prem.get(row) != "model-premise" and plevel.get(row) != "chip":
+                bad.append(f"{w} an assumption must name its premises.tsv model-premise row or a chip-level row (got {row!r})")
         elif kind == "policy":
             if inst == "-":
                 bad.append(f"{w} a policy needs at least one OS instance")

@@ -518,9 +518,42 @@ def trust_cover(refs, kinds, required, gated, open_=None, retired=None):
     return bad, info, table
 
 
+def program_sets(root):
+    """D2461 P7 (reviewer-2 LOW-2): the program premise sets VALIDATED, {id: (program, row)}, with the rules of
+    gates.py program_premises: each sets.tsv sha equals its tools/programs.tsv pin; 10 columns; level 'program';
+    no id in two sets. ValueError otherwise, so a standalone run.py or check never reads a stale or unpinned set."""
+    t = os.path.join(root, "tools")
+    sp = os.path.join(t, "program-premises", "sets.tsv")
+    if not os.path.isfile(sp): return {}
+    rows = lambda p: [l.split("\t") for l in open(p, encoding="utf-8").read().splitlines()[1:] if l.strip()]
+    pins = {r[0]: r[1] for r in rows(os.path.join(t, "programs.tsv")) if len(r) >= 2}
+    out = {}
+    for s in rows(sp):
+        if len(s) != 4 or pins.get(s[0]) != s[1]:
+            raise ValueError("program-premises/sets.tsv: %s is not its tools/programs.tsv pin" % "\t".join(s)[:80])
+        for r in rows(os.path.join(t, "programs", s[0], "premises.tsv")):
+            if len(r) != 10 or r[7] != "program":
+                raise ValueError("programs/%s/premises.tsv: %s: %d columns, level %r (want 10, 'program')" % (s[0], r[0], len(r), r[7] if len(r) > 7 else None))
+            if r[0] in out:
+                raise ValueError("programs/%s/premises.tsv: %s is also in the %s set" % (s[0], r[0], out[r[0]][0]))
+            out[r[0]] = (s[0], r)
+    return out
+
+
+def premise_rows(root):
+    """{id: row} over tools/premises.tsv and the program premise sets (D2461 P7, boss D2473): a program set row
+    (tools/programs/<program>/premises.tsv, the same first 8 columns + tie, relation) counts where premises.tsv
+    has no row of that id (during the migration premises.tsv's row stands; gates.py checks that they agree)."""
+    t = os.path.join(root, "tools")
+    P = {r[0]: r for r in (l.split("\t") for l in open(os.path.join(t, "premises.tsv"), encoding="utf-8").read().splitlines()[1:] if l)}
+    for pid, (_prog, r) in program_sets(root).items():
+        P.setdefault(pid, r)
+    return P
+
+
 def trust_inputs(root, profile="v1-signer"):
     t = os.path.join(root, "tools")
-    P = [l.split("\t") for l in open(os.path.join(t, "premises.tsv"), encoding="utf-8").read().splitlines()[1:] if l]
+    P = list(premise_rows(root).values())
     req = {l.strip() for l in open(os.path.join(t, "evidence", "check", "required.txt"), encoding="utf-8")
            if l.strip() and not l.startswith("#")}
     C = [l.split("\t") for l in open(os.path.join(t, "constraints.tsv"), encoding="utf-8").read().splitlines()[1:] if l]

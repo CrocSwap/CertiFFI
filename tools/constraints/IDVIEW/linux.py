@@ -21,7 +21,7 @@ COUNT = 20
 def expected():
     rows = (HERE.parents[1] / "premises.tsv").read_text().splitlines()
     row, = [s.split("\t") for s in rows if s.startswith("D-IDVIEW\t")]
-    if len(row) != 7 or row[2] != "OSWitness.Standard.V1Cfg.gb10IdView":
+    if len(row) != 8 or row[2] != "OSWitness.Standard.V1Cfg.gb10IdView":
         raise ValueError("D-IDVIEW row changed")
     triple, = re.findall(r"CTR_EL0 = (0x[0-9a-f]+), DCZID_EL0 = (0x[0-9a-f]+), CNTFRQ_EL0 = ([0-9]+) ",
                          row[3])

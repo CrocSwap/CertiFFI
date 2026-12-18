@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Plants for the deploy gate (deploy-gate.py + launch.sh) and for rc-run.sh's gate stanza: each builds a
+"""Plants for the deploy gate (deploy-gate.py + launch.sh) and for the deployment procedure's gate stanzas: each builds a
 scratch tools tree (the real gate and wrapper; a fake registry; a fake check FAKE whose verdict per phase
 is read from the fake root; a check NONODE that declares no node; and the REAL NOPERF check) and runs it.
 Prints 'PLANT <name> <expected> <rc> VERDICT <v>' where rc is 0 iff the run record is PASS and v is the
@@ -10,7 +10,11 @@ import os, runpy, shutil, struct, subprocess, sys, tempfile
 from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-RCRUN = os.path.join(os.path.dirname(HERE), "evidence", "linuxmap", "rc-run.sh")
+# reviewer-2 MED (08:52Z, via sve-v): the stanzas are taken from the LIVE v2 procedure d2403-user.sh (pinned d69f2a75,
+# itself pinned by d2403-run.sh USER_SHA), not from the historical v1 rc-run.sh (v1 image, out-of-tree root-check).
+# Only the BEGIN..END stanzas run here; the plant names keep their rcrun- prefix as stable ids.
+RCRUN = os.path.join(os.path.dirname(HERE), "evidence", "linuxmap", "d2403-user.sh")
+SEALERS = (RCRUN, os.path.join(os.path.dirname(HERE), "evidence", "thp", "real-seal.sh"))
 FAKE = '''import argparse, os, sys
 ap = argparse.ArgumentParser(); ap.add_argument("--root"); ap.add_argument("--phase"); ap.add_argument("--state")
 a = ap.parse_args()
@@ -304,7 +308,7 @@ vplant("v1-signer-seal-pid-not-sealed-fails", "FAIL", want_rc=4,   # reviewer-2 
 vplant("v1-signer-param-unknown-fact-fails", "FAIL", want_rc=4,
        params_edit=lambda s: s.replace("@facts:Signer.filterAllow", "@facts:Signer.noSuchFact"))
 SEALS = []
-for f in (RCRUN, os.path.join(os.path.dirname(RCRUN), "d2403-user.sh")):
+for f in SEALERS:
     s = open(f).read()
     SEALS.append(s[s.index("# BEGIN gate-seal"):s.index("# END gate-seal")] if "# BEGIN gate-seal" in s else None)
 ok = SEALS[0] is not None and SEALS[0] == SEALS[1] and "--phase seal" in SEALS[0] and "exit 7" in SEALS[0]

@@ -740,13 +740,13 @@ end
             _rows[_k] = "\t".join(_c)
     write(d, "tools/claims.tsv", "\n".join(_rows))
     write(d, "tools/card-statements.tsv", "theorem\tnote\ncard_v1Z\ttest\ncard_v1Q\ttest\nghostStmt\ttest\n")
-    write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\n"
-          "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
-          "agree\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\n"
-          "M-TEST\tmodel-premise\tModelOk\ts\tDoug\tdoc\tpending\n"
-          "R-RT\truntime-premise\tRtOk\ts\tDoug\tdoc\tpending\n"
-          "M-PROVED\tmodel-premise\tProved\ts\tDoug\tdoc\tpending\n"
-          "D-PPROVED\tdeployment-premise\tPProved\ts\tDoug\tdoc\tpending\n")
+    write(d, "tools/premises.tsv", "id\tkind\tconstant\tstatement\towner\tevidence\tverdict\tlevel\n"
+          "chip\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\tchip\n"
+          "agree\tv1deploy-param\tOSWitness.Deploy.v1Deploy\ts\tDoug\tdoc\tpending\tos-deployment\n"
+          "M-TEST\tmodel-premise\tModelOk\ts\tDoug\tdoc\tpending\tmodel\n"
+          "R-RT\truntime-premise\tRtOk\ts\tDoug\tdoc\tpending\tprogram\n"
+          "M-PROVED\tmodel-premise\tProved\ts\tDoug\tdoc\tpending\tmodel\n"
+          "D-PPROVED\tdeployment-premise\tPProved\ts\tDoug\tdoc\tpending\tos-deployment\n")
     # reviewer-2 ruling guard: this copy is its own git repo, whose master is the land base. At the base:
     # the guard plants' hashes 1111..., q3Shift and q3Gone SUSPENDED. Now: changed hashes with no
     # evidence (gNoEv) / a new ruling id (gNewRul) / rename evidence (gRename) / '@function' with equal
@@ -1028,6 +1028,67 @@ if scenario("hooknoop"):
 
 if scenario("misc"):
     d = copy("misc")
+    # D2461 P1 (boss D2473): read_claims reads premises.tsv's 8 columns and refuses a level outside
+    # PREMISE_LEVELS or a 7-column row (the real registry first: it must read; then two plants)
+    _mp = importlib.util.spec_from_file_location("misc_gates", os.path.join(d, "tools", "gates.py"))
+    _mg = importlib.util.module_from_spec(_mp); _mp.loader.exec_module(_mg)
+    _pp = os.path.join(d, "tools", "premises.tsv"); _pg = open(_pp, encoding="utf-8").read()
+    _row = next(l for l in _pg.splitlines()[1:] if l.endswith("\tmodel"))
+    for _name, _txt, _want in (("the real registry", _pg, None),
+                               ("a level outside PREMISE_LEVELS", _pg.replace(_row, _row[:-len("model")] + "bundle", 1), "level 'bundle' not in"),
+                               ("a 7-column row", _pg.replace(_row, _row[:-len("\tmodel")], 1), "bad row")):
+        write(d, "tools/premises.tsv", _txt)
+        try:
+            _mg.read_claims(d); _got = None
+        except ValueError as e:
+            _got = str(e)
+        ok = (_got is None) if _want is None else (_got is not None and _want in _got)
+        print(f"{'PASS' if ok else 'MISS'} misc: read_claims on {_name}")
+        if not ok:
+            FAILS.append(f"misc: read_claims on {_name}: got {_got!r}")
+    write(d, "tools/premises.tsv", _pg)
+    # D2461 P7 (boss D2473): the program premise sets are read by gates.py (program_premises, read_claims),
+    # run.py (required) and _common (premise_rows: trust_inputs, D-LAUNCHSTATE). Plants, each restored after.
+    _sp = os.path.join(d, "tools", "program-premises", "sets.tsv"); _sg0 = open(_sp, encoding="utf-8").read()
+    _xp = os.path.join(d, "tools", "programs", "signer-v2", "premises.tsv"); _xg = open(_xp, encoding="utf-8").read()
+    _rp = importlib.util.spec_from_file_location("misc_run", os.path.join(d, "tools", "evidence", "check", "run.py"))
+    _rm = importlib.util.module_from_spec(_rp); _rp.loader.exec_module(_rm)
+    def _p7(name, files, call, want):
+        for f, t in files: write(d, f, t)
+        try:
+            got = call()
+        except ValueError as e:
+            got = "ValueError: " + str(e)
+        for f, t in ((os.path.relpath(_pp, d), _pg), (os.path.relpath(_sp, d), _sg0), (os.path.relpath(_xp, d), _xg)): write(d, f, t)
+        ok = want(got)
+        print(f"{'PASS' if ok else 'MISS'} misc: P7 {name}")
+        if not ok:
+            FAILS.append(f"misc: P7 {name}: got {got!r}")
+    _sx = lambda f: os.path.relpath(f, d)
+    # the expected count is the sets' own non-empty rows (P4 grows the signer-v2 set; a fixed number went stale)
+    _nset = sum(len([l for l in open(os.path.join(d, "tools", "programs", s.split("\t")[0], "premises.tsv"), encoding="utf-8").read().splitlines()[1:] if l.strip()]) for s in open(_sp, encoding="utf-8").read().splitlines()[1:] if s.strip())
+    _p7(f"the real sets load (every set row, {_nset})", [], lambda: len(_mg.program_premises(d)), lambda g: g == _nset and _nset > 0)
+    _p7("a set sha that is not the programs.tsv pin", [(_sx(_sp), _sg0.replace("d69f2a75", "d69f2a76", 1))],
+        lambda: _mg.program_premises(d), lambda g: "is not its tools/programs.tsv pin" in str(g))
+    _p7("a non-program level in a set", [(_sx(_xp), _xg.replace("\tprogram\t", "\tos-deployment\t", 1))],
+        lambda: _mg.program_premises(d), lambda g: "in a program set (must be 'program')" in str(g))
+    _dl = next(l for l in _xg.splitlines() if l.startswith("D-DECREF\t"))
+    _dc = _dl.split("\t"); _dc[2] = "Forged.const"
+    _p7("a set row whose constant differs from premises.tsv's", [(_sx(_xp), _xg.replace(_dl, "\t".join(_dc)))],
+        lambda: _mg.read_claims(d), lambda g: "differ from premises.tsv's" in str(g))
+    # the P8 shape: rows retired from premises.tsv still resolve through the set; an id in neither does not
+    _nop8 = "".join(l + "\n" for l in _pg.splitlines() if not l.startswith(("D-DECREF\t", "D-LAUNCHSTATE\t")))
+    _p7("P8 shape: required ids resolve through the set", [(_sx(_pp), _nop8)], lambda: _rm.required(d), lambda g: g == [])
+    _p7("P8 shape: D-LAUNCHSTATE's check reads its row from the set", [(_sx(_pp), _nop8)],
+        lambda: subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-LAUNCHSTATE.py"), d],
+                               capture_output=True, text=True).returncode, lambda g: g == 0)
+    _dv = _dl.split("\t"); _dv[6] = "pending" if _dv[6] != "pending" else "checked"
+    _p7("a set verdict that differs from premises.tsv's (reviewer-2 LOW-1)", [(_sx(_xp), _xg.replace(_dl, "\t".join(_dv)))],
+        lambda: _mg.read_claims(d), lambda g: "differs from premises.tsv's" in str(g))
+    _p7("run.py refuses an unpinned set standalone (reviewer-2 LOW-2)", [(_sx(_sp), _sg0.replace("d69f2a75", "d69f2a76", 1))],
+        lambda: _rm.required(d), lambda g: any("is not its tools/programs.tsv pin" in x for x in g))
+    _p7("an id in neither premises.tsv nor a set is refused", [(_sx(_pp), _nop8), (_sx(_xp), _xg.replace(_dl + "\n", ""))],
+        lambda: _rm.required(d), lambda g: any("D-DECREF is not a premise row" in x for x in g))
     write(d, "build.log", "✔ [1/3] Built CertiFFI.A (512ms)\n⚠ [2/3] Built CertiFFI.B (61.2s)\n"
           "✔ [3/3] Built CertiFFI.C (1m 5s)\n✔ [3/3] Built CertiFFI.D (weird)\n")
     log = os.path.join(d, "build.log")
@@ -1272,9 +1333,15 @@ if scenario("evidence-b"):
         print(f"{'PASS' if ok else 'MISS'} evidence: A6-PINMAP {name}")
         if not ok:
             FAILS.append(f"evidence: A6-PINMAP {name}: rc {rc}: {out[-300:]}")
-    lit = "0x473e" + "f8"     # flow-check.py has no image literal since it reads the facts table (ct-m3, K4 (c))
-    a6plant("edited literal -> stale row", "tools/evidence/s34d/outcensus.py",
-            lambda s: s.replace(lit, "0x473e" + "f0"), "stale row: " + lit)
+    # the stale-row plant takes a registered literal from pins.tsv itself (any file but this one), so a source that
+    # drops its literals (flow-check.py at K4 (c), outcensus.py at K4 round 4) cannot leave the plant without a target
+    _pr = [l.split("\t") for l in open(os.path.join(d, "tools", "evidence", "pins.tsv"), encoding="utf-8").read().splitlines()[1:] if l]
+    _pr = [(f, v) for f, v, *_ in _pr if f != "tools/test-gates.py" and v.startswith("0x")
+           and open(os.path.join(d, f), encoding="utf-8").read().count(v) >= 1]
+    assert _pr, "A6 plant: no registered literal outside test-gates.py"
+    _lf, lit = sorted(_pr)[0]
+    a6plant("edited literal -> stale row", _lf,
+            lambda s: s.replace(lit, lit[:-1] + ("1" if lit[-1] != "1" else "2")), "stale row: " + lit)
     a6plant("p2 unpinned -> repin rows with candidates", "tools/programs.tsv",
             lambda s: "".join(l for l in s.splitlines(True) if not l.startswith("signer-p2\t")),
             "image 07fea54d is not pinned (repin)")
@@ -1362,7 +1429,7 @@ if scenario("evidence-b"):
     # reviewer-2 LOW-2: a policy required only by another profile does not cover a signer conjunct
     cq, pq = (open(os.path.join(d, "tools", f)).read() for f in ("constraints.tsv", "deploy-profiles.tsv"))
     write(d, "tools/evidence/check/required.txt", rq.replace("D-NOPTRACE\n", ""))
-    write(d, "tools/constraints.tsv", re.sub(r"(?m)^(NOPTRACE\t(?:[^\t]*\t){4})-\tlibrary$", r"\1D-NOPTRACE\tcited:D-NOPTRACE", cq))
+    write(d, "tools/constraints.tsv", re.sub(r"(?m)^(NOPTRACE\t(?:[^\t]*\t){4})-\tlibrary(\t[^\t]*\t[^\t]*)$", r"\1D-NOPTRACE\tcited:D-NOPTRACE\2", cq))
     write(d, "tools/deploy-profiles.tsv", pq + "dev\tNOPTRACE\tt\n")
     r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-TRUSTVL.py"), d], capture_output=True, text=True)
     ok = (open(os.path.join(d, "tools", "constraints.tsv")).read() != cq and r.returncode != 0 and "conjunct row D-NOPTRACE" in r.stdout + r.stderr)
@@ -1654,9 +1721,9 @@ if scenario("cconst"):
     write(d, P + "P2Late.lean", MOD + "def ccPad1 : Nat := 1\ndef ccPad2 : Nat := 2\ndef ccPad3 : Nat := 3\ndef ccPad4 : Nat := 4\n" + "-- Generated by p2facts (tools/card-gen/p2facts.py) -- do not edit\n-- image sha256: " + pin + "\ndef ccP2l : Nat := 0x1a5240\n")   # marker below line 6: scanned
     write(d, P + "P2Bad.lean", MOD + "-- Generated by p2facts (tools/card-gen/p2facts.py) -- do not edit\n-- image sha256: " + "ab" * 32 + "\ndef ccP2b : Nat := 0x1a5240\n")   # unpinned: BAD
     append(d, "tools/premises.tsv", "D-CCR2\tdeployment\t-\tup 0x12E91C cap 0X12e91c dec 1239324 tag {const:0x12e91c} "
-           "bare 12e91c\tsve-v\t-\t-\nD-CCWORD\tdeployment\t-\ta decade of 2026-12-17 runs\tsve-v\t-\t-\n")
+           "bare 12e91c\tsve-v\t-\t-\tos-deployment\nD-CCWORD\tdeployment\t-\ta decade of 2026-12-17 runs\tsve-v\t-\t-\tos-deployment\n")
     append(d, "tools/premises.tsv", "D-CCPLANT\tdeployment\t-\tseal at 0x12e91c and @facts:CcPlant.ccSealOff "
-           "and @facts:CcPlant.nope\tsve-v\t-\t-\n")
+           "and @facts:CcPlant.nope\tsve-v\t-\t-\tprogram\n")
     write(d, "tools/facts/ccplant.tsv", "sha\t" + "ab" * 32 + "\tSHA\t\nccSealOff\t0x12e91c\tSYM\tx\n"
           "ccSmall\t0x8\tSYM\ty\nfilterDefault\t0x80000000\tABI\tSECCOMP_RET_KILL_PROCESS\nfilterArch\t0x12e91c\tABI\tbogus\nccAbiX\t0x90000000\tABI\tunlisted\n")
     write(d, "tools/facts/witness-states.tsv", "sha\ttag\n" + "ab" * 32 + "\t1\n")   # not a facts table: skipped
