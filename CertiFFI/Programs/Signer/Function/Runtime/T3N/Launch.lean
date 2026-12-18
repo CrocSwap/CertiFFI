@@ -2,6 +2,7 @@
 module
 public import IsaWitness.ModelIface.Step.Export.L6MappedPage
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerFacts
+public import OSWitness.Standard.V1Abi
 /-!
 # `T3N.Launch`: the xN launch state at the signer's real entry (D2469 T3, piece N1)
 
@@ -89,6 +90,15 @@ theorem tcr_launch : let t := launch.regs.bank_BitVec_64 .TCR_EL2
 /-- SCTLR_EL2: the four PAuth enables are set. -/
 theorem pac_launch : let v := launch.regs.bank_BitVec_64 .SCTLR_EL2
     v.getLsbD 31 = true ∧ v.getLsbD 30 = true ∧ v.getLsbD 27 = true ∧ v.getLsbD 13 = true := by
+  decide +kernel
+
+theorem el0_launch : launch.regs.PSTATE.EL = 0#2 := by decide +kernel
+
+/-- TCR2_EL2 bit 11 (HAFT in TCR2) is clear. -/
+theorem tcr2_launch : (launch.regs.bank_BitVec_64 .TCR2_EL2).getLsbD 11 = false := by
+  decide +kernel
+
+theorem x29_launch : (OSWitness.Standard.abiView (OSWitness.Contract.userSide launch)).gpr 29 = 0#64 := by
   decide +kernel
 
 end CertiFFI.Programs.Signer.Runtime.T3N
