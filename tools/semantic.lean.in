@@ -1439,7 +1439,14 @@ def phasecCardRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lift
     "IsaWitness.Release.TwoRun.ret_decodeExecute_spair_offR".toName,
     "IsaWitness.Release.TwoRun.ret_decodeExecute_spair_offS".toName,
     "IsaWitness.Release.TwoRun.ret_decodeExecute_spair_offSR".toName,
-    "IsaWitness.Release.TwoRun.sret_decode_pair_off".toName
+    "IsaWitness.Release.TwoRun.sret_decode_pair_off".toName,
+    "CertiFFI.Card.Rules.Release.TwoRun.RetWord.retWord_spair".toName,
+    "CertiFFI.Card.Rules.Release.TwoRun.retWord_hdec".toName,
+    "CertiFFI.Card.Rules.Release.TwoRun.ret_decodeExecute_spair_off".toName,
+    "CertiFFI.Card.Rules.Release.TwoRun.ret_decodeExecute_spair_offR".toName,
+    "CertiFFI.Card.Rules.Release.TwoRun.ret_decodeExecute_spair_offS".toName,
+    "CertiFFI.Card.Rules.Release.TwoRun.ret_decodeExecute_spair_offSR".toName,
+    "CertiFFI.Card.Rules.Release.TwoRun.sret_decode_pair_off".toName
   ] : List Name).foldl (·.insert ·) {}
   let mut pending : Array Name := cardC
   let mut cited : NameSet := {}
