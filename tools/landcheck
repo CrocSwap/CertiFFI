@@ -102,6 +102,11 @@ def run(a):
     # sve-v (stack 7): the scratch worktree must not dirty the --built tree; by default it goes under the built
     # tree's .lake/ (git-ignored), else under the current directory (inside the caller's workstream, R8)
     wd = a.work_dir or (os.path.join(os.path.abspath(a.built), ".lake") if a.built else ".")
+    if a.built:   # reviewer-2 M1: a scratch dir inside the built tree only under its git-ignored .lake/
+        b0, w0 = os.path.realpath(a.built), os.path.realpath(wd)
+        if (w0 == b0 or w0.startswith(b0 + os.sep)) and not (w0 + os.sep).startswith(os.path.join(b0, ".lake") + os.sep):
+            raise SystemExit(f"landcheck: --work-dir {wd} is inside the --built tree but not under its .lake/; "
+                             "use the default (<built>/.lake) or a directory outside the tree")
     os.makedirs(wd, exist_ok=True)
     work = tempfile.mkdtemp(prefix=".landcheck-", dir=wd)
     wt = os.path.join(work, "wt")
@@ -123,8 +128,9 @@ def run(a):
                 b = os.path.abspath(a.built)
                 head = git(b, "rev-parse", "HEAD", check=False).stdout.strip()
                 rel = os.path.relpath(os.path.realpath(work), os.path.realpath(b))   # our own scratch dir is not dirt
+                own = lambda q: q == rel or q.startswith(rel + "/")                 # exactly it (reviewer-2 M1)
                 dirty = "\n".join(l for l in git(b, "status", "--porcelain", check=False).stdout.splitlines()
-                                  if rel.startswith("..") or not l[3:].rstrip("/").startswith(rel.split(os.sep)[0]))
+                                  if not own(l[3:].rstrip("/")))
                 if head != merged or dirty:
                     errors.append(f"--built {b}: HEAD {head[:12]} {'(dirty) ' if dirty else ''}is not the merged commit "
                                   f"{merged[:12]}; build that exact commit, or drop --built")
