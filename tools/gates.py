@@ -1218,6 +1218,21 @@ def g_lock(root, mods):
     for must in LOCKED_TOOLS:
         if must not in files:
             v.append(f"{must}: must be locked")
+    # Doug D2440: a locked row disappears only with its file. Against the land base's lock.tsv (--base, the hook's
+    # old master; else refs/heads/master), a base `file` row whose path still exists must still be a `file` row.
+    # Only in a tree that is its own git top level (a copy inside another repository would read that one's base).
+    base = ARGS.base or "refs/heads/master"
+    top = subprocess.run(["git", "-C", root, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if top.returncode == 0 and os.path.realpath(top.stdout.strip()) == os.path.realpath(root):
+        r = subprocess.run(["git", "-C", root, "show", f"{base}:tools/lock.tsv"], capture_output=True, text=True)
+        if r.returncode != 0:
+            v.append(f"cannot read {base}:tools/lock.tsv (Doug D2440 removed-row check): {r.stderr.strip()[:160]}")
+        else:
+            for l in r.stdout.splitlines()[1:]:
+                c = l.split("\t")
+                if len(c) == 3 and c[0] == "file" and c[1] not in files and os.path.lexists(os.path.join(root, c[1])):
+                    v.append(f"{c[1]}: locked at the base but its lock.tsv row is gone while the file exists "
+                             f"(Doug D2440: a row is removed only with its file)")
     return v
 
 
