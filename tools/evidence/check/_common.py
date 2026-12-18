@@ -470,3 +470,74 @@ def strace_shape(chk, runs):
             chk.fail("%s: post-seal calls %r" % (p, [l.split("(")[0] for l in post]))
         out.append((ls[:s[0]], post))
     return out
+
+
+def mlock_seal(lines, allow):
+    """D-R1-MLOCK static (boss D2448 R3 P5): the seal locks memory first, and nothing can undo it.
+    On objdump -d lines of the pinned image, with allow = the post-seal filter's allowlist:
+     (a) allow has none of munlock 229, mlockall 230 (mlockall(MCL_FUTURE) alone CLEARS VM_LOCKED on every
+         current VMA, mm/mlock.c apply_mlockall_flags), munlockall 231;
+     (b) the image has exactly one resolved svc 230 (mlockall) and exactly one resolved svc 277 (seccomp), in the
+         same function F, 230 before 277;
+     (c) x0 at the 230 svc is exactly 3 (MCL_CURRENT|MCL_FUTURE, no MCL_ONFAULT): the last x0/w0 write before it,
+         with no branch target or call between, is `mov x0|w0, #0x3`;
+     (d) from the 230 svc to the 277 svc the code is straight line: no branch target, no call, no other svc
+         than 167 (prctl), and every svc is followed at once by `cbnz x0, T` with one T for all;
+     (e) T is `bl X` where X has no ret, and its only svc resolves to 94 (exit_group): a failed lock never seals.
+    Returns (bad, F, unresolved svc functions)."""
+    bad = []
+    if allow & {229, 230, 231}: bad.append("post-seal allowlist admits %r (munlock/mlockall/munlockall)" % sorted(allow & {229, 230, 231}))
+    sv = svc_numbers(lines)
+    unres = sorted({f for f, _, n in sv if n is None})
+    s230 = [(f, a) for f, a, n in sv if n == 230]
+    s277 = [(f, a) for f, a, n in sv if n == 277]
+    if len(s230) != 1 or len(s277) != 1 or s230[0][0] != s277[0][0] or s230[0][1] >= s277[0][1]:
+        return bad + ["mlockall svc %r, seccomp svc %r: not one each, in one function, mlockall first" % (s230, s277)], None, unres
+    F, a0, a1 = s230[0][0], s230[0][1], s277[0][1]
+    HDR = re.compile(r"^([0-9a-f]+) <(.+)>:$"); INS = re.compile(r"^\s*([0-9a-f]+):\s+(\S+)\s*(.*)$")
+    funcs, fn = {}, None
+    for l in lines:
+        m = HDR.match(l)
+        if m: fn = m.group(2); funcs.setdefault(fn, []); continue
+        m = INS.match(l)
+        if m and fn is not None: funcs[fn].append((int(m.group(1), 16), m.group(2), m.group(3).split("//")[0].strip()))
+    ins = funcs[F]
+    targets = {int(m.group(1), 16) for _, op, args in ins if BRANCH.match(op) and op != "bl"
+               for m in [re.search(r"\b([0-9a-f]+) <", args)] if m}
+    ix = [k for k, (a, _, _) in enumerate(ins) if a == a0][0]
+    x0 = None
+    for a, op, args in reversed(ins[:ix]):
+        ops = [o.strip() for o in re.split(r",(?![^\[]*\])", args)] if args else []
+        if op in ("bl", "blr"): break
+        if ops and ops[0] in ("x0", "w0") and not BRANCH.match(op) and op not in ("str", "strb", "strh", "stp", "stur", "cmp", "tst"):
+            x0 = args.replace(" ", ""); break
+        if a in targets: break
+    if x0 not in ("x0,#0x3", "w0,#0x3"): bad.append("mlockall at %x: x0 is %r, not `mov x0, #0x3`" % (a0, x0))
+    T, k = set(), ix
+    while True:
+        a, op, args = ins[k]
+        if a > a1: break
+        if a != a0 and a in targets: bad.append("branch target %x between mlockall and seccomp" % a)
+        if op in ("bl", "blr", "br", "ret", "b") or (BRANCH.match(op) and op != "cbnz"):
+            bad.append("%s at %x between mlockall and seccomp" % (op, a))
+        if op == "svc":
+            n = [n for f, s, n in sv if s == a][0]
+            if n not in (230, 167, 277): bad.append("svc %r at %x between mlockall and seccomp" % (n, a))
+            nx = ins[k + 1] if k + 1 < len(ins) else (0, "", "")
+            m = re.match(r"x0, ([0-9a-f]+) <", nx[2]) if nx[1] == "cbnz" else None
+            if not m: bad.append("svc at %x not followed by cbnz x0" % a)
+            else: T.add(int(m.group(1), 16))
+        elif op == "cbnz" and not args.startswith("x0,"): bad.append("cbnz on %s at %x" % (args.split(",")[0], a))
+        k += 1
+    if len(T) != 1:
+        bad.append("failure targets %r: not one" % sorted(T))
+    else:
+        t = [(op, args) for a, op, args in ins if a == min(T)]
+        m = re.match(r"[0-9a-f]+ <([^>+]+)>", t[0][1]) if t and t[0][0] == "bl" else None
+        if not m or m.group(1) not in funcs: bad.append("failure target %x is %r, not a bl to a function" % (min(T), t))
+        else:
+            X = m.group(1)
+            xs = [n for f, _, n in sv if f == X]
+            if any(op == "ret" for _, op, _ in funcs[X]) or xs != [94]:
+                bad.append("failure handler %s returns or makes svc %r (need no ret and exactly exit_group 94)" % (X, xs))
+    return bad, F, unres

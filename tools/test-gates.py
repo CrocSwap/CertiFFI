@@ -1360,6 +1360,52 @@ if scenario("evidence-b"):
     poolplant("helper mprotects (reviewer-2 LOW-1 on 882ba16f)", pgood.replace("    1028:\tret\n",
               "    1028:\tbl\t1300 <helper_y>\n0000000000001300 <helper_y>:\n    1300:\tbl\t1400 <mprotect>\n"), "helper_y calls mprotect")
     poolplant("prim_aligned bypasses the hook", pgood.replace("    1010:\tbl\t1000 <v2_pool_mmap>\n", "    1010:\tnop\n"), "does not call v2_pool_mmap")
+    # D-R1-MLOCK (boss D2448 R3 P5): _common.mlock_seal on synthetic disassembly
+    mgood = """0000000000002000 <v1_setup_failure>:
+    2000:\tmov\tx8, #0x5e
+    2004:\tsvc\t#0x0
+    2008:\tbrk\t#0x3e8
+0000000000002010 <v1_seal>:
+    2010:\tmov\tx0, #0x3
+    2014:\tmov\tx8, #0xe6
+    2018:\tsvc\t#0x0
+    201c:\tcbnz\tx0, 2040 <v1_seal+0x30>
+    2020:\tmov\tx0, #0x26
+    2024:\tmov\tx8, #0xa7
+    2028:\tsvc\t#0x0
+    202c:\tcbnz\tx0, 2040 <v1_seal+0x30>
+    2030:\tmov\tx8, #0x115
+    2034:\tsvc\t#0x0
+    2038:\tcbnz\tx0, 2040 <v1_seal+0x30>
+    203c:\tret
+    2040:\tbl\t2000 <v1_setup_failure>
+"""
+    def mlockplant(name, text, want, allow=(22, 64, 94, 98)):
+        bad = pcm.mlock_seal(text.splitlines(), set(allow))[0]
+        ok = (not bad) if want is None else any(want in b for b in bad)
+        print(f"{'PASS' if ok else 'MISS'} evidence: mlock_seal {name}")
+        if not ok:
+            FAILS.append(f"evidence: mlock_seal {name}: {bad}")
+    mlockplant("baseline is clean", mgood, None)
+    mlockplant("allowlist admits munlockall", mgood, "munlock/mlockall/munlockall", allow=(22, 64, 94, 98, 231))
+    mlockplant("allowlist admits mlockall (MCL_FUTURE alone unlocks)", mgood, "munlock/mlockall/munlockall", allow=(22, 64, 94, 98, 230))
+    mlockplant("MCL_FUTURE only", mgood.replace("2010:\tmov\tx0, #0x3", "2010:\tmov\tx0, #0x2"), "not `mov x0, #0x3`")
+    mlockplant("x0 set before a join", mgood.replace("203c:\tret", "203c:\tb\t2014 <v1_seal+0x4>"), "x0 is None")
+    mlockplant("no mlockall", mgood.replace("#0xe6", "#0xe5"), "not one each")
+    mlockplant("seccomp before mlockall", mgood.replace("#0xe6", "#0xtmp").replace("#0x115", "#0xe6").replace("#0xtmp", "#0x115"), "mlockall first")
+    mlockplant("a call between lock and seal", mgood.replace("2020:\tmov\tx0, #0x26", "2020:\tbl\t2000 <v1_setup_failure>"), "bl at 2020")
+    mlockplant("lock result unchecked", mgood.replace("201c:\tcbnz\tx0, 2040 <v1_seal+0x30>", "201c:\tnop"), "not followed by cbnz x0")
+    mlockplant("failure handler returns", mgood.replace("2008:\tbrk\t#0x3e8", "2008:\tret"), "failure handler")
+    # D-R1-MLOCK recorded half: a strace run without mlockall FAILs the check (run directly on a copy)
+    msrc = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-R1-MLOCK\tstrace1")][0]
+    write(BASE, "full-1-mlock-plant.txt", "".join(l for l in open(os.path.expanduser(msrc)).read().splitlines(True) if "mlockall(" not in l))
+    write(d, "tools/evidence/check/external.txt", egood.replace(msrc + "\tD-R1-MLOCK\tstrace1", os.path.join(BASE, "full-1-mlock-plant.txt") + "\tD-R1-MLOCK\tstrace1"))
+    r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-R1-MLOCK.py"), d], capture_output=True, text=True)
+    ok = r.returncode != 0 and "mlockall calls []" in r.stdout + r.stderr
+    print(f"{'PASS' if ok else 'MISS'} evidence: D-R1-MLOCK strace run without mlockall")
+    if not ok:
+        FAILS.append(f"evidence: D-R1-MLOCK strace plant: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
+    write(d, "tools/evidence/check/external.txt", egood)
     # R3a: a recorded strace run without the dumpable call FAILs D-NOPTRACE (external.txt redirected to a copy)
     src = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-NOPTRACE\tstrace1")][0]
     cp = os.path.join(BASE, "full-1-plant.txt")
