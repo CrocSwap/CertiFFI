@@ -99,10 +99,23 @@ def bindings(root):
     t = Path(root) / "tools"
     active = profiles(t, tag, digest)
     library = {r[0] for r in table(lib / "profiles.tsv", "profile constraint note")}
-    claims = {r[0]: r[2] for r in table(t / "claims.tsv",
-              "theorem statement program premises note status witness unexercised wkind")
+    locks = table(t / "lock.tsv", "kind path sha256")
+    def unique(rows, label):
+        require(len({r[0] for r in rows}) == len(rows), f"duplicate {label} key")
+        return rows
+    for name in ("claims.tsv", "ladder.tsv", "claim-deploy.tsv", "fidelity/stamps.tsv"):
+        hashes = [sha for kind,path,sha in locks if kind == "file" and path == "tools/"+name]
+        require(hashes == [hashlib.sha256((t/name).read_bytes()).hexdigest()], f"{name} lock mismatch")
+    claims = {r[0]: r[2] for r in unique(table(t / "claims.tsv",
+              "theorem statement program premises note status witness unexercised wkind"), "claim")
               if r[5] == "OPEN" or r[5].split(":")[0] == "PROVED"}
-    ladder = {r[0]: r[4] for r in table(t / "ladder.tsv", "claim image_sha model chip stamp audit note")}
+    ladder = {r[0]: r[4] for r in unique(table(t / "ladder.tsv", "claim image_sha model chip stamp audit note"), "ladder")}
+    stamps = {r[0]: r for r in unique(table(t / "fidelity/stamps.tsv",
+              "id model chip image_sha replay_sha slices_sha coverage result signed date verdict"),"stamp")}
+    for claim, img, model, chip, stamp, _, _ in table(t / "ladder.tsv", "claim image_sha model chip stamp audit note"):
+        require(stamp in stamps and stamps[stamp][1:4] == [model,chip,img] and stamps[stamp][7] == "PASS",
+                f"{claim}: T0 evidence mismatch")
+    require(set(claims) == set(ladder), "claim/ladder mismatch")
     anchors = table(t / "claim-deploy.tsv", "claim stamp profile extends osw_release lock_sha requirements_sha")
     seen = set()
     _, requirements, *_ = runpy.run_path(str(lib / "tools/catalog.py"))["resolve"](lib, root)
