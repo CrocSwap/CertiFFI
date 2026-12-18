@@ -111,8 +111,6 @@ IsaWitness.Release.Export.CT0Frame	card	fetchReady_seeSet / FetchReadyFrame via 
 IsaWitness.Release.Export.CardFetchOk	card	fetch_mapped_of_allOk: a mapped fetch makes the 4 fetch bytes EL0-fetchable (D2376 V3a-1 ExitR, sve-b)
 IsaWitness.Release.Export.CardFetchAbortExit	card	el_ne0_fetchAbort_exit: exit facts of a faulting fetch (D2376 V3a-1 ExitR, sve-b)
 IsaWitness.Release.Export.LdpRes	card	card_ldp_ne0_exit: the LDP data-abort exit at the card LDP words (D2376 V3a-1b ExitRB, sve-b; irqwitness V2g)
-CertiFFI.Generic.Card.LessThanBit.ExitR	defs	NO-CITE until V3b: card_exit_irq_or_abort; card-level witnesses of arms B/C owed (D2376 V3a-1, sve-b; reviewer-2 W2)
-CertiFFI.Generic.Card.LessThanBit.ExitRB	defs	NO-CITE until V3b: card_exit_classify; card-level witnesses of arms B/C owed (D2376 V3a-1b, sve-b; reviewer-2 W2, sve-v)
 IsaWitness.Release.Export.LtbSealIrqBase	card	D2376 V3a-1 W1: the IRQ-pending witness state stQ (ExitRWitness, sve-b; surge lane W)
 IsaWitness.Release.Export.LtbSealIrqWitness	card	D2376 V3a-1 W1: entry facts at stQ (ExitRWitness, sve-b)
 IsaWitness.Release.Export.LtbSealIrqCycle	card	D2376 V3a-1 W1: irqCycle, the IRQ cycle from stQ to EL2 (ExitRWitness, sve-b)

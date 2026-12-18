@@ -1,13 +1,15 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Generic.Card.LessThanBit.ExitR
+public import CertiFFI.Generic.Card.LessThanBit.ExitAt
 public import IsaWitness.Release.Export.LdpRes
 public import IsaWitness.Release.Export.DrawsPure
 /-!
 # CertiFFI.Generic.Card.LessThanBit.ExitRB
 
 D2376 V3a-1b (sve-b): the card's exit classification over touched-byte residency, closed
-(`card_exit_classify`). `ExitR.card_exit_irq_or_abort` leaves arm (C): an LDP word (0, 1, 12, 15)
+(`card_exit_classify_at`, D2483). `ExitR.card_exit_irq_or_abort` leaves the case of an LDP
+word (0, 1, 12, 15)
 whose fetch bytes are EL0-fetchable but whose 16 load bytes are not all EL0-readable. Here that arm
 is the LDP's own data abort (`LdpRes.card_ldp_ne0_exit`, irqwitness V2g): `el ∈ {1, 2}` with the
 level routed at the cycle start, a DataAbort record, `ELR_ELx` = the PC, a synchronous vector slot,
@@ -23,13 +25,12 @@ The access-flag write of a crossing pair changes no `userMem` byte: the card's `
 read-walk descriptor
 from every EL0-readable PA.
 
-Witnesses. The hypotheses: `ExitRWitness.exitRB_hyps` (jointly at the IRQ-pending `stQ`; arm (A)
-exercised). Arm (C) calls `LdpRes.card_ldp_ne0_exit`, whose isaw-level witness is
-`IrqwV2gAKit.w_card_ldp_ne0_exit` (the generated `SynLdpA`, data unmapped; in isaw v0.2); its IRQ
-arm's isaw witness (`w_card_ldp_ne0_exit_irq`, isaw 1993dcf4a) is not in v0.2. Card-level executed
-witnesses for arms B and C: V3b (a state with the LDP data non-resident and the code resident).
-CITATION GATE: until V3b lands, no card claim may cite this module (card-interface.tsv lists it
-`defs`, a no-cite module checked by C-card; reviewer-2, sve-v).
+The model witnesses exercise all three exits. `ExitRWitness.exitRB_hyps` uses the
+IRQ-pending state `stQ`. `ExitRCert.armB` and `ExitRCert.armC` select the two faults at
+word zero with the PC tied to the card base. Cite `card_exit_classify_at` to distinguish
+the faults. The compatibility theorem `card_exit_classify` projects away both fetch
+guards, so its two fault conclusions can overlap. Citation status is controlled by
+`tools/card-interface.tsv`.
 
 The LDP exit's extra inputs are card facts: the read/descriptor separation (`XView`'s
 `ReadDescDisjoint`), the EL2&0 host (`HostCfg`), and the address bound `hlow` (the loads read
@@ -65,6 +66,22 @@ theorem fields_of_encode {x : LdpOffset.Fields} {w : BitVec 32} (hx : LdpOffset.
     simp only [BitVec.getLsbD_extractLsb', BitVec.getLsbD_append]
     simp +arith [hi]
     try omega
+
+theorem pollCheck_sound {p : State} (h : pollCheck p = true) : Polled p := by
+  unfold pollCheck at h
+  split at h
+  · rename_i r s hd
+    split at h
+    · rename_i s1 ht
+      exact ⟨r, s, s1, hd, ht⟩
+    · cases h
+  · cases h
+
+theorem FetchExitAt.not_data {k : Nat} {p t : State} (hf : FetchExitAt p t) :
+    ¬ DataExitAt k p t := by
+  intro hd
+  have h := hd.1 0 (by decide)
+  simp [hf.1] at h
 
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
@@ -206,6 +223,87 @@ theorem ldp_low (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : Nat) (r : R
     rw [IsaWitness.Release.Export.SvebM1b.rd64_of _ _ (by decide), off15]
     exact (show r.gpr[(1 : Nat)] = g0.x1 from h1) ▸ hgB 24 (by omega)
 
+/-- D2483. Retain the fetch guard in both fault cases. On a nonresident
+site the interrupt arm requires that the poll did not return false. -/
+theorem card_exit_classify_at (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
+    (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
+    (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt) (k : Nat) (hk : k < 35) (p t : State)
+    (hinv : InvR I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k p)
+    (hsep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset p))
+    (hbA : g0.x0.toNat + 40 ≤ 2 ^ 55) (hbB : g0.x1.toNat + 40 ≤ 2 ^ 55)
+    (hhost : HostCfg (seeReset p))
+    (hroute : RouteQuiet (seeReset p).regs)
+    (hc : (__TopLevel (real := real) () : SailM Unit) (seeReset p) = .ok () t)
+    (hel : t.regs.PSTATE.EL ≠ 0#2) :
+    ((TouchedRes k (seeReset p) ∨ ¬ Polled p) ∧
+      (∃ cls, (cls = .irq ∨ cls = .fiq ∨ cls = .serror) ∧ InterruptOutcome cls (seeReset p) t ∧
+      (TouchedRes k (seeReset p) →
+        Register.HCR_EL2.get t.regs = Register.HCR_EL2.get (seeReset p).regs))) ∨
+    FetchExitAt p t ∨ DataExitAt k p t := by
+  obtain ⟨htr, hsys, hres⟩ := hinv
+  obtain ⟨c0, acc, H, hcs, hwr, hrs, hfw, -, -, -, -, hal, -, -, hbt⟩ := id hsys
+  -- the interrupt route wherever the touched bytes are resident
+  have hready : TouchedRes k (seeReset p) →
+      ∃ cls, (cls = .irq ∨ cls = .fiq ∨ cls = .serror) ∧ InterruptOutcome cls (seeReset p) t ∧
+        Register.HCR_EL2.get t.regs = Register.HCR_EL2.get (seeReset p).regs := fun hT =>
+    Exit.exit_interrupt I hI inv a0 a1 a2 a3 b0 b1 b2 b3 hS4 k hk p t
+      ((ready_iff I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k (seeReset p)).2
+        ⟨hsys, hres hT⟩) hroute hc hel
+  rcases H.tr with ⟨-, -, allOk⟩ | ⟨kk, lvl, hIn, -, allFault⟩
+  · -- every fetch alternative mapped: the fetched word is `words k`, its 4 bytes EL0-fetchable
+    obtain ⟨w, sF, hfw', hfi, hb⟩ :=
+      IsaWitness.Release.Export.CardFetchOk.fetch_mapped_of_allOk (H := H) (hal := hal)
+        (allOk := allOk)
+    by_cases hT : TouchedRes k (seeReset p)
+    · obtain ⟨cls, hcls, hout, hhcr⟩ := hready hT
+      exact .inl ⟨.inl hT, cls, hcls, hout, fun _ => hhcr⟩
+    have hL : k = 0 ∨ k = 1 ∨ k = 12 ∨ k = 15 := by
+      refine Classical.byContradiction fun hL => hT ⟨hb, ?_⟩
+      split <;> simp_all
+    -- an LDP word whose load bytes are not resident: the LDP's own data abort (V2g)
+    have hword : fetchWord? (seeReset p) (seeReset p).regs._PC = some (words k) := by
+      rw [hfw w sF hfi] at hfw'; exact hfw'
+    have hw : words k ∈ IsaWitness.Release.Export.LdpRes.cardLdpWords := by
+      rcases hL with rfl | rfl | rfl | rfl <;> decide
+    have host : ∀ y c', Translate.cfgAt (seeReset p) y = some c' → c'.regime = .Regime_EL20 := by
+      intro y c' hc'
+      obtain ⟨_, hfc⟩ := IsaWitness.Std.Translate.Proof.cfgAt_facts hc'
+      have h1 := hfc.regime
+      rw [hhost.1] at h1
+      exact (Option.some.inj h1).symm
+    have hlow : ∀ x : LdpOffset.Fields, LdpOffset.encode x = words k →
+        (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 x.Rn (seeReset p).regs +
+          LdpOffset.offset x).toNat + 16 ≤ 2 ^ 55 := by
+      exact ldp_low a0 a1 a2 a3 b0 b1 b2 b3 g0 k (seeReset p).regs htr hL hbA hbB
+    rcases IsaWitness.Release.Export.LdpRes.card_ldp_ne0_exit_poll I hI hCL hS4 H hcs hwr hrs hsep
+        host hbt hal hword hw IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor hlow hc
+        hel with ⟨np, cls, hcls, hout⟩ | habort
+    · exact .inl ⟨.inr np, cls, hcls, hout, fun hT' => absurd hT' hT⟩
+    · exact .inr (.inr ⟨hb, hL, hT, habort⟩)
+  · -- every fetch alternative faults: an interrupt or the fetch's own abort (V2f)
+    rcases IsaWitness.Release.Export.CardFetchAbortExit.el_ne0_fetchAbort_exit_poll (H := H)
+        (hCfg := hcs) (wr := hwr) (hS := hrs) (hal := hal) (hall := ⟨kk, lvl, allFault⟩)
+        (hrun := hc) (hel := hel) with ⟨np, cls, hcls, hout⟩ | habort
+    · exact .inl ⟨.inr np, cls, hcls, hout, fun hT => (hready hT).choose_spec.2.2⟩
+    · refine .inr (.inl ⟨?_, habort⟩)
+      have ha : Translate.accessOf acc true = fetchAccess :=
+        IsaWitness.ModelIface.Arch.S3Fetch.Facts.ifetchAcc_access H.hacc
+      rw [ha] at allFault
+      unfold Translate.el0FetchPA?
+      rw [hIn.cfg]
+      change (Translate.okResult (Translate.translate c0 (Translate.memOf (seeReset p))
+        fetchAccess (seeReset p).regs._PC)).bind _ = none
+      -- Reduce on constructors to avoid private match equations from OSWitness.
+      generalize he : Translate.translate c0 (Translate.memOf (seeReset p)) fetchAccess
+        (seeReset p).regs._PC = result at allFault ⊢
+      obtain ⟨_, _, alts, _⟩ := result
+      rcases alts with _ | ⟨⟨o, upd⟩, rest⟩
+      · rfl
+      rcases o with ⟨pa, a, g, gp⟩ | ⟨k, l⟩
+      · have bad := allFault _ List.mem_cons_self
+        cases bad
+      · cases rest <;> rfl
+
 /-- **D2376 V3a-1b: the card's exit classification, closed.** At body index `k` under `InvR`,
 `ReadDescDisjoint`, the object bounds and `HostCfg`, with `RouteQuiet`, a model cycle from
 `seeReset p` ending above EL0 is an
@@ -258,51 +356,10 @@ theorem card_exit_classify (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
           q0.regs.PSTATE.BTYPE = (seeReset p).regs.PSTATE.BTYPE ∧
           q0.regs.PSTATE.nRW = (seeReset p).regs.PSTATE.nRW ∧
           q0.regs.FeatureImpl = (seeReset p).regs.FeatureImpl) := by
-  obtain ⟨htr, hsys, hres⟩ := hinv
-  obtain ⟨c0, acc, H, hcs, hwr, hrs, hfw, -, -, -, -, hal, -, -, hbt⟩ := id hsys
-  -- the interrupt route wherever the touched bytes are resident
-  have hready : TouchedRes k (seeReset p) →
-      ∃ cls, (cls = .irq ∨ cls = .fiq ∨ cls = .serror) ∧ InterruptOutcome cls (seeReset p) t ∧
-        Register.HCR_EL2.get t.regs = Register.HCR_EL2.get (seeReset p).regs := fun hT =>
-    Exit.exit_interrupt I hI inv a0 a1 a2 a3 b0 b1 b2 b3 hS4 k hk p t
-      ((ready_iff I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k (seeReset p)).2
-        ⟨hsys, hres hT⟩) hroute hc hel
-  rcases H.tr with ⟨-, -, allOk⟩ | ⟨kk, lvl, -, -, allFault⟩
-  · -- every fetch alternative mapped: the fetched word is `words k`, its 4 bytes EL0-fetchable
-    obtain ⟨w, sF, hfw', hfi, hb⟩ :=
-      IsaWitness.Release.Export.CardFetchOk.fetch_mapped_of_allOk (H := H) (hal := hal)
-        (allOk := allOk)
-    by_cases hT : TouchedRes k (seeReset p)
-    · obtain ⟨cls, hcls, hout, hhcr⟩ := hready hT
-      exact .inl ⟨cls, hcls, hout, fun _ => hhcr⟩
-    have hL : k = 0 ∨ k = 1 ∨ k = 12 ∨ k = 15 := by
-      refine Classical.byContradiction fun hL => hT ⟨hb, ?_⟩
-      split <;> simp_all
-    -- an LDP word whose load bytes are not resident: the LDP's own data abort (V2g)
-    have hword : fetchWord? (seeReset p) (seeReset p).regs._PC = some (words k) := by
-      rw [hfw w sF hfi] at hfw'; exact hfw'
-    have hw : words k ∈ IsaWitness.Release.Export.LdpRes.cardLdpWords := by
-      rcases hL with rfl | rfl | rfl | rfl <;> decide
-    have host : ∀ y c', Translate.cfgAt (seeReset p) y = some c' → c'.regime = .Regime_EL20 := by
-      intro y c' hc'
-      obtain ⟨_, hfc⟩ := IsaWitness.Std.Translate.Proof.cfgAt_facts hc'
-      have h1 := hfc.regime
-      rw [hhost.1] at h1
-      exact (Option.some.inj h1).symm
-    have hlow : ∀ x : LdpOffset.Fields, LdpOffset.encode x = words k →
-        (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 x.Rn (seeReset p).regs +
-          LdpOffset.offset x).toNat + 16 ≤ 2 ^ 55 := by
-      exact ldp_low a0 a1 a2 a3 b0 b1 b2 b3 g0 k (seeReset p).regs htr hL hbA hbB
-    rcases IsaWitness.Release.Export.LdpRes.card_ldp_ne0_exit I hI hCL hS4 H hcs hwr hrs hsep
-        host hbt hal hword hw IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor hlow hc
-        hel with ⟨cls, hcls, hout⟩ | habort
-    · exact .inl ⟨cls, hcls, hout, fun hT' => absurd hT' hT⟩
-    · exact .inr (.inr ⟨hL, hT, habort⟩)
-  · -- every fetch alternative faults: an interrupt or the fetch's own abort (V2f)
-    rcases IsaWitness.Release.Export.CardFetchAbortExit.el_ne0_fetchAbort_exit (H := H)
-        (hCfg := hcs) (wr := hwr) (hS := hrs) (hal := hal) (hall := ⟨kk, lvl, allFault⟩)
-        (hrun := hc) (hel := hel) with ⟨cls, hcls, hout⟩ | habort
-    · exact .inl ⟨cls, hcls, hout, fun hT => (hready hT).choose_spec.2.2⟩
-    · exact .inr (.inl habort)
+  rcases card_exit_classify_at I hI inv a0 a1 a2 a3 b0 b1 b2 b3 g0 hCL hS4 k hk p t
+      hinv hsep hbA hbB hhost hroute hc hel with a | b | c
+  · exact .inl a.2
+  · exact .inr (.inl b.2)
+  · exact .inr (.inr c.2)
 
 end CertiFFI.Generic.Card.LessThanBit.ExitRB
