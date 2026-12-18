@@ -42,7 +42,8 @@ def sealLR : Nat := (iscLb + Facts.sealOff) % 2 ^ 64
 /-- The return address of the planted call (post-call code; l6 may move it, outside the code). -/
 def iscRet : Nat := 0x10
 
-/-- The 57 code words of `Scalar.isCanonical` in 07fea54d (`PremiseM2.isCanonicalCode`). -/
+/-- historical: the 57 code words of `Scalar.isCanonical` in v1 07fea54d (this deferred plant is imported by no
+module; the live words are `PremiseM2.isCanonicalCode`, generated from the pinned image d69f2a75). -/
 def iscCode : List Nat :=
   [0xa940a408, 0xa941ac0a, 0xa942b40c, 0xaa09010f, 0xaa0b0150, 0xaa1001f0, 0xa943bc0e, 0xaa0d0191,
    0xaa0e0231, 0xaa110210, 0xaa0f0210, 0xf2607e1f, 0x54000060, 0x2a1f03e0, 0xd65f03c0, 0xa9bc7bfd,

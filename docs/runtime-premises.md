@@ -44,8 +44,9 @@ Scope: M2's card, `lp_secp256k1_Secp256k1_Scalar_isCanonical` (signer-p2 `0x1b8e
 The design is general: any later card that calls the runtime, or calls another card, uses the same
 contract, call rule and swap.
 
-Every image fact below is from `objdump`/`nm` of the pinned ELF 07fea54d
-(`~/fleet/sprint/rta-repin/relink-1.elf`, sha256 `07fea54d…badf`). The header facts are from the
+historical: every image fact below is from `objdump`/`nm` of the v1 ELF 07fea54d
+(`~/fleet/sprint/rta-repin/relink-1.elf`, sha256 `07fea54d…badf`), the pinned image when this was written. The
+live pinned image is d69f2a75; its facts are the generated `@facts:Signer.*` table (`tools/facts/signer.tsv`). The header facts are from the
 toolchain the recipe pins, `leanprover/lean4:v4.35.0` (`include/lean/lean.h`, `config.h`,
 `mimalloc.h`).
 
@@ -334,7 +335,7 @@ fields.
   - DURING the card nothing writes the slot. The callee footprints are heap, `private_` and stack
     below SP, all disjoint from the image by soundness. `lessThanBit` has no store instruction.
   - BEFORE the card, the Join needs an evidence row in the class D1772(3) allows (a call graph on
-    the pinned image): the only stores to `0x46cae8` in 07fea54d are `R_AARCH64_RELATIVE` and the
+    the pinned image): historical: in v1 07fea54d the only stores to `0x46cae8` are `R_AARCH64_RELATIVE` and the
     module initializer, which stores the same pointer.
   - The row also shows that no relocation pass runs AFTER the module initializer (burn-3). The
     static-PIE self-relocation (`_dl_relocate_static_pie`) runs once, before `.preinit_array`, and

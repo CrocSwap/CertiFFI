@@ -17,7 +17,7 @@ Sail instance and deployment, not quantified over all of them (a constructed `D`
 antecedent (reviewer-3 R5-b; spine A landed at OSWitness a9ef059, so `stepV1` keeps content).
 
 WHOLE-IMAGE PIN (burn-3): an entry counts only in an execution whose LAUNCH state holds the whole
-07fea54d image (`SignerImage.segments`: the four PT_LOADs' file bytes, and zero in their
+pinned image d69f2a75 (`SignerImage.segments`: the four PT_LOADs' file bytes, and zero in their
 `[filesz, memsz)` tails, .bss included: reviewer-3 R7) at `r.base` and starts at `r.base + e_entry`
 (`ImageAtLaunch`). So the entries are those of runs of the real program from its
 own start, not of arbitrary code containing isCanonical's bytes, and not a launch state placed at a
@@ -29,11 +29,11 @@ call site with a chosen `x0` (`Proofs.M2AllocCall.launch_not_entry`).
 * `KWof r`: the rseq kernel fields of the registered area and the [vvar] pages (design §2, R3).
 * `Resvof r v n`: `[v.sp - n, v.sp)` lies in the stack reservation.
 * `Lof r`: the stack reservation, the PROTECTED image `protectedImage` from `r.base`, [vvar] and
-  [vdso] (8192 bytes, row D-VDSO). The protected image is the read-only part of 07fea54d (the R and
+  [vdso] (8192 bytes, row D-VDSO). The protected image is the read-only part of the pinned image d69f2a75 (the R and
   R+X PT_LOADs and the GNU_RELRO segment: text, `.rodata`, `.eh_frame`, `.data.rel.ro`, GOT) plus
-  the one `.data` slot the card reads, 0x46cae8 (row D-DATASLOT). The rest of `.data`/`.bss` is NOT
-  in it: mimalloc's `mi_theap_main` (0x470d00), `_mi_stats_main` (0x472ca8) and
-  `mi_process_heap_main` (`.bss` 0x491240) are written by the allocator's slow path and belong in
+  the one `.data` slot the card reads, `Facts.dataSlot` (row D-DATASLOT). The rest of `.data`/`.bss` is NOT
+  in it: mimalloc's `mi_theap_main`, `_mi_stats_main` and
+  `mi_process_heap_main` (`.bss`) are written by the allocator's slow path and belong in
   the model's `private_` (reviewer-3 R4).
 * `LaunchMatches r k s`: the record is THIS run's (reviewer-3 R6: every field the premise reads is
   tied to the run, so a record the Join never produces meets no entry): at the entry's kernel state
@@ -57,15 +57,15 @@ call site with a chosen `x0` (`Proofs.M2AllocCall.launch_not_entry`).
   load, not in [vdso], and no other executable mapping: post-seal the filter allows mprotect only
   with prot 3 and mmap only anonymous; pre-seal the D-IMAGEUNMOD mapping list).
 * `EntriesIsCanonical r real D`: the isCanonical entry states of real executions (an EL0 view state
-  of some v1 sequential view of an execution, PC at `r.base + 0x1b8e38`, the record matching), each
+  of some v1 sequential view of an execution, PC at `r.base + Facts.isCanonicalOff`, the record matching), each
   with its `Scalar` argument's block `(x0, 72)` (header plus eight limbs).
 * `leanHeapPremiseM2`: for every launch record and deployment, `LeanHeapPremise` at
   `stepV1 := OSWitness.Standard.Call.CallStep`, `callProj`, `callContent`,
-  `Call.Terminal`, the allocator entry `base + 0x310cc8`, free entry `base + 0x2bfd34`, size 40 and
+  `Call.Terminal`, the allocator entry `base + Facts.allocSmall`, free entry `base + Facts.freeObject`, size 40 and
   stack bound K = 8192 (row D-ALLOCSTACK).
 
 The `Scalar` argument's block is `(x0, 72)`: header 8 plus 8 limbs of 8 bytes; isCanonical reads
-exactly `[x0 + 8, x0 + 72)` (ldp at offsets 8..56, objdump of 07fea54d; reviewer-3 D2).
+exactly `[x0 + 8, x0 + 72)` (ldp at offsets 8..56, objdump of the pinned image d69f2a75; reviewer-3 D2).
 -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime

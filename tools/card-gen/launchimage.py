@@ -9,7 +9,7 @@ tail lemmas instantiating CertiFFI.Generic.Abi.imageStored_seg. Nothing is trust
 PT_LOADs are re-read and must be disjoint and fit (the emitted `decide`s check it again in Lean).
 
     python3 -I tools/card-gen/launchimage.py ELF SHA256 IMAGE_NS IMAGE_MODULE OUT_NS PREFIX OUT.lean
-e.g. ELF ... 07fea54d... CertiFFI.Programs.Signer.Runtime.SignerImage \
+e.g. ELF ... d69f2a75... CertiFFI.Programs.Signer.Runtime.SignerImage \
      CertiFFI.Programs.Signer.Function.Runtime.Defs.PremiseM2 CertiFFI.Programs.Signer.Runtime signer \
      CertiFFI/Programs/Signer/Function/Runtime/Proofs/ImageStoredSigner.lean
 (IMAGE_MODULE must provide the image namespace and `hexByteAt`.)
