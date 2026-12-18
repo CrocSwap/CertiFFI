@@ -61,28 +61,34 @@ theorem never_three (a : Setup) (k : LinuxK) (ks : List LinuxK)
     (img : ImageAtLaunch a.r k s) (rs : Replay s) (bs : Bare s)
     (el : s.regs.PSTATE.EL = 0#2)
     (h : Step Rat s u) (j : Step Rat u v) (l : Step Rat v t)
-    (scope : ∀ {p q : State}, Step Rat p q → ∀ e ∈ q.events.toList.drop p.events.size,
-      Thread.InRange e ∧ FetchOnly e)
     (view : let x := runN a.r.main s [u,v,t] out
             CertiFFI.Generic.Card.LessThanBit.SeqViewV1Data a.r.os Rat (a.deploy (· = x)) a.r.tidOf a.r.main x k [u,v,t] ks) :
     ∃ obs : List CycleObs, let n : Never := ⟨s,[u,v,t],out,obs,k,ks⟩
       n.OK a ∧
       C2At a.r.os (a.deploy (· = n.run a)) a.chip (n.proj a) ∧
-      ∀ c ∈ n.obs, c.trace.singleThreaded := by
+      ∀ c ∈ n.obs, c.trace.singleThreaded ∧
+        ∃ pa va, Sail.ConcurrencyInterfaceV1.Event.memRead pa 4 (some va)
+          (.AK_ifetch ()) false ∈ c.trace.log := by
   let single := SingleThread a.r.main (runN a.r.main s [u,v,t] out)
   obtain ⟨hu,eu,bu,ru⟩ := stepFacts h rs
   obtain ⟨hv,ev,bv,rv⟩ := stepFacts j ru
   obtain ⟨ht,_,bt,rt⟩ := stepFacts l rv
-  obtain ⟨c0,s0,p0,f0⟩ := record hu single (scope h)
-  obtain ⟨c1,s1,p1,f1⟩ := record hv single (scope j)
-  obtain ⟨c2,s2,p2,f2⟩ := record ht single (scope l)
+  obtain ⟨c0,s0,p0,log0,f0⟩ := record hu single h.events
+  obtain ⟨c1,s1,p1,log1,f1⟩ := record hv single j.events
+  obtain ⟨c2,s2,p2,log2,f2⟩ := record ht single l.events
   let n : Never := ⟨s,[u,v,t],out,[c0,c1,c2],k,ks⟩
   have seen : ∀ c ∈ n.obs, Recorded Rat single c := by
     change ∀ c ∈ [c0,c1,c2], _
     simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
     exact ⟨f0,f1,f2⟩
   obtain ⟨tr, con, st⟩ := project (n := n) (a := a) seen
-  refine ⟨[c0,c1,c2],⟨fa,tr,?_,⟨runN_initial _,cfg,img,rs⟩,view⟩,con,st⟩
+  have allFetch : ∀ c ∈ n.obs, ∃ pa va, Sail.ConcurrencyInterfaceV1.Event.memRead pa 4
+      (some va) (.AK_ifetch ()) false ∈ c.trace.log := by
+    change ∀ c ∈ [c0,c1,c2], _
+    simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
+    rw [log0,log1,log2]
+    exact ⟨h.payload,j.payload,l.payload⟩
+  refine ⟨[c0,c1,c2],⟨fa,tr,?_,⟨runN_initial _,cfg,img,rs⟩,view⟩,con,fun c hc => ⟨st c hc,allFetch c hc⟩⟩
   have pc : s.regs._PC = a.r.base + BitVec.ofNat 64 Facts.entryOff :=
     (IsaWitness.Release.Export.SvebAbiView.abiView_pc s el).symm.trans img.2.2
   obtain ⟨ne0,ne1,ne2⟩ := off a.r.base

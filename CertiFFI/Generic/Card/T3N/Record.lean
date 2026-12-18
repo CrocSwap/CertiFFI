@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.T3NEvents
 public import CertiFFI.Generic.Card.T3N.Recorded
 public section
 namespace CertiFFI.Generic.Card.T3N
@@ -11,11 +12,12 @@ set_option autoImplicit false
 
 theorem record {real : Type} [Sail.SailReal real] {s t : State} (h : SailCycleV42 real s t) (single : Prop)
     (scope : ∀ e ∈ t.events.toList.drop s.events.size, Thread.InRange e ∧ FetchOnly e) :
-    ∃ c : CycleObs, c.start = s ∧ c.post = t ∧ Recorded real single c := by
+    ∃ c : CycleObs, c.start = s ∧ c.post = t ∧
+      c.trace.log = t.events.toList.drop s.events.size ∧ Recorded real single c := by
   unfold SailCycleV42 at h
   obtain ⟨tr, hm, hl, hs, hw⟩ := FetchOnly.hwISA h
     (fun e he => (scope e he).2) single
-  refine ⟨⟨tr,s,t⟩, ?_,rfl,hs,?_,?_,?_⟩
+  refine ⟨⟨tr,s,t⟩, ?_,rfl,hl,hs,?_,?_,?_⟩
   · change {s with mem := tr.mem} = s
     rw [hm]
     rfl

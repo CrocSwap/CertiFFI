@@ -27,14 +27,14 @@ theorem never_launch (a : Setup) (k : LinuxK)
     (cfg : LaunchCfgK (V1.v1LaunchCfg a.path a.fp) k (a.r.tidOf a.r.main))
     (img : ImageAtLaunch a.r k launch)
     (init : a.r.os.launch.init launch k (a.r.tidOf a.r.main))
-    (scope : ∀ {p q : State}, Step Rat p q → ∀ e ∈ q.events.toList.drop p.events.size,
-      Thread.InRange e ∧ FetchOnly e)
     (finish : ∀ u v t, Step Rat launch u → Step Rat u v → Step Rat v t →
       ∃ kf p out, let x := runN a.r.main launch [u,v,t] out
                   EnvChain a.r.os (a.deploy (· = x)) (a.r.tidOf a.r.main) k t kf p ∧
                     a.r.os.Output kf = out) :
     ∃ n : Never, n.OK a ∧ C2At a.r.os (a.deploy (· = n.run a)) a.chip (n.proj a) ∧
-      (∀ c ∈ n.obs, c.trace.singleThreaded) ∧ n.launch = launch ∧ n.k = k ∧
+      (∀ c ∈ n.obs, c.trace.singleThreaded ∧
+        ∃ pa va, Sail.ConcurrencyInterfaceV1.Event.memRead pa 4 (some va)
+          (.AK_ifetch ()) false ∈ c.trace.log) ∧ n.launch = launch ∧ n.k = k ∧
       n.obs.length = 3 ∧
       sealPos (n.proj a) (a.image.sealRet a.r.base) (n.run a) = none ∧
       ∀ i < 4, ∃ p, prevState (n.run a) a.r.main ((n.run a).states a.r.main) i = some p ∧
@@ -46,7 +46,7 @@ theorem never_launch (a : Setup) (k : LinuxK)
     ⟨own (a := a) el0_launch h, own (a := a) h.guards.1 j,
      own (a := a) j.guards.1 l, env⟩ ho
   obtain ⟨obs,ok,c2,st⟩ := never_three a k _ out fa cfg img replay_launch bare_launch
-    el0_launch h j l scope view
+    el0_launch h j l view
   let n : Never := ⟨launch,[u,v,t],out,obs,k,[k,k,k,k]⟩
   have miss : Miss a.r n.launch n.post n.obs := ok.2.2.1
   refine ⟨n,ok,c2,st,rfl,rfl,?_,miss.none _ _,?_⟩
