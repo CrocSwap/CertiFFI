@@ -100,6 +100,19 @@ def pinned_facts(path):
     return values
 
 
+def coverage(manifest):
+    """Summarize active field ties, keeping explicit gaps visible."""
+    fields = defaultdict(list)
+    for program, sha, stem, _, target, relation, *_ in manifest:
+        if relation != "external":
+            fields[program, sha, target].append((stem, relation))
+    for key, ties in sorted(fields.items()):
+        stems, relations = zip(*ties)
+        status = ("GAP" if "GAP" in relations else
+                  "direct-covered" if "direct" in relations else "support-only")
+        yield [*key, status, "|".join(stems), "|".join(relations)]
+
+
 def generate(tools, *, expand=False):
     selected = sets(tools)
     templates, edges = sources(tools, {f for _, _, f in selected.values()})
@@ -127,11 +140,13 @@ def generate(tools, *, expand=False):
         result[dest / "premises.tsv"] = encode(BASE + " level tie relation", out)
         result[dest / "consumers.tsv"] = encode(
             "program elf_sha256 id level target relation check consumer note", manifest)
+        result[dest / "coverage.tsv"] = encode(
+            "program elf_sha256 target status stems relations", coverage(manifest))
     return result
 
 
 def reviewed(tools):
-    """Check reviewed inputs even if someone edited and regenerated both outputs.
+    """Check reviewed inputs even if someone edited and regenerated all outputs.
     G-lock and the externally pinned lock digest protect the lock itself.
     """
     hashes = {name: digest for kind, name, digest in
@@ -149,7 +164,7 @@ def run(tools, check):
     if check:
         reviewed(tools)
     result = generate(tools)
-    existing = {p for name in ("premises.tsv", "consumers.tsv")
+    existing = {p for name in ("premises.tsv", "consumers.tsv", "coverage.tsv")
                 for p in (tools / "programs").glob("*/" + name)}
     stale = existing - result.keys()
     require(not stale, f"unregistered generated outputs: {sorted(stale)}")

@@ -47,7 +47,7 @@ class Generation(unittest.TestCase):
             self.run_gen()
         self.run_gen(False)
         self.run_gen()
-        for name in ("premises.tsv", "consumers.tsv"):
+        for name in ("premises.tsv", "consumers.tsv", "coverage.tsv"):
             self.assertEqual((self.tools / SET / name).read_bytes(), (TOOLS / SET / name).read_bytes())
 
     @unittest.skipUnless(PARITY, "initial 15-row migration check only")
@@ -65,8 +65,26 @@ class Generation(unittest.TestCase):
             self.assertEqual(row[7], "program")
             self.assertEqual(len(row[8].split("|")), len(row[9].split("|")))
 
+    def test_field_coverage(self):
+        rows = list(gen.read(self.tools / SET / "coverage.tsv",
+                             "program elf_sha256 target status stems relations"))
+        fields = {r[2]: r[3:] for r in rows}
+        self.assertEqual(len(rows), len(fields))
+        self.assertFalse(any(key.startswith("outside:") for key in fields))
+        self.assertEqual(fields["CardEntryS.btypeNext"], ["GAP", "D-LTBTYPE", "GAP"])
+        self.assertEqual(fields["RunConditions.guard"][0], "direct-covered")
+        self.assertEqual(fields["B2/B3.ResidentX"][0], "support-only")
+        self.assertGreater(len(fields["B2/B3.ResidentX"][1].split("|")), 1)
+
+    def test_mixed_relations(self):
+        manifest = [("prog", "sha", "D-" + r.upper(), "program", "field", r)
+                    for r in ("support", "direct", "GAP")]
+        self.assertEqual(list(gen.coverage(manifest[:2]))[0][3], "direct-covered")
+        self.assertEqual(list(gen.coverage(manifest))[0][3:], [
+            "GAP", "D-SUPPORT|D-DIRECT|D-GAP", "support|direct|GAP"])
+
     def test_hand_edits(self):
-        for name in ("premises.tsv", "consumers.tsv"):
+        for name in ("premises.tsv", "consumers.tsv", "coverage.tsv"):
             path = self.tools / SET / name
             data = path.read_bytes()
             header, *lines = data.splitlines(keepends=True)
