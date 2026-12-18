@@ -1570,7 +1570,7 @@ if scenario("lockmerge"):
     merged = open(os.path.join(d, "tools", "lock.tsv"), encoding="utf-8").read()
     relock(); manual = open(os.path.join(d, "tools", "lock.tsv"), encoding="utf-8").read()
     rc, out = gates(d, "G-lock")
-    ok = r.returncode == 0 and sorted(merged.splitlines()) == sorted(manual.splitlines()) and rc == 0 and "G-lock: OK" in out
+    ok = r.returncode == 0 and merged == manual and rc == 0 and "G-lock: OK" in out   # byte-identical (LOW-1)
     print(f"{'PASS' if ok else 'MISS'} lockmerge: disjoint relocks merge cleanly; lock = relock of the merged tree; G-lock OK")
     if not ok: FAILS.append(f"lockmerge disjoint: merge rc {r.returncode} {r.stdout}{r.stderr}; same={merged == manual}; G-lock rc {rc}: {out}")
     g("checkout", "-q", "-b", "c", "master"); append(d, files[0], "# lockmerge plant c\n"); relock(); g("commit", "-q", "-am", "c")
@@ -1580,6 +1580,14 @@ if scenario("lockmerge"):
     print(f"{'PASS' if ok else 'MISS'} lockmerge: both sides rehash one file -> lock.tsv conflict (relock needed)")
     if not ok: FAILS.append(f"lockmerge same-file: expected a lock.tsv conflict; merge rc {r.returncode}: {o}")
     g("merge", "--abort")
+    # reviewer-2 LOW-2: a duplicated lock row is not silently de-duplicated: the driver refuses (exit 1)
+    lm = os.path.join(d, "tools", "lockmerge.py"); good = open(os.path.join(d, "tools", "lock.tsv"), encoding="utf-8").read()
+    write(d, "dup.tsv", good + good.splitlines(True)[1])
+    rd = subprocess.run([sys.executable, "-I", lm, os.path.join(d, "dup.tsv"), os.path.join(d, "tools", "lock.tsv"),
+                         os.path.join(d, "tools", "lock.tsv")], capture_output=True, text=True)
+    ok = rd.returncode == 1 and "duplicate row" in rd.stderr and open(os.path.join(d, "tools", "lock.tsv"), encoding="utf-8").read() == good
+    print(f"{'PASS' if ok else 'MISS'} lockmerge: a duplicated row makes the driver refuse, lock untouched")
+    if not ok: FAILS.append(f"lockmerge dup: rc {rd.returncode}: {rd.stderr}")
 
 own_rmtree(BASE)   # this process's scratch dir only
 for f in FAILS:
