@@ -1840,6 +1840,39 @@ if scenario("constraint"):   # C-constraint (Doug D2306/D2307): the deployment-c
         open(p, "w", encoding="utf-8").write(t)
     d = ccopy("constraint-clean")
     expect_ok("constraint", d, "C-constraint")
+    expect_ok("constraint", d, "G-lock")
+    # boss D2473 / reviewer-2: G-lock fails closed on the executed-script closure. A careless relock rehashes the
+    # edited locked script but adds no row for the new script it now runs: G-lock must name the new script.
+    # The planted names are built from variables: test-gates.py is itself in the closure, so a quoted literal of a
+    # planted path here would put it in the closure via test-gates.py and the plant would not test the edge.
+    PH, PS = "planthelper", "plantscript"
+    d = ccopy("glock-closure-import")   # a locked generator gains a same-directory import
+    cedit(d, "tools/card-gen/sealdata.py", lambda x: x + f"\nimport {PH}\n")
+    open(os.path.join(d, "tools", "card-gen", f"{PH}.py"), "w").write("X = 1\n")
+    subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "relock.py"), "--root", d], check=True)
+    expect_fail("constraint", d, "G-lock", [f"tools/card-gen/{PH}.py: in the executed-script closure "
+                                            "(via tools/card-gen/sealdata.py) but not locked"])
+    d = ccopy("glock-closure-path")   # a locked check starts running a new script by path
+    q = '"'
+    cedit(d, "tools/evidence/check/D-VDSO.py",
+          lambda x: x + f"\n_PLANT = os.path.join({q}plantdir{q}, {q}{PS}.py{q})\n")
+    os.makedirs(os.path.join(d, "tools", "evidence", "plantdir"))
+    open(os.path.join(d, "tools", "evidence", "plantdir", f"{PS}.py"), "w").write("print(1)\n")
+    subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "relock.py"), "--root", d], check=True)
+    expect_fail("constraint", d, "G-lock", [f"tools/evidence/plantdir/{PS}.py: in the executed-script closure "
+                                            "(via tools/evidence/check/D-VDSO.py) but not locked"])
+    PX = "plantshell"   # reviewer-2 MED-1: a locked SHELL script names a new helper unquoted, "$R/tools/..."
+    d = ccopy("glock-closure-shell")
+    cedit(d, "tools/evidence/linuxmap/rc-run.sh",
+          lambda x: x + f'\npython3 -I "$R/tools/evidence/linuxmap/{PX}.py" || true\n')
+    open(os.path.join(d, "tools", "evidence", "linuxmap", f"{PX}.py"), "w").write("print(1)\n")
+    subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "relock.py"), "--root", d], check=True)
+    expect_fail("constraint", d, "G-lock", [f"tools/evidence/linuxmap/{PX}.py: in the executed-script closure "
+                                            "(via tools/evidence/linuxmap/rc-run.sh) but not locked"])
+    d = ccopy("glock-closure-genkind")   # reviewer-2 MED-2: a regen.tsv generator kind the closure does not know
+    cedit(d, "tools/regen.tsv", lambda x: x + "newkind\ttools/card-gen/golden/signer_facts_v2_spec.py\n")
+    subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "relock.py"), "--root", d], check=True)
+    expect_fail("constraint", d, "G-lock", ["tools/regen.tsv: generator kind 'newkind' is unknown to the G-lock closure"])
     d = ccopy("constraint-dup")   # a duplicated registry row
     cedit(d, "tools/constraints.tsv", lambda x: x + x.splitlines(True)[-1])
     expect_fail("constraint", d, "C-constraint", ["duplicate id"])
