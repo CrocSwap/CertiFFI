@@ -2191,12 +2191,89 @@ def c_release(root, mods):
     return info + v
 
 
+# ---------------------------------------------------------------- C-level (D2461 P10; Doug D2487)
+DEPLOY_LEVELS = ("chip", "os-deployment")
+HALF_RE = re.compile(r"tools/premises\.tsv#([A-Za-z0-9][A-Za-z0-9-]*)")
+FACTS_RE = re.compile(r"@facts:([A-Z][A-Za-z0-9]*)\.")
+
+
+def c_level(root, mods):
+    """C-level (D2461 note §3, Doug D2487 enforcing): the premise levels keep deployment facts and program facts
+    apart. tools/premises.tsv rows carry a level (model|chip|os-deployment|program|retiring); a program set row
+    (tools/programs/<p>/premises.tsv, level program) is the program HALF of a split deployment row when its tie
+    names tools/premises.tsv#<ID>. Rules, all FAIL:
+     L1 every premises.tsv level is valid, and a half names an existing premises.tsv row whose level is chip or
+        os-deployment (a split is across levels: a deployment half and a program half).
+     L2 a chip/os-deployment row whose statement names a program fact (@facts:<Program>.) has a program half.
+     L3 no constraints.tsv entry other than kind 'launcher' cites (column row) a program-level row: the library
+        of deployment constraints stays program-generic (a per-program check is a launcher entry).
+     L4 no program set row has the id of a chip/os-deployment premises.tsv row (no deployment fact in a set);
+        a set row's own level must be program (program_premises).
+     L5 every chip/os-deployment row still in premises.tsv is in the library (a constraints.tsv entry cites it)
+        or is the deployment half of a split: otherwise it is a deployment fact outside the library.
+    After D2461 P8 constraints.tsv's row column names the premises.tsv row an entry backs, so the note's
+    prototype reading of L5 (a cited row is a DUPLICATE) no longer applies. A tree without a level column
+    (pre-D2461) or without constraints.tsv has nothing to check."""
+    t = os.path.join(root, "tools")
+    pp, cp = os.path.join(t, "premises.tsv"), os.path.join(t, "constraints.tsv")
+    if not os.path.isfile(pp):
+        return []
+    head = open(pp, encoding="utf-8").readline().rstrip("\n").split("\t")
+    if "level" not in head:
+        return ["INFO tools/premises.tsv has no level column (pre-D2461): C-level has nothing to check"]
+    li, si = head.index("level"), head.index("statement")
+    prem = {r[0]: r for r in read_tsv(pp, len(head))}
+    sets = program_premises(root)
+    v = []
+    halves = {}
+    for sid, (prog, r) in sets.items():
+        for x in HALF_RE.findall(r[8]):
+            halves.setdefault(x, []).append(sid)
+    for pid, r in prem.items():
+        if r[li] not in PREMISE_LEVELS:
+            v.append(f"L1 {pid}: level {r[li]!r} not in {PREMISE_LEVELS}")
+    for x, sids in sorted(halves.items()):
+        if x not in prem:
+            v.append(f"L1 {', '.join(sids)}: tie names tools/premises.tsv#{x}, which is not a premises.tsv row")
+        elif prem[x][li] not in DEPLOY_LEVELS:
+            v.append(f"L1 {', '.join(sids)}: a program half of {x}, whose level {prem[x][li]!r} is not chip or "
+                     "os-deployment (a split is across levels)")
+    for pid, r in prem.items():
+        facts = sorted(set(FACTS_RE.findall(r[si])))
+        if r[li] in DEPLOY_LEVELS and facts and pid not in halves:
+            v.append(f"L2 {pid}: {r[li]} row names program facts {facts} and has no program half "
+                     "(a set row whose tie names tools/premises.tsv#" + pid + ")")
+    cons = []
+    if os.path.isfile(cp):
+        ch = open(cp, encoding="utf-8").readline().rstrip("\n").split("\t")
+        cons = [dict(zip(ch, c)) for c in read_tsv(cp, len(ch))]
+    prog_rows = set(sets) | {pid for pid, r in prem.items() if r[li] == "program"}
+    cited = {}
+    for c in cons:
+        if c.get("row", "-") != "-":
+            cited.setdefault(c["row"], []).append(c["id"])
+            if c["row"] in prog_rows and c["kind"] != "launcher":
+                v.append(f"L3 {c['id']}: a {c['kind']} entry of the deployment library cites the program row "
+                         f"{c['row']} (a per-program check is kind launcher; the library stays program-generic)")
+    for sid, (prog, r) in sets.items():
+        if sid in prem and prem[sid][li] in DEPLOY_LEVELS:
+            v.append(f"L4 programs/{prog}/premises.tsv: {sid} is a {prem[sid][li]} row of premises.tsv "
+                     "(a deployment fact in a program set)")
+    for pid, r in prem.items():
+        if r[li] in DEPLOY_LEVELS and pid not in cited and pid not in halves:
+            v.append(f"L5 {pid}: {r[li]} fact outside the library (no constraints.tsv entry cites it and it is "
+                     "not the deployment half of a split)")
+    n = {L: sum(1 for r in prem.values() if r[li] == L) for L in PREMISE_LEVELS}
+    return [f"INFO {len(prem)} premises.tsv rows {n}; {len(sets)} program set rows, {len(halves)} split; "
+            f"{len(cons)} constraints"] + v
+
+
 GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), ("C-card", c_card),
          ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("G-exec", g_exec),
          ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
          ("C-srcpin", c_srcpin), ("C-flow", c_flow), ("C-gen", c_gen), ("C-const", c_const),
          ("C-regress", c_regress), ("C-regen", c_regen), ("C-constraint", c_constraint),
-         ("C-evidence", c_evidence), ("C-release", c_release)]
+         ("C-evidence", c_evidence), ("C-release", c_release), ("C-level", c_level)]
 
 
 def main():
