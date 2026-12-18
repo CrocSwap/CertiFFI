@@ -49,7 +49,7 @@ call site with a chosen `x0` (`Proofs.M2AllocCall.launch_not_entry`).
   the stack is clamp(RLIMIT_STACK, 128 MiB, ...) + stack_guard_gap + random pad, and the signer
   makes no MAP_FIXED or hinted mapping there. Given that, a lying record can only SHRINK the
   reservation, which weakens what the premise gives and never falsifies it.
-* The image base is tied by CONTENT (`EntriesIsCanonical`): the content at `r.base + 0x1b8e38` is
+* The image base is tied by CONTENT (`EntriesIsCanonical`): the content at `r.base + Facts.isCanonicalOff` is
   isCanonical's exact code (`isCanonicalCode`, its 228 bytes per `.symtab`, the BL to the allocator
   among them). LaunchK records no image regions, so a tie to region backing could not be discharged
   by the Join; the code bytes it needs anyway. ROW CONDITION C1 (reviewer-3): an evidence fact
