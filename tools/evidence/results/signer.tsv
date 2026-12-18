@@ -77,6 +77,8 @@ D-SEALMARK	markerFn	__wrap_secp256k1_ecdsa_sign
 D-SEALMARK	relative	8755
 D-SEALMARK	sealClosure	1
 D-SEALMARK	window	6
+D-TRUSTV	conjuncts	25 cited rows: 8 C-evidence, 1 deploy-gate, 12 OPEN, 4 model/firmware/retired
+D-TRUSTVL	conjuncts	25 cited rows: 8 C-evidence, 1 deploy-gate, 12 OPEN, 4 model/firmware/retired
 D-VDSO	closureFns	7
 D-VDSO	mrs	10
 D-VDSO	postSealClosure	10478

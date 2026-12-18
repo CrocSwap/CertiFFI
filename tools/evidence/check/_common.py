@@ -470,3 +470,56 @@ def strace_shape(chk, runs):
             chk.fail("%s: post-seal calls %r" % (p, [l.split("(")[0] for l in post]))
         out.append((ls[:s[0]], post))
     return out
+
+
+TRUST_RETIRED = {"D-SIGNERLAUNCH": "retired by D-TRUSTVL (burn-3 00:15Z)"}
+# R3 conjunct rows not yet machine-covered, each with the piece that closes it (boss D2448). A cited row that is
+# uncovered must be here (else FAIL); an entry that is covered now, or no longer cited, prints INFO to drop it.
+TRUST_OPEN = {"D-R1-COMPACT": "R3 P1 (ct-m3/r3p1)", "D-R1-NUMABAL": "R3 P1 (ct-m3/r3p1)", "D-R1-KSM": "R3 P1 (ct-m3/r3p1)",
+              "D-R1-HOTPLUG": "R3 P1 (ct-m3/r3p1)", "D-R1-THP": "R3 P1b (deploy-gate params)",
+              "D-IMAGEUNMOD": "R3 P1b (deploy-gate params)", "D-R1-MLOCK": "R3 P5 (ct-m3/r3p5)", "D-VHE": "R3 P2 (splice)",
+              "D-SEALRES": "R3 P8 (root run)", "D-READDESCDISJ": "R3 P9 (root run)", "D-TLBMAINT": "R3 P7 (doc class)",
+              "D-EXTDEBUG": "R3 P7 (doc class)"}
+
+
+def trust_refs(text, self_ids):
+    """Premise ids a row's statement+evidence text cites: D-/M-/R- ids, not a prose wildcard 'D-R1-*', not self_ids."""
+    ids = set(re.findall(r"\b((?:[DM]-[A-Z0-9][A-Z0-9-]*[A-Z0-9])|R-\d+)\b(?!-\*)", text))
+    return sorted(ids - set(self_ids))
+
+
+def trust_cover(refs, kinds, required, gated, open_=None, retired=None):
+    """Coverage of the cited conjunct rows (boss D2448 R3 P6). kinds: id -> premises kind; required: C-evidence
+    required ids; gated: id -> deploy-gate constraint ids (cited:<id>, required by a profile). Returns
+    (bad, info, table) where table = [(id, class)]."""
+    open_ = TRUST_OPEN if open_ is None else open_
+    retired = TRUST_RETIRED if retired is None else retired
+    bad, info, table = [], [], []
+    for i in refs:
+        if i in retired:
+            if i in kinds: bad.append("%s is listed retired but is a premises.tsv row" % i)
+            table.append((i, "retired")); continue
+        if i not in kinds: bad.append("cites %s, which is not a premises.tsv row" % i); continue
+        cls = ("C-evidence" if i in required else "deploy-gate:" + ",".join(gated[i]) if gated.get(i) else
+               "model-premise (named, Lean-side)" if kinds[i] == "model-premise" else
+               "firmware-premise (attestation)" if kinds[i] == "firmware-premise" else None)
+        if cls is None:
+            if i in open_: cls = "OPEN: " + open_[i]
+            else: bad.append("conjunct row %s (%s) has no check (not in required.txt, no profile-required cited policy) and is not OPEN" % (i, kinds[i]))
+        elif i in open_: info.append("%s is covered now (%s): drop it from TRUST_OPEN" % (i, cls))
+        if cls: table.append((i, cls))
+    for i in sorted(set(open_) - set(refs)): info.append("TRUST_OPEN lists %s, which the row no longer cites" % i)
+    return bad, info, table
+
+
+def trust_inputs(root):
+    t = os.path.join(root, "tools")
+    P = [l.split("\t") for l in open(os.path.join(t, "premises.tsv"), encoding="utf-8").read().splitlines()[1:] if l]
+    req = {l.strip() for l in open(os.path.join(t, "evidence", "check", "required.txt"), encoding="utf-8")
+           if l.strip() and not l.startswith("#")}
+    C = [l.split("\t") for l in open(os.path.join(t, "constraints.tsv"), encoding="utf-8").read().splitlines()[1:] if l]
+    prof = {l.split("\t")[1] for l in open(os.path.join(t, "deploy-profiles.tsv"), encoding="utf-8").read().splitlines()[1:] if l}
+    gated = {}
+    for c in C:
+        if c[6].startswith("cited:") and c[0] in prof: gated.setdefault(c[6][6:], []).append(c[0])
+    return {r[0]: r for r in P}, req, gated

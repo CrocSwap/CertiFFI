@@ -1318,6 +1318,30 @@ if scenario("evidence-b"):
     ct0plant("a card entry missing from the record", "D-CT0LAYOUT",
              lambda s: re.sub(r"(?m)^E entry 2 pc .*\n", "", s), "entries are not exactly 1..")
     ct0plant("x0 4 mod 8", "D-CT0LIMBALIGN", e1set(x0="%x" % (int(e1[2], 16) - 4)), "not 8-aligned")
+    # D-TRUSTV/D-TRUSTVL conjunct coverage (boss D2448 R3 P6): _common.trust_cover / trust_refs, then the real check
+    tcm = importlib.import_module("_common")
+    TK = {"D-A": "deployment-premise", "D-B": "deployment-premise", "M-C": "model-premise"}
+    def trustplant(name, got, want):
+        ok = got if want is None else (want in got)
+        print(f"{'PASS' if ok else 'MISS'} evidence: trust_cover {name}")
+        if not ok:
+            FAILS.append(f"evidence: trust_cover {name}: {got}")
+    trustplant("baseline covered", not tcm.trust_cover(["D-A", "M-C"], TK, {"D-A"}, {}, {}, {})[0], None)
+    trustplant("deploy-gate counts as covered", not tcm.trust_cover(["D-A", "D-B"], TK, {"D-A"}, {"D-B": ["X"]}, {}, {})[0], None)
+    trustplant("cited id is not a row", " ".join(tcm.trust_cover(["D-A", "D-Z"], TK, {"D-A"}, {}, {}, {})[0]), "D-Z, which is not a premises.tsv row")
+    trustplant("uncovered and not OPEN", " ".join(tcm.trust_cover(["D-B"], TK, set(), {}, {}, {})[0]), "conjunct row D-B")
+    trustplant("uncovered but OPEN passes", not tcm.trust_cover(["D-B"], TK, set(), {}, {"D-B": "P9"}, {})[0], None)
+    trustplant("covered OPEN entry is reported", " ".join(tcm.trust_cover(["D-A"], TK, {"D-A"}, {}, {"D-A": "P9"}, {})[1]), "drop it from TRUST_OPEN")
+    trustplant("retired id that is a row", " ".join(tcm.trust_cover(["D-A"], TK, {"D-A"}, {}, {}, {"D-A": "x"})[0]), "listed retired")
+    trustplant("refs skip the D-R1-* wildcard and self", tcm.trust_refs("D-R1-* and D-R1-KSM, R-3; M-MEMCOVER; D-TRUSTV.", ["D-TRUSTV"]) == ["D-R1-KSM", "M-MEMCOVER", "R-3"], None)
+    rq = open(os.path.join(d, "tools/evidence/check/required.txt")).read()
+    write(d, "tools/evidence/check/required.txt", rq.replace("D-NOPTRACE\n", ""))
+    r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-TRUSTVL.py"), d], capture_output=True, text=True)
+    write(d, "tools/evidence/check/required.txt", rq)
+    ok = r.returncode != 0 and "conjunct row D-NOPTRACE" in r.stdout + r.stderr
+    print(f"{'PASS' if ok else 'MISS'} evidence: D-TRUSTVL a cited row loses its check")
+    if not ok:
+        FAILS.append(f"evidence: D-TRUSTVL plant: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
     # D-CT0LAYOUT (3) static pool-only (reviewer-2 LOW-2): _common.pool_only on synthetic disassembly
     pcm = importlib.import_module("_common")
     pgood = """0000000000001000 <v2_pool_mmap>:
