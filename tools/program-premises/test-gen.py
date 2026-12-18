@@ -50,18 +50,26 @@ class Generation(unittest.TestCase):
         for name in ("premises.tsv", "consumers.tsv", "coverage.tsv"):
             self.assertEqual((self.tools / SET / name).read_bytes(), (TOOLS / SET / name).read_bytes())
 
-    @unittest.skipUnless(PARITY, "initial 15-row migration check only")
+    @unittest.skipUnless(PARITY, "requires original registry during migration")
     def test_original_rows(self):
         facts = gen.pinned_facts(str(TOOLS / "facts/signer.tsv"))
         original = {r[0]: gen.renderer.render("\t".join(r[:7]), facts)
                     for r in (s.split("\t") for s in (TOOLS / "premises.tsv").read_text().splitlines()[1:])}
         rows = list(gen.read(self.tools / SET / "premises.tsv", gen.BASE + " level tie relation"))
-        self.assertEqual(15, len(rows))
+        split = {"D-IMAGEUNMOD", "D-SEALRES", "D-LAUNCHSTATE", "D-LINUXMAP",
+                 "D-NOPTRACE", "D-NORESIDUAL", "D-NORMALLEAF", "D-R1-THP",
+                 "D-TLBMAINT", "D-VDSO"}
+        self.assertEqual(22, len(rows))
+        self.assertTrue(split <= {row[0] for row in rows})
         path = self.tools / SET / "premises.tsv"
         rendered = gen.generate(self.tools, expand=True)[path].decode().splitlines()[1:]
         self.assertEqual(len(rows), len(rendered))
         for row, expanded in zip(rows, rendered):
-            self.assertEqual(original[row[0]], expanded.rsplit("\t", 3)[0])
+            legacy = original[row[0]].split("\t")
+            self.assertEqual(legacy[1:3], row[1:3], row[0])
+            self.assertEqual(legacy[6], row[6], row[0])
+            if row[0] not in split:
+                self.assertEqual(original[row[0]], expanded.rsplit("\t", 3)[0])
             self.assertEqual(row[7], "program")
             self.assertEqual(len(row[8].split("|")), len(row[9].split("|")))
 
@@ -86,9 +94,16 @@ class Generation(unittest.TestCase):
         active = [("prog", "sha", "D-NOW", "program", "field", "support")]
         self.assertEqual(list(gen.coverage(active, pending))[0][3:],
                          ["support-only", "D-NOW", "support"])
-        if PARITY:
-            self.assertEqual({k for k, v in fields.items() if v[0] == "pending-only"},
-                             {"CardEntryS." + k for k in ("os", "run", "rdd", "leafA", "leafB", "walks")})
+        self.assertNotIn("pending-only", {v[0] for v in fields.values()})
+
+    def test_split_attribution(self):
+        from collections import Counter
+        manifest = list(gen.read(self.tools / SET / "consumers.tsv",
+                                 "program elf_sha256 id level target relation check consumer note"))
+        self.assertEqual(Counter(r[5] for r in manifest),
+                         {"direct": 3, "support": 36, "external": 11, "GAP": 1})
+        self.assertEqual(len({r[2] for r in manifest}), 22)
+        self.assertEqual({r[2] for r in manifest if r[5] == "GAP"}, {"D-LTBTYPE"})
 
     def test_mixed_relations(self):
         manifest = [("prog", "sha", "D-" + r.upper(), "program", "field", r)
