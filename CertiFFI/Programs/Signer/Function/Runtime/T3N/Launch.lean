@@ -10,7 +10,7 @@ A synthesized launch state for the never-sealing arm. It hosts the pinned signer
 page at a realistic load base: recording c's base `0xffffe3a00000`, so the entry is
 `0xffffe3b2e0c0`.
 - Registers: IsaWitness's GB10 VHE host witness `vheWitness (-1)`. Its TCR_EL2 already has
-  HA = HD = 1, HAFT = 0, T0SZ = 16 and a 4 KiB granule.
+  HA = HD = 1, T0SZ = 16, 4 KiB granule; TCR2_EL2 = 0 (HAFT, bit 11, clear).
 - W11's MDSCR_EL1, plus the four PAuth enables in SCTLR_EL2 (EnIA, EnIB, EnDA, EnDB; D-IDVIEW).
 - PC at the ELF entry; SP_EL0 at recording c's initial SP.
 - Memory: a 4-level TTBR0 chain at PA 0x0-0x3fff mapping the entry page
@@ -81,10 +81,9 @@ theorem entry_eq : entry = 0xffffe3b2e0c0#64 := by decide +kernel
 theorem pc_launch : launch.regs._PC = 0xffffe3b2e0c0#64 := by
   simp only [launch]; exact entry_eq
 
-/-- TCR_EL2: HA (39) = HD (40) = 1, HAFT (42) = 0, T0SZ = 16. -/
+/-- TCR_EL2: HA (39) = HD (40) = 1, T0SZ = 16. (HAFT is TCR2_EL2 bit 11: `tcr2_launch`.) -/
 theorem tcr_launch : let t := launch.regs.bank_BitVec_64 .TCR_EL2
-    t.getLsbD 39 = true ∧ t.getLsbD 40 = true ∧ t.getLsbD 42 = false ∧
-      t.extractLsb' 0 6 = 16#6 := by
+    t.getLsbD 39 = true ∧ t.getLsbD 40 = true ∧ t.extractLsb' 0 6 = 16#6 := by
   decide +kernel
 
 /-- SCTLR_EL2: the four PAuth enables are set. -/
@@ -102,4 +101,8 @@ theorem x29_launch :
     (OSWitness.Standard.abiView (OSWitness.Contract.userSide launch)).gpr 29 = 0#64 := by
   decide +kernel
 
+/-- The code page leaf (`0x207c3`): AP[2] = 1 (read-only), AF = 1, DBM (bit 51) clear, so no
+hardware dirty-state update makes it writable. -/
+theorem leaf_rdonly : (0x207c3#64).getLsbD 51 = false ∧ (0x207c3#64).getLsbD 7 = true ∧
+    (0x207c3#64).getLsbD 10 = true := by decide
 end CertiFFI.Programs.Signer.Runtime.T3N
