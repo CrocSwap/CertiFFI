@@ -8,7 +8,8 @@ It prints one line per finding, then 'C-constraint: OK' (rc 0) or 'C-constraint:
 tools/constraints.tsv: id, kind, generic, grades, instances, row, status, tier, satisfier
   id        [A-Z][A-Z0-9-]*, unique
   kind      policy (a host condition with a check per OS) | assumption (no host check possible:
-            instances '-', and row names a premises.tsv model-premise row) | launcher (a launcher helper) |
+            instances '-', and row names a premises.tsv model-premise row or a row of level chip, D2461 P3a: a chip
+            fact no host can check, e.g. attested firmware state) | launcher (a launcher helper) |
             claim-condition (Doug D2434: a condition the claim is STATED UNDER, a scope restriction, not a host
             fact: instances '-', row '-' or an existing premises.tsv id of any kind, status library or
             cited:<row>; no deploy profile may require it)
@@ -57,7 +58,9 @@ def check(root, plants=True):
         reg = tsv(os.path.join(t, "constraints.tsv"), 9)
         prof = tsv(os.path.join(t, "deploy-profiles.tsv"), 3)
         tiers = tsv(os.path.join(t, "deploy-tiers.tsv"), 3)
-        prem = {r[0]: r[1] for r in tsv(os.path.join(t, "premises.tsv"), 8)}
+        prem8 = tsv(os.path.join(t, "premises.tsv"), 8)
+        prem = {r[0]: r[1] for r in prem8}
+        plevel = {r[0]: r[7] for r in prem8}
         locked = {l.split("\t")[1] for l in open(os.path.join(t, "lock.tsv"), encoding="utf-8").read().splitlines()[1:]
                   if l.startswith("file\t")}
     except (OSError, ValueError) as e:
@@ -111,8 +114,8 @@ def check(root, plants=True):
         if kind == "assumption":
             if inst != "-":
                 bad.append(f"{w} an assumption has no host check (instances must be '-')")
-            if prem.get(row) != "model-premise":
-                bad.append(f"{w} an assumption must name its premises.tsv model-premise row (got {row!r})")
+            if prem.get(row) != "model-premise" and plevel.get(row) != "chip":
+                bad.append(f"{w} an assumption must name its premises.tsv model-premise row or a chip-level row (got {row!r})")
         elif kind == "policy":
             if inst == "-":
                 bad.append(f"{w} a policy needs at least one OS instance")
