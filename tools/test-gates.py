@@ -1427,7 +1427,7 @@ if scenario("evidence-b"):
     # reviewer-2 LOW-2: a policy required only by another profile does not cover a signer conjunct
     cq, pq = (open(os.path.join(d, "tools", f)).read() for f in ("constraints.tsv", "deploy-profiles.tsv"))
     write(d, "tools/evidence/check/required.txt", rq.replace("D-NOPTRACE\n", ""))
-    write(d, "tools/constraints.tsv", re.sub(r"(?m)^(NOPTRACE\t(?:[^\t]*\t){4})-\tlibrary$", r"\1D-NOPTRACE\tcited:D-NOPTRACE", cq))
+    write(d, "tools/constraints.tsv", re.sub(r"(?m)^(NOPTRACE\t(?:[^\t]*\t){4})-\tlibrary(\t[^\t]*\t[^\t]*)$", r"\1D-NOPTRACE\tcited:D-NOPTRACE\2", cq))
     write(d, "tools/deploy-profiles.tsv", pq + "dev\tNOPTRACE\tt\n")
     r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-TRUSTVL.py"), d], capture_output=True, text=True)
     ok = (open(os.path.join(d, "tools", "constraints.tsv")).read() != cq and r.returncode != 0 and "conjunct row D-NOPTRACE" in r.stdout + r.stderr)

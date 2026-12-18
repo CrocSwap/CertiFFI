@@ -122,7 +122,7 @@ def main():
         if not sok:
             verdict = "FAIL"
     for cid in req:
-        cid_, kind, _, _, inst, row, status = reg[cid]
+        cid_, kind, _, _, inst, row, status = reg[cid][:7]   # D2461 P2: columns 8-9 (tier, satisfier) are registry-only
         if kind == "assumption":
             print(f"ASSUMED {cid} (row {row})")
             continue
