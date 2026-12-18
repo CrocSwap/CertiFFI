@@ -19,7 +19,8 @@ residency assumption), a model cycle from `seeReset p` that ends above EL0 is on
   the saved SPSR from the entry's reads;
 * the residual case for V3a-1b: an LDP word (0, 1, 12, 15) whose fetch bytes are EL0-fetchable but
   whose 16 load bytes are not all EL0-readable (`¬ TouchedRes`). V3a-1b classifies it as the
-  LDP's data abort (irqwitness V2g).
+  LDP's data abort (irqwitness V2g). Until V3a-1b discharges (C), this theorem does NOT close the
+  card's exit: a consumer must not cite it as a full classification (reviewer-2).
 
 The split is `S3HypFullG.tr` at the cycle start: every fetch translation alternative faults, or
 every one is mapped (`CardFetchOk.fetch_mapped_of_allOk`: the 4 fetch bytes are EL0-fetchable,

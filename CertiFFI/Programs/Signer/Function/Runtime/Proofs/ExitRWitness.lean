@@ -1,0 +1,158 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.CardClosedWitness
+public import CertiFFI.Generic.Card.LessThanBit.ResidencyR
+public import CertiFFI.Generic.Card.LessThanBit.EntryTrust
+public import CertiFFI.Generic.Card.LessThanBit.Witness
+public import IsaWitness.Release.Export.LtbSealIrqWitness
+public import IsaWitness.Release.Export.LtbSealIrqCycle
+/-!
+# CertiFFI.Programs.Signer.Runtime.ExitRWitness
+
+D2376 V3a-1 W1 (reviewer-2): the joint witness of `ExitR.card_exit_irq_or_abort`'s hypotheses.
+At the closed instance (`SveV1Closed.I0`, `Words.invNoLs64`, `real := Rat`) and the IRQ-pending
+witness state `stQ` (surge's v1 `LtbSealWitness.stS` with the virtual timer's PPI pending), with
+the v1 witness's card entry (`base = lb = 0x80`, `pa = pb = 0`, limbs `sealLR, 0, 0, 0`):
+`InvR` at the entry's body index, `RouteQuiet` (TGE = 1), a model cycle from `seeReset stQ` that is
+`ok`, and that cycle ends at EL2 (it takes the IRQ: `LtbSealIrqCycle.irqCycle`). `InvR` comes from
+`Inv` (`bodyXV_of_entry` at `CardEntryU`/`CardEntryS`, transported from `stS` to `stQ` since they
+differ only in `__GIC_Pending`) by `invR_of_inv`. This exercises arm (A) of the conclusion; arms (B)
+and (C) are witnessed with V3b and V3a-1b (reviewer-2 W2).
+-/
+@[expose] public noncomputable section
+set_option autoImplicit false
+
+namespace CertiFFI.Programs.Signer.Runtime.ExitRWitness
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.UserView
+open OSWitness.Contract IsaWitness.Release.Export IsaWitness.Release.Export.CardExitHcr
+open CertiFFI.Generic.Card.LessThanBit
+open IsaWitness.Release.Export.LtbSealIrqWitness (stQ)
+open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.L6
+
+attribute [local instance] SveV1Closed.missingSysValid
+attribute [local instance] SveV1Closed.modelFacts_ForArch
+attribute [local instance] SveV1Closed.modelFacts_Kit_Memory_Security
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchWord
+attribute [local instance] SveV1Closed.step_S3ExecSet
+attribute [local instance] SveV1Closed.step_S3ExecChain
+attribute [local instance] SveV1Closed.step_S3MemHelpers
+attribute [local instance] SveV1Closed.arch_S3Fetch
+attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopAddr
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopFull
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopFrame
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_WpDet
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Loop
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Pre
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_AFDB
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Igp
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_S1Top
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Tail
+attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchTransport
+attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchControl
+attribute [local instance] SveV1Closed.s3V2Top_Facts
+attribute [local instance] SveV1Closed.s3V2Top_Leaves
+attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
+attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+attribute [local instance] SveV1Closed.modelFacts_Model_EndOfDecode
+attribute [local instance] SveV1Closed.arch_ArchFacts_Debug_Off_Pmu
+attribute [local instance] SveV1Closed.step_UserEndFrame
+attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] SveV1Closed.step_S3Undef
+attribute [local instance] SveV1Closed.arch_S3ProfileOff
+attribute [local instance] SveV1Closed.arch_S3Interrupt
+attribute [local instance] SveV1Closed.step_S3SyncEnd
+attribute [local instance] SveV1Closed.step_StepFacts
+attribute [local instance] SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
+attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
+attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
+attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
+attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
+attribute [local instance] SveV1Closed.arch_Fetch_Receipt_Lo32_Open
+attribute [local instance high] SveV1Closed.modelFacts_Model_Regime
+attribute [local instance high] SveV1Closed.modelFacts_Model_SimdAccess
+attribute [local instance high] SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
+
+private theorem userSide_stQ : userSide stQ = userSide LtbSealWitness.stS := by
+  have hc := LtbSealIrqWitness.cfgAt_stQ
+  have hm := LtbSealIrqWitness.memOf_stQ
+  have hr : OSWitness.Machine.userRegs stQ = OSWitness.Machine.userRegs LtbSealWitness.stS := by
+    unfold OSWitness.Machine.userRegs UserView.projRegs UserView.spsrAt UserView.elrAt stQ
+    rfl
+  have hmap : OSWitness.Machine.userMap stQ = OSWitness.Machine.userMap LtbSealWitness.stS := by
+    funext va
+    simp only [OSWitness.Machine.userMap, OSWitness.Machine.readTranslation,
+      OSWitness.Machine.fetchTranslation, Translate.el0ReadPA?, Translate.el0Write?,
+      Translate.el0FetchPA?, hc, hm]
+  have hmem : OSWitness.Machine.userMem stQ = OSWitness.Machine.userMem LtbSealWitness.stS := by
+    funext va; exact LtbSealIrqWitness.el0ReadByte_stQ va
+  simp only [userSide, hr, hmap, hmem]
+
+private theorem cardEntryU_stQ :
+    CardEntryU LtbSealWitness.sealLR 0 0 0 LtbSealWitness.sealLR 0 0 0 0x80#64 0#64 0#64 0#64
+      0x80#64 imgW (userSide stQ) := by
+  rw [userSide_stQ]; exact cardEntryU_stS
+
+private theorem objVA (i : Nat) (_hi : i < 32) :
+    (0#64 : BitVec 64) + 8 + BitVec.ofNat 64 i = BitVec.ofNat 64 (8 + i) := by
+  apply BitVec.eq_of_toNat_eq; simp [Nat.add_mod]
+
+private theorem cardEntryS_stQ : CardEntryS 0x80#64 0#64 0#64 stQ where
+  rdd := by rw [LtbSealIrqWitness.seeReset_stQ]; exact LtbSealIrqWitness.readDescDisjoint
+  leafA := fun i hi _ => by
+    rw [LtbSealIrqWitness.seeReset_stQ, objVA i hi]
+    exact LtbSealIrqWitness.normalLeaf _ (by omega)
+  leafB := fun i hi _ => by
+    rw [LtbSealIrqWitness.seeReset_stQ, objVA i hi]
+    exact LtbSealIrqWitness.normalLeaf _ (by omega)
+  walks := by
+    rw [LtbSealIrqWitness.seeReset_stQ]
+    intro j _ c hc
+    exact LtbSealIrqWitness.readsBacked _ c hc _
+  host := by
+    rw [LtbSealIrqWitness.seeReset_stQ]; unfold HostCfg
+    exact ⟨LtbSealIrqWitness.regime, LtbSealIrqWitness.tge, LtbSealIrqWitness.irq⟩
+  chip := by rw [LtbSealIrqWitness.seeReset_stQ]; exact LtbSealIrqWitness.chip
+  os := by rw [LtbSealIrqWitness.seeReset_stQ]; exact LtbSealIrqWitness.maintained
+  feat := ⟨by decide +kernel, by decide +kernel⟩
+  run := by rw [LtbSealIrqWitness.seeReset_stQ]; exact LtbSealIrqWitness.entryRun
+  cfgScope := by rw [LtbSealIrqWitness.seeReset_stQ]; exact LtbSealIrqWitness.cfgScope
+  emu := by rw [LtbSealIrqWitness.seeReset_stQ]; exact LtbSealIrqWitness.emu
+  user := by rw [LtbSealIrqWitness.seeReset_stQ]; exact LtbSealIrqWitness.userP
+  cfg0 := by rw [LtbSealIrqWitness.seeReset_stQ]; exact LtbSealIrqWitness.cfg0
+  btypeNext := by rw [LtbSealIrqWitness.seeReset_stQ]; exact LtbSealIrqWitness.btypeNext
+  featOff := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+  tlb := by decide +kernel
+  a64 := by intro h; cases h
+
+set_option maxHeartbeats 200000 in
+/-- **W1: `card_exit_irq_or_abort`'s hypotheses hold jointly** at the IRQ-pending witness `stQ`,
+and its cycle ends at EL2 (arm (A) exercised). -/
+theorem exitR_hyps :
+    ∃ (k : Nat) (t : State), k < 35 ∧
+      InvR SveV1Closed.I0 SveV1Closed.hI0 (real := Rat) Words.invNoLs64
+        LtbSealWitness.sealLR 0 0 0 LtbSealWitness.sealLR 0 0 0 (track stQ.regs.gpr) k stQ ∧
+      RouteQuiet (seeReset stQ).regs ∧
+      (__TopLevel (real := Rat) () : SailM Unit) (seeReset stQ) = .ok () t ∧
+      t.regs.PSTATE.EL ≠ 0#2 ∧ t.regs.PSTATE.EL = 2#2 := by
+  obtain ⟨⟨k, hk, -, hInv, -⟩, -⟩ :=
+    bodyXV_of_entry SveV1Closed.I0 SveV1Closed.hI0 (real := Rat) Words.invNoLs64
+      IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
+      ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+        IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
+      (CanonDraws.canon_seeClean (I := SveV1Closed.I0) (hI := SveV1Closed.hI0))
+      (CanonDraws.canon_drawsSafe (I := SveV1Closed.I0) (hI := SveV1Closed.hI0) Rat)
+      LtbSealWitness.sealLR 0 0 0 LtbSealWitness.sealLR 0 0 0 0x80#64 0#64 0#64 0#64 0x80#64 imgW
+      stQ cardEntryU_stQ cardEntryS_stQ LtbSealIrqWitness.el
+      (fun _ f hf => Words.invNoLs64_ls64 f hf) Words.invNoLs64_sub Words.invNoLs64_of_full
+  obtain ⟨t, hrun, hel, -⟩ := LtbSealIrqCycle.irqCycle
+  refine ⟨k, t, hk, invR_of_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ hInv, ?_, ?_, ?_, hel⟩
+  · rw [LtbSealIrqWitness.seeReset_stQ]; exact .inl LtbSealIrqWitness.tge
+  · rw [LtbSealIrqWitness.seeReset_stQ]; exact hrun Rat
+  · rw [hel]; decide
+
+end CertiFFI.Programs.Signer.Runtime.ExitRWitness
