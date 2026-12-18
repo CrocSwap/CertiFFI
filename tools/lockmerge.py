@@ -3,9 +3,10 @@
 """git merge driver for tools/lock.tsv (boss D2426, rule 4: removes friction; not a check).
 
 A 3-way merge per row (kind, path): a row changed (added, removed or rehashed) on one side only takes that side;
-a row both sides changed the same way is kept; a row both sides changed differently is a CONFLICT (exit 1, git-style
-markers around those rows only), because the right hash is that of the merged file, which only a relock over the
-merged tree knows. So when two branches touch disjoint locked files (the stacked-land case) the merged lock equals a
+a row both sides changed the same way is kept; a row both sides changed differently is a CONFLICT (exit 1), because the right hash is that of the merged file,
+which only a relock over the merged tree knows: the driver writes ONE row for it, with no markers (sve-v: markers
+broke tools/relock.py), ours' row if both sides keep it, else the side that keeps it (the stricter lock); the lander
+relocks, and a lander who does not is still caught by G-lock, since that row's hash matches neither merged file. So when two branches touch disjoint locked files (the stacked-land case) the merged lock equals a
 relock of the merged tree; otherwise the lander relocks as before. G-lock and the boss pin are unchanged: a wrong
 lock still fails G-lock.
 
@@ -71,9 +72,8 @@ def merge(o, a, b):
         elif y == x: r = z
         elif z == x: r = y
         else:
-            bad.append(k[1])
-            out += ["<<<<<<< ours"] + ([y] if y else []) + ["======="] + ([z] if z else []) + [">>>>>>> theirs"]
-            continue
+            bad.append(k[1])           # sve-v (stack6v3): one row, no markers; relock recomputes its hash
+            r = y if y is not None else z
         if r is not None:
             out.append(r)
     return [ha] + out, bad
@@ -92,6 +92,6 @@ if __name__ == "__main__":
     with open(sys.argv[2], "w", encoding="utf-8") as f:
         f.write("".join(l + "\n" for l in res))
     for p in bad:
-        print("lockmerge: CONFLICT %s: both sides rehashed it; relock the merged tree (tools/relock.py)" % p,
+        print("lockmerge: CONFLICT %s: both sides changed its row; kept one row, relock the merged tree (tools/relock.py)" % p,
               file=sys.stderr)
     sys.exit(1 if bad else 0)
