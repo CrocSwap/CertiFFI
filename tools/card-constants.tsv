@@ -202,3 +202,27 @@ IsaWitness.Std.Mem.nseNS	IsaWitness.ModelIface.Core.Interface.ModelDefs.Kit.Memo
 IsaWitness.Forms.TwoRun.profInv_noBti	IsaWitness.Forms.TwoRun.BranchProfile	boss D2450 ct0: CT0O3CO13b
 IsaWitness.ModelIface.Core.Export.TwoRunFacts.instFacts	IsaWitness.ModelIface.Core.Export.TwoRunFacts	boss D2450 ct0: instance; CT0Close
 IsaWitness.Export.StepS3Straddle.instFacts	IsaWitness.ModelIface.Step.Export.S3Straddle	boss D2450 ct0: instance; CT0Close
+IsaWitness.Release.Export.T3NLaunch.launch	IsaWitness.Release.Export.T3NLaunch	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.T3NLaunch.tcr_launch	IsaWitness.Release.Export.T3NLaunch	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.T3NLaunch.tcr2_launch	IsaWitness.Release.Export.T3NLaunch	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.T3NLaunch.pac_launch	IsaWitness.Release.Export.T3NLaunch	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.T3NLaunch.x29_launch	IsaWitness.Release.Export.T3NLaunch	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.T3NLaunch.el0_launch	IsaWitness.Release.Export.T3NLaunch	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.T3NLaunch.read0_launch	IsaWitness.Release.Export.T3NLaunchMem	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.T3NLaunch.read8_launch	IsaWitness.Release.Export.T3NLaunchMem	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.T3NLaunch.Step	IsaWitness.Release.Export.T3NStep	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.T3NLaunch.Step.guards	IsaWitness.Release.Export.T3NStep	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.T3NLaunch.launchSteps	IsaWitness.Release.Export.T3NBegin	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.T3NLaunch.Carry.banks	IsaWitness.Release.Export.T3NReady	D2470 T3N three-cycle launch
+IsaWitness.Std.MemModel.Bridge.FetchOnly	IsaWitness.Release.Export.FetchOnly	D2470 T3N three-cycle launch
+IsaWitness.Std.MemModel.Bridge.FetchOnly.hwISA	IsaWitness.Release.Export.FetchOnly	D2470 T3N three-cycle launch
+IsaWitness.Std.MemModel.Bridge.FetchOnly.conforms	IsaWitness.Release.Export.FetchOnly	D2470 T3N three-cycle launch
+IsaWitness.Std.MemModel.Bridge.FetchOnly.covered	IsaWitness.Release.Export.FetchOnly	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.T3NLaunch.codeByte	IsaWitness.Release.Export.T3NLaunch	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.T3NLaunch.Step.events	IsaWitness.Release.Export.T3NEvents	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.T3NLaunch.Step.payload	IsaWitness.Release.Export.T3NEvents	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.T3NLaunch.entry	IsaWitness.Release.Export.T3NLaunch	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.T3NLaunch.pc_launch	IsaWitness.Release.Export.T3NLaunch	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.T3NLaunch.page_launch	IsaWitness.Release.Export.T3NLaunchOff	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.T3NLaunch.btype	IsaWitness.Release.Export.T3NLaunchStart	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.T3NLaunch.ssbs_launch	IsaWitness.Release.Export.T3NLaunch	D2470 T3N three-cycle launch

@@ -81,3 +81,5 @@ OSWitness.Deploy.OneWord	OSWitness.Deploy.Premise	D2311 M5: EnvAtomicStep write 
 OSWitness.Deploy.EnvStepSC	OSWitness.Deploy.Env	D2311 M5: EnvAtomicStep coherence in the MemLink atomic step
 OSWitness.Standard.LaunchCfgK	OSWitness.Standard.LaunchCfg	D2469 T3 positive launch deployment check
 OSWitness.Linux.AllBlockableBlocked	OSWitness.Linux.V1Signals	D2469 T3 post-seal thread mask
+OSWitness.Standard.V1LaunchK.launchKFor_launchCfgK	OSWitness.Standard.V1LaunchK	D2470 T3N three-cycle launch
+OSWitness.Standard.V1LaunchView.v1Deploy_envStep	OSWitness.Standard.V1LaunchView	D2470 T3N three-cycle launch
