@@ -1840,6 +1840,22 @@ if scenario("constraint"):   # C-constraint (Doug D2306/D2307): the deployment-c
         open(p, "w", encoding="utf-8").write(t)
     d = ccopy("constraint-clean")
     expect_ok("constraint", d, "C-constraint")
+    expect_ok("constraint", d, "G-lock")
+    # boss D2473 / reviewer-2: G-lock fails closed on the executed-script closure. A careless relock rehashes the
+    # edited locked script but adds no row for the new script it now runs: G-lock must name the new script.
+    d = ccopy("glock-closure-import")   # a locked generator gains a same-directory import
+    cedit(d, "tools/card-gen/sealdata.py", lambda x: x + "\nimport planthelper\n")
+    open(os.path.join(d, "tools/card-gen/planthelper.py"), "w").write("X = 1\n")
+    subprocess.run([sys.executable, "-I", os.path.join(d, "tools/relock.py"), "--root", d], check=True)
+    expect_fail("constraint", d, "G-lock", ["tools/card-gen/planthelper.py: in the executed-script closure "
+                                            "(via tools/card-gen/sealdata.py) but not locked"])
+    d = ccopy("glock-closure-path")   # a locked check starts running a new script by path
+    cedit(d, "tools/evidence/check/D-VDSO.py", lambda x: x + '\n_PLANT = os.path.join("plantdir", "plant.py")\n')
+    os.makedirs(os.path.join(d, "tools/evidence/plantdir"))
+    open(os.path.join(d, "tools/evidence/plantdir/plant.py"), "w").write("print(1)\n")
+    subprocess.run([sys.executable, "-I", os.path.join(d, "tools/relock.py"), "--root", d], check=True)
+    expect_fail("constraint", d, "G-lock", ["tools/evidence/plantdir/plant.py: in the executed-script closure "
+                                            "(via tools/evidence/check/D-VDSO.py) but not locked"])
     d = ccopy("constraint-dup")   # a duplicated registry row
     cedit(d, "tools/constraints.tsv", lambda x: x + x.splitlines(True)[-1])
     expect_fail("constraint", d, "C-constraint", ["duplicate id"])

@@ -50,3 +50,15 @@ Not generated yet: join material (`flow`, `XView`, `BodyXV`), Words/Hav/Rebuild.
   it end to end, printing the axioms of every lemma.
 Builds run under `systemd-run --slice=fleet.slice -p MemoryMax=12G`, `LEAN_NUM_THREADS=4`, with
 cwd in the work dir (wsbudget).
+
+## Locked vs dev-only (boss D2473, reviewer-2)
+
+G-lock fails closed on the executed-script closure (gates.py `lock_closure`): every script a gate,
+landcheck, an evidence/constraint check or a tools/regen.tsv generator runs or reads by path, and its
+same-directory imports, must be in tools/lock.tsv. The generators programfacts.py, p2facts.py, sealdata.py and
+launchimage.py, their imports cardgen.py and factsloc.py, and the golden v2 specs are locked.
+
+Dev-only, unlocked by design (no gate, landcheck, check or locked generator runs them): callreach.py,
+precheck.py, factsderive.py, check_image_repr.py, check_golden.py, regen.py, regress.py, pinmap.py,
+scratch_build.sh, synth_build.sh, golden/lessThanBit_spec.py, golden/synth_spec.py, golden/signer_facts_spec.py
+(v1), tests/. If a gate starts calling one of them, G-lock names it until it is locked.

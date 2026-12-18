@@ -1378,6 +1378,11 @@ def g_lock(root, mods):
     for must in LOCKED_TOOLS:
         if must not in files:
             v.append(f"{must}: must be locked")
+    # boss D2473 / reviewer-2: fail closed on the executed-script closure, so a check, generator or script a gate
+    # runs (or a helper it imports) cannot be added or changed without a lock row.
+    for f, via in sorted(lock_closure(root).items()):
+        if f not in files:
+            v.append(f"{f}: in the executed-script closure (via {via}) but not locked")
     # Doug D2440: a locked row disappears only with its file. Against the land base's lock.tsv (--base, the hook's
     # old master; else refs/heads/master), a base `file` row whose path still exists must still be a `file` row.
     # Only in a tree that is its own git top level (a copy inside another repository would read that one's base).
@@ -1398,6 +1403,61 @@ def g_lock(root, mods):
     else:
         print("G-lock: removed-row check (Doug D2440) skipped: root is not its own git top level", file=sys.stderr)
     return v
+
+
+CLOSURE_LIT_RE = re.compile(r"""["']([A-Za-z0-9_.\-/]+\.(?:py|sh))["']""")
+CLOSURE_IMP_RE = re.compile(r"^\s*(?:from|import)\s+([A-Za-z_0-9]+)", re.M)
+
+
+def lock_closure(root):
+    """The executed-script closure (boss D2473 LOW; reviewer-2 fail-closed follow-up): {path: why}.
+    Roots: tools/gates.py, tools/landcheck, the LOCKED_TOOLS scripts, every script under tools/evidence/check/ and
+    tools/constraints/ (C-evidence, C-constraint), and each tools/regen.tsv row's generator plus its tools/ arguments
+    (C-regen). Closed under (a) same-directory imports and (b) any quoted string literal naming a .py/.sh path (a
+    script run or read by path, os.path.join pieces included: the literal is matched as a path suffix). (b) errs
+    on the side of locking: a script named only in a message is required too. Card-gen dev tools that no gate
+    runs stay unlocked (tools/card-gen/README.md)."""
+    tools = os.path.join(root, "tools")
+    scripts = set()
+    for d, ds, fs in os.walk(tools):
+        ds[:] = [x for x in ds if x != "__pycache__"]
+        scripts.update(os.path.relpath(os.path.join(d, x), root) for x in fs if x.endswith((".py", ".sh")))
+    rts = {"tools/gates.py": "root", "tools/landcheck": "root"}
+    rts.update({t: "root" for t in LOCKED_TOOLS if t.endswith((".py", ".sh"))})
+    rts.update({s: "root" for s in scripts if s.startswith(("tools/evidence/check/", "tools/constraints/"))})
+    try:
+        rows = open(os.path.join(root, REGEN_TSV), encoding="utf-8").read().splitlines()[1:]
+    except OSError:
+        rows = []
+    gen = {"programfacts": "tools/card-gen/programfacts.py", "p2facts": "tools/card-gen/p2facts.py",
+           "sealdata": "tools/card-gen/sealdata.py", "signer-image": "tools/evidence/cc-image/gen-signer-image.py",
+           "witness-state": "tools/gen_witness_state.py"}
+    for l in rows:
+        c = l.split("\t")
+        if c[0] in gen:
+            rts[gen[c[0]]] = REGEN_TSV
+        elif c[0] == "cardgen" and len(c) > 1:
+            rts[f"tools/cardgen/{c[1]}"] = REGEN_TSV
+        for a in c[1:]:
+            if a.startswith("tools/") and a.endswith((".py", ".sh")):
+                rts[a] = REGEN_TSV
+    why, todo = dict(rts), list(rts)
+    seen = set()
+    while todo:
+        f = todo.pop()
+        if f in seen or not os.path.isfile(os.path.join(root, f)):
+            continue
+        seen.add(f)
+        src = open(os.path.join(root, f), encoding="utf-8", errors="replace").read()
+        d = os.path.dirname(f)
+        nxt = {os.path.join(d, m + ".py") for m in CLOSURE_IMP_RE.findall(src)} & scripts
+        for lit in CLOSURE_LIT_RE.findall(src):
+            lit = lit.lstrip("./")
+            nxt.update(s for s in scripts if s == lit or s.endswith("/" + lit))
+        for g in nxt - seen:
+            why.setdefault(g, f)
+            todo.append(g)
+    return {f: why[f] for f in seen}
 
 
 LOCKED_TOOLS = ("tools/gates.py", "tools/semantic.lean.in", "tools/claims.tsv", "tools/premises.tsv",
