@@ -17,6 +17,12 @@ measurement can show TLB soundness); this check pins the argument's INPUTS so th
      mapping-neutral set {epoll_pwait 22, write 64, exit_group 94, futex 98} (an allowlist, so brk, shmat,
      remap_file_pages, pkey_mprotect, io_uring and any new number fail); and in all 10 strace runs there is no mmap, munmap, mremap
      or madvise at all, and the only mprotect is before the seal, to PROT_READ (glibc RELRO).
+ (6) Per core type (boss D2469): cputype.h:97-98 X925 = 0xD85, A725 = 0xD87; Kconfig:1179-1182 ERRATUM_4118414 selects
+     ARM64_WORKAROUND_REPEAT_TLBI; cpu_errata.c:342-371 (inside arm64_repeat_tlbi_list, 312) lists MIDR_CORTEX_X925 and not
+     MIDR_CORTEX_A725; tlbflush.h:176-185 __repeat_tlbi_sync tests alternative_has_cap_unlikely(..._REPEAT_TLBI) and
+     repeats TLBI + dsb(ish); cpufeature.c:3548 sets the system_cpucaps bit; the running kernel's config has
+     ERRATUM_4118414 and WORKAROUND_REPEAT_TLBI (kernel/running-config-2026-12-18.txt); the root boot log of the current boot says
+     'Broken broadcast TLBI completio'.
 NOT re-checked: the argument itself (that these code facts make the TLB-off abstraction sound), the Arm ARM TLB
 and broadcast-TLBI semantics, and kernel paths the row does not cite; scope (5), TTBR1, is the row's.
 usage: python3 -I tools/evidence/check/D-TLBMAINT.py [REPO_ROOT]"""
@@ -96,4 +102,19 @@ for (p, ls), (pre, post) in zip(runs, strace_shape(c, runs)):
     if bad or any(l.startswith("mprotect(") for l in post) or any(not re.match(r"mprotect\(0x[0-9a-f]+, \d+, PROT_READ\) = 0$", l) for l in mp):
         c.fail("%s: mapping calls %r, pre-seal mprotect %r" % (p, bad[:3], mp))
 c.result("mappingsFixed", "post-seal allowlist %s mapping-neutral; %d strace runs: no mmap/munmap/mremap/madvise, mprotect only pre-seal PROT_READ" % (sorted(allow), len(runs)))
-c.ok("source pinned (7.0.0-1019.19~24.04.2), 11 anchors hold, mappings fixed after the seal")
+# (6) per core type (boss D2469; reviewer-2 A2): the X925 TLBI-completion erratum workaround is built in, kernel-wide, detected.
+x = {k: external_file(c, k)[2].decode("utf-8", "replace").splitlines() for k in ("cputype", "kconfig", "errata", "cpufeature", "rootboot")}
+def xl(k, a, b): return "\n".join(x[k][a - 1:b])
+need("ARM_CPU_PART_CORTEX_X925\t0xD85" in xl("cputype", 97, 97) and "ARM_CPU_PART_CORTEX_A725\t0xD87" in xl("cputype", 98, 98), "cputype.h:97-98 X925 0xD85 / A725 0xD87")
+need(x["kconfig"][1178].strip() == "config ARM64_ERRATUM_4118414" and "select ARM64_WORKAROUND_REPEAT_TLBI" in xl("kconfig", 1179, 1182), "Kconfig:1179-1182 ERRATUM_4118414 selects REPEAT_TLBI")
+need(x["errata"][311].startswith("static const struct arm64_cpu_capabilities arm64_repeat_tlbi_list[]") and x["errata"][341].strip() == "#ifdef CONFIG_ARM64_ERRATUM_4118414"
+     and "MIDR_ALL_VERSIONS(MIDR_CORTEX_X925)," == x["errata"][358].strip() and "MIDR_CORTEX_A725" not in xl("errata", 312, 372), "cpu_errata.c:312/342-371 repeat-TLBI list has X925, not A725")
+need("alternative_has_cap_unlikely(ARM64_WORKAROUND_REPEAT_TLBI)" in lines("tlbflush", 176, 185) and "__tlbi(op, ##arg);" in lines("tlbflush", 176, 185) and "dsb(ish);" in lines("tlbflush", 176, 185), "tlbflush.h:176-185 __repeat_tlbi_sync")
+need("__set_bit(caps->capability, system_cpucaps);" in x["cpufeature"][3547], "cpufeature.c:3548 sets the system_cpucaps bit")
+kc = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kernel", "running-config-2026-12-18.txt"), encoding="utf-8").read()
+need([l.split("\t", 1)[1] for l in kc.splitlines() if l.startswith("version_signature\t")] == vsig, "running-config record is the same upload as running-kernel")
+kcfg = [l for l in kc.splitlines() if l.startswith("config\t")]
+need(any("CONFIG_ARM64_ERRATUM_4118414=y" in l for l in kcfg) and any("CONFIG_ARM64_WORKAROUND_REPEAT_TLBI=y" in l for l in kcfg), "running kernel config has ERRATUM_4118414 and WORKAROUND_REPEAT_TLBI")
+need(any(l.endswith("CPU features: detected: Broken broadcast TLBI completion") for l in x["rootboot"]), "root boot log: Broken broadcast TLBI completion detected")
+c.result("coreTypes", "X925 erratum 4193781 workaround (ERRATUM_4118414 -> REPEAT_TLBI) built in, kernel-wide, detected at boot; A725 unlisted")
+c.ok("source pinned (7.0.0-1019.19~24.04.2), 11 anchors hold, per-core-type repeat-TLBI holds, mappings fixed after the seal")

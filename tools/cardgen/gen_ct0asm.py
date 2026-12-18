@@ -7,6 +7,10 @@ import re, sys
 src = open(sys.argv[1]).read()
 ldp = re.findall(r"theorem o9bL_(\d+)c : O9bWordL base pa pb sec r0 real \d+ (x\d+w)", open(sys.argv[2]).read())
 ws = re.findall(r"theorem words_(\d+) : words \d+ = Impl\.Forms\.([A-Za-z.]+)\.data\.encode x(\d+)", src)
+# reviewer-2 L2: a drift in the inputs' format must fail, not silently generate fewer words.
+# 30 ALU/UBFM (CT0WAlu) + 4 LDP (CT0WLdpClose) = words 0..33; word 34 is the RET (CT0WRet).
+if len(ws) != 30 or len(ldp) != 4 or sorted([int(w[0]) for w in ws] + [int(l[0]) for l in ldp]) != list(range(34)):
+    sys.exit(f"cardgen: expected 30 ALU/UBFM + 4 LDP words covering 0..33, got {len(ws)} + {len(ldp)}")
 fmap = {"AddSubShift.Add": ("add", "(by decide)"), "AddSubShift.Sub": ("sub", "(by decide)"),
         "LogicalShift.And": ("and", "(by decide)"), "LogicalShift.Bic": ("bic", "(by decide)"),
         "LogicalShift.Orn": ("orn", "(by decide)"), "LogicalShift.Orr": ("orr", "(by decide)"),

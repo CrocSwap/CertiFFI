@@ -4,3 +4,5 @@ p2facts	tools/card-gen/golden/signer_p2_v2_spec.py
 signer-image	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	tools/facts/signer.tsv	CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerImage.lean
 witness-state	-
 sealdata	tools/card-gen/golden/signer_facts_v2_spec.py
+cardgen	gen_ct0asm.py	CertiFFI/Generic/Card/LessThanBit/CT0AsmWords.lean	CertiFFI/Generic/Card/LessThanBit/CT0WAlu.lean	CertiFFI/Generic/Card/LessThanBit/CT0WLdpClose.lean
+cardgen	gen_ct0words.py	CertiFFI/Generic/Card/LessThanBit/CT0Words.lean	CertiFFI/Generic/Card/LessThanBit/CT0WAlu.lean	CertiFFI/Generic/Card/LessThanBit/CT0WLdpClose.lean
