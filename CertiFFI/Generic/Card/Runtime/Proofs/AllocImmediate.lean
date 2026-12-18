@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Generic.Card.Runtime.Defs.ContractsPool
+public import CertiFFI.Generic.Card.Runtime.Proofs.HeapNonVacuity
 
 @[expose] public section
 namespace CertiFFI.Generic.Runtime
@@ -18,11 +19,11 @@ theorem alloc_no_immediate_return
     (nt : ¬ Terminal s) :
     ¬ SatisfiesSafeW step proj content KW Resv Terminal entry (AllocSmall M sz K) := by
   intro safe
-  have ret : ReturnedW proj s s entry := ⟨he.1, rfl⟩
+  have ret : ReturnedW proj s s entry := ⟨(callEntryW_unfold he).1, rfl⟩
   obtain ⟨_, post, _⟩ := ((safe s entry g he 0 s (.zero s)).resolve_left nt).resolve_left
     (fun h => h ret)
   have mem : InBlock ((proj s).gpr 0, sz) (addr ((proj s).gpr 0) 0) :=
-    ⟨0, he.2.2.2.2.2.1, rfl⟩
+    ⟨0, (callEntryW_pre he).2.1, rfl⟩
   have byte := post.2.1 _ mem
   exact byte.2.2.2.2 byte.1
 
