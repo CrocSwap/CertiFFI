@@ -2211,6 +2211,10 @@ def c_level(root, mods):
         a set row's own level must be program (program_premises).
      L5 every chip/os-deployment row still in premises.tsv is in the library (a constraints.tsv entry cites it)
         or is the deployment half of a split: otherwise it is a deployment fact outside the library.
+     L6 (reviewer-2 MED-1; model pins are LAWS) a model row names no program fact (@facts:<Program>.) and no
+        program set row has its id (a half that names it already fails L1).
+    retiring rows (D-TRUSTV/L, replaced by RunTrust) are exempt from L2-L6 until they are removed; L1 still
+    checks their level.
     After D2461 P8 constraints.tsv's row column names the premises.tsv row an entry backs, so the note's
     prototype reading of L5 (a cited row is a DUPLICATE) no longer applies. A tree without a level column
     (pre-D2461) or without constraints.tsv has nothing to check."""
@@ -2225,9 +2229,15 @@ def c_level(root, mods):
     prem = {r[0]: r for r in read_tsv(pp, len(head))}
     sets = program_premises(root)
     v = []
+    tie_col = {}    # reviewer-2 LOW-1: each set's tie column by its header name, not a fixed index
+    for prog in {p for p, _ in sets.values()}:
+        sh = open(os.path.join(t, "programs", prog, "premises.tsv"), encoding="utf-8").readline().rstrip("\n").split("\t")
+        if "tie" not in sh:
+            return [f"programs/{prog}/premises.tsv has no tie column: C-level cannot find the split halves"]
+        tie_col[prog] = sh.index("tie")
     halves = {}
     for sid, (prog, r) in sets.items():
-        for x in HALF_RE.findall(r[8]):
+        for x in HALF_RE.findall(r[tie_col[prog]]):
             halves.setdefault(x, []).append(sid)
     for pid, r in prem.items():
         if r[li] not in PREMISE_LEVELS:
@@ -2263,6 +2273,15 @@ def c_level(root, mods):
         if r[li] in DEPLOY_LEVELS and pid not in cited and pid not in halves:
             v.append(f"L5 {pid}: {r[li]} fact outside the library (no constraints.tsv entry cites it and it is "
                      "not the deployment half of a split)")
+    for pid, r in prem.items():
+        if r[li] != "model":
+            continue
+        facts = sorted(set(FACTS_RE.findall(r[si])))
+        if facts:
+            v.append(f"L6 {pid}: model row names program facts {facts} (a model pin is a law; a deployment or "
+                     "program value is a D fact)")
+        if pid in sets:
+            v.append(f"L6 {pid}: model row's id is in the {sets[pid][0]} program set")
     n = {L: sum(1 for r in prem.values() if r[li] == L) for L in PREMISE_LEVELS}
     return [f"INFO {len(prem)} premises.tsv rows {n}; {len(sets)} program set rows, {len(halves)} split; "
             f"{len(cons)} constraints"] + v

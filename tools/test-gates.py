@@ -1132,6 +1132,11 @@ if scenario("misc"):
     _dc = next(l for l in _xg.splitlines() if l.startswith("D-DECREF\t"))
     _lv("L4 a deployment row's id in a program set", [(_sx(_xp), _xg.rstrip("\n") + "\n" + "D-NOPERF" + _dc[len("D-DECREF"):] + "\n")],
         "L4 programs/signer-v2/premises.tsv: D-NOPERF is a os-deployment row")
+    _mst = _pg.split("\n")[[l.split("\t")[0] for l in _pg.split("\n")].index("D-LEAKCONTRACT")].split("\t")[_ph.index("statement")]
+    _lv("L6 a model row naming @facts:Signer. (reviewer-2 MED-1)", [(_sx(_pp), _col(_pg, "D-LEAKCONTRACT", _ph.index("statement"), _mst + " @facts:Signer.x"))],
+        "L6 D-LEAKCONTRACT: model row names program facts")
+    _lv("L6 a model row's id in a program set", [(_sx(_xp), _xg.rstrip("\n") + "\n" + "D-LEAKCONTRACT" + _dc[len("D-DECREF"):] + "\n")],
+        "L6 D-LEAKCONTRACT: model row's id is in the signer-v2 program set")
     _lv("L5 an uncited, unsplit deployment row", [(_sx(_cp), _col(_cg, "NOPERF", _ch.index("row"), "-"))],
         "L5 D-NOPERF: os-deployment fact outside the library")
     # D2461 P9 (runtime-arch): a SECOND program through the same pipeline (splice gen.py -> ct-m3 P7 loader), as a
