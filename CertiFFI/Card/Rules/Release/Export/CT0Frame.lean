@@ -1,8 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Release.TwoRun.CoreFrame
-public import IsaWitness.Release.TwoRun.FetchReadyFrame
-public import IsaWitness.Release.TwoRun.ReadyCfgFrame
+public import IsaWitness.Release.Export.InstructionFacts.TwoRun.CoreFrame
+public import IsaWitness.Release.Export.TwoRunWord
+public import IsaWitness.Release.Export.InstructionFacts.TwoRun.ReadyCfgFrame
 public import CertiFFI.Card.Rules.Release.TwoRun.CardFrameSame
 
 /-!

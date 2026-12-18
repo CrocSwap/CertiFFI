@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Tests.State.CardW11Defs
-public import IsaWitness.Forms.AddSubImm.Data
+public import IsaWitness.Forms.Export.InstructionData.AddSubImm.Data
 
 @[expose] public noncomputable section
 

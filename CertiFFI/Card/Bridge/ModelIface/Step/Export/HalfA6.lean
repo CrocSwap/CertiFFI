@@ -6,5 +6,5 @@ public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal
 /-! Vocabulary for the Card interface. -/
 public section
 namespace CertiFFI.Card.Bridge.ModelIface.Step.Export.HalfA6
-export _root_.IsaWitness.ModelIface.Step.Export.InstructionFacts.Std.Leak (userContentOf_self)
+export _root_.IsaWitness.Std.Leak (userContentOf_self)
 end CertiFFI.Card.Bridge.ModelIface.Step.Export.HalfA6

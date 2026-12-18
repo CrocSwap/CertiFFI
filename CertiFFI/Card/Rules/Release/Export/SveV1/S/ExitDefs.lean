@@ -1,5 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Step.Export.InstructionData.DataVA
+public import IsaWitness.ModelIface.Step.Export.InstructionData.Shims
+public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Memory.Internal.StorePair
 public import IsaWitness.Cycle.Interface.SveV1.M
 public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.OpenIgp
 public import IsaWitness.ModelIface.Arch.Interface.S3Straddle
@@ -9,7 +12,7 @@ public import IsaWitness.ModelIface.Step.Interface.S3MemHelpers
 public import IsaWitness.ModelIface.Step.Interface.S3Straddle
 public import IsaWitness.ModelIface.Step.Interface.S3WriteP
 public import IsaWitness.ModelIface.Step.Interface.SveV1.V.Trap
-public import IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.DataTrace.TraceBytes
+public import IsaWitness.ModelIface.Step.Export.InstructionData.TracePrefix
 
 @[expose] public noncomputable section
 open IsaWitness.Std

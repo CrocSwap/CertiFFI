@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.ModelIface.Core.Interface.Model
-public import IsaWitness.Forms.AddressRelative.Data
+public import IsaWitness.Forms.Export.InstructionData.AddressRelative.Data
 
 @[expose] public noncomputable section
 open IsaWitness.ModelIface.Model

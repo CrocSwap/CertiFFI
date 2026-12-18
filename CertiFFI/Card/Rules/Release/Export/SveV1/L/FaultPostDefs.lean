@@ -4,7 +4,7 @@ public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.OpenIgp
 public import IsaWitness.ModelIface.Arch.Interface.S3Straddle
 public import IsaWitness.ModelIface.Core.Interface.ModelFactsAdd.PairReads
 public import IsaWitness.ModelIface.Step.Interface.S3DcKit
-public import IsaWitness.ModelIface.Step.Shims
+public import IsaWitness.ModelIface.Step.Export.InstructionData.Shims
 
 @[expose] public noncomputable section
 open IsaWitness.Std

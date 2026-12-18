@@ -10,7 +10,6 @@ public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
 public import CertiFFI.Card.Execution.Release.Export.SveSelectedOutcome
 public import CertiFFI.Card.Execution.Release.Export.SveSuffixLog
 public import IsaWitness.Chip.Interface.SveV1.BI
-import IsaWitness.ModelIface.Step.Export.S3Undef
 import IsaWitness.ModelIface.Step.Export.S3Prefix
 import IsaWitness.ModelIface.Step.Export.S3SyncEnd
 import IsaWitness.ModelIface.Arch.Export.S3Interrupt

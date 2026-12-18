@@ -2,8 +2,8 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserDefs
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOkDefs
-public import IsaWitness.Cycle.Proof.InstrFrame.CfgLocs
-public import IsaWitness.ModelIface.Step.Shims
+public import IsaWitness.Cycle.Export.InstructionData.Proof.InstrFrame.CfgLocs
+public import IsaWitness.ModelIface.Step.Export.InstructionData.Shims
 
 @[expose] public noncomputable section
 

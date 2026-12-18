@@ -6,7 +6,7 @@ public import CertiFFI.Card.Rules.Release.Export.CardCycle
 public import CertiFFI.Card.Rules.Release.Export.CardProgress
 public import CertiFFI.Card.Rules.Release.Export.CardNoRetry
 public import IsaWitness.Cycle.Export.S3Fetch
-import IsaWitness.Release.S3V2Wiring
+import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 /-!
 # IsaWitness.Release.Export.CardCore
 

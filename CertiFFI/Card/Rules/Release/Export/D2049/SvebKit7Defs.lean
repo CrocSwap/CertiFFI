@@ -3,7 +3,7 @@ module
 public import IsaWitness.ModelIface.Core.Interface.Model
 public import CertiFFI.Card.Tests.State.CardW11Defs
 public import CertiFFI.Card.Tests.State.W11.RamDefs
-public import IsaWitness.Forms.AddSubImm.Data
+public import IsaWitness.Forms.Export.InstructionData.AddSubImm.Data
 
 @[expose] public noncomputable section
 open IsaWitness.ModelIface.Model

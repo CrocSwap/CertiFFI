@@ -1,8 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Step.Export.InstructionData.DataVA
 public import IsaWitness.Cycle.Interface.SveV1.MExit
 public import IsaWitness.ModelIface.Step.Interface.SveV1.V.Trap
-public import IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.DataTrace.TraceBytes
+public import IsaWitness.ModelIface.Step.Export.InstructionData.TracePrefix
 
 @[expose] public noncomputable section
 open IsaWitness.Std

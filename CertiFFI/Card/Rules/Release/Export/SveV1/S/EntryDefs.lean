@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Chip.Interface.SveV1.S
-public import IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.Leak.DataVATraceV3
+public import IsaWitness.ModelIface.Step.Export.InstructionData.DataVA
 
 @[expose] public noncomputable section
 

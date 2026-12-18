@@ -50,10 +50,20 @@ def test(root):
         p.write_text(head + bad)
         reject(g.read_card_data, root)
     p = d / "card-constants.tsv"
-    entry = "Sample.fact\t" + public + "\trequired by consumer\n"
-    p.write_text("constant\tmodule\tnote\n" + entry * 2)
+    head = "constant\tmodule\tselector\n"
+    entry = "Sample.fact\t" + private + "\t" + public + "\n"
+    p.write_text(head + entry)
+    check(g.card_selections(root) == [["Sample.fact", private, public]], "selector")
+    for invalid in [private, "Sail.Export.Fake", public + "!"]:
+        p.write_text(head + entry.replace(public, invalid))
+        reject(g.card_selections, root)
+    p.write_text(head + entry * 2)
     reject(g.read_card_constants, root)
     for n in (
+        "pmuInstSpec_quietChoicePair_discharged",
+        "spePre_quietChoicePair_discharged",
+        "pmuInstRetired_quietChoicePair_discharged",
+        "ct0_chain_fetched",
         "retWord_spair",
         "retWord_hdec",
         "ret_decodeExecute_spair_off",
@@ -62,7 +72,7 @@ def test(root):
         "ret_decodeExecute_spair_offSR",
         "sret_decode_pair_off",
     ):
-        p.write_text("constant\tmodule\tnote\n" + entry.replace("Sample.fact", "Sample." + n))
+        p.write_text(head + entry.replace("Sample.fact", "Sample." + n))
         reject(g.read_card_constants, root)
 
 

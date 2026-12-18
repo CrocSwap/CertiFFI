@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.ModelIface.Arch.Interface.Defs.Exception.Internal.EntryIesb
-public import IsaWitness.ModelIface.Decode.FormsStep.SveV1.P.AccessPath
+public import IsaWitness.ModelIface.Decode.Export.InstructionData.FormsStep.SveV1.P.AccessPath
 
 @[expose] public noncomputable section
 

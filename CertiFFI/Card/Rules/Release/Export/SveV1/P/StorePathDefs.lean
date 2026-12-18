@@ -2,8 +2,8 @@
 module
 public import IsaWitness.ModelIface.Core.Interface.Model
 public import IsaWitness.Cycle.Export.InstructionData.EpilogueConditions
-public import IsaWitness.ModelIface.Step.Cycle.Internal.CycleSError
-public import IsaWitness.ModelIface.Step.Decode.Outcome.Internal.Outcome
+public import IsaWitness.ModelIface.Step.Export.InstructionData.Cycle.Internal.CycleSError
+public import IsaWitness.ModelIface.Step.Export.InstructionData.Decode.Outcome.Internal.Outcome
 
 public section
 open IsaWitness.ModelIface.Model

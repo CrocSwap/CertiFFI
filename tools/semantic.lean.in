@@ -1357,7 +1357,7 @@ def phasecFieldOf (env : Environment) (S : NameSet) (n : Name) : Bool :=
 
 syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" "[" ident,* "]"
   "[" ident,* "]" "[" ident,* "]" "[" ident,* "]" "[" ident,* "]"
-  "[" str,* "]" "[" str,* "]" : command
+  "[" str,* "]" "[" str,* "]" "[" str,* "]" : command
 
 def phasecCardRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := liftTermElabM do
   let env ← getEnv
@@ -1382,7 +1382,18 @@ def phasecCardRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lift
   let cardConsts : List Name := (stx[18].getSepArgs.map (·.getId)).toList
   let cardConstMods : List Name := (stx[21].getSepArgs.map (·.getId)).toList
   let mut cardC : Array Name := #[]
-  for (c, m) in cardConsts.zip cardConstMods do
+  -- A grant binds both the original declaration and the exact public selector.
+  -- Public imports by themselves do not expose every imported theorem.
+  let selectors := stx[30].getSepArgs.map fun s => (s.isStrLit?.getD "").toName
+  if selectors.size != cardConsts.length || cardConstMods.length != cardConsts.length then
+    throwError "card selector length mismatch"
+  for (c, m) in cardConsts.zip cardConstMods, sel in selectors do
+    if sel != m then
+      let some idx := env.getModuleIdx? sel
+        | do logInfo m!"SEM C-card BAD {c}: missing selector {sel}"; continue
+      unless (aliasExtension.getModuleEntries env idx).any (fun row => row.2 == c) do
+        logInfo m!"SEM C-card BAD {c}: no exact export from {sel}"
+        continue
     if (env.find? c).isNone then
       logInfo m!"SEM C-card BAD {c}: per-definition card row names a constant that is not in the environment"
     else if phasecModOf env c != m then
@@ -1458,6 +1469,14 @@ def phasecCardRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lift
   let named : NameSet := cardC.foldl (·.insert ·) {}
   -- Trace each reachable declaration once across all consumers, including helper bodies.
   let banned : NameSet := ([
+    "IsaWitness.Release.TwoRun.pmuInstSpec_quietChoicePair_discharged".toName,
+    "IsaWitness.Release.TwoRun.spePre_quietChoicePair_discharged".toName,
+    "IsaWitness.Release.TwoRun.pmuInstRetired_quietChoicePair_discharged".toName,
+    "IsaWitness.Release.TwoRun.ct0_chain_fetched".toName,
+    "CertiFFI.Card.Rules.Release.TwoRun.pmuInstSpec_quietChoicePair_discharged".toName,
+    "CertiFFI.Card.Rules.Release.TwoRun.spePre_quietChoicePair_discharged".toName,
+    "CertiFFI.Card.Rules.Release.TwoRun.pmuInstRetired_quietChoicePair_discharged".toName,
+    "CertiFFI.Card.Rules.Release.TwoRun.ct0_chain_fetched".toName,
     "IsaWitness.Release.TwoRun.RetWord.retWord_spair".toName,
     "IsaWitness.Release.TwoRun.retWord_hdec".toName,
     "IsaWitness.Release.TwoRun.ret_decodeExecute_spair_off".toName,
@@ -1465,6 +1484,9 @@ def phasecCardRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lift
     "IsaWitness.Release.TwoRun.ret_decodeExecute_spair_offS".toName,
     "IsaWitness.Release.TwoRun.ret_decodeExecute_spair_offSR".toName,
     "IsaWitness.Release.TwoRun.sret_decode_pair_off".toName,
+    "CertiFFI.Card.Rules.Release.TwoRun.instructionExecute_spair_step".toName,
+    "CertiFFI.Card.Rules.Release.TwoRun.instructionExecute_spair_stepFetched".toName,
+    "CertiFFI.Card.Rules.Release.TwoRun.instructionExecute_spair_fetched".toName,
     "CertiFFI.Card.Rules.Release.TwoRun.RetWord.retWord_spair".toName,
     "CertiFFI.Card.Rules.Release.TwoRun.retWord_hdec".toName,
     "CertiFFI.Card.Rules.Release.TwoRun.ret_decodeExecute_spair_off".toName,
@@ -1505,7 +1527,7 @@ def phasecCardRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lift
     if visited.contains n then continue
     visited := visited.insert n
     if banned.contains n then
-      logInfo m!"SEM C-card BAD {n}: reachable known-vacuous RET declaration"
+      logInfo m!"SEM C-card BAD {n}: reachable known-vacuous declaration"
     if phasecToolchain (phasecModIn modNames env n) then continue
     let some ci := env.find? n | continue
     for d in deps.tyOf ci ++ deps.valOf ci do

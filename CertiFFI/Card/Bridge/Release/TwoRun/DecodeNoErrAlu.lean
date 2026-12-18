@@ -5,5 +5,5 @@ public import IsaWitness.Release.Export.InstructionFacts.TwoRun.DecodeNoErrAlu
 /-! Vocabulary for the Card interface. -/
 public section
 namespace CertiFFI.Card.Bridge.Release.TwoRun.DecodeNoErrAlu
-export _root_.IsaWitness.Release.Export.InstructionFacts.TwoRun (ubfm_decode_ok)
+export _root_.IsaWitness.Release.TwoRun (ubfm_decode_ok)
 end CertiFFI.Card.Bridge.Release.TwoRun.DecodeNoErrAlu

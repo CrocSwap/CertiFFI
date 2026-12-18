@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Grades.Interface.ClaimCard
 public import CertiFFI.Grades.Interface.Config
-public import IsaWitness.Chip.GB10.MemModel
+public import IsaWitness.Chip.Export.InstructionData.GB10.MemModel
 public import IsaWitness.ModelIface.Core.Interface.Vocab
 
 namespace CertiFFI.Card.Rules.Chip.GB10.Grades

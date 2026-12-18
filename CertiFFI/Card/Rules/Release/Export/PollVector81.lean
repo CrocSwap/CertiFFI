@@ -10,7 +10,7 @@ import IsaWitness.ModelIface.Arch.Export.UserIrqEvents
 import IsaWitness.ModelIface.Arch.Export.S3Interrupt
 import IsaWitness.ModelIface.Step.Export.S3SyncEnd
 import IsaWitness.Release.Export.SveV1.Step
-import IsaWitness.Release.S3V2Wiring
+import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 
 public section
 open CertiFFI.Card.Execution.Assumptions

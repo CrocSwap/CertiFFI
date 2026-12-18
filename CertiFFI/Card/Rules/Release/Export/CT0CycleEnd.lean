@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Rules.Release.Export.CT0CycleEndDefs
 public import IsaWitness.ModelIface.Step.Export.CycleEndAgree
 public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
-public import IsaWitness.Release.TwoRun.RetOffDefs
+public import IsaWitness.Release.Export.InstructionData.TwoRun.RetOffDefs
 
 /-!
 # D2278(3): `__CycleEnd` agrees under `EDECR.PME = 0` (Release form, D2049 witness)

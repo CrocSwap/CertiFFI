@@ -2,7 +2,7 @@
 module
 public import IsaWitness.Chip.Interface.SveV1.LV2
 public import IsaWitness.Cycle.Interface.SveV1.MExit
-public import IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.Leak.DataVATraceV3
+public import IsaWitness.ModelIface.Step.Export.InstructionData.DataVA
 
 @[expose] public noncomputable section
 

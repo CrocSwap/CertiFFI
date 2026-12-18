@@ -5,7 +5,7 @@ public import CertiFFI.Card.Rules.Std.MemModel.Bridge.RunBars
 public import CertiFFI.Card.Rules.Std.MemModel.Interface.Run
 public import CertiFFI.Card.Rules.Std.MemModel.Interface.RunMTBar
 public import IsaWitness.ModelIface.Core.Interface.Vocab
-public import IsaWitness.Std.MemModel.Cat.AArch64
+public import IsaWitness.Std.MemModel.Export.InstructionData.Cat.AArch64
 
 public section
 open CertiFFI.Card.Rules.Std.MemModel

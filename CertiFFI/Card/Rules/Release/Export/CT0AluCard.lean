@@ -1,11 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.CT0AluCardDefs
-public import IsaWitness.Release.TwoRun.AluWord
+public import IsaWitness.Release.Export.InstructionFacts.TwoRun.AluWord
 public import CertiFFI.Card.Rules.Release.TwoRun.ViewKeep
 public import CertiFFI.Card.Rules.Release.TwoRun.CardFrameSame
-public import IsaWitness.Release.TwoRun.CyclePubOK
-public import IsaWitness.Release.TwoRun.RetOff
+public import IsaWitness.Release.Export.InstructionFacts.TwoRun.CyclePubOK
+public import IsaWitness.Release.Export.InstructionFacts.TwoRun.RetOff
 
 /-! ALU-word decode pairing and closure under register and SEE writes. -/
 

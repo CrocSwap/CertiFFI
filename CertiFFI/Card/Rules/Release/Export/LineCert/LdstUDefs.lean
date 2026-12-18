@@ -3,7 +3,7 @@ module
 public import IsaWitness.ModelIface.Core.Interface.Model
 public import CertiFFI.Card.Rules.Release.Export.KitStoreUMemDefs
 public import CertiFFI.Card.Rules.Release.Export.SvebLdpReadDefs
-public import IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+public import IsaWitness.Cycle.Export.InstructionData.Proof.S3V2.SeeRetryInv
 public import IsaWitness.Forms.Export.Inventory
 public import IsaWitness.ModelIface.Arch.Interface.S3Fetch
 public import IsaWitness.ModelIface.Arch.Interface.S3ProfileOff

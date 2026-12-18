@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.ReadTraceDefs
-public import IsaWitness.ModelIface.Decode.FormsStep.SveV1.P.AccessPath
+public import IsaWitness.ModelIface.Decode.Export.InstructionData.FormsStep.SveV1.P.AccessPath
 public import IsaWitness.ModelIface.Step.Interface.SveV1.BFields
 
 @[expose] public noncomputable section

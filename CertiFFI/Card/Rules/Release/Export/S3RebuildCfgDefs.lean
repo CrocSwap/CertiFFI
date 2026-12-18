@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserDefs
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLDefs
-public import IsaWitness.Cycle.Proof.InstrFrame.CfgLocs
+public import IsaWitness.Cycle.Export.InstructionData.Proof.InstrFrame.CfgLocs
 public import IsaWitness.Release.Export.FormInventory
 
 @[expose] public noncomputable section

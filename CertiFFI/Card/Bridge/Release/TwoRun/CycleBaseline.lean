@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Release.Export.InstructionData.TwoRun.CycleBaseline
+public import IsaWitness.ModelIface.Core.Interface.Vocab
 
 /-! Vocabulary for the Card interface. -/
 public section

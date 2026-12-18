@@ -4,7 +4,7 @@ public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Rules.Release.Export.CardNoRetry
 public import CertiFFI.Card.Rules.Release.Export.CardCore
 import IsaWitness.ModelIface.Step.Export.CallNoSee
-import IsaWitness.Release.S3V2Wiring
+import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
 /-!
 # IsaWitness.Release.Export.CardNoRetryG
 

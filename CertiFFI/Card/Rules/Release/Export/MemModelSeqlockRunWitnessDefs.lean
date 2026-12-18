@@ -7,7 +7,7 @@ public import CertiFFI.Card.Rules.Std.MemModel.Interface.Run
 public import CertiFFI.Card.Rules.Std.MemModel.Interface.RunMTBar
 public import IsaWitness.ModelIface.Core.Interface.Vocab
 public import IsaWitness.Std.MemModel.Bridge.Export.InstructionData.HardwareTrace
-public import IsaWitness.Std.MemModel.OrderConsistent
+public import IsaWitness.Std.MemModel.Export.InstructionFacts.OrderConsistent
 
 @[expose] public section
 open CertiFFI.Card.Rules.Std.MemModel

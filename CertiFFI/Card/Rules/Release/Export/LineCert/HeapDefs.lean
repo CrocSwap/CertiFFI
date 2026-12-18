@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.ModelIface.Core.Interface.Model
-public import IsaWitness.Cycle.Proof.S3V2.Class
+public import IsaWitness.Cycle.Export.InstructionData.Proof.S3V2.Class
 public import IsaWitness.Forms.Export.Inventory
 public import IsaWitness.ModelIface.Arch.Interface.S3Fetch
 public import IsaWitness.ModelIface.Arch.Interface.S3Interrupt

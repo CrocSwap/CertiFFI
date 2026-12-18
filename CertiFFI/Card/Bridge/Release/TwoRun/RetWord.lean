@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Release.Export.InstructionFacts.TwoRun.RetWord
+public import IsaWitness.Release.Export.TwoRunReturn
 
 /-! Vocabulary for the Card interface. -/
 public section

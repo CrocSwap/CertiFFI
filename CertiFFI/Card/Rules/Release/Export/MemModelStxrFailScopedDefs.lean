@@ -1,5 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Step.Export.InstructionData.Shims
+public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Translate.Internal.PropsWalk
+public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Memory.Internal.StorePair
 public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Exception.Internal.RestoreCompose
 public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Exception.Internal.RestoreComposeMono
 public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Fetch.Internal.Receipt.Transport
@@ -8,8 +11,8 @@ public import IsaWitness.ModelIface.Arch.Interface.S3Straddle
 public import IsaWitness.ModelIface.Step.Interface.S3CallSub
 public import IsaWitness.ModelIface.Step.Interface.S3DataAbort
 public import IsaWitness.ModelIface.Step.Interface.S3MemHelpers
-public import IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.DataTrace.TypedMemDefs
-public import IsaWitness.Std.MemModel.Bridge.StxrFail
+public import IsaWitness.ModelIface.Step.Export.InstructionData.TwoRun.Internal.Trace.DataTrace.TypedMemDefs
+public import IsaWitness.Std.MemModel.Bridge.Export.InstructionData.StxrFail
 
 @[expose] public section
 

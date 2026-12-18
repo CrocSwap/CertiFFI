@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.ModelIface.Step.Proof.SveV1.L.Lane
+public import IsaWitness.ModelIface.Step.Export.InstructionData.Proof.SveV1.L.Lane
 
 @[expose] public noncomputable section
 open IsaWitness.Std

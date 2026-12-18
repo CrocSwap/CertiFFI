@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Forms.LogicalShift.Data
+public import IsaWitness.Forms.Export.InstructionData.LogicalShift.Data
 
 @[expose] public section
 

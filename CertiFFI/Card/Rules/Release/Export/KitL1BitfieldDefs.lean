@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.KitL1ValDefs
-public import IsaWitness.Forms.Bitfield.Data
+public import IsaWitness.Forms.Export.InstructionData.Bitfield.Data
 
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.Export.KitL1

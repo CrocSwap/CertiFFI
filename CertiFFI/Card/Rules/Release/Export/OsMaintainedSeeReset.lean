@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
-public import IsaWitness.Release.TwoRun.SeeResetPair
+public import IsaWitness.Release.Export.TwoRunSeeReset
 public import IsaWitness.Cycle.Interface.StateFacts
 /-!
 # OsMaintainedSeeReset: the OS-maintained premises survive `seeReset` (contract C5)

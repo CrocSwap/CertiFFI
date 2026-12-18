@@ -5,5 +5,5 @@ public import IsaWitness.Release.Export.InstructionFacts.Instruction.Translation
 /-! Vocabulary for the Card interface. -/
 public section
 namespace CertiFFI.Card.Bridge.Release.Instruction.Translation.TreeDisjoint
-export _root_.IsaWitness.Release.Export.InstructionFacts.ModelIface.Arch.L3A.Tree (readDescDisjoint_of_tree)
+export _root_.IsaWitness.ModelIface.Arch.L3A.Tree (readDescDisjoint_of_tree)
 end CertiFFI.Card.Bridge.Release.Instruction.Translation.TreeDisjoint

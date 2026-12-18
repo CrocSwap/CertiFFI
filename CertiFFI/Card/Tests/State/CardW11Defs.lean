@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Forms.AddSubImm.Data
+public import IsaWitness.Forms.Export.InstructionData.AddSubImm.Data
 
 @[expose] public noncomputable section
 

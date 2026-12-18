@@ -3,9 +3,9 @@ module
 public import IsaWitness.ModelIface.Core.Interface.Model
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.OutcomeDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.TerminalDefs
-public import IsaWitness.Forms.Proof.SveV1.B.Data
-public import IsaWitness.ModelIface.Step.Cycle.Internal.CycleNoME
-public import IsaWitness.ModelIface.Step.Decode.Outcome.Internal.Outcome
+public import IsaWitness.Forms.Export.InstructionData.Proof.SveV1.B.Data
+public import IsaWitness.ModelIface.Step.Export.InstructionData.Cycle.Internal.CycleNoME
+public import IsaWitness.ModelIface.Step.Export.InstructionData.Decode.Outcome.Internal.Outcome
 
 public section
 open IsaWitness.ModelIface.Model

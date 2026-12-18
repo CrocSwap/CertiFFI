@@ -5,5 +5,5 @@ public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Decode.Memory.I
 /-! Vocabulary for the Card interface. -/
 public section
 namespace CertiFFI.Card.Bridge.ModelIface.Step.Export.UserPairFault
-export _root_.IsaWitness.ModelIface.Step.Export.InstructionFacts.Std.Translate.Proof (read2_alignedPairCross_with_terminal_R)
+export _root_.IsaWitness.Std.Translate.Proof (read2_alignedPairCross_with_terminal_R)
 end CertiFFI.Card.Bridge.ModelIface.Step.Export.UserPairFault

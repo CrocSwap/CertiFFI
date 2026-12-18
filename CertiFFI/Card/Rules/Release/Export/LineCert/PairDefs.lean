@@ -1,11 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Translate.Internal.PropsWalk
+public import IsaWitness.ModelIface.Core.Interface.ModelFactsAdd.PairReads
 public import IsaWitness.ModelIface.Core.Interface.Model
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Defs
 public import IsaWitness.Base.Interface.TwoRun
-public import IsaWitness.Cycle.Proof.S3V2.Class
+public import IsaWitness.Cycle.Export.InstructionData.Proof.S3V2.Class
 public import IsaWitness.Forms.Export.Inventory
-public import IsaWitness.ModelIface.Arch.Export.QuietPoll
+public import IsaWitness.ModelIface.Arch.Export.QuietPollDefs
 public import IsaWitness.ModelIface.Arch.Interface.S3Fetch
 public import IsaWitness.ModelIface.Arch.Interface.S3Interrupt
 public import IsaWitness.ModelIface.Core.Interface.ModelFacts.Model.LocFrame.Restore

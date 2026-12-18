@@ -2,9 +2,9 @@
 module
 public import IsaWitness.ModelIface.Core.Interface.Model
 public import IsaWitness.Arch.Interface.UserView
-public import IsaWitness.Forms.AddSubImm.Data
-public import IsaWitness.Forms.AddressRelative.Data
-public import IsaWitness.Forms.MoveWide.Data
+public import IsaWitness.Forms.Export.InstructionData.AddSubImm.Data
+public import IsaWitness.Forms.Export.InstructionData.AddressRelative.Data
+public import IsaWitness.Forms.Export.InstructionData.MoveWide.Data
 
 @[expose] public noncomputable section
 open IsaWitness.ModelIface.Model

@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Cycle.Proof.InstrFrame.Locs
-public import IsaWitness.Cycle.Proof.S3V2.Class
+public import IsaWitness.Cycle.Export.InstructionData.Proof.InstrFrame.Locs
+public import IsaWitness.Cycle.Export.InstructionData.Proof.S3V2.Class
 public import IsaWitness.ModelIface.Arch.Interface.S3Fetch
 public import IsaWitness.ModelIface.Core.Interface.ModelFacts.Model.LocFrame.Restore
 public import IsaWitness.ModelIface.Step.Interface.S3ExecChain
@@ -9,7 +9,7 @@ public import IsaWitness.ModelIface.Step.Interface.S3ExecSet
 public import IsaWitness.ModelIface.Step.Interface.S3MemHelpers
 public import IsaWitness.ModelIface.Step.Interface.S3SyncEnd
 public import IsaWitness.ModelIface.Step.Interface.UserEndFrame
-public import IsaWitness.ModelIface.Step.Shims
+public import IsaWitness.ModelIface.Step.Export.InstructionData.Shims
 
 @[expose] public noncomputable section
 

@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Rules.Chip.GB10.GradesDefs
 public import CertiFFI.Grades.Interface.Config
 public import CertiFFI.Grades.Interface.ClaimCard
-public import IsaWitness.Chip.GB10.MemModel
+public import IsaWitness.Chip.Export.InstructionFacts.GB10.MemModel
 
 /-!
 # L2 NVIDIA GB10 Security-Grade Configuration (D1629/D1640)

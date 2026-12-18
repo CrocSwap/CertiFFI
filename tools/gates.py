@@ -539,7 +539,8 @@ def semantic(root, mods):
         defm, nocite = local_defs(defm)
         oswm = [r[0] for r in read_tsv(os.path.join(root, "tools", "oswitness-interface.tsv"), 2)]
         oswc = read_osw_constants(root)
-        cardc = read_card_constants(root)
+        selections = card_selections(root)
+        cardc = [(c, m) for c, m, _ in selections]
         data = read_card_data(root)
     except Exception as e:
         _SEM[key] = ([], f"cannot read the interface lists: {e}")
@@ -547,7 +548,7 @@ def semantic(root, mods):
     body += f"\n#phasec_card {CARD_VOCAB_DEPTH} [{', '.join(cardm)}] [{', '.join(oswm)}] [{', '.join(defm)}]" \
             f" [{', '.join(c for c, _ in oswc)}] [{', '.join(m for _, m in oswc)}]" \
             f" [{', '.join(c for c, _ in cardc)}] [{', '.join(m for _, m in cardc)}]" \
-            f" [{q([c for c, _ in data])}] [{q([m for _, m in data])}]\n"
+            f" [{q([c for c, _ in data])}] [{q([m for _, m in data])}] [{q([s for _, _, s in selections])}]\n"
     body += f"\n#phasec_nocite [{', '.join(nocite)}] [{', '.join(c for c, _, _ in claims)}]\n"
     body += f"\n#phasec_premise_proved [{q(heads)}]\n"
     opened = [c for c, _, _ in claims if status[c] == "OPEN"]
@@ -562,7 +563,7 @@ def semantic(root, mods):
         gen = os.path.join(td, "PhasecSemantic.lean")
         with open(gen, "w", encoding="utf-8") as f:
             f.write("import Lean\n" + "".join(f"import {m.name}\n" for m in mods) +
-                    "".join(f"import {m}\n" for m in dict.fromkeys(cardm + defm + [m for _, m in cardc])) + body)
+                    "".join(f"import {m}\n" for m in dict.fromkeys(cardm + defm + [s for _, _, s in selections])) + body)
         try:
             r = subprocess.run([lake, "env", "lean", gen], cwd=root, capture_output=True, text=True,
                                timeout=170)
@@ -765,21 +766,25 @@ def card_routes(root):
     for m, k, _ in read_tsv(os.path.join(root, "tools", "card-interface.tsv"), 3):
         if k != "route":
             continue
-        if (m in out or not re.fullmatch(r"IsaWitness(?:\.[A-Za-z_]\w*)+", m) or
-                (m != "IsaWitness.Base.Tools.InputDecide" and
+        if (m in out or (m != "Sail.AbstractRealRat" and not re.fullmatch(r"IsaWitness(?:\.[A-Za-z_]\w*)+", m)) or
+                (m not in ("IsaWitness.Base.Tools.InputDecide", "Sail.AbstractRealRat") and
                  not {"Interface", "Export"}.intersection(m.split(".")))):
             raise ValueError(f"card-interface.tsv: duplicate or non-public route {m!r}")
         out.add(m)
     return out
 
 
-def read_card_constants(root):
+def card_selections(root):
     """Read exact theorem grants. Import routes confer no theorem privileges."""
     rows = read_tsv(os.path.join(root, "tools", "card-constants.tsv"), 3)
     if len({c for c, _, _ in rows}) != len(rows):
         raise ValueError("duplicate named card grant")
     for c, m, _ in rows:
         if c.rsplit(".", 1)[-1] in {
+            "pmuInstSpec_quietChoicePair_discharged",
+            "spePre_quietChoicePair_discharged",
+            "pmuInstRetired_quietChoicePair_discharged",
+            "ct0_chain_fetched",
             "retWord_spair",
             "retWord_hdec",
             "ret_decodeExecute_spair_off",
@@ -788,11 +793,21 @@ def read_card_constants(root):
             "ret_decodeExecute_spair_offSR",
             "sret_decode_pair_off",
         }:
-            raise ValueError(f"card-constants.tsv: known-vacuous RET grant {c}")
+            raise ValueError(f"card-constants.tsv: known-vacuous grant {c}")
         if not (re.fullmatch(r"[A-Za-z_][\w'.!?]*", c) and re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", m)
                 and m.split(".")[0] in ISA_ROOTS):
             raise ValueError(f"card-constants.tsv: bad row {c!r} {m!r}")
-    return [(c, m) for c, m, _ in rows]
+    for _, m, route in rows:
+        if (not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", route)
+                or (m.split(".")[0] == "IsaWitness" and
+                    (not route.startswith("IsaWitness.") or not {"Export", "Interface"}.intersection(route.split("."))))
+                or (m.split(".")[0] != "IsaWitness" and route != m)):
+            raise ValueError(f"card-constants.tsv: invalid public selection {route!r} for {m!r}")
+    return rows
+
+
+def read_card_constants(root):
+    return [(c, m) for c, m, _ in card_selections(root)]
 
 
 def read_osw_constants(root):
@@ -1256,8 +1271,9 @@ def c_card(root, mods):
     try:
         cardm, defm = read_card_interface(root)
         card = set(cardm) | set(defm) | card_routes(root)
-        cardc = read_card_constants(root)
-        card.update(m for _, m in cardc if "Export" in m.split("."))
+        selections = card_selections(root)
+        cardc = [(c, m) for c, m, _ in selections]
+        card.update(s for _, _, s in selections if s.startswith("IsaWitness."))
         data = read_card_data(root)
         if {n for n, _ in cardc} & {n for n, _ in data}:
             raise ValueError("raw data row also appears as a citable constant")
