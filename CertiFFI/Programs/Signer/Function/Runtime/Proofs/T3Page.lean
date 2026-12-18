@@ -73,26 +73,7 @@ theorem image_launch {r : LaunchRecord} {k : LinuxK}
   apply image_of_page _ el0_launch stored
   · rw [base]; decide
   · intro va b low h
-    change IsaWitness.Std.Translate.el0ReadByte? launch va = some b at h
-    by_cases hp : va.toNat / 4096 = entryPage / 4096
-    · let i := va.toNat % 4096
-      have hi : i < 4096 := Nat.mod_lt _ (by decide)
-      have he : va = BitVec.ofNat 64 (entryPage + i) := by
-        apply BitVec.eq_of_toNat_eq
-        rw [BitVec.toNat_ofNat]
-        unfold i entryPage at *
-        omega
-      refine ⟨i,hi,?_,?_⟩
-      · rw [base,he]
-        apply BitVec.eq_of_toNat_eq
-        rw [BitVec.toNat_add, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
-        unfold Facts.entryOff entryPage entry
-        simp only [BitVec.toNat_sub, BitVec.toNat_ofNat]
-        omega
-      · rw [he] at h
-        exact Option.some.inj (h.symm.trans (readPage i hi).1)
-    · rw [read_off va low hp] at h
-      cases h
+    rw [base]
+    exact page_launch va b low h
   · rw [pc_launch,base,BitVec.sub_add_cancel]
-
 end CertiFFI.Programs.Signer.Runtime.T3
