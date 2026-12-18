@@ -77,7 +77,21 @@ def verify(root):
     return lib, tag, digest
 
 
+def owner_view(root):
+    return runpy.run_path(str(Path(root)/"tools/owner_records.py"))["view"](root)
+
+
+def deployment(t):
+    rows = table(t / "deployment.tsv", "program profile runtime instance constraint bridge guard")
+    require(len(rows) == 1, "expected one active deployment")
+    return rows[0]
+
+
 def composite(root):
+    return projected_composite(owner_view(root))
+
+
+def projected_composite(root):
     lib, tag, digest = verify(root)
     catalog = runpy.run_path(str(lib / "tools/catalog.py"))
     profiles(Path(root) / "tools", tag, digest)
@@ -90,13 +104,17 @@ def profiles(t, tag, digest):
     for profile, program, base, release, lock in rows:
         require(profile not in result, "duplicate profile " + profile)
         require((release,lock) == (tag,digest), f"{profile}: OSWitness release or lock changed")
-        require(profile != "v1-signer" or program == "signer-v2", "reserved signer profile")
+        require(profile != deployment(t)[1] or program == deployment(t)[0], "reserved profile")
         result[profile] = (program,base,release,lock)
     require(result, "empty profile table")
     return result
 
 
 def bindings(root):
+    return projected_bindings(owner_view(root))
+
+
+def projected_bindings(root):
     lib, tag, digest = verify(root)
     t = Path(root) / "tools"
     active = profiles(t, tag, digest)
@@ -134,8 +152,8 @@ def bindings(root):
     require(seen == set(claims), f"missing deployment bindings {sorted(set(claims)-seen)}")
     require(anchors, "no active claim")
     for claim, _, profile, *_ in anchors:
-        if claims[claim] == "signer-v2":
-            require(profile == "v1-signer", f"{claim}: wrong launcher")
+        if claims[claim] == deployment(t)[0]:
+            require(profile == deployment(t)[1], f"{claim}: wrong launcher")
     notes = disclosures(t, lib, anchors, requirements)
     rulings = table(t / "rulings.tsv", "id by date scope note expires")
     require([r for r in rulings if r[0] == "D2522"] == [ruling(notes)], "D2522 ruling mismatch")
@@ -182,8 +200,8 @@ def disclosures(t, lib, anchors, requirements):
             if pid in premises:
                 p = premises[pid]
                 pending.update(refs(p[3]+" "+p[5], [pid], ids))
-        if row[2] == "signer-v2":
-            selected.add("LAUNCHCFG")
+        if row[2] == deployment(t)[0]:
+            selected.add(deployment(t)[4])
         for cid, _, _, _, _, pid, *_ in library:
             if cid.startswith("CC-"):
                 if cid in re.findall(r"\bCC-[A-Z0-9-]+", row[4]):
@@ -201,25 +219,30 @@ def requirements_sha(ids, params):
     return hashlib.sha256(json.dumps([ids, params], separators=(",",":")).encode()).hexdigest()
 
 
-def signer_library(root):
-    anchors = bindings(root)
+def program_library(root):
+    return projected_program_library(owner_view(root)).resolve()
+
+
+def projected_program_library(root):
+    anchors = projected_bindings(root)
     lib, tag, digest = verify(root)
-    owners = profiles(Path(root)/"tools", tag, digest)
+    t = Path(root)/"tools"
+    owners = profiles(t, tag, digest)
     # bindings has already matched every anchor to its active claim's program.
-    require(any(row[2] == "v1-signer" and owners[row[2]][0] == "signer-v2" for row in anchors),
-            "no signer launcher binding")
+    require(any(row[2] == deployment(t)[1] and owners[row[2]][0] == deployment(t)[0] for row in anchors),
+            "no program launcher binding")
     return lib
 
 
 if __name__ == "__main__":
-    print(signer_library(Path(__file__).resolve().parents[1]))
+    print(program_library(Path(__file__).resolve().parents[1]))
 
 
-def instance_checks(lib, required):
-    """Typecheck the actual signer deployment for every applicable observer field.
+def instance_checks(lib, required, runtime, instance):
+    """Typecheck the selected deployment for every applicable observer field.
     Stock THP is on. Only the host-wide never route requires memory.thp=false."""
     rows = table(lib / "library.tsv", "id kind generic grades instances row status tier satisfier lean sat fal")
-    out = ["section", "open CertiFFI.Programs.Signer.Runtime OSWitness.Machine OSWitness.Contract",
+    out = ["section", f"open {runtime} OSWitness.Machine OSWitness.Contract",
            "variable (r : LaunchRecord) (path : List UInt8) (fp : IsaWitness.Std.State → List Buffer)",
            "  (f : ArmFull.Feature → Bool) (exec : RealRun → Prop)"]
     fields = set()
@@ -234,5 +257,5 @@ def instance_checks(lib, required):
                 fields.add((field, value))
     require(("observers.tracer","false") in fields, "missing tracer obligation")
     for field, value in sorted(fields):
-        out.append(f"example : (signerD r path fp f exec).{field} = {value} := rfl")
+        out.append(f"example : ({instance} r path fp f exec).{field} = {value} := rfl")
     return "\n".join(out + ["end", ""])

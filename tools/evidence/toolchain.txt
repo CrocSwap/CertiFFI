@@ -1,4 +1,0 @@
-objdump: GNU objdump (GNU Binutils for Ubuntu) 2.42
-readelf: GNU readelf (GNU Binutils for Ubuntu) 2.42
-nm: GNU nm (GNU Binutils for Ubuntu) 2.42
-python: 3.12.3

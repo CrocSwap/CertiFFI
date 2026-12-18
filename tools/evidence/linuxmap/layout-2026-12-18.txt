@@ -1,7 +1,0 @@
-# D-LINUXMAP (v) layout record (boss D2476). Read 2026-12-18T09:54:41Z by layout.py, unprivileged.
-boot_id	89b423f6-e5aa-407a-ae3a-db3d6285cbbd
-version_signature	Ubuntu 7.0.0-1019.19~24.04.2-nvidia 7.0.14
-config	CONFIG_ARM64_VA_BITS=48
-config	CONFIG_ARM64_TAGGED_ADDR_ABI=y
-AT_HWCAP2	0x801af3ff
-vvar	e8e27cb6b000-e8e27cb6f000

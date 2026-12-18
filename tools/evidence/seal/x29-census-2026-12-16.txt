@@ -1,9 +1,0 @@
-X29 OTHER                                         4 sites in     3 functions
-X29 add x29, sp, #imm (frame setup)             851 sites in   840 functions
-X29 ldp x29 from [sp..] (epilogue restore)    14043 sites in 10609 functions
-X29 mov x29, sp (frame setup)                  9905 sites in  9889 functions
-X29-OTHER 12e144 _start                                                  mov x29, #0x0
-X29-OTHER 3f0f28 __longjmp                                               ldp x29, x4, [x0, #80]
-X29-OTHER 4047d0 thread_start                                            mov x29, #0x0
-X29-OTHER 4048c0 thread_start                                            mov x29, #0x0
-X29-PAIR frame setups preceded by stp x29,x30 at the address x29 receives: 10756 paired, 0 unpaired
