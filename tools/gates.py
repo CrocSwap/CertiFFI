@@ -1186,7 +1186,8 @@ def _core_ticks(core):
 def solo_retime(root, mod):
     """Doug D2452 (as IsaWitness C4, D740): rebuild `mod` alone, pinned to the idlest reserved land core, with the
     hook's thread setting (LEAN_NUM_THREADS=4), after removing its trace so lake recompiles it. (seconds, note), the
-    seconds as lake reports them; (None, why) if no valid re-time. A run OVER 60 s whose core carried more than 5%
+    seconds from lake's own `Built <mod> (t)` line (no such line, e.g. a cache restore: no valid re-time);
+    (None, why) if no valid re-time. A run OVER 60 s whose core carried more than 5%
     foreign CPU (core busy time minus this run's own CPU time, over its wall time; D2447) is discarded and tried
     again, up to 3 times; a run within 60 s stands even if contended (foreign load can only slow it, and on a
     sub-second rebuild a couple of kernel ticks already exceed 5%). Only the module's own outputs are rewritten
@@ -1217,7 +1218,9 @@ def solo_retime(root, mod):
         own = (ru1.ru_utime - ru0.ru_utime) + (ru1.ru_stime - ru0.ru_stime)
         foreign = max(0.0, (c1[0] - c0[0]) / hz - own) / max(wall, 1e-6)
         got = [parse_duration(m[2]) for m in (BUILT_RE.match(l) for l in r.stdout.splitlines()) if m and m[1] == mod]
-        solo = got[0] if got and got[0] is not None else wall
+        if not got or got[0] is None:   # reviewer-2 LOW-1: a restore (artifact cache) is not a recompile; never use wall
+            return None, f"no recompile observed for {mod} on core {core} (no parseable Built line)"
+        solo = got[0]
         last = f"core {core}, foreign CPU {100 * foreign:.0f}%, attempt {attempt}"
         if solo <= 60.0 or foreign <= SOLO_FOREIGN_MAX:   # foreign load only slows a run: a contended pass stands
             return solo, last
