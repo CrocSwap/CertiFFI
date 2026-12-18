@@ -1233,6 +1233,10 @@ def g_lock(root, mods):
                 if len(c) == 3 and c[0] == "file" and c[1] not in files and os.path.lexists(os.path.join(root, c[1])):
                     v.append(f"{c[1]}: locked at the base but its lock.tsv row is gone while the file exists "
                              f"(Doug D2440: a row is removed only with its file)")
+    elif ARGS.base:   # reviewer-2 LOW-1: the hook path (an explicit base) must not pass vacuously
+        v.append(f"removed-row check (Doug D2440) cannot run: --base {ARGS.base} given but {root} is not a git top level")
+    else:
+        print("G-lock: removed-row check (Doug D2440) skipped: root is not its own git top level", file=sys.stderr)
     return v
 
 

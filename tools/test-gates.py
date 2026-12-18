@@ -1717,6 +1717,10 @@ if scenario("glockdrop"):
                 "--base", base)
     os.remove(os.path.join(d, "tools", "lockmerge.py"))   # the file goes with its row: fine
     expect_ok("glockdrop", d, "G-lock", "--base", base)
+    # reviewer-2 LOW-1: a root that is not its own git top level cannot run the check; with an explicit --base (the
+    # hook path) that is a violation, not a vacuous pass
+    shutil.rmtree(os.path.join(d, ".git"))   # now a plain dir inside the enclosing repository
+    expect_fail("glockdrop", d, "G-lock", ["removed-row check (Doug D2440) cannot run: --base"], "--base", base)
 
 # boss D2426 (rule 4): tools/lock.tsv merge driver (tools/lockmerge.py). Two branches that relock disjoint locked
 # files merge cleanly and the merged lock equals a relock of the merged tree (G-lock OK); both rehashing the same
