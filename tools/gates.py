@@ -2208,7 +2208,7 @@ def c_level(root, mods):
      L2 a chip/os-deployment row whose statement names a program fact (@facts:<Program>.) has a program half.
      L3 the library of deployment constraints stays program-generic: only a constraints.tsv entry of kind
         'launcher' or 'program-gate' (PROGRAM_SCOPED_KINDS) may cite (column row) a program-level row, and a
-        'program-gate' entry MUST cite a program set row (runtime-arch/ct-m3, boss D2490: a gate check of one
+        'program-gate' entry MUST cite a program set row (runtime-arch/ct-m3; the kind awaits boss's ruling: a gate check of one
         program's process or image; the registry keeps it to that program's deploy profile).
      L4 no program set row has the id of a chip/os-deployment premises.tsv row (no deployment fact in a set);
         a set row's own level must be program (program_premises).
