@@ -199,6 +199,8 @@ if not A.only:   # parent: every scenario as a child process, PAR at a time
     print(f"test-gates (all, {PAR} parallel): {'OK' if not bad else str(bad) + ' scenarios failed'} "
           f"{time.perf_counter() - t0:.0f} s")
     sys.exit(1 if bad else 0)
+if A.only not in re.findall(r'^if scenario\("([\w-]+)"\)', open(__file__, encoding="utf-8").read(), re.M):
+    sys.exit(f"test-gates: no scenario {A.only!r}" + (" (boss D2436: run evidence-a and evidence-b)" if A.only == "evidence" else ""))
 
 
 MOD = "module\n@[expose] public section\n"
@@ -1046,7 +1048,23 @@ if scenario("misc"):
     expect_fail("misc", d, "C-flow", ["flow-check: FAIL test"])
 
 # C-evidence (R3, Doug D2336): static evidence checks, cached by input hash, failing closed
-if scenario("evidence"):
+# evidence is split in two halves, each under the 5-min probe limit (boss D2436, rule 8). The halves are the old
+# block cut once: evidence-a ends with its copy restored and checks that it equals a fresh copy, so evidence-b
+# starting from a fresh copy runs exactly what the single block ran. Each half also pins its check count.
+EV_N = {"evidence-a": 19, "evidence-b": 43}   # PASS/MISS lines per half; a dropped or added check changes it
+_ev_seen = [0]
+def _ev_count(line):
+    if line.startswith(("PASS evidence:", "MISS evidence:")): _ev_seen[0] += 1
+_builtin_print = print
+def print(*a, **k):   # module-level: the helpers here (expect_fail, runev, ...) resolve print to this
+    if a and isinstance(a[0], str): _ev_count(a[0])
+    _builtin_print(*a, **k)
+def ev_done(half):
+    ok = _ev_seen[0] == EV_N[half]
+    _builtin_print(f"{'PASS' if ok else 'MISS'} {half}: {_ev_seen[0]} evidence checks ran, pinned {EV_N[half]}")
+    if not ok: FAILS.append(f"{half}: ran {_ev_seen[0]} evidence checks, EV_N pins {EV_N[half]}")
+
+if scenario("evidence-a"):
     CACHE = os.path.join(BASE, "evcache")
     def runev(d, scen, want_ok, needles, *args):
         """run.py directly (developer mode: PHASEC_EVIDENCE_CACHE set); assert rc and needles."""
@@ -1150,10 +1168,30 @@ if scenario("evidence"):
     shutil.copy(os.path.join(ROOT, "tools", "evidence", "check", "D-VDSO.py"), os.path.join(d, "tools", "evidence", "check", "D-VDSO.py"))
     shutil.copy(os.path.join(ROOT, "tools", "evidence", "check", "D-VDSO.py"), os.path.join(d, "tools", "evidence", "check", "D-EXTRA.py"))
     expect_fail("evidence", d, "C-evidence", ["check D-EXTRA.py is for a row not in required.txt"])
-    # boss 17:07Z: diff-triggered. A git scenario whose base is its own first commit.
     shutil.copy(os.path.join(ROOT, "tools", "evidence", "check", "required.txt"), os.path.join(d, "tools", "evidence", "check", "required.txt"))
     os.remove(os.path.join(d, "tools", "evidence", "check", "D-EXTRA.py"))
     write(d, "tools/evidence/results/signer.tsv", open(os.path.join(ROOT, "tools/evidence/results/signer.tsv")).read())
+    # the seam: this copy is back to a fresh copy (no file added, removed or changed), so evidence-b may start
+    # from a fresh copy; the developer cache is no longer exported
+    import filecmp
+    def _diff(a, b, rel=""):
+        c = filecmp.dircmp(a, b)
+        out = [rel + x for x in c.left_only + c.right_only + c.diff_files + c.funny_files]
+        out += [y for x in c.common_dirs for y in _diff(os.path.join(a, x), os.path.join(b, x), rel + x + "/")]
+        return out
+    seam = [y for x in ("CertiFFI", "tools", "docs") for y in _diff(os.path.join(d, x), os.path.join(ROOT, x), x + "/")]
+    seam = [x for x in seam if "__pycache__" not in x]
+    ok = not seam and "PHASEC_EVIDENCE_CACHE" not in os.environ
+    _builtin_print(f"{'PASS' if ok else 'MISS'} evidence-a: the copy at the seam equals a fresh copy")
+    if not ok: FAILS.append(f"evidence-a seam: copy differs from ROOT: {seam[:10]}")
+    ev_done("evidence-a")
+
+if scenario("evidence-b"):
+    d = copy("evidence")
+    good = open(os.path.join(d, "tools", "facts", "signer.tsv"), encoding="utf-8").read()
+    sys.path.insert(0, os.path.join(d, "tools", "evidence", "check"))   # as evidence-a set it: _common from the copy
+    import importlib
+    # boss 17:07Z: diff-triggered. A git scenario whose base is its own first commit.
     img = [l.split("\t") for l in open(os.path.join(d, "tools", "images.tsv")).read().splitlines()[1:]]
     pin = os.path.join(BASE, "pinned.elf")                   # the facts image, copied, so it can be swapped
     fsha = re.search(r"(?m)^sha\t(\S+)", good)[1].removeprefix("0x")
@@ -1392,6 +1430,7 @@ if scenario("evidence"):
     print(f"{'PASS' if ok else 'MISS'} evidence: svc_numbers resolves only the straight-line mov (ldp/branch target/call/writeback/br reset)")
     if not ok:
         FAILS.append(f"evidence: svc_numbers plant: got {sv}")
+    ev_done("evidence-b")
 
 # C-gen: card-gen output must be tied to a pinned image (reviewer-3 N7)
 if scenario("cgen"):
