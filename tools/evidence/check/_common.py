@@ -470,3 +470,159 @@ def strace_shape(chk, runs):
             chk.fail("%s: post-seal calls %r" % (p, [l.split("(")[0] for l in post]))
         out.append((ls[:s[0]], post))
     return out
+
+
+TRUST_RETIRED = {"D-SIGNERLAUNCH": "retired by D-TRUSTVL (burn-3 00:15Z)"}
+# R3 conjunct rows not yet machine-covered, each with the piece that closes it (boss D2448). A cited row that is
+# uncovered must be here (else FAIL); an entry that is covered now, or no longer cited, prints INFO to drop it.
+TRUST_OPEN = {"D-R1-THP": "R3 P1b (deploy-gate params)",
+              "D-IMAGEUNMOD": "R3 P1b (deploy-gate params)", "D-SEALRES": "R3 P8 (root run)", "D-READDESCDISJ": "R3 P9 (root run)"}
+# Rows no host or static check can show (boss D2448 R3 P7, plan class 'doc/attestation, no check possible'): named
+# here with their basis so they are never silently 'pending'. Reported as class ATTESTED, never as checked.
+TRUST_ATTESTED = {"D-EXTDEBUG": "Doug D1702 attestation: no external debugger since cold reset; the nine external-debug "
+                                "atoms' reset values are IMPDEF and assumed 0 (not readable from Linux without a "
+                                "CoreSight/APB debug reader)"}
+
+
+def trust_refs(text, self_ids, all_ids=()):
+    """Premise ids a row's statement+evidence text cites: D-/M-/R- ids, minus self_ids. A prose wildcard such as
+    'D-R1-*' EXPANDS to every id in all_ids with that prefix (reviewer-2 LOW-1 on 4326d5a6), so a new row covered
+    only by the wildcard is still required."""
+    ids = set(re.findall(r"\b((?:[DM]-[A-Z0-9][A-Z0-9-]*[A-Z0-9])|R-\d+)\b(?!-\*)", text))
+    for pre in re.findall(r"\b([DM]-[A-Z0-9][A-Z0-9-]*-)\*", text):
+        ids |= {i for i in all_ids if i.startswith(pre)}
+    return sorted(ids - set(self_ids))
+
+
+def trust_cover(refs, kinds, required, gated, open_=None, retired=None):
+    """Coverage of the cited conjunct rows (boss D2448 R3 P6). kinds: id -> premises kind; required: C-evidence
+    required ids; gated: id -> deploy-gate constraint ids (cited:<id>, required by a profile). Returns
+    (bad, info, table) where table = [(id, class)]."""
+    open_ = TRUST_OPEN if open_ is None else open_
+    retired = TRUST_RETIRED if retired is None else retired
+    bad, info, table = [], [], []
+    for i in refs:
+        if i in retired:
+            if i in kinds: bad.append("%s is listed retired but is a premises.tsv row" % i)
+            table.append((i, "retired")); continue
+        if i not in kinds: bad.append("cites %s, which is not a premises.tsv row" % i); continue
+        cls = ("C-evidence" if i in required else "deploy-gate:" + ",".join(gated[i]) if gated.get(i) else
+               "model-premise (named, Lean-side)" if kinds[i] == "model-premise" else
+               "firmware-premise (attestation)" if kinds[i] == "firmware-premise" else
+               "ATTESTED (no check possible): " + TRUST_ATTESTED[i] if i in TRUST_ATTESTED else None)
+        if cls is None:
+            if i in open_: cls = "OPEN: " + open_[i]
+            else: bad.append("conjunct row %s (%s) has no check (not in required.txt, no profile-required cited policy) and is not OPEN" % (i, kinds[i]))
+        elif i in open_: info.append("%s is covered now (%s): drop it from TRUST_OPEN" % (i, cls))
+        if cls: table.append((i, cls))
+    for i in sorted(set(open_) - set(refs)): info.append("TRUST_OPEN lists %s, which the row no longer cites" % i)
+    return bad, info, table
+
+
+def trust_inputs(root, profile="v1-signer"):
+    t = os.path.join(root, "tools")
+    P = [l.split("\t") for l in open(os.path.join(t, "premises.tsv"), encoding="utf-8").read().splitlines()[1:] if l]
+    req = {l.strip() for l in open(os.path.join(t, "evidence", "check", "required.txt"), encoding="utf-8")
+           if l.strip() and not l.startswith("#")}
+    C = [l.split("\t") for l in open(os.path.join(t, "constraints.tsv"), encoding="utf-8").read().splitlines()[1:] if l]
+    # only the signer's own profile counts (reviewer-2 LOW-2 on 4326d5a6): a dev/test profile covers no signer conjunct
+    prof = {l.split("\t")[1] for l in open(os.path.join(t, "deploy-profiles.tsv"), encoding="utf-8").read().splitlines()[1:]
+            if l and l.split("\t")[0] == profile}
+    gated = {}
+    for c in C:
+        if c[6].startswith("cited:") and c[0] in prof: gated.setdefault(c[6][6:], []).append(c[0])
+    return {r[0]: r for r in P}, req, gated
+_MOVI = re.compile(r"^([xw])([0-8]), #(0x[0-9a-f]+|\d+)$")
+
+
+def _movi(op, args):
+    """`mov xN|wN, #imm` (N <= 8) -> (N, imm), else None."""
+    m = _MOVI.match(args.replace("  ", " ")) if op == "mov" else None
+    return (int(m.group(2)), int(m.group(3), 0)) if m else None
+
+
+def mlock_seal(lines, allow):
+    """D-R1-MLOCK static (boss D2448 R3 P5; FIXED SHAPES, fail closed: reviewer-2 MED-1/2/3, LOW-1 on b78c8d6c).
+    On objdump -d lines of the pinned image, with allow = the post-seal filter's allowlist:
+     (a) allow has none of munlock 229, mlockall 230 (mlockall(MCL_FUTURE) alone CLEARS VM_LOCKED on every current
+         VMA, mm/mlock.c apply_mlockall_flags), munlockall 231;
+     (b) the image has exactly one resolved svc 230 (mlockall) and exactly one resolved svc 277 (seccomp), in the
+         same function F, 230 before 277;
+     (c) the lock's arguments, by shape: the instructions right before the 230 svc are a run of `mov xN|wN, #imm`
+         (N <= 8) only; in it the last x0 move is #0x3 (MCL_CURRENT|MCL_FUTURE, no MCL_ONFAULT) and the last x8
+         move is #0xe6, and no branch target lies after either of them (through the svc). Anything else before the
+         svc that could set x0 (an svc, a call, a load, a register move) ends the run, so x0 is then unknown: FAIL;
+     (d) from the 230 svc to the 277 svc the code is straight line: no branch target, call, b, br or ret; the only
+         other svc is prctl 167, whose shape is as in (c) with x0 = #0x26 (PR_SET_NO_NEW_PRIVS) and x8 = #0xa7;
+         every svc is followed at once by `cbnz x0, T` with one T for all;
+     (e) T is `bl X`, and X is exactly: `mov xN, #imm`* then one svc resolving to 94 (exit_group) then brk or udf:
+         straight line, so a failed lock or prctl can only exit, never reach the seal.
+    Returns (bad, F, unresolved svc functions)."""
+    bad = []
+    if allow & {229, 230, 231}: bad.append("post-seal allowlist admits %r (munlock/mlockall/munlockall)" % sorted(allow & {229, 230, 231}))
+    sv = svc_numbers(lines)
+    unres = sorted({f for f, _, n in sv if n is None})
+    s230 = [(f, a) for f, a, n in sv if n == 230]
+    s277 = [(f, a) for f, a, n in sv if n == 277]
+    if len(s230) != 1 or len(s277) != 1 or s230[0][0] != s277[0][0] or s230[0][1] >= s277[0][1]:
+        return bad + ["mlockall svc %r, seccomp svc %r: not one each, in one function, mlockall first" % (s230, s277)], None, unres
+    F, a0, a1 = s230[0][0], s230[0][1], s277[0][1]
+    HDR = re.compile(r"^([0-9a-f]+) <(.+)>:$"); INS = re.compile(r"^\s*([0-9a-f]+):\s+(\S+)\s*(.*)$")
+    funcs, fn = {}, None
+    for l in lines:
+        m = HDR.match(l)
+        if m: fn = m.group(2); funcs.setdefault(fn, []); continue
+        m = INS.match(l)
+        if m and fn is not None: funcs[fn].append((int(m.group(1), 16), m.group(2), m.group(3).split("//")[0].strip()))
+    ins = funcs[F]
+    targets = {int(m.group(1), 16) for f in funcs.values() for _, op, args in f if BRANCH.match(op)
+               for m in [re.search(r"\b([0-9a-f]+) <", args)] if m}
+
+    def shape(k, x0want, x8want, what):
+        """ins[k] is an svc: the maximal run of mov-immediates right before it must set x0 = x0want and
+        x8 = x8want, with no branch target after either move (through the svc)."""
+        j = k
+        while j > 0 and _movi(ins[j - 1][1], ins[j - 1][2]): j -= 1
+        run_ = [(ins[q][0], _movi(ins[q][1], ins[q][2])) for q in range(j, k)]
+        for reg, want in ((0, x0want), (8, x8want)):
+            last = [q for q, (a, mv) in enumerate(run_) if mv[0] == reg]
+            if not last or run_[last[-1]][1][1] != want:
+                bad.append("%s at %x: x%d is %s, not #%#x by a mov right before (fixed shape)" % (
+                    what, ins[k][0], reg, "#%#x" % run_[last[-1]][1][1] if last else "unknown", want)); continue
+            if any(a in targets for a, _ in run_[last[-1] + 1:]) or ins[k][0] in targets:
+                bad.append("%s at %x: a branch target after the x%d move" % (what, ins[k][0], reg))
+
+    ix = [k for k, (a, _, _) in enumerate(ins) if a == a0][0]
+    shape(ix, 0x3, 0xe6, "mlockall")
+    T, k = set(), ix
+    while True:
+        a, op, args = ins[k]
+        if a > a1: break
+        if a != a0 and a in targets: bad.append("branch target %x between mlockall and seccomp" % a)
+        if op in ("bl", "blr", "br", "ret", "b") or (BRANCH.match(op) and op != "cbnz"):
+            bad.append("%s at %x between mlockall and seccomp" % (op, a))
+        if op == "svc":
+            n = [n for f, s, n in sv if s == a][0]
+            if n not in (230, 167, 277): bad.append("svc %r at %x between mlockall and seccomp" % (n, a))
+            if n == 167: shape(k, 0x26, 0xa7, "prctl")
+            nx = ins[k + 1] if k + 1 < len(ins) else (0, "", "")
+            m = re.match(r"x0, ([0-9a-f]+) <", nx[2]) if nx[1] == "cbnz" else None
+            if not m: bad.append("svc at %x not followed by cbnz x0" % a)
+            else: T.add(int(m.group(1), 16))
+        elif op == "cbnz" and not args.startswith("x0,"): bad.append("cbnz on %s at %x" % (args.split(",")[0], a))
+        k += 1
+    if len(T) != 1:
+        bad.append("failure targets %r: not one" % sorted(T))
+    else:
+        t = [(op, args) for a, op, args in ins if a == min(T)]
+        m = re.match(r"[0-9a-f]+ <([^>+]+)>", t[0][1]) if t and t[0][0] == "bl" else None
+        if not m or m.group(1) not in funcs: bad.append("failure target %x is %r, not a bl to a function" % (min(T), t))
+        else:
+            X = m.group(1); xi = funcs[X]
+            ops = [op for _, op, _ in xi]
+            q = 0
+            while q < len(xi) and _movi(xi[q][1], xi[q][2]): q += 1
+            xs = [n for f, _, n in sv if f == X]
+            if not (len(xi) == q + 2 and ops[q] == "svc" and ops[q + 1] in ("brk", "udf") and xs == [94]):
+                bad.append("failure handler %s is %r with svc %r, not mov-immediates, exit_group 94, brk/udf (fixed shape)" % (X, ops, xs))
+    return bad, F, unres

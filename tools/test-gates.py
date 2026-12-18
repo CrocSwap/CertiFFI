@@ -1051,7 +1051,7 @@ if scenario("misc"):
 # evidence is split in two halves, each under the 5-min probe limit (boss D2436, rule 8). The halves are the old
 # block cut once: evidence-a ends with its copy restored and checks that it equals a fresh copy, so evidence-b
 # starting from a fresh copy runs exactly what the single block ran. Each half also pins its check count.
-EV_N = {"evidence-a": 19, "evidence-b": 43}   # PASS/MISS lines per half; a dropped or added check changes it
+EV_N = {"evidence-a": 19, "evidence-b": 76}   # PASS/MISS lines per half; a dropped or added check changes it
 _ev_seen = [0]
 def _ev_count(line):
     if line.startswith(("PASS evidence:", "MISS evidence:")): _ev_seen[0] += 1
@@ -1318,6 +1318,79 @@ if scenario("evidence-b"):
     ct0plant("a card entry missing from the record", "D-CT0LAYOUT",
              lambda s: re.sub(r"(?m)^E entry 2 pc .*\n", "", s), "entries are not exactly 1..")
     ct0plant("x0 4 mod 8", "D-CT0LIMBALIGN", e1set(x0="%x" % (int(e1[2], 16) - 4)), "not 8-aligned")
+    # D-TRUSTV/D-TRUSTVL conjunct coverage (boss D2448 R3 P6): _common.trust_cover / trust_refs, then the real check
+    tcm = importlib.import_module("_common")
+    TK = {"D-A": "deployment-premise", "D-B": "deployment-premise", "M-C": "model-premise"}
+    def trustplant(name, got, want):
+        ok = got if want is None else (want in got)
+        print(f"{'PASS' if ok else 'MISS'} evidence: trust_cover {name}")
+        if not ok:
+            FAILS.append(f"evidence: trust_cover {name}: {got}")
+    trustplant("baseline covered", not tcm.trust_cover(["D-A", "M-C"], TK, {"D-A"}, {}, {}, {})[0], None)
+    trustplant("deploy-gate counts as covered", not tcm.trust_cover(["D-A", "D-B"], TK, {"D-A"}, {"D-B": ["X"]}, {}, {})[0], None)
+    trustplant("cited id is not a row", " ".join(tcm.trust_cover(["D-A", "D-Z"], TK, {"D-A"}, {}, {}, {})[0]), "D-Z, which is not a premises.tsv row")
+    trustplant("uncovered and not OPEN", " ".join(tcm.trust_cover(["D-B"], TK, set(), {}, {}, {})[0]), "conjunct row D-B")
+    trustplant("uncovered but OPEN passes", not tcm.trust_cover(["D-B"], TK, set(), {}, {"D-B": "P9"}, {})[0], None)
+    trustplant("covered OPEN entry is reported", " ".join(tcm.trust_cover(["D-A"], TK, {"D-A"}, {}, {"D-A": "P9"}, {})[1]), "drop it from TRUST_OPEN")
+    trustplant("retired id that is a row", " ".join(tcm.trust_cover(["D-A"], TK, {"D-A"}, {}, {}, {"D-A": "x"})[0]), "listed retired")
+    trustplant("refs expand the D-R1-* wildcard and skip self (reviewer-2 LOW-1)", tcm.trust_refs("D-R1-* and D-R1-KSM, R-3; M-MEMCOVER; D-TRUSTV.",
+               ["D-TRUSTV"], ["D-R1-KSM", "D-R1-NEW", "D-VHE"]) == ["D-R1-KSM", "D-R1-NEW", "M-MEMCOVER", "R-3"], None)
+    rq = open(os.path.join(d, "tools/evidence/check/required.txt")).read()
+    write(d, "tools/evidence/check/required.txt", rq.replace("D-NOPTRACE\n", ""))
+    r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-TRUSTVL.py"), d], capture_output=True, text=True)
+    write(d, "tools/evidence/check/required.txt", rq)
+    ok = r.returncode != 0 and "conjunct row D-NOPTRACE" in r.stdout + r.stderr
+    print(f"{'PASS' if ok else 'MISS'} evidence: D-TRUSTVL a cited row loses its check")
+    if not ok:
+        FAILS.append(f"evidence: D-TRUSTVL plant: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
+    # reviewer-2 LOW-2: a policy required only by another profile does not cover a signer conjunct
+    cq, pq = (open(os.path.join(d, "tools", f)).read() for f in ("constraints.tsv", "deploy-profiles.tsv"))
+    write(d, "tools/evidence/check/required.txt", rq.replace("D-NOPTRACE\n", ""))
+    write(d, "tools/constraints.tsv", re.sub(r"(?m)^(NOPTRACE\t(?:[^\t]*\t){4})-\tlibrary$", r"\1D-NOPTRACE\tcited:D-NOPTRACE", cq))
+    write(d, "tools/deploy-profiles.tsv", pq + "dev\tNOPTRACE\tt\n")
+    r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-TRUSTVL.py"), d], capture_output=True, text=True)
+    ok = (open(os.path.join(d, "tools", "constraints.tsv")).read() != cq and r.returncode != 0 and "conjunct row D-NOPTRACE" in r.stdout + r.stderr)
+    for f, s in (("evidence/check/required.txt", rq), ("constraints.tsv", cq), ("deploy-profiles.tsv", pq)): write(d, "tools/" + f, s)
+    print(f"{'PASS' if ok else 'MISS'} evidence: D-TRUSTVL a policy required only by another profile does not cover")
+    if not ok:
+        FAILS.append(f"evidence: D-TRUSTVL other-profile plant: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
+    # R3 P7: an ATTESTED row is its own class, never 'checked'
+    tt = tcm.trust_cover(["D-EXTDEBUG"], {"D-EXTDEBUG": "deployment-premise"}, set(), {}, {}, {})
+    trustplant("attested row is classed ATTESTED", not tt[0] and tt[2][0][1].startswith("ATTESTED (no check possible)"), None)
+    # D-TLBMAINT (R3 P7): a drifted source anchor, and a strace run with an mmap, each FAIL (check run on a copy)
+    def tlbplant(name, key, edit, want):
+        src_ = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-TLBMAINT\t" + key)][0]
+        cp = os.path.join(BASE, "tlb-%s-plant" % key)
+        write(BASE, os.path.basename(cp), edit(open(os.path.expanduser(src_)).read()))
+        write(d, "tools/evidence/check/external.txt", egood.replace(src_ + "\tD-TLBMAINT\t" + key, cp + "\tD-TLBMAINT\t" + key))
+        r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-TLBMAINT.py"), d], capture_output=True, text=True)
+        write(d, "tools/evidence/check/external.txt", egood)
+        ok = r.returncode != 0 and want in r.stdout + r.stderr
+        print(f"{'PASS' if ok else 'MISS'} evidence: D-TLBMAINT {name}")
+        if not ok:
+            FAILS.append(f"evidence: D-TLBMAINT {name}: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
+    def swap1540(s):
+        L = s.split("\n"); L[1539], L[1540] = L[1540], L[1539]; return "\n".join(L)
+    tlbplant("reclaim frees before the flush", "vmscan", swap1540, "vmscan.c:1540-1541 flush then free")
+    tlbplant("flush_tlb_mm without the sync", "tlbflush", lambda s: s.replace("\t__tlbi_user(aside1is, asid);\n\t__tlbi_sync_s1ish();", "\t__tlbi_user(aside1is, asid);"), "flush_tlb_mm")
+    tlbplant("a run maps memory", "strace1", lambda s: s.replace("mprotect(", "mmap(", 1), "mapping calls")
+    kr = open(os.path.join(d, "tools/evidence/kernel/running-kernel-2026-12-18.txt")).read()
+    write(d, "tools/evidence/kernel/running-kernel-2026-12-18.txt", kr.replace("7.0.0-1019.19~24.04.2-nvidia", "7.0.0-1019.18~24.04.1-nvidia"))
+    r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-TLBMAINT.py"), d], capture_output=True, text=True)
+    write(d, "tools/evidence/kernel/running-kernel-2026-12-18.txt", kr)
+    ok = r.returncode != 0 and "is not upload 7.0.0-1019.19~24.04.2" in r.stdout + r.stderr
+    print(f"{'PASS' if ok else 'MISS'} evidence: D-TLBMAINT running kernel is another upload (reviewer-2 LOW-2)")
+    if not ok:
+        FAILS.append(f"evidence: D-TLBMAINT running-kernel plant: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
+    fxp = os.path.join(d, "tools/facts/signer.tsv"); fxs_ = open(fxp).read()
+    write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(filterAllow\t)([^\t]*)", lambda m: m.group(1) + m.group(2) + ",214", fxs_, 1))
+    r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-TLBMAINT.py"), d], capture_output=True, text=True)
+    write(d, "tools/facts/signer.tsv", fxs_)
+    ok = r.returncode != 0 and "not in the mapping-neutral set" in r.stdout + r.stderr
+    print(f"{'PASS' if ok else 'MISS'} evidence: D-TLBMAINT allowlist admits brk (reviewer-2 LOW-1)")
+    if not ok:
+        FAILS.append(f"evidence: D-TLBMAINT brk plant: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
+    tlbplant("a run mprotects writable", "strace1", lambda s: s.replace("PROT_READ) = 0", "PROT_READ|PROT_WRITE) = 0", 1), "pre-seal mprotect")
     # D-CT0LAYOUT (3) static pool-only (reviewer-2 LOW-2): _common.pool_only on synthetic disassembly
     pcm = importlib.import_module("_common")
     pgood = """0000000000001000 <v2_pool_mmap>:
@@ -1360,6 +1433,62 @@ if scenario("evidence-b"):
     poolplant("helper mprotects (reviewer-2 LOW-1 on 882ba16f)", pgood.replace("    1028:\tret\n",
               "    1028:\tbl\t1300 <helper_y>\n0000000000001300 <helper_y>:\n    1300:\tbl\t1400 <mprotect>\n"), "helper_y calls mprotect")
     poolplant("prim_aligned bypasses the hook", pgood.replace("    1010:\tbl\t1000 <v2_pool_mmap>\n", "    1010:\tnop\n"), "does not call v2_pool_mmap")
+    # D-R1-MLOCK (boss D2448 R3 P5): _common.mlock_seal on synthetic disassembly
+    mgood = """0000000000002000 <v1_setup_failure>:
+    2000:\tmov\tx8, #0x5e
+    2004:\tsvc\t#0x0
+    2008:\tbrk\t#0x3e8
+0000000000002010 <v1_seal>:
+    2010:\tmov\tx0, #0x3
+    2014:\tmov\tx8, #0xe6
+    2018:\tsvc\t#0x0
+    201c:\tcbnz\tx0, 2040 <v1_seal+0x30>
+    2020:\tmov\tx0, #0x26
+    2024:\tmov\tx8, #0xa7
+    2028:\tsvc\t#0x0
+    202c:\tcbnz\tx0, 2040 <v1_seal+0x30>
+    2030:\tmov\tx8, #0x115
+    2034:\tsvc\t#0x0
+    2038:\tcbnz\tx0, 2040 <v1_seal+0x30>
+    203c:\tret
+    2040:\tbl\t2000 <v1_setup_failure>
+"""
+    def mlockplant(name, text, want, allow=(22, 64, 94, 98)):
+        bad = pcm.mlock_seal(text.splitlines(), set(allow))[0]
+        ok = (not bad) if want is None else any(want in b for b in bad)
+        print(f"{'PASS' if ok else 'MISS'} evidence: mlock_seal {name}")
+        if not ok:
+            FAILS.append(f"evidence: mlock_seal {name}: {bad}")
+    mlockplant("baseline is clean", mgood, None)
+    mlockplant("allowlist admits munlockall", mgood, "munlock/mlockall/munlockall", allow=(22, 64, 94, 98, 231))
+    mlockplant("allowlist admits mlockall (MCL_FUTURE alone unlocks)", mgood, "munlock/mlockall/munlockall", allow=(22, 64, 94, 98, 230))
+    mlockplant("MCL_FUTURE only", mgood.replace("2010:\tmov\tx0, #0x3", "2010:\tmov\tx0, #0x2"), "x0 is #0x2, not #0x3")
+    mlockplant("no mlockall", mgood.replace("#0xe6", "#0xe5"), "not one each")
+    mlockplant("seccomp before mlockall", mgood.replace("#0xe6", "#0xtmp").replace("#0x115", "#0xe6").replace("#0xtmp", "#0x115"), "mlockall first")
+    mlockplant("a call between lock and seal", mgood.replace("2020:\tmov\tx0, #0x26", "2020:\tbl\t2000 <v1_setup_failure>"), "bl at 2020")
+    mlockplant("lock result unchecked", mgood.replace("201c:\tcbnz\tx0, 2040 <v1_seal+0x30>", "201c:\tnop"), "not followed by cbnz x0")
+    mlockplant("failure handler returns", mgood.replace("2008:\tbrk\t#0x3e8", "2008:\tret"), "failure handler")
+    # reviewer-2 MED-1/2/3, LOW-1 on b78c8d6c: each was a false PASS of the first version
+    mlockplant("svc clobbers x0 before the lock (MED-1)", mgood.replace("    2014:\tmov\tx8, #0xe6\n",
+               "    2012:\tmov\tx8, #0x7c\n    2013:\tsvc\t#0x0\n    2014:\tmov\tx8, #0xe6\n"), "x0 is unknown")
+    mlockplant("ldp writes x0 as second destination (MED-2)", mgood.replace("    2014:\tmov\tx8, #0xe6\n",
+               "    2014:\tmov\tx8, #0xe6\n    2016:\tldp\tx1, x0, [sp]\n"), "x0 is unknown")
+    mlockplant("register move into x0 before the lock", mgood.replace("    2014:\tmov\tx8, #0xe6\n",
+               "    2014:\tmov\tx8, #0xe6\n    2016:\tmov\tx0, x5\n"), "x0 is unknown")
+    mlockplant("handler jumps back to the seal (MED-3)", mgood.replace("    2000:\tmov\tx8, #0x5e\n",
+               "    1ffc:\tb\t2030 <v1_seal+0x20>\n    2000:\tmov\tx8, #0x5e\n"), "failure handler")
+    mlockplant("prctl with other arguments (LOW-1)", mgood.replace("2020:\tmov\tx0, #0x26", "2020:\tmov\tx0, #0x16"), "prctl at 2028: x0 is #0x16")
+    mlockplant("branch target between the x0 move and the lock", mgood.replace("203c:\tret", "203c:\tb\t2014 <v1_seal+0x4>"), "branch target after the x0 move")
+    # D-R1-MLOCK recorded half: a strace run without mlockall FAILs the check (run directly on a copy)
+    msrc = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-R1-MLOCK\tstrace1")][0]
+    write(BASE, "full-1-mlock-plant.txt", "".join(l for l in open(os.path.expanduser(msrc)).read().splitlines(True) if "mlockall(" not in l))
+    write(d, "tools/evidence/check/external.txt", egood.replace(msrc + "\tD-R1-MLOCK\tstrace1", os.path.join(BASE, "full-1-mlock-plant.txt") + "\tD-R1-MLOCK\tstrace1"))
+    r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-R1-MLOCK.py"), d], capture_output=True, text=True)
+    ok = r.returncode != 0 and "mlockall calls []" in r.stdout + r.stderr
+    print(f"{'PASS' if ok else 'MISS'} evidence: D-R1-MLOCK strace run without mlockall")
+    if not ok:
+        FAILS.append(f"evidence: D-R1-MLOCK strace plant: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
+    write(d, "tools/evidence/check/external.txt", egood)
     # R3a: a recorded strace run without the dumpable call FAILs D-NOPTRACE (external.txt redirected to a copy)
     src = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-NOPTRACE\tstrace1")][0]
     cp = os.path.join(BASE, "full-1-plant.txt")
