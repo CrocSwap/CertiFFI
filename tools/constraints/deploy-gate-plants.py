@@ -6,7 +6,8 @@ is read from the fake root; a check NONODE that declares no node; and the REAL N
 Prints 'PLANT <name> <expected> <rc> VERDICT <v>' where rc is 0 iff the run record is PASS and v is the
 record verdict ('FAIL' when the launch was refused). Each plant also asserts the wrapper's exit code and
 whether the command ran; a mismatch prints 'VERDICT WRONG'."""
-import os, shutil, struct, subprocess, sys, tempfile
+import os, runpy, shutil, struct, subprocess, sys, tempfile
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RCRUN = os.path.join(os.path.dirname(HERE), "evidence", "linuxmap", "rc-run.sh")
@@ -63,7 +64,11 @@ def plant(name, expect, pre="PASS", ex="PASS", during="", cmd_rc=0, profile="p",
             print(f"PLANT {name} {expect} {0 if v == 'PASS' else 1} VERDICT {v}")
             return
         wr = os.path.join(t, "launch-plant.sh")   # the real wrapper, pointed at the fake root
-        open(wr, "w").write(open(os.path.join(t, "launch.sh")).read().replace('--record "$R"', '--record "$R" --root "$RTA_ROOT"'))
+        ls = open(os.path.join(t, "launch.sh")).read()
+        lp = ls.replace('--record "$R"', '--record "$R" --root "$RTA_ROOT"')
+        if ls.count('--record "$R"') != 2 or lp == ls:   # reviewer-2 nit: never fall back to the REAL host root
+            raise SystemExit("deploy-gate-plants: launch.sh no longer has the two '--record \"$R\"' gate calls to redirect")
+        open(wr, "w").write(lp)
         body = f'touch "{ran}"; {(during or ":").replace("ROOT", root)}; exit {cmd_rc}'
         env = dict(os.environ, RTA_ROOT=root)
         env.pop("RTA_GATE_RECORD", None)
@@ -170,3 +175,97 @@ lc_plant("rcrun-launchcfg-signer-pid-clean", "PASS", "", 0)
 lc_plant("rcrun-launchcfg-refused-fails-run", "FAIL", "--skip ign", 6)
 lc_plant("rcrun-launchcfg-env-LC_PLANT-ignored", "FAIL", "", 6, env_plant="--interp-ok")
 lc_plant("rcrun-launchcfg-wrong-image-sha-refused", "FAIL", "", 6, want="0" * 64)
+
+
+# reviewer-2 LOW-1 on 10f5cab7 (R3 P1): plants through the REAL v1-signer profile, with the real registry, the
+# real profile file and the real checks it requires, on a fake root that satisfies every requirement. Each
+# requirement has a plant that breaks only its condition and must refuse the launch; so a profile edit that
+# drops a requirement turns that plant PASS (wrong), and a requirement added without a root here fails the
+# quiet baseline. VPROOT_BREAK must name exactly the profile's required policies (checked below).
+TOOLS = os.path.dirname(HERE)
+VPROOT = dict(NOPERF_ROOT, **{
+    "proc/sys/vm/compact_unevictable_allowed": "0\n",
+    "proc/sys/kernel/numa_balancing": "0\n", "sys/devices/system/node/node0/cpulist": "0-19\n",
+    "sys/kernel/mm/ksm/run": "0\n", "sys/kernel/mm/ksm/pages_shared": "0\n", "sys/kernel/mm/ksm/pages_sharing": "0\n",
+    "sys/devices/system/memory/memory0/state": "online\n", "sys/devices/system/memory/memory1/state": "online\n",
+    "proc/meminfo": "MemTotal:       131072 kB\nCmaTotal:              0 kB\n",
+    "proc/cmdline": "BOOT_IMAGE=/vmlinuz root=UUID=x ro quiet splash\n"})
+# Use the IDVIEW unit plants' synthetic MRS transcript. The copied checker
+# below keeps the real comparison and census. No live CPU pinning in plants.
+ID_TEST = runpy.run_path(os.path.join(HERE, "IDVIEW", "plants.py"))
+VPROOT.update(ID_TEST["BASE"])
+VPROOT["mrs"] = "".join(ID_TEST["LINES"])
+VPROOT.update({
+    "proc/sys/kernel/random/boot_id": "11111111-1111-1111-1111-111111111111",
+    "proc/bootconfig": "", "sys/class/misc/kvm/dev": "10:232",
+    "boot/config-7.0.0-1019-nvidia": 'CONFIG_CMDLINE="console=ttyAMA0"\nCONFIG_CMDLINE_FROM_BOOTLOADER=y\nCONFIG_KVM=y\nCONFIG_BOOT_CONFIG=y\n',
+    "sys/bus/platform/devices/serial": "",
+})
+VPROOT.update({f"sys/devices/system/cpu/cpu{i}/regs/identification/midr_el1": "0x410fd871" for i in range(20)})
+VPROOT.update({f"sys/firmware/acpi/tables/{n}": "" for n in ("APIC", "FACP", "DSDT", "dynamic/SSDT1")})
+VPROOT.update({f"sys/bus/platform/drivers/sdei/{n}": "" for n in ("bind", "unbind", "uevent")})
+VPROOT_BREAK = {
+    "VHE": {"sys/class/misc/kvm/dev": "10:233"},
+    "NOFWFIRST": {"sys/firmware/acpi/tables/HEST": ""},
+    "IDVIEW": {"mrs": VPROOT["mrs"].replace(" 4 ", " 5 ")},
+    "NOPERF": {"proc/sys/kernel/perf_event_paranoid": "-1\n"},
+    "R1-COMPACT": {"proc/sys/vm/compact_unevictable_allowed": "1\n"},
+    "R1-NUMABAL": {"proc/sys/kernel/numa_balancing": "1\n"},
+    "R1-KSM": {"sys/kernel/mm/ksm/run": "1\n"},
+    "R1-HOTPLUG": {"sys/devices/system/memory/memory1/state": "offline\n"},
+}
+
+
+def vplant(name, expect, brk=None, want_rc=0, want_ran=True, profile="v1-signer"):
+    d = tempfile.mkdtemp(prefix="rta-dg-v1-")
+    try:
+        t = os.path.join(d, "tools", "constraints")
+        os.makedirs(t)
+        for f in ("constraints.tsv", "deploy-profiles.tsv", "premises.tsv"):
+            shutil.copy(os.path.join(TOOLS, f), os.path.join(d, "tools", f))
+        for f in ("deploy-gate.py", "launch.sh"):
+            shutil.copy(os.path.join(HERE, f), t)
+        req = [l.split("\t")[1] for l in open(os.path.join(TOOLS, "deploy-profiles.tsv")).read().splitlines()[1:]
+               if l.split("\t")[0] == profile]
+        for c in req:
+            if os.path.isdir(os.path.join(HERE, c)):
+                shutil.copytree(os.path.join(HERE, c), os.path.join(t, c))
+        if "IDVIEW" in req:
+            check = Path(t) / "IDVIEW" / "linux.py"
+            reader = check.rename(check.with_name("reader.py"))
+            ID_TEST["stub"](check, reader)
+        root = os.path.join(d, "root")
+        for rel, txt in dict(VPROOT, **(brk or {})).items():
+            os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+            open(os.path.join(root, rel), "w").write(txt)
+        rec, ran = os.path.join(d, "rec"), os.path.join(d, "ran")
+        wr = os.path.join(t, "launch-plant.sh")
+        ls = open(os.path.join(t, "launch.sh")).read()
+        lp = ls.replace('--record "$R"', '--record "$R" --root "$RTA_ROOT"')
+        if ls.count('--record "$R"') != 2 or lp == ls:   # reviewer-2 nit: never fall back to the REAL host root
+            raise SystemExit("deploy-gate-plants: launch.sh no longer has the two '--record \"$R\"' gate calls to redirect")
+        open(wr, "w").write(lp)
+        env = dict(os.environ, RTA_ROOT=root)
+        env.pop("RTA_GATE_RECORD", None)
+        env.pop("RTA_GATE_NONCE", None)
+        r = subprocess.run(["sh", wr, profile, rec, "--", "sh", "-c", f'touch "{ran}"'], capture_output=True, text=True,
+                           timeout=120, env=env)
+        v = open(os.path.join(rec, "verdict")).read().strip() if os.path.exists(os.path.join(rec, "verdict")) else "FAIL"
+        good = r.returncode == want_rc and os.path.exists(ran) == want_ran
+        print(f"PLANT {name} {expect} {0 if v == 'PASS' else 1} VERDICT {v if good else 'WRONG'}")
+        if os.environ.get("PLANT_VERBOSE") or not good:
+            print(f"  (rc {r.returncode}, want {want_rc}; ran {os.path.exists(ran)}, want {want_ran})\n" + r.stdout + r.stderr)
+    finally:
+        shutil.rmtree(d)
+
+
+V1REQ = sorted(l.split("\t")[1] for l in open(os.path.join(TOOLS, "deploy-profiles.tsv")).read().splitlines()[1:]
+               if l.split("\t")[0] == "v1-signer")
+V1POL = sorted(c for c in V1REQ if os.path.isfile(os.path.join(HERE, c, "linux.py")))
+print(f"PLANT v1-signer-plant-set-matches-profile PASS {0 if V1POL == sorted(VPROOT_BREAK) else 1} VERDICT "
+      f"{'PASS' if V1POL == sorted(VPROOT_BREAK) else 'FAIL'}")
+if V1POL != sorted(VPROOT_BREAK):
+    print(f"  (profile requires {V1POL}; plants break {sorted(VPROOT_BREAK)})")
+vplant("v1-signer-quiet", "PASS")
+for c in sorted(VPROOT_BREAK):
+    vplant(f"v1-signer-{c.lower()}-broken-refused", "FAIL", VPROOT_BREAK[c], want_rc=3, want_ran=False)

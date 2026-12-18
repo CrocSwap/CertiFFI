@@ -9,7 +9,6 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-runner = runpy.run_path(str(HERE.parent / "host_plants.py"))["plant"]
 CPU = "sys/devices/system/cpu"
 BASE = {f"{CPU}/{k}": "0-19\n" for k in ("possible", "present", "online")}
 LINES = [f"{cpu} {0x9444c004} 4 1000000000\n" for cpu in range(20)]
@@ -28,6 +27,7 @@ with patch("subprocess.run") as run:
 
 
 def tests(check):
+    runner = runpy.run_path(str(HERE.parent / "host_plants.py"))["plant"]
     plant = functools.partial(runner, check, dict(BASE, mrs="".join(LINES)))
     plant("all-twenty", "PASS")
     plant("offline", pre={f"{CPU}/online": "0-18"})
@@ -46,7 +46,12 @@ def tests(check):
         plant(name + "-exit", during={"mrs": "".join(lines)})
 
 
-with tempfile.TemporaryDirectory() as tmp:
-    wrapper = Path(tmp) / "stub.py"
-    wrapper.write_text("CHECK = " + repr(str(HERE / "linux.py")) + "\n" + STUB)
-    tests(wrapper)
+def stub(wrapper, reader):
+    wrapper.write_text("CHECK = " + repr(str(reader)) + "\n" + STUB)
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        wrapper = Path(tmp) / "stub.py"
+        stub(wrapper, HERE / "linux.py")
+        tests(wrapper)
