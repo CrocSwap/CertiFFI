@@ -206,11 +206,11 @@ VPROOT.update({f"sys/firmware/acpi/tables/{n}": "" for n in ("APIC", "FACP", "DS
 VPROOT.update({f"sys/bus/platform/drivers/sdei/{n}": "" for n in ("bind", "unbind", "uevent")})
 # Doug D2451 (R3 P1b): the sealed signer stand-in is PID 4242 in the fake root (THP disabled)
 SPID = 4242
-VPROOT[f"proc/{SPID}/status"] = "Name:\tsigner-v2.elf\nSeccomp:\t2\nTHP_enabled:\t0\n"
+VPROOT[f"proc/{SPID}/status"] = "Name:\tsigner-v2.elf\nNoNewPrivs:\t1\nSeccomp:\t2\nTHP_enabled:\t0\n"
 # breaks seen only in the run: the seal phase FAILs (the launcher stops the signer: rc 7) or the exit phase FAILs;
 # either way the run record is FAIL and launch.sh exits 4, after the command ran
 VPROOT_BREAK_RUN = {
-    "R1-THP-PROC": dict(brk={f"proc/{SPID}/status": "Name:\tsigner-v2.elf\nSeccomp:\t2\nTHP_enabled:\t1\n"}),
+    "R1-THP-PROC": dict(brk={f"proc/{SPID}/status": "Name:\tsigner-v2.elf\nNoNewPrivs:\t1\nSeccomp:\t2\nTHP_enabled:\t1\n"}),
     "IMAGE-IMMUTABLE": dict(during='printf x >> "IMG"'),
 }
 VPROOT_BREAK = {
@@ -298,6 +298,8 @@ for c in sorted(VPROOT_BREAK_RUN):
 vplant("v1-signer-no-image-refused", "FAIL", image=False, want_rc=3, want_ran=False)
 vplant("v1-signer-seal-phase-skipped-fails", "FAIL", seal=None, want_rc=4)
 vplant("v1-signer-seal-without-pid-fails", "FAIL", seal="", want_rc=4)
+vplant("v1-signer-seal-pid-not-sealed-fails", "FAIL", want_rc=4,   # reviewer-2 LOW-1 on d1deb6bc
+       brk={f"proc/{SPID}/status": "Name:\tsh\nNoNewPrivs:\t0\nSeccomp:\t0\nTHP_enabled:\t0\n"})
 vplant("v1-signer-param-unknown-fact-fails", "FAIL", want_rc=4,
        params_edit=lambda s: s.replace("@facts:Signer.filterAllow", "@facts:Signer.noSuchFact"))
 SEALS = []

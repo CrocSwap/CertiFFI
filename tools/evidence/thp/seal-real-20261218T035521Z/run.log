@@ -1,0 +1,47 @@
+signer /home/doug/fleet/rw/linuxmap-root/bin/signer-v2.elf sha256 d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b
+PASS NOPERF (cited:D-NOPERF) 0.03 s
+PASS VHE (cited:D-VHE) 0.04 s
+PASS NOFWFIRST (cited:D-NOFWFIRST) 0.03 s
+PASS IDVIEW (cited:D-IDVIEW) 0.21 s
+PASS R1-COMPACT (cited:D-R1-COMPACT) 0.02 s
+PASS R1-NUMABAL (cited:D-R1-NUMABAL) 0.02 s
+PASS R1-KSM (cited:D-R1-KSM) 0.01 s
+PASS R1-HOTPLUG (cited:D-R1-HOTPLUG) 0.03 s
+SKIP R1-THP-PROC: not run in phase pre (@phases seal)
+PASS IMAGE-IMMUTABLE (cited:D-IMAGEUNMOD) 0.02 s
+VERDICT PASS
+pipe pre-filled with 65536 bytes
+signer PID 234647
+Name:	signer-v2.elf
+State:	S (sleeping)
+VmLck:	  332612 kB
+THP_enabled:	0
+Threads:	1
+NoNewPrivs:	1
+Seccomp:	2
+Seccomp_filters:	1
+SKIP NOPERF: not run in phase seal (@phases exit,pre)
+SKIP VHE: not run in phase seal (@phases exit,pre)
+SKIP NOFWFIRST: not run in phase seal (@phases exit,pre)
+SKIP IDVIEW: not run in phase seal (@phases exit,pre)
+SKIP R1-COMPACT: not run in phase seal (@phases exit,pre)
+SKIP R1-NUMABAL: not run in phase seal (@phases exit,pre)
+SKIP R1-KSM: not run in phase seal (@phases exit,pre)
+SKIP R1-HOTPLUG: not run in phase seal (@phases exit,pre)
+PASS R1-THP-PROC (cited:D-R1-THP) 0.03 s
+SKIP IMAGE-IMMUTABLE: not run in phase seal (@phases exit,pre)
+VERDICT PASS
+drained 65600 bytes
+signer exit status 0
+PASS seal phase recorded PASS (the profile has seal-phase checks)
+PASS NOPERF (cited:D-NOPERF) 0.03 s
+PASS VHE (cited:D-VHE) 0.03 s
+PASS NOFWFIRST (cited:D-NOFWFIRST) 0.03 s
+PASS IDVIEW (cited:D-IDVIEW) 0.07 s
+PASS R1-COMPACT (cited:D-R1-COMPACT) 0.03 s
+PASS R1-NUMABAL (cited:D-R1-NUMABAL) 0.03 s
+PASS R1-KSM (cited:D-R1-KSM) 0.03 s
+PASS R1-HOTPLUG (cited:D-R1-HOTPLUG) 0.04 s
+SKIP R1-THP-PROC: not run in phase exit (@phases seal)
+PASS IMAGE-IMMUTABLE (cited:D-IMAGEUNMOD) 0.03 s
+VERDICT PASS

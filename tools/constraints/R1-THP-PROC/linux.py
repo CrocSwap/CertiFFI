@@ -17,7 +17,8 @@ usage: python3 -I linux.py [--root /] --phase pre|exit --state FILE --pid PID
 'VERDICT PASS' (rc 0) or 'VERDICT FAIL' (rc 1); a missing control or any error fails closed."""
 import argparse, json, os, sys
 
-POSTSEAL_DENY = (167,)   # arm64: prctl (PR_SET_THP_DISABLE 0 would re-enable THP)
+POSTSEAL_DENY = (167, 233)   # arm64: prctl (PR_SET_THP_DISABLE 0 would re-enable THP); madvise (MADV_HUGEPAGE /
+                             # MADV_COLLAPSE would form THP; reviewer-2 LOW-2 on d1deb6bc)
 
 
 def filter_allow(spec, deny, cond, why):
@@ -39,6 +40,7 @@ def main():
     ap.add_argument("--state", required=True)
     ap.add_argument("--pid", type=int)
     ap.add_argument("--filter-allow")
+    ap.add_argument("--require-sealed", choices=("0", "1"), default="0")   # reviewer-2 LOW-1 on d1deb6bc
     a = ap.parse_args()
     root = os.path.abspath(a.root)
     fail = False
@@ -59,6 +61,9 @@ def main():
         v = st.get("THP_enabled", "<missing>").strip()
         seen["THP_enabled"] = v
         cond(v == "0", f"pid {a.pid}: THP_enabled {v} (need 0: PR_SET_THP_DISABLE)")
+        if a.require_sealed == "1":   # the PID is the SEALED deployment, from the same read (dumpable 0 keeps status readable)
+            sc, nnp = st.get("Seccomp", "<missing>").strip(), st.get("NoNewPrivs", "<missing>").strip()
+            cond(sc == "2" and nnp == "1", f"pid {a.pid}: Seccomp {sc}, NoNewPrivs {nnp} (need 2 and 1: the sealed deployment)")
     filter_allow(a.filter_allow, POSTSEAL_DENY, cond, "no PR_SET_THP_DISABLE 0 after the seal")
     if a.phase == "pre":
         json.dump(seen, open(a.state, "w"))
