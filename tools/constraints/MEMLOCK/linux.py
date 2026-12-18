@@ -11,7 +11,13 @@ closed; the file is readable under dumpable 0); and the program cannot change it
 setrlimit (164) and prlimit64 (261) are not in the post-seal syscall allowlist, --filter-allow
 N,N,... (a profile parameter, @facts:Signer.filterAllow); without --filter-allow FAIL. With
 --require-sealed 1 the same PID must be the sealed deployment (Seccomp 2, NoNewPrivs 1). At exit
-the same reading must hold if the process is still alive.
+the process must still be alive (a dead pid FAILs closed) and be the SAME process: the starttime
+(/proc/PID/stat field 22) saved at pre must match (no PID reuse; reviewer-2 LOW-1), and the
+reading must be unchanged.
+Scope (reviewer-2 LOW-2): another process of the same uid could lower the signer's limit from
+outside with prlimit64(pid, ...) after the seal. That does not unlock pages already locked, and
+no post-seal mapping exists to be affected (mmap is not in the post-seal allowlist), so residency
+is unaffected; the check does not claim the limit stays unlimited against such a writer.
 usage: python3 -I linux.py [--root /] --phase pre|exit --state FILE --pid PID --filter-allow N,N,...
        [--require-sealed 0|1]
 'VERDICT PASS' (rc 0) or 'VERDICT FAIL' (rc 1); a missing control or any error fails closed."""
@@ -48,6 +54,9 @@ def main():
         m = [x for x in m if x]
         soft, hard = (m[0].group(1), m[0].group(2)) if len(m) == 1 else ("<missing>", "<missing>")
         seen["memlock"] = [soft, hard]
+        rs_ = f"proc/{a.pid}/stat"
+        print(f"NODE /{rs_}")
+        seen["starttime"] = open(os.path.join(root, rs_)).read().rsplit(")", 1)[1].split()[19]
         cond(soft == "unlimited" and hard == "unlimited",
              f"pid {a.pid}: Max locked memory soft {soft} hard {hard} (need unlimited unlimited)")
         if a.require_sealed == "1":

@@ -11,13 +11,14 @@ import os, resource, shutil, signal, subprocess, sys, tempfile, time
 CHECK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "linux.py")
 PID = 4242
 ALLOW = "94,64,98,22"   # tools/facts/signer.tsv filterAllow
+STAT = f"{PID} (signer) S 1 {PID} {PID} 0 -1 4194560 " + "0 " * 12 + "{} 0 0\n"   # field 22 = starttime
 HEAD = "Limit                     Soft Limit           Hard Limit           Units     \n"
 
 
 def lim(soft, hard, n=1):
     body = HEAD + "Max open files            1024                 524288               files     \n"
     body += f"Max locked memory         {soft:<21}{hard:<21}bytes     \n" * n
-    return {f"proc/{PID}/limits": body}
+    return {f"proc/{PID}/limits": body, f"proc/{PID}/stat": STAT.format(777)}
 
 
 def run(root, phase, state, pid, allow, extra=()):
@@ -61,7 +62,8 @@ U = lim("unlimited", "unlimited")
 plant("unlimited", "PASS", U, need=("soft unlimited hard unlimited",))
 plant("soft-finite", "FAIL", lim("8388608", "unlimited"), pre_only=True, need=("soft 8388608 hard unlimited",))
 plant("hard-finite", "FAIL", lim("unlimited", "8388608"), pre_only=True, need=("soft unlimited hard 8388608",))
-plant("line-missing", "FAIL", {f"proc/{PID}/limits": HEAD}, pre_only=True, need=("soft <missing>",))
+plant("line-missing", "FAIL", {f"proc/{PID}/limits": HEAD, f"proc/{PID}/stat": STAT.format(777)}, pre_only=True, need=("soft <missing>",))
+plant("pid-reused-at-exit", "FAIL", U, during={f"proc/{PID}/stat": STAT.format(999)}, need=("launch -> exit unchanged",))
 plant("line-twice", "FAIL", lim("unlimited", "unlimited", 2), pre_only=True, need=("soft <missing>",))
 plant("no-pid", "FAIL", U, pid=None, pre_only=True, need=("needs --pid",))
 plant("allowlist-has-setrlimit", "FAIL", U, allow=ALLOW + ",164", pre_only=True, need=("NO, allows [164]",))

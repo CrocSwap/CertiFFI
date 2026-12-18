@@ -215,6 +215,7 @@ VPROOT[f"proc/{SPID}/status"] = "Name:\tsigner-v2.elf\nNoNewPrivs:\t1\nSeccomp:\
 # Doug D2487 (4) / boss D2490: MEMLOCK reads the sealed signer's /proc/PID/limits (unlimited locked memory)
 LIMITS = "Limit                     Soft Limit           Hard Limit           Units     \nMax locked memory         {0:<21}{0:<21}bytes     \n"
 VPROOT[f"proc/{SPID}/limits"] = LIMITS.format("unlimited")
+VPROOT[f"proc/{SPID}/stat"] = f"{SPID} (signer-v2.elf) S 1 {SPID} {SPID} 0 -1 4194560 " + "0 " * 12 + "777 0 0\n"
 # breaks seen only in the run: the seal phase FAILs (the launcher stops the signer: rc 7) or the exit phase FAILs;
 # either way the run record is FAIL and launch.sh exits 4, after the command ran
 VPROOT_BREAK_RUN = {
