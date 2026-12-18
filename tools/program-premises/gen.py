@@ -100,15 +100,20 @@ def pinned_facts(path):
     return values
 
 
-def coverage(manifest):
-    """Summarize active field ties, keeping explicit gaps visible."""
+def coverage(manifest, pending=()):
+    """Include pending ties only where no active row names the field."""
     fields = defaultdict(list)
     for program, sha, stem, _, target, relation, *_ in manifest:
         if relation != "external":
             fields[program, sha, target].append((stem, relation))
+    active = set(fields)
+    for key, stem, relation in pending:
+        if key not in active and relation != "external":
+            fields[key].append((stem, relation))
     for key, ties in sorted(fields.items()):
         stems, relations = zip(*ties)
-        status = ("GAP" if "GAP" in relations else
+        status = ("pending-only" if key not in active else
+                  "GAP" if "GAP" in relations else
                   "direct-covered" if "direct" in relations else "support-only")
         yield [*key, status, "|".join(stems), "|".join(relations)]
 
@@ -140,8 +145,12 @@ def generate(tools, *, expand=False):
         result[dest / "premises.tsv"] = encode(BASE + " level tie relation", out)
         result[dest / "consumers.tsv"] = encode(
             "program elf_sha256 id level target relation check consumer note", manifest)
+        pending = (((program, sha, target), stem, relation)
+                   for (f, stem), ties in edges.items()
+                   if f == family and stem not in templates[f]
+                   for target, relation, _, _ in ties)
         result[dest / "coverage.tsv"] = encode(
-            "program elf_sha256 target status stems relations", coverage(manifest))
+            "program elf_sha256 target status stems relations", coverage(manifest, pending))
     return result
 
 

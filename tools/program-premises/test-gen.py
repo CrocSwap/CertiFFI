@@ -76,6 +76,20 @@ class Generation(unittest.TestCase):
         self.assertEqual(fields["B2/B3.ResidentX"][0], "support-only")
         self.assertGreater(len(fields["B2/B3.ResidentX"][1].split("|")), 1)
 
+    def test_pending_visibility(self):
+        fields = {r[2]: r[3:] for r in gen.read(self.tools / SET / "coverage.tsv",
+                                                "program elf_sha256 target status stems relations")}
+        key = ("prog", "sha", "field")
+        pending = [(key, "D-FUTURE", "direct"), (key, "D-OUTSIDE", "external")]
+        self.assertEqual(list(gen.coverage([], pending))[0][3:],
+                         ["pending-only", "D-FUTURE", "direct"])
+        active = [("prog", "sha", "D-NOW", "program", "field", "support")]
+        self.assertEqual(list(gen.coverage(active, pending))[0][3:],
+                         ["support-only", "D-NOW", "support"])
+        if PARITY:
+            self.assertEqual({k for k, v in fields.items() if v[0] == "pending-only"},
+                             {"CardEntryS." + k for k in ("os", "run", "rdd", "leafA", "leafB", "walks")})
+
     def test_mixed_relations(self):
         manifest = [("prog", "sha", "D-" + r.upper(), "program", "field", r)
                     for r in ("support", "direct", "GAP")]

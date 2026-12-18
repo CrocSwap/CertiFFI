@@ -13,7 +13,7 @@ This stage leaves the live premise registry and check wiring unchanged. The init
 signer set reproduces all seven original columns after facts substitution.
 Three rows still contain their original deployment text. P4 replaces that text
 and adds seven program portions listed in `pending.tsv`. The pending stems
-already have reviewed targets in `edges.tsv` and emit no rows until activated.
+already have reviewed targets in `edges.tsv` and emit no premises or consumers until activated.
 Move their IDs out of `pending.tsv` when adding their templates.
 
 ## Adding a program
@@ -38,8 +38,9 @@ BTypeNext across all states. No allocation census is inferred from these rows.
 The external D-LTBTYPE use in Rebuild concerns the entry state only. It
 leaves the GAP on CardEntryS.btypeNext open.
 
-The coverage file groups active program ties by field, excluding external
-consumers and pending stems. The stems and relations are parallel lists.
+The coverage file groups program ties by field, excluding external
+consumers. It lists active ties if any exist. A field with only pending
+stems instead displays their proposed ties with status pending-only. The stems and relations are parallel lists.
 GAP takes precedence if any tie records a missing implication. Otherwise
 direct-covered means at least one row states the field directly. Support-only
 fields still need a separate argument, even with several supporting rows.
