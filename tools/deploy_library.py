@@ -90,7 +90,9 @@ def profiles(t, tag, digest):
     for profile, program, base, release, lock in rows:
         require(profile not in result, "duplicate profile " + profile)
         require((release,lock) == (tag,digest), f"{profile}: OSWitness release or lock changed")
+        require(profile != "v1-signer" or program == "signer-v2", "reserved signer profile")
         result[profile] = (program,base,release,lock)
+    require(result, "empty profile table")
     return result
 
 
@@ -130,17 +132,87 @@ def bindings(root):
         values = sorted(r for r in params if r[0] == profile)
         require(req == requirements_sha(ids, values), f"{claim}: requirements or parameters changed")
     require(seen == set(claims), f"missing deployment bindings {sorted(set(claims)-seen)}")
+    require(anchors, "no active claim")
+    for claim, _, profile, *_ in anchors:
+        if claims[claim] == "signer-v2":
+            require(profile == "v1-signer", f"{claim}: wrong launcher")
+    notes = disclosures(t, lib, anchors, requirements)
+    rulings = table(t / "rulings.tsv", "id by date scope note expires")
+    require([r for r in rulings if r[0] == "D2522"] == [ruling(notes)], "D2522 ruling mismatch")
+    for claim, *_, note in table(t / "ladder.tsv", "claim image_sha model chip stamp audit note"):
+        require(note.count("D2522") == 1 and note.endswith(notes[claim]), f"{claim}: stale D2522 disclosure")
     return anchors
+
+
+DIGEST = "db32c0b228cae427cc84e7f803f5c16299ec95c84ada0159299fbd9af266883c"
+
+
+def ruling(notes):
+    return ["D2522","Doug","2026-12-18",",".join(sorted(notes)),
+            "Temporary untied inventory "+DIGEST+". No meaning or evidence credit.", "-"]
+
+
+def disclosures(t, lib, anchors, requirements):
+    require(hashlib.sha256((lib/"ruling.tsv").read_bytes()).hexdigest() == DIGEST, "D2522 digest")
+    library = table(lib/"library.tsv", "id kind generic grades instances row status tier satisfier lean sat fal")
+    fields = sorted(k[6:] for k,_ in table(lib/"untied.tsv","name ruling") if k.startswith("field:"))
+    refs = runpy.run_path(str(t/"evidence/check/_common.py"))["trust_refs"]
+    premises = {r[0]: r for r in table(t/"premises.tsv","id kind constant statement owner evidence verdict level")}
+    gates = {r[0]:r[5] for r in table(t/"program-gates.tsv","id kind generic grades instances row status tier satisfier")}
+    claims = {r[0]:r for r in table(t/"claims.tsv","theorem statement program premises note status witness unexercised wkind")}
+    notes = {}
+    for claim, _, profile, *_ in anchors:
+        row = claims[claim]
+        program = table(t/"programs"/row[2]/"premises.tsv",
+                        "id kind constant statement owner evidence verdict level tie relation")
+        links = {}
+        for pid, *_, ties, relations in program:
+            links[pid] = {tie.split("#")[1] for tie, relation in zip(ties.split("|"), relations.split("|"), strict=True)
+                          if relation == "external" and tie.startswith("outside:osw:hosts/gb10/premises.tsv#")}
+        ids = set(premises) | {r[5] for r in library} | set(links)
+        selected = {c for p,c,_ in requirements if p == profile}
+        pending = set(row[3].split(",")) | set(refs(row[4], [], ids)) | {gates[c] for c in selected if c in gates}
+        cited = set()
+        while pending:
+            pid = pending.pop()
+            if pid in cited:
+                continue
+            cited.add(pid)
+            pending.update(links.get(pid, ()))
+            if pid in premises:
+                p = premises[pid]
+                pending.update(refs(p[3]+" "+p[5], [pid], ids))
+        if row[2] == "signer-v2":
+            selected.add("LAUNCHCFG")
+        for cid, _, _, _, _, pid, *_ in library:
+            if cid.startswith("CC-"):
+                if cid in re.findall(r"\bCC-[A-Z0-9-]+", row[4]):
+                    selected.add(cid)
+            elif pid != "-" and pid in cited:
+                selected.add(cid)
+        linked = [r for r in library if r[0] in selected]
+        untied = sorted(r[0] for r in linked if r[9] == "untied:D2522")
+        notes[claim] = (f"D2522 conservative inventory (profile, launcher, text references and program ties, not logical dependencies). Untied library links {len(untied)}/{len(linked)} ({','.join(untied)}), "
+                        f"untied deployment fields {len(fields)}/11 ({','.join(fields)}). No meaning or evidence credit.")
+    return notes
 
 
 def requirements_sha(ids, params):
     return hashlib.sha256(json.dumps([ids, params], separators=(",",":")).encode()).hexdigest()
 
 
+def signer_library(root):
+    anchors = bindings(root)
+    lib, tag, digest = verify(root)
+    owners = profiles(Path(root)/"tools", tag, digest)
+    # bindings has already matched every anchor to its active claim's program.
+    require(any(row[2] == "v1-signer" and owners[row[2]][0] == "signer-v2" for row in anchors),
+            "no signer launcher binding")
+    return lib
+
+
 if __name__ == "__main__":
-    root = Path(__file__).resolve().parents[1]
-    bindings(root)
-    print(verify(root)[0])
+    print(signer_library(Path(__file__).resolve().parents[1]))
 
 
 def instance_checks(lib, required):

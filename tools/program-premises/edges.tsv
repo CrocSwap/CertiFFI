@@ -50,11 +50,11 @@ signer	D-LINUXMAP-SIGNER	CardEntryS.os	support	CertiFFI/Generic/Card/LessThanBit
 signer	D-LINUXMAP-SIGNER	B2/B3.ResidentX	support	CertiFFI/Generic/Card/LessThanBit/SuffixBody.lean:87	Footprint ranges and observed maps. LinuxMapLaw separate.
 signer	D-TLBMAINT-SIGNER	CardEntryS.os	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	Post-seal syscall map neutrality via D-SEALRES. Host TLB maintenance separate.
 signer	D-NORESIDUAL-SIGNER	NONE	external	IsaWitness/Cycle/Interface/L6Premises.lean:155	Code mapping evidence only. RunPremises.noResidual is absent from EntryRun.
-signer	D-LINUXMAP-SIGNER	NONE	external	tools/premises.tsv#D-LINUXMAP	The signer premise depends on the host row D-LINUXMAP. Its evidence check remains separate.
-signer	D-NOPTRACE-SIGNER	NONE	external	tools/premises.tsv#D-NOPTRACE	The signer premise depends on the host row D-NOPTRACE. Its evidence check remains separate.
-signer	D-NORESIDUAL-SIGNER	NONE	external	tools/premises.tsv#D-NORESIDUAL	The signer premise depends on the host row D-NORESIDUAL. Its evidence check remains separate.
-signer	D-NORMALLEAF-SIGNER	NONE	external	tools/premises.tsv#D-NORMALLEAF	The signer premise depends on the host row D-NORMALLEAF. Its evidence check remains separate.
-signer	D-R1-THP-SIGNER	NONE	external	tools/premises.tsv#D-R1-THP	The signer premise depends on the host row D-R1-THP. Its evidence check remains separate.
-signer	D-TLBMAINT-SIGNER	NONE	external	tools/premises.tsv#D-TLBMAINT	The signer premise depends on the host row D-TLBMAINT. Its evidence check remains separate.
-signer	D-VDSO-SIGNER	NONE	external	tools/premises.tsv#D-VDSO	The signer premise depends on the host row D-VDSO. Its evidence check remains separate.
-signer	D-SEALRES	NONE	external	tools/premises.tsv#D-SEALRES-OS	The signer premise depends on the host row D-SEALRES-OS (a locked page of a live mapping stays present). Its evidence check remains separate.
+signer	D-LINUXMAP-SIGNER	NONE	external	osw:hosts/gb10/premises.tsv#D-LINUXMAP	The signer premise depends on the host row D-LINUXMAP. Its evidence check remains separate.
+signer	D-NOPTRACE-SIGNER	NONE	external	osw:hosts/gb10/premises.tsv#D-NOPTRACE	The signer premise depends on the host row D-NOPTRACE. Its evidence check remains separate.
+signer	D-NORESIDUAL-SIGNER	NONE	external	osw:hosts/gb10/premises.tsv#D-NORESIDUAL	The signer premise depends on the host row D-NORESIDUAL. Its evidence check remains separate.
+signer	D-NORMALLEAF-SIGNER	NONE	external	osw:hosts/gb10/premises.tsv#D-NORMALLEAF	The signer premise depends on the host row D-NORMALLEAF. Its evidence check remains separate.
+signer	D-R1-THP-SIGNER	NONE	external	osw:hosts/gb10/premises.tsv#D-R1-THP	The signer premise depends on the host row D-R1-THP. Its evidence check remains separate.
+signer	D-TLBMAINT-SIGNER	NONE	external	osw:hosts/gb10/premises.tsv#D-TLBMAINT	The signer premise depends on the host row D-TLBMAINT. Its evidence check remains separate.
+signer	D-VDSO-SIGNER	NONE	external	osw:hosts/gb10/premises.tsv#D-VDSO	The signer premise depends on the host row D-VDSO. Its evidence check remains separate.
+signer	D-SEALRES	NONE	external	osw:hosts/gb10/premises.tsv#D-SEALRES-OS	The signer premise depends on the host row D-SEALRES-OS (a locked page of a live mapping stays present). Its evidence check remains separate.

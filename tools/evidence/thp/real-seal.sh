@@ -6,7 +6,10 @@ set -u
 REPO=/home/doug/fleet/rw/ctm3-phasec
 SIGNER=/home/doug/fleet/rw/linuxmap-root/bin/signer-v2.elf
 WANT=d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b
-GATE_LAUNCH=$REPO/tools/constraints/launch.sh
+P=$REPO
+DEPLOY=$(python3 -I "$P/tools/deploy_library.py") || exit 1
+export DEPLOY_PROGRAM_ROOT="$P"
+GATE_LAUNCH="$DEPLOY/tools/launch.sh"
 GATE_PROFILE=v1-signer
 if [ -z "${RTA_GATE_NONCE:-}" ]; then
   [ "$(sha256sum "$SIGNER" | cut -d" " -f1)" = "$WANT" ] || { echo "signer sha mismatch"; exit 1; }

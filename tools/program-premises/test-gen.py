@@ -77,7 +77,8 @@ class Generation(unittest.TestCase):
         host_ids = {"D-" + name for name in
                     "LINUXMAP NOPTRACE NORESIDUAL NORMALLEAF R1-THP TLBMAINT VDSO".split()}
         header = gen.BASE + " level"
-        live = {r[0]: r for r in gen.read(TOOLS / "premises.tsv", header)}
+        import runpy
+        live = {r[0]: r for r in runpy.run_path(str(TOOLS / "deploy_library.py"))["composite"](TOOLS.parent)[3] if r[7] != "program"}
         signer = {r[0]: r for r in gen.read(self.tools / SET / "premises.tsv", header + " tie relation")}
         self.assertEqual(live["D-LINUXMAP"][2], "LinuxMapLaw")
         self.assertTrue(host_ids.isdisjoint(signer))
@@ -87,13 +88,13 @@ class Generation(unittest.TestCase):
             self.assertEqual(row[2], "-")
             self.assertEqual(row[7], "program")
             ties = list(zip(row[8].split("|"), row[9].split("|"), strict=True))
-            self.assertIn(("outside:tools/premises.tsv#" + host, "external"), ties)
+            self.assertIn(("outside:osw:hosts/gb10/premises.tsv#" + host, "external"), ties)
 
     def test_host_tie_check(self):
         """reviewer-2 MED-1: a host-dependency tie cites the host row's check (or OPEN), not the program check."""
         rows = list(gen.read(self.tools / SET / "consumers.tsv",
                              "program elf_sha256 id level target relation check consumer note"))
-        host = [r for r in rows if r[5] == "external" and r[7].startswith("tools/premises.tsv#")]
+        host = [r for r in rows if r[5] == "external" and r[7].startswith("osw:hosts/gb10/premises.tsv#")]
         self.assertTrue(host)
         required = (TOOLS / "evidence/check/required.txt").read_text().splitlines()
         for r in host:
@@ -104,7 +105,7 @@ class Generation(unittest.TestCase):
         self.assertIn(("D-R1-THP-SIGNER", "OPEN"), {(r[2], r[6]) for r in host})
         # splice: a host tie whose id is malformed fails closed instead of citing the program check
         with self.assertRaisesRegex(ValueError, "malformed host tie"):
-            gen.tie_check("external", "tools/premises.tsv#d-lower", "D-X.py", [])
+            gen.tie_check("external", "osw:hosts/gb10/premises.tsv#d-lower", "D-X.py", [])
         self.assertEqual(gen.tie_check("external", "Some/File.lean:1", "D-X.py", []), "D-X.py")
 
     def test_field_coverage(self):

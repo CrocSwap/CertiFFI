@@ -9,12 +9,17 @@ whether the command ran; a mismatch prints 'VERDICT WRONG'."""
 import os, runpy, shutil, struct, subprocess, sys, tempfile
 from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+TOOLS = Path(__file__).resolve().parent
+api = runpy.run_path(str(TOOLS / "deploy_library.py"))
+LIB, _, _ = api["verify"](TOOLS.parent)
+REQ = api["composite"](TOOLS.parent)[1]
+HERE = LIB / "checks"
+
 # reviewer-2 MED (08:52Z, via sve-v): the stanzas are taken from the LIVE v2 procedure d2403-user.sh (pinned d69f2a75,
 # itself pinned by d2403-run.sh USER_SHA), not from the historical v1 rc-run.sh (v1 image, out-of-tree root-check).
 # Only the BEGIN..END stanzas run here; the plant names keep their rcrun- prefix as stable ids.
-RCRUN = os.path.join(os.path.dirname(HERE), "evidence", "linuxmap", "d2403-user.sh")
-SEALERS = (RCRUN, os.path.join(os.path.dirname(HERE), "evidence", "thp", "real-seal.sh"))
+RCRUN = os.path.join(TOOLS, "evidence", "linuxmap", "d2403-user.sh")
+SEALERS = (RCRUN, os.path.join(TOOLS, "evidence", "thp", "real-seal.sh"))
 FAKE = '''import argparse, os, sys
 ap = argparse.ArgumentParser(); ap.add_argument("--root"); ap.add_argument("--phase"); ap.add_argument("--state")
 a = ap.parse_args()
@@ -23,12 +28,49 @@ print("NODE /node0")
 print("VERDICT " + v); sys.exit(0 if v == "PASS" else 1)
 '''
 NONODE = 'import sys\nprint("PASS nothing read")\nprint("VERDICT PASS")\n'
-REG = "\n".join(["id\tkind\tgeneric\tgrades\tinstances\trow\tstatus",
-                 "FAKE\tpolicy\ta fake host condition\tCT-P\tlinux=tools/constraints/FAKE/linux.py\t-\trequired:p",
-                 "NONODE\tpolicy\ta check that declares no node\tCT-P\tlinux=tools/constraints/NONODE/linux.py\t-\trequired:q",
-                 "NOPERF\tpolicy\tthe real NOPERF check\tCT0\tlinux=tools/constraints/NOPERF/linux.py\t-\trequired:np",
-                 "LEAK\tassumption\tan assumption\tCT0\t-\tD-LEAKCONTRACT\tcited:D-LEAKCONTRACT"]) + "\n"
-PROFILES = "profile\tconstraint\tnote\np\tFAKE\tt\nq\tNONODE\tt\nnp\tNOPERF\tt\npa\tFAKE\tt\npa\tLEAK\tt\n"
+def fixture(d, synthetic):
+    """Isolate the real release tools from mutations to the test inputs."""
+    import hashlib
+    base = Path(d)
+    lib = base / "deploy"
+    t = base / "tools"
+    shutil.copytree(LIB, lib)
+    for name in ("programs","program-gates","facts"):
+        shutil.copytree(TOOLS / name, t / name)
+    for name in ("program-gates","program-profiles","premises","deploy-programs","claims","deploy-params","release"):
+        shutil.copy2(TOOLS / (name+".tsv"), t)
+    if synthetic:
+        program = (t / "deploy-programs.tsv").read_text().splitlines()[1].split("\t")
+        pairs = [("p","FAKE"), ("q","NONODE"), ("np","NOPERF"), ("pa","FAKE"), ("pa","NORME")]
+        for cid, code in [("FAKE",FAKE), ("NONODE",NONODE)]:
+            checks = lib / "checks" / cid
+            checks.mkdir()
+            (checks / "linux.py").write_text(code)
+            (checks / "plants.py").touch()
+            with (lib / "library.tsv").open("a") as f:
+                f.write(f"{cid}\tpolicy\tfixture\tCT0\tlinux=checks/{cid}/linux.py\tD-NOPERF\tcited:D-NOPERF\tbase\tstock\tuntied:fixture\t-\t-\n")
+        for folder,file,rows in [
+            (lib,"profiles", [[p,c,"test"] for p,c in pairs]),
+            (lib,"tiers", [[p,"base","test"] for p in sorted(dict(pairs))]),
+            (t,"deploy-programs", [[p,program[1],p,*program[3:]] for p in sorted(dict(pairs))]),
+            (t,"deploy-params", []), (t,"program-profiles", [])]:
+            path = folder / (file + ".tsv")
+            path.write_text(path.read_text().splitlines()[0]+"\n"+"".join("\t".join(r)+"\n" for r in rows))
+    return str(lib / "tools")
+
+
+def seal_inputs(d):
+    import hashlib
+    lib = Path(d) / "deploy"
+    t = Path(d) / "tools"
+    sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+    (lib / "lock.tsv").write_text(runpy.run_path(str(lib / "tools/relock.py"))["render"](lib))
+    path = t / "deploy-programs.tsv"
+    head,*rows = path.read_text().splitlines()
+    path.write_text(head+"\n"+"".join(r.rsplit("\t",1)[0]+"\t"+sha(lib/"lock.tsv")+"\n" for r in rows))
+    (t / "lock.tsv").write_text("kind\tpath\tsha256\n"+"".join(
+        f"file\t{p.relative_to(d)}\t{sha(p)}\n" for p in t.rglob("*") if p.is_file()))
+
 NOPERF_ROOT = {"proc/sys/kernel/perf_event_paranoid": "4\n", "proc/sys/kernel/perf_user_access": "0\n",
                "proc/sys/kernel/osrelease": "7.0.0-1019-nvidia\n", "sys/module/arm_spe_pmu/refcnt": "0\n",
                "proc/interrupts": "           CPU0       CPU1\n 255:          0          0  GICv3  21 Level     arm_spe_pmu\n"}
@@ -44,16 +86,8 @@ def plant(name, expect, pre="PASS", ex="PASS", during="", cmd_rc=0, profile="p",
           skip_pre=False, via_rcrun=False, stale=None):
     d = tempfile.mkdtemp(prefix="rta-dg-")
     try:
-        t = os.path.join(d, "tools", "constraints")
-        for sub in ("FAKE", "NONODE", "NOPERF"):
-            os.makedirs(os.path.join(t, sub))
-        for f in ("deploy-gate.py", "launch.sh"):
-            shutil.copy(os.path.join(HERE, f), t)
-        shutil.copy(os.path.join(HERE, "NOPERF", "linux.py"), os.path.join(t, "NOPERF"))
-        open(os.path.join(t, "FAKE", "linux.py"), "w").write(FAKE)
-        open(os.path.join(t, "NONODE", "linux.py"), "w").write(NONODE)
-        open(os.path.join(d, "tools", "constraints.tsv"), "w").write(REG)
-        open(os.path.join(d, "tools", "deploy-profiles.tsv"), "w").write(PROFILES)
+        t = fixture(d, True)
+        seal_inputs(d)
         root = os.path.join(d, "root")
         for rel, txt in dict(NOPERF_ROOT, **{"verdict-pre": pre, "verdict-exit": ex, "node0": "1\n"}).items():
             os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
@@ -63,18 +97,19 @@ def plant(name, expect, pre="PASS", ex="PASS", during="", cmd_rc=0, profile="p",
         gate = os.path.join(t, "deploy-gate.py")
         if skip_pre:  # exit without a pre record
             r = subprocess.run([sys.executable, "-I", gate, "--profile", profile, "--phase", "exit", "--record", rec,
-                                "--root", root], capture_output=True, text=True, timeout=60)
+                                "--root", root], capture_output=True, text=True, timeout=60, cwd=d)
             v = ([l.split()[1] for l in r.stdout.splitlines() if l.startswith("VERDICT ")] or ["NONE"])[-1]
             print(f"PLANT {name} {expect} {0 if v == 'PASS' else 1} VERDICT {v}")
             return
-        wr = os.path.join(t, "launch-plant.sh")   # the real wrapper, pointed at the fake root
+        wr = os.path.join(d, "launch-plant.sh")   # the real wrapper, pointed at the fake root
         ls = open(os.path.join(t, "launch.sh")).read()
+        ls = ls.replace('G="$(dirname "$0")/deploy-gate.py"', f'G="{t}/deploy-gate.py"')
         lp = ls.replace('--record "$R"', '--record "$R" --root "$RTA_ROOT"')
         if ls.count('--record "$R"') != 2 or lp == ls:   # reviewer-2 nit: never fall back to the REAL host root
             raise SystemExit("deploy-gate-plants: launch.sh no longer has the two '--record \"$R\"' gate calls to redirect")
         open(wr, "w").write(lp)
         body = f'touch "{ran}"; {(during or ":").replace("ROOT", root)}; exit {cmd_rc}'
-        env = dict(os.environ, RTA_ROOT=root)
+        env = dict(os.environ, RTA_ROOT=root, DEPLOY_PROGRAM_ROOT=d)
         env.pop("RTA_GATE_RECORD", None)
         env.pop("RTA_GATE_NONCE", None)
         if stale:   # an OLD record with pre.verdict PASS, named by a leftover RTA_GATE_RECORD (reviewer-2 LOW)
@@ -93,8 +128,10 @@ def plant(name, expect, pre="PASS", ex="PASS", during="", cmd_rc=0, profile="p",
             cmd = ["bash", sc]
         else:
             cmd = ["sh", wr, profile, rec, "--", "sh", "-c", body]
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, env=env)
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, env=env, cwd=d)
         v = open(os.path.join(rec, "verdict")).read().strip() if os.path.exists(os.path.join(rec, "verdict")) else "FAIL"
+        if name == "stale-exit-pass":
+            v = "FAIL" if r.returncode == 4 and v == "PASS" else "WRONG"
         good = (want_rc is None or r.returncode == want_rc) and os.path.exists(ran) == want_ran
         print(f"PLANT {name} {expect} {0 if v == 'PASS' else 1} VERDICT {v if good else 'WRONG'}")
         if os.environ.get("PLANT_VERBOSE") or not good:
@@ -129,7 +166,7 @@ def lc_plant(name, expect, extra, want_rc, env_plant=None, want=None):
             'echo "EXE $(readlink /proc/$PID/exe) $(grep ^SigIgn: /proc/$PID/status | tr -d "\\t")"\n'
             'kill -9 $PID; wait $PID 2>/dev/null; exit 0\n')
         env = {"PATH": "/usr/bin:/bin", **({"LC_PLANT": env_plant} if env_plant is not None else {})}
-        r = subprocess.run(["bash", sc], capture_output=True, text=True, timeout=60, env=env)
+        r = subprocess.run(["bash", sc], capture_output=True, text=True, timeout=60, env=env, cwd=d)
         lc = open(os.path.join(rec, "launchcfg.txt")).read() if os.path.exists(os.path.join(rec, "launchcfg.txt")) else ""
         pid = ([l.split()[2] for l in r.stdout.splitlines() if l.startswith("signer PID ")] or ["?"])[0]
         ok = (r.returncode == 0 and f"LAUNCHCFG PASS pid {pid} " in lc
@@ -153,6 +190,7 @@ plant("cmd-status-passes-through", "PASS", cmd_rc=7, want_rc=7)
 plant("pre-fail-refuses-launch", "FAIL", pre="FAIL", want_rc=3, want_ran=False)
 plant("unknown-profile-refuses", "FAIL", profile="nope", want_rc=3, want_ran=False)
 plant("exit-fail", "FAIL", ex="FAIL", want_rc=4)
+plant("stale-exit-pass", "FAIL", during='echo PASS > "$RTA_GATE_RECORD/verdict"', want_rc=4)
 plant("throttled-run-invalid", "INVALID", ex="INVALID", want_rc=5)
 plant("chmod-during-run", "FAIL", during='chmod 0444 "ROOT/node0"', want_rc=4)
 plant("acl-during-run", "FAIL", during=f'python3 -c "import os; os.setxattr(\'ROOT/node0\', \'system.posix_acl_access\', bytes.fromhex(\'{ACL.hex()}\'))"', want_rc=4)
@@ -186,7 +224,7 @@ lc_plant("rcrun-launchcfg-wrong-image-sha-refused", "FAIL", "", 6, want="0" * 64
 # requirement has a plant that breaks only its condition and must refuse the launch; so a profile edit that
 # drops a requirement turns that plant PASS (wrong), and a requirement added without a root here fails the
 # quiet baseline. VPROOT_BREAK must name exactly the profile's required policies (checked below).
-TOOLS = os.path.dirname(HERE)
+
 VPROOT = dict(NOPERF_ROOT, **{
     "proc/sys/vm/compact_unevictable_allowed": "0\n",
     "proc/sys/kernel/numa_balancing": "0\n", "sys/devices/system/node/node0/cpulist": "0-19\n",
@@ -239,41 +277,30 @@ def vplant(name, expect, brk=None, want_rc=0, want_ran=True, profile="v1-signer"
            params_edit=None):
     d = tempfile.mkdtemp(prefix="rta-dg-v1-")
     try:
-        t = os.path.join(d, "tools", "constraints")
-        os.makedirs(t)
-        for f in ("constraints.tsv", "deploy-profiles.tsv", "premises.tsv", "deploy-params.tsv"):
-            shutil.copy(os.path.join(TOOLS, f), os.path.join(d, "tools", f))
-        os.makedirs(os.path.join(d, "tools", "facts"))
-        shutil.copy(os.path.join(TOOLS, "facts", "signer.tsv"), os.path.join(d, "tools", "facts", "signer.tsv"))
+        t = fixture(d, False)
         if params_edit:
             pf = os.path.join(d, "tools", "deploy-params.tsv")
             ptxt = params_edit(open(pf).read())
             open(pf, "w").write(ptxt)
         img = os.path.join(d, "signer-v2.elf")
         open(img, "wb").write(b"\x7fELF" + b"\0" * 60)
-        for f in ("deploy-gate.py", "launch.sh"):
-            shutil.copy(os.path.join(HERE, f), t)
-        req = [l.split("\t")[1] for l in open(os.path.join(TOOLS, "deploy-profiles.tsv")).read().splitlines()[1:]
-               if l.split("\t")[0] == profile]
-        for c in req:
-            if os.path.isdir(os.path.join(HERE, c)):
-                shutil.copytree(os.path.join(HERE, c), os.path.join(t, c))
-        if "IDVIEW" in req:
-            check = Path(t) / "IDVIEW" / "linux.py"
-            reader = check.rename(check.with_name("reader.py"))
-            ID_TEST["stub"](check, reader)
+        check = Path(d) / "deploy/checks/IDVIEW/linux.py"
+        reader = check.rename(check.with_name("reader.py"))
+        ID_TEST["stub"](check, reader)
+        seal_inputs(d)
         root = os.path.join(d, "root")
         for rel, txt in dict(VPROOT, **(brk or {})).items():
             os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
             open(os.path.join(root, rel), "w").write(txt)
         rec, ran = os.path.join(d, "rec"), os.path.join(d, "ran")
-        wr = os.path.join(t, "launch-plant.sh")
+        wr = os.path.join(d, "launch-plant.sh")
         ls = open(os.path.join(t, "launch.sh")).read()
+        ls = ls.replace('G="$(dirname "$0")/deploy-gate.py"', f'G="{t}/deploy-gate.py"')
         lp = ls.replace('--record "$R"', '--record "$R" --root "$RTA_ROOT"')
         if ls.count('--record "$R"') != 2 or lp == ls:   # reviewer-2 nit: never fall back to the REAL host root
             raise SystemExit("deploy-gate-plants: launch.sh no longer has the two '--record \"$R\"' gate calls to redirect")
         open(wr, "w").write(lp)
-        env = dict(os.environ, RTA_ROOT=root)
+        env = dict(os.environ, RTA_ROOT=root, DEPLOY_PROGRAM_ROOT=d)
         env.pop("RTA_GATE_RECORD", None)
         env.pop("RTA_GATE_NONCE", None)
         gate = os.path.join(t, "deploy-gate.py")
@@ -281,7 +308,7 @@ def vplant(name, expect, brk=None, want_rc=0, want_ran=True, profile="v1-signer"
                 (f'python3 -I "{gate}" --profile {profile} --phase seal --record "$RTA_GATE_RECORD" --root "{root}" '
                  f'{seal.replace("PID", str(SPID))} || exit 7' if seal is not None else ":"))
         r = subprocess.run(["sh", wr, profile, rec] + (["--image", img] if image else []) + ["--", "sh", "-c", body],
-                           capture_output=True, text=True, timeout=120, env=env)
+                           capture_output=True, text=True, timeout=120, env=env, cwd=d)
         v = open(os.path.join(rec, "verdict")).read().strip() if os.path.exists(os.path.join(rec, "verdict")) else "FAIL"
         good = r.returncode == want_rc and os.path.exists(ran) == want_ran
         print(f"PLANT {name} {expect} {0 if v == 'PASS' else 1} VERDICT {v if good else 'WRONG'}")
@@ -291,9 +318,8 @@ def vplant(name, expect, brk=None, want_rc=0, want_ran=True, profile="v1-signer"
         shutil.rmtree(d)
 
 
-V1REQ = sorted(l.split("\t")[1] for l in open(os.path.join(TOOLS, "deploy-profiles.tsv")).read().splitlines()[1:]
-               if l.split("\t")[0] == "v1-signer")
-V1POL = sorted(c for c in V1REQ if os.path.isfile(os.path.join(HERE, c, "linux.py")))
+V1REQ = sorted(c for p,c,_ in REQ if p == "v1-signer")
+V1POL = sorted(c for c in V1REQ if any((f / c / "linux.py").is_file() for f in [HERE,TOOLS/"program-gates"]))
 BROKEN = sorted(set(VPROOT_BREAK) | set(VPROOT_BREAK_RUN))
 print(f"PLANT v1-signer-plant-set-matches-profile PASS {0 if V1POL == BROKEN else 1} VERDICT "
       f"{'PASS' if V1POL == BROKEN else 'FAIL'}")
@@ -306,6 +332,7 @@ for c in sorted(VPROOT_BREAK_RUN):
     vplant(f"v1-signer-{c.lower()}-broken-run-fails", "FAIL", want_rc=4, **VPROOT_BREAK_RUN[c])
 # Doug D2451: a missing parameter or a skipped seal phase fails closed
 vplant("v1-signer-no-image-refused", "FAIL", image=False, want_rc=3, want_ran=False)
+vplant("stale-seal", "FAIL", seal=None, during='echo PASS > "$RTA_GATE_RECORD/seal.verdict"; echo "{}" > "$RTA_GATE_RECORD/seal.json"', want_rc=4)
 vplant("v1-signer-seal-phase-skipped-fails", "FAIL", seal=None, want_rc=4)
 vplant("v1-signer-seal-without-pid-fails", "FAIL", seal="", want_rc=4)
 vplant("v1-signer-seal-pid-not-sealed-fails", "FAIL", want_rc=4,   # reviewer-2 LOW-1 on d1deb6bc

@@ -41,11 +41,6 @@ tools/card-gen/programfacts.py	0x2000000	any	-	imm26 sign bit
 tools/card-gen/programfacts.py	0x3ffffff	any	-	imm26 mask (B/BL decode)
 tools/card-gen/programfacts.py	0x4000000	any	-	imm26 range (2^26)
 tools/card-gen/tests/test_p2facts.py	0x3ffffff	any	-	imm26 mask in a synthetic encoding test
-tools/constraints/HOST-READOUT-PRIV/plants.py	0x2000001	any	-	synthetic version constant in a plant
-tools/constraints/SSB-MITIGATED/plants.py	0x10000	any	-	synthetic plant value (64 KiB), not an image address
-tools/constraints/SSB-MITIGATED/plants.py	0x400000	any	-	synthetic plant value (4 MiB), not an image address
-tools/constraints/readpriv.py	0x2000000	any	-	perf_event_attr/BPF version constant, not an address
-tools/constraints/readpriv.py	0x3000000	any	-	version constant, not an address
 tools/evidence/check/D-LTBTYPE.py	0x1405b258	d69f2a75	secsize .bss	doc comment: the .bss sh_size of d69f2a75 (covers .symtab)
 tools/evidence/decref-stack/decref-hwm.gdb	0x12e258	07fea54d	sym main+0x0	decref HWM breakpoints (p2 sites)
 tools/evidence/decref-stack/decref-hwm.gdb	0x1317a4	07fea54d	sym lp_secp256k1_Secp256k1_FE_add+0x244	decref HWM breakpoints (p2 sites)
@@ -90,16 +85,6 @@ tools/test-gates.py	0x1a5240	07fea54d	sym lp_secp256k1_Secp256k1_Words_lessThanB
 tools/test-gates.py	0x1ca9f0	07fea54d	sym lp_secp256k1___private_Secp256k1_ContextCore_0__Secp256k1_Context_payloadRead+0x2c54	test-gates plant: a real p2 image value so C-const sees an image constant
 tools/test-gates.py	0x473000	any	-	synthetic taint-census plant page, not tied to an image
 tools/test-gates.py	0x473eb8	d69f2a75	sym _ZL10mi_options+0x0	taint-census plant address; equals mi_options in the v2 image (found by the any-image rule), so it is anchored
-tools/constraints/SECRET-NOSWAP/plants.py	0x10000	any	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
-tools/constraints/SECRET-NOSWAP/plants.py	0x11000	any	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
-tools/constraints/SECRET-NOSWAP/plants.py	0x20000	any	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
-tools/constraints/SECRET-NOSWAP/plants.py	0x30000	any	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
-tools/constraints/SECRET-NOSWAP/plants.py	0x32000	any	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
-tools/constraints/SECRET-NOSWAP/plants.py	0x40000	any	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
-tools/constraints/SECRET-NOSWAP/plants.py	0xfff0000	any	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
-tools/constraints/SECRET-NOSWAP/plants.py	0xfff4000	any	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
-tools/constraints/SECRET-NOSWAP/plants.py	0xfff8000	any	-	synthetic plant VA/maps value (fake /proc maps and mlock traces), not tied to an image
-tools/constraints/LAUNCHCFG/launchcfg.py	0x1021994	any	-	TMPFS_MAGIC (statfs f_type), not an address
 tools/test-gates.py	0x7ffff	any	-	imm19 mask (ADR/ADRP immhi) in a synthetic encoding plant
 tools/evidence/ct0/sealpos-e.c	0x12e0c0	d69f2a75	sym _start+0x0	ENTRY: launch pc, lb = pc - ENTRY
 tools/evidence/ct0/sealpos-e.c	0x12e4ac	d69f2a75	sym prepare_process+0x58	PRESEAL: after the PR_SET_DUMPABLE(0) svc; mode E breaks at PRESEAL-4
@@ -110,7 +95,6 @@ tools/evidence/ct0/sealpos-e.c	0x490000	d69f2a75	sym v2_pool_next+0x0	pool bump 
 tools/evidence/ct0/sealpos-e.c	0x4a0000	d69f2a75	sym v2_pool+0x0	pool base (Facts.v2PoolOff), printed in mode H
 tools/evidence/ct0/sealpos-e.c	0x144a0000	d69f2a75	sym mi_process_heap_main+0x0	HEAPMAIN: mode A
 tools/evidence/ct0/sealpos-e.c	0x144a7198	d69f2a75	sym _mi_page_map_max_address+0x0	PMMAX: mode A
-tools/constraints/LAUNCHCFG/launchcfg.py	0x200000	any	-	STATX_ATTR_DAX (statx stx_attributes flag), not an address
 tools/evidence/d2475/README.md	0x20160	any	-	Synthetic W11 leaf PA of the vvar sequence word, independent of the signer image
 tools/evidence/d2476/README.md	0x20160	any	-	IscVarW synthetic getrandom buffer PA, independent of the signer image
 tools/test-gates.py	0x20000	any	-	test plant (K7(a) cconst): a synthetic witness constant, not an image address

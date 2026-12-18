@@ -545,26 +545,23 @@ def program_sets(root):
     return out
 
 
+def deployment_inputs(root):
+    import runpy
+    return runpy.run_path(os.path.join(root, "tools", "deploy_library.py"))["composite"](root)
+
+
 def premise_rows(root):
-    """{id: row} over tools/premises.tsv and the program premise sets (D2461 P7, boss D2473): a program set row
-    (tools/programs/<program>/premises.tsv, the same first 8 columns + tie, relation) counts where premises.tsv
-    has no row of that id (during the migration premises.tsv's row stands; gates.py checks that they agree)."""
-    t = os.path.join(root, "tools")
-    P = {r[0]: r for r in (l.split("\t") for l in open(os.path.join(t, "premises.tsv"), encoding="utf-8").read().splitlines()[1:] if l)}
-    for pid, (_prog, r) in program_sets(root).items():
-        P.setdefault(pid, r)
-    return P
+    program_sets(root)
+    return {r[0]: r for r in deployment_inputs(root)[3]}
 
 
 def trust_inputs(root, profile="v1-signer"):
+    program_sets(root)
+    C, profiles, _, P, *_ = deployment_inputs(root)
     t = os.path.join(root, "tools")
-    P = list(premise_rows(root).values())
     req = {l.strip() for l in open(os.path.join(t, "evidence", "check", "required.txt"), encoding="utf-8")
            if l.strip() and not l.startswith("#")}
-    C = [l.split("\t") for l in open(os.path.join(t, "constraints.tsv"), encoding="utf-8").read().splitlines()[1:] if l]
-    # only the signer's own profile counts (reviewer-2 LOW-2 on 4326d5a6): a dev/test profile covers no signer conjunct
-    prof = {l.split("\t")[1] for l in open(os.path.join(t, "deploy-profiles.tsv"), encoding="utf-8").read().splitlines()[1:]
-            if l and l.split("\t")[0] == profile}
+    prof = {cid for p,cid,_ in profiles if p == profile}
     gated = {}
     for c in C:
         if c[6].startswith("cited:") and c[0] in prof: gated.setdefault(c[6][6:], []).append(c[0])

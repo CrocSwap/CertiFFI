@@ -2,7 +2,7 @@
 # historical: (boss D2466) the v1 procedure: it pins the v1 image 07fea54d (signer-1657-p2.elf). The v2 deployment
 # procedure is d2403-user.sh (with d2403-run.sh), pinned d69f2a75. historical: kept for the v1 records in linuxmap/v1-07fea54d/.
 # rc-run.sh [--no-root-check]  -- run the PINNED signer as deployed (launch state set and read back by
-# tools/constraints/LAUNCHCFG/launchcfg.py = v1LaunchCfg: empty env, no args, fds 0-2, stack rlimit, no
+# OSWitness/deploy/checks/LAUNCHCFG/launchcfg.py = v1LaunchCfg: empty env, no args, fds 0-2, stack rlimit, no
 # blocked or ignored signal; stdin /dev/null),
 # hold it alive AFTER the seal by making its final 64-byte write(1) block on a pre-filled pipe,
 # run root-check.py on it as root, then drain the pipe so the signer finishes and exits normally.
@@ -11,13 +11,16 @@ set -u
 SIGNER=/home/doug/fleet/sprint/rta-libuv/signer-1657-p2.elf
 WANT=07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf
 RC=/home/doug/fleet/rw/rta-trustv/root-check.py
-LC="$(cd "$(dirname "$0")/../../constraints/LAUNCHCFG" && pwd)/launchcfg.py"   # D2311 L3 launcher
+P="$(cd "$(dirname "$0")/../../.." && pwd)" || exit 1
+DEPLOY=$(python3 -I "$P/tools/deploy_library.py") || exit 1
+LC="$DEPLOY/checks/LAUNCHCFG/launchcfg.py"
 OUT=/home/doug/fleet/rw/rta-trustv/root-check-$(date -u +%Y%m%dT%H%M%SZ).txt
 [ "$(sha256sum "$SIGNER" | cut -d" " -f1)" = "$WANT" ] || { echo "signer sha mismatch"; exit 1; }
 # deploy gate (Doug D2300/D2306/D2307; reviewer-2 MED-2): this whole procedure runs under launch.sh, which runs
 # the gate's pre phase (no launch unless PASS: exit 3), then this script, then the exit phase, and exits 4
 # (FAIL) or 5 (INVALID) unless the run record is PASS. The record is $GATE_REC (verdict in $GATE_REC/verdict).
-GATE_LAUNCH="$(cd "$(dirname "$0")/../../constraints" && pwd)/launch.sh"
+export DEPLOY_PROGRAM_ROOT="$P"
+GATE_LAUNCH="$DEPLOY/tools/launch.sh"
 GATE_PROFILE=v1-signer
 GATE_REC=/home/doug/fleet/rw/rta-trustv/deploy-gate-v1-signer-$(date -u +%Y%m%dT%H%M%SZ)
 # BEGIN deploy-gate (deploy-gate-plants.py runs this stanza as written)

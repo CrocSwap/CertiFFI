@@ -39,12 +39,12 @@ def exercise(src, root):
     write("release","package tag rev",["OSWitness","v0.0",rev])
     h = "id kind constant statement owner evidence verdict level"
     write("premises", h)
-    write("programs/toy/premises",h+" tie relation",["D-TOY","deployment-premise","-","test","test","-","pending","program","-","-"])
+    write("programs/toy/premises",h+" tie relation",["D-TOY","deployment-premise","-","test","test","-","pending","program","outside:osw:hosts/gb10/premises.tsv#D-SEALRES-OS","external"])
     write("program-gates","id kind generic grades instances row status tier satisfier")
     write("program-profiles","profile constraint note")
     write("deploy-params","profile constraint arg value")
     write("claims","theorem statement program premises note status witness unexercised wkind",
-          ["T","S","toy","-","CC-TR-IRQPUBLIC","PROVED","W","-","joint"])
+          ["T","S","toy","D-TOY","CC-TR-IRQPUBLIC","PROVED","W","-","joint"])
     write("ladder","claim image_sha model chip stamp audit note",["T","img","model","chip","t0","audit","-"])
     write("fidelity/stamps","id model chip image_sha replay_sha slices_sha coverage result signed date verdict",
           ["t0","model","chip","img","replay","slices","coverage","PASS","fixture","date","fixture"])
@@ -56,9 +56,14 @@ def exercise(src, root):
     def profile(b=base, tag="v0.0", sha=digest):
         write("deploy-programs","profile program extends osw_release lock_sha",["app","toy",b,tag,sha])
         lock()
-    def probe(name, error=None):
+    (t/"evidence/check").mkdir(parents=True)
+    shutil.copy(Path(__file__).parent/"evidence/check/_common.py", t/"evidence/check")
+    notes = reader["disclosures"](t,lib,[["T","t0","app"]],[("app",i,"") for i in ids])
+    write("rulings","id by date scope note expires",reader["ruling"](notes))
+    write("ladder","claim image_sha model chip stamp audit note",["T","img","model","chip","t0","audit",notes["T"]])
+    def probe(name, error=None, op="bindings"):
         try:
-            reader["bindings"](root)
+            reader[op](root)
         except ValueError as exc:
             if not error or error not in str(exc):
                 raise
@@ -68,6 +73,22 @@ def exercise(src, root):
         print("PASS",name)
     profile()
     probe("current")
+    probe("toy has no signer", "no signer launcher binding", "signer_library")
+    paths = [t/"deploy-programs.tsv", t/"claim-deploy.tsv"]
+    for path in paths:
+        path.write_text(path.read_text().replace("\tapp\t","\tv1-signer\t").replace("\napp\t","\nv1-signer\t"))
+    lock()
+    probe("toy steals signer profile", "reserved signer profile", "signer_library")
+    for path in paths:
+        path.write_text(path.read_text().replace("v1-signer","app"))
+    lock()
+    assert "SEALRES-OS" in notes["T"]
+    note = (t/"ladder.tsv").read_text()
+    (t/"ladder.tsv").write_text(note.replace("SEALRES-OS",""))
+    lock()
+    probe("missing external split host","stale D2522 disclosure")
+    (t/"ladder.tsv").write_text(note)
+    lock()
     profile("linux-gb10-base")
     probe("profile swap","profile or release changed")
     profile(tag="v0.1")

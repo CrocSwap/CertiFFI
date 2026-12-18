@@ -16,9 +16,11 @@ SIGNER=/home/doug/fleet/rw/linuxmap-root/bin/signer-v2.elf
 #   which is mode 444 and cannot be exec'd; launchcfg sha-checks the fd it execs.
 WANT=d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b
 RV=${1:?usage: user.sh RVDIR}
-LC=$P/tools/constraints/LAUNCHCFG/launchcfg.py
+DEPLOY=$(python3 -I "$P/tools/deploy_library.py") || exit 1
+LC="$DEPLOY/checks/LAUNCHCFG/launchcfg.py"
 [ "$(sha256sum "$SIGNER" | cut -d" " -f1)" = "$WANT" ] || { echo "signer sha mismatch"; exit 1; }
-GATE_LAUNCH=$P/tools/constraints/launch.sh
+export DEPLOY_PROGRAM_ROOT="$P"
+GATE_LAUNCH="$DEPLOY/tools/launch.sh"
 GATE_PROFILE=v1-signer
 GATE_REC=$H/out/deploy-gate-v1-signer-$(date -u +%Y%m%dT%H%M%SZ)
 # BEGIN deploy-gate (as in rc-run.sh)

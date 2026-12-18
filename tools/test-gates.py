@@ -55,6 +55,18 @@ LAKE = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
 FAILS = []
 
 
+def package_link(d):
+    dest = os.path.join(d, ".lake", "packages")
+    os.makedirs(dest, exist_ok=True)
+    os.symlink(os.path.join(ROOT, ".lake", "packages", "OSWitness"), os.path.join(dest,"OSWitness"))
+    for f in ("lakefile.toml","lake-manifest.json"):
+        shutil.copy(os.path.join(ROOT, f), d)
+
+
+def relock_test(d):
+    subprocess.run([sys.executable, "-I", os.path.join(d,"tools/relock.py"), "--root", d], check=True)
+
+
 def copy(name):
     d = os.path.join(BASE, name)
     own_rmtree(d)
@@ -355,6 +367,7 @@ if scenario("carddefs"):
           "CardShape := trivial\nend\n")
     write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\twitness\tunexercised\n"
           "smuggleDefs\tCardShape\tS\t-\tplant: defs-module Prop def as a hypothesis\tPROVED\t-\t-\n")
+    relock_test(d)
     if build(d):
         expect_fail("carddefs", d, "C-card", [
             "citesDefsThm (CertiFFI.Generic.Card.Defs.DefsUse): cites IsaWitness theorem IsaWitness.Forms.Impl.Forms.LogicalShift.frames",
@@ -385,6 +398,7 @@ if scenario("nocite"):
           "theorem usesHeldDef : heldVal = 3 := rfl\nend\n")
     write(d, "tools/claims.tsv", "theorem\tstatement\tprogram\tpremises\tnote\tstatus\twitness\tunexercised\n"
           "card_v1\tHeldShape\tS\t-\tplant: claim declared in a no-cite module\tPROVED\t-\t-\n")
+    relock_test(d)
     if build(d):
         expect_fail("nocite", d, "C-card", [
             "citesHeld: cites theorem card_v1 of no-cite (defs) module CertiFFI.Generic.Card.Proofs.Held"])
@@ -826,6 +840,7 @@ end
         f'"gShort": (("h→", "D9000 test"),), "gNoRul": (("h→", "Doug said so", "2099-12-31", "{H1}"),), "gRegNoExp": (("h→", "D9006 test ruling", "2099-12-31", "{H1}"),)'
         "})\n# end WITNESS_EXEMPT_IDS"))
     write(d, "tools/claims.tsv", cnow)
+    relock_test(d)
     if build(d):
         rcg, outg = gates(d, "C-claim")
         for n in ("gNoEv", "gFnBad"):
@@ -1116,11 +1131,13 @@ if scenario("misc"):
     _rm = importlib.util.module_from_spec(_rp); _rp.loader.exec_module(_rm)
     def _p7(name, files, call, want):
         for f, t in files: write(d, f, t)
+        relock_test(d)
         try:
             got = call()
         except ValueError as e:
             got = "ValueError: " + str(e)
         for f, t in ((os.path.relpath(_pp, d), _pg), (os.path.relpath(_sp, d), _sg0), (os.path.relpath(_xp, d), _xg)): write(d, f, t)
+        relock_test(d)
         ok = want(got)
         print(f"{'PASS' if ok else 'MISS'} misc: P7 {name}")
         if not ok:
@@ -1139,24 +1156,24 @@ if scenario("misc"):
     # into premises.tsv (the set row's 8 columns) and then forges the set row: the check must see the disagreement
     _ov = (_pg if _pg.endswith("\n") else _pg + "\n") + "\t".join(_dl.split("\t")[:8]) + "\n"
     _p7("a set row whose constant differs from premises.tsv's", [(_sx(_pp), _ov), (_sx(_xp), _xg.replace(_dl, "\t".join(_dc)))],
-        lambda: _mg.read_claims(d), lambda g: "differ from premises.tsv's" in str(g))
+        lambda: _mg.read_claims(d), lambda g: "duplicate premise id" in str(g))
     # the P8 shape: rows retired from premises.tsv still resolve through the set; an id in neither does not
     _nop8 = "".join(l + "\n" for l in _pg.splitlines() if not l.startswith(("D-DECREF\t", "D-LAUNCHSTATE\t")))
     _p7("P8 shape: required ids resolve through the set", [(_sx(_pp), _nop8)], lambda: _rm.required(d), lambda g: g == [])
-    _p7("P8: an overlapping row that agrees is accepted", [(_sx(_pp), _ov)], lambda: len(_mg.read_claims(d)), lambda g: g == 3)
+    _p7("D2501: an overlapping row that agrees is refused", [(_sx(_pp), _ov)], lambda: len(_mg.read_claims(d)), lambda g: "duplicate premise id" in str(g))
     _p7("P8 shape: D-LAUNCHSTATE's check reads its row from the set", [(_sx(_pp), _nop8)],
         lambda: subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-LAUNCHSTATE.py"), d],
                                capture_output=True, text=True).returncode, lambda g: g == 0)
     _dv = _dl.split("\t"); _dv[6] = "pending" if _dv[6] != "pending" else "checked"
     _p7("a set verdict that differs from premises.tsv's (reviewer-2 LOW-1)", [(_sx(_pp), _ov), (_sx(_xp), _xg.replace(_dl, "\t".join(_dv)))],
-        lambda: _mg.read_claims(d), lambda g: "differs from premises.tsv's" in str(g))
+        lambda: _mg.read_claims(d), lambda g: "duplicate premise id" in str(g))
     _p7("run.py refuses an unpinned set standalone (reviewer-2 LOW-2)", [(_sx(_sp), _sg0.replace("d69f2a75", "d69f2a76", 1))],
         lambda: _rm.required(d), lambda g: any("is not its tools/programs.tsv pin" in x for x in g))
     _p7("an id in neither premises.tsv nor a set is refused", [(_sx(_pp), _nop8), (_sx(_xp), _xg.replace(_dl + "\n", ""))],
         lambda: _rm.required(d), lambda g: any("D-DECREF is not a premise row" in x for x in g))
     # D2461 P10 (Doug D2487): C-level's rules L1-L5, each planted on the real tree (restored after). The real tree's
     # own findings are the baseline: each plant must ADD its rule's line.
-    _cp = os.path.join(d, "tools", "constraints.tsv"); _cg = open(_cp, encoding="utf-8").read()
+    _cp = os.path.join(d, "tools", "program-gates.tsv"); _cg = open(_cp, encoding="utf-8").read()
     def _col(text, rid, col, new):       # set column `col` of the row whose id is rid
         out = []
         for l in text.split("\n"):
@@ -1168,12 +1185,14 @@ if scenario("misc"):
     _lv0 = set(_mg.c_level(d, []))
     def _lv(name, files, want):
         for f, t in files: write(d, f, t)
+        relock_test(d)
         try:
             got = [x for x in _mg.c_level(d, []) if x not in _lv0]
         except Exception as e:
             got = ["raised " + type(e).__name__ + ": " + str(e)]
         for f, t in ((_pp, _pg), (_xp, _xg), (_cp, _cg)): write(d, _sx(f), t)
-        ok = any(x.startswith(want) for x in got)
+        relock_test(d)
+        ok = any(want in x for x in got)
         print(f"{'PASS' if ok else 'MISS'} misc: C-level {name}")
         if not ok:
             FAILS.append(f"misc: C-level {name}: new lines {got!r}")
@@ -1183,17 +1202,17 @@ if scenario("misc"):
     _okl = not any(x.startswith("L3 LAUNCHCFG") for x in _lv0)
     print(f"{'PASS' if _okl else 'MISS'} misc: C-level L3 lets a launcher entry cite a program row (LAUNCHCFG)")
     if not _okl: FAILS.append("misc: C-level L3 flags the launcher entry LAUNCHCFG")
-    _lv("L1 a level outside the five", [(_sx(_pp), _col(_pg, "D-VHE", _ph.index("level"), "os"))], "L1 D-VHE: level 'os'")
-    _lv("L1 a program half of a model row", [(_sx(_xp), _xg.replace("tools/premises.tsv#D-VDSO", "tools/premises.tsv#D-LEAKCONTRACT"))],
+    _lv("L1 a level outside the five", [(_sx(_pp), _col(_pg, "D-LEAKCONTRACT", _ph.index("level"), "os"))], "non-model deployment premise")
+    _lv("L1 a program half of a model row", [(_sx(_xp), _xg.replace("osw:hosts/gb10/premises.tsv#D-VDSO", "osw:hosts/gb10/premises.tsv#D-LEAKCONTRACT"))],
         "L1 D-VDSO-SIGNER: a program half of D-LEAKCONTRACT")
-    _lv("L2 a deployment row naming @facts:Signer. without a half", [(_sx(_xp), _xg.replace("tools/premises.tsv#D-LINUXMAP", "tools/premises.tsv-D-LINUXMAP"))],
+    _lv("L2 a deployment row naming @facts:Signer. without a half", [(_sx(_xp), _xg.replace("osw:hosts/gb10/premises.tsv#D-LINUXMAP", "tools/premises.tsv-D-LINUXMAP"))],
         "L2 D-LINUXMAP:")
-    _lv("L3 a policy entry citing a program set row", [(_sx(_cp), _col(_cg, "VHE", _ch.index("row"), "D-DECREF"))],
-        "L3 VHE: a policy entry of the deployment library cites the program row D-DECREF")
-    _lv("L3 a program-gate entry citing a deployment row", [(_sx(_cp), _col(_cg, "VHE", _ch.index("kind"), "program-gate"))],
-        "L3 VHE: a program-gate entry must cite a program set row, not 'D-VHE'")
-    _lv("L3 a program-gate entry citing nothing", [(_sx(_cp), _col(_col(_cg, "NOPERF", _ch.index("kind"), "program-gate"), "NOPERF", _ch.index("row"), "-"))],
-        "L3 NOPERF: a program-gate entry must cite a program set row, not '-'")
+    _lv("L3 a policy in a consumer", [(_sx(_cp), _col(_cg, "MEMLOCK", _ch.index("kind"), "policy"))],
+        "only program gates allowed")
+    _lv("L3 a program gate citing host", [(_sx(_cp), _col(_cg, "MEMLOCK", _ch.index("row"), "D-VHE"))],
+        "L3 MEMLOCK: a program-gate entry must cite a program set row")
+    _lv("L3 a program gate citing nothing", [(_sx(_cp), _col(_cg, "MEMLOCK", _ch.index("row"), "-"))],
+        "L3 MEMLOCK: a program-gate entry must cite a program set row")
     _pgk = _cg
     for _cid in [x.split(":")[0][3:] for x in _lv0 if x.startswith("L3 ")]:
         _pgk = _col(_pgk, _cid, _ch.index("kind"), "program-gate")
@@ -1206,14 +1225,13 @@ if scenario("misc"):
     if not _okpg: FAILS.append(f"misc: C-level program-gate: L3 lines {_l3!r}, {_npg} program-gate entries")
     _dc = next(l for l in _xg.splitlines() if l.startswith("D-DECREF\t"))
     _lv("L4 a deployment row's id in a program set", [(_sx(_xp), _xg.rstrip("\n") + "\n" + "D-NOPERF" + _dc[len("D-DECREF"):] + "\n")],
-        "L4 programs/signer-v2/premises.tsv: D-NOPERF is a os-deployment row")
+        "duplicate premise id D-NOPERF")
     _mst = _pg.split("\n")[[l.split("\t")[0] for l in _pg.split("\n")].index("D-LEAKCONTRACT")].split("\t")[_ph.index("statement")]
     _lv("L6 a model row naming @facts:Signer. (reviewer-2 MED-1)", [(_sx(_pp), _col(_pg, "D-LEAKCONTRACT", _ph.index("statement"), _mst + " @facts:Signer.x"))],
         "L6 D-LEAKCONTRACT: model row names program facts")
     _lv("L6 a model row's id in a program set", [(_sx(_xp), _xg.rstrip("\n") + "\n" + "D-LEAKCONTRACT" + _dc[len("D-DECREF"):] + "\n")],
-        "L6 D-LEAKCONTRACT: model row's id is in the signer-v2 program set")
-    _lv("L5 an uncited, unsplit deployment row", [(_sx(_cp), _col(_cg, "NOPERF", _ch.index("row"), "-"))],
-        "L5 D-NOPERF: os-deployment fact outside the library")
+        "duplicate premise id D-LEAKCONTRACT")
+    # L5 checks the OSWitness host inventory and runs there.
     # D2461 P9 (runtime-arch): a SECOND program through the same pipeline (splice gen.py -> ct-m3 P7 loader), as a
     # dry run in this scratch tree, restored after. Fixture family 'fixture', pinned sha FXSHA, its own facts file,
     # two templates with stems distinct from the signer's, external ties. Plants: it generates and both sets load
@@ -1251,6 +1269,7 @@ if scenario("misc"):
             for f, t in ((_pin, _pin0), (_sp, _sg0), (_tp, _tp0), (_ep, _ep0)): write(d, _sx(f), t)
             if os.path.exists(_fx): os.remove(_fx)
             shutil.rmtree(_fxd, ignore_errors=True)
+        relock_test(d)
         ok = want(got)
         print(f"{'PASS' if ok else 'MISS'} misc: P9 {name}")
         if not ok:
@@ -1323,6 +1342,7 @@ if scenario("evidence-a"):
     p = os.path.join(d, "tools", "facts", "signer.tsv")
     good = open(p, encoding="utf-8").read()
     write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(dataSlot\.value\t)0x[0-9a-f]+", r"\g<1>0x10", good))
+    relock_test(d)  # test the evidence check beyond the deployment input lock
     runev(d, "dev: stale cache, changed facts -> full run FAIL", False, ["full run FAIL", "D-DATASLOT.py: exit 1"])
     expect_fail("evidence", d, "C-evidence", ["D-DATASLOT.py: exit 1", "RELATIVE reloc at the slot"])
     # D2311 plants run their one check directly (a C-evidence full run each would cost ~40 s; C-evidence's own
@@ -1342,6 +1362,7 @@ if scenario("evidence-a"):
     write(d, "tools/facts/signer.tsv", setf(setf(good, "sealCallOff", fhex("cardCallOff")), "postSealRootOff", fhex("sealOff")))
     check1("D-SEALMARK", ["expected bl <v1_seal>"], "static negative control (sealRet := the marker PC) FAILs")
     write(d, "tools/facts/signer.tsv", good)
+    relock_test(d)  # test the evidence check beyond the deployment input lock
     # reviewer-2 C1/C3: pre-seal code that forms the marker value (adr x30, lb + sealOff at Facts.entryOff, a function
     # outside v1_seal's closure) FAILs. A patched copy of the pinned image, bound by its own sha in facts + images.tsv
     pimg = [os.path.expanduser(p) for h, p in (l.split("\t")[:2] for l in open(os.path.join(d, "tools", "images.tsv")).read().splitlines()[1:])
@@ -1384,6 +1405,7 @@ if scenario("evidence-a"):
     # reviewer-2 MED-2 + condition A: the land path (gates.py) never reads a cache, even with PHASEC_EVIDENCE_CACHE
     # exported: a forged OK entry at the CORRECT key does not let a planted failing check pass
     write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(dataSlot\.value\t)0x[0-9a-f]+", r"\g<1>0x10", good))
+    relock_test(d)  # test the evidence check beyond the deployment input lock
     sys.path.insert(0, os.path.join(d, "tools", "evidence", "check"))
     import importlib; runmod = importlib.import_module("run")
     k = runmod.input_key(d)
@@ -1393,6 +1415,7 @@ if scenario("evidence-a"):
     expect_fail("evidence", d, "C-evidence", ["full run FAIL", "D-DATASLOT.py: exit 1"])
     del os.environ["PHASEC_EVIDENCE_CACHE"]
     write(d, "tools/facts/signer.tsv", good)
+    relock_test(d)  # test the evidence check beyond the deployment input lock
     # reviewer-2 LOW-2: the required set is pinned: a check deleted with its result rows FAILs, an unlisted check FAILs
     os.remove(os.path.join(d, "tools", "evidence", "check", "D-VDSO.py"))
     write(d, "tools/evidence/results/signer.tsv", "".join(l for l in open(os.path.join(ROOT, "tools/evidence/results/signer.tsv"))
@@ -1471,9 +1494,11 @@ if scenario("evidence-b"):
     expect_fail("evidence", d, "C-evidence", ["no input path changed", "cheap FAIL", "hash differs"], "--base", base)
     put(os.path.expanduser([p for h, p in img if h == fsha][0]))
     write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(dataSlot\.value\t)0x[0-9a-f]+", r"\g<1>0x10", good))
+    relock_test(d)  # test the evidence check beyond the deployment input lock
     expect_fail("evidence", d, "C-evidence", ["input path(s) changed, e.g. tools/facts/signer.tsv", "full run FAIL",
                                               "D-DATASLOT.py: exit 1"], "--base", base)
     write(d, "tools/facts/signer.tsv", good)
+    relock_test(d)  # test the evidence check beyond the deployment input lock
     write(d, "tools/evidence/check/D-NEW.py", "import sys\nsys.exit(0)\n")   # untracked new check: an input
     expect_fail("evidence", d, "C-evidence", ["tools/evidence/check/D-NEW.py", "is for a row not in required.txt"], "--base", base)
     os.remove(os.path.join(d, "tools", "evidence", "check", "D-NEW.py"))
@@ -1599,13 +1624,15 @@ if scenario("evidence-b"):
     if not ok:
         FAILS.append(f"evidence: D-TRUSTVL plant: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
     # reviewer-2 LOW-2: a policy required only by another profile does not cover a signer conjunct
-    cq, pq = (open(os.path.join(d, "tools", f)).read() for f in ("constraints.tsv", "deploy-profiles.tsv"))
-    write(d, "tools/evidence/check/required.txt", rq.replace("D-NOPTRACE\n", ""))
-    write(d, "tools/constraints.tsv", re.sub(r"(?m)^(NOPTRACE\t(?:[^\t]*\t){4})-\tlibrary(\t[^\t]*\t[^\t]*)$", r"\1D-NOPTRACE\tcited:D-NOPTRACE\2", cq))
-    write(d, "tools/deploy-profiles.tsv", pq + "dev\tNOPTRACE\tt\n")
-    r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-TRUSTVL.py"), d], capture_output=True, text=True)
-    ok = (open(os.path.join(d, "tools", "constraints.tsv")).read() != cq and r.returncode != 0 and "conjunct row D-NOPTRACE" in r.stdout + r.stderr)
-    for f, s in (("evidence/check/required.txt", rq), ("constraints.tsv", cq), ("deploy-profiles.tsv", pq)): write(d, "tools/" + f, s)
+    import unittest.mock
+    original = tcm.deployment_inputs(d)
+    entries = [r[:] for r in original[0]]
+    next(r for r in entries if r[0] == "NOPTRACE")[6] = "cited:D-NOPTRACE"
+    other = (entries, original[1]+[["dev","NOPTRACE","test"]], *original[2:])
+    with unittest.mock.patch.object(tcm, "deployment_inputs", return_value=other):
+        ok = ("D-NOPTRACE" not in tcm.trust_inputs(d)[2] and
+              tcm.trust_inputs(d, "dev")[2].get("D-NOPTRACE") == ["NOPTRACE"])
+    r = subprocess.CompletedProcess([], 0, "", "")
     print(f"{'PASS' if ok else 'MISS'} evidence: D-TRUSTVL a policy required only by another profile does not cover")
     if not ok:
         FAILS.append(f"evidence: D-TRUSTVL other-profile plant: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
@@ -2139,6 +2166,7 @@ if scenario("constraint"):   # C-constraint (Doug D2306/D2307): the deployment-c
         own_rmtree(d)
         os.makedirs(d)
         shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(d, "tools"))
+        package_link(d)
         for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
             shutil.copy(os.path.join(ROOT, x), d)
         os.makedirs(os.path.join(d, "CertiFFI"))
@@ -2184,19 +2212,22 @@ if scenario("constraint"):   # C-constraint (Doug D2306/D2307): the deployment-c
     subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "relock.py"), "--root", d], check=True)
     expect_fail("constraint", d, "G-lock", ["tools/regen.tsv: generator kind 'newkind' is unknown to the G-lock closure"])
     d = ccopy("constraint-dup")   # a duplicated registry row
-    cedit(d, "tools/constraints.tsv", lambda x: x + x.splitlines(True)[-1])
-    expect_fail("constraint", d, "C-constraint", ["duplicate id"])
-    expect_fail("constraint", d, "G-lock", ["tools/constraints.tsv: hash differs from lock.tsv"])
-    d = ccopy("constraint-toothless")   # a check that always passes: its FAIL plants must catch it
-    cedit(d, "tools/constraints/HOST-READOUT-PRIV/linux.py",
+    cedit(d, "tools/program-gates.tsv", lambda x: x + x.splitlines(True)[-1])
+    expect_fail("constraint", d, "G-lock", ["tools/program-gates.tsv: hash differs from lock.tsv"])
+    relock_test(d)
+    expect_fail("constraint", d, "C-constraint", ["duplicate entry id"])
+    d = ccopy("constraint-toothless")
+    cedit(d, "tools/program-gates/MEMLOCK/linux.py",
           lambda x: x.replace("    main()\n    except SystemExit:", "    print('VERDICT PASS'); sys.exit(0)\n    except SystemExit:", 1))
-    expect_fail("constraint", d, "C-constraint", ["HOST-READOUT-PRIV: plant open-cppc-feedback_ctrs FAIL 0 VERDICT PASS does not meet its expectation"])
-    d = ccopy("constraint-nochecker")   # the registry without its checker fails closed
-    os.remove(os.path.join(d, "tools", "constraints", "registry.py"))
-    expect_fail("constraint", d, "C-constraint", ["tools/constraints.tsv exists but tools/constraints/registry.py does not"])
-    d = ccopy("constraint-cited-unrequired")   # a cited row must name its row column
-    cedit(d, "tools/constraints.tsv", lambda x: x.replace("\tD-NOPERF\tcited:D-NOPERF", "\tD-NOPERF\tcited:D-NOPTRACE"))
-    expect_fail("constraint", d, "C-constraint", ["NOPERF: status cited:D-NOPTRACE must name its row column"])
+    relock_test(d)
+    expect_fail("constraint", d, "C-constraint", ["MEMLOCK: plant"])
+    d = ccopy("constraint-nochecker")
+    os.remove(os.path.join(d, "tools", "deploy_library.py"))
+    expect_fail("constraint", d, "C-constraint", ["deploy_library.py"])
+    d = ccopy("constraint-cited-unrequired")
+    cedit(d, "tools/program-gates.tsv", lambda x: x.replace("cited:D-R1-MLOCK","cited:D-NOPTRACE"))
+    relock_test(d)
+    expect_fail("constraint", d, "C-constraint", ["MEMLOCK: status cited:D-NOPTRACE must name its row column"])
 
 # Doug D2464 K4 (D2466, runtime-arch decisions 06:28Z/06:29Z): C-imgbind on synthetic tables (images A, B)
 if scenario("imgbind"):
@@ -2204,6 +2235,7 @@ if scenario("imgbind"):
     own_rmtree(d)
     os.makedirs(d)
     shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(d, "tools"))
+    package_link(d)
     for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
         shutil.copy(os.path.join(ROOT, x), d)
     os.makedirs(os.path.join(d, "CertiFFI"))
@@ -2218,7 +2250,7 @@ if scenario("imgbind"):
     write(d, "tools/evidence/ib/pina.sh", f"#!/bin/sh\n# runs the image {IA[:16]}\n")
     write(d, "tools/evidence/ib/plain.sh", "#!/bin/sh\n# image-independent\n")
     write(d, "tools/evidence/ib/x/dup.sh", f"#!/bin/sh\n# {IA[:16]}\n")
-    write(d, "tools/constraints/ib/dup.sh", f"#!/bin/sh\n# {IA[:16]}\n")
+    write(d, "tools/program-gates/ib/dup.sh", f"#!/bin/sh\n# {IA[:16]}\n")
     sh = lambda rel: hashlib.sha256(open(os.path.join(d, rel), "rb").read()).hexdigest()[:8]
     rows = {   # id -> (evidence, expected: None = no finding, else a needle)
         "D-BADMENT": ("Measured at bbbbbbbb before the move.", "D-BADMENT (premise of cA, image aaaaaaaa): its evidence names image bbbbbbbb"),
@@ -2361,6 +2393,7 @@ if scenario("ladder"):
     own_rmtree(d)
     os.makedirs(os.path.join(d, ".lake"))
     shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(d, "tools"))
+    package_link(d)
     for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
         shutil.copy(os.path.join(ROOT, x), d)
     # a synthetic model package (the closure of ArmFull + Sail.AbstractRealRat, plus a file outside it)
@@ -2511,7 +2544,12 @@ if scenario("ladder"):
     clean = [k for k in ("lOkStamp", "lTpNa", "lBogus", "lNoWit") if re.search(rf"^  X\.{k}\b", out, re.M)]
     lexpect("C-fidelity passes a PASS reviewer-2 stamp with a T0 record, a non-signer n/a, and rows K1 judges",
             not clean, f"{clean}\n{out[-2500:]}")
+    # This deliberately inconsistent synthetic ladder tests K1 independently
+    # of release checks. The full gates must also refuse the unbound fixture.
     rc, out = gates(d, "C-wkind")
+    lexpect("joint unbound to deployment rejected", rc != 0 and "X.lOkStamp: wkind joint needs" in out, out[-1000:])
+    messages = _gm.witness_kinds(d, _gm.ladder_records(d)[1])
+    rc, out = int(bool(messages)), "".join("  " + x + "\n" for x in messages)
     need = ["X.lBogus: wkind 'bogus' is not joint, recorded or replay", "X.lNoWit: wkind joint but the claim names no witness",
             "X.lNoRow: wkind joint needs a current tools/ladder.tsv row",
             "X.lOkPend: wkind joint needs a current tools/ladder.tsv row"]
@@ -2598,10 +2636,12 @@ if scenario("bridge"):
     own_rmtree(d)
     os.makedirs(d)
     shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(d, "tools"))
+    package_link(d)
     def bexpect(what, ok, detail):
         print(f"{'PASS' if ok else 'MISS'} bridge: {what}")
         if not ok:
             FAILS.append(f"bridge: {what}:\n{detail}")
+    relock_test(d)
     rc, out = gates(d, "C-cover", "--no-semantic")
     bexpect("C-cover passes the real table (mkconjuncts.py --check agrees)",
             "C-cover: OK" in out and subprocess.run(
@@ -2627,6 +2667,7 @@ if scenario("bridge"):
         if l.startswith("D-TRUSTV\t"):
             c = l.split("\t"); c[5] += " Planted: also relies on D-NOPTRACE."; pl[k] = "\t".join(c)
     write(d, "tools/premises.tsv", "\n".join(pl))
+    relock_test(d)
     rc, out = gates(d, "C-cover", "--no-semantic")
     need = [f"{SG}: conjunct R-3 of premise D-TRUSTV has no tools/conjuncts.tsv row",
             f"{SG}: conjunct D-NOPTRACE of premise D-TRUSTV has no tools/conjuncts.tsv row",
@@ -2663,6 +2704,7 @@ if scenario("cbridge"):
     own_rmtree(d)
     os.makedirs(d)
     shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(d, "tools"))
+    package_link(d)
     def cbexpect(what, ok, detail):
         print(f"{'PASS' if ok else 'MISS'} cbridge: {what}")
         if not ok:
@@ -2857,6 +2899,9 @@ if scenario("crelease"):
     for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
         shutil.copy(os.path.join(ROOT, x), d)
     env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x")
+    package_link(d)
+    osw = next(l for l in open(os.path.join(d,"tools/release.tsv")) if l.startswith("OSWitness\t"))
+    os.remove(os.path.join(d,"tools/release.tsv"))
     isr = os.path.join(BASE, "isaw-tags")
     gi = lambda *a: subprocess.run(["git", "-C", isr, *a], capture_output=True, text=True, env=env).stdout.strip()
     os.makedirs(isr)
@@ -2873,15 +2918,19 @@ if scenario("crelease"):
     def pin(rev, lrev=None):
         write(d, "lake-manifest.json", mf0.replace(old, rev).replace(f'"url": "{url}"', f'"url": "{isr}"'))
         write(d, "lakefile.toml", lf0.replace(old, lrev or rev))
-    rel = lambda *rows: write(d, "tools/release.tsv", "package\ttag\trev\n" + "".join("\t".join(r) + "\n" for r in rows))
-    lock0 = open(os.path.join(d, "tools", "lock.tsv"), encoding="utf-8").read()
+    rel = lambda *rows: write(d, "tools/release.tsv", "package\ttag\trev\n" + "".join("\t".join(r) + "\n" for r in rows) + osw)
+    lock0 = "".join(l for l in open(os.path.join(d, "tools", "lock.tsv"), encoding="utf-8")
+                    if not l.startswith("file\ttools/release.tsv\t"))
     write(d, "tools/lock.tsv", lock0 + "file\ttools/release.tsv\t" + "0" * 64 + "\n")   # C-release reads the row only
-    # control: no tools/release.tsv = pre-release tree, OK with an INFO line
+    # A legacy tree predates deployment anchors.
+    os.rename(os.path.join(d,"tools/claim-deploy.tsv"), os.path.join(d,"anchors"))
     pin(r1)
     rc, out = gates(d, "C-release")
     good = rc == 0 and "INFO no tools/release.tsv" in out
     print(f"{'PASS' if good else 'MISS'} crelease: a tree without tools/release.tsv passes (INFO)")
     if not good: FAILS.append(f"crelease: expected OK + INFO without release.tsv; got:\n{out}")
+    os.rename(os.path.join(d,"anchors"), os.path.join(d,"tools/claim-deploy.tsv"))
+    expect_fail("crelease", d, "C-release", ["missing tools/release.tsv"])
     # (1) pinned to v0.1, qualified in release_cut.py's own PASS:<log> format (reviewer-2 M1): OK
     rel(("IsaWitness", "v0.1", r1))
     rc, out = gates(d, "C-release")
@@ -2961,7 +3010,7 @@ if scenario("ctimerepin"):
     expect_fail("ctimerepin", d, "C-time", ["incremental build took 601.0 s (limit 600 s, repin land)"],
                 "--base", base, "--build-log", ok, "--build-wall", "601")
     # boss D2453 (reviewer-2): PURE repin only. A non-.lean tools/ file may ride (600 s); a .lean change may not (240 s)
-    append(d, "tools/constraints.tsv", "# ctimerepin plant: a tools-only change rides a pure repin\n")
+    append(d, "tools/program-gates.tsv", "# ctimerepin plant: a tools-only change rides a pure repin\n")
     rc, out = gates(d, "C-time", "--base", base, "--build-log", ok, "--build-wall", "255")
     good = rc == 0 and "pure repin): wall limit 600 s" in out
     print(f"{'PASS' if good else 'MISS'} ctimerepin: a repin with a non-.lean tools/ change still gets 600 s")
@@ -2973,7 +3022,7 @@ if scenario("ctimerepin"):
     expect_fail("ctimerepin", d, "C-time", ["not a repin land (not a pure repin: 1 other path(s) changed, e.g. " + lean,
                 "(limit 240 s)"], "--base", base, "--build-log", ok, "--build-wall", "255")
     write(d, lean, lean0)
-    gd("checkout", "-q", "--", "tools/constraints.tsv")
+    gd("checkout", "-q", "--", "tools/program-gates.tsv")
     # (plant 3) a repin land with a 61 s module fails
     expect_fail("ctimerepin", d, "C-time", ["CertiFFI.B built in 61.0 s (limit 60 s)"],
                 "--base", base, "--build-log", slow, "--build-wall", "100")

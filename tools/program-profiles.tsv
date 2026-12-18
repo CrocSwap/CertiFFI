@@ -1,0 +1,4 @@
+profile	constraint	note
+v1-signer	R1-THP-PROC	D-R1-THP-SIGNER's SEAL CHECK (boss D2477; was D-R1-THP's): THP_enabled 0 in the signer at the seal, prctl not allowed after (Doug D2451, R3 P1b)
+v1-signer	IMAGE-IMMUTABLE	D-IMAGEUNMOD's LAUNCH CHECK: the signer image unchanged launch -> exit (Doug D2451, R3 P1b)
+v1-signer	MEMLOCK	D-R1-MLOCK's SEAL CHECK: unlimited RLIMIT_MEMLOCK in the sealed signer, unchanged to exit (Doug D2487 (4), boss D2493; elevated: vendor limits.d, not stock)

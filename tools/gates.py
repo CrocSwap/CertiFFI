@@ -426,6 +426,13 @@ def semantic(root, mods):
         body = f.read()
     # Doug D2143: every check of the run in one #phasec_all block, G-exec first: the later checks
     # read the dependency map its closure walk builds (tools/semantic.lean.in); checks and order unchanged
+    # The instance belongs to the signer program, not to a generic card.
+    # Independent consumers (including the stand-in claim suite) have no signerD.
+    if any(row[2] == "signer-v2" for row in read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)):
+        api = deployment(root)
+        lib, _, _ = api["verify"](root)
+        _, requirements, *_ = api["composite"](root)
+        body += "\n" + api["instance_checks"](lib, {c for p,c,_ in requirements if p == "v1-signer"})
     body += "\n#phasec_all\n#phasec_semantic\n"
     try:
         claims, premises, heads = read_claims(root)
@@ -716,7 +723,7 @@ def read_claims(root):
     Both hash-locked by G-lock. Returns (claims as (theorem, statement, premise ids), v1Deploy
     parameter names, ["Constant=id", ...] for model/deployment premises)."""
     claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)
-    prem = read_tsv(os.path.join(root, "tools", "premises.tsv"), 8)
+    prem = premise_table(root)
     for thm, shape, _, pl, _, st, wit, unex, _ in claims:
         if wit != "-" and not NAME_RE.match(wit):
             raise ValueError(f"claims.tsv: {thm}: bad witness {wit!r}")
@@ -742,17 +749,11 @@ def read_claims(root):
             if not NAME_RE.match(const):
                 raise ValueError(f"premises.tsv: {pid}: bad constant {const!r}")
             heads.append(f"{const}={pid}")
-    # D2461 P7: the program sets' rows are premises too. During the migration an id may still be in
-    # premises.tsv (until P8 retires it there); then kind, constant and verdict must agree (reviewer-2 LOW-1:
-    # P8 must not silently swap a verdict), and it counts once. Statement/evidence text may differ (split halves).
-    have = {r[0]: r for r in prem}
+    # No row can be defined in more than one set, even with an identical body.
+    have = {r[0] for r in prem}
     for pid, (prog, r) in program_premises(root).items():
         if pid in have:
-            if have[pid][1:3] != r[1:3]:
-                raise ValueError(f"programs/{prog}/premises.tsv: {pid}: kind/constant {r[1:3]} differ from premises.tsv's {have[pid][1:3]}")
-            if have[pid][6] != r[6]:
-                raise ValueError(f"programs/{prog}/premises.tsv: {pid}: verdict {r[6]!r} differs from premises.tsv's {have[pid][6]!r}")
-            continue
+            raise ValueError(f"programs/{prog}/premises.tsv: duplicate premise id {pid}")
         if r[2] != "-":
             if not NAME_RE.match(r[2]):
                 raise ValueError(f"programs/{prog}/premises.tsv: {pid}: bad constant {r[2]!r}")
@@ -974,8 +975,14 @@ def c_claim(root, mods):
     exercised count, the unexercised ids and the opaque (∨/↔) positions."""
     bad = sem_bad(root, mods, "C-claim")
     try:
+        deployment(root)["bindings"](root)
+        for claim, *_, note in read_tsv(os.path.join(root, "tools", "ladder.tsv"), 7):
+            bad.append(f"INFO {claim} D2522" + note.split("D2522")[-1])
+    except (OSError, ValueError) as e:
+        bad.append(str(e))
+    try:
         rows = read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)
-        pids = {r[0] for r in read_tsv(os.path.join(root, "tools", "premises.tsv"), 8)} | set(program_premises(root))
+        pids = {r[0] for r in premise_table(root)} | set(program_premises(root))
     except Exception:
         rows, pids = [], set()
     named = {"Trust", "ExecSingleThread", "Executes"} | pids
@@ -1468,7 +1475,7 @@ CLOSURE_IMP_RE = re.compile(r"^\s*(?:from|import)\s+([A-Za-z_0-9]+)", re.M)
 def lock_closure(root):
     """The executed-script closure (boss D2473 LOW; reviewer-2 fail-closed follow-up): ({path: why}, problems).
     Roots: tools/gates.py, tools/landcheck, the LOCKED_TOOLS scripts, every script under tools/evidence/check/ and
-    tools/constraints/ (C-evidence, C-constraint), and each tools/regen.tsv row's generator plus its tools/ arguments
+    tools/program-gates/ (C-evidence, C-constraint), and each tools/regen.tsv row's generator plus its tools/ arguments
     (C-regen). Closed under (a) same-directory imports and (b) any .py/.sh path token in the text, quoted or not
     (CLOSURE_LIT_RE; matched as a path suffix, so os.path.join pieces and "$R/tools/..." count). (b) errs on the
     side of locking: a script named only in a comment or message is required too. Problems (fail closed): a
@@ -1482,7 +1489,7 @@ def lock_closure(root):
         scripts.update(os.path.relpath(os.path.join(d, x), root) for x in fs if x.endswith((".py", ".sh")))
     rts = {"tools/gates.py": "root", "tools/landcheck": "root"}
     rts.update({t: "root" for t in LOCKED_TOOLS if t.endswith((".py", ".sh"))})
-    rts.update({s: "root" for s in scripts if s.startswith(("tools/evidence/check/", "tools/constraints/"))})
+    rts.update({s: "root" for s in scripts if s.startswith(("tools/evidence/check/", "tools/program-gates/"))})
     problems = []
     try:
         rows = open(os.path.join(root, REGEN_TSV), encoding="utf-8").read().splitlines()[1:]
@@ -1559,7 +1566,7 @@ def run_spec_scripts(root, script):
     return v
 
 
-EVIDENCE_INPUTS = ("tools/images.tsv", "tools/facts/", "tools/evidence/", "tools/premises.tsv", "tools/gates.py")
+EVIDENCE_INPUTS = ("tools/images.tsv", "tools/facts/", "tools/evidence/", "tools/premises.tsv", "tools/gates.py", "tools/deploy", "tools/program", "tools/claim-deploy.tsv", "tools/release.tsv", "lake-manifest.json")
 
 
 def evidence_diff(root):
@@ -1625,26 +1632,39 @@ def c_flow(root, mods):
 
 
 
+def deployment(root):
+    import runpy
+    return runpy.run_path(os.path.join(root, "tools", "deploy_library.py"))
+
+
+def premise_table(root):
+    lib, _, _ = deployment(root)["verify"](root)
+    host = read_tsv(lib / "hosts/gb10/premises.tsv", 8)
+    local = read_tsv(os.path.join(root,"tools","premises.tsv"), 8)
+    if len({r[0] for r in host+local}) != len(host+local):
+        raise ValueError("duplicate host or consumer premise")
+    return host + local
+
+
 def c_constraint(root, mods):
-    """C-constraint (Doug D2300 design, D2306 build, D2307 rule-4 yes): the deployment-constraint
-    registry (tools/constraints.tsv, tools/deploy-profiles.tsv) is well-formed and every host check meets
-    its plants; tools/constraints/registry.py does the work (python3 -I), this gate runs it and reports
-    its BAD lines. A tree with no registry at all passes (no library); a registry without its checker,
-    a checker crash, a timeout or a nonzero exit without a BAD line fails closed."""
-    reg = os.path.join(root, "tools", "constraints.tsv")
-    chk = os.path.join(root, "tools", "constraints", "registry.py")
-    if not os.path.exists(reg) and not os.path.exists(chk):
-        return []
-    if not os.path.isfile(chk):
-        return ["tools/constraints.tsv exists but tools/constraints/registry.py does not"]
-    try:
-        r = subprocess.run([sys.executable, "-I", chk, "--root", root], capture_output=True, text=True, timeout=170)
-    except subprocess.TimeoutExpired:
-        return ["tools/constraints/registry.py timed out (170 s)"]
-    out = r.stdout.splitlines()
-    v = [l[4:] for l in out if l.startswith("BAD ")] + [l for l in out if l.startswith("INFO ")]
-    if r.returncode != 0 and not any(not x.startswith("INFO ") for x in v):
-        v.append(f"tools/constraints/registry.py exit {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
+    """Validate pinned OSWitness deployment data and exercise both sets of plants."""
+    api = deployment(root)
+    api["bindings"](root)
+    lib, _, _ = api["verify"](root)
+    v = []
+    for path, opts in [(lib / "tools/registry.py", ["--program-root", root]),
+                       (os.path.join(root, "tools", "deploy-gate-plants.py"), [])]:
+        r = subprocess.run([sys.executable, "-I", str(path), *opts], cwd=root,
+                           capture_output=True, text=True, timeout=150)
+        lines = r.stdout.splitlines()
+        v += [l[4:] for l in lines if l.startswith("BAD ")] + [l for l in lines if l.startswith("INFO ")]
+        if r.returncode:
+            v.append(f"{path} exit {r.returncode}: {(r.stdout + r.stderr)[-400:]}")
+        if not opts:
+            plants = [l.split() for l in lines if l.startswith("PLANT ")]
+            if len(plants) < 49 or any(len(g) < 6 or g[2] != g[5] or (g[3]=="0") != (g[5]=="PASS") for g in plants):
+                v.append("deploy-gate plants missing or unexpected verdict")
+            v.append(f"INFO {len(plants)} deploy-gate plants")
     return v
 
 # ---------------------------------------------------------------- C-gen (card-gen output; reviewer-3 N7)
@@ -2453,7 +2473,7 @@ def c_imgbind(root, mods):
          catches a v1-<sha>/ path) and `historical:` does not occur earlier in the same SENTENCE
          (runtime-arch K4 decision A: a sentence ends at '. ' before a capital or '(', never at ';');
      (2) it names a procedure script (*.sh, *.py, *.gdb, resolved in git's tools/evidence and
-         tools/constraints: a path-qualified mention by path suffix, a bare name only when exactly one
+         tools/program-gates: a path-qualified mention by path suffix, a bare name only when exactly one
          file has it; an ambiguous bare name is INFO; a script named only in historical sentences is
          not a procedure of the row) whose text pins an image (an images.tsv sha
          prefix of 16 hex, or 8 hex) but not the claim's image;
@@ -2465,14 +2485,14 @@ def c_imgbind(root, mods):
     v = []
     try:
         claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)
-        prem = read_tsv(os.path.join(root, "tools", "premises.tsv"), 8)
+        prem = premise_table(root)
         progs = {r[0]: r[1] for r in read_programs(root)}
         imgs = sorted(read_images(root))
         trust_refs = _trust_refs(root)
     except (OSError, ValueError, AttributeError) as e:
         return [f"C-imgbind: cannot read its inputs: {e}"]
     P = {r[0]: r for r in prem}
-    r = subprocess.run(["git", "-C", root, "ls-files", "-z", "tools/evidence", "tools/constraints"],
+    r = subprocess.run(["git", "-C", root, "ls-files", "-z", "tools/evidence", "tools/program-gates"],
                        capture_output=True, text=True)
     if r.returncode != 0:
         return [f"C-imgbind: git ls-files failed: {r.stderr.strip()[:200]}"]
@@ -2734,6 +2754,15 @@ _LADDER = {}
 
 
 def ladder_check(root):
+    findings, current = ladder_records(root)
+    try:
+        deployment(root)["bindings"](root)
+    except (OSError, ValueError, KeyError) as e:
+        return findings + [f"deployment STALE: {e}"], {}
+    return findings, current
+
+
+def ladder_records(root):
     """K3 (Doug D2464 T1, provisional D2466; design runtime-arch): (findings, {claim: current}). Every
     claims.tsv claim that is citable (PROVED, PROVED:<stub>) or OPEN has exactly one tools/ladder.tsv row
     (claim, image_sha, model, chip, stamp, audit, note); SUSPENDED and unknown claims have none. image_sha is
@@ -3018,7 +3047,7 @@ def c_bridge(root, mods):
     # 10:16Z): a set row is level program. Unreadable inputs or an unknown backer fail closed.
     levels = {}
     try:
-        levels = {r[0]: r[7] for r in read_tsv(os.path.join(root, "tools", "premises.tsv"), 8)}
+        levels = {r[0]: r[7] for r in premise_table(root)}
         for pid in program_premises(root):
             levels[pid] = "program"
     except (OSError, ValueError) as e:
@@ -3189,6 +3218,10 @@ def witness_tiers(root):
 
 
 def c_wkind(root, mods):
+    return witness_kinds(root, ladder_check(root)[1])
+
+
+def witness_kinds(root, cur):
     """C-wkind (Doug D2464 K1, provisional D2466; supersedes D2305's claim-level 'recorded or replay only'):
     every claims.tsv row's wkind is joint, recorded or replay when it names a witness, `-` when it does not. A
     joint witness (T3: synthesized, all hypothesis fields together) needs the claim's ladder row to be current
@@ -3199,7 +3232,6 @@ def c_wkind(root, mods):
         claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)
     except (OSError, ValueError) as e:
         return [f"C-wkind: {e}"]
-    cur = ladder_check(root)[1]
     for c in claims:
         thm, st, wit, wk = c[0], c[5], c[6], c[8]
         if wit == "-":
@@ -3230,6 +3262,8 @@ def c_release(root, mods):
     locked release.tsv from being dropped."""
     rp = os.path.join(root, "tools", "release.tsv")
     if not os.path.exists(rp):
+        if os.path.exists(os.path.join(root, "tools", "claim-deploy.tsv")):
+            return ["missing tools/release.tsv for deployment anchors"]
         return ["INFO no tools/release.tsv: packages pinned by rev only (pre-release; D2467 enforcement starts "
                 "with the first tagged repin)"]
     v, info = [], []
@@ -3297,6 +3331,7 @@ def c_release(root, mods):
             v.append(f"{pkg}: tag {tag} is not qualified (its message says {q}; want exactly one PASS line each)")
             continue
         info.append(f"INFO {pkg} pinned to release {tag} = {rev[:11]}")
+    deployment(root)["verify"](root)
     if "IsaWitness" not in seen:
         v.append("tools/release.tsv has no IsaWitness row (once the file exists, IsaWitness must pin a release)")
     return info + v
@@ -3305,7 +3340,7 @@ def c_release(root, mods):
 # ---------------------------------------------------------------- C-level (D2461 P10; Doug D2487)
 DEPLOY_LEVELS = ("chip", "os-deployment")
 PROGRAM_SCOPED_KINDS = ("launcher", "program-gate")
-HALF_RE = re.compile(r"tools/premises\.tsv#([A-Za-z0-9][A-Za-z0-9-]*)")
+HALF_RE = re.compile(r"osw:hosts/gb10/premises\.tsv#([A-Za-z0-9][A-Za-z0-9-]*)")
 FACTS_RE = re.compile(r"@facts:([A-Z][A-Za-z0-9]*)\.")
 
 
@@ -3313,34 +3348,34 @@ def c_level(root, mods):
     """C-level (D2461 note §3, Doug D2487 enforcing): the premise levels keep deployment facts and program facts
     apart. tools/premises.tsv rows carry a level (model|chip|os-deployment|program|retiring); a program set row
     (tools/programs/<p>/premises.tsv, level program) is the program HALF of a split deployment row when its tie
-    names tools/premises.tsv#<ID>. Rules, all FAIL:
+    names osw:hosts/gb10/premises.tsv#<ID>. Rules, all FAIL:
      L1 every premises.tsv level is valid, and a half names an existing premises.tsv row whose level is chip or
         os-deployment (a split is across levels: a deployment half and a program half).
      L2 a chip/os-deployment row whose statement names a program fact (@facts:<Program>.) has a program half.
-     L3 the library of deployment constraints stays program-generic: only a constraints.tsv entry of kind
+     L3 the library of deployment constraints stays program-generic: only a composite entry of kind
         'launcher' or 'program-gate' (PROGRAM_SCOPED_KINDS) may cite (column row) a program-level row, and a
         'program-gate' entry MUST cite a program set row (runtime-arch/ct-m3; kind approved by boss D2493 (Doug): a gate check of one
         program's process or image; the registry keeps it to that program's deploy profile).
      L4 no program set row has the id of a chip/os-deployment premises.tsv row (no deployment fact in a set);
         a set row's own level must be program (program_premises).
-     L5 every chip/os-deployment row still in premises.tsv is in the library (a constraints.tsv entry cites it)
+     L5 every chip/os-deployment row still in premises.tsv is in the library (a library.tsv entry cites it)
         or is the deployment half of a split: otherwise it is a deployment fact outside the library.
      L6 (reviewer-2 MED-1; model pins are LAWS) a model row names no program fact (@facts:<Program>.) and no
         program set row has its id (a half that names it already fails L1).
     retiring rows (D-TRUSTV/L, replaced by RunTrust) are exempt from L2-L6 until they are removed; L1 still
     checks their level.
-    After D2461 P8 constraints.tsv's row column names the premises.tsv row an entry backs, so the note's
+    After D2461 P8 the registry's row column names the premises.tsv row an entry backs, so the note's
     prototype reading of L5 (a cited row is a DUPLICATE) no longer applies. A tree without a level column
-    (pre-D2461) or without constraints.tsv has nothing to check."""
+    (pre-D2461) has nothing to check."""
     t = os.path.join(root, "tools")
-    pp, cp = os.path.join(t, "premises.tsv"), os.path.join(t, "constraints.tsv")
+    pp = os.path.join(t, "premises.tsv")
     if not os.path.isfile(pp):
         return []
     head = open(pp, encoding="utf-8").readline().rstrip("\n").split("\t")
     if "level" not in head:
         return ["INFO tools/premises.tsv has no level column (pre-D2461): C-level has nothing to check"]
     li, si = head.index("level"), head.index("statement")
-    prem = {r[0]: r for r in read_tsv(pp, len(head))}
+    prem = {r[0]: r for r in premise_table(root)}
     sets = program_premises(root)
     v = []
     tie_col = {}    # reviewer-2 LOW-1: each set's tie column by its header name, not a fixed index
@@ -3358,7 +3393,7 @@ def c_level(root, mods):
             v.append(f"L1 {pid}: level {r[li]!r} not in {PREMISE_LEVELS}")
     for x, sids in sorted(halves.items()):
         if x not in prem:
-            v.append(f"L1 {', '.join(sids)}: tie names tools/premises.tsv#{x}, which is not a premises.tsv row")
+            v.append(f"L1 {', '.join(sids)}: tie names osw:hosts/gb10/premises.tsv#{x}, which is not a premises.tsv row")
         elif prem[x][li] not in DEPLOY_LEVELS:
             v.append(f"L1 {', '.join(sids)}: a program half of {x}, whose level {prem[x][li]!r} is not chip or "
                      "os-deployment (a split is across levels)")
@@ -3366,11 +3401,9 @@ def c_level(root, mods):
         facts = sorted(set(FACTS_RE.findall(r[si])))
         if r[li] in DEPLOY_LEVELS and facts and pid not in halves:
             v.append(f"L2 {pid}: {r[li]} row names program facts {facts} and has no program half "
-                     "(a set row whose tie names tools/premises.tsv#" + pid + ")")
-    cons = []
-    if os.path.isfile(cp):
-        ch = open(cp, encoding="utf-8").readline().rstrip("\n").split("\t")
-        cons = [dict(zip(ch, c)) for c in read_tsv(cp, len(ch))]
+                     "(a set row whose tie names osw:hosts/gb10/premises.tsv#" + pid + ")")
+    ch = "id kind generic grades instances row status tier satisfier".split()
+    cons = [dict(zip(ch, c)) for c in deployment(root)["composite"](root)[0]]
     prog_rows = set(sets) | {pid for pid, r in prem.items() if r[li] == "program"}
     cited = {}
     for c in cons:
@@ -3388,7 +3421,7 @@ def c_level(root, mods):
                      "(a deployment fact in a program set)")
     for pid, r in prem.items():
         if r[li] in DEPLOY_LEVELS and pid not in cited and pid not in halves:
-            v.append(f"L5 {pid}: {r[li]} fact outside the library (no constraints.tsv entry cites it and it is "
+            v.append(f"L5 {pid}: {r[li]} fact outside the library (no library.tsv entry cites it and it is "
                      "not the deployment half of a split)")
     for pid, r in prem.items():
         if r[li] != "model":

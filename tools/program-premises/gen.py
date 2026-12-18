@@ -88,14 +88,14 @@ def sources(tools, families):
     return rows, edges, required
 
 
-HOST = re.compile(r"tools/premises\.tsv#(D-[A-Z0-9]+(?:-[A-Z0-9]+)*)")
+HOST = re.compile(r"osw:hosts/gb10/premises\.tsv#(D-[A-Z0-9]+(?:-[A-Z0-9]+)*)")
 
 
 def tie_check(relation, consumer, check, required):
-    """The check a consumers.tsv row cites. An external tie to a host row (tools/premises.tsv#ID) stands for the
+    """The check a consumers.tsv row cites. An external tie to a host row (osw:hosts/gb10/premises.tsv#ID) stands for the
     host dependency, which the program row's own check does not evidence (reviewer-2 MED-1): it cites the host
     row's registered check, or OPEN. Every other tie cites the program row's check."""
-    if relation != "external" or not consumer.startswith("tools/premises.tsv#"):
+    if relation != "external" or not consumer.startswith("osw:hosts/gb10/premises.tsv#"):
         return check
     m = HOST.fullmatch(consumer)
     require(m, f"malformed host tie {consumer!r}")   # splice: fail closed, never fall back to the program check

@@ -16,5 +16,4 @@ tools/evidence/linuxmap/root-pages.py	v1 root folio tool; run only by rc-pages.s
 tools/gen_witness_state.py	V1 = (lessThanBitOff, sealOff) are the source constants of the v1 template it rewrites per image (runtime-arch 08:14Z)	golden
 tools/evidence/cc-image/stalepin-v2-raw/v2_spec.py	v2full.sh sed OUTPUT record; a byte record (runtime-arch 08:14Z)	golden
 tools/evidence/cc-image/v2-d69f2a75-raw/v2_spec.py	v2full.sh sed OUTPUT record; a byte record (runtime-arch 08:14Z)	golden
-tools/constraints/SSB-MITIGATED/plants.py	plant data naming the v1 build (runtime-arch 08:14Z)	golden
 tools/card-gen/tests/test_seccomp_filter.py	test data naming the v1 build (runtime-arch 08:14Z)	golden

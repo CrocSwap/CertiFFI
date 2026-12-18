@@ -19,7 +19,7 @@ SIGNER=/home/doug/fleet/rw/linuxmap-root/bin/signer-v2.elf
 #   which is mode 444 and cannot be exec'd; launchcfg sha-checks the fd it execs.
 WANT=d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b
 RC_SHA=9489743ce3821fed0e87b1bf01e8dfe7937bacba9f69eb05ea3cd5600a01db9a     # tools/evidence/linuxmap/root-check.py
-USER_SHA=f669b88366ac39c256fa204dafc38d1d8fecbce51e1df2b239ef278e19ecc6e3     # tools/evidence/linuxmap/d2403-user.sh
+USER_SHA=fd40c914a5c26e5f64e5898351f92ea613be936b3466e208ea534dc397fb5695     # tools/evidence/linuxmap/d2403-user.sh
 # (the D2403 root run of 2026-12-17 used user.sh dcad6234, before the P1b gate-seal stanza; deploy-gate-plants
 #  checks USER_SHA = sha256(d2403-user.sh), ct-m3 2026-12-18)
 DRY=; [ "${1:-}" = "--dry-run" ] && DRY=1

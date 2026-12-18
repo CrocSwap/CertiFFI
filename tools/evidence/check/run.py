@@ -55,6 +55,10 @@ def input_key(root):
     paths = files_under(root, "tools/evidence") + sorted(
         os.path.join(root, "tools", "facts", f) for f in os.listdir(os.path.join(root, "tools", "facts")))
     paths.append(os.path.join(root, "tools", "images.tsv"))
+    paths += [os.path.join(root, "tools", x) for x in
+              ("lock.tsv","claim-deploy.tsv","deploy-programs.tsv","release.tsv","program-profiles.tsv",
+               "program-gates.tsv","deploy-params.tsv","premises.tsv","deploy_library.py")]
+    paths += files_under(root, "tools/programs")
     img = image_path(root)
     for p in paths + ([img] if img and os.path.isfile(img) else []):
         name = os.path.relpath(p, root) if p != img else "IMAGE"
@@ -87,7 +91,8 @@ def required(root):
         sets = program_ids(root)
     except ValueError as e:
         return [f"program premise sets: {e}"]
-    prem = {l.split("\t")[0] for l in open(os.path.join(root, "tools", "premises.tsv")).read().splitlines()[1:]} | sets
+    from _common import premise_rows
+    prem = set(premise_rows(root)) | sets
     have = {c[:-3] for c in checks(root)}
     # A-item rows (per-program-manual-steps A<n>, e.g. A6-PINMAP, Doug D2408) are pipeline cross-checks, not premises.
     # They are safe without a premise row only because they can only ADD failures: no other check may consume an
