@@ -1354,6 +1354,27 @@ if scenario("evidence-b"):
     print(f"{'PASS' if ok else 'MISS'} evidence: D-TRUSTVL a policy required only by another profile does not cover")
     if not ok:
         FAILS.append(f"evidence: D-TRUSTVL other-profile plant: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
+    # R3 P7: an ATTESTED row is its own class, never 'checked'
+    tt = tcm.trust_cover(["D-EXTDEBUG"], {"D-EXTDEBUG": "deployment-premise"}, set(), {}, {}, {})
+    trustplant("attested row is classed ATTESTED", not tt[0] and tt[2][0][1].startswith("ATTESTED (no check possible)"), None)
+    # D-TLBMAINT (R3 P7): a drifted source anchor, and a strace run with an mmap, each FAIL (check run on a copy)
+    def tlbplant(name, key, edit, want):
+        src_ = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-TLBMAINT\t" + key)][0]
+        cp = os.path.join(BASE, "tlb-%s-plant" % key)
+        write(BASE, os.path.basename(cp), edit(open(os.path.expanduser(src_)).read()))
+        write(d, "tools/evidence/check/external.txt", egood.replace(src_ + "\tD-TLBMAINT\t" + key, cp + "\tD-TLBMAINT\t" + key))
+        r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-TLBMAINT.py"), d], capture_output=True, text=True)
+        write(d, "tools/evidence/check/external.txt", egood)
+        ok = r.returncode != 0 and want in r.stdout + r.stderr
+        print(f"{'PASS' if ok else 'MISS'} evidence: D-TLBMAINT {name}")
+        if not ok:
+            FAILS.append(f"evidence: D-TLBMAINT {name}: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
+    def swap1540(s):
+        L = s.split("\n"); L[1539], L[1540] = L[1540], L[1539]; return "\n".join(L)
+    tlbplant("reclaim frees before the flush", "vmscan", swap1540, "vmscan.c:1540-1541 flush then free")
+    tlbplant("flush_tlb_mm without the sync", "tlbflush", lambda s: s.replace("\t__tlbi_user(aside1is, asid);\n\t__tlbi_sync_s1ish();", "\t__tlbi_user(aside1is, asid);"), "flush_tlb_mm")
+    tlbplant("a run maps memory", "strace1", lambda s: s.replace("mprotect(", "mmap(", 1), "mapping calls")
+    tlbplant("a run mprotects writable", "strace1", lambda s: s.replace("PROT_READ) = 0", "PROT_READ|PROT_WRITE) = 0", 1), "pre-seal mprotect")
     # D-CT0LAYOUT (3) static pool-only (reviewer-2 LOW-2): _common.pool_only on synthetic disassembly
     pcm = importlib.import_module("_common")
     pgood = """0000000000001000 <v2_pool_mmap>:

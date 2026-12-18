@@ -478,8 +478,12 @@ TRUST_RETIRED = {"D-SIGNERLAUNCH": "retired by D-TRUSTVL (burn-3 00:15Z)"}
 TRUST_OPEN = {"D-R1-COMPACT": "R3 P1 (ct-m3/r3p1)", "D-R1-NUMABAL": "R3 P1 (ct-m3/r3p1)", "D-R1-KSM": "R3 P1 (ct-m3/r3p1)",
               "D-R1-HOTPLUG": "R3 P1 (ct-m3/r3p1)", "D-R1-THP": "R3 P1b (deploy-gate params)",
               "D-IMAGEUNMOD": "R3 P1b (deploy-gate params)", "D-R1-MLOCK": "R3 P5 (ct-m3/r3p5)", "D-VHE": "R3 P2 (splice)",
-              "D-SEALRES": "R3 P8 (root run)", "D-READDESCDISJ": "R3 P9 (root run)", "D-TLBMAINT": "R3 P7 (doc class)",
-              "D-EXTDEBUG": "R3 P7 (doc class)"}
+              "D-SEALRES": "R3 P8 (root run)", "D-READDESCDISJ": "R3 P9 (root run)"}
+# Rows no host or static check can show (boss D2448 R3 P7, plan class 'doc/attestation, no check possible'): named
+# here with their basis so they are never silently 'pending'. Reported as class ATTESTED, never as checked.
+TRUST_ATTESTED = {"D-EXTDEBUG": "Doug D1702 attestation: no external debugger since cold reset; the nine external-debug "
+                                "atoms' reset values are IMPDEF and assumed 0 (not readable from Linux without a "
+                                "CoreSight/APB debug reader)"}
 
 
 def trust_refs(text, self_ids, all_ids=()):
@@ -506,7 +510,8 @@ def trust_cover(refs, kinds, required, gated, open_=None, retired=None):
         if i not in kinds: bad.append("cites %s, which is not a premises.tsv row" % i); continue
         cls = ("C-evidence" if i in required else "deploy-gate:" + ",".join(gated[i]) if gated.get(i) else
                "model-premise (named, Lean-side)" if kinds[i] == "model-premise" else
-               "firmware-premise (attestation)" if kinds[i] == "firmware-premise" else None)
+               "firmware-premise (attestation)" if kinds[i] == "firmware-premise" else
+               "ATTESTED (no check possible): " + TRUST_ATTESTED[i] if i in TRUST_ATTESTED else None)
         if cls is None:
             if i in open_: cls = "OPEN: " + open_[i]
             else: bad.append("conjunct row %s (%s) has no check (not in required.txt, no profile-required cited policy) and is not OPEN" % (i, kinds[i]))
