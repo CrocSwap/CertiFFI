@@ -1742,6 +1742,17 @@ if scenario("lockmerge"):
     ok = rd.returncode == 1 and "duplicate row" in rd.stderr and open(os.path.join(d, "tools", "lock.tsv"), encoding="utf-8").read() == good
     print(f"{'PASS' if ok else 'MISS'} lockmerge: a duplicated row makes the driver refuse, lock untouched")
     if not ok: FAILS.append(f"lockmerge dup: rc {rd.returncode}: {rd.stderr}")
+    # reviewer-2 MED-1: ours holds a duplicated row and theirs adds a row: the refusal must leave git's text merge with
+    # markers (theirs' row inside them), not ours unmarked (git does not text-merge after a failing driver)
+    gl = good.splitlines(True); newrow = "file\tlockmerge-plant-theirs\t" + "0" * 64 + "\n"
+    write(d, "o.tsv", good); write(d, "a.tsv", good + gl[1]); write(d, "b.tsv", good + newrow)
+    rd = subprocess.run([sys.executable, "-I", lm] + [os.path.join(d, x) for x in ("o.tsv", "a.tsv", "b.tsv")],
+                        capture_output=True, text=True, cwd=d)
+    res = open(os.path.join(d, "a.tsv"), encoding="utf-8").read()
+    inside = res.split("<<<<<<<", 1)[-1].split(">>>>>>>", 1)[0] if "<<<<<<<" in res else ""
+    ok = rd.returncode == 1 and "refused" in rd.stderr and newrow in inside
+    print(f"{'PASS' if ok else 'MISS'} lockmerge: a refusal leaves git's text merge with markers, theirs' row inside")
+    if not ok: FAILS.append(f"lockmerge refusal markers: rc {rd.returncode}: {rd.stderr}\n{res[-400:]}")
 
 own_rmtree(BASE)   # this process's scratch dir only
 for f in FAILS:
