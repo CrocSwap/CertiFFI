@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.CardClosedWitness
+public import CertiFFI.Generic.Card.ContractCardProofs
 public import CertiFFI.Generic.Card.LessThanBit.ResidencyR
 public import CertiFFI.Generic.Card.LessThanBit.EntryTrust
 public import CertiFFI.Generic.Card.LessThanBit.Witness
@@ -8,7 +8,7 @@ public import IsaWitness.Release.Export.LtbSealIrqWitness
 public import IsaWitness.Release.Export.LtbSealIrqCycle
 public import CertiFFI.Generic.Card.LessThanBit.ExitRB
 /-!
-# CertiFFI.Programs.Signer.Runtime.ExitRWitness
+# CertiFFI.Generic.Card.LessThanBit.ExitRWitness
 
 D2376 V3a-1 W1 (reviewer-2): the joint witness of `ExitR.card_exit_irq_or_abort`'s hypotheses.
 At the closed instance (`SveV1Closed.I0`, `Words.invNoLs64`, `real := Rat`) and the IRQ-pending
@@ -28,7 +28,7 @@ count it as a v1 citation (reviewer-2 LOW).
 @[expose] public noncomputable section
 set_option autoImplicit false
 
-namespace CertiFFI.Programs.Signer.Runtime.ExitRWitness
+namespace CertiFFI.Generic.Card.LessThanBit.ExitRWitness
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.UserView
 open OSWitness.Contract IsaWitness.Release.Export IsaWitness.Release.Export.CardExitHcr
 open CertiFFI.Generic.Card.LessThanBit
@@ -191,4 +191,4 @@ theorem exitRB_hyps :
   · rw [LtbSealIrqWitness.seeReset_stQ]; exact hrun Rat
   · rw [hel]; decide
 
-end CertiFFI.Programs.Signer.Runtime.ExitRWitness
+end CertiFFI.Generic.Card.LessThanBit.ExitRWitness

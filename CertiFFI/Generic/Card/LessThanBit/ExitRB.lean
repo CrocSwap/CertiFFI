@@ -18,6 +18,17 @@ Named difference from arm (B) (reviewer-2): the LDP arm does NOT state that the 
 kept. A crossing pair can set the access flag on its first page before the second faults. V3a-1b
 and V3b do not need it: the card resumes through `EnvChain`, `InvR` is residency-free, and
 residency at the resume is re-derived from the `EnvChain` (`codeLeafOK_of_envChain`, D2407).
+The access-flag write of a crossing pair changes no `userMem` byte: the card's `ReadDescDisjoint`
+(`XView`, carried to the LDP cycle start: obligation V3b-AF) separates every read-walk descriptor
+from every EL0-readable PA.
+
+Witnesses. The hypotheses: `ExitRWitness.exitRB_hyps` (jointly at the IRQ-pending `stQ`; arm (A)
+exercised). Arm (C) calls `LdpRes.card_ldp_ne0_exit`, whose isaw-level witness is
+`IrqwV2gAKit.w_card_ldp_ne0_exit` (the generated `SynLdpA`, data unmapped; in isaw v0.2); its IRQ
+arm's isaw witness (`w_card_ldp_ne0_exit_irq`, isaw 1993dcf4a) is not in v0.2. Card-level executed
+witnesses for arms B and C: V3b (a state with the LDP data non-resident and the code resident).
+CITATION GATE: until V3b lands, no card claim may cite this module (card-interface.tsv lists it
+`defs`, a no-cite module checked by C-card; reviewer-2, sve-v).
 
 The LDP exit's extra inputs are card facts: the read/descriptor separation (`XView`'s
 `ReadDescDisjoint`), the EL2&0 host (`HostCfg`), and the address bound `hlow` (the loads read
