@@ -66,6 +66,18 @@ D-NORMALLEAF	strace7	261d8e73ce3e665df1f8629ee3137ba425bbcea06f0923d0e0a4611ab7a
 D-NORMALLEAF	strace8	8abc77b373212c1fb1f81aaef68e24c6905623b083891ebcb996e445c887ba2f
 D-NORMALLEAF	strace9	b45b8050b7ba794516d769ebe8fd39e70508f28a23d1e2cb5478bcc7f6abf893
 D-NORMALLEAF	straceRuns	10 runs: no mmap/mremap/ioctl; openat only /proc, /sys or non-literal
+D-R1-MLOCK	sealLocks	allowlist [22, 64, 94, 98] has no munlock/mlockall/munlockall; mlockall(3) then prctl then seccomp, straight line in v1_seal; failure -> exit_group
+D-R1-MLOCK	strace1	d4f520e8eecf1ce7baa9f73afe9a272c634f0fb8962a23bcf407b1fb4ce27ef3
+D-R1-MLOCK	strace10	637399faaf897fb6ac3b7b550c8703bd29c9543b97c0852bb1f36c42355094ef
+D-R1-MLOCK	strace2	7972b6d06c7f68c2ad4390fe1cd58ebe4e6023f018658ffa1ac7d02643f0ecea
+D-R1-MLOCK	strace3	422b382adff5fdcf268961258040710080a2101074e299897a3a0558c4c47edb
+D-R1-MLOCK	strace4	80392ff65edd2a937c94b351cadd2c45374db2b66562acc0327de9a1caf3c41c
+D-R1-MLOCK	strace5	91b6b1c717f12fde5c8e10a7e600a4b9ab697654d0c121d9718dccf830afb7f0
+D-R1-MLOCK	strace6	5ae0f79d87f1c825d067015e994aae70fcdcb79b7a4af2c1d8494807ef95e5cd
+D-R1-MLOCK	strace7	261d8e73ce3e665df1f8629ee3137ba425bbcea06f0923d0e0a4611ab7a98686
+D-R1-MLOCK	strace8	8abc77b373212c1fb1f81aaef68e24c6905623b083891ebcb996e445c887ba2f
+D-R1-MLOCK	strace9	b45b8050b7ba794516d769ebe8fd39e70508f28a23d1e2cb5478bcc7f6abf893
+D-R1-MLOCK	straceRuns	10 runs: mlockall(MCL_CURRENT|MCL_FUTURE) = 0 once before the seal; no munlock/munlockall
 D-RSEQ	rseqSvcFns	__tls_init_tp,start_thread
 D-RSEQ	rseqSymRefs	4
 D-RSEQ	svc	306
@@ -77,6 +89,28 @@ D-SEALMARK	markerFn	__wrap_secp256k1_ecdsa_sign
 D-SEALMARK	relative	8755
 D-SEALMARK	sealClosure	1
 D-SEALMARK	window	6
+D-TLBMAINT	anchors	11 anchors in tlbflush.h, rmap.c, migrate.c (migrate_pages_batch), vmscan.c, context.c
+D-TLBMAINT	changelog	db7b7f985879ba4b4ae0545431b5e5ac586ea526d2a3b7cbc43fc9015bc4adda
+D-TLBMAINT	context	e9a19455022663241d5373ac00e08fc5c11b62394fd7d95df428b811745a81d5
+D-TLBMAINT	dsc	e6750c301270fea089a3cb2bc44c4e68d15807471f81cbc9d97b6446d6d9ce60
+D-TLBMAINT	mappingsFixed	post-seal allowlist [22, 64, 94, 98] mapping-neutral; 10 strace runs: no mmap/munmap/mremap/madvise, mprotect only pre-seal PROT_READ
+D-TLBMAINT	migrate	8767d60d5381800c48d59f9180acae08cb837ad9436a4fd8d92b0c9b35c5a340
+D-TLBMAINT	rmap	a360fd67cf7231a9f61af75189c76c596bc36101ec86245a46547484a8cabf63
+D-TLBMAINT	runningKernel	Ubuntu 7.0.0-1019.19~24.04.2-nvidia 7.0.14
+D-TLBMAINT	strace1	d4f520e8eecf1ce7baa9f73afe9a272c634f0fb8962a23bcf407b1fb4ce27ef3
+D-TLBMAINT	strace10	637399faaf897fb6ac3b7b550c8703bd29c9543b97c0852bb1f36c42355094ef
+D-TLBMAINT	strace2	7972b6d06c7f68c2ad4390fe1cd58ebe4e6023f018658ffa1ac7d02643f0ecea
+D-TLBMAINT	strace3	422b382adff5fdcf268961258040710080a2101074e299897a3a0558c4c47edb
+D-TLBMAINT	strace4	80392ff65edd2a937c94b351cadd2c45374db2b66562acc0327de9a1caf3c41c
+D-TLBMAINT	strace5	91b6b1c717f12fde5c8e10a7e600a4b9ab697654d0c121d9718dccf830afb7f0
+D-TLBMAINT	strace6	5ae0f79d87f1c825d067015e994aae70fcdcb79b7a4af2c1d8494807ef95e5cd
+D-TLBMAINT	strace7	261d8e73ce3e665df1f8629ee3137ba425bbcea06f0923d0e0a4611ab7a98686
+D-TLBMAINT	strace8	8abc77b373212c1fb1f81aaef68e24c6905623b083891ebcb996e445c887ba2f
+D-TLBMAINT	strace9	b45b8050b7ba794516d769ebe8fd39e70508f28a23d1e2cb5478bcc7f6abf893
+D-TLBMAINT	tlbflush	9ddec5414470e6b0d8867189c12419ec9166af3f1969ce29a340981a14e17bbb
+D-TLBMAINT	vmscan	5f1aa6ae2535f9c416370731b6686334a9c7896a82501468f7490b3429ddd853
+D-TRUSTV	conjuncts	25 cited rows: 10 C-evidence, 1 deploy-gate, 9 OPEN, 5 model/firmware/retired
+D-TRUSTVL	conjuncts	25 cited rows: 10 C-evidence, 1 deploy-gate, 9 OPEN, 5 model/firmware/retired
 D-VDSO	closureFns	7
 D-VDSO	mrs	10
 D-VDSO	postSealClosure	10478
