@@ -476,10 +476,10 @@ TRUST_RETIRED = {"D-SIGNERLAUNCH": "retired by D-TRUSTVL (burn-3 00:15Z)"}
 # R3 conjunct rows not yet machine-covered, each with the piece that closes it (boss D2448). A cited row that is
 # uncovered must be here (else FAIL); an entry that is covered now, or no longer cited, prints INFO to drop it.
 TRUST_OPEN = {"D-SEALRES": "R3 P8 (root run)", "D-READDESCDISJ": "R3 P9 (root run)",
-              # D2461 P8: the program half split from D-R1-THP (reached by D-TRUSTVL's D-R1-* wildcard). Its fact,
-              # PR_SET_THP_DISABLE before the seal, is what constraint R1-THP-PROC checks; that constraint stays cited
-              # to the host row D-R1-THP until boss decides the re-citation (runtime-arch 2026-12-18).
-              "D-R1-THP-SIGNER": "D2461 P8 split; R1-THP-PROC re-citation pending (boss)"}   # D-R1-THP, D-IMAGEUNMOD: deploy-gate since P1b
+              # boss D2477 (D2461 P8): R1-THP-PROC (PR_SET_THP_DISABLE at the seal) is cited to its true content, the
+              # program half D-R1-THP-SIGNER. The host row keeps only 'the kernel honours MMF_DISABLE_THP for that mm',
+              # which is source-only (no host check; host-wide 'never' is the elevated R1-THP). Flagged for Doug.
+              "D-R1-THP": "source-only after D2477 (kernel honours PR_SET_THP_DISABLE; R1-THP-PROC now checks D-R1-THP-SIGNER)"}   # D-IMAGEUNMOD: deploy-gate since P1b; D-R1-THP-SIGNER: deploy-gate (R1-THP-PROC) since D2477
 # Rows no host or static check can show (boss D2448 R3 P7, plan class 'doc/attestation, no check possible'): named
 # here with their basis so they are never silently 'pending'. Reported as class ATTESTED, never as checked.
 TRUST_ATTESTED = {"D-EXTDEBUG": "Doug D1702 attestation: no external debugger since cold reset; the nine external-debug "
