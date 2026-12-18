@@ -108,3 +108,5 @@ IsaWitness.Release.Export.TwoRunCycle	card	two-run cycle lemmas (CT0 statement f
 IsaWitness.Release.TwoRun.CycleFetchPairHDE	card	WalkRegsEqHDE fetch pairing, Debug.Off/HDE (CT0O3CO13b, CT0SecKept, CT0EntryBridge); replaces the aggregate TwoRunFetchHDE (C-importall) (boss D2450 ct0)
 IsaWitness.Release.Export.TwoRunRetOff	card	RET word, offsets (CT0 statement file, CT0WAluX) (D2428 ct0)
 IsaWitness.Release.Export.CT0Frame	card	fetchReady_seeSet / FetchReadyFrame via its public import (CT0O3CO13b, CT0WLdpFrame) (D2428 ct0)
+IsaWitness.Release.Export.CardFetchOk	card	fetch_mapped_of_allOk: a mapped fetch makes the 4 fetch bytes EL0-fetchable (D2376 V3a-1 ExitR, sve-b)
+IsaWitness.Release.Export.CardFetchAbortExit	card	el_ne0_fetchAbort_exit: exit facts of a faulting fetch (D2376 V3a-1 ExitR, sve-b)
