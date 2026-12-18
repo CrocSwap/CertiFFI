@@ -1051,7 +1051,7 @@ if scenario("misc"):
 # evidence is split in two halves, each under the 5-min probe limit (boss D2436, rule 8). The halves are the old
 # block cut once: evidence-a ends with its copy restored and checks that it equals a fresh copy, so evidence-b
 # starting from a fresh copy runs exactly what the single block ran. Each half also pins its check count.
-EV_N = {"evidence-a": 19, "evidence-b": 43}   # PASS/MISS lines per half; a dropped or added check changes it
+EV_N = {"evidence-a": 19, "evidence-b": 76}   # PASS/MISS lines per half; a dropped or added check changes it
 _ev_seen = [0]
 def _ev_count(line):
     if line.startswith(("PASS evidence:", "MISS evidence:")): _ev_seen[0] += 1
