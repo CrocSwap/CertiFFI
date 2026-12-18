@@ -15,10 +15,12 @@ GOOD_CHECK = "import sys; print('VERDICT PASS'); sys.exit(0)\n"
 GOOD_PLANTS = "print('PLANT clean PASS 0 VERDICT PASS')\nprint('PLANT open FAIL 1 VERDICT FAIL')\n"
 
 
-def tree(rows="", profiles="", files=None, lock_skip=()):
+def tree(rows="", profiles="", files=None, lock_skip=(), claims="T\tS\tp\t-\tscoped by CLAIM-X\tPROVED\t-\t-\n"):
     d = tempfile.mkdtemp(prefix="rta-creg-")
     os.makedirs(os.path.join(d, "tools", "constraints"))
     shutil.copy(os.path.join(ROOT, "tools", "premises.tsv"), os.path.join(d, "tools", "premises.tsv"))
+    if claims is not None:
+        open(os.path.join(d, "tools", "claims.tsv"), "w").write("theorem\tstatement\tprogram\tpremises\tnote\tstatus\twitness\tunexercised\n" + claims)
     shutil.copy(REG, os.path.join(d, "tools", "constraints", "registry.py"))
     w = {"tools/constraints.tsv": HEAD + rows, "tools/deploy-profiles.tsv": "profile\tconstraint\tnote\n" + profiles}
     w.update(files or {})
@@ -44,6 +46,7 @@ PF = {"tools/constraints/HOST-X/linux.py": GOOD_CHECK, "tools/constraints/HOST-X
 A = "LEAK-X\tassumption\thidden state is a function of the observation\tCT0\t-\t{row}\tcited:{row}\n"
 L = "LAUNCH-X\tlauncher\tthe launcher sets the launch state\tfunctional\tlauncher=tools/constraints/LAUNCH-X/launch.py\tD-LAUNCHSTATE\tcited:D-LAUNCHSTATE\n"
 LF = {"tools/constraints/LAUNCH-X/launch.py": "pass\n", "tools/constraints/LAUNCH-X/plants.py": GOOD_PLANTS}
+CC = "CLAIM-X\tclaim-condition\tthe claim covers only quiet entries\tCT0\t{inst}\t{row}\t{st}\n"   # Doug D2434
 S = [
     ("empty registry", tree(), None),
     ("policy, library, plants green", tree(P.format(st="library"), files=PF), None),
@@ -69,6 +72,16 @@ S = [
     ("launcher instance names another id", tree(L.replace("LAUNCH-X/launch.py", "LAUNCH-Y/launch.py"), files=LF), "bad instance"),
     ("launcher not lock-listed", tree(L, files=LF, lock_skip=("tools/constraints/LAUNCH-X/launch.py",)), "not lock-listed"),
     ("profile requires a launcher", tree(L, "v1-signer\tLAUNCH-X\tt\n", LF), "no deploy profile may require it"),
+    ("claim-condition citing a deployment premise", tree(CC.format(inst="-", row="D-VHE", st="cited:D-VHE")), None),
+    ("claim-condition, no row, library", tree(CC.format(inst="-", row="-", st="library")), None),
+    ("claim-condition with a host check", tree(CC.format(inst="linux=tools/constraints/CLAIM-X/linux.py", row="D-VHE", st="cited:D-VHE")), "no host check"),
+    ("claim-condition citing a missing premise", tree(CC.format(inst="-", row="D-NOSUCH", st="cited:D-NOSUCH")), "not a premises.tsv id"),
+    ("claim-condition required by a profile", tree(CC.format(inst="-", row="D-VHE", st="required:v1-signer"), "v1-signer\tCLAIM-X\tt\n"), "no deploy profile may require it"),
+    ("claim-condition cited names another row", tree(CC.format(inst="-", row="D-VHE", st="cited:D-NOPERF")), "must name its row column"),
+    ("claims note names a claim-condition", tree(CC.format(inst="-", row="D-VHE", st="cited:D-VHE").replace("CLAIM-X", "CC-CLAIM-X"), claims="T\tS\tp\t-\tscoped by CC-CLAIM-X\tPROVED\t-\t-\n"), None),
+    ("orphan claim-condition (no claims note names it)", tree(CC.format(inst="-", row="D-VHE", st="cited:D-VHE"), claims=""), "named by no tools/claims.tsv note"),
+    ("claims note names an unknown CC id", tree(claims="T\tS\tp\t-\tscoped by CC-NOSUCH\tPROVED\t-\t-\n"), "not a claim-condition row"),
+    ("claims note names a CC id of another kind", tree(A.format(row="D-LEAKCONTRACT").replace("LEAK-X", "CC-LEAK-X"), claims="T\tS\tp\t-\tscoped by CC-LEAK-X\tPROVED\t-\t-\n"), "not a claim-condition row"),
     ("registry not lock-listed", tree(lock_skip=("tools/constraints.tsv",)), "constraints.tsv is not lock-listed"),
 ]
 fails = []

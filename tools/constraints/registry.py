@@ -8,7 +8,10 @@ It prints one line per finding, then 'C-constraint: OK' (rc 0) or 'C-constraint:
 tools/constraints.tsv: id, kind, generic, grades, instances, row, status
   id        [A-Z][A-Z0-9-]*, unique
   kind      policy (a host condition with a check per OS) | assumption (no host check possible:
-            instances '-', and row names a premises.tsv model-premise row)
+            instances '-', and row names a premises.tsv model-premise row) | launcher (a launcher helper) |
+            claim-condition (Doug D2434: a condition the claim is STATED UNDER, a scope restriction, not a host
+            fact: instances '-', row '-' or an existing premises.tsv id of any kind, status library or
+            cited:<row>; no deploy profile may require it)
   generic   the OS/chip-agnostic meaning (doc predicate); non-empty
   grades    comma list from GRADES
   instances comma list os=tools/constraints/<id>/<os>.py (policy) or '-' (assumption); each check
@@ -22,7 +25,7 @@ check verdict differs from its expectation, or a plants.py that fails or prints 
 import argparse, os, re, subprocess, sys, time
 
 GRADES = ("CT0", "CT-T", "CT-P", "functional")
-KINDS = ("policy", "assumption", "launcher")
+KINDS = ("policy", "assumption", "launcher", "claim-condition")
 OSES = ("linux",)
 ID = re.compile(r"[A-Z][A-Z0-9-]*")
 
@@ -111,6 +114,13 @@ def check(root, plants=True):
                     checks.append((cid, os.path.join(os.path.dirname(m.group(1)), "plants.py")))
             if any(c == cid for _, c in pairs):
                 bad.append(f"{w} a launcher is not a gate check: no deploy profile may require it")
+        elif kind == "claim-condition":  # Doug D2434: a scope condition of the claim; no host check, no gate
+            if inst != "-":
+                bad.append(f"{w} a claim-condition has no host check (instances must be '-')")
+            if not (status == "library" or status.startswith("cited:")):
+                bad.append(f"{w} a claim-condition's status is library or cited:<row> (got {status!r})")
+            if any(c == cid for _, c in pairs):
+                bad.append(f"{w} a claim-condition is not a gate check: no deploy profile may require it")
         if row != "-" and row not in prem:
             bad.append(f"{w} row {row!r} is not a premises.tsv id")
         if status == "library":
@@ -126,6 +136,19 @@ def check(root, plants=True):
         for p, c in pairs:
             if c == cid and not (status == f"required:{p}" or status.startswith("cited:")):
                 bad.append(f"{w} deploy-profiles.tsv profile {p} requires it, but its status is {status}")
+    # reviewer-2 LOW-1 (33f6fcd4): a claim-condition is tied to the claims it scopes. Every CC-<...> id a
+    # tools/claims.tsv note names must be a claim-condition row (BAD otherwise); a claim-condition no claims note
+    # names is BAD: the CT0 claim row names CC-TR-IRQPUBLIC (sve-v CT0 stack), so the INFO stage is over.
+    cp = os.path.join(t, "claims.tsv")
+    notes = " ".join(l.split("\t")[4] for l in open(cp, encoding="utf-8").read().splitlines()[1:]
+                     if l.count("\t") >= 4) if os.path.exists(cp) else ""
+    kinds = {r[0]: r[1] for r in reg}
+    for n in sorted(set(re.findall(r"\bCC-[A-Z][A-Z0-9-]*[A-Z0-9]\b", notes))):
+        if kinds.get(n) != "claim-condition":
+            bad.append(f"tools/claims.tsv names {n}, which is not a claim-condition row of constraints.tsv")
+    for cid, kind, *_ in reg:
+        if kind == "claim-condition" and not re.search(r"\b%s\b" % re.escape(cid), notes):
+            bad.append(f"{cid}: claim-condition named by no tools/claims.tsv note (an orphan scopes no claim)")
     dg = os.path.join(t, "constraints", "deploy-gate.py")
     if os.path.exists(dg):  # the deploy gate and its wrapper come with their plants
         for f in ("tools/constraints/deploy-gate.py", "tools/constraints/launch.sh", "tools/constraints/deploy-gate-plants.py"):

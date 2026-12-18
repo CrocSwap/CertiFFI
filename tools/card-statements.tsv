@@ -15,5 +15,6 @@ CertiFFI.Generic.Card.ContractCard.card_v1C'_launched_nc_closed	NOT CITABLE: con
 CertiFFI.Generic.Card.ContractCard.card_v1C_contract	NOT CITABLE: contract claim 4; proved under Contract, D-CONTRACT not landed, W4 OPEN (burn-3 e76ba76), l6-contract
 CertiFFI.Generic.Card.IsCanonical.iscSys_of_contract	NOT CITABLE: Row V, D2049 witness OPEN, AllocSmallIn OPEN (reviewer-2 07:27Z, boss 07:29Z), sve-b
 CertiFFI.Generic.Card.IsCanonical.iscSysP_of_contract	NOT CITABLE: Row V, D2049 witness OPEN, AllocSmallIn OPEN (reviewer-2 07:27Z, boss 07:29Z), sve-b
+CertiFFI.Generic.Card.LessThanBit.CT0Assembly.ct0C	CT0 card statement, generic (CT0LessThanBitC, CT0Assembly; ct0 T6/O15); claimed closed as CT0Close.ct0C_closed (Doug D2430)
 CertiFFI.Generic.Card.LessThanBit.card_generic	NOT CITABLE: D2311 M5 generic component over RunTrust, M6/C17 witness open
 CertiFFI.Generic.Card.LessThanBit.card_generic_launched	NOT CITABLE: D2311 M5 generic launch-bound component over RunTrustL, M6/C17 witness open
