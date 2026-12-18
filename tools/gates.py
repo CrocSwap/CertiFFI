@@ -3134,12 +3134,81 @@ def c_bridge(root, mods):
     return v
 
 
+# tools/witness-tiers.tsv (boss D2498, Doug): the tier of a package witness a card proof may cite as an input (a
+# callee summary's joint witness), one row per witness constant:
+#   summary         the cited summary (e.g. C1 Push)
+#   witness_const   the witness theorem's full Lean name
+#   package         the lake package that holds it (IsaWitness)
+#   witness_commit  the package MAIN commit that added the witness (hex, >= 9). It must be in the pinned package's
+#                   history: a branch tip that reached main as a squash is not an ancestor (boss D2503)
+#   tbi0            the TCR_EL2.TBI0 value the witness state carries (0 | 1)
+#   tier            T3 (a joint synthesized witness on a realistic state) | nonrealistic
+#   ruling          the tools/rulings.tsv id (by Doug) that set the tier
+#   note            free text
+# A T3 row needs tbi0 = 1 (D2498: the old TBI0=0 witnesses keep the nonrealistic label) and a Doug ruling. A row
+# whose witness_commit the pinned package (lake-manifest.json rev) does not contain FAILs (boss D2503: no waiting
+# state; record a tier only once the repin that brings it is in the tree). A citing claim still needs its own
+# ladder evidence (C-fidelity).
+WTIER_COLS = ["summary", "witness_const", "package", "witness_commit", "tbi0", "tier", "ruling", "note"]
+
+
+def witness_tiers(root):
+    """(findings, {witness_const: tier}) for the rows that count (see WTIER_COLS)."""
+    v, counts = [], {}
+    p = os.path.join(root, "tools", "witness-tiers.tsv")
+    if not os.path.isfile(p):
+        return v, counts
+    try:
+        rows = read_table(root, os.path.join("tools", "witness-tiers.tsv"), WTIER_COLS)
+        man = read_json(os.path.join(root, "lake-manifest.json"))
+    except (OSError, ValueError) as e:
+        return [f"tools/witness-tiers.tsv: cannot read its inputs: {e}"], counts
+    pins = {x.get("name"): x.get("rev") for x in man.get("packages", [])}
+    rul = {}
+    for l in open(os.path.join(root, "tools", "rulings.tsv"), encoding="utf-8").read().splitlines()[1:]:
+        c = l.split("\t")
+        if len(c) >= 5:
+            rul[c[0]] = c[1]
+    seen = set()
+    for summ, const, pkg, wc, tbi0, tier, rid, _note in rows:
+        where = f"tools/witness-tiers.tsv: {const}"
+        if const in seen:
+            v.append(f"{where}: listed twice"); continue
+        seen.add(const)
+        if tier not in ("T3", "nonrealistic"):
+            v.append(f"{where}: tier {tier!r} is not T3 or nonrealistic"); continue
+        if tbi0 not in ("0", "1"):
+            v.append(f"{where}: tbi0 {tbi0!r} is not 0 or 1"); continue
+        if tier == "T3" and tbi0 != "1":
+            v.append(f"{where}: tier T3 needs a TBI0=1 witness state (D2498: TBI0=0 witnesses are nonrealistic)")
+            continue
+        if rul.get(rid) != "Doug":
+            v.append(f"{where}: ruling {rid} is not a tools/rulings.tsv row by Doug"); continue
+        if not re.fullmatch(r"[0-9a-f]{9,40}", wc):
+            v.append(f"{where}: witness_commit {wc!r} is not a commit hash"); continue
+        rev = pins.get(pkg)
+        if not rev:
+            v.append(f"{where}: package {pkg} is not in lake-manifest.json"); continue
+        r = subprocess.run(["git", "-C", os.path.join(root, ".lake", "packages", pkg), "merge-base", "--is-ancestor",
+                            wc, rev], capture_output=True, text=True)
+        if r.returncode == 0:
+            counts[const] = tier
+        elif r.returncode == 1 or "not a valid" in r.stderr.lower():
+            v.append(f"{where}: witness_commit {wc[:12]} is not in the pinned {pkg} {rev[:12]} history (a branch tip "
+                     f"squashed into main is not an ancestor: name the main commit that added the witness; boss D2503)")
+        else:
+            v.append(f"{where}: cannot tell whether the pinned {pkg} {rev[:9]} contains {wc[:9]} "
+                     f"({r.stderr.strip()[:120]})")
+    return v, counts
+
+
 def c_wkind(root, mods):
     """C-wkind (Doug D2464 K1, provisional D2466; supersedes D2305's claim-level 'recorded or replay only'):
     every claims.tsv row's wkind is joint, recorded or replay when it names a witness, `-` when it does not. A
     joint witness (T3: synthesized, all hypothesis fields together) needs the claim's ladder row to be current
-    (C-fidelity clean for that claim)."""
-    v = []
+    (C-fidelity clean for that claim). tools/witness-tiers.tsv (boss D2498) is validated here too: the tier of
+    each package witness a card proof may cite as an input."""
+    v = list(witness_tiers(root)[0])
     try:
         claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)
     except (OSError, ValueError) as e:
