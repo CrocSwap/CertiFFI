@@ -1047,6 +1047,41 @@ if scenario("misc"):
         if not ok:
             FAILS.append(f"misc: read_claims on {_name}: got {_got!r}")
     write(d, "tools/premises.tsv", _pg)
+    # D2461 P7 (boss D2473): the program premise sets are read by gates.py (program_premises, read_claims),
+    # run.py (required) and _common (premise_rows: trust_inputs, D-LAUNCHSTATE). Plants, each restored after.
+    _sp = os.path.join(d, "tools", "program-premises", "sets.tsv"); _sg0 = open(_sp, encoding="utf-8").read()
+    _xp = os.path.join(d, "tools", "programs", "signer-v2", "premises.tsv"); _xg = open(_xp, encoding="utf-8").read()
+    _rp = importlib.util.spec_from_file_location("misc_run", os.path.join(d, "tools", "evidence", "check", "run.py"))
+    _rm = importlib.util.module_from_spec(_rp); _rp.loader.exec_module(_rm)
+    def _p7(name, files, call, want):
+        for f, t in files: write(d, f, t)
+        try:
+            got = call()
+        except ValueError as e:
+            got = "ValueError: " + str(e)
+        for f, t in ((os.path.relpath(_pp, d), _pg), (os.path.relpath(_sp, d), _sg0), (os.path.relpath(_xp, d), _xg)): write(d, f, t)
+        ok = want(got)
+        print(f"{'PASS' if ok else 'MISS'} misc: P7 {name}")
+        if not ok:
+            FAILS.append(f"misc: P7 {name}: got {got!r}")
+    _sx = lambda f: os.path.relpath(f, d)
+    _p7("the real sets load (15 signer-v2 ids)", [], lambda: len(_mg.program_premises(d)), lambda g: g == 15)
+    _p7("a set sha that is not the programs.tsv pin", [(_sx(_sp), _sg0.replace("d69f2a75", "d69f2a76", 1))],
+        lambda: _mg.program_premises(d), lambda g: "is not its tools/programs.tsv pin" in str(g))
+    _p7("a non-program level in a set", [(_sx(_xp), _xg.replace("\tprogram\t", "\tos-deployment\t", 1))],
+        lambda: _mg.program_premises(d), lambda g: "in a program set (must be 'program')" in str(g))
+    _dl = next(l for l in _xg.splitlines() if l.startswith("D-DECREF\t"))
+    _dc = _dl.split("\t"); _dc[2] = "Forged.const"
+    _p7("a set row whose constant differs from premises.tsv's", [(_sx(_xp), _xg.replace(_dl, "\t".join(_dc)))],
+        lambda: _mg.read_claims(d), lambda g: "differ from premises.tsv's" in str(g))
+    # the P8 shape: rows retired from premises.tsv still resolve through the set; an id in neither does not
+    _nop8 = "".join(l + "\n" for l in _pg.splitlines() if not l.startswith(("D-DECREF\t", "D-LAUNCHSTATE\t")))
+    _p7("P8 shape: required ids resolve through the set", [(_sx(_pp), _nop8)], lambda: _rm.required(d), lambda g: g == [])
+    _p7("P8 shape: D-LAUNCHSTATE's check reads its row from the set", [(_sx(_pp), _nop8)],
+        lambda: subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-LAUNCHSTATE.py"), d],
+                               capture_output=True, text=True).returncode, lambda g: g == 0)
+    _p7("an id in neither premises.tsv nor a set is refused", [(_sx(_pp), _nop8), (_sx(_xp), _xg.replace(_dl + "\n", ""))],
+        lambda: _rm.required(d), lambda g: any("D-DECREF is not a premise row" in x for x in g))
     write(d, "build.log", "✔ [1/3] Built CertiFFI.A (512ms)\n⚠ [2/3] Built CertiFFI.B (61.2s)\n"
           "✔ [3/3] Built CertiFFI.C (1m 5s)\n✔ [3/3] Built CertiFFI.D (weird)\n")
     log = os.path.join(d, "build.log")

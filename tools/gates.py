@@ -574,6 +574,38 @@ def read_tsv(path, ncols):
     return out
 
 
+PROGRAM_PREMISE_COLS = 10   # D2461 P5/P6 (tools/program-premises/gen.py): premises.tsv's 8 columns + tie, relation
+
+
+def program_premises(root):
+    """D2461 P7 (boss D2473): the generated program premise sets, {id: (program, row)}.
+    tools/program-premises/sets.tsv (program, elf_sha256, facts, family) selects each set; its sha must be the
+    program's pin in tools/programs.tsv. tools/programs/<program>/premises.tsv has PROGRAM_PREMISE_COLS columns
+    (id, kind, constant, statement, owner, evidence, verdict, level, tie, relation); every row's level is
+    'program' (a deployment fact never sits in a program set: note rule L4) and its kind a PREMISE_KINDS kind
+    other than v1deploy-param. An id in two sets is refused. No sets.tsv: no sets (the pre-D2461 layout).
+    gen.py --check (byte equality with a regeneration) stays the generator's own check."""
+    t = os.path.join(root, "tools")
+    sp = os.path.join(t, "program-premises", "sets.tsv")
+    if not os.path.isfile(sp):
+        return {}
+    pins = {r[0]: r[1] for r in read_tsv(os.path.join(t, "programs.tsv"), 3)}
+    out = {}
+    for prog, sha, _facts, _family in read_tsv(sp, 4):
+        if pins.get(prog) != sha:
+            raise ValueError(f"program-premises/sets.tsv: {prog} {sha[:8]} is not its tools/programs.tsv pin")
+        for r in read_tsv(os.path.join(t, "programs", prog, "premises.tsv"), PROGRAM_PREMISE_COLS):
+            pid, kind, level = r[0], r[1], r[7]
+            if kind not in PREMISE_KINDS or kind == "v1deploy-param":
+                raise ValueError(f"programs/{prog}/premises.tsv: {pid}: kind {kind!r} is not a program premise kind")
+            if level != "program":
+                raise ValueError(f"programs/{prog}/premises.tsv: {pid}: level {level!r} in a program set (must be 'program')")
+            if pid in out:
+                raise ValueError(f"programs/{prog}/premises.tsv: {pid} is also in the {out[pid][0]} set")
+            out[pid] = (prog, r)
+    return out
+
+
 CARD_KINDS = ("card", "defs")
 
 
@@ -726,6 +758,18 @@ def read_claims(root):
             if not NAME_RE.match(const):
                 raise ValueError(f"premises.tsv: {pid}: bad constant {const!r}")
             heads.append(f"{const}={pid}")
+    # D2461 P7: the program sets' rows are premises too. During the migration an id may still be in
+    # premises.tsv (until P8 retires it there); then kind and constant must agree, and it counts once.
+    have = {r[0]: r for r in prem}
+    for pid, (prog, r) in program_premises(root).items():
+        if pid in have:
+            if have[pid][1:3] != r[1:3]:
+                raise ValueError(f"programs/{prog}/premises.tsv: {pid}: kind/constant {r[1:3]} differ from premises.tsv's {have[pid][1:3]}")
+            continue
+        if r[2] != "-":
+            if not NAME_RE.match(r[2]):
+                raise ValueError(f"programs/{prog}/premises.tsv: {pid}: bad constant {r[2]!r}")
+            heads.append(f"{r[2]}={pid}")
     return [(c[0], c[1], [x for x in c[3].split(",") if x != "-"]) for c in claims], params, heads
 
 
@@ -941,7 +985,7 @@ def c_claim(root, mods):
     bad = sem_bad(root, mods, "C-claim")
     try:
         rows = read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)
-        pids = {r[0] for r in read_tsv(os.path.join(root, "tools", "premises.tsv"), 8)}
+        pids = {r[0] for r in read_tsv(os.path.join(root, "tools", "premises.tsv"), 8)} | set(program_premises(root))
     except Exception:
         rows, pids = [], set()
     named = {"Trust", "ExecSingleThread", "Executes"} | pids

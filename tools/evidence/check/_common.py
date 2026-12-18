@@ -518,9 +518,24 @@ def trust_cover(refs, kinds, required, gated, open_=None, retired=None):
     return bad, info, table
 
 
+def premise_rows(root):
+    """{id: row} over tools/premises.tsv and the program premise sets (D2461 P7, boss D2473): a program set row
+    (tools/programs/<program>/premises.tsv, the same first 8 columns + tie, relation) counts where premises.tsv
+    has no row of that id (during the migration premises.tsv's row stands; gates.py checks that they agree)."""
+    t = os.path.join(root, "tools")
+    P = {r[0]: r for r in (l.split("\t") for l in open(os.path.join(t, "premises.tsv"), encoding="utf-8").read().splitlines()[1:] if l)}
+    sp = os.path.join(t, "program-premises", "sets.tsv")
+    if os.path.isfile(sp):
+        for s in open(sp, encoding="utf-8").read().splitlines()[1:]:
+            if not s.strip(): continue
+            for l in open(os.path.join(t, "programs", s.split("\t")[0], "premises.tsv"), encoding="utf-8").read().splitlines()[1:]:
+                if l: P.setdefault(l.split("\t")[0], l.split("\t"))
+    return P
+
+
 def trust_inputs(root, profile="v1-signer"):
     t = os.path.join(root, "tools")
-    P = [l.split("\t") for l in open(os.path.join(t, "premises.tsv"), encoding="utf-8").read().splitlines()[1:] if l]
+    P = list(premise_rows(root).values())
     req = {l.strip() for l in open(os.path.join(t, "evidence", "check", "required.txt"), encoding="utf-8")
            if l.strip() and not l.startswith("#")}
     C = [l.split("\t") for l in open(os.path.join(t, "constraints.tsv"), encoding="utf-8").read().splitlines()[1:] if l]

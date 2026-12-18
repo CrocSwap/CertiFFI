@@ -9,13 +9,12 @@ NOT re-checked: what the records say (kernel source lines, /proc measurements, s
 usage: python3 -I tools/evidence/check/D-LAUNCHSTATE.py [REPO_ROOT]"""
 import hashlib, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import Check, facts, image, external_sha, ROOT
+from _common import Check, facts, image, external_sha, premise_rows, ROOT
 
 c = Check("D-LAUNCHSTATE")
 fx = facts(c)
 img, _ = image(c, fx)
-rows = [l.split("\t") for l in open(os.path.join(ROOT, "tools", "premises.tsv"), encoding="utf-8").read().splitlines()]
-row = [r for r in rows if r[0] == "D-LAUNCHSTATE"]
+row = [r for i, r in premise_rows(ROOT).items() if i == "D-LAUNCHSTATE"]   # premises.tsv or its program set (D2461 P7)
 if len(row) != 1 or len(row[0]) < 6: c.fail("no single D-LAUNCHSTATE row")
 ev = row[0][5]
 m = re.search(r"rta-trustv/([\w.-]+)\.md \(sha256 ([0-9a-f]{8,})\.\.\.\) \+ addendum \(([0-9a-f]{8,})\.\.\.\) "
