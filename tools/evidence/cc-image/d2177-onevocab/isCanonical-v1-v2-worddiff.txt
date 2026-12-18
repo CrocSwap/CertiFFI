@@ -1,8 +1,0 @@
-normalized equal: False
-word 25: 0x94055f8b -> 0x97fdbf3a  v1 bl lean_alloc_small_object_core+0x0  v2 bl lean_alloc_small_object_core+0x0
-word 27: 0xd000150a -> 0x900013ea  v1 adrp page 0x45a000  v2 adrp page 0x45a000
-word 29: 0xf946cd4a -> 0xf947494a  v1 None  v2 None
-word 41: 0x94041b96 -> 0x94041b92  v1 bl lean_free_object+0x0  v2 bl lean_free_object+0x0
-word 55: 0x94041be4 -> 0x94041be0  v1 bl lean_dec_ref_cold+0x0  v2 bl lean_dec_ref_cold+0x0
-word 29 (ldr x10, [x10, #imm] two words after the adrp at word 27): v1 imm12 0x1b3*8 = 0xd98 -> 0x45ad98, v2 0x1d2*8 = 0xe90 -> 0x45ae90; both = got.dataSlot (gotrel scalarModulus) at that image.
-Plant (Lean side, at facts-v2): isCanonicalWords with word 0 bit 0 flipped (ldp x9 not x8) is provably NOT the card bytes (decide +kernel); the generated list is (bytesOk, no axioms). The gate side (cc-codepin) is runtime-arch.

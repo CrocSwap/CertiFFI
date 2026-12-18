@@ -368,10 +368,27 @@ def c_importall(root, mods):
 
 # ---------------------------------------------------------------- C-generic (graph + literal)
 
+def owner_view(root):
+    import runpy
+    if root not in _views:
+        _views[root] = runpy.run_path(os.path.join(root, 'tools', 'owner_records.py'))['view'](root)
+    return _views[root]
+
+
+_views = {}
+
+
+def installation(root):
+    rows = read_tsv(owner_view(root) / 'tools/deployment.tsv', 7)
+    if len(rows) != 1:
+        raise ValueError("expected one active deployment binding")
+    return rows[0]
+
+
 def read_programs(root):
     """tools/programs.tsv: program, elf_sha256, symbol_prefix (header line first)."""
     rows = []
-    with open(os.path.join(root, "tools", "programs.tsv"), encoding="utf-8") as f:
+    with open(os.path.join(owner_view(root), "tools", "programs.tsv"), encoding="utf-8") as f:
         lines = [l.rstrip("\n") for l in f if l.strip()]
     for l in lines[1:]:
         c = l.split("\t")
@@ -383,7 +400,7 @@ def read_programs(root):
 
 def c_generic_graph(root, mods):
     """C-generic, graph and literal parts (the semantic part runs with the other semantic checks):
-    no framework module imports CertiFFI.Programs.*, and no Generic source (comments
+    no framework module imports CertiFFI.Programs.*, and no framework source (comments
     included) contains a registered program's ELF digest (full, or its first 8 hex digits) or symbol
     prefix (tools/programs.tsv)."""
     try:
@@ -391,20 +408,26 @@ def c_generic_graph(root, mods):
     except Exception as e:
         return [f"cannot read tools/programs.tsv: {e}"]
     v = []
+    owners = {m.parts[2] for m in mods if m.parts[:2] == [LIB, "Programs"] and len(m.parts) > 2}
+    identifiers = {o: re.compile(r"(?<![A-Za-z0-9])" + re.escape(o) + r"(?![A-Za-z0-9])", re.I)
+                   for o in owners}
     for m in mods:
         if not framework(m.name):
             continue
         for ln, imp, _, _ in m.imports:
             if imp.split(".")[:2] == [LIB, "Programs"]:
-                v.append(f"{m.rel}:{ln}: Generic imports {imp}")
-        low = m.raw.lower()
+                v.append(f"{m.rel}:{ln}: framework imports {imp}")
+        low = m.raw.casefold()
+        for marker, pattern in identifiers.items():
+            if marker.casefold() in low and pattern.search(m.raw) or pattern.search(m.rel):
+                v.append(f"{m.rel}: application identifier {marker}")
         for prog, digest, prefix in progs:
             for lit in (digest, digest[:8]):
                 i = low.find(lit)
                 if i >= 0:
                     v.append(f"{m.rel}:{m.raw.count(chr(10), 0, i) + 1}: digest of {prog}")
                     break
-            i = m.raw.find(prefix)
+            i = low.find(prefix.casefold())
             if i >= 0:
                 v.append(f"{m.rel}:{m.raw.count(chr(10), 0, i) + 1}: symbol prefix {prefix} of {prog}")
     return v
@@ -427,8 +450,8 @@ def c_regress(root, mods):
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
     v = []
     for rel, _ in rows:
-        f = os.path.realpath(os.path.join(root, rel))
-        if not (f.startswith(os.path.join(os.path.realpath(root), "tools") + os.sep)
+        f = os.path.realpath(os.path.join(owner_view(root), rel))
+        if not (f.startswith(os.path.join(os.path.realpath(owner_view(root)), "tools") + os.sep)
                 and f.endswith(".lean")):
             v.append(f"tools/regressions.tsv: {rel}: not a .lean file under tools/")
             continue
@@ -477,13 +500,12 @@ def semantic(root, mods):
         body = f.read()
     # Doug D2143: every check of the run in one #phasec_all block, G-exec first: the later checks
     # read the dependency map its closure walk builds (tools/semantic.lean.in); checks and order unchanged
-    # The instance belongs to the signer program, not to a generic card.
-    # Independent consumers (including the stand-in claim suite) have no signerD.
-    if any(row[2] == "signer-v2" for row in read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)):
+    program, profile, runtime, instance, *_ = installation(root)
+    if any(row[2] == program for row in read_tsv(os.path.join(owner_view(root), "tools", "claims.tsv"), CLAIMS_COLS)):
         api = deployment(root)
         lib, _, _ = api["verify"](root)
         _, requirements, *_ = api["composite"](root)
-        body += "\n" + api["instance_checks"](lib, {c for p,c,_ in requirements if p == "v1-signer"})
+        body += "\n" + api["instance_checks"](lib, {c for p,c,_ in requirements if p == profile}, runtime, instance)
     body += "\n#phasec_all\n#phasec_semantic\n"
     try:
         claims, premises, heads = read_claims(root)
@@ -499,7 +521,7 @@ def semantic(root, mods):
     expired = expired_claims(WITNESS_EXEMPT_IDS, run_date())   # Doug D2301: NOT CITABLE, as SUSPENDED
     # every citable status (PROVED, PROVED:<stub>; review-citable LOW) becomes NOT CITABLE; OPEN is not citable anyway
     eff = {c: ("SUSPENDED" if c in expired and status[c] not in ("OPEN", "SUSPENDED") else status[c]) for c in status}
-    body += "".join(f"\n#phasec_witness {thm} {witness[thm]} \"{eff[thm]}\" [{q(unex[thm])}] [{q(WITNESS_EXEMPT_GUARDS)}]"
+    body += "".join(f"\n#phasec_witness {thm} {witness[thm]} \"{eff[thm]}\" [{q(unex[thm])}] [{q([installation(root)[6]])}]"
                     f" [{q(['|'.join(e) for e in WITNESS_EXEMPT_IDS.get(thm, ())])}]\n"
                     for thm, _, _ in claims if witness[thm] != "-")
     try:   # statement theorems (burn-3 MED-1): listed, never inferred from a name
@@ -534,7 +556,7 @@ def semantic(root, mods):
     suspended = [c for c, _, _ in claims if eff[c] == "SUSPENDED"]
     if suspended:   # boss 08:45Z: NOT CITABLE until Doug re-rules
         body += f"\n#phasec_suspended [{', '.join(suspended)}]\n"
-    body += "\n#phasec_all_end\n" + bridge_command()
+    body += "\n#phasec_all_end\n" + bridge_command(root)
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
     with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
         gen = os.path.join(td, "PhasecSemantic.lean")
@@ -572,7 +594,7 @@ def semantic(root, mods):
                 err = f"C-claim check of {thm} did not complete"
             elif witness[thm] != "-" and not any(f"SEM WITNESS DONE {thm} " in l for l in out):
                 err = f"C-claim witness check of {thm} did not complete"
-    _SEM[key] = ([l.split("SEM ", 1)[1] for l in out if "SEM " in l and "DONE" not in l], err)
+    _SEM[key] = ([l.split("SEM ", 1)[1] for l in out if "SEM " in l and ("SEM OWN " in l or "DONE" not in l)], err)
     return _SEM[key]
 
 
@@ -584,10 +606,64 @@ def sem_bad(root, mods, check):
     return [l[len(tag):] for l in lines if l.startswith(tag)]
 
 
+BOUNDARY = "/home/doug/fleet/tools/enforce/cf-boundary/boundary.py"
+
+
+def compiled_edges(mods, lines):
+    """Every local source and every direct local import has an exact compiled peer."""
+    expected = {m.name: [i for _, i, _, _ in m.imports if i.split(".")[0] == LIB] for m in mods}
+    seen = set()
+    bad = []
+    for line in lines:
+        if not line.startswith("OWN "):
+            continue
+        _, name, data = line.split(" ", 2)
+        if name in seen or name not in expected or json.loads(data) != expected[name]:
+            bad.append(f"{name}: unexpected module, duplicate or mismatched compiled edges")
+        seen.add(name)
+    if not expected or len(expected) != len(mods) or expected.keys() != seen:
+        bad.append(f"missing or inconsistent module inventory {sorted(expected.keys() ^ seen)[:6]}")
+    return bad
+
+
 def c_generic(root, mods):
-    """C-generic: the graph and literal parts (c_generic_graph), then the semantic part: no Generic
-    constant's type or value mentions a constant defined in a Programs module."""
-    return c_generic_graph(root, mods) + sem_bad(root, mods, "C-generic")
+    """Check the source tree, then resolve every owner and reference in the shared Lean pass."""
+    bad = c_generic_graph(root, mods)
+    cmd = [sys.executable, "-I", BOUNDARY, os.path.realpath(root)]
+    if not ARGS.no_semantic:
+        cmd.append("--built")
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    if result.returncode or not result.stdout.startswith("CF boundary OK "):
+        bad.append("external boundary rejected tree: " + (result.stderr or result.stdout)[:400])
+    lines, error = semantic(root, mods)
+    if error:
+        return bad + [error]
+    bad.extend(compiled_edges(mods, lines))
+    # Lake may leave removed modules behind, including nested auxiliaries.
+    library = os.path.join(root, ".lake/build/lib/lean")
+    expected = {m.name for m in mods}
+    actual = set()
+    if any(os.path.islink(os.path.join(root, p)) for p in
+           (".lake", ".lake/build", ".lake/build/lib", ".lake/build/lib/lean",
+            ".lake/build/lib/lean/" + LIB)):
+        bad.append("linked compiled module root")
+    for dp, dirs, fs in os.walk(os.path.join(library, LIB)):
+        if any(os.path.islink(os.path.join(dp, n)) for n in dirs):
+            bad.append("linked compiled module directory")
+        for f in fs:
+            if not f.endswith((".olean", ".olean.private", ".olean.server")):
+                continue
+            path = os.path.join(dp, f)
+            if os.path.islink(path) or not os.path.getsize(path):
+                bad.append("linked or empty compiled module " + path)
+            name = os.path.relpath(path, library).split(".olean", 1)[0].replace(os.sep, ".")
+            if f.endswith(".olean"):
+                actual.add(name)
+            elif name not in expected:
+                bad.append("stale compiled auxiliary " + name)
+    if actual != expected:
+        bad.append("compiled module inventory differs from source")
+    return bad + sem_bad(root, mods, "C-generic")
 
 
 def program_lane(name):
@@ -650,12 +726,12 @@ def program_premises(root):
     sp = os.path.join(t, "program-premises", "sets.tsv")
     if not os.path.isfile(sp):
         return {}
-    pins = {r[0]: r[1] for r in read_tsv(os.path.join(t, "programs.tsv"), 3)}
+    pins = {r[0]: r[1] for r in read_tsv(os.path.join(owner_view(root), "tools", "programs.tsv"), 3)}
     out = {}
     for prog, sha, _facts, _family in read_tsv(sp, 4):
         if pins.get(prog) != sha:
             raise ValueError(f"program-premises/sets.tsv: {prog} {sha[:8]} is not its tools/programs.tsv pin")
-        for r in read_tsv(os.path.join(t, "programs", prog, "premises.tsv"), PROGRAM_PREMISE_COLS):
+        for r in read_tsv(os.path.join(owner_view(root), "tools", "programs", prog, "premises.tsv"), PROGRAM_PREMISE_COLS):
             pid, kind, level = r[0], r[1], r[7]
             if kind not in PREMISE_KINDS or kind == "v1deploy-param":
                 raise ValueError(f"programs/{prog}/premises.tsv: {pid}: kind {kind!r} is not a program premise kind")
@@ -772,7 +848,7 @@ WITNESS_STEP = False
 # witness does not reach the card window's steps). The guard is necessary, not sufficient: such a
 # clause is also ruled by id (WITNESS_EXEMPT_IDS, with its content hash, D2171) or proved vacuous at
 # claim level (`id@L`, D2157). Every other guarded clause is exercised.
-WITNESS_EXEMPT_GUARDS = ("CertiFFI.Programs.Signer.Function.Card.LessThanBit.InWindow",)
+
 # Doug-listed exemptions BY CLAUSE ID for one claim (reviewer-2 (b'): never by clause shape), each with
 # its ruling, expiry and the content hash of the clause it was given for (Doug D2171; C-claim prints the
 # current hash when it differs: a changed clause needs a re-issued ruling):
@@ -813,7 +889,7 @@ def read_claims(root):
     must state exactly the premise, not a larger predicate containing it.
     Both hash-locked by G-lock. Returns (claims as (theorem, statement, premise ids), v1Deploy
     parameter names, ["Constant=id", ...] for model/deployment premises)."""
-    claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)
+    claims = read_tsv(os.path.join(owner_view(root), "tools", "claims.tsv"), CLAIMS_COLS)
     prem = premise_table(root)
     for thm, shape, _, pl, _, st, wit, unex, _ in claims:
         if wit != "-" and not NAME_RE.match(wit):
@@ -854,19 +930,19 @@ def read_claims(root):
 
 def claim_status(root):
     """{theorem: status} from tools/claims.tsv (read_claims validates it)."""
-    return {c[0]: c[5] for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)}
+    return {c[0]: c[5] for c in read_tsv(os.path.join(owner_view(root), "tools", "claims.tsv"), CLAIMS_COLS)}
 
 
 def claim_witness(root):
     """{theorem: witness} from tools/claims.tsv (`-`: none)."""
-    return {c[0]: c[6] for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)}
+    return {c[0]: c[6] for c in read_tsv(os.path.join(owner_view(root), "tools", "claims.tsv"), CLAIMS_COLS)}
 
 
 def claim_unexercised(root):
     """{theorem: [guarded-clause ids; `id@L`: L proves it vacuous at claim level, Doug D2157]} from
     tools/claims.tsv (D2084 spec v2; `-`: none)."""
     return {c[0]: [x for x in c[7].split(",") if x != "-"]
-            for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)}
+            for c in read_tsv(os.path.join(owner_view(root), "tools", "claims.tsv"), CLAIMS_COLS)}
 
 
 def ruling_ids(r):
@@ -893,7 +969,12 @@ def land_base(root):
             table.update(ast.literal_eval(node.value.args[0]))   # a literal update (the test plants)
     if not isinstance(table, dict):
         raise ValueError(f"{base}:tools/gates.py has no literal WITNESS_EXEMPT_IDS")
-    st = {c[0]: c[5] for c in (l.split("\t") for l in show("tools/claims.tsv").splitlines()[1:]) if len(c) in (8, CLAIMS_COLS)}
+    names = subprocess.check_output(["git", "-C", root, "ls-tree", "-r", "--name-only", base], text=True)
+    sources = [p for p in names.splitlines() if p == "tools/claims.tsv" or
+               re.fullmatch(r"CertiFFI/Programs/[^/]+/Evidence/claims.tsv", p)]
+    if not sources:
+        raise ValueError("no base claims")
+    st = {c[0]: c[5] for c in (l.split("\t") for path in sources for l in show(path).splitlines()[1:]) if len(c) in (8, CLAIMS_COLS)}
     try:   # reviewer-2 LOW: the rulings registry AT THE BASE (a commit cannot register the ruling it cites)
         reg = {}
         for l in show("tools/rulings.tsv").splitlines()[1:]:
@@ -1067,12 +1148,12 @@ def c_claim(root, mods):
     bad = sem_bad(root, mods, "C-claim")
     try:
         deployment(root)["bindings"](root)
-        for claim, *_, note in read_tsv(os.path.join(root, "tools", "ladder.tsv"), 7):
+        for claim, *_, note in read_tsv(os.path.join(owner_view(root), "tools", "ladder.tsv"), 7):
             bad.append(f"INFO {claim} D2522" + note.split("D2522")[-1])
     except (OSError, ValueError) as e:
         bad.append(str(e))
     try:
-        rows = read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)
+        rows = read_tsv(os.path.join(owner_view(root), "tools", "claims.tsv"), CLAIMS_COLS)
         pids = {r[0] for r in premise_table(root)} | set(program_premises(root))
     except Exception:
         rows, pids = [], set()
@@ -1579,11 +1660,14 @@ def lock_closure(root):
     path computed at run time (f-string or concatenation with no literal piece). Card-gen dev tools that no gate
     runs stay unlocked (tools/card-gen/README.md)."""
     tools = os.path.join(root, "tools")
-    scripts = set()
+    from pathlib import Path
+    owned = {str(p.relative_to(root)) for p in Path(root).glob("CertiFFI/Programs/*/Checks/**/*.py")}
+    scripts = set(owned)
     for d, ds, fs in os.walk(tools):
         ds[:] = [x for x in ds if x != "__pycache__"]
         scripts.update(os.path.relpath(os.path.join(d, x), root) for x in fs if x.endswith((".py", ".sh")))
     rts = {"tools/gates.py": "root", "tools/landcheck": "root"}
+    rts.update({t: "root" for t in owned})
     rts.update({t: "root" for t in LOCKED_TOOLS if t.endswith((".py", ".sh"))})
     rts.update({s: "root" for s in scripts if s.startswith(("tools/evidence/check/", "tools/program-gates/"))})
     problems = []
@@ -1596,7 +1680,11 @@ def lock_closure(root):
         if not c[0].strip():
             continue
         if c[0] in REGEN_GENERATORS:
-            rts[REGEN_GENERATORS[c[0]]] = REGEN_TSV
+            script = REGEN_GENERATORS[c[0]]
+            if not script.startswith("tools/evidence/"):
+                rts[script] = REGEN_TSV
+            elif not any(p.endswith("/Checks/" + script[6:]) for p in owned):
+                problems.append(f"missing registered generator {script}")
         elif c[0] == "cardgen" and len(c) > 1:
             rts[f"tools/cardgen/{c[1]}"] = REGEN_TSV
         else:   # reviewer-2 MED-2: a new generator kind must not escape the lock
@@ -1633,8 +1721,8 @@ def lock_closure(root):
     return {f: why[f] for f in seen if os.path.isfile(os.path.join(root, f))}, problems
 
 
-LOCKED_TOOLS = ("tools/gates.py", "tools/semantic.lean.in", "tools/claims.tsv", "tools/premises.tsv",
-                "tools/programs.tsv", "tools/card-interface.tsv", "tools/card-statements.tsv", "tools/card-vocab.tsv", "tools/card-vocab-names.tsv", "tools/oswitness-interface.tsv", "tools/oswitness-constants.tsv", "tools/card-constants.tsv", "tools/card-data.tsv", "tools/reference-transaction.sh",
+LOCKED_TOOLS = ("tools/gates.py", "tools/semantic.lean.in", "tools/owner-index.tsv", "tools/premises.tsv",
+                "tools/owner_records.py", "tools/card-interface.tsv", "tools/card-statements.tsv", "tools/card-vocab.tsv", "tools/card-vocab-names.tsv", "tools/oswitness-interface.tsv", "tools/oswitness-constants.tsv", "tools/card-constants.tsv", "tools/card-data.tsv", "tools/reference-transaction.sh",
                 "tools/relock.py", "tools/test-gates.py")
 
 
@@ -1662,7 +1750,7 @@ def run_spec_scripts(root, script):
     return v
 
 
-EVIDENCE_INPUTS = ("tools/images.tsv", "tools/facts/", "tools/evidence/", "tools/premises.tsv", "tools/gates.py", "tools/deploy", "tools/program", "tools/claim-deploy.tsv", "tools/release.tsv", "lake-manifest.json")
+EVIDENCE_INPUTS = ("CertiFFI/Programs/", "tools/owner", "tools/images.tsv", "tools/facts/", "tools/evidence/", "tools/premises.tsv", "tools/gates.py", "tools/deploy", "tools/program", "tools/claim-deploy.tsv", "tools/release.tsv", "lake-manifest.json")
 
 
 def evidence_diff(root):
@@ -1694,7 +1782,10 @@ def c_evidence(root, mods):
     a cache: run.py gets --no-cache and no $PHASEC_EVIDENCE_CACHE (reviewer-2 MED-2, condition A).
     Enforcing (D527)."""
     import subprocess
-    run = os.path.join(root, "tools", "evidence", "check", "run.py")
+    import runpy
+    api = runpy.run_path(os.path.join(root, "tools", "owner_records.py"))
+    projection = api["replay"](root, api["view"](root))
+    run = os.path.join(projection, "tools", "evidence", "check", "run.py")
     if not os.path.isfile(run):
         return ["tools/evidence/check/run.py missing"]
     ch = evidence_diff(root)
@@ -1704,7 +1795,7 @@ def c_evidence(root, mods):
            f"{len(hit)} input path(s) changed, e.g. {hit[0]}" if hit else "no input path changed")
     try:
         env = {k: v for k, v in os.environ.items() if k != "PHASEC_EVIDENCE_CACHE"}   # the land path: never a cache
-        r = subprocess.run([sys.executable, "-I", run, root, *mode], cwd=root, capture_output=True, text=True,
+        r = subprocess.run([sys.executable, "-I", run, projection, *mode], cwd=projection, capture_output=True, text=True,
                            timeout=900, env=env)
     except subprocess.TimeoutExpired:
         return ["tools/evidence/check/run.py timed out (900 s)"]
@@ -1748,8 +1839,8 @@ def c_constraint(root, mods):
     api["bindings"](root)
     lib, _, _ = api["verify"](root)
     v = []
-    for path, opts in [(lib / "tools/registry.py", ["--program-root", root]),
-                       (os.path.join(root, "tools", "deploy-gate-plants.py"), [])]:
+    for path, opts in [(lib / "tools/registry.py", ["--program-root", str(owner_view(root))]),
+                       (os.path.join(owner_view(root), "tools", "deploy-gate-plants.py"), [])]:
         r = subprocess.run([sys.executable, "-I", str(path), *opts], cwd=root,
                            capture_output=True, text=True, timeout=150)
         lines = r.stdout.splitlines()
@@ -1831,7 +1922,7 @@ def c_regen(root, mods):
         return [f"cannot read {REGEN_TSV}: {e}"]
     images = {}
     try:
-        for ln in open(os.path.join(root, "tools", "images.tsv"), encoding="utf-8").read().splitlines()[1:]:
+        for ln in open(os.path.join(owner_view(root), "tools", "images.tsv"), encoding="utf-8").read().splitlines()[1:]:
             if ln.strip():
                 sha, path = ln.split("\t")[:2]
                 images[sha] = os.path.expanduser(path)
@@ -1841,7 +1932,8 @@ def c_regen(root, mods):
     tmp = tempfile.mkdtemp(prefix="phasec-regen-")
     try:
         for x in ("CertiFFI", "tools"):
-            shutil.copytree(os.path.join(root, x), os.path.join(tmp, x), symlinks=True)
+            source = owner_view(root) if x == "tools" else root
+            shutil.copytree(os.path.join(source, x), os.path.join(tmp, x), symlinks=True)
         for dp, _, fs in os.walk(tmp):          # every file starts at mtime 0: written files show up
             for f in fs:
                 os.utime(os.path.join(dp, f), (0, 0), follow_symlinks=False)
@@ -1895,7 +1987,7 @@ def c_regen(root, mods):
                     continue
                 if os.stat(a).st_mtime != 0:
                     written.add(rel)
-                    b = os.path.join(root, rel)
+                    b = os.path.join(owner_view(root) if rel.startswith("tools/") else root, rel)
                     if not os.path.exists(b):
                         v.append(f"{rel}: generated, but not in the tree")
                     elif not filecmp.cmp(a, b, shallow=False):
@@ -1954,7 +2046,7 @@ def read_images(root):
     """tools/images.tsv: elf_sha256, path (header line first). Every program of tools/programs.tsv
     needs a row whose file exists and hashes to that sha."""
     rows = {}
-    with open(os.path.join(root, "tools", "images.tsv"), encoding="utf-8") as f:
+    with open(os.path.join(owner_view(root), "tools", "images.tsv"), encoding="utf-8") as f:
         lines = [l.rstrip("\n") for l in f if l.strip()]
     for l in lines[1:]:
         c = l.split("\t")
@@ -2077,7 +2169,7 @@ def c_const(root, mods):
     # facts rows of kind ABI (Linux ABI / filter policy values that the image merely carries, e.g.
     # AUDIT_ARCH_AARCH64, SECCOMP_RET_KILL_PROCESS) stay citable but are not image constants by value
     abi = set()
-    fdir0 = os.path.join(root, "tools", "facts")
+    fdir0 = os.path.join(owner_view(root), "tools", "facts")
     for f in (sorted(os.listdir(fdir0)) if os.path.isdir(fdir0) else []):
         if f.endswith(".tsv"):
             for l in open(os.path.join(fdir0, f), encoding="utf-8").read().splitlines():
@@ -2153,7 +2245,7 @@ def c_const(root, mods):
                     where = "Generic must take it as a parameter" if generic else "use the generated facts name"
                     v.append(f"{m.rel}:{ln}: image constant {mm[0]} (= {V[val]}) outside the generated "
                              f"program-facts module; {where}")
-    fdir = os.path.join(root, "tools", "facts")
+    fdir = os.path.join(owner_view(root), "tools", "facts")
     ftsvs = sorted(f for f in os.listdir(fdir) if f.endswith(".tsv")) if os.path.isdir(fdir) else []
     byname = {k.split(".", 1)[1]: r for k, r in refs.items()}
     tables = []
@@ -2206,7 +2298,7 @@ def c_const(root, mods):
             if f is None:
                 v.append("tools/render_premises.py exists but tools/facts/ has no table"); break
             try:
-                r = subprocess.run([sys.executable, "-I", rp, "tools/premises.tsv", f"tools/facts/{f}"],
+                r = subprocess.run([sys.executable, "-I", rp, "tools/premises.tsv", os.path.join(fdir, f)],
                                    cwd=root, capture_output=True, text=True, timeout=30)
                 if r.returncode != 0:
                     tail = " | ".join(r.stderr.strip().splitlines()[-2:])
@@ -2226,7 +2318,7 @@ def _trust_refs(root):
     """tools/evidence/check/_common.trust_refs, the one parser of a premise row's cited ids (K6 uses it too)."""
     import importlib.util
     sp = importlib.util.spec_from_file_location("phasec_evidence_common",
-                                                os.path.join(root, "tools", "evidence", "check", "_common.py"))
+                                                os.path.join(owner_view(root), "tools", "evidence", "check", "_common.py"))
     mod = importlib.util.module_from_spec(sp)
     sp.loader.exec_module(mod)
     return mod.trust_refs
@@ -2336,7 +2428,7 @@ def _stale_named_constants(root, stale, claim_imgs, images):
             probs.append(f"C-imgbind: {os.path.relpath(np_, root)} does not load ({type(e).__name__}); "
                          f"the stale-constant scan is blind"); continue
         locs += [(n, lo) for n, lo in ns.get("named", [])]
-    for fp in sorted(glob.glob(os.path.join(root, "tools", "facts", "*.tsv"))):
+    for fp in sorted(glob.glob(os.path.join(owner_view(root), "tools", "facts", "*.tsv"))):
         for l in open(fp, encoding="utf-8").read().splitlines()[1:]:
             c = l.split("\t")
             d = c[3].split() if len(c) > 3 else []
@@ -2522,7 +2614,7 @@ def _imgbind_scan_files(root, mods, imgs, claim_imgs, images):
     runners = ""
     # the gate runners (test-gates.py only edits scripts as plant targets and runs none of them)
     for g in ("gates.py", os.path.join("evidence", "check", "run.py")):
-        gp = os.path.join(root, "tools", g)
+        gp = os.path.join(owner_view(root), "tools", g)
         if os.path.exists(gp):
             runners += open(gp, encoding="utf-8", errors="replace").read()
         elif any(gd == "unrun" for _, gd in allow.values()):
@@ -2580,7 +2672,7 @@ def c_imgbind(root, mods):
     import hashlib
     v = []
     try:
-        claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)
+        claims = read_tsv(os.path.join(owner_view(root), "tools", "claims.tsv"), CLAIMS_COLS)
         prem = premise_table(root)
         progs = {r[0]: r[1] for r in read_programs(root)}
         imgs = sorted(read_images(root))
@@ -2588,11 +2680,9 @@ def c_imgbind(root, mods):
     except (OSError, ValueError, AttributeError) as e:
         return [f"C-imgbind: cannot read its inputs: {e}"]
     P = {r[0]: r for r in prem}
-    r = subprocess.run(["git", "-C", root, "ls-files", "-z", "tools/evidence", "tools/program-gates"],
-                       capture_output=True, text=True)
-    if r.returncode != 0:
-        return [f"C-imgbind: git ls-files failed: {r.stderr.strip()[:200]}"]
-    files = [f for f in r.stdout.split("\0") if f]
+    projected = owner_view(root)
+    files = [str(p.relative_to(projected)) for area in ("evidence", "program-gates")
+             for p in (projected / "tools" / area).rglob("*") if p.is_file()]
     pins_of, sha_of = {}, {}
 
     def resolve(name):
@@ -2603,7 +2693,7 @@ def c_imgbind(root, mods):
 
     def pins(f):
         if f not in pins_of:
-            with open(os.path.join(root, f), "rb") as fh:
+            with open(os.path.join(projected, f), "rb") as fh:
                 b = fh.read()
             t = b.decode("utf-8", "replace")
             sha_of[f] = hashlib.sha256(b).hexdigest()
@@ -2709,7 +2799,7 @@ def _verdict_files(root):
     if root in _VERDICTS:
         return _VERDICTS[root]
     out = {}
-    for f in sorted(glob.glob(os.path.join(root, VERDICT_DIR, "*.md"))):
+    for f in sorted(glob.glob(os.path.join(owner_view(root), VERDICT_DIR, "*.md"))):
         try:
             text = open(f, encoding="utf-8").read()
         except OSError:
@@ -2738,7 +2828,7 @@ def verdict_binding(root, sr, audits):
     out, sid, vid = [], sr[0], sr[10]
     if not BUSID_RE.fullmatch(vid):
         return [f"stamp {sid}: verdict {vid!r} is not a bus message id"]
-    path = os.path.join(root, VERDICT_DIR, vid + ".md")
+    path = os.path.join(owner_view(root), VERDICT_DIR, vid + ".md")
     try:
         text = open(path, encoding="utf-8").read()
     except OSError:
@@ -2763,7 +2853,7 @@ def verdict_binding(root, sr, audits):
         out.append(f"stamp {sid}: verdict {vid} is superseded: {sr[8]}'s later verdict {later[-1]} also names the "
                    f"stamp, so cite the latest")
     try:
-        rec = {r[0]: r for r in read_table(root, os.path.join("tools", "fidelity", "verdicts.tsv"), VERDICT_REC_COLS)}
+        rec = {r[0]: r for r in read_table(owner_view(root), os.path.join("tools", "fidelity", "verdicts.tsv"), VERDICT_REC_COLS)}
     except (OSError, ValueError) as e:
         rec = {}
         out.append(f"stamp {sid}: tools/fidelity/verdicts.tsv unreadable ({e})")
@@ -2873,10 +2963,10 @@ def ladder_records(root):
         return _LADDER[root]
     v, cur = [], {}
     try:
-        claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)
+        claims = read_tsv(os.path.join(owner_view(root), "tools", "claims.tsv"), CLAIMS_COLS)
         progs = {r[0]: r[1] for r in read_programs(root)}
-        L = read_table(root, os.path.join("tools", "ladder.tsv"), LADDER_COLS)
-        S = read_table(root, os.path.join("tools", "fidelity", "stamps.tsv"), STAMP_COLS)
+        L = read_table(owner_view(root), os.path.join("tools", "ladder.tsv"), LADDER_COLS)
+        S = read_table(owner_view(root), os.path.join("tools", "fidelity", "stamps.tsv"), STAMP_COLS)
     except (OSError, ValueError) as e:
         _LADDER[root] = ([f"C-fidelity: cannot read its inputs: {e}"], {})
         return _LADDER[root]
@@ -2938,15 +3028,15 @@ def ladder_records(root):
                     v.append(f"{thm}: stamp {stamp} is signed {sr[8]!r}, not by reviewer-2")
                 for x in verdict_binding(root, sr, {l[5] for l in L if l[4] == stamp and l[5].startswith("tools/fidelity/")}):
                     v.append(f"{thm}: {x}")
-        signer = prog.startswith("signer")
+        requires_audit = prog in {r[0] for r in read_programs(root)}
         if audit == "n/a":
-            if signer:
+            if requires_audit:
                 v.append(f"{thm}: audit n/a, but a signer claim needs its T0 record")
         elif audit == "OPEN":
-            if signer:
+            if requires_audit:
                 v.append(f"{thm}: audit OPEN: a signer claim needs its T0 record (one full differential replay per "
                          f"image; Doug D2485: no pending class)")
-        elif not (audit.startswith("tools/fidelity/") and os.path.isfile(os.path.join(root, audit))):
+        elif not (audit.startswith("tools/fidelity/") and os.path.isfile(os.path.join(owner_view(root), audit))):
             v.append(f"{thm}: audit {audit!r} is not OPEN, n/a or a tools/fidelity/ record file")
         cur[thm] = len([x for x in v if not x.startswith("INFO ")]) == n
     _LADDER[root] = (v, cur)
@@ -2965,7 +3055,7 @@ def _evidence_common(root):
     """tools/evidence/check/_common.py (trust_refs, trust_cover, trust_inputs), loaded from the tree."""
     import importlib.util
     sp = importlib.util.spec_from_file_location("phasec_evidence_common_k6",
-                                                os.path.join(root, "tools", "evidence", "check", "_common.py"))
+                                                os.path.join(owner_view(root), "tools", "evidence", "check", "_common.py"))
     mod = importlib.util.module_from_spec(sp)
     sp.loader.exec_module(mod)
     return mod
@@ -2977,10 +3067,10 @@ def bridge_expected(root):
     wildcards expanded), classified by _common.trust_cover with the v1-signer deploy profile. A retired id
     (TRUST_RETIRED) is no conjunct: trust_cover already requires that it is no premises.tsv row."""
     cm = _evidence_common(root)
-    P, req, gated = cm.trust_inputs(root)
+    P, req, gated = cm.trust_inputs(owner_view(root), installation(root)[1])
     kinds = {k: r[1] for k, r in P.items()}
     out, stale = [], set()
-    rows = [c for c in read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)
+    rows = [c for c in read_tsv(os.path.join(owner_view(root), "tools", "claims.tsv"), CLAIMS_COLS)
             if citable_status(c[5]) or c[5] == "OPEN"]
     cited = {x for c in rows for x in c[3].split(",") if x in P}      # premises a claim cites directly (bundles)
     for c in rows:
@@ -3069,7 +3159,7 @@ BUNDLE_IDS = ("D-TRUSTV", "D-TRUSTVL")
 # D2479. The projection paths come from the same environment as C-claim. Inherited
 # fields have one coverage row, on the parent. The other D2460 labels describe
 # concepts, not projections of the four structures. Do not silently extend that set.
-BRIDGE_NS = "CertiFFI.Programs.Signer.Function.Card.LessThanBit."
+
 BRIDGE_STRUCTS = ("CardEntryS", "RunConditions", "RunTrust", "RunTrustL")
 BRIDGE_LABELS = {"AL", "B1", "B2/B3", "B3", "LaunchPin", "P (input)", "PrefixView", "SealAlloc",
                  "SealK", "StartSeal(L)", "link"}
@@ -3077,11 +3167,11 @@ BRIDGE_RANK = {"OPEN": 0, "pending-only": 1, "support-only": 2, "direct": 3}
 COVER_STATUS = {"direct-covered": "direct", "support-only": "support-only", "pending-only": "pending-only", "GAP": "GAP"}
 
 
-def bridge_command():
-    return "run_cmd phasecBridge #[" + ", ".join("`" + BRIDGE_NS + n for n in BRIDGE_STRUCTS) + "]\n"
+def bridge_command(root):
+    return "run_cmd phasecBridge #[" + ", ".join("`" + (installation(root)[5] + ".") + n for n in BRIDGE_STRUCTS) + "]\n"
 
 
-def lean_struct_fields(lines):
+def lean_struct_fields(root, lines):
     """Decode one sorted, nonempty path array per fully qualified structure. Never trust a partial run."""
     paths = {}
     for line in lines:
@@ -3090,8 +3180,8 @@ def lean_struct_fields(lines):
         _, name, data = line.split(" ", 2)
         if name == "BAD":
             raise ValueError(data)
-        st = name.removeprefix(BRIDGE_NS)
-        if st not in BRIDGE_STRUCTS or name != BRIDGE_NS + st or st in paths:
+        st = name.removeprefix((installation(root)[5] + "."))
+        if st not in BRIDGE_STRUCTS or name != (installation(root)[5] + ".") + st or st in paths:
             raise ValueError(f"unexpected or duplicate structure {name}")
         fs = json.loads(data)
         if (not isinstance(fs, list) or not fs or not all(isinstance(f, str) and f for f in fs)
@@ -3169,7 +3259,7 @@ def c_bridge(root, mods):
             v.append(f"tools/bridge-clauses.tsv: {c[0]} / {c[1]} listed twice"); continue
         table[(c[0], c[1])] = c[2]
     comp = {}
-    covs = sorted(glob.glob(os.path.join(root, "tools", "programs", "*", "coverage.tsv")))
+    covs = sorted(glob.glob(os.path.join(owner_view(root), "tools", "programs", "*", "coverage.tsv")))
     if not covs:
         v.append("no tools/programs/*/coverage.tsv: nothing to ratchet against")
     for cp in covs:
@@ -3194,7 +3284,7 @@ def c_bridge(root, mods):
         v.append(err)
     else:
         try:
-            fields = lean_struct_fields(lines)
+            fields = lean_struct_fields(root, lines)
         except ValueError as e:
             v.append(f"C-bridge: {e}")
     for st, fl in sorted(fields.items()):
@@ -3325,7 +3415,7 @@ def witness_kinds(root, cur):
     each package witness a card proof may cite as an input."""
     v = list(witness_tiers(root)[0])
     try:
-        claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), CLAIMS_COLS)
+        claims = read_tsv(os.path.join(owner_view(root), "tools", "claims.tsv"), CLAIMS_COLS)
     except (OSError, ValueError) as e:
         return [f"C-wkind: {e}"]
     for c in claims:
@@ -3358,7 +3448,7 @@ def c_release(root, mods):
     locked release.tsv from being dropped."""
     rp = os.path.join(root, "tools", "release.tsv")
     if not os.path.exists(rp):
-        if os.path.exists(os.path.join(root, "tools", "claim-deploy.tsv")):
+        if os.path.exists(os.path.join(owner_view(root), "tools", "claim-deploy.tsv")):
             return ["missing tools/release.tsv for deployment anchors"]
         return ["INFO no tools/release.tsv: packages pinned by rev only (pre-release; D2467 enforcement starts "
                 "with the first tagged repin)"]
@@ -3476,7 +3566,7 @@ def c_level(root, mods):
     v = []
     tie_col = {}    # reviewer-2 LOW-1: each set's tie column by its header name, not a fixed index
     for prog in {p for p, _ in sets.values()}:
-        sh = open(os.path.join(t, "programs", prog, "premises.tsv"), encoding="utf-8").readline().rstrip("\n").split("\t")
+        sh = open(os.path.join(owner_view(root), "tools", "programs", prog, "premises.tsv"), encoding="utf-8").readline().rstrip("\n").split("\t")
         if "tie" not in sh:
             return [f"programs/{prog}/premises.tsv has no tie column: C-level cannot find the split halves"]
         tie_col[prog] = sh.index("tie")

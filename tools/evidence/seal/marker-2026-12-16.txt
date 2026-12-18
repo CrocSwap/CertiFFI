@@ -1,3 +1,0 @@
-MARK seal=post chain-markers=0x12e2b4,0x12e91c entries=362
-MARK seal=pre chain-markers=none entries=1
-MARK seal=pre chain-markers=0x12e2b4,0x12e81c entries=392

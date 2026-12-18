@@ -1,5 +1,0 @@
-RSEQ registration (pre-seal=True): area=0xaaaaaaaab720 len=32 flags=0 sig=0xd428bc00
-RSEQ twin: PR_SET_DUMPABLE(0) rewritten to (1) for /proc reads
-RSEQ syscall stops (entry+exit pairs counted separately): 2
-RSEQ post-seal entries=362 rseq_cs==0:True flags=0 disjoint-from-vvar/vdso:True Threads=1 area-in=[heap](rw-p) disjoint-from-card-objects(x0,x1):True
-    sample: area=0xaaaaaaaab720 cpu_id_start=12 cpu_id=12 vma=0xaaaaaaaab000-0xaaaaaaaac000 specials=[('0xfffff7ffa000', '0xfffff7ffe000', '[vvar]'), ('0xfffff7ffe000', '0xfffff8000000', '[vdso]')]
