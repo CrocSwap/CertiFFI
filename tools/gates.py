@@ -1956,13 +1956,17 @@ def c_release(root, mods):
     and it peels to exactly that rev (tags v* are immutable there: launch-1's tag-protect hook, D2467 P1);
     (3) for IsaWitness, the release registry (~/fleet/rw/land-store/releases.tsv, written only by release_cut.py)
     has the row tag/rev with osw_qual and phasec_qual PASS. IsaWitness must have a row once tools/release.tsv
-    exists; a tree without tools/release.tsv is a pre-release tree (INFO: pinned by rev only), and G-lock keeps a
+    exists, and the file must be locked (its tools/lock.tsv row); a tree without tools/release.tsv is a pre-release tree (INFO: pinned by rev only), and G-lock keeps a
     locked release.tsv from being dropped."""
     rp = os.path.join(root, "tools", "release.tsv")
     if not os.path.exists(rp):
         return ["INFO no tools/release.tsv: packages pinned by rev only (pre-release; D2467 enforcement starts "
                 "with the first tagged repin)"]
     v, info = [], []
+    lk = os.path.join(root, "tools", "lock.tsv")
+    if not os.path.exists(lk) or not any(l.split("\t")[:2] == ["file", "tools/release.tsv"] for l in open(lk, encoding="utf-8")):
+        v.append("tools/release.tsv is not locked (tools/lock.tsv needs its file row, relock --add tools/release.tsv): "
+                 "unlocked, a later land could drop it and fall back to rev-only pins")
     lines = [l for l in open(rp, encoding="utf-8").read().splitlines() if l.strip()]
     if not lines or lines[0].split("\t") != ["package", "tag", "rev"]:
         return ["tools/release.tsv: header must be package<TAB>tag<TAB>rev"]

@@ -1882,6 +1882,8 @@ if scenario("crelease"):
     row = lambda t, r, o="PASS", ph="PASS": f"{t}\t{r}\t-\t/s\tt\ta\t1\tp\t{o}\t{ph}\tc\tcs\n"
     write(d, reg, hdr + row("v0.1", r1) + row("v0.2", r2, ph="FAIL"))
     rel = lambda *rows: write(d, "tools/release.tsv", "package\ttag\trev\n" + "".join("\t".join(r) + "\n" for r in rows))
+    lock0 = open(os.path.join(d, "tools", "lock.tsv"), encoding="utf-8").read()
+    write(d, "tools/lock.tsv", lock0 + "file\ttools/release.tsv\t" + "0" * 64 + "\n")   # C-release reads the row only
     # control: no tools/release.tsv = pre-release tree, OK with an INFO line
     pin(r1)
     rc, out = gates(d, "C-release")
@@ -1925,6 +1927,9 @@ if scenario("crelease"):
     rel(("IsaWitness", "v0.1", r1)); os.environ["PHASEC_RELEASES"] = os.path.join(BASE, "missing.tsv")
     expect_fail("crelease", d, "C-release", ["release registry", "unreadable: FileNotFoundError"])
     os.environ["PHASEC_RELEASES"] = reg
+    # (11) release.tsv present but not locked: a later land could drop it unseen
+    write(d, "tools/lock.tsv", lock0)
+    expect_fail("crelease", d, "C-release", ["tools/release.tsv is not locked"])
 
 
 if scenario("ctimerepin"):
