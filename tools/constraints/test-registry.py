@@ -44,6 +44,7 @@ PF = {"tools/constraints/HOST-X/linux.py": GOOD_CHECK, "tools/constraints/HOST-X
 A = "LEAK-X\tassumption\thidden state is a function of the observation\tCT0\t-\t{row}\tcited:{row}\n"
 L = "LAUNCH-X\tlauncher\tthe launcher sets the launch state\tfunctional\tlauncher=tools/constraints/LAUNCH-X/launch.py\tD-LAUNCHSTATE\tcited:D-LAUNCHSTATE\n"
 LF = {"tools/constraints/LAUNCH-X/launch.py": "pass\n", "tools/constraints/LAUNCH-X/plants.py": GOOD_PLANTS}
+CC = "CLAIM-X\tclaim-condition\tthe claim covers only quiet entries\tCT0\t{inst}\t{row}\t{st}\n"   # Doug D2434
 S = [
     ("empty registry", tree(), None),
     ("policy, library, plants green", tree(P.format(st="library"), files=PF), None),
@@ -69,6 +70,12 @@ S = [
     ("launcher instance names another id", tree(L.replace("LAUNCH-X/launch.py", "LAUNCH-Y/launch.py"), files=LF), "bad instance"),
     ("launcher not lock-listed", tree(L, files=LF, lock_skip=("tools/constraints/LAUNCH-X/launch.py",)), "not lock-listed"),
     ("profile requires a launcher", tree(L, "v1-signer\tLAUNCH-X\tt\n", LF), "no deploy profile may require it"),
+    ("claim-condition citing a deployment premise", tree(CC.format(inst="-", row="D-VHE", st="cited:D-VHE")), None),
+    ("claim-condition, no row, library", tree(CC.format(inst="-", row="-", st="library")), None),
+    ("claim-condition with a host check", tree(CC.format(inst="linux=tools/constraints/CLAIM-X/linux.py", row="D-VHE", st="cited:D-VHE")), "no host check"),
+    ("claim-condition citing a missing premise", tree(CC.format(inst="-", row="D-NOSUCH", st="cited:D-NOSUCH")), "not a premises.tsv id"),
+    ("claim-condition required by a profile", tree(CC.format(inst="-", row="D-VHE", st="required:v1-signer"), "v1-signer\tCLAIM-X\tt\n"), "no deploy profile may require it"),
+    ("claim-condition cited names another row", tree(CC.format(inst="-", row="D-VHE", st="cited:D-NOPERF")), "must name its row column"),
     ("registry not lock-listed", tree(lock_skip=("tools/constraints.tsv",)), "constraints.tsv is not lock-listed"),
 ]
 fails = []
