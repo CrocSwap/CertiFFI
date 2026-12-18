@@ -221,7 +221,7 @@ theorem inv0_stK (k : Bool) :
 
 /-- **The card runs exactly 35 cycles from `stK k`**, to the caller's `x30`, with `x0 = flow` of
 the limbs `a = (limbA k, 0, 0, 0)`, `b = (limbB k, 0, 0, 0)`. -/
-theorem run_stK (k : Bool)
+private theorem run_stK (k : Bool)
     (hGIC : ∀ s t, InstrCycle real Words.invNoLs64 s t →
       ArmFull.Register.__GIC_Pending.get t.regs = none ∨
         ArmFull.Register.__GIC_Pending.get t.regs = ArmFull.Register.__GIC_Pending.get s.regs) :
