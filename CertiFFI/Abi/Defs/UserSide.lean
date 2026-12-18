@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Abi.Defs.View
+public import CertiFFI.Abi.Defs.View
 public import OSWitness.Contract.Effects
 /-!
 # The ABI view of an OSWitness user side (PHASE-C-ARCH §2, §4; sve-v Q1). Definitions only.
@@ -11,7 +11,7 @@ permission of the mapping `u.map` gives (false when unmapped). A card states the
 `ofUserSide (userSide s)`.
 -/
 @[expose] public section
-namespace CertiFFI.Generic.Abi
+namespace CertiFFI.Abi
 open OSWitness.Contract OSWitness.Machine
 set_option autoImplicit false
 
@@ -27,5 +27,5 @@ def ofUserSide (u : UserSide) : View where
   readable := fun va => (u.map va).any (·.perms.read)
   exec := fun va => (u.map va).any (·.perms.exec)
 
-end CertiFFI.Generic.Abi
+end CertiFFI.Abi
 end

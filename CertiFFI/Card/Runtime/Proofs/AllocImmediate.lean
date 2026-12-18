@@ -1,10 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Card.Runtime.Defs.ContractsPool
-public import CertiFFI.Generic.Card.Runtime.Proofs.HeapNonVacuity
+public import CertiFFI.Card.Runtime.Defs.ContractsPool
+public import CertiFFI.Card.Runtime.Proofs.HeapNonVacuity
 
 @[expose] public section
-namespace CertiFFI.Generic.Runtime
+namespace CertiFFI.Runtime
 open IsaWitness.Std.UserView.Abi IsaWitness.Std.Cycle.Call
 set_option autoImplicit false
 
@@ -41,5 +41,5 @@ theorem allocIn_no_immediate_return {Pool : VA → Prop}
       · exact .inr (.inl early)
       · exact .inr (.inr ⟨g', post.1, rest⟩))
 
-end CertiFFI.Generic.Runtime
+end CertiFFI.Runtime
 end

@@ -67,7 +67,7 @@ class Module:
             m = IMPORT_RE.match(s)
             if m and not body_started:
                 self.imports.append((ln, m["mod"], bool(m["pub"]), bool(m["all"])))
-            elif m:
+            elif m or re.match(r"^(?:(?:public|private|meta|module|prelude)\s+)*import\b", s):
                 self.header_ok = False     # an import after the header: Lean rejects it; so do we
             else:
                 body_started = True
@@ -113,6 +113,52 @@ def read_json(path):
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 
 
+# D2544. Framework areas are implicit. An additional area inherits every framework check.
+def framework(name):
+    p = name.split(".")
+    return len(p) >= 2 and p[0] == LIB and p[1] != "Programs"
+
+
+def ownership(lake, mods):
+    """Match source ownership to an exact partition by Lake library and canonical module path."""
+    v, areas, seen = [], set(), set()
+    for m in mods:
+        p = m.parts
+        if (len(p) < 3 or p[0] != LIB or any(x.casefold() == "generic" for x in p) or
+                p[1].casefold() == "programs" and (p[1] != "Programs" or len(p) < 4) or
+                not all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_']*", x) for x in p) or
+                m.rel != os.path.join(*p) + ".lean"):
+            v.append(f"{m.rel}: invalid owner or noncanonical path")
+            continue
+        if m.name in seen:
+            v.append(f"{m.rel}: duplicate module")
+        seen.add(m.name)
+        areas.add(p[1])
+        for ln, imp, _, _ in m.imports:
+            q = imp.split(".")
+            if "«" in imp or "»" in imp or q[0] == "_root_" or (
+                    q[0] == LIB and (len(q) < 3 or any(x.casefold() == "generic" for x in q) or
+                    q[1].casefold() == "programs" and (q[1] != "Programs" or len(q) < 4))):
+                v.append(f"{m.rel}:{ln}: noncanonical import or library root {imp}")
+            if framework(m.name) and q[:2] == [LIB, "Programs"]:
+                v.append(f"{m.rel}:{ln}: framework imports {imp}")
+    if not areas or "Programs" not in areas or len(areas) == 1:
+        v.append("missing framework or application sources")
+    if not isinstance(lake, dict) or lake.get("name") != LIB or lake.get("srcDir", ".") != ".":
+        return v + ["invalid package or alternate source root"]
+    libs, defaults = lake.get("lean_lib"), lake.get("defaultTargets")
+    if not isinstance(libs, list) or not isinstance(defaults, list):
+        return v + ["explicit libraries and default targets required"]
+    targets = {LIB + "." + a for a in areas}
+    if (len(defaults) != len(targets) or not all(isinstance(n, str) for n in defaults)
+            or set(defaults) != targets):
+        v.append("default targets must cover each source area once")
+    expect = [{"name": n, "roots": [], "globs": [n + ".+"]} for n in sorted(targets)]
+    if (len(libs) != len(expect) or any(row not in libs for row in expect)):
+        v.append("require one exact library glob per area, no alternate roots")
+    return v
+
+
 def g_dep(root, mods):
     """G-dep (carried): CertiFFI requires exactly IsaWitness and OSWitness (§2; OSWitness may still be
     absent), each from a git source pinned to a full 40-hex commit. lake-manifest.json lists each
@@ -127,6 +173,7 @@ def g_dep(root, mods):
         man = read_json(os.path.join(root, "lake-manifest.json"))
     except Exception as e:
         return v + [f"cannot read lake metadata: {e}"]
+    v += ownership(lf, mods)
     reqs = {}
     for r in lf.get("require", []):
         n = r.get("name")
@@ -214,7 +261,7 @@ def zombie_imports(root, mods, reqs):
 # ---------------------------------------------------------------- C-layer
 
 # Lane ranks, bottom to top (§3 C-layer). A module's lane is the first path component (after
-# CertiFFI.Generic or CertiFFI.Programs.<prog>) that names one; a module in no ranked lane (shared
+# CertiFFI.<Area> or CertiFFI.Programs.<prog>) that names one; a module in no ranked lane (shared
 # Generic libraries such as Cycle or Abi) is at the bottom, rank 0.
 LANE_RANK = {"Card": 0, "Function": 1, "Join": 2, "Program": 3}
 
@@ -242,7 +289,7 @@ def c_layer(root, mods):
     local = {m.name for m in mods}
     for m in mods:
         if not m.header_ok:
-            v.append(f"{m.rel}: import after the module header")
+            v.append(f"{m.rel}: misplaced or noncanonical import")
         r = lane_rank(m.name)
         for ln, imp, _, _ in m.imports:
             if imp in local and lane_rank(imp) > r:
@@ -285,7 +332,7 @@ def is_aggregate(src):
 def c_importall(root, mods):
     """C-importall (graph): no `import all`; no import of a whole-library root (IsaWitness,
     OSWitness, the model roots, CertiFFI, CertiFFI.Generic, CertiFFI.Programs, a program root
-    CertiFFI.Programs.<p>, or a lane root CertiFFI.Generic.<lane>); no import of an aggregate module
+    CertiFFI.Programs.<p>, or a lane root CertiFFI.<Area>); no import of an aggregate module
     (imports only, no declarations), local or in a dependency. A local module that is itself an
     aggregate fails too. A dependency module whose source cannot be found fails (fail-closed)."""
     v = []
@@ -297,8 +344,8 @@ def c_importall(root, mods):
             p = imp.split(".")
             if al:
                 v.append(f"{m.rel}:{ln}: `import all {imp}`")
-            if imp in DEP_ROOTS or imp == LIB or imp in (f"{LIB}.Generic", f"{LIB}.Programs") \
-                    or (p[:2] == [LIB, "Programs"] and len(p) == 3) or (p[:2] == [LIB, "Generic"] and len(p) == 3):
+            if imp in DEP_ROOTS or imp == LIB or (p[0] == LIB and len(p) == 2) \
+                    or (p[:2] == [LIB, "Programs"] and len(p) == 3) or (p[:2] == [LIB, "Generic"]):
                 v.append(f"{m.rel}:{ln}: import of a library root {imp}")
                 continue
             if imp in local:
@@ -332,7 +379,7 @@ def read_programs(root):
 
 def c_generic_graph(root, mods):
     """C-generic, graph and literal parts (the semantic part runs with the other semantic checks):
-    no CertiFFI.Generic module imports CertiFFI.Programs.*, and no Generic source (comments
+    no framework module imports CertiFFI.Programs.*, and no Generic source (comments
     included) contains a registered program's ELF digest (full, or its first 8 hex digits) or symbol
     prefix (tools/programs.tsv)."""
     try:
@@ -341,7 +388,7 @@ def c_generic_graph(root, mods):
         return [f"cannot read tools/programs.tsv: {e}"]
     v = []
     for m in mods:
-        if m.parts[:2] != [LIB, "Generic"]:
+        if not framework(m.name):
             continue
         for ln, imp, _, _ in m.imports:
             if imp.split(".")[:2] == [LIB, "Programs"]:
@@ -547,7 +594,7 @@ def program_lane(name):
 
 def c_thin(root, mods):
     """C-thin. Graph: an import from one Programs lane into ANOTHER (another program, or another lane
-    of the same program) targets a module with an `Interface` component. CertiFFI.Generic.* may be
+    of the same program) targets a module with an `Interface` component. The framework may be
     imported from anywhere (sve-v 2026-12-16). Semantic: an Interface module declares no theorem,
     instance, opaque or axiom."""
     v = []
@@ -619,7 +666,7 @@ CARD_KINDS = ("card", "defs")
 def read_card_constants(root):
     """tools/card-constants.tsv (boss 19:33Z, Doug's per-definition precedent): constant, module, note.
     A per-definition card interface row: the IsaWitness constant seeds the card vocabulary V and is
-    citable, and its module may be imported by a CertiFFI.Generic.Card module; the module's other
+    citable, and its module may be imported by a CertiFFI.Card module; the module's other
     declarations are not admitted (unlike a module row of tools/card-interface.tsv). C-card checks in
     Lean that the constant is declared in that module."""
     rows = read_tsv(os.path.join(root, "tools", "card-constants.tsv"), 3)
@@ -681,7 +728,7 @@ WITNESS_STEP = False
 # witness does not reach the card window's steps). The guard is necessary, not sufficient: such a
 # clause is also ruled by id (WITNESS_EXEMPT_IDS, with its content hash, D2171) or proved vacuous at
 # claim level (`id@L`, D2157). Every other guarded clause is exercised.
-WITNESS_EXEMPT_GUARDS = ("CertiFFI.Generic.Card.LessThanBit.InWindow",)
+WITNESS_EXEMPT_GUARDS = ("CertiFFI.Programs.Signer.Function.Card.LessThanBit.InWindow",)
 # Doug-listed exemptions BY CLAUSE ID for one claim (reviewer-2 (b'): never by clause shape), each with
 # its ruling, expiry and the content hash of the clause it was given for (Doug D2171; C-claim prints the
 # current hash when it differs: a changed clause needs a re-issued ruling):
@@ -940,7 +987,7 @@ def c_claim(root, mods):
     """C-claim (burn-3 A3): every registered end-to-end theorem (tools/claims.tsv) has as hypotheses
     only the named trusted premises (Trust, ExecSingleThread, the run admission Executes), v1Deploy
     PROPOSITION parameters with a premises.tsv row, and proof-free data; its conclusion's head is
-    the registered statement, defined in CertiFFI.Generic.Card or OSWitness; its closure outside the
+    the registered statement, defined in CertiFFI.Card or OSWitness; its closure outside the
     Lean toolchain has no opaque, unsafe, @[extern] or @[implemented_by] constant
     (tools/semantic.lean.in). S4.2 (burn-3, runtime-premises §Swap): a premises.tsv constant that a
     theorem anywhere in the environment proves exactly (type `P`, or `∀ xs, P xs` for a parametric
@@ -1044,14 +1091,14 @@ ISA_ROOTS = ("IsaWitness", "ArmFull", "ArmCert", "Sail")
 # levels of card-statement bodies in the card vocabulary (burn-3 C-card condition 4). Changing it is a
 # change of this locked file (a relock); a deeper name a card needs is exported by ProgramCardV1.
 CARD_VOCAB_DEPTH = 1
-CARD_LANE = ["CertiFFI", "Generic", "Card"]
+CARD_LANE = ["CertiFFI", "Card"]
 
 
 def c_card(root, mods):
     """C-card (PHASE-C-ARCH §3, burn-3 A1; sve-c design, sve-v GO). Each program's claim reaches
     IsaWitness only through the card interface.
     G1 (graph pre-filter): an IsaWitness-package import (IsaWitness, ArmFull, ArmCert, Sail) only in
-       a CertiFFI.Generic.Card module, and only of a module of the hash-locked tools/card-interface.tsv
+       a CertiFFI.Card module, and only of a module of the hash-locked tools/card-interface.tsv
        (ProgramCardV1, the Cycle statement stubs and the Export modules the card cites). An
        OSWitness import only of a module of tools/oswitness-interface.tsv.
     G2 (semantic, tools/semantic.lean.in #phasec_card): every constant referenced by any CertiFFI
@@ -1095,8 +1142,8 @@ def c_card(root, mods):
             if root_ == "OSWitness" and imp not in osw:
                 v.append(f"{m.rel}:{ln}: import {imp} is not an OSWitness interface module (tools/oswitness-interface.tsv)")
             if root_ in ISA_ROOTS:
-                if m.parts[:3] != CARD_LANE:
-                    v.append(f"{m.rel}:{ln}: import {imp}: only CertiFFI.Generic.Card modules may import IsaWitness")
+                if m.parts[:len(CARD_LANE)] != CARD_LANE:
+                    v.append(f"{m.rel}:{ln}: import {imp}: only CertiFFI.Card modules may import IsaWitness")
                 elif imp not in card:
                     v.append(f"{m.rel}:{ln}: import {imp} is not a card interface module (tools/card-interface.tsv)")
     v += sem_bad(root, mods, "C-card")
@@ -2049,7 +2096,7 @@ def c_const(root, mods):
     for m in mods:
         if m.rel in generated:
             continue
-        generic = m.rel.startswith(os.path.join(LIB, "Generic") + os.sep)
+        generic = framework(m.name)
         for ln, line in enumerate(m.src.splitlines(), 1):
             for mm in NUM_RE.finditer(line):
                 val = num_value(mm[1])
@@ -2973,7 +3020,7 @@ BUNDLE_IDS = ("D-TRUSTV", "D-TRUSTVL")
 # D2479. The projection paths come from the same environment as C-claim. Inherited
 # fields have one coverage row, on the parent. The other D2460 labels describe
 # concepts, not projections of the four structures. Do not silently extend that set.
-BRIDGE_NS = "CertiFFI.Generic.Card.LessThanBit."
+BRIDGE_NS = "CertiFFI.Programs.Signer.Function.Card.LessThanBit."
 BRIDGE_STRUCTS = ("CardEntryS", "RunConditions", "RunTrust", "RunTrustL")
 BRIDGE_LABELS = {"AL", "B1", "B2/B3", "B3", "LaunchPin", "P (input)", "PrefixView", "SealAlloc",
                  "SealK", "StartSeal(L)", "link"}

@@ -2,7 +2,7 @@
 module
 public import OSWitness.Contract.Resume
 /-!
-# CertiFFI.Generic.Deploy.Seccomp
+# CertiFFI.Deploy.Seccomp
 
 A small classic-BPF evaluator for seccomp filters (definitions only; reviewer-2 06:06Z on W4):
 the decision a filter program takes on a syscall, so a launcher's filter is pinned by its words
@@ -31,7 +31,7 @@ only opcodes 0x20, 0x15, 0x25, 0x45 and 0x06 (v1 and v2 words checked), and `v1P
 @[expose] public section
 set_option autoImplicit false
 
-namespace CertiFFI.Generic.Deploy.Seccomp
+namespace CertiFFI.Deploy.Seccomp
 open OSWitness.Contract
 
 /-- `AUDIT_ARCH_AARCH64`. -/
@@ -109,4 +109,4 @@ most restrictive action wins; with no filter, allow. -/
 def seccompFa (fs : List (List Nat)) (nr : Nat) (args : Fin 6 → BitVec 64) : SeccompAction :=
   fs.foldl (fun a f => worse a (eval f archAarch64 nr args)) .allow
 
-end CertiFFI.Generic.Deploy.Seccomp
+end CertiFFI.Deploy.Seccomp

@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Card.Runtime.Defs.Heap
+public import CertiFFI.Card.Runtime.Defs.Heap
 /-!
 # Allocator callee contracts (runtime-premise plan §4, S3.2). Definitions only.
 
@@ -17,11 +17,11 @@ Lean object header (lean.h `lean_object`, little-endian): `m_rc` bytes 0-3, `m_c
 `m_other` byte 6, `m_tag` byte 7.
 
 The post states that the new block is EL0-readable AND WRITABLE (v2 `CallViewW.writable`,
-reviewer-3 R3): segment 2 of isCanonical stores into it, and a store to a non-writable page would be
+reviewer-3 R3): a continuation may store into it, and a store to a non-writable page would be
 a fault the card forbids.
 -/
 @[expose] public section
-namespace CertiFFI.Generic.Runtime
+namespace CertiFFI.Runtime
 open IsaWitness.Std.UserView.Abi IsaWitness.Std.Cycle.Call
 set_option autoImplicit false
 
@@ -59,5 +59,5 @@ def FreeSmallCtor (M : HeapModel) (K : Nat) : CallContractW Heap where
   writes v h va := (∃ sz, (v.gpr 0, sz) ∈ h.live ∧ InBlock (v.gpr 0, sz) va) ∨ M.private_ v va
   stack := K
 
-end CertiFFI.Generic.Runtime
+end CertiFFI.Runtime
 end

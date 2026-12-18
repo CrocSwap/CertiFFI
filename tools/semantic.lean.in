@@ -5,7 +5,7 @@ built .olean environment. Each violation prints `SEM <check> BAD <text>`. A comp
 `SEM DONE <locals> <closure>`. A run that does not print it fails every semantic check (fail-closed).
 
 Checks:
-- C-generic (semantic): no constant defined in a CertiFFI.Generic module mentions, in its type or
+- C-generic (semantic): no constant defined in a framework module mentions, in its type or
   value, a constant defined in a CertiFFI.Programs module.
 - C-thin: a module with an `Interface` path component declares no theorem, no instance and no
   opaque/axiom (user-named constants; auto-generated internal names belong to their parent def).
@@ -111,7 +111,7 @@ partial def phasecBridgePaths (env : Environment) (n : Name) : Elab.Command.Comm
   let mut paths := #[]
   for f in info.fieldNames do
     if let some parent := isSubobjectField? env n f then
-      unless parent == `CertiFFI.Generic.Card.LessThanBit.RunConditions && f == `toRunConditions do
+      unless parent == `CertiFFI.Programs.Signer.Function.Card.LessThanBit.RunConditions && f == `toRunConditions do
         throwError "C-bridge: unregistered parent {n}.{f} : {parent}"
       for p in ← phasecBridgePaths env parent do
         paths := paths.push s!"{f}.{p}"
@@ -142,7 +142,7 @@ def phasecSemanticRun : CommandElabM PhasecDeps := liftTermElabM do
   -- per-module checks
   for (n, m) in locals do
     let some ci := env.find? n | logInfo m!"SEM C-split BAD {n}: missing from the environment"; continue
-    let isGeneric := m.components.take 2 == [`CertiFFI, `Generic]
+    let isGeneric := m.getRoot == `CertiFFI && m.components.take 2 != [`CertiFFI, `Programs]
     if isGeneric then
       let mut cs := ci.type.getUsedConstants
       if let some v := ci.value? (allowOpaque := true) then cs := cs ++ v.getUsedConstants
@@ -202,7 +202,7 @@ constants of the ledgered model premises `M` (premises.tsv kind model-premise).
       has a premises.tsv row; or
   (3) it is DATA: not a Prop, not an instance argument, and its type (under arrows) is not an
       inductive with a Prop-typed constructor field (no smuggled proof).
-- The conclusion's head constant is `S`, and `S` is defined in CertiFFI.Generic.Card (frozen) or in
+- The conclusion's head constant is `S`, and `S` is defined in CertiFFI.Card (frozen) or in
   OSWitness.
 - No constant in `T`'s closure defined outside the Lean toolchain (Init, Lean, Std, Lake) is opaque,
   unsafe, @[extern] or @[implemented_by].
@@ -415,7 +415,7 @@ def phasecOwTargets (id : String) (concl : Expr) (cls : Array PhasecClause) :
     unless body.isAppOfArity ``Or 2 && (← isDefEq body.appFn!.appArg! (mkConst ``False)) do
       throwError "selected Ow: expected empty write set"
     let scratch := body.appArg!
-    unless scratch.isAppOfArity `CertiFFI.Generic.Card.StackScratch 3 &&
+    unless scratch.isAppOfArity `CertiFFI.Card.StackScratch 3 &&
         (← isDefEq scratch.appFn!.appArg! (mkNatLit 0)) do
       throwError "selected Ow: expected zero scratch depth"
   let seq := "→∃k0∃ys∃ks.1.2.2.2.2.1"
@@ -996,7 +996,7 @@ def phasecClaimRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lif
     let h := concl.getAppFn.constName?.getD .anonymous
     let hm := phasecModOf env h
     unless h == shape do logInfo m!"{tag}: statement head {h}, registry says {shape}"
-    unless (hm.components.take 3 == [`CertiFFI, `Generic, `Card]) || hm.getRoot == `OSWitness do
+    unless (hm.components.take 2 == [`CertiFFI, `Card]) || hm.getRoot == `OSWitness do
       logInfo m!"{tag}: statement head {h} is defined in {hm}, not Generic.Card or OSWitness"
     -- no proposition passed as an argument of the statement (a hypothesis hidden in the head's
     -- arguments, burn-3 r1)
@@ -1069,7 +1069,7 @@ def phasecSuspendedRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit :=
 
 `#phasec_claim_cover [T, ...] [S, ...] [C, ...]`. The card statements are the registered shapes `S`
 and the statement theorems: the registered theorems `T` and the listed ones `C`
-(tools/card-statements.tsv), each a theorem of a CertiFFI.Generic.Card module (burn-3 MED-1: listed,
+(tools/card-statements.tsv), each a theorem of a CertiFFI.Card module (burn-3 MED-1: listed,
 never inferred from a name). A public theorem of a Card module named `card_v1*` that is in neither list
 fails, and so does a listed name that is not a Card-module theorem.
 The statement heads are the `S` and each statement theorem's conclusion head when that head is a
@@ -1117,7 +1117,7 @@ def phasecCoverPat (isThm : Bool) (n : Name) : MetaM Expr := do
   let regs : List Name := (stx[2].getSepArgs.map (·.getId)).toList
   let shapes : List Name := (stx[5].getSepArgs.map (·.getId)).toList
   let listed : List Name := (stx[8].getSepArgs.map (·.getId)).toList
-  let isCardMod (m : Name) : Bool := m.components.take 3 == [`CertiFFI, `Generic, `Card]
+  let isCardMod (m : Name) : Bool := m.components.take 2 == [`CertiFFI, `Card]
   -- statement theorems: the registered and listed Card-module theorems (burn-3 MED-1)
   let mut stmtThms : Array Name := #[]
   for n in regs ++ listed do
@@ -1126,7 +1126,7 @@ def phasecCoverPat (isThm : Bool) (n : Name) : MetaM Expr := do
       if isCardMod (phasecModOf env n) then
         unless stmtThms.contains n do stmtThms := stmtThms.push n
       else if listed.contains n then
-        logInfo m!"SEM C-claim BAD {n}: listed in tools/card-statements.tsv but not a CertiFFI.Generic.Card theorem"
+        logInfo m!"SEM C-claim BAD {n}: listed in tools/card-statements.tsv but not a CertiFFI.Card theorem"
     | _ =>
       if listed.contains n then
         logInfo m!"SEM C-claim BAD {n}: listed in tools/card-statements.tsv but not a theorem in the environment"

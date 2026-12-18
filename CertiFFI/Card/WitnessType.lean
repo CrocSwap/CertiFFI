@@ -2,13 +2,13 @@
 module
 public meta import Lean.Elab.Term
 /-!
-# CertiFFI.Generic.Card.WitnessType
+# CertiFFI.Card.WitnessType
 
 `phasec_witness_type% claim [unexercised ids] [by-ruling ids]` (Doug D2084/D2099/D2106; sve-c): the
 spec-v2 non-vacuity witness type of the claim theorem `claim`, exactly as the phasec C-claim gate
 generates it. The generator below is copied verbatim from tools/semantic.lean.in (`phasecModOf`,
 `phasecMkExists` .. `phasecWitnessType`), so a witness stated with it is the gate's type. The
-exemptable guards are gates.py's WITNESS_EXEMPT_GUARDS (D2099). The unexercised ids are the claims.tsv column; the
+authoring command takes guard names via an optional viaGuards list. The gate checks the trusted guard policy independently. The unexercised ids are the claims.tsv column; the
 by-ruling ids are the claim's gates.py WITNESS_EXEMPT_IDS entries. Any generator error (root or stale
 id, missing guard) is an elaboration error. Authoring aid only: it adds no premises.
 -/
@@ -17,7 +17,7 @@ public section
 set_option autoImplicit false
 open Lean Meta Elab Term
 
-namespace CertiFFI.Generic.Card.WitnessType
+namespace CertiFFI.Card.WitnessType
 
 meta def phasecModOf (env : Environment) (n : Name) : Name :=
   match env.getModuleIdxFor? n with
@@ -163,7 +163,7 @@ meta def phasecOwTargets (id : String) (concl : Expr) (cls : Array PhasecClause)
     unless body.isAppOfArity ``Or 2 && (← isDefEq body.appFn!.appArg! (mkConst ``False)) do
       throwError "selected Ow: expected empty write set"
     let scratch := body.appArg!
-    unless scratch.isAppOfArity `CertiFFI.Generic.Card.StackScratch 3 &&
+    unless scratch.isAppOfArity `CertiFFI.Card.StackScratch 3 &&
         (← isDefEq scratch.appFn!.appArg! (mkNatLit 0)) do
       throwError "selected Ow: expected zero scratch depth"
   let seq := "→∃k0∃ys∃ks.1.2.2.2.2.1"
@@ -270,7 +270,7 @@ meta def phasecWitnessTarget (env : Environment) (ci : ConstantInfo) (status : S
   | _ => none
 
 
-syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]" "[" str,* "]" : term
+syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]" "[" str,* "]" (" viaGuards " "[" str,* "]")? : term
 
 @[term_elab phasecWitnessTypeStx] meta def phasecWitnessTypeElab : TermElab := fun stx _ => do
   let n ← realizeGlobalConstNoOverloadWithInfo stx[1]
@@ -286,7 +286,8 @@ syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]
     throwError "phasec_witness_type% {n}: not a theorem or OPEN stub"
   let path := (strs 3).findSome? fun s =>
     if s.contains "@selected:" then (s.splitOn "@").head? else none
-  let (ty, _, _, errs, _, _) ← phasecWitnessType target (strs 3) [`CertiFFI.Generic.Card.LessThanBit.InWindow] (strs 6) path
+  let guards := (stx[8][2].getSepArgs.map fun s => (s.isStrLit?.getD "").toName).toList
+  let (ty, _, _, errs, _, _) ← phasecWitnessType target (strs 3) guards (strs 6) path
   unless errs.isEmpty do throwError "phasec_witness_type% {n}: {errs.toList}"
   return ty
 
@@ -297,9 +298,9 @@ elab "phasec_selected_ow% " c:ident i:str : term => do
   let target := (← getConstInfo n).type
   let id := i.getString
   let (_, _, _, errs, _, vac) ← phasecWitnessType target [id ++ "@selected:proof"]
-    [`CertiFFI.Generic.Card.LessThanBit.InWindow] [] (some id)
+    [] [] (some id)
   unless errs.isEmpty do throwError "phasec_selected_ow% {n}: {errs.toList}"
   let some (_, _, proof) := vac[0]? | throwError "missing selected-view target"
   return proof
 
-end CertiFFI.Generic.Card.WitnessType
+end CertiFFI.Card.WitnessType

@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Abi.Defs.View
+public import CertiFFI.Abi.Defs.View
 /-!
 # ABI vocabulary for function cards (PHASE-C-ARCH §4 pre/post; burn-3 B3). Definitions only.
 
@@ -19,7 +19,7 @@ public import CertiFFI.Generic.Abi.Defs.View
   `AtEntry v base img ret`, PC is the entry, X30 is `ret`, and `ret` is outside the function.
 -/
 @[expose] public section
-namespace CertiFFI.Generic.Abi
+namespace CertiFFI.Abi
 set_option autoImplicit false
 
 /-- `p + k`, for a byte offset `k`. -/
@@ -116,5 +116,5 @@ def RetOutside (base : VA) (img : Image) (ret : VA) : Prop := ¬ img.InText base
 def AtEntry (v : View) (base : VA) (img : Image) (ret : VA) : Prop :=
   v.pc = img.start base ∧ v.x 30 = ret ∧ RetOutside base img ret
 
-end CertiFFI.Generic.Abi
+end CertiFFI.Abi
 end

@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Abi.Defs.Abi
+public import CertiFFI.Abi.Defs.Abi
 /-!
 # ABI vocabulary: laws (PHASE-C-ARCH §4, lane 3)
 
@@ -12,7 +12,7 @@ public import CertiFFI.Generic.Abi.Defs.Abi
   the text when the function is nonempty (`start_inText`).
 -/
 @[expose] public section
-namespace CertiFFI.Generic.Abi
+namespace CertiFFI.Abi
 set_option autoImplicit false
 
 /-! ## AAPCS64 -/
@@ -115,5 +115,5 @@ theorem AtEntry.pc_ne_ret {v : View} {base ret : VA} {img : Image} (h : AtEntry 
     (hl : 0 < img.len) : v.pc ≠ ret := by
   rw [h.1]; exact ne_ret_of_inText (start_inText base img hl) h.2.2
 
-end CertiFFI.Generic.Abi
+end CertiFFI.Abi
 end

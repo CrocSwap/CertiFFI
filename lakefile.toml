@@ -1,10 +1,9 @@
-# Phase C (Doug D1690, D1700): CertiFFI over OSWitness and IsaWitness. Local only; never pushed.
-# Generic layer: CertiFFI.Generic.*; per-program instances: CertiFFI.Programs.<prog>.* (PHASE-C-ARCH §0).
+# SPDX-License-Identifier: Apache-2.0
 name = "CertiFFI"
 version = "0.1.0"
 enableArtifactCache = false
 restoreAllArtifacts = false
-defaultTargets = ["CertiFFI.Generic", "CertiFFI.Programs"]
+defaultTargets = ["CertiFFI.Abi", "CertiFFI.Card", "CertiFFI.Deploy", "CertiFFI.Grades", "CertiFFI.Programs"]
 moreLeanArgs = ["-j1", "-M12288", "-EhasSorry"]
 
 [[require]]
@@ -18,9 +17,24 @@ git = "/home/doug/fleet/repos/OSWitness"
 rev = "d1e74ac48918180549908cf87c181c3704cfa5d1"
 
 [[lean_lib]]
-name = "CertiFFI.Generic"
+name = "CertiFFI.Abi"
 roots = []
-globs = ["CertiFFI.Generic.+"]
+globs = ["CertiFFI.Abi.+"]
+
+[[lean_lib]]
+name = "CertiFFI.Card"
+roots = []
+globs = ["CertiFFI.Card.+"]
+
+[[lean_lib]]
+name = "CertiFFI.Deploy"
+roots = []
+globs = ["CertiFFI.Deploy.+"]
+
+[[lean_lib]]
+name = "CertiFFI.Grades"
+roots = []
+globs = ["CertiFFI.Grades.+"]
 
 [[lean_lib]]
 name = "CertiFFI.Programs"

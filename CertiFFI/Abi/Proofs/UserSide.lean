@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Abi.Proofs.Abi
-public import CertiFFI.Generic.Abi.Defs.UserSide
+public import CertiFFI.Abi.Proofs.Abi
+public import CertiFFI.Abi.Defs.UserSide
 /-!
 # The ABI view of a user side: frame laws
 
@@ -10,7 +10,7 @@ the objects, their readability and the code are kept (`keeps_of_memMap`). `Prese
 `u.regs` (`preserved_ofUserSide`).
 -/
 @[expose] public section
-namespace CertiFFI.Generic.Abi
+namespace CertiFFI.Abi
 open OSWitness.Contract OSWitness.Machine
 set_option autoImplicit false
 
@@ -34,5 +34,5 @@ theorem preserved_ofUserSide {u u' : UserSide} (h : u'.regs = u.regs) :
     Preserved (ofUserSide u) (ofUserSide u') := by
   simp only [ofUserSide, h]; exact Preserved.refl _
 
-end CertiFFI.Generic.Abi
+end CertiFFI.Abi
 end

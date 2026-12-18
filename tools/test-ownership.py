@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Focused D2544 controls for area ownership, rank, and Lake roots."""
+from pathlib import Path
+import copy
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gates as g
+
+
+def check(ok, label):
+    if not ok:
+        raise SystemExit("ownership control failed: " + label)
+
+
+def module(name, dep=None):
+    text = "module\n" + ("public import " + dep + "\n" if dep else "") + "def f := 1\n"
+    return g.Module(name.replace(".", "/") + ".lean", text)
+
+
+def main():
+    leaf = "CertiFFI.Programs.Example.Function.Client"
+    mods = [module("CertiFFI.NewArea.Core"), module(leaf, "CertiFFI.NewArea.Core")]
+    names = ["CertiFFI.NewArea", "CertiFFI.Programs"]
+    lake = dict(name=g.LIB, defaultTargets=names,
+                lean_lib=[dict(name=n, roots=[], globs=[n + ".+"]) for n in names])
+    check(not g.ownership(lake, mods), "new framework area and consumer")
+    check(g.framework("CertiFFI.NewArea.Core") and not g.framework(leaf), "owner")
+    check(g.lane_rank("CertiFFI.Programs.Example.Function.Card.A") == 1, "outer rank")
+    check(g.program_lane(leaf) == ("Example", "Function"), "program lane")
+    check(g.ownership(lake, []), "empty tree")
+    check(g.ownership(lake, mods + [mods[0]]), "duplicate module")
+    for dep in [leaf, "CertiFFI", "CertiFFI.Programs", "CertiFFI.NewArea",
+                "CertiFFI.Programs.Example", "CertiFFI.Generic.Bad", "CertiFFI.programs.Bad.A",
+                "CertiFFI.«Programs».Example.A", "_root_.CertiFFI.NewArea.Core"]:
+        check(g.ownership(lake, [module("CertiFFI.NewArea.Bad", dep), mods[1]]), dep)
+    for name in ["CertiFFI.Generic.T", "CertiFFI.generic.T", "CertiFFI.Programs", "CertiFFI.Programs.Example",
+                 "CertiFFI.NewArea.Generic.T", "CertiFFI.NewArea", "CertiFFI.programs.Bad"]:
+        check(g.ownership(lake, mods + [module(name)]), name)
+    for prefix in ["private import ", "def x := 2\nimport ", "import\n", "module import "]:
+        check(not g.Module("CertiFFI/NewArea/Bad.lean", prefix + leaf).header_ok, prefix)
+    bad = module("CertiFFI.NewArea.Bad")
+    bad.rel = "CertiFFI/NewArea.Bad.lean"
+    check(g.ownership(lake, mods + [bad]), "path alias")
+    for key, value in [("srcDir", "elsewhere"), ("defaultTargets", names[:1]),
+                       ("defaultTargets", names + names), ("lean_lib", lake["lean_lib"][:1]),
+                       ("lean_lib", lake["lean_lib"] * 2)]:
+        check(g.ownership({**lake, key: value}, mods), key)
+    for key, value in [("roots", names), ("globs", ["CertiFFI.+"]), ("srcDir", "hidden")]:
+        x = copy.deepcopy(lake)
+        x["lean_lib"][0][key] = value
+        check(g.ownership(x, mods), key)
+    print("D2544 ownership controls passed")
+
+
+if __name__ == "__main__":
+    main()

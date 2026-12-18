@@ -3,7 +3,7 @@ module
 public import OSWitness.Standard.V1Abi
 public import OSWitness.Contract.SpaceDefs
 /-!
-# CertiFFI.Generic.Card.CardFrame
+# CertiFFI.Card.CardFrame
 
 The card frame at return, one interface for every card (Doug 21:05Z, CardFrame rev 2; burn-3 and
 reviewer-2 ACCEPT): `PreservedV1` (AAPCS64 callee-saved x19..x29, SP, FPCR, DIT, SSBS, plus the
@@ -16,7 +16,7 @@ address-space record, so they are facts about the run.
 @[expose] public section
 open OSWitness.Contract OSWitness.Standard
 
-namespace CertiFFI.Generic.Card
+namespace CertiFFI.Card
 set_option autoImplicit false
 
 /-- The callee-saved state the v1 claim covers: x19..x29, SP_EL0, FPCR, DIT, SSBS (AAPCS64,
@@ -81,4 +81,4 @@ theorem cardOwnWrites_of_mem {W : OSWitness.Machine.VA → Prop} {sp0 : OSWitnes
     (h : (abiView u').mem = (abiView u).mem) : CardOwnWrites W sp0 depth u u' :=
   fun va _ hne => absurd (congrFun h va) hne
 
-end CertiFFI.Generic.Card
+end CertiFFI.Card

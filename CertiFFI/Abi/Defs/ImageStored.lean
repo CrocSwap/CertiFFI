@@ -17,13 +17,13 @@ decided once per image.
 -/
 @[expose] public section
 set_option autoImplicit false
-namespace CertiFFI.Generic.Abi
+namespace CertiFFI.Abi
 
 /-- One loadable segment `(vaddr, filesz, memsz, data)`: `vaddr` is the base-relative `p_vaddr`
 (NOT the file offset `p_offset`), and the file bytes are in any encoding `α`. -/
 abbrev SegOf (α : Type) := Nat × Nat × Nat × α
 
-/-- A segment with the file bytes as a lowercase hex string (the cited signer image form). -/
+/-- A segment with the file bytes as a lowercase hex string. -/
 abbrev Seg := SegOf String
 
 /-- Offset `o` (from the image base) lies in segment `s`. -/
@@ -57,4 +57,4 @@ def SegsFit {α : Type} (segs : List (SegOf α)) : Prop := ∀ s ∈ segs, s.1 +
 instance {α : Type} (segs : List (SegOf α)) : Decidable (SegsFit segs) :=
   inferInstanceAs (Decidable (∀ s ∈ segs, _))
 
-end CertiFFI.Generic.Abi
+end CertiFFI.Abi

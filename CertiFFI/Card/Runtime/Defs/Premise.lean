@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Card.Runtime.Defs.Contracts
+public import CertiFFI.Card.Runtime.Defs.Contracts
 public import IsaWitness.Release.Export.CallRule
 /-!
 # The Lean heap premise, generic form (runtime-premise plan §5, S3.2). Definitions only.
@@ -13,8 +13,7 @@ public import IsaWitness.Release.Export.CallRule
 * ENTRY INTEGRITY, inside the same existential (burn-3 R2): at every card entry the Join presents,
   with the object blocks its arguments point to, `Rep` holds and each block is LIVE in the ghost
   heap or is a PERSISTENT object (`PersistentIn`: in the protected image with header `m_rc = 0`;
-  Lean places closed constants there, and `lean_dec_ref` never frees an rc-0 object; reviewer-3 (b)
-  on runtime-arch's census: the signer image holds rc-0 Scalar-shaped constants).
+  Lean places closed constants there, and `lean_dec_ref` never frees an rc-0 object).
 
 Without the last conjunct the bundle is provable with `Rep := False`
 (`Proofs.HeapNonVacuity.leanHeapPremise_of_noEntries`); with it, an entry whose argument block
@@ -26,7 +25,7 @@ Everything is a parameter here. The CLOSED proposition the premises.tsv row name
 separate module, so that this generic form stays model-agnostic (C-generic).
 -/
 @[expose] public section
-namespace CertiFFI.Generic.Runtime
+namespace CertiFFI.Runtime
 open IsaWitness.Std.UserView.Abi IsaWitness.Std.Cycle.Call
 set_option autoImplicit false
 
@@ -49,5 +48,5 @@ def LeanHeapPremise {St : Type} (step : St → St → Prop) (proj : St → CallV
     ∀ s blocks, Entries s blocks → ∃ h, M.Rep (proj s) h ∧
       ∀ b ∈ blocks, b ∈ h.live ∨ PersistentIn L (proj s) b
 
-end CertiFFI.Generic.Runtime
+end CertiFFI.Runtime
 end

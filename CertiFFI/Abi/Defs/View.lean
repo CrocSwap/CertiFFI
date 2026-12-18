@@ -10,7 +10,7 @@ from the state it reasons on (OSWitness `userSide`: `regs` for the register fiel
 `mem`, `map`'s `perms.read`/`perms.exec` for `readable`/`exec`).
 -/
 @[expose] public section
-namespace CertiFFI.Generic.Abi
+namespace CertiFFI.Abi
 set_option autoImplicit false
 
 abbrev VA := BitVec 64
@@ -44,5 +44,5 @@ def View.x (v : View) (i : Nat) (h : i < 31 := by decide) : BitVec 64 := v.gpr �
 def View.d (v : View) (i : Nat) (h : i < 32 := by decide) : BitVec 64 :=
   (v.vlow ⟨i, h⟩).extractLsb' 0 64
 
-end CertiFFI.Generic.Abi
+end CertiFFI.Abi
 end

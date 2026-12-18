@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Abi.Defs.ProgramFacts
-public import CertiFFI.Generic.Abi.Proofs.ImageStored
+public import CertiFFI.Abi.Defs.ProgramFacts
+public import CertiFFI.Abi.Proofs.ImageStored
 /-!
 # Program facts at any base (D2087 pipeline P-a)
 
@@ -12,7 +12,7 @@ image content at the card's `k`-th byte address `addr (card.start base) k` is `c
 -/
 @[expose] public section
 set_option autoImplicit false
-namespace CertiFFI.Generic.Abi.ProgramFacts
+namespace CertiFFI.Abi.ProgramFacts
 
 /-- **The card's code is in the launched image, at any base.** -/
 theorem Ok.code_at {p : ProgramFacts} (hp : p.Ok) (base : VA) (k : Nat)
@@ -25,4 +25,4 @@ theorem Ok.code_at {p : ProgramFacts} (hp : p.Ok) (base : VA) (k : Nat)
   rw [imageStored_shift]
   exact hp.2.2.2.2.2.1 k h
 
-end CertiFFI.Generic.Abi.ProgramFacts
+end CertiFFI.Abi.ProgramFacts

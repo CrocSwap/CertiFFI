@@ -1,17 +1,17 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Card.Runtime.Defs.Contracts
+public import CertiFFI.Card.Runtime.Defs.Contracts
 /-!
 # Allocator contract with a pool bound (row V, reviewer-2 MED-1 (b) condition 2; boss: b2 for v2)
 
 `AllocSmallIn M sz K Pool`: `AllocSmall M sz K` whose post also states that every byte of the new
-block lies in `Pool` (v2: the locked `.bss` pool `v2_pool`). A NEW interface version beside
+block lies in `Pool`. A NEW interface version beside
 `AllocSmall` (definitions only); `AllocSmall` is unchanged. A caller that keeps the pool writable
-(the isCanonical window's write set) needs this to know its stores into the fresh block are
+throughout its write window needs this to know its stores into the fresh block are
 covered. Showing the v2 allocator meets it is the callee-contract owner's.
 -/
 @[expose] public section
-namespace CertiFFI.Generic.Runtime
+namespace CertiFFI.Runtime
 open IsaWitness.Std.UserView.Abi IsaWitness.Std.Cycle.Call
 set_option autoImplicit false
 
@@ -23,5 +23,5 @@ def AllocSmallIn (M : HeapModel) (sz K : Nat) (Pool : VA → Prop) : CallContrac
   writes := (AllocSmall M sz K).writes
   stack := K
 
-end CertiFFI.Generic.Runtime
+end CertiFFI.Runtime
 end

@@ -1,10 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.CallRule
-public import CertiFFI.Generic.Card.Runtime.Proofs.HeapNonVacuity
+public import CertiFFI.Card.Runtime.Proofs.HeapNonVacuity
 
 @[expose] public section
-namespace CertiFFI.Generic.Runtime
+namespace CertiFFI.Runtime
 open IsaWitness.Std.UserView.Abi IsaWitness.Std.Cycle.Call
 open IsaWitness.Release.Export.CallRule
 set_option autoImplicit false
@@ -22,5 +22,5 @@ theorem blEntry_at_site {St σ : Type} {step : St → St → Prop} {proj : St �
   have atSite := And.intro ep (And.intro lr (And.intro sp (And.intro (And.intro reserve link) pre)))
   exact ⟨atSite, same⟩
 
-end CertiFFI.Generic.Runtime
+end CertiFFI.Runtime
 end

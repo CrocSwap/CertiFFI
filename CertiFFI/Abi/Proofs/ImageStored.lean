@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Abi.Defs.ImageStored
+public import CertiFFI.Abi.Defs.ImageStored
 /-!
 # `imageStored` returns each segment's bytes (ImageAtLaunch witness, boss 00:41Z)
 
@@ -10,7 +10,7 @@ public import CertiFFI.Generic.Abi.Defs.ImageStored
 -/
 @[expose] public section
 set_option autoImplicit false
-namespace CertiFFI.Generic.Abi
+namespace CertiFFI.Abi
 
 private theorem find_hit {α : Type} {o : Nat} {seg : SegOf α} :
     ∀ segs : List (SegOf α), SegsDisjoint segs → seg ∈ segs → segHit o seg = true →
@@ -55,4 +55,4 @@ theorem imageStored_shift {α : Type} (byteAt : α → Nat → Option (BitVec 8)
     rw [BitVec.add_comm, BitVec.add_sub_cancel]; exact (BitVec.sub_zero v).symm
   simp only [imageStored, h]
 
-end CertiFFI.Generic.Abi
+end CertiFFI.Abi

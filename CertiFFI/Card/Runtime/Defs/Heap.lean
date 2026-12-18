@@ -5,7 +5,7 @@ public import IsaWitness.Cycle.Interface.CallContractV2
 # The Lean heap as an abstract predicate (runtime-premise plan §4, S3.1). Definitions only.
 
 Lean-runtime-specific, program-agnostic (D1743). The ghost heap the allocator contracts carry, tied
-to memory by an ABSTRACT representation predicate, so that mimalloc's representation is not fixed
+to memory by an ABSTRACT representation predicate, so that the allocator representation is not fixed
 now and a later proof can supply the real invariant (separation-logic "abstract predicate").
 
 * `Heap`: the live blocks (address, byte size).
@@ -17,11 +17,8 @@ now and a later proof can supply the real invariant (separation-logic "abstract 
 * `Layout`: what the launch record fixes and the heap must stay clear of: the stack RESERVATION
   (rlimit plus guard gap, not the current VMA), the PROTECTED part of the image, and the
   environment pages ([vdso]/[vvar]). The protected image is text, `.rodata`, the GOT and the
-  `.data`/`.bss` objects the card relies on (for M2 the signer's slot `Facts.dataSlot`): it must EXCLUDE the
-  allocator's own static state (mimalloc's `mi_theap_main`, `mi_process_heap_main`,
-  `_mi_stats_main` in `.data`, its arena/subproc globals in `.bss`), which the slow path writes and
-  which belongs in `private_` (reviewer-3 R4: with all of `.data` in `image`, `AllocSmall` is false
-  for the real allocator).
+  `.data`/`.bss` objects the card relies on: it must EXCLUDE the
+  allocator's own static state. Mutable allocator-owned objects must be in `private_`.
 * `HeapModel.Sound M L KW`: the four soundness conditions of §4 (a conjunction, not a structure:
   C-split forbids Prop-typed projections in Defs).
 
@@ -33,7 +30,7 @@ across a residency change: weaker for the caller, never unsound, since `stable` 
 fact of the premise).
 -/
 @[expose] public section
-namespace CertiFFI.Generic.Runtime
+namespace CertiFFI.Runtime
 open IsaWitness.Std.UserView.Abi IsaWitness.Std.Cycle.Call
 set_option autoImplicit false
 
@@ -91,5 +88,5 @@ def HeapModel.Sound (M : HeapModel) (L : Layout) (KW : VA → Prop) : Prop :=
         v'.writable va = v.writable va) →
     M.Rep v' h)
 
-end CertiFFI.Generic.Runtime
+end CertiFFI.Runtime
 end

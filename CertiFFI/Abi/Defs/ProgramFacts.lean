@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Abi.Defs.Abi
-public import CertiFFI.Generic.Abi.Defs.ImageStored
+public import CertiFFI.Abi.Defs.Abi
+public import CertiFFI.Abi.Defs.ImageStored
 /-!
 # Program facts for the deployment contract (Doug D2087/D2103, pipeline §9). Definitions only.
 
@@ -17,7 +17,7 @@ The generator `tools/card-gen/programfacts.py` emits each instance from the sha-
 -/
 @[expose] public section
 set_option autoImplicit false
-namespace CertiFFI.Generic.Abi
+namespace CertiFFI.Abi
 
 /-- Byte `j` of data stored as 4096-byte chunks, each a list of 128 little-endian 32-byte pieces
 (`none` past the end). Two short list walks and a GMP shift: kernel-cheap. Every literal fits on
@@ -68,4 +68,4 @@ def Ok (p : ProgramFacts) : Prop :=
 instance (p : ProgramFacts) : Decidable p.Ok := by unfold Ok; infer_instance
 
 end ProgramFacts
-end CertiFFI.Generic.Abi
+end CertiFFI.Abi
