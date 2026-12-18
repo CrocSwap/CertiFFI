@@ -1966,12 +1966,100 @@ def c_const(root, mods):
     return v
 
 
+# C-release (Doug D2467 versioned releases, sve-v V3; design note d2454-versioned-releases.md §7): consumer tag pinning.
+RELEASE_TAG = re.compile(r"v[0-9]+\.[0-9]+(\.[0-9]+)?")
+
+
+def c_release(root, mods):
+    """C-release (Doug D2467): every row of tools/release.tsv (package, tag, rev; locked) pins a git package to a
+    QUALIFIED, IMMUTABLE release: (1) the package's lake-manifest.json rev and inputRev and its lakefile.toml
+    [[require]] rev all equal the row's rev; (2) the package repository (the manifest url) has refs/tags/<tag>
+    and it peels to exactly that rev (tags v* are immutable there: launch-1's tag-protect hook, D2467 P1);
+    (3) that tag is ANNOTATED and its message (release_cut.py's) has exactly one `rev: <rev>` line equal to the
+    row and exactly one PASS `osw_qual:` and `phasec_qual:` line each (reviewer-2 M1/M2: the immutable tag is the
+    authority, not a writable registry file or an environment override). IsaWitness must have a row once tools/release.tsv
+    exists, and the file must be locked (its tools/lock.tsv row); a tree without tools/release.tsv is a pre-release tree (INFO: pinned by rev only), and G-lock keeps a
+    locked release.tsv from being dropped."""
+    rp = os.path.join(root, "tools", "release.tsv")
+    if not os.path.exists(rp):
+        return ["INFO no tools/release.tsv: packages pinned by rev only (pre-release; D2467 enforcement starts "
+                "with the first tagged repin)"]
+    v, info = [], []
+    lk = os.path.join(root, "tools", "lock.tsv")
+    if not os.path.exists(lk) or not any(l.split("\t")[:2] == ["file", "tools/release.tsv"] for l in open(lk, encoding="utf-8")):
+        v.append("tools/release.tsv is not locked (tools/lock.tsv needs its file row, relock --add tools/release.tsv): "
+                 "unlocked, a later land could drop it and fall back to rev-only pins")
+    lines = [l for l in open(rp, encoding="utf-8").read().splitlines() if l.strip()]
+    if not lines or lines[0].split("\t") != ["package", "tag", "rev"]:
+        return ["tools/release.tsv: header must be package<TAB>tag<TAB>rev"]
+    try:
+        man = {p["name"]: p for p in json.load(open(os.path.join(root, "lake-manifest.json")))["packages"]}
+    except (OSError, ValueError, KeyError) as e:
+        return [f"lake-manifest.json unreadable: {e}"]
+    lake = open(os.path.join(root, "lakefile.toml"), encoding="utf-8").read()
+    seen = set()
+    for n, l in enumerate(lines[1:], 2):
+        r = l.split("\t")
+        if len(r) != 3:
+            v.append(f"tools/release.tsv:{n}: want 3 columns, got {len(r)}")
+            continue
+        pkg, tag, rev = r
+        if pkg in seen:
+            v.append(f"tools/release.tsv:{n}: second row for {pkg}")
+            continue
+        seen.add(pkg)
+        if not RELEASE_TAG.fullmatch(tag) or not re.fullmatch(r"[0-9a-f]{40}", rev):
+            v.append(f"tools/release.tsv:{n}: {pkg}: tag must be vN.M[.P] and rev 40 hex, got {tag!r} {rev[:16]!r}")
+            continue
+        p = man.get(pkg)
+        if not p or p.get("type") != "git":
+            v.append(f"tools/release.tsv:{n}: {pkg} is not a git package of lake-manifest.json")
+            continue
+        for k in ("rev", "inputRev"):
+            if p.get(k) != rev:
+                v.append(f"{pkg}: lake-manifest.json {k} {str(p.get(k))[:11]} is not the {tag} rev {rev[:11]}")
+        m = re.findall(rf'^\[\[require\]\]\nname = "{re.escape(pkg)}"\n(?:[^\[\n][^\n]*\n)*?rev = "([0-9a-f]*)"$',
+                       lake, re.M)
+        if m != [rev]:
+            v.append(f"{pkg}: lakefile.toml [[require]] rev {m} is not the {tag} rev {rev[:11]}")
+        url = p.get("url") or ""
+        t = subprocess.run(["git", "-C", url, "rev-parse", "--verify", "-q", f"refs/tags/{tag}^{{commit}}"],
+                           capture_output=True, text=True)
+        if t.returncode or t.stdout.strip() != rev:
+            v.append(f"{pkg}: tag {tag} in {url} " + (f"peels to {t.stdout.strip()[:11]}, not {rev[:11]}"
+                     if t.returncode == 0 else "does not exist (pin a qualified release tag, not a main rev)"))
+            continue
+        # reviewer-2 M2: the qualification is read from the IMMUTABLE ANNOTATED TAG (launch-1's release_cut.py writes
+        # "rev: <40hex>", "osw_qual: PASS:<log>", "phasec_qual: PASS:<log>" lines; M1: a cell is PASS iff the part
+        # before the first ':' is PASS), never from a writable file or an environment override.
+        k = subprocess.run(["git", "-C", url, "cat-file", "-t", f"refs/tags/{tag}"], capture_output=True, text=True)
+        if k.stdout.strip() != "tag":
+            v.append(f"{pkg}: tag {tag} is not an annotated tag ({k.stdout.strip() or 'unreadable'}): a release is cut "
+                     "by release_cut.py as an annotated tag carrying its qualification")
+            continue
+        body = subprocess.run(["git", "-C", url, "cat-file", "tag", f"refs/tags/{tag}"], capture_output=True,
+                              text=True).stdout.split("\n\n", 1)
+        msg = body[1].splitlines() if len(body) == 2 else []
+        field = lambda key: [l[len(key) + 2:] for l in msg if l.startswith(key + ": ")]
+        if field("rev") != [rev]:
+            v.append(f"{pkg}: tag {tag} message rev line(s) {[x[:11] for x in field('rev')]} are not exactly [{rev[:11]}]")
+            continue
+        q = {key: [x.split(":", 1)[0] for x in field(key)] for key in ("osw_qual", "phasec_qual")}
+        if q != {"osw_qual": ["PASS"], "phasec_qual": ["PASS"]}:
+            v.append(f"{pkg}: tag {tag} is not qualified (its message says {q}; want exactly one PASS line each)")
+            continue
+        info.append(f"INFO {pkg} pinned to release {tag} = {rev[:11]}")
+    if "IsaWitness" not in seen:
+        v.append("tools/release.tsv has no IsaWitness row (once the file exists, IsaWitness must pin a release)")
+    return info + v
+
+
 GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), ("C-card", c_card),
          ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("G-exec", g_exec),
          ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
          ("C-srcpin", c_srcpin), ("C-flow", c_flow), ("C-gen", c_gen), ("C-const", c_const),
          ("C-regress", c_regress), ("C-regen", c_regen), ("C-constraint", c_constraint),
-         ("C-evidence", c_evidence)]
+         ("C-evidence", c_evidence), ("C-release", c_release)]
 
 
 def main():
