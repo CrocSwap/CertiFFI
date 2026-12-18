@@ -1,2 +1,4 @@
 profile	constraint	note
 v1-signer	NOPERF	D-NOPERF's LAUNCH CHECK, at launch and at exit (rc-run.sh)
+v1-signer	VHE	D-VHE boot evidence at launch and exit
+v1-signer	NOFWFIRST	D-NOFWFIRST ACPI and device census at launch and exit
