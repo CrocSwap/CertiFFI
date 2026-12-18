@@ -1331,9 +1331,15 @@ if scenario("evidence-b"):
         print(f"{'PASS' if ok else 'MISS'} evidence: A6-PINMAP {name}")
         if not ok:
             FAILS.append(f"evidence: A6-PINMAP {name}: rc {rc}: {out[-300:]}")
-    lit = "0x473e" + "f8"     # flow-check.py has no image literal since it reads the facts table (ct-m3, K4 (c))
-    a6plant("edited literal -> stale row", "tools/evidence/s34d/outcensus.py",
-            lambda s: s.replace(lit, "0x473e" + "f0"), "stale row: " + lit)
+    # the stale-row plant takes a registered literal from pins.tsv itself (any file but this one), so a source that
+    # drops its literals (flow-check.py at K4 (c), outcensus.py at K4 round 4) cannot leave the plant without a target
+    _pr = [l.split("\t") for l in open(os.path.join(d, "tools", "evidence", "pins.tsv"), encoding="utf-8").read().splitlines()[1:] if l]
+    _pr = [(f, v) for f, v, *_ in _pr if f != "tools/test-gates.py" and v.startswith("0x")
+           and open(os.path.join(d, f), encoding="utf-8").read().count(v) >= 1]
+    assert _pr, "A6 plant: no registered literal outside test-gates.py"
+    _lf, lit = sorted(_pr)[0]
+    a6plant("edited literal -> stale row", _lf,
+            lambda s: s.replace(lit, lit[:-1] + ("1" if lit[-1] != "1" else "2")), "stale row: " + lit)
     a6plant("p2 unpinned -> repin rows with candidates", "tools/programs.tsv",
             lambda s: "".join(l for l in s.splitlines(True) if not l.startswith("signer-p2\t")),
             "image 07fea54d is not pinned (repin)")
