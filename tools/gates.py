@@ -1592,6 +1592,7 @@ def c_regen(root, mods):
             for f in fs:
                 os.utime(os.path.join(dp, f), (0, 0), follow_symlinks=False)
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        cardgen_outs = set()   # reviewer-2 L1: two cardgen rows may not write one output
         for r in rows:
             kind = r[0]
             if kind in ("programfacts", "p2facts"):
@@ -1614,6 +1615,10 @@ def c_regen(root, mods):
                         or not all(CARDGEN_PATH_RE.fullmatch(x) and ".." not in x.split("/") for x in paths)):
                     v.append(f"{REGEN_TSV}: bad cardgen row {' '.join(r)!r}")
                     continue
+                if r[2] in cardgen_outs:
+                    v.append(f"{REGEN_TSV}: {r[2]} is written by two cardgen rows")
+                    continue
+                cardgen_outs.add(r[2])
                 cmd = ["python3", "-I", f"tools/cardgen/{r[1]}", *r[3:]]
                 cwd = tmp
             else:
