@@ -309,3 +309,12 @@ for f in (RCRUN, os.path.join(os.path.dirname(RCRUN), "d2403-user.sh")):
     SEALS.append(s[s.index("# BEGIN gate-seal"):s.index("# END gate-seal")] if "# BEGIN gate-seal" in s else None)
 ok = SEALS[0] is not None and SEALS[0] == SEALS[1] and "--phase seal" in SEALS[0] and "exit 7" in SEALS[0]
 print(f"PLANT launchers-share-the-seal-stanza PASS {0 if ok else 1} VERDICT {'PASS' if ok else 'FAIL'}")
+# ct-m3 2026-12-18: d2403-run.sh (root half) runs the user half only if its sha256 is USER_SHA; a P1b edit of
+# d2403-user.sh had left USER_SHA at the pre-P1b file, so the committed pair could not run. An edited user half FAILs.
+import hashlib as _h, re as _re
+_ud = os.path.join(os.path.dirname(RCRUN), "d2403-user.sh")
+_pin = _re.search(r"(?m)^USER_SHA=([0-9a-f]{64})\b", open(os.path.join(os.path.dirname(RCRUN), "d2403-run.sh")).read())
+for _name, _exp, _bytes in (("root-run-pins-the-user-half", "PASS", open(_ud, "rb").read()),
+                            ("root-run-refuses-an-edited-user-half", "FAIL", open(_ud, "rb").read() + b"# edited\n")):
+    _ok = bool(_pin) and _pin[1] == _h.sha256(_bytes).hexdigest()
+    print(f"PLANT {_name} {_exp} {0 if _ok else 1} VERDICT {'PASS' if _ok else 'FAIL'}")

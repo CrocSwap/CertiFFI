@@ -1,7 +1,7 @@
 #!/bin/bash
 # user.sh RVDIR  -- the NON-ROOT half of the D-LINUXMAP root run (Doug D2403; run.sh starts it as doug).
 # = tools/evidence/linuxmap/rc-run.sh (phasec 860ceccb) with three changes, nothing else:
-#   (1) SIGNER/WANT are the PINNED image d69f2a75 (@facts:Signer.sha), not 07fea54d;
+#   (1) SIGNER/WANT are the PINNED image d69f2a75 (@facts:Signer.sha), not the v1 image (historical: 07fea54d);
 #   (2) the tree is the clean phasec worktree run.sh verified (P below), the gate record goes to $H/out;
 #   (3) instead of 'sudo root-check.py' it hands the sealed signer's PID to run.sh (RVDIR/pid) and waits
 #       for RVDIR/done (run.sh, as root, runs root-check.py in between), at most 120 s.
