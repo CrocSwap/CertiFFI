@@ -1,0 +1,8 @@
+family	id
+signer	D-LINUXMAP
+signer	D-NOPTRACE
+signer	D-NORESIDUAL
+signer	D-NORMALLEAF
+signer	D-R1-THP
+signer	D-TLBMAINT
+signer	D-VDSO
