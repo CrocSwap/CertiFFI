@@ -1,11 +1,6 @@
 file	value	image	anchor	why
-docs/runtime-premises.md	0x54c98	07fea54d	sym lp_secp256k1_Secp256k1_Words_scalarModulus___closed__0_value+0x0	premise prose cites p2 addresses
-docs/runtime-premises.md	0x1b8e38	07fea54d	sym lp_secp256k1_Secp256k1_Scalar_isCanonical+0x0	premise prose cites p2 addresses
-docs/runtime-premises.md	0x2bfd34	07fea54d	sym lean_free_object+0x0	premise prose cites p2 addresses
-docs/runtime-premises.md	0x2bfea4	07fea54d	sym lean_dec_ref_cold+0x0	premise prose cites p2 addresses
 docs/runtime-premises.md	0x2ca34c	07fea54d	sym lean_internal_panic+0x20	premise prose cites p2 addresses
 docs/runtime-premises.md	0x2ca358	07fea54d	sym lean_internal_panic+0x2c	premise prose cites p2 addresses
-docs/runtime-premises.md	0x310cc8	07fea54d	sym lean_alloc_small_object_core+0x0	premise prose cites p2 addresses
 docs/runtime-premises.md	0x46cae8	07fea54d	sym lp_secp256k1_Secp256k1_Words_scalarModulus+0x0	premise prose cites p2 addresses
 tools/card-gen/factsloc.py	0x2000000	any	-	imm26 sign bit
 tools/card-gen/factsloc.py	0x3ffffff	any	-	imm26 mask (B/BL decode)
@@ -70,15 +65,6 @@ tools/evidence/linuxmap/root-pages.py	0x10000	any	-	64 KiB contPTE alignment
 tools/evidence/linuxmap/root-pages.py	0x54c98	07fea54d	sym lp_secp256k1_Secp256k1_Words_scalarModulus___closed__0_value+0x0	root-pages: p2 card line and scalarModulus
 tools/evidence/linuxmap/root-pages.py	0x1a5240	07fea54d	sym lp_secp256k1_Secp256k1_Words_lessThanBit+0x0	root-pages: p2 card line and scalarModulus
 tools/evidence/linuxmap/root-pages.py	0x200000	any	-	2 MiB PMD alignment
-tools/evidence/s34d/outcensus.py	0x473000	07fea54d	sym _mi_stats_main+0x358	s34d out census: p2 mimalloc globals
-tools/evidence/s34d/outcensus.py	0x473ef8	07fea54d	sym _ZL10mi_options+0x0	s34d out census: p2 mimalloc globals
-tools/evidence/s34d/outcensus.py	0x473f00	07fea54d	sym _ZL10mi_options+0x8	s34d out census: p2 mimalloc globals
-tools/evidence/s34d/outcensus.py	0x473f38	07fea54d	sym _ZL10mi_options+0x40	s34d out census: p2 mimalloc globals
-tools/evidence/s34d/outcensus.py	0x473f40	07fea54d	sym _ZL10mi_options+0x48	s34d out census: p2 mimalloc globals
-tools/evidence/s34d/outcensus.py	0x498000	07fea54d	sym _ZL7out_buf+0x3cd0	s34d out census: p2 mimalloc globals
-tools/evidence/s34d/outcensus.py	0x4983d0	07fea54d	sym _ZL16mi_error_handler+0x0	s34d out census: p2 mimalloc globals
-tools/evidence/s34d/outcensus.py	0x498400	07fea54d	sym _ZL14mi_out_default.0+0x0	s34d out census: p2 mimalloc globals
-tools/evidence/s34d/outcensus.py	0x498448	07fea54d	sym _ZL13deferred_free.0+0x0	s34d out census: p2 mimalloc globals
 tools/evidence/s34d/seal.gdb	0x473dd0	07fea54d	sym _ZL18mi_max_error_count+0x0	s34d seal dump: p2 mimalloc globals
 tools/evidence/s34d/seal.gdb	0x473dd8	07fea54d	sym _ZL20mi_max_warning_count+0x0	s34d seal dump: p2 mimalloc globals
 tools/evidence/s34d/seal.gdb	0x473ef8	07fea54d	sym _ZL10mi_options+0x0	s34d seal dump: p2 mimalloc globals

@@ -38,7 +38,7 @@ Revision r3 answers reviewer-3's REVISE on 76d65ba (R-A to R-F, N1-N5):
   spine.lock c73e22d3), so `ResidencyRefined` is a theorem there. Option (B) and its D-LINUXOSR row are withdrawn. §9 is now a
   staged build plan.
 
-Scope: M2's card, `lp_secp256k1_Secp256k1_Scalar_isCanonical` (signer-p2 `0x1b8e38`, 57 instructions,
+Scope: M2's card, `lp_secp256k1_Secp256k1_Scalar_isCanonical` (`@facts:Signer.isCanonicalOff`, 57 instructions,
 `CertiFFI/Programs/Signer/Spec/Interface.lean` segments 0-4). It calls three Lean runtime routines:
 `lean_alloc_small_object_core` (segment 1), `lean_free_object` and `lean_dec_ref_cold` (segment 3).
 The design is general: any later card that calls the runtime, or calls another card, uses the same
@@ -54,9 +54,9 @@ toolchain the recipe pins, `leanprover/lean4:v4.35.0` (`include/lean/lean.h`, `c
 
 | callee | address, size | direct callees in the image | writes (fast path) |
 |---|---|---|---|
-| `lean_alloc_small_object_core` | `0x310cc8`, 0x84 (33 insns) | `_mi_malloc_generic` (slow path), `lean_internal_panic_out_of_memory` | TLS heap counter `[tpidr_el0 + 0x20]`; the page's free list and `used` count (`[x9 + 8]`, `[x9 + 16]`); the block's word 0 (`str xzr, [x0]`); `m_cs_sz` (`strh w19, [x0, #4]`) |
-| `lean_free_object` | `0x2bfd34`, 0xa4 | tail calls `mi_free` / `mi_free_size`; `mpz` destructor for big numbers | allocator metadata (via `mi_free`) |
-| `lean_dec_ref_cold` | `0x2bfea4`, 0x140 | `__aarch64_ldadd4_acq_rel`, `mi_free`, `lean_del_core_other` (which reaches the task manager, m13 §1) | the object's rc, then the free path |
+| `lean_alloc_small_object_core` | `@facts:Signer.allocSmall`, 0x84 (33 insns) | `_mi_malloc_generic` (slow path), `lean_internal_panic_out_of_memory` | TLS heap counter `[tpidr_el0 + 0x20]`; the page's free list and `used` count (`[x9 + 8]`, `[x9 + 16]`); the block's word 0 (`str xzr, [x0]`); `m_cs_sz` (`strh w19, [x0, #4]`) |
+| `lean_free_object` | `@facts:Signer.freeObject`, 0xa4 | tail calls `mi_free` / `mi_free_size`; `mpz` destructor for big numbers | allocator metadata (via `mi_free`) |
+| `lean_dec_ref_cold` | `@facts:Signer.decref.cold`, 0x140 | `__aarch64_ldadd4_acq_rel`, `mi_free`, `lean_del_core_other` (which reaches the task manager, m13 §1) | the object's rc, then the free path |
 
 Consequences for the framework:
 - **Not leaves.** A contract covers the whole call tree of its entry symbol. The premise boundary is
@@ -321,7 +321,7 @@ fields.
 
 - **(e) Allocation freshness.** `[p, p + 40) ⊆ M.region`. Soundness makes `region` disjoint from the
   stack, which holds the frame `[sp', sp' + 64)`, and from the image, which holds `scalarModulus` in
-  `.rodata` `0x54c98` and its pointer in `.data` `0x46cae8`. So segment 2's stores clobber neither.
+  `.rodata` `@facts:Signer.dataSlot.value` and its pointer in `.data` `@facts:Signer.dataSlot`. So segment 2's stores clobber neither.
 - **(d) Callee-saved, per callee.**
   - `Preserved` is in every contract (§2): `x19..x23, x29, sp` across the allocation, and `x20`
     across the free.
@@ -331,7 +331,7 @@ fields.
     FPCR/DIT/SSBS/TPIDR_EL0. This uses the same objdump pipeline as m13.
 - **(c) `.data` written only by relocation and the initializer.** This is a value invariant, not a
   callee property.
-  - The card's pre states `read64 (base + 0x46cae8) = base + 0x54c98` and `ObjAt (base + 0x54c98) …`.
+  - The card's pre states `read64 (base + dataSlot) = base + dataSlot.value` and `ObjAt (base + dataSlot.value) …` (`@facts:Signer.dataSlot`, `@facts:Signer.dataSlot.value`).
   - DURING the card nothing writes the slot. The callee footprints are heap, `private_` and stack
     below SP, all disjoint from the image by soundness. `lessThanBit` has no store instruction.
   - BEFORE the card, the Join needs an evidence row in the class D1772(3) allows (a call graph on
@@ -340,7 +340,7 @@ fields.
   - The row also shows that no relocation pass runs AFTER the module initializer (burn-3). The
     static-PIE self-relocation (`_dl_relocate_static_pie`) runs once, before `.preinit_array`, and
     nothing else applies `R_AARCH64_RELATIVE`.
-  - Also: `0x54c98` is in `.rodata` (read-only). The filter's `mprotect` allows prot = 3 (RW), so
+  - Also: `@facts:Signer.dataSlot.value` is in `.rodata` (read-only). The filter's `mprotect` allows prot = 3 (RW), so
     the row must also show that no reachable `mprotect` targets the image. mimalloc's calls target
     its own arena.
 
@@ -545,7 +545,7 @@ main a9ef059).** Reviewer: burn-3 (phasec), reviewer-3 for S3.3.
 | S3.3 | premises.tsv row `leanHeapPremiseM2` (kind runtime-premise), with the refutation-gate check against the old plants | runtime-arch | 30 min |
 | S3.4 | evidence scripts: closure sha256 per call tree + callee-saved / no-sysreg-write scan | runtime-arch | 45 min |
 | S3.5 | evidence: whole-tree stack bound, including slow and OOM paths | runtime-arch | 45 min |
-| S3.6 | `.data` slot evidence row (stores to `0x46cae8`; no `mprotect` on the image) | runtime-arch | 45 min |
+| S3.6 | `.data` slot evidence row (stores to `@facts:Signer.dataSlot`; no `mprotect` on the image) | runtime-arch | 45 min |
 
 **S4: gate (≈ 1.5 h; inputs: none, can run alongside S1).** Reviewer: burn-3.
 
