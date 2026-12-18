@@ -2100,6 +2100,20 @@ if scenario("landcheck"):
            r.returncode != 0 and st.get("checks", {}).get("merge") == "FAIL" and st.get("result") == "FAIL", f"{st}")
     r, st, _ = check("master", "--built", os.path.join(d, "nowhere"))
     expect("--built that is not the merged commit: FAIL", r.returncode != 0 and any("--built" in e for e in st.get("errors", [])), f"{st}")
+    # sve-v (stack 7): run from inside the --built tree (cwd = the tree, scratch under it) the scratch dir is not
+    # dirt; a real stray file still is. The built tree here is a clean worktree at master (no build: G-lock,C-layer)
+    bt = os.path.join(d, "bt"); g("worktree", "add", "-q", "--detach", bt, "master")
+    for wdargs in ([], ["--work-dir", bt]):
+        rr = subprocess.run([sys.executable, "-I", lc, "master", "--repo", r0, "--stamp-dir", stamps, "--built", ".",
+                             "--checks", "G-lock,C-layer", *wdargs], capture_output=True, text=True, cwd=bt)
+        expect(f"--built . from inside the built tree {wdargs or '(default work dir)'}: PASS, semantic ran",
+               rr.returncode == 0 and "semantic ran" in rr.stdout, rr.stdout[-300:] + rr.stderr[-300:])
+    write(bt, "stray.txt", "x")
+    rr = subprocess.run([sys.executable, "-I", lc, "master", "--repo", r0, "--stamp-dir", stamps, "--built", ".",
+                         "--checks", "G-lock,C-layer"], capture_output=True, text=True, cwd=bt)
+    expect("--built tree with a stray file: still dirty, FAIL", rr.returncode != 0 and "(dirty)" in rr.stderr,
+           rr.stdout[-300:] + rr.stderr[-300:])
+    os.remove(os.path.join(bt, "stray.txt")); g("worktree", "remove", "--force", bt)
     # the hook's stamp check (tools/reference-transaction.sh landcheck_ok), sourced as test-hook-store does
     fn = subprocess.run(["sed", "-n", "/^landcheck_ok()/,/^}/p", os.path.join(ROOT, "tools", "reference-transaction.sh")],
                         capture_output=True, text=True).stdout
