@@ -19,7 +19,8 @@ kept. A crossing pair can set the access flag on its first page before the secon
 and V3b do not need it: the card resumes through `EnvChain`, `InvR` is residency-free, and
 residency at the resume is re-derived from the `EnvChain` (`codeLeafOK_of_envChain`, D2407).
 The access-flag write of a crossing pair changes no `userMem` byte: the card's `ReadDescDisjoint`
-(`XView`, carried to the LDP cycle start: obligation V3b-AF) separates every read-walk descriptor
+(the hypothesis `hsep`, carried to the LDP cycle start: obligation V3b-AF) separates every
+read-walk descriptor
 from every EL0-readable PA.
 
 Witnesses. The hypotheses: `ExitRWitness.exitRB_hyps` (jointly at the IRQ-pending `stQ`; arm (A)
@@ -33,7 +34,9 @@ CITATION GATE: until V3b lands, no card claim may cite this module (card-interfa
 The LDP exit's extra inputs are card facts: the read/descriptor separation (`XView`'s
 `ReadDescDisjoint`), the EL2&0 host (`HostCfg`), and the address bound `hlow` (the loads read
 `x0 + 8 .. x0 + 40` or `x1 + 8 .. x1 + 40`, with `x0`, `x1` the entry's `pa`, `pb` by `track`,
-below `2^55` by `XView`'s bounds); `CfgAtControlLocal` and `Undef.model .AccessDescriptor` purity
+below `2^55` by `XView`'s bounds); only these two parts of `XView` are assumed, NOT its object
+bytes: those say the 32 bytes of each object are EL0-readable, which would make arm (C)
+unreachable (linecert-fam, D2479). `CfgAtControlLocal` and `Undef.model .AccessDescriptor` purity
 are closed isaw exports at the claim.
 -/
 @[expose] public section
@@ -204,14 +207,17 @@ theorem ldp_low (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : Nat) (r : R
     exact (show r.gpr[(1 : Nat)] = g0.x1 from h1) ▸ hgB 24 (by omega)
 
 /-- **D2376 V3a-1b: the card's exit classification, closed.** At body index `k` under `InvR`,
-`XView` and `HostCfg`, with `RouteQuiet`, a model cycle from `seeReset p` ending above EL0 is an
+`ReadDescDisjoint`, the object bounds and `HostCfg`, with `RouteQuiet`, a model cycle from
+`seeReset p` ending above EL0 is an
 interrupt entry (keeping HCR_EL2 where the touched bytes are resident), the fetch's own instruction
 abort, or (at an LDP word whose load bytes are not resident) the LDP's own data abort. -/
-theorem card_exit_classify (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (base : BitVec 64)
+theorem card_exit_classify (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
     (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
     (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt) (k : Nat) (hk : k < 35) (p t : State)
     (hinv : InvR I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k p)
-    (hX : XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 p) (hhost : HostCfg (seeReset p))
+    (hsep : IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset p))
+    (hbA : g0.x0.toNat + 40 ≤ 2 ^ 55) (hbB : g0.x1.toNat + 40 ≤ 2 ^ 55)
+    (hhost : HostCfg (seeReset p))
     (hroute : RouteQuiet (seeReset p).regs)
     (hc : (__TopLevel (real := real) () : SailM Unit) (seeReset p) = .ok () t)
     (hel : t.regs.PSTATE.EL ≠ 0#2) :
@@ -286,9 +292,8 @@ theorem card_exit_classify (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (base
     have hlow : ∀ x : LdpOffset.Fields, LdpOffset.encode x = words k →
         (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 x.Rn (seeReset p).regs +
           LdpOffset.offset x).toNat + 16 ≤ 2 ^ 55 := by
-      obtain ⟨-, -, -, -, hbA, hbB, -⟩ := hX
       exact ldp_low a0 a1 a2 a3 b0 b1 b2 b3 g0 k (seeReset p).regs htr hL hbA hbB
-    rcases IsaWitness.Release.Export.LdpRes.card_ldp_ne0_exit I hI hCL hS4 H hcs hwr hrs hX.2.1
+    rcases IsaWitness.Release.Export.LdpRes.card_ldp_ne0_exit I hI hCL hS4 H hcs hwr hrs hsep
         host hbt hal hword hw IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor hlow hc
         hel with ⟨cls, hcls, hout⟩ | habort
     · exact .inl ⟨cls, hcls, hout, fun hT' => absurd hT' hT⟩

@@ -19,7 +19,8 @@ the v1 witness's card entry (`base = lb = 0x80`, `pa = pb = 0`, limbs `sealLR, 0
 `Inv` (`bodyXV_of_entry` at `CardEntryU`/`CardEntryS`, transported from `stS` to `stQ` since they
 differ only in `__GIC_Pending`) by `invR_of_inv`. This exercises arm (A) of the conclusion; arms (B)
 and (C) are witnessed with V3b and V3a-1b (reviewer-2 W2). `exitRB_hyps` is the same for
-`ExitRB.card_exit_classify` (V3a-1b), whose extra hypotheses `XView` and `HostCfg` come from the
+`ExitRB.card_exit_classify` (V3a-1b), whose extra hypotheses (`ReadDescDisjoint`, the object
+bounds, `HostCfg`) come from the
 same `bodyXV_of_entry`, and `CfgAtControlLocal` is the closed `C2.cfgAtControlLocal`.
 
 LABEL: a model instance (the v1-era LtbSealWitness states), not image-bound evidence: K4 does not
@@ -162,15 +163,16 @@ theorem exitR_hyps :
   · rw [hel]; decide
 
 set_option maxHeartbeats 200000 in
-/-- **V3a-1b W1: `card_exit_classify`'s hypotheses hold jointly** at `stQ` (with `XView` and
+/-- **V3a-1b W1: `card_exit_classify`'s hypotheses hold jointly** at `stQ` (with `XView`'s
+separation and bounds and
 `HostCfg` at the entry, `CfgAtControlLocal` closed), and its cycle ends at EL2. -/
 theorem exitRB_hyps :
     IsaWitness.Std.ArchFacts.CfgAtControlLocal ∧
     ∃ (k : Nat) (t : State), k < 35 ∧
       InvR SveV1Closed.I0 SveV1Closed.hI0 (real := Rat) Words.invNoLs64
         LtbSealWitness.sealLR 0 0 0 LtbSealWitness.sealLR 0 0 0 (track stQ.regs.gpr) k stQ ∧
-      XView 0x80#64 (track stQ.regs.gpr).x0 (track stQ.regs.gpr).x1 LtbSealWitness.sealLR 0 0 0
-        LtbSealWitness.sealLR 0 0 0 stQ ∧
+      IsaWitness.Cycle.Proof.L6.L3A.ReadDescDisjoint (seeReset stQ) ∧
+      (track stQ.regs.gpr).x0.toNat + 40 ≤ 2 ^ 55 ∧ (track stQ.regs.gpr).x1.toNat + 40 ≤ 2 ^ 55 ∧
       HostCfg (seeReset stQ) ∧ RouteQuiet (seeReset stQ).regs ∧
       (__TopLevel (real := Rat) () : SailM Unit) (seeReset stQ) = .ok () t ∧
       t.regs.PSTATE.EL ≠ 0#2 ∧ t.regs.PSTATE.EL = 2#2 := by
@@ -186,7 +188,8 @@ theorem exitRB_hyps :
       (fun _ f hf => Words.invNoLs64_ls64 f hf) Words.invNoLs64_sub Words.invNoLs64_of_full
   obtain ⟨t, hrun, hel, -⟩ := LtbSealIrqCycle.irqCycle
   refine ⟨IsaWitness.Export.C2.cfgAtControlLocal, k, t, hk,
-    invR_of_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ hInv, hX, hHost, ?_, ?_, ?_, hel⟩
+    invR_of_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ hInv, hX.2.1, hX.2.2.2.2.1, hX.2.2.2.2.2.1, hHost,
+    ?_, ?_, ?_, hel⟩
   · rw [LtbSealIrqWitness.seeReset_stQ]; exact .inl LtbSealIrqWitness.tge
   · rw [LtbSealIrqWitness.seeReset_stQ]; exact hrun Rat
   · rw [hel]; decide
