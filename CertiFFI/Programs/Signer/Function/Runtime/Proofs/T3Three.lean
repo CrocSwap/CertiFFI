@@ -1,0 +1,102 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Generic.Card.T3N.Record
+public import CertiFFI.Generic.Card.T3N.Steps
+public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Miss
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.T3Setup
+public section
+set_option autoImplicit false
+namespace CertiFFI.Programs.Signer.Runtime.T3
+open CertiFFI.Generic.Card.LessThanBit
+open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
+open OSWitness.Deploy.MemLink OSWitness.Linux IsaWitness.Std.UserView
+open IsaWitness.Std (State)
+
+open CertiFFI.Generic.Card.T3N
+open IsaWitness.Release.Export.T3NLaunch
+open IsaWitness.Std.MemModel.Bridge
+
+variable {r : LaunchRecord} {s t : State} {c : CycleObs}
+  {ys : List State} {cs : List CycleObs}
+
+private theorem off (base : BitVec 64) :
+    let e := base + BitVec.ofNat 64 Facts.entryOff
+    let root := base + BitVec.ofNat 64 Facts.postSealRootOff
+    e ≠ root ∧ e + 4 ≠ root ∧ e + 4 + 4 ≠ root := by
+  dsimp only
+  simp only [BitVec.add_assoc]
+  refine ⟨?_,?_,?_⟩ <;> intro h <;>
+    have hh := congrArg (· - base) h <;>
+    simp only [BitVec.add_comm base, BitVec.add_sub_cancel] at hh <;>
+    exact (by decide : _ ≠ _) hh
+
+private theorem stepFacts (h : Step Rat s t) (rs : Replay s) :
+    SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧ Bare t ∧ Replay t := by
+  obtain ⟨a,b,d⟩ := h.carry.banks
+  exact ⟨step_run h, h.guards.1, h.guards.2, rs.of_regs a b d⟩
+
+private theorem project {n : Never} {a : Setup}
+    (hs : ∀ c ∈ n.obs, Recorded Rat (SingleThread a.r.main (n.run a)) c) :
+    TraceOK a (n.run a) (n.proj a) ∧
+    C2At a.r.os (a.deploy (· = n.run a)) a.chip (n.proj a) ∧
+    ∀ c ∈ n.obs, c.trace.singleThreaded := by
+  have h : ∀ x, (a.deploy (· = n.run a)).Executes x → ∀ i c,
+      (n.proj a).obs x i = some c → Recorded Rat (SingleThread a.r.main (n.run a)) c := by
+    intro x hx i c hc
+    change x = n.run a at hx
+    subst x
+    rw [Never.proj, insertN_obs] at hc
+    exact hs c (List.mem_of_getElem? hc)
+  have q := CertiFFI.Generic.Card.T3N.lift a.chip h
+  refine ⟨q.1,q.2,?_⟩
+  intro c hc
+  rw [(hs c hc).1]
+  exact runN_single _
+
+
+/-- The trace label must be the actual run's SingleThread predicate.
+The final conjunct discharges that predicate for every recorded cycle. -/
+theorem never_three (a : Setup) (k : LinuxK) (ks : List LinuxK)
+    (out : List (BitVec 8) × List (BitVec 8)) {u v : State}
+    (fa : a.r.fa = CertiFFI.Generic.Deploy.Seccomp.seccompFa)
+    (cfg : LaunchCfgK (V1.v1LaunchCfg a.path a.fp) k (a.r.tidOf a.r.main))
+    (img : ImageAtLaunch a.r k s) (rs : Replay s) (bs : Bare s)
+    (el : s.regs.PSTATE.EL = 0#2)
+    (h : Step Rat s u) (j : Step Rat u v) (l : Step Rat v t)
+    (scope : ∀ {p q : State}, Step Rat p q → ∀ e ∈ q.events.toList.drop p.events.size,
+      Thread.InRange e ∧ FetchOnly e)
+    (view : let x := runN a.r.main s [u,v,t] out
+            CertiFFI.Generic.Card.LessThanBit.SeqViewV1Data a.r.os Rat (a.deploy (· = x)) a.r.tidOf a.r.main x k [u,v,t] ks) :
+    ∃ n : Never, n.run a = runN a.r.main s [u,v,t] out ∧ n.OK a ∧
+      C2At a.r.os (a.deploy (· = n.run a)) a.chip (n.proj a) ∧
+      ∀ c ∈ n.obs, c.trace.singleThreaded := by
+  let single := SingleThread a.r.main (runN a.r.main s [u,v,t] out)
+  obtain ⟨hu,eu,bu,ru⟩ := stepFacts h rs
+  obtain ⟨hv,ev,bv,rv⟩ := stepFacts j ru
+  obtain ⟨ht,_,bt,rt⟩ := stepFacts l rv
+  obtain ⟨c0,s0,p0,f0⟩ := record hu single (scope h)
+  obtain ⟨c1,s1,p1,f1⟩ := record hv single (scope j)
+  obtain ⟨c2,s2,p2,f2⟩ := record ht single (scope l)
+  let n : Never := ⟨s,[u,v,t],out,[c0,c1,c2],k,ks⟩
+  have seen : ∀ c ∈ n.obs, Recorded Rat single c := by
+    change ∀ c ∈ [c0,c1,c2], _
+    simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
+    exact ⟨f0,f1,f2⟩
+  obtain ⟨tr, con, st⟩ := project (n := n) (a := a) seen
+  refine ⟨n,rfl,⟨fa,tr,?_,⟨runN_initial _,cfg,img,rs⟩,view⟩,con,st⟩
+  have pc : s.regs._PC = a.r.base + BitVec.ofNat 64 Facts.entryOff :=
+    (IsaWitness.Release.Export.SvebAbiView.abiView_pc s el).symm.trans img.2.2
+  obtain ⟨ne0,ne1,ne2⟩ := off a.r.base
+  exact Miss.cons s0 p0 el hu (by rw [pc]; exact ne0) rs bs
+    (Miss.cons s1 p1 eu hv (by rw [h.carry.pc,pc]; exact ne1) ru bu
+      (Miss.one s2 p2 ev ht (by rw [j.carry.pc,h.carry.pc,pc]; exact ne2) rv rt bv bt))
+
+
+theorem replay_launch : Replay launch :=
+  ⟨tcr_launch.1,tcr_launch.2.1,tcr2_launch,pac_launch⟩
+
+theorem bare_launch : Bare launch :=
+  ⟨x29_launch, read0_launch, read8_launch⟩
+
+
+end CertiFFI.Programs.Signer.Runtime.T3
