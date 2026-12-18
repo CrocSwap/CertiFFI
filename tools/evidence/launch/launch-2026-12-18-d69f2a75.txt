@@ -1,7 +1,7 @@
-# D2466 (boss): launch.gdb re-run at v2 (launch-v2.gdb = launch.gdb with F = the pinned v2 image), GB10 2026-12-18T05:26:07Z, kernel 7.0.0-1019-nvidia, as doug, 3 runs, ASLR on, env -i gdb -batch -nx, stdin /dev/null
+# D2466 (boss): launch.gdb re-run at v2 (launch-v2.gdb = launch.gdb with F = the pinned v2 image and an asserted sha, reviewer-2 LOW-1), GB10 2026-12-18T05:29:21Z, kernel 7.0.0-1019-nvidia, as doug, 3 runs, ASLR on, env -i gdb -batch -nx, stdin /dev/null
 LAUNCH elf sha256 d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b
 LAUNCH e_entry 0x12e0c0, PT_INTERP False, PT_LOADs [('0x0', '0x0', '0x11e09c', '0x11e09c'), ('0x11e0c0', '0x12e0c0', '0x303990', '0x303990'), ('0x421a50', '0x441a50', '0x1b130', '0x1b5b0'), ('0x43cb80', '0x46cb80', '0x8b14', '0x1406e6d8')]
-LAUNCH first instruction pc 0xfd4c23d2e0c0, base = pc - e_entry = 0xfd4c23c00000 (page aligned: True)
+LAUNCH first instruction pc 0xe6df2212e0c0, base = pc - e_entry = 0xe6df22000000 (page aligned: True)
 LAUNCH seg vaddr 0x0: file bytes equal True (0x11e09c B); tail [filesz,memsz) zero True (0x0 B)
 LAUNCH seg vaddr 0x12e0c0: file bytes equal True (0x303990 B); tail [filesz,memsz) zero True (0x0 B)
 LAUNCH seg vaddr 0x441a50: file bytes equal True (0x1b130 B); tail [filesz,memsz) zero True (0x480 B)
@@ -12,7 +12,7 @@ LAUNCH ALL-SEGMENTS-MATCH True
 
 LAUNCH elf sha256 d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b
 LAUNCH e_entry 0x12e0c0, PT_INTERP False, PT_LOADs [('0x0', '0x0', '0x11e09c', '0x11e09c'), ('0x11e0c0', '0x12e0c0', '0x303990', '0x303990'), ('0x421a50', '0x441a50', '0x1b130', '0x1b5b0'), ('0x43cb80', '0x46cb80', '0x8b14', '0x1406e6d8')]
-LAUNCH first instruction pc 0xf84a9a32e0c0, base = pc - e_entry = 0xf84a9a200000 (page aligned: True)
+LAUNCH first instruction pc 0xe5e68bf2e0c0, base = pc - e_entry = 0xe5e68be00000 (page aligned: True)
 LAUNCH seg vaddr 0x0: file bytes equal True (0x11e09c B); tail [filesz,memsz) zero True (0x0 B)
 LAUNCH seg vaddr 0x12e0c0: file bytes equal True (0x303990 B); tail [filesz,memsz) zero True (0x0 B)
 LAUNCH seg vaddr 0x441a50: file bytes equal True (0x1b130 B); tail [filesz,memsz) zero True (0x480 B)
@@ -23,7 +23,7 @@ LAUNCH ALL-SEGMENTS-MATCH True
 
 LAUNCH elf sha256 d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b
 LAUNCH e_entry 0x12e0c0, PT_INTERP False, PT_LOADs [('0x0', '0x0', '0x11e09c', '0x11e09c'), ('0x11e0c0', '0x12e0c0', '0x303990', '0x303990'), ('0x421a50', '0x441a50', '0x1b130', '0x1b5b0'), ('0x43cb80', '0x46cb80', '0x8b14', '0x1406e6d8')]
-LAUNCH first instruction pc 0xea72f372e0c0, base = pc - e_entry = 0xea72f3600000 (page aligned: True)
+LAUNCH first instruction pc 0xedd15f72e0c0, base = pc - e_entry = 0xedd15f600000 (page aligned: True)
 LAUNCH seg vaddr 0x0: file bytes equal True (0x11e09c B); tail [filesz,memsz) zero True (0x0 B)
 LAUNCH seg vaddr 0x12e0c0: file bytes equal True (0x303990 B); tail [filesz,memsz) zero True (0x0 B)
 LAUNCH seg vaddr 0x441a50: file bytes equal True (0x1b130 B); tail [filesz,memsz) zero True (0x480 B)

@@ -9,6 +9,8 @@ import gdb, struct, hashlib
 F = "/home/doug/fleet/rw/linuxmap-root/bin/signer-v2.elf"
 d = open(F, "rb").read()
 print("LAUNCH elf sha256 %s" % hashlib.sha256(d).hexdigest())
+WANT = "d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b"   # reviewer-2 LOW-1 (D2466): assert, not only print
+if hashlib.sha256(d).hexdigest() != WANT: raise gdb.GdbError("LAUNCH image sha mismatch: not the pinned v2 image")
 e_entry, phoff = struct.unpack_from("<QQ", d, 24); phentsz, phnum = struct.unpack_from("<HH", d, 54)
 loads = []; interp = False
 for i in range(phnum):
