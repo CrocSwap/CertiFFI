@@ -50,28 +50,44 @@ class Generation(unittest.TestCase):
         for name in ("premises.tsv", "consumers.tsv", "coverage.tsv"):
             self.assertEqual((self.tools / SET / name).read_bytes(), (TOOLS / SET / name).read_bytes())
 
-    @unittest.skipUnless(PARITY, "requires original registry during migration")
+    @unittest.skipUnless(PARITY, "compare remaining overlapping entries")
     def test_original_rows(self):
         facts = gen.pinned_facts(str(TOOLS / "facts/signer.tsv"))
         original = {r[0]: gen.renderer.render("\t".join(r[:7]), facts)
                     for r in (s.split("\t") for s in (TOOLS / "premises.tsv").read_text().splitlines()[1:])}
         rows = list(gen.read(self.tools / SET / "premises.tsv", gen.BASE + " level tie relation"))
-        split = {"D-IMAGEUNMOD", "D-SEALRES", "D-LAUNCHSTATE", "D-LINUXMAP",
-                 "D-NOPTRACE", "D-NORESIDUAL", "D-NORMALLEAF", "D-R1-THP",
-                 "D-TLBMAINT", "D-VDSO"}
+        split = {"D-IMAGEUNMOD", "D-SEALRES", "D-LAUNCHSTATE"}
         self.assertEqual(22, len(rows))
         self.assertTrue(split <= {row[0] for row in rows})
         path = self.tools / SET / "premises.tsv"
         rendered = gen.generate(self.tools, expand=True)[path].decode().splitlines()[1:]
         self.assertEqual(len(rows), len(rendered))
         for row, expanded in zip(rows, rendered):
+            self.assertEqual(row[7], "program")
+            self.assertEqual(len(row[8].split("|")), len(row[9].split("|")))
+            if row[0] not in original:
+                continue
             legacy = original[row[0]].split("\t")
             self.assertEqual(legacy[1:3], row[1:3], row[0])
             self.assertEqual(legacy[6], row[6], row[0])
             if row[0] not in split:
                 self.assertEqual(original[row[0]], expanded.rsplit("\t", 3)[0])
+
+    def test_separate_host_edges(self):
+        host_ids = {"D-" + name for name in
+                    "LINUXMAP NOPTRACE NORESIDUAL NORMALLEAF R1-THP TLBMAINT VDSO".split()}
+        header = gen.BASE + " level"
+        live = {r[0]: r for r in gen.read(TOOLS / "premises.tsv", header)}
+        signer = {r[0]: r for r in gen.read(self.tools / SET / "premises.tsv", header + " tie relation")}
+        self.assertEqual(live["D-LINUXMAP"][2], "LinuxMapLaw")
+        self.assertTrue(host_ids.isdisjoint(signer))
+        for host in host_ids:
+            self.assertEqual(live[host][7], "os-deployment")
+            row = signer[host + "-SIGNER"]
+            self.assertEqual(row[2], "-")
             self.assertEqual(row[7], "program")
-            self.assertEqual(len(row[8].split("|")), len(row[9].split("|")))
+            ties = list(zip(row[8].split("|"), row[9].split("|"), strict=True))
+            self.assertIn(("outside:tools/premises.tsv#" + host, "external"), ties)
 
     def test_field_coverage(self):
         rows = list(gen.read(self.tools / SET / "coverage.tsv",
@@ -101,7 +117,7 @@ class Generation(unittest.TestCase):
         manifest = list(gen.read(self.tools / SET / "consumers.tsv",
                                  "program elf_sha256 id level target relation check consumer note"))
         self.assertEqual(Counter(r[5] for r in manifest),
-                         {"direct": 3, "support": 36, "external": 11, "GAP": 1})
+                         {"direct": 3, "support": 36, "external": 18, "GAP": 1})
         self.assertEqual(len({r[2] for r in manifest}), 22)
         self.assertEqual({r[2] for r in manifest if r[5] == "GAP"}, {"D-LTBTYPE"})
 

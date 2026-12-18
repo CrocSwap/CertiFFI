@@ -31,22 +31,29 @@ signer	D-IMAGEUNMOD	LaunchPin.AtLaunch (L both arms)	support	CertiFFI/Generic/Ca
 signer	D-IMAGEUNMOD	B1.LinuxQuiet	support	CertiFFI/Generic/Card/LessThanBit/SuffixBody.lean:87	Program file mapping census only. Host maintains file stability. No launch pin discharge.
 signer	D-IMAGEUNMOD	B3.ViewKept	support	CertiFFI/Generic/Card/LessThanBit/SuffixBody.lean:87	Program file mapping census only. Host maintains file stability. No launch pin discharge. D2473: With TBI0 enabled, raw vvar and rseq kernel-field exclusions leave tagged aliases in SignerFootprint. An environment step changing content at any such alias violates ViewKept, even with all four supporting rows.
 signer	D-LTBTYPE	NONE	external	CertiFFI/Generic/Card/LessThanBit/Rebuild.lean:538	Entry PSTATE.BTYPE. Distinct arguments at Rebuild.lean:97-98.
-signer	D-NOPTRACE	SealK.dumpable	support	CertiFFI/Generic/Card/LessThanBit/SuffixBody.lean:121	PR_SET_DUMPABLE(0) before seal. Host tracer policy separate.
-signer	D-NOPTRACE	B1.LinuxQuiet	support	CertiFFI/Generic/Card/LessThanBit/SuffixBody.lean:87	PR_SET_DUMPABLE(0) before seal. Host tracer policy separate.
-signer	D-NOPTRACE	CardEntryS.os	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	PR_SET_DUMPABLE(0) before seal. Host tracer policy separate.
-signer	D-NOPTRACE	CardEntryS.run	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	PR_SET_DUMPABLE(0) before seal. Host tracer policy separate.
-signer	D-NOPTRACE	B3.ViewKept	support	CertiFFI/Generic/Card/LessThanBit/SuffixBody.lean:87	PR_SET_DUMPABLE(0) before seal. Host tracer policy separate. D2473: With TBI0 enabled, raw vvar and rseq kernel-field exclusions leave tagged aliases in SignerFootprint. An environment step changing content at any such alias violates ViewKept, even with all four supporting rows.
-signer	D-NORMALLEAF	CardEntryS.leafA	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	Mapped operand ranges, host MAIR law separate.
-signer	D-NORMALLEAF	CardEntryS.leafB	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	Mapped operand ranges, host MAIR law separate.
-signer	D-VDSO	B1.LinuxQuiet	support	CertiFFI/Generic/Card/LessThanBit/SuffixBody.lean:87	Legacy aggregate association only. Image call set and fallback filter, kernel vDSO code separate.
-signer	D-VDSO	B3.ViewKept	support	CertiFFI/Generic/Card/LessThanBit/SuffixBody.lean:87	Legacy aggregate association only. Image call set and fallback filter, kernel vDSO code separate. D2473: With TBI0 enabled, raw vvar and rseq kernel-field exclusions leave tagged aliases in SignerFootprint. An environment step changing content at any such alias violates ViewKept, even with all four supporting rows.
-signer	D-R1-THP	B2/B3.ResidentX	support	CertiFFI/Generic/Card/LessThanBit/SuffixBody.lean:87	Process THP disable and no MADV_COLLAPSE. Host policy separate.
-signer	D-LINUXMAP	B1.LinuxQuiet	support	CertiFFI/Generic/Card/LessThanBit/SuffixBody.lean:87	Footprint ranges and observed maps. LinuxMapLaw separate.
-signer	D-LINUXMAP	CardEntryS.rdd	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	Footprint ranges and observed maps. LinuxMapLaw separate.
-signer	D-LINUXMAP	CardEntryS.leafA	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	Footprint ranges and observed maps. LinuxMapLaw separate.
-signer	D-LINUXMAP	CardEntryS.leafB	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	Footprint ranges and observed maps. LinuxMapLaw separate.
-signer	D-LINUXMAP	CardEntryS.walks	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	Footprint ranges and observed maps. LinuxMapLaw separate.
-signer	D-LINUXMAP	CardEntryS.os	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	Footprint ranges and observed maps. LinuxMapLaw separate.
-signer	D-LINUXMAP	B2/B3.ResidentX	support	CertiFFI/Generic/Card/LessThanBit/SuffixBody.lean:87	Footprint ranges and observed maps. LinuxMapLaw separate.
-signer	D-TLBMAINT	CardEntryS.os	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	Post-seal syscall map neutrality via D-SEALRES. Host TLB maintenance separate.
-signer	D-NORESIDUAL	NONE	external	IsaWitness/Cycle/Interface/L6Premises.lean:155	Code mapping evidence only. RunPremises.noResidual is absent from EntryRun.
+signer	D-NOPTRACE-SIGNER	SealK.dumpable	support	CertiFFI/Generic/Card/LessThanBit/SuffixBody.lean:121	PR_SET_DUMPABLE(0) before seal. Host tracer policy separate.
+signer	D-NOPTRACE-SIGNER	B1.LinuxQuiet	support	CertiFFI/Generic/Card/LessThanBit/SuffixBody.lean:87	PR_SET_DUMPABLE(0) before seal. Host tracer policy separate.
+signer	D-NOPTRACE-SIGNER	CardEntryS.os	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	PR_SET_DUMPABLE(0) before seal. Host tracer policy separate.
+signer	D-NOPTRACE-SIGNER	CardEntryS.run	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	PR_SET_DUMPABLE(0) before seal. Host tracer policy separate.
+signer	D-NOPTRACE-SIGNER	B3.ViewKept	support	CertiFFI/Generic/Card/LessThanBit/SuffixBody.lean:87	PR_SET_DUMPABLE(0) before seal. Host tracer policy separate. D2473: With TBI0 enabled, raw vvar and rseq kernel-field exclusions leave tagged aliases in SignerFootprint. An environment step changing content at any such alias violates ViewKept, even with all four supporting rows.
+signer	D-NORMALLEAF-SIGNER	CardEntryS.leafA	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	Mapped operand ranges, host MAIR law separate.
+signer	D-NORMALLEAF-SIGNER	CardEntryS.leafB	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	Mapped operand ranges, host MAIR law separate.
+signer	D-VDSO-SIGNER	B1.LinuxQuiet	support	CertiFFI/Generic/Card/LessThanBit/SuffixBody.lean:87	Legacy aggregate association only. Image call set and fallback filter, kernel vDSO code separate.
+signer	D-VDSO-SIGNER	B3.ViewKept	support	CertiFFI/Generic/Card/LessThanBit/SuffixBody.lean:87	Legacy aggregate association only. Image call set and fallback filter, kernel vDSO code separate. D2473: With TBI0 enabled, raw vvar and rseq kernel-field exclusions leave tagged aliases in SignerFootprint. An environment step changing content at any such alias violates ViewKept, even with all four supporting rows.
+signer	D-R1-THP-SIGNER	B2/B3.ResidentX	support	CertiFFI/Generic/Card/LessThanBit/SuffixBody.lean:87	Process THP disable and no MADV_COLLAPSE. Host policy separate.
+signer	D-LINUXMAP-SIGNER	B1.LinuxQuiet	support	CertiFFI/Generic/Card/LessThanBit/SuffixBody.lean:87	Footprint ranges and observed maps. LinuxMapLaw separate.
+signer	D-LINUXMAP-SIGNER	CardEntryS.rdd	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	Footprint ranges and observed maps. LinuxMapLaw separate.
+signer	D-LINUXMAP-SIGNER	CardEntryS.leafA	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	Footprint ranges and observed maps. LinuxMapLaw separate.
+signer	D-LINUXMAP-SIGNER	CardEntryS.leafB	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	Footprint ranges and observed maps. LinuxMapLaw separate.
+signer	D-LINUXMAP-SIGNER	CardEntryS.walks	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	Footprint ranges and observed maps. LinuxMapLaw separate.
+signer	D-LINUXMAP-SIGNER	CardEntryS.os	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	Footprint ranges and observed maps. LinuxMapLaw separate.
+signer	D-LINUXMAP-SIGNER	B2/B3.ResidentX	support	CertiFFI/Generic/Card/LessThanBit/SuffixBody.lean:87	Footprint ranges and observed maps. LinuxMapLaw separate.
+signer	D-TLBMAINT-SIGNER	CardEntryS.os	support	CertiFFI/Generic/Card/LessThanBit/TrustV.lean:85	Post-seal syscall map neutrality via D-SEALRES. Host TLB maintenance separate.
+signer	D-NORESIDUAL-SIGNER	NONE	external	IsaWitness/Cycle/Interface/L6Premises.lean:155	Code mapping evidence only. RunPremises.noResidual is absent from EntryRun.
+signer	D-LINUXMAP-SIGNER	NONE	external	tools/premises.tsv#D-LINUXMAP	The signer premise depends on the host row D-LINUXMAP. Its evidence check remains separate.
+signer	D-NOPTRACE-SIGNER	NONE	external	tools/premises.tsv#D-NOPTRACE	The signer premise depends on the host row D-NOPTRACE. Its evidence check remains separate.
+signer	D-NORESIDUAL-SIGNER	NONE	external	tools/premises.tsv#D-NORESIDUAL	The signer premise depends on the host row D-NORESIDUAL. Its evidence check remains separate.
+signer	D-NORMALLEAF-SIGNER	NONE	external	tools/premises.tsv#D-NORMALLEAF	The signer premise depends on the host row D-NORMALLEAF. Its evidence check remains separate.
+signer	D-R1-THP-SIGNER	NONE	external	tools/premises.tsv#D-R1-THP	The signer premise depends on the host row D-R1-THP. Its evidence check remains separate.
+signer	D-TLBMAINT-SIGNER	NONE	external	tools/premises.tsv#D-TLBMAINT	The signer premise depends on the host row D-TLBMAINT. Its evidence check remains separate.
+signer	D-VDSO-SIGNER	NONE	external	tools/premises.tsv#D-VDSO	The signer premise depends on the host row D-VDSO. Its evidence check remains separate.

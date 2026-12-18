@@ -1074,16 +1074,20 @@ if scenario("misc"):
         lambda: _mg.program_premises(d), lambda g: "in a program set (must be 'program')" in str(g))
     _dl = next(l for l in _xg.splitlines() if l.startswith("D-DECREF\t"))
     _dc = _dl.split("\t"); _dc[2] = "Forged.const"
-    _p7("a set row whose constant differs from premises.tsv's", [(_sx(_xp), _xg.replace(_dl, "\t".join(_dc)))],
+    # D2461 P8: no id overlaps any more (retired or split), so each agreement plant first puts the D-DECREF row back
+    # into premises.tsv (the set row's 8 columns) and then forges the set row: the check must see the disagreement
+    _ov = (_pg if _pg.endswith("\n") else _pg + "\n") + "\t".join(_dl.split("\t")[:8]) + "\n"
+    _p7("a set row whose constant differs from premises.tsv's", [(_sx(_pp), _ov), (_sx(_xp), _xg.replace(_dl, "\t".join(_dc)))],
         lambda: _mg.read_claims(d), lambda g: "differ from premises.tsv's" in str(g))
     # the P8 shape: rows retired from premises.tsv still resolve through the set; an id in neither does not
     _nop8 = "".join(l + "\n" for l in _pg.splitlines() if not l.startswith(("D-DECREF\t", "D-LAUNCHSTATE\t")))
     _p7("P8 shape: required ids resolve through the set", [(_sx(_pp), _nop8)], lambda: _rm.required(d), lambda g: g == [])
+    _p7("P8: an overlapping row that agrees is accepted", [(_sx(_pp), _ov)], lambda: len(_mg.read_claims(d)), lambda g: g == 3)
     _p7("P8 shape: D-LAUNCHSTATE's check reads its row from the set", [(_sx(_pp), _nop8)],
         lambda: subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-LAUNCHSTATE.py"), d],
                                capture_output=True, text=True).returncode, lambda g: g == 0)
     _dv = _dl.split("\t"); _dv[6] = "pending" if _dv[6] != "pending" else "checked"
-    _p7("a set verdict that differs from premises.tsv's (reviewer-2 LOW-1)", [(_sx(_xp), _xg.replace(_dl, "\t".join(_dv)))],
+    _p7("a set verdict that differs from premises.tsv's (reviewer-2 LOW-1)", [(_sx(_pp), _ov), (_sx(_xp), _xg.replace(_dl, "\t".join(_dv)))],
         lambda: _mg.read_claims(d), lambda g: "differs from premises.tsv's" in str(g))
     _p7("run.py refuses an unpinned set standalone (reviewer-2 LOW-2)", [(_sx(_sp), _sg0.replace("d69f2a75", "d69f2a76", 1))],
         lambda: _rm.required(d), lambda g: any("is not its tools/programs.tsv pin" in x for x in g))
