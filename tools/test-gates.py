@@ -1780,6 +1780,36 @@ if scenario("ctimerepin"):
     expect_fail("ctimerepin", d, "C-time", ["not a repin land (root is not its own git top level)", "(limit 240 s)"],
                 "--base", base, "--build-log", ok, "--build-wall", "255")
 
+# Doug D2452: C-time re-times a module over 60 s in the hook build ALONE on a reserved land core and judges it by
+# the solo time. A tiny standalone lake project (no packages): a fast module the planted log calls 61 s passes on
+# its solo time; a module that really takes over 60 s alone still fails; no trace to re-time from fails closed.
+if scenario("ctimesolo"):
+    d = os.path.join(BASE, "ctimesolo")
+    own_rmtree(d)
+    os.makedirs(os.path.join(d, "tools"))
+    shutil.copy(os.path.join(ROOT, "tools", "gates.py"), os.path.join(d, "tools", "gates.py"))
+    shutil.copy(os.path.join(ROOT, "lean-toolchain"), d)
+    write(d, "lakefile.toml", 'name = "CertiFFI"\n\n[[lean_lib]]\nname = "CertiFFI.Generic"\nroots = []\n'
+          'globs = ["CertiFFI.Generic.+"]\n')
+    write(d, "CertiFFI/Generic/Plant/Fast.lean", "def plantFast : Nat := 1\n")
+    write(d, "CertiFFI/Generic/Plant/Slow.lean", "#eval IO.sleep 61000\ndef plantSlow : Nat := 1\n")
+    lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
+    r = subprocess.run([lake, "build", "CertiFFI.Generic.Plant.Fast", "CertiFFI.Generic.Plant.Slow"], cwd=d,
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        FAILS.append(f"ctimesolo: building the plant project failed:\n{r.stdout}{r.stderr}")
+    write(d, "fast.log", "✔ [1/1] Built CertiFFI.Generic.Plant.Fast (61.0s)\n")
+    write(d, "slow.log", "✔ [1/1] Built CertiFFI.Generic.Plant.Slow (61.5s)\n")
+    write(d, "gone.log", "✔ [1/1] Built CertiFFI.Generic.Gone (61.0s)\n")
+    rc, out = gates(d, "C-time", "--build-log", os.path.join(d, "fast.log"), "--build-wall", "61")
+    good = rc == 0 and "CertiFFI.Generic.Plant.Fast: 61.0 s in the build" in out and "s solo (core " in out
+    print(f"{'PASS' if good else 'MISS'} ctimesolo: slow under load, fast alone: passes on the solo time")
+    if not good: FAILS.append(f"ctimesolo: expected OK for a fast-alone module; got:\n{out}")
+    expect_fail("ctimesolo", d, "C-time", ["CertiFFI.Generic.Plant.Slow built in 61.5 s (limit 60 s); solo re-time: "],
+                "--build-log", os.path.join(d, "slow.log"), "--build-wall", "62")
+    expect_fail("ctimesolo", d, "C-time", ["CertiFFI.Generic.Gone built in 61.0 s (limit 60 s); solo re-time: no trace"],
+                "--build-log", os.path.join(d, "gone.log"), "--build-wall", "61")
+
 # boss D2426 (rule 4): tools/lock.tsv merge driver (tools/lockmerge.py). Two branches that relock disjoint locked
 # files merge cleanly and the merged lock equals a relock of the merged tree (G-lock OK); both rehashing the same
 # file is a conflict in lock.tsv (the lander relocks).
