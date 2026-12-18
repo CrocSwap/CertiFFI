@@ -1239,7 +1239,6 @@ IsaWitness.Release.Export.InstructionFacts.esbFormOk_of_fullData	IsaWitness.Rele
 IsaWitness.Release.Export.InstructionFacts.missingSysStep_inst	IsaWitness.Release.Export.InstructionFacts.MissingSysStep	Named public instruction fact
 IsaWitness.Release.Export.InstructionFacts.s3V2Facts_of_remaining	IsaWitness.Release.Export.InstructionFacts.S3V2Wiring	Named public instruction fact
 IsaWitness.Release.Export.InstructionFacts.s3V2Leaves_of_remaining	IsaWitness.Release.Export.InstructionFacts.S3V2Wiring	Named public instruction fact
-IsaWitness.Release.Export.S3RebuildEnd.btt_end	IsaWitness.Release.Export.S3RebuildEnd	Named public instruction fact
 IsaWitness.Release.Export.UserAccess.FpOnly.alt	IsaWitness.Release.Export.UserFpOnlyBind	Named public instruction fact
 IsaWitness.Release.Export.UserAccess.FpOnly.bind	IsaWitness.Release.Export.UserFpOnlyBind	Named public instruction fact
 IsaWitness.Release.Export.UserAccess.FpOnly.compareValue	IsaWitness.Release.Export.UserFpOnlyCompare	Named public instruction fact

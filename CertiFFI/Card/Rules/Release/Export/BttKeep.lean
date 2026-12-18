@@ -8,7 +8,7 @@ public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 # `Release.Export.BttKeep`: `BttNotReset` is kept by user cycles (Doug D2082/D2083)
 
 `Branchtypetaken` is never `RESET` after a user `.instr` cycle that starts with the S3 bundle
-(`S3RebuildEnd.btt_end`, at the card's `fullInventory`, with the same instance discharges as
+(`instrCycle_bttKeep`, at the card's `fullInventory`, with the same instance discharges as
 `S3Rebuild.next_noReset`). So inside a window whose states carry the S3 bundle, `hnoReset`
 is needed at the window's first state only:
 * `instrCycle_bttKeep`: S3 bundle at `s` (which holds `BttNotReset s.regs`) and `InstrCycle s t`
@@ -31,19 +31,6 @@ open IsaWitness.Std.Release
 set_option autoImplicit false
 
 variable {real : Type} [SailReal real] [SailReal.Laws real] {inv : InventoryWitnesses}
-
-/-- **An `.instr` user cycle keeps `BttNotReset`** (the S3 bundle at `s` includes
-`BttNotReset s.regs`). -/
-theorem instrCycle_bttKeep {s t : State} {c : Translate.Cfg} {acc : AccessDescriptor}
-    (H : S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory inv s c acc)
-    (hcs : CfgScope s) (hWR : WitnessedRetry inv s c acc)
-    (hRS : S3RunScope real @LandScopeQ357S inv s) (hcyc : InstrCycle real inv s t) :
-    BttNotReset t.regs := by
-  haveI := IsaWitness.Std.SveV1.stepSupplier
-  haveI := IsaWitness.Release.s3V2Leaves_of_remaining
-  haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
-    IsaWitness.Release.s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
-  exact IsaWitness.Release.Export.S3RebuildEnd.btt_end H hcs hWR hRS hcyc
 
 /-- **A user cycle keeps `BttNotReset`** at the SEE-reset states. -/
 theorem userCycle_bttKeep {s t : State} (hB : BttBundle real inv (seeReset s))

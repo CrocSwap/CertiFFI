@@ -560,7 +560,6 @@ IsaWitness.Release.Export.Observed.Exit	route	Import only, no vocabulary or cita
 IsaWitness.Release.Export.Observed.Sve	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Observed.SveRun	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.Observed.Visible	route	Import only, no vocabulary or citation grant
-IsaWitness.Release.Export.S3RebuildEnd	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SveV1.B	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SveV1.JoinBI	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.SveV1.JoinV2	route	Import only, no vocabulary or citation grant
