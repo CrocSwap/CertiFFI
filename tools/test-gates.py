@@ -1897,6 +1897,97 @@ if scenario("lockmerge"):
     print(f"{'PASS' if ok else 'MISS'} lockmerge: a refusal leaves git's text merge with markers, theirs' row inside")
     if not ok: FAILS.append(f"lockmerge refusal markers: rc {rd.returncode}: {rd.stderr}\n{res[-400:]}")
 
+# Doug D2452 (boss): tools/landcheck, the cheap pre-land stamp, and the hook's stamp check (landcheck_ok). A scratch
+# repo of the locked tree; checks limited to G-lock,C-layer (--checks) so each run is a few seconds: the gates are
+# tested above, this tests the merge, the stamp and its verification.
+if scenario("landcheck"):
+    d = os.path.join(BASE, "landcheck"); own_rmtree(d); os.makedirs(d)
+    r0 = os.path.join(d, "repo"); os.makedirs(r0)
+    lk = [l.split("\t") for l in open(os.path.join(ROOT, "tools", "lock.tsv"), encoding="utf-8").read().splitlines()[1:]]
+    for x in ["tools", "CertiFFI", ".gitattributes", "lake-manifest.json"] + sorted({r[1].split("/")[0] for r in lk if r[0] == "file"} - {"tools", "CertiFFI"}):
+        if os.path.exists(os.path.join(ROOT, x)):
+            (shutil.copytree if os.path.isdir(os.path.join(ROOT, x)) else shutil.copy)(os.path.join(ROOT, x), os.path.join(r0, x))
+    env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x")
+    g = lambda *a: subprocess.run(["git", "-C", r0, *a], capture_output=True, text=True, env=env)
+    g("init", "-q", "-b", "master"); g("add", "-A"); g("commit", "-q", "-m", "base")
+    common = subprocess.run(["git", "-C", ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                            capture_output=True, text=True).stdout.strip()
+    if os.path.exists(os.path.join(common, "phasec-pkgreg.sha256")):   # the packages' store registry pin (read only)
+        shutil.copy(os.path.join(common, "phasec-pkgreg.sha256"), os.path.join(r0, ".git", "phasec-pkgreg.sha256"))
+    stamps, lc = os.path.join(d, "stamps"), os.path.join(r0, "tools", "landcheck")
+    relock = lambda: subprocess.run([sys.executable, "-I", os.path.join(r0, "tools", "relock.py"), "--root", r0], check=True)
+    f0, f1 = [r[1] for r in lk if r[0] == "file" and r[1].endswith(".tsv") and r[1] != "tools/lock.tsv"][:2]
+    g("config", "merge.phasec-lock.driver", f"{sys.executable} tools/lockmerge.py %O %A %B")
+    def branch(name, line, lock=True, frm="master", f=None):
+        g("checkout", "-q", "-b", name, frm); append(r0, f or f0, line)
+        if lock: relock()
+        g("commit", "-q", "-am", name); h = g("rev-parse", "HEAD").stdout.strip(); g("checkout", "-q", "master"); return h
+    def check(cand, *extra):
+        r = subprocess.run([sys.executable, "-I", lc, cand, "--repo", r0, "--stamp-dir", stamps, "--work-dir", d,
+                            "--checks", "G-lock,C-layer", *extra], capture_output=True, text=True, cwd=d)
+        h = g("rev-parse", cand).stdout.strip()
+        try:
+            st = json.load(open(os.path.join(stamps, h + ".json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            st = {}
+        return r, st, h
+    verify = lambda h: subprocess.run([sys.executable, "-I", lc, "--verify", h, "--repo", r0, "--stamp-dir", stamps],
+                                      capture_output=True, text=True)
+    def expect(name, ok, detail):
+        print(f"{'PASS' if ok else 'MISS'} landcheck: {name}")
+        if not ok: FAILS.append(f"landcheck {name}: {detail}")
+    good = branch("good", "# landcheck plant good\n")
+    r, st, h = check("good")
+    expect("a relocked branch: PASS stamp (merged = commit, ff, checker = its lock)",
+           r.returncode == 0 and st.get("result") == "PASS" and st.get("merged") == h and st.get("ff") is True
+           and st.get("checks", {}).get("G-lock") == "OK", f"rc {r.returncode} {r.stdout[-400:]}{r.stderr[-400:]} {st}")
+    vr = verify(h)
+    expect("a subset stamp (--checks) never verifies", vr.returncode != 0 and "subset" in vr.stdout, vr.stdout)
+    st2 = dict(st, subset=False)
+    write(stamps, h + ".json", json.dumps(st2))
+    vr = verify(h)
+    expect("a full PASS stamp verifies", vr.returncode == 0, vr.stdout)
+    write(stamps, h + ".json", json.dumps(dict(st2, checker="0" * 64)))
+    vr = verify(h)
+    expect("a stamp whose checker is not the commit's lock is refused", vr.returncode != 0 and "checker" in vr.stdout, vr.stdout)
+    write(stamps, h + ".json", json.dumps(st2))
+    bad = branch("bad", "# landcheck plant bad (no relock)\n", lock=False)
+    r, st, hb = check("bad")
+    expect("a locked file changed without relock: FAIL stamp, G-lock named",
+           r.returncode != 0 and st.get("result") == "FAIL" and str(st.get("checks", {}).get("G-lock", "")).startswith("FAIL"),
+           f"rc {r.returncode} {st}")
+    vr = verify(hb)
+    expect("a FAIL stamp is refused", vr.returncode != 0 and "result" in vr.stdout, vr.stdout)
+    write(stamps, hb + ".json", json.dumps(dict(st2)))        # good's stamp copied under bad's name
+    vr = verify(hb)
+    expect("another commit's PASS stamp is refused", vr.returncode != 0 and "commit" in vr.stdout, vr.stdout)
+    g("checkout", "-q", "master"); append(r0, f1, "# landcheck plant master moved\n"); relock(); g("commit", "-q", "-am", "m2")
+    r, st, hc = check("good")
+    expect("a candidate that no longer descends from master: checked via --no-ff, stamp ff false, not landable",
+           st.get("ff") is False and st.get("merged") not in (None, hc) and verify(hc).returncode != 0, f"rc {r.returncode} {st}")
+    conf = branch("conf", "# landcheck plant conflicting\n", frm="master~1", f=f1)   # same spot as master's m2
+    r, st, _ = check("conf")
+    expect("a merge conflict with master: FAIL stamp at merge",
+           r.returncode != 0 and st.get("checks", {}).get("merge") == "FAIL" and st.get("result") == "FAIL", f"{st}")
+    r, st, _ = check("master", "--built", os.path.join(d, "nowhere"))
+    expect("--built that is not the merged commit: FAIL", r.returncode != 0 and any("--built" in e for e in st.get("errors", [])), f"{st}")
+    # the hook's stamp check (tools/reference-transaction.sh landcheck_ok), sourced as test-hook-store does
+    fn = subprocess.run(["sed", "-n", "/^landcheck_ok()/,/^}/p", os.path.join(ROOT, "tools", "reference-transaction.sh")],
+                        capture_output=True, text=True).stdout
+    hook = lambda c: subprocess.run(["bash", "-c", fn + '\nlandcheck_ok "$1" "$2"', "x", c, os.path.join(r0, ".git")],
+                                    capture_output=True, text=True, cwd=r0, env=dict(env, PHASEC_LANDCHECK_DIR=stamps))
+    write(stamps, h + ".json", json.dumps(st2))               # good's full stamp again (the non-ff run replaced it)
+    hr = hook(h)
+    expect("hook landcheck_ok admits a valid PASS stamp", hr.returncode == 0 and "PASS" in hr.stdout, hr.stdout + hr.stderr)
+    hr = hook(hb)
+    expect("hook landcheck_ok refuses a wrong stamp", hr.returncode != 0, hr.stdout + hr.stderr)
+    g("checkout", "-q", "-b", "nolc", "master"); g("rm", "-q", "tools/landcheck"); g("commit", "-q", "-m", "nolc")
+    hn = g("rev-parse", "HEAD").stdout.strip(); g("checkout", "-q", "master")
+    write(stamps, hn + ".json", json.dumps(dict(st2, commit=hn, merged=hn)))
+    hr = hook(hn)
+    expect("hook landcheck_ok refuses a commit without tools/landcheck (an empty script would exit 0)",
+           hr.returncode != 0 and "no tools/landcheck" in hr.stdout, hr.stdout + hr.stderr)
+
 own_rmtree(BASE)   # this process's scratch dir only
 for f in FAILS:
     print("FAILED " + f)

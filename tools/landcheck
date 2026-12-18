@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""tools/landcheck <branch-or-commit>  (Doug D2452; boss: the phasec twin of IsaWitness tools/checks/landcheck)
+
+Cheap pre-land check for a phasec candidate, run by the lander BEFORE moving master (no lake build, no land cores):
+  1. a throwaway detached worktree at master, the candidate merged in (fast-forward when it descends from master,
+     else --no-ff); git packages linked to their registered sealed stores (read-only), as the hook's shared store;
+  2. the merged commit's OWN tools/gates.py, one run over every check but C-time (that one needs the hook's build
+     log), with --base master: G-lock (with the dropped-row check), G-dep, C-layer, C-importall, C-const, C-gen,
+     C-regen, C-srcpin, C-flow, C-constraint, C-evidence (its land path: full run iff the diff touches
+     its inputs, else cheap), the graph parts of C-thin and C-generic, and C-regress's registry checks;
+  3. the parts that need the build (the semantic run: C-card, C-claim, C-generic, C-thin, C-split, G-exec, G-ledger;
+     C-regress's elaboration) when --built names a clean
+     worktree whose HEAD is the merged commit with its .lake/build (the lander's own build); otherwise gates.py runs
+     with --no-semantic and the stamp says so (the hook runs them on its own build).
+Writes an atomic JSON stamp <stamp-dir>/<commit>.json: commit, master, merged, ff, checker (sha256 of the merged
+commit's tools/lock.tsv, which pins every check's code), result PASS|FAIL, semantic ran|skipped, per-check
+verdicts, errors, elapsed. The land hook refuses a new master without a PASS stamp for that exact commit whose
+checker matches the commit's lock (--verify). The stamp is an UNTRUSTED prefilter: the hook still builds and runs
+every gate itself.
+Only a candidate that descends from master is landable with its stamp (the hook checks the exact new master
+commit); for any other the check still runs, but merge master into the branch and run it again before landing.
+The scratch worktree is made under the current directory (inside the caller's declared workstream, R8) and
+removed at the end.
+
+Usage:
+  tools/landcheck <branch-or-commit> [--built DIR] [--repo DIR] [--stamp-dir DIR] [--work-dir DIR]
+  tools/landcheck --verify <commit> [--repo DIR] [--stamp-dir DIR]     (exit 0 iff a valid PASS stamp)"""
+import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time
+from datetime import datetime, timezone
+
+REPO = "/home/doug/fleet/repos/phasec"
+STAMPS = "/home/doug/fleet/rw/land-store/phasec-landcheck"
+NOT_HERE = {"C-time"}                    # needs the hook's own build log and wall time
+
+
+def git(repo, *a, check=True):
+    r = subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True)
+    if check and r.returncode != 0:
+        raise RuntimeError(f"git {' '.join(a)}: rc {r.returncode}: {(r.stderr or r.stdout).strip()[:300]}")
+    return r
+
+
+def checker(repo, commit):
+    r = subprocess.run(["git", "-C", repo, "show", f"{commit}:tools/lock.tsv"], capture_output=True)
+    return hashlib.sha256(r.stdout).hexdigest() if r.returncode == 0 else None
+
+
+def verify(repo, stamps, commit):
+    p = os.path.join(stamps, commit + ".json")
+    try:
+        d = json.load(open(p, encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return False, f"no readable landcheck stamp {p} ({type(e).__name__})"
+    want = checker(repo, commit)
+    for k, v in (("commit", commit), ("merged", commit), ("result", "PASS"), ("checker", want), ("subset", False)):
+        if not isinstance(d, dict) or d.get(k) != v:
+            return False, f"landcheck stamp {p}: {k} is {str(d.get(k) if isinstance(d, dict) else d)[:16]!r}, " \
+                          f"need {str(v)[:16]!r} (run tools/landcheck on the exact commit)"
+    return True, f"landcheck PASS {commit[:9]} (semantic {d.get('semantic')}, checker {want[:12]})"
+
+
+def write_stamp(stamps, commit, data):
+    os.makedirs(stamps, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f".{commit}.", suffix=".tmp", dir=stamps)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=1, sort_keys=True); f.write("\n")
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, os.path.join(stamps, commit + ".json"))
+
+
+def link_packages(wt, repo):
+    """Every git package of the merged lake-manifest.json -> its registered sealed store (the hook's registry,
+    pinned in <common>/phasec-pkgreg.sha256). Returns errors."""
+    common = git(repo, "rev-parse", "--git-common-dir").stdout.strip()
+    common = common if os.path.isabs(common) else os.path.join(repo, common)
+    try:
+        pin, reg = open(os.path.join(common, "phasec-pkgreg.sha256")).read().split()[:2]
+        if hashlib.sha256(open(reg, "rb").read()).hexdigest() != pin:
+            return [f"store registry {reg} differs from its pin"]
+        rows = {(r[0], r[1]): r[2] for r in (l.split("\t") for l in open(reg).read().splitlines()[1:]) if len(r) == 6}
+        pk = [p for p in json.load(open(os.path.join(wt, "lake-manifest.json")))["packages"] if p.get("type") == "git"]
+    except (OSError, ValueError, KeyError) as e:
+        return [f"package registry or manifest unreadable: {e}"]
+    errs = []
+    os.makedirs(os.path.join(wt, ".lake", "packages"), exist_ok=True)
+    for p in pk:
+        store = rows.get((p["name"], p.get("rev")))
+        if store is None:
+            errs.append(f"package {p['name']}@{str(p.get('rev'))[:12]} has no registered sealed store")
+        else:
+            os.symlink(store, os.path.join(wt, ".lake", "packages", p["name"]))
+    return errs
+
+
+def run(a):
+    t0 = time.monotonic()
+    repo = a.repo
+    cand = git(repo, "rev-parse", "--verify", a.candidate + "^{commit}").stdout.strip()
+    master = git(repo, "rev-parse", "--verify", "refs/heads/master").stdout.strip()
+    ff = git(repo, "merge-base", "--is-ancestor", master, cand, check=False).returncode == 0
+    work = tempfile.mkdtemp(prefix=".landcheck-", dir=a.work_dir)
+    wt = os.path.join(work, "wt")
+    checks, errors, merged, sem = {}, [], None, "skipped"
+    try:
+        git(repo, "worktree", "add", "-q", "--detach", wt, master)
+        env = dict(os.environ, GIT_AUTHOR_NAME="landcheck", GIT_AUTHOR_EMAIL="landcheck@fleet.local",
+                   GIT_COMMITTER_NAME="landcheck", GIT_COMMITTER_EMAIL="landcheck@fleet.local")
+        m = subprocess.run(["git", "-C", wt, "merge", "-q"] + (["--ff-only"] if ff else ["--no-ff", "--no-edit"]) + [cand],
+                           capture_output=True, text=True, env=env)
+        if m.returncode != 0:
+            checks["merge"] = "FAIL"; errors.append("merge onto master: " + (m.stdout + m.stderr).strip()[:400])
+        else:
+            checks["merge"] = "OK"
+            merged = git(wt, "rev-parse", "HEAD").stdout.strip()
+            errors += link_packages(wt, repo)
+            root, extra = wt, ["--no-semantic"]
+            if a.built:
+                b = os.path.abspath(a.built)
+                head = git(b, "rev-parse", "HEAD", check=False).stdout.strip()
+                dirty = git(b, "status", "--porcelain", check=False).stdout.strip()
+                if head != merged or dirty:
+                    errors.append(f"--built {b}: HEAD {head[:12]} {'(dirty) ' if dirty else ''}is not the merged commit "
+                                  f"{merged[:12]}; build that exact commit, or drop --built")
+                else:
+                    root, extra, sem = b, [], "ran"
+            if not errors:
+                gates = os.path.join(wt, "tools", "gates.py")   # the merged commit's own checker
+                names = re.findall(r'\("([GC]-[\w-]+)", \w+\)', open(gates, encoding="utf-8").read())
+                want = a.checks.split(",") if a.checks else [n for n in names if n not in NOT_HERE]
+                if set(want) - set(names) or set(want) & NOT_HERE:
+                    raise ValueError(f"--checks: not runnable here: {', '.join(sorted(set(want) - set(names) | set(want) & NOT_HERE))}")
+                only = ",".join(want)
+                r = subprocess.run([sys.executable, "-I", gates, "--root", root, "--base", master, "--only", only] + extra,
+                                   capture_output=True, text=True, timeout=a.timeout)
+                out = r.stdout + r.stderr
+                cur = None
+                for l in out.splitlines():
+                    mm = re.match(r"([GC]-[\w-]+): (OK|FAIL \d+) ", l)
+                    if mm:
+                        cur = mm.group(1); checks[cur] = mm.group(2)
+                    elif cur and l.startswith("  INFO ") and "not run (--no-semantic" in l and "not run" not in checks[cur]:
+                        checks[cur] += ", build-dependent part not run"     # never reads as a full pass
+                missing = [n for n in only.split(",") if n not in checks]
+                if r.returncode != 0 or missing:
+                    errors.append(f"gates.py rc {r.returncode}" + (f"; no verdict for {', '.join(missing)}" if missing else ""))
+                    errors += [l for l in out.splitlines() if l.startswith("  ") and not l.startswith("  INFO")][:40]
+                print(out, end="")
+    except subprocess.TimeoutExpired:
+        errors.append(f"gates.py exceeded {a.timeout} s")
+    except Exception as e:                                       # fail closed
+        errors.append(f"landcheck crashed: {type(e).__name__}: {e}")
+    finally:
+        git(repo, "worktree", "remove", "--force", wt, check=False)
+        shutil.rmtree(work, ignore_errors=True)
+        git(repo, "worktree", "prune", check=False)
+    result = "PASS" if not errors and merged else "FAIL"
+    el = round(time.monotonic() - t0, 1)
+    write_stamp(a.stamp_dir, cand, {
+        "tool": "phasec tools/landcheck (Doug D2452)", "commit": cand, "master": master, "merged": merged, "ff": ff,
+        "checker": checker(repo, merged) if merged else None, "result": result, "semantic": sem, "checks": checks,
+        "subset": bool(a.checks),
+        "errors": errors, "elapsed_s": el, "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
+    for e in errors:
+        print("landcheck: " + e, file=sys.stderr)
+    note = "" if ff else (" NOT LANDABLE AS IS: it does not descend from master, so the hook (which judges the exact new"
+                          " master commit) can never find this stamp; rebase or merge onto master and re-run")
+    print(f"landcheck: {result} {cand} (master {master[:9]}, semantic {sem}, {el} s) -> "
+          f"{os.path.join(a.stamp_dir, cand + '.json')}{note}")
+    return 0 if result == "PASS" else 1
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("candidate", nargs="?")
+    ap.add_argument("--verify", metavar="COMMIT")
+    ap.add_argument("--built", help="a clean worktree at the merged commit with its .lake/build: run the semantic parts")
+    ap.add_argument("--repo", default=REPO)
+    ap.add_argument("--stamp-dir", default=STAMPS)
+    ap.add_argument("--work-dir", default=".", help="parent of the scratch worktree (default: the current directory)")
+    ap.add_argument("--timeout", type=int, default=540)
+    ap.add_argument("--checks", help="test only (tools/test-gates.py): run just these checks; the stamp records them")
+    a = ap.parse_args()
+    if a.verify:
+        ok, why = verify(a.repo, a.stamp_dir, a.verify)
+        print(why); sys.exit(0 if ok else 1)
+    if not a.candidate:
+        ap.error("give a branch or commit, or --verify COMMIT")
+    sys.exit(run(a))
+
+
+if __name__ == "__main__":
+    main()

@@ -4,6 +4,7 @@
 # integrator as .git/hooks/reference-transaction of ~/fleet/repos/phasec.
 #
 # Any update of refs/heads/master must pass on the EXACT new commit:
+#  0b. a PASS stamp of the new commit's own tools/landcheck for that commit (Doug D2452; below the lock checks).
 #  1. a registered git worktree whose HEAD is the new commit, clean (no modified or untracked files),
 #     with every git package (lake-manifest.json) its own checkout at the pinned rev, clean;
 #  2. `lake build <every lean_lib>` run HERE, by the hook, in that worktree: fleet.slice, 12 GB, 4 threads,
@@ -54,6 +55,15 @@ lake=$(command -v lake || echo "$HOME/.elan/bin/lake")
 common=$(git rev-parse --git-common-dir)
 logf="${PHASEC_LAND_LOG:-$common/phasec-land.log}"   # override only for tests
 say() { echo "phasec: $*" >&2; echo "$(date -u +%FT%TZ) $*" >> "$logf"; }
+landcheck_ok() {  # $1 = new commit, $2 = git common dir: Doug D2452, the new commit's own tools/landcheck --verify
+  # (an untrusted prefilter; the build and every gate still run). Prints the reason; rc 0 iff a valid PASS stamp.
+  local lc; lc=$(mktemp) || { echo "landcheck: mktemp failed"; return 1; }
+  if ! git show "$1:tools/landcheck" > "$lc" 2>/dev/null || [ ! -s "$lc" ]; then
+    rm -f "$lc"; echo "no tools/landcheck in $1 (Doug D2452)"; return 1
+  fi
+  python3 -I "$lc" --verify "$1" --repo "$2" ${PHASEC_LANDCHECK_DIR:+--stamp-dir "$PHASEC_LANDCHECK_DIR"} 2>&1
+  local r=$?; rm -f "$lc"; return $r
+}
 pkgs_ok() {  # $1 = worktree: every git package at its manifest rev, its own checkout, clean
   python3 -I -c '
 import json, os, subprocess, sys
@@ -298,6 +308,12 @@ while read -r old new ref; do
   if [ -n "$lockbad" ]; then
     say "master -> $new REFUSED: locked files differ from the pinned lock: $lockbad"; rc=1; continue
   fi
+  # Doug D2452: the lander ran tools/landcheck on this exact commit and it passed (the cheap checks, before the
+  # build). Its code is the new commit's, pinned by the lock rows checked just above.
+  if ! lcwhy=$(landcheck_ok "$new" "$common"); then
+    say "master -> $new REFUSED: $lcwhy (run tools/landcheck <branch> first)"; rc=1; continue
+  fi
+  say "master -> $new $lcwhy"
   # sve-v r4: package build outputs must be the package's own files; a symlink into another
   # checkout (e.g. a land worktree that moves with every land) breaks the pinned provenance
   links=$(pkg_links "$w" "$common")
