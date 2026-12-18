@@ -1051,7 +1051,7 @@ if scenario("misc"):
 # evidence is split in two halves, each under the 5-min probe limit (boss D2436, rule 8). The halves are the old
 # block cut once: evidence-a ends with its copy restored and checks that it equals a fresh copy, so evidence-b
 # starting from a fresh copy runs exactly what the single block ran. Each half also pins its check count.
-EV_N = {"evidence-a": 19, "evidence-b": 76}   # PASS/MISS lines per half; a dropped or added check changes it
+EV_N = {"evidence-a": 19, "evidence-b": 79}   # PASS/MISS lines per half; a dropped or added check changes it
 _ev_seen = [0]
 def _ev_count(line):
     if line.startswith(("PASS evidence:", "MISS evidence:")): _ev_seen[0] += 1
@@ -1272,9 +1272,9 @@ if scenario("evidence-b"):
         print(f"{'PASS' if ok else 'MISS'} evidence: A6-PINMAP {name}")
         if not ok:
             FAILS.append(f"evidence: A6-PINMAP {name}: rc {rc}: {out[-300:]}")
-    lit = "0x1b8f" + "1c"
-    a6plant("edited literal -> stale row", "CertiFFI/Programs/Signer/Spec/flow-check.py",
-            lambda s: s.replace(lit, "0x1b8f" + "20"), "stale row: " + lit)
+    lit = "0x473e" + "f8"     # flow-check.py has no image literal since it reads the facts table (ct-m3, K4 (c))
+    a6plant("edited literal -> stale row", "tools/evidence/s34d/outcensus.py",
+            lambda s: s.replace(lit, "0x473e" + "f0"), "stale row: " + lit)
     a6plant("p2 unpinned -> repin rows with candidates", "tools/programs.tsv",
             lambda s: "".join(l for l in s.splitlines(True) if not l.startswith("signer-p2\t")),
             "image 07fea54d is not pinned (repin)")
@@ -1288,6 +1288,22 @@ if scenario("evidence-b"):
             lambda s: re.sub(r"\t[0-9a-f]{8}\tsym _ZL16mi_error_handler\+0x0\t", "\tany\t-\t", s, count=1), "marked not-an-address but it is exactly")
     a6plant("dash row naming one image (reviewer-2 LOW)", "tools/evidence/pins.tsv",
             lambda s: s.replace("\tany\t-\t", "\t07fea54d\t-\t", 1), "rows take image")
+    # C-flow (ct-m3, runtime-arch K4 (c)): flow-check.py checks Spec/Interface.lean's instruction comments against
+    # the PINNED image (facts sha -> tools/images.tsv, sha-checked). One flipped branch-target operand FAILs it,
+    # and so does a facts sha that tools/images.tsv does not list (the operand is read from the file, so this
+    # plant carries no image address)
+    irel = "CertiFFI/Programs/Signer/Spec/Interface.lean"
+    igood = open(os.path.join(d, irel), encoding="utf-8").read()
+    bt = re.search(r"-- tst x16, #0xffffffff00000000; b\.eq ([0-9a-f]+)", igood)
+    flip = format(int(bt[1], 16) ^ 0x4, "x")
+    write(d, irel, igood.replace(bt[0], bt[0][:-len(bt[1])] + flip, 1))
+    expect_fail("evidence", d, "C-flow", ["flow-check: FAIL isCanonicalSeg0 insn 12", "vs comment 'b.eq " + flip + "'"])
+    write(d, irel, igood)
+    expect_ok("evidence", d, "C-flow")
+    frel = "tools/facts/signer.tsv"; fgood = open(os.path.join(d, frel), encoding="utf-8").read()
+    write(d, frel, re.sub(r"(?m)^sha\t[0-9a-f]{64}", "sha\t" + "0" * 64, fgood))
+    expect_fail("evidence", d, "C-flow", ["flow-check: FAIL pinned image 00000000 not in tools/images.tsv"])
+    write(d, frel, fgood)
     write(d, "tools/evidence/check/D-VDSO.py", lgood + "\n# reads the " + "A6-" + "PINMAP rows\n")   # reviewer-2 LOW-2
     expect_fail("evidence", d, "C-evidence", ["required set FAIL", "D-VDSO.py", "names the A-row"])
     write(d, "tools/evidence/check/D-VDSO.py", lgood)
@@ -1868,6 +1884,87 @@ if scenario("glockdrop"):
 
 # Doug D2451: C-time on a REPIN land (against the base only the IsaWitness/OSWitness pins moved) has the hook cap
 # (600 s) as its wall limit instead of 240 s; the 60 s per-module limit holds for every land
+if scenario("crelease"):
+    # Doug D2467 (sve-v V3): C-release, consumer tag pinning. A light copy (no Lean) with the IsaWitness package
+    # pointed at a throwaway repository whose annotated tags carry release_cut.py's exact message lines.
+    d = os.path.join(BASE, "crelease")
+    own_rmtree(d)
+    os.makedirs(d)
+    for x in ("CertiFFI", "tools"):
+        shutil.copytree(os.path.join(ROOT, x), os.path.join(d, x))
+    for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
+        shutil.copy(os.path.join(ROOT, x), d)
+    env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x")
+    isr = os.path.join(BASE, "isaw-tags")
+    gi = lambda *a: subprocess.run(["git", "-C", isr, *a], capture_output=True, text=True, env=env).stdout.strip()
+    os.makedirs(isr)
+    # release_cut.py's tag message (launch-1, IsaWitness 2ac48d626): "rev: <40hex>", "osw_qual: PASS:<log>", ...
+    msg = lambda r, o="PASS:/q/osw.log", p="PASS:/q/phasec.log": f"Release\n\nrev: {r}\nosw_qual: {o}\nphasec_qual: {p}\n"
+    tag = lambda t, r, m: gi("tag", "-a", "-m", m, t, r)
+    gi("init", "-q", "-b", "main"); gi("commit", "-q", "--allow-empty", "-m", "r1"); r1 = gi("rev-parse", "HEAD")
+    gi("commit", "-q", "--allow-empty", "-m", "r2"); r2 = gi("rev-parse", "HEAD")
+    gi("commit", "-q", "--allow-empty", "-m", "r3"); r3 = gi("rev-parse", "HEAD")
+    tag("v0.1", r1, msg(r1)); tag("v0.2", r2, msg(r2, p="FAIL:/q/phasec.log"))
+    mf0, lf0 = (open(os.path.join(d, x), encoding="utf-8").read() for x in ("lake-manifest.json", "lakefile.toml"))
+    pk = [q for q in json.loads(mf0)["packages"] if q["name"] == "IsaWitness"][0]
+    old, url = pk["rev"], pk["url"]
+    def pin(rev, lrev=None):
+        write(d, "lake-manifest.json", mf0.replace(old, rev).replace(f'"url": "{url}"', f'"url": "{isr}"'))
+        write(d, "lakefile.toml", lf0.replace(old, lrev or rev))
+    rel = lambda *rows: write(d, "tools/release.tsv", "package\ttag\trev\n" + "".join("\t".join(r) + "\n" for r in rows))
+    lock0 = open(os.path.join(d, "tools", "lock.tsv"), encoding="utf-8").read()
+    write(d, "tools/lock.tsv", lock0 + "file\ttools/release.tsv\t" + "0" * 64 + "\n")   # C-release reads the row only
+    # control: no tools/release.tsv = pre-release tree, OK with an INFO line
+    pin(r1)
+    rc, out = gates(d, "C-release")
+    good = rc == 0 and "INFO no tools/release.tsv" in out
+    print(f"{'PASS' if good else 'MISS'} crelease: a tree without tools/release.tsv passes (INFO)")
+    if not good: FAILS.append(f"crelease: expected OK + INFO without release.tsv; got:\n{out}")
+    # (1) pinned to v0.1, qualified in release_cut.py's own PASS:<log> format (reviewer-2 M1): OK
+    rel(("IsaWitness", "v0.1", r1))
+    rc, out = gates(d, "C-release")
+    good = rc == 0 and f"INFO IsaWitness pinned to release v0.1 = {r1[:11]}" in out
+    print(f"{'PASS' if good else 'MISS'} crelease: a pin to a qualified immutable annotated tag passes")
+    if not good: FAILS.append(f"crelease: expected OK on v0.1; got:\n{out}")
+    # (2) a main rev with no tag
+    pin(r3); rel(("IsaWitness", "v0.3", r3))
+    expect_fail("crelease", d, "C-release", ["tag v0.3", "does not exist (pin a qualified release tag, not a main rev)"])
+    # (3) the row names a tag that peels to another rev
+    rel(("IsaWitness", "v0.1", r3))
+    expect_fail("crelease", d, "C-release", [f"tag v0.1 in {isr} peels to {r1[:11]}, not {r3[:11]}"])
+    # (4) the manifest is not at the row's rev
+    pin(r2); rel(("IsaWitness", "v0.1", r1))
+    expect_fail("crelease", d, "C-release", [f"lake-manifest.json rev {r2[:11]} is not the v0.1 rev {r1[:11]}"])
+    # (5) the lakefile is not at the row's rev
+    pin(r1, lrev=r2)
+    expect_fail("crelease", d, "C-release", [f"lakefile.toml [[require]] rev ['{r2}'] is not the v0.1 rev {r1[:11]}"])
+    # (6) a tagged release whose qualification failed (phasec_qual FAIL:<log>)
+    pin(r2); rel(("IsaWitness", "v0.2", r2))
+    expect_fail("crelease", d, "C-release", ["IsaWitness: tag v0.2 is not qualified", "'phasec_qual': ['FAIL']"])
+    # (7) reviewer-2 M2: a LIGHTWEIGHT tag cannot stand in for a release
+    gi("tag", "v0.3", r3); pin(r3); rel(("IsaWitness", "v0.3", r3))
+    expect_fail("crelease", d, "C-release", ["IsaWitness: tag v0.3 is not an annotated tag (commit)"])
+    # (8) an annotated tag with no qualification lines at all (cut outside release_cut.py)
+    tag("v0.4", r3, "just a tag\n"); rel(("IsaWitness", "v0.4", r3))
+    expect_fail("crelease", d, "C-release", ["IsaWitness: tag v0.4 message rev line(s) [] are not exactly"])
+    # (9) the tag message's rev line names another commit; a second PASS line does not count twice
+    tag("v0.5", r3, msg(r1)); rel(("IsaWitness", "v0.5", r3))
+    expect_fail("crelease", d, "C-release", [f"tag v0.5 message rev line(s) ['{r1[:11]}'] are not exactly [{r3[:11]}]"])
+    tag("v0.6", r3, msg(r3) + "osw_qual: PASS:/q/again.log\n"); rel(("IsaWitness", "v0.6", r3))
+    expect_fail("crelease", d, "C-release", ["tag v0.6 is not qualified", "'osw_qual': ['PASS', 'PASS']"])
+    # (10) release.tsv without an IsaWitness row
+    pin(r1); rel()
+    expect_fail("crelease", d, "C-release", ["tools/release.tsv has no IsaWitness row"])
+    # (11) a bad header / a malformed tag
+    write(d, "tools/release.tsv", "pkg\ttag\trev\nIsaWitness\tv0.1\t" + r1 + "\n")
+    expect_fail("crelease", d, "C-release", ["tools/release.tsv: header must be package<TAB>tag<TAB>rev"])
+    rel(("IsaWitness", "release-1", r1))
+    expect_fail("crelease", d, "C-release", ["tag must be vN.M[.P] and rev 40 hex"])
+    # (12) release.tsv present but not locked: a later land could drop it unseen
+    rel(("IsaWitness", "v0.1", r1)); write(d, "tools/lock.tsv", lock0)
+    expect_fail("crelease", d, "C-release", ["tools/release.tsv is not locked"])
+
+
 if scenario("ctimerepin"):
     d = os.path.join(BASE, "ctimerepin")   # light copy (C-time runs no Lean), its own git repository = the base
     own_rmtree(d)

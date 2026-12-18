@@ -1,0 +1,37 @@
+# outcensus.py (symbol-driven) on the pinned image, GB10 7.0.0-1019-nvidia, 2026-12-18T08:04:49Z, runtime-arch K4 cleanup. cmd (repo root): python3 -I tools/evidence/s34d/outcensus.py ELF $(cat enl-v2.funcs); funcs = rta-trustv/d2174-v2-repin-evidence-2026-12-17/out/enl-v2.funcs (282, sha256 bc967a816b9029b5)
+# elf sha256 d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b pages 0x473000 0x144a7000 targets show_errors.value=0x473eb8 show_errors.init=0x473ec0 verbose.value=0x473ef8 verbose.init=0x473f00 mi_out_default=0x144a71c0 mi_error_handler=0x144a7190 deferred_free=0x144a7208
+0x13d980 stlr x8, [x20]  [other]  in mi_thread_init
+0x13e75c str x8, [x9]  [other]  in _ZL17mi_heap_main_initv
+0x13e760 stur q0, [x9, #40]  [other]  in _ZL17mi_heap_main_initv
+0x13e764 stur q0, [x9, #56]  [other]  in _ZL17mi_heap_main_initv
+0x13e768 stur q0, [x9, #72]  [other]  in _ZL17mi_heap_main_initv
+0x13f574 stlr x8, [x21]  [other]  in _ZL17mi_thread_init_exP9mi_heap_s
+0x14026c strb w9, [x8, #384]  [other]  in _ZL20mi_process_init_oncev
+0x1402b0 str x9, [x8]  [other]  in _ZL20mi_process_init_oncev
+0x1402cc str x9, [x8]  [other]  in _ZL20mi_process_init_oncev
+0x1402d8 str x0, [x20, #424]  [other]  in _ZL20mi_process_init_oncev
+0x14030c strb w10, [x9, #320]  [other]  in _ZL20mi_process_init_oncev
+0x140484 str x19, [x8]  [other]  in _ZL20mi_process_init_oncev
+0x140488 stur q0, [x8, #40]  [other]  in _ZL20mi_process_init_oncev
+0x14048c stur q0, [x8, #56]  [other]  in _ZL20mi_process_init_oncev
+0x140490 stur q0, [x8, #72]  [other]  in _ZL20mi_process_init_oncev
+0x14272c str x1, [x13, #312]  [COMPUTED (fails closed)]  in mi_option_set
+0x142730 str w9, [x13, #320]  [COMPUTED (fails closed)]  in mi_option_set
+0x144770 stlr x8, [x9]  [other]  in _Z12_mi_os_resetP12mi_subproc_sPvm
+0x144e24 str x9, [x8, #560]  [other]  in _Z28_mi_prim_alloc_huge_os_pagesPvmiPbPS_
+0x1466e4 stlr x11, [x12]  [other]  in _Z17_mi_page_map_initv
+0x1466f4 str x10, [x12, #8]  [other]  in _Z17_mi_page_map_initv
+0x146770 str x0, [x23, #3520]  [other]  in _Z17_mi_page_map_initv
+0x1467cc stlr x9, [x10]  [other]  in _Z17_mi_page_map_initv
+0x14684c str x9, [x8]  [other]  in _Z17_mi_page_map_initv
+0x146980 stp q0, q0, [x8, #16]  [other]  in _Z17_mi_page_map_initv
+0x146984 str q0, [x8]  [other]  in _Z17_mi_page_map_initv
+0x14dd04 str x10, [x8, #560]  [other]  in _ZL9unix_mmapPvmmibbPb
+0x14ddfc stlr x10, [x11]  [other]  in _ZL9unix_mmapPvmmibbPb
+0x1520a8 stp q0, q0, [x8]  [other]  in _ZL20mi_subproc_main_initv
+0x1520ac str q0, [x8, #32]  [other]  in _ZL20mi_subproc_main_initv
+0x15218c str x22, [x8]  [other]  in _ZL29_mi_thread_init_theap_defaultP9mi_heap_s
+0x152190 stur q0, [x8, #40]  [other]  in _ZL29_mi_thread_init_theap_defaultP9mi_heap_s
+0x152194 stur q0, [x8, #56]  [other]  in _ZL29_mi_thread_init_theap_defaultP9mi_heap_s
+0x152198 stur q0, [x8, #72]  [other]  in _ZL29_mi_thread_init_theap_defaultP9mi_heap_s
+# 282 functions scanned; 34 stores through a tainted base; 2 hit a gating slot or are COMPUTED

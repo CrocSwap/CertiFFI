@@ -4,7 +4,8 @@ module
 # Signer source, verbatim: `Words`, `Word.borrowBit`, `Words.lessThanBit`, `Words.scalarModulus`,
 # `Scalar`, `Scalar.isCanonical` (Phase C lane 2, D1715)
 
-The signer source (`signer-1657-p2`, ELF SHA-256 `07fea54d…`) is a non-`module` Lean package, so a
+The signer source (`base-src`, pinned file by file below; historical: first built as `signer-1657-p2`, v1 ELF SHA-256
+`07fea54d…`) is a non-`module` Lean package, so a
 `module` cannot import it. The definitions the `lessThanBit` and `isCanonical` cards need are copied here VERBATIM.
 Each block between `BEGIN-PIN <file> <first>-<last>` and `END-PIN` is byte-identical to those lines
 of `~/fleet/sprint/rta-libuv/base-src/src/<file>`. `Spec/source-pin.py` checks this, along with the

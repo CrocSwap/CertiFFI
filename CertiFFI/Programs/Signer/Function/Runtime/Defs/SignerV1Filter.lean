@@ -5,7 +5,7 @@ public import CertiFFI.Generic.Deploy.Seccomp
 # CertiFFI.Programs.Signer.Runtime.SignerV1Filter
 
 The signer's v1 seccomp filter as Lean data (W4, reviewer-2 HIGH-1 / 06:06Z):
-* `v1Prog`: the 102 `sock_filter` words the signer installs at the seal, read from the v1 ELF
+* `v1Prog`: historical: the 102 `sock_filter` words the v1 signer installed at the seal, read from the v1 ELF
   (07fea54d, `v1_filter` at va 0x545b0, 816 B); equal to the registered recipe's generated
   `SignerV1Filter.words` (runtime-arch, gb10 `~/fleet/rw/rta-trustv/v1-filter-lean-2026-12-17/`).
 * `v1Act`: the filter's decision, transliterated test by test from the decoded listing

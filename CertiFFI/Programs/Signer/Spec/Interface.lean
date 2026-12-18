@@ -19,9 +19,9 @@ namespace Secp256k1.Words
 def toNat (a : Words) : Nat :=
   a.w0.toNat + 2 ^ 64 * a.w1.toNat + 2 ^ 128 * a.w2.toNat + 2 ^ 192 * a.w3.toNat
 
-/-- The compiled data flow of `lp_secp256k1_Secp256k1_Words_lessThanBit` (signer-1657-p2 at
-`0x1a5240`, 35 instructions), in program order: one `let` per destination register written (each
-`ldp` writes two), each commented with its instruction; `lsr x0, x8, #63; ret` is the result.
+/-- The compiled data flow of `lp_secp256k1_Secp256k1_Words_lessThanBit` (at
+`Facts.lessThanBitOff` of the pinned image, 35 instructions), in program order: one `let` per
+destination register written (each `ldp` writes two), each commented with its instruction; `lsr x0, x8, #63; ret` is the result.
 `orn x, y = x ||| ~~~y`, `bic x, y = x &&& ~~~y`, `asr #63` is `sshiftRight 63`.
 The M1b card matches each instruction against this; `Proofs.lessThanBitFlow_eq` concludes the spec.
 
@@ -85,13 +85,13 @@ end Secp256k1.Scalar
 
 namespace Secp256k1.Scalar
 
-/-- The OR of the eight limbs in the compiled code's order (`x16` at the `tst`, `0x1b8e64`). -/
+/-- The OR of the eight limbs in the compiled code's order (`x16` at the `tst`, `isCanonical+0x2c`). -/
 def limbOr (l0 l1 l2 l3 l4 l5 l6 l7 : BitVec 64) : BitVec 64 :=
   ((l0 ||| l1) ||| (l2 ||| l3)) ||| ((l4 ||| l5) ||| l6) ||| l7
 
-/-- Spec-level flow of `lp_secp256k1_Secp256k1_Scalar_isCanonical` (signer-1657-p2 `0x1b8e38`,
-57 instructions): the fast-path test of the high halves, then `lessThanBit` of the packed words
-(`orr x, lo, hi, lsl #32`) against `scalarModulus`, result `cset w0, eq` on `r = 1`. The calls
+/-- Spec-level flow of `lp_secp256k1_Secp256k1_Scalar_isCanonical` (at `Facts.isCanonicalOff`
+of the pinned image, 57 instructions): the fast-path test of the high halves, then `lessThanBit`
+of the packed words (`orr x, lo, hi, lsl #32`) against `scalarModulus`, result `cset w0, eq` on `r = 1`. The calls
 (allocation, `lessThanBit`, release) are abstracted to their results; the per-instruction segments
 are `isCanonicalSeg0..4`. -/
 def isCanonicalFlow (l0 l1 l2 l3 l4 l5 l6 l7 : BitVec 64) : BitVec 64 :=
@@ -101,7 +101,7 @@ def isCanonicalFlow (l0 l1 l2 l3 l4 l5 l6 l7 : BitVec 64) : BitVec 64 :=
       Words.scalarModulus.w2.toBitVec Words.scalarModulus.w3.toBitVec = 1#64 then 1#64
   else 0#64
 
-/-- Segment 0 (`0x1b8e38`-`0x1b8e70`, 15 instructions): load the limbs (`ldp x8..x15` at
+/-- Segment 0 (`isCanonical+0x0`-`+0x38`, 15 instructions): load the limbs (`ldp x8..x15` at
 `x0 + 8 .. 64`), OR them, `tst x16, #0xffffffff00000000`, `b.eq` to the slow path. Returns `x16`;
 the branch is taken iff `x16 &&& 0xffffffff00000000 = 0`. Not taken: `mov w0, wzr; ret` (result 0). -/
 def isCanonicalSeg0 (l0 l1 l2 l3 l4 l5 l6 l7 : BitVec 64) : BitVec 64 :=
@@ -116,10 +116,10 @@ def isCanonicalSeg0 (l0 l1 l2 l3 l4 l5 l6 l7 : BitVec 64) : BitVec 64 :=
   let x17 := x17 ||| x14              -- orr x17, x17, x14
   let x16 := x16 ||| x17              -- orr x16, x16, x17
   let x16 := x16 ||| x15              -- orr x16, x16, x15
-  x16                                 -- tst x16, #0xffffffff00000000; b.eq 1b8e74
+  x16                                 -- tst x16, #0xffffffff00000000; b.eq 1de4ac
                                       -- (not taken) mov w0, wzr; ret
 
-/-- Segment 1 (`0x1b8e74`-`0x1b8e9c`, 11 instructions): frame set-up and packing, up to
+/-- Segment 1 (`isCanonical+0x3c`-`+0x64`, 11 instructions): frame set-up and packing, up to
 `bl lean_alloc_small_object_core` with `w0 = 40`. Inputs: the limbs, `sp`, and the callee-saved
 `x19..x23, x29, x30`. Returns `(x0, x20, x21, x22, x23, sp', x29', stores)`; `stores` lists the
 64-bit stack stores as `(address, value)` in program order. -/
@@ -143,23 +143,26 @@ end Secp256k1.Scalar
 
 namespace Secp256k1.Scalar
 
-/-- Segment 2 (`0x1b8ea0`-`0x1b8ec4`, 10 instructions): after `lean_alloc_small_object_core`
+/-- Segment 2 (`isCanonical+0x68`-`+0x8c`, 10 instructions): after `lean_alloc_small_object_core`
 returns the new object `p` in `x0`, store its header and the packed words, load the
 `scalarModulus` object pointer, `bl lessThanBit` with `x0 = p`, `x1 = m`.
 Memory READS are parameters: `h` is the 16-bit `ldrh` at `p + 4`; `g` the 64-bit `ldr` at
-`base + 0x45a000 + 3480` (a GOT slot; `adrp` gives `base + 0x45a000` for a page-aligned load base
-`base`); `m` the 64-bit `ldr` at `g`. Returns `(x0, x1, x19, stores)`, `stores` as
+`base + Facts.gotDataSlotWordOff` (a GOT slot: `adrp` gives the page
+`base + Facts.gotScalarModulusWordPageFloor` for a page-aligned load base `base`, the `ldr` adds the
+slot's low 12 bits); `m` the 64-bit `ldr` at `g`. Returns `(x0, x1, x19, stores)`, `stores` as
 `(address, width in bits, value)` in program order.
 
 M2 CARD OBLIGATIONS (as lane 2's MED-1; not discharged here):
 (a) the stores at `p + 8, 16, 24, 32` are `x20..x23`, the packed words, which `lessThanBit`'s card
     reads as `w0..w3` (`Abi.ObjAt`; `isCanonicalSeg2_fields`);
-(b) `adrp` gives `base + 0x45a000` for the (page-aligned, PIE) load base `base`;
-(c) `g` (GOT slot `0x45ad98`) points to `m`, the `Words` object `scalarModulus` with fields
-    `Words.scalarModulus`. Checked statically by reviewer-2: `R_AARCH64_RELATIVE` 0x45ad98 → 0x46cae8
-    (`lp_secp256k1_Secp256k1_Words_scalarModulus`, `.data`) → 0x54c98 (`.rodata`, rc 0, w0..w3 =
-    `Words.scalarModulus`). 0x46cae8 is writable `.data`, so the card must also show nothing writes it
-    after relocation except the module initializer storing the same pointer;
+(b) `adrp` gives `base + Facts.gotScalarModulusWordPageFloor` for the (page-aligned, PIE) load
+    base `base`;
+(c) `g` (GOT slot `Facts.got.dataSlot`) points to `m`, the `Words` object `scalarModulus` with
+    fields `Words.scalarModulus`. Checked statically (`readelf -rW` of the pinned d69f2a75, ct-m3
+    2026-12-18; first by reviewer-2): `R_AARCH64_RELATIVE` `Facts.got.dataSlot` → `Facts.dataSlot`
+    (`lp_secp256k1_Secp256k1_Words_scalarModulus`, `.data`) → `Facts.dataSlot.value` (`.rodata`,
+    rc 0, w0..w3 = `Words.scalarModulus`). `Facts.dataSlot` is writable `.data`, so the card must
+    also show nothing writes it after relocation except the module initializer storing the same pointer;
 (d) callee-saved preservation (AAPCS64): `x19..x23, x29, sp` across `lean_alloc_small_object_core`;
     `x19` (`p`) and `x20..x23` across `lessThanBit`; `x20` (`r`) across `lean_free_object` /
     `lean_dec_ref_cold` (segment 4 reads it);
@@ -170,7 +173,8 @@ def isCanonicalSeg2 (p x20 x21 x22 x23 base : BitVec 64) (h : BitVec 16) (g m : 
   let st := [(p + 8, 64, x20), (p + 16, 64, x21)]           -- stp x20, x21, [x0, #8]
   let x10 := base + BitVec.ofNat 64 Facts.gotScalarModulusWordPageFloor  -- adrp x10, 45a000
   let x9 := h.zeroExtend 64                                 -- ldrh w9, [x0, #4]
-  let _x10 := x10 + 3480#64                                 -- ldr x10, [x10, #3480]
+  let _x10 := x10 +                                         -- ldr x10, [x10, #3728]
+    BitVec.ofNat 64 (Facts.gotDataSlotWordOff - Facts.gotScalarModulusWordPageFloor)
   let x10 := g
   let x8 := 1#64                                            -- mov w8, #0x1
   let x19 := p                                              -- mov x19, x0
@@ -180,18 +184,18 @@ def isCanonicalSeg2 (p x20 x21 x22 x23 base : BitVec 64) (h : BitVec 16) (g m : 
   let st := st ++ [(p + 24, 64, x22), (p + 32, 64, x23)]    -- stp x22, x23, [x0, #24]
   (p, x1, x19, st)                                          -- bl lp_secp256k1_Secp256k1_Words_lessThanBit
 
-/-- Segment 3's cold part (`0x1b8f0c`-`0x1b8f1c`, 4 instructions), reached when `rc < 2` and
+/-- Segment 3's cold part (`isCanonical+0xd4`-`+0xe4`, 4 instructions), reached when `rc < 2` and
 `rc ≠ 1`: a zero count is left alone (a persistent object), a negative one goes to
 `lean_dec_ref_cold` (a multi-threaded object). -/
 def isCanonicalSeg3Cold (x20 p : BitVec 64) (w8 : BitVec 32) :
     BitVec 64 × Option String × Option (BitVec 64 × BitVec 32) :=
-  if w8 = 0#32 then (x20, none, none)                       -- cbz w8, 1b8ef0
+  if w8 = 0#32 then (x20, none, none)                       -- cbz w8, 1de528
   else
     let _x0 := p                                            -- mov x0, x19
     (x20, some "lean_dec_ref_cold", none)                   -- bl lean_dec_ref_cold
-                                                            -- b 1b8ef0
+                                                            -- b 1de528
 
-/-- Segment 3 (`0x1b8ec8`-`0x1b8ef0`, 10 instructions, and its cold part `isCanonicalSeg3Cold`):
+/-- Segment 3 (`isCanonical+0x90`-`+0xb8`, 10 instructions, and its cold part `isCanonicalSeg3Cold`):
 after `lessThanBit` returns `r` in `x0`, release the object `p` (`x19`). `rc` is the 32-bit
 `ldr w8, [x19]`. Returns `(x20, call, store)`: `x20 = r`; `call` the release routine called with
 `x0 = p`, if any; `store` the 32-bit store `(p, rc - 1)`, if any. -/
@@ -200,16 +204,16 @@ def isCanonicalSeg3 (r p : BitVec 64) (rc : BitVec 32) :
   let w8 := rc                                              -- ldr w8, [x19]
   let x20 := r                                              -- mov x20, x0
   let w9 := w8 - 1#32                                       -- subs w9, w8, #0x1
-  if w8 = 1#32 then                                         -- b.ne 1b8ee4
+  if w8 = 1#32 then                                         -- b.ne 1de51c
     let _x0 := p                                            -- mov x0, x19
     (x20, some "lean_free_object", none)                    -- bl lean_free_object
-                                                            -- b 1b8ef0
-  else if w8.slt 2#32 then                                  -- cmp w8, #0x2; b.lt 1b8f0c
+                                                            -- b 1de528
+  else if w8.slt 2#32 then                                  -- cmp w8, #0x2; b.lt 1de544
     isCanonicalSeg3Cold x20 p w8
   else
     (x20, none, some (p, w9))                               -- str w9, [x19]
 
-/-- Segment 4 (`0x1b8ef0`-`0x1b8f0c`, 7 instructions): `x0 = [x20 = 1]`, restore the frame.
+/-- Segment 4 (`isCanonical+0xb8`-`+0xd4`, 7 instructions): `x0 = [x20 = 1]`, restore the frame.
 The restored registers are the 64-bit loads `v20, v19` at `sp + 48, 56`, `v23` at `sp + 16`,
 `v22, v21` at `sp + 32, 40`, `v29, v30` at `sp, sp + 8` (parameters). Returns
 `(x0, x19, x20, x21, x22, x23, x29, x30, sp')`. -/

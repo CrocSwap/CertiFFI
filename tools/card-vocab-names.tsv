@@ -8875,6 +8875,7 @@ V	IsaWitness.Release.Export.TwoRunCycleKeep.feat_keep
 V	IsaWitness.Release.Export.TwoRunCycleKeep.regime_keep
 V	IsaWitness.Release.Export.TwoRunLdpScope.ldpScope_of_ready
 V	IsaWitness.Release.Export.TwoRunLdpScope.machineScope_of_ready
+V	IsaWitness.Release.Export.TwoRunLdpScope.pairAligned_of_backed
 V	IsaWitness.Release.Export.TwoRunRegAgree.agree_bank128
 V	IsaWitness.Release.Export.TwoRunRegAgree.agree_bank32
 V	IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64
@@ -15156,7 +15157,6 @@ V	_private.IsaWitness.Release.Export.TwoRunLdpScope.0.IsaWitness.Release.Export.
 V	_private.IsaWitness.Release.Export.TwoRunLdpScope.0.IsaWitness.Release.Export.TwoRunLdpScope.el20_of_fetchReady
 V	_private.IsaWitness.Release.Export.TwoRunLdpScope.0.IsaWitness.Release.Export.TwoRunLdpScope.loadReady_of
 V	_private.IsaWitness.Release.Export.TwoRunLdpScope.0.IsaWitness.Release.Export.TwoRunLdpScope.machineScope_of_fetchReady
-V	_private.IsaWitness.Release.Export.TwoRunLdpScope.0.IsaWitness.Release.Export.TwoRunLdpScope.pairAligned_of_backed
 V	_private.IsaWitness.Release.Export.TwoRunLdpScope.0.IsaWitness.Release.Export.TwoRunLdpScope.pairAligned_of_backed._proof_1_1
 V	_private.IsaWitness.Release.Export.TwoRunLdpScope.0.IsaWitness.Release.Export.TwoRunLdpScope.pairAligned_of_backed._proof_1_10
 V	_private.IsaWitness.Release.Export.TwoRunLdpScope.0.IsaWitness.Release.Export.TwoRunLdpScope.pairAligned_of_backed._proof_1_2
