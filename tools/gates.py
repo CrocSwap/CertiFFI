@@ -14,7 +14,7 @@ tools/gates.py were read as references only.
 
 C-card replaces the interim C-card0 quarantine (lands with ProgramCardV1 / B2; boss D527).
 """
-import argparse, ast, datetime, os, re, shutil, subprocess, sys, time
+import argparse, ast, datetime, json, os, re, shutil, subprocess, sys, time
 
 # ---------------------------------------------------------------- the source tree
 
@@ -1129,7 +1129,9 @@ def c_time(root, mods):
     land took at most 60 s, and the whole incremental build at most 240 s. Every ` Built ` line of the
     log must parse (burn-3 r1: a format change would otherwise pass silently). Without a hook log the
     check fails (fail-closed); run it through the hook. A `Built` line whose time cannot be parsed
-    fails."""
+    fails. Doug D2451: on a REPIN land (`repin_land`: against the land base only the IsaWitness and
+    OSWitness pins moved) the wall limit is the hook build cap, 600 s, instead of 240 s (a repin
+    rebuilds every importer of the changed oleans); the 60 s per-module limit is the same for every land."""
     if not ARGS.build_log or ARGS.build_wall is None:
         return ["no hook build log (C-time runs only inside the land hook)"]
     v, n = [], 0
@@ -1148,9 +1150,80 @@ def c_time(root, mods):
         raw = f.read().count(" Built ")
     if raw != n:
         v.append(f"{raw} `Built` lines in the hook log but {n} parsed (Lake's format changed?)")
-    if ARGS.build_wall > 240.0:
-        v.append(f"incremental build took {ARGS.build_wall:.1f} s (limit 240 s)")
-    return [f"INFO {n} modules built, {ARGS.build_wall:.1f} s wall"] + v
+    repin, why = repin_land(root)
+    wall = REPIN_WALL if repin else 240.0
+    if ARGS.build_wall > wall:
+        v.append(f"incremental build took {ARGS.build_wall:.1f} s (limit {wall:.0f} s{', repin land' if repin else ''})")
+    return [f"INFO {n} modules built, {ARGS.build_wall:.1f} s wall",
+            f"INFO {'repin land' if repin else 'not a repin land'} ({why}): wall limit {wall:.0f} s (Doug D2451)"] + v
+
+
+REPIN_WALL = 600.0                  # Doug D2451: the hook build cap (D2449)
+REPIN_PKGS = ("IsaWitness", "OSWitness")
+
+
+def repin_land(root):
+    """(True, why) iff, against the land base (--base, the hook's old master; else refs/heads/master), the only
+    upstream change is the IsaWitness pin (with the OSWitness pin that moves with it): lean-toolchain is unchanged,
+    lake-manifest.json differs only in the rev/inputRev of IsaWitness/OSWitness and IsaWitness's rev moved, and
+    lakefile.toml differs only in the `rev = "<sha>"` lines of those two requires. Anything unreadable is not a
+    repin (fail-closed: the 240 s limit). Only in a tree that is its own git top level (as G-lock's base read)."""
+    base = ARGS.base or "refs/heads/master"
+    top = subprocess.run(["git", "-C", root, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if top.returncode != 0 or os.path.realpath(top.stdout.strip()) != os.path.realpath(root):
+        return False, "root is not its own git top level"
+
+    def at_base(rel):
+        r = subprocess.run(["git", "-C", root, "show", f"{base}:{rel}"], capture_output=True, text=True)
+        return r.stdout if r.returncode == 0 else None
+
+    def here(rel):
+        try:
+            return open(os.path.join(root, rel), encoding="utf-8").read()
+        except OSError:
+            return None
+    got = {rel: (at_base(rel), here(rel)) for rel in ("lean-toolchain", "lake-manifest.json", "lakefile.toml")}
+    for rel, (b, h) in got.items():
+        if b is None or h is None:
+            return False, f"cannot read {rel} at the base or in the tree"
+    if got["lean-toolchain"][0] != got["lean-toolchain"][1]:
+        return False, "lean-toolchain changed"
+    try:
+        mb, mh = (json.loads(x) for x in got["lake-manifest.json"])
+    except ValueError:
+        return False, "lake-manifest.json does not parse"
+
+    def masked(m):
+        m = json.loads(json.dumps(m))
+        for pk in m.get("packages", []):
+            if pk.get("name") in REPIN_PKGS:
+                pk.pop("rev", None); pk.pop("inputRev", None)
+        return m
+    if masked(mb) != masked(mh):
+        return False, "lake-manifest.json changed beyond the IsaWitness/OSWitness revs"
+    rev = lambda m: {pk.get("name"): pk.get("rev") for pk in m.get("packages", [])}.get("IsaWitness")
+    if rev(mb) is None or rev(mb) == rev(mh):
+        return False, "the IsaWitness pin did not move"
+    lb, lh = (x.splitlines() for x in got["lakefile.toml"])
+    if len(lb) != len(lh):
+        return False, "lakefile.toml changed beyond rev lines"
+    req = None
+    for a, b in zip(lb, lh):
+        if a.strip() == "[[require]]":
+            req = ""
+        elif a.startswith("[") :
+            req = None
+        m = re.match(r'\s*name\s*=\s*"([^"]+)"\s*$', a)
+        if m and req == "":
+            req = m[1]
+        if a != b and not (req in REPIN_PKGS and re.fullmatch(r'rev = "[0-9a-f]{40}"', a.strip())
+                           and re.fullmatch(r'rev = "[0-9a-f]{40}"', b.strip())):
+            return False, "lakefile.toml changed beyond the IsaWitness/OSWitness rev lines"
+    m = re.search(r'\[\[require\]\]\s*\nname\s*=\s*"IsaWitness"[^\[]*?\nrev\s*=\s*"([0-9a-f]{40})"', got["lakefile.toml"][1])
+    if not m or m[1] != rev(mh):
+        return False, "lakefile.toml's IsaWitness rev is not the manifest's"
+    return True, f"IsaWitness {rev(mb)[:11]} -> {rev(mh)[:11]}, nothing else upstream"
+
 
 
 # ---------------------------------------------------------------- G-ledger
