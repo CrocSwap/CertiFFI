@@ -98,7 +98,8 @@ theorem el0_launch : launch.regs.PSTATE.EL = 0#2 := by decide +kernel
 theorem tcr2_launch : (launch.regs.bank_BitVec_64 .TCR2_EL2).getLsbD 11 = false := by
   decide +kernel
 
-theorem x29_launch : (OSWitness.Standard.abiView (OSWitness.Contract.userSide launch)).gpr 29 = 0#64 := by
+theorem x29_launch :
+    (OSWitness.Standard.abiView (OSWitness.Contract.userSide launch)).gpr 29 = 0#64 := by
   decide +kernel
 
 end CertiFFI.Programs.Signer.Runtime.T3N
