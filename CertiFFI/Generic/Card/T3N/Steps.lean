@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.T3NLaunchOff
 public import IsaWitness.Release.Export.T3NBegin
 public import OSWitness.Deploy.MemLink.Interface
 

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Page
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Three
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3View
 public section
@@ -25,7 +26,8 @@ singleton deployment and does not constrain other executions. -/
 theorem never_launch (a : Setup) (k : LinuxK)
     (fa : a.r.fa = CertiFFI.Generic.Deploy.Seccomp.seccompFa)
     (cfg : LaunchCfgK (V1.v1LaunchCfg a.path a.fp) k (a.r.tidOf a.r.main))
-    (img : ImageAtLaunch a.r k launch)
+    (base : a.r.base = entry - BitVec.ofNat 64 Facts.entryOff)
+    (stored : k.stored = CertiFFI.Generic.Abi.imageStored hexByteAt a.r.base SignerImage.segments)
     (init : a.r.os.launch.init launch k (a.r.tidOf a.r.main))
     (finish : ∀ u v t, Step Rat launch u → Step Rat u v → Step Rat v t →
       ∃ kf p out, let x := runN a.r.main launch [u,v,t] out
@@ -39,6 +41,7 @@ theorem never_launch (a : Setup) (k : LinuxK)
       sealPos (n.proj a) (a.image.sealRet a.r.base) (n.run a) = none ∧
       ∀ i < 4, ∃ p, prevState (n.run a) a.r.main ((n.run a).states a.r.main) i = some p ∧
         ¬ Sealed a.r.base Facts.sealOff (userSide p) := by
+  have img := image_launch (k := k) (r := a.r) base stored
   obtain ⟨u,v,t,h,j,l⟩ := launchSteps Rat
   obtain ⟨kf,p,out,env,ho⟩ := finish u v t h j l
   have view := view_three a k k k k kf launch u v t p out
