@@ -1,13 +1,4 @@
 file	value	image	anchor	why
-CertiFFI/Programs/Signer/Spec/flow-check.py	0x1a5240	07fea54d	sym lp_secp256k1_Secp256k1_Words_lessThanBit+0x0	flow-check card ranges (lessThanBit, isCanonical) on the p2 ELF
-CertiFFI/Programs/Signer/Spec/flow-check.py	0x1a52cc	07fea54d	sym initialize_secp256k1_Secp256k1_Bytes+0x0	flow-check card ranges (lessThanBit, isCanonical) on the p2 ELF
-CertiFFI/Programs/Signer/Spec/flow-check.py	0x1b8e38	07fea54d	sym lp_secp256k1_Secp256k1_Scalar_isCanonical+0x0	flow-check card ranges (lessThanBit, isCanonical) on the p2 ELF
-CertiFFI/Programs/Signer/Spec/flow-check.py	0x1b8e74	07fea54d	sym lp_secp256k1_Secp256k1_Scalar_isCanonical+0x3c	flow-check card ranges (lessThanBit, isCanonical) on the p2 ELF
-CertiFFI/Programs/Signer/Spec/flow-check.py	0x1b8ea0	07fea54d	sym lp_secp256k1_Secp256k1_Scalar_isCanonical+0x68	flow-check card ranges (lessThanBit, isCanonical) on the p2 ELF
-CertiFFI/Programs/Signer/Spec/flow-check.py	0x1b8ec8	07fea54d	sym lp_secp256k1_Secp256k1_Scalar_isCanonical+0x90	flow-check card ranges (lessThanBit, isCanonical) on the p2 ELF
-CertiFFI/Programs/Signer/Spec/flow-check.py	0x1b8ef0	07fea54d	sym lp_secp256k1_Secp256k1_Scalar_isCanonical+0xb8	flow-check card ranges (lessThanBit, isCanonical) on the p2 ELF
-CertiFFI/Programs/Signer/Spec/flow-check.py	0x1b8f0c	07fea54d	sym lp_secp256k1_Secp256k1_Scalar_isCanonical+0xd4	flow-check card ranges (lessThanBit, isCanonical) on the p2 ELF
-CertiFFI/Programs/Signer/Spec/flow-check.py	0x1b8f1c	07fea54d	sym initialize_secp256k1_Secp256k1_CanonicalBits+0x0	flow-check card ranges (lessThanBit, isCanonical) on the p2 ELF
 docs/runtime-premises.md	0x54c98	07fea54d	sym lp_secp256k1_Secp256k1_Words_scalarModulus___closed__0_value+0x0	premise prose cites p2 addresses
 docs/runtime-premises.md	0x1b8e38	07fea54d	sym lp_secp256k1_Secp256k1_Scalar_isCanonical+0x0	premise prose cites p2 addresses
 docs/runtime-premises.md	0x2bfd34	07fea54d	sym lean_free_object+0x0	premise prose cites p2 addresses

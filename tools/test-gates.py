@@ -1051,7 +1051,7 @@ if scenario("misc"):
 # evidence is split in two halves, each under the 5-min probe limit (boss D2436, rule 8). The halves are the old
 # block cut once: evidence-a ends with its copy restored and checks that it equals a fresh copy, so evidence-b
 # starting from a fresh copy runs exactly what the single block ran. Each half also pins its check count.
-EV_N = {"evidence-a": 19, "evidence-b": 76}   # PASS/MISS lines per half; a dropped or added check changes it
+EV_N = {"evidence-a": 19, "evidence-b": 79}   # PASS/MISS lines per half; a dropped or added check changes it
 _ev_seen = [0]
 def _ev_count(line):
     if line.startswith(("PASS evidence:", "MISS evidence:")): _ev_seen[0] += 1
@@ -1272,9 +1272,9 @@ if scenario("evidence-b"):
         print(f"{'PASS' if ok else 'MISS'} evidence: A6-PINMAP {name}")
         if not ok:
             FAILS.append(f"evidence: A6-PINMAP {name}: rc {rc}: {out[-300:]}")
-    lit = "0x1b8f" + "1c"
-    a6plant("edited literal -> stale row", "CertiFFI/Programs/Signer/Spec/flow-check.py",
-            lambda s: s.replace(lit, "0x1b8f" + "20"), "stale row: " + lit)
+    lit = "0x473e" + "f8"     # flow-check.py has no image literal since it reads the facts table (ct-m3, K4 (c))
+    a6plant("edited literal -> stale row", "tools/evidence/s34d/outcensus.py",
+            lambda s: s.replace(lit, "0x473e" + "f0"), "stale row: " + lit)
     a6plant("p2 unpinned -> repin rows with candidates", "tools/programs.tsv",
             lambda s: "".join(l for l in s.splitlines(True) if not l.startswith("signer-p2\t")),
             "image 07fea54d is not pinned (repin)")
@@ -1288,6 +1288,22 @@ if scenario("evidence-b"):
             lambda s: re.sub(r"\t[0-9a-f]{8}\tsym _ZL16mi_error_handler\+0x0\t", "\tany\t-\t", s, count=1), "marked not-an-address but it is exactly")
     a6plant("dash row naming one image (reviewer-2 LOW)", "tools/evidence/pins.tsv",
             lambda s: s.replace("\tany\t-\t", "\t07fea54d\t-\t", 1), "rows take image")
+    # C-flow (ct-m3, runtime-arch K4 (c)): flow-check.py checks Spec/Interface.lean's instruction comments against
+    # the PINNED image (facts sha -> tools/images.tsv, sha-checked). One flipped branch-target operand FAILs it,
+    # and so does a facts sha that tools/images.tsv does not list (the operand is read from the file, so this
+    # plant carries no image address)
+    irel = "CertiFFI/Programs/Signer/Spec/Interface.lean"
+    igood = open(os.path.join(d, irel), encoding="utf-8").read()
+    bt = re.search(r"-- tst x16, #0xffffffff00000000; b\.eq ([0-9a-f]+)", igood)
+    flip = format(int(bt[1], 16) ^ 0x4, "x")
+    write(d, irel, igood.replace(bt[0], bt[0][:-len(bt[1])] + flip, 1))
+    expect_fail("evidence", d, "C-flow", ["flow-check: FAIL isCanonicalSeg0 insn 12", "vs comment 'b.eq " + flip + "'"])
+    write(d, irel, igood)
+    expect_ok("evidence", d, "C-flow")
+    frel = "tools/facts/signer.tsv"; fgood = open(os.path.join(d, frel), encoding="utf-8").read()
+    write(d, frel, re.sub(r"(?m)^sha\t[0-9a-f]{64}", "sha\t" + "0" * 64, fgood))
+    expect_fail("evidence", d, "C-flow", ["flow-check: FAIL pinned image 00000000 not in tools/images.tsv"])
+    write(d, frel, fgood)
     write(d, "tools/evidence/check/D-VDSO.py", lgood + "\n# reads the " + "A6-" + "PINMAP rows\n")   # reviewer-2 LOW-2
     expect_fail("evidence", d, "C-evidence", ["required set FAIL", "D-VDSO.py", "names the A-row"])
     write(d, "tools/evidence/check/D-VDSO.py", lgood)
