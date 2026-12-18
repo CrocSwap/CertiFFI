@@ -6,8 +6,8 @@
      and every openat is of a /proc or /sys file or of a non-literal path (the dynamic one is the binary reading its
      own pages, never a /dev file); post-seal only write and exit_group.
  (3) mmap 222, openat 56 and ioctl 29 are not in @facts:Signer.filterAllow (post-seal they are a seccomp kill).
-NOT re-checked: the kernel source argument (MAIR_EL1_SET, protection_map, [vvar] vm_page_prot); the maps log was
-taken on 07fea54d (the row says so).
+NOT re-checked: the kernel source argument (MAIR_EL1_SET, protection_map, [vvar] vm_page_prot); historical: the maps log was
+taken on v1 07fea54d (the row says so).
 usage: python3 -I tools/evidence/check/D-NORMALLEAF.py [REPO_ROOT]"""
 import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
