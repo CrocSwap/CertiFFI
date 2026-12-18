@@ -85,7 +85,21 @@ def sources(tools, families):
         edges[key].append((target, relation, consumer, note))
     expected = {(f, stem) for f in families for stem in rows[f]} | pending
     require(set(edges) == expected, f"unmatched ties {sorted(set(edges) ^ expected)}")
-    return rows, edges
+    return rows, edges, required
+
+
+HOST = re.compile(r"tools/premises\.tsv#(D-[A-Z0-9]+(?:-[A-Z0-9]+)*)")
+
+
+def tie_check(relation, consumer, check, required):
+    """The check a consumers.tsv row cites. An external tie to a host row (tools/premises.tsv#ID) stands for the
+    host dependency, which the program row's own check does not evidence (reviewer-2 MED-1): it cites the host
+    row's registered check, or OPEN. Every other tie cites the program row's check."""
+    if relation != "external" or not consumer.startswith("tools/premises.tsv#"):
+        return check
+    m = HOST.fullmatch(consumer)
+    require(m, f"malformed host tie {consumer!r}")   # splice: fail closed, never fall back to the program check
+    return m[1] + ".py" if m[1] in required else "OPEN"
 
 
 def pinned_facts(path):
@@ -120,7 +134,7 @@ def coverage(manifest, pending=()):
 
 def generate(tools, *, expand=False):
     selected = sets(tools)
-    templates, edges = sources(tools, {f for _, _, f in selected.values()})
+    templates, edges, required = sources(tools, {f for _, _, f in selected.values()})
     result = {}
     for program, (sha, facts, family) in selected.items():
         path = str(tools / "facts" / (facts + ".tsv"))
@@ -140,7 +154,8 @@ def generate(tools, *, expand=False):
             out.append([stem, *output, "program",
                         "|".join(e[0] for e in ties), "|".join(e[1] for e in ties)])
             for target, relation, consumer, note in ties:
-                manifest.append([program, sha, stem, "program", target, relation, check, consumer, note])
+                manifest.append([program, sha, stem, "program", target, relation,
+                                 tie_check(relation, consumer, check, required), consumer, note])
         dest = tools / "programs" / program
         result[dest / "premises.tsv"] = encode(BASE + " level tie relation", out)
         result[dest / "consumers.tsv"] = encode(
