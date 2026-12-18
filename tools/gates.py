@@ -31,6 +31,7 @@ def strip_comments(text):
     out, i, depth, n = [], 0, 0, len(text)
     while i < n:
         if text.startswith("/-", i):
+            if depth == 0: out.append(" ")  # Lean comments separate tokens
             depth += 1; i += 2; continue
         if depth and text.startswith("-/", i):
             depth -= 1; i += 2; continue

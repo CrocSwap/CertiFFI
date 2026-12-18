@@ -38,6 +38,11 @@ def main():
     for name in ["CertiFFI.Generic.T", "CertiFFI.generic.T", "CertiFFI.Programs", "CertiFFI.Programs.Example",
                  "CertiFFI.NewArea.Generic.T", "CertiFFI.NewArea", "CertiFFI.programs.Bad"]:
         check(g.ownership(lake, mods + [module(name)]), name)
+    for sep in [" ", "/- a -/", "/- a /- nested -/ b -/"]:
+        for header in ["public" + sep + "import ", "public import" + sep]:
+            m = g.Module("CertiFFI/NewArea/Bad.lean", "module\n" + header + leaf)
+            check(m.header_ok and m.imports == [(2, leaf, True, False)], header)
+            check(g.ownership(lake, [m, mods[1]]), "hidden edge " + header)
     sibling = "CertiFFI.Programs.Other.Function.Interface.X"
     check(g.ownership(lake, [mods[0], module(leaf, sibling), module(sibling)]), "sibling")
     check(not g.Module("CertiFFI/NewArea/Bad.lean",
