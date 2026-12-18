@@ -54,8 +54,18 @@ L = "LAUNCH-X\tlauncher\tthe launcher sets the launch state\tfunctional\tlaunche
 LF = {"tools/constraints/LAUNCH-X/launch.py": "pass\n", "tools/constraints/LAUNCH-X/plants.py": GOOD_PLANTS}
 CC = "CLAIM-X\tclaim-condition\tthe claim covers only quiet entries\tCT0\t{inst}\t{row}\t{st}\tbase\t-\n"   # Doug D2434
 PE = P.replace("\tbase\tstock\n", "\televated\troot\n")   # D2373: an elevated (root) entry
+# boss D2490: a program-gate entry (policy rules, scoped to the program whose set holds its row)
+PG = "PROG-X\tprogram-gate\tthe deployed program X holds at the seal\tfunctional\tlinux=tools/constraints/PROG-X/linux.py\t{row}\tcited:{row}\tbase\tprogram\n"
+PGF = {"tools/constraints/PROG-X/linux.py": GOOD_CHECK, "tools/constraints/PROG-X/plants.py": GOOD_PLANTS}
+DPG = lambda m: dict(PGF, **{"tools/deploy-programs.tsv": "profile\tprogram\n" + m})
 S = [
     ("empty registry", tree(), None),
+    ("D2490: program-gate on a set row, required by its program's profile", tree(PG.format(row="D-SEALMARK"), "dev\tPROG-X\tn\n", files=DPG("dev\tsigner-v2\n")), None),
+    ("D2490: program-gate citing a premises.tsv row", tree(PG.format(row="D-LINUXMAP"), files=PGF), "a program-gate must cite a program-set row"),
+    ("D2490: program-gate citing no row", tree(PG.format(row="-").replace("cited:-", "library"), files=PGF), "a program-gate must cite a program-set row"),
+    ("D2490: program-gate required by an unmapped profile", tree(PG.format(row="D-SEALMARK"), "dev\tPROG-X\tn\n", files=PGF), "deploys 'no listed program'"),
+    ("D2490: program-gate required by another program's profile", tree(PG.format(row="D-SEALMARK"), "dev\tPROG-X\tn\n", files=DPG("dev\tsigner-v1x\n")), "has no program set"),
+    ("D2490: deploy-programs.tsv not lock-listed", tree(PG.format(row="D-SEALMARK"), "dev\tPROG-X\tn\n", files=DPG("dev\tsigner-v2\n"), lock_skip=("tools/deploy-programs.tsv",)), "deploy-programs.tsv is not lock-listed"),
     ("D2373: base entry with satisfier root", tree(P.format(st="library").replace("\tbase\tstock", "\tbase\tstock,root"), files=PF), "base tier with satisfier root"),
     ("D2373: elevated entry without root", tree(P.format(st="library").replace("\tbase\tstock", "\televated\tprogram"), files=PF), "elevated tier without satisfier root"),
     ("D2373: elevated library entry", tree(PE.format(st="library"), files=PF), None),
