@@ -58,7 +58,14 @@ def P := insertN p.h.proj (p.n.run p.a) p.n.obs
 def marker := p.a.image.sealRet p.a.r.base
 def entry := p.a.r.base + BitVec.ofNat 64 Facts.entryOff
 
-/-- Evidence at the sealed arm, with a nonempty prefix from the *actual* launch.
+/-- Non-launched component. Its prefix has the v1 launch configuration
+and deployed control bits. Only the launched witness binds its file image. -/
+def ComponentLaunch (ys : List State) : Prop :=
+  prevState p.h.x p.a.r.main ys 0 = some p.h.launch ∧
+  LaunchCfgK (V1.v1LaunchCfg p.a.path p.a.fp) p.h.k0 (p.a.r.tidOf p.a.r.main) ∧
+  Replay p.h.launch
+
+/-- Evidence at the sealed arm with a nonempty prefix.
 The suffix start and all the view fields are data, shared with the recorded run. -/
 def Reached : Prop :=
   -- Recording and first hit
@@ -69,7 +76,7 @@ def Reached : Prop :=
    (0 < p.h.pos) ∧
    (∃ c, p.P.obs p.h.x 0 = some c ∧ c.start = p.h.launch)) ∧
   -- Launch prefix ending at the selected return
-  ((Launch p.a.r p.a.path p.a.fp p.h.x p.h.k0 p.h.ys p.h.launch) ∧
+  (p.ComponentLaunch p.h.ys ∧
    (PrefixView p.a.r.os Rat p.D p.a.r.tidOf p.a.r.main p.h.x
     p.h.atSeal.start p.h.k0 p.h.ys p.h.kp) ∧
    (p.h.ys ≠ []) ∧
@@ -94,12 +101,20 @@ def Reached : Prop :=
    (∃ kf, p.h.ks.getLast? = some kf ∧ p.a.r.os.Output kf = p.h.x.output) ∧
    (Exercise p.a p.h))
 
-def Joint : Prop :=
+/-- The component target only. The never-sealed run retains its real image pin. -/
+def Component : Prop :=
   (p.n.OK p.a) ∧
   (p.Reached) ∧
   (C2At p.a.r.os p.D p.a.chip p.P)
 
+/-- The launched target always requires the file image at the sealed run's
+own launch state. The other arm's pin is part of Never.OK. -/
+def Joint : Prop := p.Component ∧ ImageAtLaunch p.a.r p.h.k0 p.h.launch
+
 end Pair
+
+/-- D2470 non-launched component witness target only. -/
+def ComponentWitness : Prop := ∃ p : Pair, p.Component
 
 /-- D2469 T3 target. The implications out of Joint alone do not inhabit this type. -/
 def Witness : Prop := ∃ p : Pair, p.Joint

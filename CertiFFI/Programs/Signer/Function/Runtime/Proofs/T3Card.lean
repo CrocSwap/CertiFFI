@@ -18,12 +18,10 @@ private def selected (p : Pair) (x : RealRun) (k : LinuxK) (ys : List State)
     (ks : List LinuxK) : Prop :=
   (x = p.h.x → k = p.h.k0 ∧ ys = p.h.ys ++ threadStates p.h.seq p.a.r.main) ∧
   (x = p.n.run p.a → k = p.n.k ∧ ys = p.n.post ∧ ks = p.n.ks) ∧
-  LaunchPin p.a.r.vvar p.a.r.vdso p.a.r.fa p.a.r.main p.entry (ImageAtLaunch p.a.r)
-    x k ys ks ∧
   TrustVBody p.a.r.vvar p.a.r.vdso p.a.r.fa Rat p.D p.a.r.tidOf p.a.r.main
     (SignerFootprint p.a.r) (p.a.image.base p.a.r.base) p.a.r.base ltbImg Facts.sealOff x ys ks
 
-private theorem Joint.view (w : p.Joint) :
+private theorem Component.view (w : p.Component) :
     TrustVP p.a.r.vvar p.a.r.vdso p.a.r.fa Rat p.D p.a.r.tidOf p.a.r.main
       (SignerFootprint p.a.r) (p.a.image.base p.a.r.base) p.a.r.base ltbImg Facts.sealOff
       (selected p) := by
@@ -36,11 +34,11 @@ private theorem Joint.view (w : p.Joint) :
     have c := w.conditions
     obtain ⟨s, k, seq, ks, vs, ⟨rfl, rfl, rfl, rfl⟩, hv⟩ :=
       trustVS_of_link c.c2 c.isa c.range link c.single p.h.x (.inl rfl) _ w.hit
-    obtain ⟨_, ⟨pin, pre, _, last, len, guard⟩, ⟨_, _, _, _, hb⟩, _⟩ := w.2.1
+    obtain ⟨_, ⟨_, pre, _, last, len, guard⟩, ⟨_, _, _, _, hb⟩, _⟩ := w.2.1
     obtain ⟨ws, v, b⟩ := trustVBody_of_splice pre last len guard hb hv
     exact ⟨_, _, ws, v, ⟨fun _ => ⟨rfl, rfl⟩, fun he => absurd he w.distinct,
-      pin.pin ws, b⟩, b⟩
-  · obtain ⟨v, pin⟩ := w.1.pre p.E
+      b⟩, b⟩
+  · obtain ⟨v, _⟩ := w.1.pre p.E
     have b : TrustVBody p.a.r.vvar p.a.r.vdso p.a.r.fa Rat p.D p.a.r.tidOf p.a.r.main
         (SignerFootprint p.a.r) (p.a.image.base p.a.r.base) p.a.r.base ltbImg Facts.sealOff
         (p.n.run p.a) p.n.post p.n.ks := by
@@ -49,7 +47,7 @@ private theorem Joint.view (w : p.Joint) :
       rw [← eq] at hs
       exact absurd se (w.1.2.2.1.guard i s hs)
     exact ⟨_, _, _, v, ⟨fun he => absurd he.symm w.distinct,
-      fun _ => ⟨rfl, rfl, rfl⟩, pin, b⟩, b⟩
+      fun _ => ⟨rfl, rfl, rfl⟩, b⟩, b⟩
 
 open IsaWitness.Release.Export
 open CertiFFI.Generic.Card
@@ -117,18 +115,18 @@ private theorem prevAt {x : RealRun} {m : Nat} {s : State} {ys : List State}
       Nat.add_sub_cancel_left]
 
 set_option maxHeartbeats 4000000 in
-/-- A positive use of the own-write clause at the selected card entry. Both
-the launch image and the executed instruction refer to this one view. -/
-theorem Joint.cycle (w : p.Joint) :
+/-- Non-launched component exercise at the selected card entry. The
+launch configuration and the executed instruction refer to this one view. -/
+theorem Component.cycle (w : p.Component) :
     ∃ ys ks i e t,
       CertiFFI.Generic.Card.LessThanBit.SeqViewV1Data p.a.r.os Rat p.D p.a.r.tidOf
         p.a.r.main p.h.x p.h.k0 ys ks ∧
-      Launch p.a.r p.a.path p.a.fp p.h.x p.h.k0 ys p.h.launch ∧
+      p.ComponentLaunch ys ∧
       prevState p.h.x p.a.r.main ys i = some e ∧ ys[i]? = some t ∧
       e.regs.PSTATE.EL = 0#2 ∧ Sealed p.a.r.base Facts.sealOff (userSide e) ∧
       SailCycleV42 Rat e t ∧ t.regs.PSTATE.EL = 0#2 ∧
       CardOwnWrites (fun _ => False) (abiView (userSide e)).sp 0 (userSide e) (userSide t) := by
-  obtain ⟨k0, ys, ks, hv, ⟨sel, _, _, body⟩, card⟩ :=
+  obtain ⟨k0, ys, ks, hv, ⟨sel, _, body⟩, card⟩ :=
     card_v1C'P (I := SveV1Closed.I0) (hI := SveV1Closed.hI0) (inv := Words.invNoLs64)
       (real := Rat) (hCL := IsaWitness.Export.C2.cfgAtControlLocal)
       (hS4 := IsaWitness.Export.S4.s4_fetchInstr)
@@ -188,6 +186,20 @@ theorem Joint.cycle (w : p.Joint) :
   · have : u = i := by omega
     subst u
     exact ne ((Option.some.inj (hp.symm.trans pre)).symm ▸ hel)
+
+/-- The launched case additionally binds that view to the signer file at entry. -/
+theorem Joint.cycle (w : p.Joint) :
+    ∃ ys ks i e t,
+      CertiFFI.Generic.Card.LessThanBit.SeqViewV1Data p.a.r.os Rat p.D p.a.r.tidOf
+        p.a.r.main p.h.x p.h.k0 ys ks ∧
+      Launch p.a.r p.a.path p.a.fp p.h.x p.h.k0 ys p.h.launch ∧
+      prevState p.h.x p.a.r.main ys i = some e ∧ ys[i]? = some t ∧
+      e.regs.PSTATE.EL = 0#2 ∧ Sealed p.a.r.base Facts.sealOff (userSide e) ∧
+      SailCycleV42 Rat e t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      CardOwnWrites (fun _ => False) (abiView (userSide e)).sp 0 (userSide e) (userSide t) := by
+  obtain ⟨ys, ks, i, e, t, v, ⟨initial, cfg, replay⟩, rest⟩ := w.1.cycle
+  exact ⟨ys, ks, i, e, t, v, ⟨initial, cfg, w.2, replay⟩, rest⟩
+
 end Pair
 
 end CertiFFI.Programs.Signer.Runtime.T3

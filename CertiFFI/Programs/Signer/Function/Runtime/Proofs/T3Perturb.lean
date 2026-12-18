@@ -57,7 +57,7 @@ theorem bits (q : Pair) :
     (a.getLsbD 13 = false → ¬ q.Joint) := by
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro bad h <;>
-    obtain ⟨ha,hd,hf,ia,ib,da,db⟩ := h.2.1.2.1.1.2.2.2 <;>
+    obtain ⟨ha,hd,hf,ia,ib,da,db⟩ := h.1.2.1.2.1.1.2.2 <;>
     first | rw [bad] at ha | rw [bad] at hd | rw [bad] at hf | rw [bad] at ia |
       rw [bad] at ib | rw [bad] at da | rw [bad] at db
   all_goals contradiction
@@ -65,18 +65,18 @@ theorem bits (q : Pair) :
 /-- C5. Setting mlockedAll only after a card cycle cannot repair a missing
 lock at the first return. A prior good kernel record is allowed. -/
 theorem late (bad : p.h.kS.mlockedAll = false) : ¬ p.Joint := by
-  rintro ⟨_, ⟨_, _, ⟨kernel, _⟩, _⟩, _⟩
+  rintro ⟨⟨_, ⟨_, _, ⟨kernel, _⟩, _⟩, _⟩, _⟩
   exact (by decide : false ≠ true) (bad.symm.trans kernel.2.2.1)
 
 theorem early {i : Nat} {c : CycleObs} (lt : i < p.h.pos)
     (obs : p.P.obs p.h.x i = some c) (hit : c.pc = p.marker) : ¬ p.Joint :=
-  fun h => h.2.1.1.2.2.1.2 i lt c obs hit
+  fun h => h.1.2.1.1.2.2.1.2 i lt c obs hit
 
 /-- C6. If every candidate passes the same pointer twice, no distinct-address
 exercise is possible. Equality of the scalar values is allowed. -/
 theorem alias (bad : ∀ i e, sufPrev p.a.r.main p.h.atSeal.start p.h.seq i = some e →
     (abiView (userSide e)).gpr 0 = (abiView (userSide e)).gpr 1) : ¬ p.Joint := by
-  rintro ⟨_, ⟨_, _, _, _, _, _, exercise⟩, _⟩
+  rintro ⟨⟨_, ⟨_, _, _, _, _, _, exercise⟩, _⟩, _⟩
   obtain ⟨i, e, _, _, _, _, _, _, _, _, _, _, _, _, _, _, he, _, entry, ne, _⟩ :=
     exercise
   exact ne (entry.x0.symm.trans ((bad i e he).trans entry.x1))
