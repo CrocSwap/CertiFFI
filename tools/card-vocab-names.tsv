@@ -8098,6 +8098,7 @@ V	IsaWitness.Release.Export.CardExitHcr.el_ne0_irq
 V	IsaWitness.Release.Export.CardExitHcr.routeQuiet_of_quietPend
 V	IsaWitness.Release.Export.CardFetchAbortExit.el2En_congr
 V	IsaWitness.Release.Export.CardFetchAbortExit.el_ne0_fetchAbort_exit
+V	IsaWitness.Release.Export.CardFetchAbortExit.el_ne0_fetchAbort_exit_poll
 V	IsaWitness.Release.Export.CardFetchAbortExit.hcr_of_restore
 V	IsaWitness.Release.Export.CardFetchAbortExit.receiptBits0
 V	IsaWitness.Release.Export.CardFetchOk.FetchAllOk
@@ -8365,7 +8366,9 @@ V	IsaWitness.Release.Export.LdpFactsObs.ldpReadFacts_obsKeep
 V	IsaWitness.Release.Export.LdpRes.cardLdpWords
 V	IsaWitness.Release.Export.LdpRes.cardLdpWords.eq_1
 V	IsaWitness.Release.Export.LdpRes.card_ldp_ne0_exit
+V	IsaWitness.Release.Export.LdpRes.card_ldp_ne0_exit_poll
 V	IsaWitness.Release.Export.LdpRes.ldp_ne0_exit
+V	IsaWitness.Release.Export.LdpRes.ldp_ne0_exit_poll
 V	IsaWitness.Release.Export.LdpRes.ldp_res_of_cycle
 V	IsaWitness.Release.Export.LdpRes.ldp_res_of_prog_ok
 V	IsaWitness.Release.Export.LtbCt0Witness.bttNotReset
@@ -14885,8 +14888,8 @@ V	_private.IsaWitness.Release.Export.CardExitHcr.0.IsaWitness.Release.Export.Car
 V	_private.IsaWitness.Release.Export.CardExitHcr.0.IsaWitness.Release.Export.CardExitHcr.off_same.match_1_1
 V	_private.IsaWitness.Release.Export.CardExitHcr.0.IsaWitness.Release.Export.CardExitHcr.same_trans
 V	_private.IsaWitness.Release.Export.CardFetchAbortExit.0.IsaWitness.Release.Export.CardFetchAbortExit.agree1
-V	_private.IsaWitness.Release.Export.CardFetchAbortExit.0.IsaWitness.Release.Export.CardFetchAbortExit.el_ne0_fetchAbort_exit._proof_1_1
-V	_private.IsaWitness.Release.Export.CardFetchAbortExit.0.IsaWitness.Release.Export.CardFetchAbortExit.el_ne0_fetchAbort_exit._proof_1_2
+V	_private.IsaWitness.Release.Export.CardFetchAbortExit.0.IsaWitness.Release.Export.CardFetchAbortExit.el_ne0_fetchAbort_exit_poll._proof_1_1
+V	_private.IsaWitness.Release.Export.CardFetchAbortExit.0.IsaWitness.Release.Export.CardFetchAbortExit.el_ne0_fetchAbort_exit_poll._proof_1_2
 V	_private.IsaWitness.Release.Export.CardFetchAbortExit.0.IsaWitness.Release.Export.CardFetchAbortExit.psr_of_restore
 V	_private.IsaWitness.Release.Export.CardFetchAbortExit.0.IsaWitness.Release.Export.CardFetchAbortExit.scr_of_restore
 V	_private.IsaWitness.Release.Export.CardFetchOk.0.IsaWitness.Release.Export.CardFetchOk.ne0
@@ -15250,7 +15253,7 @@ V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.b
 V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.byte_resident._proof_1_4
 V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.byte_resident._proof_1_5
 V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.call_frame
-V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.card_ldp_ne0_exit._proof_1_1
+V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.card_ldp_ne0_exit_poll._proof_1_1
 V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.card_ldp_words
 V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.card_ldp_words._proof_1_4
 V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.card_ldp_words._proof_1_5
@@ -15280,11 +15283,11 @@ V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.l
 V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.ldp_case_call_ok
 V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.ldp_case_prog
 V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.ldp_exit_term
-V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.ldp_ne0_exit._proof_1_1
-V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.ldp_ne0_exit._proof_1_2
-V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.ldp_ne0_exit._proof_1_3
-V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.ldp_ne0_exit._proof_1_4
-V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.ldp_ne0_exit._proof_1_5
+V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.ldp_ne0_exit_poll._proof_1_1
+V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.ldp_ne0_exit_poll._proof_1_2
+V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.ldp_ne0_exit_poll._proof_1_3
+V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.ldp_ne0_exit_poll._proof_1_4
+V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.ldp_ne0_exit_poll._proof_1_5
 V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.ldp_prog_error
 V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.ldp_read_both
 V	_private.IsaWitness.Release.Export.LdpRes.0.IsaWitness.Release.Export.LdpRes.okResult_of_mem_ok
