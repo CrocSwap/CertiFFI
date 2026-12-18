@@ -78,3 +78,4 @@ file	tools/evidence/ct0/E-2026-12-17-d69f2a75.txt	a47fab0ad9274757e57bf13c4cf587
 file	tools/evidence/ct0/sealpos-e.c	de517923b34f9fe3be821dd9f6f9de9e0f6925319dab2f6f35d5fa164cef7b29
 file	tools/evidence/check/D-CT0LAYOUT.py	739189ddd5fced8cab35b4f421bf6ae472856518cdcc7595f0b324df5b36627b
 file	tools/evidence/check/D-CT0LIMBALIGN.py	a316dad584012d015d6879cc4274e0c6d55584888db56a639c80f0bc11cdb36e
+file	tools/lockmerge.py	7004122efc151bcab950f5a34019c7b5361f8d7b81454458cf772bcab5306bc0
