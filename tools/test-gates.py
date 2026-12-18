@@ -1163,7 +1163,7 @@ if scenario("misc"):
 # evidence is split in two halves, each under the 5-min probe limit (boss D2436, rule 8). The halves are the old
 # block cut once: evidence-a ends with its copy restored and checks that it equals a fresh copy, so evidence-b
 # starting from a fresh copy runs exactly what the single block ran. Each half also pins its check count.
-EV_N = {"evidence-a": 19, "evidence-b": 83}   # PASS/MISS lines per half; a dropped or added check changes it
+EV_N = {"evidence-a": 19, "evidence-b": 88}   # PASS/MISS lines per half; a dropped or added check changes it
 _ev_seen = [0]
 def _ev_count(line):
     if line.startswith(("PASS evidence:", "MISS evidence:")): _ev_seen[0] += 1
@@ -1665,6 +1665,33 @@ if scenario("evidence-b"):
     write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(filterAllow\t)([^\t]*)", lambda m: m.group(1) + m.group(2) + ",226", _nfx, 1))
     tlbplant("filterAllow admitting mprotect 226", "admits a mapping call")
     write(d, "tools/facts/signer.tsv", _nfx)
+    # D-NORESIDUAL-SIGNER / D-NORMALLEAF-SIGNER (program halves): a recorded mmap, and an io-flagged VMA in the twin record
+    def sigplant(stem, name, want):
+        r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", stem + ".py"), d],
+                           capture_output=True, text=True)
+        ok = r.returncode != 0 and want in r.stdout + r.stderr
+        print(f"{'PASS' if ok else 'MISS'} evidence: {stem} {name}")
+        if not ok:
+            FAILS.append(f"evidence: {stem} {name}: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
+    _tw = [f for f in os.listdir(os.path.join(d, "tools", "evidence", "linuxmap")) if f.startswith("linuxmap-")][0]
+    _twp = os.path.join("tools", "evidence", "linuxmap", _tw); _tw0 = open(os.path.join(d, _twp), encoding="utf-8").read()
+    for stem, vma, vwant in (("D-NORESIDUAL-SIGNER", " r-xp ", "card code VMA flags"),
+                             ("D-NORMALLEAF-SIGNER", " r--p 00000000 ", "io/pf/mt VMAs ['/home/")):
+        src_ = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\t%s\tstrace1" % stem)][0]
+        _sl = open(os.path.expanduser(src_)).read().splitlines(True)
+        write(BASE, "full-1-%s.txt" % stem, "".join(_sl[:3] + ["1 mmap(NULL, 4096, PROT_READ, MAP_SHARED, 3, 0) = 0xffff00000000\n"] + _sl[3:]))
+        write(d, "tools/evidence/check/external.txt", egood.replace(src_ + "\t%s\tstrace1" % stem, os.path.join(BASE, "full-1-%s.txt" % stem) + "\t%s\tstrace1" % stem))
+        sigplant(stem, "strace run with an mmap", "mmap(NULL")
+        write(d, "tools/evidence/check/external.txt", egood)
+        _ln = [l for l in _tw0.splitlines(True) if l.startswith("VMA ") and vma in l and ".elf" in l][0]
+        write(d, _twp, _tw0.replace(_ln, _ln.rstrip("\n") + " io\n"))
+        sigplant(stem, "an io-flagged image VMA in the twin record", vwant)
+        write(d, _twp, _tw0)
+    # reviewer-2 MED-1: an operand outside both checked areas FAILs D-NORMALLEAF-SIGNER (x0 moved into [stack])
+    _ent = [l for l in _tw0.splitlines() if l.startswith("TWIN post-seal card entry:")][0]
+    write(d, _twp, _tw0.replace(_ent, re.sub(r"x0=0x[0-9a-f]+", "x0=0xfffffffe0000", _ent)))
+    sigplant("D-NORMALLEAF-SIGNER", "operand x0 outside .rodata and the pool", "is not inside the pool")
+    write(d, _twp, _tw0)
     # reviewer-2 MED-1 / LOW-A: the svc tracker resets at a pair-load write, a branch target, a call and a
     # writeback, and resolves nothing in a function with a `br`
     sv = importlib.import_module("_common").svc_numbers("""0000000000001000 <f>:
