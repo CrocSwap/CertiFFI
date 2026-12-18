@@ -32,6 +32,11 @@
 ~/fleet/src/linux-nvidia-7.0.0-1019/src/mm/migrate.c	D-TLBMAINT	migrate
 ~/fleet/src/linux-nvidia-7.0.0-1019/src/mm/vmscan.c	D-TLBMAINT	vmscan
 ~/fleet/src/linux-nvidia-7.0.0-1019/src/arch/arm64/mm/context.c	D-TLBMAINT	context
+~/fleet/src/linux-nvidia-7.0.0-1019/src/arch/arm64/include/asm/cputype.h	D-TLBMAINT	cputype
+~/fleet/src/linux-nvidia-7.0.0-1019/src/arch/arm64/Kconfig	D-TLBMAINT	kconfig
+~/fleet/src/linux-nvidia-7.0.0-1019/src/arch/arm64/kernel/cpu_errata.c	D-TLBMAINT	errata
+~/fleet/src/linux-nvidia-7.0.0-1019/src/arch/arm64/kernel/cpufeature.c	D-TLBMAINT	cpufeature
+~/fleet/rw/rta-trustv/evidence-root-cpufeatures-2026-12-16.txt	D-TLBMAINT	rootboot
 ~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-1.txt	D-TLBMAINT	strace1
 ~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-2.txt	D-TLBMAINT	strace2
 ~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-3.txt	D-TLBMAINT	strace3
