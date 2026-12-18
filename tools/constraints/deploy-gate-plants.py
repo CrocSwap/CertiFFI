@@ -196,6 +196,7 @@ ID_TEST = runpy.run_path(os.path.join(HERE, "IDVIEW", "plants.py"))
 VPROOT.update(ID_TEST["BASE"])
 VPROOT["mrs"] = "".join(ID_TEST["LINES"])
 VPROOT.update({
+    "proc/version_signature": "Ubuntu 7.0.0-1019.19~24.04.2-nvidia 7.0.14\n",
     "proc/sys/kernel/random/boot_id": "11111111-1111-1111-1111-111111111111",
     "proc/bootconfig": "", "sys/class/misc/kvm/dev": "10:232",
     "boot/config-7.0.0-1019-nvidia": 'CONFIG_CMDLINE="console=ttyAMA0"\nCONFIG_CMDLINE_FROM_BOOTLOADER=y\nCONFIG_KVM=y\nCONFIG_BOOT_CONFIG=y\n',

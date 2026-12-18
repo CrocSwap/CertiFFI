@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 KERNEL = "7.0.0-1019-nvidia"
+SIGNATURE = "Ubuntu 7.0.0-1019.19~24.04.2-nvidia 7.0.14"
 
 
 def sample(root):
@@ -31,6 +32,9 @@ def sample(root):
     boot = read("proc/sys/kernel/random/boot_id").strip()
     require(re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", boot), "boot ID")
     require(read("proc/sys/kernel/osrelease").strip() == KERNEL, KERNEL)
+    # Ubuntu uploads can share osrelease. Bind the live kernel to the
+    # source upload used in D-VHE and D-TLBMAINT before relying on it.
+    require(read("proc/version_signature").strip() == SIGNATURE, SIGNATURE)
     config = read(f"boot/config-{KERNEL}").splitlines()
     require({'CONFIG_CMDLINE="console=ttyAMA0"', 'CONFIG_CMDLINE_FROM_BOOTLOADER=y',
              'CONFIG_KVM=y', 'CONFIG_BOOT_CONFIG=y'} <= set(config)
