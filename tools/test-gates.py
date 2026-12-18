@@ -1760,6 +1760,20 @@ if scenario("lockmerge"):
     ok = r.returncode != 0 and "Merge conflict in tools/lock.tsv" in o and f"lockmerge: CONFLICT {files[0]}" in o
     print(f"{'PASS' if ok else 'MISS'} lockmerge: both sides rehash one file -> lock.tsv conflict (relock needed)")
     if not ok: FAILS.append(f"lockmerge same-file: expected a lock.tsv conflict; merge rc {r.returncode}: {o}")
+    # sve-v (stack6v3): that conflict leaves one row per path and no markers, so the lander's relock (after resolving
+    # the locked file itself) gives a lock G-lock accepts; without the relock G-lock still fails
+    lk = open(os.path.join(d, "tools", "lock.tsv"), encoding="utf-8").read()
+    paths = [(l.split("\t") + [l])[1] for l in lk.splitlines()[1:] if l.strip()]   # a marker line has no tab
+    ok = "<<<<<<<" not in lk and ">>>>>>>" not in lk and len(paths) == len(set(paths)) and files[0] in paths
+    print(f"{'PASS' if ok else 'MISS'} lockmerge: the both-rehashed conflict leaves one row, no markers")
+    if not ok: FAILS.append(f"lockmerge same-file rows: markers or duplicate rows in the merged lock:\n{lk[-600:]}")
+    g("checkout", "--theirs", "--", files[0])
+    rc0, _ = gates(d, "G-lock")
+    relock()
+    rc1, out1 = gates(d, "G-lock")
+    ok = rc0 != 0 and rc1 == 0
+    print(f"{'PASS' if ok else 'MISS'} lockmerge: G-lock fails before the lander's relock and passes after it")
+    if not ok: FAILS.append(f"lockmerge same-file relock: G-lock rc before {rc0}, after {rc1}: {out1}")
     g("merge", "--abort")
     # reviewer-2 LOW-2: a duplicated lock row is not silently de-duplicated: the driver refuses (exit 1)
     lm = os.path.join(d, "tools", "lockmerge.py"); good = open(os.path.join(d, "tools", "lock.tsv"), encoding="utf-8").read()
