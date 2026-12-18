@@ -89,6 +89,24 @@ class Generation(unittest.TestCase):
             ties = list(zip(row[8].split("|"), row[9].split("|"), strict=True))
             self.assertIn(("outside:tools/premises.tsv#" + host, "external"), ties)
 
+    def test_host_tie_check(self):
+        """reviewer-2 MED-1: a host-dependency tie cites the host row's check (or OPEN), not the program check."""
+        rows = list(gen.read(self.tools / SET / "consumers.tsv",
+                             "program elf_sha256 id level target relation check consumer note"))
+        host = [r for r in rows if r[5] == "external" and r[7].startswith("tools/premises.tsv#")]
+        self.assertTrue(host)
+        required = (TOOLS / "evidence/check/required.txt").read_text().splitlines()
+        for r in host:
+            h = r[7].split("#")[1]
+            self.assertEqual(r[6], h + ".py" if h in required else "OPEN", r[2])
+            self.assertNotEqual(r[6], r[2] + ".py", r[2])
+        self.assertIn(("D-TLBMAINT-SIGNER", "D-TLBMAINT.py"), {(r[2], r[6]) for r in host})
+        self.assertIn(("D-R1-THP-SIGNER", "OPEN"), {(r[2], r[6]) for r in host})
+        # splice: a host tie whose id is malformed fails closed instead of citing the program check
+        with self.assertRaisesRegex(ValueError, "malformed host tie"):
+            gen.tie_check("external", "tools/premises.tsv#d-lower", "D-X.py", [])
+        self.assertEqual(gen.tie_check("external", "Some/File.lean:1", "D-X.py", []), "D-X.py")
+
     def test_field_coverage(self):
         rows = list(gen.read(self.tools / SET / "coverage.tsv",
                              "program elf_sha256 target status stems relations"))

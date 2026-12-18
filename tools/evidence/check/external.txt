@@ -67,3 +67,13 @@
 ~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-8.txt	D-NOPTRACE-SIGNER	strace8
 ~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-9.txt	D-NOPTRACE-SIGNER	strace9
 ~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-10.txt	D-NOPTRACE-SIGNER	strace10
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-1.txt	D-TLBMAINT-SIGNER	strace1
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-2.txt	D-TLBMAINT-SIGNER	strace2
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-3.txt	D-TLBMAINT-SIGNER	strace3
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-4.txt	D-TLBMAINT-SIGNER	strace4
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-5.txt	D-TLBMAINT-SIGNER	strace5
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-6.txt	D-TLBMAINT-SIGNER	strace6
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-7.txt	D-TLBMAINT-SIGNER	strace7
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-8.txt	D-TLBMAINT-SIGNER	strace8
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-9.txt	D-TLBMAINT-SIGNER	strace9
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-10.txt	D-TLBMAINT-SIGNER	strace10
