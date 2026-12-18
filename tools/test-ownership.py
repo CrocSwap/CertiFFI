@@ -38,6 +38,10 @@ def main():
     for name in ["CertiFFI.Generic.T", "CertiFFI.generic.T", "CertiFFI.Programs", "CertiFFI.Programs.Example",
                  "CertiFFI.NewArea.Generic.T", "CertiFFI.NewArea", "CertiFFI.programs.Bad"]:
         check(g.ownership(lake, mods + [module(name)]), name)
+    sibling = "CertiFFI.Programs.Other.Function.Interface.X"
+    check(g.ownership(lake, [mods[0], module(leaf, sibling), module(sibling)]), "sibling")
+    check(not g.Module("CertiFFI/NewArea/Bad.lean",
+                       "module\nprelude public import Init.Data.List.Basic").header_ok, "prelude")
     for prefix in ["private import ", "def x := 2\nimport ", "import\n", "module import "]:
         check(not g.Module("CertiFFI/NewArea/Bad.lean", prefix + leaf).header_ok, prefix)
     bad = module("CertiFFI.NewArea.Bad")

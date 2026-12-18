@@ -62,12 +62,12 @@ class Module:
         body_started = False
         for ln, line in enumerate(self.src.splitlines(), 1):
             s = line.strip()
-            if not s or s == "module" or s.startswith("prelude"):
+            if not s or s == "module" or s == "prelude":
                 continue
             m = IMPORT_RE.match(s)
             if m and not body_started:
                 self.imports.append((ln, m["mod"], bool(m["pub"]), bool(m["all"])))
-            elif m or re.match(r"^(?:(?:public|private|meta|module|prelude)\s+)*import\b", s):
+            elif m or re.match(r"^(?:module|prelude)\b", s) or re.match(r"^(?:(?:public|private|meta|module|prelude)\s+)*import\b", s):
                 self.header_ok = False     # an import after the header: Lean rejects it; so do we
             else:
                 body_started = True
@@ -140,6 +140,9 @@ def ownership(lake, mods):
                     q[0] == LIB and (len(q) < 3 or any(x.casefold() == "generic" for x in q) or
                     q[1].casefold() == "programs" and (q[1] != "Programs" or len(q) < 4))):
                 v.append(f"{m.rel}:{ln}: noncanonical import or library root {imp}")
+            if (p[1] == "Programs" and q[:2] == [LIB, "Programs"] and
+                    len(q) >= 3 and p[2] != q[2]):
+                v.append(f"{m.rel}:{ln}: sibling program import {imp}")
             if framework(m.name) and q[:2] == [LIB, "Programs"]:
                 v.append(f"{m.rel}:{ln}: framework imports {imp}")
     if not areas or "Programs" not in areas or len(areas) == 1:
@@ -593,8 +596,7 @@ def program_lane(name):
 
 
 def c_thin(root, mods):
-    """C-thin. Graph: an import from one Programs lane into ANOTHER (another program, or another lane
-    of the same program) targets a module with an `Interface` component. The framework may be
+    """C-thin. Graph: sibling programs are disjoint. An import between lanes of one program targets a module with an `Interface` component. The framework may be
     imported from anywhere (sve-v 2026-12-16). Semantic: an Interface module declares no theorem,
     instance, opaque or axiom."""
     v = []
@@ -605,7 +607,9 @@ def c_thin(root, mods):
             continue
         for ln, imp, _, _ in m.imports:
             b = program_lane(imp)
-            if imp in local and b is not None and b != a and "Interface" not in imp.split("."):
+            if b is not None and b[0] != a[0]:
+                v.append(f"{m.rel}:{ln}: sibling program import {imp}")
+            elif imp in local and b is not None and b != a and "Interface" not in imp.split("."):
                 v.append(f"{m.rel}:{ln}: cross-lane import {imp} is not an Interface module")
     return v + sem_bad(root, mods, "C-thin")
 
