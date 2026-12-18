@@ -226,3 +226,4 @@ IsaWitness.Release.Export.T3NLaunch.pc_launch	IsaWitness.Release.Export.T3NLaunc
 IsaWitness.Release.Export.T3NLaunch.page_launch	IsaWitness.Release.Export.T3NLaunchOff	D2470 T3N three-cycle launch
 IsaWitness.Release.Export.T3NLaunch.btype	IsaWitness.Release.Export.T3NLaunchStart	D2470 T3N three-cycle launch
 IsaWitness.Release.Export.T3NLaunch.ssbs_launch	IsaWitness.Release.Export.T3NLaunch	D2470 T3N three-cycle launch
+IsaWitness.Release.Export.LtbSealLdp.ldp0_post	IsaWitness.Release.Export.LtbSealLdpPost	D2504 sealed LDP cycle, register frame and residency

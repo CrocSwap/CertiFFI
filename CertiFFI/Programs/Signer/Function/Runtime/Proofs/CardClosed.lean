@@ -20,8 +20,10 @@ fixed v1 deployment `signerD` (OSW `v1Deploy` at `chip := gb10Chip F₀`, `agree
   `entryPC := r.base + e_entry`, `AtLaunch := ImageAtLaunch r`).
 
 The claims remain conditional on `TrustV` / `TrustVL` (D-TRUSTV / D-TRUSTVL).
-`CardClosedWitness` exercises the concrete instance with zero-step views.
-It does not exercise the per-step obligations. The signer footprint excludes
+`CardClosedWitness` exercises the step obligations on a synthesized sealed
+entry with one successful LDP. A separate launch exercises the pin. These
+witnesses show satisfiability only. They do not exhibit startup reaching
+the card. The signer footprint excludes
 every top-byte alias of vvar and of the rseq kernel fields, including rseq_cs.
 -/
 @[expose] public noncomputable section

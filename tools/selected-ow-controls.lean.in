@@ -23,7 +23,7 @@ partial def mutateOwGuard (e : Expr) (swap : Bool) : MetaM Expr := do
       return body
     phasecMkExists #[x] (← mutateOwGuard body swap)
 
-def checkSelected (claim lemmaName old : Name) (count : Nat) : MetaM Unit := do
+def checkSelected (claim lemmaName current : Name) (count : Nat) : MetaM Unit := do
   let some id := phasecOwPath claim | throwError "no eligible child"
   let target := (← getConstInfo claim).type
   let proof := (← getConstInfo lemmaName).type
@@ -35,7 +35,17 @@ def checkSelected (claim lemmaName old : Name) (count : Nat) : MetaM Unit := do
   let some (_, l, expected) := vac[0]? | throwError "missing lemma"
   unless l.toName == lemmaName && (← isDefEq proof expected) do
     throwError "actual proof does not meet selected type"
-  if ← isDefEq wit (← getConstInfo old).type then throwError "zero-step witness accepted"
+  -- Construct the legacy D2484 shape from this same claim. It has no per-step rows.
+  let b := if count == 26 then "2" else "2.2"
+  let prior := ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks." ++ b ++ "→.2.2",
+    "concl→∃k0∃ys∃ks.1.2.2.2.2.1", "concl→∃k0∃ys∃ks." ++ b ++ "→→.2"]
+  let (old, _, _, oldErr, _, _) ← phasecWitnessType target prior guards prior
+  unless oldErr.isEmpty do throwError "legacy type construction failed: {oldErr}"
+  if ← isDefEq wit old then throwError "zero-step witness accepted"
+  for parent in prior do
+    let (_, _, _, mixed, _, _) ← phasecWitnessType target [tag, parent] guards [parent] (some id)
+    unless mixed.any (·.contains "competing exemption") do
+      throwError "selected child accepted with prior per-step exemption {parent}"
   -- Only this one child. No old @L, by-id ruling, sibling, second waiver or unlisted head.
   let wrong := "concl→∃k0∃ys∃ks.1.2.2.2.2.1"
   for (raw, ruled, allowed) in [([tag], [], phasecOwPath `Other), ([id ++ "@L"], [], some id),
@@ -84,12 +94,14 @@ def checkSelected (claim lemmaName old : Name) (count : Nat) : MetaM Unit := do
         if ← isDefEq joint bad then throwError "parent detached: {c.id}"
         used := used + 1
     unless used == 4 do throwError "expected four parents, tested {used}"
-  logInfo m!"D2493 PASS {claim}: exact proof, {count} exercises, 14 rejections"
+  unless ← isDefEq wit (← getConstInfo current).type do
+    throwError "registered witness is missing the reached view"
+  logInfo m!"D2493 PASS {claim}: exact proof, {count} exercises, 18 rejections"
 
 set_option maxHeartbeats 3900000 in
 run_meta do
-  checkSelected ``card_v1C'_signer ``selectedOwSigner ``A2W.card_v1C'_signer_witness 26
+  checkSelected ``card_v1C'_signer ``selectedOwSigner ``A2W.card_v1C'_signer_reached 26
 
 set_option maxHeartbeats 3900000 in
 run_meta do
-  checkSelected ``card_v1C_launched_closed ``selectedOwLaunched ``A2W.card_v1C_launched_closed_witness 36
+  checkSelected ``card_v1C_launched_closed ``selectedOwLaunched ``A2W.card_v1C_launched_closed_reached 36

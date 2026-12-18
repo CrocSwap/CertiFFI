@@ -8463,6 +8463,7 @@ V	IsaWitness.Release.Export.LtbSealIrqWitness.stQ.eq_1
 V	IsaWitness.Release.Export.LtbSealIrqWitness.tge
 V	IsaWitness.Release.Export.LtbSealIrqWitness.user
 V	IsaWitness.Release.Export.LtbSealIrqWitness.userP
+V	IsaWitness.Release.Export.LtbSealLdp.ldp0_post
 V	IsaWitness.Release.Export.LtbSealWitness.btype
 V	IsaWitness.Release.Export.LtbSealWitness.btypeNext
 V	IsaWitness.Release.Export.LtbSealWitness.byteC
