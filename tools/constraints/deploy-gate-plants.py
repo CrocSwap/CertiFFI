@@ -63,7 +63,11 @@ def plant(name, expect, pre="PASS", ex="PASS", during="", cmd_rc=0, profile="p",
             print(f"PLANT {name} {expect} {0 if v == 'PASS' else 1} VERDICT {v}")
             return
         wr = os.path.join(t, "launch-plant.sh")   # the real wrapper, pointed at the fake root
-        open(wr, "w").write(open(os.path.join(t, "launch.sh")).read().replace('--record "$R"', '--record "$R" --root "$RTA_ROOT"'))
+        ls = open(os.path.join(t, "launch.sh")).read()
+        lp = ls.replace('--record "$R"', '--record "$R" --root "$RTA_ROOT"')
+        if ls.count('--record "$R"') != 2 or lp == ls:   # reviewer-2 nit: never fall back to the REAL host root
+            raise SystemExit("deploy-gate-plants: launch.sh no longer has the two '--record \"$R\"' gate calls to redirect")
+        open(wr, "w").write(lp)
         body = f'touch "{ran}"; {(during or ":").replace("ROOT", root)}; exit {cmd_rc}'
         env = dict(os.environ, RTA_ROOT=root)
         env.pop("RTA_GATE_RECORD", None)
@@ -214,7 +218,11 @@ def vplant(name, expect, brk=None, want_rc=0, want_ran=True, profile="v1-signer"
             open(os.path.join(root, rel), "w").write(txt)
         rec, ran = os.path.join(d, "rec"), os.path.join(d, "ran")
         wr = os.path.join(t, "launch-plant.sh")
-        open(wr, "w").write(open(os.path.join(t, "launch.sh")).read().replace('--record "$R"', '--record "$R" --root "$RTA_ROOT"'))
+        ls = open(os.path.join(t, "launch.sh")).read()
+        lp = ls.replace('--record "$R"', '--record "$R" --root "$RTA_ROOT"')
+        if ls.count('--record "$R"') != 2 or lp == ls:   # reviewer-2 nit: never fall back to the REAL host root
+            raise SystemExit("deploy-gate-plants: launch.sh no longer has the two '--record \"$R\"' gate calls to redirect")
+        open(wr, "w").write(lp)
         env = dict(os.environ, RTA_ROOT=root)
         env.pop("RTA_GATE_RECORD", None)
         env.pop("RTA_GATE_NONCE", None)
