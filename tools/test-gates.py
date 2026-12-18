@@ -1312,6 +1312,15 @@ if scenario("evidence"):
               "    1028:\tbl\t1300 <helper_x>\n0000000000001300 <helper_x>:\n    1300:\tbl\t1400 <mmap>\n"), "helper_x calls mmap")
     poolplant("non-mimalloc helper with a svc 222", pgood.replace("    1028:\tret\n",
               "    1028:\tb\t1300 <helper_x>\n0000000000001300 <helper_x>:\n    1300:\tmov\tx8, #0xde\n    1304:\tsvc\t#0x0\n"), "svc in helper_x at 1304: number 222")
+    poolplant("abort-only stop reached on a non-abort path (reviewer-2 LOW-1)", pgood.replace("    1028:\tret\n",
+              "    1028:\tbl\t1300 <__libc_message_impl>\n0000000000001300 <__libc_message_impl>:\n    1300:\tret\n"),
+              "abort-only stop __libc_message_impl reached from _mi_prim_x")
+    poolplant("read-only stop mapping writable (reviewer-2 LOW-1)", pgood.replace("    1028:\tret\n",
+              "    1028:\tbl\t1300 <_nl_load_domain>\n0000000000001300 <_nl_load_domain>:\n    1300:\tmov\tw2, #0x3\n    1304:\tbl\t1400 <mmap>\n"), "read-only stop _nl_load_domain: mmap at")
+    poolplant("libc stop behind abort is fine", pgood.replace("    1028:\tret\n",
+              "    1028:\tbl\t1300 <abort>\n0000000000001300 <abort>:\n    1300:\tbl\t1400 <__libc_message_impl>\n0000000000001400 <__libc_message_impl>:\n    1400:\tret\n"), None)
+    poolplant("helper mprotects (reviewer-2 LOW-1 on 882ba16f)", pgood.replace("    1028:\tret\n",
+              "    1028:\tbl\t1300 <helper_y>\n0000000000001300 <helper_y>:\n    1300:\tbl\t1400 <mprotect>\n"), "helper_y calls mprotect")
     poolplant("prim_aligned bypasses the hook", pgood.replace("    1010:\tbl\t1000 <v2_pool_mmap>\n", "    1010:\tnop\n"), "does not call v2_pool_mmap")
     # R3a: a recorded strace run without the dumpable call FAILs D-NOPTRACE (external.txt redirected to a copy)
     src = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-NOPTRACE\tstrace1")][0]
