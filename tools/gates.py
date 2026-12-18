@@ -671,6 +671,7 @@ WITNESS_EXEMPT_IDS = {   # Doug D2106 + D2157: the two A2 witnesses only; each e
          '2026-12-24', '239281ec0ecba82c'),),
 }
 # end WITNESS_EXEMPT_IDS (test-gates plants anchor here)
+PREMISE_LEVELS = ("model", "chip", "os-deployment", "program", "retiring")   # D2461 P1 (D2473)
 PREMISE_KINDS = ("v1deploy-param", "model-premise", "deployment-premise", "runtime-premise",
                  "firmware-premise")
 
@@ -685,7 +686,8 @@ def read_claims(root):
     every guarded clause exercised, `-` for none (a C-claim failure); unexercised (D2084 spec v2):
     comma list of the guarded-clause ids the witness does not exercise, `-` for none. The expected
     type is generated from the claim (#phasec_witness).
-    tools/premises.tsv: id, kind, constant, statement, owner, evidence, verdict.
+    tools/premises.tsv: id, kind, constant, statement, owner, evidence, verdict, level.
+      level (D2461 P1, boss D2473): model | chip | os-deployment | program | retiring (PREMISE_LEVELS).
       kind v1deploy-param: id is a v1Deploy PROPOSITION parameter name, constant OSWitness.Deploy.v1Deploy;
       kind model-premise:  a premise about the model (Doug), constant its Lean statement or `-`;
       kind deployment-premise: a premise about the deployment (Doug), constant as for model-premise;
@@ -698,7 +700,7 @@ def read_claims(root):
     Both hash-locked by G-lock. Returns (claims as (theorem, statement, premise ids), v1Deploy
     parameter names, ["Constant=id", ...] for model/deployment premises)."""
     claims = read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)
-    prem = read_tsv(os.path.join(root, "tools", "premises.tsv"), 7)
+    prem = read_tsv(os.path.join(root, "tools", "premises.tsv"), 8)
     for thm, shape, _, pl, _, st, wit, unex in claims:
         if wit != "-" and not NAME_RE.match(wit):
             raise ValueError(f"claims.tsv: {thm}: bad witness {wit!r}")
@@ -711,9 +713,11 @@ def read_claims(root):
         if not NAME_RE.match(thm) or not NAME_RE.match(shape):
             raise ValueError(f"claims.tsv: bad name in {thm!r} / {shape!r}")
     params, heads = [], []
-    for pid, kind, const, *_ in prem:
+    for pid, kind, const, *_, level in prem:
         if kind not in PREMISE_KINDS:
             raise ValueError(f"premises.tsv: {pid}: kind {kind!r} not in {PREMISE_KINDS}")
+        if level not in PREMISE_LEVELS:
+            raise ValueError(f"premises.tsv: {pid}: level {level!r} not in {PREMISE_LEVELS}")
         if kind == "v1deploy-param":
             if not re.fullmatch(r"[A-Za-z_]\w*", pid) or const != "OSWitness.Deploy.v1Deploy":
                 raise ValueError(f"premises.tsv: bad v1deploy-param row {pid!r} ({const})")
@@ -937,7 +941,7 @@ def c_claim(root, mods):
     bad = sem_bad(root, mods, "C-claim")
     try:
         rows = read_tsv(os.path.join(root, "tools", "claims.tsv"), 8)
-        pids = {r[0] for r in read_tsv(os.path.join(root, "tools", "premises.tsv"), 7)}
+        pids = {r[0] for r in read_tsv(os.path.join(root, "tools", "premises.tsv"), 8)}
     except Exception:
         rows, pids = [], set()
     named = {"Trust", "ExecSingleThread", "Executes"} | pids

@@ -46,7 +46,7 @@ def check(root, plants=True):
     try:
         reg = tsv(os.path.join(t, "constraints.tsv"), 7)
         prof = tsv(os.path.join(t, "deploy-profiles.tsv"), 3)
-        prem = {r[0]: r[1] for r in tsv(os.path.join(t, "premises.tsv"), 7)}
+        prem = {r[0]: r[1] for r in tsv(os.path.join(t, "premises.tsv"), 8)}
         locked = {l.split("\t")[1] for l in open(os.path.join(t, "lock.tsv"), encoding="utf-8").read().splitlines()[1:]
                   if l.startswith("file\t")}
     except (OSError, ValueError) as e:
