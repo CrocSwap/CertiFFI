@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.KitStoreUMemDefs
 public import CertiFFI.Card.Rules.Release.Export.KitStoreU
 public import CertiFFI.Card.Rules.Release.Export.KitMem
 public import CertiFFI.Card.Execution.Release.Export.WriteEntry
@@ -29,15 +30,10 @@ open IsaWitness.Forms.Impl CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.C
 open CertiFFI.Card.Rules.Release.Export.KitMem
 set_option autoImplicit false
 
-/-- The store's address `X[Rn] + off` at registers `r`. -/
-abbrev storeVA (Rn : BitVec 5) (off : BitVec 64) (r : Regs) : BitVec 64 :=
-  IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 Rn r + off
-
 /-- `Rt = 31` (XZR) stores zeros (reviewer-3 S3). -/
 theorem storeData_zr (dsz : Nat) (hd : dsz = 8 ∨ dsz = 16 ∨ dsz = 32 ∨ dsz = 64) (r : Regs) :
     IsaWitness.Forms.Impl.LdstKit.storeData dsz 31 r = 0 := by
   rcases hd with rfl | rfl | rfl | rfl <;> rfl
-
 
 variable [IsaWitness.ModelIface.Step.StepFacts]
   [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]

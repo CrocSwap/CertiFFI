@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24Defs
 public import CertiFFI.Card.Tests.State.W11.ReadableStart
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Rules.Release.Export.CardNoRetryG
@@ -57,14 +58,6 @@ theorem caseOff_run {real : Type} [Sail.SailReal real] : ∃ (s1 : State) (e : A
   · rename_i h
     exact absurd h (by decide +kernel)
   · exact ⟨_, _, IsaWitness.Std.Prog.run_raise _ _⟩
-
-/-- `BC.cond`'s inventory witness. -/
-abbrev wBC : FormWitness Forms.Branch.BCCond.form :=
-  (fullInstance.valid Forms.Branch.BCCond.form Forms.Branch.BCCond.data rfl).toWitness
-
-/-- Its `FEAT_BTI = false` case. -/
-abbrev csOff : Case Forms.Branch.BCCond.Fields :=
-  IsaWitness.Std.EodCases.caseB Forms.Branch.BCCond.body Forms.Branch.BCCond.form.seeIndex [] false
 
 /-- `BC.cond` is not a SEE raiser. -/
 theorem bcCond_notRaiser :

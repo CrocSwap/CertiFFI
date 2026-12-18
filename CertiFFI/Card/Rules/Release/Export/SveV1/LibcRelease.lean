@@ -18,9 +18,6 @@ open IsaWitness.Chip IsaWitness.Chip.GB10 Exception.SvcDecode
 open IsaWitness.Forms.Impl.Forms.Sve (bytePrograms)
 set_option autoImplicit false
 
-theorem transfers : Transfers :=
-  ⟨loadFactsBI, storeFactsBI, loadTraceFactsBI, storeTraceFactsBI⟩
-
 variable {real : Type} [SailReal real] {s t : State} {w : BitVec 32} {k : DeltaKey}
   {c : Translate.Cfg} {acc : AccessDescriptor}
 
@@ -52,9 +49,9 @@ theorem trace (site : Site w k)
         retireEvent u = .ok () v ∧ userEnd v = .ok () t) := by
   have start : TransferStart k s w :=
     ⟨⟨c, acc, H⟩, matched, aligned, view, host, wb, (selectIff.mp (selectedAt site)).1⟩
-  have rows := byteRowsBI sveCycleTraceFacts transfers.load transfers.readFault
-    transfers.store transfers.writeFault (liveKey site) start run
-  have full := fullTraceRetiresBI sveCycleTraceFacts transfers.readFault transfers.writeFault
+  have rows := byteRowsBI sveCycleTraceFacts loadFactsBI loadTraceFactsBI
+    storeFactsBI storeTraceFactsBI (liveKey site) start run
+  have full := fullTraceRetiresBI sveCycleTraceFacts loadTraceFactsBI storeTraceFactsBI
     (liveKey site) start run
   refine ⟨rows.1, rows.2, full.1, fun eq => ?_⟩
   have user := (full.2 eq).1

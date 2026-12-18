@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit5Defs
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
 public import CertiFFI.Card.Rules.Release.Export.SvebRetAvoid
@@ -23,10 +24,6 @@ set_option autoImplicit false
 set_option linter.unusedVariables false
 open IsaWitness.Std IsaWitness.Std.Cycle
 open IsaWitness.Release.Export.FormInventory (fullInventory)
-
-abbrev ret : BitVec 32 := 0xd65f03c0#32
-abbrev ldr : BitVec 32 := 0xf9400020#32
-abbrev add : BitVec 32 := 0x8b020020#32
 
 theorem ret_cls : (classify fullInventory ret).isSome = true := by decide +kernel
 theorem ldr_cls : (classify fullInventory ldr).isSome = true := by decide +kernel

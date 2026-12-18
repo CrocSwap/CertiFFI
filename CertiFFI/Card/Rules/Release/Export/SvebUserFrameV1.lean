@@ -2,6 +2,7 @@
 Copyright (c) 2026 IsaWitness contributors. Licensed under the Apache License, Version 2.0.
 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SvebUserFrameV1Defs
 public import CertiFFI.Card.Rules.Release.Export.SvebUserFrame
 public import CertiFFI.Card.Rules.Release.Export.SvebReachFrame
 
@@ -19,15 +20,6 @@ set_option autoImplicit false
 namespace CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-
-/-- `B` keeps `A`'s `FPCR`, `PSTATE.DIT`, `PSTATE.SSBS`, `TPIDR_EL0` and `TPIDRRO_EL0`. -/
-def ExtraKept (A B : Regs) : Prop :=
-  B.FPCR = A.FPCR ∧ B.PSTATE.DIT = A.PSTATE.DIT ∧ B.PSTATE.SSBS = A.PSTATE.SSBS ∧
-    B.bank_BitVec_64 .TPIDR_EL0 = A.bank_BitVec_64 .TPIDR_EL0 ∧
-    B.bank_BitVec_64 .TPIDRRO_EL0 = A.bank_BitVec_64 .TPIDRRO_EL0
-
-/-- The card cycle's user-register frame for `PreservedV1`: `UserKept` and `ExtraKept`. -/
-def UserKeptV1 (A B : Regs) : Prop := UserKept A B ∧ ExtraKept A B
 
 theorem extraKept_refl (A : Regs) : ExtraKept A A := ⟨rfl, rfl, rfl, rfl, rfl⟩
 

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.L.PathsDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Frame
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Lanes
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.FinishBanks
@@ -56,19 +57,6 @@ open Exception.SvcDecode Bytes
 variable {real : Type} [SailReal real] {x s z t : State} {w : BitVec 32}
 
 open IsaWitness.ModelIface.Step.SveV1
-
-def LoadGateBI (s z : State) : Prop :=
-  let entry := {s with regs := Register.SEE.set DeltaKey.ld1bBi.desc.see s.regs}
-  let b := featureAt entry.regs .FEAT_BTI
-  (withVL fun _ => gate b (EodCases.eodW b (checkSVE .done))).run entry =
-    .error (.User (.Error_ExceptionTaken ())) z ∧ SveGateReceipt entry.regs z
-
-def LoadAbortBI (s z : State) (a : Ld1bBi.Fields) : Prop :=
-  let entry := {s with regs := Register.SEE.set DeltaKey.ld1bBi.desc.see s.regs}
-  ∃ u, GateFrame entry u ∧ CycleExecReady u ∧
-    (Ld1bBi.finish a (lengthAt s.regs).toNat).run u =
-      .error (.User (.Error_ExceptionTaken ())) z ∧
-    Ld1bBi.AbortTrace a (lengthAt s.regs).toNat u z
 
 theorem loadPathsBI (a : Ld1bBi.Fields) (baseReg : a.rn.toNat ≠ 31)
     (ready : Ready .ld1bBi x) (matched : MatchesChipFull gb10 x.regs)

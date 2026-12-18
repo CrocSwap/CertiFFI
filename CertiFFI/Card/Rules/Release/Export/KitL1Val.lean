@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.KitL1ValDefs
 public import CertiFFI.Card.Rules.Release.Export.KitL1Step
 public import CertiFFI.Card.Rules.Release.Export.KitL1Prog
 /-!
@@ -78,9 +79,6 @@ theorem writeDst_kept (S : Bool) (Rd : BitVec 5) (v : BitVec 64) (r : Regs)
     subst hS
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- The user view's flags, as `setNZCV`'s argument (`N Z C V`, high to low). -/
-def userNZCV (u : UserRegs) : BitVec 4 := u.n +++ u.z +++ u.c +++ u.v
-
 theorem userNZCV_bits (u : UserRegs) :
     Sail.BitVec.extractLsb (userNZCV u) 3 3 = u.n ∧
       Sail.BitVec.extractLsb (userNZCV u) 2 2 = u.z ∧
@@ -115,21 +113,6 @@ theorem hWf_keep (Wr : Regs → Regs) (hP : ∀ r, (Wr r).PSTATE = r.PSTATE) (m 
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-! ## ADD/SUB (immediate) -/
-
-/-- Operand 1 over the user view: SP for `Rn = 31`, else `Xn`. -/
-def op64U (Rn : BitVec 5) (u : UserRegs) : BitVec 64 :=
-  if h : Rn.toNat < 31 then u.gpr ⟨Rn.toNat, h⟩ else u.sp
-
-/-- ADD/SUB (immediate)'s value (zero-extended for `sf = 0`) and flags, over the user view. -/
-def addSubImmU (op : Bool) (x : Forms.AddSubImm.Fields) (u : UserRegs) : BitVec 64 × BitVec 4 :=
-  if x.sf = 1#1 then
-    let rr := AddWithCarry (op64U x.Rn u)
-      (Forms.AddSubImm.opnd2 op (Forms.AddSubImm.immOf x.imm12 x.sh)) (Forms.AddSubImm.cin op)
-    (rr.1, rr.2)
-  else
-    let rr := AddWithCarry (BitVec.setWidth 32 (op64U x.Rn u))
-      (Forms.AddSubImm.opnd2 op (Forms.AddSubImm.immOf32 x.imm12 x.sh)) (Forms.AddSubImm.cin op)
-    (Sail.BitVec.zeroExtend rr.1 64, rr.2)
 
 theorem addSubImm_result (S op : Bool) (x : Forms.AddSubImm.Fields) (m : IsaWitness.Std.State) :
     Forms.AddSubImm.result S op x m.regs = addSubImmU op x (projRegs m) := by
@@ -211,9 +194,6 @@ theorem addSubImm_hK (S op : Bool) (x : Forms.AddSubImm.Fields)
 
 /-! ## GPR-only values -/
 
-/-- The user view's GPRs as the model's GPR file. -/
-def gprVec (u : UserRegs) : Vector (BitVec 64) 31 := Vector.ofFn u.gpr
-
 theorem gprVec_projRegs (m : IsaWitness.Std.State) : gprVec (projRegs m) = m.regs.gpr := by
   apply Vector.ext; intro i hi; simp [gprVec, projRegs]
 
@@ -224,14 +204,6 @@ theorem hWg_of_gpr (Wr : Regs → Regs) (d : Nat) (Fg : Vector (BitVec 64) 31 �
     (_ : m.regs.PSTATE.EL = 0#2) :
     (Wr m.regs).gpr = m.regs.gpr.setIfInBounds d (Fg (gprVec (projRegs m))) := by
   rw [h, gprVec_projRegs]
-
-/-- `Xn` (or `XZR` for `31`) from a GPR file: `AddSubShift.rd64` reads only the GPRs. -/
-def rd64G (n : BitVec 5) (g : Vector (BitVec 64) 31) : BitVec 64 :=
-  if n.toNat = 31 then 0#64 else g[n.toNat]?.getD 0
-
-/-- `Wn` (or `WZR`) from a GPR file. -/
-def rd32G (n : BitVec 5) (g : Vector (BitVec 64) 31) : BitVec 32 :=
-  if n.toNat = 31 then 0#32 else BitVec.extractLsb 31 0 (g[n.toNat]?.getD 0)
 
 theorem rd64_G (n : BitVec 5) (r : Regs) : Forms.AddSubShift.rd64 n r = rd64G n r.gpr := rfl
 theorem rd32_G (n : BitVec 5) (r : Regs) : Forms.AddSubShift.rd32 n r = rd32G n r.gpr := rfl
@@ -260,12 +232,6 @@ theorem writeX64_kept (d : BitVec 5) (v : BitVec 64) (r : Regs) :
 
 /-! ## MOVZ / MOVN / MOVK -/
 
-/-- The move-wide value from a GPR file (`MOVK` reads the old `Rd`). -/
-def moveWideG (op : MoveWideOp) (x : Forms.MoveWide.Fields) (g : Vector (BitVec 64) 31) :
-    BitVec 64 :=
-  if x.sf = 1#1 then Forms.MoveWide.moveResult op x.hw x.imm (rd64G x.Rd g)
-  else Sail.BitVec.zeroExtend (Forms.MoveWide.moveResult op x.hw x.imm (rd32G x.Rd g)) 64
-
 theorem moveWide_hWg (op : MoveWideOp) (x : Forms.MoveWide.Fields) (r : Regs) :
     (Forms.MoveWide.writeResult op x r).gpr =
       r.gpr.setIfInBounds x.Rd.toNat (moveWideG op x r.gpr) :=
@@ -292,11 +258,6 @@ theorem moveWide_kept (op : MoveWideOp) (x : Forms.MoveWide.Fields) (r : Regs) :
 
 /-! ## ADR / ADRP -/
 
-/-- The ADR/ADRP value from the instruction's own PC. -/
-def addrRelU (page : Bool) (o : Forms.AddressRelative.Operands) (u : UserRegs) : BitVec 64 :=
-  (if page then BitVec.updateSubrange u.pc 11 0 0#12 else u.pc) +
-    Forms.AddressRelative.displacement page o
-
 theorem addrRel_hWg (page : Bool) (o : Forms.AddressRelative.Operands) (m : IsaWitness.Std.State)
     (h : m.regs.PSTATE.EL = 0#2) :
     (Forms.AddSubShift.writeX64 o.Rd (Forms.AddressRelative.value page o m.regs) m.regs).gpr =
@@ -306,15 +267,6 @@ theorem addrRel_hWg (page : Bool) (o : Forms.AddressRelative.Operands) (m : IsaW
   simp only [addrRelU, hpc, Forms.AddressRelative.value]
 
 /-! ## Logical (immediate) -/
-
-/-- The logical-immediate operand from a GPR file. -/
-def logicalOperandG (n : Nat) (src : BitVec 5) (g : Vector (BitVec 64) 31) : BitVec n :=
-  if n = 64 then BitVec.castWidth (rd64G src g) else BitVec.castWidth (rd32G src g)
-
-/-- The logical-immediate result at width `n`, from a GPR file. -/
-def logicalImmG {n : Nat} (op : LogicalOp) (src : BitVec 5) (mask : BitVec n)
-    (g : Vector (BitVec 64) 31) : BitVec n :=
-  Forms.LogicalImm.applyOp op (logicalOperandG n src g) mask
 
 theorem logicalImm_hWg {n : Nat} (op : LogicalOp) (setFlags : Bool) (dst src : BitVec 5)
     (mask : BitVec n) (r : Regs) :
@@ -373,10 +325,6 @@ theorem logicalImm_kept {n : Nat} (op : LogicalOp) (setFlags : Bool) (dst src : 
   cases setFlags <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-! ## Shifted-register ADD/SUB and logical (any shift, any width) -/
-
-/-- The register file with GPRs `g` and every other register at its default: the shifted forms'
-results read only the GPRs (`rd64`/`rd32`), so they are values of `g`. -/
-def onGpr (g : Vector (BitVec 64) 31) : Regs := { (default : Regs) with gpr := g }
 
 theorem addSub_onGpr (S op : Bool) (x : Forms.AddSubShift.Fields) (r : Regs) :
     Forms.AddSubShift.result S op x r = Forms.AddSubShift.result S op x (onGpr r.gpr) := rfl

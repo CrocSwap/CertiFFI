@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.KitStpGprDefs
 public import CertiFFI.Card.Rules.Release.Export.KitStpMem
 public import CertiFFI.Card.Rules.Release.Export.KitLdpPostGpr
 public import CertiFFI.Card.Rules.Release.Export.KitStoreUGpr
@@ -28,10 +29,6 @@ open IsaWitness.Std.Mem.Store IsaWitness.Std.Translate
 open IsaWitness.Forms.Impl CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.KitLdpPost
 open CertiFFI.Card.Rules.Release.Export.KitMem CertiFFI.Card.Rules.Release.Export.KitStore
 set_option autoImplicit false
-
-/-- The little-endian pair data: `Xt` in the low 8 bytes, `Xt2` in the high 8. -/
-def stpLE (d1 d2 : BitVec 64) : BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 * 8) :=
-  Sail.BitVec.castWidth (IsaWitness.Forms.Impl.LdstKit.pairFull 64 false d1 d2)
 
 theorem stpData_le (Rt Rt2 : BitVec 5) (r : Regs)
     (hbe : IsaWitness.Forms.Impl.LdstKit.bigEnd r = false) :
@@ -225,7 +222,6 @@ theorem stpOff_step
   rw [hb, ← hpc]
   rfl
 
-
 /-- **One `stpPre` step**: PC + 4, and `t` agrees with `stpRegs` outside `endFp`. -/
 theorem stpPre_step
     [IsaWitness.ModelIface.ModelFacts.ForArch]
@@ -316,7 +312,6 @@ theorem stpPre_step
       H.hnoReset, H.hnoIllegal, H.syncCfg, H.nonSecure, H.hdataBacked⟩ r).2
   rw [hb, ← hpc]
   rfl
-
 
 /-- **L3 `stpOff_gpr`**: `stp Xt, Xt2, [Xn|SP, #imm]` (64-bit, little-endian, no writeback overlap)
 at EL0 with the paired write a planned write in one 16-byte quantity: PC + 4, memory as

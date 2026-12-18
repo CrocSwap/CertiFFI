@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.KitL1BitfieldValDefs
 public import CertiFFI.Card.Rules.Release.Export.KitL1Bitfield
 public import IsaWitness.ModelIface.Arch.Export.KitBitfieldM
 /-!
@@ -26,9 +27,6 @@ bitfield aliases, for card postconditions. Each lemma takes the decoded masks as
 namespace CertiFFI.Card.Rules.Release.Export.KitL1
 open IsaWitness.ModelIface.Model IsaWitness.Forms.Impl IsaWitness.ModelIface.KitBitfieldM
 set_option autoImplicit false
-
-/-- The low `k` bits set (for `k ≤ 64`). -/
-def lowMask64 (k : Nat) : BitVec 64 := BitVec.allOnes 64 >>> (64 - k)
 
 theorem getElem_lowMask64 (k i : Nat) (hk : k ≤ 64) (hi : i < 64) :
     (lowMask64 k)[i] = decide (i < k) := by

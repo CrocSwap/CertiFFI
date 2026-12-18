@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.KitDagExitDefs
 public import CertiFFI.Card.Rules.Release.Export.KitDagLine
 
 /-!
@@ -26,10 +27,6 @@ open CertiFFI.Card.Rules.Std.Cycle.RunG
 namespace CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 set_option autoImplicit false
-
-/-- `t` is at the exit PC `p` with the predicate the card gives that exit. -/
-def ExitAt (exits : List (BitVec 64 × (State → Prop))) (p : BitVec 64) (t : State) : Prop :=
-  ∃ e ∈ exits, e.1 = p ∧ e.2 t
 
 /-- **Forward-branch entry to an exit.** Each body step from index `k` (with `Inv k` and the
 oracle `Q`) exists (`hprog`) and lands at a later index `j < n` with `Inv j`, or at an exit with

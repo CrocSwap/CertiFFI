@@ -1,9 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
-public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
-public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
+public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOkDefs
+public import IsaWitness.Cycle.Interface.S3.Hyp
+public import IsaWitness.Cycle.Interface.S3.V2
+public import IsaWitness.Cycle.Interface.SeeReset
+public import IsaWitness.Cycle.Interface.UserCycleOk
+public import IsaWitness.Forms.Export.Inventory
+public import IsaWitness.ModelIface.Arch.Interface.Defs.Fetch.V22
+public import IsaWitness.ModelIface.Core.Interface.Model
 /-!
 # `Release.Export.LineCert.Defs`: the per-index cycle-start bundle of ANY straight-line EL0 line
 
@@ -19,8 +23,7 @@ stays the card's (its address depends on the LDP's fields and the limb values).
 @[expose] public section
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Std.Cycle.Proof
 
 namespace CertiFFI.Card.Rules.Release.Export.LineCert
 set_option linter.unusedSectionVars false

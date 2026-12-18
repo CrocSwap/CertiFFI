@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1ClosedDefs
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 public import CertiFFI.Card.Rules.Release.Export.SvebCanon
@@ -36,10 +37,6 @@ attribute [local instance] IsaWitness.Release.missingSysStep_inst
   IsaWitness.Release.Export.FormInventory.formsOpen
 local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
 local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := IsaWitness.Release.s3V2Leaves_of_remaining
-
-/-- The base instance a card is stated at (`I0.data = Forms.Export.data`). -/
-abbrev I0 := IsaWitness.Forms.Export.instance (Q := @IsaWitness.Std.Cycle.Proof.CensusEncQV2)
-  (V := IsaWitness.Release.Export.FormInventory.quiet)
 
 /-- `I0` is the export instance (the card's `hI`). -/
 theorem hI0 : I0.data = IsaWitness.Forms.Export.data := rfl

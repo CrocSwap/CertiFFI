@@ -49,7 +49,7 @@ theorem Translation.inputWord (h : Translation l s t va acc aligned n c ad es) :
   rw [Std.ExtHashMap.getD_eq_getD_getElem?, Std.ExtHashMap.getD_eq_getD_getElem?,
     ← Std.ExtHashMap.get?_eq_getElem?, ← Std.ExtHashMap.get?_eq_getElem?, h.secret ⟨i, hi⟩]
 
-theorem Translation.inputRead (h : Translation l s t input acc true 8 c ad es)
+theorem Translation.inputRead (h : Translation l s t (input l) acc true 8 c ad es)
     (addr : ad.paddress.address.toNat = l.inputPA)
     (ram : ∀ j : Fin 8, BackedRam s (l.inputPA + j.val)) :
     Physical t ad 8 acc (readDesc (memOf s) false l.inputPA) := by
@@ -58,7 +58,7 @@ theorem Translation.inputRead (h : Translation l s t input acc true 8 c ad es)
   · rw [addr]; exact (ram 0).2
   · intro j; rw [addr]; exact (h.backed (ram j)).1
 
-theorem Translation.codeRead {i : Nat} (h : Translation l s t (pc i) acc true 4 c ad es)
+theorem Translation.codeRead {i : Nat} (h : Translation l s t (pc l i) acc true 4 c ad es)
     (addr : ad.paddress.address.toNat = l.codePA + 4 * i)
     (ram : ∀ j : Fin 4, BackedRam s (l.codePA + 4 * i + j.val)) :
     ∃ w, Physical t ad 4 acc w := by

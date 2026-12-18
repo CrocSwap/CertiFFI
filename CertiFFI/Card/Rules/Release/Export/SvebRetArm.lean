@@ -1,4 +1,5 @@
 module
+public import CertiFFI.Card.Rules.Release.Export.SvebRetArmDefs
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Rules.Release.Export.SvebRet
@@ -17,10 +18,6 @@ open CertiFFI.Card.Rules.Release.Export.ExcCallOk
 namespace CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms.Impl
 set_option autoImplicit false
-
-/-- The registers `ret` writes over `r` (the target address is fixed from the start registers). -/
-def retWrite (addr : BitVec 64) (r : Regs) : Regs :=
-  { r with _PC := addr, __BranchTaken := true }
 
 /-- **`ret` under any invariant kept by profiling.** With the control stack off, if `K` holds
 after the branch-type writes and every profiling call from a `K` state returns to a `K` state,

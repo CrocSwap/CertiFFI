@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.S3RebuildDefs
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
@@ -64,20 +65,6 @@ theorem see_rebuildLocs : ∀ l ∈ rebuildLocs, (Loc.bInt .SEE).overlaps l = fa
   have h : (rebuildLocs.all fun l => !(Loc.bInt .SEE).overlaps l) = true := by decide +kernel
   simpa using List.all_eq_true.1 h l hl
 
-/-- The cycle-start bundle at `seeReset s`, at the card's `fullInventory`: the hypotheses of
-`CycleKeepsUserSplitPL` other than the per-word obligation. `s3Rebuild` returns it at the next
-cycle, so it iterates. -/
-structure Start (real : Type) [SailReal real] (inv : InventoryWitnesses) (s : State)
-    (c : Translate.Cfg) (acc : AccessDescriptor) (w : BitVec 32) (sF : State) : Prop where
-  H : S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory inv (seeReset s) c acc
-  hcs : CfgScope (seeReset s)
-  hWR : WitnessedRetry inv (seeReset s) c acc
-  hRS : S3RunScope real @LandScopeQ357S inv (seeReset s)
-  hRT : S3RetryScope real @LandScopeQ357S inv (seeReset s)
-  hfetch : __FetchInstr (seeReset s).regs._PC (seeReset s) = .ok (.__A64, w) sF
-  hK : CycleReadyKept (seeReset s)
-  hP : userP (seeReset s)
-
 section
 variable {real : Type} [SailReal real] [SailReal.Laws real] {inv : InventoryWitnesses}
   {s t : State} {c : Translate.Cfg} {acc : AccessDescriptor} {w : BitVec 32} {sF : State}
@@ -136,22 +123,6 @@ theorem next_noReset (B : Start real inv s c acc w sF)
 end
 
 /-! ### The next word (surge R4 inputs) and the assembly -/
-
-/-- The card's per-pc facts for the next word `codeWord b0 b1 b2 b3` at `u` (one hypothesis per
-word). -/
-structure NextWordFacts (inv : InventoryWitnesses) (u : State) (b0 b1 b2 b3 : BitVec 8) :
-    Prop where
-  hcfg : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc u = some acc ∧
-    Translate.InScope u u.regs._PC acc c ∧ c.oaBits < 56
-  hal : u.regs._PC.toNat % 4 = 0
-  hcode : IsaWitness.Release.Export.CodeFetchView.CodeAtPC u u.regs._PC b0 b1 b2 b3
-  hcls : ∃ k, classifyForm (codeWord b0 b1 b2 b3) = some k ∧ (inv k).isSome
-  hldxp : LdxpOverlap128Word (codeWord b0 b1 b2 b3) = false
-  himp : ImpDefSysWord (codeWord b0 b1 b2 b3) = false
-  hesb : EsbWord (codeWord b0 b1 b2 b3) = false
-  h357 : WordOK357S (codeWord b0 b1 b2 b3)
-  hretry : ∀ f0 f, classifyForm (codeWord b0 b1 b2 b3) = some f0 →
-    classifyFormAbove f0.seeIndex (codeWord b0 b1 b2 b3) = some f → (inv f).isSome
 
 /-- Every word an S3 run from a structural start reaches meets the word exclusions (generic
 `inv`; as `UserClassCycle.scope357`). -/

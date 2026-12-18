@@ -4,8 +4,8 @@ public import CertiFFI.Card.Runtime.Defs.ContractsPool
 public import CertiFFI.Card.Runtime.Proofs.HeapNonVacuity
 
 @[expose] public section
-namespace CertiFFI.Runtime
-open IsaWitness.Std.UserView.Abi IsaWitness.Std.Cycle.Call
+namespace CertiFFI.Card.Runtime
+open IsaWitness.Std.UserView.Abi CertiFFI.Card.Rules.Std.Cycle.Call
 set_option autoImplicit false
 
 variable {St : Type} {step : St → St → Prop} {proj : St → CallViewW}
@@ -41,5 +41,5 @@ theorem allocIn_no_immediate_return {Pool : VA → Prop}
       · exact .inr (.inl early)
       · exact .inr (.inr ⟨g', post.1, rest⟩))
 
-end CertiFFI.Runtime
+end CertiFFI.Card.Runtime
 end

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.S.ExitDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Abort
 public import IsaWitness.Release.Export.SveV1.S.Finish
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Pass
@@ -32,24 +33,6 @@ variable [IsaWitness.ModelIface.ModelFacts.Kit.LoadStore.BigEndian.Facts]
 open Bytes
 set_option maxRecDepth 16000
 set_option maxHeartbeats 1800000
-
-def StorePrefix (sX s t : State) (p : BytePlan) (src : Nat → BitVec 8) (ids : List Nat) : Prop :=
-  EventsPrefix s t ∧ dataVATraceV3 (eventDelta s t) = p.rows true ids ∧
-  (DescDisjoint sX → El0PAInjOn sX (fun a => a ∈ p.lanes.map p.va) →
-    ∀ i ∈ p.lanes, ∀ pa, el0WritePA? sX (p.va i) = some pa →
-      t.mem.get? pa = if i ∈ ids then some (src i) else s.mem.get? pa)
-
-def StoreExit (W : Footprint) (sX s : State) (p : BytePlan) (src : Nat → BitVec 8)
-    (acc : AccessDescriptor) (res : EStateM.Result (Sail.Error exception) State Unit) : Prop :=
-  (∃ t, res = .ok () t ∧ ExecInvW W sX t ∧ t.regs = s.regs ∧ StorePrefix sX s t p src p.lanes) ∨
-  ∃ done i rest u t, p.lanes = done ++ i :: rest ∧
-    res = .error (.User (.Error_ExceptionTaken ())) t ∧
-    ExecInvW W sX u ∧ u.regs = s.regs ∧ StorePrefix sX s u p src done ∧
-    EventsPrefix s t ∧ dataVATraceV3 (eventDelta s t) = p.rows true done ∧
-    SveAbortTrace (p.va i) acc s.regs t ∧ Register.SPESampleInFlight.get t.regs = false ∧
-    ∃ c alt, cfgAt sX (p.va i) = some c ∧
-      alt ∈ (translate c (memOf u) (accessOf acc true) (p.va i)).alts ∧
-      t.mem = applyUpdate c.ee u.mem alt.update
 
 theorem storeRunExit {W : Footprint} {sX s : State} {p : BytePlan} {src : Nat → BitVec 8}
     {tag : Bool} {seed : AccessDescriptor} {res : EStateM.Result (Sail.Error exception) State Unit}

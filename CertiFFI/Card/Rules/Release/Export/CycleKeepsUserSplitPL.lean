@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLDefs
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 public import IsaWitness.Cycle.Export.InstrFrameCycleSplitPL
@@ -39,12 +40,6 @@ set_option autoImplicit false
 
 open IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts (agree_refl agree_trans)
 
-/-- The call-site locations beyond `cfgLocs` and `midLocs`. -/
-def ctxLocs : List Loc := [.bBitVec_32 ._EDSCR, .field .«__ThisInstrEnc», .pstate .EL]
-
-/-- The program frame list. -/
-def avoidLocs : List Loc := cfgLocs ++ midLocs ++ ctxLocs
-
 theorem agree_EL {ls : List Loc} {r r' : Regs} (h : Agree ls r r')
     (hm : Loc.pstate .EL ∈ ls) : r.PSTATE.EL = r'.PSTATE.EL := by
   have := congrArg (fun q : Regs => q.PSTATE.EL) (h _ hm)
@@ -53,11 +48,6 @@ theorem agree_EL {ls : List Loc} {r r' : Regs} (h : Agree ls r r')
 theorem agree_enc {ls : List Loc} {r r' : Regs} (h : Agree ls r r')
     (hm : Loc.field .«__ThisInstrEnc» ∈ ls) : r.«__ThisInstrEnc» = r'.«__ThisInstrEnc» := by
   have := congrArg (fun q : Regs => q.«__ThisInstrEnc») (h _ hm); simpa [Loc.copy] using this
-
-/-- The call-site precondition. -/
-def userPcall (s : State) : Prop :=
-  userP s ∧ CensusReady s.regs ∧ Debug.Off s ∧ Debug.UserCtx s ∧ ExecFrame s.regs ∧
-    NonSecureCycle s.regs ∧ KernelMaintainedCfg s.regs
 
 section Det
 variable [IsaWitness.ModelIface.Step.StepFacts]

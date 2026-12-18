@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.L.PrefixDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.FaultPost
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Exit
 import IsaWitness.ModelIface.Step.Export.S3WriteP
@@ -31,14 +32,6 @@ set_option maxHeartbeats 2000000
 attribute [local instance] stepSupplier
 
 open IsaWitness.Std.SimdLength
-
-def LoadPrefixBI (ids : List Nat) (addr : Int → BitVec 64) (acc : AccessDescriptor)
-    (s z : State) : Prop :=
-  ∃ done, ∃ i : Nat, ∃ rest u, ids = done ++ i :: rest ∧
-    Completed (fun j => Mem_read (addr j) 1 acc) done s u ∧
-    u.regs = s.regs ∧ ExecInvW [] s u ∧
-    Mem_read (addr i) 1 acc u = .error (.User (.Error_ExceptionTaken ())) z ∧
-    SveAbortTrace (addr i) acc s.regs z ∧ FaultPostBI (addr i) acc u z
 
 theorem loadBadFoldBI {x s t : State} {ids done : List Nat}
     {addr : Int → BitVec 64} {acc : AccessDescriptor} {i : Nat} {e : Sail.Error exception}

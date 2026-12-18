@@ -23,7 +23,7 @@ theorem boundary_events (u : State) (rest : List Tick) :
     (boundary u rest).events = u.events := by cases rest <;> rfl
 
 theorem BoundaryRun.endpoint (h : BoundaryRun real l t i s xs) :
-    i + xs.length = l.loads + 1 ∧ t.regs._PC = target := by
+    i + xs.length = l.loads + 1 ∧ t.regs._PC = (target l) := by
   induction xs generalizing i s with
   | nil => rw [BoundaryRun] at h; cases h.2.1; exact ⟨h.1, h.2.2⟩
   | cons a xs ih =>

@@ -613,6 +613,7 @@ IsaWitness.Release.Export.UserSveSee	route	Import only, no vocabulary or citatio
 IsaWitness.Release.Export.WalkCongr	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Interface.NormalLeaf	route	Import only, no vocabulary or citation grant
 IsaWitness.Std.MemModel.Bridge.Export.Core	route	Import only, no vocabulary or citation grant
+IsaWitness.Std.MemModel.Bridge.Export.InstructionData.HardwareTrace	route	Import only, no vocabulary or citation grant
 IsaWitness.Std.MemModel.Bridge.Export.InstructionData.StxrFail	route	Import only, no vocabulary or citation grant
 IsaWitness.Std.MemModel.Bridge.Export.InstructionFacts.ExecEnd	route	Import only, no vocabulary or citation grant
 IsaWitness.Std.MemModel.Bridge.Export.InstructionFacts.ExecIface	route	Import only, no vocabulary or citation grant

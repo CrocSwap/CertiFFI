@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Tests.State.S3RebuildStartW11Defs
 public import IsaWitness.Release.Interface.InstructionBytes
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
@@ -32,15 +33,6 @@ open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rule
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 1800000
-
-/-- The EL0 read of VA `i` hits PA `0x20000 + i` with no update, its fetch is mapped, and the
-configuration's output size is below 56 bits. -/
-def chk (i : Nat) : Option Cfg → Bool
-  | some cc => (match okResult (translate cc byte ⟨false, true, false, true⟩ (BitVec.ofNat 64 i))
-      with | some (pa, u) => pa == 0x20000 + i && u.isNone | none => false) &&
-    (okResult (translate cc byte ⟨true, false, false, true⟩ (BitVec.ofNat 64 i))).isSome &&
-    decide (cc.oaBits < 56)
-  | none => false
 
 theorem chk0 : chk 0 (cfgAt st 0#64) = true := by decide +kernel
 theorem chk1 : chk 1 (cfgAt st 1#64) = true := by decide +kernel

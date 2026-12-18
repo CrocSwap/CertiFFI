@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Cycle.Interface.CallContractV2
+public import CertiFFI.Card.Rules.Cycle.Interface.CallContractV2
 /-!
 # The Lean heap as an abstract predicate (runtime-premise plan §4, S3.1). Definitions only.
 
@@ -30,8 +30,8 @@ across a residency change: weaker for the caller, never unsound, since `stable` 
 fact of the premise).
 -/
 @[expose] public section
-namespace CertiFFI.Runtime
-open IsaWitness.Std.UserView.Abi IsaWitness.Std.Cycle.Call
+namespace CertiFFI.Card.Runtime
+open IsaWitness.Std.UserView.Abi CertiFFI.Card.Rules.Std.Cycle.Call
 set_option autoImplicit false
 
 /-- The ghost heap: the allocated blocks, as (address, byte size). -/
@@ -88,5 +88,5 @@ def HeapModel.Sound (M : HeapModel) (L : Layout) (KW : VA → Prop) : Prop :=
         v'.writable va = v.writable va) →
     M.Rep v' h)
 
-end CertiFFI.Runtime
+end CertiFFI.Card.Runtime
 end

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.S.FramesDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Raw
 import IsaWitness.ModelIface.Step.Export.S3DcKit
 import IsaWitness.ModelIface.Core.Export.ModelFacts
@@ -17,16 +18,6 @@ open Bytes
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 1500000
-
-def StoreFrame (r : Regs) (z : State) : Prop :=
-  z.regs.PSTATE.EL ≠ EL0 ∧ z.regs.gpr = r.gpr ∧ z.regs.SP_EL0 = r.SP_EL0 ∧
-  z.regs.bank_BitVec_64 (Exception.elrOf z.regs.PSTATE.EL) = r._PC ∧
-  z.regs.PSTATE.N = r.PSTATE.N ∧ z.regs.PSTATE.Z = r.PSTATE.Z ∧
-  z.regs.PSTATE.C = r.PSTATE.C ∧ z.regs.PSTATE.V = r.PSTATE.V
-
-def StoreFrames (s : State) (res : EStateM.Result (Sail.Error exception) State Unit) : Prop :=
-  (∃ t, res = .ok () t ∧ t.regs = s.regs) ∨
-    ∃ z, res = .error (.User (.Error_ExceptionTaken ())) z ∧ StoreFrame s.regs z
 
 theorem storeFramesOfCut {s v : State} {p vl : Nat} {m : BitVec p} {src : BitVec vl}
     {width n : Nat} {addr : Int → BitVec 64} {tag : Bool} {seed : AccessDescriptor}

@@ -17,8 +17,8 @@ set_option autoImplicit false
 set_option maxRecDepth 16000
 set_option maxHeartbeats 1500000
 theorem Placed.operandBytes {l : Layout} {s : State} {c : Cfg} {ac : Translate.Access}
-    {alt : Alt} (placed : Placed l s input c)
-    (member : alt ∈ (translate c (memOf s) ac input).alts) (j : Fin 8) :
+    {alt : Alt} (placed : Placed l s (input l) c)
+    (member : alt ∈ (translate c (memOf s) ac (input l)).alts) (j : Fin 8) :
     (applyUpdate c.ee s.mem alt.update).get? (l.inputPA + j.val) =
       s.mem.get? (l.inputPA + j.val) := by
   let sf : IsaWitness.ModelIface.Arch.S3Straddle.Facts := inferInstance
@@ -31,12 +31,12 @@ theorem Placed.operandBytes {l : Layout} {s : State} {c : Cfg} {ac : Translate.A
 /-- Operand-state obligations only. The model itself supplies a successful read and
 the eight returned bytes, even if translation updates a leaf. -/
 theorem operandRead {s : State} {c : Cfg} {acc : AccessDescriptor} {l : Layout}
-    (scope : InScope s input acc c) (kind : acc.acctype = .AccessType_GPR)
+    (scope : InScope s (input l) acc c) (kind : acc.acctype = .AccessType_GPR)
     (mem : MemPremises s) (little : runVal (BigEndian acc.acctype) s = some false)
-    (placed : Placed l s input c) (ram : ∀ j : Fin 8, BackedRam s (l.inputPA + j.val))
-    (map : (okResult (translate c (memOf s) (accessOf acc true) input)).map Prod.fst =
+    (placed : Placed l s (input l) c) (ram : ∀ j : Fin 8, BackedRam s (l.inputPA + j.val))
+    (map : (okResult (translate c (memOf s) (accessOf acc true) (input l))).map Prod.fst =
       some l.inputPA) :
-    ∃ v : BitVec 64, ∃ t u, Mem_read input 8 acc s = .ok v t ∧ t.regs = s.regs ∧
+    ∃ v : BitVec 64, ∃ t u, Mem_read (input l) 8 acc s = .ok v t ∧ t.regs = s.regs ∧
       t.mem = applyUpdate c.ee s.mem u ∧
       ∀ j : Fin 8, s.mem.get? (l.inputPA + j.val) = some (v.extractLsb' (8 * j.val) 8) := by
   let fw : IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts := inferInstance
@@ -47,12 +47,12 @@ theorem operandRead {s : State} {c : Cfg} {acc : AccessDescriptor} {l : Layout}
   subst pa
   obtain ⟨a, g, p, alts⟩ := fw.okResult_singleton _ _ _ ok
   let alt : Alt := ⟨.ok l.inputPA a g p, u⟩
-  have member : alt ∈ (translate c (memOf s) (accessOf acc true) input).alts := by
+  have member : alt ∈ (translate c (memOf s) (accessOf acc true) (input l)).alts := by
     rw [alts]
     exact List.mem_cons_self
   obtain ⟨v, t, run, sel, hs, addr, attrs, ng, gp, selected, regs, out, bytes, _⟩ :=
-    rd.alignedGprReadCall (n := 8) scope kind mem (by decide) (by decide)
-      (by unfold inQuantity16; decide) little
+    rd.alignedGprReadCall (n := 8) scope kind mem (by decide) l.alignedVA
+      l.oneQuantity little
       (by
         intro b hb
         rw [alts, List.mem_singleton] at hb

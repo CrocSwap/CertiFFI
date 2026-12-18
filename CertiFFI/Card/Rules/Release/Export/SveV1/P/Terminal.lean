@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.P.TerminalDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Outcome
 public import IsaWitness.ModelIface.Step.Export.SveV1.P.Handoff
 public import IsaWitness.ModelIface.Decode.Export.SveV1.P.BeforeEntry
@@ -20,14 +21,6 @@ open IsaWitness.Std.Exception IsaWitness.Std.Exception.Iesb
 set_option autoImplicit false
 set_option maxRecDepth 24000
 set_option maxHeartbeats 2500000
-
-inductive TerminalExit (s : State) (idx : Int)
-    (result : EStateM.Result (Sail.Error exception) State Unit) : Prop
-  | normal (t : State) (ran : result = .ok () t) (btt : BttNotReset s.regs → BttNotReset t.regs)
-  | undef (t : State) (ran : result = .error (.User (.Error_Undefined ())) t)
-      (same : t.regs = Register.SEE.set idx s.regs)
-  | taken (t : State) (ran : result = .error (.User (.Error_ExceptionTaken ())) t)
-      (btt : BttNotReset s.regs → BttNotReset t.regs) (upper : t.regs.PSTATE.EL ≠ EL0)
 
 theorem entryTerminal {s : State} {idx : Int}
     {result : EStateM.Result (Sail.Error exception) State Unit}

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.KitL1BitfieldDefs
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 public import IsaWitness.Forms.Export
 /-!
@@ -27,20 +28,8 @@ open IsaWitness.ModelIface.Model IsaWitness.Forms.Impl IsaWitness.Std.UserView
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 set_option autoImplicit false
 
-/-- `LogicalImm.operand` from a GPR file: `Xn`/`Wn` (or the zero register) at width `n`, over
-`onGpr`, the kit's one GPR-only view. -/
-def operandG (n : Nat) (src : BitVec 5) (g : Vector (BitVec 64) 31) : BitVec n :=
-  Forms.LogicalImm.operand n src (onGpr g)
-
 theorem operand_G (n : Nat) (src : BitVec 5) (r : Regs) :
     Forms.LogicalImm.operand n src r = operandG n src r.gpr := rfl
-
-/-- The bitfield value from a GPR file (`BFM` reads the old `Rd`). -/
-def bitfieldG {n : Nat} (extend inzero : Bool) (x : Forms.MaskImmediate.Fields)
-    (wmask tmask : BitVec n) (g : Vector (BitVec 64) 31) : BitVec 64 :=
-  BitVec.setWidth 64
-    (Forms.Bitfield.result extend inzero (operandG n x.Rd g) (operandG n x.Rn g)
-      x.immr.toNat x.imms.toNat wmask tmask)
 
 theorem bitfield_hWg {n : Nat} (extend inzero : Bool) (x : Forms.MaskImmediate.Fields)
     (wmask tmask : BitVec n) (r : Regs) :

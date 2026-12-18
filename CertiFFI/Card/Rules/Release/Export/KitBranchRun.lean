@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.KitBranchRunDefs
 public import CertiFFI.Card.Rules.Release.Export.SvebRetArm
 
 /-!
@@ -24,10 +25,6 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms IsaWitness.Form
 open CertiFFI.Card.Rules.Release.Export.SvebM1b (run_bump run_skip run_peek run_setRegs run_test run_call
   run_choose retWrite)
 set_option autoImplicit false
-
-/-- Every profiling call from a `K` state returns, to a `K` state. -/
-def ProfKeeps (K : State → Prop) : Prop :=
-  ∀ (st : State) (op : ProfOp), K st → ∃ t, (Call.profile op).run st = .ok () t ∧ K t
 
 /-- The taken tail's profiling and target write. -/
 theorem profileTarget_run_K (target address : BitVec 64) (kind : BranchType) (cond : Bool)

@@ -4313,7 +4313,8 @@ IsaWitness.Std.Mem.accGPRProg	IsaWitness.ModelIface.Core.Interface.ModelDefs.Kit
 IsaWitness.Std.Mem.mpamGPR0	IsaWitness.ModelIface.Core.Interface.ModelDefs.Kit.Memory.Defs.MpamEL0
 IsaWitness.Std.Mem.nseNS	IsaWitness.ModelIface.Core.Interface.ModelDefs.Kit.Memory.Defs.Security
 IsaWitness.Std.MemModel.BarrierKind	IsaWitness.Std.MemModel.Exec
-IsaWitness.Std.MemModel.Bridge.HwTrace	IsaWitness.Std.MemModel.Bridge.Trace
+IsaWitness.Std.MemModel.Bridge.HwTrace	IsaWitness.Std.MemModel.Bridge.HardwareTrace
+IsaWitness.Std.MemModel.Bridge.HwTrace.bs	IsaWitness.Std.MemModel.Bridge.HardwareTrace
 IsaWitness.Std.MemModel.Bridge.MemReify	IsaWitness.Std.MemModel.Bridge.MemReify
 IsaWitness.Std.MemModel.Bridge.NoExplicitWrite	IsaWitness.Std.MemModel.Bridge.StxrFail
 IsaWitness.Std.MemModel.Bridge.Thread.BAcc	IsaWitness.Std.MemModel.Bridge.Exec

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.KitLoadUDefs
 public import CertiFFI.Card.Rules.Release.Export.SvebLdpStep
 
 /-!
@@ -22,11 +23,6 @@ open IsaWitness.Std.UserView IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.
 open IsaWitness.Forms.Impl CertiFFI.Card.Rules.Release.Export.SvebM1b
 set_option autoImplicit false
 variable {F : Type}
-
-/-- The registers after `setX Rt v` and the SPE tail, from the post-read registers `r`. -/
-def loadRegs (Rt : BitVec 5) (v : BitVec 64) (r : Regs) : Regs :=
-  let r2 := IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 Rt v r
-  if Register.SPESampleInFlight.get r2 then IsaWitness.Forms.Impl.LdstKit.speGPR r2 else r2
 
 theorem bumps_run (ks : List Nat) (s : State) : ∃ s',
     (∀ p, (IsaWitness.Forms.Impl.BtiStep.bumps ks p).run s = p.run s') ∧ s'.regs = s.regs ∧
@@ -86,13 +82,6 @@ theorem loadU_run (dsz regsz : Nat) (sg : Bool) (Rn Rt : BitVec 5) (off : BitVec
     simp only [Bool.not_eq_true] at hs
     simp only [hs, Bool.false_eq_true, ↓reduceIte]
     rfl
-
-/-- The two case programs of `BtiStep.cases E see ks` at `x`. -/
-def BtiCaseProg (E : IsaWitness.Forms.Impl.BtiStep.ExecSpec F) (see : Int) (ks : List Nat) (x : F)
-    (p : Prog) : Prop :=
-  p = IsaWitness.Forms.Impl.BtiStep.decodePrefix see ks (E.prog x) ∨
-  p = IsaWitness.Forms.Impl.BtiStep.decodePrefix see ks (.test btiFault
-    (.call (fun s => .exc (.branchTargetException (pcBits s))) fun _ => E.prog x) (E.prog x))
 
 theorem btiCaseProg_cases (E : IsaWitness.Forms.Impl.BtiStep.ExecSpec F) (see : Int)
     (ks : List Nat) (real : Type) [SailReal real] (x : F) :

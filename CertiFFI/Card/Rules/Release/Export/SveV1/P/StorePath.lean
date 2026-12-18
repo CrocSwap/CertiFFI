@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.P.StorePathDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.StoreIdle
 public import IsaWitness.ModelIface.Step.Export.SveV1.P.StoreIdle
 import IsaWitness.Release.Export.SveV1.Step
@@ -84,13 +85,6 @@ theorem storeBiPath {real : Type} [SailReal real] (a : Fields) (x : State)
   · have live := IsaWitness.ModelIface.Step.S3DataAbort.Facts.cycleExecReady_sameRegs
       (t := u) same.1 seen
     exact .inr ⟨u, same, live, run.trans cut⟩
-
-@[expose] def StoreOutcome (m : SailM Unit) (s : State) : Prop :=
-  AvoidsSErrorAt m s ∧ Decode.NoSee (m s) ∧
-    CycleOutcomeReady CycleExecReady CycleEpilogueReady (m s)
-
-@[expose] def StoreTerminal (m : SailM Unit) (s : State) : Prop :=
-  NoME m s ∧ Decode.NoSee (m s) ∧ KeepsBtt m s
 
 theorem RegisterRelease.storeOutcome {s : State} {idx : Int} {m : SailM Unit}
     (release : RegisterRelease s idx m) : StoreOutcome m s ∧ StoreTerminal m s := by

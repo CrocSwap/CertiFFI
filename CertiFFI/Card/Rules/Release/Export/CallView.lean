@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.CallViewDefs
 public import CertiFFI.Card.Rules.UserView.Interface.Abi
 public import CertiFFI.Card.Rules.Cycle.Interface.CallContract
 public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRunUser
@@ -41,10 +42,6 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle CertiFFI.Ca
 open IsaWitness.Std.UserView.Abi CertiFFI.Card.Rules.Release.Export.SvebAbiView
 
 @[expose] public section
-
-/-- The call view of a model state: `abiView` and the raw TPIDR_EL0. -/
-noncomputable def callView (s : State) : CallView :=
-  { abiView s with tpidr := Register.TPIDR_EL0.get s.regs }
 
 theorem callView_toView (s : State) : (callView s).toView = abiView s := rfl
 
@@ -156,20 +153,6 @@ theorem flatten {St : Type} {step : St → St → Prop} {proj : St → CallView}
     obtain ⟨m2, h2⟩ := ih
     exact ⟨m1 + m2, runS_append h1 h2⟩
 
-/-- A view with the word `0x94000002` (`BL #8`) at PC 0. -/
-def bl8View : CallView where
-  pc := 0
-  sp := 0
-  gpr := fun _ => 0
-  vlow := fun _ => 0
-  fpcr := 0
-  dit := 0
-  ssbs := 0
-  mem := fun va => if va = 0 then some 0x02 else if va = 3 then some 0x94 else some 0
-  readable := fun _ => true
-  exec := fun _ => true
-  tpidr := 0
-
 /-- Non-vacuity of `blTarget`: `BL #8` at PC 0 decodes to target 8. -/
 theorem blTarget_bl8 : blTarget bl8View = some 8 := by
   decide
@@ -186,24 +169,6 @@ theorem stepWithCalls_nil {St : Type} (step : St → St → Prop) (proj : St →
     exact Or.inl ⟨fun ⟨_, _, _, hm⟩ => by simp at hm, h⟩
 
 /-! ## S1.4 facts -/
-
-/-- A call state with all-zero fields except PC and X30. -/
-def entryView (pc ret : VA) : CallView where
-  pc := pc
-  sp := 0
-  gpr := fun i => if i = 30 then ret else 0
-  vlow := fun _ => 0
-  fpcr := 0
-  dit := 0
-  ssbs := 0
-  mem := fun _ => none
-  readable := fun _ => false
-  exec := fun _ => false
-  tpidr := 0
-
-/-- The step that returns to X30 at once and bumps TPIDR_EL0. -/
-def badRetStep (v w : CallView) : Prop :=
-  w = { v with pc := v.gpr 30, tpidr := v.tpidr + 1 }
 
 /-- Non-vacuity, positive: with no steps at all, the contract with post `True` that writes nothing
 is safe at any entry (every run is the entry state; if it is already at `ret`, nothing changed). -/
@@ -236,12 +201,6 @@ theorem not_satisfiesSafe_badRet {σ : Type} (KW : VA → Prop) (C : CallContrac
   · exact not_returnFacts_of_tpidr id _ KW C _ _ g (by decide) hF
 
 /-! ## S1.5 facts -/
-
-/-- The step that returns to X30 at once. -/
-def retStep (v w : CallView) : Prop := w = { v with pc := v.gpr 30 }
-
-/-- The step that stays put. -/
-def loopStep (v w : CallView) : Prop := w = v
 
 /-- Non-vacuity, positive: a callee that returns at once is live for every contract (its only
 own step returns; rank 0). -/

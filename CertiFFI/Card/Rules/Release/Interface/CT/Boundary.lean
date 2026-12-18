@@ -18,7 +18,7 @@ variable (real : Type) [SailReal real]
 
 /-- Each tick still records a raw Sail call. The D306 reset produces no tick. -/
 def BoundaryRun (l : Layout) (t : State) : Nat → State → List Tick → Prop
-  | i, s, [] => i = l.loads + 1 ∧ s = t ∧ s.regs._PC = target
+  | i, s, [] => i = l.loads + 1 ∧ s = t ∧ s.regs._PC = (target l)
   | i, s, a :: rest =>
     ∃ u, Normal real l i s u a ∧ BoundaryRun l t (i + 1) (boundary u rest) rest
 

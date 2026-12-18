@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.LineCert.NextDefs
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 /-!
 # `Release.Export.LineCert.Next`: the next word's facts of any line (`hN` of `line_run`)
@@ -30,18 +31,6 @@ namespace CertiFFI.Card.Rules.Release.Export.LineCert
 open IsaWitness.Release.Export.CodeFetchView (codeWord)
 set_option linter.unusedSectionVars false
 set_option autoImplicit false
-
-/-- The static facts of a line word (decided per word): classified to a form of the full
-inventory, no LDXP-overlap / IMPDEF system / ESB word, `WordOK357S`, every SEE re-decode in the
-full inventory, and no LS64 form either way. -/
-def WordStatic (w : BitVec 32) : Prop :=
-  (∃ k, classifyForm w = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
-  LdxpOverlap128Word w = false ∧ ImpDefSysWord w = false ∧ EsbWord w = false ∧
-  WordOK357S w ∧
-  (∀ f0 f, classifyForm w = some f0 → classifyFormAbove f0.seeIndex w = some f →
-    (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) ∧
-  (∀ f, classifyForm w = some f → f ∉ ls64Forms) ∧
-  (∀ see f, classifyFormAbove see w = some f → f ∉ ls64Forms)
 
 section Next
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}

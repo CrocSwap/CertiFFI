@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.KitStoreUSpDefs
 public import CertiFFI.Card.Rules.Release.Export.KitStoreUGpr
 public import CertiFFI.Card.Rules.Release.Export.KitLdpPostGpr
 import IsaWitness.Release.Export.UserSveReached
@@ -27,19 +28,6 @@ open IsaWitness.Forms.Impl CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.C
 open CertiFFI.Card.Rules.Release.Export.KitMem
 set_option autoImplicit false
 variable {F : Type}
-
-/-- `KitStore.storeCall` for ANY base: address `baseVal Rn r + off` (`SP_EL0` for `Rn = 31`),
-tag-check flag `Rn ≠ 31` as the model's `storeUProg`. -/
-def storeCallB (dsz : Nat) (Rn Rt : BitVec 5) (off : BitVec 64) (Dc : AccessDescriptor)
-    (r : Regs) : Call Unit :=
-  Call.mem (Mem.Call.write (KitLdpPost.baseVal Rn r + off)
-    (IsaWitness.Forms.Impl.LdstKit.dbytes dsz)
-    (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false (Rn.toNat != 31) Dc r)
-    (Sail.BitVec.castWidth (IsaWitness.Forms.Impl.LdstKit.storeData dsz Rt r)))
-
-/-- The store's address at registers `r`, any base. -/
-abbrev storeVAB (Rn : BitVec 5) (off : BitVec 64) (r : Regs) : BitVec 64 :=
-  KitLdpPost.baseVal Rn r + off
 
 /-- **`storeUProg` run** (any base; no SP alignment fault for `Rn = 31`): the one write, then the
     SPE tail. -/

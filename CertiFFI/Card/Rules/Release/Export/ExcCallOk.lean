@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.ExcCallOkDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Outcome
 public import IsaWitness.ModelIface.Step.Export.SveV1.P.Handoff
 public import IsaWitness.ModelIface.Decode.Export.SveV1.P.BeforeEntry
@@ -106,7 +107,6 @@ theorem entryTakenAt {s t : State} {idx : Int} {el : BitVec 2} {rec : ExceptionR
       simp only [ps, entryPState, apply_ite ProcState.EL, ite_self]
     rw [level]; exact nz
 
-
 /-- `entryTakenAt` for any preferred return address and vector offset. -/
 theorem entryTakenAtRet {s t : State} {idx : Int} {el : BitVec 2} {rec : ExceptionRecord}
     {ret : BitVec 64} {off : Int}
@@ -153,11 +153,6 @@ theorem entryTakenAtRet {s t : State} {idx : Int} {el : BitVec 2} {rec : Excepti
     have level : u.regs.PSTATE.EL = el := by
       simp only [ps, entryPState, apply_ite ProcState.EL, ite_self]
     rw [level]; exact nz
-
-/-- The call-site context of the exception-shaped kinds: `entryTerminal`'s hypotheses without
-`haveEL EL3` (no EL3 target here; an EL3 route brings its own `hasEL3` from the call scope). -/
-@[expose] def ExcCtx (s : State) : Prop :=
-  (Debug.Off s ∧ Debug.UserCtx s) ∧ ExecFrame s.regs
 
 /-- Introduction for `ExcCtx` (its body is not exposed to importing modules). -/
 theorem excCtx_of {s : State} (hOff : Debug.Off s) (hU : Debug.UserCtx s) (hE : ExecFrame s.regs) :
@@ -429,7 +424,6 @@ theorem excCallOk_takeException (S : ∀ {α : Type}, State → Call α → Prop
   | sys op => cases op <;> cases hk
   | userSys op => cases op <;> cases hk
   | _ => cases hk
-
 
 /-- The routed target of an argument-free entry (EL1, or EL2 when EL2 is enabled) is never EL3. -/
 theorem notEl3 {el : BitVec 2} (h : el = EL1 ∨ el = EL2) {s : State} :

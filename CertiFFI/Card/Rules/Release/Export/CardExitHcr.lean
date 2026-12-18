@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.CardExitHcrDefs
 public import CertiFFI.Card.Rules.Release.Export.CardExit
 public import IsaWitness.ModelIface.Arch.Export.S3InterruptRoute
 public import IsaWitness.ModelIface.Arch.Export.QuietPoll
@@ -28,13 +29,6 @@ open IsaWitness.Std.UserView IsaWitness.Std.Exception IsaWitness.ModelIface.Arch
 open IsaWitness.Cycle.Proof.S3V2 IsaWitness.Cycle.Proof.User.Entry
 open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardNoRetry
 open CertiFFI.Card.Rules.Release.Export.CardNoRetryG CertiFFI.Card.Rules.Release.Export.CardExit
-
-/-- QuietPend's routing half: no virtual interrupt is routable from EL0. -/
-def RouteQuiet (r : Regs) : Prop :=
-  _get_HCR_EL2_Type_TGE (Register.HCR_EL2.get r) = 1#1 ∨
-    (_get_HCR_EL2_Type_AMO (Register.HCR_EL2.get r) = 0#1 ∧
-      _get_HCR_EL2_Type_IMO (Register.HCR_EL2.get r) = 0#1 ∧
-      _get_HCR_EL2_Type_FMO (Register.HCR_EL2.get r) = 0#1)
 
 theorem routeQuiet_of_quietPend {r : Regs}
     (h : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend r) : RouteQuiet r := h.2

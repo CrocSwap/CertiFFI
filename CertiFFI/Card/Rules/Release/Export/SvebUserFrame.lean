@@ -2,6 +2,7 @@
 Copyright (c) 2026 IsaWitness contributors. Licensed under the Apache License, Version 2.0.
 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SvebUserFrameDefs
 public import CertiFFI.Card.Rules.Release.Export.SvebCycleFrame
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
 public import CertiFFI.Card.Rules.Release.Export.SvebRetArm
@@ -21,12 +22,6 @@ set_option autoImplicit false
 namespace CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-
-/-- `B` keeps `A`'s `SP_EL0`, EL, NZCV and the low 128 bits of every `Z` register. -/
-def UserKept (A B : Regs) : Prop :=
-  B.SP_EL0 = A.SP_EL0 ∧ B.PSTATE.EL = A.PSTATE.EL ∧ B.PSTATE.N = A.PSTATE.N ∧
-    B.PSTATE.Z = A.PSTATE.Z ∧ B.PSTATE.C = A.PSTATE.C ∧ B.PSTATE.V = A.PSTATE.V ∧
-    ∀ i : Fin 32, (B._Z[i]).extractLsb' 0 128 = (A._Z[i]).extractLsb' 0 128
 
 theorem userKept_refl (A : Regs) : UserKept A A :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩

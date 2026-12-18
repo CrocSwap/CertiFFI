@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.S.EntryDefs
 public import IsaWitness.Cycle.Interface.SveV1.MExit
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Mapped
 public import CertiFFI.Card.Execution.Release.Export.SveByteFrame
@@ -36,20 +37,6 @@ attribute [local instance] stepSupplier
 open IsaWitness.Chip IsaWitness.Chip.GB10
 open IsaWitness.ModelIface.Decode.FormsStep.SveAccessCheck
 open Exception.SvcDecode
-
-def StoreEffectWith (failed : State → Prop) (s x : State) (w : BitVec 32) (p : BytePlan)
-    (res : EStateM.Result (Sail.Error exception) State Unit) : Prop :=
-  (∃ t, res = .ok () t ∧ Observed dataVATraceV3 x t p true p.lanes ∧
-    (DescDisjoint s → El0PAInjOn s (fun a => a ∈ p.lanes.map p.va) →
-      ∀ i ∈ p.lanes, ∀ pa, el0WritePA? s (p.va i) = some pa →
-        t.mem.get? pa = some (sourceByte s w p i))) ∨
-  ∃ t, res = .error (.User (.Error_ExceptionTaken ())) t ∧
-    failed t
-
-def StoreEffect (s x : State) (w : BitVec 32) (p : BytePlan)
-    (res : EStateM.Result (Sail.Error exception) State Unit) : Prop :=
-  StoreEffectWith (fun t => ∃ n ≤ p.lanes.length,
-    Observed dataVATraceV3 x t p true (p.lanes.take n)) s x w p res
 
 theorem storeEntryExact {s f x u : State} {c : Cfg} {acc : AccessDescriptor}
     {drawn : __InstrEnc × BitVec 32} {w : BitVec 32} {see : Int}

@@ -30,7 +30,7 @@ theorem Normal.decoder {l : Layout} {i : Nat} {real : Type} [SailReal real] {tic
     ∃ drawn f x pa u, ReachExec s f x drawn (word l i) ∧
       okResult (translate c (memOf s) fetchAccess s.regs._PC) = some (pa, u) ∧
       x.mem = applyUpdate c.ee s.mem u ∧ x.regs.gpr = s.regs.gpr ∧
-      x.regs.gpr[1] = input ∧ x.regs.gpr[30] = target ∧ x.regs._PC = pc i ∧
+      x.regs.gpr[1] = (input l) ∧ x.regs.gpr[30] = (target l) ∧ x.regs._PC = pc l i ∧
       x.regs.__BranchTaken = false := by
   have hyp := fetchHyp h
   obtain ⟨d, f, x, reach⟩ := observedReach hyp step.fetched

@@ -14,10 +14,11 @@ theorem liftBI (st : TransferStart (loadKey true) s w)
     (above : t.regs.PSTATE.EL ≠ EL0) : run real true s t w (zbank t) :=
   ⟨st,hc,above,.inl ⟨rfl,sailImmediate.failed real st hc above⟩⟩
 
-theorem liftBoth (h : TransferSuppliersV2) (imm : Bool) (st : TransferStart (loadKey imm) s w)
+theorem liftBoth {tr : VATrace} (h : LoadFactsV2 tr) (imm : Bool)
+    (st : TransferStart (loadKey imm) s w)
     (hc : (__TopLevel (real := real) () : SailM Unit) s = .ok () t)
     (above : t.regs.PSTATE.EL ≠ EL0) : run real imm s t w (zbank t) :=
-  ⟨st,hc,above,.inl ⟨rfl,sailBoth h real imm st hc above⟩⟩
+  ⟨st,hc,above,.inl ⟨rfl,h.failed real imm st hc above⟩⟩
 
 theorem difference {imm : Bool} {b : ZBank} (h : run real imm s t w b)
     {j : Fin 32} (ne : (b j).extractLsb' 0 128 ≠ (s.regs._Z[j]).extractLsb' 0 128) :

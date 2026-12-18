@@ -1,5 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
+public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
+public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
+public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
+public import CertiFFI.Card.Rules.Release.Export.LineCert.LdstUDefs
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Defs
 public import CertiFFI.Card.Rules.Release.Export.SvebD2Arms
 public import IsaWitness.Release.Export.DrawsPure
@@ -32,44 +37,6 @@ open IsaWitness.Std.Mem.Store
 namespace CertiFFI.Card.Rules.Release.Export.LineCert
 set_option linter.unusedSectionVars false
 set_option autoImplicit false
-
-/-- The single-load site facts at `u` for word `w`: no BTI fault, and every planned read of the
-`dbytes dsz` bytes at `X[Rn] + off` is ready. -/
-def siteLoadU (w : BitVec 32) (see : Int) (dsz : Nat) (Rn : BitVec 5) (off : BitVec 64)
-    (u : State) : Prop :=
-  ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn w) →
-    btiFault { s0 with regs := Register.SEE.set see s0.regs } = false ∧
-    ∀ (st : State) (Dc : AccessDescriptor),
-      st.regs = Register.SEE.set see s0.regs → st.mem = s0.mem →
-      IsaWitness.Std.Leak.ReadReady st
-        (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 Rn s0.regs + off)
-        (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false true Dc
-          (Register.SEE.set see s0.regs))
-        (IsaWitness.Forms.Impl.LdstKit.dbytes dsz) false
-
-/-- The single-load value at `u` for word `w`: every planned read of the `dbytes dsz` bytes at
-`X[Rn] + off` loads `val` (after `loadVal dsz regsz sg`). -/
-def loadBinds (w : BitVec 32) (see : Int) (dsz regsz : Nat) (sg : Bool) (Rn : BitVec 5)
-    (off val : BitVec 64) (u : State) : Prop :=
-  ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn w) →
-    ∀ (st t1 : State) (v : BitVec (IsaWitness.Forms.Impl.LdstKit.dbytes dsz * 8)),
-      st.regs = Register.SEE.set see s0.regs → st.mem = s0.mem →
-      PlannedReadPost st (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 Rn s0.regs + off)
-        (IsaWitness.Forms.Impl.LdstKit.dbytes dsz) v t1 →
-      IsaWitness.Forms.Impl.LdstKit.loadVal dsz regsz sg (Sail.BitVec.castWidth v) = val
-
-/-- The single-store site facts at `u` for word `w`: no BTI fault; the write of `dbytes dsz`
-bytes at `X[Rn] + off` is ready and naturally aligned. -/
-def siteStoreU (w : BitVec 32) (see : Int) (dsz : Nat) (Rn : BitVec 5) (off : BitVec 64)
-    (u : State) : Prop :=
-  ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn w) →
-    btiFault { s0 with regs := Register.SEE.set see s0.regs } = false ∧
-    ∀ (st : State) (Dc : AccessDescriptor),
-      st.regs = Register.SEE.set see s0.regs → st.mem = s0.mem →
-      IsaWitness.Std.Leak.WriteReady st (KitStore.storeVA Rn off st.regs)
-        (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false true Dc st.regs)
-        (IsaWitness.Forms.Impl.LdstKit.dbytes dsz) false false ∧
-      isAligned (KitStore.storeVA Rn off st.regs) (IsaWitness.Forms.Impl.LdstKit.dbytes dsz) = true
 
 private theorem baseVal_ne {Rn : BitVec 5} (hRn : Rn.toNat ≠ 31) (r : Regs) :
     KitLdpPost.baseVal Rn r = IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 Rn r := by

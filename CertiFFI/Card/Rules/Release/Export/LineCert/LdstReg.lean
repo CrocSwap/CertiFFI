@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.KitLdpPost
 public import CertiFFI.Card.Rules.Release.Export.LineCert.SingleMode
 public import CertiFFI.Card.Rules.Release.Export.SvebD2Arms
 public import IsaWitness.Release.Export.DrawsPure

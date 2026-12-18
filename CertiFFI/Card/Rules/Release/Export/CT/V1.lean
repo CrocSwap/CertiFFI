@@ -25,7 +25,7 @@ theorem Normal.unique {a b : Tick} (h : Normal real l i s t a) (k : Normal real 
   exact ⟨rfl, rfl⟩
 
 theorem Run.endpoint (h : Run real l t i s xs) :
-    i + xs.length = l.loads + 1 ∧ t.regs._PC = target := by
+    i + xs.length = l.loads + 1 ∧ t.regs._PC = (target l) := by
   induction xs generalizing i s with
   | nil => rw [Run] at h; cases h.2.1; exact ⟨h.1, h.2.2⟩
   | cons a xs ih =>
@@ -90,7 +90,7 @@ any other witnesses than those produced by the paired proof. -/
 theorem V1.allRuns {inv : InventoryWitnesses} {profile : State → Prop}
     (cert : V1 real inv l profile) (hs : Admitted l profile s) (ht : Admitted l profile t)
     (pair : Related l s t) (a : Run real l u 0 s xs) (b : Run real l v 0 t ys) :
-    xs = ys ∧ xs.length = l.loads + 1 ∧ u.regs._PC = target ∧ v.regs._PC = target ∧
+    xs = ys ∧ xs.length = l.loads + 1 ∧ u.regs._PC = (target l) ∧ v.regs._PC = (target l) ∧
     Leak.cycleLeak s u = Leak.cycleLeak t v ∧ Final l u v := by
   obtain ⟨zs, m, n, left, right, final⟩ := cert.paired s t hs ht pair
   obtain ⟨rfl, rfl⟩ := a.unique left

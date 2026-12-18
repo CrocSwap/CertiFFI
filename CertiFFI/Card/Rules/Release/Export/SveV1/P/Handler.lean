@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.P.HandlerDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Selected
 
 public section
@@ -28,13 +29,6 @@ private theorem kernelAtSee {r : Regs} (kernel : KernelMaintainedCfg r) (idx : I
     change (Atom.sysInt b n).holds { r with bank_Int := RegMap.set r.bank_Int .SEE idx } = true
     simpa [Atom.holds, RegMap.set, ne] using held
   | _ => exact held
-
-structure HandlerExit (s : State) (idx : Int) (ex : exception) (z : State) : Prop where
-  frame : (IsUNDEFINED ex || IsUNPREDICTABLE ex) = true →
-    CycleSynchronousEntryConfig z.regs ∧ KernelMaintainedCfg z.regs
-  undefined : IsExceptionTaken ex ≠ true →
-    ex = .Error_Undefined () ∧ z.regs = Register.SEE.set idx s.regs
-  elevated : IsExceptionTaken ex = true → z.regs.PSTATE.EL ≠ EL0
 
 theorem handlerExit {s z : State} {idx : Int} {ex : exception}
     {result : EStateM.Result (Sail.Error exception) State Unit}

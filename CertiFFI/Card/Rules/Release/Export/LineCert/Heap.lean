@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.LineCert.HeapDefs
 
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Run
 public import CertiFFI.Card.Rules.Release.Export.SeeResetView
@@ -91,20 +92,12 @@ variable
   (words : Nat → BitVec 32) (Site : Nat → State → Prop)
   (Regs : Nat → Vector (BitVec 64) 31 → Prop)
 
-/-- A state predicate that depends only on the EL0 read view on `F` and on the GPR file. -/
-def MemDep (F : BitVec 64 → Prop) (P : State → Prop) : Prop :=
-  ∀ s t : State, (∀ va, F va → Translate.el0ReadByte? t va = Translate.el0ReadByte? s va) →
-    t.regs.gpr = s.regs.gpr → P s → P t
-
 /-- A `MemDep` predicate holds at `seeReset s` iff at `s`. -/
 private theorem memDep_seeReset [IsaWitness.ModelIface.Step.StepFacts] {F : BitVec 64 → Prop}
     {P : State → Prop} (h : MemDep F P) (s : State) :
     P (seeReset s) ↔ P s :=
   ⟨h _ s (fun va _ => (SeeResetView.el0ReadByte?_seeReset s va).symm) rfl,
     h s _ (fun va _ => SeeResetView.el0ReadByte?_seeReset s va) rfl⟩
-
-/-- The site predicate strengthened by the heap predicate. -/
-def SiteH (Site H : Nat → State → Prop) : Nat → State → Prop := fun k u => Site k u ∧ H k u
 
 private theorem ready_siteH {Site H : Nat → State → Prop} {k : Nat} {u : State}
     (h : Ready I hI (real := real) inv words Site k u) (hH : H k u) :

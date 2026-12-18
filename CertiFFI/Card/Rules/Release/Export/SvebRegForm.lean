@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SvebRegFormDefs
 public import IsaWitness.ModelIface.Core.Interface.ModelDefs.Model.BtiStep
 public import IsaWitness.ModelIface.Core.Interface.ModelDefs.Kit.EodCases.Defs
 public import IsaWitness.Forms.Export.Inventory
@@ -22,10 +23,6 @@ set_option autoImplicit false
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
   [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
-
-/-- The register program: draw counters, then one `setRegs` of `W`. -/
-def regProg (sites : List Nat) (W : Regs → Regs) (fp : Footprint) : Prog :=
-  bumps sites (.setRegs (fun _ => W) fp .done)
 
 theorem bumps_run (ks : List Nat) (p : Prog) (s : State) :
     ∃ s', (bumps ks p).run s = p.run s' ∧ s'.regs = s.regs ∧ s'.mem = s.mem := by
@@ -90,14 +87,6 @@ theorem canon_transfer (f : Form) (D : FormData f)
     cases h
     exact hP
   · cases h
-
-/-- The program shape of a register form at fields `fl`: the decode prefix, the optional
-branch-target check, then `regProg sites Wr fp`. -/
-def RegShape (see : Int) (ks sites : List Nat) (Wr : Regs → Regs) (fp : Footprint) (p : Prog) :
-    Prop :=
-  ∃ bti : Bool, p = decodePrefix see ks (if bti then .test btiFault
-    (.call (fun s => .exc (.branchTargetException (pcBits s))) fun _ => regProg sites Wr fp)
-    (regProg sites Wr fp) else regProg sites Wr fp)
 
 /-- **Case transfer.** A property `Q` of the case programs of the form's data `D` at the fields
 `x` encoding `w` holds for every case program of every decoded form `classify` gives for `w`. -/
@@ -164,12 +153,6 @@ theorem regForm_case_run {real : Type} [SailReal real] {inv : InventoryWitnesses
       obtain ⟨t, ht, et, mt⟩ := caseProg_run see ks sites Wr fp bti s hbti
       exact ⟨t, by rw [hp]; exact ht, et, mt⟩
     · cases hd
-
-/-- The program shape of a BTI-split form's case at fields `x`, for any program `P0`: the decode
-prefix, the optional branch-target check, then `P0`. -/
-def BtiShape (see : Int) (ks : List Nat) (P0 : Prog) (p : Prog) : Prop :=
-  ∃ bti : Bool, p = decodePrefix see ks (if bti then .test btiFault
-    (.call (fun s => .exc (.branchTargetException (pcBits s))) fun _ => P0) P0 else P0)
 
 /-- Every case of a BTI-split form whose program at `x` is `P0` has `BtiShape … P0`. -/
 theorem btiCases_shapeG {F : Type} (E : IsaWitness.Forms.Impl.BtiStep.ExecSpec F) (see : Int)

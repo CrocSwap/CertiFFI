@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.LineCert.PairDefs
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Run
 public import IsaWitness.Base.Interface.TwoRun
 /-!
@@ -82,17 +83,6 @@ variable
   (words : Nat → BitVec 32) (Site : Nat → State → Prop)
   (Regs : Nat → Vector (BitVec 64) 31 → Prop)
   (n : Nat) (base ret : BitVec 64) (Fin : State → Prop)
-
-/-- The line's state invariant at index `k`: on the line (`k < n`) the PC at index `k` and
-`Inv k`; at `n` the exit `ret` with `Fin`; `QuietPend` throughout. -/
-def lineSInv (k : Nat) (s : State) : Prop :=
-  (k < n → s.regs._PC = base + BitVec.ofNat 64 (4 * k) ∧
-      Inv I hI (real := real) inv words Site Regs k s) ∧
-    (¬ k < n → s.regs._PC = ret ∧ Fin s) ∧ QuietPend s.regs
-
-/-- The line's label at index `k`, over any labelling `lab`. -/
-def lineLab (lab : Nat → Lab) (k : Nat) : SLab :=
-  { lab := lab k, sinv := lineSInv I hI (real := real) inv words Site Regs n base ret Fin k }
 
 /-- **Paired `Ready`**: a low pair at a line index has `Inv k` (the register predicate and
 `Ready k` at the SEE reset) at both runs. -/

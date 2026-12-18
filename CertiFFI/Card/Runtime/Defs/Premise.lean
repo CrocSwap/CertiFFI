@@ -1,14 +1,14 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Runtime.Defs.Contracts
-public import IsaWitness.Release.Export.CallRule
+public import CertiFFI.Card.Rules.Release.Export.CallRule
 /-!
 # The Lean heap premise, generic form (runtime-premise plan §5, S3.2). Definitions only.
 
 `LeanHeapPremise` is ONE existential over a `HeapModel` (design §5, "one bundle"):
 * `M` is sound for the layout;
 * the allocation entry satisfies `AllocSmall M sz K` and the free entry `FreeSmallCtor M K`
-  (`IsaWitness.Std.Cycle.Call.SatisfiesSafeW`, v2: universal first-return SAFETY only; reviewer-3
+  (`CertiFFI.Card.Rules.Std.Cycle.Call.SatisfiesSafeW`, v2: universal first-return SAFETY only; reviewer-3
   R5 option (iv): the premise states partial correctness through the call, no liveness);
 * ENTRY INTEGRITY, inside the same existential (burn-3 R2): at every card entry the Join presents,
   with the object blocks its arguments point to, `Rep` holds and each block is LIVE in the ghost
@@ -25,8 +25,8 @@ Everything is a parameter here. The CLOSED proposition the premises.tsv row name
 separate module, so that this generic form stays model-agnostic (C-generic).
 -/
 @[expose] public section
-namespace CertiFFI.Runtime
-open IsaWitness.Std.UserView.Abi IsaWitness.Std.Cycle.Call
+namespace CertiFFI.Card.Runtime
+open IsaWitness.Std.UserView.Abi CertiFFI.Card.Rules.Std.Cycle.Call
 set_option autoImplicit false
 
 /-- Block `b` is a persistent Lean object at view `v`: it lies in the protected image and its
@@ -48,5 +48,5 @@ def LeanHeapPremise {St : Type} (step : St → St → Prop) (proj : St → CallV
     ∀ s blocks, Entries s blocks → ∃ h, M.Rep (proj s) h ∧
       ∀ b ∈ blocks, b ∈ h.live ∨ PersistentIn L (proj s) b
 
-end CertiFFI.Runtime
+end CertiFFI.Card.Runtime
 end

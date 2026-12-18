@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.D2049.LineCertDefs
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Line
 /-!
 # `Release.Export.D2049.LineCert`: joint witnesses (D2189) for the generic LineCert run lemmas
@@ -16,12 +17,6 @@ open CertiFFI.Card.Rules.Release.Export.SvebM1b
 namespace CertiFFI.Card.Rules.Release.Export.D2049.LineCert
 set_option autoImplicit false
 
-/-- `s0` with PC `p`. -/
-def at' (s0 : State) (p : BitVec 64) : State := { s0 with regs := { s0.regs with _PC := p } }
-
-/-- One step: PC + 4. -/
-def stepPC (s t : State) : Prop := t.regs._PC = s.regs._PC + 4
-
 theorem step_at (s : State) : stepPC s (at' s (s.regs._PC + 4)) := rfl
 
 theorem run1 : RunG stepPC 1 (at' default 0) (at' (at' default 0) 4) :=
@@ -29,15 +24,6 @@ theorem run1 : RunG stepPC 1 (at' default 0) (at' (at' default 0) 4) :=
 
 theorem run2 : RunG stepPC 2 (at' default 0) (at' (at' (at' default 0) 4) 8) :=
   .succ (step_at (at' default 0)) (.succ (step_at (at' (at' default 0) 4)) (.zero _))
-
-/-- The toy line's invariant: at index `k` the PC is `4k` (reviewer-2 MED: no literal `True`). -/
-def invL : Nat → State → Prop := fun k s => s.regs._PC = BitVec.ofNat 64 (4 * k)
-
-/-- The toy line's exit: the PC is the return address `8`. -/
-def finL : State → Prop := fun t => t.regs._PC = 8
-
-/-- The toy line's oracle: the PC is 4-aligned. -/
-def qL : State → Prop := fun s => s.regs._PC.toNat % 4 = 0
 
 theorem invL_nonconst : invL 0 (at' default 0) ∧ ¬ invL 0 (at' default 4) :=
   ⟨rfl, fun h => (by decide : (4 : BitVec 64) ≠ BitVec.ofNat 64 (4 * 0)) h⟩

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.P.SelectedDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.TerminalDecode
 public import IsaWitness.Release.Export.SveV1.B
 
@@ -13,19 +14,6 @@ open IsaWitness.Std.UserView IsaWitness.Forms.Impl.Forms.Sve
 set_option autoImplicit false
 set_option maxRecDepth 16000
 set_option maxHeartbeats 1600000
-
-structure RegisterRelease (s : State) (idx : Int) (m : SailM Unit) : Prop where
-  outcome : RegisterExit (m s)
-  terminal : TerminalExit s idx (m s)
-  noME : NoME m s
-  noSee : Decode.NoSee (m s)
-  keeps : KeepsBtt m s
-
-structure SelectedRelease (k : DeltaKey) (floor : Option Int) (w : BitVec 32)
-    (s : State) (m : SailM Unit) : Prop extends RegisterRelease s k.desc.see m where
-  mask : w &&& k.desc.mask = k.desc.value
-  rank : floor.getD (-1) < k.desc.see
-  word : WordResult (inventory bytePrograms k) w s
 
 theorem cntbRelease {real : Type} [SailReal real] (x : Cntb.Fields) (s : State)
     (ready : Ready .cntb s) (off : Debug.Off s)

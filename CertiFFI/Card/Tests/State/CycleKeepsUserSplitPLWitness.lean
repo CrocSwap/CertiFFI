@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Tests.State.CycleKeepsUserSplitPLWitnessDefs
 public import CertiFFI.Card.Rules.Release.Export.CensusSteps
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Execution.Assumptions.Premises
@@ -62,12 +63,6 @@ theorem seeReset_st : seeReset st = st := by
     rw [← h, IsaWitness.Std.UserView.LocAlg.regmap_set_self]
   unfold seeReset
   rw [e]
-
-/-- The per-form check at the W11 word: the declared writes avoid `avoidLocs` except
-`PSTATE.EL`, and the calls are `branchTargetException` only. -/
-def okForm {f : Form} (W : FormWitness f) : Bool :=
-  (W.effects.writes.all fun x => avoidLocs.all fun l => l == .pstate .EL || !x.overlaps l) &&
-    W.effects.calls.all fun k => decide (k = .branchTargetException)
 
 theorem matching_ok :
     ((allForms.filter (matchesForm · 0x91000000#32)).all fun f =>

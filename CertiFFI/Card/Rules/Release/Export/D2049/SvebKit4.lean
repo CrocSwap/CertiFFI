@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit4Defs
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
 public import CertiFFI.Card.Rules.Release.Export.SvebRetArm
 public import CertiFFI.Card.Rules.Release.Export.SvebUserKeptProj
@@ -44,9 +45,6 @@ theorem w_gpr_of_endAgree : ∃ A B : ArmFull.Regs, ∀ l : IsaWitness.Std.Loc,
     (∀ y : IsaWitness.Std.Loc, y ∈ IsaWitness.Std.Cycle.InstrFrame.endFp → y.overlaps l = false) →
       IsaWitness.Std.Agree [l] A B :=
   ⟨default, default, fun _ _ => CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree.agree_refl _ _⟩
-
-/-- `ORR X0, X1, X2`. -/
-def orr : IsaWitness.Forms.Impl.Forms.LogicalShift.Operands := ⟨1#1, 0#5, 1#5, 2#5, 0#2, 0#6⟩
 
 theorem w_logical_hW : ∃ (_ : ArmFull.LogicalOp) (_ : Bool)
     (o : IsaWitness.Forms.Impl.Forms.LogicalShift.Operands),

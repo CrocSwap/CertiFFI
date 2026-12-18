@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.Observed.Sve
-public import IsaWitness.Release.Export.SveV1.JoinV2
+public import IsaWitness.Chip.Interface.SveV1.LV2
 public import IsaWitness.Release.Export.SveV1.JoinBI
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Cycle
 open CertiFFI.Card.Rules.Std.SveV1
@@ -21,19 +21,9 @@ theorem immediate : failed true := by
   intro real inst s t w start run ne
   exact sailEntry (sailImmediate.failed real start run ne) w
 
-theorem fromLibc (h : Libc.Transfers) : failed true := by
-  intro real inst s t w start run ne
-  exact sailEntry (h.load.failed real start run ne) w
-
 theorem fromV2 {tr : VATrace} (h : LoadFactsV2 tr) (imm : Bool) : failed imm := by
   intro real inst s t w start run ne
   exact sailEntry (h.failed real imm start run ne) w
-
-theorem sailBoth (h : TransferSuppliersV2) : LoadFacts.failedV2 := h.failedLoad
-
-theorem both (h : TransferSuppliersV2) (imm : Bool) : failed imm := by
-  intro real inst s t w start run ne
-  exact sailEntry (sailBoth h real imm start run ne) w
 
 theorem effectBound (h : LoadEffectsBI s t w) : effects dataVATraceV3 s t w := by
   rcases h with ok|⟨trace,ne,z⟩

@@ -45,7 +45,7 @@ theorem Placed.fetchUpdate {pa : Nat} {u : Option LeafUpdate}
 theorem Normal.operand (step : Normal real l i s t tick)
     (h : L1CycleStartPremises357S canon inv s c acc) (placed : Placed l s s.regs._PC c) :
     ∃ drawn f x, ReachExec s f x drawn (word l i) ∧
-      x.regs.gpr[1] = input ∧ x.regs.gpr[30] = target ∧ x.regs._PC = pc i ∧
+      x.regs.gpr[1] = (input l) ∧ x.regs.gpr[30] = (target l) ∧ x.regs._PC = pc l i ∧
       x.regs.__BranchTaken = false ∧
       ∀ j : Fin 8, x.mem.get? (l.inputPA + j.val) = s.mem.get? (l.inputPA + j.val) := by
   obtain ⟨d, f, x, _, _, reach, ok, mem, _, base, lr, addr, branch⟩ := step.decoder h

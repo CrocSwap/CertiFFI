@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.KitStpWDefs
 public import CertiFFI.Card.Rules.Release.Export.KitStpGpr
 import IsaWitness.Release.Export.UserSveReached
 
@@ -26,14 +27,6 @@ open IsaWitness.Std.Mem.Store IsaWitness.Std.Translate
 open IsaWitness.Forms.Impl CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.KitLdpPost
 open CertiFFI.Card.Rules.Release.Export.KitMem CertiFFI.Card.Rules.Release.Export.KitStore
 set_option autoImplicit false
-
-/-- The pair data: `pairFull` of `W[Rt]`, `W[Rt2]` at the endianness `bigEnd r`. -/
-def stpDataW (Rt Rt2 : BitVec 5) (r : Regs) :
-    BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 32 * 8) :=
-  Sail.BitVec.castWidth (IsaWitness.Forms.Impl.LdstKit.pairFull 32
-    (IsaWitness.Forms.Impl.LdstKit.bigEnd r)
-    (IsaWitness.Forms.Impl.LdstKit.storeData 32 Rt r)
-    (IsaWitness.Forms.Impl.LdstKit.storeData 32 Rt2 r))
 
 /-- **The store-pair program run** (32-bit, signed offset, `post = false`, no overlap). -/
 theorem pairStoreW_run (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (wb tc : Bool) (s : State)
@@ -130,12 +123,6 @@ theorem pairStoreW_run (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (wb tc : Bool) (
         simp only [Bool.not_eq_true] at hs
         simp only [hs, Bool.false_eq_true, ↓reduceIte]
         rfl
-
-/-- The `StpOffset` program at the fields `x` (32-bit, no overlap): `pairStoreProg` at
-`base + imm`. -/
-def stpOffWProg (x : Forms.LoadStore.StpOffset.Fields) : Prog :=
-  IsaWitness.Forms.Impl.LdstKit.pairStoreProg 32 x.Rn x.Rt x.Rt2
-    (Forms.LoadStore.StpOffset.offset x) false false false false (Forms.LoadStore.StpOffset.tc x)
 
 /-- Every case of `stp (signed offset)` (32-bit, no writeback overlap) is the decode prefix, the
 optional branch-target check, then `stpOffWProg`. -/
@@ -307,10 +294,6 @@ theorem stpOffW_instr
       cases herr
 
 end
-
-/-- The little-endian pair data: `Wt` in the low 4 bytes, `Wt2` in the high 4. -/
-def stpLEW (d1 d2 : BitVec 32) : BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 32 * 8) :=
-  Sail.BitVec.castWidth (IsaWitness.Forms.Impl.LdstKit.pairFull 32 false d1 d2)
 
 theorem stpDataW_le (Rt Rt2 : BitVec 5) (r : Regs)
     (hbe : IsaWitness.Forms.Impl.LdstKit.bigEnd r = false) :

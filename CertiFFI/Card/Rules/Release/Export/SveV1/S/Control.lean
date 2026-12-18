@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.S.ControlDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Exit
 import IsaWitness.Release.Export.SveV1.Step
 import IsaWitness.ModelIface.Step.Export.S3DcKit
@@ -27,12 +28,6 @@ set_option maxRecDepth 16000
 set_option maxHeartbeats 2000000
 
 attribute [local instance] stepSupplier
-
-def St1bFaultMemory (va : BitVec 64) (acc : AccessDescriptor) (u t : State) : Prop :=
-  ∃ c, cfgAt u va = some c ∧
-    ∃ alt ∈ (translate c (memOf u) (accessOf acc true) va).alts,
-      (∃ kind level, alt.outcome = .fault kind level) ∧
-      t.mem = applyUpdate c.ee u.mem alt.update ∧ t.tags = u.tags
 
 theorem storeByteMemory {W : Footprint} {sX s : State}
     {va : BitVec 64} {acc : AccessDescriptor} (v : BitVec 8)

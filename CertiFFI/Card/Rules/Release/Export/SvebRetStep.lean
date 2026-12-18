@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SvebRetStepDefs
 public import CertiFFI.Card.Rules.Release.Export.SvebRet
 public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRun
 public import CertiFFI.Card.Execution.Cycle.Export.Mid
@@ -24,14 +25,6 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.UserView IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open IsaWitness.Forms.Impl
 set_option autoImplicit false
-
-/-- The `ret` side conditions at the post-prefix state with registers `r`. DO NOT CITE: the
-profile clause (all registers kept) is likely unsatisfiable (the PMU writes `CycleAmbient`); use
-`SvebRetArm` (`ret_arm`, `ret_gpr_K`), which carries `StepReady` through profiling instead. -/
-def RetReady (r : Regs) (m : Std.ExtHashMap Nat (BitVec 8)) : Prop :=
-  IsaWitness.Forms.Impl.Forms.Branch.gcsPushAt r = false ∧
-  ∀ (st : State) (op : ProfOp), st.regs = retRegs r → st.mem = m →
-    ∃ t, (Call.profile op).run st = .ok () t ∧ t.regs = st.regs ∧ t.mem = st.mem
 
 /-- A `ret` case program runs to `retFinal` of the post-prefix registers. -/
 theorem ret_case_run (real : Type) [SailReal real] (Rn : BitVec 5) (p : Prog)

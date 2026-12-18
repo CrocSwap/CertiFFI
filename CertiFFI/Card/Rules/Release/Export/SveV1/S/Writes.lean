@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.S.WritesDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Gate
 public import IsaWitness.ModelIface.Step.Export.SveV1.P.StoreIdle
 import IsaWitness.Release.Export.SveV1.Step
@@ -21,16 +22,6 @@ attribute [local instance] stepSupplier
 set_option autoImplicit false
 set_option maxRecDepth 22000
 set_option maxHeartbeats 1500000
-
-def Writes (x : Fields) (r : Regs) (y t : State) : Prop :=
-  let vl := (lengthAt r).toNat
-  let m := pValue (pg x) (Sail.Int.toNatChecked (Int.ediv vl 8)) r
-  let ids := (List.range' 0 (lanes x vl)).filter fun i : Nat => Mask.active m (width x) i
-  let addr := address x.imm4.toInt (lanes x vl) (base x.rn r)
-  let src := zValue (zt x) vl r
-  ∃ seed, let acc := accSVEV2 .MemOp_STORE false true (x.rn.toNat != 31) seed y.regs
-          ByteFold (fun i a b => ∃ v, Mem_set (addr i) 1 acc (lowByte src (width x) i) a = .ok v b)
-            (fun _ _ _ => False) ids y t ids none
 
 theorem selectedWrites {real : Type} [SailReal real] {s t : State} {w : BitVec 32}
     (chip : MatchesChipFull gb10 s.regs) (ram : DataMemoryBacked s)

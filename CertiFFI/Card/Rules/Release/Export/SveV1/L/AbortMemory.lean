@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.L.AbortMemoryDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Prefix
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Gate
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Frame
@@ -61,16 +62,6 @@ variable {real : Type} [SailReal real] {x s z t : State} {w : BitVec 32}
 open IsaWitness.ModelIface.Step.SveV1
 
 open IsaWitness.Std.Mem IsaWitness.Std.Cycle.Proof.S3V2Surge
-
-def AbortMemoryBI (a : Ld1bBi.Fields) (s z : State) : Prop :=
-  let n := Sail.Int.toNatChecked (Int.ediv (lengthAt s.regs).toNat 8)
-  let m := pValue (Ld1bBi.pg a) n s.regs
-  let addr := Ld1bBi.address a.imm4.toInt n (base a.rn s.regs)
-  ∃ (v : State) (seed : AccessDescriptor),
-    let acc := accSVEV2 .MemOp_LOAD false true (a.rn.toNat != 31) seed v.regs
-    v.regs = Register.SEE.set DeltaKey.ld1bBi.desc.see s.regs ∧ v.mem = s.mem ∧
-    Mask.anyActive m 8 = true ∧
-    LoadPrefixBI ((List.range' 0 n).filter fun j : Nat => Mask.active m 8 j) addr acc v z
 
 theorem loadFinishMemoryBI (a : Ld1bBi.Fields) {u : State} {ex : exception}
     (ram : DataMemoryBacked s) (mem : Mem.Store.MemPremises s) (inv : ExecInvW [] s s)

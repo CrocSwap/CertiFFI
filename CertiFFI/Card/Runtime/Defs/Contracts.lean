@@ -21,8 +21,8 @@ reviewer-3 R3): a continuation may store into it, and a store to a non-writable 
 a fault the card forbids.
 -/
 @[expose] public section
-namespace CertiFFI.Runtime
-open IsaWitness.Std.UserView.Abi IsaWitness.Std.Cycle.Call
+namespace CertiFFI.Card.Runtime
+open IsaWitness.Std.UserView.Abi CertiFFI.Card.Rules.Std.Cycle.Call
 set_option autoImplicit false
 
 /-- `MI_SMALL_SIZE_MAX` = `MI_SMALL_WSIZE_MAX * sizeof(void*)` = 128 * 8 (mimalloc.h:122-123 of the
@@ -59,5 +59,5 @@ def FreeSmallCtor (M : HeapModel) (K : Nat) : CallContractW Heap where
   writes v h va := (∃ sz, (v.gpr 0, sz) ∈ h.live ∧ InBlock (v.gpr 0, sz) va) ∨ M.private_ v va
   stack := K
 
-end CertiFFI.Runtime
+end CertiFFI.Card.Runtime
 end

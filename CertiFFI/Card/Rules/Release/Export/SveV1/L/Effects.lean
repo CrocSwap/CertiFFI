@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.L.EffectsDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Body
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Retired
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Gate
@@ -52,13 +53,6 @@ open IsaWitness.ModelIface.Decode.FormsStep.SveAccessCheck
 variable {s f x u z t : State} {c : Translate.Cfg} {acc : AccessDescriptor}
     {drawn : __InstrEnc × BitVec 32} {w : BitVec 32} {idx : Int}
     {p : BytePlan}
-
-def LoadEffectsBI (s t : State) (w : BitVec 32) : Prop :=
-  let p := planOf s w false true
-  (t.regs.PSTATE.EL = EL0 ∧ Observed dataVATraceV3 s t p false p.lanes ∧
-    ∀ i < p.vlBits / 8, i ∉ p.lanes →
-      ((projRegsSve t).zfull (w.extractLsb' 0 5).toFin).extractLsb' (8 * i) 8 = 0#8) ∨
-  TransferFault dataVATraceV3 s t p false ∧ t.regs.PSTATE.EL ≠ EL0 ∧ LoadFacts.entryZ s t
 
 theorem loadEffectsBI {decode : SailM Unit}
     (start : TransferStart (loadKey true) s w) (H : FetchHyp s c acc)

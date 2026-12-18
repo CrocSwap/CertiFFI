@@ -62,16 +62,16 @@ theorem Related.walkPair (h : Related l s t) : WalkPair s t := by
 /-- First aligned eight-byte load translation, with a common nonfaulting descriptor.
 No supplied runs, post-states, trace equality or after-the-fact descriptor read list. -/
 theorem pairedInput (installed : Installed l s) (pair : Related l s t)
-    (left : InScope s input acc c) (right : InScope t input acc d)
+    (left : InScope s (input l) acc c) (right : InScope t (input l) acc d)
     (kind : accessOf acc true = IsaWitness.Std.Release.readAccess)
     (cs : V3Scope.TScope s) (ct : V3Scope.TScope t)
-    (ps : Placed l s input c) (pt : Placed l t input d) :
-    ∃ a u v, Translation l s u input acc true 8 c a (eventDelta s u) ∧
-      Translation l t v input acc true 8 d a (eventDelta t v) ∧
-      a.vaddress = input ∧ a.fault.statuscode = Fault.Fault_None ∧
+    (ps : Placed l s (input l) c) (pt : Placed l t (input l) d) :
+    ∃ a u v, Translation l s u (input l) acc true 8 c a (eventDelta s u) ∧
+      Translation l t v (input l) acc true 8 d a (eventDelta t v) ∧
+      a.vaddress = (input l) ∧ a.fault.statuscode = Fault.Fault_None ∧
       a.paddress.address.toNat = l.inputPA ∧ a.paddress.paspace = PASpace.PAS_NonSecure ∧
       (eventDelta s u).map slot = (eventDelta t v).map slot ∧ WalkPairAfter s t u v := by
-  have mapped : Translate.el0ReadPA? s input = some l.inputPA := by
+  have mapped : Translate.el0ReadPA? s (input l) = some l.inputPA := by
     simpa using installed.data 0
   obtain ⟨a, u, v, first, second, slots, final⟩ :=
     pairedTranslation left right cs ct ps pt pair.walkPair (fun _ => pair.agree) true 8
@@ -81,16 +81,16 @@ theorem pairedInput (installed : Installed l s) (pair : Related l s t)
 /-- The fetch translation at any linked offset, including the terminal return. -/
 theorem pairedFetch (installed : Installed l s) (pair : Related l s t)
     {i : Nat} (index : i ≤ l.loads)
-    (left : InScope s (pc i) acc c) (right : InScope t (pc i) acc d)
+    (left : InScope s (pc l i) acc c) (right : InScope t (pc l i) acc d)
     (kind : accessOf acc true = UserView.fetchAccess)
     (cs : V3Scope.TScope s) (ct : V3Scope.TScope t)
-    (ps : Placed l s (pc i) c) (pt : Placed l t (pc i) d) :
-    ∃ a u v, Translation l s u (pc i) acc true 4 c a (eventDelta s u) ∧
-      Translation l t v (pc i) acc true 4 d a (eventDelta t v) ∧
-      a.vaddress = pc i ∧ a.fault.statuscode = Fault.Fault_None ∧
+    (ps : Placed l s (pc l i) c) (pt : Placed l t (pc l i) d) :
+    ∃ a u v, Translation l s u (pc l i) acc true 4 c a (eventDelta s u) ∧
+      Translation l t v (pc l i) acc true 4 d a (eventDelta t v) ∧
+      a.vaddress = pc l i ∧ a.fault.statuscode = Fault.Fault_None ∧
       a.paddress.address.toNat = l.codePA + 4 * i ∧ a.paddress.paspace = PASpace.PAS_NonSecure ∧
       (eventDelta s u).map slot = (eventDelta t v).map slot ∧ WalkPairAfter s t u v := by
-  have mapped : Translate.el0FetchPA? s (pc i) = some (l.codePA + 4 * i) := by
+  have mapped : Translate.el0FetchPA? s (pc l i) = some (l.codePA + 4 * i) := by
     simpa using installed.code i index 0
   obtain ⟨a, u, v, first, second, slots, final⟩ :=
     pairedTranslation left right cs ct ps pt pair.walkPair (fun _ => pair.agree) true 4

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.KitLdpPostData
 public import CertiFFI.Card.Rules.Release.Export.KitLdpPostDefs
 public import CertiFFI.Card.Rules.Release.Export.SvebLdpStep
 
@@ -43,20 +44,6 @@ theorem run_baseProg (Rn : BitVec 5) (s : State)
     unfold IsaWitness.Forms.Impl.LdstKit.baseProg
     rw [ite_eq_right_of_eq_false _ _ (eq_false h), run_peek]
     simp only [baseVal, h, ite_false]
-
-/-- The registers after the pair writes, the base writeback to `a` and the SPE tail, from the
-post-read registers `r`. -/
-def postRegs (Rt Rt2 Rn : BitVec 5) (a : BitVec 64)
-    (v : BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 * 8)) (r : Regs) : Regs :=
-  let h := IsaWitness.Forms.Impl.LdstKit.halves 64 (IsaWitness.Forms.Impl.LdstKit.bigEnd r)
-      (Sail.BitVec.castWidth v)
-  let r2 := IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 Rt2
-      (IsaWitness.Forms.Impl.LdstKit.pval false h.2)
-    (IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 Rt (IsaWitness.Forms.Impl.LdstKit.pval false
-        h.1) r)
-  let r3 := if Rn.toNat = 31 then { r2 with SP_EL0 := a }
-    else IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 Rn a r2
-  if Register.SPESampleInFlight.get r3 then IsaWitness.Forms.Impl.LdstKit.speGPR r3 else r3
 
 theorem postLoad_run (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (s : State)
     (hsp : Rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad s.regs = false)
@@ -135,12 +122,6 @@ theorem postLoad_run (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (s : State)
       simp only [Bool.not_eq_true] at hs
       simp only [hs, Bool.false_eq_true, ↓reduceIte]
       rfl
-
-/-- The `LdpPost` program at the fields `x` (64-bit, no overlap): `pairLoadProg` post-index with
-writeback. -/
-def ldpPostProg (x : Forms.LoadStore.LdpPost.Fields) : Prog :=
-  IsaWitness.Forms.Impl.LdstKit.pairLoadProg 64 false x.Rn x.Rt x.Rt2
-    (Forms.LoadStore.LdpPost.offset x) true true false false (Forms.LoadStore.LdpPost.tc x)
 
 /-- Every case of `ldp` post-index (64-bit, no writeback overlap, `Xt ≠ Xt2`) is the decode prefix,
 the optional branch-target check, then `ldpPostProg`. -/

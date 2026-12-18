@@ -1,4 +1,5 @@
 module
+public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEndDefs
 public import CertiFFI.Card.Rules.Release.Export.CensusSteps
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 public import IsaWitness.Cycle.Export.InstrFrameCycleSplitPL
@@ -30,12 +31,6 @@ open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk CertiFFI.Card.Rules.Rel
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 set_option autoImplicit false
-
-/-- What the program must leave alone for the BTYPE carry: the next branch type and the word. -/
-def btLocs : List Loc := [.field .BTypeNext, .bBitVec_32 .__ThisInstr]
-
-/-- The top 20 bits that `btypeUpdate` excludes (the ERET family). -/
-def eretTop : BitVec 20 := 0b11010110100111110000#20
 
 section Frame
 variable {canon : InventoryWitnesses} [hF : IsaWitness.Cycle.Proof.S3V2Top.Facts canon]
@@ -166,14 +161,6 @@ end Start
 
 /-! ### The per-word obligation over any list (generalizes `formAvoidsOkPL_rebuild_of_check`) -/
 
-/-- The declared-writes check of word `w` against `ls` (`PSTATE.EL` excepted: the census covers
-it). -/
-noncomputable def writesOkL (ls : List Loc) (w : BitVec 32) : Bool :=
-  (allForms.filter (matchesForm · w)).all fun f =>
-    match IsaWitness.Release.Export.FormInventory.fullInventory f with
-    | none => true
-    | some W => W.effects.writes.all fun x => ls.all fun l => l == .pstate .EL || !x.overlaps l
-
 theorem form_mem_filter {w : BitVec 32}
     {d : DecodedForm IsaWitness.Release.Export.FormInventory.fullInventory}
     (hd : classify IsaWitness.Release.Export.FormInventory.fullInventory w = some d ∨
@@ -283,6 +270,5 @@ theorem next_btype_s3 (B : Start real inv s c acc w sF)
   exact next_btype B hav (hti_of_s3 IsaWitness.Export.S4.s4_fetchInstr B.H w) hw hcyc
 
 end StartS3
-
 
 end CertiFFI.Card.Rules.Release.Export.SvebM1b

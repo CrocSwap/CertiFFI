@@ -1,14 +1,15 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.KitLdpPost
+public import CertiFFI.Card.Rules.Release.Export.KitLdpPostDefs
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Defs
+public import IsaWitness.ModelIface.Arch.Interface.Defs.Memory.Defs.StoreStmt
+public import IsaWitness.ModelIface.Step.Export.InstructionData.FlatAccess
 
 /-! Addressing modes and site predicates for single-register transfers. -/
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.KitLdpPost
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Mem.Store
 
 namespace CertiFFI.Card.Rules.Release.Export.KitLoadW

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.MemModelStxrFailScopedDefs
 public import CertiFFI.Card.Execution.Release.Export.MonitorWalkReady
 public import IsaWitness.ModelIface.Step.Export.StxrFailWalkX
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.Export.Concurrency
@@ -36,14 +37,6 @@ set_option autoImplicit false
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
 open IsaWitness.Std.MemModel.Bridge IsaWitness.Std.Leak
 
-/-- A valued write with an SME, DCZero or GCS arch access kind: classified explicit by the bridge
-(`armCls`) but not by the CT lane's `isExplicitV3`. -/
-def IsArchExtraWrite : Sail.ConcurrencyInterfaceV1.Event → Prop
-  | .memWrite _ _ _ (.AK_arch (.SAcc_SME _)) (some _) _ => True
-  | .memWrite _ _ _ (.AK_arch (.SAcc_DCZero _)) (some _) _ => True
-  | .memWrite _ _ _ (.AK_arch (.SAcc_GCS _)) (some _) _ => True
-  | _ => False
-
 /-- A bridge explicit write is a valued `memWrite` with an `isExplicitV3` kind, or an
 SME/DCZero/GCS write. -/
 theorem explicitWrite_cases (e : Sail.ConcurrencyInterfaceV1.Event) (h : IsExplicitWrite e) :
@@ -63,13 +56,6 @@ theorem explicitWrite_cases (e : Sail.ConcurrencyInterfaceV1.Event) (h : IsExpli
           | (exfalso; unfold Thread.armCls at h; simp at h)
       | _ => exfalso; unfold Thread.armCls at h; simp at h
   | _ => exact h.elim
-
-/-- Unconditional form (any state): NOT proved here and stays OPEN. The scoped form is
-`exclusivePass_noArchExtra` below. -/
-def ExclusivePassNoArchExtra : Prop :=
-  ∀ (va : BitVec 64) (n : Int) (s t : IsaWitness.Std.State) (b : Bool),
-    AArch64_ExclusiveMonitorsPass va n s = .ok b t →
-      ∀ e ∈ eventDelta s t, ¬ IsArchExtraWrite e
 
 /-- **Scoped composition**: the CT lane's conclusion (`exclusivePass_noSve`:
 `dataVATraceV3 (eventDelta s t) = []`) plus no SME/DCZero/GCS write in the same events gives no
@@ -203,31 +189,6 @@ theorem noExplicitWrite_of_preserves {α : Type} {p : SailM α}
   | ok _ t => intro he hs; simp only [finSt, stateOf] at he hs; rw [hs] at he; exact (key _ he).elim
   | error _ t =>
     intro he hs; simp only [finSt, stateOf] at he hs; rw [hs] at he; exact (key _ he).elim
-
-/-- **O-StxrFail, scoped form (Doug, 20261216T214519)**: as `Bridge.StxrFailPathNoExplicitWrite`,
-except that the monitor check is covered only for SUCCESSFUL runs (`.ok b t`) from states in the
-CT scope (`exclusivePass_noArchExtra`: EL20 regime, no RME, debug off (MDE = HDE = 0), AArch64
-EL0, data memory backed, `.ok` translation, model TLB off, access width 1..16, footprint invariant
-`ExecInvW`). Every other component is unconditional, as in the unscoped obligation. -/
-def StxrFailPathNoExplicitWriteCT : Prop :=
-  (∀ (W : Footprint) (sX s t : IsaWitness.Std.State) (va : BitVec 64) (n : Nat) (b : Bool),
-    WriteFpOK W → sX.regs.PSTATE.nRW = 0#1 → DataMemoryBacked sX → Mem.Store.MemPremises sX →
-    ExecInvW W sX s → Translate.runVal (TranslationRegime EL0) sX = some .Regime_EL20 →
-    SizeOK n → AArch64_ExclusiveMonitorsPass va (n : Int) s = .ok b t →
-    ∀ e ∈ eventDelta s t, ¬ IsExplicitWrite e) ∧
-  (∀ address : BitVec 64, NoExplicitWrite (SPESetDataVirtualAddress address)) ∧
-  NoExplicitWrite (readReg ArmFull.Register.SPESampleInFlight) ∧
-  (∀ (n : Int) (width : Nat), NoExplicitWrite (X_read n width)) ∧
-  (∀ (n : Int) (width : Nat) (v : BitVec width), NoExplicitWrite (X_set n width v)) ∧
-  NoExplicitWrite (SP_read ()) ∧ NoExplicitWrite (CheckSPAlignment ()) ∧
-  (∀ (memop : MemOp) (acqrel tagchecked : Bool),
-    NoExplicitWrite (CreateAccDescExLDST memop acqrel tagchecked)) ∧
-  (∀ acctype : AccessType, NoExplicitWrite (BigEndian acctype)) ∧
-  (∀ n : Nat, NoExplicitWrite (__UNKNOWN_bits n)) ∧
-  (∀ n : Nat, NoExplicitWrite (Sail.ConcurrencyInterfaceV1.PreSail.occLabel n : SailM _)) ∧
-  (∀ (l : Sail.ConcurrencyInterfaceV1.ChoiceLabel) (n : Nat),
-    NoExplicitWrite (Sail.ConcurrencyInterfaceV1.PreSail.undefined_bitvector_at l n : SailM _)) ∧
-  (∀ (b : Bool) (msg : String), NoExplicitWrite (ArmFull.assert b msg))
 
 open IsaWitness.Std.Leak IsaWitness.Std.Kit.Core.ObservationFrame in
 /-- **The scoped O-StxrFail obligation holds.** -/

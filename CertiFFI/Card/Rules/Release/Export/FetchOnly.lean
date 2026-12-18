@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.FetchOnlyDefs
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.Export.Exec
 import IsaWitness.Std.MemModel.Export.Core
 
@@ -9,12 +10,6 @@ namespace CertiFFI.Card.Rules.Std.MemModel.Bridge
 open IsaWitness.Std.MemModel.Bridge IsaWitness.Std.MemModel.Bridge.Thread
 open IsaWitness.Std.MemModel
 set_option autoImplicit false
-/-- A fetch or walk log with no classified reads and no writes, including
-failed writes. The address bounds remain a separate InRange obligation. -/
-@[expose] def FetchOnly : Sail.ConcurrencyInterfaceV1.Event → Prop
-  | .memRead _ _ _ kd _ => armCls kd = none
-  | .memWrite _ _ _ _ _ _ => False
-  | _ => True
 
 theorem FetchOnly.covered {e : Sail.ConcurrencyInterfaceV1.Event} (h : FetchOnly e) :
     Covered armCls e := by

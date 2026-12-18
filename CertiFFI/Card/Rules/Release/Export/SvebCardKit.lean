@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SvebCardKitDefs
 public import CertiFFI.Card.Rules.Release.Export.SvebRegFormStep
 public import CertiFFI.Card.Rules.Release.Export.SvebLdpRead
 public import CertiFFI.Card.Rules.Release.Export.SvebRetStep
@@ -34,8 +35,6 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 set_option autoImplicit false
 
-
-
 theorem writeX64_gpr (d : BitVec 5) (v : BitVec 64) (r : Regs) (hd : d.toNat ≠ 31) :
     (IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 d v r).gpr = r.gpr.setIfInBounds d.toNat v :=
         by
@@ -52,7 +51,6 @@ theorem rd64_of (n : BitVec 5) (r : Regs) (hn : n.toNat < 31) :
 theorem see_rd64 (see : Int) (n : BitVec 5) (r : Regs) :
     IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 n (Register.SEE.set see r) =
         IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 n r := rfl
-
 
 /-- The general registers avoid the cycle-end footprint. -/
 theorem gpr_avoids_endFp (i : Fin 31) :
@@ -99,7 +97,6 @@ theorem logical_wr (op : LogicalOp) (inv : Bool) (o :
       IsaWitness.Forms.Impl.Forms.LogicalShift.result,
           IsaWitness.Forms.Impl.Forms.LogicalShift.value, h1, h2,
     h3, shift0]
-
 
 theorem castWidth_toNat {n m : Nat} (x : BitVec n) (h : n = m) :
     (Sail.BitVec.castWidth (m := m) x).toNat = x.toNat := by
@@ -254,13 +251,10 @@ theorem addSub_hW (op : Bool) (x : IsaWitness.Forms.Impl.Forms.AddSubShift.Field
         r.PSTATE.EL := by
   rw [V.addSub_wr op x h1]; exact writeX64_hW _ _ _
 
-
 namespace U
 
 theorem castWidth_toNat0' {n m : Nat} (x : BitVec n) (h : n = m) :
     (Sail.BitVec.castWidth (m := m) x).toNat = x.toNat := by subst h; simp
-
-def ux : IsaWitness.Forms.Impl.Forms.MaskImmediate.Fields := ⟨1#1, 1#1, 63#6, 63#6, 8#5, 0#5⟩
 
 theorem ux_masks : (IsaWitness.Forms.Impl.Forms.Bitfield.masks ux).map
     (fun p => (p.1.toNat, p.2.toNat)) = some (2 ^ 64 - 1, 1) := by
@@ -492,19 +486,6 @@ theorem normAddr_id (r : Regs) (v : BitVec 64) (h : v.toNat < 2 ^ 55) :
     exact IsaWitness.ModelIface.SvebCardVal.zeroExtend_low55 v h
   · rfl
 
-/-- The region of an `n`-instruction straight-line body at `base`. -/
-def InLine (base : BitVec 64) (n : Nat) (pc : BitVec 64) : Prop :=
-  ∃ k, k < n ∧ pc = base + BitVec.ofNat 64 (4 * k)
-
-/-- The straight-line invariant: at index `k` the body invariant, at `ret` the final one. -/
-def LineI (base : BitVec 64) (n : Nat) (ret : BitVec 64) (Inv : Nat → State → Prop)
-    (Fin : State → Prop) (pc : BitVec 64) (s : State) : Prop :=
-  (∃ k, k < n ∧ pc = base + BitVec.ofNat 64 (4 * k) ∧ Inv k s) ∨ (pc = ret ∧ Fin s)
-
-/-- The rank: instructions left. -/
-def lineRank (base : BitVec 64) (n : Nat) (pc : BitVec 64) (_ : State) : Nat :=
-  n - (pc - base).toNat / 4
-
 theorem idx_of {base : BitVec 64} {n k : Nat} (hn : 4 * n < 2 ^ 64) (hk : k < n) :
     (base + BitVec.ofNat 64 (4 * k) - base).toNat / 4 = k := by
   have : base + BitVec.ofNat 64 (4 * k) - base = BitVec.ofNat 64 (4 * k) := by
@@ -560,8 +541,6 @@ theorem line_entryToReturn (step : State → State → Prop) (base ret : BitVec 
   rcases hIt with ⟨k, hk, hpk, _⟩ | ⟨_, hf⟩
   · exact absurd ⟨k, hk, hret ▸ hpk⟩ hout
   · exact hf
-
-
 
 /-! ## Re-exports for cards (G2: a card cites only card-interface modules) -/
 

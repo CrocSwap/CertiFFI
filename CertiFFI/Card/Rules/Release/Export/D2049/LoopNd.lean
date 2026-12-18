@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.D2049.LoopNdDefs
 public import CertiFFI.Card.Rules.Release.Export.D2049.Loop
 /-!
 # `Release.Export.D2049.LoopNd`: the loop rule at a nondeterministic step (reviewer-2 LOW-1)
@@ -21,14 +22,6 @@ open CertiFFI.Card.Rules.Release.Export.D2049.Loop
 
 namespace CertiFFI.Card.Rules.Release.Export.D2049.LoopNd
 set_option autoImplicit false
-
-/-- The countdown that also increments `x1`. -/
-def decX (s : State) : State :=
-  { s with regs := { s.regs with _PC := s.regs._PC - 1,
-                                 gpr := s.regs.gpr.set 1 (s.regs.gpr[1] + 1) } }
-
-/-- One step: the PC counts down by one; `x1` is kept or incremented. -/
-def stepN (s t : State) : Prop := t = dec s ∨ t = decX s
 
 /-- Every state has two different successors. -/
 theorem stepN_two (s : State) : ∃ t t', stepN s t ∧ stepN s t' ∧ t ≠ t' := by

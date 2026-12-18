@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.CardFetchOkDefs
 public import CertiFFI.Card.Rules.Release.Export.CardExit
 public import CertiFFI.Card.Execution.Release.Export.ActualFetch
 public import CertiFFI.Card.Execution.Release.Export.FetchFaultAt
@@ -36,15 +37,6 @@ variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   [IsaWitness.ModelIface.ModelFacts.ForArch] [IsaWitness.ModelIface.Arch.S3Fetch.Facts]
   [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
   {inv : InventoryWitnesses} {u : State} {c : Translate.Cfg} {acc : AccessDescriptor}
-
-/-- The fetch translation's all-alternatives-succeed premise at `u`'s PC (the `mapped` arm of
-`FetchTranslationOutcome`). -/
-abbrev FetchAllOk (u : State) (c : Translate.Cfg) (acc : AccessDescriptor) : Prop :=
-  ∀ alt ∈ (Translate.translate c (Translate.memOf u) (Translate.accessOf acc true)
-      u.regs._PC).alts,
-    ∃ pa a g p, alt.outcome = .ok pa a g p ∧
-      (∀ i < 4, Translate.isMMIO (pa + i) = false) ∧ pa + 4 < 2 ^ 56 ∧
-      (∀ i < 4, ((Translate.applyUpdate c.ee u.mem alt.update).get? (pa + i)).isSome)
 
 /-- **D2376 V3a-1 (sve-b).** At a 4-aligned PC whose fetch translation succeeds on every
 alternative, the word `w` at the PC is EL0-fetchable, each of its four bytes has an EL0 fetch

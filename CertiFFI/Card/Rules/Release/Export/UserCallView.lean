@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.UserCallViewDefs
 public import CertiFFI.Card.Rules.UserView.Interface.Abi
 public import CertiFFI.Card.Rules.Release.Export.CallBlEntry
 public import CertiFFI.Card.Rules.UserView.Export.Abi
@@ -45,21 +46,6 @@ open IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Std.Cycle.Call IsaWitness.Std.UserView.Abi CertiFFI.Card.Rules.Release.Export.CallRule
 set_option autoImplicit false
-
-/-- **The EL0 call view of a state.** -/
-def userCallView (y : State) : CallViewW :=
-  { pc := y.regs._PC
-    sp := y.regs.SP_EL0
-    gpr := fun i => y.regs.gpr[i]
-    vlow := fun i => (y.regs._Z[i]).extractLsb' 0 128
-    fpcr := y.regs.FPCR
-    dit := y.regs.PSTATE.DIT
-    ssbs := y.regs.PSTATE.SSBS
-    mem := el0ReadByte? y
-    readable := fun va => (el0ReadPA? y va).isSome
-    exec := fun va => (el0FetchPA? y va).isSome
-    tpidr := y.regs.bank_BitVec_64 .TPIDR_EL0
-    writable := fun va => (el0Write? y va).isSome }
 
 theorem pc_eq (y : State) : (userCallView y).pc = y.regs._PC := rfl
 theorem lr_eq (y : State) : (userCallView y).gpr 30 = y.regs.gpr[30] := rfl

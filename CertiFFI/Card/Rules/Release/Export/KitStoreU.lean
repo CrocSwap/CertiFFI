@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.KitStoreUDefs
 public import CertiFFI.Card.Rules.Release.Export.KitLoadU
 
 /-!
@@ -24,18 +25,6 @@ open IsaWitness.Std.UserView IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.
 open IsaWitness.Forms.Impl CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.KitLoad
 set_option autoImplicit false
 variable {F : Type}
-
-/-- The registers after the SPE tail, from the post-write registers `r`. -/
-def storeRegs (r : Regs) : Regs :=
-  if Register.SPESampleInFlight.get r then IsaWitness.Forms.Impl.LdstKit.speGPR r else r
-
-/-- The store's write call at registers `r` (base `X[Rn]`, access descriptor from `Dc`). -/
-def storeCall (dsz : Nat) (Rn Rt : BitVec 5) (off : BitVec 64) (Dc : AccessDescriptor)
-    (r : Regs) : Call Unit :=
-  Call.mem (Mem.Call.write (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 Rn r + off)
-    (IsaWitness.Forms.Impl.LdstKit.dbytes dsz)
-    (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false true Dc r)
-    (Sail.BitVec.castWidth (IsaWitness.Forms.Impl.LdstKit.storeData dsz Rt r)))
 
 /-- **`storeUProg` run** (base `Rn ≠ SP`): the one write, then the SPE tail. -/
 theorem storeU_run (dsz : Nat) (Rn Rt : BitVec 5) (off : BitVec 64)

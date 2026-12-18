@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.MemModelSeqlockBarWitnessDefs
 public import CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRunWitness
 @[expose] public section
 /-!
@@ -29,19 +30,7 @@ open CertiFFI.Card.Rules.Release.Export.MemModelRunB CertiFFI.Card.Rules.Release
 open CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRun
 open CertiFFI.Card.Rules.Release.Export.MemModelSeqlockRunWitness
 
-/-- A bridge step lifted to a `SailStepB` (cycle start state `s0`, hardware memory `∅`). -/
-def lift (s0 : IsaWitness.Std.Kit.Closure.St) : RunStep → SailStepB
-  | .cycle x => .cycle x s0 ∅
-  | .atomic .os ws => .atomic .os ws
-  | .atomic .env ws => .atomic .env ws
-
-/-- The seqlock witness run as a `SailRunB`. -/
-def runB : SailRunB := ⟨run.init, run.steps.map (lift default)⟩
-
 theorem runB_toBridge : runB.toBridge = run := rfl
-
-/-- The executed runs: exactly the seqlock witness run with its thread map. -/
-def Exec (R : SailRunB) (t : Nat → Nat) : Prop := R = runB ∧ t = thr
 
 /-- **W5**: the barrier-form C2 premise holds for `Exec`, for every chip configuration. -/
 theorem conformsBar (C : ChipMemConfig) : ConformsRunMTBarSail C Exec := by

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserDefs
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Execution.Release.Export.Retry
 public import IsaWitness.Release.Export.SveV1.Step
@@ -132,13 +133,6 @@ theorem census_of_agree {r r' : Regs} (h : Agree cfgLocs r r') (hc : CensusReady
   · unfold GptConfigWellFormed at e3 ⊢
     simp only [Register.GPCCR_EL3, Regs.ref_BitVec_64, ← eGP, ← eF] at e3 ⊢; exact e3
   · unfold RealmEL2 at e4 ⊢; simp only [← eF] at e4 ⊢; exact e4
-
-/-- The locations carried from `sMid` to `t` (all outside `endFp`). -/
-def midLocs : List Loc :=
-  kcfgLocs ++ [.field .FeatureImpl, .bInt .«__max_implemented_sveveclen»,
-    .bInt .«__max_implemented_smeveclen», .bBitVec_64 .SCR_EL3, .bBitVec_64 .HCR_EL2,
-    .bBitVec_64 .TCR_EL1, .bBitVec_64 .TCR_EL2, .bBitVec_32 .SCR, .bBitVec_64 .MDCCSR_EL0,
-    .pstate .nRW]
 
 theorem midLocs_end : ∀ l ∈ midLocs, ∀ x ∈ endFp, x.overlaps l = false := by
   decide +kernel

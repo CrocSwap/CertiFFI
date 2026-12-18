@@ -21,8 +21,8 @@ public import CertiFFI.Card.Runtime.Defs.Premise
   (so segment 2's stores clobber neither the caller's frame nor `.rodata`/`.data`).
 -/
 @[expose] public section
-namespace CertiFFI.Runtime
-open IsaWitness.Std.UserView.Abi IsaWitness.Std.Cycle.Call
+namespace CertiFFI.Card.Runtime
+open IsaWitness.Std.UserView.Abi CertiFFI.Card.Rules.Std.Cycle.Call
 set_option autoImplicit false
 
 /-- `CallEntryW`'s body restated here (C-card G2): elaborating `gpr 30` in this module makes
@@ -32,7 +32,7 @@ restatement by unfolding and proof irrelevance. -/
 theorem callEntryW_unfold {St σ : Type} {proj : St → CallViewW} {Resv : CallViewW → Nat → Prop}
     {entry : VA} {C : CallContractW σ} {s : St} {ret : VA} {g : σ}
     (h : CallEntryW proj Resv entry C s ret g) :
-    (proj s).pc = entry ∧ (proj s).gpr 30 = ret ∧ SpAligned (proj s).toView ∧
+    (proj s).pc = entry ∧ (proj s).gpr 30 = ret ∧ CertiFFI.Card.Rules.Std.UserView.Abi.SpAligned (proj s).toView ∧
       Resv (proj s) C.stack ∧ C.pre (proj s) g := h
 
 /-- The reservation conjunct of a `CallEntryW`. -/
@@ -141,5 +141,5 @@ theorem allocSmall_avoids {M : HeapModel} {L : Layout} {KW : VA → Prop} {sz K 
     ¬ L.stackResv va ∧ ¬ L.image va ∧ ¬ L.envPages va ∧ ¬ KW va :=
   hS.1 v' va (Or.inl (hpost.2.1 va hin).2.2.2.1)
 
-end CertiFFI.Runtime
+end CertiFFI.Card.Runtime
 end

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Tests.State.SynLdpAStartDefs
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Tests.State.SynLdpASys
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
@@ -204,13 +205,6 @@ theorem readDescDisjoint : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjo
       have hpage := chain_ok_page (layout x d hx) hm rfl
       omega
     · cases hp
-
-/-- The leaf check: the EL0 read leaf of VA `i` (if any) is not Device memory. -/
-def leafChk (i : Nat) : Option Cfg → Bool
-  | some c => match (translate c byteC ⟨false, true, false, true⟩ (BitVec.ofNat 64 i)).leaf with
-    | some (_, _, d, _) => !(c.attrs ⟨false, true, false, true⟩ d.toNat).device
-    | none => true
-  | none => true
 
 theorem leafAll : (List.range 0x180).all (fun i => leafChk i (cfgAt stS 0#64)) = true := by
   decide +kernel

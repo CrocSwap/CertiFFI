@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.P.LoadPathDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.StorePath
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.LoadIdle
 public import IsaWitness.ModelIface.Step.Export.SveV1.P.LoadIdle
@@ -100,11 +101,6 @@ theorem loadBiOutcome {real : Type} [SailReal real] (a : Fields) (x : State)
   apply done.move
   exact (Decode.decodeExecute_eq_of_noSee _ x phase.1.off
     (by rw [raw]; exact done.2.1)).trans raw
-
-@[expose] noncomputable def loadWalk (a : Fields) (vl : Nat) (r : Regs) (init : BitVec vl)
-    (data : BitVec 8) (acc : AccessDescriptor) : Prog :=
-  let mask := pValue (pg a) (Sail.Int.toNatChecked (Int.ediv vl 8)) r
-  transfer a mask init data acc (Bytes.base a.rn r)
 
 theorem loadBiQuery {real : Type} [SailReal real] {w : BitVec 32} {floor : Option Int}
     (a : Fields) (eq : encode a = w) (sel : select w floor = some (.extra .ld1bBi))

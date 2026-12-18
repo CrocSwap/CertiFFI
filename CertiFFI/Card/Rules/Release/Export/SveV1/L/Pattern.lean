@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.L.PatternDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Frame
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.ReadTrace
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
@@ -66,18 +67,6 @@ theorem loadWriteUpdateBI {vl : Nat} (d : Fin 32) (v : BitVec vl)
   cases ran.symm.trans wr
   exact ⟨b, update⟩
 
-def LoadPatternBI (x z : State) (a : Ld1bBi.Fields) : Prop :=
-  (∃ value, z.regs._Z = (SimdReg.updateZ (Ld1bBi.zt a) value x.regs)._Z) ∧
-      let vl := (lengthAt x.regs).toNat
-      let n := Sail.Int.toNatChecked (Int.ediv vl 8)
-      let m := pValue (Ld1bBi.pg a) n x.regs
-      ∃ (v : State) (seed : AccessDescriptor) (init : BitVec vl) (data : BitVec 8),
-        GateFrame {x with regs := Register.SEE.set DeltaKey.ld1bBi.desc.see x.regs} v ∧
-        let addr := Ld1bBi.address a.imm4.toInt n (base a.rn x.regs)
-        let desc := accSVEV2 .MemOp_LOAD false true (a.rn.toNat != 31) seed v.regs
-        (load m (Ld1bBi.zt a) n addr desc data init).run v = .ok () z ∧
-        ReadTraceBI m (Ld1bBi.zt a) addr desc init v z z
-
 theorem loadPatternBI
     (hit : w &&& DeltaKey.ld1bBi.desc.mask = DeltaKey.ld1bBi.desc.value)
     (ready : Ready .ld1bBi x) (matched : MatchesChipFull gb10 x.regs)
@@ -116,7 +105,6 @@ theorem loadPatternBI
     have live := IsaWitness.ModelIface.Step.S3DataAbort.Facts.cycleExecReady_sameRegs gate.1 seen
     obtain ⟨_, bad, _⟩ := spFaultExit live (by rw [gate.1]; exact inv.1.1.2.1)
     cases (fault.trans bad).symm.trans pass
-
 
 theorem loadPatternCycleBI {c : Translate.Cfg} {acc : AccessDescriptor}
     (H : FetchHyp s c acc) (matched : MatchesChipFull gb10 s.regs)

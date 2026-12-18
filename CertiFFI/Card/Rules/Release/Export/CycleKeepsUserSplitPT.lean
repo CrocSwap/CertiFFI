@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPTDefs
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 /-!
@@ -35,9 +36,6 @@ open IsaWitness.Std.Regime IsaWitness.Std.Cycle.InstrFrame IsaWitness.Release
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 set_option autoImplicit false
-
-/-- The call-site scope: the run scope and the census call condition. -/
-def scallPT {α : Type} (u : State) (c : Call α) : Prop := LandScopeQ357S u c ∧ CensusEncQV2 u c
 
 theorem callArgs_and {Q1 Q2 : ∀ {α : Type}, State → Call α → Prop} {p : Prog}
     {G : Regs → Prop} (h1 : p.CallArgs Q1 G) (h2 : p.CallArgs Q2 G) :

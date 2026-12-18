@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrameDefs
 public import CertiFFI.Card.Rules.Release.Export.SvebReachFrame
 public import CertiFFI.Card.Execution.Release.Export.ReadVisible
 public import IsaWitness.ModelIface.Step.Interface.S3Undef
@@ -72,9 +73,6 @@ theorem eq_of_bytes {n : Nat} {a b : BitVec (n * 8)}
   have hj8 : j % 8 < 8 := Nat.mod_lt _ (by omega)
   have hsum : 8 * (j / 8) + j % 8 = j := Nat.div_add_mod j 8
   simpa [hj8, hsum] using e
-
-/-- `hi ++ lo` as 16 bytes (low half first in memory). -/
-def pair16 (lo hi : BitVec 64) : BitVec (16 * 8) := (hi ++ lo).cast (by decide)
 
 /-- The low and high halves of `pair16 lo hi`. -/
 theorem pair16_halves (lo hi : BitVec 64) :

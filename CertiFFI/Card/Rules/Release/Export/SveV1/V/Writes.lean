@@ -1,5 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.V.ByteSites
+public import IsaWitness.Release.Export.SveV1.Libc
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Frame
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Sites
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Compare

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.ProfileCallOkDefs
 public import CertiFFI.Card.Rules.Release.Export.ExcCallOk
 public import IsaWitness.ModelIface.Arch.Export.S3ProfileOff
 public import IsaWitness.ModelIface.Core.Export.ModelFacts
@@ -24,9 +25,6 @@ open IsaWitness.Std IsaWitness.Std.Cycle.Proof CertiFFI.Card.Rules.Release.Expor
 open IsaWitness.ModelIface.Arch.S3ProfileOff
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions IsaWitness.ModelIface.Model
 set_option autoImplicit false
-
-/-- `CycleAmbient` without `EDSCR` (its head): what a profiling call may write under `Debug.Off`. -/
-def profileWs : List Loc := CycleAmbient.tail
 
 theorem cycleAmbient_cons : CycleAmbient = .bBitVec_32 ._EDSCR :: profileWs := rfl
 

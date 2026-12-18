@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.L.GateDefs
 public import CertiFFI.Card.Execution.Release.Export.SveAccess
 public import CertiFFI.Card.Execution.Release.Export.SveGateFrame
 public import CertiFFI.Card.Execution.Release.Export.SveEntryRuns
@@ -25,12 +26,6 @@ set_option autoImplicit false
 set_option maxRecDepth 22000
 set_option maxHeartbeats 1200000
 attribute [local instance] stepSupplier
-
-def ByteStopL (s : State) (result : EStateM.Result (Sail.Error exception) State Unit) : Prop :=
-  (∃ t, GateFrame s t ∧ result = .error (.User (.Error_Undefined ())) t) ∨
-  ∃ (before : State) (el : BitVec 2) (rec : ExceptionRecord),
-    GateFrame s before ∧ Iesb.EntryCtx el before ∧ CatchQuiet before ∧
-    result = AArch64_TakeException el rec before.regs._PC 0 before
 
 theorem ByteStopL.prepend {s t : State} {result} (a : GateFrame s t)
     (b : ByteStopL t result) : ByteStopL s result := by

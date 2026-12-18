@@ -19,10 +19,10 @@ structure Tick where
   slots : List (Option Event)
 
 def successor (l : Layout) (i : Nat) : BitVec 64 :=
-  if i < l.loads then pc (i + 1) else target
+  if i < l.loads then pc l (i + 1) else (target l)
 
 def expected (l : Layout) (i : Nat) : List (Nat × Option Nat × Nat) :=
-  if i < l.loads then [(l.inputPA, some input.toNat, 8)] else []
+  if i < l.loads then [(l.inputPA, some (input l).toNat, 8)] else []
 
 def Bound (inv : InventoryWitnesses) (l : Layout) : Prop :=
   ∀ i, i ≤ l.loads →
@@ -32,10 +32,10 @@ variable (real : Type) [SailReal real]
 
 structure Normal (l : Layout) (i : Nat) (s t : State) (tick : Tick) : Prop where
   index : i ≤ l.loads
-  start : s.regs._PC = pc i
-  first : s.regs._PC ≠ target
-  base : s.regs.gpr[1] = input
-  lr : s.regs.gpr[30] = target
+  start : s.regs._PC = pc l i
+  first : s.regs._PC ≠ (target l)
+  base : s.regs.gpr[1] = (input l)
+  lr : s.regs.gpr[30] = (target l)
   installed : Installed l s
   fetched : Exception.SvcDecode.cycleA64Word s = some (word l i)
   cycle : (__TopLevel (real := real) () : SailM Unit) s = .ok () t
@@ -47,7 +47,7 @@ structure Normal (l : Layout) (i : Nat) (s t : State) (tick : Tick) : Prop where
 
 /-- No skip rule. The last cycle must itself be the return. -/
 def Run (l : Layout) (t : State) : Nat → State → List Tick → Prop
-  | i, s, [] => i = l.loads + 1 ∧ s = t ∧ s.regs._PC = target
+  | i, s, [] => i = l.loads + 1 ∧ s = t ∧ s.regs._PC = (target l)
   | i, s, a :: rest => ∃ u, Normal real l i s u a ∧ Run l t (i + 1) u rest
 
 /-- X0 contains secret data. The other GPRs, status and non-secret bytes are public. -/

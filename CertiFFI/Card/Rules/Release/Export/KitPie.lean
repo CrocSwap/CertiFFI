@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.KitPieDefs
 public import CertiFFI.Card.Rules.Release.Export.KitL1Adrp
 /-!
 # IsaWitness.Release.Export.KitPie
@@ -22,15 +23,6 @@ open CertiFFI.Card.Rules.Release.Export.KitL1
 namespace CertiFFI.Card.Rules.Release.Export.KitPie
 open IsaWitness.Release.Export
 set_option autoImplicit false
-
-/-- The load base is 4 KiB-aligned (`ADRP` pages shift with it). -/
-def Aligned (b : BitVec 64) : Prop := b.toNat % 4096 = 0
-
-/-- The image up to link address `hi` stays in the EL0 low half at base `b`. -/
-def LowImage (b : BitVec 64) (hi : Nat) : Prop := b.toNat + hi ≤ 2 ^ 55
-
-/-- The run address of link address `a` at load base `b`. -/
-abbrev atB (b a : BitVec 64) : BitVec 64 := b + a
 
 theorem atB_zero (a : BitVec 64) : atB 0 a = a := by simp [atB]
 
@@ -69,10 +61,6 @@ theorem atB_sub (b x y : BitVec 64) : atB b x - atB b y = x - y := by
 `x + d = y`, for every base. -/
 theorem atB_rel (b x d y : BitVec 64) : atB b x + d = atB b y ↔ x + d = y := by
   simp only [atB]; constructor <;> intro h <;> bv_omega
-
-/-- The PCs at base `b` of a link-address region `R`. -/
-def RegionB (b : BitVec 64) (R : BitVec 64 → Prop) (pc : BitVec 64) : Prop :=
-  ∃ y, R y ∧ pc = atB b y
 
 theorem regionB_zero (R : BitVec 64 → Prop) (pc : BitVec 64) : RegionB 0 R pc ↔ R pc := by
   constructor

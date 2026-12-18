@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.S3RebuildStartDefs
 public import IsaWitness.Release.Interface.InstructionBytes
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
@@ -28,15 +29,6 @@ open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 set_option autoImplicit false
-
-/-- The run-state premises at a cycle start other than the fetch and word fields. -/
-structure EntryRun (u : State) : Prop where
-  el0 : u.regs.PSTATE.EL = 0#2
-  aarch64 : u.regs.PSTATE.nRW = 0#1
-  seeClean : Register.SEE.get u.regs < 0
-  noTx : featureAt u.regs .FEAT_TME = false ∨ u.regs.TSTATE.depth = 0
-  hnoReset : BttNotReset u.regs
-  hnoIllegal : u.regs.PSTATE.IL = 0#1
 
 /-- `RunPremises` gives `EntryRun` (a field projection: the entry premises are a subset of L1's). -/
 theorem runPremises_entry {u : State} {c : Translate.Cfg} {acc : AccessDescriptor}

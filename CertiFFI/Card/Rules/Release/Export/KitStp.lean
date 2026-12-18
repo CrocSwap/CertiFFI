@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.KitStpDefs
 public import CertiFFI.Card.Rules.Release.Export.KitLdpPost
 
 /-!
@@ -23,21 +24,6 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.UserView IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open IsaWitness.Forms.Impl CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.KitLdpPost
 set_option autoImplicit false
-
-/-- The registers after the writeback (to `a`, when `wb`) and the SPE tail, from the post-write
-registers `r`. -/
-def stpRegs (Rn : BitVec 5) (wb : Bool) (a : BitVec 64) (r : Regs) : Regs :=
-  let r3 := if wb then (if Rn.toNat = 31 then { r with SP_EL0 := a }
-    else IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 Rn a r) else r
-  if Register.SPESampleInFlight.get r3 then IsaWitness.Forms.Impl.LdstKit.speGPR r3 else r3
-
-/-- The pair data: `pairFull` of `X[Rt]`, `X[Rt2]` at the endianness `bigEnd r`. -/
-def stpData (Rt Rt2 : BitVec 5) (r : Regs) :
-    BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 * 8) :=
-  Sail.BitVec.castWidth (IsaWitness.Forms.Impl.LdstKit.pairFull 64
-    (IsaWitness.Forms.Impl.LdstKit.bigEnd r)
-    (IsaWitness.Forms.Impl.LdstKit.storeData 64 Rt r)
-    (IsaWitness.Forms.Impl.LdstKit.storeData 64 Rt2 r))
 
 /-- **The store-pair program run** (64-bit, signed offset, `post = false`, no overlap). -/
 theorem pairStore_run (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (wb tc : Bool) (s : State)
@@ -135,12 +121,6 @@ theorem pairStore_run (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (wb tc : Bool) (s
         simp only [hs, Bool.false_eq_true, ↓reduceIte]
         rfl
 
-/-- The `StpOffset` program at the fields `x` (64-bit, no overlap): `pairStoreProg` at
-`base + imm`. -/
-def stpOffProg (x : Forms.LoadStore.StpOffset.Fields) : Prog :=
-  IsaWitness.Forms.Impl.LdstKit.pairStoreProg 64 x.Rn x.Rt x.Rt2
-    (Forms.LoadStore.StpOffset.offset x) false false false false (Forms.LoadStore.StpOffset.tc x)
-
 /-- Every case of `stp (signed offset)` (64-bit, no writeback overlap) is the decode prefix, the
 optional branch-target check, then `stpOffProg`. -/
 theorem stpOff_shape (x : Forms.LoadStore.StpOffset.Fields) (hsf : x.sf = 1#1)
@@ -208,13 +188,6 @@ theorem stpOff_case_run (x : Forms.LoadStore.StpOffset.Fields) (p : Prog)
     hcall
   exact ⟨st, t1, t, est, mst, hP, hrun.trans ht, hm, hr⟩
 
-
-/-- The `StpPre` program at the fields `x` (64-bit, no overlap): `pairStoreProg` at
-`base + imm`, with writeback. -/
-def stpPreProg (x : Forms.LoadStore.StpPre.Fields) : Prog :=
-  IsaWitness.Forms.Impl.LdstKit.pairStoreProg 64 x.Rn x.Rt x.Rt2
-    (Forms.LoadStore.StpPre.offset x) false true false false (Forms.LoadStore.StpPre.tc x)
-
 /-- Every case of `stp (pre-index)` (64-bit, no writeback overlap) is the decode prefix, the
 optional branch-target check, then `stpPreProg`. -/
 theorem stpPre_shape (x : Forms.LoadStore.StpPre.Fields) (hsf : x.sf = 1#1)
@@ -281,7 +254,6 @@ theorem stpPre_case_run (x : Forms.LoadStore.StpPre.Fields) (p : Prog)
     (Forms.LoadStore.StpPre.offset x) true (Forms.LoadStore.StpPre.tc x) s' hsp hlse hpure P
     hcall
   exact ⟨st, t1, t, est, mst, hP, hrun.trans ht, hm, hr⟩
-
 
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)

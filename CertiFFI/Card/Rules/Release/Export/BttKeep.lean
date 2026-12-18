@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.BttKeepDefs
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 
@@ -28,12 +29,6 @@ open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Release
 set_option autoImplicit false
-
-/-- The S3 bundle `btt_end` needs at a cycle start, at the card's `fullInventory`. -/
-def BttBundle (real : Type) [SailReal real] (inv : InventoryWitnesses) (s : State) : Prop :=
-  ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
-    S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory inv s c acc ∧ CfgScope s ∧
-      WitnessedRetry inv s c acc ∧ S3RunScope real @LandScopeQ357S inv s
 
 variable {real : Type} [SailReal real] [SailReal.Laws real] {inv : InventoryWitnesses}
 

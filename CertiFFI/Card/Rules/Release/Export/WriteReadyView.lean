@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.WriteReadyViewDefs
 public import CertiFFI.Card.Rules.Release.Export.ReadReadyView
 public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
 public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
@@ -36,10 +37,6 @@ open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Mem.Store IsaWitness
 open IsaWitness.ModelIface.Model
 open CertiFFI.Card.Rules.Release.Export.ReadReadyView IsaWitness.Std.Cycle.Proof
 set_option autoImplicit false
-
-/-- The plan of an EL0-writable range: entry `i` is the byte's EL0 write translation. -/
-def wPlan (s : State) (va : BitVec 64) (n : Nat) : List (Nat × Option LeafUpdate) :=
-  (List.range n).map fun i => (el0Write? s (va + BitVec.ofNat 64 i)).getD (0, none)
 
 theorem access_store {acc : AccessDescriptor} (A : ArchExport.Mem.Store.DataStoreAcc acc) :
     accessOf acc true = ⟨false, false, true, true⟩ := by

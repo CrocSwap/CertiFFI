@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.LineCert.HeapLdpDefs
 
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Heap
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Ldp
@@ -38,11 +39,6 @@ namespace CertiFFI.Card.Rules.Release.Export.LineCert
 
 set_option linter.unusedSectionVars false
 set_option autoImplicit false
-
-/-- `P` depends only on the EL0 read view on `F`. -/
-def MemOnly (F : BitVec 64 → Prop) (P : State → Prop) : Prop :=
-  ∀ s t : State, (∀ va, F va → Translate.el0ReadByte? t va = Translate.el0ReadByte? s va) →
-    P s → P t
 
 private theorem memDep_of_memOnly {F : BitVec 64 → Prop} {P : State → Prop} (h : MemOnly F P) :
     MemDep F P := fun s t hv _ => h s t hv

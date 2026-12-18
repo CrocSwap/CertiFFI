@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.D2049.KitMemNWDefs
 public import CertiFFI.Card.Rules.Release.Export.KitMem
 public import CertiFFI.Card.Tests.State.W11.W11ReadMap
 /-!
@@ -28,13 +29,6 @@ open CertiFFI.Card.Tests.State.W11 (st byte tbM)
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 1800000
-
-/-- W11's state with `TCR_EL2.TBI0` (bit 37) clear. -/
-def stX : State :=
-  { st with
-    regs := { st.regs with
-      bank_BitVec_64 := st.regs.bank_BitVec_64.set .TCR_EL2
-        (st.regs.bank_BitVec_64 .TCR_EL2 &&& ~~~0x2000000000#64) } }
 
 private theorem lookupX (x : Nat) :
     stX.mem.get? x = if x ∈ CertiFFI.Card.Tests.State.W11.ram then some (byte x) else none := by

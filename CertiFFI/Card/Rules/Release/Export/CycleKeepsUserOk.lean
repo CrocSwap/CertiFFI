@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOkDefs
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 public import IsaWitness.Cycle.Export.InstrFrameCycleOk
@@ -29,12 +30,6 @@ open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 set_option autoImplicit false
 
 open IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts (agree_refl agree_trans)
-
-/-- The call-site precondition: the debug-resource counts are chosen; no transaction is open. -/
-def userP (s : State) : Prop :=
-  (s.regs.bank_Int .NUM_BREAKPOINTS ≠ -1 ∧ s.regs.bank_Int .NUM_WATCHPOINTS ≠ -1 ∧
-    s.regs.bank_Int .«__num_ctx_breakpoints» ≠ -1) ∧
-  (featureAt s.regs .FEAT_TME = false ∨ s.regs.TSTATE.depth = 0)
 
 theorem userP_det : PDetermined userP cfgLocs := by
   intro a b h ⟨⟨h1, h2, h3⟩, h4⟩
@@ -68,7 +63,6 @@ variable
   [IsaWitness.ModelIface.Step.S3ExecSet.Facts]
   [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
   [IsaWitness.ModelIface.Step.S3MemHelpers.Facts] [IsaWitness.ModelIface.Step.StepFacts]
-
 
 omit [IsaWitness.ModelIface.ModelFacts.Base.Draw.Facts] [IsaWitness.ModelIface.Arch.S3Fetch.Facts]
   [IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts]

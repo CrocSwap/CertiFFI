@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.CardNoRetryDefs
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Execution.Release.Export.Retry
 public import CertiFFI.Card.Execution.Cycle.Export.PremisesP3
@@ -70,11 +71,6 @@ theorem not_noTargetRetry {real : Type} [SailReal real] [SailReal.Laws real]
   have hfalse := noSee_of_nonRaiser hno W cs x sX s1 e (hinv f W hi) hc hrun
   rw [hfalse] at see
   cases see
-
-/-- The per-word check: a word's classified form (if any) is not a SEE raiser. Decidable, for a
-kernel check of a card's words. -/
-def NonRaiserWord (w : BitVec 32) : Bool :=
-  (classifyForm w).all (fun f => decide (f ∉ IsaWitness.Forms.Export.SeeClean.seeRaiserForms18))
 
 theorem nonRaiser_of_word {w : BitVec 32} (h : NonRaiserWord w = true) (f : Form)
     (hf : classifyForm w = some f) : f ∉ IsaWitness.Forms.Export.SeeClean.seeRaiserForms18 := by

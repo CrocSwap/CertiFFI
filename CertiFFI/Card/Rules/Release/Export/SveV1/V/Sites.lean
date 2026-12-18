@@ -1,13 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Release.Export.SveV1.Libc
-public import CertiFFI.Card.Rules.Release.Export.SveV1.V.ByteSites
+public import IsaWitness.Base.Interface.SveV1.R
+public import IsaWitness.ModelIface.Decode.Interface.SveV1.P.Whilelo
+public import IsaWitness.ModelIface.Step.Interface.SveV1.BFields
+public import IsaWitness.Release.Export.SveV1.Site
 
 public section
 open IsaWitness.Std.SveV1
 open IsaWitness.Std.SveV1.Libc
-open CertiFFI.Card.Execution.Std.SveV1
-open CertiFFI.Card.Rules.Std.SveV1
 open IsaWitness.Std
 namespace CertiFFI.Card.Rules.Std.SveV1.Libc
 set_option autoImplicit false

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.P.UserDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Retire
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Frame
 public import IsaWitness.Release.Export.SveV1.V.Retire
@@ -39,10 +40,6 @@ variable {real : Type} [SailReal real] {s t : State}
   {c : Translate.Cfg} {acc : AccessDescriptor} {w : BitVec 32} {k : DeltaKey}
 
 open IsaWitness.Std.Translate IsaWitness.Std.SimdLength
-
-@[expose] def FetchedMemory (c : Translate.Cfg) (s t : State) : Prop :=
-  ∃ pa u, okResult (translate c (memOf s) fetchAccess s.regs._PC) = some (pa, u) ∧
-    t.mem = applyUpdate c.ee s.mem u
 
 theorem registerUser (H : FetchHyp s c acc) (matched : MatchesChipFull gb10 s.regs)
     (aligned : s.regs._PC.toNat % 4 = 0) (view : fetchWord? s s.regs._PC = some w)

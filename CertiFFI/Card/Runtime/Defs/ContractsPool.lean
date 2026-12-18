@@ -11,8 +11,8 @@ throughout its write window needs this to know its stores into the fresh block a
 covered. Showing the v2 allocator meets it is the callee-contract owner's.
 -/
 @[expose] public section
-namespace CertiFFI.Runtime
-open IsaWitness.Std.UserView.Abi IsaWitness.Std.Cycle.Call
+namespace CertiFFI.Card.Runtime
+open IsaWitness.Std.UserView.Abi CertiFFI.Card.Rules.Std.Cycle.Call
 set_option autoImplicit false
 
 /-- `AllocSmall` with the new block inside `Pool`. -/
@@ -23,5 +23,5 @@ def AllocSmallIn (M : HeapModel) (sz K : Nat) (Pool : VA → Prop) : CallContrac
   writes := (AllocSmall M sz K).writes
   stack := K
 
-end CertiFFI.Runtime
+end CertiFFI.Card.Runtime
 end

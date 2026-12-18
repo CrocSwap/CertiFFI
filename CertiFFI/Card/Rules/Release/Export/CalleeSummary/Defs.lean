@@ -1,19 +1,20 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRunUser
+public import CertiFFI.Card.Rules.Release.Export.KitMemDefs
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Defs
-public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
-public import CertiFFI.Card.Rules.Release.Export.LineCert.Next
-public import IsaWitness.ModelIface.Arch.Export.QuietPoll
-public import CertiFFI.Card.Rules.Release.Export.KitMem
+public import CertiFFI.Card.Rules.Release.Export.LineCert.NextDefs
+public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfgDefs
+public import CertiFFI.Card.Rules.Release.Export.S3RebuildDefs
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImageDefs
 public import IsaWitness.Cycle.Interface.UserMemFetch
-public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImage
+public import IsaWitness.ModelIface.Arch.Export.QuietPoll
+public import IsaWitness.Release.Interface.InstructionBytes
 /-!
 # `Release.Export.CalleeSummary.Defs`: the Ph3 callee-summary interface (D2309)
 
-What pipeline's run certifier consumes for a call into a runtime function (lean_byte_array_push,
-allocation and reference-counting helpers). A `Summary` fixes the callee's entry, its
-words and sites, the PCs the call may visit (`Region`, which includes fast-path callees such as
-mi_free), a pre that EXCLUDES every slow path, the exact cycle count (`fuel`), a post, and the
+What pipeline's run certifier consumes for a call into a runtime function. A `Summary` fixes the callee's entry, its
+words and sites, the PCs the call may visit (`Region`, which includes fast-path callees), a pre that EXCLUDES every slow path, the exact cycle count (`fuel`), a post, and the
 EL0 virtual bytes the call may change (`Footprint`).
 
 `Holds C` is the contract: `run` (some `fuel s`-run returns to `X30` with `Returns`) and `all`
@@ -37,13 +38,10 @@ open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.ModelIface.Arch.Export.QuietPoll
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open IsaWitness.Std.Cycle.Proof
+open IsaWitness.Release.Export.CodeFetchView IsaWitness.ModelIface.Arch.Export.QuietPoll
 
 namespace CertiFFI.Card.Rules.Release.Export.CalleeSummary
-open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
 set_option linter.unusedSectionVars false
 set_option autoImplicit false

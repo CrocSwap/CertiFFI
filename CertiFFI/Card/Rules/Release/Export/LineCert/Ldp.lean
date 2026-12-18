@@ -1,5 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
+public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
+public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
+public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
+public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpDefs
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Defs
 public import CertiFFI.Card.Rules.Release.Export.SvebD2Arms
 public import IsaWitness.Release.Export.DrawsPure
@@ -26,40 +31,6 @@ open IsaWitness.Forms.Impl
 namespace CertiFFI.Card.Rules.Release.Export.LineCert
 set_option linter.unusedSectionVars false
 set_option autoImplicit false
-
-/-- The LDP site facts at `u` for `w = encode x` reading `lo`, `hi`. -/
-def siteLdp (w : BitVec 32) (x : Forms.LoadStore.LdpOffset.Fields) (lo hi : BitVec 64)
-    (u : State) : Prop :=
-  ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn w) →
-    btiFault { s0 with regs := (Register.SEE.set Forms.LoadStore.LdpOffset.form.seeIndex
-      s0.regs) } = false ∧
-    featureAt s0.regs .FEAT_LSE2 = true ∧
-    IsaWitness.Forms.Impl.LdstKit.bigEnd
-      (Register.SEE.set Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) = false ∧
-    (∀ (st t1 : State) (v : BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 * 8)),
-      st.regs = Register.SEE.set Forms.LoadStore.LdpOffset.form.seeIndex s0.regs →
-      st.mem = s0.mem →
-      PlannedReadPost st (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 x.Rn s0.regs
-          + Forms.LoadStore.LdpOffset.offset x) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) v t1 →
-      v.extractLsb' 0 64 = lo ∧ v.extractLsb' 64 64 = hi) ∧
-    ∀ (st : State) (D : AccessDescriptor),
-      st.regs = Register.SEE.set Forms.LoadStore.LdpOffset.form.seeIndex s0.regs →
-      st.mem = s0.mem →
-      IsaWitness.Std.Leak.ReadReady st (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 x.Rn s0.regs
-          + Forms.LoadStore.LdpOffset.offset x)
-        (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false true D
-          (Register.SEE.set Forms.LoadStore.LdpOffset.form.seeIndex s0.regs))
-        (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) true
-
-/-- **The view facts of an LDP site** at the cycle start `u`, for the 16 bytes at `va` holding
-`lo`, `hi` (little-endian): read/descriptor separation, the bytes EL0-readable with those values,
-a Normal leaf per byte, and no wrap below bit 55 (the example’s `LdpView`). -/
-def LdpView (va lo hi : BitVec 64) (u : State) : Prop :=
-  IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint u ∧
-  (∀ i < 16, Translate.el0ReadByte? u (va + BitVec.ofNat 64 i) =
-    some ((pair16 lo hi).extractLsb' (8 * i) 8)) ∧
-  (∀ i < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf u (va + BitVec.ofNat 64 i)) ∧
-  va.toNat + 16 ≤ 2 ^ 55
 
 section Ldp
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
@@ -140,7 +111,6 @@ theorem armLdp {u : State} {c0 : Translate.Cfg} {acc : AccessDescriptor}
   ldp_arm I hI hS4 H w hcf x hx hsf hne hRn
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
     (fun s0 h => ⟨(hs s0 h).1, (hs s0 h).2.1, (hs s0 h).2.2.2.2⟩)
-
 
 omit hP hClean hDraws in
 /-- **An LDP site from its view facts** (the example’s `ldp_site`): at every reach state of `w`,

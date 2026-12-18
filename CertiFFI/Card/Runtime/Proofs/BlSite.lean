@@ -1,12 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Release.Export.CallRule
+public import CertiFFI.Card.Rules.Release.Export.CallRule
 public import CertiFFI.Card.Runtime.Proofs.HeapNonVacuity
 
 @[expose] public section
-namespace CertiFFI.Runtime
-open IsaWitness.Std.UserView.Abi IsaWitness.Std.Cycle.Call
-open IsaWitness.Release.Export.CallRule
+namespace CertiFFI.Card.Runtime
+open IsaWitness.Std.UserView.Abi CertiFFI.Card.Rules.Std.Cycle.Call
+open CertiFFI.Card.Rules.Release.Export.CallRule
 set_option autoImplicit false
 
 /-- A reservation specialized to one BL site adds no new obligation to the caller.
@@ -22,5 +22,5 @@ theorem blEntry_at_site {St σ : Type} {step : St → St → Prop} {proj : St �
   have atSite := And.intro ep (And.intro lr (And.intro sp (And.intro (And.intro reserve link) pre)))
   exact ⟨atSite, same⟩
 
-end CertiFFI.Runtime
+end CertiFFI.Card.Runtime
 end

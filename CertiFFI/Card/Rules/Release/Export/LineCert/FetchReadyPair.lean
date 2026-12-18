@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.LineCert.FetchReadyPairDefs
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Pair
 public import CertiFFI.Card.Rules.Release.Export.LineCert.FetchReadyOfReady
 
@@ -22,16 +23,6 @@ open IsaWitness.Std.TwoRun (Lab SLab SLow)
 namespace CertiFFI.Card.Rules.Release.Export.LineCert
 set_option linter.unusedSectionVars false
 set_option autoImplicit false
-
-/-- What `fetchReady_of_ready` needs at `u` beyond `Ready`: the walk reads and the fetched bytes
-public under `pubMem`, and the EL2&0 regime at the PC. -/
-abbrev FetchSide (pubMem : Nat → Prop) (u : State) : Prop :=
-  IsaWitness.Release.TwoRun.TablesPublic pubMem
-      { u with regs := IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs u.regs none } ∧
-    (∀ (c' : Translate.Cfg) pa upd, Translate.cfgAt u u.regs._PC = some c' →
-      Translate.okResult (Translate.translate c' (Translate.memOf u) fetchAccess u.regs._PC) =
-        some (pa, upd) → ∀ i < 4, pubMem (pa + i)) ∧
-    (∀ c' : Translate.Cfg, Translate.cfgAt u u.regs._PC = some c' → c'.regime = .Regime_EL20)
 
 /-- **`FetchSide` from `FetchReady`**: a state with the two-run fetch premise has the three facts
 (its tables, its fetched bytes and its regime are `FetchReady`'s; the fetch-register update keeps

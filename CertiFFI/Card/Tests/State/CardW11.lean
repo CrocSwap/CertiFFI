@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Tests.State.CardW11Defs
 public import CertiFFI.Card.Rules.Release.Export.KitL1Prog
 public import CertiFFI.Card.Tests.State.CardProgress
 public import CertiFFI.Card.Rules.Release.Export.CardCore
@@ -46,9 +47,6 @@ local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := IsaWitness.Release.s3V
 local instance :
     IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
   IsaWitness.Release.s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
-
-/-- The ADD-immediate fields of `0x91000000`. -/
-def addX : IsaWitness.Forms.Impl.Forms.AddSubImm.Fields := ⟨1#1, 0#5, 0#5, 0#12, 0#1⟩
 
 theorem encode_addX :
     IsaWitness.Forms.Impl.Forms.AddSubImm.Add.data.encode addX = 0x91000000#32 := by

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.CallRuleDefs
 public import CertiFFI.Card.Rules.Release.Export.CallDecompose
 
 /-!
@@ -32,12 +33,6 @@ open CertiFFI.Card.Rules.Std.Cycle.Call IsaWitness.Std.UserView.Abi
 open CertiFFI.Card.Rules.Release.Export.CallDecompose
 
 @[expose] public section
-
-/-- Every BL-executing step from `s` enters contract `C` for `target` with ghost state `g`. -/
-def BlEntryW {St σ : Type} (step : St → St → Prop) (proj : St → CallViewW)
-    (Resv : CallViewW → Nat → Prop) (target : VA) (C : CallContractW σ) (g : σ) (s : St) : Prop :=
-  ∀ u, step s u → (proj u).pc = target →
-    CallEntryW proj Resv target C u ((proj s).pc + 4) g ∧ (proj u).sp = (proj s).sp
 
 /-- With the callee entry `u` keeping SP, `CallEndW s` is the contract's `CallStopW u (pc + 4)`. -/
 theorem callEnd_iff_callStop {St : Type} (proj : St → CallViewW) (Terminal : St → Prop)

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.P.OutcomeDefs
 public import IsaWitness.Release.Export.SveV1.P.AccessPath
 public import CertiFFI.Card.Execution.Release.Export.DirectExit
 public import IsaWitness.ModelIface.Decode.Export.SveV1.P.Trap
@@ -33,13 +34,6 @@ theorem executionFrame {r : Regs} (cfg : ReadyBtiStep.ExecutionConfig r)
     change (core i).implemented _ = some false
     unfold core
     split <;> rfl
-
-inductive RegisterExit (result : EStateM.Result (Sail.Error exception) State Unit) : Prop
-  | normal (t : State) (ran : result = .ok () t) (ready : CycleExecReady t)
-  | undef (t : State) (ran : result = .error (.User (.Error_Undefined ())) t)
-      (ready : CycleExecReady t)
-  | taken (t : State) (ran : result = .error (.User (.Error_ExceptionTaken ())) t)
-      (ready : CycleEpilogueReady t)
 
 theorem takenExit {m : SailM Unit} {s : State} (taken : Taken m s) :
     RegisterExit (m s) := by

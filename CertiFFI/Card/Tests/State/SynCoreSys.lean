@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Tests.State.SynCoreSysDefs
 public import CertiFFI.Card.Execution.Assumptions.Premises
 import IsaWitness.Base.Tools.InputDecide
 import IsaWitness.Release.Export.WalkCongr
@@ -54,8 +55,6 @@ private theorem readDesc_zero (m : PhysMem) (ee : Bool) (a : Nat) (h : ∀ i < 8
   simp only [List.foldl_cons, List.foldl_nil, Nat.add_zero, h0, h 1 (by decide), h 2 (by decide),
     h 3 (by decide), h 4 (by decide), h 5 (by decide), h 6 (by decide), h 7 (by decide)]
   cases ee <;> rfl
-
-def base : State := @stS ⟨fun _ => 0, CertiFFI.Card.Tests.State.W11.st.regs.gpr, CertiFFI.Card.Tests.State.W11.st.regs.SP_EL0, false⟩
 
 set_option maxRecDepth 20000 in
 theorem cfgBase (va : BitVec 64) : cfgAt stS va = cfgAt base va :=

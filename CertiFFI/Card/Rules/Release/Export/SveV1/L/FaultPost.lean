@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.L.FaultPostDefs
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Call
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Walk
 public import IsaWitness.ModelIface.Arch.Export.SveV1.L.Fault
@@ -20,12 +21,6 @@ variable [IsaWitness.ModelIface.Step.StepFacts]
   [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
 
   [dc : IsaWitness.ModelIface.Step.S3DcKit.Facts]
-
-def FaultPostBI (va : BitVec 64) (acc : AccessDescriptor) (s t : State) : Prop :=
-  ∃ c, cfgAt s va = some c ∧
-    ∃ alt ∈ (translate c (memOf s) (accessOf acc true) va).alts,
-      (∃ k l, alt.outcome = .fault k l) ∧ t.mem = applyUpdate c.ee s.mem alt.update ∧
-      t.tags = s.tags
 
 theorem byteWalkFaultPost {W : Footprint} {sX s : State} {va : BitVec 64}
     {acc : AccessDescriptor} {c : Cfg} (scope : InScopeV2 s va acc c)
@@ -91,7 +86,6 @@ theorem byteWalkFaultPost {W : Footprint} {sX s : State} {va : BitVec 64}
       (n := 1) (.inl rfl) (quantity_of_byte va) alt halt pa a ng gp outcome
     rw [frame.2.1, hm, addr]
     exact ⟨backed.1 0 (by decide), Option.isSome_iff_exists.mp (backed.2.2 0 (by decide))⟩
-
 
 theorem loadByteFaultPost [IsaWitness.ModelIface.Step.S3Straddle.Facts]
     [be : IsaWitness.ModelIface.ModelFacts.Kit.LoadStore.BigEndian.Facts]

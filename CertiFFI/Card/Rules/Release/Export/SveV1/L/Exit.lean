@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.SveV1.L.ExitDefs
 public import IsaWitness.Release.Export.SveV1.L.Finish
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Control
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Fault
@@ -56,17 +57,6 @@ theorem loadPass {W : Footprint} {sX s t : State} {p : BytePlan} {ids : List Nat
       rw [pre.eventDelta_append post, dataVATraceV3_append, log, rows]
       rfl
 
-def LoadExit (s : State) (p : BytePlan) (d : Fin 32) (acc : AccessDescriptor)
-    (res : EStateM.Result (Sail.Error exception) State Unit) : Prop :=
-  (∃ t, res = .ok () t ∧ EventsPrefix s t ∧
-    dataVATraceV3 (eventDelta s t) = p.rows false p.lanes ∧
-    t.regs.PSTATE = s.regs.PSTATE ∧
-    Register.SPESampleInFlight.get t.regs = Register.SPESampleInFlight.get s.regs ∧
-    ∀ i < p.vlBits / 8, i ∉ p.lanes → (t.regs._Z[d]).extractLsb' (8 * i) 8 = 0#8) ∨
-  ∃ i t, res = .error (.User (.Error_ExceptionTaken ())) t ∧
-    SveAbortTrace (p.va i) acc s.regs t ∧ Register.SPESampleInFlight.get t.regs = false ∧
-    TransferFault dataVATraceV3 s t p false
-
 theorem loadRunExit {W : Footprint} {sX s : State} {p : BytePlan} {d : Fin 32}
     {tag : Bool} {seed : AccessDescriptor} {res : EStateM.Result (Sail.Error exception) State Unit}
     (vl : p.vlBits = 128) (ram : DataMemoryBacked sX) (inv : ExecInvW W sX s)
@@ -113,7 +103,6 @@ theorem loadRunExit {W : Footprint} {sX s : State} {p : BytePlan} {d : Fin 32}
   refine .inr ⟨i, _, bad, trace, idle, .inr ⟨done, i, rest, cut, delta, log, ?_⟩⟩
   rw [← eventDelta_of_append log, pre.eventDelta_append post, dataVATraceV3_append,
     rows, empty, List.append_nil]
-
 
 theorem loadFinishClosed {W : Footprint} {sX s : State} (w : BitVec 32) (imm : Bool)
     (valid : imm = false → (w.extractLsb' 16 5).toNat ≠ 31)

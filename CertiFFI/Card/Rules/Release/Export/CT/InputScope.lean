@@ -23,14 +23,14 @@ set_option maxHeartbeats 1000000
 
 /-- The unsigned-immediate pilot uses X1, so tag checking is requested. The
 unconstrained fields of the initial descriptor draw do not restrict this result. -/
-theorem inputScope {inv : Cycle.InventoryWitnesses} {s : State} {f : Cfg}
+theorem inputScope (l : Layout) {inv : Cycle.InventoryWitnesses} {s : State} {f : Cfg}
     {fetch : AccessDescriptor}
     (h : CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S inv inv s f fetch)
     (draw : AccessDescriptor) :
-    ∃ c, InScope s input (accGPR0 .MemOp_LOAD false false true draw s.regs) c := by
+    ∃ c, InScope s (input l) (accGPR0 .MemOp_LOAD false false true draw s.regs) c := by
   have base := (fetchScope h).1
   have ram := h.osMaintained.dataBacked
-  obtain ⟨c, cfg⟩ := Option.isSome_iff_exists.mp (ram.cfg input)
+  obtain ⟨c, cfg⟩ := Option.isSome_iff_exists.mp (ram.cfg (input l))
   obtain ⟨_, facts⟩ := IsaWitness.Std.Translate.Proof.cfgAt_facts cfg
   have ns := h.chip.nonSecure
   have security : security0 s.regs = .SS_NonSecure := by
@@ -47,7 +47,7 @@ theorem inputScope {inv : Cycle.InventoryWitnesses} {s : State} {f : Cfg}
     base.execEL0, base.aarch64, base.aa64el0, base.noA32, ?_, base.noSPE, base.debugQuiet, ?_⟩
   · exact base.curSS.trans (congrArg some (base.nonsecure.trans security.symm))
   · intro a read i hi
-    have backed := ram.walkBacked input c cfg _ rfl a read i hi
+    have backed := ram.walkBacked (input l) c cfg _ rfl a read i hi
     have off := backed.2
     simp only [isMMIO, Bool.or_eq_false_iff, beq_eq_false_iff_ne] at off
     exact ⟨backed.1, off⟩
