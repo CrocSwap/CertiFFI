@@ -1944,12 +1944,95 @@ def c_const(root, mods):
     return v
 
 
+# C-release (Doug D2467 versioned releases, sve-v V3; design note d2454-versioned-releases.md §7): consumer tag pinning.
+RELEASES = os.environ.get("PHASEC_RELEASES", "/home/doug/fleet/rw/land-store/releases.tsv")   # test-gates plants only
+RELEASE_TAG = re.compile(r"v[0-9]+\.[0-9]+(\.[0-9]+)?")
+
+
+def c_release(root, mods):
+    """C-release (Doug D2467): every row of tools/release.tsv (package, tag, rev; locked) pins a git package to a
+    QUALIFIED, IMMUTABLE release: (1) the package's lake-manifest.json rev and inputRev and its lakefile.toml
+    [[require]] rev all equal the row's rev; (2) the package repository (the manifest url) has refs/tags/<tag>
+    and it peels to exactly that rev (tags v* are immutable there: launch-1's tag-protect hook, D2467 P1);
+    (3) for IsaWitness, the release registry (~/fleet/rw/land-store/releases.tsv, written only by release_cut.py)
+    has the row tag/rev with osw_qual and phasec_qual PASS. IsaWitness must have a row once tools/release.tsv
+    exists; a tree without tools/release.tsv is a pre-release tree (INFO: pinned by rev only), and G-lock keeps a
+    locked release.tsv from being dropped."""
+    rp = os.path.join(root, "tools", "release.tsv")
+    if not os.path.exists(rp):
+        return ["INFO no tools/release.tsv: packages pinned by rev only (pre-release; D2467 enforcement starts "
+                "with the first tagged repin)"]
+    v, info = [], []
+    lines = [l for l in open(rp, encoding="utf-8").read().splitlines() if l.strip()]
+    if not lines or lines[0].split("\t") != ["package", "tag", "rev"]:
+        return ["tools/release.tsv: header must be package<TAB>tag<TAB>rev"]
+    try:
+        man = {p["name"]: p for p in json.load(open(os.path.join(root, "lake-manifest.json")))["packages"]}
+    except (OSError, ValueError, KeyError) as e:
+        return [f"lake-manifest.json unreadable: {e}"]
+    lake = open(os.path.join(root, "lakefile.toml"), encoding="utf-8").read()
+    reg = None
+    seen = set()
+    for n, l in enumerate(lines[1:], 2):
+        r = l.split("\t")
+        if len(r) != 3:
+            v.append(f"tools/release.tsv:{n}: want 3 columns, got {len(r)}")
+            continue
+        pkg, tag, rev = r
+        if pkg in seen:
+            v.append(f"tools/release.tsv:{n}: second row for {pkg}")
+            continue
+        seen.add(pkg)
+        if not RELEASE_TAG.fullmatch(tag) or not re.fullmatch(r"[0-9a-f]{40}", rev):
+            v.append(f"tools/release.tsv:{n}: {pkg}: tag must be vN.M[.P] and rev 40 hex, got {tag!r} {rev[:16]!r}")
+            continue
+        p = man.get(pkg)
+        if not p or p.get("type") != "git":
+            v.append(f"tools/release.tsv:{n}: {pkg} is not a git package of lake-manifest.json")
+            continue
+        for k in ("rev", "inputRev"):
+            if p.get(k) != rev:
+                v.append(f"{pkg}: lake-manifest.json {k} {str(p.get(k))[:11]} is not the {tag} rev {rev[:11]}")
+        m = re.findall(rf'^\[\[require\]\]\nname = "{re.escape(pkg)}"\n(?:[^\[\n][^\n]*\n)*?rev = "([0-9a-f]*)"$',
+                       lake, re.M)
+        if m != [rev]:
+            v.append(f"{pkg}: lakefile.toml [[require]] rev {m} is not the {tag} rev {rev[:11]}")
+        url = p.get("url") or ""
+        t = subprocess.run(["git", "-C", url, "rev-parse", "--verify", "-q", f"refs/tags/{tag}^{{commit}}"],
+                           capture_output=True, text=True)
+        if t.returncode or t.stdout.strip() != rev:
+            v.append(f"{pkg}: tag {tag} in {url} " + (f"peels to {t.stdout.strip()[:11]}, not {rev[:11]}"
+                     if t.returncode == 0 else "does not exist (pin a qualified release tag, not a main rev)"))
+            continue
+        if pkg == "IsaWitness":
+            if reg is None:
+                try:
+                    rl = [x.split("\t") for x in open(RELEASES, encoding="utf-8").read().splitlines() if x.strip()]
+                    reg = [dict(zip(rl[0], x)) for x in rl[1:]]
+                except (OSError, IndexError) as e:
+                    v.append(f"release registry {RELEASES} unreadable: {type(e).__name__}")
+                    continue
+            rows = [x for x in reg if x.get("tag") == tag]
+            if len(rows) != 1 or rows[0].get("rev") != rev:
+                v.append(f"IsaWitness {tag}: {len(rows)} release registry row(s) for the tag"
+                         + (f", rev {rows[0].get('rev', '')[:11]}" if rows else "") + f" (want one, rev {rev[:11]})")
+                continue
+            q = {k: rows[0].get(k, "").split(" ")[0] for k in ("osw_qual", "phasec_qual")}
+            if q != {"osw_qual": "PASS", "phasec_qual": "PASS"}:
+                v.append(f"IsaWitness {tag}: not qualified in the release registry ({q})")
+                continue
+        info.append(f"INFO {pkg} pinned to release {tag} = {rev[:11]}")
+    if "IsaWitness" not in seen:
+        v.append("tools/release.tsv has no IsaWitness row (once the file exists, IsaWitness must pin a release)")
+    return info + v
+
+
 GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), ("C-card", c_card),
          ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("G-exec", g_exec),
          ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
          ("C-srcpin", c_srcpin), ("C-flow", c_flow), ("C-gen", c_gen), ("C-const", c_const),
          ("C-regress", c_regress), ("C-regen", c_regen), ("C-constraint", c_constraint),
-         ("C-evidence", c_evidence)]
+         ("C-evidence", c_evidence), ("C-release", c_release)]
 
 
 def main():
