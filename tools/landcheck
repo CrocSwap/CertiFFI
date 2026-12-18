@@ -20,8 +20,8 @@ checker matches the commit's lock (--verify). The stamp is an UNTRUSTED prefilte
 every gate itself.
 Only a candidate that descends from master is landable with its stamp (the hook checks the exact new master
 commit); for any other the check still runs, but merge master into the branch and run it again before landing.
-The scratch worktree is made under the current directory (inside the caller's declared workstream, R8) and
-removed at the end.
+The scratch worktree is made under <built>/.lake (git-ignored) with --built, else under the current directory
+(inside the caller's declared workstream, R8), and removed at the end; it never counts as dirt in the --built tree.
 
 Usage:
   tools/landcheck <branch-or-commit> [--built DIR] [--repo DIR] [--stamp-dir DIR] [--work-dir DIR]
@@ -99,7 +99,16 @@ def run(a):
     cand = git(repo, "rev-parse", "--verify", a.candidate + "^{commit}").stdout.strip()
     master = git(repo, "rev-parse", "--verify", "refs/heads/master").stdout.strip()
     ff = git(repo, "merge-base", "--is-ancestor", master, cand, check=False).returncode == 0
-    work = tempfile.mkdtemp(prefix=".landcheck-", dir=a.work_dir)
+    # sve-v (stack 7): the scratch worktree must not dirty the --built tree; by default it goes under the built
+    # tree's .lake/ (git-ignored), else under the current directory (inside the caller's workstream, R8)
+    wd = a.work_dir or (os.path.join(os.path.abspath(a.built), ".lake") if a.built else ".")
+    if a.built:   # reviewer-2 M1: a scratch dir inside the built tree only under its git-ignored .lake/
+        b0, w0 = os.path.realpath(a.built), os.path.realpath(wd)
+        if (w0 == b0 or w0.startswith(b0 + os.sep)) and not (w0 + os.sep).startswith(os.path.join(b0, ".lake") + os.sep):
+            raise SystemExit(f"landcheck: --work-dir {wd} is inside the --built tree but not under its .lake/; "
+                             "use the default (<built>/.lake) or a directory outside the tree")
+    os.makedirs(wd, exist_ok=True)
+    work = tempfile.mkdtemp(prefix=".landcheck-", dir=wd)
     wt = os.path.join(work, "wt")
     checks, errors, merged, sem = {}, [], None, "skipped"
     try:
@@ -118,7 +127,10 @@ def run(a):
             if a.built:
                 b = os.path.abspath(a.built)
                 head = git(b, "rev-parse", "HEAD", check=False).stdout.strip()
-                dirty = git(b, "status", "--porcelain", check=False).stdout.strip()
+                rel = os.path.relpath(os.path.realpath(work), os.path.realpath(b))   # our own scratch dir is not dirt
+                own = lambda q: q == rel or q.startswith(rel + "/")                 # exactly it (reviewer-2 M1)
+                dirty = "\n".join(l for l in git(b, "status", "--porcelain", check=False).stdout.splitlines()
+                                  if not own(l[3:].rstrip("/")))
                 if head != merged or dirty:
                     errors.append(f"--built {b}: HEAD {head[:12]} {'(dirty) ' if dirty else ''}is not the merged commit "
                                   f"{merged[:12]}; build that exact commit, or drop --built")
@@ -177,7 +189,8 @@ def main():
     ap.add_argument("--built", help="a clean worktree at the merged commit with its .lake/build: run the semantic parts")
     ap.add_argument("--repo", default=REPO)
     ap.add_argument("--stamp-dir", default=STAMPS)
-    ap.add_argument("--work-dir", default=".", help="parent of the scratch worktree (default: the current directory)")
+    ap.add_argument("--work-dir", help="parent of the scratch worktree (default: <built>/.lake with --built, "
+                    "else the current directory)")
     ap.add_argument("--timeout", type=int, default=540)
     ap.add_argument("--checks", help="test only (tools/test-gates.py): run just these checks; the stamp records them")
     a = ap.parse_args()

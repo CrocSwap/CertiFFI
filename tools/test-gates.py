@@ -2048,7 +2048,7 @@ if scenario("landcheck"):
     d = os.path.join(BASE, "landcheck"); own_rmtree(d); os.makedirs(d)
     r0 = os.path.join(d, "repo"); os.makedirs(r0)
     lk = [l.split("\t") for l in open(os.path.join(ROOT, "tools", "lock.tsv"), encoding="utf-8").read().splitlines()[1:]]
-    for x in ["tools", "CertiFFI", ".gitattributes", "lake-manifest.json"] + sorted({r[1].split("/")[0] for r in lk if r[0] == "file"} - {"tools", "CertiFFI"}):
+    for x in ["tools", "CertiFFI", ".gitattributes", ".gitignore", "lake-manifest.json"] + sorted({r[1].split("/")[0] for r in lk if r[0] == "file"} - {"tools", "CertiFFI"}):
         if os.path.exists(os.path.join(ROOT, x)):
             (shutil.copytree if os.path.isdir(os.path.join(ROOT, x)) else shutil.copy)(os.path.join(ROOT, x), os.path.join(r0, x))
     env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x")
@@ -2115,6 +2115,31 @@ if scenario("landcheck"):
            r.returncode != 0 and st.get("checks", {}).get("merge") == "FAIL" and st.get("result") == "FAIL", f"{st}")
     r, st, _ = check("master", "--built", os.path.join(d, "nowhere"))
     expect("--built that is not the merged commit: FAIL", r.returncode != 0 and any("--built" in e for e in st.get("errors", [])), f"{st}")
+    # sve-v (stack 7): run from inside the --built tree (cwd = the tree, scratch under it) the scratch dir is not
+    # dirt; a real stray file still is. The built tree here is a clean worktree at master (no build: G-lock,C-layer)
+    bt = os.path.join(d, "bt"); g("worktree", "add", "-q", "--detach", bt, "master")
+    for wdargs in ([], ["--work-dir", os.path.join(bt, ".lake")], ["--work-dir", os.path.join(d, "outside")]):
+        rr = subprocess.run([sys.executable, "-I", lc, "master", "--repo", r0, "--stamp-dir", stamps, "--built", ".",
+                             "--checks", "G-lock,C-layer", *wdargs], capture_output=True, text=True, cwd=bt)
+        expect(f"--built . from inside the built tree {'(work dir ' + os.path.basename(wdargs[1]) + ')' if wdargs else '(default work dir)'}: PASS, semantic ran",
+               rr.returncode == 0 and "semantic ran" in rr.stdout, rr.stdout[-300:] + rr.stderr[-300:])
+    rr = subprocess.run([sys.executable, "-I", lc, "master", "--repo", r0, "--stamp-dir", stamps, "--built", ".",
+                         "--work-dir", bt, "--checks", "G-lock,C-layer"], capture_output=True, text=True, cwd=bt)
+    expect("--built with --work-dir the built tree's root (not .lake/): refused",
+           rr.returncode != 0 and "not under its .lake" in rr.stdout + rr.stderr, rr.stdout[-300:] + rr.stderr[-300:])
+    write(bt, "stray.txt", "x")
+    rr = subprocess.run([sys.executable, "-I", lc, "master", "--repo", r0, "--stamp-dir", stamps, "--built", ".",
+                         "--checks", "G-lock,C-layer"], capture_output=True, text=True, cwd=bt)
+    expect("--built tree with a stray file: still dirty, FAIL", rr.returncode != 0 and "(dirty)" in rr.stderr,
+           rr.stdout[-300:] + rr.stderr[-300:])
+    os.remove(os.path.join(bt, "stray.txt"))
+    # reviewer-2 M1: a tracked subdirectory as the work dir, with a dirty tracked file in it, must not pass
+    sub = os.path.dirname(f0); append(bt, f0, "# landcheck plant: uncommitted edit\n")
+    rr = subprocess.run([sys.executable, "-I", lc, "master", "--repo", r0, "--stamp-dir", stamps, "--built", ".",
+                         "--work-dir", sub, "--checks", "G-lock,C-layer"], capture_output=True, text=True, cwd=bt)
+    expect("--built with --work-dir a tracked subdir (dirty file in it): refused",
+           rr.returncode != 0 and "not under its .lake" in rr.stdout + rr.stderr, rr.stdout[-300:] + rr.stderr[-300:])
+    g("worktree", "remove", "--force", bt)
     # the hook's stamp check (tools/reference-transaction.sh landcheck_ok), sourced as test-hook-store does
     fn = subprocess.run(["sed", "-n", "/^landcheck_ok()/,/^}/p", os.path.join(ROOT, "tools", "reference-transaction.sh")],
                         capture_output=True, text=True).stdout
