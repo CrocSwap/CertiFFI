@@ -5,6 +5,7 @@ The live misc registration in sysfs witnesses kvm_init on this boot (stronger
 than a /dev node alone). With pKVM excluded this requires all CPUs to have
 started at EL2. Both MIDRs implement VH. With no overrides finalise_el2
 selects VHE. Persistence to host EL0 relies on the row's kernel analysis (5).
+/boot/config-* is the pinned package's on-disk config, not a live read.
 No direct HCR read or claim about SCR_EL3. Trust the pinned kernel, firmware,
 real proc/sys/boot mounts and supervisor (including between samples).
 """
