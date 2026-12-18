@@ -19,13 +19,13 @@ NUMA balancing, reclaim, KSM) keep the TLB-off abstraction sound.
 usage: python3 -I tools/evidence/check/D-TLBMAINT-SIGNER.py [REPO_ROOT]"""
 import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import Check, facts, image, run, svc_numbers, strace_runs, strace_shape
+from _common import Check, facts, image, run, svc_numbers, strace_runs, strace_shape, NONMAP
 
 MAP = {222: "mmap", 215: "munmap", 226: "mprotect", 216: "mremap", 233: "madvise"}
 # reviewer-2 LOW-1: an allow-list, not a deny-list. Mappings also change via brk 214, pkey_mprotect 288,
 # remap_file_pages 234, shmat 196, shmdt 197, mseal 462 and more, so every post-seal call must be one of these,
 # none of which can create, remove, remap or re-protect a mapping of the caller.
-NONMAP = {22: "epoll_pwait", 63: "read", 64: "write", 93: "exit", 94: "exit_group", 98: "futex"}
+# NONMAP (the named non-mapping list) is _common.NONMAP, shared with the NORESIDUAL/NORMALLEAF-SIGNER checks
 c = Check("D-TLBMAINT-SIGNER")
 fx = facts(c)
 allow = {int(x) for x in fx.raw("filterAllow").split(",")}

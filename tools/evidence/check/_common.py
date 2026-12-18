@@ -4,6 +4,7 @@ Every image constant comes from the generated facts table (tools/facts/signer.ts
 found through tools/images.tsv by the facts sha and its sha256 is re-checked. A check prints result rows
 `RESULT<TAB>row<TAB>key<TAB>value` (collected into tools/evidence/results/<program>.tsv by run.py) and a
 final `<row>: OK ...` line, or exits nonzero with `<row>: FAIL: ...`."""
+import glob
 import hashlib, os, re, subprocess, sys
 
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
@@ -662,3 +663,62 @@ def mlock_seal(lines, allow):
             if not (len(xi) == q + 2 and ops[q] == "svc" and ops[q + 1] in ("brk", "udf") and xs == [94]):
                 bad.append("failure handler %s is %r with svc %r, not mov-immediates, exit_group 94, brk/udf (fixed shape)" % (X, ops, xs))
     return bad, F, unres
+
+
+NONMAP = {22: "epoll_pwait", 63: "read", 64: "write", 93: "exit", 94: "exit_group", 98: "futex"}   # cannot change a mapping
+
+
+def nonmap_allow(chk, fx):
+    """The post-seal allow-set (@facts:Signer.filterAllow) must be a subset of NONMAP, an allow-list of calls that cannot
+    create, remove, remap or re-protect a mapping or open a file (reviewer-2 LOW-1 on D-TLBMAINT-SIGNER). Returns it."""
+    allow = {int(x) for x in fx.raw("filterAllow").split(",")}
+    if not allow <= set(NONMAP): chk.fail("filterAllow %r admits calls outside the non-mapping list %r" % (sorted(allow), sorted(NONMAP)))
+    return allow
+
+
+def strace_no_mmap(chk):
+    """The 10 recorded runs (chk.row's strace1..10 in external.txt): exactly 10, the common shape, and no mmap call."""
+    runs = strace_runs(chk)
+    if len(runs) != 10: chk.fail("%d strace runs, want exactly 10" % len(runs))
+    for (p, ls), _ in zip(runs, strace_shape(chk, runs)):
+        bad = [l for l in ls if re.match(r"mmap\(", l)]
+        if bad: chk.fail("%s: %r" % (p, bad[:3]))
+    return runs
+
+
+def linuxmap_twin(chk, fx):
+    """The dumpable-twin record tools/evidence/linuxmap/linuxmap-*.txt (the file D-LINUXMAP (2) checks), required to be of
+    the pinned image (its header names twin*.gdb on pinned signer <sha8> = @facts:Signer.sha8). Its snapshot point is
+    the post-seal card entry (reviewer-2 LOW-1): the record must have exactly one 'TWIN post-seal card entry:' line, and
+    its pc must be base + @facts:Signer.lessThanBitOff, so a twin re-taken at another point FAILs. Returns
+    (vmas, base, entry): vmas [(lo, hi, perms, path, flags)] from its VMA lines, base = the start of the image's
+    offset-0 VMA (an image vaddr v is at base + v: PIE, segments at their vaddrs), entry = {pc, x0, x1, x30}."""
+    fs = sorted(glob.glob(os.path.join(EV, "linuxmap", "linuxmap-*.txt")))
+    if len(fs) != 1: chk.fail("%d twin records" % len(fs))
+    t = open(fs[0], encoding="utf-8").read()
+    m = re.search(r"twin\d?\.gdb on pinned signer (\w+)", t)
+    if not m or m.group(1) != fx.raw("sha8").removeprefix("0x"): chk.fail("twin record is not of the pinned image (%s)" % (m and m.group(1)))
+    vm = []
+    for l in t.splitlines():
+        if not l.startswith("VMA "): continue
+        head, fl = l[4:].split("||")
+        f = head.split()
+        lo, hi = (int(x, 16) for x in f[0].split("-"))
+        vm.append((lo, hi, f[1], f[5] if len(f) > 5 else "", fl.split()))
+    w = re.search(r"(?m)^WHOLE-PROCESS: (\d+) VMAs", t)
+    if not w or int(w.group(1)) != len(vm): chk.fail("twin VMA count")
+    zero = [v for v in vm if v[3].endswith(".elf") and int([l for l in t.splitlines() if l.startswith("VMA %x-" % v[0])][0].split()[3], 16) == 0]
+    if len(zero) != 1: chk.fail("twin: %d offset-0 image VMAs" % len(zero))
+    base = zero[0][0]
+    ent = re.findall(r"(?m)^TWIN post-seal card entry: (.*)$", t)
+    if len(ent) != 1: chk.fail("twin: %d 'TWIN post-seal card entry' lines, want 1" % len(ent))
+    regs = dict((k, int(v, 16)) for k, v in re.findall(r"(\w+)=(0x[0-9a-f]+)", ent[0]))
+    if not {"pc", "x0", "x1"} <= set(regs) or regs["pc"] != base + int(fx.raw("lessThanBitOff"), 16):
+        chk.fail("twin snapshot is not at card entry: %r (want pc = base + lessThanBitOff)" % ent[0])
+    return vm, base, regs
+
+
+def vma_of(vm, lo, hi):
+    """The single VMA that contains [lo, hi), or None."""
+    hit = [v for v in vm if v[0] <= lo and hi <= v[1]]
+    return hit[0] if len(hit) == 1 else None

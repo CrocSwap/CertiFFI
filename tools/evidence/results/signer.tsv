@@ -67,6 +67,18 @@ D-NOPTRACE-SIGNER	strace9	b45b8050b7ba794516d769ebe8fd39e70508f28a23d1e2cb5478bc
 D-NOPTRACE-SIGNER	straceRuns	10 runs: dumpable 0 pre-seal once each; no ptrace/process_vm/PTRACER/clone
 D-NOPTRACE-SIGNER	svcUnresolved	__libc_start_call_main@0x3a4e54,__nptl_setxid@0x3ebd88,__nptl_setxid_sighandler@0x3eba64,start_thread@0x3ea51c,start_thread@0x3ea6d4,syscall@0x4038a4,v1_finish@0x12e5b0,v1_full_mask_svc@0x12e380
 D-NORESIDUAL	textVmFlags	rd ex mr mw me lo (2 runs)
+D-NORESIDUAL-SIGNER	codeVma	lessThanBit in r-xp image VMA, VmFlags rd ex mr mw me lo
+D-NORESIDUAL-SIGNER	strace1	d4f520e8eecf1ce7baa9f73afe9a272c634f0fb8962a23bcf407b1fb4ce27ef3
+D-NORESIDUAL-SIGNER	strace10	637399faaf897fb6ac3b7b550c8703bd29c9543b97c0852bb1f36c42355094ef
+D-NORESIDUAL-SIGNER	strace2	7972b6d06c7f68c2ad4390fe1cd58ebe4e6023f018658ffa1ac7d02643f0ecea
+D-NORESIDUAL-SIGNER	strace3	422b382adff5fdcf268961258040710080a2101074e299897a3a0558c4c47edb
+D-NORESIDUAL-SIGNER	strace4	80392ff65edd2a937c94b351cadd2c45374db2b66562acc0327de9a1caf3c41c
+D-NORESIDUAL-SIGNER	strace5	91b6b1c717f12fde5c8e10a7e600a4b9ab697654d0c121d9718dccf830afb7f0
+D-NORESIDUAL-SIGNER	strace6	5ae0f79d87f1c825d067015e994aae70fcdcb79b7a4af2c1d8494807ef95e5cd
+D-NORESIDUAL-SIGNER	strace7	261d8e73ce3e665df1f8629ee3137ba425bbcea06f0923d0e0a4611ab7a98686
+D-NORESIDUAL-SIGNER	strace8	8abc77b373212c1fb1f81aaef68e24c6905623b083891ebcb996e445c887ba2f
+D-NORESIDUAL-SIGNER	strace9	b45b8050b7ba794516d769ebe8fd39e70508f28a23d1e2cb5478bcc7f6abf893
+D-NORESIDUAL-SIGNER	straceRuns	10 runs: no mmap
 D-NORMALLEAF	mapsAtSeal	2 runs x 16 mappings; io/pf only [vvar]
 D-NORMALLEAF	strace1	d4f520e8eecf1ce7baa9f73afe9a272c634f0fb8962a23bcf407b1fb4ce27ef3
 D-NORMALLEAF	strace10	637399faaf897fb6ac3b7b550c8703bd29c9543b97c0852bb1f36c42355094ef
@@ -79,6 +91,19 @@ D-NORMALLEAF	strace7	261d8e73ce3e665df1f8629ee3137ba425bbcea06f0923d0e0a4611ab7a
 D-NORMALLEAF	strace8	8abc77b373212c1fb1f81aaef68e24c6905623b083891ebcb996e445c887ba2f
 D-NORMALLEAF	strace9	b45b8050b7ba794516d769ebe8fd39e70508f28a23d1e2cb5478bcc7f6abf893
 D-NORMALLEAF	straceRuns	10 runs: no mmap/mremap/ioctl; openat only /proc, /sys or non-literal
+D-NORMALLEAF-SIGNER	dataVmas	.rodata in r--p image VMA (rd mr mw me lo); pool in rw-p VMA (rd wr mr mw me lo ac); io/pf/mt only [vvar]
+D-NORMALLEAF-SIGNER	operands	x1 = base + 0x54d40 (scalarModulus .rodata object); x0 = base + 0x8e7be0 (pool)
+D-NORMALLEAF-SIGNER	strace1	d4f520e8eecf1ce7baa9f73afe9a272c634f0fb8962a23bcf407b1fb4ce27ef3
+D-NORMALLEAF-SIGNER	strace10	637399faaf897fb6ac3b7b550c8703bd29c9543b97c0852bb1f36c42355094ef
+D-NORMALLEAF-SIGNER	strace2	7972b6d06c7f68c2ad4390fe1cd58ebe4e6023f018658ffa1ac7d02643f0ecea
+D-NORMALLEAF-SIGNER	strace3	422b382adff5fdcf268961258040710080a2101074e299897a3a0558c4c47edb
+D-NORMALLEAF-SIGNER	strace4	80392ff65edd2a937c94b351cadd2c45374db2b66562acc0327de9a1caf3c41c
+D-NORMALLEAF-SIGNER	strace5	91b6b1c717f12fde5c8e10a7e600a4b9ab697654d0c121d9718dccf830afb7f0
+D-NORMALLEAF-SIGNER	strace6	5ae0f79d87f1c825d067015e994aae70fcdcb79b7a4af2c1d8494807ef95e5cd
+D-NORMALLEAF-SIGNER	strace7	261d8e73ce3e665df1f8629ee3137ba425bbcea06f0923d0e0a4611ab7a98686
+D-NORMALLEAF-SIGNER	strace8	8abc77b373212c1fb1f81aaef68e24c6905623b083891ebcb996e445c887ba2f
+D-NORMALLEAF-SIGNER	strace9	b45b8050b7ba794516d769ebe8fd39e70508f28a23d1e2cb5478bcc7f6abf893
+D-NORMALLEAF-SIGNER	straceRuns	10 runs: no mmap
 D-R1-MLOCK	sealLocks	allowlist [22, 64, 94, 98] has no munlock/mlockall/munlockall; mlockall(3) then prctl then seccomp, straight line in v1_seal; failure -> exit_group
 D-R1-MLOCK	strace1	d4f520e8eecf1ce7baa9f73afe9a272c634f0fb8962a23bcf407b1fb4ce27ef3
 D-R1-MLOCK	strace10	637399faaf897fb6ac3b7b550c8703bd29c9543b97c0852bb1f36c42355094ef
