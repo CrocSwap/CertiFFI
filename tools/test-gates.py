@@ -1695,6 +1695,33 @@ if scenario("constraint"):   # C-constraint (Doug D2306/D2307): the deployment-c
     cedit(d, "tools/constraints.tsv", lambda x: x.replace("\tD-NOPERF\tcited:D-NOPERF", "\tD-NOPERF\tcited:D-NOPTRACE"))
     expect_fail("constraint", d, "C-constraint", ["NOPERF: status cited:D-NOPTRACE must name its row column"])
 
+# Doug D2440: G-lock fails when a lock.tsv row the land base has disappears while its file still exists (a rebase
+# resolved with --theirs dropped tools/lockmerge.py's row unnoticed); a row removed together with its file is fine
+if scenario("glockdrop"):
+    d = os.path.join(BASE, "glockdrop")   # light copy (G-lock runs no Lean), its own git repository = the base
+    own_rmtree(d)
+    os.makedirs(d)
+    for x in ("CertiFFI", "tools", "docs"):
+        shutil.copytree(os.path.join(ROOT, x), os.path.join(d, x))
+    for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
+        shutil.copy(os.path.join(ROOT, x), d)
+    gd = lambda *a: subprocess.run(["git", "-C", d, *a], capture_output=True, text=True,
+                                   env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x",
+                                            GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x"))
+    gd("init", "-q", "-b", "master"); gd("add", "-A"); gd("commit", "-q", "-m", "base")
+    base = gd("rev-parse", "HEAD").stdout.strip()
+    expect_ok("glockdrop", d, "G-lock", "--base", base)   # control: the base itself
+    lp = os.path.join(d, "tools", "lock.tsv"); lgood = open(lp, encoding="utf-8").read()
+    write(d, "tools/lock.tsv", "".join(l for l in lgood.splitlines(True) if "\ttools/lockmerge.py\t" not in l))
+    expect_fail("glockdrop", d, "G-lock", ["tools/lockmerge.py: locked at the base but its lock.tsv row is gone"],
+                "--base", base)
+    os.remove(os.path.join(d, "tools", "lockmerge.py"))   # the file goes with its row: fine
+    expect_ok("glockdrop", d, "G-lock", "--base", base)
+    # reviewer-2 LOW-1: a root that is not its own git top level cannot run the check; with an explicit --base (the
+    # hook path) that is a violation, not a vacuous pass
+    shutil.rmtree(os.path.join(d, ".git"))   # now a plain dir inside the enclosing repository
+    expect_fail("glockdrop", d, "G-lock", ["removed-row check (Doug D2440) cannot run: --base"], "--base", base)
+
 # boss D2426 (rule 4): tools/lock.tsv merge driver (tools/lockmerge.py). Two branches that relock disjoint locked
 # files merge cleanly and the merged lock equals a relock of the merged tree (G-lock OK); both rehashing the same
 # file is a conflict in lock.tsv (the lander relocks).
