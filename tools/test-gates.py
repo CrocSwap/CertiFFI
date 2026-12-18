@@ -2640,8 +2640,16 @@ if scenario("bridge"):
             out[-1500:])
     bexpect("C-cover reports a retired id still mentioned in a live bundle as INFO stale mention",
             f"INFO {LC}: premise D-TRUSTVL still mentions the retired id D-SIGNERLAUNCH (stale mention)" in out, out[-1500:])
+    # Count the launched claim's planted rows independently, including split premises.
+    sources = [line.split("\t")[3] for line in T.splitlines() if line.startswith(LC + "\t")]
+    opened = sum(src.startswith("OPEN:") for src in sources)
+    attested = sum(src.startswith("ATTESTED:") for src in sources)
+    summary = [line.strip() for line in out.splitlines()
+               if line.strip().startswith(f"INFO {LC}: ") and " conjuncts: " in line]
+    suffix = f", {opened} OPEN, {attested} ATTESTED (OPEN and ATTESTED are not checked)"
     bexpect("C-cover counts OPEN and ATTESTED as INFO, never as checked",
-            f"INFO {LC}: " in out and "3 OPEN, 2 ATTESTED (OPEN and ATTESTED are not checked)" in out, out[-1500:])
+            opened > 0 and attested > 0 and len(summary) == 1 and summary[0].endswith(suffix),
+            f"expected launched summary ending in {suffix!r}\n{out[-1500:]}")
 
 
 # D2466 K6 C-bridge (runtime-arch 08:42Z): a ratchet of clause attribution (coverage.tsv) against
