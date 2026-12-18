@@ -1,11 +1,6 @@
 file	value	image	anchor	why
-docs/runtime-premises.md	0x54c98	07fea54d	sym lp_secp256k1_Secp256k1_Words_scalarModulus___closed__0_value+0x0	premise prose cites p2 addresses
-docs/runtime-premises.md	0x1b8e38	07fea54d	sym lp_secp256k1_Secp256k1_Scalar_isCanonical+0x0	premise prose cites p2 addresses
-docs/runtime-premises.md	0x2bfd34	07fea54d	sym lean_free_object+0x0	premise prose cites p2 addresses
-docs/runtime-premises.md	0x2bfea4	07fea54d	sym lean_dec_ref_cold+0x0	premise prose cites p2 addresses
 docs/runtime-premises.md	0x2ca34c	07fea54d	sym lean_internal_panic+0x20	premise prose cites p2 addresses
 docs/runtime-premises.md	0x2ca358	07fea54d	sym lean_internal_panic+0x2c	premise prose cites p2 addresses
-docs/runtime-premises.md	0x310cc8	07fea54d	sym lean_alloc_small_object_core+0x0	premise prose cites p2 addresses
 docs/runtime-premises.md	0x46cae8	07fea54d	sym lp_secp256k1_Secp256k1_Words_scalarModulus+0x0	premise prose cites p2 addresses
 tools/card-gen/factsloc.py	0x2000000	any	-	imm26 sign bit
 tools/card-gen/factsloc.py	0x3ffffff	any	-	imm26 mask (B/BL decode)
