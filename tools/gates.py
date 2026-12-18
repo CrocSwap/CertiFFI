@@ -14,7 +14,7 @@ tools/gates.py were read as references only.
 
 C-card replaces the interim C-card0 quarantine (lands with ProgramCardV1 / B2; boss D527).
 """
-import argparse, ast, datetime, os, re, shutil, subprocess, sys, time
+import argparse, ast, datetime, json, os, re, shutil, subprocess, sys, time
 
 # ---------------------------------------------------------------- the source tree
 
@@ -1129,10 +1129,14 @@ def c_time(root, mods):
     land took at most 60 s, and the whole incremental build at most 240 s. Every ` Built ` line of the
     log must parse (burn-3 r1: a format change would otherwise pass silently). Without a hook log the
     check fails (fail-closed); run it through the hook. A `Built` line whose time cannot be parsed
-    fails."""
+    fails. Doug D2451: on a REPIN land (`repin_land`: against the land base only the IsaWitness and
+    OSWitness pins moved) the wall limit is the hook build cap, 600 s, instead of 240 s (a repin
+    rebuilds every importer of the changed oleans); the 60 s per-module limit is the same for every land.
+    Doug D2452: a module over 60 s in the hook build is re-timed alone on a reserved land core (`solo_retime`)
+    and fails only if its solo time is still over 60 s (or no valid re-time); both times are printed."""
     if not ARGS.build_log or ARGS.build_wall is None:
         return ["no hook build log (C-time runs only inside the land hook)"]
-    v, n = [], 0
+    v, n, slow, info = [], 0, [], []
     with open(ARGS.build_log, encoding="utf-8", errors="replace") as f:
         for line in f:
             m = BUILT_RE.match(line.rstrip("\n"))
@@ -1143,14 +1147,162 @@ def c_time(root, mods):
             if d is None:
                 v.append(f"cannot parse the build time of {m[1]}: {m[2]!r}")
             elif d > 60.0:
-                v.append(f"{m[1]} built in {d:.1f} s (limit 60 s)")
+                slow.append((m[1], d))
     with open(ARGS.build_log, encoding="utf-8", errors="replace") as f:
         raw = f.read().count(" Built ")
     if raw != n:
         v.append(f"{raw} `Built` lines in the hook log but {n} parsed (Lake's format changed?)")
-    if ARGS.build_wall > 240.0:
-        v.append(f"incremental build took {ARGS.build_wall:.1f} s (limit 240 s)")
-    return [f"INFO {n} modules built, {ARGS.build_wall:.1f} s wall"] + v
+    for mod, d in slow:   # Doug D2452: judge a module over 60 s in the hook build by its solo time
+        solo, note = solo_retime(root, mod)
+        if solo is not None and solo <= 60.0:
+            info.append(f"INFO {mod}: {d:.1f} s in the build, {solo:.1f} s solo ({note}): within 60 s (Doug D2452)")
+        else:
+            v.append(f"{mod} built in {d:.1f} s (limit 60 s); solo re-time: "
+                     + (f"{solo:.1f} s ({note})" if solo is not None else note) + " (Doug D2452)")
+    repin, why = repin_land(root)
+    wall = REPIN_WALL if repin else 240.0
+    if ARGS.build_wall > wall:
+        v.append(f"incremental build took {ARGS.build_wall:.1f} s (limit {wall:.0f} s{', repin land' if repin else ''})")
+    return [f"INFO {n} modules built, {ARGS.build_wall:.1f} s wall",
+            f"INFO {'repin land' if repin else 'not a repin land'} ({why}): wall limit {wall:.0f} s (Doug D2451)"] + info + v
+
+
+SOLO_CORES = (0, 1)        # the reserved land cores (D2447: the enforcer keeps everything else off them)
+SOLO_FOREIGN_MAX = 0.05    # D2447 contention guard: a re-time with more foreign CPU on its core is discarded
+SOLO_TRIES = 3
+
+
+def _core_ticks(core):
+    """(busy, total) jiffies of one CPU from /proc/stat (busy = all but idle and iowait)."""
+    with open("/proc/stat") as f:
+        for line in f:
+            x = line.split()
+            if x and x[0] == f"cpu{core}":
+                t = list(map(int, x[1:]))
+                return sum(t) - t[3] - t[4], sum(t)
+    return 0, 1
+
+
+def solo_retime(root, mod):
+    """Doug D2452 (as IsaWitness C4, D740): rebuild `mod` alone, pinned to the idlest reserved land core, with the
+    hook's thread setting (LEAN_NUM_THREADS=4), after removing its trace so lake recompiles it. (seconds, note), the
+    seconds from lake's own `Built <mod> (t)` line (no such line, e.g. a cache restore: no valid re-time);
+    (None, why) if no valid re-time. A run OVER 60 s whose core carried more than 5%
+    foreign CPU (core busy time minus this run's own CPU time, over its wall time; D2447) is discarded and tried
+    again, up to 3 times; a run within 60 s stands even if contended (foreign load can only slow it, and on a
+    sub-second rebuild a couple of kernel ticks already exceed 5%). Only the module's own outputs are rewritten
+    (same sources, same deps)."""
+    import resource
+    trace = os.path.join(root, ".lake", "build", "lib", "lean", *mod.split(".")) + ".trace"
+    if not os.path.isfile(trace):
+        return None, f"no trace {os.path.relpath(trace, root)} to re-time from"
+    lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
+    env = dict(os.environ, LEAN_NUM_THREADS="4")
+    last = "no attempt"
+    for attempt in range(1, SOLO_TRIES + 1):
+        a = {c: _core_ticks(c) for c in SOLO_CORES}
+        time.sleep(1.0)
+        b = {c: _core_ticks(c) for c in SOLO_CORES}
+        core = min(SOLO_CORES, key=lambda c: ((b[c][0] - a[c][0]) / max(b[c][1] - a[c][1], 1), c))
+        try:
+            os.remove(trace)
+        except FileNotFoundError:
+            pass
+        hz = os.sysconf("SC_CLK_TCK")
+        ru0 = resource.getrusage(resource.RUSAGE_CHILDREN); c0 = _core_ticks(core); t0 = time.monotonic()
+        r = subprocess.run([lake, "build", mod], cwd=root, env=env, capture_output=True, text=True,
+                           preexec_fn=lambda c=core: os.sched_setaffinity(0, {c}))
+        wall = time.monotonic() - t0; c1 = _core_ticks(core); ru1 = resource.getrusage(resource.RUSAGE_CHILDREN)
+        if r.returncode != 0:
+            return None, f"lake build {mod} on core {core} failed (rc {r.returncode})"
+        own = (ru1.ru_utime - ru0.ru_utime) + (ru1.ru_stime - ru0.ru_stime)
+        foreign = max(0.0, (c1[0] - c0[0]) / hz - own) / max(wall, 1e-6)
+        got = [parse_duration(m[2]) for m in (BUILT_RE.match(l) for l in r.stdout.splitlines()) if m and m[1] == mod]
+        if not got or got[0] is None:   # reviewer-2 LOW-1: a restore (artifact cache) is not a recompile; never use wall
+            return None, f"no recompile observed for {mod} on core {core} (no parseable Built line)"
+        solo = got[0]
+        last = f"core {core}, foreign CPU {100 * foreign:.0f}%, attempt {attempt}"
+        if solo <= 60.0 or foreign <= SOLO_FOREIGN_MAX:   # foreign load only slows a run: a contended pass stands
+            return solo, last
+        last = f"discarded: {last} > {100 * SOLO_FOREIGN_MAX:.0f}% (D2447)"
+    return None, last
+
+
+REPIN_WALL = 600.0                  # Doug D2451: the hook build cap (D2449)
+REPIN_PKGS = ("IsaWitness", "OSWitness")
+
+
+def repin_land(root):
+    """(True, why) iff, against the land base (--base, the hook's old master; else refs/heads/master), the only
+    upstream change is the IsaWitness pin (with the OSWitness pin that moves with it): lean-toolchain is unchanged,
+    lake-manifest.json differs only in the rev/inputRev of IsaWitness/OSWitness and IsaWitness's rev moved, and
+    lakefile.toml differs only in the `rev = "<sha>"` lines of those two requires. Anything unreadable is not a
+    repin (fail-closed: the 240 s limit). Only in a tree that is its own git top level (as G-lock's base read)."""
+    base = ARGS.base or "refs/heads/master"
+    top = subprocess.run(["git", "-C", root, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if top.returncode != 0 or os.path.realpath(top.stdout.strip()) != os.path.realpath(root):
+        return False, "root is not its own git top level"
+
+    def at_base(rel):
+        r = subprocess.run(["git", "-C", root, "show", f"{base}:{rel}"], capture_output=True, text=True)
+        return r.stdout if r.returncode == 0 else None
+
+    def here(rel):
+        try:
+            return open(os.path.join(root, rel), encoding="utf-8").read()
+        except OSError:
+            return None
+    got = {rel: (at_base(rel), here(rel)) for rel in ("lean-toolchain", "lake-manifest.json", "lakefile.toml")}
+    for rel, (b, h) in got.items():
+        if b is None or h is None:
+            return False, f"cannot read {rel} at the base or in the tree"
+    if got["lean-toolchain"][0] != got["lean-toolchain"][1]:
+        return False, "lean-toolchain changed"
+    try:
+        mb, mh = (json.loads(x) for x in got["lake-manifest.json"])
+    except ValueError:
+        return False, "lake-manifest.json does not parse"
+
+    def masked(m):
+        m = json.loads(json.dumps(m))
+        for pk in m.get("packages", []):
+            if pk.get("name") in REPIN_PKGS:
+                pk.pop("rev", None); pk.pop("inputRev", None)
+        return m
+    if masked(mb) != masked(mh):
+        return False, "lake-manifest.json changed beyond the IsaWitness/OSWitness revs"
+    rev = lambda m: {pk.get("name"): pk.get("rev") for pk in m.get("packages", [])}.get("IsaWitness")
+    if rev(mb) is None or rev(mb) == rev(mh):
+        return False, "the IsaWitness pin did not move"
+    lb, lh = (x.splitlines() for x in got["lakefile.toml"])
+    if len(lb) != len(lh):
+        return False, "lakefile.toml changed beyond rev lines"
+    req = None
+    for a, b in zip(lb, lh):
+        if a.strip() == "[[require]]":
+            req = ""
+        elif a.startswith("[") :
+            req = None
+        m = re.match(r'\s*name\s*=\s*"([^"]+)"\s*$', a)
+        if m and req == "":
+            req = m[1]
+        if a != b and not (req in REPIN_PKGS and re.fullmatch(r'rev = "[0-9a-f]{40}"', a.strip())
+                           and re.fullmatch(r'rev = "[0-9a-f]{40}"', b.strip())):
+            return False, "lakefile.toml changed beyond the IsaWitness/OSWitness rev lines"
+    m = re.search(r'\[\[require\]\]\s*\nname\s*=\s*"IsaWitness"[^\[]*?\nrev\s*=\s*"([0-9a-f]{40})"', got["lakefile.toml"][1])
+    if not m or m[1] != rev(mh):
+        return False, "lakefile.toml's IsaWitness rev is not the manifest's"
+    # boss D2453 (reviewer-2 tightening): a PURE repin. Besides the manifest and lakefile, only tools/lock.tsv and
+    # non-.lean files under tools/ may change; any other path (a .lean anywhere, docs, ...) gets 240 s.
+    paths = evidence_diff(root)   # the land's own git diff against its base (+ untracked tools/)
+    if paths is None:
+        return False, "the land's changed paths cannot be read"
+    other = sorted(q for q in paths if q not in ("lake-manifest.json", "lakefile.toml", "tools/lock.tsv")
+                   and not (q.startswith("tools/") and not q.endswith(".lean")))
+    if other:
+        return False, f"not a pure repin: {len(other)} other path(s) changed, e.g. {other[0]}"
+    return True, f"IsaWitness {rev(mb)[:11]} -> {rev(mh)[:11]}, nothing else upstream, pure repin"
+
 
 
 # ---------------------------------------------------------------- G-ledger

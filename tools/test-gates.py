@@ -13,7 +13,7 @@ seeded with the worktree's own CertiFFI build (a plain copy of .lake/build, neve
 Lake rebuilds only planted modules; gates.py runs once per distinct scenario tree state (all gates,
 one semantic pass) and each assertion reads its own check's section of that run; without --only the
 scenarios run as child processes, PAR at a time."""
-import argparse, hashlib, importlib.util, os, re, shutil, subprocess, sys, tempfile, time
+import argparse, hashlib, importlib.util, json, os, re, shutil, subprocess, sys, tempfile, time
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--root", default=".")
@@ -1721,6 +1721,108 @@ if scenario("glockdrop"):
     # hook path) that is a violation, not a vacuous pass
     shutil.rmtree(os.path.join(d, ".git"))   # now a plain dir inside the enclosing repository
     expect_fail("glockdrop", d, "G-lock", ["removed-row check (Doug D2440) cannot run: --base"], "--base", base)
+
+# Doug D2451: C-time on a REPIN land (against the base only the IsaWitness/OSWitness pins moved) has the hook cap
+# (600 s) as its wall limit instead of 240 s; the 60 s per-module limit holds for every land
+if scenario("ctimerepin"):
+    d = os.path.join(BASE, "ctimerepin")   # light copy (C-time runs no Lean), its own git repository = the base
+    own_rmtree(d)
+    os.makedirs(d)
+    for x in ("CertiFFI", "tools", "docs"):
+        shutil.copytree(os.path.join(ROOT, x), os.path.join(d, x))
+    for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
+        shutil.copy(os.path.join(ROOT, x), d)
+    gd = lambda *a: subprocess.run(["git", "-C", d, *a], capture_output=True, text=True,
+                                   env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x",
+                                            GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x"))
+    gd("init", "-q", "-b", "master"); gd("add", "-A"); gd("commit", "-q", "-m", "base")
+    base = gd("rev-parse", "HEAD").stdout.strip()
+    write(d, "ok.log", "✔ [1/2] Built CertiFFI.A (59.0s)\n✔ [2/2] Built CertiFFI.B (1m 0s)\n")
+    write(d, "slow.log", "✔ [1/2] Built CertiFFI.A (59.0s)\n✔ [2/2] Built CertiFFI.B (61.0s)\n")
+    ok, slow = os.path.join(d, "ok.log"), os.path.join(d, "slow.log")
+    mf0, lf0, tc0 = (open(os.path.join(d, x), encoding="utf-8").read() for x in ("lake-manifest.json", "lakefile.toml", "lean-toolchain"))
+    isaw = json.loads(mf0)["packages"]; isaw = [pk for pk in isaw if pk["name"] == "IsaWitness"][0]["rev"]
+    new = "ab" * 20
+    def repin(mf=True, lf=True):
+        write(d, "lake-manifest.json", mf0.replace(isaw, new) if mf else mf0)
+        write(d, "lakefile.toml", lf0.replace(isaw, new) if lf else lf0)
+    # control: the base itself is not a repin; 255 s fails at 240 s
+    expect_fail("ctimerepin", d, "C-time", ["not a repin land (the IsaWitness pin did not move)",
+                "incremental build took 255.0 s (limit 240 s)"], "--base", base, "--build-log", ok, "--build-wall", "255")
+    # (plant 1) a repin land with a 255 s wall passes (every module <= 60 s)
+    repin()
+    rc, out = gates(d, "C-time", "--base", base, "--build-log", ok, "--build-wall", "255")
+    good = rc == 0 and "INFO repin land (IsaWitness" in out and "wall limit 600 s" in out
+    print(f"{'PASS' if good else 'MISS'} ctimerepin: a repin land with a 255 s wall passes (limit 600 s)")
+    if not good: FAILS.append(f"ctimerepin: expected OK on a repin land at 255 s; got:\n{out}")
+    expect_fail("ctimerepin", d, "C-time", ["incremental build took 601.0 s (limit 600 s, repin land)"],
+                "--base", base, "--build-log", ok, "--build-wall", "601")
+    # boss D2453 (reviewer-2): PURE repin only. A non-.lean tools/ file may ride (600 s); a .lean change may not (240 s)
+    append(d, "tools/constraints.tsv", "# ctimerepin plant: a tools-only change rides a pure repin\n")
+    rc, out = gates(d, "C-time", "--base", base, "--build-log", ok, "--build-wall", "255")
+    good = rc == 0 and "pure repin): wall limit 600 s" in out
+    print(f"{'PASS' if good else 'MISS'} ctimerepin: a repin with a non-.lean tools/ change still gets 600 s")
+    if not good: FAILS.append(f"ctimerepin: expected OK on a repin + tools-only change at 255 s; got:\n{out}")
+    lean = sorted(os.path.relpath(os.path.join(r, f), d) for r, _, fs in os.walk(os.path.join(d, "CertiFFI"))
+                  for f in fs if f.endswith(".lean"))[0]
+    lean0 = open(os.path.join(d, lean), encoding="utf-8").read()
+    append(d, lean, "\n-- ctimerepin plant: a .lean change makes it not a pure repin\n")
+    expect_fail("ctimerepin", d, "C-time", ["not a repin land (not a pure repin: 1 other path(s) changed, e.g. " + lean,
+                "(limit 240 s)"], "--base", base, "--build-log", ok, "--build-wall", "255")
+    write(d, lean, lean0)
+    gd("checkout", "-q", "--", "tools/constraints.tsv")
+    # (plant 3) a repin land with a 61 s module fails
+    expect_fail("ctimerepin", d, "C-time", ["CertiFFI.B built in 61.0 s (limit 60 s)"],
+                "--base", base, "--build-log", slow, "--build-wall", "100")
+    # (plant 2) not a repin: any other upstream change keeps 240 s
+    write(d, "lean-toolchain", tc0.strip() + "-planted\n")
+    expect_fail("ctimerepin", d, "C-time", ["not a repin land (lean-toolchain changed)", "(limit 240 s)"],
+                "--base", base, "--build-log", ok, "--build-wall", "255")
+    write(d, "lean-toolchain", tc0)
+    mfx = json.loads(mf0.replace(isaw, new)); mfx["packages"][0]["url"] = mfx["packages"][0].get("url", "") + "x"
+    write(d, "lake-manifest.json", json.dumps(mfx, indent=1))
+    expect_fail("ctimerepin", d, "C-time", ["lake-manifest.json changed beyond the IsaWitness/OSWitness revs", "(limit 240 s)"],
+                "--base", base, "--build-log", ok, "--build-wall", "255")
+    repin(); append(d, "lakefile.toml", "\n[[lean_lib]]\nname = \"Planted\"\n")
+    expect_fail("ctimerepin", d, "C-time", ["lakefile.toml changed beyond", "(limit 240 s)"],
+                "--base", base, "--build-log", ok, "--build-wall", "255")
+    repin(lf=False)   # manifest moved but the lakefile did not: lake would refetch, not a clean repin
+    expect_fail("ctimerepin", d, "C-time", ["lakefile.toml's IsaWitness rev is not the manifest's", "(limit 240 s)"],
+                "--base", base, "--build-log", ok, "--build-wall", "255")
+    # fail-closed: not its own git top level (a copy inside another repository) is not a repin
+    repin(); shutil.rmtree(os.path.join(d, ".git"))
+    expect_fail("ctimerepin", d, "C-time", ["not a repin land (root is not its own git top level)", "(limit 240 s)"],
+                "--base", base, "--build-log", ok, "--build-wall", "255")
+
+# Doug D2452: C-time re-times a module over 60 s in the hook build ALONE on a reserved land core and judges it by
+# the solo time. A tiny standalone lake project (no packages): a fast module the planted log calls 61 s passes on
+# its solo time; a module that really takes over 60 s alone still fails; no trace to re-time from fails closed.
+if scenario("ctimesolo"):
+    d = os.path.join(BASE, "ctimesolo")
+    own_rmtree(d)
+    os.makedirs(os.path.join(d, "tools"))
+    shutil.copy(os.path.join(ROOT, "tools", "gates.py"), os.path.join(d, "tools", "gates.py"))
+    shutil.copy(os.path.join(ROOT, "lean-toolchain"), d)
+    write(d, "lakefile.toml", 'name = "CertiFFI"\n\n[[lean_lib]]\nname = "CertiFFI.Generic"\nroots = []\n'
+          'globs = ["CertiFFI.Generic.+"]\n')
+    write(d, "CertiFFI/Generic/Plant/Fast.lean", "def plantFast : Nat := 1\n")
+    write(d, "CertiFFI/Generic/Plant/Slow.lean", "#eval IO.sleep 61000\ndef plantSlow : Nat := 1\n")
+    lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
+    r = subprocess.run([lake, "build", "CertiFFI.Generic.Plant.Fast", "CertiFFI.Generic.Plant.Slow"], cwd=d,
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        FAILS.append(f"ctimesolo: building the plant project failed:\n{r.stdout}{r.stderr}")
+    write(d, "fast.log", "✔ [1/1] Built CertiFFI.Generic.Plant.Fast (61.0s)\n")
+    write(d, "slow.log", "✔ [1/1] Built CertiFFI.Generic.Plant.Slow (61.5s)\n")
+    write(d, "gone.log", "✔ [1/1] Built CertiFFI.Generic.Gone (61.0s)\n")
+    rc, out = gates(d, "C-time", "--build-log", os.path.join(d, "fast.log"), "--build-wall", "61")
+    good = rc == 0 and "CertiFFI.Generic.Plant.Fast: 61.0 s in the build" in out and "s solo (core " in out
+    print(f"{'PASS' if good else 'MISS'} ctimesolo: slow under load, fast alone: passes on the solo time")
+    if not good: FAILS.append(f"ctimesolo: expected OK for a fast-alone module; got:\n{out}")
+    expect_fail("ctimesolo", d, "C-time", ["CertiFFI.Generic.Plant.Slow built in 61.5 s (limit 60 s); solo re-time: "],
+                "--build-log", os.path.join(d, "slow.log"), "--build-wall", "62")
+    expect_fail("ctimesolo", d, "C-time", ["CertiFFI.Generic.Gone built in 61.0 s (limit 60 s); solo re-time: no trace"],
+                "--build-log", os.path.join(d, "gone.log"), "--build-wall", "61")
 
 # boss D2426 (rule 4): tools/lock.tsv merge driver (tools/lockmerge.py). Two branches that relock disjoint locked
 # files merge cleanly and the merged lock equals a relock of the merged tree (G-lock OK); both rehashing the same
