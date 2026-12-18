@@ -11,8 +11,11 @@ measurement can show TLB soundness); this check pins the argument's INPUTS so th
      ptep_clear_flush); migrate.c 1985 try_to_unmap_flush() comes before migrate_folios_move in its function;
      vmscan.c 1540-1541 and 1609-1610 flush before free_unref_folios; context.c 104-131 is flush_context marking
      tlb_flush_pending, and 255-256 run local_flush_tlb_all when it is set.
- (3) The signer's mappings do not change after the seal: @facts:Signer.filterAllow has none of munmap 215,
-     mremap 216, mmap 222, mprotect 226, madvise 233; and in all 10 strace runs there is no mmap, munmap, mremap
+ (1b) The running kernel is that upload: tools/evidence/kernel/running-kernel-2026-12-18.txt records GB10's
+     /proc/version_signature 'Ubuntu 7.0.0-1019.19~24.04.2-nvidia ...' (the ABI osrelease is shared by uploads).
+ (3) The signer's mappings do not change after the seal: @facts:Signer.filterAllow is a SUBSET of the
+     mapping-neutral set {epoll_pwait 22, write 64, exit_group 94, futex 98} (an allowlist, so brk, shmat,
+     remap_file_pages, pkey_mprotect, io_uring and any new number fail); and in all 10 strace runs there is no mmap, munmap, mremap
      or madvise at all, and the only mprotect is before the seal, to PROT_READ (glibc RELRO).
 NOT re-checked: the argument itself (that these code facts make the TLB-off abstraction sound), the Arm ARM TLB
 and broadcast-TLBI semantics, and kernel paths the row does not cite; scope (5), TTBR1, is the row's.
@@ -27,6 +30,12 @@ _, _, dsc = external_file(c, "dsc")
 if b"7.0.0-1019.19~24.04.2" not in dsc: c.fail("the .dsc is not 7.0.0-1019.19~24.04.2")
 _, _, chl = external_file(c, "changelog")
 if not chl.decode("utf-8", "replace").startswith("linux-nvidia (7.0.0-1019.19)"): c.fail("changelog head %r" % chl[:60])
+# reviewer-2 LOW-2 on 9dd5c1b1: the argued source is the RUNNING kernel's upload. The ABI osrelease
+# (7.0.0-1019-nvidia) is shared by uploads; /proc/version_signature names the exact one.
+kr = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kernel", "running-kernel-2026-12-18.txt"), encoding="utf-8").read()
+vsig = [l.split("\t", 1)[1] for l in kr.splitlines() if l.startswith("version_signature\t")]
+if len(vsig) != 1 or not vsig[0].startswith("Ubuntu 7.0.0-1019.19~24.04.2-nvidia "): c.fail("running kernel version_signature %r is not upload 7.0.0-1019.19~24.04.2" % vsig)
+c.result("runningKernel", vsig[0])
 src = {k: external_file(c, k)[2].decode("utf-8", "replace").splitlines() for k in ("tlbflush", "rmap", "migrate", "vmscan", "context")}
 
 
@@ -74,13 +83,17 @@ need(src["context"][103].startswith("static void flush_context(void)") and "tlb_
 need("tlb_flush_pending" in lines("context", 255, 256) and "local_flush_tlb_all();" in lines("context", 255, 256), "context.c:255-256 local_flush_tlb_all on pending")
 c.result("anchors", "11 anchors in tlbflush.h, rmap.c, migrate.c (%s), vmscan.c, context.c" % mf)
 
+# reviewer-2 LOW-1 on 9dd5c1b1: an ALLOWLIST, not a ban list: every post-seal syscall must be mapping-neutral.
+# epoll_pwait 22, write 64, exit_group 94, futex 98 create, remove or change no VMA and no PTE permission (exit_group
+# tears the whole mm down after the run). Adding any other number needs an argument here first.
+MAPNEUTRAL = {22: "epoll_pwait", 64: "write", 94: "exit_group", 98: "futex"}
 allow = {int(x) for x in fx.raw("filterAllow").split(",")}
-if allow & {215, 216, 222, 226, 233}: c.fail("filterAllow admits %r" % sorted(allow & {215, 216, 222, 226, 233}))
+if not allow <= set(MAPNEUTRAL): c.fail("filterAllow has %r, not in the mapping-neutral set %r" % (sorted(allow - set(MAPNEUTRAL)), sorted(MAPNEUTRAL)))
 runs = strace_runs(c)
 for (p, ls), (pre, post) in zip(runs, strace_shape(c, runs)):
     bad = [l for l in ls if re.match(r"(mmap|munmap|mremap|madvise)\(", l)]
     mp = [l for l in pre if l.startswith("mprotect(")]
     if bad or any(l.startswith("mprotect(") for l in post) or any(not re.match(r"mprotect\(0x[0-9a-f]+, \d+, PROT_READ\) = 0$", l) for l in mp):
         c.fail("%s: mapping calls %r, pre-seal mprotect %r" % (p, bad[:3], mp))
-c.result("mappingsFixed", "no 215/216/222/226/233 post-seal; %d strace runs: no mmap/munmap/mremap/madvise, mprotect only pre-seal PROT_READ" % len(runs))
+c.result("mappingsFixed", "post-seal allowlist %s mapping-neutral; %d strace runs: no mmap/munmap/mremap/madvise, mprotect only pre-seal PROT_READ" % (sorted(allow), len(runs)))
 c.ok("source pinned (7.0.0-1019.19~24.04.2), 11 anchors hold, mappings fixed after the seal")

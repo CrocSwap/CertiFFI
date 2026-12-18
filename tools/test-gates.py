@@ -1374,6 +1374,22 @@ if scenario("evidence-b"):
     tlbplant("reclaim frees before the flush", "vmscan", swap1540, "vmscan.c:1540-1541 flush then free")
     tlbplant("flush_tlb_mm without the sync", "tlbflush", lambda s: s.replace("\t__tlbi_user(aside1is, asid);\n\t__tlbi_sync_s1ish();", "\t__tlbi_user(aside1is, asid);"), "flush_tlb_mm")
     tlbplant("a run maps memory", "strace1", lambda s: s.replace("mprotect(", "mmap(", 1), "mapping calls")
+    kr = open(os.path.join(d, "tools/evidence/kernel/running-kernel-2026-12-18.txt")).read()
+    write(d, "tools/evidence/kernel/running-kernel-2026-12-18.txt", kr.replace("7.0.0-1019.19~24.04.2-nvidia", "7.0.0-1019.18~24.04.1-nvidia"))
+    r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-TLBMAINT.py"), d], capture_output=True, text=True)
+    write(d, "tools/evidence/kernel/running-kernel-2026-12-18.txt", kr)
+    ok = r.returncode != 0 and "is not upload 7.0.0-1019.19~24.04.2" in r.stdout + r.stderr
+    print(f"{'PASS' if ok else 'MISS'} evidence: D-TLBMAINT running kernel is another upload (reviewer-2 LOW-2)")
+    if not ok:
+        FAILS.append(f"evidence: D-TLBMAINT running-kernel plant: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
+    fxp = os.path.join(d, "tools/facts/signer.tsv"); fxs_ = open(fxp).read()
+    write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(filterAllow\t)([^\t]*)", lambda m: m.group(1) + m.group(2) + ",214", fxs_, 1))
+    r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-TLBMAINT.py"), d], capture_output=True, text=True)
+    write(d, "tools/facts/signer.tsv", fxs_)
+    ok = r.returncode != 0 and "not in the mapping-neutral set" in r.stdout + r.stderr
+    print(f"{'PASS' if ok else 'MISS'} evidence: D-TLBMAINT allowlist admits brk (reviewer-2 LOW-1)")
+    if not ok:
+        FAILS.append(f"evidence: D-TLBMAINT brk plant: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
     tlbplant("a run mprotects writable", "strace1", lambda s: s.replace("PROT_READ) = 0", "PROT_READ|PROT_WRITE) = 0", 1), "pre-seal mprotect")
     # D-CT0LAYOUT (3) static pool-only (reviewer-2 LOW-2): _common.pool_only on synthetic disassembly
     pcm = importlib.import_module("_common")

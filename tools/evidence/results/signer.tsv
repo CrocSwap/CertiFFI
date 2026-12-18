@@ -93,9 +93,10 @@ D-TLBMAINT	anchors	11 anchors in tlbflush.h, rmap.c, migrate.c (migrate_pages_ba
 D-TLBMAINT	changelog	db7b7f985879ba4b4ae0545431b5e5ac586ea526d2a3b7cbc43fc9015bc4adda
 D-TLBMAINT	context	e9a19455022663241d5373ac00e08fc5c11b62394fd7d95df428b811745a81d5
 D-TLBMAINT	dsc	e6750c301270fea089a3cb2bc44c4e68d15807471f81cbc9d97b6446d6d9ce60
-D-TLBMAINT	mappingsFixed	no 215/216/222/226/233 post-seal; 10 strace runs: no mmap/munmap/mremap/madvise, mprotect only pre-seal PROT_READ
+D-TLBMAINT	mappingsFixed	post-seal allowlist [22, 64, 94, 98] mapping-neutral; 10 strace runs: no mmap/munmap/mremap/madvise, mprotect only pre-seal PROT_READ
 D-TLBMAINT	migrate	8767d60d5381800c48d59f9180acae08cb837ad9436a4fd8d92b0c9b35c5a340
 D-TLBMAINT	rmap	a360fd67cf7231a9f61af75189c76c596bc36101ec86245a46547484a8cabf63
+D-TLBMAINT	runningKernel	Ubuntu 7.0.0-1019.19~24.04.2-nvidia 7.0.14
 D-TLBMAINT	strace1	d4f520e8eecf1ce7baa9f73afe9a272c634f0fb8962a23bcf407b1fb4ce27ef3
 D-TLBMAINT	strace10	637399faaf897fb6ac3b7b550c8703bd29c9543b97c0852bb1f36c42355094ef
 D-TLBMAINT	strace2	7972b6d06c7f68c2ad4390fe1cd58ebe4e6023f018658ffa1ac7d02643f0ecea
