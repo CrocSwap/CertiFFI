@@ -1945,7 +1945,6 @@ def c_const(root, mods):
 
 
 # C-release (Doug D2467 versioned releases, sve-v V3; design note d2454-versioned-releases.md §7): consumer tag pinning.
-RELEASES = os.environ.get("PHASEC_RELEASES", "/home/doug/fleet/rw/land-store/releases.tsv")   # test-gates plants only
 RELEASE_TAG = re.compile(r"v[0-9]+\.[0-9]+(\.[0-9]+)?")
 
 
@@ -1954,8 +1953,9 @@ def c_release(root, mods):
     QUALIFIED, IMMUTABLE release: (1) the package's lake-manifest.json rev and inputRev and its lakefile.toml
     [[require]] rev all equal the row's rev; (2) the package repository (the manifest url) has refs/tags/<tag>
     and it peels to exactly that rev (tags v* are immutable there: launch-1's tag-protect hook, D2467 P1);
-    (3) for IsaWitness, the release registry (~/fleet/rw/land-store/releases.tsv, written only by release_cut.py)
-    has the row tag/rev with osw_qual and phasec_qual PASS. IsaWitness must have a row once tools/release.tsv
+    (3) that tag is ANNOTATED and its message (release_cut.py's) has exactly one `rev: <rev>` line equal to the
+    row and exactly one PASS `osw_qual:` and `phasec_qual:` line each (reviewer-2 M1/M2: the immutable tag is the
+    authority, not a writable registry file or an environment override). IsaWitness must have a row once tools/release.tsv
     exists, and the file must be locked (its tools/lock.tsv row); a tree without tools/release.tsv is a pre-release tree (INFO: pinned by rev only), and G-lock keeps a
     locked release.tsv from being dropped."""
     rp = os.path.join(root, "tools", "release.tsv")
@@ -1975,7 +1975,6 @@ def c_release(root, mods):
     except (OSError, ValueError, KeyError) as e:
         return [f"lake-manifest.json unreadable: {e}"]
     lake = open(os.path.join(root, "lakefile.toml"), encoding="utf-8").read()
-    reg = None
     seen = set()
     for n, l in enumerate(lines[1:], 2):
         r = l.split("\t")
@@ -2008,23 +2007,25 @@ def c_release(root, mods):
             v.append(f"{pkg}: tag {tag} in {url} " + (f"peels to {t.stdout.strip()[:11]}, not {rev[:11]}"
                      if t.returncode == 0 else "does not exist (pin a qualified release tag, not a main rev)"))
             continue
-        if pkg == "IsaWitness":
-            if reg is None:
-                try:
-                    rl = [x.split("\t") for x in open(RELEASES, encoding="utf-8").read().splitlines() if x.strip()]
-                    reg = [dict(zip(rl[0], x)) for x in rl[1:]]
-                except (OSError, IndexError) as e:
-                    v.append(f"release registry {RELEASES} unreadable: {type(e).__name__}")
-                    continue
-            rows = [x for x in reg if x.get("tag") == tag]
-            if len(rows) != 1 or rows[0].get("rev") != rev:
-                v.append(f"IsaWitness {tag}: {len(rows)} release registry row(s) for the tag"
-                         + (f", rev {rows[0].get('rev', '')[:11]}" if rows else "") + f" (want one, rev {rev[:11]})")
-                continue
-            q = {k: rows[0].get(k, "").split(" ")[0] for k in ("osw_qual", "phasec_qual")}
-            if q != {"osw_qual": "PASS", "phasec_qual": "PASS"}:
-                v.append(f"IsaWitness {tag}: not qualified in the release registry ({q})")
-                continue
+        # reviewer-2 M2: the qualification is read from the IMMUTABLE ANNOTATED TAG (launch-1's release_cut.py writes
+        # "rev: <40hex>", "osw_qual: PASS:<log>", "phasec_qual: PASS:<log>" lines; M1: a cell is PASS iff the part
+        # before the first ':' is PASS), never from a writable file or an environment override.
+        k = subprocess.run(["git", "-C", url, "cat-file", "-t", f"refs/tags/{tag}"], capture_output=True, text=True)
+        if k.stdout.strip() != "tag":
+            v.append(f"{pkg}: tag {tag} is not an annotated tag ({k.stdout.strip() or 'unreadable'}): a release is cut "
+                     "by release_cut.py as an annotated tag carrying its qualification")
+            continue
+        body = subprocess.run(["git", "-C", url, "cat-file", "tag", f"refs/tags/{tag}"], capture_output=True,
+                              text=True).stdout.split("\n\n", 1)
+        msg = body[1].splitlines() if len(body) == 2 else []
+        field = lambda key: [l[len(key) + 2:] for l in msg if l.startswith(key + ": ")]
+        if field("rev") != [rev]:
+            v.append(f"{pkg}: tag {tag} message rev line(s) {[x[:11] for x in field('rev')]} are not exactly [{rev[:11]}]")
+            continue
+        q = {key: [x.split(":", 1)[0] for x in field(key)] for key in ("osw_qual", "phasec_qual")}
+        if q != {"osw_qual": ["PASS"], "phasec_qual": ["PASS"]}:
+            v.append(f"{pkg}: tag {tag} is not qualified (its message says {q}; want exactly one PASS line each)")
+            continue
         info.append(f"INFO {pkg} pinned to release {tag} = {rev[:11]}")
     if "IsaWitness" not in seen:
         v.append("tools/release.tsv has no IsaWitness row (once the file exists, IsaWitness must pin a release)")

@@ -1855,7 +1855,7 @@ if scenario("glockdrop"):
 # (600 s) as its wall limit instead of 240 s; the 60 s per-module limit holds for every land
 if scenario("crelease"):
     # Doug D2467 (sve-v V3): C-release, consumer tag pinning. A light copy (no Lean) with the IsaWitness package
-    # pointed at a throwaway repository that carries the tags, and a planted release registry.
+    # pointed at a throwaway repository whose annotated tags carry release_cut.py's exact message lines.
     d = os.path.join(BASE, "crelease")
     own_rmtree(d)
     os.makedirs(d)
@@ -1867,20 +1867,19 @@ if scenario("crelease"):
     isr = os.path.join(BASE, "isaw-tags")
     gi = lambda *a: subprocess.run(["git", "-C", isr, *a], capture_output=True, text=True, env=env).stdout.strip()
     os.makedirs(isr)
+    # release_cut.py's tag message (launch-1, IsaWitness 2ac48d626): "rev: <40hex>", "osw_qual: PASS:<log>", ...
+    msg = lambda r, o="PASS:/q/osw.log", p="PASS:/q/phasec.log": f"Release\n\nrev: {r}\nosw_qual: {o}\nphasec_qual: {p}\n"
+    tag = lambda t, r, m: gi("tag", "-a", "-m", m, t, r)
     gi("init", "-q", "-b", "main"); gi("commit", "-q", "--allow-empty", "-m", "r1"); r1 = gi("rev-parse", "HEAD")
-    gi("tag", "-a", "-m", "v0.1", "v0.1"); gi("commit", "-q", "--allow-empty", "-m", "r2"); r2 = gi("rev-parse", "HEAD")
-    gi("tag", "-a", "-m", "v0.2", "v0.2")
+    gi("commit", "-q", "--allow-empty", "-m", "r2"); r2 = gi("rev-parse", "HEAD")
+    gi("commit", "-q", "--allow-empty", "-m", "r3"); r3 = gi("rev-parse", "HEAD")
+    tag("v0.1", r1, msg(r1)); tag("v0.2", r2, msg(r2, p="FAIL:/q/phasec.log"))
     mf0, lf0 = (open(os.path.join(d, x), encoding="utf-8").read() for x in ("lake-manifest.json", "lakefile.toml"))
     pk = [q for q in json.loads(mf0)["packages"] if q["name"] == "IsaWitness"][0]
     old, url = pk["rev"], pk["url"]
     def pin(rev, lrev=None):
         write(d, "lake-manifest.json", mf0.replace(old, rev).replace(f'"url": "{url}"', f'"url": "{isr}"'))
         write(d, "lakefile.toml", lf0.replace(old, lrev or rev))
-    reg = os.path.join(BASE, "releases.tsv")
-    os.environ["PHASEC_RELEASES"] = reg
-    hdr = "tag\trev\tbase_tag\tstore_path\ttraces_sha256\tall_sha256\tseal_ts\tpkgreg_pin\tosw_qual\tphasec_qual\tchangelog_path\tchangelog_sha256\n"
-    row = lambda t, r, o="PASS", ph="PASS": f"{t}\t{r}\t-\t/s\tt\ta\t1\tp\t{o}\t{ph}\tc\tcs\n"
-    write(d, reg, hdr + row("v0.1", r1) + row("v0.2", r2, ph="FAIL"))
     rel = lambda *rows: write(d, "tools/release.tsv", "package\ttag\trev\n" + "".join("\t".join(r) + "\n" for r in rows))
     lock0 = open(os.path.join(d, "tools", "lock.tsv"), encoding="utf-8").read()
     write(d, "tools/lock.tsv", lock0 + "file\ttools/release.tsv\t" + "0" * 64 + "\n")   # C-release reads the row only
@@ -1890,14 +1889,13 @@ if scenario("crelease"):
     good = rc == 0 and "INFO no tools/release.tsv" in out
     print(f"{'PASS' if good else 'MISS'} crelease: a tree without tools/release.tsv passes (INFO)")
     if not good: FAILS.append(f"crelease: expected OK + INFO without release.tsv; got:\n{out}")
-    # (1) pinned to the qualified tag v0.1: OK
+    # (1) pinned to v0.1, qualified in release_cut.py's own PASS:<log> format (reviewer-2 M1): OK
     rel(("IsaWitness", "v0.1", r1))
     rc, out = gates(d, "C-release")
     good = rc == 0 and f"INFO IsaWitness pinned to release v0.1 = {r1[:11]}" in out
-    print(f"{'PASS' if good else 'MISS'} crelease: a pin to a qualified immutable tag passes")
+    print(f"{'PASS' if good else 'MISS'} crelease: a pin to a qualified immutable annotated tag passes")
     if not good: FAILS.append(f"crelease: expected OK on v0.1; got:\n{out}")
     # (2) a main rev with no tag
-    gi("commit", "-q", "--allow-empty", "-m", "r3"); r3 = gi("rev-parse", "HEAD")
     pin(r3); rel(("IsaWitness", "v0.3", r3))
     expect_fail("crelease", d, "C-release", ["tag v0.3", "does not exist (pin a qualified release tag, not a main rev)"])
     # (3) the row names a tag that peels to another rev
@@ -1909,26 +1907,30 @@ if scenario("crelease"):
     # (5) the lakefile is not at the row's rev
     pin(r1, lrev=r2)
     expect_fail("crelease", d, "C-release", [f"lakefile.toml [[require]] rev ['{r2}'] is not the v0.1 rev {r1[:11]}"])
-    # (6) a tagged release that did not qualify (phasec_qual FAIL)
+    # (6) a tagged release whose qualification failed (phasec_qual FAIL:<log>)
     pin(r2); rel(("IsaWitness", "v0.2", r2))
-    expect_fail("crelease", d, "C-release", ["IsaWitness v0.2: not qualified in the release registry"])
-    # (7) a tag with no registry row (a tag cut outside release_cut.py)
-    gi("tag", "-a", "-m", "v0.3", "v0.3", r3); pin(r3); rel(("IsaWitness", "v0.3", r3))
-    expect_fail("crelease", d, "C-release", ["IsaWitness v0.3: 0 release registry row(s) for the tag"])
-    # (8) release.tsv without an IsaWitness row
+    expect_fail("crelease", d, "C-release", ["IsaWitness: tag v0.2 is not qualified", "'phasec_qual': ['FAIL']"])
+    # (7) reviewer-2 M2: a LIGHTWEIGHT tag cannot stand in for a release
+    gi("tag", "v0.3", r3); pin(r3); rel(("IsaWitness", "v0.3", r3))
+    expect_fail("crelease", d, "C-release", ["IsaWitness: tag v0.3 is not an annotated tag (commit)"])
+    # (8) an annotated tag with no qualification lines at all (cut outside release_cut.py)
+    tag("v0.4", r3, "just a tag\n"); rel(("IsaWitness", "v0.4", r3))
+    expect_fail("crelease", d, "C-release", ["IsaWitness: tag v0.4 message rev line(s) [] are not exactly"])
+    # (9) the tag message's rev line names another commit; a second PASS line does not count twice
+    tag("v0.5", r3, msg(r1)); rel(("IsaWitness", "v0.5", r3))
+    expect_fail("crelease", d, "C-release", [f"tag v0.5 message rev line(s) ['{r1[:11]}'] are not exactly [{r3[:11]}]"])
+    tag("v0.6", r3, msg(r3) + "osw_qual: PASS:/q/again.log\n"); rel(("IsaWitness", "v0.6", r3))
+    expect_fail("crelease", d, "C-release", ["tag v0.6 is not qualified", "'osw_qual': ['PASS', 'PASS']"])
+    # (10) release.tsv without an IsaWitness row
     pin(r1); rel()
     expect_fail("crelease", d, "C-release", ["tools/release.tsv has no IsaWitness row"])
-    # (9) a bad header / a malformed tag
+    # (11) a bad header / a malformed tag
     write(d, "tools/release.tsv", "pkg\ttag\trev\nIsaWitness\tv0.1\t" + r1 + "\n")
     expect_fail("crelease", d, "C-release", ["tools/release.tsv: header must be package<TAB>tag<TAB>rev"])
     rel(("IsaWitness", "release-1", r1))
     expect_fail("crelease", d, "C-release", ["tag must be vN.M[.P] and rev 40 hex"])
-    # (10) the registry is unreadable: fail closed
-    rel(("IsaWitness", "v0.1", r1)); os.environ["PHASEC_RELEASES"] = os.path.join(BASE, "missing.tsv")
-    expect_fail("crelease", d, "C-release", ["release registry", "unreadable: FileNotFoundError"])
-    os.environ["PHASEC_RELEASES"] = reg
-    # (11) release.tsv present but not locked: a later land could drop it unseen
-    write(d, "tools/lock.tsv", lock0)
+    # (12) release.tsv present but not locked: a later land could drop it unseen
+    rel(("IsaWitness", "v0.1", r1)); write(d, "tools/lock.tsv", lock0)
     expect_fail("crelease", d, "C-release", ["tools/release.tsv is not locked"])
 
 
