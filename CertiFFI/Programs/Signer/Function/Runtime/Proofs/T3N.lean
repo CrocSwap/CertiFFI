@@ -37,5 +37,29 @@ theorem never_exists (params : Setup) :
   intro u v t _ _ _
   refine ⟨k,t,([],[]),?_,output_k0 a.r.vvar a.r.vdso a.r.fa st (a.r.tidOf a.r.main)⟩
   exact envChain_k0 a.r.vvar a.r.vdso a.r.fa a.path a.fp _ _ _ _ st (a.r.tidOf a.r.main) t
+/-- Closed satisfiability check. The sample layout combines linuxmap and rseq
+metadata from separate records. This does not assert a replay of either run. -/
+theorem never_witness :
+    ∃ (a : Setup) (n : Never), n.OK a ∧ C2At a.r.os (a.deploy (· = n.run a)) a.chip (n.proj a) ∧
+      (∀ c ∈ n.obs, c.trace.singleThreaded ∧
+        ∃ pa va, Sail.ConcurrencyInterfaceV1.Event.memRead pa 4 (some va)
+          (.AK_ifetch ()) false ∈ c.trace.log) ∧ n.launch = launch ∧
+      n.obs.length = 3 ∧
+      sealPos (n.proj a) (a.image.sealRet a.r.base) (n.run a) = none ∧
+      ∀ i < 4, ∃ p, prevState (n.run a) a.r.main ((n.run a).states a.r.main) i = some p ∧
+        ¬ Sealed a.r.base Facts.sealOff (userSide p) := by
+  let r : LaunchRecord := {
+    vvar := 0xfffff7ffa000, vdso := 0xfffff7ffe000
+    fa := CertiFFI.Generic.Deploy.Seccomp.seccompFa
+    base := entry - BitVec.ofNat 64 Facts.entryOff
+    stackLo := 0xfffffffdf000, stackHi := 0x1000000000000
+    rseqArea := 0xaaaaaaaab720, main := 0, tidOf := id }
+  let chip : IsaWitness.Std.MemModel.ChipMemConfig :=
+    ⟨{mixed := true, lse := true, lse2 := true, lrcpc := true, lrcpc2 := true},
+      fun _ => rfl, fun _ => rfl, fun h => h, rfl, rfl⟩
+  let a : Setup := ⟨r,"/home/doug/fleet/rw/linuxmap-root/bin/signer-v2.elf".toUTF8.data.toList,
+    fun _ => [],IsaWitness.Std.featureAt launch.regs,chip⟩
+  obtain ⟨n,ok,c2,events,hl,_,len,miss,guards⟩ := never_exists a
+  exact ⟨a,n,ok,c2,events,hl,len,miss,guards⟩
 
 end CertiFFI.Programs.Signer.Runtime.T3
