@@ -1163,7 +1163,7 @@ if scenario("misc"):
 # evidence is split in two halves, each under the 5-min probe limit (boss D2436, rule 8). The halves are the old
 # block cut once: evidence-a ends with its copy restored and checks that it equals a fresh copy, so evidence-b
 # starting from a fresh copy runs exactly what the single block ran. Each half also pins its check count.
-EV_N = {"evidence-a": 19, "evidence-b": 79}   # PASS/MISS lines per half; a dropped or added check changes it
+EV_N = {"evidence-a": 19, "evidence-b": 81}   # PASS/MISS lines per half; a dropped or added check changes it
 _ev_seen = [0]
 def _ev_count(line):
     if line.startswith(("PASS evidence:", "MISS evidence:")): _ev_seen[0] += 1
@@ -1630,6 +1630,23 @@ if scenario("evidence-b"):
     write(d, "tools/evidence/check/external.txt", egood.replace(src + "\tD-NOPTRACE\tstrace1", cp + "\tD-NOPTRACE\tstrace1"))
     expect_fail("evidence", d, "C-evidence", ["D-NOPTRACE.py: exit 1", "dumpable calls []"])
     write(d, "tools/evidence/check/external.txt", egood)
+    # D-NOPTRACE-SIGNER (program half): its own strace runs and its filter clause, each run directly on the copy
+    def npsplant(name, want):
+        r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-NOPTRACE-SIGNER.py"), d],
+                           capture_output=True, text=True)
+        ok = r.returncode != 0 and want in r.stdout + r.stderr
+        print(f"{'PASS' if ok else 'MISS'} evidence: D-NOPTRACE-SIGNER {name}")
+        if not ok:
+            FAILS.append(f"evidence: D-NOPTRACE-SIGNER {name}: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
+    nsrc = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-NOPTRACE-SIGNER\tstrace1")][0]
+    write(BASE, "full-1-nps-plant.txt", "".join(l for l in open(os.path.expanduser(nsrc)).read().splitlines(True) if "PR_SET_DUMPABLE" not in l))
+    write(d, "tools/evidence/check/external.txt", egood.replace(nsrc + "\tD-NOPTRACE-SIGNER\tstrace1", os.path.join(BASE, "full-1-nps-plant.txt") + "\tD-NOPTRACE-SIGNER\tstrace1"))
+    npsplant("strace run without the dumpable call", "dumpable calls []")
+    write(d, "tools/evidence/check/external.txt", egood)
+    _nfx = open(os.path.join(d, "tools", "facts", "signer.tsv"), encoding="utf-8").read()
+    write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(filterAllow\t)([^\t]*)", lambda m: m.group(1) + m.group(2) + ",117", _nfx, 1))
+    npsplant("filterAllow admitting ptrace 117", "admits ptrace/prctl/execve/process_vm")
+    write(d, "tools/facts/signer.tsv", _nfx)
     # reviewer-2 MED-1 / LOW-A: the svc tracker resets at a pair-load write, a branch target, a call and a
     # writeback, and resolves nothing in a function with a `br`
     sv = importlib.import_module("_common").svc_numbers("""0000000000001000 <f>:
