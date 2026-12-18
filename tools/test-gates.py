@@ -1073,6 +1073,22 @@ if scenario("hooknoop"):
 
 if scenario("misc"):
     d = copy("misc")
+    # D2493. Exercise the generator from the semantic gate against the built
+    # proofs. Losing the joint parent exercises must fail on both signer heads.
+    sem = "tools/semantic.lean.in"
+    original = open(os.path.join(d, sem), encoding="utf-8").read()
+    fold = "parents.foldr mkAnd (mkConst ``True)"
+    for plant in (False, True):
+        if plant:
+            write(d, sem, original.replace(fold, "mkConst ``True"))
+        r = subprocess.run(["bash", "tools/test-selected-ow.sh"], cwd=d, capture_output=True,
+                           text=True, timeout=90)
+        label = "selected Ow " + ("reject missing parent fold" if plant else "same-view controls")
+        ok = (r.returncode != 0 and r.stdout.count("parent detached:") == 2) if plant else r.returncode == 0
+        print(f"{'PASS' if ok else 'MISS'} misc: {label}")
+        if not ok:
+            FAILS.append(f"misc: {label}: {(r.stdout + r.stderr)[-900:]}")
+    write(d, sem, original)
     # D2461 P1 (boss D2473): read_claims reads premises.tsv's 8 columns and refuses a level outside
     # PREMISE_LEVELS or a 7-column row (the real registry first: it must read; then two plants)
     _mp = importlib.util.spec_from_file_location("misc_gates", os.path.join(d, "tools", "gates.py"))

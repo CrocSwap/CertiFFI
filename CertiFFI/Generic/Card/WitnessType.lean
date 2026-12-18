@@ -119,10 +119,64 @@ meta partial def phasecClauses (id : String) (e : Expr) (root : Bool) (fuel : Na
         opq.modify (·.push s!"{id} (not unfolded: {fn})")
   return #[]
 
+/-- D2493. Zip exactly two run binders and the three existential view
+binders. Instantiate the generated guard and all four exercises at the SAME
+locals. Keep the complete claim result, including any launch pin. The first
+target is universal in x and hx. The second is an extra conjunct of the
+ordinary witness at its own data, exhibiting the actual nonempty window. -/
+meta def phasecOwView (n : Nat) (full gd : Expr) (parents : Array Expr) :
+    MetaM (Expr × Expr) := do
+  match n with
+  | 0 =>
+    let result := mkAnd full (mkNot gd)
+    return (result, mkAnd result (parents.foldr mkAnd (mkConst ``True)))
+  | n+1 =>
+    let f ← phasecClauseHead full 32
+    let runBinder := n ≥ 3
+    unless (if runBinder then f.isForall else f.isAppOfArity ``Exists 2) do
+      throwError "selected Ow: unexpected run/view shape"
+    let b := if runBinder then f else f.appArg!
+    withLocalDecl b.bindingName! .default b.bindingDomain! fun v => do
+      let inst (e : Expr) : MetaM Expr := do
+        unless e.isAppOfArity ``Exists 2 && e.appArg!.isLambda do
+          throwError "selected Ow: missing exercise binder"
+        unless ← isDefEq e.appArg!.bindingDomain! b.bindingDomain! do
+          throwError "selected Ow: mismatched exercise binder"
+        return e.appArg!.bindingBody!.instantiate1 v
+      let (proof, joint) ← phasecOwView n (b.bindingBody!.instantiate1 v)
+        (← inst gd) (← parents.mapM inst)
+      let proof ← if runBinder then mkForallFVars #[v] proof else phasecMkExists #[v] proof
+      return (proof, ← phasecMkExists #[v] joint)
+
+/-- The semantic caller alone supplies the allowed path for the named claim.
+The generic authoring aid cannot grant eligibility. No new guard whitelist. -/
+meta def phasecOwTargets (id : String) (concl : Expr) (cls : Array PhasecClause) :
+    MetaM (Expr × Expr) := do
+  let get (i : String) : MetaM PhasecClause := do
+    let some c := cls.find? (·.id == i) | throwError "selected Ow: missing {i}"
+    return c
+  let child ← get id
+  unless child.guards == #[``Eq, ``Ne] && !child.root && id.endsWith "→→.2→" do
+    throwError "selected Ow: wrong child shape"
+  -- Refuse drift to a card permitting writes or stack scratch.
+  forallTelescope child.own fun _ body => do
+    unless body.isAppOfArity ``Or 2 && (← isDefEq body.appFn!.appArg! (mkConst ``False)) do
+      throwError "selected Ow: expected empty write set"
+    let scratch := body.appArg!
+    unless scratch.isAppOfArity `CertiFFI.Generic.Card.StackScratch 3 &&
+        (← isDefEq scratch.appFn!.appArg! (mkNatLit 0)) do
+      throwError "selected Ow: expected zero scratch depth"
+  let seq := "→∃k0∃ys∃ks.1.2.2.2.2.1"
+  let body := if id.endsWith "ks.2.2→→.2→" then "2.2" else "2"
+  let parents ← #["hTV" ++ seq, "concl" ++ seq, "hTV→∃k0∃ys∃ks." ++ body ++ "→.2.2",
+    "concl→∃k0∃ys∃ks." ++ body ++ "→→.2"].mapM get
+  phasecOwView 5 concl child.gd (parents.map (·.ex))
+
+
 /-- The generated witness type of a claim statement (D2084 v2), the exercised clause ids, the opaque
 positions, and the problems with the exemption list. -/
 meta def phasecWitnessType (target : Expr) (exemptRaw : List String) (exemptGuards : List Name)
-    (exemptIds : List String := []) :
+    (exemptIds : List String := []) (owPath : Option String := none) :
     MetaM (Expr × Array String × Array String × Array String × Array String ×
       Array (String × String × Expr)) :=
   forallTelescope target fun xs concl => do
@@ -146,6 +200,19 @@ meta def phasecWitnessType (target : Expr) (exemptRaw : List String) (exemptGuar
         cls := cls ++ (← phasecClauses (toString (← h.fvarId!.getDecl).userName.eraseMacroScopes) (← inferType h) true 64 opq)
     cls := cls ++ (← phasecClauses "concl" concl true 64 opq)
     let mut errs : Array String := #[]
+    -- D2493 is exclusive: never combine with an old ruling or skip an ancestor.
+    let selected := exemptRaw.filter fun x => (entry x).2.startsWith "selected:"
+    let mut ow : Option (String × String × Expr × Expr) := none
+    if let [raw] := selected then
+      let (i, tag) := entry raw
+      let lemmaName := (tag.drop 9).toString
+      if owPath != some i || exemptRaw != [raw] || !exemptIds.isEmpty || lemmaName.isEmpty then
+        errs := errs.push "selected Ow: wrong claim/path, missing lemma or competing exemption"
+      else
+        let (proof, joint) ← phasecOwTargets i concl cls
+        ow := some (i, lemmaName, ← mkForallFVars xs proof, joint)
+    else if !selected.isEmpty then
+      errs := errs.push "selected Ow: duplicate selection"
     let mut seen : Std.HashSet String := {}
     for c in cls do   -- review-ct HIGH-1: an id names one clause
       if seen.contains c.id then errs := errs.push s!"duplicate clause id {c.id} (name the hypotheses apart)"
@@ -155,25 +222,34 @@ meta def phasecWitnessType (target : Expr) (exemptRaw : List String) (exemptGuar
       if cs.isEmpty then errs := errs.push s!"unexercised id {x} is not a guarded clause of the claim (stale?)"
       for c in cs do
         if c.root then errs := errs.push s!"root clause {x} may not be exempted (W1)"
-        else if !c.guards.any (exemptGuards.contains ·) && !exemptIds.contains x then
+        else if !c.guards.any (exemptGuards.contains ·) && !exemptIds.contains x && !(ow.any (·.1 == x)) then
           errs := errs.push s!"unexercised clause {x} has no exemptable guard (Doug D2099: only clauses guarded by {exemptGuards}; its guards: {c.guards.toList})"
     -- a descendant continues the path with a whole component (. → ∃), never inside a binder name
     let below (c x : String) : Bool :=
       c.startsWith x && c.length > x.length && ['.', '→', '∃'].contains (String.Pos.Raw.get c ⟨x.utf8ByteSize⟩)
     let covered (c : PhasecClause) : Bool := exempt.any fun x => c.id == x || below c.id x
     let kept := cls.filter (!covered ·)
+    if ow.isSome && (cls.filter covered).size != 1 then
+      errs := errs.push "selected Ow: may cover only one leaf"
     let dropped := (cls.filter covered).map (·.id)
     -- Doug D2157: each exempted id not listed by ruling, with its claim-level vacuity type
     -- `∀ xs', ¬ G u` (xs' = every binder of the claim) and the lemma its column entry names ("" none)
     let mut vac : Array (String × String × Expr) := #[]
     for x in exemptRaw do
       let (i, l) := entry x
+      if let some (child, lemmaName, proof, _) := ow then
+        if child == i then
+          vac := vac.push (i, lemmaName, proof)
+          continue
       if exemptIds.contains i then continue
       if let some c := cls.find? (·.id == i) then
         vac := vac.push (i, l, ← mkForallFVars xs (mkNot c.gd))
     let hts ← hyps.mapM inferType
     let hconj : Expr := if hts.isEmpty then mkConst ``True else hts.pop.foldr mkAnd hts.back!
     let exs := kept.map (·.ex)
+    let exs := match ow with
+      | some (_, _, _, joint) => exs.push joint
+      | none => exs
     let body : Expr :=
       if exs.isEmpty then hconj else mkAnd hconj (exs.pop.foldr mkAnd exs.back!)
     return (← phasecMkExists vars body, kept.map (·.id), ← opq.get, errs, dropped, vac)
@@ -208,8 +284,22 @@ syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]
     | c => c
   let some target := phasecWitnessTarget (← getEnv) ci "OPEN" |
     throwError "phasec_witness_type% {n}: not a theorem or OPEN stub"
-  let (ty, _, _, errs, _, _) ← phasecWitnessType target (strs 3) [`CertiFFI.Generic.Card.LessThanBit.InWindow] (strs 6)
+  let path := (strs 3).findSome? fun s =>
+    if s.contains "@selected:" then (s.splitOn "@").head? else none
+  let (ty, _, _, errs, _, _) ← phasecWitnessType target (strs 3) [`CertiFFI.Generic.Card.LessThanBit.InWindow] (strs 6) path
   unless errs.isEmpty do throwError "phasec_witness_type% {n}: {errs.toList}"
   return ty
+
+/-- Authoring aid for the generated selected-view target. The gate independently
+checks eligibility and the proof against the registered theorem. -/
+elab "phasec_selected_ow% " c:ident i:str : term => do
+  let n ← realizeGlobalConstNoOverloadWithInfo c
+  let target := (← getConstInfo n).type
+  let id := i.getString
+  let (_, _, _, errs, _, vac) ← phasecWitnessType target [id ++ "@selected:proof"]
+    [`CertiFFI.Generic.Card.LessThanBit.InWindow] [] (some id)
+  unless errs.isEmpty do throwError "phasec_selected_ow% {n}: {errs.toList}"
+  let some (_, _, proof) := vac[0]? | throwError "missing selected-view target"
+  return proof
 
 end CertiFFI.Generic.Card.WitnessType

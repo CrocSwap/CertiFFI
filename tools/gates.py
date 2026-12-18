@@ -979,11 +979,14 @@ def c_claim(root, mods):
     binders that are not propositions or that a later binder or the conclusion mentions, the Hⱼ its
     other proposition binders, the cᵢ the generated guarded clauses of the hypotheses and the
     conclusion that the row's unexercised column does not exempt, Ex c a clause exercised in the
-    same view; a root clause may not be exempted, every exempted id must be a clause id, and an
-    exempted clause must be guarded by one of WITNESS_EXEMPT_GUARDS (Doug D2099: InWindow). The guard
-    is necessary, not sufficient (reviewer-2 LOW): the clause must also be (a) proved vacuous at claim
-    level (`id@L`, Doug D2157) or (b) ruled by id in WITNESS_EXEMPT_IDS with the clause's current
-    content hash (Doug D2157/D2171). The witness's axioms are propext, Classical.choice, Quot.sound
+    same view; a root clause may not be exempted, every exempted id must be a clause id, and
+    ordinary vacuity (D2157, id@L) requires WITNESS_EXEMPT_GUARDS (InWindow).
+    A ruling in WITNESS_EXEMPT_IDS binds the exact clause hash and expiry.
+    D2493 permits id@selected:L only for the two specified own-write children,
+    with no competing exemption. The generated proof preserves the full result
+    and denies the child guard on the selected view. The witness must additionally
+    exercise all four parents together on that view, including an EL0 cycle.
+    The witness's axioms are propext, Classical.choice, Quot.sound
     only. The INFO label lists the
     exercised count, the unexercised ids and the opaque (∨/↔) positions."""
     bad = sem_bad(root, mods, "C-claim")

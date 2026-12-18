@@ -7,7 +7,7 @@ _g = open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "gates.py"
 GUARDS = ast.literal_eval(re.search(r"(?m)^WITNESS_EXEMPT_GUARDS = (\(.*?\))", _g).group(1))
 assert all(re.fullmatch(r"[A-Za-z_][\w.']*", g) for g in GUARDS)
 a = sem.index("def phasecModOf"); head = sem[a:sem.index("\n\n", a) + 1]
-c = sem.index("def phasecMkExists"); d = sem.index("/-- Doug D2171: a 64-bit structural hash")
+c = sem.index("def phasecMkExists"); d = sem.index("/-- D2493. Only the two signer")
 gen = head + "\n" + sem[c:d]
 gen = re.sub(r"(?m)^(partial def |def |structure )", r"meta \1", gen)
 out = '''/- SPDX-License-Identifier: Apache-2.0 -/
@@ -46,9 +46,23 @@ syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]
     | c => c
   let some target := phasecWitnessTarget (← getEnv) ci "OPEN" |
     throwError "phasec_witness_type% {n}: not a theorem or OPEN stub"
-  let (ty, _, _, errs, _, _) ← phasecWitnessType target (strs 3) [@@GUARDS@@] (strs 6)
+  let path := (strs 3).findSome? fun s =>
+    if s.contains "@selected:" then (s.splitOn "@").head? else none
+  let (ty, _, _, errs, _, _) ← phasecWitnessType target (strs 3) [@@GUARDS@@] (strs 6) path
   unless errs.isEmpty do throwError "phasec_witness_type% {n}: {errs.toList}"
   return ty
+
+/-- Authoring aid for the generated selected-view target. The gate independently
+checks eligibility and the proof against the registered theorem. -/
+elab "phasec_selected_ow% " c:ident i:str : term => do
+  let n ← realizeGlobalConstNoOverloadWithInfo c
+  let target := (← getConstInfo n).type
+  let id := i.getString
+  let (_, _, _, errs, _, vac) ← phasecWitnessType target [id ++ "@selected:proof"]
+    [@@GUARDS@@] [] (some id)
+  unless errs.isEmpty do throwError "phasec_selected_ow% {n}: {errs.toList}"
+  let some (_, _, proof) := vac[0]? | throwError "missing selected-view target"
+  return proof
 
 end CertiFFI.Generic.Card.WitnessType
 '''
