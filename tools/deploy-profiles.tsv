@@ -1,2 +1,6 @@
 profile	constraint	note
 v1-signer	NOPERF	D-NOPERF's LAUNCH CHECK, at launch and at exit (rc-run.sh)
+v1-signer	R1-COMPACT	D-R1-COMPACT's LAUNCH CHECK, at launch and at exit (boss D2448 R3 P1)
+v1-signer	R1-NUMABAL	D-R1-NUMABAL's LAUNCH CHECK, at launch and at exit (boss D2448 R3 P1)
+v1-signer	R1-KSM	D-R1-KSM's LAUNCH CHECK, at launch and at exit (boss D2448 R3 P1)
+v1-signer	R1-HOTPLUG	D-R1-HOTPLUG's LAUNCH CHECK, at launch and at exit (boss D2448 R3 P1)
