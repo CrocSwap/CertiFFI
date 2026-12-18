@@ -17,7 +17,8 @@ tools/constraints.tsv: id, kind, generic, grades, instances, row, status, tier, 
   grades    comma list from GRADES
   instances comma list os=tools/constraints/<id>/<os>.py (policy) or '-' (assumption); each check
             file exists and is lock-listed, and its directory has plants.py
-  row       '-' or a premises.tsv id (D2300 D-b: no row until cited)
+  row       '-' or a premises id: a tools/premises.tsv row or (D2461 P8: retired rows live there) a row of a
+            program set tools/programs/<p>/premises.tsv (D2300 D-b: no row until cited)
   status    library | required:<profile> | cited:<row>; required:P needs (P, id) in
             tools/deploy-profiles.tsv and every (P, id) there needs status required:P or cited:*;
             cited:R needs row == R and R in premises.tsv
@@ -61,6 +62,16 @@ def check(root, plants=True):
         prem8 = tsv(os.path.join(t, "premises.tsv"), 8)
         prem = {r[0]: r[1] for r in prem8}
         plevel = {r[0]: r[7] for r in prem8}
+        # D2461 P8: a premises id may be a program-set row (id, kind, ..., level = column 8); ct-m3 P7 keeps ids global
+        pdir = os.path.join(t, "programs")
+        for prog in sorted(os.listdir(pdir)) if os.path.isdir(pdir) else []:
+            sp = os.path.join(pdir, prog, "premises.tsv")
+            if not os.path.isfile(sp): continue
+            for l in open(sp, encoding="utf-8").read().splitlines()[1:]:
+                f = l.split("\t")
+                if len(f) < 8: raise ValueError(f"{sp}: short row {l[:40]!r}")
+                if f[0] in prem and prem[f[0]] != f[1]: raise ValueError(f"{sp}: {f[0]} kind differs from premises.tsv")
+                prem.setdefault(f[0], f[1]); plevel.setdefault(f[0], f[7])
         locked = {l.split("\t")[1] for l in open(os.path.join(t, "lock.tsv"), encoding="utf-8").read().splitlines()[1:]
                   if l.startswith("file\t")}
     except (OSError, ValueError) as e:
@@ -160,7 +171,7 @@ def check(root, plants=True):
             if any(c == cid for _, c in pairs):
                 bad.append(f"{w} a claim-condition is not a gate check: no deploy profile may require it")
         if row != "-" and row not in prem:
-            bad.append(f"{w} row {row!r} is not a premises.tsv id")
+            bad.append(f"{w} row {row!r} is not a premises.tsv id or a program-set id")
         if status == "library":
             pass
         elif status.startswith("required:"):
@@ -168,7 +179,7 @@ def check(root, plants=True):
                 bad.append(f"{w} status {status} but deploy-profiles.tsv has no ({status[9:]}, {cid}) row")
         elif status.startswith("cited:"):
             if status[6:] != row or row not in prem:
-                bad.append(f"{w} status {status} must name its row column, a premises.tsv id")
+                bad.append(f"{w} status {status} must name its row column, a premises.tsv id or a program-set id")
         else:
             bad.append(f"{w} status {status!r} not library | required:<profile> | cited:<row>")
         for p, c in pairs:

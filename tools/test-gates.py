@@ -1074,21 +1074,72 @@ if scenario("misc"):
         lambda: _mg.program_premises(d), lambda g: "in a program set (must be 'program')" in str(g))
     _dl = next(l for l in _xg.splitlines() if l.startswith("D-DECREF\t"))
     _dc = _dl.split("\t"); _dc[2] = "Forged.const"
-    _p7("a set row whose constant differs from premises.tsv's", [(_sx(_xp), _xg.replace(_dl, "\t".join(_dc)))],
+    # D2461 P8: no id overlaps any more (retired or split), so each agreement plant first puts the D-DECREF row back
+    # into premises.tsv (the set row's 8 columns) and then forges the set row: the check must see the disagreement
+    _ov = (_pg if _pg.endswith("\n") else _pg + "\n") + "\t".join(_dl.split("\t")[:8]) + "\n"
+    _p7("a set row whose constant differs from premises.tsv's", [(_sx(_pp), _ov), (_sx(_xp), _xg.replace(_dl, "\t".join(_dc)))],
         lambda: _mg.read_claims(d), lambda g: "differ from premises.tsv's" in str(g))
     # the P8 shape: rows retired from premises.tsv still resolve through the set; an id in neither does not
     _nop8 = "".join(l + "\n" for l in _pg.splitlines() if not l.startswith(("D-DECREF\t", "D-LAUNCHSTATE\t")))
     _p7("P8 shape: required ids resolve through the set", [(_sx(_pp), _nop8)], lambda: _rm.required(d), lambda g: g == [])
+    _p7("P8: an overlapping row that agrees is accepted", [(_sx(_pp), _ov)], lambda: len(_mg.read_claims(d)), lambda g: g == 3)
     _p7("P8 shape: D-LAUNCHSTATE's check reads its row from the set", [(_sx(_pp), _nop8)],
         lambda: subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-LAUNCHSTATE.py"), d],
                                capture_output=True, text=True).returncode, lambda g: g == 0)
     _dv = _dl.split("\t"); _dv[6] = "pending" if _dv[6] != "pending" else "checked"
-    _p7("a set verdict that differs from premises.tsv's (reviewer-2 LOW-1)", [(_sx(_xp), _xg.replace(_dl, "\t".join(_dv)))],
+    _p7("a set verdict that differs from premises.tsv's (reviewer-2 LOW-1)", [(_sx(_pp), _ov), (_sx(_xp), _xg.replace(_dl, "\t".join(_dv)))],
         lambda: _mg.read_claims(d), lambda g: "differs from premises.tsv's" in str(g))
     _p7("run.py refuses an unpinned set standalone (reviewer-2 LOW-2)", [(_sx(_sp), _sg0.replace("d69f2a75", "d69f2a76", 1))],
         lambda: _rm.required(d), lambda g: any("is not its tools/programs.tsv pin" in x for x in g))
     _p7("an id in neither premises.tsv nor a set is refused", [(_sx(_pp), _nop8), (_sx(_xp), _xg.replace(_dl + "\n", ""))],
         lambda: _rm.required(d), lambda g: any("D-DECREF is not a premise row" in x for x in g))
+    # D2461 P9 (runtime-arch): a SECOND program through the same pipeline (splice gen.py -> ct-m3 P7 loader), as a
+    # dry run in this scratch tree, restored after. Fixture family 'fixture', pinned sha FXSHA, its own facts file,
+    # two templates with stems distinct from the signer's, external ties. Plants: it generates and both sets load
+    # with the signer set byte-unchanged; a fixture stem reusing a signer id is refused (ids are global, P7); a
+    # fixture template citing the signer's facts is refused by gen.py (cross-program reference).
+    import contextlib, io
+    from pathlib import Path
+    _gp = importlib.util.spec_from_file_location("misc_gen", os.path.join(d, "tools", "program-premises", "gen.py"))
+    _gm = importlib.util.module_from_spec(_gp); _gp.loader.exec_module(_gm)
+    FXSHA = "f1" * 32
+    _pin = os.path.join(d, "tools", "programs.tsv"); _pin0 = open(_pin, encoding="utf-8").read()
+    _tp = os.path.join(d, "tools", "program-premises", "templates.tsv"); _tp0 = open(_tp, encoding="utf-8").read()
+    _ep = os.path.join(d, "tools", "program-premises", "edges.tsv"); _ep0 = open(_ep, encoding="utf-8").read()
+    _fx = os.path.join(d, "tools", "facts", "fixture.tsv"); _fxd = os.path.join(d, "tools", "programs", "fixture-p")
+    def _p9(name, stems, want, text="The fixture program does X before its seal."):
+        nl = lambda t: t if t.endswith("\n") else t + "\n"
+        write(d, _sx(_pin), nl(_pin0) + f"fixture-p\t{FXSHA}\tfx_\n")
+        write(d, _sx(_sp), nl(_sg0) + f"fixture-p\t{FXSHA}\tfixture\tfixture\n")
+        write(d, _sx(_fx), f"name\tvalue\tkind\tderivation\nsha\t{FXSHA}\tSHA\t\n")
+        _req = {l.strip() for l in open(os.path.join(d, "tools", "evidence", "check", "required.txt"), encoding="utf-8")}
+        # a reused stem gets its registered check, so gen.py accepts it and the P7 loader must be what refuses it
+        write(d, _sx(_tp), nl(_tp0) + "".join(f"fixture\t{st}\tdeployment-premise\t-\t{text}\truntime-arch (P9 fixture)\t"
+                                             f"P9 dry run, no evidence\tpending\t{st + '.py' if st in _req else 'OPEN'}\n" for st in stems))
+        write(d, _sx(_ep), nl(_ep0) + "".join(f"fixture\t{st}\tNONE\texternal\tfixture/README\tP9 dry-run tie\n" for st in stems))
+        _sig0 = open(_xp, "rb").read()
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                _gm.run(Path(d) / "tools", False)
+            sets_ = _mg.program_premises(d)
+            got = (sorted({v[0] for v in sets_.values()}), sorted(k for k, v in sets_.items() if v[0] == "fixture-p"),
+                   open(_xp, "rb").read() == _sig0)
+        except ValueError as e:
+            got = "ValueError: " + str(e)
+        finally:   # reviewer-2 LOW: restore on any exception, so a later plant never sees fixture rows
+            for f, t in ((_pin, _pin0), (_sp, _sg0), (_tp, _tp0), (_ep, _ep0)): write(d, _sx(f), t)
+            if os.path.exists(_fx): os.remove(_fx)
+            shutil.rmtree(_fxd, ignore_errors=True)
+        ok = want(got)
+        print(f"{'PASS' if ok else 'MISS'} misc: P9 {name}")
+        if not ok:
+            FAILS.append(f"misc: P9 {name}: got {got!r}")
+    _p9("a second program generates; both sets load; the signer set is unchanged", ["D-FXSEAL", "D-FXRES"],
+        lambda g: g == (["fixture-p", "signer-v2"], ["D-FXRES", "D-FXSEAL"], True))
+    _p9("a second program reusing a signer id is refused (ids are global)", ["D-FXSEAL", "D-SEALMARK"],
+        lambda g: "D-SEALMARK is also in the" in str(g))
+    _p9("a second program citing the signer's facts is refused by gen.py", ["D-FXSEAL"],
+        lambda g: "cross-program reference" in str(g), text="The fixture reads @facts:Signer.sha8 before its seal.")
     write(d, "build.log", "✔ [1/3] Built CertiFFI.A (512ms)\n⚠ [2/3] Built CertiFFI.B (61.2s)\n"
           "✔ [3/3] Built CertiFFI.C (1m 5s)\n✔ [3/3] Built CertiFFI.D (weird)\n")
     log = os.path.join(d, "build.log")

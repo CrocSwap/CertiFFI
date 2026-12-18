@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""R1-THP-PROC, Linux instance: the PROGRAM route of premise row D-R1-THP, the base-grade form
+"""R1-THP-PROC, Linux instance: cited to D-R1-THP-SIGNER (boss D2477), the program half of D-R1-THP; the PROGRAM route of D-R1-THP, the base-grade form
 under Doug D2373 (a base-grade constraint holds on stock Linux or is satisfiable by the program
 itself; host 'THP never' stays the library entry R1-THP for elevated grades). Meaning: no
 transparent huge page backs the deployment's memory from the seal on, because the program

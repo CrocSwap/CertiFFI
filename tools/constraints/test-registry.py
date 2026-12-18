@@ -19,6 +19,9 @@ def tree(rows="", profiles="", files=None, lock_skip=(), tiers=None, claims="T\t
     d = tempfile.mkdtemp(prefix="rta-creg-")
     os.makedirs(os.path.join(d, "tools", "constraints"))
     shutil.copy(os.path.join(ROOT, "tools", "premises.tsv"), os.path.join(d, "tools", "premises.tsv"))
+    # D2461 P8: retired rows live in the program sets, which the registry also resolves
+    if os.path.isdir(os.path.join(ROOT, "tools", "programs")):
+        shutil.copytree(os.path.join(ROOT, "tools", "programs"), os.path.join(d, "tools", "programs"))
     if claims is not None:
         open(os.path.join(d, "tools", "claims.tsv"), "w").write("theorem\tstatement\tprogram\tpremises\tnote\tstatus\twitness\tunexercised\n" + claims)
     shutil.copy(REG, os.path.join(d, "tools", "constraints", "registry.py"))
@@ -83,6 +86,7 @@ S = [
     ("profile requires a library entry", tree(P.format(st="library"), "v1-signer\tHOST-X\tt\n", PF), "status is library"),
     ("profile requires an unknown id", tree(profiles="v1-signer\tNOPE\tt\n"), "unknown constraint"),
     ("cited names another row", tree(P.format(st="cited:D-NOPERF"), files=PF), "must name its row column"),
+    ("P8: cited row only in a program set (retired)", tree(P.format(st="cited:D-SEALMARK").replace("\t-\tcited:D-SEALMARK", "\tD-SEALMARK\tcited:D-SEALMARK"), files=PF), None),
     ("row not in premises", tree(P.format(st="library").replace("\t-\tlibrary", "\tD-NOSUCH\tlibrary"), files=PF), "not a premises.tsv id"),
     ("plant expectation not met", tree(P.format(st="library"), files={**PF, "tools/constraints/HOST-X/plants.py": "print('PLANT open FAIL 0 VERDICT PASS')\n"}), "does not meet"),
     ("plants print nothing", tree(P.format(st="library"), files={**PF, "tools/constraints/HOST-X/plants.py": "pass\n"}), "0 plants"),
