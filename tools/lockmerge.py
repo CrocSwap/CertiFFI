@@ -29,8 +29,14 @@ def refuse(why):
     """reviewer-2 MED-1: leave git's text merge, with markers, in OURS; never OURS unmarked."""
     r = subprocess.run(["git", "merge-file", "-L", "ours", "-L", "base", "-L", "theirs",
                         sys.argv[2], sys.argv[1], sys.argv[3]])
-    print("lockmerge: refused (%s); wrote git's text merge%s into the lock" %
-          (why, " with conflict markers" if r.returncode else ""), file=sys.stderr)
+    # reviewer-2 LOW-2: merge-file exits with its conflict count (<= 127), or negative (255) on its own error, which
+    # leaves OURS unchanged
+    if r.returncode < 0 or r.returncode > 127:
+        print("lockmerge: refused (%s); git merge-file failed (rc %d): OURS left unchanged, "
+              "resolve by hand" % (why, r.returncode), file=sys.stderr)
+    else:
+        print("lockmerge: refused (%s); wrote git's text merge%s into the lock" %
+              (why, " with conflict markers" if r.returncode else ""), file=sys.stderr)
     sys.exit(1)
 
 
