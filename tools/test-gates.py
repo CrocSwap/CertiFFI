@@ -228,7 +228,7 @@ if scenario("clean"):
         write(d, "build.log", "✔ [1/1] Built CertiFFI.X (1.0s)\n")
         for c in ("G-dep", "C-layer", "C-importall", "C-card", "C-generic", "C-thin", "C-split", "C-claim", "G-exec",
                   "G-ledger", "G-lock", "C-srcpin", "C-flow", "C-gen",
-                  "C-regress", "C-evidence"):
+                  "C-regress", "C-evidence", "C-level"):
             expect_ok("clean", d, c)
         expect_ok("clean", d, "C-time", "--build-log", log, "--build-wall", "10")
         # Doug D2301: past the real exemptions' date (--today only moves the clock forward) every gate stays
@@ -1138,6 +1138,66 @@ if scenario("misc"):
         lambda: _rm.required(d), lambda g: any("is not its tools/programs.tsv pin" in x for x in g))
     _p7("an id in neither premises.tsv nor a set is refused", [(_sx(_pp), _nop8), (_sx(_xp), _xg.replace(_dl + "\n", ""))],
         lambda: _rm.required(d), lambda g: any("D-DECREF is not a premise row" in x for x in g))
+    # D2461 P10 (Doug D2487): C-level's rules L1-L5, each planted on the real tree (restored after). The real tree's
+    # own findings are the baseline: each plant must ADD its rule's line.
+    _cp = os.path.join(d, "tools", "constraints.tsv"); _cg = open(_cp, encoding="utf-8").read()
+    def _col(text, rid, col, new):       # set column `col` of the row whose id is rid
+        out = []
+        for l in text.split("\n"):
+            c = l.split("\t")
+            if c[0] == rid: c[col] = new
+            out.append("\t".join(c))
+        return "\n".join(out)
+    _ph = _pg.split("\n", 1)[0].split("\t"); _ch = _cg.split("\n", 1)[0].split("\t")
+    _lv0 = set(_mg.c_level(d, []))
+    def _lv(name, files, want):
+        for f, t in files: write(d, f, t)
+        try:
+            got = [x for x in _mg.c_level(d, []) if x not in _lv0]
+        except Exception as e:
+            got = ["raised " + type(e).__name__ + ": " + str(e)]
+        for f, t in ((_pp, _pg), (_xp, _xg), (_cp, _cg)): write(d, _sx(f), t)
+        ok = any(x.startswith(want) for x in got)
+        print(f"{'PASS' if ok else 'MISS'} misc: C-level {name}")
+        if not ok:
+            FAILS.append(f"misc: C-level {name}: new lines {got!r}")
+    _ok0 = any(x.startswith("INFO ") and "premises.tsv rows" in x for x in _lv0)
+    print(f"{'PASS' if _ok0 else 'MISS'} misc: C-level reads the real tree")
+    if not _ok0: FAILS.append(f"misc: C-level real tree: {sorted(_lv0)!r}")
+    _okl = not any(x.startswith("L3 LAUNCHCFG") for x in _lv0)
+    print(f"{'PASS' if _okl else 'MISS'} misc: C-level L3 lets a launcher entry cite a program row (LAUNCHCFG)")
+    if not _okl: FAILS.append("misc: C-level L3 flags the launcher entry LAUNCHCFG")
+    _lv("L1 a level outside the five", [(_sx(_pp), _col(_pg, "D-VHE", _ph.index("level"), "os"))], "L1 D-VHE: level 'os'")
+    _lv("L1 a program half of a model row", [(_sx(_xp), _xg.replace("tools/premises.tsv#D-VDSO", "tools/premises.tsv#D-LEAKCONTRACT"))],
+        "L1 D-VDSO-SIGNER: a program half of D-LEAKCONTRACT")
+    _lv("L2 a deployment row naming @facts:Signer. without a half", [(_sx(_xp), _xg.replace("tools/premises.tsv#D-LINUXMAP", "tools/premises.tsv-D-LINUXMAP"))],
+        "L2 D-LINUXMAP:")
+    _lv("L3 a policy entry citing a program set row", [(_sx(_cp), _col(_cg, "VHE", _ch.index("row"), "D-DECREF"))],
+        "L3 VHE: a policy entry of the deployment library cites the program row D-DECREF")
+    _lv("L3 a program-gate entry citing a deployment row", [(_sx(_cp), _col(_cg, "VHE", _ch.index("kind"), "program-gate"))],
+        "L3 VHE: a program-gate entry must cite a program set row, not 'D-VHE'")
+    _lv("L3 a program-gate entry citing nothing", [(_sx(_cp), _col(_col(_cg, "NOPERF", _ch.index("kind"), "program-gate"), "NOPERF", _ch.index("row"), "-"))],
+        "L3 NOPERF: a program-gate entry must cite a program set row, not '-'")
+    _pgk = _cg
+    for _cid in [x.split(":")[0][3:] for x in _lv0 if x.startswith("L3 ")]:
+        _pgk = _col(_pgk, _cid, _ch.index("kind"), "program-gate")
+    write(d, _sx(_cp), _pgk)
+    _l3 = [x for x in _mg.c_level(d, []) if x.startswith("L3 ")]
+    write(d, _sx(_cp), _cg)
+    _npg = sum(1 for l in _pgk.split("\n")[1:] if l.strip() and l.split("\t")[_ch.index("kind")] == "program-gate") if _pgk else 0
+    _okpg = not _l3 and _npg > 0     # not vacuous: at least one program-gate entry (real or re-kinded) is checked
+    print(f"{'PASS' if _okpg else 'MISS'} misc: C-level L3 accepts program-gate entries citing set rows ({_npg})")
+    if not _okpg: FAILS.append(f"misc: C-level program-gate: L3 lines {_l3!r}, {_npg} program-gate entries")
+    _dc = next(l for l in _xg.splitlines() if l.startswith("D-DECREF\t"))
+    _lv("L4 a deployment row's id in a program set", [(_sx(_xp), _xg.rstrip("\n") + "\n" + "D-NOPERF" + _dc[len("D-DECREF"):] + "\n")],
+        "L4 programs/signer-v2/premises.tsv: D-NOPERF is a os-deployment row")
+    _mst = _pg.split("\n")[[l.split("\t")[0] for l in _pg.split("\n")].index("D-LEAKCONTRACT")].split("\t")[_ph.index("statement")]
+    _lv("L6 a model row naming @facts:Signer. (reviewer-2 MED-1)", [(_sx(_pp), _col(_pg, "D-LEAKCONTRACT", _ph.index("statement"), _mst + " @facts:Signer.x"))],
+        "L6 D-LEAKCONTRACT: model row names program facts")
+    _lv("L6 a model row's id in a program set", [(_sx(_xp), _xg.rstrip("\n") + "\n" + "D-LEAKCONTRACT" + _dc[len("D-DECREF"):] + "\n")],
+        "L6 D-LEAKCONTRACT: model row's id is in the signer-v2 program set")
+    _lv("L5 an uncited, unsplit deployment row", [(_sx(_cp), _col(_cg, "NOPERF", _ch.index("row"), "-"))],
+        "L5 D-NOPERF: os-deployment fact outside the library")
     # D2461 P9 (runtime-arch): a SECOND program through the same pipeline (splice gen.py -> ct-m3 P7 loader), as a
     # dry run in this scratch tree, restored after. Fixture family 'fixture', pinned sha FXSHA, its own facts file,
     # two templates with stems distinct from the signer's, external ties. Plants: it generates and both sets load

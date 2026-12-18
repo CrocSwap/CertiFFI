@@ -135,7 +135,7 @@ class Generation(unittest.TestCase):
         manifest = list(gen.read(self.tools / SET / "consumers.tsv",
                                  "program elf_sha256 id level target relation check consumer note"))
         self.assertEqual(Counter(r[5] for r in manifest),
-                         {"direct": 3, "support": 36, "external": 18, "GAP": 1})
+                         {"direct": 3, "support": 36, "external": 19, "GAP": 1})   # boss D2494: + D-SEALRES -> D-SEALRES-OS
         self.assertEqual(len({r[2] for r in manifest}), 22)
         self.assertEqual({r[2] for r in manifest if r[5] == "GAP"}, {"D-LTBTYPE"})
 

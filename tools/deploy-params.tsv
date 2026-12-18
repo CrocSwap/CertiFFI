@@ -5,3 +5,7 @@ v1-signer	R1-THP-PROC	--filter-allow	@facts:Signer.filterAllow
 v1-signer	R1-THP-PROC	--require-sealed	1
 v1-signer	IMAGE-IMMUTABLE	@phases	pre,exit
 v1-signer	IMAGE-IMMUTABLE	--image	$IMAGE
+v1-signer	MEMLOCK	@phases	seal
+v1-signer	MEMLOCK	--pid	$PID
+v1-signer	MEMLOCK	--filter-allow	@facts:Signer.filterAllow
+v1-signer	MEMLOCK	--require-sealed	1

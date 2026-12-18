@@ -10,6 +10,9 @@ tools/constraints.tsv: id, kind, generic, grades, instances, row, status, tier, 
   kind      policy (a host condition with a check per OS) | assumption (no host check possible:
             instances '-', and row names a premises.tsv model-premise row or a row of level chip, D2461 P3a: a chip
             fact no host can check, e.g. attested firmware state) | launcher (a launcher helper) |
+            program-gate (boss D2493: a per-program gate check: policy's instance/plants/lock rules, but its row
+            must be a program-set row, status cited:<row>, and every deploy profile requiring it must map, in
+            tools/deploy-programs.tsv, to the program whose set holds that row) |
             claim-condition (Doug D2434: a condition the claim is STATED UNDER, a scope restriction, not a host
             fact: instances '-', row '-' or an existing premises.tsv id of any kind, status library or
             cited:<row>; no deploy profile may require it)
@@ -28,6 +31,9 @@ tools/constraints.tsv: id, kind, generic, grades, instances, row, status, tier, 
             program: the deployment does it itself; root: a host change needing root; operational: trust that
             nobody does X), or '-' for an assumption or claim-condition (no host fact). base => no 'root';
             elevated => 'root' (an entry nobody needs root for is base).
+tools/deploy-programs.tsv: profile, program (lock-listed when present; boss D2493): the program a deploy profile
+deploys; each profile a deploy-profiles.tsv profile, each program one with a tools/programs/<p>/ set, one row per
+profile. A profile requiring a program-gate entry must be listed here.
 tools/deploy-tiers.tsv: profile, tier, note (lock-listed, required): exactly one row per deploy-profiles.tsv
 profile and none for an unknown profile; a base profile may require only base entries (D2373).
 A check's plants.py prints lines 'PLANT <name> <expected PASS|FAIL> <rc> <VERDICT ...>'; a plant whose
@@ -35,7 +41,7 @@ check verdict differs from its expectation, or a plants.py that fails or prints 
 import argparse, os, re, subprocess, sys, time
 
 GRADES = ("CT0", "CT-T", "CT-P", "functional")
-KINDS = ("policy", "assumption", "launcher", "claim-condition")
+KINDS = ("policy", "assumption", "launcher", "claim-condition", "program-gate")
 TIERS = ("base", "elevated")
 SATISFIERS = ("stock", "program", "root", "operational")
 OSES = ("linux",)
@@ -64,6 +70,7 @@ def check(root, plants=True):
         plevel = {r[0]: r[7] for r in prem8}
         # D2461 P8: a premises id may be a program-set row (id, kind, ..., level = column 8); ct-m3 P7 keeps ids global
         pdir = os.path.join(t, "programs")
+        prog_of = {}   # boss D2493: program-set row id -> its program
         for prog in sorted(os.listdir(pdir)) if os.path.isdir(pdir) else []:
             sp = os.path.join(pdir, prog, "premises.tsv")
             if not os.path.isfile(sp): continue
@@ -71,7 +78,7 @@ def check(root, plants=True):
                 f = l.split("\t")
                 if len(f) < 8: raise ValueError(f"{sp}: short row {l[:40]!r}")
                 if f[0] in prem and prem[f[0]] != f[1]: raise ValueError(f"{sp}: {f[0]} kind differs from premises.tsv")
-                prem.setdefault(f[0], f[1]); plevel.setdefault(f[0], f[7])
+                prem.setdefault(f[0], f[1]); plevel.setdefault(f[0], f[7]); prog_of.setdefault(f[0], prog)
         locked = {l.split("\t")[1] for l in open(os.path.join(t, "lock.tsv"), encoding="utf-8").read().splitlines()[1:]
                   if l.startswith("file\t")}
     except (OSError, ValueError) as e:
@@ -87,6 +94,21 @@ def check(root, plants=True):
         if c not in ids:
             bad.append(f"deploy-profiles.tsv: profile {p} requires unknown constraint {c}")
     checks = []
+    # boss D2493: tools/deploy-programs.tsv (profile -> program), lock-listed when present
+    dprog = {}
+    dpp = os.path.join(t, "deploy-programs.tsv")
+    if os.path.exists(dpp):
+        if "tools/deploy-programs.tsv" not in locked:
+            bad.append("tools/deploy-programs.tsv is not lock-listed")
+        try:
+            dpr = tsv(dpp, 2)
+        except ValueError as e:
+            dpr = []; bad.append(f"deploy-programs.tsv: {e}")
+        for p_, g_ in dpr:
+            if p_ in dprog: bad.append(f"deploy-programs.tsv: profile {p_} listed twice")
+            if p_ not in {p for p, _, _ in prof}: bad.append(f"deploy-programs.tsv: {p_} is not a deploy-profiles.tsv profile")
+            if g_ not in set(prog_of.values()): bad.append(f"deploy-programs.tsv: {p_} -> {g_}, which has no program set")
+            dprog[p_] = g_
     # Doug D2373 (D2461 P2): entry tier + satisfier, profile tier
     ptier = {}
     for p, tr, _ in tiers:
@@ -127,9 +149,18 @@ def check(root, plants=True):
                 bad.append(f"{w} an assumption has no host check (instances must be '-')")
             if prem.get(row) != "model-premise" and plevel.get(row) != "chip":
                 bad.append(f"{w} an assumption must name its premises.tsv model-premise row or a chip-level row (got {row!r})")
-        elif kind == "policy":
+        elif kind in ("policy", "program-gate"):
+            if kind == "program-gate":   # boss D2493: scoped to one program, never a library entry
+                g = prog_of.get(row)
+                if g is None:
+                    bad.append(f"{w} a program-gate must cite a program-set row (got {row!r})")
+                if status != f"cited:{row}":
+                    bad.append(f"{w} a program-gate's status is cited:<its row> (got {status!r})")
+                for p, c in sorted(pairs):
+                    if c == cid and g is not None and dprog.get(p) != g:
+                        bad.append(f"{w} profile {p} requires it but deploys {dprog.get(p, 'no listed program')!r}, not {g!r} (tools/deploy-programs.tsv)")
             if inst == "-":
-                bad.append(f"{w} a policy needs at least one OS instance")
+                bad.append(f"{w} a {kind} needs at least one OS instance")
             else:
                 for it in inst.split(","):
                     m = re.fullmatch(r"([a-z0-9]+)=(tools/constraints/([A-Z][A-Z0-9-]*)/([a-z0-9]+)\.py)", it)
