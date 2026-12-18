@@ -18,6 +18,9 @@ the v1 witness's card entry (`base = lb = 0x80`, `pa = pb = 0`, limbs `sealLR, 0
 `Inv` (`bodyXV_of_entry` at `CardEntryU`/`CardEntryS`, transported from `stS` to `stQ` since they
 differ only in `__GIC_Pending`) by `invR_of_inv`. This exercises arm (A) of the conclusion; arms (B)
 and (C) are witnessed with V3b and V3a-1b (reviewer-2 W2).
+
+LABEL: a model instance (the v1-era LtbSealWitness states), not image-bound evidence: K4 does not
+count it as a v1 citation (reviewer-2 LOW).
 -/
 @[expose] public noncomputable section
 set_option autoImplicit false
