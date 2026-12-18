@@ -1,4 +1,6 @@
 #!/bin/bash
+# historical: (boss D2466) the v1 procedure: it pins the v1 image 07fea54d (signer-1657-p2.elf). The v2 deployment
+# procedure is d2403-user.sh (with d2403-run.sh), pinned d69f2a75. Kept for the v1 records in linuxmap/v1-07fea54d/.
 # rc-run.sh [--no-root-check]  -- run the PINNED signer as deployed (launch state set and read back by
 # tools/constraints/LAUNCHCFG/launchcfg.py = v1LaunchCfg: empty env, no args, fds 0-2, stack rlimit, no
 # blocked or ignored signal; stdin /dev/null),
