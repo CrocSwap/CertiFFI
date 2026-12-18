@@ -57,8 +57,11 @@ class Generation(unittest.TestCase):
                     for r in (s.split("\t") for s in (TOOLS / "premises.tsv").read_text().splitlines()[1:])}
         rows = list(gen.read(self.tools / SET / "premises.tsv", gen.BASE + " level tie relation"))
         self.assertEqual(15, len(rows))
-        for row in rows:
-            self.assertEqual(original[row[0]], "\t".join(row[:7]))
+        path = self.tools / SET / "premises.tsv"
+        rendered = gen.generate(self.tools, expand=True)[path].decode().splitlines()[1:]
+        self.assertEqual(len(rows), len(rendered))
+        for row, expanded in zip(rows, rendered):
+            self.assertEqual(original[row[0]], expanded.rsplit("\t", 3)[0])
             self.assertEqual(row[7], "program")
             self.assertEqual(len(row[8].split("|")), len(row[9].split("|")))
 

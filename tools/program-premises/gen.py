@@ -100,7 +100,7 @@ def pinned_facts(path):
     return values
 
 
-def generate(tools):
+def generate(tools, *, expand=False):
     selected = sets(tools)
     templates, edges = sources(tools, {f for _, _, f in selected.values()})
     result = {}
@@ -118,7 +118,8 @@ def generate(tools):
             rendered = renderer.render(text, values)
             require("@facts:" not in rendered and rendered.count("\t") == len(fields) - 1,
                     f"{stem}: malformed fact reference or expansion")
-            out.append([stem, *rendered.split("\t"), "program",
+            output = rendered.split("\t") if expand else fields
+            out.append([stem, *output, "program",
                         "|".join(e[0] for e in ties), "|".join(e[1] for e in ties)])
             for target, relation, consumer, note in ties:
                 manifest.append([program, sha, stem, "program", target, relation, check, consumer, note])
@@ -165,8 +166,17 @@ def run(tools, check):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="compare without writing")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--render", metavar="PROGRAM", help="expand facts on stdout only")
+    mode.add_argument("--check", action="store_true", help="compare without writing")
     try:
-        run(HERE.parent, parser.parse_args().check)
+        args = parser.parse_args()
+        if args.render is None:
+            run(HERE.parent, args.check)
+        else:
+            tools = HERE.parent
+            require(args.render in sets(tools), f"unknown program {args.render}")
+            path = tools / "programs" / args.render / "premises.tsv"
+            sys.stdout.buffer.write(generate(tools, expand=True)[path])
     except (OSError, ValueError) as error:
         sys.exit(f"gen: {error}")
