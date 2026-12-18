@@ -15,7 +15,7 @@ GOOD_CHECK = "import sys; print('VERDICT PASS'); sys.exit(0)\n"
 GOOD_PLANTS = "print('PLANT clean PASS 0 VERDICT PASS')\nprint('PLANT open FAIL 1 VERDICT FAIL')\n"
 
 
-def tree(rows="", profiles="", files=None, lock_skip=(), claims=None):
+def tree(rows="", profiles="", files=None, lock_skip=(), claims="T\tS\tp\t-\tscoped by CLAIM-X\tPROVED\t-\t-\n"):
     d = tempfile.mkdtemp(prefix="rta-creg-")
     os.makedirs(os.path.join(d, "tools", "constraints"))
     shutil.copy(os.path.join(ROOT, "tools", "premises.tsv"), os.path.join(d, "tools", "premises.tsv"))
@@ -79,6 +79,7 @@ S = [
     ("claim-condition required by a profile", tree(CC.format(inst="-", row="D-VHE", st="required:v1-signer"), "v1-signer\tCLAIM-X\tt\n"), "no deploy profile may require it"),
     ("claim-condition cited names another row", tree(CC.format(inst="-", row="D-VHE", st="cited:D-NOPERF")), "must name its row column"),
     ("claims note names a claim-condition", tree(CC.format(inst="-", row="D-VHE", st="cited:D-VHE").replace("CLAIM-X", "CC-CLAIM-X"), claims="T\tS\tp\t-\tscoped by CC-CLAIM-X\tPROVED\t-\t-\n"), None),
+    ("orphan claim-condition (no claims note names it)", tree(CC.format(inst="-", row="D-VHE", st="cited:D-VHE"), claims=""), "named by no tools/claims.tsv note"),
     ("claims note names an unknown CC id", tree(claims="T\tS\tp\t-\tscoped by CC-NOSUCH\tPROVED\t-\t-\n"), "not a claim-condition row"),
     ("claims note names a CC id of another kind", tree(A.format(row="D-LEAKCONTRACT").replace("LEAK-X", "CC-LEAK-X"), claims="T\tS\tp\t-\tscoped by CC-LEAK-X\tPROVED\t-\t-\n"), "not a claim-condition row"),
     ("registry not lock-listed", tree(lock_skip=("tools/constraints.tsv",)), "constraints.tsv is not lock-listed"),
