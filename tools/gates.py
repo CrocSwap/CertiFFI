@@ -1289,7 +1289,16 @@ def repin_land(root):
     m = re.search(r'\[\[require\]\]\s*\nname\s*=\s*"IsaWitness"[^\[]*?\nrev\s*=\s*"([0-9a-f]{40})"', got["lakefile.toml"][1])
     if not m or m[1] != rev(mh):
         return False, "lakefile.toml's IsaWitness rev is not the manifest's"
-    return True, f"IsaWitness {rev(mb)[:11]} -> {rev(mh)[:11]}, nothing else upstream"
+    # boss D2453 (reviewer-2 tightening): a PURE repin. Besides the manifest and lakefile, only tools/lock.tsv and
+    # non-.lean files under tools/ may change; any other path (a .lean anywhere, docs, ...) gets 240 s.
+    paths = evidence_diff(root)   # the land's own git diff against its base (+ untracked tools/)
+    if paths is None:
+        return False, "the land's changed paths cannot be read"
+    other = sorted(q for q in paths if q not in ("lake-manifest.json", "lakefile.toml", "tools/lock.tsv")
+                   and not (q.startswith("tools/") and not q.endswith(".lean")))
+    if other:
+        return False, f"not a pure repin: {len(other)} other path(s) changed, e.g. {other[0]}"
+    return True, f"IsaWitness {rev(mb)[:11]} -> {rev(mh)[:11]}, nothing else upstream, pure repin"
 
 
 

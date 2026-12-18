@@ -1757,6 +1757,20 @@ if scenario("ctimerepin"):
     if not good: FAILS.append(f"ctimerepin: expected OK on a repin land at 255 s; got:\n{out}")
     expect_fail("ctimerepin", d, "C-time", ["incremental build took 601.0 s (limit 600 s, repin land)"],
                 "--base", base, "--build-log", ok, "--build-wall", "601")
+    # boss D2453 (reviewer-2): PURE repin only. A non-.lean tools/ file may ride (600 s); a .lean change may not (240 s)
+    append(d, "tools/constraints.tsv", "# ctimerepin plant: a tools-only change rides a pure repin\n")
+    rc, out = gates(d, "C-time", "--base", base, "--build-log", ok, "--build-wall", "255")
+    good = rc == 0 and "pure repin): wall limit 600 s" in out
+    print(f"{'PASS' if good else 'MISS'} ctimerepin: a repin with a non-.lean tools/ change still gets 600 s")
+    if not good: FAILS.append(f"ctimerepin: expected OK on a repin + tools-only change at 255 s; got:\n{out}")
+    lean = sorted(os.path.relpath(os.path.join(r, f), d) for r, _, fs in os.walk(os.path.join(d, "CertiFFI"))
+                  for f in fs if f.endswith(".lean"))[0]
+    lean0 = open(os.path.join(d, lean), encoding="utf-8").read()
+    append(d, lean, "\n-- ctimerepin plant: a .lean change makes it not a pure repin\n")
+    expect_fail("ctimerepin", d, "C-time", ["not a repin land (not a pure repin: 1 other path(s) changed, e.g. " + lean,
+                "(limit 240 s)"], "--base", base, "--build-log", ok, "--build-wall", "255")
+    write(d, lean, lean0)
+    gd("checkout", "-q", "--", "tools/constraints.tsv")
     # (plant 3) a repin land with a 61 s module fails
     expect_fail("ctimerepin", d, "C-time", ["CertiFFI.B built in 61.0 s (limit 60 s)"],
                 "--base", base, "--build-log", slow, "--build-wall", "100")
