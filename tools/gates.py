@@ -384,6 +384,10 @@ def c_regress(root, mods):
         if not os.path.isfile(f):
             v.append(f"tools/regressions.tsv: {rel}: missing")
             continue
+        if ARGS.no_semantic:   # Doug D2452: elaboration needs the built tree; the registry checks above still run
+            v.append(f"INFO {rel}: elaboration not run (--no-semantic: tools/landcheck without a built tree; "
+                     "the land hook runs it)")
+            continue
         try:
             r = subprocess.run([lake, "env", "lean", "-DwarningAsError=true", f], cwd=root,
                                capture_output=True, text=True, timeout=120)
@@ -407,6 +411,10 @@ def semantic(root, mods):
     (lines, error or None). Every local module must have its .olean (build first)."""
     key = root
     if key in _SEM:
+        return _SEM[key]
+    if ARGS.no_semantic:   # Doug D2452 landcheck without a built tree: an INFO line, never a pass (the hook runs it)
+        _SEM[key] = ([], "INFO semantic part not run (--no-semantic: tools/landcheck without a built tree; "
+                         "the land hook runs it)")
         return _SEM[key]
     import shutil, subprocess, tempfile
     olean = lambda m: os.path.join(root, ".lake", "build", "lib", "lean", *m.split(".")) + ".olean"
@@ -1120,7 +1128,7 @@ def parse_duration(s):
     return None
 
 
-ARGS = argparse.Namespace(build_log=None, build_wall=None, base=None, today=None)
+ARGS = argparse.Namespace(build_log=None, build_wall=None, base=None, today=None, no_semantic=False)
 
 
 def c_time(root, mods):
@@ -1947,7 +1955,9 @@ GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), (
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=".")
-    ap.add_argument("--only")
+    ap.add_argument("--only", help="run only these checks (comma-separated names)")
+    ap.add_argument("--no-semantic", action="store_true", help="tools/landcheck (Doug D2452) without a built "
+                    "tree: the semantic parts become INFO lines; never used by the land hook")
     ap.add_argument("--build-log", help="the hook's lake build log (C-time)")
     ap.add_argument("--build-wall", type=float, help="the hook's build wall time in seconds (C-time)")
     ap.add_argument("--base", help="the land base commit (the hook's old master tip; default refs/heads/master): "
@@ -1960,6 +1970,10 @@ def main():
     if a.today is not None and parse_date(a.today) is None:
         ap.error("--today must be YYYY-MM-DD")
     ARGS.build_log, ARGS.build_wall, ARGS.base, ARGS.today = a.build_log, a.build_wall, a.base, a.today
+    ARGS.no_semantic = a.no_semantic
+    only = set(a.only.split(",")) if a.only else None
+    if only and only - {n for n, _ in GATES}:
+        ap.error("--only: unknown check(s) " + ", ".join(sorted(only - {n for n, _ in GATES})))
     root = os.path.abspath(a.root)
     t0 = time.perf_counter()
     mods = parse(root)
@@ -1971,7 +1985,7 @@ def main():
     if not mods:
         print(f"no {LIB} sources under {root}"); bad += 1
     for name, fn in GATES:
-        if a.only and a.only != name:
+        if only and name not in only:
             continue
         t = time.perf_counter()
         try:
