@@ -110,3 +110,4 @@ IsaWitness.Release.Export.TwoRunRetOff	card	RET word, offsets (CT0 statement fil
 IsaWitness.Release.Export.CT0Frame	card	fetchReady_seeSet / FetchReadyFrame via its public import (CT0O3CO13b, CT0WLdpFrame) (D2428 ct0)
 IsaWitness.Release.Export.CardFetchOk	card	fetch_mapped_of_allOk: a mapped fetch makes the 4 fetch bytes EL0-fetchable (D2376 V3a-1 ExitR, sve-b)
 IsaWitness.Release.Export.CardFetchAbortExit	card	el_ne0_fetchAbort_exit: exit facts of a faulting fetch (D2376 V3a-1 ExitR, sve-b)
+IsaWitness.Release.Export.LdpRes	card	card_ldp_ne0_exit: the LDP data-abort exit at the card LDP words (D2376 V3a-1b ExitRB, sve-b; irqwitness V2g)
