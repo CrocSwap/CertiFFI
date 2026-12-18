@@ -323,8 +323,9 @@ CHK = {}
 def chk(f):
     if f not in CHK: CHK[f] = check(f)
     return CHK[f]
+NR_ROUNDS = 0
 if PRUNE:  # derive noreturn mechanically: a function with no exit point (ret / tail branch / unresolved br) cannot return
-    for _ in range(6):
+    for NR_ROUNDS in range(1, 7):
         before = len(NORETURN); _nr_before = set(NORETURN)
         for root in roots:
             tree, _, _ = closure(root, True)
@@ -338,9 +339,13 @@ if PRUNE:  # derive noreturn mechanically: a function with no exit point (ret / 
         new = NORETURN - _nr_before
         for f in [f for f in CHK if any(op == "bl" and (t := target(args)) and t[1].split("+")[0] in new for _, op, args in code[f])]:
             del CHK[f]
+    else:   # reviewer-2 LOW-1 (857a03fe): a capped-out loop is a truncated noreturn set, not the fixpoint
+        sys.exit(f"closure_b: FAIL noreturn derivation did not reach a fixpoint in {NR_ROUNDS} rounds")
 print(f"# address-taken set = RELATIVE addends at a function start | adr/adrp+add-formed in code ({len(AT_CODE)}) | pc-relative literal words ({len(AT_LIT)}); R_AARCH64_IRELATIVE relocations: {N_IREL}")
 print(f"# address-taken functions total: {len(AT_REL)}; functions in image: {len(code)}; resolve-indirect={RESOLVE}")
 print("# re-decoded from raw bytes (objdump showed .word):", REDECODED)
+if PRUNE and NR_ROUNDS:
+    print(f"# noreturn derivation: fixpoint after {NR_ROUNDS} rounds; derived: {len(DERIVED)}")
 for root in roots:
     tree, ind, cut = closure(root, PRUNE)
     print(f"## root {root}: {len(tree)} functions" + (f"; pruned at noreturn: {sorted(cut)} (mechanically derived, no exit point: {sorted(cut & DERIVED)})" if PRUNE else ""))

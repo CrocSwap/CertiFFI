@@ -1651,6 +1651,17 @@ if scenario("closureb"):   # reviewer-2 LOW (9ae6b178): closure_b's incremental 
             caught = pl != cbrun(plant, "--full-recheck") and pl != full
             print(f"{'PASS' if caught else 'MISS'} closureb: control (invalidation disabled + warm cache) differs from --full-recheck")
             if not caught: FAILS.append("closureb: the control with invalidation disabled was not detected")
+        # reviewer-2 LOW-1: a derivation that exhausts its round cap must fail loudly (v1_seal needs 2 rounds; cap it at 1)
+        if src.count("range(1, 7)") != 1:
+            FAILS.append("closureb: round-cap plant site 'range(1, 7)' not found exactly once")
+        else:
+            capped = os.path.join(BASE, "closure_b_cap1.py")
+            open(capped, "w").write(src.replace("range(1, 7)", "range(1, 2)"))
+            r = subprocess.run([sys.executable, "-I", capped, img[0], "v1_seal", "--resolve-indirect", "--prune-noreturn"],
+                               capture_output=True, text=True)
+            loud = r.returncode != 0 and "did not reach a fixpoint" in r.stderr
+            print(f"{'PASS' if loud else 'MISS'} closureb: a capped-out derivation (cap 1) exits non-zero")
+            if not loud: FAILS.append("closureb: the capped-out derivation did not fail")
 
 if scenario("constraint"):   # C-constraint (Doug D2306/D2307): the deployment-constraint registry gate
     def ccopy(name):   # light copy: C-constraint and G-lock run no Lean
