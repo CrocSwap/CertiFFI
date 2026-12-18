@@ -10,7 +10,7 @@ tools/constraints.tsv: id, kind, generic, grades, instances, row, status, tier, 
   kind      policy (a host condition with a check per OS) | assumption (no host check possible:
             instances '-', and row names a premises.tsv model-premise row or a row of level chip, D2461 P3a: a chip
             fact no host can check, e.g. attested firmware state) | launcher (a launcher helper) |
-            program-gate (boss D2490: a per-program gate check: policy's instance/plants/lock rules, but its row
+            program-gate (boss D2493: a per-program gate check: policy's instance/plants/lock rules, but its row
             must be a program-set row, status cited:<row>, and every deploy profile requiring it must map, in
             tools/deploy-programs.tsv, to the program whose set holds that row) |
             claim-condition (Doug D2434: a condition the claim is STATED UNDER, a scope restriction, not a host
@@ -31,7 +31,7 @@ tools/constraints.tsv: id, kind, generic, grades, instances, row, status, tier, 
             program: the deployment does it itself; root: a host change needing root; operational: trust that
             nobody does X), or '-' for an assumption or claim-condition (no host fact). base => no 'root';
             elevated => 'root' (an entry nobody needs root for is base).
-tools/deploy-programs.tsv: profile, program (lock-listed when present; boss D2490): the program a deploy profile
+tools/deploy-programs.tsv: profile, program (lock-listed when present; boss D2493): the program a deploy profile
 deploys; each profile a deploy-profiles.tsv profile, each program one with a tools/programs/<p>/ set, one row per
 profile. A profile requiring a program-gate entry must be listed here.
 tools/deploy-tiers.tsv: profile, tier, note (lock-listed, required): exactly one row per deploy-profiles.tsv
@@ -70,7 +70,7 @@ def check(root, plants=True):
         plevel = {r[0]: r[7] for r in prem8}
         # D2461 P8: a premises id may be a program-set row (id, kind, ..., level = column 8); ct-m3 P7 keeps ids global
         pdir = os.path.join(t, "programs")
-        prog_of = {}   # boss D2490: program-set row id -> its program
+        prog_of = {}   # boss D2493: program-set row id -> its program
         for prog in sorted(os.listdir(pdir)) if os.path.isdir(pdir) else []:
             sp = os.path.join(pdir, prog, "premises.tsv")
             if not os.path.isfile(sp): continue
@@ -94,7 +94,7 @@ def check(root, plants=True):
         if c not in ids:
             bad.append(f"deploy-profiles.tsv: profile {p} requires unknown constraint {c}")
     checks = []
-    # boss D2490: tools/deploy-programs.tsv (profile -> program), lock-listed when present
+    # boss D2493: tools/deploy-programs.tsv (profile -> program), lock-listed when present
     dprog = {}
     dpp = os.path.join(t, "deploy-programs.tsv")
     if os.path.exists(dpp):
@@ -150,7 +150,7 @@ def check(root, plants=True):
             if prem.get(row) != "model-premise" and plevel.get(row) != "chip":
                 bad.append(f"{w} an assumption must name its premises.tsv model-premise row or a chip-level row (got {row!r})")
         elif kind in ("policy", "program-gate"):
-            if kind == "program-gate":   # boss D2490: scoped to one program, never a library entry
+            if kind == "program-gate":   # boss D2493: scoped to one program, never a library entry
                 g = prog_of.get(row)
                 if g is None:
                     bad.append(f"{w} a program-gate must cite a program-set row (got {row!r})")

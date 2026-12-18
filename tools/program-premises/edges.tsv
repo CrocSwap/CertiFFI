@@ -57,3 +57,4 @@ signer	D-NORMALLEAF-SIGNER	NONE	external	tools/premises.tsv#D-NORMALLEAF	The sig
 signer	D-R1-THP-SIGNER	NONE	external	tools/premises.tsv#D-R1-THP	The signer premise depends on the host row D-R1-THP. Its evidence check remains separate.
 signer	D-TLBMAINT-SIGNER	NONE	external	tools/premises.tsv#D-TLBMAINT	The signer premise depends on the host row D-TLBMAINT. Its evidence check remains separate.
 signer	D-VDSO-SIGNER	NONE	external	tools/premises.tsv#D-VDSO	The signer premise depends on the host row D-VDSO. Its evidence check remains separate.
+signer	D-SEALRES	NONE	external	tools/premises.tsv#D-SEALRES-OS	The signer premise depends on the host row D-SEALRES-OS (a locked page of a live mapping stays present). Its evidence check remains separate.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""MEMLOCK, Linux instance (Doug D2487 (4), boss D2490): the deployment runs with an UNLIMITED
+"""MEMLOCK, Linux instance (Doug D2487 (4), boss D2493): the deployment runs with an UNLIMITED
 locked-memory limit, so its mlockall(MCL_CURRENT|MCL_FUTURE) before the seal (D-R1-MLOCK) is never
 cut short by RLIMIT_MEMLOCK. Stock Ubuntu does not give this (default 8 MiB); on GB10 it comes from
 the vendor package nvidia-spark-limits (/etc/security/limits.d/99-nv-spark-limits.conf, '* soft/hard

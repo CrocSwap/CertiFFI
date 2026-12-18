@@ -212,7 +212,7 @@ VPROOT.update({f"sys/bus/platform/drivers/sdei/{n}": "" for n in ("bind", "unbin
 # Doug D2451 (R3 P1b): the sealed signer stand-in is PID 4242 in the fake root (THP disabled)
 SPID = 4242
 VPROOT[f"proc/{SPID}/status"] = "Name:\tsigner-v2.elf\nNoNewPrivs:\t1\nSeccomp:\t2\nTHP_enabled:\t0\n"
-# Doug D2487 (4) / boss D2490: MEMLOCK reads the sealed signer's /proc/PID/limits (unlimited locked memory)
+# Doug D2487 (4) / boss D2493: MEMLOCK reads the sealed signer's /proc/PID/limits (unlimited locked memory)
 LIMITS = "Limit                     Soft Limit           Hard Limit           Units     \nMax locked memory         {0:<21}{0:<21}bytes     \n"
 VPROOT[f"proc/{SPID}/limits"] = LIMITS.format("unlimited")
 VPROOT[f"proc/{SPID}/stat"] = f"{SPID} (signer-v2.elf) S 1 {SPID} {SPID} 0 -1 4194560 " + "0 " * 12 + "777 0 0\n"
