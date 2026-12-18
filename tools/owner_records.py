@@ -26,7 +26,7 @@ HEADERS = {
 }
 REQUIRED = set(HEADERS)
 SCHEMAS = {'program-profiles.tsv': 2, 'deploy-params.tsv': 3, 'evidence/pins.tsv': 2}
-STORE = Path.home() / 'fleet/rw/ctm3-d2551/captures'
+STORE = Path('/home/doug/fleet/tools/enforce/cf-boundary/captures')
 
 
 def check(ok, why):
@@ -163,6 +163,9 @@ def view(root):
     locked = (t/'lock.tsv').read_text().splitlines()
     for key, data in files.items():
         dst = t/key
+        if key.startswith('facts/') and dst.is_file():
+            check(dst.read_bytes() == data, f'generated facts mismatch {key}')
+            dst.unlink()
         check(not dst.exists() and not dst.is_symlink() and dst.resolve().is_relative_to(t), f'shadow {key}')
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes(data)

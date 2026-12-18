@@ -47,7 +47,7 @@ def LowHalfFootprint (F : OSWitness.Machine.VA → Prop) : Prop :=
 /-- **The card's own writes** (burn-3 (2), reviewer-2 M1): one OWN card cycle from user side `u` to
 `u'` changes the user-visible byte only at a declared output byte or the card's stack scratch
 (entry SP `sp0`). Stated per own cycle in the window, so env/kernel writes (constrained only on
-`F`, by `ViewKept`) are not attributed to the card. For lessThanBit (no store word): no byte.
+`F`, by `ViewKept`) are not attributed to the card.
 Over the user (low-half, bit 55 clear) VAs only (Doug 22:30Z); the high half (TTBR1, EL0-faulting
 under E0PD1) is OPEN kit backlog SVEB-HIGHHALF-FRAME. -/
 def CardOwnWrites (W : OSWitness.Machine.VA → Prop) (sp0 : OSWitness.Machine.VA) (depth : Nat)
@@ -61,7 +61,7 @@ has its CONTENT unchanged: `S.content` = the resident byte, else the kernel's st
 a later load reads (Doug 22:30Z option (A): a byte of `F` swapped out during an interrupt is a legal
 run, so residency is not claimed). Env writes included: `F` is the caller-relevant footprint.
 Return-only: inside the window a stack-frame card has SP moved. Per card, `W` and `depth` are
-contract constants; lessThanBit: `W = ⊥`, `depth = 0`. -/
+contract constants. -/
 def CardFrame {K : Type} (S : AddrSpaceSpec K) (F W : OSWitness.Machine.VA → Prop) (depth : Nat)
     (k : K) (u : UserSide) (k' : K) (u' : UserSide) : Prop :=
   PreservedV1 u u' ∧

@@ -400,7 +400,7 @@ def read_programs(root):
 
 def c_generic_graph(root, mods):
     """C-generic, graph and literal parts (the semantic part runs with the other semantic checks):
-    no framework module imports CertiFFI.Programs.*, and no Generic source (comments
+    no framework module imports CertiFFI.Programs.*, and no framework source (comments
     included) contains a registered program's ELF digest (full, or its first 8 hex digits) or symbol
     prefix (tools/programs.tsv)."""
     try:
@@ -408,20 +408,26 @@ def c_generic_graph(root, mods):
     except Exception as e:
         return [f"cannot read tools/programs.tsv: {e}"]
     v = []
+    owners = {m.parts[2] for m in mods if m.parts[:2] == [LIB, "Programs"] and len(m.parts) > 2}
+    identifiers = {o: re.compile(r"(?<![A-Za-z0-9])" + re.escape(o) + r"(?![A-Za-z0-9])", re.I)
+                   for o in owners}
     for m in mods:
         if not framework(m.name):
             continue
         for ln, imp, _, _ in m.imports:
             if imp.split(".")[:2] == [LIB, "Programs"]:
-                v.append(f"{m.rel}:{ln}: Generic imports {imp}")
-        low = m.raw.lower()
+                v.append(f"{m.rel}:{ln}: framework imports {imp}")
+        low = m.raw.casefold()
+        for marker, pattern in identifiers.items():
+            if marker.casefold() in low and pattern.search(m.raw) or pattern.search(m.rel):
+                v.append(f"{m.rel}: application identifier {marker}")
         for prog, digest, prefix in progs:
             for lit in (digest, digest[:8]):
                 i = low.find(lit)
                 if i >= 0:
                     v.append(f"{m.rel}:{m.raw.count(chr(10), 0, i) + 1}: digest of {prog}")
                     break
-            i = m.raw.find(prefix)
+            i = low.find(prefix.casefold())
             if i >= 0:
                 v.append(f"{m.rel}:{m.raw.count(chr(10), 0, i) + 1}: symbol prefix {prefix} of {prog}")
     return v
@@ -588,7 +594,7 @@ def semantic(root, mods):
                 err = f"C-claim check of {thm} did not complete"
             elif witness[thm] != "-" and not any(f"SEM WITNESS DONE {thm} " in l for l in out):
                 err = f"C-claim witness check of {thm} did not complete"
-    _SEM[key] = ([l.split("SEM ", 1)[1] for l in out if "SEM " in l and "DONE" not in l], err)
+    _SEM[key] = ([l.split("SEM ", 1)[1] for l in out if "SEM " in l and ("SEM OWN " in l or "DONE" not in l)], err)
     return _SEM[key]
 
 
@@ -600,10 +606,64 @@ def sem_bad(root, mods, check):
     return [l[len(tag):] for l in lines if l.startswith(tag)]
 
 
+BOUNDARY = "/home/doug/fleet/tools/enforce/cf-boundary/boundary.py"
+
+
+def compiled_edges(mods, lines):
+    """Every local source and every direct local import has an exact compiled peer."""
+    expected = {m.name: [i for _, i, _, _ in m.imports if i.split(".")[0] == LIB] for m in mods}
+    seen = set()
+    bad = []
+    for line in lines:
+        if not line.startswith("OWN "):
+            continue
+        _, name, data = line.split(" ", 2)
+        if name in seen or name not in expected or json.loads(data) != expected[name]:
+            bad.append(f"{name}: unexpected module, duplicate or mismatched compiled edges")
+        seen.add(name)
+    if not expected or len(expected) != len(mods) or expected.keys() != seen:
+        bad.append(f"missing or inconsistent module inventory {sorted(expected.keys() ^ seen)[:6]}")
+    return bad
+
+
 def c_generic(root, mods):
-    """C-generic: the graph and literal parts (c_generic_graph), then the semantic part: no Generic
-    constant's type or value mentions a constant defined in a Programs module."""
-    return c_generic_graph(root, mods) + sem_bad(root, mods, "C-generic")
+    """Check the source tree, then resolve every owner and reference in the shared Lean pass."""
+    bad = c_generic_graph(root, mods)
+    cmd = [sys.executable, "-I", BOUNDARY, os.path.realpath(root)]
+    if not ARGS.no_semantic:
+        cmd.append("--built")
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    if result.returncode or not result.stdout.startswith("CF boundary OK "):
+        bad.append("external boundary rejected tree: " + (result.stderr or result.stdout)[:400])
+    lines, error = semantic(root, mods)
+    if error:
+        return bad + [error]
+    bad.extend(compiled_edges(mods, lines))
+    # Lake may leave removed modules behind, including nested auxiliaries.
+    library = os.path.join(root, ".lake/build/lib/lean")
+    expected = {m.name for m in mods}
+    actual = set()
+    if any(os.path.islink(os.path.join(root, p)) for p in
+           (".lake", ".lake/build", ".lake/build/lib", ".lake/build/lib/lean",
+            ".lake/build/lib/lean/" + LIB)):
+        bad.append("linked compiled module root")
+    for dp, dirs, fs in os.walk(os.path.join(library, LIB)):
+        if any(os.path.islink(os.path.join(dp, n)) for n in dirs):
+            bad.append("linked compiled module directory")
+        for f in fs:
+            if not f.endswith((".olean", ".olean.private", ".olean.server")):
+                continue
+            path = os.path.join(dp, f)
+            if os.path.islink(path) or not os.path.getsize(path):
+                bad.append("linked or empty compiled module " + path)
+            name = os.path.relpath(path, library).split(".olean", 1)[0].replace(os.sep, ".")
+            if f.endswith(".olean"):
+                actual.add(name)
+            elif name not in expected:
+                bad.append("stale compiled auxiliary " + name)
+    if actual != expected:
+        bad.append("compiled module inventory differs from source")
+    return bad + sem_bad(root, mods, "C-generic")
 
 
 def program_lane(name):

@@ -130,6 +130,19 @@ def phasecBridge (roots : Array Name) : Elab.Command.CommandElabM Unit := do
     catch ex =>
       logInfo m!"SEM BRIDGE BAD {ex.toMessageData}"
 
+/-- A library may depend on framework areas or on its own application only. -/
+def phasecOwnerEdge (m d : Name) : Bool :=
+  d.getRoot != `CertiFFI ||
+    (d.components.length >= 3 && d.components[1]? != some `Generic &&
+      (d.components[1]? != some `Programs ||
+        (d.components.length >= 4 && m.components.take 3 == d.components.take 3)))
+
+/-- Include private and generated declarations in the ownership check. -/
+def phasecOwnerName (m n : Name) : Bool :=
+  let u := ((privateToUserName? n).getD n).eraseMacroScopes
+  let width := if m.components[1]? == some `Programs then 3 else 2
+  u.components.take width == m.components.take width && u.components.length > width
+
 def phasecSemanticRun : CommandElabM PhasecDeps := liftTermElabM do
   let env ← getEnv
   let modNames := env.header.moduleNames
@@ -137,19 +150,31 @@ def phasecSemanticRun : CommandElabM PhasecDeps := liftTermElabM do
   for i in [0:env.header.moduleNames.size] do
     let m := env.header.moduleNames[i]!
     if m.getRoot == `CertiFFI then
-      for n in env.header.moduleData[i]!.constNames do
+      let md := env.header.moduleData[i]!
+      let mut edges : Array String := #[]
+      for imp in md.imports do
+        if imp.module.getRoot == `CertiFFI then
+          edges := edges.push imp.module.toString
+          unless phasecOwnerEdge m imp.module do
+            logInfo m!"SEM C-generic BAD compiled import {m} → {imp.module}"
+      logInfo m!"SEM OWN {m} {(toJson edges).compress}"
+      for n in md.constNames do
         locals := locals.push (n, m)
   -- per-module checks
   for (n, m) in locals do
     let some ci := env.find? n | logInfo m!"SEM C-split BAD {n}: missing from the environment"; continue
-    let isGeneric := m.getRoot == `CertiFFI && m.components.take 2 != [`CertiFFI, `Programs]
-    if isGeneric then
-      let mut cs := ci.type.getUsedConstants
-      if let some v := ci.value? (allowOpaque := true) then cs := cs ++ v.getUsedConstants
-      for c in cs do
-        let cm := phasecModIn modNames env c
-        if cm.components.take 2 == [`CertiFFI, `Programs] then
-          logInfo m!"SEM C-generic BAD {n} ({m}) mentions {c} ({cm})"
+    -- Lean places lazily realized equations and sparse recursors under
+    -- the original definition. Their references still obey every edge rule.
+    unless phasecOwnerName m n ||
+        ((isReservedName env n || isSparseCasesOn env n) &&
+         phasecOwnerEdge m (privateToUserName n)) do
+      logInfo m!"SEM C-generic BAD declaration {n} escapes {m}"
+    let mut cs := ci.type.getUsedConstants
+    if let some v := ci.value? (allowOpaque := true) then cs := cs ++ v.getUsedConstants
+    for c in cs do
+      let cm := phasecModIn modNames env c
+      unless phasecOwnerEdge m cm do
+        logInfo m!"SEM C-generic BAD {n} ({m}) mentions {c} ({cm})"
     unless phasecUserConst env n do continue
     if m.components.take 2 == [`CertiFFI, `Programs] && phasecHas m "Deploy" && !isPrivateName n then
       logInfo m!"SEM LEDGER {n}"
