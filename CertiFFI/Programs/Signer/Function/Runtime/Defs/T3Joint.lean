@@ -58,8 +58,9 @@ def P := insertN p.h.proj (p.n.run p.a) p.n.obs
 def marker := p.a.image.sealRet p.a.r.base
 def entry := p.a.r.base + BitVec.ofNat 64 Facts.entryOff
 
-/-- Non-launched component. Its prefix has the v1 launch configuration
-and deployed control bits. Only the launched witness binds its file image. -/
+/-- Non-launched component. V1 names the card deployment family. The pinned
+signer image is v2. Both targets keep the deployment configuration and control
+bits. Only the launched target binds the file image on this arm. -/
 def ComponentLaunch (ys : List State) : Prop :=
   prevState p.h.x p.a.r.main ys 0 = some p.h.launch ∧
   LaunchCfgK (V1.v1LaunchCfg p.a.path p.a.fp) p.h.k0 (p.a.r.tidOf p.a.r.main) ∧

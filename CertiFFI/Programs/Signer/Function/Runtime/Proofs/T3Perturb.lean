@@ -13,8 +13,8 @@ open IsaWitness.Std (State)
 namespace Control
 variable {p : Pair}
 
-/-- C1. Pair has a single Setup field by construction. Two producers can
-match that pair only if even their launch paths coincide. -/
+/-- C1. Pair stores Setup once, so its type enforces shared launch paths.
+This projection check holds independently of the Joint predicate. -/
 theorem cross {a b : Setup} (different : a.path ≠ b.path) :
     ¬ ∃ q : Pair, q.Joint ∧ q.a = a ∧ q.a = b := by
   rintro ⟨q, _, ea, eb⟩
