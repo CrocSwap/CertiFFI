@@ -3,6 +3,22 @@ module
 public import CertiFFI.Generic.Card.T3N.Kernel
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Launch
 
+/-!
+# Joint consistency on a singleton deployment, never-seal arm only
+
+`OSWitness.Machine.RealRun` (Machine/MultiCore.lean) stores finite lists
+of states and output bytes. It imposes no exit condition. Admission is a
+separate predicate: `OSWitness.Deploy.DeploymentConstraints.Executes`
+(Deploy/Interface.lean) is a parameter, preserved by
+`OSWitness.Deploy.V1.v1Deploy_executes` (Deploy/V1.lean). There is no
+general premise that this predicate is closed under finite prefixes.
+
+Here the predicate admits exactly the constructed record. Its observation
+ends after three cycles with an unchanged terminal environment and empty
+output. No exit, setup failure or kill is exhibited. Applying a safety
+claim about actual executions to this prefix would require independent
+admission of the prefix and a justification that the claim applies to it.
+-/
 public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.T3
@@ -14,9 +30,11 @@ open IsaWitness.Std (State)
 open IsaWitness.Release.Export.T3NLaunch
 open CertiFFI.Generic.Card.T3N
 
-/-- A nonempty never-sealing execution at the measured entry, for arbitrary
-remaining setup parameters. Only this execution is projected by the singleton
-deployment. The sealed arm needs its own evidence on the combined deployment. -/
+/-- Joint consistency on a singleton deployment, never-seal arm only.
+For arbitrary remaining setup parameters, `C2At` uses exactly the run
+stopped after three cycles. As explained above, `v1Deploy_executes` leaves
+admission to the caller. This witness does not establish prefix closure,
+admission by the actual deployment, or the sealed arm of a joint witness. -/
 theorem never_exists (params : Setup) :
     let a := { params with r := { params.r with
       fa := CertiFFI.Generic.Deploy.Seccomp.seccompFa
