@@ -79,3 +79,5 @@ OSWitness.Linux.rseqRedirect_of_critical	OSWitness.Linux.Faults	D2276: no named 
 OSWitness.Deploy.BufPA	OSWitness.Deploy.Premise	D2311 M5: KernelStep buffer footprints in the MemLink atomic step
 OSWitness.Deploy.OneWord	OSWitness.Deploy.Premise	D2311 M5: EnvAtomicStep write granularity in the MemLink atomic step
 OSWitness.Deploy.EnvStepSC	OSWitness.Deploy.Env	D2311 M5: EnvAtomicStep coherence in the MemLink atomic step
+OSWitness.Standard.LaunchCfgK	OSWitness.Standard.LaunchCfg	D2469 T3 positive launch deployment check
+OSWitness.Linux.AllBlockableBlocked	OSWitness.Linux.V1Signals	D2469 T3 post-seal thread mask

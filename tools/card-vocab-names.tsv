@@ -19294,6 +19294,7 @@ O	OSWitness.Deploy.V1.v1_no_glibc_tunables
 O	OSWitness.Deploy.VvarUpdate
 O	OSWitness.Deploy.WakeRegs
 O	OSWitness.Deploy.WakeStep
+O	OSWitness.Linux.AllBlockableBlocked
 O	OSWitness.Linux.AltStack
 O	OSWitness.Linux.AltStack._sizeOf_inst
 O	OSWitness.Linux.AltStack.casesOn
@@ -19448,6 +19449,7 @@ O	OSWitness.Linux.sigDfl
 O	OSWitness.Linux.sigIgn
 O	OSWitness.Linux.silentK_of_writable
 O	OSWitness.Linux.space
+O	OSWitness.Linux.unblockable
 O	OSWitness.Linux.vvarBytes
 O	OSWitness.Linux.vvarLen
 O	OSWitness.Linux.vvarPages
@@ -19716,6 +19718,7 @@ O	OSWitness.Standard.EnvChain.rec
 O	OSWitness.Standard.EnvChain.recOn
 O	OSWitness.Standard.EnvSeg
 O	OSWitness.Standard.HandledBlocked
+O	OSWitness.Standard.LaunchCfgK
 O	OSWitness.Standard.LinuxQuiet
 O	OSWitness.Standard.LinuxQuiet.casesOn
 O	OSWitness.Standard.LinuxQuiet.handled
