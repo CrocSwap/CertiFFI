@@ -42,3 +42,13 @@
 ~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-8.txt	D-TLBMAINT	strace8
 ~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-9.txt	D-TLBMAINT	strace9
 ~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-10.txt	D-TLBMAINT	strace10
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-1.txt	D-R1-MLOCK	strace1
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-2.txt	D-R1-MLOCK	strace2
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-3.txt	D-R1-MLOCK	strace3
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-4.txt	D-R1-MLOCK	strace4
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-5.txt	D-R1-MLOCK	strace5
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-6.txt	D-R1-MLOCK	strace6
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-7.txt	D-R1-MLOCK	strace7
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-8.txt	D-R1-MLOCK	strace8
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-9.txt	D-R1-MLOCK	strace9
+~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-10.txt	D-R1-MLOCK	strace10
