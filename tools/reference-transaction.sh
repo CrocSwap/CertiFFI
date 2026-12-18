@@ -7,8 +7,8 @@
 #  1. a registered git worktree whose HEAD is the new commit, clean (no modified or untracked files),
 #     with every git package (lake-manifest.json) its own checkout at the pinned rev, clean;
 #  2. `lake build <every lean_lib>` run HERE, by the hook, in that worktree: fleet.slice, 12 GB, 4 threads,
-#     normal priority on the reserved land cores (D994), 300 s cap (Doug D2188). A build that fails or
-#     exceeds 300 s refuses the land. The hook's own log and wall time feed C-time.
+#     normal priority on the reserved land cores (D994), 600 s cap (Doug D2188; raised from 300 s by Doug D2449 2026-12-18). A build that fails or
+#     exceeds 600 s refuses the land. The hook's own log and wall time feed C-time.
 #     WARM SEED (Doug D2188): the build starts from the hook's OWN output for the current master, i.e.
 #     the .lake/build of the last land this hook admitted, saved at admission under
 #     $GIT_COMMON_DIR/phasec-seed/<sha>/build with the sha256 of its file manifest in
@@ -328,14 +328,14 @@ PY
   echo "---- seed for $new: $seed" >> "$logf"
   s0=$(date +%s.%N)
   (cd "$w" && systemd-run --user --scope --quiet --slice=fleet.slice -p MemoryMax=12G \
-      taskset -c 0-9,15-19 env LEAN_NUM_THREADS=4 timeout 300 "$lake" build $libs) > "$blog" 2>&1
+      taskset -c 0-9,15-19 env LEAN_NUM_THREADS=4 timeout 600 "$lake" build $libs) > "$blog" 2>&1
   brc=$?
   bman=$( [ $brc -eq 0 ] && seed_manifest "$w/.lake/build")   # burn-3 MED-1: before the gates run
   wall=$(python3 -c "import sys; print(f'{float(sys.argv[2]) - float(sys.argv[1]):.1f}')" "$s0" "$(date +%s.%N)")
   { echo "---- build $new in $w: rc=$brc wall=${wall}s (${seed%% *})"; grep -E "Built |error|Build completed" "$blog"; } >> "$logf"
   if [ $brc -ne 0 ]; then
     if [ $brc -eq 124 ]; then
-      say "master -> $new REFUSED: hook build exceeded 300 s (split the land)"
+      say "master -> $new REFUSED: hook build exceeded 600 s (split the land)"
     else
       say "master -> $new REFUSED: hook build failed (rc=$brc)"; tail -20 "$blog" >&2
     fi
