@@ -1380,7 +1380,9 @@ def g_lock(root, mods):
             v.append(f"{must}: must be locked")
     # boss D2473 / reviewer-2: fail closed on the executed-script closure, so a check, generator or script a gate
     # runs (or a helper it imports) cannot be added or changed without a lock row.
-    for f, via in sorted(lock_closure(root).items()):
+    closure, problems = lock_closure(root)
+    v += problems
+    for f, via in sorted(closure.items()):
         if f not in files:
             v.append(f"{f}: in the executed-script closure (via {via}) but not locked")
     # Doug D2440: a locked row disappears only with its file. Against the land base's lock.tsv (--base, the hook's
@@ -1405,17 +1407,26 @@ def g_lock(root, mods):
     return v
 
 
-CLOSURE_LIT_RE = re.compile(r"""["']([A-Za-z0-9_.\-/]+\.(?:py|sh))["']""")
+# A path token anywhere in the text: quoted or not, inside "$R/...", "$(dirname "$0")/...", an f-string or a comment
+# (reviewer-2 MED-1: shell names scripts unquoted). Over-includes on purpose: a script named only in prose is required.
+CLOSURE_LIT_RE = re.compile(r"(?<![A-Za-z0-9_.\-/])([A-Za-z0-9_.\-/]+\.(?:py|sh))(?![A-Za-z0-9_])")
+REGEN_GENERATORS = {"programfacts": "tools/card-gen/programfacts.py", "p2facts": "tools/card-gen/p2facts.py",
+                    "sealdata": "tools/card-gen/sealdata.py",
+                    "signer-image": "tools/evidence/cc-image/gen-signer-image.py",
+                    "witness-state": "tools/gen_witness_state.py"}   # + cardgen <tools/cardgen/script>; keep in step
+                                                                     # with c_regen (an unknown kind is a G-lock FAIL)
 CLOSURE_IMP_RE = re.compile(r"^\s*(?:from|import)\s+([A-Za-z_0-9]+)", re.M)
 
 
 def lock_closure(root):
-    """The executed-script closure (boss D2473 LOW; reviewer-2 fail-closed follow-up): {path: why}.
+    """The executed-script closure (boss D2473 LOW; reviewer-2 fail-closed follow-up): ({path: why}, problems).
     Roots: tools/gates.py, tools/landcheck, the LOCKED_TOOLS scripts, every script under tools/evidence/check/ and
     tools/constraints/ (C-evidence, C-constraint), and each tools/regen.tsv row's generator plus its tools/ arguments
-    (C-regen). Closed under (a) same-directory imports and (b) any quoted string literal naming a .py/.sh path (a
-    script run or read by path, os.path.join pieces included: the literal is matched as a path suffix). (b) errs
-    on the side of locking: a script named only in a message is required too. Card-gen dev tools that no gate
+    (C-regen). Closed under (a) same-directory imports and (b) any .py/.sh path token in the text, quoted or not
+    (CLOSURE_LIT_RE; matched as a path suffix, so os.path.join pieces and "$R/tools/..." count). (b) errs on the
+    side of locking: a script named only in a comment or message is required too. Problems (fail closed): a
+    regen.tsv generator kind this function does not know, and a root that does not exist. Not followed: a script
+    path computed at run time (f-string or concatenation with no literal piece). Card-gen dev tools that no gate
     runs stay unlocked (tools/card-gen/README.md)."""
     tools = os.path.join(root, "tools")
     scripts = set()
@@ -1425,19 +1436,22 @@ def lock_closure(root):
     rts = {"tools/gates.py": "root", "tools/landcheck": "root"}
     rts.update({t: "root" for t in LOCKED_TOOLS if t.endswith((".py", ".sh"))})
     rts.update({s: "root" for s in scripts if s.startswith(("tools/evidence/check/", "tools/constraints/"))})
+    problems = []
     try:
         rows = open(os.path.join(root, REGEN_TSV), encoding="utf-8").read().splitlines()[1:]
-    except OSError:
-        rows = []
-    gen = {"programfacts": "tools/card-gen/programfacts.py", "p2facts": "tools/card-gen/p2facts.py",
-           "sealdata": "tools/card-gen/sealdata.py", "signer-image": "tools/evidence/cc-image/gen-signer-image.py",
-           "witness-state": "tools/gen_witness_state.py"}
+    except OSError as e:
+        rows, problems = [], [f"{REGEN_TSV}: cannot read ({e}): its generators cannot be closed over"]
     for l in rows:
         c = l.split("\t")
-        if c[0] in gen:
-            rts[gen[c[0]]] = REGEN_TSV
+        if not c[0].strip():
+            continue
+        if c[0] in REGEN_GENERATORS:
+            rts[REGEN_GENERATORS[c[0]]] = REGEN_TSV
         elif c[0] == "cardgen" and len(c) > 1:
             rts[f"tools/cardgen/{c[1]}"] = REGEN_TSV
+        else:   # reviewer-2 MED-2: a new generator kind must not escape the lock
+            problems.append(f"{REGEN_TSV}: generator kind {c[0]!r} is unknown to the G-lock closure "
+                            f"(add it to gates.py REGEN_GENERATORS)")
         for a in c[1:]:
             if a.startswith("tools/") and a.endswith((".py", ".sh")):
                 rts[a] = REGEN_TSV
@@ -1445,7 +1459,12 @@ def lock_closure(root):
     seen = set()
     while todo:
         f = todo.pop()
-        if f in seen or not os.path.isfile(os.path.join(root, f)):
+        if f in seen:
+            continue
+        if not os.path.isfile(os.path.join(root, f)):
+            if why.get(f) in ("root", REGEN_TSV):   # reviewer-2 MED-2: a missing root is reported, not skipped
+                problems.append(f"{f}: a G-lock closure root ({why[f]}) that does not exist")
+            seen.add(f)
             continue
         seen.add(f)
         src = open(os.path.join(root, f), encoding="utf-8", errors="replace").read()
@@ -1453,11 +1472,15 @@ def lock_closure(root):
         nxt = {os.path.join(d, m + ".py") for m in CLOSURE_IMP_RE.findall(src)} & scripts
         for lit in CLOSURE_LIT_RE.findall(src):
             lit = lit.lstrip("./")
+            if "tools/" in lit:   # "$R/tools/x.py" scans as "R/tools/x.py": anchor at the repo's tools/ directory
+                lit = lit[lit.index("tools/"):]
+            if not lit.endswith((".py", ".sh")) or lit in (".py", ".sh"):
+                continue
             nxt.update(s for s in scripts if s == lit or s.endswith("/" + lit))
         for g in nxt - seen:
             why.setdefault(g, f)
             todo.append(g)
-    return {f: why[f] for f in seen}
+    return {f: why[f] for f in seen if os.path.isfile(os.path.join(root, f))}, problems
 
 
 LOCKED_TOOLS = ("tools/gates.py", "tools/semantic.lean.in", "tools/claims.tsv", "tools/premises.tsv",

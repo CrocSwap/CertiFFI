@@ -56,9 +56,10 @@ cwd in the work dir (wsbudget).
 G-lock fails closed on the executed-script closure (gates.py `lock_closure`): every script a gate,
 landcheck, an evidence/constraint check or a tools/regen.tsv generator runs or reads by path, and its
 same-directory imports, must be in tools/lock.tsv. The generators programfacts.py, p2facts.py, sealdata.py and
-launchimage.py, their imports cardgen.py and factsloc.py, and the golden v2 specs are locked.
+launchimage.py, their imports cardgen.py and factsloc.py, and the golden v2 specs are locked. factsderive.py is
+locked too: golden/signer_named.py (imported by the v2 spec) names it, and the closure counts any path token.
 
 Dev-only, unlocked by design (no gate, landcheck, check or locked generator runs them): callreach.py,
-precheck.py, factsderive.py, check_image_repr.py, check_golden.py, regen.py, regress.py, pinmap.py,
+precheck.py, check_image_repr.py, check_golden.py, regen.py, regress.py, pinmap.py,
 scratch_build.sh, synth_build.sh, golden/lessThanBit_spec.py, golden/synth_spec.py, golden/signer_facts_spec.py
 (v1), tests/. If a gate starts calling one of them, G-lock names it until it is locked.
