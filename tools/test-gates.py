@@ -2442,7 +2442,7 @@ if scenario("ladder"):
             not spared, f"{spared}\n{out[-2500:]}")
     # boss D2498 / D2503: tools/witness-tiers.tsv. The plant package is a git repo whose HEAD (the manifest pin) is
     # a SQUASH of a side branch: a T3 row on the squash (main) commit counts; one on the branch tip (not an ancestor)
-    # or on a later commit the pin lacks FAILs; T3 at TBI0=0, a non-Doug ruling, a bad tier and a duplicate FAIL
+    # or on a later commit the pin lacks FAILs; T3 at TBI0=0, a non-Doug ruling, a bad tier, bad bit, short hash, missing package and duplicate FAIL
     _pk = os.path.join(d, ".lake", "packages", "IsaWitness")
     _gp = lambda *x: subprocess.run(["git", "-C", _pk, "-c", "user.name=t", "-c", "user.email=t@x", *x],
                                     capture_output=True, text=True, check=True).stdout.strip()
@@ -2459,17 +2459,23 @@ if scenario("ladder"):
             _x["rev"] = _w1
     write(d, "lake-manifest.json", json.dumps(_man, indent=1))
     append(d, "tools/rulings.tsv", "D9200\tDoug\t2026-12-18\tW\tplant\t-\nD9201\tboss\t2026-12-18\tW\tplant\t-\n")
-    _tr = lambda c, wc, tb, ti, r: f"S\t{c}\tIsaWitness\t{wc}\t{tb}\t{ti}\t{r}\tplant\n"
+    _tr = lambda c, wc, tb, ti, r, pkg="IsaWitness": f"S\t{c}\t{pkg}\t{wc}\t{tb}\t{ti}\t{r}\tplant\n"
     write(d, "tools/witness-tiers.tsv", "summary\twitness_const\tpackage\twitness_commit\ttbi0\ttier\truling\tnote\n"
           + _tr("W.counts", _w1[:12], "1", "T3", "D9200") + _tr("W.later", _w2[:12], "1", "T3", "D9200")
           + _tr("W.tbi0", _w1[:12], "0", "T3", "D9200") + _tr("W.boss", _w1[:12], "1", "T3", "D9201")
           + _tr("W.tier", _w1[:12], "1", "T9", "D9200") + _tr("W.counts", _w1[:12], "1", "T3", "D9200")
-          + _tr("W.old", _w1[:12], "0", "nonrealistic", "D9200") + _tr("W.branch", _wb[:12], "1", "T3", "D9200"))
+          + _tr("W.old", _w1[:12], "0", "nonrealistic", "D9200") + _tr("W.branch", _wb[:12], "1", "T3", "D9200")
+          + _tr("W.badBit", _w1[:12], "2", "nonrealistic", "D9200")
+          + _tr("W.badHash", _w1[:8], "1", "T3", "D9200")
+          + _tr("W.noPin", _w1[:12], "1", "T3", "D9200", "MissingPackage"))
     rc, out = gates(d, "C-wkind")
     need = [f"tools/witness-tiers.tsv: W.later: witness_commit {_w2[:12]} is not in the pinned IsaWitness {_w1[:12]} history",
             f"tools/witness-tiers.tsv: W.branch: witness_commit {_wb[:12]} is not in the pinned IsaWitness {_w1[:12]} history",
             "(a branch tip squashed into main is not an ancestor",
 
+            "tools/witness-tiers.tsv: W.badBit: tbi0 '2' is not 0 or 1",
+            f"tools/witness-tiers.tsv: W.badHash: witness_commit '{_w1[:8]}' is not a commit hash",
+            "tools/witness-tiers.tsv: W.noPin: package MissingPackage is not in lake-manifest.json",
             "tools/witness-tiers.tsv: W.tbi0: tier T3 needs a TBI0=1 witness state",
             "tools/witness-tiers.tsv: W.boss: ruling D9201 is not a tools/rulings.tsv row by Doug",
             "tools/witness-tiers.tsv: W.tier: tier 'T9' is not T3 or nonrealistic",
@@ -2477,7 +2483,7 @@ if scenario("ladder"):
     _ok = [k for k in ("W.counts:", "W.old:") if re.search(rf"^  (INFO )?tools/witness-tiers.tsv: {re.escape(k)} (?!listed twice)", out, re.M)]
     lexpect("C-wkind (D2498/D2503) validates tools/witness-tiers.tsv: a T3 row on the pinned squash commit and a "
             "TBI0=0 nonrealistic row count; a squashed branch tip, an unpinned later commit, T3 at TBI0=0, a non-Doug "
-            "ruling, a bad tier and a duplicate FAIL",
+            "ruling, a bad tier, bad bit, short hash, missing package and duplicate FAIL",
             rc != 0 and all(n in out for n in need) and not _ok, "missing: " + str([n for n in need if n not in out])
             + f" spurious: {_ok}\n" + out[-2500:])
     _sg2 = importlib.util.spec_from_file_location("tg_gates_wt", os.path.join(d, "tools", "gates.py"))
