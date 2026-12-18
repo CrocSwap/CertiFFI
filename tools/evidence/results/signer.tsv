@@ -92,10 +92,16 @@ D-SEALMARK	window	6
 D-TLBMAINT	anchors	11 anchors in tlbflush.h, rmap.c, migrate.c (migrate_pages_batch), vmscan.c, context.c
 D-TLBMAINT	changelog	db7b7f985879ba4b4ae0545431b5e5ac586ea526d2a3b7cbc43fc9015bc4adda
 D-TLBMAINT	context	e9a19455022663241d5373ac00e08fc5c11b62394fd7d95df428b811745a81d5
+D-TLBMAINT	coreTypes	X925 erratum 4193781 workaround (ERRATUM_4118414 -> REPEAT_TLBI) built in, kernel-wide, detected at boot; A725 unlisted
+D-TLBMAINT	cpufeature	5c3a23ca59f83eab80329f5272a091f4a91dcaee467606c9e27831b01b7a0703
+D-TLBMAINT	cputype	7583c95f4e4c2da0061c225081ed16bef84b43450958857f112045f0236aad48
 D-TLBMAINT	dsc	e6750c301270fea089a3cb2bc44c4e68d15807471f81cbc9d97b6446d6d9ce60
+D-TLBMAINT	errata	a9e478062c8aba6fd4f802befc04f00a20b78f26edc992802e99dab34264a44b
+D-TLBMAINT	kconfig	20d303a7fe9fda08ecf8e2364c5f85fb070099be2a9a6a06b2a771b15aa40164
 D-TLBMAINT	mappingsFixed	post-seal allowlist [22, 64, 94, 98] mapping-neutral; 10 strace runs: no mmap/munmap/mremap/madvise, mprotect only pre-seal PROT_READ
 D-TLBMAINT	migrate	8767d60d5381800c48d59f9180acae08cb837ad9436a4fd8d92b0c9b35c5a340
 D-TLBMAINT	rmap	a360fd67cf7231a9f61af75189c76c596bc36101ec86245a46547484a8cabf63
+D-TLBMAINT	rootboot	d335c936b0bbf3a316c9aed23091eb4382c61cf094911b4eefecf3f29fe729bb
 D-TLBMAINT	runningKernel	Ubuntu 7.0.0-1019.19~24.04.2-nvidia 7.0.14
 D-TLBMAINT	strace1	d4f520e8eecf1ce7baa9f73afe9a272c634f0fb8962a23bcf407b1fb4ce27ef3
 D-TLBMAINT	strace10	637399faaf897fb6ac3b7b550c8703bd29c9543b97c0852bb1f36c42355094ef
