@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """R3 evidence check for premise D-TRUSTVL (boss D2448 R3 P6): conjunct coverage. D-TRUSTVL has no measurement of its
 own: it is the conjunction whose evidence column names, conjunct by conjunct, the premise rows that carry each
-atom. This check takes every premise id cited in D-TRUSTVL's statement and evidence (not the prose wildcard
-'D-R1-*') and requires each to be a premises.tsv row (or a listed retired one) that is CHECKED: in
-tools/evidence/check/required.txt (C-evidence), or cited by a constraint some deploy profile requires (the deploy
-gate), or a named model or firmware premise; any other must be on _common.TRUST_OPEN with the R3 piece that closes
+atom. This check takes every premise id cited in D-TRUSTVL's statement and evidence (a prose wildcard
+'D-R1-*' expands to every D-R1- row) and requires each to be a premises.tsv row (or a listed retired one) that is CHECKED: in
+tools/evidence/check/required.txt (C-evidence), or cited by a constraint the v1-signer deploy profile requires (the
+deploy gate), or a named model or firmware premise; any other must be on _common.TRUST_OPEN with the R3 piece that closes
 it. A covered OPEN entry, or one no longer cited, prints INFO. Prints the coverage table.
 NOT re-checked: that the row's conjunct-to-row mapping is complete (the Lean TrustV/TrustVL definition against
 the prose); the rows' own evidence beyond their checks.
@@ -17,9 +17,9 @@ from _common import Check, trust_refs, trust_cover, trust_inputs
 c = Check("D-TRUSTVL")
 root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
 rows, req, gated = trust_inputs(root)
-for r in ("D-TRUSTVL", "D-TRUSTVL"):
+for r in ("D-TRUSTV", "D-TRUSTVL"):   # reviewer-2 LOW-3 on 4326d5a6
     if r not in rows: c.fail("no premises.tsv row %s" % r)
-refs = trust_refs(rows["D-TRUSTVL"][3] + " " + rows["D-TRUSTVL"][5], ("D-TRUSTV", "D-TRUSTVL"))
+refs = trust_refs(rows["D-TRUSTVL"][3] + " " + rows["D-TRUSTVL"][5], ("D-TRUSTV", "D-TRUSTVL"), rows)
 bad, info, table = trust_cover(refs, {k: v[1] for k, v in rows.items()}, req, gated)
 for i in info: print("INFO " + i)
 for i, cls in table: print("COVER\t%s\t%s" % (i, cls))

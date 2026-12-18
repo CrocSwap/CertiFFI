@@ -1333,7 +1333,8 @@ if scenario("evidence-b"):
     trustplant("uncovered but OPEN passes", not tcm.trust_cover(["D-B"], TK, set(), {}, {"D-B": "P9"}, {})[0], None)
     trustplant("covered OPEN entry is reported", " ".join(tcm.trust_cover(["D-A"], TK, {"D-A"}, {}, {"D-A": "P9"}, {})[1]), "drop it from TRUST_OPEN")
     trustplant("retired id that is a row", " ".join(tcm.trust_cover(["D-A"], TK, {"D-A"}, {}, {}, {"D-A": "x"})[0]), "listed retired")
-    trustplant("refs skip the D-R1-* wildcard and self", tcm.trust_refs("D-R1-* and D-R1-KSM, R-3; M-MEMCOVER; D-TRUSTV.", ["D-TRUSTV"]) == ["D-R1-KSM", "M-MEMCOVER", "R-3"], None)
+    trustplant("refs expand the D-R1-* wildcard and skip self (reviewer-2 LOW-1)", tcm.trust_refs("D-R1-* and D-R1-KSM, R-3; M-MEMCOVER; D-TRUSTV.",
+               ["D-TRUSTV"], ["D-R1-KSM", "D-R1-NEW", "D-VHE"]) == ["D-R1-KSM", "D-R1-NEW", "M-MEMCOVER", "R-3"], None)
     rq = open(os.path.join(d, "tools/evidence/check/required.txt")).read()
     write(d, "tools/evidence/check/required.txt", rq.replace("D-NOPTRACE\n", ""))
     r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-TRUSTVL.py"), d], capture_output=True, text=True)
@@ -1342,6 +1343,17 @@ if scenario("evidence-b"):
     print(f"{'PASS' if ok else 'MISS'} evidence: D-TRUSTVL a cited row loses its check")
     if not ok:
         FAILS.append(f"evidence: D-TRUSTVL plant: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
+    # reviewer-2 LOW-2: a policy required only by another profile does not cover a signer conjunct
+    cq, pq = (open(os.path.join(d, "tools", f)).read() for f in ("constraints.tsv", "deploy-profiles.tsv"))
+    write(d, "tools/evidence/check/required.txt", rq.replace("D-NOPTRACE\n", ""))
+    write(d, "tools/constraints.tsv", re.sub(r"(?m)^(NOPTRACE\t(?:[^\t]*\t){4})-\tlibrary$", r"\1D-NOPTRACE\tcited:D-NOPTRACE", cq))
+    write(d, "tools/deploy-profiles.tsv", pq + "dev\tNOPTRACE\tt\n")
+    r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-TRUSTVL.py"), d], capture_output=True, text=True)
+    ok = (open(os.path.join(d, "tools", "constraints.tsv")).read() != cq and r.returncode != 0 and "conjunct row D-NOPTRACE" in r.stdout + r.stderr)
+    for f, s in (("evidence/check/required.txt", rq), ("constraints.tsv", cq), ("deploy-profiles.tsv", pq)): write(d, "tools/" + f, s)
+    print(f"{'PASS' if ok else 'MISS'} evidence: D-TRUSTVL a policy required only by another profile does not cover")
+    if not ok:
+        FAILS.append(f"evidence: D-TRUSTVL other-profile plant: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
     # D-CT0LAYOUT (3) static pool-only (reviewer-2 LOW-2): _common.pool_only on synthetic disassembly
     pcm = importlib.import_module("_common")
     pgood = """0000000000001000 <v2_pool_mmap>:

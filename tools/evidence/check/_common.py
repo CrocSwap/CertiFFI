@@ -482,9 +482,13 @@ TRUST_OPEN = {"D-R1-COMPACT": "R3 P1 (ct-m3/r3p1)", "D-R1-NUMABAL": "R3 P1 (ct-m
               "D-EXTDEBUG": "R3 P7 (doc class)"}
 
 
-def trust_refs(text, self_ids):
-    """Premise ids a row's statement+evidence text cites: D-/M-/R- ids, not a prose wildcard 'D-R1-*', not self_ids."""
+def trust_refs(text, self_ids, all_ids=()):
+    """Premise ids a row's statement+evidence text cites: D-/M-/R- ids, minus self_ids. A prose wildcard such as
+    'D-R1-*' EXPANDS to every id in all_ids with that prefix (reviewer-2 LOW-1 on 4326d5a6), so a new row covered
+    only by the wildcard is still required."""
     ids = set(re.findall(r"\b((?:[DM]-[A-Z0-9][A-Z0-9-]*[A-Z0-9])|R-\d+)\b(?!-\*)", text))
+    for pre in re.findall(r"\b([DM]-[A-Z0-9][A-Z0-9-]*-)\*", text):
+        ids |= {i for i in all_ids if i.startswith(pre)}
     return sorted(ids - set(self_ids))
 
 
@@ -512,13 +516,15 @@ def trust_cover(refs, kinds, required, gated, open_=None, retired=None):
     return bad, info, table
 
 
-def trust_inputs(root):
+def trust_inputs(root, profile="v1-signer"):
     t = os.path.join(root, "tools")
     P = [l.split("\t") for l in open(os.path.join(t, "premises.tsv"), encoding="utf-8").read().splitlines()[1:] if l]
     req = {l.strip() for l in open(os.path.join(t, "evidence", "check", "required.txt"), encoding="utf-8")
            if l.strip() and not l.startswith("#")}
     C = [l.split("\t") for l in open(os.path.join(t, "constraints.tsv"), encoding="utf-8").read().splitlines()[1:] if l]
-    prof = {l.split("\t")[1] for l in open(os.path.join(t, "deploy-profiles.tsv"), encoding="utf-8").read().splitlines()[1:] if l}
+    # only the signer's own profile counts (reviewer-2 LOW-2 on 4326d5a6): a dev/test profile covers no signer conjunct
+    prof = {l.split("\t")[1] for l in open(os.path.join(t, "deploy-profiles.tsv"), encoding="utf-8").read().splitlines()[1:]
+            if l and l.split("\t")[0] == profile}
     gated = {}
     for c in C:
         if c[6].startswith("cited:") and c[0] in prof: gated.setdefault(c[6][6:], []).append(c[0])
