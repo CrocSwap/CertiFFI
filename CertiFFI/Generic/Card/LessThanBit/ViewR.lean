@@ -1,7 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
-import CertiFFI.Generic.Card.LessThanBit.ResidencyR
-import CertiFFI.Generic.Card.LessThanBit.Steps
-import CertiFFI.Generic.Card.LessThanBit.ContentView
+module
+public import CertiFFI.Generic.Card.LessThanBit.ResidencyR
+public import CertiFFI.Generic.Card.LessThanBit.Steps
+public import CertiFFI.Generic.Card.LessThanBit.ContentView
 
 /-!
 # The residency-free card view XViewR (D2376 V3b-view, D2480)
@@ -27,6 +28,8 @@ code and Normal leaves on readable data).
 
 Drafted by linecert-fam (scratch, D2480), integrated by sve-b.
 -/
+
+@[expose] public section
 
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
 open IsaWitness.Release.Export.ReadReadyView IsaWitness.Release.Export.SvebM1b
@@ -258,3 +261,5 @@ theorem XViewR.classifyInputs {s : State} {base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : 
       pa.toNat + 40 ≤ 2 ^ 55 ∧ pb.toNat + 40 ≤ 2 ^ 55 :=
   ⟨h.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1⟩
 end CertiFFI.Generic.Card.LessThanBit
+
+end
