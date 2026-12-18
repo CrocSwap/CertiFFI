@@ -8,7 +8,10 @@ It prints one line per finding, then 'C-constraint: OK' (rc 0) or 'C-constraint:
 tools/constraints.tsv: id, kind, generic, grades, instances, row, status
   id        [A-Z][A-Z0-9-]*, unique
   kind      policy (a host condition with a check per OS) | assumption (no host check possible:
-            instances '-', and row names a premises.tsv model-premise row)
+            instances '-', and row names a premises.tsv model-premise row) | launcher (a launcher helper) |
+            claim-condition (Doug D2434: a condition the claim is STATED UNDER, a scope restriction, not a host
+            fact: instances '-', row '-' or an existing premises.tsv id of any kind, status library or
+            cited:<row>; no deploy profile may require it)
   generic   the OS/chip-agnostic meaning (doc predicate); non-empty
   grades    comma list from GRADES
   instances comma list os=tools/constraints/<id>/<os>.py (policy) or '-' (assumption); each check
@@ -22,7 +25,7 @@ check verdict differs from its expectation, or a plants.py that fails or prints 
 import argparse, os, re, subprocess, sys, time
 
 GRADES = ("CT0", "CT-T", "CT-P", "functional")
-KINDS = ("policy", "assumption", "launcher")
+KINDS = ("policy", "assumption", "launcher", "claim-condition")
 OSES = ("linux",)
 ID = re.compile(r"[A-Z][A-Z0-9-]*")
 
@@ -111,6 +114,13 @@ def check(root, plants=True):
                     checks.append((cid, os.path.join(os.path.dirname(m.group(1)), "plants.py")))
             if any(c == cid for _, c in pairs):
                 bad.append(f"{w} a launcher is not a gate check: no deploy profile may require it")
+        elif kind == "claim-condition":  # Doug D2434: a scope condition of the claim; no host check, no gate
+            if inst != "-":
+                bad.append(f"{w} a claim-condition has no host check (instances must be '-')")
+            if not (status == "library" or status.startswith("cited:")):
+                bad.append(f"{w} a claim-condition's status is library or cited:<row> (got {status!r})")
+            if any(c == cid for _, c in pairs):
+                bad.append(f"{w} a claim-condition is not a gate check: no deploy profile may require it")
         if row != "-" and row not in prem:
             bad.append(f"{w} row {row!r} is not a premises.tsv id")
         if status == "library":

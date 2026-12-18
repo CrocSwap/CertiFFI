@@ -163,7 +163,8 @@ def run(a):
         "errors": errors, "elapsed_s": el, "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
     for e in errors:
         print("landcheck: " + e, file=sys.stderr)
-    note = "" if ff else " NOTE: not a descendant of master; merge master into it and re-run before landing"
+    note = "" if ff else (" NOT LANDABLE AS IS: it does not descend from master, so the hook (which judges the exact new"
+                          " master commit) can never find this stamp; rebase or merge onto master and re-run")
     print(f"landcheck: {result} {cand} (master {master[:9]}, semantic {sem}, {el} s) -> "
           f"{os.path.join(a.stamp_dir, cand + '.json')}{note}")
     return 0 if result == "PASS" else 1

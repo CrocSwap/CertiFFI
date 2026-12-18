@@ -8607,7 +8607,6 @@ V	IsaWitness.Release.Export.SvebM1b.P.pairRegs_gpr
 V	IsaWitness.Release.Export.SvebM1b.P.pbytes2_64
 V	IsaWitness.Release.Export.SvebM1b.PlannedReadPost
 V	IsaWitness.Release.Export.SvebM1b.RegShape
-V	IsaWitness.Release.Export.SvebM1b.RetReady
 V	IsaWitness.Release.Export.SvebM1b.U.castWidth_toNat0'
 V	IsaWitness.Release.Export.SvebM1b.U.lsr63
 V	IsaWitness.Release.Export.SvebM1b.U.lsr_wr_gen
@@ -8700,16 +8699,11 @@ V	IsaWitness.Release.Export.SvebM1b.regForm_gprR
 V	IsaWitness.Release.Export.SvebM1b.regForm_userR
 V	IsaWitness.Release.Export.SvebM1b.regForm_userV1R
 V	IsaWitness.Release.Export.SvebM1b.regProg
-V	IsaWitness.Release.Export.SvebM1b.retFinal
-V	IsaWitness.Release.Export.SvebM1b.retFinal.eq_1
 V	IsaWitness.Release.Export.SvebM1b.retRegs
 V	IsaWitness.Release.Export.SvebM1b.retWrite
 V	IsaWitness.Release.Export.SvebM1b.ret_arm
 V	IsaWitness.Release.Export.SvebM1b.ret_bti_witness
 V	IsaWitness.Release.Export.SvebM1b.ret_extra_K._proof_2
-V	IsaWitness.Release.Export.SvebM1b.ret_gpr
-V	IsaWitness.Release.Export.SvebM1b.ret_gpr._proof_2
-V	IsaWitness.Release.Export.SvebM1b.ret_gpr._proof_4
 V	IsaWitness.Release.Export.SvebM1b.ret_gpr_K
 V	IsaWitness.Release.Export.SvebM1b.ret_gpr_K._proof_2
 V	IsaWitness.Release.Export.SvebM1b.ret_gpr_K._proof_4
@@ -14884,8 +14878,6 @@ V	_private.IsaWitness.Release.Export.SvebCardKit.0.IsaWitness.Release.Export.Sve
 V	_private.IsaWitness.Release.Export.SvebCardKit.0.IsaWitness.Release.Export.SvebM1b.idx_of._proof_1_1
 V	_private.IsaWitness.Release.Export.SvebCardKit.0.IsaWitness.Release.Export.SvebM1b.idx_of._proof_1_2
 V	_private.IsaWitness.Release.Export.SvebCardKit.0.IsaWitness.Release.Export.SvebM1b.ldp_gpr._proof_1
-V	_private.IsaWitness.Release.Export.SvebCardKit.0.IsaWitness.Release.Export.SvebM1b.ret_gpr._proof_1
-V	_private.IsaWitness.Release.Export.SvebCardKit.0.IsaWitness.Release.Export.SvebM1b.ret_gpr._proof_3
 V	_private.IsaWitness.Release.Export.SvebCardKit.0.IsaWitness.Release.Export.SvebM1b.stepSafe_line._proof_1_2
 V	_private.IsaWitness.Release.Export.SvebCardKit.0.IsaWitness.Release.Export.SvebM1b.stepSafe_line._proof_1_3
 V	_private.IsaWitness.Release.Export.SvebCardKit.0.IsaWitness.Release.Export.SvebM1b.sub_hWg._proof_1_8
