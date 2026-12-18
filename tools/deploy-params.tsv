@@ -1,0 +1,7 @@
+profile	constraint	arg	value
+v1-signer	R1-THP-PROC	@phases	seal
+v1-signer	R1-THP-PROC	--pid	$PID
+v1-signer	R1-THP-PROC	--filter-allow	@facts:Signer.filterAllow
+v1-signer	R1-THP-PROC	--require-sealed	1
+v1-signer	IMAGE-IMMUTABLE	@phases	pre,exit
+v1-signer	IMAGE-IMMUTABLE	--image	$IMAGE

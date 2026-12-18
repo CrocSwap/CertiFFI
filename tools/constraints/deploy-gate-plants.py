@@ -205,6 +205,15 @@ VPROOT.update({
 VPROOT.update({f"sys/devices/system/cpu/cpu{i}/regs/identification/midr_el1": "0x410fd871" for i in range(20)})
 VPROOT.update({f"sys/firmware/acpi/tables/{n}": "" for n in ("APIC", "FACP", "DSDT", "dynamic/SSDT1")})
 VPROOT.update({f"sys/bus/platform/drivers/sdei/{n}": "" for n in ("bind", "unbind", "uevent")})
+# Doug D2451 (R3 P1b): the sealed signer stand-in is PID 4242 in the fake root (THP disabled)
+SPID = 4242
+VPROOT[f"proc/{SPID}/status"] = "Name:\tsigner-v2.elf\nNoNewPrivs:\t1\nSeccomp:\t2\nTHP_enabled:\t0\n"
+# breaks seen only in the run: the seal phase FAILs (the launcher stops the signer: rc 7) or the exit phase FAILs;
+# either way the run record is FAIL and launch.sh exits 4, after the command ran
+VPROOT_BREAK_RUN = {
+    "R1-THP-PROC": dict(brk={f"proc/{SPID}/status": "Name:\tsigner-v2.elf\nNoNewPrivs:\t1\nSeccomp:\t2\nTHP_enabled:\t1\n"}),
+    "IMAGE-IMMUTABLE": dict(during='printf x >> "IMG"'),
+}
 VPROOT_BREAK = {
     "VHE": {"sys/class/misc/kvm/dev": "10:233"},
     "NOFWFIRST": {"sys/firmware/acpi/tables/HEST": ""},
@@ -217,13 +226,22 @@ VPROOT_BREAK = {
 }
 
 
-def vplant(name, expect, brk=None, want_rc=0, want_ran=True, profile="v1-signer"):
+def vplant(name, expect, brk=None, want_rc=0, want_ran=True, profile="v1-signer", during="", image=True, seal="--pid PID",
+           params_edit=None):
     d = tempfile.mkdtemp(prefix="rta-dg-v1-")
     try:
         t = os.path.join(d, "tools", "constraints")
         os.makedirs(t)
-        for f in ("constraints.tsv", "deploy-profiles.tsv", "premises.tsv"):
+        for f in ("constraints.tsv", "deploy-profiles.tsv", "premises.tsv", "deploy-params.tsv"):
             shutil.copy(os.path.join(TOOLS, f), os.path.join(d, "tools", f))
+        os.makedirs(os.path.join(d, "tools", "facts"))
+        shutil.copy(os.path.join(TOOLS, "facts", "signer.tsv"), os.path.join(d, "tools", "facts", "signer.tsv"))
+        if params_edit:
+            pf = os.path.join(d, "tools", "deploy-params.tsv")
+            ptxt = params_edit(open(pf).read())
+            open(pf, "w").write(ptxt)
+        img = os.path.join(d, "signer-v2.elf")
+        open(img, "wb").write(b"\x7fELF" + b"\0" * 60)
         for f in ("deploy-gate.py", "launch.sh"):
             shutil.copy(os.path.join(HERE, f), t)
         req = [l.split("\t")[1] for l in open(os.path.join(TOOLS, "deploy-profiles.tsv")).read().splitlines()[1:]
@@ -249,8 +267,12 @@ def vplant(name, expect, brk=None, want_rc=0, want_ran=True, profile="v1-signer"
         env = dict(os.environ, RTA_ROOT=root)
         env.pop("RTA_GATE_RECORD", None)
         env.pop("RTA_GATE_NONCE", None)
-        r = subprocess.run(["sh", wr, profile, rec, "--", "sh", "-c", f'touch "{ran}"'], capture_output=True, text=True,
-                           timeout=120, env=env)
+        gate = os.path.join(t, "deploy-gate.py")
+        body = (f'touch "{ran}"; ' + (during.replace("IMG", img) + "; " if during else "") +
+                (f'python3 -I "{gate}" --profile {profile} --phase seal --record "$RTA_GATE_RECORD" --root "{root}" '
+                 f'{seal.replace("PID", str(SPID))} || exit 7' if seal is not None else ":"))
+        r = subprocess.run(["sh", wr, profile, rec] + (["--image", img] if image else []) + ["--", "sh", "-c", body],
+                           capture_output=True, text=True, timeout=120, env=env)
         v = open(os.path.join(rec, "verdict")).read().strip() if os.path.exists(os.path.join(rec, "verdict")) else "FAIL"
         good = r.returncode == want_rc and os.path.exists(ran) == want_ran
         print(f"PLANT {name} {expect} {0 if v == 'PASS' else 1} VERDICT {v if good else 'WRONG'}")
@@ -263,10 +285,27 @@ def vplant(name, expect, brk=None, want_rc=0, want_ran=True, profile="v1-signer"
 V1REQ = sorted(l.split("\t")[1] for l in open(os.path.join(TOOLS, "deploy-profiles.tsv")).read().splitlines()[1:]
                if l.split("\t")[0] == "v1-signer")
 V1POL = sorted(c for c in V1REQ if os.path.isfile(os.path.join(HERE, c, "linux.py")))
-print(f"PLANT v1-signer-plant-set-matches-profile PASS {0 if V1POL == sorted(VPROOT_BREAK) else 1} VERDICT "
-      f"{'PASS' if V1POL == sorted(VPROOT_BREAK) else 'FAIL'}")
-if V1POL != sorted(VPROOT_BREAK):
-    print(f"  (profile requires {V1POL}; plants break {sorted(VPROOT_BREAK)})")
+BROKEN = sorted(set(VPROOT_BREAK) | set(VPROOT_BREAK_RUN))
+print(f"PLANT v1-signer-plant-set-matches-profile PASS {0 if V1POL == BROKEN else 1} VERDICT "
+      f"{'PASS' if V1POL == BROKEN else 'FAIL'}")
+if V1POL != BROKEN:
+    print(f"  (profile requires {V1POL}; plants break {BROKEN})")
 vplant("v1-signer-quiet", "PASS")
 for c in sorted(VPROOT_BREAK):
     vplant(f"v1-signer-{c.lower()}-broken-refused", "FAIL", VPROOT_BREAK[c], want_rc=3, want_ran=False)
+for c in sorted(VPROOT_BREAK_RUN):
+    vplant(f"v1-signer-{c.lower()}-broken-run-fails", "FAIL", want_rc=4, **VPROOT_BREAK_RUN[c])
+# Doug D2451: a missing parameter or a skipped seal phase fails closed
+vplant("v1-signer-no-image-refused", "FAIL", image=False, want_rc=3, want_ran=False)
+vplant("v1-signer-seal-phase-skipped-fails", "FAIL", seal=None, want_rc=4)
+vplant("v1-signer-seal-without-pid-fails", "FAIL", seal="", want_rc=4)
+vplant("v1-signer-seal-pid-not-sealed-fails", "FAIL", want_rc=4,   # reviewer-2 LOW-1 on d1deb6bc
+       brk={f"proc/{SPID}/status": "Name:\tsh\nNoNewPrivs:\t0\nSeccomp:\t0\nTHP_enabled:\t0\n"})
+vplant("v1-signer-param-unknown-fact-fails", "FAIL", want_rc=4,
+       params_edit=lambda s: s.replace("@facts:Signer.filterAllow", "@facts:Signer.noSuchFact"))
+SEALS = []
+for f in (RCRUN, os.path.join(os.path.dirname(RCRUN), "d2403-user.sh")):
+    s = open(f).read()
+    SEALS.append(s[s.index("# BEGIN gate-seal"):s.index("# END gate-seal")] if "# BEGIN gate-seal" in s else None)
+ok = SEALS[0] is not None and SEALS[0] == SEALS[1] and "--phase seal" in SEALS[0] and "exit 7" in SEALS[0]
+print(f"PLANT launchers-share-the-seal-stanza PASS {0 if ok else 1} VERDICT {'PASS' if ok else 'FAIL'}")

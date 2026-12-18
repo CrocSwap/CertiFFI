@@ -25,7 +25,7 @@ GATE_R="${RTA_GATE_RECORD:-/nonexistent}"
 if ! { grep -qx PASS "$GATE_R/pre.verdict" && [ -n "${RTA_GATE_NONCE:-}" ] &&
        [ "$(cat "$GATE_R/pre.nonce")" = "$RTA_GATE_NONCE" ] &&
        [ $(( $(date +%s) - $(stat -c %Y "$GATE_R/pre.verdict") )) -lt 60 ]; } 2>/dev/null; then
-  exec sh "$GATE_LAUNCH" "$GATE_PROFILE" "$GATE_REC" -- bash "$0" "$@"
+  exec sh "$GATE_LAUNCH" "$GATE_PROFILE" "$GATE_REC" --image "$SIGNER" -- bash "$0" "$@"
 fi
 # END deploy-gate
 D=$(mktemp -d /tmp/rta-rc.XXXXXX); mkfifo "$D/p"
@@ -52,6 +52,12 @@ for i in $(seq 1 100); do                         # wait until sealed (Seccomp: 
   python3 -c "import time; time.sleep(0.05)"
 done
 grep -E "^(State|Seccomp|Threads|VmLck)" /proc/$PID/status; echo "wchan: $(cat /proc/$PID/wchan)"
+# BEGIN gate-seal (Doug D2451; deploy-gate-plants.py checks this stanza is the same in rc-run.sh and d2403-user.sh)
+# The deploy gate's SEAL phase, with the sealed signer's PID: unless it says PASS, the signer is killed before it
+# can write its result and the run ends 7 (the exit phase then also FAILs: seal.verdict is not PASS).
+python3 -I "$(dirname "$GATE_LAUNCH")/deploy-gate.py" --profile "$GATE_PROFILE" --phase seal --record "$RTA_GATE_RECORD" --pid "$PID" ||
+  { echo "deploy gate: seal FAIL (record $RTA_GATE_RECORD)"; kill -9 "$PID" 2>/dev/null; exit 7; }
+# END gate-seal
 if [ "${1:-}" != "--no-root-check" ]; then
   sudo python3 -I "$RC" "$PID" > "$OUT"; echo "root-check exit $? -> $OUT"; tail -5 "$OUT"
 fi

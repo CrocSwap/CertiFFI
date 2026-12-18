@@ -16,10 +16,10 @@ def st(v):
     return {f"proc/{PID}/status": "Name:\tsigner\n" + (f"THP_enabled:\t{v}\n" if v is not None else "")}
 
 
-def run(root, phase, state, pid, allow):
+def run(root, phase, state, pid, allow, extra=()):
     return subprocess.run([sys.executable, "-I", CHECK, "--root", root, "--phase", phase, "--state",
                            state, *(["--pid", str(pid)] if pid else []),
-                           *(["--filter-allow", allow] if allow is not None else [])],
+                           *(["--filter-allow", allow] if allow is not None else []), *extra],
                           capture_output=True, text=True, timeout=60)
 
 
@@ -39,15 +39,15 @@ def write(d, files):
         open(os.path.join(d, rel), "w").write(t)
 
 
-def plant(name, expect, files, pid=PID, allow=ALLOW, during=None, pre_only=False, need=()):
+def plant(name, expect, files, pid=PID, allow=ALLOW, during=None, pre_only=False, need=(), extra=()):
     d = tempfile.mkdtemp(prefix="rta-thpproc-")
     try:
         write(d, files)
         s = os.path.join(d, "st.json")
-        r = run(d, "pre", s, pid, allow)
+        r = run(d, "pre", s, pid, allow, extra)
         if not pre_only:
             write(d, during or {})
-            r = run(d, "exit", s, pid, allow)
+            r = run(d, "exit", s, pid, allow, extra)
         report(name, expect, r, ((f"NODE /proc/{PID}/status",) if pid else ()) + tuple(need))
     finally:
         shutil.rmtree(d)
@@ -61,6 +61,11 @@ plant("allowlist-has-prctl", "FAIL", st("0"), allow=ALLOW + ",167", pre_only=Tru
       need=("NO, allows [167]",))
 plant("no-filter-allow", "FAIL", st("0"), allow=None, pre_only=True, need=("needs --filter-allow",))
 plant("re-enabled-during-run", "FAIL", st("0"), during=st("1"))
+plant("allowlist-has-madvise", "FAIL", st("0"), allow=ALLOW + ",233", pre_only=True, need=("NO, allows [233]",))
+# reviewer-2 LOW-1 on d1deb6bc: --require-sealed 1 needs Seccomp 2 and NoNewPrivs 1 in the same status read
+SEALED = {f"proc/{PID}/status": "Name:\tsigner\nNoNewPrivs:\t1\nSeccomp:\t2\nTHP_enabled:\t0\n"}
+plant("sealed-pid", "PASS", SEALED, extra=("--require-sealed", "1"))
+plant("unsealed-pid-is-not-the-signer", "FAIL", st("0"), extra=("--require-sealed", "1"), pre_only=True, need=("Seccomp <missing>",))
 
 
 def real(name, expect, disable, via_exec, need):
