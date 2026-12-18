@@ -213,7 +213,7 @@ if scenario("clean"):
         write(d, "build.log", "✔ [1/1] Built CertiFFI.X (1.0s)\n")
         for c in ("G-dep", "C-layer", "C-importall", "C-card", "C-generic", "C-thin", "C-split", "C-claim", "G-exec",
                   "G-ledger", "G-lock", "C-srcpin", "C-flow", "C-gen",
-                  "C-regress", "C-evidence"):
+                  "C-regress", "C-evidence", "C-level"):
             expect_ok("clean", d, c)
         expect_ok("clean", d, "C-time", "--build-log", log, "--build-wall", "10")
         # Doug D2301: past the real exemptions' date (--today only moves the clock forward) every gate stays
@@ -1139,8 +1139,10 @@ if scenario("misc"):
     write(d, _sx(_cp), _pgk)
     _l3 = [x for x in _mg.c_level(d, []) if x.startswith("L3 ")]
     write(d, _sx(_cp), _cg)
-    print(f"{'PASS' if not _l3 else 'MISS'} misc: C-level L3 accepts program-gate entries citing set rows")
-    if _l3: FAILS.append(f"misc: C-level program-gate re-kind still FAILs L3: {_l3!r}")
+    _npg = sum(1 for l in _pgk.split("\n")[1:] if l.strip() and l.split("\t")[_ch.index("kind")] == "program-gate") if _pgk else 0
+    _okpg = not _l3 and _npg > 0     # not vacuous: at least one program-gate entry (real or re-kinded) is checked
+    print(f"{'PASS' if _okpg else 'MISS'} misc: C-level L3 accepts program-gate entries citing set rows ({_npg})")
+    if not _okpg: FAILS.append(f"misc: C-level program-gate: L3 lines {_l3!r}, {_npg} program-gate entries")
     _dc = next(l for l in _xg.splitlines() if l.startswith("D-DECREF\t"))
     _lv("L4 a deployment row's id in a program set", [(_sx(_xp), _xg.rstrip("\n") + "\n" + "D-NOPERF" + _dc[len("D-DECREF"):] + "\n")],
         "L4 programs/signer-v2/premises.tsv: D-NOPERF is a os-deployment row")
