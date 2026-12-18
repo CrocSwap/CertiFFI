@@ -1065,7 +1065,9 @@ if scenario("misc"):
         if not ok:
             FAILS.append(f"misc: P7 {name}: got {got!r}")
     _sx = lambda f: os.path.relpath(f, d)
-    _p7("the real sets load (15 signer-v2 ids)", [], lambda: len(_mg.program_premises(d)), lambda g: g == 15)
+    # the expected count is the sets' own non-empty rows (P4 grows the signer-v2 set; a fixed number went stale)
+    _nset = sum(len([l for l in open(os.path.join(d, "tools", "programs", s.split("\t")[0], "premises.tsv"), encoding="utf-8").read().splitlines()[1:] if l.strip()]) for s in open(_sp, encoding="utf-8").read().splitlines()[1:] if s.strip())
+    _p7(f"the real sets load (every set row, {_nset})", [], lambda: len(_mg.program_premises(d)), lambda g: g == _nset and _nset > 0)
     _p7("a set sha that is not the programs.tsv pin", [(_sx(_sp), _sg0.replace("d69f2a75", "d69f2a76", 1))],
         lambda: _mg.program_premises(d), lambda g: "is not its tools/programs.tsv pin" in str(g))
     _p7("a non-program level in a set", [(_sx(_xp), _xg.replace("\tprogram\t", "\tos-deployment\t", 1))],
