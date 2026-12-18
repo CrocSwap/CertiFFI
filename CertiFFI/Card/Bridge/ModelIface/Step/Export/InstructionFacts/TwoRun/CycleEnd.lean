@@ -1,0 +1,9 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.CycleEnd
+
+/-! Vocabulary for the Card interface. -/
+public section
+namespace CertiFFI.Card.Bridge.ModelIface.Step.Export.InstructionFacts.TwoRun.CycleEnd
+export _root_.IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun (endCore_frames)
+end CertiFFI.Card.Bridge.ModelIface.Step.Export.InstructionFacts.TwoRun.CycleEnd

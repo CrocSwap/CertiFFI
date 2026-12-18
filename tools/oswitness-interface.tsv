@@ -8,9 +8,13 @@ OSWitness.Contract.Effects	Buffer, effects (lane 3 Abi; sve-v 03:00Z)
 OSWitness.Contract.Resume	asyncEvent_resume, faultEvent_resume (M1b' join; sve-v C-card note)
 OSWitness.Standard.V1Cfg	v1Maintains (M1b' join; sve-v C-card note)
 OSWitness.Standard.V1SeqViewProof	seqViewSound (the Join cites it; burn-3 C-card)
-OSWitness.Standard.V1CallStep	CallStep, callProj, callContent (lane CC heap premise)
-OSWitness.Standard.V1CallStepFacts	callStep_terminal_absorbing (lane CC)
+OSWitness.Standard.CallEvents	CallStep and terminal vocabulary
+OSWitness.Standard.CallEventsFacts	callStep_terminal_absorbing (lane CC)
 OSWitness.Linux.OS	LinuxK, regions (lane CC heap premise)
 OSWitness.Standard.V1SeqViewIdx	ownIdx, ViewAt, EnvSeg, OwnStepP, seqView_coreW (D2311 M2/M3, irqwitness; M1 SegStart/SegEnds cite ownIdx/EnvSeg)
-OSWitness.Deploy.MemLink.Interface	CycleProj, CycleObs, FirstAt, sealPos (D2311 B4, spine D2334 edit 1; phase 3 RunTrust C2At/HwISAC/CovRange/TrustLinkFrom)
-OSWitness.Deploy.MemLink.Proof	sealPos_spec, sealPos_unique (D2311 B4)
+OSWitness.Deploy.MemLink.Interface	CycleProj, CycleObs, RunTrust, TrustLinkFrom
+OSWitness.Deploy.MemLink.Proof	trust_of_linkFrom
+OSWitness.Chip.El0Profile	Generated typed EL0 profile
+OSWitness.Standard.V1Call	Call boundary
+OSWitness.Linux.LaunchWitness	Launch witness
+OSWitness.Deploy.Premise	Deployment premises

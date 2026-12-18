@@ -1331,7 +1331,8 @@ def phasecFieldOf (env : Environment) (S : NameSet) (n : Name) : Bool :=
        | _ => false)
 
 syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" "[" ident,* "]"
-  "[" ident,* "]" "[" ident,* "]" "[" ident,* "]" "[" ident,* "]" : command
+  "[" ident,* "]" "[" ident,* "]" "[" ident,* "]" "[" ident,* "]"
+  "[" str,* "]" "[" str,* "]" : command
 
 def phasecCardRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := liftTermElabM do
   let env ← getEnv
@@ -1361,6 +1362,8 @@ def phasecCardRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lift
       logInfo m!"SEM C-card BAD {c}: per-definition card row names a constant that is not in the environment"
     else if phasecModOf env c != m then
       logInfo m!"SEM C-card BAD {c}: per-definition card row says module {m}, but it is declared in {phasecModOf env c}"
+    else if !(env.find? c).any (·.isTheorem) || (env.getProjectionFnInfo? c).isSome then
+      logInfo m!"SEM C-card BAD {c}: expected a named theorem, not a projection or data"
     else cardC := cardC.push c
   -- G4 (boss C-card (A), 07:58Z): a definition-only interface module's constants seed V (for
   -- `uses`), but its theorems are never citable (not in Dset: a cite fails below); it declares no
@@ -1377,7 +1380,25 @@ def phasecCardRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lift
         if ci matches .opaqueInfo _ then
           logInfo m!"SEM C-card BAD {m}: declares opaque {n} (a definition-only card interface module)"
   let DD := phasecModDecls env defMods
-  let D := phasecModDecls env cardMods ++ DD ++ cardC
+  -- Exact raw seeds have no theorem-citation privilege. Check owners against the
+  -- joint environment, without importing additional private implementation modules.
+  let rawNames := stx[24].getSepArgs.map fun s => (s.isStrLit?.getD "").toName
+  let rawMods := stx[27].getSepArgs.map fun s => (s.isStrLit?.getD "").toName
+  if rawNames.size != rawMods.size then throwError "card-data length mismatch"
+  let mut raw : Array Name := #[]
+  for c in rawNames, m in rawMods do
+    let some ci := env.find? c
+      | do logInfo m!"SEM C-card BAD {c}: raw constant unavailable"; continue
+    unless phasecIsaPkgIn modNames env c && phasecModOf env c == m do
+      logInfo m!"SEM C-card BAD {c}: raw owner mismatch {m}"
+      continue
+    match ci with
+    | .defnInfo _ | .inductInfo _ =>
+      if (← isProp ci.type) then
+        logInfo m!"SEM C-card BAD {c}: proof is not raw vocabulary"
+      else raw := raw.push c
+    | _ => logInfo m!"SEM C-card BAD {c}: expected a raw definition or inductive"
+  let D := phasecModDecls env cardMods ++ DD ++ cardC ++ raw
   let DO := phasecModDecls env oswMods ++ oswC
   -- the package instances and the package constants their types use, computed once
   let pkg := fun n => phasecOswPkgIn modNames env n || phasecIsaPkgIn modNames env n
@@ -1409,6 +1430,8 @@ def phasecCardRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lift
     String.join (((s.toList.map toString).toArray.qsort (· < ·)).toList.map (fun n => tag ++ "\t" ++ n ++ "\n"))
   IO.FS.createDirAll ".lake/probe"
   IO.FS.writeFile ".lake/probe/card-vocab-names.tsv" (phasecNamesOf "V" V ++ phasecNamesOf "O" O)
+  let named : NameSet := cardC.foldl (·.insert ·) {}
+  let mut cited : NameSet := {}
   let mut n0 : Nat := 0
   for i in [0:env.header.moduleNames.size] do
     let m := env.header.moduleNames[i]!
@@ -1420,6 +1443,7 @@ def phasecCardRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lift
       let uset : NameSet := us.foldl (·.insert ·) {}
       for u in uset.toList do
         let isThm := match env.find? u with | some (.thmInfo _) => true | _ => false
+        if named.contains u then cited := cited.insert u
         if phasecIsaPkgIn modNames env u then
           if !VO.contains u && !(← phasecDerivedThmM VO u) then
             logInfo m!"SEM C-card BAD {c} ({m}): uses IsaWitness constant {u} ({phasecModOf env u}), outside the card vocabulary"
@@ -1430,6 +1454,9 @@ def phasecCardRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lift
             logInfo m!"SEM C-card BAD {c} ({m}): uses OSWitness constant {u} ({phasecModOf env u}), outside the OSWitness interface vocabulary"
           else if isThm && !DOset.contains u && !phasecFieldOf env O u && !(← phasecDerivedThmM O u) then
             logInfo m!"SEM C-card BAD {c} ({m}): cites OSWitness theorem {u} ({phasecModOf env u}), not in the OSWitness interface"
+  for n in cardC do
+    unless cited.contains n do
+      logInfo m!"SEM C-card BAD {n}: unused named grant"
   logInfo m!"SEM CARD DONE {n0}"
 
 @[command_elab phasecCard] def phasecCardElab : CommandElab := fun stx => phasecCardRun {} stx

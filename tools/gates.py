@@ -518,12 +518,14 @@ def semantic(root, mods):
         oswm = [r[0] for r in read_tsv(os.path.join(root, "tools", "oswitness-interface.tsv"), 2)]
         oswc = read_osw_constants(root)
         cardc = read_card_constants(root)
+        data = read_card_data(root)
     except Exception as e:
         _SEM[key] = ([], f"cannot read the interface lists: {e}")
         return _SEM[key]
     body += f"\n#phasec_card {CARD_VOCAB_DEPTH} [{', '.join(cardm)}] [{', '.join(oswm)}] [{', '.join(defm)}]" \
             f" [{', '.join(c for c, _ in oswc)}] [{', '.join(m for _, m in oswc)}]" \
-            f" [{', '.join(c for c, _ in cardc)}] [{', '.join(m for _, m in cardc)}]\n"
+            f" [{', '.join(c for c, _ in cardc)}] [{', '.join(m for _, m in cardc)}]" \
+            f" [{q([c for c, _ in data])}] [{q([m for _, m in data])}]\n"
     body += f"\n#phasec_nocite [{', '.join(nocite)}] [{', '.join(c for c, _, _ in claims)}]\n"
     body += f"\n#phasec_premise_proved [{q(heads)}]\n"
     opened = [c for c, _, _ in claims if status[c] == "OPEN"]
@@ -665,7 +667,34 @@ def program_premises(root):
     return out
 
 
-CARD_KINDS = ("card", "defs")
+CARD_KINDS = ("card", "defs", "route")
+
+
+def read_card_data(root):
+    """Exact raw seeds. Never enter the citable theorem set or authorize imports."""
+    rows = read_tsv(os.path.join(root, "tools", "card-data.tsv"), 2)
+    if len(rows) != len({c for c, _ in rows}):
+        raise ValueError("card-data.tsv: duplicate constant")
+    for c, m in rows:
+        if (not re.fullmatch(r"[A-Za-z_][\w'.!?]*", c) or
+                not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", m) or
+                m.split(".")[0] not in ISA_ROOTS):
+            raise ValueError(f"card-data.tsv: bad row {c!r} {m!r}")
+    return [(c, m) for c, m in rows]
+
+
+def card_routes(root):
+    """Graph permissions only. No route contributes any name to V or D."""
+    out = set()
+    for m, k, _ in read_tsv(os.path.join(root, "tools", "card-interface.tsv"), 3):
+        if k != "route":
+            continue
+        if (m in out or not re.fullmatch(r"IsaWitness(?:\.[A-Za-z_]\w*)+", m) or
+                (m != "IsaWitness.Base.Tools.InputDecide" and
+                 not {"Interface", "Export"}.intersection(m.split(".")))):
+            raise ValueError(f"card-interface.tsv: duplicate or non-public route {m!r}")
+        out.add(m)
+    return out
 
 
 def read_card_constants(root):
@@ -675,6 +704,8 @@ def read_card_constants(root):
     declarations are not admitted (unlike a module row of tools/card-interface.tsv). C-card checks in
     Lean that the constant is declared in that module."""
     rows = read_tsv(os.path.join(root, "tools", "card-constants.tsv"), 3)
+    if len({c for c, _, _ in rows}) != len(rows):
+        raise ValueError("duplicate named card grant")
     for c, m, _ in rows:
         if not (re.fullmatch(r"[A-Za-z_][\w'.!?]*", c) and re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", m)
                 and m.split(".")[0] in ISA_ROOTS):
@@ -701,6 +732,8 @@ def read_card_interface(root):
     A CertiFFI module may be listed only as `defs` (boss 11:2xZ, card_v1 held): a no-cite module,
     checked by `#phasec_nocite`, never part of the IsaWitness vocabulary (see `local_defs`)."""
     rows = read_tsv(os.path.join(root, "tools", "card-interface.tsv"), 3)
+    if len({r[0] for r in rows}) != len(rows):
+        raise ValueError("card-interface.tsv: duplicate module or overlapping permission")
     for r in rows:
         if r[1] not in CARD_KINDS:
             raise ValueError(f"card-interface.tsv: kind {r[1]!r} of {r[0]} is not one of {CARD_KINDS}")
@@ -1135,7 +1168,12 @@ def c_card(root, mods):
     v = []
     try:
         cardm, defm = read_card_interface(root)
-        card = set(cardm) | set(defm) | {m for _, m in read_card_constants(root)}   # per-definition rows (boss 19:33Z)
+        card = set(cardm) | set(defm) | card_routes(root)
+        cardc = read_card_constants(root)
+        card.update(m for _, m in cardc if "Export" in m.split("."))
+        data = read_card_data(root)
+        if {n for n, _ in cardc} & {n for n, _ in data}:
+            raise ValueError("raw data row also appears as a citable constant")
         osw = {r[0] for r in read_tsv(os.path.join(root, "tools", "oswitness-interface.tsv"), 2)}
         osw |= {m for _, m in read_osw_constants(root)}   # per-definition rows (Doug 17:56Z)
         lock = {r[0]: (r[1], r[2]) for r in read_tsv(os.path.join(root, "tools", "card-vocab.tsv"), 3)}
@@ -1590,7 +1628,7 @@ def lock_closure(root):
 
 
 LOCKED_TOOLS = ("tools/gates.py", "tools/semantic.lean.in", "tools/claims.tsv", "tools/premises.tsv",
-                "tools/programs.tsv", "tools/card-interface.tsv", "tools/card-statements.tsv", "tools/card-vocab.tsv", "tools/card-vocab-names.tsv", "tools/oswitness-interface.tsv", "tools/oswitness-constants.tsv", "tools/card-constants.tsv", "tools/reference-transaction.sh",
+                "tools/programs.tsv", "tools/card-interface.tsv", "tools/card-statements.tsv", "tools/card-vocab.tsv", "tools/card-vocab-names.tsv", "tools/oswitness-interface.tsv", "tools/oswitness-constants.tsv", "tools/card-constants.tsv", "tools/card-data.tsv", "tools/reference-transaction.sh",
                 "tools/relock.py", "tools/test-gates.py")
 
 
