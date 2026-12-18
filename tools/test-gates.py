@@ -1389,13 +1389,23 @@ if scenario("evidence-b"):
     mlockplant("baseline is clean", mgood, None)
     mlockplant("allowlist admits munlockall", mgood, "munlock/mlockall/munlockall", allow=(22, 64, 94, 98, 231))
     mlockplant("allowlist admits mlockall (MCL_FUTURE alone unlocks)", mgood, "munlock/mlockall/munlockall", allow=(22, 64, 94, 98, 230))
-    mlockplant("MCL_FUTURE only", mgood.replace("2010:\tmov\tx0, #0x3", "2010:\tmov\tx0, #0x2"), "not `mov x0, #0x3`")
-    mlockplant("x0 set before a join", mgood.replace("203c:\tret", "203c:\tb\t2014 <v1_seal+0x4>"), "x0 is None")
+    mlockplant("MCL_FUTURE only", mgood.replace("2010:\tmov\tx0, #0x3", "2010:\tmov\tx0, #0x2"), "x0 is #0x2, not #0x3")
     mlockplant("no mlockall", mgood.replace("#0xe6", "#0xe5"), "not one each")
     mlockplant("seccomp before mlockall", mgood.replace("#0xe6", "#0xtmp").replace("#0x115", "#0xe6").replace("#0xtmp", "#0x115"), "mlockall first")
     mlockplant("a call between lock and seal", mgood.replace("2020:\tmov\tx0, #0x26", "2020:\tbl\t2000 <v1_setup_failure>"), "bl at 2020")
     mlockplant("lock result unchecked", mgood.replace("201c:\tcbnz\tx0, 2040 <v1_seal+0x30>", "201c:\tnop"), "not followed by cbnz x0")
     mlockplant("failure handler returns", mgood.replace("2008:\tbrk\t#0x3e8", "2008:\tret"), "failure handler")
+    # reviewer-2 MED-1/2/3, LOW-1 on b78c8d6c: each was a false PASS of the first version
+    mlockplant("svc clobbers x0 before the lock (MED-1)", mgood.replace("    2014:\tmov\tx8, #0xe6\n",
+               "    2012:\tmov\tx8, #0x7c\n    2013:\tsvc\t#0x0\n    2014:\tmov\tx8, #0xe6\n"), "x0 is unknown")
+    mlockplant("ldp writes x0 as second destination (MED-2)", mgood.replace("    2014:\tmov\tx8, #0xe6\n",
+               "    2014:\tmov\tx8, #0xe6\n    2016:\tldp\tx1, x0, [sp]\n"), "x0 is unknown")
+    mlockplant("register move into x0 before the lock", mgood.replace("    2014:\tmov\tx8, #0xe6\n",
+               "    2014:\tmov\tx8, #0xe6\n    2016:\tmov\tx0, x5\n"), "x0 is unknown")
+    mlockplant("handler jumps back to the seal (MED-3)", mgood.replace("    2000:\tmov\tx8, #0x5e\n",
+               "    1ffc:\tb\t2030 <v1_seal+0x20>\n    2000:\tmov\tx8, #0x5e\n"), "failure handler")
+    mlockplant("prctl with other arguments (LOW-1)", mgood.replace("2020:\tmov\tx0, #0x26", "2020:\tmov\tx0, #0x16"), "prctl at 2028: x0 is #0x16")
+    mlockplant("branch target between the x0 move and the lock", mgood.replace("203c:\tret", "203c:\tb\t2014 <v1_seal+0x4>"), "branch target after the x0 move")
     # D-R1-MLOCK recorded half: a strace run without mlockall FAILs the check (run directly on a copy)
     msrc = [l.split("\t")[0] for l in egood.splitlines() if l.endswith("\tD-R1-MLOCK\tstrace1")][0]
     write(BASE, "full-1-mlock-plant.txt", "".join(l for l in open(os.path.expanduser(msrc)).read().splitlines(True) if "mlockall(" not in l))

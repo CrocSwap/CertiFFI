@@ -472,18 +472,31 @@ def strace_shape(chk, runs):
     return out
 
 
+_MOVI = re.compile(r"^([xw])([0-8]), #(0x[0-9a-f]+|\d+)$")
+
+
+def _movi(op, args):
+    """`mov xN|wN, #imm` (N <= 8) -> (N, imm), else None."""
+    m = _MOVI.match(args.replace("  ", " ")) if op == "mov" else None
+    return (int(m.group(2)), int(m.group(3), 0)) if m else None
+
+
 def mlock_seal(lines, allow):
-    """D-R1-MLOCK static (boss D2448 R3 P5): the seal locks memory first, and nothing can undo it.
+    """D-R1-MLOCK static (boss D2448 R3 P5; FIXED SHAPES, fail closed: reviewer-2 MED-1/2/3, LOW-1 on b78c8d6c).
     On objdump -d lines of the pinned image, with allow = the post-seal filter's allowlist:
-     (a) allow has none of munlock 229, mlockall 230 (mlockall(MCL_FUTURE) alone CLEARS VM_LOCKED on every
-         current VMA, mm/mlock.c apply_mlockall_flags), munlockall 231;
+     (a) allow has none of munlock 229, mlockall 230 (mlockall(MCL_FUTURE) alone CLEARS VM_LOCKED on every current
+         VMA, mm/mlock.c apply_mlockall_flags), munlockall 231;
      (b) the image has exactly one resolved svc 230 (mlockall) and exactly one resolved svc 277 (seccomp), in the
          same function F, 230 before 277;
-     (c) x0 at the 230 svc is exactly 3 (MCL_CURRENT|MCL_FUTURE, no MCL_ONFAULT): the last x0/w0 write before it,
-         with no branch target or call between, is `mov x0|w0, #0x3`;
-     (d) from the 230 svc to the 277 svc the code is straight line: no branch target, no call, no other svc
-         than 167 (prctl), and every svc is followed at once by `cbnz x0, T` with one T for all;
-     (e) T is `bl X` where X has no ret, and its only svc resolves to 94 (exit_group): a failed lock never seals.
+     (c) the lock's arguments, by shape: the instructions right before the 230 svc are a run of `mov xN|wN, #imm`
+         (N <= 8) only; in it the last x0 move is #0x3 (MCL_CURRENT|MCL_FUTURE, no MCL_ONFAULT) and the last x8
+         move is #0xe6, and no branch target lies after either of them (through the svc). Anything else before the
+         svc that could set x0 (an svc, a call, a load, a register move) ends the run, so x0 is then unknown: FAIL;
+     (d) from the 230 svc to the 277 svc the code is straight line: no branch target, call, b, br or ret; the only
+         other svc is prctl 167, whose shape is as in (c) with x0 = #0x26 (PR_SET_NO_NEW_PRIVS) and x8 = #0xa7;
+         every svc is followed at once by `cbnz x0, T` with one T for all;
+     (e) T is `bl X`, and X is exactly: `mov xN, #imm`* then one svc resolving to 94 (exit_group) then brk or udf:
+         straight line, so a failed lock or prctl can only exit, never reach the seal.
     Returns (bad, F, unresolved svc functions)."""
     bad = []
     if allow & {229, 230, 231}: bad.append("post-seal allowlist admits %r (munlock/mlockall/munlockall)" % sorted(allow & {229, 230, 231}))
@@ -502,17 +515,25 @@ def mlock_seal(lines, allow):
         m = INS.match(l)
         if m and fn is not None: funcs[fn].append((int(m.group(1), 16), m.group(2), m.group(3).split("//")[0].strip()))
     ins = funcs[F]
-    targets = {int(m.group(1), 16) for _, op, args in ins if BRANCH.match(op) and op != "bl"
+    targets = {int(m.group(1), 16) for f in funcs.values() for _, op, args in f if BRANCH.match(op)
                for m in [re.search(r"\b([0-9a-f]+) <", args)] if m}
+
+    def shape(k, x0want, x8want, what):
+        """ins[k] is an svc: the maximal run of mov-immediates right before it must set x0 = x0want and
+        x8 = x8want, with no branch target after either move (through the svc)."""
+        j = k
+        while j > 0 and _movi(ins[j - 1][1], ins[j - 1][2]): j -= 1
+        run_ = [(ins[q][0], _movi(ins[q][1], ins[q][2])) for q in range(j, k)]
+        for reg, want in ((0, x0want), (8, x8want)):
+            last = [q for q, (a, mv) in enumerate(run_) if mv[0] == reg]
+            if not last or run_[last[-1]][1][1] != want:
+                bad.append("%s at %x: x%d is %s, not #%#x by a mov right before (fixed shape)" % (
+                    what, ins[k][0], reg, "#%#x" % run_[last[-1]][1][1] if last else "unknown", want)); continue
+            if any(a in targets for a, _ in run_[last[-1] + 1:]) or ins[k][0] in targets:
+                bad.append("%s at %x: a branch target after the x%d move" % (what, ins[k][0], reg))
+
     ix = [k for k, (a, _, _) in enumerate(ins) if a == a0][0]
-    x0 = None
-    for a, op, args in reversed(ins[:ix]):
-        ops = [o.strip() for o in re.split(r",(?![^\[]*\])", args)] if args else []
-        if op in ("bl", "blr"): break
-        if ops and ops[0] in ("x0", "w0") and not BRANCH.match(op) and op not in ("str", "strb", "strh", "stp", "stur", "cmp", "tst"):
-            x0 = args.replace(" ", ""); break
-        if a in targets: break
-    if x0 not in ("x0,#0x3", "w0,#0x3"): bad.append("mlockall at %x: x0 is %r, not `mov x0, #0x3`" % (a0, x0))
+    shape(ix, 0x3, 0xe6, "mlockall")
     T, k = set(), ix
     while True:
         a, op, args = ins[k]
@@ -523,6 +544,7 @@ def mlock_seal(lines, allow):
         if op == "svc":
             n = [n for f, s, n in sv if s == a][0]
             if n not in (230, 167, 277): bad.append("svc %r at %x between mlockall and seccomp" % (n, a))
+            if n == 167: shape(k, 0x26, 0xa7, "prctl")
             nx = ins[k + 1] if k + 1 < len(ins) else (0, "", "")
             m = re.match(r"x0, ([0-9a-f]+) <", nx[2]) if nx[1] == "cbnz" else None
             if not m: bad.append("svc at %x not followed by cbnz x0" % a)
@@ -536,8 +558,11 @@ def mlock_seal(lines, allow):
         m = re.match(r"[0-9a-f]+ <([^>+]+)>", t[0][1]) if t and t[0][0] == "bl" else None
         if not m or m.group(1) not in funcs: bad.append("failure target %x is %r, not a bl to a function" % (min(T), t))
         else:
-            X = m.group(1)
+            X = m.group(1); xi = funcs[X]
+            ops = [op for _, op, _ in xi]
+            q = 0
+            while q < len(xi) and _movi(xi[q][1], xi[q][2]): q += 1
             xs = [n for f, _, n in sv if f == X]
-            if any(op == "ret" for _, op, _ in funcs[X]) or xs != [94]:
-                bad.append("failure handler %s returns or makes svc %r (need no ret and exactly exit_group 94)" % (X, xs))
+            if not (len(xi) == q + 2 and ops[q] == "svc" and ops[q + 1] in ("brk", "udf") and xs == [94]):
+                bad.append("failure handler %s is %r with svc %r, not mov-immediates, exit_group 94, brk/udf (fixed shape)" % (X, ops, xs))
     return bad, F, unres
