@@ -19381,6 +19381,7 @@ O	OSWitness.Contract.FaultSpec.resolve
 O	OSWitness.Contract.FaultSpec.silent
 O	OSWitness.Contract.InBuffers
 O	OSWitness.Contract.InBuffers.eq_1
+O	OSWitness.Contract.InBuffersT
 O	OSWitness.Contract.LaunchSpec
 O	OSWitness.Contract.LaunchSpec._sizeOf_inst
 O	OSWitness.Contract.LaunchSpec.auxv
@@ -19399,6 +19400,7 @@ O	OSWitness.Contract.MapConfinedRes
 O	OSWitness.Contract.MapWithin
 O	OSWitness.Contract.MemConfined
 O	OSWitness.Contract.MemConfinedRes
+O	OSWitness.Contract.MemConfinedT
 O	OSWitness.Contract.OSContract
 O	OSWitness.Contract.OSContract.AsyncEvent
 O	OSWitness.Contract.OSContract.AsyncEvent.match_1
@@ -19649,6 +19651,7 @@ O	OSWitness.Contract.SysRegId.op1
 O	OSWitness.Contract.SysRegId.op2
 O	OSWitness.Contract.SysRegId.rec
 O	OSWitness.Contract.SysRegId.recOn
+O	OSWitness.Contract.TagAlias
 O	OSWitness.Contract.Termination
 O	OSWitness.Contract.Termination._sizeOf_inst
 O	OSWitness.Contract.Termination.casesOn
@@ -19709,9 +19712,11 @@ O	OSWitness.Contract.deliverCore_resume
 O	OSWitness.Contract.deliver_resume
 O	OSWitness.Contract.event_resume
 O	OSWitness.Contract.faultEvent_resume
+O	OSWitness.Contract.inBuffersT_of_inBuffers
 O	OSWitness.Contract.instDecidableEqSignal
 O	OSWitness.Contract.instDecidableEqSysRegId
 O	OSWitness.Contract.instReprSysRegId
+O	OSWitness.Contract.memConfinedT_of_memConfined
 O	OSWitness.Contract.returnAs_resume
 O	OSWitness.Contract.returnToUser_resume
 O	OSWitness.Contract.sigreturnEvent_resume

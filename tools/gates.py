@@ -684,23 +684,23 @@ WITNESS_EXEMPT_GUARDS = ("CertiFFI.Generic.Card.LessThanBit.InWindow",)
 # C-claim prints a WARN line (debt, reviewer-2) for every entry while it exists. Empty until Doug rules.
 WITNESS_EXEMPT_IDS = {   # Doug D2106 + D2157: the two A2 witnesses only; each entry lapses on its date (D2266), or is removed when the executed witness B lands
     "CertiFFI.Programs.Signer.Runtime.card_v1C'_signer": (
-        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2412 (re-issue of D2329 at the CT0-fold clause hashes: CardEntryS +featOff/tlb/a64, constant chip/model fields; see tools/rulings.tsv)',
-         '2026-12-24', '504a111995bf373d'),
-        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2412 (re-issue of D2329 at the CT0-fold clause hashes: CardEntryS +featOff/tlb/a64, constant chip/model fields; see tools/rulings.tsv)',
-         '2026-12-24', '82110dadd57bdc52'),
-        ('hTV→∃k0∃ys∃ks.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2412 (re-issue of D2329 at the CT0-fold clause hashes: CardEntryS +featOff/tlb/a64, constant chip/model fields; see tools/rulings.tsv)',
-         '2026-12-24', '433c1d70d01eeacd'),
-        ('concl→∃k0∃ys∃ks.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2412 (re-issue of D2329 at the CT0-fold clause hashes: CardEntryS +featOff/tlb/a64, constant chip/model fields; see tools/rulings.tsv)',
-         '2026-12-24', '5777d39d98cf2f6f'),),
+        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2484 (top-byte alias fixes, see tools/rulings.tsv)',
+         '2026-12-24', '7e918fb09deeae15'),
+        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2484 (top-byte alias fixes, see tools/rulings.tsv)',
+         '2026-12-24', '777cf4ebb23b3c2a'),
+        ('hTV→∃k0∃ys∃ks.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2484 (top-byte alias fixes, see tools/rulings.tsv)',
+         '2026-12-24', '8e2ee30eeed477a5'),
+        ('concl→∃k0∃ys∃ks.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2484 (top-byte alias fixes, see tools/rulings.tsv)',
+         '2026-12-24', '027c59ac7e333e97'),),
     "CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed": (
-        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2412 (re-issue of D2329 at the CT0-fold clause hashes: CardEntryS +featOff/tlb/a64, constant chip/model fields; see tools/rulings.tsv)',
-         '2026-12-24', '766a8f5003c7aaa3'),
-        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2412 (re-issue of D2329 at the CT0-fold clause hashes: CardEntryS +featOff/tlb/a64, constant chip/model fields; see tools/rulings.tsv)',
-         '2026-12-24', 'f4b410fc078b1281'),
-        ('hTV→∃k0∃ys∃ks.2.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2412 (re-issue of D2329 at the CT0-fold clause hashes: CardEntryS +featOff/tlb/a64, constant chip/model fields; see tools/rulings.tsv)',
-         '2026-12-24', 'e41f343c262c0a7c'),
-        ('concl→∃k0∃ys∃ks.2.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2412 (re-issue of D2329 at the CT0-fold clause hashes: CardEntryS +featOff/tlb/a64, constant chip/model fields; see tools/rulings.tsv)',
-         '2026-12-24', '239281ec0ecba82c'),),
+        ('hTV→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2484 (top-byte alias fixes, see tools/rulings.tsv)',
+         '2026-12-24', 'ede6a080dc54ea19'),
+        ('concl→∃k0∃ys∃ks.1.2.2.2.2.1', 'per-step clause unexercised (0 executed steps), by ruling D2484 (top-byte alias fixes, see tools/rulings.tsv)',
+         '2026-12-24', '4744939cade9d30b'),
+        ('hTV→∃k0∃ys∃ks.2.2→.2.2', 'per-step clause unexercised (0 executed steps), by ruling D2484 (top-byte alias fixes, see tools/rulings.tsv)',
+         '2026-12-24', 'e56fc00f669a3046'),
+        ('concl→∃k0∃ys∃ks.2.2→→.2', 'per-step clause unexercised (0 executed steps), by ruling D2484 (top-byte alias fixes, see tools/rulings.tsv)',
+         '2026-12-24', '4e757d9fea7b28b6'),),
 }
 # end WITNESS_EXEMPT_IDS (test-gates plants anchor here)
 PREMISE_LEVELS = ("model", "chip", "os-deployment", "program", "retiring")   # D2461 P1 (D2473)
