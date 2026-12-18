@@ -17,7 +17,7 @@ now and a later proof can supply the real invariant (separation-logic "abstract 
 * `Layout`: what the launch record fixes and the heap must stay clear of: the stack RESERVATION
   (rlimit plus guard gap, not the current VMA), the PROTECTED part of the image, and the
   environment pages ([vdso]/[vvar]). The protected image is text, `.rodata`, the GOT and the
-  `.data`/`.bss` objects the card relies on (for M2 the slot 0x46cae8): it must EXCLUDE the
+  `.data`/`.bss` objects the card relies on (for M2 the signer's slot `Facts.dataSlot`): it must EXCLUDE the
   allocator's own static state (mimalloc's `mi_theap_main`, `mi_process_heap_main`,
   `_mi_stats_main` in `.data`, its arena/subproc globals in `.bss`), which the slow path writes and
   which belongs in `private_` (reviewer-3 R4: with all of `.data` in `image`, `AllocSmall` is false

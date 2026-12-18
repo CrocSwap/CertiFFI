@@ -11,8 +11,8 @@ W1Cycle. Deferred by boss (06:17Z) until runC's card part lands; the layout is f
 
 ONE page (surge 06:30Z): isaw's `ChainLayout` is single-leaf, so everything sits on W1's code
 page (VA `0` → PA `0x20000`), which W1 makes EL0 read-write and executable (`pageDesc`: AP[2:1]
-= `01`, UXN = 0). The load base is WRAPPED, as A2's: `iscLb = 0x200 − 0x1b8e38 (mod 2^64)`, so
-isCanonical (`iscLb + 0x1b8e38`) is at VA `0x200`. STATED LIMITATION: the base is degenerate
+= `01`, UXN = 0). The load base is WRAPPED, as A2's (historical: v1 07fea54d layout, where isCanonical was at 0x1b8e38):
+`iscLb = 0x200 − 0x1b8e38 (mod 2^64)`, so isCanonical (`iscLb + 0x1b8e38`) is at VA `0x200`. STATED LIMITATION: the base is degenerate
 (kernel half), not the image's own addresses; a realistic base needs a multi-leaf `ChainLayout`
 in IsaWitness (surge's estimate 3-4 h).
 Page offsets (= VAs):
@@ -42,7 +42,8 @@ def sealLR : Nat := (iscLb + Facts.sealOff) % 2 ^ 64
 /-- The return address of the planted call (post-call code; l6 may move it, outside the code). -/
 def iscRet : Nat := 0x10
 
-/-- The 57 code words of `Scalar.isCanonical` in 07fea54d (`PremiseM2.isCanonicalCode`). -/
+/-- historical: the 57 code words of `Scalar.isCanonical` in v1 07fea54d (this deferred plant is imported by no
+module; the live words are `PremiseM2.isCanonicalCode`, generated from the pinned image d69f2a75). -/
 def iscCode : List Nat :=
   [0xa940a408, 0xa941ac0a, 0xa942b40c, 0xaa09010f, 0xaa0b0150, 0xaa1001f0, 0xa943bc0e, 0xaa0d0191,
    0xaa0e0231, 0xaa110210, 0xaa0f0210, 0xf2607e1f, 0x54000060, 0x2a1f03e0, 0xd65f03c0, 0xa9bc7bfd,

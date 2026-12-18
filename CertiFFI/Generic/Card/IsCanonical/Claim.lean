@@ -10,7 +10,7 @@ public import Sail.AbstractRealRat
 /-!
 # CertiFFI.Generic.Card.IsCanonical.Claim (D2049 claim stub, sve-byte)
 
-The headline statement of the signer's compiled `Scalar.isCanonical` (signer-1657-p2 `0x1b8e38`,
+The headline statement of the signer's compiled `Scalar.isCanonical` (the pinned image's `isCanonicalOff`,
 57 words, 228 bytes; calls `lean_alloc_small_object_core`, `Words.lessThanBit`,
 `lean_free_object`, `lean_dec_ref_cold`), written BEFORE its proof (Doug D2049 item 1). A
 statement def only: no theorem concludes it yet (OPEN row with contract C, D2087). The shape follows

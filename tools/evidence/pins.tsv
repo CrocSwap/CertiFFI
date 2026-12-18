@@ -51,9 +51,6 @@ tools/constraints/SSB-MITIGATED/plants.py	0x10000	any	-	synthetic plant value (6
 tools/constraints/SSB-MITIGATED/plants.py	0x400000	any	-	synthetic plant value (4 MiB), not an image address
 tools/constraints/readpriv.py	0x2000000	any	-	perf_event_attr/BPF version constant, not an address
 tools/constraints/readpriv.py	0x3000000	any	-	version constant, not an address
-tools/evidence/cc-codepin/codepin.py	0x10000	any	-	64 KiB alignment constant
-tools/evidence/cc-codepin/codepin.py	0x12e140	07fea54d	sym _start+0x0	codepin: p2 card and entry
-tools/evidence/cc-codepin/codepin.py	0x1b8e38	07fea54d	sym lp_secp256k1_Secp256k1_Scalar_isCanonical+0x0	codepin: p2 card and entry
 tools/evidence/check/D-LTBTYPE.py	0x1405b258	d69f2a75	secsize .bss	doc comment: the .bss sh_size of d69f2a75 (covers .symtab)
 tools/evidence/decref-stack/decref-hwm.gdb	0x12e258	07fea54d	sym main+0x0	decref HWM breakpoints (p2 sites)
 tools/evidence/decref-stack/decref-hwm.gdb	0x1317a4	07fea54d	sym lp_secp256k1_Secp256k1_FE_add+0x244	decref HWM breakpoints (p2 sites)
