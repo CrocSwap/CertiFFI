@@ -136,6 +136,19 @@ def check(root, plants=True):
         for p, c in pairs:
             if c == cid and not (status == f"required:{p}" or status.startswith("cited:")):
                 bad.append(f"{w} deploy-profiles.tsv profile {p} requires it, but its status is {status}")
+    # reviewer-2 LOW-1 (33f6fcd4): a claim-condition is tied to the claims it scopes. Every CC-<...> id a
+    # tools/claims.tsv note names must be a claim-condition row (BAD otherwise); a claim-condition no claims note
+    # names is reported (INFO) until the claim that cites it lands, then made BAD (follow-up).
+    cp = os.path.join(t, "claims.tsv")
+    notes = " ".join(l.split("\t")[4] for l in open(cp, encoding="utf-8").read().splitlines()[1:]
+                     if l.count("\t") >= 4) if os.path.exists(cp) else ""
+    kinds = {r[0]: r[1] for r in reg}
+    for n in sorted(set(re.findall(r"\bCC-[A-Z][A-Z0-9-]*[A-Z0-9]\b", notes))):
+        if kinds.get(n) != "claim-condition":
+            bad.append(f"tools/claims.tsv names {n}, which is not a claim-condition row of constraints.tsv")
+    for cid, kind, *_ in reg:
+        if kind == "claim-condition" and not re.search(r"\b%s\b" % re.escape(cid), notes):
+            print(f"INFO {cid}: claim-condition not yet named by any tools/claims.tsv note")
     dg = os.path.join(t, "constraints", "deploy-gate.py")
     if os.path.exists(dg):  # the deploy gate and its wrapper come with their plants
         for f in ("tools/constraints/deploy-gate.py", "tools/constraints/launch.sh", "tools/constraints/deploy-gate-plants.py"):

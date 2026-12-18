@@ -15,10 +15,12 @@ GOOD_CHECK = "import sys; print('VERDICT PASS'); sys.exit(0)\n"
 GOOD_PLANTS = "print('PLANT clean PASS 0 VERDICT PASS')\nprint('PLANT open FAIL 1 VERDICT FAIL')\n"
 
 
-def tree(rows="", profiles="", files=None, lock_skip=()):
+def tree(rows="", profiles="", files=None, lock_skip=(), claims=None):
     d = tempfile.mkdtemp(prefix="rta-creg-")
     os.makedirs(os.path.join(d, "tools", "constraints"))
     shutil.copy(os.path.join(ROOT, "tools", "premises.tsv"), os.path.join(d, "tools", "premises.tsv"))
+    if claims is not None:
+        open(os.path.join(d, "tools", "claims.tsv"), "w").write("theorem\tstatement\tprogram\tpremises\tnote\tstatus\twitness\tunexercised\n" + claims)
     shutil.copy(REG, os.path.join(d, "tools", "constraints", "registry.py"))
     w = {"tools/constraints.tsv": HEAD + rows, "tools/deploy-profiles.tsv": "profile\tconstraint\tnote\n" + profiles}
     w.update(files or {})
@@ -76,6 +78,9 @@ S = [
     ("claim-condition citing a missing premise", tree(CC.format(inst="-", row="D-NOSUCH", st="cited:D-NOSUCH")), "not a premises.tsv id"),
     ("claim-condition required by a profile", tree(CC.format(inst="-", row="D-VHE", st="required:v1-signer"), "v1-signer\tCLAIM-X\tt\n"), "no deploy profile may require it"),
     ("claim-condition cited names another row", tree(CC.format(inst="-", row="D-VHE", st="cited:D-NOPERF")), "must name its row column"),
+    ("claims note names a claim-condition", tree(CC.format(inst="-", row="D-VHE", st="cited:D-VHE").replace("CLAIM-X", "CC-CLAIM-X"), claims="T\tS\tp\t-\tscoped by CC-CLAIM-X\tPROVED\t-\t-\n"), None),
+    ("claims note names an unknown CC id", tree(claims="T\tS\tp\t-\tscoped by CC-NOSUCH\tPROVED\t-\t-\n"), "not a claim-condition row"),
+    ("claims note names a CC id of another kind", tree(A.format(row="D-LEAKCONTRACT").replace("LEAK-X", "CC-LEAK-X"), claims="T\tS\tp\t-\tscoped by CC-LEAK-X\tPROVED\t-\t-\n"), "not a claim-condition row"),
     ("registry not lock-listed", tree(lock_skip=("tools/constraints.tsv",)), "constraints.tsv is not lock-listed"),
 ]
 fails = []
