@@ -126,6 +126,31 @@ def check(root, plants=True):
         for p, c in pairs:
             if c == cid and not (status == f"required:{p}" or status.startswith("cited:")):
                 bad.append(f"{w} deploy-profiles.tsv profile {p} requires it, but its status is {status}")
+    # Doug D2451 (R3 P1b): tools/deploy-params.tsv (profile, constraint, arg, value), lock-listed when present; each
+    # row's (profile, constraint) is a profile requirement; arg is '@phases' (value a non-empty subset of
+    # pre,seal,exit) or an option '--x'; a value's $-names are $IMAGE or $PID only, and $PID only for a check whose
+    # @phases has seal.
+    pp = os.path.join(t, "deploy-params.tsv")
+    if os.path.exists(pp):
+        if "tools/deploy-params.tsv" not in locked:
+            bad.append("tools/deploy-params.tsv is not lock-listed")
+        try:
+            prm = tsv(pp, 4)
+        except ValueError as e:
+            prm = []; bad.append(f"deploy-params.tsv: {e}")
+        ph = {}
+        for p_, c_, arg, val in prm:
+            if arg == "@phases":
+                s = set(val.split(","))
+                if not s or not s <= {"pre", "seal", "exit"}: bad.append(f"deploy-params.tsv ({p_}, {c_}): @phases {val!r} not a subset of pre,seal,exit")
+                ph[(p_, c_)] = s
+        for p_, c_, arg, val in prm:
+            w_ = f"deploy-params.tsv ({p_}, {c_}, {arg})"
+            if (p_, c_) not in pairs: bad.append(f"{w_}: ({p_}, {c_}) is not a deploy-profiles.tsv requirement")
+            if arg != "@phases" and not re.fullmatch(r"--[a-z][a-z0-9-]*", arg): bad.append(f"{w_}: arg is not '@phases' or an option")
+            names = set(re.findall(r"\$[A-Za-z_]+", val))
+            if names - {"$IMAGE", "$PID"}: bad.append(f"{w_}: unknown {sorted(names - {'$IMAGE', '$PID'})}")
+            if "$PID" in names and "seal" not in ph.get((p_, c_), {"pre", "exit"}): bad.append(f"{w_}: $PID needs @phases with seal")
     dg = os.path.join(t, "constraints", "deploy-gate.py")
     if os.path.exists(dg):  # the deploy gate and its wrapper come with their plants
         for f in ("tools/constraints/deploy-gate.py", "tools/constraints/launch.sh", "tools/constraints/deploy-gate-plants.py"):

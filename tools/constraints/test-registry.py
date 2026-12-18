@@ -69,6 +69,13 @@ S = [
     ("launcher instance names another id", tree(L.replace("LAUNCH-X/launch.py", "LAUNCH-Y/launch.py"), files=LF), "bad instance"),
     ("launcher not lock-listed", tree(L, files=LF, lock_skip=("tools/constraints/LAUNCH-X/launch.py",)), "not lock-listed"),
     ("profile requires a launcher", tree(L, "v1-signer\tLAUNCH-X\tt\n", LF), "no deploy profile may require it"),
+    # Doug D2451 (R3 P1b): tools/deploy-params.tsv
+    ("params for a required check", tree(P.format(st="required:v1-signer"), "v1-signer\tHOST-X\tt\n", {**PF, "tools/deploy-params.tsv": "profile\tconstraint\targ\tvalue\nv1-signer\tHOST-X\t@phases\tseal\nv1-signer\tHOST-X\t--pid\t$PID\nv1-signer\tHOST-X\t--image\t$IMAGE\n"}), None),
+    ("params for a check the profile does not require", tree(P.format(st="library"), files={**PF, "tools/deploy-params.tsv": "profile\tconstraint\targ\tvalue\nv1-signer\tHOST-X\t--image\t$IMAGE\n"}), "not a deploy-profiles.tsv requirement"),
+    ("params name an unknown $-value", tree(P.format(st="required:v1-signer"), "v1-signer\tHOST-X\tt\n", {**PF, "tools/deploy-params.tsv": "profile\tconstraint\targ\tvalue\nv1-signer\tHOST-X\t--x\t$HOME\n"}), "unknown ['$HOME']"),
+    ("$PID outside the seal phase", tree(P.format(st="required:v1-signer"), "v1-signer\tHOST-X\tt\n", {**PF, "tools/deploy-params.tsv": "profile\tconstraint\targ\tvalue\nv1-signer\tHOST-X\t--pid\t$PID\n"}), "$PID needs @phases with seal"),
+    ("bad @phases", tree(P.format(st="required:v1-signer"), "v1-signer\tHOST-X\tt\n", {**PF, "tools/deploy-params.tsv": "profile\tconstraint\targ\tvalue\nv1-signer\tHOST-X\t@phases\tlaunch\n"}), "not a subset of pre,seal,exit"),
+    ("params not lock-listed", tree(P.format(st="required:v1-signer"), "v1-signer\tHOST-X\tt\n", {**PF, "tools/deploy-params.tsv": "profile\tconstraint\targ\tvalue\n"}, lock_skip=("tools/deploy-params.tsv",)), "deploy-params.tsv is not lock-listed"),
     ("registry not lock-listed", tree(lock_skip=("tools/constraints.tsv",)), "constraints.tsv is not lock-listed"),
 ]
 fails = []
