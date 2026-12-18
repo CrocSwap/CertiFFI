@@ -116,3 +116,6 @@ CertiFFI.Generic.Card.LessThanBit.ExitRB	defs	NO-CITE until V3b: card_exit_class
 IsaWitness.Release.Export.LtbSealIrqBase	card	D2376 V3a-1 W1: the IRQ-pending witness state stQ (ExitRWitness, sve-b; surge lane W)
 IsaWitness.Release.Export.LtbSealIrqWitness	card	D2376 V3a-1 W1: entry facts at stQ (ExitRWitness, sve-b)
 IsaWitness.Release.Export.LtbSealIrqCycle	card	D2376 V3a-1 W1: irqCycle, the IRQ cycle from stQ to EL2 (ExitRWitness, sve-b)
+IsaWitness.Release.Export.SvebCodeLeaf	card	CodeLeafOK, codeLeafOK_of_code/_of_taken: the residency-free code-leaf invariant (D2376 3c-2/3c-3 NextR, sve-b)
+IsaWitness.Release.Export.SvebNextR	card	fetchWord_eq_of_reads, hcfgR_of_codeLeaf: the next word fetch facts without residency (D2376 3c-3 NextR, sve-b; isaw v0.3 efdd7f321)
+IsaWitness.Release.Export.S3RebuildR	card	NextWordFactsR, s3RebuildR: the S3 rebuild when the next word may not be resident (D2376 3c-3 NextR, sve-b)
