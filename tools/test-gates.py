@@ -1284,7 +1284,7 @@ if scenario("misc"):
 # evidence is split in two halves, each under the 5-min probe limit (boss D2436, rule 8). The halves are the old
 # block cut once: evidence-a ends with its copy restored and checks that it equals a fresh copy, so evidence-b
 # starting from a fresh copy runs exactly what the single block ran. Each half also pins its check count.
-EV_N = {"evidence-a": 19, "evidence-b": 88}   # PASS/MISS lines per half; a dropped or added check changes it
+EV_N = {"evidence-a": 19, "evidence-b": 89}   # PASS/MISS lines per half; a dropped or added check changes it
 _ev_seen = [0]
 def _ev_count(line):
     if line.startswith(("PASS evidence:", "MISS evidence:")): _ev_seen[0] += 1
@@ -1813,6 +1813,10 @@ if scenario("evidence-b"):
     write(d, _twp, _tw0.replace(_ent, re.sub(r"x0=0x[0-9a-f]+", "x0=0xfffffffe0000", _ent)))
     sigplant("D-NORMALLEAF-SIGNER", "operand x0 outside .rodata and the pool", "is not inside the pool")
     write(d, _twp, _tw0)
+    # D-VDSO-SIGNER: a vDSO fallback number that is allowed post-seal FAILs it (filterAllow + 169 gettimeofday)
+    write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(filterAllow\t)([^\t]*)", lambda m: m.group(1) + m.group(2) + ",169", _nfx, 1))
+    sigplant("D-VDSO-SIGNER", "filterAllow admitting the gettimeofday fallback 169", "meet the allowlist")
+    write(d, "tools/facts/signer.tsv", _nfx)
     # reviewer-2 MED-1 / LOW-A: the svc tracker resets at a pair-load write, a branch target, a call and a
     # writeback, and resolves nothing in a function with a `br`
     sv = importlib.import_module("_common").svc_numbers("""0000000000001000 <f>:
