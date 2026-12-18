@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Generic.Card.LessThanBit.CT0EntryBridge
 public import CertiFFI.Generic.Card.LessThanBit.CT0Close
+public import CertiFFI.Generic.Card.LessThanBit.CT0Run
 public import CertiFFI.Generic.Card.LessThanBit.Witness
 public import IsaWitness.Release.Export.LtbSealWitnessCT0
 public import IsaWitness.ModelIface.Step.Export.C2
@@ -138,5 +139,32 @@ theorem condA_witness :
     _ _ _ _ _ _ _ _ _ _ _ _ _ imgW secW stS.regs stS
     cardEntryU_stS cardEntryS_stS IsaWitness.Release.Export.LtbSealWitness.el
     limb_stS limb_stS codePAs_stS tables_stS (by decide) (by decide) quietPend_stS walkBase_stS
+
+/-- **The CT0 claim's non-vacuity witness** (Doug D2084, the claims.tsv witness of
+`CT0Close.ct0C_closed`): the type `#phasec_witness` generates from `CT0LessThanBitC`. The CT0
+witness pair `stK true` / `stK false` (`CT0Run.ct0C_nonvacuous`: related by the entry label, both
+`CardEntryC`, equal registers outside user content, both run 35 cycles) at `0x80, 0, 0x40, secK,
+r0K`, and the claim's conclusion there by `ct0C_closed`. Condition (A)'s joint witness is
+`condA_witness` above. -/
+theorem ct0C_witness :
+    ∃ (base pa pb : BitVec 64) (sec : Nat → Prop) (r0 : ArmFull.Regs), True ∧
+      ∃ (s s' t : State)
+        (_ : IsaWitness.Std.TwoRun.SLow (ltbLab base pa pb sec r0 0) s s')
+        (_ : CardEntryC IsaWitness.Release.Export.SveV1Closed.I0
+          IsaWitness.Release.Export.SveV1Closed.hI0 (real := Rat) base pa pb sec s)
+        (_ : CardEntryC IsaWitness.Release.Export.SveV1Closed.I0
+          IsaWitness.Release.Export.SveV1Closed.hI0 (real := Rat) base pa pb sec s')
+        (_ : IsaWitness.Std.Leak.UserContentRegsEq s.regs s'.regs)
+        (_ : RunG (UserCycle Rat Words.invNoLs64) 35 s t) (t' : State),
+        RunG (UserCycle Rat Words.invNoLs64) 35 s' t' ∧
+          IsaWitness.Std.TwoRun.SameObs IsaWitness.Std.Leak.eraseValue s t s' t' ∧
+          t.regs._PC = s.regs.gpr[30] ∧ t'.regs._PC = t.regs._PC ∧
+          IsaWitness.Std.TwoRun.Low (ltbLab base pa pb sec r0 35).lab t t' := by
+  obtain ⟨hL, hE, hE', hU, ⟨t, hR⟩, -⟩ := CT0Run.ct0C_nonvacuous
+    (I := IsaWitness.Release.Export.SveV1Closed.I0)
+    (hI := IsaWitness.Release.Export.SveV1Closed.hI0) (real := Rat)
+  obtain ⟨t', h⟩ := CT0Close.ct0C_closed 0x80#64 0#64 0x40#64 IsaWitness.Release.Export.LtbCt0Witness.secK CT0Entry.r0K _ _ t
+    hL hE hE' hU hR
+  exact ⟨_, _, _, _, _, trivial, _, _, t, hL, hE, hE', hU, hR, t', h⟩
 
 end CertiFFI.Generic.Card.LessThanBit.CT0EntryWitness
