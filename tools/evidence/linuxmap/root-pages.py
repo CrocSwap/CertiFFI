@@ -2,7 +2,8 @@
 # root-pages.py PID  -- AS ROOT, read-only. For the signer's ELF file mappings: the large-folio
 # structure (runs of KPF_COMPOUND_HEAD + KPF_COMPOUND_TAIL), whether each run is naturally aligned
 # in VA and PA at 64 KiB (arm64 contPTE candidate) or 2 MiB (PMD candidate), and the folio holding
-# the card's pages: code line [img+0x1a5240, +140) and the .rodata object scalarModulus img+0x54c98.
+# the card's pages (historical: v1 07fea54d offsets, the image this measured): code line [img+0x1a5240, +140) and
+# the .rodata object scalarModulus img+0x54c98.
 import struct, sys
 pid = int(sys.argv[1])
 F = dict(LOCKED=0, LRU=5, MMAP=11, ANON=12, HEAD=15, TAIL=16, HUGE=17, THP=22, PGTABLE=26)

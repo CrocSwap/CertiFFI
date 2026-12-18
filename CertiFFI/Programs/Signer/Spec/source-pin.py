@@ -12,7 +12,7 @@ Checks, failing (exit 1) on any mismatch:
 """
 import hashlib, os, re, sys
 
-PINNED = {  # signer-1657-p2 source (base-src SOURCE-SHA256SUMS)
+PINNED = {  # base-src SOURCE-SHA256SUMS (historical: first built as v1 signer-1657-p2)
     "Secp256k1/Field.lean": "62d4c9f0e67f7809233b9806a19bcdf6cbb8243a49d3527b9ad21cefd1a80fe4",
     "Secp256k1/Bytes.lean": "50246ed606ad3e7505763cf51306cb3f2dfe894663c7fa8d49f83b77062870cf",
     "Secp256k1/Scalar.lean": "1b5cb044131be7dc5f8995d2ad86b6635a071b6a77479ec7fe4fed7d41aa89c1",
