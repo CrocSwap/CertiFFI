@@ -328,7 +328,7 @@ if PRUNE:  # derive noreturn mechanically: a function with no exit point (ret / 
         before = len(NORETURN); _nr_before = set(NORETURN)
         for root in roots:
             tree, _, _ = closure(root, True)
-            for f in tree:
+            for f in sorted(tree):   # deterministic order (str set order is hash-randomised per process)
                 if code[f] and f not in NORETURN and chk(f)[1] == 0 and not any(op.startswith(".") for _, op, _ in code[f]):
                     NORETURN.add(f); DERIVED.add(f)
         if FULL: CHK.clear()

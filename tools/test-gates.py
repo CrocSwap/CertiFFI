@@ -1637,14 +1637,19 @@ if scenario("closureb"):   # reviewer-2 LOW (9ae6b178): closure_b's incremental 
         if not ok: FAILS.append("closureb: incremental invalidation output differs from --full-recheck (stale check() cache)")
         # negative control: with the invalidation disabled the cache goes stale and the comparison must see it
         src = open(cb).read()
-        if src.count("            del CHK[f]\n") != 1:
-            FAILS.append("closureb: control plant site 'del CHK[f]' not found exactly once")
+        # (sve-v 00:22Z) disabling the invalidation alone is NOT a reliable plant: whether a stale entry survives
+        # depends on the order check() first meets each function. The plant also warms the cache for the whole tree
+        # before the derivation, so every caller of a derived noreturn function (v1_seal on d69f2a75) is stale.
+        if src.count("            del CHK[f]\n") != 1 or src.count("\nif PRUNE:") != 1:
+            FAILS.append("closureb: control plant sites ('del CHK[f]', 'if PRUNE:') not found exactly once")
         else:
             plant = os.path.join(BASE, "closure_b_plant.py")
-            open(plant, "w").write(src.replace("            del CHK[f]\n", "            pass\n"))
+            open(plant, "w").write(src.replace("            del CHK[f]\n", "            pass\n").replace(
+                "\nif PRUNE:", "\nfor _r in roots:   # PLANT: warm the cache before the derivation\n"
+                "    for _f in sorted(closure(_r, False)[0]):\n        if code.get(_f): chk(_f)\nif PRUNE:", 1))
             pl = cbrun(plant)
             caught = pl != cbrun(plant, "--full-recheck") and pl != full
-            print(f"{'PASS' if caught else 'MISS'} closureb: control (invalidation disabled) differs from --full-recheck")
+            print(f"{'PASS' if caught else 'MISS'} closureb: control (invalidation disabled + warm cache) differs from --full-recheck")
             if not caught: FAILS.append("closureb: the control with invalidation disabled was not detected")
 
 if scenario("constraint"):   # C-constraint (Doug D2306/D2307): the deployment-constraint registry gate
