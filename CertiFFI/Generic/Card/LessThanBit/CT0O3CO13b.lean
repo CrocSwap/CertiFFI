@@ -1,9 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Generic.Card.LessThanBit.CT0Card
-public import IsaWitness.Release.Export.TwoRunFetchHDE
+public import IsaWitness.Release.TwoRun.CycleFetchPairHDE
 public import IsaWitness.Release.Export.TwoRunSeeReset
 public import IsaWitness.Release.Export.CT0Frame
+public import IsaWitness.Release.Export.SeeResetView
 
 /-!
 # `LessThanBit.CT0O3CO13b`: discharges `O3CStmt` and `WalkRegsEqHDE` (`O13b`) for CT0 rev 6.5
@@ -223,42 +224,44 @@ private theorem run_x0_x1 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) :
       | n + 32 => omega
     exact ⟨(hstep _).1.trans ih.1, (hstep _).2.trans ih.2⟩
 
+private theorem withBankInt_eq (R : Regs) (B) (h : B = R.bank_Int) :
+    { R with bank_Int := B } = R := by
+  subst h; rfl
+
+/-- `Agree` survives `seeReset` on both sides. Every case is closed by definitional reduction of
+`Loc.copy` / `RegMap.set` (no `Loc.copy` equation lemma, no `RegMap` simp lemma: C-card, boss
+D2450). -/
 private theorem agree_seeReset {pub : List Loc} {s s' : State}
     (h : Agree pub s.regs s'.regs) : Agree pub (seeReset s).regs (seeReset s').regs := by
   intro l hl
   have h1 := h l hl
-  unfold seeReset
+  have hc := congrArg (Register.SEE.set (-1)) h1
   cases l with
   | bInt k =>
-    by_cases hk : k = .SEE
-    · subst hk; simp [Loc.copy, Register.SEE, Regs.ref_Int, RegMap.set]
-    · have hfk : s.regs.bank_Int k = s'.regs.bank_Int k := by
-        have hf := congrArg (fun r : Regs => r.bank_Int k) h1
-        simpa [Loc.copy, RegMap.set] using hf
-      simp only [Loc.copy, Register.SEE, Regs.ref_Int]
-      cases hsr : s'.regs
-      simp only [hsr] at hfk
-      congr 1
-      funext k'
-      simp only [RegMap.set]
-      by_cases h1' : k' = k
-      · subst h1'; simp [hk, hfk]
-      · simp [h1']
-  | field f =>
-    have hc := congrArg (Register.SEE.set (-1)) h1
-    cases f <;> simpa [Loc.copy, Register.SEE, Regs.ref_Int] using hc
-  | _ =>
-    have hc := congrArg (Register.SEE.set (-1)) h1
-    simpa [Loc.copy, Register.SEE, Regs.ref_Int] using hc
+    apply withBankInt_eq
+    funext k'
+    show (if k' = k then _ else _) = _
+    by_cases hk' : k' = k
+    · rw [ite_eq_left hk']
+      subst hk'
+      show (if k' = .SEE then _ else _) = (if k' = .SEE then _ else _)
+      by_cases hk : k' = .SEE
+      · rw [ite_eq_left hk, ite_eq_left hk]
+      · rw [ite_eq_right hk, ite_eq_right hk]
+        have h2 := congrArg (fun r : Regs => r.bank_Int k') h1
+        change (if k' = k' then s.regs.bank_Int k' else _) = _ at h2
+        rwa [ite_eq_left rfl] at h2
+    · rw [ite_eq_right hk']
+  | field f => cases f <;> exact hc
+  | _ => exact hc
 
-private theorem limbPAs_seeReset {p : BitVec 64} {sec : Nat → Prop} {s : State}
+private theorem limbPAs_seeReset [IsaWitness.ModelIface.Step.StepFacts] {p : BitVec 64} {sec : Nat → Prop} {s : State}
     (h : LimbPAs p sec s) : LimbPAs p sec (seeReset s) := by
   intro i hi
   obtain ⟨hread, hnorm, hsec⟩ := h i hi
   have hcfgEq := cfgAt_seeReset s (p + 8 + BitVec.ofNat 64 i)
   refine ⟨?_, ?_, ?_⟩
-  · unfold Translate.el0ReadByte? at hread ⊢
-    rw [hcfgEq]; exact hread
+  · rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]; exact hread
   · intro c hc
     exact hnorm c (hcfgEq.symm.trans hc)
   · intro c hc pa u hok
@@ -273,6 +276,7 @@ private theorem ltbS0_of_ltbM
     [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts]
     [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
     [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
+    [IsaWitness.ModelIface.Step.StepFacts]
     [IsaWitness.ModelIface.Step.S3ExecSet.Facts]
     [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
     [IsaWitness.ModelIface.Step.S3MemHelpers.Facts]
@@ -343,6 +347,7 @@ theorem o3c
     [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts]
     [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
     [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
+    [IsaWitness.ModelIface.Step.StepFacts]
     [IsaWitness.ModelIface.Step.S3ExecSet.Facts]
     [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
     [IsaWitness.ModelIface.Step.S3MemHelpers.Facts]

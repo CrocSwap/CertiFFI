@@ -81,7 +81,11 @@ omit hCL hS4 hP hClean hDraws in
 theorem gpr_of_agree {ls : List Loc} {r r' : Regs} (h : Agree ls r r') {i : Fin 31}
     (hi : Loc.gpr i ∈ ls) : r'.gpr[i] = r.gpr[i] := by
   have e := congrArg (fun q : Regs => q.gpr[i]) (h _ hi)
-  simpa [Loc.copy] using e.symm
+  -- `Loc.copy (.gpr i)` by definitional reduction, not its equation lemma (whose statement
+  -- carries `Loc.copy._proof_4`: C-card, boss D2450)
+  have e' : (r'.gpr.set i r.gpr[i])[i] = r'.gpr[i] := e
+  simp only [Fin.getElem_fin, Vector.getElem_set_self] at e'
+  exact e'.symm
 
 omit hCL hS4 hP hClean hDraws in
 theorem ltbL_m {base pa pb : BitVec 64} {sec : Nat → Prop} {r0 : Regs} {g : BitVec 64} {k : Nat}

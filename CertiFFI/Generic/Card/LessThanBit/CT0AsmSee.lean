@@ -30,6 +30,7 @@ variable
     [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts]
     [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
     [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
+    [IsaWitness.ModelIface.Step.StepFacts]
     [IsaWitness.ModelIface.Step.S3ExecSet.Facts]
     [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
     [IsaWitness.ModelIface.Step.S3MemHelpers.Facts]

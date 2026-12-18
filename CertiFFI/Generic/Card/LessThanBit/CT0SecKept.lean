@@ -4,7 +4,7 @@ public import CertiFFI.Generic.Card.LessThanBit.CT0Step
 public import IsaWitness.Release.Export.SvebCycleTaken
 public import IsaWitness.Release.Export.SvebLeafFlags
 public import IsaWitness.Release.Export.TwoRunSeeReset
-public import IsaWitness.Release.Export.TwoRunFetchHDE
+public import IsaWitness.Release.TwoRun.CycleFetchPairHDE
 public import IsaWitness.Release.Export.CT0FetchScope
 
 /-! # CT0 `SecKept`: limb PAs, code PAs, and `FetchReady` kept across a card body cycle
@@ -39,17 +39,21 @@ private theorem noEret : ∀ k : Nat, k < 34 → (words k).extractLsb' 12 20 ≠
 private theorem okResult_eq_some_alts {r : Translate.Result} {pa : Nat}
     {u : Option Translate.LeafUpdate} (h : Translate.okResult r = some (pa, u)) :
     ∃ attrs nG gp, r.alts = [{ outcome := .ok pa attrs nG gp, update := u }] := by
-  unfold Translate.okResult at h
-  rcases hA : r.alts with _ | ⟨a, rest⟩
-  · simp [hA] at h
-  · rcases rest with _ | ⟨b, rest'⟩
-    · rcases a with ⟨out, upd⟩
-      rcases out with ⟨pa', attrs, nG, gp⟩ | ⟨fk, lv⟩
-      · simp [hA] at h
-        obtain ⟨rfl, rfl⟩ := h
-        exact ⟨attrs, nG, gp, rfl⟩
-      · simp [hA] at h
-    · simp [hA] at h
+  -- by definitional reduction of `okResult` on constructors (no match-equation lemma: C-card,
+  -- sve-v 03:12Z / boss D2450)
+  obtain ⟨rd, lf, alts, rs⟩ := r
+  rcases alts with _ | ⟨⟨o, upd⟩, _ | ⟨b, rest⟩⟩
+  · have h0 : (none : Option (Nat × Option Translate.LeafUpdate)) = some (pa, u) := h
+    cases h0
+  · rcases o with ⟨pa', a, n, g⟩ | ⟨k, l⟩
+    · have h' : (some (pa', upd) : Option (Nat × Option Translate.LeafUpdate)) = some (pa, u) := h
+      cases h'
+      exact ⟨a, n, g, rfl⟩
+    · have h0 : (none : Option (Nat × Option Translate.LeafUpdate)) = some (pa, u) := h
+      cases h0
+  · rcases o with ⟨pa', a, n, g⟩ | ⟨k, l⟩ <;>
+    · have h0 : (none : Option (Nat × Option Translate.LeafUpdate)) = some (pa, u) := h
+      cases h0
 
 /-- Along two `TakenInv` hops keeping `cfgAt`, an `okResult` PA at the end equals any `okResult`
 PA at the start. -/
@@ -91,8 +95,8 @@ private theorem cfgAt_fetchInstrRegs [IsaWitness.ModelIface.Step.StepFacts]
     intro reg hreg
     have hne : reg ≠ .__InstructionStep := by
       intro h; subst h; exact absurd hreg (by decide)
-    simp [IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs, Register.__InstructionStep,
-      Register.BTypeCompatible, Regs.ref_Bool, hne]
+    simp only [IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs, Register.__InstructionStep,
+      Register.BTypeCompatible, Regs.ref_Bool, RegMap.set, hne, if_false]
   exact (IsaWitness.Release.TwoRun.cfgAt_eq_of_walkRegsEqHDE_closed
     (IsaWitness.ModelIface.Step.TwoRun.WalkCongr.walkRegsEqHDE_of_walkRegsEq h1) va).symm
 
@@ -143,12 +147,19 @@ private theorem limbPAs_of_taken2
   rcases hok_s : Translate.okResult (Translate.translate c (Translate.memOf (seeReset s))
       { fetch := false, read := true, write := false, aligned := true }
       (p + 8 + BitVec.ofNat 64 i)) with _ | ⟨pa_s, u_s⟩
-  · unfold Translate.el0ReadByte? at hr_s
+  · -- `readAt_of_view` (card export), not an unfold of `el0ReadByte?` (C-card, boss D2450)
     have hc_s0' : Translate.cfgAt (seeReset s) (p + 8#64 + BitVec.ofNat 64 i) = some c := hc_s0
     have hok_s' : Translate.okResult (Translate.translate c (Translate.memOf (seeReset s))
         { fetch := false, read := true, write := false, aligned := true }
         (p + 8#64 + BitVec.ofNat 64 i)) = none := hok_s
-    simp [hc_s0', hok_s'] at hr_s
+    obtain ⟨c', pa0, u0, hc', -, hok', -⟩ :=
+      IsaWitness.Release.Export.ReadReadyView.readAt_of_view (al := true) hr_s
+        (fun h => Bool.noConfusion h)
+    have hcc : c' = c := Option.some.inj (hc'.symm.trans hc_s0')
+    subst hcc
+    have hn : (none : Option (Nat × Option Translate.LeafUpdate)) = some (pa0, u0) :=
+      hok_s'.symm.trans hok'
+    cases hn
   have hpa_eq : pa' = pa_s := pa_eq_of_taken2 t1 t2 hc_s0 hc_x hok_s hok_t
   rw [hpa_eq]
   exact hpa_s c hc_s0 pa_s u_s hok_s

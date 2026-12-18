@@ -169,34 +169,21 @@ omit hCL hS4 hP hClean hDraws in
 private theorem okResult_eq_some_alts' {r : Translate.Result} {pa : Nat}
     {u : Option Translate.LeafUpdate} (h : Translate.okResult r = some (pa, u)) :
     ∃ attrs nG gp, r.alts = [{ outcome := .ok pa attrs nG gp, update := u }] := by
-  unfold Translate.okResult at h
-  rcases hA : r.alts with _ | ⟨a, rest⟩
-  · simp [hA] at h
-  · rcases rest with _ | ⟨b, rest'⟩
-    · rcases a with ⟨out, upd⟩
-      rcases out with ⟨pa', attrs, nG, gp⟩ | ⟨fk, lv⟩
-      · simp [hA] at h
-        obtain ⟨rfl, rfl⟩ := h
-        exact ⟨attrs, nG, gp, rfl⟩
-      · simp [hA] at h
-    · simp [hA] at h
-
-omit hCL hS4 hP hClean hDraws in
-private theorem book_fwd' (s : State) :
-    IsaWitness.Std.Kit.Closure.WKeep.W
-      IsaWitness.Std.UserView.CycleExecuteFrames.bookkeepingReg
-      (IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs s.regs none) s =
-      { s with regs := IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs s.regs none } := by
-  rcases s with ⟨r, m, t, e, o, x⟩
-  simp only [IsaWitness.Std.Kit.Closure.WKeep.W,
-    IsaWitness.Std.UserView.CycleExecuteFrames.bookkeepingReg,
-    IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs]
-  congr 1
-  cases r
-  simp [Register.__InstructionStep, Register.BTypeCompatible]
-  repeat' apply And.intro
-  all_goals (funext k; simp only [Sail.ConcurrencyInterfaceV1.RegMap.set_apply]; repeat' split)
-  all_goals simp_all
+  -- by definitional reduction of `okResult` on constructors (no match-equation lemma: C-card,
+  -- sve-v 03:12Z / boss D2450)
+  obtain ⟨rd, lf, alts, rs⟩ := r
+  rcases alts with _ | ⟨⟨o, upd⟩, _ | ⟨b, rest⟩⟩
+  · have h0 : (none : Option (Nat × Option Translate.LeafUpdate)) = some (pa, u) := h
+    cases h0
+  · rcases o with ⟨pa', a, n, g⟩ | ⟨k, l⟩
+    · have h' : (some (pa', upd) : Option (Nat × Option Translate.LeafUpdate)) = some (pa, u) := h
+      cases h'
+      exact ⟨a, n, g, rfl⟩
+    · have h0 : (none : Option (Nat × Option Translate.LeafUpdate)) = some (pa, u) := h
+      cases h0
+  · rcases o with ⟨pa', a, n, g⟩ | ⟨k, l⟩ <;>
+    · have h0 : (none : Option (Nat × Option Translate.LeafUpdate)) = some (pa, u) := h
+      cases h0
 
 omit hCL hS4 hP hClean hDraws in
 /-- **`FetchReady (¬ sec)` at a card entry**, from the card invariant's `S3HypFullG` at
@@ -262,9 +249,7 @@ theorem entry_fetchReady (base pa pb : BitVec 64) (sec : Nat → Prop) (s : Stat
       have hI_tN : Translate.InScope
           { s with regs := IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs s.regs none }
           s.regs._PC acc20 c20 := by
-        have h := IsaWitness.Std.UserView.BookScope.inScope_Book
-          (IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs s.regs none) hI_t
-        rwa [book_fwd'] at h
+        exact IsaWitness.Release.Export.CT0FetchScope.inScope_fetchInstrRegs hI_t
       have hc20_sr : Translate.cfgAt (seeReset s) (seeReset s).regs._PC = some c20 := hI_tr.cfg
       have hreg20 : c20.regime = .Regime_EL20 := by
         obtain ⟨_, hfc⟩ := IsaWitness.Std.Translate.Proof.cfgAt_facts hc20_sr

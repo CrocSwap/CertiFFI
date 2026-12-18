@@ -183,3 +183,22 @@ ArmFull.Functions.AArch64_S1Enabled	ArmFull.Fn.M0184	batch12: LessThanBit.Witnes
 ArmFull.Regime	ArmFull.DefsP.T0_3	batch12: LessThanBit.WitnessR (A2, surge)
 ArmFull.AccessType	ArmFull.DefsP.T0_3	batch12: LessThanBit.WitnessR (A2, surge)
 IsaWitness.Std.featureAt	IsaWitness.Base.Interface.Features	batch12: LessThanBit.WitnessR (A2, surge)
+IsaWitness.Release.TwoRun.cyclePub_sub_P	IsaWitness.Release.TwoRun.RetOff	boss D2450 ct0: CT0O3CO13b
+IsaWitness.Release.TwoRun.fetchReady_seeSet	IsaWitness.Release.TwoRun.FetchReadyFrame	boss D2450 ct0: CT0O3CO13b
+IsaWitness.Release.TwoRun.cfgAt_seeReset	IsaWitness.Release.TwoRun.SeeResetPair	boss D2450 ct0: CT0O3CO13b
+IsaWitness.Release.TwoRun.ifetchAcc_seeReset	IsaWitness.Release.TwoRun.SeeResetPair	boss D2450 ct0: CT0SecKept, CT0EntryBridge
+IsaWitness.Release.TwoRun.profPubLocs	IsaWitness.Release.TwoRun.RetOffDefs	boss D2450 ct0: def; CT0Run
+IsaWitness.ModelIface.Step.TwoRun.SeeIndep.SeeEq	IsaWitness.ModelIface.Step.TwoRun.SeeResetFetch	boss D2450 ct0: def; CT0SecKept, CT0EntryBridge
+IsaWitness.ModelIface.Step.TwoRun.SeeIndep.inScope_seeEq	IsaWitness.ModelIface.Step.TwoRun.SeeResetFetch	boss D2450 ct0: CT0SecKept, CT0EntryBridge
+IsaWitness.ModelIface.Step.TwoRun.WalkCongr.walkRegsEqHDE_of_walkRegsEq	IsaWitness.ModelIface.Step.TwoRun.WalkCongr.EdscrHdeCore	boss D2450 ct0: CT0SecKept
+IsaWitness.ModelIface.Step.TwoRun.WalkCongr.edscrNonHalted	IsaWitness.ModelIface.Step.TwoRun.WalkCongr.EdscrHdeCore	boss D2450 ct0: def; CT0O3CO13b
+IsaWitness.Std.Cycle.Proof.S3V2Surge.takenInv_translate'	IsaWitness.Cycle.Proof.S3V2.TakenInv	boss D2450 ct0: CT0SecKept
+IsaWitness.Std.Translate.Proof.cfgAt_facts	IsaWitness.ModelIface.Arch.Translate.Internal.Facts	boss D2450 ct0: CT0SecKept, CT0EntryBridge
+IsaWitness.ModelIface.Step.S3DcVa.speOff_of_regs	IsaWitness.ModelIface.Step.Cycle.Internal.S3DcVa.DebugOff	boss D2450 ct0: CT0EntryBridge
+IsaWitness.ModelIface.Step.S3DcVa.brbeOff_of_regs	IsaWitness.ModelIface.Step.Cycle.Internal.S3DcVa.DebugOff	boss D2450 ct0: CT0EntryBridge
+IsaWitness.Std.Debug.edscr_answers	IsaWitness.ModelIface.Arch.Debug.Internal.Config	boss D2450 ct0: CT0EntryBridge
+IsaWitness.Std.Debug.edeccr_answers	IsaWitness.ModelIface.Arch.Debug.Internal.Config	boss D2450 ct0: CT0EntryBridge
+IsaWitness.Std.Mem.nseNS	IsaWitness.ModelIface.Core.Interface.ModelDefs.Kit.Memory.Defs.Security	boss D2450 ct0: def; CT0SecKept, CT0EntryBridge
+IsaWitness.Forms.TwoRun.profInv_noBti	IsaWitness.Forms.TwoRun.BranchProfile	boss D2450 ct0: CT0O3CO13b
+IsaWitness.ModelIface.Core.Export.TwoRunFacts.instFacts	IsaWitness.ModelIface.Core.Export.TwoRunFacts	boss D2450 ct0: instance; CT0Close
+IsaWitness.Export.StepS3Straddle.instFacts	IsaWitness.ModelIface.Step.Export.S3Straddle	boss D2450 ct0: instance; CT0Close
