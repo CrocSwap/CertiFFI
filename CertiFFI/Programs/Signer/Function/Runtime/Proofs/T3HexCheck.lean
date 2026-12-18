@@ -1,14 +1,15 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.T3HexChunk
-public import CertiFFI.Programs.Signer.Function.Runtime.Defs.PremiseM2
 public section
 namespace CertiFFI.Programs.Signer.Runtime.T3
-open IsaWitness.Release.Export.T3NLaunch SignerImage
 set_option autoImplicit false
 namespace EntryHex
+
+variable {byte : Nat → BitVec 8}
+
 theorem appCheck (l r : List Char) (i n : Nat) (hlen : l.length = 2*n)
-    (a : verify l i = true) (b : verify r (i+n) = true) : verify (l ++ r) i = true := by
+    (a : verify byte l i = true) (b : verify byte r (i+n) = true) : verify byte (l ++ r) i = true := by
   induction n generalizing l i with
   | zero =>
     simp only [Nat.mul_zero,List.length_eq_zero_iff] at hlen
@@ -25,10 +26,10 @@ theorem appCheck (l r : List Char) (i n : Nat) (hlen : l.length = 2*n)
       · exact Or.inl a
       · exact Or.inr ⟨h, ih xs (i+1) (by omega) hv (by rw [show i+1+n = i + n.succ by omega]; exact b)⟩
 
-theorem valid {l : List Char} {i j : Nat} (v : verify l i = true)
+theorem valid {l : List Char} {i j : Nat} (v : verify byte l i = true)
     (hj : 2*j+1 < l.length) (hi : i + j < 4096) :
     BitVec.ofNat 8 (16 * nib (l.getD (2*j) '0') + nib (l.getD (2*j+1) '0')) =
-      codeByte (i+j) := by
+      byte (i+j) := by
   induction j generalizing l i with
   | zero =>
     match l with
@@ -49,8 +50,9 @@ theorem valid {l : List Char} {i j : Nat} (v : verify l i = true)
       have h := ih (l := l) (i := i+1) v.2 (by omega) (by omega)
       rw [show 2 * j.succ = 2*j + 2 by omega, show i + j.succ = i + 1 + j by omega]
       exact h
-theorem cat {s t : String} {i n : Nat} (a : Good s i n) (b : Good t (i+46*n) 1) :
-    Good (s++t) i (n+1) := by
+
+theorem cat {s t : String} {i n : Nat} (a : Good byte s i n) (b : Good byte t (i+46*n) 1) :
+    Good byte (s++t) i (n+1) := by
   obtain ⟨ha,va⟩ := a
   obtain ⟨hb,vb⟩ := b
   constructor
@@ -59,7 +61,7 @@ theorem cat {s t : String} {i n : Nat} (a : Good s i n) (b : Good t (i+46*n) 1) 
     exact appCheck _ _ i (46*n) (by rw [String.length_toList, ha]; omega) va vb
 
 theorem leaf {s : String} {i : Nat}
-    (h : s.toList.length = 92 ∧ verify s.toList i = true) : Good s i 1 :=
+    (h : s.toList.length = 92 ∧ verify byte s.toList i = true) : Good byte s i 1 :=
   ⟨h.1,h.2⟩
 
 end EntryHex

@@ -1,13 +1,16 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3HexCheck
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerImage
+public import CertiFFI.Generic.Card.T3N.Steps
+
 public section
 namespace CertiFFI.Programs.Signer.Runtime.T3
 open IsaWitness.Release.Export.T3NLaunch SignerImage
 set_option autoImplicit false
 namespace EntryHex
 set_option maxHeartbeats 3500000 in
-theorem first : Good s1c0 192 48 := by
+theorem first : Good codeByte s1c0 192 48 := by
   unfold s1c0
   iterate 47 refine cat ?_ (leaf (by decide +kernel))
   exact leaf (by decide +kernel)

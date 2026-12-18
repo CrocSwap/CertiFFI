@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Hex0
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Hex1
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.PremiseM2
+
 public section
 namespace CertiFFI.Programs.Signer.Runtime.T3
 open IsaWitness.Release.Export.T3NLaunch SignerImage
@@ -9,7 +11,7 @@ set_option autoImplicit false
 open EntryHex
 
 private theorem entryPrefix {a b : String} {xs : List String}
-    (h0 : Good a 192 48) (h1 : Good b 2400 48) (j : Nat) (hj : j < 3904) :
+    (h0 : Good codeByte a 192 48) (h1 : Good codeByte b 2400 48) (j : Nat) (hj : j < 3904) :
     hexByteAt (String.join (a::b::xs)) j = some (codeByte (192+j)) := by
   obtain ⟨la,va⟩ := h0
   obtain ⟨lb,vb⟩ := h1
