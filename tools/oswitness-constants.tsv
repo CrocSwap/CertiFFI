@@ -76,3 +76,6 @@ OSWitness.Linux.SilentK	OSWitness.Linux.Faults	rseq silent kernel-state clause o
 OSWitness.Linux.silentK_of_writable	OSWitness.Linux.Faults	D2276: writable rseq fields + fixup give the kept arm (silent_kW)
 OSWitness.Linux.rseqWritable_linux	OSWitness.Linux.Faults	D2276: a writable 32-byte struct rseq region gives RseqWritable (silent_kW)
 OSWitness.Linux.rseqRedirect_of_critical	OSWitness.Linux.Faults	D2276: no named critical section makes the fixup vacuous (silent_kW)
+OSWitness.Deploy.BufPA	OSWitness.Deploy.Premise	D2311 M5: KernelStep buffer footprints in the MemLink atomic step
+OSWitness.Deploy.OneWord	OSWitness.Deploy.Premise	D2311 M5: EnvAtomicStep write granularity in the MemLink atomic step
+OSWitness.Deploy.EnvStepSC	OSWitness.Deploy.Env	D2311 M5: EnvAtomicStep coherence in the MemLink atomic step

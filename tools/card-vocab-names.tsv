@@ -19109,6 +19109,7 @@ O	OSWitness.Contract.sigreturnEvent_resume
 O	OSWitness.Contract.svcEvent_resume
 O	OSWitness.Contract.switchFrom_resume
 O	OSWitness.Contract.userSide
+O	OSWitness.Deploy.BufPA
 O	OSWitness.Deploy.Changed
 O	OSWitness.Deploy.ContentPreserving
 O	OSWitness.Deploy.DeploymentConstraints
@@ -19133,6 +19134,7 @@ O	OSWitness.Deploy.DeploymentConstraints.rec
 O	OSWitness.Deploy.DeploymentConstraints.recOn
 O	OSWitness.Deploy.EnvAtomicStep
 O	OSWitness.Deploy.EnvStep
+O	OSWitness.Deploy.EnvStepSC
 O	OSWitness.Deploy.ExecSingleThread
 O	OSWitness.Deploy.HwFlagUpdate
 O	OSWitness.Deploy.KernelStep
@@ -19257,6 +19259,7 @@ O	OSWitness.Deploy.ObserverPolicy.rec
 O	OSWitness.Deploy.ObserverPolicy.recOn
 O	OSWitness.Deploy.ObserverPolicy.spe
 O	OSWitness.Deploy.ObserverPolicy.tracer
+O	OSWitness.Deploy.OneWord
 O	OSWitness.Deploy.PlacementPolicy
 O	OSWitness.Deploy.PlacementPolicy._sizeOf_inst
 O	OSWitness.Deploy.PlacementPolicy.casesOn
