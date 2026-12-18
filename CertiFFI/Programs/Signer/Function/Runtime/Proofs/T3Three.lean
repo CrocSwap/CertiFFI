@@ -16,8 +16,7 @@ open CertiFFI.Generic.Card.T3N
 open IsaWitness.Release.Export.T3NLaunch
 open IsaWitness.Std.MemModel.Bridge
 
-variable {r : LaunchRecord} {s t : State} {c : CycleObs}
-  {ys : List State} {cs : List CycleObs}
+variable {s t : State}
 
 private theorem off (base : BitVec 64) :
     let e := base + BitVec.ofNat 64 Facts.entryOff
@@ -53,7 +52,6 @@ private theorem project {n : Never} {a : Setup}
   rw [(hs c hc).1]
   exact runN_single _
 
-
 /-- The trace label must be the actual run's SingleThread predicate.
 The final conjunct discharges that predicate for every recorded cycle. -/
 theorem never_three (a : Setup) (k : LinuxK) (ks : List LinuxK)
@@ -67,7 +65,8 @@ theorem never_three (a : Setup) (k : LinuxK) (ks : List LinuxK)
       Thread.InRange e ∧ FetchOnly e)
     (view : let x := runN a.r.main s [u,v,t] out
             CertiFFI.Generic.Card.LessThanBit.SeqViewV1Data a.r.os Rat (a.deploy (· = x)) a.r.tidOf a.r.main x k [u,v,t] ks) :
-    ∃ n : Never, n.run a = runN a.r.main s [u,v,t] out ∧ n.OK a ∧
+    ∃ obs : List CycleObs, let n : Never := ⟨s,[u,v,t],out,obs,k,ks⟩
+      n.OK a ∧
       C2At a.r.os (a.deploy (· = n.run a)) a.chip (n.proj a) ∧
       ∀ c ∈ n.obs, c.trace.singleThreaded := by
   let single := SingleThread a.r.main (runN a.r.main s [u,v,t] out)
@@ -83,7 +82,7 @@ theorem never_three (a : Setup) (k : LinuxK) (ks : List LinuxK)
     simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
     exact ⟨f0,f1,f2⟩
   obtain ⟨tr, con, st⟩ := project (n := n) (a := a) seen
-  refine ⟨n,rfl,⟨fa,tr,?_,⟨runN_initial _,cfg,img,rs⟩,view⟩,con,st⟩
+  refine ⟨[c0,c1,c2],⟨fa,tr,?_,⟨runN_initial _,cfg,img,rs⟩,view⟩,con,st⟩
   have pc : s.regs._PC = a.r.base + BitVec.ofNat 64 Facts.entryOff :=
     (IsaWitness.Release.Export.SvebAbiView.abiView_pc s el).symm.trans img.2.2
   obtain ⟨ne0,ne1,ne2⟩ := off a.r.base
@@ -91,12 +90,10 @@ theorem never_three (a : Setup) (k : LinuxK) (ks : List LinuxK)
     (Miss.cons s1 p1 eu hv (by rw [h.carry.pc,pc]; exact ne1) ru bu
       (Miss.one s2 p2 ev ht (by rw [j.carry.pc,h.carry.pc,pc]; exact ne2) rv rt bv bt))
 
-
 theorem replay_launch : Replay launch :=
   ⟨tcr_launch.1,tcr_launch.2.1,tcr2_launch,pac_launch⟩
 
 theorem bare_launch : Bare launch :=
   ⟨x29_launch, read0_launch, read8_launch⟩
-
 
 end CertiFFI.Programs.Signer.Runtime.T3

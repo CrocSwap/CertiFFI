@@ -19,6 +19,9 @@ private theorem own {a : Setup} {k : LinuxK} {s t : State} {E : RealRun → Prop
     OwnStep a.r.os Rat (a.deploy E) (a.r.tidOf a.r.main) k s k t :=
   ⟨k,s,.done ⟨rfl,rfl⟩,.inl ⟨step_run h,el,h.guards.1,rfl⟩⟩
 
+/-- The three-cycle arm only. The guard applies to all four actual indices
+including the state after the last cycle. The trace condition is for this
+singleton deployment and does not constrain other executions. -/
 theorem never_launch (a : Setup) (k : LinuxK)
     (fa : a.r.fa = CertiFFI.Generic.Deploy.Seccomp.seccompFa)
     (cfg : LaunchCfgK (V1.v1LaunchCfg a.path a.fp) k (a.r.tidOf a.r.main))
@@ -31,19 +34,33 @@ theorem never_launch (a : Setup) (k : LinuxK)
                   EnvChain a.r.os (a.deploy (· = x)) (a.r.tidOf a.r.main) k t kf p ∧
                     a.r.os.Output kf = out) :
     ∃ n : Never, n.OK a ∧ C2At a.r.os (a.deploy (· = n.run a)) a.chip (n.proj a) ∧
-      (∀ c ∈ n.obs, c.trace.singleThreaded) ∧ n.post.length = 3 := by
+      (∀ c ∈ n.obs, c.trace.singleThreaded) ∧ n.launch = launch ∧ n.k = k ∧
+      n.obs.length = 3 ∧
+      sealPos (n.proj a) (a.image.sealRet a.r.base) (n.run a) = none ∧
+      ∀ i < 4, ∃ p, prevState (n.run a) a.r.main ((n.run a).states a.r.main) i = some p ∧
+        ¬ Sealed a.r.base Facts.sealOff (userSide p) := by
   obtain ⟨u,v,t,h,j,l⟩ := launchSteps Rat
   obtain ⟨kf,p,out,env,ho⟩ := finish u v t h j l
   have view := view_three a k k k k kf launch u v t p out
     ⟨launch,by simp [runN],init⟩
     ⟨own (a := a) el0_launch h, own (a := a) h.guards.1 j,
      own (a := a) j.guards.1 l, env⟩ ho
-  obtain ⟨n,eq,ok,c2,st⟩ := never_three a k _ out fa cfg img replay_launch bare_launch
+  obtain ⟨obs,ok,c2,st⟩ := never_three a k _ out fa cfg img replay_launch bare_launch
     el0_launch h j l scope view
-  refine ⟨n,ok,c2,st,?_⟩
-  have he := congrArg (fun x => x.states a.r.main) eq
-  simp only [Never.run, runN, ↓reduceIte] at he
-  rw [he]
-  rfl
+  let n : Never := ⟨launch,[u,v,t],out,obs,k,[k,k,k,k]⟩
+  have miss : Miss a.r n.launch n.post n.obs := ok.2.2.1
+  refine ⟨n,ok,c2,st,rfl,rfl,?_,miss.none _ _,?_⟩
+  · have posts := miss.2.1
+    rw [← List.length_map (f := CycleObs.post), posts]
+    rfl
+  · intro i hi
+    have prev : ∃ p, prevState (n.run a) a.r.main ((n.run a).states a.r.main) i = some p := by
+      cases i with
+      | zero => exact ⟨_,runN_initial _⟩
+      | succ i =>
+        have lt : i < [u,v,t].length := by simp; omega
+        exact ⟨[u,v,t][i], by simp [Never.run,runN,n,prevState]⟩
+    obtain ⟨p,hp⟩ := prev
+    exact ⟨p,hp,miss.guard i p hp⟩
 
 end CertiFFI.Programs.Signer.Runtime.T3
