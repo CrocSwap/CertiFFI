@@ -270,10 +270,14 @@ VPROOT_BREAK_RUN = {
     "IMAGE-IMMUTABLE": dict(during='printf x >> "IMG"'),
     "MEMLOCK": dict(brk={f"proc/{SPID}/limits": LIMITS.format("8388608")}),
 }
+# Change one register in the first CPU row, independent of its actual value.
+bad_mrs = ID_TEST["LINES"].copy()
+cpu, ctr, dczid, cntfrq = map(int, bad_mrs[0].split())
+bad_mrs[0] = f"{cpu} {ctr} {dczid ^ 1} {cntfrq}\n"
 VPROOT_BREAK = {
     "VHE": {"sys/class/misc/kvm/dev": "10:233"},
     "NOFWFIRST": {"sys/firmware/acpi/tables/HEST": ""},
-    "IDVIEW": {"mrs": VPROOT["mrs"].replace(" 4 ", " 5 ")},
+    "IDVIEW": {"mrs": "".join(bad_mrs)},
     "NOPERF": {"proc/sys/kernel/perf_event_paranoid": "-1\n"},
     "R1-COMPACT": {"proc/sys/vm/compact_unevictable_allowed": "1\n"},
     "R1-NUMABAL": {"proc/sys/kernel/numa_balancing": "1\n"},
