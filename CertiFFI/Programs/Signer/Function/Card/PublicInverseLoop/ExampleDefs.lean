@@ -35,6 +35,8 @@ def byte (a : Nat) : BitVec 8 :=
   else if returnOff ≤ a ∧ a < returnOff + 4 then instrByte resumeWord (a - returnOff)
   else if x5Off ≤ a ∧ a < x5Off + 40 then x5Data[a - x5Off]?.getD 0
   else if x6Off ≤ a ∧ a < x6Off + 40 then x6Data[a - x6Off]?.getD 0
+  -- Synthetic allocator page at 0x10100, with three allocated cells.
+  else if a = 0x10110 ∨ a = 0x10114 then 3
   else if a = 0x10000 ∨ a = 0x10080 then 2
   else if a = 0x10040 then 1
   else if a = 0x10004 ∨ a = 0x10044 ∨ a = 0x10084 then 40
@@ -45,6 +47,8 @@ def regs : ArmFull.Regs :=
   let g := ((r.gpr.set 0 0#64).set 1 0x10000#64).set 2 0x10040#64
   let g := (g.set 3 0x10080#64).set 4 0x10000#64
   let g := (g.set 5 (BitVec.ofNat 64 x5Off)).set 6 (BitVec.ofNat 64 x6Off)
+  -- Retained caller credits for X4, X2 and X3 respectively.
+  let g := ((g.set 19 0x10000#64).set 21 0x10040#64).set 22 0x10080#64
   { r with _PC := base 0, SP_EL0 := 0x12000#64, gpr := g.set 30 (BitVec.ofNat 64 returnOff) }
 
 def initial : State :=
