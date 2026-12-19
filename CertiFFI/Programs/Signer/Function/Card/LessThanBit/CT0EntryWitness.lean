@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferCycle
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferSail
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0EntryWitnessSecret
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0EntryBridge
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Close
@@ -200,5 +200,20 @@ theorem first_cycle_pending :
   refine ⟨t, _, step, zero, rfl, fun h => ?_⟩
   have bad : (1#2 : BitVec 2) = 0#2 := (EntryTransfer.after_cycle start avoid h).2.1
   cases bad
+
+/-- Exercise the raw instruction arm at word zero. Replacing the latched
+encoding at that EL0 successor loses even the raw Sail step. -/
+theorem first_sail_encoding :
+    ∃ t bad : State, OSWitness.Machine.SailCycleV42 Rat (stK true) t ∧
+      t.regs.PSTATE.EL = 0#2 ∧ t.regs.«__ThisInstrEnc» ≠ .__T16 ∧
+      bad = { t with regs := Register.__ThisInstrEnc.set .__T16 t.regs } ∧
+      bad.regs.PSTATE.EL = 0#2 ∧ ¬ OSWitness.Machine.SailCycleV42 Rat (stK true) bad := by
+  obtain ⟨entry, _, _, _, t, -, -, step⟩ := first_cycle_input
+  obtain ⟨_, _, _, _, _, _, _, _, _, -, -, -, -, inv, -⟩ := entry.1
+  have el := step.2.2.2
+  have good := EntryTransfer.after_sail (p := stK true) (t := t) (by decide) inv.2 step.1 el
+  let bad := { t with regs := Register.__ThisInstrEnc.set .__T16 t.regs }
+  refine ⟨t, bad, step.1, el, good.2.2, rfl, el, fun h => ?_⟩
+  exact (EntryTransfer.after_sail (by decide) inv.2 h el).2.2 rfl
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0EntryWitness

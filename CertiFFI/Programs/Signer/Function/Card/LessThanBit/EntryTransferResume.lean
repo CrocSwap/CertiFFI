@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Bridge.Release.EntryPhases
 public import CertiFFI.Card.Bridge.Release.Export.WalkCongr
 public import CertiFFI.Card.Rules.Release.Export.CT0LdpHcall
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
@@ -67,12 +68,20 @@ theorem pending_event (vvar vdso : VA)
       (linuxOS vvar vdso fa).ReturnAs (userSide stS) (kW tid) tid (.resume s tid (kW tid)) ∧
       (linuxOS vvar vdso fa).Event stS stS (kW tid) tid (.resume s tid (kW tid)) ∧
       Register.BTypeNext.get (seeReset s).regs = 1#2 ∧
+      (∀ (real : Type) [SailReal real] (u : State), ¬ Resume real u s) ∧
       ∀ base pa pb, ¬ CardEntryS base pa pb s := by
   obtain ⟨s, inv, view, pending, bad⟩ := pending_resume tid
   have ret : (linuxOS vvar vdso fa).ReturnAs (userSide stS) (kW tid) tid (.resume s tid (kW tid)) :=
     .inl ⟨fun sig => V1LaunchK.launchKFor_noDeliverable vvar vdso fa stS tid tid sig,
       s, view, inv, rfl⟩
-  refine ⟨s, view, ret, .inr ?_, pending, bad⟩
+  have noEret : ∀ (real : Type) [SailReal real] (u : State), ¬ Resume real u s := by
+    intro real inst u resume
+    have zero : Register.BTypeNext.get (seeReset s).regs = 0#2 :=
+      IsaWitness.Release.Export.BtypeNextCycle.instructionExecute_ok_btypeNext
+        (real := real) (u := u) (t := s) resume.2.1
+    rw [pending] at zero
+    cases zero
+  refine ⟨s, view, ret, .inr ?_, pending, noEret, bad⟩
   have async : (entryOf stS stS).kind ≠ .sync :=
     V1ResumeView.async_of_irq_pc (by
       rw [CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.pc]
