@@ -90,7 +90,8 @@ theorem prefixView
       cases i with
       | zero => exact ha
       | succ i =>
-        rw [prevState, List.getElem?_append_left (by omega)]
+        change (threadStates (seq.take j) main ++ threadStates (seq.drop j) main)[i]? = some a
+        rw [List.getElem?_append_left (by omega)]
         exact ha
     · rwa [← split, List.getElem?_append_left lt]
   · have hlen := congrArg List.length states
