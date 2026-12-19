@@ -37444,10 +37444,6 @@ O	OSWitness.Linux.linuxDefault
 O	OSWitness.Linux.linuxFootprintCalls
 O	OSWitness.Linux.linuxLaunch
 O	OSWitness.Linux.linuxOS
-O	OSWitness.Linux.linuxOS_invEvent
-O	OSWitness.Linux.linuxOS_invGhost
-O	OSWitness.Linux.linuxOS_invLaunch
-O	OSWitness.Linux.linuxOS_invResidency
 O	OSWitness.Linux.linuxOS_kernelRegionsVvar
 O	OSWitness.Linux.linuxOS_launchOutputEmpty
 O	OSWitness.Linux.linuxOS_launchShape
