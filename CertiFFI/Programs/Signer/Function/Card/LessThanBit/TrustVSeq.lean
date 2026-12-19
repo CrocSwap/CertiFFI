@@ -11,12 +11,7 @@ set_option autoImplicit false
 def SeqViewV1Data (O : OSContract) (real : Type) [SailReal real] (D : DeploymentConstraints O)
     (tidOf : Nat → O.Tid) (main : Nat) (x : RealRun) (k0 : O.K) (ys : List State)
     (ks : List O.K) : Prop :=
-  LaunchK O tidOf main x k0 ∧ ys.map userSide = (x.states main).map userSide ∧
-    ks.length = ys.length + 1 ∧ ks[0]? = some k0 ∧
-    (∀ i s s' k k', prevState x main ys i = some s → ys[i]? = some s' → ks[i]? = some k →
-      ks[i + 1]? = some k' → OwnStep O real D (tidOf main) k s k' s') ∧
-    (∃ kl sl kf p, ks[ys.length]? = some kl ∧ prevState x main ys ys.length = some sl ∧
-      EnvChain O D (tidOf main) kl sl kf p ∧ O.Output kf = x.output)
+  OSWitness.Standard.SeqViewV1Data O real D tidOf main x k0 ys ks
 
 /-- An own step whose env chain `k, s ⇝ kp, p` satisfies `P k s kp p` (`OwnStep`'s arms,
 verbatim). -/

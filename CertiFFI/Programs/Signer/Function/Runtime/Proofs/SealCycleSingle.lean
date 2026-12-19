@@ -118,6 +118,7 @@ theorem singleton {r : LaunchRecord} {F : ArmFull.Feature → Bool}
     exact miss.guard
   · intro y hy n c hit
     change y = x at hy
+    change sealPos P (I.sealRet r.base) y = some n at hit
     rw [hy,absent] at hit
     contradiction
   · intro y hy _

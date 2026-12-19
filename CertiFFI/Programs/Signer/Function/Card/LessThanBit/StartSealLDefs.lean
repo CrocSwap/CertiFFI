@@ -20,13 +20,9 @@ def StartSealL (vvar vdso : OSWitness.Machine.VA)
     (entryPC : OSWitness.Machine.VA) (AtLaunch : OSWitness.Linux.LinuxK → State → Prop)
     (x : RealRun) (s0 : State) (kS : OSWitness.Linux.LinuxK) (seq : List RunStep)
     (ks : List OSWitness.Linux.LinuxK) : Prop :=
-  SealK kS ∧ SealAlloc AL (userSide s0) ∧
-    (∃ (k0 : OSWitness.Linux.LinuxK) (ys : List State) (ksp : List OSWitness.Linux.LinuxK),
-      PrefixView (OSWitness.Linux.linuxOS vvar vdso fa) real D tidOf main x s0 k0 ys ksp ∧
-      ksp.getLast? = some kS ∧
-      ys.length + (threadStates seq main).length = (x.states main).length ∧
-      (∀ i s, i < ys.length → prevState x main ys i = some s → ¬ Sealed lb sealOff (userSide s)) ∧
-      LaunchPin vvar vdso fa main entryPC AtLaunch x k0 ys ksp) ∧
-    TrustBodyRun vvar vdso fa tidOf main F base lb img sealOff s0 seq ks
+  CertiFFI.Card.OS.MemLink.Run.StartSealL (OSWitness.Linux.linuxOS vvar vdso fa) real D tidOf main
+    (Sealed lb sealOff) SealK (SealAlloc AL)
+    (TrustBodyRun vvar vdso fa tidOf main F base lb img sealOff) entryPC AtLaunch
+    x s0 kS seq ks
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit

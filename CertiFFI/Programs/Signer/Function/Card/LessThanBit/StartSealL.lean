@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+import CertiFFI.Card.OS.MemLink.RunTrustProof
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.StartSealLDefs
 
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SuffixBody
@@ -35,9 +36,8 @@ variable {vvar vdso : OSWitness.Machine.VA}
 theorem startSeal_of_L
     (h : StartSealL vvar vdso fa real D tidOf main F base lb img sealOff SealK AL entryPC AtLaunch
       x s0 kS seq ks) :
-    StartSeal vvar vdso fa real D tidOf main F base lb img sealOff SealK AL x s0 kS seq ks := by
-  obtain ⟨hK, hA, ⟨k0, ys, ksp, hp, hl, hn, hu, _⟩, hb⟩ := h
-  exact ⟨hK, hA, ⟨k0, ys, ksp, hp, hl, hn, hu⟩, hb⟩
+    StartSeal vvar vdso fa real D tidOf main F base lb img sealOff SealK AL x s0 kS seq ks :=
+  CertiFFI.Card.OS.MemLink.Run.forgetPin h
 
 /-- The `unpack` shape of `trustVL_of_splice` (splice-eb69 be3a699e): the prefix existential with the
 pin last, and the card body. -/

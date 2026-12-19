@@ -98,6 +98,7 @@ theorem boundedControl (seed : LaunchRecord) (F : ArmFull.Feature → Bool)
     refine ⟨good.c2,good.isa,good.range,good.single,?_⟩
     intro y hy noneAt
     change y = x at hy
+    change sealPos P (I'.sealRet r'.base) y = none at noneAt
     rw [hy,hit] at noneAt
     cases noneAt
   refine ⟨x,P,_,_,c,rfl,hx,link,run,?_,obs,start,miss,good,hit,cond,?_⟩

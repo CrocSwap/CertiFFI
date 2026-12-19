@@ -59,6 +59,7 @@ theorem excessControl (seed : LaunchRecord) (F : ArmFull.Feature → Bool)
     refine ⟨c2,isa,range,single,?_⟩
     intro y hy miss
     change y = x at hy
+    change sealPos P (I.sealRet base) y = none at miss
     rw [hy,hit] at miss
     contradiction
   refine ⟨hx,single,c2,isa,range,link,⟨_,_,_,view⟩,cond,(sealPos_eq_some_iff.mp hit).1,hit,?_⟩

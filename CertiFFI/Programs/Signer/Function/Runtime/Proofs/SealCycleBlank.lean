@@ -54,6 +54,7 @@ theorem emptyComponentAt (r : LaunchRecord) (F : ArmFull.Feature → Bool)
       exact safe.excludes
   · intro y hy n c hit
     change y = x at hy
+    change sealPos P (I.sealRet r.base) y = some n at hit
     rw [hy,miss] at hit
     contradiction
 

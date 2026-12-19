@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+import CertiFFI.Card.OS.MemLink.RunTrustProof
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CardGeneric
 public import CertiFFI.Programs.Signer.Function.Deploy.TrustVLNC
 
@@ -22,14 +23,8 @@ variable {vvar vdso : VA}
 On a miss keep the entire launch view including its kernel list. -/
 theorem RunTrustL.toRunTrust
     (h : RunTrustL real D tidOf main I lb C P SealK AL entryPC AtLaunch) :
-    RunTrust real D tidOf main I lb C P SealK AL := by
-  refine ⟨h.toRunConditions,?_,?_⟩
-  · intro x hx n c hit obs single
-    obtain ⟨kS,seq,ks,kf,start,rest⟩ := h.link x hx n c hit obs single
-    exact ⟨kS,seq,ks,kf,startSeal_of_L start,rest⟩
-  · intro x hx miss
-    obtain ⟨k0,ys,ks,view,_⟩ := h.preNone x hx miss
-    exact ⟨k0,ys,ks,view⟩
+    RunTrust real D tidOf main I lb C P SealK AL :=
+  CertiFFI.Card.OS.MemLink.Run.forgetLaunch h
 
 /-- Weaken the launched result only downstream of the full body proof. -/
 theorem RunTrustL.trustVLNC

@@ -71,6 +71,7 @@ theorem Component.trust (w : p.Component) :
       (sealedK p.a.r) (layout p.a.r p.h.bits) := by
   refine ⟨w.conditions, w.link w.2.1.start, ?_⟩
   intro x hx none
+  simp only [runImage] at none
   change p.E x at hx
   rcases hx with hx | hx <;> subst x
   · exact absurd w.hit (by unfold marker; rw [none]; simp)
@@ -95,6 +96,7 @@ theorem Joint.launched (w : p.Joint) :
       (sealedK p.a.r) (layout p.a.r p.h.bits) p.entry (ImageAtLaunch p.a.r) := by
   refine ⟨w.1.conditions, w.1.link w.start, ?_⟩
   intro x hx none
+  simp only [runImage] at none
   change p.E x at hx
   rcases hx with hx | hx <;> subst x
   · exact absurd w.1.hit (by unfold marker; rw [none]; simp)

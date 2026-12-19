@@ -111,12 +111,7 @@ suffix). The output clause belongs to the suffix. -/
 def PrefixView (O : OSContract) (real : Type) [SailReal real] (D : DeploymentConstraints O)
     (tidOf : Nat → O.Tid) (main : Nat) (x : RealRun) (s0 : State) (k0 : O.K) (ys : List State)
     (ks : List O.K) : Prop :=
-  LaunchK O tidOf main x k0 ∧
-    ys.map userSide = ((x.states main).map userSide).take ys.length ∧
-    ks.length = ys.length + 1 ∧ ks[0]? = some k0 ∧
-    (∀ i s s' k k', prevState x main ys i = some s → ys[i]? = some s' → ks[i]? = some k →
-      ks[i + 1]? = some k' → OwnStep O real D (tidOf main) k s k' s') ∧
-    prevState x main ys ys.length = some s0
+  CertiFFI.Card.OS.MemLink.Run.PrefixView O real D tidOf main x s0 k0 ys ks
 
 /-- **The link's start instance (Doug D2350)**: the seal record `kS` satisfies `SealK`; a launch
 prefix view ends at `kS` and `s0`; prefix and suffix split `x`'s user states exactly; and the card
@@ -128,12 +123,9 @@ def StartSeal (vvar vdso : OSWitness.Machine.VA)
     (img : Image) (sealOff : Nat) (SealK : OSWitness.Linux.LinuxK → Prop) (AL : AllocLayout)
     (x : RealRun) (s0 : State) (kS : OSWitness.Linux.LinuxK) (seq : List RunStep)
     (ks : List OSWitness.Linux.LinuxK) : Prop :=
-  SealK kS ∧ SealAlloc AL (userSide s0) ∧
-    (∃ (k0 : OSWitness.Linux.LinuxK) (ys : List State) (ksp : List OSWitness.Linux.LinuxK),
-      PrefixView (OSWitness.Linux.linuxOS vvar vdso fa) real D tidOf main x s0 k0 ys ksp ∧
-      ksp.getLast? = some kS ∧
-      ys.length + (threadStates seq main).length = (x.states main).length ∧
-      (∀ i s, i < ys.length → prevState x main ys i = some s → ¬ Sealed lb sealOff (userSide s))) ∧
-    TrustBodyRun vvar vdso fa tidOf main F base lb img sealOff s0 seq ks
+  CertiFFI.Card.OS.MemLink.Run.StartSeal (OSWitness.Linux.linuxOS vvar vdso fa) real D tidOf main
+    (Sealed lb sealOff) SealK (SealAlloc AL)
+    (TrustBodyRun vvar vdso fa tidOf main F base lb img sealOff)
+    x s0 kS seq ks
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit

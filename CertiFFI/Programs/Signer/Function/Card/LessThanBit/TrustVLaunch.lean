@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.OS.MemLink.RunTrust
 public import CertiFFI.Card.Rules.UserView.Interface.Abi
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.TrustVDefs
 
@@ -16,9 +17,8 @@ def LaunchPin (vvar vdso : OSWitness.Machine.VA)
     (entryPC : OSWitness.Machine.VA) (AtLaunch : OSWitness.Linux.LinuxK → State → Prop)
     (x : RealRun) (k0 : OSWitness.Linux.LinuxK) (ys : List State)
     (_ks : List OSWitness.Linux.LinuxK) : Prop :=
-  ∀ s0, prevState x main ys 0 = some s0 →
-    (CertiFFI.Card.OS.Standard.Call.callProj (OSWitness.Linux.linuxOS vvar vdso fa)
-      (.running k0 s0)).pc = entryPC → AtLaunch k0 s0
+  CertiFFI.Card.OS.MemLink.Run.LaunchPin (OSWitness.Linux.linuxOS vvar vdso fa)
+    main entryPC AtLaunch x k0 ys _ks
 
 /-- **TrustVL** (fix (1), Doug): `TrustV` with the launch image binding INSIDE its trusted view:
 the view `TrustV` asserts also pins the launch state (`LaunchPin … entryPC AtLaunch`). True of the

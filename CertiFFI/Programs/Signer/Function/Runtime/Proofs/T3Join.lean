@@ -71,6 +71,7 @@ theorem Never.OK.conditions (h : n.OK a) (hx : x ≠ n.run a)
     · exact hs
     · exact runN_single a.r.main
   · intro y hy none
+    simp only [runImage] at none
     change y = x ∨ y = n.run a at hy
     rcases hy with rfl | rfl
     · obtain ⟨j, hj⟩ := hit
