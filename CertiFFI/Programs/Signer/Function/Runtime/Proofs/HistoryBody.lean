@@ -17,17 +17,11 @@ open OSWitness.Machine OSWitness.Linux
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 set_option autoImplicit false
 
-/-- B1 uses only the signal, thread, rseq and lazy-free checks. B2 checks
-the previous state at every index. B3 reuses B2's register fields, but
-checks fresh memory and ranges and rebuilds fetch scope there. -/
-theorem body_of_suffix {real : Type} [Sail.SailReal real] {r : LaunchRecord} {D : DeploymentConstraints r.os}
-    {I : CardImage} {s0 : State} {kS : LinuxK} {x : RealRun}
-    {seq : List RunStep} {ks vs : List LinuxK}
-    {cyc : List RunStep → Nat → RunStep → Prop}
-    (run : SeqRunKFromWith r.os real D r.tidOf cyc r.main s0 kS seq ks)
-    (view : SuffixViewAt r.os real D r.tidOf r.main x s0 kS seq ks vs)
-    (foot : ∀ va, I.F r.base va → SignerFootprint r va)
-    (facts : ∀ (i0 : Nat) (e : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
+/-- Sufficient checks on the raw suffix, including every call window.
+These checks have no non-call guard and require their own producers. -/
+@[expose] def SuffixChecks (r : LaunchRecord) (I : CardImage) (s0 : State)
+    (seq : List RunStep) (ks : List LinuxK) : Prop :=
+  ∀ (i0 : Nat) (e : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
       sufPrev r.main s0 seq i0 = some e → e.regs.PSTATE.EL = 0#2 →
       CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 (I.base r.base) pa pb ret r.base I.img (userSide e) →
       Sealed r.base I.sealOff (userSide e) →
@@ -53,7 +47,19 @@ theorem body_of_suffix {real : Type} [Sail.SailReal real] {r : LaunchRecord} {D 
         SegEnds r.main s0 seq ks i k a l p → p.regs.PSTATE.EL = 0#2 →
         clear k ∧ (∀ w, VvarByte k w → InRange r.vvar vvarLen w) ∧
         DataMemoryBacked (seeReset p) ∧
-        IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset p) ∧ ranges p)) :
+        IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset p) ∧ ranges p)
+
+/-- B1 uses only the signal, thread, rseq and lazy-free checks. B2 checks
+the previous state at every index. B3 reuses B2's register fields, but
+checks fresh memory and ranges and rebuilds fetch scope there. -/
+theorem body_of_suffix {real : Type} [Sail.SailReal real] {r : LaunchRecord} {D : DeploymentConstraints r.os}
+    {I : CardImage} {s0 : State} {kS : LinuxK} {x : RealRun}
+    {seq : List RunStep} {ks vs : List LinuxK}
+    {cyc : List RunStep → Nat → RunStep → Prop}
+    (run : SeqRunKFromWith r.os real D r.tidOf cyc r.main s0 kS seq ks)
+    (view : SuffixViewAt r.os real D r.tidOf r.main x s0 kS seq ks vs)
+    (foot : ∀ va, I.F r.base va → SignerFootprint r va)
+    (facts : SuffixChecks r I s0 seq ks) :
     TrustBodyRun r.vvar r.vdso r.fa r.tidOf r.main (I.F r.base) (I.base r.base)
       r.base I.img I.sealOff s0 seq ks := by
   intro i0 e a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret prev el entry sealed
