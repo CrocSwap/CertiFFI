@@ -72,7 +72,7 @@ theorem pinned_card_of_contract {L : Launcher} {Pin : RealRun → LinuxK → Lis
       (fun e => e.2.2) (fun e => cardRd e.1 e.2.1) (fun _ => cardRx base)
       (fun _ _ => False) (fun _ => F))
     (contract : Contract vvar vdso fa real D tidOf main L Pin) :
-    ∀ x, D.Executes x → ∃ k ys ks,
+    ∀ x, D.Executes x → ∃ ys ks k,
       CertiFFI.Programs.Signer.Function.Card.LessThanBit.SeqViewV1Data
         (linuxOS vvar vdso fa) real D tidOf main x k ys ks ∧ Pin x k ys ∧
       TrustVBodyNC vvar vdso fa real D tidOf main F base lb img off x ys ks := by
@@ -80,7 +80,7 @@ theorem pinned_card_of_contract {L : Launcher} {Pin : RealRun → LinuxK → Lis
   obtain ⟨k, ys, ks, view, pin, body⟩ := trustVGNC_of_contract _ _ _ real D tidOf main L Pin lb off
     (VA × VA × VA) _ _ _ _ _ _ (fun e s => CardEntryS base e.1 e.2.1 s ∧ ResidentX base e.1 e.2.1 s)
     (fun e => cardEntryS_of_contract base e.1 e.2.1) adm contract x hx
-  exact ⟨k, ys, ks, view, pin, card_of_family body⟩
+  exact ⟨ys, ks, k, view, pin, card_of_family body⟩
 
 /-- The alternate weakening keeps even a pin that depends on the
 kernel history. It starts from full trust on this same family. -/
@@ -90,14 +90,14 @@ theorem pinned_card_of_full_family {Pin : RealRun → LinuxK → List State → 
         CardEntryU a b c d f g h j base e.1 e.2.1 e.2.2 lb img u)
       (fun e => e.2.2) (fun _ => F)
       (fun e s => CardEntryS base e.1 e.2.1 s ∧ ResidentX base e.1 e.2.1 s) Pin) :
-    ∀ x, D.Executes x → ∃ k ys ks,
+    ∀ x, D.Executes x → ∃ ys ks k,
       CertiFFI.Programs.Signer.Function.Card.LessThanBit.SeqViewV1Data
         (linuxOS vvar vdso fa) real D tidOf main x k ys ks ∧ Pin x k ys ks ∧
       TrustVBodyNC vvar vdso fa real D tidOf main F base lb img off x ys ks := by
   intro x hx
   obtain ⟨k, ys, ks, view, pin, body⟩ :=
     trustVGPNC_of_trustVGP _ _ _ real D tidOf main lb off _ _ _ _ _ Pin full x hx
-  exact ⟨k, ys, ks, view, pin, card_of_family body⟩
+  exact ⟨ys, ks, k, view, pin, card_of_family body⟩
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.History
 end
