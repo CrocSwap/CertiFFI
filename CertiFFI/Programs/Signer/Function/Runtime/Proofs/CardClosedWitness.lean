@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.SealStack
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.WitnessR.Reached
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.SignerFacts
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.ReachedBody
@@ -278,6 +279,33 @@ private theorem prev_L : prevState runL rA.main [] 0 = some sL :=
 private theorem pin_L : (CertiFFI.Card.OS.Standard.Call.callProj rA.os
     (.running (kL (rA.tidOf rA.main)) sL)).pc = rA.base + BitVec.ofNat 64 SignerImage.entryOff :=
   (imageAtLaunch_L _).2.2
+
+open CertiFFI.Programs.Signer.Function.Deploy in
+/-- L27 negative control on the synthetic wrapped-base launch. The card
+entry itself qualifies even though this launch cannot supply ProgBehaviour.
+This says nothing about reserve persistence on a deployed run. -/
+theorem stack_control (path : List UInt8) (fp : State → List Buffer) (F₀ : ArmFull.Feature → Bool) :
+    ∃ (r : LaunchRecord) (E : RealRun → Prop) (x : RealRun) (k : OSWitness.Linux.LinuxK) (s : State),
+      CardEntryAt r.vvar r.vdso r.fa Rat (signerD r path fp F₀ E) r.tidOf r.main r.base
+        SignerFacts.lessThanBit (SignerFootprint r) x [] [k] 0 s k ∧
+      k.stackReserve r.stackLo ∧ SignerFootprint r r.stackLo ∧
+      ∀ L, ¬ ProgBehaviour r.vvar r.vdso r.fa Rat (signerD r path fp F₀ E) r.tidOf r.main L
+        r.base SignerFacts.lessThanBit (SignerFootprint r) := by
+  let k := kR (rA.tidOf rA.main)
+  have hit : CardEntryAt rA.vvar rA.vdso rA.fa Rat (signerD rA path fp F₀ EA) rA.tidOf
+      rA.main rA.base SignerFacts.lessThanBit (SignerFootprint rA) runR [] [k] 0 sR k := by
+    refine ⟨.inl rfl, ⟨k, V1LaunchView.launchRun_seqViewData rA.os Rat _ rA.tidOf
+      (launch_R _)⟩, prev_R, rfl, rfl, ?_⟩
+    have himg : cardImage SignerFacts.lessThanBit = imgL := by
+      unfold cardImage
+      rw [SignerFacts.lessThanBit_code]
+      rfl
+    refine ⟨sealLRW, 0, 0, 0, sealLRW, 0, 0, 0, 0, 0, 0, ?_, sealed_R⟩
+    rw [himg]
+    exact cardEntryU_R
+  have low := T3.stack_footprint (r := rA) (v := rA.stackLo)
+    (by decide) (by decide) (by decide) (by decide) (by decide)
+  exact ⟨rA, EA, runR, k, sR, hit, stack_R _, low, T3.no_behaviour_of_stack hit low (stack_R _)⟩
 
 /-! ## The spec-v2 witnesses (`phasec_witness_type%`, the C-claim gate's generated types) -/
 
