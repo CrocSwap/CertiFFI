@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Register
 public import IsaWitness.ModelIface.Step.Export.SveV1.V.Walk
-public import IsaWitness.ModelIface.Step.Export.SveV1.V.Handler
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Decode.Handoff.Internal.TakeException
 import IsaWitness.ModelIface.Step.Export.S3Undef
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Arch.Export.S3TakeExcSveSme

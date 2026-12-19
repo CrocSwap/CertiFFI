@@ -1,0 +1,290 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.RetryNopDefs
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0View
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
+import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
+
+/-!
+# [X] D2049: a next word that the decoder re-decodes (`S3Rebuild.NextWordFacts.hretry`)
+
+`NextWordFacts.hretry` asks that when the word's first decode raises `SEE` and the decoder retries
+above it (`classifyFormAbove`), the retry form is in the inventory. No code page of the witness
+states holds a word with a retry form (every 4-aligned offset of every witness `pageByte`
+scanned), so the hypothesis was never exercised.
+
+`stN` is `LtbCt0Witness.stK true` with the card's first word (PA `0x20080..0x20083`) replaced by
+`NOP` (`0x@@nop:x@@`; its `HINT` decode retries at a higher `SEE` index). The registers are
+`regsK`'s, the tables are below `0x20000` and untouched, so the translation is `stC`'s
+(`translate_N`, as `LtbCt0Ready.translate_stK`). `nextN`: `NextWordFacts` at `stN` for `NOP`,
+with the fetch configuration decided on `stN` (as `LtbCt0View.cfg0_stK`).
+-/
+
+open Sail ArmFull ArmFull.Functions IsaWitness.Std IsaWitness.Std.UserView
+open IsaWitness.ModelIface.Model
+open IsaWitness.Std.Translate IsaWitness.Std.Cycle IsaWitness.Std.Release
+open IsaWitness.Release.Instruction.Translation IsaWitness.ModelIface.Arch.L3A.Chain
+open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness (stC byteC pageByte)
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.RetryNop
+open CertiFFI.Card.Tests.State
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+set_option autoImplicit false
+attribute [local instance] IsaWitness.Std.SveV1.stepSupplier
+set_option maxRecDepth 20000
+set_option maxHeartbeats 1800000
+
+theorem regs_N : stN.regs = regsK := rfl
+
+private theorem get_N_out (x : Nat) (h : x < 0x20080 ∨ 0x20084 ≤ x) :
+    stN.mem.get? x = (stK true).mem.get? x := by
+  have a0 : ¬ (0x20080 : Nat) = x := by omega
+  have a1 : ¬ (0x20081 : Nat) = x := by omega
+  have a2 : ¬ (0x20082 : Nat) = x := by omega
+  have a3 : ¬ (0x20083 : Nat) = x := by omega
+  simp only [stN, patch, Std.ExtHashMap.get?_eq_getElem?, Std.ExtHashMap.getElem?_insert,
+    beq_iff_eq, a0, a1, a2, a3, ite_false]
+
+private theorem get_N_in (j : Nat) (h : j < 4) : stN.mem.get? (0x20080 + j) = some (nopB j) := by
+  match j, h with
+  | 0, _ => simp only [stN, patch, Std.ExtHashMap.get?_eq_getElem?,
+      Std.ExtHashMap.getElem?_insert]; decide
+  | 1, _ => simp only [stN, patch, Std.ExtHashMap.get?_eq_getElem?,
+      Std.ExtHashMap.getElem?_insert]; decide
+  | 2, _ => simp only [stN, patch, Std.ExtHashMap.get?_eq_getElem?,
+      Std.ExtHashMap.getElem?_insert]; decide
+  | 3, _ => simp only [stN, patch, Std.ExtHashMap.get?_eq_getElem?,
+      Std.ExtHashMap.getElem?_insert]; decide
+
+private theorem present_N (x : Nat) (h : (stC.mem.get? x).isSome) : (stN.mem.get? x).isSome := by
+  have h' : ((stK true).mem.get? x).isSome := by rw [present_iff]; exact h
+  simp only [stN, patch, Std.ExtHashMap.get?_eq_getElem?, Std.ExtHashMap.getElem?_insert]
+  simp only [Std.ExtHashMap.get?_eq_getElem?] at h'
+  repeat' split
+  all_goals first | rfl | exact h'
+
+private theorem memOf_lowN (x : Nat) (h : x < 0x20000) : memOf stN x = memOf stC x := by
+  rw [← memOf_low true x h]
+  have e := get_N_out x (.inl (by omega))
+  change stN.mem.getD x 0 = (stK true).mem.getD x 0
+  simp only [Std.ExtHashMap.getD_eq_getD_getElem?, ← Std.ExtHashMap.get?_eq_getElem?]
+  rw [e]
+
+theorem cfgAt_N (va : BitVec 64) : cfgAt stN va = cfgAt stC va :=
+  IsaWitness.Export.C2.cfgAtControlLocal stC stN va ctl_regsK
+
+private theorem translate_N (va : BitVec 64) (c : Cfg) (hc : cfgAt stC va = some c) (acc : Access) :
+    translate c (memOf stN) acc va = translate c (memOf stC) acc va := by
+  have tba : IsaWitness.Std.ArchFacts.TableBytesAgree stC stN va := by
+    intro c' acc' hc' a ha i hi
+    exact (memOf_lowN _ (by
+      obtain ⟨l, hl, _, bound, _⟩ := chain_reads (LtbWitness.layout va c' hc') _ _ a ha
+      unfold W11.tbM at bound
+      omega)).symm
+  exact (IsaWitness.Export.C2.translationStable stC stN va ctl_regsK tba).2.1 c acc hc
+
+theorem el0FetchPA_N (x : BitVec 64) : el0FetchPA? stN x = el0FetchPA? stC x := by
+  unfold el0FetchPA?
+  rw [cfgAt_N]
+  cases hc : cfgAt stC x with
+  | none => simp only [Option.bind_eq_bind, Option.bind_none]
+  | some c => simp only [Option.bind_eq_bind, Option.bind_some]; rw [translate_N x c hc]
+
+/-- The patched code bytes read through the EL0 view. -/
+private theorem readByte_N (j : Nat) (hj : j < 4) :
+    el0ReadByte? stN (BitVec.ofNat 64 (0x80 + j)) = some (nopB j) := by
+  have hk : LtbWitness.chkC (0x80 + j) (cfgAt stC (BitVec.ofNat 64 (0x80 + j))) = true := by
+    rw [LtbWitness.cfgAt_low (0x80 + j) (by omega)]
+    exact List.all_eq_true.mp LtbWitness.chkAll (0x80 + j) (List.mem_range.mpr (by omega))
+  unfold el0ReadByte?
+  rw [cfgAt_N]
+  rcases h : cfgAt stC (BitVec.ofNat 64 (0x80 + j)) with _ | cc
+  · rw [h] at hk; cases hk
+  rw [h] at hk
+  simp only [LtbWitness.chkC, Bool.and_eq_true] at hk
+  obtain ⟨⟨hr, -⟩, -⟩ := hk
+  rcases hR : okResult (translate cc byteC ⟨false, true, false, true⟩
+    (BitVec.ofNat 64 (0x80 + j))) with _ | ⟨pa, u⟩
+  · rw [hR] at hr; cases hr
+  rw [hR] at hr
+  simp only [Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none] at hr
+  obtain ⟨rfl, rfl⟩ := hr
+  have hb := LtbWitness.backed (0x20000 + (0x80 + j)) (.inr ⟨by omega, by omega⟩)
+  have hT := translate_N (BitVec.ofNat 64 (0x80 + j)) cc h ⟨false, true, false, true⟩
+  rw [LtbWitness.mem] at hT
+  simp only [Option.bind_eq_bind, Option.bind_some]
+  change (okResult (translate cc (memOf stN) ⟨false, true, false, true⟩
+    (BitVec.ofNat 64 (0x80 + j)))).bind _ = _
+  rw [hT, hR]
+  simp only [Option.bind_some, need, applyUpdate]
+  rw [show isMMIO (0x20000 + (0x80 + j)) = false from hb.2]
+  have e : 0x20000 + (0x80 + j) = 0x20080 + j := by omega
+  simp only [Bool.not_false, ite_true, Option.bind_some, e, get_N_in j hj]
+
+/-- Every walk read at `stN` is backed RAM, outside MMIO. -/
+private theorem readsBacked_N (va : BitVec 64) (c : Cfg) (hc : cfgAt stN va = some c)
+    (acc : Access) : ∀ a ∈ (translate c (memOf stN) acc va).reads, ∀ i < 8,
+      (stN.mem.get? (a + i)).isSome ∧ isMMIO (a + i) = false := by
+  intro a ha i hi
+  rw [cfgAt_N] at hc
+  rw [translate_N va c hc] at ha
+  obtain ⟨h1, h2⟩ := LtbWitness.readsBacked va c hc acc a ha i hi
+  exact ⟨present_N _ h1, h2⟩
+
+private def isIFetch : AccessType → Bool
+  | .AccessType_IFETCH => true
+  | _ => false
+
+private def isSomeNS : Option SecurityState → Bool
+  | some .SS_NonSecure => true
+  | _ => false
+
+private def isNS : SecurityState → Bool
+  | .SS_NonSecure => true
+  | _ => false
+
+/-- The fetch-time facts at `stN` (`InScope`'s run-dependent fields), as one Boolean. -/
+private def chkE : Bool :=
+  match cfgAt stC 0x80#64, ifetchAcc stN with
+  | some cc, some aa =>
+    isIFetch aa.acctype && isNS aa.ss && (aa.el == EL0) && decide (cc.oaBits < 56) &&
+    !aa.transactional && !aa.nonfault && !aa.firstfault && !aa.ls64 && !aa.tagaccess &&
+    !aa.a32lsmd &&
+    (runVal (AArch64_S1Enabled cc.regime aa.acctype) stN == some true) &&
+    isSomeNS (runVal (CurrentSecurityState ()) stN) &&
+    (runVal (AArch64_GenerateDebugExceptions ()) stN).isSome &&
+    (runVal (HaltOnBreakpointOrWatchpoint ()) stN == some false)
+  | _, _ => false
+
+private theorem chkE_ok : chkE = true := by decide +kernel
+
+private theorem aa64K : featureAt regsK .FEAT_AA64EL0 = true := by decide +kernel
+private theorem noA32K : featureAt regsK .FEAT_AA32EL1 = false ∧
+    featureAt regsK .FEAT_AA32EL2 = false ∧ featureAt regsK .FEAT_AA32EL3 = false := by
+  decide +kernel
+private theorem noSpeK : Register.SPESampleInFlight.get regsK = false := by decide +kernel
+
+/-- **The fetch configuration at `stN`**: in scope at the PC, output size below 56 bits. -/
+theorem cfg_N : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
+    ifetchAcc stN = some acc ∧ Translate.InScope stN stN.regs._PC acc c ∧ c.oaBits < 56 := by
+  have h := chkE_ok
+  unfold chkE at h
+  split at h
+  rotate_left
+  · cases h
+  rename_i cc aa hc ha
+  simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨kind, ns⟩, ael⟩, oa⟩, tr⟩, nf⟩, ff⟩, ls⟩, tag⟩, a32⟩, s1⟩, cur⟩, gen⟩,
+    halt⟩ := h
+  have secure : aa.ss = .SS_NonSecure := by
+    cases e : aa.ss <;> rw [e] at ns <;> first | rfl | cases ns
+  have hcur : runVal (CurrentSecurityState ()) stN = some aa.ss := by
+    rw [secure]
+    revert cur
+    cases runVal (CurrentSecurityState ()) stN with
+    | none => intro c; cases c
+    | some ss => intro c; cases ss <;> first | rfl | cases c
+  obtain ⟨g, hg⟩ := Option.isSome_iff_exists.mp gen
+  refine ⟨cc, aa, ha, ?_, oa⟩
+  rw [regs_N, pc]
+  refine ⟨by rw [cfgAt_N]; exact hc, ael, secure, .inr (.inl ?_), ⟨tr, nf, ff, ls, tag, a32⟩,
+    s1, el, nRW, aa64K, noA32K, hcur, noSpeK, ⟨⟨g, hg, .inr mdeK⟩, halt⟩, ?_⟩
+  · cases e : aa.acctype <;> rw [e] at kind <;> first | rfl | cases kind
+  · intro a ha' i hi
+    obtain ⟨h1, h2⟩ := readsBacked_N _ cc (by rw [cfgAt_N]; exact hc) _ a ha' i hi
+    refine ⟨h1, ?_, ?_⟩ <;> intro e <;> unfold isMMIO at h2 <;> simp_all
+
+/-- `NOP` as a word. -/
+theorem wordN : IsaWitness.Release.Export.CodeFetchView.codeWord (nopB 0) (nopB 1) (nopB 2) (nopB 3) = 0x@@nop:x@@#32 := by
+  decide
+
+private theorem noLs64_N : ∀ f ∈ ls64Forms, matchesForm f 0x@@nop:x@@#32 = false := by
+  decide +kernel
+
+/-- `NOP` meets the static word facts at the full inventory (its retry form included). -/
+theorem staticN : CertiFFI.Card.Rules.Release.Export.LineCert.WordStatic 0x@@nop:x@@#32 := by
+  have hm : (classifyForm 0x@@nop:x@@#32).map (fun k =>
+      (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) = some true := by
+    decide +kernel
+  have ha : (classifyForm 0x@@nop:x@@#32).all (fun f0 =>
+      (classifyFormAbove f0.seeIndex 0x@@nop:x@@#32).all
+        fun f => (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome) = true := by
+    decide +kernel
+  have hcls : ∃ k, classifyForm 0x@@nop:x@@#32 = some k ∧
+      (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome := by
+    cases h : classifyForm 0x@@nop:x@@#32 with
+    | none => rw [h] at hm; cases hm
+    | some k => rw [h] at hm; exact ⟨k, rfl, by simpa using hm⟩
+  refine ⟨hcls, by decide +kernel, by decide +kernel, by decide +kernel,
+    ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, fun e => ?_, fun e => ?_⟩,
+    fun f0 f h0 h1 => ?_, fun f h => ?_, fun see f h => ?_⟩
+  · have h : (0x@@nop:x@@#32 &&& 0xfff00000#32 == 0xd5300000#32) = false := by decide +kernel
+    rw [e] at h; simp at h
+  · have h : (0x@@nop:x@@#32 &&& 0xfff00000#32 == 0xd5100000#32) = false := by decide +kernel
+    rw [e] at h; simp at h
+  · rw [h0] at ha
+    simp only [Option.all_some, h1] at ha
+    exact ha
+  · intro hm
+    have hmatch := List.find?_some h
+    rw [noLs64_N f hm] at hmatch
+    cases hmatch
+  · intro hm
+    have hmatch := List.find?_some h
+    rw [noLs64_N f hm, Bool.and_false] at hmatch
+    cases hmatch
+
+/-- `NOP`'s first decode raises `SEE` and the decoder retries at a higher form. -/
+theorem retryN : ∃ f0 f, classifyForm 0x@@nop:x@@#32 = some f0 ∧
+    classifyFormAbove f0.seeIndex 0x@@nop:x@@#32 = some f := by
+  have hb : (match classifyForm 0x@@nop:x@@#32 with
+      | some f0 => (classifyFormAbove f0.seeIndex 0x@@nop:x@@#32).isSome
+      | none => false) = true := by decide +kernel
+  cases h : classifyForm 0x@@nop:x@@#32 with
+  | none => rw [h] at hb; cases hb
+  | some f0 =>
+    rw [h] at hb
+    have hb' : (classifyFormAbove f0.seeIndex 0x@@nop:x@@#32).isSome = true := hb
+    cases h' : classifyFormAbove f0.seeIndex 0x@@nop:x@@#32 with
+    | none => rw [h'] at hb'; cases hb'
+    | some f => exact ⟨f0, f, rfl, h'⟩
+
+/-- The code bytes at the PC of `stN`. -/
+theorem codeN :
+    IsaWitness.Release.Export.CodeFetchView.CodeAtPC stN stN.regs._PC (nopB 0) (nopB 1) (nopB 2) (nopB 3) := by
+  rw [regs_N, pc]
+  unfold IsaWitness.Release.Export.CodeFetchView.CodeAtPC
+  have e1 : (0x80#64 : BitVec 64) + 1 = BitVec.ofNat 64 (0x80 + 1) := by decide
+  have e2 : (0x80#64 : BitVec 64) + 2 = BitVec.ofNat 64 (0x80 + 2) := by decide
+  have e3 : (0x80#64 : BitVec 64) + 3 = BitVec.ofNat 64 (0x80 + 3) := by decide
+  rw [e1, e2, e3]
+  have fp : ∀ j, j < 4 → (el0FetchPA? stN (BitVec.ofNat 64 (0x80 + j))).isSome :=
+    fun j hj => by
+    rw [el0FetchPA_N]; exact (LtbWitness.readByte (0x80 + j) (by omega)).2
+  exact ⟨readByte_N 0 (by omega), readByte_N 1 (by omega), readByte_N 2 (by omega),
+    readByte_N 3 (by omega), fp 0 (by omega), fp 1 (by omega), fp 2 (by omega), fp 3 (by omega)⟩
+
+/-- **`NextWordFacts` at `stN` for `NOP`** (full inventory). -/
+theorem nextN : NextWordFacts IsaWitness.Release.Export.FormInventory.fullInventory stN
+    (nopB 0) (nopB 1) (nopB 2) (nopB 3) := by
+  obtain ⟨hc, hl, hi, he, h3, hr⟩ := staticN
+  rw [← wordN] at hc hl hi he h3 hr
+  exact ⟨cfg_N, by rw [regs_N, pc]; decide, codeN, hc, hl, hi, he, h3, hr.1⟩
+
+/-- **D2049 joint witness of `S3Rebuild.NextWordFacts.hretry`**: `NOP` at `stN` (the CT0 entry
+state with the card's first word replaced), whose decode retries above its first form. -/
+theorem nextWordFacts_hretry_witness :
+    ∃ (inv : InventoryWitnesses) (u : State) (b0 b1 b2 b3 : BitVec 8),
+      NextWordFacts inv u b0 b1 b2 b3 ∧
+      ∃ f0 f, classifyForm (IsaWitness.Release.Export.CodeFetchView.codeWord b0 b1 b2 b3) = some f0 ∧
+        classifyFormAbove f0.seeIndex (IsaWitness.Release.Export.CodeFetchView.codeWord b0 b1 b2 b3) = some f := by
+  obtain ⟨f0, f, h0, h1⟩ := retryN
+  exact ⟨_, stN, nopB 0, nopB 1, nopB 2, nopB 3, nextN, f0, f, by rw [wordN]; exact h0,
+    by rw [wordN]; exact h1⟩
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.RetryNop
+end

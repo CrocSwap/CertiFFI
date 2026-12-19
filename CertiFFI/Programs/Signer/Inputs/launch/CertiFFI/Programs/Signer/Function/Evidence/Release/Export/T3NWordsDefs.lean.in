@@ -1,0 +1,36 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Rules.Release.Export.Nop
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NMovzDefs
+public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
+public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
+set_option autoImplicit false
+open CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Rules.Release.Export.Nop
+open IsaWitness.Release IsaWitness.Release.Export
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
+open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
+open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.FormInventory
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Forms.Impl
+open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
+open IsaWitness.Std.Cycle.InstrFrame
+
+inductive Initial : BitVec 32 → Prop
+  | nop : Initial @@word0@@#32
+  | fp : Initial @@word1@@#32
+  | lr : Initial @@word2@@#32
+
+structure Body (x y : State) : Prop where
+  mem : y.mem = x.mem
+  pc : y.regs._PC = x.regs._PC
+  branch : Register.__BranchTaken.get y.regs = Register.__BranchTaken.get x.regs
+  next : Register.BTypeNext.get y.regs = Register.BTypeNext.get x.regs
+  inst : Register.__ThisInstr.get y.regs = Register.__ThisInstr.get x.regs
+  fp : x.regs.gpr[29] = 0#64 → y.regs.gpr[29] = 0#64
+  ctrl : Agree rebuildLocs x.regs y.regs
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch

@@ -1,0 +1,42 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Tests.State.SynCoreDefs
+
+@[expose] public noncomputable section
+set_option autoImplicit false
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynLdr32
+open CertiFFI.Card.Tests.State CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Std IsaWitness.ModelIface.Model Sail ArmFull ArmFull.Functions
+
+/-- The 2 code words at `0x48`, in order. -/
+def iscWord : Nat → BitVec 32
+  | 0 => 0x@@SynLdr32:x@@#32
+  | 1 => 0x@@ltb34:x@@#32
+  | _ => 0#32
+
+/-- The low word has bit 31 set. The adjacent high word distinguishes a wider read. -/
+def dataV : BitVec 64 := 0x1234567889abcdef#64
+
+/-- The code page's bytes: `dataV` at `0x154..0x15b`, the words little-endian at
+`0x48..0x4f`, else zero. -/
+def pageByte (o : Nat) : BitVec 8 :=
+  if 0x154 ≤ o ∧ o < 0x15c then dataV.extractLsb' ((o - 0x154) * 8) 8
+  else if 0x48 ≤ o ∧ o < 0x50 then
+    (iscWord ((o - 0x48) / 4)).extractLsb' ((o - 0x48) % 4 * 8) 8
+  else 0
+
+@[instance_reducible] def inputs : SynCore.Input where
+  pageByte := pageByte
+  gpr := #v[0x100#64, 0#64, 0x15#64, 0#64, 0#64, 0#64,
+        0#64, 0#64, 0#64, 0xdeadbeef00005a5a#64, 0#64, 0#64,
+        0#64, 0#64, 0#64, 0#64, 0#64, 0#64,
+        0#64, 0#64, 0#64, 0#64, 0#64, 0#64,
+        0#64, 0#64, 0#64, 0#64, 0#64, 0#64,
+        0#64]
+  sp := W11.st.regs.SP_EL0
+  writable := false
+
+def stS : State := @SynCore.stS inputs
+def byteC : Nat → BitVec 8 := @SynCore.byteC inputs
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynLdr32

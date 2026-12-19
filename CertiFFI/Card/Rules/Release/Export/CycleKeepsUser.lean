@@ -5,8 +5,8 @@ public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Execution.Release.Export.Retry
 public import IsaWitness.Release.Export.SveV1.Step
 public import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
-public import IsaWitness.Cycle.Export.InstrFrameCycle
-public import IsaWitness.Cycle.Export.InstrFrameCfg
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.CycleFrame
+public import IsaWitness.Cycle.Export.InstructionData.Proof.InstrFrame.CfgLocs
 public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRunUser
 public import IsaWitness.ModelIface.Step.Export.UserDebugRegisters
 public import IsaWitness.ModelIface.Step.Export.UserEndFrame

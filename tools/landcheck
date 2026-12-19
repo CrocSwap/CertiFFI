@@ -5,6 +5,8 @@
 Cheap pre-land check for a phasec candidate, run by the lander BEFORE moving master (no lake build, no land cores):
   1. a throwaway detached worktree at master, the candidate merged in (fast-forward when it descends from master,
      else --no-ff); git packages linked to their registered sealed stores (read-only), as the hook's shared store;
+     for an unbuilt candidate, run tools/prebuild.py with the exported CF_REGEN_INPUTS in this
+     scratch tree. The --built tree is read only and must already contain the matching outputs.
   2. the merged commit's OWN tools/gates.py, one run over every check but C-time (that one needs the hook's build
      log), with --base master: G-lock (with the dropped-row check), G-dep, C-layer, C-importall, C-const, C-gen,
      C-regen, C-srcpin, C-flow, C-constraint, C-evidence (its land path: full run iff the diff touches
@@ -108,9 +110,10 @@ def run(a):
             raise SystemExit(f"landcheck: --work-dir {wd} is inside the --built tree but not under its .lake/; "
                              "use the default (<built>/.lake) or a directory outside the tree")
     os.makedirs(wd, exist_ok=True)
-    work = tempfile.mkdtemp(prefix=".landcheck-", dir=wd)
+    work = os.path.abspath(tempfile.mkdtemp(prefix=".landcheck-", dir=wd))
     wt = os.path.join(work, "wt")
     checks, errors, merged, sem = {}, [], None, "skipped"
+    phase = "prebuild"
     try:
         git(repo, "worktree", "add", "-q", "--detach", wt, master)
         env = dict(os.environ, GIT_AUTHOR_NAME="landcheck", GIT_AUTHOR_EMAIL="landcheck@fleet.local",
@@ -136,7 +139,16 @@ def run(a):
                                   f"{merged[:12]}; build that exact commit, or drop --built")
                 else:
                     root, extra, sem = b, [], "ran"
+            if not errors and not a.built:
+                command = [sys.executable, "-I", "-B", os.path.join(wt, "tools", "prebuild.py")]
+                prep = subprocess.run(command, cwd=wt, capture_output=True, text=True, timeout=a.timeout)
+                if prep.returncode:
+                    detail = (prep.stdout + prep.stderr).strip()[-600:]
+                    errors.append(f"prebuild rc {prep.returncode}: {detail}")
+                elif git(wt, "status", "--porcelain").stdout:
+                    errors.append("prebuild dirtied the merged tree")
             if not errors:
+                phase = "gates.py"
                 gates = os.path.join(wt, "tools", "gates.py")   # the merged commit's own checker
                 names = re.findall(r'\("([GC]-[\w-]+)", \w+\)', open(gates, encoding="utf-8").read())
                 want = a.checks.split(",") if a.checks else [n for n in names if n not in NOT_HERE]
@@ -159,7 +171,7 @@ def run(a):
                     errors += [l for l in out.splitlines() if l.startswith("  ") and not l.startswith("  INFO")][:40]
                 print(out, end="")
     except subprocess.TimeoutExpired:
-        errors.append(f"gates.py exceeded {a.timeout} s")
+        errors.append(f"{phase} exceeded {a.timeout} s")
     except Exception as e:                                       # fail closed
         errors.append(f"landcheck crashed: {type(e).__name__}: {e}")
     finally:

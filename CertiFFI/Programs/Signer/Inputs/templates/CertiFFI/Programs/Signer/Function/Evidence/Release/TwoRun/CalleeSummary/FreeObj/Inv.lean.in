@@ -1,0 +1,107 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj.Code
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Push.Inv
+/-!
+# `Release.TwoRun.CalleeSummary.FreeObj.Inv`: the v2 free path's entry data (D2497 P4, D2507)
+
+The 30-step path of `lean_free_object` (constructor tags < 0xf5, including tag 0)
+into `mi_free`'s Local path, ported from
+`DecRef` (steps 9-29 here are `DecRef`'s `mi_free` steps 18-38). Steps:
+- 0 `ldr w9, [x0, #4]`; 1 `lsr w8, w9, #24` (the tag); 2-3 `cmp #0xf7`, `b.le` taken;
+- 4-5 `cmp #0xf5`, `b.eq` not taken; 6-7 `cmp #0xf6`, `b.ne` taken; 8 `b mi_free` (a tail branch:
+  `X30` stays the caller's);
+- 9-17 the map chain (`adrp`; `ldr [x8, #@site{freeOffset:dec}]`; `ldr [x8, x9]`; `ldr [x8, x10, lsl #3]`; `cbz`);
+- 18-21 the owner against `tpidr_el0`; 22-28 the local free push and `used - 1`; 29 `ret`.
+There is no stack frame. Addresses are `b + link` for the load base `b` (Doug D2440).
+-/
+@[expose] public section
+open IsaWitness.Std IsaWitness.Std.Cycle
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj
+open CertiFFI.Card.Rules.Std.Cycle
+set_option autoImplicit false
+
+/-- The link address of path word `i` (`i < 100`: `lean_free_object`; `100 + j`: `mi_free`). -/
+def pcOf (i : Nat) : BitVec 64 :=
+  if i < 100 then foEntry + BitVec.ofNat 64 (4 * i) else mfEntry + BitVec.ofNat 64 (4 * (i - 100))
+
+/-- The page map's L1 slot (`adrp x8, @site{freePage}; ldr x8, [x8, #@site{freeOffset:dec}]`), as a link address. -/
+abbrev mapSlot : BitVec 64 := @site{freeSlot}#64
+
+/-- The free path's entry data. -/
+structure Ent where
+  /-- The load base (4K-aligned; `0` for link addresses, Doug D2440). -/
+  b : BitVec 64
+  /-- The entry GPRs (`X0` the object, `X30` the caller's return address). -/
+  g0 : Vector (BitVec 64) 31
+  /-- The entry `SP_EL0` (unchanged: no frame). -/
+  sp : BitVec 64
+  /-- The header's upper word (`[X0 + 4]`: `m_cs_sz`, `m_other`, `m_tag`). -/
+  hi : BitVec 32
+  /-- The page-map reads: the L1 array (`[mapSlot]`), the L2 array and the page struct. -/
+  l1 : BitVec 64
+  l2 : BitVec 64
+  pg : BitVec 64
+  /-- The page's owner word (`[pg]`), `TPIDR_EL0`, local free head (`[pg + 24]`), `used`
+  (`[pg + 16]`). -/
+  own : BitVec 64
+  tls : BitVec 64
+  head : BitVec 64
+  used : BitVec 32
+  /-- The entry EL0 byte view. -/
+  V : BitVec 64 → Option (BitVec 8)
+
+namespace Ent
+variable (e : Ent)
+
+/-- The object. -/
+abbrev a : BitVec 64 := e.g0[0]
+
+/-- The GPR write of trace step `k`. -/
+def stepG (k : Nat) (g : Vector (BitVec 64) 31) : Vector (BitVec 64) 31 :=
+  match k with
+  | 0 => g.setIfInBounds 9 (e.hi.setWidth 64)
+  | 1 => g.setIfInBounds 8 ((e.hi >>> 24).setWidth 64)
+  | 9 => g.setIfInBounds 8 (e.b + @site{freePage}#64)
+  | 10 => g.setIfInBounds 9 (e.a >>> 26)
+  | 11 => g.setIfInBounds 10 ((e.a >>> 16) &&& 0x1fff#64)
+  | 12 => g.setIfInBounds 8 e.l1
+  | 13 => g.setIfInBounds 1 e.a
+  | 14 => g.setIfInBounds 9 ((e.a >>> 26) &&& 0x3ffffffff8#64)
+  | 15 => g.setIfInBounds 8 e.l2
+  | 16 => g.setIfInBounds 0 e.pg
+  | 18 => g.setIfInBounds 8 e.own
+  | 19 => g.setIfInBounds 9 e.tls
+  | 22 => g.setIfInBounds 8 e.head
+  | 23 => g.setIfInBounds 9 (e.used.setWidth 64)
+  | 26 => g.setIfInBounds 8 ((e.used - 1#32).setWidth 64)
+  | _ => g
+
+/-- The GPRs at the start of trace step `k`. -/
+def gAt : Nat → Vector (BitVec 64) 31
+  | 0 => e.g0
+  | k + 1 => e.stepG k (gAt k)
+
+/-- `SP_EL0` at every step (no frame). -/
+def spAt (_k : Nat) : BitVec 64 := e.sp
+
+/-- The PC at the start of trace step `k` (the caller's return address after the `ret`). -/
+def pcAt (k : Nat) : BitVec 64 :=
+  if k < fastLen then e.b + pcOf (idx k) else e.g0[30]
+
+/-- The memory write of trace step `k`: `mi_free`'s local free push (`[pg + 24] := a`,
+`[a] := head`) and `used - 1` (`[pg + 16]`). -/
+def stepV (k : Nat) (W : BitVec 64 → Option (BitVec 8)) : BitVec 64 → Option (BitVec 8) :=
+  match k with
+  | 24 => Push.Ent.wr W (e.pg + 24#64) 8 (Push.Ent.le e.a)
+  | 25 => Push.Ent.wr W e.a 8 (Push.Ent.le e.head)
+  | 27 => Push.Ent.wr W (e.pg + 16#64) 4 (Push.Ent.le (e.used - 1#32))
+  | _ => W
+
+/-- The EL0 byte view at the start of trace step `k`. -/
+def viewAt : Nat → BitVec 64 → Option (BitVec 8)
+  | 0 => e.V
+  | k + 1 => e.stepV k (viewAt k)
+
+end Ent
+end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj

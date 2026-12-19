@@ -1,0 +1,227 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NPage
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NBegin
+public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+@[expose] public noncomputable section
+set_option autoImplicit false
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.T3NStepW
+open CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Rules.Release.Export.Nop
+open IsaWitness.Release IsaWitness.Release.Export
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
+open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
+open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.FormInventory
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Forms.Impl
+
+local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
+
+open IsaWitness.Release CertiFFI.Card.Rules.Release.Export.CardProgress
+open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
+local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := s3V2Leaves_of_remaining
+local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
+  s3V2Facts_of_remaining fullInstance rfl
+open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
+open IsaWitness.Std.Cycle.InstrFrame
+open Sail ArmFull ArmFull.Functions
+open CertiFFI.Card.Rules.Release.Export.S3RebuildMem IsaWitness.Std.Cycle.Proof.S3V2Surge
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.S3RebuildFromFrame CertiFFI.Card.Rules.Release.Export.CodeFetchView
+set_option maxRecDepth 20000
+local instance : SailReal Rat := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+local instance : SailReal.Laws Rat := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+
+private theorem first (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ c acc f t, Start real fullInventory launch c acc @@word0@@#32 f ∧ Step real launch t := by
+  obtain ⟨c,a,f,B⟩ := beginStep real
+  obtain ⟨u,_,_,h,_⟩ := three B quietLaunch
+  exact ⟨c,a,f,u,B,h⟩
+
+private theorem page : Page launch := ⟨rfl,fun _ => rfl⟩
+
+theorem w_page : ∃ s, Page s := ⟨launch,page⟩
+
+theorem w_page_mk : ∃ s : State, s.mem = launch.mem ∧ ∀ v, cfgAt s v = cfgAt launch v :=
+  ⟨launch,page.same,page.cfg⟩
+
+theorem w_point : ∃ s, Point s := by
+  obtain ⟨_,_,_,_,_,h⟩ := first Rat
+  exact ⟨_,h.pre⟩
+
+theorem w_point_mk : ∃ s : State, Page s ∧ s.regs.gpr[29] = 0#64 ∧
+    s.regs.PSTATE.BTYPE = 0#2 ∧ Register.BTypeNext.get s.regs = 0#2 ∧ QuietPend (seeReset s).regs :=
+  ⟨launch,page,x29_launch,btype,btypeNext,quietLaunch⟩
+
+theorem w_step : ∃ (real : Type) (_ : SailReal real) (s t : State), Step real s t := by
+  obtain ⟨_,_,_,_,_,h⟩ := first Rat
+  exact ⟨Rat,inferInstance,_,_,h⟩
+
+theorem w_step_mk : ∃ (real : Type) (_ : SailReal real) (s t : State),
+    UserCycle real fullInventory s t ∧ Carry s t ∧ Point t ∧ Point s ∧ descOk s.regs._PC = true ∧
+    ∃ c acc f w, Start real fullInventory s c acc w f ∧ Initial w ∧
+      NoUpdate (seeReset s) c acc := by
+  obtain ⟨_,_,_,_,_,h⟩ := first Rat
+  exact ⟨Rat,inferInstance,_,_,h.run,h.carry,h.post,h.pre,h.desc,h.start⟩
+
+theorem w_carry : ∃ s t, Carry s t := by
+  obtain ⟨_,_,_,_,_,h⟩ := first Rat
+  exact ⟨_,_,h.carry⟩
+
+theorem w_after : ∃ s t, Page s ∧ Carry s t := by
+  obtain ⟨_,_,_,_,_,h⟩ := first Rat
+  exact ⟨_,_,page,h.carry⟩
+
+theorem w_carry_mk : ∃ s t : State, Agree rebuildLocs (seeReset s).regs t.regs ∧
+    t.regs._PC = s.regs._PC + 4#64 ∧ t.mem = s.mem ∧
+    t.regs.PSTATE.BTYPE = Register.BTypeNext.get s.regs ∧
+    (s.regs.gpr[29] = 0#64 → t.regs.gpr[29] = 0#64) := by
+  obtain ⟨s,t,h⟩ := w_carry
+  exact ⟨s,t,h.ctrl,h.pc,h.mem,h.btype,h.fp⟩
+
+
+
+theorem w_runs {real : Type} [SailReal real] [SailReal.Laws real] :
+    ∃ w : BitVec 32, Initial w ∧ ∃ (u x sf : State) (c : Cfg) (acc : AccessDescriptor),
+      S3HypFullG fullInventory fullInventory u c acc ∧ u.regs.PSTATE.BTYPE = 0#2 ∧
+      ∃ draw, ReachExec u sf x draw w ∧ ∃ d : DecodedForm fullInventory,
+      classify fullInventory w = some d ∧ ∃ cs : Case d.witness.spec.Fields,
+      cs ∈ d.witness.spec.cases := by
+  obtain ⟨_,_,_,_,B,h⟩ := first real
+  have cy := h.run
+  obtain ⟨_,out,noex,_⟩ := cy
+  cases out with
+  | exc k e => exact (noex k e).elim
+  | instr v sf x x' y d cs frm fetch rr _ _ _ =>
+    rw [B.hfetch] at fetch
+    cases fetch
+    obtain ⟨f',draw,r⟩ := rr
+    refine ⟨_,.nop,_,x,f',_,_,B.H,btype,draw,r,?_⟩
+    rcases frm.2.2 with ⟨cl,_⟩ | ⟨d',cs',_,cl,cm',_⟩
+    · exact ⟨d,cl,cs,frm.1⟩
+    · exact ⟨d',cl,cs',cm'⟩
+
+theorem w_body : ∃ x y, Body x y := by
+  obtain ⟨_,i,_,_,_,_,_,H,bt,_,r,d,cl,cs,cm⟩ := w_runs (real := Rat)
+  obtain ⟨y,_,b⟩ := i.runs (real := Rat) H bt r d cl cs cm
+  exact ⟨_,y,b⟩
+
+theorem w_body_mk : ∃ x y : State, y.mem = x.mem ∧ y.regs._PC = x.regs._PC ∧
+    Register.__BranchTaken.get y.regs = Register.__BranchTaken.get x.regs ∧
+    Register.BTypeNext.get y.regs = Register.BTypeNext.get x.regs ∧
+    Register.__ThisInstr.get y.regs = Register.__ThisInstr.get x.regs ∧
+    (x.regs.gpr[29] = 0#64 → y.regs.gpr[29] = 0#64) ∧ Agree rebuildLocs x.regs y.regs := by
+  obtain ⟨x,y,b⟩ := w_body
+  exact ⟨x,y,b.mem,b.pc,b.branch,b.next,b.inst,b.fp,b.ctrl⟩
+
+theorem w_nop_case : ∃ (real : Type) (_ : SailReal real) (d : DecodedForm fullInventory),
+    classify fullInventory @@word0@@#32 = some d ∧ ∃ cs : Case d.witness.spec.Fields,
+    cs ∈ d.witness.spec.cases := by
+  obtain ⟨_,_,_,_,B,h⟩ := first Rat
+  obtain ⟨_,out,noex,_⟩ := h.run
+  cases out with
+  | exc k e => exact (noex k e).elim
+  | instr v sf x x' y d cs frm fetch rr _ _ _ =>
+    rw [B.hfetch] at fetch
+    cases fetch
+    rcases frm.2.2 with ⟨cl,_⟩ | ⟨d',cs',_,cl,cm',_⟩
+    · exact ⟨Rat,inferInstance,d,cl,cs,frm.1⟩
+    · exact ⟨Rat,inferInstance,d',cl,cs',cm'⟩
+
+theorem w_nop_arm {real : Type} [SailReal real] [SailReal.Laws real] :
+    ∃ u c acc, S3HypFullG fullInventory fullInventory u c acc ∧
+      u.regs.PSTATE.BTYPE = 0#2 := by
+  obtain ⟨_,_,_,B⟩ := beginStep real
+  exact ⟨_,_,_,B.H,btype⟩
+
+theorem w_zeroArm {real : Type} [SailReal real] [SailReal.Laws real] :
+    ∃ u c acc, S3HypFullG fullInventory fullInventory u c acc ∧
+      u.regs.PSTATE.BTYPE = 0#2 ∧ ∃ rd w, classifyForm w = some Forms.MoveWide.Movz.form ∧
+      Forms.MoveWide.Movz.data.encode (zeroMove rd) = w := by
+  obtain ⟨_,_,_,H,h⟩ := w_nop_arm (real := real)
+  exact ⟨_,_,_,H,h,29#5,_,entryMoves.1⟩
+
+theorem w_arm {real : Type} [SailReal real] [SailReal.Laws real] :
+    ∃ w, Initial w ∧ ∃ u c acc, S3HypFullG fullInventory fullInventory u c acc ∧
+      u.regs.PSTATE.BTYPE = 0#2 := ⟨_,.nop,w_nop_arm (real := real)⟩
+
+theorem w_three {real : Type} [SailReal real] [SailReal.Laws real] :
+    ∃ f c acc, Start real fullInventory launch c acc @@word0@@#32 f ∧
+      QuietPend (seeReset launch).regs := by
+  obtain ⟨_,_,_,B⟩ := beginStep real
+  exact ⟨_,_,_,B,quietLaunch⟩
+
+private theorem word : fetchWord? (seeReset launch) launch.regs._PC = some @@word0@@#32 := by
+  rw [pc]
+  exact fetchWord_of_code (code0 page.reset)
+
+private theorem mapped0 : mapped launch.regs._PC @@pa0@@ = true := by rw [pc]; exact checkEntry.1
+
+theorem w_takeStep {real : Type} [SailReal real] [SailReal.Laws real] :
+    ∃ s f c acc w, Start real fullInventory s c acc w f ∧ Point s ∧ Initial w ∧
+      ∃ a, mapped s.regs._PC a = true ∧ descOk s.regs._PC = true ∧
+        fetchWord? (seeReset s) s.regs._PC = some w ∧ s.regs._PC.toNat % 4 = 0 := by
+  obtain ⟨_,_,_,_,B,h⟩ := first real
+  exact ⟨_,_,_,_,_,B,h.pre,.nop,_,mapped0,h.desc,word,by rw [pc]; decide⟩
+
+theorem w_advance {real : Type} [SailReal real] [SailReal.Laws real] :
+    ∃ s f c acc w, Start real fullInventory s c acc w f ∧ QuietPend (seeReset s).regs ∧
+      fetchWord? (seeReset s) (seeReset s).regs._PC = some w ∧
+      (seeReset s).regs._PC.toNat % 4 = 0 ∧ FormRunOkAt real fullInventory (seeReset s) w := by
+  obtain ⟨_,_,_,B⟩ := beginStep real
+  exact ⟨_,_,_,_,_,B,quietLaunch,word,by decide +kernel,nop_arm B.H btype⟩
+
+theorem w_noUpdate : ∃ s, Page s ∧ ∃ (real : Type) (_ : SailReal real), ∃ f c acc w,
+    Start real fullInventory s c acc w f ∧ ∃ a, mapped s.regs._PC a = true := by
+  obtain ⟨_,_,_,B⟩ := beginStep Rat
+  exact ⟨_,page,Rat,inferInstance,_,_,_,_,B,_,mapped0⟩
+
+theorem w_initial {real : Type} [SailReal real] [SailReal.Laws real] :
+    ∃ w, Initial w ∧ ∃ s t f c acc, Start real fullInventory s c acc w f ∧
+      s.regs.PSTATE.BTYPE = 0#2 ∧ NoUpdate (seeReset s) c acc ∧
+      UserCycle real fullInventory s t := by
+  obtain ⟨_,_,_,_,B,h⟩ := first real
+  exact ⟨_,.nop,_,_,_,_,_,B,btype,page.noUpdate B mapped0,h.run⟩
+
+theorem w_quiet : ∃ (real : Type) (_ : SailReal real) (s t : State),
+    Carry s t ∧ UserCycle real fullInventory s t ∧ QuietPend (seeReset s).regs := by
+  obtain ⟨_,_,_,_,_,h⟩ := first Rat
+  exact ⟨Rat,inferInstance,_,_,h.carry,h.run,quietLaunch⟩
+
+theorem w_data {real : Type} [SailReal real] [SailReal.Laws real] :
+    ∃ s t f c acc w, Carry s t ∧ Start real fullInventory s c acc w f ∧
+    UserCycle real fullInventory s t := by
+  obtain ⟨_,_,_,_,B,h⟩ := first real
+  exact ⟨_,_,_,_,_,_,h.carry,B,h.run⟩
+
+theorem w_scope {real : Type} [SailReal real] [SailReal.Laws real] :
+    ∃ s t f c acc w, Carry s t ∧ Start real fullInventory s c acc w f ∧
+      UserCycle real fullInventory s t ∧ Page t ∧
+      t.regs._PC.getLsbD 55 = s.regs._PC.getLsbD 55 ∧ descOk t.regs._PC = true := by
+  obtain ⟨_,_,_,_,B,h⟩ := first real
+  exact ⟨_,_,_,_,_,_,h.carry,B,h.run,h.post.page,by rw [h.carry.pc,pc]; decide,
+    by rw [h.carry.pc,pc]; exact descEntry.2.1⟩
+
+theorem w_next1 {real : Type} [SailReal real] [SailReal.Laws real] :
+    ∃ s t f c acc w, Carry s t ∧ Start real fullInventory s c acc w f ∧
+      UserCycle real fullInventory s t ∧ Page t ∧ s.regs._PC = @@entry@@#64 := by
+  obtain ⟨_,_,_,_,B,h⟩ := first real
+  exact ⟨_,_,_,_,_,_,h.carry,B,h.run,h.post.page,pc⟩
+
+theorem w_next2 {real : Type} [SailReal real] [SailReal.Laws real] :
+    ∃ s t f c acc w, Carry s t ∧ Start real fullInventory s c acc w f ∧
+      UserCycle real fullInventory s t ∧ Page t ∧ s.regs._PC = @@pc1@@#64 := by
+  obtain ⟨_,_,_,B⟩ := beginStep real
+  obtain ⟨_,_,_,h,j,_⟩ := three B quietLaunch
+  obtain ⟨_,_,_,B1⟩ := next1 h.carry B h.run h.post.page pc
+  exact ⟨_,_,_,_,_,_,j.carry,B1,j.run,j.post.page,h.carry.pc.trans (congrArg (· + 4#64) pc)⟩
+
+theorem w_carry_fp : ∃ s t, Carry s t ∧ s.regs.gpr[29] = 0#64 := by
+  obtain ⟨_,_,_,_,_,h⟩ := first Rat
+  exact ⟨_,_,h.carry,x29_launch⟩
+
+theorem w_body_fp : ∃ x y, Body x y ∧ x.regs.gpr[29] = 0#64 :=
+  ⟨launch,launch,⟨rfl,rfl,rfl,rfl,rfl,id,fun l _ => LocAlg.copy_self l _⟩,x29_launch⟩
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.T3NStepW

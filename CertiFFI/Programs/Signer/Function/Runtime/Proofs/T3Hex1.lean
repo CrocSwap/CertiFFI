@@ -2,11 +2,11 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3HexCheck
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerImage
-public import CertiFFI.Generic.Card.T3N.Steps
+public import CertiFFI.Programs.Signer.Function.Card.T3N.Steps
 
 public section
 namespace CertiFFI.Programs.Signer.Runtime.T3
-open IsaWitness.Release.Export.T3NLaunch SignerImage
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch SignerImage
 set_option autoImplicit false
 namespace EntryHex
 set_option maxHeartbeats 3500000 in

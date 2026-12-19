@@ -1,0 +1,96 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical.SegB.TraceBound
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical.SegB.TraceMemory
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical.SegB.TraceInv
+public import CertiFFI.Card.ByteView
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical.SegB.Trajectory
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Push.Frame
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.MrsCycle
+public import CertiFFI.Card.Rules.Release.Export.CalleeSummary.Defs
+public import CertiFFI.Card.Rules.Release.Export.ReadReadyView
+/-!
+# `Release.Function.IsCanonical.SegB.Trace`: segment B's entry conditions and invariant
+
+`Ent.Ok`: the half-word at `blk + 4`, the GOT slot and the global read as `h`, `got`, `nv` in the
+entry view; the block, the global and the image (up to the GOT) are low; the block stores miss
+the code, the GOT slot and the global. `Inv`: the per-cycle invariant (segment A's, without the
+branch condition).
+-/
+@[expose] public noncomputable section
+open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.ModelIface.Model IsaWitness.Std.Cycle
+open CertiFFI.Card.Rules.Release.Export.KitMem
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical.SegB
+open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.CalleeSummary
+open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
+open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary
+set_option autoImplicit false
+
+namespace Ent
+variable (e : Ent)
+
+theorem pc0_toNat (h : e.Ok) : e.pc0.toNat = e.b.toNat + @site{live_entry} :=
+  KitPie.atB_toNat h.hl (by decide)
+
+theorem pc0_bound (h : e.Ok) : e.b.toNat + @site{live_entry} + codeLen ≤ 2 ^ 55 := by
+  have := h.hl; unfold KitPie.LowImage hiGot at this; have : codeLen = 228 := rfl; omega
+
+theorem pc0_add_toNat (h : e.Ok) {i : Nat} (hi : i ≤ codeLen) :
+    (e.pc0 + BitVec.ofNat 64 i).toNat = e.b.toNat + @site{live_entry} + i := by
+  have he : entry.toNat = @site{live_entry} := rfl
+  have := KitPie.atB_ofNat_toNat (e := entry) (i := i) h.hl
+    (by rw [he]; unfold hiGot; have : codeLen = 228 := rfl; omega)
+  rw [he] at this
+  exact this
+
+theorem pc0_al (h : e.Ok) {j : Nat} (hj : j ≤ codeLen) (h4 : j % 4 = 0) :
+    (e.pc0 + BitVec.ofNat 64 j).toNat % 4 = 0 := by
+  rw [e.pc0_add_toNat h hj]
+  have := h.hb; unfold KitPie.Aligned at this
+  omega
+
+/-- Every step advances the PC by one word. -/
+theorem pcAt_succ (k : Nat) : e.pcAt k + 4#64 = e.pcAt (k + 1) := by
+  unfold pcAt
+  rw [BitVec.add_assoc]
+  congr 1
+  rw [show (4#64 : BitVec 64) = BitVec.ofNat 64 4 from rfl, BitVec.ofNat_add_ofNat]
+  congr 1
+
+/-- The block lies below `2 ^ 56`. -/
+theorem stores_bound (h : e.Ok) : ∀ r ∈ e.stores, r.1.toNat + r.2 ≤ 2 ^ 56 := by
+  have := h.blkLo
+  intro r hr
+  simp only [stores, List.mem_cons, List.not_mem_nil, or_false] at hr
+  rcases hr with rfl | rfl | rfl <;> simp only <;> bv_omega
+
+theorem inFootX_of_inFoot (h : e.Ok) {r : BitVec 64 × Nat} (hr : r ∈ e.stores)
+    {q : BitVec 64}
+    (hq : KitMem.Untagged q) (hf : KitMem.InFoot r.1 r.2 q) : KitMem.InFootX r.1 r.2 q :=
+  (KitMem.inFoot_iff_inFootX (Nat.lt_trans hq (by decide)) (e.stores_bound h r hr)).1 hf
+
+theorem stepV_out (k : Nat) (W : BitVec 64 → Option (BitVec 8)) {x : BitVec 64}
+    (h : ¬ e.foot x) : e.stepV k W x = W x := by
+  unfold stepV
+  split
+  · exact Push.Ent.wr_out (by decide) (fun hx =>
+      h ⟨(e.blk + 8#64, 16), by simp [stores], hx⟩)
+  · exact Push.Ent.wr_out (by decide) (fun hx =>
+      h ⟨(e.blk, 8), by simp [stores], hx⟩)
+  · exact Push.Ent.wr_out (by decide) (fun hx =>
+      h ⟨(e.blk + 24#64, 16), by simp [stores], hx⟩)
+  · rfl
+
+theorem viewAt_out (k : Nat) {x : BitVec 64} (h : ¬ e.foot x) : e.viewAt k x = e.V x := by
+  induction k with
+  | zero => rfl
+  | succ k ih => exact (e.stepV_out k _ h).trans ih
+
+theorem viewAt_code (h : e.Ok) (k i : Nat) (hi : i < codeLen) :
+    e.viewAt k (e.pc0 + BitVec.ofNat 64 i) = e.V (e.pc0 + BitVec.ofNat 64 i) :=
+  e.viewAt_out k (h.code i hi)
+
+end Ent
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical.SegB

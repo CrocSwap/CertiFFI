@@ -3,7 +3,8 @@ module
 
 public import CertiFFI.Card.Rules.Release.Export.CardFetchAbort
 public import IsaWitness.ModelIface.Arch.Export.EntryIesbObserved
-public import IsaWitness.ModelIface.Arch.Export.Vector81
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Exception.Internal.S3InterruptMain
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Exception.Internal.VectorBits81
 public import CertiFFI.Card.Execution.Release.Export.SveEsr
 public import IsaWitness.ModelIface.Step.Export.UserFaultConfig
 public import IsaWitness.ModelIface.Step.Export.C2

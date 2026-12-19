@@ -1,8 +1,0 @@
-path	reason	guard
-tools/test-gates.py	plants: synthetic and v1 shas as test data	golden
-tools/card-gen/golden/signer_named.py	expect table at both images (sha8 -> value); programfacts refuses a mismatch; v1 column is fixed input (runtime-arch 07:08Z)	golden
-tools/card-gen/golden/lessThanBit_spec.py	check_golden.py regression input for LessThanBit/Steps.lean (runtime-arch 07:08Z)	golden
-tools/card-gen/golden/signer_facts_spec.py	v1 spec; template input of v2full.sh stale-pin regen (do not edit line 1); live spec is signer_facts_v2_spec.py (runtime-arch 07:08Z)	golden
-CertiFFI/Programs/Signer/Checks/evidence/linuxmap/root-pages.py	v1 root folio tool; run only by rc-pages.sh, itself unrun; code lines are the v1 card offsets it measured (runtime-arch 08:14Z)	unrun
-tools/gen_witness_state.py	V1 = (lessThanBitOff, sealOff) are the source constants of the v1 template it rewrites per image (runtime-arch 08:14Z)	golden
-tools/card-gen/tests/test_seccomp_filter.py	test data naming the v1 build (runtime-arch 08:14Z)	golden

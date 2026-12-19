@@ -1,0 +1,44 @@
+module
+public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs
+
+/-! Per-word rebuild + BTYPE-carry + CT0 GIC/SPE (`CT0CenLocs.g4Locs`) avoid obligations
+(part 3), decided at `fullInventory`
+(`SvebM1b.formAvoidsOkPL_of_checkL`, `calls_of_btiL`). One part per module: each word is a
+~6 s kernel decide. -/
+
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.Cen4
+open Sail ArmFull IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
+open IsaWitness.Std.UserView IsaWitness.Std.Cycle.InstrFrame IsaWitness.ModelIface.Model
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.SvebM1b
+
+
+theorem cen4_word7 :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+    (rebuildAvoid ++ btLocs ++ CT0CenLocs.g4Locs) @site{ltb7}#32 :=
+  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
+
+theorem cen4_word16 :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+    (rebuildAvoid ++ btLocs ++ CT0CenLocs.g4Locs) @site{ltb16}#32 :=
+  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
+
+theorem cen4_word25 :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+    (rebuildAvoid ++ btLocs ++ CT0CenLocs.g4Locs) @site{ltb25}#32 :=
+  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
+
+theorem cen4_word30 :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+    (rebuildAvoid ++ btLocs ++ CT0CenLocs.g4Locs) @site{ltb30}#32 :=
+  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
+
+theorem cen4_word13 :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+    (rebuildAvoid ++ btLocs ++ CT0CenLocs.g4Locs) @site{ltb13}#32 :=
+  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
+
+end CertiFFI.Programs.Signer.Function.Card.LessThanBit.Cen4

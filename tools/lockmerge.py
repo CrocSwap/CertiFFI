@@ -56,15 +56,7 @@ def merge(o, a, b):
     (ho, ro), (ha, ra), (hb, rb) = o, a, b
     if not (ho == ha == hb):
         return None, ["header differs"]
-    # reviewer-2 LOW-1: ours' order (relock.py keeps a lock's row order), each row only theirs has placed right
-    # after its predecessor in theirs, so a driver-merged lock is byte-identical to the text merge + relock
-    keys = list(ra)
-    prev = None
-    for k in rb:
-        if k not in keys:
-            keys.insert(keys.index(prev) + 1 if prev in keys else 0, k)
-        prev = k
-    keys += [k for k in ro if k not in keys]           # (rows both sides removed stay removed below)
+    keys = sorted(set(ra) | set(rb) | set(ro))  # canonical relock order
     out, bad = [], []
     for k in keys:
         x, y, z = ro.get(k), ra.get(k), rb.get(k)

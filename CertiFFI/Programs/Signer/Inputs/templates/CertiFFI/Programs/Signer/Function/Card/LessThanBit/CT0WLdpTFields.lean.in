@@ -1,0 +1,22 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Bridge.Release.TwoRun.RetOffDefs
+
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WLdpT
+open IsaWitness.Forms
+set_option autoImplicit false
+
+/-- Instruction at word 0. -/
+def x0w : Impl.Forms.LoadStore.LdpOffset.Fields := @site{fields0}
+
+/-- Instruction at word 1. -/
+def x1w : Impl.Forms.LoadStore.LdpOffset.Fields := @site{fields1}
+
+/-- Instruction at word 12. -/
+def x12w : Impl.Forms.LoadStore.LdpOffset.Fields := @site{fields12}
+
+/-- Instruction at word 15. -/
+def x15w : Impl.Forms.LoadStore.LdpOffset.Fields := @site{fields15}
+
+end CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WLdpT

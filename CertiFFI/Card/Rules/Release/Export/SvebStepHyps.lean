@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Cycle.Export.InstrFramePhases
+public import IsaWitness.Cycle.Export.InstructionData.Proof.InstrFrame.Locs
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.Phases
 public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRun
 
 /-!

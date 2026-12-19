@@ -2,7 +2,7 @@
 module
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Rules.Release.Export.SvcCycle
-public import CertiFFI.Card.Rules.Release.Export.TwoRunTranslatePres
+public import CertiFFI.Card.Rules.Release.TwoRun.TranslatePres
 public import CertiFFI.Card.Rules.Release.Export.ReadReadyView
 public import IsaWitness.ModelIface.Arch.Export.C3
 public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem

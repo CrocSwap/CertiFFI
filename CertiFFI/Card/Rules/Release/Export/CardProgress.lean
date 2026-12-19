@@ -6,7 +6,15 @@ public import IsaWitness.ModelIface.Core.Export.ModelFacts
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Rules.Cycle.Export.ProgramRunUser
 public import IsaWitness.ModelIface.Arch.Export.QuietPoll
-public import IsaWitness.ModelIface.Step.Export.TwoRunCycle
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.CycleDecode
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.CycleDraws
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.CycleEnd
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.CycleFrame
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.CycleMid
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.CyclePending
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.CycleReset
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.ProfileOff
+public import IsaWitness.Release.Export.InstructionFacts.TwoRun.CyclePrologue
 /-!
 # IsaWitness.Release.Export.CardProgress
 

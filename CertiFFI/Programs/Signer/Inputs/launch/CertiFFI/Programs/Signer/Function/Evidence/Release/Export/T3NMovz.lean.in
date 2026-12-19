@@ -1,0 +1,61 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NMovzDefs
+public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
+public import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
+public import CertiFFI.Card.Rules.Release.Export.CardRegArm
+public import CertiFFI.Card.Rules.Release.Export.CardCore
+public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
+public import CertiFFI.Card.Rules.Release.Export.SvebRegForm
+
+@[expose] public noncomputable section
+set_option autoImplicit false
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
+open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
+open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.FormInventory
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Forms.Impl
+
+local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
+
+theorem zeroProg (rd : BitVec 5) :
+    (Forms.MoveWide.execSpec .MoveWideOp_Z).prog (zeroMove rd) =
+    regProg [4658] (setZero rd) (Forms.MoveWide.footprint (zeroMove rd)) := by rfl
+
+theorem zeroEl (rd : BitVec 5) (r : Regs) :
+    (setZero rd r).PSTATE.EL = r.PSTATE.EL := by
+  unfold setZero Forms.MoveWide.writeResult IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64
+  split <;> rfl
+
+theorem zeroArm {real : Type} [SailReal real] [SailReal.Laws real] {u : State}
+    {c : Cfg} {acc : AccessDescriptor} (H : S3HypFullG fullInventory fullInventory u c acc)
+    (hbt : u.regs.PSTATE.BTYPE = 0#2) (rd : BitVec 5) (w : BitVec 32)
+    (cls : classifyForm w = some Forms.MoveWide.Movz.form)
+    (enc : Forms.MoveWide.Movz.data.encode (zeroMove rd) = w) :
+    FormRunOkAt real fullInventory u w := by
+  haveI := IsaWitness.Export.S3Fetch.facts
+  haveI := IsaWitness.Release.Export.FormInventory.formsOpen
+  haveI := IsaWitness.Release.missingSysStep_inst
+  have hS4 := IsaWitness.Export.S4.s4_fetchInstr
+  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm
+    (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2) (V := quiet)) rfl
+    (fun _ _ h => h) _ Forms.MoveWide.Movz.data rfl u w cls _ _ [4658] (setZero rd)
+    (Forms.MoveWide.footprint (zeroMove rd)) (zeroMove rd) enc
+    (btiCases_shape _ _ _ (zeroMove rd) _ _ _ (zeroProg rd) real)
+    (zeroEl rd)
+    (fun _ _ _ reach s' hs' => by
+      have h := site_bti hS4 Forms.MoveWide.Movz.form.seeIndex H reach hbt
+      unfold btiFault at h ⊢
+      rw [hs']; exact h) hS4 H
+
+set_option maxRecDepth 10000 in
+theorem entryMoves :
+    (classifyForm @@word1@@#32 = some Forms.MoveWide.Movz.form ∧
+     Forms.MoveWide.Movz.data.encode (zeroMove 29#5) = @@word1@@#32) ∧
+    (classifyForm @@word2@@#32 = some Forms.MoveWide.Movz.form ∧
+     Forms.MoveWide.Movz.data.encode (zeroMove 30#5) = @@word2@@#32) := by decide +kernel
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch

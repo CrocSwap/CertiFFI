@@ -1,0 +1,12 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical.Main.Trajectory
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical.Main
+set_option autoImplicit false
+
+/-- The allocator's entry at the load base: `bl`'s target from word 25. -/
+abbrev allocAt (e : Ent) : BitVec 64 := e.pc0 + @site{live_allocDelta}#64
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical.Main

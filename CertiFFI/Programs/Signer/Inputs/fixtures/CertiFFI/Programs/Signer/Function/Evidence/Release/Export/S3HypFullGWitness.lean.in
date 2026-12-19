@@ -1,0 +1,126 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGWitnessDefs
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Entry
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0View
+public import CertiFFI.Card.Tests.State.S3RebuildStartW11
+public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.S4
+public import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
+import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
+/-!
+# `Release.Export.S3HypFullGWitness`: the shared S3 start bundle at the CT0 entry (D2049)
+
+The single shared instance (boss 2026-12-17 10:05Z) of `S3Rebuild.Start` — `S3HypFullG` together
+with `CfgScope`, `WitnessedRetry`, the run and retry scopes, the fetch of the first word,
+`CycleReadyKept` and `userP` — at a real state: lessThanBit's CT0 witness entry
+`LtbCt0Witness.stK k` (PC `0x80`, the card's words `LtbWitness.cardWord` on the code page, both
+secret keys `k`), first word `ldp x8, x11, [x1, #8]`. Built by `S3RebuildStart.start_of_entry`
+from the landed CT0 entry facts (`chip`, `maintained`, `entryRun`, `cfgScope`, `emu`, `userP`,
+`cfg0_stK`, `codeByte_stK`); the word's static facts are decided.
+
+Inventory: `start_stK` holds at every `CardInv` inventory — a sub-inventory of `fullInventory`
+equal to it outside `ls64Forms` (`stK` has no LS64). `cardInv_full` pins `fullInventory` (`rfl`);
+CertiFFI's `Words.invNoLs64` is one too (`invNoLs64_sub`, and `if_neg` off `ls64Forms`).
+Consumers: irqwitness T6 (2d) (`CardCore.progress_of_code` at `stK`), pipeline LineCert at
+`stK true`, sve-b.
+-/
+@[expose] public section
+set_option autoImplicit false
+
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGWitness
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open Sail ArmFull ArmFull.Functions IsaWitness.Std IsaWitness.Std.UserView
+open IsaWitness.ModelIface.Model
+open IsaWitness.Std.Translate IsaWitness.Std.Cycle IsaWitness.Std.Release
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness (pageByte)
+open IsaWitness.Forms.Impl IsaWitness.Std.Cycle.Proof
+
+set_option maxRecDepth 20000
+set_option maxHeartbeats 1800000
+
+/-- The card's first word `ldp x8, x11, [x1, #8]`, little-endian at VA `0x80`. -/
+theorem hwK : codeWord 0x@@ltb0_byte0:x@@#8 0x@@ltb0_byte1:x@@#8 0x@@ltb0_byte2:x@@#8 0x@@ltb0_byte3:x@@#8 = 0x@@ltb0:x@@#32 := by decide
+
+theorem pcK (k : Bool) : (stK k).regs._PC = 0x80#64 := by rw [regs_stK]; exact pc
+
+theorem codeK (k : Bool) : CodeAtPC (stK k) (stK k).regs._PC 0x@@ltb0_byte0:x@@#8 0x@@ltb0_byte1:x@@#8 0x@@ltb0_byte2:x@@#8 0x@@ltb0_byte3:x@@#8 := by
+  have b0 := codeByte_stK k 0x80 (by omega) (by omega)
+  have b1 := codeByte_stK k 0x81 (by omega) (by omega)
+  have b2 := codeByte_stK k 0x82 (by omega) (by omega)
+  have b3 := codeByte_stK k 0x83 (by omega) (by omega)
+  unfold CodeAtPC
+  rw [pcK, show (0x80#64 + 1 : BitVec 64) = BitVec.ofNat 64 0x81 from rfl,
+    show (0x80#64 + 2 : BitVec 64) = BitVec.ofNat 64 0x82 from rfl,
+    show (0x80#64 + 3 : BitVec 64) = BitVec.ofNat 64 0x83 from rfl,
+    show (0x80#64 : BitVec 64) = BitVec.ofNat 64 0x80 from rfl]
+  exact ⟨by rw [b0.1]; decide +kernel, by rw [b1.1]; decide +kernel, by rw [b2.1]; decide +kernel,
+    by rw [b3.1]; decide +kernel, b0.2, b1.2, b2.2, b3.2⟩
+
+theorem clsK : classifyForm 0x@@ltb0:x@@#32 = some Forms.LoadStore.LdpOffset.form := by
+  decide +kernel
+
+private theorem ldp_noLs64 : Forms.LoadStore.LdpOffset.form ∉ ls64Forms := by decide +kernel
+
+private theorem aboveK :
+    (match classifyFormAbove Forms.LoadStore.LdpOffset.form.seeIndex 0x@@ltb0:x@@#32 with
+      | some g => decide (g ∉ ls64Forms) &&
+          (IsaWitness.Release.Export.FormInventory.fullInventory g).isSome
+      | none => true) = true := by decide +kernel
+
+/-- The first card word's per-word facts at `stK k`, for any `CardInv` inventory. -/
+theorem nextK {inv : InventoryWitnesses} (hinv : CardInv inv) (k : Bool) :
+    NextWordFacts inv (stK k) 0x@@ltb0_byte0:x@@#8 0x@@ltb0_byte1:x@@#8 0x@@ltb0_byte2:x@@#8 0x@@ltb0_byte3:x@@#8 where
+  hcfg := cfg0_stK k
+  hal := by rw [pcK]; decide
+  hcode := codeK k
+  hcls := by
+    rw [hwK]
+    refine ⟨Forms.LoadStore.LdpOffset.form, clsK, ?_⟩
+    rw [hinv.1 _ ldp_noLs64]; decide +kernel
+  hldxp := by rw [hwK]; decide +kernel
+  himp := by rw [hwK]; decide +kernel
+  hesb := by rw [hwK]; decide +kernel
+  h357 := by
+    rw [hwK]
+    exact ⟨by decide +kernel, (fun h => by cases h), (fun h => by cases h)⟩
+  hretry := by
+    rw [hwK]; intro f0 f h0 hab
+    rw [clsK] at h0; cases h0
+    have above := aboveK
+    rw [hab] at above
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at above
+    rw [hinv.1 f above.1]; exact above.2
+
+/-- **`start_of_entry` at `stK k`** (the lessThanBit card's CT0 entry state, first word
+`ldp x8, x11, [x1, #8]`), at any `CardInv` inventory. -/
+theorem start_stK (real : Type) [SailReal real] [SailReal.Laws real] {inv : InventoryWitnesses}
+    (hinv : CardInv inv) (k : Bool) :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      Start real inv (stK k) c acc (codeWord 0x@@ltb0_byte0:x@@#8 0x@@ltb0_byte1:x@@#8 0x@@ltb0_byte2:x@@#8 0x@@ltb0_byte3:x@@#8) sF := by
+  have hst := seeReset_stK k
+  have hls : featureAt (stK k).regs .FEAT_LS64 = false := by rw [regs_stK]; decide +kernel
+  exact start_of_entry (s := stK k) (by rw [hst]; exact chip k) (by rw [hst]; exact maintained k)
+    (by rw [hst]; exact entryRun k) (by rw [hst]; exact cfgScope k) (by rw [hst]; exact emu k)
+    (by rw [hst]; exact userP k) (by rw [hst]; exact nextK hinv k)
+    (fun h => by rw [hst, hls] at h; cases h) hinv.2
+
+/-- `fullInventory` is a `CardInv` inventory. -/
+theorem cardInv_full : CardInv IsaWitness.Release.Export.FormInventory.fullInventory :=
+  ⟨fun _ _ => rfl, fun _ _ h => h⟩
+
+/-- **D2049 joint witness** of `nextK` and `start_stK`: their one Prop hypothesis `CardInv inv`
+holds at the real `fullInventory` (the card's inventory; `rfl` pin, no plant). -/
+theorem cardInv_witness : ∃ inv, CardInv inv :=
+  ⟨IsaWitness.Release.Export.FormInventory.fullInventory, cardInv_full⟩
+
+/-- `start_stK`'s joint witness (its `real` and instance binders hoisted). -/
+theorem start_stK_witness (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ inv, CardInv inv :=
+  cardInv_witness
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGWitness

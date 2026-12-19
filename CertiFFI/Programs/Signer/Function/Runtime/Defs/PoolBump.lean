@@ -5,7 +5,7 @@ public import CertiFFI.Programs.Signer.Interface.Facts
 # CertiFFI.Programs.Signer.Function.Runtime.Defs.PoolBump
 
 AllocSmallIn part P1a (boss 07:10Z): the register-level run of `v2_pool_mmap`, the v2 signer's
-bump allocator (`v2_pool.c`, image `0x12e9b0`, D2139), as read from its 60 words. Definitions
+bump allocator (`v2_pool.c`, D2139), as read from its 60 words. Definitions
 only. The tie of each word to the ArmFull step (P1b, the `LessThanBit.Steps` pattern) is a
 separate row.
 
@@ -19,11 +19,11 @@ set_option autoImplicit false
 
 namespace CertiFFI.Programs.Signer.Runtime.PoolBump
 
-/-- The pool's size, `V2_POOL_BYTES` (word `0x12ea34`, `mov x1, #0x14000000`): the size of the
+/-- The pool's size, `V2_POOL_BYTES` is the size of the
 `v2_pool` symbol, `Facts.v2PoolSize`. -/
 def poolBytes : BitVec 64 := BitVec.ofNat 64 Facts.v2PoolSize
 
-/-- The alignment loop (`0x12e9d4..0x12ea04`): from X3 = `0x1000` with the W0 counter at 5, double
+/-- The alignment loop: from X3 = `0x1000` with the W0 counter at 5, double
 X3 while `size ≥ X3 << 1` and the counter allows. -/
 def alignLoop (size : BitVec 64) : Nat → BitVec 64 → BitVec 64
   | 0, x3 => x3
@@ -32,10 +32,10 @@ def alignLoop (size : BitVec 64) : Nat → BitVec 64 → BitVec 64
 /-- The alignment `v2_align_for` computes. -/
 def alignOf (size : BitVec 64) : BitVec 64 := alignLoop size 4 0x1000#64
 
-/-- The page-rounded length (`0x12ea10..0x12ea14`). -/
+/-- The page-rounded length. -/
 def lenOf (size : BitVec 64) : BitVec 64 := (size + 0xfff#64) &&& 0xfffffffffffff000#64
 
-/-- The aligned start (`0x12ea2c..0x12ea40`). -/
+/-- The aligned start. -/
 def startOf (size next base : BitVec 64) : BitVec 64 :=
   (alignOf size - 1#64 + (next + base)) &&& (-alignOf size)
 

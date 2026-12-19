@@ -1,7 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Visible
-public import IsaWitness.ModelIface.Step.Export.SveV1.B
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.B.Fold
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.B.Mask
+public import IsaWitness.ModelIface.Step.Interface.SveV1.BFields
 public import IsaWitness.Forms.Export.SveV1.B
 
 public section

@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.PremiseM2
 public import CertiFFI.Programs.Signer.Function.IsCanonicalAllocCall
-public import OSWitness.Standard.V1CallStepFacts
+public import CertiFFI.Card.OS.Standard.V1CallStepFacts
 /-!
 # The closed premise drives `callRule` at the real call site, over OSWitness (lane CC piece 5)
 
@@ -18,9 +18,10 @@ cannot be a launch state with a chosen `x0`.
 -/
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Runtime
-open IsaWitness.Std.UserView.Abi IsaWitness.Std.Cycle.Call CertiFFI.Generic.Runtime
+open IsaWitness.Std.UserView.Abi CertiFFI.Card.Rules.Std.Cycle.Call CertiFFI.Card.Runtime
+open CertiFFI.Card.OS.Standard.Call
 open OSWitness.Standard.Call CertiFFI.Programs.Signer.Function.IsCanonicalAllocCall
-open IsaWitness.Release.Export.CallRule
+open CertiFFI.Card.Rules.Release.Export.CallRule
 open Sail (SailReal)
 set_option autoImplicit false
 

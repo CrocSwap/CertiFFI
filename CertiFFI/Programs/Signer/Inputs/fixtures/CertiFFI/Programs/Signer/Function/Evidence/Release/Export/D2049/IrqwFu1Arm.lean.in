@@ -1,0 +1,144 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynLdpXArm
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundles
+public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+/-!
+# D2376 V2d-FU1: the misaligned `ldp` user cycle at `SynLdpX.stS`
+
+At the generated state `SynLdpX.stS` (`ldp x8, x9, [x0, #0x10]` at `0x48`, `x0 = 0x143`, so the pair
+read is at VA `0x153`, not 8-aligned):
+* `armX`: `CardMemArm.ldpArmB` applies (the start, and the case program's `ReadReady` of the 16
+  bytes from `SvebM1b.ldp_readReady`, which has no alignment premise);
+* `cycleX`: the start and a user cycle `stS → t` through the `ldp` (`CardCore.progress_of_code`),
+  the bundle of `LdpRes.ldp_res_of_cycle`'s misaligned (byte-by-byte) witness.
+-/
+
+@[expose] public noncomputable section
+set_option autoImplicit false
+
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.IrqwFu1Arm
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
+open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynLdpXArm
+open IsaWitness.Forms.Impl
+
+local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
+local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := s3V2Leaves_of_remaining
+local instance :
+    IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
+  s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
+
+set_option maxRecDepth 20000
+set_option maxHeartbeats 1800000
+
+/-- The pair read's lanes: `0x143 + 0x10 + i`. -/
+theorem va_x (i : Nat) :
+    (0x143#64 + Forms.LoadStore.LdpOffset.offset fieldsP) + BitVec.ofNat 64 i =
+      BitVec.ofNat 64 (0x153 + i) := by
+  have : Forms.LoadStore.LdpOffset.offset fieldsP = 0x10#64 := by decide +kernel
+  rw [this]
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
+  omega
+
+theorem encodeX : Forms.LoadStore.LdpOffset.encode fieldsP = 0x@@irqPair:x@@#32 := by decide +kernel
+
+theorem quietX : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend SynLdpX.stS.regs := by
+  refine ⟨?_, Or.inl ?_⟩ <;> decide +kernel
+
+theorem nonRaiserX :
+    CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord 0x@@irqPair:x@@#32 = true := by
+  decide +kernel
+
+/-- **`ldpArmB` at `SynLdpX.stS`**: the start and the `ldp` case program's run. -/
+private theorem armX (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      Start real IsaWitness.Release.Export.FormInventory.fullInventory SynLdpX.stS c acc
+        0x@@irqPair:x@@#32 sF ∧
+      FormRunOkAt real IsaWitness.Release.Export.FormInventory.fullInventory SynLdpX.stS
+        0x@@irqPair:x@@#32 := by
+  haveI := IsaWitness.Export.S3Fetch.facts
+  haveI := IsaWitness.Release.Export.FormInventory.formsOpen
+  haveI := IsaWitness.Release.missingSysStep_inst
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨c, acc, sF, B⟩ := startP real
+  refine ⟨c, acc, sF, B, ?_⟩
+  have H := B.H
+  rw [SynLdpX.seeReset_stS] at H
+  have hS4 := IsaWitness.Export.S4.s4_fetchInstr
+  have hCL := IsaWitness.Export.C2.cfgAtControlLocal
+  exact CertiFFI.Card.Rules.Release.Export.CardMemArm.ldpArmB
+    (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
+      (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl
+    (fun _ _ h => h) hS4 H 0x@@irqPair:x@@#32 clsP fieldsP encodeX rfl (by decide +kernel)
+    IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
+    (fun s0 ⟨sF, drawn, reach⟩ => by
+      obtain ⟨-, -, hg⟩ := CertiFFI.Card.Rules.Release.Export.SvebM1b.site_view hCL hS4 H reach
+        SynLdpX.readDescDisjoint
+        (st := { s0 with regs :=
+          (Register.SEE.set Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) }) rfl rfl
+      obtain ⟨-, -, -, -, hlse⟩ :=
+        CertiFFI.Card.Rules.Release.Export.SvebM1b.site_mem Forms.LoadStore.LdpOffset.form.seeIndex H reach
+      refine ⟨CertiFFI.Card.Rules.Release.Export.SvebM1b.site_bti hS4 _ H reach SynLdpX.btype,
+        fun h => absurd h (by decide +kernel), hlse, ?_⟩
+      intro st D hr hm
+      have hbase : CertiFFI.Card.Rules.Release.Export.KitLdpPost.baseVal fieldsP.Rn s0.regs = 0x143#64 := by
+        unfold CertiFFI.Card.Rules.Release.Export.KitLdpPost.baseVal
+          IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+        rw [show s0.regs.gpr = SynLdpX.stS.regs.gpr from hg]
+        have h31 : ¬ fieldsP.Rn.toNat = 31 := by decide
+        simp only [h31, ite_false]
+        decide +kernel
+      have htc : Forms.LoadStore.LdpOffset.tc fieldsP = true := by decide +kernel
+      rw [hbase, htc]
+      exact CertiFFI.Card.Rules.Release.Export.SvebM1b.ldp_readReady hCL hS4 H reach
+        SynLdpX.readDescDisjoint hr hm
+        (fun i hi => by rw [va_x]; exact (SynLdpX.readByte_F ⟨0x153 + i, by omega⟩).1 ▸ rfl)
+        (fun i hi => by
+          rw [va_x]
+          exact CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
+            (SynLdpX.normalLeaf_F ⟨0x153 + i, by omega⟩))
+        (by decide +kernel) D)
+
+/-- The witness-only real carrier (`D2049.RatCarrier`). -/
+local instance : SailReal Rat := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+
+/-- **The start and a user cycle at `SynLdpX.stS`** (through `ldp x8, x9, [x0, #0x10]`), at the
+witness-only carrier `Rat`. -/
+theorem cycleX :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF t : State),
+      Start Rat IsaWitness.Release.Export.FormInventory.fullInventory SynLdpX.stS c acc
+        0x@@irqPair:x@@#32 sF ∧
+      UserCycle Rat IsaWitness.Release.Export.FormInventory.fullInventory SynLdpX.stS t := by
+  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  haveI := IsaWitness.Export.S3Fetch.facts
+  haveI := IsaWitness.Release.Export.FormInventory.formsOpen
+  haveI := IsaWitness.Release.missingSysStep_inst
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨c, acc, sF, B, hok⟩ := armX Rat
+  have hst := SynLdpX.seeReset_stS
+  have H := B.H
+  rw [hst] at H
+  have hIn : InScope SynLdpX.stS SynLdpX.stS.regs._PC acc c := by cases H.tr <;> assumption
+  have sc : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF SynLdpX.stS :=
+    ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, by rw [SynLdpX.pc]; decide,
+      H.ready.cfg.debugOff.mdscr.1, ⟨acc, c, H.hacc, hIn⟩⟩
+  have hfw : fetchWord? SynLdpX.stS SynLdpX.stS.regs._PC = some 0x@@irqPair:x@@#32 := by
+    rw [← hwP]; exact fetchWord_of_code codeP
+  obtain ⟨t, hcyc⟩ :
+      ∃ t, UserCycle Rat IsaWitness.Release.Export.FormInventory.fullInventory SynLdpX.stS t :=
+    progress_of_code B.H B.hcs B.hWR B.hRS (by rw [hst]; exact quietX) 0x@@irqPair:x@@#32
+      (by rw [hst]; exact hfw) (by rw [hst]; exact sc) (by rw [hst]; exact hok)
+      nonRaiserX (fun _ _ h => h)
+  exact ⟨c, acc, sF, t, B, hcyc⟩
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.IrqwFu1Arm

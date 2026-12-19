@@ -1,0 +1,605 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundles
+public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+-- The witness modules of the other rows of the claim modules this land pulls into C17.
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit3
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit4
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit5
+public import CertiFFI.Card.Rules.Release.Export.SvebRetArm
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitnessStart
+public import CertiFFI.Card.Rules.Release.Export.SvebCanon
+public import CertiFFI.Card.Bridge.Release.Export.DrawsPure
+public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
+public import CertiFFI.Card.Rules.Release.Export.SvebReachFrame
+public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
+public import CertiFFI.Card.Rules.Release.Export.SvebD2Arms
+public import CertiFFI.Card.Rules.Release.Export.SvebLdpRead
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscLdpArm
+public import CertiFFI.Card.Bridge.ModelIface.Step.Export.RetWriteKeep
+@[expose] public noncomputable section
+set_option autoImplicit false
+
+/-!
+# `Release.Export.D2049.S3HypFullGRows`: D2049 joint witnesses at `IscSealWitness.stS`
+
+Joint witnesses (D2189 generated types) for sve-b's S3-level claims with no top-level `real`
+binder: each holds at `IscSealWitness.stS` (the S3 start bundle's `S3HypFullG` and the reach of
+`ldp x8, x9, [x0, #8]` from `S3HypFullGBundles.stSBundle`), with the closed model's fact
+classes. The reach comes through a user cycle, so it is taken at the WITNESS-ONLY real carrier
+`D2049.RatCarrier` (no claim is stated at it).
+-/
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.S3HypFullGRows
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitness IsaWitness.Export
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundles Sail ArmFull
+open CertiFFI.Card.Rules.Release.Export.SvebM1b (canon_eq_full site_bti site_view site_mem ldp_readReady
+  plannedRead_run pair16)
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscLdpArm (va_i ldpX)
+open CertiFFI.Card.Rules.Release.Export.SvebLeafFlags (normalLeaf_site)
+open CertiFFI.Card.Rules.Release.Export.SveV1Closed (I0 hI0)
+open IsaWitness.Forms.Impl
+
+local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
+
+/-- The SEE-retry view of a state (SEE := 0). -/
+private def seeSt (x : State) : State := { x with regs := ArmFull.Register.SEE.set 0 x.regs }
+
+/-- A state's memory under `stS`'s registers. -/
+private def regSt (x : State) : State := { x with regs := stS.regs }
+
+set_option maxRecDepth 20000
+set_option maxHeartbeats 1800000
+
+/-- D2049 joint witness of `IsaWitness.Release.Export.SvebM1b.site_mem` at `IscSealWitness.stS`. -/
+theorem site_mem_witness :
+    And IsaWitness.ModelIface.ModelFacts.ForArch (And
+    IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts (And
+    IsaWitness.ModelIface.Step.S3Undef.Facts (Exists fun {canon} => Exists fun {inv} => Exists
+    fun {s} => Exists fun {sF} => Exists fun {s0 : IsaWitness.Std.State} => Exists fun {c} =>
+    Exists fun {acc} => Exists fun {drawn} => Exists fun {w} => Exists fun (see : Int) => And
+    (IsaWitness.Std.Cycle.Proof.S3HypFullG canon inv s c acc) (IsaWitness.Std.Cycle.ReachExec s
+    sF s0 drawn w)))) := by
+  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  obtain ⟨c, acc, sF, t, sF', sX, drawn, B, hcyc, -, r⟩ := stSBundle Rat
+  have H := B.H
+  rw [seeReset_stS] at H r
+  exact ⟨inferInstance, inferInstance, inferInstance, _, _, stS, sF', sX, c, acc, drawn, _, 0, H, r⟩
+
+/-- D2049 joint witness of `site_bti` at `IscSealWitness.stS`. -/
+theorem site_bti_witness :
+    Exists fun [IsaWitness.ModelIface.ModelFacts.ForArch] => And
+    IsaWitness.ModelIface.Arch.S3Fetch.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts (And
+    IsaWitness.ModelIface.Step.S3ExecSet.Facts (And IsaWitness.ModelIface.Step.S3ExecChain.Facts
+    (And IsaWitness.ModelIface.Step.S3MemHelpers.Facts (And
+    IsaWitness.Std.Cycle.s4_fetchInstr_stmt (Exists fun {canon} => Exists fun {inv} => Exists fun
+    {s} => Exists fun {sF} => Exists fun {s0 : IsaWitness.Std.State} => Exists fun {c} => Exists
+    fun {acc} => Exists fun {drawn} => Exists fun {w} => Exists fun (see : Int) => And
+    (IsaWitness.Std.Cycle.Proof.S3HypFullG canon inv s c acc) (And
+    (IsaWitness.Std.Cycle.ReachExec s sF s0 drawn w) (Eq s.regs.PSTATE.BTYPE (BitVec.ofNat 2
+    0)))))))))))) := by
+  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  obtain ⟨c, acc, sF, t, sF', sX, drawn, B, hcyc, -, r⟩ := stSBundle Rat
+  have H := B.H
+  rw [seeReset_stS] at H r
+  exact ⟨inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance, S4.s4_fetchInstr, _, _, stS, sF', sX, c, acc,
+    drawn, _, 0, H, r, btype⟩
+
+/-- D2049 joint witness of `site_view` at `IscSealWitness.stS`. -/
+theorem site_view_witness :
+    Exists fun [IsaWitness.ModelIface.ModelFacts.ForArch] => And
+    IsaWitness.ModelIface.Arch.S3Fetch.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts (And
+    IsaWitness.ModelIface.Step.S3ExecSet.Facts (And IsaWitness.ModelIface.Step.S3ExecChain.Facts
+    (And IsaWitness.ModelIface.Step.S3MemHelpers.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts (And
+    IsaWitness.ModelIface.Arch.S3Straddle.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts (And
+    IsaWitness.ModelIface.Step.S3Undef.Facts (And IsaWitness.Std.ArchFacts.CfgAtControlLocal (And
+    IsaWitness.Std.Cycle.s4_fetchInstr_stmt (Exists fun {canon} => Exists fun {inv} => Exists fun
+    {s} => Exists fun {sF} => Exists fun {s0 : IsaWitness.Std.State} => Exists fun {st :
+    IsaWitness.Std.State} => Exists fun {c} => Exists fun {acc} => Exists fun {drawn} => Exists
+    fun {w} => Exists fun {see : Int} => And (IsaWitness.Std.Cycle.Proof.S3HypFullG canon inv s c
+    acc) (And (IsaWitness.Std.Cycle.ReachExec s sF s0 drawn w) (And
+    (IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s) (And (Eq st.regs (ArmFull.Register.SEE.set
+    see s0.regs)) (Eq st.mem s0.mem)))))))))))))))))))) := by
+  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  obtain ⟨c, acc, sF, t, sF', sX, drawn, B, hcyc, -, r⟩ := stSBundle Rat
+  have H := B.H
+  rw [seeReset_stS] at H r
+  exact ⟨inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance, C2.cfgAtControlLocal, S4.s4_fetchInstr, _, _, stS,
+    sF', sX, seeSt sX, c, acc, drawn, _, 0, H, r, readDescDisjoint, rfl, rfl⟩
+
+/-- D2049 joint witness of `IsaWitness.Release.Export.SvebM1b.reach_regs` at `IscSealWitness.stS`.
+    -/
+theorem reach_regs_witness :
+    Exists fun [IsaWitness.ModelIface.ModelFacts.ForArch] => And
+    IsaWitness.ModelIface.Arch.S3Fetch.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts (And
+    IsaWitness.ModelIface.Step.S3ExecSet.Facts (And IsaWitness.ModelIface.Step.S3ExecChain.Facts
+    (And IsaWitness.ModelIface.Step.S3MemHelpers.Facts (Exists fun {canon} => Exists fun {inv} =>
+    Exists fun {s} => Exists fun {sF} => Exists fun {s0 : IsaWitness.Std.State} => Exists fun {c}
+    => Exists fun {acc} => Exists fun {drawn} => Exists fun {w} => And
+    IsaWitness.Std.Cycle.s4_fetchInstr_stmt (And (IsaWitness.Std.Cycle.Proof.S3HypFullG canon inv
+    s c acc) (IsaWitness.Std.Cycle.ReachExec s sF s0 drawn w)))))))))) := by
+  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  obtain ⟨c, acc, sF, t, sF', sX, drawn, B, hcyc, -, r⟩ := stSBundle Rat
+  have H := B.H
+  rw [seeReset_stS] at H r
+  exact ⟨inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance, _, _, stS, sF', sX, c, acc, drawn, _,
+    S4.s4_fetchInstr, H, r⟩
+
+/-- D2049 joint witness of `IsaWitness.Release.Export.SvebM1b.reach_el0ReadByte` at
+    `IscSealWitness.stS`. -/
+theorem reach_el0ReadByte_witness :
+    Exists fun [IsaWitness.ModelIface.ModelFacts.ForArch] => And
+    IsaWitness.ModelIface.Arch.S3Fetch.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts (And
+    IsaWitness.ModelIface.Step.S3ExecSet.Facts (And IsaWitness.ModelIface.Step.S3ExecChain.Facts
+    (And IsaWitness.ModelIface.Step.S3MemHelpers.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts (And
+    IsaWitness.ModelIface.Arch.S3Straddle.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts (And
+    IsaWitness.Std.ArchFacts.CfgAtControlLocal (And IsaWitness.Std.Cycle.s4_fetchInstr_stmt
+    (Exists fun {canon} => Exists fun {inv} => Exists fun {s} => Exists fun {sF} => Exists fun
+    {s0 : IsaWitness.Std.State} => Exists fun {c} => Exists fun {acc} => Exists fun {drawn} =>
+    Exists fun {w} => And (IsaWitness.Std.Cycle.Proof.S3HypFullG canon inv s c acc) (And
+    (IsaWitness.Std.Cycle.ReachExec s sF s0 drawn w)
+    (IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s))))))))))))))))) := by
+  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  obtain ⟨c, acc, sF, t, sF', sX, drawn, B, hcyc, -, r⟩ := stSBundle Rat
+  have H := B.H
+  rw [seeReset_stS] at H r
+  exact ⟨inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, C2.cfgAtControlLocal, S4.s4_fetchInstr, _, _, stS, sF', sX, c,
+    acc, drawn, _, H, r, readDescDisjoint⟩
+
+/-- D2049 joint witness of `IsaWitness.Release.Export.SvebM1b.cycle_el0ReadByte` at
+    `IscSealWitness.stS`. -/
+theorem cycle_el0ReadByte_witness :
+    Exists fun [IsaWitness.ModelIface.ModelFacts.ForArch] => And
+    IsaWitness.ModelIface.Arch.S3Fetch.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts (And
+    IsaWitness.ModelIface.Step.S3ExecSet.Facts (And IsaWitness.ModelIface.Step.S3ExecChain.Facts
+    (And IsaWitness.ModelIface.Step.S3MemHelpers.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts (And
+    IsaWitness.ModelIface.Arch.S3Straddle.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts (And
+    IsaWitness.Std.ArchFacts.CfgAtControlLocal (And IsaWitness.Std.Cycle.s4_fetchInstr_stmt
+    (Exists fun {canon} => Exists fun {inv} => Exists fun {s} => Exists fun {sF} => Exists fun
+    {s0 : IsaWitness.Std.State} => Exists fun {t : IsaWitness.Std.State} => Exists fun {c} =>
+    Exists fun {acc} => Exists fun {drawn} => Exists fun {w} => And
+    (IsaWitness.Std.Cycle.Proof.S3HypFullG canon inv s c acc) (And
+    (IsaWitness.Std.Cycle.ReachExec s sF s0 drawn w) (And (Eq t.mem s0.mem) (And (∀ (q : BitVec
+    64), Eq (IsaWitness.Std.Translate.cfgAt t q) (IsaWitness.Std.Translate.cfgAt s q))
+    (IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s))))))))))))))))))) := by
+  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  obtain ⟨c, acc, sF, t, sF', sX, drawn, B, hcyc, -, r⟩ := stSBundle Rat
+  have H := B.H
+  rw [seeReset_stS] at H r
+  exact ⟨inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, C2.cfgAtControlLocal, S4.s4_fetchInstr, _, _, stS, sF', sX,
+    regSt sX, c, acc, drawn, _, H, r, rfl, fun q => C2.cfgAtControlLocal stS (regSt sX) q (by
+      intro l _
+      have A : IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts := inferInstance
+      exact A.agree_of_frames (fp := []) (g := id) (fun _ => rfl) (fun _ h => nomatch h)
+        stS.regs l (List.mem_singleton_self l)), readDescDisjoint⟩
+
+/-- D2049 joint witness of `normalLeaf_site` at
+    `IscSealWitness.stS`. -/
+theorem normalLeaf_site_witness :
+    Exists fun [IsaWitness.ModelIface.ModelFacts.ForArch] => And
+    IsaWitness.ModelIface.Arch.S3Fetch.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts (And
+    IsaWitness.ModelIface.Step.S3ExecSet.Facts (And IsaWitness.ModelIface.Step.S3ExecChain.Facts
+    (And IsaWitness.ModelIface.Step.S3MemHelpers.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts (And
+    IsaWitness.ModelIface.Arch.S3Straddle.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts (And
+    IsaWitness.ModelIface.Step.S3Undef.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts (And
+    IsaWitness.Std.ArchFacts.CfgAtControlLocal (And IsaWitness.Std.Cycle.s4_fetchInstr_stmt
+    (Exists fun {canon} => Exists fun {inv} => Exists fun {s} => Exists fun {sF} => Exists fun
+    {s0 : IsaWitness.Std.State} => Exists fun {st : IsaWitness.Std.State} => Exists fun {c} =>
+    Exists fun {acc} => Exists fun {drawn} => Exists fun {w} => Exists fun {see : Int} => And
+    (IsaWitness.Std.Cycle.Proof.S3HypFullG canon inv s c acc) (And
+    (IsaWitness.Std.Cycle.ReachExec s sF s0 drawn w) (And (Eq st.regs (ArmFull.Register.SEE.set
+    see s0.regs)) (And (Eq st.mem s0.mem) (Exists fun {x : BitVec 64} =>
+    IsaWitness.Release.Export.ReadReadyView.NormalLeaf s x))))))))))))))))))))) := by
+  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  obtain ⟨c, acc, sF, t, sF', sX, drawn, B, hcyc, -, r⟩ := stSBundle Rat
+  have H := B.H
+  rw [seeReset_stS] at H r
+  exact ⟨inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance, inferInstance, C2.cfgAtControlLocal,
+    S4.s4_fetchInstr, _, _, stS, sF', sX, seeSt sX, c, acc, drawn, _, 0, H, r, rfl, rfl, _,
+    normalLeaf 0 (by omega)⟩
+
+/-- D2049 joint witness of `IsaWitness.Release.Export.SvebM1b.hti_of_s3` at `IscSealWitness.stS`. -/
+theorem hti_of_s3_witness :
+    And IsaWitness.ModelIface.Step.StepFacts (Exists fun
+    [IsaWitness.ModelIface.ModelFacts.ForArch] => And IsaWitness.ModelIface.Arch.S3Fetch.Facts
+    (And IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts (And
+    IsaWitness.ModelIface.Step.S3ExecSet.Facts (And IsaWitness.ModelIface.Step.S3ExecChain.Facts
+    (And IsaWitness.ModelIface.Step.S3MemHelpers.Facts (And
+    IsaWitness.Std.Cycle.s4_fetchInstr_stmt (Exists fun {canon} => Exists fun {inv} => Exists fun
+    {s} => Exists fun {c} => Exists fun {acc} => And (IsaWitness.Std.Cycle.Proof.S3HypFullG canon
+    inv s c acc) (Exists fun w => Exists fun sF => Exists fun sX => Exists fun drawn =>
+    IsaWitness.Std.Cycle.ReachExec s sF sX drawn w))))))))))) := by
+  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  obtain ⟨c, acc, sF, t, sF', sX, drawn, B, hcyc, -, r⟩ := stSBundle Rat
+  have H := B.H
+  rw [seeReset_stS] at H r
+  exact ⟨inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance, inferInstance, S4.s4_fetchInstr, _, _, stS, c, acc,
+    H, _, sF', sX, drawn, r⟩
+/-- D2049 joint witness of `IsaWitness.Release.Export.SvebM1b.ret_prog_run_K` at a real executing
+state: the SEE-set decode state reached from `IscSealWitness.stS`, with `K := StepReady` (kept by
+every profiling call under `Debug.Off`, as in `ret_arm`). -/
+theorem ret_prog_run_K_witness :
+    ∃ (Rn : BitVec 5) (s : State), IsaWitness.Forms.Impl.Forms.Branch.gcsPushAt s.regs = false ∧
+    ∃ K : State → Prop, (∀ st : State, st.regs = CertiFFI.Card.Rules.Release.Export.SvebM1b.retRegs s.regs
+    → st.mem = s.mem → K st) ∧ (∀ (st : State) (op : ProfOp), K st → ∃ t, (Call.profile op).run
+    st = .ok () t ∧ K t) := by
+  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  obtain ⟨c, acc, sF, t, sF', sX, drawn, B, hcyc, -, r⟩ := stSBundle Rat
+  have H := B.H
+  rw [seeReset_stS] at H r
+  obtain ⟨-, -, eu, -, -⟩ := site_mem 0 H r
+  have hSR : UserView.StepReady (seeSt sX) := eu.1.1.1.1
+  have hFr : ExecFrame (seeSt sX).regs := eu.1.1.2.1
+  have hgcs : IsaWitness.Forms.Impl.Forms.Branch.gcsPushAt (seeSt sX).regs = false :=
+    CertiFFI.Card.Rules.Release.Export.ExcCallOk.gcsPushAtOff (CertiFFI.Card.Rules.Release.Export.ExcCallOk.gcsOff
+      (CertiFFI.Card.Rules.Release.Export.ExcCallOk.excCtx_of hSR.off hSR.user hFr))
+  refine ⟨0#5, seeSt sX, hgcs, UserView.StepReady, fun st h1 _ => ?_, fun st op hs => ?_⟩
+  · exact IsaWitness.Export.RetWriteKeep.stepReady_same_regs
+      (s := { seeSt sX with regs := CertiFFI.Card.Rules.Release.Export.SvebM1b.retRegs (seeSt sX).regs })
+      h1 (IsaWitness.Export.RetWriteKeep.stepReady_retRegs _ hSR)
+  · obtain ⟨t, run, mem, tags, ev, -, rest⟩ :=
+      IsaWitness.ModelIface.Arch.S3ProfileOff.Facts.profileOff st op hs.off hs.user
+    have dbg := IsaWitness.ModelIface.Arch.S3ProfileOff.Facts.call_profile_readinessDebug_of_off
+      hs.off op run
+    exact ⟨t, run, IsaWitness.Std.UserView.CycleExecuteFrames.stepReady_of_quiet hs mem tags ev
+      rest dbg⟩
+
+/-- D2049 joint witness of `IsaWitness.Release.Export.SvebM1b.ldp_arm` at `IscSealWitness.stS`,
+the card's `ldp x8, x9, [x0, #8]` at its PC (as `IscLdpArm.ldpW0_arm`). -/
+theorem ldp_arm_witness :
+    Exists fun {Q : ∀ {α : Type}, IsaWitness.Std.State → IsaWitness.Std.Call α → Prop} => Exists
+    fun {V : IsaWitness.Std.Prog → Prop} => Exists fun (I : IsaWitness.Forms.Api.Instance (fun
+    {α} => Q) V) => Exists fun (hI : I.data = IsaWitness.Forms.Export.data) => Exists fun
+    [IsaWitness.Forms.Export.Inventory.MissingSysValid (fun {α} => Q) V] => Exists fun
+    [IsaWitness.ModelIface.ModelFacts.ForArch] => And IsaWitness.ModelIface.Arch.S3Fetch.Facts
+    (And IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts (And
+    IsaWitness.ModelIface.Step.S3ExecSet.Facts (And IsaWitness.ModelIface.Step.S3ExecChain.Facts
+    (And IsaWitness.ModelIface.Step.S3MemHelpers.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts (Exists fun {real : Type} =>
+    Exists fun [Sail.SailReal real] => Exists fun {inv : IsaWitness.Std.Cycle.InventoryWitnesses}
+    => Exists fun {u : IsaWitness.Std.State} => Exists fun {c0} => Exists fun {acc} => And
+    IsaWitness.Std.Cycle.s4_fetchInstr_stmt (And (IsaWitness.Std.Cycle.Proof.S3HypFullG
+    (IsaWitness.Forms.Export.Inventory.canon I hI) inv u c0 acc) (Exists fun (w : BitVec 32) =>
+    And (Eq (IsaWitness.Std.Cycle.classifyForm w) (Option.some
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form)) (Exists fun (x :
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields) => And (Eq
+    (IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.encode x) w) (And (Eq x.sf 1#1) (And (Eq
+    (IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.ovLDP x) false) (And (x.Rn.toNat ≠ 31) (And
+    (type_of% IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor) (∀ s0 :
+    IsaWitness.Std.State, (∃ sF drawn, IsaWitness.Std.Cycle.ReachExec u sF s0 drawn w) →
+    IsaWitness.Std.btiFault { s0 with regs := (ArmFull.Register.SEE.set
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) } = false ∧
+    IsaWitness.Std.featureAt s0.regs .FEAT_LSE2 = true ∧ ∀ (st : IsaWitness.Std.State) (D :
+    ArmFull.AccessDescriptor), st.regs = ArmFull.Register.SEE.set
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs → st.mem = s0.mem →
+    IsaWitness.Std.Leak.ReadReady st (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 x.Rn s0.regs +
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset x) (IsaWitness.Forms.Impl.Mem.accGPR0
+    .MemOp_LOAD false false true D (ArmFull.Register.SEE.set
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs))
+    (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) true))))))))))))))))))))))))))))) := by
+  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  obtain ⟨c, acc, sF, t, sF', sX, drawn, B, hcyc, -, r⟩ := stSBundle Rat
+  have H := B.H
+  rw [seeReset_stS] at H r
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid
+  have H' : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0
+      hI0) IsaWitness.Release.Export.FormInventory.fullInventory stS c acc := by
+    rw [canon_eq_full]; exact H
+  have hCL := C2.cfgAtControlLocal
+  have hS4 := S4.s4_fetchInstr
+  refine ⟨@IsaWitness.Std.Cycle.Proof.CensusEncQV2, IsaWitness.Release.Export.FormInventory.quiet, I0,
+      hI0, CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid, inferInstance, inferInstance,
+      inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+      inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+      inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+      inferInstance, inferInstance, Rat, inferInstance, _, stS, c, acc, hS4, H', 0x@@isc0:x@@#32,
+    CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscLdpArm.cls, ldpX,
+    CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscLdpArm.encode_ldpX, rfl, by decide +kernel, by decide,
+    IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor, fun s0 ⟨sF0, drawn0, reach⟩ => ?_⟩
+  obtain ⟨-, -, hg⟩ := site_view hCL hS4 H reach readDescDisjoint
+    (st := { s0 with regs := (Register.SEE.set Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) })
+        rfl rfl
+  obtain ⟨-, -, -, -, hlse⟩ :=
+    site_mem Forms.LoadStore.LdpOffset.form.seeIndex H reach
+  refine ⟨site_bti hS4 _ H reach btype, hlse, ?_⟩
+  intro st D hr hm
+  have hbase : IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+      ldpX.Rn s0.regs = 0#64 := by
+    unfold IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+    rw [show s0.regs.gpr = stS.regs.gpr from hg]
+    have h31 : ¬ ldpX.Rn.toNat = 31 := by decide
+    simp only [h31, if_false]
+    decide +kernel
+  have hp : IsaWitness.Forms.Impl.LdstKit.pbytes2 64 = 16 := by decide
+  rw [hbase, hp]
+  exact ldp_readReady hCL hS4 H reach readDescDisjoint hr hm
+    (fun i hi => by
+      rw [va_i]; exact (readByte (8 + i) (by omega)).1 ▸ rfl)
+    (fun i hi => by
+      rw [va_i]
+      exact normalLeaf_site hCL hS4 H reach hr hm
+        (normalLeaf (8 + i) (by omega)))
+    (by decide +kernel) D
+
+/-- D2049 joint witness of `ldp_readReady` at `IscSealWitness.stS`: the reached SEE-set state of
+`ldp x8, x9, [x0, #8]`, its 16 bytes at VA 8. -/
+theorem ldp_readReady_witness :
+    Exists fun [IsaWitness.ModelIface.ModelFacts.ForArch] => And
+    IsaWitness.ModelIface.Arch.S3Fetch.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts (And
+    IsaWitness.ModelIface.Step.S3ExecSet.Facts (And IsaWitness.ModelIface.Step.S3ExecChain.Facts
+    (And IsaWitness.ModelIface.Step.S3MemHelpers.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts (And
+    IsaWitness.ModelIface.Arch.S3Straddle.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts (And
+    IsaWitness.ModelIface.Step.S3Undef.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts (And
+    IsaWitness.Std.ArchFacts.CfgAtControlLocal (And IsaWitness.Std.Cycle.s4_fetchInstr_stmt
+    (Exists fun {canon : IsaWitness.Std.Cycle.InventoryWitnesses} => Exists fun {inv :
+    IsaWitness.Std.Cycle.InventoryWitnesses} => Exists fun {s : IsaWitness.Std.State} => Exists
+    fun {sF} => Exists fun {s0 : IsaWitness.Std.State} => Exists fun {st : IsaWitness.Std.State}
+    => Exists fun {c} => Exists fun {acc} => Exists fun {drawn} => Exists fun {w : BitVec 32} =>
+    Exists fun {see : Int} => And (IsaWitness.Std.Cycle.Proof.S3HypFullG canon inv s c acc) (And
+    (IsaWitness.Std.Cycle.ReachExec s sF s0 drawn w) (And
+    (IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s) (And (st.regs = ArmFull.Register.SEE.set
+    see s0.regs) (And (st.mem = s0.mem) (Exists fun (va : BitVec 64) => And (∀ i < 16,
+    (IsaWitness.Std.Translate.el0ReadByte? s (va + BitVec.ofNat 64 i)).isSome) (And (∀ i < 16,
+    IsaWitness.Release.Export.ReadReadyView.NormalLeaf st (va + BitVec.ofNat 64 i)) (va.toNat +
+    16 ≤ 2 ^ 55)))))))))))))))))))))))))))))))))) := by
+  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  obtain ⟨c, acc, sF, t, sF', sX, drawn, B, hcyc, -, r⟩ := stSBundle Rat
+  have H := B.H
+  rw [seeReset_stS] at H r
+  have hCL := C2.cfgAtControlLocal
+  have hS4 := S4.s4_fetchInstr
+  exact ⟨inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+      inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+      inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+      inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+      inferInstance, inferInstance, C2.cfgAtControlLocal, S4.s4_fetchInstr, _, _, stS, sF', sX,
+      seeSt sX, c, acc, drawn, _, 0, H, r,
+    readDescDisjoint, rfl, rfl, (0#64 + Forms.LoadStore.LdpOffset.offset ldpX),
+    fun i hi => by
+      rw [va_i]; exact (readByte (8 + i) (by omega)).1 ▸ rfl,
+    fun i hi => by
+      rw [va_i]
+      exact normalLeaf_site hCL hS4 H r (st := seeSt sX) (see := 0) rfl rfl
+        (normalLeaf (8 + i) (by omega)),
+    by decide +kernel⟩
+
+/-- D2049 joint witness of `IsaWitness.Release.Export.SvebM1b.ldp_value_of_view` at
+`IscSealWitness.stS`: the 16 bytes at VA 8 (`sealLR`, 0), planned from the `ldp`'s `ReadReady`. -/
+theorem ldp_value_of_view_witness :
+    Exists fun [IsaWitness.ModelIface.ModelFacts.ForArch] => And
+    IsaWitness.ModelIface.Arch.S3Fetch.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts (And
+    IsaWitness.ModelIface.Step.S3ExecSet.Facts (And IsaWitness.ModelIface.Step.S3ExecChain.Facts
+    (And IsaWitness.ModelIface.Step.S3MemHelpers.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts (And
+    IsaWitness.ModelIface.Arch.S3Straddle.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts (And
+    IsaWitness.ModelIface.Step.S3Undef.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts (And
+    IsaWitness.Std.ArchFacts.CfgAtControlLocal (And IsaWitness.Std.Cycle.s4_fetchInstr_stmt
+    (Exists fun {canon : IsaWitness.Std.Cycle.InventoryWitnesses} => Exists fun {inv :
+    IsaWitness.Std.Cycle.InventoryWitnesses} => Exists fun {s : IsaWitness.Std.State} => Exists
+    fun {sF} => Exists fun {s0 : IsaWitness.Std.State} => Exists fun {c} => Exists fun {acc} =>
+    Exists fun {drawn} => Exists fun {w : BitVec 32} => And
+    (IsaWitness.Std.Cycle.Proof.S3HypFullG canon inv s c acc) (And
+    (IsaWitness.Std.Cycle.ReachExec s sF s0 drawn w) (And
+    (IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s) (Exists fun (va : BitVec 64) => Exists fun
+    (lo : BitVec 64) => Exists fun (hi : BitVec 64) => And (∀ i < 16,
+    IsaWitness.Std.Translate.el0ReadByte? s (va + BitVec.ofNat 64 i) = some
+    ((CertiFFI.Card.Rules.Release.Export.SvebM1b.pair16 lo hi).extractLsb' (8 * i) 8)) (Exists fun (st :
+    IsaWitness.Std.State) => Exists fun (t1 : IsaWitness.Std.State) => Exists fun (see : Int) =>
+    Exists fun (v : BitVec (16 * 8)) => And (st.regs = ArmFull.Register.SEE.set see s0.regs) (And
+    (st.mem = s0.mem) (And (∀ i < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf st (va +
+    BitVec.ofNat 64 i)) (CertiFFI.Card.Rules.Release.Export.SvebM1b.PlannedReadPost st va 16 v
+    t1)))))))))))))))))))))))))))))))))) := by
+  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  obtain ⟨c, acc, sF, t, sF', sX, drawn, B, hcyc, -, r⟩ := stSBundle Rat
+  have H := B.H
+  rw [seeReset_stS] at H r
+  have hCL := C2.cfgAtControlLocal
+  have hS4 := S4.s4_fetchInstr
+  have hRR := ldp_readReady hCL hS4 H r readDescDisjoint
+    (st := seeSt sX) (see := 0) rfl rfl (va := (0#64 + Forms.LoadStore.LdpOffset.offset ldpX))
+    (fun i hi => by rw [va_i]; exact (readByte (8 + i) (by omega)).1 ▸ rfl)
+    (fun i hi => by
+      rw [va_i]
+      exact normalLeaf_site hCL hS4 H r (st := seeSt sX) (see := 0) rfl rfl
+        (normalLeaf (8 + i) (by omega)))
+    (by decide +kernel) acc
+  obtain ⟨v, t1, -, hp⟩ := plannedRead_run hRR
+  have pb : ∀ i < 16, pageByte (8 + i) =
+      (pair16 sealLR 0#64).extractLsb' (8 * i) 8 := by
+    decide +kernel
+  exact ⟨inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+      inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+      inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+      inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+      inferInstance, inferInstance, C2.cfgAtControlLocal, S4.s4_fetchInstr, _, _, stS, sF', sX, c,
+      acc, drawn, _, H, r,
+    readDescDisjoint, (0#64 + Forms.LoadStore.LdpOffset.offset ldpX), sealLR, 0#64,
+    fun i hi => by
+      rw [va_i, (readByte (8 + i) (by omega)).1, pb i hi],
+    seeSt sX, t1, 0, v, rfl, rfl,
+    fun i hi => by
+      rw [va_i]
+      exact normalLeaf_site hCL hS4 H r (st := seeSt sX) (see := 0) rfl rfl
+        (normalLeaf (8 + i) (by omega)), hp⟩
+
+/-- D2049 joint witness of `IsaWitness.Release.Export.SvebM1b.plannedRead_view` at the reached
+SEE-set state of `IscSealWitness.stS`: the planned 16-byte read at VA 0. -/
+theorem plannedRead_view_witness :
+    Exists fun [IsaWitness.ModelIface.ModelFacts.ForArch] => And
+    IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts (Exists fun {s :
+    IsaWitness.Std.State} => Exists fun {t : IsaWitness.Std.State} => Exists fun {va : BitVec 64}
+    => Exists fun {n : Nat} => Exists fun {v : BitVec (n * 8)} => And
+    (CertiFFI.Card.Rules.Release.Export.SvebM1b.PlannedReadPost s va n v t) (And
+    (IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s) (And (∀ (i : Nat), instLTNat.lt i n → Eq
+    (IsaWitness.Std.Translate.el0ReadByte? s (instHAdd.hAdd va (BitVec.ofNat 64 i))).isSome
+    Bool.true) (And (Eq (IsaWitness.Std.Mem.Store.isAligned va n) Bool.false → ∀ (i : Nat),
+    instLTNat.lt i n → CertiFFI.Card.Rules.Release.Export.ReadReadyView.UnalignedReadOk s (instHAdd.hAdd
+    va (BitVec.ofNat 64 i))) (Exists fun i => instLTNat.lt i n)))))))))))))))))) := by
+  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  obtain ⟨c, acc, sF, t, sF', sX, drawn, B, hcyc, -, r⟩ := stSBundle Rat
+  have H := B.H
+  rw [seeReset_stS] at H r
+  have hCL := C2.cfgAtControlLocal
+  have hS4 := S4.s4_fetchInstr
+  have zeroAdd : ∀ i : Nat, 0#64 + BitVec.ofNat 64 i = BitVec.ofNat 64 i := fun i =>
+    BitVec.zero_add _
+  have hRR := ldp_readReady hCL hS4 H r readDescDisjoint
+    (st := seeSt sX) (see := 0) rfl rfl (va := 0#64)
+    (fun i hi => by rw [zeroAdd]; exact (readByte i (by omega)).1 ▸ rfl)
+    (fun i hi => by
+      rw [zeroAdd]
+      exact normalLeaf_site hCL hS4 H r (st := seeSt sX) (see := 0) rfl rfl
+        (normalLeaf i (by omega)))
+    (by decide +kernel) acc
+  obtain ⟨v, t1, -, hp⟩ := plannedRead_run hRR
+  obtain ⟨rd, dis, -⟩ := site_view hCL hS4 H r readDescDisjoint
+    (st := seeSt sX) (see := 0) rfl rfl
+  exact ⟨inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+      inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+      inferInstance, inferInstance, inferInstance, seeSt sX, t1, 0#64, 16, v, hp, dis,
+    fun i hi => by rw [rd, zeroAdd, (readByte i (by omega)).1]; rfl,
+    fun h => absurd h (by decide +kernel), 0, by omega⟩
+
+/-- D2049 joint witness of `IsaWitness.Release.Export.SvebM1b.eq_of_bytes` (no row on main; the
+claim module is pulled into this land's C17 set by the rows above): one byte, both zero. -/
+theorem eq_of_bytes_witness :
+    ∃ (n : Nat) (a b : BitVec (n * 8)),
+      ∀ i < n, a.extractLsb' (8 * i) 8 = b.extractLsb' (8 * i) 8 :=
+  ⟨1, 0, 0, fun _ _ => rfl⟩
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.S3HypFullGRows

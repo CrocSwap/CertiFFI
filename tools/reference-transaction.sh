@@ -197,6 +197,9 @@ for r in rows:
         bad.append(f"bad row {r}")
     elif r[0] == "file":
         files[r[1]] = r[2]
+for required in ("tools/gates.py", "tools/regen.py", "tools/owner_records.py"):
+    if required not in files:
+        bad.append(f"{required} missing lock row")
 for path, h in files.items():
     if path not in tree:
         bad.append(f"{path} missing")
@@ -325,9 +328,16 @@ while read -r old new ref; do
   if [ -n "$links" ]; then
     say "master -> $new REFUSED: $links"; rc=1; continue
   fi
-  t=$(mktemp -d /tmp/phasec-gate.XXXXXX)
-  if ! git archive "$new" tools/gates.py | tar -x -C "$t" 2>/dev/null || [ ! -f "$t/tools/gates.py" ]; then
-    say "master -> $new REFUSED: the commit has no tools/gates.py"; case $t in /tmp/phasec-gate.*) rm -rf -- "$t" ;; esac; rc=1; continue
+  # D2557. The isolated gate loads its own adjacent regeneration helper.
+  if [[ ${CF_REGEN_INPUTS:-} != /* || ! -f $CF_REGEN_INPUTS || -L $CF_REGEN_INPUTS ]]; then
+    say "master -> $new REFUSED: CF_REGEN_INPUTS must name an absolute regular non-symlink file"; rc=1; continue
+  fi
+  t=$(mktemp -d /tmp/phasec-gate.XXXXXX) || { say "master -> $new REFUSED: gate scratch unavailable"; rc=1; continue; }
+  if ! git archive "$new" tools/gates.py tools/regen.py tools/owner_records.py | tar -x -C "$t" 2>/dev/null ||
+      ! cmp -s "$t/tools/gates.py" <(git show "$new:tools/gates.py") ||
+      ! cmp -s "$t/tools/owner_records.py" <(git show "$new:tools/owner_records.py") ||
+      ! cmp -s "$t/tools/regen.py" <(git show "$new:tools/regen.py"); then
+    say "master -> $new REFUSED: cannot extract exact gates.py, owner_records.py and regen.py"; case $t in /tmp/phasec-gate.*) rm -rf -- "$t" ;; esac; rc=1; continue
   fi
   blog="$t/build.log"
   # every lean_lib of the commit's lakefile (defaultTargets may omit one; its modules must be built
@@ -362,7 +372,7 @@ PY
     fi
     case $t in /tmp/phasec-gate.*) rm -rf -- "$t" ;; esac; rc=1; continue
   fi
-  if ! out=$(python3 -I "$t/tools/gates.py" --root "$w" --base "$old" --build-log "$blog" --build-wall "$wall" 2>&1); then
+  if ! out=$(CF_REGEN_INPUTS="$CF_REGEN_INPUTS" python3 -I "$t/tools/gates.py" --root "$w" --base "$old" --build-log "$blog" --build-wall "$wall" 2>&1); then
     say "master -> $new REFUSED: gates failed (root $w)"; echo "$out" >&2; echo "$out" >> "$logf"; rc=1
   else
     # burn-3 S1: the checks above ran before the build; re-run them after the build and gates, so a

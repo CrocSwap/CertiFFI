@@ -1,0 +1,44 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Bridge.Release.TwoRun.RetOffDefs
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRef
+open IsaWitness.Forms.Impl
+set_option autoImplicit false
+
+def x0 : Forms.LoadStore.StpPre.Fields := @site{fieldsRuntime_decWord0}
+
+def x1 : Forms.LoadStore.StpOffset.Fields := @site{fieldsRuntime_decWord1}
+
+def x2 : Forms.LoadStore.StpOffset.Fields := @site{fieldsRuntime_decWord2}
+
+def x3 : Forms.LoadStore.StpOffset.Fields := @site{fieldsRuntime_decWord3}
+
+def x5 : Forms.LoadStore.LdrImmU.Fields := @site{fieldsRuntime_decWord5}
+
+def x10 : Forms.LoadStore.LdrImmU.Fields := @site{fieldsRuntime_decWord26}
+
+def x21 : Forms.LoadStore.LdrImmU.Fields := @site{fieldsRuntime_decMiWord3}
+
+def x27 : Forms.LoadStore.LdrImmU.Fields := @site{fieldsRuntime_decMiWord9}
+
+def x31 : Forms.LoadStore.LdrImmU.Fields := @site{fieldsRuntime_decMiWord13}
+
+def x32 : Forms.LoadStore.LdrImmU.Fields := @site{fieldsRuntime_decMiWord14}
+
+def x33 : Forms.LoadStore.StrImmU.Fields := @site{fieldsRuntime_decMiWord15}
+
+def x34 : Forms.LoadStore.StrImmU.Fields := @site{fieldsRuntime_decMiWord16}
+
+def x36 : Forms.LoadStore.StrImmU.Fields := @site{fieldsRuntime_decMiWord18}
+
+def x41 : Forms.LoadStore.LdpOffset.Fields := @site{fieldsRuntime_decWord19}
+
+def x42 : Forms.LoadStore.LdpOffset.Fields := @site{fieldsRuntime_decWord20}
+
+def x43 : Forms.LoadStore.LdpOffset.Fields := @site{fieldsRuntime_decWord21}
+
+def x44 : Forms.LoadStore.LdpPost.Fields := @site{fieldsRuntime_decWord22}
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRef

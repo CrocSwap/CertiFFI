@@ -1,0 +1,324 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Rules.Release.Export.SvcCycleAF
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SvcVarAF
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStoreArmAF
+public import CertiFFI.Card.Rules.Release.Export.CardProgress
+public import CertiFFI.Card.Execution.Release.Export.SveObserver
+public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSvc
+public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSyncEnd
+public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.ReceiptTransport
+public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+
+/-!
+# [X] `Release.Export.SvcCycleAFWitness`: AF=0 code-leaf witness for `SvcCycleAF` (Doug D2169)
+
+Instantiates `SvcCycleAF.svcCycle_af` (no `noUpd`) at `SvcVarAF.stSvcAF` (where `AF = 0` on the
+code leaf, `HA = 1`, and every fetch alt has `alt.update.isSome`), AND exercises every preservation
+lemma in `SvcCycleAF` jointly on the post-cycle state `v`.
+-/
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SvcCycleAFWitness
+open CertiFFI.Card.Execution.Assumptions
+open CertiFFI.Card.Tests.State
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open Sail ArmFull ArmFull.Functions
+open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
+open IsaWitness.Release.Instruction.Translation IsaWitness.ModelIface.Arch.L3A.Chain
+open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView IsaWitness.Forms.Impl
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWAF CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SvcVarAF
+open IsaWitness.Release.Export.ReadReadyView
+open CertiFFI.Card.Rules.Release.Export.SvcCycleAF CertiFFI.Card.Rules.Release.Export.ReadReadyView
+open IsaWitness.Release.TwoRun
+set_option autoImplicit false
+set_option maxRecDepth 20000
+set_option maxHeartbeats 1800000
+
+theorem startSvcAF (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      Start real IsaWitness.Release.Export.FormInventory.fullInventory stSvcAF c acc
+        0x@@svc:x@@#32 sF := by
+  haveI : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
+  haveI : IsaWitness.Cycle.Proof.S3V2Top.Leaves := s3V2Leaves_of_remaining
+  haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
+    s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
+  have hst := seeReset_stSvcAF
+  have N : NextWordFacts IsaWitness.Release.Export.FormInventory.fullInventory stSvcAF
+      0x@@svc_byte0:02x@@#8 0x@@svc_byte1:02x@@#8 0x@@svc_byte2:02x@@#8 0x@@svc_byte3:x@@#8 :=
+    { hcfg := by
+        obtain ⟨c, acc, ha, hIn, hoa⟩ := IscVarW.cfg0
+        have hr : stSvcAF.regs = IscVarW.stS.regs := regs_eq_svc
+        have ho : stSvcAF.choiceState = IscVarW.stS.choiceState := by
+          unfold stSvcAF mkSt IscVarW.stS; rfl
+        have hl : stSvcAF.choiceOcc.getD 769 0 = IscVarW.stS.choiceOcc.getD 769 0 := by
+          unfold stSvcAF mkSt IscVarW.stS; rfl
+        refine ⟨c, acc,
+          (IsaWitness.ModelIface.Arch.L3A.ifetchAcc_of_same_draw (t := stSvcAF) hIn hr ho hl).trans
+            ha, ?_, hoa⟩
+        have hreg : c.regime = .Regime_EL20 := by
+          obtain ⟨_, hf⟩ := IsaWitness.Std.Translate.Proof.cfgAt_facts hIn.cfg
+          have h1 := hf.regime; rw [IscVarW.regime] at h1; exact Option.some.inj h1.symm
+        have hkind : acc.acctype = .AccessType_IFETCH := by
+          have hha : ifetchAcc stRegsOnly = some acc :=
+            (IsaWitness.ModelIface.Arch.L3A.ifetchAcc_of_same_draw (t := stRegsOnly) hIn
+              (by unfold stRegsOnly mkSt IscVarW.stS; rfl)
+              (by unfold stRegsOnly mkSt IscVarW.stS; rfl)
+              (by unfold stRegsOnly mkSt IscVarW.stS; rfl)).trans ha
+          have hd : (ifetchAcc stRegsOnly).any
+              (fun a => match a.acctype with | .AccessType_IFETCH => true | _ => false) =
+              true := by decide +kernel
+          rw [hha] at hd; simp only [Option.any_some] at hd
+          cases e : acc.acctype <;> rw [e] at hd <;> first | rfl | cases hd
+        have hcS : cfgAt stSvcAF stSvcAF.regs._PC = some c := by
+          rw [cfgAt_eq_svc, regs_eq_svc]; exact hIn.cfg
+        refine ⟨hcS, hIn.el0, hIn.nonsecure, hIn.kind, hIn.plain, ?_,
+          by rw [regs_eq_svc]; exact hIn.execEL0,
+          by rw [regs_eq_svc]; exact hIn.aarch64,
+          by rw [regs_eq_svc]; exact hIn.aa64el0,
+          by rw [regs_eq_svc]; exact hIn.noA32, ?_,
+          by rw [regs_eq_svc]; exact hIn.noSPE, ?_, ?_⟩
+        · rw [hreg, hkind]; unfold stSvcAF mkSt; rfl
+        · rw [hIn.nonsecure]; unfold stSvcAF mkSt; rfl
+        · refine ⟨⟨true, by unfold stSvcAF mkSt; rfl, .inr (by rw [regs_eq_svc]; decide +kernel)⟩,
+            by unfold stSvcAF mkSt; rfl⟩
+        · intro a ha' i hi
+          obtain ⟨l, hl, _, bound, _⟩ := chain_reads (layout_svc _ c hcS) _ _ a ha'
+          unfold W11.tbM at bound
+          obtain ⟨present, mmio⟩ := backed_svc (a + i) (by omega)
+          simpa only [isMMIO, Bool.or_eq_false_iff, beq_eq_false_iff_ne] using
+            And.intro present mmio
+      hal := by
+        rw [show stSvcAF.regs._PC = 0x48#64 from by rw [regs_eq_svc]; exact IscVarW.pc]
+        decide
+      hcode := codeSvcAF
+      hcls := by
+        rw [hwSvc]
+        exact ⟨Forms.System.Svc.form, clsSvc, by decide +kernel⟩
+      hldxp := by rw [hwSvc]; decide +kernel
+      himp := by rw [hwSvc]; decide +kernel
+      hesb := by rw [hwSvc]; decide +kernel
+      h357 := by
+        rw [hwSvc]
+        exact ⟨by decide +kernel, (fun h => by cases h), (fun h => by cases h)⟩
+      hretry := by
+        rw [hwSvc]; intro f0 f h0 hab
+        rw [clsSvc] at h0; cases h0
+        have above : (match classifyFormAbove Forms.System.Svc.form.seeIndex 0x@@svc:x@@#32 with
+          | some g => (IsaWitness.Release.Export.FormInventory.fullInventory g).isSome
+          | none => true) = true := by decide +kernel
+        rw [hab] at above; exact above }
+  have hls : featureAt stSvcAF.regs .FEAT_LS64 = false := by rw [regs_eq_svc]; decide +kernel
+  have hchip : ChipPremises stSvcAF := by
+    rcases IscVarW.chip with ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · unfold IsaWitness.Chip.CycleData.aa64el0
+      rw [regs_eq_svc]
+      exact f1
+    · unfold IsaWitness.Chip.CycleData.noAArch32Above
+      rw [regs_eq_svc]
+      exact f2
+    · rw [regs_eq_svc]
+      exact f3
+    · rw [regs_eq_svc]
+      exact f4
+    · rw [regs_eq_svc]
+      exact f5
+    · rw [regs_eq_svc]
+      exact f6
+    · rw [regs_eq_svc]
+      exact f7
+    · rw [regs_eq_svc]
+      exact f8
+    · unfold IsaWitness.Chip.CycleData.ls64Dep
+      rw [regs_eq_svc]
+      exact f9
+    · unfold IsaWitness.Chip.CycleData.noMteStoreOnly
+      rw [regs_eq_svc]
+      exact f10
+    · unfold IsaWitness.Chip.CycleData.mte4PAuth2
+      rw [regs_eq_svc]
+      exact f11
+    · rw [regs_eq_svc]
+      exact f12
+  have hentry : EntryRun stSvcAF := by
+    rcases IscVarW.entryRun with ⟨a1, a2, a3, a4, a5, a6⟩
+    exact ⟨by rw [regs_eq_svc]; exact a1, by rw [regs_eq_svc]; exact a2,
+      by rw [regs_eq_svc]; exact a3, by rw [regs_eq_svc]; exact a4,
+      by rw [regs_eq_svc]; exact a5, by rw [regs_eq_svc]; exact a6⟩
+  have hcs : CfgScope stSvcAF := by
+    have h := IscVarW.cfgScope; unfold CfgScope at h ⊢; rw [regs_eq_svc]; exact h
+  have hemu : ModelEmulatorOff stSvcAF := by
+    have h := IscVarW.emu; unfold ModelEmulatorOff at h ⊢; rw [regs_eq_svc]; exact h
+  have hup : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP stSvcAF := by
+    have h := IscVarW.userP
+    unfold CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP at h ⊢; rw [regs_eq_svc]; exact h
+  have h := start_of_entry (real := real) (s := stSvcAF) (by rw [hst]; exact hchip)
+    (by rw [hst]; exact maintained_svc) (by rw [hst]; exact hentry)
+    (by rw [hst]; exact hcs) (by rw [hst]; exact hemu)
+    (by rw [hst]; exact hup) (by rw [hst]; exact N)
+    (fun h => by rw [hst, hls] at h; cases h) (fun _ _ h => h)
+  rw [hwSvc] at h
+  exact h
+
+/-- **D2169 Piece 3 joint AF=0 SVC witness**: instantiates `SvcCycleAF.svcCycle_af` (no `noUpd`)
+at `stSvcAF` (where `AF = 0` on the code leaf, `HA = 1`, and every fetch alt has `update.isSome`),
+AND exercises every preservation lemma in `SvcCycleAF` jointly on the post-cycle state `v`. -/
+theorem svcCycle_af_witness (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (v : State),
+      (__TopLevel (real := real) () : SailM Unit) stSvcAF = .ok () v ∧
+      (v.regs.PSTATE.EL = EL1 ∨ v.regs.PSTATE.EL = EL2) ∧
+      ((Boundary.entryEsr v).toNat >>> 26) % 64 = 21 ∧
+      (projRegs v).pc - 4#64 = (projRegs stSvcAF).pc ∧
+      (∀ va, cfgAt v va = cfgAt stSvcAF va) ∧
+      (translate c (memOf stSvcAF) (accessOf acc true) stSvcAF.regs._PC).alts ≠ [] ∧
+      (∀ alt ∈ (translate c (memOf stSvcAF) (accessOf acc true) stSvcAF.regs._PC).alts,
+        alt.update.isSome) ∧
+      (∃ alt ∈ (translate c (memOf stSvcAF) (accessOf acc true) stSvcAF.regs._PC).alts,
+        v.mem = applyUpdate c.ee stSvcAF.mem alt.update) ∧
+      CertiFFI.Card.Rules.Release.TwoRun.AFOnlyFlagStep c.ee stSvcAF.mem v.mem ∧
+      el0FetchPA? v 0x48#64 = el0FetchPA? stSvcAF 0x48#64 ∧
+      el0ReadPA? v 0x48#64 = el0ReadPA? stSvcAF 0x48#64 ∧
+      el0ReadByte? v 0x48#64 = el0ReadByte? stSvcAF 0x48#64 ∧
+      NormalLeaf v 0x48#64 ∧
+      (∃ pa u₂, el0Write? v 0x140#64 = some (pa, u₂) ∧
+        v.mem.get? pa = stSvcAF.mem.get? pa) ∧
+      (∀ a ∈ (translate c (memOf v) fetchAccess 0x48#64).reads, ∀ i < 8, BackedRam v (a + i)) := by
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3ExecSet
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3ExecChain
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3MemHelpers
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3Fetch
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Add_PairReads
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.s3V2Top_Leaves
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_UserEndFrame
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3Undef
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+  haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
+    s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
+  obtain ⟨c, acc, sF, B⟩ := startSvcAF real
+  have H := B.H
+  rw [seeReset_stSvcAF] at H
+  have hIn : InScope stSvcAF stSvcAF.regs._PC acc c := by cases H.tr <;> assumption
+  obtain ⟨hne, hupd⟩ := fetch_af_update_some_svc hIn H.hacc
+  have hpc : stSvcAF.regs._PC = 0x48#64 := by rw [regs_eq_svc]; exact IscVarW.pc
+  have hc48 : cfgAt stSvcAF 0x48#64 = some c := by rw [← hpc]; exact hIn.cfg
+  have hhost : SvcHost stSvcAF := by
+    refine ⟨?_, ?_⟩ <;> (rw [regs_eq_svc]; decide +kernel)
+  have hbt : stSvcAF.regs.PSTATE.BTYPE = 0#2 := by rw [regs_eq_svc]; exact IscVarW.btype
+  have hreg : runVal (TranslationRegime EL0) stSvcAF = some .Regime_EL20 := by
+    have h1 : runVal (TranslationRegime EL0) stRegsOnly = some .Regime_EL20 := by
+      have hb : (match runVal (TranslationRegime EL0) stRegsOnly with
+        | some .Regime_EL20 => true | _ => false) = true := by decide +kernel
+      cases e : runVal (TranslationRegime EL0) stRegsOnly with
+      | none => rw [e] at hb; cases hb
+      | some r => rw [e] at hb; cases r <;> first | rfl | cases hb
+    have hcr : cfgAt stRegsOnly 0#64 = cfgAt stSvcAF 0#64 := by
+      rw [cfgAt_eq_svc]
+      exact IsaWitness.Std.Translate.Proof.cfgAt_regs_only IscVarW.stS stRegsOnly 0#64 rfl
+    have hc0 : cfgAt stSvcAF 0#64 = some c := by
+      rw [cfgAt_eq_svc, show (0x48#64 : BitVec 64) = BitVec.ofNat 64 0x48 from rfl,
+        IscVarW.cfgAt_low 0x48 (by omega)] at hc48
+      rw [cfgAt_eq_svc]; exact hc48
+    exact (SvcCycle.regime_of_cfgEq (hcr.trans hc0) hcr.symm).trans h1
+  have hsvcW : Boundary.cycleSvcWord stSvcAF ≠ none := by
+    have FH : IsaWitness.Std.SveV1.FetchHyp stSvcAF c acc :=
+      ⟨H.ready, H.hacc, H.tr, H.noResidual, H.noStep, H.hnoReset, H.hnoIllegal, H.syncCfg,
+        H.nonSecure, H.hdataBacked⟩
+    have user : Debug.UserCtx stSvcAF :=
+      ⟨by rw [regs_eq_svc]; exact IscVarW.el, rfl,
+        by rw [regs_eq_svc]; exact IscVarW.chip.noAArch32Above,
+        by rw [regs_eq_svc]; exact IscVarW.chip.securityEncoding,
+        by rw [regs_eq_svc]; exact IscVarW.chip.aa64el0,
+        by rw [regs_eq_svc]; exact IscVarW.census.pmuCounters⟩
+    have noNmi : featureAt stSvcAF.regs .FEAT_NMI = false := by rw [regs_eq_svc]; decide +kernel
+    have qp : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend stSvcAF.regs := by
+      rw [regs_eq_svc]; refine ⟨?_, Or.inl ?_⟩ <;> decide +kernel
+    obtain ⟨req, s1, draw, poll, _⟩ :=
+      CertiFFI.Card.Rules.Release.Export.CardProgress.quiet_cycleTakePending user noNmi qp
+    have installed := CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code codeSvcAF
+    rw [hwSvc] at installed
+    have aligned : stSvcAF.regs._PC.toNat % 4 = 0 := by rw [hpc]; rfl
+    have obs := (CertiFFI.Card.Execution.Std.SveV1.observedView FH draw poll aligned).mpr installed
+    unfold Boundary.cycleSvcWord
+    rw [obs]; intro h; cases h
+  have hcs : CfgScope stSvcAF := by
+    have h := IscVarW.cfgScope; unfold CfgScope at h ⊢; rw [regs_eq_svc]; exact h
+  have hsc : S3RunScope real @LandScopeQ357S IsaWitness.Release.Export.FormInventory.fullInventory
+      stSvcAF := by
+    have h := B.hRS; rw [seeReset_stSvcAF] at h; exact h
+  obtain ⟨v, htop, hel, hesr, hpcv, hcfgv, hmemv⟩ :=
+    svcCycle_af (real := real) IsaWitness.Export.C2.cfgAtControlLocal
+      IsaWitness.Export.S4.s4_fetchInstr H hcs hsc hhost hsvcW hbt hreg
+  have hwr : acc.write = false := by
+    have hha : ifetchAcc stRegsOnly = some acc :=
+      (IsaWitness.ModelIface.Arch.L3A.ifetchAcc_of_same_draw (t := stRegsOnly) hIn
+        (by unfold stRegsOnly stSvcAF mkSt; rfl)
+        (by unfold stRegsOnly stSvcAF mkSt; rfl)
+        (by unfold stRegsOnly stSvcAF mkSt; rfl)).trans H.hacc
+    have hd : (ifetchAcc stRegsOnly).any (fun a => !a.write) = true := by decide +kernel
+    rw [hha] at hd; simpa using hd
+  have hfs := flagStep_of_fetchUpdate hmemv
+  have haf := afOnlyFlagStep_of_fetchUpdate hwr hmemv
+  have hrng : c.vaOutOfRange readAccess stSvcAF.regs._PC = false := by
+    have h := svcChk_ok
+    have hcr : cfgAt stRegsOnly 0#64 = cfgAt IscVarW.stS 0#64 :=
+      IsaWitness.Std.Translate.Proof.cfgAt_regs_only IscVarW.stS stRegsOnly 0#64 rfl
+    rw [hcr] at h
+    have hc0 : cfgAt IscVarW.stS 0#64 = some c := by
+      rw [cfgAt_eq_svc, show (0x48#64 : BitVec 64) = BitVec.ofNat 64 0x48 from rfl,
+        IscVarW.cfgAt_low 0x48 (by omega)] at hc48
+      exact hc48
+    rw [hc0] at h
+    simp only [svcChk, Bool.and_eq_true, Bool.not_eq_true'] at h
+    rw [hpc]; exact h.1.1.1
+  have hrb48 : (el0ReadByte? stSvcAF 0x48#64).isSome := by
+    have h := (readByteSvcAF 0 (by omega)).1
+    change el0ReadByte? stSvcAF 0x48#64 = _ at h
+    rw [h]; rfl
+  have hrpa48 : (el0ReadPA? stSvcAF 0x48#64).isSome := by
+    unfold el0ReadByte? at hrb48
+    unfold el0ReadPA?
+    rw [hc48] at hrb48 ⊢
+    simp only [Option.bind_eq_bind, Option.bind_some] at hrb48 ⊢
+    change ((okResult (translate c (memOf stSvcAF) readAccess 0x48#64)).bind
+      (fun p => some p.1)).isSome = true
+    cases hok : okResult (translate c (memOf stSvcAF) readAccess 0x48#64) with
+    | none =>
+      change ((okResult (translate c (memOf stSvcAF) readAccess 0x48#64)).bind
+        (fun p => (need !isMMIO p.1).bind fun _ =>
+          (applyUpdate c.ee stSvcAF.mem p.2).get? p.1)).isSome = true at hrb48
+      rw [hok] at hrb48; cases hrb48
+    | some _ => rfl
+  have hfpa48 : (el0FetchPA? stSvcAF 0x48#64).isSome := (readByteSvcAF 0 (by omega)).2
+  obtain ⟨paW, uW, hw140⟩ := writable_svc_140
+  obtain ⟨uW₂, hw140v⟩ := el0Write?_keep_of_afOnly hIn.cfg hcfgv haf hw140
+  have hmemW := mem_get?_eq_of_writable_fetchUpdate dataBacked_svc hIn.cfg hmemv hw140
+  have hwb48 : ∀ a ∈ (translate c (memOf stSvcAF) fetchAccess 0x48#64).reads,
+      ∀ i < 8, BackedRam stSvcAF (a + i) := by
+    intro a ha i hi
+    obtain ⟨l, hl, _, bound, _⟩ := chain_reads (layout_svc 0x48#64 c hc48) _ _ a ha
+    unfold W11.tbM at bound
+    exact backed_svc (a + i) (by omega)
+  exact ⟨c, acc, v, htop, hel, hesr, hpcv, hcfgv, hne, hupd, hmemv, haf,
+    el0FetchPA?_eq_of_afOnly hIn.cfg hcfgv haf hfpa48,
+    el0ReadPA?_eq_of_afOnly hIn.cfg hcfgv haf hrpa48,
+    el0ReadByte?_eq_of_readDisj_fetchUpdate readDescDisjoint_svc hIn.cfg hcfgv hwr hrng hmemv
+      hrb48,
+    normalLeaf_keep_of_flagStep hIn.cfg hcfgv hfs hrpa48 normalLeaf_svc,
+    ⟨paW, uW₂, hw140v, hmemW⟩,
+    walkBacked_keep_of_flagStep hIn.cfg hfs hc48 fetchAccess hwb48⟩
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SvcCycleAFWitness

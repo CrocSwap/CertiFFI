@@ -1,0 +1,44 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunchMemDefs
+public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
+public import CertiFFI.Card.Bridge.ModelIface.Step.Export.DebugOffRegs
+public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+public import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
+set_option autoImplicit false
+open CertiFFI.Card.Execution.Assumptions
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
+open IsaWitness.Release.Instruction.Translation IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
+open IsaWitness.ModelIface.Arch.L3A.Chain IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open Sail ArmFull ArmFull.Functions
+open IsaWitness.Std.Regime IsaWitness.Std.Cycle.Proof IsaWitness.ModelIface.Step.S3DcVa
+open IsaWitness.Std.Cycle.Proof
+
+/-- The code page's bytes at the page offset. -/
+def pageByte (o : Nat) : BitVec 8 := codeByte o
+
+/-- The per-byte check (W11's `chk` over `byte`): the EL0 read of VA `@@page@@ + i` hits PA
+`0x20000 + i` with no update, the fetch is mapped, and the output size is below 56 bits. -/
+def chkC (i : Nat) : Option Cfg → Bool
+  | some cc => (match okResult (translate cc byte ⟨false, true, false, true⟩
+      (BitVec.ofNat 64 (@@page@@ + i))) with
+      | some (pa, u) => pa == 0x20000 + i && u.isNone
+      | none => false) &&
+    (okResult (translate cc byte ⟨true, false, false, true⟩
+      (BitVec.ofNat 64 (@@page@@ + i)))).isSome &&
+    decide (cc.oaBits < 56)
+  | none => false
+
+/-- The leaf check: the EL0 read leaf of VA `@@page@@ + i` (if any) is not Device memory. -/
+def leafChk (i : Nat) : Option Cfg → Bool
+  | some c => match (translate c byte ⟨false, true, false, true⟩
+      (BitVec.ofNat 64 (@@page@@ + i))).leaf with
+    | some (_, _, d, _) => !(c.attrs ⟨false, true, false, true⟩ d.toNat).device
+    | none => true
+  | none => true
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch

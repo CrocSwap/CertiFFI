@@ -4,7 +4,7 @@ public import CertiFFI.Card.Rules.Release.Export.SveV1.P.OutcomeDefs
 public import IsaWitness.Release.Export.SveV1.P.AccessPath
 public import CertiFFI.Card.Execution.Release.Export.DirectExit
 public import IsaWitness.ModelIface.Decode.Export.SveV1.P.Trap
-public import IsaWitness.ModelIface.Step.Export.SveV1.P.Entry
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.P.Entry
 import IsaWitness.ModelIface.Arch.Export.S4
 import IsaWitness.ModelIface.Arch.Export.UserEntryFlags
 import IsaWitness.ModelIface.Arch.Export.S3TakeExcSveSme

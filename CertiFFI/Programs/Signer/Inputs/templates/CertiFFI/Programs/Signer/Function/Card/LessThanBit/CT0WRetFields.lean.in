@@ -1,0 +1,13 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Bridge.Release.TwoRun.RetOffDefs
+
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WRet
+open IsaWitness.Forms
+set_option autoImplicit false
+
+/-- Word 34's fields: `RET X30`. -/
+def x34 : Impl.Forms.Branch.RET.data.Fields := @site{fields34}
+
+end CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WRet

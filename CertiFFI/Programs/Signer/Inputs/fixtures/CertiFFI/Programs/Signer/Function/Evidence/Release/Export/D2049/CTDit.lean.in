@@ -1,0 +1,99 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0LdpCardWitness
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CTDit
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.AluWordWitness
+import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+/-! D2507. All selectors operate at the same CT0 example state after SEE reset.
+These are execution-boundary examples. They do not assert that the code image
+at this PC contains any of the system words. -/
+@[expose] public noncomputable section
+open Sail ArmFull ArmFull.Functions
+open IsaWitness.Std IsaWitness.ModelIface.Model
+open IsaWitness.Release.TwoRun.AluWord CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.AluWordWitness
+open CertiFFI.Card.Rules.Release.TwoRun.RetWord
+open CertiFFI.Card.Rules.Release.TwoRun.Dit IsaWitness.Release.TwoRun.RetWord
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.CTDit
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+set_option autoImplicit false
+set_option maxRecDepth 12000
+
+theorem enabled (o : Op) : Ready o (st0 true) ∧ EndReady (st0 true) := by
+  have a := aluBase_st0 true
+  have hr : UserReady o.form (st0 true) :=
+    (aluBase_stepInv 0).ready (by cases o <;> simp only [Op.form] <;> decide)
+      (by cases o <;> rfl) a (see_st0 true)
+  exact ⟨⟨a.1, a.2.1, hr, a.2.2.1, by decide +kernel, by decide +kernel⟩,
+    ⟨by decide +kernel, rfl, by decide +kernel,
+      fun _ => ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩⟩⟩
+
+theorem joint : ∃ (real : Type) (_ : SailReal real) (o : Op) (s : State),
+    Ready o s ∧ EndReady s :=
+  ⟨Rat, CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal, .restore 16, st0 true, enabled _⟩
+
+theorem runsAtExample (real : Type) [SailReal real] (o : Op) : Runs real o (st0 true) :=
+  step real o _ (enabled o).1 (enabled o).2
+
+theorem envelopeWords :
+    (Op.save 16).word = 0x@@ditRead:x@@#32 ∧
+    (Op.setBit 1).word = 0x@@ditOn:x@@#32 ∧
+    (Op.restore 16).word = 0x@@ditWrite:x@@#32 ∧
+    (Op.flags 31).word = 0x@@ditOff:x@@#32 := by decide
+
+private theorem exampleRetires (o : Op) : ∃ t, Retired o (st0 true) t := by
+  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  obtain ⟨t, h, _⟩ := (runsAtExample Rat o).2
+  exact ⟨t, h⟩
+
+theorem clearJoint : ∃ s t, Retired (.flags 31) s t :=
+  ⟨st0 true, exampleRetires _⟩
+
+theorem saveJoint : ∃ s t, Retired (.save 16) s t :=
+  ⟨st0 true, exampleRetires _⟩
+
+theorem restoreJoint : ∃ s t u v : State, Retired (.save 16) s t ∧
+    u.regs.gpr[16] = t.regs.gpr[16] ∧ Retired (.restore 16) u v := by
+  obtain ⟨t, a⟩ := exampleRetires (.save 16)
+  obtain ⟨v, r⟩ := exampleRetires (.restore 16)
+  refine ⟨st0 true, t, st0 true, v, a, ?_, r⟩
+  rw [(save16 a).1]
+  decide +kernel
+
+theorem aluJoint : ∃ (_ : BitVec 1) (I : State → Prop) (d : BitVec 5), AluStepInv I d :=
+  ⟨1, AluBase, 16, aluBase_stepInv _⟩
+
+theorem retJoint : ∃ (_ : BitVec 1) (I : State → Prop), RetStepInv I := by
+  haveI := SveV1Closed.step_StepFacts
+  haveI := SveV1Closed.modelFacts_Model_LocFrame_Restore
+  exact ⟨1, RetBase, retBase_stepInv⟩
+
+theorem ldpJoint : ∃ (_ : BitVec 1) (r : Regs) (I : State → Prop),
+    CT0LdpCard.LdpCoreInv r I := by
+  obtain ⟨_, _, _, _, r, I, _, _, _, _, _, _, _, _, _, h, _⟩ :=
+    CT0LdpCard.ldpWord_card_witness
+  exact ⟨1, r, I, h⟩
+
+open IsaWitness.Forms CertiFFI.Card.Rules.Release.Export.SvebM1b
+
+theorem ct0Joint :
+    ∃ fp, fp ∈ [Impl.Forms.AddSubShift.Add.data.writes, Impl.Forms.AddSubShift.Sub.data.writes,
+      Impl.Forms.LogicalShift.And.data.writes, Impl.Forms.LogicalShift.Bic.data.writes,
+      Impl.Forms.LogicalShift.Orn.data.writes, Impl.Forms.LogicalShift.Orr.data.writes,
+      Impl.Forms.Bitfield.Ubfm.data.writes, Impl.Forms.LoadStore.LdpOffset.data.writes,
+      Impl.Forms.Branch.RET.data.writes, retFp] ∧
+      ∃ l, l ∈ fp :=
+  ⟨retFp, by decide +kernel, .field ._PC, by decide⟩
+
+theorem wrapperJoint :
+    ∃ fp, fp ∈ [Impl.Forms.LoadStore.StpPre.data.writes, Impl.Forms.LoadStore.LdpPost.data.writes,
+      Impl.Forms.LoadStore.StpOffset.data.writes, Impl.Forms.AddSubImm.Add.data.writes,
+      Impl.Forms.LogicalShift.Orr.data.writes, Impl.Forms.Branch.BL.data.writes,
+      Impl.Forms.Branch.RET.data.writes, Cycle.InstrFrame.endFp] ∧
+      ∃ l, l ∈ fp :=
+  ⟨Cycle.InstrFrame.endFp, by decide +kernel, .bBitVec_32 ._EDSCR, by decide⟩
+
+theorem xJoint : ∃ (d : BitVec 5) (l : Loc), l ∈ Impl.LdstKit.xFp d :=
+  ⟨16, .gpr 16, by decide⟩
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.CTDit

@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.WriteReadyView
-public import CertiFFI.Card.Rules.Release.Export.TwoRunTranslatePres
+public import CertiFFI.Card.Rules.Release.TwoRun.TranslatePres
 public import IsaWitness.ModelIface.Arch.Export.C3
 
 /-!

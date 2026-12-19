@@ -1,0 +1,30 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynStrRegNDefs
+public import CertiFFI.Card.Bridge.Release.TwoRun.RetOffDefs
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SynStrRegNW
+set_option autoImplicit false
+open IsaWitness.Forms.Impl
+open IsaWitness.Std IsaWitness.ModelIface.Model Sail ArmFull
+
+/-- The store word `str x7, [x0, w2, sxtw #3]`. -/
+abbrev strW : BitVec 32 := 0x@@SynStrReg:x@@#32
+
+/-- The SEE index of `StrImmU`. -/
+abbrev seeW : Int := IsaWitness.Forms.Impl.Forms.LoadStore.StrReg.form.seeIndex
+
+/-- The store line's site: the entry state. -/
+abbrev siteEW : Nat → State → Prop := fun _ u => u = SynStrRegN.stS
+
+/-- The store line's register predicate: the entry registers. -/
+abbrev regsEW : Nat → Vector (BitVec 64) 31 → Prop := fun _ g => g = SynStrRegN.stS.regs.gpr
+
+/-- D2305 witness kind of `w_armStoreSingle`. -/
+def w_armStoreSingle_kind : String := "synthesized"
+
+/-- D2305 witness kind of `w_storeSingleStep`. -/
+def w_storeSingleStep_kind : String := "synthesized"
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SynStrRegNW

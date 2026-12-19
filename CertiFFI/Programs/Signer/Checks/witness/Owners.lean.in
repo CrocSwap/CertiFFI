@@ -1,0 +1,46 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+import Lean
+
+open Lean
+
+/-- Check the declaring module of each key independently of imports and export aliases. -/
+def main (args : List String) : IO Unit := do
+  let [input, scan] := args | throw <| IO.userError "expected an owner manifest"
+  initSearchPath (← findSysroot)
+  let mut expect : Std.HashMap Name (Array Name) := {}
+  for line in (← IO.FS.readFile input).splitOn "\n" do
+    if line.isEmpty then continue
+    let [owner, key] := line.splitOn "\t" | throw <| IO.userError "malformed owner row"
+    let m := owner.toName
+    expect := expect.insert m ((expect.getD m #[]).push key.toName)
+  if expect.isEmpty then throw <| IO.userError "empty owner manifest"
+  for line in (← IO.FS.readFile scan).splitOn "\n" do
+    if line.isEmpty then continue
+    if !expect.contains line.toName then expect := expect.insert line.toName #[]
+  let retired := ["ct0_chain_fetched", "instructionExecute_spair_step", "instructionExecute_spair_stepFetched",
+                  "instructionExecute_spair_fetched", "instructionExecute_spair_fetchAt",
+                  "instructionExecute_spairAt", "execHandler_spair", "sFetchPairAt_discharged_ok",
+                  "pmuInstRetired_quietChoicePair_discharged",
+                  "pmuInstSpec_quietChoicePair_discharged", "spePre_quietChoicePair_discharged"]
+  let mut checked := 0
+  let mut failed := 0
+  for (m, keys) in expect do
+    let path ← findOLean m
+    let (md, _) ← readModuleData path
+    let files := if md.isModule then
+        #[path, OLeanLevel.server.adjustFileName path, OLeanLevel.private.adjustFileName path]
+      else #[path]
+    let parts ← readModuleDataParts files
+    for (part, _) in parts do
+      for decl in part.constNames do
+        if let .str _ leaf := decl then
+          if retired.contains leaf then
+            IO.eprintln s!"C17 retired declaration: {m} declares {decl}"
+            failed := failed + 1
+    for key in keys do
+      if !md.constNames.contains key then
+        IO.eprintln s!"C17 wrong owner: {m} does not declare {key}"
+        failed := failed + 1
+      checked := checked + 1
+  if failed > 0 then throw <| IO.userError s!"{failed} owner or retirement failures"
+  IO.println s!"C17 owners checked={checked}"

@@ -1,0 +1,36 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Rules.Release.Export.KitPie
+/-!
+# IsaWitness.Release.Export.D2049.KitPieW
+
+The current image supplies the mi_free entry and PT_LOAD extent. The recording supplies
+a nonzero page-aligned relocation for this example.
+-/
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.KitPieW
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open CertiFFI.Card.Rules.Release.Export.KitPie
+set_option autoImplicit false
+
+theorem w_atB_toNat : ∃ (b a : BitVec 64) (hi : Nat), LowImage b hi ∧ a.toNat ≤ hi :=
+  ⟨0x@@kitBase:x@@#64, 0x@@kitEntry:x@@#64, 0x@@kitSpan:x@@, by unfold LowImage; decide, by decide⟩
+
+theorem w_atB_low : ∃ (b a : BitVec 64) (hi : Nat), LowImage b hi ∧ a.toNat < hi :=
+  ⟨0x@@kitBase:x@@#64, 0x@@kitEntry:x@@#64, 0x@@kitSpan:x@@, by unfold LowImage; decide, by decide⟩
+
+theorem w_atB_bit55 : ∃ (b a : BitVec 64) (hi : Nat), LowImage b hi ∧ a.toNat < hi :=
+  ⟨0x@@kitBase:x@@#64, 0x@@kitEntry:x@@#64, 0x@@kitSpan:x@@, by unfold LowImage; decide, by decide⟩
+
+theorem w_atB_ofNat_toNat :
+    ∃ (b e : BitVec 64) (hi i : Nat), LowImage b hi ∧ e.toNat + i ≤ hi :=
+  ⟨0x@@kitBase:x@@#64, 0x@@kitEntry:x@@#64, 0x@@kitSpan:x@@, @@kitDisplacement:d@@, by unfold LowImage; decide, by decide⟩
+
+theorem w_regionB_atB : ∃ (_ : BitVec 64) (R : BitVec 64 → Prop) (y : BitVec 64), R y :=
+  ⟨0x@@kitBase:x@@#64, fun pc => pc = 0x@@kitEntry:x@@#64, 0x@@kitEntry:x@@#64, rfl⟩
+
+theorem w_pageOf_atB : ∃ (b : BitVec 64), Aligned b :=
+  ⟨0x@@kitBase:x@@#64, by unfold Aligned; decide⟩
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.KitPieW

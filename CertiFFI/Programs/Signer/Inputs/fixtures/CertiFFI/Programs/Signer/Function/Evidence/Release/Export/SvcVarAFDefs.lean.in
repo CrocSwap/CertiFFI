@@ -1,0 +1,54 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWAF
+public import CertiFFI.Card.Rules.Release.Export.ReadReadyView
+public import CertiFFI.Card.Execution.Release.Export.Retry
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SvcVarAF
+set_option autoImplicit false
+open CertiFFI.Card.Tests.State
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open Sail ArmFull ArmFull.Functions
+open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
+open IsaWitness.Release.Instruction.Translation IsaWitness.ModelIface.Arch.L3A.Chain
+open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView IsaWitness.Forms.Impl
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWAF
+open IsaWitness.Release.Export.ReadReadyView
+open CertiFFI.Card.Rules.Release.Export.ReadReadyView
+
+/-- Physical memory of `IscVarWAF.stAF` with `SVC #0` (`0x@@svc:x@@` LE) at `0x20048..0x2004b`. -/
+def byteSvcAF (x : Nat) : BitVec 8 :=
+  if x = 0x20048 then 0x@@svc_byte0:02x@@#8
+  else if x = 0x20049 then 0x@@svc_byte1:02x@@#8
+  else if x = 0x2004a then 0x@@svc_byte2:02x@@#8
+  else if x = 0x2004b then 0x@@svc_byte3:x@@#8
+  else byteAF x
+
+/-- Concrete SVC entry state with an `AF = 0` code/data leaf (`0x20343` at `0x3000`). -/
+def stSvcAF : State := mkSt (W11.ram.foldl (fun m x => m.insert x (byteSvcAF x)) ∅)
+
+/-- Single combined check on `cfgAt stRegsOnly 0#64` over `byteAF` (identical page tables to
+`byteSvcAF`): code bytes `[0x48, 0x4c)` translate to `0x20048 + j`, non-MMIO, leaf update at
+`0x3000`, fetchable, Normal (non-Device) leaf, `vaOutOfRange readAccess 0x48 = false`, and
+`0x140` is EL0-writable. -/
+def svcChk : Option Translate.Cfg → Bool
+  | some cc =>
+    !cc.vaOutOfRange readAccess 0x48#64 &&
+    (okResult (translate cc byteAF ⟨false, false, true, true⟩ 0x140#64)).isSome &&
+    (match (translate cc byteAF readAccess 0x48#64).leaf with
+      | some (_, _, d, _) => !(cc.attrs readAccess d.toNat).device
+      | none => false) &&
+    ((List.range 4).all fun j =>
+      let va := BitVec.ofNat 64 (0x48 + j)
+      (match okResult (translate cc byteAF readAccess va) with
+        | some (pa, u) => pa == 0x20048 + j && !isMMIO pa &&
+            (match u with | some lu => lu.addr == 0x3000 | none => true)
+        | none => false) &&
+      (okResult (translate cc byteAF fetchAccess va)).isSome)
+  | none => false
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SvcVarAF

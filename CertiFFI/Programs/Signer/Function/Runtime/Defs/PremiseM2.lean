@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Card.Runtime.Defs.Premise
-public import OSWitness.Standard.V1CallStep
+public import CertiFFI.Card.Runtime.Defs.Premise
+public import CertiFFI.Card.OS.Standard.V1CallStep
 public import OSWitness.Linux.OS
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerImage
 public import CertiFFI.Programs.Signer.Interface.Facts
@@ -13,7 +13,7 @@ The proposition the premises.tsv row (kind `runtime-premise`) names, PARAMETERIZ
 (burn-3 D-LEANHEAP FAIL 20:27Z): `leanHeapPremiseM2 r real D` is cited at the REAL launch record,
 Sail instance and deployment, not quantified over all of them (a constructed `D` may set
 `Executes := fun _ => True`). Every other argument of the generic
-`CertiFFI.Generic.Runtime.LeanHeapPremise` is a concrete definition; nothing is opaque. NO
+`CertiFFI.Runtime.LeanHeapPremise` is a concrete definition; nothing is opaque. NO
 antecedent (reviewer-3 R5-b; spine A landed at OSWitness a9ef059, so `stepV1` keeps content).
 
 WHOLE-IMAGE PIN (burn-3): an entry counts only in an execution whose LAUNCH state holds the whole
@@ -69,8 +69,9 @@ exactly `[x0 + 8, x0 + 72)` (ldp at offsets 8..56, objdump of the pinned image d
 -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime
-open IsaWitness.Std.UserView.Abi IsaWitness.Std.Cycle.Call CertiFFI.Generic.Runtime
+open IsaWitness.Std.UserView.Abi CertiFFI.Card.Rules.Std.Cycle.Call CertiFFI.Card.Runtime
 open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard OSWitness.Linux
+open CertiFFI.Card.OS.Standard.Call
 open OSWitness.Standard.Call
 open IsaWitness.Std (State)
 open Sail (SailReal)
@@ -142,7 +143,7 @@ def LaunchMatches (r : LaunchRecord) (k : LinuxK) (s : State) : Prop :=
   linuxRseqOf k (r.tidOf r.main) = some (linuxRseq r.rseqArea) ∧
   (∀ va, VvarByte k va ↔ InRange r.vvar vvarLen va) ∧
   (∀ va, InRange r.vdso vdsoLen va → ∃ p, k.regions va = some ⟨p, .vdso⟩) ∧
-  StackWindow r k (IsaWitness.Release.Export.CallView.callView s).sp
+  StackWindow r k (CertiFFI.Card.Rules.Release.Export.CallView.callView s).sp
 
 /-- `lp_secp256k1_Secp256k1_Scalar_isCanonical` (generated `Facts` name, Doug D2177). -/
 def isCanonicalOff : VA := BitVec.ofNat 64 Facts.isCanonicalOff
@@ -158,7 +159,7 @@ pinned image's bytes at `Facts.isCanonicalOff`, in an executable load) and
 generated word breaks the premise's own closure, not only the facts module. -/
 def isCanonicalCodeTied : {ws : List Nat // SignerFacts.isCanonical.Ok ∧
     SignerFacts.isCanonical.card.code =
-      ws.flatMap fun w => CertiFFI.Generic.Card.LessThanBit.wordBytes (BitVec.ofNat 32 w)} :=
+      ws.flatMap fun w => CertiFFI.Programs.Signer.Function.Card.LessThanBit.wordBytes (BitVec.ofNat 32 w)} :=
   ⟨SignerFacts.isCanonicalWords, SignerFacts.isCanonical_ok, SignerFacts.isCanonicalWords_bytes⟩
 
 /-- isCanonical's code, `[isCanonicalOff, + Facts.isCanonicalSize)` (`.symtab`), as 32-bit words:

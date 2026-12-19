@@ -1,0 +1,5 @@
+path	reason	guard
+CertiFFI/Programs/Signer/Checks/test-gates.py	plants: synthetic and v1 shas as test data	golden
+CertiFFI/Programs/Signer/Inputs/golden/signer_named.py	expect table at both images (sha8 -> value); programfacts refuses a mismatch; v1 column is fixed input (runtime-arch 07:08Z)	golden
+CertiFFI/Programs/Signer/Inputs/golden/lessThanBit_spec.py	check_golden.py regression input for LessThanBit/Steps.lean (runtime-arch 07:08Z)	golden
+CertiFFI/Programs/Signer/Inputs/golden/signer_facts_spec.py	v1 spec; template input of v2full.sh stale-pin regen (do not edit line 1); live spec is signer_facts_v2_spec.py (runtime-arch 07:08Z)	golden

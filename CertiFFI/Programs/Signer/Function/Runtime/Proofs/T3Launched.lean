@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.OS.MemLink.Interface
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3N
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.CardClosedWitness
 
@@ -19,12 +20,13 @@ stamp and audit in tools/ladder.tsv. This theorem covers the Lean items.
 public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.T3
-open CertiFFI.Generic.Card.LessThanBit
+open CertiFFI.Card.OS.MemLink
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open OSWitness.Deploy.MemLink OSWitness.Linux IsaWitness.Std.UserView
-open IsaWitness.Release.Export.T3NLaunch
-open CertiFFI.Generic.Card.T3N
-open CertiFFI.Generic.Card.WitnessType
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
+open CertiFFI.Programs.Signer.Function.Card.T3N
+open CertiFFI.Card.WitnessType
 
 set_option maxHeartbeats 4000000 in
 theorem launched_exercises :

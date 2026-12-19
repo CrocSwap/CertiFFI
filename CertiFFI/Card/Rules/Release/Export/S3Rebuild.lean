@@ -4,8 +4,11 @@ public import CertiFFI.Card.Rules.Release.Export.S3RebuildDefs
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
-public import IsaWitness.Cycle.Export.InstrFrameCycleSplitPL
-public import IsaWitness.ModelIface.Step.Export.SveV1.C
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.CycleFrameSplitPL
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.End
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Fetch
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Retire
+public import IsaWitness.Release.Export.UserSveMatched
 public import CertiFFI.Card.Rules.Release.Export.WordRunOfCode
 public import CertiFFI.Card.Rules.Release.Export.RetryScope357
 public import CertiFFI.Card.Execution.Release.Export.WordScope357

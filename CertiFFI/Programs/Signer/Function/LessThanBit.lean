@@ -1,12 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Card.LessThanBit
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit
 public import CertiFFI.Programs.Signer.Spec.Interface
 /-!
 # `lessThanBit`: the card's result in spec terms (D1746 M1b, B2)
 
-The Generic card `CertiFFI.Generic.Card.LessThanBit.card` states X0 as its own `flow` of the limbs
-(C-generic: a Generic module does not cite a program's spec). Here:
+The comparison card `CertiFFI.Programs.Signer.Function.Card.LessThanBit.card` states X0 as its own `flow` of the limbs
+(C-generic: a framework module does not cite a program's spec). Here:
 
 * `flow_eq`: the spec's compiled data flow `Secp256k1.Words.lessThanBitFlow` is the card's `flow`
   (`rfl`: both are the same 35-instruction formula).
@@ -21,6 +21,6 @@ set_option autoImplicit false
 
 theorem flow_eq (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) :
     Secp256k1.Words.lessThanBitFlow a0 a1 a2 a3 b0 b1 b2 b3 =
-      CertiFFI.Generic.Card.LessThanBit.flow a0 a1 a2 a3 b0 b1 b2 b3 := rfl
+      CertiFFI.Programs.Signer.Function.Card.LessThanBit.flow a0 a1 a2 a3 b0 b1 b2 b3 := rfl
 
 end CertiFFI.Programs.Signer.Function.LessThanBit

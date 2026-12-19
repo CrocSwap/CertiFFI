@@ -1,0 +1,62 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerV1Filter
+/-! Generated from the pinned v2 filter. The decision function is checked separately. -/
+@[expose] public section
+set_option autoImplicit false
+
+namespace CertiFFI.Programs.Signer.Runtime.SignerV1Filter
+open OSWitness.Contract
+
+/-- The v2 filter program (one word per `struct sock_filter`). -/
+def v2Prog : List Nat := [
+@@words@@]
+
+/-- The v2 filter's decision on syscall `nr` with arguments `args` (aarch64): the decoded
+listing's tree (`bpfdec.txt` line numbers in comments). -/
+def v2Act (nr : Nat) (args : Fin 6 → BitVec 64) : SeccompAction :=
+  let n := nr % 2 ^ 32
+  if n = 0x5e then  -- 8 exit_group: code <= 0xff
+    if hi args 0 = 0x0 then (if lo args 0 > 0xff then .killProcess else .allow)
+    else .killProcess
+  else if n = 0x40 then  -- 12 write: fd 1, 1 <= len <= 64
+    if lo args 0 = 0x1 then
+      if hi args 0 = 0x0 then
+        if hi args 2 = 0x0 then
+          if lo args 2 = 0x0 then .killProcess
+          else if lo args 2 > 0x40 then .killProcess else .allow
+        else .killProcess
+      else .killProcess
+    else .killProcess
+  else if n = 0x62 then  -- 21 futex: aligned, timeout NULL, 4 ops
+    if lo args 0 &&& 0x3 ≠ 0 then .killProcess
+    else if hi args 1 = 0x0 then
+      if lo args 3 = 0x0 then
+        if hi args 3 = 0x0 then
+          if lo args 1 = 0x80 then (if lo args 2 = 0x2 then .allow else .killProcess)
+          else if lo args 1 = 0x81 then (if lo args 2 = 0x1 then .allow else .killProcess)
+          else if lo args 1 = 0x89 then
+            (if lo args 5 = 0xffffffff then .allow else .killProcess)
+          else if lo args 1 = 0x189 then
+            (if lo args 5 = 0xffffffff then .allow else .killProcess)
+          else .killProcess
+        else .killProcess
+      else .killProcess
+    else .killProcess
+  else if n = 0x16 then  -- 40 epoll_pwait: epfd >= 0, maxevents 1024, sigmask NULL, size 8
+    if hi args 0 = 0x0 then
+      if lo args 0 &&& 0x80000000 ≠ 0 then .killProcess
+      else if lo args 2 = 0x400 then
+        if hi args 2 = 0x0 then
+          if lo args 4 = 0x0 then
+            if hi args 4 = 0x0 then
+              if lo args 5 = 0x8 then (if hi args 5 = 0x0 then .allow else .killProcess)
+              else .killProcess
+            else .killProcess
+          else .killProcess
+        else .killProcess
+      else .killProcess
+    else .killProcess
+  else .killProcess  -- 7 every other nr
+
+end CertiFFI.Programs.Signer.Runtime.SignerV1Filter

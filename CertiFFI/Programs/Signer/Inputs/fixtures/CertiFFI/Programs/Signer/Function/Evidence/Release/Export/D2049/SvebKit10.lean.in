@@ -1,0 +1,584 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscLdpArm
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitnessStart
+public import CertiFFI.Card.Rules.Release.Export.CardCore
+public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Rules.Release.Export.SvebCanon
+public import CertiFFI.Card.Rules.Release.Export.CanonDraws
+public import CertiFFI.Card.Bridge.Release.Export.DrawsPure
+public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
+public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
+public import CertiFFI.Card.Rules.Release.Export.SvebLeafFlags
+public import CertiFFI.Card.Rules.Release.Export.SvebLdpRead
+public import CertiFFI.Card.Rules.Release.Export.SvebLdpAvoid
+public import CertiFFI.Card.Rules.Release.Export.SvebStepHyps
+public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
+public import CertiFFI.Card.Rules.Release.Export.SvebCycleFrame
+public import CertiFFI.Card.Rules.Release.Export.SvebLdpAgree
+public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
+/-!
+# `Release.Export.D2049.SvebKit10`: D2049 joint witnesses of sve-b's LDP rows
+
+`SvebM1b.ldp_gpr`, `ldp_gprR`, `ldp_agreeR` at `IscSealWitness.stS` (`ldp x8, x9, [x0, #8]` at
+`0x48`), for every lawful `real`: the S3 start bundle and form run from `IscLdpArm.ldpW0_arm`,
+the user cycle from `CardCore.progress_of_code`, the read binding (`lo = sealLR`, `hi = 0`) from
+`ldp_value_of_view`, `ReadReady` from `ldp_readReady`, the end frame from `hend_of`; for `R`,
+`ReadDescDisjoint stS` and the configuration kept by the rebuild frame (`next_agree`, with the
+word's rebuild obligation `formAvoidsOkPL_mem`); for `ldp_agreeR`, the location `Z5`.
+Statements are the generated joint types, verbatim.
+-/
+@[expose] public noncomputable section
+set_option autoImplicit false
+
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SvebKit10
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
+open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitness CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscLdpArm
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.CardCore
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL IsaWitness.Std.Cycle.InstrFrame
+open CertiFFI.Card.Rules.Release.Export.SvebM1b (canon_eq_full site_bti site_view site_mem ldp_readReady
+  ldp_value_of_view pair16 hend_of hfw_of_fetch formAvoidsOkPL_mem)
+open CertiFFI.Card.Rules.Release.Export.SvebLeafFlags (normalLeaf_site)
+open CertiFFI.Card.Rules.Release.Export.SveV1Closed (I0 hI0)
+open Sail ArmFull ArmFull.Functions IsaWitness.Export IsaWitness.Forms.Impl
+
+local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
+local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := IsaWitness.Release.s3V2Leaves_of_remaining
+local instance :
+    IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
+  IsaWitness.Release.s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
+
+set_option maxRecDepth 20000
+set_option maxHeartbeats 1000000
+set_option linter.unusedVariables false
+
+theorem quietS : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend stS.regs := by
+  refine ⟨?_, Or.inl ?_⟩ <;> decide +kernel
+
+theorem nonRaiserS :
+    CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord 0x@@isc0:x@@#32 = true := by
+  decide +kernel
+
+
+/-- D2049 joint witness of `SvebM1b.ldp_gpr` at `IscSealWitness.stS`. -/
+theorem w_ldp_gpr :
+    ∀ {real : Type} [inst : Sail.SailReal real] [Sail.SailReal.Laws real], Exists fun {Q : {α :
+    Type} → IsaWitness.Std.State → IsaWitness.Std.Call α → Prop} => Exists fun {V :
+    IsaWitness.Std.Prog → Prop} => Exists fun (I : IsaWitness.Forms.Api.Instance (fun {α : Type}
+    => Q) V) => Exists fun (hI : Eq I.data IsaWitness.Forms.Export.data) => Exists fun
+    [IsaWitness.Forms.Export.Inventory.MissingSysValid (fun {α : Type} => Q) V] => Exists fun
+    [IsaWitness.ModelIface.ModelFacts.ForArch] => And
+    IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts (And
+    IsaWitness.ModelIface.Step.S3ExecSet.Facts (And IsaWitness.ModelIface.Step.S3ExecChain.Facts
+    (And IsaWitness.ModelIface.Step.S3MemHelpers.Facts (And
+    IsaWitness.ModelIface.Arch.S3Fetch.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts (Exists fun {inv :
+    IsaWitness.Std.Cycle.InventoryWitnesses} => Exists fun {s : IsaWitness.Std.State} => Exists
+    fun {t : IsaWitness.Std.State} => Exists fun {c0 : IsaWitness.Std.Translate.Cfg} => Exists
+    fun {acc : ArmFull.AccessDescriptor} => And IsaWitness.Std.ArchFacts.CfgAtControlLocal (And
+    IsaWitness.Std.Cycle.s4_fetchInstr_stmt (And
+    IsaWitness.Cycle.Proof.S3V2.SeeRetryInv.PrimNoSee (And
+    (IsaWitness.Cycle.Proof.S3V2.SeeRetryInv.CanonSeeClean
+    (IsaWitness.Forms.Export.Inventory.canon I hI)) (And (∀ (f : IsaWitness.Std.Form) (W :
+    IsaWitness.Std.FormWitness f), Eq (IsaWitness.Forms.Export.Inventory.canon I hI f)
+    (Option.some W) → ∀ (cs : IsaWitness.Std.Case W.spec.Fields), List.instMembership.mem
+    W.spec.cases cs → ∀ (x : W.spec.Fields), (cs.prog real x).DrawsSafe) (And
+    (IsaWitness.Std.Cycle.Proof.S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I hI) inv s
+    c0 acc) (And (IsaWitness.Std.Cycle.InstrCycle real inv s t) (And (Eq s.regs.PSTATE.EL
+    (BitVec.ofNat 2 0)) (Exists fun (w : BitVec 32) => And (∀ (w' : BitVec 32) (sF :
+    Sail.ConcurrencyInterfaceV1.SequentialState ArmFull.Regs
+    Sail.ConcurrencyInterfaceV1.oracleChoiceSource), Eq (ArmFull.Functions.__FetchInstr
+    s.regs._PC s) (EStateM.Result.ok { fst := ArmFull.__InstrEnc.__A64, snd := w' } sF) → Eq w'
+    w) (And (Eq (IsaWitness.Std.Cycle.classifyForm w) (Option.some
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form)) (Exists fun (x :
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields) => And (Eq
+    (IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.encode x) w) (And (Eq x.sf (BitVec.ofNat 1
+    1)) (And (Eq (IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.ovLDP x) Bool.false) (And (Ne
+    x.Rn.toNat 31) (And (IsaWitness.Std.Undef.model
+    IsaWitness.Std.ModelGen.AccessDescriptor).Pure (And (Ne x.Rt.toNat 31) (And (Ne x.Rt2.toNat
+    31) (Exists fun (lo : BitVec 64) => Exists fun (hi : BitVec 64) => And (∀ (s0 :
+    IsaWitness.Std.State), (Exists fun (sF : IsaWitness.Std.State) => Exists fun (drawn : Prod
+    ArmFull.__InstrEnc (BitVec 32)) => IsaWitness.Std.Cycle.ReachExec s sF s0 drawn w) → And (Eq
+    (IsaWitness.Std.btiFault { s0 with regs := (ArmFull.Register.SEE.set
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) }) Bool.false) (And
+    (Eq (IsaWitness.Std.featureAt s0.regs ArmFull.Feature.FEAT_LSE2) Bool.true) (And (Eq
+    (IsaWitness.Forms.Impl.LdstKit.bigEnd (ArmFull.Register.SEE.set
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs)) Bool.false) (And (∀
+    (st t1 : IsaWitness.Std.State) (v : BitVec (instHMul.hMul
+    (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) 8)), Eq st.regs (ArmFull.Register.SEE.set
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) → Eq st.mem s0.mem →
+    CertiFFI.Card.Rules.Release.Export.SvebM1b.PlannedReadPost st (instHAdd.hAdd
+    (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 x.Rn s0.regs)
+    (IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset x))
+    (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) v t1 → And (Eq (BitVec.extractLsb' 0 64 v) lo)
+    (Eq (BitVec.extractLsb' 64 64 v) hi)) (∀ (st : IsaWitness.Std.State) (D :
+    ArmFull.AccessDescriptor), Eq st.regs (ArmFull.Register.SEE.set
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) → Eq st.mem s0.mem →
+    IsaWitness.Std.Leak.ReadReady st (instHAdd.hAdd
+    (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 x.Rn s0.regs)
+    (IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset x))
+    (IsaWitness.Forms.Impl.Mem.accGPR0 ArmFull.MemOp.MemOp_LOAD Bool.false Bool.false Bool.true
+    D (ArmFull.Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex
+    s0.regs)) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) Bool.true))))) (∀ (sX sExec sMid :
+    IsaWitness.Std.State) (d : IsaWitness.Std.Cycle.DecodedForm inv) (cs : IsaWitness.Std.Case
+    d.witness.spec.Fields), IsaWitness.Std.Cycle.ExecForm real inv w sX sExec d cs → (Exists fun
+    (sF : IsaWitness.Std.State) => Exists fun (drawn : Prod ArmFull.__InstrEnc (BitVec 32)) =>
+    IsaWitness.Std.Cycle.ReachExec s sF sX drawn w) → Eq ((cs.prog real d.fields).run sExec)
+    (EStateM.Result.ok Unit.unit sMid) → ∀ (l : IsaWitness.Std.Loc), (∀ (y :
+    IsaWitness.Std.Loc), List.instMembership.mem IsaWitness.Std.Cycle.InstrFrame.endFp y → Eq
+    (y.overlaps l) Bool.false) → IsaWitness.Std.Agree (List.cons l List.nil) sMid.regs
+    t.regs))))))))))))))))))))))))))))))))))))))) := by
+  intro real _ _
+  haveI := IsaWitness.Export.S3Fetch.facts
+  haveI := IsaWitness.Release.Export.FormInventory.formsOpen
+  haveI := IsaWitness.Release.missingSysStep_inst
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨c, acc, sF, B, hok⟩ := ldpW0_arm real
+  have hst := seeReset_stS
+  have H := B.H
+  rw [hst] at H
+  have hIn : InScope stS stS.regs._PC acc c := by cases H.tr <;> assumption
+  have sc : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF stS :=
+    ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, by rw [pc]; decide,
+      H.ready.cfg.debugOff.mdscr.1, ⟨acc, c, H.hacc, hIn⟩⟩
+  have hfw0 : fetchWord? stS stS.regs._PC = some 0x@@isc0:x@@#32 := by
+    rw [← hw]; exact fetchWord_of_code code_stS
+  obtain ⟨t, hcyc⟩ :
+      ∃ t, UserCycle real IsaWitness.Release.Export.FormInventory.fullInventory stS t :=
+    progress_of_code B.H B.hcs B.hWR B.hRS (by rw [hst]; exact quietS) 0x@@isc0:x@@#32
+      (by rw [hst]; exact hfw0) (by rw [hst]; exact sc) (by rw [hst]; exact hok)
+      nonRaiserS (fun _ _ h => h)
+  have hc : InstrCycle real IsaWitness.Release.Export.FormInventory.fullInventory stS t := by
+    have h := hcyc; unfold UserCycle at h; rwa [hst] at h
+  have hcs := B.hcs
+  have hWR := B.hWR
+  have hRS := B.hRS
+  have hf := B.hfetch
+  rw [hst] at hcs hWR hRS hf
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid
+  have H' : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0 hI0)
+      IsaWitness.Release.Export.FormInventory.fullInventory stS c acc := by
+    rw [canon_eq_full]; exact H
+  have hCL := C2.cfgAtControlLocal
+  have hS4 := S4.s4_fetchInstr
+  have hend := hend_of (w := 0x@@isc0:x@@#32) H hcs hWR hRS hc.1
+  refine ⟨@CensusEncQV2, IsaWitness.Release.Export.FormInventory.quiet, I0, hI0,
+    CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid, inferInstance,
+    inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance,
+    IsaWitness.Release.Export.FormInventory.fullInventory, stS, t, c, acc, hCL, hS4,
+    ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+      IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩,
+    CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean I0 hI0,
+    CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real, H', hc, H.ready.el0,
+    0x@@isc0:x@@#32, hfw_of_fetch hf, cls, ldpX, encode_ldpX, rfl, by decide +kernel,
+    by decide, IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor, by decide,
+    by decide, sealLR, 0#64, ?_, hend⟩
+  rintro s0 ⟨sF0, drawn0, reach⟩
+  obtain ⟨-, -, hg⟩ := site_view hCL hS4 H reach readDescDisjoint
+    (st := { s0 with regs := (Register.SEE.set Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) })
+        rfl rfl
+  obtain ⟨-, -, -, hbe, hlse⟩ := site_mem Forms.LoadStore.LdpOffset.form.seeIndex H reach
+  have hbase : IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 ldpX.Rn s0.regs = 0#64 := by
+    unfold IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+    rw [show s0.regs.gpr = stS.regs.gpr from hg]
+    have h31 : ¬ ldpX.Rn.toNat = 31 := by decide
+    simp only [h31, ite_false]
+    decide +kernel
+  have hp16 : IsaWitness.Forms.Impl.LdstKit.pbytes2 64 = 16 := by decide
+  refine ⟨site_bti hS4 _ H reach btype, hlse, hbe, ?_, ?_⟩
+  · intro st t1 v hr hm hp
+    rw [hbase] at hp
+    have pb : ∀ i < 16, pageByte (8 + i) = (pair16 sealLR 0#64).extractLsb' (8 * i) 8 := by
+      decide +kernel
+    exact ldp_value_of_view hCL hS4 H reach readDescDisjoint
+      (va := 0#64 + Forms.LoadStore.LdpOffset.offset ldpX) (lo := sealLR) (hi := 0#64)
+      (fun i hi => by rw [va_i, (readByte (8 + i) (by omega)).1, pb i hi]) hr hm
+      (fun i hi => by
+        rw [va_i]
+        exact normalLeaf_site hCL hS4 H reach hr hm (normalLeaf (8 + i) (by omega))) hp
+  · intro st D hr hm
+    rw [hbase, hp16]
+    exact ldp_readReady hCL hS4 H reach readDescDisjoint hr hm
+      (fun i hi => by rw [va_i]; exact (readByte (8 + i) (by omega)).1 ▸ rfl)
+      (fun i hi => by
+        rw [va_i]
+        exact normalLeaf_site hCL hS4 H reach hr hm (normalLeaf (8 + i) (by omega)))
+      (by decide +kernel) D
+
+/-- D2049 joint witness of `SvebM1b.ldp_gprR` at `IscSealWitness.stS`. -/
+theorem w_ldp_gprR :
+    ∀ {real : Type} [inst : Sail.SailReal real] [Sail.SailReal.Laws real], Exists fun {Q : {α :
+    Type} → IsaWitness.Std.State → IsaWitness.Std.Call α → Prop} => Exists fun {V :
+    IsaWitness.Std.Prog → Prop} => Exists fun (I : IsaWitness.Forms.Api.Instance (fun {α : Type}
+    => Q) V) => Exists fun (hI : Eq I.data IsaWitness.Forms.Export.data) => Exists fun
+    [IsaWitness.Forms.Export.Inventory.MissingSysValid (fun {α : Type} => Q) V] => Exists fun
+    [IsaWitness.ModelIface.ModelFacts.ForArch] => And
+    IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts (And
+    IsaWitness.ModelIface.Step.S3ExecSet.Facts (And IsaWitness.ModelIface.Step.S3ExecChain.Facts
+    (And IsaWitness.ModelIface.Step.S3MemHelpers.Facts (And
+    IsaWitness.ModelIface.Arch.S3Fetch.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts (And
+    IsaWitness.ModelIface.Arch.S3Straddle.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts (And
+    IsaWitness.ModelIface.Step.S3Undef.Facts (Exists fun {inv :
+    IsaWitness.Std.Cycle.InventoryWitnesses} => Exists fun {s : IsaWitness.Std.State} => Exists
+    fun {t : IsaWitness.Std.State} => Exists fun {c0 : IsaWitness.Std.Translate.Cfg} => Exists
+    fun {acc : ArmFull.AccessDescriptor} => And IsaWitness.Std.ArchFacts.CfgAtControlLocal (And
+    IsaWitness.Std.Cycle.s4_fetchInstr_stmt (And
+    IsaWitness.Cycle.Proof.S3V2.SeeRetryInv.PrimNoSee (And
+    (IsaWitness.Cycle.Proof.S3V2.SeeRetryInv.CanonSeeClean
+    (IsaWitness.Forms.Export.Inventory.canon I hI)) (And (∀ (f : IsaWitness.Std.Form) (W :
+    IsaWitness.Std.FormWitness f), Eq (IsaWitness.Forms.Export.Inventory.canon I hI f)
+    (Option.some W) → ∀ (cs : IsaWitness.Std.Case W.spec.Fields), List.instMembership.mem
+    W.spec.cases cs → ∀ (x : W.spec.Fields), (cs.prog real x).DrawsSafe) (And
+    (IsaWitness.Std.Cycle.Proof.S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I hI) inv s
+    c0 acc) (And (IsaWitness.Std.Cycle.InstrCycle real inv s t) (And (Eq s.regs.PSTATE.EL
+    (BitVec.ofNat 2 0)) (Exists fun (w : BitVec 32) => And (∀ (w' : BitVec 32) (sF :
+    Sail.ConcurrencyInterfaceV1.SequentialState ArmFull.Regs
+    Sail.ConcurrencyInterfaceV1.oracleChoiceSource), Eq (ArmFull.Functions.__FetchInstr
+    s.regs._PC s) (EStateM.Result.ok { fst := ArmFull.__InstrEnc.__A64, snd := w' } sF) → Eq w'
+    w) (And (Eq (IsaWitness.Std.Cycle.classifyForm w) (Option.some
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form)) (Exists fun (x :
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields) => And (Eq
+    (IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.encode x) w) (And (Eq x.sf (BitVec.ofNat 1
+    1)) (And (Eq (IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.ovLDP x) Bool.false) (And (Ne
+    x.Rn.toNat 31) (And (IsaWitness.Std.Undef.model
+    IsaWitness.Std.ModelGen.AccessDescriptor).Pure (And (Ne x.Rt.toNat 31) (And (Ne x.Rt2.toNat
+    31) (Exists fun (lo : BitVec 64) => Exists fun (hi : BitVec 64) => And (∀ (s0 :
+    IsaWitness.Std.State), (Exists fun (sF : IsaWitness.Std.State) => Exists fun (drawn : Prod
+    ArmFull.__InstrEnc (BitVec 32)) => IsaWitness.Std.Cycle.ReachExec s sF s0 drawn w) → And (Eq
+    (IsaWitness.Std.btiFault { s0 with regs := (ArmFull.Register.SEE.set
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) }) Bool.false) (And
+    (Eq (IsaWitness.Std.featureAt s0.regs ArmFull.Feature.FEAT_LSE2) Bool.true) (And (Eq
+    (IsaWitness.Forms.Impl.LdstKit.bigEnd (ArmFull.Register.SEE.set
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs)) Bool.false) (And (∀
+    (st t1 : IsaWitness.Std.State) (v : BitVec (instHMul.hMul
+    (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) 8)), Eq st.regs (ArmFull.Register.SEE.set
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) → Eq st.mem s0.mem →
+    CertiFFI.Card.Rules.Release.Export.SvebM1b.PlannedReadPost st (instHAdd.hAdd
+    (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 x.Rn s0.regs)
+    (IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset x))
+    (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) v t1 → And (Eq (BitVec.extractLsb' 0 64 v) lo)
+    (Eq (BitVec.extractLsb' 64 64 v) hi)) (∀ (st : IsaWitness.Std.State) (D :
+    ArmFull.AccessDescriptor), Eq st.regs (ArmFull.Register.SEE.set
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) → Eq st.mem s0.mem →
+    IsaWitness.Std.Leak.ReadReady st (instHAdd.hAdd
+    (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 x.Rn s0.regs)
+    (IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset x))
+    (IsaWitness.Forms.Impl.Mem.accGPR0 ArmFull.MemOp.MemOp_LOAD Bool.false Bool.false Bool.true
+    D (ArmFull.Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex
+    s0.regs)) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) Bool.true))))) (And (∀ (sX sExec sMid :
+    IsaWitness.Std.State) (d : IsaWitness.Std.Cycle.DecodedForm inv) (cs : IsaWitness.Std.Case
+    d.witness.spec.Fields), IsaWitness.Std.Cycle.ExecForm real inv w sX sExec d cs → (Exists fun
+    (sF : IsaWitness.Std.State) => Exists fun (drawn : Prod ArmFull.__InstrEnc (BitVec 32)) =>
+    IsaWitness.Std.Cycle.ReachExec s sF sX drawn w) → Eq ((cs.prog real d.fields).run sExec)
+    (EStateM.Result.ok Unit.unit sMid) → ∀ (l : IsaWitness.Std.Loc), (∀ (y :
+    IsaWitness.Std.Loc), List.instMembership.mem IsaWitness.Std.Cycle.InstrFrame.endFp y → Eq
+    (y.overlaps l) Bool.false) → IsaWitness.Std.Agree (List.cons l List.nil) sMid.regs t.regs)
+    (And (IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s) (∀ (q : BitVec 64), Eq
+    (IsaWitness.Std.Translate.cfgAt t q) (IsaWitness.Std.Translate.cfgAt s
+    q)))))))))))))))))))))))))))))))))))))))))))))) := by
+  intro real _ _
+  haveI := IsaWitness.Export.S3Fetch.facts
+  haveI := IsaWitness.Release.Export.FormInventory.formsOpen
+  haveI := IsaWitness.Release.missingSysStep_inst
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨c, acc, sF, B, hok⟩ := ldpW0_arm real
+  have hst := seeReset_stS
+  have H := B.H
+  rw [hst] at H
+  have hIn : InScope stS stS.regs._PC acc c := by cases H.tr <;> assumption
+  have sc : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF stS :=
+    ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, by rw [pc]; decide,
+      H.ready.cfg.debugOff.mdscr.1, ⟨acc, c, H.hacc, hIn⟩⟩
+  have hfw0 : fetchWord? stS stS.regs._PC = some 0x@@isc0:x@@#32 := by
+    rw [← hw]; exact fetchWord_of_code code_stS
+  obtain ⟨t, hcyc⟩ :
+      ∃ t, UserCycle real IsaWitness.Release.Export.FormInventory.fullInventory stS t :=
+    progress_of_code B.H B.hcs B.hWR B.hRS (by rw [hst]; exact quietS) 0x@@isc0:x@@#32
+      (by rw [hst]; exact hfw0) (by rw [hst]; exact sc) (by rw [hst]; exact hok)
+      nonRaiserS (fun _ _ h => h)
+  have hc : InstrCycle real IsaWitness.Release.Export.FormInventory.fullInventory stS t := by
+    have h := hcyc; unfold UserCycle at h; rwa [hst] at h
+  have hcs := B.hcs
+  have hWR := B.hWR
+  have hRS := B.hRS
+  have hf := B.hfetch
+  rw [hst] at hcs hWR hRS hf
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid
+  have H' : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0 hI0)
+      IsaWitness.Release.Export.FormInventory.fullInventory stS c acc := by
+    rw [canon_eq_full]; exact H
+  have hCL := C2.cfgAtControlLocal
+  have hS4 := S4.s4_fetchInstr
+  have hend := hend_of (w := 0x@@isc0:x@@#32) H hcs hWR hRS hc.1
+  have hav : FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+      rebuildAvoid 0x@@isc0:x@@#32 :=
+    formAvoidsOkPL_mem (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  have hag := next_agree B hav hcyc
+  have hcfg : ∀ q, cfgAt t q = cfgAt stS q := fun q =>
+    (C2.cfgAtControlLocal t (seeReset t) q
+      (agree_sub tc_sub (agree_seeReset see_rebuildLocs t))).symm.trans
+      ((cfgAt_of_agree hag q).trans (by rw [hst]))
+  refine ⟨@CensusEncQV2, IsaWitness.Release.Export.FormInventory.quiet, I0, hI0,
+    CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid, inferInstance,
+    inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance,
+    IsaWitness.Release.Export.FormInventory.fullInventory, stS, t, c, acc, hCL, hS4,
+    ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+      IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩,
+    CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean I0 hI0,
+    CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real, H', hc, H.ready.el0,
+    0x@@isc0:x@@#32, hfw_of_fetch hf, cls, ldpX, encode_ldpX, rfl, by decide +kernel,
+    by decide, IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor, by decide,
+    by decide, sealLR, 0#64, ?_, hend, readDescDisjoint, hcfg⟩
+  rintro s0 ⟨sF0, drawn0, reach⟩
+  obtain ⟨-, -, hg⟩ := site_view hCL hS4 H reach readDescDisjoint
+    (st := { s0 with regs := (Register.SEE.set Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) })
+        rfl rfl
+  obtain ⟨-, -, -, hbe, hlse⟩ := site_mem Forms.LoadStore.LdpOffset.form.seeIndex H reach
+  have hbase : IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 ldpX.Rn s0.regs = 0#64 := by
+    unfold IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+    rw [show s0.regs.gpr = stS.regs.gpr from hg]
+    have h31 : ¬ ldpX.Rn.toNat = 31 := by decide
+    simp only [h31, ite_false]
+    decide +kernel
+  have hp16 : IsaWitness.Forms.Impl.LdstKit.pbytes2 64 = 16 := by decide
+  refine ⟨site_bti hS4 _ H reach btype, hlse, hbe, ?_, ?_⟩
+  · intro st t1 v hr hm hp
+    rw [hbase] at hp
+    have pb : ∀ i < 16, pageByte (8 + i) = (pair16 sealLR 0#64).extractLsb' (8 * i) 8 := by
+      decide +kernel
+    exact ldp_value_of_view hCL hS4 H reach readDescDisjoint
+      (va := 0#64 + Forms.LoadStore.LdpOffset.offset ldpX) (lo := sealLR) (hi := 0#64)
+      (fun i hi => by rw [va_i, (readByte (8 + i) (by omega)).1, pb i hi]) hr hm
+      (fun i hi => by
+        rw [va_i]
+        exact normalLeaf_site hCL hS4 H reach hr hm (normalLeaf (8 + i) (by omega))) hp
+  · intro st D hr hm
+    rw [hbase, hp16]
+    exact ldp_readReady hCL hS4 H reach readDescDisjoint hr hm
+      (fun i hi => by rw [va_i]; exact (readByte (8 + i) (by omega)).1 ▸ rfl)
+      (fun i hi => by
+        rw [va_i]
+        exact normalLeaf_site hCL hS4 H reach hr hm (normalLeaf (8 + i) (by omega)))
+      (by decide +kernel) D
+
+/-- D2049 joint witness of `SvebM1b.ldp_agreeR` at `IscSealWitness.stS`. -/
+theorem w_ldp_agreeR :
+    ∀ {real : Type} [inst : Sail.SailReal real] [Sail.SailReal.Laws real], Exists fun {Q : {α :
+    Type} → IsaWitness.Std.State → IsaWitness.Std.Call α → Prop} => Exists fun {V :
+    IsaWitness.Std.Prog → Prop} => Exists fun (I : IsaWitness.Forms.Api.Instance (fun {α : Type}
+    => Q) V) => Exists fun (hI : Eq I.data IsaWitness.Forms.Export.data) => Exists fun
+    [IsaWitness.Forms.Export.Inventory.MissingSysValid (fun {α : Type} => Q) V] => Exists fun
+    [IsaWitness.ModelIface.ModelFacts.ForArch] => And
+    IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts (And
+    IsaWitness.ModelIface.Step.S3ExecSet.Facts (And IsaWitness.ModelIface.Step.S3ExecChain.Facts
+    (And IsaWitness.ModelIface.Step.S3MemHelpers.Facts (And
+    IsaWitness.ModelIface.Arch.S3Fetch.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts (Exists fun {inv :
+    IsaWitness.Std.Cycle.InventoryWitnesses} => Exists fun {s : IsaWitness.Std.State} => Exists
+    fun {t : IsaWitness.Std.State} => Exists fun {c0 : IsaWitness.Std.Translate.Cfg} => Exists
+    fun {acc : ArmFull.AccessDescriptor} => And IsaWitness.Std.ArchFacts.CfgAtControlLocal (And
+    IsaWitness.Std.Cycle.s4_fetchInstr_stmt (And
+    IsaWitness.Cycle.Proof.S3V2.SeeRetryInv.PrimNoSee (And
+    (IsaWitness.Cycle.Proof.S3V2.SeeRetryInv.CanonSeeClean
+    (IsaWitness.Forms.Export.Inventory.canon I hI)) (And (∀ (f : IsaWitness.Std.Form) (W :
+    IsaWitness.Std.FormWitness f), Eq (IsaWitness.Forms.Export.Inventory.canon I hI f)
+    (Option.some W) → ∀ (cs : IsaWitness.Std.Case W.spec.Fields), List.instMembership.mem
+    W.spec.cases cs → ∀ (x : W.spec.Fields), (cs.prog real x).DrawsSafe) (And
+    (IsaWitness.Std.Cycle.Proof.S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I hI) inv s
+    c0 acc) (And (IsaWitness.Std.Cycle.InstrCycle real inv s t) (And (Eq s.regs.PSTATE.EL
+    (BitVec.ofNat 2 0)) (Exists fun (w : BitVec 32) => And (∀ (w' : BitVec 32) (sF :
+    Sail.ConcurrencyInterfaceV1.SequentialState ArmFull.Regs
+    Sail.ConcurrencyInterfaceV1.oracleChoiceSource), Eq (ArmFull.Functions.__FetchInstr
+    s.regs._PC s) (EStateM.Result.ok { fst := ArmFull.__InstrEnc.__A64, snd := w' } sF) → Eq w'
+    w) (And (Eq (IsaWitness.Std.Cycle.classifyForm w) (Option.some
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form)) (Exists fun (x :
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields) => And (Eq
+    (IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.encode x) w) (And (Eq x.sf (BitVec.ofNat 1
+    1)) (And (Eq (IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.ovLDP x) Bool.false) (And (Ne
+    x.Rn.toNat 31) (And (IsaWitness.Std.Undef.model
+    IsaWitness.Std.ModelGen.AccessDescriptor).Pure (And (Ne x.Rt.toNat 31) (And (Ne x.Rt2.toNat
+    31) (Exists fun (lo : BitVec 64) => Exists fun (hi : BitVec 64) => And (∀ (s0 :
+    IsaWitness.Std.State), (Exists fun (sF : IsaWitness.Std.State) => Exists fun (drawn : Prod
+    ArmFull.__InstrEnc (BitVec 32)) => IsaWitness.Std.Cycle.ReachExec s sF s0 drawn w) → And (Eq
+    (IsaWitness.Std.btiFault { s0 with regs := (ArmFull.Register.SEE.set
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) }) Bool.false) (And
+    (Eq (IsaWitness.Std.featureAt s0.regs ArmFull.Feature.FEAT_LSE2) Bool.true) (And (Eq
+    (IsaWitness.Forms.Impl.LdstKit.bigEnd (ArmFull.Register.SEE.set
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs)) Bool.false) (And (∀
+    (st t1 : IsaWitness.Std.State) (v : BitVec (instHMul.hMul
+    (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) 8)), Eq st.regs (ArmFull.Register.SEE.set
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) → Eq st.mem s0.mem →
+    CertiFFI.Card.Rules.Release.Export.SvebM1b.PlannedReadPost st (instHAdd.hAdd
+    (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 x.Rn s0.regs)
+    (IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset x))
+    (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) v t1 → And (Eq (BitVec.extractLsb' 0 64 v) lo)
+    (Eq (BitVec.extractLsb' 64 64 v) hi)) (∀ (st : IsaWitness.Std.State) (D :
+    ArmFull.AccessDescriptor), Eq st.regs (ArmFull.Register.SEE.set
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) → Eq st.mem s0.mem →
+    IsaWitness.Std.Leak.ReadReady st (instHAdd.hAdd
+    (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 x.Rn s0.regs)
+    (IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset x))
+    (IsaWitness.Forms.Impl.Mem.accGPR0 ArmFull.MemOp.MemOp_LOAD Bool.false Bool.false Bool.true
+    D (ArmFull.Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form.seeIndex
+    s0.regs)) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) Bool.true))))) (And (∀ (sX sExec sMid :
+    IsaWitness.Std.State) (d : IsaWitness.Std.Cycle.DecodedForm inv) (cs : IsaWitness.Std.Case
+    d.witness.spec.Fields), IsaWitness.Std.Cycle.ExecForm real inv w sX sExec d cs → (Exists fun
+    (sF : IsaWitness.Std.State) => Exists fun (drawn : Prod ArmFull.__InstrEnc (BitVec 32)) =>
+    IsaWitness.Std.Cycle.ReachExec s sF sX drawn w) → Eq ((cs.prog real d.fields).run sExec)
+    (EStateM.Result.ok Unit.unit sMid) → ∀ (l : IsaWitness.Std.Loc), (∀ (y :
+    IsaWitness.Std.Loc), List.instMembership.mem IsaWitness.Std.Cycle.InstrFrame.endFp y → Eq
+    (y.overlaps l) Bool.false) → IsaWitness.Std.Agree (List.cons l List.nil) sMid.regs t.regs)
+    (Exists fun (l : IsaWitness.Std.Loc) => And (∀ (y : IsaWitness.Std.Loc),
+    List.instMembership.mem (instHAppendOfAppend.hAppend (instHAppendOfAppend.hAppend
+    (instHAppendOfAppend.hAppend IsaWitness.Std.Cycle.InstrFrame.prefixFp
+    IsaWitness.Std.Cycle.InstrFrame.fetchFp) IsaWitness.ModelIface.Step.S3ExecChain.userMidFp)
+    IsaWitness.Std.Cycle.InstrFrame.endFp) y → Eq (y.overlaps l) Bool.false) (And (∀ (i : Fin
+    31), Eq ((IsaWitness.Std.Loc.gpr i).overlaps l) Bool.false) (Eq ((IsaWitness.Std.Loc.bInt
+    ArmFull.Bank_Int.SEE).overlaps l) Bool.false))))))))))))))))))))))))))))))))))))))))))) := by
+  intro real _ _
+  haveI := IsaWitness.Export.S3Fetch.facts
+  haveI := IsaWitness.Release.Export.FormInventory.formsOpen
+  haveI := IsaWitness.Release.missingSysStep_inst
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨c, acc, sF, B, hok⟩ := ldpW0_arm real
+  have hst := seeReset_stS
+  have H := B.H
+  rw [hst] at H
+  have hIn : InScope stS stS.regs._PC acc c := by cases H.tr <;> assumption
+  have sc : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF stS :=
+    ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, by rw [pc]; decide,
+      H.ready.cfg.debugOff.mdscr.1, ⟨acc, c, H.hacc, hIn⟩⟩
+  have hfw0 : fetchWord? stS stS.regs._PC = some 0x@@isc0:x@@#32 := by
+    rw [← hw]; exact fetchWord_of_code code_stS
+  obtain ⟨t, hcyc⟩ :
+      ∃ t, UserCycle real IsaWitness.Release.Export.FormInventory.fullInventory stS t :=
+    progress_of_code B.H B.hcs B.hWR B.hRS (by rw [hst]; exact quietS) 0x@@isc0:x@@#32
+      (by rw [hst]; exact hfw0) (by rw [hst]; exact sc) (by rw [hst]; exact hok)
+      nonRaiserS (fun _ _ h => h)
+  have hc : InstrCycle real IsaWitness.Release.Export.FormInventory.fullInventory stS t := by
+    have h := hcyc; unfold UserCycle at h; rwa [hst] at h
+  have hcs := B.hcs
+  have hWR := B.hWR
+  have hRS := B.hRS
+  have hf := B.hfetch
+  rw [hst] at hcs hWR hRS hf
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid
+  have H' : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0 hI0)
+      IsaWitness.Release.Export.FormInventory.fullInventory stS c acc := by
+    rw [canon_eq_full]; exact H
+  have hCL := C2.cfgAtControlLocal
+  have hS4 := S4.s4_fetchInstr
+  have hend := hend_of (w := 0x@@isc0:x@@#32) H hcs hWR hRS hc.1
+  refine ⟨@CensusEncQV2, IsaWitness.Release.Export.FormInventory.quiet, I0, hI0,
+    CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid, inferInstance,
+    inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance, inferInstance,
+    IsaWitness.Release.Export.FormInventory.fullInventory, stS, t, c, acc, hCL, hS4,
+    ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+      IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩,
+    CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean I0 hI0,
+    CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real, H', hc, H.ready.el0,
+    0x@@isc0:x@@#32, hfw_of_fetch hf, cls, ldpX, encode_ldpX, rfl, by decide +kernel,
+    by decide, IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor, by decide,
+    by decide, sealLR, 0#64, ?_, hend, Loc.z 5, by decide +kernel, by decide +kernel,
+    by decide +kernel⟩
+  rintro s0 ⟨sF0, drawn0, reach⟩
+  obtain ⟨-, -, hg⟩ := site_view hCL hS4 H reach readDescDisjoint
+    (st := { s0 with regs := (Register.SEE.set Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) })
+        rfl rfl
+  obtain ⟨-, -, -, hbe, hlse⟩ := site_mem Forms.LoadStore.LdpOffset.form.seeIndex H reach
+  have hbase : IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 ldpX.Rn s0.regs = 0#64 := by
+    unfold IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+    rw [show s0.regs.gpr = stS.regs.gpr from hg]
+    have h31 : ¬ ldpX.Rn.toNat = 31 := by decide
+    simp only [h31, ite_false]
+    decide +kernel
+  have hp16 : IsaWitness.Forms.Impl.LdstKit.pbytes2 64 = 16 := by decide
+  refine ⟨site_bti hS4 _ H reach btype, hlse, hbe, ?_, ?_⟩
+  · intro st t1 v hr hm hp
+    rw [hbase] at hp
+    have pb : ∀ i < 16, pageByte (8 + i) = (pair16 sealLR 0#64).extractLsb' (8 * i) 8 := by
+      decide +kernel
+    exact ldp_value_of_view hCL hS4 H reach readDescDisjoint
+      (va := 0#64 + Forms.LoadStore.LdpOffset.offset ldpX) (lo := sealLR) (hi := 0#64)
+      (fun i hi => by rw [va_i, (readByte (8 + i) (by omega)).1, pb i hi]) hr hm
+      (fun i hi => by
+        rw [va_i]
+        exact normalLeaf_site hCL hS4 H reach hr hm (normalLeaf (8 + i) (by omega))) hp
+  · intro st D hr hm
+    rw [hbase, hp16]
+    exact ldp_readReady hCL hS4 H reach readDescDisjoint hr hm
+      (fun i hi => by rw [va_i]; exact (readByte (8 + i) (by omega)).1 ▸ rfl)
+      (fun i hi => by
+        rw [va_i]
+        exact normalLeaf_site hCL hS4 H reach hr hm (normalLeaf (8 + i) (by omega)))
+      (by decide +kernel) D
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SvebKit10

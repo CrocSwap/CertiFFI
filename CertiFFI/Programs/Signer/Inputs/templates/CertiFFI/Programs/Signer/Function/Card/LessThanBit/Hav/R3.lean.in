@@ -1,0 +1,42 @@
+module
+public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
+
+/-! Per-word rebuild + BTYPE-carry avoid obligations (part 3), decided at `fullInventory`
+(`SvebM1b.formAvoidsOkPL_of_checkL`, `calls_of_btiL`). One part per module: each word is a
+~6 s kernel decide. -/
+
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.Hav
+open Sail ArmFull IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
+open IsaWitness.Std.UserView IsaWitness.Std.Cycle.InstrFrame IsaWitness.ModelIface.Model
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.SvebM1b
+
+
+theorem hav_word7 :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+    (rebuildAvoid ++ btLocs) @site{ltb7}#32 :=
+  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
+
+theorem hav_word16 :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+    (rebuildAvoid ++ btLocs) @site{ltb16}#32 :=
+  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
+
+theorem hav_word25 :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+    (rebuildAvoid ++ btLocs) @site{ltb25}#32 :=
+  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
+
+theorem hav_word30 :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+    (rebuildAvoid ++ btLocs) @site{ltb30}#32 :=
+  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
+
+theorem hav_word13 :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+    (rebuildAvoid ++ btLocs) @site{ltb13}#32 :=
+  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
+
+end CertiFFI.Programs.Signer.Function.Card.LessThanBit.Hav

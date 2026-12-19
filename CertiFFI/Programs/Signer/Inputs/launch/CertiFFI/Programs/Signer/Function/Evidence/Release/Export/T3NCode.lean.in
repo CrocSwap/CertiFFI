@@ -1,0 +1,49 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NPage
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunchStart
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
+open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.FormInventory
+open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
+open IsaWitness.Std.Cycle.InstrFrame
+local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
+set_option autoImplicit false
+set_option maxRecDepth 20000
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+
+private theorem atByte {s : State} (p : Page s) (i : Nat) (hi : i < 0x100) :
+    el0ReadByte? s (BitVec.ofNat 64 (@@page@@ + i)) = some (pageByte i) ∧
+    (el0FetchPA? s (BitVec.ofNat 64 (@@page@@ + i))).isSome := by
+  have hm : memOf s = memOf launch := by unfold memOf; rw [p.same]
+  rw [p.guard]
+  simpa only [el0FetchPA?, p.cfg, hm] using readByte i hi
+
+theorem code0 {s : State} (p : Page s) :
+    CodeAtPC s @@entry@@#64 @@byte0@@#8 @@byte1@@#8 @@byte2@@#8 @@byte3@@#8 := by
+  have b0 := atByte p @@within0@@ (by decide)
+  have b1 := atByte p @@within1@@ (by decide)
+  have b2 := atByte p @@within2@@ (by decide)
+  have b3 := atByte p @@within3@@ (by decide)
+  exact ⟨b0.1, b1.1, b2.1, b3.1, b0.2, b1.2, b2.2, b3.2⟩
+
+theorem code1 {s : State} (p : Page s) : CodeAtPC s @@pc1@@#64 @@byte4@@#8 @@byte5@@#8 @@byte6@@#8 @@byte7@@#8 := by
+  have b0 := atByte p @@within4@@ (by decide)
+  have b1 := atByte p @@within5@@ (by decide)
+  have b2 := atByte p @@within6@@ (by decide)
+  have b3 := atByte p @@within7@@ (by decide)
+  exact ⟨b0.1, b1.1, b2.1, b3.1, b0.2, b1.2, b2.2, b3.2⟩
+
+theorem code2 {s : State} (p : Page s) : CodeAtPC s @@pc2@@#64 @@byte8@@#8 @@byte9@@#8 @@byte10@@#8 @@byte11@@#8 := by
+  have b0 := atByte p @@within8@@ (by decide)
+  have b1 := atByte p @@within9@@ (by decide)
+  have b2 := atByte p @@within10@@ (by decide)
+  have b3 := atByte p @@within11@@ (by decide)
+  exact ⟨b0.1, b1.1, b2.1, b3.1, b0.2, b1.2, b2.2, b3.2⟩
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch

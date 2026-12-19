@@ -4,7 +4,9 @@ public import IsaWitness.Forms.Export.SveV1.B
 public import IsaWitness.Forms.Export.SveV1.B.Cut
 public import IsaWitness.ModelIface.Step.Interface.SveV1.V.Byte
 public import CertiFFI.Card.Rules.Release.Export.SveV1.L.Control
-public import IsaWitness.ModelIface.Step.Export.SveV1.B
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.B.Fold
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.B.Mask
+public import IsaWitness.ModelIface.Step.Interface.SveV1.BFields
 public import IsaWitness.ModelIface.Decode.Export.SveV1.P.Values
 import IsaWitness.Release.Export.SveV1.Step
 import IsaWitness.ModelIface.Step.Export.S3DcKit

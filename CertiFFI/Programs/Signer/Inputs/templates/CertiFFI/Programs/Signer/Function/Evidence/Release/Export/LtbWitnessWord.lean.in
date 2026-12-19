@@ -1,0 +1,47 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness
+set_option autoImplicit false
+
+/-- The lessThanBit card's 35 instruction words (literal; the card's `words`). -/
+def cardWord : Nat → BitVec 32
+  | 0 => @site{ltb0}#32
+  | 1 => @site{ltb1}#32
+  | 2 => @site{ltb2}#32
+  | 3 => @site{ltb3}#32
+  | 4 => @site{ltb4}#32
+  | 5 => @site{ltb5}#32
+  | 6 => @site{ltb6}#32
+  | 7 => @site{ltb7}#32
+  | 8 => @site{ltb8}#32
+  | 9 => @site{ltb9}#32
+  | 10 => @site{ltb10}#32
+  | 11 => @site{ltb11}#32
+  | 12 => @site{ltb12}#32
+  | 13 => @site{ltb13}#32
+  | 14 => @site{ltb14}#32
+  | 15 => @site{ltb15}#32
+  | 16 => @site{ltb16}#32
+  | 17 => @site{ltb17}#32
+  | 18 => @site{ltb18}#32
+  | 19 => @site{ltb19}#32
+  | 20 => @site{ltb20}#32
+  | 21 => @site{ltb21}#32
+  | 22 => @site{ltb22}#32
+  | 23 => @site{ltb23}#32
+  | 24 => @site{ltb24}#32
+  | 25 => @site{ltb25}#32
+  | 26 => @site{ltb26}#32
+  | 27 => @site{ltb27}#32
+  | 28 => @site{ltb28}#32
+  | 29 => @site{ltb29}#32
+  | 30 => @site{ltb30}#32
+  | 31 => @site{ltb31}#32
+  | 32 => @site{ltb32}#32
+  | 33 => @site{ltb33}#32
+  | 34 => @site{ltb34}#32
+  | _ => 0#32
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness

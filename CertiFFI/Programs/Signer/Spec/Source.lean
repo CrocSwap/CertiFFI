@@ -8,7 +8,7 @@ The signer source (`base-src`, pinned file by file below; historical: first buil
 `07fea54d…`) is a non-`module` Lean package, so a
 `module` cannot import it. The definitions the `lessThanBit` and `isCanonical` cards need are copied here VERBATIM.
 Each block between `BEGIN-PIN <file> <first>-<last>` and `END-PIN` is byte-identical to those lines
-of `~/fleet/sprint/rta-libuv/base-src/src/<file>`. `Spec/source-pin.py` checks this, along with the
+of `<source-root>/<file>`. `Spec/source-pin.py` checks this, along with the
 files' SHA-256 against `SOURCE-SHA256SUMS`:
 - `Secp256k1/Field.lean` `62d4c9f0…`, lines 6-12;
 - `Secp256k1/Bytes.lean` `50246ed6…`, lines 49-51, 67-75 and 78;
@@ -16,7 +16,7 @@ files' SHA-256 against `SOURCE-SHA256SUMS`:
 - `Secp256k1/CanonicalBits.lean` `ff0b3c8e…`, lines 28-34.
 
 Only the enclosing `namespace` lines are added, plus one constructor outside the pins
-(`Scalar.ofLimbs` and its projection lemmas, for concrete witnesses). The source's `Secp256k1`,
+(`Scalar.ofLimbs` for concrete witnesses, projections in LimbProjections). The source's `Secp256k1`,
 `Word` and `Words` namespaces sit under `CertiFFI.Programs.Signer.Spec`.
 -/
 @[expose] public section
@@ -89,32 +89,21 @@ structure Scalar where
   deriving Repr
 -- END-PIN
 
-/-- A `Scalar` from its eight limbs (sve-byte, D2049 non-vacuity; Doug/boss 00:15Z). Not signer
-source: it sits outside the pinned blocks, so `source-pin.py` is unchanged, and this file is not
-compiled into the signer image (built from base-src). It is the only public constructor, for
-concrete witnesses. Its body is not exposed (the constructor is private), so its projections are
-the `ofLimbs_l*` lemmas. -/
-def Scalar.ofLimbs (l0 l1 l2 l3 l4 l5 l6 l7 : UInt64) : Scalar := Scalar.mk l0 l1 l2 l3 l4 l5 l6 l7
+/-- Package the private constructor with its public limb values. -/
+def Scalar.withLimbs (l0 l1 l2 l3 l4 l5 l6 l7 : UInt64) :
+    { s : Scalar // s.l0 = l0 ∧
+      s.l1 = l1 ∧
+      s.l2 = l2 ∧
+      s.l3 = l3 ∧
+      s.l4 = l4 ∧
+      s.l5 = l5 ∧
+      s.l6 = l6 ∧
+      s.l7 = l7 } :=
+  ⟨Scalar.mk l0 l1 l2 l3 l4 l5 l6 l7, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-section
-variable (l0 l1 l2 l3 l4 l5 l6 l7 : UInt64)
-theorem Scalar.ofLimbs_l0 : (Scalar.ofLimbs l0 l1 l2 l3 l4 l5 l6 l7).l0 = l0 := by
-  unfold Scalar.ofLimbs; rfl
-theorem Scalar.ofLimbs_l1 : (Scalar.ofLimbs l0 l1 l2 l3 l4 l5 l6 l7).l1 = l1 := by
-  unfold Scalar.ofLimbs; rfl
-theorem Scalar.ofLimbs_l2 : (Scalar.ofLimbs l0 l1 l2 l3 l4 l5 l6 l7).l2 = l2 := by
-  unfold Scalar.ofLimbs; rfl
-theorem Scalar.ofLimbs_l3 : (Scalar.ofLimbs l0 l1 l2 l3 l4 l5 l6 l7).l3 = l3 := by
-  unfold Scalar.ofLimbs; rfl
-theorem Scalar.ofLimbs_l4 : (Scalar.ofLimbs l0 l1 l2 l3 l4 l5 l6 l7).l4 = l4 := by
-  unfold Scalar.ofLimbs; rfl
-theorem Scalar.ofLimbs_l5 : (Scalar.ofLimbs l0 l1 l2 l3 l4 l5 l6 l7).l5 = l5 := by
-  unfold Scalar.ofLimbs; rfl
-theorem Scalar.ofLimbs_l6 : (Scalar.ofLimbs l0 l1 l2 l3 l4 l5 l6 l7).l6 = l6 := by
-  unfold Scalar.ofLimbs; rfl
-theorem Scalar.ofLimbs_l7 : (Scalar.ofLimbs l0 l1 l2 l3 l4 l5 l6 l7).l7 = l7 := by
-  unfold Scalar.ofLimbs; rfl
-end
+/-- Construct a scalar for a concrete witness, outside the pinned source blocks. -/
+@[expose] def Scalar.ofLimbs (l0 l1 l2 l3 l4 l5 l6 l7 : UInt64) : Scalar :=
+  (Scalar.withLimbs l0 l1 l2 l3 l4 l5 l6 l7).val
 
 end Secp256k1
 end CertiFFI.Programs.Signer.Spec

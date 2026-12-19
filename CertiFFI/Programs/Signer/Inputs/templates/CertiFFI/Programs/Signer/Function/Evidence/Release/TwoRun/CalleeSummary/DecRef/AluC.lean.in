@@ -1,0 +1,101 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRef.AluCFields
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Push.Alu
+/-!
+# `Release.TwoRun.CalleeSummary.DecRef.AluC`: the Local path's `movz` word (D2309 C3)
+
+`movzW21Step` (`mov w21, #0xa0000000`, `movz w21, #0xa000, lsl #16`, `@site{decWord25}`): a
+`Step.nzcvStep` instance at any index `k` (generic in `inv`, `words`, `Site`), over
+`KitL1.moveWide_*`.
+-/
+@[expose] public section
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.LineCert
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRef
+open CertiFFI.Card.Rules.Release.TwoRun
+open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
+open CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Rules.Std.Cycle
+open IsaWitness.Release.Export
+open IsaWitness.Forms.Impl
+set_option linter.unusedSectionVars false
+set_option autoImplicit false
+
+theorem encode_movzW21 : Forms.MoveWide.Movz.data.encode movzW21 = @site{decWord25}#32 := by
+  decide +kernel
+theorem movzW21_prog : (Forms.MoveWide.execSpec .MoveWideOp_Z).prog movzW21 =
+    SvebM1b.regProg [4658] (Forms.MoveWide.writeResult .MoveWideOp_Z movzW21)
+      (Forms.MoveWide.footprint movzW21) :=
+  KitL1.moveWide_prog _ _ (by decide +kernel)
+
+section Alu
+variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
+  (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
+  [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
+variable
+  [IsaWitness.ModelIface.ModelFacts.ForArch]
+  [IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
+  [IsaWitness.ModelIface.Step.S3ExecSet.Facts]
+  [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
+  [IsaWitness.ModelIface.Step.S3MemHelpers.Facts]
+  [IsaWitness.ModelIface.Arch.S3Fetch.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts]
+  [IsaWitness.Cycle.Proof.S3V2Top.Facts (IsaWitness.Forms.Export.Inventory.canon I hI)]
+  [IsaWitness.Cycle.Proof.S3V2Top.Leaves]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreCompose.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreComposeMono.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Debug.Internal.Off.Pmu.Facts]
+  [IsaWitness.ModelIface.Step.UserEndFrame.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
+  [IsaWitness.ModelIface.Step.S3Undef.Facts] [IsaWitness.ModelIface.Arch.S3ProfileOff.Facts]
+  [IsaWitness.ModelIface.Step.StepFacts]
+  {real : Type} [SailReal real] [SailReal.Laws real] (inv : InventoryWitnesses)
+  (words : Nat → BitVec 32) (Site : Nat → State → Prop)
+
+variable (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
+  (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
+  (hP : PrimNoSee) (hClean : CanonSeeClean (IsaWitness.Forms.Export.Inventory.canon I hI))
+  (hDraws : ∀ (f : Form) (W : FormWitness f), (IsaWitness.Forms.Export.Inventory.canon I hI) f =
+      some W → ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe)
+include hCL hS4 hP hClean hDraws
+
+theorem movzW21Step (k : Nat) (hwk : words k = @site{decWord25}#32)
+    (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t) :
+    Step.RegOut (words k) s t 21 (KitL1.moveWideG .MoveWideOp_Z movzW21
+        (KitL1.gprVec (projRegs s)))
+      (KitL1.userNZCV (projRegs s)) :=
+  Step.nzcvStep I hI inv words Site hCL hS4 hP hClean hDraws k _
+    Forms.MoveWide.Movz.data rfl (by rw [hwk]; decide +kernel) _ _ _
+    (Forms.MoveWide.writeResult .MoveWideOp_Z movzW21) (Forms.MoveWide.footprint movzW21)
+    movzW21 (encode_movzW21.trans hwk.symm)
+    (SvebM1b.btiCases_shape _ _ _ movzW21 _ _ _ movzW21_prog real)
+    (KitL1.moveWide_hW _ _) 21
+    (fun u => KitL1.moveWideG .MoveWideOp_Z movzW21 (KitL1.gprVec u))
+    (KitL1.hWg_of_gpr _ 21 (fun g => KitL1.moveWideG .MoveWideOp_Z movzW21 g)
+      (KitL1.moveWide_hWg _ _))
+    KitL1.userNZCV (KitL1.hWf_keep _ (fun r => (KitL1.moveWide_kept _ _ r).1))
+    (fun r => (KitL1.moveWide_kept _ _ r).2) hsl s t hR hcyc
+
+end Alu
+end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRef

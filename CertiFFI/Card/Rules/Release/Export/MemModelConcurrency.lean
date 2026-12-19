@@ -1,7 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.MemModelRunMT
-public import IsaWitness.Std.MemModel.Export.Core
+public import IsaWitness.Release.Export.MemModelC2
+public import IsaWitness.Std.MemModel.Export.InstructionData.DRFSC
+public import IsaWitness.Std.MemModel.Export.InstructionData.SinglePE
 public import CertiFFI.Card.Rules.Std.MemModel.Export.Concurrency
 public section
 /-!

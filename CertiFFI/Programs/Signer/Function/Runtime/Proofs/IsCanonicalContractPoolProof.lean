@@ -1,9 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.IsCanonicalContractPool
-public import CertiFFI.Generic.Card.IsCanonical.ContractRepackPoolProofs
-public import CertiFFI.Generic.Deploy.TrustVGNCProofs
-public import CertiFFI.Generic.Card.ContractRepackProofs
+public import CertiFFI.Programs.Signer.Function.Card.IsCanonical.ContractRepackPoolProofs
+public import CertiFFI.Programs.Signer.Function.Deploy.TrustVGNCProofs
+public import CertiFFI.Programs.Signer.Function.Card.ContractRepackProofs
 /-!
 # CertiFFI.Programs.Signer.Runtime.IsCanonicalContractPoolProof (row V, route b2)
 
@@ -14,7 +14,7 @@ public section
 set_option autoImplicit false
 
 namespace CertiFFI.Programs.Signer.Runtime
-open CertiFFI.Generic.Deploy
+open CertiFFI.Programs.Signer.Function.Deploy
 
 /-- **Row V b2.** NOT CITABLE: D2049 full-window witness OPEN, AllocSmallIn OPEN. -/
 theorem trustVG_of_contract_pool : trustVG_of_contract_pool_claim := by
@@ -25,7 +25,7 @@ theorem trustVG_of_contract_pool : trustVG_of_contract_pool_claim := by
   intro e s hR hM hO
   cases e with
   | inl e =>
-    exact CertiFFI.Generic.Card.IsCanonical.iscSysP_of_contract _ iscDepth Pool e s hR hM hO
-  | inr e => exact CertiFFI.Generic.Card.ContractRepack.cardEntryS_of_contract _ _ _ s hR hM hO
+    exact CertiFFI.Programs.Signer.Function.Card.IsCanonical.iscSysP_of_contract _ iscDepth Pool e s hR hM hO
+  | inr e => exact CertiFFI.Programs.Signer.Function.Card.ContractRepack.cardEntryS_of_contract _ _ _ s hR hM hO
 
 end CertiFFI.Programs.Signer.Runtime

@@ -2,7 +2,7 @@ module
 public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEndDefs
 public import CertiFFI.Card.Rules.Release.Export.CensusSteps
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
-public import IsaWitness.Cycle.Export.InstrFrameCycleSplitPL
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.CycleFrameSplitPL
 public import CertiFFI.Card.Rules.Release.Export.UserMidThisInstr
 
 /-!

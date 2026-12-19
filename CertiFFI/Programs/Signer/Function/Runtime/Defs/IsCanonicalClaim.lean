@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Card.IsCanonical.Claim
-public import CertiFFI.Generic.Card.TrustVG
+public import CertiFFI.Programs.Signer.Function.Card.IsCanonical.Claim
+public import CertiFFI.Programs.Signer.Function.Card.TrustVG
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.PremiseM2
 public import OSWitness.Deploy.V1
 public import OSWitness.Standard.V1Cfg
@@ -32,7 +32,7 @@ Premises (hypotheses; their premises.tsv rows come with contract C, Doug D2087):
 Model binders (Doug D2070): the eventual proof `T` takes NONE of the card kit's model facts as
 hypotheses; each is discharged inside `T` by a landed closed term, so the stub type carries no
 model premise and needs no model-premise row (the open set is empty). At the closed instance
-`I := SveV1Closed.I0`, `hI := SveV1Closed.hI0` (`IsaWitness.Release.Export.SveV1Closed`, `SVC`):
+`I := SveV1Closed.I0`, `hI := SveV1Closed.hI0` (`CertiFFI.Card.Rules.Release.Export.SveV1Closed`, `SVC`):
 * the 44 class binders of lessThanBit's card: `SVC.s3V2Top_Facts`, `s3V2Top_Leaves`,
   `missingSysValid`, `modelFacts_ForArch`, `modelFacts_Kit_Memory_Security`,
   `modelFacts_Add_PairReads`, `modelFacts_Model_EndOfDecode`, `modelFacts_Model_LocFrame_Restore`,
@@ -48,14 +48,15 @@ model premise and needs no model-premise row (the open set is empty). At the clo
 * `hS4`: `IsaWitness.Export.S4.s4_fetchInstr` (module `ModelIface.Arch.Export.S4`);
 * `hP`: `⟨IsaWitness.Export.CallNoSee.primNoSee_call
   IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩`;
-* `hClean` / `hDraws`: `IsaWitness.Release.Export.CanonDraws.canon_seeClean` / `canon_drawsSafe`.
+* `hClean` / `hDraws`: `CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean` / `canon_drawsSafe`.
 The frame card's three further classes (`Model.Regime`, `Model.SimdAccess`, `IgpCongr`) are named
 by IsaWitness `sveb/closed-3` (landed, 9c578ba56).
 -/
 @[expose] public section
+open CertiFFI.Card.Rules.Std.UserView.Abi
 open IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi OSWitness.Standard OSWitness.Machine
   OSWitness.Contract OSWitness.Deploy
-open CertiFFI.Generic.Runtime
+open CertiFFI.Card.Runtime
 open IsaWitness.Std (State)
 
 namespace CertiFFI.Programs.Signer.Runtime
@@ -68,8 +69,8 @@ the protected image, of the argument object `[x0, x0 + 72)`, or of the caller st
 `[sp0, stackHi)`. -/
 def iscF (r : LaunchRecord) (u0 : UserSide) (va : VA) : Prop :=
   va.getLsbD 55 = false ∧
-    ((Lof r).image va ∨ InRange ((abiView u0).gpr 0) 72 va ∨
-      ((abiView u0).sp.toNat ≤ va.toNat ∧ va.toNat < r.stackHi.toNat))
+    ((Lof r).image va ∨ InRange ((CertiFFI.Card.OS.Standard.abiView u0).gpr 0) 72 va ∨
+      ((CertiFFI.Card.OS.Standard.abiView u0).sp.toNat ≤ va.toNat ∧ va.toNat < r.stackHi.toNat))
 
 /-- `iscF` from the entry data: the argument object `pa` and the entry SP `sp0`. -/
 def iscFv (r : LaunchRecord) (pa sp0 : VA) (va : VA) : Prop :=
@@ -98,7 +99,7 @@ def sealOff : Nat := Facts.sealOff
 `Facts.lessThanBitOff` (reviewer-3 N1: the premise is about this one image, not a quantified
 one). -/
 def ltbImg : Image := ⟨Facts.lessThanBitOff, Facts.lessThanBitSize,
-  CertiFFI.Generic.Card.LessThanBit.codeBytes⟩
+  CertiFFI.Programs.Signer.Function.Card.LessThanBit.codeBytes⟩
 
 /-- **The deployment premise of the isCanonical claim**: one `TrustVGP` over isCanonical's
 entries and the inner lessThanBit entries, with the launch pin in the same view. It SUBSUMES
@@ -107,17 +108,17 @@ not also cite lessThanBit's premise: the inner call is covered once, in this vie
 (reviewer-3 N2). -/
 def iscTrust (r : LaunchRecord) (real : Type) [Sail.SailReal real]
     (D : DeploymentConstraints r.os) : Prop :=
-  CertiFFI.Generic.Card.TrustVG.TrustVGP r.vvar r.vdso r.fa real D r.tidOf r.main r.base sealOff
-    (E := CertiFFI.Generic.Card.IsCanonical.IscE Scalar ⊕ CertiFFI.Generic.Card.TrustVG.LtbEntry)
-    (Sum.elim (CertiFFI.Generic.Card.IsCanonical.iscEntry iscLimbs (r.base + isCanonicalOff))
-      (CertiFFI.Generic.Card.TrustVG.ltbEntry (r.base + ltbOff) r.base ltbImg))
+  CertiFFI.Programs.Signer.Function.Card.TrustVG.TrustVGP r.vvar r.vdso r.fa real D r.tidOf r.main r.base sealOff
+    (E := CertiFFI.Programs.Signer.Function.Card.IsCanonical.IscE Scalar ⊕ CertiFFI.Programs.Signer.Function.Card.TrustVG.LtbEntry)
+    (Sum.elim (CertiFFI.Programs.Signer.Function.Card.IsCanonical.iscEntry iscLimbs (r.base + isCanonicalOff))
+      (CertiFFI.Programs.Signer.Function.Card.TrustVG.ltbEntry (r.base + ltbOff) r.base ltbImg))
     (Sum.elim (fun e => e.ret) (fun e => e.2.2.2.2.2.2.2.2.2.2))
     (Sum.elim (fun e => iscFv r e.pa e.sp0)
-      (fun e => CertiFFI.Generic.Card.LessThanBit.InFc (r.base + ltbOff) e.2.2.2.2.2.2.2.2.1
+      (fun e => CertiFFI.Programs.Signer.Function.Card.LessThanBit.InFc (r.base + ltbOff) e.2.2.2.2.2.2.2.2.1
         e.2.2.2.2.2.2.2.2.2.1))
-    (Sum.elim (CertiFFI.Generic.Card.IsCanonical.iscSys (r.base + isCanonicalOff))
-      (CertiFFI.Generic.Card.TrustVG.ltbSys (r.base + ltbOff)))
-    (CertiFFI.Generic.Card.LessThanBit.LaunchPin r.vvar r.vdso r.fa r.main
+    (Sum.elim (CertiFFI.Programs.Signer.Function.Card.IsCanonical.iscSys (r.base + isCanonicalOff))
+      (CertiFFI.Programs.Signer.Function.Card.TrustVG.ltbSys (r.base + ltbOff)))
+    (CertiFFI.Programs.Signer.Function.Card.LessThanBit.LaunchPin r.vvar r.vdso r.fa r.main
       (r.base + BitVec.ofNat 64 SignerImage.entryOff) (ImageAtLaunch r))
 
 /-- The stack scratch below the entry SP: isCanonical's own frame (`stp x29, x30, [sp, #-64]!`)
@@ -136,7 +137,7 @@ def IsCanonicalV1Type : Prop :=
       (OSWitness.Deploy.V1.v1Deploy r.os path fp (OSWitness.Standard.V1Cfg.gb10Chip F₀)
         (OSWitness.Standard.V1Cfg.gb10Chip_agree F₀ _)
         (fun _ _ _ hR hQ hC hE => OSWitness.Standard.V1Cfg.v1Maintains hR hQ hC hE) E) →
-    CertiFFI.Generic.Card.IsCanonical.CardIscV1Launched Rat r.vvar r.vdso r.fa
+    CertiFFI.Programs.Signer.Function.Card.IsCanonical.CardIscV1Launched Rat r.vvar r.vdso r.fa
       (OSWitness.Deploy.V1.v1Deploy r.os path fp (OSWitness.Standard.V1Cfg.gb10Chip F₀)
         (OSWitness.Standard.V1Cfg.gb10Chip_agree F₀ _)
         (fun _ _ _ hR hQ hC hE => OSWitness.Standard.V1Cfg.v1Maintains hR hQ hC hE) E)

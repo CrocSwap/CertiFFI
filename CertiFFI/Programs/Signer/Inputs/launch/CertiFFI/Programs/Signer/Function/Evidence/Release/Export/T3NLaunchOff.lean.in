@@ -1,0 +1,162 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunchStart
+public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserChainSlot
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunchPage0
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunchPage1
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunchPage2
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunchPage3
+/-!
+# IsaWitness.Release.Export.T3NLaunchOff
+
+The EL0 data view of `T3NLaunch.launch` over the whole low half (D2469/D2470 T3, N5):
+- `readPage`: the entry page `@@page@@ + i` (`i < 0x1000`) reads the code page's byte `i`;
+- `read_off`: every other VA below `2^48` reads `none`. A successful walk pins the VA's four table
+  indices to the chain's slots (`UserChainSlot.chain_slot`), so its bits 47:12 are the page's.
+So the resident content is exactly the one code page. `ImageAtLaunch` gets every other image byte
+from the kernel record's stored content.
+-/
+@[expose] public noncomputable section
+set_option autoImplicit false
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
+open IsaWitness.Release.Instruction.Translation IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
+open IsaWitness.ModelIface.Arch.L3A.Chain IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open Sail ArmFull ArmFull.Functions
+
+/-- The page check over the whole page, from its 16 chunks. -/
+theorem chkPage (i : Nat) (hi : i < 0x1000) : chkC i (cfgAt launch 0#64) = true := by
+  by_cases h0 : i < 1 * 0x100
+  · exact List.all_eq_true.mp pageChk0 i (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
+  by_cases h1 : i < 2 * 0x100
+  · exact List.all_eq_true.mp pageChk1 i (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
+  by_cases h2 : i < 3 * 0x100
+  · exact List.all_eq_true.mp pageChk2 i (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
+  by_cases h3 : i < 4 * 0x100
+  · exact List.all_eq_true.mp pageChk3 i (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
+  by_cases h4 : i < 5 * 0x100
+  · exact List.all_eq_true.mp pageChk4 i (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
+  by_cases h5 : i < 6 * 0x100
+  · exact List.all_eq_true.mp pageChk5 i (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
+  by_cases h6 : i < 7 * 0x100
+  · exact List.all_eq_true.mp pageChk6 i (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
+  by_cases h7 : i < 8 * 0x100
+  · exact List.all_eq_true.mp pageChk7 i (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
+  by_cases h8 : i < 9 * 0x100
+  · exact List.all_eq_true.mp pageChk8 i (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
+  by_cases h9 : i < 10 * 0x100
+  · exact List.all_eq_true.mp pageChk9 i (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
+  by_cases h10 : i < 11 * 0x100
+  · exact List.all_eq_true.mp pageChk10 i (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
+  by_cases h11 : i < 12 * 0x100
+  · exact List.all_eq_true.mp pageChk11 i (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
+  by_cases h12 : i < 13 * 0x100
+  · exact List.all_eq_true.mp pageChk12 i (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
+  by_cases h13 : i < 14 * 0x100
+  · exact List.all_eq_true.mp pageChk13 i (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
+  by_cases h14 : i < 15 * 0x100
+  · exact List.all_eq_true.mp pageChk14 i (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
+  exact List.all_eq_true.mp pageChk15 i (List.mem_range'_1.mpr ⟨by omega, by omega⟩)
+
+theorem cfgAt_lowP (i : Nat) (hi : i < 0x1000) :
+    cfgAt launch (BitVec.ofNat 64 (@@page@@ + i)) = cfgAt launch 0#64 :=
+  CertiFFI.Card.Rules.Release.Export.SvebViewKeep.cfgAt_sameHalf launch _ _ (by
+    simp only [BitVec.getLsbD_ofNat]
+    simp [Nat.testBit_lt_two_pow (show @@page@@ + i < 2 ^ 55 by omega)])
+
+/-- **The page's EL0 view at `launch`.** VA `@@page@@ + i` (`i < 0x1000`) reads the page's
+byte `i`
+and is fetchable. -/
+theorem readPage (i : Nat) (hi : i < 0x1000) :
+    el0ReadByte? launch (BitVec.ofNat 64 (@@page@@ + i)) = some (pageByte i) ∧
+      (el0FetchPA? launch (BitVec.ofNat 64 (@@page@@ + i))).isSome := by
+  have hc : chkC i (cfgAt launch (BitVec.ofNat 64 (@@page@@ + i))) = true := by
+    rw [cfgAt_lowP i hi]
+    exact chkPage i hi
+  unfold el0ReadByte? el0FetchPA?
+  rcases h : cfgAt launch (BitVec.ofNat 64 (@@page@@ + i)) with _ | cc
+  · rw [h] at hc; cases hc
+  rw [h] at hc
+  simp only [chkC, Bool.and_eq_true] at hc
+  obtain ⟨⟨hr, hf⟩, -⟩ := hc
+  rw [mem]
+  rcases hR : okResult (translate cc byte ⟨false, true, false, true⟩
+      (BitVec.ofNat 64 (@@page@@ + i))) with _ | ⟨pa, u⟩
+  · rw [hR] at hr; cases hr
+  rw [hR] at hr
+  simp only [Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none] at hr
+  obtain ⟨rfl, rfl⟩ := hr
+  rcases hF : okResult (translate cc byte ⟨true, false, false, true⟩
+      (BitVec.ofNat 64 (@@page@@ + i))) with _ | ⟨pf, uf⟩
+  · rw [hF] at hf; cases hf
+  have hb := backed (0x20000 + i) (.inr ⟨by omega, by omega⟩)
+  have hpg : byte (0x20000 + i) = pageByte i := by
+    unfold byte pageByte
+    have hf : tableSlots.find? (fun (a, _) => a ≤ 0x20000 + i ∧ 0x20000 + i < a + 8) = none :=
+      by
+      rw [List.find?_eq_none]
+      intro y hy
+      simp only [tableSlots, List.mem_cons, List.not_mem_nil, or_false] at hy
+      rcases hy with rfl | rfl | rfl | rfl <;> simp <;> omega
+    simp only [hf]
+    rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨by omega, by omega⟩), Nat.add_sub_cancel_left]
+  refine ⟨?_, ?_⟩
+  · simp only [Option.bind_eq_bind, Option.bind_some, hR, need, applyUpdate]
+    rw [show isMMIO (0x20000 + i) = false from hb.2]
+    simp only [Bool.not_false, ite_true, Option.bind_some, lookup]
+    simp only [(in_ram (0x20000 + i)).mpr (.inr ⟨by omega, by omega⟩), ↓reduceIte, hpg]
+  · simp [hF]
+
+
+/-- **Off the page, nothing is resident.** A VA below `2^48` off the entry page reads `none`. -/
+theorem read_off (va : BitVec 64) (hlow : va.toNat < 2 ^ 48)
+    (hoff : va.toNat / 4096 ≠ @@pageNo@@) : el0ReadByte? launch va = none := by
+  unfold el0ReadByte?
+  cases hc : cfgAt launch va with
+  | none => rfl
+  | some c =>
+    have L := layout va c hc
+    simp only [Option.bind_eq_bind, Option.bind_some]
+    cases hr : okResult (translate c (memOf launch)
+        { fetch := false, read := true, write := false, aligned := true } va) with
+    | none => rfl
+    | some r =>
+      exfalso
+      unfold okResult at hr
+      split at hr
+      · rename_i p attrs ng gp upd he
+        have hm : (⟨.ok p attrs ng gp, upd⟩ : Alt) ∈ (translate c (memOf launch)
+            { fetch := false, read := true, write := false, aligned := true } va).alts := by
+          rw [he]; exact List.mem_singleton_self _
+        have hs := chain_slot L hm rfl
+        have h0 := hs 0 (by decide)
+        have h1 := hs 1 (by decide)
+        have h2 := hs 2 (by decide)
+        have h3 := hs 3 (by decide)
+        simp [tbM, entL] at h0 h1 h2 h3
+        omega
+      · cases hr
+
+/-- **The resident image bytes.** A byte resident at a VA below `2^48` is a code-page byte: the VA
+is `base + @@pageOffset@@ + i` (base `@@base@@`; `@@pageOffset@@` is the entry's page offset in the
+image) and the byte is `codeByte i`. (Above `2^48`, TBI0 makes tagged aliases resident too.) -/
+theorem page_launch (va : BitVec 64) (b : BitVec 8) (hlow : va.toNat < 2 ^ 48)
+    (h : el0ReadByte? launch va = some b) :
+    ∃ i < 4096, va = @@base@@#64 + BitVec.ofNat 64 (@@pageOffset@@ + i) ∧ b = codeByte i := by
+  by_cases hp : va.toNat / 4096 = @@pageNo@@
+  · have hva : va = BitVec.ofNat 64 (@@page@@ + va.toNat % 4096) := by
+      apply BitVec.eq_of_toNat_eq
+      simp only [BitVec.toNat_ofNat]
+      omega
+    have hr := (readPage (va.toNat % 4096) (by omega)).1
+    rw [← hva, h] at hr
+    refine ⟨va.toNat % 4096, by omega, ?_, ?_⟩
+    · apply BitVec.eq_of_toNat_eq
+      simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
+      omega
+    · simpa [pageByte] using hr
+  · rw [read_off va hlow hp] at h
+    cases h
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch

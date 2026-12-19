@@ -4,7 +4,8 @@ public import CertiFFI.Card.Rules.Release.Export.CardExitHcrDefs
 public import CertiFFI.Card.Rules.Release.Export.CardExit
 public import IsaWitness.ModelIface.Arch.Export.S3InterruptRoute
 public import IsaWitness.ModelIface.Arch.Export.QuietPoll
-public import IsaWitness.ModelIface.Arch.Export.Vector81
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Exception.Internal.S3InterruptMain
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Exception.Internal.VectorBits81
 /-!
 # IsaWitness.Release.Export.CardExitHcr
 

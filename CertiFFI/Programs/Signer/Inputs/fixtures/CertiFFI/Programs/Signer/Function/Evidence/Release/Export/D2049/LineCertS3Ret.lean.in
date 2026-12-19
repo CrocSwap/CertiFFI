@@ -1,0 +1,434 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3RetDefs
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
+/-!
+# `Release.Export.D2049.LineCertS3Ret`: the `RET` step's joint witness (D2189) at `stK true`
+
+`stR` is lessThanBit's CT0 witness state `LtbCt0Witness.stK true` with its PC moved to `0x108`,
+the card's word 34 (`RET X30`, `0x@@ltb34:x@@`) in the same code page. Its entry premises come from
+`stK true`'s: the register facts that do not read the PC carry over as they are; `CensusReady`,
+`KernelMaintainedCfg`, `Debug.Off`, `CycleReady` and the little-endian field are decided at
+`regsR`; the translation (`cfgAt`) and the memory are `stK true`'s (`cfgR`, by C2 locality from
+`ct0_witness_facts`: no translation-control register is the PC). `Ready 0` of the one-word line
+`[RET]` holds at `stR` (`readyInit`), a user cycle exists from it (`progress`), and `retStep`'s
+hypotheses are met there.
+-/
+@[expose] public section
+open Sail ArmFull IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle
+open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness (stK regsK)
+open ArmFull.Functions IsaWitness.Std.UserView IsaWitness.Std.Translate
+open IsaWitness.Release.Instruction.Translation IsaWitness.ModelIface.Arch.L3A.Chain
+open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open CertiFFI.Card.Rules.Release.Export.LineCert (siteReg siteRet Ready)
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
+  (WithS3Facts cclF s4F pnsF retW)
+open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3Ret
+open CertiFFI.Card.Execution.Assumptions
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+set_option autoImplicit false
+
+set_option maxRecDepth 20000
+set_option maxHeartbeats 1800000
+open IsaWitness.Std.Regime IsaWitness.ModelIface.Step.S3DcVa
+open IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
+
+theorem withPC_mem (s : State) (pc : BitVec 64) : (withPC s pc).mem = s.mem := rfl
+
+theorem mairR : MairEncodingsWellFormed regsR := by
+  have h : ∀ i : Fin 8, MairByteOk regsR (IsaWitness.Std.mairByte (Register.MAIR_EL1.get
+      regsR) i.val) ∧
+      MairByteOk regsR (IsaWitness.Std.mairByte (Register.MAIR_EL2.get regsR) i.val) ∧
+      MairByteOk regsR (IsaWitness.Std.mairByte (Register.MAIR_EL3.get regsR) i.val) := by
+    unfold MairByteOk
+    decide +kernel
+  exact fun i hi => h ⟨i, hi⟩
+
+theorem censusR : CensusReady regsR := by
+  have h : DebugResourcesWellFormed regsR ∧ PmuCountersWellFormed regsR ∧
+      PAMaxWellFormed regsR ∧ ZeroBlockWellFormed regsR ∧ BrbeRecordsWellFormed regsR ∧
+      RmeDependencies regsR ∧ Res0WalkWellFormed regsR ∧ GptConfigWellFormed regsR ∧
+      RealmEL2 regsR := by
+    unfold DebugResourcesWellFormed DebugCountOk ZeroBlockWellFormed BrbeRecordsWellFormed
+      RmeDependencies Res0WalkWellFormed GptConfigWellFormed RealmEL2
+    decide +kernel
+  obtain ⟨a,b,c,d,e,f,g,i,j⟩ := h
+  exact ⟨a,b,c,d,e,f,g,mairR,i,j⟩
+
+theorem softwareR : KernelMaintainedCfg regsR := by
+  have atoms : ∀ a ∈ kernelMaintainedCfgAtoms, a.holds regsR = true := by decide +kernel
+  refine ⟨atoms, .inr ?_, mairR, ?_⟩
+  · decide +kernel
+  · unfold EL0E0pd1 EL0E0pd1Of; decide +kernel
+
+theorem chipR : ChipPremises stR := { LtbCt0Witness.chip true with census := censusR }
+
+theorem regs_stR : stR.regs = regsR := by
+  show { (stK true).regs with _PC := 0x108#64 } = regsR; rw [LtbCt0Witness.regs_stK]; rfl
+
+theorem userR : Debug.UserCtx stR :=
+  ⟨LtbCt0Witness.el, LtbCt0Witness.nRW, chipR.noAArch32Above, chipR.securityEncoding,
+    chipR.aa64el0, censusR.pmuCounters⟩
+
+theorem offR : Debug.Off stR := by
+  haveI := SveV1.stepSupplier
+  refine ⟨?_, ⟨⟨2#32, ?_, rfl, rfl, .inr rfl⟩, ?_, ?_⟩,
+    speOff_of_regs userR chipR.nonSecure softwareR, rfl,
+    brbeOff_of_regs userR chipR.nonSecure softwareR⟩
+  · rw [regs_stR]; decide +kernel
+  · intro t h
+    refine ⟨t, ?_, rfl, rfl, rfl, rfl⟩
+    change EStateM.Result.ok (Sail.BitVec.updateSubrange (Register._EDSCR.get t.regs) 30 29
+      (BitVec.slice (Register.MDCCSR_EL0.get t.regs) 29 2)) t = _
+    rw [h.1]
+    congr 1
+  · intro t h
+    refine ⟨t, ?_, rfl, rfl, rfl, rfl⟩
+    change EStateM.Result.ok (Sail.BitVec.updateSubrange (Register._EDECCR.get t.regs) 31 0
+      (BitVec.slice (Register.OSECCR_EL1.get t.regs) 0 32)) t = _
+    rw [h.1]
+    congr 1
+  · rw [regs_stR]; decide +kernel
+theorem cycRdy : CycleReady stR.regs := ⟨by show EmulatorTerminationOff regsR; decide +kernel,
+  by show EdesrZero regsR; unfold EdesrZero; decide +kernel⟩
+
+theorem memR : Mem.Store.MemPremises stR :=
+  ⟨(LtbCt0Witness.maintained true).memCfg.lse2, (LtbCt0Witness.maintained true).memCfg.noMTE2,
+    by decide +kernel⟩
+
+private theorem pcCtl : IsaWitness.Std.ArchFacts.translationControlLocs.all
+    (fun l => !(Loc.field ._PC).overlaps l) = true := by decide +kernel
+
+theorem ctlR : Agree IsaWitness.Std.ArchFacts.translationControlLocs (stK true).regs stR.regs := by
+  intro l hl
+  have hno : (Loc.field ._PC).overlaps l = false := by simpa using List.all_eq_true.1 pcCtl l hl
+  have h := IsaWitness.Std.Loc.copy_frame (Loc.field ._PC) l hno regsR regsK
+  rw [show (Loc.field ._PC).copy regsR regsK = regsR by simp [Loc.copy, regsR]] at h
+  exact h l (by simp)
+
+theorem cfgR (va : BitVec 64) : Translate.cfgAt stR va = Translate.cfgAt (stK true) va :=
+  LineCertS3.cclF (stK true) stR va ctlR
+
+private theorem db_transport {s s' : State} (hm : s'.mem = s.mem)
+    (hc : ∀ va, Translate.cfgAt s' va = Translate.cfgAt s va) (h : DataMemoryBacked s)
+    (hle : ∀ k : AccessType, Translate.runVal (ArmFull.Functions.BigEndian k) s' = some false) :
+    DataMemoryBacked s' := by
+  have hmo : Translate.memOf s' = Translate.memOf s := by unfold Translate.memOf; rw [hm]
+  have hb : ∀ x, BackedRam s' x ↔ BackedRam s x := by intro x; unfold BackedRam; rw [hm]
+  obtain ⟨c1, c2, c3, c4, -⟩ := h
+  refine ⟨fun va => by rw [hc]; exact c1 va, ?_, ?_, ?_, hle⟩
+  · intro va c hcv a ha d hd i hi
+    rw [hc] at hcv; rw [hmo] at hd
+    exact (hb _).2 (c2 va c hcv a ha d hd i hi)
+  · intro va c hcv a ha alt halt pa attrs nG gp hout
+    rw [hc] at hcv; rw [hmo] at halt
+    obtain ⟨h1, h2⟩ := c3 va c hcv a ha alt halt pa attrs nG gp hout
+    exact ⟨h1, fun i hi => (hb _).2 (h2 i hi)⟩
+  · intro va c hcv a ha hw alt halt pa attrs nG gp hout va' c' hc' a' d hd
+    rw [hc] at hcv hc'; rw [hmo] at halt hd
+    exact c4 va c hcv a ha hw alt halt pa attrs nG gp hout va' c' hc' a' d hd
+
+theorem memEqR : stR.mem = (stK true).mem := withPC_mem _ _
+
+theorem leR (k : AccessType) :
+    Translate.runVal (ArmFull.Functions.BigEndian k) stR = some false := by
+  cases k <;> decide +kernel
+
+theorem dbR : DataMemoryBacked stR :=
+  db_transport memEqR cfgR (LtbCt0Witness.dataBacked true) leR
+
+theorem osR : OsMaintainedPremises stR :=
+  { LtbCt0Witness.maintained true with
+    software := softwareR
+    debugOff := offR
+    cycleReady := cycRdy
+    memCfg := memR
+    dataBacked := dbR }
+theorem emuR : ModelEmulatorOff stR := LtbCt0Witness.emu true
+theorem userPR : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP stR := LtbCt0Witness.userP true
+theorem runR : EntryRun stR := { LtbCt0Witness.entryRun true with }
+theorem cfgScopeR : CfgScope stR := LtbCt0Witness.cfgScope true
+
+/-! ## The fetch configuration at `0x108` -/
+
+private def isIFetch : AccessType → Bool
+  | .AccessType_IFETCH => true
+  | _ => false
+
+private def isNS : SecurityState → Bool
+  | .SS_NonSecure => true
+  | _ => false
+
+private def isSomeNS : Option SecurityState → Bool
+  | some .SS_NonSecure => true
+  | _ => false
+
+private noncomputable def chkR : Bool :=
+  match Translate.cfgAt CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.stC 0x108#64, ifetchAcc stR with
+  | some cc, some aa =>
+    isIFetch aa.acctype && isNS aa.ss && (aa.el == EL0) && decide (cc.oaBits < 56) &&
+    !aa.transactional && !aa.nonfault && !aa.firstfault && !aa.ls64 && !aa.tagaccess &&
+    !aa.a32lsmd &&
+    (Translate.runVal (AArch64_S1Enabled cc.regime aa.acctype) stR == some true) &&
+    isSomeNS (Translate.runVal (CurrentSecurityState ()) stR) &&
+    (Translate.runVal (AArch64_GenerateDebugExceptions ()) stR).isSome &&
+    (Translate.runVal (HaltOnBreakpointOrWatchpoint ()) stR == some false)
+  | _, _ => false
+
+private theorem chkR_true : chkR = true := by decide +kernel
+
+theorem memOfR : Translate.memOf stR = Translate.memOf (stK true) := by
+  unfold Translate.memOf; rw [memEqR]
+
+theorem cfgRC (va : BitVec 64) :
+    Translate.cfgAt stR va = Translate.cfgAt CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.stC va := by
+  rw [cfgR, LtbCt0Witness.cfgAt_stK]
+
+theorem cfgPC_R : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
+    ifetchAcc stR = some acc ∧ Translate.InScope stR stR.regs._PC acc c ∧ c.oaBits < 56 := by
+  have h := chkR_true
+  unfold chkR at h
+  split at h
+  rotate_left
+  · cases h
+  rename_i cc aa hc ha
+  simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨kind, ns⟩, ael⟩, oa⟩, tr⟩, nf⟩, ff⟩, ls⟩, tag⟩, a32⟩, s1⟩, cur⟩, gen⟩,
+    halt⟩ := h
+  have secure : aa.ss = .SS_NonSecure := by
+    cases e : aa.ss <;> rw [e] at ns <;> first | rfl | cases ns
+  have hcur : Translate.runVal (CurrentSecurityState ()) stR = some aa.ss := by
+    rw [secure]
+    revert cur
+    cases Translate.runVal (CurrentSecurityState ()) stR with
+    | none => intro c; cases c
+    | some ss => intro c; cases ss <;> first | rfl | cases c
+  obtain ⟨g, hg⟩ := Option.isSome_iff_exists.mp gen
+  refine ⟨cc, aa, ha, ?_, oa⟩
+  rw [regs_stR, show regsR._PC = 0x108#64 from rfl]
+  refine ⟨by rw [cfgRC]; exact hc, ael, secure, .inr (.inl ?_), ⟨tr, nf, ff, ls, tag, a32⟩,
+    s1, LtbCt0Witness.el, LtbCt0Witness.nRW, chipR.aa64el0, chipR.noAArch32Above, hcur,
+    (by rw [regs_stR]; decide +kernel), ⟨⟨g, hg, .inr (by rw [regs_stR]; decide +kernel)⟩, halt⟩,
+    ?_⟩
+  · cases e : aa.acctype <;> rw [e] at kind <;> first | rfl | cases kind
+  · intro a ha' i hi
+    rw [memOfR] at ha'
+    obtain ⟨h1, h2⟩ := LtbCt0Witness.readsBacked_stK true _ cc
+      (by rw [LtbCt0Witness.cfgAt_stK]; exact hc) _ a ha' i hi
+    rw [memEqR]
+    refine ⟨h1, ?_, ?_⟩ <;> intro e <;> unfold Translate.isMMIO at h2 <;> simp_all
+
+/-- The closed model gives every fact class at `I0`. -/
+private theorem withS3Facts {P : Prop} (h : P) :
+    @WithS3Facts _ _ I0 hI0 missingSysValid P :=
+  ⟨modelFacts_Kit_Memory_Security, arch_ArchFacts_Translate, arch_ArchFacts_Translate_PropsWalk,
+    arch_ArchFacts_Fetch_FetchWord, step_S3ExecSet, step_S3ExecChain, step_S3MemHelpers,
+    arch_S3Fetch, modelFacts_Add_PairReads, arch_ArchFacts_Translate_L2_TopAddr,
+    arch_ArchFacts_Translate_L2_TopFull, arch_ArchFacts_Translate_L2_TopFrame,
+    arch_ArchFacts_Translate_WpDet, arch_ArchFacts_Translate_L2_Loop,
+    arch_ArchFacts_Translate_L2_Pre, arch_ArchFacts_Translate_L2_AFDB,
+    arch_ArchFacts_Translate_L2_Igp, arch_ArchFacts_Translate_L2_S1Top,
+    arch_ArchFacts_Translate_L2_Tail, arch_ArchFacts_Fetch_FetchTransport,
+    arch_ArchFacts_Fetch_FetchControl, s3V2Top_Facts, s3V2Top_Leaves,
+    arch_ArchFacts_Exception_RestoreAlg, arch_ArchFacts_Exception_RestoreCompose,
+    arch_ArchFacts_Exception_RestoreComposeMono, modelFacts_Model_EndOfDecode,
+    arch_ArchFacts_Debug_Off_Pmu, step_UserEndFrame, modelFacts_Model_LocFrame_Restore, h⟩
+
+/-! ## Word 34 at `stR` -/
+
+theorem seeReset_R : seeReset stR = stR := by
+  have h : regsR.bank_Int .SEE = -1 := by decide +kernel
+  have e : Register.SEE.set (-1) regsR = regsR := by
+    simp only [Register.SEE, Regs.ref_Int_set]
+    rw [← h, IsaWitness.Std.UserView.LocAlg.regmap_set_self]
+  have e' : Register.SEE.set (-1) stR.regs = stR.regs := by rw [regs_stR]; exact e
+  unfold seeReset
+  rw [e']
+
+theorem pc_R : stR.regs._PC = 0x108#64 := by rw [regs_stR]; rfl
+
+theorem wordR : IsaWitness.Release.Export.CodeFetchView.codeWord (cr 0) (cr 1) (cr 2) (cr 3) = retW := by decide +kernel
+
+theorem staticR :
+    (match classifyForm retW with
+      | some k => (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome | none => false)
+      = true ∧
+    LdxpOverlap128Word retW = false ∧ ImpDefSysWord retW = false ∧ EsbWord retW = false ∧
+    WordOK357S retW ∧
+    (classifyForm retW).all (fun f0 =>
+      (classifyFormAbove f0.seeIndex retW).all
+        fun f => (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome) = true := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, fun e => ?_, fun e => ?_⟩,
+    by decide +kernel⟩
+  · have h : (retW &&& 0xfff00000#32 == 0xd5300000#32) = false := by decide +kernel
+    rw [e] at h; simp at h
+  · have h : (retW &&& 0xfff00000#32 == 0xd5100000#32) = false := by decide +kernel
+    rw [e] at h; simp at h
+
+private theorem readByte_tr {s s' : State} (hm : s'.mem = s.mem)
+    (hc : ∀ va, Translate.cfgAt s' va = Translate.cfgAt s va) (va : BitVec 64) :
+    el0ReadByte? s' va = el0ReadByte? s va := by
+  have hmo : Translate.memOf s' = Translate.memOf s := by unfold Translate.memOf; rw [hm]
+  unfold el0ReadByte?; rw [hc, hmo, hm]
+
+private theorem fetchPA_tr {s s' : State} (hm : s'.mem = s.mem)
+    (hc : ∀ va, Translate.cfgAt s' va = Translate.cfgAt s va) (va : BitVec 64) :
+    el0FetchPA? s' va = el0FetchPA? s va := by
+  have hmo : Translate.memOf s' = Translate.memOf s := by unfold Translate.memOf; rw [hm]
+  unfold el0FetchPA?; rw [hc, hmo]
+
+theorem codeAtR : IsaWitness.Release.Export.CodeFetchView.CodeAtPC stR stR.regs._PC (cr 0) (cr 1) (cr 2) (cr 3) := by
+  rw [pc_R]
+  unfold IsaWitness.Release.Export.CodeFetchView.CodeAtPC
+  simp only [readByte_tr memEqR cfgR, fetchPA_tr memEqR cfgR]
+  have h := fun i (h0 : 0x80 ≤ i) (hi : i < 0x180) => LtbCt0Witness.codeByte_stK true i h0 hi
+  have e0 : (0x108#64 : BitVec 64) = BitVec.ofNat 64 0x108 := by decide
+  have e1 : (0x108#64 : BitVec 64) + 1 = BitVec.ofNat 64 0x109 := by decide
+  have e2 : (0x108#64 : BitVec 64) + 2 = BitVec.ofNat 64 0x10a := by decide
+  have e3 : (0x108#64 : BitVec 64) + 3 = BitVec.ofNat 64 0x10b := by decide
+  rw [e1, e2, e3, e0]
+  exact ⟨(h 0x108 (by omega) (by omega)).1, (h 0x109 (by omega) (by omega)).1,
+    (h 0x10a (by omega) (by omega)).1, (h 0x10b (by omega) (by omega)).1,
+    (h 0x108 (by omega) (by omega)).2, (h 0x109 (by omega) (by omega)).2,
+    (h 0x10a (by omega) (by omega)).2, (h 0x10b (by omega) (by omega)).2⟩
+
+theorem nextR : NextWordFacts IsaWitness.Release.Export.FormInventory.fullInventory (seeReset stR)
+    (cr 0) (cr 1) (cr 2) (cr 3) := by
+  rw [seeReset_R]
+  obtain ⟨hc, hl, hi, he, h3, hr⟩ := staticR
+  rw [← wordR] at hc hl hi he h3 hr
+  refine ⟨cfgPC_R, by rw [pc_R]; decide, codeAtR, ?_, hl, hi, he, h3, ?_⟩
+  · revert hc
+    cases classifyForm (IsaWitness.Release.Export.CodeFetchView.codeWord (cr 0) (cr 1) (cr 2) (cr 3)) with
+    | none => intro h; cases h
+    | some k => intro h; exact ⟨k, rfl, h⟩
+  · intro f0 f h0 h1
+    rw [h0] at hr
+    simp only [Option.all_some, h1] at hr
+    exact hr
+
+theorem ls64_R : featureAt (seeReset stR).regs .FEAT_LS64 = false := by
+  rw [seeReset_R, regs_stR]; decide +kernel
+theorem btype_R : (seeReset stR).regs.PSTATE.BTYPE = 0#2 := by
+  rw [seeReset_R, regs_stR]; decide +kernel
+theorem btn_R : Register.BTypeNext.get (seeReset stR).regs = 0#2 := by
+  rw [seeReset_R, regs_stR]; decide +kernel
+theorem x30_R : ((seeReset stR).regs.gpr[30]).toNat < 2 ^ 55 := by
+  rw [seeReset_R, regs_stR]; decide +kernel
+theorem quiet_R : QuietPend stR.regs := by
+  rw [regs_stR]; exact LtbCt0Witness.quiet
+
+theorem chip_R : ChipPremises (seeReset stR) := by rw [seeReset_R]; exact chipR
+theorem os_R : OsMaintainedPremises (seeReset stR) := by rw [seeReset_R]; exact osR
+theorem run_R : EntryRun (seeReset stR) := by rw [seeReset_R]; exact runR
+theorem cfgScope_R : CfgScope (seeReset stR) := by rw [seeReset_R]; exact cfgScopeR
+theorem emu_R : ModelEmulatorOff (seeReset stR) := by rw [seeReset_R]; exact emuR
+theorem userP_R : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset stR) := by
+  rw [seeReset_R]; exact userPR
+
+theorem houtR : ¬ CertiFFI.Card.Rules.Release.Export.SvebM1b.InLine 0x108#64 1 0#64 := by
+  rintro ⟨k, hk, h⟩
+  obtain rfl : k = 0 := by omega
+  revert h; decide
+
+section Closed
+attribute [local instance] missingSysValid modelFacts_ForArch modelFacts_Kit_Memory_Security
+  arch_ArchFacts_Translate arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Fetch_FetchWord
+  step_S3ExecSet step_S3ExecChain step_S3MemHelpers arch_S3Fetch modelFacts_Add_PairReads
+  arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFull
+  arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_WpDet
+  arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_AFDB
+  arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail
+  arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchControl s3V2Top_Facts s3V2Top_Leaves
+  arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose
+  arch_ArchFacts_Exception_RestoreComposeMono modelFacts_Model_EndOfDecode
+  arch_ArchFacts_Debug_Off_Pmu step_UserEndFrame modelFacts_Model_LocFrame_Restore step_S3Undef
+  arch_S3ProfileOff arch_S3Interrupt step_S3SyncEnd step_StepFacts
+
+private theorem hypR : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
+    S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory
+      IsaWitness.Release.Export.FormInventory.fullInventory (seeReset stR) c acc := by
+  have N := nextR
+  obtain ⟨c, acc, hacc, hIn, hoa⟩ := N.hcfg
+  have hpa := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset stR) hoa
+  obtain ⟨hW, -, tr, res⟩ := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.wordRun_of_code
+    (canon := IsaWitness.Release.Export.FormInventory.fullInventory) hacc hIn os_R.memCfg N.hal hpa
+    N.hcode N.hcls N.hldxp N.himp N.hesb N.h357 (fun h => absurd h (by rw [ls64_R]; decide))
+    (fun _ _ h => h)
+  have run := run_R
+  exact ⟨c, acc, CertiFFI.Card.Execution.Proof.l1CycleStart357S_toS3HypFullG
+    ⟨chip_R, os_R, hW, ⟨run.el0, run.aarch64, run.seeClean, run.noTx, hacc, tr, res,
+      run.hnoReset, run.hnoIllegal⟩⟩⟩
+
+private theorem siteRetR : siteRet retW (seeReset stR) := by
+  obtain ⟨c, acc, H⟩ := hypR
+  exact ⟨fun s1 h s' hs => LineCert.siteReg_of
+    (inv := IsaWitness.Release.Export.FormInventory.fullInventory) s4F retW H btype_R _ s1 h s' hs, x30_R⟩
+
+private theorem invR {real : Type} [SailReal real] [SailReal.Laws real] :
+    LineCert.Inv I0 hI0 (real := real) IsaWitness.Release.Export.FormInventory.fullInventory
+      wordsR siteR regsPR 0 stR :=
+  ⟨by show stR.regs.gpr = regsR.gpr; rw [regs_stR],
+    LineCert.readyInit I0 hI0 _ _ _ stR chip_R os_R run_R cfgScope_R emu_R userP_R
+      (fun h => absurd h (by rw [ls64_R]; decide)) (fun _ _ h => h) wordR nextR
+      (fun _ _ _ _ => siteRetR) btype_R btn_R⟩
+
+private theorem harmR {real : Type} [SailReal real] [SailReal.Laws real] :
+    ∀ k, k < 1 → ∀ (u : State) (c0 : Translate.Cfg) (acc : AccessDescriptor),
+      S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0 hI0)
+        IsaWitness.Release.Export.FormInventory.fullInventory u c0 acc →
+      siteR k u →
+      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+        IsaWitness.Release.Export.FormInventory.fullInventory u (wordsR k) :=
+  fun _ _ _ _ _ H hs => LineCert.armRet I0 hI0 (H := H) (w := retW) (hcf := by decide +kernel)
+    (x := ⟨30#5⟩) (hx := by decide) (hs := hs)
+
+private theorem hnrR : ∀ k, k < 1 →
+    CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord (wordsR k) = true :=
+  fun _ _ => (by decide +kernel : CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord retW = true)
+
+/-- **A user cycle at `stR`** (progress at the one-word line `[RET]`). -/
+private theorem cycR {real : Type} [SailReal real] [SailReal.Laws real] :
+    ∃ t, UserCycle real IsaWitness.Release.Export.FormInventory.fullInventory stR t :=
+  LineCert.progress I0 hI0 _ _ 1 siteR regsPR 0x108#64 0#64
+    (fun t => t.regs._PC = 0#64) houtR harmR hnrR
+    0x108#64 stR ⟨0, by decide, by decide⟩ pc_R (Or.inl ⟨0, by decide, by decide, invR⟩) quiet_R
+
+/-- **D2189 joint witness of `LineCert.retStep`**: word 34 (`RET X30`) at `stR` and a user cycle
+from it. -/
+theorem w_retStep : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
+    ∃ (Q : ∀ {α : Type}, State → Call α → Prop) (V : Prog → Prop)
+      (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
+      (_ : IsaWitness.Forms.Export.Inventory.MissingSysValid Q V)
+      (_ : IsaWitness.ModelIface.ModelFacts.ForArch),
+    WithS3Facts I hI (IsaWitness.ModelIface.Step.S3Undef.Facts ∧
+      IsaWitness.ModelIface.Arch.S3ProfileOff.Facts ∧ IsaWitness.ModelIface.Step.StepFacts ∧
+      ∃ (inv : InventoryWitnesses) (words : Nat → BitVec 32) (Site : Nat → State → Prop),
+      IsaWitness.Std.ArchFacts.CfgAtControlLocal ∧ IsaWitness.Std.Cycle.s4_fetchInstr_stmt ∧
+      IsaWitness.Cycle.Proof.S3V2.SeeRetryInv.PrimNoSee ∧
+      IsaWitness.Cycle.Proof.S3V2.SeeRetryInv.CanonSeeClean
+        (IsaWitness.Forms.Export.Inventory.canon I hI) ∧
+      (∀ (f : Form) (W : FormWitness f), IsaWitness.Forms.Export.Inventory.canon I hI f = some W →
+        ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe) ∧
+      ∃ (k : Nat) (x : IsaWitness.Forms.Impl.Forms.Branch.RET.Fields) (s t : State),
+        classifyForm (words k) = some IsaWitness.Forms.Impl.Forms.Branch.RET.form ∧
+        IsaWitness.Forms.Impl.Forms.Branch.RET.encode x = words k ∧ x.Rn = 30#5 ∧
+        (∀ u, Site k u → siteRet (words k) u) ∧
+        Ready I hI (real := real) inv words Site k (seeReset s) ∧ UserCycle real inv s t) :=
+  fun {real} _ _ =>
+    let ⟨t, hc⟩ := cycR (real := real)
+    ⟨_, _, I0, hI0, missingSysValid, modelFacts_ForArch, withS3Facts ⟨step_S3Undef,
+      arch_S3ProfileOff, step_StepFacts, IsaWitness.Release.Export.FormInventory.fullInventory,
+      wordsR, siteR, cclF, s4F, pnsF,
+      CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean I0 hI0,
+      CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real, 0, ⟨30#5⟩, stR, t,
+      by decide +kernel, by decide, rfl, fun _ h => h, invR.2, hc⟩⟩
+
+end Closed
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3Ret

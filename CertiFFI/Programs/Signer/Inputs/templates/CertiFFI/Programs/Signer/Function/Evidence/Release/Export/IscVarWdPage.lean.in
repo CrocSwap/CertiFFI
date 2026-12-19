@@ -1,0 +1,80 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWd
+set_option autoImplicit false
+
+/-- The 57 code words of `Scalar.isCanonical` in 07fea54d (VA `@site{old_entry}`), in order. -/
+def iscWord : Nat → BitVec 32
+  | 0 => @site{pairSp}#32
+  | 1 => @site{old_word1}#32
+  | 2 => @site{old_word2}#32
+  | 3 => @site{old_word3}#32
+  | 4 => @site{old_word4}#32
+  | 5 => @site{old_word5}#32
+  | 6 => @site{old_word6}#32
+  | 7 => @site{old_word7}#32
+  | 8 => @site{old_word8}#32
+  | 9 => @site{old_word9}#32
+  | 10 => @site{old_word10}#32
+  | 11 => @site{old_word11}#32
+  | 12 => @site{old_word12}#32
+  | 13 => @site{old_word13}#32
+  | 14 => @site{old_word14}#32
+  | 15 => @site{old_word15}#32
+  | 16 => @site{old_word16}#32
+  | 17 => @site{old_word17}#32
+  | 18 => @site{old_word18}#32
+  | 19 => @site{old_word19}#32
+  | 20 => @site{old_word20}#32
+  | 21 => @site{old_word21}#32
+  | 22 => @site{old_word22}#32
+  | 23 => @site{old_word23}#32
+  | 24 => @site{old_word24}#32
+  | 25 => @site{old_word25}#32
+  | 26 => @site{old_word26}#32
+  | 27 => @site{old_word27}#32
+  | 28 => @site{old_word28}#32
+  | 29 => @site{old_word29}#32
+  | 30 => @site{old_word30}#32
+  | 31 => @site{old_word31}#32
+  | 32 => @site{old_word32}#32
+  | 33 => @site{old_word33}#32
+  | 34 => @site{old_word34}#32
+  | 35 => @site{old_word35}#32
+  | 36 => @site{old_word36}#32
+  | 37 => @site{old_word37}#32
+  | 38 => @site{old_word38}#32
+  | 39 => @site{old_word39}#32
+  | 40 => @site{old_word40}#32
+  | 41 => @site{old_word41}#32
+  | 42 => @site{old_word42}#32
+  | 43 => @site{old_word43}#32
+  | 44 => @site{old_word44}#32
+  | 45 => @site{old_word45}#32
+  | 46 => @site{old_word46}#32
+  | 47 => @site{old_word47}#32
+  | 48 => @site{old_word48}#32
+  | 49 => @site{old_word49}#32
+  | 50 => @site{old_word50}#32
+  | 51 => @site{old_word51}#32
+  | 52 => @site{old_word52}#32
+  | 53 => @site{old_word53}#32
+  | 54 => @site{old_word54}#32
+  | 55 => @site{old_word55}#32
+  | 56 => @site{old_word56}#32
+  | _ => 0#32
+
+/-- The saved LR of the seal frame record: `lb + sealOff = 0x48 + @site{old_seal} = @site{old_saved}`. -/
+def sealLR : BitVec 64 := @site{old_saved}#64
+
+/-- The code page's bytes: the seal record's saved LR at `8..15`, the card's words little-endian at
+`0x48..0x12b`, else zero. -/
+def pageByte (o : Nat) : BitVec 8 :=
+  if 8 ≤ o ∧ o < 16 then sealLR.extractLsb' ((o - 8) * 8) 8
+  else if 0x48 ≤ o ∧ o < 0x12c then
+    (iscWord ((o - 0x48) / 4)).extractLsb' ((o - 0x48) % 4 * 8) 8
+  else 0
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWd

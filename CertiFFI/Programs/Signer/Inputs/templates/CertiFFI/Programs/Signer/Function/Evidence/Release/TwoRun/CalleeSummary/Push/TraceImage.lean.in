@@ -1,0 +1,18 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Push.CodeWords
+
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Push
+set_option autoImplicit false
+
+/-- The code image: byte `i` of `lean_byte_array_push` (little-endian words). -/
+def img (i : Nat) : BitVec 8 := (word (i / 4)).extractLsb' (8 * (i % 4)) 8
+
+/-- The code length in bytes (31 words). -/
+abbrev codeLen : Nat := 124
+
+/-- The highest link address the fast path touches (the end of its code; D2440 `LowImage`). -/
+abbrev hiPush : Nat := @site{pushEntry} + codeLen
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Push

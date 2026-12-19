@@ -13,7 +13,7 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace CertiFFI.Programs.Signer.Runtime.SignerV1Filter
-open CertiFFI.Generic.Deploy OSWitness.Contract
+open CertiFFI.Deploy OSWitness.Contract
 
 private theorem s0 (nr : Nat) (args : Fin 6 → BitVec 64) (f acc : Nat) :
     Seccomp.run v1Prog Seccomp.archAarch64 nr args (f + 1) 0 acc =

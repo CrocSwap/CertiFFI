@@ -3,7 +3,7 @@ generated facts table (tools/facts/<program>.tsv: name, value, kind, derivation)
 
 usage: python3 -I tools/render_premises.py tools/premises.tsv FACTS.tsv[,FACTS2.tsv...] [> rendered.tsv]
        python3 -I tools/render_premises.py --check tools/premises.tsv FACTS.tsv[,...] EXPECTED.tsv
-(the facts tables of one image, e.g. tools/facts/signer.tsv,tools/facts/signer-filter.tsv)
+(the facts tables of one image, e.g. tools/facts/example.tsv,tools/facts/example-filter.tsv)
 
 @facts:P.name (dotted names allowed) renders as the value's 0x-hex; kind SHA renders as its bare (zero-padded) hex digits;
 STR raw; COUNT decimal; SET (comma list) as {a, b, c}.

@@ -18,3 +18,4 @@ OSWitness.Chip.El0Profile	Generated typed EL0 profile
 OSWitness.Standard.V1Call	Call boundary
 OSWitness.Linux.LaunchWitness	Launch witness
 OSWitness.Deploy.Premise	Deployment premises
+OSWitness.Deploy.Maintained	OS-maintained premises and projections

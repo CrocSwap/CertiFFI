@@ -1,19 +1,21 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.OS.MemLink.Interface
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Page
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Three
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3View
 public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.T3
-open CertiFFI.Generic.Card.LessThanBit
+open CertiFFI.Card.OS.MemLink
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open OSWitness.Deploy.MemLink OSWitness.Linux IsaWitness.Std.UserView
 open IsaWitness.Std (State)
 
-open IsaWitness.Release.Export.T3NLaunch
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
 open IsaWitness.Std.MemModel.Bridge
-open CertiFFI.Generic.Card.T3N
+open CertiFFI.Programs.Signer.Function.Card.T3N
 
 private theorem own {a : Setup} {k : LinuxK} {s t : State} {E : RealRun → Prop}
     (el : s.regs.PSTATE.EL = 0#2) (h : Step Rat s t) :
@@ -24,10 +26,10 @@ private theorem own {a : Setup} {k : LinuxK} {s t : State} {E : RealRun → Prop
 including the state after the last cycle. The trace condition is for this
 singleton deployment and does not constrain other executions. -/
 theorem never_launch (a : Setup) (k : LinuxK)
-    (fa : a.r.fa = CertiFFI.Generic.Deploy.Seccomp.seccompFa)
+    (fa : a.r.fa = CertiFFI.Deploy.Seccomp.seccompFa)
     (cfg : LaunchCfgK (V1.v1LaunchCfg a.path a.fp) k (a.r.tidOf a.r.main))
     (base : a.r.base = entry - BitVec.ofNat 64 Facts.entryOff)
-    (stored : k.stored = CertiFFI.Generic.Abi.imageStored hexByteAt a.r.base SignerImage.segments)
+    (stored : k.stored = CertiFFI.Abi.imageStored hexByteAt a.r.base SignerImage.segments)
     (init : a.r.os.launch.init launch k (a.r.tidOf a.r.main))
     (finish : ∀ u v t, Step Rat launch u → Step Rat u v → Step Rat v t →
       ∃ kf p out, let x := runN a.r.main launch [u,v,t] out

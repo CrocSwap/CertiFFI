@@ -1,10 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.IsCanonicalClaim
-public import CertiFFI.Generic.Deploy.TrustVGNCClaims
-public import CertiFFI.Generic.Deploy.TrustVGBehaviour
-public import CertiFFI.Generic.Card.IsCanonical.ContractRepack
-public import CertiFFI.Generic.Card.ContractRepack
+public import CertiFFI.Programs.Signer.Function.Deploy.TrustVGNCClaims
+public import CertiFFI.Programs.Signer.Function.Deploy.TrustVGBehaviour
+public import CertiFFI.Programs.Signer.Function.Card.IsCanonical.ContractRepack
+public import CertiFFI.Programs.Signer.Function.Card.ContractRepack
 /-!
 # CertiFFI.Programs.Signer.Runtime.IsCanonicalContract (row V: `trustVG_of_contract`, claim first)
 
@@ -45,7 +45,7 @@ item for Doug). No text citing this row may read as covering the whole function 
 @[expose] public section
 open IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi OSWitness.Standard OSWitness.Machine
   OSWitness.Contract OSWitness.Deploy
-open CertiFFI.Generic.Runtime CertiFFI.Generic.Deploy
+open CertiFFI.Card.Runtime CertiFFI.Programs.Signer.Function.Deploy
 open IsaWitness.Std (State)
 
 namespace CertiFFI.Programs.Signer.Runtime
@@ -55,45 +55,45 @@ local notation "VA" => OSWitness.Machine.VA
 
 /-- The family's entry data: isCanonical's own entries and the inner lessThanBit entries. -/
 abbrev IscFam : Type :=
-  CertiFFI.Generic.Card.IsCanonical.IscE Scalar ⊕ CertiFFI.Generic.Card.TrustVG.LtbEntry
+  CertiFFI.Programs.Signer.Function.Card.IsCanonical.IscE Scalar ⊕ CertiFFI.Programs.Signer.Function.Card.TrustVG.LtbEntry
 
 /-- The family's `Entry` (as in `iscTrust`). -/
 def iscEntryE (r : LaunchRecord) : IscFam → UserSide → Prop :=
-  Sum.elim (CertiFFI.Generic.Card.IsCanonical.iscEntry iscLimbs (r.base + isCanonicalOff))
-    (CertiFFI.Generic.Card.TrustVG.ltbEntry (r.base + ltbOff) r.base ltbImg)
+  Sum.elim (CertiFFI.Programs.Signer.Function.Card.IsCanonical.iscEntry iscLimbs (r.base + isCanonicalOff))
+    (CertiFFI.Programs.Signer.Function.Card.TrustVG.ltbEntry (r.base + ltbOff) r.base ltbImg)
 
 /-- The family's return address (as in `iscTrust`). -/
 def iscRetE : IscFam → VA := Sum.elim (fun e => e.ret) (fun e => e.2.2.2.2.2.2.2.2.2.2)
 
 /-- The family's window footprint: `iscTrust`'s, and isCanonical's own frame (MED-1 (a)). -/
 def iscFE (r : LaunchRecord) : IscFam → VA → Prop :=
-  Sum.elim (fun e va => iscFv r e.pa e.sp0 va ∨ CertiFFI.Generic.Card.IsCanonical.iscFrame e.sp0 va)
-    (fun e => CertiFFI.Generic.Card.LessThanBit.InFc (r.base + ltbOff) e.2.2.2.2.2.2.2.2.1
+  Sum.elim (fun e va => iscFv r e.pa e.sp0 va ∨ CertiFFI.Programs.Signer.Function.Card.IsCanonical.iscFrame e.sp0 va)
+    (fun e => CertiFFI.Programs.Signer.Function.Card.LessThanBit.InFc (r.base + ltbOff) e.2.2.2.2.2.2.2.2.1
       e.2.2.2.2.2.2.2.2.2.1)
 
 /-- The family's `Sys`: `iscTrust`'s, with isCanonical's frame writable (`iscSysW`, MED-1 (a)). -/
 def iscSysE (r : LaunchRecord) : IscFam → State → Prop :=
-  Sum.elim (CertiFFI.Generic.Card.IsCanonical.iscSysW (r.base + isCanonicalOff))
-    (CertiFFI.Generic.Card.TrustVG.ltbSys (r.base + ltbOff))
+  Sum.elim (CertiFFI.Programs.Signer.Function.Card.IsCanonical.iscSysW (r.base + isCanonicalOff))
+    (CertiFFI.Programs.Signer.Function.Card.TrustVG.ltbSys (r.base + ltbOff))
 
 /-- The family's read sets. -/
 def iscRdE : IscFam → VA → Prop :=
-  Sum.elim (fun e => CertiFFI.Generic.Card.IsCanonical.iscRd e.pa)
-    (fun e => CertiFFI.Generic.Card.ContractRepack.cardRd e.2.2.2.2.2.2.2.2.1
+  Sum.elim (fun e => CertiFFI.Programs.Signer.Function.Card.IsCanonical.iscRd e.pa)
+    (fun e => CertiFFI.Programs.Signer.Function.Card.ContractRepack.cardRd e.2.2.2.2.2.2.2.2.1
       e.2.2.2.2.2.2.2.2.2.1)
 
 /-- The family's fetch sets. -/
 def iscRxE (r : LaunchRecord) : IscFam → VA → Prop :=
-  Sum.elim (fun _ => CertiFFI.Generic.Card.IsCanonical.iscRx (r.base + isCanonicalOff))
-    (fun _ => CertiFFI.Generic.Card.ContractRepack.cardRx (r.base + ltbOff))
+  Sum.elim (fun _ => CertiFFI.Programs.Signer.Function.Card.IsCanonical.iscRx (r.base + isCanonicalOff))
+    (fun _ => CertiFFI.Programs.Signer.Function.Card.ContractRepack.cardRx (r.base + ltbOff))
 
 /-- The family's write sets: isCanonical's own frame; none for the inner lessThanBit. -/
 def iscRwE : IscFam → VA → Prop :=
-  Sum.elim (fun e => CertiFFI.Generic.Card.IsCanonical.iscFrame e.sp0) (fun _ _ => False)
+  Sum.elim (fun e => CertiFFI.Programs.Signer.Function.Card.IsCanonical.iscFrame e.sp0) (fun _ _ => False)
 
 /-- isCanonical's launch pin (as in `iscTrust`), in `Contract`'s per-view form. -/
 def iscPin (r : LaunchRecord) : RealRun → OSWitness.Linux.LinuxK → List State → Prop :=
-  fun x k0 ys => CertiFFI.Generic.Card.LessThanBit.LaunchPin r.vvar r.vdso r.fa r.main
+  fun x k0 ys => CertiFFI.Programs.Signer.Function.Card.LessThanBit.LaunchPin r.vvar r.vdso r.fa r.main
     (r.base + BitVec.ofNat 64 SignerImage.entryOff) (ImageAtLaunch r) x k0 ys []
 
 /-- **The non-call trust premise of the isCanonical claim**: `iscTrust`'s family and launch pin,
@@ -102,7 +102,7 @@ def iscTrustNC (r : LaunchRecord) (real : Type) [Sail.SailReal real]
     (D : DeploymentConstraints r.os) : Prop :=
   TrustVGPNC r.vvar r.vdso r.fa real D r.tidOf r.main r.base sealOff (iscEntryE r) iscRetE
     (iscFE r) (iscSysE r)
-    (CertiFFI.Generic.Card.LessThanBit.LaunchPin r.vvar r.vdso r.fa r.main
+    (CertiFFI.Programs.Signer.Function.Card.LessThanBit.LaunchPin r.vvar r.vdso r.fa r.main
       (r.base + BitVec.ofNat 64 SignerImage.entryOff) (ImageAtLaunch r))
 
 /-- The program-side obligation: the family's window is `Admissible` under `L` at every
@@ -140,7 +140,7 @@ def IsCanonicalV1TypeNC : Prop :=
     (F₀ : ArmFull.Feature → Bool) (E : RealRun → Prop),
     iscTrustNC r Rat (iscD r path fp F₀ E) →
     leanHeapPremiseM2 r Rat (iscD r path fp F₀ E) →
-    CertiFFI.Generic.Card.IsCanonical.CardIscV1Launched Rat r.vvar r.vdso r.fa
+    CertiFFI.Programs.Signer.Function.Card.IsCanonical.CardIscV1Launched Rat r.vvar r.vdso r.fa
       (iscD r path fp F₀ E) r.tidOf r.main iscLimbs iscRes (iscF r)
       (r.base + isCanonicalOff) r.base sealOff iscDepth 0x68 40
       (r.base + BitVec.ofNat 64 SignerImage.entryOff) (ImageAtLaunch r)
@@ -154,7 +154,7 @@ def IsCanonicalV1TypeC : Prop :=
     Contract r.vvar r.vdso r.fa Rat (iscD r path fp F₀ E) r.tidOf r.main L (iscPin r) →
     iscBehaviour r Rat (iscD r path fp F₀ E) L →
     leanHeapPremiseM2 r Rat (iscD r path fp F₀ E) →
-    CertiFFI.Generic.Card.IsCanonical.CardIscV1Launched Rat r.vvar r.vdso r.fa
+    CertiFFI.Programs.Signer.Function.Card.IsCanonical.CardIscV1Launched Rat r.vvar r.vdso r.fa
       (iscD r path fp F₀ E) r.tidOf r.main iscLimbs iscRes (iscF r)
       (r.base + isCanonicalOff) r.base sealOff iscDepth 0x68 40
       (r.base + BitVec.ofNat 64 SignerImage.entryOff) (ImageAtLaunch r)

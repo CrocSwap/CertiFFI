@@ -24,6 +24,13 @@ def phasecModOf (env : Environment) (n : Name) : Name :=
   | some i => env.header.moduleNames[i.toNat]!
   | none => `_local
 
+/-- Card statements can reside in the framework or an owning program's Function.Card. -/
+def phasecCardModule (m : Name) : Bool :=
+  match m.components with
+  | `CertiFFI :: `Card :: _ => true
+  | `CertiFFI :: `Programs :: _ :: `Function :: `Card :: _ => true
+  | _ => false
+
 def phasecHas (m : Name) (c : String) : Bool := m.components.any (· == Name.mkSimple c)
 
 /-- A lemma Lean generates for an inductive or structure (`C.mk.inj`, `C.mk.injEq`, `C.mk.sizeOf_spec`):
@@ -111,7 +118,8 @@ partial def phasecBridgePaths (env : Environment) (n : Name) : Elab.Command.Comm
   let mut paths := #[]
   for f in info.fieldNames do
     if let some parent := isSubobjectField? env n f then
-      unless parent == `CertiFFI.Programs.Signer.Function.Card.LessThanBit.RunConditions && f == `toRunConditions do
+      unless (false -- registered parent
+              ) do
         throwError "C-bridge: unregistered parent {n}.{f} : {parent}"
       for p in ← phasecBridgePaths env parent do
         paths := paths.push s!"{f}.{p}"
@@ -278,7 +286,7 @@ OPEN; through the stub for `theorem t : Stub`):
 * Ex c (the exercised form): the clause's hypothesis (or the conclusion) with every `∀`-telescope on
   the path to c, c included, turned into `∃` over the same binders (guards become `∃ (h : A)`), the
   `∧`-siblings and `∃`-binders on the path kept (the SAME trusted view), c's consequent verbatim.
-* D2493: the sole entry id@selected:L for one of the two signer
+* D2493: the sole entry id@selected:L for one of the two eligible
   conclusion children in phasecOwPath requires a checked selected-view theorem
   and adds one joint exercise to the ordinary witness. All parents remain.
   No ruling, other waiver or change of exemptable guards is allowed here.
@@ -546,13 +554,9 @@ def phasecWitnessTarget (env : Environment) (ci : ConstantInfo) (status : String
     | _ => some ti.type
   | _ => none
 
-/-- D2493. Only the two signer own-write children are eligible. -/
+/-- D2493. Selected claim paths are supplied by the checked deployment policy. -/
 def phasecOwPath (claim : Name) : Option String :=
-  if claim == `CertiFFI.Programs.Signer.Runtime.card_v1C'_signer then
-    some "concl→∃k0∃ys∃ks.2→→.2→"
-  else if claim == `CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed then
-    some "concl→∃k0∃ys∃ks.2.2→→.2→"
-  else none
+  none -- selected paths
 
 /-- Doug D2171: a 64-bit structural hash of a closed expression: constants by name and universe levels,
 literals by value, binders by type, body and binder info (binder names and metadata do not count).
@@ -614,7 +618,7 @@ partial def phasecUnfoldNs (env : Environment) (ns : Name) (e : Expr) : Expr :=
 /-- burn-5 M2 + boss D-OVERNIGHT Q3 C2: the hash of every constant `e` reaches, transitively, through
 types and definition bodies (a theorem by its type only; an inductive with its constructors), folded
 in name order. The walk follows CertiFFI and the packages (IsaWitness, OSWitness, the Sail model:
-~42-44k constants per signer claim) and stops only at the toolchain (`phasecReachStop`). So a ruling
+~42-44k constants per deployment claim) and stops only at the toolchain (`phasecReachStop`). So a ruling
 covers the MEANING of every definition its clause reaches, local or package, unfolded or not: a
 re-pin that changes a reached package definition re-issues the ruling, and one that changes nothing
 reached does not (plants q3PkgDef / q3PkgUnreached / q3PkgRepinSame). A local constant hashes by its
@@ -1021,8 +1025,8 @@ def phasecClaimRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lif
     let h := concl.getAppFn.constName?.getD .anonymous
     let hm := phasecModOf env h
     unless h == shape do logInfo m!"{tag}: statement head {h}, registry says {shape}"
-    unless (hm.components.take 2 == [`CertiFFI, `Card]) || hm.getRoot == `OSWitness do
-      logInfo m!"{tag}: statement head {h} is defined in {hm}, not Generic.Card or OSWitness"
+    unless phasecCardModule hm || hm.getRoot == `OSWitness do
+      logInfo m!"{tag}: statement head {h} is defined in {hm}, outside Card and OSWitness"
     -- no proposition passed as an argument of the statement (a hypothesis hidden in the head's
     -- arguments, burn-3 r1)
     for a in concl.getAppArgs do
@@ -1142,7 +1146,7 @@ def phasecCoverPat (isThm : Bool) (n : Name) : MetaM Expr := do
   let regs : List Name := (stx[2].getSepArgs.map (·.getId)).toList
   let shapes : List Name := (stx[5].getSepArgs.map (·.getId)).toList
   let listed : List Name := (stx[8].getSepArgs.map (·.getId)).toList
-  let isCardMod (m : Name) : Bool := m.components.take 2 == [`CertiFFI, `Card]
+  let isCardMod := phasecCardModule
   -- statement theorems: the registered and listed Card-module theorems (burn-3 MED-1)
   let mut stmtThms : Array Name := #[]
   for n in regs ++ listed do
@@ -1151,7 +1155,7 @@ def phasecCoverPat (isThm : Bool) (n : Name) : MetaM Expr := do
       if isCardMod (phasecModOf env n) then
         unless stmtThms.contains n do stmtThms := stmtThms.push n
       else if listed.contains n then
-        logInfo m!"SEM C-claim BAD {n}: listed in tools/card-statements.tsv but not a CertiFFI.Card theorem"
+        logInfo m!"SEM C-claim BAD {n}: listed in tools/card-statements.tsv but outside a Card module"
     | _ =>
       if listed.contains n then
         logInfo m!"SEM C-claim BAD {n}: listed in tools/card-statements.tsv but not a theorem in the environment"

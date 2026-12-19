@@ -1,17 +1,20 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.OS.MemLink.Interface
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Joint
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerV2Filter
 
 public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.T3
-open CertiFFI.Generic.Card.LessThanBit
+open CertiFFI.Card.OS.MemLink
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open OSWitness.Deploy.MemLink OSWitness.Linux IsaWitness.Std.UserView
 open IsaWitness.Std (State)
 
 namespace Control
+open CertiFFI.Card.OS.Standard.Call
 open OSWitness.Standard.Call
 open IsaWitness.Std.UserView.Abi (read64 addr)
 
@@ -72,7 +75,7 @@ theorem bounds (r : LaunchRecord) (s : State) :
     ¬ dimensions r (SealFacts.maxBits + 1) s :=
   fun h => (by decide : ¬ SealFacts.maxBits + 1 ≤ SealFacts.maxBits) h.2.1
 
-theorem counter {bits : Nat} (bad : read64 (abiView u)
+theorem counter {bits : Nat} (bad : read64 (CertiFFI.Card.OS.Standard.abiView u)
     (r.base + BitVec.ofNat 64 (Facts.mi.processHeapMain + SealFacts.counterOff +
       SealFacts.stride * SealFacts.lastBin)) = some 1) : ¬ SealAlloc (layout r bits) u := by
   intro h
@@ -81,10 +84,10 @@ theorem counter {bits : Nat} (bad : read64 (abiView u)
   exact (by decide : (1#64 : BitVec 64) ≠ 0) (Option.some.inj (bad.symm.trans eq))
 
 theorem owner {L : AllocLayout} {l1 l2 pg : BitVec 64}
-    (root : read64 (abiView u) L.pageMap = some l1)
-    (a : read64 (abiView u) (addr l1 (8 * 0)) = some l2) (ha : l2 ≠ 0)
-    (b : read64 (abiView u) (addr l2 (8 * 0)) = some pg) (hb : pg ≠ 0)
-    (bad : read64 (abiView u) pg ≠ some u.regs.tlsRW) : ¬ SealAlloc L u := by
+    (root : read64 (CertiFFI.Card.OS.Standard.abiView u) L.pageMap = some l1)
+    (a : read64 (CertiFFI.Card.OS.Standard.abiView u) (addr l1 (8 * 0)) = some l2) (ha : l2 ≠ 0)
+    (b : read64 (CertiFFI.Card.OS.Standard.abiView u) (addr l2 (8 * 0)) = some pg) (hb : pg ≠ 0)
+    (bad : read64 (CertiFFI.Card.OS.Standard.abiView u) pg ≠ some u.regs.tlsRW) : ¬ SealAlloc L u := by
   rintro ⟨wf, ⟨_, hr, _, ha'⟩, _⟩
   cases Option.some.inj (hr.symm.trans root)
   obtain ⟨_, h, h'⟩ := ha' 0 wf.1
@@ -108,7 +111,7 @@ theorem noCycle : ¬ Miss r s ys [] := by
 theorem wrongPost (bad : cs.map CycleObs.post ≠ ys) : ¬ Miss r s ys cs :=
   fun h => bad h.2.1
 
-theorem badFrame (bad : (abiView (userSide s)).gpr 29 = 1) : ¬ Miss r s ys cs := by
+theorem badFrame (bad : (CertiFFI.Card.OS.Standard.abiView (userSide s)).gpr 29 = 1) : ¬ Miss r s ys cs := by
   rintro ⟨_, _, _, _, _, _, _, bare⟩
   exact (by decide : (1#64 : BitVec 64) ≠ 0) (bad.symm.trans (bare s (.head _)).1)
 

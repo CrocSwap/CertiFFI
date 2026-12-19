@@ -1,0 +1,113 @@
+module
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Defs
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Cen.R1
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Cen.R2
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Cen.R3
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Cen.R4
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Cen.R5
+public import CertiFFI.Card.Rules.Release.Export.SvebLdpAvoid
+public import CertiFFI.Card.Rules.Release.Export.SvebRetAvoid
+
+/-! **`cen`** (CT0 O13a census): `Hav`'s avoid obligations with the CT0 walk baseline's 70
+frame-clean locations (`CT0CenLocs.walkLocs`) added, at `fullInventory`. Register words:
+`cen_reg` (Cen/R1..R5); LDP words (0, 1, 12, 15): `SvebM1b.formAvoidsOkPL_mem`, which needs the
+list disjoint from `Mem_read`'s OK frame (so the five GIC/SPE locations are not in `walkLocs`);
+the return word: `cen_ret`, over `rebuildAvoid ++ walkLocs`. -/
+
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.Cen
+open Sail ArmFull IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
+open IsaWitness.Std.UserView IsaWitness.Std.Cycle.InstrFrame IsaWitness.ModelIface.Model
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.SvebM1b
+
+/-- Register words: index `k < 34`, not an LDP. -/
+theorem cen_reg : ∀ k : Nat, k + 1 < 35 ∧ k ≠ 0 ∧ k ≠ 1 ∧ k ≠ 12 ∧ k ≠ 15 →
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+      (rebuildAvoid ++ btLocs ++ CT0CenLocs.walkLocs) (words k) := by
+  intro k ⟨hk, h0, h1, h12, h15⟩
+  exact match k, hk, h0 with
+  | 2, _, _ => cen_word2
+  | 3, _, _ => cen_word3
+  | 4, _, _ => cen_word4
+  | 5, _, _ => cen_word5
+  | 6, _, _ => cen_word6
+  | 7, _, _ => cen_word7
+  | 8, _, _ => cen_word8
+  | 9, _, _ => cen_word9
+  | 10, _, _ => cen_word10
+  | 11, _, _ => cen_word11
+  | 13, _, _ => cen_word13
+  | 14, _, _ => cen_word4
+  | 16, _, _ => cen_word16
+  | 17, _, _ => cen_word17
+  | 18, _, _ => cen_word18
+  | 19, _, _ => cen_word19
+  | 20, _, _ => cen_word20
+  | 21, _, _ => cen_word21
+  | 22, _, _ => cen_word22
+  | 23, _, _ => cen_word23
+  | 24, _, _ => cen_word24
+  | 25, _, _ => cen_word25
+  | 26, _, _ => cen_word26
+  | 27, _, _ => cen_word27
+  | 28, _, _ => cen_word20
+  | 29, _, _ => cen_word21
+  | 30, _, _ => cen_word30
+  | 31, _, _ => cen_word23
+  | 32, _, _ => cen_word7
+  | 33, _, _ => cen_word33
+  | 0, _, h => absurd rfl h
+  | 1, _, _ => absurd rfl h1
+  | 12, _, _ => absurd rfl h12
+  | 15, _, _ => absurd rfl h15
+  | _ + 34, hk, _ => absurd hk (by omega)
+
+theorem cen_word0 [IsaWitness.ModelIface.ModelFacts.ForArch]
+    [IsaWitness.ModelIface.Step.StepFacts] :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+      (rebuildAvoid ++ btLocs ++ CT0CenLocs.walkLocs) @site{ltb0}#32 :=
+  formAvoidsOkPL_mem (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem cen_word1 [IsaWitness.ModelIface.ModelFacts.ForArch]
+    [IsaWitness.ModelIface.Step.StepFacts] :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+      (rebuildAvoid ++ btLocs ++ CT0CenLocs.walkLocs) @site{ltb1}#32 :=
+  formAvoidsOkPL_mem (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem cen_word12 [IsaWitness.ModelIface.ModelFacts.ForArch]
+    [IsaWitness.ModelIface.Step.StepFacts] :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+      (rebuildAvoid ++ btLocs ++ CT0CenLocs.walkLocs) @site{ltb12}#32 :=
+  formAvoidsOkPL_mem (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem cen_word15 [IsaWitness.ModelIface.ModelFacts.ForArch]
+    [IsaWitness.ModelIface.Step.StepFacts] :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+      (rebuildAvoid ++ btLocs ++ CT0CenLocs.walkLocs) @site{ltb15}#32 :=
+  formAvoidsOkPL_mem (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+/-- **`hav` at every body word.** -/
+theorem cen_all [IsaWitness.ModelIface.ModelFacts.ForArch] [IsaWitness.ModelIface.Step.StepFacts] :
+    ∀ k : Nat, k + 1 < 35 →
+      FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+        (rebuildAvoid ++ btLocs ++ CT0CenLocs.walkLocs) (words k) := by
+  intro k hk
+  by_cases h0 : k = 0
+  · subst h0; exact cen_word0
+  by_cases h1 : k = 1
+  · subst h1; exact cen_word1
+  by_cases h12 : k = 12
+  · subst h12; exact cen_word12
+  by_cases h15 : k = 15
+  · subst h15; exact cen_word15
+  exact cen_reg k ⟨hk, h0, h1, h12, h15⟩
+
+/-- **`hav` at the return word**, over `rebuildAvoid` (RET writes the BTYPE locations, so not
+over `btLocs`). -/
+theorem cen_ret : FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+    (rebuildAvoid ++ CT0CenLocs.walkLocs) (words 34) :=
+  formAvoidsOkPL_ret (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+end CertiFFI.Programs.Signer.Function.Card.LessThanBit.Cen

@@ -1,7 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Execution.Assumptions.Premises
-public import IsaWitness.ModelIface.Arch.Export.Vector81
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Exception.Internal.S3InterruptMain
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Exception.Internal.VectorBits81
 public import CertiFFI.Card.Execution.Release.Export.ActualFetch
 import IsaWitness.ModelIface.Arch.Export.UserEntryFlags
 public import CertiFFI.Card.Rules.Release.Export.SvcStart64

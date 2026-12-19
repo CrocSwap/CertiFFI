@@ -5,7 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.ImageStoredSigner
 
 public section
 namespace CertiFFI.Programs.Signer.Runtime.T3
-open IsaWitness.Release.Export.T3NLaunch
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
 set_option autoImplicit false
 
 /-- A byte in both a load segment and the mapped entry page must
@@ -25,7 +25,8 @@ theorem entry_segment {seg : Nat × Nat × Nat × String}
   · omega
 
 open OSWitness.Contract (userSide)
-open CertiFFI.Generic.Abi OSWitness.Standard.Call OSWitness.Linux
+open CertiFFI.Abi OSWitness.Standard.Call OSWitness.Linux
+open CertiFFI.Card.OS.Standard.Call
 open IsaWitness.Std (State)
 
 theorem image_of_page {r : LaunchRecord} {k : LinuxK} {s : State}
@@ -59,7 +60,7 @@ theorem image_of_page {r : LaunchRecord} {k : LinuxK} {s : State}
         Nat.mod_eq_of_lt lo, Nat.mod_eq_of_lt hi'] at he'
       obtain ⟨file,eq⟩ := entry_segment hs hj hi he'
       exact (signer_imageStored_file r.base hs file).trans eq |>.symm
-  refine ⟨?_,?_,(IsaWitness.Release.Export.SvebAbiView.abiView_pc s el).trans pc⟩
+  refine ⟨?_,?_,(CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc s el).trans pc⟩
   · intro seg hs j hj
     have h : ∀ z ∈ SignerImage.segments, z.2.1 ≤ z.2.2.1 := by decide
     exact (content hs (Nat.lt_of_lt_of_le hj (h seg hs))).trans (signer_imageStored_file _ hs hj)

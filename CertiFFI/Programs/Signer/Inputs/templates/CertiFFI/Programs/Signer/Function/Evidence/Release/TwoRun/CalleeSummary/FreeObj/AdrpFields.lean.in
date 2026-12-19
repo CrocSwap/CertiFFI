@@ -1,0 +1,17 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Bridge.Release.TwoRun.RetOffDefs
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj
+open IsaWitness.Forms.Impl
+set_option autoImplicit false
+
+/-- The fields of `adrp x8, @site{freePage}` (at `@site{freeMiEntry}`). -/
+def adrpX8 : IsaWitness.Forms.Impl.Forms.AddressRelative.Adrp.Fields := @site{fieldsRuntime_freeMiWord0}
+
+/-- Its operands. -/
+abbrev adrpX8O : IsaWitness.Forms.Impl.Forms.AddressRelative.Operands :=
+  IsaWitness.Forms.Impl.Forms.AddressRelative.Adrp.operands adrpX8
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj

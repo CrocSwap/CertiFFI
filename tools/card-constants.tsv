@@ -834,7 +834,6 @@ IsaWitness.Release.TwoRun.fetchReady_seeSet	IsaWitness.Release.TwoRun.FetchReady
 IsaWitness.Release.TwoRun.ifetchAcc_seeReset	IsaWitness.Release.TwoRun.SeeResetPair	IsaWitness.Release.Export.TwoRunSeeReset
 IsaWitness.Release.TwoRun.implParams_seeSet	IsaWitness.Release.TwoRun.ReadyCfgFrame	IsaWitness.Release.Export.InstructionFacts.TwoRun.ReadyCfgFrame
 IsaWitness.Release.TwoRun.implParams_writeX64	IsaWitness.Release.TwoRun.ReadyCfgFrame	IsaWitness.Release.Export.InstructionFacts.TwoRun.ReadyCfgFrame
-IsaWitness.Release.TwoRun.ldp_decodeExecute_spairWXH	IsaWitness.Release.TwoRun.CycleDecLdpXH	IsaWitness.Release.Export.TwoRunCycleLdpXH
 IsaWitness.Release.TwoRun.memReadP_spairAtE_dischargedWH	IsaWitness.Release.TwoRun.MemReadPProofWH	IsaWitness.Release.Export.InstructionFacts.TwoRun.MemReadPProofWH
 IsaWitness.Release.TwoRun.nextTable_mod8	IsaWitness.Release.TwoRun.TablesPres	IsaWitness.Release.Export.InstructionFacts.TwoRun.TablesPres
 IsaWitness.Release.TwoRun.normalLeaf_congr	IsaWitness.Release.TwoRun.CoreFrame	IsaWitness.Release.Export.InstructionFacts.TwoRun.CoreFrame
@@ -1077,7 +1076,6 @@ IsaWitness.Std.Leak.TypedMem.atomic_width	IsaWitness.ModelIface.Step.Export.User
 IsaWitness.Std.Leak.TypedMem.atomic_write_done	IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.DataTrace.AtomicSuccessDoneCut	IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.AtomicSuccessDoneCut
 IsaWitness.Std.Leak.TypedMem.atomic_write_path_traceV3	IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.DataTrace.AtomicTraceAtCallV3	IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.AtomicTraceAtCallV3
 IsaWitness.Std.Leak.TypedMem.coupleCAS	IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.DataTrace.AtomicCouple	IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.AtomicCouple
-IsaWitness.Std.Leak.TypedMem.exclusivePass_noSve	IsaWitness.Release.Export.UserMonitorNoSve	IsaWitness.Release.Export.UserMonitorNoSve
 IsaWitness.Std.Leak.TypedMem.lastWrite_byteWrites	IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.DataTrace.AtomicSuccessDoneCut	IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.AtomicSuccessDoneCut
 IsaWitness.Std.Leak.TypedMem.monitorAddress_walkX	IsaWitness.ModelIface.Step.Export.StxrFailWalkX	IsaWitness.ModelIface.Step.Export.StxrFailWalkX
 IsaWitness.Std.Leak.TypedMem.noTme	IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.DataTrace.SingleReadNoSve	IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.SingleReadNoSve
@@ -1086,7 +1084,6 @@ IsaWitness.Std.Leak.TypedMem.page_of_quantity	IsaWitness.ModelIface.Step.TwoRun.
 IsaWitness.Std.Leak.TypedMem.quantity_of_byte	IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.DataTrace.TypedQuantities	IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.TypedQuantities
 IsaWitness.Std.Leak.TypedMem.readControls	IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.DataTrace.ReadControls	IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.ReadControls
 IsaWitness.Std.Leak.TypedMem.readSame	IsaWitness.Release.Export.UserReadState	IsaWitness.Release.Export.UserReadState
-IsaWitness.Std.Leak.TypedMem.setExclusive_noSve	IsaWitness.Release.Export.UserMonitorNoSve	IsaWitness.Release.Export.UserMonitorNoSve
 IsaWitness.Std.Leak.TypedMem.singleReadTrace	IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.DataTrace.ReadSingleTrace	IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.ReadSingleTrace
 IsaWitness.Std.Leak.TypedMem.singleWriteTrace	IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.DataTrace.WriteSingleTrace	IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.WriteSingleTrace
 IsaWitness.Std.Leak.TypedMem.translateAddress_vaddress	IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.DataTrace.ReadWalkVA	IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.ReadWalkVA

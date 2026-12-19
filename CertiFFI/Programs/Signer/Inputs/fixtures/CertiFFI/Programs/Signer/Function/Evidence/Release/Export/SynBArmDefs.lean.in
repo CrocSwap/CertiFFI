@@ -1,0 +1,11 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynBArm
+set_option autoImplicit false
+
+/-- The word. -/
+abbrev bW : BitVec 32 := 0x@@isc42:x@@#32
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynBArm

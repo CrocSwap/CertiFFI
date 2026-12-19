@@ -1,0 +1,41 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WLdpTLabels
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WLdpTFields
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WRetLabels
+
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0AsmWords
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.TwoRun CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WAluX CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WLdpT
+set_option autoImplicit false
+
+variable (base pa pb : BitVec 64) (sec : Nat → Prop) (r0 : Regs)
+
+/-- Word `k`'s start-label `I` part, by kind. -/
+def kindI (k : Nat) : State → Prop :=
+  if k = @site{pairIndex0:dec} then ltbIL base pa pb sec r0 @site{pairIndex0:dec} x@site{pairIndex0:dec}w else
+  if k = @site{pairIndex1:dec} then ltbIL base pa pb sec r0 @site{pairIndex1:dec} x@site{pairIndex1:dec}w else
+  if k = @site{pairIndex2:dec} then ltbIL base pa pb sec r0 @site{pairIndex2:dec} x@site{pairIndex2:dec}w else
+  if k = @site{pairIndex3:dec} then ltbIL base pa pb sec r0 @site{pairIndex3:dec} x@site{pairIndex3:dec}w else
+  if k = 34 then CT0WRet.ltbIR (base := base) (pa := pa) (pb := pb) (sec := sec) (r0 := r0) else
+  ltbIX base pa pb sec r0 k
+
+/-- **The decode label** of word `k` (`ct0V_of_words`'s `D k`). -/
+noncomputable def ltbD (k : Nat) : SLab where
+  lab := (ltbS base pa pb sec r0 k).lab
+  sinv := fun s => (kindI base pa pb sec r0 k s ∧
+    (s.regs._PC = base + BitVec.ofNat 64 (4 * k) ∧ Register.SEE.get s.regs = -1)) ∧
+    (IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s ∧ s.regs.«__ThisInstrEnc» ≠ .__T16)
+
+/-- `hdec` at word `k`. -/
+abbrev DecW (real : Type) [SailReal real] (k : Nat) : Prop :=
+  SPairM IsaWitness.Std.Leak.eraseValue (ltbD base pa pb sec r0 k) (ltbD base pa pb sec r0 k) (ltbESN base pa pb sec r0 k) Eq
+    (__DecodeExecute (real := real) .__A64 (words k) : SailM Unit)
+    (__DecodeExecute (real := real) .__A64 (words k))
+
+/-- `hok` at word `k`. -/
+abbrev OkW (real : Type) [SailReal real] (k : Nat) : Prop :=
+  ∀ s, (ltbD base pa pb sec r0 k).sinv s →
+    ∃ t, (__DecodeExecute (real := real) .__A64 (words k) : SailM Unit) s = .ok () t
+
+end CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0AsmWords

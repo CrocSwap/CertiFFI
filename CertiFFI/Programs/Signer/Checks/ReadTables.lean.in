@@ -1,0 +1,24 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerImage
+import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerFacts
+import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerV1Filter
+import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerV2Filter
+import CertiFFI.Programs.Signer.Function.Runtime.Defs.SealFacts
+
+open CertiFFI.Programs.Signer CertiFFI.Programs.Signer.Runtime
+
+/-- Read the elaborated values into a private, temporary comparison file. -/
+def main (args : List String) : IO Unit := do
+  let [file] := args | throw (IO.userError "expected one local output file")
+  IO.FS.withFile file .write fun h => do
+    h.putStrLn s!"{SignerImage.entryOff} {Facts.entryOff} {Facts.span} {Facts.loadCount}"
+    h.putStrLn (toString Facts.sha)
+    for (va, fs, ms, text) in SignerImage.segments do
+      h.putStrLn s!"hex {va} {fs} {ms}"
+      h.putStrLn text
+    for ((va, fs, ms, pieces), flags) in SignerFacts.loads do
+      h.putStrLn s!"chunks {va} {fs} {ms} {flags} {pieces.length}"
+      for chunk in pieces do
+        h.putStrLn (String.intercalate " " (chunk.map toString))
+    for words in [SignerV1Filter.v1Prog, SignerV1Filter.v2Prog, SealFacts.filterWords] do
+      h.putStrLn (String.intercalate " " (words.map toString))

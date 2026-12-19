@@ -1,0 +1,12 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LdpRes
+set_option autoImplicit false
+
+/-- The card's four `ldp` words (lessThanBit words 0, 1, 12, 15: `ldp x8, x11, [x1, #8]`,
+`ldp x9, x10, [x0, #8]`, `ldp x13, x14, [x0, #24]`, `ldp x12, x9, [x1, #24]`). -/
+def cardLdpWords : List (BitVec 32) := [0x@@ltb0:x@@#32, 0x@@ltb1:x@@#32, 0x@@ltb12:x@@#32, 0x@@ltb15:x@@#32]
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LdpRes

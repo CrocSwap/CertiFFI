@@ -1,0 +1,10 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.Half
+set_option autoImplicit false
+
+abbrev dst : BitVec 64 := 0x@@page1_320:x@@#64
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.Half

@@ -1,0 +1,3 @@
+# D2305 purpose: EXPLICIT extra claim-level names (exact claim keys or witness constants),
+# beyond those gate.py derives from phasec tools/claims.tsv, gates.py WITNESS_EXEMPT_IDS and
+# contract_nonvacuous (boss). For W4 / replay witnesses as they land. One name per line.

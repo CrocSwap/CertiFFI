@@ -1,0 +1,20 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitnessWord
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness
+set_option autoImplicit false
+
+/-- The saved LR of the seal frame record: `lb + sealOff = 0x80 + @site{old_seal}`. -/
+def sealLR : BitVec 64 := @site{ltbLR}#64
+
+/-- The code page's bytes: the seal record's saved LR at `8..15`, the card's words little-endian at
+`0x80..0x10b`, else zero. -/
+def pageByte (o : Nat) : BitVec 8 :=
+  if 8 ≤ o ∧ o < 16 then sealLR.extractLsb' ((o - 8) * 8) 8
+  else if 0x80 ≤ o ∧ o < 0x10c then
+    (LtbWitness.cardWord ((o - 0x80) / 4)).extractLsb' ((o - 0x80) % 4 * 8) 8
+  else 0
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness

@@ -2,7 +2,9 @@ module
 public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
 public import IsaWitness.Release.Export.SveV1.V.Fetch
 public import IsaWitness.ModelIface.Arch.Export.ArchFacts
-public import IsaWitness.Cycle.Export.UserReadState
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.S3V2.MemArgs
+public import IsaWitness.Cycle.Export.UserReadMap
+public import IsaWitness.ModelIface.Step.Interface.S3DcKit
 @[expose] public section
 open CertiFFI.Card.Execution.Memory.Translation
 open IsaWitness.Release.Export.ReadReadyView (NormalLeaf)

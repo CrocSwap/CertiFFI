@@ -1,0 +1,333 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SynLdr32WDefs
+public import CertiFFI.Card.Rules.Release.Export.LineCert.LdstU
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynLdr32Arm
+public import CertiFFI.Card.Rules.Release.Export.KitLoadVal
+public import CertiFFI.Card.Rules.Release.Export.LineCert.LdstUViewN
+public import CertiFFI.Card.Rules.Release.Export.LineCert.LdstReg
+/-!
+# Generated joint witnesses for `ldr w9, [x0, x2, lsl #2]` at `SynLdr32.stS`
+-/
+@[expose] public section
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
+open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3 (WithS3Facts s4F cclF pnsF)
+open CertiFFI.Card.Rules.Release.Export.LineCert
+    (SingleMode SingleCase loadSingleProg siteLoadSingle offsetAt loadBindsB Ready)
+open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
+
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynLdr32
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
+open IsaWitness.Release.Instruction.Translation IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
+open IsaWitness.ModelIface.Arch.L3A.Chain IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open Sail ArmFull ArmFull.Functions
+open IsaWitness.Std.Cycle.Proof
+
+private theorem readByte (i : Nat) (hi : i < 0x180) :
+    el0ReadByte? stS (BitVec.ofNat 64 i) = some (pageByte i) ∧
+      (el0FetchPA? stS (BitVec.ofNat 64 i)).isSome :=
+  readByte_F ⟨i, hi⟩
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynLdr32
+
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SynLdr32W
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+set_option autoImplicit false
+set_option maxRecDepth 20000
+set_option maxHeartbeats 1800000
+
+private theorem withS3Facts {P : Prop} (h : P) :
+    @WithS3Facts _ _ I0 hI0 missingSysValid P :=
+  ⟨modelFacts_Kit_Memory_Security, arch_ArchFacts_Translate, arch_ArchFacts_Translate_PropsWalk,
+    arch_ArchFacts_Fetch_FetchWord, step_S3ExecSet, step_S3ExecChain, step_S3MemHelpers,
+    arch_S3Fetch, modelFacts_Add_PairReads, arch_ArchFacts_Translate_L2_TopAddr,
+    arch_ArchFacts_Translate_L2_TopFull, arch_ArchFacts_Translate_L2_TopFrame,
+    arch_ArchFacts_Translate_WpDet, arch_ArchFacts_Translate_L2_Loop,
+    arch_ArchFacts_Translate_L2_Pre, arch_ArchFacts_Translate_L2_AFDB,
+    arch_ArchFacts_Translate_L2_Igp, arch_ArchFacts_Translate_L2_S1Top,
+    arch_ArchFacts_Translate_L2_Tail, arch_ArchFacts_Fetch_FetchTransport,
+    arch_ArchFacts_Fetch_FetchControl, s3V2Top_Facts, s3V2Top_Leaves,
+    arch_ArchFacts_Exception_RestoreAlg, arch_ArchFacts_Exception_RestoreCompose,
+    arch_ArchFacts_Exception_RestoreComposeMono, modelFacts_Model_EndOfDecode,
+    arch_ArchFacts_Debug_Off_Pmu, step_UserEndFrame, modelFacts_Model_LocFrame_Restore, h⟩
+
+section Closed
+attribute [local instance] missingSysValid modelFacts_ForArch modelFacts_Kit_Memory_Security
+  arch_ArchFacts_Translate arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Fetch_FetchWord
+  step_S3ExecSet step_S3ExecChain step_S3MemHelpers arch_S3Fetch modelFacts_Add_PairReads
+  arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFull
+  arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_WpDet
+  arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_AFDB
+  arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail
+  arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchControl s3V2Top_Facts s3V2Top_Leaves
+  arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose
+  arch_ArchFacts_Exception_RestoreComposeMono modelFacts_Model_EndOfDecode
+  arch_ArchFacts_Debug_Off_Pmu step_UserEndFrame modelFacts_Model_LocFrame_Restore step_S3Undef
+  arch_S3ProfileOff arch_S3Interrupt step_S3SyncEnd step_StepFacts
+
+private abbrev mode : SingleMode := .reg 2#5 (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind 3#3) 2
+
+private theorem offsetSite {canon inv : InventoryWitnesses} {c : Translate.Cfg}
+    {acc : AccessDescriptor} (H : S3HypFullG canon inv SynLdr32.stS c acc) :
+    offsetAt mode ldrW seeL 0x54#64 SynLdr32.stS := by
+  intro s0 ⟨sF, drawn, reach⟩
+  obtain ⟨rd, dis, hg⟩ := SvebM1b.site_view cclF s4F H reach SynLdr32.readDescDisjoint
+    (st := { s0 with regs := Register.SEE.set seeL s0.regs }) rfl rfl
+  unfold SingleMode.offset mode
+  unfold IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+  rw [hg]
+  decide +kernel
+
+private theorem shapeAt {real : Type} [SailReal real] :
+    ∀ c ∈ IsaWitness.Forms.Impl.Forms.LoadStore.LdrReg.data.cases,
+      SingleCase seeL [4548, 4549, 4550] (loadSingleProg mode 32 32 false 0#5 9#5)
+        (c.prog real SynLdr32Arm.fieldsL) := by
+  intro c hc
+  rcases List.mem_cons.1 hc with rfl | h
+  · exact ⟨false, rfl⟩
+  rcases List.mem_cons.1 h with rfl | h
+  · exact ⟨true, rfl⟩
+  · cases h
+
+private theorem validAt : mode.valid 0#5 9#5 := by
+  unfold SingleMode.valid
+  decide
+
+private theorem va8 (i : Nat) :
+    0x154#64 + BitVec.ofNat 64 i = BitVec.ofNat 64 (0x154 + i) := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
+  omega
+
+private theorem x0_base {s0 : State} (hg : s0.regs.gpr = SynLdr32.stS.regs.gpr) :
+    KitLdpPost.baseVal 0#5 s0.regs + mode.delta 0x54#64 = 0x154#64 := by
+  simp only [KitLdpPost.baseVal, show (0#5).toNat ≠ 31 by decide, ite_false,
+    IsaWitness.Forms.Impl.Forms.AddSubShift.rd64]
+  rw [hg]
+  decide +kernel
+
+open ReadReadyView in
+/-- **The load site at `SynLdr32.stS`**, for any `S3HypFullG` there. -/
+private theorem siteL {canon inv : InventoryWitnesses} {c : Translate.Cfg}
+    {acc : AccessDescriptor} (H : S3HypFullG canon inv SynLdr32.stS c acc) :
+    siteLoadSingle mode ldrW seeL 32 0#5 0x54#64 SynLdr32.stS := by
+  intro s0 ⟨sF, drawn, reach⟩
+  obtain ⟨rd, dis, hg⟩ := SvebM1b.site_view cclF s4F H reach SynLdr32.readDescDisjoint
+    (st := { s0 with regs := Register.SEE.set seeL s0.regs }) rfl rfl
+  refine ⟨SvebM1b.site_bti s4F _ H reach SynLdr32.btype, (fun h => absurd h (by decide)), ?_⟩
+  intro st D hr hm
+  rw [x0_base (s0 := s0) hg]
+  let U : State := { s0 with regs := Register.SEE.set seeL s0.regs }
+  obtain ⟨bu, mu, eu, -, -⟩ := SvebM1b.site_mem seeL H reach
+  have hb : ∀ i < 4, (Translate.el0ReadByte? U (0x154#64 + BitVec.ofNat 64 i)).isSome :=
+    fun i hi => by
+      unfold U; rw [rd, va8 i]
+      exact (SynLdr32.readByte (0x154 + i) (by omega)).1 ▸ rfl
+  have ns : IsaWitness.Std.UserView.NonSecureCycle U.regs := eu.1.1.1.2
+  have hTme : featureAt U.regs .FEAT_TME = false := eu.1.1.2.1.1.2.1
+  have hss : IsaWitness.Std.Mem.security0 U.regs = SecurityState.SS_NonSecure := by
+    unfold IsaWitness.Std.Mem.security0
+    rw [ns.1, ns.2.1, ns.2.2]
+    rfl
+  have htme : IsaWitness.Std.Mem.tmeFlag U.regs = false := by
+    simp [IsaWitness.Std.Mem.tmeFlag, hTme]
+  have A := dataLoadAcc_accGPR0 D U.regs
+  have S := accScope_accGPR0 D U.regs hss htme
+  have M :
+      MachineScope U (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false true D U.regs) := by
+    obtain ⟨c1, sc⟩ := IsaWitness.Std.Cycle.Proof.S3V2Surge.inScope_of_execInvW' bu eu 0x154#64 _
+      S.el0 S.nonsecure S.kind S.plain
+    refine ⟨?_, sc.execEL0, sc.aarch64, sc.aa64el0, sc.noA32, sc.curSS, sc.noSPE, sc.debugQuiet⟩
+    intro x c' hc'
+    obtain ⟨c2, sc2⟩ := IsaWitness.Std.Cycle.Proof.S3V2Surge.inScope_of_execInvW' bu eu x _
+      S.el0 S.nonsecure S.kind S.plain
+    rw [sc2.cfg] at hc'
+    cases hc'
+    exact sc2.s1on
+  exact readReady_congr (s := U) hr hm (readReady_of_view U 0x154#64 _ 4 false bu mu dis A S M hb
+    (fun h => absurd h (by decide +kernel)) (by decide) (by decide)
+    (fun _ => by decide +kernel) (by decide +kernel))
+
+private theorem page4 :
+    ∀ i, i < 4 → SynLdr32.pageByte (0x154 + i) =
+      (SynLdr32.dataV.setWidth 32).extractLsb' (8 * i) 8 := by
+  decide +kernel
+
+private theorem val32 : IsaWitness.Forms.Impl.LdstKit.loadVal 32 32 false
+    (Sail.BitVec.castWidth (SynLdr32.dataV.setWidth 32)) = 0x89abcdef#64 := by
+  decide +kernel
+
+private theorem bindL {canon inv : InventoryWitnesses} {c : Translate.Cfg}
+    {acc : AccessDescriptor} (H : S3HypFullG canon inv SynLdr32.stS c acc) :
+    loadBindsB ldrW seeL 32 32 false 0#5 (mode.delta 0x54#64) 0x89abcdef#64 SynLdr32.stS := by
+  rw [← val32]
+  refine LineCert.loadBindsB_of_view_n inv cclF s4F H SynLdr32.readDescDisjoint ldrW seeL 32 32
+      false 0#5
+    (mode.delta 0x54#64) (SynLdr32.dataV.setWidth 32) ?_ ?_
+  · rw [x0_base (s0 := SynLdr32.stS) rfl]
+    decide +kernel
+  intro i hi
+  change i < 4 at hi
+  rw [x0_base (s0 := SynLdr32.stS) rfl, va8 i]
+  exact ((SynLdr32.readByte (0x154 + i) (by omega)).1).trans (congrArg some (page4 i hi))
+
+/-- `NextWordFacts` at `SynLdr32.stS` (as `SynLdr32Arm.startL`). -/
+private theorem nextL : NextWordFacts IsaWitness.Release.Export.FormInventory.fullInventory
+    (seeReset SynLdr32.stS) 0x@@SynLdr32_byte0:02x@@#8 0x@@SynLdr32_byte1:x@@#8 0x@@SynLdr32_byte2:x@@#8 0x@@SynLdr32_byte3:x@@#8 := by
+  rw [SynLdr32.seeReset_stS]
+  exact
+    { hcfg := SynLdr32.cfg0
+      hal := by rw [SynLdr32.pc]; decide
+      hcode := SynLdr32Arm.codeL
+      hcls := by
+        rw [SynLdr32Arm.hwL]
+        exact ⟨IsaWitness.Forms.Impl.Forms.LoadStore.LdrReg.form, SynLdr32Arm.clsL,
+          by decide +kernel⟩
+      hldxp := by rw [SynLdr32Arm.hwL]; decide +kernel
+      himp := by rw [SynLdr32Arm.hwL]; decide +kernel
+      hesb := by rw [SynLdr32Arm.hwL]; decide +kernel
+      h357 := by
+        rw [SynLdr32Arm.hwL]
+        exact ⟨by decide +kernel, (fun h => by cases h), (fun h => by cases h)⟩
+      hretry := by
+        rw [SynLdr32Arm.hwL]; intro f0 f h0 hab
+        rw [SynLdr32Arm.clsL] at h0; cases h0
+        have above : (match classifyFormAbove seeL ldrW with
+          | some g => (IsaWitness.Release.Export.FormInventory.fullInventory g).isSome
+          | none => true) = true := by decide +kernel
+        rw [hab] at above; exact above }
+
+private theorem readyL {real : Type} [SailReal real] [SailReal.Laws real] :
+    Ready I0 hI0 (real := real) IsaWitness.Release.Export.FormInventory.fullInventory (fun _ => ldrW)
+      siteE 0 (seeReset SynLdr32.stS) := by
+  obtain ⟨c, acc, sF, B⟩ := SynLdr32Arm.startL real
+  rw [← SynLdr32Arm.hwL] at B
+  exact LineCert.ready_of_start I0 hI0 _ _ _ 0 SynLdr32.stS B SynLdr32Arm.hwL nextL
+    SynLdr32.seeReset_stS (by rw [SynLdr32.seeReset_stS]; exact SynLdr32.btypeNext)
+    (by rw [SynLdr32.seeReset_stS]; exact SynLdr32.btype)
+
+private theorem hcanon0 : ∀ f W, IsaWitness.Release.Export.FormInventory.fullInventory f = some W →
+    (IsaWitness.Forms.Export.Inventory.canon I0 hI0) f = some W := fun f W h => by
+  rw [SvebM1b.canon_eq_full I0 hI0]; exact h
+
+private theorem armL {real : Type} [SailReal real] [SailReal.Laws real] :
+    ∀ k, k < 1 → ∀ (u : State) (c0 : Translate.Cfg) (acc : AccessDescriptor),
+      S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0 hI0)
+        IsaWitness.Release.Export.FormInventory.fullInventory u c0 acc →
+      siteE k u →
+      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+        IsaWitness.Release.Export.FormInventory.fullInventory u ldrW := by
+  intro k _ u c0 acc H hs
+  subst hs
+  exact LineCert.armLoadSingle I0 hI0 _ s4F hcanon0 H ldrW
+    IsaWitness.Forms.Impl.Forms.LoadStore.LdrReg.data rfl SynLdr32Arm.clsL
+    seeL [4548, 4549, 4550] SynLdr32Arm.fieldsL (by decide +kernel) mode 32 32 false
+    0#5 9#5 0x54#64 shapeAt validAt (by decide) (offsetSite H) (siteL H)
+
+private theorem quietL : QuietPend SynLdr32.stS.regs := by
+  unfold QuietPend; decide +kernel
+
+private theorem houtL : ¬ SvebM1b.InLine 0x48#64 1 0#64 := by
+  rintro ⟨k, hk, h⟩
+  obtain rfl : k = 0 := by omega
+  revert h; decide
+
+/-- **A user cycle at `SynLdr32.stS`** (progress at the one-word line). -/
+private theorem cycL {real : Type} [SailReal real] [SailReal.Laws real] :
+    ∃ t, UserCycle real IsaWitness.Release.Export.FormInventory.fullInventory SynLdr32.stS t :=
+  LineCert.progress I0 hI0 _ (fun _ => ldrW) 1 siteE regsE 0x48#64 0#64
+    (fun _ => True) /- frame -/ houtL
+    armL (fun k hk => by obtain rfl : k = 0 := (by omega); decide +kernel) 0x48#64 SynLdr32.stS
+    ⟨0, by decide, by decide⟩ SynLdr32.pc (Or.inl ⟨0, by decide, by decide, rfl, readyL⟩) quietL
+
+end Closed
+
+section Pub
+attribute [local instance] missingSysValid
+
+/-- **D2189 joint witness of `LineCert.armLoadSingle`**: `ldr w9, [x0, x2, lsl #2]` at
+    `SynLdr32.stS`. -/
+theorem w_armLoadSingle : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
+    ∃ (Q : ∀ {α : Type}, State → Call α → Prop) (V : Prog → Prop)
+      (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
+      (_ : IsaWitness.Forms.Export.Inventory.MissingSysValid Q V)
+      (_ : IsaWitness.ModelIface.ModelFacts.ForArch),
+    WithS3Facts I hI (IsaWitness.ModelIface.Step.S3Undef.Facts ∧
+      IsaWitness.ModelIface.Arch.S3ProfileOff.Facts ∧ IsaWitness.ModelIface.Step.StepFacts ∧
+      ∃ (inv : InventoryWitnesses), IsaWitness.Std.Cycle.s4_fetchInstr_stmt ∧
+      (∀ (f : Form) (W : FormWitness f), inv f = some W →
+        IsaWitness.Forms.Export.Inventory.canon I hI f = some W) ∧
+      ∃ (u : State) (c0 : Translate.Cfg) (acc : AccessDescriptor),
+      S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I hI) inv u c0 acc ∧
+      ∃ (w : BitVec 32) (f : Form) (D : FormData f),
+      IsaWitness.Forms.Export.Inventory.fullData f = some D ∧ classifyForm w = some f ∧
+      ∃ (see : Int) (ks : List Nat) (x : D.Fields), D.encode x = w ∧
+      ∃ (m : SingleMode) (dsz regsz : Nat) (sg : Bool) (Rn Rt : BitVec 5) (off : BitVec 64),
+      (∀ c ∈ D.cases, SingleCase see ks (loadSingleProg m dsz regsz sg Rn Rt) (c.prog real x)) ∧
+      m.valid Rn Rt ∧ Rt.toNat ≠ 31 ∧
+      offsetAt m w see off u ∧ siteLoadSingle m w see dsz Rn off u) :=
+  fun {real} _ _ => by
+    obtain ⟨c, acc, sF, B⟩ := SynLdr32Arm.startL real
+    have H := B.H
+    rw [SynLdr32.seeReset_stS, ← SvebM1b.canon_eq_full I0 hI0] at H
+    exact ⟨_, _, I0, hI0, missingSysValid, modelFacts_ForArch, withS3Facts ⟨step_S3Undef,
+      arch_S3ProfileOff, step_StepFacts, IsaWitness.Release.Export.FormInventory.fullInventory, s4F,
+      hcanon0, SynLdr32.stS, c, acc, H, ldrW, _, IsaWitness.Forms.Impl.Forms.LoadStore.LdrReg.data,
+      rfl, SynLdr32Arm.clsL, seeL, [4548, 4549, 4550], SynLdr32Arm.fieldsL, by decide +kernel,
+      mode, 32, 32, false, 0#5, 9#5, 0x54#64, shapeAt, validAt,
+      by decide, offsetSite H, siteL H⟩⟩
+
+/-- **D2189 joint witness of `LineCert.loadSingleStep`**: the one-word line
+    `[ldr w9, [x0, x2, lsl #2]]` at
+`SynLdr32.stS` (`Site`: the entry state), loading `0x89abcdef#64`, and its user cycle. -/
+theorem w_loadSingleStep : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
+    ∃ (Q : ∀ {α : Type}, State → Call α → Prop) (V : Prog → Prop)
+      (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
+      (_ : IsaWitness.Forms.Export.Inventory.MissingSysValid Q V)
+      (_ : IsaWitness.ModelIface.ModelFacts.ForArch),
+    WithS3Facts I hI (IsaWitness.ModelIface.Step.S3Undef.Facts ∧
+      IsaWitness.ModelIface.Arch.S3ProfileOff.Facts ∧ IsaWitness.ModelIface.Step.StepFacts ∧
+      ∃ (inv : InventoryWitnesses) (words : Nat → BitVec 32) (Site : Nat → State → Prop),
+      IsaWitness.Std.ArchFacts.CfgAtControlLocal ∧ IsaWitness.Std.Cycle.s4_fetchInstr_stmt ∧
+      IsaWitness.Cycle.Proof.S3V2.SeeRetryInv.PrimNoSee ∧
+      IsaWitness.Cycle.Proof.S3V2.SeeRetryInv.CanonSeeClean
+        (IsaWitness.Forms.Export.Inventory.canon I hI) ∧
+      (∀ (f : Form) (W : FormWitness f), IsaWitness.Forms.Export.Inventory.canon I hI f = some W →
+        ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe) ∧
+      ∃ (k : Nat) (f : Form) (D : FormData f),
+      IsaWitness.Forms.Export.Inventory.fullData f = some D ∧ classifyForm (words k) = some f ∧
+      ∃ (see : Int) (ks : List Nat) (x : D.Fields), D.encode x = words k ∧
+      ∃ (m : SingleMode) (dsz regsz : Nat) (sg : Bool) (Rn Rt : BitVec 5) (off : BitVec 64),
+      (∀ c ∈ D.cases, SingleCase see ks (loadSingleProg m dsz regsz sg Rn Rt) (c.prog real x)) ∧
+      m.valid Rn Rt ∧ Rt.toNat ≠ 31 ∧
+      (∀ u, Site k u → offsetAt m (words k) see off u) ∧
+      (∀ u, Site k u → siteLoadSingle m (words k) see dsz Rn off u) ∧
+      ∃ val, (∀ u, Site k u → loadBindsB (words k) see dsz regsz sg Rn (m.delta off) val u) ∧
+      ∃ (s t : State), Ready I hI (real := real) inv words Site k (seeReset s) ∧
+        UserCycle real inv s t) :=
+  fun {real} _ _ => by
+    obtain ⟨t, hc⟩ := cycL (real := real)
+    obtain ⟨c, acc, sF, B⟩ := SynLdr32Arm.startL real
+    have H := B.H
+    rw [SynLdr32.seeReset_stS] at H
+    exact ⟨_, _, I0, hI0, missingSysValid, modelFacts_ForArch, withS3Facts ⟨step_S3Undef,
+      arch_S3ProfileOff, step_StepFacts, IsaWitness.Release.Export.FormInventory.fullInventory,
+      fun _ => ldrW, siteE, cclF, s4F, pnsF,
+      CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean I0 hI0,
+      CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real, 0, _,
+      IsaWitness.Forms.Impl.Forms.LoadStore.LdrReg.data, rfl, SynLdr32Arm.clsL,
+      seeL, [4548, 4549, 4550], SynLdr32Arm.fieldsL, by decide +kernel,
+      mode, 32, 32, false, 0#5, 9#5, 0x54#64, shapeAt, validAt,
+      by decide, fun u hu => hu ▸ offsetSite H, fun u hu => hu ▸ siteL H,
+      0x89abcdef#64, fun u hu => hu ▸ bindL H, SynLdr32.stS, t, readyL, hc⟩⟩
+
+end Pub
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SynLdr32W

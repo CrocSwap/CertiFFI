@@ -1,0 +1,177 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynBArmDefs
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynBStart
+public import CertiFFI.Card.Rules.Release.Export.CardBranchArm
+public import CertiFFI.Card.Rules.Release.Export.CardCore
+public import CertiFFI.Card.Rules.Release.Export.CardNoRetry
+public import CertiFFI.Card.Tests.State.S3RebuildStartW11
+public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
+public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.S4
+public import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
+public import CertiFFI.Card.Bridge.Release.Export.DrawsPure
+
+/-!
+# `B imm26` at a real-VA generated state (D2496 Ph1 B)
+
+At `SynB.stS`: the word `b #+16` (`0x@@isc42:x@@`, isCanonical word 42's encoding) at PC
+`0x@@page0_72:x@@` on W2b's recorded rx page.
+* `startB`: `S3Rebuild.Start` there;
+* `b_arm`: `KitBranch.bArm` applies with every hypothesis discharged (BTI from
+  `SvebM1b.site_bti`);
+* `cycleB`: a user cycle exists (`CardCore.progress_of_code` with the arm).
+-/
+
+@[expose] public noncomputable section
+set_option autoImplicit false
+
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynB
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
+open IsaWitness.Release.Instruction.Translation IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
+open IsaWitness.ModelIface.Arch.L3A.Tree IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open CertiFFI.Card.Rules.Release.Export.Waypoint
+open Sail ArmFull ArmFull.Functions
+open IsaWitness.Std.Cycle.Proof
+
+private theorem readByte (a : Nat)
+    (hi : (0x@@page0_72:x@@ ≤ a ∧ a < 0x@@page0_92:x@@) ∨ (0x@@page2_328:x@@ ≤ a ∧ a < 0x@@page2_360:x@@)) :
+    el0ReadByte? stS (BitVec.ofNat 64 a) = some (pageByte a) ∧
+      (el0FetchPA? stS (BitVec.ofNat 64 a)).isSome :=
+  readByte_F ⟨a, hi⟩
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynB
+
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynBArm
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
+open IsaWitness.Std.Translate IsaWitness.Std.UserView IsaWitness.Std.Release
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open IsaWitness.Forms.Impl
+
+local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
+local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := s3V2Leaves_of_remaining
+local instance :
+    IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
+  s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
+
+set_option maxRecDepth 20000
+set_option maxHeartbeats 1800000
+
+theorem hwB : codeWord 0x@@isc42_byte0:02x@@#8 0x@@isc42_byte1:02x@@#8 0x@@isc42_byte2:02x@@#8 0x@@isc42_byte3:x@@#8 = bW := by decide
+
+theorem codeB : CodeAtPC SynB.stS SynB.stS.regs._PC 0x@@isc42_byte0:02x@@#8 0x@@isc42_byte1:02x@@#8 0x@@isc42_byte2:02x@@#8 0x@@isc42_byte3:x@@#8 := by
+  have b0 := SynB.readByte 0x@@page0_72:x@@ (.inl (by omega))
+  have b1 := SynB.readByte 0x@@page0_73:x@@ (.inl (by omega))
+  have b2 := SynB.readByte 0x@@page0_74:x@@ (.inl (by omega))
+  have b3 := SynB.readByte 0x@@page0_75:x@@ (.inl (by omega))
+  unfold CodeAtPC
+  rw [SynB.pc, show (0x@@page0_72:x@@#64 + 1 : BitVec 64) = BitVec.ofNat 64 0x@@page0_73:x@@ from rfl,
+    show (0x@@page0_72:x@@#64 + 2 : BitVec 64) = BitVec.ofNat 64 0x@@page0_74:x@@ from rfl,
+    show (0x@@page0_72:x@@#64 + 3 : BitVec 64) = BitVec.ofNat 64 0x@@page0_75:x@@ from rfl,
+    show (0x@@page0_72:x@@#64 : BitVec 64) = BitVec.ofNat 64 0x@@page0_72:x@@ from rfl]
+  exact ⟨by rw [b0.1]; decide +kernel, by rw [b1.1]; decide +kernel, by rw [b2.1]; decide +kernel,
+    by rw [b3.1]; decide +kernel, b0.2, b1.2, b2.2, b3.2⟩
+
+theorem clsB : classifyForm bW = some Forms.Branch.B.form := by decide +kernel
+
+theorem encB : Forms.Branch.B.encode 4#26 = bW := by decide +kernel
+
+/-- The next-word facts of `b #+16` at `SynB.stS`. -/
+theorem nextB : NextWordFacts IsaWitness.Release.Export.FormInventory.fullInventory SynB.stS
+    0x@@isc42_byte0:02x@@#8 0x@@isc42_byte1:02x@@#8 0x@@isc42_byte2:02x@@#8 0x@@isc42_byte3:x@@#8 :=
+  { hcfg := SynB.cfg0
+    hal := by rw [SynB.pc]; decide
+    hcode := codeB
+    hcls := by
+      rw [hwB]
+      exact ⟨Forms.Branch.B.form, clsB, by decide +kernel⟩
+    hldxp := by rw [hwB]; decide +kernel
+    himp := by rw [hwB]; decide +kernel
+    hesb := by rw [hwB]; decide +kernel
+    h357 := by
+      rw [hwB]
+      exact ⟨by decide +kernel, (fun h => by cases h), (fun h => by cases h)⟩
+    hretry := by
+      rw [hwB]; intro f0 f h0 hab
+      rw [clsB] at h0; cases h0
+      have above : (match classifyFormAbove Forms.Branch.B.form.seeIndex bW with
+        | some g => (IsaWitness.Release.Export.FormInventory.fullInventory g).isSome
+        | none => true) = true := by decide +kernel
+      rw [hab] at above; exact above }
+
+theorem ls64 : featureAt SynB.stS.regs .FEAT_LS64 = false := by decide +kernel
+
+/-- **`start_of_entry` at `SynB.stS`.** -/
+theorem startB (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      Start real IsaWitness.Release.Export.FormInventory.fullInventory SynB.stS c acc bW sF := by
+  have hst := SynB.seeReset_stS
+  have h := start_of_entry (real := real) (s := SynB.stS) (by rw [hst]; exact SynB.chip)
+    (by rw [hst]; exact SynB.maintained) (by rw [hst]; exact SynB.entryRun)
+    (by rw [hst]; exact SynB.cfgScope) (by rw [hst]; exact SynB.emu)
+    (by rw [hst]; exact SynB.userP) (by rw [hst]; exact nextB)
+    (fun h => by rw [hst, ls64] at h; cases h) (fun _ _ h => h)
+  rw [hwB] at h
+  exact h
+
+/-- **Joint non-vacuity of `KitBranch.bArm`** at `SynB.stS` (`b #+16`). -/
+theorem b_arm (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      Start real IsaWitness.Release.Export.FormInventory.fullInventory SynB.stS c acc bW sF ∧
+      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+        IsaWitness.Release.Export.FormInventory.fullInventory SynB.stS bW := by
+  haveI := IsaWitness.Export.S3Fetch.facts
+  haveI := IsaWitness.Release.Export.FormInventory.formsOpen
+  haveI := IsaWitness.Release.missingSysStep_inst
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨c, acc, sF, B⟩ := startB real
+  refine ⟨c, acc, sF, B, ?_⟩
+  have H := B.H
+  rw [SynB.seeReset_stS] at H
+  have hS4 := IsaWitness.Export.S4.s4_fetchInstr
+  exact CertiFFI.Card.Rules.Release.Export.KitBranch.bArm
+    (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
+      (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl
+    (fun _ _ h => h) hS4 H bW clsB 4#26 encB
+    (fun sF sX drawn reach s' hs' => by
+      have h := SvebM1b.site_bti hS4 Forms.Branch.B.form.seeIndex H reach SynB.btype
+      unfold btiFault at h ⊢
+      rw [hs']
+      exact h)
+
+/-- **A user cycle exists at `SynB.stS`** (`progress_of_code` with `b_arm`). -/
+theorem cycleB (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ t, InstrCycle real IsaWitness.Release.Export.FormInventory.fullInventory SynB.stS t := by
+  haveI := IsaWitness.Export.S3Fetch.facts
+  haveI := IsaWitness.Release.Export.FormInventory.formsOpen
+  haveI := IsaWitness.Release.missingSysStep_inst
+  obtain ⟨c, acc, sF, B, hok⟩ := b_arm real
+  have hst := SynB.seeReset_stS
+  have H := B.H
+  rw [hst] at H
+  have hIn : InScope SynB.stS SynB.stS.regs._PC acc c := by cases H.tr <;> assumption
+  have sc : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF SynB.stS :=
+    ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, by rw [SynB.pc]; decide,
+      H.ready.cfg.debugOff.mdscr.1, ⟨acc, c, H.hacc, hIn⟩⟩
+  have hfw : fetchWord? SynB.stS SynB.stS.regs._PC = some bW := by
+    rw [← hwB]; exact CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code codeB
+  have hq : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend SynB.stS.regs := by
+    refine ⟨?_, Or.inl ?_⟩ <;> decide +kernel
+  have hnr : CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord bW = true := by
+    decide +kernel
+  obtain ⟨t, ht⟩ := CertiFFI.Card.Rules.Release.Export.CardCore.progress_of_code (s := SynB.stS)
+    B.H B.hcs B.hWR B.hRS (by rw [hst]; exact hq) bW (by rw [hst]; exact hfw)
+    (by rw [hst]; exact sc) (by rw [hst]; exact hok) hnr (fun _ _ h => h)
+  refine ⟨t, ?_⟩
+  have h : InstrCycle real IsaWitness.Release.Export.FormInventory.fullInventory
+      (seeReset SynB.stS) t := ht
+  rw [hst] at h
+  exact h
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynBArm

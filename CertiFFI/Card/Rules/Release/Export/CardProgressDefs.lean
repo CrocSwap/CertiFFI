@@ -3,7 +3,7 @@ module
 public import IsaWitness.ModelIface.Core.Interface.Model
 public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRunUser
 public import IsaWitness.Cycle.Interface.UserCycle
-public import IsaWitness.ModelIface.Arch.Export.QuietPollDefs
+public import IsaWitness.ModelIface.Arch.Export.QuietPoll
 
 @[expose] public section
 open IsaWitness.ModelIface.Model

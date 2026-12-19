@@ -7,10 +7,11 @@ public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Sites
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.MCycle
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Control
 import IsaWitness.ModelIface.Step.Export.S3DataAbort
-public import CertiFFI.Card.Execution.Release.Export.SveGateMemory
-public import IsaWitness.ModelIface.Step.Export.SveV1.C
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.End
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Fetch
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Retire
+public import IsaWitness.Release.Export.UserSveMatched
 public import CertiFFI.Card.Execution.Release.Export.SveActualEvents
-public import CertiFFI.Card.Execution.Release.Export.SveErrorMemory
 public import CertiFFI.Card.Execution.Release.Export.SveGateClass
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Exception
 public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle

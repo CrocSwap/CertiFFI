@@ -85,7 +85,7 @@ end Secp256k1.Scalar
 
 namespace Secp256k1.Scalar
 
-/-- The OR of the eight limbs in the compiled code's order (`x16` at the `tst`, `isCanonical+0x2c`). -/
+/-- The OR of the eight limbs in the compiled code's order (`x16` at the `tst`). -/
 def limbOr (l0 l1 l2 l3 l4 l5 l6 l7 : BitVec 64) : BitVec 64 :=
   ((l0 ||| l1) ||| (l2 ||| l3)) ||| ((l4 ||| l5) ||| l6) ||| l7
 
@@ -101,7 +101,7 @@ def isCanonicalFlow (l0 l1 l2 l3 l4 l5 l6 l7 : BitVec 64) : BitVec 64 :=
       Words.scalarModulus.w2.toBitVec Words.scalarModulus.w3.toBitVec = 1#64 then 1#64
   else 0#64
 
-/-- Segment 0 (`isCanonical+0x0`-`+0x38`, 15 instructions): load the limbs (`ldp x8..x15` at
+/-- Segment 0 (15 instructions): load the limbs (`ldp x8..x15` at
 `x0 + 8 .. 64`), OR them, `tst x16, #0xffffffff00000000`, `b.eq` to the slow path. Returns `x16`;
 the branch is taken iff `x16 &&& 0xffffffff00000000 = 0`. Not taken: `mov w0, wzr; ret` (result 0). -/
 def isCanonicalSeg0 (l0 l1 l2 l3 l4 l5 l6 l7 : BitVec 64) : BitVec 64 :=
@@ -116,10 +116,10 @@ def isCanonicalSeg0 (l0 l1 l2 l3 l4 l5 l6 l7 : BitVec 64) : BitVec 64 :=
   let x17 := x17 ||| x14              -- orr x17, x17, x14
   let x16 := x16 ||| x17              -- orr x16, x16, x17
   let x16 := x16 ||| x15              -- orr x16, x16, x15
-  x16                                 -- tst x16, #0xffffffff00000000; b.eq 1de4ac
+  x16                                 -- tst x16, #0xffffffff00000000; b.eq @isCanonicalSeg1
                                       -- (not taken) mov w0, wzr; ret
 
-/-- Segment 1 (`isCanonical+0x3c`-`+0x64`, 11 instructions): frame set-up and packing, up to
+/-- Segment 1 (11 instructions): frame set-up and packing, up to
 `bl lean_alloc_small_object_core` with `w0 = 40`. Inputs: the limbs, `sp`, and the callee-saved
 `x19..x23, x29, x30`. Returns `(x0, x20, x21, x22, x23, sp', x29', stores)`; `stores` lists the
 64-bit stack stores as `(address, value)` in program order. -/
@@ -143,7 +143,7 @@ end Secp256k1.Scalar
 
 namespace Secp256k1.Scalar
 
-/-- Segment 2 (`isCanonical+0x68`-`+0x8c`, 10 instructions): after `lean_alloc_small_object_core`
+/-- Segment 2 (10 instructions): after `lean_alloc_small_object_core`
 returns the new object `p` in `x0`, store its header and the packed words, load the
 `scalarModulus` object pointer, `bl lessThanBit` with `x0 = p`, `x1 = m`.
 Memory READS are parameters: `h` is the 16-bit `ldrh` at `p + 4`; `g` the 64-bit `ldr` at
@@ -171,9 +171,9 @@ M2 CARD OBLIGATIONS (as lane 2's MED-1; not discharged here):
 def isCanonicalSeg2 (p x20 x21 x22 x23 base : BitVec 64) (h : BitVec 16) (g m : BitVec 64) :
     BitVec 64 × BitVec 64 × BitVec 64 × List (BitVec 64 × Nat × BitVec 64) :=
   let st := [(p + 8, 64, x20), (p + 16, 64, x21)]           -- stp x20, x21, [x0, #8]
-  let x10 := base + BitVec.ofNat 64 Facts.gotScalarModulusWordPageFloor  -- adrp x10, 45a000
+  let x10 := base + BitVec.ofNat 64 Facts.gotScalarModulusWordPageFloor  -- adrp x10, @gotPage
   let x9 := h.zeroExtend 64                                 -- ldrh w9, [x0, #4]
-  let _x10 := x10 +                                         -- ldr x10, [x10, #3728]
+  let _x10 := x10 +                                         -- ldr x10, [x10, #@gotInPage]
     BitVec.ofNat 64 (Facts.gotDataSlotWordOff - Facts.gotScalarModulusWordPageFloor)
   let x10 := g
   let x8 := 1#64                                            -- mov w8, #0x1
@@ -184,18 +184,18 @@ def isCanonicalSeg2 (p x20 x21 x22 x23 base : BitVec 64) (h : BitVec 16) (g m : 
   let st := st ++ [(p + 24, 64, x22), (p + 32, 64, x23)]    -- stp x22, x23, [x0, #24]
   (p, x1, x19, st)                                          -- bl lp_secp256k1_Secp256k1_Words_lessThanBit
 
-/-- Segment 3's cold part (`isCanonical+0xd4`-`+0xe4`, 4 instructions), reached when `rc < 2` and
+/-- Segment 3's cold part (4 instructions), reached when `rc < 2` and
 `rc ≠ 1`: a zero count is left alone (a persistent object), a negative one goes to
 `lean_dec_ref_cold` (a multi-threaded object). -/
 def isCanonicalSeg3Cold (x20 p : BitVec 64) (w8 : BitVec 32) :
     BitVec 64 × Option String × Option (BitVec 64 × BitVec 32) :=
-  if w8 = 0#32 then (x20, none, none)                       -- cbz w8, 1de528
+  if w8 = 0#32 then (x20, none, none)                       -- cbz w8, @isCanonicalSeg4
   else
     let _x0 := p                                            -- mov x0, x19
     (x20, some "lean_dec_ref_cold", none)                   -- bl lean_dec_ref_cold
-                                                            -- b 1de528
+                                                            -- b @isCanonicalSeg4
 
-/-- Segment 3 (`isCanonical+0x90`-`+0xb8`, 10 instructions, and its cold part `isCanonicalSeg3Cold`):
+/-- Segment 3 (10 instructions, and its cold part `isCanonicalSeg3Cold`):
 after `lessThanBit` returns `r` in `x0`, release the object `p` (`x19`). `rc` is the 32-bit
 `ldr w8, [x19]`. Returns `(x20, call, store)`: `x20 = r`; `call` the release routine called with
 `x0 = p`, if any; `store` the 32-bit store `(p, rc - 1)`, if any. -/
@@ -204,16 +204,16 @@ def isCanonicalSeg3 (r p : BitVec 64) (rc : BitVec 32) :
   let w8 := rc                                              -- ldr w8, [x19]
   let x20 := r                                              -- mov x20, x0
   let w9 := w8 - 1#32                                       -- subs w9, w8, #0x1
-  if w8 = 1#32 then                                         -- b.ne 1de51c
+  if w8 = 1#32 then                                         -- b.ne @rcCompare
     let _x0 := p                                            -- mov x0, x19
     (x20, some "lean_free_object", none)                    -- bl lean_free_object
-                                                            -- b 1de528
-  else if w8.slt 2#32 then                                  -- cmp w8, #0x2; b.lt 1de544
+                                                            -- b @isCanonicalSeg4
+  else if w8.slt 2#32 then                                  -- cmp w8, #0x2; b.lt @isCanonicalSeg3Cold
     isCanonicalSeg3Cold x20 p w8
   else
     (x20, none, some (p, w9))                               -- str w9, [x19]
 
-/-- Segment 4 (`isCanonical+0xb8`-`+0xd4`, 7 instructions): `x0 = [x20 = 1]`, restore the frame.
+/-- Segment 4 (7 instructions): `x0 = [x20 = 1]`, restore the frame.
 The restored registers are the 64-bit loads `v20, v19` at `sp + 48, 56`, `v23` at `sp + 16`,
 `v22, v21` at `sp + 32, 40`, `v29, v30` at `sp, sp + 8` (parameters). Returns
 `(x0, x19, x20, x21, x22, x23, x29, x30, sp')`. -/

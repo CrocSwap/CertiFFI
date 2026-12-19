@@ -27,7 +27,10 @@ import IsaWitness.ModelIface.Step.Export.S3ExecChain
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Arch.Export.ArchFacts
 import IsaWitness.ModelIface.Arch.Export.S3Fetch
-import IsaWitness.ModelIface.Step.Export.SveV1.C
+import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.End
+import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Fetch
+import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Retire
+import IsaWitness.Release.Export.UserSveMatched
 
 public section
 open CertiFFI.Card.Execution.Std.SveV1

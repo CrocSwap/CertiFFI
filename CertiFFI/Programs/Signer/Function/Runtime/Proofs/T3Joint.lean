@@ -1,12 +1,14 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.OS.MemLink.Interface
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.T3Joint
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Join
 
 public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.T3
-open CertiFFI.Generic.Card.LessThanBit
+open CertiFFI.Card.OS.MemLink
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open OSWitness.Deploy.MemLink OSWitness.Linux IsaWitness.Std.UserView
 open IsaWitness.Std (State)

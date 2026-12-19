@@ -5,7 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Joint
 public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.T3
-open CertiFFI.Generic.Card.LessThanBit
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open OSWitness.Deploy.MemLink OSWitness.Linux IsaWitness.Std.UserView
 open IsaWitness.Std (State)
@@ -29,7 +29,7 @@ on this exact launch state. -/
 theorem wrongImage {r : LaunchRecord} {k : LinuxK} {s : State}
     {seg : Nat × Nat × Nat × String} {j : Nat}
     (hs : seg ∈ SignerImage.segments) (hj : j < seg.2.1)
-    (bad : Call.callContent r.os (.running k s) (r.base + BitVec.ofNat 64 (seg.1 + j)) ≠
+    (bad : CertiFFI.Card.OS.Standard.Call.callContent r.os (.running k s) (r.base + BitVec.ofNat 64 (seg.1 + j)) ≠
       hexByteAt seg.2.2.2 j) : ¬ ImageAtLaunch r k s := fun h => bad (h.1 seg hs j hj)
 
 /-- C3. An environment-only register change cannot witness the required chain.
@@ -75,7 +75,7 @@ theorem early {i : Nat} {c : CycleObs} (lt : i < p.h.pos)
 /-- C6. If every candidate passes the same pointer twice, no distinct-address
 exercise is possible. Equality of the scalar values is allowed. -/
 theorem alias (bad : ∀ i e, sufPrev p.a.r.main p.h.atSeal.start p.h.seq i = some e →
-    (abiView (userSide e)).gpr 0 = (abiView (userSide e)).gpr 1) : ¬ p.Joint := by
+    (CertiFFI.Card.OS.Standard.abiView (userSide e)).gpr 0 = (CertiFFI.Card.OS.Standard.abiView (userSide e)).gpr 1) : ¬ p.Joint := by
   rintro ⟨⟨_, ⟨_, _, _, _, _, _, exercise⟩, _⟩, _⟩
   obtain ⟨i, e, _, _, _, _, _, _, _, _, _, _, _, _, _, _, he, _, entry, ne, _⟩ :=
     exercise

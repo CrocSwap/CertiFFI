@@ -1,0 +1,38 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Bridge.Release.TwoRun.RetOffDefs
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRef
+open IsaWitness.Forms.Impl
+set_option autoImplicit false
+
+def lsrW9 : Forms.MaskImmediate.Fields := @site{fieldsRuntime_decWord72}
+
+abbrev lsrW9W := ((Forms.Bitfield.masks lsrW9).get (by decide +kernel)).1
+
+abbrev lsrW9T := ((Forms.Bitfield.masks lsrW9).get (by decide +kernel)).2
+
+def lsrX8 : Forms.MaskImmediate.Fields := @site{fieldsRuntime_decWord30}
+
+abbrev lsrX8W := ((Forms.Bitfield.masks lsrX8).get (by decide +kernel)).1
+
+abbrev lsrX8T := ((Forms.Bitfield.masks lsrX8).get (by decide +kernel)).2
+
+def lsrX9 : Forms.MaskImmediate.Fields := @site{fieldsRuntime_decMiWord1}
+
+abbrev lsrX9W := ((Forms.Bitfield.masks lsrX9).get (by decide +kernel)).1
+
+abbrev lsrX9T := ((Forms.Bitfield.masks lsrX9).get (by decide +kernel)).2
+
+def ubfxX10 : Forms.MaskImmediate.Fields := @site{fieldsRuntime_decMiWord2}
+
+abbrev ubfxX10W := ((Forms.Bitfield.masks ubfxX10).get (by decide +kernel)).1
+
+abbrev ubfxX10T := ((Forms.Bitfield.masks ubfxX10).get (by decide +kernel)).2
+
+def andX22 : Forms.MaskImmediate.Fields := @site{fieldsRuntime_decWord31}
+
+def andX9 : Forms.MaskImmediate.Fields := @site{fieldsRuntime_decMiWord5}
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRef

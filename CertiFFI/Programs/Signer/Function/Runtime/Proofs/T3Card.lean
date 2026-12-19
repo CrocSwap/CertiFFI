@@ -6,7 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.CardClosed
 @[expose] public noncomputable section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.T3
-open CertiFFI.Generic.Card.LessThanBit
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open OSWitness.Deploy.MemLink OSWitness.Linux IsaWitness.Std.UserView
 open IsaWitness.Std (State)
@@ -50,7 +50,9 @@ private theorem Component.view (w : p.Component) :
       fun _ => ⟨rfl, rfl, rfl⟩, b⟩, b⟩
 
 open IsaWitness.Release.Export
-open CertiFFI.Generic.Card
+open CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Programs.Signer.Function.Card
+open CertiFFI.Card
 attribute [local instance] SveV1Closed.missingSysValid
 attribute [local instance] SveV1Closed.modelFacts_ForArch
 attribute [local instance] SveV1Closed.modelFacts_Kit_Memory_Security
@@ -119,13 +121,13 @@ set_option maxHeartbeats 4000000 in
 launch configuration and the executed instruction refer to this one view. -/
 theorem Component.cycle (w : p.Component) :
     ∃ ys ks i e t,
-      CertiFFI.Generic.Card.LessThanBit.SeqViewV1Data p.a.r.os Rat p.D p.a.r.tidOf
+      CertiFFI.Programs.Signer.Function.Card.LessThanBit.SeqViewV1Data p.a.r.os Rat p.D p.a.r.tidOf
         p.a.r.main p.h.x p.h.k0 ys ks ∧
       p.ComponentLaunch ys ∧
       prevState p.h.x p.a.r.main ys i = some e ∧ ys[i]? = some t ∧
       e.regs.PSTATE.EL = 0#2 ∧ Sealed p.a.r.base Facts.sealOff (userSide e) ∧
       SailCycleV42 Rat e t ∧ t.regs.PSTATE.EL = 0#2 ∧
-      CardOwnWrites (fun _ => False) (abiView (userSide e)).sp 0 (userSide e) (userSide t) := by
+      CardOwnWrites (fun _ => False) (CertiFFI.Card.OS.Standard.abiView (userSide e)).sp 0 (userSide e) (userSide t) := by
   obtain ⟨k0, ys, ks, hv, ⟨sel, _, body⟩, card⟩ :=
     card_v1C'P (I := SveV1Closed.I0) (hI := SveV1Closed.hI0) (inv := Words.invNoLs64)
       (real := Rat) (hCL := IsaWitness.Export.C2.cfgAtControlLocal)
@@ -166,7 +168,7 @@ theorem Component.cycle (w : p.Component) :
     ⟨Nat.le_refl _, fun _ _ l r => absurd l (Nat.not_le.mpr r)⟩ pre hel
   refine ⟨zs, ks, i, e, t, hv, pin, pre, post, hel, hs, step, tel, ?_⟩
   have nb : ∀ u, i ≤ u → u < i+1 →
-      V1Join.NoBlockAt p.a.r.os Rat p.D (p.a.r.tidOf p.a.r.main)
+      CertiFFI.Card.OS.Standard.V1Join.NoBlockAt p.a.r.os Rat p.D (p.a.r.tidOf p.a.r.main)
         p.h.x p.a.r.main zs ks u := by
     intro u l r s s' _ _ _ ht' _ _ bl
     have : u = i := by omega
@@ -190,13 +192,13 @@ theorem Component.cycle (w : p.Component) :
 /-- The launched case additionally binds that view to the signer file at entry. -/
 theorem Joint.cycle (w : p.Joint) :
     ∃ ys ks i e t,
-      CertiFFI.Generic.Card.LessThanBit.SeqViewV1Data p.a.r.os Rat p.D p.a.r.tidOf
+      CertiFFI.Programs.Signer.Function.Card.LessThanBit.SeqViewV1Data p.a.r.os Rat p.D p.a.r.tidOf
         p.a.r.main p.h.x p.h.k0 ys ks ∧
       Launch p.a.r p.a.path p.a.fp p.h.x p.h.k0 ys p.h.launch ∧
       prevState p.h.x p.a.r.main ys i = some e ∧ ys[i]? = some t ∧
       e.regs.PSTATE.EL = 0#2 ∧ Sealed p.a.r.base Facts.sealOff (userSide e) ∧
       SailCycleV42 Rat e t ∧ t.regs.PSTATE.EL = 0#2 ∧
-      CardOwnWrites (fun _ => False) (abiView (userSide e)).sp 0 (userSide e) (userSide t) := by
+      CardOwnWrites (fun _ => False) (CertiFFI.Card.OS.Standard.abiView (userSide e)).sp 0 (userSide e) (userSide t) := by
   obtain ⟨ys, ks, i, e, t, v, ⟨initial, cfg, replay⟩, rest⟩ := w.1.cycle
   exact ⟨ys, ks, i, e, t, v, ⟨initial, cfg, w.2, replay⟩, rest⟩
 

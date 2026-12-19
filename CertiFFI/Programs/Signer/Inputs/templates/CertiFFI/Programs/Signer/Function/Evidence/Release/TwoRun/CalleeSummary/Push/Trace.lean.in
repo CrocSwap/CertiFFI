@@ -1,0 +1,96 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Push.TraceImage
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Push.TraceMemory
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Push.TraceInv
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Push.Inv
+public import CertiFFI.Card.Rules.Release.Export.CalleeSummary.Defs
+public import CertiFFI.Card.Rules.Release.Export.SvebUserFrameV1
+public import CertiFFI.Card.Rules.Release.Export.ReadReadyView
+/-!
+# `Release.TwoRun.CalleeSummary.Push.Trace`: the push fast path's trace invariant (D2309 C1)
+
+`Ent.Ok e`: the entry data's side conditions. These are the fast guard (`rc = 1`, `n + 1 ≤ c`),
+the alignment and range of the frame `[sp - 32, sp)` and the object `[a, a + 24 + c)` in the low
+VA half, their separation from each other and from the code, and the entry view's object fields.
+
+`Inv e s0 k s`: `trace_user_run`'s `M` at trace step `k` (cycle start `s`, call entry `s0`):
+- the GPRs, `SP_EL0` and the low EL0 byte view follow the trajectory (`gAt`, `spAt`, `viewAt`);
+- the low vector halves, `ExtraKept` and `sysLocs` are kept from the entry;
+- the code image is in place;
+- `ReadDescDisjoint` holds;
+- every store target is no-alias and EL0-writable;
+- every load source is a Normal leaf;
+- the configuration is the entry's;
+- at the two conditional branches the taken condition holds.
+-/
+@[expose] public noncomputable section
+open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.ModelIface.Model IsaWitness.Std.Cycle
+open CertiFFI.Card.Rules.Release.Export.KitMem
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Push
+open CertiFFI.Card.Rules.Release.TwoRun
+open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
+open CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Rules.Std.Cycle
+open IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.CalleeSummary
+set_option autoImplicit false
+
+namespace Ent
+variable (e : Ent)
+
+/-- The entry PC's address at the load base: `b + @site{pushEntry}`, no wrap (D2440). -/
+theorem pc0_toNat (h : e.Ok) : e.pc0.toNat = e.b.toNat + @site{pushEntry} :=
+  KitPie.atB_toNat h.hl (by decide)
+
+/-- The image at the load base stays in the low half. -/
+theorem pc0_bound (h : e.Ok) : e.b.toNat + @site{pushEntry} + codeLen ≤ 2 ^ 55 := by
+  have := h.hl; unfold KitPie.LowImage hiPush at this; omega
+
+/-- Code byte `i`'s address at the load base, no wrap. -/
+theorem pc0_add_toNat (h : e.Ok) {i : Nat} (hi : i ≤ codeLen) :
+    (e.pc0 + BitVec.ofNat 64 i).toNat = e.b.toNat + @site{pushEntry} + i := by
+  have he : entry.toNat = @site{pushEntry} := rfl
+  have := KitPie.atB_ofNat_toNat (e := entry) (i := i) h.hl (by rw [he]; unfold hiPush; omega)
+  rw [he] at this
+  exact this
+
+/-- Word-aligned code addresses stay word-aligned at a 4 KiB-aligned base. -/
+theorem pc0_al (h : e.Ok) {j : Nat} (hj : j ≤ codeLen) (h4 : j % 4 = 0) :
+    (e.pc0 + BitVec.ofNat 64 j).toNat % 4 = 0 := by
+  rw [e.pc0_add_toNat h hj]
+  have := h.hb; unfold KitPie.Aligned at this
+  omega
+
+/-- Every store range lies below `2 ^ 56` (D2473: modulo-tag footprints are exact there). -/
+theorem stores_bound (h : e.Ok) : ∀ r ∈ e.stores, r.1.toNat + r.2 ≤ 2 ^ 56 := by
+  have := h.spLo
+  have := h.aLo
+  have := h.room
+  intro r hr
+  simp only [stores, List.mem_cons, List.not_mem_nil, or_false] at hr
+  rcases hr with rfl | rfl | rfl | rfl <;> simp only <;> bv_omega
+
+/-- On an untagged address, a store's modulo-tag footprint is its exact one. -/
+theorem inFootX_of_inFoot (h : e.Ok) {r : BitVec 64 × Nat} (hr : r ∈ e.stores) {q : BitVec 64}
+    (hq : KitMem.Untagged q) (hf : KitMem.InFoot r.1 r.2 q) : KitMem.InFootX r.1 r.2 q :=
+  (KitMem.inFoot_iff_inFootX (Nat.lt_trans hq (by decide)) (e.stores_bound h r hr)).1 hf
+
+/-- The PC of a fast-path step at the load base. -/
+theorem pcAt_lt {k : Nat} (hk : k < fastLen) :
+    e.pcAt k = e.pc0 + BitVec.ofNat 64 (4 * idx k) := by
+  unfold Ent.pcAt
+  exact ite_eq_left_of_eq_true _ _ (eq_true hk)
+
+/-- A closed link-address PC step carries to the load base (D2440: PC-relative arithmetic is
+base-free). -/
+theorem pcAt_shift {k j : Nat} (hk : k < fastLen) (hj : j < fastLen) {d : BitVec 64}
+    (h : entry + BitVec.ofNat 64 (4 * idx k) + d = entry + BitVec.ofNat 64 (4 * idx j)) :
+    e.pcAt k + d = e.pcAt j := by
+  rw [e.pcAt_lt hk, e.pcAt_lt hj]
+  have := congrArg (e.b + ·) h
+  simp only [pc0, KitPie.atB, BitVec.add_assoc] at this ⊢
+  exact this
+
+end Ent
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Push

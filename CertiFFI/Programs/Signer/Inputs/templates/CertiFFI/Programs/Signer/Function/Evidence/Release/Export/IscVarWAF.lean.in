@@ -1,0 +1,369 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWAFState
+public import OSWitness.Chip.El0Profile
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWStart
+public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
+public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserFetchDraw
+public import CertiFFI.Card.Tests.State.W11.Debug
+import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
+
+/-!
+# [X] `Release.Export.IscVarWAF`: AF=0 code-leaf witness for `WriteReadyViewAF` (Doug D2169)
+
+Variant of `IscVarW.stS` with the L3 code/data leaf's Access Flag cleared (`0x3001`: `0x07 → 0x03`,
+so the leaf descriptor is `0x20343` with `AF = 0`, `AP = 01` EL0 R/W, while `TCR_EL2.HA = 1` and
+`FEAT_HAFDBS = true` are already enabled):
+* `fetch_af_update_some`: proves that at `stAF`, the fetch walk at PC `0x48` produces a non-empty
+  list of alts where every alt performs a hardware AF update (`alt.update.isSome = true`,
+  falsifying `hnu`).
+* `storeU_arm_af0`: discharges `CardMemArm.storeUArm` at `stAF` using
+  `WriteReadyViewAF.store_writeReady_af` (without `hnu`) on real cycles where the fetch walk
+  performs a real hardware AF `0 → 1` flip.
+-/
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWAF
+open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export
+open Sail ArmFull ArmFull.Functions
+open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
+open CertiFFI.Card.Execution.Memory.Translation IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
+open IsaWitness.ModelIface.Arch.L3A.Chain IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
+open IsaWitness.Std.UserView IsaWitness.Forms.Impl
+open IsaWitness.Release.Export.CodeFetchView
+set_option autoImplicit false
+set_option maxRecDepth 20000
+set_option maxHeartbeats 1800000
+
+private theorem lookup_aux (x : Nat) (l : List Nat) (m : Std.ExtHashMap Nat (BitVec 8)) :
+    (l.foldl (fun a j => a.insert j (byteAF j)) m).get? x =
+      if x ∈ l then some (byteAF x) else m.get? x := by
+  revert m
+  induction l with
+  | nil => intro m; simp
+  | cons a l ih =>
+    intro m
+    simp only [List.foldl_cons, ih, List.mem_cons]
+    by_cases h : a = x
+    · subst a; simp [Std.ExtHashMap.get?_eq_getElem?]
+    · simp [Std.ExtHashMap.get?_eq_getElem?, Std.ExtHashMap.getElem?_insert, h, Ne.symm h]
+
+theorem lookup (x : Nat) :
+    stAF.mem.get? x = if x ∈ CertiFFI.Card.Tests.State.W11.ram then some (byteAF x) else none := by
+  unfold stAF mkSt; dsimp only
+  rw [lookup_aux, Std.ExtHashMap.get?_eq_getElem?, Std.ExtHashMap.getElem?_empty]
+
+theorem mem : memOf stAF = byteAF := by
+  funext x
+  change stAF.mem.getD x 0 = _
+  simp only [Std.ExtHashMap.getD_eq_getD_getElem?, ← Std.ExtHashMap.get?_eq_getElem?, lookup]
+  split
+  · rfl
+  · rename_i h
+    rw [CertiFFI.Card.Tests.State.W11.in_ram] at h
+    unfold byteAF
+    have hne : x ≠ 0x3001 := by omega
+    rw [ite_eq_right hne]
+    have h32 : ¬ x / 4096 = 32 := by omega
+    have h0 : x ≠ 0x3000 := by omega
+    unfold IscVarW.byteC; rw [ite_eq_right h32, ite_eq_right h0]
+    unfold CertiFFI.Card.Tests.State.W11.byte CertiFFI.Card.Tests.State.W11.word
+    have hlt : ¬ x / 4096 = 0 ∧ ¬ x / 4096 = 1 ∧ ¬ x / 4096 = 2 ∧ ¬ x / 4096 = 3 := by omega
+    simp only [hlt.1, hlt.2.1, hlt.2.2.1, hlt.2.2.2, h32, ite_false]
+    split
+    · simp
+    · rfl
+
+theorem backed (x : Nat) (h : x < 0x4000 ∨ (0x20000 ≤ x ∧ x < 0x21000)) :
+    BackedRam stAF x := by
+  refine ⟨?_, ?_⟩
+  · rw [lookup, ite_eq_left ((CertiFFI.Card.Tests.State.W11.in_ram x).mpr h)]; rfl
+  · exact (IscVarW.backed x h).2
+
+theorem regs_eq : stAF.regs = IscVarW.stS.regs := by unfold stAF mkSt; rfl
+
+theorem cfgAt_eq (va : BitVec 64) : cfgAt stAF va = cfgAt IscVarW.stS va :=
+  IsaWitness.Std.Translate.Proof.cfgAt_regs_only IscVarW.stS stAF va regs_eq
+
+private theorem seeReset_of_regs {s₁ s₂ : State} (hr : s₁.regs = s₂.regs)
+    (h : seeReset s₁ = s₁) : seeReset s₂ = s₂ := by
+  have h1 : Register.SEE.set (-1) s₁.regs = s₁.regs :=
+    congrArg (fun st : State => st.regs) h
+  unfold seeReset
+  rw [← hr, h1, hr]
+
+theorem seeReset_stAF : seeReset stAF = stAF :=
+  seeReset_of_regs regs_eq.symm IscVarW.seeReset_stS
+
+private theorem readDesc_byteAF_ne (ee : Bool) (a : Nat)
+    (h : ¬ (a ≤ 0x3001 ∧ 0x3001 < a + 8)) :
+    readDesc byteAF ee a = readDesc IscVarW.byteC ee a := by
+  unfold readDesc
+  rw [show List.range 8 = [0, 1, 2, 3, 4, 5, 6, 7] from rfl]
+  have hb : ∀ i < 8, byteAF (a + i) = IscVarW.byteC (a + i) := fun i hi => by
+    unfold byteAF; rw [ite_eq_right (by omega)]
+  have h0 : byteAF a = IscVarW.byteC a := by simpa using hb 0 (by decide)
+  simp only [List.foldl_cons, List.foldl_nil, Nat.add_zero, h0, hb 1 (by decide),
+    hb 2 (by decide), hb 3 (by decide), hb 4 (by decide), hb 5 (by decide), hb 6 (by decide),
+    hb 7 (by decide)]
+
+private theorem readDesc_byteAF_3000 (ee : Bool) :
+    (ee = false → readDesc byteAF ee 0x3000 = 0x20343#64 ∧
+      readDesc IscVarW.byteC ee 0x3000 = 0x20743#64) := by
+  intro hee; subst hee; decide
+
+/-- Single combined check on `cfgAt IscVarW.stS 0#64` and `ifetchAcc IscVarW.stS`:
+0. Little-endian walks (`!cc.ee`);
+1. Fetch at `0x48` has non-empty alts and EVERY alt has `alt.update.isSome = true` (`hnu` false);
+2. Store target `[0x140, 0x148)` is EL0-writable;
+3. Code bytes `[0x48, 0x4c)` translate to `0x20048 + j`, non-MMIO, leaf update at `0x3000`,
+   and fetchable. -/
+private def allChkAF : Option Translate.Cfg → Option AccessDescriptor → Bool
+  | some cc, some aa =>
+    let alts := (translate cc byteAF (accessOf aa true) 0x48#64).alts
+    (!cc.ee && !alts.isEmpty && alts.all (fun a => a.update.isSome)) &&
+    ((List.range 8).all fun i =>
+      (okResult (translate cc byteAF ⟨false, false, true, true⟩
+        (BitVec.ofNat 64 (0x140 + i)))).isSome) &&
+    ((List.range 4).all fun j =>
+      let va := BitVec.ofNat 64 (0x48 + j)
+      (match okResult (translate cc byteAF ⟨false, true, false, true⟩ va) with
+        | some (pa, u) => pa == 0x20048 + j && !isMMIO pa &&
+            (match u with | some lu => lu.addr == 0x3000 | none => true)
+        | none => false) &&
+      (okResult (translate cc byteAF ⟨true, false, false, true⟩ va)).isSome)
+  | _, _ => false
+
+private theorem allChkAF_ok :
+    allChkAF (cfgAt stRegsOnly 0#64) (ifetchAcc stRegsOnly) = true := by decide +kernel
+
+theorem layout (va : BitVec 64) (c : Cfg) (hc : cfgAt stAF va = some c) :
+    ChainLayout c (memOf stAF) CertiFFI.Card.Tests.State.W11.tbM CertiFFI.Card.Tests.State.W11.tbM 0x20000 := by
+  have hcS : cfgAt IscVarW.stS va = some c := (cfgAt_eq va).symm.trans hc
+  have hL := chainLayout_iff.1 (IscVarW.layout va c hcS)
+  rw [IscVarW.mem] at hL
+  obtain ⟨htgx, hia, hb0, hdis, htb, hzero, htab, ⟨hlf, hnc⟩, hpa⟩ := hL
+  have hee : c.ee = false := by
+    have h0 := allChkAF_ok
+    have hcr : cfgAt stRegsOnly 0#64 = cfgAt IscVarW.stS 0#64 :=
+      IsaWitness.Std.Translate.Proof.cfgAt_regs_only IscVarW.stS stRegsOnly 0#64 rfl
+    rw [hcr] at h0
+    rcases hc0 : cfgAt IscVarW.stS 0#64 with _ | c0
+    · rw [hc0] at h0; cases h0
+    · rcases ha0 : ifetchAcc stRegsOnly with _ | aa
+      · rw [hc0, ha0] at h0; cases h0
+      · rw [hc0, ha0] at h0
+        simp only [allChkAF, Bool.and_eq_true, Bool.not_eq_true'] at h0
+        obtain ⟨-, hsame, -, -⟩ :=
+          IsaWitness.Export.C3.cfgAtSharedWalkControls IscVarW.stS 0#64 va c0 c hc0 hcS
+        exact hsame.symm.trans h0.1.1.1.1
+  rw [mem]
+  refine chainLayout_iff.2 ⟨htgx, hia, hb0, hdis, htb, ?_, ?_, ?_, hpa⟩
+  · intro l hl a h1 h2 h3 hne
+    rw [readDesc_byteAF_ne c.ee a (by unfold CertiFFI.Card.Tests.State.W11.tbM at *; omega)]
+    exact hzero l hl a h1 h2 h3 hne
+  · intro l hl
+    have hne : ¬ (CertiFFI.Card.Tests.State.W11.tbM l ≤ 0x3001 ∧ 0x3001 < CertiFFI.Card.Tests.State.W11.tbM l + 8) := by unfold CertiFFI.Card.Tests.State.W11.tbM; omega
+    rw [readDesc_byteAF_ne c.ee (CertiFFI.Card.Tests.State.W11.tbM l) hne]
+    exact htab l hl
+  · have ⟨h1, h2⟩ := readDesc_byteAF_3000 c.ee hee
+    change c.leafBase 3 (readDesc byteAF c.ee 0x3000).toNat = 0x20000 ∧
+      (readDesc byteAF c.ee 0x3000).toNat.testBit 52 = false
+    rw [h1]
+    change c.leafBase 3 (readDesc IscVarW.byteC c.ee 0x3000).toNat = 0x20000 at hlf
+    rw [h2] at hlf
+    refine ⟨?_, by decide⟩
+    unfold Translate.Cfg.leafBase at hlf ⊢
+    rw [htgx] at hlf ⊢
+    exact hlf
+
+theorem dataBacked : DataMemoryBacked stAF := by
+  refine dataMemoryBacked_of_chain stAF CertiFFI.Card.Tests.State.W11.tbM CertiFFI.Card.Tests.State.W11.tbM 0x20000 ?_ ?_ ?_ (by decide) ?_ ?_
+    (by decide) ?_ ?_
+  · intro va; rw [cfgAt_eq]; exact IscVarW.total va
+  · exact fun va c h => .inr (layout va c h)
+  · intro l hl; unfold CertiFFI.Card.Tests.State.W11.tbM; omega
+  · intro l hl i hi; apply backed; unfold CertiFFI.Card.Tests.State.W11.tbM; omega
+  · intro i hi; apply backed; omega
+  · intro l hl; unfold CertiFFI.Card.Tests.State.W11.tbM; omega
+  · intro k; rfl
+
+theorem memCfg : Mem.Store.MemPremises stAF := ⟨rfl, rfl, rfl⟩
+
+theorem debugOff : Debug.Off stAF := by
+  haveI := IsaWitness.Std.SveV1.stepSupplier
+  have user : Debug.UserCtx stAF :=
+    ⟨rfl, rfl, IscVarW.chip.noAArch32Above, IscVarW.chip.securityEncoding,
+      IscVarW.chip.aa64el0, IscVarW.census.pmuCounters⟩
+  refine ⟨IscVarW.maintained.debugOff.mdscr, ⟨⟨2#32, ?_, rfl, rfl, .inr rfl⟩, ?_, ?_⟩,
+    IsaWitness.ModelIface.Step.S3DcVa.speOff_of_regs user IscVarW.chip.nonSecure IscVarW.software,
+    IscVarW.maintained.debugOff.speIdle,
+    IsaWitness.ModelIface.Step.S3DcVa.brbeOff_of_regs user IscVarW.chip.nonSecure IscVarW.software⟩
+  · intro t h
+    refine ⟨t, ?_, rfl, rfl, rfl, rfl⟩
+    change EStateM.Result.ok (Sail.BitVec.updateSubrange (Register._EDSCR.get t.regs) 30 29
+      (BitVec.slice (Register.MDCCSR_EL0.get t.regs) 29 2)) t = _
+    rw [h.1]; congr 1
+  · intro t h
+    refine ⟨t, ?_, rfl, rfl, rfl, rfl⟩
+    change EStateM.Result.ok (Sail.BitVec.updateSubrange (Register._EDECCR.get t.regs) 31 0
+      (BitVec.slice (Register.OSECCR_EL1.get t.regs) 0 32)) t = _
+    rw [h.1]; congr 1
+  · rw [regs_eq]; decide +kernel
+
+theorem maintained : OsMaintainedPremises stAF :=
+  { software := by rw [regs_eq]; exact IscVarW.maintained.software
+    debugOff := debugOff
+    catchQuiet := by
+      have h := IscVarW.maintained.catchQuiet
+      unfold Exception.CatchQuiet at h ⊢; rw [regs_eq]; exact h
+    cycleReady := by rw [regs_eq]; exact IscVarW.maintained.cycleReady
+    syncCfg := by rw [regs_eq]; exact IscVarW.maintained.syncCfg
+    memCfg := memCfg
+    pmuUserOff := by
+      have h := IscVarW.maintained.pmuUserOff
+      unfold PerfUserAccessOff at h ⊢; rw [regs_eq]; exact h
+    noStep := by rw [regs_eq]; exact IscVarW.maintained.noStep
+    dataBacked := dataBacked }
+
+theorem readDescDisjoint : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint stAF := by
+  intro x y c pa hc hp a ha i hi
+  obtain ⟨l, hl, _, bound, _⟩ := chain_reads (layout y c hc) _ _ a ha
+  unfold CertiFFI.Card.Tests.State.W11.tbM at bound
+  unfold el0ReadPA? at hp
+  cases hx : cfgAt stAF x with
+  | none => rw [hx] at hp; cases hp
+  | some d =>
+    rw [hx] at hp
+    change (okResult (translate d (memOf stAF) readAccess x)).bind
+      (fun p => some p.1) = some pa at hp
+    unfold okResult at hp
+    split at hp
+    · rename_i pa' attrs nG gp u halts
+      have heq : pa' = pa := Option.some.inj hp
+      subst heq
+      have hmem : (⟨.ok pa' attrs nG gp, u⟩ : Alt) ∈
+          (translate d (memOf stAF) readAccess x).alts := by
+        rw [halts]; exact List.mem_singleton_self _
+      have hpage := chain_ok_page (layout x d hx) hmem rfl
+      omega
+    · cases hp
+
+/-- **Non-vacuity of the AF-update branch**: at `stAF`, the fetch walk at PC `0x48` produces at
+least one alternative and every alternative performs a hardware AF update (`alt.update.isSome`),
+so `hnu` (`alt.update = none`) is FALSE at `stAF`. -/
+theorem fetch_af_update_some {c : Translate.Cfg} {acc : AccessDescriptor}
+    (hIn : InScope stAF stAF.regs._PC acc c)
+    (ha : ifetchAcc stAF = some acc) :
+    (translate c (memOf stAF) (accessOf acc true) stAF.regs._PC).alts ≠ [] ∧
+    ∀ alt ∈ (translate c (memOf stAF) (accessOf acc true) stAF.regs._PC).alts,
+      alt.update.isSome := by
+  have h := allChkAF_ok
+  have hpc : stAF.regs._PC = 0x48#64 := by rw [regs_eq]; exact IscVarW.pc
+  have hc0 : cfgAt IscVarW.stS 0#64 = some c := by
+    have hc := hIn.cfg
+    rw [cfgAt_eq, hpc, show (0x48#64 : BitVec 64) = BitVec.ofNat 64 0x48 from rfl,
+      IscVarW.cfgAt_low 0x48 (by omega)] at hc
+    exact hc
+  have hcr : cfgAt stRegsOnly 0#64 = cfgAt IscVarW.stS 0#64 :=
+    IsaWitness.Std.Translate.Proof.cfgAt_regs_only IscVarW.stS stRegsOnly 0#64 rfl
+  rw [hcr] at h
+  have ha' : ifetchAcc stRegsOnly = some acc :=
+    (IsaWitness.ModelIface.Arch.L3A.ifetchAcc_of_same_draw (t := stRegsOnly) hIn
+      (by unfold stRegsOnly stAF mkSt; rfl) (by unfold stRegsOnly stAF mkSt; rfl)
+      (by unfold stRegsOnly stAF mkSt; rfl)).trans ha
+  rw [hc0, ha'] at h
+  rw [hpc, mem]
+  simp only [allChkAF, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff,
+    List.all_eq_true] at h
+  exact ⟨h.1.1.1.2, h.1.1.2⟩
+
+theorem writableAF : ∀ i < 8, (el0Write? stAF (0x140#64 + BitVec.ofNat 64 i)).isSome := by
+  intro i hi
+  rw [show (0x140#64 + BitVec.ofNat 64 i : BitVec 64) = BitVec.ofNat 64 (0x140 + i) from by
+    apply BitVec.eq_of_toNat_eq; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega]
+  unfold el0Write?
+  rw [cfgAt_eq, IscVarW.cfgAt_low (0x140 + i) (by omega), mem]
+  have h := allChkAF_ok
+  have hcr : cfgAt stRegsOnly 0#64 = cfgAt IscVarW.stS 0#64 :=
+    IsaWitness.Std.Translate.Proof.cfgAt_regs_only IscVarW.stS stRegsOnly 0#64 rfl
+  rw [hcr] at h
+  cases hc : cfgAt IscVarW.stS 0#64 with
+  | none => rw [hc] at h; cases h
+  | some cc =>
+    cases ha : ifetchAcc stRegsOnly with
+    | none => rw [hc, ha] at h; cases h
+    | some aa =>
+      rw [hc, ha] at h
+      simp only [allChkAF, Bool.and_eq_true, List.all_eq_true, List.mem_range] at h
+      simpa using h.1.2 i hi
+
+private theorem readByteAF (j : Nat) (hj : j < 4) :
+    el0ReadByte? stAF (BitVec.ofNat 64 (0x48 + j)) = some (IscVarW.pageByte (0x48 + j)) ∧
+    (el0FetchPA? stAF (BitVec.ofNat 64 (0x48 + j))).isSome := by
+  have h := allChkAF_ok
+  have hc0 : cfgAt stAF (BitVec.ofNat 64 (0x48 + j)) = cfgAt IscVarW.stS 0#64 := by
+    rw [cfgAt_eq, IscVarW.cfgAt_low (0x48 + j) (by omega)]
+  have hcr : cfgAt stRegsOnly 0#64 = cfgAt IscVarW.stS 0#64 :=
+    IsaWitness.Std.Translate.Proof.cfgAt_regs_only IscVarW.stS stRegsOnly 0#64 rfl
+  rw [hcr] at h
+  cases hc : cfgAt IscVarW.stS 0#64 with
+  | none => rw [hc] at h; cases h
+  | some cc =>
+    cases ha : ifetchAcc stRegsOnly with
+    | none => rw [hc, ha] at h; cases h
+    | some aa =>
+      rw [hc, ha] at h
+      simp only [allChkAF, Bool.and_eq_true, List.all_eq_true, List.mem_range] at h
+      obtain ⟨hR, hF⟩ := h.2 j hj
+      refine ⟨?_, ?_⟩
+      · unfold el0ReadByte?
+        rw [hc0, hc, mem]; simp only [Option.bind_eq_bind, Option.bind_some]
+        cases hok : okResult (translate cc byteAF ⟨false, true, false, true⟩
+            (BitVec.ofNat 64 (0x48 + j))) with
+        | none => rw [hok] at hR; cases hR
+        | some pu =>
+          rcases pu with ⟨pa, u⟩
+          rw [hok] at hR
+          simp only [Bool.and_eq_true, beq_iff_eq] at hR
+          obtain ⟨⟨rfl, hmm⟩, hu⟩ := hR
+          simp only [Option.bind_some, need, hmm, ite_true]
+          have hget : (applyUpdate cc.ee stAF.mem u).get? (0x20048 + j) =
+              stAF.mem.get? (0x20048 + j) := by
+            cases u with
+            | none => rfl
+            | some lu =>
+              simp only [beq_iff_eq] at hu
+              unfold applyUpdate
+              rw [show List.range 8 = [0, 1, 2, 3, 4, 5, 6, 7] from rfl]
+              simp only [List.foldl_cons, List.foldl_nil, Std.ExtHashMap.get?_eq_getElem?,
+                Std.ExtHashMap.getElem?_insert, hu, beq_iff_eq]
+              repeat' (rw [ite_eq_right (by omega)])
+          rw [hget, lookup, ite_eq_left ((CertiFFI.Card.Tests.State.W11.in_ram _).mpr (by omega))]
+          unfold byteAF IscVarW.byteC
+          have h1 : 0x20048 + j ≠ 0x3001 := by omega
+          have h2 : (0x20048 + j) / 4096 = 32 := by omega
+          have h3 : (0x20048 + j) % 4096 = 0x48 + j := by omega
+          rw [ite_eq_right h1, ite_eq_left h2, h3]
+      · unfold el0FetchPA?
+        rw [hc0, hc, mem]; simp only [Option.bind_eq_bind, Option.bind_some]
+        cases hok : okResult (translate cc byteAF ⟨true, false, false, true⟩
+            (BitVec.ofNat 64 (0x48 + j))) with
+        | none => rw [hok] at hF; cases hF
+        | some pu => rfl
+
+theorem codeAF : CodeAtPC stAF stAF.regs._PC @site{storeByte0}#8 @site{storeByte1}#8 @site{storeByte2}#8 @site{storeByte3}#8 := by
+  have b0 := readByteAF 0 (by omega)
+  have b1 := readByteAF 1 (by omega)
+  have b2 := readByteAF 2 (by omega)
+  have b3 := readByteAF 3 (by omega)
+  unfold CodeAtPC
+  have hpc : stAF.regs._PC = 0x48#64 := by rw [regs_eq]; exact IscVarW.pc
+  rw [hpc, show (0x48#64 + 1 : BitVec 64) = BitVec.ofNat 64 0x49 from rfl,
+    show (0x48#64 + 2 : BitVec 64) = BitVec.ofNat 64 0x4a from rfl,
+    show (0x48#64 + 3 : BitVec 64) = BitVec.ofNat 64 0x4b from rfl,
+    show (0x48#64 : BitVec 64) = BitVec.ofNat 64 0x48 from rfl]
+  exact ⟨by rw [b0.1]; decide +kernel, by rw [b1.1]; decide +kernel, by rw [b2.1]; decide +kernel,
+    by rw [b3.1]; decide +kernel, b0.2, b1.2, b2.2, b3.2⟩
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWAF

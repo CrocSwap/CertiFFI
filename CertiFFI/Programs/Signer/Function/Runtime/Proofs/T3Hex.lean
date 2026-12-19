@@ -6,7 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.Defs.PremiseM2
 
 public section
 namespace CertiFFI.Programs.Signer.Runtime.T3
-open IsaWitness.Release.Export.T3NLaunch SignerImage
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch SignerImage
 set_option autoImplicit false
 open EntryHex
 

@@ -1,0 +1,22 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Bridge.Release.TwoRun.RetOffDefs
+
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical.RC
+open IsaWitness.Forms.Impl
+set_option autoImplicit false
+
+def x36 : Forms.LoadStore.LdrImmU.Fields := @site{fieldsIsc36}
+
+def x37 : Forms.LogicalShift.Orr.Fields := @site{fieldsIsc37}
+
+def x38 : IsaWitness.Forms.Impl.Forms.AddSubImm.Fields := @site{fieldsIsc38}
+
+def x39 : Forms.Branch.BCond.Fields := @site{fieldsIsc39}
+
+def x40 : Forms.LogicalShift.Orr.Fields := @site{fieldsIsc40}
+
+def x41 : BitVec 26 := @site{fieldsIsc41}
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical.RC

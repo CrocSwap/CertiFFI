@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Execution.Release.Export.SveSelected
 public import CertiFFI.Card.Execution.Release.Export.SvePhysical
 public import CertiFFI.Card.Rules.Release.Export.SveV1.B.Quiet
-public import CertiFFI.Card.Execution.Release.Export.SveSelectedSafe
+public import CertiFFI.Card.Rules.Release.Export.SveV1.B.ReachedSafe
 
 public section
 open CertiFFI.Card.Execution.Std.SveV1

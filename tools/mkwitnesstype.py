@@ -3,7 +3,7 @@
 import re, sys
 sem = open(sys.argv[1], encoding="utf-8").read()
 a = sem.index("def phasecModOf"); head = sem[a:sem.index("\n\n", a) + 1]
-c = sem.index("def phasecMkExists"); d = sem.index("/-- D2493. Only the two signer")
+c = sem.index("def phasecMkExists"); d = sem.index("/-- D2493. Selected claim paths")
 gen = head + "\n" + sem[c:d]
 gen = re.sub(r"(?m)^(partial def |def |structure )", r"meta \1", gen)
 out = '''/- SPDX-License-Identifier: Apache-2.0 -/

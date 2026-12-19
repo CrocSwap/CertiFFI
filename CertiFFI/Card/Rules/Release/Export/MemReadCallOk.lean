@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.ModelIface.Arch.Export.MemReadOkFrame15
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.CallFootprintOk.Ok15Debug
 public import IsaWitness.ModelIface.Step.Export.MemReadOkCall
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRunUserOk

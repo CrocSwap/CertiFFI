@@ -1,0 +1,95 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundles
+public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscBlEntry
+public import CertiFFI.Card.Rules.Release.Export.UserCallView
+/-!
+# `Release.Export.D2049.SvebKit22`: D2049 witnesses, D2189 P1 batch 22
+
+The rebuild agreement is a real body cycle's: the W11 bundle (`S3HypFullGBundles.w11Bundle`,
+`ADD X0, X0, #0` at `W11.st`) gives `S3Rebuild.next_agree`, `Agree rebuildLocs` between
+`seeReset W11.st = W11.st` and `seeReset t` for the cycle's end state `t`; the translation
+configuration at the W11 PC is the bundle's fetch scope (`InScope.cfg`).
+
+`CallRule.blStep_pc`: the EL0 call view (`UserCallView.userCallView`, memory = translated EL0
+reads) at `IscVarBl.stS` reads `bl #+8` (0x@@branchLink:x@@) at PC 0x48 (`IscVarBl.readByte`), target
+0x50, contracted in a one-entry table; `u` is the real BL cycle's end (`IscBlEntry.blEntry_frame`,
+PC 0x50).
+-/
+@[expose] public noncomputable section
+set_option autoImplicit false
+
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SvebKit22
+open CertiFFI.Card.Tests.State
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
+open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open CertiFFI.Card.Tests.State.W11 (st)
+
+/-- D2049 joint witness of `CardJoinKit.host_of_rebuildAgree`: W11's body cycle. -/
+theorem w_host_of_rebuildAgree : IsaWitness.ModelIface.Step.StepFacts ∧
+    ∃ (s s' : State) (va : BitVec 64) (c : Translate.Cfg),
+      Translate.cfgAt s va = some c ∧
+      Agree CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs s.regs s'.regs := by
+  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  haveI := IsaWitness.Std.SveV1.stepSupplier
+  obtain ⟨c, acc, sF, t, -, -, -, B, hav, hcyc, -, -⟩ :=
+    CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundles.w11Bundle Rat
+  have hAg := next_agree B hav hcyc
+  have hst := CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness.seeReset_st
+  have H := B.H
+  rw [hst] at H hAg
+  have hIn : InScope st st.regs._PC acc c := by cases H.tr <;> assumption
+  exact ⟨inferInstance, st, seeReset t, _, c, hIn.cfg, hAg⟩
+
+/-- The BL at `IscVarBl.stS` under the EL0 call view: target 0x50. -/
+theorem blTarget_stS :
+    CertiFFI.Card.Rules.Std.Cycle.Call.blTarget
+      (CertiFFI.Card.Rules.Release.Export.UserCallView.userCallView
+        CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarBl.stS).toCallView = some 0x50#64 := by
+  have hb : ∀ i : Nat, i < 4 →
+      (CertiFFI.Card.Rules.Release.Export.UserCallView.userCallView
+        CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarBl.stS).toCallView.toView.mem
+        (BitVec.ofNat 64 (0x48 + i)) =
+        some (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarBl.pageByte (0x48 + i)) := fun i hi =>
+    (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarBl.readByte (0x48 + i) (by omega)).1
+  have hp : (CertiFFI.Card.Rules.Release.Export.UserCallView.userCallView
+      CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarBl.stS).toCallView.pc = 0x48#64 :=
+    CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarBl.pc
+  have h0 := hb 0 (by decide)
+  have h1 := hb 1 (by decide)
+  have h2 := hb 2 (by decide)
+  have h3 := hb 3 (by decide)
+  unfold CertiFFI.Card.Rules.Std.Cycle.Call.blTarget
+  rw [hp]
+  simp only [IsaWitness.Std.UserView.Abi.readLE, IsaWitness.Std.UserView.Abi.addr]
+  have e1 : (0x48#64 : BitVec 64) + BitVec.ofNat 64 1 = BitVec.ofNat 64 (0x48 + 1) := by decide
+  have e2 : (0x48#64 : BitVec 64) + BitVec.ofNat 64 1 + BitVec.ofNat 64 1 =
+      BitVec.ofNat 64 (0x48 + 2) := by decide
+  have e3 : (0x48#64 : BitVec 64) + BitVec.ofNat 64 1 + BitVec.ofNat 64 1 + BitVec.ofNat 64 1 =
+      BitVec.ofNat 64 (0x48 + 3) := by decide
+  have e0 : (0x48#64 : BitVec 64) = BitVec.ofNat 64 (0x48 + 0) := by decide
+  rw [e3, e2, e1, e0, h0, h1, h2, h3]
+  decide +kernel
+
+/-- D2049 joint witness of `CallRule.blStep_pc`: the real `bl #+8` at `IscVarBl.stS`. -/
+theorem w_blStep_pc : ∃ (St : Type) (proj : St → CertiFFI.Card.Rules.Std.Cycle.Call.CallViewW)
+    (calls : List (BitVec 64 × Σ σ : Type, CertiFFI.Card.Rules.Std.Cycle.Call.CallContractW σ))
+    (target : BitVec 64)
+    (s u : St),
+    CertiFFI.Card.Rules.Std.Cycle.Call.blTarget (proj s).toCallView = some target ∧
+      CertiFFI.Card.Rules.Std.Cycle.Call.BlStepW proj calls s u := by
+  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  obtain ⟨t, -, hpc, -⟩ := CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscBlEntry.blEntry_frame Rat
+  exact ⟨State, CertiFFI.Card.Rules.Release.Export.UserCallView.userCallView,
+    [(0x50#64, ⟨Unit, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscBlEntry.trivC⟩)], 0x50#64,
+    CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarBl.stS, t, blTarget_stS,
+    0x50#64, _, blTarget_stS, List.mem_singleton_self _, hpc⟩
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SvebKit22

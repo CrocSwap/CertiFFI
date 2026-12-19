@@ -14,7 +14,8 @@ manifest, = root.glob('CertiFFI/Programs/*/Evidence/records.tsv')
 
 for case in ('missing', 'duplicate', 'no owner', 'wrong owner', 'unlisted', 'executable',
              'linked', 'edited', 'header', 'empty', 'bad id', 'duplicate id', 'forged lock',
-             'missing archive', 'traversal', 'extra owner', 'duplicate pin', 'unknown kind'):
+             'missing archive', 'traversal', 'extra owner', 'duplicate pin', 'unknown kind',
+             'inline pin', 'missing pin', 'changed pin'):
     with tempfile.TemporaryDirectory() as td:
         d = Path(td)
         tools = d/'tools'
@@ -61,10 +62,29 @@ for case in ('missing', 'duplicate', 'no owner', 'wrong owner', 'unlisted', 'exe
                 parts[2] = '0'*64
             rows[i] = '\t'.join(parts)
             records.write_text('\n'.join(rows)+'\n')
-        if case == 'duplicate pin':
-            file = ev/'evidence/pins.tsv'
-            original = file.read_text()
-        if case in ('duplicate pin','duplicate id'):
+        validate = verify
+        if case in ('duplicate pin', 'inline pin', 'missing pin', 'changed pin'):
+            # Isolate the test reader and all captures from the approved store.
+            name = 'evidence/pins.tsv'
+            h = api['sha']
+            data = registry[name]
+            store = d/'captures'
+            shutil.copytree(api['STORE'], store)
+            validate = runpy.run_path(str(root/'tools/owner_records.py'))['records']
+            validate.__globals__['STORE'] = store
+            capture = store/h(data)
+            if case == 'duplicate pin':
+                forged = data + data.splitlines(keepends=True)[1]
+                (store/h(forged)).write_bytes(forged)
+                records.write_text(records.read_text().replace(h(data), h(forged)))
+            if case == 'inline pin':
+                (ev/name).write_bytes(data)
+                records.write_text(records.read_text().replace('artifact\t'+name, 'data\t'+name))
+            if case == 'missing pin':
+                capture.unlink()
+            if case == 'changed pin':
+                capture.write_bytes(data + b' ')
+        if case == 'duplicate id':
             file.write_text(original+original.splitlines()[1]+'\n')
         if case == 'empty':
             file.write_text(original.splitlines()[0]+'\n')
@@ -74,7 +94,7 @@ for case in ('missing', 'duplicate', 'no owner', 'wrong owner', 'unlisted', 'exe
             file.write_text(original.replace(original.splitlines()[1].split('\t')[0], ''))
         # Exercise structural validation even with consistent outer digests.
         if case in ('duplicate', 'header', 'duplicate id', 'empty', 'bad id', 'duplicate pin',
-                    'traversal', 'unknown kind', 'missing archive'):
+                    'traversal', 'unknown kind', 'missing archive', 'inline pin'):
             h = api['sha']
             records.write_text(records.read_text().replace(h(original.encode()), h(file.read_bytes())))
             before = h(index.read_bytes())
@@ -82,8 +102,52 @@ for case in ('missing', 'duplicate', 'no owner', 'wrong owner', 'unlisted', 'exe
             lock = tools/'lock.tsv'
             lock.write_text(lock.read_text().replace(before,h(index.read_bytes())))
         try:
-            verify(d)
-        except (ValueError, OSError):
+            validate(d)
+        except (ValueError, OSError) as error:
+            if case == 'duplicate pin' and 'duplicate evidence/pins.tsv key' not in str(error):
+                raise
+            if case == 'inline pin' and 'wrong kind evidence/pins.tsv' not in str(error):
+                raise
             print('PASS',case)
         else:
             raise AssertionError(case)
+
+# The generated table is optional before regen. If present, only a byte-exact
+# copy of the verified artifact may collapse to the single logical facts path.
+with tempfile.TemporaryDirectory() as td:
+    scratch = Path(td)
+    owner = scratch/manifest.parents[1].relative_to(root)
+    (owner/'Evidence').mkdir(parents=True)
+    shutil.copy(manifest, owner/'Evidence/records.tsv')
+    key = next(k for k in registry if k.startswith('facts/'))
+    generated = owner/'Inputs'/key
+    generated.parent.mkdir(parents=True)
+
+    def project():
+        target = Path(tempfile.mkdtemp(dir=base))
+        logical = target/'tools'/key
+        logical.parent.mkdir(parents=True)
+        logical.write_bytes(registry[key])
+        api['replay'](scratch, target)
+        if (target/generated.relative_to(scratch)).exists() or logical.read_bytes() != registry[key]:
+            raise AssertionError('duplicate or changed facts')
+
+    with tempfile.TemporaryDirectory() as base:
+        project()
+        generated.write_bytes(registry[key])
+        project()
+        for case in ('changed facts', 'linked facts'):
+            generated.unlink()
+            if case == 'changed facts':
+                generated.write_bytes(registry[key]+b' ')
+            else:
+                generated.symlink_to(manifest)
+            try:
+                project()
+            except ValueError as exc:
+                expected = 'generated facts mismatch' if case == 'changed facts' else 'linked record'
+                if expected not in str(exc):
+                    raise
+                print('PASS', case)
+            else:
+                raise AssertionError(case)

@@ -1,0 +1,76 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Tests.State.SynCoreDefs
+public import CertiFFI.Card.Bridge.Arch.Interface.Translate.View
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbData
+set_option autoImplicit false
+open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Tests.State IsaWitness.Std IsaWitness.Std.Translate IsaWitness.ModelIface.Model Sail ArmFull
+
+/-- The 35 code words at `0x48`, in order. -/
+def iscWord : Nat → BitVec 32
+  | 0 => 0x@@ltb0:x@@#32
+  | 1 => 0x@@ltb1:x@@#32
+  | 2 => 0x@@ltb2:x@@#32
+  | 3 => 0x@@ltb3:x@@#32
+  | 4 => 0x@@ltb4:x@@#32
+  | 5 => 0x@@ltb5:x@@#32
+  | 6 => 0x@@ltb6:x@@#32
+  | 7 => 0x@@ltb7:x@@#32
+  | 8 => 0x@@ltb8:x@@#32
+  | 9 => 0x@@ltb9:x@@#32
+  | 10 => 0x@@ltb10:x@@#32
+  | 11 => 0x@@ltb11:x@@#32
+  | 12 => 0x@@ltb12:x@@#32
+  | 13 => 0x@@ltb13:x@@#32
+  | 14 => 0x@@ltb4:x@@#32
+  | 15 => 0x@@ltb15:x@@#32
+  | 16 => 0x@@ltb16:x@@#32
+  | 17 => 0x@@ltb17:x@@#32
+  | 18 => 0x@@ltb18:x@@#32
+  | 19 => 0x@@ltb19:x@@#32
+  | 20 => 0x@@ltb20:x@@#32
+  | 21 => 0x@@ltb21:x@@#32
+  | 22 => 0x@@ltb22:x@@#32
+  | 23 => 0x@@ltb23:x@@#32
+  | 24 => 0x@@ltb24:x@@#32
+  | 25 => 0x@@ltb25:x@@#32
+  | 26 => 0x@@ltb26:x@@#32
+  | 27 => 0x@@ltb27:x@@#32
+  | 28 => 0x@@ltb20:x@@#32
+  | 29 => 0x@@ltb21:x@@#32
+  | 30 => 0x@@ltb30:x@@#32
+  | 31 => 0x@@ltb23:x@@#32
+  | 32 => 0x@@ltb7:x@@#32
+  | 33 => 0x@@ltb33:x@@#32
+  | 34 => 0x@@ltb34:x@@#32
+  | _ => 0#32
+
+/-- First limb of the resident object at X0 + 8. -/
+def limbA : BitVec 64 := 0x1122334455667788#64
+
+/-- The code page's bytes: `limbA` at `0x8..0xf`, the words little-endian at
+`0x48..0xd3`, else zero. -/
+def pageByte (o : Nat) : BitVec 8 :=
+  if 0x8 ≤ o ∧ o < 0x10 then limbA.extractLsb' ((o - 0x8) * 8) 8
+  else if 0x48 ≤ o ∧ o < 0xd4 then
+    (iscWord ((o - 0x48) / 4)).extractLsb' ((o - 0x48) % 4 * 8) 8
+  else 0
+
+@[instance_reducible] def inputs : SynCore.Input where
+  pageByte := pageByte
+  gpr := #v[0#64, 0x100000#64, 0#64, 0#64, 0#64, 0#64,
+        0#64, 0#64, 0#64, 0#64, 0#64, 0#64,
+        0#64, 0#64, 0#64, 0#64, 0#64, 0#64,
+        0#64, 0#64, 0#64, 0#64, 0#64, 0#64,
+        0#64, 0#64, 0#64, 0#64, 0#64, 0#64,
+        0#64]
+  sp := W11.st.regs.SP_EL0
+  writable := false
+
+def stS : State := @SynCore.stS inputs
+
+def byteC : PhysMem := @SynCore.byteC inputs
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbData

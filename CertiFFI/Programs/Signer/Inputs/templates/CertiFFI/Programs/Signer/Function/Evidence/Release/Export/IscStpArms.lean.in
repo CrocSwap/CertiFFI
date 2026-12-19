@@ -1,0 +1,489 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStpArmsChecka
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStpArmsCheckb
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStpArmsCheckc
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWaStart
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWbStart
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWcStart
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStoreArm
+public import CertiFFI.Card.Rules.Release.Export.WriteReadyView
+public import CertiFFI.Card.Tests.State.S3RebuildStartW11
+public import CertiFFI.Card.Rules.Release.Export.CardMemArm
+public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
+public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.S4
+public import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
+public import CertiFFI.Card.Bridge.Release.Export.DrawsPure
+
+/-!
+# Joint non-vacuity of the STP arms `stpOffArm`, `stpPreArm`, `stpOffWArm` (D2049 (B))
+
+Each at a variant of `IscVarW.stS` (EL0 read/write card page, `x0 = 0`) with word 0 the arm's
+store to VA `0x140`: `IscVarWa` (`stp x8, x9, [x0, #0x140]`), `IscVarWb` (pre-index, writes back
+`x0`), `IscVarWc` (`stp w8, w9, [x0, #0x20]`, the signed `imm7` of a 32-bit pair
+reaches at most `0xfc`). As `IscStoreArm.storeU_arm`: `Start`, the fetch
+makes no update (`hnu`), the 16 (8) target bytes EL0-writable, and the pair `WriteReady` from
+`WriteReadyView.store_writeReady`, plus half alignment and the 16-byte quantity.
+-/
+
+@[expose] public noncomputable section
+set_option autoImplicit false
+
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStpArms
+open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
+open IsaWitness.Std.Translate IsaWitness.Std.UserView IsaWitness.Std.Release
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open IsaWitness.Forms.Impl
+
+local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
+local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := s3V2Leaves_of_remaining
+local instance :
+    IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
+  s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
+
+set_option maxRecDepth 20000
+set_option maxHeartbeats 1800000
+
+/-! ## `Wa`: `stp x8, x9, [x0, #0x140]` at `IscVarWa.stS` -/
+
+theorem hwWa : codeWord @site{pairOffByte0}#8 @site{pairOffByte1}#8 @site{pairOffByte2}#8 @site{pairOffByte3}#8 = @site{pairOff}#32 := by decide
+
+theorem codeWa : CodeAtPC IscVarWa.stS IscVarWa.stS.regs._PC @site{pairOffByte0}#8 @site{pairOffByte1}#8 @site{pairOffByte2}#8 @site{pairOffByte3}#8 := by
+  have b0 := IscVarWa.readByte 0x48 (by omega)
+  have b1 := IscVarWa.readByte 0x49 (by omega)
+  have b2 := IscVarWa.readByte 0x4a (by omega)
+  have b3 := IscVarWa.readByte 0x4b (by omega)
+  unfold CodeAtPC
+  rw [IscVarWa.pc, show (0x48#64 + 1 : BitVec 64) = BitVec.ofNat 64 0x49 from rfl,
+    show (0x48#64 + 2 : BitVec 64) = BitVec.ofNat 64 0x4a from rfl,
+    show (0x48#64 + 3 : BitVec 64) = BitVec.ofNat 64 0x4b from rfl,
+    show (0x48#64 : BitVec 64) = BitVec.ofNat 64 0x48 from rfl]
+  exact ⟨by rw [b0.1]; decide +kernel, by rw [b1.1]; decide +kernel, by rw [b2.1]; decide +kernel,
+    by rw [b3.1]; decide +kernel, b0.2, b1.2, b2.2, b3.2⟩
+
+theorem clsWa : classifyForm @site{pairOff}#32 = some Forms.LoadStore.StpOffset.form :=
+  by decide +kernel
+
+/-- **`start_of_entry` at `IscVarWa.stS`.** -/
+theorem startWa (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      Start real IsaWitness.Release.Export.FormInventory.fullInventory IscVarWa.stS c acc
+        @site{pairOff}#32 sF := by
+  have hst := IscVarWa.seeReset_stS
+  have N : NextWordFacts IsaWitness.Release.Export.FormInventory.fullInventory IscVarWa.stS
+      @site{pairOffByte0}#8 @site{pairOffByte1}#8 @site{pairOffByte2}#8 @site{pairOffByte3}#8 :=
+    { hcfg := IscVarWa.cfg0
+      hal := by rw [IscVarWa.pc]; decide
+      hcode := codeWa
+      hcls := by
+        rw [hwWa]
+        exact ⟨Forms.LoadStore.StpOffset.form, clsWa, by decide +kernel⟩
+      hldxp := by rw [hwWa]; decide +kernel
+      himp := by rw [hwWa]; decide +kernel
+      hesb := by rw [hwWa]; decide +kernel
+      h357 := by
+        rw [hwWa]
+        exact ⟨by decide +kernel, (fun h => by cases h), (fun h => by cases h)⟩
+      hretry := by
+        rw [hwWa]; intro f0 f h0 hab
+        rw [clsWa] at h0; cases h0
+        have above : (match classifyFormAbove Forms.LoadStore.StpOffset.form.seeIndex
+            @site{pairOff}#32 with
+          | some g => (IsaWitness.Release.Export.FormInventory.fullInventory g).isSome
+          | none => true) = true := by decide +kernel
+        rw [hab] at above; exact above }
+  have hls : featureAt IscVarWa.stS.regs .FEAT_LS64 = false := by decide +kernel
+  have h := start_of_entry (real := real) (s := IscVarWa.stS) (by rw [hst]; exact IscVarWa.chip)
+    (by rw [hst]; exact IscVarWa.maintained) (by rw [hst]; exact IscVarWa.entryRun)
+    (by rw [hst]; exact IscVarWa.cfgScope) (by rw [hst]; exact IscVarWa.emu)
+    (by rw [hst]; exact IscVarWa.userP) (by rw [hst]; exact N)
+    (fun h => by rw [hst, hls] at h; cases h) (fun _ _ h => h)
+  rw [hwWa] at h
+  exact h
+
+theorem fchkWa_ok : fchkWa (cfgAt IscVarWa.stS 0x48#64) (ifetchAcc IscVarWa.stS) = true := by
+  decide +kernel
+
+/-- **`hnu` at `IscVarWa.stS`**: the fetch walk makes no hardware update. -/
+theorem hnuWa {c : Translate.Cfg} {acc : AccessDescriptor}
+    (hc : cfgAt IscVarWa.stS IscVarWa.stS.regs._PC = some c)
+    (ha : ifetchAcc IscVarWa.stS = some acc) :
+    ∀ alt ∈ (translate c (memOf IscVarWa.stS) (accessOf acc true) IscVarWa.stS.regs._PC).alts,
+      alt.update = none := by
+  have h := fchkWa_ok
+  rw [IscVarWa.pc] at hc ⊢
+  rw [hc, ha] at h
+  rw [IscVarWa.mem]
+  intro alt halt
+  simp only [fchkWa, List.all_eq_true] at h
+  exact Option.isNone_iff_eq_none.mp (h alt halt)
+
+theorem wchkWa_ok : wchkWa (cfgAt IscVarWa.stS 0#64) = true := by decide +kernel
+
+theorem va140Wa (i : Nat) : 0x140#64 + BitVec.ofNat 64 i = BitVec.ofNat 64 (0x140 + i) := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
+  omega
+
+/-- **The store target is EL0-writable** at `IscVarWa.stS`. -/
+theorem writableWa :
+    ∀ i < 16, (el0Write? IscVarWa.stS (0x140#64 + BitVec.ofNat 64 i)).isSome := by
+  intro i hi
+  rw [va140Wa]
+  unfold el0Write?
+  rw [IscVarWa.cfgAt_low (0x140 + i) (by omega), IscVarWa.mem]
+  have h := wchkWa_ok
+  cases hc : cfgAt IscVarWa.stS 0#64 with
+  | none => rw [hc] at h; cases h
+  | some cc =>
+    rw [hc] at h
+    simp only [wchkWa, List.all_eq_true, List.mem_range] at h
+    simpa using h i hi
+
+/-! ## `Wb`: `stp x8, x9, [x0, #0x140]!` at `IscVarWb.stS` -/
+
+theorem hwWb : codeWord @site{pairPreByte0}#8 @site{pairPreByte1}#8 @site{pairPreByte2}#8 @site{pairPreByte3}#8 = @site{pairPre}#32 := by decide
+
+theorem codeWb : CodeAtPC IscVarWb.stS IscVarWb.stS.regs._PC @site{pairPreByte0}#8 @site{pairPreByte1}#8 @site{pairPreByte2}#8 @site{pairPreByte3}#8 := by
+  have b0 := IscVarWb.readByte 0x48 (by omega)
+  have b1 := IscVarWb.readByte 0x49 (by omega)
+  have b2 := IscVarWb.readByte 0x4a (by omega)
+  have b3 := IscVarWb.readByte 0x4b (by omega)
+  unfold CodeAtPC
+  rw [IscVarWb.pc, show (0x48#64 + 1 : BitVec 64) = BitVec.ofNat 64 0x49 from rfl,
+    show (0x48#64 + 2 : BitVec 64) = BitVec.ofNat 64 0x4a from rfl,
+    show (0x48#64 + 3 : BitVec 64) = BitVec.ofNat 64 0x4b from rfl,
+    show (0x48#64 : BitVec 64) = BitVec.ofNat 64 0x48 from rfl]
+  exact ⟨by rw [b0.1]; decide +kernel, by rw [b1.1]; decide +kernel, by rw [b2.1]; decide +kernel,
+    by rw [b3.1]; decide +kernel, b0.2, b1.2, b2.2, b3.2⟩
+
+theorem clsWb : classifyForm @site{pairPre}#32 = some Forms.LoadStore.StpPre.form := by decide +kernel
+
+/-- **`start_of_entry` at `IscVarWb.stS`.** -/
+theorem startWb (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      Start real IsaWitness.Release.Export.FormInventory.fullInventory IscVarWb.stS c acc
+        @site{pairPre}#32 sF := by
+  have hst := IscVarWb.seeReset_stS
+  have N : NextWordFacts IsaWitness.Release.Export.FormInventory.fullInventory IscVarWb.stS
+      @site{pairPreByte0}#8 @site{pairPreByte1}#8 @site{pairPreByte2}#8 @site{pairPreByte3}#8 :=
+    { hcfg := IscVarWb.cfg0
+      hal := by rw [IscVarWb.pc]; decide
+      hcode := codeWb
+      hcls := by
+        rw [hwWb]
+        exact ⟨Forms.LoadStore.StpPre.form, clsWb, by decide +kernel⟩
+      hldxp := by rw [hwWb]; decide +kernel
+      himp := by rw [hwWb]; decide +kernel
+      hesb := by rw [hwWb]; decide +kernel
+      h357 := by
+        rw [hwWb]
+        exact ⟨by decide +kernel, (fun h => by cases h), (fun h => by cases h)⟩
+      hretry := by
+        rw [hwWb]; intro f0 f h0 hab
+        rw [clsWb] at h0; cases h0
+        have above : (match classifyFormAbove Forms.LoadStore.StpPre.form.seeIndex
+            @site{pairPre}#32 with
+          | some g => (IsaWitness.Release.Export.FormInventory.fullInventory g).isSome
+          | none => true) = true := by decide +kernel
+        rw [hab] at above; exact above }
+  have hls : featureAt IscVarWb.stS.regs .FEAT_LS64 = false := by decide +kernel
+  have h := start_of_entry (real := real) (s := IscVarWb.stS) (by rw [hst]; exact IscVarWb.chip)
+    (by rw [hst]; exact IscVarWb.maintained) (by rw [hst]; exact IscVarWb.entryRun)
+    (by rw [hst]; exact IscVarWb.cfgScope) (by rw [hst]; exact IscVarWb.emu)
+    (by rw [hst]; exact IscVarWb.userP) (by rw [hst]; exact N)
+    (fun h => by rw [hst, hls] at h; cases h) (fun _ _ h => h)
+  rw [hwWb] at h
+  exact h
+
+theorem fchkWb_ok : fchkWb (cfgAt IscVarWb.stS 0x48#64) (ifetchAcc IscVarWb.stS) = true := by
+  decide +kernel
+
+/-- **`hnu` at `IscVarWb.stS`**: the fetch walk makes no hardware update. -/
+theorem hnuWb {c : Translate.Cfg} {acc : AccessDescriptor}
+    (hc : cfgAt IscVarWb.stS IscVarWb.stS.regs._PC = some c)
+    (ha : ifetchAcc IscVarWb.stS = some acc) :
+    ∀ alt ∈ (translate c (memOf IscVarWb.stS) (accessOf acc true) IscVarWb.stS.regs._PC).alts,
+      alt.update = none := by
+  have h := fchkWb_ok
+  rw [IscVarWb.pc] at hc ⊢
+  rw [hc, ha] at h
+  rw [IscVarWb.mem]
+  intro alt halt
+  simp only [fchkWb, List.all_eq_true] at h
+  exact Option.isNone_iff_eq_none.mp (h alt halt)
+
+theorem wchkWb_ok : wchkWb (cfgAt IscVarWb.stS 0#64) = true := by decide +kernel
+
+theorem va140Wb (i : Nat) : 0x140#64 + BitVec.ofNat 64 i = BitVec.ofNat 64 (0x140 + i) := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
+  omega
+
+/-- **The store target is EL0-writable** at `IscVarWb.stS`. -/
+theorem writableWb :
+    ∀ i < 16, (el0Write? IscVarWb.stS (0x140#64 + BitVec.ofNat 64 i)).isSome := by
+  intro i hi
+  rw [va140Wb]
+  unfold el0Write?
+  rw [IscVarWb.cfgAt_low (0x140 + i) (by omega), IscVarWb.mem]
+  have h := wchkWb_ok
+  cases hc : cfgAt IscVarWb.stS 0#64 with
+  | none => rw [hc] at h; cases h
+  | some cc =>
+    rw [hc] at h
+    simp only [wchkWb, List.all_eq_true, List.mem_range] at h
+    simpa using h i hi
+
+/-! ## `Wc`: `stp w8, w9, [x0, #0x20]` at `IscVarWc.stS` -/
+
+theorem hwWc : codeWord @site{pairNarrowByte0}#8 @site{pairNarrowByte1}#8 @site{pairNarrowByte2}#8 @site{pairNarrowByte3}#8 = @site{pairNarrow}#32 := by decide
+
+theorem codeWc : CodeAtPC IscVarWc.stS IscVarWc.stS.regs._PC @site{pairNarrowByte0}#8 @site{pairNarrowByte1}#8 @site{pairNarrowByte2}#8 @site{pairNarrowByte3}#8 := by
+  have b0 := IscVarWc.readByte 0x48 (by omega)
+  have b1 := IscVarWc.readByte 0x49 (by omega)
+  have b2 := IscVarWc.readByte 0x4a (by omega)
+  have b3 := IscVarWc.readByte 0x4b (by omega)
+  unfold CodeAtPC
+  rw [IscVarWc.pc, show (0x48#64 + 1 : BitVec 64) = BitVec.ofNat 64 0x49 from rfl,
+    show (0x48#64 + 2 : BitVec 64) = BitVec.ofNat 64 0x4a from rfl,
+    show (0x48#64 + 3 : BitVec 64) = BitVec.ofNat 64 0x4b from rfl,
+    show (0x48#64 : BitVec 64) = BitVec.ofNat 64 0x48 from rfl]
+  exact ⟨by rw [b0.1]; decide +kernel, by rw [b1.1]; decide +kernel, by rw [b2.1]; decide +kernel,
+    by rw [b3.1]; decide +kernel, b0.2, b1.2, b2.2, b3.2⟩
+
+theorem clsWc : classifyForm @site{pairNarrow}#32 = some Forms.LoadStore.StpOffset.form :=
+  by decide +kernel
+
+/-- **`start_of_entry` at `IscVarWc.stS`.** -/
+theorem startWc (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      Start real IsaWitness.Release.Export.FormInventory.fullInventory IscVarWc.stS c acc
+        @site{pairNarrow}#32 sF := by
+  have hst := IscVarWc.seeReset_stS
+  have N : NextWordFacts IsaWitness.Release.Export.FormInventory.fullInventory IscVarWc.stS
+      @site{pairNarrowByte0}#8 @site{pairNarrowByte1}#8 @site{pairNarrowByte2}#8 @site{pairNarrowByte3}#8 :=
+    { hcfg := IscVarWc.cfg0
+      hal := by rw [IscVarWc.pc]; decide
+      hcode := codeWc
+      hcls := by
+        rw [hwWc]
+        exact ⟨Forms.LoadStore.StpOffset.form, clsWc, by decide +kernel⟩
+      hldxp := by rw [hwWc]; decide +kernel
+      himp := by rw [hwWc]; decide +kernel
+      hesb := by rw [hwWc]; decide +kernel
+      h357 := by
+        rw [hwWc]
+        exact ⟨by decide +kernel, (fun h => by cases h), (fun h => by cases h)⟩
+      hretry := by
+        rw [hwWc]; intro f0 f h0 hab
+        rw [clsWc] at h0; cases h0
+        have above : (match classifyFormAbove Forms.LoadStore.StpOffset.form.seeIndex
+            @site{pairNarrow}#32 with
+          | some g => (IsaWitness.Release.Export.FormInventory.fullInventory g).isSome
+          | none => true) = true := by decide +kernel
+        rw [hab] at above; exact above }
+  have hls : featureAt IscVarWc.stS.regs .FEAT_LS64 = false := by decide +kernel
+  have h := start_of_entry (real := real) (s := IscVarWc.stS) (by rw [hst]; exact IscVarWc.chip)
+    (by rw [hst]; exact IscVarWc.maintained) (by rw [hst]; exact IscVarWc.entryRun)
+    (by rw [hst]; exact IscVarWc.cfgScope) (by rw [hst]; exact IscVarWc.emu)
+    (by rw [hst]; exact IscVarWc.userP) (by rw [hst]; exact N)
+    (fun h => by rw [hst, hls] at h; cases h) (fun _ _ h => h)
+  rw [hwWc] at h
+  exact h
+
+theorem fchkWc_ok : fchkWc (cfgAt IscVarWc.stS 0x48#64) (ifetchAcc IscVarWc.stS) = true := by
+  decide +kernel
+
+/-- **`hnu` at `IscVarWc.stS`**: the fetch walk makes no hardware update. -/
+theorem hnuWc {c : Translate.Cfg} {acc : AccessDescriptor}
+    (hc : cfgAt IscVarWc.stS IscVarWc.stS.regs._PC = some c)
+    (ha : ifetchAcc IscVarWc.stS = some acc) :
+    ∀ alt ∈ (translate c (memOf IscVarWc.stS) (accessOf acc true) IscVarWc.stS.regs._PC).alts,
+      alt.update = none := by
+  have h := fchkWc_ok
+  rw [IscVarWc.pc] at hc ⊢
+  rw [hc, ha] at h
+  rw [IscVarWc.mem]
+  intro alt halt
+  simp only [fchkWc, List.all_eq_true] at h
+  exact Option.isNone_iff_eq_none.mp (h alt halt)
+
+theorem wchkWc_ok : wchkWc (cfgAt IscVarWc.stS 0#64) = true := by decide +kernel
+
+theorem va20Wc (i : Nat) : 0x20#64 + BitVec.ofNat 64 i = BitVec.ofNat 64 (0x20 + i) := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
+  omega
+
+/-- **The store target is EL0-writable** at `IscVarWc.stS`. -/
+theorem writableWc : ∀ i < 8, (el0Write? IscVarWc.stS (0x20#64 + BitVec.ofNat 64 i)).isSome := by
+  intro i hi
+  rw [va20Wc]
+  unfold el0Write?
+  rw [IscVarWc.cfgAt_low (0x20 + i) (by omega), IscVarWc.mem]
+  have h := wchkWc_ok
+  cases hc : cfgAt IscVarWc.stS 0#64 with
+  | none => rw [hc] at h; cases h
+  | some cc =>
+    rw [hc] at h
+    simp only [wchkWc, List.all_eq_true, List.mem_range] at h
+    simpa using h i hi
+
+/-! ## The arms -/
+
+/-- **Joint non-vacuity of `stpOffArm`** at `IscVarWa.stS`
+(`stp x8, x9, [x0, #0x140]`), its `WriteReady` from
+`store_writeReady`. -/
+theorem stpOffArm_w (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      Start real IsaWitness.Release.Export.FormInventory.fullInventory IscVarWa.stS c acc
+        @site{pairOff}#32 sF ∧
+      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+        IsaWitness.Release.Export.FormInventory.fullInventory IscVarWa.stS @site{pairOff}#32 := by
+  haveI := IsaWitness.Export.S3Fetch.facts
+  haveI := IsaWitness.Release.Export.FormInventory.formsOpen
+  haveI := IsaWitness.Release.missingSysStep_inst
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨c, acc, sF, B⟩ := startWa real
+  refine ⟨c, acc, sF, B, ?_⟩
+  have H := B.H
+  rw [IscVarWa.seeReset_stS] at H
+  have hS4 := IsaWitness.Export.S4.s4_fetchInstr
+  have hCL := IsaWitness.Export.C2.cfgAtControlLocal
+  have hIn : InScope IscVarWa.stS IscVarWa.stS.regs._PC acc c := by cases H.tr <;> assumption
+  have hnu := hnuWa hIn.cfg H.hacc
+  let x : Forms.LoadStore.StpOffset.Fields :=
+    { sf := 1#1, imm7 := 0x28#7, Rt2 := 9#5, Rn := 0#5, Rt := 8#5 }
+  have hoff : Forms.LoadStore.StpOffset.offset x = 0x140#64 := by decide +kernel
+  have hd : IsaWitness.Forms.Impl.LdstKit.pbytes2 64 = 16 := rfl
+  exact CertiFFI.Card.Rules.Release.Export.CardMemArm.stpOffArm
+    (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
+      (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl
+    (fun _ _ h => h) hS4 H @site{pairOff}#32 clsWa x (by decide +kernel) rfl (by decide +kernel)
+    IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
+    (fun s0 ⟨sF, drawn, reach⟩ => by
+      obtain ⟨-, -, -, -, hlse⟩ :=
+        SvebM1b.site_mem Forms.LoadStore.StpOffset.form.seeIndex H reach
+      refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarWa.btype, fun h => absurd h (by decide),
+        hlse, ?_⟩
+      intro st D hr hm
+      obtain ⟨-, -, hg⟩ := SvebM1b.site_view hCL hS4 H reach IscVarWa.readDescDisjoint hr hm
+      have hva : KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x =
+          0x140#64 := by
+        rw [hoff]
+        unfold KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+        rw [hg]
+        have h31 : ¬ x.Rn.toNat = 31 := by decide
+        simp only [h31, ite_false]
+        decide +kernel
+      rw [hva, hd]
+      exact ⟨WriteReadyView.store_writeReady hCL hS4 H reach hnu hr hm writableWa (by decide)
+        (.inr (.inr (.inr (.inr rfl)))) (fun _ => .inr rfl) (by decide) _ D, by decide,
+        by unfold Mem.Store.inQuantity16; decide +kernel⟩)
+
+/-- **Joint non-vacuity of `stpPreArm`** at `IscVarWb.stS`
+(`stp x8, x9, [x0, #0x140]!`), its `WriteReady` from
+`store_writeReady`. -/
+theorem stpPreArm_w (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      Start real IsaWitness.Release.Export.FormInventory.fullInventory IscVarWb.stS c acc
+        @site{pairPre}#32 sF ∧
+      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+        IsaWitness.Release.Export.FormInventory.fullInventory IscVarWb.stS @site{pairPre}#32 := by
+  haveI := IsaWitness.Export.S3Fetch.facts
+  haveI := IsaWitness.Release.Export.FormInventory.formsOpen
+  haveI := IsaWitness.Release.missingSysStep_inst
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨c, acc, sF, B⟩ := startWb real
+  refine ⟨c, acc, sF, B, ?_⟩
+  have H := B.H
+  rw [IscVarWb.seeReset_stS] at H
+  have hS4 := IsaWitness.Export.S4.s4_fetchInstr
+  have hCL := IsaWitness.Export.C2.cfgAtControlLocal
+  have hIn : InScope IscVarWb.stS IscVarWb.stS.regs._PC acc c := by cases H.tr <;> assumption
+  have hnu := hnuWb hIn.cfg H.hacc
+  let x : Forms.LoadStore.StpPre.Fields :=
+    { sf := 1#1, imm7 := 0x28#7, Rt2 := 9#5, Rn := 0#5, Rt := 8#5 }
+  have hoff : Forms.LoadStore.StpPre.offset x = 0x140#64 := by decide +kernel
+  have hd : IsaWitness.Forms.Impl.LdstKit.pbytes2 64 = 16 := rfl
+  exact CertiFFI.Card.Rules.Release.Export.CardMemArm.stpPreArm
+    (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
+      (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl
+    (fun _ _ h => h) hS4 H @site{pairPre}#32 clsWb x (by decide +kernel) rfl (by decide +kernel)
+    IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
+    (fun s0 ⟨sF, drawn, reach⟩ => by
+      obtain ⟨-, -, -, -, hlse⟩ :=
+        SvebM1b.site_mem Forms.LoadStore.StpPre.form.seeIndex H reach
+      refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarWb.btype, fun h => absurd h (by decide),
+        hlse, ?_⟩
+      intro st D hr hm
+      obtain ⟨-, -, hg⟩ := SvebM1b.site_view hCL hS4 H reach IscVarWb.readDescDisjoint hr hm
+      have hva : KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpPre.offset x = 0x140#64 := by
+        rw [hoff]
+        unfold KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+        rw [hg]
+        have h31 : ¬ x.Rn.toNat = 31 := by decide
+        simp only [h31, ite_false]
+        decide +kernel
+      rw [hva, hd]
+      exact ⟨WriteReadyView.store_writeReady hCL hS4 H reach hnu hr hm writableWb (by decide)
+        (.inr (.inr (.inr (.inr rfl)))) (fun _ => .inr rfl) (by decide) _ D, by decide,
+        by unfold Mem.Store.inQuantity16; decide +kernel⟩)
+
+/-- **Joint non-vacuity of `stpOffWArm`** at `IscVarWc.stS`
+(`stp w8, w9, [x0, #0x20]`), its `WriteReady` from
+`store_writeReady`. -/
+theorem stpOffWArm_w (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      Start real IsaWitness.Release.Export.FormInventory.fullInventory IscVarWc.stS c acc
+        @site{pairNarrow}#32 sF ∧
+      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+        IsaWitness.Release.Export.FormInventory.fullInventory IscVarWc.stS @site{pairNarrow}#32 := by
+  haveI := IsaWitness.Export.S3Fetch.facts
+  haveI := IsaWitness.Release.Export.FormInventory.formsOpen
+  haveI := IsaWitness.Release.missingSysStep_inst
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨c, acc, sF, B⟩ := startWc real
+  refine ⟨c, acc, sF, B, ?_⟩
+  have H := B.H
+  rw [IscVarWc.seeReset_stS] at H
+  have hS4 := IsaWitness.Export.S4.s4_fetchInstr
+  have hCL := IsaWitness.Export.C2.cfgAtControlLocal
+  have hIn : InScope IscVarWc.stS IscVarWc.stS.regs._PC acc c := by cases H.tr <;> assumption
+  have hnu := hnuWc hIn.cfg H.hacc
+  let x : Forms.LoadStore.StpOffset.Fields :=
+    { sf := 0#1, imm7 := 8#7, Rt2 := 9#5, Rn := 0#5, Rt := 8#5 }
+  have hoff : Forms.LoadStore.StpOffset.offset x = 0x20#64 := by decide +kernel
+  have hd : IsaWitness.Forms.Impl.LdstKit.pbytes2 32 = 8 := rfl
+  exact CertiFFI.Card.Rules.Release.Export.CardMemArm.stpOffWArm
+    (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
+      (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl
+    (fun _ _ h => h) hS4 H @site{pairNarrow}#32 clsWc x (by decide +kernel) rfl (by decide +kernel)
+    IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
+    (fun s0 ⟨sF, drawn, reach⟩ => by
+      obtain ⟨-, -, -, -, hlse⟩ :=
+        SvebM1b.site_mem Forms.LoadStore.StpOffset.form.seeIndex H reach
+      refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarWc.btype, fun h => absurd h (by decide),
+        hlse, ?_⟩
+      intro st D hr hm
+      obtain ⟨-, -, hg⟩ := SvebM1b.site_view hCL hS4 H reach IscVarWc.readDescDisjoint hr hm
+      have hva : KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x =
+          0x20#64 := by
+        rw [hoff]
+        unfold KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+        rw [hg]
+        have h31 : ¬ x.Rn.toNat = 31 := by decide
+        simp only [h31, ite_false]
+        decide +kernel
+      rw [hva, hd]
+      exact ⟨WriteReadyView.store_writeReady hCL hS4 H reach hnu hr hm writableWc (by decide)
+        (.inr (.inr (.inr (.inl rfl)))) (fun _ => .inl rfl) (by decide) _ D, by decide,
+        by unfold Mem.Store.inQuantity16; decide +kernel⟩)
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStpArms

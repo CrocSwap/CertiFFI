@@ -1,0 +1,17 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Bridge.Release.TwoRun.RetOffDefs
+
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscLoadArms
+open IsaWitness.Forms.Impl
+set_option autoImplicit false
+
+/-- The fields of `@site{load}`. -/
+def ldrX : Forms.LoadStore.LdrImmU.Fields := @site{fieldsProbe_load}
+
+/-- The fields of `@site{pairPost}`. -/
+def ldpPX : Forms.LoadStore.LdpPost.Fields :=
+  @site{fieldsProbe_pairPost}
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscLoadArms

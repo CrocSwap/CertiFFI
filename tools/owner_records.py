@@ -107,7 +107,8 @@ def records(root):
                 blob = read(STORE, digest)
             check(sha(blob) == digest, f'wrong digest {path}')
             if path in HEADERS:
-                check(kind == 'data', f'wrong kind {path}')
+                expected_kind = 'artifact' if path == 'evidence/pins.tsv' else 'data'
+                check(kind == expected_kind, f'wrong kind {path}')
                 parsed = parse(blob, path, HEADERS[path].replace(' ', '\t'))
                 if path == 'deployment.tsv':
                     for row in parsed:
@@ -188,6 +189,15 @@ def replay(root, base):
         mapped.add(manifest)
         for row in manifest.read_text().splitlines()[1:]:
             kind, rel, _ = row.split("\t")
+            if kind == 'artifact' and rel.startswith('facts/'):
+                # A6 already excludes the generated facts in tools/facts.
+                # Suppress only the identical, verified input at its owner path.
+                owner = manifest.parents[1]
+                name = 'Inputs/' + rel
+                if (owner/name).exists() or (owner/name).is_symlink():
+                    check(read(owner, name) == read(base, 'tools/'+rel),
+                          f'generated facts mismatch {rel}')
+                    mapped.add(owner/name)
             if kind != 'artifact':
                 mapped.add(manifest.parents[1]/('Checks' if kind == 'check' else 'Evidence')/rel)
     for src in root.iterdir():

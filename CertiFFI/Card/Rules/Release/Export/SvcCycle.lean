@@ -7,9 +7,10 @@ public import CertiFFI.Card.Execution.Release.Export.HostReceipt
 public import IsaWitness.Cycle.Export.UserCycleParts
 public import IsaWitness.ModelIface.Step.Export.UserFaultConfig
 public import IsaWitness.ModelIface.Step.Export.InterruptView
-public import IsaWitness.Cycle.Export.InstrFrame
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.CycleFrame
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.Reach
 public import IsaWitness.ModelIface.Step.Interface.UserEndFrame
-public import IsaWitness.Cycle.Export.UserSvcSyndrome
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Entry.SvcCycleSyndrome
 /-!
 # [X] An SVC cycle runs, and keeps the EL0 view (surge W1, boss option (b), D2122)
 

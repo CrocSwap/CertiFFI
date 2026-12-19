@@ -1,0 +1,175 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3BlDefs
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscBlEntry
+/-!
+# `Release.Export.D2049.LineCertS3Bl`: the `BL` step's joint witness (D2189)
+
+The lessThanBit card has no `BL`, so the state is the isCanonical seal witness `IscVarBl.stS`
+(word 0 `bl #+8`, `0x@@branchLink:x@@`, at PC `0x48`), whose entry premises are landed
+(`IscVarBlStart`/`IscVarBlSys`). `Ready 0` of the one-word line `[BL]` holds there
+(`readyInit`, the site from `siteReg_of`), a user cycle exists (`IscBlEntry.cycleBl`), and the
+branch target `0x50` is below `2^55`: `blStep`'s hypotheses are met.
+-/
+@[expose] public section
+open Sail ArmFull IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle
+open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open CertiFFI.Card.Rules.Release.Export.LineCert (siteBl Ready)
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3 (WithS3Facts cclF s4F pnsF)
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarBl (stS)
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3Bl
+open CertiFFI.Card.Execution.Assumptions
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+set_option autoImplicit false
+set_option maxRecDepth 20000
+
+/-- The closed model gives every fact class at `I0`. -/
+private theorem withS3Facts {P : Prop} (h : P) :
+    @WithS3Facts _ _ I0 hI0 missingSysValid P :=
+  ⟨modelFacts_Kit_Memory_Security, arch_ArchFacts_Translate, arch_ArchFacts_Translate_PropsWalk,
+    arch_ArchFacts_Fetch_FetchWord, step_S3ExecSet, step_S3ExecChain, step_S3MemHelpers,
+    arch_S3Fetch, modelFacts_Add_PairReads, arch_ArchFacts_Translate_L2_TopAddr,
+    arch_ArchFacts_Translate_L2_TopFull, arch_ArchFacts_Translate_L2_TopFrame,
+    arch_ArchFacts_Translate_WpDet, arch_ArchFacts_Translate_L2_Loop,
+    arch_ArchFacts_Translate_L2_Pre, arch_ArchFacts_Translate_L2_AFDB,
+    arch_ArchFacts_Translate_L2_Igp, arch_ArchFacts_Translate_L2_S1Top,
+    arch_ArchFacts_Translate_L2_Tail, arch_ArchFacts_Fetch_FetchTransport,
+    arch_ArchFacts_Fetch_FetchControl, s3V2Top_Facts, s3V2Top_Leaves,
+    arch_ArchFacts_Exception_RestoreAlg, arch_ArchFacts_Exception_RestoreCompose,
+    arch_ArchFacts_Exception_RestoreComposeMono, modelFacts_Model_EndOfDecode,
+    arch_ArchFacts_Debug_Off_Pmu, step_UserEndFrame, modelFacts_Model_LocFrame_Restore, h⟩
+
+/-! ## Word 0 (`bl #+8`) at `IscVarBl.stS` -/
+
+theorem nextB : NextWordFacts IsaWitness.Release.Export.FormInventory.fullInventory (seeReset stS)
+    0x@@branchLink_byte0:02x@@#8 0x@@branchLink_byte1:02x@@#8 0x@@branchLink_byte2:02x@@#8 0x@@branchLink_byte3:x@@#8 := by
+  rw [IscVarBl.seeReset_stS]
+  exact
+    { hcfg := IscVarBl.cfg0
+      hal := by rw [IscVarBl.pc]; decide
+      hcode := IscBlArm.codeBl
+      hcls := by
+        rw [IscBlArm.hwBl]
+        exact ⟨IsaWitness.Forms.Impl.Forms.Branch.BL.form, IscBlArm.clsBl, by decide +kernel⟩
+      hldxp := by rw [IscBlArm.hwBl]; decide +kernel
+      himp := by rw [IscBlArm.hwBl]; decide +kernel
+      hesb := by rw [IscBlArm.hwBl]; decide +kernel
+      h357 := by
+        rw [IscBlArm.hwBl]
+        exact ⟨by decide +kernel, (fun h => by cases h), (fun h => by cases h)⟩
+      hretry := by
+        rw [IscBlArm.hwBl]; intro f0 f h0 hab
+        rw [IscBlArm.clsBl] at h0; cases h0
+        have above : (match classifyFormAbove IsaWitness.Forms.Impl.Forms.Branch.BL.form.seeIndex
+            0x@@branchLink:x@@#32 with
+          | some g => (IsaWitness.Release.Export.FormInventory.fullInventory g).isSome
+          | none => true) = true := by decide +kernel
+        rw [hab] at above; exact above }
+
+theorem ls64_B : featureAt (seeReset stS).regs .FEAT_LS64 = false := by
+  rw [IscVarBl.seeReset_stS]; decide +kernel
+theorem btype_B : (seeReset stS).regs.PSTATE.BTYPE = 0#2 := by
+  rw [IscVarBl.seeReset_stS]; exact IscVarBl.btype
+theorem btn_B : Register.BTypeNext.get (seeReset stS).regs = 0#2 := by
+  rw [IscVarBl.seeReset_stS]; exact IscVarBl.btypeNext
+theorem chip_B : ChipPremises (seeReset stS) := by rw [IscVarBl.seeReset_stS]; exact IscVarBl.chip
+theorem os_B : OsMaintainedPremises (seeReset stS) := by
+  rw [IscVarBl.seeReset_stS]; exact IscVarBl.maintained
+theorem run_B : EntryRun (seeReset stS) := by rw [IscVarBl.seeReset_stS]; exact IscVarBl.entryRun
+theorem cfgScope_B : CfgScope (seeReset stS) := by
+  rw [IscVarBl.seeReset_stS]; exact IscVarBl.cfgScope
+theorem emu_B : ModelEmulatorOff (seeReset stS) := by rw [IscVarBl.seeReset_stS]; exact IscVarBl.emu
+theorem userP_B : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset stS) := by
+  rw [IscVarBl.seeReset_stS]; exact IscVarBl.userP
+
+/-- The `BL`'s target (`0x48 + 8`) is below `2^55`. -/
+theorem low_B : (IsaWitness.Forms.Impl.Forms.Branch.BL.target 2#26 stS.regs).toNat < 2 ^ 55 := by
+  unfold IsaWitness.Forms.Impl.Forms.Branch.BL.target
+  rw [IscVarBl.pc]; decide +kernel
+
+section Closed
+attribute [local instance] missingSysValid modelFacts_ForArch modelFacts_Kit_Memory_Security
+  arch_ArchFacts_Translate arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Fetch_FetchWord
+  step_S3ExecSet step_S3ExecChain step_S3MemHelpers arch_S3Fetch modelFacts_Add_PairReads
+  arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFull
+  arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_WpDet
+  arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_AFDB
+  arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail
+  arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchControl s3V2Top_Facts s3V2Top_Leaves
+  arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose
+  arch_ArchFacts_Exception_RestoreComposeMono modelFacts_Model_EndOfDecode
+  arch_ArchFacts_Debug_Off_Pmu step_UserEndFrame modelFacts_Model_LocFrame_Restore step_S3Undef
+  arch_S3ProfileOff arch_S3Interrupt step_S3SyncEnd step_StepFacts
+
+private theorem hypB : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
+    S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory
+      IsaWitness.Release.Export.FormInventory.fullInventory (seeReset stS) c acc := by
+  have N := nextB
+  obtain ⟨c, acc, hacc, hIn, hoa⟩ := N.hcfg
+  have hpa := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset stS) hoa
+  obtain ⟨hW, -, tr, res⟩ := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.wordRun_of_code
+    (canon := IsaWitness.Release.Export.FormInventory.fullInventory) hacc hIn os_B.memCfg N.hal hpa
+    N.hcode N.hcls N.hldxp N.himp N.hesb N.h357 (fun h => absurd h (by rw [ls64_B]; decide))
+    (fun _ _ h => h)
+  have run := run_B
+  exact ⟨c, acc, CertiFFI.Card.Execution.Proof.l1CycleStart357S_toS3HypFullG
+    ⟨chip_B, os_B, hW, ⟨run.el0, run.aarch64, run.seeClean, run.noTx, hacc, tr, res,
+      run.hnoReset, run.hnoIllegal⟩⟩⟩
+
+private theorem siteBlB : siteBl blW (seeReset stS) := by
+  obtain ⟨c, acc, H⟩ := hypB
+  exact fun s1 h s' hs => LineCert.siteReg_of
+    (inv := IsaWitness.Release.Export.FormInventory.fullInventory) s4F blW H btype_B _ s1 h s' hs
+
+private theorem readyB {real : Type} [SailReal real] [SailReal.Laws real] :
+    Ready I0 hI0 (real := real) IsaWitness.Release.Export.FormInventory.fullInventory wordsB siteB 0
+      (seeReset stS) :=
+  LineCert.readyInit I0 hI0 _ _ _ stS chip_B os_B run_B cfgScope_B emu_B userP_B
+    (fun h => absurd h (by rw [ls64_B]; decide)) (fun _ _ h => h) IscBlArm.hwBl nextB
+    (fun _ _ _ _ => siteBlB) btype_B btn_B
+
+private theorem cycB {real : Type} [SailReal real] [SailReal.Laws real] :
+    ∃ t, UserCycle real IsaWitness.Release.Export.FormInventory.fullInventory stS t := by
+  obtain ⟨-, -, -, t, -, -, hc, -⟩ := CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscBlEntry.cycleBl real
+  refine ⟨t, ?_⟩
+  show InstrCycle real _ (seeReset stS) t
+  rw [IscVarBl.seeReset_stS]; exact hc
+
+/-- **D2189 joint witness of `LineCert.blStep`**: `bl #+8` at `IscVarBl.stS` and a user cycle
+from it. -/
+theorem w_blStep : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
+    ∃ (Q : ∀ {α : Type}, State → Call α → Prop) (V : Prog → Prop)
+      (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
+      (_ : IsaWitness.Forms.Export.Inventory.MissingSysValid Q V)
+      (_ : IsaWitness.ModelIface.ModelFacts.ForArch),
+    WithS3Facts I hI (IsaWitness.ModelIface.Step.S3Undef.Facts ∧
+      IsaWitness.ModelIface.Arch.S3ProfileOff.Facts ∧ IsaWitness.ModelIface.Step.StepFacts ∧
+      ∃ (inv : InventoryWitnesses) (words : Nat → BitVec 32) (Site : Nat → State → Prop),
+      IsaWitness.Std.ArchFacts.CfgAtControlLocal ∧ IsaWitness.Std.Cycle.s4_fetchInstr_stmt ∧
+      IsaWitness.Cycle.Proof.S3V2.SeeRetryInv.PrimNoSee ∧
+      IsaWitness.Cycle.Proof.S3V2.SeeRetryInv.CanonSeeClean
+        (IsaWitness.Forms.Export.Inventory.canon I hI) ∧
+      (∀ (f : Form) (W : FormWitness f), IsaWitness.Forms.Export.Inventory.canon I hI f = some W →
+        ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe) ∧
+      ∃ (k : Nat) (x : BitVec 26) (s t : State),
+        classifyForm (words k) = some IsaWitness.Forms.Impl.Forms.Branch.BL.form ∧
+        IsaWitness.Forms.Impl.Forms.Branch.BL.encode x = words k ∧
+        (∀ u, Site k u → siteBl (words k) u) ∧
+        (IsaWitness.Forms.Impl.Forms.Branch.BL.target x s.regs).toNat < 2 ^ 55 ∧
+        Ready I hI (real := real) inv words Site k (seeReset s) ∧ UserCycle real inv s t) :=
+  fun {real} _ _ =>
+    let ⟨t, hc⟩ := cycB (real := real)
+    ⟨_, _, I0, hI0, missingSysValid, modelFacts_ForArch, withS3Facts ⟨step_S3Undef,
+      arch_S3ProfileOff, step_StepFacts, IsaWitness.Release.Export.FormInventory.fullInventory,
+      wordsB, siteB, cclF, s4F, pnsF,
+      CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean I0 hI0,
+      CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real, 0, 2#26, stS, t,
+      IscBlArm.clsBl, by decide +kernel, fun _ h => h, low_B, readyB, hc⟩⟩
+
+end Closed
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3Bl

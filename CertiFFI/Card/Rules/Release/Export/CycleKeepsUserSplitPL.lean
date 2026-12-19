@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLDefs
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
-public import IsaWitness.Cycle.Export.InstrFrameCycleSplitPL
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.CycleFrameSplitPL
 public import CertiFFI.Card.Rules.Cycle.Export.ProgramRunUserSplitPL
 public import CertiFFI.Card.Rules.Cycle.Export.ProgramRunUserSplitP
 /-!

@@ -1,0 +1,117 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj.AdrpFields
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Reg
+public import CertiFFI.Card.Rules.Release.Export.KitL1Adrp
+public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
+@[expose] public section
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.LineCert
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj
+open CertiFFI.Card.Rules.Release.TwoRun
+open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
+open CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Rules.Std.Cycle
+open IsaWitness.Release.Export Step
+set_option linter.unusedSectionVars false
+set_option autoImplicit false
+
+theorem encode_adrpX8 :
+    IsaWitness.Forms.Impl.Forms.AddressRelative.Adrp.data.encode adrpX8 = @site{freeMiWord0}#32 := by
+  decide +kernel
+
+private theorem adrpX8_page :
+    KitL1.pageOf @site{freeMiEntry}#64 +
+        IsaWitness.Forms.Impl.Forms.AddressRelative.displacement true adrpX8O = @site{freePage}#64 := by
+  decide +kernel
+
+/-- At `pc = base + @site{freeMiEntry}` (4 KiB-aligned `base`) the value is `base + @site{freePage}`. -/
+theorem adrpX8_val_base (u : UserRegs) (base : BitVec 64) (h : u.pc = base + @site{freeMiEntry}#64)
+    (hb : base.toNat % 4096 = 0) :
+    KitL1.addrRelU true adrpX8O u = base + @site{freePage}#64 := by
+  rw [KitL1.adrpU_page adrpX8O u base @site{freeMiEntry}#64 h hb, adrpX8_page]
+
+section Adrp
+variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
+  (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
+  [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
+variable
+  [IsaWitness.ModelIface.ModelFacts.ForArch]
+  [IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
+  [IsaWitness.ModelIface.Step.S3ExecSet.Facts]
+  [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
+  [IsaWitness.ModelIface.Step.S3MemHelpers.Facts]
+  [IsaWitness.ModelIface.Arch.S3Fetch.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts]
+  [IsaWitness.Cycle.Proof.S3V2Top.Facts (IsaWitness.Forms.Export.Inventory.canon I hI)]
+  [IsaWitness.Cycle.Proof.S3V2Top.Leaves]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreCompose.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreComposeMono.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Debug.Internal.Off.Pmu.Facts]
+  [IsaWitness.ModelIface.Step.UserEndFrame.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
+  [IsaWitness.ModelIface.Step.S3Undef.Facts] [IsaWitness.ModelIface.Arch.S3ProfileOff.Facts]
+  [IsaWitness.ModelIface.Step.StepFacts]
+  {real : Type} [SailReal real] [SailReal.Laws real] (inv : InventoryWitnesses)
+  (words : Nat → BitVec 32) (Site : Nat → State → Prop)
+
+variable (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
+  (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
+  (hP : PrimNoSee) (hClean : CanonSeeClean (IsaWitness.Forms.Export.Inventory.canon I hI))
+  (hDraws : ∀ (f : Form) (W : FormWitness f), (IsaWitness.Forms.Export.Inventory.canon I hI) f =
+      some W → ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe)
+include hCL hS4 hP hClean hDraws
+
+/-- **`adrp x8, @site{freePage}`** at index `k`: PC + 4, `X8 := addrRelU`, flags/SP/TLS kept, and the
+reach/memory pair. -/
+theorem adrpX8Step (k : Nat) (hwk : words k = @site{freeMiWord0}#32)
+    (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t) :
+    RegOut (words k) s t 8 (KitL1.addrRelU true adrpX8O (projRegs s))
+      (KitL1.userNZCV (projRegs s)) :=
+  nzcvStep I hI inv words Site hCL hS4 hP hClean hDraws k _
+      IsaWitness.Forms.Impl.Forms.AddressRelative.Adrp.data rfl
+    (by rw [hwk]; decide +kernel) _ _ _ (KitL1.addrRelW true adrpX8O)
+    (IsaWitness.Forms.Impl.GprResult.footprint adrpX8O.Rd) adrpX8 (encode_adrpX8.trans hwk.symm)
+    (SvebM1b.btiCases_shape _ _ _ adrpX8 _ _ _
+      (KitL1.addrRel_prog true IsaWitness.Forms.Impl.Forms.AddressRelative.Adrp.operands adrpX8)
+      real)
+    (KitL1.addrRel_hW true adrpX8O) 8 (KitL1.addrRelU true adrpX8O)
+    (KitL1.addrRel_hWg true adrpX8O) KitL1.userNZCV (KitL1.addrRel_hWf_keep true adrpX8O)
+    (KitL1.addrRel_hK true adrpX8O) hsl s t hR hcyc
+
+/-- **`adrpX8Step` at `_PC = base + @site{freeMiEntry}`** (a 4 KiB-aligned load `base`; the signer is
+PIE): `X8 := base + @site{freePage}` (EL0 from `Ready`). -/
+theorem adrpX8At (k : Nat) (hwk : words k = @site{freeMiWord0}#32)
+    (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t) (base : BitVec 64) (hb : base.toNat % 4096 = 0)
+    (hpc : s.regs._PC = base + @site{freeMiEntry}#64) :
+    RegOut (words k) s t 8 (base + @site{freePage}#64) (KitL1.userNZCV (projRegs s)) := by
+  have h := adrpX8Step I hI inv words Site hCL hS4 hP hClean hDraws k hwk hsl s t hR hcyc
+  obtain ⟨-, -, -, -, -, -, -, hel, -⟩ := hR
+  have hel' : s.regs.PSTATE.EL = 0#2 := hel
+  have hu : (projRegs s).pc = base + @site{freeMiEntry}#64 := by simp [projRegs, hel', hpc]
+  rwa [adrpX8_val_base _ base hu hb] at h
+
+end Adrp
+end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj

@@ -1,0 +1,455 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Push.AluFields
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Reg
+public import CertiFFI.Card.Rules.Release.Export.KitL1Prog
+public import CertiFFI.Card.Rules.Release.Export.KitL1Bits
+public import CertiFFI.Card.Rules.Release.Export.KitL1Val
+/-!
+# `Release.TwoRun.CalleeSummary.Push.Alu`: the push fast path's register-form words (D2309 C1)
+
+Each a `Step.regStep` instance at any trace index `k` whose word is the named encoding.
+* `addX8One` (`add x8, x8, #1`, `@site{pushWord20}`): `X8 := X8 + 1`.
+-/
+@[expose] public section
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.LineCert
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Push
+open CertiFFI.Card.Rules.Release.TwoRun
+open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
+open CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Rules.Std.Cycle
+open IsaWitness.Release.Export
+set_option linter.unusedSectionVars false
+set_option autoImplicit false
+
+theorem encode_addX8 :
+    IsaWitness.Forms.Impl.Forms.AddSubImm.Add.data.encode addX8 = @site{pushWord20}#32 := by
+  decide +kernel
+
+theorem addX8_gpr (r : Regs) :
+    (IsaWitness.Forms.Impl.Forms.AddSubImm.writeResult false false addX8 r).gpr =
+      r.gpr.setIfInBounds 8 (r.gpr[8] + 1#64) := by
+  simp [addX8, IsaWitness.Forms.Impl.Forms.AddSubImm.writeResult,
+    IsaWitness.Forms.Impl.Forms.AddSubImm.writeDst,
+    IsaWitness.Forms.Impl.Forms.AddSubImm.result, IsaWitness.Forms.Impl.Forms.AddSubImm.op64,
+    Vector.setIfInBounds, Vector.set, Array.setIfInBounds, KitL1.awc_add64]
+  rfl
+
+theorem encode_movX29 : IsaWitness.Forms.Impl.Forms.AddSubImm.Add.data.encode movX29 =
+    @site{pushWord2}#32 := by decide +kernel
+theorem encode_cmpW8 : IsaWitness.Forms.Impl.Forms.AddSubImm.Subs.data.encode cmpW8 =
+    @site{pushWord28}#32 := by decide +kernel
+theorem encode_cmpX8X9 : IsaWitness.Forms.Impl.Forms.AddSubShift.Subs.data.encode cmpX8X9 =
+    @site{pushWord6}#32 := by decide +kernel
+theorem encode_addX9 : IsaWitness.Forms.Impl.Forms.AddSubShift.Add.data.encode addX9 =
+    @site{pushWord19}#32 := by decide +kernel
+theorem encode_movW19 : IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.data.encode movW19 =
+    @site{pushWord4}#32 := by decide +kernel
+
+theorem subsImm_prog (x : IsaWitness.Forms.Impl.Forms.AddSubImm.Fields) :
+    (IsaWitness.Forms.Impl.Forms.AddSubImm.execSpec true true).prog x =
+      SvebM1b.regProg [3921, 3922, 3923]
+          (IsaWitness.Forms.Impl.Forms.AddSubImm.writeResult true true x)
+        (IsaWitness.Forms.Impl.Forms.AddSubImm.resultFootprint true x) := rfl
+theorem cmpX8X9_prog :
+    (IsaWitness.Forms.Impl.Forms.AddSubShift.execSpec true true).prog cmpX8X9 =
+      SvebM1b.regProg [3918, 3919, 3920]
+          (IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult true true cmpX8X9)
+        (IsaWitness.Forms.Impl.Forms.AddSubShift.resultFootprint true cmpX8X9) := rfl
+theorem addX9_prog :
+    (IsaWitness.Forms.Impl.Forms.AddSubShift.execSpec false false).prog addX9 =
+      SvebM1b.regProg [3918, 3919, 3920]
+          (IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult false false addX9)
+        (IsaWitness.Forms.Impl.Forms.AddSubShift.resultFootprint false addX9) := rfl
+theorem movW19_prog :
+    (IsaWitness.Forms.Impl.Forms.LogicalShift.execSpec .LogicalOp_ORR false false
+        IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands).prog movW19 =
+      SvebM1b.regProg IsaWitness.Forms.Impl.Forms.LogicalShift.sites
+        (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_ORR false false
+            (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands movW19))
+        (IsaWitness.Forms.Impl.Forms.LogicalShift.footprint false
+            (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands movW19)) := rfl
+
+/-! ## The values -/
+
+private theorem shl0 {w : Nat} (x : BitVec w) : x <<< (0 : Int) = x := by
+  show BitVec.shiftLeft x 0 = x
+  exact BitVec.shiftLeft_zero x
+
+private theorem lo32 (x : BitVec 64) : BitVec.extractLsb 31 0 x = BitVec.setWidth 32 x := by
+  ext i hi; simp [BitVec.extractLsb]
+
+private theorem lsl0 : IsaWitness.Forms.Impl.Forms.AddSubShift.decShift 0#2 = .ShiftType_LSL := rfl
+
+theorem movX29_val (u : UserRegs) : (KitL1.addSubImmU false movX29 u).1 = u.sp := by
+  simp [KitL1.addSubImmU, KitL1.op64U, movX29, KitL1.awc_add64,
+      IsaWitness.Forms.Impl.Forms.AddSubImm.immOf,
+    IsaWitness.ModelIface.SailEq.zeroExtend_eq]
+
+theorem addX8_val (u : UserRegs) : (KitL1.addSubImmU false addX8 u).1 = u.gpr 8 + 1#64 := by
+  simp [KitL1.addSubImmU, KitL1.op64U, addX8, KitL1.awc_add64,
+      IsaWitness.Forms.Impl.Forms.AddSubImm.immOf,
+    IsaWitness.ModelIface.SailEq.zeroExtend_eq]
+
+theorem addX9_val (g : Vector (BitVec 64) 31) :
+    (IsaWitness.Forms.Impl.Forms.AddSubShift.result false false addX9 (KitL1.onGpr g)).1 = g[0]
+        + g[8] := by
+  simp [IsaWitness.Forms.Impl.Forms.AddSubShift.result, addX9, KitL1.awc_add64, KitL1.rd64_G,
+      KitL1.rd64G, KitL1.onGpr,
+    IsaWitness.Forms.Impl.Forms.AddSubShift.decShift,
+        IsaWitness.Forms.Impl.Forms.AddSubShift.shiftV]
+  exact shl0 _
+
+theorem movW19_val (g : Vector (BitVec 64) 31) :
+    (IsaWitness.Forms.Impl.Forms.LogicalShift.result .LogicalOp_ORR false
+        (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands movW19) (KitL1.onGpr g)).1 =
+      (g[1].setWidth 32).setWidth 64 := by
+  simp [IsaWitness.Forms.Impl.Forms.LogicalShift.result, movW19,
+      IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands, KitL1.rd32_G, KitL1.rd32G, KitL1.onGpr,
+    IsaWitness.Forms.Impl.Forms.LogicalShift.value, IsaWitness.Forms.Impl.Forms.VariableShift.shift,
+    IsaWitness.Forms.Impl.Forms.LogicalImm.applyOp, IsaWitness.Forms.Impl.Forms.AddSubImm.opnd2,
+    IsaWitness.ModelIface.SailEq.zeroExtend_eq, lsl0, shl0, lo32]
+
+section Alu
+variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
+  (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
+  [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
+variable
+  [IsaWitness.ModelIface.ModelFacts.ForArch]
+  [IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
+  [IsaWitness.ModelIface.Step.S3ExecSet.Facts]
+  [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
+  [IsaWitness.ModelIface.Step.S3MemHelpers.Facts]
+  [IsaWitness.ModelIface.Arch.S3Fetch.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts]
+  [IsaWitness.Cycle.Proof.S3V2Top.Facts (IsaWitness.Forms.Export.Inventory.canon I hI)]
+  [IsaWitness.Cycle.Proof.S3V2Top.Leaves]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreCompose.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreComposeMono.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Debug.Internal.Off.Pmu.Facts]
+  [IsaWitness.ModelIface.Step.UserEndFrame.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
+  [IsaWitness.ModelIface.Step.S3Undef.Facts] [IsaWitness.ModelIface.Arch.S3ProfileOff.Facts]
+  [IsaWitness.ModelIface.Step.StepFacts]
+  {real : Type} [SailReal real] [SailReal.Laws real] (inv : InventoryWitnesses)
+  (words : Nat → BitVec 32) (Site : Nat → State → Prop)
+
+variable (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
+  (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
+  (hP : PrimNoSee) (hClean : CanonSeeClean (IsaWitness.Forms.Export.Inventory.canon I hI))
+  (hDraws : ∀ (f : Form) (W : FormWitness f), (IsaWitness.Forms.Export.Inventory.canon I hI) f =
+      some W → ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe)
+include hCL hS4 hP hClean hDraws
+
+/-- **`add x8, x8, #1`** at index `k`: PC + 4, `X8 := X8 + 1`, and the reach/memory pair. -/
+theorem addX8One (k : Nat) (hwk : words k = @site{pushWord20}#32)
+    (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t) :
+    t.regs._PC = s.regs._PC + 4#64 ∧
+      t.regs.gpr = s.regs.gpr.setIfInBounds 8 (s.regs.gpr[8] + 1#64) ∧
+      ∃ sExec, (∃ sF drawn, ReachExec (seeReset s) sF sExec drawn (words k)) ∧
+        t.mem = sExec.mem :=
+  Step.regStep I hI inv words Site hCL hS4 hP hClean hDraws k _
+    IsaWitness.Forms.Impl.Forms.AddSubImm.Add.data rfl (by rw [hwk]; decide +kernel) _ _ _
+    (IsaWitness.Forms.Impl.Forms.AddSubImm.writeResult false false addX8)
+    (IsaWitness.Forms.Impl.Forms.AddSubImm.resultFootprint false addX8) addX8
+    (encode_addX8.trans hwk.symm)
+    (SvebM1b.btiCases_shape _ _ _ addX8 _ _ _ (KitL1.addSubImm_prog false false addX8) real)
+    (KitL1.addSubImm_hW false false addX8) 8 (fun g => g[8] + 1#64) addX8_gpr hsl s t hR hcyc
+
+/-- **`mov x29, sp`** at index `k`. -/
+theorem movX29Step (k : Nat) (hwk : words k = @site{pushWord2}#32)
+    (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t) :
+    Step.RegOut (words k) s t 29 (KitL1.addSubImmU false movX29 (projRegs s)).1
+      (KitL1.userNZCV (projRegs s)) :=
+  Step.nzcvStep I hI inv words Site hCL hS4 hP hClean hDraws k _
+      IsaWitness.Forms.Impl.Forms.AddSubImm.Add.data rfl
+    (by rw [hwk]; decide +kernel) _ _ _
+        (IsaWitness.Forms.Impl.Forms.AddSubImm.writeResult false false movX29)
+    (IsaWitness.Forms.Impl.Forms.AddSubImm.resultFootprint false movX29) movX29
+        (encode_movX29.trans hwk.symm)
+    (SvebM1b.btiCases_shape _ _ _ movX29 _ _ _ (KitL1.addSubImm_prog false false movX29) real)
+    (KitL1.addSubImm_hW false false movX29) 29 (fun u => (KitL1.addSubImmU false movX29 u).1)
+    (KitL1.addSubImm_hWg false false movX29) KitL1.userNZCV (KitL1.addSubImm_hWf_keep false movX29)
+    (KitL1.addSubImm_hK false false movX29 (Or.inl (by decide))) hsl s t hR hcyc
+
+/-- **`add x8, x8, #1`** at index `k` (with the flag/SP/TLS frame). -/
+theorem addX8Step (k : Nat) (hwk : words k = @site{pushWord20}#32)
+    (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t) :
+    Step.RegOut (words k) s t 8 (KitL1.addSubImmU false addX8 (projRegs s)).1
+      (KitL1.userNZCV (projRegs s)) :=
+  Step.nzcvStep I hI inv words Site hCL hS4 hP hClean hDraws k _
+      IsaWitness.Forms.Impl.Forms.AddSubImm.Add.data rfl
+    (by rw [hwk]; decide +kernel) _ _ _
+        (IsaWitness.Forms.Impl.Forms.AddSubImm.writeResult false false addX8)
+    (IsaWitness.Forms.Impl.Forms.AddSubImm.resultFootprint false addX8) addX8
+        (encode_addX8.trans hwk.symm)
+    (SvebM1b.btiCases_shape _ _ _ addX8 _ _ _ (KitL1.addSubImm_prog false false addX8) real)
+    (KitL1.addSubImm_hW false false addX8) 8 (fun u => (KitL1.addSubImmU false addX8 u).1)
+    (KitL1.addSubImm_hWg false false addX8) KitL1.userNZCV (KitL1.addSubImm_hWf_keep false addX8)
+    (KitL1.addSubImm_hK false false addX8 (Or.inl (by decide))) hsl s t hR hcyc
+
+/-- **`cmp w8, #1`** at index `k`. -/
+theorem cmpW8Step (k : Nat) (hwk : words k = @site{pushWord28}#32)
+    (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t) :
+    Step.RegOut (words k) s t 31 (KitL1.addSubImmU true cmpW8 (projRegs s)).1
+      (KitL1.addSubImmU true cmpW8 (projRegs s)).2 :=
+  Step.nzcvStep I hI inv words Site hCL hS4 hP hClean hDraws k _
+      IsaWitness.Forms.Impl.Forms.AddSubImm.Subs.data rfl
+    (by rw [hwk]; decide +kernel) _ _ _
+        (IsaWitness.Forms.Impl.Forms.AddSubImm.writeResult true true cmpW8)
+    (IsaWitness.Forms.Impl.Forms.AddSubImm.resultFootprint true cmpW8) cmpW8
+        (encode_cmpW8.trans hwk.symm)
+    (SvebM1b.btiCases_shape _ _ _ cmpW8 _ _ _ (subsImm_prog cmpW8) real)
+    (KitL1.addSubImm_hW true true cmpW8) 31 (fun u => (KitL1.addSubImmU true cmpW8 u).1)
+    (KitL1.addSubImm_hWg true true cmpW8) (fun u => (KitL1.addSubImmU true cmpW8 u).2)
+    (KitL1.addSubImm_hWf true cmpW8) (KitL1.addSubImm_hK true true cmpW8 (Or.inr rfl))
+    hsl s t hR hcyc
+
+/-- **`cmp x8, x9`** at index `k`. -/
+theorem cmpX8X9Step (k : Nat) (hwk : words k = @site{pushWord6}#32)
+    (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t) :
+    Step.RegOut (words k) s t 31
+      (IsaWitness.Forms.Impl.Forms.AddSubShift.result true true cmpX8X9 (KitL1.onGpr (KitL1.gprVec
+          (projRegs s)))).1
+      (IsaWitness.Forms.Impl.Forms.AddSubShift.result true true cmpX8X9 (KitL1.onGpr (KitL1.gprVec
+          (projRegs s)))).2 :=
+  Step.nzcvStep I hI inv words Site hCL hS4 hP hClean hDraws k _
+      IsaWitness.Forms.Impl.Forms.AddSubShift.Subs.data rfl
+    (by rw [hwk]; decide +kernel) _ _ _
+        (IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult true true cmpX8X9)
+    (IsaWitness.Forms.Impl.Forms.AddSubShift.resultFootprint true cmpX8X9) cmpX8X9
+        (encode_cmpX8X9.trans hwk.symm)
+    (SvebM1b.btiCases_shape _ _ _ cmpX8X9 _ _ _ cmpX8X9_prog real)
+    (fun r => KitL1.flagWrite_hW _ _ _ _ r) 31
+    (fun u => (IsaWitness.Forms.Impl.Forms.AddSubShift.result true true cmpX8X9 (KitL1.onGpr
+        (KitL1.gprVec u))).1)
+    (KitL1.hWg_of_gpr _ 31 (fun g =>
+        (IsaWitness.Forms.Impl.Forms.AddSubShift.result true true cmpX8X9 (KitL1.onGpr g)).1)
+      (KitL1.addSub_hWgA true true cmpX8X9))
+    (fun u => (IsaWitness.Forms.Impl.Forms.AddSubShift.result true true cmpX8X9 (KitL1.onGpr
+        (KitL1.gprVec u))).2)
+    (KitL1.addSub_hWf true cmpX8X9) (fun r => KitL1.flagWrite_kept _ _ _ _ r) hsl s t hR hcyc
+
+/-- **`add x9, x0, x8`** at index `k`. -/
+theorem addX9Step (k : Nat) (hwk : words k = @site{pushWord19}#32)
+    (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t) :
+    Step.RegOut (words k) s t 9
+      (IsaWitness.Forms.Impl.Forms.AddSubShift.result false false addX9 (KitL1.onGpr (KitL1.gprVec
+          (projRegs s)))).1
+      (KitL1.userNZCV (projRegs s)) :=
+  Step.nzcvStep I hI inv words Site hCL hS4 hP hClean hDraws k _
+      IsaWitness.Forms.Impl.Forms.AddSubShift.Add.data rfl
+    (by rw [hwk]; decide +kernel) _ _ _
+        (IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult false false addX9)
+    (IsaWitness.Forms.Impl.Forms.AddSubShift.resultFootprint false addX9) addX9
+        (encode_addX9.trans hwk.symm)
+    (SvebM1b.btiCases_shape _ _ _ addX9 _ _ _ addX9_prog real)
+    (fun r => KitL1.flagWrite_hW _ _ _ _ r) 9
+    (fun u => (IsaWitness.Forms.Impl.Forms.AddSubShift.result false false addX9 (KitL1.onGpr
+        (KitL1.gprVec u))).1)
+    (KitL1.hWg_of_gpr _ 9 (fun g =>
+        (IsaWitness.Forms.Impl.Forms.AddSubShift.result false false addX9 (KitL1.onGpr g)).1)
+      (KitL1.addSub_hWgA false false addX9))
+    KitL1.userNZCV (KitL1.addSub_hWf_keep false addX9) (fun r => KitL1.flagWrite_kept _ _ _ _ r)
+    hsl s t hR hcyc
+
+/-- **`mov w19, w1`** at index `k`. -/
+theorem movW19Step (k : Nat) (hwk : words k = @site{pushWord4}#32)
+    (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t) :
+    Step.RegOut (words k) s t 19
+      (IsaWitness.Forms.Impl.Forms.LogicalShift.result .LogicalOp_ORR false
+          (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands movW19)
+        (KitL1.onGpr (KitL1.gprVec (projRegs s)))).1
+      (KitL1.userNZCV (projRegs s)) :=
+  Step.nzcvStep I hI inv words Site hCL hS4 hP hClean hDraws k _
+      IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.data rfl
+    (by rw [hwk]; decide +kernel) _ _ _
+    (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_ORR false false
+        (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands movW19))
+    (IsaWitness.Forms.Impl.Forms.LogicalShift.footprint false
+        (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands movW19)) movW19
+            (encode_movW19.trans hwk.symm)
+    (SvebM1b.btiCases_shape _ _ _ movW19 _ _ _ movW19_prog real)
+    (fun r => KitL1.flagWrite_hW _ _ _ _ r) 19
+    (fun u => (IsaWitness.Forms.Impl.Forms.LogicalShift.result .LogicalOp_ORR false
+        (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands movW19)
+      (KitL1.onGpr (KitL1.gprVec u))).1)
+    (KitL1.hWg_of_gpr _ 19 (fun g =>
+        (IsaWitness.Forms.Impl.Forms.LogicalShift.result .LogicalOp_ORR false
+      (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands movW19) (KitL1.onGpr g)).1)
+      (KitL1.logical_hWgA .LogicalOp_ORR false false
+          (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands movW19)))
+    KitL1.userNZCV (KitL1.logical_hWf_keep .LogicalOp_ORR false
+        (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands movW19))
+    (fun r => KitL1.flagWrite_kept _ _ _ _ r) hsl s t hR hcyc
+
+/-- The user frame of `movX29Step` (`Step.regKeep`). -/
+theorem movX29Keep (k : Nat) (hwk : words k = @site{pushWord2}#32)
+    (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t) :
+    (∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128) ∧
+      SvebM1b.ExtraKept s.regs t.regs :=
+  Step.regKeep I hI inv words Site hCL hS4 hP hClean hDraws k _
+      IsaWitness.Forms.Impl.Forms.AddSubImm.Add.data rfl
+    (by rw [hwk]; decide +kernel) _ _ _
+        (IsaWitness.Forms.Impl.Forms.AddSubImm.writeResult false false movX29)
+    (IsaWitness.Forms.Impl.Forms.AddSubImm.resultFootprint false movX29) movX29
+        (encode_movX29.trans hwk.symm)
+    (SvebM1b.btiCases_shape _ _ _ movX29 _ _ _ (KitL1.addSubImm_prog false false movX29) real)
+    (KitL1.addSubImm_hW false false movX29) 29 (fun u => (KitL1.addSubImmU false movX29 u).1)
+    (KitL1.addSubImm_hWg false false movX29) KitL1.userNZCV (KitL1.addSubImm_hWf_keep false movX29)
+    (KitL1.addSubImm_hK false false movX29 (Or.inl (by decide)))
+        (KitL1.addSubImm_hWx false false movX29) hsl s t hR hcyc
+
+/-- The user frame of `addX8Step` (`Step.regKeep`). -/
+theorem addX8Keep (k : Nat) (hwk : words k = @site{pushWord20}#32)
+    (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t) :
+    (∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128) ∧
+      SvebM1b.ExtraKept s.regs t.regs :=
+  Step.regKeep I hI inv words Site hCL hS4 hP hClean hDraws k _
+      IsaWitness.Forms.Impl.Forms.AddSubImm.Add.data rfl
+    (by rw [hwk]; decide +kernel) _ _ _
+        (IsaWitness.Forms.Impl.Forms.AddSubImm.writeResult false false addX8)
+    (IsaWitness.Forms.Impl.Forms.AddSubImm.resultFootprint false addX8) addX8
+        (encode_addX8.trans hwk.symm)
+    (SvebM1b.btiCases_shape _ _ _ addX8 _ _ _ (KitL1.addSubImm_prog false false addX8) real)
+    (KitL1.addSubImm_hW false false addX8) 8 (fun u => (KitL1.addSubImmU false addX8 u).1)
+    (KitL1.addSubImm_hWg false false addX8) KitL1.userNZCV (KitL1.addSubImm_hWf_keep false addX8)
+    (KitL1.addSubImm_hK false false addX8 (Or.inl (by decide)))
+        (KitL1.addSubImm_hWx false false addX8) hsl s t hR hcyc
+
+/-- The user frame of `cmpW8Step` (`Step.regKeep`). -/
+theorem cmpW8Keep (k : Nat) (hwk : words k = @site{pushWord28}#32)
+    (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t) :
+    (∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128) ∧
+      SvebM1b.ExtraKept s.regs t.regs :=
+  Step.regKeep I hI inv words Site hCL hS4 hP hClean hDraws k _
+      IsaWitness.Forms.Impl.Forms.AddSubImm.Subs.data rfl
+    (by rw [hwk]; decide +kernel) _ _ _
+        (IsaWitness.Forms.Impl.Forms.AddSubImm.writeResult true true cmpW8)
+    (IsaWitness.Forms.Impl.Forms.AddSubImm.resultFootprint true cmpW8) cmpW8
+        (encode_cmpW8.trans hwk.symm)
+    (SvebM1b.btiCases_shape _ _ _ cmpW8 _ _ _ (subsImm_prog cmpW8) real)
+    (KitL1.addSubImm_hW true true cmpW8) 31 (fun u => (KitL1.addSubImmU true cmpW8 u).1)
+    (KitL1.addSubImm_hWg true true cmpW8) (fun u => (KitL1.addSubImmU true cmpW8 u).2)
+    (KitL1.addSubImm_hWf true cmpW8) (KitL1.addSubImm_hK true true cmpW8 (Or.inr rfl))
+    (KitL1.addSubImm_hWx true true cmpW8) hsl s t hR hcyc
+
+/-- The user frame of `cmpX8X9Step` (`Step.regKeep`). -/
+theorem cmpX8X9Keep (k : Nat) (hwk : words k = @site{pushWord6}#32)
+    (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t) :
+    (∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128) ∧
+      SvebM1b.ExtraKept s.regs t.regs :=
+  Step.regKeep I hI inv words Site hCL hS4 hP hClean hDraws k _
+      IsaWitness.Forms.Impl.Forms.AddSubShift.Subs.data rfl
+    (by rw [hwk]; decide +kernel) _ _ _
+        (IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult true true cmpX8X9)
+    (IsaWitness.Forms.Impl.Forms.AddSubShift.resultFootprint true cmpX8X9) cmpX8X9
+        (encode_cmpX8X9.trans hwk.symm)
+    (SvebM1b.btiCases_shape _ _ _ cmpX8X9 _ _ _ cmpX8X9_prog real)
+    (fun r => KitL1.flagWrite_hW _ _ _ _ r) 31
+    (fun u => (IsaWitness.Forms.Impl.Forms.AddSubShift.result true true cmpX8X9 (KitL1.onGpr
+        (KitL1.gprVec u))).1)
+    (KitL1.hWg_of_gpr _ 31 (fun g =>
+        (IsaWitness.Forms.Impl.Forms.AddSubShift.result true true cmpX8X9 (KitL1.onGpr g)).1)
+      (KitL1.addSub_hWgA true true cmpX8X9))
+    (fun u => (IsaWitness.Forms.Impl.Forms.AddSubShift.result true true cmpX8X9 (KitL1.onGpr
+        (KitL1.gprVec u))).2)
+    (KitL1.addSub_hWf true cmpX8X9) (fun r => KitL1.flagWrite_kept _ _ _ _ r)
+        (KitL1.addSub_hWx true true cmpX8X9) hsl s t hR hcyc
+
+/-- The user frame of `addX9Step` (`Step.regKeep`). -/
+theorem addX9Keep (k : Nat) (hwk : words k = @site{pushWord19}#32)
+    (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t) :
+    (∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128) ∧
+      SvebM1b.ExtraKept s.regs t.regs :=
+  Step.regKeep I hI inv words Site hCL hS4 hP hClean hDraws k _
+      IsaWitness.Forms.Impl.Forms.AddSubShift.Add.data rfl
+    (by rw [hwk]; decide +kernel) _ _ _
+        (IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult false false addX9)
+    (IsaWitness.Forms.Impl.Forms.AddSubShift.resultFootprint false addX9) addX9
+        (encode_addX9.trans hwk.symm)
+    (SvebM1b.btiCases_shape _ _ _ addX9 _ _ _ addX9_prog real)
+    (fun r => KitL1.flagWrite_hW _ _ _ _ r) 9
+    (fun u => (IsaWitness.Forms.Impl.Forms.AddSubShift.result false false addX9 (KitL1.onGpr
+        (KitL1.gprVec u))).1)
+    (KitL1.hWg_of_gpr _ 9 (fun g =>
+        (IsaWitness.Forms.Impl.Forms.AddSubShift.result false false addX9 (KitL1.onGpr g)).1)
+      (KitL1.addSub_hWgA false false addX9))
+    KitL1.userNZCV (KitL1.addSub_hWf_keep false addX9) (fun r => KitL1.flagWrite_kept _ _ _ _ r)
+    (KitL1.addSub_hWx false false addX9) hsl s t hR hcyc
+
+/-- The user frame of `movW19Step` (`Step.regKeep`). -/
+theorem movW19Keep (k : Nat) (hwk : words k = @site{pushWord4}#32)
+    (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t) :
+    (∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128) ∧
+      SvebM1b.ExtraKept s.regs t.regs :=
+  Step.regKeep I hI inv words Site hCL hS4 hP hClean hDraws k _
+      IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.data rfl
+    (by rw [hwk]; decide +kernel) _ _ _
+    (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_ORR false false
+        (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands movW19))
+    (IsaWitness.Forms.Impl.Forms.LogicalShift.footprint false
+        (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands movW19)) movW19
+            (encode_movW19.trans hwk.symm)
+    (SvebM1b.btiCases_shape _ _ _ movW19 _ _ _ movW19_prog real)
+    (fun r => KitL1.flagWrite_hW _ _ _ _ r) 19
+    (fun u => (IsaWitness.Forms.Impl.Forms.LogicalShift.result .LogicalOp_ORR false
+        (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands movW19)
+      (KitL1.onGpr (KitL1.gprVec u))).1)
+    (KitL1.hWg_of_gpr _ 19 (fun g =>
+        (IsaWitness.Forms.Impl.Forms.LogicalShift.result .LogicalOp_ORR false
+      (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands movW19) (KitL1.onGpr g)).1)
+      (KitL1.logical_hWgA .LogicalOp_ORR false false
+          (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands movW19)))
+    KitL1.userNZCV (KitL1.logical_hWf_keep .LogicalOp_ORR false
+        (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands movW19))
+    (fun r => KitL1.flagWrite_kept _ _ _ _ r) (KitL1.logical_hWx .LogicalOp_ORR false false
+      (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands movW19)) hsl s t hR hcyc
+
+end Alu
+end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Push

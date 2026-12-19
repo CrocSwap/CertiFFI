@@ -1,0 +1,37 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LtbDataExit
+public section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LtbDataJoint
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbData CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbDataExit
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbDataArm
+open IsaWitness.Forms.Impl
+open IsaWitness.Forms.Impl.Forms.AddSubShift (rd64)
+open Sail ArmFull ArmFull.Functions
+set_option maxHeartbeats 1800000
+set_option maxRecDepth 20000
+
+/-- All premises of the shared missing-byte exit at the card's first LDP. -/
+theorem joint {real : Type} [SailReal real] [SailReal.Laws real] :
+    ∃ (s : State) (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State) (w : BitVec 32),
+      Start real FormInventory.fullInventory s c acc w sF ∧ seeReset s = s ∧
+      s.regs._PC.toNat % 4 = 0 ∧ IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s ∧
+      (∀ x c', Translate.cfgAt s x = some c' → c'.regime = .Regime_EL20) ∧
+      s.regs.PSTATE.BTYPE = 0#2 ∧ fetchWord? s s.regs._PC = some w ∧
+      CardNoRetry.NonRaiserWord w = true ∧
+      classifyForm w = some Forms.LoadStore.LdpOffset.form ∧
+      ∃ x : Forms.LoadStore.LdpOffset.Fields, Forms.LoadStore.LdpOffset.encode x = w ∧
+        x.sf = 1#1 ∧ Forms.LoadStore.LdpOffset.ovLDP x = false ∧ x.Rn.toNat ≠ 31 ∧
+        (rd64 x.Rn s.regs + Forms.LoadStore.LdpOffset.offset x).toNat + 16 ≤ 2 ^ 55 ∧
+        (Translate.el0ReadByte? s (rd64 x.Rn s.regs + Forms.LoadStore.LdpOffset.offset x +
+          BitVec.ofNat 64 0)).isSome = false := by
+    obtain ⟨c, acc, sF, B⟩ := startP real
+    exact ⟨stS, c, acc, sF, 0x@@ltb0:x@@#32, B, seeReset_stS, by rw [pc]; decide,
+      readDescDisjoint, host.1, btype, fetch, by decide +kernel, clsP, fieldsP,
+      by decide +kernel, rfl, by decide +kernel, by decide, by decide +kernel,
+      by change (Translate.el0ReadByte? stS 0x100008#64).isSome = false; rw [missing]; rfl⟩
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LtbDataJoint

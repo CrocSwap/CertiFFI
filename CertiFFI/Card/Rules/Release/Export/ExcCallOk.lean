@@ -9,7 +9,7 @@ import IsaWitness.ModelIface.Core.Export.ModelFacts
 public import CertiFFI.Card.Rules.Release.Export.SveV1.P.Terminal
 public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRunUserOk
 public import IsaWitness.ModelIface.Arch.Export.S3TakeExcSveSme
-public import IsaWitness.ModelIface.Step.Export.UserSpAlign
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.Internal.S3CallSub.Exc
 public import IsaWitness.ModelIface.Step.Export.UserSvcObserver
 public import IsaWitness.ModelIface.Core.Export.InstrFrameFacts
 public import IsaWitness.ModelIface.Step.Export.HalfA4

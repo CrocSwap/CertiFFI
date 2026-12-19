@@ -1,0 +1,105 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LtbDataArm
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LdpMissing
+public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
+/-! D2479. Card word zero fetches successfully. Its LDP cannot read X1 + 8.
+The real cycle leaves EL0. Classification of the exit belongs to the card. -/
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbDataExit
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbData CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbDataArm
+open Sail ArmFull ArmFull.Functions
+set_option autoImplicit false
+set_option maxRecDepth 20000
+set_option maxHeartbeats 1800000
+
+/-- The host regime and the TGE route hold together at this cycle start. -/
+theorem host :
+    (∀ x c, cfgAt stS x = some c → c.regime = .Regime_EL20) ∧
+    _get_HCR_EL2_Type_TGE (Register.HCR_EL2.get stS.regs) = 1#1 := by
+  refine ⟨?_, by decide +kernel⟩
+  intro x c hc
+  rcases IsaWitness.ModelIface.Arch.L3A.Chain.halves stS x with h | h <;> rw [h] at hc
+  all_goals
+    have he := congrArg (Option.map Cfg.regime) hc
+    exact Option.some.inj (he.symm.trans (by rfl))
+
+theorem missing : el0ReadByte? stS 0x100008#64 = none := by
+  unfold el0ReadByte?
+  rw [LtbData.mem]
+  decide +kernel
+
+theorem fetch : fetchWord? stS stS.regs._PC = some 0x@@ltb0:x@@#32 := by
+  rw [← hwP]
+  exact fetchWord_of_code codeP
+
+theorem abortRun (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF t : State),
+      Start real FormInventory.fullInventory stS c acc 0x@@ltb0:x@@#32 sF ∧
+      (__TopLevel (real := real) () : SailM Unit) stS = .ok () t ∧
+      t.regs.PSTATE.EL ≠ 0#2 := by
+  obtain ⟨c, acc, sF, B⟩ := startP real
+  obtain ⟨t, run, ne⟩ := LdpMissing.exitOfMissing B seeReset_stS (by rw [pc]; decide)
+    readDescDisjoint host.1 btype fetch (by decide +kernel) clsP fieldsP
+    (by decide +kernel) rfl (by decide +kernel) (by decide) (by decide +kernel)
+    (by change (el0ReadByte? stS 0x100008#64).isSome = false; rw [missing]; rfl)
+  exact ⟨c, acc, sF, t, B, run, ne⟩
+
+private noncomputable def misses (x : BitVec 64) : Bool :=
+  (cfgAt stS 0#64).all fun c =>
+    (okResult (translate c byteC ⟨false,true,false,true⟩ x)).isNone
+private theorem test :
+    (List.range 32).all (fun i => misses (0x100008#64 + BitVec.ofNat 64 i)) = true := by
+  decide +kernel
+
+theorem absent : ∀ i < 32,
+    el0ReadByte? stS (0x100008#64 + BitVec.ofNat 64 i) = none := by
+  intro i hi
+  have h := List.all_eq_true.mp test i (List.mem_range.mpr hi)
+  unfold misses at h
+  have hc : cfgAt stS (0x100008#64 + BitVec.ofNat 64 i) = cfgAt stS 0#64 :=
+    SvebViewKeep.cfgAt_sameHalf _ _ _ (by
+      rw [show 0x100008#64 + BitVec.ofNat 64 i = BitVec.ofNat 64 (0x100008 + i) from
+        (BitVec.ofNat_add 0x100008 i).symm]
+      simp only [BitVec.getLsbD_ofNat]
+      simp [Nat.testBit_lt_two_pow (show 0x100008 + i < 2 ^ 55 by omega)])
+  unfold el0ReadByte?
+  rw [hc, LtbData.mem]
+  cases e : cfgAt stS 0#64 with
+  | none => rfl
+  | some c =>
+    rw [e] at h
+    simp only [Option.all_some, Option.isNone_iff_eq_none] at h
+    simp [h]
+
+/-- Walk descriptors for the 35 instruction fetches are backed RAM. -/
+theorem backed : ∀ j < 35, ∀ c, cfgAt stS (0x48#64 + BitVec.ofNat 64 (4 * j)) = some c →
+    ∀ a ∈ (translate c (memOf stS) fetchAccess
+      (0x48#64 + BitVec.ofNat 64 (4 * j))).reads, ∀ i < 8,
+    (stS.mem.get? (a + i)).isSome ∧ isMMIO (a + i) = false := by
+  intro j hj c hc a ha i hi
+  have lay := @SynCore.layout_F inputs ⟨(0x48#64 + BitVec.ofNat 64 (4 * j), c), hc⟩
+  obtain ⟨l, hl, _, bound, _⟩ := IsaWitness.ModelIface.Arch.L3A.Chain.chain_reads lay _ _ a ha
+  unfold CertiFFI.Card.Tests.State.W11.tbM at bound
+  exact @SynCore.backed_F inputs ⟨a + i, by omega⟩
+
+theorem w_absent : ∃ i : Nat, i < 32 := ⟨31, by decide⟩
+
+/-- At word zero the walk actually reads a descriptor. Use its last byte. -/
+theorem w_backed : ∃ j < 35, ∃ c : Translate.Cfg,
+    cfgAt stS (0x48#64 + BitVec.ofNat 64 (4 * j)) = some c ∧ ∃ a,
+    a ∈ (translate c (memOf stS) fetchAccess
+      (0x48#64 + BitVec.ofNat 64 (4 * j))).reads ∧ ∃ i : Nat, i < 8 := by
+  let c := (cfgAt stS 0x48#64).get (by decide +kernel)
+  let reads := (translate c byteC fetchAccess 0x48#64).reads
+  have h : reads ≠ [] := by unfold reads c; decide +kernel
+  refine ⟨0, by decide, c, rfl, reads.head h, ?_, 7, by decide⟩
+  rw [LtbData.mem]
+  exact List.head_mem h
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbDataExit

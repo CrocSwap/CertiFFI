@@ -29,7 +29,7 @@ res = re.findall(r"-> (\S+)", adrp)
 if any(r == "?" or int(r, 16) == ent for r in res): c.fail("an ADRP resolves to the entry or is unresolved: %r" % res)
 if not re.search(r"^\(3\) RELA entries with addend 0x[0-9a-f]+: 0$", out, re.M): c.fail("RELA addend equals the entry")
 # (4) is recomputed here: callsites.py labels a file offset by section ranges including NOBITS sections,
-# whose sh_offset/sh_size cover no file bytes (on d69f2a75 the 0x1405b258-byte .bss "covers" .symtab).
+# whose sh_offset/sh_size cover no file bytes (on d69f2a75 the NOBITS section .bss "covers" .symtab).
 secs = []
 for l in run("readelf", "-SW", img).splitlines():
     m = re.match(r"^\s*\[\s*\d+\]\s+(\S+)\s+(\S+)\s+[0-9a-f]+\s+([0-9a-f]+)\s+([0-9a-f]+)\s+\S+\s*(\S*)", l)

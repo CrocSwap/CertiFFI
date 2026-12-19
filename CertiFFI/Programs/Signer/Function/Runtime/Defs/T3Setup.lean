@@ -2,12 +2,12 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.T3Never
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.IsCanonicalClaim
-public import CertiFFI.Generic.Deploy.Seccomp
+public import CertiFFI.Deploy.Seccomp
 
 @[expose] public noncomputable section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.T3
-open CertiFFI.Generic.Card.LessThanBit
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open OSWitness.Deploy.MemLink OSWitness.Linux IsaWitness.Std.UserView
 open IsaWitness.Std (State)
@@ -47,11 +47,11 @@ def Never.proj (n : Never) (a : Setup) : CycleProj :=
 
 /-- Positive antecedent, same launch view and a nonempty recorded run. -/
 def Never.OK (n : Never) (a : Setup) : Prop :=
-  (a.r.fa = CertiFFI.Generic.Deploy.Seccomp.seccompFa) ∧
+  (a.r.fa = CertiFFI.Deploy.Seccomp.seccompFa) ∧
   (TraceOK a (n.run a) (n.proj a)) ∧
   (Miss a.r n.launch n.post n.obs) ∧
   (Launch a.r a.path a.fp (n.run a) n.k n.post n.launch) ∧
-  (CertiFFI.Generic.Card.LessThanBit.SeqViewV1Data a.r.os Rat (a.deploy (· = n.run a)) a.r.tidOf a.r.main
+  (CertiFFI.Programs.Signer.Function.Card.LessThanBit.SeqViewV1Data a.r.os Rat (a.deploy (· = n.run a)) a.r.tidOf a.r.main
     (n.run a) n.k n.post n.ks)
 
 end CertiFFI.Programs.Signer.Runtime.T3

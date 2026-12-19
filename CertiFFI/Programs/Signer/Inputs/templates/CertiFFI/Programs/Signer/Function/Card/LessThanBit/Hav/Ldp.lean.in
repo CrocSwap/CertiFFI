@@ -1,0 +1,35 @@
+module
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Defs
+public import CertiFFI.Card.Rules.Release.Export.SvebLdpAvoid
+
+/-! **`hav` at the LDP words** (indices 0, 1, 12, 15): `SvebM1b.formAvoidsOkPL_mem` with the userPcall memory adapters. Split from `Hav` (Doug D2451: every module under C-time 60 s). -/
+
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.Hav
+open Sail ArmFull IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
+open IsaWitness.Std.UserView IsaWitness.Std.Cycle.InstrFrame IsaWitness.ModelIface.Model
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.SvebM1b
+
+theorem hav_word0 [IsaWitness.ModelIface.ModelFacts.ForArch] [IsaWitness.ModelIface.Step.StepFacts] :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+      (rebuildAvoid ++ btLocs) @site{ltb0}#32 :=
+  formAvoidsOkPL_mem (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem hav_word1 [IsaWitness.ModelIface.ModelFacts.ForArch] [IsaWitness.ModelIface.Step.StepFacts] :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+      (rebuildAvoid ++ btLocs) @site{ltb1}#32 :=
+  formAvoidsOkPL_mem (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem hav_word12 [IsaWitness.ModelIface.ModelFacts.ForArch] [IsaWitness.ModelIface.Step.StepFacts] :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+      (rebuildAvoid ++ btLocs) @site{ltb12}#32 :=
+  formAvoidsOkPL_mem (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem hav_word15 [IsaWitness.ModelIface.ModelFacts.ForArch] [IsaWitness.ModelIface.Step.StepFacts] :
+    FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+      (rebuildAvoid ++ btLocs) @site{ltb15}#32 :=
+  formAvoidsOkPL_mem (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+end CertiFFI.Programs.Signer.Function.Card.LessThanBit.Hav

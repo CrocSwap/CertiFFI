@@ -1,0 +1,32 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynStrSp
+public import CertiFFI.Card.Bridge.Release.TwoRun.RetOffDefs
+public import CertiFFI.Card.Bridge.Arch.Interface.Translate.Equiv
+public import CertiFFI.Card.Bridge.Arch.Interface.Translate.View
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynStrSpArm
+set_option autoImplicit false
+open IsaWitness.Forms.Impl
+open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.ModelIface.Model Sail ArmFull ArmFull.Functions
+
+/-- The fetch check: every alternative of the fetch translation at the PC has no update. -/
+def fchk : Option Translate.Cfg → Option AccessDescriptor → Bool
+  | some cc, some aa =>
+    (translate cc SynStrSp.b (accessOf aa true) 0x@@page0_72:x@@#64).alts.all
+        (fun a => a.update.isNone)
+  | _, _ => false
+
+/-- The write check: the 8 bytes at VA `0x@@page1_352:x@@` translate for an EL0 aligned write. -/
+def wchk : Option Translate.Cfg → Bool
+  | some cc => (List.range 8).all fun i =>
+      (okResult (translate cc SynStrSp.b ⟨false, false, true, true⟩
+        (BitVec.ofNat 64 (0x@@page1_352:x@@ + i)))).isSome
+  | none => false
+
+/-- The fields of `0x@@SynStrSp:x@@`. -/
+def fieldsW : Forms.LoadStore.StrImmU.Fields :=
+  { v := 1#1, imm12 := 12#12, Rn := 31#5, Rt := 7#5 }
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynStrSpArm

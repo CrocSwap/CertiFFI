@@ -1,0 +1,130 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SvebKit16
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundles
+public import CertiFFI.Card.Tests.State.S3RebuildStartW11
+public import CertiFFI.Card.Rules.Release.Export.SvebLdpAvoid
+public import CertiFFI.Card.Bridge.Release.Export.TwoRunSeeReset
+public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
+public import CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
+public import CertiFFI.Card.Rules.Release.Export.TwoRunLdpScope
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Ready
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Scope
+/-!
+# `Release.Export.D2049.SvebKit16b`: the second part of `SvebKit16` (C4 split)
+
+The banked-register agreement joint witnesses of `SvebKit16`, moved
+here so that each module builds under the C4 module-time limit (launch-1, 2026-12-17). Same
+statements; the cycle agreement they share is proved once (`outAgree`, sve-b). The labels and
+entry facts stay in `SvebKit16`.
+-/
+@[expose] public noncomputable section
+set_option autoImplicit false
+
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SvebKit16b
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SvebKit16
+open ArmFull IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
+open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.TwoRun IsaWitness.Std.Translate
+open IsaWitness.ModelIface.Step.TwoRun.WalkCongr
+open IsaWitness.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
+open CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
+open CertiFFI.Card.Tests.State.W11 CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
+
+set_option maxRecDepth 20000
+set_option maxHeartbeats 1000000
+set_option linter.unusedVariables false
+
+/-- The W11 user cycle keeps every register of outLocs (shared by the five witnesses below, so
+its kernel checks run once: C4 module time). -/
+private theorem outAgree : ∃ t : IsaWitness.Std.State, Agree outLocs (seeReset st).regs t.regs := by
+  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  haveI := IsaWitness.Std.SveV1.stepSupplier
+  haveI := s3V2Leaves_of_remaining
+  haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
+    s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
+  obtain ⟨c, acc, sF, t, -, -, -, B, hav, hcyc, -, -⟩ :=
+    CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundles.w11Bundle Rat
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
+  haveI := IsaWitness.Std.SveV1.stepSupplier
+  have outReach : ∀ l ∈ outLocs, ∀ x ∈ cycleFp, x.overlaps l = false :=
+    disjoint_of_check (by decide +kernel)
+  have outEnd : ∀ l ∈ outLocs, ∀ x ∈ endFp, x.overlaps l = false :=
+    disjoint_of_check (by decide +kernel)
+  have outSub : ∀ l ∈ outLocs, l ∈ rebuildAvoid ++ outExtra := fun l hl => by
+    rcases List.mem_append.1 hl with h | h
+    · exact List.mem_append_left _ (rebuildLocs_sub l h)
+    · exact List.mem_append_right _ h
+  have outAvoid : FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
+      (rebuildAvoid ++ outExtra) 0x@@addZero:x@@#32 :=
+    CertiFFI.Card.Rules.Release.Export.SvebM1b.formAvoidsOkPL_of_checkL (by decide +kernel)
+      (CertiFFI.Card.Rules.Release.Export.SvebM1b.calls_of_btiL (by decide +kernel))
+  have hout : Agree outLocs (seeReset st).regs t.regs :=
+    cycle_keeps_outside outReach outEnd B (fun l hl => List.mem_append_left _ (avoidLocs_sub l hl))
+      outSub outAvoid hcyc
+  exact ⟨t, hout⟩
+
+/-- D2049 joint witness of: TwoRunRegAgree.agree_bankBool. -/
+theorem w_agree_bankBool :
+    Exists fun {ls : List IsaWitness.Std.Loc} => Exists fun {r : ArmFull.Regs} => Exists
+    fun {r' : ArmFull.Regs} => And (IsaWitness.Std.Agree ls r r') (Exists fun {reg :
+    ArmFull.Bank_Bool} => List.instMembership.mem ls (IsaWitness.Std.Loc.bBool reg)) := by
+  obtain ⟨t, hout⟩ := outAgree
+  have hm : (outLocs.any fun l => match l with | .bBool _ => true | _ => false) =
+      true := by decide +kernel
+  obtain ⟨l, hl, hk⟩ := List.any_eq_true.1 hm
+  cases l <;> first | exact ⟨_, _, _, hout, _, hl⟩ | simp at hk
+
+/-- D2049 joint witness of: TwoRunRegAgree.agree_bankSignal. -/
+theorem w_agree_bankSignal :
+    Exists fun {ls : List IsaWitness.Std.Loc} => Exists fun {r : ArmFull.Regs} => Exists
+    fun {r' : ArmFull.Regs} => And (IsaWitness.Std.Agree ls r r') (Exists fun {reg :
+    ArmFull.Bank_Signal} => List.instMembership.mem ls (IsaWitness.Std.Loc.bSignal reg)) := by
+  obtain ⟨t, hout⟩ := outAgree
+  have hm : (outLocs.any fun l => match l with | .bSignal _ => true | _ => false) =
+      true := by decide +kernel
+  obtain ⟨l, hl, hk⟩ := List.any_eq_true.1 hm
+  cases l <;> first | exact ⟨_, _, _, hout, _, hl⟩ | simp at hk
+
+/-- D2049 joint witness of: TwoRunRegAgree.agree_bank64. -/
+theorem w_agree_bank64 :
+    Exists fun {ls : List IsaWitness.Std.Loc} => Exists fun {r : ArmFull.Regs} => Exists
+    fun {r' : ArmFull.Regs} => And (IsaWitness.Std.Agree ls r r') (Exists fun {reg :
+    ArmFull.Bank_BitVec_64} => List.instMembership.mem ls (IsaWitness.Std.Loc.bBitVec_64
+    reg)) := by
+  obtain ⟨t, hout⟩ := outAgree
+  have hm : (outLocs.any fun l => match l with | .bBitVec_64 _ => true | _ => false) =
+      true := by decide +kernel
+  obtain ⟨l, hl, hk⟩ := List.any_eq_true.1 hm
+  cases l <;> first | exact ⟨_, _, _, hout, _, hl⟩ | simp at hk
+
+/-- D2049 joint witness of: TwoRunRegAgree.agree_bank32. -/
+theorem w_agree_bank32 :
+    Exists fun {ls : List IsaWitness.Std.Loc} => Exists fun {r : ArmFull.Regs} => Exists
+    fun {r' : ArmFull.Regs} => And (IsaWitness.Std.Agree ls r r') (Exists fun {reg :
+    ArmFull.Bank_BitVec_32} => List.instMembership.mem ls (IsaWitness.Std.Loc.bBitVec_32
+    reg)) := by
+  obtain ⟨t, hout⟩ := outAgree
+  have hm : (outLocs.any fun l => match l with | .bBitVec_32 _ => true | _ => false) =
+      true := by decide +kernel
+  obtain ⟨l, hl, hk⟩ := List.any_eq_true.1 hm
+  cases l <;> first | exact ⟨_, _, _, hout, _, hl⟩ | simp at hk
+
+/-- D2049 joint witness of: TwoRunRegAgree.agree_bank128. -/
+theorem w_agree_bank128 :
+    Exists fun {ls : List IsaWitness.Std.Loc} => Exists fun {r : ArmFull.Regs} => Exists
+    fun {r' : ArmFull.Regs} => And (IsaWitness.Std.Agree ls r r') (Exists fun {reg :
+    ArmFull.Bank_BitVec_128} => List.instMembership.mem ls (IsaWitness.Std.Loc.bBitVec_128
+    reg)) := by
+  obtain ⟨t, hout⟩ := outAgree
+  have hm : (outLocs.any fun l => match l with | .bBitVec_128 _ => true | _ => false) =
+      true := by decide +kernel
+  obtain ⟨l, hl, hk⟩ := List.any_eq_true.1 hm
+  cases l <;> first | exact ⟨_, _, _, hout, _, hl⟩ | simp at hk
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SvebKit16b

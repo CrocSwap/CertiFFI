@@ -1,0 +1,12 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Bridge.Release.TwoRun.RetOffDefs
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRef
+open IsaWitness.Forms.Impl
+set_option autoImplicit false
+
+def movzW21 : Forms.MoveWide.Fields := @site{fieldsRuntime_decWord25}
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRef

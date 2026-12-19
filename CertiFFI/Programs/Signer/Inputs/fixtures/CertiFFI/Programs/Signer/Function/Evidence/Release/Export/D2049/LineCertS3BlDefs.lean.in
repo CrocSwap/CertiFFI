@@ -1,0 +1,28 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscBlEntry
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3Bl
+set_option autoImplicit false
+open Sail ArmFull IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle
+open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open CertiFFI.Card.Rules.Release.Export.LineCert (siteBl Ready)
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3 (WithS3Facts cclF s4F pnsF)
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarBl (stS)
+open CertiFFI.Card.Execution.Assumptions
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+
+/-- The `BL` word. -/
+abbrev blW : BitVec 32 := 0x@@branchLink:x@@#32
+
+/-- The one-word line `[BL]`: its words and site. -/
+abbrev wordsB : Nat → BitVec 32 := fun _ => blW
+
+abbrev siteB : Nat → State → Prop := fun _ u => siteBl blW u
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3Bl

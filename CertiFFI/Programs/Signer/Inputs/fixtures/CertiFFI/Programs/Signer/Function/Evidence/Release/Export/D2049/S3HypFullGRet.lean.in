@@ -1,0 +1,174 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundles
+public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3Ret
+public import CertiFFI.Card.Rules.Release.Export.SvebRetArm
+public import CertiFFI.Card.Rules.Release.Export.SvebCanon
+public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
+
+/-!
+# `Release.Export.D2049.S3HypFullGRet`: the `ret_arm` joint witness at a real RET reach
+
+`stRBundle`: at pipeline's `D2049.LineCertS3Ret.stR` (lessThanBit's CT0 entry `stK true` with its
+PC at `0x108`, word 34 `ret` = `0x@@ltb34:x@@`), the S3 start bundle (`start_of_entry` from `stR`'s
+entry facts), a user cycle (`progress_of_code`, the RET form run by `SvebRetArm.ret_arm`), and its
+`InstrDetail`, so a reach of the `ret`'s decode exists (reviewer-2 10:43Z, D2157: the premise's
+reach domain is non-empty). `ret_arm_witness` is stated at `stR` and that word. The reach comes
+through a user cycle, so it is taken at the WITNESS-ONLY real carrier `D2049.RatCarrier`.
+-/
+
+@[expose] public noncomputable section
+set_option autoImplicit false
+
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.S3HypFullGRet
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
+open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
+open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open Sail ArmFull ArmFull.Functions IsaWitness.Release
+open IsaWitness.Release.Export CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundles
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3Ret (stR seeReset_R chip_R os_R run_R cfgScope_R
+  emu_R userP_R nextR ls64_R wordR codeAtR pc_R quiet_R)
+open CertiFFI.Card.Rules.Release.Export.SveV1Closed (I0 hI0)
+
+local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
+local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := s3V2Leaves_of_remaining
+local instance :
+    IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
+  s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
+
+set_option maxRecDepth 20000
+set_option maxHeartbeats 1800000
+
+private theorem detail_of_instrCycle {real : Type} [SailReal real] {inv : InventoryWitnesses}
+    {u t sF : State} {w : BitVec 32} (hcyc : InstrCycle real inv u t)
+    (hf : __FetchInstr u.regs._PC u = .ok (.__A64, w) sF) : InstrDetail real inv u t w := by
+  obtain ⟨-, out, noExc, -⟩ := hcyc
+  cases out with
+  | instr w' sFetch sX sExec sMid d c hform hfetch hexec hmid hend hel =>
+    rw [hf] at hfetch
+    cases hfetch
+    exact ⟨sX, sExec, sMid, d, c, hform, hexec, hmid, hend⟩
+  | exc cls h => exact absurd h (noExc cls)
+
+/-- The RET form's run at a cycle start with the S3 bundle: `SvebRetArm.ret_arm`, its BTI premise
+by `site_bti` (BTYPE is 0 at every S3 start). -/
+private theorem retRunOk {real : Type} [SailReal real] {c : Translate.Cfg}
+    {acc : AccessDescriptor} {u : State}
+    (H : S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory
+      IsaWitness.Release.Export.FormInventory.fullInventory u c acc)
+    (hbt : u.regs.PSTATE.BTYPE = 0#2) :
+    FormRunOkAt real IsaWitness.Release.Export.FormInventory.fullInventory u 0x@@ltb34:x@@#32 := by
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid
+  have H' : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0 hI0)
+      IsaWitness.Release.Export.FormInventory.fullInventory u c acc := by
+    rw [CertiFFI.Card.Rules.Release.Export.SvebM1b.canon_eq_full]; exact H
+  exact CertiFFI.Card.Rules.Release.Export.SvebM1b.ret_arm I0 hI0 H' 0x@@ltb34:x@@#32 (by decide +kernel)
+    ⟨30#5⟩ (by decide) (fun s0 ⟨_, _, reach⟩ s' hs' => by
+      have hb := CertiFFI.Card.Rules.Release.Export.SvebM1b.site_bti IsaWitness.Export.S4.s4_fetchInstr
+        IsaWitness.Forms.Impl.Forms.Branch.RET.form.seeIndex H reach hbt
+      have e : btiFault s' = btiFault { s0 with regs := (Register.SEE.set
+          IsaWitness.Forms.Impl.Forms.Branch.RET.form.seeIndex s0.regs) } := by
+        unfold btiFault; rw [hs']
+      rw [e]; exact hb)
+
+/-- **The `stR` bundle.** At `LineCertS3Ret.stR` (its own SEE reset), word `ret` (`0x@@ltb34:x@@`):
+the S3 start bundle, a user cycle, its `.instr` detail, and a reach of the word's decode. -/
+theorem stRBundle (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF t sF' sX : State)
+      (drawn : __InstrEnc × BitVec 32),
+      Start real IsaWitness.Release.Export.FormInventory.fullInventory stR c acc 0x@@ltb34:x@@#32 sF ∧
+      UserCycle real IsaWitness.Release.Export.FormInventory.fullInventory stR t ∧
+      InstrDetail real IsaWitness.Release.Export.FormInventory.fullInventory (seeReset stR) t
+        0x@@ltb34:x@@#32 ∧
+      ReachExec (seeReset stR) sF' sX drawn 0x@@ltb34:x@@#32 := by
+  haveI := IsaWitness.Export.S3Fetch.facts
+  haveI := IsaWitness.Release.Export.FormInventory.formsOpen
+  haveI := IsaWitness.Release.missingSysStep_inst
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨c, acc, sF, B⟩ := start_of_entry (real := real) (s := stR) chip_R os_R run_R
+    cfgScope_R emu_R userP_R nextR (fun h => absurd h (by rw [ls64_R]; decide)) (fun _ _ h => h)
+  rw [wordR] at B
+  have hst := seeReset_R
+  have H := B.H
+  rw [hst] at H
+  have hIn : InScope stR stR.regs._PC acc c := by cases H.tr <;> assumption
+  have sc : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF stR :=
+    ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, by rw [pc_R]; decide,
+      H.ready.cfg.debugOff.mdscr.1, ⟨acc, c, H.hacc, hIn⟩⟩
+  have hfw : fetchWord? stR stR.regs._PC = some 0x@@ltb34:x@@#32 := by
+    have h := fetchWord_of_code codeAtR
+    rw [wordR] at h; exact h
+  have hbt : stR.regs.PSTATE.BTYPE = 0#2 := by
+    rw [← hst]; exact CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3Ret.btype_R
+  obtain ⟨t, hcyc⟩ :
+      ∃ t, UserCycle real IsaWitness.Release.Export.FormInventory.fullInventory stR t :=
+    progress_of_code B.H B.hcs B.hWR B.hRS (by rw [hst]; exact quiet_R) 0x@@ltb34:x@@#32
+      (by rw [hst]; exact hfw) (by rw [hst]; exact sc) (by rw [hst]; exact retRunOk H hbt)
+      (by decide +kernel) (fun _ _ h => h)
+  have hd := detail_of_instrCycle hcyc B.hfetch
+  obtain ⟨sX, -, -, -, -, -, ⟨sF', drawn, r⟩, -⟩ := hd
+  exact ⟨c, acc, sF, t, sF', sX, drawn, B, hcyc, detail_of_instrCycle hcyc B.hfetch, r⟩
+
+/-- D2049 joint witness of `IsaWitness.Release.Export.SvebM1b.ret_arm` at `LineCertS3Ret.stR`
+with its word `ret` (`0x@@ltb34:x@@`, at its true PC `0x108`); the RET premise's reach domain is
+non-empty there (`stRBundle`). -/
+theorem ret_arm_witness :
+    Exists fun {Q : ∀ {α : Type}, IsaWitness.Std.State → IsaWitness.Std.Call α → Prop} => Exists
+    fun {V : IsaWitness.Std.Prog → Prop} => Exists fun (I : IsaWitness.Forms.Api.Instance (fun
+    {α} => Q) V) => Exists fun (hI : I.data = IsaWitness.Forms.Export.data) => Exists fun
+    [IsaWitness.Forms.Export.Inventory.MissingSysValid (fun {α} => Q) V] => Exists fun
+    [IsaWitness.ModelIface.ModelFacts.ForArch] => And IsaWitness.ModelIface.Arch.S3Fetch.Facts
+    (And IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts (And
+    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts (And
+    IsaWitness.ModelIface.Step.S3ExecSet.Facts (And IsaWitness.ModelIface.Step.S3ExecChain.Facts
+    (And IsaWitness.ModelIface.Step.S3MemHelpers.Facts (And
+    IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts (And
+    IsaWitness.ModelIface.Step.S3Undef.Facts (And IsaWitness.ModelIface.Arch.S3ProfileOff.Facts
+    (And IsaWitness.ModelIface.Step.StepFacts (Exists fun {real : Type} => Exists fun
+    [Sail.SailReal real] => Exists fun {inv : IsaWitness.Std.Cycle.InventoryWitnesses} => Exists
+    fun {u : IsaWitness.Std.State} => Exists fun {c0} => Exists fun {acc} => And
+    (IsaWitness.Std.Cycle.Proof.S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I hI) inv u
+    c0 acc) (Exists fun (w : BitVec 32) => And (Eq (IsaWitness.Std.Cycle.classifyForm w)
+    (Option.some IsaWitness.Forms.Impl.Forms.Branch.RET.form)) (Exists fun x => And (Eq
+    (IsaWitness.Forms.Impl.Forms.Branch.RET.encode x) w) (∀ (s0 : IsaWitness.Std.State), (Exists
+    fun sF => Exists fun drawn => IsaWitness.Std.Cycle.ReachExec u sF s0 drawn w) → ∀ (s' :
+    IsaWitness.Std.State), Eq s'.regs (ArmFull.Register.SEE.set
+    IsaWitness.Forms.Impl.Forms.Branch.RET.form.seeIndex s0.regs) → Eq (IsaWitness.Std.btiFault
+    s') Bool.false))))))))))))))) := by
+  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  obtain ⟨c, acc, sF, t, sF', sX, drawn, B, hcyc, -, r⟩ := stRBundle Rat
+  have H := B.H
+  rw [seeReset_R] at H r
+  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid
+  have H' : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0 hI0)
+      IsaWitness.Release.Export.FormInventory.fullInventory stR c acc := by
+    rw [CertiFFI.Card.Rules.Release.Export.SvebM1b.canon_eq_full]; exact H
+  have hbt : stR.regs.PSTATE.BTYPE = 0#2 := by
+    rw [← seeReset_R]; exact CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3Ret.btype_R
+  refine ⟨@IsaWitness.Std.Cycle.Proof.CensusEncQV2, IsaWitness.Release.Export.FormInventory.quiet,
+      CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0, CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0,
+      CertiFFI.Card.Rules.Release.Export.SveV1Closed.missingSysValid, inferInstance, inferInstance,
+      inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+      inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, Rat,
+      inferInstance, _, stR, c, acc, H', 0x@@ltb34:x@@#32,
+    by decide +kernel, ⟨30#5⟩, by decide +kernel, fun s0 ⟨sF0, drawn0, reach⟩ s' hs' => ?_⟩
+  have hb := CertiFFI.Card.Rules.Release.Export.SvebM1b.site_bti IsaWitness.Export.S4.s4_fetchInstr
+    IsaWitness.Forms.Impl.Forms.Branch.RET.form.seeIndex H reach hbt
+  have e : btiFault s' = btiFault { s0 with regs := (Register.SEE.set
+      IsaWitness.Forms.Impl.Forms.Branch.RET.form.seeIndex s0.regs) } := by
+    unfold btiFault; rw [hs']
+  rw [e]; exact hb
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.S3HypFullGRet

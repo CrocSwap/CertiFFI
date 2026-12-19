@@ -8,21 +8,21 @@ set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.Reached
 open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard
 open OSWitness.Linux (linuxOS LinuxK)
-open CertiFFI.Generic.Card.LessThanBit
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open IsaWitness.Std (State)
-open IsaWitness.Std.UserView.Abi (Image)
+open CertiFFI.Card.Rules.Std.UserView.Abi (Image)
 open T3 (runN)
 
 theorem body {vvar vdso : VA} {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)}
     {tidOf : Nat → Nat} {main : Nat} {F : VA → Prop} {base lb pa pb : BitVec 64}
-    {img : Image} {sealOff : Nat} {s t : State} {k : LinuxK}
+    {img : CertiFFI.Card.Rules.Std.UserView.Abi.Image} {sealOff : Nat} {s t : State} {k : LinuxK}
     {a0 a1 a2 a3 b0 b1 b2 b3 ret : BitVec 64}
     (hU : CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s))
     (hq : LinuxQuiet (tidOf main) F k (userSide s)) (hi : RseqCsIsolated (tidOf main) k)
     (hs : CardEntryS base pa pb s) (hr : ResidentX base pa pb s)
     (h : SailCycleV42 Rat s t) (ht : t.regs.PSTATE.EL = 0#2)
-    (hn : (abiView (userSide t)).pc ≠ base)
+    (hn : (CertiFFI.Card.OS.Standard.abiView (userSide t)).pc ≠ base)
     (hts : CardEntryS base pa pb t) (htr : ResidentX base pa pb t) :
     TrustVBody vvar vdso fa Rat D tidOf main F base lb img sealOff
       (runN main s [t] ((linuxOS vvar vdso fa).Output k)) [t] [k,k] := by

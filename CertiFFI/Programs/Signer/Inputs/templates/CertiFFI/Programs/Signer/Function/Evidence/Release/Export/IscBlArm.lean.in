@@ -1,0 +1,126 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarBlStart
+public import CertiFFI.Card.Rules.Release.Export.CardBlArm
+public import CertiFFI.Card.Tests.State.S3RebuildStartW11
+public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
+public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.S4
+public import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
+public import CertiFFI.Card.Bridge.Release.Export.DrawsPure
+
+/-!
+# Joint non-vacuity of `KitBranch.blArm` (D2049, Cards 2 Plan 2)
+
+At `IscVarBl.stS` (the isCanonical entry with word 0 `bl #+8`, `@site{branchLink}`):
+* `startBl`: `S3Rebuild.Start` there;
+* `bl_arm`: `blArm` applies with every hypothesis discharged (BTI from `SvebM1b.site_bti`).
+-/
+
+@[expose] public noncomputable section
+set_option autoImplicit false
+
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscBlArm
+open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
+open IsaWitness.Std.Translate IsaWitness.Std.UserView IsaWitness.Std.Release
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open IsaWitness.Forms.Impl
+
+local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
+local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := s3V2Leaves_of_remaining
+local instance :
+    IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
+  s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
+
+set_option maxRecDepth 20000
+set_option maxHeartbeats 1800000
+
+/-! ## `Bl`: `bl #+8` at `IscVarBl.stS` -/
+
+theorem hwBl : codeWord @site{branchLinkByte0}#8 @site{branchLinkByte1}#8 @site{branchLinkByte2}#8 @site{branchLinkByte3}#8 = @site{branchLink}#32 := by decide
+
+theorem codeBl : CodeAtPC IscVarBl.stS IscVarBl.stS.regs._PC @site{branchLinkByte0}#8 @site{branchLinkByte1}#8 @site{branchLinkByte2}#8 @site{branchLinkByte3}#8 := by
+  have b0 := IscVarBl.readByte 0x48 (by omega)
+  have b1 := IscVarBl.readByte 0x49 (by omega)
+  have b2 := IscVarBl.readByte 0x4a (by omega)
+  have b3 := IscVarBl.readByte 0x4b (by omega)
+  unfold CodeAtPC
+  rw [IscVarBl.pc, show (0x48#64 + 1 : BitVec 64) = BitVec.ofNat 64 0x49 from rfl,
+    show (0x48#64 + 2 : BitVec 64) = BitVec.ofNat 64 0x4a from rfl,
+    show (0x48#64 + 3 : BitVec 64) = BitVec.ofNat 64 0x4b from rfl,
+    show (0x48#64 : BitVec 64) = BitVec.ofNat 64 0x48 from rfl]
+  exact ⟨by rw [b0.1]; decide +kernel, by rw [b1.1]; decide +kernel, by rw [b2.1]; decide +kernel,
+    by rw [b3.1]; decide +kernel, b0.2, b1.2, b2.2, b3.2⟩
+
+theorem clsBl : classifyForm @site{branchLink}#32 = some Forms.Branch.BL.form := by decide +kernel
+
+/-- **`start_of_entry` at `IscVarBl.stS`.** -/
+theorem startBl (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      Start real IsaWitness.Release.Export.FormInventory.fullInventory IscVarBl.stS c acc
+        @site{branchLink}#32 sF := by
+  have hst := IscVarBl.seeReset_stS
+  have N : NextWordFacts IsaWitness.Release.Export.FormInventory.fullInventory IscVarBl.stS
+      @site{branchLinkByte0}#8 @site{branchLinkByte1}#8 @site{branchLinkByte2}#8 @site{branchLinkByte3}#8 :=
+    { hcfg := IscVarBl.cfg0
+      hal := by rw [IscVarBl.pc]; decide
+      hcode := codeBl
+      hcls := by
+        rw [hwBl]
+        exact ⟨Forms.Branch.BL.form, clsBl, by decide +kernel⟩
+      hldxp := by rw [hwBl]; decide +kernel
+      himp := by rw [hwBl]; decide +kernel
+      hesb := by rw [hwBl]; decide +kernel
+      h357 := by
+        rw [hwBl]
+        exact ⟨by decide +kernel, (fun h => by cases h), (fun h => by cases h)⟩
+      hretry := by
+        rw [hwBl]; intro f0 f h0 hab
+        rw [clsBl] at h0; cases h0
+        have above : (match classifyFormAbove Forms.Branch.BL.form.seeIndex
+            @site{branchLink}#32 with
+          | some g => (IsaWitness.Release.Export.FormInventory.fullInventory g).isSome
+          | none => true) = true := by decide +kernel
+        rw [hab] at above; exact above }
+  have hls : featureAt IscVarBl.stS.regs .FEAT_LS64 = false := by decide +kernel
+  have h := start_of_entry (real := real) (s := IscVarBl.stS) (by rw [hst]; exact IscVarBl.chip)
+    (by rw [hst]; exact IscVarBl.maintained) (by rw [hst]; exact IscVarBl.entryRun)
+    (by rw [hst]; exact IscVarBl.cfgScope) (by rw [hst]; exact IscVarBl.emu)
+    (by rw [hst]; exact IscVarBl.userP) (by rw [hst]; exact N)
+    (fun h => by rw [hst, hls] at h; cases h) (fun _ _ h => h)
+  rw [hwBl] at h
+  exact h
+
+
+
+/-! ## The arm -/
+
+/-- **Joint non-vacuity of `KitBranch.blArm`** at `IscVarBl.stS` (`bl #+8`). -/
+theorem bl_arm (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      Start real IsaWitness.Release.Export.FormInventory.fullInventory IscVarBl.stS c acc
+        @site{branchLink}#32 sF ∧
+      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+        IsaWitness.Release.Export.FormInventory.fullInventory IscVarBl.stS @site{branchLink}#32 := by
+  haveI := IsaWitness.Export.S3Fetch.facts
+  haveI := IsaWitness.Release.Export.FormInventory.formsOpen
+  haveI := IsaWitness.Release.missingSysStep_inst
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨c, acc, sF, B⟩ := startBl real
+  refine ⟨c, acc, sF, B, ?_⟩
+  have H := B.H
+  rw [IscVarBl.seeReset_stS] at H
+  have hS4 := IsaWitness.Export.S4.s4_fetchInstr
+  exact CertiFFI.Card.Rules.Release.Export.KitBranch.blArm
+    (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
+      (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl
+    (fun _ _ h => h) hS4 H @site{branchLink}#32 clsBl 2#26 (by decide +kernel)
+    (fun sF sX drawn reach s' hs' => by
+      have h := SvebM1b.site_bti hS4 Forms.Branch.BL.form.seeIndex H reach IscVarBl.btype
+      unfold btiFault at h ⊢
+      rw [hs']
+      exact h)
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscBlArm

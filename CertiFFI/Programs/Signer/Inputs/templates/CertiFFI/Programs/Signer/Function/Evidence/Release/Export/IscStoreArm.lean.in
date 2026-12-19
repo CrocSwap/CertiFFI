@@ -1,0 +1,188 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStoreArmFields
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStoreArmCheck
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWStart
+public import CertiFFI.Card.Rules.Release.Export.WriteReadyView
+public import CertiFFI.Card.Tests.State.S3RebuildStartW11
+public import CertiFFI.Card.Rules.Release.Export.CardMemArm
+public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
+public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.S4
+public import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
+public import CertiFFI.Card.Bridge.Release.Export.DrawsPure
+
+/-!
+# Joint non-vacuity of `CardMemArm.storeUArm` and `WriteReadyView.store_writeReady` (D2049 (B))
+
+At `IscVarW.stS` (the isCanonical entry with an EL0 read/write card page and word 0
+`str x8, [x0, #0x140]`, `x0 = 0`):
+* `startW`: `S3Rebuild.Start` there;
+* `hnuW`: the fetch walk at the PC makes no hardware update (the leaf's AF is set), decided;
+* `writableW`: the 8 bytes at VA `0x140` are EL0-writable, decided;
+* `storeU_arm`: `storeUArm` applies with every hypothesis discharged; its per-state `WriteReady`
+  is `store_writeReady` (with `hnuW`) at every reachable SEE-set state.
+-/
+
+@[expose] public noncomputable section
+set_option autoImplicit false
+
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStoreArm
+open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
+open IsaWitness.Std.Translate IsaWitness.Std.UserView IsaWitness.Std.Release
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open IsaWitness.Forms.Impl
+
+local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
+local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := s3V2Leaves_of_remaining
+local instance :
+    IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
+  s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
+
+set_option maxRecDepth 20000
+set_option maxHeartbeats 1800000
+
+/-! ## `W`: `str x8, [x0, #0x140]` at `IscVarW.stS` -/
+
+theorem hwW : codeWord @site{storeByte0}#8 @site{storeByte1}#8 @site{storeByte2}#8 @site{storeByte3}#8 = @site{store}#32 := by decide
+
+theorem codeW : CodeAtPC IscVarW.stS IscVarW.stS.regs._PC @site{storeByte0}#8 @site{storeByte1}#8 @site{storeByte2}#8 @site{storeByte3}#8 := by
+  have b0 := IscVarW.readByte 0x48 (by omega)
+  have b1 := IscVarW.readByte 0x49 (by omega)
+  have b2 := IscVarW.readByte 0x4a (by omega)
+  have b3 := IscVarW.readByte 0x4b (by omega)
+  unfold CodeAtPC
+  rw [IscVarW.pc, show (0x48#64 + 1 : BitVec 64) = BitVec.ofNat 64 0x49 from rfl,
+    show (0x48#64 + 2 : BitVec 64) = BitVec.ofNat 64 0x4a from rfl,
+    show (0x48#64 + 3 : BitVec 64) = BitVec.ofNat 64 0x4b from rfl,
+    show (0x48#64 : BitVec 64) = BitVec.ofNat 64 0x48 from rfl]
+  exact ⟨by rw [b0.1]; decide +kernel, by rw [b1.1]; decide +kernel, by rw [b2.1]; decide +kernel,
+    by rw [b3.1]; decide +kernel, b0.2, b1.2, b2.2, b3.2⟩
+
+theorem clsW : classifyForm @site{store}#32 = some Forms.LoadStore.StrImmU.form := by decide +kernel
+
+/-- **`start_of_entry` at `IscVarW.stS`.** -/
+theorem startW (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      Start real IsaWitness.Release.Export.FormInventory.fullInventory IscVarW.stS c acc
+        @site{store}#32 sF := by
+  have hst := IscVarW.seeReset_stS
+  have N : NextWordFacts IsaWitness.Release.Export.FormInventory.fullInventory IscVarW.stS
+      @site{storeByte0}#8 @site{storeByte1}#8 @site{storeByte2}#8 @site{storeByte3}#8 :=
+    { hcfg := IscVarW.cfg0
+      hal := by rw [IscVarW.pc]; decide
+      hcode := codeW
+      hcls := by
+        rw [hwW]
+        exact ⟨Forms.LoadStore.StrImmU.form, clsW, by decide +kernel⟩
+      hldxp := by rw [hwW]; decide +kernel
+      himp := by rw [hwW]; decide +kernel
+      hesb := by rw [hwW]; decide +kernel
+      h357 := by
+        rw [hwW]
+        exact ⟨by decide +kernel, (fun h => by cases h), (fun h => by cases h)⟩
+      hretry := by
+        rw [hwW]; intro f0 f h0 hab
+        rw [clsW] at h0; cases h0
+        have above : (match classifyFormAbove Forms.LoadStore.StrImmU.form.seeIndex
+            @site{store}#32 with
+          | some g => (IsaWitness.Release.Export.FormInventory.fullInventory g).isSome
+          | none => true) = true := by decide +kernel
+        rw [hab] at above; exact above }
+  have hls : featureAt IscVarW.stS.regs .FEAT_LS64 = false := by decide +kernel
+  have h := start_of_entry (real := real) (s := IscVarW.stS) (by rw [hst]; exact IscVarW.chip)
+    (by rw [hst]; exact IscVarW.maintained) (by rw [hst]; exact IscVarW.entryRun)
+    (by rw [hst]; exact IscVarW.cfgScope) (by rw [hst]; exact IscVarW.emu)
+    (by rw [hst]; exact IscVarW.userP) (by rw [hst]; exact N)
+    (fun h => by rw [hst, hls] at h; cases h) (fun _ _ h => h)
+  rw [hwW] at h
+  exact h
+
+/-! ## The fetch makes no update; the target is writable -/
+
+theorem fchk_ok : fchk (cfgAt IscVarW.stS 0x48#64) (ifetchAcc IscVarW.stS) = true := by
+  decide +kernel
+
+/-- **`hnu` at `IscVarW.stS`**: the fetch walk makes no hardware update. -/
+theorem hnuW {c : Translate.Cfg} {acc : AccessDescriptor}
+    (hc : cfgAt IscVarW.stS IscVarW.stS.regs._PC = some c)
+    (ha : ifetchAcc IscVarW.stS = some acc) :
+    ∀ alt ∈ (translate c (memOf IscVarW.stS) (accessOf acc true) IscVarW.stS.regs._PC).alts,
+      alt.update = none := by
+  have h := fchk_ok
+  rw [IscVarW.pc] at hc ⊢
+  rw [hc, ha] at h
+  rw [IscVarW.mem]
+  intro alt halt
+  simp only [fchk, List.all_eq_true] at h
+  exact Option.isNone_iff_eq_none.mp (h alt halt)
+
+theorem wchk_ok : wchk (cfgAt IscVarW.stS 0#64) = true := by decide +kernel
+
+theorem va140 (i : Nat) : 0x140#64 + BitVec.ofNat 64 i = BitVec.ofNat 64 (0x140 + i) := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
+  omega
+
+/-- **The store target is EL0-writable** at `IscVarW.stS`. -/
+theorem writableW : ∀ i < 8, (el0Write? IscVarW.stS (0x140#64 + BitVec.ofNat 64 i)).isSome := by
+  intro i hi
+  rw [va140]
+  unfold el0Write?
+  rw [IscVarW.cfgAt_low (0x140 + i) (by omega), IscVarW.mem]
+  have h := wchk_ok
+  cases hc : cfgAt IscVarW.stS 0#64 with
+  | none => rw [hc] at h; cases h
+  | some cc =>
+    rw [hc] at h
+    simp only [wchk, List.all_eq_true, List.mem_range] at h
+    simpa using h i hi
+
+/-! ## The arm -/
+
+/-- **Joint non-vacuity of `storeUArm`** at `IscVarW.stS` (`str x8, [x0, #0x140]`), its
+`WriteReady` from `store_writeReady`. -/
+theorem storeU_arm (real : Type) [SailReal real] [SailReal.Laws real] :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      Start real IsaWitness.Release.Export.FormInventory.fullInventory IscVarW.stS c acc
+        @site{store}#32 sF ∧
+      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+        IsaWitness.Release.Export.FormInventory.fullInventory IscVarW.stS @site{store}#32 := by
+  haveI := IsaWitness.Export.S3Fetch.facts
+  haveI := IsaWitness.Release.Export.FormInventory.formsOpen
+  haveI := IsaWitness.Release.missingSysStep_inst
+  haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+    IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+  obtain ⟨c, acc, sF, B⟩ := startW real
+  refine ⟨c, acc, sF, B, ?_⟩
+  have H := B.H
+  rw [IscVarW.seeReset_stS] at H
+  have hS4 := IsaWitness.Export.S4.s4_fetchInstr
+  have hCL := IsaWitness.Export.C2.cfgAtControlLocal
+  have hIn : InScope IscVarW.stS IscVarW.stS.regs._PC acc c := by cases H.tr <;> assumption
+  have hnu := hnuW hIn.cfg H.hacc
+  have hoff : Forms.LoadStore.StrImmU.offset strX = 0x140#64 := by decide +kernel
+  have hd : IsaWitness.Forms.Impl.LdstKit.dbytes 64 = 8 := rfl
+  exact CertiFFI.Card.Rules.Release.Export.CardMemArm.storeUArm
+    (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
+      (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl
+    (fun _ _ h => h) hS4 H @site{store}#32 Forms.LoadStore.StrImmU.data rfl clsW
+    Forms.LoadStore.StrImmU.execSpec Forms.LoadStore.StrImmU.form.seeIndex [4525, 4526, 4527] rfl
+    strX (by decide +kernel) 64 0#5 8#5 0x140#64 (by rw [← hoff]; rfl)
+    IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
+    (fun s0 ⟨sF, drawn, reach⟩ => by
+      refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarW.btype, fun h => absurd h (by decide), ?_⟩
+      intro st D hr hm
+      obtain ⟨-, -, hg⟩ := SvebM1b.site_view hCL hS4 H reach IscVarW.readDescDisjoint hr hm
+      have hbase : KitStore.storeVAB 0#5 0x140#64 st.regs = 0x140#64 := by
+        unfold KitStore.storeVAB KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+        rw [hg]
+        have h31 : ¬ (0#5 : BitVec 5).toNat = 31 := by decide
+        simp only [h31, if_false]
+        decide +kernel
+      rw [hbase, hd]
+      exact ⟨WriteReadyView.store_writeReady hCL hS4 H reach hnu hr hm writableW (by decide)
+        (.inr (.inr (.inr (.inl rfl)))) (fun h => by cases h) (by decide) _ D, by decide⟩)
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStoreArm

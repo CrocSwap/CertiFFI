@@ -1,13 +1,13 @@
 constant	module	note
-OSWitness.Standard.QuietLaws	OSWitness.Standard.V1Call	quiet laws structure
-OSWitness.Standard.ViewKept	OSWitness.Standard.V1Call	view kept across env steps (TrustV OwnStepW)
-OSWitness.Standard.LinuxQuiet	OSWitness.Standard.V1CallLinux	Linux quiet predicate (TrustV)
-OSWitness.Standard.LinuxQuiet.mk	OSWitness.Standard.V1CallLinux	LinuxQuiet constructor
-OSWitness.Standard.LinuxQuiet.handled	OSWitness.Standard.V1CallLinux	LinuxQuiet field
-OSWitness.Standard.LinuxQuiet.lazy	OSWitness.Standard.V1CallLinux	LinuxQuiet field
-OSWitness.Standard.LinuxQuiet.low	OSWitness.Standard.V1CallLinux	LinuxQuiet field
-OSWitness.Standard.LinuxQuiet.rseq	OSWitness.Standard.V1CallLinux	LinuxQuiet field
-OSWitness.Standard.LinuxQuiet.single	OSWitness.Standard.V1CallLinux	LinuxQuiet field
+OSWitness.Standard.QuietLaws	OSWitness.Standard.V1CallDefs	quiet laws structure
+OSWitness.Standard.ViewKept	OSWitness.Standard.V1CallDefs	view kept across env steps (TrustV OwnStepW)
+OSWitness.Standard.LinuxQuiet	OSWitness.Standard.V1CallLinuxDefs	Linux quiet predicate (TrustV)
+OSWitness.Standard.LinuxQuiet.mk	OSWitness.Standard.V1CallLinuxDefs	LinuxQuiet constructor
+OSWitness.Standard.LinuxQuiet.handled	OSWitness.Standard.V1CallLinuxDefs	LinuxQuiet field
+OSWitness.Standard.LinuxQuiet.lazy	OSWitness.Standard.V1CallLinuxDefs	LinuxQuiet field
+OSWitness.Standard.LinuxQuiet.low	OSWitness.Standard.V1CallLinuxDefs	LinuxQuiet field
+OSWitness.Standard.LinuxQuiet.rseq	OSWitness.Standard.V1CallLinuxDefs	LinuxQuiet field
+OSWitness.Standard.LinuxQuiet.single	OSWitness.Standard.V1CallLinuxDefs	LinuxQuiet field
 OSWitness.Standard.linuxQuietLaws_spine	OSWitness.Standard.V1CallLinuxA	Linux quiet laws from the spine
 OSWitness.Standard.entryOf_kind_irq	OSWitness.Standard.V1CallLinuxA	IRQ entry kind
 OSWitness.Standard.linuxOS_async_not_emulated	OSWitness.Standard.V1CallLinuxA	async exceptions not emulated
@@ -17,54 +17,54 @@ OSWitness.Linux.linuxRseq	OSWitness.Linux.Rseq	rseq state
 OSWitness.Linux.readLE	OSWitness.Linux.Rseq	little-endian read
 OSWitness.Linux.space	OSWitness.Linux.State	address space of a Linux state
 OSWitness.Contract.AddrSpaceSpec.content	OSWitness.Contract.SpaceDefs	address-space content
-OSWitness.Contract.MapWithin	OSWitness.Contract.SpaceDefs	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Contract.OSContract.AsyncEvent.match_1	OSWitness.Contract.Event	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Contract.OSContract.killedBy	OSWitness.Contract.Event	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Contract.OSContract.PeerWrite	OSWitness.Contract.Event	batch12 DRAFT: LessThanBit.EnvQuiet
-OSWitness.Contract.ResumeBase	OSWitness.Contract.Spec	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Contract.RseqUpdate	OSWitness.Contract.Rseq	batch12 DRAFT: LessThanBit.EnvQuiet
-OSWitness.Contract.RseqUpdate.match_1	OSWitness.Contract.Rseq	batch12 DRAFT: LessThanBit.EnvQuiet
-OSWitness.Deploy.ContentPreserving	OSWitness.Deploy.Env	batch12 DRAFT: LessThanBit.EnvQuiet
-OSWitness.Deploy.HwFlagUpdate	OSWitness.Deploy.Env	batch12 DRAFT: LessThanBit.EnvQuiet
-OSWitness.Deploy.LazyZero	OSWitness.Deploy.Env	batch12 DRAFT: LessThanBit.EnvQuiet
-OSWitness.Deploy.MapInRegions	OSWitness.Deploy.Env	batch12 DRAFT: LessThanBit.EnvQuiet
-OSWitness.Deploy.VvarUpdate	OSWitness.Deploy.Env	batch12 DRAFT: LessThanBit.EnvQuiet
-OSWitness.Linux.ContentKept	OSWitness.Linux.Faults	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Linux.gb10Faults	OSWitness.Linux.Emulated	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Linux.inBuffers_vvarBytes	OSWitness.Linux.VdsoFacts	batch12 DRAFT: LessThanBit.EnvQuiet
-OSWitness.Linux.LaunchK	OSWitness.Linux.AuxvLaunch	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Linux.LaunchRegs	OSWitness.Linux.AuxvLaunch	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Linux.linuxDefault	OSWitness.Linux.Signals	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Linux.LinuxMemBacked	OSWitness.Linux.OS	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Linux.linuxRseq_critical_none	OSWitness.Linux.V1Rseq	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Linux.linuxRseqOf	OSWitness.Linux.RseqRow	batch12 DRAFT: LessThanBit.EnvQuiet
-OSWitness.Linux.linuxThreads	OSWitness.Linux.Threads	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Linux.provided_kernelRegions	OSWitness.Linux.VdsoFacts	batch12 DRAFT: LessThanBit.EnvQuiet
-OSWitness.Linux.RseqCsOnlyZero	OSWitness.Linux.Rseq	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Linux.sigBit	OSWitness.Linux.Signals	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Linux.sigDfl	OSWitness.Linux.Signals	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Linux.sigIgn	OSWitness.Linux.Signals	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Linux.vvarBytes	OSWitness.Linux.Vdso	batch12 DRAFT: LessThanBit.EnvQuiet
-OSWitness.Standard.V1LaunchK.fullRegion	OSWitness.Standard.V1LaunchK	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Standard.V1LaunchK.launchAuxv	OSWitness.Standard.V1LaunchK	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Standard.V1LaunchK.launchAuxv_entry	OSWitness.Standard.V1LaunchK	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Standard.V1LaunchK.launchKFor	OSWitness.Standard.V1LaunchK	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Standard.V1LaunchK.launchKFor_launchK	OSWitness.Standard.V1LaunchK	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Standard.V1LaunchK.launchKFor_noDeliverable	OSWitness.Standard.V1LaunchK	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Standard.V1LaunchView.envChain_one	OSWitness.Standard.V1LaunchView	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Standard.V1LaunchView.launchRun	OSWitness.Standard.V1LaunchView	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Standard.V1LaunchView.launchRun_prevState	OSWitness.Standard.V1LaunchView	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Standard.V1LaunchView.launchRun_seqViewData	OSWitness.Standard.V1LaunchView	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Standard.V1ResumeView.async_of_irq_pc	OSWitness.Standard.V1ResumeView	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Standard.V1ResumeView.gb10_classify_async	OSWitness.Standard.V1ResumeView	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Standard.viewKept_refl	OSWitness.Standard.V1Call	batch12 DRAFT: LessThanBit.Witness
-OSWitness.Standard.V1ResumeEl0.linuxOS_resume_el0	OSWitness.Standard.V1ResumeEl0	batch12 DRAFT: LessThanBit ResumeUser (l6-b2 5545cf3)
-OSWitness.Standard.V1RseqIso.IsoFields	OSWitness.Standard.V1RseqIso	batch12 DRAFT: LessThanBit Join (l6-b2 5545cf3)
-OSWitness.Standard.V1RseqIso.linuxOS_event_resume_iso	OSWitness.Standard.V1RseqIso	batch12 DRAFT: LessThanBit Join (l6-b2 5545cf3)
+OSWitness.Contract.MapWithin	OSWitness.Contract.SpaceDefs	Contract vocabulary for checked consumers
+OSWitness.Contract.OSContract.AsyncEvent.match_1	OSWitness.Contract.Event	Contract vocabulary for checked consumers
+OSWitness.Contract.OSContract.killedBy	OSWitness.Contract.Event	Contract vocabulary for checked consumers
+OSWitness.Contract.OSContract.PeerWrite	OSWitness.Contract.Event	Contract vocabulary for checked consumers
+OSWitness.Contract.ResumeBase	OSWitness.Contract.Spec	Contract vocabulary for checked consumers
+OSWitness.Contract.RseqUpdate	OSWitness.Contract.Rseq	Contract vocabulary for checked consumers
+OSWitness.Contract.RseqUpdate.match_1	OSWitness.Contract.Rseq	Contract vocabulary for checked consumers
+OSWitness.Deploy.ContentPreserving	OSWitness.Deploy.Env	Contract vocabulary for checked consumers
+OSWitness.Deploy.HwFlagUpdate	OSWitness.Deploy.Env	Contract vocabulary for checked consumers
+OSWitness.Deploy.LazyZero	OSWitness.Deploy.Env	Contract vocabulary for checked consumers
+OSWitness.Deploy.MapInRegions	OSWitness.Deploy.Env	Contract vocabulary for checked consumers
+OSWitness.Deploy.VvarUpdate	OSWitness.Deploy.Env	Contract vocabulary for checked consumers
+OSWitness.Linux.ContentKept	OSWitness.Linux.FaultsDefs	Contract vocabulary for checked consumers
+OSWitness.Linux.gb10Faults	OSWitness.Linux.Emulated	Contract vocabulary for checked consumers
+OSWitness.Linux.inBuffers_vvarBytes	OSWitness.Linux.VdsoFacts	Contract vocabulary for checked consumers
+OSWitness.Linux.LaunchK	OSWitness.Linux.AuxvLaunch	Contract vocabulary for checked consumers
+OSWitness.Linux.LaunchRegs	OSWitness.Linux.AuxvLaunch	Contract vocabulary for checked consumers
+OSWitness.Linux.linuxDefault	OSWitness.Linux.Signals	Contract vocabulary for checked consumers
+OSWitness.Linux.LinuxMemBacked	OSWitness.Linux.OSDefs	Contract vocabulary for checked consumers
+OSWitness.Linux.linuxRseq_critical_none	OSWitness.Linux.V1Rseq	Contract vocabulary for checked consumers
+OSWitness.Linux.linuxRseqOf	OSWitness.Linux.RseqRow	Contract vocabulary for checked consumers
+OSWitness.Linux.linuxThreads	OSWitness.Linux.Threads	Contract vocabulary for checked consumers
+OSWitness.Linux.provided_kernelRegions	OSWitness.Linux.VdsoFacts	Contract vocabulary for checked consumers
+OSWitness.Linux.RseqCsOnlyZero	OSWitness.Linux.Rseq	Contract vocabulary for checked consumers
+OSWitness.Linux.sigBit	OSWitness.Linux.Signals	Contract vocabulary for checked consumers
+OSWitness.Linux.sigDfl	OSWitness.Linux.Signals	Contract vocabulary for checked consumers
+OSWitness.Linux.sigIgn	OSWitness.Linux.Signals	Contract vocabulary for checked consumers
+OSWitness.Linux.vvarBytes	OSWitness.Linux.Vdso	Contract vocabulary for checked consumers
+OSWitness.Standard.V1LaunchK.fullRegion	OSWitness.Standard.V1LaunchKDefs	Contract vocabulary for checked consumers
+OSWitness.Standard.V1LaunchK.launchAuxv	OSWitness.Standard.V1LaunchKDefs	Contract vocabulary for checked consumers
+OSWitness.Standard.V1LaunchK.launchAuxv_entry	OSWitness.Standard.V1LaunchK	Contract vocabulary for checked consumers
+OSWitness.Standard.V1LaunchK.launchKFor	OSWitness.Standard.V1LaunchKDefs	Contract vocabulary for checked consumers
+OSWitness.Standard.V1LaunchK.launchKFor_launchK	OSWitness.Standard.V1LaunchK	Contract vocabulary for checked consumers
+OSWitness.Standard.V1LaunchK.launchKFor_noDeliverable	OSWitness.Standard.V1LaunchK	Contract vocabulary for checked consumers
+OSWitness.Standard.V1LaunchView.envChain_one	OSWitness.Standard.V1LaunchView	Contract vocabulary for checked consumers
+OSWitness.Standard.V1LaunchView.launchRun	OSWitness.Standard.V1LaunchViewDefs	Contract vocabulary for checked consumers
+OSWitness.Standard.V1LaunchView.launchRun_prevState	OSWitness.Standard.V1LaunchView	Contract vocabulary for checked consumers
+OSWitness.Standard.V1LaunchView.launchRun_seqViewData	OSWitness.Standard.V1LaunchView	Contract vocabulary for checked consumers
+OSWitness.Standard.V1ResumeView.async_of_irq_pc	OSWitness.Standard.V1ResumeView	Contract vocabulary for checked consumers
+OSWitness.Standard.V1ResumeView.gb10_classify_async	OSWitness.Standard.V1ResumeView	Contract vocabulary for checked consumers
+OSWitness.Standard.viewKept_refl	OSWitness.Standard.V1Call	Contract vocabulary for checked consumers
+OSWitness.Standard.V1ResumeEl0.linuxOS_resume_el0	OSWitness.Standard.V1ResumeEl0	Contract vocabulary for checked consumers
+OSWitness.Standard.V1RseqIso.IsoFields	OSWitness.Standard.V1RseqIsoDefs	Contract vocabulary for checked consumers
+OSWitness.Standard.V1RseqIso.linuxOS_event_resume_iso	OSWitness.Standard.V1RseqIso	Contract vocabulary for checked consumers
 OSWitness.Linux.VvarByte	OSWitness.Linux.Vdso	vvar byte predicate (PremiseM2 LaunchMatches/Lof/KWof; Doug D2041, add-only)
 OSWitness.Linux.vvarLen	OSWitness.Linux.Vdso	vvar length (PremiseM2; Doug D2041, add-only)
-OSWitness.Standard.V1LaunchView.launchRun_prevState_zero	OSWitness.Standard.V1LaunchView	batch12 DRAFT: IsCanonical.Witness
-OSWitness.Linux.SilentK	OSWitness.Linux.Faults	rseq silent kernel-state clause of silentWith (Doug D2276; silent_kW)
+OSWitness.Standard.V1LaunchView.launchRun_prevState_zero	OSWitness.Standard.V1LaunchView	Contract vocabulary for checked consumers
+OSWitness.Linux.SilentK	OSWitness.Linux.FaultsDefs	rseq silent kernel-state clause of silentWith (Doug D2276; silent_kW)
 OSWitness.Linux.silentK_of_writable	OSWitness.Linux.Faults	D2276: writable rseq fields + fixup give the kept arm (silent_kW)
 OSWitness.Linux.rseqWritable_linux	OSWitness.Linux.Faults	D2276: a writable 32-byte struct rseq region gives RseqWritable (silent_kW)
 OSWitness.Linux.rseqRedirect_of_critical	OSWitness.Linux.Faults	D2276: no named critical section makes the fixup vacuous (silent_kW)
@@ -72,6 +72,6 @@ OSWitness.Deploy.BufPA	OSWitness.Deploy.Premise	D2311 M5: KernelStep buffer foot
 OSWitness.Deploy.OneWord	OSWitness.Deploy.Premise	D2311 M5: EnvAtomicStep write granularity in the MemLink atomic step
 OSWitness.Deploy.EnvStepSC	OSWitness.Deploy.Env	D2311 M5: EnvAtomicStep coherence in the MemLink atomic step
 OSWitness.Standard.LaunchCfgK	OSWitness.Standard.LaunchCfg	D2469 T3 positive launch deployment check
-OSWitness.Linux.AllBlockableBlocked	OSWitness.Linux.V1Signals	D2469 T3 post-seal thread mask
-OSWitness.Standard.V1LaunchK.launchKFor_launchCfgK	OSWitness.Standard.V1LaunchK	D2470 T3N three-cycle launch
-OSWitness.Standard.V1LaunchView.v1Deploy_envStep	OSWitness.Standard.V1LaunchView	D2470 T3N three-cycle launch
+OSWitness.Linux.AllBlockableBlocked	OSWitness.Linux.V1SignalsDefs	D2469 T3 post-seal thread mask
+OSWitness.Standard.V1LaunchK.launchKFor_launchCfgK	OSWitness.Standard.V1LaunchK	D2470 three-cycle launch
+OSWitness.Standard.V1LaunchView.v1Deploy_envStep	OSWitness.Standard.V1LaunchView	D2470 three-cycle launch

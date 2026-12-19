@@ -1,0 +1,14 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Alloc
+set_option autoImplicit false
+
+/-- The link entry of `lean_alloc_small_object_core` in the v2 image `d69f2a75`. -/
+abbrev entryV2 : BitVec 64 := @site{live_alloc}#64
+
+/-- `entry - entryV2`: the base shift that moves the 07fea54d link entry onto the v2 one. -/
+abbrev shiftV2 : BitVec 64 := @site{allocShift}#64
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Alloc

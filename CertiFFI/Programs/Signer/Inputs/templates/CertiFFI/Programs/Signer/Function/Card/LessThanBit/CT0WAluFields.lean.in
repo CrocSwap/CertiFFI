@@ -1,0 +1,100 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Bridge.Release.TwoRun.RetOffDefs
+
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WAlu
+open IsaWitness.Forms
+set_option autoImplicit false
+
+/-- Instruction at word 2. -/
+def x2 : Impl.Forms.LogicalShift.Orn.Fields := @site{fields2}
+
+/-- Instruction at word 3. -/
+def x3 : Impl.Forms.AddSubShift.Fields := @site{fields3}
+
+/-- Instruction at word 4. -/
+def x4 : Impl.Forms.LogicalShift.Bic.Fields := @site{fields4}
+
+/-- Instruction at word 5. -/
+def x5 : Impl.Forms.LogicalShift.And.Fields := @site{fields5}
+
+/-- Instruction at word 6. -/
+def x6 : Impl.Forms.LogicalShift.Orn.Fields := @site{fields6}
+
+/-- Instruction at word 7. -/
+def x7 : Impl.Forms.LogicalShift.Orr.Fields := @site{fields7}
+
+/-- Instruction at word 8. -/
+def x8 : Impl.Forms.AddSubShift.Fields := @site{fields8}
+
+/-- Instruction at word 9. -/
+def x9 : Impl.Forms.LogicalShift.Bic.Fields := @site{fields9}
+
+/-- Instruction at word 10. -/
+def x10 : Impl.Forms.AddSubShift.Fields := @site{fields10}
+
+/-- Instruction at word 11. -/
+def x11 : Impl.Forms.LogicalShift.And.Fields := @site{fields11}
+
+/-- Instruction at word 13. -/
+def x13 : Impl.Forms.LogicalShift.Orr.Fields := @site{fields13}
+
+/-- Instruction at word 14. -/
+def x14 : Impl.Forms.LogicalShift.Bic.Fields := @site{fields14}
+
+/-- Instruction at word 16. -/
+def x16 : Impl.Forms.LogicalShift.Orr.Fields := @site{fields16}
+
+/-- Instruction at word 17. -/
+def x17 : Impl.Forms.AddSubShift.Fields := @site{fields17}
+
+/-- Instruction at word 18. -/
+def x18 : Impl.Forms.LogicalShift.Orn.Fields := @site{fields18}
+
+/-- Instruction at word 19. -/
+def x19 : Impl.Forms.LogicalShift.Bic.Fields := @site{fields19}
+
+/-- Instruction at word 20. -/
+def x20 : Impl.Forms.AddSubShift.Fields := @site{fields20}
+
+/-- Instruction at word 21. -/
+def x21 : Impl.Forms.LogicalShift.And.Fields := @site{fields21}
+
+/-- Instruction at word 22. -/
+def x22 : Impl.Forms.LogicalShift.Orr.Fields := @site{fields22}
+
+/-- Instruction at word 23. -/
+def x23 : Impl.Forms.LogicalShift.Bic.Fields := @site{fields23}
+
+/-- Instruction at word 24. -/
+def x24 : Impl.Forms.AddSubShift.Fields := @site{fields24}
+
+/-- Instruction at word 25. -/
+def x25 : Impl.Forms.LogicalShift.Orr.Fields := @site{fields25}
+
+/-- Instruction at word 26. -/
+def x26 : Impl.Forms.LogicalShift.Orn.Fields := @site{fields26}
+
+/-- Instruction at word 27. -/
+def x27 : Impl.Forms.LogicalShift.Bic.Fields := @site{fields27}
+
+/-- Instruction at word 28. -/
+def x28 : Impl.Forms.AddSubShift.Fields := @site{fields28}
+
+/-- Instruction at word 29. -/
+def x29 : Impl.Forms.LogicalShift.And.Fields := @site{fields29}
+
+/-- Instruction at word 30. -/
+def x30 : Impl.Forms.LogicalShift.Orr.Fields := @site{fields30}
+
+/-- Instruction at word 31. -/
+def x31 : Impl.Forms.LogicalShift.Bic.Fields := @site{fields31}
+
+/-- Instruction at word 32. -/
+def x32 : Impl.Forms.LogicalShift.Orr.Fields := @site{fields32}
+
+/-- Instruction at word 33. -/
+def x33 : Impl.Forms.MaskImmediate.Fields := @site{fields33}
+
+end CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WAlu

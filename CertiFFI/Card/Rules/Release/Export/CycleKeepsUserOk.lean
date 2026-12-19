@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOkDefs
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
-public import IsaWitness.Cycle.Export.InstrFrameCycleOk
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.CycleFrameOk
 public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRunUserOk
 /-!
 # M1a (P5, D1746 option 1 + 2b): `CycleKeepsUserOk`

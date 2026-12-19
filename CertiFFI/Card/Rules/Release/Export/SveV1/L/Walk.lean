@@ -2,13 +2,17 @@
 module
 public import IsaWitness.ModelIface.Step.Export.SveV1.L
 public import IsaWitness.ModelIface.Arch.Export.UserTranslateCtrl
-public import IsaWitness.ModelIface.Step.Export.UserReadControls
-public import IsaWitness.ModelIface.Arch.Export.SveV1.L
-public import CertiFFI.Card.Execution.Release.Export.ReadWalk
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.ReadControls
+public import IsaWitness.Release.Export.UserReadState
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Proof.SveV1.L.Access
+public import IsaWitness.Release.Export.SveV1.L.Entry
+public import IsaWitness.Release.Export.UserWalkContract
+public import IsaWitness.Release.Export.UserReadMap
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Translation.S3WBMap
+public import IsaWitness.Cycle.Export.UserTranslationFacts
 public import IsaWitness.ModelIface.Arch.Export.SveV1.M
 
 public section
-open CertiFFI.Card.Execution.Std.Leak.TypedMem
 open IsaWitness.Std
 open IsaWitness.Std.SveV1
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
@@ -99,7 +103,7 @@ theorem byteWalkTrace {W : Footprint} {sX s : State} {va : BitVec 64}
   refine ⟨pref, Sve.quiet walk ?_, ?_⟩
   · rw [eventDelta_of_append suffix]
     rintro _ h pa n v k tag rfl
-    have rd := read_in_walk halt log h
+    have rd := IsaWitness.Std.Leak.TypedMem.read_in_walk halt log h
     have hb := takenInv_walkBacked' ram inv.1.1.2.2.2.2.2 scope.cfg
       (inv.1.1.2.2.2.2.1 va) nf pa rd 0 (by decide)
     exact beq_eq_false_iff_ne.mp (Bool.or_eq_false_iff.mp hb.2).1

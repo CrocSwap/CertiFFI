@@ -1,0 +1,90 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NReadyDefs
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NPage
+public import CertiFFI.Card.Rules.Release.Export.S3RebuildFetchFrame
+@[expose] public noncomputable section
+set_option autoImplicit false
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
+open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
+open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.FormInventory
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Forms.Impl
+
+local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
+
+open IsaWitness.Release CertiFFI.Card.Rules.Release.Export.CardProgress
+open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
+local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := s3V2Leaves_of_remaining
+local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
+  s3V2Facts_of_remaining fullInstance rfl
+open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
+open IsaWitness.Std.Cycle.InstrFrame
+open Sail ArmFull ArmFull.Functions
+open CertiFFI.Card.Rules.Release.Export.S3RebuildMem IsaWitness.Std.Cycle.Proof.S3V2Surge
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.S3RebuildFromFrame CertiFFI.Card.Rules.Release.Export.CodeFetchView
+set_option maxRecDepth 20000
+theorem Carry.data {real : Type} [SailReal real] [SailReal.Laws real]
+    {s t f : State} {c : Cfg} {acc : AccessDescriptor} {w : BitVec 32}
+    (h : Carry s t) (B : Start real fullInventory s c acc w f)
+    (cy : UserCycle real fullInventory s t) : DataMemoryBacked (seeReset t) := by
+  have ag := agree_comp h.ctrl (agree_seeReset see_rebuildLocs t)
+  obtain ⟨k,_⟩ := kept B h.ctrl cy
+  exact dataBacked_of_taken B.H.hdataBacked (cfgAt_of_agree ag)
+    (takenInv_congr' (e := seeReset s) h.mem (Subsingleton.elim _ _) (takenInv_refl _))
+    (littleEndian_of_agree ag
+      ⟨B.H.ready.el0, B.H.ready.aarch64, B.H.ready.noAArch32Above, B.H.ready.aa64el0⟩
+      ⟨k.ready.el0, k.ready.aarch64, k.ready.noAArch32Above, k.ready.aa64el0⟩
+      B.H.hdataBacked.littleEndian)
+
+theorem Carry.quiet {real : Type} [SailReal real] {s t : State}
+    (h : Carry s t) (cy : UserCycle real fullInventory s t)
+    (q : QuietPend (seeReset s).regs) : QuietPend (seeReset t).regs := by
+  constructor
+  · rcases CertiFFI.Card.Rules.Release.Export.GicPendingMono.instrCycle_gicPendingMono cy with hx|hx
+    · exact hx
+    · exact hx.trans q.1
+  · have e : Register.HCR_EL2.get (seeReset s).regs = Register.HCR_EL2.get (seeReset t).regs :=
+      agree_b64' h.ctrl .HCR_EL2 (tc_sub _ hcr_mem_tc)
+    rw [← e]
+    exact q.2
+
+theorem Carry.banks {s t : State} (h : Carry s t) :
+    t.regs.bank_BitVec_64 .TCR_EL2 = s.regs.bank_BitVec_64 .TCR_EL2 ∧
+    t.regs.bank_BitVec_64 .TCR2_EL2 = s.regs.bank_BitVec_64 .TCR2_EL2 ∧
+    t.regs.bank_BitVec_64 .SCTLR_EL2 = s.regs.bank_BitVec_64 .SCTLR_EL2 :=
+  ⟨(agree_b64' h.ctrl .TCR_EL2 (by decide +kernel)).symm,
+   (agree_b64' h.ctrl .TCR2_EL2 (by decide +kernel)).symm,
+   (agree_b64' h.ctrl .SCTLR_EL2 (tc_sub _ sctlr2_mem_tc)).symm⟩
+
+theorem descEntry : descOk @@entry@@#64 = true ∧ descOk @@pc1@@#64 = true ∧
+    descOk @@pc2@@#64 = true := by decide +kernel
+
+theorem Carry.scope {real : Type} [SailReal real] [SailReal.Laws real]
+    {s t f : State} {c : Cfg} {acc : AccessDescriptor} {w : BitVec 32}
+    (h : Carry s t) (B : Start real fullInventory s c acc w f)
+    (cy : UserCycle real fullInventory s t) (p : Page t)
+    (r : t.regs._PC.getLsbD 55 = s.regs._PC.getLsbD 55)
+    (d : descOk t.regs._PC = true) :
+    ∃ c' a, ifetchAcc (seeReset t) = some a ∧
+      InScope (seeReset t) (seeReset t).regs._PC a c' ∧ c'.oaBits < 56 := by
+  have hi : InScope (seeReset s) (seeReset s).regs._PC acc c := by cases B.H.tr <;> assumption
+  have hc : cfgAt launch t.regs._PC = some c := by
+    rw [← p.cfg,cfgAt_of_agree h.ctrl,
+      IsaWitness.ModelIface.Arch.S3Straddle.Facts.cfgAt_sameVARange (hMF := inferInstance)
+        (seeReset s) (seeReset s).regs._PC t.regs._PC r]
+    exact hi.cfg
+  unfold descOk at d
+  rw [hc] at d
+  simp only [Option.any_some, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at d
+  apply hcfg B h.ctrl cy d.1 r
+  intro a ha i hi
+  have m : memOf (seeReset t) = byte := by rw [← T3NLaunch.mem]; unfold memOf; rw [p.reset.same]
+  rw [m] at ha
+  have b := d.2 a ha
+  rw [p.reset.same]
+  exact backed _ (.inl (by omega))

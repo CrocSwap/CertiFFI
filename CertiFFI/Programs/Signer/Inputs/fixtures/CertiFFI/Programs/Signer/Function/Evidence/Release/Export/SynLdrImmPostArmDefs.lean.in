@@ -1,0 +1,14 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Bridge.Release.TwoRun.RetOffDefs
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynLdrImmPostArm
+set_option autoImplicit false
+open IsaWitness.Forms.Impl
+
+/-- The fields of `0x@@SynLdrImmPost:x@@`. -/
+def fieldsL : Forms.LoadStore.LdrImmPost.Fields :=
+  { v := 1#1, imm9 := 16#9, Rn := 0#5, Rt := 9#5 }
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynLdrImmPostArm

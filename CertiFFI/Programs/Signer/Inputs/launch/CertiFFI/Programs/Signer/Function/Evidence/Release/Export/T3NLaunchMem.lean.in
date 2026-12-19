@@ -1,0 +1,205 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunchMemDefs
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
+public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserChainWalk
+public import CertiFFI.Card.Bridge.ModelIface.Core.Export.ModelFacts
+public import CertiFFI.Card.Bridge.ModelIface.Core.Export.ModelFactsAdd
+/-!
+# IsaWitness.Release.Export.T3NLaunchMem
+
+Memory facts at the T3N launch state (D2469), ported from W11L:
+- `lookup`, `mem` (`memOf launch = byte`), `backed`;
+- `layout`: `ChainLayout` with non-zero slots at all four levels (`entL`);
+- `noWrite`: no EL0 write translates;
+- `total`: every VA has a configuration;
+- `read0_launch`, `read8_launch`: EL0 data reads of VAs 0 and 8 fault (L0 slot 0 is empty).
+  The fault is decided after rewriting `memOf`, so there is no `ExtHashMap` reduction.
+-/
+@[expose] public noncomputable section
+open Sail ArmFull ArmFull.Functions
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate
+open IsaWitness.Std.Leak IsaWitness.Std.UserView IsaWitness.Std.Release
+open IsaWitness.ModelIface.Step.Leak.L3A.Mapped
+open IsaWitness.ModelIface.Arch.L3A.Chain
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
+open CertiFFI.Card.Rules.Release.Export
+set_option autoImplicit false
+set_option maxRecDepth 20000
+set_option maxHeartbeats 1800000
+
+private theorem lookup_aux (x : Nat) (l : List Nat) (m : Std.ExtHashMap Nat (BitVec 8)) :
+    (l.foldl (fun a j => a.insert j (byte j)) m).get? x =
+      if x ∈ l then some (byte x) else m.get? x := by
+  revert m
+  induction l with
+  | nil => intro m; simp
+  | cons a l ih =>
+    intro m
+    simp only [List.foldl_cons, ih, List.mem_cons]
+    by_cases h : a = x
+    · subst a; simp [Std.ExtHashMap.get?_eq_getElem?]
+    · simp [Std.ExtHashMap.get?_eq_getElem?, Std.ExtHashMap.getElem?_insert, h, Ne.symm h]
+
+theorem lookup (x : Nat) :
+    launch.mem.get? x = if x ∈ ram then some (byte x) else none := by
+  unfold launch
+  dsimp only
+  rw [lookup_aux, Std.ExtHashMap.get?_eq_getElem?, Std.ExtHashMap.getElem?_empty]
+
+theorem in_ram (x : Nat) : x ∈ ram ↔ x < 0x4000 ∨ (0x20000 ≤ x ∧ x < 0x21000) := by
+  simp only [ram, List.mem_append, List.mem_range, List.mem_map]
+  constructor
+  · rintro (h | ⟨i, hi, rfl⟩) <;> omega
+  · rintro (h | h)
+    · exact .inl h
+    · exact .inr ⟨x - 0x20000, by omega, by omega⟩
+
+/-- Off `ram`, `byte` is zero: no table slot (all below `0x4000`) and not the code page. -/
+private theorem byte_off (x : Nat) (h : ¬ (x < 0x4000 ∨ (0x20000 ≤ x ∧ x < 0x21000))) :
+    byte x = 0#8 := by
+  unfold byte
+  have hf : tableSlots.find? (fun (a, _) => a ≤ x ∧ x < a + 8) = none := by
+    rw [List.find?_eq_none]
+    intro y hy
+    simp only [tableSlots, List.mem_cons, List.not_mem_nil, or_false] at hy
+    rcases hy with rfl | rfl | rfl | rfl <;> simp <;> omega
+  simp only [hf]
+  split
+  · omega
+  · rfl
+
+theorem mem : memOf launch = byte := by
+  funext x
+  change launch.mem.getD x 0 = _
+  simp only [Std.ExtHashMap.getD_eq_getD_getElem?, ← Std.ExtHashMap.get?_eq_getElem?, lookup]
+  split
+  · rfl
+  · rename_i h
+    rw [in_ram] at h
+    exact (byte_off x h).symm
+
+theorem backed (x : Nat) (h : x < 0x4000 ∨ (0x20000 ≤ x ∧ x < 0x21000)) :
+    BackedRam launch x := by
+  refine ⟨?_, ?_⟩
+  · rw [lookup, ite_eq_left ((in_ram x).mpr h)]; rfl
+  · unfold isMMIO
+    have hx : x >>> 16 = 0 ∨ x >>> 16 = 2 := by rw [Nat.shiftRight_eq_div_pow]; omega
+    rcases hx with hx | hx <;> rw [hx] <;> decide
+
+private def chainOk (m : PhysMem) (c : Translate.Cfg) : Bool :=
+  (match c.tgx with | .TGx_4KB => true | _ => false) && c.iaBits == 48 && c.tableBase0 == 0 &&
+  (readDesc m c.ee @@slot0@@).toNat.testBit 0 && (readDesc m c.ee @@slot0@@).toNat.testBit 1 &&
+    c.nextTable (readDesc m c.ee @@slot0@@).toNat == 0x1000 &&
+  (readDesc m c.ee @@slot1@@).toNat.testBit 0 && (readDesc m c.ee @@slot1@@).toNat.testBit 1 &&
+    c.nextTable (readDesc m c.ee @@slot1@@).toNat == 0x2000 &&
+  (readDesc m c.ee @@slot2@@).toNat.testBit 0 && (readDesc m c.ee @@slot2@@).toNat.testBit 1 &&
+    c.nextTable (readDesc m c.ee @@slot2@@).toNat == 0x3000 &&
+  c.leafBase 3 (readDesc m c.ee @@slot3@@).toNat == 0x20000 &&
+    !(readDesc m c.ee @@slot3@@).toNat.testBit 52
+
+private theorem readDesc_zero (m : PhysMem) (ee : Bool) (a : Nat) (h : ∀ i < 8, m (a + i) = 0#8) :
+    readDesc m ee a = 0#64 := by
+  have h0 : m a = 0#8 := by simpa using h 0 (by decide)
+  unfold readDesc
+  rw [show List.range 8 = [0, 1, 2, 3, 4, 5, 6, 7] from rfl]
+  simp only [List.foldl_cons, List.foldl_nil, Nat.add_zero, h0, h 1 (by decide), h 2 (by decide),
+      h 3 (by decide),
+    h 4 (by decide), h 5 (by decide), h 6 (by decide), h 7 (by decide)]
+  cases ee <;> rfl
+
+/-- In the table pages, off the four slots, `byte` is zero. -/
+private theorem byte_table_zero (x : Nat) (hx : x < 0x4000)
+    (hs : ∀ s ∈ [@@slot0@@, @@slot1@@, @@slot2@@, @@slot3@@], ¬ (s ≤ x ∧ x < s + 8)) : byte x = 0#8 := by
+  unfold byte
+  have hf : tableSlots.find? (fun (a, _) => a ≤ x ∧ x < a + 8) = none := by
+    rw [List.find?_eq_none]
+    intro y hy
+    simp only [tableSlots, List.mem_cons, List.not_mem_nil, or_false] at hy
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hs
+    rcases hy with rfl | rfl | rfl | rfl <;> simp <;> omega
+  simp only [hf]
+  split
+  · omega
+  · rfl
+
+private def works (c : Cfg) : Bool :=
+  chainOk byte c && !(c.el0Perms {} (readDesc byte c.ee @@slot3@@).toNat).w
+
+private theorem both :
+    (cfgAt launch 0#64).any works = true ∧
+    (cfgAt launch 0xFFFF000000000000#64).any works = true := by decide +kernel
+
+private theorem half (va : BitVec 64) : (cfgAt launch va).any works = true := by
+  rcases halves launch va with h | h <;> rw [h]
+  · exact both.1
+  · exact both.2
+
+theorem layout (va : BitVec 64) (c : Cfg) (hc : cfgAt launch va = some c) :
+    ChainLayout c (memOf launch) tbM entL 0x20000 := by
+  have ok := half va
+  rw [hc] at ok
+  have hc := (Bool.and_eq_true_iff.mp (show works c = true from ok)).1
+  rw [mem]
+  simp only [chainOk, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', and_assoc] at hc
+  obtain ⟨g, ia, b0, t00, t01, n0, t10, t11, n1, t20, t21, n2, lf, nc⟩ := hc
+  refine chainLayout_iff.2 ⟨?_, ia, (by rw [b0]; rfl), ?_, ?_, ?_, ?_, ⟨lf, nc⟩, (by decide)⟩
+  · revert g; cases c.tgx <;> intro g <;> first | rfl | cases g
+  · intro l hl; simp only [tbM]; omega
+  · intro l hl
+    have : l = 0 ∨ l = 1 ∨ l = 2 ∨ l = 3 := by omega
+    rcases this with rfl | rfl | rfl | rfl <;> simp [entL, tbM]
+  · intro l hl a h1 h2 h3 hne
+    have hz : readDesc byte c.ee a = 0#64 := by
+      apply readDesc_zero
+      intro i hi
+      apply byte_table_zero
+      · simp only [tbM] at h2; omega
+      · have : l = 0 ∨ l = 1 ∨ l = 2 ∨ l = 3 := by omega
+        simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+        rcases this with rfl | rfl | rfl | rfl <;> simp only [entL, tbM] at hne h1 h2 <;>
+          simp at hne <;> omega
+    rw [hz]; decide
+  · intro l hl
+    have : l = 0 ∨ l = 1 ∨ l = 2 := by omega
+    rcases this with rfl | rfl | rfl
+    · exact ⟨t00, t01, n0⟩
+    · exact ⟨t10, t11, n1⟩
+    · exact ⟨t20, t21, n2⟩
+
+theorem noWrite (va : BitVec 64) : el0WritePA? launch va = none := by
+  refine readOnly layout ?_ va
+  intro v c h
+  have ok := half v
+  rw [h] at ok
+  rw [mem]
+  change (c.el0Perms {} (readDesc byte c.ee @@slot3@@).toNat).w = false
+  simpa only [Bool.not_eq_true'] using
+    (Bool.and_eq_true_iff.mp (show works c = true from ok)).2
+
+theorem total (va : BitVec 64) : (cfgAt launch va).isSome := by
+  have h := half va
+  cases e : cfgAt launch va <;> simp [e] at h ⊢
+
+private theorem faults08 :
+    (cfgAt launch 0#64).all (readFaults 0#64) = true ∧
+      (cfgAt launch 8#64).all (readFaults 8#64) = true := by
+  decide +kernel
+
+/-- An EL0 data read of `va` is `none` when every configuration's walk faults. -/
+private theorem read_none (va : BitVec 64) (h : (cfgAt launch va).all (readFaults va) = true) :
+    el0ReadByte? launch va = none := by
+  unfold el0ReadByte?
+  rw [mem]
+  cases hc : cfgAt launch va with
+  | none => rfl
+  | some c =>
+    rw [hc] at h
+    simp only [Option.all_some, readFaults, Option.isNone_iff_eq_none] at h
+    simp [h]
+
+theorem read0_launch : el0ReadByte? launch 0#64 = none := read_none 0#64 faults08.1
+
+theorem read8_launch : el0ReadByte? launch 8#64 = none := read_none 8#64 faults08.2
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch

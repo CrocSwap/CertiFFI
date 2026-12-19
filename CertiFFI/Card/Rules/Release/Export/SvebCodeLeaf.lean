@@ -7,7 +7,7 @@ public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
 public import CertiFFI.Card.Rules.Release.Export.WordRunOfCode
 public import CertiFFI.Card.Execution.Cycle.Export.MemFetch
 public import IsaWitness.Cycle.Export.UserReadMap
-public import IsaWitness.ModelIface.Step.Export.UserReadByte
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.Leak.Flat.FlatCore
 
 /-!
 # `Release.Export.SvebCodeLeaf`: the card's code-leaf invariant (D2376 V3a-3c-2, sve-b)

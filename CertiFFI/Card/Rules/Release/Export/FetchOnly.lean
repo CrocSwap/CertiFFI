@@ -2,7 +2,9 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.FetchOnlyDefs
 public import CertiFFI.Card.Rules.Std.MemModel.Bridge.Export.Exec
-import IsaWitness.Std.MemModel.Export.Core
+import IsaWitness.Release.Export.MemModelC2
+import IsaWitness.Std.MemModel.Export.InstructionData.DRFSC
+import IsaWitness.Std.MemModel.Export.InstructionData.SinglePE
 
 public section
 open IsaWitness.Std

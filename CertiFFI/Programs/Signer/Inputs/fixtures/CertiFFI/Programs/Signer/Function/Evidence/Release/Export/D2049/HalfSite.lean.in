@@ -1,0 +1,66 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.HalfSiteDefs
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SynStpOffW
+public import CertiFFI.Card.Rules.Release.Export.KitStpHalf
+public import CertiFFI.Card.Rules.Release.Export.WriteReadyNormalAF
+public import CertiFFI.Card.Execution.Release.Export.SveObserver
+public import CertiFFI.Card.Rules.Release.Export.SvebLeafFlags
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.Half
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
+open IsaWitness.Std.UserView IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Std.Mem.Store
+open IsaWitness.Forms.Impl CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.KitLdpPost
+open CertiFFI.Card.Rules.Release.Export.KitMem CertiFFI.Card.Rules.Release.Export.KitStore
+open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+set_option autoImplicit false
+
+open IsaWitness.Std.Translate CertiFFI.Card.Rules.Release.Export.CardProgress
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3 (cclF s4F)
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynStpOff (stS)
+open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
+open IsaWitness.Release.Export.ReadReadyView
+open CertiFFI.Card.Rules.Release.Export.ReadReadyView
+open CertiFFI.Card.Rules.Release.Export.WriteReadyView
+open Sail ArmFull
+set_option maxRecDepth 20000
+set_option maxHeartbeats 1800000
+local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
+
+theorem destination :
+    (∀ i < 16, NormalLeaf stS (dst + BitVec.ofNat 64 i)) ∧
+    (∀ i < 16, (el0Write? stS (dst + BitVec.ofNat 64 i)).isSome) := by
+  refine ⟨?_, fun i h => SynStpOffArm.writableWa_F ⟨i, h⟩⟩
+  intro i hi
+  unfold dst
+  rw [SynStpOffArm.va140Wa]
+  exact SynStpOff.normalLeaf_F ⟨0x@@page1_320:x@@ + i, by omega⟩
+
+theorem reach :
+    ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (f u : State) (d : __InstrEnc × BitVec 32),
+      S3HypFullG FormInventory.fullInventory FormInventory.fullInventory stS c acc ∧
+      ReachExec stS f u d 0x@@SynStpOff:x@@#32 := by
+  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  obtain ⟨c, acc, _, B⟩ := SynStpOffArm.startWa Rat
+  have H := B.H
+  rw [SynStpOff.seeReset_stS] at H
+  have r := H.ready
+  have user : Debug.UserCtx stS :=
+    ⟨r.el0, r.aarch64, r.noAArch32Above, r.securityEncoding, r.aa64el0, r.census.pmuCounters⟩
+  have q : QuietPend stS.regs := by unfold QuietPend; decide +kernel
+  obtain ⟨_, _, draw, poll, -⟩ := quiet_cycleTakePending user (noNmi_of_intCfg H.intCfg) q
+  have hyp := reachFetchHyp H
+  have hw := fetchWord_of_code SynStpOffArm.codeWa
+  rw [SynStpOffArm.hwWa] at hw
+  have al : stS.regs._PC.toNat % 4 = 0 := by rw [SynStpOff.pc]; decide
+  obtain ⟨d, f, u, h⟩ := CertiFFI.Card.Execution.Std.SveV1.observedReach hyp
+    ((CertiFFI.Card.Execution.Std.SveV1.observedView hyp draw poll al).mpr hw)
+  exact ⟨c, acc, f, u, d, H, h⟩
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.Half

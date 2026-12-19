@@ -1,0 +1,162 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.LdrRegView
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.LdrRegFrame
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Step.Load
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Push.Code
+/-!
+# `Step.LoadR`: register-offset single loads with frames (D2436 R6)
+
+* `loadRStepR`: `LineCert.loadRStep` with `KitLoadReg.regLoad_userV1R` and
+  `KitLoadReg.regLoad_gprR`: PC + 4, `X[Rt] :=` the bound value of the site state, `UserKeptV1`, and
+  the low-half EL0 read frame (as `Step.loadStepR`).
+* `LdrRegW`: the closed per-word facts for `LDR Xt, [Xn, Xm{, LSL #3}]` (`LdrReg`, 64-bit, `UXTX`):
+  the encoding, the `EodCases` cases, the `regDecode` shape, the classification and `WordStatic`;
+  checked for mi_free's `@site{decMiWord6}` (`ldr x8, [x8, x9]`) and `@site{decMiWord7}`
+  (`ldr x0, [x8, x10, lsl #3]`).
+-/
+@[expose] public section
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.LineCert
+open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Step
+open CertiFFI.Card.Rules.Release.TwoRun
+open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
+open CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Rules.Std.Cycle
+open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
+open IsaWitness.Release.Export
+set_option linter.unusedSectionVars false
+set_option autoImplicit false
+
+section LoadR
+variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
+  (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
+  [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
+variable
+  [IsaWitness.ModelIface.ModelFacts.ForArch]
+  [IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
+  [IsaWitness.ModelIface.Step.S3ExecSet.Facts]
+  [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
+  [IsaWitness.ModelIface.Step.S3MemHelpers.Facts]
+  [IsaWitness.ModelIface.Arch.S3Fetch.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts]
+  [IsaWitness.Cycle.Proof.S3V2Top.Facts (IsaWitness.Forms.Export.Inventory.canon I hI)]
+  [IsaWitness.Cycle.Proof.S3V2Top.Leaves]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreCompose.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreComposeMono.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Debug.Internal.Off.Pmu.Facts]
+  [IsaWitness.ModelIface.Step.UserEndFrame.Facts]
+  [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
+  [IsaWitness.ModelIface.Step.S3Undef.Facts] [IsaWitness.ModelIface.Arch.S3ProfileOff.Facts]
+  [IsaWitness.ModelIface.Step.StepFacts]
+  {real : Type} [SailReal real] [SailReal.Laws real] (inv : InventoryWitnesses)
+  (words : Nat → BitVec 32) (Site : Nat → State → Prop)
+
+variable (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
+  (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
+  (hP : PrimNoSee) (hClean : CanonSeeClean (IsaWitness.Forms.Export.Inventory.canon I hI))
+  (hDraws : ∀ (f : Form) (W : FormWitness f), (IsaWitness.Forms.Export.Inventory.canon I hI) f =
+      some W → ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe)
+include hCL hS4 hP hClean hDraws
+
+/-- **The register-offset load step with its frames** at index `k` (`Rn ≠ SP`): PC + 4,
+`Rt := val` of the site state, the user registers kept, and the read frame. -/
+theorem loadRStepR (k : Nat) {f : Form} (D : FormData f)
+    (hdata : IsaWitness.Forms.Export.Inventory.fullData f = some D)
+    (hcf : classifyForm (words k) = some f)
+    (Dp : Bool → D.Fields → Prog) (see : Int) (ks ks' : List Nat)
+    (hc : D.cases = IsaWitness.Forms.Impl.EodCases.cases Dp see ks) (x : D.Fields)
+    (hx : D.encode x = words k)
+    (dsz regsz : Nat) (sg : Bool) (Rn Rt Rm : BitVec 5) (ext : ExtendType) (sh : Nat)
+    (hD : ∀ b, Dp b x = IsaWitness.Forms.Impl.LdstKit.regDecode true b ks'
+      (IsaWitness.Forms.Impl.LdstKit.regLoadProg dsz regsz sg Rn Rt Rm ext sh))
+    (hRn : Rn.toNat ≠ 31) (hRt : Rt.toNat ≠ 31) (val : State → BitVec 64)
+    (hsl : ∀ u, Site k u → siteLoadR (words k) see dsz Rn Rm ext sh u)
+    (hbind : ∀ u, Site k u → loadBindsR (words k) see dsz regsz sg Rn Rm ext sh (val u) u)
+    (s t : State)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t)
+    (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s))
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q) :
+    t.regs._PC = s.regs._PC + 4#64 ∧
+      t.regs.gpr = s.regs.gpr.setIfInBounds Rt.toNat (val (seeReset s)) ∧
+      SvebM1b.UserKeptV1 s.regs t.regs ∧
+      ∀ q : BitVec 64, q.getLsbD 55 = false →
+        Translate.el0ReadByte? t q = Translate.el0ReadByte? (seeReset s) q := by
+  obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
+  have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
+  obtain ⟨_, _, _, _, _, hpc, hg, hb⟩ :=
+    regLoad_gprR I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf D hdata hcf Dp see ks ks' hc x hx
+      dsz regsz sg Rn Rt Rm ext sh hD hRn hRt
+      IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
+      (val (seeReset s)) (fun s0 h => ⟨(hsl _ hsite s0 h).1, hbind _ hsite s0 h,
+          (hsl _ hsite s0 h).2⟩) hend
+      sep hcfg
+  have hu := regLoad_userV1R I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf D hdata hcf Dp see
+    ks ks' hc x hx dsz regsz sg Rn Rt Rm ext sh hD hRn
+    IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor (hsl _ hsite) hend
+  exact ⟨hpc, hg, hu, hb⟩
+
+end LoadR
+
+/-! ### `LDR Xt, [Xn, Xm{, LSL #3}]` words -/
+section LdrRegW
+open IsaWitness.Forms.Impl
+set_option maxRecDepth 100000
+
+/-- The `LdrReg` cases are the `EodCases` cases of its decode. -/
+theorem ldrReg_cases : Forms.LoadStore.LdrReg.data.cases =
+    IsaWitness.Forms.Impl.EodCases.cases Forms.LoadStore.LdrReg.D
+      Forms.LoadStore.LdrReg.form.seeIndex [] := rfl
+
+/-- The `LdrReg` decode of `LDR Xt, [Xn, Xm{, LSL #3}]` (`v = 1`, `opt = UXTX`, `S` the shift
+bit): the `regDecode` of `regLoadProg 64 64`, shift `3` exactly when `S = 1`. -/
+theorem ldrReg_D (S : BitVec 1) (Rm Rn Rt : BitVec 5) (b : Bool) :
+    Forms.LoadStore.LdrReg.D b ⟨1#1, Rm, 3#3, S, Rn, Rt⟩ =
+      LdstKit.regDecode true b [4548, 4549, 4550] (LdstKit.regLoadProg 64 64 false Rn Rt Rm
+        (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind 3#3) (if S = 1#1 then 3 else 0)) := by
+  simp only [Forms.LoadStore.LdrReg.D, Forms.LoadStore.LdrReg.dsz, Forms.LoadStore.LdrReg.regsz,
+    Forms.LoadStore.LdrReg.shiftOf, Forms.LoadStore.LdrReg.scale]
+  rfl
+
+/-- `@site{decMiWord6}`: `ldr x8, [x8, x9]`. -/
+theorem enc_miWord6 : Forms.LoadStore.LdrReg.encode ⟨1#1, 9#5, 3#3, 0#1, 8#5, 8#5⟩ =
+    @site{decMiWord6}#32 := by decide
+
+/-- `@site{decMiWord7}`: `ldr x0, [x8, x10, lsl #3]`. -/
+theorem enc_miWord7 : Forms.LoadStore.LdrReg.encode ⟨1#1, 10#5, 3#3, 1#1, 8#5, 0#5⟩ =
+    @site{decMiWord7}#32 := by decide
+
+theorem cls_miWord6 : classifyForm @site{decMiWord6}#32 = some Forms.LoadStore.LdrReg.form := by
+  decide +kernel
+
+theorem cls_miWord7 : classifyForm @site{decMiWord7}#32 = some Forms.LoadStore.LdrReg.form := by
+  decide +kernel
+
+theorem static_miWord6 : LineCert.WordStatic @site{decMiWord6}#32 :=
+  Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
+
+theorem static_miWord7 : LineCert.WordStatic @site{decMiWord7}#32 :=
+  Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
+
+end LdrRegW
+end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Step

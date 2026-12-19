@@ -1,0 +1,367 @@
+module
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.WordsInventory
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Defs
+public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
+public import CertiFFI.Card.Rules.Release.Export.SvebInvSub
+
+/-! **Static next-word facts of every body word after the first** (indices 1..34), at
+`fullInventory`: the classified form, the word exclusions, `WordOK357S`, and the retry forms. -/
+
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.Words
+open Sail ArmFull IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
+open IsaWitness.Std.UserView IsaWitness.ModelIface.Model IsaWitness.Std.Release
+
+theorem static_of (w : BitVec 32)
+    (hc : (match classifyForm w with
+      | some k => (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome | none => false) = true)
+    (hl : LdxpOverlap128Word w = false) (hi : ImpDefSysWord w = false) (he : EsbWord w = false)
+    (h3 : ImpDefSysWord w = false ∧ LdxpOverlap128Word w = false ∧ SysTagZeroWord w = false)
+    (h31 : (w &&& 0xfff00000#32 == 0xd5300000#32) = false)
+    (h32 : (w &&& 0xfff00000#32 == 0xd5100000#32) = false)
+    (hr : (classifyForm w).all (fun f0 => (classifyFormAbove f0.seeIndex w).all
+      fun f => (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome) = true) :
+    (∃ k, classifyForm w = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word w = false ∧ ImpDefSysWord w = false ∧ EsbWord w = false ∧
+    WordOK357S w ∧ (∀ f0 f, classifyForm w = some f0 →
+      classifyFormAbove f0.seeIndex w = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) := by
+  refine ⟨?_, hl, hi, he, ⟨h3, fun e => by rw [e] at h31; simp at h31,
+    fun e => by rw [e] at h32; simp at h32⟩, ?_⟩
+  · revert hc; cases classifyForm w with
+    | none => intro h; cases h
+    | some k => intro h; exact ⟨k, rfl, h⟩
+  · intro f0 f h0 h1; rw [h0] at hr; simp only [Option.all_some, h1] at hr; exact hr
+
+theorem static_word21 :
+    (∃ k, classifyForm @site{ltb21}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb21}#32 = false ∧ ImpDefSysWord @site{ltb21}#32 = false ∧ EsbWord @site{ltb21}#32 = false ∧
+    WordOK357S @site{ltb21}#32 ∧ (∀ f0 f, classifyForm @site{ltb21}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb21}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word5 :
+    (∃ k, classifyForm @site{ltb5}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb5}#32 = false ∧ ImpDefSysWord @site{ltb5}#32 = false ∧ EsbWord @site{ltb5}#32 = false ∧
+    WordOK357S @site{ltb5}#32 ∧ (∀ f0 f, classifyForm @site{ltb5}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb5}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word11 :
+    (∃ k, classifyForm @site{ltb11}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb11}#32 = false ∧ ImpDefSysWord @site{ltb11}#32 = false ∧ EsbWord @site{ltb11}#32 = false ∧
+    WordOK357S @site{ltb11}#32 ∧ (∀ f0 f, classifyForm @site{ltb11}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb11}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word4 :
+    (∃ k, classifyForm @site{ltb4}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb4}#32 = false ∧ ImpDefSysWord @site{ltb4}#32 = false ∧ EsbWord @site{ltb4}#32 = false ∧
+    WordOK357S @site{ltb4}#32 ∧ (∀ f0 f, classifyForm @site{ltb4}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb4}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word23 :
+    (∃ k, classifyForm @site{ltb23}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb23}#32 = false ∧ ImpDefSysWord @site{ltb23}#32 = false ∧ EsbWord @site{ltb23}#32 = false ∧
+    WordOK357S @site{ltb23}#32 ∧ (∀ f0 f, classifyForm @site{ltb23}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb23}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word9 :
+    (∃ k, classifyForm @site{ltb9}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb9}#32 = false ∧ ImpDefSysWord @site{ltb9}#32 = false ∧ EsbWord @site{ltb9}#32 = false ∧
+    WordOK357S @site{ltb9}#32 ∧ (∀ f0 f, classifyForm @site{ltb9}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb9}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word19 :
+    (∃ k, classifyForm @site{ltb19}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb19}#32 = false ∧ ImpDefSysWord @site{ltb19}#32 = false ∧ EsbWord @site{ltb19}#32 = false ∧
+    WordOK357S @site{ltb19}#32 ∧ (∀ f0 f, classifyForm @site{ltb19}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb19}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word27 :
+    (∃ k, classifyForm @site{ltb27}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb27}#32 = false ∧ ImpDefSysWord @site{ltb27}#32 = false ∧ EsbWord @site{ltb27}#32 = false ∧
+    WordOK357S @site{ltb27}#32 ∧ (∀ f0 f, classifyForm @site{ltb27}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb27}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word10 :
+    (∃ k, classifyForm @site{ltb10}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb10}#32 = false ∧ ImpDefSysWord @site{ltb10}#32 = false ∧ EsbWord @site{ltb10}#32 = false ∧
+    WordOK357S @site{ltb10}#32 ∧ (∀ f0 f, classifyForm @site{ltb10}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb10}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word20 :
+    (∃ k, classifyForm @site{ltb20}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb20}#32 = false ∧ ImpDefSysWord @site{ltb20}#32 = false ∧ EsbWord @site{ltb20}#32 = false ∧
+    WordOK357S @site{ltb20}#32 ∧ (∀ f0 f, classifyForm @site{ltb20}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb20}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word1 :
+    (∃ k, classifyForm @site{ltb1}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb1}#32 = false ∧ ImpDefSysWord @site{ltb1}#32 = false ∧ EsbWord @site{ltb1}#32 = false ∧
+    WordOK357S @site{ltb1}#32 ∧ (∀ f0 f, classifyForm @site{ltb1}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb1}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word0 :
+    (∃ k, classifyForm @site{ltb0}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb0}#32 = false ∧ ImpDefSysWord @site{ltb0}#32 = false ∧ EsbWord @site{ltb0}#32 = false ∧
+    WordOK357S @site{ltb0}#32 ∧ (∀ f0 f, classifyForm @site{ltb0}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb0}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word15 :
+    (∃ k, classifyForm @site{ltb15}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb15}#32 = false ∧ ImpDefSysWord @site{ltb15}#32 = false ∧ EsbWord @site{ltb15}#32 = false ∧
+    WordOK357S @site{ltb15}#32 ∧ (∀ f0 f, classifyForm @site{ltb15}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb15}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word12 :
+    (∃ k, classifyForm @site{ltb12}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb12}#32 = false ∧ ImpDefSysWord @site{ltb12}#32 = false ∧ EsbWord @site{ltb12}#32 = false ∧
+    WordOK357S @site{ltb12}#32 ∧ (∀ f0 f, classifyForm @site{ltb12}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb12}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word7 :
+    (∃ k, classifyForm @site{ltb7}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb7}#32 = false ∧ ImpDefSysWord @site{ltb7}#32 = false ∧ EsbWord @site{ltb7}#32 = false ∧
+    WordOK357S @site{ltb7}#32 ∧ (∀ f0 f, classifyForm @site{ltb7}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb7}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word16 :
+    (∃ k, classifyForm @site{ltb16}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb16}#32 = false ∧ ImpDefSysWord @site{ltb16}#32 = false ∧ EsbWord @site{ltb16}#32 = false ∧
+    WordOK357S @site{ltb16}#32 ∧ (∀ f0 f, classifyForm @site{ltb16}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb16}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word25 :
+    (∃ k, classifyForm @site{ltb25}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb25}#32 = false ∧ ImpDefSysWord @site{ltb25}#32 = false ∧ EsbWord @site{ltb25}#32 = false ∧
+    WordOK357S @site{ltb25}#32 ∧ (∀ f0 f, classifyForm @site{ltb25}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb25}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word30 :
+    (∃ k, classifyForm @site{ltb30}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb30}#32 = false ∧ ImpDefSysWord @site{ltb30}#32 = false ∧ EsbWord @site{ltb30}#32 = false ∧
+    WordOK357S @site{ltb30}#32 ∧ (∀ f0 f, classifyForm @site{ltb30}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb30}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word13 :
+    (∃ k, classifyForm @site{ltb13}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb13}#32 = false ∧ ImpDefSysWord @site{ltb13}#32 = false ∧ EsbWord @site{ltb13}#32 = false ∧
+    WordOK357S @site{ltb13}#32 ∧ (∀ f0 f, classifyForm @site{ltb13}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb13}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word22 :
+    (∃ k, classifyForm @site{ltb22}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb22}#32 = false ∧ ImpDefSysWord @site{ltb22}#32 = false ∧ EsbWord @site{ltb22}#32 = false ∧
+    WordOK357S @site{ltb22}#32 ∧ (∀ f0 f, classifyForm @site{ltb22}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb22}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word2 :
+    (∃ k, classifyForm @site{ltb2}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb2}#32 = false ∧ ImpDefSysWord @site{ltb2}#32 = false ∧ EsbWord @site{ltb2}#32 = false ∧
+    WordOK357S @site{ltb2}#32 ∧ (∀ f0 f, classifyForm @site{ltb2}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb2}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word6 :
+    (∃ k, classifyForm @site{ltb6}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb6}#32 = false ∧ ImpDefSysWord @site{ltb6}#32 = false ∧ EsbWord @site{ltb6}#32 = false ∧
+    WordOK357S @site{ltb6}#32 ∧ (∀ f0 f, classifyForm @site{ltb6}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb6}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word18 :
+    (∃ k, classifyForm @site{ltb18}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb18}#32 = false ∧ ImpDefSysWord @site{ltb18}#32 = false ∧ EsbWord @site{ltb18}#32 = false ∧
+    WordOK357S @site{ltb18}#32 ∧ (∀ f0 f, classifyForm @site{ltb18}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb18}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word26 :
+    (∃ k, classifyForm @site{ltb26}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb26}#32 = false ∧ ImpDefSysWord @site{ltb26}#32 = false ∧ EsbWord @site{ltb26}#32 = false ∧
+    WordOK357S @site{ltb26}#32 ∧ (∀ f0 f, classifyForm @site{ltb26}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb26}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word3 :
+    (∃ k, classifyForm @site{ltb3}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb3}#32 = false ∧ ImpDefSysWord @site{ltb3}#32 = false ∧ EsbWord @site{ltb3}#32 = false ∧
+    WordOK357S @site{ltb3}#32 ∧ (∀ f0 f, classifyForm @site{ltb3}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb3}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word24 :
+    (∃ k, classifyForm @site{ltb24}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb24}#32 = false ∧ ImpDefSysWord @site{ltb24}#32 = false ∧ EsbWord @site{ltb24}#32 = false ∧
+    WordOK357S @site{ltb24}#32 ∧ (∀ f0 f, classifyForm @site{ltb24}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb24}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word8 :
+    (∃ k, classifyForm @site{ltb8}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb8}#32 = false ∧ ImpDefSysWord @site{ltb8}#32 = false ∧ EsbWord @site{ltb8}#32 = false ∧
+    WordOK357S @site{ltb8}#32 ∧ (∀ f0 f, classifyForm @site{ltb8}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb8}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word17 :
+    (∃ k, classifyForm @site{ltb17}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb17}#32 = false ∧ ImpDefSysWord @site{ltb17}#32 = false ∧ EsbWord @site{ltb17}#32 = false ∧
+    WordOK357S @site{ltb17}#32 ∧ (∀ f0 f, classifyForm @site{ltb17}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb17}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word33 :
+    (∃ k, classifyForm @site{ltb33}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb33}#32 = false ∧ ImpDefSysWord @site{ltb33}#32 = false ∧ EsbWord @site{ltb33}#32 = false ∧
+    WordOK357S @site{ltb33}#32 ∧ (∀ f0 f, classifyForm @site{ltb33}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb33}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem static_word34 :
+    (∃ k, classifyForm @site{ltb34}#32 = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word @site{ltb34}#32 = false ∧ ImpDefSysWord @site{ltb34}#32 = false ∧ EsbWord @site{ltb34}#32 = false ∧
+    WordOK357S @site{ltb34}#32 ∧ (∀ f0 f, classifyForm @site{ltb34}#32 = some f0 →
+      classifyFormAbove f0.seeIndex @site{ltb34}#32 = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_of _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+theorem words_static : ∀ j : Nat, 1 ≤ j → j < 35 →
+    (∃ k, classifyForm (words j) = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word (words j) = false ∧ ImpDefSysWord (words j) = false ∧ EsbWord (words j) = false ∧
+    WordOK357S (words j) ∧ (∀ f0 f, classifyForm (words j) = some f0 →
+      classifyFormAbove f0.seeIndex (words j) = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true)
+  | 1, _, _ => static_word1
+  | 2, _, _ => static_word2
+  | 3, _, _ => static_word3
+  | 4, _, _ => static_word4
+  | 5, _, _ => static_word5
+  | 6, _, _ => static_word6
+  | 7, _, _ => static_word7
+  | 8, _, _ => static_word8
+  | 9, _, _ => static_word9
+  | 10, _, _ => static_word10
+  | 11, _, _ => static_word11
+  | 12, _, _ => static_word12
+  | 13, _, _ => static_word13
+  | 14, _, _ => static_word4
+  | 15, _, _ => static_word15
+  | 16, _, _ => static_word16
+  | 17, _, _ => static_word17
+  | 18, _, _ => static_word18
+  | 19, _, _ => static_word19
+  | 20, _, _ => static_word20
+  | 21, _, _ => static_word21
+  | 22, _, _ => static_word22
+  | 23, _, _ => static_word23
+  | 24, _, _ => static_word24
+  | 25, _, _ => static_word25
+  | 26, _, _ => static_word26
+  | 27, _, _ => static_word27
+  | 28, _, _ => static_word20
+  | 29, _, _ => static_word21
+  | 30, _, _ => static_word30
+  | 31, _, _ => static_word23
+  | 32, _, _ => static_word7
+  | 33, _, _ => static_word33
+  | 34, _, _ => static_word34
+  | 0, h, _ => absurd h (by decide)
+  | _ + 35, _, h => absurd h (by omega)
+
+/-- The static facts of the entry word (an LDP). -/
+theorem word0_static :
+    (∃ k, classifyForm (words 0) = some k ∧ (IsaWitness.Release.Export.FormInventory.fullInventory k).isSome) ∧
+    LdxpOverlap128Word (words 0) = false ∧ ImpDefSysWord (words 0) = false ∧ EsbWord (words 0) = false ∧
+    WordOK357S (words 0) ∧ (∀ f0 f, classifyForm (words 0) = some f0 →
+      classifyFormAbove f0.seeIndex (words 0) = some f → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome = true) :=
+  static_word0
+
+/-! ## No card word is an LS64 word (LS64 route B: the card runs at an inventory without them) -/
+
+/-- No LS64 form's pattern matches a card word. -/
+theorem words_noLs64 : ∀ k, k < 35 → ∀ f ∈ ls64Forms, matchesForm f (words k) = false := by
+  decide +kernel
+
+/-- A card word classifies to no LS64 form. -/
+theorem form_noLs64 {k : Nat} (hk : k < 35) {f : Form} (h : classifyForm (words k) = some f) :
+    f ∉ ls64Forms := fun hm => by
+  have hmatch := List.find?_some h
+  rw [words_noLs64 k hk f hm] at hmatch
+  cases hmatch
+
+/-- A card word re-decodes (above any SEE) to no LS64 form. -/
+theorem formAbove_noLs64 {k : Nat} (hk : k < 35) {see : Int} {f : Form}
+    (h : classifyFormAbove see (words k) = some f) : f ∉ ls64Forms := fun hm => by
+  have hmatch := List.find?_some h
+  rw [words_noLs64 k hk f hm, Bool.and_false] at hmatch
+  cases hmatch
+
+/-! ## The card's inventory without LS64 -/
+
+/-- `FormAvoidsOkPL` passes to a sub-inventory (IsaWitness `SvebInvSub`). -/
+theorem formAvoidsOkPL_sub {S : ∀ {α : Type}, State → Call α → Prop} {P : State → Prop}
+    {inv inv' : InventoryWitnesses} (hsub : ∀ f W, inv f = some W → inv' f = some W)
+    {ls : List Loc} {w : BitVec 32} (h : FormAvoidsOkPL S P inv' ls w) :
+    FormAvoidsOkPL S P inv ls w :=
+  CertiFFI.Card.Rules.Release.Export.SvebInvSub.formAvoidsOkPL_sub hsub h
+
+theorem invNoLs64_sub : ∀ f W, invNoLs64 f = some W →
+    IsaWitness.Release.Export.FormInventory.fullInventory f = some W := by
+  intro f W h; unfold invNoLs64 at h; split at h
+  · cases h
+  · exact h
+
+theorem invNoLs64_of_full : ∀ f, f ∉ ls64Forms →
+    (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome → (invNoLs64 f).isSome := by
+  intro f hf h; unfold invNoLs64; rw [if_neg hf]; exact h
+
+theorem invNoLs64_ls64 : ∀ f ∈ ls64Forms, invNoLs64 f = none := by
+  intro f hf; unfold invNoLs64; rw [if_pos hf]
+
+end CertiFFI.Programs.Signer.Function.Card.LessThanBit.Words

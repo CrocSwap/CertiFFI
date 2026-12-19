@@ -1,0 +1,224 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj.TraceMem
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj.Site
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj.Static0
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj.Static1
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj.Static2
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj.Static3
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj.Static4
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj.Static5
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FrameNext
+/-!
+# `Release.TwoRun.CalleeSummary.FreeObj.Words`: the trace words' static facts (D2507)
+`fo_static`, `nonRaiser`, `notEret`: the 30 words. `region`: each word is in one of the two v2
+code images; `pcAt_code`: the word at `pcAt k` is there, fetch-backed, low and aligned.
+-/
+@[expose] public noncomputable section
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.LineCert
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
+open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.S3Rebuild
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj
+open CertiFFI.Card.Rules.Release.TwoRun
+open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
+open CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Rules.Std.Cycle
+open IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.CalleeSummary
+set_option linter.unusedSectionVars false
+set_option autoImplicit false
+open CertiFFI.Card.Rules.Release.Export.CardNoRetry CertiFFI.Card.Rules.Release.Export.CardNoRetryG
+
+theorem fo_static (k : Nat) (hk : k < fastLen) : LineCert.WordStatic (words k) :=
+  match k, hk with
+  | 0, _ => static_0
+  | 1, _ => static_1
+  | 2, _ => static_2
+  | 3, _ => static_3
+  | 4, _ => static_4
+  | 5, _ => static_5
+  | 6, _ => static_6
+  | 7, _ => static_7
+  | 8, _ => static_8
+  | 9, _ => static_9
+  | 10, _ => static_10
+  | 11, _ => static_11
+  | 12, _ => static_12
+  | 13, _ => static_13
+  | 14, _ => static_14
+  | 15, _ => static_15
+  | 16, _ => static_16
+  | 17, _ => static_17
+  | 18, _ => static_18
+  | 19, _ => static_19
+  | 20, _ => static_20
+  | 21, _ => static_21
+  | 22, _ => static_22
+  | 23, _ => static_23
+  | 24, _ => static_24
+  | 25, _ => static_25
+  | 26, _ => static_26
+  | 27, _ => static_27
+  | 28, _ => static_28
+  | 29, _ => static_29
+  | k + 30, hk => by simp only [fastLen] at hk; omega
+
+theorem nonRaiser (k : Nat) (hk : k < fastLen) : NonRaiserWord (words k) = true :=
+  match k, hk with
+  | 0, _ => by decide +kernel
+  | 1, _ => by decide +kernel
+  | 2, _ => by decide +kernel
+  | 3, _ => by decide +kernel
+  | 4, _ => by decide +kernel
+  | 5, _ => by decide +kernel
+  | 6, _ => by decide +kernel
+  | 7, _ => by decide +kernel
+  | 8, _ => by decide +kernel
+  | 9, _ => by decide +kernel
+  | 10, _ => by decide +kernel
+  | 11, _ => by decide +kernel
+  | 12, _ => by decide +kernel
+  | 13, _ => by decide +kernel
+  | 14, _ => by decide +kernel
+  | 15, _ => by decide +kernel
+  | 16, _ => by decide +kernel
+  | 17, _ => by decide +kernel
+  | 18, _ => by decide +kernel
+  | 19, _ => by decide +kernel
+  | 20, _ => by decide +kernel
+  | 21, _ => by decide +kernel
+  | 22, _ => by decide +kernel
+  | 23, _ => by decide +kernel
+  | 24, _ => by decide +kernel
+  | 25, _ => by decide +kernel
+  | 26, _ => by decide +kernel
+  | 27, _ => by decide +kernel
+  | 28, _ => by decide +kernel
+  | 29, _ => by decide +kernel
+  | k + 30, hk => by simp only [fastLen] at hk; omega
+
+theorem notEret (k : Nat) (hk : k + 1 < fastLen) : (words k).extractLsb' 12 20 ≠ eretTop :=
+  match k, hk with
+  | 0, _ => by decide +kernel
+  | 1, _ => by decide +kernel
+  | 2, _ => by decide +kernel
+  | 3, _ => by decide +kernel
+  | 4, _ => by decide +kernel
+  | 5, _ => by decide +kernel
+  | 6, _ => by decide +kernel
+  | 7, _ => by decide +kernel
+  | 8, _ => by decide +kernel
+  | 9, _ => by decide +kernel
+  | 10, _ => by decide +kernel
+  | 11, _ => by decide +kernel
+  | 12, _ => by decide +kernel
+  | 13, _ => by decide +kernel
+  | 14, _ => by decide +kernel
+  | 15, _ => by decide +kernel
+  | 16, _ => by decide +kernel
+  | 17, _ => by decide +kernel
+  | 18, _ => by decide +kernel
+  | 19, _ => by decide +kernel
+  | 20, _ => by decide +kernel
+  | 21, _ => by decide +kernel
+  | 22, _ => by decide +kernel
+  | 23, _ => by decide +kernel
+  | 24, _ => by decide +kernel
+  | 25, _ => by decide +kernel
+  | 26, _ => by decide +kernel
+  | 27, _ => by decide +kernel
+  | 28, _ => by decide +kernel
+  | k + 29, hk => by simp only [fastLen] at hk; omega
+
+theorem region (k : Nat) (hk : k < fastLen) :
+    (idx k < 100 ∧ 4 * idx k + 3 < foLen ∧ CodeFetchView.codeWord (foImg (4 * idx k))
+      (foImg (4 * idx k + 1)) (foImg (4 * idx k + 2)) (foImg (4 * idx k + 3)) = words k) ∨
+    (100 ≤ idx k ∧ 4 * (idx k - 100) + 3 < mfLen ∧
+      CodeFetchView.codeWord (mfImg (4 * (idx k - 100))) (mfImg (4 * (idx k - 100) + 1))
+        (mfImg (4 * (idx k - 100) + 2)) (mfImg (4 * (idx k - 100) + 3)) = words k) :=
+  match k, hk with
+  | 0, _ => by decide +kernel
+  | 1, _ => by decide +kernel
+  | 2, _ => by decide +kernel
+  | 3, _ => by decide +kernel
+  | 4, _ => by decide +kernel
+  | 5, _ => by decide +kernel
+  | 6, _ => by decide +kernel
+  | 7, _ => by decide +kernel
+  | 8, _ => by decide +kernel
+  | 9, _ => by decide +kernel
+  | 10, _ => by decide +kernel
+  | 11, _ => by decide +kernel
+  | 12, _ => by decide +kernel
+  | 13, _ => by decide +kernel
+  | 14, _ => by decide +kernel
+  | 15, _ => by decide +kernel
+  | 16, _ => by decide +kernel
+  | 17, _ => by decide +kernel
+  | 18, _ => by decide +kernel
+  | 19, _ => by decide +kernel
+  | 20, _ => by decide +kernel
+  | 21, _ => by decide +kernel
+  | 22, _ => by decide +kernel
+  | 23, _ => by decide +kernel
+  | 24, _ => by decide +kernel
+  | 25, _ => by decide +kernel
+  | 26, _ => by decide +kernel
+  | 27, _ => by decide +kernel
+  | 28, _ => by decide +kernel
+  | 29, _ => by decide +kernel
+  | k + 30, hk => by simp only [fastLen] at hk; omega
+
+theorem fo_toNat {e : Ent} (hok : e.Ok) (i : Nat) (hi : i < foLen) :
+    (e.b + foEntry + BitVec.ofNat 64 i).toNat = e.b.toNat + @site{freeEntry} + i := by
+  have h0 : foEntry.toNat = @site{freeEntry} := rfl
+  have hcl : foLen = 116 := rfl
+  have hb := hok.bLo
+  have h1 : (BitVec.ofNat 64 i).toNat = i := by
+    rw [BitVec.toNat_ofNat]
+    exact Nat.mod_eq_of_lt (by omega)
+  rw [BitVec.toNat_add, BitVec.toNat_add, h0, h1, Nat.mod_eq_of_lt (by omega),
+    Nat.mod_eq_of_lt (by omega)]
+
+theorem mf_toNat {e : Ent} (hok : e.Ok) (i : Nat) (hi : i < mfLen) :
+    (e.b + mfEntry + BitVec.ofNat 64 i).toNat = e.b.toNat + @site{freeMiEntry} + i := by
+  have h0 : mfEntry.toNat = @site{freeMiEntry} := rfl
+  have hcl : mfLen = 84 := rfl
+  have hb := hok.bLo
+  have h1 : (BitVec.ofNat 64 i).toNat = i := by
+    rw [BitVec.toNat_ofNat]
+    exact Nat.mod_eq_of_lt (by omega)
+  rw [BitVec.toNat_add, BitVec.toNat_add, h0, h1, Nat.mod_eq_of_lt (by omega),
+    Nat.mod_eq_of_lt (by omega)]
+
+/-- The word at `pcAt k`: in a code image, fetch-backed, low and aligned. -/
+theorem pcAt_code {e : Ent} (hok : e.Ok) {s0 u : State} {m : Nat} (hInv : Inv e s0 m u)
+    (k : Nat) (hk : k < fastLen) :
+    ∃ e0 e1 e2 e3 : BitVec 8, CodeFetchView.codeWord e0 e1 e2 e3 = words k ∧
+      CodeFetchView.CodeAtPC (seeReset u) (e.pcAt k) e0 e1 e2 e3 ∧
+      Step.FetchBacked (seeReset u) (e.pcAt k) ∧ (e.pcAt k).getLsbD 55 = false ∧
+      (e.pcAt k).toNat % 4 = 0 := by
+  have hba := hok.bAl
+  rcases region k hk with ⟨h100, hl, hw⟩ | ⟨h100, hl, hw⟩
+  · have hp : e.pcAt k = e.b + foEntry + BitVec.ofNat 64 (4 * idx k) := by
+      simp only [Ent.pcAt, hk, ↓reduceIte, pcOf, h100, BitVec.add_assoc]
+    have hal : (e.pcAt k).toNat % 4 = 0 := by
+      rw [hp, fo_toNat hok _ (by omega)]
+      omega
+    refine ⟨_, _, _, _, hw, ?_, ?_, ?_, hal⟩
+    · rw [hp]; exact hInv.codeFo.codeAt hl
+    · rw [hp]; exact hInv.codeFo.backed (by omega)
+    · rw [hp]; exact codeFo_low hok _ (by omega)
+  · have hp : e.pcAt k = e.b + mfEntry + BitVec.ofNat 64 (4 * (idx k - 100)) := by
+      have hn : ¬ idx k < 100 := by omega
+      simp only [Ent.pcAt, hk, ↓reduceIte, pcOf, hn, BitVec.add_assoc]
+    have hal : (e.pcAt k).toNat % 4 = 0 := by
+      rw [hp, mf_toNat hok _ (by omega)]
+      omega
+    refine ⟨_, _, _, _, hw, ?_, ?_, ?_, hal⟩
+    · rw [hp]; exact hInv.codeMf.codeAt hl
+    · rw [hp]; exact hInv.codeMf.backed (by omega)
+    · rw [hp]; exact codeMf_low hok _ (by omega)
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj

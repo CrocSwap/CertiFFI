@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import OSWitness.Standard.V1Abi
+public import CertiFFI.Card.OS.Standard.V1AbiDefs
 public import OSWitness.Contract.SpaceDefs
 /-!
 # CertiFFI.Card.CardFrame
@@ -14,7 +14,7 @@ card's stack scratch below the entry SP; low-half VAs, Doug 22:30Z) and `CardFra
 address-space record, so they are facts about the run.
 -/
 @[expose] public section
-open OSWitness.Contract OSWitness.Standard
+open OSWitness.Contract CertiFFI.Card.OS.Standard
 
 namespace CertiFFI.Card
 set_option autoImplicit false

@@ -11,6 +11,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import render_premises as renderer
+import owner_records
 
 BASE = "id kind constant statement owner evidence verdict"
 NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
@@ -211,9 +212,21 @@ if __name__ == "__main__":
     try:
         args = parser.parse_args()
         if args.render is None:
-            run(HERE.parent, args.check)
+            root = HERE.parents[1]
+            tools = owner_records.view(root) / "tools"
+            run(tools, args.check)
+            if not args.check:
+                # Only refresh already registered entries under their owning program.
+                writes = []
+                for path in generate(tools):
+                    rel = path.relative_to(tools)
+                    targets = list((root / "CertiFFI/Programs").glob("*/Evidence/" + rel.as_posix()))
+                    require(len(targets) == 1, f"expected one owner for {rel}")
+                    writes.append((targets[0], path.read_bytes()))
+                for dst, data in writes:
+                    dst.write_bytes(data)
         else:
-            tools = HERE.parent
+            tools = owner_records.view(HERE.parents[1]) / "tools"
             require(args.render in sets(tools), f"unknown program {args.render}")
             path = tools / "programs" / args.render / "premises.tsv"
             sys.stdout.buffer.write(generate(tools, expand=True)[path])

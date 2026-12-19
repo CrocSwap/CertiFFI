@@ -1,0 +1,177 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Bridge.Release.Export.InstructionFacts.TwoRun.FetchReadyFrame
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0LdpWitnessPublic
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0LdpWitnessFields
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0LdpWitnessStart
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0LdpWitnessSee
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0LdpCard
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.LdpReadFactsWitness
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.AluWordWitness
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.DecodeNoErrRetWitness
+
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0LdpCard
+open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export
+open Sail ArmFull
+open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.TwoRun
+open IsaWitness.Forms IsaWitness.Forms.TwoRun
+set_option autoImplicit false
+
+section Closed
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release.Export
+attribute [local instance] SveV1Closed.modelFacts_ForArch
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchWord
+attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopAddr
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopFull
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopFrame
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_WpDet
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Loop
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Pre
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_AFDB
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Igp
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_S1Top
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Tail
+attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchTransport
+attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchControl
+attribute [local instance] SveV1Closed.step_StepFacts
+
+/-! ## At the CT0 witness state -/
+
+/-- Word 0 (`LDP x8, x11, [x1, #8]`) reads its pair at `stK k` (VA `0x48`, from `stK`'s own
+`x1`). -/
+theorem ldpReadFacts_stK (k : Bool) :
+    LdpReadFacts (fun p => ¬ LtbCt0Witness.secK p) @site{fields0}
+      (LtbCt0Witness.stK k) :=
+  CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.LdpReadFactsWitness.ldpReadFacts_stK k
+
+/-- `ReadyCfg` at `stK k`. -/
+theorem readyCfg_stK (k : Bool) :
+    ImplementationParametersWellFormed (LtbCt0Witness.stK k).regs ∧
+      CensusReady (LtbCt0Witness.stK k).regs :=
+  have b := CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.AluWordWitness.aluBase_stK k
+  ⟨b.2.2.2.1, b.2.2.2.2⟩
+
+variable {real : Type} [SailReal real]
+
+/-! ## D2049 witnesses (D2189 C17)
+
+The joint hypotheses of `ldpWord_card` at a concrete instance: word 0 (`LDP x8, x11, [x1, #8]`),
+the public set `cyclePubP ++ [InGuardedPage, x1]` (`pubW`), `J := JW` (readiness, walk base
+`regsK`, `BTYPE = 0`, `ReadyCfg`) and `R := SEE = -1`, `real := Rat`; `ldpWord_card_start`: the
+start label `(JW ∧ LdpReadFacts) ∧ RW` holds at the CT0 witness state `stK true`. -/
+
+private theorem jW_seeSet (v : Int) (s : State) (h : JW s) :
+    JW { s with regs := Register.SEE.set v s.regs } :=
+  ⟨⟨CertiFFI.Card.Bridge.Release.Export.InstructionFacts.TwoRun.FetchReadyFrame.debugOff_seeSet' v h.1.off, (CT0AluCard.userCtx_seeSet s v).2 h.1.user,
+      ⟨h.1.cycle.1, h.1.cycle.2⟩, h.1.btt⟩,
+    walkNonPubEq_iff.mpr (CertiFFI.Card.Rules.Release.TwoRun.WalkNonPubFrame.walkNonPubEq_seeSet' s v
+      (walkNonPubEq_iff.mp h.2.1)),
+    h.2.2.1, (CT0AluCard.implParams_seeSet v s.regs).2 h.2.2.2.1,
+    (CT0AluCard.census_seeSet v s.regs).2 h.2.2.2.2⟩
+
+private theorem jW_writeX64 (d : BitVec 5) (x : BitVec 64) (s : State) (h : JW s) :
+    JW { s with regs := Impl.Forms.AddSubShift.writeX64 d x s.regs } := by
+  have hoff := CertiFFI.Card.Bridge.Release.Export.InstructionFacts.TwoRun.FetchReadyFrame.debugOff_writeX64' d x h.1.off
+  have huser := (CT0AluCard.userCtx_writeX64 s d x).2 h.1.user
+  have hw := CertiFFI.Card.Rules.Release.TwoRun.WalkNonPubFrame.walkNonPubEq_writeX64' s d x (walkNonPubEq_iff.mp h.2.1)
+  have hi := (CT0AluCard.implParams_writeX64 d x s.regs).2 h.2.2.2.1
+  have hc := (CT0AluCard.census_writeX64 d x s.regs).2 h.2.2.2.2
+  obtain ⟨g, hg⟩ := CT0AluCard.writeX64_eq d x s.regs
+  have hb := h.2.2.1
+  have hcy := h.1.cycle
+  have hbt := h.1.btt
+  rw [hg] at hoff huser hw hi hc
+  show JW { s with regs := Impl.Forms.AddSubShift.writeX64 d x s.regs }
+  rw [hg]
+  exact ⟨⟨hoff, huser, ⟨hcy.1, hcy.2⟩, hbt⟩, walkNonPubEq_iff.mpr hw, hb, hi, hc⟩
+
+private theorem jW_view (s t : State) (hr : t.regs = s.regs) (_ : CT0AluCard.ViewKeep s t)
+    (h : JW s) : JW t := by
+  have hs := stepReady_same_regs hr h.1
+  unfold JW
+  rw [hr]
+  exact ⟨hs, h.2⟩
+
+private theorem coreW : LdpCoreInv LtbCt0Witness.regsK JW :=
+  ⟨fun _ h => h.1.off, fun _ h => h.1.user, fun _ h => h.2.1, jW_view, jW_seeSet⟩
+
+private theorem jW_stK (k : Bool) : JW (LtbCt0Witness.stK k) :=
+  have r := CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.retDecodeNoErr_nonvacuous k
+  ⟨r.2.1, walkNonPubEq_iff.mpr (CertiFFI.Card.Rules.Release.TwoRun.WalkNonPubFrame.walkNonPubEq_refl _), r.2.2.1,
+    readyCfg_stK k⟩
+
+private theorem hfl : Impl.Forms.LoadStore.LdpOffset.form.seeFloor = none := rfl
+
+private theorem readyW (s : State) (h : JW s) (hr : RW s) :
+    UserReady Impl.Forms.LoadStore.LdpOffset.form s :=
+  have u := h.1.user
+  ⟨u.el0, u.aarch64, u.aa64el0, (by unfold RW at hr; rw [hr]; decide),
+    (fun k hk => by rw [hfl] at hk; cases hk), u.noAArch32Above, h.2.2.2.1, u.securityEncoding,
+    h.2.2.2.2⟩
+
+/-- A witness-only `SailReal` carrier on core `Rat` operations (`sqrt?` always `none`); no
+claim is stated at it. `ldpWord_card` is generic in the carrier and its hypotheses do not
+involve reals, so any instance serves the existential witness. -/
+@[instance_reducible] private def ratReal : SailReal Rat where
+  ofInt n := (n : Rat)
+  add := (· + ·)
+  neg := (- ·)
+  mul := (· * ·)
+  inv := (·⁻¹)
+  floor := Rat.floor
+  le a b := decide (a ≤ b)
+  lt a b := decide (a < b)
+  beq a b := decide (a = b)
+  sqrt? _ := none
+
+/-- **D2049 witness of `ldpWord_card`**: its hypotheses hold together at a concrete instance. -/
+theorem ldpWord_card_witness :
+    ∃ (real : Type) (_ : SailReal real) (pub : List Loc) (_pubMem : Nat → Prop) (r₀ : Regs)
+      (J R : State → Prop) (w : BitVec 32) (x : Impl.Forms.LoadStore.LdpOffset.Fields),
+      LdpEnc w x ∧ Loc.field .FeatureImpl ∈ pub ∧ Loc.field ._PC ∈ pub ∧
+      (∀ l ∈ TwoRun.cyclePubP, (∀ i, l ≠ .gpr i) → l ∈ pub) ∧
+      Loc.bBool .InGuardedPage ∈ pub ∧
+      (∀ hn : x.Rn.toNat < 31, Loc.gpr ⟨x.Rn.toNat, hn⟩ ∈ pub) ∧
+      LdpCoreInv r₀ J ∧
+      (∀ v s, J s → J { s with regs := Impl.Forms.AddSubShift.writeX64 x.Rt v s.regs }) ∧
+      (∀ v s, J s → J { s with regs := Impl.Forms.AddSubShift.writeX64 x.Rt2 v s.regs }) ∧
+      (∀ s, J s → R s → UserReady Impl.Forms.LoadStore.LdpOffset.form s) ∧
+      (∀ s, J s → s.regs.PSTATE.BTYPE = 0#2) :=
+  ⟨Rat, ratReal, pubW, fun p => ¬ LtbCt0Witness.secK p, LtbCt0Witness.regsK, JW, RW,
+    Impl.Forms.LoadStore.LdpOffset.data.encode x0F, x0F, by decide,
+    List.mem_append_left _ (by decide), List.mem_append_left _ (by decide),
+    fun _ hl _ => List.mem_append_left _ hl, List.mem_append_right _ (by simp),
+    fun _ => List.mem_append_right _ (by simp [x0F]), coreW,
+    fun v s h => jW_writeX64 _ v s h, fun v s h => jW_writeX64 _ v s h, readyW,
+    fun _ h => h.2.2.1⟩
+
+/-- **The start label at the witness instance holds at `stK true`.** -/
+theorem ldpWord_card_start :
+    (JW (LtbCt0Witness.stK true) ∧
+      LdpReadFacts (fun p => ¬ LtbCt0Witness.secK p) x0F (LtbCt0Witness.stK true)) ∧
+    RW (LtbCt0Witness.stK true) := by
+  refine ⟨⟨jW_stK true, ldpReadFacts_stK true⟩, ?_⟩
+  unfold RW
+  rw [LtbCt0Witness.regs_stK]
+  decide +kernel
+
+/-- **D2049 witness of `readPAs_keep`.** -/
+theorem readPAs_keep_witness :
+    ∃ (s t : State), CT0AluCard.ViewKeep s t ∧
+      ∃ (y : BitVec 64) (P : Nat → Prop), ReadPAsAt s y P :=
+  ⟨LtbCt0Witness.stK true, LtbCt0Witness.stK true, CT0AluCard.viewKeep_sameRegs rfl rfl, 0x48#64,
+    fun _ => True, fun _ _ _ _ _ => trivial⟩
+
+/-- **D2049 witness of `stepReady_same_regs`.** -/
+theorem stepReady_same_regs_witness :
+    ∃ (s t : State), t.regs = s.regs ∧ UserView.StepReady s :=
+  ⟨LtbCt0Witness.stK true, LtbCt0Witness.stK true, rfl,
+    (CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.retDecodeNoErr_nonvacuous true).2.1⟩
+
+end Closed
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0LdpCard

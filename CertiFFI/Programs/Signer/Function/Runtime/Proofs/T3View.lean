@@ -6,7 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Never
 public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.T3
-open CertiFFI.Generic.Card.LessThanBit
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open OSWitness.Deploy.MemLink OSWitness.Linux IsaWitness.Std.UserView
 open IsaWitness.Std (State)
@@ -24,7 +24,7 @@ theorem view_three (a : Setup) (k₀ k₁ k₂ k₃ kf : LinuxK)
       EnvChain a.r.os D tid k₃ t kf p)
     (output : a.r.os.Output kf = out) :
     let x := runN a.r.main s [u,v,t] out
-    CertiFFI.Generic.Card.LessThanBit.SeqViewV1Data a.r.os Rat (a.deploy (· = x))
+    CertiFFI.Programs.Signer.Function.Card.LessThanBit.SeqViewV1Data a.r.os Rat (a.deploy (· = x))
       a.r.tidOf a.r.main x k₀ [u,v,t] [k₀,k₁,k₂,k₃] := by
   obtain ⟨h0,h1,h2,env⟩ := steps
   refine ⟨start,by simp [runN],rfl,rfl,?_,k₃,t,kf,p,rfl,rfl,env,output⟩

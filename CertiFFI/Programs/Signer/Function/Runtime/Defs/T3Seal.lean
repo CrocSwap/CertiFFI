@@ -2,12 +2,12 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.T3Setup
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SealFacts
-public import OSWitness.Linux.V1Signals
+public import OSWitness.Linux.V1SignalsDefs
 
 @[expose] public noncomputable section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.T3
-open CertiFFI.Generic.Card.LessThanBit
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open OSWitness.Deploy.MemLink OSWitness.Linux IsaWitness.Std.UserView
 open IsaWitness.Std (State)
@@ -33,7 +33,7 @@ def layout (r : LaunchRecord) (bits : Nat) : AllocLayout where
 the same junction where SealAlloc scans the map. -/
 def dimensions (r : LaunchRecord) (bits : Nat) (s : State) : Prop :=
   SealFacts.minBits ≤ bits ∧ bits ≤ SealFacts.maxBits ∧
-    read64 (abiView (userSide s)) (r.base + BitVec.ofNat 64 SealFacts.maxAddressOff) =
+    read64 (CertiFFI.Card.OS.Standard.abiView (userSide s)) (r.base + BitVec.ofNat 64 SealFacts.maxAddressOff) =
       some (BitVec.ofNat 64 (2 ^ bits))
 
 end CertiFFI.Programs.Signer.Runtime.T3

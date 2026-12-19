@@ -1,0 +1,12 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical.SegB.Trajectory
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical.SegB
+set_option autoImplicit false
+
+/-- The lessThanBit's entry at the load base: `bl`'s target from word 35. -/
+abbrev lessAt (e : Ent) : BitVec 64 := e.pc0 + @site{live_lessDelta}#64
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical.SegB

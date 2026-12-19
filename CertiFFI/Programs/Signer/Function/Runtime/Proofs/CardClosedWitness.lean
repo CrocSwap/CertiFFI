@@ -1,12 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Card.LessThanBit.WitnessR.Reached
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.WitnessR.Reached
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.SignerFacts
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.ReachedBody
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.CardClosed
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.ImageStoredSigner
-public import CertiFFI.Generic.Card.LessThanBit.WitnessR
-public import CertiFFI.Generic.Card.WitnessType
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.WitnessR
+public import CertiFFI.Card.WitnessType
 public import CertiFFI.Programs.Signer.Interface.Facts
 /-!
 # First lessThanBit instruction at the synthesized A2 sealed entry
@@ -41,9 +41,11 @@ namespace CertiFFI.Programs.Signer.Runtime.A2W
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open IsaWitness.Release.Export
-open CertiFFI.Generic.Card.LessThanBit
-open CertiFFI.Generic.Abi (imageStored)
-open CertiFFI.Generic.Card.LessThanBit.WitnessR
+open CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit
+open CertiFFI.Abi (imageStored)
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit.WitnessR
 
 /-! ## The record and the image -/
 
@@ -63,7 +65,7 @@ private def rA : LaunchRecord where
   tidOf := id
 
 /-- The lessThanBit card in the signer image: entry offset `Facts.lessThanBitOff`, 140 bytes. -/
-private abbrev imgL : Image := imgR Facts.lessThanBitOff
+private abbrev imgL : CertiFFI.Card.Rules.Std.UserView.Abi.Image := imgR Facts.lessThanBitOff
 
 private theorem cardEntryU_R :
     CardEntryU sealLRW 0 0 0 sealLRW 0 0 0 (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff)
@@ -172,7 +174,7 @@ private abbrev runL : RealRun := V1LaunchView.launchRun rA.os sL (kL (rA.tidOf r
 
 set_option maxRecDepth 20000 in
 private theorem content_L (tid : Nat) (va : OSWitness.Machine.VA) :
-    OSWitness.Standard.Call.callContent rA.os (.running (kL tid) sL) va =
+    CertiFFI.Card.OS.Standard.Call.callContent rA.os (.running (kL tid) sL) va =
       imageStored hexByteAt rA.base SignerImage.segments va := by
   show ((userSide sL).mem va <|> (kL tid).stored va) = _
   rw [show (userSide sL).mem va = none from userMem_sAt _ va]
@@ -211,7 +213,7 @@ private theorem body_L (D : DeploymentConstraints rA.os) :
   intro i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret h0 _ hU _
   obtain ⟨rfl, rfl⟩ := V1LaunchView.launchRun_prevState rA.os h0
   have hpc := hU.pc
-  rw [OSWitness.Standard.abiView_userSide _ elL, SvebAbiView.abiView_pc _ elL] at hpc
+  rw [CertiFFI.Card.OS.Standard.abiView_userSide _ elL, SvebAbiView.abiView_pc _ elL] at hpc
   exact (pcL_ne hpc).elim
 
 /-- **`TrustV` at the claims' instance** (`card_v1C'_signer`'s hypothesis), with
@@ -227,7 +229,7 @@ private theorem trustV_A2 (path : List UInt8) (fp : State → List Buffer)
       body_L _⟩
 
 private theorem pcR_ne :
-    ¬ (OSWitness.Standard.Call.callProj rA.os (.running (kR (rA.tidOf rA.main)) sR)).pc =
+    ¬ (CertiFFI.Card.OS.Standard.Call.callProj rA.os (.running (kR (rA.tidOf rA.main)) sR)).pc =
       rA.base + BitVec.ofNat 64 SignerImage.entryOff := by
   show ¬ (userRegs sR).pc = _
   rw [pc_stR]; decide
@@ -273,7 +275,7 @@ private theorem prev_L : prevState runL rA.main [] 0 = some sL :=
   V1LaunchView.launchRun_prevState_zero _ _ _ _
 
 /-- The launch pin's guard is met at `runL`: its launch PC is the ELF entry. -/
-private theorem pin_L : (OSWitness.Standard.Call.callProj rA.os
+private theorem pin_L : (CertiFFI.Card.OS.Standard.Call.callProj rA.os
     (.running (kL (rA.tidOf rA.main)) sL)).pc = rA.base + BitVec.ofNat 64 SignerImage.entryOff :=
   (imageAtLaunch_L _).2.2
 
@@ -370,12 +372,12 @@ private def LA (_x : RealRun) (k0 : OSWitness.Linux.LinuxK) (ys : List State)
   ys = [] ∧ ks = [k0] ∧ (7, 0#64) ∈ k0.auxv ∧ k0.stackReserve rA.stackLo
 
 private theorem seqView_R :
-    CertiFFI.Generic.Card.LessThanBit.SeqViewV1Data rA.os Rat DA rA.tidOf rA.main runR
+    CertiFFI.Programs.Signer.Function.Card.LessThanBit.SeqViewV1Data rA.os Rat DA rA.tidOf rA.main runR
       (kR (rA.tidOf rA.main)) [] [kR (rA.tidOf rA.main)] :=
   V1LaunchView.launchRun_seqViewData rA.os Rat _ rA.tidOf (launch_R _)
 
 private theorem seqView_L :
-    CertiFFI.Generic.Card.LessThanBit.SeqViewV1Data rA.os Rat DA rA.tidOf rA.main runL
+    CertiFFI.Programs.Signer.Function.Card.LessThanBit.SeqViewV1Data rA.os Rat DA rA.tidOf rA.main runL
       (kL (rA.tidOf rA.main)) [] [kL (rA.tidOf rA.main)] :=
   V1LaunchView.launchRun_seqViewData rA.os Rat _ rA.tidOf (launch_L _)
 
@@ -405,7 +407,8 @@ theorem card_v1C'_signer_witness :
     ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2→.2.2", "concl→∃k0∃ys∃ks.1.2.2.2.2.1",
       "concl→∃k0∃ys∃ks.2→→.2"]
     ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2→.2.2", "concl→∃k0∃ys∃ks.1.2.2.2.2.1",
-      "concl→∃k0∃ys∃ks.2→→.2"] := by
+      "concl→∃k0∃ys∃ks.2→→.2"]
+    viaGuards ["CertiFFI.Programs.Signer.Function.Card.LessThanBit.InWindow"] := by
   have hB := body_R DA 0 sR _ _ _ _ _ _ _ _ _ _ _ prev_R rfl cardEntryU_R sealed_R
   obtain ⟨k0, ys, ks, hV, ⟨rfl, rfl, hat, hstk⟩, hC⟩ :=
     card_v1C'P (I := SveV1Closed.I0)
@@ -494,7 +497,7 @@ private theorem pinV_L : LaunchPin rA.vvar rA.vdso rA.fa rA.main
 
 /-- runL's launch PC is the ELF entry, whatever the kernel record. -/
 private theorem pinPc (k : OSWitness.Linux.LinuxK) :
-    (OSWitness.Standard.Call.callProj rA.os (.running k sL)).pc =
+    (CertiFFI.Card.OS.Standard.Call.callProj rA.os (.running k sL)).pc =
       rA.base + BitVec.ofNat 64 SignerImage.entryOff :=
   (imageAtLaunch_L (rA.tidOf rA.main)).2.2
 
@@ -507,10 +510,10 @@ private theorem seg2_mem : (Facts.load2Vaddr, Facts.load2Filesz, Facts.load2Mems
 
 private theorem imageR :
     (⟨SignerFacts.lessThanBit.card.entry, SignerFacts.lessThanBit.card.len,
-      SignerFacts.lessThanBit.card.code⟩ : IsaWitness.Std.UserView.Abi.Image) = imgR Facts.lessThanBitOff := by
+      SignerFacts.lessThanBit.card.code⟩ : CertiFFI.Card.Rules.Std.UserView.Abi.Image) = imgR Facts.lessThanBitOff := by
   have e := SignerFacts.lessThanBit_code
   exact congrArg (fun bs => (⟨Facts.lessThanBitOff, Facts.lessThanBitSize, bs⟩ :
-    IsaWitness.Std.UserView.Abi.Image)) e
+    CertiFFI.Card.Rules.Std.UserView.Abi.Image)) e
 
 private abbrev kr1 := kR (rA.tidOf rA.main)
 private abbrev run1 (t : State) := T3.runN rA.main sR [t] (rA.os.Output kr1)
@@ -542,7 +545,7 @@ private theorem pin1 (t : State) :
   exact (pcR_ne hpc).elim
 
 private theorem seqL1 (t : State) :
-    CertiFFI.Generic.Card.LessThanBit.SeqViewV1Data rA.os Rat (D1 t) rA.tidOf rA.main runL
+    CertiFFI.Programs.Signer.Function.Card.LessThanBit.SeqViewV1Data rA.os Rat (D1 t) rA.tidOf rA.main runL
       (kL (rA.tidOf rA.main)) [] [kL (rA.tidOf rA.main)] :=
   V1LaunchView.launchRun_seqViewData rA.os Rat _ rA.tidOf (launch_L _)
 
@@ -553,7 +556,7 @@ variable {t : State} (hc : SailCycleV42 Rat stR t) (he : t.regs.PSTATE.EL = 0#2)
 include hc he
 
 private theorem seqR1 :
-    CertiFFI.Generic.Card.LessThanBit.SeqViewV1Data rA.os Rat (D1 t) rA.tidOf rA.main
+    CertiFFI.Programs.Signer.Function.Card.LessThanBit.SeqViewV1Data rA.os Rat (D1 t) rA.tidOf rA.main
       (run1 t) kr1 [t] [kr1, kr1] :=
   Reached.seq1 (O := rA.os) (launch_R _) hc el_stR he
 
@@ -564,7 +567,7 @@ private theorem body1 :
       (lbW Facts.lessThanBitOff + BitVec.ofNat 64 Facts.lessThanBitOff) rA.base imgL Facts.sealOff (run1 t) [t] [kr1, kr1] := by
   refine Reached.body cardEntryU_R (linuxQuiet_kR _) (rseqIso_kR _)
     cardEntryS_R residentX_R hc he ?_ hs hr
-  rw [OSWitness.Standard.abiView_userSide _ he, SvebAbiView.abiView_pc _ he, hp]
+  rw [CertiFFI.Card.OS.Standard.abiView_userSide _ he, SvebAbiView.abiView_pc _ he, hp]
   decide
 
 private theorem trustP1 :
@@ -596,7 +599,7 @@ private theorem notRet : sR.regs._PC ≠ 0#64 := by decide
 
 omit hc hp hs hr in
 private theorem nb1 :
-    ∀ j, 0 ≤ j → j < 1 → OSWitness.Standard.V1Join.NoBlockAt rA.os Rat (D1 t)
+    ∀ j, 0 ≤ j → j < 1 → CertiFFI.Card.OS.Standard.V1Join.NoBlockAt rA.os Rat (D1 t)
       (rA.tidOf rA.main) (run1 t) rA.main [t] [kr1,kr1] j := by
   intro j _ hj
   have : j = 0 := Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ hj)
@@ -605,7 +608,7 @@ private theorem nb1 :
 
 omit hc he hp hs hr in
 private theorem ns1 (t : State) (P : OSWitness.Linux.LinuxK → State → Prop) :
-    ∀ j, 0 ≤ j → j < 1 → OSWitness.Standard.V1Join.NoStopAt (O := rA.os)
+    ∀ j, 0 ≤ j → j < 1 → CertiFFI.Card.OS.Standard.V1Join.NoStopAt (O := rA.os)
       (fun k s => (s.regs._PC = 0#64 ∧ P k s) ∨ s.regs.PSTATE.EL ≠ 0#2)
       (run1 t) rA.main [t] [kr1,kr1] j := by
   intro j _ hj p a h0 ha h
@@ -630,7 +633,8 @@ private theorem endpoint1 :
 set_option maxHeartbeats 4000000 in
 private theorem signer1 :
     phasec_witness_type% CertiFFI.Programs.Signer.Runtime.card_v1C'_signer
-      ["concl→∃k0∃ys∃ks.2→→.2→@selected:CertiFFI.Programs.Signer.Runtime.selectedOwSigner"] [] := by
+      ["concl→∃k0∃ys∃ks.2→→.2→@selected:CertiFFI.Programs.Signer.Runtime.selectedOwSigner"] []
+    viaGuards ["CertiFFI.Programs.Signer.Function.Card.LessThanBit.InWindow"] := by
   have hD := body1 hc he hp hs hr
   have hT := trustV1 hc he hp hs hr
   have hS := seqR1 hc he
@@ -771,7 +775,8 @@ private theorem signer1 :
 set_option maxHeartbeats 4000000 in
 private theorem launched1 :
     phasec_witness_type% CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed
-      ["concl→∃k0∃ys∃ks.2.2→→.2→@selected:CertiFFI.Programs.Signer.Runtime.selectedOwLaunched"] [] := by
+      ["concl→∃k0∃ys∃ks.2.2→→.2→@selected:CertiFFI.Programs.Signer.Runtime.selectedOwLaunched"] []
+    viaGuards ["CertiFFI.Programs.Signer.Function.Card.LessThanBit.InWindow"] := by
   have hD := body1 hc he hp hs hr
   have hT := trustVL1 hc he hp hs hr
   have hS := seqR1 hc he
@@ -944,7 +949,8 @@ end Suffix
 set_option maxHeartbeats 4000000 in
 theorem card_v1C'_signer_reached :
     phasec_witness_type% CertiFFI.Programs.Signer.Runtime.card_v1C'_signer
-      ["concl→∃k0∃ys∃ks.2→→.2→@selected:CertiFFI.Programs.Signer.Runtime.selectedOwSigner"] [] := by
+      ["concl→∃k0∃ys∃ks.2→→.2→@selected:CertiFFI.Programs.Signer.Runtime.selectedOwSigner"] []
+    viaGuards ["CertiFFI.Programs.Signer.Function.Card.LessThanBit.InWindow"] := by
   obtain ⟨t, hc, he, hp, hs, hr⟩ := cycleResident Rat Facts.lessThanBitOff
   exact signer1 hc he hp hs hr
 
@@ -952,7 +958,8 @@ theorem card_v1C'_signer_reached :
 set_option maxHeartbeats 4000000 in
 theorem card_v1C_launched_closed_reached :
     phasec_witness_type% CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed
-      ["concl→∃k0∃ys∃ks.2.2→→.2→@selected:CertiFFI.Programs.Signer.Runtime.selectedOwLaunched"] [] := by
+      ["concl→∃k0∃ys∃ks.2.2→→.2→@selected:CertiFFI.Programs.Signer.Runtime.selectedOwLaunched"] []
+    viaGuards ["CertiFFI.Programs.Signer.Function.Card.LessThanBit.InWindow"] := by
   obtain ⟨t, hc, he, hp, hs, hr⟩ := cycleResident Rat Facts.lessThanBitOff
   exact launched1 hc he hp hs hr
 
@@ -977,7 +984,8 @@ theorem card_v1C_launched_closed_witness : phasec_witness_type%
     ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2.2→.2.2", "concl→∃k0∃ys∃ks.1.2.2.2.2.1",
       "concl→∃k0∃ys∃ks.2.2→→.2"]
     ["hTV→∃k0∃ys∃ks.1.2.2.2.2.1", "hTV→∃k0∃ys∃ks.2.2→.2.2", "concl→∃k0∃ys∃ks.1.2.2.2.2.1",
-      "concl→∃k0∃ys∃ks.2.2→→.2"] := by
+      "concl→∃k0∃ys∃ks.2.2→→.2"]
+    viaGuards ["CertiFFI.Programs.Signer.Function.Card.LessThanBit.InWindow"] := by
   have hB := body_R DA 0 sR _ _ _ _ _ _ _ _ _ _ _ prev_R rfl cardEntryU_R sealed_R
   have hI := imageAtLaunch_L (rA.tidOf rA.main)
   obtain ⟨k0, ys, ks, hV, ⟨hpin, rfl, rfl, hat, hstk⟩, hC⟩ :=

@@ -1,0 +1,6 @@
+{
+  "purpose": "Historical cross-target census, excluded from release",
+  "sha256": "872a9eb97405f71839b60d9a3b239fc0da5781fde2816ed390f3442c463b3d3e",
+  "census_sha256": "fb39ebaf83436684aa01d9216a7a227216a917fea6563eb88891ba3d83d9a0ba",
+  "outputs": ["CertiFFI/Programs/Signer/Function/Census/StartupCalls.lean"]
+}

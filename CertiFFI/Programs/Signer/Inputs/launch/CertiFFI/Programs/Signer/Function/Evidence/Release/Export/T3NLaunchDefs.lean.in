@@ -1,0 +1,58 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserMappedPage
+public import CertiFFI.Card.Rules.Release.Export.SvebAbiView
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
+set_option autoImplicit false
+open Sail ArmFull ArmFull.Functions
+open IsaWitness.Std IsaWitness.ModelIface.Step.Leak.L3A.Mapped
+open CertiFFI.Card.Rules.Release.Export
+
+/-- The entry VA (load base `@@base@@` + ELF entry `@@offset@@`). -/
+abbrev entry : BitVec 64 := @@entry@@#64
+
+/-- The mapped page's VA. -/
+abbrev entryPage : Nat := @@page@@
+
+/-- The initial SP_EL0. -/
+abbrev sp0 : BitVec 64 := @@sp@@#64
+
+/-- The code page: 128 little-endian 32-byte pieces (GENERATED, `CertiFFI/Programs/Signer/Checks/launch.py`). -/
+def codePieces : List Nat := [
+  @@pieces@@]
+
+/-- Byte `k` of the code page. -/
+def codeByte (k : Nat) : BitVec 8 :=
+  BitVec.ofNat 8 ((codePieces.getD (k / 32) 0) >>> (8 * (k % 32)))
+
+/-- Table slots: (PA, descriptor). -/
+def tableSlots : List (Nat × BitVec 64) :=
+  [(0x0000 + 8 * @@index0@@, 0x1003#64), (0x1000 + 8 * @@index1@@, 0x2003#64),
+   (0x2000 + 8 * @@index2@@, 0x3003#64), (0x3000 + 8 * @@index3@@, 0x207c3#64)]
+
+/-- The byte at PA `x`: a table descriptor byte, a code-page byte, or zero. -/
+def byte (x : Nat) : BitVec 8 :=
+  match tableSlots.find? (fun (a, _) => a ≤ x ∧ x < a + 8) with
+  | some (a, d) => d.extractLsb' ((x - a) * 8) 8
+  | none => if 0x20000 ≤ x ∧ x < 0x21000 then codeByte (x - 0x20000) else 0
+
+/-- The backed PAs: the four table pages and the code page. -/
+def ram : List Nat := List.range 0x4000 ++ (List.range 4096).map (0x20000 + ·)
+
+/-- SCTLR_EL2 with the PAuth enables (EnIA 31, EnIB 30, EnDA 27, EnDB 13) set. -/
+def sctlrPac (v : BitVec 64) : BitVec 64 :=
+  v ||| (1#64 <<< 31) ||| (1#64 <<< 30) ||| (1#64 <<< 27) ||| (1#64 <<< 13)
+
+/-- **The launch state.** -/
+def launch : State :=
+  let s := vheWitness (-1)
+  let bank := (s.regs.bank_BitVec_64.set .MDSCR_EL1 0x1000#64).set .SCTLR_EL2
+    (sctlrPac (s.regs.bank_BitVec_64 .SCTLR_EL2))
+  { s with
+    regs := { s.regs with bank_BitVec_64 := bank, SP_EL0 := sp0, _PC := entry
+                          PSTATE := { s.regs.PSTATE with SSBS := 1#1 } }
+    mem := ram.foldl (fun m x => m.insert x (byte x)) ∅ }
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch

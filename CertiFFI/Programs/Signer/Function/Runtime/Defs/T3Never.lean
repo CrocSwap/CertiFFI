@@ -1,13 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Card.LessThanBit.CardGeneric
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CardGeneric
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.CardImageSigner
 public import OSWitness.Standard.LaunchCfg
 
 @[expose] public noncomputable section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.T3
-open CertiFFI.Generic.Card.LessThanBit
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open OSWitness.Deploy.MemLink OSWitness.Linux IsaWitness.Std.UserView
 open IsaWitness.Std (State)
@@ -24,7 +24,7 @@ def Replay (s : State) : Prop :=
 
 /-- The visible zero frame pointer cannot lead to a saved return through unmapped zero. -/
 def Bare (s : State) : Prop :=
-  let v := abiView (userSide s)
+  let v := CertiFFI.Card.OS.Standard.abiView (userSide s)
   v.gpr 29 = 0#64 ∧ v.mem 0#64 = none ∧ v.mem 8#64 = none
 
 /-- Positive exercise of the pin on this exact launch record and view. -/

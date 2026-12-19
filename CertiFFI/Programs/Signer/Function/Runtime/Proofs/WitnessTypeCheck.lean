@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Card.WitnessType
+public import CertiFFI.Card.WitnessType
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.CardClosed
 /-!
 # CertiFFI.Programs.Signer.Runtime.WitnessTypeCheck

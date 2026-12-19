@@ -1,0 +1,12 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical.RC.Trajectory
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical.RC
+set_option autoImplicit false
+
+/-- The free routine's entry at the load base: `bl`'s target from word 41. -/
+abbrev freeAt (e : Ent) : BitVec 64 := e.pc0 + @site{live_freeDelta}#64
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical.RC

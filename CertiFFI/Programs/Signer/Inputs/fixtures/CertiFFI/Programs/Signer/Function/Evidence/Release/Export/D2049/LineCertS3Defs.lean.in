@@ -1,0 +1,227 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Rules.Release.Export.LineCert.Init
+public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Entry
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0View
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Scope
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0WitnessFacts
+public import CertiFFI.Card.Rules.Release.Export.LineCert.Progress
+public import CertiFFI.Card.Rules.Release.Export.LineCert.Ldp
+public import CertiFFI.Card.Rules.Release.Export.LineCert.Run
+public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
+public import CertiFFI.Card.Rules.Release.Export.GicPendingMono
+public import CertiFFI.Card.Rules.Release.Export.SvebLdpAvoid
+public import CertiFFI.Card.Rules.Release.Export.LineCert.Next
+public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
+public import CertiFFI.Card.Rules.Release.Export.SvebCycleFrame
+public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
+public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
+public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
+set_option autoImplicit false
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
+open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness (stK regsK)
+open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open CertiFFI.Card.Rules.Release.Export.LineCert (siteReg siteRet siteBl siteLdp LdpView Ready)
+open CertiFFI.Card.Execution.Assumptions
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
+open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardNoRetry
+open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
+open CertiFFI.Card.Rules.Release.Export.CardCycle
+
+/-- The fact classes of an S3-level LineCert section, right-nested with the rest `P` last (the
+shape of the D2189 generated joint type). -/
+abbrev WithS3Facts {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
+    (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
+    [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V] (P : Prop) : Prop :=
+  IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts ∧
+  IsaWitness.ModelIface.Step.S3ExecSet.Facts ∧
+  IsaWitness.ModelIface.Step.S3ExecChain.Facts ∧
+  IsaWitness.ModelIface.Step.S3MemHelpers.Facts ∧
+  IsaWitness.ModelIface.Arch.S3Fetch.Facts ∧
+  IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts ∧
+  IsaWitness.Cycle.Proof.S3V2Top.Facts (IsaWitness.Forms.Export.Inventory.canon I hI) ∧
+  IsaWitness.Cycle.Proof.S3V2Top.Leaves ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreCompose.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreComposeMono.Facts ∧
+  IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Debug.Internal.Off.Pmu.Facts ∧
+  IsaWitness.ModelIface.Step.UserEndFrame.Facts ∧
+  IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts ∧ P
+
+/-- The entry state. -/
+noncomputable abbrev s0 : State := stK true
+
+/-- The card's code byte `i` of word 0 (the code page at `0x80`). -/
+abbrev cb (i : Nat) : BitVec 8 := CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.pageByte (0x80 + i)
+
+/-- `WithS3Facts` without `S3V2Top.Facts` (sections that do not name the inventory). -/
+abbrev WithS3FactsB (P : Prop) : Prop :=
+  IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts ∧
+  IsaWitness.ModelIface.Step.S3ExecSet.Facts ∧
+  IsaWitness.ModelIface.Step.S3ExecChain.Facts ∧
+  IsaWitness.ModelIface.Step.S3MemHelpers.Facts ∧
+  IsaWitness.ModelIface.Arch.S3Fetch.Facts ∧
+  IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts ∧
+  IsaWitness.Cycle.Proof.S3V2Top.Leaves ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreCompose.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreComposeMono.Facts ∧
+  IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Debug.Internal.Off.Pmu.Facts ∧
+  IsaWitness.ModelIface.Step.UserEndFrame.Facts ∧
+  IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts ∧ P
+
+/-- The fact classes of the per-word arm sections (`armRet`, `armBl`). -/
+abbrev WithArmFacts (P : Prop) : Prop :=
+  IsaWitness.ModelIface.Arch.S3Fetch.Facts ∧
+  IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts ∧
+  IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts ∧
+  IsaWitness.ModelIface.Step.S3ExecSet.Facts ∧
+  IsaWitness.ModelIface.Step.S3ExecChain.Facts ∧
+  IsaWitness.ModelIface.Step.S3MemHelpers.Facts ∧
+  IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts ∧
+  IsaWitness.ModelIface.Step.S3Undef.Facts ∧
+  IsaWitness.ModelIface.Arch.S3ProfileOff.Facts ∧
+  IsaWitness.ModelIface.Step.StepFacts ∧ P
+
+/-- Word 0's fields: `LDP x8, x11, [x1, #8]`. -/
+abbrev x0F : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields := ⟨1#1, 1#7, 11#5, 1#5, 8#5⟩
+
+/-- The `RET` (X30) word. -/
+abbrev retW : BitVec 32 := 0x@@ltb34:x@@#32
+
+/-- A `BL` word (`BL +4`). -/
+abbrev blW : BitVec 32 := IsaWitness.Forms.Impl.Forms.Branch.BL.encode 1#26
+
+/-- The one-word line's site: word 0's LDP site with its (zero) pair. -/
+abbrev site1 : Nat → State → Prop := fun _ u =>
+  siteLdp (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.cardWord 0) x0F 0 0 u
+
+/-- The one-word line's register predicate: the entry's register file. -/
+abbrev regs1 : Nat → Vector (BitVec 64) 31 → Prop := fun _ g => g = regsK.gpr
+
+/-- The one-word line's exit: X8 and X11 loaded with the pair, every other register kept. -/
+abbrev fin1 : State → Prop := fun t =>
+  t.regs.gpr = (regsK.gpr.setIfInBounds 8 0).setIfInBounds 11 0
+
+/-- The hypotheses of `line_run`, as the D2189 generator
+nests them. -/
+abbrev LineRunHyps {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
+    (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
+    [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
+    [IsaWitness.ModelIface.ModelFacts.ForArch]
+    (real : Type) [SailReal real] : Prop :=
+  ∃ (inv : InventoryWitnesses) (words : Nat → BitVec 32) (Site : Nat → State → Prop)
+    (Regs : Nat → Vector (BitVec 64) 31 → Prop) (n : Nat), 0 < n ∧
+  ∃ (base ret : BitVec 64) (Fin : State → Prop), ¬ InLine base n ret ∧
+    (∀ k, k < n → ∀ (u : State) (c0 : Translate.Cfg) (acc : AccessDescriptor),
+      S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I hI) inv u c0 acc → Site k u →
+      FormRunOkAt real inv u (words k)) ∧
+    (∀ k, k < n → NonRaiserWord (words k) = true) ∧
+    (∀ k : Nat, k + 1 < n →
+      FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ btLocs) (words k)) ∧
+    (∀ k : Nat, k + 1 < n → (words k).extractLsb' 12 20 ≠ eretTop) ∧
+    (∀ (k : Nat) (s t : State), k + 1 < n →
+      LineCert.Inv I hI (real := real) inv words Site Regs k s → UserCycle real inv s t →
+      ∃ e0 e1 e2 e3 : BitVec 8, IsaWitness.Release.Export.CodeFetchView.codeWord e0 e1 e2 e3 = words (k + 1) ∧
+        NextWordFacts inv (seeReset t) e0 e1 e2 e3) ∧
+    (∀ (k : Nat) (s t : State) (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      k + 1 < n → LineCert.Inv I hI (real := real) inv words Site Regs k s →
+      UserCycle real inv s t → Start real inv t c acc (words (k + 1)) sF →
+      (seeReset t).regs.PSTATE.BTYPE = 0#2 → Site (k + 1) (seeReset t)) ∧
+    (∀ k s t, k + 1 < n → s.regs._PC = base + BitVec.ofNat 64 (4 * k) →
+      LineCert.Inv I hI (real := real) inv words Site Regs k s → UserCycle real inv s t →
+      t.regs._PC = base + BitVec.ofNat 64 (4 * (k + 1)) ∧ Regs (k + 1) t.regs.gpr) ∧
+    (∀ s t, s.regs._PC = base + BitVec.ofNat 64 (4 * (n - 1)) →
+      LineCert.Inv I hI (real := real) inv words Site Regs (n - 1) s → UserCycle real inv s t →
+      t.regs._PC = ret ∧ Fin t) ∧
+    (∀ k u t, k < n → u.regs._PC = base + BitVec.ofNat 64 (4 * k) →
+      LineCert.Inv I hI (real := real) inv words Site Regs k u → UserCycle real inv u t →
+      QuietPend u.regs → QuietPend t.regs) ∧
+    ∃ (s : State), s.regs._PC = base ∧
+      LineCert.Inv I hI (real := real) inv words Site Regs 0 s ∧ QuietPend s.regs
+
+abbrev LineRunAllHyps {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
+    (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
+    [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
+    [IsaWitness.ModelIface.ModelFacts.ForArch]
+    (real : Type) [SailReal real] : Prop :=
+  ∃ (inv : InventoryWitnesses) (words : Nat → BitVec 32) (Site : Nat → State → Prop)
+    (Regs : Nat → Vector (BitVec 64) 31 → Prop) (n : Nat), 0 < n ∧
+  ∃ (base ret : BitVec 64) (Fin : State → Prop), (∀ k : Nat, k + 1 < n →
+      FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ btLocs) (words k)) ∧
+    (∀ k : Nat, k + 1 < n → (words k).extractLsb' 12 20 ≠ eretTop) ∧
+    (∀ (k : Nat) (s t : State), k + 1 < n →
+      LineCert.Inv I hI (real := real) inv words Site Regs k s → UserCycle real inv s t →
+      ∃ e0 e1 e2 e3 : BitVec 8, IsaWitness.Release.Export.CodeFetchView.codeWord e0 e1 e2 e3 = words (k + 1) ∧
+        NextWordFacts inv (seeReset t) e0 e1 e2 e3) ∧
+    (∀ (k : Nat) (s t : State) (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
+      k + 1 < n → LineCert.Inv I hI (real := real) inv words Site Regs k s →
+      UserCycle real inv s t → Start real inv t c acc (words (k + 1)) sF →
+      (seeReset t).regs.PSTATE.BTYPE = 0#2 → Site (k + 1) (seeReset t)) ∧
+    (∀ k s t, k + 1 < n → s.regs._PC = base + BitVec.ofNat 64 (4 * k) →
+      LineCert.Inv I hI (real := real) inv words Site Regs k s → UserCycle real inv s t →
+      t.regs._PC = base + BitVec.ofNat 64 (4 * (k + 1)) ∧ Regs (k + 1) t.regs.gpr) ∧
+    (∀ s t, s.regs._PC = base + BitVec.ofNat 64 (4 * (n - 1)) →
+      LineCert.Inv I hI (real := real) inv words Site Regs (n - 1) s → UserCycle real inv s t →
+      t.regs._PC = ret ∧ Fin t) ∧
+    (∀ k u t, k < n → u.regs._PC = base + BitVec.ofNat 64 (4 * k) →
+      LineCert.Inv I hI (real := real) inv words Site Regs k u → UserCycle real inv u t →
+      QuietPend u.regs → QuietPend t.regs) ∧
+    ∃ (s : State), s.regs._PC = base ∧
+      LineCert.Inv I hI (real := real) inv words Site Regs 0 s ∧ QuietPend s.regs
+
+/-- `rebuild_of_next`'s line: two words (0, 1) from `stK true`; `Pre`: index 0 at `stK true`. -/
+abbrev pre2 : Nat → State → Prop := fun k s => k = 0 ∧ s = s0
+
+/-- Word 1's fields: `LDP x9, x10, [x0, #8]`. -/
+abbrev x1F : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields := ⟨1#1, 1#7, 10#5, 0#5, 9#5⟩
+
+/-- Its sites: word 0's LDP site at index 0, word 1's (its pair `(1, 0)` at VA `8`) at index 1. -/
+abbrev site2 : Nat → State → Prop := fun k u =>
+  (k = 0 → siteLdp (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.cardWord 0) x0F 0 0 u) ∧
+  (k = 1 → siteLdp (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.cardWord 1) x1F 1 0 u)
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3

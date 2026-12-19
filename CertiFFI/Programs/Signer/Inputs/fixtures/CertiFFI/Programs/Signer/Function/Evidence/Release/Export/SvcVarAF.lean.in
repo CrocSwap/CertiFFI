@@ -1,0 +1,411 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SvcVarAFDefs
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWAF
+public import CertiFFI.Card.Rules.Release.Export.ReadReadyView
+public import CertiFFI.Card.Execution.Release.Export.Retry
+
+/-!
+# [X] `Release.Export.SvcCycleAFWitness`: AF=0 code-leaf witness for `SvcCycleAF` (Doug D2169)
+
+Variant `stSvcAF` of `IscVarWAF.stAF` with `SVC #0` (`0x@@svc:x@@`) installed at PC `0x48`
+(`PA 0x20048..0x2004b`), keeping the exact same `AF = 0` L3 code/data leaf (`0x20343` at `0x3000`,
+`AP = 01` EL0 R/W, `TCR_EL2.HA = 1`, `FEAT_HAFDBS = true`, `E2H = TGE = 1`, `BTYPE = 0`, EL20):
+
+* `fetch_af_update_some_svc`: proves the fetch walk at PC `0x48` has non-empty alts and every alt
+  performs a hardware AF `0 → 1` update (`alt.update.isSome`), directly falsifying `noUpd`.
+* `svcCycle_af_witness`: instantiates `SvcCycleAF.svcCycle_af` (no `noUpd`) at `stSvcAF` AND
+  exercises every preservation lemma in `SvcCycleAF` (`afOnlyFlagStep_of_fetchUpdate`,
+  `flagStep_of_fetchUpdate`, `el0FetchPA?_eq_of_afOnly`, `el0ReadPA?_eq_of_afOnly`,
+  `el0Write?_keep_of_afOnly`, `normalLeaf_keep_of_flagStep`, `walkBacked_keep_of_flagStep`,
+  `mem_get?_eq_of_writable_fetchUpdate`, `mem_get?_eq_of_readDisj_fetchUpdate`,
+  `el0ReadByte?_eq_of_readDisj_fetchUpdate`) jointly on the post-cycle state `v`.
+-/
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SvcVarAF
+open CertiFFI.Card.Tests.State
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open Sail ArmFull ArmFull.Functions
+open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
+open IsaWitness.Release.Instruction.Translation IsaWitness.ModelIface.Arch.L3A.Chain
+open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView IsaWitness.Forms.Impl
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWAF
+open IsaWitness.Release.Export.ReadReadyView
+open CertiFFI.Card.Rules.Release.Export.ReadReadyView
+set_option autoImplicit false
+set_option maxRecDepth 20000
+set_option maxHeartbeats 1800000
+
+theorem regs_eq_svc : stSvcAF.regs = IscVarW.stS.regs := by unfold stSvcAF mkSt; rfl
+
+private theorem lookup_aux_svc (x : Nat) (l : List Nat) (m : Std.ExtHashMap Nat (BitVec 8)) :
+    (l.foldl (fun a j => a.insert j (byteSvcAF j)) m).get? x =
+      if x ∈ l then some (byteSvcAF x) else m.get? x := by
+  revert m
+  induction l with
+  | nil => intro m; simp
+  | cons a l ih =>
+    intro m
+    simp only [List.foldl_cons, ih, List.mem_cons]
+    by_cases h : a = x
+    · subst a; simp [Std.ExtHashMap.get?_eq_getElem?]
+    · simp [Std.ExtHashMap.get?_eq_getElem?, Std.ExtHashMap.getElem?_insert, h, Ne.symm h]
+
+theorem lookup_svc (x : Nat) :
+    stSvcAF.mem.get? x = if x ∈ W11.ram then some (byteSvcAF x) else none := by
+  unfold stSvcAF mkSt; dsimp only
+  rw [lookup_aux_svc, Std.ExtHashMap.get?_eq_getElem?, Std.ExtHashMap.getElem?_empty]
+
+theorem mem_svc : memOf stSvcAF = byteSvcAF := by
+  funext x
+  change stSvcAF.mem.getD x 0 = _
+  simp only [Std.ExtHashMap.getD_eq_getD_getElem?, ← Std.ExtHashMap.get?_eq_getElem?, lookup_svc]
+  split
+  · rfl
+  · rename_i h
+    rw [W11.in_ram] at h
+    unfold byteSvcAF
+    have h1 : x ≠ 0x20048 := by omega
+    have h2 : x ≠ 0x20049 := by omega
+    have h3 : x ≠ 0x2004a := by omega
+    have h4 : x ≠ 0x2004b := by omega
+    rw [ite_eq_right h1, ite_eq_right h2, ite_eq_right h3, ite_eq_right h4]
+    have hm : memOf stAF x = byteAF x := congrFun IscVarWAF.mem x
+    rw [← hm]
+    change (none : Option (BitVec 8)).getD 0 = stAF.mem.getD x 0
+    simp only [Std.ExtHashMap.getD_eq_getD_getElem?, ← Std.ExtHashMap.get?_eq_getElem?,
+      IscVarWAF.lookup, W11.in_ram, ite_eq_right h]
+
+theorem backed_svc (x : Nat) (h : x < 0x4000 ∨ (0x20000 ≤ x ∧ x < 0x21000)) :
+    BackedRam stSvcAF x := by
+  refine ⟨?_, (IscVarW.backed x h).2⟩
+  rw [lookup_svc, ite_eq_left ((W11.in_ram x).mpr h)]; rfl
+
+theorem cfgAt_eq_svc (va : BitVec 64) : cfgAt stSvcAF va = cfgAt IscVarW.stS va :=
+  IsaWitness.Std.Translate.Proof.cfgAt_regs_only IscVarW.stS stSvcAF va regs_eq_svc
+
+private theorem byteSvcAF_table {x : Nat} (hx : x < 0x4000) : byteSvcAF x = byteAF x := by
+  unfold byteSvcAF
+  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+    ite_eq_right (by omega)]
+
+private theorem readDesc_svc_table (ee : Bool) {a : Nat} (ha : a + 7 < 0x4000) :
+    readDesc byteSvcAF ee a = readDesc byteAF ee a := by
+  unfold readDesc
+  rw [show List.range 8 = [0, 1, 2, 3, 4, 5, 6, 7] from rfl]
+  have hb : ∀ i < 8, byteSvcAF (a + i) = byteAF (a + i) := fun i hi => byteSvcAF_table (by omega)
+  have h0 : byteSvcAF a = byteAF a := by simpa using hb 0 (by decide)
+  simp only [List.foldl_cons, List.foldl_nil, Nat.add_zero, h0, hb 1 (by decide),
+    hb 2 (by decide), hb 3 (by decide), hb 4 (by decide), hb 5 (by decide), hb 6 (by decide),
+    hb 7 (by decide)]
+
+theorem layout_svc (va : BitVec 64) (c : Cfg) (hc : cfgAt stSvcAF va = some c) :
+    ChainLayout c (memOf stSvcAF) W11.tbM W11.tbM 0x20000 := by
+  have hcAF : cfgAt stAF va = some c := by rw [cfgAt_eq, ← cfgAt_eq_svc]; exact hc
+  have hL := chainLayout_iff.1 (IscVarWAF.layout va c hcAF)
+  rw [IscVarWAF.mem] at hL
+  obtain ⟨htgx, hia, hb0, hdis, htb, hzero, htab, hleaf, hpa⟩ := hL
+  rw [mem_svc]
+  refine chainLayout_iff.2 ⟨htgx, hia, hb0, hdis, htb, ?_, ?_, ?_, hpa⟩
+  · intro l hl a h1 h2 h3 hne
+    rw [readDesc_svc_table c.ee (by unfold W11.tbM at *; omega)]
+    exact hzero l hl a h1 h2 h3 hne
+  · intro l hl
+    rw [readDesc_svc_table c.ee (by unfold W11.tbM; omega)]
+    exact htab l hl
+  · change c.leafBase 3 (readDesc byteSvcAF c.ee 0x3000).toNat = 0x20000 ∧
+      (readDesc byteSvcAF c.ee 0x3000).toNat.testBit 52 = false
+    rw [readDesc_svc_table c.ee (by decide)]
+    exact hleaf
+
+/-- Translation at `stSvcAF` equals translation at `stAF` (tables `0x0000..0x3fff` match). -/
+private theorem walkFrom_svc_eq (c : Cfg) (va : BitVec 64)
+    (hL : ChainLayout c byteAF W11.tbM W11.tbM 0x20000) :
+    ∀ (fuel level base : Nat) (t : TablePerms),
+      (∀ a ∈ (c.walkFrom byteAF va fuel level base t).1, a + 7 < 0x4000) →
+      c.walkFrom byteSvcAF va fuel level base t = c.walkFrom byteAF va fuel level base t
+  | 0, _, _, _, _ => rfl
+  | fuel + 1, level, base, t, hr => by
+    unfold Cfg.walkFrom at hr ⊢; dsimp only at hr ⊢
+    split
+    · rfl
+    · rename_i hoor
+      rw [ite_eq_right hoor] at hr
+      have hda : c.descAddr level base va + 7 < 0x4000 := hr _ List.mem_cons_self
+      rw [readDesc_svc_table c.ee hda]
+      split
+      · rfl
+      · rename_i h0
+        split
+        · rename_i h1
+          have hr' : ∀ a ∈ (c.walkFrom byteAF va fuel (level + 1)
+              (c.nextTable (readDesc byteAF c.ee (c.descAddr level base va)).toNat)
+              (if c.hpd = true then t else
+                t.add (readDesc byteAF c.ee (c.descAddr level base va)).toNat)).1,
+              a + 7 < 0x4000 := by
+            intro a ha
+            apply hr
+            rw [ite_eq_right h0, ite_eq_left h1] at *
+            exact List.mem_cons_of_mem _ ha
+          rw [walkFrom_svc_eq c va hL fuel (level + 1) _ _ hr']
+        · rfl
+
+theorem translate_svc_eq (va : BitVec 64) (c : Cfg) (hc : cfgAt stSvcAF va = some c)
+    (acc : Translate.Access) :
+    translate c (memOf stSvcAF) acc va = translate c (memOf stAF) acc va := by
+  have hcAF : cfgAt stAF va = some c := by rw [cfgAt_eq, ← cfgAt_eq_svc]; exact hc
+  have hL : ChainLayout c byteAF W11.tbM W11.tbM 0x20000 := by
+    have h := IscVarWAF.layout va c hcAF; rw [IscVarWAF.mem] at h; exact h
+  rw [mem_svc, IscVarWAF.mem]
+  unfold translate
+  split
+  · rfl
+  · rename_i hnot
+    have hr : ∀ a ∈ (c.walkFrom byteAF va 4 c.startLevel c.tableBase0 {}).1, a + 7 < 0x4000 := by
+      intro a ha
+      have ha' : a ∈ (translate c byteAF acc va).reads := by
+        unfold translate; rw [ite_eq_right hnot]
+        cases hw : c.walkFrom byteAF va 4 c.startLevel c.tableBase0 {} with
+        | mk r w => rw [hw] at ha; cases w <;> exact ha
+      obtain ⟨l, hl, _, bound, _⟩ := chain_reads hL acc va a ha'
+      unfold W11.tbM at bound; omega
+    rw [walkFrom_svc_eq c va hL 4 c.startLevel c.tableBase0 {} hr]
+
+theorem dataBacked_svc : DataMemoryBacked stSvcAF := by
+  refine dataMemoryBacked_of_chain stSvcAF W11.tbM W11.tbM 0x20000 ?_ ?_ ?_ (by decide) ?_ ?_
+    (by decide) ?_ ?_
+  · intro va; rw [cfgAt_eq_svc]; exact IscVarW.total va
+  · exact fun va c h => .inr (layout_svc va c h)
+  · intro l hl; unfold W11.tbM; omega
+  · intro l hl i hi; apply backed_svc; unfold W11.tbM; omega
+  · intro i hi; apply backed_svc; omega
+  · intro l hl; unfold W11.tbM; omega
+  · intro k; rfl
+
+theorem debugOff_svc : Debug.Off stSvcAF := by
+  haveI := IsaWitness.Std.SveV1.stepSupplier
+  have user : Debug.UserCtx stSvcAF :=
+    ⟨rfl, rfl, IscVarW.chip.noAArch32Above, IscVarW.chip.securityEncoding,
+      IscVarW.chip.aa64el0, IscVarW.census.pmuCounters⟩
+  refine ⟨IscVarW.maintained.debugOff.mdscr, ⟨⟨2#32, ?_, rfl, rfl, .inr rfl⟩, ?_, ?_⟩,
+    IsaWitness.ModelIface.Step.S3DcVa.speOff_of_regs user IscVarW.chip.nonSecure IscVarW.software,
+    IscVarW.maintained.debugOff.speIdle,
+    IsaWitness.ModelIface.Step.S3DcVa.brbeOff_of_regs user IscVarW.chip.nonSecure IscVarW.software⟩
+  · intro t h
+    refine ⟨t, ?_, rfl, rfl, rfl, rfl⟩
+    change EStateM.Result.ok (Sail.BitVec.updateSubrange (Register._EDSCR.get t.regs) 30 29
+      (BitVec.slice (Register.MDCCSR_EL0.get t.regs) 29 2)) t = _
+    rw [h.1]; congr 1
+  · intro t h
+    refine ⟨t, ?_, rfl, rfl, rfl, rfl⟩
+    change EStateM.Result.ok (Sail.BitVec.updateSubrange (Register._EDECCR.get t.regs) 31 0
+      (BitVec.slice (Register.OSECCR_EL1.get t.regs) 0 32)) t = _
+    rw [h.1]; congr 1
+  · rw [regs_eq_svc]; decide +kernel
+
+theorem maintained_svc : OsMaintainedPremises stSvcAF :=
+  { software := by rw [regs_eq_svc]; exact IscVarW.maintained.software
+    debugOff := debugOff_svc
+    catchQuiet := by
+      have h := IscVarW.maintained.catchQuiet
+      unfold Exception.CatchQuiet at h ⊢; rw [regs_eq_svc]; exact h
+    cycleReady := by rw [regs_eq_svc]; exact IscVarW.maintained.cycleReady
+    syncCfg := by rw [regs_eq_svc]; exact IscVarW.maintained.syncCfg
+    memCfg := ⟨rfl, rfl, rfl⟩
+    pmuUserOff := by
+      have h := IscVarW.maintained.pmuUserOff
+      unfold PerfUserAccessOff at h ⊢; rw [regs_eq_svc]; exact h
+    noStep := by rw [regs_eq_svc]; exact IscVarW.maintained.noStep
+    dataBacked := dataBacked_svc }
+
+theorem readDescDisjoint_svc : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint stSvcAF := by
+  intro x y c pa hc hp a ha i hi
+  obtain ⟨l, hl, _, bound, _⟩ := chain_reads (layout_svc y c hc) _ _ a ha
+  unfold W11.tbM at bound
+  unfold el0ReadPA? at hp
+  cases hx : cfgAt stSvcAF x with
+  | none => rw [hx] at hp; cases hp
+  | some d =>
+    rw [hx] at hp
+    change (okResult (translate d (memOf stSvcAF) readAccess x)).bind
+      (fun p => some p.1) = some pa at hp
+    unfold okResult at hp
+    split at hp
+    · rename_i pa' attrs nG gp u halts
+      have heq : pa' = pa := Option.some.inj hp
+      subst heq
+      have hmem : (⟨.ok pa' attrs nG gp, u⟩ : Alt) ∈
+          (translate d (memOf stSvcAF) readAccess x).alts := by
+        rw [halts]; exact List.mem_singleton_self _
+      have hpage := chain_ok_page (layout_svc x d hx) hmem rfl
+      omega
+    · cases hp
+
+theorem seeReset_stSvcAF : seeReset stSvcAF = stSvcAF := by
+  have h1 : Register.SEE.set (-1) IscVarW.stS.regs = IscVarW.stS.regs :=
+    congrArg (fun st : State => st.regs) IscVarW.seeReset_stS
+  unfold seeReset
+  rw [regs_eq_svc, h1, ← regs_eq_svc]
+
+/-- **Non-vacuity of the AF-update branch at `stSvcAF`**: `alts ≠ []` and every alt has
+`alt.update.isSome` (falsifying `noUpd`). -/
+theorem fetch_af_update_some_svc {c : Translate.Cfg} {acc : AccessDescriptor}
+    (hIn : InScope stSvcAF stSvcAF.regs._PC acc c) (ha : ifetchAcc stSvcAF = some acc) :
+    (translate c (memOf stSvcAF) (accessOf acc true) stSvcAF.regs._PC).alts ≠ [] ∧
+    ∀ alt ∈ (translate c (memOf stSvcAF) (accessOf acc true) stSvcAF.regs._PC).alts,
+      alt.update.isSome := by
+  have hpc : stSvcAF.regs._PC = stAF.regs._PC := by rw [regs_eq_svc, IscVarWAF.regs_eq]
+  rw [translate_svc_eq _ c hIn.cfg, hpc]
+  have hr : stAF.regs = stSvcAF.regs := by rw [IscVarWAF.regs_eq, regs_eq_svc]
+  have ho : stAF.choiceState = stSvcAF.choiceState := by unfold stAF stSvcAF mkSt; rfl
+  have hl : stAF.choiceOcc.getD 769 0 = stSvcAF.choiceOcc.getD 769 0 := by
+    unfold stAF stSvcAF mkSt; rfl
+  have haAF : ifetchAcc stAF = some acc :=
+    (IsaWitness.ModelIface.Arch.L3A.ifetchAcc_of_same_draw (t := stAF) hIn hr ho hl).trans ha
+  have hcAF : cfgAt stAF stAF.regs._PC = some c := by
+    rw [cfgAt_eq, ← cfgAt_eq_svc, ← hpc]; exact hIn.cfg
+  have hInAF : InScope stAF stAF.regs._PC acc c := by
+    refine ⟨hcAF, hIn.el0, hIn.nonsecure, hIn.kind, hIn.plain, ?_,
+      by rw [hr]; exact hIn.execEL0, by rw [hr]; exact hIn.aarch64,
+      by rw [hr]; exact hIn.aa64el0, by rw [hr]; exact hIn.noA32, ?_,
+      by rw [hr]; exact hIn.noSPE, ?_, ?_⟩
+    · have hreg : c.regime = .Regime_EL20 := by
+        obtain ⟨_, hf⟩ := IsaWitness.Std.Translate.Proof.cfgAt_facts
+          ((cfgAt_eq_svc _).symm.trans hIn.cfg)
+        have h1 := hf.regime; rw [IscVarW.regime] at h1; exact Option.some.inj h1.symm
+      have hkind : acc.acctype = .AccessType_IFETCH := by
+        have hha : ifetchAcc stRegsOnly = some acc :=
+          (IsaWitness.ModelIface.Arch.L3A.ifetchAcc_of_same_draw (t := stRegsOnly) hIn
+            (by unfold stRegsOnly stSvcAF mkSt; rfl)
+            (by unfold stRegsOnly stSvcAF mkSt; rfl)
+            (by unfold stRegsOnly stSvcAF mkSt; rfl)).trans ha
+        have hd : (ifetchAcc stRegsOnly).any
+            (fun a => match a.acctype with | .AccessType_IFETCH => true | _ => false) =
+            true := by decide +kernel
+        rw [hha] at hd; simp only [Option.any_some] at hd
+        cases e : acc.acctype <;> rw [e] at hd <;> first | rfl | cases hd
+      rw [hreg, hkind]; unfold stAF mkSt; rfl
+    · rw [hIn.nonsecure]; unfold stAF mkSt; rfl
+    · refine ⟨⟨true, by unfold stAF mkSt; rfl, .inr (by rw [IscVarWAF.regs_eq]; decide +kernel)⟩,
+        by unfold stAF mkSt; rfl⟩
+    · intro a ha' i hi
+      obtain ⟨l, hl, _, bound, _⟩ := chain_reads (IscVarWAF.layout _ c hcAF) _ _ a ha'
+      unfold W11.tbM at bound
+      obtain ⟨present, mmio⟩ := IscVarWAF.backed (a + i) (by omega)
+      simpa only [isMMIO, Bool.or_eq_false_iff, beq_eq_false_iff_ne] using And.intro present mmio
+  exact IscVarWAF.fetch_af_update_some hInAF haAF
+
+theorem svcChk_ok : svcChk (cfgAt stRegsOnly 0#64) = true := by decide +kernel
+
+theorem readByteSvcAF (j : Nat) (hj : j < 4) :
+    el0ReadByte? stSvcAF (BitVec.ofNat 64 (0x48 + j)) = some (byteSvcAF (0x20048 + j)) ∧
+    (el0FetchPA? stSvcAF (BitVec.ofNat 64 (0x48 + j))).isSome := by
+  have h := svcChk_ok
+  have hcr : cfgAt stRegsOnly 0#64 = cfgAt IscVarW.stS 0#64 :=
+    IsaWitness.Std.Translate.Proof.cfgAt_regs_only IscVarW.stS stRegsOnly 0#64 rfl
+  rw [hcr] at h
+  have hc0 : cfgAt stSvcAF (BitVec.ofNat 64 (0x48 + j)) = cfgAt IscVarW.stS 0#64 := by
+    rw [cfgAt_eq_svc, IscVarW.cfgAt_low (0x48 + j) (by omega)]
+  cases hc : cfgAt IscVarW.stS 0#64 with
+  | none => rw [hc] at h; cases h
+  | some cc =>
+    rw [hc] at h
+    have hcs : cfgAt stSvcAF (BitVec.ofNat 64 (0x48 + j)) = some cc := hc0.trans hc
+    simp only [svcChk, Bool.and_eq_true, List.all_eq_true, List.mem_range] at h
+    obtain ⟨hR, hF⟩ := h.2 j hj
+    refine ⟨?_, ?_⟩
+    · unfold el0ReadByte?
+      rw [hcs]; simp only [Option.bind_eq_bind, Option.bind_some]
+      change (okResult (translate cc (memOf stSvcAF) readAccess (BitVec.ofNat 64 (0x48 + j)))).bind
+        (fun p => (need !isMMIO p.1).bind fun _ => (applyUpdate cc.ee stSvcAF.mem p.2).get? p.1) = _
+      rw [translate_svc_eq _ cc hcs readAccess, IscVarWAF.mem]
+      cases hok : okResult (translate cc byteAF readAccess (BitVec.ofNat 64 (0x48 + j))) with
+      | none => rw [hok] at hR; cases hR
+      | some pu =>
+        rcases pu with ⟨pa, u⟩
+        rw [hok] at hR
+        simp only [Bool.and_eq_true, beq_iff_eq] at hR
+        obtain ⟨⟨rfl, hmm⟩, hu⟩ := hR
+        simp only [Option.bind_some, need, hmm, ite_true]
+        have hget : (applyUpdate cc.ee stSvcAF.mem u).get? (0x20048 + j) =
+            stSvcAF.mem.get? (0x20048 + j) := by
+          cases u with
+          | none => rfl
+          | some lu =>
+            simp only [beq_iff_eq] at hu
+            unfold applyUpdate
+            rw [show List.range 8 = [0, 1, 2, 3, 4, 5, 6, 7] from rfl]
+            simp only [List.foldl_cons, List.foldl_nil, Std.ExtHashMap.get?_eq_getElem?,
+              Std.ExtHashMap.getElem?_insert, hu, beq_iff_eq]
+            repeat' (rw [ite_eq_right (by omega)])
+        rw [hget, lookup_svc, ite_eq_left ((W11.in_ram _).mpr (by omega))]
+    · unfold el0FetchPA?
+      rw [hcs]; simp only [Option.bind_eq_bind, Option.bind_some]
+      change ((okResult (translate cc (memOf stSvcAF) fetchAccess
+        (BitVec.ofNat 64 (0x48 + j)))).bind (fun p => some p.1)).isSome = true
+      rw [translate_svc_eq _ cc hcs fetchAccess, IscVarWAF.mem]
+      cases hok : okResult (translate cc byteAF fetchAccess (BitVec.ofNat 64 (0x48 + j))) with
+      | none => rw [hok] at hF; cases hF
+      | some _ => rfl
+
+theorem hwSvc : codeWord 0x@@svc_byte0:02x@@#8 0x@@svc_byte1:02x@@#8 0x@@svc_byte2:02x@@#8 0x@@svc_byte3:x@@#8 = 0x@@svc:x@@#32 := by decide
+
+theorem clsSvc : classifyForm 0x@@svc:x@@#32 = some Forms.System.Svc.form := by decide +kernel
+
+theorem codeSvcAF : CodeAtPC stSvcAF stSvcAF.regs._PC 0x@@svc_byte0:02x@@#8 0x@@svc_byte1:02x@@#8 0x@@svc_byte2:02x@@#8 0x@@svc_byte3:x@@#8 := by
+  have b0 := readByteSvcAF 0 (by omega)
+  have b1 := readByteSvcAF 1 (by omega)
+  have b2 := readByteSvcAF 2 (by omega)
+  have b3 := readByteSvcAF 3 (by omega)
+  unfold CodeAtPC
+  have hpc : stSvcAF.regs._PC = 0x48#64 := by rw [regs_eq_svc]; exact IscVarW.pc
+  rw [hpc, show (0x48#64 + 1 : BitVec 64) = BitVec.ofNat 64 0x49 from rfl,
+    show (0x48#64 + 2 : BitVec 64) = BitVec.ofNat 64 0x4a from rfl,
+    show (0x48#64 + 3 : BitVec 64) = BitVec.ofNat 64 0x4b from rfl,
+    show (0x48#64 : BitVec 64) = BitVec.ofNat 64 0x48 from rfl]
+  exact ⟨by rw [b0.1]; decide, by rw [b1.1]; decide, by rw [b2.1]; decide,
+    by rw [b3.1]; decide, b0.2, b1.2, b2.2, b3.2⟩
+
+theorem normalLeaf_svc : NormalLeaf stSvcAF 0x48#64 := by
+  intro c hc level a d t hleaf
+  have h := svcChk_ok
+  have hcr : cfgAt stRegsOnly 0#64 = cfgAt IscVarW.stS 0#64 :=
+    IsaWitness.Std.Translate.Proof.cfgAt_regs_only IscVarW.stS stRegsOnly 0#64 rfl
+  rw [hcr] at h
+  have hc0 : cfgAt IscVarW.stS 0#64 = some c := by
+    rw [cfgAt_eq_svc, show (0x48#64 : BitVec 64) = BitVec.ofNat 64 0x48 from rfl,
+      IscVarW.cfgAt_low 0x48 (by omega)] at hc
+    exact hc
+  rw [hc0] at h
+  simp only [svcChk, Bool.and_eq_true] at h
+  have hnl := h.1.2
+  rw [translate_svc_eq _ c hc readAccess, IscVarWAF.mem] at hleaf
+  rw [hleaf] at hnl
+  simpa using hnl
+
+theorem writable_svc_140 : ∃ pa u, el0Write? stSvcAF 0x140#64 = some (pa, u) := by
+  have h := svcChk_ok
+  have hcr : cfgAt stRegsOnly 0#64 = cfgAt IscVarW.stS 0#64 :=
+    IsaWitness.Std.Translate.Proof.cfgAt_regs_only IscVarW.stS stRegsOnly 0#64 rfl
+  rw [hcr] at h
+  have hc0 : cfgAt stSvcAF 0x140#64 = cfgAt IscVarW.stS 0#64 := by
+    rw [cfgAt_eq_svc, show (0x140#64 : BitVec 64) = BitVec.ofNat 64 0x140 from rfl,
+      IscVarW.cfgAt_low 0x140 (by omega)]
+  cases hc : cfgAt IscVarW.stS 0#64 with
+  | none => rw [hc] at h; cases h
+  | some cc =>
+    rw [hc] at h
+    simp only [svcChk, Bool.and_eq_true] at h
+    have hw := h.1.1.2
+    unfold el0Write?
+    rw [hc0, hc]; simp only [Option.bind_eq_bind, Option.bind_some]
+    rw [translate_svc_eq _ cc (hc0.trans hc) ⟨false, false, true, true⟩, IscVarWAF.mem]
+    cases hok : okResult (translate cc byteAF ⟨false, false, true, true⟩ 0x140#64) with
+    | none => rw [hok] at hw; cases hw
+    | some pu => exact ⟨pu.1, pu.2, rfl⟩
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SvcVarAF

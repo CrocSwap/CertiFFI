@@ -1,0 +1,18 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynStpPre
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynStpPre
+set_option autoImplicit false
+
+/-- The EL0 view's bytes by VA (as a `Nat`): the code page's from the PC, the data page's
+window, else 0. -/
+def pageByte (a : Nat) : BitVec 8 :=
+  if 0x@@page0_72:x@@ ≤ a ∧ a < 0x@@page0_80:x@@ then codeByte (a - 0x@@page0_0:x@@)
+  else if 0x@@page1_312:x@@ ≤ a ∧ a < 0x@@page1_344:x@@ then dataByte (a - 0x@@page1_0:x@@) else 0
+
+/-- A VA in the data window (the closed forms' non-emptiness point). -/
+def wit0 : Nat := 0x@@page1_312:x@@
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynStpPre

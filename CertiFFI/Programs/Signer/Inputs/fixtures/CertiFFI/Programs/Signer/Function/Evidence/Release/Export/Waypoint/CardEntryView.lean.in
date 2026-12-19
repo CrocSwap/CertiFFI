@@ -1,0 +1,102 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.Waypoint.CardEntryViewDefs
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.Waypoint.CardEntryStart
+/-!
+# `Release.Export.Waypoint.CardEntryView`: EL0 bytes at the recorded card entry
+
+The 140 code bytes at the PC (`lb + 0x@@cardOff:x@@`) are EL0-readable with the footprint values and
+EL0-fetchable; the 40 bytes of each argument object (`x0`, `x1`: header and 4 limbs) are
+EL0-readable with the footprint values. Every check is at the low-half configuration
+(`cfgAt stS 0`) over the state's byte function `b`; no hash-map evaluation.
+-/
+
+@[expose] public noncomputable section
+set_option autoImplicit false
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.Waypoint.CardEntry
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.Waypoint
+open IsaWitness.Std IsaWitness.Std.Translate CertiFFI.Card.Rules.Release.Export.Waypoint
+
+section V
+set_option maxRecDepth 20000
+
+theorem readRange (va0 : BitVec 64) (pa0 n : Nat)
+    (h : (List.range n).all (fun i => rdChk (va0 + BitVec.ofNat 64 i) (pa0 + i)
+      (cfgAt stS 0#64)) = true) (i : Nat) (hi : i < n) :
+    el0ReadByte? stS (va0 + BitVec.ofNat 64 i) = some (b (pa0 + i)) := by
+  have h1 := List.all_eq_true.mp h i (List.mem_range.mpr hi)
+  cases e : cfgAt stS 0#64 with
+  | none => rw [e] at h1; cases h1
+  | some c =>
+    rw [e] at h1
+    simp only [rdChk, Bool.and_eq_true, Bool.not_eq_true'] at h1
+    obtain ⟨b55, h2⟩ := h1
+    unfold el0ReadByte?
+    rw [IsaWitness.Std.UserView.cfgAt_sameVARange stS _ 0#64 (by rw [b55]; decide), e, mem]
+    cases hr : okResult (translate c b ⟨false, true, false, true⟩ (va0 + BitVec.ofNat 64 i)) with
+    | none => simp only [hr] at h2; cases h2
+    | some p =>
+      obtain ⟨pa, u⟩ := p
+      cases u with
+      | some _ => simp only [hr] at h2; cases h2
+      | none =>
+        simp only [hr, Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at h2
+        obtain ⟨⟨mmio, rfl⟩, rng⟩ := h2
+        simp only [inRam, decide_eq_true_eq] at rng
+        simp only [Bind.bind, Option.bind, hr, need, mmio, Bool.not_false, ite_true, applyUpdate]
+        change (mkState IscVarL.stS rec ram b).mem.get? (pa0 + i) = _
+        rw [mkState_get?, if_pos ((in_ram _).mpr rng)]
+
+theorem fetchRange (va0 : BitVec 64) (n : Nat)
+    (h : (List.range n).all (fun i => ftChk (va0 + BitVec.ofNat 64 i) (cfgAt stS 0#64)) = true)
+    (i : Nat) (hi : i < n) : (el0FetchPA? stS (va0 + BitVec.ofNat 64 i)).isSome := by
+  have h1 := List.all_eq_true.mp h i (List.mem_range.mpr hi)
+  cases e : cfgAt stS 0#64 with
+  | none => rw [e] at h1; cases h1
+  | some c =>
+    rw [e] at h1
+    simp only [ftChk, Bool.and_eq_true, Bool.not_eq_true'] at h1
+    obtain ⟨b55, h2⟩ := h1
+    unfold el0FetchPA?
+    rw [IsaWitness.Std.UserView.cfgAt_sameVARange stS _ 0#64 (by rw [b55]; decide), e, mem]
+    cases hr : okResult (translate c b ⟨true, false, false, true⟩ (va0 + BitVec.ofNat 64 i)) with
+    | none => simp only [hr, Option.isSome_none] at h2; cases h2
+    | some p => simp [hr]
+
+private theorem codeR : (List.range 140).all (fun i => rdChk (0x@@cardPC:x@@#64 +
+    BitVec.ofNat 64 i) (0x@@cardPCPa:x@@ + i) (cfgAt stS 0#64)) = true := by decide +kernel
+
+private theorem codeF : (List.range 140).all (fun i => ftChk (0x@@cardPC:x@@#64 +
+    BitVec.ofNat 64 i) (cfgAt stS 0#64)) = true := by decide +kernel
+
+private theorem objAR : (List.range 40).all (fun i => rdChk (0x@@arg0:x@@#64 +
+    BitVec.ofNat 64 i) (0x@@arg0Pa:x@@ + i) (cfgAt stS 0#64)) = true := by decide +kernel
+
+private theorem objBR : (List.range 40).all (fun i => rdChk (0x@@arg1:x@@#64 +
+    BitVec.ofNat 64 i) (0x@@arg1Pa:x@@ + i) (cfgAt stS 0#64)) = true := by decide +kernel
+
+/-- The 140 code bytes from the PC: EL0-readable with the footprint value. -/
+theorem codeRead (i : Nat) (hi : i < 140) :
+    el0ReadByte? stS (0x@@cardPC:x@@#64 + BitVec.ofNat 64 i) = some (b (0x@@cardPCPa:x@@ + i)) :=
+  readRange _ _ 140 codeR i hi
+
+/-- The 140 code bytes from the PC: EL0-fetchable. -/
+theorem codeFetch (i : Nat) (hi : i < 140) :
+    (el0FetchPA? stS (0x@@cardPC:x@@#64 + BitVec.ofNat 64 i)).isSome :=
+  fetchRange _ 140 codeF i hi
+
+/-- Object A (`x0`), 40 bytes: EL0-readable with the footprint value. -/
+theorem objARead (i : Nat) (hi : i < 40) :
+    el0ReadByte? stS (0x@@arg0:x@@#64 + BitVec.ofNat 64 i) = some (b (0x@@arg0Pa:x@@ + i)) :=
+  readRange _ _ 40 objAR i hi
+
+/-- Object B (`x1`), 40 bytes: EL0-readable with the footprint value. -/
+theorem objBRead (i : Nat) (hi : i < 40) :
+    el0ReadByte? stS (0x@@arg1:x@@#64 + BitVec.ofNat 64 i) = some (b (0x@@arg1Pa:x@@ + i)) :=
+  readRange _ _ 40 objBR i hi
+
+end V
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.Waypoint.CardEntry

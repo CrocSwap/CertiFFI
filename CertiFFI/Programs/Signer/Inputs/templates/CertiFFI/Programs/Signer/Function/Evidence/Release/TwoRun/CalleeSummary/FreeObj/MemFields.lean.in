@@ -1,0 +1,26 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Bridge.Release.TwoRun.RetOffDefs
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj
+open IsaWitness.Forms.Impl
+set_option autoImplicit false
+
+def x0 : Forms.LoadStore.LdrImmU.Fields := @site{fieldsRuntime_freeWord0}
+
+def x12 : Forms.LoadStore.LdrImmU.Fields := @site{fieldsRuntime_freeMiWord3}
+
+def x18 : Forms.LoadStore.LdrImmU.Fields := @site{fieldsRuntime_freeMiWord9}
+
+def x22 : Forms.LoadStore.LdrImmU.Fields := @site{fieldsRuntime_freeMiWord13}
+
+def x23 : Forms.LoadStore.LdrImmU.Fields := @site{fieldsRuntime_freeMiWord14}
+
+def x24 : Forms.LoadStore.StrImmU.Fields := @site{fieldsRuntime_freeMiWord15}
+
+def x25 : Forms.LoadStore.StrImmU.Fields := @site{fieldsRuntime_freeMiWord16}
+
+def x27 : Forms.LoadStore.StrImmU.Fields := @site{fieldsRuntime_freeMiWord18}
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj

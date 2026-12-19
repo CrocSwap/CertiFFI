@@ -8,7 +8,7 @@ public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfgDefs
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildDefs
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImageDefs
 public import IsaWitness.Cycle.Interface.UserMemFetch
-public import IsaWitness.ModelIface.Arch.Export.QuietPollDefs
+public import IsaWitness.ModelIface.Arch.Export.QuietPoll
 public import IsaWitness.Release.Interface.InstructionBytes
 /-!
 # `Release.Export.CalleeSummary.Defs`: the Ph3 callee-summary interface (D2309)

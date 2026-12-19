@@ -1,8 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.IsCanonicalContractStubs
-public import CertiFFI.Generic.Deploy.TrustVGNCProofs
-public import CertiFFI.Generic.Card.IsCanonical.ContractRepackProofs
+public import CertiFFI.Programs.Signer.Function.Deploy.TrustVGNCProofs
+public import CertiFFI.Programs.Signer.Function.Card.IsCanonical.ContractRepackProofs
 /-!
 # CertiFFI.Programs.Signer.Runtime.IsCanonicalContractProof (row V, closed)
 
@@ -19,7 +19,7 @@ namespace CertiFFI.Programs.Signer.Runtime
 give the non-call trust premise `iscTrustNC`.
 NOT CITABLE: D2049 full-window witness OPEN, AllocSmallIn OPEN. -/
 theorem trustVG_of_contract : trustVG_of_contract_claim :=
-  trustVG_of_contract_of_stubs CertiFFI.Generic.Deploy.trustVGNC_of_contract
-    CertiFFI.Generic.Card.IsCanonical.iscSys_of_contract
+  trustVG_of_contract_of_stubs CertiFFI.Programs.Signer.Function.Deploy.trustVGNC_of_contract
+    CertiFFI.Programs.Signer.Function.Card.IsCanonical.iscSys_of_contract
 
 end CertiFFI.Programs.Signer.Runtime

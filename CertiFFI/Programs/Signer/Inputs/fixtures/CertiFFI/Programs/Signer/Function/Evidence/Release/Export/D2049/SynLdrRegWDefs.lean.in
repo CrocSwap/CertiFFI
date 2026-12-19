@@ -1,0 +1,30 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynLdrRegDefs
+public import CertiFFI.Card.Bridge.Release.TwoRun.RetOffDefs
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SynLdrRegW
+set_option autoImplicit false
+open IsaWitness.Forms.Impl
+open IsaWitness.Std IsaWitness.ModelIface.Model Sail ArmFull
+
+/-- The load word `ldr x9, [x0, x2, lsl #3]`. -/
+abbrev ldrW : BitVec 32 := 0x@@SynLdrReg:x@@#32
+
+/-- The SEE index of `LdrImmU`. -/
+abbrev seeL : Int := IsaWitness.Forms.Impl.Forms.LoadStore.LdrReg.form.seeIndex
+
+/-- The line's site: the entry state. -/
+abbrev siteE : Nat → State → Prop := fun _ u => u = SynLdrReg.stS
+
+/-- The line's register predicate: the entry registers. -/
+abbrev regsE : Nat → Vector (BitVec 64) 31 → Prop := fun _ g => g = SynLdrReg.stS.regs.gpr
+
+/-- D2305 witness kind of `w_armLoadSingle`. -/
+def w_armLoadSingle_kind : String := "synthesized"
+
+/-- D2305 witness kind of `w_loadSingleStep`. -/
+def w_loadSingleStep_kind : String := "synthesized"
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SynLdrRegW

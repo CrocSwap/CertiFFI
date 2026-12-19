@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Card.WitnessType
+public import CertiFFI.Card.WitnessType
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.CardClosed
 /-!
 D2493 selected-view guard proofs. The card theorem still supplies its complete
@@ -13,7 +13,7 @@ namespace CertiFFI.Programs.Signer.Runtime
 set_option autoImplicit false
 set_option maxHeartbeats 3500000
 private theorem noSlot (sp va : BitVec 64)
-    (h : False ∨ CertiFFI.Generic.Card.StackScratch sp 0 va) : False := by
+    (h : False ∨ CertiFFI.Card.StackScratch sp 0 va) : False := by
   rcases h with h | ⟨k, hk, _⟩
   · exact h
   · exact Nat.not_lt_zero _ hk

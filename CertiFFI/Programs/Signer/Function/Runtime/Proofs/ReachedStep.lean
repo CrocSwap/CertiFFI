@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import OSWitness.Standard.V1Join
+public import CertiFFI.Card.OS.Standard.V1Join
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.T3Never
 
 /-! D2504. A single successful user instruction at launch. -/
@@ -8,9 +8,9 @@ public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.Reached
 open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard
-open CertiFFI.Generic.Card.LessThanBit
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open IsaWitness.Std (State)
-open OSWitness.Standard.V1Join
+open CertiFFI.Card.OS.Standard.V1Join
 open T3 (runN)
 variable {O : OSContract} {D : DeploymentConstraints O} {main : Nat}
     {tidOf : Nat → O.Tid} {k : O.K} {s t : State}
@@ -38,7 +38,7 @@ theorem cycleW {P : O.K → State → O.K → State → Prop}
 
 theorem seq1 (h0 : O.launch.init s k (tidOf main))
     (h : SailCycleV42 Rat s t) (hs : s.regs.PSTATE.EL = 0#2) (ht : t.regs.PSTATE.EL = 0#2) :
-    CertiFFI.Generic.Card.LessThanBit.SeqViewV1Data O Rat D tidOf main
+    CertiFFI.Programs.Signer.Function.Card.LessThanBit.SeqViewV1Data O Rat D tidOf main
       (runN main s [t] (O.Output k)) k [t] [k,k] := by
   refine ⟨⟨s, by simp [runN], h0⟩, by simp [runN], rfl, rfl, ?_, ?_⟩
   · intro i p q a b hp hq ha hb

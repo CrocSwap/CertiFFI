@@ -1,0 +1,93 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NPage
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NReady
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NCode
+@[expose] public noncomputable section
+set_option autoImplicit false
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
+open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
+open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.FormInventory
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Forms.Impl
+
+local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
+
+open IsaWitness.Release CertiFFI.Card.Rules.Release.Export.CardProgress
+open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
+local instance : IsaWitness.Cycle.Proof.S3V2Top.Leaves := s3V2Leaves_of_remaining
+local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
+  s3V2Facts_of_remaining fullInstance rfl
+open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
+open IsaWitness.Std.Cycle.InstrFrame
+open Sail ArmFull ArmFull.Functions
+open CertiFFI.Card.Rules.Release.Export.S3RebuildMem IsaWitness.Std.Cycle.Proof.S3V2Surge
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.S3RebuildFromFrame CertiFFI.Card.Rules.Release.Export.CodeFetchView
+set_option maxRecDepth 20000
+
+theorem next1 {real : Type} [SailReal real] [SailReal.Laws real]
+    {s t f : State} {c : Cfg} {acc : AccessDescriptor} {w : BitVec 32}
+    (h : Carry s t) (B : Start real fullInventory s c acc w f)
+    (cy : UserCycle real fullInventory s t) (p : Page t)
+    (pc : s.regs._PC = @@entry@@#64) :
+    ∃ c' a f', Start real fullInventory t c' a @@word1@@#32 f' := by
+  have hp : (seeReset t).regs._PC = @@pc1@@#64 := h.pc.trans (congrArg (· + 4#64) pc)
+  have hw : codeWord @@byte4@@#8 @@byte5@@#8 @@byte6@@#8 @@byte7@@#8 = @@word1@@#32 := rfl
+  have cl := entryMoves.1.1
+  have N : NextWordFacts fullInventory (seeReset t) @@byte4@@#8 @@byte5@@#8 @@byte6@@#8 @@byte7@@#8 :=
+    { hcfg := h.scope B cy p (by rw [h.pc,pc]; decide)
+        (by rw [h.pc,pc]; exact descEntry.2.1)
+      hal := by rw [hp]; decide
+      hcode := by rw [hp]; exact code1 p.reset
+      hcls := by rw [hw]; exact ⟨_, cl, by decide +kernel⟩
+      hldxp := by rw [hw]; decide +kernel
+      himp := by rw [hw]; decide +kernel
+      hesb := by rw [hw]; decide +kernel
+      h357 := by
+        rw [hw]
+        exact ⟨by decide +kernel, (fun h => by cases h), (fun h => by cases h)⟩
+      hretry := by
+        rw [hw]; intro f0 f h0 hab
+        rw [cl] at h0; cases h0
+        have above : (match classifyFormAbove Forms.MoveWide.Movz.form.seeIndex @@word1@@#32 with
+          | some g => (fullInventory g).isSome
+          | none => true) = true := by decide +kernel
+        rw [hab] at above; exact above }
+  exact rebuild B h.ctrl cy (h.data B cy) N
+
+
+theorem next2 {real : Type} [SailReal real] [SailReal.Laws real]
+    {s t f : State} {c : Cfg} {acc : AccessDescriptor} {w : BitVec 32}
+    (h : Carry s t) (B : Start real fullInventory s c acc w f)
+    (cy : UserCycle real fullInventory s t) (p : Page t)
+    (pc : s.regs._PC = @@pc1@@#64) :
+    ∃ c' a f', Start real fullInventory t c' a @@word2@@#32 f' := by
+  have hp : (seeReset t).regs._PC = @@pc2@@#64 := h.pc.trans (congrArg (· + 4#64) pc)
+  have hw : codeWord @@byte8@@#8 @@byte9@@#8 @@byte10@@#8 @@byte11@@#8 = @@word2@@#32 := rfl
+  have cl := entryMoves.2.1
+  have N : NextWordFacts fullInventory (seeReset t) @@byte8@@#8 @@byte9@@#8 @@byte10@@#8 @@byte11@@#8 :=
+    { hcfg := h.scope B cy p (by rw [h.pc,pc]; decide)
+        (by rw [h.pc,pc]; exact descEntry.2.2)
+      hal := by rw [hp]; decide
+      hcode := by rw [hp]; exact code2 p.reset
+      hcls := by rw [hw]; exact ⟨_, cl, by decide +kernel⟩
+      hldxp := by rw [hw]; decide +kernel
+      himp := by rw [hw]; decide +kernel
+      hesb := by rw [hw]; decide +kernel
+      h357 := by
+        rw [hw]
+        exact ⟨by decide +kernel, (fun h => by cases h), (fun h => by cases h)⟩
+      hretry := by
+        rw [hw]; intro f0 f h0 hab
+        rw [cl] at h0; cases h0
+        have above : (match classifyFormAbove Forms.MoveWide.Movz.form.seeIndex @@word2@@#32 with
+          | some g => (fullInventory g).isSome
+          | none => true) = true := by decide +kernel
+        rw [hab] at above; exact above }
+  exact rebuild B h.ctrl cy (h.data B cy) N
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch

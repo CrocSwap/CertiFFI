@@ -3,7 +3,10 @@ module
 public import CertiFFI.Card.Rules.Release.Export.CardNoRetryDefs
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Execution.Release.Export.Retry
-public import CertiFFI.Card.Execution.Cycle.Export.PremisesP3
+public import CertiFFI.Card.Execution.Proof.Entry.SvcHost
+public import CertiFFI.Card.Execution.Proof.Entry.SvcNoRetry
+public import CertiFFI.Card.Execution.Proof.Entry.EntryHostCycle
+public import CertiFFI.Card.Execution.Proof.Entry.ResetRun
 public import CertiFFI.Card.Execution.Cycle.Export.Core
 public import IsaWitness.Forms.Export.SeeClean
 import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring

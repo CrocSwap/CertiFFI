@@ -1,0 +1,99 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.Waypoint.CardEntryView
+/-!
+# `Release.Export.Waypoint.CardEntryWit`: D2049 joint witnesses for the CardEntry family
+
+One closed witness per hypothesis-bearing theorem of `Waypoint.Mem` and `Waypoint.CardEntry*`
+(Doug D2189 ratchet; registered in `tools/d2049-witnesses.tsv`). Each instantiates the claim's
+hypotheses at the recorded entry: the code VA `0x@@cardPC:x@@` and its real configuration, offset
+`0`, the first table and leaf page, and a real descriptor read of the code VA's walk.
+-/
+
+@[expose] public noncomputable section
+set_option autoImplicit false
+set_option maxRecDepth 20000
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.Waypoint.CardEntry
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.Waypoint
+open IsaWitness.Std.Cycle IsaWitness.Std.UserView CertiFFI.Card.Rules.Release.Export.Waypoint
+open Sail ArmFull ArmFull.Functions
+
+theorem leaves_ok_witness : ∃ q, q ∈ leaves := ⟨_, List.mem_cons_self⟩
+theorem tabs_lt_witness : ∃ p, p ∈ tabs := ⟨_, List.mem_cons_self⟩
+theorem backed_witness : ∃ x : Nat, x < 0x6000 ∨ (0x20000 ≤ x ∧ x < 0x24000) :=
+  ⟨0, .inl (by decide)⟩
+theorem normalLeafA_witness : ∃ i : Nat, i < 40 := ⟨0, by decide⟩
+theorem normalLeafB_witness : ∃ i : Nat, i < 40 := ⟨0, by decide⟩
+theorem objARead_witness : ∃ i : Nat, i < 40 := ⟨0, by decide⟩
+theorem objBRead_witness : ∃ i : Nat, i < 40 := ⟨0, by decide⟩
+theorem codeRead_witness : ∃ i : Nat, i < 140 := ⟨0, by decide⟩
+theorem codeFetch_witness : ∃ i : Nat, i < 140 := ⟨0, by decide⟩
+
+private def cfgSome : Option Cfg → Bool
+  | some _ => true
+  | none => false
+
+private theorem cfgSome_code : cfgSome (cfgAt stS 0x@@cardPC:x@@#64) = true := by
+  decide +kernel
+
+private theorem code_cfg : ∃ c, cfgAt stS 0x@@cardPC:x@@#64 = some c := by
+  have h := cfgSome_code
+  revert h
+  cases cfgAt stS 0x@@cardPC:x@@#64 with
+  | none => intro h; cases h
+  | some c => intro _; exact ⟨c, rfl⟩
+
+theorem layout_witness : ∃ (va : BitVec 64) (c : Cfg), cfgAt stS va = some c :=
+  ⟨_, code_cfg⟩
+
+private def readsSome : Option Cfg → Option AccessDescriptor → Bool
+  | some cc, some aa => !(translate cc b (accessOf aa true) 0x@@cardPC:x@@#64).reads.isEmpty
+  | _, _ => false
+
+private theorem readsSome_code :
+    readsSome (cfgAt stS 0x@@cardPC:x@@#64) (ifetchAcc stS) = true := by
+  decide +kernel
+
+theorem readsBacked_witness : ∃ (va : BitVec 64) (c : Cfg), cfgAt stS va = some c ∧
+    ∃ (acc : Access) (a : Nat), a ∈ (translate c (memOf stS) acc va).reads ∧ ∃ i : Nat, i < 8 := by
+  have h := readsSome_code
+  cases hc : cfgAt stS 0x@@cardPC:x@@#64 with
+  | none => rw [hc] at h; cases h
+  | some c =>
+    cases ha : ifetchAcc stS with
+    | none => rw [hc, ha] at h; cases h
+    | some aa =>
+      rw [hc, ha] at h
+      simp only [readsSome, Bool.not_eq_true', List.isEmpty_eq_false_iff] at h
+      obtain ⟨a, hm⟩ := List.exists_mem_of_ne_nil _ h
+      exact ⟨_, c, hc, _, a, by rw [mem]; exact hm, 0, by decide⟩
+
+private theorem codeF1 : (List.range 1).all (fun i => ftChk (0x@@cardPC:x@@#64 +
+    BitVec.ofNat 64 i) (cfgAt stS 0#64)) = true := by decide +kernel
+
+private theorem codeR1 : (List.range 1).all (fun i => rdChk (0x@@cardPC:x@@#64 +
+    BitVec.ofNat 64 i) (0x@@cardPCPa:x@@ + i) (cfgAt stS 0#64)) = true := by decide +kernel
+
+theorem fetchRange_witness : ∃ (va0 : BitVec 64) (n : Nat),
+    (List.range n).all (fun i => ftChk (va0 + BitVec.ofNat 64 i) (cfgAt stS 0#64)) = true ∧
+      ∃ i : Nat, i < n := ⟨_, 1, codeF1, 0, by decide⟩
+
+theorem readRange_witness : ∃ (va0 : BitVec 64) (pa0 n : Nat),
+    (List.range n).all (fun i => rdChk (va0 + BitVec.ofNat 64 i) (pa0 + i)
+      (cfgAt stS 0#64)) = true ∧ ∃ i : Nat, i < n := ⟨_, _, 1, codeR1, 0, by decide⟩
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.Waypoint.CardEntry
+
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.Waypoint
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release IsaWitness.Release.Export
+
+theorem Rec.mk_inj_witness : ∃ (gpr : Vector (BitVec 64) 31) (sp pc : BitVec 64) (nzcv : BitVec 4)
+    (gpr' : Vector (BitVec 64) 31) (sp' pc' : BitVec 64) (nzcv' : BitVec 4),
+    CertiFFI.Card.Rules.Release.Export.Waypoint.Rec.mk gpr sp pc nzcv = CertiFFI.Card.Rules.Release.Export.Waypoint.Rec.mk gpr' sp' pc' nzcv' :=
+  ⟨Vector.replicate 31 0, 0, 0, 0, _, _, _, _, rfl⟩
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.Waypoint

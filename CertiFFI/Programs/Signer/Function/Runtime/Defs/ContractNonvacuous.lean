@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Card.ContractCard
+public import CertiFFI.Programs.Signer.Function.Card.ContractCard
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.CardClosedDefs
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerFacts
 /-!
@@ -26,7 +26,8 @@ namespace CertiFFI.Programs.Signer.Runtime
 open IsaWitness.Std IsaWitness.Std.UserView OSWitness.Machine OSWitness.Contract
 open OSWitness.Standard OSWitness.Deploy
 open OSWitness.Linux (linuxOS)
-open CertiFFI.Generic.Card.LessThanBit CertiFFI.Generic.Deploy
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit
+open CertiFFI.Programs.Signer.Function.Deploy
 
 /-- The record's seccomp decision at the v1 launcher: with no filter every call is allowed; with
 the launcher's filter `prog` the decision is `act`. -/
@@ -40,7 +41,7 @@ def ContractBodyAt (vvar vdso : VA)
     (D : DeploymentConstraints (linuxOS vvar vdso fa)) (tidOf : Nat → Nat) (main : Nat)
     (L : Launcher) (Pin : RealRun → OSWitness.Linux.LinuxK → List State → Prop) (x : RealRun)
     (k0 : OSWitness.Linux.LinuxK) (ys : List State) (ks : List OSWitness.Linux.LinuxK) : Prop :=
-  Generic.Card.LessThanBit.SeqViewV1Data (linuxOS vvar vdso fa) Rat D tidOf main x k0 ys ks ∧
+  CertiFFI.Programs.Signer.Function.Card.LessThanBit.SeqViewV1Data (linuxOS vvar vdso fa) Rat D tidOf main x k0 ys ks ∧
     Pin x k0 ys ∧
   ∀ (W : WinSpec) (i0 : Nat) (s0 : State) (k : OSWitness.Linux.LinuxK),
     prevState x main ys i0 = some s0 → s0.regs.PSTATE.EL = 0#2 → ks[i0]? = some k →

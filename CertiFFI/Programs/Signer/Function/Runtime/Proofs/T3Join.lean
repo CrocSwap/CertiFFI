@@ -1,12 +1,14 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.OS.MemLink.Interface
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.T3Setup
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Never
 
 public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.T3
-open CertiFFI.Generic.Card.LessThanBit
+open CertiFFI.Card.OS.MemLink
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open OSWitness.Deploy.MemLink OSWitness.Linux IsaWitness.Std.UserView
 open IsaWitness.Std (State)
@@ -24,7 +26,7 @@ private theorem chain {O : OSContract} {A B : DeploymentConstraints O}
     exact .env eq step regs saved ih
 
 theorem Never.OK.pre (h : n.OK a) (E : RealRun → Prop) :
-    CertiFFI.Generic.Card.LessThanBit.SeqViewV1Data a.r.os Rat (a.deploy E)
+    CertiFFI.Programs.Signer.Function.Card.LessThanBit.SeqViewV1Data a.r.os Rat (a.deploy E)
       a.r.tidOf a.r.main (n.run a) n.k n.post n.ks ∧
     LaunchPin a.r.vvar a.r.vdso a.r.fa a.r.main (a.r.base + BitVec.ofNat 64 Facts.entryOff)
       (ImageAtLaunch a.r) (n.run a) n.k n.post n.ks := by

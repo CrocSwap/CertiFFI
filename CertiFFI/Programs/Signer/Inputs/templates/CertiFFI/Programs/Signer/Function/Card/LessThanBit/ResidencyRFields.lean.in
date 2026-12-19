@@ -1,0 +1,23 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Bridge.Release.TwoRun.RetOffDefs
+
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
+set_option autoImplicit false
+
+/-- The `LdpOffset` fields of the card's LDP words (0, 1, 12, 15), named once: `TouchedRes` and
+`ldpSite_eq_ldpVA` both use these constants (reviewer-2 LOW-1). -/
+def ldpF0 : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields :=
+  @site{fields0}
+
+def ldpF1 : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields :=
+  @site{fields1}
+
+def ldpF12 : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields :=
+  @site{fields12}
+
+def ldpF15 : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields :=
+  @site{fields15}
+
+end CertiFFI.Programs.Signer.Function.Card.LessThanBit

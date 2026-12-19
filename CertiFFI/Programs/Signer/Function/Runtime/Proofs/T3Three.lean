@@ -1,19 +1,21 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Generic.Card.T3N.Record
-public import CertiFFI.Generic.Card.T3N.Steps
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NEvents
+public import CertiFFI.Card.FetchOnly.Record
+public import CertiFFI.Programs.Signer.Function.Card.T3N.Steps
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Miss
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.T3Setup
 public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.T3
-open CertiFFI.Generic.Card.LessThanBit
+open CertiFFI.Card.FetchOnly
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open OSWitness.Deploy.MemLink OSWitness.Linux IsaWitness.Std.UserView
 open IsaWitness.Std (State)
 
-open CertiFFI.Generic.Card.T3N
-open IsaWitness.Release.Export.T3NLaunch
+open CertiFFI.Programs.Signer.Function.Card.T3N
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
 open IsaWitness.Std.MemModel.Bridge
 
 variable {s t : State}
@@ -46,7 +48,7 @@ private theorem project {n : Never} {a : Setup}
     subst x
     rw [Never.proj, insertN_obs] at hc
     exact hs c (List.mem_of_getElem? hc)
-  have q := CertiFFI.Generic.Card.T3N.lift a.chip h
+  have q := CertiFFI.Card.FetchOnly.lift a.chip h
   refine ⟨q.1,q.2,?_⟩
   intro c hc
   rw [(hs c hc).1]
@@ -56,13 +58,13 @@ private theorem project {n : Never} {a : Setup}
 The final conjunct discharges that predicate for every recorded cycle. -/
 theorem never_three (a : Setup) (k : LinuxK) (ks : List LinuxK)
     (out : List (BitVec 8) × List (BitVec 8)) {u v : State}
-    (fa : a.r.fa = CertiFFI.Generic.Deploy.Seccomp.seccompFa)
+    (fa : a.r.fa = CertiFFI.Deploy.Seccomp.seccompFa)
     (cfg : LaunchCfgK (V1.v1LaunchCfg a.path a.fp) k (a.r.tidOf a.r.main))
     (img : ImageAtLaunch a.r k s) (rs : Replay s) (bs : Bare s)
     (el : s.regs.PSTATE.EL = 0#2)
     (h : Step Rat s u) (j : Step Rat u v) (l : Step Rat v t)
     (view : let x := runN a.r.main s [u,v,t] out
-            CertiFFI.Generic.Card.LessThanBit.SeqViewV1Data a.r.os Rat (a.deploy (· = x)) a.r.tidOf a.r.main x k [u,v,t] ks) :
+            CertiFFI.Programs.Signer.Function.Card.LessThanBit.SeqViewV1Data a.r.os Rat (a.deploy (· = x)) a.r.tidOf a.r.main x k [u,v,t] ks) :
     ∃ obs : List CycleObs, let n : Never := ⟨s,[u,v,t],out,obs,k,ks⟩
       n.OK a ∧
       C2At a.r.os (a.deploy (· = n.run a)) a.chip (n.proj a) ∧
@@ -90,7 +92,7 @@ theorem never_three (a : Setup) (k : LinuxK) (ks : List LinuxK)
     exact ⟨h.payload,j.payload,l.payload⟩
   refine ⟨[c0,c1,c2],⟨fa,tr,?_,⟨runN_initial _,cfg,img,rs⟩,view⟩,con,fun c hc => ⟨st c hc,allFetch c hc⟩⟩
   have pc : s.regs._PC = a.r.base + BitVec.ofNat 64 Facts.entryOff :=
-    (IsaWitness.Release.Export.SvebAbiView.abiView_pc s el).symm.trans img.2.2
+    (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc s el).symm.trans img.2.2
   obtain ⟨ne0,ne1,ne2⟩ := off a.r.base
   exact Miss.cons s0 p0 el hu (by rw [pc]; exact ne0) rs bs
     (Miss.cons s1 p1 eu hv (by rw [h.carry.pc,pc]; exact ne1) ru bu

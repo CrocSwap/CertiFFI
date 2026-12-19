@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.IsCanonicalContract
-public import CertiFFI.Generic.Card.IsCanonical.ContractRepackPool
+public import CertiFFI.Programs.Signer.Function.Card.IsCanonical.ContractRepackPool
 /-!
 # CertiFFI.Programs.Signer.Runtime.IsCanonicalContractPool (row V, route b2; boss 06:08Z)
 
@@ -15,7 +15,7 @@ the v2 re-pin `Pool` is instantiated with the data ranges of the D2049 witness's
 (D2177 named facts, pipeline: `v2Pool`, `v2PoolNext`, `_mi_page_map`,
 `__aarch64_have_lse_atomics`, the `scalarModulus` GOT slot and value, and the TLS block).
 Condition 2 (every isCanonical allocation lies in the pool) is the allocator contract
-`AllocSmallIn … Pool` (`Generic/Card/Runtime/Defs/ContractsPool`), cited by the isCanonical
+`AllocSmallIn … Pool` (`Card/Runtime/Defs/ContractsPool`), cited by the isCanonical
 proof, not by this row. Admissibility of the pool (inF, writeOK, noStack, noLazy) is the program
 side, in `iscBehaviourP`.
 
@@ -29,7 +29,7 @@ item for Doug). No text citing this row may read as covering the whole function 
 @[expose] public section
 open IsaWitness.Std.UserView OSWitness.Standard OSWitness.Machine OSWitness.Contract
   OSWitness.Deploy
-open CertiFFI.Generic.Runtime CertiFFI.Generic.Deploy
+open CertiFFI.Card.Runtime CertiFFI.Programs.Signer.Function.Deploy
 open IsaWitness.Std (State)
 
 namespace CertiFFI.Programs.Signer.Runtime
@@ -44,7 +44,7 @@ def poolAt (r : LaunchRecord) (off len : Nat) (va : VA) : Prop :=
 /-- The family's write sets with the callee data: isCanonical's scratch or `Pool`; none for
 lessThanBit. -/
 def iscRwEP (Pool : VA → Prop) : IscFam → VA → Prop :=
-  Sum.elim (fun e => CertiFFI.Generic.Card.IsCanonical.iscRwP e.sp0 iscDepth Pool)
+  Sum.elim (fun e => CertiFFI.Programs.Signer.Function.Card.IsCanonical.iscRwP e.sp0 iscDepth Pool)
     (fun _ _ => False)
 
 /-- The family's window footprint with the callee data: `iscFE`, the scratch and `Pool`. -/
@@ -53,15 +53,15 @@ def iscFEP (r : LaunchRecord) (Pool : VA → Prop) : IscFam → VA → Prop :=
 
 /-- The family's `Sys` with the callee data. -/
 def iscSysEP (r : LaunchRecord) (Pool : VA → Prop) : IscFam → State → Prop :=
-  Sum.elim (CertiFFI.Generic.Card.IsCanonical.iscSysP (r.base + isCanonicalOff) iscDepth Pool)
-    (CertiFFI.Generic.Card.TrustVG.ltbSys (r.base + ltbOff))
+  Sum.elim (CertiFFI.Programs.Signer.Function.Card.IsCanonical.iscSysP (r.base + isCanonicalOff) iscDepth Pool)
+    (CertiFFI.Programs.Signer.Function.Card.TrustVG.ltbSys (r.base + ltbOff))
 
 /-- **The non-call trust premise with a pool.** -/
 def iscTrustNCP (r : LaunchRecord) (real : Type) [Sail.SailReal real]
     (D : DeploymentConstraints r.os) (Pool : VA → Prop) : Prop :=
   TrustVGPNC r.vvar r.vdso r.fa real D r.tidOf r.main r.base sealOff (iscEntryE r) iscRetE
     (iscFEP r Pool) (iscSysEP r Pool)
-    (CertiFFI.Generic.Card.LessThanBit.LaunchPin r.vvar r.vdso r.fa r.main
+    (CertiFFI.Programs.Signer.Function.Card.LessThanBit.LaunchPin r.vvar r.vdso r.fa r.main
       (r.base + BitVec.ofNat 64 SignerImage.entryOff) (ImageAtLaunch r))
 
 /-- The family's named program premises with a pool. -/

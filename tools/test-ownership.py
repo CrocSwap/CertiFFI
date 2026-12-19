@@ -20,30 +20,33 @@ def module(name, dep=None):
 
 
 def main():
-    leaf = "CertiFFI.Programs.Example.Function.Client"
+    area = g.LIB + ".Programs"
+    example = area + ".Example"
+    retired = g.LIB + ".Generic"
+    leaf = example + ".Function.Client"
     mods = [module("CertiFFI.NewArea.Core"), module(leaf, "CertiFFI.NewArea.Core")]
     names = ["CertiFFI.NewArea", "CertiFFI.Programs"]
     lake = dict(name=g.LIB, defaultTargets=names,
                 lean_lib=[dict(name=n, roots=[], globs=[n + ".+"]) for n in names])
     check(not g.ownership(lake, mods), "new framework area and consumer")
     check(g.framework("CertiFFI.NewArea.Core") and not g.framework(leaf), "owner")
-    check(g.lane_rank("CertiFFI.Programs.Example.Function.Card.A") == 1, "outer rank")
+    check(g.lane_rank(example + ".Function.Card.A") == 1, "outer rank")
     check(g.program_lane(leaf) == ("Example", "Function"), "program lane")
     check(g.ownership(lake, []), "empty tree")
     check(g.ownership(lake, mods + [mods[0]]), "duplicate module")
     for dep in [leaf, "CertiFFI", "CertiFFI.Programs", "CertiFFI.NewArea",
-                "CertiFFI.Programs.Example", "CertiFFI.Generic.Bad", "CertiFFI.programs.Bad.A",
-                "CertiFFI.«Programs».Example.A", "_root_.CertiFFI.NewArea.Core"]:
+                example, retired + ".Bad", g.LIB + ".programs.Bad.A",
+                g.LIB + ".«Programs».Example.A", "_root_.CertiFFI.NewArea.Core"]:
         check(g.ownership(lake, [module("CertiFFI.NewArea.Bad", dep), mods[1]]), dep)
-    for name in ["CertiFFI.Generic.T", "CertiFFI.generic.T", "CertiFFI.Programs", "CertiFFI.Programs.Example",
-                 "CertiFFI.NewArea.Generic.T", "CertiFFI.NewArea", "CertiFFI.programs.Bad"]:
+    for name in [retired + ".T", g.LIB + ".generic.T", "CertiFFI.Programs", example,
+                 "CertiFFI.NewArea.Generic.T", "CertiFFI.NewArea", g.LIB + ".programs.Bad"]:
         check(g.ownership(lake, mods + [module(name)]), name)
     for sep in [" ", "/- a -/", "/- a /- nested -/ b -/"]:
         for header in ["public" + sep + "import ", "public import" + sep]:
             m = g.Module("CertiFFI/NewArea/Bad.lean", "module\n" + header + leaf)
             check(m.header_ok and m.imports == [(2, leaf, True, False)], header)
             check(g.ownership(lake, [m, mods[1]]), "hidden edge " + header)
-    sibling = "CertiFFI.Programs.Other.Function.Interface.X"
+    sibling = area + ".Other.Function.Interface.X"
     check(g.ownership(lake, [mods[0], module(leaf, sibling), module(sibling)]), "sibling")
     check(not g.Module("CertiFFI/NewArea/Bad.lean",
                        "module\nprelude public import Init.Data.List.Basic").header_ok, "prelude")

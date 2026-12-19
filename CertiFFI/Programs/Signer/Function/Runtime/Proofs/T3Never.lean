@@ -1,12 +1,14 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.OS.MemLink.Interface
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.T3Never
-public import CertiFFI.Generic.Card.LessThanBit.SealPos
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealPos
 
 public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.T3
-open CertiFFI.Generic.Card.LessThanBit
+open CertiFFI.Card.OS.MemLink
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 open OSWitness.Deploy.MemLink OSWitness.Linux IsaWitness.Std.UserView
 open IsaWitness.Std (State)
@@ -15,12 +17,12 @@ open IsaWitness.Std.UserView.Abi
 private theorem firstMissing {v : View} {p : BitVec 64} (h : v.mem p = none) :
     read64 v p = none := by
   unfold read64
-  rw [Abi.readLE, h]
+  simp only [IsaWitness.Std.UserView.Abi.readLE, h]
   rfl
 
 private theorem guard {u : UserSide} {lb : BitVec 64} {off : Nat}
-    (h : (abiView u).gpr 29 = 0#64)
-    (h0 : (abiView u).mem 0#64 = none) (h8 : (abiView u).mem 8#64 = none) :
+    (h : (CertiFFI.Card.OS.Standard.abiView u).gpr 29 = 0#64)
+    (h0 : (CertiFFI.Card.OS.Standard.abiView u).mem 0#64 = none) (h8 : (CertiFFI.Card.OS.Standard.abiView u).mem 8#64 = none) :
     ¬ Sealed lb off u := by
   rintro ⟨fps, head, next, fp, last, lr⟩
   rw [h] at head
@@ -33,7 +35,7 @@ private theorem guard {u : UserSide} {lb : BitVec 64} {off : Nat}
     | nil =>
       have he : (0#64 : BitVec 64) = fp := Option.some.inj last
       subst fp
-      have hm : read64 (abiView u) (addr 0#64 8) = none := firstMissing h8
+      have hm : read64 (CertiFFI.Card.OS.Standard.abiView u) (addr 0#64 8) = none := firstMissing h8
       rw [hm] at lr
       cases lr
     | cons b rest =>

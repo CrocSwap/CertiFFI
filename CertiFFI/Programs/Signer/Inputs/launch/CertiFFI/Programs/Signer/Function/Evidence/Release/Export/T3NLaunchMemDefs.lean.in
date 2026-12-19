@@ -1,0 +1,30 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunchDefs
+public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserChainWalk
+public import CertiFFI.Card.Bridge.ModelIface.Core.Export.ModelFacts
+public import CertiFFI.Card.Bridge.ModelIface.Core.Export.ModelFactsAdd
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
+set_option autoImplicit false
+open Sail ArmFull ArmFull.Functions
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate
+open IsaWitness.Std.Leak IsaWitness.Std.UserView IsaWitness.Std.Release
+open IsaWitness.ModelIface.Step.Leak.L3A.Mapped
+open IsaWitness.ModelIface.Arch.L3A.Chain
+open CertiFFI.Card.Rules.Release.Export
+
+/-- The table page at level `l`. -/
+def tbM (l : Nat) : Nat := l * 4096
+
+/-- The valid descriptor's address at level `l` (the `tableSlots` addresses). -/
+def entL (l : Nat) : Nat :=
+  if l = 0 then @@slot0@@ else if l = 1 then @@slot1@@ else if l = 2 then @@slot2@@ else @@slot3@@
+
+/-- Every walk of `va` under `c` faults (an EL0 data read). -/
+def readFaults (va : BitVec 64) (c : Cfg) : Bool :=
+  (okResult (translate c byte
+    { fetch := false, read := true, write := false, aligned := true } va)).isNone
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch

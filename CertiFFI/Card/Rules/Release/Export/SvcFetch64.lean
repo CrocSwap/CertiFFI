@@ -1,10 +1,18 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Execution.Assumptions.Premises
-public import IsaWitness.Cycle.Export.SveV1.C
-public import IsaWitness.ModelIface.Step.Export.SveV1.C
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.SveV1.C.Body
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.SveV1.C.Mid
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.End
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Fetch
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Retire
+public import IsaWitness.Release.Export.UserSveMatched
 public import IsaWitness.ModelIface.Step.Export.UserSvcObserver
-public import CertiFFI.Card.Execution.Cycle.Export.Mid
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.FetchProjection
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.SvcDecoded
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.SeeProjection
+public import CertiFFI.Card.Execution.Proof.ProjOfExec
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.EntryProjection
 
 public section
 open CertiFFI.Card.Execution.Assumptions

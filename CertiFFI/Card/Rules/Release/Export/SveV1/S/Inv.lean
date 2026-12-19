@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Walk
-public import IsaWitness.Cycle.Export.UserAtomicStore
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.S3V2.StraddleWriteP
 public import IsaWitness.Release.Export.UserReadGates
 
 public section

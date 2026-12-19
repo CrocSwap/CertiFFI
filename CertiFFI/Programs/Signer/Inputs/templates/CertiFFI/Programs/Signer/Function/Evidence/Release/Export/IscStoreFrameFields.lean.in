@@ -1,0 +1,18 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Bridge.Release.TwoRun.RetOffDefs
+
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStoreFrame
+open IsaWitness.Forms.Impl
+set_option autoImplicit false
+
+/-- The fields of `@site{pairOff}` (`stp x8, x9, [x0, #0x140]`). -/
+def stpXWa : Forms.LoadStore.StpOffset.Fields :=
+  @site{fieldsProbe_pairOff}
+
+/-- The fields of `@site{pairPre}` (`stp x8, x9, [x0, #0x140]!`). -/
+def stpXWb : Forms.LoadStore.StpPre.Fields :=
+  @site{fieldsProbe_pairPre}
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStoreFrame

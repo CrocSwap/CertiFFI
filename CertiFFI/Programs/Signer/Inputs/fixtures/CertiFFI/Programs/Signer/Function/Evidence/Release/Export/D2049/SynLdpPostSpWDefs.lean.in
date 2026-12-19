@@ -1,0 +1,36 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynLdpPostSp
+public import CertiFFI.Card.Bridge.Release.TwoRun.RetOffDefs
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SynLdpPostSpW
+set_option autoImplicit false
+open IsaWitness.Forms.Impl
+open IsaWitness.Std IsaWitness.ModelIface.Model Sail ArmFull
+
+/-- The pair word `ldp x29, x30, [sp], #16`. -/
+abbrev pW : BitVec 32 := 0x@@SynLdpPostSp:x@@#32
+
+/-- The SEE index of the pair form. -/
+abbrev seeP : Int := IsaWitness.Forms.Impl.Forms.LoadStore.LdpPost.form.seeIndex
+
+/-- The line's site: the entry state. -/
+abbrev siteE : Nat → State → Prop := fun _ u => u = SynLdpPostSp.stS
+
+/-- The line's register predicate: the entry registers. -/
+abbrev regsE : Nat → Vector (BitVec 64) 31 → Prop := fun _ g => g = SynLdpPostSp.stS.regs.gpr
+
+/-- D2305 witness kind of `w_armLdpPost`. -/
+def w_armLdpPost_kind : String := "synthesized"
+
+/-- D2305 witness kind of `w_ldpPostStep`. -/
+def w_ldpPostStep_kind : String := "synthesized"
+
+/-- D2305 witness kind of `w_siteLdpPost_of_view`. -/
+def w_siteLdpPost_of_view_kind : String := "synthesized"
+
+/-- D2305 witness kind of `w_ldp_readReadyT`. -/
+def w_ldp_readReadyT_kind : String := "synthesized"
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SynLdpPostSpW
