@@ -102,3 +102,38 @@ OSWitness.Standard.readLE_congr	OSWitness.Standard.V1CallLinuxA	readLE congruenc
 OSWitness.Standard.v1Action	OSWitness.Standard.V1CallLinuxDefs	D2592 K: seccomp installation and Linux signal/rseq controls
 OSWitness.Standard.v1QuietK	OSWitness.Standard.V1CallLinuxDefs	D2592 K: seccomp installation and Linux signal/rseq controls
 OSWitness.Standard.viewKept_refl	OSWitness.Standard.V1Call	Contract vocabulary for checked consumers
+OSWitness.Linux.linuxSeccomp	OSWitness.Linux.Calls.TableDefs	Exact consumer dependency
+OSWitness.Linux.nrClone	OSWitness.Linux.Clone	Exact consumer dependency
+OSWitness.Linux.nrClone3	OSWitness.Linux.Clone	Exact consumer dependency
+OSWitness.Machine.entryKindOf.match_1	OSWitness.Machine.Boundary	Exact consumer dependency
+OSWitness.Standard.D2633.EndpointF	OSWitness.Standard.V1D2633Fixes	Exact consumer dependency
+OSWitness.Standard.SealHardware.Receipt	OSWitness.Standard.V1SealHardware	Exact consumer dependency
+OSWitness.Standard.SealHardware.Receipt.ending	OSWitness.Standard.V1SealHardware	Exact consumer dependency
+OSWitness.Standard.SealHardware.Receipt.history	OSWitness.Standard.V1SealHardware	Exact consumer dependency
+OSWitness.Standard.SealHardware.Receipt.kernel	OSWitness.Standard.V1SealHardware	Exact consumer dependency
+OSWitness.Standard.SealHardware.Receipt.labels	OSWitness.Standard.V1SealHardware	Exact consumer dependency
+OSWitness.Standard.SealHardware.Receipt.run	OSWitness.Standard.V1SealHardware	Exact consumer dependency
+OSWitness.Standard.SealHardware.Receipt.start	OSWitness.Standard.V1SealHardware	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.Aligned	OSWitness.Standard.V1CutCycles	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.Cut	OSWitness.Standard.V1SingleThread	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.Endpoint	OSWitness.Standard.V1CutStop	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.History	OSWitness.Standard.V1CutReceipts	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.History.birth	OSWitness.Standard.V1CutReceipts	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.History.ks	OSWitness.Standard.V1CutReceipts	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.History.seq	OSWitness.Standard.V1CutReceipts	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.IndexedView	OSWitness.Standard.V1CutView	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.KillEffects	OSWitness.Standard.V1SingleThreadCycle	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.Narrow	OSWitness.Standard.V1CutStop	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.Observed	OSWitness.Standard.V1CutReceipts	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.Policy	OSWitness.Standard.V1ProcessFrameDefs	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.Stop	OSWitness.Standard.V1CutStop	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.Stop.pre	OSWitness.Standard.V1CutStop	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.Stop.reason	OSWitness.Standard.V1CutStop	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.Stop.via	OSWitness.Standard.V1CutStop	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.StopSource	OSWitness.Standard.V1CutStop	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.StopSource.entry	OSWitness.Standard.V1CutStop	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.Ystep	OSWitness.Standard.V1CutReceipts	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.cycleRun	OSWitness.Standard.V1SingleThreadCycle	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.denied	OSWitness.Standard.V1RowPolicy	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.fourRows	OSWitness.Standard.V1RowPolicy	Exact consumer dependency
+OSWitness.Standard.V1ProcessFrame.oneCycleSvcStop	OSWitness.Standard.V1SingleThreadCycle	Exact consumer dependency

@@ -1126,7 +1126,6 @@ IsaWitness.Std.Leak.AtEL.Irq.rmeOff_of_cfgAt	IsaWitness.ModelIface.Step.Export.I
 IsaWitness.Std.Leak.AtEL.Irq.view_of_interrupt	IsaWitness.ModelIface.Step.Export.InterruptView	IsaWitness.ModelIface.Step.Export.InterruptView
 IsaWitness.Std.Leak.AtEL.Irq.view_of_interrupt_see	IsaWitness.ModelIface.Step.Export.InterruptView	IsaWitness.ModelIface.Step.Export.InterruptView
 IsaWitness.Std.Leak.AtEL.IrqCfg.cfgAt_of_interrupt	IsaWitness.ModelIface.Step.Export.InterruptCfg	IsaWitness.ModelIface.Step.Export.InterruptCfg
-IsaWitness.Std.Leak.AtEL.cfgAt_receipt	IsaWitness.ModelIface.Step.Export.UserFaultConfig	IsaWitness.ModelIface.Step.Export.UserFaultConfig
 IsaWitness.Std.Leak.AtEL.dataAbort_ready	IsaWitness.ModelIface.Step.Export.UserFaultConfig	IsaWitness.ModelIface.Step.Export.UserFaultConfig
 IsaWitness.Std.Leak.CutCoupled.call_abort	IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.DataTrace.OrderedCutCall	IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.OrderedCutCall
 IsaWitness.Std.Leak.CutCoupled.call_ok	IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.DataTrace.OrderedCutCall	IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.OrderedCutCall
@@ -1751,3 +1750,6 @@ instFacts_9	IsaWitness.ModelIface.Core.Export.ModelFacts	IsaWitness.ModelIface.C
 instForArch	IsaWitness.ModelIface.Core.Export.ModelFacts	IsaWitness.ModelIface.Core.Export.ModelFacts
 instPart0_2	IsaWitness.ModelIface.Core.Export.ModelFacts	IsaWitness.ModelIface.Core.Export.ModelFacts
 instPart1_2	IsaWitness.ModelIface.Core.Export.ModelFacts	IsaWitness.ModelIface.Core.Export.ModelFacts
+IsaWitness.Release.Export.SvcCycle.keeps_of_receipt	IsaWitness.Release.Export.SvcCycle	IsaWitness.Release.Export.SvcCycle
+IsaWitness.Release.Export.SvcCycle.regime_of_cfgEq	IsaWitness.Release.Export.SvcCycle	IsaWitness.Release.Export.SvcCycle
+IsaWitness.Release.Export.SvcCycle.svcCycle_af	IsaWitness.Release.Export.SvcCycle	IsaWitness.Release.Export.SvcCycle
