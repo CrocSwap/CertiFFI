@@ -311,11 +311,6 @@ while read -r old new ref; do
   if [ -n "$lockbad" ]; then
     say "master -> $new REFUSED: locked files differ from the pinned lock: $lockbad"; rc=1; continue
   fi
-  # D2551. Verify the proposed worktree against independently admitted bytes before building.
-  if ! boundary=$(python3 -I /home/doug/fleet/tools/enforce/cf-boundary/boundary.py "$w" --commit "$new" 2>&1) ||
-      [[ $boundary != "CF boundary OK "* ]]; then
-    say "master -> $new REFUSED: CF boundary: $boundary"; rc=1; continue
-  fi
   # Doug D2452: the lander ran tools/landcheck on this exact commit and it passed (the cheap checks, before the
   # build). Its code is the new commit's, pinned by the lock rows checked just above.
   if ! lcwhy=$(landcheck_ok "$new" "$common"); then

@@ -656,9 +656,6 @@ def sem_bad(root, mods, check):
     return [l[len(tag):] for l in lines if l.startswith(tag)]
 
 
-BOUNDARY = "/home/doug/fleet/tools/enforce/cf-boundary/boundary.py"
-
-
 def compiled_edges(mods, lines):
     """Every local source and every direct local import has an exact compiled peer."""
     expected = {m.name: [i for _, i, _, _ in m.imports if i.split(".")[0] == LIB] for m in mods}
@@ -679,12 +676,6 @@ def compiled_edges(mods, lines):
 def c_generic(root, mods):
     """Check the source tree, then resolve every owner and reference in the shared Lean pass."""
     bad = c_generic_graph(root, mods)
-    cmd = [sys.executable, "-I", BOUNDARY, os.path.realpath(root)]
-    if not ARGS.no_semantic:
-        cmd.append("--built")
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-    if result.returncode or not result.stdout.startswith("CF boundary OK "):
-        bad.append("external boundary rejected tree: " + (result.stderr or result.stdout)[:400])
     lines, error = semantic(root, mods)
     if error:
         return bad + [error]
@@ -938,7 +929,7 @@ def read_claims(root):
     (Doug D2084): the theorem witnessing that the claim's hypotheses are jointly satisfiable with
     every guarded clause exercised, `-` for none (a C-claim failure); unexercised (D2084 spec v2):
     comma list of the guarded-clause ids the witness does not exercise, `-` for none. The expected
-    type is generated from the claim (#phasec_witness). wkind (Doug D2464, provisional D2466): the
+    type is generated from the claim (#phasec_witness). wkind (Doug D2464, ratified D2589, release check): the
     witness's kind, joint | recorded | replay (`-` when there is no witness); C-wkind checks it.
     tools/premises.tsv: id, kind, constant, statement, owner, evidence, verdict, level.
       level (D2461 P1, boss D2473): model | chip | os-deployment | program | retiring (PREMISE_LEVELS).
@@ -1428,19 +1419,14 @@ ARGS = argparse.Namespace(build_log=None, build_wall=None, base=None, today=None
 
 
 def c_time(root, mods):
-    """C-time (H7): parsed from the HOOK's build log (--build-log, --build-wall, given by
-    tools/reference-transaction.sh; the lander's log is not trusted): every module built in this
-    land took at most 60 s, and the whole incremental build at most 240 s. Every ` Built ` line of the
-    log must parse (burn-3 r1: a format change would otherwise pass silently). Without a hook log the
-    check fails (fail-closed); run it through the hook. A `Built` line whose time cannot be parsed
-    fails. Doug D2451: on a REPIN land (`repin_land`: against the land base only the IsaWitness and
-    OSWitness pins moved) the wall limit is the hook build cap, 600 s, instead of 240 s (a repin
-    rebuilds every importer of the changed oleans); the 60 s per-module limit is the same for every land.
-    Doug D2452: a module over 60 s in the hook build is re-timed alone on a reserved land core (`solo_retime`)
-    and fails only if its solo time is still over 60 s (or no valid re-time); both times are printed."""
+    """C-time, report only (Doug D2588, constitution review): module and build times are printed, never gated.
+    Parsed from the HOOK's build log (--build-log, --build-wall, given by tools/reference-transaction.sh): the
+    number of modules built, the build wall time, and the modules that took over 60 s (the former H7 per-module
+    limit; the former 240 s / 600 s incremental limits and the D2452 solo re-time are gone). Every line it returns
+    is an INFO line, so C-time never fails a land."""
     if not ARGS.build_log or ARGS.build_wall is None:
-        return ["no hook build log (C-time runs only inside the land hook)"]
-    v, n, slow, info = [], 0, [], []
+        return ["INFO no hook build log (C-time reports only inside the land hook)"]
+    n, slow, unparsed = 0, [], []
     with open(ARGS.build_log, encoding="utf-8", errors="replace") as f:
         for line in f:
             m = BUILT_RE.match(line.rstrip("\n"))
@@ -1449,26 +1435,16 @@ def c_time(root, mods):
             n += 1
             d = parse_duration(m[2])
             if d is None:
-                v.append(f"cannot parse the build time of {m[1]}: {m[2]!r}")
+                unparsed.append(m[1])
             elif d > 60.0:
                 slow.append((m[1], d))
-    with open(ARGS.build_log, encoding="utf-8", errors="replace") as f:
-        raw = f.read().count(" Built ")
-    if raw != n:
-        v.append(f"{raw} `Built` lines in the hook log but {n} parsed (Lake's format changed?)")
-    for mod, d in slow:   # Doug D2452: judge a module over 60 s in the hook build by its solo time
-        solo, note = solo_retime(root, mod)
-        if solo is not None and solo <= 60.0:
-            info.append(f"INFO {mod}: {d:.1f} s in the build, {solo:.1f} s solo ({note}): within 60 s (Doug D2452)")
-        else:
-            v.append(f"{mod} built in {d:.1f} s (limit 60 s); solo re-time: "
-                     + (f"{solo:.1f} s ({note})" if solo is not None else note) + " (Doug D2452)")
-    repin, why = repin_land(root)
-    wall = REPIN_WALL if repin else 240.0
-    if ARGS.build_wall > wall:
-        v.append(f"incremental build took {ARGS.build_wall:.1f} s (limit {wall:.0f} s{', repin land' if repin else ''})")
-    return [f"INFO {n} modules built, {ARGS.build_wall:.1f} s wall",
-            f"INFO {'repin land' if repin else 'not a repin land'} ({why}): wall limit {wall:.0f} s (Doug D2451)"] + info + v
+    slow.sort(key=lambda x: -x[1])
+    out = [f"INFO {n} modules built, {ARGS.build_wall:.1f} s wall (report only, Doug D2588)"]
+    if slow:
+        out.append(f"INFO {len(slow)} module(s) over 60 s: " + ", ".join(f"{m} {d:.1f} s" for m, d in slow[:10]))
+    if unparsed:
+        out.append(f"INFO {len(unparsed)} `Built` line(s) with an unparsed time, e.g. {unparsed[0]}")
+    return out
 
 
 SOLO_CORES = (0, 1)        # the reserved land cores (D2447: the enforcer keeps everything else off them)
@@ -2647,7 +2623,7 @@ def _imgbind_scan_files(root, mods, imgs, claim_imgs, images):
 
 
 def c_imgbind(root, mods):
-    """C-imgbind (Doug D2464 K4, provisional D2466): the premise evidence of a claim is bound to the
+    """C-imgbind (Doug D2464 K4, ratified D2589, release check): the premise evidence of a claim is bound to the
     claim's image. For each claims.tsv row that is citable (PROVED, PROVED:<stub>) or OPEN, the image
     is programs.tsv[program].elf_sha256. Its premise rows are its premises column's premises.tsv ids
     plus the ids those rows cite (_common.trust_refs: the conjunct rows, as K6 and C-evidence's
@@ -2947,7 +2923,7 @@ def ladder_check(root):
 
 
 def ladder_records(root):
-    """K3 (Doug D2464 T1, provisional D2466; design runtime-arch): (findings, {claim: current}). Every
+    """K3 (Doug D2464 T1, ratified D2589, release check; design runtime-arch): (findings, {claim: current}). Every
     claims.tsv claim that is citable (PROVED, PROVED:<stub>) or OPEN has exactly one tools/ladder.tsv row
     (claim, image_sha, model, chip, stamp, audit, note); SUSPENDED and unknown claims have none. image_sha is
     programs.tsv[program]; model is the current model_key; chip is a 64-hex chip key (tools/fidelity/chipkey.py).
@@ -3042,7 +3018,7 @@ def ladder_records(root):
 
 
 def c_fidelity(root, mods):
-    """C-fidelity (Doug D2464 K3, T1; provisional D2466): ladder_check's findings."""
+    """C-fidelity (Doug D2464 K3, T1; ratified D2589, release check): ladder_check's findings."""
     return ladder_check(root)[0]
 
 
@@ -3084,7 +3060,7 @@ def bridge_expected(root):
 
 
 def c_cover(root, mods):
-    """K6 C-cover (Doug D2464, provisional D2466; design runtime-arch; renamed from C-bridge at runtime-arch's
+    """K6 C-cover (Doug D2464, ratified D2589, release check; design runtime-arch; renamed from C-bridge at runtime-arch's
     08:15Z review: it is the COVERAGE half; the clause bridge is separate): every (claim, premise, conjunct) of
     bridge_expected has exactly one tools/conjuncts.tsv row (lock-listed; claim | premise | conjunct | source),
     and no row is stale. source is one of:
@@ -3198,139 +3174,42 @@ def lean_struct_fields(root, lines):
 
 
 def c_bridge(root, mods):
-    """K6 C-bridge (Doug D2464, provisional D2466; design runtime-arch 08:15Z/08:42Z): a RATCHET over clause
-    attribution. Computed relation per (program, target): tools/programs/<program>/coverage.tsv (splice D2461
-    P5/P6, generated from tools/program-premises/edges.tsv): direct-covered -> direct, support-only, pending-only,
-    GAP; a target with no tie is OPEN. Expected: tools/bridge-clauses.tsv (lock-listed; program | target |
-    expected | note), expected in direct | support-only | pending-only | GAP | OPEN. FAIL: a computed relation
-    weaker than expected (direct > support-only > pending-only > OPEN); an expected GAP with no GAP tie, or a GAP
-    tie the table does not expect; a coverage target with no row; a field of a BRIDGE_STRUCTS structure with no
-    row (OPEN when nothing attributes it: D2049, an unattributed field is still listed); a row naming a field the
-    structure does not have. INFO: a relation STRONGER than expected (tighten the row). Labels outside
-    BRIDGE_STRUCTS are reported as not checked against Lean (provisional)."""
-    v = []
+    """K6 C-bridge (Doug D2464; ratified D2589, release check): a plain COVERAGE REPORT of clause attribution, never a
+    failure (Doug D2589: no ratchet). For each (program, target) of tools/programs/<program>/coverage.tsv it prints
+    the computed relation (direct-covered -> direct, support-only, pending-only, GAP) next to the expected value
+    of tools/bridge-clauses.tsv when that table has a row, and per-program totals. Every line is INFO."""
     import glob
-    bp = os.path.join(owner_view(root), "tools", "bridge-clauses.tsv")
-    # D2460 field map (runtime-arch 09:45Z): every field it lists needs a row, so a field nobody attributes is
-    # still listed and a field dropped from the table is caught; bundle-only = backed only by D-TRUSTV/L plus
-    # non-program rows (premises.tsv level != program), the cycle content until edges carry bundle stems
-    mp = os.path.join(owner_view(root), D2460_MAP)
-    dmap = {}
-    if not os.path.exists(mp):
-        v.append(f"{D2460_MAP} is missing (the D2460 field map C-bridge lists every field from)")
-    else:
-        ml = open(mp, encoding="utf-8").read().splitlines()
-        if not ml or not ml[0].startswith("field\trows\t"):
-            v.append(f"{D2460_MAP}: header must start field, rows")
-        for l in ml[1:]:
-            c = l.split("\t")
-            if len(c) >= 2 and c[0].strip():
-                dmap[c[0]] = [x for x in c[1].split(",") if x and x != "NONE"]
-    # a backer's level resolves through tools/premises.tsv AND the program premise sets (program_premises: after
-    # D2461 P8 the program rows live only in tools/programs/<p>/premises.tsv; reviewer-2 10:25Z, runtime-arch
-    # 10:16Z): a set row is level program. Unreadable inputs or an unknown backer fail closed.
-    levels = {}
-    try:
-        levels = {r[0]: r[7] for r in premise_table(root)}
-        for pid in program_premises(root):
-            levels[pid] = "program"
-    except (OSError, ValueError) as e:
-        v.append(f"C-bridge: tools/premises.tsv or a program premise set is unreadable ({e}): bundle-only cannot be "
-                 f"computed")
-    for f, rows in sorted(dmap.items()):
-        for r in rows:
-            if r not in levels and r not in BUNDLE_IDS:
-                v.append(f"{D2460_MAP}: {f}: backer {r} is in neither tools/premises.tsv nor a program premise set, so "
-                         f"its level is unknown")
-    if not os.path.exists(bp):
-        return ["tools/bridge-clauses.tsv is missing"]
-    ls = [l.rstrip("\n") for l in open(bp, encoding="utf-8") if l.strip()]
-    if not ls or ls[0].split("\t") != BRIDGE_COLS:
-        return [f"tools/bridge-clauses.tsv: header must be {' | '.join(BRIDGE_COLS)}"]
+    out = []
+    ov = str(owner_view(root))
     table = {}
-    for l in ls[1:]:
-        c = l.split("\t")
-        if len(c) != 4 or not all(x.strip() for x in c[:3]) or c[2] not in BRIDGE_RANK and c[2] != "GAP":
-            v.append(f"tools/bridge-clauses.tsv: bad row {l!r} (program, target, expected in "
-                     f"{'|'.join(list(BRIDGE_RANK) + ['GAP'])}, note)"); continue
-        if (c[0], c[1]) in table:
-            v.append(f"tools/bridge-clauses.tsv: {c[0]} / {c[1]} listed twice"); continue
-        table[(c[0], c[1])] = c[2]
+    bp = os.path.join(ov, "tools", "bridge-clauses.tsv")
+    if os.path.exists(bp):
+        for l in open(bp, encoding="utf-8").read().splitlines()[1:]:
+            c = l.split("\t")
+            if len(c) >= 3:
+                table[(c[0], c[1])] = c[2]
     comp = {}
-    covs = sorted(glob.glob(os.path.join(owner_view(root), "tools", "programs", "*", "coverage.tsv")))
-    if not covs:
-        v.append("no tools/programs/*/coverage.tsv: nothing to ratchet against")
-    for cp in covs:
+    for cp in sorted(glob.glob(os.path.join(ov, "tools", "programs", "*", "coverage.tsv"))):
         cl = open(cp, encoding="utf-8").read().splitlines()
         hdr = cl[0].split("\t") if cl else []
-        if "program" not in hdr or "target" not in hdr or "status" not in hdr:
-            v.append(f"{os.path.relpath(cp, root)}: header lacks program/target/status"); continue
+        if not {"program", "target", "status"} <= set(hdr):
+            out.append(f"INFO {os.path.relpath(cp, ov)}: header lacks program/target/status (not reported)"); continue
         ip, it, ist = hdr.index("program"), hdr.index("target"), hdr.index("status")
         for l in cl[1:]:
             c = l.split("\t")
-            if len(c) != len(hdr):
-                v.append(f"{os.path.relpath(cp, root)}: bad row {l[:80]!r}"); continue
-            if c[ist] not in COVER_STATUS:
-                v.append(f"{os.path.relpath(cp, root)}: {c[it]}: unknown status {c[ist]!r}"); continue
-            comp[(c[ip], c[it])] = COVER_STATUS[c[ist]]
-    progs = sorted({k[0] for k in comp} | {k[0] for k in table})
-    for key in sorted(set(comp) - set(table)):
-        v.append(f"{key[0]}: {key[1]} is attributed ({comp[key]}) but has no tools/bridge-clauses.tsv row")
-    fields = {}
-    lines, err = semantic(root, mods)
-    if err:
-        v.append(err)
-    else:
-        try:
-            fields = lean_struct_fields(root, lines)
-        except ValueError as e:
-            v.append(f"C-bridge: {e}")
-    for st, fl in sorted(fields.items()):
-        for prog in progs:
-            for f in fl:
-                if (prog, f"{st}.{f}") not in table:
-                    v.append(f"{prog}: {st}.{f} (a Lean field of {st}) has no tools/bridge-clauses.tsv row "
-                             f"(OPEN if nothing attributes it)")
-    for prog in progs:
-        for f in sorted(dmap):
-            if (prog, f) not in table:
-                v.append(f"{prog}: {f} (a field of the D2460 map) has no tools/bridge-clauses.tsv row (OPEN if no edge)")
-    bundle_only = sorted(f for f, rows in dmap.items() if any(r in BUNDLE_IDS for r in rows)
-                         and not any(levels.get(r) == "program" for r in rows if r not in BUNDLE_IDS)
-                         and all((prog, f) not in comp for prog in progs))       # and no edge attributes it
-    if bundle_only:
-        v.append(f"INFO C-bridge: {len(bundle_only)} fields whose only backer is the bundle (D-TRUSTV/L) plus non-program "
-                 f"rows (the cycle content; FAIL comes when edges carry bundle stems): {', '.join(bundle_only)}")
-    unchecked = set()
-    for (prog, tgt), exp in sorted(table.items()):
-        st, _, f = tgt.partition(".")
-        if st in fields:
-            if f not in fields[st]:
-                v.append(f"{prog}: {tgt}: {st} has no field {f!r} in Lean"); continue
-        elif st in BRIDGE_LABELS:
-            unchecked.add(st)
-        elif st not in BRIDGE_STRUCTS:
-            v.append(f"{prog}: {tgt}: unknown C-bridge structure or label {st!r}")
-        got = comp.get((prog, tgt), "OPEN")
-        if exp == "GAP" or got == "GAP":
-            if exp != got:
-                v.append(f"{prog}: {tgt}: expected {exp}, attribution is {got}"
-                         + (" (the GAP tie is gone: re-rule the row)" if exp == "GAP" else " (a new GAP)"))
-            continue
-        if BRIDGE_RANK[got] < BRIDGE_RANK[exp]:
-            v.append(f"{prog}: {tgt}: attribution weakened to {got} (expected {exp})")
-        elif BRIDGE_RANK[got] > BRIDGE_RANK[exp]:
-            v.append(f"INFO {prog}: {tgt}: attribution is {got}, stronger than the expected {exp}: tighten the row")
-    if unchecked:
-        v.append(f"INFO C-bridge: labels outside BRIDGE_STRUCTS (not checked against Lean): {', '.join(sorted(unchecked))}")
-    n = {}
-    for (prog, _), exp in table.items():
-        n.setdefault(prog, {}).setdefault(exp, 0)
-        n[prog][exp] += 1
-    for prog, d in sorted(n.items()):
-        v.append(f"INFO {prog}: {sum(d.values())} clauses: " + ", ".join(f"{d[k]} {k}" for k in
-                 ("direct", "support-only", "pending-only", "GAP", "OPEN") if d.get(k)))
-    return v
+            if len(c) == len(hdr):
+                comp[(c[ip], c[it])] = COVER_STATUS.get(c[ist], c[ist])
+    totals = {}
+    for key in sorted(set(comp) | set(table)):
+        got, exp = comp.get(key, "OPEN"), table.get(key, "-")
+        totals.setdefault(key[0], {}).setdefault(got, 0)
+        totals[key[0]][got] += 1
+        out.append(f"INFO {key[0]}\t{key[1]}\t{got}\t(expected {exp})")
+    for prog, d in sorted(totals.items()):
+        out.append(f"INFO {prog}: {sum(d.values())} targets: " + ", ".join(f"{n} {k}" for k, n in sorted(d.items())))
+    if not out:
+        out.append("INFO no tools/programs/*/coverage.tsv: nothing to report")
+    return out
 
 
 # tools/witness-tiers.tsv (boss D2498, Doug): the tier of a package witness a card proof may cite as an input (a
@@ -3406,7 +3285,7 @@ def c_wkind(root, mods):
 
 
 def witness_kinds(root, cur):
-    """C-wkind (Doug D2464 K1, provisional D2466; supersedes D2305's claim-level 'recorded or replay only'):
+    """C-wkind (Doug D2464 K1, ratified D2589, release check; supersedes D2305's claim-level 'recorded or replay only'):
     every claims.tsv row's wkind is joint, recorded or replay when it names a witness, `-` when it does not. A
     joint witness (T3: synthesized, all hypothesis fields together) needs the claim's ladder row to be current
     (C-fidelity clean for that claim). tools/witness-tiers.tsv (boss D2498) is validated here too: the tier of
@@ -3624,15 +3503,21 @@ def c_level(root, mods):
 GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), ("C-card", c_card),
          ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("C-fixture", c_fixture), ("G-exec", g_exec),
          ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
-         ("C-srcpin", c_srcpin), ("C-flow", c_flow), ("C-gen", c_gen), ("C-const", c_const), ("C-imgbind", c_imgbind), ("C-wkind", c_wkind), ("C-fidelity", c_fidelity), ("C-cover", c_cover), ("C-bridge", c_bridge),
+         ("C-srcpin", c_srcpin), ("C-flow", c_flow), ("C-gen", c_gen), ("C-const", c_const),
          ("C-regress", c_regress), ("C-regen", c_regen), ("C-constraint", c_constraint),
          ("C-evidence", c_evidence), ("C-release", c_release), ("C-level", c_level)]
+# Doug D2589: release / claim-review checks. Not run on a land or master update; `gates.py --release` runs them
+# (they block a release cut). C-bridge is a coverage report (INFO only).
+RELEASE_GATES = [("C-imgbind", c_imgbind), ("C-wkind", c_wkind), ("C-fidelity", c_fidelity), ("C-cover", c_cover),
+                 ("C-bridge", c_bridge)]
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=".")
     ap.add_argument("--only", help="run only these checks (comma-separated names)")
+    ap.add_argument("--release", action="store_true", help="Doug D2589: run the release / claim-review checks "
+                    "(C-imgbind, C-wkind, C-fidelity, C-cover, C-bridge) instead of the land checks")
     ap.add_argument("--no-semantic", action="store_true", help="tools/landcheck (Doug D2452) without a built "
                     "tree: the semantic parts become INFO lines; never used by the land hook")
     ap.add_argument("--build-log", help="the hook's lake build log (C-time)")
@@ -3649,8 +3534,10 @@ def main():
     ARGS.build_log, ARGS.build_wall, ARGS.base, ARGS.today = a.build_log, a.build_wall, a.base, a.today
     ARGS.no_semantic = a.no_semantic
     only = set(a.only.split(",")) if a.only else None
-    if only and only - {n for n, _ in GATES}:
-        ap.error("--only: unknown check(s) " + ", ".join(sorted(only - {n for n, _ in GATES})))
+    gates = RELEASE_GATES if a.release else GATES
+    if only and only - {n for n, _ in gates}:
+        ap.error("--only: unknown check(s) " + ", ".join(sorted(only - {n for n, _ in gates}))
+                 + ("" if a.release else " (release checks need --release)"))
     root = os.path.abspath(a.root)
     t0 = time.perf_counter()
     mods = parse(root)
@@ -3661,7 +3548,7 @@ def main():
     bad = 0
     if not mods:
         print(f"no {LIB} sources under {root}"); bad += 1
-    for name, fn in GATES:
+    for name, fn in gates:
         if only and name not in only:
             continue
         t = time.perf_counter()

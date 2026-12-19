@@ -131,6 +131,7 @@ def build(d):
 
 _RUNS = {}
 # the gates that read the semantic run (gates.py sem_bad/semantic); they share one gates.py process per tree state
+RELEASE = {"C-imgbind", "C-wkind", "C-fidelity", "C-cover", "C-bridge"}   # Doug D2589: gates.py --release
 SEMANTIC = {"C-card", "C-generic", "C-thin", "C-split", "C-claim", "C-fixture", "G-exec", "G-ledger"}
 HDR = re.compile(r"^([A-Za-z][\w-]*): (OK|FAIL \d+) [\d.]+ s$")
 
@@ -151,6 +152,10 @@ def tree_key(d, extra):
 def gates(d, only, *extra):
     """rc and output of gates.py --only ONLY on d. A semantic gate is read from one all-gates run per
     tree state (one semantic pass shared by its assertions): the parse line, ONLY's section, its status."""
+    if only in RELEASE:        # Doug D2589: release checks run only under --release, each in its own process
+        r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "gates.py"), "--root", d, "--release",
+                            "--only", only, *extra], capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
     if only not in SEMANTIC:   # cheap check: its own process, as before
         r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "gates.py"), "--root", d, "--only", only, *extra],
                            capture_output=True, text=True)
@@ -1287,13 +1292,13 @@ if scenario("misc"):
     write(d, "build.log", "✔ [1/3] Built CertiFFI.A (512ms)\n⚠ [2/3] Built CertiFFI.B (61.2s)\n"
           "✔ [3/3] Built CertiFFI.C (1m 5s)\n✔ [3/3] Built CertiFFI.D (weird)\n")
     log = os.path.join(d, "build.log")
-    expect_fail("misc", d, "C-time", ["CertiFFI.B built in 61.2 s", "CertiFFI.C built in 65.0 s",
-                                      "cannot parse the build time of CertiFFI.D", "incremental build took 250.0 s"],
-                "--build-log", log, "--build-wall", "250")
-    expect_fail("misc", d, "C-time", ["no hook build log"])
-    write(d, "build2.log", "✔ [1/2] Built CertiFFI.A (1.0s)\nsomething Built CertiFFI.B in a new format\n")
-    expect_fail("misc", d, "C-time", ["2 `Built` lines in the hook log but 1 parsed"],
-                "--build-log", os.path.join(d, "build2.log"), "--build-wall", "5")
+    # Doug D2588: C-time reports times and never fails a land
+    rc, out = gates(d, "C-time", "--build-log", log, "--build-wall", "250")
+    good = rc == 0 and "C-time: OK" in out and "INFO 4 modules built, 250.0 s wall" in out \
+        and "CertiFFI.C 65.0 s" in out and "CertiFFI.B 61.2 s" in out and "unparsed time, e.g. CertiFFI.D" in out
+    print(f"{'PASS' if good else 'MISS'} misc: C-time reports slow modules without failing (D2588)")
+    if not good: FAILS.append(f"misc/C-time: expected OK with report lines; got:\n{out}")
+    expect_ok("misc", d, "C-time")
     append(d, "tools/programs.tsv", "x\t" + "0" * 64 + "\tzz_\n")
     write(d, "CertiFFI/Programs/Signer/Function/Card/Defs/X.lean", "-- x\n")
     append(d, "tools/lock.tsv", "frozen\tCertiFFI/Programs/Signer/Function/Card/\t-\n")
@@ -2651,167 +2656,29 @@ if scenario("bridge"):
             f"expected launched summary ending in {suffix!r}\n{out[-1500:]}")
 
 
-# D2466 K6 C-bridge (runtime-arch 08:42Z): a ratchet of clause attribution (coverage.tsv) against
-# tools/bridge-clauses.tsv, plus the Lean fields of the trust structures
+# Doug D2589: C-bridge is a coverage report under gates.py --release: it prints the table and never fails
 if scenario("cbridge"):
-    d = os.path.join(BASE, "cbridge")   # light copy: tools/ only, plants live in scratch
+    d = os.path.join(BASE, "cbridge")   # light copy: tools/ and the sources (gates.py needs a source tree)
     own_rmtree(d)
     os.makedirs(d)
-    shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(d, "tools"))
-    package_link(d)
-    def cbexpect(what, ok, detail):
-        print(f"{'PASS' if ok else 'MISS'} cbridge: {what}")
-        if not ok:
-            FAILS.append(f"cbridge: {what}:\n{detail}")
-    # Run the production emitter on the built modules and on isolated Lean structures.
-    # Reuse that output through semantic's in-memory cache while mutating only scratch TSVs.
-    spec = importlib.util.spec_from_file_location("bridge_gates", os.path.join(d, "tools", "gates.py"))
-    bg = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(bg)
-    template = open(os.path.join(d, "tools/semantic.lean.in"), encoding="utf-8").read()
-
-    def emit_bridge(source, reach=False):
-        probe = """
-run_cmd do
-  let e := mkConst `CertiFFI.Programs.Signer.Function.Card.LessThanBit.CardEntryS
-  let h := ((phasecReachHashM {} (← getEnv) e).run {}).1
-  logInfo m!"REACH {h}"
-""" if reach else ""
-        write(d, "Probe.lean", "import Lean\n" + source + "\n" + template + "\n" + bg.bridge_command() + probe)
-        r = subprocess.run(["lake", "env", "lean", os.path.join(d, "Probe.lean")], cwd=ROOT,
-                           capture_output=True, text=True, timeout=90)
-        if r.returncode:
-            raise AssertionError((r.stdout + r.stderr)[-1600:])
-        if reach:
-            hashes.append(next(l for l in r.stdout.splitlines() if l.startswith("REACH ")))
-        return [l.removeprefix("SEM ") for l in r.stdout.splitlines() if l.startswith("SEM BRIDGE ")]
-
-    def bridge_errors(lines):
-        bg._SEM[d] = (lines, None)
-        try:
-            return "\n".join(x for x in bg.c_bridge(d, []) if not x.startswith("INFO "))
-        finally:
-            bg._SEM.pop(d, None)
-
-    real = emit_bridge("import CertiFFI.Programs.Signer.Function.Card.LessThanBit.RunTrust\n"
-                       "import CertiFFI.Programs.Signer.Function.Card.LessThanBit.TrustV")
-    direct = bg.lean_struct_fields(real)
-    errors = bridge_errors(real)
-    cbexpect("elaborated structures agree with the real table", not errors, errors)
-    cbexpect("reject missing, duplicate, empty and malformed output",
-             all(bridge_errors(xs) for xs in (real[1:], real + real[:1],
-                 [real[0].split("[")[0] + "[]"] + real[1:], ["BRIDGE bad"])), str(real))
-
-    absent = emit_bridge("namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit\n"
-                         "structure RunConditions : Prop where\n"
-                         "def RunTrust := True\nend CertiFFI.Programs.Signer.Function.Card.LessThanBit")
-    cbexpect("Lean rejects absent structures, defs and empty structures",
-             len(absent) == 4 and all(l.startswith("BRIDGE BAD ") for l in absent)
-             and any("empty structure" in l for l in absent) and "missing structure" in bridge_errors(absent), str(absent))
-    cbexpect("truncated inherited paths fail even when direct fields agree",
-             "inherited projection" in bridge_errors([l.replace(',"toRunConditions.c2"', '') for l in real]), str(real))
-
-    # A single fixture plants a new field, a rename, a new parent field, a fake inside
-    # a comment and a Prop-valued field. Vary only the conjunct to test C-claim's reach.
-    def plant_bridge(extra):
-        src = ["namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit"]
-        for st in ("RunConditions", "RunTrust", "RunTrustL", "CardEntryS"):
-            parent = " extends RunConditions" if st in ("RunTrust", "RunTrustL") else ""
-            src.append(f"structure {st} : Prop{parent} where")
-            for f in direct[st]:
-                if (st, f) == ("RunTrustL", "link"):
-                    f = "renamed"
-                src.append(f"  {f} : True")
-            if st == "CardEntryS":
-                src.extend(["  /-", "  fakeField : True", "  -/", "  added : True" + extra])
-            if st == "RunConditions":
-                src.append("  parentOnly : True")
-        src.append("end CertiFFI.Programs.Signer.Function.Card.LessThanBit")
-        return "\n".join(src)
-
-    hashes = []
-    before, after = [emit_bridge(plant_bridge(extra), True) for extra in ("", " ∧ True")]
-    cbexpect("conjunct changes C-claim reach, not the field list", before == after and len(set(hashes)) == 2, str(hashes))
-    errors = bridge_errors(after)
-    cbexpect("addition, rename in both directions and inherited field are caught, comment ignored",
-             all(x in errors for x in ("CardEntryS.added (a Lean field", "RunTrustL.renamed (a Lean field",
-                 "RunTrustL.link: RunTrustL has no field", "RunConditions.parentOnly (a Lean field"))
-             and sum("toRunConditions.parentOnly" in l for l in after) == 2 and "fakeField" not in str(after), errors)
-    tsv = "tools/bridge-clauses.tsv"
-    saved = open(os.path.join(d, tsv), encoding="utf-8").read()
-    mp = "tools/d2460-map.tsv"
-    saved_map = open(os.path.join(d, mp), encoding="utf-8").read()
-    try:
-        write(d, mp, saved_map.replace("RunTrustL.link\t", "RunTrustL.renamed\t"))
-        write(d, tsv, saved.replace("\tRunTrustL.link\t", "\tRunTrustL.renamed\t") +
-              "signer-v2\tCardEntryS.added\tOPEN\tplant\nsigner-v2\tRunConditions.parentOnly\tOPEN\tplant\n")
-        errors = bridge_errors(after)
-        cbexpect("matching new, renamed and parent rows pass", not errors, errors)
-        append(d, tsv, "signer-v2\tCardEntryS.fakeField\tOPEN\tplant\n")
-        cbexpect("row for comment-only field fails", "has no field 'fakeField'" in bridge_errors(after), "")
-    finally:
-        write(d, tsv, saved)
-        write(d, mp, saved_map)
-    rc, out = gates(d, "C-bridge", "--no-semantic")
-    cbexpect("no-semantic reports unverified fields", "C-bridge: OK" in out and "INFO semantic part not run" in out, out[-1500:])
-    cbexpect("C-bridge counts the 13 bundle-only fields (D2460 backers D-TRUSTV/L plus non-program rows, no edge) as INFO",
-             "INFO C-bridge: 13 fields whose only backer is the bundle" in out, out[-1500:])
-    # reviewer-2 / runtime-arch 10:25Z: on a P8-shaped tree (D-SEALMARK only in the program set) a field it backs
-    # is still not bundle-only; a field backed only by the bundle is; an unknown backer fails closed
-    pl = open(os.path.join(d, "tools", "premises.tsv"), encoding="utf-8").read()
-    write(d, "tools/premises.tsv", "".join(l for l in pl.splitlines(True) if not l.startswith("D-SEALMARK\t")))
-    append(d, "tools/d2460-map.tsv", "Plant.setBacked\tD-TRUSTV,D-SEALMARK\tplant\t-\t-\n"
-           "Plant.bundleBacked\tD-TRUSTVL\tplant\t-\t-\nPlant.ghost\tD-TRUSTV,D-NOSUCH\tplant\t-\t-\n")
-    append(d, "tools/bridge-clauses.tsv", "".join(f"signer-v2\tPlant.{x}\tOPEN\tplant\n" for x in
-                                                  ("setBacked", "bundleBacked", "ghost")))
-    rc, out = gates(d, "C-bridge", "--no-semantic")
-    _bl = next((l for l in out.splitlines() if "fields whose only backer is the bundle" in l), "")
-    cbexpect("P8-shaped tree: a field backed by a set-only program row is not bundle-only; a bundle-only field is",
-             "Plant.bundleBacked" in _bl and "Plant.setBacked" not in _bl, _bl or out[-1500:])
-    cbexpect("an unknown D2460 backer fails closed",
-             "tools/d2460-map.tsv: Plant.ghost: backer D-NOSUCH is in neither tools/premises.tsv nor a program premise set"
-             in out and "C-bridge: FAIL" in out, out[-1500:])
-    write(d, "tools/premises.tsv", pl)
-    for f in ("tools/d2460-map.tsv", "tools/bridge-clauses.tsv"):
-        write(d, f, open(os.path.join(ROOT, f), encoding="utf-8").read())
+    for x in ("tools", "CertiFFI"):
+        shutil.copytree(os.path.join(ROOT, x), os.path.join(d, x))
     CV = os.path.join("tools", "programs", "signer-v2", "coverage.tsv")
     cv = open(os.path.join(d, CV), encoding="utf-8").read().split("\n")
-    def setst(tgt, st):
-        for k, l in enumerate(cv):
-            c = l.split("\t")
-            if len(c) > 3 and c[2] == tgt:
-                c[3] = st; cv[k] = "\t".join(c); return
-        raise AssertionError(tgt)
-    setst("B1.RseqCsIsolated", "support-only")          # D-RSEQ's direct edge dropped
-    setst("CardEntryS.btypeNext", "support-only")       # the btypeNext GAP tie removed
-    setst("CardEntryS.rdd", "GAP")                      # a new GAP
-    setst("CardEntryS.walks", "direct-covered")         # stronger than the table: INFO
-    _c = cv[1].split("\t"); _c[2] = "CardEntryS.newField"; _c[3] = "support-only"
-    cv.insert(2, "\t".join(_c))                         # an attributed field with no row
+    for k, l in enumerate(cv):     # weaken every direct tie: a report, never a failure
+        c = l.split("\t")
+        if len(c) > 3 and c[3] == "direct-covered":
+            c[3] = "support-only"; cv[k] = "\t".join(c)
     write(d, CV, "\n".join(cv))
-    bt = open(os.path.join(d, "tools", "bridge-clauses.tsv"), encoding="utf-8").read()
-    bt = "".join(l for l in bt.splitlines(True) if not l.startswith("signer-v2\tCardEntryS.host\t"))   # Lean field, no row
-    bt = "".join(l for l in bt.splitlines(True) if not l.startswith("signer-v2\tSealAlloc.WF\t"))         # D2460 field, no row
-    bt += "signer-v2\tCardEntryS.bogus\tOPEN\tplant\n"                                                  # not a Lean field
-    bt += "signer-v2\tCardEntryS.btypeNext\tGAP\tplant duplicate\n"                                     # duplicate
-    write(d, "tools/bridge-clauses.tsv", bt)
-    rc, out = gates(d, "C-bridge", "--no-semantic")
-    semantic_errors = bridge_errors(real)
-    need = ["signer-v2: B1.RseqCsIsolated: attribution weakened to support-only (expected direct)",
-            "signer-v2: CardEntryS.btypeNext: expected GAP, attribution is support-only (the GAP tie is gone",
-            "signer-v2: CardEntryS.rdd: expected support-only, attribution is GAP (a new GAP)",
-            "signer-v2: SealAlloc.WF (a field of the D2460 map) has no tools/bridge-clauses.tsv row",
-            "signer-v2: CardEntryS.newField is attributed (support-only) but has no tools/bridge-clauses.tsv row",
-            "signer-v2: CardEntryS.host (a Lean field of CardEntryS) has no tools/bridge-clauses.tsv row",
-            "signer-v2: CardEntryS.bogus: CardEntryS has no field 'bogus' in Lean",
-            "tools/bridge-clauses.tsv: signer-v2 / CardEntryS.btypeNext listed twice"]
-    cbexpect("C-bridge fails a weakened direct tie, a removed GAP tie, a new GAP, an unlisted attributed field, a "
-             "Lean field with no row, a row naming no Lean field and a duplicate",
-             rc != 0 and "C-bridge: FAIL" in out and all(n in semantic_errors for n in need),
-             "missing: " + str([n for n in need if n not in semantic_errors]) + "\n" + semantic_errors[-2500:])
-    cbexpect("C-bridge reports a relation stronger than the table as INFO (tighten), never FAIL",
-             "INFO signer-v2: CardEntryS.walks: attribution is direct, stronger than the expected support-only" in out
-             and "  signer-v2: CardEntryS.walks" not in out, out[-1500:])
+    rc, out = gates(d, "C-bridge")
+    ok = rc == 0 and "C-bridge: OK" in out and "INFO signer-v2" in out and "targets:" in out
+    print(f"{'PASS' if ok else 'MISS'} cbridge: C-bridge prints the coverage table and does not fail on weakening")
+    if not ok: FAILS.append(f"cbridge: expected an OK report; got:\n{out[-1500:]}")
+    rc2, out2 = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "gates.py"), "--root", d, "--only",
+                                "C-bridge"], capture_output=True, text=True).returncode, ""
+    print(f"{'PASS' if rc2 != 0 else 'MISS'} cbridge: C-bridge is not a land check (needs --release)")
+    if rc2 == 0: FAILS.append("cbridge: gates.py --only C-bridge without --release should be refused")
+
 
 # Doug D2440: G-lock fails when a lock.tsv row the land base has disappears while its file still exists (a rebase
 # resolved with --theirs dropped tools/lockmerge.py's row unnoticed); a row removed together with its file is fine
@@ -2840,8 +2707,6 @@ if scenario("glockdrop"):
     shutil.rmtree(os.path.join(d, ".git"))   # now a plain dir inside the enclosing repository
     expect_fail("glockdrop", d, "G-lock", ["removed-row check (Doug D2440) cannot run: --base"], "--base", base)
 
-# Doug D2451: C-time on a REPIN land (against the base only the IsaWitness/OSWitness pins moved) has the hook cap
-# (600 s) as its wall limit instead of 240 s; the 60 s per-module limit holds for every land
 if scenario("crelease"):
     # Doug D2467 (sve-v V3): C-release, consumer tag pinning. A light copy (no Lean) with the IsaWitness package
     # pointed at a throwaway repository whose annotated tags carry release_cut.py's exact message lines.
@@ -2930,105 +2795,9 @@ if scenario("crelease"):
     expect_fail("crelease", d, "C-release", ["tools/release.tsv is not locked"])
 
 
-if scenario("ctimerepin"):
-    d = os.path.join(BASE, "ctimerepin")   # light copy (C-time runs no Lean), its own git repository = the base
-    own_rmtree(d)
-    os.makedirs(d)
-    for x in ("CertiFFI", "tools", "docs"):
-        shutil.copytree(os.path.join(ROOT, x), os.path.join(d, x))
-    for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
-        shutil.copy(os.path.join(ROOT, x), d)
-    gd = lambda *a: subprocess.run(["git", "-C", d, *a], capture_output=True, text=True,
-                                   env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x",
-                                            GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x"))
-    gd("init", "-q", "-b", "master"); gd("add", "-A"); gd("commit", "-q", "-m", "base")
-    base = gd("rev-parse", "HEAD").stdout.strip()
-    write(d, "ok.log", "✔ [1/2] Built CertiFFI.A (59.0s)\n✔ [2/2] Built CertiFFI.B (1m 0s)\n")
-    write(d, "slow.log", "✔ [1/2] Built CertiFFI.A (59.0s)\n✔ [2/2] Built CertiFFI.B (61.0s)\n")
-    ok, slow = os.path.join(d, "ok.log"), os.path.join(d, "slow.log")
-    mf0, lf0, tc0 = (open(os.path.join(d, x), encoding="utf-8").read() for x in ("lake-manifest.json", "lakefile.toml", "lean-toolchain"))
-    isaw = json.loads(mf0)["packages"]; isaw = [pk for pk in isaw if pk["name"] == "IsaWitness"][0]["rev"]
-    new = "ab" * 20
-    def repin(mf=True, lf=True):
-        write(d, "lake-manifest.json", mf0.replace(isaw, new) if mf else mf0)
-        write(d, "lakefile.toml", lf0.replace(isaw, new) if lf else lf0)
-    # control: the base itself is not a repin; 255 s fails at 240 s
-    expect_fail("ctimerepin", d, "C-time", ["not a repin land (the IsaWitness pin did not move)",
-                "incremental build took 255.0 s (limit 240 s)"], "--base", base, "--build-log", ok, "--build-wall", "255")
-    # (plant 1) a repin land with a 255 s wall passes (every module <= 60 s)
-    repin()
-    rc, out = gates(d, "C-time", "--base", base, "--build-log", ok, "--build-wall", "255")
-    good = rc == 0 and "INFO repin land (IsaWitness" in out and "wall limit 600 s" in out
-    print(f"{'PASS' if good else 'MISS'} ctimerepin: a repin land with a 255 s wall passes (limit 600 s)")
-    if not good: FAILS.append(f"ctimerepin: expected OK on a repin land at 255 s; got:\n{out}")
-    expect_fail("ctimerepin", d, "C-time", ["incremental build took 601.0 s (limit 600 s, repin land)"],
-                "--base", base, "--build-log", ok, "--build-wall", "601")
-    # boss D2453 (reviewer-2): PURE repin only. A non-.lean tools/ file may ride (600 s); a .lean change may not (240 s)
-    append(d, "tools/program-gates.tsv", "# ctimerepin plant: a tools-only change rides a pure repin\n")
-    rc, out = gates(d, "C-time", "--base", base, "--build-log", ok, "--build-wall", "255")
-    good = rc == 0 and "pure repin): wall limit 600 s" in out
-    print(f"{'PASS' if good else 'MISS'} ctimerepin: a repin with a non-.lean tools/ change still gets 600 s")
-    if not good: FAILS.append(f"ctimerepin: expected OK on a repin + tools-only change at 255 s; got:\n{out}")
-    lean = sorted(os.path.relpath(os.path.join(r, f), d) for r, _, fs in os.walk(os.path.join(d, "CertiFFI"))
-                  for f in fs if f.endswith(".lean"))[0]
-    lean0 = open(os.path.join(d, lean), encoding="utf-8").read()
-    append(d, lean, "\n-- ctimerepin plant: a .lean change makes it not a pure repin\n")
-    expect_fail("ctimerepin", d, "C-time", ["not a repin land (not a pure repin: 1 other path(s) changed, e.g. " + lean,
-                "(limit 240 s)"], "--base", base, "--build-log", ok, "--build-wall", "255")
-    write(d, lean, lean0)
-    gd("checkout", "-q", "--", "tools/program-gates.tsv")
-    # (plant 3) a repin land with a 61 s module fails
-    expect_fail("ctimerepin", d, "C-time", ["CertiFFI.B built in 61.0 s (limit 60 s)"],
-                "--base", base, "--build-log", slow, "--build-wall", "100")
-    # (plant 2) not a repin: any other upstream change keeps 240 s
-    write(d, "lean-toolchain", tc0.strip() + "-planted\n")
-    expect_fail("ctimerepin", d, "C-time", ["not a repin land (lean-toolchain changed)", "(limit 240 s)"],
-                "--base", base, "--build-log", ok, "--build-wall", "255")
-    write(d, "lean-toolchain", tc0)
-    mfx = json.loads(mf0.replace(isaw, new)); mfx["packages"][0]["url"] = mfx["packages"][0].get("url", "") + "x"
-    write(d, "lake-manifest.json", json.dumps(mfx, indent=1))
-    expect_fail("ctimerepin", d, "C-time", ["lake-manifest.json changed beyond the IsaWitness/OSWitness revs", "(limit 240 s)"],
-                "--base", base, "--build-log", ok, "--build-wall", "255")
-    repin(); append(d, "lakefile.toml", "\n[[lean_lib]]\nname = \"Planted\"\n")
-    expect_fail("ctimerepin", d, "C-time", ["lakefile.toml changed beyond", "(limit 240 s)"],
-                "--base", base, "--build-log", ok, "--build-wall", "255")
-    repin(lf=False)   # manifest moved but the lakefile did not: lake would refetch, not a clean repin
-    expect_fail("ctimerepin", d, "C-time", ["lakefile.toml's IsaWitness rev is not the manifest's", "(limit 240 s)"],
-                "--base", base, "--build-log", ok, "--build-wall", "255")
-    # fail-closed: not its own git top level (a copy inside another repository) is not a repin
-    repin(); shutil.rmtree(os.path.join(d, ".git"))
-    expect_fail("ctimerepin", d, "C-time", ["not a repin land (root is not its own git top level)", "(limit 240 s)"],
-                "--base", base, "--build-log", ok, "--build-wall", "255")
+# Doug D2588: the C-time repin wall limits (D2451) and the solo re-time (D2452) are retired with the gate;
+# C-time only reports (see the misc scenario).
 
-# Doug D2452: C-time re-times a module over 60 s in the hook build ALONE on a reserved land core and judges it by
-# the solo time. A tiny standalone lake project (no packages): a fast module the planted log calls 61 s passes on
-# its solo time; a module that really takes over 60 s alone still fails; no trace to re-time from fails closed.
-if scenario("ctimesolo"):
-    d = os.path.join(BASE, "ctimesolo")
-    own_rmtree(d)
-    os.makedirs(os.path.join(d, "tools"))
-    shutil.copy(os.path.join(ROOT, "tools", "gates.py"), os.path.join(d, "tools", "gates.py"))
-    shutil.copy(os.path.join(ROOT, "lean-toolchain"), d)
-    write(d, "lakefile.toml", 'name = "CertiFFI"\n\n[[lean_lib]]\nname = "CertiFFI.Generic"\nroots = []\n'
-          'globs = ["CertiFFI.+"]\n')
-    write(d, "CertiFFI/Plant/Fast.lean", "def plantFast : Nat := 1\n")
-    write(d, "CertiFFI/Plant/Slow.lean", "#eval IO.sleep 61000\ndef plantSlow : Nat := 1\n")
-    lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
-    r = subprocess.run([lake, "build", "CertiFFI.Plant.Fast", "CertiFFI.Plant.Slow"], cwd=d,
-                       capture_output=True, text=True)
-    if r.returncode != 0:
-        FAILS.append(f"ctimesolo: building the plant project failed:\n{r.stdout}{r.stderr}")
-    write(d, "fast.log", "✔ [1/1] Built CertiFFI.Plant.Fast (61.0s)\n")
-    write(d, "slow.log", "✔ [1/1] Built CertiFFI.Plant.Slow (61.5s)\n")
-    write(d, "gone.log", "✔ [1/1] Built CertiFFI.Gone (61.0s)\n")
-    rc, out = gates(d, "C-time", "--build-log", os.path.join(d, "fast.log"), "--build-wall", "61")
-    good = rc == 0 and "CertiFFI.Plant.Fast: 61.0 s in the build" in out and "s solo (core " in out
-    print(f"{'PASS' if good else 'MISS'} ctimesolo: slow under load, fast alone: passes on the solo time")
-    if not good: FAILS.append(f"ctimesolo: expected OK for a fast-alone module; got:\n{out}")
-    expect_fail("ctimesolo", d, "C-time", ["CertiFFI.Plant.Slow built in 61.5 s (limit 60 s); solo re-time: "],
-                "--build-log", os.path.join(d, "slow.log"), "--build-wall", "62")
-    expect_fail("ctimesolo", d, "C-time", ["CertiFFI.Gone built in 61.0 s (limit 60 s); solo re-time: no trace"],
-                "--build-log", os.path.join(d, "gone.log"), "--build-wall", "61")
 
 # boss D2426 (rule 4): tools/lock.tsv merge driver (tools/lockmerge.py). Two branches that relock disjoint locked
 # files merge cleanly and the merged lock equals a relock of the merged tree (G-lock OK); both rehashing the same
