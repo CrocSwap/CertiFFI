@@ -94,20 +94,30 @@ theorem branch_after_fetched {inv : InventoryWitnesses} {p t : State} {c : Trans
 /-- The raw EL0-returning Sail arm at any of the 35 ready signer words.
 The existing classification proof excludes a raising exit here. An entry to
 a higher level followed by a Linux resume is a separate arm of OwnStep. -/
-theorem after_sail {a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64} {k : Nat} {p t : State}
+theorem frame_of_ready {a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64} {k : Nat} {p t : State}
     (hk : k < 35)
     (ready : Ready I0 hI0 (real := Rat) Words.invNoLs64 a0 a1 a2 a3 b0 b1 b2 b3 k (seeReset p))
     (cycle : OSWitness.Machine.SailCycleV42 Rat p t) (el : t.regs.PSTATE.EL = 0#2) :
-    S3RebuildStart.EntryRun (seeReset t) ∧
-      Register.BTypeNext.get (seeReset t).regs = 0#2 ∧ t.regs.«__ThisInstrEnc» ≠ .__T16 := by
+    ∃ c acc sF, Start Rat Words.invNoLs64 p c acc (words k) sF ∧
+      FormAvoidsOkPL @scallPT userPcall Words.invNoLs64 rebuildAvoid (words k) ∧
+      UserCycle Rat Words.invNoLs64 p t := by
   obtain ⟨_, _, _, start⟩ := start_of_ready I0 hI0 Words.invNoLs64 _ _ _ _ _ _ _ _ k p ready
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, fetched, aligned, _⟩ := ready
-  refine after_fetched start fetched aligned (nonRaiser_words k hk) ?_ cycle el
+  refine ⟨_, _, _, start, ?_, classify_fetched start fetched aligned (nonRaiser_words k hk) cycle el⟩
   by_cases h : k + 1 < 35
   · exact CardJoinKit.formAvoidsOkPL_append_drop
       (Words.formAvoidsOkPL_sub Words.invNoLs64_sub (Hav.hav_all k h))
   · have last : k = 34 := by omega
     subst k
     exact Words.formAvoidsOkPL_sub Words.invNoLs64_sub Hav.hav_ret
+
+theorem after_sail {a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64} {k : Nat} {p t : State}
+    (hk : k < 35)
+    (ready : Ready I0 hI0 (real := Rat) Words.invNoLs64 a0 a1 a2 a3 b0 b1 b2 b3 k (seeReset p))
+    (cycle : OSWitness.Machine.SailCycleV42 Rat p t) (el : t.regs.PSTATE.EL = 0#2) :
+    S3RebuildStart.EntryRun (seeReset t) ∧
+      Register.BTypeNext.get (seeReset t).regs = 0#2 ∧ t.regs.«__ThisInstrEnc» ≠ .__T16 := by
+  obtain ⟨_, _, _, start, avoid, step⟩ := frame_of_ready hk ready cycle el
+  exact after_cycle start avoid step
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
