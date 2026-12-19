@@ -3,8 +3,6 @@ module
 public import CertiFFI.Card.ByteView
 public import CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop.Mem.Frame
 public import CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop.Mem.ReadPair
-public import IsaWitness.ModelIface.Core.Interface.Model
-public import IsaWitness.Forms.Export.Inventory
 
 /-!
 # `PublicInverseLoop.Mem.ReadSingle` (D2608 Lane M, M4 — `P14` `LdrImmU`, `P15` `LdrhImmU`, `P16` `Ldur`)

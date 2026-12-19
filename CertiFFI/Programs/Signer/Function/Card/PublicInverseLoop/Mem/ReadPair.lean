@@ -2,8 +2,8 @@
 module
 public import CertiFFI.Card.ByteView
 public import CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop.Mem.Frame
-public import IsaWitness.ModelIface.Core.Interface.Model
-public import IsaWitness.Forms.Export.Inventory
+public import CertiFFI.Card.Bridge.ModelIface.Core.Interface.Model
+public import CertiFFI.Card.Rules.Release.Export.SvebRegForm
 
 /-!
 # `PublicInverseLoop.Mem.ReadPair` (D2608 Lane M, M3 — `P13` `LoadStore.LdpOffset`)
