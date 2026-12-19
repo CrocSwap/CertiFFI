@@ -366,9 +366,12 @@ private theorem chkFAll : (List.range 35).all (fun j =>
     | some cc => chkF cc (0x80 + 4 * j)
     | none => true) = true := by decide +kernel
 
-/-- Every code word's fetch PA at `stK k` is `0x20000 + VA`, outside `secK`. -/
-theorem codePAs_stK (k : Bool) : CodePAs 0x80#64 secK (stK k) := by
-  intro j hj c hc pa u hr i hi
+private theorem word_pa (k : Bool) (j : Nat) (hj : j < 35)
+    (c : Translate.Cfg) (hc : Translate.cfgAt (stK k) (0x80#64 + BitVec.ofNat 64 (4 * j)) = some c)
+    (pa : Nat) (u : Option Translate.LeafUpdate)
+    (hr : Translate.okResult (Translate.translate c (Translate.memOf (stK k))
+      ⟨true, false, false, true⟩ (0x80#64 + BitVec.ofNat 64 (4 * j))) = some (pa, u)) :
+    pa = 0x20000 + (0x80 + 4 * j) := by
   have e : (0x80#64 : BitVec 64) + BitVec.ofNat 64 (4 * j) = BitVec.ofNat 64 (0x80 + 4 * j) := by
     apply BitVec.eq_of_toNat_eq; simp
   rw [e] at hc hr
@@ -378,8 +381,44 @@ theorem codePAs_stK (k : Bool) : CodePAs 0x80#64 secK (stK k) := by
   have hk := List.all_eq_true.mp chkFAll j (List.mem_range.mpr hj)
   rw [← CT0WF.cfgAt_low (0x80 + 4 * j) (by omega), hc] at hk
   simp only [chkF, hr, beq_iff_eq] at hk
-  change ¬ secK (pa + i)
-  subst hk
+  exact hk
+
+/-- All 35 fetches succeed. CodePAs excludes each of the 140 physical
+bytes, even when only one byte of a word is marked secret. -/
+theorem codePAs_iff (k : Bool) (sec : Nat → Prop) :
+    CodePAs 0x80#64 sec (stK k) ↔ ∀ n < 140, ¬ sec (0x20080 + n) := by
+  constructor
+  · intro publicCode n hn
+    let j := n / 4
+    have hj : j < 35 := by unfold j; omega
+    have ok := (CT0WF.codeByte_stK k (0x80 + 4 * j) (by omega) (by omega)).2
+    have e : (0x80#64 : BitVec 64) + BitVec.ofNat 64 (4 * j) = BitVec.ofNat 64 (0x80 + 4 * j) := by
+      apply BitVec.eq_of_toNat_eq; simp
+    rw [← e] at ok
+    unfold Translate.el0FetchPA? at ok
+    cases hc : Translate.cfgAt (stK k) (0x80#64 + BitVec.ofNat 64 (4 * j)) with
+    | none => simp [hc] at ok
+    | some c =>
+      cases hr : Translate.okResult (Translate.translate c (Translate.memOf (stK k))
+          ⟨true, false, false, true⟩ (0x80#64 + BitVec.ofNat 64 (4 * j))) with
+      | none => simp [hc, hr] at ok
+      | some pair =>
+        obtain ⟨pa, u⟩ := pair
+        have hp := word_pa k j hj c hc pa u hr
+        have h := publicCode j hj c hc pa u hr (n % 4) (by omega)
+        change ¬ sec (pa + n % 4) at h
+        rw [show pa + n % 4 = 0x20080 + n by unfold j at hp; omega] at h
+        exact h
+  · intro disjoint j hj c hc pa u hr i hi
+    have hp := word_pa k j hj c hc pa u hr
+    change ¬ sec (pa + i)
+    rw [show pa + i = 0x20080 + (4 * j + i) by omega]
+    exact disjoint _ (by omega)
+
+/-- Every code word's fetch PA at `stK k` is `0x20000 + VA`, outside `secK`. -/
+theorem codePAs_stK (k : Bool) : CodePAs 0x80#64 secK (stK k) := by
+  apply (codePAs_iff k secK).mpr
+  intro n hn
   unfold secK
   omega
 
