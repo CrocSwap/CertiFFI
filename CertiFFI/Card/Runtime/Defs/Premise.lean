@@ -23,6 +23,8 @@ starts in the image with a NONZERO reference count refutes the bundle
 Everything is a parameter here. The CLOSED proposition the premises.tsv row names
 (`leanHeapPremiseM2`, R-F) instantiates every argument with a concrete Join definition; it is a
 separate module, so that this generic form stays model-agnostic (C-generic).
+D2621 uses `CalledHeapPremise` for this instantiation. The unrestricted
+`LeanHeapPremise` remains available for the original controls.
 -/
 @[expose] public section
 namespace CertiFFI.Card.Runtime
@@ -47,6 +49,30 @@ def LeanHeapPremise {St : Type} (step : St → St → Prop) (proj : St → CallV
     SatisfiesSafeW step proj content KW Resv Terminal freeEntry (FreeSmallCtor M K) ∧
     ∀ s blocks, Entries s blocks → ∃ h, M.Rep (proj s) h ∧
       ∀ b ∈ blocks, b ∈ h.live ∨ PersistentIn L (proj s) b
+
+open CertiFFI.Card.Rules.Release.Export.CallRule
+
+/-- D2621. Restrict the two safety obligations to actual calls. The model, its
+soundness and integrity at every card entry are unchanged. -/
+def CalledHeapPremise {St : Type} (step : St → St → Prop) (proj : St → CallViewW)
+    (content : St → VA → Option (BitVec 8)) (KW : VA → Prop) (Resv : CallViewW → Nat → Prop)
+    (Terminal Reached : St → Prop) (L : Layout) (allocEntry freeEntry : VA) (sz K : Nat)
+    (Entries : St → List (VA × Nat) → Prop) : Prop :=
+  ∃ M : HeapModel, M.Sound L KW ∧
+    CalledSafeW step proj content KW Resv Terminal Reached allocEntry (AllocSmall M sz K) ∧
+    CalledSafeW step proj content KW Resv Terminal Reached freeEntry (FreeSmallCtor M K) ∧
+    ∀ s blocks, Entries s blocks → ∃ h, M.Rep (proj s) h ∧
+      ∀ b ∈ blocks, b ∈ h.live ∨ PersistentIn L (proj s) b
+
+theorem LeanHeapPremise.toCalled {St : Type} {step : St → St → Prop} {proj : St → CallViewW}
+    {content : St → VA → Option (BitVec 8)} {KW : VA → Prop} {Resv : CallViewW → Nat → Prop}
+    {Terminal Reached : St → Prop} {L : Layout} {a f : VA} {sz K : Nat}
+    {Entries : St → List (VA × Nat) → Prop}
+    (h : LeanHeapPremise step proj content KW Resv Terminal L a f sz K Entries) :
+    CalledHeapPremise step proj content KW Resv Terminal Reached L a f sz K Entries := by
+  obtain ⟨M, hs, ha, hf, he⟩ := h
+  exact ⟨M, hs, fun _ u g _ _ _ _ hu _ n t _ => ha u _ g hu n t,
+    fun _ u g _ _ _ _ hu _ n t _ => hf u _ g hu n t, he⟩
 
 end CertiFFI.Card.Runtime
 end

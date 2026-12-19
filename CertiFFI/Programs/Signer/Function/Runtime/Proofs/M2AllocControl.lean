@@ -79,7 +79,7 @@ private theorem edited_rep (r : LaunchRecord) (k : LinuxK) (s : State) (pc sp : 
   sound.2.2.2 (callProj r.os (.running k s)) (callProj r.os (.running k (edited s pc sp))) h rep
     rfl (fun va _ => views r k s (edited s pc sp) (edited_cfg s pc sp) rfl va)
 
-/-- M2 requires the allocator contract at every represented call view.
+/-- The previous M2 statement requires the allocator contract at every represented call view.
 Heap stability allows a call view with PC = LR, and the first-return rule
 then tests the allocation post at zero steps. This is a contract control,
 without a claim that the running program ever sets LR this way. -/
@@ -88,7 +88,7 @@ theorem m2_immediate_obstruction {r : LaunchRecord} {real : Type} [SailReal real
     (entry : EntriesIsCanonical r real D (.running k s) blocks)
     {sp : VA} (aligned : sp.toNat % 16 = 0)
     (space : r.stackLo.toNat + 8192 ≤ sp.toNat ∧ sp.toNat ≤ r.stackHi.toNat) :
-    ¬ leanHeapPremiseM2 r real D := by
+    ¬ leanHeapPremiseM2_legacy r real D := by
   rintro ⟨M, sound, safe, _, integrity⟩
   obtain ⟨h, rep, _⟩ := integrity _ _ entry
   have el := entry_el entry

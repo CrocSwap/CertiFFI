@@ -9,8 +9,8 @@ public import CertiFFI.Programs.Signer.Interface.Facts
 The first real call site of the M2 card: `bl lean_alloc_small_object_core` at image offset
 `allocBlOff` of the pinned signer image (word `allocBlWord`, target `allocTgtOff`; generated
 `Facts` names, Doug D2177), with `w0 = 40`
-(`isCanonicalSeg1`). This module instantiates the generic `callRule` there, with the heap premise
-`LeanHeapPremise` as a NAMED HYPOTHESIS (not an axiom; its premises.tsv row is the closed
+(`isCanonicalSeg1`). This module instantiates the generic `calledRule` there, with the heap premise
+`CalledHeapPremise` as a NAMED HYPOTHESIS (not an axiom; its premises.tsv row is the closed
 `leanHeapPremiseM2`), generic in the step relation like the premise itself:
 
 * `blTarget_isCanonical_alloc`: the `BL` word at `pc` decodes to `pc + allocDisp`, so at
@@ -18,8 +18,8 @@ The first real call site of the M2 card: `bl lean_alloc_small_object_core` at im
   word `allocBlWord` are DERIVED from the generated offsets (A64 `BL imm26`), so a re-pin changes no
   literal here (STEP B, d69f2a75: a backward call).
 * `isCanonical_alloc_call`: from the premise, a heap model `M` (sound for the layout) such that at
-  that state, given the caller's `BL` facts (`BlEntryW`: callee entry with `x0 = 40`, the
-  reservation, `Rep`) and a BL-executing step, a whole macro step EXISTS, and every macro step is
+  that state, given reachability and the caller's `BL` facts (`BlEntryW`: callee entry with `x0 = 40`, the
+  reservation, `Rep`) and a BL-executing step, every macro step is
   an ordinary step (one not executing the `BL`, e.g. an interrupt resuming the same state), ends
   terminal, or returns to `base + allocRetOff` with `AllocSmall`'s post, `Preserved`, `tpidr`, the
   content frame, and the facts segment 2 needs (reviewer-2 (e), reviewer-3 R3): the new 40-byte
@@ -66,12 +66,13 @@ state; the caller's own step facts cover it), or terminal, or the whole call ret
 `base + allocRetOff` with `AllocSmall`'s `ReturnFactsW` and the freshness facts segment 2 needs. -/
 theorem isCanonical_alloc_call {St : Type} {step : St → St → Prop} {proj : St → CallViewW}
     {content : St → VA → Option (BitVec 8)} {KW : VA → Prop} {Resv : CallViewW → Nat → Prop}
-    {Terminal : St → Prop} {L : Layout} {base freeEntry : VA} {K : Nat}
+    {Terminal Reached : St → Prop} {L : Layout} {base freeEntry : VA} {K : Nat}
     {Entries : St → List (VA × Nat) → Prop}
-    (hP : LeanHeapPremise step proj content KW Resv Terminal L (base + allocTgtOff) freeEntry
+    (hP : CalledHeapPremise step proj content KW Resv Terminal Reached L (base + allocTgtOff) freeEntry
       40 K Entries) :
     ∃ M : HeapModel, M.Sound L KW ∧
       ∀ (calls : List (VA × Σ σ : Type, CallContractW σ)) (s : St) (h : Heap),
+        Reached s →
         (proj s).pc = base + allocBlOff →
         readLE (proj s).toView (proj s).pc 4 = some allocBlWord →
         BlEntryW step proj Resv (base + allocTgtOff) (AllocSmall M 40 K) h s →
@@ -86,12 +87,18 @@ theorem isCanonical_alloc_call {St : Type} {step : St → St → Prop} {proj : S
                 ∀ va, InBlock ((proj t).gpr 0, 40) va →
                   ¬ L.stackResv va ∧ ¬ L.image va ∧ ¬ L.envPages va ∧ ¬ KW va) := by
   obtain ⟨M, hS, hA, _, _⟩ := hP
-  refine ⟨M, hS, fun calls s h hpc hword hent t ht => ?_⟩
+  refine ⟨M, hS, fun calls s h hr hpc hword hent t ht => ?_⟩
   have htgt : blTarget (proj s).toCallView = some (base + allocTgtOff) := by
     rw [blTarget_isCanonical_alloc _ hword]
     show some ((proj s).pc + allocDisp) = _
     rw [hpc, pc_target]
-  rcases callRule (calls := calls) hA htgt hent t ht with hord | hT | ⟨hret, u, hsu, hbl, hRF⟩
+  have hne : (proj s).pc + 4 ≠ base + allocTgtOff := by
+    rw [hpc, pc_ret]
+    intro he
+    have bad : allocRetOff = allocTgtOff := by
+      simpa [BitVec.add_comm base] using congrArg (fun v => v - base) he
+    exact (by decide +kernel : allocRetOff ≠ allocTgtOff) bad
+  rcases calledRule (calls := calls) hA hr hne htgt hent t ht with hord | hT | ⟨hret, u, hsu, hbl, hRF⟩
   · exact Or.inl hord
   · exact Or.inr (Or.inl hT)
   · refine Or.inr (Or.inr ⟨by rw [hret, hpc, pc_ret], u, hsu, hbl, hRF, fun h' hpost => ?_⟩)

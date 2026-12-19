@@ -51,12 +51,14 @@ theorem blStep_pc {St : Type} {proj : St → CallViewW}
   cases ht
   exact hpc
 
-/-- **callRule** (R-E): the whole safety conclusion from the contract's `SatisfiesSafeW`. -/
-theorem callRule {St σ : Type} {step : St → St → Prop} {proj : St → CallViewW}
+private theorem callRuleAt {St σ : Type} {step : St → St → Prop} {proj : St → CallViewW}
     {content : St → VA → Option (BitVec 8)} {KW : VA → Prop} {Resv : CallViewW → Nat → Prop}
     {Terminal : St → Prop} {calls : List (VA × Σ σ : Type, CallContractW σ)} {target : VA}
     {C : CallContractW σ} {g : σ} {s : St}
-    (hS : SatisfiesSafeW step proj content KW Resv Terminal target C)
+    (hS : ∀ u, step s u → (proj u).sp = (proj s).sp →
+      CallEntryW proj Resv target C u ((proj s).pc + 4) g →
+      ∀ n t, RunUntil step (CallStopW proj Terminal u ((proj s).pc + 4)) n u t →
+        Terminal t ∨ ¬ ReturnedW proj u t ((proj s).pc + 4) ∨ ReturnFactsW proj content KW C u g t)
     (htgt : blTarget (proj s).toCallView = some target)
     (hent : BlEntryW step proj Resv target C g s) :
     ∀ t, StepWithCallsW step proj Terminal calls s t →
@@ -75,11 +77,57 @@ theorem callRule {St σ : Type} {step : St → St → Prop} {proj : St → CallV
     · exact ⟨0, .zero _, (hiff _).mp hend⟩
     · exact ⟨m, runUntil_mono (fun x h => (hiff x).mpr h) hr, (hiff _).mp hend⟩
   rcases hstop with hR | hT
-  · rcases hS u _ g hE m t hrun with hT | hnR | hRF
+  · rcases hS u hsu hsp hE m t hrun with hT | hnR | hRF
     · exact Or.inr (Or.inl hT)
     · exact absurd hR hnR
     · exact Or.inr (Or.inr ⟨hR.1, u, hsu, hbl, hRF⟩)
   · exact Or.inr (Or.inl hT)
+
+/-- **callRule** (R-E): the whole safety conclusion from the contract's `SatisfiesSafeW`. -/
+theorem callRule {St σ : Type} {step : St → St → Prop} {proj : St → CallViewW}
+    {content : St → VA → Option (BitVec 8)} {KW : VA → Prop} {Resv : CallViewW → Nat → Prop}
+    {Terminal : St → Prop} {calls : List (VA × Σ σ : Type, CallContractW σ)} {target : VA}
+    {C : CallContractW σ} {g : σ} {s : St}
+    (hS : SatisfiesSafeW step proj content KW Resv Terminal target C)
+    (htgt : blTarget (proj s).toCallView = some target)
+    (hent : BlEntryW step proj Resv target C g s) :
+    ∀ t, StepWithCallsW step proj Terminal calls s t →
+      (step s t ∧ ¬ BlStepW proj calls s t) ∨ Terminal t ∨
+      ((proj t).pc = (proj s).pc + 4 ∧
+        ∃ u, step s u ∧ BlStepW proj calls s u ∧ ReturnFactsW proj content KW C u g t) := by
+  exact callRuleAt (fun u _ _ hE => hS u _ g hE) htgt hent
+
+/-- Safety for calls made by a reached caller. The BL step enters the target with the
+architectural link and unchanged SP. Only positive-length runs can return to this link. -/
+def CalledSafeW {St σ : Type} (step : St → St → Prop) (proj : St → CallViewW)
+    (content : St → VA → Option (BitVec 8)) (KW : VA → Prop) (Resv : CallViewW → Nat → Prop)
+    (Terminal Reached : St → Prop) (target : VA) (C : CallContractW σ) : Prop :=
+  ∀ s u g, Reached s → blTarget (proj s).toCallView = some target →
+    step s u → (proj u).sp = (proj s).sp →
+    CallEntryW proj Resv target C u ((proj s).pc + 4) g → (proj s).pc + 4 ≠ target →
+    ∀ n t, 0 < n → RunUntil step (CallStopW proj Terminal u ((proj s).pc + 4)) n u t →
+      Terminal t ∨ ¬ ReturnedW proj u t ((proj s).pc + 4) ∨ ReturnFactsW proj content KW C u g t
+
+/-- Same macro-step conclusion at a reached BL with a distinct link. -/
+theorem calledRule {St σ : Type} {step : St → St → Prop} {proj : St → CallViewW}
+    {content : St → VA → Option (BitVec 8)} {KW : VA → Prop} {Resv : CallViewW → Nat → Prop}
+    {Terminal : St → Prop} {calls : List (VA × Σ σ : Type, CallContractW σ)} {target : VA}
+    {C : CallContractW σ} {g : σ} {s : St}
+    {Reached : St → Prop}
+    (hS : CalledSafeW step proj content KW Resv Terminal Reached target C)
+    (hr : Reached s) (hne : (proj s).pc + 4 ≠ target)
+    (htgt : blTarget (proj s).toCallView = some target)
+    (hent : BlEntryW step proj Resv target C g s) :
+    ∀ t, StepWithCallsW step proj Terminal calls s t →
+      (step s t ∧ ¬ BlStepW proj calls s t) ∨ Terminal t ∨
+      ((proj t).pc = (proj s).pc + 4 ∧
+        ∃ u, step s u ∧ BlStepW proj calls s u ∧ ReturnFactsW proj content KW C u g t) := by
+  refine callRuleAt (fun u hsu hsp hE n t run => ?_) htgt hent
+  cases n with
+  | zero =>
+    cases run
+    exact Or.inr (Or.inl fun h => hne (h.1.symm.trans hE.1))
+  | succ m => exact hS s u g hr htgt hsu hsp hE hne _ t (Nat.succ_pos m) run
 
 end
 

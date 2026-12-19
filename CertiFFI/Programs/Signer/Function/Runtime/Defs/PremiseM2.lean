@@ -13,7 +13,7 @@ The proposition the premises.tsv row (kind `runtime-premise`) names, PARAMETERIZ
 (burn-3 D-LEANHEAP FAIL 20:27Z): `leanHeapPremiseM2 r real D` is cited at the REAL launch record,
 Sail instance and deployment, not quantified over all of them (a constructed `D` may set
 `Executes := fun _ => True`). Every other argument of the generic
-`CertiFFI.Runtime.LeanHeapPremise` is a concrete definition; nothing is opaque. NO
+`CertiFFI.Card.Runtime.CalledHeapPremise` is a concrete definition; nothing is opaque. NO
 antecedent (reviewer-3 R5-b; spine A landed at OSWitness a9ef059, so `stepV1` keeps content).
 
 WHOLE-IMAGE PIN (burn-3): an entry counts only in an execution whose LAUNCH state holds the whole
@@ -59,7 +59,7 @@ call site with a chosen `x0` (`Proofs.M2AllocCall.launch_not_entry`).
 * `EntriesIsCanonical r real D`: the isCanonical entry states of real executions (an EL0 view state
   of some v1 sequential view of an execution, PC at `r.base + Facts.isCanonicalOff`, the record matching), each
   with its `Scalar` argument's block `(x0, 72)` (header plus eight limbs).
-* `leanHeapPremiseM2`: for every launch record and deployment, `LeanHeapPremise` at
+* `leanHeapPremiseM2`: at the actual launch record and deployment, `CalledHeapPremise` at
   `stepV1 := OSWitness.Standard.Call.CallStep`, `callProj`, `callContent`,
   `Call.Terminal`, the allocator entry `base + Facts.allocSmall`, free entry `base + Facts.freeObject`, size 40 and
   stack bound K = 8192 (row D-ALLOCSTACK).
@@ -201,12 +201,28 @@ def EntriesIsCanonical (r : LaunchRecord) (real : Type) [SailReal real]
       CodeAt (callProj r.os st) (r.base + isCanonicalOff) isCanonicalCode ∧
       LaunchMatches r k s ∧ blocks = [((callProj r.os st).gpr 0, 72)]
 
+/-- A BL source in a real execution of the pinned launch, tied to the record at
+that state. This ranges across the program, independently of the M2 card entry. -/
+def ReachedM2 (r : LaunchRecord) (real : Type) [SailReal real]
+    (D : DeploymentConstraints r.os) (st : CallSt LinuxK) : Prop :=
+  ∃ x, D.Executes x ∧ ∃ k0 ys ks, SeqViewV1Data r.os real D r.tidOf r.main x k0 ys ks ∧
+    (∃ s0, prevState x r.main ys 0 = some s0 ∧ ImageAtLaunch r k0 s0) ∧
+    ∃ i s k, prevState x r.main ys i = some s ∧ ks[i]? = some k ∧ st = .running k s ∧
+      s.regs.PSTATE.EL = 0#2 ∧ LaunchMatches r k s
+
+/-- Prior unrestricted statement retained for the immediate-return negative control. -/
+def leanHeapPremiseM2_legacy (r : LaunchRecord) (real : Type) [SailReal real]
+    (D : DeploymentConstraints r.os) : Prop :=
+  LeanHeapPremise (CallStep r.os real D (r.tidOf r.main)) (callProj r.os) (callContent r.os)
+    (KWof r) (Resvof r) Terminal (Lof r)
+    (r.base + allocOff) (r.base + freeOff) 40 8192 (EntriesIsCanonical r real D)
+
 /-- **The heap premise of the M2 card** (design §5, R-F), at launch record `r`, Sail instance
 `real` and deployment `D` (cited at the real ones). -/
 def leanHeapPremiseM2 (r : LaunchRecord) (real : Type) [SailReal real]
     (D : DeploymentConstraints r.os) : Prop :=
-  LeanHeapPremise (CallStep r.os real D (r.tidOf r.main)) (callProj r.os) (callContent r.os)
-    (KWof r) (Resvof r) Terminal (Lof r)
+  CalledHeapPremise (CallStep r.os real D (r.tidOf r.main)) (callProj r.os) (callContent r.os)
+    (KWof r) (Resvof r) Terminal (ReachedM2 r real D) (Lof r)
     (r.base + allocOff) (r.base + freeOff) 40 8192 (EntriesIsCanonical r real D)
 
 end CertiFFI.Programs.Signer.Runtime

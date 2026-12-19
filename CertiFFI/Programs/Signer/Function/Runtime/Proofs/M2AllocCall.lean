@@ -9,7 +9,7 @@ public import CertiFFI.Card.OS.Standard.V1CallStepFacts
 `m2_alloc_call`: from `leanHeapPremiseM2 r real D` (the premise the premises.tsv row names, cited
 at the real launch record and deployment), `isCanonical_alloc_call` holds at the CONCRETE step
 `OSWitness.Standard.Call.CallStep` with the content projection and the narrowed, absorbing
-`Terminal`: the premise, the generic call rule and the call site compose with no further glue.
+`Terminal`: the caller supplies reachability at the BL source.
 `m2_terminal_absorbing`: the `Terminal` it is stated with is absorbing (`SatisfiesSafeW`'s
 requirement).
 `launch_not_entry` (burn-3 plant route): the launch state of an image-pinned run is never an
@@ -40,6 +40,7 @@ theorem m2_alloc_call (r : LaunchRecord) (real : Type) [SailReal real]
     ∃ M : HeapModel, M.Sound (Lof r) (KWof r) ∧
       ∀ (calls : List (IsaWitness.Std.UserView.Abi.VA × Σ σ : Type, CallContractW σ))
         (s : CallSt OSWitness.Linux.LinuxK) (h : Heap),
+        ReachedM2 r real D s →
         (callProj r.os s).pc = r.base + allocBlOff →
         readLE (callProj r.os s).toView (callProj r.os s).pc 4 = some allocBlWord →
         BlEntryW (CallStep r.os real D (r.tidOf r.main)) (callProj r.os) (Resvof r)
@@ -77,6 +78,18 @@ theorem launch_not_entry (r : LaunchRecord) (k0 : OSWitness.Linux.LinuxK)
     simpa [BitVec.add_comm r.base] using this
   revert h2
   decide
+
+/-- Every card entry supplies the same launch provenance used at BL sources. -/
+theorem EntriesIsCanonical.reached {r : LaunchRecord} {real : Type} [SailReal real]
+    {D : OSWitness.Deploy.DeploymentConstraints r.os} {st : CallSt OSWitness.Linux.LinuxK}
+    {bs : List (VA × Nat)} (h : EntriesIsCanonical r real D st bs) : ReachedM2 r real D st := by
+  obtain ⟨x, hx, k0, ys, ks, seq, pin, i, s, k, prev, hk, eq, el, _, _, hm, _⟩ := h
+  exact ⟨x, hx, k0, ys, ks, seq, pin, i, s, k, prev, hk, eq, el, hm⟩
+
+theorem legacy_implies_called {r : LaunchRecord} {real : Type} [SailReal real]
+    {D : OSWitness.Deploy.DeploymentConstraints r.os} (h : leanHeapPremiseM2_legacy r real D) :
+    leanHeapPremiseM2 r real D :=
+  LeanHeapPremise.toCalled h
 
 end CertiFFI.Programs.Signer.Runtime
 end
