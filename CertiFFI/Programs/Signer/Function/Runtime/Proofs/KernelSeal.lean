@@ -1,17 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Deploy.Contract
-public import CertiFFI.Programs.Signer.Function.Runtime.Defs.T3Seal
-public import OSWitness.Linux.Calls.Prctl
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SealLauncher
+public import OSWitness.Linux.OSLaws
 
-@[expose] public noncomputable section
+public section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Runtime.T3
 open CertiFFI.Programs.Signer.Function.Deploy
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Linux
-
-/-- L18. One filter, in the order read from the pinned image. -/
-def sealLauncher : Launcher := ⟨[SealFacts.filterWords]⟩
 
 /-- Two reads of the same fprog in the same pre-call view identify the same list. -/
 theorem filter_unique {i : CallInput LinuxK Nat} {xs ys : List Nat}

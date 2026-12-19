@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.SealScan
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SealScan
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.SealLayout
 
 public section
