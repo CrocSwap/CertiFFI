@@ -22,10 +22,9 @@ must be a cycle, so this view cannot by itself supply a post-seal run. -/
     sufPrev 0 p [st] 1 = some u ∧
     ∀ cyc, ¬ MemLink.SeqRunKFromWith O Rat D tidOf cyc 0 p k [st] [k, k]
 
-/-- Use the raw EC comparison from KernelStep, including on asynchronous
-entries where the exception syndrome can be stale. -/
+/-- Match KernelStep. A stale syndrome on an interrupt does not identify a system call. -/
 @[expose] noncomputable def eventStep (O : OSContract) (n : Nat) (p t u : State) : RunStep :=
-  let svc := (entryOf p t).ec = 0x15#6
+  let svc := SvcEntry p t
   let nr := callNr (userSide t)
   let args := callArgs (userSide t)
   let changed := fun i : Nat => u.mem[i]? ≠ p.mem[i]?
