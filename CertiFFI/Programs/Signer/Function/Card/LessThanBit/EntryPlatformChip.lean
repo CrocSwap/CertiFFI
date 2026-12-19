@@ -29,8 +29,12 @@ theorem chipAt {s : State} (pe : Fin gb10.peCount)
   have m := selectedMatch (s := s) pe cpu sve
   have c := entryCore s m
   have live := c.intCfg.1
+  have census : CensusReady (seeReset s).regs :=
+    ⟨counts.debugResources, counts.pmuCounters, counts.paMax, counts.zeroBlock,
+     counts.brbeRecords, counts.rmeDependencies, counts.encoding.res0Walk,
+     counts.encoding.mairEncodings, counts.encoding.gptConfig, counts.encoding.realmEL2⟩
   exact ⟨⟨live.1, live.2.2.1, gb10_params (matchedAtReset (s := s) m),
-    c.securityEncoding, counts, c.intCfg, nonSecureAtReset (s := s) c fw,
+    c.securityEncoding, census, c.intCfg, nonSecureAtReset (s := s) c fw,
     fun _ => fw.gcsEn, c.ls64Dep, c.noMteStoreOnly, c.mte4PAuth2,
     fun _ => fw.esm, fun _ _ => fw.piEn⟩, entryFeatures m, entryFeaturesOff m⟩
 
