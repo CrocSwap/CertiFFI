@@ -3,12 +3,10 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Arch.Pte
 import CertiFFI.Card.Rules.Release.Export.CT0Frame
 import CertiFFI.Card.Rules.Release.Export.SveV1Closed
-import CertiFFI.Card.Bridge.Release.TwoRun.PairReadScopeAF
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
-open IsaWitness.Release.TwoRun.PairReadScopeAF
 open ProgramWitness
 attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
 set_option autoImplicit false
@@ -37,11 +35,17 @@ theorem lowConfig (hv : untag v < 2^31) :
 
 theorem unchanged (d : BitVec 64) (h : d.toNat.testBit 10 = true) (a : Nat) (b : Bool) :
     leafUpdate a d b false = none := by
-  cases b
-  · exact leafUpdate_noaf a d
-  · rcases leafUpdate_af_cases a d with ⟨u,_⟩|⟨_,n⟩
-    · exact u
-    · rw [h] at n; contradiction
+  have mask : (1#64 <<< 10 : BitVec 64).toNat = 2 ^ 10 := by decide
+  have same : d ||| (1#64 <<< 10) = d := by
+    apply BitVec.eq_of_toNat_eq
+    apply Nat.eq_of_testBit_eq
+    intro i
+    rw [BitVec.toNat_or, Nat.testBit_or, mask, Nat.testBit_two_pow]
+    by_cases hi : i = 10
+    · subst i; simp [h]
+    · simp [Ne.symm hi]
+  cases b <;> simp [leafUpdate]
+  exact same
 
 def allowed (a : Access) (w x : Bool) : Bool :=
   if a.fetch then x else !(a.write && !w)

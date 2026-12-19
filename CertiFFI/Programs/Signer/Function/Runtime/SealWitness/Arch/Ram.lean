@@ -1,8 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Arch.State
-public import IsaWitness.ModelIface.Step.Export.UserMappedPage
-public import IsaWitness.ModelIface.Arch.Export.UserChainWalk
+public import CertiFFI.Card.OS.Standard.V1W11M.RamDefs
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness

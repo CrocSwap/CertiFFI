@@ -3,8 +3,7 @@ module
 import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformAlignment
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Arch.Controls
-public import IsaWitness.Cycle.Interface.S3.Scope
-public import IsaWitness.ModelIface.Step.Export.UserDebugRegisters
+public import CertiFFI.Card.OS.Standard.V1W11M.Debug
 import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 
 @[expose] public noncomputable section

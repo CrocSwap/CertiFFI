@@ -47,7 +47,7 @@ theorem fault (cfg : cfgAt state v = some c) (absent : ¬Present v) (a : Access)
     generalize he : c.walkFrom (memOf state) v 4 c.startLevel c.tableBase0 {} = p at hl
     obtain ⟨rs,p⟩ := p
     change p = _ at hl; subst p
-    rw [IsaWitness.Std.Translate.translate_walkErr _ _ _ _ stop he]; rfl
+    unfold translate; rw [ite_eq_right stop, he]; rfl
   · simp [h] at stop
 
 theorem present {m : MapEntry} (hm : userMap state v = some m) : Present v := by
