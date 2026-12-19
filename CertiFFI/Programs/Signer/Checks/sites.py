@@ -243,9 +243,27 @@ def runtime(img, v1, result):
     push, _ = code("push", v1, "lean_byte_array_push", 31, 31)
     dec, d = code("dec", v1, DEC, 80, 80)
     mf, m = code("decMi", v1, "mi_free", 33, 30)
+    dec_v2, dv2 = code("decV2", img, DEC, 80, 80)
     free, f = code("free", img, FREE, 41, 29)
     other, n = code("freeMi", img, "mi_free", 33, 21)
     require(d[66] >> 26 == 37 and bl_target(d[66], dec + 4 * 66) == mf, "decrement BL")
+    require(dv2[66] >> 26 == 37 and bl_target(dv2[66], dec_v2 + 4 * 66) == other, "decrement v2 BL")
+    dec_callers = [
+        ("lp_secp256k1_Secp256k1_Scalar_isCanonical", 1),
+        ("lp_secp256k1___private_Secp256k1_ECDSA_0__Secp256k1_ECDSA_highBit", 2),
+        ("lp_secp256k1_Secp256k1_FE_add", 1),
+        ("lp_secp256k1_Secp256k1_FE_half", 1),
+        ("lp_secp256k1_Secp256k1_FE_mul", 1),
+    ]
+    dec_sites = []
+    for sym, expected_n in dec_callers:
+        cs = bls(img, sym, DEC)
+        require(len(cs) == expected_n, f"expected {expected_n} BLs to {DEC} in {sym}")
+        dec_sites.extend(cs)
+    for idx_s, spc in enumerate(dec_sites):
+        w = int.from_bytes(img.read(spc, 4), "little")
+        require(w >> 26 == 37 and bl_target(w, spc) == dec_v2, f"decrement site {idx_s} BL")
+        result[f"decSite{idx_s}Word"] = w
     require(f[28] >> 26 == 5 and bl_target(f[28] | (1 << 31), free + 4 * 28) == other, "free B")
     require(m[6:8] == n[6:8], "shared mi_free register loads")
     result.update(allocShift=alloc - current, decGap=(mf - dec) // 4)
