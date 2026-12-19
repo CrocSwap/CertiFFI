@@ -9,6 +9,14 @@ open CertiFFI.Card.Rules.Std.Cycle.Call
 open SignerFacts
 set_option autoImplicit false
 
+set_option maxRecDepth 4096 in
+/-- The word list used by CodeAt matches every byte of the released card. -/
+theorem lessThanBit_call_bytes :
+    lessThanBit.card.len = 4 * lessThanBitWords.length ∧
+    lessThanBit.card.code = (List.range lessThanBit.card.len).map (fun i =>
+      (BitVec.ofNat 32 (lessThanBitWords.getD (i / 4) 0)).extractLsb' (8 * (i % 4)) 8) := by
+  decide +kernel
+
 private theorem no_bl :
     lessThanBitWords.length = 35 ∧
     (lessThanBitWords.all fun n =>
