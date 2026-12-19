@@ -22,7 +22,6 @@ open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
 set_option autoImplicit false
-attribute [local instance] D2049.RatCarrier.ratReal D2049.RatCarrier.ratLaws
 
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary
 open S3RebuildCfg SvebM1b CycleKeepsUserSplitPL CycleKeepsUserSplitPT

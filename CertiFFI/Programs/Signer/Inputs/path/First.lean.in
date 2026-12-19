@@ -8,7 +8,6 @@ open IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.Cycle Sail OSWitness.
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary
 open SvebM1b
-attribute [local instance] D2049.RatCarrier.ratReal D2049.RatCarrier.ratLaws
 attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000

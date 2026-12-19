@@ -11,7 +11,6 @@ open Sail ArmFull ArmFull.Functions OSWitness.Machine IsaWitness.Forms.Impl
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 3500000
-attribute [local instance] D2049.RatCarrier.ratReal D2049.RatCarrier.ratLaws
 
 open KitL1
 

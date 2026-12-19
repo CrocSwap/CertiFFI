@@ -20,7 +20,6 @@ open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
 set_option autoImplicit false
-attribute [local instance] D2049.RatCarrier.ratReal D2049.RatCarrier.ratLaws
 
 open SvebM1b
 theorem ready : Ready stP 0#64 (codeW 0) := by
