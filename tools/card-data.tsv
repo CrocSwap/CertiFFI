@@ -348,6 +348,7 @@ IsaWitness.Forms.Impl.Forms.Branch.BTI.body	IsaWitness.Forms.Branch.Data
 IsaWitness.Forms.Impl.Forms.Branch.BTI.data	IsaWitness.Forms.Branch.Table0
 IsaWitness.Forms.Impl.Forms.Branch.BitTest.bitMatches	IsaWitness.Forms.Branch.Data
 IsaWitness.Forms.Impl.Forms.Branch.BitTest.target	IsaWitness.Forms.Branch.Data
+IsaWitness.Forms.Impl.Forms.Branch.CBNZ.encode	IsaWitness.Forms.Branch.Data
 IsaWitness.Forms.Impl.Forms.Branch.CBNZ.exec	IsaWitness.Forms.Branch.Data
 IsaWitness.Forms.Impl.Forms.Branch.CBZ.encode	IsaWitness.Forms.Branch.Data
 IsaWitness.Forms.Impl.Forms.Branch.CBZ.exec	IsaWitness.Forms.Branch.Data
@@ -364,6 +365,7 @@ IsaWitness.Forms.Impl.Forms.Branch.GCSB.data	IsaWitness.Forms.Branch.Table0
 IsaWitness.Forms.Impl.Forms.Branch.GCSB.skipped	IsaWitness.Forms.Branch.Data
 IsaWitness.Forms.Impl.Forms.Branch.Indirect.jumpType	IsaWitness.Forms.Common.Data0
 IsaWitness.Forms.Impl.Forms.Branch.Indirect.linkTarget	IsaWitness.Forms.Common.Data3
+IsaWitness.Forms.Impl.Forms.Branch.Indirect.program	IsaWitness.Forms.Branch.Data
 IsaWitness.Forms.Impl.Forms.Branch.PAuth.authenticate	IsaWitness.Forms.Common.Data1
 IsaWitness.Forms.Impl.Forms.Branch.PAuth.next	IsaWitness.Forms.Common.Data3
 IsaWitness.Forms.Impl.Forms.Branch.PAuth.program	IsaWitness.Forms.Branch.Data
@@ -372,6 +374,7 @@ IsaWitness.Forms.Impl.Forms.Branch.RETA.body	IsaWitness.Forms.Branch.Data
 IsaWitness.Forms.Impl.Forms.Branch.RETA.data	IsaWitness.Forms.Branch.Table0
 IsaWitness.Forms.Impl.Forms.Branch.Return.program	IsaWitness.Forms.Branch.Data
 IsaWitness.Forms.Impl.Forms.Branch.TBNZ.exec	IsaWitness.Forms.Branch.Data
+IsaWitness.Forms.Impl.Forms.Branch.TBZ.encode	IsaWitness.Forms.Branch.Data
 IsaWitness.Forms.Impl.Forms.Branch.TBZ.exec	IsaWitness.Forms.Branch.Data
 IsaWitness.Forms.Impl.Forms.Branch.branchProg	IsaWitness.Forms.Common.Data2
 IsaWitness.Forms.Impl.Forms.Branch.normalizedAddress	IsaWitness.Forms.Common.Data2
@@ -1919,8 +1922,12 @@ IsaWitness.Forms.Impl.Forms.VectorLogical.FmovHalfImmediate.body	IsaWitness.Form
 IsaWitness.Forms.Impl.Forms.VectorLogical.FmovHalfImmediate.data	IsaWitness.Forms.VectorLogical.Table0
 IsaWitness.Forms.Impl.Forms.VectorLogical.FmovImmediate.body	IsaWitness.Forms.VectorLogical.Data
 IsaWitness.Forms.Impl.Forms.VectorLogical.FmovImmediate.data	IsaWitness.Forms.VectorLogical.Table0
+IsaWitness.Forms.Impl.Forms.VectorLogical.Imm.arithmetic	IsaWitness.Forms.VectorLogical.Data
+IsaWitness.Forms.Impl.Forms.VectorLogical.Imm.arithmetic.match_1	IsaWitness.Forms.VectorLogical.Data
 IsaWitness.Forms.Impl.Forms.VectorLogical.Movi.data	IsaWitness.Forms.VectorLogical.Table0
 IsaWitness.Forms.Impl.Forms.VectorLogical.Movi.execution	IsaWitness.Forms.VectorLogical.Data
+IsaWitness.Forms.Impl.Forms.VectorLogical.Movi.immediate	IsaWitness.Forms.VectorLogical.Data
+IsaWitness.Forms.Impl.Forms.VectorLogical.Movi.kind	IsaWitness.Forms.VectorLogical.Data
 IsaWitness.Forms.Impl.Forms.VectorLogical.Movi.option	IsaWitness.Forms.VectorLogical.Data
 IsaWitness.Forms.Impl.Forms.VectorLogical.Mvni.data	IsaWitness.Forms.VectorLogical.Table0
 IsaWitness.Forms.Impl.Forms.VectorLogical.Mvni.execution	IsaWitness.Forms.VectorLogical.Data
@@ -1956,6 +1963,7 @@ IsaWitness.Forms.Impl.Forms.VectorPermute.Zip2.exec	IsaWitness.Forms.VectorPermu
 IsaWitness.Forms.Impl.Forms.VectorPermute.Zip2.execution	IsaWitness.Forms.VectorPermute.Data
 IsaWitness.Forms.Impl.Forms.VectorTransfer.DupGeneral.data	IsaWitness.Forms.VectorTransfer.Table0
 IsaWitness.Forms.Impl.Forms.VectorTransfer.DupGeneral.execution	IsaWitness.Forms.VectorTransfer.Data
+IsaWitness.Forms.Impl.Forms.VectorTransfer.DupGeneral.src	IsaWitness.Forms.VectorTransfer.Data
 IsaWitness.Forms.Impl.Forms.VectorTransfer.DupGeneral.valid	IsaWitness.Forms.VectorTransfer.Data
 IsaWitness.Forms.Impl.Forms.VectorTransfer.DupScalar.data	IsaWitness.Forms.VectorTransfer.Table0
 IsaWitness.Forms.Impl.Forms.VectorTransfer.DupScalar.execution	IsaWitness.Forms.VectorTransfer.Data
@@ -1963,6 +1971,8 @@ IsaWitness.Forms.Impl.Forms.VectorTransfer.DupScalar.valid	IsaWitness.Forms.Vect
 IsaWitness.Forms.Impl.Forms.VectorTransfer.DupVector.data	IsaWitness.Forms.VectorTransfer.Table0
 IsaWitness.Forms.Impl.Forms.VectorTransfer.DupVector.execution	IsaWitness.Forms.VectorTransfer.Data
 IsaWitness.Forms.Impl.Forms.VectorTransfer.DupVector.valid	IsaWitness.Forms.VectorTransfer.Data
+IsaWitness.Forms.Impl.Forms.VectorTransfer.ElemSize.bits	IsaWitness.Forms.VectorTransfer.Data
+IsaWitness.Forms.Impl.Forms.VectorTransfer.ElemSize.dupCount	IsaWitness.Forms.VectorTransfer.Data
 IsaWitness.Forms.Impl.Forms.VectorTransfer.InsGeneral.data	IsaWitness.Forms.VectorTransfer.Table0
 IsaWitness.Forms.Impl.Forms.VectorTransfer.InsGeneral.exec	IsaWitness.Forms.VectorTransfer.Data
 IsaWitness.Forms.Impl.Forms.VectorTransfer.InsGeneral.execution	IsaWitness.Forms.VectorTransfer.Data
@@ -1972,6 +1982,8 @@ IsaWitness.Forms.Impl.Forms.VectorTransfer.InsVector.execution	IsaWitness.Forms.
 IsaWitness.Forms.Impl.Forms.VectorTransfer.Smov.data	IsaWitness.Forms.VectorTransfer.Table0
 IsaWitness.Forms.Impl.Forms.VectorTransfer.Smov.execution	IsaWitness.Forms.VectorTransfer.Data
 IsaWitness.Forms.Impl.Forms.VectorTransfer.Smov.valid	IsaWitness.Forms.VectorTransfer.Data
+IsaWitness.Forms.Impl.Forms.VectorTransfer.Source.general	IsaWitness.Forms.VectorTransfer.Data
+IsaWitness.Forms.Impl.Forms.VectorTransfer.Source.value	IsaWitness.Forms.VectorTransfer.Data
 IsaWitness.Forms.Impl.Forms.VectorTransfer.Tbl.data	IsaWitness.Forms.VectorTransfer.Table0
 IsaWitness.Forms.Impl.Forms.VectorTransfer.Tbl.exec	IsaWitness.Forms.VectorTransfer.Data
 IsaWitness.Forms.Impl.Forms.VectorTransfer.Tbx.data	IsaWitness.Forms.VectorTransfer.Table0
@@ -1979,6 +1991,9 @@ IsaWitness.Forms.Impl.Forms.VectorTransfer.Tbx.exec	IsaWitness.Forms.VectorTrans
 IsaWitness.Forms.Impl.Forms.VectorTransfer.Umov.data	IsaWitness.Forms.VectorTransfer.Table0
 IsaWitness.Forms.Impl.Forms.VectorTransfer.Umov.execution	IsaWitness.Forms.VectorTransfer.Data
 IsaWitness.Forms.Impl.Forms.VectorTransfer.Umov.valid	IsaWitness.Forms.VectorTransfer.Data
+IsaWitness.Forms.Impl.Forms.VectorTransfer.dupValue	IsaWitness.Forms.VectorTransfer.Data
+IsaWitness.Forms.Impl.Forms.VectorTransfer.readGpr	IsaWitness.Forms.VectorTransfer.Data
+IsaWitness.Forms.Impl.Forms.VectorTransfer.repeatElement	IsaWitness.Forms.VectorTransfer.Data
 IsaWitness.Forms.Impl.GprResult.footprint	IsaWitness.Forms.Common.Data0
 IsaWitness.Forms.Impl.GuardedBtiStep.formCase	IsaWitness.Forms.Common.Data1
 IsaWitness.Forms.Impl.LdstKit.Atomic128.atomic128Prog	IsaWitness.Forms.LoadStore.Data3
@@ -2031,6 +2046,7 @@ IsaWitness.Forms.Impl.LdstKit.setSP	IsaWitness.Forms.Common.Data1
 IsaWitness.Forms.Impl.LdstKit.signedVectorProg	IsaWitness.Forms.SimdFpImmediate.Data
 IsaWitness.Forms.Impl.LdstKit.singleStructureNProg	IsaWitness.Forms.SimdStructure.Data0
 IsaWitness.Forms.Impl.LdstKit.spCheckProg	IsaWitness.Forms.Common.Data2
+IsaWitness.Forms.Impl.LdstKit.speSIMDFP	IsaWitness.Forms.Common.Data1
 IsaWitness.Forms.Impl.LdstKit.st64Lower	IsaWitness.Forms.LoadStore.Data3
 IsaWitness.Forms.Impl.LdstKit.st64Prog	IsaWitness.Forms.LoadStore.Data3
 IsaWitness.Forms.Impl.LdstKit.storeVectorPair	IsaWitness.Forms.SimdFpPair.Data

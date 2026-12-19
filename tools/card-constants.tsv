@@ -234,6 +234,7 @@ IsaWitness.Export.ArchS3ReachEsb.instFacts	IsaWitness.ModelIface.Arch.Export.S3R
 IsaWitness.Export.ArchS3Straddle.instFacts	IsaWitness.ModelIface.Arch.Export.S3Straddle	IsaWitness.ModelIface.Arch.Export.S3Straddle
 IsaWitness.Export.BranchProfOff.facts	IsaWitness.ModelIface.Arch.Export.BranchProfOff	IsaWitness.ModelIface.Arch.Export.BranchProfOff
 IsaWitness.Export.BranchWriteKeep.stepReady_dir	IsaWitness.ModelIface.Step.Export.BranchWriteKeep	IsaWitness.ModelIface.Step.Export.BranchWriteKeep
+IsaWitness.Export.BranchWriteKeep.stepReady_indir	IsaWitness.ModelIface.Step.Export.BranchWriteKeep	IsaWitness.ModelIface.Step.Export.BranchWriteKeep
 IsaWitness.Export.BranchWriteKeep.stepReady_link	IsaWitness.ModelIface.Step.Export.BranchWriteKeep	IsaWitness.ModelIface.Step.Export.BranchWriteKeep
 IsaWitness.Export.C2.cfgAtControlLocal	IsaWitness.ModelIface.Step.Export.C2	IsaWitness.ModelIface.Step.Export.C2
 IsaWitness.Export.C2.translationStable	IsaWitness.ModelIface.Step.Export.C2	IsaWitness.ModelIface.Step.Export.C2
