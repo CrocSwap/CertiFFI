@@ -1,0 +1,138 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Probe.Start
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path.Probe
+open CertiFFI.Card.Tests.State
+open CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Programs.Signer.Runtime.SealWitness.Path
+open IsaWitness.Release IsaWitness.Release.Export
+open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
+open IsaWitness.Release.Instruction.Translation IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
+open IsaWitness.ModelIface.Arch.L3A.Chain IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open Sail ArmFull ArmFull.Functions
+open IsaWitness.Std.Cycle.Proof
+open IsaWitness.Forms.Impl
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
+set_option maxRecDepth 20000
+set_option maxHeartbeats 4000000
+set_option autoImplicit false
+attribute [local instance] D2049.RatCarrier.ratReal D2049.RatCarrier.ratLaws
+
+private theorem offsetOfOk {x : BitVec 64} {pa : Nat} {c : Cfg} {a : Alt} {attrs : Attrs}
+    {ng gp : Bool} (hc : cfgAt stP x = some c)
+    (ha : a ∈ (translate c (memOf stP) readAccess x).alts) (ok : a.outcome = .ok pa attrs ng gp) :
+    pa = 0x20000 + x.toNat % 2^56 := by
+  have L := layout x c hc
+  rw [show ent = W11.tbM from by funext i; simp [ent, pc0]] at L
+  obtain ⟨hlo, hpa⟩ := W11.chain_low L ha ok
+  obtain ⟨_, _, _, _, _, good, _⟩ := ok_alt_src ha ok
+  have low : upperHalf x = false := by
+    cases h : upperHalf x with
+    | false => rfl
+    | true =>
+      have off : (cfgAt stP 0xffff000000000000#64).any (fun d => d.e0pd) = true := by
+        decide +kernel
+      rw [← UserView.cfgAt_sameVARange _ x 0xffff000000000000#64
+        (by change upperHalf x = _; rw [h]; decide), hc] at off
+      have he : c.e0pd = true := off
+      simp [he] at good
+  have ia := (chainLayout_iff.mp L).2.1
+  have valid : c.vaOutOfRange readAccess x = false := by
+    simpa [Bool.or_eq_true] using (show c.vaOutOfRange readAccess x ≠ true from
+      fun h => good (by simp [h]))
+  have top : c.addrTop readAccess = 55 ∨ c.addrTop readAccess = 63 := by
+    unfold Cfg.addrTop
+    split <;> first | simp | split <;> simp
+  rcases top with ht | ht <;>
+    simp [Cfg.vaOutOfRange, ht, ia, low, field, Nat.shiftRight_eq_div_pow] at valid <;> omega
+
+theorem split_offset {x : BitVec 64} {pa : Nat} (hp : el0ReadPA? stP x = some pa) :
+    pa = 0x20000 + x.toNat % 2^56 := by
+  unfold el0ReadPA? at hp
+  cases hx : cfgAt stP x with
+  | none => rw [hx] at hp; cases hp
+  | some d =>
+    rw [hx] at hp
+    change (okResult (translate d (memOf stP) readAccess x)).bind
+      (fun p => some p.1) = some pa at hp
+    unfold okResult at hp
+    split at hp
+    · rename_i p attrs ng gp upd he
+      cases hp
+      have hm : (⟨.ok p attrs ng gp, upd⟩ : Alt) ∈ (translate d (memOf stP) readAccess x).alts :=
+        by rw [he]; exact List.mem_singleton_self _
+      exact offsetOfOk hx hm rfl
+    · cases hp
+
+theorem allBack (v : BitVec 64) : FetchBacked stP v := by
+  intro c hc a h i hi
+  obtain ⟨l, hl, h1, h2, _⟩ := chain_reads (layout v c hc) _ _ a h
+  exact backed (a + i) (.inl (by unfold W11.tbM at h1 h2; omega))
+
+theorem sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint stP := by
+  intro x y c pa hc hp a ha i hi
+  obtain ⟨l, hl, _, bound, _⟩ := chain_reads (layout y c hc) _ _ a ha
+  unfold W11.tbM at bound
+  have := split_offset hp
+  omega
+
+theorem wna : KitMem.WriteNoAlias stP 0x800#64 16 := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro x _ j hj pa h k
+    refine ⟨j, hj, ?_⟩
+    have e := Nat.add_left_cancel ((split_offset k).symm.trans (split_offset h))
+    apply BitVec.eq_of_toNat_eq
+    simp only [KitMem.untag, BitVec.toNat_and, show (0x00ffffffffffffff#64).toNat =
+      2 ^ 56 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]
+    exact e
+  · intro j hj pa hp y c acc hc d hd
+    obtain ⟨l, hl, _, bound, _⟩ := chain_reads (layout y c hc) _ _ d hd
+    unfold W11.tbM at bound
+    have := split_offset hp
+    omega
+  · intro x pa _ hp j hj c acc hc d hd i hi
+    obtain ⟨l, hl, _, bound, _⟩ := chain_reads (layout _ c hc) _ _ d hd
+    unfold W11.tbM at bound
+    have := split_offset hp
+    omega
+
+def checkW (i : Nat) : Option Cfg → Bool
+  | some c => (okResult (translate c byteP ⟨false,false,true,true⟩ (0x800#64 + BitVec.ofNat 64 i))).isSome
+  | none => false
+
+def checkL (i : Nat) : Option Cfg → Bool
+  | some c => match (translate c byteP ⟨false, true, false, true⟩ (0x800#64 + BitVec.ofNat 64 i)).leaf with
+    | some (_, _, d, _) => !(c.attrs ⟨false, true, false, true⟩ d.toNat).device
+    | none => true
+  | none => true
+
+theorem wa : (List.range 16).all (fun i => checkW i (cfgAt stP 0#64)) = true := by decide +kernel
+theorem la : (List.range 16).all (fun i => checkL i (cfgAt stP 0#64)) = true := by decide +kernel
+
+theorem same (i : Nat) (hi : i < 16) : cfgAt stP (0x800#64 + BitVec.ofNat 64 i) = cfgAt stP 0#64 :=
+  SvebViewKeep.cfgAt_sameHalf stP _ _ (by
+    rw [BitVec.getLsbD, Nat.testBit_lt_two_pow]
+    · decide
+    · rw [BitVec.toNat_add, BitVec.toNat_ofNat, BitVec.toNat_ofNat]; omega)
+
+theorem wr (i : Nat) (hi : i < 16) :
+    (el0Write? stP (0x800#64 + BitVec.ofNat 64 i)).isSome := by
+  have h := List.all_eq_true.mp wa i (List.mem_range.mpr hi)
+  unfold el0Write?
+  rw [same i hi, mem]
+  cases hx : cfgAt stP 0#64 <;> rw [hx] at h <;> exact h
+
+theorem leaf (i : Nat) (hi : i < 16) :
+    IsaWitness.Release.Export.ReadReadyView.NormalLeaf stP (0x800#64 + BitVec.ofNat 64 i) := by
+  intro c hc level a d t hl
+  have h := List.all_eq_true.mp la i (List.mem_range.mpr hi)
+  rw [← same i hi, hc] at h
+  rw [mem] at hl
+  simp only [checkL, hl, Bool.not_eq_true'] at h
+  exact h
+
+end CertiFFI.Programs.Signer.Runtime.SealWitness.Path.Probe
+end
