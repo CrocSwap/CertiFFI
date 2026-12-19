@@ -15,6 +15,11 @@ import gates
 
 
 def check(work):
+    for exc in [ValueError("absent capture"), subprocess.SubprocessError("replay error")]:
+        with patch.object(gates, "verified_generated_sources", side_effect=exc):
+            if gates.c_const(work, []) != [f"C-const replay failed: {exc}"]:
+                raise SystemExit("missing C-const replay diagnostic")
+
     def build(name, source):
         path = work / (name + ".lean")
         path.write_text(source)

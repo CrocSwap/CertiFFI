@@ -2240,7 +2240,6 @@ def c_const(root, mods):
     # boss 06:38Z: one pin source; the rendered rows must equal the render of the facts TSV
     rp = os.path.join(root, "tools", "render_premises.py")
     if os.path.isfile(rp):           # premises.tsv cites @facts:; it must render against the facts table
-        import subprocess
         for f in tables or [None]:
             if f is None:
                 v.append("tools/render_premises.py exists but tools/facts/ has no table"); break
