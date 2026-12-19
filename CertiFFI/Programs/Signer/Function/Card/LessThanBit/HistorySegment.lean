@@ -42,7 +42,6 @@ theorem segEnds_predT
       IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset b) (pa + 8 + BitVec.ofNat 64 j))
     (leafB : ∀ j < 32, (Translate.el0ReadByte? (seeReset b) (pb + 8 + BitVec.ofNat 64 j)).isSome →
       IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset b) (pb + 8 + BitVec.ofNat 64 j))
-    (walks : FetchBacked base (seeReset b))
     (cfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset b) = some acc ∧
       Translate.InScope (seeReset b) (seeReset b).regs._PC acc c ∧ c.oaBits < 56)
     (resident : ResidentX base pa pb b) :
@@ -55,7 +54,7 @@ theorem segEnds_predT
     ⟨lo, fun j s start before hs => win.2 j s start (by omega) hs⟩
   have el0 : a.regs.PSTATE.EL = 0#2 := by rw [← envChain_regs chain]; exact el
   have entry := prior i a current prev el0
-  exact ⟨EntryTransfer.at_segment entry chain ram rdd leafA leafB walks cfg0, resident,
+  exact ⟨EntryTransfer.at_segment entry chain ram rdd leafA leafB cfg0, resident,
     segEnds_viewKept run ends lazy rseq sep⟩
 
 /-- The guarded deployment route uses the same pre-action endpoint and
