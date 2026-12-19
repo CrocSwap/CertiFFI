@@ -6,7 +6,7 @@ public import CertiFFI.Card.Tests.State.W11.Debug
 public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 public import CertiFFI.Card.Tests.State.CycleKeepsUserSplitPLWitness
-public import CertiFFI.Card.Rules.Release.Export.SvcCycle
+public import IsaWitness.Release.Export.SvcCycle
 public import CertiFFI.Card.Rules.Release.Export.CardProgress
 public import CertiFFI.Card.Execution.Release.Export.SveObserver
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSvc
@@ -523,7 +523,7 @@ end CertiFFI.Programs.SealTest.Function.W1Seal
 /-!
 # IsaWitness.Release.Export.W1SealCycle
 
-The seal witness's first cycle (contract W1, D2049): IsaWitness's `SvcCycle.svcCycle` instantiated
+The seal witness's first cycle (contract W1, D2049): IsaWitness's `SvcCycle.svcCycle_af` instantiated
 at the seal's first state `stP` (`W1State`), so its hypotheses are jointly satisfiable at a real
 state. From `stP` (`SVC #0` at PC 0) the Sail cycle runs and ends in an SVC exception entry
 (`ESR.EC = 0x15`) to EL1/EL2, with `stP`'s EL0 configuration at every VA, its memory, and its
@@ -644,9 +644,13 @@ theorem svcCycle_stP (real : Type) [SailReal real] [SailReal.Laws real] :
     ⟨H.ready, H.hacc, H.tr, H.noResidual, H.noStep, H.hnoReset, H.hnoIllegal, H.syncCfg,
       H.nonSecure, H.hdataBacked⟩
   have hIn : Translate.InScope stP stP.regs._PC acc c := by cases H.tr <;> assumption
-  exact CertiFFI.Card.Rules.Release.Export.SvcCycle.svcCycle (real := real)
-    IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr H hcs hRS svcHost
-    (by rw [svcWord FH]; exact Option.some_ne_none _) btype0 regime (noUpd hIn.cfg H.hacc)
+  obtain ⟨v, cycle, level, _, _, ec, pc, cfg, alt, member, memory⟩ :=
+    IsaWitness.Release.Export.SvcCycle.svcCycle_af (real := real)
+      IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr H hcs hRS svcHost
+      (by rw [svcWord FH]; exact Option.some_ne_none _) btype0 regime
+  refine ⟨v, cycle, level, ec, pc, cfg, ?_⟩
+  rw [memory, noUpd hIn.cfg H.hacc alt member]
+  rfl
 
 end Cycle
 

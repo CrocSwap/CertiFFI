@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.SvcCycleAF
+public import CertiFFI.Card.Rules.Release.Export.FetchUpdateView
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SvcVarAF
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStoreArmAF
 public import CertiFFI.Card.Rules.Release.Export.CardProgress
@@ -13,9 +13,9 @@ public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 /-!
 # [X] `Release.Export.SvcCycleAFWitness`: AF=0 code-leaf witness for `SvcCycleAF` (Doug D2169)
 
-Instantiates `SvcCycleAF.svcCycle_af` (no `noUpd`) at `SvcVarAF.stSvcAF` (where `AF = 0` on the
+Instantiates `SvcCycle.svcCycle_af` (no `noUpd`) at `SvcVarAF.stSvcAF` (where `AF = 0` on the
 code leaf, `HA = 1`, and every fetch alt has `alt.update.isSome`), AND exercises every preservation
-lemma in `SvcCycleAF` jointly on the post-cycle state `v`.
+lemma in `FetchUpdateView` jointly on the post-cycle state `v`.
 -/
 
 @[expose] public noncomputable section
@@ -33,7 +33,7 @@ open CertiFFI.Card.Rules.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWAF CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SvcVarAF
 open IsaWitness.Release.Export.ReadReadyView
-open CertiFFI.Card.Rules.Release.Export.SvcCycleAF CertiFFI.Card.Rules.Release.Export.ReadReadyView
+open CertiFFI.Card.Rules.Release.Export.FetchUpdateView CertiFFI.Card.Rules.Release.Export.ReadReadyView
 open IsaWitness.Release.TwoRun
 set_option autoImplicit false
 set_option maxRecDepth 20000
@@ -165,9 +165,9 @@ theorem startSvcAF (real : Type) [SailReal real] [SailReal.Laws real] :
   rw [hwSvc] at h
   exact h
 
-/-- **D2169 Piece 3 joint AF=0 SVC witness**: instantiates `SvcCycleAF.svcCycle_af` (no `noUpd`)
+/-- **D2169 Piece 3 joint AF=0 SVC witness**: instantiates `SvcCycle.svcCycle_af` (no `noUpd`)
 at `stSvcAF` (where `AF = 0` on the code leaf, `HA = 1`, and every fetch alt has `update.isSome`),
-AND exercises every preservation lemma in `SvcCycleAF` jointly on the post-cycle state `v`. -/
+AND exercises every preservation lemma in `FetchUpdateView` jointly on the post-cycle state `v`. -/
 theorem svcCycle_af_witness (real : Type) [SailReal real] [SailReal.Laws real] :
     ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (v : State),
       (__TopLevel (real := real) () : SailM Unit) stSvcAF = .ok () v ∧
@@ -259,8 +259,8 @@ theorem svcCycle_af_witness (real : Type) [SailReal real] [SailReal.Laws real] :
   have hsc : S3RunScope real @LandScopeQ357S IsaWitness.Release.Export.FormInventory.fullInventory
       stSvcAF := by
     have h := B.hRS; rw [seeReset_stSvcAF] at h; exact h
-  obtain ⟨v, htop, hel, hesr, hpcv, hcfgv, hmemv⟩ :=
-    svcCycle_af (real := real) IsaWitness.Export.C2.cfgAtControlLocal
+  obtain ⟨v, htop, hel, _, _, hesr, hpcv, hcfgv, hmemv⟩ :=
+    IsaWitness.Release.Export.SvcCycle.svcCycle_af (real := real) IsaWitness.Export.C2.cfgAtControlLocal
       IsaWitness.Export.S4.s4_fetchInstr H hcs hsc hhost hsvcW hbt hreg
   have hwr : acc.write = false := by
     have hha : ifetchAcc stRegsOnly = some acc :=

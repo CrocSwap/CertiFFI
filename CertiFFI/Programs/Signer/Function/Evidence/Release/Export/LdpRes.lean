@@ -1586,9 +1586,9 @@ theorem ldp_ne0_exit_poll
         have hostU : Translate.runVal (TranslationRegime EL0) u = some .Regime_EL20 := by
           obtain ⟨_, f⟩ := IsaWitness.Std.Translate.Proof.cfgAt_facts hIn.cfg
           rw [f.regime, host _ _ hIn.cfg]
-        have hostE := (CertiFFI.Card.Rules.Release.Export.SvcCycle.regime_of_cfgEq hIn.cfg
+        have hostE := (IsaWitness.Release.Export.SvcCycle.regime_of_cfgEq hIn.cfg
           (cfgEn _)).trans hostU
-        obtain ⟨-, cfgT, -⟩ := CertiFFI.Card.Rules.Release.Export.SvcCycle.keeps_of_receipt lvl receipt0
+        obtain ⟨-, cfgT, -⟩ := IsaWitness.Release.Export.SvcCycle.keeps_of_receipt lvl receipt0
           (by rw [ePS]; exact H.ready.el0) (by rw [ePS]; exact H.ready.aarch64)
           ((cfgEn _).trans hIn.cfg) hostE
         have dZ : ∀ l ∈ IsaWitness.Std.ArchFacts.translationControlLocs,

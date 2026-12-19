@@ -1,195 +1,30 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.FormInventory
-public import CertiFFI.Card.Rules.Release.Export.SvcCycle
+public import IsaWitness.Release.Export.SvcCycle
 public import CertiFFI.Card.Rules.Release.TwoRun.TranslatePres
 public import CertiFFI.Card.Rules.Release.Export.ReadReadyView
 public import IsaWitness.ModelIface.Arch.Export.C3
 public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
 
-/-!
-# [X] `Release.Export.SvcCycleAF`: `svcCycle` without `noUpd` + AF-only view preservation (D2169)
-
-Drops the fetch-walk-makes-no-update hypothesis `noUpd` from `SvcCycle.svcCycle` (at `d4b9df5ea`,
-taking `H : S3HypFullG`, `hbt : s.regs.PSTATE.BTYPE = 0#2`, concluding `EC = 0x15` unconditionally):
-
-* `svcCycle_af`: exact same hypotheses as `SvcCycle.svcCycle` minus `noUpd`, exact same conclusions
-  except `v.mem = s.mem` is replaced by the precise hardware AF-update relation
-  `∃ alt ∈ (translate c (memOf s) (accessOf acc true) s.regs._PC).alts,
-    v.mem = applyUpdate c.ee s.mem alt.update`.
-* `flagStep_of_fetchUpdate` / `afOnlyFlagStep_of_fetchUpdate`: derive `FlagStep` and
-  `AFOnlyFlagStep` as corollaries.
-* Checked view- and range-preservation lemmas (nothing assumed):
-  - `el0FetchPA?_eq_of_afOnly` (same PA, feeds `ResidentX` and `RangeOK.fetch`);
-  - `el0ReadPA?_eq_of_afOnly` (same PA);
-  - `el0Write?_eq_of_afOnly` (same PA, feeds `RangeOK.write`);
-  - `normalLeaf_keep_of_flagStep` (preserves `NormalLeaf`, feeds `RangeOK.leaf`);
-  - `walkReads_eq_of_flagStep`, `backedRam_keep_of_flagStep`, and `walkBacked_keep_of_flagStep`
-    (same walk read set and `BackedRam` domain preserved, feeds `RangeOK.walks` / `FetchBackedOn`);
-  - `mem_get?_eq_of_writable_fetchUpdate` (from `DataMemoryBacked.tablesProtected`: EL0-writable PAs
-    are untouched by the fetch AF update);
-  - `mem_get?_eq_of_readDisj_fetchUpdate` and `el0ReadByte?_eq_of_readDisj_fetchUpdate` (from
-    `ReadDescDisjoint`: EL0-readable bytes are unchanged across the fetch AF update).
--/
-
+/-! Consequences of a fetch descriptor update for the card's view and
+memory ranges. The instruction and its actual update come from IsaWitness. -/
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
-open CertiFFI.Card.Execution.Proof.Entry
-open CertiFFI.Card.Execution.Release.Export.Host
-open CertiFFI.Card.Rules.Release.Export.SvcCycle
+open IsaWitness.Release.Export.SvcCycle
 open CertiFFI.Card.Rules.Release.TwoRun
 open CertiFFI.Card.Rules.Release.TwoRun.FlagStep
-namespace CertiFFI.Card.Rules.Release.Export.SvcCycleAF
+namespace CertiFFI.Card.Rules.Release.Export.FetchUpdateView
 open IsaWitness.Release.Export.ReadReadyView (NormalLeaf)
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Exception IsaWitness.Std.Regime IsaWitness.Std.Translate
 open IsaWitness.Std.Release IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.User.Entry
-open IsaWitness.Forms.Impl CertiFFI.Card.Execution.Release.Export.Retry
+open IsaWitness.Forms.Impl
 open IsaWitness.ModelIface.Step.Export.UserSvcObserver
-open CertiFFI.Card.Execution.Release.Export.Host CertiFFI.Card.Rules.Release.Export.SvcCycle
 open IsaWitness.Release.TwoRun CertiFFI.Card.Rules.Release.Export.ReadReadyView
 set_option autoImplicit false
-
-/-! ## Part 1: `svcCycle_af` (precise memory update, no `noUpd`) -/
-
-theorem svcCycle_af
-    [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts] [IsaWitness.ModelIface.Step.StepFacts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchCongr.Open]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.Internal.Receipt.Transport.Facts]
-    [IsaWitness.ModelIface.Step.S3Undef.Facts]
-    [IsaWitness.ModelIface.ModelFacts.ForArch]
-    [IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
-    [IsaWitness.ModelIface.Step.S3ExecSet.Facts]
-    [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
-    [IsaWitness.ModelIface.Step.S3MemHelpers.Facts]
-    [IsaWitness.ModelIface.Arch.S3Fetch.Facts]
-    [IsaWitness.ModelIface.Step.UserSvc.Facts] [IsaWitness.ModelIface.Step.UserSyncEnd.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreAlg.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreCompose.Facts]
-    [IsaWitness.ModelIface.Arch.ArchFacts.Exception.Internal.RestoreComposeMono.Facts]
-    [IsaWitness.Cycle.Proof.S3V2Top.Leaves]
-    [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
-    [IsaWitness.ModelIface.Step.UserEndFrame.Facts]
-    {real : Type} [SailReal real] [SailReal.Laws real]
-    {inv : InventoryWitnesses} [facts : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory]
-    {s : State} {c : Translate.Cfg} {acc : AccessDescriptor}
-    (hCL : ArchFacts.CfgAtControlLocal) (hS4 : s4_fetchInstr_stmt)
-    (H : S3HypFullG fullInventory inv s c acc) (cfg : CfgScope s)
-    (scope : S3RunScope real @LandScopeQ357S inv s)
-    (host : SvcHost s) (hw : Boundary.cycleSvcWord s ≠ none) (hbt : s.regs.PSTATE.BTYPE = 0#2)
-    (hreg : Translate.runVal (TranslationRegime EL0) s = some .Regime_EL20) :
-    ∃ v, (__TopLevel (real := real) () : SailM Unit) s = .ok () v ∧
-      (v.regs.PSTATE.EL = EL1 ∨ v.regs.PSTATE.EL = EL2) ∧
-      ((Boundary.entryEsr v).toNat >>> 26) % 64 = 21 ∧ (projRegs v).pc - 4#64 = (projRegs s).pc ∧
-      (∀ va, Translate.cfgAt v va = Translate.cfgAt s va) ∧
-      (∃ alt ∈ (Translate.translate c (Translate.memOf s) (Translate.accessOf acc true)
-          s.regs._PC).alts, v.mem = Translate.applyUpdate c.ee s.mem alt.update) := by
-  obtain ⟨req, p, u, draw, pending⟩ :
-      ∃ req p u, cycleDraws s = .ok req p ∧ TakePendingInterrupts req p = .ok false u := by
-    unfold Boundary.cycleSvcWord at hw
-    cases h : Exception.SvcDecode.cycleA64Word s with
-    | none => rw [h] at hw; exact (hw rfl).elim
-    | some w => exact pendingFalse h
-  obtain ⟨s2, drawn, s3, b, reset, pre, addr⟩ :=
-    facts.s3_partPrefix inv s c acc H req p u draw pending
-  have reach : ReachFetch s b drawn := ⟨req, p, u, s2, s3, draw, pending, reset, pre, addr⟩
-  obtain ⟨fetch, _⟩ := facts.s3_partFetch inv s c acc H b drawn reach
-  rcases fetch with ⟨alt, member, pa, a, g, k, f, _, out, fetched, _⟩ | ⟨_, _, _, bad, _⟩
-  case inr =>
-    exact (hw (cycleSvcWord_fetch_error H.ready.aarch64 H.hnoReset reach bad)).elim
-  let w := altWord s c alt pa
-  obtain ⟨d, cl⟩ := classify_of_word inv w (H.classified alt member pa a g k out)
-    (H.witnessed alt member pa a g k out)
-  obtain ⟨x, mid⟩ := facts.s3_partMid inv s c acc H b drawn w f reach fetched
-  have atX : ReachExec s f x drawn w := ⟨b, reach, fetched, mid⟩
-  obtain ⟨ready, halt, _⟩ := facts.s3_partReadyExec inv s c acc H f x drawn w d atX cl
-  obtain ⟨cs, mem, ctx, decode⟩ := s3_decodeExecute_of_classify real inv w d cl x ready halt
-  have form : ExecForm real inv w x x d cs := ⟨mem, ctx, .inl ⟨cl, rfl⟩⟩
-  have svc := svcWord_of_reachExec H.ready.aarch64 H.hnoReset hw atX
-  have user := (facts.reachExec_execInv H atX).1.1
-  have hostX := svcHost_of_reachExec hCL hS4 host H atX
-  have FH : IsaWitness.Std.SveV1.FetchHyp s c acc :=
-    ⟨H.ready, H.hacc, H.tr, H.noResidual, H.noStep, H.hnoReset, H.hnoIllegal, H.syncCfg,
-      H.nonSecure, H.hdataBacked⟩
-  have hIn : Translate.InScope s s.regs._PC acc c := by cases H.tr <;> assumption
-  have dX : ∀ l ∈ ArchFacts.translationControlLocs,
-      ∀ y ∈ IsaWitness.Std.Cycle.InstrFrame.prefixFp ++
-        IsaWitness.Std.Cycle.InstrFrame.fetchFp ++ IsaWitness.ModelIface.Step.S3ExecChain.userMidFp,
-      y.overlaps l = false := by decide +kernel
-  have agX : Agree ArchFacts.translationControlLocs s.regs x.regs :=
-    IsaWitness.Std.Cycle.InstrFrame.reachExec_agree dX hS4 FH atX
-  have cfgX : ∀ va, Translate.cfgAt x va = Translate.cfgAt s va := fun va => hCL s x va agX
-  have hcx : Translate.cfgAt x s.regs._PC = some c := (cfgX _).trans hIn.cfg
-  have hrx := (regime_of_cfgEq hIn.cfg (cfgX _)).trans hreg
-  obtain ⟨altF, inAF, memX⟩ :
-      ∃ altF ∈ (Translate.translate c (Translate.memOf s) (Translate.accessOf acc true)
-        s.regs._PC).alts, x.mem = Translate.applyUpdate c.ee s.mem altF.update := by
-    obtain ⟨_, hCF, _, _, _, _, _, altF, inAF, _, _, _, _, _, hmF, _⟩ :=
-      IsaWitness.Std.SveV1.fetchInstrOk IsaWitness.ModelIface.Arch.S3Fetch.Facts.singleAlt hS4 FH
-        reach fetched
-    obtain ⟨sX', hmid', _, hmX, _⟩ :=
-      IsaWitness.ModelIface.Step.S3ExecChain.Facts.userMid_step f .__A64 w hCF
-    have e : sX' = x := (EStateM.Result.ok.inj (hmid'.symm.trans mid)).2
-    subst e
-    exact ⟨altF, inAF, hmX.trans hmF⟩
-  have bx : x.regs.PSTATE.BTYPE = 0#2 := (reachExec_btype hCL hS4 H atX).trans hbt
-  obtain ⟨z, run, ⟨ne, ep, pc⟩, ecZ, levZ, cfZ, memZ⟩ : ∃ t, (cs.prog real d.fields).run x =
-      .error (.User (.Error_ExceptionTaken ())) t ∧ HostExit x.regs._PC t ∧
-      ((Boundary.entryEsr t).toNat >>> 26) % 64 = 21 ∧
-      (t.regs.PSTATE.EL = EL1 ∨ t.regs.PSTATE.EL = EL2) ∧
-      (∀ va, Translate.cfgAt t va = Translate.cfgAt x va) ∧ t.mem = x.mem := by
-    have eq : fullInstance.data svcForm = some Forms.System.Svc.data := rfl
-    have can : fullInventory svcForm =
-        some (fullInstance.valid svcForm Forms.System.Svc.data eq).toWitness := by
-      unfold fullInventory IsaWitness.Forms.Api.Instance.inventory
-      split
-      · rename_i d' hd
-        cases Option.some.inj (hd.symm.trans eq)
-        rfl
-      · rename_i hd
-        rw [eq] at hd
-        cases hd
-    obtain ⟨hf, he⟩ := decoded_svc can H.invCanon svc cl
-    clear cl form decode
-    obtain ⟨f', W, hi, x'⟩ := d
-    dsimp only at hf he cs mem ⊢
-    subst hf
-    obtain rfl := eq_of_heq he
-    exact hostProgramFrame (real := real) user hostX bx cs mem x' hcx hrx
-  obtain ⟨v, _, _, finish, _⟩ := s3_partTaken_bound_finalV2 real inv s c acc H cfg
-    f x x drawn w d cs atX form (scope f x x drawn w d cs atX form) z run ne
-  have de := (decode (by
-    intro e y he
-    rw [run] at he
-    cases he
-    rfl)).trans run
-  have top : (__TopLevel (real := real) () : SailM Unit) s = .ok () v := by
-    refine topLevel_of_body real s H.ready.cfg.debugOff draw pending reset
-      (userBody_err real pre ?_ (execHandler_taken drawn z) finish.1)
-    dsimp only [w] at mid de
-    simp only [bind, EStateM.bind, addr, fetched, mid, de]
-  obtain ⟨eq, _, hel, esr⟩ := entryEnd_regs finish ep ne
-  have dZ : ∀ l ∈ ArchFacts.translationControlLocs,
-      ∀ y ∈ IsaWitness.ModelIface.Step.UserEndFrame.userEndFp,
-      y.overlaps l = false := by decide +kernel
-  have agZ : Agree ArchFacts.translationControlLocs z.regs v.regs :=
-    IsaWitness.Std.Cycle.InstrFrame.agree_of_singletons fun l hl =>
-      IsaWitness.ModelIface.Step.UserEndFrame.Facts.userEnd_agree z v ep.1 (fun hs => by
-        have hr := ep.2 hs
-        exact ⟨hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2.1, hr.2.2.2.2.2.1,
-          hr.2.2.2.2.2.2⟩)
-        finish.1 l (dZ l hl)
-  refine ⟨v, top, by rw [hel]; exact levZ, by rw [esr]; exact ecZ, ?_,
-    fun va => (hCL z v va agZ).trans ((cfZ va).trans (cfgX va)),
-    ⟨altF, inAF, finish.2.1.memPreserved.trans (memZ.trans memX)⟩⟩
-  have pz : (projRegs z).pc = elrAt z.regs := by simp [projRegs, ne]
-  have px : (projRegs x).pc = x.regs._PC := by simp [projRegs, user.1.1.user.el0]
-  rw [eq, pz, pc ecZ, ← px, projRegs_of_reachExec hCL hS4 H atX, BitVec.add_sub_cancel]
 
 /-! ## Part 2: `FlagStep` / `AFOnlyFlagStep` corollaries & view/range preservation -/
 
@@ -774,4 +609,4 @@ theorem el0ReadByte?_eq_of_readDisj_fetchUpdate {s v : State} {va₀ : BitVec 64
   rw [applyUpdate_get?_ne_of_outside cx.ee v.mem upd₂ pa hpa_ne2,
       applyUpdate_get?_ne_of_outside cx.ee s.mem upd₁ pa hpa_ne1, hget]
 
-end CertiFFI.Card.Rules.Release.Export.SvcCycleAF
+end CertiFFI.Card.Rules.Release.Export.FetchUpdateView

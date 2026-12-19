@@ -10,7 +10,7 @@ public import IsaWitness.ModelIface.Step.Export.UserFaultConfig
 public import IsaWitness.ModelIface.Step.Export.C2
 public import IsaWitness.ModelIface.Step.Interface.UserEndFrame
 public import IsaWitness.ModelIface.Step.Export.UserEndFrame
-public import CertiFFI.Card.Rules.Release.Export.SvcCycle
+public import IsaWitness.Release.Export.SvcCycle
 import IsaWitness.ModelIface.Core.Export.InstrFrameFacts
 import CertiFFI.Card.Execution.Cycle.Export.MemFetchProj
 
@@ -29,7 +29,7 @@ vector slot, offset `0`), and `HCR_EL2` is the cycle start's. From the observed 
 
 open CertiFFI.Card.Execution.Release.Export.FetchFaultAt
 open CertiFFI.Card.Rules.Release.Export.CardFetchAbort
-open CertiFFI.Card.Rules.Release.Export.SvcCycle
+open IsaWitness.Release.Export.SvcCycle
 set_option autoImplicit false
 
 open Sail ArmFull ArmFull.Functions
@@ -250,8 +250,8 @@ theorem el_ne0_fetchAbort_exit_poll [IsaWitness.ModelIface.Step.StepFacts]
       (cfgE va).trans (cfg4 va)
     have hc : Translate.cfgAt entry u.regs._PC = some c := (cfgEu _).trans hIn.cfg
     have hostE : Translate.runVal (TranslationRegime EL0) entry = some .Regime_EL20 :=
-      (CertiFFI.Card.Rules.Release.Export.SvcCycle.regime_of_cfgEq hIn.cfg (cfgEu _)).trans host
-    obtain ⟨-, cfgT, -⟩ := CertiFFI.Card.Rules.Release.Export.SvcCycle.keeps_of_receipt hlv obs0 elEn
+      (IsaWitness.Release.Export.SvcCycle.regime_of_cfgEq hIn.cfg (cfgEu _)).trans host
+    obtain ⟨-, cfgT, -⟩ := IsaWitness.Release.Export.SvcCycle.keeps_of_receipt hlv obs0 elEn
       (pe.2.1.trans (rw4.trans H.ready.aarch64)) hc hostE
     have hcfg : ∀ x, Translate.cfgAt s' x = Translate.cfgAt u x := fun x =>
       (cfgS x).trans ((cfgT x).trans (cfgEu x))

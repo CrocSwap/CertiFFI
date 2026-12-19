@@ -2,7 +2,7 @@
 module
 
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbFaultWitness
-public import CertiFFI.Card.Rules.Release.Export.SvcCycle
+public import IsaWitness.Release.Export.SvcCycle
 import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 
 /-!
@@ -39,7 +39,7 @@ theorem regime : runVal (TranslationRegime EL0) stF = some .Regime_EL20 := by
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbFaultWitness.cfgAt_stF (0x1000#64)
   have hC : cfgAt stC (0x1000#64) = some c := e.symm.trans hF
   have r : runVal (TranslationRegime EL0) stF = runVal (TranslationRegime EL0) stC :=
-    CertiFFI.Card.Rules.Release.Export.SvcCycle.regime_of_cfgEq (s := stC) (s' := stF) hC e
+    IsaWitness.Release.Export.SvcCycle.regime_of_cfgEq (s := stC) (s' := stF) hC e
   exact r.trans CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.regime
 
 /-- EL2 is enabled at `stF`. -/
