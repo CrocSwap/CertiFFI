@@ -41,18 +41,16 @@ theorem localRange_of_cov (h : SealCovRange S.actual) : LocalRange S := by
   exact (h b hb _ c (pos.trans ho) e he).2
 
 omit inp in
+private theorem ordinary {P : Prop} (h : P ∨ False) : P := h.resolve_right id
+
+omit inp in
 private theorem classified {log : List ConcurrencyInterfaceV1.Event}
     (walk : Thread.CoveredTTW Thread.armCls log) {e} (he : e ∈ log) :
     SealCovered e := by
-  have h := walk e he
-  unfold SealCovered
-  split
-  · trivial
-  · rcases h with h | h
-    · exact h
-    · split at h
-      · contradiction
-      · contradiction
+  cases e with
+  | memWrite pa n va kind value tag =>
+    cases kind <;> cases value <;> first | exact True.intro | exact ordinary (walk _ he)
+  | _ => exact True.intro
 
 /-- Under the per-log TTW condition, classification is automatic. This leaves
 precisely the local address bounds, even when the log has walk writes. -/
