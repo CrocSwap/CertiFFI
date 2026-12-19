@@ -2,9 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
-public import IsaWitness.Release.Export.EntryA64
-public import IsaWitness.Release.Export.EntryA64End
-public import IsaWitness.Release.Export.BtypeNextCycle
+public import CertiFFI.Card.Bridge.Release.EntryPhases
 
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
@@ -42,7 +40,15 @@ theorem from_end {x z t : State} (body : ExecW x z)
     cases eq'
     exact ⟨level, kept, BtypeNextCycle.userEnd_ok_btypeNext (t := t) done,
       (EntryA64.afterRetire body event done).2⟩
-  · obtain ⟨w, endw, kept, level⟩ := SveV1.finishTaken (exec_to_end body.1) body.1.1.btt
+  · obtain ⟨hSR, hNS⟩ := body.1
+    have ep : StepInt.CycleEpilogueReady z := by
+      refine (cycleEpilogueReady_iff z).2 ⟨hSR.off.speIdle, fun _ =>
+        (cycleEndRouting_iff z).2 ?_⟩
+      refine ⟨hNS.1, hNS.2.1, hNS.2.2, hSR.user.noAArch32Above, hSR.user.aa64el0,
+        ?_, hSR.off.mdscr.1⟩
+      rw [hSR.user.el0]
+      exact fun disabled => False.elim ((by decide : _ ≠ _) disabled)
+    obtain ⟨w, endw, kept, level⟩ := SveV1.finishTaken ep hSR.btt
     have eq : EStateM.Result.ok () w = .ok () t := endw.symm.trans done
     cases eq
     exact ⟨level.trans body.1.1.user.el0, kept, BtypeNextCycle.userEnd_ok_btypeNext (t := t) done,
