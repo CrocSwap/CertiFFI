@@ -36,5 +36,9 @@ elab "seal_width% " id:ident : term => do
   let some s := (← getConstInfo name).value? | throwError "missing image chunk"
   return (← widthProof 64 s).2
 
+/-- Explicit characters allow the small byte checker to avoid reducing the
+UTF-8 decoder. The equality to the ELF literal is checked separately. -/
+elab "seal_chars% " s:str : term => pure (toExpr s.getString.toList)
+
 end CertiFFI.Programs.Signer.Runtime.Seal.ProgramWitness
 end

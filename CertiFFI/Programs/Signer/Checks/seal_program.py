@@ -89,6 +89,10 @@ def render(img, fields):
 
 def generate(img, stage):
     from fixtures import seal_fields
+    scalar, size, _ = img.sym("lp_secp256k1_Secp256k1_Words_scalarModulus___closed__0_value")
+    if size != 40 or img.read(scalar, 8) != bytes((0, 0, 0, 0, 40, 0, 0, 0)):
+        raise ValueError("unexpected scalar constructor layout")
+    selection(img, stage, "ScalarHeader", [("scalarHead", scalar, 8)])
     directory = stage / DIRECTORY
     directory.mkdir(parents=True, exist_ok=True)
     with (directory / "Pins.lean").open("x") as out:
@@ -120,7 +124,7 @@ def width_modules(img):
                           "set_option autoImplicit false", ""])
             for j in range(a, b):
                 c = chunks[j]
-                lines.append(f"private theorem len_{c} : {c}.length = {sizes[j]} := seal_width% {c}")
+                lines.append(f"theorem len_{c} : {c}.length = {sizes[j]} := seal_width% {c}")
             data = "String.join [\n  " + ",\n  ".join(", ".join(chunks[k:k+10])
                     for k in range(a,len(chunks),10)) + "]" if a else f"seg{i}"
             lines.extend(["", "set_option maxRecDepth 8000 in", "set_option maxHeartbeats 3500000 in",
@@ -146,3 +150,91 @@ def pins(img, fields):
              "@[expose] public section", f"namespace {ns}"]
     lines.extend(f"def {k} : Nat := {v}" for k, v in values.items())
     return "\n".join(lines + [f"end {ns}", "end", ""])
+
+
+def _names(i, a, b):
+    return "[\n    " + ",\n    ".join(
+        ", ".join(f"s{i}c{k}" for k in range(j, min(j+10, b))) for j in range(a,b,10)) + "]"
+
+
+def _select_chunk(i, j, contents):
+    """Build one verified random-access reader per selected image chunk."""
+    key = f"sel{i}_{j}"
+    a = j * 2208
+    size = len(contents)
+    raw = contents[a:a+2208]
+    length = len(raw)
+    last = (size + 2207) // 2208
+    stop = min((j // 160 + 1) * 160, last)
+    buf = ["", f"private theorem {key}Tail : (String.join {_names(i,j,last)}).length = {2*(size-a)} := by"]
+    for k in range(j,stop):
+        rest = max(0, size-(k+1)*2208)
+        buf.append(f"  refine widthCons (m := {2*min(2208,size-k*2208)}) (n := {2*rest}) len_s{i}c{k} ?_")
+    buf.append("  simp" if stop == last else f"  exact width{i}From{stop}")
+    buf.extend([f"private theorem {key}Piece : Extract seg{i} {a} {length} (fileByte s{i}c{j}) :=",
+                f"  selectChunk {_names(i,0,j)} s{i}c{j} {_names(i,j+1,last)}",
+                f"    width{i}From0 {key}Tail (by decide) len_s{i}c{j}"])
+    data = []
+    proof = ""
+    fun = ""
+    for k in range(0,length,46):
+        name = f"{key}Chars{k//46}"
+        line = raw[k:k+46]
+        data.append(f'private def {name} : List Char := seal_chars% "{line.hex()}"')
+        term = f"(literalBytes {name} {len(line)} (by decide +kernel))"
+        proof = f"(combine {proof}\n    {term})" if k else term
+        fun = f"(combineBytes {k} {fun}\n    (charsByte {name}))" if k else f"(charsByte {name})"
+    buf.extend(data)
+    buf.extend([f"private def {key}Read : Nat → BitVec 8 :=\n  {fun}",
+                f"private theorem {key}Decode : Decoded s{i}c{j} {length} {key}Read :=\n  {proof}",
+                f"private theorem {key} : Extract seg{i} {a} {length} {key}Read :=",
+                f"  extracted {key}Piece {key}Decode"])
+    return buf
+
+
+def selection(img, stage, module, requests):
+    """Emit kernel-checked ELF slices. Request offsets are pre-bias VAs."""
+    import re
+    if not re.fullmatch(r"[A-Z][a-zA-Z0-9_]*", module):
+        raise ValueError("invalid selection module")
+    ns = "CertiFFI.Programs.Signer.Runtime.Seal.ProgramWitness"
+    lines = ["/- SPDX-License-Identifier: Apache-2.0 -/", "module",
+             "public import " + ".".join(DIRECTORY.parts) + ".Select",
+             "", "@[expose] public noncomputable section", f"namespace {ns}",
+             "open SignerImage", "set_option autoImplicit false", "set_option maxRecDepth 8000",
+             "set_option maxHeartbeats 3500000"]
+    seen = set()
+    for name, offset, n in requests:
+        if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_]*", name) or name in seen or not 0 < n <= 64:
+            raise ValueError("invalid or duplicate selection request")
+        seen.add(name)
+        i, = [i for i, s in enumerate(img.loads[:2])
+              if s["vaddr"] <= offset < offset+n <= s["vaddr"] + s["filesz"]]
+        seg = img.loads[i]
+        raw = img.d[seg["off"]:seg["off"]+seg["filesz"]]
+        start = offset - seg["vaddr"]
+        chunk, inner = divmod(start, 2208)
+        end = (start + n - 1) // 2208
+        for j in range(chunk,end+1):
+            if (i,j) not in seen:
+                lines.extend(_select_chunk(i,j,raw))
+                seen.add((i,j))
+        values = ", ".join(str(v) for v in raw[start:start+n])
+        lines.extend(["", f"def bytes_{name} (i : Nat) : BitVec 8 := [{values}].getD i 0",
+                      f"theorem {name} : Extract seg{i} {start} {n} bytes_{name} := by"])
+        if chunk == end:
+            lines.append(f"  exact subExtract sel{i}_{chunk} {inner} {n} (by decide) (by decide +kernel)")
+        else:
+            k = 2208-inner
+            lines.append(f"  exact joinExtract (m := {k}) (n := {n-k})")
+            lines.append(f"    (subExtract sel{i}_{chunk} {inner} {k} (by decide) (by decide +kernel))")
+            lines.append(f"    (subExtract sel{i}_{end} 0 {n-k} (by decide) (by decide +kernel))")
+        lift = "virtualText" if i else "virtualRO"
+        lines.extend([f"theorem virtual_{name} (i : Nat) (h : i < {n}) :",
+                      f"    virtualByte (BitVec.ofNat 64 (bias + {offset}) + BitVec.ofNat 64 i) = bytes_{name} i :=",
+                      f"  {lift} {name} (by decide) i h"])
+    lines.extend(["", f"end {ns}", "end", ""])
+    target = stage / DIRECTORY / (module+".lean")
+    target.parent.mkdir(parents=True,exist_ok=True)
+    with target.open("x") as out:
+        out.write("\n".join(lines))
