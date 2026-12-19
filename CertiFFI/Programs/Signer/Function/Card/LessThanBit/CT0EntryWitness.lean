@@ -29,11 +29,13 @@ below `0x4000` (`tablesPublic_stS`), outside `secW`; `QuietPend` holds at `stS` 
 `condA_witness` applies `condA` to them at the SveV1Closed instance (as `CT0Close.ct0C_closed`).
 
 Witness note (reviewer-2 LOW (d)): `pa = pb = 0`, so both operands are the same object and
-`hLimbA` / `hLimbB` are one fact here; the deployment's distinct-operand case is not exercised.
+`hLimbA` / `hLimbB` are one fact in `condA_witness`.
+The paired model in `distinct_condA` below checks distinct operands at `0` and `0x40`.
 `pa` and `pb` are not free at `stS`: `CardEntryU` ties them to `x0` and `x1`, both `0` there.
 Witness note (reviewer-2 LOW-1): the limb bytes (PA `0x20008 …`) sit on the SAME physical page as
 the code (PA `0x20080 …`). `CodePAs` is byte-level, so the witness is valid, but this is a
-model-level layout, not the deployment layout (D-CT0LAYOUT excludes code-page sharing). -/
+model-level layout. D-CT0LAYOUT excludes code-page sharing. The same limitation applies to
+the paired model, as `distinct_controls` shows for all 140 code bytes. -/
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0EntryWitness
@@ -160,6 +162,27 @@ theorem distinct_condA (k : Bool) :
     (CT0Run.codePAs_stK k) _ (by decide) (by decide) CT0WF.quiet (CT0Entry.walkBase_stK k)
   exact CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.tablesPublic_stK
     k _ (fun p hp => by unfold secK; omega)
+
+/-- Both paired entries reject a one-byte shift of either object and a
+secret classification on any single code byte. The positive entries and
+the shared physical page also show why byte exclusion cannot supply the
+deployment rule excluding code-page sharing. -/
+theorem distinct_controls (k : Bool) (n : Nat) (hn : n < 140) :
+    CardEntryC I0 hI0 (real := Rat) 0x80#64 0#64 0x40#64 secK (stK k) ∧
+    (¬ CardEntryC I0 hI0 (real := Rat) 0x80#64 1#64 0x40#64 secK (stK k)) ∧
+    (¬ CardEntryC I0 hI0 (real := Rat) 0x80#64 0#64 0x41#64 secK (stK k)) ∧
+    (¬ CardEntryC I0 hI0 (real := Rat) 0x80#64 0#64 0x40#64
+      (fun p => secK p ∨ p = 0x20080 + n) (stK k)) ∧
+    (∀ o : Nat, o = 0 ∨ o = 0x40 → ∀ i < 32,
+      secK (0x20000 + (o + 8 + i)) ∧
+      (0x20000 + (o + 8 + i)) / 4096 = (0x20080 + n) / 4096) := by
+  refine ⟨(distinct_condA k).1, fun h => ?_, fun h => ?_, fun h => ?_, ?_⟩
+  · exact (by decide : (1#64).toNat % 8 ≠ 0) h.2.2.2.1
+  · exact (by decide : (0x41#64).toNat % 8 ≠ 0) h.2.2.2.2
+  · exact (CT0Run.codePAs_iff k _).mp h.2.1 n hn (.inr rfl)
+  · intro o ho i hi
+    exact ⟨
+      EntryTransfer.necessary_byte k o ho i hi (EntryTransfer.missing_byte k o ho i hi).1, by omega⟩
 
 /-- **The CT0 claim's non-vacuity witness** (Doug D2084, the claims.tsv witness of
 `CT0Close.ct0C_closed`): the type `#phasec_witness` generates from `CT0LessThanBitC`. The CT0
