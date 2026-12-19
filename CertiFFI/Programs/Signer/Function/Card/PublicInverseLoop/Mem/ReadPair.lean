@@ -286,4 +286,16 @@ theorem ldp_same_rt_clobbers_lo (r : ArmFull.Regs) :
   rw [h]
   decide
 
+/-- Countercontrol (V review `9d74`): at valid `FrameOk 0x1070#64`, `spFrame = 0xfd0` and
+`x29 - 24 = 0xff8`, so `ldp [x29, #-24]` crosses the 4 KiB page boundary between its first
+8-byte half (`[0xff8, 0x1000)`) and its second 8-byte half (`[0x1000, 0x1008)`). Each 8-byte
+half stays within one page (`ldp_halves_samePage4k`), but the 16-byte pair does NOT. -/
+theorem ldp_neg24_page_cross_countercontrol :
+    FrameOk 0x1070#64 ∧
+    fpFrame 0x1070#64 + (-24#64) = 0xff8#64 ∧
+    ¬ samePage4k (fpFrame 0x1070#64 + (-24#64)) ((fpFrame 0x1070#64 + (-24#64)) + 8#64) := by
+  refine ⟨⟨by decide, by decide, by decide⟩, ?_, ?_⟩
+  · unfold fpFrame spFrame; decide
+  · unfold samePage4k fpFrame spFrame; decide
+
 end CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop.Mem
