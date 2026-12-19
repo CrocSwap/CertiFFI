@@ -277,4 +277,27 @@ theorem first_sail_encoding :
   refine ⟨t, bad, step.1, el, good.2.2, rfl, el, fun h => ?_⟩
   exact (EntryTransfer.after_sail (by decide) inv.2 h el).2.2 rfl
 
+/-- The first model cycle clears the pending field and transfers its
+previous value to BTYPE. A changed live BTYPE alone loses the raw step
+while the zero pending field and EL0 are retained. -/
+theorem first_sail_btype :
+    ∃ t bad : State, OSWitness.Machine.SailCycleV42 Rat (stK true) t ∧
+      t.regs.PSTATE.BTYPE = 0#2 ∧ Register.BTypeNext.get (seeReset t).regs = 0#2 ∧
+      bad = { t with regs := { t.regs with PSTATE := { t.regs.PSTATE with BTYPE := 1#2 } } } ∧
+      bad.regs.PSTATE.EL = 0#2 ∧ Register.BTypeNext.get (seeReset bad).regs = 0#2 ∧
+      ¬ OSWitness.Machine.SailCycleV42 Rat (stK true) bad := by
+  obtain ⟨entry, _, _, _, t, start, _, step⟩ := first_cycle_input
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, inv, _⟩ := entry.1
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, fetched, aligned, _⟩ := inv.2
+  have check (u : State) := EntryTransfer.branch_after_fetched (t := u) start fetched aligned
+    (nonRaiser_words 0 (by decide))
+    (Words.formAvoidsOkPL_sub Words.invNoLs64_sub (Hav.hav_all 0 (by decide)))
+    (by decide +kernel)
+  have el := step.2.2.2
+  obtain ⟨live, pending⟩ := check t step.1 el
+  have zero := (EntryTransfer.ct_system true).btypeNext
+  let bad := { t with regs := { t.regs with PSTATE := { t.regs.PSTATE with BTYPE := 1#2 } } }
+  refine ⟨t, bad, step.1, live.trans zero, pending, rfl, el, pending, fun h => ?_⟩
+  exact (by decide : (1#2 : BitVec 2) ≠ 0#2) ((check bad h el).1.trans zero)
+
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0EntryWitness

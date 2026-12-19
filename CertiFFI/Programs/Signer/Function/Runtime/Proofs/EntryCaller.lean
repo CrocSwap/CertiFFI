@@ -22,12 +22,13 @@ theorem caller_word :
     Forms.Branch.BL.encode x35 = word 35 ∧
     LineCert.WordStatic (word 35) ∧ NonRaiserWord (word 35) = true ∧
     FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
-      rebuildAvoid (word 35) ∧
+      (rebuildAvoid ++ SvebM1b.btLocs) (word 35) ∧
+    (word 35).extractLsb' 12 20 ≠ SvebM1b.eretTop ∧
     ∀ (lb : BitVec 64) (r : Regs),
       Forms.Branch.BL.target x35 r = lb + BitVec.ofNat 64 Facts.lessThanBitOff ↔
       r._PC = lb + isCanonicalOff + 4 * 35 := by
   refine ⟨by decide +kernel, by decide +kernel, enc_35, static_35, by decide +kernel,
-    CardJoinKit.formAvoidsOkPL_append_drop hav_35, ?_⟩
+    hav_35, by decide +kernel, ?_⟩
   intro lb r
   have atPC : Forms.Branch.BL.target x35 { r with _PC := lb + isCanonicalOff + 4 * 35 } =
       lb + BitVec.ofNat 64 Facts.lessThanBitOff := by
