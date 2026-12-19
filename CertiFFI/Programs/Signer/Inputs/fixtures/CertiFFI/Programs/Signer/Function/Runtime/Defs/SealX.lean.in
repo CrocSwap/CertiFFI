@@ -243,7 +243,7 @@ action predicate depends on success, a view proof, or card conclusions. -/
 structure Source where
   actual : Receipt → Prop
   atomicOK : Receipt → Nat → RunStep → Prop
-  effects : LinuxK → Nat → Stop → Prop
+  termFP : LinuxK → Nat → Nat → Prop
 
 variable (g : Setup) (a : Input) (r : LaunchRecord) (real : Type) [SailReal real]
   (D : DeploymentConstraints r.os) (S : Source)
@@ -254,7 +254,7 @@ def Project (x : RealRun) (k : LinuxK) (s : State) (ys : List State) (ks : List 
     ∃ kf sf, IndexedView r.os real D (r.tidOf r.main) r.main s k
       b.history.seq b.history.ks ks kf sf ∧
       b.history.ks.getLast? = some kf ∧
-      Endpoint r.os real (r.tidOf r.main) S.effects kf sf x b.ending
+      OSWitness.Standard.D2633.EndpointF r.os real S.termFP (r.tidOf r.main) kf sf x b.ending
 
 /-- All D executions and all receipts, including empty and failing prefixes.
 The setup, deployment and source are scoped to a at this application. -/
@@ -274,7 +274,7 @@ def TotalProjection : Prop :=
     IndexedView r.os real D (r.tidOf r.main) r.main b.start b.kernel
       b.history.seq b.history.ks ks kf sf ∧
     b.history.ks.getLast? = some kf ∧
-    Endpoint r.os real (r.tidOf r.main) S.effects kf sf b.run b.ending
+    OSWitness.Standard.D2633.EndpointF r.os real S.termFP (r.tidOf r.main) kf sf b.run b.ending
 
 def SealHeap : Prop :=
   leanHeapPremiseM2 r real D (X g a) (Project r real D S)

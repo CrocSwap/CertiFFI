@@ -359,6 +359,7 @@
     "CertiFFI/Programs/Signer/Function/Evidence/Release/TwoRun/CalleeSummary/Push/TraceImage.lean",
     "CertiFFI/Programs/Signer/Function/Evidence/Release/TwoRun/CalleeSummary/Step/AdrpFields.lean",
     "CertiFFI/Programs/Signer/Function/Evidence/Release/TwoRun/CalleeSummary/Step/LoadR.lean",
+    "CertiFFI/Programs/Signer/Function/Runtime/Defs/CloneImage.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/Defs/IscPlant.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/Defs/MimallocP2.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/Defs/SealFacts.lean",

@@ -355,6 +355,7 @@
 /Function/Runtime/Defs/IscPlant.lean
 /Function/Runtime/Defs/MimallocP2.lean
 /Function/Runtime/Defs/SealFacts.lean
+/Function/Runtime/Defs/CloneImage.lean
 /Function/Runtime/Defs/SealX.lean
 /Function/Runtime/Defs/SignerFacts.lean
 /Function/Runtime/Defs/SignerFacts/Data0.lean

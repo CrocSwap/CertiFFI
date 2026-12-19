@@ -103,6 +103,21 @@ def kit_fields(img, base):
                 kitRd=first & 31, kitHi=(first >> 5) & 524287, kitLo=(first >> 29) & 3)
 
 
+def clone_fields(img):
+    """Require exactly one MOVZ X8,#220 followed by SVC #0 in executable _Fork."""
+    start, words = img.words("_Fork")
+    mov = 0xd2800000 | (220 << 5) | 8
+    pairs = [i for i, pair in enumerate(zip(words, words[1:])) if pair == (mov, 0xd4000001)]
+    if len(pairs) != 1:
+        raise ValueError("expected one clone instruction pair in _Fork")
+    i = pairs[0]
+    pc = start + 4 * i
+    if not any(seg["flags"] & 1 and seg["vaddr"] <= pc
+               and pc + 8 <= seg["vaddr"] + seg["filesz"] for seg in img.loads):
+        raise ValueError("clone instructions outside executable file data")
+    return dict(clonePC=pc, cloneMov=words[i], cloneSvc=words[i + 1])
+
+
 def seal_fields(img):
     """Resolve the wrapper return, literal loads, and relocated callback slots."""
     import factsloc
@@ -141,6 +156,7 @@ def generate(img, raw, base, stage):
     values = fields(img, wp)
     values.update(kit_fields(img, base))
     values.update(seal_fields(img))
+    values.update(clone_fields(img))
     root = Path(__file__).resolve().parents[1] / "Inputs" / "fixtures"
     templates = sorted(p for p in root.rglob("*") if p.is_file())
     if not templates or any(not p.name.endswith(".lean.in") for p in templates):

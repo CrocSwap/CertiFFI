@@ -1,0 +1,11 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Runtime.Clone
+
+/-- ELF virtual address at zero load bias. -/
+def pc0 : Nat := 0x@@clonePC:x@@
+def codeW (i : Nat) : BitVec 32 := if i = 0 then 0x@@cloneMov:x@@ else 0x@@cloneSvc:x@@
+
+end CertiFFI.Programs.Signer.Runtime.Clone
+end
