@@ -65,6 +65,25 @@ attribute [local instance high] CertiFFI.Card.Rules.Release.Export.SveV1Closed.m
 attribute [local instance high] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
 attribute [local instance high] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
+/-- Model facts for the fixed-view frame theorem, including paths from a seal cut. -/
+theorem card_viewFrame_closed {vvar vdso fa D tidOf main F} :
+    type_of% (card_viewFrame (I := CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0) (hI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0) (inv := Words.invNoLs64) (real := Rat)
+      (hfull := rfl) (vvar := vvar) (vdso := vdso) (fa := fa) (D := D) (tidOf := tidOf)
+      (main := main) (F := F)
+      (hCL := IsaWitness.Export.C2.cfgAtControlLocal) (hS4 := IsaWitness.Export.S4.s4_fetchInstr)
+      (hP := ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+        IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩)
+      (hClean := CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean (I := CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0) (hI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0))
+      (hDraws := CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe (I := CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0) (hI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0) Rat)) :=
+  card_viewFrame (I := CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0) (hI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0) (inv := Words.invNoLs64) (real := Rat)
+      (hfull := rfl) (vvar := vvar) (vdso := vdso) (fa := fa) (D := D) (tidOf := tidOf)
+      (main := main) (F := F)
+      (hCL := IsaWitness.Export.C2.cfgAtControlLocal) (hS4 := IsaWitness.Export.S4.s4_fetchInstr)
+      (hP := ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+        IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩)
+      (hClean := CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean (I := CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0) (hI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0))
+      (hDraws := CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe (I := CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0) (hI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0) Rat)
+
 /-- **THE claim (boss 22:58Z)**: `card_v1C'` (the frame instance, `CardLtbV1F`) closed over its
 typeclass premises at the SveV1Closed instance, with `inv := invNoLs64` (`hfull := rfl`), `real := Rat`
 (D2045) and the five model facts discharged by their IsaWitness Export theorems (l6-prove 23:31Z).

@@ -850,27 +850,11 @@ private theorem inWindow_mono {x : RealRun} {main : Nat} {ys : List State} {i0 :
   ⟨h0, fun j sj hj hj' => h.2 j sj hj (by omega)⟩
 
 include hCL hS4 hP hClean hDraws in
-/-- **J6'T, the card from `TrustV`.** For every execution of the v1 Linux deployment, the view
-`TrustV` gives (one existential; `trustV_seqView`: it is a `SeqViewV1` view) satisfies: at every
-card entry, an EL0 view state `s0` at own-step boundary `i0` whose user side (the run's: `hys`)
-satisfies `CardEntryU`, the line holds (`LinuxQuiet ∧ BodyXV` with `g0 := track s0.regs.gpr`, so
-`g0.x0/x1/x30 = pa/pb/ret`) or has returned or left EL0 at every boundary `i` of the card window
-reached before the first block and the first stop.
-Discharged: everything `card_v1X` discharges; the entry's `BodyXV` (surge `bodyXV_of_entry`, its
-system half from `TrustV`'s window clause at `i0`), the entry's `LinuxQuiet` (`TrustV`), `hout`/`hx`
-(`CardEntryU.retLine/retLow`), the inventory facts at `inv = invNoLs64` (the card fetches no LS64
-form: `Words.form_noLs64`). `Trust`/`hSingle` are gone: `TrustV` carries the view.
-Inputs, by class: trusted `hTV` (deployment premise `TrustV`); OPEN, B1/B2: `hRes` (resume
-re-establishes `BodyXV`; its target's system half is `TrustV`'s), `hEnv` (an env chain keeps the
-line; its endpoint's system half, view on `F` and quietness are `TrustV`'s `OwnStepW`). Both are
-stated for every `g0` and object values.
-The EL0 hypothesis at `i0` is about the view state; the run fixes only its user side. Scope:
-POST-SEAL entries only (`Sealed` at `s0`, a run fact; Doug option A). -/
-theorem card_v1T {vvar vdso : VA}
+/-- The induction uses just the indexed window and its length. -/
+theorem card_viewT {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
     {F : VA → Prop}
-    {L : RealRun → (linuxOS vvar vdso fa).K → List State → List (linuxOS vvar vdso fa).K → Prop}
     (base lb : BitVec 64)
     (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64)
@@ -921,10 +905,9 @@ theorem card_v1T {vvar vdso : VA}
         ViewKept (linuxOS vvar vdso fa) F k (userSide s) kp (userSide p)) →
       Gx s0 kE kp p)
     (sealOff : Nat)
-    (hTV : TrustVP vvar vdso fa real D tidOf main F base lb img sealOff L)
-    (x : RealRun) (hx' : D.Executes x) :
-    ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
-      SeqViewV1Data (linuxOS vvar vdso fa) real D tidOf main x k0 ys ks ∧ L x k0 ys ks ∧
+    (x : RealRun) (ys : List State) (ks : List (linuxOS vvar vdso fa).K)
+    (hlen : ks.length = ys.length + 1)
+    (hT : TrustVBody vvar vdso fa real D tidOf main F base lb img sealOff x ys ks) :
       ∀ (i0 : Nat) (s0 : State) (kE : (linuxOS vvar vdso fa).K)
         (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
         prevState x main ys i0 = some s0 → ks[i0]? = some kE → s0.regs.PSTATE.EL = 0#2 →
@@ -952,9 +935,6 @@ theorem card_v1T {vvar vdso : VA}
           ∀ y : BitVec 64, y.getLsbD 55 = false →
             Translate.el0ReadByte? s' y = Translate.el0ReadByte? p y) := by
   subst hfull
-  obtain ⟨k0, ys, ks, hV, hLx, hT⟩ := hTV x hx'
-  obtain ⟨-, -, hlen, -, -, -⟩ := id hV
-  refine ⟨k0, ys, ks, hV, hLx, ?_⟩
   intro i0 s0 kE a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hkE hel0 hU hSeal hFc i hwin hi hnb hns
   obtain ⟨hQ, hWin, hOwn⟩ := hT i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hel0 hU hSeal
   have hS0 : CardEntryS base pa pb s0 :=
@@ -1069,6 +1049,112 @@ theorem card_v1T {vvar vdso : VA}
         hel')
     · exact absurd ⟨hsel, hpc⟩ (hwin.2 j s h1 h2 hs)
     · exact absurd hsel hne
+
+include hCL hS4 hP hClean hDraws in
+/-- **J6'T, the card from `TrustV`.** For every execution of the v1 Linux deployment, the view
+`TrustV` gives (one existential; `trustV_seqView`: it is a `SeqViewV1` view) satisfies: at every
+card entry, an EL0 view state `s0` at own-step boundary `i0` whose user side (the run's: `hys`)
+satisfies `CardEntryU`, the line holds (`LinuxQuiet ∧ BodyXV` with `g0 := track s0.regs.gpr`, so
+`g0.x0/x1/x30 = pa/pb/ret`) or has returned or left EL0 at every boundary `i` of the card window
+reached before the first block and the first stop.
+Discharged: everything `card_v1X` discharges; the entry's `BodyXV` (surge `bodyXV_of_entry`, its
+system half from `TrustV`'s window clause at `i0`), the entry's `LinuxQuiet` (`TrustV`), `hout`/`hx`
+(`CardEntryU.retLine/retLow`), the inventory facts at `inv = invNoLs64` (the card fetches no LS64
+form: `Words.form_noLs64`). `Trust`/`hSingle` are gone: `TrustV` carries the view.
+Inputs, by class: trusted `hTV` (deployment premise `TrustV`); OPEN, B1/B2: `hRes` (resume
+re-establishes `BodyXV`; its target's system half is `TrustV`'s), `hEnv` (an env chain keeps the
+line; its endpoint's system half, view on `F` and quietness are `TrustV`'s `OwnStepW`). Both are
+stated for every `g0` and object values.
+The EL0 hypothesis at `i0` is about the view state; the run fixes only its user side. Scope:
+POST-SEAL entries only (`Sealed` at `s0`, a run fact; Doug option A). -/
+theorem card_v1T {vvar vdso : VA}
+    {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
+    {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
+    {F : VA → Prop}
+    {L : RealRun → (linuxOS vvar vdso fa).K → List State → List (linuxOS vvar vdso fa).K → Prop}
+    (base lb : BitVec 64)
+    (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
+    (hfull : inv = Words.invNoLs64)
+    (hRes : ∀ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) k p t s' k',
+      BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+        base g0 p → EntryStep real p t →
+      (linuxOS vvar vdso fa).Event p t k (tidOf main) (.resume s' (tidOf main) k') →
+      ViewKept (linuxOS vvar vdso fa) F k (userSide t) k' (userSide s') →
+      (∀ va, InFc base g0.x0 g0.x1 va → F va) →
+      (s'.regs.PSTATE.EL = 0#2 → CardEntryS base g0.x0 g0.x1 s' ∧ ResidentX base g0.x0 g0.x1 s') →
+      BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+        base g0 s')
+    (hEnv : ∀ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) {k s kp p},
+      LinuxQuiet (tidOf main) F k (userSide s) ∧
+        BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+        base g0 s →
+      EnvChain (linuxOS vvar vdso fa) D (tidOf main) k s kp p →
+      (∀ va, InFc base g0.x0 g0.x1 va → F va) →
+      (p.regs.PSTATE.EL = 0#2 → CardEntryS base g0.x0 g0.x1 p ∧ ResidentX base g0.x0 g0.x1 p ∧
+        ViewKept (linuxOS vvar vdso fa) F k (userSide s) kp (userSide p) ∧
+        LinuxQuiet (tidOf main) F kp (userSide p)) →
+      LinuxQuiet (tidOf main) F kp (userSide p) ∧
+        BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+        base g0 p)
+    (Gx : State → OSWitness.Linux.LinuxK → OSWitness.Linux.LinuxK → State → Prop)
+    (hGx0 : ∀ s0 kE pa pb, CardEntryS base pa pb s0 → Gx s0 kE kE s0)
+    (hGxcyc : ∀ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) s0 kE k p s', Gx s0 kE k p →
+      BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+        base g0 p → UserCycle real inv p s' →
+      (∀ x : BitVec 64, x.getLsbD 55 = false →
+        Translate.el0ReadByte? s' x = Translate.el0ReadByte? p x) →
+      (s'.regs.PSTATE.EL = 0#2 → CardEntryS base g0.x0 g0.x1 s' ∧ ResidentX base g0.x0 g0.x1 s') →
+      Gx s0 kE k s')
+    (hGxres : ∀ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) s0 kE k p t s' k', Gx s0 kE k p →
+      BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+        base g0 p → EntryStep real p t →
+      (∀ x, Translate.el0ReadByte? t x = Translate.el0ReadByte? p x) →
+      (linuxOS vvar vdso fa).Event p t k (tidOf main) (.resume s' (tidOf main) k') →
+      ViewKept (linuxOS vvar vdso fa) F k (userSide t) k' (userSide s') →
+      (∀ va, InFc base g0.x0 g0.x1 va → F va) →
+      (s'.regs.PSTATE.EL = 0#2 → CardEntryS base g0.x0 g0.x1 s' ∧ ResidentX base g0.x0 g0.x1 s') →
+      Gx s0 kE k' s')
+    (hGxenv : ∀ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) s0 kE {k s kp p},
+      BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+        base g0 s → Gx s0 kE k s →
+      EnvChain (linuxOS vvar vdso fa) D (tidOf main) k s kp p →
+      (p.regs.PSTATE.EL = 0#2 → CardEntryS base g0.x0 g0.x1 p ∧ ResidentX base g0.x0 g0.x1 p ∧
+        ViewKept (linuxOS vvar vdso fa) F k (userSide s) kp (userSide p)) →
+      Gx s0 kE kp p)
+    (sealOff : Nat)
+    (hTV : TrustVP vvar vdso fa real D tidOf main F base lb img sealOff L)
+    (x : RealRun) (hx' : D.Executes x) :
+    ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
+      SeqViewV1Data (linuxOS vvar vdso fa) real D tidOf main x k0 ys ks ∧ L x k0 ys ks ∧
+      ∀ (i0 : Nat) (s0 : State) (kE : (linuxOS vvar vdso fa).K)
+        (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
+        prevState x main ys i0 = some s0 → ks[i0]? = some kE → s0.regs.PSTATE.EL = 0#2 →
+        CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s0) →
+        Sealed lb sealOff (userSide s0) →
+        (∀ va, InFc base pa pb va → F va) →
+      ∀ i, InWindow x main ys i0 ret i → i ≤ ys.length →
+        (∀ j, i0 ≤ j → j < i →
+          NoBlockAt (linuxOS vvar vdso fa) real D (tidOf main) x main ys ks j) →
+        (∀ j, i0 ≤ j → j < i → NoStopAt (fun k s => (s.regs._PC = ret ∧
+          Final a0 a1 a2 a3 b0 b1 b2 b3 (track s0.regs.gpr) s ∧ Gx s0 kE k s) ∨
+          s.regs.PSTATE.EL ≠ 0#2) x main ys ks j) →
+        (∀ s k, prevState x main ys i = some s → ks[i]? = some k →
+          (LinuxQuiet (tidOf main) F k (userSide s) ∧
+            BodyXV I hI inv (XView base pa pb a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+              base (track s0.regs.gpr) s) ∨
+          ((s.regs._PC = ret ∧ Final a0 a1 a2 a3 b0 b1 b2 b3 (track s0.regs.gpr) s ∧
+            Gx s0 kE k s) ∨ s.regs.PSTATE.EL ≠ 0#2)) ∧
+        (∀ j s s' k k' kp p, i0 ≤ j → j < i → prevState x main ys j = some s →
+          ys[j]? = some s' → ks[j]? = some k → ks[j + 1]? = some k' →
+          EnvChain (linuxOS vvar vdso fa) D (tidOf main) k s kp p →
+          (p.regs.PSTATE.EL = 0#2 → CardEntryS base pa pb p ∧ ResidentX base pa pb p ∧
+            ViewKept (linuxOS vvar vdso fa) F k (userSide s) kp (userSide p)) →
+          SailCycleV42 real p s' → p.regs.PSTATE.EL = 0#2 → s'.regs.PSTATE.EL = 0#2 →
+          ∀ y : BitVec 64, y.getLsbD 55 = false →
+            Translate.el0ReadByte? s' y = Translate.el0ReadByte? p y) := by
+  obtain ⟨k0, ys, ks, hV, hLx, hT⟩ := hTV x hx'
+  exact ⟨k0, ys, ks, hV, hLx, card_viewT I hI inv hCL hS4 hP hClean hDraws base lb img hfull
+    hRes hEnv Gx hGx0 hGxcyc hGxres hGxenv sealOff x ys ks hV.2.2.1 hT⟩
 
 end EntryQuiet
 
