@@ -9,6 +9,16 @@ namespace CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop
 def entryOff : Nat := @site{loopEntry}
 def wordCount : Nat := @site{loopCount:dec}
 
+/-- Immediate setup and continuation of the direct call in PublicInverse_inverse.
+    Offsets are relative to the image load base. -/
+def callerCount : Nat := @site{loopCounter:dec}
+def returnOff : Nat := @site{loopReturn}
+def resumeWord : BitVec 32 := @site{loopResume}#32
+def x5Off : Nat := @site{loopX5}
+def x6Off : Nat := @site{loopX6}
+def x5Data : Array (BitVec 8) := #[@site{fieldsLoopX5}]
+def x6Data : Array (BitVec 8) := #[@site{fieldsLoopX6}]
+
 def wordRows : Array (Array (BitVec 32)) := #[
 @site{fieldsLoopWords}]
 
