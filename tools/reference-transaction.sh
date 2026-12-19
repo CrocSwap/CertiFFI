@@ -40,10 +40,10 @@
 #     are re-run (burn-3 S1); a change during the land refuses it.
 #  0. tools/lock.tsv of the new commit has the sha256 pinned in $GIT_COMMON_DIR/phasec-lock.sha256
 #     (outside the repo, integrator-owned; burn-3 F1), so a commit cannot change a check and relock it.
-#     The hook itself (burn-3 F1b; not gates.py, whose G-lock could be disabled) then checks every row
-#     of that lock against the new commit's objects: each `file` row's hash, and every file under a
-#     `frozen` prefix has a row. So the gates.py, semantic.lean.in and registries it runs are the
-#     pinned ones unless the pin itself was changed (boss).
+#     The hook itself (burn-3 F1b; not gates.py, whose G-lock could be disabled) then checks the lock
+#     against the new commit's objects. Doug D2589: the lock covers ONLY tools/gates.py and this hook
+#     (tools/reference-transaction.sh): both rows must be present with matching hashes; registries and
+#     other scripts are not locked (other rows, if any, are ignored).
 #     The lander's .lake/build is deleted before the build (its traces are not trusted); only the
 #     verified seed (above) is put in its place.
 # Deleting master is refused. Fail-closed: anything unexpected refuses. Every decision is appended to
@@ -190,6 +190,8 @@ import hashlib, subprocess, sys
 c = sys.argv[1]
 git = lambda *a: subprocess.run(["git", *a], capture_output=True, check=True).stdout
 rows = [l.split("\t") for l in git("show", c + ":tools/lock.tsv").decode().splitlines()[1:] if l.strip()]
+LOCKED = ("tools/gates.py", "tools/reference-transaction.sh")   # Doug D2589: the lock covers only these two
+rows = [r for r in rows if len(r) == 3 and r[1] in LOCKED]
 tree = set(git("ls-tree", "-r", "--name-only", c).decode().splitlines())
 files, bad = {}, []
 for r in rows:
@@ -197,6 +199,7 @@ for r in rows:
         bad.append(f"bad row {r}")
     elif r[0] == "file":
         files[r[1]] = r[2]
+bad += [f"{p} has no lock row" for p in LOCKED if p not in files]
 for path, h in files.items():
     if path not in tree:
         bad.append(f"{path} missing")

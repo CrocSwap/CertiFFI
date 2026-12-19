@@ -131,6 +131,7 @@ def build(d):
 
 _RUNS = {}
 # the gates that read the semantic run (gates.py sem_bad/semantic); they share one gates.py process per tree state
+RELEASE = {"C-imgbind", "C-wkind", "C-fidelity", "C-cover", "C-bridge"}   # Doug D2589: gates.py --release
 SEMANTIC = {"C-card", "C-generic", "C-thin", "C-split", "C-claim", "C-fixture", "G-exec", "G-ledger"}
 HDR = re.compile(r"^([A-Za-z][\w-]*): (OK|FAIL \d+) [\d.]+ s$")
 
@@ -151,6 +152,10 @@ def tree_key(d, extra):
 def gates(d, only, *extra):
     """rc and output of gates.py --only ONLY on d. A semantic gate is read from one all-gates run per
     tree state (one semantic pass shared by its assertions): the parse line, ONLY's section, its status."""
+    if only in RELEASE:        # Doug D2589: release checks run only under --release, each in its own process
+        r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "gates.py"), "--root", d, "--release",
+                            "--only", only, *extra], capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
     if only not in SEMANTIC:   # cheap check: its own process, as before
         r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "gates.py"), "--root", d, "--only", only, *extra],
                            capture_output=True, text=True)
@@ -2179,38 +2184,7 @@ if scenario("constraint"):   # C-constraint (Doug D2306/D2307): the deployment-c
     d = ccopy("constraint-clean")
     expect_ok("constraint", d, "C-constraint")
     expect_ok("constraint", d, "G-lock")
-    # boss D2473 / reviewer-2: G-lock fails closed on the executed-script closure. A careless relock rehashes the
-    # edited locked script but adds no row for the new script it now runs: G-lock must name the new script.
-    # The planted names are built from variables: test-gates.py is itself in the closure, so a quoted literal of a
-    # planted path here would put it in the closure via test-gates.py and the plant would not test the edge.
-    PH, PS = "planthelper", "plantscript"
-    d = ccopy("glock-closure-import")   # a locked generator gains a same-directory import
-    cedit(d, "tools/card-gen/sealdata.py", lambda x: x + f"\nimport {PH}\n")
-    open(os.path.join(d, "tools", "card-gen", f"{PH}.py"), "w").write("X = 1\n")
-    subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "relock.py"), "--root", d], check=True)
-    expect_fail("constraint", d, "G-lock", [f"tools/card-gen/{PH}.py: in the executed-script closure "
-                                            "(via tools/card-gen/sealdata.py) but not locked"])
-    d = ccopy("glock-closure-path")   # a locked check starts running a new script by path
-    q = '"'
-    cedit(d, "tools/evidence/check/D-VDSO.py",
-          lambda x: x + f"\n_PLANT = os.path.join({q}plantdir{q}, {q}{PS}.py{q})\n")
-    os.makedirs(os.path.join(d, "tools", "evidence", "plantdir"))
-    open(os.path.join(d, "tools", "evidence", "plantdir", f"{PS}.py"), "w").write("print(1)\n")
-    subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "relock.py"), "--root", d], check=True)
-    expect_fail("constraint", d, "G-lock", [f"tools/evidence/plantdir/{PS}.py: in the executed-script closure "
-                                            "(via tools/evidence/check/D-VDSO.py) but not locked"])
-    PX = "plantshell"   # reviewer-2 MED-1: a locked SHELL script names a new helper unquoted, "$R/tools/..."
-    d = ccopy("glock-closure-shell")
-    cedit(d, "tools/evidence/linuxmap/rc-run.sh",
-          lambda x: x + f'\npython3 -I "$R/tools/evidence/linuxmap/{PX}.py" || true\n')
-    open(os.path.join(d, "tools", "evidence", "linuxmap", f"{PX}.py"), "w").write("print(1)\n")
-    subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "relock.py"), "--root", d], check=True)
-    expect_fail("constraint", d, "G-lock", [f"tools/evidence/linuxmap/{PX}.py: in the executed-script closure "
-                                            "(via tools/evidence/linuxmap/rc-run.sh) but not locked"])
-    d = ccopy("glock-closure-genkind")   # reviewer-2 MED-2: a regen.tsv generator kind the closure does not know
-    cedit(d, "tools/regen.tsv", lambda x: x + "newkind\ttools/card-gen/golden/signer_facts_v2_spec.py\n")
-    subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "relock.py"), "--root", d], check=True)
-    expect_fail("constraint", d, "G-lock", ["tools/regen.tsv: generator kind 'newkind' is unknown to the G-lock closure"])
+    # Doug D2589: the D2473 executed-script closure requirement of G-lock is retired (lock = gates.py + hook).
     d = ccopy("constraint-dup")   # a duplicated registry row
     cedit(d, "tools/program-gates.tsv", lambda x: x + x.splitlines(True)[-1])
     expect_fail("constraint", d, "G-lock", ["tools/program-gates.tsv: hash differs from lock.tsv"])
@@ -2697,167 +2671,29 @@ if scenario("bridge"):
             f"expected launched summary ending in {suffix!r}\n{out[-1500:]}")
 
 
-# D2466 K6 C-bridge (runtime-arch 08:42Z): a ratchet of clause attribution (coverage.tsv) against
-# tools/bridge-clauses.tsv, plus the Lean fields of the trust structures
+# Doug D2589: C-bridge is a coverage report under gates.py --release: it prints the table and never fails
 if scenario("cbridge"):
-    d = os.path.join(BASE, "cbridge")   # light copy: tools/ only, plants live in scratch
+    d = os.path.join(BASE, "cbridge")   # light copy: tools/ only
     own_rmtree(d)
     os.makedirs(d)
     shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(d, "tools"))
-    package_link(d)
-    def cbexpect(what, ok, detail):
-        print(f"{'PASS' if ok else 'MISS'} cbridge: {what}")
-        if not ok:
-            FAILS.append(f"cbridge: {what}:\n{detail}")
-    # Run the production emitter on the built modules and on isolated Lean structures.
-    # Reuse that output through semantic's in-memory cache while mutating only scratch TSVs.
-    spec = importlib.util.spec_from_file_location("bridge_gates", os.path.join(d, "tools", "gates.py"))
-    bg = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(bg)
-    template = open(os.path.join(d, "tools/semantic.lean.in"), encoding="utf-8").read()
-
-    def emit_bridge(source, reach=False):
-        probe = """
-run_cmd do
-  let e := mkConst `CertiFFI.Generic.Card.LessThanBit.CardEntryS
-  let h := ((phasecReachHashM {} (← getEnv) e).run {}).1
-  logInfo m!"REACH {h}"
-""" if reach else ""
-        write(d, "Probe.lean", "import Lean\n" + source + "\n" + template + "\n" + bg.bridge_command() + probe)
-        r = subprocess.run(["lake", "env", "lean", os.path.join(d, "Probe.lean")], cwd=ROOT,
-                           capture_output=True, text=True, timeout=90)
-        if r.returncode:
-            raise AssertionError((r.stdout + r.stderr)[-1600:])
-        if reach:
-            hashes.append(next(l for l in r.stdout.splitlines() if l.startswith("REACH ")))
-        return [l.removeprefix("SEM ") for l in r.stdout.splitlines() if l.startswith("SEM BRIDGE ")]
-
-    def bridge_errors(lines):
-        bg._SEM[d] = (lines, None)
-        try:
-            return "\n".join(x for x in bg.c_bridge(d, []) if not x.startswith("INFO "))
-        finally:
-            bg._SEM.pop(d, None)
-
-    real = emit_bridge("import CertiFFI.Generic.Card.LessThanBit.RunTrust\n"
-                       "import CertiFFI.Generic.Card.LessThanBit.TrustV")
-    direct = bg.lean_struct_fields(real)
-    errors = bridge_errors(real)
-    cbexpect("elaborated structures agree with the real table", not errors, errors)
-    cbexpect("reject missing, duplicate, empty and malformed output",
-             all(bridge_errors(xs) for xs in (real[1:], real + real[:1],
-                 [real[0].split("[")[0] + "[]"] + real[1:], ["BRIDGE bad"])), str(real))
-
-    absent = emit_bridge("namespace CertiFFI.Generic.Card.LessThanBit\n"
-                         "structure RunConditions : Prop where\n"
-                         "def RunTrust := True\nend CertiFFI.Generic.Card.LessThanBit")
-    cbexpect("Lean rejects absent structures, defs and empty structures",
-             len(absent) == 4 and all(l.startswith("BRIDGE BAD ") for l in absent)
-             and any("empty structure" in l for l in absent) and "missing structure" in bridge_errors(absent), str(absent))
-    cbexpect("truncated inherited paths fail even when direct fields agree",
-             "inherited projection" in bridge_errors([l.replace(',"toRunConditions.c2"', '') for l in real]), str(real))
-
-    # A single fixture plants a new field, a rename, a new parent field, a fake inside
-    # a comment and a Prop-valued field. Vary only the conjunct to test C-claim's reach.
-    def plant_bridge(extra):
-        src = ["namespace CertiFFI.Generic.Card.LessThanBit"]
-        for st in ("RunConditions", "RunTrust", "RunTrustL", "CardEntryS"):
-            parent = " extends RunConditions" if st in ("RunTrust", "RunTrustL") else ""
-            src.append(f"structure {st} : Prop{parent} where")
-            for f in direct[st]:
-                if (st, f) == ("RunTrustL", "link"):
-                    f = "renamed"
-                src.append(f"  {f} : True")
-            if st == "CardEntryS":
-                src.extend(["  /-", "  fakeField : True", "  -/", "  added : True" + extra])
-            if st == "RunConditions":
-                src.append("  parentOnly : True")
-        src.append("end CertiFFI.Generic.Card.LessThanBit")
-        return "\n".join(src)
-
-    hashes = []
-    before, after = [emit_bridge(plant_bridge(extra), True) for extra in ("", " ∧ True")]
-    cbexpect("conjunct changes C-claim reach, not the field list", before == after and len(set(hashes)) == 2, str(hashes))
-    errors = bridge_errors(after)
-    cbexpect("addition, rename in both directions and inherited field are caught, comment ignored",
-             all(x in errors for x in ("CardEntryS.added (a Lean field", "RunTrustL.renamed (a Lean field",
-                 "RunTrustL.link: RunTrustL has no field", "RunConditions.parentOnly (a Lean field"))
-             and sum("toRunConditions.parentOnly" in l for l in after) == 2 and "fakeField" not in str(after), errors)
-    tsv = "tools/bridge-clauses.tsv"
-    saved = open(os.path.join(d, tsv), encoding="utf-8").read()
-    mp = "tools/d2460-map.tsv"
-    saved_map = open(os.path.join(d, mp), encoding="utf-8").read()
-    try:
-        write(d, mp, saved_map.replace("RunTrustL.link\t", "RunTrustL.renamed\t"))
-        write(d, tsv, saved.replace("\tRunTrustL.link\t", "\tRunTrustL.renamed\t") +
-              "signer-v2\tCardEntryS.added\tOPEN\tplant\nsigner-v2\tRunConditions.parentOnly\tOPEN\tplant\n")
-        errors = bridge_errors(after)
-        cbexpect("matching new, renamed and parent rows pass", not errors, errors)
-        append(d, tsv, "signer-v2\tCardEntryS.fakeField\tOPEN\tplant\n")
-        cbexpect("row for comment-only field fails", "has no field 'fakeField'" in bridge_errors(after), "")
-    finally:
-        write(d, tsv, saved)
-        write(d, mp, saved_map)
-    rc, out = gates(d, "C-bridge", "--no-semantic")
-    cbexpect("no-semantic reports unverified fields", "C-bridge: OK" in out and "INFO semantic part not run" in out, out[-1500:])
-    cbexpect("C-bridge counts the 13 bundle-only fields (D2460 backers D-TRUSTV/L plus non-program rows, no edge) as INFO",
-             "INFO C-bridge: 13 fields whose only backer is the bundle" in out, out[-1500:])
-    # reviewer-2 / runtime-arch 10:25Z: on a P8-shaped tree (D-SEALMARK only in the program set) a field it backs
-    # is still not bundle-only; a field backed only by the bundle is; an unknown backer fails closed
-    pl = open(os.path.join(d, "tools", "premises.tsv"), encoding="utf-8").read()
-    write(d, "tools/premises.tsv", "".join(l for l in pl.splitlines(True) if not l.startswith("D-SEALMARK\t")))
-    append(d, "tools/d2460-map.tsv", "Plant.setBacked\tD-TRUSTV,D-SEALMARK\tplant\t-\t-\n"
-           "Plant.bundleBacked\tD-TRUSTVL\tplant\t-\t-\nPlant.ghost\tD-TRUSTV,D-NOSUCH\tplant\t-\t-\n")
-    append(d, "tools/bridge-clauses.tsv", "".join(f"signer-v2\tPlant.{x}\tOPEN\tplant\n" for x in
-                                                  ("setBacked", "bundleBacked", "ghost")))
-    rc, out = gates(d, "C-bridge", "--no-semantic")
-    _bl = next((l for l in out.splitlines() if "fields whose only backer is the bundle" in l), "")
-    cbexpect("P8-shaped tree: a field backed by a set-only program row is not bundle-only; a bundle-only field is",
-             "Plant.bundleBacked" in _bl and "Plant.setBacked" not in _bl, _bl or out[-1500:])
-    cbexpect("an unknown D2460 backer fails closed",
-             "tools/d2460-map.tsv: Plant.ghost: backer D-NOSUCH is in neither tools/premises.tsv nor a program premise set"
-             in out and "C-bridge: FAIL" in out, out[-1500:])
-    write(d, "tools/premises.tsv", pl)
-    for f in ("tools/d2460-map.tsv", "tools/bridge-clauses.tsv"):
-        write(d, f, open(os.path.join(ROOT, f), encoding="utf-8").read())
     CV = os.path.join("tools", "programs", "signer-v2", "coverage.tsv")
     cv = open(os.path.join(d, CV), encoding="utf-8").read().split("\n")
-    def setst(tgt, st):
-        for k, l in enumerate(cv):
-            c = l.split("\t")
-            if len(c) > 3 and c[2] == tgt:
-                c[3] = st; cv[k] = "\t".join(c); return
-        raise AssertionError(tgt)
-    setst("B1.RseqCsIsolated", "support-only")          # D-RSEQ's direct edge dropped
-    setst("CardEntryS.btypeNext", "support-only")       # the btypeNext GAP tie removed
-    setst("CardEntryS.rdd", "GAP")                      # a new GAP
-    setst("CardEntryS.walks", "direct-covered")         # stronger than the table: INFO
-    _c = cv[1].split("\t"); _c[2] = "CardEntryS.newField"; _c[3] = "support-only"
-    cv.insert(2, "\t".join(_c))                         # an attributed field with no row
+    for k, l in enumerate(cv):     # weaken every direct tie: a report, never a failure
+        c = l.split("\t")
+        if len(c) > 3 and c[3] == "direct-covered":
+            c[3] = "support-only"; cv[k] = "\t".join(c)
     write(d, CV, "\n".join(cv))
-    bt = open(os.path.join(d, "tools", "bridge-clauses.tsv"), encoding="utf-8").read()
-    bt = "".join(l for l in bt.splitlines(True) if not l.startswith("signer-v2\tCardEntryS.host\t"))   # Lean field, no row
-    bt = "".join(l for l in bt.splitlines(True) if not l.startswith("signer-v2\tSealAlloc.WF\t"))         # D2460 field, no row
-    bt += "signer-v2\tCardEntryS.bogus\tOPEN\tplant\n"                                                  # not a Lean field
-    bt += "signer-v2\tCardEntryS.btypeNext\tGAP\tplant duplicate\n"                                     # duplicate
-    write(d, "tools/bridge-clauses.tsv", bt)
-    rc, out = gates(d, "C-bridge", "--no-semantic")
-    semantic_errors = bridge_errors(real)
-    need = ["signer-v2: B1.RseqCsIsolated: attribution weakened to support-only (expected direct)",
-            "signer-v2: CardEntryS.btypeNext: expected GAP, attribution is support-only (the GAP tie is gone",
-            "signer-v2: CardEntryS.rdd: expected support-only, attribution is GAP (a new GAP)",
-            "signer-v2: SealAlloc.WF (a field of the D2460 map) has no tools/bridge-clauses.tsv row",
-            "signer-v2: CardEntryS.newField is attributed (support-only) but has no tools/bridge-clauses.tsv row",
-            "signer-v2: CardEntryS.host (a Lean field of CardEntryS) has no tools/bridge-clauses.tsv row",
-            "signer-v2: CardEntryS.bogus: CardEntryS has no field 'bogus' in Lean",
-            "tools/bridge-clauses.tsv: signer-v2 / CardEntryS.btypeNext listed twice"]
-    cbexpect("C-bridge fails a weakened direct tie, a removed GAP tie, a new GAP, an unlisted attributed field, a "
-             "Lean field with no row, a row naming no Lean field and a duplicate",
-             rc != 0 and "C-bridge: FAIL" in out and all(n in semantic_errors for n in need),
-             "missing: " + str([n for n in need if n not in semantic_errors]) + "\n" + semantic_errors[-2500:])
-    cbexpect("C-bridge reports a relation stronger than the table as INFO (tighten), never FAIL",
-             "INFO signer-v2: CardEntryS.walks: attribution is direct, stronger than the expected support-only" in out
-             and "  signer-v2: CardEntryS.walks" not in out, out[-1500:])
+    rc, out = gates(d, "C-bridge")
+    ok = rc == 0 and "C-bridge: OK" in out and "INFO signer-v2" in out and "targets:" in out
+    print(f"{'PASS' if ok else 'MISS'} cbridge: C-bridge prints the coverage table and does not fail on weakening")
+    if not ok: FAILS.append(f"cbridge: expected an OK report; got:\n{out[-1500:]}")
+    rc, out = gates(d, "C-bridge")
+    rc2, out2 = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "gates.py"), "--root", d, "--only",
+                                "C-bridge"], capture_output=True, text=True).returncode, ""
+    print(f"{'PASS' if rc2 != 0 else 'MISS'} cbridge: C-bridge is not a land check (needs --release)")
+    if rc2 == 0: FAILS.append("cbridge: gates.py --only C-bridge without --release should be refused")
+
 
 # Doug D2440: G-lock fails when a lock.tsv row the land base has disappears while its file still exists (a rebase
 # resolved with --theirs dropped tools/lockmerge.py's row unnoticed); a row removed together with its file is fine
@@ -2876,10 +2712,11 @@ if scenario("glockdrop"):
     base = gd("rev-parse", "HEAD").stdout.strip()
     expect_ok("glockdrop", d, "G-lock", "--base", base)   # control: the base itself
     lp = os.path.join(d, "tools", "lock.tsv"); lgood = open(lp, encoding="utf-8").read()
-    write(d, "tools/lock.tsv", "".join(l for l in lgood.splitlines(True) if "\ttools/lockmerge.py\t" not in l))
-    expect_fail("glockdrop", d, "G-lock", ["tools/lockmerge.py: locked at the base but its lock.tsv row is gone"],
+    # Doug D2589: only the rows of the two locked files (gates.py, the hook) are protected
+    write(d, "tools/lock.tsv", "".join(l for l in lgood.splitlines(True) if "\ttools/reference-transaction.sh\t" not in l))
+    expect_fail("glockdrop", d, "G-lock", ["tools/reference-transaction.sh: locked at the base but its lock.tsv row is gone"],
                 "--base", base)
-    os.remove(os.path.join(d, "tools", "lockmerge.py"))   # the file goes with its row: fine
+    write(d, "tools/lock.tsv", lgood)
     expect_ok("glockdrop", d, "G-lock", "--base", base)
     # reviewer-2 LOW-1: a root that is not its own git top level cannot run the check; with an explicit --base (the
     # hook path) that is a violation, not a vacuous pass
@@ -2969,9 +2806,7 @@ if scenario("crelease"):
     expect_fail("crelease", d, "C-release", ["tools/release.tsv: header must be package<TAB>tag<TAB>rev"])
     rel(("IsaWitness", "release-1", r1))
     expect_fail("crelease", d, "C-release", ["tag must be vN.M[.P] and rev 40 hex"])
-    # (12) release.tsv present but not locked: a later land could drop it unseen
-    rel(("IsaWitness", "v0.1", r1)); write(d, "tools/lock.tsv", lock0)
-    expect_fail("crelease", d, "C-release", ["tools/release.tsv is not locked"])
+    # (12) retired by Doug D2589: tools/release.tsv need not be locked
 
 
 # Doug D2588: the C-time repin wall limits (D2451) and the solo re-time (D2452) are retired with the gate;
