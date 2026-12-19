@@ -427,7 +427,7 @@ theorem hM_6 (e : Ent) (hok : e.Ok) (s0 s t : State) (hInv : Inv e s0 6 s)
       have h8' : (projRegs s).gpr ⟨(8#5).toNat, by decide⟩ = (1#32).setWidth 64 := h8
       rw [h8', BitVec.setWidth_setWidth_of_le 1#32 (by decide : 32 ≤ 64), BitVec.setWidth_eq,
         show Sail.BitVec.zeroExtend (1#12) 32 = 1#32 from rfl]
-    rw [hsub, IsaWitness.ModelIface.KitL1BitsM.awc32_snd, Push.flag_z]
+    rw [hsub, KitL1.awc32_flags, Push.flag_z]
     have h0 : (1#32 : BitVec 32) + ~~~1#32 + (1#1).setWidth 32 = 0#32 := by bv_omega
     rw [h0]; rfl
 
