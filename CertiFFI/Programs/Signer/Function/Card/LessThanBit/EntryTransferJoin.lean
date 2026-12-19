@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferWalk
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferEndpoint
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformEndpoint
 public import CertiFFI.Card.Execution.Memory.Translation.AsyncMaintained
@@ -26,7 +27,6 @@ theorem at_segment {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
       IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset b) (pa + 8 + BitVec.ofNat 64 i))
     (leafB : ∀ i < 32, (Translate.el0ReadByte? (seeReset b) (pb + 8 + BitVec.ofNat 64 i)).isSome →
       IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset b) (pb + 8 + BitVec.ofNat 64 i))
-    (walks : FetchBacked base (seeReset b))
     (cfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset b) = some acc ∧
       Translate.InScope (seeReset b) (seeReset b).regs._PC acc c ∧ c.oaBits < 56) :
     CardEntryS base pa pb b := by
@@ -38,7 +38,7 @@ theorem at_segment {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
     regs prior.os.debugOff
   have os := CertiFFI.Card.Execution.Std.Release.OsMaintainedPremises.of_regs_eq
     prior.os regs prior.run.el0 dbg ram
-  exact ⟨rdd, leafA, leafB, walks, host, chip.chip, os, run, scope, emu, user, cfg0,
+  exact ⟨rdd, leafA, leafB, walks_of_ram ram base, host, chip.chip, os, run, scope, emu, user, cfg0,
     next, chip.feat, chip.featOff, tlb, enc⟩
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer

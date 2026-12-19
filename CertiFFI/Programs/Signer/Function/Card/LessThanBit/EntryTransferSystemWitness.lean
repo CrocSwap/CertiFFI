@@ -3,7 +3,6 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferSystem
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferPhasesWitness
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformChipExample
-public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformWalkExample
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryMemExample
 public import CertiFFI.Programs.Signer.Function.Card.ContractRepackProofs
 
@@ -28,7 +27,7 @@ theorem initialized_system :
     at_initial pe cpu sve fw counts (by decide +kernel) tge irq
       (by decide +kernel) (by decide +kernel) (by decide +kernel) controls fetch hscope
       emu (by decide +kernel) last next width branch legal (by rw [seeReset_stS]; exact maintained)
-      rdd_stM leafObj_stM leafObj_stM (EntryPlatform.WalkExample.walks _)
+      rdd_stM leafObj_stM leafObj_stM
   exact ⟨entry, residentX_stM, ContractRepack.sysCfg_of_cardEntryS _ _ _ _ entry⟩
 
 /-- A pending type blocks SysCfgR and CardEntryS even with the matched chip, A64
