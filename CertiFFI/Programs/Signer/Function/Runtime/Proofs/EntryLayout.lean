@@ -9,7 +9,8 @@ set_option autoImplicit false
 
 /-- The 140-byte card is in the executable load. Each code file page
 lies strictly after load zero's last file page and before both other
-loads. Offset and address coordinates must use different load bases. -/
+loads. The file comparison assumes PT_LOAD 0 starts at file offset zero,
+as in D-CT0LAYOUT.py. The generated load0Vaddr alone gives only the VA. -/
 theorem code_pages :
     loadCount = 4 ∧ load0Flags = 4 ∧ load1Flags = 5 ∧ lessThanBitSize = 140 ∧
     ∀ j < 140, let va := lessThanBitOff + j
@@ -86,7 +87,8 @@ theorem examples :
   exact ⟨aligned, apart⟩
 
 /-- An aligned object can fit at the end of load zero and have limb
-bytes on the first file page of load one. A range check alone would
+bytes on the first file page of load one, with load zero based at file
+offset zero as in code_pages. A range check alone would
 miss the additional shared-page exclusion. -/
 theorem shared_boundary :
     ∃ off : Nat, off % 8 = 0 ∧ off + 40 ≤ load0Filesz ∧
