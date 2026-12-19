@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformMemory
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformWalkExample
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformChipExample
-import IsaWitness.ModelIface.Arch.Export.UserChainWalk
+import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserChainWalk
 
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatform.WalkExample

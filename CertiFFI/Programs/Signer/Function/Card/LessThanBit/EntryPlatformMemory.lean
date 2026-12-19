@@ -2,7 +2,6 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformWalk
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformChip
-import IsaWitness.Chip.Export.DeploymentFacts
 
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatform
@@ -46,6 +45,7 @@ theorem sysMemoryAt {s : State} (m : MatchesChipFull gb10 s.regs)
       some false)
     (data : DataMemoryBacked (seeReset s)) : SysCfgM s := by
   have mq := matchedAtReset (s := s) m
-  exact ⟨disjoint, ⟨gb10_lse2 mq, gb10_mte2 mq, alignment⟩, data⟩
+  exact ⟨disjoint, ⟨gb10Feat mq .FEAT_LSE2 true (fun i => by unfold core; split <;> rfl),
+    gb10Feat mq .FEAT_MTE2 false (fun i => by unfold core; split <;> rfl), alignment⟩, data⟩
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatform

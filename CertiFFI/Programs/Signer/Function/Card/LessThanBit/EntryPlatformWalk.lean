@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Deploy.Contract
-public import IsaWitness.Cycle.Export.ModelRam
+public import CertiFFI.Card.Bridge.Cycle.EntryRam
 
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatform

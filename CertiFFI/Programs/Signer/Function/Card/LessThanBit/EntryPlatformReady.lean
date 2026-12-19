@@ -2,9 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformHost
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOkDefs
-public import IsaWitness.Release.Export.EntryScope
-import IsaWitness.Release.Export.EntryUser
-import IsaWitness.Release.Export.TwoRunEntryFetch
+public import CertiFFI.Card.Bridge.Release.EntryReady
 
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatform

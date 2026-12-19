@@ -1,11 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ImageParamsConf
-public import IsaWitness.Chip.Export.EntryCore
-public import IsaWitness.Chip.Export.EntryMatch
-import IsaWitness.Chip.Export.DeploymentFacts
-import IsaWitness.Chip.Export.EntryFeatures
-import IsaWitness.Chip.Export.EntryFeaturesOff
+public import CertiFFI.Card.Bridge.Chip.Entry
 
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatform
@@ -33,7 +29,7 @@ theorem chipAt {s : State} (pe : Fin gb10.peCount)
     ⟨counts.debugResources, counts.pmuCounters, counts.paMax, counts.zeroBlock,
      counts.brbeRecords, counts.rmeDependencies, counts.encoding.res0Walk,
      counts.encoding.mairEncodings, counts.encoding.gptConfig, counts.encoding.realmEL2⟩
-  exact ⟨⟨live.1, live.2.2.1, gb10_params (matchedAtReset (s := s) m),
+  exact ⟨⟨live.1, live.2.2.1, live.2.2.2.2.2.2.2.2,
     c.securityEncoding, census, c.intCfg, nonSecureAtReset (s := s) c fw,
     fun _ => fw.gcsEn, c.ls64Dep, c.noMteStoreOnly, c.mte4PAuth2,
     fun _ => fw.esm, fun _ _ => fw.piEn⟩, entryFeatures m, entryFeaturesOff m⟩

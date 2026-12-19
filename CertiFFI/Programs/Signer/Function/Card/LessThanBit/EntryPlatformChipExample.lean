@@ -2,7 +2,6 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformChip
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitnessMChip
-import IsaWitness.Chip.Interface.DeploymentProfile
 
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatform

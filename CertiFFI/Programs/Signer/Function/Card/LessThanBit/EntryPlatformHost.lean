@@ -1,9 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformChip
-import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.Leak.Walk.Regime
-import IsaWitness.Release.Export.SveV1.Step
-import IsaWitness.Chip.Export.DeploymentFacts
+import CertiFFI.Card.Bridge.ModelIface.Step.EntryRegime
+import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatform
