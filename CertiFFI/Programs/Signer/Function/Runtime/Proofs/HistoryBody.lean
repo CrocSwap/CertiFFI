@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferResident
-public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryFrame
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryFirst
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistorySame
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ImageParamsImage
 public import CertiFFI.Programs.Signer.Function.Card.ContractRepackProofs
@@ -46,6 +46,9 @@ These checks have no non-call guard and require their own producers. -/
             ∀ t, t ≠ tid → k.owner (a.1 + 8#64 + BitVec.ofNat 64 j) ≠ some t) ∧
       (∀ i s, InWindowS r.main s0 seq i0 ret i → sufPrev r.main s0 seq i = some s →
         s.regs.PSTATE.EL = 0#2 → ¬ History.FramedSuccessor real r.main seq i0 i →
+        (i = i0 + 1 → (∀ va, InFc (I.base r.base) pa pb va → I.F r.base va) →
+          ∀ j st, seq[j]? = some st → st.n = r.main → st.env = false →
+            ownIdx r.main seq j = i0 → st.kind ≠ .cycle) →
         SysCfgR s ∧ SysCfgM s ∧ leaves s ∧ (i0 < i → resident s)) ∧
       (∀ i k a l p, i0 ≤ i → InWindowS r.main s0 seq i0 ret (i+1) →
         SegEnds r.main s0 seq ks i k a l p → p.regs.PSTATE.EL = 0#2 →
@@ -54,27 +57,32 @@ These checks have no non-call guard and require their own producers. -/
         IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset p) ∧ leaves p ∧ resident p))
 
 /-- B1 uses only the signal, thread, rseq and lazy-free checks. B2 checks
-the entry and uncovered states, deriving covered successors inductively. B3 reuses B2's register fields, but
+the entry and uncovered states. For the first covered raw cycle, entry
+and B3 already establish the frame. B3 reuses B2's register fields and
 requires fresh memory checks only if the physical memory changed.
 ViewKept needs exclusions only if the kernel record or memory changed. -/
-theorem body_of_suffix {real : Type} [Sail.SailReal real] [Sail.SailReal.Laws real]
+theorem body_of_suffix
     {r : LaunchRecord} {D : DeploymentConstraints r.os}
     {I : CardImage} {s0 : State} {kS : LinuxK} {x : RealRun}
     {seq : List RunStep} {ks vs : List LinuxK}
     {cyc : List RunStep → Nat → RunStep → Prop}
-    (run : SeqRunKFromWith r.os real D r.tidOf cyc r.main s0 kS seq ks)
-    (view : SuffixViewAt r.os real D r.tidOf r.main x s0 kS seq ks vs)
+    (run : SeqRunKFromWith r.os Rat D r.tidOf cyc r.main s0 kS seq ks)
+    (view : SuffixViewAt r.os Rat D r.tidOf r.main x s0 kS seq ks vs)
+    (sail : ∀ j st, cyc seq j st → SailCycleV42 Rat st.pre st.post)
     (foot : ∀ va, I.F r.base va → SignerFootprint r va)
-    (facts : SuffixChecks real r I s0 seq ks) :
+    (facts : SuffixChecks Rat r I s0 seq ks) :
     TrustBodyRun r.vvar r.vdso r.fa r.tidOf r.main (I.F r.base) (I.base r.base)
       r.base I.img I.sealOff s0 seq ks := by
   intro i0 e a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret prev el entry sealed
   obtain ⟨start, current, action⟩ :=
     facts i0 e a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret prev el entry sealed
-  have initial (i s) (win : InWindowS r.main s0 seq i0 ret i)
+  have fallback (i s) (win : InWindowS r.main s0 seq i0 ret i)
       (hs : sufPrev r.main s0 seq i = some s) (he : s.regs.PSTATE.EL = 0#2)
-      (gap : ¬ History.FramedSuccessor real r.main seq i0 i) := by
-    obtain ⟨regs, mem, leaf, later⟩ := current i s win hs he gap
+      (gap : ¬ History.FramedSuccessor Rat r.main seq i0 i)
+      (miss : (i = i0 + 1 → (∀ va, InFc (I.base r.base) pa pb va → I.F r.base va) →
+          ∀ j st, seq[j]? = some st → st.n = r.main → st.env = false →
+            ownIdx r.main seq j = i0 → st.kind ≠ .cycle)) := by
+    obtain ⟨regs, mem, leaf, later⟩ := current i s win hs he gap miss
     have sys : CardEntryS (I.base r.base) pa pb s :=
       cardEntryS_of_fields regs mem leaf (EntryTransfer.walks_of_ram mem.dataBacked _)
     have res : ResidentX (I.base r.base) pa pb s := by
@@ -105,6 +113,17 @@ theorem body_of_suffix {real : Type} [Sail.SailReal real] [Sail.SailReal.Laws re
     intro change
     obtain ⟨⟨lazy, area⟩, mapped⟩ := kernel change
     exact ⟨lazy, exclude k area, fun v hv w hw alias => (foot v hv).2.1 ⟨w, alias, mapped w hw⟩⟩
+  have initial (i s) (win : InWindowS r.main s0 seq i0 ret i)
+      (hs : sufPrev r.main s0 seq i = some s) (he : s.regs.PSTATE.EL = 0#2)
+      (gap : ¬ History.FramedSuccessor Rat r.main seq i0 i) := by
+    apply fallback i s win hs he gap
+    rintro rfl covered j st hj _ _ idx kind
+    apply gap
+    apply History.framed_first run view prev entry covered hj kind idx (sail j st)
+    intro k l ends pre
+    apply advance i0 k e l st.pre (Nat.le_refl _) win ends pre
+    intro t w pos level
+    exact fallback i0 t w pos level (History.not_framed_at_entry _ _ _) (by omega)
   have prior := History.window_by_frame run view initial (by
     intro i k a l p lo win ends he ih
     obtain ⟨sys, res, _⟩ := advance i k a l p lo win ends he ih
