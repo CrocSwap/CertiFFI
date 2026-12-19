@@ -27,7 +27,7 @@ theorem segment_input (vvar vdso : VA)
         ¬ SysCfgR bad ∧ ¬ EnvChain (linuxOS vvar vdso fa) D tid (kW tid) stS (kW tid) bad := by
   obtain ⟨D, prior, chain, -⟩ := endpoint_input vvar vdso fa tid path fp features runs
   have entry := at_segment prior chain prior.os.dataBacked prior.rdd prior.leafA prior.leafB
-    prior.walks prior.cfg0
+    prior.cfg0
   obtain ⟨sys, mem⟩ := ContractRepack.sysCfg_of_cardEntryS _ _ _ _ entry
   obtain ⟨bad, inv, same, pending, -⟩ := pending_resume tid
   have reject : ¬ SysCfgR bad := by

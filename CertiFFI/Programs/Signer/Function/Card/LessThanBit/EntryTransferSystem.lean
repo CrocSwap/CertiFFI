@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferWalk
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferPhases
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformReady
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformControl
@@ -40,8 +41,8 @@ theorem at_initial {base pa pb : BitVec 64} {s : State}
     (leafA : ∀ i < 32, (Translate.el0ReadByte? (seeReset s) (pa + 8 + BitVec.ofNat 64 i)).isSome →
       IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) (pa + 8 + BitVec.ofNat 64 i))
     (leafB : ∀ i < 32, (Translate.el0ReadByte? (seeReset s) (pb + 8 + BitVec.ofNat 64 i)).isSome →
-      IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) (pb + 8 + BitVec.ofNat 64 i))
-    (walks : FetchBacked base (seeReset s)) : CardEntryS base pa pb s := by
+      IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) (pb + 8 + BitVec.ofNat 64 i)) :
+    CardEntryS base pa pb s := by
   have matched := selectedMatch (s := s) pe cpu sve
   have host := hostAt (s := s) matched scope.execEL0 fw.ns e2h tge irq
   have user := userAt (s := s) matched hb hw hc
@@ -49,6 +50,6 @@ theorem at_initial {base pa pb : BitVec 64} {s : State}
   obtain ⟨run, next, enc⟩ := initial matched last pending scope.execEL0 width user branch legal
   have emu := (IsaWitness.Cycle.Export.ModelEmulator.atEntry s).mpr opcode
   exact (cardEntryS_iff base pa pb s).mpr ⟨chipAt (s := s) pe cpu sve fw counts,
-    rdd, leafA, leafB, walks, host, os, run, cfg, emu, user, cfg0, next, tlb, enc⟩
+    rdd, leafA, leafB, walks_of_ram os.dataBacked base, host, os, run, cfg, emu, user, cfg0, next, tlb, enc⟩
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
