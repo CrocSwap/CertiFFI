@@ -1,0 +1,293 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import OSWitness.Standard.SealHardware
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SealPremiseM2
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.T3Seal
+public import IsaWitness.Release.Export.EntryScope
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Runtime.Seal
+open OSWitness.Standard OSWitness.Linux OSWitness.Contract OSWitness.Machine
+open OSWitness.Standard.SealHardware OSWitness.Standard.V1ProcessFrame OSWitness.Deploy
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit CertiFFI.Card.Runtime
+open IsaWitness.Std (State)
+open IsaWitness.Std.Cycle (seeReset ModelEmulatorOff)
+open IsaWitness.Chip IsaWitness.Chip.GB10
+open CertiFFI.Card.OS.Standard.Call
+open Sail (SailReal)
+set_option autoImplicit false
+
+/-- Concrete data about the current call. The deployment fixes its admissible
+inputs before quantifying over cuts. No event, future PC, trace or safety field. -/
+structure Block where
+  addr : VA
+  bytes : List (BitVec 8)
+  refs : List (Nat × VA)
+
+/-- Program and loader data required at the seal. Addressed by virtual byte
+except for the owner map and table byte set, both indexed by physical address. -/
+structure Input where
+  pe : Fin gb10.peCount
+  tls : VA
+  sp : VA
+  fp : VA
+  args : Fin 6 → VA
+  bits : Nat
+  relro : Nat → BitVec 8
+  stack : List Block
+  live : List Block
+  staticData : List Block
+  tlsData : Block
+  roots : List VA
+  owner : Nat → Option Nat
+  table : Nat → Prop
+
+def addr (r : LaunchRecord) (off : Nat) : VA := r.base + BitVec.ofNat 64 off
+
+def byteAt (a : Input) (s : State) (va : VA) (b : BitVec 8) : Prop :=
+  userMem s va = some b ∧ ∃ m, userMap s va = some m ∧ m.perms.read = true ∧
+    s.mem.get? m.pa = some b ∧ ¬ a.table m.pa ∧ (a.owner m.pa).isSome
+
+def WordAt (s : State) (va value : VA) : Prop :=
+  IsaWitness.Std.UserView.Abi.read64 (CertiFFI.Card.OS.Standard.abiView (userSide s)) va =
+    some value
+
+def BlockAt (a : Input) (s : State) (b : Block) : Prop :=
+  b.bytes ≠ [] ∧ b.addr.toNat + b.bytes.length ≤ 2^55 ∧
+  (∀ i v, b.bytes[i]? = some v → byteAt a s (b.addr + BitVec.ofNat 64 i) v) ∧
+  ∀ edge ∈ b.refs, edge.1 + 8 ≤ b.bytes.length ∧
+    WordAt s (b.addr + BitVec.ofNat 64 edge.1) edge.2 ∧
+    ∃ t ∈ a.live ++ a.staticData, t.addr = edge.2
+
+def Within (b : Block) (va : VA) : Prop := InRange b.addr b.bytes.length va
+
+def FileAt (a : Input) (r : LaunchRecord) (s : State)
+    (off size : Nat) (data : String) (exec : Bool) : Prop :=
+  (addr r off).toNat = r.base.toNat + off ∧ r.base.toNat + off + size ≤ 2^55 ∧
+  ∀ j < size, ∃ b, hexByteAt data j = some b ∧ byteAt a s (addr r (off+j)) b ∧
+    ∃ m, userMap s (addr r (off+j)) = some m ∧ m.perms.write = false ∧
+      m.perms.exec = exec ∧ (exec = true →
+        IsaWitness.Std.Translate.el0FetchPA? s (addr r (off+j)) = some m.pa)
+
+structure Arch (a : Input) (r : LaunchRecord) (s : State) : Prop where
+  pc : s.regs._PC = addr r Facts.postSealRootOff
+  el : s.regs.PSTATE.EL = 0 ∧ s.regs.PSTATE.nRW = 0 ∧ s.regs.PSTATE.SP = 0
+  btype : s.regs.PSTATE.BTYPE = 0 ∧ s.regs.BTypeNext = 0
+  decode : s.regs.«__ThisInstrEnc» ≠ .__T16
+  emulator : ModelEmulatorOff (seeReset s)
+  tlb : s.regs.bank_Bool .__tlb_enabled = false
+  core : CoreMatches (gb10.core a.pe) s.regs ∧ CoreMatchesImpdef (gb10.core a.pe) s.regs
+  chip : ChipConfAt s
+  controls : IsaWitness.Release.EntryScopeFields s
+  host : HostCfg (seeReset s)
+  os : IsaWitness.Std.Release.OsMaintainedPremises (seeReset s)
+  run : CertiFFI.Card.Rules.Release.Export.S3RebuildStart.EntryRun (seeReset s)
+  user : CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk.userP (seeReset s)
+  cfg : ∃ c acc, IsaWitness.Std.UserView.ifetchAcc (seeReset s) = some acc ∧
+    IsaWitness.Std.Translate.InScope (seeReset s) s.regs._PC acc c ∧ c.oaBits < 56
+  reads : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)
+  replay : T3.Replay s
+
+structure Process (r : LaunchRecord) (k : LinuxK) (s : State) : Prop where
+  filter : r.fa = CertiFFI.Deploy.Seccomp.seccompFa
+  policy : T3.sealedK r k
+  mode : k.seccompStrict = false ∧ k.noNewPrivs = true
+  resume : linuxResumeInv s k (r.tidOf r.main)
+  matchesRecord : LaunchMatches r k s
+  quiet : LinuxQuiet (r.tidOf r.main) (SignerFootprint r) k (userSide s)
+  registered : ∃ len sig, k.rseqReg (r.tidOf r.main) = some (r.rseqArea, len, sig) ∧
+    32 ≤ len ∧ r.rseqArea.toNat % 2^56 + len ≤ 2^55
+  flags : readLE (userMem s) (r.rseqArea + 16) 4 = some 0
+  cs : ∀ i < 8, let va := r.rseqArea + 8 + BitVec.ofNat 64 i;
+                 userMem s va = some 0 ∧ ¬ k.syncSet va ∧
+                 (∀ w, VvarByte k w → ¬ TagAlias w va) ∧
+                 ∀ t, t ≠ r.tidOf r.main → k.owner va ≠ some t
+  tagged : ∀ va, SignerFootprint r va →
+    ¬ InBuffersT [⟨r.vvar, vvarLen⟩] va ∧
+    (∀ w, VvarByte k w → ¬ TagAlias w va) ∧
+    ¬ InBuffersT (linuxRseq r.rseqArea).kernelFields va
+
+def bytes (a : Input) := a.stack ++ a.live ++ a.staticData ++ [a.tlsData]
+
+def held (a : Input) (r : LaunchRecord) (v : VA) : Prop :=
+  (Lof r).image v ∨ ∃ b ∈ bytes a, Within b v
+
+structure Program (a : Input) (r : LaunchRecord) (k : LinuxK) (s : State) : Prop where
+  readOnly : FileAt a r s Facts.load0Vaddr Facts.load0Filesz SignerImage.seg0 false
+  text : FileAt a r s Facts.load1Vaddr Facts.load1Filesz SignerImage.seg1 true
+  relocated : ∀ i < Facts.load2Memsz,
+    byteAt a s (addr r (Facts.load2Vaddr + i)) (a.relro i)
+  slot : WordAt s (addr r Facts.dataSlot) (addr r Facts.dataSlot.value)
+  allocator : T3.dimensions r a.bits s ∧ SealAlloc (T3.layout r a.bits) (userSide s)
+  tls : (userRegs s).tlsRW = a.tls ∧ Within a.tlsData a.tls
+  stack : s.regs.SP_EL0 = a.sp ∧ a.sp.toNat % 16 = 0 ∧
+    r.stackLo.toNat + 8192 ≤ a.sp.toNat ∧ a.sp.toNat ≤ r.stackHi.toNat
+  caller : s.regs.gpr[29] = a.fp ∧ s.regs.gpr[30] = addr r Facts.postSealRootOff ∧
+    ∃ b ∈ a.stack, Within b a.fp ∧ Within b (a.fp + 15)
+  savedArgs : s.regs.gpr[24] = a.args 0 ∧
+    ∀ i : Fin 5, s.regs.gpr[19 + i.val] = a.args i.succ
+  blocks : ∀ b ∈ bytes a, BlockAt a s b
+  frames : ∀ b ∈ a.stack, ∀ v, Within b v → (Lof r).stackResv v
+  live : ∀ b ∈ a.live, b.addr.toNat % 8 = 0 ∧
+    ∀ v, Within b v → ¬ (Lof r).stackResv v ∧ ¬ (Lof r).image v ∧
+      ¬ (Lof r).envPages v ∧ SignerFootprint r v
+  disjoint : (bytes a).Pairwise fun b c => ∀ v, Within b v → ¬ Within c v
+  roots : a.roots ≠ [] ∧ ∀ v ∈ a.roots, ∃ b ∈ a.live ++ a.staticData, Within b v
+  resident : ∀ v, held a r v → (userMem s v).isSome ∧ ¬ k.lazyFree v
+  physical : ∀ v w mv mw, held a r v → userMap s v = some mv →
+    userMap s w = some mw → mv.pa = mw.pa → TagAlias v w
+
+/-- Independently generated setup census. Addresses and bytes are computed
+from setup, never selected by looking for a successful continuation. The
+context is a C allocation, not a Lean header. Object references below
+describe heap edges, not code pointers or scalar immediates. -/
+structure ObjectLayout where
+  start : VA
+  header : List (BitVec 8)
+  slots : List VA
+  payload : List (BitVec 8)
+  persistent : Bool
+
+structure Setup where
+  pe : Fin gb10.peCount
+  context : VA
+  callerSP : VA
+  outerFP : VA
+  outerLR : VA
+  objects : List ObjectLayout
+  globalRoots : List VA
+  frameBytes : List Block
+  tls : Block
+  threadPointer : VA
+  relative : List (Nat × Nat)
+  phys : Nat → Option VA
+  tables : Nat → Prop
+
+def le64 (v : VA) : List (BitVec 8) :=
+  (List.range 8).map fun i => v.extractLsb' (8 * i) 8
+
+def ObjectLayout.block (o : ObjectLayout) : Block :=
+  ⟨o.start, o.header ++ o.slots.flatMap le64 ++ o.payload,
+    o.slots.zipIdx.map fun (v,i) => (8+8 * i,v)⟩
+
+def Relocated (g : Setup) (r : LaunchRecord) (i : Nat) (b : BitVec 8) : Prop :=
+  let off := Facts.load2Vaddr + i
+  match g.relative.find? (fun p => decide (p.1 ≤ off ∧ off < p.1+8)) with
+  | some p => (le64 (addr r p.2))[off-p.1]? = some b
+  | none => if i < Facts.load2Filesz then hexByteAt SignerImage.seg2 i = some b else b = 0
+
+def Descriptor (s : State) (p : Nat) : Prop :=
+  ∃ va c, IsaWitness.Std.Translate.cfgAt s va = some c ∧
+    ∃ q ∈ (IsaWitness.Std.Translate.translate c (IsaWitness.Std.Translate.memOf s)
+      ⟨false,true,false,true⟩ va).reads, ∃ j < 8, p = q+j
+
+def Region (a : Input) (s : State) (v : VA) (n : Nat) (wr : Bool) : Prop :=
+  v.toNat + n ≤ 2^55 ∧ ∀ i < n, let w := v + BitVec.ofNat 64 i;
+    (∃ b ∈ a.stack, Within b w) ∧ ∃ m, userMap s w = some m ∧
+      (wr = true → m.perms.write = true)
+
+def SameBytes (s : State) (v w : VA) (n : Nat) : Prop :=
+  ∀ i < n, ∃ b, userMem s (v + BitVec.ofNat 64 i) = some b ∧
+    userMem s (w + BitVec.ofNat 64 i) = some b
+
+/-- Signer-v2 main, wrapper and context_create. Generated from the pinned ELF.
+D2638 statements only. The complete setup census remains an external obligation. -/
+structure Admissible (g : Setup) (a : Input) (r : LaunchRecord) (s : State) : Prop where
+  identity : a.pe = g.pe ∧ a.stack = g.frameBytes ∧ a.tlsData = g.tls ∧ a.tls = g.threadPointer
+  frame : g.callerSP.toNat = a.sp.toNat + 272 ∧ a.fp = a.sp + 144 ∧
+    Region a s a.sp 432 true ∧ WordAt s a.fp (g.callerSP + 128) ∧
+    WordAt s (a.fp+8) (addr r 0x@@wrapperReturn:x@@) ∧ WordAt s (a.sp+160) g.context ∧
+    WordAt s (g.callerSP+128) g.outerFP ∧ WordAt s (g.callerSP+136) g.outerLR
+  arguments : a.args 0 = g.context ∧ a.args 1 = g.callerSP ∧
+    a.args 2 = g.callerSP + 96 ∧ a.args 3 = g.callerSP + 64 ∧
+    a.args 4 = 0 ∧ a.args 5 = 0
+  buffers : Region a s (a.args 1) 64 true ∧
+    SameBytes s (a.args 2) (addr r 0x@@messageLo:x@@) 16 ∧
+    SameBytes s (a.args 2+16) (addr r 0x@@messageHi:x@@) 16 ∧
+    SameBytes s (a.args 3) (addr r 0x@@dataLo:x@@) 16 ∧
+    SameBytes s (a.args 3+16) (addr r 0x@@dataHi:x@@) 16
+  context : g.context ≠ 0 ∧ SameBytes s g.context (addr r 0x@@contextInit:x@@) 192 ∧
+    WordAt s (g.context+192) 0 ∧ SameBytes s (g.context+200) (addr r 0x@@callback1:x@@) 32 ∧
+    userMem s (g.context+232) = some 1 ∧
+    (∀ i : Nat, 233 ≤ i → i < 236 → userMem s (g.context + BitVec.ofNat 64 i) = some 0)
+  inventory : ∃ ctx : Block, ctx.addr = g.context ∧ ctx.bytes.length = 240 ∧ ctx.refs = [] ∧
+    a.live = ctx :: (g.objects.filter fun o => !o.persistent).map ObjectLayout.block ∧
+    a.staticData = (g.objects.filter fun o => o.persistent).map ObjectLayout.block
+  objects : ∀ o ∈ g.objects, o.header.length = 8 ∧ o.start.toNat % 8 = 0 ∧
+    o.header[6]? = some (BitVec.ofNat 8 o.slots.length) ∧ o.slots.length < 256 ∧
+    (∃ tag, o.header[7]? = some tag ∧ tag.toNat ≤ 243) ∧
+    (readLE (userMem s) o.start 4 = some 0 ↔ o.persistent = true) ∧
+    ∀ v ∈ o.slots, ∃ t ∈ g.objects, t.start = v
+  roots : a.roots = g.context :: g.globalRoots ∧
+    ∀ v ∈ g.globalRoots, ∃ o ∈ g.objects, o.start = v
+  relocations : g.relative.length = @@relroCount:d@@ ∧ (g.relative.map Prod.fst).Nodup ∧
+    (0x@@callback1:x@@,0x@@target1:x@@) ∈ g.relative ∧ (0x@@callback2:x@@,0x@@target2:x@@) ∈ g.relative ∧
+    ∀ p ∈ g.relative, Facts.load2Vaddr ≤ p.1 ∧ p.1 % 8 = 0 ∧
+      p.1 + 8 ≤ Facts.load2Vaddr + Facts.load2Memsz ∧ r.base.toNat + p.2 < 2^55
+  relro : ∀ i < Facts.load2Memsz, Relocated g r i (a.relro i) ∧
+    ∃ m, userMap s (addr r (Facts.load2Vaddr + i)) = some m ∧
+      m.perms.write = false ∧ m.perms.exec = false
+  owner : ∀ v, held a r v → ∀ m, userMap s v = some m →
+    g.phys m.pa = some v ∧ a.owner m.pa = some v.toNat
+  table : (∀ p, a.table p ↔ g.tables p) ∧ (∀ p, Descriptor s p → a.table p) ∧
+    ∀ p, a.table p → a.owner p = none
+
+
+/-- The argument a belongs to a fixed admissible input family. Never
+quantify over a to pick a preferred trace for the universal theorem. -/
+def X (g : Setup) (a : Input) (r : LaunchRecord) (k : LinuxK) (s : State) : Prop :=
+  Arch a r s ∧ Process r k s ∧ Program a r k s ∧ Admissible g a r s
+
+/-- All observations are fixed upstream. Neither membership nor a raw
+action predicate depends on success, a view proof, or card conclusions. -/
+structure Source where
+  actual : Receipt → Prop
+  atomicOK : Receipt → Nat → RunStep → Prop
+  effects : LinuxK → Nat → Stop → Prop
+
+variable (g : Setup) (a : Input) (r : LaunchRecord) (real : Type) [SailReal real]
+  (D : DeploymentConstraints r.os) (S : Source)
+
+def Project (x : RealRun) (k : LinuxK) (s : State) (ys : List State) (ks : List LinuxK) : Prop :=
+  ∃ b, S.actual b ∧ b.run = x ∧ b.kernel = k ∧ b.start = s ∧
+    Aligned b.history.seq b.labels ∧ ys = threadStates b.history.seq r.main ∧
+    ∃ kf sf, IndexedView r.os real D (r.tidOf r.main) r.main s k
+      b.history.seq b.history.ks ks kf sf ∧
+      b.history.ks.getLast? = some kf ∧
+      Endpoint r.os real (r.tidOf r.main) S.effects kf sf x b.ending
+
+/-- All D executions and all receipts, including empty and failing prefixes.
+The setup, deployment and source are scoped to a at this application. -/
+structure DeploymentFamily where
+  inputs : Setup → Input → LaunchRecord → Prop
+  histories : Setup → Input → LaunchRecord → Receipt → Prop
+
+def Scope (F : DeploymentFamily) : Prop :=
+  F.inputs g a r ∧
+  (∀ b, S.actual b ↔ F.histories g a r b) ∧
+  (∀ x, D.Executes x ↔ ∃ b, S.actual b ∧ b.run = x) ∧
+  ∀ b, S.actual b → X g a r b.kernel b.start
+
+/-- An obligation of the link proof, not an assumed existence of a view. -/
+def TotalProjection : Prop :=
+  ∀ b, S.actual b → ∃ ks kf sf,
+    IndexedView r.os real D (r.tidOf r.main) r.main b.start b.kernel
+      b.history.seq b.history.ks ks kf sf ∧
+    b.history.ks.getLast? = some kf ∧
+    Endpoint r.os real (r.tidOf r.main) S.effects kf sf b.run b.ending
+
+def SealHeap : Prop :=
+  leanHeapPremiseM2 r real D (X g a) (Project r real D S)
+
+/-- Whole, independently fixed deployment, including every history even
+when two receipts erase to the same RealRun. Proof obligations and hardware
+clauses use this same S for each admissible triple. -/
+def AllCuts (F : DeploymentFamily)
+    (deploy : Setup → Input → (p : LaunchRecord) → DeploymentConstraints p.os)
+    (src : Setup → Input → LaunchRecord → Source) : Prop :=
+  (∃ u i p b, F.inputs u i p ∧ F.histories u i p b) ∧
+  ∀ u i p, F.inputs u i p →
+    Scope u i p (deploy u i p) (src u i p) F
+
+end CertiFFI.Programs.Signer.Runtime.Seal
+end

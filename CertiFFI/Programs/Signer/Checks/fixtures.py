@@ -103,10 +103,44 @@ def kit_fields(img, base):
                 kitRd=first & 31, kitHi=(first >> 5) & 524287, kitLo=(first >> 29) & 3)
 
 
+def seal_fields(img):
+    """Resolve the wrapper return, literal loads, and relocated callback slots."""
+    import factsloc
+    call, = factsloc.bls(img, "main", "__wrap_secp256k1_ecdsa_sign")
+    main, code = img.words("main")
+    create, init = img.words("secp256k1_context_create")
+
+    def address(pc, words, hi, lo, scale, op):
+        adrp, use = words[hi], words[lo]
+        if (adrp & 0x9f000000 != 0x90000000 or use >> 22 != op
+                or adrp & 31 != (use >> 5) & 31):
+            raise ValueError("unexpected seal ADRP or consumer")
+        imm = ((adrp >> 5 & 0x7ffff) << 2) | (adrp >> 29 & 3)
+        pages = imm - (1 << 21) if imm >= 1 << 20 else imm
+        addr = ((pc + hi * 4) & -4096) + pages * 4096 + (use >> 10 & 4095) * scale
+        img.read(addr, 16)
+        return addr
+
+    src = [address(main, code, hi, lo, 16, 0x3dc00000 >> 22)
+           for hi, lo in ((4, 7), (5, 8), (9, 11), (10, 13))]
+    ctx, first, second = [address(create, init, i, i + 1, 1, 0x91000000 >> 22)
+                          for i in (9, 23, 26)]
+    if second != first + 16 or img.read(ctx, 192) is None:
+        raise ValueError("unexpected context initializer")
+    segment = img.loads[2]
+    count = sum(segment["vaddr"] <= va < segment["vaddr"] + segment["memsz"]
+                for va in img.relative)
+    return dict(wrapperReturn=call + 4, messageLo=src[0], messageHi=src[1],
+                dataLo=src[2], dataHi=src[3], contextInit=ctx, callback1=first,
+                callback2=second, target1=img.relative[first], target2=img.relative[second],
+                relroCount=count)
+
+
 def generate(img, raw, base, stage):
     wp = waypoint.parse(img, raw, base)
     values = fields(img, wp)
     values.update(kit_fields(img, base))
+    values.update(seal_fields(img))
     root = Path(__file__).resolve().parents[1] / "Inputs" / "fixtures"
     templates = sorted(p for p in root.rglob("*") if p.is_file())
     if not templates or any(not p.name.endswith(".lean.in") for p in templates):

@@ -362,6 +362,7 @@
     "CertiFFI/Programs/Signer/Function/Runtime/Defs/IscPlant.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/Defs/MimallocP2.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/Defs/SealFacts.lean",
+    "CertiFFI/Programs/Signer/Function/Runtime/Defs/SealX.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerFacts.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerFacts/Data0.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerFacts/Data1.lean",
