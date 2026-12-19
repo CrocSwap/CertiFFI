@@ -1186,19 +1186,14 @@ ARGS = argparse.Namespace(build_log=None, build_wall=None, base=None, today=None
 
 
 def c_time(root, mods):
-    """C-time (H7): parsed from the HOOK's build log (--build-log, --build-wall, given by
-    tools/reference-transaction.sh; the lander's log is not trusted): every module built in this
-    land took at most 60 s, and the whole incremental build at most 240 s. Every ` Built ` line of the
-    log must parse (burn-3 r1: a format change would otherwise pass silently). Without a hook log the
-    check fails (fail-closed); run it through the hook. A `Built` line whose time cannot be parsed
-    fails. Doug D2451: on a REPIN land (`repin_land`: against the land base only the IsaWitness and
-    OSWitness pins moved) the wall limit is the hook build cap, 600 s, instead of 240 s (a repin
-    rebuilds every importer of the changed oleans); the 60 s per-module limit is the same for every land.
-    Doug D2452: a module over 60 s in the hook build is re-timed alone on a reserved land core (`solo_retime`)
-    and fails only if its solo time is still over 60 s (or no valid re-time); both times are printed."""
+    """C-time, report only (Doug D2588, constitution review): module and build times are printed, never gated.
+    Parsed from the HOOK's build log (--build-log, --build-wall, given by tools/reference-transaction.sh): the
+    number of modules built, the build wall time, and the modules that took over 60 s (the former H7 per-module
+    limit; the former 240 s / 600 s incremental limits and the D2452 solo re-time are gone). Every line it returns
+    is an INFO line, so C-time never fails a land."""
     if not ARGS.build_log or ARGS.build_wall is None:
-        return ["no hook build log (C-time runs only inside the land hook)"]
-    v, n, slow, info = [], 0, [], []
+        return ["INFO no hook build log (C-time reports only inside the land hook)"]
+    n, slow, unparsed = 0, [], []
     with open(ARGS.build_log, encoding="utf-8", errors="replace") as f:
         for line in f:
             m = BUILT_RE.match(line.rstrip("\n"))
@@ -1207,26 +1202,16 @@ def c_time(root, mods):
             n += 1
             d = parse_duration(m[2])
             if d is None:
-                v.append(f"cannot parse the build time of {m[1]}: {m[2]!r}")
+                unparsed.append(m[1])
             elif d > 60.0:
                 slow.append((m[1], d))
-    with open(ARGS.build_log, encoding="utf-8", errors="replace") as f:
-        raw = f.read().count(" Built ")
-    if raw != n:
-        v.append(f"{raw} `Built` lines in the hook log but {n} parsed (Lake's format changed?)")
-    for mod, d in slow:   # Doug D2452: judge a module over 60 s in the hook build by its solo time
-        solo, note = solo_retime(root, mod)
-        if solo is not None and solo <= 60.0:
-            info.append(f"INFO {mod}: {d:.1f} s in the build, {solo:.1f} s solo ({note}): within 60 s (Doug D2452)")
-        else:
-            v.append(f"{mod} built in {d:.1f} s (limit 60 s); solo re-time: "
-                     + (f"{solo:.1f} s ({note})" if solo is not None else note) + " (Doug D2452)")
-    repin, why = repin_land(root)
-    wall = REPIN_WALL if repin else 240.0
-    if ARGS.build_wall > wall:
-        v.append(f"incremental build took {ARGS.build_wall:.1f} s (limit {wall:.0f} s{', repin land' if repin else ''})")
-    return [f"INFO {n} modules built, {ARGS.build_wall:.1f} s wall",
-            f"INFO {'repin land' if repin else 'not a repin land'} ({why}): wall limit {wall:.0f} s (Doug D2451)"] + info + v
+    slow.sort(key=lambda x: -x[1])
+    out = [f"INFO {n} modules built, {ARGS.build_wall:.1f} s wall (report only, Doug D2588)"]
+    if slow:
+        out.append(f"INFO {len(slow)} module(s) over 60 s: " + ", ".join(f"{m} {d:.1f} s" for m, d in slow[:10]))
+    if unparsed:
+        out.append(f"INFO {len(unparsed)} `Built` line(s) with an unparsed time, e.g. {unparsed[0]}")
+    return out
 
 
 SOLO_CORES = (0, 1)        # the reserved land cores (D2447: the enforcer keeps everything else off them)
