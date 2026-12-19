@@ -42,6 +42,7 @@
     "CertiFFI/Programs/Signer/Function/Card/LessThanBit/ResidencyRFields.lean",
     "CertiFFI/Programs/Signer/Function/Card/LessThanBit/Steps.lean",
     "CertiFFI/Programs/Signer/Function/Card/LessThanBit/Words.lean",
+    "CertiFFI/Programs/Signer/Function/Card/PublicInverseLoop/Image.lean",
     "CertiFFI/Programs/Signer/Function/Evidence/Release/Export/CT0LdpCardWitness.lean",
     "CertiFFI/Programs/Signer/Function/Evidence/Release/Export/CT0LdpWitnessFields.lean",
     "CertiFFI/Programs/Signer/Function/Evidence/Release/Export/D2049/CTDit.lean",

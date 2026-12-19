@@ -1,0 +1,22 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+
+/-! Generated from the released signer. The index counts words from
+the start of the loop. Only indices below wordCount name instructions. -/
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop
+
+def entryOff : Nat := @site{loopEntry}
+def wordCount : Nat := @site{loopCount:dec}
+
+def wordRows : Array (Array (BitVec 32)) := #[
+@site{fieldsLoopWords}]
+
+def words (k : Nat) : BitVec 32 :=
+  (wordRows[k / 32]?.getD #[])[k % 32]?.getD 0
+
+def base (lb : BitVec 64) : BitVec 64 := lb + BitVec.ofNat 64 entryOff
+
+def pc (lb : BitVec 64) (k : Nat) : BitVec 64 := base lb + BitVec.ofNat 64 (4 * k)
+
+end CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop

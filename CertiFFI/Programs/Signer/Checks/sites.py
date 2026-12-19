@@ -274,6 +274,13 @@ def runtime(img, v1, result):
 
 def values(img, v1):
     result = probes()
+    loop, words = function(img, "lp_secp256k1_Secp256k1_PublicInverse_loop", 846)
+    result["loopEntry"] = loop
+    result["loopCount"] = len(words)
+    # Small rows keep individual Lean reductions below the default recursion depth.
+    result["fieldsLoopWords"] = ",\n".join(
+        "  #[" + ", ".join(f"0x{w:08x}#32" for w in words[i:i + 32]) + "]"
+        for i in range(0, len(words), 32))
     for tag, image in (("old", v1), ("live", img)):
         result.update({tag + "_" + k: v for k, v in canonical(image).items()})
     for i in [*range(43), *range(46, 53)]:

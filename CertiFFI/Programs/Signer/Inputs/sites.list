@@ -140,3 +140,4 @@ CertiFFI/Programs/Signer/Function/Evidence/Release/TwoRun/CalleeSummary/Step/Loa
 CertiFFI/Programs/Signer/Function/Runtime/Defs/IscPlant.lean
 CertiFFI/Programs/Signer/Function/Tests/TwoRun/CalleeSummary/Push/Machine.lean
 CertiFFI/Programs/Signer/Function/Tests/TwoRun/CalleeSummary/Push/MachineStart.lean
+CertiFFI/Programs/Signer/Function/Card/PublicInverseLoop/Image.lean
