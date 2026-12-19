@@ -37,8 +37,8 @@ theorem fetchAtPre {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
     unfold CertiFFI.Card.Execution.Proof.Translation.WalkBytesKept
     rw [access]
     exact kept c scope.cfg
-  have scoped := scope_of_walk scope reset (CertiFFI.Card.Execution.Cycle.Export.MemFetchAsync.walk bytes) bytes
-  obtain ⟨actual, ha, _, hs⟩ := fetchAcc_of_scope fetch scoped
+  have hscope := scope_of_walk scope reset (CertiFFI.Card.Execution.Cycle.Export.MemFetchAsync.walk bytes) bytes
+  obtain ⟨actual, ha, _, hs⟩ := fetchAcc_of_scope fetch hscope
   refine ⟨c, actual, ha, ?_, width⟩
   rw [reset]
   exact hs
