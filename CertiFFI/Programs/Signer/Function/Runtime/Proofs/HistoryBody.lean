@@ -1,0 +1,91 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistorySegment
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ImageParamsImage
+public import CertiFFI.Programs.Signer.Function.Card.ContractRepackProofs
+public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.RseqBounds
+
+/-! Unconditional card windows on the exact suffix. This reduction has no
+non-call guard. Every input below still needs its own run-level producer. -/
+public section
+namespace CertiFFI.Programs.Signer.Runtime.T3
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit
+open CertiFFI.Programs.Signer.Function.Card.ContractRepack
+open CertiFFI.Programs.Signer.Function.Deploy
+open OSWitness.Contract OSWitness.Standard OSWitness.Deploy OSWitness.Deploy.MemLink
+open OSWitness.Machine OSWitness.Linux
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
+set_option autoImplicit false
+
+/-- B1 uses only the signal, thread, rseq and lazy-free checks. B2 checks
+the previous state at every index. B3 reuses B2's register fields, but
+demands fresh memory, fetch scope and ranges at the pre-action state. -/
+theorem body_of_suffix {real : Type} [Sail.SailReal real] {r : LaunchRecord} {D : DeploymentConstraints r.os}
+    {I : CardImage} {s0 : State} {kS : LinuxK} {x : RealRun}
+    {seq : List RunStep} {ks vs : List LinuxK}
+    {cyc : List RunStep → Nat → RunStep → Prop}
+    (run : SeqRunKFromWith r.os real D r.tidOf cyc r.main s0 kS seq ks)
+    (view : SuffixViewAt r.os real D r.tidOf r.main x s0 kS seq ks vs)
+    (foot : ∀ va, I.F r.base va → SignerFootprint r va)
+    (facts : ∀ (i0 : Nat) (e : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
+      sufPrev r.main s0 seq i0 = some e → e.regs.PSTATE.EL = 0#2 →
+      CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 (I.base r.base) pa pb ret r.base I.img (userSide e) →
+      Sealed r.base I.sealOff (userSide e) →
+      let tid := r.tidOf r.main
+      let ranges := RangeOK (cardRd pa pb) (cardRx (I.base r.base)) (fun _ => False)
+      let clear := fun k : LinuxK =>
+        (∀ va, I.F r.base va → ¬ k.lazyFree va) ∧
+        (∀ a, k.rseqReg tid = some a → a.1 = r.rseqArea)
+      (∀ k, SegStart r.main seq ks i0 k → HandledBlocked k tid ∧ k.threads = [tid] ∧
+        clear k ∧ (∀ w, VvarByte k w → w.toNat < 2 ^ 56) ∧
+        ∀ a, k.rseqReg tid = some a → a.1.toNat + 15 < 2 ^ 55 ∧
+          readLE (space.content k (userSide e)) (a.1 + 8#64) 8 = some 0 ∧
+          ∀ j < 8, ¬ VvarByte k (a.1 + 8#64 + BitVec.ofNat 64 j) ∧
+            ¬ k.syncSet (a.1 + 8#64 + BitVec.ofNat 64 j) ∧
+            ∀ t, t ≠ tid → k.owner (a.1 + 8#64 + BitVec.ofNat 64 j) ≠ some t) ∧
+      (∀ i s, InWindowS r.main s0 seq i0 ret i → sufPrev r.main s0 seq i = some s →
+        s.regs.PSTATE.EL = 0#2 → SysCfgR s ∧ SysCfgM s ∧ ranges s) ∧
+      (∀ i k a l p, i0 ≤ i → InWindowS r.main s0 seq i0 ret (i+1) →
+        SegEnds r.main s0 seq ks i k a l p → p.regs.PSTATE.EL = 0#2 →
+        clear k ∧ (∀ w, VvarByte k w → InRange r.vvar vvarLen w) ∧
+        DataMemoryBacked (seeReset p) ∧
+        IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset p) ∧ ranges p ∧
+        ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset p) = some acc ∧
+          Translate.InScope (seeReset p) (seeReset p).regs._PC acc c ∧ c.oaBits < 56)) :
+    TrustBodyRun r.vvar r.vdso r.fa r.tidOf r.main (I.F r.base) (I.base r.base)
+      r.base I.img I.sealOff s0 seq ks := by
+  intro i0 e a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret prev el entry sealed
+  obtain ⟨start, current, action⟩ :=
+    facts i0 e a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret prev el entry sealed
+  have prior (i s) (win : InWindowS r.main s0 seq i0 ret i)
+      (hs : sufPrev r.main s0 seq i = some s) (he : s.regs.PSTATE.EL = 0#2) := by
+    obtain ⟨regs, mem, ranges⟩ := current i s win hs he
+    exact cardEntryS_of_contract _ _ _ _ regs mem ranges
+  have exclude (k : LinuxK) (area : ∀ a, k.rseqReg (r.tidOf r.main) = some a → a.1 = r.rseqArea)
+      (a) (ha : k.rseqReg (r.tidOf r.main) = some a) (v) (hv : I.F r.base v) :
+      ¬ InBuffersT (linuxRseq a.1).kernelFields v := by
+    rw [area a ha]
+    rintro ⟨w, hw, alias⟩
+    exact (foot v hv).2.2 ⟨w, alias, hw⟩
+  refine ⟨?_, prior, ?_⟩
+  · intro k seg
+    obtain ⟨signals, single, ⟨lazy, area⟩, low, reg⟩ := start k seg
+    exact ⟨⟨signals, single, fun a ha => ⟨(reg a ha).2.1, exclude k area a ha⟩,
+      fun a ha _ hj => (rseq_byte_bound (reg a ha).1 hj).1, lazy⟩,
+      rseqCsIsolated_of_low low (fun a ha _ hj => (rseq_byte_bound (reg a ha).1 hj).2)
+        (fun a ha => (reg a ha).2.2)⟩
+  · intro i k a l p lo win ends he
+    obtain ⟨⟨lazy, area⟩, mapped, ram, rdd, ranges, cfg⟩ := action i k a l p lo win ends he
+    have resident : ResidentX (I.base r.base) pa pb p := by
+      refine ⟨?_, fun j hj => ranges.fetch _ ⟨j, hj, rfl⟩⟩
+      rintro va (code | obj)
+      · exact ranges.read _ (.inr (.inl code))
+      · exact ranges.read _ (.inl obj)
+    exact History.segEnds_predT run view (fun j s w h el0 => (prior j s w h el0).1) lo win ends
+      lazy (exclude k area) (fun v hv w hw alias => (foot v hv).2.1 ⟨w, alias, mapped w hw⟩)
+      ram rdd (fun j hj h => ranges.leaf _ (.inl ⟨j, hj, .inl rfl⟩) h)
+      (fun j hj h => ranges.leaf _ (.inl ⟨j, hj, .inr rfl⟩) h)
+      (fun j hj c hc => ranges.walks _ ⟨4 * j, by omega, rfl⟩ c hc) cfg resident he
+
+end CertiFFI.Programs.Signer.Runtime.T3
+end

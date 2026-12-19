@@ -111,7 +111,9 @@ theorem wholeView {k0 kf : O.K}
   have prev (i : Nat) : prevState x main (threadStates seq main) i =
       ({a with mem := x.init} :: threadStates seq main)[i]? := by
     cases i with
-    | zero => simp only [prevState, ha, Option.map_some, List.getElem?_cons_zero]
+    | zero =>
+      change (x.start main).map (fun t => {t with mem := x.init}) = some {a with mem := x.init}
+      rw [ha]; rfl
     | succ => rfl
   rw [List.getLast?_eq_getElem?, hl, Nat.add_sub_cancel] at last
   rw [← Option.some.inj (hlast.symm.trans last)] at out
