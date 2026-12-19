@@ -105,10 +105,67 @@ private theorem wake_view {O : OSContract} {real : Type} [SailReal real]
         .inr (.inr (.inr ⟨above, r, save, .inl ⟨r', regs, ret⟩⟩))⟩
 
 
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness (sealLR)
+
+private theorem good_body (vvar vdso : VA)
+    (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction) (off : Nat) :
+    TrustBodyRun vvar vdso fa id 0 FW 0x80#64 0x80#64 imgW off
+      (parked stS) [wake 0 stS] [saved 0, saved 0] := by
+  intro i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret pos el entry _
+  have only : ∀ i s, sufPrev 0 (parked stS) [wake 0 stS] i = some s →
+      s.regs.PSTATE.EL = 0#2 → i = 1 ∧ s = stS := by
+    intro i s hs he
+    cases i with
+    | zero =>
+      cases Option.some.inj hs
+      exact absurd he (show (2#2 : BitVec 2) ≠ 0#2 by decide)
+    | succ i =>
+      change [stS][i]? = some s at hs
+      cases i with
+      | zero => exact ⟨rfl, (Option.some.inj hs).symm⟩
+      | succ i => simp at hs
+  obtain ⟨rfl, rfl⟩ := only i0 s0 pos el
+  have ha : pa = 0#64 := entry.x0.symm.trans cardEntryU_stS.x0
+  have hb : pb = 0#64 := entry.x1.symm.trans cardEntryU_stS.x1
+  subst pa pb
+  refine ⟨?_, ?_, ?_⟩
+  · intro k start
+    rcases start with ⟨eq, _⟩ | ⟨pr, stp, h, _, _, _, same⟩
+    · cases eq
+    cases pr with
+    | succ n => simp at h
+    | zero =>
+      cases Option.some.inj same
+      have q := linuxQuiet_kW 0
+      exact ⟨⟨q.handled, q.single, q.rseq, q.low, q.lazy⟩, rseqIso_kW 0⟩
+  · intro i s _ hs level
+    obtain ⟨_, rfl⟩ := only i s hs level
+    exact ⟨cardEntryS_stS, residentX_stS⟩
+  · intro i ka a kb b hi _ ends _
+    rcases ends with ⟨eq, _⟩ | ⟨pr, j, before, st, seg, _, _, action, _⟩
+    · omega
+    cases j with
+    | zero => exact absurd seg.1 (by omega)
+    | succ j => simp at action
+
+private theorem bad_body (vvar vdso : VA)
+    (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
+    {s : State} (level : s.regs.PSTATE.EL = 0#2)
+    (same : userSide s = userSide stS) (bad : ¬ CardEntryS 0x80#64 0#64 0#64 s) :
+    ¬ TrustBodyRun vvar vdso fa id 0 FW 0x80#64 0x80#64 imgW (sealLR - 0x80#64).toNat
+      (parked stS) [wake 0 s] [saved 0, saved 0] := by
+  intro body
+  have sealed := sealed_stS (sealLR - 0x80#64).toNat (by decide +kernel)
+  have user := cardEntryU_stS
+  rw [← same] at sealed user
+  have current := (body 1 s _ _ _ _ _ _ _ _ _ _ _ rfl level user sealed).2.1
+  exact bad (current 1 s ⟨Nat.le_refl _, fun _ _ lo hi => by omega⟩ rfl level).1
+
 /-- A single user trace and one saved kernel record admit two one-step
 suffixes. Both are Linux WakeStep with the same parked state, no memory
 change and the same user-visible result. Only one admits CardEntryS.
-No preceding block, deployment execution, seal or ERET is asserted. -/
+The sealed entry at index one activates B2. No preceding block, deployment
+execution, actual seal transition or ERET is asserted. -/
 theorem wake_pair (real : Type) [SailReal real] {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     (D : DeploymentConstraints (linuxOS vvar vdso fa)) :
@@ -120,7 +177,11 @@ theorem wake_pair (real : Type) [SailReal real] {vvar vdso : VA}
       SuffixViewAt (linuxOS vvar vdso fa) real D id 0 x a.pre k [b] [k, k] [k, k] ∧
       CardEntryS 0x80#64 0#64 0#64 a.post ∧
       Register.BTypeNext.get (seeReset b.post).regs = 1#2 ∧
-      ∀ base pa pb, ¬ CardEntryS base pa pb b.post := by
+      (∀ base pa pb, ¬ CardEntryS base pa pb b.post) ∧
+      TrustBodyRun vvar vdso fa id 0 FW 0x80#64 0x80#64 imgW (sealLR - 0x80#64).toNat
+        a.pre [a] [k, k] ∧
+      ¬ TrustBodyRun vvar vdso fa id 0 FW 0x80#64 0x80#64 imgW (sealLR - 0x80#64).toNat
+        a.pre [b] [k, k] := by
   obtain ⟨s, inv, same, pending, mem, bad⟩ := pending_resume 0
   have good := wake_of_view vvar vdso fa 0 (resumeInv_stS 0) rfl rfl
   have other := wake_of_view vvar vdso fa 0 inv same mem
@@ -128,7 +189,8 @@ theorem wake_pair (real : Type) [SailReal real] {vvar vdso : VA}
     fun n => if n = 0 then [stS] else [], (linuxOS vvar vdso fa).Output (saved 0)⟩
   refine ⟨x, saved 0, wake 0 stS, wake 0 s, rfl, rfl, mem.symm, same, good, other,
     wake_view (real := real) D id rfl good rfl rfl,
-    wake_view (real := real) D id rfl other ?_ rfl, cardEntryS_stS, pending, bad⟩
+    wake_view (real := real) D id rfl other ?_ rfl, cardEntryS_stS, pending, bad,
+    good_body vvar vdso fa _, bad_body vvar vdso fa inv.1.1 same (bad _ _ _)⟩
   exact congrArg (fun u => [u]) same.symm
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
