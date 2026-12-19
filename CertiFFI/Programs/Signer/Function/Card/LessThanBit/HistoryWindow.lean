@@ -55,7 +55,7 @@ theorem post_at_ownIdx (h : seq[j]? = some st) (hn : st.n = main) (he : st.env =
   rw [← states_split main seq j, List.getElem?_append_right (Nat.le_of_eq len), len, Nat.sub_self, hd]
   simp [threadStates, hn, he]
 
-private theorem ownIdx_env {m : Nat} (h : EnvSeg seq m j) :
+theorem ownIdx_env {m : Nat} (h : EnvSeg seq m j) :
     ownIdx main seq j = ownIdx main seq m := by
   have le := h.1
   have he : EnvSeg (seq.drop m) 0 (j - m) := by

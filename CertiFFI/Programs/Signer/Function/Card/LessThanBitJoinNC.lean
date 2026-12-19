@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Deploy.HistoryGuard
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBitJoin
 public import CertiFFI.Programs.Signer.Function.Deploy.ContractClaims
 /-!
@@ -368,41 +369,17 @@ theorem card_v1TNC {vvar vdso : VA}
     (fun j j1 j2 s k hs hk hst => hns j j1 (by omega) s k hs hk
       (hst.imp (fun h => ⟨h.1, h.2.1, h.2.2.2⟩) id)) s k hsi hki
   have hNC : ∀ n, i0 ≤ n → n ≤ i → NCP n := by
-    have key : ∀ d, i0 + d ≤ i → NCP (i0 + d) := by
-      intro d
-      induction d with
-      | zero =>
-        intro _
-        simp only [NCP]
-        unfold CertiFFI.Programs.Signer.Function.Deploy.NoCallSince
-        intro j _ _ _ _ h1 h2
-        omega
-      | succ d ih =>
-        intro hn
-        have ihn := ih (by omega)
-        simp only [NCP]
-        unfold CertiFFI.Programs.Signer.Function.Deploy.NoCallSince
-        intro j s s' k k' h1 h2 hs hy hk hk' hst
-        by_cases hjn : j < i0 + d
-        · exact ihn j s s' k k' h1 hjn hs hy hk hk' hst
-        have hj : j = i0 + d := by omega
-        subst hj
-        unfold CertiFFI.Programs.Signer.Function.Deploy.StepSyncP at hst
-        obtain ⟨kp, p, t, hc, hP, he, hsync, -⟩ := hst
-        have hreg := envChain_regsJ hc
-        by_cases hsel : s.regs.PSTATE.EL = 0#2
-        · rcases hline (i0 + d) h1 (by omega) ihn s k hs hk with ⟨hq, hB, hiso, -⟩ | ⟨hpc, -⟩ | hne
-          · have hBp := (hEnv a0 a1 a2 a3 b0 b1 b2 b3 g0 ⟨hq, hB⟩ hc hFc
-              (fun hel => ⟨(hP hel).1, (hP hel).2.1, (hP hel).2.2,
-                (quiet_envChain hc hq hiso).1⟩)).2
-            exact hkind p t hBp he hsync
-          · exact absurd ⟨hsel, hpc⟩ (hwin.2 (i0 + d) s h1 (by omega) hs)
-          · exact absurd hsel hne
-        · have hpel : p.regs.PSTATE.EL ≠ 0#2 := by rw [hreg]; exact hsel
-          exact absurd he.2.1 hpel
-    intro n hn0 hn
-    obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hn0
-    exact key d hn
+    apply CertiFFI.Programs.Signer.Function.Deploy.NoCallSince.of_entries
+    intro j h1 h2 prior s k hs hk kp p t hc hP he
+    have hreg := envChain_regsJ hc
+    have hsel : s.regs.PSTATE.EL = 0#2 := by rw [← hreg]; exact he.2.1
+    rcases hline j h1 (by omega) prior s k hs hk with ⟨hq, hB, hiso, -⟩ | ⟨hpc, -⟩ | hne
+    · have hBp := (hEnv a0 a1 a2 a3 b0 b1 b2 b3 g0 ⟨hq, hB⟩ hc hFc
+        (fun hel => ⟨(hP hel).1, (hP hel).2.1, (hP hel).2.2,
+          (quiet_envChain hc hq hiso).1⟩)).2
+      exact hkind p t hBp he
+    · exact absurd ⟨hsel, hpc⟩ (hwin.2 j s h1 h2 hs)
+    · exact absurd hsel hne
   refine ⟨fun s k hsi hki => ?_, fun j s s' k k' kp p h1 h2 hs hy hk hk' hc hPp hcyc hel hel' => ?_⟩
   · rcases hline i hi0 (Nat.le_refl _) (hNC i hi0 (Nat.le_refl _)) s k hsi hki with
       ⟨hq, hB, -⟩ | h | h
