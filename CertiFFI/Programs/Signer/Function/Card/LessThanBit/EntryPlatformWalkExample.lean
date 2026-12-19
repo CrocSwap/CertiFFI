@@ -12,7 +12,7 @@ open CertiFFI.Programs.Signer.Function.Deploy
 set_option autoImplicit false
 
 /-- Four table pages and the synthetic state’s single code page. -/
-def domain (a : Nat) : Prop := a < 0x4000 ∨ (0x20000 ≤ a ∧ a < 0x21000)
+@[expose] def domain (a : Nat) : Prop := a < 0x4000 ∨ (0x20000 ≤ a ∧ a < 0x21000)
 
 theorem memory : ModelRam stS domain where
   below a ha := by unfold domain at ha; omega
