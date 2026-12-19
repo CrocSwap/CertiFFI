@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Link.Consumers
+public import OSWitness.Standard.V1SealLinkProof
 public section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.LinkConsumers
 open Sail OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Linux OSWitness.Standard
@@ -18,12 +19,10 @@ including unclassified walk writes. No bound is needed at an atomic step. -/
 
 variable {g : Setup} {a : Input} {r : LaunchRecord} {real : Type} [SailReal real]
   {D : DeploymentConstraints r.os} {S : Seal.Source} {rp : Receipt → Nat → Prop}
-  (link : StructLink r.vvar r.vdso r.fa real D r.tidOf r.main [SealFacts.filterWords]
-    (obsOf S rp) (X g a r))
   (inp : StructInputs r.vvar r.vdso r.fa real D r.tidOf r.main [SealFacts.filterWords]
     (obsOf S rp) (X g a r))
 
-include link inp
+include inp
 
 /-- Both sequential runs use the same actions and initial memory. Their
 atomic predicates remain distinct. The labels refer to these very actions. -/
@@ -33,15 +32,15 @@ theorem paired {b : Receipt} (hb : S.actual b) :
     SeqRunK r.os real D r.tidOf r.main b.run b.kernel b.history.seq b.history.ks ∧
     Aligned b.history.seq b.labels := by
   have o := (inp.exec b hb).1
-  have f := link inp b hb
+  have f := structLink inp b hb
   exact ⟨o.init, o.init.symm ▸ o.sc, f.run, f.aligned⟩
 
 theorem localRange_of_cov (h : SealCovRange S.actual) : LocalRange S := by
   intro b hb i st c hi hc ho e he
-  have pos := (link inp b hb).aligned.atCycle hi hc
+  have pos := (structLink inp b hb).aligned.atCycle hi hc
   exact (h b hb _ c (pos.trans ho) e he).2
 
-omit link inp in
+omit structLink inp in
 private theorem classified {log : List ConcurrencyInterfaceV1.Event}
     (walk : Thread.CoveredTTW Thread.armCls log) {e} (he : e ∈ log) :
     SealCovered e := by
@@ -57,10 +56,10 @@ private theorem classified {log : List ConcurrencyInterfaceV1.Event}
 
 /-- Under the per-log TTW condition, classification is automatic. This leaves
 precisely the local address bounds, even when the log has walk writes. -/
-theorem coverage (walk : TTWCovered (obsOf S rp) (Thread.CoveredTTW Thread.armCls)) :
+theorem coverage (walk : TTWCoveredArm (obsOf S rp)) :
     SealCovRange S.actual ↔ LocalRange S := by
-  refine ⟨localRange_of_cov link inp, fun bounds => ?_⟩
-  apply range link inp walk
+  refine ⟨localRange_of_cov inp, fun bounds => ?_⟩
+  apply range structLink inp walk
   intro b hb i st c hi hc ho hw e he
   exact ⟨classified hw he, bounds b hb i st c hi hc ho e he⟩
 
