@@ -9,6 +9,7 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export
 set_option autoImplicit false
 
+set_option maxRecDepth 20000 in
 /-- A second, deliberately separate model state with a writable page.
 The successful write translations prevent vacuous table separation on
 the read-only example. No write or deployment trace is assumed. -/

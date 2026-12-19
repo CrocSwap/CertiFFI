@@ -23,11 +23,11 @@ theorem readyExample :
       Translate.InScope (seeReset stS) (seeReset stS).regs._PC access cfg ∧ cfg.oaBits < 56 := by
   obtain ⟨pe, cpu, sve, fw, _, chipOK⟩ := chipExample
   have m := selectedMatch (s := stS) pe cpu sve
-  obtain ⟨_, _, fetch, scoped, _⟩ := cfg0
+  obtain ⟨_, _, fetch, hscope, _⟩ := cfg0
   have controls : IsaWitness.Release.EntryScopeFields stS := by constructor <;> decide +kernel
-  exact ⟨chipOK, hostAt (s := stS) m scoped.execEL0 fw.ns (by decide +kernel) tge irq,
+  exact ⟨chipOK, hostAt (s := stS) m hscope.execEL0 fw.ns (by decide +kernel) tge irq,
     userAt (s := stS) m (by decide +kernel) (by decide +kernel) (by decide +kernel),
-    scopeAt m controls fetch scoped⟩
+    scopeAt m controls fetch hscope⟩
 
 theorem irqReject {s : State}
     (h : _get_SCR_EL3_Type_IRQ (Register.SCR_EL3.get s.regs) = 1#1) :
@@ -39,7 +39,7 @@ theorem irqReject {s : State}
 theorem wrongEL {s : State} (h : s.regs.PSTATE.EL ≠ 0#2)
     {c : Translate.Cfg} {acc : AccessDescriptor} :
     ¬ Translate.InScope s s.regs._PC acc c :=
-  fun scoped => h scoped.execEL0
+  fun hscope => h hscope.execEL0
 
 theorem unsetCount {s : State} (h : s.regs.bank_Int .NUM_WATCHPOINTS = -1) :
     ¬ CycleKeepsUserOk.userP (seeReset s) :=
