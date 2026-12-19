@@ -52,6 +52,7 @@ theorem threePinned (seed : LaunchRecord) (F : ArmFull.Feature → Bool)
       D.Executes x ∧ TrustLink r.os Rat D r.tidOf P r.main ∧
       SeqRunKWith r.os Rat D r.tidOf (Recorded P x) r.main x k steps [k,k,k,k] ∧
       threadStates steps r.main = ys ∧ cycleIdx steps steps.length = 3 ∧
+      (∃ c, P.obs x 0 = some c ∧ c.start = launch) ∧
       (∀ i, (P.obs x i).isSome = true ↔ i < 3) ∧
       (∀ c ∈ cs, c.trace.singleThreaded ∧
         ∃ pa va, Sail.ConcurrencyInterfaceV1.Event.memRead pa 4 (some va)
@@ -88,8 +89,10 @@ theorem threePinned (seed : LaunchRecord) (F : ArmFull.Feature → Bool)
     rw [show x.states r.main = ys from ite_eq_left rfl]
     rfl
   rw [len] at count run
-  refine ⟨h,j,l,hx,link,run,states,count,?_,?_,absent,endAt,
+  refine ⟨h,j,l,hx,link,run,states,count,?_,?_,?_,absent,endAt,
     trust.guard x hx absent 3 t endAt,image.2.2,image,view,trust⟩
+  · rw [show P.obs x 0 = cs[0]? from insertN_obs _ _]
+    exact miss.1
   · intro i
     rw [show P.obs x i = cs[i]? from insertN_obs _ _]
     simp [len]
