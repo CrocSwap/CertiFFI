@@ -38,6 +38,32 @@ attribute [local instance] arch_ArchFacts_Exception_IntHookEl0 arch_Fetch_Receip
 attribute [local instance] modelFacts_Model_Regime modelFacts_Model_SimdAccess
 attribute [local instance] arch_ArchFacts_Open_Translate_IgpCongr
 
+open CardNoRetry CertiFFI.Card.Rules.Std.Cycle
+
+/-- T at an entry reached from a fetched, non-raising instruction.
+The predecessor may be outside the 35 words. We require the predecessor's
+rebuild inputs and word checks, without assuming Ready or a pending-type
+fact at the successor. A Linux return still needs a separate argument. -/
+theorem after_fetched {inv : InventoryWitnesses} {p t : State} {c : Translate.Cfg} {acc : AccessDescriptor}
+    {w : BitVec 32} {sF : State}
+    (start : Start Rat inv p c acc w sF)
+    (fetched : fetchWord? (seeReset p) (seeReset p).regs._PC = some w)
+    (aligned : (seeReset p).regs._PC.toNat % 4 = 0)
+    (nonraiser : NonRaiserWord w = true)
+    (avoid : FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid w)
+    (cycle : OSWitness.Machine.SailCycleV42 Rat p t) (el : t.regs.PSTATE.EL = 0#2) :
+    S3RebuildStart.EntryRun (seeReset t) ∧
+      Register.BTypeNext.get (seeReset t).regs = 0#2 ∧ t.regs.«__ThisInstrEnc» ≠ .__T16 := by
+  have H := start.H
+  rw [← SvebM1b.canon_eq_full I0 hI0] at H
+  have scope : Translate.InScope (seeReset p) (seeReset p).regs._PC acc c := by
+    cases H.tr <;> assumption
+  have sc : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF (seeReset p) :=
+    ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, aligned, H.ready.cfg.debugOff.mdscr.1,
+      ⟨acc, c, H.hacc, scope⟩⟩
+  exact after_cycle start avoid (CardJoinKit.userCycle_of_run I0 hI0 H start.hcs
+    start.hWR start.hRS w fetched sc nonraiser cycle el)
+
 /-- The raw EL0-returning Sail arm at any of the 35 ready signer words.
 The existing classification proof excludes a raising exit here. An entry to
 a higher level followed by a Linux resume is a separate arm of OwnStep. -/
@@ -47,9 +73,9 @@ theorem after_sail {a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64} {k : Nat} {p t : State}
     (cycle : OSWitness.Machine.SailCycleV42 Rat p t) (el : t.regs.PSTATE.EL = 0#2) :
     S3RebuildStart.EntryRun (seeReset t) ∧
       Register.BTypeNext.get (seeReset t).regs = 0#2 ∧ t.regs.«__ThisInstrEnc» ≠ .__T16 := by
-  have step := userCycle_of_sail I0 hI0 Words.invNoLs64 _ _ _ _ _ _ _ _ k hk p t ready cycle el
   obtain ⟨_, _, _, start⟩ := start_of_ready I0 hI0 Words.invNoLs64 _ _ _ _ _ _ _ _ k p ready
-  apply after_cycle start _ step
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, fetched, aligned, _⟩ := ready
+  refine after_fetched start fetched aligned (nonRaiser_words k hk) ?_ cycle el
   by_cases h : k + 1 < 35
   · exact CardJoinKit.formAvoidsOkPL_append_drop
       (Words.formAvoidsOkPL_sub Words.invNoLs64_sub (Hav.hav_all k h))
