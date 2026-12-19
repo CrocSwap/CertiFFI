@@ -12,13 +12,13 @@ open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitnessM
 set_option autoImplicit false
 
 set_option maxRecDepth 20000 in
-private theorem on_core (cpu : Nat) : (V1Cfg.gb10Chip (featureAt stS.regs)).onCore cpu stS := by
+theorem on_core (cpu : Nat) : (V1Cfg.gb10Chip (featureAt stS.regs)).onCore cpu stS := by
   refine ⟨matched, ?_⟩
   unfold OSWitness.Chip.idViewOf V1Cfg.gb10IdView
   congr 1 <;> decide +kernel
 
 set_option maxRecDepth 20000 in
-private theorem quiet : V1.v1Observers.Quiet stS := by
+theorem quiet : V1.v1Observers.Quiet stS := by
   refine ⟨fun _ => maintained.noStep, fun _ _ => maintained.debugOff,
     fun _ => maintained.pmuUserOff, fun _ => ?_, fun _ => ?_, fun _ => ?_⟩
   all_goals simp only [ExtDebugQuiet, List.mem_cons, List.not_mem_nil, or_false]
@@ -38,6 +38,13 @@ theorem wake_id_mismatch (tid cpu : Nat) (features : ArmFull.Feature → Bool) :
     change _ ≠ OSWitness.Generated.ctr
     decide +kernel
   exact diff (congrArg OSWitness.Chip.IdView.ctr h.2)
+
+set_option maxRecDepth 30000 in
+theorem resume_inv_matched (tid : Nat) : linuxResumeInv stS (kW tid) tid :=
+    ⟨⟨el, by decide +kernel, maintained.noStep⟩,
+      fun _ _ _ => ⟨V1LaunchK.fullRegion, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩,
+      rfl, ⟨maintained.software.edscrNonDebug, maintained.software.mair,
+        maintained.software.e0pd1, by decide +kernel⟩, maintained.dataBacked⟩
 
 open IsaWitness.Chip IsaWitness.Chip.GB10
 open CertiFFI.Programs.Signer.Function.Deploy
@@ -62,11 +69,7 @@ theorem resume_inputs (vvar vdso : VA)
   have placed : pe.val ∈ D.placement.cpus := List.mem_range.mpr pe.isLt
   obtain ⟨_, last, next, _, _, _, branch, legal⟩ := initial_input
   have controls : IsaWitness.Release.EntryScopeFields stS := by constructor <;> decide +kernel
-  have inv : linuxResumeInv stS (kW tid) tid :=
-    ⟨⟨el, by decide +kernel, maintained.noStep⟩,
-      fun _ _ _ => ⟨V1LaunchK.fullRegion, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩,
-      rfl, ⟨maintained.software.edscrNonDebug, maintained.software.mair,
-        maintained.software.e0pd1, by decide +kernel⟩, maintained.dataBacked⟩
+  have inv := resume_inv_matched tid
   obtain ⟨sys, mem⟩ := sys_at_resume D (inv) quiet pe placed (on_core pe.val)
     cpu sve fw counts (by decide +kernel) tge irq (by decide +kernel) (by decide +kernel)
     (by decide +kernel) controls emu (by decide +kernel) last next branch legal rdd_stM
