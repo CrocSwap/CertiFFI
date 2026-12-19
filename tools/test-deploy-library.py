@@ -105,9 +105,7 @@ def exercise(src, root):
     oldl, olda = ladder.read_text(), anchor.read_text()
     ladder.write_text(oldl.replace("t0","fake"))
     anchor.write_text(olda.replace("t0","fake"))
-    probe("paired unlocked edit","ladder.tsv lock mismatch")
-    lock()
-    probe("paired relocked edit","T0 evidence mismatch")
+    probe("paired edit (Doug D2589: registries are not locked)","T0 evidence mismatch")
     ladder.write_text(oldl)
     anchor.write_text(olda)
     for path, name in ((ladder,"ladder"),(t/"claims.tsv","claim")):
