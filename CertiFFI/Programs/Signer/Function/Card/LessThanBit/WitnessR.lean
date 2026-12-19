@@ -148,6 +148,18 @@ theorem cardEntryU_stR :
 
 end Img
 
+/-- The launch witness has a self-link at zero. Its only reachable
+frame record holds exactly the programmed saved LR. -/
+theorem frame_stR :
+    let v := CertiFFI.Card.OS.Standard.abiView (userSide stR)
+    v.gpr 29 = 0#64 ∧ read64 v 0#64 = some 0#64 ∧
+      read64 v (addr 0#64 8) = some sealLRW := by
+  rw [view_eq]
+  refine ⟨show stR.regs.gpr[29] = 0#64 by decide +kernel, ?_, obj 0 (by omega)⟩
+  unfold read64
+  rw [readLE_page 8 0 (by omega)]
+  decide +kernel
+
 /-- **The seal marker at `stR`**: the chain `[0]` from `x29 = 0`; the saved-LR slot (VA 8) holds
 `lbW cardOff + sealOff`. -/
 theorem sealed_stR {cardOff sealOff : Nat} (h : SealAt cardOff sealOff) :

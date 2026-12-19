@@ -20,18 +20,20 @@ open IsaWitness.Std.MemModel (ChipMemConfig)
 set_option autoImplicit false
 noncomputable section
 
-/-- Empty projection on exactly the same execution and base as the
-excess control. The guard checks launch. No hit or pin is claimed. -/
-theorem emptyComponent (r : LaunchRecord) (F : ArmFull.Feature → Bool)
-    (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image) (C : ChipMemConfig) :
-    let x := runN r.main launch [] ([],[])
+/-- A guarded launch suffices for the unpinned empty history. -/
+theorem emptyComponentAt (r : LaunchRecord) (F : ArmFull.Feature → Bool)
+    (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image) (C : ChipMemConfig)
+    (s₀ : IsaWitness.Std.State)
+    (init : r.os.launch.init s₀ (V1LaunchK.launchKFor s₀ (r.tidOf r.main)) (r.tidOf r.main))
+    (safe : FrameSafe r.base Facts.sealOff (userSide s₀)) :
+    let x := runN r.main s₀ [] ([],[])
     let D := signerD r [] (fun _ => []) F (· = x)
     let I := signerImage r img
     let P := ExcessSample.blank
     sealPos P (I.sealRet r.base) x = none ∧ TrustLink r.os Rat D r.tidOf P r.main ∧
     ∀ SealK AL, RunTrust Rat D r.tidOf r.main I r.base C P SealK AL := by
   intro x D I P
-  obtain ⟨hx,single,link⟩ := emptyLink r F P
+  obtain ⟨hx,single,link⟩ := emptyLinkAt r F P s₀ init
   have miss : sealPos P (I.sealRet r.base) x = none := by
     apply sealPos_eq_none_iff.mpr
     intro i c h
@@ -49,16 +51,28 @@ theorem emptyComponent (r : LaunchRecord) (F : ArmFull.Feature → Bool)
     | succ i => cases hs
     | zero =>
       cases Option.some.inj ((runN_initial (ys := []) r.main).symm.trans hs)
-      apply FrameSafe.excludes
-      apply FrameSafe.unreadable
-      · rw [bare_launch.1]
-        exact bare_launch.2.1
-      · rw [bare_launch.1]
-        exact bare_launch.2.2
+      exact safe.excludes
   · intro y hy n c hit
     change y = x at hy
     rw [hy,miss] at hit
     contradiction
+
+/-- Empty projection on exactly the same execution and base as the
+excess control. The guard checks launch. No hit or pin is claimed. -/
+theorem emptyComponent (r : LaunchRecord) (F : ArmFull.Feature → Bool)
+    (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image) (C : ChipMemConfig) :
+    let x := runN r.main launch [] ([],[])
+    let D := signerD r [] (fun _ => []) F (· = x)
+    let I := signerImage r img
+    let P := ExcessSample.blank
+    sealPos P (I.sealRet r.base) x = none ∧ TrustLink r.os Rat D r.tidOf P r.main ∧
+    ∀ SealK AL, RunTrust Rat D r.tidOf r.main I r.base C P SealK AL := by
+  refine emptyComponentAt r F img C launch (init_k0 _ _ _ (fun _ => none) _) ?_
+  apply FrameSafe.unreadable
+  · rw [bare_launch.1]
+    exact bare_launch.2.1
+  · rw [bare_launch.1]
+    exact bare_launch.2.2
 
 /-- Vary only the projection. Both have a whole-run link. The miss
 inhabits component trust, while the extra observation prevents even the
