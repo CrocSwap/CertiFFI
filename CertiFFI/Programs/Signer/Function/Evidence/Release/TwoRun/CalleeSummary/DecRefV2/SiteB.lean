@@ -38,8 +38,8 @@ set_option autoImplicit false
 
 /-! ## Abstract `gAt` / `viewAt` Readback Helpers (O(1) kernel unfolding) -/
 
-private theorem mapSlot_bound : mapSlot.toNat + 8 ≤ mapLimit := by decide
-private theorem mapSlot_align : mapSlot.toNat % 8 = 0 := by decide
+theorem mapSlot_bound : mapSlot.toNat + 8 ≤ mapLimit := by decide
+theorem mapSlot_align : mapSlot.toNat % 8 = 0 := by decide
 private theorem dbytes32 : IsaWitness.Forms.Impl.LdstKit.dbytes 32 = 4 := by decide
 private theorem dbytes64 : IsaWitness.Forms.Impl.LdstKit.dbytes 64 = 8 := by decide
 
@@ -56,7 +56,7 @@ private theorem stepG_untouched_0 (e : Ent) (g : Vector (BitVec 64) 31) :
   | 39, _, h => absurd rfl h
   | _ + 45, _, _ => rfl
 
-private theorem gAt_0_le25 (e : Ent) : ∀ k ≤ 25, (e.gAt k)[0] = e.a
+theorem gAt_0_le25 (e : Ent) : ∀ k ≤ 25, (e.gAt k)[0] = e.a
   | 0, _ => rfl
   | k + 1, hk => by
     rw [Ent.gAt.eq_2, stepG_untouched_0 e (e.gAt k) k (by omega) (by omega)]
@@ -65,7 +65,7 @@ private theorem gAt_0_le25 (e : Ent) : ∀ k ≤ 25, (e.gAt k)[0] = e.a
 private theorem stepG_25_0 (e : Ent) (g : Vector (BitVec 64) 31) : (e.stepG 25 g)[0] = e.pg := by
   simp [Ent.stepG]
 
-private theorem gAt_0_26_39 (e : Ent) : ∀ k, 26 ≤ k → k ≤ 39 → (e.gAt k)[0] = e.pg
+theorem gAt_0_26_39 (e : Ent) : ∀ k, 26 ≤ k → k ≤ 39 → (e.gAt k)[0] = e.pg
   | 26, _, _ => by rw [Ent.gAt.eq_2]; exact stepG_25_0 e (e.gAt 25)
   | k + 1, h1, h2 => by
     by_cases hk : k = 25
@@ -83,7 +83,7 @@ private theorem stepG_untouched_1 (e : Ent) (g : Vector (BitVec 64) 31) :
   | 22, h => absurd rfl h
   | _ + 45, _ => rfl
 
-private theorem gAt_1_23_40 (e : Ent) : ∀ k, 23 ≤ k → k ≤ 40 → (e.gAt k)[1] = e.a
+theorem gAt_1_23_40 (e : Ent) : ∀ k, 23 ≤ k → k ≤ 40 → (e.gAt k)[1] = e.a
   | 23, _, _ => by rw [Ent.gAt.eq_2]; simp [Ent.stepG]
   | k + 1, h1, h2 => by
     by_cases hk : k = 22
@@ -91,25 +91,25 @@ private theorem gAt_1_23_40 (e : Ent) : ∀ k, 23 ≤ k → k ≤ 40 → (e.gAt 
     · rw [Ent.gAt.eq_2, stepG_untouched_1 e (e.gAt k) k (by omega)]
       exact gAt_1_23_40 e k (by omega) (by omega)
 
-private theorem gAt_8_21 (e : Ent) : (e.gAt 21)[8] = e.b + mapPage := by
+theorem gAt_8_21 (e : Ent) : (e.gAt 21)[8] = e.b + mapPage := by
   have h19 : (e.gAt 19)[8] = e.b + mapPage := by rw [Ent.gAt.eq_2]; simp [Ent.stepG]
   have h20 : (e.gAt 20)[8] = (e.gAt 19)[8] := by rw [Ent.gAt.eq_2]; simp [Ent.stepG]
   have h21 : (e.gAt 21)[8] = (e.gAt 20)[8] := by rw [Ent.gAt.eq_2]; simp [Ent.stepG]
   rw [h21, h20, h19]
 
-private theorem gAt_8_24 (e : Ent) : (e.gAt 24)[8] = e.l1 := by
+theorem gAt_8_24 (e : Ent) : (e.gAt 24)[8] = e.l1 := by
   have h22 : (e.gAt 22)[8] = e.l1 := by rw [Ent.gAt.eq_2]; simp [Ent.stepG]
   have h23 : (e.gAt 23)[8] = (e.gAt 22)[8] := by rw [Ent.gAt.eq_2]; simp [Ent.stepG]
   have h24 : (e.gAt 24)[8] = (e.gAt 23)[8] := by rw [Ent.gAt.eq_2]; simp [Ent.stepG]
   rw [h24, h23, h22]
 
-private theorem gAt_8_25 (e : Ent) : (e.gAt 25)[8] = e.l2 := by
+theorem gAt_8_25 (e : Ent) : (e.gAt 25)[8] = e.l2 := by
   rw [Ent.gAt.eq_2]; simp [Ent.stepG]
 
-private theorem gAt_9_24 (e : Ent) : (e.gAt 24)[9] = (e.a >>> 26) &&& 0x3ffffffff8#64 := by
+theorem gAt_9_24 (e : Ent) : (e.gAt 24)[9] = (e.a >>> 26) &&& 0x3ffffffff8#64 := by
   rw [Ent.gAt.eq_2]; simp [Ent.stepG]
 
-private theorem gAt_10_25 (e : Ent) : (e.gAt 25)[10] = (e.a >>> 16) &&& 0x1fff#64 := by
+theorem gAt_10_25 (e : Ent) : (e.gAt 25)[10] = (e.a >>> 16) &&& 0x1fff#64 := by
   have h21 : (e.gAt 21)[10] = (e.a >>> 16) &&& 0x1fff#64 := by rw [Ent.gAt.eq_2]; simp [Ent.stepG]
   have h22 : (e.gAt 22)[10] = (e.gAt 21)[10] := by rw [Ent.gAt.eq_2]; simp [Ent.stepG]
   have h23 : (e.gAt 23)[10] = (e.gAt 22)[10] := by rw [Ent.gAt.eq_2]; simp [Ent.stepG]
@@ -117,7 +117,7 @@ private theorem gAt_10_25 (e : Ent) : (e.gAt 25)[10] = (e.a >>> 16) &&& 0x1fff#6
   have h25 : (e.gAt 25)[10] = (e.gAt 24)[10] := by rw [Ent.gAt.eq_2]; simp [Ent.stepG]
   rw [h25, h24, h23, h22, h21]
 
-private theorem wr_outside {v : BitVec 64 → Option (BitVec 8)} {base q : BitVec 64} {n : Nat}
+theorem wr_outside {v : BitVec 64 → Option (BitVec 8)} {base q : BitVec 64} {n : Nat}
     {f : Nat → BitVec 8} (h : ∀ j < n, q ≠ base + BitVec.ofNat 64 j) :
     Push.Ent.wr v base n f q = v q := by
   unfold Push.Ent.wr
@@ -128,7 +128,7 @@ private theorem wr_outside {v : BitVec 64 → Option (BitVec 8)} {base q : BitVe
     bv_omega
   · rfl
 
-private theorem wr_inside {v : BitVec 64 → Option (BitVec 8)} {base : BitVec 64} {n i : Nat}
+theorem wr_inside {v : BitVec 64 → Option (BitVec 8)} {base : BitVec 64} {n i : Nat}
     {f : Nat → BitVec 8} (hi : i < n) (hn : n < 2 ^ 64) :
     Push.Ent.wr v base n f (base + BitVec.ofNat 64 i) = some (f i) := by
   unfold Push.Ent.wr
@@ -171,11 +171,11 @@ private theorem frame_slot_disj (base : BitVec 64) {a b : Nat} (ha : a < 64) (hb
   simp only [BitVec.toNat_ofNat] at h2
   omega
 
-private theorem viewAt_4_slot3 (e : Ent) {i : Nat} (hi : i < 16) :
+theorem viewAt_4_slot3 (e : Ent) {i : Nat} (hi : i < 16) :
     e.viewAt 4 (e.spF + 48#64 + BitVec.ofNat 64 i) = some (le (e.g0[19] ++ e.g0[20]) i) := by
   rw [Ent.viewAt.eq_2]; exact wr_inside hi (by omega)
 
-private theorem viewAt_4_slot2 (e : Ent) {i : Nat} (hi : i < 16) :
+theorem viewAt_4_slot2 (e : Ent) {i : Nat} (hi : i < 16) :
     e.viewAt 4 (e.spF + 32#64 + BitVec.ofNat 64 i) = some (le (e.g0[21] ++ e.g0[22]) i) := by
   have h1 : e.spF + 32#64 + BitVec.ofNat 64 i = e.spF + BitVec.ofNat 64 (32 + i) := by bv_omega
   rw [Ent.viewAt.eq_2, show e.stepView 3 (e.viewAt 3) (e.spF + 32#64 + BitVec.ofNat 64 i) =
@@ -184,7 +184,7 @@ private theorem viewAt_4_slot2 (e : Ent) {i : Nat} (hi : i < 16) :
     exact frame_slot_disj e.spF (by omega) (by omega) (by omega)]
   rw [Ent.viewAt.eq_2]; exact wr_inside hi (by omega)
 
-private theorem viewAt_4_slot1 (e : Ent) {i : Nat} (hi : i < 16) :
+theorem viewAt_4_slot1 (e : Ent) {i : Nat} (hi : i < 16) :
     e.viewAt 4 (e.spF + 16#64 + BitVec.ofNat 64 i) = some (le (e.g0[23] ++ e.g0[24]) i) := by
   have h1 : e.spF + 16#64 + BitVec.ofNat 64 i = e.spF + BitVec.ofNat 64 (16 + i) := by bv_omega
   rw [Ent.viewAt.eq_2, show e.stepView 3 (e.viewAt 3) (e.spF + 16#64 + BitVec.ofNat 64 i) =
@@ -197,7 +197,7 @@ private theorem viewAt_4_slot1 (e : Ent) {i : Nat} (hi : i < 16) :
     exact frame_slot_disj e.spF (by omega) (by omega) (by omega)]
   rw [Ent.viewAt.eq_2]; exact wr_inside hi (by omega)
 
-private theorem viewAt_4_slot0 (e : Ent) {i : Nat} (hi : i < 16) :
+theorem viewAt_4_slot0 (e : Ent) {i : Nat} (hi : i < 16) :
     e.viewAt 4 (e.spF + BitVec.ofNat 64 i) = some (le (e.g0[30] ++ e.g0[29]) i) := by
   rw [Ent.viewAt.eq_2, show e.stepView 3 (e.viewAt 3) (e.spF + BitVec.ofNat 64 i) =
       e.viewAt 3 (e.spF + BitVec.ofNat 64 i) from wr_outside fun j hj => by
@@ -454,7 +454,7 @@ private theorem uxtx_regValue3 (x : BitVec 64) :
   bv_decide
 
 omit hCL hS4 in
-private theorem regOff_uxtx0 (Rm : BitVec 5) (hRm : Rm.toNat ≠ 31) (r : ArmFull.Regs) :
+theorem regOff_uxtx0 (Rm : BitVec 5) (hRm : Rm.toNat ≠ 31) (r : ArmFull.Regs) :
     Step.KitLoadReg.regOff Rm (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind 3#3) 0 r =
       r.gpr[Rm.toNat]'(by omega) := by
   have hlt : Rm.toNat < 31 := by omega
@@ -464,7 +464,7 @@ private theorem regOff_uxtx0 (Rm : BitVec 5) (hRm : Rm.toNat ≠ 31) (r : ArmFul
     Vector.getElem?_eq_getElem hlt, Option.getD_some]
 
 omit hCL hS4 in
-private theorem regOff_uxtx3 (Rm : BitVec 5) (hRm : Rm.toNat ≠ 31) (r : ArmFull.Regs) :
+theorem regOff_uxtx3 (Rm : BitVec 5) (hRm : Rm.toNat ≠ 31) (r : ArmFull.Regs) :
     Step.KitLoadReg.regOff Rm (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind 3#3) 3 r =
       (r.gpr[Rm.toNat]'(by omega)) <<< 3 := by
   have hlt : Rm.toNat < 31 := by omega
@@ -556,7 +556,7 @@ theorem site_36 (e : Ent) (hok : e.Ok) (s0 t : State) (hInv : Inv e s0 36 t)
 /-! ## The 4 Epilogue `ldp` Restore Sites (`41, 42, 43, 44`) -/
 
 omit hCL hS4 in
-private theorem rd_frame_slot {e : Ent} (hok : e.Ok) {s0 t : State} {k : Nat}
+theorem rd_frame_slot {e : Ent} (hok : e.Ok) {s0 t : State} {k : Nat}
     (hInv : Inv e s0 k t) (hk1 : 4 ≤ k) (hk2 : k ≤ 44)
     (off : Nat) (hoff : off + 16 ≤ 64) (lo hi : BitVec 64)
     (h4 : ∀ i < 16, e.viewAt 4 (e.spF + BitVec.ofNat 64 off + BitVec.ofNat 64 i) =

@@ -353,7 +353,7 @@ theorem hM_st (e : Ent) (hok : e.Ok) (s0 s t : State) (k : Nat) (hInv : Inv e s0
     (hg : e.gAt (k + 1) = e.gAt k) (hsp : e.spAt (k + 1) = e.spAt k)
     (hview : ∀ q, e.viewAt (k + 1) q =
       Push.Ent.wr (e.viewAt k) va (IsaWitness.Forms.Impl.LdstKit.dbytes dsz) fb q)
-    (hconds : Conds (k + 1) t) :
+    (hconds : UserKept s.regs t.regs → Conds (k + 1) t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ Inv e s0 (k + 1) t := by
   subst hva
   obtain ⟨c, acc, sF', B⟩ := start_of_ready I hI invF words Site k s hR
@@ -365,7 +365,7 @@ theorem hM_st (e : Ent) (hok : e.Ok) (s0 s t : State) (k : Nat) (hInv : Inv e s0
     (hInv.wna _ hmem) hcfg
   refine ⟨hpc, Inv.next hok hInv B hav' hcyc (by rw [hgt, hInv.gpr, hg])
     (by rw [hkV.1.1, hInv.sp, hsp]) hkV.1.2.2.2.2.2.2 hkV.2 hfgt (fun q hq => ?_)
-    (fun q hq hnf => by rw [hfr q hq (hnf _ hmem), Step.el0ReadByte_seeReset]) hconds⟩
+    (fun q hq hnf => by rw [hfr q hq (hnf _ hmem), Step.el0ReadByte_seeReset]) (hconds hkV.1)⟩
   rw [hview]
   unfold Push.Ent.wr
   by_cases h : (q - KitStore.storeVAB Rn off s.regs).toNat < IsaWitness.Forms.Impl.LdstKit.dbytes dsz
