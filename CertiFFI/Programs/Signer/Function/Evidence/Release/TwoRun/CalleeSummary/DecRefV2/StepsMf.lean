@@ -66,10 +66,12 @@ private theorem storeData32_byte (r : ArmFull.Regs) (Rt : BitVec 5) (hRt : Rt.to
     simp only [IsaWitness.Forms.Impl.LdstKit.storeData, show Rt.toNat ≠ 31 by omega, ↓reduceIte,
       Vector.getElem?_eq_getElem hRt, Option.getD_some, hr, Sail.BitVec.castWidth,
       ↓reduceDIte]
-    bv_decide
+    apply BitVec.eq_of_getLsbD_eq; intro i hi
+    simp [hi]
   rw [hsd]; simp only [IsaWitness.Forms.Impl.LdstKit.dbytes, Sail.BitVec.castWidth, le]; rfl
 
-private theorem shl_zero (x : BitVec 64) : x <<< 0 = x := by bv_decide
+private theorem shl_zero (x : BitVec 64) : x <<< 0 = x := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi; simp [hi]
 
 private theorem adrp_page_eq :
     (mfEntry &&& ~~~0xfff#64) + Forms.AddressRelative.displacement true FreeObj.adrpX8O =
@@ -96,7 +98,20 @@ private theorem lsrX9_val (g : Vector (BitVec 64) 31) (x : BitVec 64) (h0 : g[0]
       (0#64 &&& ~~~0xffffffffffffffff#64 ||| (x >>> 26 ||| x <<< 38) &&& 0xffffffffffffffff#64) &&&
         0x3fffffffff#64) =
     x >>> 26
-  bv_decide
+  rw [BitVec.setWidth_eq]
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp only [BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_zero, BitVec.getLsbD_not,
+    BitVec.getLsbD_ushiftRight, BitVec.getLsbD_shiftLeft, Bool.false_and, Bool.false_or]
+  have hff : (0xffffffffffffffff#64).getLsbD i = true := by
+    have : (0xffffffffffffffff#64).toNat = 2 ^ 64 - 1 := rfl
+    rw [BitVec.getLsbD, this, Nat.testBit_two_pow_sub_one]; exact decide_eq_true hi
+  have h38 : (0x3fffffffff#64).getLsbD i = decide (i < 38) := by
+    have : (0x3fffffffff#64).toNat = 2 ^ 38 - 1 := rfl
+    rw [BitVec.getLsbD, this, Nat.testBit_two_pow_sub_one]
+  rw [hff, h38, Bool.and_true]
+  by_cases hlt : i < 38
+  · simp [hlt]
+  · simp [hlt, BitVec.getLsbD_of_ge x (26 + i) (by omega)]
 
 private theorem ubfxX10_val (g : Vector (BitVec 64) 31) (x : BitVec 64) (h0 : g[0] = x) :
     KitL1.bitfieldG false true DecRef.ubfxX10 DecRef.ubfxX10W DecRef.ubfxX10T g =
@@ -119,7 +134,21 @@ private theorem ubfxX10_val (g : Vector (BitVec 64) 31) (x : BitVec 64) (h0 : g[
       (0#64 &&& ~~~0xffff000000001fff#64 ||| (x >>> 16 ||| x <<< 48) &&& 0xffff000000001fff#64) &&&
         0x1fff#64) =
     (x >>> 16) &&& 0x1fff#64
-  bv_decide
+  rw [BitVec.setWidth_eq]
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp only [BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_zero, BitVec.getLsbD_not,
+    BitVec.getLsbD_ushiftRight, BitVec.getLsbD_shiftLeft, Bool.false_and, Bool.false_or]
+  have h13 : (0x1fff#64).getLsbD i = decide (i < 13) := by
+    have : (0x1fff#64).toNat = 2 ^ 13 - 1 := rfl
+    rw [BitVec.getLsbD, this, Nat.testBit_two_pow_sub_one]
+  rw [h13]
+  by_cases hlt : i < 13
+  · have hw13 : (0xffff000000001fff#64).getLsbD i = true := by
+      have : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨
+        i = 10 ∨ i = 11 ∨ i = 12 := by omega
+      rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+    simp [hlt, hw13, show ¬ 48 ≤ i by omega]
+  · simp [hlt]
 
 private theorem andX9_val (g : Vector (BitVec 64) 31) (x : BitVec 64) (h9 : g[9] = x) :
     Sail.BitVec.zeroExtend (KitL1.logicalImmG .LogicalOp_AND 9#5 0x3ffffffff8#64 g) 64 =

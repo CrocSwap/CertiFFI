@@ -186,11 +186,25 @@ private theorem lsrW9_val (g : Vector (BitVec 64) 31) (x : BitVec 32) (h8 : g[8]
     show Nat.mod 26 32 = 26 from rfl]
   clear hw ht h8 g
   apply congrArg (BitVec.setWidth 64)
-  rw [show BitVec.extractLsb 31 0 (BitVec.setWidth 64 x) = x by bv_decide]
+  rw [show BitVec.extractLsb 31 0 (BitVec.setWidth 64 x) = x by
+    apply BitVec.eq_of_getLsbD_eq; intro i hi
+    simp [BitVec.getLsbD_extractLsb, hi, show i < 64 by omega]]
   change (0#32 &&& ~~~0x3f#32 |||
       (0#32 &&& ~~~0xffffffff#32 ||| (x >>> 26 ||| x <<< 6) &&& 0xffffffff#32) &&& 0x3f#32) =
     x >>> 26
-  bv_decide
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp only [BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_zero, BitVec.getLsbD_not,
+    BitVec.getLsbD_ushiftRight, BitVec.getLsbD_shiftLeft, Bool.false_and, Bool.false_or]
+  have hff : (0xffffffff#32).getLsbD i = true := by
+    have : (0xffffffff#32).toNat = 2 ^ 32 - 1 := rfl
+    rw [BitVec.getLsbD, this, Nat.testBit_two_pow_sub_one]; exact decide_eq_true hi
+  have h3f : (0x3f#32).getLsbD i = decide (i < 6) := by
+    have : (0x3f#32).toNat = 2 ^ 6 - 1 := rfl
+    rw [BitVec.getLsbD, this, Nat.testBit_two_pow_sub_one]
+  rw [hff, h3f, Bool.and_true]
+  by_cases h6 : i < 6
+  · simp [h6, show ¬ 6 ≤ i by omega]
+  · simp [h6, BitVec.getLsbD_of_ge x (26 + i) (by omega)]
 
 private theorem lsrX8_val (g : Vector (BitVec 64) 31) (x : BitVec 64) (h8 : g[8] = x) :
     KitL1.bitfieldG false true DecRef.lsrX8 DecRef.lsrX8W DecRef.lsrX8T g = x >>> 13 := by
@@ -211,7 +225,20 @@ private theorem lsrX8_val (g : Vector (BitVec 64) 31) (x : BitVec 64) (h8 : g[8]
   change BitVec.setWidth 64 (0#64 &&& ~~~0x7ffffffffffff#64 |||
       (0#64 &&& ~~~0xffffffffffffffff#64 ||| (x >>> 13 ||| x <<< 51) &&& 0xffffffffffffffff#64) &&& 0x7ffffffffffff#64) =
     x >>> 13
-  bv_decide
+  rw [BitVec.setWidth_eq]
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp only [BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_zero, BitVec.getLsbD_not,
+    BitVec.getLsbD_ushiftRight, BitVec.getLsbD_shiftLeft, Bool.false_and, Bool.false_or]
+  have hff : (0xffffffffffffffff#64).getLsbD i = true := by
+    have : (0xffffffffffffffff#64).toNat = 2 ^ 64 - 1 := rfl
+    rw [BitVec.getLsbD, this, Nat.testBit_two_pow_sub_one]; exact decide_eq_true hi
+  have h51 : (0x7ffffffffffff#64).getLsbD i = decide (i < 51) := by
+    have : (0x7ffffffffffff#64).toNat = 2 ^ 51 - 1 := rfl
+    rw [BitVec.getLsbD, this, Nat.testBit_two_pow_sub_one]
+  rw [hff, h51, Bool.and_true]
+  by_cases hlt : i < 51
+  · simp [hlt]
+  · simp [hlt, BitVec.getLsbD_of_ge x (13 + i) (by omega)]
 
 private theorem andX22_val (g : Vector (BitVec 64) 31) (x : BitVec 64) (h8 : g[8] = x) :
     Sail.BitVec.zeroExtend (KitL1.logicalImmG .LogicalOp_AND 8#5 0x7f8#64 g) 64 =
