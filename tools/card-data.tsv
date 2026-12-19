@@ -2235,6 +2235,7 @@ IsaWitness.Std.Leak.CacheOperands	IsaWitness.ModelIface.Step.Interface.Observati
 IsaWitness.Std.Leak.FetchND.V3.FetchRead	IsaWitness.ModelIface.Step.Fetch.Internal.UserFetchWalkDefs
 IsaWitness.Std.Leak.LowEq	IsaWitness.ModelIface.Step.Interface.Observation
 IsaWitness.Std.Leak.MemFaultCut	IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.DataTrace.FaultCutDefs
+IsaWitness.Std.Leak.WalkRegime.secBelowR	IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.Leak.Walk.Regime.Defs
 IsaWitness.Std.Leak.WalkRegime.secV	IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.Leak.Walk.Regime.Defs
 IsaWitness.Std.Leak.WriteReady	IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.DataTrace.FlatDefs
 IsaWitness.Std.Leak.accLogR.match_1	IsaWitness.ModelIface.Step.TwoRun.Internal.Trace.DataTrace.AccessLog
