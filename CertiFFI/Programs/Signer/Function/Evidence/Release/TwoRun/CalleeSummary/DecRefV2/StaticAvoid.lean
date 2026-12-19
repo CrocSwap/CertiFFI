@@ -26,9 +26,11 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSu
 # `DecRefV2.StaticAvoid`: `WordStatic` & `FormAvoidsOkPL` for all 46 Local fast-path steps (D2609 K)
 
 All 24 non-BL `lean_dec_ref_cold` fast-path words (`0..16, 39..45`) match `DecRef` (`v1`) bit-for-bit;
-all 21 `mi_free` fast-path words (`18..38`) match `FreeObj` (`v2`, `0x12ecbc`) bit-for-bit.
-Step 17 (`bl mi_free` at `0x2e55d4`, `0x97f925ba`) is checked directly via `Push.wordStatic_of_ok`
-and `DecRef.formAvoidsOkPL_bl`, with exact negative branch target `0x2e55d4 → 0x12ecbc` verified.
+all 21 `mi_free` fast-path words (`18..38`) match `FreeObj` (`v2`) bit-for-bit.
+Step 17 (`bl mi_free`) is checked directly via `Push.wordStatic_of_ok` and `DecRef.formAvoidsOkPL_bl`,
+with exact branch target `decEntry + 4*66 → mfEntry` verified generically.
+Coverage: 46 `WordStatic`, 43 non-RET non-MRS `FormAvoidsOkPL` (`rebuildAvoid ++ btLocs`),
+2 RET (`rebuildAvoid`: steps 38 and 45); step 28 (`mrs tpidr_el0`) uses `Step.MrsCycle`.
 -/
 
 @[expose] public section
@@ -107,7 +109,7 @@ theorem words_eq_freeObj (j : Nat) (hj : j < 21) :
   | 20, _ => rfl
   | j + 21, hj => omega
 
-/-! ## Step 17 (`bl mi_free` at `0x2e55d4 → 0x12ecbc`) Direct Certificates -/
+/-! ## Step 17 (`bl mi_free`) Direct Certificates -/
 
 /-- `WordStatic` for the v2 `bl mi_free` word at step 17 (`idx 17 = 66`). -/
 theorem static_17 : LineCert.WordStatic (words 17) :=
@@ -119,17 +121,15 @@ theorem hav_17 : FormAvoidsOkPL @scallPT userPcall
     (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildAvoid ++ btLocs) (words 17) :=
   DecRef.formAvoidsOkPL_bl (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
-/-- Signed 26-bit branch displacement of `bl mi_free` at step 17 (`0x2e55d4 → 0x12ecbc`). -/
+/-- Signed 26-bit branch displacement of `bl mi_free` at step 17. -/
 def bl17Disp : BitVec 64 :=
   BitVec.signExtend 64 ((words 17).extractLsb' 0 26 ++ 0#2)
 
 /-- For any load base `b`, `bl mi_free` at `b + decEntry + 4*66` jumps exactly to `b + mfEntry`. -/
 theorem bl17_target (b : BitVec 64) :
     (b + decEntry + BitVec.ofNat 64 (4 * 66)) + bl17Disp = b + mfEntry := by
-  have hdisp : bl17Disp = 0xffffffffffe496e8#64 := by decide
-  rw [hdisp]
-  unfold decEntry mfEntry
-  bv_omega
+  have h : decEntry + BitVec.ofNat 64 (4 * 66) + bl17Disp = mfEntry := by decide
+  rw [BitVec.add_assoc, BitVec.add_assoc, ← BitVec.add_assoc decEntry, h]
 
 /-- For any load base `b`, `bl mi_free` sets `LR` to `b + decEntry + 4*67` (step 39). -/
 theorem bl17_lr (b : BitVec 64) :
