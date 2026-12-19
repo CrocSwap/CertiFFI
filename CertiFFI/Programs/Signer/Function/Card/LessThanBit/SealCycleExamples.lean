@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycleArms
-import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycleBefore
+import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycleStrict
 import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycleZero
 import CertiFFI.Programs.Signer.Function.Card.LessThanBit.WitnessR
 import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Three
@@ -151,6 +151,28 @@ example :
   apply (before_iff (seq := [step stR 0]) (main := 0) (j := 1) (run launch stR)
     (.inr ⟨0,step stR 0,rfl,rfl,rfl,rfl⟩)).mpr
   exact ⟨fun _ => init launch stR clean,by intro i u hi; omega⟩
+
+/-- Only guard indexing is under test. A trailing environment action
+leaves the sealed endpoint outside the guard. One more own action
+moves it inside, even though the final own post is now clean. -/
+example :
+    let raw := [step stR 0, {step stR 0 with env := true}, step launch 4]
+    let good := fun j => ∀ i s, i < (threadStates (raw.take j) 0).length →
+      prevState (run launch stR) 0 (threadStates (raw.take j) 0) i = some s →
+      ¬ Sealed base Facts.sealOff (userSide s)
+    good 2 ∧ ¬ good 3 := by
+  intro raw good
+  constructor
+  · apply (strict_iff (seq := raw) (main := 0) (run launch stR) 2).mpr
+    intro m t lt h _ he
+    rcases (show m = 0 ∨ m = 1 by omega) with rfl|rfl
+    · exact ⟨init launch stR clean,by intro i u hi; omega⟩
+    · cases h
+      cases he
+  · intro h
+    have checks := (strict_iff (seq := raw) (main := 0) (run launch stR) 3).mp h
+    have bad := (checks 2 _ (by decide) rfl rfl rfl).2 0 _ (by decide) rfl rfl rfl
+    exact bad.excludes (sealed_stR (by decide))
 
 end
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycle.GuardSample
