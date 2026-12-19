@@ -153,7 +153,7 @@ def Reads {n : Nat} (k : Nat) (va : BitVec 64) (val : BitVec n) : Prop :=
 
 /-- Entry side conditions (machine facts + Local fast-path guards only; no `HeapAt`). -/
 structure Ok : Prop where
-  /-- Local fast-path guards: `m_tag ≤ 60` (`0x3c`), `m_other = 0`, `pg ≠ 0`, `own = tls`, `used ≥ 2`. -/
+  /-- Local fast-path guards: `(hi >>> 26) ≤ 60` (`m_tag ≤ 243`, top 6 bits ≤ 60), `m_other = 0`, `pg ≠ 0`, `own = tls`, `used ≥ 2`. -/
   tag : (e.hi >>> 26).toNat ≤ 60
   other0 : ((e.hi.setWidth 64) >>> 13) &&& 0x7f8#64 = 0#64
   pgNz : e.pg ≠ 0#64

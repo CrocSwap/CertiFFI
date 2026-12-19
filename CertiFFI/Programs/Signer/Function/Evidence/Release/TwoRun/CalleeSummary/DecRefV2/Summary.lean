@@ -106,4 +106,152 @@ theorem abiFrame_of_inv46 {e : Ent} {s0 t : State}
   · rw [hInv46.sp, hInv0.sp]
     rfl
 
+
+/-! ## Entry Determinacy (`Ent.det_of_inv0`)
+
+Every witness field (`g0`, `sp`, `a`, `l1`, `l2`, `pg`, `head`, `used`, `hi`, `own`, `tls`) is
+uniquely determined by `(b, s)` whenever `e.b = b ∧ e.Ok ∧ Inv e s 0 s`. Consequently `Footprint`
+and `Post` are deterministic for callers regardless of which witness `e` is chosen. -/
+
+private theorem mapSlot_bound : mapSlot.toNat + 8 ≤ mapLimit := by decide
+
+private theorem le_inj {n : Nat} {x y : BitVec (8 * n)} (h : ∀ j < n, le x j = le y j) :
+    x = y := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  have hj := congrArg (fun b => b.getLsbD (i % 8)) (h (i / 8) (by omega))
+  simp only [le, BitVec.getLsbD_extractLsb', show i % 8 < 8 by omega, decide_true,
+    Bool.true_and, show 8 * (i / 8) + i % 8 = i by omega] at hj
+  exact hj
+
+private theorem le64_inj {x y : BitVec 64} (h : ∀ j < 8, le x j = le y j) : x = y :=
+  le_inj (n := 8) h
+
+private theorem le32_inj {x y : BitVec 32} (h : ∀ j < 4, le x j = le y j) : x = y :=
+  le_inj (n := 4) h
+
+private theorem wr_congr {v1 v2 : BitVec 64 → Option (BitVec 8)} {base : BitVec 64} {n : Nat}
+    {f : Nat → BitVec 8} {q : BitVec 64} (hv : v1 q = v2 q) :
+    Push.Ent.wr v1 base n f q = Push.Ent.wr v2 base n f q := by
+  simp only [Push.Ent.wr]
+  split
+  · rfl
+  · exact hv
+
+private theorem stepView_congr_lt33 {e1 e2 : Ent} {k : Nat} (hk : k < 33)
+    (hg0 : e1.g0 = e2.g0) (hsp : e1.sp = e2.sp)
+    {v1 v2 : BitVec 64 → Option (BitVec 8)} {q : BitVec 64} (hv : v1 q = v2 q) :
+    e1.stepView k v1 q = e2.stepView k v2 q := by
+  have hspF : e1.spF = e2.spF := by simp [Ent.spF, hsp]
+  match k with
+  | 0 => simp only [Ent.stepView, hg0, hspF]; exact wr_congr hv
+  | 1 => simp only [Ent.stepView, hg0, hspF]; exact wr_congr hv
+  | 2 => simp only [Ent.stepView, hg0, hspF]; exact wr_congr hv
+  | 3 => simp only [Ent.stepView, hg0, hspF]; exact wr_congr hv
+  | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19
+  | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 => exact hv
+  | k + 33 => omega
+
+private theorem viewAt_congr_le33 {e1 e2 : Ent} (hg0 : e1.g0 = e2.g0) (hsp : e1.sp = e2.sp)
+    {q : BitVec 64} (hV : e1.V q = e2.V q) :
+    ∀ k ≤ 33, e1.viewAt k q = e2.viewAt k q
+  | 0, _ => hV
+  | k + 1, hk => stepView_congr_lt33 (by omega) hg0 hsp (viewAt_congr_le33 hg0 hsp hV k (by omega))
+
+/-- Uniqueness of all observed witness fields (`g0`, `sp`, `l1`, `l2`, `pg`, `head`, `used`,
+`hi`, `own`, `tls`) from `e.b = b ∧ e.Ok ∧ Inv e s 0 s`. -/
+theorem Ent.det_of_inv0 {b : BitVec 64} {e1 e2 : Ent} {s : State}
+    (hb1 : e1.b = b) (hok1 : e1.Ok) (hi1 : Inv e1 s 0 s)
+    (hb2 : e2.b = b) (hok2 : e2.Ok) (hi2 : Inv e2 s 0 s) :
+    e1.g0 = e2.g0 ∧ e1.sp = e2.sp ∧ e1.l1 = e2.l1 ∧ e1.l2 = e2.l2 ∧
+    e1.pg = e2.pg ∧ e1.head = e2.head ∧ e1.used = e2.used ∧
+    e1.hi = e2.hi ∧ e1.own = e2.own ∧ e1.tls = e2.tls := by
+  have hg0 : e1.g0 = e2.g0 := hi1.gpr.symm.trans hi2.gpr
+  have hsp : e1.sp = e2.sp := hi1.sp.symm.trans hi2.sp
+  have htls : e1.tls = e2.tls := hi1.tls.symm.trans hi2.tls
+  have ha : e1.a = e2.a := by simp [Ent.a, hg0]
+  have hview : ∀ k ≤ 33, ∀ q : BitVec 64, KitMem.Untagged q → e1.viewAt k q = e2.viewAt k q := by
+    intro k hk q hq
+    exact viewAt_congr_le33 hg0 hsp ((hi1.view q hq).symm.trans (hi2.view q hq)) k hk
+  have hl1 : e1.l1 = e2.l1 := le64_inj fun j hj => by
+    have h1 := hok1.mapR j hj; have h2 := hok2.mapR j hj
+    have hu : KitMem.Untagged ((e1.b + mapSlot) + BitVec.ofNat 64 j) := by
+      have hbLo := hok1.bLo; have hm := mapSlot_bound
+      unfold KitMem.Untagged; bv_omega
+    have heq := hview 21 (by omega) _ hu
+    have hbe : e1.b = e2.b := hb1.trans hb2.symm
+    rw [← hbe] at h2
+    exact Option.some.inj (h1.symm.trans (heq.trans h2))
+  have hl1S : e1.l1Slot = e2.l1Slot := by simp [Ent.l1Slot, hl1, ha]
+  have hl2 : e1.l2 = e2.l2 := le64_inj fun j hj => by
+    have h1 := hok1.l1R j hj; have h2 := hok2.l1R j hj
+    have hu : KitMem.Untagged (e1.l1Slot + BitVec.ofNat 64 j) := by
+      have h := hok1.l1Lo; unfold KitMem.Untagged; bv_omega
+    have heq := hview 24 (by omega) _ hu
+    rw [← hl1S] at h2
+    exact Option.some.inj (h1.symm.trans (heq.trans h2))
+  have hl2S : e1.l2Slot = e2.l2Slot := by simp [Ent.l2Slot, hl2, ha]
+  have hpg : e1.pg = e2.pg := le64_inj fun j hj => by
+    have h1 := hok1.l2R j hj; have h2 := hok2.l2R j hj
+    have hu : KitMem.Untagged (e1.l2Slot + BitVec.ofNat 64 j) := by
+      have h := hok1.l2Lo; unfold KitMem.Untagged; bv_omega
+    have heq := hview 25 (by omega) _ hu
+    rw [← hl2S] at h2
+    exact Option.some.inj (h1.symm.trans (heq.trans h2))
+  have hhead : e1.head = e2.head := le64_inj fun j hj => by
+    have h1 := hok1.headR j hj; have h2 := hok2.headR j hj
+    have hu : KitMem.Untagged ((e1.pg + 24#64) + BitVec.ofNat 64 j) := by
+      have h := hok1.pgLo; unfold KitMem.Untagged; bv_omega
+    have heq := hview 31 (by omega) _ hu
+    rw [← hpg] at h2
+    exact Option.some.inj (h1.symm.trans (heq.trans h2))
+  have hused : e1.used = e2.used := le32_inj fun j hj => by
+    have h1 := hok1.usedR j hj; have h2 := hok2.usedR j hj
+    have hu : KitMem.Untagged ((e1.pg + 16#64) + BitVec.ofNat 64 j) := by
+      have h := hok1.pgLo; unfold KitMem.Untagged; bv_omega
+    have heq := hview 32 (by omega) _ hu
+    rw [← hpg] at h2
+    exact Option.some.inj (h1.symm.trans (heq.trans h2))
+  have hhi : e1.hi = e2.hi := le32_inj fun j hj => by
+    have h1 := hok1.hiR j hj; have h2 := hok2.hiR j hj
+    have hu : KitMem.Untagged ((e1.a + 4#64) + BitVec.ofNat 64 j) := by
+      have h := hok1.aLo; unfold KitMem.Untagged; bv_omega
+    have heq := hview 10 (by omega) _ hu
+    rw [← ha] at h2
+    exact Option.some.inj (h1.symm.trans (heq.trans h2))
+  have hown : e1.own = e2.own := le64_inj fun j hj => by
+    have h1 := hok1.ownR j hj; have h2 := hok2.ownR j hj
+    have hu : KitMem.Untagged (e1.pg + BitVec.ofNat 64 j) := by
+      have h := hok1.pgLo; unfold KitMem.Untagged; bv_omega
+    have heq := hview 27 (by omega) _ hu
+    rw [← hpg] at h2
+    exact Option.some.inj (h1.symm.trans (heq.trans h2))
+  exact ⟨hg0, hsp, hl1, hl2, hpg, hhead, hused, hhi, hown, htls⟩
+
+/-- Any fixed valid witness `e` uniquely determines `Footprint b s`. -/
+theorem footprint_iff_of_ent {b : BitVec 64} {e : Ent} {s : State}
+    (hb : e.b = b) (hok : e.Ok) (hro : e.RetOk) (hInv : Inv e s 0 s) (x : BitVec 64) :
+    Footprint b s x ↔ e.foot x := by
+  constructor
+  · rintro ⟨e', hb', hok', _, hInv', hx⟩
+    obtain ⟨hg0, hsp, _, _, hpg, _, _, _, _, _⟩ := Ent.det_of_inv0 hb hok hInv hb' hok' hInv'
+    have ha : e'.a = e.a := by simp [Ent.a, hg0]
+    have hspF : e'.spF = e.spF := by simp [Ent.spF, hsp]
+    simpa [Ent.foot, Ent.stores, ha, hspF, hpg] using hx
+  · intro hx
+    exact ⟨e, hb, hok, hro, hInv, hx⟩
+
+/-- Any fixed valid witness `e` uniquely determines the post-state readbacks from `Post b s t`. -/
+theorem post_readback_of_ent {b : BitVec 64} {e : Ent} {s t : State}
+    (hb : e.b = b) (hok : e.Ok) (hInv : Inv e s 0 s) (hp : Post b s t) :
+    (∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128) ∧
+    (∀ j < 8, el0ReadByte? (seeReset t) ((e.pg + 24#64) + BitVec.ofNat 64 j) = some (le e.a j)) ∧
+    (∀ j < 8, el0ReadByte? (seeReset t) (e.a + BitVec.ofNat 64 j) = some (le e.head j)) ∧
+    (∀ j < 4, el0ReadByte? (seeReset t) ((e.pg + 16#64) + BitVec.ofNat 64 j) = some (le (e.used - 1#32) j)) := by
+  obtain ⟨e', hb', hok', _, hInv', hv, h1, h2, h3⟩ := hp
+  obtain ⟨hg0, _, _, _, hpg, hhead, hused, _, _, _⟩ := Ent.det_of_inv0 hb hok hInv hb' hok' hInv'
+  have ha : e'.a = e.a := by simp [Ent.a, hg0]
+  rw [hpg, ← ha, hhead, hused]
+  exact ⟨hv, h1, h2, h3⟩
+
 end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRefV2
