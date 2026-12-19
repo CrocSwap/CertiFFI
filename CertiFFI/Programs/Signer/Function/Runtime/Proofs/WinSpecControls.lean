@@ -1,16 +1,14 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Deploy.ContractClaims
-public import CertiFFI.Programs.Signer.Function.Deploy.TrustVGNC
 
 /-!
-# CertiFFI.Programs.Signer.Function.Runtime.Proofs.WinSpecControls (D2592 G3 / L48, L55, L56, L59)
+# CertiFFI.Programs.Signer.Function.Runtime.Proofs.WinSpecControls (D2592 G3 / L48, L55, L56)
 
-Structural instantiation and mutation controls for `WinSpec`, `cardImage`, `cardWin`, and `gWin`:
+Structural instantiation and mutation controls for `cardImage` and `cardWin`:
 - `cardImage` matches `⟨P.card.entry, P.card.len, P.card.code⟩`, and flipping a single byte in
   `P.card.code` changes `cardImage`.
 - `cardWin` fixes `Rw = fun _ => False` and `F` independent of post-step state.
-- `gWin` fixes constant `retOf e`, and mutating `retOf` changes `(gWin ...).ret`.
 -/
 
 public section
@@ -45,12 +43,5 @@ theorem cardWin_rw_empty (b : VA) (P : CertiFFI.Abi.ProgramFacts) (F : VA → Pr
 /-- **G3 / L56 (`cardWin`)**: `cardWin b P F` fixes `F` independently of `u`. -/
 theorem cardWin_F_const (b : VA) (P : CertiFFI.Abi.ProgramFacts) (F : VA → Prop) (u : UserSide) :
     (cardWin b P F).F u = F := rfl
-
-/-- Negative control (G3 / L59, `gWin`): changing `retOf e` changes `(gWin ...).ret u`. -/
-theorem gWin_wrong_ret_ne {E : Type} (lb : VA) (sealOff : Nat) (Entry : E → UserSide → Prop)
-    (retOf retOf' : E → VA) (Rd Rx Rw F : E → VA → Prop) (e : E) (u : UserSide)
-    (hne : retOf e ≠ retOf' e) :
-    (gWin lb sealOff Entry retOf Rd Rx Rw F e).ret u ≠
-      (gWin lb sealOff Entry retOf' Rd Rx Rw F e).ret u := hne
 
 end CertiFFI.Programs.Signer.Runtime

@@ -39,7 +39,7 @@ This is a state counterexample, with no claim of actual ERET reachability. -/
 theorem pending_resume (tid : Nat) :
     ∃ s : State, linuxResumeInv s (kW tid) tid ∧ userSide s = userSide stS ∧
       Register.BTypeNext.get (seeReset s).regs = 1#2 ∧
-      ∀ base pa pb, ¬ CardEntryS base pa pb s := by
+      s.mem = stS.mem ∧ ∀ base pa pb, ¬ CardEntryS base pa pb s := by
   let s := { stS with regs := Register.BTypeNext.set 1#2 stS.regs }
   have hc : ∀ va, Translate.cfgAt s va = Translate.cfgAt stS va :=
     IsaWitness.Release.Export.WalkCongr.cfgAt_eq_of_walkRegsEq_closed
@@ -47,7 +47,7 @@ theorem pending_resume (tid : Nat) :
         fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
         fun _ _ => rfl, fun _ _ => rfl⟩
   have hm := mem_pending stS
-  refine ⟨s, ?_, same_view hc hm rfl, rfl, fun _ _ _ h => ?_⟩
+  refine ⟨s, ?_, same_view hc hm rfl, rfl, hm, fun _ _ _ h => ?_⟩
   · obtain ⟨base, _, keys, cfg, db⟩ := resumeInv_stS tid
     have le : ∀ k, Translate.runVal (ArmFull.Functions.BigEndian k) s = some false := by
       intro k
@@ -70,7 +70,7 @@ theorem pending_event (vvar vdso : VA)
       Register.BTypeNext.get (seeReset s).regs = 1#2 ∧
       (∀ (real : Type) [SailReal real] (u : State), ¬ Resume real u s) ∧
       ∀ base pa pb, ¬ CardEntryS base pa pb s := by
-  obtain ⟨s, inv, view, pending, bad⟩ := pending_resume tid
+  obtain ⟨s, inv, view, pending, _, bad⟩ := pending_resume tid
   have ret : (linuxOS vvar vdso fa).ReturnAs (userSide stS) (kW tid) tid (.resume s tid (kW tid)) :=
     .inl ⟨fun sig => V1LaunchK.launchKFor_noDeliverable vvar vdso fa stS tid tid sig,
       s, view, inv, rfl⟩

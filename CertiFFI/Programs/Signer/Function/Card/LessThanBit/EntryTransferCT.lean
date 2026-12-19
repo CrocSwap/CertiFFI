@@ -1,0 +1,144 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Run
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Witness
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Scope
+
+public section
+namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model
+open OSWitness.Contract OSWitness.Machine
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness (stK secK regsK)
+set_option autoImplicit false
+set_option maxRecDepth 30000
+
+/-- The two model starts used for CT0 have distinct object addresses. -/
+theorem ct_system (k : Bool) : CardEntryS 0x80#64 0#64 0x40#64 (stK k) := by
+  have reset := CT0WF.seeReset_stK k
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [reset]; exact CT0WF.readDescDisjoint_stK k
+  · rw [reset]; exact fun i h _ => (CT0Entry.limbRead k 0 (.inl rfl) i h).2
+  · rw [reset]; exact fun i h _ => (CT0Entry.limbRead k 0x40 (.inr rfl) i h).2
+  · rw [reset]; exact CT0Entry.fetchBacked_stK k
+  · rw [reset]
+    exact ⟨(CT0Run.ldpEnv_stK k).1, by cases k <;> decide +kernel, by cases k <;> decide +kernel⟩
+  · rw [reset]; exact CT0WF.chip k
+  · rw [reset]; exact CT0WF.maintained k
+  · rw [reset]; exact CT0WF.entryRun k
+  · rw [reset]; exact CT0WF.cfgScope k
+  · rw [reset]; exact CT0WF.emu k
+  · rw [reset]; exact CT0WF.userP k
+  · rw [reset]; exact CT0WF.cfg0_stK k
+  · cases k <;> decide +kernel
+  · cases k <;> decide +kernel
+  · cases k <;> decide +kernel
+  · cases k <;> decide +kernel
+  · exact (CT0Run.ldpEnv_stK k).2.2
+
+open CertiFFI.Card.Rules.Std.UserView.Abi IsaWitness.Std.UserView.Abi
+open CertiFFI.Card.Rules.Release.Export.SvebAbiView
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export
+open LtbCt0Witness (secByte)
+open CT0Entry (limbA limbB)
+set_option maxHeartbeats 2000000
+
+private theorem va (m i : Nat) :
+    addr (BitVec.ofNat 64 m) i = BitVec.ofNat 64 (m + i) := by
+  unfold addr
+  apply BitVec.eq_of_toNat_eq
+  simp [Nat.add_mod]
+
+private def bytes (k : Bool) (m : Nat) : Nat → Nat
+  | 0 => 0
+  | n + 1 => (secByte k m).toNat + 256 * bytes k (m + 1) n
+
+private theorem read_bytes (k : Bool) : ∀ (n m : Nat), m + n ≤ 0x180 →
+    readLE (abiView (stK k)) (BitVec.ofNat 64 m) n = some (bytes k m n)
+  | 0, _, _ => rfl
+  | n + 1, m, h => by
+    have ih := read_bytes k n (m + 1) (by omega)
+    have byte : (abiView (stK k)).mem (BitVec.ofNat 64 m) = some (secByte k m) :=
+      CT0WF.readByte_stK k m (by omega)
+    simp [readLE, byte, va, ih, bytes]
+
+private theorem objects (k : Bool) (m : Nat) (hm : m = 0 ∨ m = 0x40) (i : Nat) (hi : i < 4) :
+    read64 (abiView (stK k)) (addr (BitVec.ofNat 64 m) (8 + 8 * i)) =
+      some ([(if m = 0 then limbA k else limbB k), 0#64, 0#64, 0#64].getD i 0) := by
+  unfold read64
+  rw [va, read_bytes k 8 _ (by omega)]
+  rcases hm with rfl | rfl <;>
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 by omega) with rfl | rfl | rfl | rfl <;>
+    cases k <;> decide +kernel
+
+private theorem page :
+    (List.range 140).all (fun i => LtbWitness.pageByte (0x80 + i) == codeBytes.getD i 0) = true :=
+  by decide +kernel
+
+/-- The entry clauses use the actual code and all four limbs of each object. -/
+theorem ct_user (k : Bool) :
+    CardEntryU (limbA k) 0 0 0 (limbB k) 0 0 0 0x80#64 0#64 0x40#64
+      regsK.gpr[30] 0x80#64 imgW (userSide (stK k)) := by
+  have el : (stK k).regs.PSTATE.EL = 0#2 := (CT0WF.entryRun k).el0
+  have view := CertiFFI.Card.OS.Standard.abiView_userSide (stK k) el
+  constructor
+  · rw [view, abiView_pc _ el]; exact CT0WF.pc
+  · rw [view]; exact CT0WF.x0
+  · rw [view]; exact CT0WF.x1
+  · rw [view]; rfl
+  · decide +kernel
+  · exact CT0Run.x30_out k
+  · exact CT0Run.x30_low k
+  · rw [view]
+    refine ⟨rfl, fun i hi => ?_⟩
+    have bound : i < 140 := hi
+    have loc : addr (imgW.start 0x80#64) i = BitVec.ofNat 64 (0x80 + i) := by
+      show addr (addr (BitVec.ofNat 64 0x80) 0) i = _
+      rw [va, va]
+    rw [loc]
+    obtain ⟨r, f⟩ := CT0WF.codeByte_stK k (0x80 + i) (by omega) (by omega)
+    refine ⟨?_, by rw [abiView_exec]; exact f⟩
+    have eq := beq_iff_eq.mp (List.all_eq_true.mp page i (List.mem_range.mpr bound))
+    rw [eq] at r
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show i < codeBytes.length from hi)] at r
+    exact r
+  · rfl
+  · rfl
+  · rw [view]; exact objects k 0 (.inl rfl)
+  · rw [view]; exact objects k 0x40 (.inr rfl)
+  · decide
+  · decide
+  · decide
+  · decide
+  · cases k <;> decide +kernel
+  · cases k <;> decide +kernel
+
+open IsaWitness.Std.Translate
+
+/-- Every operand byte is actually read at a known physical address. In
+particular removing a single one from the secret set invalidates LimbPAs. -/
+theorem necessary_byte (k : Bool) (o : Nat) (ho : o = 0 ∨ o = 0x40)
+    (i : Nat) (hi : i < 32) {sec : Nat → Prop}
+    (limbs : LimbPAs (BitVec.ofNat 64 o) sec (stK k)) :
+    sec (0x20000 + (o + 8 + i)) := by
+  obtain ⟨ok, _, classified⟩ := limbs i hi
+  rw [CT0Entry.va_eq] at ok classified
+  unfold el0ReadByte? at ok
+  cases hc : cfgAt (stK k) (BitVec.ofNat 64 (o + 8 + i)) with
+  | none => simp [hc] at ok
+  | some c =>
+    cases hr : okResult (translate c (memOf (stK k)) ⟨false, true, false, true⟩
+        (BitVec.ofNat 64 (o + 8 + i))) with
+    | none => simp [hc, hr] at ok
+    | some pair =>
+      obtain ⟨pa, u⟩ := pair
+      have eq := LtbCt0Witness.readPA_stK k _ (by omega) c hc pa u hr
+      subst pa
+      exact classified c hc _ u hr
+
+theorem missing_byte (k : Bool) (o : Nat) (ho : o = 0 ∨ o = 0x40)
+    (i : Nat) (hi : i < 32) :
+    LimbPAs (BitVec.ofNat 64 o) secK (stK k) ∧
+    ¬ LimbPAs (BitVec.ofNat 64 o) (fun p => secK p ∧ p ≠ 0x20000 + (o + 8 + i)) (stK k) :=
+  ⟨CT0Entry.limbPAs_stK k o ho, fun h => (necessary_byte k o ho i hi h).2 rfl⟩
+
+end CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer

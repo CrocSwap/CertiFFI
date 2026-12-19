@@ -5,13 +5,12 @@ public import CertiFFI.Programs.Signer.Function.Deploy.RegionExactProof
 /-!
 # CertiFFI.Programs.Signer.Function.Deploy.RangeLocalProof (D2592 M2/M6/M7 / L30, L33, L60)
 
-Local `RangeOK` construction (independent of global `RegionExact`), plus negative controls
-showing:
-1. An unmapped lazy/demand-paged readable VMA in `k.regions` refutes global `RegionExact k s`,
-   while local `RangeOK Rd Rx Rw s` remains independent of unrelated regions.
+`cardWin` specialization of `RangeOK` (discharging empty `Rw` without requiring global
+`RegionExact`), plus negative controls showing:
+1. An unmapped lazy/demand-paged readable VMA in `k.regions` refutes global `RegionExact k s`
+   (keeping `L33` OPEN/conditional).
 2. An unwritable byte in `Rw` refutes `RangeOK Rd Rx Rw s`.
-3. For `cardWin b P F`, `Rw` is empty (`fun _ => False`), so `RangeOK.write` is discharged
-   without any write-permission premise.
+3. An unfetchable byte in `Rx` refutes `RangeOK Rd Rx Rw s`.
 -/
 
 public section
@@ -19,20 +18,9 @@ namespace CertiFFI.Programs.Signer.Function.Deploy
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate OSWitness.Machine OSWitness.Contract
 set_option autoImplicit false
 
-/-- **M7 / L30 (local `RangeOK`)**: constructs `RangeOK Rd Rx Rw s` directly from local
-range-scoped facts without requiring global `RegionExact k s` over unrelated VMAs. -/
-theorem rangeOK_local {Rd Rx Rw : VA → Prop} {s : State}
-    (hleaf : ∀ va, Rd va ∨ Rx va ∨ Rw va → (el0ReadByte? (seeReset s) va).isSome →
-      IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) va)
-    (hwalks : FetchBackedOn Rx (seeReset s))
-    (hread : ∀ va, Rd va ∨ Rx va ∨ Rw va → (el0ReadByte? s va).isSome)
-    (hfetch : ∀ va, Rx va → (el0FetchPA? s va).isSome)
-    (hwrite : ∀ va, Rw va → (IsaWitness.Std.Leak.el0WritePA? s va).isSome) :
-    RangeOK Rd Rx Rw s :=
-  ⟨hleaf, hwalks, hread, hfetch, hwrite⟩
-
 /-- **M7 / L30 (`cardWin` specialization)**: for `cardWin b P F`, `Rw` is empty, so `RangeOK`
-reduces to `leaf`, `walks`, `read`, and `fetch` over `Rd` and `Rx`. -/
+reduces to `leaf`, `walks`, `read`, and `fetch` over `Rd` and `Rx` without requiring global
+`RegionExact k s`. -/
 theorem rangeOK_cardWin {b : VA} {P : CertiFFI.Abi.ProgramFacts} {F : VA → Prop} {s : State}
     (hleaf : ∀ va, (cardWin b P F).Rd (userSide s) va ∨ (cardWin b P F).Rx (userSide s) va →
       (el0ReadByte? (seeReset s) va).isSome →
@@ -43,12 +31,11 @@ theorem rangeOK_cardWin {b : VA} {P : CertiFFI.Abi.ProgramFacts} {F : VA → Pro
     (hfetch : ∀ va, (cardWin b P F).Rx (userSide s) va → (el0FetchPA? s va).isSome) :
     RangeOK ((cardWin b P F).Rd (userSide s)) ((cardWin b P F).Rx (userSide s))
       ((cardWin b P F).Rw (userSide s)) s :=
-  rangeOK_local
-    (fun va h hr => hleaf va (h.imp_right fun h' => h'.resolve_right id) hr)
-    hwalks
-    (fun va h => hread va (h.imp_right fun h' => h'.resolve_right id))
-    hfetch
-    (fun _ h => False.elim h)
+  ⟨fun va h hr => hleaf va (h.imp_right fun h' => h'.resolve_right id) hr,
+    hwalks,
+    fun va h => hread va (h.imp_right fun h' => h'.resolve_right id),
+    hfetch,
+    fun _ h => False.elim h⟩
 
 /-- Negative control (M2/M6 / L33): any readable VMA byte in `k.regions` that is not currently
 EL0-readable at `s` (e.g. an untouched lazy/demand-paged mapping) refutes global

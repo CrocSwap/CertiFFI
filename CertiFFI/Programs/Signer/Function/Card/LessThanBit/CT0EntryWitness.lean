@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferCT
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferSail
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0EntryWitnessSecret
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0EntryBridge
@@ -140,12 +141,31 @@ theorem condA_witness :
     cardEntryU_stS cardEntryS_stS CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.el
     limb_stS limb_stS codePAs_stS tables_stS (by decide) (by decide) quietPend_stS walkBase_stS
 
+open CertiFFI.Card.Rules.Release.Export.SveV1Closed (I0 hI0)
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness (stK secK)
+
+/-- Apply condition A at both of the distinct-object model starts. Their
+limbs and code occupy different bytes on a shared physical page. This
+does not establish the deployment's D-CT0LAYOUT. -/
+theorem distinct_condA (k : Bool) :
+    CardEntryC I0 hI0 (real := Rat) 0x80#64 0#64 0x40#64 secK (stK k) ∧
+    LtbScope 0x80#64 0#64 0x40#64 secK CT0Entry.r0K 0 (stK k) := by
+  apply CT0EntryBridge.condA (I := I0) (hI := hI0) (real := Rat)
+    (hCL := CT0WF.cfgAtControlLocal) (hS4 := CT0WF.s4_fetchInstr)
+    (hP := CT0WF.primNoSee) (hClean := CT0WF.canon_seeClean I0 hI0)
+    (hDraws := CT0WF.canon_drawsSafe I0 hI0 Rat)
+    _ _ _ _ _ _ _ _ _ _ _ _ _ imgW secK CT0Entry.r0K (stK k)
+    (EntryTransfer.ct_user k) (EntryTransfer.ct_system k) (CT0WF.entryRun k).el0
+    (CT0WF.limbPAs k _ 0 rfl (.inl rfl)) (CT0WF.limbPAs k _ 0x40 rfl (.inr rfl))
+    (CT0Run.codePAs_stK k) _ (by decide) (by decide) CT0WF.quiet (CT0Entry.walkBase_stK k)
+  exact CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.tablesPublic_stK
+    k _ (fun p hp => by unfold secK; omega)
+
 /-- **The CT0 claim's non-vacuity witness** (Doug D2084, the claims.tsv witness of
 `CT0Close.ct0C_closed`): the type `#phasec_witness` generates from `CT0LessThanBitC`. The CT0
 witness pair `stK true` / `stK false` (`CT0Run.ct0C_nonvacuous`: related by the entry label, both
 `CardEntryC`, equal registers outside user content, both run 35 cycles) at `0x80, 0, 0x40, secK,
-r0K`, and the claim's conclusion there by `ct0C_closed`. Condition (A)'s joint witness is
-`condA_witness` above. -/
+r0K`, and the claim's conclusion there by `ct0C_closed`. Both entry proofs come from `distinct_condA` above. -/
 theorem ct0C_witness :
     ∃ (base pa pb : BitVec 64) (sec : Nat → Prop) (r0 : ArmFull.Regs), True ∧
       ∃ (s s' t : State)
@@ -160,7 +180,9 @@ theorem ct0C_witness :
           IsaWitness.Std.TwoRun.SameObs IsaWitness.Std.Leak.eraseValue s t s' t' ∧
           t.regs._PC = s.regs.gpr[30] ∧ t'.regs._PC = t.regs._PC ∧
           IsaWitness.Std.TwoRun.Low (ltbLab base pa pb sec r0 35).lab t t' := by
-  obtain ⟨hL, hE, hE', hU, ⟨t, hR⟩, -⟩ := CT0Run.ct0C_nonvacuous
+  have hE := (distinct_condA true).1
+  have hE' := (distinct_condA false).1
+  obtain ⟨hL, hU, ⟨t, hR, -⟩, -⟩ := CT0Run.ct0_runs_discharged
     (I := CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0)
     (hI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0) (real := Rat)
   obtain ⟨t', h⟩ := CT0Close.ct0C_closed 0x80#64 0#64 0x40#64 CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.secK CT0Entry.r0K _ _ t
@@ -170,7 +192,6 @@ theorem ct0C_witness :
 open CertiFFI.Card.Rules.Release.Export
 open S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT
 open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release
-open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness (stK secK)
 
 /-- Joint input to EntryTransfer.after_cycle at the first cycle of the distinct-operand
 model run. The witness uses the code page for the data and does not supply D-CT0LAYOUT. -/
