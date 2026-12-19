@@ -14,6 +14,13 @@ api = runpy.run_path(str(TOOLS / "deploy_library.py"))
 LIB, _, _ = api["verify"](TOOLS.parent)
 REQ = api["projected_composite"](TOOLS.parent)[1]
 HERE = LIB / "checks"
+# The host reader is outside deploy/. Check it against the package revision
+# verified above before the IDVIEW fixture loads it.
+helper = LIB.parent / "tools/host_profile.py"
+host_source = subprocess.check_output(
+    ["git", "-C", LIB.parent, "cat-file", "blob", "HEAD:tools/host_profile.py"])
+if helper.is_symlink() or helper.read_bytes() != host_source:
+    raise ValueError("unexpected OSWitness host profile helper")
 
 # reviewer-2 MED (08:52Z, via sve-v): the stanzas are taken from the LIVE v2 procedure d2403-user.sh (pinned d69f2a75,
 # itself pinned by d2403-run.sh USER_SHA), not from the historical v1 rc-run.sh (v1 image, out-of-tree root-check).
@@ -42,9 +49,10 @@ def fixture(d, synthetic):
     if not synthetic:
         # VHE and IDVIEW read the package-level canonical view. Revalidate
         # the copy inside the isolated fixture as well as the original.
-        for rel in ("tools/host_profile.py", ".lake/osw/profile.json"):
-            (base / rel).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(LIB.parent / rel, base / rel)
+        (t / "host_profile.py").write_bytes(host_source)
+        profile = Path(".lake/osw/profile.json")
+        (base / profile).parent.mkdir(parents=True)
+        shutil.copyfile(LIB.parent / profile, base / profile)
         if runpy.run_path(str(lib / "tools/host_view.py"))["read"]() != ID_TEST["PROFILE"]:
             raise ValueError("deployment fixture profile mismatch")
     if synthetic:
@@ -274,6 +282,9 @@ VPROOT_BREAK_RUN = {
 bad_mrs = ID_TEST["LINES"].copy()
 cpu, ctr, dczid, cntfrq = map(int, bad_mrs[0].split())
 bad_mrs[0] = f"{cpu} {ctr} {dczid ^ 1} {cntfrq}\n"
+if [i for i, (a, b) in enumerate(zip(VPROOT["mrs"].split(), "".join(bad_mrs).split(),
+                                     strict=True)) if a != b] != [2]:
+    raise ValueError("expected one changed DCZID field")
 VPROOT_BREAK = {
     "VHE": {"sys/class/misc/kvm/dev": "10:233"},
     "NOFWFIRST": {"sys/firmware/acpi/tables/HEST": ""},
