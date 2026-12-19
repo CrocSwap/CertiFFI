@@ -14,7 +14,7 @@ open CertiFFI.Card.Rules.Release.Export
 set_option autoImplicit false
 
 /-- Exercise the transfer on one Linux environment step. Changing only the
-observed register equivalence to user registers would admit a pending resume.
+register equality to user-view equality would admit a pending resume.
 No hypothesis about deployment execution is used. -/
 theorem endpoint_input (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
@@ -25,15 +25,15 @@ theorem endpoint_input (vvar vdso : VA)
       EnvChain (linuxOS vvar vdso fa) D tid (kW tid) stS (kW tid) stS ∧
       S3RebuildStart.EntryRun (seeReset stS) ∧
       Register.BTypeNext.get (seeReset stS).regs = 0#2 ∧ stS.regs.«__ThisInstrEnc» ≠ .__T16 ∧
-      ∃ bad, linuxResumeInv bad (kW tid) tid ∧ (userSide bad).regs = (userSide stS).regs ∧
+      ∃ bad, linuxResumeInv bad (kW tid) tid ∧ userSide bad = userSide stS ∧
         ¬ EnvChain (linuxOS vvar vdso fa) D tid (kW tid) stS (kW tid) bad := by
   let D := V1.v1Deploy (linuxOS vvar vdso fa) path fp (V1Cfg.gb10Chip features)
     (V1Cfg.gb10Chip_agree features _)
     (fun _ _ _ hR hQ hC hE => V1Cfg.v1Maintains hR hQ hC hE) runs
   have chain := (ownStepW_stS vvar vdso fa D tid (fun _ _ _ _ _ h => h)).1
   obtain ⟨run, next, enc⟩ := at_pre cardEntryS_stS chain
-  obtain ⟨bad, inv, regs, pending, -⟩ := pending_resume tid
-  refine ⟨D, cardEntryS_stS, chain, run, next, enc, bad, inv, regs, fun h => ?_⟩
+  obtain ⟨bad, inv, view, pending, -⟩ := pending_resume tid
+  refine ⟨D, cardEntryS_stS, chain, run, next, enc, bad, inv, view, fun h => ?_⟩
   have eq := (at_pre cardEntryS_stS h).2.1
   rw [pending] at eq
   cases eq
