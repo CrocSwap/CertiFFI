@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferPair
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0SecKept
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTrust
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
@@ -442,6 +443,57 @@ theorem condA (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base pa pb ret lb : BitVec 
     entry_limbPAs hRA hLimbA, entry_limbPAs hRB hLimbB, hOff, hCtx, hnmi, hQ, htme, hbtt, hed, hFR,
     ⟨hbt, hGCS⟩, hICNTR⟩
   rw [hpc]; simp
+
+/-- The two operand read-PA sets determine the exact secret label at
+one entry. With this label the descriptor condition follows from the
+system fields. The client still has to establish physical code separation,
+both alignments, quiet pending state, and a shared walk baseline. For two
+runs, condA_pair below derives equality of the labels. -/
+theorem condA_exact {a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb : BitVec 64}
+    {img : Image} {r0 : Regs} {s : State}
+    (hU : CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s))
+    (hS : CardEntryS base pa pb s)
+    (apart : ∀ j < 35, ∀ q, Translate.el0FetchPA? s (base + BitVec.ofNat 64 (4 * j)) = some q →
+      ∀ n < 4, ∀ o, o = pa ∨ o = pb → ∀ i < 32,
+        Translate.el0ReadPA? s (o + 8#64 + BitVec.ofNat 64 i) ≠ some (q + n))
+    (hpa : pa.toNat % 8 = 0) (hpb : pb.toNat % 8 = 0)
+    (hQ : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend s.regs)
+    (hW : WalkBase r0 s) :
+    CardEntryC I hI (real := real) base pa pb (EntryTransfer.operandPAs s pa pb) s ∧
+      LtbScope base pa pb (EntryTransfer.operandPAs s pa pb) r0 0 s :=
+  condA I hI hCL hS4 hP hClean hDraws _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hU hS hS.run.el0
+    (EntryTransfer.operand_read (.inl rfl)) (EntryTransfer.operand_read (.inr rfl))
+    ((EntryTransfer.code_exclusion s base pa pb).mpr apart)
+    (EntryTransfer.operand_tables hS) hpa hpb hQ hW
+
+/-- Construct both CT0 entries from ordinary card inputs. Only the first
+entry needs a code/operand PA comparison. Public agreement and a common
+walk baseline identify both labels and transport the comparison. -/
+theorem condA_pair {a0 a1 a2 a3 b0 b1 b2 b3 a0' a1' a2' a3' b0' b1' b2' b3' : BitVec 64}
+    {base pa pb ret ret' lb : BitVec 64} {img : Image} {r0 : Regs} {s t : State}
+    (us : CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s))
+    (ut : CardEntryU a0' a1' a2' a3' b0' b1' b2' b3' base pa pb ret' lb img (userSide t))
+    (ss : CardEntryS base pa pb s) (st : CardEntryS base pa pb t)
+    (code : CodePAs base (EntryTransfer.operandPAs s pa pb) s)
+    (hpa : pa.toNat % 8 = 0) (hpb : pb.toNat % 8 = 0)
+    (qs : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend s.regs)
+    (qt : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend t.regs)
+    (ws : WalkBase r0 s) (wt : WalkBase r0 t)
+    (low : IsaWitness.Std.TwoRun.Low (ltbLab base pa pb (EntryTransfer.operandPAs s pa pb) r0 0).lab s t) :
+    EntryTransfer.operandPAs t pa pb = EntryTransfer.operandPAs s pa pb ∧
+    IsaWitness.Std.TwoRun.SLow (ltbLab base pa pb (EntryTransfer.operandPAs s pa pb) r0 0) s t ∧
+    CardEntryC I hI (real := real) base pa pb (EntryTransfer.operandPAs s pa pb) s ∧
+    CardEntryC I hI (real := real) base pa pb (EntryTransfer.operandPAs s pa pb) t := by
+  obtain ⟨cs, scope⟩ := condA_exact I hI hCL hS4 hP hClean hDraws us ss
+    ((EntryTransfer.code_exclusion _ _ _ _).mp code) hpa hpb qs ws
+  have inv := entry_cardInv I hI hCL hS4 hP hClean hDraws _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+    ut st st.run.el0
+  have dt := (entry_regs I hI base pa pb t inv st.os.software).1
+  obtain ⟨same, preserve⟩ := EntryTransfer.paired_layout ss ws wt scope.2.2.2.2.2.2.1 dt low
+  have next := condA_exact I hI hCL hS4 hP hClean hDraws ut st
+    ((EntryTransfer.code_exclusion _ _ _ _).mp (by rw [same]; exact preserve code)) hpa hpb qt wt
+  rw [same] at next
+  exact ⟨same, ⟨low, scope, next.2⟩, cs, next.1⟩
 
 end Mid
 

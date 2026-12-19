@@ -152,16 +152,13 @@ does not establish the deployment's D-CT0LAYOUT. -/
 theorem distinct_condA (k : Bool) :
     CardEntryC I0 hI0 (real := Rat) 0x80#64 0#64 0x40#64 secK (stK k) ∧
     LtbScope 0x80#64 0#64 0x40#64 secK CT0Entry.r0K 0 (stK k) := by
-  apply CT0EntryBridge.condA (I := I0) (hI := hI0) (real := Rat)
-    (hCL := CT0WF.cfgAtControlLocal) (hS4 := CT0WF.s4_fetchInstr)
-    (hP := CT0WF.primNoSee) (hClean := CT0WF.canon_seeClean I0 hI0)
-    (hDraws := CT0WF.canon_drawsSafe I0 hI0 Rat)
-    _ _ _ _ _ _ _ _ _ _ _ _ _ imgW secK CT0Entry.r0K (stK k)
-    (EntryTransfer.ct_user k) (EntryTransfer.ct_system k) (CT0WF.entryRun k).el0
-    (CT0WF.limbPAs k _ 0 rfl (.inl rfl)) (CT0WF.limbPAs k _ 0x40 rfl (.inr rfl))
-    (CT0Run.codePAs_stK k) _ (by decide) (by decide) CT0WF.quiet (CT0Entry.walkBase_stK k)
-  exact CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.tablesPublic_stK
-    k _ (fun p hp => by unfold secK; omega)
+  rw [← EntryTransfer.exact_sec k]
+  exact CT0EntryBridge.condA_exact I0 hI0 (real := Rat)
+    CT0WF.cfgAtControlLocal CT0WF.s4_fetchInstr CT0WF.primNoSee
+    (CT0WF.canon_seeClean I0 hI0) (CT0WF.canon_drawsSafe I0 hI0 Rat)
+    (EntryTransfer.ct_user k) (EntryTransfer.ct_system k)
+    ((EntryTransfer.code_exclusion _ _ _ _).mp (EntryTransfer.code_collision k).1)
+    (by decide) (by decide) CT0WF.quiet (CT0Entry.walkBase_stK k)
 
 /-- Both paired entries reject a one-byte shift of either object and a
 secret classification on any single code byte. The positive entries and
@@ -184,11 +181,23 @@ theorem distinct_controls (k : Bool) (n : Nat) (hn : n < 140) :
     exact ⟨
       EntryTransfer.necessary_byte k o ho i hi (EntryTransfer.missing_byte k o ho i hi).1, by omega⟩
 
+/-- The two secret choices agree publicly. Shifting only the second
+run's x0 by eight preserves alignment but fails public agreement. -/
+theorem public_pointer :
+    IsaWitness.Std.TwoRun.Low (ltbLab 0x80#64 0#64 0x40#64 secK CT0Entry.r0K 0).lab
+      (stK true) (stK false) ∧
+    ¬ IsaWitness.Std.TwoRun.Low (ltbLab 0x80#64 0#64 0x40#64 secK CT0Entry.r0K 0).lab
+      (stK true) { stK false with regs := Register.R0.set 8#64 (stK false).regs } := by
+  refine ⟨slow_stK.1, fun h => ?_⟩
+  have eq := IsaWitness.Std.agree_gpr h.regs 0
+    (show Loc.gpr 0 ∈ ltbPub 0 by decide +kernel)
+  exact (by decide : (0#64 : BitVec 64) ≠ 8#64) eq
+
 /-- **The CT0 claim's non-vacuity witness** (Doug D2084, the claims.tsv witness of
 `CT0Close.ct0C_closed`): the type `#phasec_witness` generates from `CT0LessThanBitC`. The CT0
 witness pair `stK true` / `stK false` (`CT0Run.ct0C_nonvacuous`: related by the entry label, both
 `CardEntryC`, equal registers outside user content, both run 35 cycles) at `0x80, 0, 0x40, secK,
-r0K`, and the claim's conclusion there by `ct0C_closed`. Both entry proofs come from `distinct_condA` above. -/
+r0K`, and the claim's conclusion there by `ct0C_closed`. The two scopes and both entries come from `condA_pair` using public equality and a single code exclusion. -/
 theorem ct0C_witness :
     ∃ (base pa pb : BitVec 64) (sec : Nat → Prop) (r0 : ArmFull.Regs), True ∧
       ∃ (s s' t : State)
@@ -203,11 +212,19 @@ theorem ct0C_witness :
           IsaWitness.Std.TwoRun.SameObs IsaWitness.Std.Leak.eraseValue s t s' t' ∧
           t.regs._PC = s.regs.gpr[30] ∧ t'.regs._PC = t.regs._PC ∧
           IsaWitness.Std.TwoRun.Low (ltbLab base pa pb sec r0 35).lab t t' := by
-  have hE := (distinct_condA true).1
-  have hE' := (distinct_condA false).1
-  obtain ⟨hL, hU, ⟨t, hR, -⟩, -⟩ := CT0Run.ct0_runs_discharged
+  obtain ⟨hLow, hU, ⟨t, hR, -⟩, -⟩ := CT0Run.ct0_runs_discharged
     (I := CertiFFI.Card.Rules.Release.Export.SveV1Closed.I0)
     (hI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0) (real := Rat)
+  have pair := CT0EntryBridge.condA_pair I0 hI0 (real := Rat)
+    CT0WF.cfgAtControlLocal CT0WF.s4_fetchInstr CT0WF.primNoSee
+    (CT0WF.canon_seeClean I0 hI0) (CT0WF.canon_drawsSafe I0 hI0 Rat)
+    (EntryTransfer.ct_user true) (EntryTransfer.ct_user false)
+    (EntryTransfer.ct_system true) (EntryTransfer.ct_system false)
+    (EntryTransfer.code_collision true).1 (by decide) (by decide)
+    CT0WF.quiet CT0WF.quiet (CT0Entry.walkBase_stK true) (CT0Entry.walkBase_stK false)
+    (by rw [EntryTransfer.exact_sec]; exact hLow.1)
+  rw [EntryTransfer.exact_sec true] at pair
+  obtain ⟨_, hL, hE, hE'⟩ := pair
   obtain ⟨t', h⟩ := CT0Close.ct0C_closed 0x80#64 0#64 0x40#64 CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.secK CT0Entry.r0K _ _ t
     hL hE hE' hU hR
   exact ⟨_, _, _, _, _, trivial, _, _, t, hL, hE, hE', hU, hR, t', h⟩
@@ -259,5 +276,28 @@ theorem first_sail_encoding :
   let bad := { t with regs := Register.__ThisInstrEnc.set .__T16 t.regs }
   refine ⟨t, bad, step.1, el, good.2.2, rfl, el, fun h => ?_⟩
   exact (EntryTransfer.after_sail (by decide) inv.2 h el).2.2 rfl
+
+/-- The first model cycle clears the pending field and transfers its
+previous value to BTYPE. A changed live BTYPE alone loses the raw step
+while the zero pending field and EL0 are retained. -/
+theorem first_sail_btype :
+    ∃ t bad : State, OSWitness.Machine.SailCycleV42 Rat (stK true) t ∧
+      t.regs.PSTATE.BTYPE = 0#2 ∧ Register.BTypeNext.get (seeReset t).regs = 0#2 ∧
+      bad = { t with regs := { t.regs with PSTATE := { t.regs.PSTATE with BTYPE := 1#2 } } } ∧
+      bad.regs.PSTATE.EL = 0#2 ∧ Register.BTypeNext.get (seeReset bad).regs = 0#2 ∧
+      ¬ OSWitness.Machine.SailCycleV42 Rat (stK true) bad := by
+  obtain ⟨entry, _, _, _, t, start, _, step⟩ := first_cycle_input
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, inv, _⟩ := entry.1
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, fetched, aligned, _⟩ := inv.2
+  have check (u : State) := EntryTransfer.branch_after_fetched (t := u) start fetched aligned
+    (nonRaiser_words 0 (by decide))
+    (Words.formAvoidsOkPL_sub Words.invNoLs64_sub (Hav.hav_all 0 (by decide)))
+    (by decide +kernel)
+  have el := step.2.2.2
+  obtain ⟨live, pending⟩ := check t step.1 el
+  have zero := (EntryTransfer.ct_system true).btypeNext
+  let bad := { t with regs := { t.regs with PSTATE := { t.regs.PSTATE with BTYPE := 1#2 } } }
+  refine ⟨t, bad, step.1, live.trans zero, pending, rfl, el, pending, fun h => ?_⟩
+  exact (by decide : (1#2 : BitVec 2) ≠ 0#2) ((check bad h el).1.trans zero)
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0EntryWitness

@@ -40,6 +40,24 @@ attribute [local instance] arch_ArchFacts_Open_Translate_IgpCongr
 
 open CardNoRetry CertiFFI.Card.Rules.Std.Cycle
 
+private theorem classify_fetched {inv : InventoryWitnesses} {p t : State} {c : Translate.Cfg} {acc : AccessDescriptor}
+    {w : BitVec 32} {sF : State}
+    (start : Start Rat inv p c acc w sF)
+    (fetched : fetchWord? (seeReset p) (seeReset p).regs._PC = some w)
+    (aligned : (seeReset p).regs._PC.toNat % 4 = 0)
+    (nonraiser : NonRaiserWord w = true)
+    (cycle : OSWitness.Machine.SailCycleV42 Rat p t) (el : t.regs.PSTATE.EL = 0#2) :
+    UserCycle Rat inv p t := by
+  have H := start.H
+  rw [← SvebM1b.canon_eq_full I0 hI0] at H
+  have scope : Translate.InScope (seeReset p) (seeReset p).regs._PC acc c := by
+    cases H.tr <;> assumption
+  have sc : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF (seeReset p) :=
+    ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, aligned, H.ready.cfg.debugOff.mdscr.1,
+      ⟨acc, c, H.hacc, scope⟩⟩
+  exact CardJoinKit.userCycle_of_run I0 hI0 H start.hcs
+    start.hWR start.hRS w fetched sc nonraiser cycle el
+
 /-- T at an entry reached from a fetched, non-raising instruction.
 The predecessor may be outside the 35 words. We require the predecessor's
 rebuild inputs and word checks, without assuming Ready or a pending-type
@@ -54,15 +72,24 @@ theorem after_fetched {inv : InventoryWitnesses} {p t : State} {c : Translate.Cf
     (cycle : OSWitness.Machine.SailCycleV42 Rat p t) (el : t.regs.PSTATE.EL = 0#2) :
     S3RebuildStart.EntryRun (seeReset t) ∧
       Register.BTypeNext.get (seeReset t).regs = 0#2 ∧ t.regs.«__ThisInstrEnc» ≠ .__T16 := by
-  have H := start.H
-  rw [← SvebM1b.canon_eq_full I0 hI0] at H
-  have scope : Translate.InScope (seeReset p) (seeReset p).regs._PC acc c := by
-    cases H.tr <;> assumption
-  have sc : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF (seeReset p) :=
-    ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, aligned, H.ready.cfg.debugOff.mdscr.1,
-      ⟨acc, c, H.hacc, scope⟩⟩
-  exact after_cycle start avoid (CardJoinKit.userCycle_of_run I0 hI0 H start.hcs
-    start.hWR start.hRS w fetched sc nonraiser cycle el)
+  exact after_cycle start avoid (classify_fetched start fetched aligned nonraiser cycle el)
+
+/-- For a word that also preserves the branch-type locations, the
+successor's live branch type comes from the predecessor's pending field.
+The newly cleared pending field is a separate fact. -/
+theorem branch_after_fetched {inv : InventoryWitnesses} {p t : State} {c : Translate.Cfg} {acc : AccessDescriptor}
+    {w : BitVec 32} {sF : State}
+    (start : Start Rat inv p c acc w sF)
+    (fetched : fetchWord? (seeReset p) (seeReset p).regs._PC = some w)
+    (aligned : (seeReset p).regs._PC.toNat % 4 = 0)
+    (nonraiser : NonRaiserWord w = true)
+    (avoid : FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ SvebM1b.btLocs) w)
+    (ordinary : w.extractLsb' 12 20 ≠ SvebM1b.eretTop)
+    (cycle : OSWitness.Machine.SailCycleV42 Rat p t) (el : t.regs.PSTATE.EL = 0#2) :
+    t.regs.PSTATE.BTYPE = Register.BTypeNext.get (seeReset p).regs ∧
+    Register.BTypeNext.get (seeReset t).regs = 0#2 := by
+  have step := classify_fetched start fetched aligned nonraiser cycle el
+  exact ⟨SvebM1b.next_btype_s3 start avoid ordinary step, SvebM1b.next_btypeNext step⟩
 
 /-- The raw EL0-returning Sail arm at any of the 35 ready signer words.
 The existing classification proof excludes a raising exit here. An entry to
