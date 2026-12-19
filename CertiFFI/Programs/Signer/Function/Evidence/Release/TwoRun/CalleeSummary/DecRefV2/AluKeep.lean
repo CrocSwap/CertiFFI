@@ -6,8 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSu
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj.Adrp
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Push.Alu
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Push.Flags
-public import IsaWitness.ModelIface.Arch.Export.KitL1BitsM
-public import IsaWitness.ModelIface.Arch.Export.KitL1BitsM32
+public import CertiFFI.Card.Rules.Release.Export.KitL1Flags32
 public import CertiFFI.Card.Rules.Release.Export.KitL1Bitfield
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 
@@ -39,7 +38,7 @@ private theorem subs32_hi_false (x y : BitVec 32) (h : x.toNat ≤ y.toNat) :
     let fl := (ArmFull.Functions.AddWithCarry x (~~~y) 1#1).2
     (Sail.BitVec.extractLsb fl 1 1 == 1#1 && !(Sail.BitVec.extractLsb fl 2 2 == 1#1)) = false := by
   dsimp only
-  rw [IsaWitness.ModelIface.KitL1BitsM.awc32_snd, Push.flag_c, Push.flag_z]
+  rw [KitL1.awc32_flags, Push.flag_c, Push.flag_z]
   rcases Nat.lt_or_eq_of_le h with hlt | heq
   · have hy := y.isLt
     have e : ((x + ~~~y + (1#1).setWidth 32).toNat : Int) =
@@ -102,7 +101,7 @@ theorem subsW8_val_and_z (u : UserRegs) {x : BitVec 32} (hx : 2 ≤ x.toNat)
     have h1 : x + ~~~1#32 + (1#1).setWidth 32 = x - 1#32 := by bv_omega
     rw [h1]
     rfl
-  · rw [IsaWitness.ModelIface.KitL1BitsM.awc32_snd, Push.flag_z]
+  · rw [KitL1.awc32_flags, Push.flag_z]
     have hnz : x + ~~~1#32 + (1#1).setWidth 32 ≠ 0#32 := by bv_omega
     have hisz : ArmFull.Functions.IsZero (x + ~~~1#32 + (1#1).setWidth 32) = false := by
       change (x + ~~~1#32 + (1#1).setWidth 32 == 0#32) = false
