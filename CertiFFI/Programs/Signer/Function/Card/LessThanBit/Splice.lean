@@ -114,7 +114,7 @@ theorem prev_suf {seq : List RunStep} (h : prevState x main ys ys.length = some 
   rw [prev_right h]
   cases i <;> rfl
 
-private theorem window_suf {seq : List RunStep} {i0 i : Nat} {ret : BitVec 64}
+theorem window_suf {seq : List RunStep} {i0 i : Nat} {ret : BitVec 64}
     (h : prevState x main ys ys.length = some s0)
     (hw : InWindow x main (ys ++ threadStates seq main) (ys.length + i0) ret (ys.length + i)) :
     InWindowS main s0 seq i0 ret i := by

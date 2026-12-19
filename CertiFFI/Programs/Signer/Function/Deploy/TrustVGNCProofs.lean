@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Deploy.HistoryGuard
 public import CertiFFI.Programs.Signer.Function.Deploy.TrustVGNCClaims
 public import CertiFFI.Programs.Signer.Function.Deploy.TrustVGBehaviour
 /-!
@@ -58,9 +59,9 @@ theorem trustVGNC_of_contract : trustVGNC_of_contract_claim := by
       NoCallSince (OSWitness.Linux.linuxOS vvar vdso fa) real D (tidOf main)
         (PredW (OSWitness.Linux.linuxOS vvar vdso fa) (gWin lb sealOff Entry retOf Rd Rx Rw F e)
           (userSide s0)) x main ys ks i0 i := by
-    intro i h j s s' k1 k1' a1 a2 a3 a4 a5 a6 hst
-    obtain ⟨kp, p, t, hc, hP, hrest⟩ := hst
-    refine h j s s' k1 k1' a1 a2 a3 a4 a5 a6 ⟨kp, p, t, hc, fun hel => ?_, hrest⟩
+    intro i h
+    apply NoCallSince.contra h
+    intro _ _ _ p hP hel
     obtain ⟨hR', hM, hO, hVk⟩ := hP hel
     exact ⟨hR e p hR' hM hO, hVk⟩
   refine ⟨hQ, fun i s hiw hs hel' hnc => ?_, fun i s s' k1 k1' hi hiw hs hy hk1 hk1' hnc => ?_⟩
