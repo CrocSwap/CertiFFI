@@ -19,16 +19,16 @@ open CertiFFI.Abi.A64Refs CertiFFI.Programs.Signer.Runtime.MimallocP2
 open IsaWitness.Release.Export.BtypeNextCycle
 set_option autoImplicit false
 
-/-- The two forms of the previous successful instruction end. A step of
+/-- Use the previous successful instruction or just its final userEnd action. A step of
 another thread or an intervening environment action must preserve the
 pending field from that end up to the call. -/
 theorem pending_of_end {u v : State}
     (h : (ArmFull.Functions.__InstructionExecute (real := Rat) () : SailM Unit) u = .ok () v ∨
-      NormalEnd Rat u v) :
+      userEnd u = .ok () v) :
     Register.BTypeNext.get v.regs = 0#2 := by
-  rcases h with exec | normal
+  rcases h with exec | finish
   · exact instructionExecute_ok_btypeNext exec
-  · exact normalEnd_btypeNext normal
+  · exact userEnd_ok_btypeNext finish
 
 /-- At any of the eleven direct caller sites the previous successful end
 clears the pending field, then the BL end copies it to the live field and
@@ -39,7 +39,7 @@ theorem after_direct {pc : Nat} {lb : BitVec 64} {inv : InventoryWitnesses}
     (src : inText pc) (hit : direct Facts.lessThanBitOff pc (segWord pc) = true)
     (atPC : p.regs._PC = lb + BitVec.ofNat 64 pc)
     (prev : (ArmFull.Functions.__InstructionExecute (real := Rat) () : SailM Unit) u = .ok () v ∨
-      NormalEnd Rat u v)
+      userEnd u = .ok () v)
     (preserved : Register.BTypeNext.get p.regs = Register.BTypeNext.get v.regs)
     (start : Start Rat inv p c acc (BitVec.ofNat 32 (segWord pc)) sF)
     (fetched : fetchWord? (seeReset p) (seeReset p).regs._PC = some (BitVec.ofNat 32 (segWord pc)))

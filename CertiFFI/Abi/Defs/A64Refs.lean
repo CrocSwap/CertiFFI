@@ -19,7 +19,7 @@ def adrImm (w : Nat) : Nat := (w >>> 5) * 4 + ((w >>> 29) % 4)
 
 /-- B/BL, both conditional branch encodings, CBZ/CBNZ and TBZ/TBNZ. -/
 def direct (entry pc w : Nat) : Bool :=
-  if w &&& 0x7c000000 == 0x14000000 then points entry pc w 0x2000000 4
+  if w &&& 0x7c000000 == (5 <<< 26) then points entry pc w (1 <<< 25) 4
   else if w &&& 0xff000000 == 0x54000000 || w &&& 0x7e000000 == 0x34000000 then
     points entry pc (w >>> 5) 0x40000 4
   else w &&& 0x7e000000 == 0x36000000 && points entry pc (w >>> 5) 0x2000 4
@@ -29,7 +29,7 @@ def pageRef (entry pc w : Nat) : Bool :=
 
 /-- Direct transfers, ADR and literal references to the entry and ADRP to its page. -/
 def relevant (entry pc w : Nat) : Bool :=
-  if w &&& 0x1c000000 == 0x14000000 then direct entry pc w
+  if w &&& 0x1c000000 == (5 <<< 26) then direct entry pc w
   else if w &&& 0x1f000000 == 0x10000000 then
     if w >>> 31 == 1 then pageRef entry pc w
     else points entry pc (adrImm w) 0x100000 1

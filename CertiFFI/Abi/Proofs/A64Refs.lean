@@ -78,17 +78,17 @@ theorem scan_mem {e b pc w c p i : Nat} {cs : List (List Nat)}
 
 private theorem group_mask {w mask val : Nat} (h : w &&& mask == val)
     (a : mask &&& 0x1c000000 = 0x1c000000)
-    (b : val &&& 0x1c000000 = 0x14000000) :
-    w &&& 0x1c000000 = 0x14000000 := by
+    (b : val &&& 0x1c000000 = (5 <<< 26)) :
+    w &&& 0x1c000000 = (5 <<< 26) := by
   have e := congrArg (fun x => x &&& 0x1c000000) (eq_of_beq h)
   simpa only [Nat.and_assoc, a, b] using e
 
 theorem direct_relevant {e pc w : Nat} (h : direct e pc w = true) :
     relevant e pc w = true := by
-  have grp : w &&& 0x1c000000 = 0x14000000 := by
+  have grp : w &&& 0x1c000000 = (5 <<< 26) := by
     unfold direct at h
     split at h
-    · exact group_mask (by assumption : (w &&& 0x7c000000 == 0x14000000) = true) rfl rfl
+    · exact group_mask (by assumption : (w &&& 0x7c000000 == (5 <<< 26)) = true) rfl rfl
     split at h
     · rename_i test
       rcases Bool.or_eq_true_iff.mp test with a | a <;> exact group_mask a rfl rfl
@@ -113,7 +113,7 @@ theorem literal_relevant {e pc w : Nat} (grp : w &&& 0x3b000000 = 0x18000000)
     have t := congrArg (fun x => x &&& 0x18000000) grp
     rw [Nat.and_assoc] at t
     exact t
-  have a : w &&& 0x1c000000 ≠ 0x14000000 := by
+  have a : w &&& 0x1c000000 ≠ (5 <<< 26) := by
     intro h
     have t := congrArg (fun x => x &&& 0x18000000) h
     rw [Nat.and_assoc] at t
@@ -123,5 +123,6 @@ theorem literal_relevant {e pc w : Nat} (grp : w &&& 0x3b000000 = 0x18000000)
     have t := congrArg (fun x => x &&& 0x18000000) h
     rw [Nat.and_assoc] at t
     exact absurd (g.symm.trans t) (by decide)
+  simp at a
   simp [relevant, a, b, grp, hit]
 end CertiFFI.Abi.A64Refs

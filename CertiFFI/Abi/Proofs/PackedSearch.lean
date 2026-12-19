@@ -46,13 +46,6 @@ private theorem search_at {target carry c : Nat} {cs : List (List Nat)} {ns : Li
       cases xs <;> exact h.1
     | succ c => exact ih h.2 (c := c) hc
 
-/-- Little-endian 64 bits starting at byte i of piece p in page c.
-A short final page is padded with zeros. -/
-def window (cs : List (List Nat)) (c p i : Nat) : Nat :=
-  let ns := cs.getD c []
-  let carry := (cs.getD (c+1) []).headD 0
-  (pair (ns.getD p 0) (ns.getD (p+1) carry) >>> (8*i)) % 2^64
-
 theorem check_sound {target start len c p i n : Nat} {cs : List (List Nat)} {ns : List Nat}
     (checkOK : check target cs start len = true) (small : target < 2^32)
     (lo : start ≤ c) (hi : c < start + len) (hc : cs[c]? = some ns)
@@ -84,13 +77,6 @@ theorem check_sound {target start len c p i n : Nat} {cs : List (List Nat)} {ns 
   have m := congrArg (fun a => a % 2^32) eq
   rw [Nat.mod_mod_of_dvd _ (show 2^32 ∣ 2^64 by decide), Nat.mod_eq_of_lt small] at m
   exact miss m
-
-/-- Every page and piece up to the file length is present, with no
-short interior page. -/
-def shape : Nat → List (List Nat) → Bool
-  | size, [] => size == 0
-  | size, ns :: rest =>
-      0 < size && ns.length == min 128 ((size+31)/32) && shape (size-4096) rest
 
 theorem shape_at {size j : Nat} {cs : List (List Nat)}
     (ok : shape size cs = true) (hj : j < size) :

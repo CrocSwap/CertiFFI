@@ -25,4 +25,18 @@ def search (target carry : Nat) : List (List Nat) → Bool
 def check (target : Nat) (cs : List (List Nat)) (start len : Nat) : Bool :=
   search target ((cs.getD (start + len) []).headD 0) ((cs.drop start).take len)
 
+/-- Little-endian 64 bits starting at byte i of piece p in page c.
+A short final page is padded with zeros. -/
+def window (cs : List (List Nat)) (c p i : Nat) : Nat :=
+  let ns := cs.getD c []
+  let carry := (cs.getD (c+1) []).headD 0
+  (pair (ns.getD p 0) (ns.getD (p+1) carry) >>> (8*i)) % 2^64
+
+/-- Every page and piece up to the file length is present, with no
+short interior page. -/
+def shape : Nat → List (List Nat) → Bool
+  | size, [] => size == 0
+  | size, ns :: rest =>
+      0 < size && ns.length == min 128 ((size+31)/32) && shape (size-4096) rest
+
 end CertiFFI.Abi.PackedSearch
