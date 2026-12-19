@@ -50,7 +50,8 @@ example {main : Nat} {x : RealRun} {tidOf : Nat → Nat}
     ¬ (s.regs._PC = b ∧ LaunchPin vvar vdso fa main b (fun _ _ => False) x k ys ks) := by
   refine ⟨?_, fun h => wrong h.1⟩
   intro t ht pc
-  simp only [OSWitness.Standard.prevState, start, Option.map_some, Option.some.injEq] at ht
+  change (x.start main).map (fun a => {a with mem := x.init}) = some t at ht
+  simp only [start, Option.map_some, Option.some.injEq] at ht
   subst t
   have el := launch_el0 init start
   have hpc := CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc {s with mem := x.init} el

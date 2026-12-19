@@ -50,7 +50,8 @@ theorem imageAtLaunchP_of_loads
   | some seg =>
     have hm := List.mem_of_find?_eq_some hs
     have hit := List.find?_some hs
-    simp only [segHit, Bool.and_eq_true, decide_eq_true_eq] at hit
+    change (decide (seg.1 ≤ o) && decide (o < seg.1 + seg.2.2.1)) = true at hit
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hit
     have h := load seg hm (o - seg.1) (by omega)
     have addr : b + BitVec.ofNat 64 (seg.1 + (o - seg.1)) = va := by
       rw [Nat.add_sub_of_le hit.1, BitVec.add_comm]
@@ -86,11 +87,14 @@ theorem launchPin_iff {main : Nat} {x : RealRun} {tidOf : Nat → Nat}
   have hpc := CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc {s with mem := x.init} el
   constructor
   · rintro ⟨pc, pin⟩
-    exact ⟨pc, pin _ (by simp only [prevState, start, Option.map_some]) (hpc.trans pc)⟩
+    have h : (x.start main).map (fun t => {t with mem := x.init}) = some {s with mem := x.init} := by
+      rw [start]; rfl
+    exact ⟨pc, pin _ h (hpc.trans pc)⟩
   · rintro ⟨pc, image⟩
     refine ⟨pc, ?_⟩
     intro a ha _
-    simp only [prevState, start, Option.map_some, Option.some.injEq] at ha
+    change (x.start main).map (fun t => {t with mem := x.init}) = some a at ha
+    simp only [start, Option.map_some, Option.some.injEq] at ha
     exact ha ▸ image
 
 theorem launchPin_of_image {main : Nat} {x : RealRun} {tidOf : Nat → Nat}
