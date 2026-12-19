@@ -18,12 +18,14 @@ private def input (r : ArmFull.Regs) (x : BitVec 64) : ArmFull.Regs :=
 bit one is permitted while changing the tested bit or Z is rejected. -/
 theorem labels_input :
     ∃ (L : PublicBits) (r s b f : ArmFull.Regs), L.gpr 0 0 ∧ L.z ∧
-      L.Agree r s ∧ r.gpr[0] ≠ s.gpr[0] ∧ ¬ L.Agree r b ∧ ¬ L.Agree r f := by
+      L.Agree r s ∧ r.gpr[0] ≠ s.gpr[0] ∧ ¬ L.Agree r b ∧ ¬ L.Agree r f ∧
+      r.gpr[0] = 0 ∧ s.gpr[0] = 2 ∧ b.gpr[0] = 1 ∧ r.PSTATE.Z ≠ f.PSTATE.Z := by
   let r := input regsK 0
   let s := input regsK 2
   let b := input regsK 1
   let f := { r with PSTATE := { r.PSTATE with Z := ~~~r.PSTATE.Z } }
-  refine ⟨tested, r, s, b, f, ⟨rfl, rfl⟩, trivial, ?_, ?_, ?_, ?_⟩
+  refine ⟨tested, r, s, b, f, ⟨rfl, rfl⟩, trivial, ?_, ?_, ?_, ?_,
+    rfl, rfl, rfl, ?_⟩
   · refine ⟨rfl, ?_, fun _ _ _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
     rintro i j _ ⟨rfl, rfl⟩
     simp only [r, s, input, Fin.getElem_fin]
@@ -37,5 +39,6 @@ theorem labels_input :
   · intro h
     have ne : ∀ z : BitVec 1, z ≠ ~~~z := by decide
     exact ne _ (h.z trivial)
+  · exact (by decide : ∀ z : BitVec 1, z ≠ ~~~z) _
 
 end CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop
