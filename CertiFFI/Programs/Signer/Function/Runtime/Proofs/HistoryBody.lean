@@ -19,7 +19,7 @@ set_option autoImplicit false
 
 /-- B1 uses only the signal, thread, rseq and lazy-free checks. B2 checks
 the previous state at every index. B3 reuses B2's register fields, but
-demands fresh memory, fetch scope and ranges at the pre-action state. -/
+checks fresh memory and ranges and rebuilds fetch scope there. -/
 theorem body_of_suffix {real : Type} [Sail.SailReal real] {r : LaunchRecord} {D : DeploymentConstraints r.os}
     {I : CardImage} {s0 : State} {kS : LinuxK} {x : RealRun}
     {seq : List RunStep} {ks vs : List LinuxK}
@@ -53,9 +53,7 @@ theorem body_of_suffix {real : Type} [Sail.SailReal real] {r : LaunchRecord} {D 
         SegEnds r.main s0 seq ks i k a l p → p.regs.PSTATE.EL = 0#2 →
         clear k ∧ (∀ w, VvarByte k w → InRange r.vvar vvarLen w) ∧
         DataMemoryBacked (seeReset p) ∧
-        IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset p) ∧ ranges p ∧
-        ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset p) = some acc ∧
-          Translate.InScope (seeReset p) (seeReset p).regs._PC acc c ∧ c.oaBits < 56)) :
+        IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset p) ∧ ranges p)) :
     TrustBodyRun r.vvar r.vdso r.fa r.tidOf r.main (I.F r.base) (I.base r.base)
       r.base I.img I.sealOff s0 seq ks := by
   intro i0 e a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret prev el entry sealed
@@ -82,12 +80,12 @@ theorem body_of_suffix {real : Type} [Sail.SailReal real] {r : LaunchRecord} {D 
       rseqCsIsolated_of_low low (fun a ha _ hj => (rseq_byte_bound (reg a ha).1 hj).2)
         (fun a ha => (reg a ha).2.2)⟩
   · intro i k a l p lo win ends he
-    obtain ⟨⟨lazy, area⟩, mapped, ram, rdd, ranges, cfg⟩ := action i k a l p lo win ends he
+    obtain ⟨⟨lazy, area⟩, mapped, ram, rdd, ranges⟩ := action i k a l p lo win ends he
     exact History.segEnds_predT run view (fun j s w h el0 => (prior j s w h el0).1) lo win ends
       lazy (exclude k area) (fun v hv w hw alias => (foot v hv).2.1 ⟨w, alias, mapped w hw⟩)
       ram rdd (fun j hj h => ranges.1 _ ⟨j, hj, .inl rfl⟩ h)
       (fun j hj h => ranges.1 _ ⟨j, hj, .inr rfl⟩ h)
-      cfg ranges.2 he
+      ranges.2 he
 
 end CertiFFI.Programs.Signer.Runtime.T3
 end
