@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferResident
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryFrame
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistorySame
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ImageParamsImage
@@ -27,9 +28,10 @@ These checks have no non-call guard and require their own producers. -/
       CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 (I.base r.base) pa pb ret r.base I.img (userSide e) →
       Sealed r.base I.sealOff (userSide e) →
       let tid := r.tidOf r.main
-      let ranges := fun s : State =>
+      let leaves := fun s : State =>
         (∀ va, cardRd pa pb va → (Translate.el0ReadByte? (seeReset s) va).isSome →
-          IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) va) ∧
+          IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) va)
+      let resident := fun s : State =>
         (∀ va, InFc (I.base r.base) pa pb va → (Translate.el0ReadByte? s va).isSome) ∧
         (∀ j, j < 140 → (Translate.el0FetchPA? s (I.base r.base + BitVec.ofNat 64 j)).isSome)
       let clear := fun k : LinuxK =>
@@ -44,12 +46,12 @@ These checks have no non-call guard and require their own producers. -/
             ∀ t, t ≠ tid → k.owner (a.1 + 8#64 + BitVec.ofNat 64 j) ≠ some t) ∧
       (∀ i s, InWindowS r.main s0 seq i0 ret i → sufPrev r.main s0 seq i = some s →
         s.regs.PSTATE.EL = 0#2 → ¬ History.FramedSuccessor real r.main seq i0 i →
-        SysCfgR s ∧ SysCfgM s ∧ ranges s) ∧
+        SysCfgR s ∧ SysCfgM s ∧ leaves s ∧ (i0 < i → resident s)) ∧
       (∀ i k a l p, i0 ≤ i → InWindowS r.main s0 seq i0 ret (i+1) →
         SegEnds r.main s0 seq ks i k a l p → p.regs.PSTATE.EL = 0#2 →
         (k ≠ l ∨ p.mem ≠ a.mem → clear k ∧ (∀ w, VvarByte k w → InRange r.vvar vvarLen w)) ∧
         (p.mem ≠ a.mem → DataMemoryBacked (seeReset p) ∧
-        IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset p) ∧ ranges p))
+        IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset p) ∧ leaves p ∧ resident p))
 
 /-- B1 uses only the signal, thread, rseq and lazy-free checks. B2 checks
 the entry and uncovered states, deriving covered successors inductively. B3 reuses B2's register fields, but
@@ -72,10 +74,14 @@ theorem body_of_suffix {real : Type} [Sail.SailReal real] [Sail.SailReal.Laws re
   have initial (i s) (win : InWindowS r.main s0 seq i0 ret i)
       (hs : sufPrev r.main s0 seq i = some s) (he : s.regs.PSTATE.EL = 0#2)
       (gap : ¬ History.FramedSuccessor real r.main seq i0 i) := by
-    obtain ⟨regs, mem, ranges⟩ := current i s win hs he gap
+    obtain ⟨regs, mem, leaf, later⟩ := current i s win hs he gap
     have sys : CardEntryS (I.base r.base) pa pb s :=
-      cardEntryS_of_fields regs mem ranges.1 (EntryTransfer.walks_of_ram mem.dataBacked _)
-    have res : ResidentX (I.base r.base) pa pb s := ranges.2
+      cardEntryS_of_fields regs mem leaf (EntryTransfer.walks_of_ram mem.dataBacked _)
+    have res : ResidentX (I.base r.base) pa pb s := by
+      rcases Nat.eq_or_lt_of_le win.1 with rfl | lt
+      · cases Option.some.inj (prev.symm.trans hs)
+        exact EntryTransfer.resident_of_entry entry
+      · exact later lt
     exact And.intro sys res
   have exclude (k : LinuxK) (area : ∀ a, k.rseqReg (r.tidOf r.main) = some a → a.1 = r.rseqArea)
       (a) (ha : k.rseqReg (r.tidOf r.main) = some a) (v) (hv : I.F r.base v) :
