@@ -75,7 +75,7 @@ theorem alternatives (r : LaunchRecord) (path : List UInt8) (fp : State → List
             some (BitVec.ofNat 64 (2 ^ bits)) ∧
           T3.Scan.check (T3.layout r bits) v (userSide c.start).regs.tlsRW = true ∧
           SealedK T3.sealLauncher (r.tidOf r.main) kS ∧
-          T3.SuffixChecks r I c.start (seq.drop j) (ks.drop j)
+          T3.SuffixChecks Rat r I c.start (seq.drop j) (ks.drop j)
     RunTrustL Rat D r.tidOf r.main I r.base C P (SealedK T3.sealLauncher (r.tidOf r.main))
       (T3.layout r bits) pc (ImageAtLaunch r) ∨
     ∃ x, D.Executes x ∧ (∃ k0 seq ks kf, history x k0 seq ks kf) ∧
