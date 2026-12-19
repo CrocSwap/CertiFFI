@@ -3,7 +3,7 @@ module
 import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryWindow
 
 /-! Position controls only. Neither an ISA cycle nor a Linux effect is assumed. -/
-namespace CertiFFI.Programs.Signer.Checks.HistoryWindow
+namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryWindowChecks
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Machine OSWitness.Standard
 open IsaWitness.Std (State)
@@ -45,4 +45,16 @@ example (a b : State) :
   subst j
   cases hk
 
-end CertiFFI.Programs.Signer.Checks.HistoryWindow
+/-- Keep the correct pre-action record but substitute the own post for
+its pre-state. Repeated posts alone cannot detect this substitution. -/
+example (a b : State) (diff : b ≠ a) :
+    ¬ SegEnds 0 a (steps a b) [0, 0, 1, 1] 1 0 a 1 a := by
+  intro wrong
+  obtain ⟨_, _, j, u, h, he, eq, _, pre⟩ := History.segEnds_positions (main a b) wrong
+  have st : (steps a b)[2]? = some (⟨0, false, .cycle, b, a⟩ : RunStep) := rfl
+  have := History.ownIdx_unique h (main a b _ _ h) he st rfl rfl eq
+  subst j
+  cases Option.some.inj (h.symm.trans st)
+  exact diff pre.symm
+
+end CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryWindowChecks
