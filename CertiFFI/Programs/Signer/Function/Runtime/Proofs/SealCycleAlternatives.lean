@@ -75,8 +75,7 @@ theorem alternatives (r : LaunchRecord) (path : List UInt8) (fp : State → List
             some (BitVec.ofNat 64 (2 ^ bits)) ∧
           T3.Scan.check (T3.layout r bits) v (userSide c.start).regs.tlsRW = true ∧
           SealedK T3.sealLauncher (r.tidOf r.main) kS ∧
-          TrustBodyRun r.vvar r.vdso r.fa r.tidOf r.main (SignerFootprint r)
-            (I.base r.base) r.base img Facts.sealOff c.start (seq.drop j) (ks.drop j)
+          T3.SuffixChecks r I c.start (seq.drop j) (ks.drop j)
     RunTrustL Rat D r.tidOf r.main I r.base C P (SealedK T3.sealLauncher (r.tidOf r.main))
       (T3.layout r bits) pc (ImageAtLaunch r) ∨
     ∃ x, D.Executes x ∧ (∃ k0 seq ks kf, history x k0 seq ks kf) ∧
@@ -107,12 +106,12 @@ theorem alternatives (r : LaunchRecord) (path : List UInt8) (fp : State → List
     fun x hx miss => (absent x hx miss).2⟩
   intro x hx n c hit obs _
   obtain ⟨k,seq,ks,kf,⟨l,_,run,states,last,out⟩,s,start,entry,image,_,present⟩ := each x hx
-  obtain ⟨j,t,kS,hj,kind,idx,hk,kernel,memory,other,before,lo,hi,width,scan,sealAt,body⟩ :=
+  obtain ⟨j,t,kS,hj,kind,idx,hk,kernel,memory,other,before,lo,hi,width,scan,sealAt,windows⟩ :=
     present n c hit obs
   obtain ⟨_,_,startAt,suffix,proj,final,output,_⟩ := restoredHit (bits := bits) (img := img)
     (v := CertiFFI.Card.OS.Standard.abiView (userSide c.start))
     c2 isa range hx l run states last out start entry image hit obs hj kind idx hk
-    kernel memory other before lo hi width (fun _ _ h => h) scan sealAt body
+    kernel memory other before lo hi width (fun _ _ h => h) scan sealAt windows
   exact ⟨kS,_,_,kf,startAt,suffix,proj,final,output⟩
 
 end CertiFFI.Programs.Signer.Runtime.SealCycle
