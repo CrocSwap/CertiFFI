@@ -20,6 +20,9 @@ theorem writeQ (i : Fin 32) (v : BitVec 128) (s : State) :
     ∃ t z l, (writeV i (fun _ => v)).run s = .ok () t ∧ t.mem = s.mem ∧
       t.regs = updateZ i (updatedZValue s.regs._Z[i] v l z) s.regs ∧
       l = (if (activePlan s.regs).1 then lengthAt s.regs else 128) := by
+  letI := ForArch.Kit_VectorEnableModel (self := inferInstance)
+  letI := ForArch.Kit_SimdLengthQuery (self := inferInstance)
+  letI := ForArch.Model_BtiStep (self := inferInstance)
   unfold writeV testRegs
   rw [run_test]
   split
