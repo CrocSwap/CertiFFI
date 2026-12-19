@@ -37,7 +37,6 @@ attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S
 
 local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
   IsaWitness.Release.s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
-attribute [local instance] D2049.RatCarrier.ratReal D2049.RatCarrier.ratLaws
 /-- Turn the form-specific execution arm into an actual successful cycle. -/
 theorem Ready.progress {s : State} {pc : BitVec 64} {w : BitVec 32}
     (r : Ready s pc w) (nr : CardNoRetry.NonRaiserWord w = true)

@@ -12,7 +12,6 @@ open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 open CertiFFI.Card.OS.Standard.Call
 set_option autoImplicit false
-attribute [local instance] D2049.RatCarrier.ratReal D2049.RatCarrier.ratLaws
 
 @[expose] def action (n : Nat) (s t : State) : RunStep := ⟨n,false,.cycle,s,t⟩
 
