@@ -1385,8 +1385,8 @@ def sha256_file(path):
 def g_lock(root, mods):
     """G-lock (carried): tools/lock.tsv rows are `file<TAB>path<TAB>sha256` (the file must exist with
     that hash) or `frozen<TAB>prefix<TAB>-` (every file under that prefix must have a file row).
-    Doug D2589: the lock covers ONLY tools/gates.py and tools/reference-transaction.sh (the hook); registries,
-    name lists and other scripts left the lock. lock.tsv itself is pinned OUTSIDE the repo by the land hook (burn-3 F1:
+    The lock covers the check code, the registries and name lists, and the frozen Card lane once it
+    is reviewed. lock.tsv itself is pinned OUTSIDE the repo by the land hook (burn-3 F1:
     $GIT_COMMON_DIR/phasec-lock.sha256, written only by the integrator on boss approval), so a commit
     cannot change a check and relock it. tools/ledger.tsv is not locked: its rows are drafts that
     G-ledger requires and burn-3 rules on."""
@@ -1417,8 +1417,13 @@ def g_lock(root, mods):
     for must in LOCKED_TOOLS:
         if must not in files:
             v.append(f"{must}: must be locked")
-    # Doug D2589: the lock covers only tools/gates.py and the hook; registries and other scripts are not locked
-    # (the D2473 executed-script closure requirement is retired).
+    # boss D2473 / reviewer-2: fail closed on the executed-script closure, so a check, generator or script a gate
+    # runs (or a helper it imports) cannot be added or changed without a lock row.
+    closure, problems = lock_closure(root)
+    v += problems
+    for f, via in sorted(closure.items()):
+        if f not in files:
+            v.append(f"{f}: in the executed-script closure (via {via}) but not locked")
     # Doug D2440: a locked row disappears only with its file. Against the land base's lock.tsv (--base, the hook's
     # old master; else refs/heads/master), a base `file` row whose path still exists must still be a `file` row.
     # Only in a tree that is its own git top level (a copy inside another repository would read that one's base).
@@ -1431,8 +1436,7 @@ def g_lock(root, mods):
         else:
             for l in r.stdout.splitlines()[1:]:
                 c = l.split("\t")
-                if len(c) == 3 and c[0] == "file" and c[1] in LOCKED_TOOLS and c[1] not in files \
-                        and os.path.lexists(os.path.join(root, c[1])):
+                if len(c) == 3 and c[0] == "file" and c[1] not in files and os.path.lexists(os.path.join(root, c[1])):
                     v.append(f"{c[1]}: locked at the base but its lock.tsv row is gone while the file exists "
                              f"(Doug D2440: a row is removed only with its file)")
     elif ARGS.base:   # reviewer-2 LOW-1: the hook path (an explicit base) must not pass vacuously
@@ -1518,7 +1522,9 @@ def lock_closure(root):
     return {f: why[f] for f in seen if os.path.isfile(os.path.join(root, f))}, problems
 
 
-LOCKED_TOOLS = ("tools/gates.py", "tools/reference-transaction.sh")   # Doug D2589: the lock covers only these two
+LOCKED_TOOLS = ("tools/gates.py", "tools/semantic.lean.in", "tools/claims.tsv", "tools/premises.tsv",
+                "tools/programs.tsv", "tools/card-interface.tsv", "tools/card-statements.tsv", "tools/card-vocab.tsv", "tools/card-vocab-names.tsv", "tools/oswitness-interface.tsv", "tools/oswitness-constants.tsv", "tools/card-constants.tsv", "tools/reference-transaction.sh",
+                "tools/relock.py", "tools/test-gates.py")
 
 
 # ---------------------------------------------------------------- lane 2 Spec scripts
@@ -3149,7 +3155,9 @@ def c_release(root, mods):
                 "with the first tagged repin)"]
     v, info = [], []
     lk = os.path.join(root, "tools", "lock.tsv")
-    # Doug D2589: tools/release.tsv is no longer required to be locked (the lock covers gates.py and the hook only).
+    if not os.path.exists(lk) or not any(l.split("\t")[:2] == ["file", "tools/release.tsv"] for l in open(lk, encoding="utf-8")):
+        v.append("tools/release.tsv is not locked (tools/lock.tsv needs its file row, relock --add tools/release.tsv): "
+                 "unlocked, a later land could drop it and fall back to rev-only pins")
     lines = [l for l in open(rp, encoding="utf-8").read().splitlines() if l.strip()]
     if not lines or lines[0].split("\t") != ["package", "tag", "rev"]:
         return ["tools/release.tsv: header must be package<TAB>tag<TAB>rev"]

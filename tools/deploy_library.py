@@ -101,11 +101,13 @@ def bindings(root):
     t = Path(root) / "tools"
     active = profiles(t, tag, digest)
     library = {r[0] for r in table(lib / "profiles.tsv", "profile constraint note")}
+    locks = table(t / "lock.tsv", "kind path sha256")
     def unique(rows, label):
         require(len({r[0] for r in rows}) == len(rows), f"duplicate {label} key")
         return rows
-    # Doug D2589: claims.tsv, ladder.tsv, claim-deploy.tsv and fidelity/stamps.tsv are no longer in tools/lock.tsv
-    # (the lock covers gates.py and the hook only); they are read from the commit as they are.
+    for name in ("claims.tsv", "ladder.tsv", "claim-deploy.tsv", "fidelity/stamps.tsv"):
+        hashes = [sha for kind,path,sha in locks if kind == "file" and path == "tools/"+name]
+        require(hashes == [hashlib.sha256((t/name).read_bytes()).hexdigest()], f"{name} lock mismatch")
     claims = {r[0]: r[2] for r in unique(table(t / "claims.tsv",
               "theorem statement program premises note status witness unexercised wkind"), "claim")
               if r[5] == "OPEN" or r[5].split(":")[0] == "PROVED"}
