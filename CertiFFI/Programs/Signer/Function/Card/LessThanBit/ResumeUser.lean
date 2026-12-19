@@ -94,25 +94,22 @@ variable
 variable (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
 
 include hS4 in
-/-- **P1, `hRes` user half.** -/
-theorem hRes_user {vvar vdso : VA}
-    {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction} {tidOf : Nat → Nat}
-    {main : Nat} {F : VA → Prop} (base : BitVec 64)
-    (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : OSWitness.Linux.LinuxK)
-    (p t s' : State) (k' : OSWitness.Linux.LinuxK)
+/-- The saved view at an interrupt gives the user half at any EL0
+endpoint carrying that view. This also applies after a delayed wake. -/
+theorem hRes_user_of_el0 {O : OSContract} {F : VA → Prop} (base : BitVec 64)
+    (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : O.K)
+    (p t s' : State) (k' : O.K)
     (hB : BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
       base g0 p)
     (hE : EntryStep real p t)
-    (hev : (linuxOS vvar vdso fa).Event p t k (tidOf main) (.resume s' (tidOf main) k'))
-    (hv : ViewKept (linuxOS vvar vdso fa) F k (userSide t) k' (userSide s'))
+    (hel' : s'.regs.PSTATE.EL = 0#2)
+    (hv : ViewKept O F k (userSide t) k' (userSide s'))
     (hFc : ∀ va, InFc base g0.x0 g0.x1 va → F va)
     (hS : s'.regs.PSTATE.EL = 0#2 →
       CardEntryS base g0.x0 g0.x1 s' ∧ ResidentX base g0.x0 g0.x1 s') :
     s'.regs.PSTATE.EL = 0#2 ∧ s'.regs._PC = p.regs._PC ∧ s'.regs.gpr = p.regs.gpr ∧
       s'.regs.PSTATE.BTYPE = p.regs.PSTATE.BTYPE ∧
       XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 s' := by
-  have hel' : s'.regs.PSTATE.EL = 0#2 :=
-    OSWitness.Standard.V1ResumeEl0.linuxOS_resume_el0 hev
   obtain ⟨hCE, hRX⟩ := hS hel'
   obtain ⟨⟨kk, hkk, hpc, hInv, hX⟩, hHost⟩ := hB
   obtain ⟨hc, hel0, hel⟩ := hE
@@ -174,6 +171,27 @@ theorem hRes_user {vvar vdso : VA}
     rw [h1, hgp]
     rfl
   · rw [ebt, hspT, entrySpsr_btype q rec d hqbt, hbt0]
+
+include hS4 in
+/-- **P1, `hRes` user half.** -/
+theorem hRes_user {vvar vdso : VA}
+    {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction} {tidOf : Nat → Nat}
+    {main : Nat} {F : VA → Prop} (base : BitVec 64)
+    (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : OSWitness.Linux.LinuxK)
+    (p t s' : State) (k' : OSWitness.Linux.LinuxK)
+    (hB : BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+      base g0 p)
+    (hE : EntryStep real p t)
+    (hev : (linuxOS vvar vdso fa).Event p t k (tidOf main) (.resume s' (tidOf main) k'))
+    (hv : ViewKept (linuxOS vvar vdso fa) F k (userSide t) k' (userSide s'))
+    (hFc : ∀ va, InFc base g0.x0 g0.x1 va → F va)
+    (hS : s'.regs.PSTATE.EL = 0#2 →
+      CardEntryS base g0.x0 g0.x1 s' ∧ ResidentX base g0.x0 g0.x1 s') :
+    s'.regs.PSTATE.EL = 0#2 ∧ s'.regs._PC = p.regs._PC ∧ s'.regs.gpr = p.regs.gpr ∧
+      s'.regs.PSTATE.BTYPE = p.regs.PSTATE.BTYPE ∧
+      XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 s' := by
+  exact hRes_user_of_el0 (O := linuxOS vvar vdso fa) I hI inv hS4 base a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB hE
+    (OSWitness.Standard.V1ResumeEl0.linuxOS_resume_el0 hev) hv hFc hS
 
 include hS4 in
 /-- **F2, resume frame (SP_EL0, FPCR, FPSR, TPIDR_EL0, TPIDRRO_EL0).** At a resume of the card
