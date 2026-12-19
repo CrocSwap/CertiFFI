@@ -272,11 +272,44 @@ def runtime(img, v1, result):
             result[tag + name] = value
 
 
+def loop_caller(img, result):
+    """Resolve the direct caller, return instruction and two immutable arguments."""
+    name = "lp_secp256k1_Secp256k1_PublicInverse_"
+    calls = bls(img, name + "inverse", name + "loop")
+    require(len(calls) == 1, "expected one direct loop call in inverse")
+    pc = calls[0]
+    entry, size, _ = img.sym(name + "inverse", func=True)
+    require(entry <= pc - 36 and pc + 8 <= entry + size, "loop caller extent")
+    ins = [int.from_bytes(img.read(pc + 4 * i, 4), "little") for i in range(-9, 2)]
+    require(ins[9] >> 26 == 37 and bl_target(ins[9], pc) == result["loopEntry"],
+            "loop BL target")
+    result["loopReturn"] = pc + 4
+    result["loopResume"] = ins[10]
+    require(ins[4] & 0xffe0001f == 0x52800000, "loop counter MOVZ W0")
+    result["loopCounter"] = ins[4] >> 5 & 0xffff
+    for r, i in [(5, 0), (6, 2)]:
+        adrp, add = ins[i:i + 2]
+        require(adrp & 0x9f00001f == 0x90000000 | r and
+                add & 0xffc003ff == 0x91000000 | r << 5 | r,
+                f"expected ADRP/ADD X{r} for loop argument")
+        imm = ((adrp >> 5 & 0x7ffff) << 2) | (adrp >> 29 & 3)
+        delta = imm - (1 << 21) if imm >= 1 << 20 else imm
+        addr = ((pc + 4 * (i - 9)) // 4096 + delta) * 4096 + (add >> 10 & 4095)
+        require(sum(p["vaddr"] <= addr and addr + 40 <= p["vaddr"] + p["filesz"]
+                    and p["flags"] == 4 for p in img.loads) == 1,
+                f"X{r} must be in read-only data")
+        data = img.read(addr, 40)
+        require(data[:8] == bytes([0, 0, 0, 0, 40, 0, 0, 0]), "persistent object header")
+        result[f"loopX{r}"] = addr
+        result[f"fieldsLoopX{r}"] = ", ".join(f"0x{b:02x}" for b in data)
+
+
 def values(img, v1):
     result = probes()
     loop, words = function(img, "lp_secp256k1_Secp256k1_PublicInverse_loop", 846)
     result["loopEntry"] = loop
     result["loopCount"] = len(words)
+    loop_caller(img, result)
     # Small rows keep individual Lean reductions below the default recursion depth.
     result["fieldsLoopWords"] = ",\n".join(
         "  #[" + ", ".join(f"0x{w:08x}#32" for w in words[i:i + 32]) + "]"
