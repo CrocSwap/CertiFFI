@@ -31,7 +31,9 @@ from datetime import datetime, timezone
 
 REPO = "/home/doug/fleet/repos/phasec"
 STAMPS = "/home/doug/fleet/rw/land-store/phasec-landcheck"
-NOT_HERE = {"C-time"}                    # needs the hook's own build log and wall time
+NOT_HERE = {"C-time",                   # needs the hook's own build log and wall time
+            # Doug D2589: release checks (gates.py --release), not land checks
+            "C-imgbind", "C-wkind", "C-fidelity", "C-cover", "C-bridge"}
 
 
 def git(repo, *a, check=True):
