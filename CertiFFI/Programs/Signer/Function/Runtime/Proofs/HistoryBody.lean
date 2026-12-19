@@ -4,6 +4,8 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferRe
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryFrame
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryCycles
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferRestore
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferQuiet
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryQuiet
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistorySame
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ImageParamsImage
 public import CertiFFI.Programs.Signer.Function.Card.ContractRepackProofs
@@ -49,7 +51,7 @@ These checks have no non-call guard and require their own producers. -/
       (∀ i s, InWindowS r.main s0 seq i0 ret i → sufPrev r.main s0 seq i = some s →
         s.regs.PSTATE.EL = 0#2 → ¬ History.FramedSuccessor real r.main seq i0 i →
         (i0 < i → (∀ va, InFc (I.base r.base) pa pb va → I.F r.base va) →
-          History.RestoredPrefix r.os real (r.tidOf r.main) ks (I.F r.base) r.main seq i0 i →
+          History.EL0Prefix r.main s0 seq i0 i →
           ∀ j st, seq[j]? = some st → st.n = r.main → st.env = false →
             ownIdx r.main seq j + 1 = i → st.kind ≠ .cycle) →
         SysCfgR s ∧ SysCfgM s ∧ leaves s ∧ (i0 < i → resident s)) ∧
@@ -85,7 +87,7 @@ theorem body_of_suffix
       (hs : sufPrev r.main s0 seq i = some s) (he : s.regs.PSTATE.EL = 0#2)
       (gap : ¬ History.FramedSuccessor Rat r.main seq i0 i)
       (miss : (i0 < i → (∀ va, InFc (I.base r.base) pa pb va → I.F r.base va) →
-          History.RestoredPrefix r.os Rat (r.tidOf r.main) ks (I.F r.base) r.main seq i0 i →
+          History.EL0Prefix r.main s0 seq i0 i →
           ∀ j st, seq[j]? = some st → st.n = r.main → st.env = false →
             ownIdx r.main seq j + 1 = i → st.kind ≠ .cycle)) := by
     obtain ⟨regs, mem, leaf, later⟩ := current i s win hs he gap miss
@@ -103,6 +105,13 @@ theorem body_of_suffix
     rw [area a ha]
     rintro ⟨w, hw, alias⟩
     exact (foot v hv).2.2 ⟨w, alias, hw⟩
+  have entryQuiet (k : LinuxK) (seg : SegStart r.main seq ks i0 k) :
+      LinuxQuiet (r.tidOf r.main) (I.F r.base) k (userSide e) ∧ RseqCsIsolated (r.tidOf r.main) k := by
+    obtain ⟨signals, single, ⟨lazy, area⟩, low, reg⟩ := start k seg
+    exact ⟨⟨signals, single, fun a ha => ⟨(reg a ha).2.1, exclude k area a ha⟩,
+      fun a ha _ hj => (rseq_byte_bound (reg a ha).1 hj).1, lazy⟩,
+      rseqCsIsolated_of_low low (fun a ha _ hj => (rseq_byte_bound (reg a ha).1 hj).2)
+        (fun a ha => (reg a ha).2.2)⟩
   have advance (i k a l p) (lo : i0 ≤ i) (win : InWindowS r.main s0 seq i0 ret (i+1))
       (ends : SegEnds r.main s0 seq ks i k a l p) (he : p.regs.PSTATE.EL = 0#2)
       (prior : ∀ s, InWindowS r.main s0 seq i0 ret i → sufPrev r.main s0 seq i = some s →
@@ -134,21 +143,33 @@ theorem body_of_suffix
       (hs : sufPrev r.main s0 seq i = some s) (he : s.regs.PSTATE.EL = 0#2)
       (gap : ¬ History.FramedSuccessor Rat r.main seq i0 i) := by
     by_cases good : i0 < i ∧ (∀ va, InFc (I.base r.base) pa pb va → I.F r.base va) ∧
-        History.RestoredPrefix r.os Rat (r.tidOf r.main) ks (I.F r.base) r.main seq i0 i
-    · obtain ⟨_, covered, cycles⟩ := good
+        History.EL0Prefix r.main s0 seq i0 i
+    · obtain ⟨_, covered, levels⟩ := good
       have entrySys := fallback i0 e ⟨Nat.le_refl _, by intros; omega⟩ prev el
         (fun h => Nat.lt_irrefl _ h.1) (by omega)
       have body := EntryTransfer.body_of_entry entry entrySys.1
-      refine (History.cycle_prefix run view prev ⟨entrySys, body⟩ ?_ i s win cycles hs he).1
-      intro m k a l j st lo w pos ends chain hj hn he idx action pre post prior live
+      let live := fun (b : LinuxK) (u : State) =>
+        EntryTransfer.BodyAt (I.base r.base) pa pb ret u ∧
+        LinuxQuiet (r.tidOf r.main) (I.F r.base) b (userSide u) ∧ RseqCsIsolated (r.tidOf r.main) b
+      refine (History.cycle_prefix (live := live) run view prev
+        ⟨entrySys, fun b hb => ⟨body, entryQuiet b hb⟩⟩ ?_ i s win levels hs he).1
+      intro m k a l b j st lo w pos ends chain hj hn he idx _ _ action pre post prior active
+      obtain ⟨old, quiet, iso⟩ := active
+      obtain ⟨q, isolated⟩ := quiet_envChain chain quiet iso
       obtain ⟨sys, res, kept⟩ := advance m k a l st.pre lo w ends pre (by
         intro t _ ht _
         cases Option.some.inj (pos.symm.trans ht)
         exact prior)
-      have before := EntryTransfer.body_at_pre live chain covered kept res sys
-      rcases action with cycle | restore
-      · exact EntryTransfer.body_after_sail before sys res (sail j st cycle) post
-      obtain ⟨atomic, b, c, t, _, _, enter, _, saved⟩ := restore
+      have before := EntryTransfer.body_at_pre old chain covered kept res sys
+      rcases action with ⟨cycle, same⟩ | ⟨atomic, t, enter, event⟩
+      · subst b
+        have rawCycle := sail j st cycle
+        obtain ⟨after, next⟩ := EntryTransfer.body_after_sail before sys res rawCycle post
+        exact ⟨after, next.imp_left fun h =>
+          ⟨h, EntryTransfer.body_quiet_sail before q rawCycle post, isolated⟩⟩
+      have irq := EntryTransfer.body_irq before enter
+      obtain ⟨saved, quietPost, isoPost⟩ := History.quiet_resume
+        (EntryTransfer.body_quiet_irq before q enter) isolated irq.2 event
       have other := History.no_cycle_at hj hn he atomic
       have raw : sufPrev r.main s0 seq (m+1) = some st.post := by
         have h := History.post_at_ownIdx hj hn he
@@ -158,19 +179,14 @@ theorem body_of_suffix
         exact other n u hu main own ((Nat.succ.inj ord).trans idx.symm) kind
       have after := fallback (m+1) st.post w raw post gap'
         (fun _ _ _ n u hu main own ord => other n u hu main own ((Nat.succ.inj ord).trans idx.symm))
-      exact ⟨after, .inl (EntryTransfer.body_at_restore before enter covered saved after.2 after.1)⟩
-    · exact fallback i s win hs he gap (fun lt cover cycles => absurd ⟨lt, cover, cycles⟩ good)
+      exact ⟨after, .inl ⟨EntryTransfer.body_at_restore before enter covered saved after.2 after.1,
+        quietPost, isoPost⟩⟩
+    · exact fallback i s win hs he gap (fun lt cover levels => absurd ⟨lt, cover, levels⟩ good)
   have prior := History.window_by_frame run view initial (by
     intro i k a l p lo win ends he ih
     obtain ⟨sys, res, _⟩ := advance i k a l p lo win ends he ih
     exact ⟨sys, res⟩)
-  refine ⟨?_, prior, ?_⟩
-  · intro k seg
-    obtain ⟨signals, single, ⟨lazy, area⟩, low, reg⟩ := start k seg
-    exact ⟨⟨signals, single, fun a ha => ⟨(reg a ha).2.1, exclude k area a ha⟩,
-      fun a ha _ hj => (rseq_byte_bound (reg a ha).1 hj).1, lazy⟩,
-      rseqCsIsolated_of_low low (fun a ha _ hj => (rseq_byte_bound (reg a ha).1 hj).2)
-        (fun a ha => (reg a ha).2.2)⟩
+  refine ⟨entryQuiet, prior, ?_⟩
   · intro i k a l p lo win ends he
     exact advance i k a l p lo win ends he (prior i)
 
