@@ -23,24 +23,25 @@ variable {vvar vdso : OSWitness.Machine.VA}
 
 /-- Changes to residency or stored bytes need not preserve the entire
 kernel record. They do preserve all six fields of the deployment seal. -/
+theorem seal_env_fields {L : Launcher} (chain : EnvChain (linuxOS vvar vdso fa) D tid k s kp p) :
+    p.regs = s.regs ∧ kp.mlockedAll = k.mlockedAll ∧ kp.stackReserve = k.stackReserve ∧
+    (SealedK L tid k → SealedK L tid kp) := by
+  induction chain with
+  | done h => exact ⟨h.1.symm, rfl, rfl, id⟩
+  | env h he hq _ _ ih =>
+    refine ⟨ih.1.trans (hq.trans h.1.symm), ?_⟩
+    obtain ⟨_, lock, stack, hseal⟩ := ih
+    rcases D.envNamed _ _ _ _ _ he with
+      ⟨hk, _⟩ | ⟨hk, _⟩ | ⟨⟨_, _, hk, _⟩, _⟩ | ⟨⟨_, _, hk, _⟩, _⟩ | ⟨hk, _⟩ | ⟨hk, _⟩
+    all_goals
+      rw [hk] at lock stack hseal
+      exact ⟨lock, stack, fun hs => hseal
+        ⟨hs.filter, hs.nnp, hs.dump, hs.single, hs.handlers, hs.locked⟩⟩
+
 theorem seal_env {L : Launcher} (chain : EnvChain (linuxOS vvar vdso fa) D tid k s kp p)
     : p.regs = s.regs ∧ (SealedK L tid k → SealedK L tid kp) := by
-  induction chain with
-  | done h => exact ⟨h.1.symm, id⟩
-  | env h he hq _ _ ih =>
-    refine ⟨ih.1.trans (hq.trans h.1.symm), fun hs => ih.2 ?_⟩
-    rcases D.envNamed _ _ _ _ _ he with
-      ⟨hk, _⟩ | ⟨hk, _⟩ | hc | hl | ⟨hk, _⟩ | ⟨hk, _⟩
-    · rw [hk]; exact hs
-    · rw [hk]; exact hs
-    · obtain ⟨⟨_, _, hk, _⟩, _⟩ := hc
-      rw [hk]
-      exact ⟨hs.filter, hs.nnp, hs.dump, hs.single, hs.handlers, hs.locked⟩
-    · obtain ⟨⟨_, _, hk, _⟩, _⟩ := hl
-      rw [hk]
-      exact ⟨hs.filter, hs.nnp, hs.dump, hs.single, hs.handlers, hs.locked⟩
-    · rw [hk]; exact hs
-    · rw [hk]; exact hs
+  have h := seal_env_fields (L := L) chain
+  exact ⟨h.1, h.2.2.2⟩
 
 /-- B33 at a genuine resume. The on-core witness and resume invariant
 refer to the same state, kernel and thread as the deployment. -/
