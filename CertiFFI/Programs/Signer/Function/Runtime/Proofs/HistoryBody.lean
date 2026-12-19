@@ -32,7 +32,11 @@ theorem body_of_suffix {real : Type} [Sail.SailReal real] {r : LaunchRecord} {D 
       CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 (I.base r.base) pa pb ret r.base I.img (userSide e) →
       Sealed r.base I.sealOff (userSide e) →
       let tid := r.tidOf r.main
-      let ranges := RangeOK (cardRd pa pb) (cardRx (I.base r.base)) (fun _ => False)
+      let ranges := fun s : State =>
+        (∀ va, cardRd pa pb va → (Translate.el0ReadByte? (seeReset s) va).isSome →
+          IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) va) ∧
+        (∀ va, InFc (I.base r.base) pa pb va → (Translate.el0ReadByte? s va).isSome) ∧
+        (∀ j, j < 140 → (Translate.el0FetchPA? s (I.base r.base + BitVec.ofNat 64 j)).isSome)
       let clear := fun k : LinuxK =>
         (∀ va, I.F r.base va → ¬ k.lazyFree va) ∧
         (∀ a, k.rseqReg tid = some a → a.1 = r.rseqArea)
@@ -60,7 +64,10 @@ theorem body_of_suffix {real : Type} [Sail.SailReal real] {r : LaunchRecord} {D 
   have prior (i s) (win : InWindowS r.main s0 seq i0 ret i)
       (hs : sufPrev r.main s0 seq i = some s) (he : s.regs.PSTATE.EL = 0#2) := by
     obtain ⟨regs, mem, ranges⟩ := current i s win hs he
-    exact cardEntryS_of_contract _ _ _ _ regs mem ranges
+    have sys : CardEntryS (I.base r.base) pa pb s :=
+      cardEntryS_of_fields regs mem ranges.1 (EntryTransfer.walks_of_ram mem.dataBacked _)
+    have res : ResidentX (I.base r.base) pa pb s := ranges.2
+    exact And.intro sys res
   have exclude (k : LinuxK) (area : ∀ a, k.rseqReg (r.tidOf r.main) = some a → a.1 = r.rseqArea)
       (a) (ha : k.rseqReg (r.tidOf r.main) = some a) (v) (hv : I.F r.base v) :
       ¬ InBuffersT (linuxRseq a.1).kernelFields v := by
@@ -76,16 +83,11 @@ theorem body_of_suffix {real : Type} [Sail.SailReal real] {r : LaunchRecord} {D 
         (fun a ha => (reg a ha).2.2)⟩
   · intro i k a l p lo win ends he
     obtain ⟨⟨lazy, area⟩, mapped, ram, rdd, ranges, cfg⟩ := action i k a l p lo win ends he
-    have resident : ResidentX (I.base r.base) pa pb p := by
-      refine ⟨?_, fun j hj => ranges.fetch _ ⟨j, hj, rfl⟩⟩
-      rintro va (code | obj)
-      · exact ranges.read _ (.inr (.inl code))
-      · exact ranges.read _ (.inl obj)
     exact History.segEnds_predT run view (fun j s w h el0 => (prior j s w h el0).1) lo win ends
       lazy (exclude k area) (fun v hv w hw alias => (foot v hv).2.1 ⟨w, alias, mapped w hw⟩)
-      ram rdd (fun j hj h => ranges.leaf _ (.inl ⟨j, hj, .inl rfl⟩) h)
-      (fun j hj h => ranges.leaf _ (.inl ⟨j, hj, .inr rfl⟩) h)
-      cfg resident he
+      ram rdd (fun j hj h => ranges.1 _ ⟨j, hj, .inl rfl⟩ h)
+      (fun j hj h => ranges.1 _ ⟨j, hj, .inr rfl⟩ h)
+      cfg ranges.2 he
 
 end CertiFFI.Programs.Signer.Runtime.T3
 end
