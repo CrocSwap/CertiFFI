@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferWalk
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferFetch
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferPhases
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformReady
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformControl
@@ -14,8 +14,9 @@ open OSWitness.Contract EntryPlatform
 set_option autoImplicit false
 
 /-- B2 system assembly at an initialized boundary. Use the same PE match for
-host, chip, user, scope and encoding, and the same fetch for EL0 and width
-of the translation. The signed image and the deployment still have to supply
+host, chip, user, scope and encoding, and reconstruct the current
+fetch from those inputs, the run controls and OS-maintained memory.
+The signed image and the deployment still have to supply
 the inputs at the selected state. No predecessor or residency is inferred. -/
 theorem at_initial {base pa pb : BitVec 64} {s : State}
     (pe : Fin gb10.peCount) (cpu : CoreMatches (gb10.core pe) s.regs)
@@ -29,8 +30,7 @@ theorem at_initial {base pa pb : BitVec 64} {s : State}
     (hc : Register.__num_ctx_breakpoints.get s.regs =
       (debugResources.contextAwareBreakpoints : Int))
     (controls : IsaWitness.Release.EntryScopeFields s)
-    {c : Translate.Cfg} {acc : AccessDescriptor}
-    (fetch : ifetchAcc s = some acc) (scope : Translate.InScope s s.regs._PC acc c)
+    (el : s.regs.PSTATE.EL = 0#2)
     (opcode : Register.__emulator_termination_opcode.get s.regs = none)
     (tlb : Register.__tlb_enabled.get s.regs = false)
     (last : ThisInstrA64 s.regs) (pending : Register.BTypeNext.get s.regs = 0#2)
@@ -44,12 +44,14 @@ theorem at_initial {base pa pb : BitVec 64} {s : State}
       IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) (pb + 8 + BitVec.ofNat 64 i)) :
     CardEntryS base pa pb s := by
   have matched := selectedMatch (s := s) pe cpu sve
-  have host := hostAt (s := s) matched scope.execEL0 fw.ns e2h tge irq
+  have host := hostAt (s := s) matched el fw.ns e2h tge irq
   have user := userAt (s := s) matched hb hw hc
-  obtain ⟨cfg, cfg0⟩ := scopeAt matched controls fetch scope
-  obtain ⟨run, next, enc⟩ := initial matched last pending scope.execEL0 width user branch legal
+  have cfg := IsaWitness.Release.entryScope s matched controls
+  have chip := chipAt (s := s) pe cpu sve fw counts
+  obtain ⟨run, next, enc⟩ := initial matched last pending el width user branch legal
   have emu := (IsaWitness.Cycle.Export.ModelEmulator.atEntry s).mpr opcode
-  exact (cardEntryS_iff base pa pb s).mpr ⟨chipAt (s := s) pe cpu sve fw counts,
-    rdd, leafA, leafB, walks_of_ram os.dataBacked base, host, os, run, cfg, emu, user, cfg0, next, tlb, enc⟩
+  exact (cardEntryS_iff base pa pb s).mpr ⟨chip,
+    rdd, leafA, leafB, walks_of_ram os.dataBacked base, host, os, run, cfg, emu, user,
+    cfg_of_entry chip.chip os run, next, tlb, enc⟩
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer

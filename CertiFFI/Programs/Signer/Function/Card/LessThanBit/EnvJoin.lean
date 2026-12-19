@@ -87,35 +87,21 @@ section EnvJoin
 open OSWitness.Linux (linuxOS)
 
 include hCL hS4 hP hClean hDraws in
-/-- **B2, `hEnv` of `card_v1T`, discharged.** An environment chain from a line state
-(`LinuxQuiet ∧ BodyXV`) keeps the line, given `TrustV`'s `OwnStepW` clause at the EL0 endpoint
-(`CardEntryS`, `ResidentX`, the view kept on `F ⊇ Fc`, `LinuxQuiet`). The endpoint is EL0 (the
-chain keeps the registers), its code and data bytes come from `x_of_viewKept`, its walk and system
-facts from `CardEntryS`, and the body invariant at the same index from `card_envInv`. -/
-theorem card_hEnv {vvar vdso : VA}
-    {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
-    {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
-    {F : VA → Prop} (base : BitVec 64)
-    (hfull : inv = Words.invNoLs64) :
-    ∀ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) {k s kp p},
-      LinuxQuiet (tidOf main) F k (userSide s) ∧
-        BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
-        base g0 s →
-      EnvChain (linuxOS vvar vdso fa) D (tidOf main) k s kp p →
-      (∀ va, InFc base g0.x0 g0.x1 va → F va) →
-      (p.regs.PSTATE.EL = 0#2 → CardEntryS base g0.x0 g0.x1 p ∧ ResidentX base g0.x0 g0.x1 p ∧
-        ViewKept (linuxOS vvar vdso fa) F k (userSide s) kp (userSide p) ∧
-        LinuxQuiet (tidOf main) F kp (userSide p)) →
-      LinuxQuiet (tidOf main) F kp (userSide p) ∧
-        BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
-        base g0 p := by
-  rintro a0 a1 a2 a3 b0 b1 b2 b3 g0 k s kp p ⟨-, ⟨j, hj, hpc, hI', hX⟩, -⟩ hc hFc hW
-  have hreg := envChain_regs hc
-  have hel : p.regs.PSTATE.EL = 0#2 := by
-    obtain ⟨-, -, -, -, -, -, -, hel, -⟩ := hI'.2
-    rw [hreg]
-    exact hel
-  obtain ⟨hS, hR, hV, hQ⟩ := hW hel
+/-- The instruction invariant crosses an environment segment using register
+equality and the endpoint bytes. Linux quietness is handled separately. -/
+theorem card_body_env {O : OSContract} {F : VA → Prop} {k kp : O.K} {s p : State}
+    (base : BitVec 64) (hfull : inv = Words.invNoLs64)
+    (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
+    (body : BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3)
+      a0 a1 a2 a3 b0 b1 b2 b3 base g0 s)
+    (hreg : p.regs = s.regs)
+    (hFc : ∀ va, InFc base g0.x0 g0.x1 va → F va)
+    (hV : ViewKept O F k (userSide s) kp (userSide p))
+    (hR : ResidentX base g0.x0 g0.x1 p)
+    (hS : CardEntryS base g0.x0 g0.x1 p) :
+    BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3)
+      a0 a1 a2 a3 b0 b1 b2 b3 base g0 p := by
+  obtain ⟨⟨j, hj, hpc, hI', hX⟩, -⟩ := body
   obtain ⟨hC, -, hA, hB, hpa, hpb, -, hbase⟩ := hX
   have hCs : CodeImage base s := fun j hj => by
     simpa only [IsaWitness.Release.Export.CodeFetchView.CodeAtPC,
@@ -140,9 +126,43 @@ theorem card_hEnv {vvar vdso : VA}
   have hinv : ∀ f, f ∉ ls64Forms → (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome →
       (inv f).isSome := by
     subst hfull; exact Words.invNoLs64_of_full
-  refine ⟨hQ, ⟨j, hj, by rw [hreg]; exact hpc, ?_, hXp⟩, hS.host⟩
+  refine ⟨⟨j, hj, by rw [hreg]; exact hpc, ?_, hXp⟩, hS.host⟩
   exact card_envInv I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 base g0 hinv j hj
     s p hI' hpc hreg hXp hS.os.dataBacked hS.cfg0
+
+include hCL hS4 hP hClean hDraws in
+/-- **B2, `hEnv` of `card_v1T`, discharged.** An environment chain from a line state
+(`LinuxQuiet ∧ BodyXV`) keeps the line, given `TrustV`'s `OwnStepW` clause at the EL0 endpoint
+(`CardEntryS`, `ResidentX`, the view kept on `F ⊇ Fc`, `LinuxQuiet`). The endpoint is EL0 (the
+chain keeps the registers), its code and data bytes come from `x_of_viewKept`, its walk and system
+facts from `CardEntryS`, and the body invariant at the same index from `card_envInv`. -/
+theorem card_hEnv {vvar vdso : VA}
+    {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
+    {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
+    {F : VA → Prop} (base : BitVec 64)
+    (hfull : inv = Words.invNoLs64) :
+    ∀ (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) {k s kp p},
+      LinuxQuiet (tidOf main) F k (userSide s) ∧
+        BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+        base g0 s →
+      EnvChain (linuxOS vvar vdso fa) D (tidOf main) k s kp p →
+      (∀ va, InFc base g0.x0 g0.x1 va → F va) →
+      (p.regs.PSTATE.EL = 0#2 → CardEntryS base g0.x0 g0.x1 p ∧ ResidentX base g0.x0 g0.x1 p ∧
+        ViewKept (linuxOS vvar vdso fa) F k (userSide s) kp (userSide p) ∧
+        LinuxQuiet (tidOf main) F kp (userSide p)) →
+      LinuxQuiet (tidOf main) F kp (userSide p) ∧
+        BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
+        base g0 p := by
+  rintro a0 a1 a2 a3 b0 b1 b2 b3 g0 k s kp p ⟨-, body⟩ hc hFc hW
+  have hreg := envChain_regs hc
+  have hel : p.regs.PSTATE.EL = 0#2 := by
+    obtain ⟨⟨_, _, _, hI', _⟩, _⟩ := body
+    obtain ⟨-, -, -, -, -, -, -, hel, -⟩ := hI'.2
+    rw [hreg]
+    exact hel
+  obtain ⟨hS, hR, hV, hQ⟩ := hW hel
+  exact ⟨hQ, card_body_env I hI inv hCL hS4 hP hClean hDraws base hfull
+    a0 a1 a2 a3 b0 b1 b2 b3 g0 body hreg hFc hV hR hS⟩
 
 include hCL hS4 hP hClean hDraws in
 /-- **B1, `hInvK` of `card_hRes`, discharged.** The body invariant at word `k` carried from `p`
