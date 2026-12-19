@@ -85,7 +85,7 @@ theorem body_of_suffix {real : Type} [Sail.SailReal real] {r : LaunchRecord} {D 
       lazy (exclude k area) (fun v hv w hw alias => (foot v hv).2.1 ⟨w, alias, mapped w hw⟩)
       ram rdd (fun j hj h => ranges.leaf _ (.inl ⟨j, hj, .inl rfl⟩) h)
       (fun j hj h => ranges.leaf _ (.inl ⟨j, hj, .inr rfl⟩) h)
-      (fun j hj c hc => ranges.walks _ ⟨4 * j, by omega, rfl⟩ c hc) cfg resident he
+      cfg resident he
 
 end CertiFFI.Programs.Signer.Runtime.T3
 end

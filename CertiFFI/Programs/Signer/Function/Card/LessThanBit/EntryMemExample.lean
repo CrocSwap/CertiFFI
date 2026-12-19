@@ -26,6 +26,10 @@ private theorem objVA_M (i : Nat) (_hi : i < 32) :
     (0#64 : BitVec 64) + 8 + BitVec.ofNat 64 i = BitVec.ofNat 64 (8 + i) := by
   apply BitVec.eq_of_toNat_eq; simp [Nat.add_mod]
 
+private theorem objVB_M (i : Nat) (_hi : i < 32) :
+    (0x20#64 : BitVec 64) + 8 + BitVec.ofNat 64 i = BitVec.ofNat 64 (0x28 + i) := by
+  apply BitVec.eq_of_toNat_eq; simp [Nat.add_mod]
+
 private theorem codeVA_M (j : Nat) (_hj : j < 140) :
     (0x80#64 : BitVec 64) + BitVec.ofNat 64 j = BitVec.ofNat 64 (0x80 + j) := by
   apply BitVec.eq_of_toNat_eq; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
@@ -52,6 +56,25 @@ theorem residentX_stM : ResidentX 0x80#64 0#64 0#64 LtbSealWitnessM.stS :=
     (fun i hi => by rw [objVA_M i hi, (LtbSealWitnessM.readByte (8 + i) (by omega)).1]; rfl)
     (fun i hi => by rw [objVA_M i hi, (LtbSealWitnessM.readByte (8 + i) (by omega)).1]; rfl)
     (fun j hj => by rw [codeVA_M j hj]; exact (LtbSealWitnessM.readByte (0x80 + j) (by omega)).2)
+
+/-- Joint distinct-operand occupancy (M3/M5) at `LtbSealWitnessM.stS`: `pa = 0#64 ≠ pb = 0x20#64`
+with disjoint 32-byte object intervals `[8, 40)` and `[40, 72)`, proving `leafB` on `pb` and
+`ResidentX 0x80#64 0#64 0x20#64 stS`. -/
+theorem leafB_stM_distinct :
+    ∀ i < 32, (el0ReadByte? (seeReset LtbSealWitnessM.stS) (0x20#64 + 8 + BitVec.ofNat 64 i)).isSome →
+      IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset LtbSealWitnessM.stS)
+        (0x20#64 + 8 + BitVec.ofNat 64 i) := by
+  intro i hi _
+  rw [LtbSealWitnessM.seeReset_stS, objVB_M i hi]
+  exact LtbSealWitnessM.normalLeaf (0x28 + i) (by omega)
+
+theorem residentX_stM_distinct :
+    (0#64 : BitVec 64) ≠ 0x20#64 ∧ ResidentX 0x80#64 0#64 0x20#64 LtbSealWitnessM.stS :=
+  ⟨by decide, residentX_of_pointwise
+    (fun j hj => by rw [codeVA_M j hj, (LtbSealWitnessM.readByte (0x80 + j) (by omega)).1]; rfl)
+    (fun i hi => by rw [objVA_M i hi, (LtbSealWitnessM.readByte (8 + i) (by omega)).1]; rfl)
+    (fun i hi => by rw [objVB_M i hi, (LtbSealWitnessM.readByte (0x28 + i) (by omega)).1]; rfl)
+    (fun j hj => by rw [codeVA_M j hj]; exact (LtbSealWitnessM.readByte (0x80 + j) (by omega)).2)⟩
 
 /-- Concrete denied-execute mutation of `LtbSealWitnessM.stS`: sets UXN (bit 54) in the L3 leaf
 descriptor at PA `0x3006`, keeping the code page present and EL0-readable while denying fetch. -/

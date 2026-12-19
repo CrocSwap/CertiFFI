@@ -18,6 +18,24 @@ open IsaWitness.Std.MemModel (ChipMemConfig)
 set_option autoImplicit false
 noncomputable section
 
+/-- Empty ownership and synchronization sets ground the declared
+empty initial footprint independently of file backing. -/
+theorem groundEmpty (r : LaunchRecord) (F : ArmFull.Feature → Bool) (x : RealRun)
+    (s : IsaWitness.Std.State) (st : VA → Option (BitVec 8)) :
+    LaunchGround r.os (signerD r [] (fun _ => []) F (· = x)) r.tidOf r.main x
+      { V1LaunchK.launchKFor s (r.tidOf r.main) with stored := st } := by
+  intro s _
+  refine ⟨?_,?_,?_⟩
+  · intro va
+    change (none = some (r.tidOf r.main) ∧ ¬ False) ↔ InBuffers [] va
+    exact ⟨fun h => absurd h.1 (by simp),fun ⟨_,hb,_⟩ => absurd hb List.not_mem_nil⟩
+  · intro t va _ ht
+    change none = some t ∧ ¬ False at ht
+    cases ht.1
+  · intro va
+    change False ↔ InBuffers [] va
+    exact ⟨False.elim,fun ⟨_,hb,_⟩ => absurd hb List.not_mem_nil⟩
+
 /-- Singleton synthetic execution. A bare launch with empty footprint,
 no transitions and empty output satisfies the link for every projection. -/
 theorem emptyLinkAt (r : LaunchRecord) (F : ArmFull.Feature → Bool) (P : CycleProj)
@@ -38,17 +56,7 @@ theorem emptyLinkAt (r : LaunchRecord) (F : ArmFull.Feature → Bool) (P : Cycle
   change y = x at h
   subst y
   refine ⟨k,[],[k],k,⟨s,start,init⟩,?_,?_,?_,rfl,rfl⟩
-  · intro s _
-    refine ⟨?_,?_,?_⟩
-    · intro va
-      change (none = some (r.tidOf r.main) ∧ ¬ False) ↔ InBuffers [] va
-      exact ⟨fun h => absurd h.1 (by simp),fun ⟨_,hb,_⟩ => absurd hb List.not_mem_nil⟩
-    · intro t va _ ht
-      change none = some t ∧ ¬ False at ht
-      cases ht.1
-    · intro va
-      change False ↔ InBuffers [] va
-      exact ⟨False.elim,fun ⟨_,hb,_⟩ => absurd hb List.not_mem_nil⟩
+  · exact groundEmpty r F x s (fun _ => none)
   · simp [SeqRunKWith,SCRunWith,StartsAt]
     exact ⟨rfl,rfl⟩
   · change [] = (if r.main = r.main then [] else ([] : List IsaWitness.Std.State)).map userSide

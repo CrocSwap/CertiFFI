@@ -187,7 +187,7 @@ theorem public_pointer :
     IsaWitness.Std.TwoRun.Low (ltbLab 0x80#64 0#64 0x40#64 secK CT0Entry.r0K 0).lab
       (stK true) (stK false) ∧
     ¬ IsaWitness.Std.TwoRun.Low (ltbLab 0x80#64 0#64 0x40#64 secK CT0Entry.r0K 0).lab
-      (stK true) { stK false with regs := Register.R0.set 8#64 (stK false).regs } := by
+      (stK true) { stK false with regs := { (stK false).regs with gpr := (stK false).regs.gpr.set 0 8#64 } } := by
   refine ⟨slow_stK.1, fun h => ?_⟩
   have eq := IsaWitness.Std.agree_gpr h.regs 0
     (show Loc.gpr 0 ∈ ltbPub 0 by decide +kernel)
