@@ -54,7 +54,7 @@ theorem segEnds_memory {O : OSContract} {real : Type} [Sail.SailReal real]
     {base pa pb ret : BitVec 64}
     (view : SuffixViewAt O real D tidOf main x s0 kS seq ks vs)
     (allMain : ∀ (m : Nat) (t : RunStep), seq[m]? = some t → t.n = main)
-    (prior : ∀ j s, InWindowS main s0 seq i0 ret j → sufPrev main s0 seq j = some s →
+    (prior : ∀ s, InWindowS main s0 seq i0 ret i → sufPrev main s0 seq i = some s →
       s.regs.PSTATE.EL = 0#2 → CardEntryS base pa pb s ∧ ResidentX base pa pb s)
     (lo : i0 ≤ i) (win : InWindowS main s0 seq i0 ret (i+1))
     (ends : SegEnds main s0 seq ks i k a l p) (el : p.regs.PSTATE.EL = 0#2)
@@ -75,7 +75,7 @@ theorem segEnds_memory {O : OSContract} {real : Type} [Sail.SailReal real]
     have current : InWindowS main s0 seq i0 ret i :=
       ⟨lo, fun j s start before hs => win.2 j s start (by omega) hs⟩
     have el0 : a.regs.PSTATE.EL = 0#2 := by rw [← envChain_regs chain]; exact el
-    obtain ⟨entry, resident⟩ := prior i a current prev el0
+    obtain ⟨entry, resident⟩ := prior a current prev el0
     exact segment_memory_of_eq entry resident chain mem
   · exact changed mem
 

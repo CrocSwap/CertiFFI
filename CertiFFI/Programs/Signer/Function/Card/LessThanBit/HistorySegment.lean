@@ -28,7 +28,7 @@ variable {vvar vdso : OSWitness.Machine.VA}
 theorem segEnds_predT
     (run : SeqRunKFromWith (linuxOS vvar vdso fa) real D tidOf cyc main s0 kS seq ks)
     (view : SuffixViewAt (linuxOS vvar vdso fa) real D tidOf main x s0 kS seq ks vs)
-    (prior : ∀ j s, InWindowS main s0 seq i0 ret j → sufPrev main s0 seq j = some s →
+    (prior : ∀ s, InWindowS main s0 seq i0 ret i → sufPrev main s0 seq i = some s →
       s.regs.PSTATE.EL = 0#2 → CardEntryS base pa pb s)
     (lo : i0 ≤ i) (win : InWindowS main s0 seq i0 ret (i + 1))
     (ends : SegEnds main s0 seq ks i ka a kb b)
@@ -52,7 +52,7 @@ theorem segEnds_predT
   have current : InWindowS main s0 seq i0 ret i :=
     ⟨lo, fun j s start before hs => win.2 j s start (by omega) hs⟩
   have el0 : a.regs.PSTATE.EL = 0#2 := by rw [← envChain_regs chain]; exact el
-  have entry := prior i a current prev el0
+  have entry := prior a current prev el0
   refine ⟨EntryTransfer.at_segment entry chain ram rdd leafA leafB, resident, ?_⟩
   by_cases same : ka = kb ∧ b.mem = a.mem
   · obtain ⟨rfl, hm⟩ := same

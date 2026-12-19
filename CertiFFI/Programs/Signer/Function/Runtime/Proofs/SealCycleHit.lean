@@ -68,7 +68,7 @@ theorem restoredHit {j n bits : Nat} {t : RunStep} {c : CycleObs} {kS : LinuxK} 
     (bytes : ∀ a b, v.mem a = some b → (userSide c.start).mem a = some b)
     (scan : T3.Scan.check (T3.layout r bits) v (userSide c.start).regs.tlsRW = true)
     (hseal : SealedK T3.sealLauncher (r.tidOf r.main) kS)
-    (checks : T3.SuffixChecks r (signerImage r img) c.start (seq.drop j) (ks.drop j)) :
+    (checks : T3.SuffixChecks Rat r (signerImage r img) c.start (seq.drop j) (ks.drop j)) :
     c.pc = (signerImage r img).sealRet r.base ∧ T3.dimensions r bits c.start ∧
     StartSealL r.vvar r.vdso r.fa Rat D r.tidOf r.main (SignerFootprint r)
       ((signerImage r img).base r.base) r.base img Facts.sealOff
