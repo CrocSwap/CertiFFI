@@ -41,20 +41,18 @@ theorem Contract.excludes_alias {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {real : Type} [Sail.SailReal real] {D : DeploymentConstraints (linuxOS vvar vdso fa)}
     {tidOf : Nat → Nat} {main : Nat} {L : Launcher}
-    {Pin : RealRun → LinuxK → List State → Prop}
-    (contract : Contract vvar vdso fa real D tidOf main L Pin) (x : RealRun)
-    (hx : D.Executes x) :
-    ∃ k0 ys ks, Card.LessThanBit.SeqViewV1Data (linuxOS vvar vdso fa) real D tidOf main
-      x k0 ys ks ∧ Pin x k0 ys ∧
-      ∀ (W : WinSpec) (i : Nat) (s : State) (k : LinuxK),
-        prevState x main ys i = some s → s.regs.PSTATE.EL = 0#2 → ks[i]? = some k →
-        W.entry (userSide s) → Admissible vvar L W (tidOf main) k s →
-        ∀ a, k.rseqReg (tidOf main) = some a →
-        ∀ va : VA, va.getLsbD 55 = false → ¬ InBuffers [⟨vvar, vvarLen⟩] va →
-        ¬ InBuffers (linuxRseq a.1).kernelFields va → ¬ k.stackReserve va → ¬ k.lazyFree va →
-        ¬ InBuffersT (linuxRseq a.1).kernelFields va := by
-  obtain ⟨k0, ys, ks, view, pin, windows⟩ := contract x hx
-  refine ⟨k0, ys, ks, view, pin, ?_⟩
+    {x : RealRun} {ys : List State} {ks : List LinuxK}
+    (windows : ∀ (W : WinSpec) (i : Nat) (s : State) (k : LinuxK),
+      prevState x main ys i = some s → s.regs.PSTATE.EL = 0#2 → ks[i]? = some k →
+      W.entry (userSide s) → Admissible vvar L W (tidOf main) k s →
+      WindowBody vvar vdso fa real D tidOf main W x ys ks i s) :
+    ∀ (W : WinSpec) (i : Nat) (s : State) (k : LinuxK),
+      prevState x main ys i = some s → s.regs.PSTATE.EL = 0#2 → ks[i]? = some k →
+      W.entry (userSide s) → Admissible vvar L W (tidOf main) k s →
+      ∀ a, k.rseqReg (tidOf main) = some a →
+      ∀ va : VA, va.getLsbD 55 = false → ¬ InBuffers [⟨vvar, vvarLen⟩] va →
+      ¬ InBuffers (linuxRseq a.1).kernelFields va → ¬ k.stackReserve va → ¬ k.lazyFree va →
+      ¬ InBuffersT (linuxRseq a.1).kernelFields va := by
   intro W i s k hs el hk entry ok a reg va low v raw stack lazy
   have extra := ok.extend_footprint va low v (by
     intro a' reg'

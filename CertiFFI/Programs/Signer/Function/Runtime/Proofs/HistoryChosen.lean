@@ -31,14 +31,9 @@ theorem ContractBodyAt.excludes_alias {vvar vdso b : VA}
     (lazy : ¬ k.lazyFree va) : ¬ InBuffersT (linuxRseq a.1).kernelFields va := by
   have ok := admissible_of_behaviour vvar vdso fa Rat D tidOf main L b P F foot behaviour
     x ys ks i s k entry
-  have extra := ok.extend_footprint va low v (by
-    intro a' reg'
-    cases Option.some.inj (reg.symm.trans reg')
-    exact raw) stack lazy
   obtain ⟨_, _, hs, el, hk, card⟩ := entry
-  have win := body.2.2 {cardWin b P F with F := fun _ w => F w ∨ w = va}
-    i s k hs el hk card extra
-  exact ((win.1 k hk).1.rseq a reg).2 va (.inr rfl)
+  exact Contract.excludes_alias body.2.2 (cardWin b P F) i s k hs el hk card ok
+    a reg va low v raw stack lazy
 
 end CertiFFI.Programs.Signer.Runtime
 end
