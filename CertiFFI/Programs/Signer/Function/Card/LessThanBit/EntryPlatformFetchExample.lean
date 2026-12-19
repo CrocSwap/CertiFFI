@@ -25,4 +25,22 @@ theorem fetchExample (vvar vdso : VA)
     endpointExample vvar vdso fa tid path fp features runs
   exact ⟨D, prior, chain, chip, host, fetchAtPre prior chain (fun _ _ _ _ _ _ => rfl)⟩
 
+/-- Even the terminal SameRM link permits a different occurrence counter
+at the fetch draw site. This changes the index, without claiming that the
+draw value itself must differ or that hardware took such a step. -/
+theorem changedOccurrence {O : OSContract} (D : DeploymentConstraints O)
+    (tid : O.Tid) (k : O.K) {a : State} {base pa pb : BitVec 64}
+    (prior : CardEntryS base pa pb a) :
+    ∃ b : State, EnvChain O D tid k a k b ∧
+      b.choiceOcc.getD 769 0 ≠ a.choiceOcc.getD 769 0 ∧
+      ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset b) = some acc ∧
+        Translate.InScope (seeReset b) (seeReset b).regs._PC acc c ∧ c.oaBits < 56 := by
+  let i := a.choiceOcc.getD 769 0
+  let b := { a with choiceOcc := a.choiceOcc.insert 769 (i + 1) }
+  have chain : EnvChain O D tid k a k b := .done ⟨rfl, rfl⟩
+  refine ⟨b, chain, ?_, fetchAtPre prior chain (fun _ _ _ _ _ _ => rfl)⟩
+  change (a.choiceOcc.insert 769 (i + 1)).getD 769 0 ≠ i
+  rw [Std.ExtHashMap.getD_insert]
+  exact Nat.succ_ne_self i
+
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformEndpoint
