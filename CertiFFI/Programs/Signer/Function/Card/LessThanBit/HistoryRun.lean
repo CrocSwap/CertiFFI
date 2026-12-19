@@ -51,7 +51,7 @@ private theorem steps {init : PhysMem}
       · exact .inr ⟨env, .inr (.inl ⟨t, entry, resume⟩)⟩
       · exact .inr ⟨env, .inr (.inr (.inl ⟨t, entry, block, post⟩))⟩
     · rw [ht] at saved ret
-      exact .inr ⟨env, .inr (.inr (.inr ⟨priv, u, v, saved, wake, ret⟩))⟩
+      exact .inr ⟨env, .inr (.inr (.inr ⟨priv, u, saved, .inl ⟨v, wake, ret⟩⟩))⟩
     · rw [ht] at eff saved
       exact .inl ⟨env, eff, same, saved⟩
 
