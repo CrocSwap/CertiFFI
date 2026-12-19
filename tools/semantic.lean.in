@@ -151,10 +151,40 @@ def phasecOwnerName (m n : Name) : Bool :=
   let width := if m.components[1]? == some `Programs then 3 else 2
   u.components.take width == m.components.take width && u.components.length > width
 
+/-- A realized private equation belongs to its generator. Validate the
+realization stamp and the exact equation identity in Lean's registry. -/
+def phasecEquationOwner (env : Environment) (m n : Name) : MetaM Bool := do
+  let p := privateToUserName n.getPrefix
+  let some (.defnInfo _) := env.find? p | return false
+  unless phasecOwnerEdge m (phasecModOf env p) do return false
+  if (← findDeclarationRangesCore? n).isSome then return false
+  let stamp := fun (q : Name) =>
+    if isPrivateName n then mkPrivateNameCore m (privateToUserName q) else q
+  if ← isMatcher p then
+    let eqs ← Match.getEquationsFor p
+    return eqs.eqnNames.any (fun q => stamp q == n)
+  let eqs := (← try getEqnsFor? p catch _ => pure none).getD #[]
+  if eqs.any (fun q => stamp q == n) then return true
+  return (← try getUnfoldEqnFor? p (nonRec := true) catch _ => pure none).any (fun q => stamp q == n)
+
+/-- Constructor/recursor declarations are part of the inductive. Check
+generated theorem identity separately from the ownership and dependency pass. -/
+def phasecTypePart (env : Environment) (m : Name) (ci : ConstantInfo) : MetaM Bool := do
+  match ci with
+  | .ctorInfo _ | .recInfo _ => return true
+  | .thmInfo _ =>
+    let n := ci.name
+    let p := n.getPrefix
+    if let some (.inductInfo i) := env.find? p then
+      if phasecModOf env p == m && (← findDeclarationRangesCore? n).isNone then
+        if n == mkBRecOnName p && i.isRec then return true
+    return ← phasecEquationOwner env m n
+  | _ => return false
+
 def phasecSemanticRun : CommandElabM PhasecDeps := liftTermElabM do
   let env ← getEnv
   let modNames := env.header.moduleNames
-  let mut locals : Array (Name × Name) := #[]
+  let mut locals : Array (ConstantInfo × Name) := #[]
   for i in [0:env.header.moduleNames.size] do
     let m := env.header.moduleNames[i]!
     if m.getRoot == `CertiFFI then
@@ -166,19 +196,26 @@ def phasecSemanticRun : CommandElabM PhasecDeps := liftTermElabM do
           unless phasecOwnerEdge m imp.module do
             logInfo m!"SEM C-generic BAD compiled import {m} → {imp.module}"
       logInfo m!"SEM OWN {m} {(toJson edges).compress}"
-      for n in md.constNames do
-        locals := locals.push (n, m)
-  -- per-module checks
-  for (n, m) in locals do
-    let some ci := env.find? n | logInfo m!"SEM C-split BAD {n}: missing from the environment"; continue
+      -- A delayed equation may be realized independently in several modules.
+      -- Resolve its dependencies from this module's copy, never a namesake.
+      for ci in md.constants do
+        unless env.contains ci.name do
+          logInfo m!"SEM C-split BAD {ci.name}: missing from the environment"
+        locals := locals.push (ci, m)
+  -- Include the dependencies of every local realization in the axiom walk.
+  let mut roots := locals.map (·.1.name)
+  for (ci, m) in locals do
+    let n := ci.name
     -- Lean places lazily realized equations and sparse recursors under
     -- the original definition. Their references still obey every edge rule.
     unless phasecOwnerName m n ||
         ((isReservedName env n || isSparseCasesOn env n) &&
-         phasecOwnerEdge m (privateToUserName n)) do
+         phasecOwnerEdge m (privateToUserName n)) ||
+        (ci.isTheorem && (← phasecEquationOwner env m n)) do
       logInfo m!"SEM C-generic BAD declaration {n} escapes {m}"
     let mut cs := ci.type.getUsedConstants
     if let some v := ci.value? (allowOpaque := true) then cs := cs ++ v.getUsedConstants
+    roots := roots ++ cs
     for c in cs do
       let cm := phasecModIn modNames env c
       unless phasecOwnerEdge m cm do
@@ -186,6 +223,7 @@ def phasecSemanticRun : CommandElabM PhasecDeps := liftTermElabM do
     unless phasecUserConst env n do continue
     if m.components.take 2 == [`CertiFFI, `Programs] && phasecHas m "Deploy" && !isPrivateName n then
       logInfo m!"SEM LEDGER {n}"
+    if (phasecHas m "Interface" || phasecHas m "Defs") && (← phasecTypePart env m ci) then continue
     let inst := isInstanceCore env n
     if phasecHas m "Interface" then
       match ci with
@@ -204,11 +242,13 @@ def phasecSemanticRun : CommandElabM PhasecDeps := liftTermElabM do
       | _ => pure ()
   -- G-exec: the axioms of the closure (D2143: an IO walk, after the per-module checks so it does not
   -- spend their heartbeat budget; it builds the run's dependency map)
-  let (deps, unknown, bad, size) ← phasecClosure env (locals.map (·.1))
+  let (deps, unknown, bad, size) ← phasecClosure env roots
   for n in unknown do
     logInfo m!"SEM G-exec BAD unknown constant {n} in the closure"
   unless bad.isEmpty do
-    for (n, _) in locals do
+    logInfo m!"SEM G-exec BAD disallowed axiom in the closure of a compiled declaration"
+    for (ci, _) in locals do
+      let n := ci.name
       let ax ← collectAxioms n
       for a in ax do
         if bad.contains a then logInfo m!"SEM G-exec BAD {n} uses axiom {a}"
@@ -1141,6 +1181,26 @@ def phasecCoverPat (isThm : Bool) (n : Name) : MetaM Expr := do
     let (xs, _, _) ← forallMetaTelescopeReducing ty
     pure (mkAppN c xs)
 
+/-- For two existential conclusions, check a rigid index before comparing the
+possibly enormous step relations. Equal applications of the same inductive
+must agree on every Nat argument. Only compare terms independent of both the
+existential binder and the pattern metavariables. -/
+def phasecRigidIndexMismatch (p c : Expr) : MetaM Bool := do
+  let_expr Exists _ fn := p | return false
+  let_expr Exists _ gn := c | return false
+  let .lam _ _ lhs _ := fn | return false
+  let .lam _ _ rhs _ := gn | return false
+  let_expr And a _ := lhs | return false
+  let_expr And b _ := rhs | return false
+  let some h := a.getAppFn.constName? | return false
+  unless b.getAppFn.isConstOf h && a.getAppNumArgs == b.getAppNumArgs do return false
+  let some (.inductInfo _) := (← getEnv).find? h | return false
+  for x in a.getAppArgs, y in b.getAppArgs do
+    if x.hasMVar || y.hasMVar || x.hasLooseBVars || y.hasLooseBVars then continue
+    unless (← inferType x).isConstOf ``Nat && (← inferType y).isConstOf ``Nat do continue
+    if !(← isDefEq x y) then return true
+  return false
+
 @[command_elab phasecClaimCover] def phasecClaimCoverElab : CommandElab := fun stx => liftTermElabM do
   let env ← getEnv
   let regs : List Name := (stx[2].getSepArgs.map (·.getId)).toList
@@ -1208,7 +1268,9 @@ def phasecCoverPat (isThm : Bool) (n : Name) : MetaM Expr := do
             tryCatchRuntimeEx
               (withNewMCtxDepth do
                 let p ← phasecCoverPat isThm pn
-                pure (some (← withTransparency .default (isDefEq p c))))
+                withTransparency .default do
+                  if ← phasecRigidIndexMismatch p c then return some false
+                  pure (some (← isDefEq p c)))
               (fun _ => pure none)
           if r.isNone then
             t1 := t1 + 1
@@ -1575,10 +1637,10 @@ def phasecCardRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lift
   for i in [0:env.header.moduleNames.size] do
     let m := env.header.moduleNames[i]!
     unless m.getRoot == `CertiFFI do continue
-    for c in env.header.moduleData[i]!.constNames do
-      let some ci := env.find? c | continue
+    for ci in env.header.moduleData[i]!.constants do
+      let c := ci.name
       n0 := n0 + 1
-      let us := deps.tyOf ci ++ deps.valOf ci
+      let us := ({} : PhasecDeps).tyOf ci ++ ({} : PhasecDeps).valOf ci
       pending := pending ++ us
       let uset : NameSet := us.foldl (·.insert ·) {}
       for u in uset.toList do

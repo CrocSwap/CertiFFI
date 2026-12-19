@@ -33,6 +33,21 @@ run_cmd Lean.Elab.Command.liftTermElabM do
     addDecl (.thmDecl { name := n, levelParams := [], type := mkConst `True,
                          value := mkConst `True.intro })
 """)
+    compile_module(work, "CertiFFI.A.Interface.Client", """module
+@[expose] public section
+namespace CertiFFI.A
+inductive Run : Nat → Prop where
+  | zero : Run 0
+  | step : Run n → Run (n+1)
+theorem realProof : True := True.intro
+theorem Run.ofNat_ctorIdx : True := True.intro
+instance : Inhabited (Fin 97) := ⟨0⟩
+def left : Prop := ∃ n, Run 35 ∧ n = (0 : Nat)
+def right : Prop := ∃ n, Run 1 ∧ n = (0 : Nat)
+def aliasLeft : Prop := ∃ n, Run (34+1) ∧ n = (0 : Nat)
+end CertiFFI.A
+theorem CertiFFI.B.escaped : True := True.intro
+""")
     body = (ROOT / "tools/semantic.lean.in").read_text()
     checks = """
 run_cmd liftTermElabM do
@@ -60,11 +75,28 @@ run_cmd liftTermElabM do
   unless (← phasecDelayedParent? env {} `myFn.eq_1).isNone do throwError "unapproved generator"
   for n in [`myFn.else_eq, `myFn.eq_43] do
     unless (env.find? n).isSome && (← delayed n).isNone do throwError "false equation {n}"
+  unless ← phasecEquationOwner env `Caller `myFn.eq_1 do throwError "lost equation owner"
+  for n in [`myFn.else_eq, `myFn.eq_43] do
+    if ← phasecEquationOwner env `Caller n then throwError "false owner {n}"
+  let val := fun (n : Name) => ((env.find? n).get!.value? (allowOpaque := true)).get!
+  let lhs := val `CertiFFI.A.left
+  unless ← phasecRigidIndexMismatch lhs (val `CertiFFI.A.right) do throwError "missed mismatch"
+  if ← phasecRigidIndexMismatch lhs (val `CertiFFI.A.aliasLeft) then throwError "defeq index"
+  if ← phasecRigidIndexMismatch lhs lhs then throwError "same index"
   logInfo "auxiliary controls passed"
+#phasec_semantic
 """
-    (work / "Check.lean").write_text("import Lean\nimport Caller\n" + body + checks)
+    (work / "Check.lean").write_text("import Lean\nimport Caller\nimport CertiFFI.A.Interface.Client\n" + body + checks)
     log = run(work, "-EhasSorry", "Check.lean")
-    if "auxiliary controls passed" not in log:
+    bad = [line for line in log.splitlines() if " BAD " in line]
+    expected = [("C-generic", "CertiFFI.B.escaped"),
+                ("C-thin", "instance CertiFFI.A."),
+                *((gate, name) for gate in ("C-thin", "C-split")
+                  for name in ("CertiFFI.A.realProof", "CertiFFI.A.Run.ofNat_ctorIdx", "CertiFFI.B.escaped"))]
+    if ("auxiliary controls passed" not in log or "SEM DONE" not in log
+            or len(bad) != len(expected)
+            or any(not any(gate in line and name in line for line in bad)
+                   for gate, name in expected)):
         raise SystemExit(log)
 
 

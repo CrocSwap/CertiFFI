@@ -232,7 +232,6 @@ def CT2_R4_Spec (img : List (BitVec 64 × BitVec 32))
 structure MemRegion where
   base : Nat
   size : Nat
-  deriving DecidableEq, Repr
 
 /-- Membership in a finite list of declared `MemRegion`s. -/
 def inMemRegions (rs : List MemRegion) (pa : Nat) : Prop :=

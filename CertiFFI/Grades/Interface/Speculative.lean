@@ -23,7 +23,6 @@ inductive SpecVariant where
   | v2_bhb
   | v4_ssb
   | sls
-  deriving DecidableEq, Repr
 
 /-- Pinned reachable code closure as `(address, 32-bit instruction word)` pairs. -/
 abbrev CodeImage := List (BitVec 64 × BitVec 32)

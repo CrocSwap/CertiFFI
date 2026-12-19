@@ -59,7 +59,6 @@ open IsaWitness.Std.UserView.Abi OSWitness.Machine OSWitness.Contract OSWitness.
 open OSWitness.Standard CertiFFI.Card.OS.Standard.V1Join
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit (Sealed InWindow CardReturned)
 
-local notation "VA" => OSWitness.Machine.VA
 
 namespace CertiFFI.Programs.Signer.Function.Card.IsCanonical
 open CertiFFI.Card.Execution.Assumptions
@@ -71,13 +70,13 @@ are parameters. -/
 variable {A : Type}
 
 /-- The argument block `[pa + 8, pa + 72)`: the bytes isCanonical reads. -/
-def ArgBlock (pa : VA) (va : VA) : Prop := ∃ j, j < 64 ∧ va = pa + 8 + BitVec.ofNat 64 j
+def ArgBlock (pa : OSWitness.Machine.VA) (va : OSWitness.Machine.VA) : Prop := ∃ j, j < 64 ∧ va = pa + 8 + BitVec.ofNat 64 j
 
 /-- The bytes of the objects freshly allocated in the window from `i0` up to (not including) `j`:
 the `sz`-byte block in `X0` at each window state at the allocator call's return address
 `base + allocRet` (isCanonical: one call, `allocRet = 0x68`, `sz = 40`). -/
-def Fresh (x : RealRun) (main : Nat) (ys : List State) (base : VA) (allocRet sz i0 j : Nat)
-    (va : VA) : Prop :=
+def Fresh (x : RealRun) (main : Nat) (ys : List State) (base : OSWitness.Machine.VA) (allocRet sz i0 j : Nat)
+    (va : OSWitness.Machine.VA) : Prop :=
   ∃ m sm, i0 ≤ m ∧ m < j ∧ prevState x main ys m = some sm ∧
     sm.regs._PC = base + BitVec.ofNat 64 allocRet ∧
     ∃ o, o < sz ∧ va = sm.regs.gpr[0] + BitVec.ofNat 64 o
@@ -137,9 +136,9 @@ def ResidentI (base pa : BitVec 64) (s' : State) : Prop :=
 entry SP. -/
 structure IscE (A : Type) where
   a : A
-  pa : VA
-  ret : VA
-  sp0 : VA
+  pa : OSWitness.Machine.VA
+  ret : OSWitness.Machine.VA
+  sp0 : OSWitness.Machine.VA
 
 /-- `TrustVG`'s `Entry` at isCanonical: `EntryU` with the entry SP recorded. -/
 def iscEntry (limbs : A → List (BitVec 64)) (base : BitVec 64) (e : IscE A) (u : UserSide) :
@@ -153,7 +152,7 @@ def iscSys (base : BitVec 64) (e : IscE A) (s : State) : Prop :=
 /-- What the card guarantees at a state `(k, s)` that has returned (or left EL0): the low byte of
 `X0` is `res a`, and the frame from the entry `(kE, u0)` holds: `F` unchanged outside the stack
 scratch (`CardFrame` with `W := ⊥`). Also the `Stop` predicate of the window. -/
-def Done (res : A → BitVec 8) (O : OSContract) (F : VA → Prop) (depth : Nat) (a : A) (ret : VA)
+def Done (res : A → BitVec 8) (O : OSContract) (F : OSWitness.Machine.VA → Prop) (depth : Nat) (a : A) (ret : OSWitness.Machine.VA)
     (kE : O.K) (u0 : UserSide) (k : O.K) (s : State) : Prop :=
   (s.regs._PC = ret ∧ (s.regs.gpr[0]).setWidth 8 = res a ∧
     CertiFFI.Card.CardFrame O.space F (fun _ => False) depth kE u0 k (userSide s)) ∨
@@ -167,11 +166,11 @@ the first stop:
 * every own EL0 Sail cycle `p → s'` at index `j < i` whose PC is in the function's own code,
   after ANY env chain `k, s ⇝ kp, p` that keeps `F` (`ViewKept`), writes only the stack scratch
   below the entry SP or a block in `Fresh … i0 j` (`CardOwnWrites`). -/
-def CardIscV1Body (real : Type) [SailReal real] (vvar vdso : VA)
+def CardIscV1Body (real : Type) [SailReal real] (vvar vdso : OSWitness.Machine.VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (D : DeploymentConstraints (linuxOS vvar vdso fa)) (tidOf : Nat → Nat) (main : Nat)
     (limbs : A → List (BitVec 64)) (res : A → BitVec 8)
-    (F : UserSide → VA → Prop) (base lb : BitVec 64) (sealOff : Nat) (depth allocRet sz : Nat)
+    (F : UserSide → OSWitness.Machine.VA → Prop) (base lb : BitVec 64) (sealOff : Nat) (depth allocRet sz : Nat)
     (x : RealRun) (ys : List State) (ks : List (linuxOS vvar vdso fa).K) : Prop :=
   ∀ (i0 : Nat) (s0 : State) (kE : (linuxOS vvar vdso fa).K) (a : A) (pa ret : BitVec 64),
     prevState x main ys i0 = some s0 → ks[i0]? = some kE → s0.regs.PSTATE.EL = 0#2 →
@@ -198,12 +197,12 @@ open OSWitness.Linux (linuxOS) in
 /-- **The isCanonical headline statement, launch-bound** (D2042 shape, as `CardLtbV1Launched`):
 for every admitted run there is a v1 sequential view such that, if the run launches at `entryPC`,
 its launch state satisfies `AtLaunch`, and `CardIscV1Body` holds of the same view. -/
-def CardIscV1Launched (real : Type) [SailReal real] (vvar vdso : VA)
+def CardIscV1Launched (real : Type) [SailReal real] (vvar vdso : OSWitness.Machine.VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (D : DeploymentConstraints (linuxOS vvar vdso fa)) (tidOf : Nat → Nat) (main : Nat)
     (limbs : A → List (BitVec 64)) (res : A → BitVec 8)
-    (F : UserSide → VA → Prop) (base lb : BitVec 64) (sealOff : Nat) (depth allocRet sz : Nat)
-    (entryPC : VA) (AtLaunch : (linuxOS vvar vdso fa).K → State → Prop) : Prop :=
+    (F : UserSide → OSWitness.Machine.VA → Prop) (base lb : BitVec 64) (sealOff : Nat) (depth allocRet sz : Nat)
+    (entryPC : OSWitness.Machine.VA) (AtLaunch : (linuxOS vvar vdso fa).K → State → Prop) : Prop :=
   ∀ (x : RealRun), D.Executes x →
     ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
       CertiFFI.Programs.Signer.Function.Card.LessThanBit.SeqViewV1Data (linuxOS vvar vdso fa) real D tidOf main x k0

@@ -248,14 +248,12 @@ Derives `AbiSignature` mechanically from a typed AAPCS64 function prototype
 inductive ArgSec where
   | pub
   | sec
-  deriving DecidableEq, Repr
 
 /-- AAPCS64 argument class. -/
 inductive ArgKind where
   | gpr (lbl : ArgSec)
   | simd (lbl : ArgSec)
   | ptr (base : Nat) (size : Nat) (lbl : ArgSec)
-  deriving DecidableEq, Repr
 
 /-- AAPCS64 return value class (`x0..x1`, `x8` indirect result, `v0..v3`). -/
 inductive RetKind where
@@ -265,7 +263,6 @@ inductive RetKind where
   | indirectPtr (base : Nat) (size : Nat) (lbl : ArgSec)
   | simd1 (lbl : ArgSec)
   | simd4 (lbl : ArgSec)
-  deriving DecidableEq, Repr
 
 /-- Typed AAPCS64 function prototype (MED-U'). -/
 structure AbiProto where
@@ -370,7 +367,6 @@ inductive ArgKindV2 where
   | gpr (lbl : ArgSec)
   | simd (lbl : ArgSec)
   | ptr (ptrLbl dataLbl : ArgSec) (base size : Nat)
-  deriving DecidableEq, Repr
 
 /-- AAPCS64 return class with independent pointer and pointee labels for
     `indirectPtr` (`x8`). Note (LOW-1): secret SIMD returns (`v0..v3`) have no
@@ -382,7 +378,6 @@ inductive RetKindV2 where
   | indirectPtr (ptrLbl dataLbl : ArgSec) (base size : Nat)
   | simd1 (lbl : ArgSec)
   | simd4 (lbl : ArgSec)
-  deriving DecidableEq, Repr
 
 /-- Typed AAPCS64 function prototype V2 (MED-U''). -/
 structure AbiProtoV2 where

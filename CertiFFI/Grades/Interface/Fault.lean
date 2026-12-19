@@ -41,13 +41,11 @@ inductive FaultKind where
   | flagFlip (field : PField)
   | memBitFlip (pa : Nat) (bit : Fin 8)
   | branchInvert
-  deriving DecidableEq, Repr
 
 /-- A fault injected at cycle `cycle` of kind `kind`. -/
 structure FaultEvent where
   cycle : Nat
   kind : FaultKind
-  deriving DecidableEq, Repr
 
 /-- A fault schedule bounded by `budget` injected faults. -/
 structure FaultSchedule (budget : Nat) where

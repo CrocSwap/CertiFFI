@@ -26,7 +26,6 @@ structure TimingEvidence where
   cpuMask : String
   ditEnabled : Bool
   rawLogSha256 : String
-  deriving DecidableEq, Repr
 
 /-- Admissibility check for a CT-T empirical timing evidence record. -/
 def CT_T_Admissible (ev : TimingEvidence) : Prop :=

@@ -68,26 +68,26 @@ theorem fetchReady_pipeReg {pubMem : Nat → Prop} {s : State}
 write_keep ItKeep : Register.ShouldAdvanceIT
 write_keep SsKeep : Register.ShouldAdvanceSS
 
-#prop_gen ArmFull.Functions.AArch64_S1Enabled ItKeep ItAuto by
-  write_keep_inst_tac ItKeep ItAuto
-#prop_gen ArmFull.Functions.CurrentSecurityState ItKeep ItAuto by
-  write_keep_inst_tac ItKeep ItAuto
-#prop_gen ArmFull.Functions.AArch64_GenerateDebugExceptions ItKeep ItAuto by
-  write_keep_inst_tac ItKeep ItAuto
-#prop_gen ArmFull.Functions.HaltOnBreakpointOrWatchpoint ItKeep ItAuto by
-  write_keep_inst_tac ItKeep ItAuto
-#prop_gen ArmFull.Functions.CreateAccDescIFetch ItKeep ItAuto by
-  write_keep_inst_tac ItKeep ItAuto
-#prop_gen ArmFull.Functions.AArch64_S1Enabled SsKeep SsAuto by
-  write_keep_inst_tac SsKeep SsAuto
-#prop_gen ArmFull.Functions.CurrentSecurityState SsKeep SsAuto by
-  write_keep_inst_tac SsKeep SsAuto
-#prop_gen ArmFull.Functions.AArch64_GenerateDebugExceptions SsKeep SsAuto by
-  write_keep_inst_tac SsKeep SsAuto
-#prop_gen ArmFull.Functions.HaltOnBreakpointOrWatchpoint SsKeep SsAuto by
-  write_keep_inst_tac SsKeep SsAuto
-#prop_gen ArmFull.Functions.CreateAccDescIFetch SsKeep SsAuto by
-  write_keep_inst_tac SsKeep SsAuto
+#prop_gen ArmFull.Functions.AArch64_S1Enabled ItKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.ItAuto by
+  write_keep_inst_tac ItKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.ItAuto
+#prop_gen ArmFull.Functions.CurrentSecurityState ItKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.ItAuto by
+  write_keep_inst_tac ItKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.ItAuto
+#prop_gen ArmFull.Functions.AArch64_GenerateDebugExceptions ItKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.ItAuto by
+  write_keep_inst_tac ItKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.ItAuto
+#prop_gen ArmFull.Functions.HaltOnBreakpointOrWatchpoint ItKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.ItAuto by
+  write_keep_inst_tac ItKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.ItAuto
+#prop_gen ArmFull.Functions.CreateAccDescIFetch ItKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.ItAuto by
+  write_keep_inst_tac ItKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.ItAuto
+#prop_gen ArmFull.Functions.AArch64_S1Enabled SsKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.SsAuto by
+  write_keep_inst_tac SsKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.SsAuto
+#prop_gen ArmFull.Functions.CurrentSecurityState SsKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.SsAuto by
+  write_keep_inst_tac SsKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.SsAuto
+#prop_gen ArmFull.Functions.AArch64_GenerateDebugExceptions SsKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.SsAuto by
+  write_keep_inst_tac SsKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.SsAuto
+#prop_gen ArmFull.Functions.HaltOnBreakpointOrWatchpoint SsKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.SsAuto by
+  write_keep_inst_tac SsKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.SsAuto
+#prop_gen ArmFull.Functions.CreateAccDescIFetch SsKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.SsAuto by
+  write_keep_inst_tac SsKeep CertiFFI.Card.Rules.Release.TwoRun.FetchPre.SsAuto
 
 theorem fetchAddr_W (s : State) :
     { s with regs := fetchAddrSet s.regs } =
@@ -110,8 +110,8 @@ private theorem rv {α : Type} {f : SailM α} (hi : ItKeep f) (hs : SsKeep f) (s
 
 theorem ifetchAcc_fetchAddr (s : State) :
     ifetchAcc { s with regs := fetchAddrSet s.regs } = ifetchAcc s :=
-  rv (ItAuto.ArmFull.Functions.CreateAccDescIFetch ())
-    (SsAuto.ArmFull.Functions.CreateAccDescIFetch ()) s
+  rv (CertiFFI.Card.Rules.Release.TwoRun.FetchPre.ItAuto.ArmFull.Functions.CreateAccDescIFetch ())
+    (CertiFFI.Card.Rules.Release.TwoRun.FetchPre.SsAuto.ArmFull.Functions.CreateAccDescIFetch ()) s
 
 theorem inScope_fetchAddr {s : State} {va : BitVec 64} {acc : AccessDescriptor} {c : Cfg}
     (hs : InScope s va acc c) : InScope { s with regs := fetchAddrSet s.regs } va acc c := by
@@ -122,23 +122,23 @@ theorem inScope_fetchAddr {s : State} {va : BitVec 64} {acc : AccessDescriptor} 
     kind := hs.kind
     plain := hs.plain
     s1on := by
-      rw [rv (ItAuto.ArmFull.Functions.AArch64_S1Enabled _ _)
-        (SsAuto.ArmFull.Functions.AArch64_S1Enabled _ _)]
+      rw [rv (CertiFFI.Card.Rules.Release.TwoRun.FetchPre.ItAuto.ArmFull.Functions.AArch64_S1Enabled _ _)
+        (CertiFFI.Card.Rules.Release.TwoRun.FetchPre.SsAuto.ArmFull.Functions.AArch64_S1Enabled _ _)]
       exact hs.s1on
     execEL0 := hs.execEL0
     aarch64 := hs.aarch64
     aa64el0 := hs.aa64el0
     noA32 := hs.noA32
     curSS := by
-      rw [rv (ItAuto.ArmFull.Functions.CurrentSecurityState _)
-        (SsAuto.ArmFull.Functions.CurrentSecurityState _)]
+      rw [rv (CertiFFI.Card.Rules.Release.TwoRun.FetchPre.ItAuto.ArmFull.Functions.CurrentSecurityState _)
+        (CertiFFI.Card.Rules.Release.TwoRun.FetchPre.SsAuto.ArmFull.Functions.CurrentSecurityState _)]
       exact hs.curSS
     noSPE := hs.noSPE
     debugQuiet := by
-      rw [rv (ItAuto.ArmFull.Functions.AArch64_GenerateDebugExceptions _)
-        (SsAuto.ArmFull.Functions.AArch64_GenerateDebugExceptions _),
-        rv (ItAuto.ArmFull.Functions.HaltOnBreakpointOrWatchpoint _)
-        (SsAuto.ArmFull.Functions.HaltOnBreakpointOrWatchpoint _)]
+      rw [rv (CertiFFI.Card.Rules.Release.TwoRun.FetchPre.ItAuto.ArmFull.Functions.AArch64_GenerateDebugExceptions _)
+        (CertiFFI.Card.Rules.Release.TwoRun.FetchPre.SsAuto.ArmFull.Functions.AArch64_GenerateDebugExceptions _),
+        rv (CertiFFI.Card.Rules.Release.TwoRun.FetchPre.ItAuto.ArmFull.Functions.HaltOnBreakpointOrWatchpoint _)
+        (CertiFFI.Card.Rules.Release.TwoRun.FetchPre.SsAuto.ArmFull.Functions.HaltOnBreakpointOrWatchpoint _)]
       exact hs.debugQuiet
     descMem := hs.descMem }
 

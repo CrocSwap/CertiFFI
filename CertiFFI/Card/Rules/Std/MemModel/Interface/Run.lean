@@ -33,7 +33,6 @@ entry up to its return), or the environment (another agent: timer page, page-tab
 inductive AtomicAgent where
   | os
   | env
-  deriving DecidableEq
 
 /-- One step of a run: a hardware cycle (its observed trace), or an atomic OS/environment step
 with the bytes it writes. -/

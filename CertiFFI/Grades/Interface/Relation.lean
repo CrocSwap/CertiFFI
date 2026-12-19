@@ -18,7 +18,6 @@ set_option autoImplicit false
 inductive SecLabel where
   | pub
   | sec
-  deriving DecidableEq, Repr
 
 /-- Security policy classifying architectural state locations. -/
 structure SecPolicy where
