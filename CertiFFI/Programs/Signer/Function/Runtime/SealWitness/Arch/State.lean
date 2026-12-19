@@ -40,7 +40,8 @@ def initial (m : Memory) : State :=
       SP_EL0 := frame.addr
       gpr := Vector.ofFn initialX
       bank_BitVec_64 := (b.set .TPIDR_EL0 0x50000800).set .HTTBR (BitVec.ofNat 64 root)
-      bank_BitVec_128 := r.bank_BitVec_128.set ._TTBR0_EL2 (BitVec.ofNat 128 root)
+      bank_BitVec_128 := (r.bank_BitVec_128.set ._TTBR0_EL2 (BitVec.ofNat 128 root)).set
+        .TTBR1_EL2 (BitVec.ofNat 128 (root + 0x404000))
       PSTATE := { r.PSTATE with SSBS := 1#1 } } }
 
 theorem replay (m : Memory) : T3.Replay (initial m) := by
