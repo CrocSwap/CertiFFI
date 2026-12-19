@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+import CertiFFI.Card.Tests.TwoRun.CycleFetchPairWitness
 public import CertiFFI.Card.Rules.Release.TwoRun.SecKeep
 public import CertiFFI.Card.Bridge.Release.TwoRun.FetchReadyFrame
 public import CertiFFI.Card.Tests.State.BttKeepWitness
@@ -25,6 +26,7 @@ namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun
 open IsaWitness.Release.TwoRun
 open CertiFFI.Card.Rules.Release.TwoRun
 open CertiFFI.Card.Rules.Std.Cycle
+open CertiFFI.Card.Execution.Assumptions
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Translate IsaWitness.Std.Release

@@ -13,6 +13,7 @@ Non-vacuity (D2049): at the CT0 witness entry state `stK k` (`LtbCt0Ready.fetchR
 
 public section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.FetchPre
+open CertiFFI.Card.Rules.Release.TwoRun.FetchPre
 open IsaWitness.Release.TwoRun
 open CertiFFI.Card.Rules.Release.TwoRun
 open IsaWitness.Std CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness

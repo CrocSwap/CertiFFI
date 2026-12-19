@@ -957,7 +957,7 @@ def phasecClaimRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lif
             (fun ctx => { ctx with maxHeartbeats := 50000 * 1000 }) <|
           tryCatchRuntimeEx (withTransparency .default (isDefEq ti.type di.value) >>= pure ∘ some)
             (fun _ => pure none)
-        if r != some true then
+        if !(r.getD false) then
           logInfo m!"{tag}: flip check: its statement is not definitionally equal to the stub {s}{if r.isNone then " (ran out of budget)" else ""}"
       else logInfo m!"{tag}: flip check: {s} is not a Prop definition"
     | _, _ => logInfo m!"{tag}: flip check: {t} is not a theorem or {s} is not a Prop definition"
@@ -1213,7 +1213,7 @@ def phasecCoverPat (isThm : Bool) (n : Name) : MetaM Expr := do
           if r.isNone then
             t1 := t1 + 1
             logInfo m!"SEM C-claim BAD {n}: the cover check against card statement {pn} ran out of its heartbeat budget (undetermined, burn-3 MED-2)"
-          if r == some true then
+          if r.getD false then
             return (some m!"concludes card statement {pn} (up to unfolding)", c1, t1)
         return (none, c1, t1)
       checks := checks + c1
@@ -1358,6 +1358,76 @@ def phasecFieldOf (env : Environment) (S : NameSet) (n : Name) : Bool :=
          | some (.ctorInfo c) => S.contains c.induct
          | _ => false
        | _ => false)
+
+/-- D2568. Lean realizes equations in the first requesting module. Require exact
+generator identity, including the realizing module for private matcher names.
+A source declaration and a theorem parent are never equation evidence. -/
+def phasecDelayedParent? (env : Environment) (vocab : NameSet) (child : Name) :
+    MetaM (Option Name) := do
+  let some ci := env.find? child | return none
+  unless ci.isTheorem || (isPrivateName child && (ci matches .defnInfo _)) do return none
+  let some _ := env.getModuleIdxFor? child | return none
+  if (← findDeclarationRangesCore? child).isSome then return none
+  let p := privateToUserName child.getPrefix
+  let some (.defnInfo _) := env.find? p | return none
+  unless vocab.contains p || phasecToolchain (phasecModOf env p) do return none
+  if isPrivateName child then
+    unless (← isMatcher p) do return none
+    let eqs ← Match.getEquationsFor p
+    let owner := phasecModOf env child
+    let generated := if ci.isTheorem then eqs.eqnNames else #[eqs.splitterName]
+    for e in generated do
+      if mkPrivateNameCore owner (privateToUserName e) == child then return some p
+  else if isSparseCasesOn env p && (getSparseCasesOnInfoCore env p).isSome then
+    if (← getSparseCasesOnEq p) == child then return some p
+  else if ((← try getEqnsFor? p catch _ => pure none).getD #[]).contains child then
+    return some p
+  return none
+
+/-- D2567. Only compiler-owned implementation details inherit admission. Check the
+source parent, the declaring module and a real dependency through that parent's
+implementation. A spelling alone never admits a declaration. -/
+def phasecAuxParent? (deps : PhasecDeps) (env : Environment) (child : Name) : MetaM (Option Name) := do
+  let .str parent part := child | return none
+  unless (Name.mkSimple part).isInternal && !isPrivateName child do return none
+  let some (.thmInfo _) := env.find? child | return none
+  let some owner := env.getModuleIdxFor? child | return none
+  unless (env.getModuleIdxFor? parent).any (· == owner) do return none
+  if (← findDeclarationRangesCore? child).isSome then return none
+  unless (← findDeclarationRangesCore? parent).isSome do return none
+  let mut work := #[parent]
+  if hasSmartUnfoldingDecl env parent then
+    let unfoldName := mkSmartUnfoldingNameFor parent
+    if (env.getModuleIdxFor? unfoldName).any (· == owner) &&
+        (← findDeclarationRangesCore? unfoldName).isNone then
+      work := work.push unfoldName
+  let mut seen : NameSet := {}
+  while !work.isEmpty do
+    let n := work.back!
+    work := work.pop
+    if seen.contains n then continue
+    seen := seen.insert n
+    let some ci := env.find? n | continue
+    let mut refs := deps.tyOf ci ++ deps.valOf ci
+    if let .inductInfo info := ci then refs := refs ++ info.ctors.toArray
+    for d in refs do
+      if d == child then return some parent
+      unless parent.isPrefixOf d && (env.getModuleIdxFor? d).any (· == owner) do continue
+      let ctor := match env.find? d with
+        | some (.ctorInfo i) => i.induct == parent
+        | _ => false
+      if ctor || (d.isInternalDetail && (← findDeclarationRangesCore? d).isNone) then
+        work := work.push d
+  return none
+
+/-- An implementation detail of a theorem needs that theorem's citation permission.
+Having its name in the vocabulary is insufficient. -/
+def phasecAuxAdmission? (deps : PhasecDeps) (env : Environment) (vocab proofs : NameSet)
+    (child : Name) : MetaM (Option Name) := do
+  let some p ← phasecAuxParent? deps env child | return none
+  unless vocab.contains p do return none
+  if (env.find? p).any (·.isTheorem) && !proofs.contains p then return none
+  return some p
 
 syntax (name := phasecCard) "#phasec_card " num "[" ident,* "]" "[" ident,* "]" "[" ident,* "]"
   "[" ident,* "]" "[" ident,* "]" "[" ident,* "]" "[" ident,* "]"
@@ -1515,6 +1585,12 @@ def phasecCardRun (deps : PhasecDeps) (stx : Syntax) : CommandElabM Unit := lift
         let isThm := match env.find? u with | some (.thmInfo _) => true | _ => false
         if named.contains u then cited := cited.insert u
         if phasecIsaPkgIn modNames env u then
+          if isThm && u.isInternal then
+            if let some parent ← phasecAuxAdmission? deps env VO Dset u then
+              cited := cited.insert parent
+              continue
+          if (isThm || isPrivateName u) && !Dset.contains u &&
+              (← phasecDelayedParent? env VO u).isSome then continue
           if !VO.contains u && !(← phasecDerivedThmM VO u) then
             logInfo m!"SEM C-card BAD {c} ({m}): uses IsaWitness constant {u} ({phasecModOf env u}), outside the card vocabulary"
           else if isThm && !Dset.contains u && !phasecFieldOf env VO u && !(← phasecDerivedThmM VO u) then
