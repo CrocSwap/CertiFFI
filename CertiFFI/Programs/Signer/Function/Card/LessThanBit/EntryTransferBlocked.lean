@@ -89,6 +89,29 @@ private theorem wake_step {t s : State} (el : t.regs.PSTATE.EL ≠ 0#2)
   · change userSide s = ⟨_, (userSide t).map, (userSide t).mem⟩
     rw [view, ← maps, ← bytes]
 
+private theorem at_base {base pa pb ret : BitVec 64} {s : State}
+    (body : BodyAt base pa pb ret s) (pc : s.regs._PC = base) :
+    (userSide s).regs.gpr 0 = pa := by
+  obtain ⟨_, _, _, _, _, _, _, _, g, x0, _, _, _, _, ⟨j, hj, addr, inv, _⟩, _⟩ := body
+  have first : s.regs._PC = base + BitVec.ofNat 64 (4 * 0) := by rw [pc]; simp
+  have eq : j = 0 := CT0Run.idx_inj hj (by decide) (addr.symm.trans first)
+  subst j
+  have tr : track s.regs.gpr = g := inv.1
+  exact (congrArg Rs.x0 tr).trans x0
+
+private theorem edited_resident : ResidentX 0x80#64 0#64 0#64 (edited stS) := by
+  constructor
+  · intro va h
+    change ((userSide (edited stS)).mem va).isSome
+    rw [edited_side]
+    exact residentX_stS.1 va h
+  · intro j hj
+    have mm : Translate.memOf (edited stS) = Translate.memOf stS := by
+      unfold Translate.memOf
+      rw [edited_mem]
+    simp only [Translate.el0FetchPA?, edited_cfg, mm]
+    exact residentX_stS.2 j hj
+
 /-- A timer IRQ can take the silent block arm. The contract then admits
 both the saved X0 and a different X0 with identical mappings and memory. -/
 theorem blocked_input :
@@ -104,6 +127,8 @@ theorem blocked_input :
       (userSide bad.post).mem = (userSide good.post).mem ∧
       (userSide bad.post).map = (userSide good.post).map ∧
       (userSide good.post).regs.gpr 0 = 0#64 ∧ (userSide bad.post).regs.gpr 0 = 8#64 ∧
+      BodyAt 0x80#64 0#64 0#64 0#64 good.post ∧
+      ResidentX 0x80#64 0#64 0#64 bad.post ∧ ¬ BodyAt 0x80#64 0#64 0#64 0#64 bad.post ∧
       ∀ F, ¬ ViewKept O F k (userSide t) k (userSide bad.post) := by
   intro O
   obtain ⟨t, body, step, el, async, view⟩ := irq_input
@@ -125,7 +150,13 @@ theorem blocked_input :
   refine ⟨t, blocked tid, good, bad, body, step, async, body_quiet_irq body q step,
     park, kernel_of_event (O := O) (k := kW tid) (l := blocked tid) id tid step (.inr ⟨park, rfl⟩), kept, gn, gp, gu, gw, bn, bp, bw, ?_⟩
   rw [bu, gu, edited_side, view]
-  refine ⟨rfl, rfl, cardEntryU_stS.x0, rfl, ?_⟩
+  refine ⟨rfl, rfl, cardEntryU_stS.x0, rfl, body_of_entry cardEntryU_stS cardEntryS_stS,
+    edited_resident, ?_, ?_⟩
+  · intro h
+    have pc : (edited stS).regs._PC = 0x80#64 := rfl
+    have x := at_base h pc
+    rw [edited_side] at x
+    exact (by decide : (8#64) ≠ 0#64) x
   intro F kept
   have h : (8#64) = 0#64 := (congrArg (fun r => r.gpr 0) kept.1).trans cardEntryU_stS.x0
   exact (by decide : (8#64) ≠ 0#64) h
