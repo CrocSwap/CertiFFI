@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferWalk
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferFetch
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferEndpoint
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformEndpoint
 public import CertiFFI.Card.Execution.Memory.Translation.AsyncMaintained
@@ -16,8 +16,8 @@ set_option autoImplicit false
 attribute [local instance] step_StepFacts step_S3ExecSet modelFacts_ForArch modelFacts_Add_PairReads
 
 /-- B3 system entry at the pre-action state b of the same segment as a.
-All memory-sensitive facts are demanded at b, including fetch scope after
-a possible change of mappings. Residency and ViewKept remain separate. -/
+Rebuild fetch scope from the new backing at b, including after a
+change of mappings. Residency and ViewKept remain separate. -/
 theorem at_segment {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
     {ka kb : O.K} {a b : State} {base pa pb : BitVec 64}
     (prior : CardEntryS base pa pb a) (chain : EnvChain O D tid ka a kb b)
@@ -26,9 +26,7 @@ theorem at_segment {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
     (leafA : ∀ i < 32, (Translate.el0ReadByte? (seeReset b) (pa + 8 + BitVec.ofNat 64 i)).isSome →
       IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset b) (pa + 8 + BitVec.ofNat 64 i))
     (leafB : ∀ i < 32, (Translate.el0ReadByte? (seeReset b) (pb + 8 + BitVec.ofNat 64 i)).isSome →
-      IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset b) (pb + 8 + BitVec.ofNat 64 i))
-    (cfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset b) = some acc ∧
-      Translate.InScope (seeReset b) (seeReset b).regs._PC acc c ∧ c.oaBits < 56) :
+      IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset b) (pb + 8 + BitVec.ofNat 64 i)) :
     CardEntryS base pa pb b := by
   obtain ⟨chip, host, scope, emu, user, tlb⟩ := EntryPlatformEndpoint.atPre prior chain
   obtain ⟨run, next, enc⟩ := at_pre prior chain
@@ -38,7 +36,8 @@ theorem at_segment {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
     regs prior.os.debugOff
   have os := CertiFFI.Card.Execution.Std.Release.OsMaintainedPremises.of_regs_eq
     prior.os regs prior.run.el0 dbg ram
-  exact ⟨rdd, leafA, leafB, walks_of_ram ram base, host, chip.chip, os, run, scope, emu, user, cfg0,
+  exact ⟨rdd, leafA, leafB, walks_of_ram ram base, host, chip.chip, os, run, scope, emu, user,
+    cfg_of_entry chip.chip os run,
     next, chip.feat, chip.featOff, tlb, enc⟩
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer

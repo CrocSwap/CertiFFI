@@ -16,7 +16,7 @@ set_option autoImplicit false
 private theorem mem_pending (u : State) :
     ({ u with regs := Register.BTypeNext.set 1#2 u.regs } : State).mem = u.mem := rfl
 
-private theorem same_view {s t : State}
+theorem same_view {s t : State}
     (hc : ∀ va, Translate.cfgAt s va = Translate.cfgAt t va)
     (hm : s.mem = t.mem) (hr : userRegs s = userRegs t) :
     userSide s = userSide t := by

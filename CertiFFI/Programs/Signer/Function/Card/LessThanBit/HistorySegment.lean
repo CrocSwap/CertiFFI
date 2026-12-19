@@ -28,22 +28,21 @@ variable {vvar vdso : OSWitness.Machine.VA}
 theorem segEnds_predT
     (run : SeqRunKFromWith (linuxOS vvar vdso fa) real D tidOf cyc main s0 kS seq ks)
     (view : SuffixViewAt (linuxOS vvar vdso fa) real D tidOf main x s0 kS seq ks vs)
-    (prior : ∀ j s, InWindowS main s0 seq i0 ret j → sufPrev main s0 seq j = some s →
+    (prior : ∀ s, InWindowS main s0 seq i0 ret i → sufPrev main s0 seq i = some s →
       s.regs.PSTATE.EL = 0#2 → CardEntryS base pa pb s)
     (lo : i0 ≤ i) (win : InWindowS main s0 seq i0 ret (i + 1))
     (ends : SegEnds main s0 seq ks i ka a kb b)
-    (lazy : ∀ va, F va → ¬ ka.lazyFree va)
-    (rseq : ∀ r, ka.rseqReg (tidOf main) = some r → ∀ va, F va →
-      ¬ InBuffersT (linuxRseq r.1).kernelFields va)
-    (sep : ∀ va, F va → ∀ w, VvarByte ka w → ¬ TagAlias w va)
+    (changed : ka ≠ kb ∨ b.mem ≠ a.mem →
+      (∀ va, F va → ¬ ka.lazyFree va) ∧
+      (∀ r, ka.rseqReg (tidOf main) = some r → ∀ va, F va →
+        ¬ InBuffersT (linuxRseq r.1).kernelFields va) ∧
+      (∀ va, F va → ∀ w, VvarByte ka w → ¬ TagAlias w va))
     (ram : DataMemoryBacked (seeReset b))
     (rdd : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset b))
     (leafA : ∀ j < 32, (Translate.el0ReadByte? (seeReset b) (pa + 8 + BitVec.ofNat 64 j)).isSome →
       IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset b) (pa + 8 + BitVec.ofNat 64 j))
     (leafB : ∀ j < 32, (Translate.el0ReadByte? (seeReset b) (pb + 8 + BitVec.ofNat 64 j)).isSome →
       IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset b) (pb + 8 + BitVec.ofNat 64 j))
-    (cfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset b) = some acc ∧
-      Translate.InScope (seeReset b) (seeReset b).regs._PC acc c ∧ c.oaBits < 56)
     (resident : ResidentX base pa pb b) :
     PredT (linuxOS vvar vdso fa) F base pa pb ka a kb b := by
   intro el
@@ -53,9 +52,16 @@ theorem segEnds_predT
   have current : InWindowS main s0 seq i0 ret i :=
     ⟨lo, fun j s start before hs => win.2 j s start (by omega) hs⟩
   have el0 : a.regs.PSTATE.EL = 0#2 := by rw [← envChain_regs chain]; exact el
-  have entry := prior i a current prev el0
-  exact ⟨EntryTransfer.at_segment entry chain ram rdd leafA leafB cfg0, resident,
-    segEnds_viewKept run ends lazy rseq sep⟩
+  have entry := prior a current prev el0
+  refine ⟨EntryTransfer.at_segment entry chain ram rdd leafA leafB, resident, ?_⟩
+  by_cases same : ka = kb ∧ b.mem = a.mem
+  · obtain ⟨rfl, hm⟩ := same
+    exact viewKept_same ⟨(envChain_regs chain).symm, hm.symm⟩
+  · obtain ⟨lazy, rseq, sep⟩ := changed (by
+      by_cases eq : ka = kb
+      · exact .inr fun hm => same ⟨eq, hm⟩
+      · exact .inl eq)
+    exact segEnds_viewKept run ends lazy rseq sep
 
 /-- The guarded deployment route uses the same pre-action endpoint and
 the original window sets. Write permission remains part of RangeOK. -/

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.HistoryBody
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.SealCut
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.SealCycleLaunch
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycleJunction
@@ -29,7 +30,7 @@ variable {r : LaunchRecord} {D : DeploymentConstraints r.os} {P : CycleProj} {C 
 /-- At a first hit the projected endpoint can be separated from the
 raw cycle by environment actions. Test net restoration of the kernel
 and memory separately. The strict guard stops before the last own post.
-Neither restoration nor the launch, scan, seal or body is inferred. -/
+The body follows from checks on that same suffix and its derived view. -/
 theorem restoredHit {j n bits : Nat} {t : RunStep} {c : CycleObs} {kS : LinuxK} {v : View}
     (c2 : C2At r.os D C P) (isa : HwISAC r.os Rat D P) (range : CovRange r.os D P)
     (hx : D.Executes x) (launch : LaunchK r.os r.tidOf r.main x k0)
@@ -67,8 +68,7 @@ theorem restoredHit {j n bits : Nat} {t : RunStep} {c : CycleObs} {kS : LinuxK} 
     (bytes : ∀ a b, v.mem a = some b → (userSide c.start).mem a = some b)
     (scan : T3.Scan.check (T3.layout r bits) v (userSide c.start).regs.tlsRW = true)
     (hseal : SealedK T3.sealLauncher (r.tidOf r.main) kS)
-    (body : TrustBodyRun r.vvar r.vdso r.fa r.tidOf r.main (SignerFootprint r)
-      ((signerImage r img).base r.base) r.base img Facts.sealOff c.start (seq.drop j) (ks.drop j)) :
+    (checks : T3.SuffixChecks Rat r (signerImage r img) c.start (seq.drop j) (ks.drop j)) :
     c.pc = (signerImage r img).sealRet r.base ∧ T3.dimensions r bits c.start ∧
     StartSealL r.vvar r.vdso r.fa Rat D r.tidOf r.main (SignerFootprint r)
       ((signerImage r img).base r.base) r.base img Facts.sealOff
@@ -85,6 +85,14 @@ theorem restoredHit {j n bits : Nat} {t : RunStep} {c : CycleObs} {kS : LinuxK} 
   cases hb
   have stop := prefixEnd (c := c) run launch hj pre memory other
   have cut := History.before_cycle_restored run.1 run.2.2.2.2.1 hj hk kernel
+  obtain ⟨_,_,_,_,_,suffix,view,_,_⟩ := History.views_at_cycle launch run
+    (fun _ _ recAt => recordedSail c2 isa range hx recAt) states last out hj kind idx obs hk cut stop
+  have body := T3.body_of_suffix (r := r) (I := signerImage r img) suffix view
+    (by
+      rintro _ _ ⟨b, obs, pre, post⟩
+      rw [pre, post]
+      exact sailCycle_of_memmodel r.os Rat D C P c2 isa range x hx _ b obs)
+    (fun _ h => h) checks
   refine T3.start_at_hit (r := r) (I := signerImage r img) launch run
     (fun _ _ recAt => recordedSail c2 isa range hx recAt) states last out hj kind idx hit obs hk
     cut stop lower upper width bytes scan hseal ?_
