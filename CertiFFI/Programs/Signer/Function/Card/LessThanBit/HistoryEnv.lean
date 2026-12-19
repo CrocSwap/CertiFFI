@@ -24,7 +24,7 @@ private theorem userRegs_eq (h : p.regs = s.regs) : (userSide p).regs = (userSid
   change userRegs p = userRegs s
   simp only [userRegs, IsaWitness.Std.UserView.projRegs, h]
 
-private theorem viewKept_same (h : SameRM s p) :
+theorem viewKept_same (h : SameRM s p) :
     ViewKept (linuxOS vvar vdso fa) F k (userSide s) k (userSide p) := by
   refine ⟨userRegs_eq h.1.symm, fun _ => rfl, ?_⟩
   intro va _
