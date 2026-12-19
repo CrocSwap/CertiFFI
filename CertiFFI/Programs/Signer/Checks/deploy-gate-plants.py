@@ -39,6 +39,14 @@ def fixture(d, synthetic):
         shutil.copytree(TOOLS / name, t / name)
     for name in ("program-gates","program-profiles","premises","deploy-programs","claims","deploy-params","release"):
         shutil.copy2(TOOLS / (name+".tsv"), t)
+    if not synthetic:
+        # VHE and IDVIEW read the package-level canonical view. Revalidate
+        # the copy inside the isolated fixture as well as the original.
+        for rel in ("tools/host_profile.py", ".lake/osw/profile.json"):
+            (base / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(LIB.parent / rel, base / rel)
+        if runpy.run_path(str(lib / "tools/host_view.py"))["read"]() != ID_TEST["PROFILE"]:
+            raise ValueError("deployment fixture profile mismatch")
     if synthetic:
         program = (t / "deploy-programs.tsv").read_text().splitlines()[1].split("\t")
         pairs = [("p","FAKE"), ("q","NONODE"), ("np","NOPERF"), ("pa","FAKE"), ("pa","NORME")]
@@ -244,7 +252,8 @@ VPROOT.update({
     "boot/config-7.0.0-1019-nvidia": 'CONFIG_CMDLINE="console=ttyAMA0"\nCONFIG_CMDLINE_FROM_BOOTLOADER=y\nCONFIG_KVM=y\nCONFIG_BOOT_CONFIG=y\n',
     "sys/bus/platform/devices/serial": "",
 })
-VPROOT.update({f"sys/devices/system/cpu/cpu{i}/regs/identification/midr_el1": "0x410fd871" for i in range(20)})
+VPROOT.update({f"sys/devices/system/cpu/cpu{i}/regs/identification/midr_el1": f"{midr:#018x}\n"
+               for i, midr in enumerate(ID_TEST["PROFILE"]["midrs"])})
 VPROOT.update({f"sys/firmware/acpi/tables/{n}": "" for n in ("APIC", "FACP", "DSDT", "dynamic/SSDT1")})
 VPROOT.update({f"sys/bus/platform/drivers/sdei/{n}": "" for n in ("bind", "unbind", "uevent")})
 # Doug D2451 (R3 P1b): the sealed signer stand-in is PID 4242 in the fake root (THP disabled)
