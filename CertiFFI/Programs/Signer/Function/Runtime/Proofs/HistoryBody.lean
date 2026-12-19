@@ -53,7 +53,8 @@ These checks have no non-call guard and require their own producers. -/
         SysCfgR s ∧ SysCfgM s ∧ leaves s ∧ (i0 < i → resident s)) ∧
       (∀ i k a l p, i0 ≤ i → InWindowS r.main s0 seq i0 ret (i+1) →
         SegEnds r.main s0 seq ks i k a l p → p.regs.PSTATE.EL = 0#2 →
-        (k ≠ l ∨ p.mem ≠ a.mem → clear k ∧ (∀ w, VvarByte k w → InRange r.vvar vvarLen w)) ∧
+        (k ≠ l ∨ p.mem ≠ a.mem →
+          (¬ History.OnlyCycles r.main seq i0 i → clear k) ∧ (∀ w, VvarByte k w → InRange r.vvar vvarLen w)) ∧
         (p.mem ≠ a.mem → DataMemoryBacked (seeReset p) ∧
         IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset p) ∧ leaves p ∧ resident p))
 
@@ -61,7 +62,8 @@ These checks have no non-call guard and require their own producers. -/
 the entry and uncovered states. For covered prefixes of own cycles,
 entry and B3 propagate the body through the return. B3 reuses B2's register fields and
 requires fresh memory checks only if the physical memory changed.
-ViewKept needs exclusions only if the kernel record or memory changed. -/
+ViewKept needs exclusions only if the kernel record or memory changed.
+On a cycle prefix, B1 already supplies registration and lazy-free exclusions. -/
 theorem body_of_suffix
     {r : LaunchRecord} {D : DeploymentConstraints r.os}
     {I : CardImage} {s0 : State} {kS : LinuxK} {x : RealRun}
@@ -111,7 +113,18 @@ theorem body_of_suffix
       (fun j hj h => ranges.1 _ ⟨j, hj, .inr rfl⟩ h)
       ranges.2 he
     intro change
-    obtain ⟨⟨lazy, area⟩, mapped⟩ := kernel change
+    obtain ⟨other, mapped⟩ := kernel change
+    let clear := fun b : LinuxK =>
+      (∀ va, I.F r.base va → ¬ b.lazyFree va) ∧
+      (∀ a, b.rseqReg (r.tidOf r.main) = some a → a.1 = r.rseqArea)
+    have good : clear k := by
+      by_cases cycles : History.OnlyCycles r.main seq i0 i
+      · refine History.kernel_at_segStart (Q := clear) run lo cycles
+          (fun b hb => (start b hb).2.2.1) ?_ (History.segEnds_positions run.2.2.2.2.1 ends).1
+        intro b c reg sub h
+        exact ⟨fun va hv hz => h.1 va hv (sub va hz), fun a ha => h.2 a (reg.symm.trans ha)⟩
+      · exact other cycles
+    obtain ⟨lazy, area⟩ := good
     exact ⟨lazy, exclude k area, fun v hv w hw alias => (foot v hv).2.1 ⟨w, alias, mapped w hw⟩⟩
   have initial (i s) (win : InWindowS r.main s0 seq i0 ret i)
       (hs : sufPrev r.main s0 seq i = some s) (he : s.regs.PSTATE.EL = 0#2)
