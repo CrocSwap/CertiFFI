@@ -108,7 +108,7 @@ variable {vvar vdso : OSWitness.Machine.VA}
   {tidOf : Nat → Nat} {F : OSWitness.Machine.VA → Prop} {base lb : BitVec 64}
   {img : Image} {sealOff : Nat}
 
-private theorem prev_suf {seq : List RunStep} (h : prevState x main ys ys.length = some s0)
+theorem prev_suf {seq : List RunStep} (h : prevState x main ys ys.length = some s0)
     (i : Nat) :
     prevState x main (ys ++ threadStates seq main) (ys.length + i) = sufPrev main s0 seq i := by
   rw [prev_right h]
