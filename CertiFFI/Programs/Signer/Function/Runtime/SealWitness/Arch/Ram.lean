@@ -12,14 +12,15 @@ open ProgramWitness
 set_option autoImplicit false
 set_option maxRecDepth 20000
 
-def tables (x : Nat) := root ≤ x ∧ x < root + 0x405000
+/-- The lower tables occupy 1028 pages. The empty upper root needs one more. -/
+def tables (x : Nat) := root ≤ x ∧ x < root + ((1028 + 1) * 4096)
 
 def data (x : Nat) : Prop :=
   ∃ p < 0x80000, (pageClass (4096*p)).isSome = true ∧
     ∃ i < 4096, 0x400000000 + 4096*p + i = x
 
 def ram : List Nat :=
-  (List.range 0x405000).map (root + ·) ++
+  (List.range ((1028 + 1) * 4096)).map (root + ·) ++
   ((List.range 0x80000).filter fun p => (pageClass (4096*p)).isSome).flatMap
     fun p => (List.range 4096).map (0x400000000 + 4096*p + ·)
 
