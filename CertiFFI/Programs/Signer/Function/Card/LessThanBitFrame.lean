@@ -137,30 +137,21 @@ private theorem el0_of_bodyXVF {X : State → Prop} {a0 a1 a2 a3 b0 b1 b2 b3 bas
 
 open OSWitness.Linux (linuxOS) in
 include hCL hS4 hP hClean hDraws in
-/-- **F4, generalized over a per-view fact `L` of the trusted view** (`TrustVP … L`; `L` is carried
-to the same view in the conclusion). `card_v1C'` is `L := True`; the launch-bound card is
-`L := LaunchPin`. -/
-/- F4: the lessThanBit card with its frame (`CardLtbV1F`, `W := ⊥`, `depth := 0`): at return,
-`PreservedV1` and the content of every `F` byte are the entry's; every own card cycle (from a
-TrustV endpoint) leaves every low-half byte of the EL0 view unchanged. Premise: `TrustV`. Citation
-side condition `hFlow`: `F` lies in the low half (bit 55 clear; the cited frame region). -/
-theorem card_v1C'P {vvar vdso : VA}
+/-- Framed result on the same view, independent of how the cut was reached. -/
+theorem card_viewFrame {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
     {F : VA → Prop} (base lb : BitVec 64) (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
     (hfull : inv = Words.invNoLs64) (sealOff : Nat)
     (hFlow : LowHalfFootprint F)
-    {L : RealRun → (linuxOS vvar vdso fa).K → List State → List (linuxOS vvar vdso fa).K → Prop}
-    (hTV : TrustVP vvar vdso fa real D tidOf main F base lb img sealOff L) :
-    ∀ (x : RealRun), D.Executes x →
-      ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
-        SeqViewV1Data (linuxOS vvar vdso fa) real D tidOf main x k0 ys ks ∧ L x k0 ys ks ∧
+    (x : RealRun) (k0 : OSWitness.Linux.LinuxK) (ys : List State) (ks : List OSWitness.Linux.LinuxK)
+    (hlen : ks.length = ys.length + 1)
+    (hT : TrustVBody vvar vdso fa real D tidOf main F base lb img sealOff x ys ks) :
         CardLtbV1Body I hI inv vvar vdso fa D tidOf main F base lb img sealOff flow
           (CertiFFI.Card.CardFrame (linuxOS vvar vdso fa).space F (fun _ => False) 0)
           (fun u0 => CertiFFI.Card.CardOwnWrites (fun _ => False) (CertiFFI.Card.OS.Standard.abiView u0).sp 0)
           x k0 ys ks := by
-  intro x hx'
-  obtain ⟨k0, ys, ks, hV, hLx, h⟩ := card_v1T I hI inv hCL hS4 hP hClean hDraws base lb
+  have h := card_viewT I hI inv hCL hS4 hP hClean hDraws base lb
     img hfull
     (card_hRes I hI inv base
       (fun a0 a1 a2 a3 b0 b1 b2 b3 g0 k p t s' k' hB he hev hv hFc hR =>
@@ -202,8 +193,7 @@ theorem card_v1C'P {vvar vdso : VA}
       exact ⟨presV1_trans hpres (presV1_of_regFrameV1 hels (regFrameV1_of_eq hreg)),
         fun va hF hlo => ((hP help).2.2.2.2 va hF).trans (hcont va hF hlo),
         fun _ => (hP help).1.feat⟩)
-    sealOff hTV x hx'
-  refine ⟨k0, ys, ks, hV, hLx, ?_⟩
+    sealOff x ys ks hlen hT
   intro i0 s0 kE a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret hs0 hkE hel0 hU hSeal hFc i hwin hi hnb hns
   have hfr : ∀ k s, FrameInv vvar vdso fa F s0 kE k s →
       CardFrame (linuxOS vvar vdso fa).space F (fun _ => False) 0 kE (userSide s0) k (userSide s) :=
@@ -218,6 +208,35 @@ theorem card_v1C'P {vvar vdso : VA}
   · exact .inl ⟨hq, hB⟩
   · exact .inr (.inl ⟨hpc, hF.2, hfr k s hG⟩)
   · exact .inr (.inr hel)
+
+open OSWitness.Linux (linuxOS) in
+include hCL hS4 hP hClean hDraws in
+/-- **F4, generalized over a per-view fact `L` of the trusted view** (`TrustVP … L`; `L` is carried
+to the same view in the conclusion). `card_v1C'` is `L := True`; the launch-bound card is
+`L := LaunchPin`. -/
+/- F4: the lessThanBit card with its frame (`CardLtbV1F`, `W := ⊥`, `depth := 0`): at return,
+`PreservedV1` and the content of every `F` byte are the entry's; every own card cycle (from a
+TrustV endpoint) leaves every low-half byte of the EL0 view unchanged. Premise: `TrustV`. Citation
+side condition `hFlow`: `F` lies in the low half (bit 55 clear; the cited frame region). -/
+theorem card_v1C'P {vvar vdso : VA}
+    {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
+    {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tidOf : Nat → Nat} {main : Nat}
+    {F : VA → Prop} (base lb : BitVec 64) (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image)
+    (hfull : inv = Words.invNoLs64) (sealOff : Nat)
+    (hFlow : LowHalfFootprint F)
+    {L : RealRun → (linuxOS vvar vdso fa).K → List State → List (linuxOS vvar vdso fa).K → Prop}
+    (hTV : TrustVP vvar vdso fa real D tidOf main F base lb img sealOff L) :
+    ∀ (x : RealRun), D.Executes x →
+      ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
+        SeqViewV1Data (linuxOS vvar vdso fa) real D tidOf main x k0 ys ks ∧ L x k0 ys ks ∧
+        CardLtbV1Body I hI inv vvar vdso fa D tidOf main F base lb img sealOff flow
+          (CertiFFI.Card.CardFrame (linuxOS vvar vdso fa).space F (fun _ => False) 0)
+          (fun u0 => CertiFFI.Card.CardOwnWrites (fun _ => False) (CertiFFI.Card.OS.Standard.abiView u0).sp 0)
+          x k0 ys ks := by
+  intro x hx
+  obtain ⟨k0, ys, ks, hV, hLx, hT⟩ := hTV x hx
+  exact ⟨k0, ys, ks, hV, hLx, card_viewFrame I hI inv hCL hS4 hP hClean hDraws base lb img hfull
+    sealOff hFlow x k0 ys ks hV.2.2.1 hT⟩
 
 open OSWitness.Linux (linuxOS) in
 include hCL hS4 hP hClean hDraws in
