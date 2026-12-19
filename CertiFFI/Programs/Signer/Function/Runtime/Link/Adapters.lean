@@ -44,15 +44,14 @@ omit inp in
 private theorem classified {log : List ConcurrencyInterfaceV1.Event}
     (walk : Thread.CoveredTTW Thread.armCls log) {e} (he : e ∈ log) :
     SealCovered e := by
-  have h := walk e he
-  unfold SealCovered
-  split
-  · trivial
-  · rcases h with h | h
-    · exact h
-    · split at h
-      · contradiction
-      · contradiction
+  rcases walk e he with ordinary | walkWrite
+  · unfold SealCovered
+    split
+    · trivial
+    · exact ordinary
+  · split at walkWrite
+    · exact True.intro
+    · exact walkWrite.elim
 
 /-- Under the per-log TTW condition, classification is automatic. This leaves
 precisely the local address bounds, even when the log has walk writes. -/
