@@ -85,7 +85,7 @@ attribute [local instance high] SveV1Closed.modelFacts_Model_Regime
 attribute [local instance high] SveV1Closed.modelFacts_Model_SimdAccess
 attribute [local instance high] SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
-private theorem userSide_stQ : userSide stQ = userSide CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS := by
+theorem userSide_stQ : userSide stQ = userSide CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS := by
   have hc := CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealIrqWitness.cfgAt_stQ
   have hm := CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealIrqWitness.memOf_stQ
   have hr : OSWitness.Machine.userRegs stQ = OSWitness.Machine.userRegs CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS := by
@@ -101,7 +101,7 @@ private theorem userSide_stQ : userSide stQ = userSide CertiFFI.Programs.Signer.
     funext va; exact CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealIrqWitness.el0ReadByte_stQ va
   simp only [userSide, hr, hmap, hmem]
 
-private theorem cardEntryU_stQ :
+theorem cardEntryU_stQ :
     CardEntryU CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.sealLR 0 0 0 CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.sealLR 0 0 0 0x80#64 0#64 0#64 0#64
       0x80#64 imgW (userSide stQ) := by
   rw [userSide_stQ]; exact cardEntryU_stS
@@ -110,7 +110,7 @@ private theorem objVA (i : Nat) (_hi : i < 32) :
     (0#64 : BitVec 64) + 8 + BitVec.ofNat 64 i = BitVec.ofNat 64 (8 + i) := by
   apply BitVec.eq_of_toNat_eq; simp [Nat.add_mod]
 
-private theorem cardEntryS_stQ : CardEntryS 0x80#64 0#64 0#64 stQ where
+theorem cardEntryS_stQ : CardEntryS 0x80#64 0#64 0#64 stQ where
   rdd := by rw [CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealIrqWitness.seeReset_stQ]; exact CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealIrqWitness.readDescDisjoint
   leafA := fun i hi _ => by
     rw [CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealIrqWitness.seeReset_stQ, objVA i hi]
