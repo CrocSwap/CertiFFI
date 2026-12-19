@@ -9,9 +9,18 @@ namespace CertiFFI.Programs.Signer.Runtime.T3
 open CertiFFI.Programs.Signer.Function.Deploy
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Linux
 
+/-- Unpack the public fprog format with explicit interface types. -/
+theorem fprog_words (i : CallInput LinuxK Nat) (prog : List Nat) :
+    FprogAt i prog ↔
+      readLE (space.content i.k i.user) (i.args 2) 2 = some prog.length ∧
+      ∃ p, readLE (space.content i.k i.user) (i.args 2 + 8#64) 8 = some p ∧
+        ∀ j (h : j < prog.length), readLE (space.content i.k i.user)
+          (BitVec.ofNat 64 p + BitVec.ofNat 64 (8 * j)) 8 = some prog[j] := Iff.rfl
+
 /-- Two reads of the same fprog in the same pre-call view identify the same list. -/
 theorem filter_unique {i : CallInput LinuxK Nat} {xs ys : List Nat}
     (a : FprogAt i xs) (b : FprogAt i ys) : xs = ys := by
+  rw [fprog_words] at a b
   obtain ⟨hx, p, hp, wx⟩ := a
   obtain ⟨hy, q, hq, wy⟩ := b
   have h := Option.some.inj (hp.symm.trans hq)
@@ -27,6 +36,19 @@ theorem filter_install {i : CallInput LinuxK Nat} {e : CallEffect LinuxK} {u : U
     (ok : e.ret = .ok 0) (image : FprogAt i SealFacts.filterWords) :
     ∃ fds, e.k' = { i.k with seccompFilters := SealFacts.filterWords :: i.k.seccompFilters,
                              fds := fds } := by
+  -- Expose the return split locally, without citing an internal Linux match helper.
+  change ∃ e' u', .done e u = @CallResult.done LinuxK e' u' ∧ e'.mapEdits = [] ∧
+    e'.Framed i.user u' ∧ (∀ b ∈ e'.writes, b ∈ seccompWrites i.args) ∧
+    (match e'.ret with
+    | .ok v =>
+        if fdArg (i.args 0) = seccompSetModeFilter then
+          (∃ prog fds, 1 ≤ prog.length ∧ prog.length ≤ bpfMaxInsns ∧ FprogAt i prog ∧
+            e'.k' = { i.k with seccompFilters := prog :: i.k.seccompFilters, fds := fds }) ∨
+          (v ≠ 0 ∧ e'.k' = i.k)
+        else if fdArg (i.args 0) = seccompSetModeStrict then
+          v = 0 ∧ e'.k' = { i.k with seccompStrict := true }
+        else e'.k' = i.k ∧ e'.writes = seccompWrites i.args
+    | .err n => n ∈ seccompErrnos ∧ e'.k' = i.k) at row
   obtain ⟨e', u', eq, _, _, _, result⟩ := row
   cases eq
   simp only [ok, op, ite_true] at result

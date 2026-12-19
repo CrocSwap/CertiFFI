@@ -25,7 +25,7 @@ private theorem words (r : UserRegs) (prev : List (List Nat)) :
   have hm : space.content (input r prev).k (input r prev).user = byte := by
     funext a
     simp [AddrSpaceSpec.content, input, byte]
-  unfold FprogAt
+  rw [fprog_words]
   simp only [hm]
   change readLE byte 256 2 = _ ∧ _
   refine ⟨by decide +kernel, 512, ?_, ?_⟩
