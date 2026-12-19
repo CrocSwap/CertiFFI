@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Log
-public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+public import CertiFFI.Card.Bridge.Sail.AbstractRealRat
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildDefs
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImageDefs
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.CloneMov
@@ -15,7 +15,6 @@ open IsaWitness.ModelIface.Arch.Export.QuietPoll
 open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
 open OSWitness.Machine
 set_option autoImplicit false
-attribute [local instance] D2049.RatCarrier.ratReal D2049.RatCarrier.ratLaws
 
 /-- Common cycle-start conditions. Incoming BTYPE belongs to each site's
 BTI check, since an indirect branch can leave it nonzero. -/
