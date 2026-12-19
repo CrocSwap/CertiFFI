@@ -31,7 +31,7 @@ theorem initialized_system :
       rdd_stM leafObj_stM leafObj_stM (EntryPlatform.WalkExample.walks _)
   exact ⟨entry, residentX_stM, ContractRepack.sysCfg_of_cardEntryS _ _ _ _ entry⟩
 
-/-- A pending type blocks both projections even with the matched chip, A64
+/-- A pending type blocks SysCfgR and CardEntryS even with the matched chip, A64
 latch, current BTYPE and PC of the example. -/
 theorem pending_system :
     ∃ bad : State, bad.regs._PC = stS.regs._PC ∧
