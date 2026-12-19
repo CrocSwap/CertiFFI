@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferLayout
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Run
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Witness
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Scope
@@ -140,5 +141,47 @@ theorem missing_byte (k : Bool) (o : Nat) (ho : o = 0 ∨ o = 0x40)
     LimbPAs (BitVec.ofNat 64 o) secK (stK k) ∧
     ¬ LimbPAs (BitVec.ofNat 64 o) (fun p => secK p ∧ p ≠ 0x20000 + (o + 8 + i)) (stK k) :=
   ⟨CT0Entry.limbPAs_stK k o ho, fun h => (necessary_byte k o ho i hi h).2 rfl⟩
+
+/-- The secret set is exactly the operand read PAs on both sides. -/
+theorem exact_sec (k : Bool) : operandPAs (stK k) 0#64 0x40#64 = secK := by
+  funext q
+  apply propext
+  have a := CT0Entry.limbPAs_stK k 0 (.inl rfl)
+  have b := CT0Entry.limbPAs_stK k 0x40 (.inr rfl)
+  refine ⟨operand_subset a b q, ?_⟩
+  have covered (o : Nat) (ho : o = 0 ∨ o = 0x40) (i : Nat) (hi : i < 32) :
+      operandPAs (stK k) 0#64 0x40#64 (0x20000 + (o + 8 + i)) := by
+    apply necessary_byte k o ho i hi
+    intro j hj
+    obtain ⟨ok, leaf, _⟩ := CT0Entry.limbPAs_stK k o ho j hj
+    exact ⟨ok, leaf, operand_read (by rcases ho with rfl | rfl <;> simp) j hj⟩
+  intro h
+  unfold secK at h
+  rcases h with h | h
+  · have p := covered 0 (.inl rfl) (q - 0x20008) (by omega)
+    rwa [show 0x20000 + (0 + 8 + (q - 0x20008)) = q by omega] at p
+  · have p := covered 0x40 (.inr rfl) (q - 0x20048) (by omega)
+    rwa [show 0x20000 + (0x40 + 8 + (q - 0x20048)) = q by omega] at p
+
+/-- Moving just the first operand base to 0x78 makes its first limb
+overlap the first fetched word. This tests the PA predicate alone. -/
+theorem code_collision (k : Bool) :
+    CodePAs 0x80#64 (operandPAs (stK k) 0#64 0x40#64) (stK k) ∧
+    ¬ CodePAs 0x80#64 (operandPAs (stK k) 0x78#64 0x40#64) (stK k) := by
+  refine ⟨by rw [exact_sec]; exact CT0Run.codePAs_stK k, fun h => ?_⟩
+  apply (CT0Run.codePAs_iff k _).mp h 0 (by decide)
+  refine ⟨0x78#64, .inl rfl, 0, by decide, ?_⟩
+  change el0ReadPA? (stK k) (BitVec.ofNat 64 0x80) = some (0x20000 + 0x80)
+  have ok := (CT0WF.codeByte_stK k 0x80 (by decide) (by decide)).1
+  cases hc : cfgAt (stK k) (BitVec.ofNat 64 0x80) with
+  | none => simp [el0ReadByte?, hc] at ok
+  | some c =>
+    cases hr : okResult (translate c (memOf (stK k)) ⟨false, true, false, true⟩
+        (BitVec.ofNat 64 0x80)) with
+    | none => simp [el0ReadByte?, hc, hr] at ok
+    | some pair =>
+      obtain ⟨q, u⟩ := pair
+      have eq := LtbCt0Witness.readPA_stK k 0x80 (by decide) c hc q u hr
+      simp [el0ReadPA?, hc, hr, eq]
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer

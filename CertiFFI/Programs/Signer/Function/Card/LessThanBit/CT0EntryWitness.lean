@@ -158,8 +158,9 @@ theorem distinct_condA (k : Bool) :
     (hDraws := CT0WF.canon_drawsSafe I0 hI0 Rat)
     _ _ _ _ _ _ _ _ _ _ _ _ _ imgW secK CT0Entry.r0K (stK k)
     (EntryTransfer.ct_user k) (EntryTransfer.ct_system k) (CT0WF.entryRun k).el0
-    (CT0WF.limbPAs k _ 0 rfl (.inl rfl)) (CT0WF.limbPAs k _ 0x40 rfl (.inr rfl))
-    (CT0Run.codePAs_stK k) _ (by decide) (by decide) CT0WF.quiet (CT0Entry.walkBase_stK k)
+    (by rw [← EntryTransfer.exact_sec k]; exact EntryTransfer.operand_read (.inl rfl))
+    (by rw [← EntryTransfer.exact_sec k]; exact EntryTransfer.operand_read (.inr rfl))
+    (by rw [← EntryTransfer.exact_sec k]; exact (EntryTransfer.code_collision k).1) _ (by decide) (by decide) CT0WF.quiet (CT0Entry.walkBase_stK k)
   exact CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.tablesPublic_stK
     k _ (fun p hp => by unfold secK; omega)
 
