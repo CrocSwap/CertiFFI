@@ -20,6 +20,11 @@ abbrev decEntry : BitVec 64 := @site{decV2Entry}#64
 /-- `mi_free`'s link address in `d69f2a75`. -/
 abbrev mfEntry : BitVec 64 := @site{freeMiEntry}#64
 
+/-- `_mi_page_map` ADRP page, L1 slot, and exclusive byte limit in `d69f2a75`. -/
+abbrev mapPage : BitVec 64 := @site{freePage}#64
+abbrev mapSlot : BitVec 64 := @site{freeSlot}#64
+abbrev mapLimit : Nat := @site{freeLimit}
+
 /-- Byte length of `lean_dec_ref_cold` (80 words). -/
 abbrev decLen : Nat := 320
 
