@@ -20,13 +20,15 @@ noncomputable section
 
 /-- Singleton synthetic execution. A bare launch with empty footprint,
 no transitions and empty output satisfies the link for every projection. -/
-theorem emptyLink (r : LaunchRecord) (F : ArmFull.Feature → Bool) (P : CycleProj) :
-    let x := runN r.main launch [] ([],[])
+theorem emptyLinkAt (r : LaunchRecord) (F : ArmFull.Feature → Bool) (P : CycleProj)
+    (s : IsaWitness.Std.State)
+    (init : r.os.launch.init s (V1LaunchK.launchKFor s (r.tidOf r.main)) (r.tidOf r.main)) :
+    let x := runN r.main s [] ([],[])
     let D := signerD r [] (fun _ => []) F (· = x)
     D.Executes x ∧ ExecSingleThread r.os D r.main ∧ TrustLink r.os Rat D r.tidOf P r.main := by
   intro x D
-  have start : x.start r.main = some launch := ite_eq_left rfl
-  let k := k0 (fun _ => none) (r.tidOf r.main)
+  have start : x.start r.main = some s := ite_eq_left rfl
+  let k := V1LaunchK.launchKFor s (r.tidOf r.main)
   refine ⟨rfl, ?_, ?_⟩
   · intro y h
     change y = x at h
@@ -35,7 +37,7 @@ theorem emptyLink (r : LaunchRecord) (F : ArmFull.Feature → Bool) (P : CyclePr
   intro y h _
   change y = x at h
   subst y
-  refine ⟨k,[],[k],k,⟨launch,start,init_k0 _ _ _ _ _⟩,?_,?_,?_,rfl,rfl⟩
+  refine ⟨k,[],[k],k,⟨s,start,init⟩,?_,?_,?_,rfl,rfl⟩
   · intro s _
     refine ⟨?_,?_,?_⟩
     · intro va
@@ -51,6 +53,12 @@ theorem emptyLink (r : LaunchRecord) (F : ArmFull.Feature → Bool) (P : CyclePr
     exact ⟨rfl,rfl⟩
   · change [] = (if r.main = r.main then [] else ([] : List IsaWitness.Std.State)).map userSide
     rw [ite_eq_left rfl]; rfl
+
+theorem emptyLink (r : LaunchRecord) (F : ArmFull.Feature → Bool) (P : CycleProj) :
+    let x := runN r.main launch [] ([],[])
+    let D := signerD r [] (fun _ => []) F (· = x)
+    D.Executes x ∧ ExecSingleThread r.os D r.main ∧ TrustLink r.os Rat D r.tidOf P r.main :=
+  emptyLinkAt r F P launch (init_k0 _ _ _ (fun _ => none) _)
 
 end
 end CertiFFI.Programs.Signer.Runtime.SealCycle
