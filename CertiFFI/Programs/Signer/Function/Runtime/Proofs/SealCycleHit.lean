@@ -6,6 +6,8 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycleJuncti
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycleConditions
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.CardImageSigner
 
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycleBefore
+
 public section
 namespace CertiFFI.Programs.Signer.Runtime.SealCycle
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
@@ -49,8 +51,8 @@ theorem directHit {j n bits : Nat} {t : RunStep} {c : CycleObs} {kS : LinuxK} {v
     (other : ∀ a, endpoint x r.main seq j = some a →
       a.choiceState = c.pre.choiceState ∧ a.choiceOcc = c.pre.choiceOcc ∧
       a.cycleCount = c.pre.cycleCount ∧ a.sailOutput = c.pre.sailOutput ∧ a.events = c.pre.events)
-    (initial : FrameSafe r.base Facts.sealOff (userSide {s with mem := x.init}))
-    (posts : ∀ (i : Nat) (u : RunStep), i < j → seq[i]? = some u → u.n = r.main →
+    (initial : 0 < j → FrameSafe r.base Facts.sealOff (userSide {s with mem := x.init}))
+    (posts : ∀ (i : Nat) (u : RunStep), i + 1 < j → seq[i]? = some u → u.n = r.main →
       u.env = false → FrameSafe r.base Facts.sealOff (userSide u.post))
     (lower : SealFacts.minBits ≤ bits) (upper : bits ≤ SealFacts.maxBits)
     (width : read64 v (r.base + BitVec.ofNat 64 SealFacts.maxAddressOff) =
@@ -83,16 +85,10 @@ theorem directHit {j n bits : Nat} {t : RunStep} {c : CycleObs} {kS : LinuxK} {v
     (fun _ _ recAt => recordedSail c2 isa range hx recAt) states last out hj kind idx hit obs hk
     (History.before_cycle hk adj) stop lower upper width bytes scan hseal ?_
     (fun kp => (signerPin launch start entry image _ kp).2) body
-  intro i a _ ha
-  refine (guard_iff (main := r.main) (seq := seq.take j) x rfl).mpr ⟨?_,?_⟩ i a ha
-  · intro w hw
-    cases Option.some.inj (start.symm.trans hw)
-    exact initial
-  · intro m u hm
-    rw [List.getElem?_take] at hm
-    split at hm
-    · exact posts m u (by assumption) hm
-    · cases hm
+  refine (before_iff x adj).mpr ⟨?_,posts⟩
+  intro pos w hw
+  cases Option.some.inj (start.symm.trans hw)
+  exact initial pos
 
 end CertiFFI.Programs.Signer.Runtime.SealCycle
 end
