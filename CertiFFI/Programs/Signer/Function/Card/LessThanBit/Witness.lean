@@ -20,8 +20,8 @@ SSBS 1). It is deliberately degenerate (`pa = pb = 0`, so both objects are the s
 code page, with limbs `sealLR, 0, 0, 0`): it exists to show the clauses are jointly satisfiable,
 not to model a realistic call. Model-level, not Linux-realizable: the seal record and the objects
 sit at VA `0..0x27`, below Linux's `mmap_min_addr` (burn-3 19:40Z, D-SEALMARK; runtime-arch
-870c054). With `base = lb = 0x80`, `pa = pb = 0`, `ret = 0`, the kernel state
-`kW tid` (sve-v W6a's launch record `launchKFor stS tid`, nothing pending, with thread `tid`'s rseq
+870c054). With `base = lb = 0x80`, `pa = pb = 0`, `ret = 0`, the launch example uses `execW tid`.
+The separate example uses `kW tid` (thread `tid` with its rseq
 area registered at `rseqW = 0x140`, burn-3 cond 3: the real branch of `RseqCsIsolated`) and the
 footprint `FW = InFc 0x80 0 0` (so `Fc ⊆ F` holds trivially, `fc_sub`):
 
@@ -33,9 +33,9 @@ footprint `FW = InFc 0x80 0 0` (so `Fc ⊆ F` holds trivially, `fc_sub`):
   registered: `rseq_cs` (`[0x148, 0x150)`) reads `0`, is in the low half, lies in an anonymous
   read-write region (no vvar byte at any alias), with no sync location and no owner; the kernel fields
   `[0x140, 0x15c)` miss `FW`;
-* `launch_stS`: the Linux launch admits `stS` with `kW tid`;
+* `launch_stS`: the Linux launch admits `stS` with `execW tid`;
 * `trustV_launch`: `TrustV`'s body, verbatim, holds for the run `runW` that starts at `stS` and
-  stops there (`ys = []`, `ks = [kW]`, sve-v W6b), with every clause at its one view state;
+  stops there (`ys = []`, `ks = [execW]`, sve-v W6b), with every clause at its one view state;
 * `trustV_of_executes` / `trustV_v1`: so `TrustV` itself holds for every deployment whose only
   execution is `runW` (reviewer-2 MED-A: `card_v1T`'s `hTV` is inhabited by
   `trustV_of_executes` for any `D` with that `Executes`). `trustV_v1` is the `v1Deploy` instance;
@@ -289,11 +289,23 @@ private theorem launchRegs_stS :
 private theorem resumeBase_stS : ResumeBase CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS := by
   unfold ResumeBase; decide +kernel
 
-/-- **The launch at the witness**: Linux's launch admits `stS` with `kW tid`. -/
+/-- The rseq-specific conditions at exec have no registered area.
+The separate registered proofs above exercise the nonempty case. -/
+private theorem quiet_execW (tid : Nat) :
+    LinuxQuiet tid FW (execW tid) (userSide CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS) ∧
+      RseqCsIsolated tid (execW tid) := by
+  have h := linuxQuiet_kW tid
+  refine ⟨⟨h.handled,h.single,?_,?_,h.lazy⟩,?_⟩
+  all_goals
+    intro a reg
+    rw [execW_unregistered] at reg
+    cases reg
+
+/-- **The launch at the witness**: Linux's launch admits `stS` with `execW tid`. -/
 theorem launch_stS (vvar vdso : OSWitness.Machine.VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction)
     (tid : Nat) :
-    (OSWitness.Linux.linuxOS vvar vdso fa).launch.init CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS (kW tid) tid :=
+    (OSWitness.Linux.linuxOS vvar vdso fa).launch.init CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS (execW tid) tid :=
   ⟨launchRegs_stS, V1LaunchK.launchKFor_launchK _ _, resumeBase_stS, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.btype,
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.dit, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.ssbs, rfl⟩
 
@@ -307,13 +319,13 @@ theorem trustV_launch (vvar vdso : OSWitness.Machine.VA)
     (real : Type) [SailReal real] (D : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa))
     (tidOf : Nat → Nat) (main : Nat) (sealOff : Nat) :
     SeqViewV1Data (OSWitness.Linux.linuxOS vvar vdso fa) real D tidOf main
-      (runW vvar vdso fa (tidOf main) main) (kW (tidOf main)) [] [kW (tidOf main)] ∧
+      (runW vvar vdso fa (tidOf main) main) (execW (tidOf main)) [] [execW (tidOf main)] ∧
     ∀ (i0 : Nat) (s0 : State) (a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret : BitVec 64),
       prevState (runW vvar vdso fa (tidOf main) main) main [] i0 = some s0 →
       s0.regs.PSTATE.EL = 0#2 →
       CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 0x80#64 pa pb ret 0x80#64 imgW (userSide s0) →
       Sealed 0x80#64 sealOff (userSide s0) →
-      (∀ k, [kW (tidOf main)][i0]? = some k → LinuxQuiet (tidOf main) FW k (userSide s0) ∧
+      (∀ k, [execW (tidOf main)][i0]? = some k → LinuxQuiet (tidOf main) FW k (userSide s0) ∧
         RseqCsIsolated (tidOf main) k) ∧
       (∀ i s, InWindow (runW vvar vdso fa (tidOf main) main) main [] i0 ret i →
         prevState (runW vvar vdso fa (tidOf main) main) main [] i = some s →
@@ -322,7 +334,7 @@ theorem trustV_launch (vvar vdso : OSWitness.Machine.VA)
         InWindow (runW vvar vdso fa (tidOf main) main) main [] i0 ret (i + 1) →
         prevState (runW vvar vdso fa (tidOf main) main) main [] i = some s →
         ([] : List State)[i]? = some s' →
-        [kW (tidOf main)][i]? = some k → [kW (tidOf main)][i + 1]? = some k' →
+        [execW (tidOf main)][i]? = some k → [execW (tidOf main)][i + 1]? = some k' →
         OwnStepW (OSWitness.Linux.linuxOS vvar vdso fa)
           (fun k s kp p => p.regs.PSTATE.EL = 0#2 →
             CardEntryS 0x80#64 pa pb p ∧ ResidentX 0x80#64 pa pb p ∧
@@ -336,7 +348,7 @@ theorem trustV_launch (vvar vdso : OSWitness.Machine.VA)
   have hpb : pb = 0#64 := hU.x1.symm.trans cardEntryU_stS.x1
   subst hpa hpb
   refine ⟨fun k hk => ?_, fun i s _ hs _ => ?_, fun _ _ _ _ _ _ _ _ hy => by simp at hy⟩
-  · cases hk; exact ⟨linuxQuiet_kW _, rseqIso_kW _⟩
+  · cases hk; exact quiet_execW _
   · obtain ⟨-, rfl⟩ := V1LaunchView.launchRun_prevState (OSWitness.Linux.linuxOS vvar vdso fa) hs
     exact ⟨cardEntryS_stS, residentX_stS⟩
 
@@ -349,7 +361,7 @@ theorem trustV_of_executes (vvar vdso : OSWitness.Machine.VA)
     TrustV vvar vdso fa real D tidOf main FW 0x80#64 0x80#64 imgW sealOff := by
   intro x h
   obtain rfl := hx x h
-  exact ⟨kW (tidOf main), [], [kW (tidOf main)],
+  exact ⟨execW (tidOf main), [], [execW (tidOf main)],
     trustV_launch vvar vdso fa real D tidOf main sealOff⟩
 
 /-- `TrustV` at the v1 deployment whose one execution is `runW` (its other parameters as given). -/
