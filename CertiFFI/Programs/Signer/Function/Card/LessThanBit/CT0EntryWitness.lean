@@ -161,8 +161,8 @@ theorem distinct_condA (k : Bool) :
     (by rw [← EntryTransfer.exact_sec k]; exact EntryTransfer.operand_read (.inl rfl))
     (by rw [← EntryTransfer.exact_sec k]; exact EntryTransfer.operand_read (.inr rfl))
     (by rw [← EntryTransfer.exact_sec k]; exact (EntryTransfer.code_collision k).1) _ (by decide) (by decide) CT0WF.quiet (CT0Entry.walkBase_stK k)
-  exact CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.tablesPublic_stK
-    k _ (fun p hp => by unfold secK; omega)
+  rw [← EntryTransfer.exact_sec k]
+  exact EntryTransfer.operand_tables (EntryTransfer.ct_system k)
 
 /-- Both paired entries reject a one-byte shift of either object and a
 secret classification on any single code byte. The positive entries and

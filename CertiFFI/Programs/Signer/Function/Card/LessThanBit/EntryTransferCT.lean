@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferTables
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferLayout
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Run
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Witness
@@ -183,5 +184,38 @@ theorem code_collision (k : Bool) :
       obtain ⟨q, u⟩ := pair
       have eq := LtbCt0Witness.readPA_stK k 0x80 (by decide) c hc q u hr
       simp [el0ReadPA?, hc, hr, eq]
+
+open IsaWitness.Release.TwoRun
+open LtbCt0Witness (stF)
+open LtbWitness (stC byteC)
+
+private theorem table_read :
+    (match cfgAt stC 0x80#64 with
+      | none => false
+      | some c => !(translate c byteC ⟨true, false, false, true⟩ 0x80#64).reads.isEmpty) =
+    true := by decide +kernel
+
+/-- The exact set works, but enlarging it by even the final byte of a
+descriptor read during the first fetch breaks TablesPublic. -/
+theorem table_collision (k : Bool) :
+    TablesPublic (fun p => ¬ secK p) (stF k) ∧
+    ∃ q, ¬ secK q ∧ ¬ TablesPublic (fun p => ¬ (secK p ∨ p = q)) (stF k) := by
+  have ok : TablesPublic (fun p => ¬ secK p) (stF k) := by
+    rw [← exact_sec k]
+    exact operand_tables (ct_system k)
+  refine ⟨ok, ?_⟩
+  have first := table_read
+  cases hc : cfgAt stC 0x80#64 with
+  | none => simp [hc] at first
+  | some c =>
+    have cfg : cfgAt (stF k) 0x80#64 = some c := (LtbCt0Witness.cfgAt_fetch k _).trans hc
+    cases hr : (translate c byteC ⟨true, false, false, true⟩ 0x80#64).reads with
+    | nil => simp [hc, hr] at first
+    | cons a rest =>
+      have rd : a ∈ (translate c (memOf (stF k)) ⟨true, false, false, true⟩ 0x80#64).reads := by
+        rw [LtbCt0Witness.translate_fetch k _ _ hc, CT0WF.ltbMem, hr]
+        exact List.mem_cons_self
+      exact ⟨a + 7, ok _ _ _ cfg a rd 7 (by decide),
+        fun h => h _ _ _ cfg a rd 7 (by decide) (.inr rfl)⟩
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
