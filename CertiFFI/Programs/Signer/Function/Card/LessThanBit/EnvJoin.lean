@@ -22,6 +22,13 @@ namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
 set_option linter.unusedSectionVars false
 set_option autoImplicit false
 
+/-- An environment chain keeps the registers (`SameRM` at each link, `q'.regs = q.regs`). -/
+theorem envChain_regs {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid} {k k' : O.K}
+    {s p : State} (h : EnvChain O D tid k s k' p) : p.regs = s.regs := by
+  induction h with
+  | done h => exact h.1.symm
+  | env h1 _ hq _ _ ih => exact ih.trans (hq.trans h1.1.symm)
+
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
   [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
@@ -78,13 +85,6 @@ variable (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
 
 section EnvJoin
 open OSWitness.Linux (linuxOS)
-
-/-- An environment chain keeps the registers (`SameRM` at each link, `q'.regs = q.regs`). -/
-theorem envChain_regs {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid} {k k' : O.K}
-    {s p : State} (h : EnvChain O D tid k s k' p) : p.regs = s.regs := by
-  induction h with
-  | done h => exact h.1.symm
-  | env h1 _ hq _ _ ih => exact ih.trans (hq.trans h1.1.symm)
 
 include hCL hS4 hP hClean hDraws in
 /-- **B2, `hEnv` of `card_v1T`, discharged.** An environment chain from a line state
