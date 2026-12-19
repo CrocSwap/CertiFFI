@@ -36,7 +36,10 @@ theorem framed_input :
       CardEntryS 0x80#64 0#64 0x40#64 t ∧ SysCfgR t ∧ SysCfgM t ∧
       ResidentX 0x80#64 0#64 0x40#64 t ∧
       bad = { t with regs := ArmFull.Register.BTypeNext.set 1#2 t.regs } ∧ ¬ SysCfgR bad := by
-  obtain ⟨-, _, _, _, t, start, avoid, step⟩ := CT0EntryWitness.first_cycle_input
+  obtain ⟨entry, _, _, _, t, _, _, raw⟩ := CT0EntryWitness.first_cycle_input
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, inv, _⟩ := entry.1
+  obtain ⟨_, _, _, start, avoid, step⟩ := frame_of_ready (p := stK true) (t := t)
+    (by decide) inv.2 raw.1 raw.2.2.2
   obtain ⟨entry, resident⟩ := after_frame_resident (ct_system true) (resident_ct true) start avoid step
   obtain ⟨reg, mem⟩ := ContractRepack.sysCfg_of_cardEntryS _ _ _ _ entry
   refine ⟨t, _, step, entry, reg, mem, resident, rfl, fun h => ?_⟩
