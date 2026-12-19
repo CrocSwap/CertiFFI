@@ -126,13 +126,14 @@ theorem cloneStop (vvar vdso : VA) (real : Type) [SailReal real] [SailReal.Laws 
     ∃ (x : RealRun) (h : History) (z : Stop),
       x = cycleRun (linuxOS vvar vdso seccompFa) stP s1 k ∧ h.seq = [⟨0, false, .cycle, stP, s1⟩] ∧
       z.pre = s1 ∧ z.reason = .killed (linuxOS vvar vdso seccompFa).calls.sigsys true ∧
+      z.cause = .seccompKill ∧ z.termOut = ([], []) ∧
       (linuxOS vvar vdso seccompFa).SvcEvent (userSide t) k (0 : Nat) (.terminal z.reason) ∧
       Cut id 0 [SealFacts.filterWords] x k h.seq ∧
       Observed real atomicOK stP k 0 x h ∧ Ystep vvar vdso seccompFa real D id h ∧
       h.seq.length = 1 ∧ (∀ (i : Nat) (a : RunStep), h.seq[i]? = some a → a.kind = .cycle) ∧
       SingleThread 0 x ∧ (∀ i m, ¬ h.birth i m) ∧ h.ks[h.seq.length]? = some k ∧
       Endpoint (linuxOS vvar vdso seccompFa) real (0 : Nat) (KillEffects (linuxOS vvar vdso seccompFa)) k s1 x (some z) ∧ z.via = .entry t ∧
-      Narrow (linuxOS vvar vdso seccompFa) k z t .seccompKill ∧
+      Narrow (linuxOS vvar vdso seccompFa) k (0 : Nat) z t .seccompKill ∧
       OSWitness.Standard.Call.CallStep (linuxOS vvar vdso seccompFa) real D (0 : Nat) (.running k stP) (.running k s1) ∧
       OSWitness.Standard.Call.CallStep (linuxOS vvar vdso seccompFa) real D (0 : Nat) (.running k s1) (.ended .seccompKill) := by
   obtain ⟨_, l, _, _⟩ := B5Witness.linuxLaunch_init_admits

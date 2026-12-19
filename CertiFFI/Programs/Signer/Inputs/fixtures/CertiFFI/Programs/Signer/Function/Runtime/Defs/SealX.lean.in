@@ -254,7 +254,7 @@ def Project (x : RealRun) (k : LinuxK) (s : State) (ys : List State) (ks : List 
     ∃ kf sf, IndexedView r.os real D (r.tidOf r.main) r.main s k
       b.history.seq b.history.ks ks kf sf ∧
       b.history.ks.getLast? = some kf ∧
-      OSWitness.Standard.D2633.EndpointF r.os real S.termFP (r.tidOf r.main) kf sf x b.ending
+      OSWitness.Deploy.EndpointF r.os real S.termFP (r.tidOf r.main) kf sf x b.ending
 
 /-- All D executions and all receipts, including empty and failing prefixes.
 The setup, deployment and source are scoped to a at this application. -/
@@ -274,7 +274,7 @@ def TotalProjection : Prop :=
     IndexedView r.os real D (r.tidOf r.main) r.main b.start b.kernel
       b.history.seq b.history.ks ks kf sf ∧
     b.history.ks.getLast? = some kf ∧
-    OSWitness.Standard.D2633.EndpointF r.os real S.termFP (r.tidOf r.main) kf sf b.run b.ending
+    OSWitness.Deploy.EndpointF r.os real S.termFP (r.tidOf r.main) kf sf b.run b.ending
 
 def SealHeap : Prop :=
   leanHeapPremiseM2 r real D (X g a) (Project r real D S)

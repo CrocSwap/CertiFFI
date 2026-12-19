@@ -718,7 +718,7 @@ theorem card_v1X {vvar vdso : VA}
           BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
           base g0 p)
     (hSingle : ExecSingleThread (linuxOS vvar vdso fa) D main)
-    (hTrust : Trust (linuxOS vvar vdso fa) real D tidOf main) (hx' : D.Executes x) :
+    (hTrust : TrustV0 (linuxOS vvar vdso fa) real D tidOf main) (hx' : D.Executes x) :
     ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
       LaunchK (linuxOS vvar vdso fa) tidOf main x k0 ∧
           ys.map userSide = (x.states main).map userSide ∧
@@ -798,7 +798,7 @@ theorem card_v1F {vvar vdso : VA}
           BodyXV I hI inv (XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3) a0 a1 a2 a3 b0 b1 b2 b3
           base g0 p)
     (hSingle : ExecSingleThread (linuxOS vvar vdso fa) D main)
-    (hTrust : Trust (linuxOS vvar vdso fa) real D tidOf main) (hx' : D.Executes x) :
+    (hTrust : TrustV0 (linuxOS vvar vdso fa) real D tidOf main) (hx' : D.Executes x) :
     ∃ (k0 : (linuxOS vvar vdso fa).K) (ys : List State) (ks : List (linuxOS vvar vdso fa).K),
       LaunchK (linuxOS vvar vdso fa) tidOf main x k0 ∧
           ys.map userSide = (x.states main).map userSide ∧
