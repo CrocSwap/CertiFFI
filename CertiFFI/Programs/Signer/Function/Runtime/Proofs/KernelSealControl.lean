@@ -1,7 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.KernelSeal
-public import OSWitness.Linux.Calls.B2Witness
 
 public section
 set_option autoImplicit false
