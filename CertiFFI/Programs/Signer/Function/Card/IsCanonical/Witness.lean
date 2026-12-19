@@ -23,8 +23,8 @@ boss/reviewer-3 00:48Z: the generic `TrustVGP` level, not a `LaunchRecord`).
 
 The state is `CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitnessV2.stS` (W11 tables; isCanonical's 57 words at
 page offset `0x48`; PC `0x48`; `x0 = SP = x30 = x29 = 0`; the seal record's saved LR
-`sealLR` (the image's seal offset above base `0x48`) at VA `8`, which is also limb `l0` of the argument object at `pa = 0`). The kernel
-state `kW tid` registers thread `tid`'s rseq area at `0x140` (bytes `[0x12c, 0x180)` are zero, so
+`sealLR` (the image's seal offset above base `0x48`) at VA `8`, which is also limb `l0` of the argument object at `pa = 0`). The zero-step view uses unregistered `execW tid`.
+The separate kernel state `kW tid` registers thread `tid`'s rseq area at `0x140` (bytes `[0x12c, 0x180)` are zero, so
 `rseq_cs = 0`).
 
 The kernel-state part (`kW`, `linuxQuiet_kW`, `rseqIso_kW`, `launch_stS`, `silent_kW`,
@@ -243,10 +243,22 @@ private theorem launchRegs_stS :
 private theorem resumeBase_stS : ResumeBase S := by
   unfold ResumeBase; decide +kernel
 
-/-- **The launch at the witness**: Linux's launch admits `stS` with `kW tid`. -/
+/-- The rseq-specific conditions at exec have no registered area.
+The separate registered proofs above exercise the nonempty case. -/
+private theorem quiet_execW (tid : Nat) :
+    LinuxQuiet tid FW (execW tid) (userSide S) ∧
+      RseqCsIsolated tid (execW tid) := by
+  have h := linuxQuiet_kW tid
+  refine ⟨⟨h.handled,h.single,?_,?_,h.lazy⟩,?_⟩
+  all_goals
+    intro a reg
+    rw [execW_unregistered] at reg
+    cases reg
+
+/-- **The launch at the witness**: Linux's launch admits `stS` with `execW tid`. -/
 theorem launch_stS (vvar vdso : VA)
     (fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction) (tid : Nat) :
-    (OSWitness.Linux.linuxOS vvar vdso fa).launch.init S (kW tid) tid :=
+    (OSWitness.Linux.linuxOS vvar vdso fa).launch.init S (execW tid) tid :=
   ⟨launchRegs_stS, V1LaunchK.launchKFor_launchK _ _, resumeBase_stS, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitnessV2.btype,
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitnessV2.dit, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitnessV2.ssbs, rfl⟩
 
@@ -262,12 +274,12 @@ theorem trustVGBody_launch {A : Type} (limbs : A → List (BitVec 64)) (vvar vds
     (tidOf : Nat → Nat) (main : Nat) (sealOff : Nat) :
     CertiFFI.Programs.Signer.Function.Card.TrustVG.TrustVGBody vvar vdso fa real D tidOf main 0x48#64 sealOff
       (iscEntry limbs 0x48#64) (fun e => e.ret) (fun _ => FW) (iscSys 0x48#64)
-      (runW vvar vdso fa (tidOf main) main) [] [kW (tidOf main)] := by
+      (runW vvar vdso fa (tidOf main) main) [] [execW (tidOf main)] := by
   intro i0 s0 e h0 _ hE _
   obtain ⟨rfl, rfl⟩ := V1LaunchView.launchRun_prevState (OSWitness.Linux.linuxOS vvar vdso fa) h0
   have hpa : e.pa = 0#64 := hE.1.x0.symm.trans (by rw [view_eq]; exact CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitnessV2.x0)
   refine ⟨fun k hk => ?_, fun i s _ hs _ => ?_, fun _ _ _ _ _ _ _ _ hy => by simp at hy⟩
-  · cases hk; exact ⟨linuxQuiet_kW _, rseqIso_kW _⟩
+  · cases hk; exact quiet_execW _
   · obtain ⟨-, rfl⟩ := V1LaunchView.launchRun_prevState (OSWitness.Linux.linuxOS vvar vdso fa) hs
     unfold iscSys; rw [hpa]
     exact ⟨entryS_stS, residentI_stS⟩
@@ -284,7 +296,7 @@ theorem trustVGP_of_executes {A : Type} (limbs : A → List (BitVec 64)) (vvar v
       (LaunchPin vvar vdso fa main entryPC (fun _ _ => True)) := by
   intro x h
   obtain rfl := hx x h
-  exact ⟨kW (tidOf main), [], [kW (tidOf main)],
+  exact ⟨execW (tidOf main), [], [execW (tidOf main)],
     V1LaunchView.launchRun_seqViewData (OSWitness.Linux.linuxOS vvar vdso fa) real D tidOf
       (launch_stS vvar vdso fa (tidOf main)),
     fun _ _ _ => trivial, trustVGBody_launch limbs vvar vdso fa real D tidOf main sealOff⟩
@@ -317,7 +329,7 @@ theorem isc_witness {A : Type} (limbs : A → List (BitVec 64)) (a : A) (ha : li
       Sealed 0x48#64 sealOff (userSide S) ∧
       CertiFFI.Programs.Signer.Function.Card.TrustVG.TrustVGBody vvar vdso fa real D tidOf main 0x48#64 sealOff
         (iscEntry limbs 0x48#64) (fun e => e.ret) (fun _ => FW) (iscSys 0x48#64)
-        (runW vvar vdso fa (tidOf main) main) [] [kW (tidOf main)] :=
+        (runW vvar vdso fa (tidOf main) main) [] [execW (tidOf main)] :=
   ⟨V1LaunchView.launchRun_prevState_zero (O := OSWitness.Linux.linuxOS vvar vdso fa) _ _ _,
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitnessV2.el, (entry_jointly limbs a ha (tidOf main) sealOff hseal).1,
     sealed_stS sealOff hseal, trustVGBody_launch limbs vvar vdso fa real D tidOf main sealOff⟩

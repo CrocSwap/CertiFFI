@@ -105,9 +105,9 @@ example {vvar vdso : VA}
     {fa : List (List Nat) → Nat → (Fin 6 → BitVec 64) → SeccompAction}
     (dep : DeploymentConstraints (OSWitness.Linux.linuxOS vvar vdso fa)) (d : Nat) :
     let L := OSWitness.Linux.linuxOS vvar vdso fa
-    let x := sample stS (L.Output (kW 0))
-    LaunchK L id 0 x (kW 0) ∧
-    SeqRunKWith L Rat dep id (Recorded (proj stS d) x) 0 x (kW 0) (raw stS d) [kW 0,kW 0] ∧
+    let x := sample stS (L.Output (execW 0))
+    LaunchK L id 0 x (execW 0) ∧
+    SeqRunKWith L Rat dep id (Recorded (proj stS d) x) 0 x (execW 0) (raw stS d) [execW 0,execW 0] ∧
     (threadStates (raw stS d) 0).map userSide = (x.states 0).map userSide ∧
     sealPos (proj stS d) stS.regs._PC x = some 0 ∧
     (endpoint x 0 (raw stS d) 0 = some (one stS d).start ↔ d = 0) :=
