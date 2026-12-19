@@ -20,12 +20,11 @@ theorem initialized_system :
     CardEntryS 0x80#64 0#64 0#64 stS ∧ ResidentX 0x80#64 0#64 0#64 stS ∧
       SysCfgR stS ∧ SysCfgM stS := by
   obtain ⟨pe, cpu, sve, fw, counts, -⟩ := EntryPlatform.chipExample
-  obtain ⟨_, _, fetch, hscope, -⟩ := cfg0
-  obtain ⟨_, last, next, _, width, _, branch, legal⟩ := initial_input
+  obtain ⟨_, last, next, el0, width, _, branch, legal⟩ := initial_input
   have controls : IsaWitness.Release.EntryScopeFields stS := by constructor <;> decide +kernel
   have entry : CardEntryS 0x80#64 0#64 0#64 stS :=
     at_initial pe cpu sve fw counts (by decide +kernel) tge irq
-      (by decide +kernel) (by decide +kernel) (by decide +kernel) controls fetch hscope
+      (by decide +kernel) (by decide +kernel) (by decide +kernel) controls el0
       emu (by decide +kernel) last next width branch legal (by rw [seeReset_stS]; exact maintained)
       rdd_stM leafObj_stM leafObj_stM
   exact ⟨entry, residentX_stM, ContractRepack.sysCfg_of_cardEntryS _ _ _ _ entry⟩
