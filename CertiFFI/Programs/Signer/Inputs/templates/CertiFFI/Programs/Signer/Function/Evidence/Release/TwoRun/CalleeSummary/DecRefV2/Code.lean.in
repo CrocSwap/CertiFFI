@@ -206,4 +206,15 @@ abbrev words (k : Nat) : BitVec 32 := word (idx k)
 /-- The Local fast path's length. -/
 abbrev fastLen : Nat := 46
 
+
+/-- The six actual `bl <lean_dec_ref_cold>` instruction words from `d69f2a75` at the six
+`D-DECREF` call sites (`isCanonDC`, `highBit10c`, `highBit130`, `FEadd`, `FEhalf`, `FEmul`). -/
+def sixSiteWord : Fin 6 → BitVec 32
+  | ⟨0, _⟩ => @site{decSite0Word}#32
+  | ⟨1, _⟩ => @site{decSite1Word}#32
+  | ⟨2, _⟩ => @site{decSite2Word}#32
+  | ⟨3, _⟩ => @site{decSite3Word}#32
+  | ⟨4, _⟩ => @site{decSite4Word}#32
+  | ⟨5, _⟩ => @site{decSite5Word}#32
+
 end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRefV2
