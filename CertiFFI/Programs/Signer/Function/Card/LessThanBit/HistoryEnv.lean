@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryCycles
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EnvQuiet
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SuffixBody
 public import OSWitness.Standard.V1Call
@@ -108,6 +109,67 @@ private theorem raw_env
     · exact absurd (he.symm.trans act.1) (by decide)
     · exact absurd (he.symm.trans act.1) (by decide)
     · exact act
+
+/-- Starting at the entry record, propagate a kernel property through
+each intermediate raw record. Own cycles stutter. Environment actions
+preserve registration and can only shrink the lazy-free set. -/
+theorem kernel_at_cycle_prefix {i0 i : Nat} {Q : LinuxK → Prop}
+    (run : SeqRunKFromWith (linuxOS vvar vdso fa) real D tidOf cyc main s0 kS seq ks)
+    (cycles : OnlyCycles main seq i0 i)
+    (entry : ∀ l, SegStart main seq ks i0 l → Q l)
+    (stable : ∀ a b : LinuxK, b.rseqReg (tidOf main) = a.rseqReg (tidOf main) →
+      (∀ va, b.lazyFree va → a.lazyFree va) → Q a → Q b)
+    (j : Nat) (l : LinuxK) (hl : ks[j]? = some l)
+    (lo : i0 ≤ ownIdx main seq j) (hi : ownIdx main seq j ≤ i) : Q l := by
+  induction j generalizing l with
+  | zero =>
+    change i0 ≤ 0 at lo
+    exact entry l (.inl ⟨Nat.eq_zero_of_le_zero lo, hl⟩)
+  | succ j ih =>
+    have lim := (List.getElem?_eq_some_iff.mp hl).choose
+    have len : ks.length = seq.length + 1 := run.1
+    have bound : j < seq.length := by omega
+    have hj : seq[j]? = some seq[j] := List.getElem?_eq_some_iff.mpr ⟨by omega, rfl⟩
+    have hk : ks[j]? = some ks[j] := List.getElem?_eq_some_iff.mpr ⟨by omega, rfl⟩
+    have hn := run.2.2.2.2.1 j _ hj
+    cases env : seq[j].env with
+    | true =>
+      have eq : ownIdx main seq (j+1) = ownIdx main seq j := by
+        apply ownIdx_env
+        refine ⟨by omega, ?_⟩
+        intro m t low high ht
+        have : m = j := by omega
+        subst m
+        cases Option.some.inj (hj.symm.trans ht)
+        exact env
+      rw [eq] at lo hi
+      obtain ⟨b, hb, _, _, _, _, _, _, sc, _⟩ := raw_env run hj env hk
+      cases Option.some.inj (hl.symm.trans hb)
+      rw [hn] at sc
+      obtain ⟨reg, lazy⟩ := envSC_kernel sc
+      exact stable _ _ reg lazy (ih _ hk lo hi)
+    | false =>
+      rw [ownIdx_next hj hn env] at lo hi
+      rcases Nat.eq_or_lt_of_le lo with eq | lt
+      · exact entry l (.inr ⟨j, _, hj, hn, env, eq.symm, hl⟩)
+      have kind := cycles j _ hj hn env (by omega) (by omega)
+      have same := run.2.2.2.2.2.2.1 j _ _ hj kind hk
+      cases Option.some.inj (same.symm.trans hl)
+      exact ih _ hk (by omega) (by omega)
+
+theorem kernel_at_segStart {i0 i : Nat} {Q : LinuxK → Prop}
+    (run : SeqRunKFromWith (linuxOS vvar vdso fa) real D tidOf cyc main s0 kS seq ks)
+    (lo : i0 ≤ i) (cycles : OnlyCycles main seq i0 i)
+    (entry : ∀ l, SegStart main seq ks i0 l → Q l)
+    (stable : ∀ a b : LinuxK, b.rseqReg (tidOf main) = a.rseqReg (tidOf main) →
+      (∀ va, b.lazyFree va → a.lazyFree va) → Q a → Q b)
+    (start : SegStart main seq ks i k) : Q k := by
+  rcases start with ⟨rfl, hk⟩ | ⟨j, st, hj, hn, he, idx, hk⟩
+  · exact entry k (.inl ⟨Nat.eq_zero_of_le_zero lo, hk⟩)
+  · apply kernel_at_cycle_prefix run cycles entry stable _ _ hk
+    · rwa [ownIdx_next hj hn he, idx]
+    · rw [ownIdx_next hj hn he, idx]
+      exact Nat.le_refl _
 
 private theorem raw_adjacent
     (run : SeqRunKFromWith (linuxOS vvar vdso fa) real D tidOf cyc main s0 kS seq ks)
