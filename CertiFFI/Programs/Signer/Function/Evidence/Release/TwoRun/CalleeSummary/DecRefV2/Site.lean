@@ -85,4 +85,7 @@ def Site : Nat → State → Prop
   | 45 => siteRet (words 45)
   | k  => siteReg (words k)
 
+theorem site_38_eq : Site 38 = siteRet (words 38) := rfl
+theorem site_45_eq : Site 45 = siteRet (words 45) := rfl
+
 end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRefV2
