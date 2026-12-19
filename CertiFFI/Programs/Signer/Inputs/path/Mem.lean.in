@@ -19,7 +19,6 @@ open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
 set_option autoImplicit false
-attribute [local instance] D2049.RatCarrier.ratReal D2049.RatCarrier.ratLaws
 
 private theorem offsetOfOk {x : BitVec 64} {pa : Nat} {c : Cfg} {a : Alt} {attrs : Attrs}
     {ng gp : Bool} (hc : cfgAt stP x = some c)
