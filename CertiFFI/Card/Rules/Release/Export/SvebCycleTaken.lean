@@ -192,18 +192,16 @@ theorem perms_step {c : Translate.Cfg} {d d' : BitVec 64} (h : Cycle.DescStep c 
   unfold Translate.Cfg.el0Perms
   simp only [hap, h54]
 
-/-- **The EL0 fetch stays successful under descriptor steps.** If every descriptor the EL0 fetch
-walk of `va` reads changes only by a `DescStep`, a successful fetch translation stays successful:
-the walk reaches the same leaf (`walkFrom_flags'`) with a flag-related descriptor, and the
-alignment, permission and Device checks read neither flag (`perms_step`, `attrs_flags`). -/
-theorem fetch_ok_step [hMF : IsaWitness.ModelIface.ModelFacts.ForArch]
+/-- An aligned read or fetch still translates after descriptor flag changes.
+Only the success predicate is preserved. -/
+theorem aligned_ok_step [hMF : IsaWitness.ModelIface.ModelFacts.ForArch]
     [hPW : IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
-    (c : Translate.Cfg) (m m' : PhysMem) (va : BitVec 64)
-    (H : ∀ y ∈ (translate c m ⟨true, false, false, true⟩ va).reads,
+    (fetch : Bool) (c : Translate.Cfg) (m m' : PhysMem) (va : BitVec 64)
+    (H : ∀ y ∈ (translate c m ⟨fetch, !fetch, false, true⟩ va).reads,
       Cycle.DescStep c (readDesc m c.ee y) (readDesc m' c.ee y))
-    (h : (okResult (translate c m ⟨true, false, false, true⟩ va)).isSome) :
-    (okResult (translate c m' ⟨true, false, false, true⟩ va)).isSome := by
-  rcases hPW.translate_cases c m ⟨true, false, false, true⟩ va with hc | ⟨hc, r, k, l, hw⟩ |
+    (h : (okResult (translate c m ⟨fetch, !fetch, false, true⟩ va)).isSome) :
+    (okResult (translate c m' ⟨fetch, !fetch, false, true⟩ va)).isSome := by
+  rcases hPW.translate_cases c m ⟨fetch, !fetch, false, true⟩ va with hc | ⟨hc, r, k, l, hw⟩ |
       ⟨hc, r, level, a, d, t, hw⟩
   · rw [hPW.translate_noleaf c m _ va hc] at h; simp [okResult] at h
   · rw [hPW.translate_walkErr c m _ va hc hw] at h; simp [okResult] at h
@@ -221,9 +219,9 @@ theorem fetch_ok_step [hMF : IsaWitness.ModelIface.ModelFacts.ForArch]
       obtain ⟨al', pf', idv', afw', dbw', hal', hpf', hidv', -, -, he'⟩ :=
         hPW.translate_ok_shape c m' _ va hc hw'
       have hp := perms_step hD t
-      have hat := attrs_flags (c := c) hD.1 ⟨true, false, false, true⟩
-      have a0 : al = false := by rw [hal]; rfl
-      have a0' : al' = false := by rw [hal']; rfl
+      have hat := attrs_flags (c := c) hD.1 ⟨fetch, !fetch, false, true⟩
+      have a0 : al = false := by rw [hal]; simp
+      have a0' : al' = false := by rw [hal']; simp
       have e2 : pf' = pf := by rw [hpf, hpf', hp]
       have e3 : idv' = idv := by rw [hidv, hidv', hp, hat]
       rw [he] at h
@@ -233,6 +231,29 @@ theorem fetch_ok_step [hMF : IsaWitness.ModelIface.ModelFacts.ForArch]
       all_goals first
         | (simp [okResult, okAltOf]; done)
         | (cases afw <;> simp (config := { decide := true }) [okResult, fAlts] at h <;> done)
+
+/-- **The EL0 fetch stays successful under descriptor steps.** If every descriptor the EL0 fetch
+walk of `va` reads changes only by a `DescStep`, a successful fetch translation stays successful:
+the walk reaches the same leaf (`walkFrom_flags'`) with a flag-related descriptor, and the
+alignment, permission and Device checks read neither flag (`perms_step`, `attrs_flags`). -/
+theorem fetch_ok_step [hMF : IsaWitness.ModelIface.ModelFacts.ForArch]
+    [hPW : IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
+    (c : Translate.Cfg) (m m' : PhysMem) (va : BitVec 64)
+    (H : ∀ y ∈ (translate c m ⟨true, false, false, true⟩ va).reads,
+      Cycle.DescStep c (readDesc m c.ee y) (readDesc m' c.ee y))
+    (h : (okResult (translate c m ⟨true, false, false, true⟩ va)).isSome) :
+    (okResult (translate c m' ⟨true, false, false, true⟩ va)).isSome :=
+  aligned_ok_step true c m m' va H h
+
+/-- A successful data translation stays successful under a taken update,
+whether or not the leaf's access flag was already set. -/
+theorem data_ok_of_taken [hMF : IsaWitness.ModelIface.ModelFacts.ForArch]
+    [hPW : IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
+    {s e : State} (ti : Cycle.TakenInv s e) {x : BitVec 64} {c : Translate.Cfg}
+    (cfg : cfgAt s x = some c)
+    (ok : (okResult (translate c (memOf s) ⟨false, true, false, true⟩ x)).isSome) :
+    (okResult (translate c (memOf e) ⟨false, true, false, true⟩ x)).isSome :=
+  aligned_ok_step false c _ _ x (ti.2.2.1 x c _ cfg) ok
 
 /-- **An EL0-fetchable address stays fetchable** along `TakenInv` with the configuration kept. -/
 theorem fetchPA_of_taken [hMF : IsaWitness.ModelIface.ModelFacts.ForArch]
