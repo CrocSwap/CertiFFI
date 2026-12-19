@@ -79,4 +79,46 @@ theorem after_frame {real : Type} [SailReal real] [SailReal.Laws real]
     exact SvebCycleTaken.fetchPA_of_taken second last (SvebCycleTaken.fetchPA_of_taken first cfg
       (by rw [fetch_reset]; exact resident.2 j hj))
 
+open IsaWitness.Std.Translate
+
+/-- Successful aligned translation plus current data backing implies a
+non-MMIO byte even after the optional leaf update. -/
+private theorem read_present {s : State} {x : BitVec 64} {c : Translate.Cfg}
+    (ram : DataMemoryBacked s) (cfg : cfgAt s x = some c)
+    (ok : (okResult (translate c (memOf s) ⟨false, true, false, true⟩ x)).isSome) :
+    (el0ReadByte? s x).isSome := by
+  obtain ⟨⟨p, u⟩, result⟩ := Option.isSome_iff_exists.mp ok
+  obtain ⟨attrs, ng, gp, one⟩ := IsaWitness.Cycle.Proof.User.Translation.okResult_some result
+  have page := (ram.pageBacked x c cfg ⟨false, true, false, true⟩ rfl
+    ⟨.ok p attrs ng gp, u⟩ (by rw [one]; exact List.mem_singleton_self _) p attrs ng gp rfl).2
+  have byte := page (p % 4096) (Nat.mod_lt _ (by decide))
+  rw [show pageBase p + p % 4096 = p by unfold pageBase; omega] at byte
+  have present := IsaWitness.Std.Mem.Store.applyUpdate_isSome c.ee s.mem u p byte.1
+  simpa [el0ReadByte?, cfg, result, byte.2, Translate.need] using present
+
+/-- Both parts of the successor window condition. Only read availability
+is asserted. Stores may change byte values. -/
+theorem after_frame_resident {real : Type} [SailReal real] [SailReal.Laws real]
+    {inv : InventoryWitnesses} {s t : State} {c : Translate.Cfg} {acc : AccessDescriptor}
+    {w : BitVec 32} {sF : State} {base pa pb : BitVec 64}
+    (prior : CardEntryS base pa pb s) (resident : ResidentX base pa pb s)
+    (start : Start real inv s c acc w sF)
+    (avoid : FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid w)
+    (step : UserCycle real inv s t) :
+    CardEntryS base pa pb t ∧ ResidentX base pa pb t := by
+  obtain ⟨entry, fetch⟩ := after_frame prior resident start avoid step
+  obtain ⟨mid, first, cfg, second, both⟩ := SvebCycleTaken.cycle_taken start avoid step
+  refine ⟨entry, ?_, fetch⟩
+  intro x hx
+  have read := resident.1 x hx
+  rw [← SvebM1b.el0_seeReset] at read ⊢
+  obtain ⟨q, hq⟩ := Option.isSome_iff_exists.mp (prior.os.dataBacked.cfg x)
+  have ok : (okResult (translate q (memOf (seeReset s)) ⟨false, true, false, true⟩ x)).isSome := by
+    cases h : okResult (translate q (memOf (seeReset s)) ⟨false, true, false, true⟩ x) with
+    | none => simp [el0ReadByte?, hq, h] at read
+    | some => rfl
+  exact read_present entry.os.dataBacked ((both x).trans hq)
+    (SvebCycleTaken.data_ok_of_taken second ((cfg x).trans hq)
+      (SvebCycleTaken.data_ok_of_taken first hq ok))
+
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer

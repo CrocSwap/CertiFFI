@@ -34,12 +34,12 @@ the successor pending latch fails the register configuration. -/
 theorem framed_input :
     ∃ t bad : State, UserCycle Rat Words.invNoLs64 (stK true) t ∧
       CardEntryS 0x80#64 0#64 0x40#64 t ∧ SysCfgR t ∧ SysCfgM t ∧
-      (∀ j < 140, (el0FetchPA? t (0x80#64 + BitVec.ofNat 64 j)).isSome) ∧
+      ResidentX 0x80#64 0#64 0x40#64 t ∧
       bad = { t with regs := ArmFull.Register.BTypeNext.set 1#2 t.regs } ∧ ¬ SysCfgR bad := by
   obtain ⟨-, _, _, _, t, start, avoid, step⟩ := CT0EntryWitness.first_cycle_input
-  obtain ⟨entry, fetch⟩ := after_frame (ct_system true) (resident_ct true) start avoid step
+  obtain ⟨entry, resident⟩ := after_frame_resident (ct_system true) (resident_ct true) start avoid step
   obtain ⟨reg, mem⟩ := ContractRepack.sysCfg_of_cardEntryS _ _ _ _ entry
-  refine ⟨t, _, step, entry, reg, mem, fetch, rfl, fun h => ?_⟩
+  refine ⟨t, _, step, entry, reg, mem, resident, rfl, fun h => ?_⟩
   have bad : (1#2 : BitVec 2) = 0#2 := h.btypeNext
   cases bad
 
