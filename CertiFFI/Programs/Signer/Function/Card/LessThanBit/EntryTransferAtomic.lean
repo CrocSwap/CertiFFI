@@ -22,10 +22,9 @@ must be a cycle, so this view cannot by itself supply a post-seal run. -/
     sufPrev 0 p [st] 1 = some u ∧
     ∀ cyc, ¬ MemLink.SeqRunKFromWith O Rat D tidOf cyc 0 p k [st] [k, k]
 
-theorem atomic_of_event {O : OSContract} (D : DeploymentConstraints O) (tidOf : Nat → O.Tid)
-    (k : O.K) {p t u : State} (entry : EntryStep Rat p t)
-    (event : O.Event p t k (tidOf 0) (.resume u (tidOf 0) k)) :
-    AtomicView O D tidOf k p u := by
+/-- Use the raw EC comparison from KernelStep, including on asynchronous
+entries where the exception syndrome can be stale. -/
+@[expose] noncomputable def eventStep (O : OSContract) (n : Nat) (p t u : State) : RunStep :=
   let svc := (entryOf p t).ec = 0x15#6
   let nr := callNr (userSide t)
   let args := callArgs (userSide t)
@@ -33,12 +32,25 @@ theorem atomic_of_event {O : OSContract} (D : DeploymentConstraints O) (tidOf : 
   let rd := fun i => (svc ∧ BufPA p (O.calls.readsOf nr args) i) ∨ changed i
   let wr := fun i => (svc ∧ BufPA p (O.calls.writesOf nr args) i) ∨ changed i
   let sy := fun i => svc ∧ BufPA p (O.calls.syncOf nr args) i
-  let st : RunStep := ⟨0, false, .atomic rd wr sy none, p, u⟩
+  ⟨n, false, .atomic rd wr sy none, p, u⟩
+
+theorem kernel_of_event {O : OSContract} (tidOf : Nat → O.Tid) (n : Nat)
+    {k l : O.K} {p t u : State} (entry : EntryStep Rat p t)
+    (event : O.Event p t k (tidOf n) (.resume u (tidOf n) l) ∨
+      (O.Event p t k (tidOf n) (.block l) ∧ u = t)) :
+    KernelStep O Rat tidOf k l (eventStep O n p t u) :=
+  ⟨rfl, _, _, _, none, rfl, t, entry, event, fun _ => Iff.rfl,
+    fun _ => Iff.rfl, fun _ => Iff.rfl, fun _ h => nomatch h⟩
+
+theorem atomic_of_event {O : OSContract} (D : DeploymentConstraints O) (tidOf : Nat → O.Tid)
+    (k : O.K) {p t u : State} (entry : EntryStep Rat p t)
+    (event : O.Event p t k (tidOf 0) (.resume u (tidOf 0) k)) :
+    AtomicView O D tidOf k p u := by
+  let st := eventStep O 0 p t u
   let x : RealRun := ⟨p.mem, fun n => if n = 0 then some p else none,
     fun n => if n = 0 then [u] else [], O.Output k⟩
   have step : KernelStep O Rat tidOf k k st :=
-    ⟨rfl, rd, wr, sy, none, rfl, t, entry, .inl event, fun _ => Iff.rfl,
-      fun _ => Iff.rfl, fun _ => Iff.rfl, fun _ h => nomatch h⟩
+    kernel_of_event tidOf 0 entry (.inl event)
   refine ⟨x, st, rfl, rfl, rfl, step, ?_, rfl, ?_⟩
   · refine ⟨⟨[], rfl⟩, rfl, rfl, rfl, ?_, ?_, k, u, k, u, rfl, rfl, .done ⟨rfl, rfl⟩, rfl⟩
     · intro i b pos
