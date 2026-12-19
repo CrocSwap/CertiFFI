@@ -85,7 +85,7 @@ attribute [local instance high] SveV1Closed.modelFacts_Model_Regime
 attribute [local instance high] SveV1Closed.modelFacts_Model_SimdAccess
 attribute [local instance high] SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
-private theorem userSide_stQ : userSide stQ = userSide CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS := by
+theorem userSide_stQ : userSide stQ = userSide CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS := by
   have hc := CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealIrqWitness.cfgAt_stQ
   have hm := CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealIrqWitness.memOf_stQ
   have hr : OSWitness.Machine.userRegs stQ = OSWitness.Machine.userRegs CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS := by
