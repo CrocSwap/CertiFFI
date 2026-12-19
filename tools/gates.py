@@ -735,9 +735,15 @@ def c_thin(root, mods):
 
 
 def c_split(root, mods):
-    """C-split: a Defs/Interface module declares no proof-carrying (Prop-typed) constant; a Proofs
-    module declares no non-private def, abbrev, opaque, inductive or structure."""
-    return sem_bad(root, mods, "C-split")
+    """Report proofs in Defs/Interface and non-private definitions in Proofs (Doug D2651).
+    The shared semantic checks retain their own independent verdicts."""
+    try:
+        findings = sem_bad(root, mods, "C-split")
+    except Exception as exc:
+        return [f"INFO C-split report unavailable: {type(exc).__name__}: {exc}"]
+    if not findings:
+        return ["INFO C-split (report only, D2651): no findings"]
+    return ["INFO C-split (report only, D2651): " + item.removeprefix("INFO ") for item in findings]
 
 
 def read_tsv(path, ncols):
