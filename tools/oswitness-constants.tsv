@@ -2,6 +2,12 @@ constant	module	note
 OSWitness.Chip.IdView	OSWitness.Chip.Interface	Exact consumer dependency
 OSWitness.Chip.idViewOf	OSWitness.Chip.Interface	Exact consumer dependency
 OSWitness.Contract.AddrSpaceSpec.content	OSWitness.Contract.SpaceDefs	address-space content
+OSWitness.Contract.CallInput	OSWitness.Contract.Row	D2592 K: seccomp installation and Linux signal/rseq controls
+OSWitness.Contract.CallInput.args	OSWitness.Contract.Row	D2592 K: seccomp installation and Linux signal/rseq controls
+OSWitness.Contract.CallInput.k	OSWitness.Contract.Row	D2592 K: seccomp installation and Linux signal/rseq controls
+OSWitness.Contract.CallInput.mk	OSWitness.Contract.Row	D2592 K: seccomp installation and Linux signal/rseq controls
+OSWitness.Contract.CallInput.tid	OSWitness.Contract.Row	D2592 K: seccomp installation and Linux signal/rseq controls
+OSWitness.Contract.CallInput.user	OSWitness.Contract.Row	D2592 K: seccomp installation and Linux signal/rseq controls
 OSWitness.Contract.MapWithin	OSWitness.Contract.SpaceDefs	Contract vocabulary for checked consumers
 OSWitness.Contract.OSContract.AsyncEvent.match_1	OSWitness.Contract.Event	Contract vocabulary for checked consumers
 OSWitness.Contract.OSContract.PeerWrite	OSWitness.Contract.Event	Contract vocabulary for checked consumers
@@ -20,13 +26,17 @@ OSWitness.Deploy.MapInRegions	OSWitness.Deploy.Env	Contract vocabulary for check
 OSWitness.Deploy.OneWord	OSWitness.Deploy.Premise	D2311 M5: EnvAtomicStep write granularity in the MemLink atomic step
 OSWitness.Deploy.VvarUpdate	OSWitness.Deploy.Env	Contract vocabulary for checked consumers
 OSWitness.Linux.AllBlockableBlocked	OSWitness.Linux.V1SignalsDefs	D2469 T3 post-seal thread mask
+OSWitness.Linux.B2Witness.seccompRow_filter_admits	OSWitness.Linux.Calls.B2Witness	D2592 K: seccomp installation and Linux signal/rseq controls
 OSWitness.Linux.ContentKept	OSWitness.Linux.FaultsDefs	Contract vocabulary for checked consumers
+OSWitness.Linux.FprogAt	OSWitness.Linux.Calls.Prctl	D2592 K: seccomp installation and Linux signal/rseq controls
 OSWitness.Linux.LaunchK	OSWitness.Linux.AuxvLaunch	Contract vocabulary for checked consumers
 OSWitness.Linux.LaunchRegs	OSWitness.Linux.AuxvLaunch	Contract vocabulary for checked consumers
 OSWitness.Linux.LinuxMemBacked	OSWitness.Linux.OSDefs	Contract vocabulary for checked consumers
 OSWitness.Linux.RseqCsOnlyZero	OSWitness.Linux.Rseq	Contract vocabulary for checked consumers
 OSWitness.Linux.SilentK	OSWitness.Linux.FaultsDefs	rseq silent kernel-state clause of silentWith (Doug D2276; silent_kW)
 OSWitness.Linux.VvarByte	OSWitness.Linux.Vdso	vvar byte predicate (PremiseM2 LaunchMatches/Lof/KWof; Doug D2041, add-only)
+OSWitness.Linux.bpfMaxInsns	OSWitness.Linux.Calls.Prctl	D2592 K: seccomp installation and Linux signal/rseq controls
+OSWitness.Linux.fdArg	OSWitness.Linux.Calls.Common	D2592 K: seccomp installation and Linux signal/rseq controls
 OSWitness.Linux.gb10Faults	OSWitness.Linux.Emulated	Contract vocabulary for checked consumers
 OSWitness.Linux.inBuffers_vvarBytes	OSWitness.Linux.VdsoFacts	Contract vocabulary for checked consumers
 OSWitness.Linux.linuxDefault	OSWitness.Linux.Signals	Contract vocabulary for checked consumers
@@ -38,6 +48,11 @@ OSWitness.Linux.provided_kernelRegions	OSWitness.Linux.VdsoFacts	Contract vocabu
 OSWitness.Linux.readLE	OSWitness.Linux.Rseq	little-endian read
 OSWitness.Linux.rseqRedirect_of_critical	OSWitness.Linux.Faults	D2276: no named critical section makes the fixup vacuous (silent_kW)
 OSWitness.Linux.rseqWritable_linux	OSWitness.Linux.Faults	D2276: a writable 32-byte struct rseq region gives RseqWritable (silent_kW)
+OSWitness.Linux.seccompErrnos	OSWitness.Linux.Calls.Prctl	D2592 K: seccomp installation and Linux signal/rseq controls
+OSWitness.Linux.seccompRow	OSWitness.Linux.Calls.Prctl	D2592 K: seccomp installation and Linux signal/rseq controls
+OSWitness.Linux.seccompSetModeFilter	OSWitness.Linux.Calls.Prctl	D2592 K: seccomp installation and Linux signal/rseq controls
+OSWitness.Linux.seccompSetModeStrict	OSWitness.Linux.Calls.Prctl	D2592 K: seccomp installation and Linux signal/rseq controls
+OSWitness.Linux.seccompWrites	OSWitness.Linux.Calls.Prctl	D2592 K: seccomp installation and Linux signal/rseq controls
 OSWitness.Linux.sigBit	OSWitness.Linux.Signals	Contract vocabulary for checked consumers
 OSWitness.Linux.sigDfl	OSWitness.Linux.Signals	Contract vocabulary for checked consumers
 OSWitness.Linux.sigIgn	OSWitness.Linux.Signals	Contract vocabulary for checked consumers
@@ -45,6 +60,8 @@ OSWitness.Linux.silentK_of_writable	OSWitness.Linux.Faults	D2276: writable rseq 
 OSWitness.Linux.space	OSWitness.Linux.State	address space of a Linux state
 OSWitness.Linux.vvarBytes	OSWitness.Linux.Vdso	Contract vocabulary for checked consumers
 OSWitness.Linux.vvarLen	OSWitness.Linux.Vdso	vvar length (PremiseM2; Doug D2041, add-only)
+OSWitness.Machine.Resume	OSWitness.Machine.Boundary	D2592 T: distinguish exact ERET from Linux return invariant
+OSWitness.Machine.RunStep.spawns	OSWitness.Machine.MultiCore	D2592 H: launch and recorded sequence checks for secondary thread creation
 OSWitness.Machine.entryOf	OSWitness.Machine.Boundary	exception entry of a step
 OSWitness.Standard.LaunchCfgK	OSWitness.Standard.LaunchCfg	D2469 T3 positive launch deployment check
 OSWitness.Standard.LinuxQuiet	OSWitness.Standard.V1CallLinuxDefs	Linux quiet predicate (TrustV)
@@ -79,4 +96,6 @@ OSWitness.Standard.entryOf_kind_irq	OSWitness.Standard.V1CallLinuxA	IRQ entry ki
 OSWitness.Standard.linuxOS_async_not_emulated	OSWitness.Standard.V1CallLinuxA	async exceptions not emulated
 OSWitness.Standard.linuxQuietLaws_spine	OSWitness.Standard.V1CallLinuxA	Linux quiet laws from the spine
 OSWitness.Standard.readLE_congr	OSWitness.Standard.V1CallLinuxA	readLE congruence
+OSWitness.Standard.v1Action	OSWitness.Standard.V1CallLinuxDefs	D2592 K: seccomp installation and Linux signal/rseq controls
+OSWitness.Standard.v1QuietK	OSWitness.Standard.V1CallLinuxDefs	D2592 K: seccomp installation and Linux signal/rseq controls
 OSWitness.Standard.viewKept_refl	OSWitness.Standard.V1Call	Contract vocabulary for checked consumers

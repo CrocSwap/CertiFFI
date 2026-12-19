@@ -31,7 +31,10 @@ theorem controlsThrough (states : Nat → State) (last : Nat)
 theorem armed (s : State) (op : BitVec 32) :
     ¬ ModelEmulatorOff (seeReset
       { s with regs := Register.__emulator_termination_opcode.set (some op) s.regs }) :=
-  fun h => Option.noConfusion ((ModelEmulator.initialized_iff s (some op)).mp h)
+  by
+    intro h
+    have bad := (ModelEmulator.initialized_iff s (some op)).mp h
+    cases bad
 
 theorem enabledTlb (s : State) :
     ¬ ModelTlbDisabled { s with regs := Register.__tlb_enabled.set true s.regs } :=
