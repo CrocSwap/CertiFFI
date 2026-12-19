@@ -292,7 +292,7 @@ def loop_caller(img, result):
         require(adrp & 0x9f00001f == 0x90000000 | r and
                 add & 0xffc003ff == 0x91000000 | r << 5 | r,
                 f"expected ADRP/ADD X{r} for loop argument")
-        imm = ((adrp >> 5 & 0x7ffff) << 2) | (adrp >> 29 & 3)
+        imm = ((adrp >> 5 & ((1 << 19) - 1)) << 2) | (adrp >> 29 & 3)
         delta = imm - (1 << 21) if imm >= 1 << 20 else imm
         addr = ((pc + 4 * (i - 9)) // 4096 + delta) * 4096 + (add >> 10 & 4095)
         require(sum(p["vaddr"] <= addr and addr + 40 <= p["vaddr"] + p["filesz"]
