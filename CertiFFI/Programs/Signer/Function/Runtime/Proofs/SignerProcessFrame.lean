@@ -154,4 +154,41 @@ theorem occupied :
   exact ⟨k, rfl, rfl, h.1, fun args =>
     ⟨denied k rfl args nrClone (.inl rfl), denied k rfl args nrClone3 (.inr rfl)⟩, h.2⟩
 
+@[expose] def input (u : UserSide) (n : BitVec 64) : UserSide :=
+  {u with regs := {u.regs with gpr := fun i =>
+    if i.val = 8 then n else BitVec.ofNat 64 ([1,0,1,0,0,0].getD i.val 0)}}
+/-- Occupancy at the SVC boundary for any user side with the indicated
+registers installed. A blocked write keeps the process frame. Both clone
+calls terminate. This exercises dispatch, not reachability from a seal. -/
+theorem svcControls (vvar vdso : VA) (k : LinuxK) (tid : Nat) (u : UserSide)
+    (installed : k.seccompFilters = [SealFacts.filterWords]) (mode : k.seccompStrict = false) :
+    let O := linuxOS vvar vdso Seccomp.seccompFa
+    (∃ k', O.SvcEvent (input u 64) k tid (.block k') ∧ k'.threads = k.threads ∧
+      k'.seccompFilters = k.seccompFilters ∧ k'.seccompStrict = false) ∧
+    O.SvcEvent (input u 220) k tid (.terminal (.killed O.calls.sigsys true)) ∧
+    O.SvcEvent (input u 435) k tid (.terminal (.killed O.calls.sigsys true)) := by
+  intro O
+  have yes : O.calls.seccomp k (callNr (input u 64)) (callArgs (input u 64)) = .allow :=
+    by
+      have args : callArgs (input u 64) = fun i => BitVec.ofNat 64 ([1,0,1,0,0,0].getD i.val 0) := by
+        funext i
+        simp only [callArgs, input, ite_eq_right (show i.val ≠ 8 by omega)]
+      rw [args]
+      exact (controls k installed mode).1
+  have no (n : BitVec 64) (h : callNr (input u n) = nrClone ∨ callNr (input u n) = nrClone3) :
+      O.SvcEvent (input u n) k tid (.terminal (.killed O.calls.sigsys true)) := by
+    have d := denied k installed (callArgs (input u n)) _ h
+    rw [mode] at d
+    change O.calls.seccomp k (callNr (input u n)) (callArgs (input u n)) = _ at d
+    unfold OSContract.SvcEvent
+    rw [d]
+    rfl
+  refine ⟨?_, no _ (.inl rfl), no _ (.inr rfl)⟩
+  let key := 0
+  refine ⟨O.threads.save (O.threads.park k tid key) tid (input u 64).regs, ?_, rfl, rfl, mode⟩
+  unfold OSContract.SvcEvent
+  rw [yes]
+  change ∃ r, writeRow ⟨callArgs (input u 64), input u 64, k, tid⟩ r ∧ O.CallOutcome _ _ _ r _
+  exact ⟨.block key, .inr (.inl ⟨key, rfl⟩), .inl rfl⟩
+
 end CertiFFI.Programs.Signer.Runtime.SignerProcessFrame
