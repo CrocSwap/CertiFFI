@@ -23,7 +23,10 @@ OSWitness.Deploy.ExtDebugQuiet	OSWitness.Deploy.Interface	Exact consumer depende
 OSWitness.Deploy.HwFlagUpdate	OSWitness.Deploy.Env	Contract vocabulary for checked consumers
 OSWitness.Deploy.LazyZero	OSWitness.Deploy.Env	Contract vocabulary for checked consumers
 OSWitness.Deploy.MapInRegions	OSWitness.Deploy.Env	Contract vocabulary for checked consumers
+OSWitness.Deploy.Mapping.AtState	OSWitness.Deploy.Mapping	D2592 M5: residentX_of_osw_mapping
+OSWitness.Deploy.NormalLeaf.ReadAt	OSWitness.Deploy.NormalLeafRead	D2592 M3: leafObj_of_osw_normalLeaf
 OSWitness.Deploy.OneWord	OSWitness.Deploy.Premise	D2311 M5: EnvAtomicStep write granularity in the MemLink atomic step
+OSWitness.Deploy.ReadDescDisj.AtState	OSWitness.Deploy.ReadDescDisj	D2592 M4: rdd_of_osw_readDescDisj
 OSWitness.Deploy.VvarUpdate	OSWitness.Deploy.Env	Contract vocabulary for checked consumers
 OSWitness.Linux.AllBlockableBlocked	OSWitness.Linux.V1SignalsDefs	D2469 T3 post-seal thread mask
 OSWitness.Linux.B2Witness.seccompRow_filter_admits	OSWitness.Linux.Calls.B2Witness	D2592 K: seccomp installation and Linux signal/rseq controls
