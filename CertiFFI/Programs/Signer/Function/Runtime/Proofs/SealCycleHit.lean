@@ -88,6 +88,10 @@ theorem restoredHit {j n bits : Nat} {t : RunStep} {c : CycleObs} {kS : LinuxK} 
   obtain ⟨_,_,_,_,_,suffix,view,_,_⟩ := History.views_at_cycle launch run
     (fun _ _ recAt => recordedSail c2 isa range hx recAt) states last out hj kind idx obs hk cut stop
   have body := T3.body_of_suffix (r := r) (I := signerImage r img) suffix view
+    (by
+      rintro _ _ ⟨b, obs, pre, post⟩
+      rw [pre, post]
+      exact sailCycle_of_memmodel r.os Rat D C P c2 isa range x hx _ b obs)
     (fun _ h => h) checks
   refine T3.start_at_hit (r := r) (I := signerImage r img) launch run
     (fun _ _ recAt => recordedSail c2 isa range hx recAt) states last out hj kind idx hit obs hk
