@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferCycle
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0EntryWitnessSecret
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0EntryBridge
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Close
@@ -165,5 +166,39 @@ theorem ct0C_witness :
   obtain ⟨t', h⟩ := CT0Close.ct0C_closed 0x80#64 0#64 0x40#64 CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.secK CT0Entry.r0K _ _ t
     hL hE hE' hU hR
   exact ⟨_, _, _, _, _, trivial, _, _, t, hL, hE, hE', hU, hR, t', h⟩
+
+open CertiFFI.Card.Rules.Release.Export
+open S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT
+open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release
+open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness (stK secK)
+
+/-- Joint input to EntryTransfer.after_cycle at the first cycle of the distinct-operand
+model run. The witness uses the code page for the data and does not supply D-CT0LAYOUT. -/
+theorem first_cycle_input :
+    CardEntryC SveV1Closed.I0 SveV1Closed.hI0 (real := Rat) 0x80#64 0#64 0x40#64 secK (stK true) ∧
+    ∃ c acc sF t, Start Rat Words.invNoLs64 (stK true) c acc (words 0) sF ∧
+      FormAvoidsOkPL @scallPT userPcall Words.invNoLs64 rebuildAvoid (words 0) ∧
+      UserCycle Rat Words.invNoLs64 (stK true) t := by
+  obtain ⟨-, entry, -, -, ⟨_, run⟩, -⟩ := CT0Run.ct0C_nonvacuous
+    (I := SveV1Closed.I0) (hI := SveV1Closed.hI0) (real := Rat)
+  obtain ⟨_, _, _, _, _, _, _, _, _, -, -, -, -, inv, -⟩ := entry.1
+  obtain ⟨c, acc, sF, start⟩ := start_of_ready SveV1Closed.I0 SveV1Closed.hI0
+    Words.invNoLs64 _ _ _ _ _ _ _ _ 0 (stK true) inv.2
+  cases run with
+  | succ step _ =>
+    exact ⟨entry, c, acc, sF, _, start, CardJoinKit.formAvoidsOkPL_append_drop
+      (Words.formAvoidsOkPL_sub Words.invNoLs64_sub (Hav.hav_all 0 (by decide))), step⟩
+
+/-- Mutating only the pending branch type at that successor destroys the step. -/
+theorem first_cycle_pending :
+    ∃ t bad : State, UserCycle Rat Words.invNoLs64 (stK true) t ∧
+      Register.BTypeNext.get (seeReset t).regs = 0#2 ∧
+      bad = { t with regs := Register.BTypeNext.set 1#2 t.regs } ∧
+      ¬ UserCycle Rat Words.invNoLs64 (stK true) bad := by
+  obtain ⟨-, _, _, _, t, start, avoid, step⟩ := first_cycle_input
+  have zero := (EntryTransfer.after_cycle start avoid step).2.1
+  refine ⟨t, _, step, zero, rfl, fun h => ?_⟩
+  have bad : (1#2 : BitVec 2) = 0#2 := (EntryTransfer.after_cycle start avoid h).2.1
+  cases bad
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0EntryWitness
