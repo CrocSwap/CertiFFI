@@ -1982,7 +1982,6 @@ IsaWitness.Forms.Impl.Forms.VectorTransfer.InsVector.execution	IsaWitness.Forms.
 IsaWitness.Forms.Impl.Forms.VectorTransfer.Smov.data	IsaWitness.Forms.VectorTransfer.Table0
 IsaWitness.Forms.Impl.Forms.VectorTransfer.Smov.execution	IsaWitness.Forms.VectorTransfer.Data
 IsaWitness.Forms.Impl.Forms.VectorTransfer.Smov.valid	IsaWitness.Forms.VectorTransfer.Data
-IsaWitness.Forms.Impl.Forms.VectorTransfer.Source.general	IsaWitness.Forms.VectorTransfer.Data
 IsaWitness.Forms.Impl.Forms.VectorTransfer.Source.value	IsaWitness.Forms.VectorTransfer.Data
 IsaWitness.Forms.Impl.Forms.VectorTransfer.Tbl.data	IsaWitness.Forms.VectorTransfer.Table0
 IsaWitness.Forms.Impl.Forms.VectorTransfer.Tbl.exec	IsaWitness.Forms.VectorTransfer.Data
