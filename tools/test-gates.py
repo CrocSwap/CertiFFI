@@ -2673,10 +2673,11 @@ if scenario("bridge"):
 
 # Doug D2589: C-bridge is a coverage report under gates.py --release: it prints the table and never fails
 if scenario("cbridge"):
-    d = os.path.join(BASE, "cbridge")   # light copy: tools/ only
+    d = os.path.join(BASE, "cbridge")   # light copy: tools/ and the sources (gates.py needs a source tree)
     own_rmtree(d)
     os.makedirs(d)
-    shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(d, "tools"))
+    for x in ("tools", "CertiFFI"):
+        shutil.copytree(os.path.join(ROOT, x), os.path.join(d, x))
     CV = os.path.join("tools", "programs", "signer-v2", "coverage.tsv")
     cv = open(os.path.join(d, CV), encoding="utf-8").read().split("\n")
     for k, l in enumerate(cv):     # weaken every direct tie: a report, never a failure
@@ -2688,7 +2689,6 @@ if scenario("cbridge"):
     ok = rc == 0 and "C-bridge: OK" in out and "INFO signer-v2" in out and "targets:" in out
     print(f"{'PASS' if ok else 'MISS'} cbridge: C-bridge prints the coverage table and does not fail on weakening")
     if not ok: FAILS.append(f"cbridge: expected an OK report; got:\n{out[-1500:]}")
-    rc, out = gates(d, "C-bridge")
     rc2, out2 = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "gates.py"), "--root", d, "--only",
                                 "C-bridge"], capture_output=True, text=True).returncode, ""
     print(f"{'PASS' if rc2 != 0 else 'MISS'} cbridge: C-bridge is not a land check (needs --release)")
