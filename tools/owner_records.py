@@ -67,6 +67,15 @@ def parse(data, name, header=None):
     return result
 
 
+def ledger_rows(owner, kind, path, blob):
+    check(kind == 'data' and path == f'ledgers/{owner}.tsv', 'invalid ledger owner')
+    rows = parse(blob, path, 'clause\tkernel\tmechanism\tevidence\tverdict\tjustification')
+    for row in rows:
+        check(all(x.strip() for x in row), 'empty ledger field')
+        check(row[0].startswith(f'CertiFFI.Programs.{owner}.'), 'cross-owner ledger row')
+    return rows
+
+
 def records(root):
     root = Path(root).resolve()
     lock = read(root, 'tools/lock.tsv').decode().splitlines()
@@ -74,6 +83,9 @@ def records(root):
     check([l for l in lock if l.split('\t')[1:2] == ['tools/owner-index.tsv']] ==
           ['file\ttools/owner-index.tsv\t'+sha(index)], 'unlocked owner index')
     expected = {r[0] for r in parse(index, 'index', 'sha256')}
+    for name in ('ledger.tsv', 'ledgers'):
+        p = root / 'tools' / name
+        check(not p.exists() and not p.is_symlink(), 'global ledger shadow')
     owners = root / 'CertiFFI/Programs'
     check(not owners.is_symlink() and not owners.parent.is_symlink(), 'linked package')
     files = {}
@@ -106,6 +118,9 @@ def records(root):
                 check(not path.startswith(('evidence/check/', 'program-gates/')), 'external check')
                 blob = read(STORE, digest)
             check(sha(blob) == digest, f'wrong digest {path}')
+            check(path != 'ledger.tsv', 'global ledger record')
+            if path.split('/')[0] == 'ledgers':
+                ledger_rows(d.name, kind, path, blob)
             if path in HEADERS:
                 expected_kind = 'artifact' if path == 'evidence/pins.tsv' else 'data'
                 check(kind == expected_kind, f'wrong kind {path}')

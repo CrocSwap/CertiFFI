@@ -1611,24 +1611,31 @@ def repin_land(root):
 
 # ---------------------------------------------------------------- G-ledger
 
+def ledger_findings(have, clauses):
+    seen = set()
+    v = []
+    for c in clauses:
+        if c in seen:
+            v.append(f"duplicate ledger row {c}")
+        seen.add(c)
+        if c not in have:
+            v.append(f"ledger row {c} names no public Deploy constant")
+    return v + [f"{c}: no ledger row" for c in sorted(have - seen)]
+
+
 def g_ledger(root, mods):
-    """G-ledger (carried): every public user-facing constant of a deployment-facing module (a
-    CertiFFI.Programs.<p>.* module with a `Deploy` component) has a row in tools/ledger.tsv
-    (clause, kernel, mechanism, evidence, verdict, justification), and every row names such a
-    constant (no stale rows). Read from the semantic run."""
+    """Match every public deployment declaration to its authenticated owner's ledger."""
+    from pathlib import Path
+    try:
+        folder = Path(owner_view(root)) / "tools/ledgers"
+        clauses = [row[0] for path in sorted(folder.glob("*.tsv")) for row in read_tsv(path, 6)]
+    except Exception as e:
+        return [f"cannot read owner ledgers: {e}"]
     lines, err = semantic(root, mods)
     if err:
         return [err]
     have = {l[len("LEDGER "):].strip() for l in lines if l.startswith("LEDGER ")}
-    try:
-        rows = read_tsv(os.path.join(root, "tools", "ledger.tsv"), 6)
-    except Exception as e:
-        return [f"cannot read tools/ledger.tsv: {e}"]
-    clauses = [r[0] for r in rows]
-    v = [f"{c}: no ledger row in tools/ledger.tsv" for c in sorted(have - set(clauses))]
-    v += [f"tools/ledger.tsv: row {c} names no public Deploy constant" for c in clauses if c not in have]
-    v += [f"tools/ledger.tsv: duplicate row {c}" for c in sorted({c for c in clauses if clauses.count(c) > 1})]
-    return v
+    return ledger_findings(have, clauses)
 
 
 # ---------------------------------------------------------------- G-lock
@@ -1645,8 +1652,7 @@ def g_lock(root, mods):
     The lock covers the check code, the registries and name lists, and the frozen Card lane once it
     is reviewed. lock.tsv itself is pinned OUTSIDE the repo by the land hook (burn-3 F1:
     $GIT_COMMON_DIR/phasec-lock.sha256, written only by the integrator on boss approval), so a commit
-    cannot change a check and relock it. tools/ledger.tsv is not locked: its rows are drafts that
-    G-ledger requires and burn-3 rules on."""
+    cannot change a check and relock it. Owner ledger drafts are pinned through the owner index."""
     from pathlib import Path
     try:
         rows = regen_helpers()["lock_rows"](Path(root).resolve())

@@ -13,7 +13,7 @@ Checks:
   Prop (a theorem, or a Prop-typed def/instance). A module with a `Proofs` component declares no
   non-private def, abbrev, opaque, inductive or structure.
 - G-ledger: every public user-facing constant of a Programs module with a `Deploy` component is
-  printed (`SEM LEDGER <name>`); gates.py compares them with tools/ledger.tsv.
+  printed (`SEM LEDGER <name>`); G-ledger checks them against the owner ledgers.
 - G-exec: every axiom in the closure of the CertiFFI constants is propext, Classical.choice or
   Quot.sound. On a violation, every CertiFFI constant that reaches the axiom is named.
 -/

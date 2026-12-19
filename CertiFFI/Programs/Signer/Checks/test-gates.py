@@ -447,9 +447,13 @@ if scenario("semantic"):
     write(d, f"{P}/Function/F.lean", MOD + "def CertiFFI.Programs.S.Function.f : Nat := 5\nend\n")
     write(d, f"{G}/Defs/G.lean", "module\npublic import CertiFFI.Programs.S.Function.F\n@[expose] public section\n"
           "def g : Nat := CertiFFI.Programs.S.Function.f + 0\nend\n")
-    write(d, f"{P}/Deploy/Defs/Dep.lean", MOD + "def depA : Nat := 1\ndef depB : Nat := 2\nend\n")
-    write(d, "tools/ledger.tsv", "clause\tkernel\tmechanism\tevidence\tverdict\tjustification\n"
-          "depA\tk\tm\te\tv\tj\nghost\tk\tm\te\tv\tj\n")
+    write(d, f"{P}/Deploy/Defs/Dep.lean", MOD +
+          "namespace CertiFFI.Programs.S\ndef depA : Nat := 1\ndef depB : Nat := 2\nend CertiFFI.Programs.S\nend\n")
+    write(d, f"{P}/Evidence/ledgers/S.tsv", "clause\tkernel\tmechanism\tevidence\tverdict\tjustification\n"
+          "CertiFFI.Programs.S.depA\tk\tm\te\tv\tj\nCertiFFI.Programs.S.ghost\tk\tm\te\tv\tj\n")
+    write(d, f"{P}/Evidence/records.tsv", "kind\tpath\tsha256\ndata\tledgers/S.tsv\t-\n")
+    subprocess.run([sys.executable, "-I", os.path.join(d, "tools/owner-draft.py"), d, "--write"], check=True)
+    relock_test(d)
     if build(d):
         expect_fail("semantic", d, "C-thin", ["Interface.I: theorem t", "Interface.I: instance instX",
                                               "Interface.Priv: theorem"])
@@ -459,7 +463,7 @@ if scenario("semantic"):
             FAILS.append("semantic/C-split: structure projections or generated lemmas were flagged")
         expect_fail("semantic", d, "G-exec", ["usesBad uses axiom bad"])
         expect_fail("semantic", d, "C-generic", ["g (CertiFFI.Foo.Defs.G) mentions CertiFFI.Programs.S.Function.f"])
-        expect_fail("semantic", d, "G-ledger", ["depB: no ledger row", "row ghost names no public Deploy constant"])
+        expect_fail("semantic", d, "G-ledger", ["depB: no ledger row", "row CertiFFI.Programs.S.ghost names no public Deploy constant"])
 
 # 3. C-claim with stand-ins for the OSWitness constants
 if scenario("claim"):
