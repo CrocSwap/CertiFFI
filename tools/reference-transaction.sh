@@ -353,7 +353,7 @@ PY
   seed=$(seed_restore "$w" "$old" "$common")
   echo "---- seed for $new: $seed" >> "$logf"
   s0=$(date +%s.%N)
-  (cd "$w" && systemd-run --user --scope --quiet --slice=fleet.slice -p MemoryMax=12G \
+  (cd "$w" && systemd-run --user --scope --quiet --slice=fleet.slice -p MemoryMax=48G \
       taskset -c 0-9,15-19 env LEAN_NUM_THREADS=4 timeout 3600 "$lake" build $libs) > "$blog" 2>&1
   brc=$?
   bman=$( [ $brc -eq 0 ] && seed_manifest "$w/.lake/build")   # burn-3 MED-1: before the gates run
