@@ -1,7 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferResident
-public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryFirst
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryFrame
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryCycles
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferBody
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistorySame
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ImageParamsImage
 public import CertiFFI.Programs.Signer.Function.Card.ContractRepackProofs
@@ -46,9 +48,8 @@ These checks have no non-call guard and require their own producers. -/
             ∀ t, t ≠ tid → k.owner (a.1 + 8#64 + BitVec.ofNat 64 j) ≠ some t) ∧
       (∀ i s, InWindowS r.main s0 seq i0 ret i → sufPrev r.main s0 seq i = some s →
         s.regs.PSTATE.EL = 0#2 → ¬ History.FramedSuccessor real r.main seq i0 i →
-        (i = i0 + 1 → (∀ va, InFc (I.base r.base) pa pb va → I.F r.base va) →
-          ∀ j st, seq[j]? = some st → st.n = r.main → st.env = false →
-            ownIdx r.main seq j = i0 → st.kind ≠ .cycle) →
+        (i0 < i → (∀ va, InFc (I.base r.base) pa pb va → I.F r.base va) →
+          ¬ History.OnlyCycles r.main seq i0 i) →
         SysCfgR s ∧ SysCfgM s ∧ leaves s ∧ (i0 < i → resident s)) ∧
       (∀ i k a l p, i0 ≤ i → InWindowS r.main s0 seq i0 ret (i+1) →
         SegEnds r.main s0 seq ks i k a l p → p.regs.PSTATE.EL = 0#2 →
@@ -57,8 +58,8 @@ These checks have no non-call guard and require their own producers. -/
         IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset p) ∧ leaves p ∧ resident p))
 
 /-- B1 uses only the signal, thread, rseq and lazy-free checks. B2 checks
-the entry and uncovered states. For the first covered raw cycle, entry
-and B3 already establish the frame. B3 reuses B2's register fields and
+the entry and uncovered states. For covered prefixes of own cycles,
+entry and B3 propagate the body through the return. B3 reuses B2's register fields and
 requires fresh memory checks only if the physical memory changed.
 ViewKept needs exclusions only if the kernel record or memory changed. -/
 theorem body_of_suffix
@@ -79,9 +80,8 @@ theorem body_of_suffix
   have fallback (i s) (win : InWindowS r.main s0 seq i0 ret i)
       (hs : sufPrev r.main s0 seq i = some s) (he : s.regs.PSTATE.EL = 0#2)
       (gap : ¬ History.FramedSuccessor Rat r.main seq i0 i)
-      (miss : (i = i0 + 1 → (∀ va, InFc (I.base r.base) pa pb va → I.F r.base va) →
-          ∀ j st, seq[j]? = some st → st.n = r.main → st.env = false →
-            ownIdx r.main seq j = i0 → st.kind ≠ .cycle)) := by
+      (miss : (i0 < i → (∀ va, InFc (I.base r.base) pa pb va → I.F r.base va) →
+          ¬ History.OnlyCycles r.main seq i0 i)) := by
     obtain ⟨regs, mem, leaf, later⟩ := current i s win hs he gap miss
     have sys : CardEntryS (I.base r.base) pa pb s :=
       cardEntryS_of_fields regs mem leaf (EntryTransfer.walks_of_ram mem.dataBacked _)
@@ -116,14 +116,22 @@ theorem body_of_suffix
   have initial (i s) (win : InWindowS r.main s0 seq i0 ret i)
       (hs : sufPrev r.main s0 seq i = some s) (he : s.regs.PSTATE.EL = 0#2)
       (gap : ¬ History.FramedSuccessor Rat r.main seq i0 i) := by
-    apply fallback i s win hs he gap
-    rintro rfl covered j st hj _ _ idx kind
-    apply gap
-    apply History.framed_first run view prev entry covered hj kind idx (sail j st)
-    intro k l ends pre
-    apply advance i0 k e l st.pre (Nat.le_refl _) win ends pre
-    intro t w pos level
-    exact fallback i0 t w pos level (History.not_framed_at_entry _ _ _) (by omega)
+    by_cases good : i0 < i ∧ (∀ va, InFc (I.base r.base) pa pb va → I.F r.base va) ∧
+        History.OnlyCycles r.main seq i0 i
+    · obtain ⟨_, covered, cycles⟩ := good
+      have entrySys := fallback i0 e ⟨Nat.le_refl _, by intros; omega⟩ prev el
+        (fun h => Nat.lt_irrefl _ h.1) (by omega)
+      have body := EntryTransfer.body_of_entry entry entrySys.1
+      refine (History.cycle_prefix run view prev ⟨entrySys, body⟩ ?_ i s win cycles hs he).1
+      intro m k a l j st lo w pos ends chain action pre post prior live
+      obtain ⟨sys, res, kept⟩ := advance m k a l st.pre lo w ends pre (by
+        intro t _ ht _
+        cases Option.some.inj (pos.symm.trans ht)
+        exact prior)
+      exact EntryTransfer.body_after_sail
+        (EntryTransfer.body_at_pre live chain covered kept res sys)
+        sys res (sail j st action) post
+    · exact fallback i s win hs he gap (fun lt cover cycles => good ⟨lt, cover, cycles⟩)
   have prior := History.window_by_frame run view initial (by
     intro i k a l p lo win ends he ih
     obtain ⟨sys, res, _⟩ := advance i k a l p lo win ends he ih
