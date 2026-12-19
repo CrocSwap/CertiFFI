@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycleArms
+import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycleBefore
 import CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycleZero
 import CertiFFI.Programs.Signer.Function.Card.LessThanBit.WitnessR
 import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Three
@@ -138,6 +139,18 @@ example : sealPos ExcessSample.blank 4 (run launch stR) = none ∧
   · exact fun h => h 2 stR rfl (sealed_stR (by decide))
   · rintro ⟨c,ob,_⟩
     cases ob
+
+/-- Test the strict endpoint only. The sole own post has a saved LR.
+Extending the guard to that post would incorrectly reject this prefix. -/
+example :
+    (∀ i s, i < [stR].length → prevState (run launch stR) 0 [stR] i = some s →
+      ¬ Sealed base Facts.sealOff (userSide s)) ∧
+    ¬ (∀ i s, i ≤ [stR].length → prevState (run launch stR) 0 [stR] i = some s →
+      ¬ Sealed base Facts.sealOff (userSide s)) := by
+  refine ⟨?_,fun h => h 1 stR (Nat.le_refl _) rfl (sealed_stR (by decide))⟩
+  apply (before_iff (seq := [step stR 0]) (main := 0) (j := 1) (run launch stR)
+    (.inr ⟨0,step stR 0,rfl,rfl,rfl,rfl⟩)).mpr
+  exact ⟨fun _ => init launch stR clean,by intro i u hi; omega⟩
 
 end
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycle.GuardSample

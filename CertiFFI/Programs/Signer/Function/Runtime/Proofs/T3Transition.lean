@@ -33,25 +33,38 @@ private theorem edge {α : Type} (f : α → Bool) {ks : List α} {a b : α} {n 
 
 /-- Any Boolean property lost between launch and the seal changes on an
 actual own step of the selected prefix. -/
+theorem prefix_transition {r : LaunchRecord} {D : DeploymentConstraints r.os} {x : RealRun}
+    {ys : List State} {ks : List LinuxK} {s0 : State} {k0 kS : LinuxK}
+    (pre : PrefixView r.os Rat D r.tidOf r.main x s0 k0 ys ks) (last : ks.getLast? = some kS)
+    (f : LinuxK → Bool)
+    (initial : f k0 = true) (final : f kS = false) :
+    ∃ i k k' s t, i < ys.length ∧ ks[i]? = some k ∧ ks[i+1]? = some k' ∧
+      prevState x r.main ys i = some s ∧ ys[i]? = some t ∧
+      OwnStep r.os Rat D (r.tidOf r.main) k s k' t ∧
+      f k = true ∧ f k' = false := by
+  obtain ⟨⟨launch, init, _⟩, _, length, head, steps, _⟩ := pre
+  change List.length (α := LinuxK) ks = ys.length + 1 at length
+  change (ks[0]? : Option LinuxK) = some k0 at head
+  rw [List.getLast?_eq_getElem?, length, Nat.add_sub_cancel] at last
+  obtain ⟨i, k, k', hi, hk, hk', ha, hb⟩ := edge f head initial last final
+  have hs : ∃ s, prevState x r.main ys i = some s := by
+    cases i with
+    | zero => simp [prevState, init]
+    | succ j => exact ⟨_, List.getElem?_eq_getElem (Nat.lt_of_succ_lt hi)⟩
+  obtain ⟨s, hp⟩ := hs
+  have ht := List.getElem?_eq_getElem hi
+  exact ⟨i, k, k', s, _, hi, hk, hk', hp, ht, steps i s _ k k' hp ht hk hk', ha, hb⟩
+
+/-- Any Boolean property lost between launch and the seal changes on an
+actual own step of the selected prefix. -/
 theorem Component.transition (w : p.Component) (f : LinuxK → Bool)
     (initial : f p.h.k0 = true) (final : f p.h.kS = false) :
     ∃ i k k' s t, i < p.h.ys.length ∧ p.h.kp[i]? = some k ∧ p.h.kp[i+1]? = some k' ∧
       prevState p.h.x p.a.r.main p.h.ys i = some s ∧ p.h.ys[i]? = some t ∧
       OwnStep p.a.r.os Rat p.D (p.a.r.tidOf p.a.r.main) k s k' t ∧
       f k = true ∧ f k' = false := by
-  obtain ⟨pin, pre, _, last, _⟩ := w.2.1.2.1
-  obtain ⟨_, _, length, head, steps, _⟩ := pre
-  change List.length (α := LinuxK) p.h.kp = p.h.ys.length + 1 at length
-  change (p.h.kp[0]? : Option LinuxK) = some p.h.k0 at head
-  rw [List.getLast?_eq_getElem?, length, Nat.add_sub_cancel] at last
-  obtain ⟨i, k, k', hi, hk, hk', ha, hb⟩ := edge f head initial last final
-  have hs : ∃ s, prevState p.h.x p.a.r.main p.h.ys i = some s := by
-    cases i with
-    | zero => exact ⟨_, pin.1⟩
-    | succ j => exact ⟨_, List.getElem?_eq_getElem (Nat.lt_of_succ_lt hi)⟩
-  obtain ⟨s, hp⟩ := hs
-  have ht := List.getElem?_eq_getElem hi
-  exact ⟨i, k, k', s, _, hi, hk, hk', hp, ht, steps i s _ k k' hp ht hk hk', ha, hb⟩
+  obtain ⟨_, pre, _, last, _⟩ := w.2.1.2.1
+  exact prefix_transition (r := p.a.r) pre last f initial final
 
 /-- A cycle-only prefix keeping the launch record fails even for the
 non-launched component. The first return needs a real dumpability change. -/
