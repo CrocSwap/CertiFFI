@@ -1,0 +1,12 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+
+/-! Candidate references generated from the executable load. The kernel
+checks both their contents and completeness against the packed bytes. -/
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryBL
+
+def candidateRows : List (Nat × Nat) := [
+@site{fieldsEntryRefs}]
+
+end CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryBL

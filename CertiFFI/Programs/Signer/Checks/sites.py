@@ -304,8 +304,32 @@ def loop_caller(img, result):
         result[f"fieldsLoopX{r}"] = ", ".join(f"0x{b:02x}" for b in data)
 
 
+def entry_refs(img):
+    """Propose BL and ADRP rows. The Lean scan also checks for other transfers."""
+    entry = img.sym(LTB, func=True)[0]
+    executable = [seg for seg in img.loads if seg["flags"] & 1]
+    require(len(executable) == 1, "expected one executable load")
+    seg = executable[0]
+    pc, size = seg["vaddr"], seg["filesz"]
+    require(pc % 4 == size % 4 == 0, "unaligned executable load")
+    data = img.read(pc, size)
+    rows = []
+    for j in range(0, size, 4):
+        w = int.from_bytes(data[j:j+4], "little")
+        address = pc + j
+        if w & 0x9f000000 == 0x90000000:
+            imm = ((w >> 5 & ((1 << 19) - 1)) << 2) | (w >> 29 & 3)
+            if (address >> 12) + ((imm ^ (1 << 20)) - (1 << 20)) != entry >> 12:
+                continue
+        elif bl_target(w, address) != entry:
+            continue
+        rows.append(f"  ({address:#x}, {w:#010x})")
+    return ",\n".join(rows)
+
+
 def values(img, v1):
     result = probes()
+    result["fieldsEntryRefs"] = entry_refs(img)
     loop, words = function(img, "lp_secp256k1_Secp256k1_PublicInverse_loop", 846)
     result["loopEntry"] = loop
     result["loopCount"] = len(words)

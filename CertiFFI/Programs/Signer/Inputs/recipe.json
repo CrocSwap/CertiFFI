@@ -26,6 +26,7 @@
     "CertiFFI/Programs/Signer/Function/Card/LessThanBit/Cen4/R4.lean",
     "CertiFFI/Programs/Signer/Function/Card/LessThanBit/Cen4/R5.lean",
     "CertiFFI/Programs/Signer/Function/Card/LessThanBit/Defs.lean",
+    "CertiFFI/Programs/Signer/Function/Card/LessThanBit/EntryBL/References.lean",
     "CertiFFI/Programs/Signer/Function/Card/LessThanBit/Exit.lean",
     "CertiFFI/Programs/Signer/Function/Card/LessThanBit/Frame.lean",
     "CertiFFI/Programs/Signer/Function/Card/LessThanBit/FrameSteps.lean",
