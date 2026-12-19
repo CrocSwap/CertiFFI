@@ -3,7 +3,7 @@ module
 public import OSWitness.Standard.V1SealHardware
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SealPremiseM2
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.T3Seal
-public import IsaWitness.Release.Export.EntryScope
+public import CertiFFI.Card.Bridge.Release.EntryReady
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Seal

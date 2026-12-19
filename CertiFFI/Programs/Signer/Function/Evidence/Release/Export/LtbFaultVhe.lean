@@ -2,7 +2,7 @@
 module
 
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbFaultWitness
-public import IsaWitness.Release.Export.SvcCycle
+public import CertiFFI.Card.Rules.Release.Export.FetchUpdateView
 import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 
 /-!

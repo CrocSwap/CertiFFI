@@ -2,7 +2,7 @@
 module
 import OSWitness.Linux.LaunchWitness
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.CloneNext
-public import IsaWitness.Release.Export.SvcCycle
+public import CertiFFI.Card.Rules.Release.Export.FetchUpdateView
 public import OSWitness.Standard.V1SingleThreadCycle
 public import OSWitness.Standard.V1RowPolicy
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.SignerProcessFrame

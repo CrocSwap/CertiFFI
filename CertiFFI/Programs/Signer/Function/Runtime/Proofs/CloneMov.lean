@@ -49,8 +49,6 @@ attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S
 local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
   IsaWitness.Release.s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
 
-def mov : Forms.MoveWide.Fields := ⟨1, 0, 220, 8⟩
-
 theorem encode_mov : Forms.MoveWide.Movz.data.encode mov = codeW 0 := by decide +kernel
 
 theorem quiet : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend stP.regs := by

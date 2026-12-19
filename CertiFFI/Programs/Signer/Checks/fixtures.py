@@ -130,7 +130,7 @@ def seal_fields(img):
         if (adrp & 0x9f000000 != 0x90000000 or use >> 22 != op
                 or adrp & 31 != (use >> 5) & 31):
             raise ValueError("unexpected seal ADRP or consumer")
-        imm = ((adrp >> 5 & 0x7ffff) << 2) | (adrp >> 29 & 3)
+        imm = ((adrp >> 5 & ((1 << 19) - 1)) << 2) | (adrp >> 29 & 3)
         pages = imm - (1 << 21) if imm >= 1 << 20 else imm
         addr = ((pc + hi * 4) & -4096) + pages * 4096 + (use >> 10 & 4095) * scale
         img.read(addr, 16)
