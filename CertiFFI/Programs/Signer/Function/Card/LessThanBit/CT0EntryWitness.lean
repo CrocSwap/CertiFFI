@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferCycle
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0EntryWitnessSecret
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0EntryBridge
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Close
@@ -191,11 +192,13 @@ theorem first_cycle_input :
 /-- Mutating only the pending branch type at that successor destroys the step. -/
 theorem first_cycle_pending :
     ∃ t bad : State, UserCycle Rat Words.invNoLs64 (stK true) t ∧
+      Register.BTypeNext.get (seeReset t).regs = 0#2 ∧
       bad = { t with regs := Register.BTypeNext.set 1#2 t.regs } ∧
       ¬ UserCycle Rat Words.invNoLs64 (stK true) bad := by
-  obtain ⟨-, _, _, _, t, -, -, step⟩ := first_cycle_input
-  refine ⟨t, _, step, rfl, fun h => ?_⟩
-  have bad : (1#2 : BitVec 2) = 0#2 := SvebM1b.next_btypeNext h
+  obtain ⟨-, _, _, _, t, start, avoid, step⟩ := first_cycle_input
+  have zero := (EntryTransfer.after_cycle start avoid step).2.1
+  refine ⟨t, _, step, zero, rfl, fun h => ?_⟩
+  have bad : (1#2 : BitVec 2) = 0#2 := (EntryTransfer.after_cycle start avoid h).2.1
   cases bad
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0EntryWitness
