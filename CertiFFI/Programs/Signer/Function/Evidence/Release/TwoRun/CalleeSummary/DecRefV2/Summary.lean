@@ -38,19 +38,21 @@ def EntryFetch (s : State) : Prop :=
 /-- Machine fast-path precondition at load base `b` (no `HeapAt` or `Ready` premise). -/
 def Pre (b : BitVec 64) (s : State) : Prop :=
   s.regs.PSTATE.EL = 0#2 ∧ EntryFetch s ∧
-    ∃ e : Ent, e.b = b ∧ e.Ok ∧ Inv e s 0 s
+    ∃ e : Ent, e.b = b ∧ e.Ok ∧ e.RetOk ∧ Inv e s 0 s
 
 /-- Exact postcondition: the 3 `mi_free` heap stores (`pg+24 := a`, `a := head`, `pg+16 := used-1`)
-as EL0-visible read bytes, retaining the initial `e.pg` and `e.a` identifiers across state. -/
+as EL0-visible read bytes plus low-128 SIMD/FP (`D8`–`D15`) preservation, retaining the initial
+`e.pg` and `e.a` identifiers across state. -/
 def Post (b : BitVec 64) (s t : State) : Prop :=
-  ∃ e : Ent, e.b = b ∧ e.Ok ∧ Inv e s 0 s ∧
+  ∃ e : Ent, e.b = b ∧ e.Ok ∧ e.RetOk ∧ Inv e s 0 s ∧
+    (∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128) ∧
     (∀ j < 8, el0ReadByte? (seeReset t) ((e.pg + 24#64) + BitVec.ofNat 64 j) = some (le e.a j)) ∧
     (∀ j < 8, el0ReadByte? (seeReset t) (e.a + BitVec.ofNat 64 j) = some (le e.head j)) ∧
     (∀ j < 4, el0ReadByte? (seeReset t) ((e.pg + 16#64) + BitVec.ofNat 64 j) = some (le (e.used - 1#32) j))
 
 /-- The EL0 virtual bytes the 46-step Local fast path may modify (64B stack frame + 3 heap stores). -/
 def Footprint (b : BitVec 64) (s : State) (x : BitVec 64) : Prop :=
-  ∃ e : Ent, e.b = b ∧ e.Ok ∧ Inv e s 0 s ∧ e.foot x
+  ∃ e : Ent, e.b = b ∧ e.Ok ∧ e.RetOk ∧ Inv e s 0 s ∧ e.foot x
 
 /-- **The v2 `lean_dec_ref_cold` Local fast-path `CalleeSummary.Summary`** at load base `b`. -/
 def summary (b : BitVec 64) : Summary where
@@ -69,14 +71,14 @@ theorem entry_mem_region (b : BitVec 64) : Region b (b + decEntry) := by
   simp [idx, pcOf]
 
 /-- Post-state `Inv e s0 46 t` immediately implies `Post b s0 t` (connecting `post_stores_readback`
-to `el0ReadByte? (seeReset t)` via `Inv.view` on untagged low VAs). -/
+to `el0ReadByte? (seeReset t)` via `Inv.view` on untagged low VAs, plus `vlow`). -/
 theorem post_of_inv46 {b : BitVec 64} {e : Ent} {s0 t : State}
-    (hb : e.b = b) (hok : e.Ok) (hInv0 : Inv e s0 0 s0) (hInv46 : Inv e s0 46 t) :
+    (hb : e.b = b) (hok : e.Ok) (hro : e.RetOk) (hInv0 : Inv e s0 0 s0) (hInv46 : Inv e s0 46 t) :
     Post b s0 t := by
   obtain ⟨hpg24, ha, hpg16⟩ := e.post_stores_readback hok
   have haLo := hok.aLo
   have hpgLo := hok.pgLo
-  refine ⟨e, hb, hok, hInv0, ?_, ?_, ?_⟩
+  refine ⟨e, hb, hok, hro, hInv0, hInv46.vlow, ?_, ?_, ?_⟩
   · intro j hj
     have hu : KitMem.Untagged ((e.pg + 24#64) + BitVec.ofNat 64 j) := by
       unfold KitMem.Untagged; bv_omega

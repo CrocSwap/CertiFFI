@@ -133,6 +133,7 @@ theorem Inv.next {e : Ent} {s0 s t : State} {k : Nat} (hok : e.Ok) (hI : Inv e s
     (hav : FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid w)
     (hcyc : UserCycle real inv s t)
     (hg : t.regs.gpr = e.gAt (k + 1)) (hsp : t.regs.SP_EL0 = e.spAt (k + 1))
+    (hvl : ∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128)
     (hx : SvebM1b.ExtraKept s.regs t.regs)
     (hfgt : Step.FgtTpidrOff (seeReset t).regs)
     (hv : ∀ q : BitVec 64, KitMem.Untagged q → el0ReadByte? t q = e.viewAt (k + 1) q)
@@ -156,7 +157,8 @@ theorem Inv.next {e : Ent} {s0 s t : State} {k : Nat} (hok : e.Ok) (hI : Inv e s
     exact ht1.trans hI.tls
   have hsys : Agree sysLocs (seeReset s0).regs (seeReset t).regs :=
     CycleKeepsUser.agree_comp hI.sys (Push.agree_sys hA hx.2.2.2.1 hx.2.2.2.2)
-  exact ⟨hg, hsp, hsys, hv', hcD, hcM, hr, hn, hw, hl, hf, hfgt, htls, hconds, hfr⟩
+  exact ⟨hg, hsp, fun i => (hvl i).trans (hI.vlow i), SvebM1b.extraKept_trans hI.extra hx,
+    hsys, hv', hcD, hcM, hr, hn, hw, hl, hf, hfgt, htls, hconds, hfr⟩
 
 end Next
 end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRefV2

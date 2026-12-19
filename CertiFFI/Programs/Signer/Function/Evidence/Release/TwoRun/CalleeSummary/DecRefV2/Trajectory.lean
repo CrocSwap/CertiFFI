@@ -312,6 +312,11 @@ theorem post_stores_readback (h : e.Ok) :
     rw [hv46]
     exact hhit _ _ 4 _ j (by omega) (by decide)
 
+/-- The caller's return address `X30`: 4-aligned, low, and its word outside `DecRefV2`'s writes. -/
+def RetOk (e : Ent) : Prop :=
+  e.g0[30].toNat % 4 = 0 ∧ e.g0[30].toNat + 4 ≤ 2 ^ 55 ∧
+    ∀ j < 4, ¬ e.foot (e.g0[30] + BitVec.ofNat 64 j)
+
 end Ent
 
 /-! ## Branch Flag Conditions & Trace Invariant -/
@@ -331,10 +336,12 @@ theorem Conds.off {k : Nat} {s : State}
    fun h => absurd h h36, fun h => absurd h h37⟩
 
 /-- **Trace invariant for `DecRefV2` (`d69f2a75`, 46-step Local fast path)** at step `k` from
-entry `s0` (mirrors `FreeObj.Inv` over `decImg` + `mfImg` with the 64-byte stack frame). -/
+entry `s0` (mirrors `Push.Inv` + `FreeObj.Inv` over `decImg` + `mfImg` with the 64-byte stack frame). -/
 structure Inv (e : Ent) (s0 : State) (k : Nat) (s : State) : Prop where
   gpr : s.regs.gpr = e.gAt k
   sp : s.regs.SP_EL0 = e.spAt k
+  vlow : ∀ i : Fin 32, (s.regs._Z[i]).extractLsb' 0 128 = (s0.regs._Z[i]).extractLsb' 0 128
+  extra : SvebM1b.ExtraKept s0.regs s.regs
   sys : Agree sysLocs (seeReset s0).regs (seeReset s).regs
   view : ∀ q : BitVec 64, KitMem.Untagged q → el0ReadByte? (seeReset s) q = e.viewAt k q
   codeDec : Step.CodeImg (seeReset s) (e.b + decEntry) decLen decImg
