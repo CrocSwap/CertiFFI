@@ -45,14 +45,14 @@ These checks have no non-call guard and require their own producers. -/
         s.regs.PSTATE.EL = 0#2 → SysCfgR s ∧ SysCfgM s ∧ ranges s) ∧
       (∀ i k a l p, i0 ≤ i → InWindowS r.main s0 seq i0 ret (i+1) →
         SegEnds r.main s0 seq ks i k a l p → p.regs.PSTATE.EL = 0#2 →
-        clear k ∧ (∀ w, VvarByte k w → InRange r.vvar vvarLen w) ∧
+        (k ≠ l ∨ p.mem ≠ a.mem → clear k ∧ (∀ w, VvarByte k w → InRange r.vvar vvarLen w)) ∧
         (p.mem ≠ a.mem → DataMemoryBacked (seeReset p) ∧
         IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset p) ∧ ranges p))
 
 /-- B1 uses only the signal, thread, rseq and lazy-free checks. B2 checks
 the previous state at every index. B3 reuses B2's register fields, but
 requires fresh memory checks only if the physical memory changed.
-Kernel exclusions remain mandatory for ViewKept. -/
+ViewKept needs exclusions only if the kernel record or memory changed. -/
 theorem body_of_suffix {real : Type} [Sail.SailReal real] {r : LaunchRecord} {D : DeploymentConstraints r.os}
     {I : CardImage} {s0 : State} {kS : LinuxK} {x : RealRun}
     {seq : List RunStep} {ks vs : List LinuxK}
@@ -87,14 +87,16 @@ theorem body_of_suffix {real : Type} [Sail.SailReal real] {r : LaunchRecord} {D 
       rseqCsIsolated_of_low low (fun a ha _ hj => (rseq_byte_bound (reg a ha).1 hj).2)
         (fun a ha => (reg a ha).2.2)⟩
   · intro i k a l p lo win ends he
-    obtain ⟨⟨lazy, area⟩, mapped, changed⟩ := action i k a l p lo win ends he
+    obtain ⟨kernel, changed⟩ := action i k a l p lo win ends he
     obtain ⟨ram, rdd, ranges⟩ :=
       History.segEnds_memory view run.2.2.2.2.1 prior lo win ends he changed
-    exact History.segEnds_predT run view (fun j s w h el0 => (prior j s w h el0).1) lo win ends
-      lazy (exclude k area) (fun v hv w hw alias => (foot v hv).2.1 ⟨w, alias, mapped w hw⟩)
+    refine History.segEnds_predT run view (fun j s w h el0 => (prior j s w h el0).1) lo win ends ?_
       ram rdd (fun j hj h => ranges.1 _ ⟨j, hj, .inl rfl⟩ h)
       (fun j hj h => ranges.1 _ ⟨j, hj, .inr rfl⟩ h)
       ranges.2 he
+    intro change
+    obtain ⟨⟨lazy, area⟩, mapped⟩ := kernel change
+    exact ⟨lazy, exclude k area, fun v hv w hw alias => (foot v hv).2.1 ⟨w, alias, mapped w hw⟩⟩
 
 end CertiFFI.Programs.Signer.Runtime.T3
 end

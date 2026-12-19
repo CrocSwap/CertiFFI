@@ -32,10 +32,11 @@ theorem segEnds_predT
       s.regs.PSTATE.EL = 0#2 → CardEntryS base pa pb s)
     (lo : i0 ≤ i) (win : InWindowS main s0 seq i0 ret (i + 1))
     (ends : SegEnds main s0 seq ks i ka a kb b)
-    (lazy : ∀ va, F va → ¬ ka.lazyFree va)
-    (rseq : ∀ r, ka.rseqReg (tidOf main) = some r → ∀ va, F va →
-      ¬ InBuffersT (linuxRseq r.1).kernelFields va)
-    (sep : ∀ va, F va → ∀ w, VvarByte ka w → ¬ TagAlias w va)
+    (changed : ka ≠ kb ∨ b.mem ≠ a.mem →
+      (∀ va, F va → ¬ ka.lazyFree va) ∧
+      (∀ r, ka.rseqReg (tidOf main) = some r → ∀ va, F va →
+        ¬ InBuffersT (linuxRseq r.1).kernelFields va) ∧
+      (∀ va, F va → ∀ w, VvarByte ka w → ¬ TagAlias w va))
     (ram : DataMemoryBacked (seeReset b))
     (rdd : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset b))
     (leafA : ∀ j < 32, (Translate.el0ReadByte? (seeReset b) (pa + 8 + BitVec.ofNat 64 j)).isSome →
@@ -52,8 +53,15 @@ theorem segEnds_predT
     ⟨lo, fun j s start before hs => win.2 j s start (by omega) hs⟩
   have el0 : a.regs.PSTATE.EL = 0#2 := by rw [← envChain_regs chain]; exact el
   have entry := prior i a current prev el0
-  exact ⟨EntryTransfer.at_segment entry chain ram rdd leafA leafB, resident,
-    segEnds_viewKept run ends lazy rseq sep⟩
+  refine ⟨EntryTransfer.at_segment entry chain ram rdd leafA leafB, resident, ?_⟩
+  by_cases same : ka = kb ∧ b.mem = a.mem
+  · obtain ⟨rfl, hm⟩ := same
+    exact viewKept_same ⟨(envChain_regs chain).symm, hm.symm⟩
+  · obtain ⟨lazy, rseq, sep⟩ := changed (by
+      by_cases eq : ka = kb
+      · exact .inr fun hm => same ⟨eq, hm⟩
+      · exact .inl eq)
+    exact segEnds_viewKept run ends lazy rseq sep
 
 /-- The guarded deployment route uses the same pre-action endpoint and
 the original window sets. Write permission remains part of RangeOK. -/
