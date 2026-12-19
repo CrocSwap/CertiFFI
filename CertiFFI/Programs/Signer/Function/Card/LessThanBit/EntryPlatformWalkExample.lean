@@ -38,7 +38,7 @@ theorem walks (base : BitVec 64) : FetchBacked base (seeReset stS) := by
     (fetchOn memory _ (fun _ _ _ hc _ hd => descriptor hc fetchAccess hd))
 
 /-- The final whole descriptor in the first four pages is backed.
-Moving it forward one byte needs an absent page. -/
+Moving it forward one byte leaves the declared RAM domain. -/
 theorem edge :
     (∀ i < 8, BackedRam stS (0x3ff8 + i)) ∧ ¬ (∀ i < 8, domain (0x3ff9 + i)) := by
   refine ⟨IsaWitness.Cycle.Export.ModelRam.descriptor memory (d := 0x3ff8)
