@@ -64,15 +64,5 @@ def CalledHeapPremise {St : Type} (step : St → St → Prop) (proj : St → Cal
     ∀ s blocks, Entries s blocks → ∃ h, M.Rep (proj s) h ∧
       ∀ b ∈ blocks, b ∈ h.live ∨ PersistentIn L (proj s) b
 
-theorem LeanHeapPremise.toCalled {St : Type} {step : St → St → Prop} {proj : St → CallViewW}
-    {content : St → VA → Option (BitVec 8)} {KW : VA → Prop} {Resv : CallViewW → Nat → Prop}
-    {Terminal Reached : St → Prop} {L : Layout} {a f : VA} {sz K : Nat}
-    {Entries : St → List (VA × Nat) → Prop}
-    (h : LeanHeapPremise step proj content KW Resv Terminal L a f sz K Entries) :
-    CalledHeapPremise step proj content KW Resv Terminal Reached L a f sz K Entries := by
-  obtain ⟨M, hs, ha, hf, he⟩ := h
-  exact ⟨M, hs, fun _ u g _ _ _ _ hu _ n t _ => ha u _ g hu n t,
-    fun _ u g _ _ _ _ hu _ n t _ => hf u _ g hu n t, he⟩
-
 end CertiFFI.Card.Runtime
 end
