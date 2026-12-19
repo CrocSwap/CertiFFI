@@ -40,7 +40,7 @@ theorem localRange_of_cov (h : SealCovRange S.actual) : LocalRange S := by
   have pos := (structLink inp b hb).aligned.atCycle hi hc
   exact (h b hb _ c (pos.trans ho) e he).2
 
-omit structLink inp in
+omit inp in
 private theorem classified {log : List ConcurrencyInterfaceV1.Event}
     (walk : Thread.CoveredTTW Thread.armCls log) {e} (he : e ∈ log) :
     SealCovered e := by
