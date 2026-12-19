@@ -6,7 +6,7 @@ import CertiFFI.Programs.Signer.Function.Card.LessThanBit.WitnessR
 import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Three
 import CertiFFI.Programs.Signer.Interface.Facts
 
-namespace CertiFFI.Programs.Signer.Checks.SealCycle
+namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycle.GuardSample
 open CertiFFI.Card.OS.MemLink
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycle
@@ -35,7 +35,7 @@ private def run (a s : State) : RealRun where
   output := ([],[])
 
 private def projection (a s : State) : CycleProj where
-  obs _ j := [obs a 0,obs s 4][j]?
+  obs x j := ([obs a 0,obs s 4].take (x.states 0).length)[j]?
 
 private theorem sameMem (s : State) : s = {s with mem := s.mem} := rfl
 
@@ -81,19 +81,42 @@ private theorem safe (s : State) (r : VA) (hr : s = launch ∨ r = 4) :
     · exact False.elim (prior 1 (step s 4) (Nat.le_refl _) rfl rfl rfl)
   | _+2 => omega
 
-example : ∀ i s, prevState (run launch launch) 0 ((run launch launch).states 0) i = some s →
-    ¬ Sealed base Facts.sealOff (userSide s) := by
-  apply missGuard (records launch launch) (init launch launch clean) (safe launch 8 (.inl rfl)) rfl
-  apply sealPos_eq_none_iff.mpr
-  intro j c ob
-  match j with
-  | 0 => cases ob; exact (by decide : (0 : VA) ≠ 8)
-  | 1 => cases ob; exact (by decide : (4 : VA) ≠ 8)
-  | _+2 => cases ob
+private def short (a : State) : RealRun :=
+  {run a a with states := fun i => if i = 0 then [a] else []}
 
-example : sealPos (projection launch stR) 4 (run launch stR) = some 1 ∧
+private theorem shortRecords (a s : State) :
+    ∀ j u, [step a 0][j]? = some u → u.kind = .cycle →
+      Recorded (projection a s) (short a) [step a 0] j u := by
+  intro j u hj _
+  match j with
+  | 0 => cases hj; exact ⟨obs a 0,rfl,rfl,sameMem a⟩
+  | _+1 => cases hj
+
+private theorem shortInit (a : State) (ha : FrameSafe base Facts.sealOff (userSide a)) :
+    ∀ t, (short a).start 0 = some t →
+      FrameSafe base Facts.sealOff (userSide {t with mem := (short a).init}) :=
+  init a a ha
+
+/-- Both arms use the same projection, return PC and saved LR target.
+The shorter run ends after the first post. The longer run reaches
+a sealed user view at the second post. -/
+example : sealPos (projection launch stR) 4 (short launch) = none ∧
+    (∀ i s, prevState (short launch) 0 ((short launch).states 0) i = some s →
+      ¬ Sealed base Facts.sealOff (userSide s)) ∧
+    sealPos (projection launch stR) 4 (run launch stR) = some 1 ∧
     (∀ i s, i < [launch].length → prevState (run launch stR) 0 [launch] i = some s →
       ¬ Sealed base Facts.sealOff (userSide s)) := by
+  have no : sealPos (projection launch stR) 4 (short launch) = none := by
+    apply sealPos_eq_none_iff.mpr
+    intro j c ob
+    match j with
+    | 0 => cases ob; exact (by decide : (0 : VA) ≠ 4)
+    | _+1 => cases ob
+  refine ⟨no,missGuard (shortRecords launch stR) (shortInit launch clean) ?_ rfl no,?_⟩
+  · intro j u hj _ _ _
+    match j with
+    | 0 => cases hj; exact clean
+    | _+1 => cases hj
   obtain ⟨n,hit,lt⟩ := actualMarker (records launch stR) (init launch stR clean) (safe stR 4 (.inr rfl)) rfl
     (i := 2) (s := stR) rfl (sealed_stR (by decide))
   have hn : n ≠ 0 := by
@@ -117,4 +140,4 @@ example : sealPos ExcessSample.blank 4 (run launch stR) = none ∧
     cases ob
 
 end
-end CertiFFI.Programs.Signer.Checks.SealCycle
+end CertiFFI.Programs.Signer.Function.Card.LessThanBit.SealCycle.GuardSample
