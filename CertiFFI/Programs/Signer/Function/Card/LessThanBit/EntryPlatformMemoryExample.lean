@@ -35,6 +35,7 @@ theorem chainData {u : State} (ram : ModelRam u domain)
     rw [base]
     exact ⟨fun i hi => .inr (by omega), fun _ => by decide⟩
 
+set_option maxRecDepth 20000 in
 theorem dataExample : DataMemoryBacked stS :=
   chainData memory total layout (fun _ => rfl)
 
