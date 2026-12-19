@@ -73,7 +73,11 @@ private theorem positive : body stS stS := by
 terminal output fails B2 even though there is no subsequent own step. -/
 example : body stS stS ∧ ∃ bad, linuxResumeInv bad (kW 0) 0 ∧ userSide bad = userSide stS ∧
     ¬ body bad stS ∧ ¬ body stS bad := by
-  obtain ⟨bad, inv, same, _, fail⟩ := EntryTransfer.pending_resume 0
+  obtain ⟨bad, inv, same, pending, _⟩ := EntryTransfer.pending_resume 0
+  have fail (base pa pb) (h : CardEntryS base pa pb bad) : False := by
+    have eq := h.btypeNext
+    rw [pending] at eq
+    cases eq
   refine ⟨positive, bad, inv, same, ?_, ?_⟩
   · intro h
     have step := (h 0 stS _ _ _ _ _ _ _ _ _ _ _ rfl el cardEntryU_stS marker).2.2
