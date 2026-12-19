@@ -1,0 +1,91 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Probe.Mem
+public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Probe.Static
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path.Probe
+open CertiFFI.Card.Tests.State
+open CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Programs.Signer.Runtime.SealWitness.Path
+open IsaWitness.Release IsaWitness.Release.Export
+open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
+open IsaWitness.Release.Instruction.Translation IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
+open IsaWitness.ModelIface.Arch.L3A.Chain IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open Sail ArmFull ArmFull.Functions
+open IsaWitness.Std.Cycle.Proof
+open IsaWitness.Forms.Impl
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
+set_option maxRecDepth 20000
+set_option maxHeartbeats 4000000
+set_option autoImplicit false
+attribute [local instance] D2049.RatCarrier.ratReal D2049.RatCarrier.ratLaws
+
+open SvebM1b
+theorem ready : Ready stP 0#64 (codeW 0) := by
+  refine ⟨pc, el, ⟨by decide +kernel, Or.inl (by decide +kernel)⟩, by decide +kernel,
+    by decide, ⟨_, _, _, _, store_word, ?_⟩, ?_, ?_⟩
+  · rw [seeReset_stP]; exact code_stP
+  · rw [seeReset_stP]; exact fun i _ => allBack _
+  · rw [← store_word]; exact start_stP Rat
+
+theorem store : StpPreGuard stP (codeW 0) x := by
+  refine ⟨by decide +kernel, by decide +kernel, rfl, by decide +kernel, rfl,
+    by decide +kernel, formAvoidsOkPL_append_left sx.av, by decide +kernel,
+    ?_, ?_, ?_, by decide +kernel, ?_, ?_, ?_⟩
+  · intro d hd
+    rw [seeReset_stP] at hd
+    obtain ⟨c, _, _, h, o⟩ := cfg0
+    rw [h.cfg] at hd
+    cases hd; exact o
+  · rw [seeReset_stP]; exact sep
+  · rw [seeReset_stP, address]; exact wna
+  · rw [seeReset_stP, address]; exact wr
+  · rw [address]; decide +kernel
+  · rw [address]; decide +kernel
+
+theorem img (j : Nat) (hj : j ≤ 8) :
+    CodeImg (seeReset stP) (BitVec.ofNat 64 j) 4 (fun i => pageByte (j + i)) := by
+  rw [seeReset_stP]
+  intro i hi
+  rw [← BitVec.ofNat_add]
+  have h := readByte (j + i) (by omega)
+  rw [show pc0 + (j + i) = j + i by simp [pc0]] at h
+  exact ⟨h.1, h.2, allBack _⟩
+
+theorem disj (i : Nat) (_ : 4 ≤ i) (hi : i < 12) :
+    ¬ KitMem.InFoot (pairAddr stP x) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64)
+        (0#64 + BitVec.ofNat 64 i) := by
+  rw [address]
+  rintro ⟨j, hj, eq⟩
+  change j < 16 at hj
+  have e := congrArg BitVec.toNat eq
+  simp only [KitMem.untag, BitVec.toNat_and, show (0x00ffffffffffffff#64).toNat =
+      2 ^ 56 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod,
+      BitVec.toNat_add, BitVec.toNat_ofNat] at e
+  omega
+
+theorem pilot : Pilot stP 0#64 (codeW 0) (codeW 1) (codeW 2) x y z := by
+  refine ⟨ready, store, sx, ?_, ?_, ⟨by decide, next1, _, img 4 (by decide), by decide +kernel⟩,
+    ⟨by decide, next2, _, img 8 (by decide), by decide +kernel⟩, by decide, disj,
+    by decide +kernel, by decide +kernel, rfl, by decide +kernel, by decide +kernel,
+    rfl, by decide, by decide, by decide +kernel, sy, by decide +kernel, by decide +kernel,
+    by decide +kernel, sz, tgt⟩
+  · rw [address, seeReset_stP]; exact leaf
+  · rw [address]; decide +kernel
+
+theorem witness : ∃ t u v, Steps stP [stP, t, u] v ∧ t.regs.SP_EL0 = 0x800#64 ∧
+    u.regs.SP_EL0 = 0x810#64 ∧ u.regs.gpr[29] = 0x1234#64 ∧ u.regs.gpr[30] = 0x5678#64 ∧
+    v.regs.gpr[30] = 12#64 ∧ v.regs._PC = @@probeTarget@@#64 := by
+  obtain ⟨t,u,v,hs,st,_,ld,ru,branch⟩ := pilot.run
+  have sp := st.sp.trans address
+  refine ⟨t,u,v,hs,sp,?_,?_,?_,?_,?_⟩
+  · rw [ld.sp, sp]; decide +kernel
+  · rw [ld.gpr, nz.1, nz.2, st.gpr]; decide +kernel
+  · rw [ld.gpr, nz.1, nz.2, st.gpr]; decide +kernel
+  · rw [branch.gpr, ru.atPC]; simp
+  · rw [branch.pc]; unfold Forms.Branch.BL.target; rw [ru.atPC]; decide +kernel
+
+end CertiFFI.Programs.Signer.Runtime.SealWitness.Path.Probe
+end

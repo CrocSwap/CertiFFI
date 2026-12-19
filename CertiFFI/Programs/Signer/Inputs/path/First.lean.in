@@ -1,0 +1,106 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Checks
+public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRef.AvoidBl
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path.First
+open IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.Cycle Sail OSWitness.Machine
+open CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary
+open SvebM1b
+attribute [local instance] D2049.RatCarrier.ratReal D2049.RatCarrier.ratLaws
+attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
+set_option maxRecDepth 20000
+set_option maxHeartbeats 4000000
+def p0 := @@p0@@#64
+def w0 := @@w0@@#32
+theorem rc : RegChecks w0 := ⟨by decide +kernel, by decide +kernel⟩
+theorem cont0 : Continues w0 :=
+  rc.cont (by decide +kernel) (by decide +kernel)
+def p1 := @@p1@@#64
+def w1 := @@w1@@#32
+theorem cont1 : Continues w1 :=
+  rc.cont (by decide +kernel) (by decide +kernel)
+def p2 := @@p2@@#64
+def w2 := @@w2@@#32
+theorem cont2 : Continues w2 :=
+  rc.cont (by decide +kernel) (by decide +kernel)
+def p3 := @@p3@@#64
+def w3 := @@w3@@#32
+theorem cont3 : Continues w3 :=
+  rc.cont (by decide +kernel) (by decide +kernel)
+def p4 := @@p4@@#64
+def w4 := @@w4@@#32
+theorem cont4 : Continues w4 :=
+  rc.cont (by decide +kernel) (by decide +kernel)
+def p5 := @@p5@@#64
+def w5 := @@w5@@#32
+theorem cont5 : Continues w5 :=
+  rc.cont (by decide +kernel) (by decide +kernel)
+def p6 := @@p6@@#64
+def w6 := @@w6@@#32
+theorem cont6 : Continues w6 :=
+  ⟨DecRef.formAvoidsOkPL_bl (by decide +kernel) (by decide +kernel) (by decide +kernel), by decide +kernel⟩
+def p7 := @@p7@@#64
+def w7 := @@w7@@#32
+theorem cont7 : Continues w7 :=
+  ⟨formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel)), by decide +kernel⟩
+def p8 := @@p8@@#64
+def w8 := @@w8@@#32
+
+structure Start (code : Text) (s : State) : Prop where
+  cur : Cursor code s p0 w0
+  at1 : code p1 w1
+  at2 : code p2 w2
+  at3 : code p3 w3
+  at4 : code p4 w4
+  at5 : code p5 w5
+  at6 : code p6 w6
+  at7 : code p7 w7
+  at8 : code p8 w8
+
+theorem run {code : Text} {s0 : State} (h : Start code s0) :
+    ∃ s1 s2 s3 s4 s5 s6 s7 s8,
+      Steps s0 [s0,s1,s2,s3,s4,s5,s6,s7] s8 ∧ Cursor code s8 p8 w8 ∧
+      ReadFrame s0 s8 ∧
+      s1.regs.gpr = s0.regs.gpr.setIfInBounds @@d0@@ (KitL1.rd64G @@r0@@#5 s0.regs.gpr) ∧
+      s2.regs.gpr = s1.regs.gpr.setIfInBounds @@d1@@ (KitL1.rd64G @@r1@@#5 s1.regs.gpr) ∧
+      s3.regs.gpr = s2.regs.gpr.setIfInBounds @@d2@@ (KitL1.rd64G @@r2@@#5 s2.regs.gpr) ∧
+      s4.regs.gpr = s3.regs.gpr.setIfInBounds @@d3@@ (KitL1.rd64G @@r3@@#5 s3.regs.gpr) ∧
+      s5.regs.gpr = s4.regs.gpr.setIfInBounds @@d4@@ (KitL1.rd64G @@r4@@#5 s4.regs.gpr) ∧
+      s6.regs.gpr = s5.regs.gpr.setIfInBounds @@d5@@ (KitL1.rd64G @@r5@@#5 s5.regs.gpr) ∧
+      s7.regs.gpr = s6.regs.gpr.set 30 (p6 + 4#64) (by decide) ∧
+      s8.regs.gpr = s7.regs.gpr ∧
+      s8.regs.SP_EL0 = s0.regs.SP_EL0 - @@delta@@#64 := by
+  have r0 := h.cur
+  obtain ⟨s1, c0, r1, f0, g0, sp0⟩ :=
+    r0.mov cont0 (by decide +kernel) @@d0@@#5 @@r0@@#5 (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel) h.at1
+  obtain ⟨s2, c1, r2, f1, g1, sp1⟩ :=
+    r1.mov cont1 (by decide +kernel) @@d1@@#5 @@r1@@#5 (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel) h.at2
+  obtain ⟨s3, c2, r3, f2, g2, sp2⟩ :=
+    r2.mov cont2 (by decide +kernel) @@d2@@#5 @@r2@@#5 (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel) h.at3
+  obtain ⟨s4, c3, r4, f3, g3, sp3⟩ :=
+    r3.mov cont3 (by decide +kernel) @@d3@@#5 @@r3@@#5 (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel) h.at4
+  obtain ⟨s5, c4, r5, f4, g4, sp4⟩ :=
+    r4.mov cont4 (by decide +kernel) @@d4@@#5 @@r4@@#5 (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel) h.at5
+  obtain ⟨s6, c5, r6, f5, g5, sp5⟩ :=
+    r5.mov cont5 (by decide +kernel) @@d5@@#5 @@r5@@#5 (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel) h.at6
+  obtain ⟨s7, c6, r7, f6, g6, sp6⟩ :=
+    r6.call cont6 (by decide +kernel) @@link@@#26 (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel) (by decide +kernel) h.at7
+  obtain ⟨s8, c7, r8, f7, g7, sp7⟩ :=
+    r7.subStack cont7 (by decide +kernel) @@delta@@#12 (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel) h.at8
+  refine ⟨s1,s2,s3,s4,s5,s6,s7,s8, ?_,r8, ?_,g0,g1,g2,g3,g4,g5,g6,g7, ?_⟩
+  · exact Steps.prepend c0 (.prepend c1 (.prepend c2 (.prepend c3 (.prepend c4 (.prepend c5 (.prepend c6 (.prepend c7 (.nil s8))))))))
+  · exact f0.trans (f1.trans (f2.trans (f3.trans (f4.trans (f5.trans (f6.trans f7))))))
+  · rw [sp7,sp6,sp5,sp4,sp3,sp2,sp1,sp0]
+    rfl
+end CertiFFI.Programs.Signer.Runtime.SealWitness.Path.First
+end

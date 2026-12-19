@@ -394,3 +394,9 @@
 /Function/Runtime/SealWitness/Program/Width1From800.lean
 /Function/Runtime/SealWitness/Program/Width1From960.lean
 /Function/Runtime/SealWitness/Program/Width2From0.lean
+/Function/Runtime/SealWitness/Path/First.lean
+/Function/Runtime/SealWitness/Path/Probe/Mem.lean
+/Function/Runtime/SealWitness/Path/Probe/Run.lean
+/Function/Runtime/SealWitness/Path/Probe/Start.lean
+/Function/Runtime/SealWitness/Path/Probe/Static.lean
+/Function/Evidence/Release/TwoRun/CalleeSummary/DecRefV2/Code.lean

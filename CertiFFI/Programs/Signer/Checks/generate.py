@@ -84,6 +84,7 @@ def render(raw, stage):
     import launch
     import p2facts
     import programfacts
+    import seal_path
     import seal_program
     import sealdata
     import sites
@@ -112,6 +113,7 @@ def render(raw, stage):
     base = int(launch.fields(img, record, rseq)["base"], 16)
     fixtures.generate(img, waypoint, base, stage)
     seal_program.generate(img, stage)
+    seal_path.generate(img, stage)
 
 
 def check(stage, expected):

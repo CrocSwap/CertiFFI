@@ -1,0 +1,220 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+/-!
+# `Release.TwoRun.CalleeSummary.DecRefV2.Code`: v2 `lean_dec_ref_cold` + `mi_free` (D2609 K)
+
+Words of the released v2 signer image `d69f2a75`. `decWord k` (`k < 80`) is `lean_dec_ref_cold`
+at `@site{decV2Entry} + 4k`; `mfWord j` (`j < 21`) is `mi_free` at `@site{freeMiEntry} + 4j`
+(reusing `d69f2a75`'s 21-word `mi_free` Local fast path through `ret` at word 20). Index `100 + j`
+is `mi_free` word `j` (two separate images, as `FreeObj.Code`, since `mi_free < lean_dec_ref_cold`).
+`idx`: the 46-step Local fast path (RC = 1, constructor tag ≤ 0x3c, 0 object fields, `mi_free`
+owner = `TPIDR_EL0` and `used - 1 ≠ 0`, `x19 = 0` empty tail, epilogue `ret`).
+-/
+@[expose] public section
+namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRefV2
+set_option autoImplicit false
+
+/-- `lean_dec_ref_cold`'s link address in `d69f2a75`. -/
+abbrev decEntry : BitVec 64 := @site{decV2Entry}#64
+
+/-- `mi_free`'s link address in `d69f2a75`. -/
+abbrev mfEntry : BitVec 64 := @site{freeMiEntry}#64
+
+/-- `_mi_page_map` ADRP page, L1 slot, and exclusive byte limit in `d69f2a75`. -/
+abbrev mapPage : BitVec 64 := @site{freePage}#64
+abbrev mapSlot : BitVec 64 := @site{freeSlot}#64
+abbrev mapLimit : Nat := @site{freeLimit}
+
+/-- Byte length of `lean_dec_ref_cold` (80 words). -/
+abbrev decLen : Nat := 320
+
+/-- Byte length of `mi_free` Local fast path (21 words). -/
+abbrev mfLen : Nat := 84
+
+/-- Word `k` of `lean_dec_ref_cold` (80 words). -/
+def decWord : Nat → BitVec 32
+  | 0 => @site{decV2Word0}#32
+  | 1 => @site{decV2Word1}#32
+  | 2 => @site{decV2Word2}#32
+  | 3 => @site{decV2Word3}#32
+  | 4 => @site{decV2Word4}#32
+  | 5 => @site{decV2Word5}#32
+  | 6 => @site{decV2Word6}#32
+  | 7 => @site{decV2Word7}#32
+  | 8 => @site{decV2Word8}#32
+  | 9 => @site{decV2Word9}#32
+  | 10 => @site{decV2Word10}#32
+  | 11 => @site{decV2Word11}#32
+  | 12 => @site{decV2Word12}#32
+  | 13 => @site{decV2Word13}#32
+  | 14 => @site{decV2Word14}#32
+  | 15 => @site{decV2Word15}#32
+  | 16 => @site{decV2Word16}#32
+  | 17 => @site{decV2Word17}#32
+  | 18 => @site{decV2Word18}#32
+  | 19 => @site{decV2Word19}#32
+  | 20 => @site{decV2Word20}#32
+  | 21 => @site{decV2Word21}#32
+  | 22 => @site{decV2Word22}#32
+  | 23 => @site{decV2Word23}#32
+  | 24 => @site{decV2Word24}#32
+  | 25 => @site{decV2Word25}#32
+  | 26 => @site{decV2Word26}#32
+  | 27 => @site{decV2Word27}#32
+  | 28 => @site{decV2Word28}#32
+  | 29 => @site{decV2Word29}#32
+  | 30 => @site{decV2Word30}#32
+  | 31 => @site{decV2Word31}#32
+  | 32 => @site{decV2Word32}#32
+  | 33 => @site{decV2Word33}#32
+  | 34 => @site{decV2Word34}#32
+  | 35 => @site{decV2Word35}#32
+  | 36 => @site{decV2Word36}#32
+  | 37 => @site{decV2Word37}#32
+  | 38 => @site{decV2Word38}#32
+  | 39 => @site{decV2Word39}#32
+  | 40 => @site{decV2Word40}#32
+  | 41 => @site{decV2Word41}#32
+  | 42 => @site{decV2Word42}#32
+  | 43 => @site{decV2Word43}#32
+  | 44 => @site{decV2Word44}#32
+  | 45 => @site{decV2Word45}#32
+  | 46 => @site{decV2Word46}#32
+  | 47 => @site{decV2Word47}#32
+  | 48 => @site{decV2Word48}#32
+  | 49 => @site{decV2Word49}#32
+  | 50 => @site{decV2Word50}#32
+  | 51 => @site{decV2Word51}#32
+  | 52 => @site{decV2Word52}#32
+  | 53 => @site{decV2Word53}#32
+  | 54 => @site{decV2Word54}#32
+  | 55 => @site{decV2Word55}#32
+  | 56 => @site{decV2Word56}#32
+  | 57 => @site{decV2Word57}#32
+  | 58 => @site{decV2Word58}#32
+  | 59 => @site{decV2Word59}#32
+  | 60 => @site{decV2Word60}#32
+  | 61 => @site{decV2Word61}#32
+  | 62 => @site{decV2Word62}#32
+  | 63 => @site{decV2Word63}#32
+  | 64 => @site{decV2Word64}#32
+  | 65 => @site{decV2Word65}#32
+  | 66 => @site{decV2Word66}#32
+  | 67 => @site{decV2Word67}#32
+  | 68 => @site{decV2Word68}#32
+  | 69 => @site{decV2Word69}#32
+  | 70 => @site{decV2Word70}#32
+  | 71 => @site{decV2Word71}#32
+  | 72 => @site{decV2Word72}#32
+  | 73 => @site{decV2Word73}#32
+  | 74 => @site{decV2Word74}#32
+  | 75 => @site{decV2Word75}#32
+  | 76 => @site{decV2Word76}#32
+  | 77 => @site{decV2Word77}#32
+  | 78 => @site{decV2Word78}#32
+  | 79 => @site{decV2Word79}#32
+  | _ => 0#32
+
+/-- Word `j` of `mi_free` (21 words). -/
+def mfWord : Nat → BitVec 32
+  | 0 => @site{freeMiWord0}#32
+  | 1 => @site{freeMiWord1}#32
+  | 2 => @site{freeMiWord2}#32
+  | 3 => @site{freeMiWord3}#32
+  | 4 => @site{freeMiWord4}#32
+  | 5 => @site{freeMiWord5}#32
+  | 6 => @site{freeMiWord6}#32
+  | 7 => @site{freeMiWord7}#32
+  | 8 => @site{freeMiWord8}#32
+  | 9 => @site{freeMiWord9}#32
+  | 10 => @site{freeMiWord10}#32
+  | 11 => @site{freeMiWord11}#32
+  | 12 => @site{freeMiWord12}#32
+  | 13 => @site{freeMiWord13}#32
+  | 14 => @site{freeMiWord14}#32
+  | 15 => @site{freeMiWord15}#32
+  | 16 => @site{freeMiWord16}#32
+  | 17 => @site{freeMiWord17}#32
+  | 18 => @site{freeMiWord18}#32
+  | 19 => @site{freeMiWord19}#32
+  | 20 => @site{freeMiWord20}#32
+  | _ => 0#32
+
+/-- Word `k` over both images (`100 + j` is `mi_free` word `j`). -/
+def word (k : Nat) : BitVec 32 :=
+  if k < 80 then decWord k else if 100 ≤ k ∧ k < 121 then mfWord (k - 100) else 0#32
+
+/-- `lean_dec_ref_cold`'s code image: byte `i` (80 words, 320 bytes). -/
+def decImg (i : Nat) : BitVec 8 := (decWord (i / 4)).extractLsb' (8 * (i % 4)) 8
+
+/-- `mi_free`'s code image: byte `i` (21 words, 84 bytes). -/
+def mfImg (i : Nat) : BitVec 8 := (mfWord (i / 4)).extractLsb' (8 * (i % 4)) 8
+
+/-- The Local fast path's word indices, step by step (46 steps; step 45 is `lean_dec_ref_cold`'s `ret`). -/
+def idx : Nat → Nat
+  | 0 => 0
+  | 1 => 1
+  | 2 => 2
+  | 3 => 3
+  | 4 => 4
+  | 5 => 5
+  | 6 => 6
+  | 7 => 7
+  | 8 => 24
+  | 9 => 25
+  | 10 => 26
+  | 11 => 27
+  | 12 => 28
+  | 13 => 29
+  | 14 => 30
+  | 15 => 31
+  | 16 => 32
+  | 17 => 66
+  | 18 => 100
+  | 19 => 101
+  | 20 => 102
+  | 21 => 103
+  | 22 => 104
+  | 23 => 105
+  | 24 => 106
+  | 25 => 107
+  | 26 => 108
+  | 27 => 109
+  | 28 => 110
+  | 29 => 111
+  | 30 => 112
+  | 31 => 113
+  | 32 => 114
+  | 33 => 115
+  | 34 => 116
+  | 35 => 117
+  | 36 => 118
+  | 37 => 119
+  | 38 => 120
+  | 39 => 67
+  | 40 => 68
+  | 41 => 19
+  | 42 => 20
+  | 43 => 21
+  | 44 => 22
+  | 45 => 23
+  | _ => 0
+
+/-- The word executed at trace step `k`. -/
+abbrev words (k : Nat) : BitVec 32 := word (idx k)
+
+/-- The Local fast path's length. -/
+abbrev fastLen : Nat := 46
+
+
+/-- The six actual `bl <lean_dec_ref_cold>` instruction words from `d69f2a75` at the six
+`D-DECREF` call sites (`isCanonDC`, `highBit10c`, `highBit130`, `FEadd`, `FEhalf`, `FEmul`). -/
+def sixSiteWord : Fin 6 → BitVec 32
+  | ⟨0, _⟩ => @site{decSite0Word}#32
+  | ⟨1, _⟩ => @site{decSite1Word}#32
+  | ⟨2, _⟩ => @site{decSite2Word}#32
+  | ⟨3, _⟩ => @site{decSite3Word}#32
+  | ⟨4, _⟩ => @site{decSite4Word}#32
+  | ⟨5, _⟩ => @site{decSite5Word}#32
+
+end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRefV2
