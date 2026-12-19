@@ -3,7 +3,7 @@ module
 import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryIndex
 
 /-! Small controls for the raw cut. These are list examples, not deployment evidence. -/
-namespace CertiFFI.Programs.Signer.Checks.HistoryIndex
+namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryIndexChecks
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit.History
 open OSWitness.Machine OSWitness.Deploy.MemLink OSWitness.Standard
 open IsaWitness.Std (State)
@@ -33,4 +33,4 @@ example : let ks := [0, 0, 1, 2, 2, 3]
   have h := records_cut (ks := ks) (j := 3) (k := 2) rfl
   exact ⟨h.1, h.2.1, h.2.2, by decide, by decide⟩
 
-end CertiFFI.Programs.Signer.Checks.HistoryIndex
+end CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryIndexChecks

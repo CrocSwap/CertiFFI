@@ -2,7 +2,7 @@
 module
 import CertiFFI.Programs.Signer.Function.Deploy.HistoryLaunch
 
-namespace CertiFFI.Programs.Signer.Checks.HistoryLaunch
+namespace CertiFFI.Programs.Signer.Function.Deploy.HistoryLaunchChecks
 open CertiFFI.Abi CertiFFI.Programs.Signer.Function.Deploy
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux
@@ -56,4 +56,4 @@ example {main : Nat} {x : RealRun} {tidOf : Nat → Nat}
   have hpc := CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc {s with mem := x.init} el
   exact wrong (hpc.symm.trans pc)
 
-end CertiFFI.Programs.Signer.Checks.HistoryLaunch
+end CertiFFI.Programs.Signer.Function.Deploy.HistoryLaunchChecks

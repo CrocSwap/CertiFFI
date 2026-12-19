@@ -3,7 +3,7 @@ module
 import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryWindow
 
 /-! Position controls only. Neither an ISA cycle nor a Linux effect is assumed. -/
-namespace CertiFFI.Programs.Signer.Checks.HistoryWindow
+namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryWindowChecks
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open OSWitness.Machine OSWitness.Standard
 open IsaWitness.Std (State)
@@ -57,4 +57,4 @@ example (a b : State) (diff : b ≠ a) :
   cases Option.some.inj (h.symm.trans st)
   exact diff pre.symm
 
-end CertiFFI.Programs.Signer.Checks.HistoryWindow
+end CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryWindowChecks
