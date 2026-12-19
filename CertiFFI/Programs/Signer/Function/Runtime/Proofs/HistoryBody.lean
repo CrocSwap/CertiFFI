@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistorySegment
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistorySame
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ImageParamsImage
 public import CertiFFI.Programs.Signer.Function.Card.ContractRepackProofs
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.RseqBounds
@@ -46,12 +46,13 @@ These checks have no non-call guard and require their own producers. -/
       (∀ i k a l p, i0 ≤ i → InWindowS r.main s0 seq i0 ret (i+1) →
         SegEnds r.main s0 seq ks i k a l p → p.regs.PSTATE.EL = 0#2 →
         clear k ∧ (∀ w, VvarByte k w → InRange r.vvar vvarLen w) ∧
-        DataMemoryBacked (seeReset p) ∧
-        IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset p) ∧ ranges p)
+        (p.mem ≠ a.mem → DataMemoryBacked (seeReset p) ∧
+        IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset p) ∧ ranges p))
 
 /-- B1 uses only the signal, thread, rseq and lazy-free checks. B2 checks
 the previous state at every index. B3 reuses B2's register fields, but
-checks fresh memory and ranges and rebuilds fetch scope there. -/
+requires fresh memory checks only if the physical memory changed.
+Kernel exclusions remain mandatory for ViewKept. -/
 theorem body_of_suffix {real : Type} [Sail.SailReal real] {r : LaunchRecord} {D : DeploymentConstraints r.os}
     {I : CardImage} {s0 : State} {kS : LinuxK} {x : RealRun}
     {seq : List RunStep} {ks vs : List LinuxK}
@@ -86,7 +87,9 @@ theorem body_of_suffix {real : Type} [Sail.SailReal real] {r : LaunchRecord} {D 
       rseqCsIsolated_of_low low (fun a ha _ hj => (rseq_byte_bound (reg a ha).1 hj).2)
         (fun a ha => (reg a ha).2.2)⟩
   · intro i k a l p lo win ends he
-    obtain ⟨⟨lazy, area⟩, mapped, ram, rdd, ranges⟩ := action i k a l p lo win ends he
+    obtain ⟨⟨lazy, area⟩, mapped, changed⟩ := action i k a l p lo win ends he
+    obtain ⟨ram, rdd, ranges⟩ :=
+      History.segEnds_memory view run.2.2.2.2.1 prior lo win ends he changed
     exact History.segEnds_predT run view (fun j s w h el0 => (prior j s w h el0).1) lo win ends
       lazy (exclude k area) (fun v hv w hw alias => (foot v hv).2.1 ⟨w, alias, mapped w hw⟩)
       ram rdd (fun j hj h => ranges.1 _ ⟨j, hj, .inl rfl⟩ h)
