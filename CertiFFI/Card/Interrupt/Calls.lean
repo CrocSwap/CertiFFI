@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Interrupt.Mid
 public import CertiFFI.Card.Interrupt.ReadWrite
 public import CertiFFI.Card.Interrupt.ReferenceCalls
-public import IsaWitness.Release.Export.TwoRunCallProfile
+public import IsaWitness.Release.Export.TwoRunCallStart
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Frame.Internal.SeeScope
 
 /-! The reference-call facts of every allowed memory call, from facts of the state the call runs
@@ -25,8 +25,8 @@ set_option maxRecDepth 20000
 structure CallFacts (P : VA → Prop) (s : State) (c : Cfg) : Prop where
   controls : Controls s c
   tables : Tables s
-  cfg : ∀ v, TagClosed P v → cfgAt s v = some c
-  walk : ∀ v, TagClosed P v → WalkPresent s c v
+  cfg : ∀ v : VA, v.getLsbD 55 = false → cfgAt s v = some c
+  walk : ∀ v : VA, v.getLsbD 55 = false → WalkPresent s c v
   read : ∀ v, TagClosed P v → ReadBackedAt s v 1
   write : ∀ v, TagClosed P v → WriteBacked s v 1
 
@@ -34,6 +34,10 @@ variable {P : VA → Prop} {s : State} {c : Cfg} {v : VA} {n al : Nat}
 
 theorem SpanAt.base (sp : SpanAt P v n al) (pos : 0 < n) : TagClosed P v := by
   have h := sp.tagged pos
+  rwa [show v + BitVec.ofNat 64 0 = v by simp] at h
+
+theorem SpanAt.lowBase (sp : SpanAt P v n al) (pos : 0 < n) : v.getLsbD 55 = false := by
+  have h := sp.lowByte pos
   rwa [show v + BitVec.ofNat 64 0 = v by simp] at h
 
 theorem CallFacts.reads (h : CallFacts P s c) (sp : SpanAt P v n al) : ReadBackedAt s v n := by
@@ -72,12 +76,24 @@ theorem CallFacts.atCall {m : State} (h : CallFacts P m c) (see : Int)
     controls := h.controls.atCall see g
     tables := walk.tables h.tables
     cfg := fun v t => (cfg v).trans (h.cfg v t)
-    walk := fun v t ac a ha i hi => by
+    walk := fun v t ac data a ha i hi => by
       rw [mo] at ha
       rw [sm]
-      exact h.walk v t ac a ha i hi
+      exact h.walk v t ac data a ha i hi
     read := fun v t i hi q e => backed q (h.read v t i hi q (by rwa [walk.read] at e))
     write := fun v t i hi q e => backed q (h.write v t i hi q (by rwa [walk.write] at e)) }
+
+/-- The facts from backed data memory and one lower-half address with the configuration. -/
+theorem CallFacts.ofBacked {pc : VA} (controls : Controls s c) (tables : Tables s)
+    (backed : IsaWitness.Std.Cycle.DataMemoryBacked s) (cfg : cfgAt s pc = some c)
+    (lowPc : pc.getLsbD 55 = false) (read : ∀ v, TagClosed P v → ReadBackedAt s v 1)
+    (write : ∀ v, TagClosed P v → WriteBacked s v 1) : CallFacts P s c where
+  controls := controls
+  tables := tables
+  cfg := fun _ low => cfgLow cfg lowPc low
+  walk := fun _ low => walkOfBacked backed (cfgLow cfg lowPc low)
+  read := read
+  write := write
 
 variable [IsaWitness.ModelIface.Arch.UserEntryFlags.Facts]
 
@@ -90,8 +106,8 @@ theorem CallFacts.load (h : CallFacts P s c) (size : Replay.ScalarSize n) (sp : 
   have wide : n = 1 ∨ n = 2 ∨ n = 4 ∨ n = 8 ∨ n = 16 := by
     unfold Replay.ScalarSize at size; omega
   have qty := _root_.IsaWitness.Std.Mem.Store.inQuantity16_of_aligned wide sp.alignedAt
-  have cfg := h.cfg v (sp.base pos)
-  exact ⟨profile h.controls cfg (h.walk v (sp.base pos)) wide qty _ tc D,
+  have cfg := h.cfg v (sp.lowBase pos)
+  exact ⟨profile h.controls cfg (h.walk v (sp.lowBase pos)) wide qty _ tc D,
     ramReadOf cfg qty (by omega) pos (accGPR0_gpr _ false tc D s.regs)
       (accGPR0_load false tc D s.regs) (h.reads sp) (sp.scalarAligned size)⟩
 
@@ -104,8 +120,8 @@ theorem CallFacts.store (h : CallFacts P s c) (size : Replay.ScalarSize n) (sp :
   have wide : n = 1 ∨ n = 2 ∨ n = 4 ∨ n = 8 ∨ n = 16 := by
     unfold Replay.ScalarSize at size; omega
   have qty := _root_.IsaWitness.Std.Mem.Store.inQuantity16_of_aligned wide sp.alignedAt
-  have cfg := h.cfg v (sp.base pos)
-  exact ⟨profile h.controls cfg (h.walk v (sp.base pos)) wide qty _ tc D,
+  have cfg := h.cfg v (sp.lowBase pos)
+  exact ⟨profile h.controls cfg (h.walk v (sp.lowBase pos)) wide qty _ tc D,
     ramOf cfg qty (by omega) pos (accGPR0_gpr _ false tc D s.regs)
       (accGPR0_store false tc D s.regs) (h.writes sp) (sp.scalarAligned size)⟩
 
@@ -117,8 +133,8 @@ theorem CallFacts.storePairW (h : CallFacts P s c) (sp : SpanAt P v 8 8)
   have wide : (8 : Nat) = 1 ∨ (8 : Nat) = 2 ∨ (8 : Nat) = 4 ∨ (8 : Nat) = 8 ∨ (8 : Nat) = 16 :=
     .inr (.inr (.inr (.inl rfl)))
   have qty := _root_.IsaWitness.Std.Mem.Store.inQuantity16_of_aligned wide sp.alignedAt
-  have cfg := h.cfg v (sp.base (by omega))
-  exact ⟨profile h.controls cfg (h.walk v (sp.base (by omega))) wide qty _ tc D,
+  have cfg := h.cfg v (sp.lowBase (by omega))
+  exact ⟨profile h.controls cfg (h.walk v (sp.lowBase (by omega))) wide qty _ tc D,
     ramPOf cfg qty (by omega) (by omega) (accGPR0_gpr _ false tc D s.regs)
       (accGPR0_store false tc D s.regs) (h.writes sp) sp.half⟩
 
@@ -126,9 +142,9 @@ theorem CallFacts.storePairW (h : CallFacts P s c) (sp : SpanAt P v 8 8)
 theorem CallFacts.loadPairIn (h : CallFacts P s c) (sp : SpanAt P v 16 8)
     (q : inQuantity16 v 16) (tc : Bool) (D : ArmFull.AccessDescriptor) :
     Profile s v 16 (accGPR0 .MemOp_LOAD false false tc D s.regs) c ∧ RamReadP s c (accGPR0 .MemOp_LOAD false false tc D s.regs) v 16 := by
-  have cfg := h.cfg v (sp.base (by omega))
+  have cfg := h.cfg v (sp.lowBase (by omega))
   have al : IsaWitness.Std.Mem.Store.isAligned v (16 / 2) = true := sp.alignedAt
-  exact ⟨profile h.controls cfg (h.walk v (sp.base (by omega))) (.inr (.inr (.inr (.inr rfl)))) q
+  exact ⟨profile h.controls cfg (h.walk v (sp.lowBase (by omega))) (.inr (.inr (.inr (.inr rfl)))) q
       _ tc D,
     ramReadPOf cfg q (by omega) (by omega) (accGPR0_gpr .MemOp_LOAD false tc D s.regs)
       (accGPR0_load false tc D s.regs) (h.reads sp) al⟩
@@ -137,18 +153,18 @@ theorem CallFacts.loadPairIn (h : CallFacts P s c) (sp : SpanAt P v 16 8)
 theorem CallFacts.loadPairCross (h : CallFacts P s c) (sp : SpanAt P v 16 8)
     (q : ¬ inQuantity16 v 16) (tc : Bool) (D : ArmFull.AccessDescriptor) :
     Cross s v 16 (accGPR0 .MemOp_LOAD false false tc D s.regs) c ∧ CrossRamRead s c (accGPR0 .MemOp_LOAD false false tc D s.regs) v 16 := by
-  have cfg := h.cfg v (sp.base (by omega))
+  have cfg := h.cfg v (sp.lowBase (by omega))
   have al : IsaWitness.Std.Mem.Store.isAligned v (16 / 2) = true := sp.alignedAt
   have gpr := accGPR0_gpr .MemOp_LOAD false tc D s.regs
   have eight : (8 : Nat) = 1 ∨ (8 : Nat) = 2 ∨ (8 : Nat) = 4 ∨ (8 : Nat) = 8 ∨ (8 : Nat) = 16 :=
     .inr (.inr (.inr (.inl rfl)))
   have high := sp.second
-  refine ⟨cross h.controls cfg (h.walk v (sp.base (by omega))) (.inr rfl) al q _ tc D, ?_⟩
+  refine ⟨cross h.controls cfg (h.walk v (sp.lowBase (by omega))) (.inr rfl) al q _ tc D, ?_⟩
   exact crossRamReadAt (n := 16) h.tables
     ⟨cfg, gpr, by decide,
       _root_.IsaWitness.Std.Mem.Store.inQuantity16_of_aligned eight sp.first.alignedAt⟩
     (by decide) (accGPR0_load false tc D s.regs) (h.reads sp.first)
-    (scope h.controls (h.cfg _ (high.base (by omega))) (h.walk _ (high.base (by omega))) _ tc D)
+    (scope h.controls (h.cfg _ (high.lowBase (by omega))) (h.walk _ (high.lowBase (by omega))) _ tc D)
     (_root_.IsaWitness.Std.Mem.Store.inQuantity16_of_aligned eight high.alignedAt)
     (h.reads high) h.controls.ready
 
@@ -165,9 +181,9 @@ theorem CallFacts.loadPair (h : CallFacts P s c) (sp : SpanAt P v 16 8)
 theorem CallFacts.storePairIn (h : CallFacts P s c) (sp : SpanAt P v 16 8)
     (q : inQuantity16 v 16) (tc : Bool) (D : ArmFull.AccessDescriptor) :
     Profile s v 16 (accGPR0 .MemOp_STORE false false tc D s.regs) c ∧ RamP s c (accGPR0 .MemOp_STORE false false tc D s.regs) v 16 := by
-  have cfg := h.cfg v (sp.base (by omega))
+  have cfg := h.cfg v (sp.lowBase (by omega))
   have al : IsaWitness.Std.Mem.Store.isAligned v (16 / 2) = true := sp.alignedAt
-  exact ⟨profile h.controls cfg (h.walk v (sp.base (by omega))) (.inr (.inr (.inr (.inr rfl)))) q
+  exact ⟨profile h.controls cfg (h.walk v (sp.lowBase (by omega))) (.inr (.inr (.inr (.inr rfl)))) q
       _ tc D,
     ramPOf cfg q (by omega) (by omega) (accGPR0_gpr .MemOp_STORE false tc D s.regs)
       (accGPR0_store false tc D s.regs) (h.writes sp) al⟩
@@ -176,18 +192,18 @@ theorem CallFacts.storePairIn (h : CallFacts P s c) (sp : SpanAt P v 16 8)
 theorem CallFacts.storePairCross (h : CallFacts P s c) (sp : SpanAt P v 16 8)
     (q : ¬ inQuantity16 v 16) (tc : Bool) (D : ArmFull.AccessDescriptor) :
     Cross s v 16 (accGPR0 .MemOp_STORE false false tc D s.regs) c ∧ CrossRam s c (accGPR0 .MemOp_STORE false false tc D s.regs) v 16 := by
-  have cfg := h.cfg v (sp.base (by omega))
+  have cfg := h.cfg v (sp.lowBase (by omega))
   have al : IsaWitness.Std.Mem.Store.isAligned v (16 / 2) = true := sp.alignedAt
   have gpr := accGPR0_gpr .MemOp_STORE false tc D s.regs
   have eight : (8 : Nat) = 1 ∨ (8 : Nat) = 2 ∨ (8 : Nat) = 4 ∨ (8 : Nat) = 8 ∨ (8 : Nat) = 16 :=
     .inr (.inr (.inr (.inl rfl)))
   have high := sp.second
-  refine ⟨cross h.controls cfg (h.walk v (sp.base (by omega))) (.inr rfl) al q _ tc D, ?_⟩
+  refine ⟨cross h.controls cfg (h.walk v (sp.lowBase (by omega))) (.inr rfl) al q _ tc D, ?_⟩
   exact crossRamAt (n := 16) sp.first h.tables
     ⟨cfg, gpr, by decide,
       _root_.IsaWitness.Std.Mem.Store.inQuantity16_of_aligned eight sp.first.alignedAt⟩
     (by decide) (accGPR0_store false tc D s.regs) (h.writes sp.first)
-    (scope h.controls (h.cfg _ (high.base (by omega))) (h.walk _ (high.base (by omega))) _ tc D)
+    (scope h.controls (h.cfg _ (high.lowBase (by omega))) (h.walk _ (high.lowBase (by omega))) _ tc D)
     (_root_.IsaWitness.Std.Mem.Store.inQuantity16_of_aligned eight high.alignedAt)
     (h.writes high) h.controls.ready
 
