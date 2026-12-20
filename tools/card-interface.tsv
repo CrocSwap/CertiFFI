@@ -655,5 +655,7 @@ IsaWitness.Forms.Export.CardEncode	route	Import only, no vocabulary or citation 
 IsaWitness.ModelIface.Core.Export.CardProg	route	Import only, no vocabulary or citation grant
 IsaWitness.ModelIface.Step.Export.CardAbort	route	Import only, no vocabulary or citation grant
 IsaWitness.ModelIface.Arch.Export.CardArch	route	Import only, no vocabulary or citation grant
+IsaWitness.ModelIface.Arch.Export.InstructionFacts.Translate.Internal.IgpCongr.OpenInst	route	Import only, no vocabulary or citation grant (D2837: openIgpFacts for OriginsTop)
+IsaWitness.Release.Export.OriginsTop	route	Import only, no vocabulary or citation grant (D2837: D2758 machineTop_hwISA_origins)
 IsaWitness.Release.Export.TwoRunFaultProjection	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.TwoRunCallProfile	route	Import only, no vocabulary or citation grant

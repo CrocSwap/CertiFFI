@@ -33,12 +33,15 @@ theorem MachineProfile.origins {entry s : State} {i : Fin 20}
     (base : IsaWitness.Std.MemModel.Bridge.EL0.EL0 s) :
     OriginControls s := by
   have ready := h.early.ready
+  have gcs : featureAt s.regs .FEAT_AA64EL3 = true ∧
+      _get_SCR_EL3_Type_GCSEn (Register.SCR_EL3.get s.regs) = 0#1 :=
+    ⟨h.feature chip (by decide +kernel), h.early.gcsEnRes0 (h.disabled chip (by decide +kernel))⟩
   have b : Origin.Base s := Origin.Base.ofOff
     ⟨ready.el0,ready.aarch64,ready.noAArch32Above,ready.securityEncoding,ready.aa64el0,
       ready.census.pmuCounters⟩ h.off h.nonSecure
   refine ⟨base.1,base.2.1,base.2.2.1,base.2.2.2,?_,fun _ g => Origin.cfgSame g,
     fun _ _ _ _ x y => originUniform x y,fun _ _ cfg => originBounds cfg,
-    originPage s,?_,?_,fun _ g _ _ run => Origin.secState g b run,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+    originPage s,?_,?_,fun _ g _ _ run => Origin.secState g b run,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,gcs⟩
   · intro v
     rw [← (WalkFrame.reset s).cfg v]
     exact Option.isSome_iff_exists.mp (h.backing.cfg v)

@@ -42,6 +42,9 @@ structure EarlyControls (s : State) : Prop where
   dit : featureAt s.regs .FEAT_DIT = true
   ssbs : featureAt s.regs .FEAT_SSBS = true
   bti : featureAt s.regs .FEAT_BTI = true
+  /-- `ChipPremises.gcsEnRes0` (D-FIRMWARE-EL3), kept for `OriginControls.gcsEl0Off` (D2758). -/
+  gcsEnRes0 : featureAt s.regs .FEAT_GCS = false →
+    _get_SCR_EL3_Type_GCSEn (Register.SCR_EL3.get s.regs) = 0#1
 
 namespace EarlyControls
 variable {s a f t : State} {c : Translate.Cfg} {acc : AccessDescriptor}
@@ -55,7 +58,7 @@ theorem ofEntry (chip : ChipPremises s) (os : OsMaintainedPremises s)
   ⟨⟨run.el0,run.aarch64,chip.aa64el0,chip.noAArch32Above,chip.implementationParameters,
     chip.securityEncoding,chip.census,run.seeClean,run.noTx,
     ⟨os.software,os.debugOff,os.catchQuiet,os.cycleReady⟩⟩,run.hnoReset,os.noStep,
-    run.hnoIllegal,chip.intCfg,os.syncCfg,chip.nonSecure,tge,irq,dit,ssbs,bti⟩
+    run.hnoIllegal,chip.intCfg,os.syncCfg,chip.nonSecure,tge,irq,dit,ssbs,bti,chip.gcsEnRes0⟩
 
 theorem interrupt (h : EarlyControls s) (bt : s.regs.PSTATE.BTYPE = 0#2)
     {v : BitVec 64} (cfg : Translate.cfgAt s v = some c) (host : c.regime = .Regime_EL20) :

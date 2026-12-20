@@ -64,5 +64,18 @@ theorem MachineProfile.disabled {i : Fin 20} (h : MachineProfile entry s)
   rw [eq]
   exact chip.2.2 _ _ (off i)
 
+/-- `MachineProfile.disabled` for any core-table value: a feature whose GB10 row is `some v`
+on every core reads `v` in `s`. -/
+theorem MachineProfile.feature {i : Fin 20} (h : MachineProfile entry s)
+    (chip : CoreMatches (GB10.core i) entry.regs) {f : Feature} {v : Bool}
+    (on : ∀ j : Fin 20, (GB10.core j).implemented f = some v) :
+    featureAt s.regs f = v := by
+  have eq := congrArg Regs.FeatureImpl
+    (h.replay.1.fields (.field .FeatureImpl) (by decide +kernel))
+  change s.regs.FeatureImpl = entry.regs.FeatureImpl at eq
+  unfold featureAt
+  rw [eq]
+  exact chip.2.2 _ _ (on i)
+
 end CertiFFI.Card.Interrupt
 end
