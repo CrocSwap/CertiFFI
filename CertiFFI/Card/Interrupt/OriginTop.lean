@@ -11,6 +11,7 @@ model instances closed, and its `NoGICFetch` at the reset PC supplied by the
 per-step fetch-off-GIC fact (D2785/D2787). -/
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
+open OSWitness.Machine
 open IsaWitness.Std (State)
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge IsaWitness.Std.MemModel.Bridge.WalkDisj
 open IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins
