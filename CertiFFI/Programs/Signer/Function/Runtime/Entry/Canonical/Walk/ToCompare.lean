@@ -65,8 +65,10 @@ theorem toCompare (h : Allocated xi a u t) (w : Warm a r e s) :
     (by omega) site
   exact ⟨z,(r8.append (widen p34 sub)).append (widenRead p35),
     Marked.one (stores := [0,6,8]) (I := Building (caller xi) (blockArgs r t)) (i := 0) p26 h.beginBlock
+      (safe := safe.misses h.beginBlock.cur (by decide) static_26)
       |>.push p27 b1 |>.push p28 b2 |>.push p29 b3 |>.push p30 b4 |>.push p31 b5
-      |>.push p32 b6 |>.push p33 b7 |>.push p34 b8 |>.push p35 b9,cur,
+      |>.push p32 b6 (safe := safe.misses b6.cur (by decide) static_32)
+      |>.push p33 b7 |>.push p34 b8 (safe := safe.misses b8.cur (by decide) static_34) |>.push p35 b9,cur,
     by rw [g,b9.g],sp.trans b9.sp,enc,b9.view.read p35⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical.Walk

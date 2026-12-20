@@ -84,6 +84,7 @@ theorem plainFree {i : Nat} (hi : i < 30) :
 
 structure RowEvidence (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop where
   ref : Reference P p w
+  clean : CleanSpan p p.pre.regs._PC 4
   bt : p.pre.regs.PSTATE.BTYPE = 0#2
   next : Register.BTypeNext.get (seeReset p.pre).regs = 0#2
   plain : w.extractLsb' 12 20 ≠ 0xD69F0#20
@@ -98,10 +99,10 @@ structure RowEvidence (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop whe
 
 theorem RowEvidence.ofReady {P : VA → Prop} {p : RunStep} {pc : VA} {w : BitVec 32}
     (ref : Reference P p w) (ready : CertiFFI.Card.Walk.Ready p.pre pc w)
-    (bt : p.pre.regs.PSTATE.BTYPE = 0#2)
+    (clean : CleanSpan p p.pre.regs._PC 4) (bt : p.pre.regs.PSTATE.BTYPE = 0#2)
     (nr : CardNoRetry.NonRaiserWord w = true)
     (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20) : RowEvidence P p w :=
-  ⟨ref,bt,ready.next,plain,nr,fullInventory,fun _ _ h => h,ready.start,ready.ended nr ref.cycle ref.elPost⟩
+  ⟨ref,clean,bt,ready.next,plain,nr,fullInventory,fun _ _ h => h,ready.start,ready.ended nr ref.cycle ref.elPost⟩
 
 def Dispatch (P : VA → Prop) (Config : LinuxK → State → Prop) (k : LinuxK) : Prop :=
   ∀ {p : RunStep} {w : BitVec 32}, RowEvidence P p w →

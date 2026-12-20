@@ -57,6 +57,12 @@ variable {e : Main.Ent}
 theorem StackSpace.keep (h : StackSpace e s) (walk : KeepsWalk s t) : StackSpace e t :=
   ⟨h.align,h.first.keep walk,h.second.keep walk,h.third.keep walk,h.last.keep walk⟩
 
+theorem SafeText.misses {i : Nat} (safe : SafeText C W) (cur : C.At i s)
+    (hi : i < 57) (hw : LineCert.WordStatic (word i)) : MissesPC W s := by
+  unfold MissesPC
+  rw [cur.ready.atPC]
+  exact safe _ _ (C.sites i hi hw)
+
 theorem saveFrame (h : Saving C e 13 s) (safe : SafeText C e.foot)
     (space : StackSpace e s) :
     ∃ t, C.Run e.foot 4 s t ∧ Marked C (Saving C e) 13 17 s t [13,14,15,16] ∧ Saving C e 17 t := by
@@ -71,7 +77,10 @@ theorem saveFrame (h : Saving C e 13 s) (safe : SafeText C e.foot)
   have abc := ab.append c
   obtain ⟨_,d,h17⟩ := save18 h16 safe al (space.last.keep abc.walk)
   exact ⟨_,abc.append d,Marked.one (stores := [13,14,15,16]) (I := Saving C e) (i := 13) a h
-    |>.push b h14 |>.push c h15 |>.push d h16,h17⟩
+    (safe := safe.misses h.cur (by decide) static_15)
+    |>.push b h14 (safe := safe.misses h14.cur (by decide) static_16)
+    |>.push c h15 (safe := safe.misses h15.cur (by decide) static_17)
+    |>.push d h16 (safe := safe.misses h16.cur (by decide) static_18),h17⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical.Walk
 end

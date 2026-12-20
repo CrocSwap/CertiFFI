@@ -10,6 +10,7 @@ open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard.Sea
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
 open CertiFFI.Card.Walk (Visits Table cycleEdge)
 open IsaWitness.Std (State)
+open CertiFFI.Card.Rules.Release.Export.KitMem (OwnWritesView TagClosed)
 set_option autoImplicit false
 
 
@@ -43,12 +44,17 @@ theorem suppliedOfCoverage (cover : Coverage main P Config k s ret)
 translation and control transport rooted at the actual function entry. -/
 def TableForms (a : Table) (main : Nat) (P : VA → Prop) (Config : LinuxK → State → Prop)
     (k : LinuxK) (s : State) : Prop :=
-  ∀ i, i < a.len → ∀ p : RunStep, a.At s i p.pre → cycleEdge main k p .user k →
+  ∀ i, i < a.len → ∀ p : RunStep, a.At s i p.pre →
+    OwnWritesView p.pre p.post (TagClosed a.writes) → cycleEdge main k p .user k →
     CertiFFI.Card.Interrupt.Form P Config k p
 
 theorem TableForms.supplied {a : Table} (forms : TableForms a main P Config k s)
-    (run : a.Run N s t) : Supplied main P Config k s t :=
-  run.visits fun i hi p cur step => supplyOfForm (forms i hi p cur step)
+    (run : a.Run N s t) : Supplied main P Config k s t := by
+  obtain ⟨_,_,_,path,_,each⟩ := run.path main k
+  apply Visits.ofPath path
+  intro p hp step
+  obtain ⟨_,_,frame,i,hi,cur⟩ := each p hp
+  exact supplyOfForm (forms i hi p cur frame step)
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end
