@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Card.Interrupt.Cycle
 public import CertiFFI.Card.Interrupt.Finish
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.End
+import IsaWitness.Release.Export.SveV1.Step
 
 /-! The outcome of an interrupted instruction from its followed decode. -/
 @[expose] public noncomputable section
@@ -37,6 +39,32 @@ theorem outcome {s f m t r' : State} {drawn : __InstrEnc × BitVec 32} {w : BitV
     off reach running cycle decoded commit stop with ⟨c,cfg⟩ | ⟨r,away⟩
   · exact Outcome.of_commit c cfg
   · exact Outcome.of_retry away r
+
+/-- The reference cycle of the step decoded `w` at `a`, completed the
+decode at `b` and retired. -/
+structure RefRun (p : RunStep) (w : BitVec 32) (a b : State) : Prop where
+  reach : ∃ f drawn, ReachExec (resetSeeV42 p.pre) f a drawn w
+  decode : (__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a = .ok () b
+  retire : ∃ u, PMUEvent PMU_EVENT_INST_RETIRED b = .ok () u ∧ userEnd u = .ok () p.post
+
+attribute [local instance] IsaWitness.Std.SveV1.stepSupplier in
+/-- A decode that completes in a ready state is the reference run. -/
+theorem RefRun.ofReady {p : RunStep} {w : BitVec 32} {f a b : State}
+    {drawn : __InstrEnc × BitVec 32}
+    (off : Debug.Off (resetSeeV42 p.pre)) (reach : ReachExec (resetSeeV42 p.pre) f a drawn w)
+    (running : Halted () a = .ok false a) (cycle : SailCycleV42 Rat p.pre p.post)
+    (decode : (__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a = .ok () b)
+    (ready : CycleExecReady b) : RefRun p w a b := by
+  letI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
+  obtain ⟨u,v,event,done,_⟩ := IsaWitness.Std.SveV1.finishRetired ready
+  change PMUEvent PMU_EVENT_INST_RETIRED b = .ok () u at event
+  obtain ⟨s4,⟨req,s0,s1,s2,s3,draw,poll,reset,pre,addr⟩,fetch,mid⟩ := reach
+  have same := IsaWitness.Release.Export.TwoRunMachineTop.machineTop_of_decodeA64_ok
+    (real := Rat) off draw poll reset pre addr fetch mid running decode event done
+  have top : IsaWitness.Std.Cycle.machineTop Rat (resetSeeV42 p.pre) = .ok () p.post := cycle
+  rw [top] at same
+  cases same
+  exact ⟨⟨f,drawn,s4,⟨req,s0,s1,s2,s3,draw,poll,reset,pre,addr⟩,fetch,mid⟩,decode,u,event,done⟩
 
 end CertiFFI.Card.Interrupt.Replay
 end
