@@ -93,11 +93,17 @@ private theorem Configured.cons {C : LinuxK → State → Prop} {st : RunStep}
     exact head
   · exact tail i p m hp hm
 
+/-- Classify an edge only after reaching its pre-state. The simulation
+supplies this input before consuming the edge, even on retries. -/
+@[expose] def atConfig (r : LaunchRecord) (D : DeploymentConstraints r.os)
+    (P : VA → Prop) (Config : LinuxK → State → Prop) : Edge :=
+  fun k st o l => Config k st.pre → candidate r D P Config k st o l
+
 /-- Compare a returning execution to a first-return uninterrupted run.
 The latter can end while the former is parked. Only silent actions can
 then precede the actual return. -/
 theorem simulate {z u : State} {refK : List LinuxK} {refO : List Source} {m : LinuxK}
-    (actual : PathOf (candidate r D P Config) l t xs ks os m u)
+    (actual : PathOf (atConfig r D P Config) l t xs ks os m u)
     (finish : CardReturned ret u) (before : ∀ a ∈ xs, ¬ CardReturned ret a.pre)
     (ref : PathOf (user r.main) k s ps refK refO k z)
     (last : CardReturned ret z) (early : ∀ p ∈ ps, ¬ CardReturned ret p.pre)
@@ -124,7 +130,7 @@ theorem simulate {z u : State} {refK : List LinuxK} {refO : List Source} {m : Li
       | cons eq _ _ => exact ⟨_,_,rfl,eq⟩
     have ksHead : ∃ rest, kern = q :: rest := by cases next <;> exact ⟨_,rfl⟩
     obtain ⟨_,rfl⟩ := ksHead
-    obtain ⟨valid,move⟩ := advance action cfg sync supply head
+    obtain ⟨valid,move⟩ := advance (action cfg) cfg sync supply head
     rcases move with ⟨pause,change,aligned⟩|⟨p,rest,rfl,kind,el,change,aligned⟩
     · obtain ⟨matched,final,validTail⟩ := ih finish later ref early supply valid aligned
       exact ⟨.pause pause change matched,final,validTail.cons cfg⟩
