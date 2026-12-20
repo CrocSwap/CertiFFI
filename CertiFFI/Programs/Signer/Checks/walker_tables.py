@@ -350,12 +350,49 @@ def sidx (n k : Nat) : Nat :=
 def pcAt (base ret : BitVec 64) (n k : Nat) :=
   if k < {width} * n + {end} then base + BitVec.ofNat 64 (4 * sidx n k) else ret
 
-def sites (n : Nat) : List Site :=
-  (List.range ({width} * n + {end})).map fun k => ⟨listing, sidx n k⟩
+def site (n k : Nat) : Site := ⟨listing, sidx n k⟩
+
+def sites (n : Nat) := chain (site n) 0 ({start} + {width} * n)
 
 theorem once : pathCheck (sites 1) = true := by decide +kernel
 
 theorem twice : pathCheck (sites 2) = true := by decide +kernel
+
+/-- The first two iterations exhibit every adjacent pair that can occur
+for positive trip counts, including both choices at the latch. -/
+theorem follows {{n : Nat}} (pos : 0 < n) : pathCheck (sites n) = true := by
+  have edges : ∀ i : Fin {start+2*width},
+      (site 2 i.val).reaches (site 2 (i.val+1)) = true := by decide +kernel
+  apply chain_checked
+  · intro i _ hi
+    have pick : ∃ j < {start+2*width}, sidx n i = sidx 2 j ∧ sidx n (i+1) = sidx 2 (j+1) := by
+      by_cases pre : i < {start}
+      · refine ⟨i,by omega,?_,?_⟩
+        · simp [sidx,pre]
+        · by_cases a : i + 1 < {start}
+          · simp [sidx,a]
+          · simp only [sidx,ite_eq_right a,ite_eq_left (show i+1 < {start} + {width} * n by omega),
+              ite_eq_left (show i+1 < {start} + {width} * 2 by omega)]
+      by_cases exit : i + 1 = {start} + {width} * n
+      · refine ⟨{start+2*width-1},by omega,?_,?_⟩
+        · unfold sidx
+          rw [ite_eq_right pre, ite_eq_left (by omega), ite_eq_right (by decide), ite_eq_left (by decide)]
+          omega
+        · rw [exit]
+          simp [sidx, show ¬ {start} + {width} * n < {start} by omega]
+      let j := {start} + (i - {start}) % {width}
+      have bounds : {start} ≤ j ∧ j + 1 < {start} + {width} * 2 := by unfold j; omega
+      refine ⟨j,by omega,?_,?_⟩ <;> unfold sidx <;>
+        rw [ite_eq_right (by omega),ite_eq_left (by omega),ite_eq_right (by omega),ite_eq_left (by omega)] <;>
+        unfold j <;> omega
+    obtain ⟨j,hj,a,b⟩ := pick
+    unfold site
+    rw [a,b]
+    exact edges ⟨j,hj⟩
+  · have done : returnsViaLR ⟨listing,{last}⟩ = true := by decide +kernel
+    simp only [Nat.zero_add,site,sidx,ite_eq_right (show ¬ {start} + {width} * n < {start} by omega),
+      Nat.lt_irrefl,↓reduceIte]
+    exact done
 
 theorem back : Site.reaches ⟨listing, {body[-1]}⟩ ⟨listing, {head}⟩ = true := by decide +kernel
 

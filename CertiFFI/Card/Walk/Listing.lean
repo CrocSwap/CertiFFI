@@ -270,5 +270,24 @@ def nestedPath (links : List (BitVec 64)) : List Site → Bool
       | link :: more => rn == 30 && link == t.pc && nestedPath more (t :: rest)
     | _ => s.reaches t && nestedPath links (t :: rest)
 
+/-- The initial site and the next n sites. -/
+def chain (f : Nat → Site) (k n : Nat) : List Site :=
+  f k :: (List.range' (k + 1) n).map f
+
+theorem chain_checked {f : Nat → Site} {k n : Nat}
+    (step : ∀ i, k ≤ i → i < k + n → (f i).reaches (f (i+1)) = true)
+    (last : returnsViaLR (f (k + n)) = true) : pathCheck (chain f k n) = true := by
+  induction n generalizing k with
+  | zero => exact last
+  | succ n ih =>
+    have h := ih (k := k + 1) (fun i lo hi => step i (by omega) (by omega))
+      (by rw [show k + 1 + n = k + (n + 1) by omega]; exact last)
+    have eq : chain f k (n+1) = f k :: chain f (k+1) n := by
+      simp only [chain, List.range'_succ, List.map_cons]
+    rw [eq]
+    unfold chain at h ⊢
+    rw [pathCheck, Bool.and_eq_true]
+    exact ⟨step k (by omega) (by omega),h⟩
+
 end CertiFFI.Card.Walk.Listing
 end
