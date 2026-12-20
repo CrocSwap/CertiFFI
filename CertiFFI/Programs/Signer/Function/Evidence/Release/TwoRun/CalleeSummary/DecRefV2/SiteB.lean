@@ -38,6 +38,22 @@ set_option autoImplicit false
 
 /-! ## Abstract `gAt` / `viewAt` Readback Helpers (O(1) kernel unfolding) -/
 
+theorem uxtx_regValue0 (x : BitVec 64) :
+    IsaWitness.Std.Forms.AddSubExtend.regValue ExtendType.ExtendType_UXTX 0 x = x := by
+  change BitVec.zeroExtend 64 (BitVec.extractLsb 63 0 x ++ 0#0) = x
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp [hi]
+
+theorem uxtx_regValue3 (x : BitVec 64) :
+    IsaWitness.Std.Forms.AddSubExtend.regValue ExtendType.ExtendType_UXTX 3 x = x <<< 3 := by
+  change BitVec.zeroExtend 64 (BitVec.extractLsb 60 0 x ++ 0#3) = x <<< 3
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp only [BitVec.getLsbD_setWidth, BitVec.getLsbD_append, BitVec.getLsbD_extractLsb,
+    BitVec.getLsbD_shiftLeft, BitVec.getLsbD_zero, hi, decide_true, Bool.true_and]
+  by_cases h3 : i < 3
+  · simp [h3]
+  · simp [h3]; intro _; omega
+
 theorem mapSlot_bound : mapSlot.toNat + 8 ≤ mapLimit := by decide
 theorem mapSlot_align : mapSlot.toNat % 8 = 0 := by decide
 private theorem dbytes32 : IsaWitness.Forms.Impl.LdstKit.dbytes 32 = 4 := by decide
@@ -440,24 +456,6 @@ theorem site_32 (e : Ent) (hok : e.Ok) (s0 t : State) (hInv : Inv e s0 32 t)
     (by simp [Ent.loads]) hok.usedR
 
 /-! ## The 2 Register-Offset Load Sites (`24, 25`) -/
-
-omit hCL hS4 in
-private theorem uxtx_regValue0 (x : BitVec 64) :
-    IsaWitness.Std.Forms.AddSubExtend.regValue ExtendType.ExtendType_UXTX 0 x = x := by
-  change BitVec.zeroExtend 64 (BitVec.extractLsb 63 0 x ++ 0#0) = x
-  apply BitVec.eq_of_getLsbD_eq; intro i hi
-  simp [hi]
-
-omit hCL hS4 in
-private theorem uxtx_regValue3 (x : BitVec 64) :
-    IsaWitness.Std.Forms.AddSubExtend.regValue ExtendType.ExtendType_UXTX 3 x = x <<< 3 := by
-  change BitVec.zeroExtend 64 (BitVec.extractLsb 60 0 x ++ 0#3) = x <<< 3
-  apply BitVec.eq_of_getLsbD_eq; intro i hi
-  simp only [BitVec.getLsbD_setWidth, BitVec.getLsbD_append, BitVec.getLsbD_extractLsb,
-    BitVec.getLsbD_shiftLeft, BitVec.getLsbD_zero, hi, decide_true, Bool.true_and]
-  by_cases h3 : i < 3
-  · simp [h3]
-  · simp [h3]; intro _; omega
 
 omit hCL hS4 in
 theorem regOff_uxtx0 (Rm : BitVec 5) (hRm : Rm.toNat ≠ 31) (r : ArmFull.Regs) :

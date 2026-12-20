@@ -7,6 +7,7 @@ public import CertiFFI.Card.Walk.PairStore
 
 /-! Select a memory instruction from the current row and discharge its
 closed decoder obligations. The supplied facts describe the actual access.
+Use `with_gpr` to prove unchanged registers explicitly for stores on recursive traces.
 The application must still tie its address and effect to the symbolic rows. -/
 public meta section
 namespace CertiFFI.Card.Walk.Decode
@@ -35,7 +36,7 @@ def memory (w : Nat) : TacticM (Name × List (Nat × Nat) × Nat) := do
       return (``Table.readIndexed,[(30,1),(16,5),(13,3),(12,1),(5,5),(0,5)],4)
     throwError "unsupported memory instruction {w}"
 
-elab "walk_mem " valid:term ", " access:term : tactic => withMainContext do
+elab "walk_mem " valid:term ", " access:term gprGoal:(" with_gpr")? : tactic => withMainContext do
   let (w,i,n) ← siteWord
   let (name,layout,k) ← memory w
   let lem := mkIdent name
@@ -52,7 +53,7 @@ elab "walk_mem " valid:term ", " access:term : tactic => withMainContext do
       then #[align] else #[width,align]
   let isWrite := [``Table.pushPair,``Table.storePairW,``Table.storePairX,``Table.writeScalar,
     ``Table.writeByte,``Table.writeHalf].contains name
-  let gp ← if isWrite then `(term| rfl) else `(term| ?_)
+  let gp ← if isWrite && gprGoal.isNone then `(term| rfl) else `(term| ?_)
   let sp ← if name == ``Table.popPair || name == ``Table.pushPair then `(term| ?_) else `(term| rfl)
   let view ← if isWrite then `(term| ?_) else `(term| rfl)
   evalTactic (← `(tactic| (

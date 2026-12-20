@@ -85,7 +85,7 @@ theorem XF.valid (x : XF r P e k s) : (freeTable e).Valid where
     have hi' : i < FreeObj.fastLen := hi
     show e.pcAt i = _
     unfold FreeObj.Ent.pcAt
-    rw [if_pos hi']⟩
+    rw [ite_eq_left hi']⟩
   miss := by
     intro i hi h
     have hi' : i < FreeObj.fastLen := hi
