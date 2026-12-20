@@ -27,7 +27,7 @@ theorem outcome {s f m t r' : State} {drawn : __InstrEnc × BitVec 32} {w : BitV
       (__DecodeA64 (real := Rat) m.regs._PC.toNat w : SailM Unit) m = .ok () x →
       ∃ u v, PMUEvent PMU_EVENT_INST_RETIRED x = .ok () u ∧ userEnd u = .ok () v ∧
         Commit P k p l s v ∧ (v.regs.PSTATE.EL = 0#2 → Config l v))
-    (stop : ∀ rm rn am e x, Rel rm am → Stop rm rn am e x →
+    (stop : ∀ rm am e x, Rel rm am → am.mem = m.mem → Stop rm r' am e x →
       (__DecodeA64 (real := Rat) m.regs._PC.toNat w : SailM Unit) m = .error (.User e) x →
       e = .Error_ExceptionTaken () ∧ ∃ v, userEnd x = .ok () v ∧
         Retry P k p l s v ∧ v.regs.PSTATE.EL ≠ 0#2) :

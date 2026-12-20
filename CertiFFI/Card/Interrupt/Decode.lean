@@ -22,9 +22,9 @@ def Decoded (real : Type) [SailReal real] (Rel : State → State → Prop)
     (w : BitVec 32) (r' a : State) : Prop :=
   (∃ a', (__DecodeA64 (real := real) a.regs._PC.toNat w : SailM Unit) a = .ok () a' ∧
       Rel r' a') ∨
-    ∃ rm rn am e a', Rel rm am ∧
+    ∃ rm am e a', Rel rm am ∧ am.mem = a.mem ∧
       (__DecodeA64 (real := real) a.regs._PC.toNat w : SailM Unit) a = .error (.User e) a' ∧
-      Stop rm rn am e a'
+      Stop rm r' am e a'
 
 theorem decode {real : Type} [SailReal real] (kit : Kit Rel Stop R W okCall) {f : Form} (d : FormData f)
     (lawless : d.lawful = false) (step : d.Step) {c : Case d.Fields} (hc : c ∈ d.cases)

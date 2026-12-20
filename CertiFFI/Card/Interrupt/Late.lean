@@ -23,11 +23,6 @@ def LateCalls (G : Regs → Prop) (mem : Memory) (op : MemOp)
       ∀ t, (m (accGPR0 op false false tc v s.regs)).run s =
         .error (.User (.Error_ExceptionTaken ())) t → t.regs.PSTATE.EL ≠ 0#2
 
-theorem skipMem (ks : List Nat) (s : State) : (skipState ks s).mem = s.mem := by
-  induction ks generalizing s with
-  | nil => rfl
-  | cons k ks ih => exact ih (bumpState k s)
-
 theorem noThrow {p : Prog} (post : RegisterTail p) (s t : State) :
     p.run s ≠ .error (.User (.Error_ExceptionTaken ())) t := by
   obtain ⟨draws,calls,nr⟩ := post
