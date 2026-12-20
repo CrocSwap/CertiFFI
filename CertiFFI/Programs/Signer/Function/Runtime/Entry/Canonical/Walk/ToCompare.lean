@@ -35,7 +35,9 @@ structure AtCompare (xi : XI r e k s) (d : SegB.Ent) (z : State) : Prop where
   view : View z (d.viewAt 9)
 
 theorem toCompare (h : Allocated xi a u t) (w : Warm a r e s) :
-    ∃ z, (caller xi).Run (reserve a e) 10 t z ∧ AtCompare xi (blockArgs r t) z := by
+    ∃ z, (caller xi).Run (reserve a e) 10 t z ∧
+      Marked (caller xi) (Building (caller xi) (blockArgs r t)) 0 10 t z ∧
+      AtCompare xi (blockArgs r t) z := by
   have space := h.space w
   have sub : ∀ q, (blockArgs r t).foot q → reserve a e q := fun _ => blockHit h.block
   have safe := narrowText (safeCaller xi w) sub
@@ -61,7 +63,10 @@ theorem toCompare (h : Allocated xi a u t) (w : Warm a r e s) :
     .inr (.inr (.inl ⟨rfl,rfl⟩))
   obtain ⟨z,p35,cur,g,sp,enc⟩ := compareCall.enter (C := caller xi) (b := r.base) b9.cur rfl
     (by omega) site
-  exact ⟨z,(r8.append (widen p34 sub)).append (widenRead p35),cur,
+  exact ⟨z,(r8.append (widen p34 sub)).append (widenRead p35),
+    Marked.one (I := Building (caller xi) (blockArgs r t)) (i := 0) p26 h.beginBlock
+      |>.push p27 b1 |>.push p28 b2 |>.push p29 b3 |>.push p30 b4 |>.push p31 b5
+      |>.push p32 b6 |>.push p33 b7 |>.push p34 b8 |>.push p35 b9,cur,
     by rw [g,b9.g],sp.trans b9.sp,enc,b9.view.read p35⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical.Walk
