@@ -164,5 +164,126 @@ theorem loadWb_case_run (see : Int) (ks : List Nat) (l1 l2 dsz regsz : Nat) (sg 
   refine ⟨st, v, t1, t, est.trans rb', mst.trans mb, hP, hrun.trans ht, hm, ?_⟩
   rw [hr, rb']
 
+variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
+  (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
+  [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
+
+/-- An `.instr` cycle of any form whose cases at `x` are the decode
+prefix, the optional branch-target check and `loadWbProg`: ONE read at
+the base (post-index) or at base plus offset (pre-index), then `Rt`, the
+base writeback and the SPE tail (`wbRegs`). -/
+theorem loadWb_instr
+    [IsaWitness.ModelIface.ModelFacts.ForArch]
+    [IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
+    [IsaWitness.ModelIface.Step.S3ExecSet.Facts]
+    [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
+    [IsaWitness.ModelIface.Step.S3MemHelpers.Facts]
+    [IsaWitness.ModelIface.Arch.S3Fetch.Facts]
+    {real : Type} [SailReal real] [SailReal.Laws real]
+    {inv : InventoryWitnesses} {s t : State} {c0 : Translate.Cfg} {acc : AccessDescriptor}
+    (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
+    (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
+    (hP : PrimNoSee) (hClean : CanonSeeClean (IsaWitness.Forms.Export.Inventory.canon I hI))
+    (hDraws : ∀ (f : Form) (W : FormWitness f), (IsaWitness.Forms.Export.Inventory.canon I hI) f =
+        some W →
+      ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe)
+    (H : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I hI) inv s c0 acc)
+    (hcyc : InstrCycle real inv s t)
+    (w : BitVec 32)
+    (hfw : ∀ w' sF, __FetchInstr s.regs._PC s = .ok (.__A64, w') sF → w' = w)
+    {f : Form} (D : FormData f) (hdata : IsaWitness.Forms.Export.Inventory.fullData f = some D)
+    (hcf : classifyForm w = some f)
+    (x : D.Fields) (hx : D.encode x = w)
+    (see : Int) (ks : List Nat) (l1 l2 dsz regsz : Nat) (sg : Bool) (Rn Rt : BitVec 5)
+    (off : BitVec 64) (post tc : Bool)
+    (hshape : ∀ c ∈ D.cases, ∃ b : Bool, c.prog real x =
+      IsaWitness.Forms.Impl.BtiStep.decodePrefix see ks
+        (IsaWitness.Forms.Impl.EodCases.eodW b (loadWbProg l1 l2 dsz regsz sg Rn Rt off post tc)))
+    (hpure : (Undef.model ModelGen.AccessDescriptor).Pure)
+    (P : BitVec (IsaWitness.Forms.Impl.LdstKit.dbytes dsz * 8) → State → State → Prop)
+    (hreach : ∀ s0 : State, (∃ sF drawn, ReachExec s sF s0 drawn w) →
+      btiFault { s0 with regs := Register.SEE.set see s0.regs } = false ∧
+      (Rn.toNat = 31 →
+        IsaWitness.Forms.Impl.LdstKit.spBad (Register.SEE.set see s0.regs) = false) ∧
+      ∀ (st : State) (Dc : AccessDescriptor),
+        st.regs = Register.SEE.set see s0.regs → st.mem = s0.mem →
+        ∃ v t, (Call.mem (Mem.Call.read
+          (accessAt post (baseVal Rn (Register.SEE.set see s0.regs)) off)
+          (IsaWitness.Forms.Impl.LdstKit.dbytes dsz)
+          (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false tc Dc
+            (Register.SEE.set see s0.regs)))).run st = .ok v t ∧ P v st t)
+    (endFp : Footprint)
+    (hend : ∀ (sX sExec sMid : State) (d : DecodedForm inv) (cs : Case d.witness.spec.Fields),
+      ExecForm real inv w sX sExec d cs → (∃ sF drawn, ReachExec s sF sX drawn w) →
+      (cs.prog real d.fields).run sExec = .ok () sMid →
+      ∀ l : Loc, (∀ y ∈ endFp, y.overlaps l = false) → Agree [l] sMid.regs t.regs) :
+    ∃ (sExec st t1 sMid : State) (v : BitVec (IsaWitness.Forms.Impl.LdstKit.dbytes dsz * 8)),
+      (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧
+      st.regs = Register.SEE.set see sExec.regs ∧ st.mem = sExec.mem ∧ P v st t1 ∧
+      sMid.mem = t1.mem ∧
+      sMid.regs = wbRegs Rt Rn (IsaWitness.Forms.Impl.LdstKit.loadVal dsz regsz sg
+        (Sail.BitVec.castWidth v)) (baseVal Rn (Register.SEE.set see sExec.regs) + off)
+        t1.regs ∧
+      EndOfInstructionPost sMid t ∧
+      ∀ l : Loc, (∀ y ∈ endFp, y.overlaps l = false) → Agree [l] sMid.regs t.regs := by
+  obtain ⟨_, hout, hnexc, _⟩ := hcyc
+  cases hout with
+  | exc cls h => exact absurd h (hnexc cls)
+  | instr w' sFetch sX sExec sMid d cs hform hfetch hexec hmid hendp _ =>
+    have hw : w' = w := hfw w' sFetch hfetch
+    subst hw
+    have hreach0 := hexec
+    obtain ⟨sF, drawn, hre⟩ := hexec
+    have hproj : projRegs sExec = projRegs s :=
+      CertiFFI.Card.Execution.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
+    have hend' := hend sX sExec sMid d cs hform hreach0
+    obtain ⟨hcs, _, harm⟩ := hform
+    have hsh := fun (d' : DecodedForm inv) (hd' : classify inv w' = some d')
+        (c' : Case d'.witness.spec.Fields) (hc' : c' ∈ d'.witness.spec.cases) =>
+      case_transfer I hI (real := real) H.invCanon f D hdata w' hcf x hx
+        (fun p => ∃ b : Bool, p = IsaWitness.Forms.Impl.BtiStep.decodePrefix see ks
+          (IsaWitness.Forms.Impl.EodCases.eodW b
+            (loadWbProg l1 l2 dsz regsz sg Rn Rt off post tc)))
+        hshape d' hd' c' hc'
+    obtain ⟨hb0, hsp0, hc0⟩ := hreach sX hreach0
+    rcases harm with ⟨hd, rfl⟩ | ⟨d0, c0', e, hd0, hc0', _, herr, _⟩
+    · obtain ⟨st, v, t1, t0, est, mst, hPv, hok, hm, hr⟩ :=
+        loadWb_case_run see ks l1 l2 dsz regsz sg Rn Rt off post tc _ (hsh d hd cs hcs) sExec
+          hb0 hsp0 hpure P hc0
+      have hmid' : (cs.prog real d.fields).run sExec = .ok () sMid := by
+        rcases hmid with h | ⟨h, _⟩
+        · exact h
+        · rw [hok] at h; cases h
+      rw [hok] at hmid'
+      cases hmid'
+      exact ⟨sExec, st, t1, _, v, hreach0, hproj, est, mst, hPv, hm, hr, hendp, hend' hok⟩
+    · obtain ⟨_, _, _, _, _, _, _, hok, _, _⟩ :=
+        loadWb_case_run see ks l1 l2 dsz regsz sg Rn Rt off post tc _ (hsh d0 hd0 c0' hc0') sX
+          hb0 hsp0 hpure P hc0
+      rw [hok] at herr
+      cases herr
+
+/-- Every case of `ldrb` post-index with no writeback overlap. -/
+theorem ldrbPost_shape (x : Forms.LoadStore.LdrbImmPost.Fields)
+    (hov : Forms.LoadStore.LdrbImmPost.overlap x = false) (real : Type) [SailReal real] :
+    ∀ c ∈ Forms.LoadStore.LdrbImmPost.data.cases, ∃ b : Bool,
+      c.prog real x = IsaWitness.Forms.Impl.BtiStep.decodePrefix
+        Forms.LoadStore.LdrbImmPost.form.seeIndex [4474, 4475, 4476]
+        (IsaWitness.Forms.Impl.EodCases.eodW b (loadWbProg 4463 4464 8 32 false x.Rn x.Rt
+          (Forms.LoadStore.LdrbImmPost.offset x) true true)) := by
+  intro c hc
+  rcases List.mem_cons.1 hc with rfl | hc1
+  · exact ⟨false, by simp [IsaWitness.Forms.Impl.EodCases.caseB, Forms.LoadStore.LdrbImmPost.D,
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapLD, hov, Forms.LoadStore.LdrbImmPost.dsz,
+      Forms.LoadStore.LdrbImmPost.regsz, loadWbProg]⟩
+  rcases List.mem_cons.1 hc1 with rfl | hc2
+  · exact ⟨true, by simp [IsaWitness.Forms.Impl.EodCases.caseB, Forms.LoadStore.LdrbImmPost.D,
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapLD, hov, Forms.LoadStore.LdrbImmPost.dsz,
+      Forms.LoadStore.LdrbImmPost.regsz, loadWbProg]⟩
+  · cases hc2
+
 end CertiFFI.Card.Rules.Release.Export.KitLoadPost
 end
