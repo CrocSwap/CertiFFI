@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.WalkAccess
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Arch.Chip
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Defs
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Route.Finish
@@ -49,8 +50,9 @@ private theorem link : Places.p585.gpr[30].toNat % 4 = 0 := by decide +kernel
 
 /-- Inhabit all entry hypotheses on the same state. The generated route
 supplies one input only. The universal card does not require this route. -/
-theorem entryWithCore : ∃ r e k s, XL r e k s ∧
-    ∃ i : Fin 20, CoreMatches (GB10.core i) s.regs := by
+theorem entryAccessWitness : ∃ r e k s, XL r e k s ∧
+    (∃ i : Fin 20, CoreMatches (GB10.core i) s.regs) ∧
+    EntryY.AccessOK (CertiFFI.Card.Rules.Release.Export.KitMem.TagClosed (SignerFootprint r)) k s := by
   obtain ⟨_,s,_,_,_,visit,pc,enc⟩ := Places.journey
   have ep := Places.finalEndpoint
   obtain ⟨level,pending,sys,quiet,a,b,c,d,e,f,g,h,ent⟩ :=
@@ -69,7 +71,13 @@ theorem entryWithCore : ∃ r e k s, XL r e k s ∧
   exact ⟨record,⟨⟨⟨a⟩,⟨b⟩,⟨c⟩,⟨d⟩⟩,⟨⟨e⟩,⟨f⟩,⟨g⟩,⟨h⟩⟩,
     Places.p585.gpr[0],Places.p585.gpr[1],Places.p585.gpr[30]⟩,kernel,s,
     ⟨env,footprint ep.lowA ep.lowB,ep.left,ep.right,link,align,ent,sys,
-    EntryTransfer.resident_of_entry ent⟩,witnessPe,visitedCore visit⟩
+    EntryTransfer.resident_of_entry ent⟩,⟨witnessPe,visitedCore visit⟩,
+    accessOfResetWalk (bt := .seal) visit.track.walks⟩
+
+theorem entryWithCore : ∃ r e k s, XL r e k s ∧
+    ∃ i : Fin 20, CoreMatches (GB10.core i) s.regs := by
+  obtain ⟨r,e,k,s,x,core,_⟩ := entryAccessWitness
+  exact ⟨r,e,k,s,x,core⟩
 
 theorem entryWitness : ∃ r e k s, XL r e k s := by
   obtain ⟨r,e,k,s,x,_⟩ := entryWithCore
