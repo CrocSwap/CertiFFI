@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 import CertiFFI.Card.Bridge.Release.Export.UserSveReached
-public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Regions
+public import CertiFFI.Card.Walk.Memory
 public import CertiFFI.Card.Walk.Site.Sites2
 public import CertiFFI.Card.Walk.Site.Store
 public import CertiFFI.Card.Walk.Site.Load
