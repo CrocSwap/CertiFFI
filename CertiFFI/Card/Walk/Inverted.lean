@@ -191,5 +191,42 @@ theorem Ran.ended {inv : InventoryWitnesses} {s t : State} {w : BitVec 32} {a e 
   unfold BttNotReset at btt ⊢
   rw [eq]; exact btt
 
+/-- The decoder at the reached state is the selected case program. -/
+theorem Ran.same {inv : InventoryWitnesses} {s t : State} {w : BitVec 32} {a e b : State}
+    {d : DecodedForm inv} {cs : Case d.witness.spec.Fields}
+    {c : Translate.Cfg} {acc : AccessDescriptor}
+    (h : Ran s t w a e b d cs) (nr : CardNoRetry.NonRaiserWord w = true)
+    (H : S3HypFullG fullInventory inv (seeReset s) c acc)
+    (sub : ∀ f W, inv f = some W → fullInventory f = some W) :
+    (__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a =
+      (cs.prog Rat d.fields).run e := by
+  obtain ⟨⟨sF, drawn, hre⟩, ⟨hcs, hctx, arm⟩, run, done⟩ := h
+  have facts : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory := inferInstance
+  rcases arm with ⟨hd, rfl⟩ | ⟨d0, c0, ex, hd0, hc0, _, herr, see, _⟩
+  · obtain ⟨hUR, hnoHalt, hCER, _⟩ :=
+      facts.s3_partReadyExec inv (seeReset s) c acc H sF e drawn w d hre hd
+    exact IsaWitness.Std.Cycle.Proof.s7_classify_decode_agrees inv w d hd cs hcs
+      Rat e.regs._PC.toNat e hUR hctx
+  · have no := noSee_of_nonRaiser (real := Rat)
+      (nonRaiser_of_word nr d0.form (IsaWitness.Cycle.Proof.User.classify_form hd0))
+      d0.witness c0 d0.fields a e ex (sub _ _ d0.inInv) hc0 herr
+    rw [no] at see
+    cases see
+
+/-- The reference decode of a ready state together with what its end keeps
+when the decode completed. -/
+theorem Ready.ended {s t : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (nr : CardNoRetry.NonRaiserWord w = true)
+    (cycle : SailCycleV42 Rat s t) (el : t.regs.PSTATE.EL = 0#2) :
+    ∃ a b, ∃ d : DecodedForm fullInventory, Decoded s t w a b d ∧
+      ((__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a = .ok () b →
+        (∀ l : Loc, (∀ y ∈ IsaWitness.Std.Cycle.InstrFrame.endFp, y.overlaps l = false) →
+          Agree [l] b.regs t.regs) ∧ BttNotReset b.regs) := by
+  obtain ⟨a, e, b, d, cs, h⟩ := r.inverted nr cycle el
+  obtain ⟨c, acc, f, B⟩ := r.start
+  refine ⟨a, b, d, h.decoded nr B.H fun _ _ h => h, fun ok => ?_⟩
+  rw [h.same nr B.H fun _ _ h => h] at ok
+  exact h.ended B cycle ok
+
 end CertiFFI.Card.Walk
 end
