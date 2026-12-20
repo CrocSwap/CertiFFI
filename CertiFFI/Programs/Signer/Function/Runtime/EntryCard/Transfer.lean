@@ -44,7 +44,7 @@ theorem transfer {r : LaunchRecord} {D : DeploymentConstraints r.os} {ret : VA}
   intro xs ks os l t actual finish first
   have initial : Same P k s k s := ⟨rfl,fun _ _ => rfl⟩
   obtain ⟨sync,final,configured⟩ := simulate actual finish first ref last early
-    (cover _ _ _ _ ref early) valid initial.near
+    (cover _ _ _ _ ref early) valid valid initial.near
   exact ⟨configured,sync,final,observe z l t last finish final result,sync.writes stable writes⟩
 
 open CertiFFI.Card (CardFrame PreservedV1)
