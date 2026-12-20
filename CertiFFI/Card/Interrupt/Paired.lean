@@ -20,11 +20,11 @@ open IsaWitness.Std.Mem.Store (PairPost)
 open IsaWitness.Std.UserView (CycleExecReady)
 set_option autoImplicit false
 
-/-- The actual call took a data abort from `a`, before any data byte was written. The access was
-an in-scope general-purpose one and `a` was ready. -/
-def Aborted (a : State) (e : exception) (t : State) : Prop :=
-  e = .Error_ExceptionTaken () ∧ ∃ c acc al va,
-    InScope a va acc c ∧ acc.acctype = .AccessType_GPR ∧ CycleExecReady a ∧
+/-- A general-purpose access at `va`, in scope from the ready state `a`, took a data abort to
+`t`. No data byte was written from `a`. -/
+def AbortedAt (a : State) (c : Cfg) (acc : AccessDescriptor) (al : Bool) (va : BitVec 64)
+    (t : State) : Prop :=
+  InScope a va acc c ∧ acc.acctype = .AccessType_GPR ∧ CycleExecReady a ∧
     IsaWitness.Std.Cycle.Proof.ExecFrame a.regs ∧
     DataAbortWitness a c acc al va t ∧ AbortUserProjectionReady a c acc al va t
 
@@ -83,7 +83,8 @@ variable [IsaWitness.ModelIface.Step.StepFacts] [IsaWitness.ModelIface.Step.S3Sy
 /-- A scalar load under two descriptors. -/
 theorem pairedRead
     (ok : ∀ r a, G r.regs → Related obs W r₀ a₀ M r a → LoadOk M ref act va n r a)
-    (stop : ∀ r r' a e t, Aborted a e t → Stop r r' a e t) :
+    (stop : ∀ r r' a t cA, G r.regs → Related obs W r₀ a₀ M r a →
+      AbortedAt a cA act (IsAligned__1 va n) va t → Stop r r' a (.Error_ExceptionTaken ()) t) :
     Replay.Paired (Related obs W r₀ a₀ M) Stop G ref act
       (fun acc => Mem.Call.read va n acc) := by
   intro r a v r' g rel run
@@ -96,12 +97,13 @@ theorem pairedRead
       exact regs
     · obtain ⟨_, _, _, _, _, _, _, regs, _⟩ := postA
       exact regs
-  · exact .inr ⟨_, t, eq, stop r r' a _ t ⟨rfl, cA, act, _, va, pa.scope, pa.gpr, pa.ready, pa.frame, wit, proj⟩⟩
+  · exact .inr ⟨_, t, eq, stop r r' a t cA g rel ⟨pa.scope, pa.gpr, pa.ready, pa.frame, wit, proj⟩⟩
 
 /-- A scalar store under two descriptors. -/
 theorem pairedWrite {v : BitVec (n * 8)}
     (ok : ∀ r a, G r.regs → Related obs W r₀ a₀ M r a → StoreOk M ref act va n v r a)
-    (stop : ∀ r r' a e t, Aborted a e t → Stop r r' a e t) :
+    (stop : ∀ r r' a t cA, G r.regs → Related obs W r₀ a₀ M r a →
+      AbortedAt a cA act (IsAligned__1 va n) va t → Stop r r' a (.Error_ExceptionTaken ()) t) :
     Replay.Paired (Related obs W r₀ a₀ M) Stop G ref act
       (fun acc => Mem.Call.write va n acc v) := by
   intro r a u r' g rel run
@@ -116,7 +118,7 @@ theorem pairedWrite {v : BitVec (n * 8)}
         exact regs
       · obtain ⟨_, _, _, _, _, _, _, regs, _⟩ := postA
         exact regs
-    · exact .inr ⟨_, t, eq, stop r r' a _ t ⟨rfl, cA, act, _, va, pa.scope, pa.gpr, pa.ready, pa.frame, wit, proj⟩⟩
+    · exact .inr ⟨_, t, eq, stop r r' a t cA g rel ⟨pa.scope, pa.gpr, pa.ready, pa.frame, wit, proj⟩⟩
   · rw [run] at eqR
     cases eqR
 
@@ -161,7 +163,8 @@ structure StorePairOk (M : Memory → Memory → Prop) (accR accA : AccessDescri
 /-- A load pair inside one quantity under two descriptors. -/
 theorem pairedReadP
     (ok : ∀ r a, G r.regs → Related obs W r₀ a₀ M r a → LoadPairOk M ref act va n r a)
-    (stop : ∀ r r' a e t, Aborted a e t → Stop r r' a e t) :
+    (stop : ∀ r r' a t cA, G r.regs → Related obs W r₀ a₀ M r a →
+      AbortedAt a cA act (isAligned va (n / 2)) va t → Stop r r' a (.Error_ExceptionTaken ()) t) :
     Replay.Paired (Related obs W r₀ a₀ M) Stop G ref act
       (fun acc => Mem.Call.readP va n acc true) := by
   intro r a v r' g rel run
@@ -174,12 +177,13 @@ theorem pairedReadP
       exact regs
     · obtain ⟨_, _, _, _, _, _, _, regs, _⟩ := postA
       exact regs
-  · exact .inr ⟨_, t, eq, stop r r' a _ t ⟨rfl, cA, act, _, va, pa.scope, pa.gpr, pa.ready, pa.frame, wit, proj⟩⟩
+  · exact .inr ⟨_, t, eq, stop r r' a t cA g rel ⟨pa.scope, pa.gpr, pa.ready, pa.frame, wit, proj⟩⟩
 
 /-- A store pair inside one quantity under two descriptors. -/
 theorem pairedWriteP {v : BitVec (n * 8)}
     (ok : ∀ r a, G r.regs → Related obs W r₀ a₀ M r a → StorePairOk M ref act va n v r a)
-    (stop : ∀ r r' a e t, Aborted a e t → Stop r r' a e t) :
+    (stop : ∀ r r' a t cA, G r.regs → Related obs W r₀ a₀ M r a →
+      AbortedAt a cA act (isAligned va (n / 2)) va t → Stop r r' a (.Error_ExceptionTaken ()) t) :
     Replay.Paired (Related obs W r₀ a₀ M) Stop G ref act
       (fun acc => Mem.Call.writeP va n acc true v) := by
   intro r a u r' g rel run
@@ -194,31 +198,11 @@ theorem pairedWriteP {v : BitVec (n * 8)}
         exact regs
       · obtain ⟨_, _, _, _, _, _, _, regs, _⟩ := postA
         exact regs
-    · exact .inr ⟨_, t, eq, stop r r' a _ t ⟨rfl, cA, act, _, va, pa.scope, pa.gpr, pa.ready, pa.frame, wit, proj⟩⟩
+    · exact .inr ⟨_, t, eq, stop r r' a t cA g rel ⟨pa.scope, pa.gpr, pa.ready, pa.frame, wit, proj⟩⟩
   · rw [run] at eqR
     cases eqR
 
 /-! Pair calls that cross a 16-byte quantity at an address aligned to half the pair. -/
-
-/-- The actual store pair stored its low half, reaching `mid`, and took a data abort on the high
-half. -/
-def AbortedStoreHigh (a : State) (e : exception) (t : State) : Prop :=
-  e = .Error_ExceptionTaken () ∧ ∃ c acc va n, ∃ (v : BitVec (n * 8))
-      (low : BitVec (8 * readHalf n)) (mid : State),
-    Cross a va n acc c ∧
-    (∀ j < readHalf n, low.extractLsb' (8 * j) 8 = v.extractLsb' (8 * j) 8) ∧
-    StorePost a (translate c (memOf a) (accessOf acc true) va) c.ee (readHalf n) low mid ∧
-    DataAbortWitness mid c acc true (BitVec.addInt va (readHalf n)) t ∧
-    AbortUserProjectionReady mid c acc true (BitVec.addInt va (readHalf n)) t
-
-/-- The actual load pair loaded its low half, reaching `mid`, and took a data abort on the high
-half. -/
-def AbortedLoadHigh (a : State) (e : exception) (t : State) : Prop :=
-  e = .Error_ExceptionTaken () ∧ ∃ c acc va n, ∃ (low : BitVec (readHalf n * 8)) (mid : State),
-    Cross a va n acc c ∧
-    ReadPost a (translate c (memOf a) (accessOf acc true) va) c.ee (readHalf n) low mid ∧
-    DataAbortWitness mid c acc true (BitVec.addInt va (readHalf n)) t ∧
-    AbortUserProjectionReady mid c acc true (BitVec.addInt va (readHalf n)) t
 
 /-- The low half reaches RAM, and after it the high half is in scope, ready and reaches RAM. -/
 def CrossRam (s : State) (c : Cfg) (acc : AccessDescriptor) (va : BitVec 64) (n : Nat) : Prop :=
@@ -280,8 +264,22 @@ structure LoadCrossOk (M : Memory → Memory → Prop) (accR accA : AccessDescri
 /-- A crossing store pair under two descriptors. -/
 theorem pairedWriteX {v : BitVec (n * 8)}
     (ok : ∀ r a, G r.regs → Related obs W r₀ a₀ M r a → StoreCrossOk M ref act va n r a)
-    (stop : ∀ r r' a e t, Aborted a e t → Stop r r' a e t)
-    (stopHigh : ∀ r r' a e t, AbortedStoreHigh a e t → Stop r r' a e t) :
+    (stop : ∀ r r' a t cA, G r.regs → Related obs W r₀ a₀ M r a →
+      AbortedAt a cA act (true) va t → Stop r r' a (.Error_ExceptionTaken ()) t)
+    (stopHigh : ∀ r r' a t cR cA (lowR highR lowA : BitVec (8 * readHalf n)) midR midA,
+      G r.regs → Related obs W r₀ a₀ M r a → Cross r va n ref cR → Cross a va n act cA →
+      (∀ j < readHalf n, lowR.extractLsb' (8 * j) 8 =
+        (Sail.BitVec.castWidth v : BitVec (n * 8)).extractLsb' (8 * j) 8) →
+      (∀ j < readHalf n, highR.extractLsb' (8 * j) 8 =
+        (Sail.BitVec.castWidth v : BitVec (n * 8)).extractLsb' (8 * (readHalf n + j)) 8) →
+      (∀ j < readHalf n, lowA.extractLsb' (8 * j) 8 =
+        (Sail.BitVec.castWidth v : BitVec (n * 8)).extractLsb' (8 * j) 8) →
+      StorePost r (translate cR (memOf r) (accessOf ref true) va) cR.ee (readHalf n) lowR midR →
+      StorePost midR (translate cR (memOf midR) (accessOf ref true)
+        (BitVec.addInt va (readHalf n))) cR.ee (readHalf n) highR r' →
+      StorePost a (translate cA (memOf a) (accessOf act true) va) cA.ee (readHalf n) lowA midA →
+      AbortedAt midA cA act true (BitVec.addInt va (readHalf n)) t →
+      Stop r r' a (.Error_ExceptionTaken ()) t) :
     Replay.Paired (Related obs W r₀ a₀ M) Stop G ref act
       (fun acc => Mem.Call.writeP va n acc true v) := by
   intro r a u r' g rel run
@@ -302,18 +300,30 @@ theorem pairedWriteX {v : BitVec (n * 8)}
       · obtain ⟨_, _, _, _, _, _, _, regs1, _⟩ := p1A
         obtain ⟨_, _, _, _, _, _, _, regs2, _⟩ := p2A
         rw [regs2, regs1]
-    · exact .inr ⟨_, t, eq, stop r r' a _ t ⟨rfl, cA, act, _, va, pa.scope, pa.gpr, pa.ready, pa.frame, low.1, low.2⟩⟩
+    · exact .inr ⟨_, t, eq, stop r r' a t cA g rel ⟨pa.scope, pa.gpr, pa.ready, pa.frame, low.1, low.2⟩⟩
     · obtain ⟨low, mid, bytes, post, wit, proj⟩ := high
-      exact .inr ⟨_, t, eq, stopHigh r r' a _ t
-        ⟨rfl, cA, act, va, n, _, low, mid, pa, bytes, post, wit, proj⟩⟩
+      obtain ⟨scope2, ready2, _⟩ := ramA.2 low mid post
+      have regs : mid.regs = a.regs := by
+        obtain ⟨_, _, _, _, _, _, _, regs, _⟩ := post
+        exact regs
+      exact .inr ⟨_, t, eq, stopHigh r r' a t cR cA lowR highR low midR mid g rel pr pa lR hR
+        bytes p1R p2R post ⟨scope2, pa.gpr, ready2, regs ▸ pa.frame, wit, proj⟩⟩
   · rw [run] at eqR
     cases eqR
 
 /-- A crossing load pair under two descriptors. -/
 theorem pairedReadX
     (ok : ∀ r a, G r.regs → Related obs W r₀ a₀ M r a → LoadCrossOk M ref act va n r a)
-    (stop : ∀ r r' a e t, Aborted a e t → Stop r r' a e t)
-    (stopHigh : ∀ r r' a e t, AbortedLoadHigh a e t → Stop r r' a e t) :
+    (stop : ∀ r r' a t cA, G r.regs → Related obs W r₀ a₀ M r a →
+      AbortedAt a cA act (true) va t → Stop r r' a (.Error_ExceptionTaken ()) t)
+    (stopHigh : ∀ r r' a t cR cA (lowR highR lowA : BitVec (readHalf n * 8)) midR midA,
+      G r.regs → Related obs W r₀ a₀ M r a → Cross r va n ref cR → Cross a va n act cA →
+      ReadPost r (translate cR (memOf r) (accessOf ref true) va) cR.ee (readHalf n) lowR midR →
+      ReadPost midR (translate cR (memOf midR) (accessOf ref true)
+        (BitVec.addInt va (readHalf n))) cR.ee (readHalf n) highR r' →
+      ReadPost a (translate cA (memOf a) (accessOf act true) va) cA.ee (readHalf n) lowA midA →
+      AbortedAt midA cA act true (BitVec.addInt va (readHalf n)) t →
+      Stop r r' a (.Error_ExceptionTaken ()) t) :
     Replay.Paired (Related obs W r₀ a₀ M) Stop G ref act
       (fun acc => Mem.Call.readP va n acc true) := by
   intro r a v r' g rel run
@@ -329,10 +339,14 @@ theorem pairedReadX
       subst el
       subst eh
       exact .inl ⟨fin, by rw [eq, ev], rel.regs regsR regsA m⟩
-    · exact .inr ⟨_, t, eq, stop r r' a _ t ⟨rfl, cA, act, _, va, pa.scope, pa.gpr, pa.ready, pa.frame, low.1, low.2⟩⟩
+    · exact .inr ⟨_, t, eq, stop r r' a t cA g rel ⟨pa.scope, pa.gpr, pa.ready, pa.frame, low.1, low.2⟩⟩
     · obtain ⟨low, mid, post, wit, proj⟩ := high
-      exact .inr ⟨_, t, eq, stopHigh r r' a _ t
-        ⟨rfl, cA, act, va, n, low, mid, pa, post, wit, proj⟩⟩
+      obtain ⟨scope2, ready2, _⟩ := ramA.2 low mid post
+      have regs : mid.regs = a.regs := by
+        obtain ⟨_, _, _, _, _, _, _, regs, _⟩ := post
+        exact regs
+      exact .inr ⟨_, t, eq, stopHigh r r' a t cR cA lowR highR low midR mid g rel pr pa
+        p1R p2R post ⟨scope2, pa.gpr, ready2, regs ▸ pa.frame, wit, proj⟩⟩
   · rw [run] at eqR
     cases eqR
 
