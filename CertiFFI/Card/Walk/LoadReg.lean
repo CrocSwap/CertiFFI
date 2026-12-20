@@ -84,6 +84,11 @@ structure MemLoadPost (s t : State) (Rt : BitVec 5) (v : BitVec 64) : Prop where
   frame : ∀ q : BitVec 64, q.getLsbD 55 = false →
     el0ReadByte? t q = el0ReadByte? (seeReset s) q
 
+theorem MemLoadPost.toLoad {s t : State} {rt : BitVec 5} {v : BitVec 64}
+    (r : MemLoadPost s t rt v) : LoadPost s t rt v :=
+  ⟨r.cycle,r.log,r.kept,r.pc,r.gpr,
+    ⟨r.kept.1.2.2.1,r.kept.1.2.2.2.1,r.kept.1.2.2.2.2.1,r.kept.1.2.2.2.2.2.1⟩,r.frame⟩
+
 theorem loadReg {s : State} {pc : BitVec 64} {w : BitVec 32}
     (r : Ready s pc w) {f : Form} (D : FormData f)
     (hdata : IsaWitness.Forms.Export.Inventory.fullData f = some D)

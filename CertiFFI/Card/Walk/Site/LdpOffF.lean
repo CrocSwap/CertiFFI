@@ -6,14 +6,13 @@ public import CertiFFI.Card.Bridge.ModelIface.Step.Export.InterruptView
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdstUB
 public import CertiFFI.Card.Walk.Site.Load
-public import CertiFFI.Card.Rules.Release.Export.KitLoadR
 import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 /-!
 # `Walk.Site.LdpOffF`: the LDP signed-offset step, any base (D2309 C3)
 
 `ldp_gprRB`: `KitLdpSp.ldp_stepB` with the cycle's low-half EL0 read frame, as
 `KitLoad.ldpPost_gprR` (`KitLoadR`) for the post-index pair. `ldpStepRB`: `ldpStepR` for any
-base, `SP` included (the `lean_dec_ref_cold` epilogue's `ldp xA, xB, [sp, #off]`).
+base, including `SP`.
 -/
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
