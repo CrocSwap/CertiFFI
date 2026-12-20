@@ -40,15 +40,15 @@ theorem sameLoad (span : SpanAt P v n al) (left : Tables s) (right : Tables r)
     (load : DataLoadAcc acc) (load' : DataLoadAcc acc')
     (post : ReadPost s (translate c (memOf s) (accessOf acc true) v) c.ee n x t)
     (post' : ReadPost r (translate d (memOf r) (accessOf acc' true) v) d.ee n y a)
-    (same : ∀ u : VA, P u → u.getLsbD 55 = false → ∀ p q,
-      el0ReadPA? s u = some p → el0ReadPA? r u = some q → s.mem.get? p = r.mem.get? q) :
+    (same : ∀ j < n, ∀ p q,
+      el0ReadPA? s (v + BitVec.ofNat 64 j) = some p →
+      el0ReadPA? r (v + BitVec.ofNat 64 j) = some q → s.mem.get? p = r.mem.get? q) :
     x = y := by
   apply SvebM1b.eq_of_bytes
   intro j hj
   obtain ⟨p,px,bx⟩ := loadedByte span left profile load post hj
   obtain ⟨q,qy,by'⟩ := loadedByte span right profile' load' post' hj
-  exact Option.some.inj (bx.symm.trans ((same _ (span.covers j hj) (span.lowByte hj)
-    p q px qy).trans by'))
+  exact Option.some.inj (bx.symm.trans ((same j hj p q px qy).trans by'))
 
 end CertiFFI.Card.Interrupt
 end
