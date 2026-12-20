@@ -329,17 +329,23 @@ theorem vecWriteCall_post {s : State} {va : BitVec 64} {acc : AccessDescriptor} 
     (w : BitVec (n * 8)) :
     ∃ t, (Mem.Call.write va n acc w).run s = .ok () t ∧ VecWriteCallPost s va n w t := by
   obtain ⟨C, plan, I, A, M, size, -, scope, planEq, planOk, little, -, -, hlow⟩ := hW
-  obtain ⟨t, hok, -, hpst, hcfgT, -, -⟩ :=
+  -- Specify the cast in the elimination motive so it depends only on the public interface.
+  have post : ∃ t, Mem_set__2 va n acc false false w s = .ok () t ∧
+      (∀ l : { l : Loc // ∀ x ∈ IsaWitness.Std.Mem.CallFootprintFrames.memCallWrites,
+          x.overlaps l = false },
+        IsaWitness.Std.Mem.CallFootprintFrames.memOutside t l =
+          IsaWitness.Std.Mem.CallFootprintFrames.memOutside s l) ∧
+      t.regs.PSTATE = s.regs.PSTATE ∧ (∀ x, cfgAt t x = cfgAt s x) ∧
+      t.mem = plan.zipIdx.foldl (fun m (p, i) =>
+        (applyUpdate C.ee m p.2).insert p.1
+          ((w.cast (Nat.mul_comm n 8)).extractLsb' (8 * i) 8)) s.mem ∧
+      t.choiceState = s.choiceState ∧ t.cycleCount = s.cycleCount ∧ t.sailOutput = s.sailOutput :=
     IsaWitness.Std.Mem.Store.memSet2_plan_plain s va acc n false false w C plan I
       (IsaWitness.Std.Mem.Store.storeAcc_of_data ⟨A.data, A.write, A.read, A.plain⟩ hplain) M
       size (fun h => Bool.noConfusion h) scope planEq planOk little
+  obtain ⟨t, hok, -, hpst, hcfgT, hmem, -⟩ := post
   have hrun : (Mem.Call.write va n acc w).run s = .ok () t := by
     simpa only [Mem.Call.run, Mem_set, Sail.BitVec.castWidth_eq] using hok
-  have hmem : t.mem = plan.zipIdx.foldl (fun m (p, i) =>
-      (applyUpdate C.ee m p.2).insert p.1
-        ((w.cast (Nat.mul_comm n 8)).extractLsb' (8 * i) 8)) s.mem :=
-    IsaWitness.Std.Mem.Store.storePlanMem I A M size (fun h => Bool.noConfusion h) scope
-      planEq planOk little (fun h => by rw [hplain] at h; cases h) (Or.inr (Or.inr ⟨rfl, rfl, hrun⟩))
   have hok15 : Ok15Agree s.regs t.regs := fun l hl =>
     IsaWitness.Std.Mem.CallFootprintOk.memWritePO_ok15_agree va n acc false false w s t ()
       hbp hwp hcb hok l hl
