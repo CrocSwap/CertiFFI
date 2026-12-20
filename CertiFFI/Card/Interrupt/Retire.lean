@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.Agreement
-public import IsaWitness.Cycle.Proof.InstrFrame.Phases
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.Phases
 
 /-! The user registers after two instruction ends are equal when the two
 states before the ends agree on the user locations and on what the end
@@ -10,6 +10,8 @@ reads. -/
 namespace CertiFFI.Card.Interrupt.Retire
 open OSWitness.Machine
 open IsaWitness.Std IsaWitness.ModelIface.Model
+open IsaWitness.Std.UserView IsaWitness.Std.Exception IsaWitness.Std.Cycle.Proof
+open Sail ArmFull ArmFull.Functions
 open IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts (agree_trans agree_symm)
 set_option autoImplicit false
 set_option maxRecDepth 20000
@@ -79,7 +81,8 @@ theorem sameUser {r v : State} (el : r.regs.PSTATE.EL = 0#2) (el' : v.regs.PSTAT
 
 /-- Two instruction ends from states that agree on the kept user locations
 and on what the end reads give equal user registers. `plain` excludes the
-one word whose end does not set the branch type from the pending one. -/
+words with bits 31:12 equal to 0xD69F0, whose end does not set the branch
+type from the pending one. -/
 theorem retired {b r z v : State} {w : BitVec 32}
     (refEnd : IsaWitness.Std.Cycle.EndOfInstructionPost b r)
     (actEnd : IsaWitness.Std.Cycle.EndOfInstructionPost z v)
@@ -100,6 +103,37 @@ theorem retired {b r z v : State} {w : BitVec 32}
   · rw [refEnd.pcAdvance, actEnd.pcAdvance, taken, pc]
   · rw [refEnd.btypeUpdate (by rw [wordRef]; exact plain),
       actEnd.btypeUpdate (by rw [wordAct]; exact plain), next]
+
+/-- The actual instruction end, in the shape the end-of-cycle fact gives it. -/
+def Finished (z : State) : Prop :=
+  ∃ u v, (PMUEvent PMU_EVENT_INST_RETIRED : SailM Unit) z = .ok () u ∧ userEnd u = .ok () v ∧
+    IsaWitness.Std.Cycle.EndOfInstructionPost z v ∧ v.regs.PSTATE.EL = 0#2 ∧
+    ∀ l : Loc, (∀ y ∈ IsaWitness.Std.Cycle.InstrFrame.endFp, y.overlaps l = false) →
+      Agree [l] z.regs v.regs
+
+/-- The actual run retires to the user registers of the reference end. -/
+theorem finished {b r z : State} {w : BitVec 32}
+    (refEnd : IsaWitness.Std.Cycle.EndOfInstructionPost b r)
+    (refKeep : ∀ l : Loc, (∀ y ∈ IsaWitness.Std.Cycle.InstrFrame.endFp, y.overlaps l = false) →
+      Agree [l] b.regs r.regs)
+    (act : Finished z)
+    (same : ∀ l, Kept l → Agree [l] b.regs z.regs)
+    (el : b.regs.PSTATE.EL = 0#2) (el' : z.regs.PSTATE.EL = 0#2)
+    (pc : b.regs._PC = z.regs._PC)
+    (taken : Register.__BranchTaken.get b.regs = Register.__BranchTaken.get z.regs)
+    (next : Register.BTypeNext.get b.regs = Register.BTypeNext.get z.regs)
+    (wordRef : Register.__ThisInstr.get b.regs = w)
+    (wordAct : Register.__ThisInstr.get z.regs = w)
+    (plain : w.extractLsb' 12 20 ≠ 0b11010110100111110000#20) :
+    ∃ u v, (PMUEvent PMU_EVENT_INST_RETIRED : SailM Unit) z = .ok () u ∧ userEnd u = .ok () v ∧
+      v.regs.PSTATE.EL = 0#2 ∧ userRegs r = userRegs v ∧ r.mem = b.mem ∧ v.mem = z.mem ∧
+      IsaWitness.Std.Cycle.EndOfInstructionPost z v ∧
+      ∀ l : Loc, (∀ y ∈ IsaWitness.Std.Cycle.InstrFrame.endFp, y.overlaps l = false) →
+        Agree [l] z.regs v.regs := by
+  obtain ⟨u, v, ev, done, post, low, frame⟩ := act
+  obtain ⟨regs, m, m'⟩ := retired refEnd post (fun l k => refKeep l k.off)
+    (fun l k => frame l k.off) same el el' pc taken next wordRef wordAct plain
+  exact ⟨u, v, ev, done, low, regs, m, m', post, frame⟩
 
 end CertiFFI.Card.Interrupt.Retire
 end

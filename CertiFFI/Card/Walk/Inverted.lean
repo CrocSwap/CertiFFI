@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Card.Walk.Progress
 public import OSWitness.Machine.Boundary
+public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
+public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 
 /-! Read a given EL0 to EL0 cycle of a ready state backwards: it fetched
 its code word, selected a form and case, and the case program completed. -/
@@ -159,6 +161,72 @@ theorem Ready.decoded {s t : State} {pc : BitVec 64} {w : BitVec 32}
   obtain ⟨a, e, b, d, cs, h⟩ := r.inverted nr cycle el
   obtain ⟨c, acc, f, B⟩ := r.start
   exact ⟨a, b, d, h.decoded nr B.H fun _ _ h => h⟩
+
+/-- What the end of a completed reference instruction keeps: every location
+outside the end frame, and a branch type that is not the reset one. -/
+theorem Ran.ended {inv : InventoryWitnesses} {s t : State} {w : BitVec 32} {a e b f : State}
+    {d : DecodedForm inv} {cs : Case d.witness.spec.Fields}
+    {c : Translate.Cfg} {acc : AccessDescriptor}
+    (h : Ran s t w a e b d cs) (B : CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start Rat inv s c acc w f)
+    (cycle : SailCycleV42 Rat s t)
+    (ok : (cs.prog Rat d.fields).run e = .ok () b) :
+    (∀ l : Loc, (∀ y ∈ IsaWitness.Std.Cycle.InstrFrame.endFp, y.overlaps l = false) →
+        Agree [l] b.regs t.regs) ∧
+      BttNotReset b.regs := by
+  haveI := IsaWitness.Std.SveV1.stepSupplier
+  haveI := IsaWitness.Release.s3V2Leaves_of_remaining
+  obtain ⟨sF, drawn, hre⟩ := h.reach
+  have kept := CertiFFI.Card.Rules.Release.Export.SvebM1b.kit_hend_of (w := w) B.H B.hcs B.hWR B.hRS cycle a e b d cs h.form ⟨sF, drawn, hre⟩ ok
+  refine ⟨kept, ?_⟩
+  obtain ⟨hW, sP, hP, hU⟩ := IsaWitness.Std.Cycle.InstrFrame.instrOk_phases B.H B.hcs B.hWR B.hRS cycle hre h.form ok
+  obtain ⟨⟨hSR, hNS⟩, -⟩ := hW
+  obtain ⟨u, t', ev, done, btt, -⟩ := IsaWitness.Std.SveV1.finishRetired ⟨hSR, hNS⟩
+  cases ev.symm.trans hP
+  cases done.symm.trans hU
+  have same := kept (.field .Branchtypetaken) (by
+    simp [IsaWitness.Std.Cycle.InstrFrame.endFp, CycleAmbient,
+      IsaWitness.ModelIface.Step.UserEndFrame.userEndFp, Loc.overlaps])
+  have eq := congrArg (·.Branchtypetaken) (same _ (List.mem_singleton_self _))
+  simp only [Loc.copy] at eq
+  unfold BttNotReset at btt ⊢
+  rw [eq]; exact btt
+
+/-- The decoder at the reached state is the selected case program. -/
+theorem Ran.same {inv : InventoryWitnesses} {s t : State} {w : BitVec 32} {a e b : State}
+    {d : DecodedForm inv} {cs : Case d.witness.spec.Fields}
+    {c : Translate.Cfg} {acc : AccessDescriptor}
+    (h : Ran s t w a e b d cs) (nr : CardNoRetry.NonRaiserWord w = true)
+    (H : S3HypFullG fullInventory inv (seeReset s) c acc)
+    (sub : ∀ f W, inv f = some W → fullInventory f = some W) :
+    (__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a =
+      (cs.prog Rat d.fields).run e := by
+  obtain ⟨⟨sF, drawn, hre⟩, ⟨hcs, hctx, arm⟩, run, done⟩ := h
+  have facts : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory := inferInstance
+  rcases arm with ⟨hd, rfl⟩ | ⟨d0, c0, ex, hd0, hc0, _, herr, see, _⟩
+  · obtain ⟨hUR, hnoHalt, hCER, _⟩ :=
+      facts.s3_partReadyExec inv (seeReset s) c acc H sF e drawn w d hre hd
+    exact IsaWitness.Std.Cycle.Proof.s7_classify_decode_agrees inv w d hd cs hcs
+      Rat e.regs._PC.toNat e hUR hctx
+  · have no := noSee_of_nonRaiser (real := Rat)
+      (nonRaiser_of_word nr d0.form (IsaWitness.Cycle.Proof.User.classify_form hd0))
+      d0.witness c0 d0.fields a e ex (sub _ _ d0.inInv) hc0 herr
+    rw [no] at see
+    cases see
+
+/-- The reference decode of a ready state together with what its end keeps
+when the decode completed. -/
+theorem Ready.ended {s t : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (nr : CardNoRetry.NonRaiserWord w = true)
+    (cycle : SailCycleV42 Rat s t) (el : t.regs.PSTATE.EL = 0#2) :
+    ∃ a b, ∃ d : DecodedForm fullInventory, Decoded s t w a b d ∧
+      ((__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a = .ok () b →
+        (∀ l : Loc, (∀ y ∈ IsaWitness.Std.Cycle.InstrFrame.endFp, y.overlaps l = false) →
+          Agree [l] b.regs t.regs) ∧ BttNotReset b.regs) := by
+  obtain ⟨a, e, b, d, cs, h⟩ := r.inverted nr cycle el
+  obtain ⟨c, acc, f, B⟩ := r.start
+  refine ⟨a, b, d, h.decoded nr B.H fun _ _ h => h, fun ok => ?_⟩
+  rw [h.same nr B.H fun _ _ h => h] at ok
+  exact h.ended B cycle ok
 
 end CertiFFI.Card.Walk
 end

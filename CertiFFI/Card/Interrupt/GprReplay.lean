@@ -22,12 +22,19 @@ variable {Rel : State → State → Prop}
 All that the replay consumes is a paired call for the computed descriptors. -/
 def GprCalls (Rel : State → State → Prop)
     (Stop : State → State → State → exception → State → Prop)
-    (G : Regs → Prop) (op : MemOp)
+    (rm am : Memory) (rr ar : Regs) (op : MemOp)
     (allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop) : Prop :=
-  ∀ tc v w (r a : State), G r.regs → Rel r a →
-    ∀ {α : Type} (m : AccessDescriptor → Mem.Call α), allow m →
-      Paired Rel (TailStop Stop) G (accGPR0 op false false tc v r.regs)
-        (accGPR0 op false false tc w a.regs) m
+  ∀ tc v w, ∀ {α : Type} (m : AccessDescriptor → Mem.Call α), allow m →
+    PairedAt Rel (TailStop Stop) (fun x => x = rr) rm am ar
+      (accGPR0 op false false tc v rr) (accGPR0 op false false tc w ar) m
+
+def FromInputs (Rel : State → State → Prop)
+    (Stop : State → State → State → exception → State → Prop)
+    (rm am : Memory) (rr ar : Regs) (p : Prog) : Prop :=
+  ∀ r a r', r.regs = rr → Inputs rm am ar r a → Rel r a →
+    p.run r = .ok () r' → Ends Rel Stop p r' a
+
+variable {rm am : Memory} {rr ar : Regs}
 
 theorem skipMem (ks : List Nat) (s : State) : (skipState ks s).mem = s.mem := by
   induction ks generalizing s with
@@ -77,14 +84,14 @@ theorem pureRegisterTail {p : Prog} (post : RegisterTail p) : PureTail p := by
     cases calls with | call kind _ => intro s; cases kind s
   | raise => cases nr
 
-theorem gpr (kit : Kit Rel Stop R W okCall) (calls : GprCalls Rel Stop G op @allow)
-    {tc : Bool} {k : AccessDescriptor → Prog} (shape : DescriptorBody G @allow RegisterTail k)
+theorem gpr (kit : Kit Rel Stop R W okCall) (calls : GprCalls Rel Stop rm am rr ar op @allow)
+    {tc : Bool} {k : AccessDescriptor → Prog} (shape : DescriptorBody (fun x => x = rr) @allow RegisterTail k)
     (rd : (accGPRProg op false false tc k).Reads R)
     (fr : (accGPRProg op false false tc k).FramesOK)
     (wr : (accGPRProg op false false tc k).Writes W)
     (safe : (accGPRProg op false false tc k).DrawsSafe) :
-    Follows Rel Stop (fun s => G s.regs) (accGPRProg op false false tc k) := by
-  intro r a r' good rel run
+    FromInputs Rel Stop rm am rr ar (accGPRProg op false false tc k) := by
+  intro r a r' good inp rel run
   let u := Undef.model ModelGen.AccessDescriptor
   let prep := fun v => Prog.skip accSites (.peek (accGPR0 op false false tc v) k)
   have pureDraw : u.Pure := safe.1
@@ -109,38 +116,60 @@ theorem gpr (kit : Kit Rel Stop R W okCall) (calls : GprCalls Rel Stop G op @all
     (f := fun _ => (Prog.peek (accGPR0 op false false tc v) k).run) run
   obtain ⟨y,skA,rel2⟩ := skips kit _ s b x rel1 sk
   rw [agree _ _ (kit.agree _ _ rel1)] at skA
-  have gx : G x.regs := by rw [skipRegs _ sk,occRegs occ]; exact good
+  have gx : x.regs = rr := by rw [skipRegs _ sk,occRegs occ]; exact good
   have actual : (accGPRProg op false false tc k).run a =
       (k (accGPR0 op false false tc w y.regs)).run y := by
     rw [eq,bindEq occA,bindEq hw]
     exact bindEq (f := fun _ => (Prog.peek (accGPR0 op false false tc w) k).run) skA
   unfold Ends
   rw [actual,← occMemory occA,← skipMemory _ skA]
-  exact body kit (calls tc v w x y gx rel2)
+  have i := (inp.occ occ occA).skip sk skA
+  refine body kit (ref := accGPR0 op false false tc v x.regs)
+    (act := accGPR0 op false false tc w y.regs) ?_
     (fun _ h => pureRegisterTail h)
     (fun _ h rd fr wr => Replay.run kit (tail h.1 h.2.1 _) rd fr wr)
-    shape (rd _) (fr _) (wr _) x y r' gx rel2 run
+    shape (rd _) (fr _) (wr _) x y r' gx i rel2 run
+  rw [gx,i.regs]
+  exact calls tc v w
 
-theorem fitsAccess (kit : Kit Rel Stop R W okCall) (calls : GprCalls Rel Stop G op @allow)
-    {p : Prog} (shape : AccessProgram G @allow op p) :
+theorem FromInputs.bump (kit : Kit Rel Stop R W okCall) {site : Nat} {p : Prog}
+    (h : FromInputs Rel Stop rm am rr ar p) :
+    FromInputs Rel Stop rm am rr ar (.bump site p) := by
+  intro r a t g inp rel run
+  obtain ⟨l,s,eq,run⟩ := bindOk (x := (PreSail.occLabel site : SailM ChoiceLabel))
+    (f := fun _ => p.run) run
+  obtain ⟨l',a1,eqa,rel1⟩ := kit.occ site r a l s rel eq
+  have step : (Prog.bump site p).run a = p.run a1 := bindEq (f := fun _ => p.run) eqa
+  unfold Ends
+  rw [step,← occMemory eqa]
+  exact h s a1 t ((occRegs eq).trans g) (inp.occ eq eqa) rel1 run
+
+theorem fitsAccess (kit : Kit Rel Stop R W okCall) (calls : GprCalls Rel Stop rm am rr ar op @allow)
+    {p : Prog} (shape : AccessProgram (fun x => x = rr) @allow op p) :
     p.Reads R → p.FramesOK → p.Writes W → p.DrawsSafe →
-    Fits Rel Stop okCall (fun s => G s.regs) p := by
+    FromInputs Rel Stop rm am rr ar p := by
   induction shape with
   | bump _ ih =>
     intro rd fr wr safe
     cases rd with | bump rd =>
     cases fr with | bump fr =>
     cases wr with | bump wr =>
-    exact .bump (fun _ _ _ g occ => by rw [occRegs occ]; exact g) (ih rd fr wr safe)
-  | peek _ ih =>
+    exact FromInputs.bump kit (ih rd fr wr safe)
+  | @peek α f k _ ih =>
     intro rd fr wr safe
-    cases rd with | peek _ rd =>
+    cases rd with | peek hf rd =>
     cases fr with | peek fr =>
     cases wr with | peek wr =>
-    exact .peek (fun s g => ih s.regs g (rd _) (fr _) (wr _) (safe _))
+    intro r a t g inp rel run
+    have step : (Prog.peek f k).run a = (k (f r.regs)).run a := by
+      change (k (f a.regs)).run a = _
+      rw [hf _ _ (kit.agree r a rel)]
+    unfold Ends
+    rw [step]
+    exact ih r.regs g (rd _) (fr _) (wr _) (safe _) r a t g inp rel run
   | descriptor shape =>
     intro rd fr wr safe
-    exact .escape (gpr kit calls shape rd fr wr safe)
+    exact gpr kit calls shape rd fr wr safe
 
 end CertiFFI.Card.Interrupt.Replay
 end

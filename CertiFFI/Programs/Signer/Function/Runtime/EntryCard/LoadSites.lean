@@ -22,17 +22,18 @@ open CertiFFI.Card.Rules.Release.Export.KitLdpPost (baseVal)
 open IsaWitness.Forms.Impl.LdstKit (spBad dbytes)
 variable {allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop}
 
-theorem ldrSite (kit : Kit Rel Stop R replayWrites @okCall)
+theorem ldrSite {a₀ : State} (kit : Kit Rel Stop R replayWrites @okCall)
     (sub : loadLimits.reads ⊆ R) (bt : r.regs.PSTATE.BTYPE = 0#2)
     (x : LdrImmU.Fields)
-    (calls : GprCalls Rel Stop (fun s => s = Register.SEE.set LdrImmU.form.seeIndex r.regs)
+    (calls : GprCalls Rel Stop r.mem a₀.mem (Register.SEE.set LdrImmU.form.seeIndex r.regs)
+      (Register.SEE.set LdrImmU.form.seeIndex a₀.regs)
       .MemOp_LOAD @allow)
     (late : LateCalls (fun s => s = Register.SEE.set LdrImmU.form.seeIndex r.regs)
       r.mem .MemOp_LOAD @allow)
     (sp : x.Rn.toNat = 31 → spBad (Register.SEE.set LdrImmU.form.seeIndex r.regs) = false)
     (mem : allow (fun a => Mem.Call.read (baseVal x.Rn r.regs + LdrImmU.offset x)
       (dbytes (LdrImmU.dsz x)) a)) :
-    Site real Rel Stop R @okCall r (LdrImmU.encode x) := by
+    SiteAt real Rel Stop R @okCall r a₀ (LdrImmU.encode x) := by
   refine accessSite LdrImmU.data x loadLimits rfl (Limits.ofTest (by decide +kernel))
     sub (by decide +kernel) (by decide +kernel) kit bt (by decide +kernel)
     (E := LdrImmU.execSpec) rfl calls late ?_

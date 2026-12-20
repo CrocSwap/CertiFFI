@@ -52,18 +52,19 @@ theorem gotSpan {p : RunStep} {m : State}
   rw [eq]
   exact warmSpan w (b := Seal.addr r Facts.got.dataSlot) (n := 8) (by simp [IscRt.words])
 
-theorem gotSite {p : RunStep} {m : State}
+theorem gotSite {p : RunStep} {m a₀ : State}
     {Rel : State → State → Prop} {Stop : State → State → State → exception → State → Prop}
     {R : List Loc} {okCall : {α : Type} → State → Call α → Prop}
     (w : Warm a r e s) (h : Building (caller xi) (blockArgs r t) 3 p.pre)
     (regs : m.regs.gpr = p.pre.regs.gpr) (clean : Unchanged p)
     (kit : Kit Rel Stop R replayWrites @okCall) (sub : loadLimits.reads ⊆ R)
     (bt : m.regs.PSTATE.BTYPE = 0#2)
-    (calls : GprCalls Rel Stop (fun x => x = Register.SEE.set LdrImmU.form.seeIndex m.regs)
+    (calls : GprCalls Rel Stop m.mem a₀.mem (Register.SEE.set LdrImmU.form.seeIndex m.regs)
+      (Register.SEE.set LdrImmU.form.seeIndex a₀.regs)
       .MemOp_LOAD (@Allowed (SignerFootprint r) p .MemOp_LOAD))
     (late : LateCalls (fun x => x = Register.SEE.set LdrImmU.form.seeIndex m.regs)
       m.mem .MemOp_LOAD (@Allowed (SignerFootprint r) p .MemOp_LOAD)) :
-    Replay.Site Rat Rel Stop R @okCall m (word 29) := by
+    Replay.SiteAt Rat Rel Stop R @okCall m a₀ (word 29) := by
   rw [← enc_29]
   have span := gotSpan w h regs
   exact ldrSite kit sub bt x29 calls late (fun bad => ((by decide : x29.Rn.toNat ≠ 31) bad).elim)
