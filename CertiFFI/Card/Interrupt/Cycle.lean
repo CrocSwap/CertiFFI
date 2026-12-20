@@ -21,6 +21,9 @@ def Handles (P : VA → Prop) (Config : LinuxK → State → Prop) (k : LinuxK) 
 structure Stages (P : VA → Prop) (Config : LinuxK → State → Prop)
     (k : LinuxK) (p : RunStep) : Prop where
   debug : ∀ l s, Config l s → s.regs.PSTATE.EL = 0#2 → IsaWitness.Std.Debug.Off (resetSeeV42 s)
+  /-- D2785: the actual EL0 fetch at the PC is off the GIC window. -/
+  fetchOff : ∀ l s, Config l s → (s = p.pre ∨ NoResidual.AtFetch s) → Start P k p l s →
+    s.regs.PSTATE.EL = 0#2 → FetchNoGIC.FetchOffGIC s
   pending : Handles P Config k p AsyncInterruptOutcome
   fetch : Handles P Config k p FetchStageFault
   fault : Handles P Config k p (DecodeExecFault Rat)
@@ -31,8 +34,9 @@ variable {P : VA → Prop} {Config : LinuxK → State → Prop} {k l : LinuxK}
 
 theorem Stages.form (h : Config k p.pre → Stages P Config k p) : Form P Config k p := by
   letI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
-  intro pre l s t cfg clean start cy el
+  intro pre l s cfg clean start el
   have h := h pre
+  refine ⟨h.fetchOff l s cfg clean start el,fun t cy => ?_⟩
   rcases machineTop_four_way (real := Rat) (t := t) (h.debug l s cfg el) cy with a | b | c | d
   · exact h.pending l s t cfg clean start cy el a
   · exact h.fetch l s t cfg clean start cy el b

@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.Link.Actual
 
 public import OSWitness.Standard.V1TraceShape
 public import OSWitness.Standard.V1DeriveSail
+public import CertiFFI.Card.Interrupt.FetchOffGICDefs
 
 public section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
@@ -37,6 +38,7 @@ structure Inputs (r : LaunchRecord) (D : DeploymentConstraints r.os) (M : RealSy
   c2 : RealC2 M C
   single : ∀ k st c src l, M.step k st (some c,src) l → c.trace.singleThreaded
   trace : ∀ k st c src l, M.step k st (some c,src) l → Config k st.pre →
+    CertiFFI.Card.Interrupt.FetchNoGIC.FetchOffGIC st.pre →
     TraceControls st.pre ∧ WalkDisj.ReadDescDisj st.pre ∧ TraceOrigins st.pre c
   restore : ∀ k st src l, M.step k st (none,src) l → Restores P Config k st src l
 
@@ -47,9 +49,9 @@ variable {r : LaunchRecord} {D : DeploymentConstraints r.os} {M : RealSys}
 
 theorem Inputs.covered (h : Inputs r D M C P Config) {c : CycleObs}
     {st : RunStep} {src : Source} (action : M.step k st (some c,src) l)
-    (valid : Config k st.pre) :
+    (valid : Config k st.pre) (fetch : CertiFFI.Card.Interrupt.FetchNoGIC.FetchOffGIC st.pre) :
     Thread.CoveredTTW Thread.armCls c.trace.log ∧ (∀ e ∈ c.trace.log, Thread.InRange e) := by
-  obtain ⟨ctl,tables,origins⟩ := h.trace _ _ _ _ _ action valid
+  obtain ⟨ctl,tables,origins⟩ := h.trace _ _ _ _ _ action valid fetch
   exact coverageOfStep (machineClassification Rat (EL0.hTop_el0 Rat)) h.shape h.isa action ctl tables origins
 
 /-- Whole-system adequacy requires coverage outside a first-return path as well. -/
@@ -70,11 +72,15 @@ theorem Inputs.adequate (h : Inputs r D M C P Config) (full : CycleCoverage M) :
     (∀ e ∈ c.trace.log, Thread.InRange e)
 
 theorem Inputs.observed (h : Inputs r D M C P Config)
-    (path : RealPath M k s xs ks ls l t) (cfg : Configured Config xs ks) : Observed xs ls := by
+    (path : RealPath M k s xs ks ls l t) (cfg : Configured Config xs ks)
+    (ok : FetchesOK xs (ls.map Prod.snd)) : Observed xs ls := by
   intro i st c src pos label
   obtain ⟨a,b,o,source,idx,_,eq,action⟩ := real_step path pos
   cases Option.some.inj (eq.symm.trans label)
-  have cov := h.covered action (cfg i st a pos idx)
+  have user : src = .user := (h.source _ _ _ _ _ action).1.mp rfl
+  obtain ⟨_,_,_,_,el,_,_⟩ := h.shape _ _ _ _ _ action
+  have need := ok i st src pos (by simp [List.getElem?_map,label])
+  have cov := h.covered action (cfg i st a pos idx) (need user el)
   have latest := readsLatest_of_cycle h.c2 action (h.single _ _ _ _ _ action) cov.1 cov.2
   exact ⟨(h.source _ _ _ _ _ action).1.mp rfl,(h.shape _ _ _ _ _ action).2.2.2.1,
     h.isa _ _ _ _ _ action,latest,cov⟩
@@ -108,7 +114,7 @@ theorem Inputs.project (h : Inputs r D M C P Config)
     obtain ⟨o,src⟩ := label
     obtain ⟨kind,source⟩ := h.source _ _ _ _ _ action
     intro valid
-    refine ⟨?_,fetch 0 st (o,src) rfl rfl⟩
+    refine ⟨fetch 0 st (o,src) rfl rfl,fun need => ?_⟩
     cases o with
     | none =>
       have atomic := h.kernel _ _ _ _ action
@@ -116,7 +122,7 @@ theorem Inputs.project (h : Inputs r D M C P Config)
         h.restore _ _ _ _ action⟩
     | some c =>
       obtain ⟨n,cycle,env,_,el,el',same⟩ := h.shape _ _ _ _ _ action
-      have cov := h.covered action valid
+      have cov := h.covered action valid (need (kind.mp rfl) el)
       have latest := readsLatest_of_cycle h.c2 action (h.single _ _ _ _ _ action) cov.1 cov.2
       have sail := sailCycle_of_label_isa_readsLatest Rat cycle
         (h.shape _ _ _ _ _ action).2.2.2.1 (h.isa _ _ _ _ _ action) latest
@@ -128,7 +134,8 @@ theorem execution {X : LinuxK → State → Prop} (h : Inputs r D M C P Config)
     (runs : ExecutesPaths r.vvar r.vdso r.fa D r.main M X) {x : RealRun} (hx : D.Executes x) :
     ∃ k s xs ks ls l t, X k s ∧ RealPath M k s xs ks ls l t ∧
       x = runOf r.vvar r.vdso r.fa r.main s xs l ∧
-      (Fetches xs ls → PathOf (atConfig r D P Config) k s xs ks (ls.map Prod.snd) l t) ∧ (Configured Config xs ks → Observed xs ls) := by
+      (Fetches xs ls → PathOf (atConfig r D P Config) k s xs ks (ls.map Prod.snd) l t) ∧
+      (Configured Config xs ks → FetchesOK xs (ls.map Prod.snd) → Observed xs ls) := by
   obtain ⟨k,s,xs,ks,ls,l,t,start,path,eq⟩ := (runs x).mp hx
   exact ⟨k,s,xs,ks,ls,l,t,start,path,eq,h.project path,h.observed path⟩
 
@@ -152,8 +159,8 @@ theorem realTransfer {ret : VA} {N : Nat} {W : List RunStep → VA → Prop}
     transfer (r := r) (D := D) (post := post) pureRun valid cover stable observe
   refine ⟨ps,rk,ro,z,path,len,last,early,result,writes,?_⟩
   intro xs ks ls l t actual fetch finish first
-  obtain ⟨cfg,matched⟩ := all _ _ _ _ _ (h.project actual fetch) finish first
-  exact ⟨h.observed actual cfg,matched⟩
+  obtain ⟨cfg,ok,matched⟩ := all _ _ _ _ _ (h.project actual fetch) finish first
+  exact ⟨h.observed actual cfg ok,matched⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

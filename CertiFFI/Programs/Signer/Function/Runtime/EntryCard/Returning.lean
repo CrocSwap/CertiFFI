@@ -60,7 +60,7 @@ theorem ltbReturning {r : LaunchRecord} {D : DeploymentConstraints r.os}
   obtain ⟨_,_,_,_,_,_,_,_,_,_,all⟩ :=
     transfer (r := r) (D := D) (post := post) (lessThanBit r e k s x)
       valid cover (stable_constant _) transport
-  obtain ⟨_,_,_,result,writes⟩ := all _ _ _ _ _ actual done first
+  obtain ⟨_,_,_,_,result,writes⟩ := all _ _ _ _ _ actual done first
   refine ⟨result.1,result.2,?_⟩
   intro i st o hst ho v changed
   obtain ⟨_,impossible,_⟩ := writes i st o hst ho v changed

@@ -25,7 +25,7 @@ theorem Physical.bind (h : Physical r D M C s) (core : OnCore s)
       (ArmFull.Functions.__TopLevel (real := Rat) () : IsaWitness.Std.Kit.Closure.M Unit)) :
     Live r D M C s := by
   apply h.live
-  intro c isa controls tables
+  intro c isa controls tables _
   obtain ⟨_,chip⟩ := core
   obtain ⟨_,hw,_⟩ := isa
   have ctl := controls.2.origins chip controls.1

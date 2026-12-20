@@ -5,6 +5,7 @@ public import CertiFFI.Card.Rules.Release.Export.KitMemDefs
 public import CertiFFI.Card.Bridge.Sail.AbstractRealRat
 public import OSWitness.Standard.V1SealStep
 public import IsaWitness.Cycle.Interface.UserMemFetch
+public import CertiFFI.Card.Interrupt.FetchOffGICDefs
 
 /-! A single interrupted instruction. The reference step is fixed before
 the actual starting state. A previous failed attempt may already have
@@ -57,10 +58,13 @@ def Outcome (P : VA → Prop) (Config : LinuxK → State → Prop)
   else Commit P k p l s t ∨ Retry P k p l s t
 
 /-- Both input configurations are supplied by induction. The reference
-configuration advances on a commit and stays fixed during a retry. -/
+configuration advances on a commit and stays fixed during a retry. Before the
+cycle, the actual EL0 fetch at the PC is off the GIC window (D2785): the
+architecture's origin theorem takes it at the cycle's start state. -/
 def Form (P : VA → Prop) (Config : LinuxK → State → Prop) (k : LinuxK) (p : RunStep) : Prop :=
-  Config k p.pre → ∀ l s t, Config l s → (s = p.pre ∨ NoResidual.AtFetch s) → Start P k p l s → SailCycleV42 Rat s t →
-    s.regs.PSTATE.EL = 0#2 → Outcome P Config k p l s t
+  Config k p.pre → ∀ l s, Config l s → (s = p.pre ∨ NoResidual.AtFetch s) → Start P k p l s →
+    s.regs.PSTATE.EL = 0#2 →
+    FetchNoGIC.FetchOffGIC s ∧ ∀ t, SailCycleV42 Rat s t → Outcome P Config k p l s t
 
 variable {P : VA → Prop} {k l : LinuxK} {p : RunStep} {s t : State} {v : VA}
 

@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Interrupt.ReadAlias
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Actual
 public import OSWitness.Standard.V1EntryY
+public import CertiFFI.Card.Interrupt.FetchOffGICDefs
 
 /-! The Y work set covers aliases of P. Keep the observed-cycle controls
 separate from the restoration guarantee for kernel transitions. -/
@@ -50,13 +51,13 @@ theorem inputsOfY {M : RealSys} {C : ChipMemConfig}
     (single : ∀ k st c src l, M.step k st (some c,src) l → c.trace.singleThreaded)
     (upper : ∀ s, profile s → CertiFFI.Card.Interrupt.UpperBlocked s)
     (origins : ∀ c, PointwiseHwISAC Rat c → entryControls profile c.start →
-      WalkDisj.ReadDescDisj c.start → TraceOrigins c.start c)
+      WalkDisj.ReadDescDisj c.start → CertiFFI.Card.Interrupt.FetchNoGIC.FetchOffGIC c.start → TraceOrigins c.start c)
     (y : ∀ k st src l, M.step k st (none,src) l →
       EntryY.Atomic r.vvar r.vdso r.fa Rat D r.tidOf r.main
         (TagClosed P) (entryControls profile) k st src l) :
     Inputs r D M C P (entryConfig r P profile) := by
   refine ⟨shape,isa,kernel,source,c2,single,?_,fun _ _ _ _ step => restoreOfY (y _ _ _ _ step)⟩
-  intro k st c src l step cfg
+  intro k st c src l step cfg fetch
   obtain ⟨_,kind,_,label,el,_,_⟩ := shape _ _ _ _ _ step
   unfold entryConfig EntryY.Config at cfg
   rw [ite_eq_left el] at cfg
@@ -70,8 +71,8 @@ theorem inputsOfY {M : RealSys} {C : ChipMemConfig}
   rw [kind] at label
   obtain ⟨b,eq,start,_⟩ := label
   cases eq
-  rw [start] at ctl disj ⊢
-  exact origins _ (isa _ _ _ _ _ step) ctl disj
+  rw [start] at ctl disj fetch ⊢
+  exact origins _ (isa _ _ _ _ _ step) ctl disj fetch
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

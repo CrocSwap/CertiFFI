@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import OSWitness.Deploy.NoResidual
+public import CertiFFI.Card.Interrupt.FetchOffGICDefs
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Defs
 
 /-! D2712. Logical observations on a raw source-labelled path. No deployment
@@ -101,6 +102,11 @@ structure Supply (P : VA → Prop) (Config : LinuxK → State → Prop)
   entry : Config k p.pre → ∀ l (st : RunStep) t, Config l st.pre → (st.pre = p.pre ∨ NoResidual.AtFetch st.pre) →
     Near P k p.pre [p] l st.pre → EntryStep Rat st.pre t →
     (Same P k p.post l t ∨ Near P k p.pre [p] l t) ∧ subchange p st (.entry t)
+  /-- D2785: at an EL0 actual state synchronized with this reference step, the
+  fetch at the PC is off the GIC window (input to the architecture's origins). -/
+  fetch : Config k p.pre → ∀ l (st : RunStep), Config l st.pre → (st.pre = p.pre ∨ NoResidual.AtFetch st.pre) →
+    Near P k p.pre [p] l st.pre → st.pre.regs.PSTATE.EL = 0#2 →
+    CertiFFI.Card.Interrupt.FetchNoGIC.FetchOffGIC st.pre
 
 /-- All prefixes of this same uninterrupted run are in the supplied ISA
 fragment. No separate recording, path witness or postcondition. -/

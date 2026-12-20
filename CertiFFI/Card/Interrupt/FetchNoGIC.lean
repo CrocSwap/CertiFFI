@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Interrupt.EarlyFetch
 public import CertiFFI.Card.Interrupt.InputFrame
+public import CertiFFI.Card.Interrupt.FetchOffGICDefs
 import CertiFFI.Card.Rules.Release.Export.S3RebuildR
 
 /-!
@@ -74,15 +75,6 @@ theorem fetchNoGIC {s : State} {P : VA → Prop} {l : LinuxK}
   unfold isMMIO at ram
   rw [hg] at ram
   simp at ram
-
-/-- Every successful alternative of the EL0 fetch translation at the state's
-PC has a physical address outside the GIC window. -/
-def FetchOffGIC (s : State) : Prop :=
-  ∀ c, cfgAt s s.regs._PC = some c →
-    ∀ alt ∈ (translate c (memOf s)
-      { fetch := true, read := false, write := false, aligned := true } s.regs._PC).alts,
-      ∀ pa attrs nG gp, alt.outcome = .ok pa attrs nG gp →
-        pa >>> 16 ≠ ArmFull.Functions.GIC_BASE.toNat
 
 /-- From the access contract, at one state. -/
 theorem FetchOffGIC.ofAccess {s : State} {P : VA → Prop} {l : LinuxK}

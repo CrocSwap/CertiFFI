@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Initial
+public import CertiFFI.Card.Interrupt.FetchOffGICDefs
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
@@ -55,7 +56,7 @@ theorem Physical.observations (h : Physical r D M C s) :
 
 theorem Physical.live (h : Physical r D M C s)
     (origins : ∀ c, PointwiseHwISAC Rat c → entryControls (MachineProfile s) c.start →
-      WalkDisj.ReadDescDisj c.start → TraceOrigins c.start c) :
+      WalkDisj.ReadDescDisj c.start → CertiFFI.Card.Interrupt.FetchNoGIC.FetchOffGIC c.start → TraceOrigins c.start c) :
     Live r D M C s :=
   inputsOfY h.shape h.isa (fun _ _ _ _ step => (h.y _ _ _ _ step).action)
     h.observations h.c2 h.single (fun _ p => p.replay.2.2.1) origins h.y

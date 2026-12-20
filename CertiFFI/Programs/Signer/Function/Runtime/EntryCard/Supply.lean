@@ -34,7 +34,7 @@ theorem supplyOfForm (f : Form P Config k p) : Supply P Config k p where
   cycle := by
     intro ref l st cfg clean near cyc el out
     have start := near.start
-    have step := f ref l st.pre st.post cfg clean start cyc el
+    have step := (f ref l st.pre cfg clean start el).2 st.post cyc
     unfold Outcome at step
     rw [ite_eq_left out] at step
     refine ⟨sameOfCommit step.1,?_,step.2⟩
@@ -43,13 +43,16 @@ theorem supplyOfForm (f : Form P Config k p) : Supply P Config k p where
   entry := by
     intro ref l st t cfg clean near entry
     have start := near.start
-    have step := f ref l st.pre t cfg clean start entry.1 entry.2.1
+    have step := (f ref l st.pre cfg clean start entry.2.1).2 t entry.1
     unfold Outcome at step
     rw [ite_eq_right entry.2.2] at step
     have impact := step.elim (fun c => c.impact) (fun b => b.impact)
     refine ⟨step.imp sameOfCommit (fun b => nearOfStart (b.start start)),?_⟩
     intro v change
     exact start.changed impact ⟨change.1,by rw [ite_eq_right entry.2.2]; exact change.2⟩
+  fetch := by
+    intro ref l st cfg clean near el
+    exact (f ref l st.pre cfg clean near.start el).1
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

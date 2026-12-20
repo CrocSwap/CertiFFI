@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.LiveInput
+import CertiFFI.Card.Interrupt.FetchNoGIC
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.ReferenceFetch
 public import CertiFFI.Card.Interrupt.FetchAt
 public import CertiFFI.Card.Interrupt.OriginStart
@@ -39,7 +40,7 @@ theorem liveForm (ev : RowEvidence P p w) (row : FullResidue entry P p w)
     (chip : CoreMatches (GB10.core i) entry.regs) :
     CertiFFI.Card.Interrupt.Form P
       (EntryY.Config (TagClosed P) tid (entryControls (MachineProfile entry))) k p := by
-  intro pre l s t cfg clean start cy el
+  intro pre l s cfg clean start el
   unfold EntryY.Config at pre cfg
   rw [ite_eq_left ev.ref.el] at pre
   rw [ite_eq_left el] at cfg
@@ -57,6 +58,7 @@ theorem liveForm (ev : RowEvidence P p w) (row : FullResidue entry P p w)
       | mapped h _ _ => exact h.cfg
       | fault _ _ h _ _ => exact h.cfg
     · exact cfg.1.2.fetch cfg.2 aligned code (cleanOfAtFetch h)
+  refine ⟨(CertiFFI.Card.Interrupt.FetchNoGIC.FetchOffGIC.ofReady ready).ofReset,fun t cy => ?_⟩
   have irq := cfg.1.2.interrupt bt
   suffices go : DecodeExecFault Rat (resetSeeV42 s) t ∨ NormalInstrCommit Rat (resetSeeV42 s) t →
       Outcome P (EntryY.Config (TagClosed P) tid (entryControls (MachineProfile entry))) k p l s t by

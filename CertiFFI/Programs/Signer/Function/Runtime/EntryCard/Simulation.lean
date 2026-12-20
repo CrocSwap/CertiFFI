@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupt
+public import CertiFFI.Card.Interrupt.FetchOffGICDefs
 
 public section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
@@ -82,6 +83,24 @@ private theorem advance (h : candidate r D P Config l st o q) (attempt : FetchAt
   | wake | repark | environment =>
     exact .inl ⟨ne,fun _ hv => False.elim hv.2,sync.move restore.kept⟩
 
+/-- D2785: a user step at EL0 needs the fetch at its pre-state PC to be off
+the GIC window before its cycle is classified (the architecture's origin
+theorem takes it at the cycle's start state). -/
+@[expose] def FetchNeed (st : RunStep) (o : Source) : Prop :=
+  o = .user → st.pre.regs.PSTATE.EL = 0#2 → CertiFFI.Card.Interrupt.FetchNoGIC.FetchOffGIC st.pre
+
+/-- Every step of a simulated path met its fetch need. -/
+@[expose] def FetchesOK (xs : List RunStep) (os : List Source) : Prop :=
+  ∀ (i : Nat) st o, xs[i]? = some st → os[i]? = some o → FetchNeed st o
+
+private theorem FetchesOK.cons {st : RunStep} {o : Source} {xs : List RunStep} {os : List Source}
+    (head : FetchNeed st o) (tail : FetchesOK xs os) : FetchesOK (st :: xs) (o :: os) := by
+  rintro (_|i) p m hp hm
+  · simp only [List.getElem?_cons_zero,Option.some.injEq] at hp hm
+    subst_vars
+    exact head
+  · exact tail i p m hp hm
+
 /-- The pre-state and kernel index at each position satisfy the same
 configuration that was threaded through the simulation. -/
 @[expose] def Configured (C : LinuxK → State → Prop) (xs : List RunStep) (ks : List LinuxK) : Prop :=
@@ -100,7 +119,7 @@ private theorem Configured.cons {C : LinuxK → State → Prop} {st : RunStep}
 supplies this input before consuming the edge, even on retries. -/
 @[expose] def atConfig (r : LaunchRecord) (D : DeploymentConstraints r.os)
     (P : VA → Prop) (Config : LinuxK → State → Prop) : Edge :=
-  fun k st o l => Config k st.pre → candidate r D P Config k st o l ∧ FetchAttempt st o
+  fun k st o l => Config k st.pre → FetchAttempt st o ∧ (FetchNeed st o → candidate r D P Config k st o l)
 
 /-- Compare a returning execution to a first-return uninterrupted run.
 The latter can end while the former is parked. Only silent actions can
@@ -112,11 +131,11 @@ theorem simulate {z u : State} {refK : List LinuxK} {refO : List Source} {m : Li
     (last : CardReturned ret z) (early : ∀ p ∈ ps, ¬ CardReturned ret p.pre)
     (supply : Supported P Config k ps) (base : Config k s) (cfg : Config l t)
     (sync : Near P k s ps l t) :
-    Matches P k ps xs ks os ∧ Same P k z m u ∧ Configured Config xs ks := by
+    Matches P k ps xs ks os ∧ Same P k z m u ∧ Configured Config xs ks ∧ FetchesOK xs os := by
   induction actual generalizing s ps refK refO with
   | nil =>
     cases ref with
-    | nil => exact ⟨.nil _,sync.done,by simp [Configured]⟩
+    | nil => exact ⟨.nil _,sync.done,by simp [Configured],by simp [FetchesOK]⟩
     | @cons _ _ _ _ _ p _ _ _ _ eq step _ =>
       subst_vars
       exact (early p (by simp) ⟨step.2.2.2.2.2.2.1,
@@ -133,10 +152,15 @@ theorem simulate {z u : State} {refK : List LinuxK} {refO : List Source} {m : Li
       | cons eq _ _ => exact ⟨_,_,rfl,eq⟩
     have ksHead : ∃ rest, kern = q :: rest := by cases next <;> exact ⟨_,rfl⟩
     obtain ⟨_,rfl⟩ := ksHead
-    obtain ⟨valid,move⟩ := advance (action cfg).1 (action cfg).2 base cfg sync supply head
+    obtain ⟨attempt,cand⟩ := action cfg
+    have need : FetchNeed st o := by
+      intro hu el
+      obtain ⟨p,rest,rfl,rfl⟩ := head el
+      exact (supply p (by simp)).fetch base l st cfg (.inr (attempt (.inl hu))) sync.head el
+    obtain ⟨valid,move⟩ := advance (cand need) attempt base cfg sync supply head
     rcases move with ⟨pause,change,aligned⟩|⟨p,rest,rfl,kind,el,change,aligned⟩
-    · obtain ⟨matched,final,validTail⟩ := ih finish later ref early supply base valid aligned
-      exact ⟨.pause pause change matched,final,validTail.cons cfg⟩
+    · obtain ⟨matched,final,validTail,okTail⟩ := ih finish later ref early supply base valid aligned
+      exact ⟨.pause pause change matched,final,validTail.cons cfg,okTail.cons need⟩
     · cases ref with
       | cons eq step path =>
         have same := step.2.2.2.2.1
@@ -144,10 +168,11 @@ theorem simulate {z u : State} {refK : List LinuxK} {refO : List Source} {m : Li
         have nextBase : Config _ p.post :=
           ((supply p (by simp)).cycle base _ p base (.inl rfl) ⟨rfl,fun _ _ => .inl rfl⟩ step.2.2.2.2.2.1
             step.2.2.2.2.2.2.1 step.2.2.2.2.2.2.2).2.2
-        obtain ⟨matched,final,validTail⟩ := ih finish later path
+        obtain ⟨matched,final,validTail,okTail⟩ := ih finish later path
           (fun a ha => early a (List.mem_cons_of_mem p ha))
           (fun a ha => supply a (List.mem_cons_of_mem p ha)) nextBase valid aligned.near
-        exact ⟨.commit kind el sync.regs change aligned matched,final,validTail.cons cfg⟩
+        exact ⟨.commit kind el sync.regs change aligned matched,final,validTail.cons cfg,
+          okTail.cons need⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end
