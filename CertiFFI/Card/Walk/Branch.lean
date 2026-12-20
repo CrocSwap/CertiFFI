@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Walk.Scalar
 public import CertiFFI.Card.Walk.Direct
 public import CertiFFI.Card.Walk.Cbz
+public import CertiFFI.Card.Walk.Cbnz
 public import CertiFFI.Card.Walk.Bl
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
@@ -141,6 +142,28 @@ theorem cbzStep (good : a.Valid) (n : a.Next i) (x : CBZ.Fields)
     (test : ∀ t, a.test (i+1) t) : a.Block s₀ i 1 := by
   intro s h
   obtain ⟨t,_,_,r⟩ := cbz (x := x) h.cur.ready
+    ⟨cf,enc,n.nr,formAvoidsOkPL_append_left n.cont.av,h.cur.bt,h.cur.sep,by
+      unfold Compare.target
+      rw [h.pc]
+      exact low⟩
+  refine ⟨t,h.plain good n r.cycle r.extra r.vec (fun q _ => r.frame q) ?_
+    (by rw [r.gpr,h.gpr,gp]) (r.sp.trans (h.sp.trans sp)) v (test t)⟩
+  rw [r.pc]
+  unfold Compare.target
+  rw [h.pc]
+  exact pc s h
+
+/-- `CBNZ` as a table step. -/
+theorem cbnzStep (good : a.Valid) (n : a.Next i) (x : CBNZ.Fields)
+    (cf : classifyForm (a.word i) = some CBNZ.form) (enc : CBNZ.encode x = a.word i)
+    (low : (destination (a.pc i) x.imm19).toNat < 2^55)
+    (pc : ∀ s, a.At s₀ i s → (if IsZero (Compare.operand x.sf x.Rt.toNat s.regs) then
+        a.pc i + 4#64 else destination (a.pc i) x.imm19) = a.pc (i+1))
+    (gp : a.gpr i = a.gpr (i+1))
+    (sp : a.sp i = a.sp (i+1)) (v : a.view i = a.view (i+1))
+    (test : ∀ t, a.test (i+1) t) : a.Block s₀ i 1 := by
+  intro s h
+  obtain ⟨t,_,_,r⟩ := cbnz (x := x) h.cur.ready
     ⟨cf,enc,n.nr,formAvoidsOkPL_append_left n.cont.av,h.cur.bt,h.cur.sep,by
       unfold Compare.target
       rw [h.pc]

@@ -671,4 +671,163 @@ theorem bl_gpr_K {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog →
       rw [hok] at herr
       cases herr
 
+/-- **`CBNZ` under a user cycle.** The next PC is the target (below 2^55) if the start operand
+(`Xt`/`Wt`, `sf`) is zero, else PC + 4; the GPR file is the start state's; memory is the
+executing state's. -/
+theorem cbnz_gpr_K {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
+    (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
+    [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
+    [IsaWitness.ModelIface.ModelFacts.ForArch]
+    [IsaWitness.ModelIface.Arch.S3Fetch.Facts]
+    [IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
+    [IsaWitness.ModelIface.Step.S3ExecSet.Facts]
+    [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
+    [IsaWitness.ModelIface.Step.S3MemHelpers.Facts]
+    [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
+    [IsaWitness.ModelIface.Step.S3Undef.Facts]
+    [IsaWitness.ModelIface.Arch.S3ProfileOff.Facts]
+    [IsaWitness.ModelIface.Step.StepFacts]
+    [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
+    {real : Type} [SailReal real] [SailReal.Laws real]
+    {inv : InventoryWitnesses} {s t : State} {c0 : Translate.Cfg} {acc : AccessDescriptor}
+    (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
+    (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
+    (hP : PrimNoSee) (hClean : CanonSeeClean (IsaWitness.Forms.Export.Inventory.canon I hI))
+    (hDraws : ∀ (f : Form) (W : FormWitness f), (IsaWitness.Forms.Export.Inventory.canon I hI) f =
+        some W →
+      ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe)
+    (H : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I hI) inv s c0 acc)
+    (hcyc : InstrCycle real inv s t) (hs0 : s.regs.PSTATE.EL = 0#2)
+    (w : BitVec 32)
+    (hfw : ∀ w' sF, __FetchInstr s.regs._PC s = .ok (.__A64, w') sF → w' = w)
+    (hcf : classifyForm w = some Impl.Forms.Branch.CBNZ.form)
+    (x : Impl.Forms.Branch.CBNZ.Fields) (hx : Impl.Forms.Branch.CBNZ.encode x = w)
+    (hbti : ∀ s0 : State, (∃ sF drawn, ReachExec s sF s0 drawn w) →
+      ∀ s' : State, s'.regs = Register.SEE.set Impl.Forms.Branch.CBNZ.form.seeIndex s0.regs →
+        btiFault s' = false)
+    (hlow : (Impl.Forms.Branch.Compare.target x.imm19 s.regs).toNat < 2 ^ 55)
+    (hend : ∀ (sX sExec sMid : State) (d : DecodedForm inv) (cs : Case d.witness.spec.Fields),
+      ExecForm real inv w sX sExec d cs → (∃ sF drawn, ReachExec s sF sX drawn w) →
+      (cs.prog real d.fields).run sExec = .ok () sMid →
+      ∀ l : Loc, (∀ y ∈ InstrFrame.endFp, y.overlaps l = false) →
+        Agree [l] sMid.regs t.regs) :
+    t.regs._PC = (if IsZero (Impl.Forms.Branch.Compare.operand x.sf x.Rt.toNat s.regs) then
+        s.regs._PC + 4#64 else Impl.Forms.Branch.Compare.target x.imm19 s.regs) ∧
+      t.regs.gpr = s.regs.gpr ∧ Register.BTypeNext.get t.regs = 0#2 ∧
+      ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ t.mem = sExec.mem := by
+  obtain ⟨_, hout, hnexc, _⟩ := hcyc
+  cases hout with
+  | exc cls h => exact absurd h (hnexc cls)
+  | instr w' sFetch sX sExec sMid d cs hform hfetch hexec hmid hendp _ =>
+    have hw : w' = w := hfw w' sFetch hfetch
+    subst hw
+    have hreach0 := hexec
+    obtain ⟨sF, drawn, hre⟩ := hexec
+    have hproj : projRegs sExec = projRegs s :=
+      CertiFFI.Card.Execution.Proof.projRegs_of_execForm hCL hS4 hP hClean hDraws H hre hform
+    have hend' := hend sX sExec sMid d cs hform hreach0
+    have hshape := fun (d' : DecodedForm inv) (hd' : classify inv w' = some d')
+        (c' : Case d'.witness.spec.Fields) (hc' : c' ∈ d'.witness.spec.cases) =>
+      case_transfer I hI (real := real) H.invCanon _ Impl.Forms.Branch.CBNZ.data rfl w' hcf x hx
+        (BtiShape Impl.Forms.Branch.CBNZ.form.seeIndex []
+          (Impl.Forms.Branch.Compare.program false x.sf x.Rt x.imm19))
+        (btiCases_shapeG Impl.Forms.Branch.CBNZ.exec Impl.Forms.Branch.CBNZ.form.seeIndex [] x _
+          rfl real) d' hd' c' hc'
+    have hb0 := hbti sX hreach0
+    have hR0 : StepReady sX :=
+      (IsaWitness.Std.SveV1.sveFetchFrame (reachFetchHyp H) hre H.memCfg).1.1
+    obtain ⟨-, -, eu, -, -⟩ := site_mem Impl.Forms.Branch.CBNZ.form.seeIndex H hre
+    have hSR : StepReady
+        { sX with regs := Register.SEE.set Impl.Forms.Branch.CBNZ.form.seeIndex sX.regs } :=
+      eu.1.1.1.1
+    have hbX : Register.__BranchTaken.get sX.regs = false :=
+      (IsaWitness.Std.SveV1.reachedPc ⟨H.ready, H.hacc, H.tr, H.noResidual, H.noStep,
+        H.hnoReset, H.hnoIllegal, H.syncCfg, H.nonSecure, H.hdataBacked⟩ hre).2
+    have hWK := IsaWitness.Export.BranchWriteKeep.stepReady_dir sX
+      Impl.Forms.Branch.CBNZ.form.seeIndex .BranchType_DIR (fun h => by cases h) hR0
+    let K : State → Prop := fun st => StepReady st ∧ st.regs.gpr = sX.regs.gpr ∧
+      st.mem = sX.mem ∧ st.regs._PC = sX.regs._PC ∧ Register.__BranchTaken.get st.regs = false
+    have hprofK : ProfKeeps K := fun st op ⟨hs, hg, hmm, hp, hb⟩ => by
+      obtain ⟨t2, run, mem, tags, ev, -, rest⟩ :=
+        IsaWitness.ModelIface.Arch.S3ProfileOff.Facts.profileOff st op hs.off hs.user
+      have dbg :=
+        IsaWitness.ModelIface.Arch.S3ProfileOff.Facts.call_profile_readinessDebug_of_off
+          hs.off op run
+      obtain ⟨ep, eb⟩ := pc_bt_of_ambient rest
+      exact ⟨t2, run, IsaWitness.Std.UserView.CycleExecuteFrames.stepReady_of_quiet hs mem
+        tags ev rest dbg, (gpr_of_ambient rest).trans hg, mem.trans hmm, ep.trans hp,
+        eb.trans hb⟩
+    have runK : ∀ (d' : DecodedForm inv) (hd' : classify inv w' = some d')
+        (c' : Case d'.witness.spec.Fields) (hc' : c' ∈ d'.witness.spec.cases),
+        ∃ t1, (c'.prog real d'.fields).run sX = .ok () t1 ∧ t1.regs.gpr = sX.regs.gpr ∧
+          t1.mem = sX.mem ∧
+          ((IsZero (Impl.Forms.Branch.Compare.operand x.sf x.Rt.toNat sX.regs) == false) = true →
+            t1.regs._PC = Impl.Forms.Branch.normalizedAddress
+              (Register.Branchtypetaken.set .BranchType_DIR
+                (Register.SEE.set Impl.Forms.Branch.CBNZ.form.seeIndex sX.regs))
+              (Impl.Forms.Branch.Compare.target x.imm19
+                (Register.SEE.set Impl.Forms.Branch.CBNZ.form.seeIndex sX.regs)) ∧
+            Register.__BranchTaken.get t1.regs = true) ∧
+          ((IsZero (Impl.Forms.Branch.Compare.operand x.sf x.Rt.toNat sX.regs) == false) = false →
+            t1.regs._PC = sX.regs._PC ∧ Register.__BranchTaken.get t1.regs = false) := by
+      intro d' hd' c' hc'
+      obtain ⟨s', hrun, e', m'⟩ := btiShape_run _ _ _ _ (hshape d' hd' c' hc') sX hb0
+      obtain ⟨t1, hok, u', ⟨-, ug, um, up, ub⟩, hm, htk, hnt⟩ :=
+        compare_prog_run_K false x.sf x.Rt x.imm19 s' K
+          (fun st h1 h2 => ⟨IsaWitness.Std.UserView.CycleReads.stepReady_same_regs
+            (s := { sX with regs := (Register.SEE.set Impl.Forms.Branch.CBNZ.form.seeIndex
+              sX.regs) }) (by rw [h1, e']) hSR,
+            by rw [h1, e']; rfl, h2.trans m', by rw [h1, e']; rfl, by rw [h1, e']; exact hbX⟩)
+          (fun st h1 h2 => ⟨IsaWitness.Std.UserView.CycleReads.stepReady_same_regs
+            (s := { sX with regs := (Register.Branchtypetaken.set .BranchType_DIR
+              (Register.SEE.set Impl.Forms.Branch.CBNZ.form.seeIndex sX.regs)) })
+              (by rw [h1, e']) hWK,
+            by rw [h1, e']; rfl, h2.trans m', by rw [h1, e']; rfl, by rw [h1, e']; exact hbX⟩)
+          hprofK
+      have hps : Impl.Forms.Branch.Compare.operand x.sf x.Rt.toNat s'.regs =
+          Impl.Forms.Branch.Compare.operand x.sf x.Rt.toNat sX.regs :=
+        operand_congr (by rw [e']; rfl)
+      refine ⟨t1, hrun.trans hok, ?_, hm.trans um, fun hh => ?_, fun hh => ?_⟩
+      · cases hc : (IsZero (Impl.Forms.Branch.Compare.operand x.sf x.Rt.toNat s'.regs) == false)
+        · rw [hnt hc]; exact ug
+        · rw [htk hc]; exact ug
+      · rw [← hps] at hh
+        rw [htk hh, e']; exact ⟨rfl, rfl⟩
+      · rw [← hps] at hh
+        rw [hnt hh]; exact ⟨up, ub⟩
+    obtain ⟨hcs, _, harm⟩ := hform
+    rcases harm with ⟨hd, rfl⟩ | ⟨d0, c0', e, hd0, hc0', _, herr, _⟩
+    · obtain ⟨t1, hok, hg1, hm1, htk, hnt⟩ := runK d hd cs hcs
+      have hmid' : (cs.prog real d.fields).run sExec = .ok () sMid := by
+        rcases hmid with h | ⟨h, _⟩
+        · exact h
+        · rw [hok] at h; cases h
+      rw [hok] at hmid'
+      cases hmid'
+      have hg : sExec.regs.gpr = s.regs.gpr := gpr_of_projRegs hproj
+      have hpcX : sExec.regs._PC = s.regs._PC := pc_of_projRegs hproj hs0 hR0.user.el0
+      have hop : Impl.Forms.Branch.Compare.operand x.sf x.Rt.toNat sExec.regs =
+          Impl.Forms.Branch.Compare.operand x.sf x.Rt.toNat s.regs := operand_congr hg
+      refine ⟨?_, ?_, hendp.btypeNextZero, sExec, hreach0,
+        hendp.memPreserved.trans hm1⟩
+      · rw [hendp.pcAdvance, ← hop]
+        cases hh : IsZero (Impl.Forms.Branch.Compare.operand x.sf x.Rt.toNat sExec.regs)
+        · obtain ⟨hp1, hb1⟩ := htk (by simp [hh])
+          simp only [hb1, Bool.false_eq_true, ↓reduceIte, hp1]
+          have htg : Impl.Forms.Branch.Compare.target x.imm19
+              (Register.SEE.set Impl.Forms.Branch.CBNZ.form.seeIndex sExec.regs) =
+                Impl.Forms.Branch.Compare.target x.imm19 s.regs := by
+            simp only [Impl.Forms.Branch.Compare.target]
+            rw [← hpcX]; rfl
+          rw [htg, normAddr_id _ _ hlow]
+        · obtain ⟨hp1, hb1⟩ := hnt (by simp [hh])
+          simp only [hb1, Bool.false_eq_true, ↓reduceIte, hp1, hpcX]
+      · rw [gpr_of_endAgree (hend' hok), hg1, hg]
+    · obtain ⟨_, hok, _⟩ := runK d0 hd0 c0' hc0'
+      rw [hok] at herr
+      cases herr
+
 end CertiFFI.Card.Rules.Release.Export.KitBranch
