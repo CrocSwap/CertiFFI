@@ -70,12 +70,14 @@ open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 
 open Forms.Conditional KitL1
 
-theorem csel {s : State} {pc : BitVec 64} {w : BitVec 32}
-    (r : Ready s pc w) (g : RegGuard s w) (x : Csel.Fields)
-    (cf : classifyForm w = some Csel.form) (enc : Csel.data.encode x = w) :
+theorem selectForm {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (g : RegGuard s w) (f₀ : Form) (D : FormData f₀)
+    (hd : IsaWitness.Forms.Export.Inventory.fullData f₀ = some D)
+    (x : D.Fields) (cf : classifyForm w = some f₀) (enc : D.encode x = w)
+    (see : Int) (ks : List Nat) (inc invt : Bool) (o : Forms.Conditional.Operands)
+    (sh : ∀ c ∈ D.cases, SelShape see ks inc invt o (c.prog Rat x)) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
-      RegPost s t w (Csel.operands x).Rd.toNat
-        (selectU false false (Csel.operands x) (projRegs s)) (userNZCV (projRegs s)) := by
+      RegPost s t w o.Rd.toNat (selectU inc invt o (projRegs s)) (userNZCV (projRegs s)) := by
   obtain ⟨c, a, f, B⟩ := r.start
   have H := B.H
   rw [← canon_eq_full I₀ rfl] at H
@@ -84,9 +86,8 @@ theorem csel {s : State} {pc : BitVec 64} {w : BitVec 32}
     have h := site_bti IsaWitness.Export.S4.s4_fetchInstr idx B.H hr g.bt
     unfold btiFault at h ⊢
     rw [hy]; exact h
-  have sh := selShape_cases false false Csel.operands Csel.form.seeIndex [] x Rat
   have arm := condSelArm (real := Rat) I₀ rfl (fun _ _ h => h)
-    _ Csel.data rfl (seeReset s) w cf _ _ _ _ _ x enc sh
+    f₀ D hd (seeReset s) w cf _ _ _ _ _ x enc sh
     (fun f m d hr => site _ m ⟨f, d, hr⟩) IsaWitness.Export.S4.s4_fetchInstr H
   obtain ⟨t, cyc⟩ := r.progress g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
@@ -101,16 +102,34 @@ theorem csel {s : State} {pc : BitVec 64} {w : BitVec 32}
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
     (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
-    H cyc r.el w hf _ Csel.data rfl cf _ _ _ _ _ x enc sh (site _) hend
+    H cyc r.el w hf f₀ D hd cf _ _ _ _ _ x enc sh (site _) hend
   have hk := condSel_userV1 I₀ rfl IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
     (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
-    H cyc r.el w hf _ Csel.data rfl cf _ _ _ _ _ x enc sh (site _) hend
+    H cyc r.el w hf f₀ D hd cf _ _ _ _ _ x enc sh (site _) hend
   obtain ⟨a,b,d,e⟩ := hWf_keep id (fun _ => rfl) s r.el
   exact ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, hv, hk.2,
     ⟨hp, hg, ⟨n.trans a, z.trans b, c.trans d, v.trans e⟩, sp, tp, ro, m, reach, hm⟩,
     Step.bytes_of_reach IsaWitness.Export.C2.cfgAtControlLocal
       IsaWitness.Export.S4.s4_fetchInstr H reach.choose_spec.choose_spec g.sep hm cfg⟩
+
+theorem csel {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (g : RegGuard s w) (x : Csel.Fields)
+    (cf : classifyForm w = some Csel.form) (enc : Csel.data.encode x = w) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      RegPost s t w (Csel.operands x).Rd.toNat
+        (selectU false false (Csel.operands x) (projRegs s)) (userNZCV (projRegs s)) :=
+  selectForm r g _ Csel.data rfl x cf enc _ _ _ _ _
+    (selShape_cases false false Csel.operands Csel.form.seeIndex [] x Rat)
+
+theorem csinc {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (g : RegGuard s w) (x : Csinc.Fields)
+    (cf : classifyForm w = some Csinc.form) (enc : Csinc.data.encode x = w) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      RegPost s t w (Csinc.operands x).Rd.toNat
+        (selectU true false (Csinc.operands x) (projRegs s)) (userNZCV (projRegs s)) :=
+  selectForm r g _ Csinc.data rfl x cf enc _ _ _ _ _
+    (selShape_cases true false Csinc.operands Csinc.form.seeIndex [] x Rat)
 end CertiFFI.Card.Walk
 end
