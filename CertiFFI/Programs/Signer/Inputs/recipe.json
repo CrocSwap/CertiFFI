@@ -387,6 +387,7 @@
     "CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Path/Probe/Static.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/AccessBytes.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/ComparatorText.lean",
+    "CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/FreeObjText.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/Pins.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/Relative.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/RouteWords0.lean",

@@ -379,6 +379,7 @@
 /Interface/FactsRows.lean
 /Function/Card/PublicInverseLoop/Image.lean
 /Function/Runtime/SealWitness/Program/ComparatorText.lean
+/Function/Runtime/SealWitness/Program/FreeObjText.lean
 /Function/Runtime/SealWitness/Program/Pins.lean
 /Function/Runtime/SealWitness/Program/Relative.lean
 /Function/Runtime/SealWitness/Program/ScalarHeader.lean
