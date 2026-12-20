@@ -9,8 +9,15 @@ set_option autoImplicit false
 
 /-- Allowed direct register updates inside the integer decoder.
 Memory, profiling and exception calls have separate obligations. -/
-def replayWrites : List Loc :=
+def accessWrites : List Loc :=
   BtiStep.seeFootprint ++ LdstKit.ldstWrites ++
+    [.nzcv,.field ._PC,.field .BTypeNext,.field .__BranchTaken,.field .Branchtypetaken,
+     .bBool .SPESamplePreviousBranchAddressValid]
+
+/-- Sampling is idle on replay. The static load/store footprint above
+also covers the unreachable sampling arm. -/
+def replayWrites : List Loc :=
+  BtiStep.seeFootprint ++ BtiStep.allGprs ++ LdstKit.spFp ++
     [.nzcv,.field ._PC,.field .BTypeNext,.field .__BranchTaken,.field .Branchtypetaken,
      .bBool .SPESamplePreviousBranchAddressValid]
 

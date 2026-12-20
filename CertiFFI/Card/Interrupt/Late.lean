@@ -68,7 +68,7 @@ theorem lateBody {acc : AccessDescriptor}
       ∀ {α : Type} (m : AccessDescriptor → Mem.Call α), allow m →
         ∀ t, (m acc).run s = .error (.User (.Error_ExceptionTaken ())) t →
           t.regs.PSTATE.EL ≠ 0#2)
-    {K : AccessDescriptor → Prog} (shape : DescriptorBody G @allow RegisterTail K) :
+    {K : AccessDescriptor → Prog} (shape : DescriptorBody G @allow AccessTail K) :
     Late G mem (K acc) := by
   induction shape with
   | @bump site _ _ ih =>
@@ -93,7 +93,7 @@ theorem lateBody {acc : AccessDescriptor}
     intro s t g same run
     rw [IsaWitness.Std.Prog.run_call] at run
     split at run
-    · exact absurd run (noThrow (post _) _ _)
+    · exact absurd run (noThrow (post _).reg _ _)
     · rename_i err u eq
       cases run
       exact late s g same m ok _ eq

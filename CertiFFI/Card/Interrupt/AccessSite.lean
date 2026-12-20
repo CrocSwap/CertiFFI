@@ -29,7 +29,7 @@ theorem accessSingle {real : Type} [Sail.SailReal real] {r a₀ : State}
     (data : Export.data f = some d) (st : Static lim d)
     (sub : lim.reads ⊆ R) (floor : f.seeFloor = none) (pos : 0 < f.seeIndex)
     (kit : Kit Rel Stop R replayWrites @okCall) (bt : r.regs.PSTATE.BTYPE = 0#2)
-    (wr : ∀ l ∈ d.writes, l ∈ replayWrites)
+    (wr : ∀ l ∈ d.writes, l ∈ accessWrites)
     {ks : List Nat} {q : Prog}
     (eq : ∀ c ∈ d.cases, SingleCase f.seeIndex ks q (c.prog real x))
     {op : MemOp} {allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop}
@@ -42,7 +42,7 @@ theorem accessSingle {real : Type} [Sail.SailReal real] {r a₀ : State}
   intro c hc
   have small := kit.restrict (S := d.reads) fun l hl => sub (st.reads l hl)
   apply ReadyAt.single small bt (eq c hc)
-  have w : q.Writes replayWrites := by
+  have w : q.Writes accessWrites := by
     have v := I0.valid f d (by rw [hI0]; exact data)
     have bound := IsaWitness.Std.BtiStep.writes_mono wr (v.writes_ok c hc real x)
     obtain ⟨b,hb⟩ := eq c hc
@@ -59,7 +59,7 @@ theorem accessSite {real : Type} [Sail.SailReal real] {r a₀ : State}
     (data : Export.data f = some d) (st : Static lim d)
     (sub : lim.reads ⊆ R) (floor : f.seeFloor = none) (pos : 0 < f.seeIndex)
     (kit : Kit Rel Stop R replayWrites @okCall) (bt : r.regs.PSTATE.BTYPE = 0#2)
-    (wr : ∀ l ∈ d.writes, l ∈ replayWrites)
+    (wr : ∀ l ∈ d.writes, l ∈ accessWrites)
     {ks : List Nat} {E : IsaWitness.Forms.Impl.BtiStep.ExecSpec d.Fields}
     (eq : d.cases = cases E f.seeIndex ks)
     {op : MemOp} {allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop}
