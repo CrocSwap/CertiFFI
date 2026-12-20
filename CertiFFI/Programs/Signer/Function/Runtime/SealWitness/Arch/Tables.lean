@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Arch.Config
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
+variable {bt : ProgramWitness.Boot}
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Arch.L3A.Tree
 open ProgramWitness
@@ -27,7 +28,7 @@ theorem mem_leaves (q : Nat) :
 
 theorem wordAt {c : Cfg} (hc : Low c) {n a : Nat} (hn : n < 1028)
     (lo : (tab n).2 ≤ a) (hi : a < (tab n).2 + 4096) (al : a % 8 = 0) :
-    ∃ j, n*512 ≤ j ∧ j < n*512+512 ∧ readDesc (memOf state) c.ee a = slot j := by
+    ∃ j, n*512 ≤ j ∧ j < n*512+512 ∧ readDesc (memOf (stateOf bt)) c.ee a = slot j := by
   simp only [tab,root] at lo hi
   let j := (a-root)/8
   have eq : a = root + 8*j := by unfold j root; omega
@@ -86,7 +87,7 @@ theorem leaf_ok {c : Cfg} (hc : Low c) {k : Nat} (hk : k < 0x80000)
       simp [Cfg.leafBase,hc.g4,granuleBits,isG64,field,Nat.shiftRight_eq_div_pow,
         Nat.shiftLeft_eq,Nat.testBit_eq_decide_div_mod_eq] <;> omega
 
-theorem layout {c : Cfg} (hc : Low c) : TreeLayout c (memOf state) tabs leaves := by
+theorem layout {c : Cfg} (hc : Low c) : TreeLayout c (memOf (stateOf bt)) tabs leaves := by
   refine TreeLayoutData.mk hc.g4 hc.ia ?_ ?_ ?_ ?_ ?_
   · rw [hc.base]
     exact (mem_tabs _).mpr ⟨0,by decide,rfl⟩
@@ -98,12 +99,12 @@ theorem layout {c : Cfg} (hc : Low c) : TreeLayout c (memOf state) tabs leaves :
     · omega
   · intro p hp hl a lo hi al
     obtain ⟨n,hn,rfl⟩ := (mem_tabs _).mp hp
-    obtain ⟨j,l,u,eq⟩ := wordAt hc hn lo hi al
+    obtain ⟨j,l,u,eq⟩ := wordAt (bt := bt) hc hn lo hi al
     rw [eq]
     exact internal hc l u hl
   · intro p hp hl a lo hi al
     obtain ⟨n,hn,rfl⟩ := (mem_tabs _).mp hp
-    obtain ⟨j,l,u,eq⟩ := wordAt hc hn lo hi al
+    obtain ⟨j,l,u,eq⟩ := wordAt (bt := bt) hc hn lo hi al
     change level n = 3 at hl
     have : 4 ≤ n := by
       unfold level at hl

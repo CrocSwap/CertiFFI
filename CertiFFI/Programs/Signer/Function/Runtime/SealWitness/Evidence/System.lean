@@ -50,7 +50,7 @@ theorem system {s : State} {base pa pb : VA} {w : BitVec 32}
     obtain ⟨_,hc⟩ := Option.isSome_iff_exists.mp (dataBacked.cfg 0)
     rw [resetState] at agree
     obtain ⟨reg,hcr,scr⟩ := CardJoinKit.host_of_rebuildAgree hc agree
-    have origin := host memory
+    have origin := host (bt := .seal) memory
     refine ⟨reg.trans origin.1,?_,?_⟩
     · change _get_HCR_EL2_Type_TGE ((seeReset s).regs.bank_BitVec_64 .HCR_EL2) = _
       rw [hcr]; exact origin.2.1

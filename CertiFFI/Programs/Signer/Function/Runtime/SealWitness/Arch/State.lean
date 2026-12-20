@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Program.Setup
+public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Program.Canonical
 public import CertiFFI.Card.Tests.State.W11.RamDefs
 public import OSWitness.Chip.El0Profile
 
@@ -27,8 +27,21 @@ def initialX (i : Fin 31) : VA :=
   | 30 => entry
   | _ => 0
 
+/-- IsCanonical's entry: the 72-byte argument in X0, every other register as at the seal. -/
+def canonicalEntry : VA := pointer Facts.isCanonicalOff
+
+def canonicalX (i : Fin 31) : VA := if i.val = 0 then canonicalArg else initialX i
+
+def pcOf : ProgramWitness.Boot → VA
+  | .seal => entry
+  | .canonical => canonicalEntry
+
+def xOf : ProgramWitness.Boot → Fin 31 → VA
+  | .seal => initialX
+  | .canonical => canonicalX
+
 /-- A synthetic EL0 return. HTTBR supplies the aliased base bits of TTBR0_EL2. -/
-def initial (m : Memory) : State :=
+def initial (bt : ProgramWitness.Boot) (m : Memory) : State :=
   let r := W11.st.regs
   let b := (r.bank_BitVec_64.set .CTR_EL0 OSWitness.Generated.el0.ctr).set
     .CNTFRQ_EL0 OSWitness.Generated.el0.cntfrq
@@ -36,19 +49,19 @@ def initial (m : Memory) : State :=
   { W11.st with
     mem := m
     regs := { r with
-      _PC := entry
+      _PC := pcOf bt
       SP_EL0 := frame.addr
-      gpr := Vector.ofFn initialX
+      gpr := Vector.ofFn (xOf bt)
       bank_BitVec_64 := (b.set .TPIDR_EL0 0x50000800).set .HTTBR (BitVec.ofNat 64 root)
       bank_BitVec_128 := (r.bank_BitVec_128.set ._TTBR0_EL2 (BitVec.ofNat 128 root)).set
         .TTBR1_EL2 (BitVec.ofNat 128 (root + 0x404000))
       PSTATE := { r.PSTATE with SSBS := 1#1 } } }
 
-theorem replay (m : Memory) : T3.Replay (initial m) := by
-  have h : T3.Replay (initial ∅) := by unfold T3.Replay; decide +kernel
+theorem replay (m : Memory) : T3.Replay (initial .seal m) := by
+  have h : T3.Replay (initial .seal ∅) := by unfold T3.Replay; decide +kernel
   exact h
 
-theorem registers (m : Memory) : Registers (initial m) := by
+theorem registers (m : Memory) : Registers (initial .seal m) := by
   refine ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩
   intro i
   match i with

@@ -14,20 +14,20 @@ set_option maxRecDepth 20000
 theorem arch {r : LaunchRecord} (pl : Placement r) : Arch (input tables) r state := by
   have pc : state.regs._PC = addr r Facts.postSealRootOff := by
     rw [addr,pl.base]; rfl
-  have hz := reset memory
+  have hz := reset (bt := .seal) memory
   change IsaWitness.Std.Cycle.seeReset state = state at hz
-  refine ⟨pc,⟨rfl,rfl,rfl⟩,⟨rfl,rfl⟩,?_,?_,rfl,?_,chip memory,controls memory,
-    host memory,?_,?_,?_,?_,?_,replay memory⟩
+  refine ⟨pc,⟨rfl,rfl,rfl⟩,⟨rfl,rfl⟩,?_,?_,rfl,?_,chip (bt := .seal) memory,controls (bt := .seal) memory,
+    host (bt := .seal) memory,?_,?_,?_,?_,?_,replay memory⟩
   · intro h; exact ArmFull.__InstrEnc.noConfusion h
-  · rw [hz]; exact emulator memory
-  · have er : ∀ m : Memory, (initial m).regs = (initial ∅).regs := fun _ => rfl
-    have eq : state.regs = (initial ∅).regs := er memory
-    rw [eq]; exact ArchWitness.core
-  · rw [hz]; exact maintained memory dataBacked
-  · rw [hz]; exact entryRun memory
-  · rw [hz]; exact user memory
-  · rw [hz]; exact cfg
-  · rw [hz]; exact readDescDisjoint
+  · rw [hz]; exact emulator (bt := .seal) memory
+  · have er : ∀ m : Memory, (initial .seal m).regs = (initial .seal ∅).regs := fun _ => rfl
+    have eq : state.regs = (initial .seal ∅).regs := er memory
+    rw [eq]; exact ArchWitness.core (bt := .seal)
+  · rw [hz]; exact maintained (bt := .seal) memory dataBacked
+  · rw [hz]; exact entryRun (bt := .seal) memory
+  · rw [hz]; exact user (bt := .seal) memory
+  · rw [hz]; exact cfg (bt := .seal)
+  · rw [hz]; exact readDescDisjoint (bt := .seal)
 
 end CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
 end
