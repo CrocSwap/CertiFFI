@@ -21,6 +21,38 @@ private theorem unbumps {ks : List Nat} {p : Prog} {W : List Loc}
   | nil => exact h
   | cons k ks ih => cases h with | bump h => exact ih h
 
+open CertiFFI.Card.Rules.Release.Export.LineCert (SingleCase)
+open IsaWitness.Forms.Impl.EodCases (eodW)
+
+theorem accessSingle {real : Type} [Sail.SailReal real] {r : State}
+    {f : IsaWitness.Std.Form} (d : FormData f) (x : d.Fields) (lim : Limits)
+    (data : Export.data f = some d) (st : Static lim d)
+    (sub : lim.reads ⊆ R) (floor : f.seeFloor = none) (pos : 0 < f.seeIndex)
+    (kit : Kit Rel Stop R replayWrites @okCall) (bt : r.regs.PSTATE.BTYPE = 0#2)
+    (wr : ∀ l ∈ d.writes, l ∈ replayWrites)
+    {ks : List Nat} {q : Prog}
+    (eq : ∀ c ∈ d.cases, SingleCase f.seeIndex ks q (c.prog real x))
+    {op : MemOp} {allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop}
+    (calls : GprCalls Rel Stop (fun s => s = Register.SEE.set f.seeIndex r.regs) op @allow)
+    (late : LateCalls (fun s => s = Register.SEE.set f.seeIndex r.regs) r.mem op @allow)
+    (shape : AccessProgram (fun s => s = Register.SEE.set f.seeIndex r.regs) @allow op q) :
+    Site real Rel Stop R @okCall r (d.encode x) := by
+  refine ⟨f,d,lim,x,data,st,sub,rfl,floor,pos,?_⟩
+  intro c hc
+  have small := kit.restrict (S := d.reads) fun l hl => sub (st.reads l hl)
+  apply Ready.single small bt (eq c hc)
+  have w : q.Writes replayWrites := by
+    have v := I0.valid f d (by rw [hI0]; exact data)
+    have bound := IsaWitness.Std.BtiStep.writes_mono wr (v.writes_ok c hc real x)
+    obtain ⟨b,hb⟩ := eq c hc
+    rw [hb] at bound
+    cases bound with | setRegs _ body =>
+      have h := unbumps (ks := ks) body
+      cases b
+      · exact h
+      · cases h with | test _ tail => exact tail
+  exact ⟨w,(fun rd fr safe => fitsAccess small calls shape rd fr w safe),lateAccess late shape⟩
+
 theorem accessSite {real : Type} [Sail.SailReal real] {r : State}
     {f : IsaWitness.Std.Form} (d : FormData f) (x : d.Fields) (lim : Limits)
     (data : Export.data f = some d) (st : Static lim d)
@@ -34,18 +66,13 @@ theorem accessSite {real : Type} [Sail.SailReal real] {r : State}
     (late : LateCalls (fun s => s = Register.SEE.set f.seeIndex r.regs) r.mem op @allow)
     (shape : AccessProgram (fun s => s = Register.SEE.set f.seeIndex r.regs) @allow op (E.prog x)) :
     Site real Rel Stop R @okCall r (d.encode x) := by
-  refine ⟨f,d,lim,x,data,st,sub,rfl,floor,pos,?_⟩
+  refine accessSingle d x lim data st sub floor pos kit bt wr (ks := ks) ?_ calls late shape
   intro c hc
   rw [eq] at hc
-  have small := kit.restrict (S := d.reads) fun l hl => sub (st.reads l hl)
-  apply Ready.atCases small bt _ hc (x := x)
-  have w : (E.prog x).Writes replayWrites := by
-    have v := I0.valid f d (by rw [hI0]; exact data)
-    have off := v.writes_ok (caseOff E f.seeIndex ks) (by rw [eq]; exact .head _) real x
-    change (decodePrefix f.seeIndex ks (E.prog x)).Writes d.writes at off
-    cases off with | setRegs _ body =>
-      exact IsaWitness.Std.BtiStep.writes_mono wr (unbumps (ks := ks) body)
-  exact ⟨w,(fun rd fr safe => fitsAccess small calls shape rd fr w safe),lateAccess late shape⟩
+  simp only [cases,List.mem_cons,List.not_mem_nil,or_false] at hc
+  rcases hc with rfl | rfl
+  · exact ⟨false,rfl⟩
+  · exact ⟨true,rfl⟩
 
 end CertiFFI.Card.Interrupt.Replay
 end
