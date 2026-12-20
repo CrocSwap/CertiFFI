@@ -47,7 +47,7 @@ theorem MachineProfile.origins {entry s : State} {i : Fin 20}
     OriginControls s := by
   refine ⟨base.1,base.2.1,base.2.2.1,base.2.2.2,?_,rest.cfgSame,
     fun _ _ _ _ x y => originUniform x y,fun _ _ cfg => originBounds cfg,
-    originPage s,rest.inScope,?_,rest.secStateEL0,?_,?_,?_,?_,?_,?_,?_,?_⟩
+    originPage s,rest.inScope,?_,rest.secStateEL0,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
   · intro v
     rw [← (WalkFrame.reset s).cfg v]
     exact Option.isSome_iff_exists.mp (h.backing.cfg v)

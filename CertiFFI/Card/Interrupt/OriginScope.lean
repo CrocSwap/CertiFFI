@@ -1,9 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.OriginInput
-public import IsaWitness.Std.MemModel.Bridge.WalkDisj.Disjoint
+public import IsaWitness.Std.MemModel.Bridge.WalkDisj.Export
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Translation.WalkDisjoint
-public import IsaWitness.Release.TwoRun.InScopeOwn
 public import IsaWitness.ModelIface.Arch.Export.ArchFacts
 
 /-! Translation scope at the intermediate states of a traced instruction. The state has the start
@@ -90,7 +89,7 @@ theorem originScope (start : ScopeStart s) (regime : c.regime = .Regime_EL20)
     descMem := originDescriptors start.backed taken cfg _ }
   · exact (IsaWitness.Std.Translate.Proof.cfgAt_regs_only u {u with mem := m} va rfl).trans
       ((cfgSame va).trans cfg)
-  · rw [regime, IsaWitness.Release.TwoRun.InScopeOwn.s1Enabled_el20]
+  · rw [regime]
     have e : Register.SCTLR_EL2.get u.regs = Register.SCTLR_EL2.get s.regs :=
       (regs.b64 .SCTLR_EL2 rfl).symm
     show some (_get_SCTLR_EL2_Type_M (Register.SCTLR_EL2.get u.regs) == 1#1) = some true
