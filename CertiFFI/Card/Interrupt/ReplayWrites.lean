@@ -11,7 +11,8 @@ set_option autoImplicit false
 Memory, profiling and exception calls have separate obligations. -/
 def replayWrites : List Loc :=
   BtiStep.seeFootprint ++ LdstKit.ldstWrites ++
-    [.nzcv,.field ._PC,.field .BTypeNext,.field .__BranchTaken,.field .Branchtypetaken]
+    [.nzcv,.field ._PC,.field .BTypeNext,.field .__BranchTaken,.field .Branchtypetaken,
+     .bBool .SPESamplePreviousBranchAddressValid]
 
 theorem replayWrites_closed {pub : List Loc} (noV : ∀ l ∈ pub, isVlow l = false) :
     ∀ l ∈ pub, ∀ w ∈ replayWrites, w.overlaps l = true → w = l :=

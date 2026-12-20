@@ -21,8 +21,8 @@ variable {r : LaunchRecord} {P : VA → Prop} {Config : LinuxK → State → Pro
     {k : LinuxK} {s : State}
 
 theorem Dispatch.comparator (dispatch : Dispatch P Config k) : ComparatorSites P Config k := by
-  intro i hi p ref pair start ended clean
-  apply dispatch (w := words i) ⟨ref,plainComparator hi,nonRaiserComparator hi,Words.invNoLs64,Words.invNoLs64_sub,start,ended⟩
+  intro i hi p ref pair next start ended clean
+  apply dispatch (w := words i) ⟨ref,next,plainComparator hi,nonRaiserComparator hi,Words.invNoLs64,Words.invNoLs64_sub,start,ended⟩
   have groups : ∀ j ∈ List.range 35,
       j ∈ [0,1,12,15] ∨ j ∈ [2,3,4,5,6,7,8,9,10,11,13,14,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33] ∨
       j = 34 := by decide +kernel
