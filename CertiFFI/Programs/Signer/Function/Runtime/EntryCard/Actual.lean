@@ -115,7 +115,7 @@ theorem realTransfer {ret : VA} {N : Nat} {W : List RunStep → VA → Prop}
     transfer (r := r) (D := D) (post := post) pureRun valid cover stable observe
   refine ⟨ps,rk,ro,z,path,len,last,early,result,writes,?_⟩
   intro xs ks ls l t actual finish first
-  exact ⟨h.observed actual,all _ _ _ _ _ (h.project actual) finish first⟩
+  exact ⟨h.observed actual,(all _ _ _ _ _ (h.project actual) finish first).2⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

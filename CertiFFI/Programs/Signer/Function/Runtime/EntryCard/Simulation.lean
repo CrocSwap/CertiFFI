@@ -79,6 +79,20 @@ private theorem advance (h : candidate r D P Config l st o q)
   | wake | repark | environment =>
     exact .inl ⟨ne,fun _ hv => False.elim hv.2,sync.move restore.kept⟩
 
+/-- The pre-state and kernel index at each position satisfy the same
+configuration that was threaded through the simulation. -/
+@[expose] def Configured (C : LinuxK → State → Prop) (xs : List RunStep) (ks : List LinuxK) : Prop :=
+  ∀ i st k, xs[i]? = some st → ks[i]? = some k → C k st.pre
+
+private theorem Configured.cons {C : LinuxK → State → Prop} {st : RunStep}
+    {xs : List RunStep} {l : LinuxK} {ks : List LinuxK}
+    (head : C l st.pre) (tail : Configured C xs ks) : Configured C (st :: xs) (l :: ks) := by
+  rintro (_|i) p m hp hm
+  · simp only [List.getElem?_cons_zero,Option.some.injEq] at hp hm
+    subst_vars
+    exact head
+  · exact tail i p m hp hm
+
 /-- Compare a returning execution to a first-return uninterrupted run.
 The latter can end while the former is parked. Only silent actions can
 then precede the actual return. -/
@@ -89,11 +103,11 @@ theorem simulate {z u : State} {refK : List LinuxK} {refO : List Source} {m : Li
     (last : CardReturned ret z) (early : ∀ p ∈ ps, ¬ CardReturned ret p.pre)
     (supply : Supported P Config k ps) (cfg : Config l t)
     (sync : Near P k s ps l t) :
-    Matches P k ps xs ks os ∧ Same P k z m u := by
+    Matches P k ps xs ks os ∧ Same P k z m u ∧ Configured Config xs ks := by
   induction actual generalizing s ps refK refO with
   | nil =>
     cases ref with
-    | nil => exact ⟨.nil _,sync.done⟩
+    | nil => exact ⟨.nil _,sync.done,by simp [Configured]⟩
     | @cons _ _ _ _ _ p _ _ _ _ eq step _ =>
       subst_vars
       exact (early p (by simp) ⟨step.2.2.2.2.2.2.1,
@@ -112,16 +126,16 @@ theorem simulate {z u : State} {refK : List LinuxK} {refO : List Source} {m : Li
     obtain ⟨_,rfl⟩ := ksHead
     obtain ⟨valid,move⟩ := advance action cfg sync supply head
     rcases move with ⟨pause,change,aligned⟩|⟨p,rest,rfl,kind,el,change,aligned⟩
-    · obtain ⟨matched,final⟩ := ih finish later ref early supply valid aligned
-      exact ⟨.pause pause change matched,final⟩
+    · obtain ⟨matched,final,validTail⟩ := ih finish later ref early supply valid aligned
+      exact ⟨.pause pause change matched,final,validTail.cons cfg⟩
     · cases ref with
       | cons eq step path =>
         have same := step.2.2.2.2.1
         subst_vars
-        obtain ⟨matched,final⟩ := ih finish later path
+        obtain ⟨matched,final,validTail⟩ := ih finish later path
           (fun a ha => early a (List.mem_cons_of_mem p ha))
           (fun a ha => supply a (List.mem_cons_of_mem p ha)) valid aligned.near
-        exact ⟨.commit kind el sync.regs change aligned matched,final⟩
+        exact ⟨.commit kind el sync.regs change aligned matched,final,validTail.cons cfg⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

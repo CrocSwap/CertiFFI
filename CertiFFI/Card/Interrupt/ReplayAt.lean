@@ -22,7 +22,6 @@ structure ReadyAt (Rel : State → State → Prop)
     (Stop : State → State → State → exception → State → Prop)
     (R : List Loc) (am : Memory) (ar : Regs)
     (mem : Memory) (r : Regs) (p : Prog) : Prop where
-  writes : p.Writes replayWrites
   fits : p.Reads R → p.FramesOK → p.DrawsSafe →
     FromInputs Rel Stop mem am r ar p
   late : p.DrawsSafe → Late (fun x => x = r) mem p
@@ -34,7 +33,7 @@ theorem ReadyAt.bumpsOf (kit : Kit Rel Stop R replayWrites @okCall) {r : Regs} {
   induction ks with
   | nil => exact h
   | cons k ks ih =>
-    refine ⟨.bump ih.writes, ?_, ?_⟩
+    refine ⟨?_, ?_⟩
     case refine_2 =>
       intro safe s t g same run
       change (Prog.bump k (bumps ks p)).run s = _ at run
@@ -54,7 +53,7 @@ theorem ReadyAt.single (kit : Kit Rel Stop R replayWrites @okCall)
   have he : ReadyAt Rel Stop R am (Register.SEE.set see ar) mem (Register.SEE.set see r) (eodW b q) := by
     cases b
     · exact h
-    · refine ⟨.test (.call fun _ => h.writes) h.writes, ?_, ?_⟩
+    · refine ⟨?_, ?_⟩
       case refine_2 =>
         intro safe s t g same err
         have zero : s.regs.PSTATE.BTYPE = 0#2 := by rw [g]; exact bt
@@ -74,7 +73,7 @@ theorem ReadyAt.single (kit : Kit Rel Stop R replayWrites @okCall)
       simp only [IsaWitness.Std.Prog.run_test,noA,Bool.false_eq_true,↓reduceIte]
       exact h.fits rd fr safe.2 s a t g inp rel run
   have hb := he.bumpsOf kit ks
-  refine ⟨.setRegs (by decide +kernel) hb.writes, ?_, ?_⟩
+  refine ⟨?_, ?_⟩
   case refine_2 =>
     intro safe s t eq same err
     unfold decodePrefix at err
@@ -110,7 +109,7 @@ theorem Site.atInput {real : Type} [Sail.SailReal real] {r : State} {w : BitVec 
   refine ⟨f,d,lim,x,data,st,sub,enc,floor,pos,?_⟩
   intro c hc
   have h := all c hc
-  refine ⟨h.writes,?_,h.late⟩
+  refine ⟨?_,h.late⟩
   intro rd fr safe r a t g _
   exact run (kit.restrict fun l hl => sub (st.reads l hl)) (h.fits rd fr safe) rd fr h.writes r a t g
 

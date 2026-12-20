@@ -52,7 +52,7 @@ theorem accessSingle {real : Type} [Sail.SailReal real] {r a₀ : State}
       cases b
       · exact h
       · cases h with | test _ tail => exact tail
-  exact ⟨w,(fun rd fr safe => fitsAccess small calls shape rd fr w safe),lateAccess late shape⟩
+  exact ⟨(fun rd fr safe => fitsAccess small calls shape rd fr w safe),lateAccess late shape⟩
 
 theorem accessSite {real : Type} [Sail.SailReal real] {r a₀ : State}
     {f : IsaWitness.Std.Form} (d : FormData f) (x : d.Fields) (lim : Limits)
