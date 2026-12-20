@@ -41,7 +41,7 @@ theorem subs (x y : BitVec 64) (h : x.toNat < y.toNat) :
         (1#1).toNat := by
       simp only [BitVec.toNat_add, BitVec.toNat_not, BitVec.toNat_setWidth, BitVec.toNat_ofNat]
       omega
-    rw [if_pos e]
+    rw [ite_eq_left e]
 
 /-- `B.EQ` does not hold when `Z = 0`. -/
 theorem notEq (p : ProcState) (h : p.Z = 0#1) :
