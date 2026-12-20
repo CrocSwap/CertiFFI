@@ -65,5 +65,27 @@ theorem Matches.writes (m : Matches P k ps xs ks os) (stable : StableWrites W)
   intro i st o hp ho v ch
   simpa using bounds stable m .nil safe i st o hp ho v ch
 
+/-- Each uninterrupted position has a committed counterpart at a raw
+index at least as large. At that exact kernel index every protected byte
+(including each destination in P) has the committed logical value. -/
+theorem Matches.atCommit (m : Matches P k ps xs ks os) {i : Nat} {p : RunStep}
+    (pos : ps[i]? = some p) :
+    ∃ j st o q, i ≤ j ∧ xs[j]? = some st ∧ os[j]? = some o ∧ ks[j+1]? = some q ∧
+      (o = .user ∨ ∃ t, o = .entry t) ∧ userRegs p.pre = userRegs st.pre ∧
+      subchange p st o ∧ Same P k p.post q st.post := by
+  induction m generalizing i with
+  | nil => simp at pos
+  | pause _ _ _ ih =>
+    obtain ⟨j,st,o,q,le,h⟩ := ih pos
+    exact ⟨j+1,st,o,q,Nat.le.step le,h⟩
+  | commit kind _ regs sub eq _ ih =>
+    cases i with
+    | zero =>
+      cases Option.some.inj pos
+      exact ⟨0,_,_,_,Nat.le_refl _,rfl,rfl,rfl,kind,regs,sub,eq⟩
+    | succ i =>
+      obtain ⟨j,st,o,q,le,h⟩ := ih (i := i) pos
+      exact ⟨j+1,st,o,q,Nat.succ_le_succ le,h⟩
+
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end
