@@ -3009,6 +3009,7 @@ V	ArmFull.Functions.__get_FPSR
 V	ArmFull.Functions.__set_FPCR
 V	ArmFull.Functions._get_BRBIDR0_EL1_Type_NUMREC
 V	ArmFull.Functions._get_CPACR_EL1_Type_FPEN
+V	ArmFull.Functions._get_CPTR_EL2_Type_FPEN
 V	ArmFull.Functions._get_CPTR_EL3_Type_ESM
 V	ArmFull.Functions._get_CPTR_EL3_Type_EZ
 V	ArmFull.Functions._get_CPTR_EL3_Type_TFP
@@ -3618,6 +3619,7 @@ V	ArmFull.Register.C40_IMPDEF_BOOL_6
 V	ArmFull.Register.C40_IMPDEF_BOOL_9
 V	ArmFull.Register.C47_IMPDEF_TRANSACTIONAL_SYSREG_ACCESS
 V	ArmFull.Register.CPACR_EL1
+V	ArmFull.Register.CPTR_EL2
 V	ArmFull.Register.CPTR_EL3
 V	ArmFull.Register.CTIDEVCTL
 V	ArmFull.Register.DBGEN
@@ -31449,6 +31451,7 @@ V	IsaWitness.Std.SimdAccess.hasEL3
 V	IsaWitness.Std.SimdAccess.haveEL3_eq
 V	IsaWitness.Std.SimdAccess.hcrTge
 V	IsaWitness.Std.SimdAccess.hostAt
+V	IsaWitness.Std.SimdAccess.hostBits
 V	IsaWitness.Std.SimdAccess.hostSites
 V	IsaWitness.Std.SimdAccess.nonSecure
 V	IsaWitness.Std.SimdAccess.secureEL2
@@ -33173,12 +33176,15 @@ V	IsaWitness.Std.UserView.execHandler.match_1
 V	IsaWitness.Std.UserView.fetchAbortRegs
 V	IsaWitness.Std.UserView.fetchAbortRoute
 V	IsaWitness.Std.UserView.fetchAccess
+V	IsaWitness.Std.UserView.fetchGuarded
 V	IsaWitness.Std.UserView.fetchRegs
 V	IsaWitness.Std.UserView.fetchWord?
 V	IsaWitness.Std.UserView.ifetchAcc
 V	IsaWitness.Std.UserView.ifetchAcc_run
 V	IsaWitness.Std.UserView.noME_iff
 V	IsaWitness.Std.UserView.noME_tryCatch
+V	IsaWitness.Std.UserView.okGuarded
+V	IsaWitness.Std.UserView.okGuarded.match_1
 V	IsaWitness.Std.UserView.okResult_singleton
 V	IsaWitness.Std.UserView.projMem
 V	IsaWitness.Std.UserView.projRegs
