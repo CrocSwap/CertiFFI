@@ -41,6 +41,7 @@ open IsaWitness.Std.UserView Sail ArmFull ArmFull.Functions IsaWitness.ModelIfac
 
 def ComparatorSites (P : VA → Prop) (Config : LinuxK → State → Prop) (k : LinuxK) : Prop :=
   ∀ i, i < 35 → ∀ p : RunStep, Reference P p (words i) → PairAt P i p.pre →
+    Register.BTypeNext.get (seeReset p.pre).regs = 0#2 →
     (∃ c acc f, S3Rebuild.Start Rat Words.invNoLs64 p.pre c acc (words i) f) →
     (∃ a b d, CertiFFI.Card.Walk.Decoded (inv := Words.invNoLs64) p.pre p.post (words i) a b d ∧
       ((__DecodeA64 (real := Rat) a.regs._PC.toNat (words i) : SailM Unit) a = .ok () b →
@@ -74,12 +75,12 @@ theorem ComparatorSites.forms (sites : ComparatorSites P Config k)
   intro i hi p before step edge
   obtain ⟨pos,line,pend⟩ := Comparator.prefix_at hyp hi before
   have frame := Comparator.frame_step hi line step
-  obtain ⟨c,acc,hyp,cs,wr,rs,fetched,_,_,rt,kept,user,⟨f,fetch⟩,_⟩ := line.1.2
+  obtain ⟨c,acc,hyp,cs,wr,rs,fetched,_,_,rt,kept,user,⟨f,fetch⟩,_,_,next,_⟩ := line.1.2
   have start : S3Rebuild.Start Rat Words.invNoLs64 p.pre c acc (words i) f :=
     ⟨hyp,cs,wr,rs,rt,fetch,kept,user⟩
   obtain ⟨m,_,out,d,_,ran⟩ := CertiFFI.Card.Walk.ranOfCycle step fetched
   have nr := nonRaiserComparator hi
-  refine sites i hi p ?_ ?_ ⟨c,acc,f,start⟩ ⟨m,out,d,ran.decoded nr hyp Words.invNoLs64_sub,
+  refine sites i hi p ?_ ?_ next ⟨c,acc,f,start⟩ ⟨m,out,d,ran.decoded nr hyp Words.invNoLs64_sub,
     fun ok => ?_⟩ (fun v lo => (frame.2.2.2 v lo).symm)
   · obtain ⟨_,_,_,_,_,cy,el,last⟩ := edge
     obtain ⟨code,_,_,_,_,_,back,low⟩ := line.2
