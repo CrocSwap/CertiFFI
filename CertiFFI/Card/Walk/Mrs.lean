@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Walk.CallFrames
 public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.MrsFrame
 import CertiFFI.Card.Bridge.Release.Export.UserSveReached
@@ -83,7 +84,8 @@ theorem mrs {s : State} {pc : BitVec 64} {w : BitVec 32}
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
       LoadPost s t rt (Register.TPIDR_EL0.get s.regs) ∧
-      Agree rebuildLocs (seeReset s).regs t.regs ∧ t.regs.PSTATE.BTYPE = 0#2 ∧ Register.CPTR_EL2.get t.regs = Register.CPTR_EL2.get s.regs := by
+      Agree rebuildLocs (seeReset s).regs t.regs ∧ t.regs.PSTATE.BTYPE = 0#2 ∧ ∀ i : ArmFull.Bank_BitVec_64, Loc.bBitVec_64 i ∈ fpLocs →
+      t.regs.bank_BitVec_64 i = s.regs.bank_BitVec_64 i := by
   obtain ⟨c, ac, F, B⟩ := r.start
   have H := B.H
   rw [← canon_eq_full I₀ rfl] at H
@@ -107,7 +109,8 @@ theorem mrs {s : State} {pc : BitVec 64} {w : BitVec 32}
     H cyc r.el w fw cf rt enc hb fg hend
   have hf := Step.bytes_of_reach IsaWitness.Export.C2.cfgAtControlLocal hS4 H reach sep hm
     (cfgAt_of_agree ag)
-  have both : UserKeptV1 s.regs t.regs ∧ Register.CPTR_EL2.get t.regs = Register.CPTR_EL2.get s.regs := by
+  have both : UserKeptV1 s.regs t.regs ∧ ∀ i : ArmFull.Bank_BitVec_64, Loc.bBitVec_64 i ∈ fpLocs →
+      t.regs.bank_BitVec_64 i = s.regs.bank_BitVec_64 i := by
     obtain ⟨_, hout, hnexc, _⟩ := cyc
     cases hout with
     | exc cls h => exact absurd h (hnexc cls)
@@ -126,14 +129,16 @@ theorem mrs {s : State} {pc : BitVec 64} {w : BitVec 32}
       cases run
       have proj : projRegs u = projRegs (seeReset s) := congrArg UserRegsSve.toUserRegs
         (IsaWitness.Std.SveV1.prefixView hS4 (reachFetchHyp H) hre).2.2.2.2.2.2.2.2
-      have cp1 : Agree [.bBitVec_64 .CPTR_EL2] (seeReset s).regs u.regs :=
+      have cp1 : Agree fpLocs (seeReset s).regs u.regs :=
         IsaWitness.Std.Cycle.InstrFrame.reachExec_agree (by decide +kernel) hS4 (reachFetchHyp B.H) hre
-      have cp2 := last (.bBitVec_64 .CPTR_EL2) (by decide +kernel)
       refine ⟨?_,?_⟩
       case refine_2 =>
+        intro i hi
+        have sep : ∀ l ∈ fpLocs, ∀ y ∈ InstrFrame.endFp, y.overlaps l = false := by decide +kernel
+        have cp2 := last _ (sep _ hi)
         rw [eq] at cp2
-        exact (TwoRunRegAgree.agree_bank64 cp2 (reg := .CPTR_EL2) (by decide)).symm.trans
-          (TwoRunRegAgree.agree_bank64 cp1 (reg := .CPTR_EL2) (by decide)).symm
+        exact (TwoRunRegAgree.agree_bank64 cp2 (reg := i) (.head _)).symm.trans
+          (TwoRunRegAgree.agree_bank64 cp1 (reg := i) hi).symm
       refine KitBranch.userKeptV1_cycle proj (reach_regs hS4 H hre).2.2 r.el ?_ last
       rw [eq]
       exact ⟨⟨rfl,rfl,rfl,rfl,rfl,rfl,fun _ => rfl⟩,rfl,rfl,rfl,rfl,rfl⟩

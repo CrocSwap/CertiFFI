@@ -101,7 +101,8 @@ structure Visit (L : Layout) (o : State) (p : Point) (m : Bytes) (s : State) : P
   bt : p.clear → s.regs.PSTATE.BTYPE = 0#2
   extra : ExtraKept o.regs s.regs
   content : Contents L s m
-  fp : Register.CPTR_EL2.get s.regs = Register.CPTR_EL2.get o.regs
+  fp : ∀ i : ArmFull.Bank_BitVec_64, Loc.bBitVec_64 i ∈ fpLocs →
+      s.regs.bank_BitVec_64 i = o.regs.bank_BitVec_64 i
 
 def Segment (L : Layout) (o : State) (p q : Point) (m m' : Bytes) (n : Nat) : Prop :=
   ∀ (s : State), Visit L o p m s →
@@ -131,12 +132,14 @@ structure Ordinary (L : Layout) (p q : Point) : Prop extends Edge L p q where
 
 theorem Visit.fpNext (h : Visit L o p m s) (fpSafe : KeepsFP p.word)
     (cyc : UserCycle Rat fullInventory s t) :
-    Register.CPTR_EL2.get t.regs = Register.CPTR_EL2.get o.regs := by
+    ∀ i : ArmFull.Bank_BitVec_64, Loc.bBitVec_64 i ∈ fpLocs →
+      t.regs.bank_BitVec_64 i = o.regs.bank_BitVec_64 i := by
   obtain ⟨_,_,_,B⟩ := h.track.ready.start
   have ag := TwoRunCycleKeep.cycle_keeps_outside (ls := fpLocs) (by decide +kernel)
     (by decide +kernel) B (fun _ e => List.mem_append_left _ (List.mem_append_left _ e))
     (fun _ e => List.mem_append_right _ e) fpSafe cyc
-  exact (TwoRunRegAgree.agree_bank64 ag (reg := .CPTR_EL2) (by decide)).symm.trans h.fp
+  intro i hi
+  exact (TwoRunRegAgree.agree_bank64 ag (reg := i) hi).symm.trans (h.fp i hi)
 
 theorem Visit.guard (h : Visit L o p m s) (e : Ordinary L p q) : RegGuard s p.word :=
   ⟨h.track.small, e.nr, formAvoidsOkPL_append_left e.cont.av, h.bt e.clear, h.track.sep⟩
