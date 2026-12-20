@@ -92,6 +92,13 @@ theorem At.loadWbView (h : a.At s₀ i s) (next : a.Next i)
   obtain ⟨_,_,_,B⟩ := h.cur.ready.start
   exact site_bti IsaWitness.Export.S4.s4_fetchInstr see B.H reach h.cur.bt
 
+/-- Every address is aligned for a one-byte access. -/
+theorem alignedByte (b : BitVec 64) : Mem.Store.isAligned b (dbytes 8) = true := by
+  have h : dbytes 8 = 1 := by decide
+  rw [h]
+  unfold Mem.Store.isAligned
+  simp [Nat.mod_one]
+
 /-- `ldrb Wt, [Xn|SP], #imm`: the byte `d` at the base `b` is zero-extended
 into `Rt`, then the base becomes `b + imm`. -/
 theorem readBytePost (good : a.Valid) (next : a.Next i) (x : LdrbImmPost.Fields)
@@ -99,7 +106,6 @@ theorem readBytePost (good : a.Valid) (next : a.Next i) (x : LdrbImmPost.Fields)
     (enc : LdrbImmPost.encode x = a.word i) (ov : LdrbImmPost.overlap x = false)
     {d : BitVec (dbytes 8 * 8)} (read : a.ReadAt s₀ i b (dbytes 8) d)
     (addr : a.base i x.Rn = b) (stack : a.StackOK i x.Rn)
-    (al : Mem.Store.isAligned b (dbytes 8) = true)
     (pc : a.pc i + 4#64 = a.pc (i+1))
     (gp : (if x.Rn.toNat = 31 then
         (a.gpr i).setIfInBounds x.Rt.toNat (loadVal 8 32 false (Sail.BitVec.castWidth d))
@@ -111,7 +117,7 @@ theorem readBytePost (good : a.Valid) (next : a.Next i) (x : LdrbImmPost.Fields)
   intro s h
   have eq : baseVal x.Rn s.regs = b := (h.base x.Rn).trans addr
   obtain ⟨t,_,_,r⟩ := ldrbPost h.cur.ready x cf enc ov d
-    (by rw [eq]; exact h.loadWbView next stack (by unfold Width; decide) read al)
+    (by rw [eq]; exact h.loadWbView next stack (by unfold Width; decide) read (alignedByte b))
   rw [eq] at r
   exact ⟨t,h.plain good next r.cycle r.extra r.vec r.frame (by rw [r.pc,h.pc,pc])
     (by rw [r.gpr,h.gpr,gp]) (by rw [r.sp,h.sp,sp]) v (test t)⟩
@@ -123,7 +129,6 @@ theorem writeBytePost (good : a.Valid) (next : a.Next i) (x : StrbImmPost.Fields
     (enc : StrbImmPost.encode x = a.word i) (ov : StrbImmPost.overlap x = false)
     (store : a.WriteAt s₀ b (dbytes 8))
     (addr : a.base i x.Rn = b) (stack : a.StackOK i x.Rn)
-    (al : Mem.Store.isAligned b (dbytes 8) = true)
     (pc : a.pc i + 4#64 = a.pc (i+1))
     (gp : (if x.Rn.toNat = 31 then a.gpr i
       else (a.gpr i).setIfInBounds x.Rn.toNat (b + StrbImmPost.offset x)) = a.gpr (i+1))
@@ -134,7 +139,7 @@ theorem writeBytePost (good : a.Valid) (next : a.Next i) (x : StrbImmPost.Fields
   intro s h
   have eq : baseVal x.Rn s.regs = b := (h.base x.Rn).trans addr
   obtain ⟨t,_,_,r⟩ := strbPost h.cur.ready x cf enc ov
-    (h.writeGuard next eq stack (by unfold Width; decide) store.access al)
+    (h.writeGuard next eq stack (by unfold Width; decide) store.access (alignedByte b))
   rw [eq,h.data] at r
   exact ⟨t,h.stored good next store r.cycle r.extra r.vec r.frame r.bytes
     (by rw [r.pc,h.pc,pc]) (by rw [r.gpr,h.gpr,gp]) (by rw [r.sp,h.sp,sp]) view (test t)⟩
