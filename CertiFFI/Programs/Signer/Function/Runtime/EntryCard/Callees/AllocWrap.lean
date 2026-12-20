@@ -82,5 +82,14 @@ theorem XA.returned (x : XA r P e k s) (ret : (allocTable e).Returned s t)
     rw [SvebM1b.el0_seeReset, SvebM1b.el0_seeReset]
     exact fr q lo out
 
+/-- The contract follows from a returned walk with its last row at every admitted entry. -/
+theorem allocProgress_of
+    (walk : ∀ (r : LaunchRecord) (P : VA → Prop) (e : Alloc.Ent) (k : LinuxK) (s : State),
+      XA r P e k s → ∃ t, (allocTable e).Returned s t ∧ (allocTable e).Row 27 t) :
+    AllocProgress := by
+  intro r P e k s x
+  obtain ⟨t, ret, row⟩ := walk r P e k s x
+  exact x.returned ret row.gpr row.sp row.view
+
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Callees
 end
