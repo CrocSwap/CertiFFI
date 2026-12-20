@@ -6,8 +6,8 @@ public import CertiFFI.Card.Rules.Release.Export.LineCert.FetchReadyOfReady
 import CertiFFI.Card.Bridge.ModelIface.Step.Export.HalfA6
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Witness
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Callees.FreeObjState
-public import IsaWitness.Cycle.Proof.S3V2.StraddleWriteP
-public import IsaWitness.Cycle.Proof.User.Translation.FetchReadAgree
+public import IsaWitness.Cycle.Export.InstructionFacts.Proof.S3V2.StraddleWriteP
+public import IsaWitness.Cycle.Export.FetchReadAgree
 
 /-! D2781. Non-vacuity of the CT0 entry card: one X pair whose secrets differ. The first
 entry is the generated seal route's comparator entry. The second is the same state with one

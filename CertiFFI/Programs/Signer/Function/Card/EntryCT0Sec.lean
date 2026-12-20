@@ -3,8 +3,8 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.EntryCT0
 public import CertiFFI.Card.Rules.Release.TwoRun.CycleFetchPairHDE
 public import CertiFFI.Card.Rules.Release.Export.LineCert.FetchReadyOfReady
-public import IsaWitness.ModelIface.Step.TwoRun.WalkCongr.Translate
-public import IsaWitness.ModelIface.Step.TwoRun.WalkCongr.EdscrHdeCore
+public import IsaWitness.ModelIface.Step.Export.TwoRunFetch
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.WalkCongr.EdscrHdeCore
 
 /-!
 # CT0 entry card: both entries have one secret set (D2783 review L3)
