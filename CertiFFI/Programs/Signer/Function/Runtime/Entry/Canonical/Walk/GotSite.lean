@@ -63,8 +63,9 @@ theorem gotSite {p : RunStep} {m : State}
       .MemOp_LOAD (@Allowed (SignerFootprint r) p .MemOp_LOAD)) :
     Replay.Site Rat Rel Stop R @okCall m (word 29) := by
   rw [← enc_29]
+  have span := gotSpan w h regs
   exact ldrSite kit sub bt x29 calls (fun bad => ((by decide : x29.Rn.toNat ≠ 31) bad).elim)
-    (.load (.inr (.inr (.inr rfl))) (gotSpan w h regs) clean)
+    (.load (.inr (.inr (.inr rfl))) span (clean.span span))
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical.Walk
 end
