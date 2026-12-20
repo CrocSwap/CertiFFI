@@ -87,9 +87,5 @@ theorem Visit.offset (h : Visit L o p m s) (n : BitVec 5) (ext : ExtendType) (sh
   rw [hg]
   rfl
 
-theorem MemLoadPost.toLoad {rt : BitVec 5} {v : BitVec 64}
-    (r : MemLoadPost s t rt v) : LoadPost s t rt v :=
-  ⟨r.cycle,r.log,r.kept,r.pc,r.gpr,
-    ⟨r.kept.1.2.2.1,r.kept.1.2.2.2.1,r.kept.1.2.2.2.2.1,r.kept.1.2.2.2.2.2.1⟩,r.frame⟩
 end CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 end

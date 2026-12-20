@@ -83,7 +83,7 @@ theorem jointAtReturn {g : Setup} {a : Input} (r : LaunchRecord) (D : Deployment
     (returned : CardReturned ret z) (x : X g a r k s)
     (fixed : BodyAt r img s (edges r.main z (xs ++ e :: ys)) (List.replicate ((xs ++ e :: ys).length+1) k)) :
     Joint g a r D img := by
-  have run := Steps.cons cyc post log tail
+  have run := CertiFFI.Card.Walk.Steps.cons cyc post log tail
   have p := preSteps.append run
   let seq := edges r.main z (xs ++ e :: ys)
   let ks := List.replicate ((xs ++ e :: ys).length+1) k

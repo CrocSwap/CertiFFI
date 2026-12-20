@@ -97,7 +97,7 @@ theorem exercisePath (r : LaunchRecord) (D : DeploymentConstraints r.os) (img : 
     ∀ v, IndexedView r.os Rat D (r.tidOf r.main) r.main s k seq ks v k z →
       ModelExercise r D img k s seq ks (labels r.main seq) k z v := by
   intro seq ks v view
-  have run := Steps.cons cyc post log tail
+  have run := CertiFFI.Card.Walk.Steps.cons cyc post log tail
   have p := preSteps.append run
   have ve : v = ks := viewEq r view
   subst v
