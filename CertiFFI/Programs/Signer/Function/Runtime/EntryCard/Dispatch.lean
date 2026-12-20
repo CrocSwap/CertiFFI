@@ -104,9 +104,9 @@ theorem RowEvidence.ofReady {P : VA → Prop} {p : RunStep} {pc : VA} {w : BitVe
     (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20) : RowEvidence P p w :=
   ⟨ref,clean,bt,ready.next,plain,nr,fullInventory,fun _ _ h => h,ready.start,ready.ended nr ref.cycle ref.elPost⟩
 
-def Dispatch (P : VA → Prop) (Config : LinuxK → State → Prop) (k : LinuxK) : Prop :=
+def Dispatch (P : VA → Prop) (Config : LinuxK → State → Prop) (k : LinuxK) (entry : State) : Prop :=
   ∀ {p : RunStep} {w : BitVec 32}, RowEvidence P p w →
-    SiteProof P p w ∨ ControlWord w → CertiFFI.Card.Interrupt.Form P Config k p
+    (Translate.el0FetchPA? entry p.pre.regs._PC).isSome → SiteProof P p w ∨ ControlWord w → CertiFFI.Card.Interrupt.Form P Config k p
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

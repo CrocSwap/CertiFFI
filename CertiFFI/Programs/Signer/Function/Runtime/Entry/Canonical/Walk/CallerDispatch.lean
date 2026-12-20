@@ -20,6 +20,8 @@ open IsaWitness.Forms.Impl
 open OSWitness.Contract OSWitness.Linux OSWitness.Machine
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Step (el0ReadByte_seeReset)
 set_option autoImplicit false
+attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.step_StepFacts
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 20000
 attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.step_StepFacts
@@ -45,7 +47,7 @@ open CertiFFI.Card.Walk (cycleEdge)
 variable {Config : LinuxK → State → Prop}
 
 private theorem dispatchRow {p : RunStep} {i : Nat}
-    (bridge : Dispatch (SignerFootprint r) Config k)
+    (bridge : Dispatch (SignerFootprint r) Config k s)
     (cur : (caller xi).At i p.pre) (edge : cycleEdge r.main k p .user k)
     (code : KeptPC p) (hi : i ∈ callerIndices)
     (rest : i ∈ [0,1,2,6,15,16,17,18,26,28,29,32,33,34,36,48,49,50,51] →
@@ -54,7 +56,9 @@ private theorem dispatchRow {p : RunStep} {i : Nat}
   have bound : ∀ j ∈ callerIndices, j < 57 := by decide +kernel
   apply bridge (.ofReady (callerReference (bound i hi) cur edge) cur.ready
     (fun _ hj => code _ hj ((callerReference (bound i hi) cur edge).byteLow hj)) cur.bt
-    (nonRaiserCaller hi) (plainCaller hi))
+    (nonRaiserCaller hi) (plainCaller hi)) (by
+      rw [cur.ready.atPC,← SeeResetView.el0FetchPA?_seeReset]
+      exact (iscBodyImage xi.image (4 * i) (by have := bound i hi; omega)).2.1)
   have groups : ∀ j ∈ callerIndices,
       j ∈ [0,1,2,6,15,16,17,18,26,28,29,32,33,34,36,48,49,50,51] ∨
       j ∈ [3,4,5,7,8,9,10,11,13,19,20,21,22,23,24,27,30,31,37,38,40,46] ∨ j = 47 ∨
@@ -74,7 +78,7 @@ private theorem included {i : Nat} (bounds : i < 43 ∨ 46 ≤ i ∧ i ≤ 52) :
   simp only [callerIndices,List.mem_append,List.mem_range,List.mem_range'_1]
   omega
 
-variable (bridge : Dispatch (SignerFootprint r) Config k) (w : Warm a r e s)
+variable (bridge : Dispatch (SignerFootprint r) Config k s) (w : Warm a r e s)
 include bridge w
 
 private theorem frontDispatch :
@@ -145,11 +149,21 @@ theorem dispatchedForms : IscForms xi a Config where
   reject _ := frontDispatch bridge w
   guard _ i lo hi := frontDispatch bridge w i lo (by omega)
   save := saveDispatch bridge w
-  alloc x := bridge.alloc x
+  alloc x := bridge.alloc x (by
+    intro i hi
+    rw [Callees.pcAt_lt _ hi,← SeeResetView.el0FetchPA?_seeReset]
+    exact (warmImage xi.image (4 * i) (by change 4 * i < 108; omega)).2.1)
   payload alloc := payloadDispatch bridge w alloc
   compare h := h.forms w bridge.comparator
   release h := releaseDispatch bridge w h
-  free x := bridge.free x
+  free x := bridge.free x (by
+    intro i hi
+    rw [← SeeResetView.el0FetchPA?_seeReset]
+    rcases Callees.pathWord _ hi with ⟨pc,bound,_⟩ | ⟨pc,bound,_⟩
+    · rw [pc]
+      exact (objImage xi.image (4 * FreeObj.idx i) (by omega)).2.1
+    · rw [pc]
+      exact (localFreeImage xi.image (4 * (FreeObj.idx i - 100)) (by omega)).2.1)
   restore _ := restoreDispatch bridge w
 
 include xi in
