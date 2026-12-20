@@ -179,7 +179,12 @@ theorem simulateC {z u : State} {refK : List LinuxK} {refO : List Source} {m : L
         exact ⟨step.2.2.2.2.2.2.1,step.2.2.2.2.2.2.2,moves p (by simp)⟩
     have ksHead : ∃ rest, kern = q :: rest := by cases next <;> exact ⟨_,rfl⟩
     obtain ⟨_,rfl⟩ := ksHead
-    obtain ⟨valid,move⟩ := advanceC (action cfg).1 (action cfg).2 base cfg sync supply head refHead
+    obtain ⟨attempt,cand⟩ := action cfg
+    have need : FetchNeed st o := by
+      intro hu el
+      obtain ⟨p,rest,rfl,rfl⟩ := head el
+      exact (supply p (by simp)).fetch base l st cfg (.inr (attempt (.inl hu))) sync.head el
+    obtain ⟨valid,move⟩ := advanceC (cand need) attempt base cfg sync supply head refHead
     rcases move with ⟨_,_,aligned,none⟩|⟨p,rest,rfl,_,el,_,aligned,e,ret,same⟩
     · obtain ⟨matched,final,validTail⟩ := ih finish later ref early moves supply base valid aligned
       exact ⟨.pause none matched,final,configuredCons cfg validTail⟩
@@ -194,7 +199,7 @@ theorem simulateC {z u : State} {refK : List LinuxK} {refO : List Source} {m : L
           (fun a ha => early a (List.mem_cons_of_mem p ha))
           (fun a ha => moves a (List.mem_cons_of_mem p ha))
           (fun a ha => supply a (List.mem_cons_of_mem p ha)) nextBase valid aligned.near
-        exact ⟨.commit ⟨cfg,(action cfg).1,(action cfg).2,el,sync.head,ret,same,aligned⟩ matched,
+        exact ⟨.commit ⟨cfg,cand need,attempt,el,sync.head,ret,same,aligned⟩ matched,
           final,configuredCons cfg validTail⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.CT0
