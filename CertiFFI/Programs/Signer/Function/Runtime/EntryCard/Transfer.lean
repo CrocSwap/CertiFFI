@@ -38,14 +38,14 @@ theorem transfer {r : LaunchRecord} {D : DeploymentConstraints r.os} {ret : VA}
       post k z ∧ boundedWrites W ps ∧
       ∀ xs ks os l t, PathOf (candidate r D P Config) k s xs ks os l t →
         CardReturned ret t → (∀ a ∈ xs, ¬ CardReturned ret a.pre) →
-        Matches P k ps xs ks os ∧ Same P k z l t ∧ post l t ∧ attempts W xs os := by
+        Configured Config xs ks ∧ Matches P k ps xs ks os ∧ Same P k z l t ∧ post l t ∧ attempts W xs os := by
   obtain ⟨ps,refK,refO,z,ref,len,last,early,result,writes⟩ := pureRun
   refine ⟨ps,refK,refO,z,ref,len,last,early,result,writes,?_⟩
   intro xs ks os l t actual finish first
   have initial : Same P k s k s := ⟨rfl,fun _ _ => rfl⟩
-  obtain ⟨sync,final⟩ := simulate actual finish first ref last early
+  obtain ⟨sync,final,configured⟩ := simulate actual finish first ref last early
     (cover _ _ _ _ ref early) valid initial.near
-  exact ⟨sync,final,observe z l t last finish final result,sync.writes stable writes⟩
+  exact ⟨configured,sync,final,observe z l t last finish final result,sync.writes stable writes⟩
 
 open CertiFFI.Card (CardFrame PreservedV1)
 open CertiFFI.Card.OS.Standard (abiView)
