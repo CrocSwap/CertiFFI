@@ -120,6 +120,9 @@ structure CT0X (r : LaunchRecord) (k₁ k₂ : LinuxK) (s₁ s₂ : State) (e₁
     Policy (limbSec e₁.pa e₁.pb s₁) (r.base + ltbOff) s₂
   low : Low (ct0Lab (limbSec e₁.pa e₁.pb s₁) 0) s₁ s₂
   content : UserContentRegsEq s₁.regs s₂.regs
+  /-- The three user-content `PSTATE` bits that the walk baseline pins are equal (D2789). -/
+  pstate : s₁.regs.PSTATE.DIT = s₂.regs.PSTATE.DIT ∧ s₁.regs.PSTATE.TCO = s₂.regs.PSTATE.TCO ∧
+    s₁.regs.PSTATE.SSBS = s₂.regs.PSTATE.SSBS
 
 /-- Named result (D2775 option A). -/
 structure CT0Result (r : LaunchRecord) (k₁ k₂ : LinuxK) (s₁ s₂ : State) (e₁ e₂ : LArgs) :

@@ -719,7 +719,7 @@ theorem ct0Witness : CT0Witness := by
   have content : IsaWitness.Std.Leak.UserContentRegsEq s.regs s₂.regs := by
     rw [regs₂]; exact (IsaWitness.Std.Leak.userContentOf_self s.regs).symm
   refine ⟨record, kernel, kernel, s, s₂, e₁, e₂, ⟨⟨x₁, core₁⟩, ⟨x₂, core₂⟩, ⟨acc₁, acc₂⟩,
-    hpa, hpb, hret, ?_, low, content⟩, differ⟩
+    hpa, hpb, hret, ?_, low, content, by rw [regs₂]; exact ⟨rfl, rfl, rfl⟩⟩, differ⟩
   rw [hpa, hpb]
   exact ⟨pol₁, pol₂⟩
 
