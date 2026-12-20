@@ -66,5 +66,56 @@ theorem Same.frame {r : LaunchRecord} {F W : VA → Prop} {n : Nat} {v : UserSid
   intro x hx hw hn
   exact (eq.bytes x ⟨x,sub x hx,rfl⟩).symm.trans (frame.2 x hx hw hn)
 
+section
+
+
+variable {main : Nat} {ret : VA} {P : VA → Prop} {Config : LinuxK → State → Prop}
+  {k l m : LinuxK} {s z t : State} {ps xs : List RunStep}
+  {ks qs : List LinuxK} {os ls : List Source}
+
+private theorem uniqueStep {p q : RunStep} {o a : Source}
+    (hp : user main k p o l) (hq : user main k q a m) (pre : p.pre = q.pre) :
+    p = q ∧ l = m := by
+  obtain ⟨_,pn,pk,pe,kl,pc,_⟩ := hp
+  obtain ⟨_,qn,qk,qe,km,qc,_⟩ := hq
+  unfold SailCycleV42 at pc qc
+  rw [pre,qc] at pc
+  have post : p.post = q.post := by injection pc with _ h; exact h.symm
+  refine ⟨?_,kl.symm.trans km⟩
+  cases p
+  cases q
+  simp only [RunStep.mk.injEq]
+  exact ⟨pn.trans qn.symm,pe.trans qe.symm,pk.trans qk.symm,pre,post⟩
+
+/-- A pure execution that has not yet returned is a prefix of any
+returning pure execution from the same state. This uses determinism of
+the full cycle, including its initial SEE reset, only on the pure side. -/
+theorem userPrefix (ref : PathOf (user main) k s ps ks os l z)
+    (last : CardReturned ret z) (run : PathOf (user main) k s xs qs ls m t)
+    (before : ∀ st ∈ xs, ¬ CardReturned ret st.pre) : xs <+: ps := by
+  induction ref generalizing xs qs ls with
+  | nil =>
+    cases run with
+    | nil => exact ⟨[],rfl⟩
+    | @cons _ _ _ _ _ q _ _ _ _ eq _ _ =>
+      exact (before q (by simp) (eq.symm ▸ last)).elim
+  | @cons _ _ _ _ _ p _ rest _ _ eq step _ ih =>
+    cases run with
+    | nil => exact ⟨_,rfl⟩
+    | @cons _ _ _ _ _ q _ tail _ _ eq' step' next =>
+      obtain ⟨rfl,rfl⟩ := uniqueStep step step' (eq.trans eq'.symm)
+      obtain ⟨ys,rfl⟩ := ih last next (fun a ha => before a (List.mem_cons_of_mem _ ha))
+      exact ⟨ys,rfl⟩
+
+/-- The instruction supplier need only cover one reference path to
+first return. This does not bound the length of interrupted executions. -/
+theorem coverage_iff_supported (ref : PathOf (user main) k s ps ks os k z)
+    (last : CardReturned ret z) (first : ∀ p ∈ ps, ¬ CardReturned ret p.pre) :
+    Coverage main P Config k s ret ↔ Supported P Config k ps := by
+  refine ⟨fun cover => cover _ _ _ _ ref first,?_⟩
+  intro supported xs qs ls t run before p hp
+  exact supported p ((userPrefix ref last run before).subset hp)
+
+end
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end
