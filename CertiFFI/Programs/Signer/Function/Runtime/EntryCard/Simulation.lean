@@ -82,7 +82,7 @@ private theorem advance (h : candidate r D P Config l st o q)
 /-- The pre-state and kernel index at each position satisfy the same
 configuration that was threaded through the simulation. -/
 @[expose] def Configured (C : LinuxK → State → Prop) (xs : List RunStep) (ks : List LinuxK) : Prop :=
-  ∀ i st k, xs[i]? = some st → ks[i]? = some k → C k st.pre
+  ∀ (i : Nat) (st : RunStep) (k : LinuxK), xs[i]? = some st → ks[i]? = some k → C k st.pre
 
 private theorem Configured.cons {C : LinuxK → State → Prop} {st : RunStep}
     {xs : List RunStep} {l : LinuxK} {ks : List LinuxK}
