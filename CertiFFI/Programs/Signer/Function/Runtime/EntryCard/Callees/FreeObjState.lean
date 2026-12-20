@@ -43,7 +43,11 @@ theorem copy_edit (l : Loc) (r : Regs) (pc : BitVec 64) (g : Vector (BitVec 64) 
   | field f => cases f <;> first | rfl | exact absurd rfl h2
   | pstate f => cases f <;> rfl
   | vlow i =>
-    simp only [Loc.copy, editRegs, IsaWitness.Std.UserView.LocAlg.vlow_merge_self]; simp
+    have maskedSelf {n : Nat} (m z : BitVec n) : (z &&& ~~~m) ||| (z &&& m) = z := by
+      ext j hj
+      simp only [BitVec.getElem_or, BitVec.getElem_and, BitVec.getElem_not]
+      cases m[j] <;> simp
+    simp only [Loc.copy, editRegs, maskedSelf]; simp
   | _ => simp [Loc.copy, editRegs, IsaWitness.Std.UserView.LocAlg.regmap_set_self]
 
 theorem agree_edit {ls : List Loc} (r : Regs) (pc : BitVec 64) (g : Vector (BitVec 64) 31)

@@ -150,7 +150,7 @@ theorem freeOk : FreeObj.Ent.Ok E where
   owner := show freeEnt.own = freeEnt.tls by decide +kernel
   used2 := show 2 ≤ freeEnt.used.toNat by decide +kernel
   bAl := show freeEnt.b.toNat % 4096 = 0 by decide +kernel
-  bLo := show freeEnt.b.toNat + 0x473dc8 ≤ 2 ^ 55 by decide +kernel
+  bLo := by decide +kernel
   aAl := show freeEnt.a.toNat % 8 = 0 by decide +kernel
   aLo := show freeEnt.a.toNat + 8 ≤ 2 ^ 55 by decide +kernel
   pgAl := show freeEnt.pg.toNat % 8 = 0 by decide +kernel
