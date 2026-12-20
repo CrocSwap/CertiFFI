@@ -249,8 +249,8 @@ private theorem footprint : ∀ v, iscFv record args.pa args.sp0 v → SignerFoo
 private theorem outside : ∀ x ∈ iscCallees record, ∀ j : Fin x.2,
     args.ret ≠ x.1 + BitVec.ofNat 64 j.val := by decide +kernel
 
-/-- **XI is inhabited.** -/
-theorem iscEntryWitness : IscEntryWitness := by
+/-- XI holds of the constructed state. -/
+theorem iscEntryAt : XI record args kernel cs := by
   have system : iscSysW base args cs := by
     have leaves : ∀ i : Fin 64,
         (pageClass (page (args.pa + 8 + BitVec.ofNat 64 i.val))).isSome = true := by decide +kernel
@@ -281,8 +281,26 @@ theorem iscEntryWitness : IscEntryWitness := by
     unfold IsaWitness.Std.Leak.el0WritePA?
     rw [Option.isSome_map]
     exact w
-  exact ⟨record,args,kernel,cs,env,footprint,by decide +kernel,
+  exact ⟨env,footprint,by decide +kernel,
     fun x hx j hj => outside x hx ⟨j,hj⟩,entry,system,quiet,by decide +kernel,image,rt,warm⟩
+
+/-- **XI is inhabited.** -/
+theorem iscEntryWitness : IscEntryWitness := ⟨record,args,kernel,cs,iscEntryAt⟩
+
+/-- XI is inhabited by a state whose registers match a core of the chip. -/
+theorem iscEntryChipWitness :
+    ∃ r e k s, XI r e k s ∧ ∃ i : Fin 20,
+      IsaWitness.Chip.CoreMatches (IsaWitness.Chip.GB10.core i) s.regs := by
+  have regs : ∀ m : Memory, (Seal.ArchWitness.initial .canonical m).regs =
+      (Seal.ArchWitness.initial .canonical ∅).regs := fun _ => rfl
+  have chip : IsaWitness.Chip.CoreMatches
+      (IsaWitness.Chip.GB10.core IsaWitness.ModelIface.Step.Leak.L3A.Mapped.witnessPe)
+      cs.regs := by
+    have eq : cs.regs = (Seal.ArchWitness.initial .canonical ∅).regs :=
+      regs (Seal.ArchWitness.memoryOf .canonical)
+    rw [eq]
+    exact (Seal.ArchWitness.core (bt := .canonical)).1
+  exact ⟨record,args,kernel,cs,iscEntryAt,_,chip⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical
 end
