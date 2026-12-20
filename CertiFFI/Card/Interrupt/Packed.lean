@@ -48,22 +48,35 @@ structure RefRun (p : RunStep) (w : BitVec 32) (a b : State) : Prop where
   decode : (__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a = .ok () b
   done : EndOfInstructionPost b p.post
 
-/-- A ready reference state whose given cycle returns to EL0. `late`
-excludes the early end of an instruction through a taken exception that
-stays at EL0. -/
+/-- `late` excludes the early end of an instruction through a taken
+exception that stays at EL0, at the reached decoder input only. -/
+theorem RefRun.ofDecoded {p : RunStep} {w : BitVec 32} {a b : State}
+    {d : DecodedForm IsaWitness.Release.Export.FormInventory.fullInventory}
+    (h : CertiFFI.Card.Walk.Decoded p.pre p.post w a b d)
+    (late : ∀ x : State, (__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a =
+      .error (.User (.Error_ExceptionTaken ())) x → x.regs.PSTATE.EL ≠ 0#2) :
+    RefRun p w a b := by
+  rcases h.result with ok | ⟨taken,low⟩
+  · exact ⟨h.reach,h.running,h.exec,ok,h.done⟩
+  · exact (late b taken low).elim
+
+/-- A ready reference state whose given cycle returns to EL0. -/
 theorem RefRun.ofReady {p : RunStep} {pc : BitVec 64} {w : BitVec 32}
     (ready : CertiFFI.Card.Walk.Ready p.pre pc w)
     (plain : CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (cycle : SailCycleV42 Rat p.pre p.post) (el : p.post.regs.PSTATE.EL = 0#2)
-    (late : ∀ a b : State, (__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a =
-      .error (.User (.Error_ExceptionTaken ())) b → b.regs.PSTATE.EL ≠ 0#2) :
+    (late : ∀ (a x : State) (d : DecodedForm IsaWitness.Release.Export.FormInventory.fullInventory),
+      (∃ f drawn, ReachExec (resetSeeV42 p.pre) f a drawn w) →
+      classify IsaWitness.Release.Export.FormInventory.fullInventory w = some d →
+      UserReady d.form a → CycleExecReady a →
+      (__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a =
+        .error (.User (.Error_ExceptionTaken ())) x → x.regs.PSTATE.EL ≠ 0#2) :
     ∃ a b d, RefRun p w a b ∧
       classify IsaWitness.Release.Export.FormInventory.fullInventory w = some d ∧
       UserReady d.form a := by
   obtain ⟨a,b,d,h⟩ := ready.decoded plain cycle el
-  rcases h.result with ok | ⟨taken,low⟩
-  · exact ⟨a,b,d,⟨h.reach,h.running,h.exec,ok,h.done⟩,h.form,h.ready⟩
-  · exact (late a b taken low).elim
+  exact ⟨a,b,d,RefRun.ofDecoded h (fun x => late a x d h.reach h.form h.ready h.exec),
+    h.form,h.ready⟩
 
 end CertiFFI.Card.Interrupt.Replay
 end
