@@ -3,8 +3,6 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.EntryCT0
 public import CertiFFI.Card.Rules.Release.TwoRun.CycleFetchPairHDE
 public import CertiFFI.Card.Rules.Release.Export.LineCert.FetchReadyOfReady
-public import IsaWitness.ModelIface.Step.Export.TwoRunFetch
-public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.WalkCongr.EdscrHdeCore
 
 /-!
 # CT0 entry card: both entries have one secret set (D2783 review L3)
@@ -29,12 +27,31 @@ attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S
 
 variable {r : LaunchRecord} {k₁ k₂ : LinuxK} {s₁ s₂ : State} {e₁ e₂ : LArgs}
 
+open Sail Sail.ConcurrencyInterfaceV1 ArmFull in
+/-- Registers that differ only in user content agree on the walk registers. A local copy of
+`WalkCongr.walkRegsEq_of_userContentRegsEq`, which is not in the card vocabulary (C-card G2). -/
+theorem walkRegsEq_of_content {r1 r2 : Regs} (h : IsaWitness.Std.Leak.UserContentRegsEq r1 r2) :
+    IsaWitness.ModelIface.Step.TwoRun.WalkCongr.WalkRegsEq r1 r2 := by
+  rw [IsaWitness.Std.Leak.UserContentRegsEq] at h
+  rw [h]
+  refine ⟨by simp [IsaWitness.Std.Leak.userContentOf, _root_.publicPstate], rfl, rfl, rfl, ?_,
+    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
+    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
+  intro reg hreg
+  have ⟨h1, h2, h3, h4⟩ : reg ≠ .TPIDR_EL0 ∧ reg ≠ .TPIDR2_EL0 ∧
+      reg ≠ .SPSR_EL1 ∧ reg ≠ .SPSR_EL2 :=
+    ⟨(fun e => by subst e; cases hreg), (fun e => by subst e; cases hreg),
+     (fun e => by subst e; cases hreg), (fun e => by subst e; cases hreg)⟩
+  simp only [IsaWitness.Std.Leak.userContentOf, Register.TPIDR_EL0, Register.TPIDR2_EL0,
+    Register.SPSR_EL1, Register.SPSR_EL2, Regs.ref_BitVec_64, RegMap.set, h1, h2, h3, h4,
+    ite_false]
+
 /-- The two entries share every translation configuration. -/
 theorem CT0X.cfg_eq (X : CT0X r k₁ k₂ s₁ s₂ e₁ e₂) (va : BitVec 64) :
     cfgAt s₁ va = cfgAt s₂ va :=
   CertiFFI.Card.Rules.Release.TwoRun.cfgAt_eq_of_walkRegsEqHDE_closed
     (IsaWitness.ModelIface.Step.TwoRun.WalkCongr.walkRegsEqHDE_of_walkRegsEq
-      (IsaWitness.ModelIface.Step.TwoRun.WalkCongr.walkRegsEq_of_userContentRegsEq X.content)) va
+      (walkRegsEq_of_content X.content)) va
 
 /-- The two entries translate alike: every walk of the first reads only public bytes. -/
 theorem CT0X.translate_eq (X : CT0X r k₁ k₂ s₁ s₂ e₁ e₂) {v : BitVec 64} {c : Cfg}

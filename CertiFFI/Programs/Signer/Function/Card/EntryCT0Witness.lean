@@ -6,8 +6,6 @@ public import CertiFFI.Card.Rules.Release.Export.LineCert.FetchReadyOfReady
 import CertiFFI.Card.Bridge.ModelIface.Step.Export.HalfA6
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Witness
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Callees.FreeObjState
-public import IsaWitness.Cycle.Export.InstructionFacts.Proof.S3V2.StraddleWriteP
-public import IsaWitness.Cycle.Export.FetchReadAgree
 
 /-! D2781. Non-vacuity of the CT0 entry card: one X pair whose secrets differ. The first
 entry is the generated seal route's comparator entry. The second is the same state with one
@@ -235,11 +233,9 @@ theorem update_away {t : State}
     (ho : okResult (translate c (memOf t) rdAcc v) = some (pa, u)) :
     ∀ w, u = some w → ∀ i < 8, w.addr + i ≠ q := by
   intro w hw i hi
-  obtain ⟨at', nG, gp, alts⟩ := IsaWitness.Cycle.Proof.User.Translation.okResult_some ho
+  rw [hw] at ho
   have mem : w.addr ∈ (translate c (memOf t) rdAcc v).reads :=
-    IsaWitness.Std.MemModel.Bridge.WalkDisj.update_addr_mem_reads c (memOf t) rdAcc v
-      (alt := { outcome := .ok pa at' nG gp, update := u })
-      (by rw [alts]; exact List.mem_singleton_self _) hw
+    IsaWitness.Std.Mem.Store.readUpdate_in_reads c (memOf t) rdAcc v ho
   exact Ne.symm (readPA_not_desc rdd hr hc rdAcc w.addr mem i hi)
 
 /-- After the edit, a byte whose PA is not `q` reads as before. -/
