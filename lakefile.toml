@@ -9,12 +9,12 @@ moreLeanArgs = ["-j1", "-M12288", "-EhasSorry"]
 [[require]]
 name = "IsaWitness"
 git = "/home/doug/fleet/repos/IsaWitness"
-rev = "b24a093b9d7fb41552d2fcc58f6e9ceed554df80"
+rev = "4071589cedaae3bb6b51b7b6e13528c670537eb5"
 
 [[require]]
 name = "OSWitness"
 git = "/home/doug/fleet/repos/OSWitness"
-rev = "707a2d5d23c475ab0d3594f5c89b4320c673eb8f"
+rev = "5860630c88ca5519b2f9407d18e8162313b3b91a"
 
 [[lean_lib]]
 name = "CertiFFI.Abi"
