@@ -65,7 +65,7 @@ attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
 local notation "L" => (layout Places.p585.pc)
 
 /-- The entry of `lean_free_object` at the witness's load base. -/
-@[expose] def freePC : VA := 0x6e535c#64
+@[expose] def freePC : VA := BitVec.ofNat 64 bias + FreeObj.foEntry
 /-- The block: a zero-header heap word of the thread's page. -/
 @[expose] def freeBlock : VA := 0x20030040#64
 /-- The initial registers with `X0` at the block. -/

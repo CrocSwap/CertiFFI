@@ -6,7 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Program.Free
 public import CertiFFI.Card.Entry.Transfer
 
 /-! D2712. The direct free's entry predicate is inhabited by the witness's initial machine state
-with the PC moved to `lean_free_object` and `X0` pointing at a block of the thread's own page.
+with the PC moved to `lean_free_object` (the load base plus the generated entry offset) and `X0` pointing at a block of the thread's own page.
 Memory, translation and every other register are those of the initial state. The block is a
 free-list block with a zero header word, not an object the program allocated: `XF` asks for the
 header tag, the page owner and the `used` count, not for liveness. The return address is the
@@ -83,7 +83,8 @@ private theorem mfPage : ∀ i : Fin 84,
   decide +kernel
 
 /-- A generated slice of the image is a slice of a code image. -/
-private theorem piece (base : VA) (img : Nat → BitVec 8) (off N n : Nat) (f : Nat → BitVec 8)
+private theorem piece (base : VA) (img : Nat → BitVec 8) (off : Nat) {N n : Nat}
+    {f : Nat → BitVec 8}
     (v : ∀ i, i < n → virtualByte (BitVec.ofNat 64 (bias + N) + BitVec.ofNat 64 i) = f i)
     (a : ∀ j : Fin n, base + BitVec.ofNat 64 (off + j.val) =
         BitVec.ofNat 64 (bias + N) + BitVec.ofNat 64 j.val ∧ f j.val = img (off + j.val)) :
@@ -96,10 +97,10 @@ private theorem piece (base : VA) (img : Nat → BitVec 8) (off N n : Nat) (f : 
 private theorem foOrigin (i : Nat) (h : i < 116) :
     virtualByte (freeEnt.b + FreeObj.foEntry + BitVec.ofNat 64 i) = FreeObj.foImg i := by
   by_cases lo : i < 64
-  · have p := piece (freeEnt.b + FreeObj.foEntry) FreeObj.foImg 0 3035996 64 bytes_freeObject0
+  · have p := piece (freeEnt.b + FreeObj.foEntry) FreeObj.foImg 0
       virtual_freeObject0 (by decide +kernel) i lo
     simpa using p
-  · have p := piece (freeEnt.b + FreeObj.foEntry) FreeObj.foImg 64 3036060 52 bytes_freeObject64
+  · have p := piece (freeEnt.b + FreeObj.foEntry) FreeObj.foImg 64
       virtual_freeObject64 (by decide +kernel) (i - 64) (by omega)
     rw [show 64 + (i - 64) = i by omega] at p
     exact p
@@ -107,10 +108,10 @@ private theorem foOrigin (i : Nat) (h : i < 116) :
 private theorem mfOrigin (i : Nat) (h : i < 84) :
     virtualByte (freeEnt.b + FreeObj.mfEntry + BitVec.ofNat 64 i) = FreeObj.mfImg i := by
   by_cases lo : i < 64
-  · have p := piece (freeEnt.b + FreeObj.mfEntry) FreeObj.mfImg 0 1240252 64 bytes_miFree0
+  · have p := piece (freeEnt.b + FreeObj.mfEntry) FreeObj.mfImg 0
       virtual_miFree0 (by decide +kernel) i lo
     simpa using p
-  · have p := piece (freeEnt.b + FreeObj.mfEntry) FreeObj.mfImg 64 1240316 20 bytes_miFree64
+  · have p := piece (freeEnt.b + FreeObj.mfEntry) FreeObj.mfImg 64
       virtual_miFree64 (by decide +kernel) (i - 64) (by omega)
     rw [show 64 + (i - 64) = i by omega] at p
     exact p
