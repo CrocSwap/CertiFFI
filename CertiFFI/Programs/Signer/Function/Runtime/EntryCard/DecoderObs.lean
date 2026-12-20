@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Interrupt.Hidden
 public import CertiFFI.Card.Interrupt.RetireReplay
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.ReadInventory
+public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.TemplateWitness
 
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
@@ -12,10 +13,6 @@ set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
 
 def decoderObs : List Loc := decoderReads ++ retireReads
-
-theorem decoderCovered : Covered decoderReads := by
-  unfold Covered
-  decide +kernel
 
 theorem decoderSplit : SplitReads decoderReads := by
   unfold SplitReads
