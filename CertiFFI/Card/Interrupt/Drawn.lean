@@ -34,10 +34,11 @@ theorem drawn {α : Type} {u : Undef α} (pure : u.Pure) (site : Nat) {I : State
   injection eq' with _ es
   subst es
   obtain ⟨w, a1, eqa, regsa, mema⟩ := drawPure pure site a
-  refine ⟨w, a1, eqa, ⟨⟨?_, ?_, ?_⟩, ?_⟩, regs ▸ g r inv, trivial⟩
+  refine ⟨w, a1, eqa, ⟨⟨?_, ?_, ?_, ?_⟩, ?_⟩, regs ▸ g r inv, trivial⟩
   · rw [regs, regsa]; exact rel.1.agree
   · rw [regs]; exact rel.1.left
   · rw [regsa]; exact rel.1.right
+  · rw [regs, regsa]; exact rel.1.written
   · rw [mem, mema]; exact rel.2
 
 /-- The access descriptor draw is pure. -/
