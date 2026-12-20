@@ -51,8 +51,8 @@ private theorem pcEq (regs : userRegs s = userRegs t)
   have eq := congrArg (fun u => u.pc) regs
   simpa only [userRegs,IsaWitness.Std.UserView.projRegs,a,b,beq_self_eq_true,ite_true] using eq
 
-/-- A local retirement, a precise retry or an OS-only action. -/
-def FetchAttempt (st : RunStep) (o : Source) : Prop :=
+/-- A current-PC check for either kind of instruction attempt. -/
+@[expose] def FetchAttempt (st : RunStep) (o : Source) : Prop :=
   (o = .user ∨ ∃ t, o = .entry t) → NoResidual.AtFetch st.pre
 
 private theorem advance (h : candidate r D P Config l st o q) (attempt : FetchAttempt st o)
