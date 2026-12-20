@@ -127,6 +127,6 @@ theorem Visit.simd {L : Layout} {s : State} {p : Point} {m : Bytes}
   have cp : Agree [.bBitVec_64 .CPTR_EL2] (seeReset s).regs a.regs :=
     reachExec_agree (by decide +kernel) IsaWitness.Export.S4.s4_fetchInstr (reachFetchHyp B.H) reach
   exact fixed a.regs (agree_comp h.track.controls ag)
-    ((TwoRunRegAgree.agree_bank64 cp (reg := .CPTR_EL2) (by decide)).symm.trans h.fp)
+    ((TwoRunRegAgree.agree_bank64 cp (reg := .CPTR_EL2) (by decide)).symm.trans (h.fp .CPTR_EL2 (by decide)))
 end CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 end

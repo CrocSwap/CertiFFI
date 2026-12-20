@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Runtime.Entry.Canonical.Walk.Marked
 public import CertiFFI.Programs.Signer.Function.Runtime.Entry.Canonical.Walk.Core
 
 @[expose] public noncomputable section
@@ -114,7 +115,7 @@ structure Input (e : Ent) (s : State) : Prop where
   p6 : LineCert.LdpView (e.a + 56) e.l6 e.l7 (seeReset s)
 
 theorem prefixRun (h : Front C e 0 s) (a : Input e s) :
-    ∃ t, C.Read 11 s t ∧ Front C e 11 t := by
+    ∃ t, C.Read 11 s t ∧ Marked C (Front C e) 0 11 s t ∧ Front C e 11 t := by
   obtain ⟨_,r0,h1⟩ := ld0 h a.p0
   obtain ⟨_,r1,h2⟩ := ld1 h1 (Context.pairKeep r0 a.p1)
   have c2 := r0.append r1
@@ -136,7 +137,9 @@ theorem prefixRun (h : Front C e 0 s) (a : Input e s) :
   have c10 := c9.append r9
   obtain ⟨_,r10,h11⟩ := or10 h10
   have c11 := c10.append r10
-  exact ⟨_,c11,h11⟩
+  exact ⟨_,c11,Marked.one (I := Front C e) (i := 0) r0 h
+    |>.push r1 h1 |>.push r2 h2 |>.push r3 h3 |>.push r4 h4 |>.push r5 h5
+    |>.push r6 h6 |>.push r7 h7 |>.push r8 h8 |>.push r9 h9 |>.push r10 h10,h11⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical.Walk
 end

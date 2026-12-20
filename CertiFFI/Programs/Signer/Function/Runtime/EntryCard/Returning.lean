@@ -41,7 +41,7 @@ theorem ltbReturning {r : LaunchRecord} {D : DeploymentConstraints r.os}
     {Config : LinuxK → State → Prop} {e k s} (x : XL r e k s)
     (valid : Config k s)
     (cover : Coverage r.main (SignerFootprint r) Config k s e.ret)
-    {xs ks os l t} (actual : PathOf (candidate r D (SignerFootprint r) Config) k s xs ks os l t)
+    {xs ks os l t} (actual : PathOf (atConfig r D (SignerFootprint r) Config) k s xs ks os l t)
     (done : CardReturned e.ret t) (first : ∀ st ∈ xs, ¬ CardReturned e.ret st.pre) :
     t.regs.gpr[0] = (e.a.lessThanBit e.b).toBitVec ∧
     CertiFFI.Card.CardFrame r.os.space (SignerFootprint r) (fun _ => False) 0
@@ -60,7 +60,7 @@ theorem ltbReturning {r : LaunchRecord} {D : DeploymentConstraints r.os}
   obtain ⟨_,_,_,_,_,_,_,_,_,_,all⟩ :=
     transfer (r := r) (D := D) (post := post) (lessThanBit r e k s x)
       valid cover (stable_constant _) transport
-  obtain ⟨_,_,result,writes⟩ := all _ _ _ _ _ actual done first
+  obtain ⟨_,_,_,result,writes⟩ := all _ _ _ _ _ actual done first
   refine ⟨result.1,result.2,?_⟩
   intro i st o hst ho v changed
   obtain ⟨_,impossible,_⟩ := writes i st o hst ho v changed

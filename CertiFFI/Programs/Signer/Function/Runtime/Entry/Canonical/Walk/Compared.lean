@@ -34,18 +34,20 @@ variable {k : LinuxK} {xi : XI r e k s} {z u : State}
 structure Compared (xi : XI r e k s) (a : IscRt) (u t z y : State) : Prop where
   alloc : Allocated xi a u t
   stores : (caller xi).Run (reserve a e) 10 t z
+  marked : Marked (caller xi) (Building (caller xi) (blockArgs r t)) 0 10 t z [0,6,8]
   entry : AtCompare xi (blockArgs r t) z
   call : (caller xi).Read 35 z y
   cur : (caller xi).At 36 y
   post : CalleeSummary.Returns (compareSpec r a (mainArgs r e s)) z y
+  visits : ∀ P Config, ComparatorForms r.main P Config k z → Supplied r.main P Config k z y
 
 theorem throughCompare (xi : XI r e k s) (w : Warm a r e s) (alloc : Callees.AllocProgress)
     (pass : passes (args e.a r.base s) = true) :
     ∃ u t z y, Compared xi a u t z y := by
   obtain ⟨u,t,h⟩ := allocate xi w alloc pass
-  obtain ⟨z,p,c⟩ := toCompare h w
-  obtain ⟨y,q,cur,res⟩ := compareRun h w c p
-  exact ⟨u,t,z,y,h,p,c,q,cur,res⟩
+  obtain ⟨z,p,marked,c⟩ := toCompare h w
+  obtain ⟨y,q,cur,res,vis⟩ := compareRun h w c p
+  exact ⟨u,t,z,y,h,p,marked,c,q,cur,res,vis⟩
 
 variable {y : State}
 

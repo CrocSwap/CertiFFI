@@ -35,6 +35,8 @@ abbrev mainArgs (r : LaunchRecord) (e : IscE Scalar) (s : State) :=
 theorem reachAlloc {k : LinuxK} (xi : XI r e k s) (w : Warm a r e s)
     (pass : passes (args e.a r.base s) = true) :
     ∃ t, (caller xi).Run (mainArgs r e s).foot 24 s t ∧
+      (∃ m, Marked (caller xi) (Front (caller xi) (args e.a r.base s)) 0 13 s m ∧
+        Marked (caller xi) (Saving (caller xi) (mainArgs r e s)) 13 24 m t [13,14,15,16]) ∧
       AtAlloc (caller xi) (mainArgs r e s) (Alloc.warmWord 0) t ∧
       Callees.XA r (SignerFootprint r) (allocArgs r a t) k t := by
   have sp : (mainArgs r e s).sp = e.sp0 := xi.entry.2
@@ -44,11 +46,11 @@ theorem reachAlloc {k : LinuxK} (xi : XI r e k s) (w : Warm a r e s)
   have site : (caller xi).code (r.base + allocOff) (Alloc.warmWord 0) :=
     .inr (.inl ⟨rfl,rfl⟩)
   have low := offsetLow xi.image (off := allocOff) (by decide)
-  obtain ⟨t,run,atCall⟩ := toAlloc front (inputOfEntry (e := e) (s := s) r.base xi.entry xi.system.1.1)
+  obtain ⟨t,run,marked,atCall⟩ := toAlloc front (inputOfEntry (e := e) (s := s) r.base xi.entry xi.system.1.1)
     (fun q _ => el0ReadByte_seeReset s q) pass
     (narrowText (safeCaller xi w) (stackHit w sp)) (stackSpace xi w sp) rfl
     (show (r.base + allocOff).toNat < 2^55 by omega) site
-  exact ⟨t,run,atCall,allocPre (C := caller xi) (m := mainArgs r e s) xi w rfl rfl sp run atCall⟩
+  exact ⟨t,run,marked,atCall,allocPre (C := caller xi) (m := mainArgs r e s) xi w rfl rfl sp run atCall⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical.Walk
 end

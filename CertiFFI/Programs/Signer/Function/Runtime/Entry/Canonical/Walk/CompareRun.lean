@@ -43,9 +43,10 @@ theorem compareOutside (xi : XI r e k s) :
 theorem compareRun (h : Allocated xi a u t) (w : Warm a r e s)
     (c : AtCompare xi (blockArgs r t) z) (p : (caller xi).Run (reserve a e) 10 t z) :
     ∃ y, (caller xi).Read 35 z y ∧ (caller xi).At 36 y ∧
-      CalleeSummary.Returns (compareSpec r a (mainArgs r e s)) z y := by
+      CalleeSummary.Returns (compareSpec r a (mainArgs r e s)) z y ∧
+      ∀ P Config, ComparatorForms r.main P Config k z → Supplied r.main P Config k z y := by
   have pre := comparePre h w c p
-  obtain ⟨xs,ks,os,y,path,len,inside,ret,res,fr,walk,wr⟩ :=
+  obtain ⟨xs,ks,os,y,path,len,inside,ret,res,fr,walk,wr,vis⟩ :=
     lessThanBitCall r.main k pre c.cur.ready.atPC c.cur.ready.el c.cur.ready.quiet
   have ag : Agree rebuildLocs (seeReset z).regs (seeReset y).regs :=
     fun l hl => fr.2.1 l (List.mem_append_left _ hl)
@@ -56,7 +57,7 @@ theorem compareRun (h : Allocated xi a u t) (w : Warm a r e s)
     exact compareOutside xi pos
   have ls := (systemAtCall xi.system.1.1 xi.quiet ((h.run w).append p).agree c.cur c.enc).ls64
   refine ⟨y,⟨⟨xs,⟨ks,os,path⟩,Nat.le_of_eq len,miss,wr⟩,walk,ag,fr.1.2.2,
-    fr.1.2.1.2.2.2.2.2.2,ret.2.2.2.2.1⟩,?_,ret⟩
+    fr.1.2.1.2.2.2.2.2.2,ret.2.2.2.2.1⟩,?_,ret,vis⟩
   exact resume c.cur c.live.2.2.2 ((caller xi).sites 36 (by decide) static_36) ret.1
     ret.2.2.2.2.2.1 ret.2.2.2.2.2.2 ((featureEq (s := z) (t := y) ag .FEAT_LS64).trans ls)
     res walk (fun q b site j hj => fr.2.2.2 _ ((caller xi).textLow q b site j hj))

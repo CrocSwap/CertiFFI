@@ -42,16 +42,21 @@ structure Allocated (xi : XI r e k s) (a : IscRt) (u t : State) : Prop where
   call : (caller xi).Run (allocArgs r a u).foot 27 u t
   cur : (caller xi).At 26 t
   post : Callees.allocPost r (allocArgs r a u) k u t
+  marked : ∃ m, Marked (caller xi) (Front (caller xi) (args e.a r.base s)) 0 13 s m ∧
+    Marked (caller xi) (Saving (caller xi) (mainArgs r e s)) 13 24 m u [13,14,15,16]
+  xa : Callees.XA r (SignerFootprint r) (allocArgs r a u) k u
+  visits : ∀ Config, Coverage r.main (SignerFootprint r) Config k u (allocArgs r a u).g0[30] →
+    Supplied r.main (SignerFootprint r) Config k u t
   granted : ∃ xs, Segment r.main k e.ret (iscWrites r e a) 51 s t xs ∧ gotBlock r a xs
 
 theorem allocate (xi : XI r e k s) (w : Warm a r e s) (alloc : Callees.AllocProgress)
     (pass : passes (args e.a r.base s) = true) : ∃ u t, Allocated xi a u t := by
-  obtain ⟨u,pre,entry,xa⟩ := reachAlloc xi w pass
-  obtain ⟨t,run,cur,post,ys,b,g⟩ := returnAlloc xi w entry xa alloc
+  obtain ⟨u,pre,marked,entry,xa⟩ := reachAlloc xi w pass
+  obtain ⟨t,run,cur,post,vis,ys,b,g⟩ := returnAlloc xi w entry xa alloc
   obtain ⟨xs,p⟩ := pre.steps
   have sp : (mainArgs r e s).sp = e.sp0 := xi.entry.2
   have st := entry.sp.trans (congrArg (· - 64#64) sp)
-  refine ⟨u,t,pre,entry,run,cur,post,xs ++ ys,?_,?_⟩
+  refine ⟨u,t,pre,entry,run,cur,post,marked,xa,vis,xs ++ ys,?_,?_⟩
   · have first : Segment r.main k e.ret (iscWrites r e a) 24 s u xs :=
       p.widen (fun _ _ _ _ _ h => stackPermit w sp h)
     exact first.append (b.widen (fun _ _ _ _ _ h => allocPermit st h))

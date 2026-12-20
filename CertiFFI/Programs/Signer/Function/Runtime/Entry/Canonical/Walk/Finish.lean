@@ -43,7 +43,7 @@ theorem Freed.finish (h : Freed xi a u t z y f v) (w : Warm a r e s)
       CertiFFI.Card.CardFrame r.os.space (iscFv r e.pa e.sp0) (fun _ => False) iscDepth
         k (userSide s) k (userSide b)) k s := by
   have start : Leaving (caller xi) (tailArgs r e s v) 0 v := ⟨h.cur,rfl,h.stack⟩
-  obtain ⟨b,last,back,regs,sp⟩ := leave start (h.restores w) (by rw [h.saved];apply decisionBit)
+  obtain ⟨b,last,_,back,regs,sp⟩ := leave start (h.restores w) (by rw [h.saved];apply decisionBit)
     xi.entry.1.x30 xi.entry.1.retLow
   have front := h.cmp.stores.append (widenRead (h.cmp.call.append h.rc))
   have suffix := (front.append (widen h.call (fun _ => freeStores h.entry.obj))).append (widenRead last)
@@ -66,8 +66,8 @@ theorem complete (alloc : Callees.AllocProgress) (free : Callees.FreeObjProgress
     exact ⟨xs,ks,os,b,path,by omega,out⟩
   | true =>
     obtain ⟨u,t,z,y,h⟩ := throughCompare xi w alloc pass
-    obtain ⟨f,rc,call⟩ := toFree h w
-    obtain ⟨v,run,cur,post⟩ := returnFree h w rc call free
+    obtain ⟨f,rc,_,call⟩ := toFree h w
+    obtain ⟨v,run,cur,post,_⟩ := returnFree h w rc call free
     exact Freed.finish ⟨h,rc,call,run,cur,post⟩ w pass
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical.Walk

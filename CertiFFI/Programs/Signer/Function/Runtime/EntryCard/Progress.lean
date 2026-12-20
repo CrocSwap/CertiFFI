@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Visits
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Defs
 public import CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop.ComparatorReturn
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBitFrame
@@ -51,6 +52,14 @@ open SvebM1b
   ∀ P : State → Prop, (∀ {x y}, P x → Step.Hop x y → P y) →
     P (seeReset s) → P (seeReset t)
 
+/-- Local form obligations are indexed by a strict comparator prefix,
+so the same entry contract recovers the register and memory invariant. -/
+@[expose] def ComparatorForms (main : Nat) (P : VA → Prop) (Config : LinuxK → State → Prop)
+    (k : LinuxK) (s : State) : Prop :=
+  ∀ j, j < 35 → ∀ p : RunStep, RunG (UserCycle Rat Words.invNoLs64) j s p.pre →
+    UserCycle Rat Words.invNoLs64 p.pre p.post →
+    CertiFFI.Card.Walk.cycleEdge main k p .user k → CertiFFI.Card.Interrupt.Form P Config k p
+
 /-- Convert the comparator run to raw actions. Obtain the frame for each
 particular step at its strict prefix, including the final RET. -/
 private theorem path {s u z : State} {n j : Nat} {lb pa pb a b c d e f g h : VA} {img : Image}
@@ -62,7 +71,9 @@ private theorem path {s u z : State} {n j : Nat} {lb pa pb a b c d e f g h : VA}
     (el : u.regs.PSTATE.EL = 0#2) (size : j + n = 35) :
     ∃ xs ks os, OSWitness.Standard.SealStep.PathOf (user main) k u xs ks os k z ∧
       xs.length = n ∧ KeepsWalk u z ∧ ∀ st ∈ xs, SvebM1b.InLine (img.start lb) 35 st.pre.regs._PC ∧
-        ∀ v : VA, v.getLsbD 55 = false → userMem st.pre v = userMem st.post v := by
+        (∀ v : VA, v.getLsbD 55 = false → userMem st.pre v = userMem st.post v) ∧
+        ∃ i < 35, RunG (UserCycle Rat Words.invNoLs64) i s st.pre ∧
+          UserCycle Rat Words.invNoLs64 st.pre st.post := by
   induction run generalizing j with
   | zero => exact ⟨[],[k],[],.nil _ _,rfl,fun _ _ h => h,by simp⟩
   | @succ n u t z step _ ih =>
@@ -82,7 +93,7 @@ private theorem path {s u z : State} {n j : Nat} {lb pa pb a b c d e f g h : VA}
     intro p hp
     rcases List.mem_cons.mp hp with rfl|mem
     · exact ⟨⟨j,lt,pc⟩,
-        fun v low => (frame.2.2.2 v low).symm⟩
+        (fun v low => (frame.2.2.2 v low).symm),j,lt,pre,step⟩
     · exact each p mem
 
 /-- The comparator contract for a caller. Only the local user-cycle
@@ -99,7 +110,8 @@ theorem lessThanBitCall {s : State} {lb pa pb a b c d e f g h : VA} {img : Image
       (∀ st ∈ xs, SvebM1b.InLine (img.start lb) 35 st.pre.regs._PC) ∧
       CalleeSummary.Returns (Comparator.summary lb img pa pb a b c d e f g h) s t ∧
       CalleeSummary.Resumes Rat Words.invNoLs64 s t ∧ Comparator.Frame s t ∧ KeepsWalk s t ∧
-      boundedWrites (fun _ _ => False) xs := by
+      boundedWrites (fun _ _ => False) xs ∧
+      ∀ P Config, ComparatorForms main P Config k s → Supplied main P Config k s t := by
   have hyp := Comparator.hyp_of_pre (lb := lb) (img := img) (pa := pa) (pb := pb)
     (a0 := a) (a1 := b) (a2 := c) (a3 := d) (b0 := e) (b1 := f) (b2 := g) (b3 := h)
     pre pc quiet
@@ -107,10 +119,16 @@ theorem lessThanBitCall {s : State} {lb pa pb a b c d e f g h : VA} {img : Image
   obtain ⟨ret,resume⟩ := Comparator.returns_of_run hyp run
   obtain ⟨xs,ks,os,p,len,walk,each⟩ := path main k hyp run (.zero _) el rfl
   refine ⟨xs,ks,os,t,p,len,fun st mem => (each st mem).1,ret,resume,
-    Comparator.frame_at hyp (Nat.le_refl _) run,walk,?_⟩
+    Comparator.frame_at hyp (Nat.le_refl _) run,walk,?_,?_⟩
+  case refine_2 =>
+    intro P Config forms
+    apply CertiFFI.Card.Walk.Visits.ofPath p
+    intro st mem edge
+    obtain ⟨i,lt,pre,step⟩ := (each st mem).2.2
+    exact supplyOfForm (forms i lt st pre step edge)
   intro left st right split v low changed
   have mem : st ∈ xs := by rw [split]; simp
-  exact False.elim (changed ((each st mem).2 v low))
+  exact False.elim (changed ((each st mem).2.1 v low))
 
 /-- D2710 (a). One uninterrupted execution from every admitted entry.
 All low-half byte observations, including tagged aliases, are unchanged
@@ -123,7 +141,7 @@ theorem lessThanBit : LtbProgress := by
   subst lr
   have pc : s.regs._PC = ltbImg.start r.base :=
     (SvebAbiView.abiView_pc s env.level).symm.trans entry.pc
-  obtain ⟨xs,ks,os,t,p,len,within,retFacts,_,frame,_,writes⟩ :=
+  obtain ⟨xs,ks,os,t,p,len,within,retFacts,_,frame,_,writes,_⟩ :=
     lessThanBitCall (lb := r.base) (img := ltbImg) (pa := pa) (pb := pb)
       (a := a.w0.toBitVec) (b := a.w1.toBitVec) (c := a.w2.toBitVec) (d := a.w3.toBitVec)
       (e := b.w0.toBitVec) (f := b.w1.toBitVec) (g := b.w2.toBitVec) (h := b.w3.toBitVec)
@@ -139,6 +157,26 @@ theorem lessThanBit : LtbProgress := by
   · intro v hv
     change (userMem t v <|> k.stored v) = (userMem s v <|> k.stored v)
     rw [show userMem t v = userMem s v from frame.2.2.2 v hv.1]
+
+theorem XL.coverage {r : LaunchRecord} {e : LArgs} {k : LinuxK}
+    {s : State} {Config : LinuxK → State → Prop} (x : XL r e k s)
+    (forms : ComparatorForms r.main (SignerFootprint r) Config k s) :
+    Coverage r.main (SignerFootprint r) Config k s e.ret := by
+  have pureRun := lessThanBit r e k s x
+  obtain ⟨a,b,pa,pb,ret⟩ := e
+  obtain ⟨env,_,_,_,al,_,entry,sys,_⟩ := x
+  have lr : (track s.regs.gpr).x30 = ret := entry.x30
+  subst lr
+  have pc : s.regs._PC = ltbImg.start r.base :=
+    (SvebAbiView.abiView_pc s env.level).symm.trans entry.pc
+  obtain ⟨_,_,_,t,_,_,_,retFacts,_,frame,_,_,supported⟩ :=
+    lessThanBitCall (lb := r.base) (img := ltbImg) (pa := pa) (pb := pb)
+      (a := a.w0.toBitVec) (b := a.w1.toBitVec) (c := a.w2.toBitVec) (d := a.w3.toBitVec)
+      (e := b.w0.toBitVec) (f := b.w1.toBitVec) (g := b.w2.toBitVec) (h := b.w3.toBitVec)
+      r.main k ⟨entry,sys,al⟩ pc env.level env.pending
+  have returned := retFacts.1
+  have el := (SvebM1b.userKept_el frame.1.2.1).trans env.level
+  exact coverageOfVisits pureRun (supported _ _ forms) ⟨el,returned⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

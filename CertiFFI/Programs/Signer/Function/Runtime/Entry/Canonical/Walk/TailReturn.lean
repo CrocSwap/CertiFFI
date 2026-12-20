@@ -64,7 +64,7 @@ structure Restores (q : Tail.Ent) (s : State) : Prop where
 theorem leave (h : Leaving C q 0 s) (rest : Restores q s)
     (bit : q.g0[20] = 0#64 ∨ q.g0[20] = 1#64)
     (link : q.saved[30] = C.ret) (low : C.ret.toNat < 2^55) :
-    ∃ t, C.Read 8 s t ∧ CardReturned C.ret t ∧ t.regs.gpr = q.gAt 7 ∧
+    ∃ t, C.Read 8 s t ∧ Marked C (Leaving C q) 0 8 s t ∧ CardReturned C.ret t ∧ t.regs.gpr = q.gAt 7 ∧
       t.regs.SP_EL0 = q.sp + 64#64 := by
   obtain ⟨_,a,h1⟩ := skip42 h
   obtain ⟨_,b,h2,z⟩ := cmp46 h1 bit
@@ -78,7 +78,9 @@ theorem leave (h : Leaving C q 0 s) (rest : Restores q s)
   have p := p.append g
   obtain ⟨_,j,h7⟩ := restore51 h6 rest.aligned (rest.fp.afterRead p)
   obtain ⟨t,k,res⟩ := return52 h7 link low
-  exact ⟨t,(p.append j).append k,res⟩
+  exact ⟨t,(p.append j).append k,
+    Marked.one (I := Leaving C q) (i := 0) a h |>.push b h1 |>.push c h2 |>.push d h3
+      |>.push f h4 |>.push g h5 |>.push j h6 |>.push k h7,res⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical.Walk
 end

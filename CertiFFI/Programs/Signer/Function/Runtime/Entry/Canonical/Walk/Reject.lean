@@ -70,7 +70,7 @@ theorem rejectProgress (r : LaunchRecord)
   have h := frontOfEntry r.base entry sys text quiet ls
   have lr : (args e.a r.base s).g0[30] = C.ret :=
     (show s.regs.gpr[30] = e.ret from entry.1.x30).trans ret.symm
-  obtain ⟨t,run,returned,value,regs⟩ :=
+  obtain ⟨t,run,_,returned,value,regs⟩ :=
     early h (inputOfEntry r.base entry sys) lr (by rw [ret]; exact entry.1.retLow) reject
   obtain ⟨xs,path⟩ := run.steps
   rw [← ret]

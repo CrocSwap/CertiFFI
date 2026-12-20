@@ -88,7 +88,9 @@ structure ChecksFor (ls : List Loc) (w : BitVec 32) : Prop where
     | none => true
     | some W => W.effects.calls.all fun k => decide (k ∈ pathCalls)) = true
 
-def fpLocs : List Loc := [.bBitVec_64 .CPTR_EL2]
+/-- Keep the vector trap control and the two GB10 identity fields
+through the concrete entry path. -/
+def fpLocs : List Loc := [.bBitVec_64 .CPTR_EL2, .bBitVec_64 .MIDR_EL1, .bBitVec_64 .REVIDR_EL1]
 
 def KeepsFP (w : BitVec 32) : Prop :=
   FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ fpLocs) w
