@@ -71,14 +71,16 @@ theorem pack24 (h : Saving C e 22 s) :
   rfl
 
 theorem packArgs (h : Saving C e 17 s) :
-    ∃ t, C.Read 6 s t ∧ Saving C e 23 t := by
+    ∃ t, C.Read 6 s t ∧ Marked C (Saving C e) 17 23 s t ∧ Saving C e 23 t := by
   obtain ⟨_,a,h18⟩ := fp19 h
   obtain ⟨_,b,h19⟩ := request20 h18
   obtain ⟨_,c,h20⟩ := pack21 h19
   obtain ⟨_,d,h21⟩ := pack22 h20
   obtain ⟨_,f,h22⟩ := pack23 h21
   obtain ⟨_,g,h23⟩ := pack24 h22
-  exact ⟨_,((((a.append b).append c).append d).append f).append g,h23⟩
+  exact ⟨_,((((a.append b).append c).append d).append f).append g,
+    Marked.one (I := Saving C e) (i := 17) a h |>.push b h18 |>.push c h19
+      |>.push d h20 |>.push f h21 |>.push g h22,h23⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical.Walk
 end

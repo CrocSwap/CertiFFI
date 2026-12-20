@@ -24,12 +24,12 @@ open CertiFFI.Programs.Signer.Spec.Secp256k1
 variable {C : Context} {s t : State} {e : Ent}
 
 theorem throughBranch (h : Front C e 0 s) (v : Input e s) :
-    ∃ t, C.Read 13 s t ∧ t.regs.gpr = e.gAt 13 ∧ t.regs.SP_EL0 = e.sp ∧
+    ∃ t, C.Read 13 s t ∧ Marked C (Front C e) 0 13 s t ∧ t.regs.gpr = e.gAt 13 ∧ t.regs.SP_EL0 = e.sp ∧
       C.At (if passes e then 15 else 13) t := by
-  obtain ⟨_,a,h11⟩ := prefixRun h v
+  obtain ⟨_,a,m,h11⟩ := prefixRun h v
   obtain ⟨_,b,h12,z⟩ := test11 h11
   obtain ⟨_,c,out⟩ := branch12 h12 z
-  exact ⟨_,(a.append b).append c,out⟩
+  exact ⟨_,(a.append b).append c,(m.push b h11).push c h12,out⟩
 
 theorem reject13 (h : Front C e 13 s) :
     ∃ t, C.Read 1 s t ∧ Front C e 14 t := by
@@ -71,14 +71,14 @@ theorem preserved (hs : s.regs.PSTATE.EL = 0#2) (ht : t.regs.PSTATE.EL = 0#2)
 
 theorem early (h : Front C e 0 s) (v : Input e s) (link : e.g0[30] = C.ret)
     (low : C.ret.toNat < 2^55) (reject : passes e = false) :
-    ∃ t, C.Read 15 s t ∧ CardReturned C.ret t ∧ t.regs.gpr[0] = 0#64 ∧
+    ∃ t, C.Read 15 s t ∧ Marked C (Front C e) 0 15 s t ∧ CardReturned C.ret t ∧ t.regs.gpr[0] = 0#64 ∧
       CertiFFI.Card.PreservedV1 (userSide s) (userSide t) := by
-  obtain ⟨u,a,g,sp,cur⟩ := throughBranch h v
+  obtain ⟨u,a,m,g,sp,cur⟩ := throughBranch h v
   simp only [reject,Bool.false_eq_true,↓reduceIte] at cur
   obtain ⟨_,b,h14⟩ := reject13 (C := C) (e := e) (s := u) ⟨cur,g,sp⟩
   obtain ⟨t,c,ret,gt,spt⟩ := return14 h14 link low
   have run := (a.append b).append c
-  refine ⟨t,run,ret,by rw [gt,e.g15_0],
+  refine ⟨t,run,(m.push b ⟨cur,g,sp⟩).push c h14,ret,by rw [gt,e.g15_0],
     preserved h.cur.ready.el ret.1 ?_ (spt.trans h.sp.symm) run.extra⟩
   intro i hi lo _
   rw [gt,h.g,e.g15_hi i lo hi]
