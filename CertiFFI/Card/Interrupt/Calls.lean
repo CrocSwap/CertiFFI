@@ -69,7 +69,8 @@ theorem CallFacts.atCall {m : State} (h : CallFacts P m c) (see : Int)
     (IsaWitness.Std.Translate.Proof.cfgAt_regs_only (IsaWitness.Std.Kit.Closure.WKeep.W ArmFull.Register.SEE see m) s v g).trans
       (IsaWitness.Std.UserView.SeeScope.cfgAt_See m see v)
   have walk : WalkFrame m s :=
-    ⟨cfg, fun _ _ _ _ => by rw [mo], fun _ _ _ _ => by rw [mo], fun _ _ _ _ => by rw [mo]⟩
+    ⟨cfg, fun _ _ _ _ => by rw [mo], fun _ _ _ _ => by rw [mo], fun _ _ _ _ => by rw [mo],
+      fun _ h => by rw [sm]; exact h⟩
   have backed : ∀ q, IsaWitness.Std.Cycle.BackedRam m q → IsaWitness.Std.Cycle.BackedRam s q :=
     fun q b => ⟨by rw [sm]; exact b.1, b.2⟩
   exact {

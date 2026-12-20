@@ -29,7 +29,7 @@ theorem WalkFrame.retarget (h : WalkFrame s t) (cfg : ∀ x, cfgAt u x = cfgAt t
   exact ⟨fun x => (cfg x).trans (h.cfg x),
     fun x d hd a => by rw [eq,h.reads x d hd a],
     fun x d hd a => by rw [eq,h.attrs x d hd a],
-    fun x d hd a => by rw [eq,h.gp x d hd a]⟩
+    fun x d hd a => by rw [eq,h.gp x d hd a],fun _ p => by rw [mem]; exact h.present _ p⟩
 
 theorem finishDataAbort (h : AbortedAt s c acc true v t) (tables : Tables s)
     (host : c.regime = .Regime_EL20) (save : SaveProfile s)
@@ -39,7 +39,16 @@ theorem finishDataAbort (h : AbortedAt s c acc true v t) (tables : Tables s)
       ∀ q, UserByte s q → u.mem.get? q = s.mem.get? q := by
   obtain ⟨scope,gpr,ready,frame,witness,projection⟩ := h
   have data : (acc.acctype == .AccessType_IFETCH) = false := by rw [gpr]; rfl
-  have walk := walkOfNoStore (abortFrame ⟨ready,frame⟩ scope host data witness) tables
+  have present : ∀ q, (s.mem.get? q).isSome → (t.mem.get? q).isSome := by
+    obtain ⟨fault,before,alt,chosen,_,kind,access,regs,mem,run⟩ := witness
+    obtain ⟨_,same,_,bytes,_⟩ := IsaWitness.Std.Leak.AtEL.dataAbort_ready ⟨ready,frame⟩ scope host data regs kind access
+    rw [run] at same
+    cases same
+    intro q hq
+    rw [bytes,mem]
+    exact IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts.applyUpdate_isSome
+      (hMF := SveV1Closed.modelFacts_ForArch) _ _ _ _ hq
+  have walk := walkOfNoStore (abortFrame ⟨ready,frame⟩ scope host data witness) tables present
   obtain ⟨u,done,proj⟩ := abortUserProjection_through_userEnd projection it enc
   refine ⟨u,done,of_abort save proj,?_,?_⟩
   · obtain ⟨_,it',enc',spe,ss⟩ := projection

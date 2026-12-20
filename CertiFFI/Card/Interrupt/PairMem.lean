@@ -26,11 +26,11 @@ variable {P : VA → Prop} {k l : LinuxK} {p : RunStep} {s t r a u b : State}
 
 theorem WalkFrame.toMem (f : WalkFrame s t) : WalkFrame s {s with mem := t.mem} :=
   ⟨fun v => IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts.cfgAt_regs_only
-    (hMF := SveV1Closed.modelFacts_ForArch) s _ v rfl,f.reads,f.attrs,f.gp⟩
+    (hMF := SveV1Closed.modelFacts_ForArch) s _ v rfl,f.reads,f.attrs,f.gp,f.present⟩
 
 theorem walkOfMem (f : WalkFrame s {s with mem := t.mem})
     (cfg : ∀ v, cfgAt t v = cfgAt s v) : WalkFrame s t :=
-  ⟨cfg,f.reads,f.attrs,f.gp⟩
+  ⟨cfg,f.reads,f.attrs,f.gp,f.present⟩
 
 theorem PairMem.start (left : InputFrame s r) (right : InputFrame t a) :
     PairMem P s t r.mem a.mem :=

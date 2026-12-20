@@ -29,7 +29,7 @@ theorem Fault.first {ref : State} (abort : AbortedAt a d y true v t) :
     Replay.TailStop (Fault P s ref) r rn a (.Error_ExceptionTaken ()) t := by
   intro last _
   exact ⟨rfl,a,d,y,v,abort,rfl,⟨fun _ => rfl,fun _ _ _ _ => rfl,
-    fun _ _ _ _ => rfl,fun _ _ _ _ => rfl⟩,fun _ _ diff => (diff rfl).elim⟩
+    fun _ _ _ _ => rfl,fun _ _ _ _ => rfl,fun _ h => h⟩,fun _ _ diff => (diff rfl).elim⟩
 
 theorem DataStart.readFault {low : BitVec (8 * 8)} (h : DataStart P k p l s r a)
     (pa : Cross a v 16 y d)

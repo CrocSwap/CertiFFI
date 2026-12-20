@@ -24,9 +24,10 @@ variable {s t : State} {c : Cfg} {v : VA} {acc : ArmFull.AccessDescriptor}
   {pa n q : Nat}
 
 theorem walkOfAction (f : ActionFrame s t c v acc pa n) (tables : Tables s)
+    (present : ∀ q, (s.mem.get? q).isSome → (t.mem.get? q).isSome)
     (writes : ∀ i < n, UserByte s (pa + i)) : WalkFrame s t := by
   obtain ⟨alt,_,_,plan⟩ := f.plan
-  apply WalkFrame.ofUpdates f.control
+  apply WalkFrame.ofUpdates f.control present
   intro x d cfg
   obtain ⟨valid,frame⟩ := plan cfg
   refine ⟨_,valid,?_⟩
@@ -36,9 +37,10 @@ theorem walkOfAction (f : ActionFrame s t c v acc pa n) (tables : Tables s)
   obtain ⟨u,lo,tr⟩ := writes i hi
   exact tables u _ lo tr x d cfg a y rd j hj
 
-theorem walkOfNoStore (f : ActionFrame s t c v acc 0 0) (tables : Tables s) :
+theorem walkOfNoStore (f : ActionFrame s t c v acc 0 0) (tables : Tables s)
+    (present : ∀ q, (s.mem.get? q).isSome → (t.mem.get? q).isSome) :
     WalkFrame s t :=
-  walkOfAction f tables (fun _ hi => False.elim (Nat.not_lt_zero _ hi))
+  walkOfAction f tables present (fun _ hi => False.elim (Nat.not_lt_zero _ hi))
 
 theorem UserByte.outside {a : IsaWitness.Std.Translate.Access} {alt : Alt}
     (byte : UserByte s q) (tables : Tables s) (cfg : cfgAt s v = some c)
@@ -54,7 +56,12 @@ theorem readEffects {value : BitVec (n * 8)}
     (data : (acc.acctype == .AccessType_IFETCH) = false)
     (post : ReadPost s (translate c (memOf s) (accessOf acc true) v) c.ee n value t) :
     WalkFrame s t ∧ ∀ q, UserByte s q → t.mem.get? q = s.mem.get? q := by
-  refine ⟨walkOfNoStore (readFrame cfg data post) tables,?_⟩
+  refine ⟨walkOfNoStore (readFrame cfg data post) tables ?_,?_⟩
+  · obtain ⟨_,_,_,_,_,_,_,_,mem,_⟩ := post
+    intro q hq
+    rw [mem]
+    exact IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts.applyUpdate_isSome
+      (hMF := SveV1Closed.modelFacts_ForArch) _ _ _ _ hq
   obtain ⟨alt,chosen,_,_,_,_,_,_,frame⟩ := readPost_physFrame post
   intro x byte
   exact frame x fun u hu range => byte.outside tables cfg chosen ⟨u,hu,range⟩

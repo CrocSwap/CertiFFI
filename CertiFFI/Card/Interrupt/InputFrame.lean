@@ -42,7 +42,7 @@ theorem WalkFrame.tables (f : WalkFrame s t) (h : Tables s) : Tables t := by
   exact h v p lo ((f.translated_iff v p).mp tr) y c hc a d rd i hi
 
 theorem WalkFrame.reset (s : State) : WalkFrame s (resetSeeV42 s) := by
-  refine ⟨IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset s,?_,?_,?_⟩ <;> intros <;> rfl
+  refine ⟨IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset s,?_,?_,?_,fun _ h => h⟩ <;> intros <;> rfl
 
 structure InputFrame (s m : State) : Prop where
   regs : userRegs s = userRegs m
@@ -56,11 +56,15 @@ theorem inputOfFetch {c : Cfg} (h : ReachFrame (resetSeeV42 s) t c)
   obtain ⟨alt,upd⟩ := h.memory
   have reset := WalkFrame.reset s
   refine ⟨?_,congrArg (fun p : ArmFull.ProcState => p.EL) h.pstate,
-    reset.trans (WalkFrame.ofUpdates h.control ?_),?_⟩
+    reset.trans (WalkFrame.ofUpdates h.control ?_ ?_),?_⟩
   · rw [← regsOfReset s]
     unfold userRegs
     have zero : (resetSeeV42 s).regs.PSTATE.EL = 0#2 := el
     simp only [h.pstate,h.projected,zero,beq_self_eq_true,↓reduceIte]
+  · intro q hq
+    rw [upd.bytes]
+    exact IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts.applyUpdate_isSome
+      (hMF := SveV1Closed.modelFacts_ForArch) _ _ _ _ hq
   · intro v c' hc
     obtain ⟨valid,memory⟩ := upd.valid hc
     exact ⟨_,valid,fun _ d _ i _ => congrFun memory (d + i)⟩

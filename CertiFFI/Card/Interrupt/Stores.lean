@@ -55,6 +55,18 @@ theorem pairOfScalar {x : BitVec (8 * n)} {res : Result} {ee : Bool}
   obtain ⟨alt,mem,p,a,g,b,ok,regs,bytes,_,_,tail⟩ := h
   exact ⟨alt,mem,p,a,g,b,ok,regs,bytes,tail⟩
 
+private theorem insertsPresent (xs : List Nat) (pa : Nat) (value : Nat → BitVec 8)
+    (m : Memory) (q : Nat) (h : (m.get? q).isSome) :
+    ((xs.foldl (fun a j => a.insert (pa + j) (value j)) m).get? q).isSome := by
+  induction xs generalizing m with
+  | nil => exact h
+  | cons i xs ih =>
+    apply ih
+    rw [Std.ExtHashMap.get?_eq_getElem?,Std.ExtHashMap.getElem?_insert]
+    split
+    · rfl
+    · exact h
+
 theorem storeEffects {x : BitVec (8 * n)} (sp : SpanAt P v n al) (tables : Tables s)
     (profile : LaneProfile s v n acc c) (store : StoreAcc acc)
     (post : PairPost s (translate c (memOf s) (accessOf acc true) v) c.ee n x t) :
@@ -62,7 +74,15 @@ theorem storeEffects {x : BitVec (8 * n)} (sp : SpanAt P v n al) (tables : Table
   have data : (acc.acctype == .AccessType_IFETCH) = false := by rw [profile.gpr]; rfl
   obtain ⟨pa,res,f⟩ := pairFrame profile.cfg data post
   have lane {i : Nat} (hi : i < n) := laneWrite profile.cfg profile.quantity profile.width profile.gpr store res hi
-  refine ⟨walkOfAction f tables (fun i hi => ⟨_,sp.lowByte hi,.inr (.inl
+  have present : ∀ q, (s.mem.get? q).isSome → (t.mem.get? q).isSome := by
+    obtain ⟨alt,_,p,_,_,_,_,_,mem,_⟩ := post
+    intro q hq
+    rw [mem,IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts.storeBytes_eq_range
+      (hMF := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch)]
+    exact insertsPresent (List.range n) p (fun i => x.extractLsb' (8 * i) 8) _ q
+      (IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts.applyUpdate_isSome
+        (hMF := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch) _ _ _ _ hq)
+  refine ⟨walkOfAction f tables present (fun i hi => ⟨_,sp.lowByte hi,.inr (.inl
     (lane (i := i) hi))⟩),?_⟩
   obtain ⟨alt,chosen,p,_,_,_,ok,_,inside,out⟩ := pairPost_physFrame post
   obtain rfl := Option.some.inj (res.symm.trans (successPA data chosen ok))
