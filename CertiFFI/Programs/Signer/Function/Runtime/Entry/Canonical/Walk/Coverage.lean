@@ -62,11 +62,10 @@ theorem allocLink {C : Context} {m : Main.Ent} {v : BitVec 32}
     rw [BitVec.add_comm r.base,BitVec.add_comm r.base] at eq
     have d := congrArg (fun x => x - r.base) eq
     simp only [BitVec.add_sub_cancel] at d
-    have he := congrArg BitVec.toNat d
-    change i < 27 at hi
-    change (0x1de470#64 + 104#64).toNat = (0x14e1bc#64 + BitVec.ofNat 64 (4 * i)).toNat at he
-    simp only [BitVec.toNat_add,BitVec.toNat_ofNat] at he
-    omega
+    have apart : ∀ j : Fin 27,
+        isCanonicalOff + 104#64 ≠ Alloc.entryV2 + BitVec.ofNat 64 (4 * j.val) := by
+      decide +kernel
+    exact apart ⟨i, hi⟩ d
   · intro j hj h
     have safe := textKeep w (off := isCanonicalOff) (n := 228) (by decide) (by decide)
       (104+j) (by omega)
