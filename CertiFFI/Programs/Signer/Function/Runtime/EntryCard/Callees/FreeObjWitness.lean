@@ -218,13 +218,14 @@ theorem freeCovers : ∀ v, freeWork E v → SignerFootprint record v := by
 
 /-- The initial state's entry premises. -/
 theorem stateFacts : CertiFFI.Card.Entry.Facts state :=
-  have chip0 : CertiFFI.Card.Execution.Assumptions.ChipPremises (initial memory) := by
-    have h := (chip memory).chip
-    rw [reset memory] at h
+  have chip0 : CertiFFI.Card.Execution.Assumptions.ChipPremises (initial .seal memory) := by
+    have h := (chip (bt := .seal) memory).chip
+    rw [reset (bt := .seal) memory] at h
     exact h
-  ⟨host memory, chip0,
-    maintained memory dataBacked, entryRun memory, by unfold Proof.CfgScope; decide +kernel,
-    emulator memory, Seal.ArchWitness.user memory, cfg⟩
+  ⟨host (bt := .seal) memory, chip0,
+    maintained (bt := .seal) memory dataBacked, entryRun (bt := .seal) memory,
+    by unfold Proof.CfgScope; decide +kernel,
+    emulator (bt := .seal) memory, Seal.ArchWitness.user (bt := .seal) memory, cfg⟩
 
 theorem freeFacts : CertiFFI.Card.Entry.Facts freeState := by
   have back : CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FetchBacked
