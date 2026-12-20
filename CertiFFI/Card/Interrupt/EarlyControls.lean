@@ -170,7 +170,8 @@ private theorem transport (old : EarlyControls s) (user : UserReadyCycle t)
     (pstate_IL_of_agree ag).symm.trans old.legal,?_,
     syncCfg_of_agree m (by decide) (by decide) (by decide) old.sync,
     nonSecure_of_agree m old.ns,?_,?_,(ef _).symm.trans old.dit,
-    (ef _).symm.trans old.ssbs,(ef _).symm.trans old.bti⟩
+    (ef _).symm.trans old.ssbs,(ef _).symm.trans old.bti,
+    fun hg => by rw [← sc]; exact old.gcsEnRes0 ((ef _).trans hg)⟩
   · obtain ⟨⟨l1,l2,l3,l4,l5,l6,l7,l8,l9⟩,n1,n2,n3⟩ := old.config
     refine ⟨⟨?_,?_,?_,?_,?_,?_,?_,?_,user.implementationParameters⟩,?_,?_,?_⟩
     all_goals first

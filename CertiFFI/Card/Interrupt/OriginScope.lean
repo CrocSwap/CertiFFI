@@ -45,7 +45,7 @@ variable {s u : State} {m : Mem} {va : BitVec 64} {acc : AccessDescriptor} {c : 
 
 /-- Every descriptor a walk reads at the intermediate memory is present and off the device
 pages. -/
-theorem originDescriptors (backed : DataMemoryBacked s) (taken : TakenMem s m)
+theorem originDescriptors (backed : DataMemoryBacked s) (taken : Origins.TakenMem s m)
     (cfg : cfgAt s va = some c) (ac : IsaWitness.Std.Translate.Access) :
     ∀ a ∈ (translate c (memOf {u with mem := m}) ac va).reads, ∀ i < 8,
       (m.get? (a + i)).isSome ∧ (a + i) >>> 16 ≠ GIC_BASE.toNat ∧
@@ -61,7 +61,7 @@ theorem originDescriptors (backed : DataMemoryBacked s) (taken : TakenMem s m)
 
 /-- Translation scope at an intermediate state. -/
 theorem originScope (start : ScopeStart s) (regime : c.regime = .Regime_EL20)
-    (regs : OriginRegsEq s.regs u.regs) (taken : TakenMem s m)
+    (regs : OriginRegsEq s.regs u.regs) (taken : Origins.TakenMem s m)
     (cfgSame : ∀ va, cfgAt u va = cfgAt s va) (cfg : cfgAt s va = some c)
     (el : acc.el = EL0) (ss : acc.ss = SecurityState.SS_NonSecure)
     (kind : OriginTranslateKind acc.acctype)
