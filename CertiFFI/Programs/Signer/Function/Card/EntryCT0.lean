@@ -7,7 +7,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CardDefs
 signed-v3 Y per step through `Physical.y`, D2775 named-structure result).
 
 X is relational: two entries, each meeting the comparator entry contract `XL`,
-low-equal under the secret set `sec` (the limb PAs, `LimbPAs` inside `ltbLab … 0`).
+low-equal under the secret set `sec` (a policy: all limb bytes, no code or fetch-walk byte).
 The two kernels may differ; the launch record is shared.
 
 (a) Uninterrupted model runs (user edges only): same cycle count to first return,
@@ -64,9 +64,26 @@ def UserFirst (main : Nat) (k : LinuxK) (s : State) (ret : VA) (xs : List RunSte
   ∃ ks os, PathOf (user main) k s xs ks os k t ∧
     CardReturned ret t ∧ ∀ st ∈ xs, ¬ CardReturned ret st.pre
 
-variable (sec : Nat → Prop) (r0 : ArmFull.Regs)
+variable (sec : Nat → Prop)
 
-/-- Relational entry contract. -/
+/-- The CT0 labelling before word `k`: public registers `ltbPub k`, public memory outside `sec`.
+Equal by definition to `(ltbLab base pa pb sec r0 k).lab` for every `base pa pb r0`. -/
+def ct0Lab (k : Nat) : Lab := { pub := ltbPub k, pubMem := fun p => ¬ sec p }
+
+theorem ct0Lab_eq (base pa pb : BitVec 64) (r0 : ArmFull.Regs) (k : Nat) :
+    ct0Lab sec k = (ltbLab base pa pb sec r0 k).lab := rfl
+
+/-- The secret set is a policy, not a premise: it contains every limb byte and no code byte
+or translation-table byte (formerly D-CT0LAYOUT). -/
+structure Policy (base pa pb : BitVec 64) (s : State) : Prop where
+  secretA : LimbPAs pa sec s
+  secretB : LimbPAs pb sec s
+  code : CodePAs base sec s
+  tables : IsaWitness.Release.TwoRun.TablesPublic (fun p => ¬ sec p)
+    { s with regs := IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs s.regs none }
+
+/-- Relational entry contract: both entries meet the comparator entry contract `XL` and the
+secret policy, and are low-equal. -/
 structure CT0X (r : LaunchRecord) (k₁ k₂ : LinuxK) (s₁ s₂ : State) (e₁ e₂ : LArgs) : Prop where
   left : XL r e₁ k₁ s₁ ∧ OnCore s₁
   right : XL r e₂ k₂ s₂ ∧ OnCore s₂
@@ -74,19 +91,20 @@ structure CT0X (r : LaunchRecord) (k₁ k₂ : LinuxK) (s₁ s₂ : State) (e₁
   pa : e₁.pa = e₂.pa
   pb : e₁.pb = e₂.pb
   ret : e₁.ret = e₂.ret
-  low : SLow (ltbLab (r.base + ltbOff) e₁.pa e₁.pb sec r0 0) s₁ s₂
+  policy : Policy sec (r.base + ltbOff) e₁.pa e₁.pb s₁ ∧ Policy sec (r.base + ltbOff) e₁.pa e₁.pb s₂
+  low : Low (ct0Lab sec 0) s₁ s₂
   content : UserContentRegsEq s₁.regs s₂.regs
 
 /-- Named result (D2775 option A). -/
 structure CT0Result (r : LaunchRecord) (k₁ k₂ : LinuxK) (s₁ s₂ : State) (e₁ e₂ : LArgs) :
     Prop where
-  /-- (a) Uninterrupted: every first-return user run of the first entry has a partner of
-  the same length from the second, with the same erased events and low-equal results. -/
+  /-- (a) Uninterrupted: progress, and every first-return user run of the first entry has a
+  partner of the same length from the second, with the same erased events and low-equal
+  results. -/
   uninterrupted : (∃ xs t, UserFirst r.main k₁ s₁ e₁.ret xs t ∧ xs.length ≤ 35) ∧
     ∀ xs₁ t₁, UserFirst r.main k₁ s₁ e₁.ret xs₁ t₁ →
       ∃ xs₂ t₂, UserFirst r.main k₂ s₂ e₂.ret xs₂ t₂ ∧ xs₂.length = xs₁.length ∧
-        SameObs eraseValue s₁ t₁ s₂ t₂ ∧
-        Low (ltbLab (r.base + ltbOff) e₁.pa e₁.pb sec r0 35).lab t₁ t₂
+        SameObs eraseValue s₁ t₁ s₂ t₂ ∧ Low (ct0Lab sec 35) t₁ t₂
   /-- (b) Actual runs under one signed environment: equal program observations. -/
   actual : ∀ (M : RealSys) (D : DeploymentConstraints r.os)
       (C : IsaWitness.Std.MemModel.ChipMemConfig),
@@ -97,11 +115,11 @@ structure CT0Result (r : LaunchRecord) (k₁ k₂ : LinuxK) (s₁ s₂ : State) 
       progObs xs₁ ls₁ = progObs xs₂ ls₂
 
 def CT0Contract (r : LaunchRecord) (k₁ k₂ : LinuxK) (s₁ s₂ : State) (e₁ e₂ : LArgs) : Prop :=
-  CT0X sec r0 r k₁ k₂ s₁ s₂ e₁ e₂ → CT0Result sec r0 r k₁ k₂ s₁ s₂ e₁ e₂
+  CT0X sec r k₁ k₂ s₁ s₂ e₁ e₂ → CT0Result sec r k₁ k₂ s₁ s₂ e₁ e₂
 
 /-- Non-vacuity target (D2464 ladder): an X pair whose secrets differ. -/
 def CT0Witness : Prop :=
-  ∃ sec r0 r k₁ k₂ s₁ s₂ e₁ e₂, CT0X sec r0 r k₁ k₂ s₁ s₂ e₁ e₂ ∧ e₁.a ≠ e₂.a
+  ∃ sec r k₁ k₂ s₁ s₂ e₁ e₂, CT0X sec r k₁ k₂ s₁ s₂ e₁ e₂ ∧ e₁.a ≠ e₂.a
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.CT0
 end
