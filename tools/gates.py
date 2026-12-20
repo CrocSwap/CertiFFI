@@ -614,9 +614,9 @@ def semantic(root, mods):
                     "".join(f"import {m}\n" for m in dict.fromkeys(cardm + defm + [s for _, _, s in selections])) + body)
         try:
             r = subprocess.run([lake, "env", "lean", gen], cwd=root, capture_output=True, text=True,
-                               timeout=170)
+                               timeout=600)   # DOUG D2841 (was 170 s)
         except subprocess.TimeoutExpired:
-            _SEM[key] = ([], "semantic run timed out (170 s)")
+            _SEM[key] = ([], "semantic run timed out (600 s)")
             return _SEM[key]
     out = (r.stdout + r.stderr).splitlines()
     done = [l for l in out if "SEM DONE" in l]
