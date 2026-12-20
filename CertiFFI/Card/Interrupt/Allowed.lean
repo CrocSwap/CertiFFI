@@ -46,6 +46,8 @@ inductive Allowed (P : VA → Prop) (p : RunStep) :
       Allowed P p .MemOp_LOAD (fun a => Mem.Call.readP v 16 a true)
   | storePair {v} (value : BitVec (16 * 8)) (span : SpanAt P v 16 8) :
       Allowed P p .MemOp_STORE (fun a => Mem.Call.writeP v 16 a true value)
+  | storePairW {v} (value : BitVec (8 * 8)) (span : SpanAt P v 8 8) :
+      Allowed P p .MemOp_STORE (fun a => Mem.Call.writeP v 8 a true value)
 
 end CertiFFI.Card.Interrupt.Replay
 end
