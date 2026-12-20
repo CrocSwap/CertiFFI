@@ -15,12 +15,12 @@ set_option maxRecDepth 40000
 
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary
 set_option maxHeartbeats 4000000
-variable {real : Type} [Sail.SailReal real] {P : VA → Prop} {p : RunStep} {m : State}
+variable {real : Type} [Sail.SailReal real] {P : VA → Prop} {p : RunStep} {m a₀ : State}
   {Rel : State → State → Prop}
   {Stop : State → State → State → exception → State → Prop}
   {R : List Loc} {okCall : {α : Type} → State → Call α → Prop}
 
-variable (h : SiteInputs P p m Rel Stop R @okCall)
+variable (h : SiteInputs P p m a₀ Rel Stop R @okCall)
 
 namespace Callees
 open OSWitness.Contract OSWitness.Linux CertiFFI.Card.Walk
@@ -32,7 +32,7 @@ variable {e : Alloc.Ent} (x : XA r P e k s)
 include h x
 
 theorem memory0 (cur : (allocTable e).At s 0 p.pre) :
-    Site real Rel Stop R @okCall m (Alloc.warmWord 0) := by
+    SiteAt real Rel Stop R @okCall m a₀ (Alloc.warmWord 0) := by
   have sp := x.span (b := e.fp) (n := 16)
     (by simp [Alloc.Ent.loads,Alloc.Ent.stores])
   memory_site h, sp, _
@@ -44,7 +44,7 @@ theorem memory0 (cur : (allocTable e).At s 0 p.pre) :
     rw [BitVec.sub_eq_add_neg]
 
 theorem memory1 (cur : (allocTable e).At s 1 p.pre) :
-    Site real Rel Stop R @okCall m (Alloc.warmWord 1) := by
+    SiteAt real Rel Stop R @okCall m a₀ (Alloc.warmWord 1) := by
   have sp := x.span (b := e.fp + 16#64) (n := 8)
     (by simp [Alloc.Ent.loads,Alloc.Ent.stores])
   memory_site h, sp, _
@@ -56,7 +56,7 @@ theorem memory1 (cur : (allocTable e).At s 1 p.pre) :
 
 theorem memory10 (cur : (allocTable e).At s 10 p.pre)
     (edge : cycleEdge r.main k p .user k) :
-    Site real Rel Stop R @okCall m (Alloc.warmWord 10) := by
+    SiteAt real Rel Stop R @okCall m a₀ (Alloc.warmWord 10) := by
   have sp := x.span (b := e.tls + 32#64) (n := 16)
     (by simp [Alloc.Ent.loads,Alloc.Ent.stores])
   memory_site h, sp, CleanSpan.ofView sp (x.clean cur edge (by decide))
@@ -67,7 +67,7 @@ theorem memory10 (cur : (allocTable e).At s 10 p.pre)
 
 theorem memory13 (cur : (allocTable e).At s 13 p.pre)
     (edge : cycleEdge r.main k p .user k) :
-    Site real Rel Stop R @okCall m (Alloc.warmWord 13) := by
+    SiteAt real Rel Stop R @okCall m a₀ (Alloc.warmWord 13) := by
   have sp := x.span (b := e.slot) (n := 8)
     (by simp [Alloc.Ent.loads,Alloc.Ent.stores])
   memory_site h, sp, CleanSpan.ofView sp (x.clean cur edge (by decide))
@@ -78,7 +78,7 @@ theorem memory13 (cur : (allocTable e).At s 13 p.pre)
   rfl
 
 theorem memory14 (cur : (allocTable e).At s 14 p.pre) :
-    Site real Rel Stop R @okCall m (Alloc.warmWord 14) := by
+    SiteAt real Rel Stop R @okCall m a₀ (Alloc.warmWord 14) := by
   have sp := x.span (b := e.tls + 32#64) (n := 8)
     (by simp [Alloc.Ent.loads,Alloc.Ent.stores])
   memory_site h, sp, _
@@ -89,7 +89,7 @@ theorem memory14 (cur : (allocTable e).At s 14 p.pre) :
 
 theorem memory15 (cur : (allocTable e).At s 15 p.pre)
     (edge : cycleEdge r.main k p .user k) :
-    Site real Rel Stop R @okCall m (Alloc.warmWord 15) := by
+    SiteAt real Rel Stop R @okCall m a₀ (Alloc.warmWord 15) := by
   have sp := x.span (b := e.pg + 8#64) (n := 8)
     (by simp [Alloc.Ent.loads,Alloc.Ent.stores])
   memory_site h, sp, CleanSpan.ofView sp (x.clean cur edge (by decide))
@@ -100,7 +100,7 @@ theorem memory15 (cur : (allocTable e).At s 15 p.pre)
 
 theorem memory17 (cur : (allocTable e).At s 17 p.pre)
     (edge : cycleEdge r.main k p .user k) :
-    Site real Rel Stop R @okCall m (Alloc.warmWord 17) := by
+    SiteAt real Rel Stop R @okCall m a₀ (Alloc.warmWord 17) := by
   have sp := x.span (b := e.blk) (n := 8)
     (by simp [Alloc.Ent.loads,Alloc.Ent.stores])
   memory_site h, sp, CleanSpan.ofView sp (x.clean cur edge (by decide))
@@ -111,7 +111,7 @@ theorem memory17 (cur : (allocTable e).At s 17 p.pre)
 
 theorem memory18 (cur : (allocTable e).At s 18 p.pre)
     (edge : cycleEdge r.main k p .user k) :
-    Site real Rel Stop R @okCall m (Alloc.warmWord 18) := by
+    SiteAt real Rel Stop R @okCall m a₀ (Alloc.warmWord 18) := by
   have sp := x.span (b := e.pg + 16#64) (n := 4)
     (by simp [Alloc.Ent.loads,Alloc.Ent.stores])
   memory_site h, sp, CleanSpan.ofView sp (x.clean cur edge (by decide))
@@ -121,7 +121,7 @@ theorem memory18 (cur : (allocTable e).At s 18 p.pre)
   rw [x9At18]
 
 theorem memory19 (cur : (allocTable e).At s 19 p.pre) :
-    Site real Rel Stop R @okCall m (Alloc.warmWord 19) := by
+    SiteAt real Rel Stop R @okCall m a₀ (Alloc.warmWord 19) := by
   have sp := x.span (b := e.blk) (n := 8)
     (by simp [Alloc.Ent.loads,Alloc.Ent.stores])
   memory_site h, sp, _
@@ -131,7 +131,7 @@ theorem memory19 (cur : (allocTable e).At s 19 p.pre) :
   rw [x0At19,BitVec.add_zero]
 
 theorem memory20 (cur : (allocTable e).At s 20 p.pre) :
-    Site real Rel Stop R @okCall m (Alloc.warmWord 20) := by
+    SiteAt real Rel Stop R @okCall m a₀ (Alloc.warmWord 20) := by
   have sp := x.span (b := e.pg + 8#64) (n := 8)
     (by simp [Alloc.Ent.loads,Alloc.Ent.stores])
   memory_site h, sp, _
@@ -141,7 +141,7 @@ theorem memory20 (cur : (allocTable e).At s 20 p.pre) :
   rw [x9At20]
 
 theorem memory22 (cur : (allocTable e).At s 22 p.pre) :
-    Site real Rel Stop R @okCall m (Alloc.warmWord 22) := by
+    SiteAt real Rel Stop R @okCall m a₀ (Alloc.warmWord 22) := by
   have sp := x.span (b := e.pg + 16#64) (n := 4)
     (by simp [Alloc.Ent.loads,Alloc.Ent.stores])
   memory_site h, sp, _
@@ -151,7 +151,7 @@ theorem memory22 (cur : (allocTable e).At s 22 p.pre) :
   rw [x9At22]
 
 theorem memory23 (cur : (allocTable e).At s 23 p.pre) :
-    Site real Rel Stop R @okCall m (Alloc.warmWord 23) := by
+    SiteAt real Rel Stop R @okCall m a₀ (Alloc.warmWord 23) := by
   have sp := x.span (b := e.blk + 4#64) (n := 2)
     (by simp [Alloc.Ent.loads,Alloc.Ent.stores])
   memory_site h, sp, _
@@ -162,7 +162,7 @@ theorem memory23 (cur : (allocTable e).At s 23 p.pre) :
 
 theorem memory24 (cur : (allocTable e).At s 24 p.pre)
     (edge : cycleEdge r.main k p .user k) :
-    Site real Rel Stop R @okCall m (Alloc.warmWord 24) := by
+    SiteAt real Rel Stop R @okCall m a₀ (Alloc.warmWord 24) := by
   have sp := x.span (b := e.fp + 16#64) (n := 8)
     (by simp [Alloc.Ent.loads,Alloc.Ent.stores])
   memory_site h, sp, CleanSpan.ofView sp (x.clean cur edge (by decide))
@@ -174,7 +174,7 @@ theorem memory24 (cur : (allocTable e).At s 24 p.pre)
 
 theorem memory25 (cur : (allocTable e).At s 25 p.pre)
     (edge : cycleEdge r.main k p .user k) :
-    Site real Rel Stop R @okCall m (Alloc.warmWord 25) := by
+    SiteAt real Rel Stop R @okCall m a₀ (Alloc.warmWord 25) := by
   have sp := x.span (b := e.fp) (n := 16)
     (by simp [Alloc.Ent.loads,Alloc.Ent.stores])
   memory_site h, sp, CleanSpan.ofView sp (x.clean cur edge (by decide))

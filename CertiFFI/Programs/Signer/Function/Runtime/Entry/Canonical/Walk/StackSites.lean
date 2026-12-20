@@ -36,10 +36,10 @@ variable {y f : State}
 variable {v : State}
 
 open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Replay
-variable {real : Type} [Sail.SailReal real] {p : RunStep} {m : State}
+variable {real : Type} [Sail.SailReal real] {p : RunStep} {m a₀ : State}
     {Rel : State → State → Prop} {Stop : State → State → State → exception → State → Prop}
     {R : List Loc} {okCall : {α : Type} → State → Call α → Prop}
-    (w : Warm a r e s) (h : SiteInputs (SignerFootprint r) p m Rel Stop R @okCall)
+    (w : Warm a r e s) (h : SiteInputs (SignerFootprint r) p m a₀ Rel Stop R @okCall)
 
 include w in
 private theorem stackSpan {n : Nat} (off : Nat) (fits : off + n ≤ 64)
@@ -67,7 +67,7 @@ private theorem stackAl (xi : XI r e k s) : e.sp0.toNat % 16 = 0 ∧
 include w h
 
 theorem memory15 (row : Saving (caller xi) (mainArgs r e s) 13 p.pre) :
-    Replay.Site real Rel Stop R @okCall m (word 15) := by
+    Replay.SiteAt real Rel Stop R @okCall m a₀ (word 15) := by
   have sp := stackSpan w (n := 16) 0 (by decide) (by decide)
   have base : p.pre.regs.SP_EL0 = e.sp0 := by
     have eq : (mainArgs r e s).sp = e.sp0 := xi.entry.2
@@ -81,7 +81,7 @@ theorem memory15 (row : Saving (caller xi) (mainArgs r e s) 13 p.pre) :
     bv_omega
 
 theorem memory16 (row : Saving (caller xi) (mainArgs r e s) 14 p.pre) :
-    Replay.Site real Rel Stop R @okCall m (word 16) := by
+    Replay.SiteAt real Rel Stop R @okCall m a₀ (word 16) := by
   have sp := stackSpan w (n := 8) 16 (by decide) (by decide)
   have base : p.pre.regs.SP_EL0 = e.sp0 - 64#64 := by
     have eq : (mainArgs r e s).sp = e.sp0 := xi.entry.2
@@ -94,7 +94,7 @@ theorem memory16 (row : Saving (caller xi) (mainArgs r e s) 14 p.pre) :
     rw [h.sp,base]
 
 theorem memory17 (row : Saving (caller xi) (mainArgs r e s) 15 p.pre) :
-    Replay.Site real Rel Stop R @okCall m (word 17) := by
+    Replay.SiteAt real Rel Stop R @okCall m a₀ (word 17) := by
   have sp := stackSpan w (n := 16) 32 (by decide) (by decide)
   have base : p.pre.regs.SP_EL0 = e.sp0 - 64#64 := by
     have eq : (mainArgs r e s).sp = e.sp0 := xi.entry.2
@@ -107,7 +107,7 @@ theorem memory17 (row : Saving (caller xi) (mainArgs r e s) 15 p.pre) :
     rw [h.sp,base]
 
 theorem memory18 (row : Saving (caller xi) (mainArgs r e s) 16 p.pre) :
-    Replay.Site real Rel Stop R @okCall m (word 18) := by
+    Replay.SiteAt real Rel Stop R @okCall m a₀ (word 18) := by
   have sp := stackSpan w (n := 16) 48 (by decide) (by decide)
   have base : p.pre.regs.SP_EL0 = e.sp0 - 64#64 := by
     have eq : (mainArgs r e s).sp = e.sp0 := xi.entry.2
@@ -120,7 +120,7 @@ theorem memory18 (row : Saving (caller xi) (mainArgs r e s) 16 p.pre) :
     rw [h.sp,base]
 
 theorem memory48 (row : Leaving (caller xi) (tailArgs r e s v) 3 p.pre) (clean : Unchanged p) :
-    Replay.Site real Rel Stop R @okCall m (word 48) := by
+    Replay.SiteAt real Rel Stop R @okCall m a₀ (word 48) := by
   have sp := stackSpan w (n := 16) 48 (by decide) (by decide)
   have base : p.pre.regs.SP_EL0 = e.sp0 - 64#64 := row.sp
   memory_site h, sp, clean.span sp
@@ -130,7 +130,7 @@ theorem memory48 (row : Leaving (caller xi) (tailArgs r e s v) 3 p.pre) (clean :
     rw [h.sp,base]
 
 theorem memory49 (row : Leaving (caller xi) (tailArgs r e s v) 4 p.pre) (clean : Unchanged p) :
-    Replay.Site real Rel Stop R @okCall m (word 49) := by
+    Replay.SiteAt real Rel Stop R @okCall m a₀ (word 49) := by
   have sp := stackSpan w (n := 8) 16 (by decide) (by decide)
   have base : p.pre.regs.SP_EL0 = e.sp0 - 64#64 := row.sp
   memory_site h, sp, clean.span sp
@@ -140,7 +140,7 @@ theorem memory49 (row : Leaving (caller xi) (tailArgs r e s v) 4 p.pre) (clean :
     rw [h.sp,base]
 
 theorem memory50 (row : Leaving (caller xi) (tailArgs r e s v) 5 p.pre) (clean : Unchanged p) :
-    Replay.Site real Rel Stop R @okCall m (word 50) := by
+    Replay.SiteAt real Rel Stop R @okCall m a₀ (word 50) := by
   have sp := stackSpan w (n := 16) 32 (by decide) (by decide)
   have base : p.pre.regs.SP_EL0 = e.sp0 - 64#64 := row.sp
   memory_site h, sp, clean.span sp
@@ -150,7 +150,7 @@ theorem memory50 (row : Leaving (caller xi) (tailArgs r e s v) 5 p.pre) (clean :
     rw [h.sp,base]
 
 theorem memory51 (row : Leaving (caller xi) (tailArgs r e s v) 6 p.pre) (clean : Unchanged p) :
-    Replay.Site real Rel Stop R @okCall m (word 51) := by
+    Replay.SiteAt real Rel Stop R @okCall m a₀ (word 51) := by
   have sp := stackSpan w (n := 16) 0 (by decide) (by decide)
   have base : p.pre.regs.SP_EL0 = e.sp0 - 64#64 := row.sp
   memory_site h, sp, clean.span sp

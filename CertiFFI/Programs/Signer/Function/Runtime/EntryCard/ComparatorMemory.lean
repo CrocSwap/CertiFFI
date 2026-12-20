@@ -14,17 +14,17 @@ set_option maxRecDepth 40000
 
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 set_option maxHeartbeats 4000000
-variable {real : Type} [Sail.SailReal real] {P : VA → Prop} {p : RunStep} {m : State}
+variable {real : Type} [Sail.SailReal real] {P : VA → Prop} {p : RunStep} {m a₀ : State}
   {Rel : State → State → Prop}
   {Stop : State → State → State → exception → State → Prop}
   {R : List Loc} {okCall : {α : Type} → State → Call α → Prop}
 
-variable (h : SiteInputs P p m Rel Stop R @okCall)
+variable (h : SiteInputs P p m a₀ Rel Stop R @okCall)
 include h
 
 theorem comparatorMemory {i : Nat} (load : i ∈ [0,1,12,15])
     (span : PairAt P i p.pre) (clean : Unchanged p) :
-    Site real Rel Stop R @okCall m (words i) := by
+    SiteAt real Rel Stop R @okCall m a₀ (words i) := by
   simp only [List.mem_cons,List.not_mem_nil,or_false] at load
   rcases load with rfl|rfl|rfl|rfl
   · change SpanAt P (p.pre.regs.gpr[1] + 8) 16 8 at span

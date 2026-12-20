@@ -36,16 +36,16 @@ variable {y f : State}
 variable {v : State}
 
 open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Replay
-variable {real : Type} [Sail.SailReal real] {p : RunStep} {m : State}
+variable {real : Type} [Sail.SailReal real] {p : RunStep} {m a₀ : State}
     {Rel : State → State → Prop} {Stop : State → State → State → exception → State → Prop}
     {R : List Loc} {okCall : {α : Type} → State → Call α → Prop}
-    (w : Warm a r e s) (h : SiteInputs (SignerFootprint r) p m Rel Stop R @okCall)
+    (w : Warm a r e s) (h : SiteInputs (SignerFootprint r) p m a₀ Rel Stop R @okCall)
 
 include w h
 
 theorem memory26 (alloc : Allocated xi a u t)
     (row : Building (caller xi) (blockArgs r t) 0 p.pre) :
-    Replay.Site real Rel Stop R @okCall m (word 26) := by
+    Replay.SiteAt real Rel Stop R @okCall m a₀ (word 26) := by
   have whole := warmSpan w (b := a.blk) (n := 40) (by simp [IscRt.stores])
   have sp : SpanAt (SignerFootprint r) (a.blk + 8#64) 16 8 :=
     whole.narrow 8 (by decide) rfl (by have := whole.aligned; bv_omega)
@@ -55,7 +55,7 @@ theorem memory26 (alloc : Allocated xi a u t)
 
 theorem memory28 (alloc : Allocated xi a u t)
     (row : Building (caller xi) (blockArgs r t) 2 p.pre) (clean : Unchanged p) :
-    Replay.Site real Rel Stop R @okCall m (word 28) := by
+    Replay.SiteAt real Rel Stop R @okCall m a₀ (word 28) := by
   have whole := warmSpan w (b := a.blk) (n := 40) (by simp [IscRt.stores])
   have sp : SpanAt (SignerFootprint r) (a.blk + 4#64) 2 2 :=
     whole.narrow 4 (by decide) rfl (by have := whole.aligned; bv_omega)
@@ -65,7 +65,7 @@ theorem memory28 (alloc : Allocated xi a u t)
 
 theorem memory32 (alloc : Allocated xi a u t)
     (row : Building (caller xi) (blockArgs r t) 6 p.pre) :
-    Replay.Site real Rel Stop R @okCall m (word 32) := by
+    Replay.SiteAt real Rel Stop R @okCall m a₀ (word 32) := by
   have whole := warmSpan w (b := a.blk) (n := 40) (by simp [IscRt.stores])
   have sp : SpanAt (SignerFootprint r) (a.blk + 0#64) 8 8 :=
     whole.narrow 0 (by decide) rfl (by have := whole.aligned; bv_omega)
@@ -75,7 +75,7 @@ theorem memory32 (alloc : Allocated xi a u t)
 
 theorem memory34 (alloc : Allocated xi a u t)
     (row : Building (caller xi) (blockArgs r t) 8 p.pre) :
-    Replay.Site real Rel Stop R @okCall m (word 34) := by
+    Replay.SiteAt real Rel Stop R @okCall m a₀ (word 34) := by
   have whole := warmSpan w (b := a.blk) (n := 40) (by simp [IscRt.stores])
   have sp : SpanAt (SignerFootprint r) (a.blk + 24#64) 16 8 :=
     whole.narrow 24 (by decide) rfl (by have := whole.aligned; bv_omega)
@@ -84,7 +84,7 @@ theorem memory34 (alloc : Allocated xi a u t)
   rw [h.gpr,row.g,SegB.Ent.g8_0,← alloc.block]
 
 theorem memory33 (row : Building (caller xi) (blockArgs r t) 7 p.pre) (clean : Unchanged p) :
-    Replay.Site real Rel Stop R @okCall m (word 33) := by
+    Replay.SiteAt real Rel Stop R @okCall m a₀ (word 33) := by
   have sp := warmSpan w (b := Seal.addr r Facts.dataSlot) (n := 8) (by simp [IscRt.words])
   memory_site h, sp, clean.span sp
   change m.regs.gpr[10] + 0#64 = _
@@ -93,7 +93,7 @@ theorem memory33 (row : Building (caller xi) (blockArgs r t) 7 p.pre) (clean : U
 
 theorem memory36 (cmp : Compared xi a u t z y)
     (row : Releasing (caller xi) (releaseArgs r y) 0 p.pre) (clean : Unchanged p) :
-    Replay.Site real Rel Stop R @okCall m (word 36) := by
+    Replay.SiteAt real Rel Stop R @okCall m a₀ (word 36) := by
   have whole := warmSpan w (b := a.blk) (n := 40) (by simp [IscRt.stores])
   have sp : SpanAt (SignerFootprint r) a.blk 4 4 :=
     whole.narrow 0 (by decide) (by exact (BitVec.add_zero _).symm)

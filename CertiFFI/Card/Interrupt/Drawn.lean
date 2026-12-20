@@ -27,14 +27,14 @@ theorem drawn {α : Type} {u : Undef α} (pure : u.Pure) (site : Nat) {I : State
     {G : Regs → Prop} (g : ∀ r, I r → G r.regs) :
     ∀ (r a : State) (v : α) (s : State), I r → Related obs W r₀ a₀ M r a →
       Replay.draw site u r = .ok v s →
-      ∃ w a1, Replay.draw site u a = .ok w a1 ∧ Related obs W r₀ a₀ M s a1 ∧ G s.regs ∧ True := by
+      ∃ w a1, Replay.draw site u a = .ok w a1 ∧ Related obs W r₀ a₀ M s a1 ∧ a1.mem = a.mem ∧ G s.regs ∧ True := by
   intro r a v s inv rel eq
   obtain ⟨v', s', eq', regs, mem⟩ := drawPure pure site r
   rw [eq] at eq'
   injection eq' with _ es
   subst es
   obtain ⟨w, a1, eqa, regsa, mema⟩ := drawPure pure site a
-  refine ⟨w, a1, eqa, ⟨⟨?_, ?_, ?_, ?_⟩, ?_⟩, regs ▸ g r inv, trivial⟩
+  refine ⟨w, a1, eqa, ⟨⟨?_, ?_, ?_, ?_⟩, ?_⟩, mema, regs ▸ g r inv, trivial⟩
   · rw [regs, regsa]; exact rel.1.agree
   · rw [regs]; exact rel.1.left
   · rw [regsa]; exact rel.1.right

@@ -15,12 +15,12 @@ set_option maxRecDepth 40000
 
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary
 set_option maxHeartbeats 180000
-variable {real : Type} [Sail.SailReal real] {P : VA → Prop} {p : RunStep} {m : State}
+variable {real : Type} [Sail.SailReal real] {P : VA → Prop} {p : RunStep} {m a₀ : State}
   {Rel : State → State → Prop}
   {Stop : State → State → State → exception → State → Prop}
   {R : List Loc} {okCall : {α : Type} → State → Call α → Prop}
 
-variable (h : SiteInputs P p m Rel Stop R @okCall)
+variable (h : SiteInputs P p m a₀ Rel Stop R @okCall)
 
 namespace Callees
 open OSWitness.Contract OSWitness.Linux CertiFFI.Card.Walk
@@ -33,7 +33,7 @@ include h x
 
 theorem memory0 (cur : (freeTable e).At s 0 p.pre)
     (edge : cycleEdge r.main k p .user k) :
-    Site real Rel Stop R @okCall m (FreeObj.words 0) := by
+    SiteAt real Rel Stop R @okCall m a₀ (FreeObj.words 0) := by
   have sp := x.span (b := e.a + 4#64) (n := 4)
     (by simp [FreeObj.Ent.loads,FreeObj.Ent.stores])
   memory_site h, sp, CleanSpan.ofView sp (x.clean cur edge (by decide))
@@ -44,7 +44,7 @@ theorem memory0 (cur : (freeTable e).At s 0 p.pre)
 
 theorem memory12 (cur : (freeTable e).At s 12 p.pre)
     (edge : cycleEdge r.main k p .user k) :
-    Site real Rel Stop R @okCall m (FreeObj.words 12) := by
+    SiteAt real Rel Stop R @okCall m a₀ (FreeObj.words 12) := by
   have sp := x.span (b := e.b + FreeObj.mapSlot) (n := 8)
     (by simp [FreeObj.Ent.loads,FreeObj.Ent.stores])
   memory_site h, sp, CleanSpan.ofView sp (x.clean cur edge (by decide))
@@ -57,7 +57,7 @@ theorem memory12 (cur : (freeTable e).At s 12 p.pre)
 
 theorem memory15 (cur : (freeTable e).At s 15 p.pre)
     (edge : cycleEdge r.main k p .user k) :
-    Site real Rel Stop R @okCall m (FreeObj.words 15) := by
+    SiteAt real Rel Stop R @okCall m a₀ (FreeObj.words 15) := by
   have sp := x.span (b := e.l1Slot) (n := 8)
     (by simp [FreeObj.Ent.loads,FreeObj.Ent.stores])
   memory_site h, sp, CleanSpan.ofView sp (x.clean cur edge (by decide))
@@ -70,7 +70,7 @@ theorem memory15 (cur : (freeTable e).At s 15 p.pre)
 
 theorem memory16 (cur : (freeTable e).At s 16 p.pre)
     (edge : cycleEdge r.main k p .user k) :
-    Site real Rel Stop R @okCall m (FreeObj.words 16) := by
+    SiteAt real Rel Stop R @okCall m a₀ (FreeObj.words 16) := by
   have sp := x.span (b := e.l2Slot) (n := 8)
     (by simp [FreeObj.Ent.loads,FreeObj.Ent.stores])
   memory_site h, sp, CleanSpan.ofView sp (x.clean cur edge (by decide))
@@ -83,7 +83,7 @@ theorem memory16 (cur : (freeTable e).At s 16 p.pre)
 
 theorem memory18 (cur : (freeTable e).At s 18 p.pre)
     (edge : cycleEdge r.main k p .user k) :
-    Site real Rel Stop R @okCall m (FreeObj.words 18) := by
+    SiteAt real Rel Stop R @okCall m a₀ (FreeObj.words 18) := by
   have sp := x.span (b := e.pg) (n := 8)
     (by simp [FreeObj.Ent.loads,FreeObj.Ent.stores])
   memory_site h, sp, CleanSpan.ofView sp (x.clean cur edge (by decide))
@@ -94,7 +94,7 @@ theorem memory18 (cur : (freeTable e).At s 18 p.pre)
 
 theorem memory22 (cur : (freeTable e).At s 22 p.pre)
     (edge : cycleEdge r.main k p .user k) :
-    Site real Rel Stop R @okCall m (FreeObj.words 22) := by
+    SiteAt real Rel Stop R @okCall m a₀ (FreeObj.words 22) := by
   have sp := x.span (b := e.pg + 24#64) (n := 8)
     (by simp [FreeObj.Ent.loads,FreeObj.Ent.stores])
   memory_site h, sp, CleanSpan.ofView sp (x.clean cur edge (by decide))
@@ -105,7 +105,7 @@ theorem memory22 (cur : (freeTable e).At s 22 p.pre)
 
 theorem memory23 (cur : (freeTable e).At s 23 p.pre)
     (edge : cycleEdge r.main k p .user k) :
-    Site real Rel Stop R @okCall m (FreeObj.words 23) := by
+    SiteAt real Rel Stop R @okCall m a₀ (FreeObj.words 23) := by
   have sp := x.span (b := e.pg + 16#64) (n := 4)
     (by simp [FreeObj.Ent.loads,FreeObj.Ent.stores])
   memory_site h, sp, CleanSpan.ofView sp (x.clean cur edge (by decide))
@@ -115,7 +115,7 @@ theorem memory23 (cur : (freeTable e).At s 23 p.pre)
   rw [x0At23]
 
 theorem memory24 (cur : (freeTable e).At s 24 p.pre) :
-    Site real Rel Stop R @okCall m (FreeObj.words 24) := by
+    SiteAt real Rel Stop R @okCall m a₀ (FreeObj.words 24) := by
   have sp := x.span (b := e.pg + 24#64) (n := 8)
     (by simp [FreeObj.Ent.loads,FreeObj.Ent.stores])
   memory_site h, sp, _
@@ -125,7 +125,7 @@ theorem memory24 (cur : (freeTable e).At s 24 p.pre) :
   rw [x0At24]
 
 theorem memory25 (cur : (freeTable e).At s 25 p.pre) :
-    Site real Rel Stop R @okCall m (FreeObj.words 25) := by
+    SiteAt real Rel Stop R @okCall m a₀ (FreeObj.words 25) := by
   have sp := x.span (b := e.a) (n := 8)
     (by simp [FreeObj.Ent.loads,FreeObj.Ent.stores])
   memory_site h, sp, _
@@ -135,7 +135,7 @@ theorem memory25 (cur : (freeTable e).At s 25 p.pre) :
   rw [x1At25,BitVec.add_zero]
 
 theorem memory27 (cur : (freeTable e).At s 27 p.pre) :
-    Site real Rel Stop R @okCall m (FreeObj.words 27) := by
+    SiteAt real Rel Stop R @okCall m a₀ (FreeObj.words 27) := by
   have sp := x.span (b := e.pg + 16#64) (n := 4)
     (by simp [FreeObj.Ent.loads,FreeObj.Ent.stores])
   memory_site h, sp, _

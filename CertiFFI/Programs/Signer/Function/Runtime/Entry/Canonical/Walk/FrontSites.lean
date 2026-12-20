@@ -36,15 +36,15 @@ variable {y f : State}
 variable {v : State}
 
 open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Replay
-variable {real : Type} [Sail.SailReal real] {p : RunStep} {m : State}
+variable {real : Type} [Sail.SailReal real] {p : RunStep} {m a₀ : State}
     {Rel : State → State → Prop} {Stop : State → State → State → exception → State → Prop}
     {R : List Loc} {okCall : {α : Type} → State → Call α → Prop}
-    (w : Warm a r e s) (h : SiteInputs (SignerFootprint r) p m Rel Stop R @okCall)
+    (w : Warm a r e s) (h : SiteInputs (SignerFootprint r) p m a₀ Rel Stop R @okCall)
 
 include w h
 
 theorem memory0 (row : Front (caller xi) (args e.a r.base s) 0 p.pre) (clean : Unchanged p) :
-    Replay.Site real Rel Stop R @okCall m (word 0) := by
+    Replay.SiteAt real Rel Stop R @okCall m a₀ (word 0) := by
   have whole := warmSpan w (b := e.pa) (n := 72) (by simp [IscRt.words])
   have sp : SpanAt (SignerFootprint r) (e.pa + 8#64) 16 8 :=
     whole.narrow 8 (by decide) rfl (by have := whole.aligned; bv_omega)
@@ -54,7 +54,7 @@ theorem memory0 (row : Front (caller xi) (args e.a r.base s) 0 p.pre) (clean : U
   rw [h.gpr,row.g,(args e.a r.base s).g0_0,← pa]
 
 theorem memory1 (row : Front (caller xi) (args e.a r.base s) 1 p.pre) (clean : Unchanged p) :
-    Replay.Site real Rel Stop R @okCall m (word 1) := by
+    Replay.SiteAt real Rel Stop R @okCall m a₀ (word 1) := by
   have whole := warmSpan w (b := e.pa) (n := 72) (by simp [IscRt.words])
   have sp : SpanAt (SignerFootprint r) (e.pa + 24#64) 16 8 :=
     whole.narrow 24 (by decide) rfl (by have := whole.aligned; bv_omega)
@@ -64,7 +64,7 @@ theorem memory1 (row : Front (caller xi) (args e.a r.base s) 1 p.pre) (clean : U
   rw [h.gpr,row.g,(args e.a r.base s).g1_0,← pa]
 
 theorem memory2 (row : Front (caller xi) (args e.a r.base s) 2 p.pre) (clean : Unchanged p) :
-    Replay.Site real Rel Stop R @okCall m (word 2) := by
+    Replay.SiteAt real Rel Stop R @okCall m a₀ (word 2) := by
   have whole := warmSpan w (b := e.pa) (n := 72) (by simp [IscRt.words])
   have sp : SpanAt (SignerFootprint r) (e.pa + 40#64) 16 8 :=
     whole.narrow 40 (by decide) rfl (by have := whole.aligned; bv_omega)
@@ -74,7 +74,7 @@ theorem memory2 (row : Front (caller xi) (args e.a r.base s) 2 p.pre) (clean : U
   rw [h.gpr,row.g,(args e.a r.base s).g2_0,← pa]
 
 theorem memory6 (row : Front (caller xi) (args e.a r.base s) 6 p.pre) (clean : Unchanged p) :
-    Replay.Site real Rel Stop R @okCall m (word 6) := by
+    Replay.SiteAt real Rel Stop R @okCall m a₀ (word 6) := by
   have whole := warmSpan w (b := e.pa) (n := 72) (by simp [IscRt.words])
   have sp : SpanAt (SignerFootprint r) (e.pa + 56#64) 16 8 :=
     whole.narrow 56 (by decide) rfl (by have := whole.aligned; bv_omega)

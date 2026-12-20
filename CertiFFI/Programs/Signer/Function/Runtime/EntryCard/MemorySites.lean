@@ -59,7 +59,7 @@ set_option autoImplicit false
 /-- Infer the candidate form and operands. The kernel checks selection, fields,
 both EOD programs and access width. Leaves address and SP alignment to the row. -/
 elab "memory_site " h:ident ", " span:term ", " c:term : tactic => withMainContext do
-  let_expr Site _ _ _ _ _ _ _ word := (← getMainTarget) | throwError "expected a replay Site"
+  let_expr SiteAt _ _ _ _ _ _ _ _ word := (← getMainTarget) | throwError "expected a replay SiteAt"
   let w ← closedNat (mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 32) word)
   let code := w &&& 0xffc00000
   let indexed := w &&& 0xbfe00c00 == 0xb8600800
