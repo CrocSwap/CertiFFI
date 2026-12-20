@@ -71,8 +71,8 @@ theorem pathOfRun {inv : IsaWitness.Std.Cycle.InventoryWitnesses} (main : Nat) (
     {n : Nat} {u z : State} (run : RunG (UserCycle Rat inv) n u z)
     (el : u.regs.PSTATE.EL = 0#2) :
     ∃ xs ks os, PathOf (user main) k u xs ks os k z ∧ xs.length = n ∧
-      ∀ st ∈ xs, ∃ j < n, RunG (UserCycle Rat inv) j u st.pre ∧
-        RunG (UserCycle Rat inv) (j + 1) u st.post := by
+      ∀ (i : Nat) (h : i < xs.length), RunG (UserCycle Rat inv) i u xs[i].pre ∧
+        RunG (UserCycle Rat inv) (i + 1) u xs[i].post := by
   induction run with
   | zero => exact ⟨[], [k], [], .nil _ _, rfl, by simp⟩
   | @succ n u t z step rest ih =>
@@ -80,11 +80,12 @@ theorem pathOfRun {inv : IsaWitness.Std.Cycle.InventoryWitnesses} (main : Nat) (
     let st : RunStep := ⟨main, false, .cycle, u, t⟩
     have one : user main k st .user k := ⟨rfl,rfl,rfl,rfl,rfl,step.1,el,step.2.2.2⟩
     refine ⟨st :: xs, k :: ks, .user :: os, .cons rfl one p, by simp [len], ?_⟩
-    intro q hq
-    rcases List.mem_cons.mp hq with rfl | mem
-    · exact ⟨0, by omega, .zero _, .succ step (.zero _)⟩
-    · obtain ⟨j, hj, r, r'⟩ := each q mem
-      exact ⟨j + 1, by omega, .succ step r, .succ step r'⟩
+    intro i hi
+    cases i with
+    | zero => exact ⟨.zero _, .succ step (.zero _)⟩
+    | succ i =>
+      obtain ⟨r, r'⟩ := each i (by simpa using hi)
+      exact ⟨.succ step r, .succ step r'⟩
 
 /-- User edges are deterministic. -/
 theorem user_det {main : Nat} {k k₁ k₂ : LinuxK} {st₁ st₂ : RunStep}
@@ -200,12 +201,14 @@ theorem firstOfRun {k : LinuxK} {s u : State} {e : LArgs} (x : XL r e k s)
     (run : RunG (UserCycle Rat Words.invNoLs64) 35 s u) (pcu : u.regs._PC = e.ret) :
     ∃ xs ks os, PathOf (user r.main) k s xs ks os k u ∧ xs.length = 35 ∧
       CardReturned e.ret u ∧ (∀ st ∈ xs, ¬ CardReturned e.ret st.pre) ∧
-      ∀ st ∈ xs, ∃ j < 35, RunG (UserCycle Rat Words.invNoLs64) j s st.pre ∧
-        RunG (UserCycle Rat Words.invNoLs64) (j + 1) s st.post := by
+      ∀ (i : Nat) (h : i < xs.length), RunG (UserCycle Rat Words.invNoLs64) i s xs[i].pre ∧
+        RunG (UserCycle Rat Words.invNoLs64) (i + 1) s xs[i].post := by
   obtain ⟨xs, ks, os, p, len, each⟩ := pathOfRun r.main k run x.env.level
   refine ⟨xs, ks, os, p, len, ⟨runG_end_el run x.env.level, pcu⟩, ?_, each⟩
   intro st mem ret
-  obtain ⟨j, hj, pre, -⟩ := each st mem
+  obtain ⟨j, hj', rfl⟩ := List.mem_iff_getElem.mp mem
+  have hj : j < 35 := len ▸ hj'
+  have pre := (each j hj').1
   obtain ⟨pc, -, -⟩ := Comparator.prefix_at (hypOf x) hj pre
   apply x.entry.retLine
   refine ⟨j, hj, ?_⟩
@@ -281,10 +284,13 @@ theorem refMoves {k : LinuxK} {s z : State} {e : LArgs} (x : XL r e k s)
   obtain ⟨u, run⟩ := Comparator.run_exists hyp 35 (Nat.le_refl _)
   have lr : s.regs.gpr[30] = e.ret := x.entry.x30
   have pcu : u.regs._PC = e.ret := (Comparator.final_at hyp run).1.1.trans lr
-  obtain ⟨xs, ks', os', pR, -, retR, firstR, each⟩ := firstOfRun x run pcu
+  obtain ⟨xs, ks', os', pR, len, retR, firstR, each⟩ := firstOfRun x run pcu
   obtain ⟨rfl, -⟩ := first_unique p ret first pR retR firstR
   intro st mem
-  obtain ⟨j, hj, pre, post⟩ := each st mem
+  obtain ⟨j, hj', hst⟩ := List.mem_iff_getElem.mp mem
+  have hj : j < 35 := len ▸ hj'
+  obtain ⟨pre, post⟩ := each j hj'
+  rw [hst] at pre post
   have pcPre := (Comparator.prefix_at hyp hj pre).1
   by_cases hj' : j + 1 < 35
   · rw [(Comparator.prefix_at hyp hj' post).1, pcPre]
@@ -297,6 +303,38 @@ theorem refMoves {k : LinuxK} {s z : State} {e : LArgs} (x : XL r e k s)
     apply x.entry.retLine
     refine ⟨j, hj, ?_⟩
     rw [h, x.entry.start]
+
+/-- The reference path of a first return, indexed: its length is 35 and step `j` runs from the
+comparator's state after `j` cycles to the one after `j + 1`. -/
+theorem refIndexed {k : LinuxK} {s z : State} {e : LArgs} (x : XL r e k s)
+    {ps : List RunStep} {ks : List LinuxK} {os : List OSWitness.Standard.V1ProcessFrame.Source}
+    (p : PathOf (user r.main) k s ps ks os k z) (ret : CardReturned e.ret z)
+    (first : ∀ st ∈ ps, ¬ CardReturned e.ret st.pre) :
+    ps.length = 35 ∧ ∀ (i : Nat) (h : i < ps.length),
+      RunG (UserCycle Rat Words.invNoLs64) i s ps[i].pre ∧
+        RunG (UserCycle Rat Words.invNoLs64) (i + 1) s ps[i].post := by
+  have hyp := hypOf x
+  obtain ⟨u, run⟩ := Comparator.run_exists hyp 35 (Nat.le_refl _)
+  have lr : s.regs.gpr[30] = e.ret := x.entry.x30
+  have pcu : u.regs._PC = e.ret := (Comparator.final_at hyp run).1.1.trans lr
+  obtain ⟨xs, ks', os', pR, len, retR, firstR, each⟩ := firstOfRun x run pcu
+  obtain ⟨rfl, -⟩ := first_unique p ret first pR retR firstR
+  exact ⟨len, each⟩
+
+/-- The PCs of a first-return reference path: the 35 words of the line, in order. -/
+theorem refPCs {k : LinuxK} {s z : State} {e : LArgs} (x : XL r e k s)
+    {ps : List RunStep} {ks : List LinuxK} {os : List OSWitness.Standard.V1ProcessFrame.Source}
+    (p : PathOf (user r.main) k s ps ks os k z) (ret : CardReturned e.ret z)
+    (first : ∀ st ∈ ps, ¬ CardReturned e.ret st.pre) :
+    ps.map (fun st => st.pre.regs._PC) =
+      (List.range 35).map (fun j => ltbImg.start r.base + BitVec.ofNat 64 (4 * j)) := by
+  obtain ⟨len, each⟩ := refIndexed x p ret first
+  apply List.ext_getElem
+  · simp [len]
+  · intro i h₁ h₂
+    have hi : i < ps.length := by simpa using h₁
+    simp only [List.getElem_map, List.getElem_range]
+    exact (Comparator.prefix_at (hypOf x) (len ▸ hi) (each i hi).1).1
 
 end Bridge
 
