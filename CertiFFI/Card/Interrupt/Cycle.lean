@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 def Handles (P : VA → Prop) (Config : LinuxK → State → Prop) (k : LinuxK) (p : RunStep)
     (stage : State → State → Prop) : Prop :=
-  ∀ l s t, Config l s → Start P k p l s → SailCycleV42 Rat s t →
+  ∀ l s t, Config l s → (s = p.pre ∨ NoResidual.AtFetch s) → Start P k p l s → SailCycleV42 Rat s t →
     s.regs.PSTATE.EL = 0#2 → stage (resetSeeV42 s) t → Outcome P Config k p l s t
 
 structure Stages (P : VA → Prop) (Config : LinuxK → State → Prop)
@@ -31,13 +31,13 @@ variable {P : VA → Prop} {Config : LinuxK → State → Prop} {k l : LinuxK}
 
 theorem Stages.form (h : Config k p.pre → Stages P Config k p) : Form P Config k p := by
   letI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
-  intro pre l s t cfg start cy el
+  intro pre l s t cfg clean start cy el
   have h := h pre
   rcases machineTop_four_way (real := Rat) (t := t) (h.debug l s cfg el) cy with a | b | c | d
-  · exact h.pending l s t cfg start cy el a
-  · exact h.fetch l s t cfg start cy el b
-  · exact h.fault l s t cfg start cy el c
-  · exact h.normal l s t cfg start cy el d
+  · exact h.pending l s t cfg clean start cy el a
+  · exact h.fetch l s t cfg clean start cy el b
+  · exact h.fault l s t cfg clean start cy el c
+  · exact h.normal l s t cfg clean start cy el d
 
 theorem Outcome.of_retry (away : t.regs.PSTATE.EL ≠ 0#2) (retry : Retry P k p l s t) :
     Outcome P Config k p l s t := by

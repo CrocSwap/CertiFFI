@@ -52,7 +52,10 @@ private theorem pcEq (regs : userRegs s = userRegs t)
   simpa only [userRegs,IsaWitness.Std.UserView.projRegs,a,b,beq_self_eq_true,ite_true] using eq
 
 /-- A local retirement, a precise retry or an OS-only action. -/
-private theorem advance (h : candidate r D P Config l st o q)
+def FetchAttempt (st : RunStep) (o : Source) : Prop :=
+  (o = .user ∨ ∃ t, o = .entry t) → NoResidual.AtFetch st.pre
+
+private theorem advance (h : candidate r D P Config l st o q) (attempt : FetchAttempt st o)
     (base : Config k s) (valid : Config l st.pre) (sync : Near P k s ps l st.pre)
     (supply : Supported P Config k ps)
     (head : st.pre.regs.PSTATE.EL = 0#2 → ∃ p rest, ps = p :: rest ∧ p.pre = s) :
@@ -63,7 +66,7 @@ private theorem advance (h : candidate r D P Config l st o q)
   rcases h with ⟨rfl,_,_,_,rfl,cyc,el,last⟩ | ⟨ne,_,_,laws,restore⟩
   · obtain ⟨p,rest,rfl,rfl⟩ := head el
     obtain ⟨post,change,cfg⟩ :=
-      (supply p (by simp)).cycle base l st valid sync.head cyc el last
+      (supply p (by simp)).cycle base l st valid (.inr (attempt (.inl rfl))) sync.head cyc el last
     exact ⟨cfg,.inr ⟨p,rest,rfl,.inl rfl,el,change,post⟩⟩
   refine ⟨restore.config,?_⟩
   cases o with
@@ -71,7 +74,7 @@ private theorem advance (h : candidate r D P Config l st o q)
   | entry t =>
     have ent : EntryStep Rat st.pre t := laws.2.1
     obtain ⟨p,rest,rfl,rfl⟩ := head ent.2.1
-    obtain ⟨effect,change⟩ := (supply p (by simp)).entry base l st t valid sync.head ent
+    obtain ⟨effect,change⟩ := (supply p (by simp)).entry base l st t valid (.inr (attempt (.inr ⟨t,rfl⟩))) sync.head ent
     have kept : Same P l t q st.post := restore.kept
     rcases effect with ok|retry
     · exact .inr ⟨p,rest,rfl,.inr ⟨t,rfl⟩,ent.2.1,change,ok.trans kept⟩
@@ -97,7 +100,7 @@ private theorem Configured.cons {C : LinuxK → State → Prop} {st : RunStep}
 supplies this input before consuming the edge, even on retries. -/
 @[expose] def atConfig (r : LaunchRecord) (D : DeploymentConstraints r.os)
     (P : VA → Prop) (Config : LinuxK → State → Prop) : Edge :=
-  fun k st o l => Config k st.pre → candidate r D P Config k st o l
+  fun k st o l => Config k st.pre → candidate r D P Config k st o l ∧ FetchAttempt st o
 
 /-- Compare a returning execution to a first-return uninterrupted run.
 The latter can end while the former is parked. Only silent actions can
@@ -130,7 +133,7 @@ theorem simulate {z u : State} {refK : List LinuxK} {refO : List Source} {m : Li
       | cons eq _ _ => exact ⟨_,_,rfl,eq⟩
     have ksHead : ∃ rest, kern = q :: rest := by cases next <;> exact ⟨_,rfl⟩
     obtain ⟨_,rfl⟩ := ksHead
-    obtain ⟨valid,move⟩ := advance (action cfg) base cfg sync supply head
+    obtain ⟨valid,move⟩ := advance (action cfg).1 (action cfg).2 base cfg sync supply head
     rcases move with ⟨pause,change,aligned⟩|⟨p,rest,rfl,kind,el,change,aligned⟩
     · obtain ⟨matched,final,validTail⟩ := ih finish later ref early supply base valid aligned
       exact ⟨.pause pause change matched,final,validTail.cons cfg⟩
@@ -139,7 +142,7 @@ theorem simulate {z u : State} {refK : List LinuxK} {refO : List Source} {m : Li
         have same := step.2.2.2.2.1
         subst_vars
         have nextBase : Config _ p.post :=
-          ((supply p (by simp)).cycle base _ p base ⟨rfl,fun _ _ => .inl rfl⟩ step.2.2.2.2.2.1
+          ((supply p (by simp)).cycle base _ p base (.inl rfl) ⟨rfl,fun _ _ => .inl rfl⟩ step.2.2.2.2.2.1
             step.2.2.2.2.2.2.1 step.2.2.2.2.2.2.2).2.2
         obtain ⟨matched,final,validTail⟩ := ih finish later path
           (fun a ha => early a (List.mem_cons_of_mem p ha))

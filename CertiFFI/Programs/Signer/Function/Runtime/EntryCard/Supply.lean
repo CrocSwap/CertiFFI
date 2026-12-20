@@ -32,18 +32,18 @@ theorem sameOfCommit (h : Commit P k p l s t) : Same P k p.post l t :=
 
 theorem supplyOfForm (f : Form P Config k p) : Supply P Config k p where
   cycle := by
-    intro ref l st cfg near cyc el out
+    intro ref l st cfg clean near cyc el out
     have start := near.start
-    have step := f ref l st.pre st.post cfg start cyc el
+    have step := f ref l st.pre st.post cfg clean start cyc el
     unfold Outcome at step
     rw [ite_eq_left out] at step
     refine ⟨sameOfCommit step.1,?_,step.2⟩
     intro v change
     exact start.changed step.1.impact ⟨change.1,by rw [ite_eq_left out]; exact change.2⟩
   entry := by
-    intro ref l st t cfg near entry
+    intro ref l st t cfg clean near entry
     have start := near.start
-    have step := f ref l st.pre t cfg start entry.1 entry.2.1
+    have step := f ref l st.pre t cfg clean start entry.1 entry.2.1
     unfold Outcome at step
     rw [ite_eq_right entry.2.2] at step
     have impact := step.elim (fun c => c.impact) (fun b => b.impact)

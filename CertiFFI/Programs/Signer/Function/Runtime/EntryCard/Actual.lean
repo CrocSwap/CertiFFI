@@ -34,6 +34,7 @@ structure Inputs (r : LaunchRecord) (D : DeploymentConstraints r.os) (M : RealSy
   isa : AdequateIsa Rat M
   kernel : AdequateKernel r.vvar r.vdso r.fa Rat D r.tidOf r.main M
   source : AdequateObs r.vvar r.vdso r.fa Rat D r.tidOf M
+  fetch : ∀ k st label l, M.step k st label l → FetchAttempt st label.2
   c2 : RealC2 M C
   single : ∀ k st c src l, M.step k st (some c,src) l → c.trace.singleThreaded
   /-- D2743. Open until the top-level error-state proof is discharged. -/
@@ -95,6 +96,7 @@ theorem Inputs.project (h : Inputs r D M C P Config)
     obtain ⟨o,src⟩ := label
     obtain ⟨kind,source⟩ := h.source _ _ _ _ _ action
     intro valid
+    refine ⟨?_,h.fetch _ _ _ _ action⟩
     cases o with
     | none =>
       have atomic := h.kernel _ _ _ _ action
