@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.EntryCT0
 public import CertiFFI.Card.Entry.Transfer
+public import CertiFFI.Card.Rules.Release.Export.LineCert.FetchReadyOfReady
+import CertiFFI.Card.Bridge.ModelIface.Step.Export.HalfA6
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Witness
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Callees.FreeObjState
 public import IsaWitness.Cycle.Proof.S3V2.StraddleWriteP
@@ -328,7 +330,7 @@ invariant available. -/
 theorem routeEntry : ∃ s e, Visit (SealWitness.Path.layout goalPC) state Places.p585 Places.m585 s ∧
     CardEntryS goalPC Places.p585.gpr[0] Places.p585.gpr[1] s ∧
     XL record e kernel s ∧ OnCore s ∧ InitialAccess record kernel s ∧
-    e.pa = Places.p585.gpr[0] ∧ e.pb = Places.p585.gpr[1] := by
+    e.pa = Places.p585.gpr[0] ∧ e.pb = Places.p585.gpr[1] ∧ e.ret = Places.p585.gpr[30] := by
   obtain ⟨_,s,_,_,_,visit,pc,enc⟩ := Places.journey
   have ep := Places.finalEndpoint
   obtain ⟨level,pending,sys,quiet,a,b,c,d,e,f,g,h,ent⟩ :=
@@ -348,7 +350,7 @@ theorem routeEntry : ∃ s e, Visit (SealWitness.Path.layout goalPC) state Place
     Places.p585.gpr[0],Places.p585.gpr[1],Places.p585.gpr[30]⟩,visit,sys,
     ⟨env,footprint ep.lowA ep.lowB,ep.left,ep.right,linkCT0,align,ent,sys,
     EntryTransfer.resident_of_entry ent⟩,⟨witnessPe,visitedCoreCT0 visit⟩,
-    accessOfResetWalk (bt := .seal) visit.track.walks,rfl,rfl⟩
+    accessOfResetWalk (bt := .seal) visit.track.walks,rfl,rfl,rfl⟩
 
 theorem seeReset_poke (s : State) (q : Nat) (b : BitVec 8) :
     seeReset (poke s q b) = poke (seeReset s) q b := rfl
@@ -518,9 +520,73 @@ theorem not_ne_self (x : BitVec 8) : x ≠ ~~~x := by
   have := congrArg (fun y : BitVec 8 => y.getLsbD 0) h
   simp at this
 
+
+abbrev g0 : BitVec 64 := Places.p585.gpr[0]
+abbrev g1 : BitVec 64 := Places.p585.gpr[1]
+
+theorem limbFacts : ∀ k : Fin 32,
+    (untag (g0 + 8 + BitVec.ofNat 64 k.val) < 2^31 ∧
+      (pageClass (vpn (g0 + 8 + BitVec.ofNat 64 k.val) * 4096)).isSome) ∧
+    (untag (g1 + 8 + BitVec.ofNat 64 k.val) < 2^31 ∧
+      (pageClass (vpn (g1 + 8 + BitVec.ofNat 64 k.val) * 4096)).isSome) := by
+  decide +kernel
+
+theorem codeFetch : ∀ j : Fin 35, untag (goalPC + BitVec.ofNat 64 (4 * j.val)) < 2^31 ∧
+    (pageClass (vpn (goalPC + BitVec.ofNat 64 (4 * j.val)) * 4096)).isSome := by
+  decide +kernel
+
+theorem codeVsLimb : ∀ j : Fin 35, ∀ i : Fin 4, ∀ k : Fin 32,
+    physAt (goalPC + BitVec.ofNat 64 (4 * j.val)) + i.val ≠ physAt (g0 + 8 + BitVec.ofNat 64 k.val) ∧
+    physAt (goalPC + BitVec.ofNat 64 (4 * j.val)) + i.val ≠ physAt (g1 + 8 + BitVec.ofNat 64 k.val) := by
+  decide +kernel
+
+theorem limbOf {v : BitVec 64} (hv : v = g0 ∨ v = g1) {k : Nat} (hk : k < 32) :
+    untag (v + 8 + BitVec.ofNat 64 k) < 2^31 ∧
+      (pageClass (vpn (v + 8 + BitVec.ofNat 64 k) * 4096)).isSome := by
+  rcases hv with rfl | rfl
+  · exact (limbFacts ⟨k, hk⟩).1
+  · exact (limbFacts ⟨k, hk⟩).2
+
+/-- A secret byte is the linear image of a limb VA. -/
+theorem secPA {s : State} (wks : CertiFFI.Card.Walk.Walks (seeReset state) (seeReset s))
+    {x : Nat} (h : limbSec g0 g1 s x) :
+    ∃ v, (v = g0 ∨ v = g1) ∧ ∃ k, k < 32 ∧ x = physAt (v + 8 + BitVec.ofNat 64 k) := by
+  obtain ⟨v,hv,k,hk,c,hc,q,u,ho,hq⟩ := h
+  have lf := limbOf hv hk
+  have e := okPA wks lf.1 lf.2 ((cfg_seeReset s _).trans hc) _ ho
+  exact ⟨v, hv, k, hk, by rw [← hq, ← e]⟩
+
+/-- The layout policy at any state reached by hops from the initial state, for the limb bytes of
+another such state. -/
+theorem policyAt {s t : State} (wks : CertiFFI.Card.Walk.Walks (seeReset state) (seeReset s))
+    (wkt : CertiFFI.Card.Walk.Walks (seeReset state) (seeReset t))
+    (rdd : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset t))
+    (rd : ∀ p, p = g0 ∨ p = g1 → ∀ i < 32,
+      (el0ReadByte? (seeReset t) (p + 8 + BitVec.ofNat 64 i)).isSome) :
+    Policy (limbSec g0 g1 s) goalPC t := by
+  constructor
+  · intro j hj c hc pa u ho i hi hs
+    obtain ⟨v,hv,k,hk,hx⟩ := secPA wks hs
+    obtain ⟨fv, fc⟩ := codeFetch ⟨j,hj⟩
+    have e := okPA wkt fv fc ((cfg_seeReset t _).trans hc) _ ho
+    have d := codeVsLimb ⟨j,hj⟩ ⟨i,hi⟩ ⟨k,hk⟩
+    have hx' : physAt (goalPC + BitVec.ofNat 64 (4 * j)) + i = physAt (v + 8 + BitVec.ofNat 64 k) := by
+      rw [← e]; exact hx
+    rcases hv with rfl | rfl
+    · exact d.1 hx'
+    · exact d.2 hx'
+  · intro va c acc hc a ha i hi hs
+    have hc' : cfgAt (seeReset t) va = some c := (cfg_seeReset t va).trans
+      ((CertiFFI.Card.Rules.Release.Export.LineCert.FetchReadyOfReady.cfgAt_fetchInstrRegs_none t va).symm.trans hc)
+    obtain ⟨v,hv,k,hk,hx⟩ := secPA wks hs
+    have lf := limbOf hv hk
+    obtain ⟨c',p',u',hc2,ho2,hr2⟩ := readPA_of_some (rd v hv k hk)
+    have ep := okPA wkt lf.1 lf.2 hc2 _ ho2
+    exact readPA_not_desc rdd hr2 hc' acc a ha i hi (ep.trans hx.symm)
+
 /-- D2781 non-vacuity: an X pair whose secrets differ. -/
 theorem ct0Witness : CT0Witness := by
-  obtain ⟨s,e₁,visit,sys,x₁,core₁,acc₁,hpa,hpb⟩ := routeEntry
+  obtain ⟨s,e₁,visit,sys,x₁,core₁,acc₁,hpa,hpb,hret⟩ := routeEntry
   have ep := Places.finalEndpoint
   have wk := visit.track.walks
   obtain ⟨va, hva⟩ : ∃ va : BitVec 64, va = Places.p585.gpr[0] + 8 + BitVec.ofNat 64 0 := ⟨_, rfl⟩
@@ -630,7 +696,32 @@ theorem ct0Witness : CT0Witness := by
     simp only [List.getD_cons_zero] at l1 l2
     rw [eq] at l1
     exact not_ne_self old (BitVec.eq_of_toNat_eq (by omega))
-  sorry
+  have pol₁ : Policy (limbSec g0 g1 s) goalPC s := policyAt wk wk sys.rdd rdS
+  have pol₂ : Policy (limbSec g0 g1 s) goalPC s₂ := policyAt wk walks₂ sys₂.rdd (by
+    intro p hp i hi
+    rw [SvebM1b.el0_seeReset]
+    exact present p hp i hi)
+  have secq : limbSec g0 g1 s q := by
+    obtain ⟨c,p,u',hc,ho,hr'⟩ := readPA_of_some rd0
+    have pq : p = q := Option.some.inj (hr'.symm.trans hr)
+    subst pq
+    rw [hva] at hc ho
+    exact ⟨g0, .inl rfl, 0, by decide, c, (cfg_seeReset s _).symm.trans hc, p, u', ho, rfl⟩
+  have low : IsaWitness.Std.TwoRun.Low (ct0Lab (limbSec e₁.pa e₁.pb s) 0) s s₂ := by
+    rw [hpa, hpb]
+    refine ⟨?_, by rw [hs₂]; rfl, by rw [hs₂]; rfl, ?_, trivial, trivial⟩
+    · rw [regs₂]; exact fun l _ => IsaWitness.Std.UserView.LocAlg.copy_self l _
+    · intro x hx
+      have nx : q ≠ x := fun e => hx (e ▸ secq)
+      rw [hs₂, poke_mem, Std.ExtHashMap.get?_eq_getElem?, Std.ExtHashMap.get?_eq_getElem?,
+        Std.ExtHashMap.getElem?_insert]
+      simp [nx]
+  have content : IsaWitness.Std.Leak.UserContentRegsEq s.regs s₂.regs := by
+    rw [regs₂]; exact (IsaWitness.Std.Leak.userContentOf_self s.regs).symm
+  refine ⟨record, kernel, kernel, s, s₂, e₁, e₂, ⟨⟨x₁, core₁⟩, ⟨x₂, core₂⟩, ⟨acc₁, acc₂⟩,
+    hpa, hpb, hret, ?_, low, content⟩, differ⟩
+  rw [hpa, hpb]
+  exact ⟨pol₁, pol₂⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.CT0
 end
