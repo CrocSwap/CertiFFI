@@ -22,8 +22,9 @@ are covered by (a) for uninterrupted runs only; the per-retirement access lists 
 separately priced follow-up (the `__TopLevel` EL0 cycle split and per-instruction access
 traces). Interrupt and fault timing, and physical addresses in actual runs (the kernel may
 remap) are out of scope. (b) is universal over first-return paths, like the
-D2775 comparator; RealFirst is exercised at claim review. CT-T and CT-P stay root-only
-(D2373). -/
+D2775 comparator. `Physical`, `Orig` and `RealFirst` are physical-only guards: they cannot be
+built on the model, so claim review exercises the model run (a) only, which is the same guard
+split as the D2775 reg101 exercise. CT-T and CT-P stay root-only (D2373). -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.CT0
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
