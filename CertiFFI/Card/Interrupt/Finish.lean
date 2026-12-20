@@ -31,19 +31,19 @@ theorem finish [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Facts]
     (commit : ∀ x, Rel r' x →
       (__DecodeA64 (real := real) m.regs._PC.toNat w : SailM Unit) m = .ok () x →
       ∃ u v, PMUEvent PMU_EVENT_INST_RETIRED x = .ok () u ∧ userEnd u = .ok () v ∧ good v)
-    (stop : ∀ rm rn am e x, Rel rm am → Stop rm rn am e x →
+    (stop : ∀ rm am e x, Rel rm am → am.mem = m.mem → Stop rm r' am e x →
       (__DecodeA64 (real := real) m.regs._PC.toNat w : SailM Unit) m = .error (.User e) x →
       e = .Error_ExceptionTaken () ∧ ∃ v, userEnd x = .ok () v ∧ bad v) :
     good t ∨ bad t := by
   obtain ⟨a,⟨req,s0,s1,s2,s3,draw,poll,reset,pre,addr⟩,fetch,mid⟩ := reach
-  rcases decoded with ⟨x,dec,rel⟩ | ⟨rm,rn,am,e,x,rel,dec,st⟩
+  rcases decoded with ⟨x,dec,rel⟩ | ⟨rm,am,e,x,rel,mem,dec,st⟩
   · obtain ⟨u,v,event,done,g⟩ := commit x rel dec
     have same := machineTop_of_decodeA64_ok (real := real) off draw poll reset pre addr fetch mid
       running dec event done
     rw [top] at same
     cases same
     exact .inl g
-  · obtain ⟨rfl,v,done,b⟩ := stop rm rn am e x rel st dec
+  · obtain ⟨rfl,v,done,b⟩ := stop rm am e x rel mem st dec
     have same := machineTop_of_decodeA64_exceptionTaken (real := real) off draw poll reset pre
       addr fetch mid running dec done
     rw [top] at same

@@ -27,7 +27,7 @@ theorem outcome {s f m t r' : State} {drawn : __InstrEnc × BitVec 32} {w : BitV
       (__DecodeA64 (real := Rat) m.regs._PC.toNat w : SailM Unit) m = .ok () x →
       ∃ u v, PMUEvent PMU_EVENT_INST_RETIRED x = .ok () u ∧ userEnd u = .ok () v ∧
         Commit P k p l s v ∧ (v.regs.PSTATE.EL = 0#2 → Config l v))
-    (stop : ∀ rm rn am e x, Rel rm am → Stop rm rn am e x →
+    (stop : ∀ rm am e x, Rel rm am → am.mem = m.mem → Stop rm r' am e x →
       (__DecodeA64 (real := Rat) m.regs._PC.toNat w : SailM Unit) m = .error (.User e) x →
       e = .Error_ExceptionTaken () ∧ ∃ v, userEnd x = .ok () v ∧
         Retry P k p l s v ∧ v.regs.PSTATE.EL ≠ 0#2) :
@@ -50,8 +50,8 @@ structure RefRun (p : RunStep) (w : BitVec 32) (a b : State) : Prop where
 
 /-- `late` excludes the early end of an instruction through a taken
 exception that stays at EL0, at the reached decoder input only. -/
-theorem RefRun.ofDecoded {p : RunStep} {w : BitVec 32} {a b : State}
-    {d : DecodedForm IsaWitness.Release.Export.FormInventory.fullInventory}
+theorem RefRun.ofDecoded {inv : InventoryWitnesses} {p : RunStep} {w : BitVec 32}
+    {a b : State} {d : DecodedForm inv}
     (h : CertiFFI.Card.Walk.Decoded p.pre p.post w a b d)
     (late : ∀ x : State, (__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a =
       .error (.User (.Error_ExceptionTaken ())) x → x.regs.PSTATE.EL ≠ 0#2) :

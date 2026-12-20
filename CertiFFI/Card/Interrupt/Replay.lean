@@ -39,9 +39,26 @@ def draw {α : Type} (site : Nat) (u : Undef α) : SailM α := do
   let l ← PreSail.occLabel site
   u.run l
 
+theorem occMemory {site : Nat} {r r' : State} {l : ChoiceLabel}
+    (h : (PreSail.occLabel site : SailM ChoiceLabel) r = .ok l r') : r'.mem = r.mem := by
+  unfold PreSail.occLabel at h
+  cases h
+  rfl
+
+theorem skipMemory : ∀ (ks : List Nat) {r r' : State},
+    skipSites ks r = .ok () r' → r'.mem = r.mem := by
+  intro ks
+  induction ks with
+  | nil => intro r r' h; cases h; rfl
+  | cons k ks ih =>
+    intro r r' h
+    obtain ⟨l,s,eq,h⟩ := bindOk (x := (PreSail.occLabel k : SailM ChoiceLabel))
+      (f := fun _ => skipSites ks) h
+    exact (ih h).trans (occMemory eq)
+
 /-- Obligations of the nodes. `Rel r a` relates the reference state to the
-actual one. `Stop r s a e t` describes an actual exception at a call that
-took the reference from `r` to `s`. `okCall r c` may use facts of the
+actual one. `Stop r s a e t` describes an actual exception at a call from `r`,
+where `s` is the final reference state. Ordinary calls preserve actual memory. `okCall r c` may use facts of the
 reference state at the call. Register updates stay within `W`. -/
 structure Kit (Rel : State → State → Prop)
     (Stop : State → State → State → exception → State → Prop)
@@ -56,8 +73,8 @@ structure Kit (Rel : State → State → Prop)
     ∃ l' a', (PreSail.occLabel site : SailM ChoiceLabel) a = .ok l' a' ∧ Rel r' a'
   call : ∀ {α : Type} (c : Call α) (r a : State) v r', okCall r c → Rel r a →
     c.run r = .ok v r' →
-    (∃ a', c.run a = .ok v a' ∧ Rel r' a') ∨
-      ∃ e a', c.run a = .error (.User e) a' ∧ Stop r r' a e a'
+    (∃ a', c.run a = .ok v a' ∧ Rel r' a' ∧ a'.mem = a.mem) ∨
+      ∃ e a', c.run a = .error (.User e) a' ∧ ∀ final, Stop r final a e a'
 
 /-- The actual run ends normally in a related state, or an exception was
 taken at a call made from related states. -/
@@ -65,7 +82,7 @@ def Ends (Rel : State → State → Prop)
     (Stop : State → State → State → exception → State → Prop)
     (p : Prog) (r' a : State) : Prop :=
   (∃ a', p.run a = .ok () a' ∧ Rel r' a') ∨
-    ∃ rm rn am e a', Rel rm am ∧ p.run a = .error (.User e) a' ∧ Stop rm rn am e a'
+    ∃ rm am e a', Rel rm am ∧ am.mem = a.mem ∧ p.run a = .error (.User e) a' ∧ Stop rm r' am e a'
 
 /-- From reference states in `I`. -/
 def Follows (Rel : State → State → Prop)
@@ -149,7 +166,7 @@ theorem run (kit : Kit Rel Stop R W okCall) {I : State → Prop} {p : Prog}
     obtain ⟨l',a1,eqa,rel1⟩ := kit.occ site r a l s rel eq
     have step : (Prog.bump site k).run a = k.run a1 := bindEq (f := fun _ => k.run) eqa
     unfold Ends
-    rw [step]
+    rw [step,← occMemory eqa]
     exact ih rk fk wk s a1 r' (move r l s inv eq) rel1 h
   | @skip I J ks k move _ ih =>
     intro reads frames writes r a r' inv rel h
@@ -163,7 +180,7 @@ theorem run (kit : Kit Rel Stop R W okCall) {I : State → Prop} {p : Prog}
       rw [← hks _ _ (kit.agree r a rel)]
       exact bindEq eqa
     unfold Ends
-    rw [step]
+    rw [step,← skipMemory _ eqa]
     exact ih rk fk wk s a1 r' (move r s inv eq) rel1 h
   | @peek I α f k _ ih =>
     intro reads frames writes r a r' inv rel h
@@ -211,11 +228,11 @@ theorem run (kit : Kit Rel Stop R W okCall) {I : State → Prop} {p : Prog}
     have shape : (Prog.call c k).run a = ((c r).run >>= fun v => (k v).run) a := by
       change ((c a).run >>= fun v => (k v).run) a = _
       rw [← same]
-    rcases kit.call (c r) r a v s (ok r inv) rel eq with ⟨a1,eqa,rel1⟩ | ⟨e,a1,eqa,stop⟩
+    rcases kit.call (c r) r a v s (ok r inv) rel eq with ⟨a1,eqa,rel1,mem⟩ | ⟨e,a1,eqa,stop⟩
     · unfold Ends
-      rw [shape,bindEq eqa]
+      rw [shape,bindEq eqa,← mem]
       exact ih v (rk v) (fk v) (wk v) s a1 r' (move r v s inv eq) rel1 h
-    · exact .inr ⟨r,s,a,e,a1,rel,shape.trans (bindErr eqa),stop⟩
+    · exact .inr ⟨r,a,e,a1,rel,rfl,shape.trans (bindErr eqa),stop r'⟩
   | raise =>
     intro _ _ _ r a r' _ rel h
     cases h
