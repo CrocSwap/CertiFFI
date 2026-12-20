@@ -47,7 +47,6 @@ theorem inputsOfY {M : RealSys} {C : ChipMemConfig}
     (shape : AdequateShape r.main M) (isa : AdequateIsa Rat M)
     (kernel : AdequateKernel r.vvar r.vdso r.fa Rat D r.tidOf r.main M)
     (source : AdequateObs r.vvar r.vdso r.fa Rat D r.tidOf M)
-    (fetch : ∀ k st label l, M.step k st label l → FetchAttempt st label.2)
     (c2 : RealC2 M C)
     (single : ∀ k st c src l, M.step k st (some c,src) l → c.trace.singleThreaded)
     (hTop : EL0.ZP EL0.EL0 EL0.TT
@@ -59,7 +58,7 @@ theorem inputsOfY {M : RealSys} {C : ChipMemConfig}
       EntryY.Atomic r.vvar r.vdso r.fa Rat D r.tidOf r.main
         (TagClosed P) (entryControls profile) k st src l) :
     Inputs r D M C P (entryConfig r P profile) := by
-  refine ⟨shape,isa,kernel,source,fetch,c2,single,hTop,?_,fun _ _ _ _ step => restoreOfY (y _ _ _ _ step)⟩
+  refine ⟨shape,isa,kernel,source,c2,single,hTop,?_,fun _ _ _ _ step => restoreOfY (y _ _ _ _ step)⟩
   intro k st c src l step cfg
   have el := (shape _ _ _ _ _ step).2.2.2.2.1
   unfold entryConfig EntryY.Config at cfg

@@ -27,7 +27,7 @@ def Returns (r : LaunchRecord) (M : RealSys) (k : LinuxK) (s : State)
   ∃ ps refK refO z, PathOf (user r.main) k s ps refK refO k z ∧
     ps.length ≤ N ∧ CardReturned ret z ∧ (∀ p ∈ ps, ¬ CardReturned ret p.pre) ∧
     post k z ∧ boundedWrites W ps ∧
-    ∀ xs ks ls l t, RealPath M k s xs ks ls l t →
+    ∀ xs ks ls l t, RealPath M k s xs ks ls l t → Fetches xs ls →
       CardReturned ret t → (∀ a ∈ xs, ¬ CardReturned ret a.pre) →
       Observed xs ls ∧ Matches (SignerFootprint r) k ps xs ks (ls.map Prod.snd) ∧
         Same (SignerFootprint r) k z l t ∧ post l t ∧ attempts W xs (ls.map Prod.snd)
@@ -77,7 +77,7 @@ Every description of this same entry state bounds the actual attempts. -/
 theorem XI.actual {e : IscE Scalar} (x : XI r e k s)
     (h : Inputs r D M C (SignerFootprint r) Config)
     (valid : Config k s) (cover : Coverage r.main (SignerFootprint r) Config k s e.ret)
-    {xs ks ls l t} (path : RealPath M k s xs ks ls l t)
+    {xs ks ls l t} (path : RealPath M k s xs ks ls l t) (fetch : Fetches xs ls)
     (done : CardReturned e.ret t) (first : ∀ st ∈ xs, ¬ CardReturned e.ret st.pre) :
     Observed xs ls ∧
     resultFrame r k s (iscFv r e.pa e.sp0) iscDepth (fun v => v.setWidth 8 = iscRes e.a) l t ∧
@@ -86,23 +86,23 @@ theorem XI.actual {e : IscE Scalar} (x : XI r e k s)
       resultFrame r k s (iscFv r e.pa e.sp0) iscDepth (fun v => v.setWidth 8 = iscRes e.a) l t ∧
       attempts (iscWrites r e a) xs (ls.map Prod.snd) := by
     obtain ⟨_,_,_,_,_,_,_,_,_,_,every⟩ := x.returns h valid cover a w
-    exact (every _ _ _ _ _ path done first).2.2.2
+    exact (every _ _ _ _ _ path fetch done first).2.2.2
   obtain ⟨a,warm⟩ := x.runtime
   obtain ⟨_,_,_,_,_,_,_,_,_,_,every⟩ := x.returns h valid cover a warm
-  exact ⟨(every _ _ _ _ _ path done first).1,(all a warm).1,fun b w => (all b w).2⟩
+  exact ⟨(every _ _ _ _ _ path fetch done first).1,(all a warm).1,fun b w => (all b w).2⟩
 
 theorem XL.actual {e : LArgs} (x : XL r e k s)
     (h : Inputs r D M C (SignerFootprint r) Config)
     (valid : Config k s) (cover : Coverage r.main (SignerFootprint r) Config k s e.ret)
-    {xs ks ls l t} (path : RealPath M k s xs ks ls l t)
+    {xs ks ls l t} (path : RealPath M k s xs ks ls l t) (fetch : Fetches xs ls)
     (done : CardReturned e.ret t) (first : ∀ st ∈ xs, ¬ CardReturned e.ret st.pre) :
     Observed xs ls ∧
     resultFrame r k s (SignerFootprint r) 0 (fun v => v = (e.a.lessThanBit e.b).toBitVec) l t ∧
     ∀ (i : Nat) st o, xs[i]? = some st → (ls.map Prod.snd)[i]? = some o →
       ∀ v, ¬ delta st o v := by
-  obtain ⟨reg,frame,quiet⟩ := ltbReturning x valid cover (h.project path) done first
+  obtain ⟨reg,frame,quiet⟩ := ltbReturning x valid cover (h.project path fetch) done first
   obtain ⟨_,_,_,_,_,_,_,_,_,_,every⟩ := x.returns h valid cover
-  exact ⟨(every _ _ _ _ _ path done first).1,⟨reg,frame⟩,quiet⟩
+  exact ⟨(every _ _ _ _ _ path fetch done first).1,⟨reg,frame⟩,quiet⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

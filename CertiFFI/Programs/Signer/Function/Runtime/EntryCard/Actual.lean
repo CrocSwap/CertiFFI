@@ -34,7 +34,6 @@ structure Inputs (r : LaunchRecord) (D : DeploymentConstraints r.os) (M : RealSy
   isa : AdequateIsa Rat M
   kernel : AdequateKernel r.vvar r.vdso r.fa Rat D r.tidOf r.main M
   source : AdequateObs r.vvar r.vdso r.fa Rat D r.tidOf M
-  fetch : ∀ k st label l, M.step k st label l → FetchAttempt st label.2
   c2 : RealC2 M C
   single : ∀ k st c src l, M.step k st (some c,src) l → c.trace.singleThreaded
   /-- D2743. Open until the top-level error-state proof is discharged. -/
@@ -83,20 +82,36 @@ theorem Inputs.observed (h : Inputs r D M C P Config)
   exact ⟨(h.source _ _ _ _ _ action).1.mp rfl,(h.shape _ _ _ _ _ action).2.2.2.1,
     h.isa _ _ _ _ _ action,latest,cov⟩
 
+/-- Only user cycles and exception entries on the selected path consume
+a translation residual check. Each check uses the actual pre-state PC. -/
+@[expose] def Fetches (xs : List RunStep) (ls : List (Option CycleObs × Source)) : Prop :=
+  ∀ (i : Nat) st label, xs[i]? = some st → ls[i]? = some label → FetchAttempt st label.2
+
+/-- Attribution and complete selection of this path remain explicit. -/
+theorem fetchesOfHistory {hist : RunHistory} {input : NoResidual.Inputs}
+    (holds : NoResidual.Holds hist input)
+    (selected : ∀ (i : Nat) st label, xs[i]? = some st → ls[i]? = some label →
+      (label.2 = .user ∨ ∃ t, label.2 = .entry t) →
+      ∃ tid pos, hist.atPoint tid pos = some st.pre ∧ input.selected tid pos st.pre.regs._PC) :
+    Fetches xs ls := by
+  intro i st label pos obs attempt
+  obtain ⟨tid,pt,atPt,sel⟩ := selected i st label pos obs attempt
+  exact holds.2.2.2 tid pt st.pre atPt sel
+
 /-- All real paths project directly to the candidate relation, including
 empty, blocked and failed prefixes. Keep every kernel index and the
 actual source, including the intermediate machine state of each entry. -/
 theorem Inputs.project (h : Inputs r D M C P Config)
-    (path : RealPath M k s xs ks ls l t) :
+    (path : RealPath M k s xs ks ls l t) (fetch : Fetches xs ls) :
     PathOf (atConfig r D P Config) k s xs ks (ls.map Prod.snd) l t := by
   induction path with
   | nil => exact .nil _ _
   | @cons a b _ _ _ st label _ _ _ eq action _ ih =>
-    refine .cons eq ?_ ih
+    refine .cons eq ?_ (ih fun i a b x y => fetch (i+1) a b x y)
     obtain ⟨o,src⟩ := label
     obtain ⟨kind,source⟩ := h.source _ _ _ _ _ action
     intro valid
-    refine ⟨?_,h.fetch _ _ _ _ action⟩
+    refine ⟨?_,fetch 0 st (o,src) rfl rfl⟩
     cases o with
     | none =>
       have atomic := h.kernel _ _ _ _ action
@@ -116,7 +131,7 @@ theorem execution {X : LinuxK → State → Prop} (h : Inputs r D M C P Config)
     (runs : ExecutesPaths r.vvar r.vdso r.fa D r.main M X) {x : RealRun} (hx : D.Executes x) :
     ∃ k s xs ks ls l t, X k s ∧ RealPath M k s xs ks ls l t ∧
       x = runOf r.vvar r.vdso r.fa r.main s xs l ∧
-      PathOf (atConfig r D P Config) k s xs ks (ls.map Prod.snd) l t ∧ (Configured Config xs ks → Observed xs ls) := by
+      (Fetches xs ls → PathOf (atConfig r D P Config) k s xs ks (ls.map Prod.snd) l t) ∧ (Configured Config xs ks → Observed xs ls) := by
   obtain ⟨k,s,xs,ks,ls,l,t,start,path,eq⟩ := (runs x).mp hx
   exact ⟨k,s,xs,ks,ls,l,t,start,path,eq,h.project path,h.observed path⟩
 
@@ -132,15 +147,15 @@ theorem realTransfer {ret : VA} {N : Nat} {W : List RunStep → VA → Prop}
     ∃ ps refK refO z, PathOf (user r.main) k s ps refK refO k z ∧
       ps.length ≤ N ∧ CardReturned ret z ∧ (∀ p ∈ ps, ¬ CardReturned ret p.pre) ∧
       post k z ∧ boundedWrites W ps ∧
-      ∀ xs ks ls l t, RealPath M k s xs ks ls l t →
+      ∀ xs ks ls l t, RealPath M k s xs ks ls l t → Fetches xs ls →
         CardReturned ret t → (∀ a ∈ xs, ¬ CardReturned ret a.pre) →
         Observed xs ls ∧ Matches P k ps xs ks (ls.map Prod.snd) ∧ Same P k z l t ∧
           post l t ∧ attempts W xs (ls.map Prod.snd) := by
   obtain ⟨ps,rk,ro,z,path,len,last,early,result,writes,all⟩ :=
     transfer (r := r) (D := D) (post := post) pureRun valid cover stable observe
   refine ⟨ps,rk,ro,z,path,len,last,early,result,writes,?_⟩
-  intro xs ks ls l t actual finish first
-  obtain ⟨cfg,matched⟩ := all _ _ _ _ _ (h.project actual) finish first
+  intro xs ks ls l t actual fetch finish first
+  obtain ⟨cfg,matched⟩ := all _ _ _ _ _ (h.project actual fetch) finish first
   exact ⟨h.observed actual cfg,matched⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
