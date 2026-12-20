@@ -1,0 +1,78 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Interrupt.Mirrors
+public import CertiFFI.Card.Interrupt.Lanes
+
+/-! One quantity of a store installs its bytes through its own mapping.
+For crossing pairs this applies independently to the two halves. -/
+@[expose] public noncomputable section
+namespace CertiFFI.Card.Interrupt
+open OSWitness.Machine
+open IsaWitness.Std (State)
+open IsaWitness.Std.Translate IsaWitness.Std.Mem.Store
+open IsaWitness.Std.Leak (el0WritePA?)
+open IsaWitness.Release.Export.TwoRunActionFrame
+open IsaWitness.Release.Export.TwoRunCallNodes
+open IsaWitness.ModelIface.Step.Export.PairRetrySupply
+set_option autoImplicit false
+set_option maxRecDepth 20000
+
+structure Written (s : State) (m m' : Memory) (v : VA) (n : Nat)
+    (bytes : Nat → BitVec 8) : Prop where
+  inside : ∀ i < n, ∃ q, el0WritePA? s (v + BitVec.ofNat 64 i) = some q ∧
+    m'.get? q = some (bytes i)
+  changed : ∀ q, UserByte s q → m.get? q ≠ m'.get? q →
+    ∃ i < n, el0WritePA? s (v + BitVec.ofNat 64 i) = some q
+
+variable {s t r : State} {c : Cfg} {n al : Nat} {v : VA} {P : VA → Prop}
+  {m m' a a' : Memory} {bytes bytes' : Nat → BitVec 8} {acc : ArmFull.AccessDescriptor}
+
+theorem Written.back (h : Written t m m' v n bytes) (f : WalkFrame s t) :
+    Written s m m' v n bytes := by
+  constructor
+  · intro i hi
+    obtain ⟨q,wr,e⟩ := h.inside i hi
+    exact ⟨q,(f.write _).symm.trans wr,e⟩
+  · rintro q ⟨x,lo,tr⟩ diff
+    obtain ⟨i,hi,wr⟩ := h.changed q ⟨x,lo,(f.translated_iff x q).mpr tr⟩ diff
+    exact ⟨i,hi,(f.write _).symm.trans wr⟩
+
+theorem Written.mirror (left : Written s m m' v n bytes)
+    (right : Written r a a' v n bytes') (sp : SpanAt P v n al)
+    (eq : ∀ i < n, bytes i = bytes' i) : Mirrors P s r m m' a' := by
+  intro q byte diff
+  obtain ⟨i,hi,wr⟩ := left.changed q byte diff
+  obtain ⟨p,w,b⟩ := left.inside i hi
+  obtain rfl := Option.some.inj (wr.symm.trans w)
+  obtain ⟨y,w',b'⟩ := right.inside i hi
+  refine ⟨_,sp.covers i hi,?_,wr,y,_,w',b,?_⟩
+  · rw [BitVec.toNat_add,BitVec.toNat_ofNat]
+    have := sp.low
+    omega
+  · rw [eq i hi]; exact b'
+
+theorem storeEffects {x : BitVec (8 * n)} (sp : SpanAt P v n al) (tables : Tables s)
+    (profile : Profile s v n acc c) (store : StoreAcc acc)
+    (post : StorePost s (translate c (memOf s) (accessOf acc true) v) c.ee n x t) :
+    WalkFrame s t ∧ Written s s.mem t.mem v n (fun i => x.extractLsb' (8 * i) 8) := by
+  have data : (acc.acctype == .AccessType_IFETCH) = false := by rw [profile.gpr]; rfl
+  have width : n ≤ 16 := by have := profile.width; omega
+  obtain ⟨pa,res,f⟩ := storeFrame profile.scope.cfg data post
+  have lane {i : Nat} (hi : i < n) := laneWrite profile.scope.cfg profile.quantity width profile.gpr store res hi
+  refine ⟨walkOfAction f tables (fun i hi => ⟨_,sp.lowByte hi,.inr (.inl
+    (lane (i := i) hi))⟩),?_⟩
+  obtain ⟨alt,chosen,p,_,_,_,ok,_,inside,out⟩ := storePost_physFrame post
+  obtain rfl := Option.some.inj (res.symm.trans (successPA data chosen ok))
+  refine ⟨fun i hi => ⟨_,lane (i := i) hi,inside i hi⟩,?_⟩
+  intro q byte diff
+  have bounds : pa ≤ q ∧ q < pa + n := by
+    apply Classical.byContradiction
+    intro h
+    exact diff (out q h fun u hu range => byte.outside tables profile.scope.cfg chosen
+      ⟨u,hu,range⟩).symm
+  refine ⟨q - pa,by omega,?_⟩
+  have wr := lane (i := q - pa) (by omega)
+  rwa [Nat.add_sub_of_le bounds.1] at wr
+
+end CertiFFI.Card.Interrupt
+end
