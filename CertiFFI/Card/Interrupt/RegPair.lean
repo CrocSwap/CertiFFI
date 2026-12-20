@@ -62,8 +62,8 @@ theorem replayKit {M : Memory → Memory → Prop}
     (sub : ∀ l ∈ R, l ∈ obs) (closed : ClosedWrites obs W)
     (call : ∀ {α : Type} (c : Call α) (r a : State) v r', okCall r c →
       Related obs W r₀ a₀ M r a → c.run r = .ok v r' →
-      (∃ a', c.run a = .ok v a' ∧ Related obs W r₀ a₀ M r' a') ∨
-        ∃ e a', c.run a = .error (.User e) a' ∧ Stop r r' a e a') :
+      (∃ a', c.run a = .ok v a' ∧ Related obs W r₀ a₀ M r' a' ∧ a'.mem = a.mem) ∨
+        ∃ e a', c.run a = .error (.User e) a' ∧ ∀ final, Stop r final a e a') :
     Replay.Kit (Related obs W r₀ a₀ M) Stop R W okCall := by
   refine ⟨fun _ _ h l hl => h.1.agree l (sub l hl),?_,?_,call⟩
   · intro g fp r a fr bound same h

@@ -41,11 +41,19 @@ variable {Rel : State → State → Prop}
   {Stop : State → State → State → exception → State → Prop}
   {R W : List Loc} {okCall : {α : Type} → State → Call α → Prop}
 
+def TailStop (Stop : State → State → State → exception → State → Prop)
+    (r s a : State) (e : exception) (t : State) : Prop :=
+  ∀ final : State, final.mem = s.mem → Stop r final a e t
+
+def PureTail (p : Prog) : Prop :=
+  ∀ a : State, ∃ t, p.run a = .ok () t ∧ t.mem = a.mem
+
 theorem body (kit : Kit Rel Stop R W okCall) {G : Regs → Prop}
     {allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop} {post : Prog → Prop}
     {ref act : AccessDescriptor}
     (paired : ∀ {α : Type} (m : AccessDescriptor → Mem.Call α), allow m →
-      Paired Rel Stop G ref act m)
+      Paired Rel (TailStop Stop) G ref act m)
+    (pureTail : ∀ p, post p → PureTail p)
     (rest : ∀ p, post p → p.Reads R → p.FramesOK → p.Writes W →
       Follows Rel Stop (fun _ => True) p)
     {K : AccessDescriptor → Prog} (shape : DescriptorBody G @allow post K) :
@@ -63,7 +71,7 @@ theorem body (kit : Kit Rel Stop R W okCall) {G : Regs → Prop}
     have step : (Prog.bump site (k act)).run a = (k act).run a1 :=
       bindEq (f := fun _ => (k act).run) eqa
     unfold Ends
-    rw [step]
+    rw [step,← occMemory eqa]
     exact ih rk fk wk s a1 r' (by rw [occRegs eq]; exact g) rel1 h
   | @skip sites k _ ih =>
     intro reads frames writes r a r' g rel h
@@ -77,7 +85,7 @@ theorem body (kit : Kit Rel Stop R W okCall) {G : Regs → Prop}
       rw [← hks _ _ (kit.agree r a rel)]
       exact bindEq eqa
     unfold Ends
-    rw [step]
+    rw [step,← skipMemory _ eqa]
     exact ih rk fk wk s a1 r' (by rw [skipRegs _ eq]; exact g) rel1 h
   | @peek α f k _ ih =>
     intro reads frames writes r a r' g rel h
@@ -126,9 +134,17 @@ theorem body (kit : Kit Rel Stop R W okCall) {G : Regs → Prop}
         bindEq (x := (Call.mem (m act)).run) (f := fun v => (k v).run) eqa
       unfold Ends
       rw [step]
-      exact rest _ (next v) (rk v) (fk v) (wk v) s a1 r' trivial rel1 h
-    · exact .inr ⟨r,s,a,e,a1,rel,
-        bindErr (x := (Call.mem (m act)).run) (f := fun v => (k v).run) eqa,stop⟩
+      rcases rest _ (next v) (rk v) (fk v) (wk v) s a1 r' trivial rel1 h with good | bad
+      · exact .inl good
+      · obtain ⟨_,_,_,_,_,_,err,_⟩ := bad
+        obtain ⟨_,ok,_⟩ := pureTail _ (next v) a1
+        rw [ok] at err
+        cases err
+    · obtain ⟨z,ok,mem⟩ := pureTail _ (next v) s
+      rw [h] at ok
+      cases ok
+      exact .inr ⟨r,a,e,a1,rel,rfl,
+        bindErr (x := (Call.mem (m act)).run) (f := fun v => (k v).run) eqa,stop _ mem⟩
 
 /-- A program without value draws and calls is followed from any reference
 state. -/
@@ -171,9 +187,10 @@ theorem chosen (kit : Kit Rel Stop R W okCall) {I : State → Prop} {G : Regs �
     {D : AccessDescriptor → AccessDescriptor → Prop}
     {site : Nat} {u : Undef AccessDescriptor} {K : AccessDescriptor → Prog}
     (drawn : ∀ (r a : State) v s, I r → Rel r a → draw site u r = .ok v s →
-      ∃ w a1, draw site u a = .ok w a1 ∧ Rel s a1 ∧ G s.regs ∧ D v w)
+      ∃ w a1, draw site u a = .ok w a1 ∧ Rel s a1 ∧ a1.mem = a.mem ∧ G s.regs ∧ D v w)
     (paired : ∀ v w, D v w → ∀ {α : Type} (m : AccessDescriptor → Mem.Call α), allow m →
-      Paired Rel Stop G v w m)
+      Paired Rel (TailStop Stop) G v w m)
+    (pureTail : ∀ p, post p → PureTail p)
     (rest : ∀ p, post p → p.Reads R → p.FramesOK → p.Writes W →
       Follows Rel Stop (fun _ => True) p)
     (shape : DescriptorBody G @allow post K) (reads : (Prog.choose site u K).Reads R)
@@ -188,14 +205,14 @@ theorem chosen (kit : Kit Rel Stop R W okCall) {I : State → Prop} {G : Regs �
     rw [bind_assoc]
   rw [assoc] at h
   obtain ⟨v,s,eq,h⟩ := bindOk h
-  obtain ⟨w,a1,eqa,rel1,g,d⟩ := drawn r a v s inv rel eq
+  obtain ⟨w,a1,eqa,rel1,mem,g,d⟩ := drawn r a v s inv rel eq
   cases reads with | choose rk =>
   cases frames with | choose fk =>
   cases writes with | choose wk =>
   have step : (Prog.choose site u K).run a = (K w).run a1 := (assoc a).trans (bindEq eqa)
   unfold Ends
-  rw [step]
-  exact body kit (paired v w d) rest shape (rk w) (fk w) (wk w) s a1 r' g rel1 h
+  rw [step,← mem]
+  exact body kit (paired v w d) pureTail rest shape (rk w) (fk w) (wk w) s a1 r' g rel1 h
 
 end CertiFFI.Card.Interrupt.Replay
 end

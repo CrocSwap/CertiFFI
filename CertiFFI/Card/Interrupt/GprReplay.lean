@@ -26,8 +26,56 @@ def GprCalls (Rel : State → State → Prop)
     (allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop) : Prop :=
   ∀ tc v w (r a : State), G r.regs → Rel r a →
     ∀ {α : Type} (m : AccessDescriptor → Mem.Call α), allow m →
-      Paired Rel Stop G (accGPR0 op false false tc v r.regs)
+      Paired Rel (TailStop Stop) G (accGPR0 op false false tc v r.regs)
         (accGPR0 op false false tc w a.regs) m
+
+theorem skipMem (ks : List Nat) (s : State) : (skipState ks s).mem = s.mem := by
+  induction ks generalizing s with
+  | nil => rfl
+  | cons k ks ih => exact ih (bumpState k s)
+
+theorem pureRegisterTail {p : Prog} (post : RegisterTail p) : PureTail p := by
+  obtain ⟨draws,calls,nr⟩ := post
+  induction draws with
+  | done => exact fun s => ⟨s,rfl,rfl⟩
+  | setRegs _ ih =>
+    cases calls with | setRegs ck =>
+    cases nr with | setRegs n =>
+    intro s
+    rw [IsaWitness.Std.Prog.run_setRegs]
+    exact ih ck n _
+  | bump _ ih =>
+    cases calls with | bump ck =>
+    cases nr with | bump n =>
+    intro s
+    rw [IsaWitness.Std.Prog.run_bump]
+    exact ih ck n _
+  | skip _ ih =>
+    rename_i sites _ _
+    cases calls with | skip ck =>
+    cases nr with | skip n =>
+    intro s
+    rw [IsaWitness.Std.Prog.run_skip]
+    obtain ⟨t,run,mem⟩ := ih ck n (skipState (sites s.regs) s)
+    exact ⟨t,run,mem.trans (skipMem _ _)⟩
+  | peek _ ih =>
+    cases calls with | peek ck =>
+    cases nr with | peek n =>
+    intro s
+    rw [IsaWitness.Std.Prog.run_peek]
+    exact ih _ (ck _) (n _) s
+  | choose site _ _ => cases site
+  | test _ _ l r =>
+    cases calls with | test cl cr =>
+    cases nr with | test nl nr =>
+    intro s
+    rw [IsaWitness.Std.Prog.run_test]
+    split
+    · exact l cl nl s
+    · exact r cr nr s
+  | call _ _ =>
+    cases calls with | call kind _ => intro s; cases kind s
+  | raise => cases nr
 
 theorem gpr (kit : Kit Rel Stop R W okCall) (calls : GprCalls Rel Stop G op @allow)
     {tc : Bool} {k : AccessDescriptor → Prog} (shape : DescriptorBody G @allow RegisterTail k)
@@ -67,8 +115,9 @@ theorem gpr (kit : Kit Rel Stop R W okCall) (calls : GprCalls Rel Stop G op @all
     rw [eq,bindEq occA,bindEq hw]
     exact bindEq (f := fun _ => (Prog.peek (accGPR0 op false false tc w) k).run) skA
   unfold Ends
-  rw [actual]
+  rw [actual,← occMemory occA,← skipMemory _ skA]
   exact body kit (calls tc v w x y gx rel2)
+    (fun _ h => pureRegisterTail h)
     (fun _ h rd fr wr => Replay.run kit (tail h.1 h.2.1 _) rd fr wr)
     shape (rd _) (fr _) (wr _) x y r' gx rel2 run
 
