@@ -87,8 +87,24 @@ def render(img, fields):
     return "\n".join(lines)
 
 
+def canonical_slices(img, stage):
+    """Entry code spans and scalar data consumed by the uninterrupted proof."""
+    specs = [
+        ("IscText", "iscBody", "lp_secp256k1_Secp256k1_Scalar_isCanonical", 228),
+        ("WarmText", "warmBody", "lean_alloc_small_object_core", 108),
+        ("ModulusData", "modData", "lp_secp256k1_Secp256k1_Words_scalarModulus___closed__0_value", 40),
+    ]
+    for module, prefix, symbol, n in specs:
+        addr, size, _ = img.sym(symbol)
+        if size < n:
+            raise ValueError(f"{symbol} too short for entry proof")
+        selection(img, stage, module,
+                  [(f"{prefix}{i}", addr+i, min(n-i, 64)) for i in range(0, n, 64)])
+
+
 def generate(img, stage):
     from fixtures import seal_fields
+    canonical_slices(img, stage)
     scalar, size, _ = img.sym("lp_secp256k1_Secp256k1_Words_scalarModulus___closed__0_value")
     if size != 40 or img.read(scalar, 8) != bytes((0, 0, 0, 0, 40, 0, 0, 0)):
         raise ValueError("unexpected scalar constructor layout")
