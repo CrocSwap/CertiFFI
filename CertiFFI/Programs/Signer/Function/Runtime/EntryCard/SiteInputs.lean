@@ -13,7 +13,7 @@ open OSWitness.Machine
 set_option autoImplicit false
 set_option maxRecDepth 40000
 
-structure Inputs (P : VA → Prop) (p : RunStep) (m : State)
+structure SiteInputs (P : VA → Prop) (p : RunStep) (m : State)
     (Rel : State → State → Prop) (Stop : State → State → State → exception → State → Prop)
     (R : List Loc) (okCall : {α : Type} → State → Call α → Prop) : Prop where
   kit : Kit Rel Stop R replayWrites @okCall
@@ -32,8 +32,8 @@ variable {P : VA → Prop} {p : RunStep} {m : State}
   {Stop : State → State → State → exception → State → Prop}
   {R : List Loc} {okCall : {α : Type} → State → Call α → Prop}
 
-namespace Inputs
-variable (h : Inputs P p m Rel Stop R @okCall)
+namespace SiteInputs
+variable (h : SiteInputs P p m Rel Stop R @okCall)
 include h
 
 theorem base (n : BitVec 5) : baseVal n m.regs = baseVal n p.pre.regs := by
@@ -52,7 +52,7 @@ theorem stack (see : Int) (aligned : p.pre.regs.SP_EL0.toNat % 16 = 0) :
 theorem ldst : LdstKit.ldstReads ⊆ R :=
   List.Subset.trans (by unfold decoderReads; decide +kernel : LdstKit.ldstReads ⊆ decoderReads) h.reads
 
-end Inputs
+end SiteInputs
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end
