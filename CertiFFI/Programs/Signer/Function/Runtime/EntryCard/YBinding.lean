@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Interrupt.ReadAlias
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Actual
 public import OSWitness.Standard.V1EntryY
 public import IsaWitness.Std.MemModel.Bridge.EL0.Export
@@ -39,9 +40,6 @@ theorem controlsAtReturn (y : EntryY.Atomic r.vvar r.vdso r.fa Rat D r.tidOf r.m
   rw [ite_eq_left el] at c
   exact c.1
 
-variable [IsaWitness.ModelIface.ModelFacts.ForArch]
-  [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts]
-  [IsaWitness.ModelIface.Step.S3Straddle.Facts] [IsaWitness.ModelIface.Arch.S3Straddle.Facts]
 
 /-- The same pre-state supplies the EL0 control projections and the
 descriptor separation proof. The origins are for this edge's event log. -/
@@ -53,8 +51,7 @@ theorem inputsOfY {M : RealSys} {C : ChipMemConfig}
     (single : ∀ k st c src l, M.step k st (some c,src) l → c.trace.singleThreaded)
     (hTop : EL0.ZP EL0.EL0 EL0.TT
       (ArmFull.Functions.__TopLevel (real := Rat) () : IsaWitness.Std.Kit.Closure.M Unit))
-    (quiet : ∀ s, profile s → IsaWitness.Std.featureAt s.regs .FEAT_RME = false ∧
-      IsaWitness.Std.Cycle.EL0E0pd1 s.regs)
+    (upper : ∀ s, profile s → CertiFFI.Card.Interrupt.UpperBlocked s)
     (origins : ∀ k st c src l, M.step k st (some c,src) l →
       entryControls profile st.pre → EntryY.AccessOK (TagClosed P) k st.pre → TraceOrigins st.pre c)
     (y : ∀ k st src l, M.step k st (none,src) l →
@@ -67,9 +64,10 @@ theorem inputsOfY {M : RealSys} {C : ChipMemConfig}
   unfold entryConfig EntryY.Config at cfg
   rw [ite_eq_left el] at cfg
   obtain ⟨ctl,access⟩ := cfg
-  obtain ⟨noRme,upper⟩ := quiet _ ctl.2
-  exact ⟨⟨ctl.1.2.1,ctl.1.2.2.1,ctl.1.2.2.2⟩,readDescDisj_of_access access noRme upper,
-    origins _ _ _ _ _ step ctl access⟩
+  refine ⟨⟨ctl.1.2.1,ctl.1.2.2.1,ctl.1.2.2.2⟩,?_,origins _ _ _ _ _ step ctl access⟩
+  intro x y c pa tr read
+  have lo := (upper _ ctl.2).low (v := x) (p := pa) (.inl read)
+  exact access.tables x pa lo (.inl read) y c tr ⟨false,true,false,true⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end
