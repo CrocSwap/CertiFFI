@@ -52,7 +52,7 @@ private theorem dispatchRow {p : RunStep} {i : Nat}
       SiteProof (SignerFootprint r) p (word i)) :
     CertiFFI.Card.Interrupt.Form (SignerFootprint r) Config k p := by
   have bound : ∀ j ∈ callerIndices, j < 57 := by decide +kernel
-  apply bridge (.ofReady (callerReference (bound i hi) cur edge) cur.ready
+  apply bridge (.ofReady (callerReference (bound i hi) cur edge) cur.ready cur.bt
     (nonRaiserCaller hi) (plainCaller hi))
   have groups : ∀ j ∈ callerIndices,
       j ∈ [0,1,2,6,15,16,17,18,26,28,29,32,33,34,36,48,49,50,51] ∨
