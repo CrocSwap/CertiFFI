@@ -19,6 +19,18 @@ set_option maxRecDepth 20000
 variable {s : State} {v : VA} {c : Cfg} {acc : ArmFull.AccessDescriptor}
   {pa n i al : Nat} {P : VA → Prop}
 
+structure LaneProfile (s : State) (v : VA) (n : Nat) (acc : ArmFull.AccessDescriptor)
+    (c : Cfg) : Prop where
+  cfg : cfgAt s v = some c
+  gpr : acc.acctype = .AccessType_GPR
+  width : n ≤ 16
+  quantity : inQuantity16 v n
+
+theorem LaneProfile.ofFull
+    (h : IsaWitness.Release.Export.TwoRunCallNodes.Profile s v n acc c) :
+    LaneProfile s v n acc c :=
+  ⟨h.scope.cfg,h.gpr,by have := h.width; omega,h.quantity⟩
+
 theorem SpanAt.lowByte (h : SpanAt P v n al) (hi : i < n) :
     (v + BitVec.ofNat 64 i).getLsbD 55 = false := by
   rw [← BitVec.testBit_toNat,BitVec.toNat_add,BitVec.toNat_ofNat,

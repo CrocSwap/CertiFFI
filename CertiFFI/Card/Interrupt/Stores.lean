@@ -12,7 +12,6 @@ open IsaWitness.Std (State)
 open IsaWitness.Std.Translate IsaWitness.Std.Mem.Store
 open IsaWitness.Std.Leak (el0WritePA?)
 open IsaWitness.Release.Export.TwoRunActionFrame
-open IsaWitness.Release.Export.TwoRunCallNodes
 open IsaWitness.ModelIface.Step.Export.PairRetrySupply
 set_option autoImplicit false
 set_option maxRecDepth 20000
@@ -51,24 +50,28 @@ theorem Written.mirror (left : Written s m m' v n bytes)
     omega
   · rw [eq i hi]; exact b'
 
+theorem pairOfScalar {x : BitVec (8 * n)} {res : Result} {ee : Bool}
+    (h : StorePost s res ee n x t) : PairPost s res ee n x t := by
+  obtain ⟨alt,mem,p,a,g,b,ok,regs,bytes,_,_,tail⟩ := h
+  exact ⟨alt,mem,p,a,g,b,ok,regs,bytes,tail⟩
+
 theorem storeEffects {x : BitVec (8 * n)} (sp : SpanAt P v n al) (tables : Tables s)
-    (profile : Profile s v n acc c) (store : StoreAcc acc)
-    (post : StorePost s (translate c (memOf s) (accessOf acc true) v) c.ee n x t) :
+    (profile : LaneProfile s v n acc c) (store : StoreAcc acc)
+    (post : PairPost s (translate c (memOf s) (accessOf acc true) v) c.ee n x t) :
     WalkFrame s t ∧ Written s s.mem t.mem v n (fun i => x.extractLsb' (8 * i) 8) := by
   have data : (acc.acctype == .AccessType_IFETCH) = false := by rw [profile.gpr]; rfl
-  have width : n ≤ 16 := by have := profile.width; omega
-  obtain ⟨pa,res,f⟩ := storeFrame profile.scope.cfg data post
-  have lane {i : Nat} (hi : i < n) := laneWrite profile.scope.cfg profile.quantity width profile.gpr store res hi
+  obtain ⟨pa,res,f⟩ := pairFrame profile.cfg data post
+  have lane {i : Nat} (hi : i < n) := laneWrite profile.cfg profile.quantity profile.width profile.gpr store res hi
   refine ⟨walkOfAction f tables (fun i hi => ⟨_,sp.lowByte hi,.inr (.inl
     (lane (i := i) hi))⟩),?_⟩
-  obtain ⟨alt,chosen,p,_,_,_,ok,_,inside,out⟩ := storePost_physFrame post
+  obtain ⟨alt,chosen,p,_,_,_,ok,_,inside,out⟩ := pairPost_physFrame post
   obtain rfl := Option.some.inj (res.symm.trans (successPA data chosen ok))
   refine ⟨fun i hi => ⟨_,lane (i := i) hi,inside i hi⟩,?_⟩
   intro q byte diff
   have bounds : pa ≤ q ∧ q < pa + n := by
     apply Classical.byContradiction
     intro h
-    exact diff (out q h fun u hu range => byte.outside tables profile.scope.cfg chosen
+    exact diff (out q h fun u hu range => byte.outside tables profile.cfg chosen
       ⟨u,hu,range⟩).symm
   refine ⟨q - pa,by omega,?_⟩
   have wr := lane (i := q - pa) (by omega)

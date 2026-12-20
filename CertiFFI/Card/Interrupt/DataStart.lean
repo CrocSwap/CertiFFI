@@ -10,7 +10,6 @@ open OSWitness.Contract OSWitness.Machine OSWitness.Linux
 open IsaWitness.Std (State)
 open IsaWitness.Std.Translate hiding Access
 open IsaWitness.Std.Mem.Store
-open IsaWitness.Release.Export.TwoRunCallNodes
 set_option autoImplicit false
 set_option maxRecDepth 20000
 
@@ -43,15 +42,15 @@ theorem DataStart.advance (h : DataStart P k p l s r a)
 
 theorem DataStart.read {x y : BitVec (n * 8)} (h : DataStart P k p l s r a)
     (span : SpanAt P v n al) (clean : Replay.CleanSpan p v n)
-    (pr : Profile r v n acc c) (pa : Profile a v n acc' d)
+    (pr : LaneProfile r v n acc c) (pa : LaneProfile a v n acc' d)
     (lr : DataLoadAcc acc) (la : DataLoadAcc acc')
     (ref : ReadPost r (translate c (memOf r) (accessOf acc true) v) c.ee n x u)
     (act : ReadPost a (translate d (memOf a) (accessOf acc' true) v) d.ee n y b) :
     y = x ∧ DataStart P k p l s u b := by
   have tr := h.refWalk.tables h.refTables
   have ta := h.actWalk.tables h.actTables
-  obtain ⟨fr,er⟩ := readEffects tr pr.scope.cfg (by rw [pr.gpr]; rfl) ref
-  obtain ⟨fa,ea⟩ := readEffects ta pa.scope.cfg (by rw [pa.gpr]; rfl) act
+  obtain ⟨fr,er⟩ := readEffects tr pr.cfg (by rw [pr.gpr]; rfl) ref
+  obtain ⟨fa,ea⟩ := readEffects ta pa.cfg (by rw [pa.gpr]; rfl) act
   refine ⟨(sameLoad span tr ta pr pa lr la ref act ?_).symm,h.advance fr fa ?_ ?_⟩
   · intro i hi q z qr za
     apply h.mem.clean h.left h.right h.start h.cr h.ca (span.covers i hi) _ (clean i hi) qr za
@@ -64,10 +63,10 @@ theorem DataStart.read {x y : BitVec (n * 8)} (h : DataStart P k p l s r a)
     exact (diff (ea q ⟨w,lo,(h.actWalk.translated_iff w q).mpr obs⟩).symm).elim
 
 theorem DataStart.write {x y : BitVec (8 * n)} (h : DataStart P k p l s r a)
-    (span : SpanAt P v n al) (pr : Profile r v n acc c) (pa : Profile a v n acc' d)
+    (span : SpanAt P v n al) (pr : LaneProfile r v n acc c) (pa : LaneProfile a v n acc' d)
     (sr : StoreAcc acc) (sa : StoreAcc acc')
-    (ref : StorePost r (translate c (memOf r) (accessOf acc true) v) c.ee n x u)
-    (act : StorePost a (translate d (memOf a) (accessOf acc' true) v) d.ee n y b)
+    (ref : PairPost r (translate c (memOf r) (accessOf acc true) v) c.ee n x u)
+    (act : PairPost a (translate d (memOf a) (accessOf acc' true) v) d.ee n y b)
     (eq : ∀ i < n, x.extractLsb' (8 * i) 8 = y.extractLsb' (8 * i) 8) :
     DataStart P k p l s u b := by
   obtain ⟨fr,wr⟩ := storeEffects span (h.refWalk.tables h.refTables) pr sr ref
