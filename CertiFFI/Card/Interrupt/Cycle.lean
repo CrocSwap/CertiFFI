@@ -40,7 +40,7 @@ theorem Stages.form (h : Stages P Config k p) : Form P Config k p := by
 
 theorem Outcome.of_retry (away : t.regs.PSTATE.EL ≠ 0#2) (retry : Retry P k p l s t) :
     Outcome P Config k p l s t := by
-  rw [Outcome, if_neg away]
+  rw [Outcome, ite_eq_right away]
   exact .inr retry
 
 theorem Outcome.of_commit (commit : Commit P k p l s t)
