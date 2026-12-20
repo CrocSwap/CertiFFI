@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.OriginConfig
-public import IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.Export
+public import CertiFFI.Card.Interrupt.OriginScope
 
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
@@ -14,17 +14,13 @@ set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
 
-/-- The three outstanding architecture obligations of the trace attribution
+/-- The outstanding register and model-query obligations of the trace attribution
 proof. They are proof goals, independent of the program and its kernel. -/
 structure OriginOpen (s : State) : Prop where
   cfgSame : ∀ u, OriginRegsEq s.regs u.regs → ∀ va, cfgAt u va = cfgAt s va
-  inScope : ∀ (u : State) (m : Mem) (va : BitVec 64) (acc : AccessDescriptor) (c : Translate.Cfg),
-    OriginRegsEq s.regs u.regs → TakenMem s m → cfgAt s va = some c →
-    acc.el = ArmFull.Functions.EL0 → acc.ss = SecurityState.SS_NonSecure →
-    TranslateKind acc.acctype →
-    (acc.transactional = false ∧ acc.nonfault = false ∧ acc.firstfault = false ∧
-      acc.ls64 = false ∧ acc.tagaccess = false ∧ acc.a32lsmd = false) →
-    InScopeV2 {u with mem := m} va acc c
+  curSS : ∀ u, OriginRegsEq s.regs u.regs →
+    runVal (CurrentSecurityState ()) u = some .SS_NonSecure
+  quiet : ∀ u, OriginRegsEq s.regs u.regs → DebugQuietAt u
   secStateEL0 : ∀ u, OriginRegsEq s.regs u.regs → ∀ a t,
     SecurityStateAtEL ArmFull.Functions.EL0 u = .ok a t → a = .SS_NonSecure
 
@@ -47,10 +43,16 @@ theorem MachineProfile.origins {entry s : State} {i : Fin 20}
     OriginControls s := by
   refine ⟨base.1,base.2.1,base.2.2.1,base.2.2.2,?_,rest.cfgSame,
     fun _ _ _ _ x y => originUniform x y,fun _ _ cfg => originBounds cfg,
-    originPage s,rest.inScope,?_,rest.secStateEL0,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+    originPage s,?_,?_,rest.secStateEL0,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
   · intro v
     rw [← (WalkFrame.reset s).cfg v]
     exact Option.isSome_iff_exists.mp (h.backing.cfg v)
+  · intro u m v acc c regs taken cfg el ss kind plain
+    have ready := h.early.ready
+    have start : ScopeStart s :=
+      ⟨base.1,base.2.1,ready.aa64el0,ready.noAArch32Above,base.2.2.1,h.mmu,h.dataAtStart⟩
+    exact originScope start (h.replay.2.2.2.1 v c cfg) regs taken (rest.cfgSame u regs)
+      cfg el ss kind plain (rest.curSS {u with mem := m} regs) (rest.quiet {u with mem := m} regs)
   · rintro a ⟨v,read⟩
     exact h.noGic read
   all_goals exact h.disabled chip (by decide +kernel)

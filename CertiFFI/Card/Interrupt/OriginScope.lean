@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Interrupt.OriginInput
+public import CertiFFI.Card.Interrupt.OriginStart
+public import IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.Export
 public import IsaWitness.Std.MemModel.Bridge.WalkDisj.Export
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Translation.WalkDisjoint
 public import IsaWitness.ModelIface.Arch.Export.ArchFacts
