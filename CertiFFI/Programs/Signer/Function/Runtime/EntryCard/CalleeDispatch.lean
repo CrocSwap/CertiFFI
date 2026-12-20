@@ -7,6 +7,8 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.CalleeRegister
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.ComparatorRegisters
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.ComparatorMemory
 
+public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.ReplayResidue
+
 public section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary
@@ -20,7 +22,9 @@ set_option maxHeartbeats 4000000
 variable {r : LaunchRecord} {P : VA → Prop} {Config : LinuxK → State → Prop}
     {k : LinuxK} {s : State}
 
-theorem Dispatch.comparator (dispatch : Dispatch P Config k) : ComparatorSites P Config k := by
+private theorem comparatorRows
+    (dispatch : ∀ {p w}, RowEvidence P p w → SiteProof P p w ∨ w = words 34 →
+      CertiFFI.Card.Interrupt.Form P Config k p) : ComparatorSites P Config k := by
   intro i hi p ref pair next start ended clean
   apply dispatch (w := words i) ⟨ref,next,plainComparator hi,nonRaiserComparator hi,Words.invNoLs64,Words.invNoLs64_sub,start,ended⟩
   have groups : ∀ j ∈ List.range 35,
@@ -33,7 +37,26 @@ theorem Dispatch.comparator (dispatch : Dispatch P Config k) : ComparatorSites P
   · left
     intro m a rel stop R ok h _
     exact (comparatorRegisters h.kit h.reads h.bt reg).atInput h.kit a
+  · exact .inr rfl
+
+theorem Dispatch.comparator (dispatch : Dispatch P Config k) : ComparatorSites P Config k := by
+  apply comparatorRows
+  intro p w row cases
+  apply dispatch row
+  rcases cases with site | rfl
+  · exact .inl site
   · exact .inr .comparator
+
+/-- Standalone comparison never reads a system register. -/
+theorem comparatorOfResidue
+    (plain : ∀ {p w}, RowEvidence P p w → ReplayResidue P p w →
+      CertiFFI.Card.Interrupt.Form P Config k p) : ComparatorSites P Config k := by
+  apply comparatorRows
+  intro p w row cases
+  apply plain row
+  rcases cases with site | rfl
+  · exact site.residue
+  · exact BranchWord.comparator.residue
 
 theorem Dispatch.alloc (dispatch : Dispatch P Config k) {e : Alloc.Ent}
     (x : XA r P e k s) : TableForms (allocTable e) r.main P Config k s := by
