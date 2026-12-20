@@ -350,5 +350,80 @@ theorem pairedReadX
   · rw [run] at eqR
     cases eqR
 
+/-! A data abort of a memory call leaves EL0. One state only: nothing relates it to another
+run, so it applies to a reference run as well. -/
+
+omit [IsaWitness.ModelIface.Step.StepFacts] [IsaWitness.ModelIface.Step.S3SyncEnd.Facts]
+  [IsaWitness.ModelIface.Arch.UserEntryFlags.Facts]
+  [IsaWitness.ModelIface.Arch.UserEntryVlow.Facts] in
+theorem abortedLate {s t : State} {c : Cfg} {acc : AccessDescriptor} {al : Bool}
+    {va : BitVec 64} (h : AbortUserProjectionReady s c acc al va t) :
+    t.regs.PSTATE.EL ≠ 0#2 := by
+  obtain ⟨⟨el, _, hel, _, _, eq, _⟩, _⟩ := h
+  rw [eq]
+  rcases hel with h | h <;> rw [h] <;> decide
+
+section Late
+variable {s t : State} {acc : AccessDescriptor} {c : Cfg}
+
+theorem lateRead (p : Profile s va n acc c) (data : DataLoadAcc acc)
+    (unordered : (acc.acqsc || acc.acqpc || acc.relsc) = false) (ram : RamRead s c acc va n)
+    (run : (Mem.Call.read va n acc).run s = .error (.User (.Error_ExceptionTaken ())) t) :
+    t.regs.PSTATE.EL ≠ 0#2 := by
+  rcases read_node p data unordered ram with ⟨_, _, eq, _⟩ | ⟨x, eq, _, proj⟩
+  · rw [run] at eq; cases eq
+  · rw [run] at eq; cases eq; exact abortedLate proj
+
+theorem lateWrite (p : Profile s va n acc c) (store : StoreAcc acc) (v : BitVec (n * 8))
+    (ram : Ram s c acc va n)
+    (run : (Mem.Call.write va n acc v).run s = .error (.User (.Error_ExceptionTaken ())) t) :
+    t.regs.PSTATE.EL ≠ 0#2 := by
+  rcases write_node p store v ram with ⟨_, eq, _⟩ | ⟨x, eq, _, proj⟩
+  · rw [run] at eq; cases eq
+  · rw [run] at eq; cases eq; exact abortedLate proj
+
+theorem lateReadP (p : Profile s va n acc c) (data : DataLoadAcc acc)
+    (unordered : (acc.acqsc || acc.acqpc || acc.relsc) = false) (width : n = 8 ∨ n = 16)
+    (ram : RamReadP s c acc va n)
+    (run : (Mem.Call.readP va n acc true).run s = .error (.User (.Error_ExceptionTaken ())) t) :
+    t.regs.PSTATE.EL ≠ 0#2 := by
+  rcases readP_node p data unordered width ram with ⟨_, _, eq, _⟩ | ⟨x, eq, _, proj⟩
+  · rw [run] at eq; cases eq
+  · rw [run] at eq; cases eq; exact abortedLate proj
+
+theorem lateWriteP (p : Profile s va n acc c) (store : StoreAcc acc) (v : BitVec (n * 8))
+    (width : n = 8 ∨ n = 16) (ram : RamP s c acc va n)
+    (run : (Mem.Call.writeP va n acc true v).run s =
+      .error (.User (.Error_ExceptionTaken ())) t) :
+    t.regs.PSTATE.EL ≠ 0#2 := by
+  rcases writeP_node p store v width ram with ⟨_, eq, _⟩ | ⟨x, eq, _, proj⟩
+  · rw [run] at eq; cases eq
+  · rw [run] at eq; cases eq; exact abortedLate proj
+
+theorem lateReadX (p : Cross s va n acc c) (data : DataLoadAcc acc)
+    (ram : CrossRamRead s c acc va n)
+    (run : (Mem.Call.readP va n acc true).run s = .error (.User (.Error_ExceptionTaken ())) t) :
+    t.regs.PSTATE.EL ≠ 0#2 := by
+  rcases readX_node p data ram.1 ram.2 with ⟨_, _, _, _, eq, _⟩ | ⟨x, eq, low | high⟩
+  · rw [run] at eq; cases eq
+  · rw [run] at eq; cases eq; exact abortedLate low.2
+  · rw [run] at eq; cases eq
+    obtain ⟨_, _, _, _, proj⟩ := high
+    exact abortedLate proj
+
+theorem lateWriteX (p : Cross s va n acc c) (store : StoreAcc acc) (v : BitVec (n * 8))
+    (ram : CrossRam s c acc va n)
+    (run : (Mem.Call.writeP va n acc true v).run s =
+      .error (.User (.Error_ExceptionTaken ())) t) :
+    t.regs.PSTATE.EL ≠ 0#2 := by
+  rcases writeX_node p store v ram.1 ram.2 with ⟨_, _, _, _, eq, _⟩ | ⟨x, eq, low | high⟩
+  · rw [run] at eq; cases eq
+  · rw [run] at eq; cases eq; exact abortedLate low.2
+  · rw [run] at eq; cases eq
+    obtain ⟨_, _, _, _, _, proj⟩ := high
+    exact abortedLate proj
+
+end Late
+
 end CertiFFI.Card.Interrupt
 end
