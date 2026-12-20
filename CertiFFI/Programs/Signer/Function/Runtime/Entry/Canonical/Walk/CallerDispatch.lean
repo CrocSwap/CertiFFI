@@ -47,12 +47,13 @@ variable {Config : LinuxK → State → Prop}
 private theorem dispatchRow {p : RunStep} {i : Nat}
     (bridge : Dispatch (SignerFootprint r) Config k)
     (cur : (caller xi).At i p.pre) (edge : cycleEdge r.main k p .user k)
-    (hi : i ∈ callerIndices)
+    (code : KeptPC p) (hi : i ∈ callerIndices)
     (rest : i ∈ [0,1,2,6,15,16,17,18,26,28,29,32,33,34,36,48,49,50,51] →
       SiteProof (SignerFootprint r) p (word i)) :
     CertiFFI.Card.Interrupt.Form (SignerFootprint r) Config k p := by
   have bound : ∀ j ∈ callerIndices, j < 57 := by decide +kernel
-  apply bridge (.ofReady (callerReference (bound i hi) cur edge) cur.ready cur.bt
+  apply bridge (.ofReady (callerReference (bound i hi) cur edge) cur.ready
+    (fun _ hj => code _ hj ((callerReference (bound i hi) cur edge).byteLow hj)) cur.bt
     (nonRaiserCaller hi) (plainCaller hi))
   have groups : ∀ j ∈ callerIndices,
       j ∈ [0,1,2,6,15,16,17,18,26,28,29,32,33,34,36,48,49,50,51] ∨
@@ -78,8 +79,8 @@ include bridge w
 
 private theorem frontDispatch :
     LocalForms (caller xi) (SignerFootprint r) Config (Front (caller xi) (args e.a r.base s)) 0 15 := by
-  intro i lo hi p row clean edge
-  apply dispatchRow bridge row.cur edge (included (by omega))
+  intro i lo hi p row code clean edge
+  apply dispatchRow bridge row.cur edge code (included (by omega))
   intro access m a₀ rel stop R ok h _
   simp only [List.mem_cons,List.not_mem_nil,or_false] at access
   have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 6 := by omega
@@ -91,8 +92,8 @@ private theorem frontDispatch :
 
 private theorem saveDispatch :
     LocalForms (caller xi) (SignerFootprint r) Config (Saving (caller xi) (mainArgs r e s)) 13 24 [13,14,15,16] := by
-  intro i lo hi p row clean edge
-  apply dispatchRow bridge row.cur edge (included (by omega))
+  intro i lo hi p row code clean edge
+  apply dispatchRow bridge row.cur edge code (included (by omega))
   intro access m a₀ rel stop R ok h _
   simp only [List.mem_cons,List.not_mem_nil,or_false] at access
   have cases : i = 13 ∨ i = 14 ∨ i = 15 ∨ i = 16 := by omega
@@ -104,8 +105,8 @@ private theorem saveDispatch :
 
 private theorem payloadDispatch (alloc : Allocated xi a u t) :
     LocalForms (caller xi) (SignerFootprint r) Config (Building (caller xi) (blockArgs r t)) 0 10 [0,6,8] := by
-  intro i lo hi p row clean edge
-  apply dispatchRow bridge row.cur edge (included (by omega))
+  intro i lo hi p row code clean edge
+  apply dispatchRow bridge row.cur edge code (included (by omega))
   intro access m a₀ rel stop R ok h _
   simp only [List.mem_cons,List.not_mem_nil,or_false] at access
   have cases : i = 0 ∨ i = 2 ∨ i = 3 ∨ i = 6 ∨ i = 7 ∨ i = 8 := by omega
@@ -119,8 +120,8 @@ private theorem payloadDispatch (alloc : Allocated xi a u t) :
 
 private theorem releaseDispatch (cmp : Compared xi a u t z y) :
     LocalForms (caller xi) (SignerFootprint r) Config (Releasing (caller xi) (releaseArgs r y)) 0 6 := by
-  intro i lo hi p row clean edge
-  apply dispatchRow bridge row.cur edge (included (by omega))
+  intro i lo hi p row code clean edge
+  apply dispatchRow bridge row.cur edge code (included (by omega))
   intro access m a₀ rel stop R ok h _
   simp only [List.mem_cons,List.not_mem_nil,or_false] at access
   have cases : i = 0 := by omega
@@ -129,8 +130,8 @@ private theorem releaseDispatch (cmp : Compared xi a u t z y) :
 
 private theorem restoreDispatch :
     LocalForms (caller xi) (SignerFootprint r) Config (Leaving (caller xi) (tailArgs r e s v)) 0 8 := by
-  intro i lo hi p row clean edge
-  apply dispatchRow bridge row.cur edge (included (by unfold Tail.idx; split <;> omega))
+  intro i lo hi p row code clean edge
+  apply dispatchRow bridge row.cur edge code (included (by unfold Tail.idx; split <;> omega))
   intro access m a₀ rel stop R ok h _
   simp only [List.mem_cons,List.not_mem_nil,or_false,Tail.idx] at access
   have cases : i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 := by split at access <;> omega
