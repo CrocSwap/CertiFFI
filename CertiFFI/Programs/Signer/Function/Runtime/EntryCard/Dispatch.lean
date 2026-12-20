@@ -34,8 +34,35 @@ inductive ControlWord : BitVec 32 → Prop where
   | caller {i : Nat} : i ∈ [12,14,25,35,39,41,42,52] → ControlWord (word i)
   | comparator : ControlWord (words 34)
 
+
+theorem plainCaller {i : Nat} (hi : i ∈ callerIndices) :
+    (word i).extractLsb' 12 20 ≠ 0xD69F0#20 := by
+  have all : ∀ j ∈ callerIndices,
+      (word j).extractLsb' 12 20 ≠ 0xD69F0#20 := by decide +kernel
+  exact all i hi
+
+theorem plainComparator {i : Nat} (hi : i < 35) :
+    (words i).extractLsb' 12 20 ≠ 0xD69F0#20 := by
+  have all : ∀ j ∈ List.range 35,
+      (words j).extractLsb' 12 20 ≠ 0xD69F0#20 := by decide +kernel
+  exact all i (List.mem_range.mpr hi)
+
+theorem plainAlloc {i : Nat} (hi : i < 27) :
+    (Alloc.warmWord i).extractLsb' 12 20 ≠ 0xD69F0#20 := by
+  have all : ∀ j ∈ List.range 27,
+      (Alloc.warmWord j).extractLsb' 12 20 ≠ 0xD69F0#20 := by decide +kernel
+  exact all i (List.mem_range.mpr hi)
+
+theorem plainFree {i : Nat} (hi : i < 30) :
+    (FreeObj.words i).extractLsb' 12 20 ≠ 0xD69F0#20 := by
+  have all : ∀ j ∈ List.range 30,
+      (FreeObj.words j).extractLsb' 12 20 ≠ 0xD69F0#20 := by decide +kernel
+  exact all i (List.mem_range.mpr hi)
+
 structure RowEvidence (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop where
   ref : Reference P p w
+  plain : w.extractLsb' 12 20 ≠ 0xD69F0#20
+  nonRaiser : CardNoRetry.NonRaiserWord w = true
   startAndEnd : ∃ inv : InventoryWitnesses,
     (∀ f W, inv f = some W → fullInventory f = some W) ∧
     (∃ c acc f, S3Rebuild.Start Rat inv p.pre c acc w f) ∧
@@ -46,8 +73,9 @@ structure RowEvidence (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop whe
 
 theorem RowEvidence.ofReady {P : VA → Prop} {p : RunStep} {pc : VA} {w : BitVec 32}
     (ref : Reference P p w) (ready : CertiFFI.Card.Walk.Ready p.pre pc w)
-    (nr : CardNoRetry.NonRaiserWord w = true) : RowEvidence P p w :=
-  ⟨ref,fullInventory,fun _ _ h => h,ready.start,ready.ended nr ref.cycle ref.elPost⟩
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20) : RowEvidence P p w :=
+  ⟨ref,plain,nr,fullInventory,fun _ _ h => h,ready.start,ready.ended nr ref.cycle ref.elPost⟩
 
 def Dispatch (P : VA → Prop) (Config : LinuxK → State → Prop) (k : LinuxK) : Prop :=
   ∀ {p : RunStep} {w : BitVec 32}, RowEvidence P p w →
