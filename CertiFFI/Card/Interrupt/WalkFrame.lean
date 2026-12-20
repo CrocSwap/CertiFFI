@@ -21,13 +21,26 @@ structure WalkFrame (s t : State) : Prop where
     (translate c (memOf t) a v).reads = (translate c (memOf s) a v).reads
   attrs : ∀ v c, cfgAt s v = some c → ∀ a,
     okAttrs (translate c (memOf t) a v) = okAttrs (translate c (memOf s) a v)
+  gp : ∀ v c, cfgAt s v = some c → ∀ a,
+    UserView.okGuarded (translate c (memOf t) a v) = UserView.okGuarded (translate c (memOf s) a v)
 
 variable {s t u : State}
 
 theorem WalkFrame.trans (f : WalkFrame s t) (g : WalkFrame t u) : WalkFrame s u :=
   ⟨fun v => (g.cfg v).trans (f.cfg v),
    fun v c h a => (g.reads v c ((f.cfg v).trans h) a).trans (f.reads v c h a),
-   fun v c h a => (g.attrs v c ((f.cfg v).trans h) a).trans (f.attrs v c h a)⟩
+   fun v c h a => (g.attrs v c ((f.cfg v).trans h) a).trans (f.attrs v c h a),
+   fun v c h a => (g.gp v c ((f.cfg v).trans h) a).trans (f.gp v c h a)⟩
+
+theorem WalkFrame.guarded (f : WalkFrame s t) (v : VA) :
+    UserView.el0FetchGuarded? t v = UserView.el0FetchGuarded? s v := by
+  unfold UserView.el0FetchGuarded?
+  rw [f.cfg]
+  cases h : cfgAt s v with
+  | none => simp only [Option.bind_eq_bind,Option.bind_none]
+  | some c =>
+    simp only [Option.bind_eq_bind,Option.bind_some]
+    exact f.gp v c h UserView.fetchAccess
 
 theorem WalkFrame.ofUpdates (cfg : ∀ v, cfgAt t v = cfgAt s v)
     (plan : ∀ v c, cfgAt s v = some c → ∃ us, ValidUpdates (memOf s) c us ∧
@@ -35,10 +48,11 @@ theorem WalkFrame.ofUpdates (cfg : ∀ v, cfgAt t v = cfgAt s v)
       memOf t (d + i) = applyUs c.ee (memOf s) us (d + i)) : WalkFrame s t := by
   have eq : ∀ v c, cfgAt s v = some c → ∀ a,
       (translate c (memOf t) a v).reads = (translate c (memOf s) a v).reads ∧
-      okAttrs (translate c (memOf t) a v) = okAttrs (translate c (memOf s) a v) := by
+      okAttrs (translate c (memOf t) a v) = okAttrs (translate c (memOf s) a v) ∧
+      UserView.okGuarded (translate c (memOf t) a v) = UserView.okGuarded (translate c (memOf s) a v) := by
     intro v c hc a
     obtain ⟨us,valid,frame⟩ := plan v c hc
-    have e := attrs_after_updates c (memOf s) us valid a v
+    have e := attrs_guarded_after_updates c (memOf s) us valid a v
     have same : translate c (memOf t) a v = translate c (applyUs c.ee (memOf s) us) a v := by
       apply IsaWitness.Std.Translate.readSetLocal
       intro d hd i hi
@@ -46,7 +60,8 @@ theorem WalkFrame.ofUpdates (cfg : ∀ v, cfgAt t v = cfgAt s v)
       exact (frame a d hd i hi).symm
     rw [same]
     exact e
-  exact ⟨cfg,fun v c h a => (eq v c h a).1,fun v c h a => (eq v c h a).2⟩
+  exact ⟨cfg,fun v c h a => (eq v c h a).1,fun v c h a => (eq v c h a).2.1,
+    fun v c h a => (eq v c h a).2.2⟩
 
 private theorem project (r : Result) :
     (okResult r).map Prod.fst = (okAttrs r).map Prod.fst := by
