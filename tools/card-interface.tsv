@@ -651,3 +651,7 @@ IsaWitness.Std.MemModel.Interface.Thread	route	Import only, no vocabulary or cit
 IsaWitness.UserView.Export.SveV1.V	route	Import only, no vocabulary or citation grant
 IsaWitness.UserView.Interface.Abi	route	Import only, no vocabulary or citation grant
 Sail.AbstractRealRat	route	Import only, no vocabulary or citation grant
+IsaWitness.Forms.Export.CardEncode	route	Import only, no vocabulary or citation grant
+IsaWitness.ModelIface.Core.Export.CardProg	route	Import only, no vocabulary or citation grant
+IsaWitness.ModelIface.Step.Export.CardAbort	route	Import only, no vocabulary or citation grant
+IsaWitness.ModelIface.Arch.Export.CardArch	route	Import only, no vocabulary or citation grant

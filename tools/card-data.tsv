@@ -2477,3 +2477,6 @@ Sail.instSailRealRat	Sail.AbstractRealRat
 Sail.print_endline	Sail.Sail
 Sail.realNpowSpec._f	Sail.AbstractReal
 Sail.realNpowSpec.match_1	Sail.AbstractReal
+IsaWitness.Std.MemModel.Bridge.EL0.Idle	IsaWitness.Std.MemModel.Bridge.EL0.Pred
+IsaWitness.Std.MemModel.Bridge.EL0.SpeOff	IsaWitness.Std.MemModel.Bridge.EL0.Pred
+IsaWitness.Std.MemModel.Bridge.EL0.speKey	IsaWitness.Std.MemModel.Bridge.EL0.Pred
