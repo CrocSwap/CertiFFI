@@ -27,13 +27,15 @@ theorem ldrSite (kit : Kit Rel Stop R replayWrites @okCall)
     (x : LdrImmU.Fields)
     (calls : GprCalls Rel Stop (fun s => s = Register.SEE.set LdrImmU.form.seeIndex r.regs)
       .MemOp_LOAD @allow)
+    (late : LateCalls (fun s => s = Register.SEE.set LdrImmU.form.seeIndex r.regs)
+      r.mem .MemOp_LOAD @allow)
     (sp : x.Rn.toNat = 31 → spBad (Register.SEE.set LdrImmU.form.seeIndex r.regs) = false)
     (mem : allow (fun a => Mem.Call.read (baseVal x.Rn r.regs + LdrImmU.offset x)
       (dbytes (LdrImmU.dsz x)) a)) :
     Site real Rel Stop R @okCall r (LdrImmU.encode x) := by
   refine accessSite LdrImmU.data x loadLimits rfl (Limits.ofTest (by decide +kernel))
     sub (by decide +kernel) (by decide +kernel) kit bt (by decide +kernel)
-    (E := LdrImmU.execSpec) rfl calls ?_
+    (E := LdrImmU.execSpec) rfl calls late ?_
   apply AccessProgram.load
   · rintro h _ rfl
     exact sp h
