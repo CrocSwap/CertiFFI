@@ -75,7 +75,7 @@ theorem CallPair.calls (h : CallPair P k p l s m b c d) (see : Int) (op : MemOp)
   constructor
   · intro x y rel
     have ag := rel.1.left (.bBool .SPESampleInFlight) (by decide +kernel)
-    have eq := congrArg (fun r : IsaWitness.Std.Regs => r.bank_Bool .SPESampleInFlight)
+    have eq := congrArg (fun r : Regs => r.bank_Bool .SPESampleInFlight)
       (ag _ (.head _))
     exact Eq.trans (show Register.SPESampleInFlight.get x.regs =
       Register.SPESampleInFlight.get m.regs from eq.symm) h.ref.controls.off.speIdle
