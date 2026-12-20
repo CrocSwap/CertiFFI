@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Cards
 
 @[expose] public noncomputable section
-/-! boss-signed pending ratification (D2767).
+/-! The D2775 comparator uses the equivalent direct form from D2767.
 The statements retain the architecture proof as an explicit open input. -/
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
@@ -59,7 +59,7 @@ theorem storelessReturns_iff (r : LaunchRecord) (M : RealSys) (k : LinuxK) (s : 
     StorelessReturns r M k s N ret post ↔ Returns r M k s N ret (fun _ _ => False) post := by
   simp only [StorelessReturns, Returns, unchanged_iff, noDelta_iff]
 
-/-- The bounded model run, with no write permission. -/
+/-- The bounded model run preserves each low-half user byte at every step. -/
 def StorelessProgress (main N : Nat) (ret : VA) (post : State → Prop)
     (k : LinuxK) (s : State) : Prop :=
   ∃ xs ks os t, PathOf (user main) k s xs ks os k t ∧ xs.length ≤ N ∧
