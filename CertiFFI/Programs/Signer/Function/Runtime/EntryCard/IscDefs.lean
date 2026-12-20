@@ -73,16 +73,27 @@ def words (r : LaunchRecord) (pa : VA) : List Span :=
 
 end IscRt
 
-/-- The three load segments and the four bytes at the return address. -/
-def iscImage (r : LaunchRecord) (ret : VA) : List Span :=
+/-- What the call must leave alone besides `IscRt.words`: the three load
+segments, the four bytes at the return address, the caller's stack from the
+entry SP up, and the kernel-read rseq words (`rseq_cs` and `flags`). -/
+def iscKept (r : LaunchRecord) (e : IscE Scalar) : List Span :=
   [(Seal.addr r Facts.load0Vaddr, Facts.load0Filesz), (Seal.addr r Facts.load1Vaddr, Facts.load1Filesz),
-    (Seal.addr r Facts.load2Vaddr, Facts.load2Memsz), (ret, 4)]
+    (Seal.addr r Facts.load2Vaddr, Facts.load2Memsz), (e.ret, 4),
+    (e.sp0, r.stackHi.toNat - e.sp0.toNat), (r.rseqArea + 8#64, 12)]
+
+/-- The functions the call enters: the small-object allocation, the
+comparator, the object free and the page free it tail-calls. -/
+def iscCallees (r : LaunchRecord) : List Span :=
+  [(Seal.addr r Facts.allocSmallCoreOff, Facts.allocSmallCoreSize),
+    (Seal.addr r Facts.lessThanBitOff, Facts.lessThanBitSize),
+    (Seal.addr r Facts.freeObjectFnOff, Facts.freeObjectFnSize),
+    (Seal.addr r Facts.miFreeOff, Facts.miFreeSize)]
 
 /-- Warm thread-local allocator profile for the call's one 40-byte request,
 as machine words of the entry state. The selected page is owned by this
-thread, its free list is nonempty (direct pop), it already holds a live
-block (the later local free does not retire it), and the page map sends the
-block back to the page. Every store range is EL0-writable, aliases nothing,
+thread, its free list is nonempty (direct pop), its `used` count is at
+least one (so the later local free does not retire it; no fact about any
+live object is claimed), and the page map sends the block back to the page. Every store byte is EL0-writable and aliases nothing; every store range
 is apart from every other store range and from everything only read, and
 lies in the caller's working set. -/
 structure Warm (a : IscRt) (r : LaunchRecord) (e : IscE Scalar) (s : State) : Prop where
@@ -93,6 +104,7 @@ structure Warm (a : IscRt) (r : LaunchRecord) (e : IscE Scalar) (s : State) : Pr
   selected : Seal.WordAt s a.slot a.pg
   owner : Seal.WordAt s a.pg a.tls
   head : Seal.WordAt s (a.pg + 8#64) a.blk
+  page : a.pg ≠ 0#64
   warm : a.blk ≠ 0#64
   next : Seal.WordAt s a.blk a.nxt
   count : Seal.WordAt s (a.pg + 16#64) a.count
@@ -102,11 +114,13 @@ structure Warm (a : IscRt) (r : LaunchRecord) (e : IscE Scalar) (s : State) : Pr
   level1 : Seal.WordAt s a.l1Slot a.l2
   level2 : Seal.WordAt s a.l2Slot a.pg
   aligned : ∀ x ∈ a.stores e.sp0 ++ a.words r e.pa, x.1.toNat % 8 = 0
-  bound : ∀ x ∈ a.stores e.sp0 ++ a.words r e.pa ++ iscImage r e.ret, x.1.toNat + x.2 ≤ 2^55
+  bound : ∀ x ∈ a.stores e.sp0 ++ a.words r e.pa ++ iscKept r e, x.1.toNat + x.2 ≤ 2^55
   reserve : iscDepth ≤ e.sp0.toNat
+  low : a.tls.toNat + 48 ≤ 2^55 ∧ a.heap.toNat + 328 ≤ 2^55 ∧ a.pg.toNat + 32 ≤ 2^55
   apart : (a.stores e.sp0).Pairwise Apart ∧
-    ∀ x ∈ a.stores e.sp0, ∀ y ∈ a.words r e.pa ++ iscImage r e.ret, Apart x y
-  alias : ∀ x ∈ a.stores e.sp0, KitMem.WriteNoAlias (seeReset s) x.1 x.2
+    ∀ x ∈ a.stores e.sp0, ∀ y ∈ a.words r e.pa ++ iscKept r e, Apart x y
+  alias : ∀ x ∈ a.stores e.sp0, ∀ i < x.2,
+    KitMem.WriteNoAlias (seeReset s) (x.1 + BitVec.ofNat 64 i) 1
   writable : ∀ x ∈ a.stores e.sp0, ∀ i < x.2,
     (IsaWitness.Std.Translate.el0Write? (seeReset s) (x.1 + BitVec.ofNat 64 i)).isSome
   normal : ∀ x ∈ a.stores e.sp0 ++ a.words r e.pa, ∀ i < x.2,
@@ -126,6 +140,7 @@ structure ImageAt (r : LaunchRecord) (s : State) : Prop where
     (fun j => (hexByteAt SignerImage.seg1 j).getD 0)
   got : Seal.WordAt s (Seal.addr r Facts.got.dataSlot) (Seal.addr r Facts.dataSlot)
   slot : Seal.WordAt s (Seal.addr r Facts.dataSlot) (Seal.addr r Facts.dataSlot.value)
+  bound : r.base.toNat + Facts.load2Vaddr + Facts.load2Memsz ≤ 2^55
   aligned : r.base.toNat % 4096 = 0
 
 /-- System facts the callees' entries need beyond `EntryS`. -/
@@ -141,6 +156,7 @@ structure XI (r : LaunchRecord) (e : IscE Scalar) (k : LinuxK) (s : State) : Pro
   env : Environment r (SignerFootprint r) k s
   footprint : ∀ v, iscFv r e.pa e.sp0 v → SignerFootprint r v
   link : e.ret.toNat % 4 = 0
+  outside : ∀ x ∈ iscCallees r, ∀ j < x.2, e.ret ≠ x.1 + BitVec.ofNat 64 j
   entry : iscEntry iscLimbs (r.base + isCanonicalOff) e (userSide s)
   system : iscSysW (r.base + isCanonicalOff) e s
   quiet : Quiet s

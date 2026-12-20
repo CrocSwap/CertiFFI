@@ -136,6 +136,7 @@ theorem warm : Warm rt record args cs where
   selected := word _ _ (by decide +kernel)
   owner := word _ _ (by decide +kernel)
   head := word _ _ (by decide +kernel)
+  page := by decide
   warm := by decide
   next := word _ _ (by decide +kernel)
   count := word _ _ (by decide +kernel)
@@ -147,8 +148,9 @@ theorem warm : Warm rt record args cs where
   aligned := by decide +kernel
   bound := by decide +kernel
   reserve := by decide +kernel
+  low := by decide +kernel
   apart := by decide +kernel
-  alias := fun x _ => wna (bt := .canonical) x.1 x.2
+  alias := fun x _ i _ => wna (bt := .canonical) _ 1
   writable := fun x hx i hi => writes (storePages x hx ⟨i,hi⟩)
   normal := fun x hx i hi => normalMapped (bt := .canonical) (dataPages x hx ⟨i,hi⟩).1
   covered := fun x hx i hi => inFoot (dataPages x hx ⟨i,hi⟩).2
@@ -195,6 +197,7 @@ theorem image : ImageAt record cs where
     exact at_i
   got := word _ _ (by decide +kernel)
   slot := word _ _ (by decide +kernel)
+  bound := by decide
   aligned := by decide
 
 private theorem zeroLimbs : iscLimbs args.a = [0,0,0,0,0,0,0,0] := by
@@ -272,9 +275,13 @@ private theorem footprint : ∀ v, iscFv record args.pa args.sp0 v → SignerFoo
     have b : record.stackHi.toNat = 0x70010000 := by decide +kernel
     omega
 
+private theorem outside : ∀ x ∈ iscCallees record, ∀ j : Fin x.2,
+    args.ret ≠ x.1 + BitVec.ofNat 64 j.val := by decide +kernel
+
 /-- **XI is inhabited.** -/
 theorem iscEntryWitness : IscEntryWitness :=
-  ⟨record,args,kernel,cs,env,footprint,by decide +kernel,entry,system,quiet,by decide +kernel,
+  ⟨record,args,kernel,cs,env,footprint,by decide +kernel,
+    fun x hx j hj => outside x hx ⟨j,hj⟩,entry,system,quiet,by decide +kernel,
     image,rt,warm⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical
