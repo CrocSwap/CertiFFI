@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Cards
+public import CertiFFI.Programs.Signer.Function.Card.EntryStoreless
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
@@ -25,14 +25,14 @@ signed environment, Returns keeps the same reference across actual paths.
 The unconditional progress proof adds no uniformity across environments. -/
 
 structure ComparatorResult (r : LaunchRecord) (k : LinuxK) (s : State) (e : LArgs) : Prop where
-  uninterrupted : progress r.main 35 e.ret (fun _ _ => False)
+  uninterrupted : StorelessProgress r.main 35 e.ret
     (resultFrame r k s (SignerFootprint r) 0 (fun v => v = (e.a.lessThanBit e.b).toBitVec) k) k s
   actual : ∀ (M : RealSys) (D : DeploymentConstraints r.os)
       (C : IsaWitness.Std.MemModel.ChipMemConfig),
     Physical r D M C s →
     Orig OEL0 OTT
       (ArmFull.Functions.__TopLevel (real := Rat) () : IsaWitness.Std.Kit.Closure.M Unit) →
-    Returns r M k s 35 e.ret (fun _ _ => False)
+    StorelessReturns r M k s 35 e.ret
       (resultFrame r k s (SignerFootprint r) 0 (fun v => v = (e.a.lessThanBit e.b).toBitVec)) ∧
     ∀ xs ks ls l t, RealPath M k s xs ks ls l t → Fetches xs ls →
       CardReturned e.ret t → (∀ st ∈ xs, ¬ CardReturned e.ret st.pre) →
@@ -47,11 +47,13 @@ theorem comparatorContract_iff :
   constructor
   · intro old r k s e entry access
     constructor
-    · exact lessThanBit r e k s entry.1
+    · rw [storelessProgress_iff]
+      exact lessThanBit r e k s entry.1
     · intro M D C
+      simp only [storelessReturns_iff]
       exact @old r k s M D C e entry access
   · intro new r k s M D C e entry access
-    exact (new r k s e entry access).actual M D C
+    simpa only [storelessReturns_iff] using (new r k s e entry access).actual M D C
 
 theorem comparatorResult (r : LaunchRecord) (k : LinuxK) (s : State) (e : LArgs) : ComparatorContract r k s e :=
   comparatorContract_iff.mp (@comparatorCard) r k s e
