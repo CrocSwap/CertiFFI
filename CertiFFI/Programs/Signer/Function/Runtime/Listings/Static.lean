@@ -6,7 +6,8 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSu
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Listings
-open CertiFFI.Card.Walk CertiFFI.Card.Walk.Listing
+open CertiFFI.Card.Walk hiding Text
+open CertiFFI.Card.Walk.Listing
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
@@ -50,7 +51,8 @@ theorem frame_sound {op : Op} {w : BitVec 32} (h : checkFrame op w = true) : Fra
   cases e : tlsDest op with
   | none =>
     rw [e] at h
-    exact ⟨(Bool.and_eq_true.mp h).1,(Bool.and_eq_true.mp h).2⟩
+    rw [Bool.and_eq_true] at h
+    exact ⟨h.1,h.2⟩
   | some rt =>
     rw [e] at h
     exact of_decide_eq_true h
@@ -81,8 +83,10 @@ theorem staticAt {t : Text} (h : (List.range t.count).all (checks t) = true)
   have row := all i (List.mem_range.mpr hi)
   simp only [checks, Bool.and_eq_true] at row
   have base : (List.range t.count).all t.check = true :=
-    List.all_eq_true.mpr fun j hj =>
-      (Bool.and_eq_true.mp (Bool.and_eq_true.mp (all j hj)).1).1
+    List.all_eq_true.mpr fun j hj => by
+      have q := all j hj
+      simp only [checks, Bool.and_eq_true] at q
+      exact q.1.1
   obtain ⟨⟨_,word⟩,frame⟩ := row
   simp only [checkWord, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at word
   obtain ⟨⟨⟨cls,misc⟩,nr⟩,ne⟩ := word
