@@ -39,9 +39,9 @@ def Paired (Rel : State → State → Prop)
 
 variable {Rel : State → State → Prop}
   {Stop : State → State → State → exception → State → Prop}
-  {R : List Loc} {okCall : {α : Type} → State → Call α → Prop}
+  {R W : List Loc} {okCall : {α : Type} → State → Call α → Prop}
 
-theorem body (kit : Kit Rel Stop R okCall) {G : Regs → Prop}
+theorem body (kit : Kit Rel Stop R W okCall) {G : Regs → Prop}
     {allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop} {post : Prog → Prop}
     {ref act : AccessDescriptor}
     (paired : ∀ {α : Type} (m : AccessDescriptor → Mem.Call α), allow m →
