@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Runtime.Listings.IsCanonicalImage
 public import CertiFFI.Programs.Signer.Function.Runtime.Entry.Canonical.Walk.Cut
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Program.IscText
 
@@ -29,11 +30,7 @@ open CertiFFI.Programs.Signer.Function.Card.LessThanBit (codeBytes)
 
 theorem iscBodyImage (image : ImageAt r s) :
     Step.CodeImg (seeReset s) (r.base + isCanonicalOff) 228 img := by
-  apply cutText (start := isCanonicalOff.toNat - Facts.load1Vaddr) image rfl (by decide)
-  refine joinExtract (m := 64) (n := 164) (extractEq iscBody0 (by decide +kernel)) ?_
-  refine joinExtract (m := 64) (n := 100) (extractEq iscBody64 (by decide +kernel)) ?_
-  refine joinExtract (m := 64) (n := 36) (extractEq iscBody128 (by decide +kernel)) ?_
-  exact extractEq iscBody192 (by decide +kernel)
+  exact CertiFFI.Card.Walk.Listing.imageAs (Listings.IsCanonical.image image) (by decide +kernel)
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical.Walk
 end

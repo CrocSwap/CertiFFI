@@ -72,3 +72,28 @@ same recipes. Test both sets of positions with the two verified local files.
 ~~~sh
 python3 -I CertiFFI/Programs/Signer/Checks/test_locators.py --elf-v1 "$V1" --elf "$V2"
 ~~~
+
+## Walker listing certificates
+
+Run the local tests with `python3 -I CertiFFI/Programs/Signer/Checks/test_walker_tables.py --elf "$V2"`.
+The standard generator also emits the listings under `Function/Runtime/Listings`.
+The table generator uses the verified ELF reader and rejects unrecognized or
+ambiguous forms before emitting files. The format of a row is defined in
+`CertiFFI/Card/Walk/Listing.lean`.
+
+For each listing, `words` and `operands` give a static word and its typed
+IsaWitness fields. Use `facts h` with a proof that the index is below
+`count`. Its projections include the classifier and encoder equalities,
+the static word checks and the branch destinations. Frame checks use the
+indirect frame for RET and the TPIDR-specific premises of `Walk.mrs` for
+system reads. `image` binds the joined slices to `ImageAt.text`.
+
+`successors` gives signed word indices relative to the listing start.
+A call has a target and a return link. A RET gives its source register.
+`Routes` checks the finite comparator, allocator and both canonical paths
+against the static edges and call links. `DirectFree` also checks the
+per-step PC and word against the existing two-function numbering.
+`MemmovePaths` supplies both loop directions, including the periodic
+index, word and PC equations. The zero-length and equal-pointer exits
+have their own paths. Static edges do not prove branch conditions, the
+runtime value of LR, or the memory effects of an iteration.

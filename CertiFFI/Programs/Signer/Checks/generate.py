@@ -90,6 +90,7 @@ def render(raw, stage):
     import endpoint_proof
     import sealdata
     import sites
+    import walker_tables
     live, historical, record, rseq, waypoint = raw
     img, v1 = factsloc.Img(live), factsloc.Img(historical)
     for image in (img, v1):
@@ -115,6 +116,7 @@ def render(raw, stage):
     base = int(launch.fields(img, record, rseq)["base"], 16)
     fixtures.generate(img, waypoint, base, stage)
     seal_program.generate(img, stage)
+    walker_tables.generate(img, stage)
     seal_path.generate(img, stage)
     final_id = seal_route.generate(img, stage)
     endpoint_proof.generate(stage, final_id)

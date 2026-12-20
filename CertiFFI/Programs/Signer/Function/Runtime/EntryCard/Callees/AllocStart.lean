@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Runtime.Listings.AllocFacts
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Callees.Alloc
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.DirectReady
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRef.StaticSys
@@ -24,38 +25,9 @@ set_option maxHeartbeats 4000000
 @[expose] def allocText (e : Alloc.Ent) (p : BitVec 64) (w : BitVec 32) : Prop :=
   ∃ k < Alloc.warmLen, p = e.b + Alloc.entryV2 + BitVec.ofNat 64 (4 * k) ∧ w = Alloc.warmWord k
 
-theorem warmStatic : ∀ k, k < 27 → LineCert.WordStatic (Alloc.warmWord k)
-  | 0, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 1, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 2, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 3, _ => DecRef.wordStatic_of_okR (by decide +kernel) (by decide +kernel) (by
-      simp only [IsaWitness.Std.Release.regFields357S, IsaWitness.Std.Release.read357S,
-        IsaWitness.Std.Cycle.Proof.SysGen.NotImpDefEnc, IsaWitness.Std.Cycle.Proof.NotPmxevCntrEnc]
-      decide +kernel)
-  | 4, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 5, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 6, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 7, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 8, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 9, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 10, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 11, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 12, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 13, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 14, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 15, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 16, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 17, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 18, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 19, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 20, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 21, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 22, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 23, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 24, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 25, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | 26, _ => Push.wordStatic_of_ok (by decide +kernel) (by decide +kernel)
-  | k + 27, h => absurd h (by omega)
+theorem warmStatic (k : Nat) (hk : k < 27) : LineCert.WordStatic (Alloc.warmWord k) := by
+  rw [← Listings.Alloc.agrees ⟨k,hk⟩]
+  exact (Listings.Alloc.facts hk).static
 
 theorem warmWordEq : ∀ k, k < 27 →
     codeWord (Alloc.warmImg (4 * k)) (Alloc.warmImg (4 * k + 1)) (Alloc.warmImg (4 * k + 2))

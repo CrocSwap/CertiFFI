@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Runtime.Listings.LessThanBitImage
 public import CertiFFI.Programs.Signer.Function.Runtime.Entry.Canonical.Walk.Cut
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Program.ComparatorText
 
@@ -29,10 +30,7 @@ open CertiFFI.Programs.Signer.Function.Card.LessThanBit (codeBytes)
 
 theorem ltbImage (image : ImageAt r s) :
     Step.CodeImg (seeReset s) (r.base + ltbOff) 140 (fun i => codeBytes.getD i 0) := by
-  apply cutText (start := ltbOff.toNat - Facts.load1Vaddr) image rfl (by decide)
-  refine joinExtract (m := 64) (n := 76) (extractEq comparator0 (by decide +kernel)) ?_
-  refine joinExtract (m := 64) (n := 12) (extractEq comparator64 (by decide +kernel)) ?_
-  exact extractEq comparator128 (by decide +kernel)
+  exact CertiFFI.Card.Walk.Listing.imageAs (Listings.LessThanBit.image image) (by decide +kernel)
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical.Walk
 end

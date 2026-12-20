@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Runtime.Listings.AllocImage
 public import CertiFFI.Programs.Signer.Function.Runtime.Entry.Canonical.Walk.Cut
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Program.WarmText
 
@@ -29,9 +30,7 @@ open CertiFFI.Programs.Signer.Function.Card.LessThanBit (codeBytes)
 
 theorem warmImage (image : ImageAt r s) :
     Step.CodeImg (seeReset s) (r.base + Alloc.entryV2) Alloc.warmBytes Alloc.warmImg := by
-  apply cutText (start := Alloc.entryV2.toNat - Facts.load1Vaddr) image rfl (by decide)
-  refine joinExtract (m := 64) (n := 44) (extractEq warmBody0 (by decide +kernel)) ?_
-  exact extractEq warmBody64 (by decide +kernel)
+  exact CertiFFI.Card.Walk.Listing.imageAs (Listings.Alloc.image image) (by decide +kernel)
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical.Walk
 end

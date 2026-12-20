@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Exercise the walker generator against the pinned live image and malformed copies."""
+import argparse
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+HERE = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(HERE))
+from generate import INPUTS, read_verified
+import factsloc
+import walker_tables as wt
+
+
+class WalkerTests(unittest.TestCase):
+    def test_registry(self):
+        tags = set()
+        for tag, value, mask, layout in wt.ENCODINGS:
+            self.assertNotIn(tag, tags)
+            tags.add(tag)
+            self.assertEqual(value & mask, value)
+            for other, rhs, fixed, _ in wt.ENCODINGS:
+                if other != tag:
+                    self.assertNotEqual((value ^ rhs) & mask & fixed, 0, (tag, other))
+            with self.assertRaises(ValueError):
+                wt.opcode_mask(layout + layout)
+
+    def test_spans_and_fields(self):
+        seen = set()
+        for spec in wt.SPANS:
+            entry, rows = wt.listing(self.img, spec)
+            self.assertEqual(len(rows), spec.count)
+            for i, row in enumerate(rows):
+                seen.add(row.tag)
+                self.assertEqual(row.word.to_bytes(4, "little"), self.img.read(entry + 4*i, 4))
+        # The two additional encodings are needed for the next loop contracts.
+        for name, length in (("__wrap_memcpy", 7), ("__wrap_memset", 6)):
+            _, words = wt.function(self.img, name, length)
+            seen.update(wt.decode(name, i, w).tag for i, w in enumerate(words))
+        self.assertEqual(seen, {tag for tag, *_ in wt.ENCODINGS})
+
+    def test_reject_late_unknown_without_output(self):
+        spec = wt.SPANS[-1]
+        addr, _ = wt.listing(self.img, spec)
+        n = spec.count - 1
+        raw = bytearray(self.img.d)
+        seg, = [s for s in self.img.loads if s["vaddr"] <= addr < s["vaddr"] + s["filesz"]]
+        offset = seg["off"] + addr - seg["vaddr"] + 4 * n
+        raw[offset:offset+4] = bytes(4)
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, rf"{spec.symbol}\[{n}\] 0x00000000"):
+                wt.generate(factsloc.Img(bytes(raw)), Path(tmp))
+            self.assertFalse(list(Path(tmp).iterdir()))
+
+    def test_reject_wrong_system_operand(self):
+        span = next(s for s in wt.SPANS if s.symbol == wt.ALLOC)
+        _, rows = wt.listing(self.img, span)
+        i, = [i for i, row in enumerate(rows) if row.tag == "mrs"]
+        with self.assertRaisesRegex(ValueError, "system register"):
+            wt.decode(span.symbol, i, rows[i].word ^ (1 << 5))
+
+    def test_edges(self):
+        for n in (19, 26):
+            self.assertEqual(wt.signed(1 << (n - 1), n), -(1 << (n - 1)))
+            self.assertEqual(wt.signed((1 << n) - 1, n), -1)
+        blocks = {s.name: wt.listing(self.img, s) for s in wt.SPANS}
+        self.assertEqual(len(wt.free_path(blocks)), 30)
+        free = {k: blocks[k] for k in ("FreeObj", "LocalFree")}
+        start = free["FreeObj"][0]
+        for bad in ((), (True, True), (True, False, True, False, False, False, True)):
+            with self.assertRaises(ValueError):
+                wt.follow(free, start, bad)
+        with self.assertRaisesRegex(ValueError, "overlapping"):
+            wt.follow({"a": blocks["Alloc"], "b": blocks["Alloc"]}, start, ())
+        for forward in (True, False):
+            data = blocks["Memmove"]
+            front, body, last = wt.loop_parts(data, (False, False, forward))
+            self.assertEqual(data[1][body[-1]].targets, (body[0], last))
+            for n in (1, 2, 7):
+                choices = [False, False, forward] + [True] * (n - 1) + [False]
+                trace = wt.follow({"Memmove": data}, data[0], choices)
+                self.assertEqual([i for _, i in trace], front + body * n + [last])
+
+    def test_calls_and_returns(self):
+        blocks = {s.name: wt.listing(self.img, s) for s in wt.SPANS}
+        start = blocks["IsCanonical"][0]
+        decisions = (True, False, False, *wt.FREE_DECISIONS)
+        path = wt.follow(blocks, start, decisions)
+        self.assertEqual(len(path), 140)
+        self.assertEqual([i for k, i in path if k == "LessThanBit"], list(range(35)))
+        self.assertEqual([i for k, i in path if k == "Alloc"], list(range(27)))
+        self.assertEqual([(k, i) for k, i in path if k in ("FreeObj", "LocalFree")],
+                         wt.free_path(blocks))
+        self.assertEqual(len(wt.follow(blocks, start, (False,))), 15)
+        del blocks["Alloc"]
+        with self.assertRaisesRegex(ValueError, "edge leaves"):
+            wt.follow(blocks, start, decisions)
+
+    def test_deterministic(self):
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            def render(root):
+                wt.generate(self.img, root)
+                return {f.relative_to(root): f.read_bytes() for f in root.rglob("*.lean")}
+
+            first = render(Path(a))
+            self.assertTrue(first)
+            self.assertEqual(first, render(Path(b)))
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--elf", type=Path, required=True)
+    args = cli.parse_args()
+    pin = json.loads((INPUTS / "recipe.json").read_text())["sha256"]
+    WalkerTests.img = factsloc.Img(read_verified(args.elf, pin))
+    unittest.main(argv=[sys.argv[0]])

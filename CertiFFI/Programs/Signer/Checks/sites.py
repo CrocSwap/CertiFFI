@@ -346,7 +346,9 @@ def entry_refs(img):
 
 
 def values(img, v1):
+    from walker_tables import free_indices
     result = probes()
+    result["fieldsFreeIndices"] = free_indices(img)
     result["fieldsEntryRefs"] = entry_refs(img)
     loop, words = function(img, "lp_secp256k1_Secp256k1_PublicInverse_loop", 846)
     result["loopEntry"] = loop

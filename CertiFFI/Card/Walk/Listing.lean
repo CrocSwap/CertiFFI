@@ -1,0 +1,274 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImageDefs
+public import CertiFFI.Card.Walk.Branch
+public import CertiFFI.Card.Walk.Mrs
+public import CertiFFI.Card.Walk.Csel
+public import CertiFFI.Card.Walk.PairStore
+public import CertiFFI.Card.Walk.Read
+
+@[expose] public noncomputable section
+namespace CertiFFI.Card.Walk.Listing
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Forms.Impl.Forms
+open IsaWitness.Forms.System.Missing11
+set_option autoImplicit false
+set_option maxRecDepth 20000
+
+/-- A typed hint for the walker. Each case carries the actual form's operands. -/
+inductive Op where
+  | ldp : LoadStore.LdpOffset.Fields → Op
+  | ldpPost : LoadStore.LdpPost.Fields → Op
+  | stp : LoadStore.StpOffset.Fields → Op
+  | stpPre : LoadStore.StpPre.Fields → Op
+  | orn : LogicalShift.Orn.Fields → Op
+  | bic : LogicalShift.Bic.Fields → Op
+  | andShift : LogicalShift.And.Fields → Op
+  | orr : LogicalShift.Orr.Fields → Op
+  | subShift : AddSubShift.Fields → Op
+  | subsShift : AddSubShift.Fields → Op
+  | addShift : AddSubShift.Fields → Op
+  | ubfm : MaskImmediate.Fields → Op
+  | andsImm : MaskImmediate.Fields → Op
+  | andImm : MaskImmediate.Fields → Op
+  | ret : Branch.RET.Fields → Op
+  | condBranch : Branch.BCond.Fields → Op
+  | strU : LoadStore.StrImmU.Fields → Op
+  | ldrU : LoadStore.LdrImmU.Fields → Op
+  | ldrhU : LoadStore.LdrhImmU.Fields → Op
+  | strhU : LoadStore.StrhImmU.Fields → Op
+  | ldrbU : LoadStore.LdrbImmU.Fields → Op
+  | strbU : LoadStore.StrbImmU.Fields → Op
+  | ldrbPost : LoadStore.LdrbImmPost.Fields → Op
+  | strbPost : LoadStore.StrbImmPost.Fields → Op
+  | ldrReg : LoadStore.LdrReg.Fields → Op
+  | addImm : AddSubImm.Fields → Op
+  | subsImm : AddSubImm.Fields → Op
+  | subImm : AddSubImm.Fields → Op
+  | movz : MoveWide.Fields → Op
+  | bl : (BitVec 26) → Op
+  | jump : (BitVec 26) → Op
+  | adrp : AddressRelative.Adrp.Fields → Op
+  | csinc : Conditional.Csinc.Fields → Op
+  | cbz : Branch.CBZ.Fields → Op
+  | cbnz : Branch.CBNZ.Fields → Op
+  | mrs : Mrs.Fields → Op
+
+def Op.form : Op → Form
+  | .ldp _ => LoadStore.LdpOffset.form
+  | .ldpPost _ => LoadStore.LdpPost.form
+  | .stp _ => LoadStore.StpOffset.form
+  | .stpPre _ => LoadStore.StpPre.form
+  | .orn _ => LogicalShift.Orn.form
+  | .bic _ => LogicalShift.Bic.form
+  | .andShift _ => LogicalShift.And.form
+  | .orr _ => LogicalShift.Orr.form
+  | .subShift _ => AddSubShift.Sub.form
+  | .subsShift _ => AddSubShift.Subs.form
+  | .addShift _ => AddSubShift.Add.form
+  | .ubfm _ => Bitfield.Ubfm.form
+  | .andsImm _ => LogicalImm.Ands.form
+  | .andImm _ => LogicalImm.And.form
+  | .ret _ => Branch.RET.form
+  | .condBranch _ => Branch.BCond.form
+  | .strU _ => LoadStore.StrImmU.form
+  | .ldrU _ => LoadStore.LdrImmU.form
+  | .ldrhU _ => LoadStore.LdrhImmU.form
+  | .strhU _ => LoadStore.StrhImmU.form
+  | .ldrbU _ => LoadStore.LdrbImmU.form
+  | .strbU _ => LoadStore.StrbImmU.form
+  | .ldrbPost _ => LoadStore.LdrbImmPost.form
+  | .strbPost _ => LoadStore.StrbImmPost.form
+  | .ldrReg _ => LoadStore.LdrReg.form
+  | .addImm _ => AddSubImm.Add.form
+  | .subsImm _ => AddSubImm.Subs.form
+  | .subImm _ => AddSubImm.Sub.form
+  | .movz _ => MoveWide.Movz.form
+  | .bl _ => Branch.BL.form
+  | .jump _ => Branch.B.form
+  | .adrp _ => AddressRelative.Adrp.form
+  | .csinc _ => Conditional.Csinc.form
+  | .cbz _ => Branch.CBZ.form
+  | .cbnz _ => Branch.CBNZ.form
+  | .mrs _ => Mrs.form
+
+def Op.encode : Op → BitVec 32
+  | .ldp x => LoadStore.LdpOffset.encode x
+  | .ldpPost x => LoadStore.LdpPost.encode x
+  | .stp x => LoadStore.StpOffset.encode x
+  | .stpPre x => LoadStore.StpPre.encode x
+  | .orn x => LogicalShift.Orn.data.encode x
+  | .bic x => LogicalShift.Bic.data.encode x
+  | .andShift x => LogicalShift.And.data.encode x
+  | .orr x => LogicalShift.Orr.data.encode x
+  | .subShift x => AddSubShift.Sub.data.encode x
+  | .subsShift x => AddSubShift.Subs.data.encode x
+  | .addShift x => AddSubShift.Add.data.encode x
+  | .ubfm x => Bitfield.Ubfm.data.encode x
+  | .andsImm x => LogicalImm.Ands.data.encode x
+  | .andImm x => LogicalImm.And.data.encode x
+  | .ret x => Branch.RET.encode x
+  | .condBranch x => Branch.BCond.encode x
+  | .strU x => LoadStore.StrImmU.encode x
+  | .ldrU x => LoadStore.LdrImmU.encode x
+  | .ldrhU x => LoadStore.LdrhImmU.encode x
+  | .strhU x => LoadStore.StrhImmU.encode x
+  | .ldrbU x => LoadStore.LdrbImmU.encode x
+  | .strbU x => LoadStore.StrbImmU.encode x
+  | .ldrbPost x => LoadStore.LdrbImmPost.encode x
+  | .strbPost x => LoadStore.StrbImmPost.encode x
+  | .ldrReg x => LoadStore.LdrReg.encode x
+  | .addImm x => AddSubImm.Add.data.encode x
+  | .subsImm x => AddSubImm.Subs.data.encode x
+  | .subImm x => AddSubImm.Sub.data.encode x
+  | .movz x => MoveWide.Movz.data.encode x
+  | .bl x => Branch.BL.encode x
+  | .jump x => Branch.B.encode x
+  | .adrp x => AddressRelative.Adrp.data.encode x
+  | .csinc x => Conditional.Csinc.data.encode x
+  | .cbz x => Branch.CBZ.encode x
+  | .cbnz x => Branch.CBNZ.encode x
+  | .mrs x => Mrs.encode x
+
+/-- Signed word indices are relative to the beginning of the listing.
+A call records the callee and the link separately. An indirect return
+does not assert a statically known destination. -/
+inductive Flow (α : Type) where
+  | next (fall : α)
+  | jump (target : α)
+  | branch (taken fall : α)
+  | call (target link : α)
+  | indirect (rn : BitVec 5)
+  deriving DecidableEq
+
+def Flow.map {α β : Type} (f : α → β) : Flow α → Flow β
+  | .next i => .next (f i)
+  | .jump i => .jump (f i)
+  | .branch i j => .branch (f i) (f j)
+  | .call i j => .call (f i) (f j)
+  | .indirect r => .indirect r
+
+def Flow.backEdge (i : Nat) : Flow Int → Bool
+  | .jump j | .branch j _ => decide (0 ≤ j ∧ j ≤ i)
+  | _ => false
+
+def Op.indices (i : Nat) : Op → Flow Int
+  | .ret x => .indirect x.Rn
+  | .jump x => .jump (i + x.toInt)
+  | .bl x => .call (i + x.toInt) (i + 1)
+  | .condBranch x => .branch (i + x.imm19.toInt) (i + 1)
+  | .cbz x => .branch (i + x.imm19.toInt) (i + 1)
+  | .cbnz x => .branch (i + x.imm19.toInt) (i + 1)
+  | _ => .next (i + 1)
+
+/-- Use the same branch address calculation as the Table step rules. -/
+def Op.destinations (pc : BitVec 64) : Op → Flow (BitVec 64)
+  | .ret x => .indirect x.Rn
+  | .jump x => .jump (Table.destination pc x)
+  | .bl x => .call (Table.destination pc x) (pc + 4)
+  | .condBranch x => .branch (Table.destination pc x.imm19) (pc + 4)
+  | .cbz x => .branch (Table.destination pc x.imm19) (pc + 4)
+  | .cbnz x => .branch (Table.destination pc x.imm19) (pc + 4)
+  | _ => .next (pc + 4)
+
+structure Text where
+  entry : BitVec 64
+  count : Nat
+  words : Nat → BitVec 32
+  op : Nat → Op
+  flow : Nat → Flow Int
+
+def Text.addr (t : Text) (j : Int) := t.entry + BitVec.ofInt 64 (4 * j)
+
+def Text.byte (t : Text) (i : Nat) :=
+  (t.words (i / 4)).extractLsb' (8 * (i % 4)) 8
+
+def Text.check (t : Text) (i : Nat) : Bool :=
+  decide (classifyForm (t.words i) = some (t.op i).form) &&
+  decide ((t.op i).encode = t.words i) &&
+  decide ((t.op i).indices i = t.flow i) &&
+  decide ((t.op i).destinations (t.addr i) = (t.flow i).map t.addr)
+
+structure Text.ValidAt (t : Text) (i : Nat) : Prop where
+  classified : classifyForm (t.words i) = some (t.op i).form
+  encoded : (t.op i).encode = t.words i
+  indices : (t.op i).indices i = t.flow i
+  targets : (t.op i).destinations (t.addr i) = (t.flow i).map t.addr
+
+theorem Text.valid {t : Text} (h : (List.range t.count).all t.check = true)
+    {i : Nat} (hi : i < t.count) : t.ValidAt i := by
+  have hc := List.all_eq_true.mp h i (List.mem_range.mpr hi)
+  simp only [check, Bool.and_eq_true, decide_eq_true_eq] at hc
+  exact ⟨hc.1.1.1,hc.1.1.2,hc.1.2,hc.2⟩
+
+/-- Reuse a bound listing with a caller's byte representation. -/
+theorem imageAs {s : State} {base : BitVec 64} {n : Nat} {f g : Nat → BitVec 8}
+    (h : CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImg s base n f)
+    (eq : ∀ i : Fin n, f i = g i) :
+    CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImg s base n g := by
+  intro i hi
+  obtain ⟨byte,rest⟩ := h i hi
+  exact ⟨byte.trans (congrArg some (eq ⟨i,hi⟩)),rest⟩
+
+/-- A finite static path records concrete edges, without making any
+claim about the register test that would take a conditional branch. -/
+structure Site where
+  text : Text
+  index : Nat
+
+def Site.pc (s : Site) := s.text.addr s.index
+
+def Site.outgoing (s : Site) := (s.text.flow s.index).map s.text.addr
+
+def Site.reaches (s t : Site) : Bool :=
+  decide (s.index < s.text.count ∧ t.index < t.text.count) &&
+  match s.outgoing with
+  | .next a | .jump a | .call a _ => a == t.pc
+  | .branch a b => a == t.pc || b == t.pc
+  | .indirect _ => false
+
+def returnsViaLR (s : Site) : Bool :=
+  decide (s.index < s.text.count ∧ s.outgoing = .indirect 30)
+
+def pathCheck : List Site → Bool
+  | [] => false
+  | [s] => returnsViaLR s
+  | s :: t :: rest => s.reaches t && pathCheck (t :: rest)
+
+/-- Every interior pair in a checked path follows the static map. -/
+theorem path_edge {xs : List Site} (h : pathCheck xs = true)
+    {i : Nat} {s t : Site} (a : xs[i]? = some s) (b : xs[i+1]? = some t) :
+    s.reaches t = true := by
+  induction xs generalizing i with
+  | nil => simp at a
+  | cons x xs ih =>
+    cases xs with
+    | nil => simp at b
+    | cons y ys =>
+      rw [pathCheck, Bool.and_eq_true] at h
+      cases i with
+      | zero =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at a
+        simp at b
+        subst s; subst t
+        exact h.1
+      | succ i =>
+        exact ih h.2 (i := i) (by simpa using a) (by simpa using b)
+
+/-- Static call nesting for a proposed itinerary. A link is the address
+following BL. Checking RET against this stack does not prove the value
+of LR at runtime. That obligation belongs to the step proof. -/
+def nestedPath (links : List (BitVec 64)) : List Site → Bool
+  | [] => false
+  | [s] => links.isEmpty && returnsViaLR s
+  | s :: t :: rest =>
+    decide (s.index < s.text.count) &&
+    match s.outgoing with
+    | .call dest link => dest == t.pc && nestedPath (link :: links) (t :: rest)
+    | .indirect rn =>
+      match links with
+      | [] => false
+      | link :: more => rn == 30 && link == t.pc && nestedPath more (t :: rest)
+    | _ => s.reaches t && nestedPath links (t :: rest)
+
+end CertiFFI.Card.Walk.Listing
+end

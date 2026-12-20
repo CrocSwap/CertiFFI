@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Runtime.Listings.FreeObjImage
 public import CertiFFI.Programs.Signer.Function.Runtime.Entry.Canonical.Walk.Cut
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Program.FreeObjText
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.FreeObj.TraceImage
@@ -30,9 +31,7 @@ open CertiFFI.Programs.Signer.Function.Card.LessThanBit (codeBytes)
 
 theorem objImage (image : ImageAt r s) :
     Step.CodeImg (seeReset s) (r.base + FreeObj.foEntry) FreeObj.foLen FreeObj.foImg := by
-  apply cutText (start := FreeObj.foEntry.toNat - Facts.load1Vaddr) image rfl (by decide)
-  refine joinExtract (m := 64) (n := 52) (extractEq freeObject0 (by decide +kernel)) ?_
-  exact extractEq freeObject64 (by decide +kernel)
+  exact CertiFFI.Card.Walk.Listing.imageAs (Listings.FreeObj.image image) (by decide +kernel)
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical.Walk
 end
