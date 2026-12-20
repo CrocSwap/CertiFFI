@@ -112,5 +112,41 @@ theorem Ready.inverted {s t : State} {pc : BitVec 64} {w : BitVec 32}
       exact ⟨a, e, b, d, cs, ⟨sF, drawn, hre⟩, hform, hmid, hend⟩
   · exact absurd retry hnoRetry
 
+/-- The decoder view of the same cycle. A word outside the SEE raisers is
+decoded directly, so the selected case program is the decoder itself at the
+reached state. The second arm of the result is the early end of an
+instruction that returns to EL0 through a taken exception. -/
+structure Decoded (s t : State) (w : BitVec 32) (a b : State)
+    (d : DecodedForm fullInventory) : Prop where
+  reach : ∃ f drawn, ReachExec (seeReset s) f a drawn w
+  form : classify fullInventory w = some d
+  ready : UserReady d.form a
+  running : Halted () a = .ok false a
+  exec : CycleExecReady a
+  result : (__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a = .ok () b ∨
+    ((__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a =
+        .error (.User (.Error_ExceptionTaken ())) b ∧ b.regs.PSTATE.EL = 0#2)
+  done : EndOfInstructionPost b t
+
+theorem Ready.decoded {s t : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (nr : CardNoRetry.NonRaiserWord w = true)
+    (cycle : SailCycleV42 Rat s t) (el : t.regs.PSTATE.EL = 0#2) :
+    ∃ a b d, Decoded s t w a b d := by
+  obtain ⟨a, e, b, d, cs, ⟨sF, drawn, hre⟩, ⟨hcs, hctx, arm⟩, run, done⟩ :=
+    r.inverted nr cycle el
+  obtain ⟨c, acc, f, B⟩ := r.start
+  have facts : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory := inferInstance
+  rcases arm with ⟨hd, rfl⟩ | ⟨d0, c0, ex, hd0, hc0, _, herr, see, _⟩
+  · obtain ⟨hUR, hnoHalt, hCER, _⟩ :=
+      facts.s3_partReadyExec fullInventory (seeReset s) c acc B.H sF e drawn w d hre hd
+    have agree := IsaWitness.Std.Cycle.Proof.s7_classify_decode_agrees fullInventory w d hd cs hcs
+      Rat e.regs._PC.toNat e hUR hctx
+    exact ⟨e, b, d, ⟨sF, drawn, hre⟩, hd, hUR, hnoHalt, hCER, by rw [agree]; exact run, done⟩
+  · have no := noSee_of_nonRaiser (real := Rat)
+      (nonRaiser_of_word nr d0.form (IsaWitness.Cycle.Proof.User.classify_form hd0))
+      d0.witness c0 d0.fields a e ex d0.inInv hc0 herr
+    rw [no] at see
+    cases see
+
 end CertiFFI.Card.Walk
 end
