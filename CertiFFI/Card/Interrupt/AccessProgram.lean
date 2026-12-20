@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Interrupt.ReplayWrites
 public import CertiFFI.Card.Rules.Release.Export.LineCert.SingleMode
 public import CertiFFI.Card.Rules.Release.Export.KitLdpPost
 public import CertiFFI.Card.Interrupt.DescriptorBody
@@ -24,6 +25,35 @@ theorem RegisterTail.set {p : Prog} {g fp} (h : RegisterTail p) :
     RegisterTail (.setRegs g fp p) :=
   ⟨.setRegs h.1,.setRegs h.2.1,.setRegs h.2.2⟩
 
+/-- These are the only continuations after a successful GPR access. -/
+inductive AccessTail : Prog → Prop where
+  | spe : AccessTail speTail
+  | set {p g fp} (tail : AccessTail p) (bound : ∀ l ∈ fp, l ∈ replayWrites) :
+      AccessTail (.setRegs g fp p)
+  | bump {site p} (tail : AccessTail p) : AccessTail (.bump site p)
+  | skip {ks p} (tail : AccessTail p) : AccessTail (.skip ks p)
+  | peek {α : Type} {f : Regs → α} {k : α → Prog} (next : ∀ v, AccessTail (k v)) :
+      AccessTail (.peek f k)
+
+theorem AccessTail.reg {p : Prog} (h : AccessTail p) : RegisterTail p := by
+  induction h with
+  | spe => exact .spe
+  | set _ _ ih => exact ih.set
+  | bump _ ih => exact ⟨.bump ih.1,.bump ih.2.1,.bump ih.2.2⟩
+  | skip _ ih => exact ⟨.skip ih.1,.skip ih.2.1,.skip ih.2.2⟩
+  | peek _ ih => exact ⟨.peek (fun v => (ih v).1),.peek (fun v => (ih v).2.1),
+      .peek (fun v => (ih v).2.2)⟩
+
+theorem AccessTail.x {p g} (h : AccessTail p) {d : BitVec 5} :
+    AccessTail (.setRegs g (xFp d) p) :=
+  h.set (by
+    unfold xFp
+    split
+    · intro l hl
+      cases List.mem_singleton.mp hl
+      simp [replayWrites,BtiStep.allGprs]
+    · simp)
+
 inductive AccessProgram (R : Regs → Prop)
     (allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop)
     (op : MemOp) : Prog → Prop where
@@ -31,7 +61,7 @@ inductive AccessProgram (R : Regs → Prop)
   | peek {α : Type} {f : Regs → α} {k : α → Prog}
       (next : ∀ r, R r → AccessProgram R @allow op (k (f r))) :
       AccessProgram R @allow op (.peek f k)
-  | descriptor {tc k} (body : DescriptorBody R @allow RegisterTail k) :
+  | descriptor {tc k} (body : DescriptorBody R @allow AccessTail k) :
       AccessProgram R @allow op (IsaWitness.Forms.Impl.Mem.accGPRProg op false false tc k)
 
 variable {R : Regs → Prop} {allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop}
@@ -40,8 +70,8 @@ open CertiFFI.Card.Rules.Release.Export.KitLdpPost (baseVal)
 
 theorem DescriptorBody.base {n : BitVec 5} {k : AccessDescriptor → BitVec 64 → Prog}
     (sp : n.toNat = 31 → ∀ r, R r → spBad r = false)
-    (next : ∀ r, R r → DescriptorBody R @allow RegisterTail (fun a => k a (baseVal n r))) :
-    DescriptorBody R @allow RegisterTail (fun a => baseProg n (k a)) := by
+    (next : ∀ r, R r → DescriptorBody R @allow AccessTail (fun a => k a (baseVal n r))) :
+    DescriptorBody R @allow AccessTail (fun a => baseProg n (k a)) := by
   unfold baseProg
   by_cases h : n.toNat = 31
   · simp only [h, ↓reduceIte,spCheckProg]
@@ -60,7 +90,7 @@ theorem AccessProgram.load {n t : BitVec 5} {off : BitVec 64} {dsz : Nat}
     AccessProgram R @allow .MemOp_LOAD (loadUProg dsz regsize signed n t off) := by
   refine .bump (.bump (.descriptor (.base sp ?_)))
   intro r hr
-  exact .call (mem r hr) (fun _ => RegisterTail.spe.set)
+  exact .call (mem r hr) (fun _ => AccessTail.spe.x)
 
 theorem AccessProgram.store {n t : BitVec 5} {off : BitVec 64} {dsz : Nat}
     (sp : n.toNat = 31 → ∀ r, R r → spBad r = false)
@@ -69,20 +99,20 @@ theorem AccessProgram.store {n t : BitVec 5} {off : BitVec 64} {dsz : Nat}
     AccessProgram R @allow .MemOp_STORE (storeUProg dsz n t off) := by
   refine .bump (.bump (.descriptor (.base sp ?_)))
   intro r hr
-  exact .peek (fun _ _ => .call (mem r hr _) (fun _ => RegisterTail.spe))
+  exact .peek (fun _ _ => .call (mem r hr _) (fun _ => AccessTail.spe))
 
-theorem RegisterTail.writeback (n : BitVec 5) (wb : Bool) (a : BitVec 64) :
-    RegisterTail (wbTail n wb false a) := by
+theorem AccessTail.writeback (n : BitVec 5) (wb : Bool) (a : BitVec 64) :
+    AccessTail (wbTail n wb false a) := by
   cases wb
   · exact spe
   · simp only [wbTail,setBase,↓reduceIte,Bool.false_eq_true]
-    split <;> exact spe.set
+    split
+    · exact spe.set (by decide +kernel)
+    · exact spe.x
 
-theorem RegisterTail.endian {k : Bool → Prog} (next : ∀ b, RegisterTail (k b)) :
-    RegisterTail (bigEndProg k) :=
-  ⟨.bump (.skip (.bump (.peek (fun b => (next b).1)))),
-    .bump (.skip (.bump (.peek (fun b => (next b).2.1)))),
-    .bump (.skip (.bump (.peek (fun b => (next b).2.2))))⟩
+theorem AccessTail.endian {k : Bool → Prog} (next : ∀ b, AccessTail (k b)) :
+    AccessTail (bigEndProg k) :=
+  .bump (.skip (.bump (.peek next)))
 
 theorem AccessProgram.loadPair {n t u : BitVec 5} {off : BitVec 64} {dsz : Nat}
     {post wb tc : Bool}
@@ -96,7 +126,7 @@ theorem AccessProgram.loadPair {n t u : BitVec 5} {off : BitVec 64} {dsz : Nat}
   intro r hr
   refine .test (fun _ _ _ => .call (mem r hr) (fun _ => .endian ?_)) ?_
   · intro b
-    exact (RegisterTail.writeback _ _ _).set.set
+    exact (AccessTail.writeback _ _ _).x.x
   · intro s hs bad
     simp [lse _ hs] at bad
 
@@ -113,7 +143,7 @@ theorem AccessProgram.storePair {n t u : BitVec 5} {off : BitVec 64} {dsz : Nat}
   refine .peek (fun _ _ => .peek (fun _ _ => .test ?_ ?_))
   · intro _ _ _
     exact .bump (.bump (.skip (.bump (.peek (fun _ _ =>
-      .call (mem r hr _) (fun _ => RegisterTail.writeback _ _ _))))))
+      .call (mem r hr _) (fun _ => AccessTail.writeback _ _ _))))))
   · intro s hs bad
     exact False.elim (Bool.noConfusion ((lse _ hs).symm.trans bad))
 
@@ -135,7 +165,7 @@ theorem AccessProgram.indexed {n t rm : BitVec 5} {ext : ExtendType} {sh dsz : N
       (loadSingleProg (.reg rm ext sh) dsz regsize signed n t) := by
   refine .peek (fun r' hr' => .bumps _ (.bump (.bump (.descriptor (.base sp ?_)))))
   intro r hr
-  exact .call (mem r hr r' hr') (fun _ => RegisterTail.spe.set)
+  exact .call (mem r hr r' hr') (fun _ => AccessTail.spe.x)
 
 end CertiFFI.Card.Interrupt
 end

@@ -74,7 +74,7 @@ def TailStop (Stop : State → State → State → exception → State → Prop)
 def PureTail (p : Prog) : Prop :=
   ∀ a : State, ∃ t, p.run a = .ok () t ∧ t.mem = a.mem
 
-theorem body (kit : Kit Rel Stop R W okCall) {G : Regs → Prop}
+theorem body {U : List Loc} (kit : Kit Rel Stop R U okCall) {G : Regs → Prop}
     {allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop} {post : Prog → Prop}
     {rm am : Memory} {ar : Regs} {ref act : AccessDescriptor}
     (paired : ∀ {α : Type} (m : AccessDescriptor → Mem.Call α), allow m →
