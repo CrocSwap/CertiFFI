@@ -180,6 +180,116 @@ theorem poke_translate {t : State}
     beq_iff_eq]
   rw [if_neg ne]
 
+
+/-- Inserting at keys other than `q` keeps "equal except `q` holds `b`", pointwise. -/
+theorem foldl_insert_rel (L : List (Nat × BitVec 8)) (q : Nat) (b : BitVec 8)
+    (hL : ∀ p ∈ L, p.1 ≠ q) : ∀ (m₁ m₂ : Std.ExtHashMap Nat (BitVec 8)),
+    (∀ y, m₁[y]? = if q = y then some b else m₂[y]?) →
+    ∀ x, (L.foldl (fun m p => m.insert p.1 p.2) m₁)[x]? =
+      if q = x then some b else (L.foldl (fun m p => m.insert p.1 p.2) m₂)[x]? := by
+  induction L with
+  | nil => intro m₁ m₂ h x; exact h x
+  | cons p L ih =>
+    intro m₁ m₂ h x
+    simp only [List.foldl_cons]
+    have hp : p.1 ≠ q := hL p List.mem_cons_self
+    apply ih (fun r hr => hL r (List.mem_cons_of_mem _ hr))
+    intro y
+    simp only [Std.ExtHashMap.getElem?_insert, beq_iff_eq]
+    by_cases k : p.1 = y
+    · subst k; simp [hp, Ne.symm hp]
+    · simp only [k, ite_false]; exact h y
+
+theorem foldl_insert_get (L : List (Nat × BitVec 8)) (q : Nat) (b : BitVec 8)
+    (m : Std.ExtHashMap Nat (BitVec 8)) (hL : ∀ p ∈ L, p.1 ≠ q) (x : Nat) :
+    (L.foldl (fun m p => m.insert p.1 p.2) (m.insert q b))[x]? =
+      if q = x then some b else (L.foldl (fun m p => m.insert p.1 p.2) m)[x]? :=
+  foldl_insert_rel L q b hL _ _ (fun y => by simp [Std.ExtHashMap.getElem?_insert]) x
+
+/-- A leaf update away from `q` commutes with the edit at `q`, pointwise. -/
+theorem applyUpdate_insert_get (ee : Bool) (m : Std.ExtHashMap Nat (BitVec 8)) (q : Nat)
+    (b : BitVec 8) (u : Option LeafUpdate)
+    (away : ∀ w, u = some w → ∀ i < 8, w.addr + i ≠ q) (x : Nat) :
+    (applyUpdate ee (m.insert q b) u)[x]? = if q = x then some b else (applyUpdate ee m u)[x]? := by
+  cases u with
+  | none => simp [applyUpdate, Std.ExtHashMap.getElem?_insert]
+  | some w =>
+    have h := foldl_insert_get ((List.range 8).map fun i =>
+      (w.addr + i, BitVec.ofNat 8 (w.new.toNat >>> (8 * (if ee then 7 - i else i))))) q b m
+      (by
+        intro p hp
+        obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hp
+        exact away w rfl i (List.mem_range.mp hi)) x
+    simpa [applyUpdate, List.foldl_map] using h
+
+
+
+/-- The leaf update of a successful read translation never touches an EL0-readable byte. -/
+theorem update_away {t : State}
+    (rdd : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint t) {va : BitVec 64} {q : Nat}
+    (hr : IsaWitness.Std.Translate.el0ReadPA? t va = some q) {v : BitVec 64} {c : Cfg}
+    (hc : cfgAt t v = some c) {pa : Nat} {u : Option LeafUpdate}
+    (ho : okResult (translate c (memOf t) rdAcc v) = some (pa, u)) :
+    ∀ w, u = some w → ∀ i < 8, w.addr + i ≠ q := by
+  intro w hw i hi
+  obtain ⟨at', nG, gp, alts⟩ := IsaWitness.Cycle.Proof.User.Translation.okResult_some ho
+  have mem : w.addr ∈ (translate c (memOf t) rdAcc v).reads :=
+    IsaWitness.Std.MemModel.Bridge.WalkDisj.update_addr_mem_reads c (memOf t) rdAcc v
+      (alt := { outcome := .ok pa at' nG gp, update := u })
+      (by rw [alts]; exact List.mem_singleton_self _) hw
+  exact Ne.symm (readPA_not_desc rdd hr hc rdAcc w.addr mem i hi)
+
+/-- After the edit, a byte whose PA is not `q` reads as before. -/
+theorem poke_read_other {t : State}
+    (rdd : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint t) {va : BitVec 64} {q : Nat}
+    (hr : IsaWitness.Std.Translate.el0ReadPA? t va = some q) (b : BitVec 8) (v : BitVec 64)
+    (ne : IsaWitness.Std.Translate.el0ReadPA? t v ≠ some q) :
+    el0ReadByte? (poke t q b) v = el0ReadByte? t v := by
+  unfold el0ReadByte?
+  unfold IsaWitness.Std.Translate.el0ReadPA? at ne
+  rw [poke_cfg]
+  cases hc : cfgAt t v with
+  | none => simp
+  | some c =>
+    simp only [hc, Option.bind_eq_bind, Option.bind] at ne ⊢
+    rw [poke_translate rdd hr b hc]
+    cases ho : okResult (translate c (memOf t) rdAcc v) with
+    | none => simp
+    | some pu =>
+      obtain ⟨pa,u⟩ := pu
+      simp only [ho, Option.bind, Option.pure_def, ne_eq, Option.some.injEq] at ne ⊢
+      congr 1
+      funext _
+      rw [poke_mem, Std.ExtHashMap.get?_eq_getElem?, Std.ExtHashMap.get?_eq_getElem?,
+        applyUpdate_insert_get c.ee t.mem q b u (update_away rdd hr hc ho) pa, if_neg (Ne.symm ne)]
+
+/-- After the edit, a readable byte at PA `q` reads the new value. -/
+theorem poke_read_at {t : State}
+    (rdd : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint t) {va : BitVec 64} {q : Nat}
+    (hr : IsaWitness.Std.Translate.el0ReadPA? t va = some q) (b : BitVec 8) (v : BitVec 64)
+    (at_ : IsaWitness.Std.Translate.el0ReadPA? t v = some q) (ok : (el0ReadByte? t v).isSome) :
+    el0ReadByte? (poke t q b) v = some b := by
+  unfold el0ReadByte? at ok ⊢
+  unfold IsaWitness.Std.Translate.el0ReadPA? at at_
+  rw [poke_cfg]
+  cases hc : cfgAt t v with
+  | none => simp [hc] at at_
+  | some c =>
+    simp only [hc, Option.bind_eq_bind, Option.bind] at at_ ok ⊢
+    rw [poke_translate rdd hr b hc]
+    cases ho : okResult (translate c (memOf t) rdAcc v) with
+    | none => simp [ho] at at_
+    | some pu =>
+      obtain ⟨pa,u⟩ := pu
+      simp only [ho, Option.bind, Option.pure_def, Option.some.injEq] at at_ ok ⊢
+      subst at_
+      cases hm : isMMIO pa
+      · simp only [need, Bool.not_false, ite_true, Option.bind_some]
+        rw [poke_mem, Std.ExtHashMap.get?_eq_getElem?,
+          applyUpdate_insert_get c.ee t.mem pa b u (update_away rdd hr hc ho) pa, if_pos rfl]
+      · simp [need, hm] at ok
+
+
 open IsaWitness.ModelIface.Model IsaWitness.Chip
 open IsaWitness.ModelIface.Step.Leak.L3A.Mapped (witnessPe)
 
