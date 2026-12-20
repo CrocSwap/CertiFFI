@@ -7,6 +7,7 @@ import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
+variable {bt : ProgramWitness.Boot}
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
 open CertiFFI.Card.Rules.Release.Export.SveV1Closed
 open Sail ArmFull ArmFull.Functions
@@ -31,22 +32,22 @@ private def valid (c : Cfg) : Bool :=
   c.iaBits == 48 && c.tableBase0 == root && !c.ee && decide (36 ≤ c.oaBits) &&
   decide (c.oaBits < 56) && !c.epd && !c.e0pd && c.tbi && field c.mair.toNat 7 0 == 255
 
-private theorem low0 : (cfgAt (initial ∅) 0#64).any valid = true := by decide +kernel
+private theorem low0 : (cfgAt (initial bt ∅) 0#64).any valid = true := by cases bt <;> decide +kernel
 private theorem high0 :
-    (cfgAt (initial ∅) 0xffff000000000000#64).any (·.e0pd) = true := by decide +kernel
+    (cfgAt (initial bt ∅) 0xffff000000000000#64).any (·.e0pd) = true := by cases bt <;> decide +kernel
 
 theorem half (va : BitVec 64) :
-    ∃ c, cfgAt state va = some c ∧
+    ∃ c, cfgAt (stateOf bt) va = some c ∧
       ((upperHalf va = false ∧ Low c) ∨ (upperHalf va = true ∧ c.e0pd = true)) := by
-  have hr : state.regs = (initial ∅).regs := by
-    have h : ∀ m, (initial m).regs = (initial ∅).regs := fun _ => rfl
-    exact h memory
+  have hr : (stateOf bt).regs = (initial bt ∅).regs := by
+    have h : ∀ m, (initial bt m).regs = (initial bt ∅).regs := fun _ => rfl
+    exact h (memoryOf bt)
   rw [IsaWitness.Release.TwoRun.cfgAt_sameRegs hr]
   cases u : upperHalf va with
   | false =>
     rw [cfgAt_sameVARange _ va 0#64 u]
-    have h := low0
-    cases hc : cfgAt (initial ∅) 0#64 <;> rw [hc] at h
+    have h := low0 (bt := bt)
+    cases hc : cfgAt (initial bt ∅) 0#64 <;> rw [hc] at h
     · cases h
     rename_i c
     have ok : valid c = true := h
@@ -56,8 +57,8 @@ theorem half (va : BitVec 64) :
     revert g; cases c.tgx <;> intro g <;> first | rfl | cases g
   | true =>
     rw [cfgAt_sameVARange _ va 0xffff000000000000#64 u]
-    have h := high0
-    cases hc : cfgAt (initial ∅) 0xffff000000000000#64 <;> rw [hc] at h
+    have h := high0 (bt := bt)
+    cases hc : cfgAt (initial bt ∅) 0xffff000000000000#64 <;> rw [hc] at h
     · cases h
     exact ⟨_,rfl,.inr ⟨rfl,h⟩⟩
 

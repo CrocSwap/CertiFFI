@@ -4,23 +4,24 @@ public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Arch.Descent
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
+variable {bt : ProgramWitness.Boot}
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Arch.L3A.Chain (startLevel0)
 set_option autoImplicit false
 set_option maxHeartbeats 2000000
 variable {c : Cfg} {v : BitVec 64}
 
-def walk (c : Cfg) (v : BitVec 64) :=
-  (c.walkFrom (memOf state) v 4 c.startLevel c.tableBase0 {}).2
+def walk (bt : ProgramWitness.Boot) (c : Cfg) (v : BitVec 64) :=
+  (c.walkFrom (memOf (stateOf bt)) v 4 c.startLevel c.tableBase0 {}).2
 
 theorem route (hc : Low c) (hv : untag v < 2^48) :
-    (untag v < 2^31 ∧ walk c v =
-      (c.walkFrom (memOf state) v 1 3 (baseAt (4 + untag v / 2^21)) {}).2) ∨
-    (2^31 ≤ untag v ∧ ∃ l, walk c v = .error (.translation,l)) := by
+    (untag v < 2^31 ∧ walk bt c v =
+      (c.walkFrom (memOf (stateOf bt)) v 1 3 (baseAt (4 + untag v / 2^21)) {}).2) ∨
+    (2^31 ≤ untag v ∧ ∃ l, walk bt c v = .error (.translation,l)) := by
   unfold walk
   rw [startLevel0 hc.g4 hc.ia,hc.base]
-  change (untag v < 2^31 ∧ (c.walkFrom (memOf state) v 4 0 (baseAt 0) {}).2 = _) ∨
-    (2^31 ≤ untag v ∧ ∃ l, (c.walkFrom (memOf state) v 4 0 (baseAt 0) {}).2 = _)
+  change (untag v < 2^31 ∧ (c.walkFrom (memOf (stateOf bt)) v 4 0 (baseAt 0) {}).2 = _) ∨
+    (2^31 ≤ untag v ∧ ∃ l, (c.walkFrom (memOf (stateOf bt)) v 4 0 (baseAt 0) {}).2 = _)
   unfold untag at *
   have a := indexAt hc v 0 0 (by decide)
   by_cases h0 : v.toNat % 2^56 < 2^39

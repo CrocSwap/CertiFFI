@@ -6,6 +6,7 @@ import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
+variable {bt : ProgramWitness.Boot}
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
 open ProgramWitness
 attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
@@ -16,19 +17,19 @@ set_option maxHeartbeats 2500000
 variable {c : Cfg} {v : BitVec 64} {w x : Bool}
 
 theorem lowConfig (hv : untag v < 2^31) :
-    ∃ c, cfgAt state v = some c ∧ Low c ∧ c.tbid = false := by
-  obtain ⟨c,hc,h⟩ := half v
+    ∃ c, cfgAt (stateOf bt) v = some c ∧ Low c ∧ c.tbid = false := by
+  obtain ⟨c,hc,h⟩ := half (bt := bt) v
   have lo : upperHalf v = false := by
     change v.toNat.testBit 55 = false
     unfold untag at hv
     simp [Nat.testBit_eq_decide_div_mod_eq]; omega
   rcases h with ⟨_,l⟩|⟨h,_⟩
   · refine ⟨c,hc,l,?_⟩
-    have hr : state.regs = (initial ∅).regs := by
-      have h : ∀ m, (initial m).regs = (initial ∅).regs := fun _ => rfl
-      exact h memory
+    have hr : (stateOf bt).regs = (initial bt ∅).regs := by
+      have h : ∀ m, (initial bt m).regs = (initial bt ∅).regs := fun _ => rfl
+      exact h (memoryOf bt)
     rw [IsaWitness.Release.TwoRun.cfgAt_sameRegs hr,cfgAt_sameVARange _ v 0#64 lo] at hc
-    have no : (cfgAt (initial ∅) 0#64).any (fun d => !d.tbid) = true := by decide +kernel
+    have no : (cfgAt (initial bt ∅) 0#64).any (fun d => !d.tbid) = true := by cases bt <;> decide +kernel
     rw [hc] at no
     simpa using no
   · rw [lo] at h; contradiction
@@ -56,7 +57,7 @@ def good (c : Cfg) (v : BitVec 64) (a : Access) : Alt :=
 
 theorem translations (hc : Low c) (tb : c.tbid = false) (hv : untag v < 2^31)
     (pc : pageClass (vpn v * 4096) = some (w,x)) (a : Access) :
-    let r := translate c (memOf state) a v
+    let r := translate c (memOf (stateOf bt)) a v
     r.leaf = some (3,atWord (2048 + vpn v),pte v,{}) ∧ r.residuals = [] ∧
     r.alts = if allowed a w x then [good c v a] else [⟨.fault .permission 3,none⟩] := by
   have f := facts hc hv pc
@@ -70,9 +71,9 @@ theorem translations (hc : Low c) (tb : c.tbid = false) (hv : untag v < 2^31)
     omega
   have dev : (c.attrs a (pte v).toNat).device = false := by
     simp [Cfg.attrs,f.idx,hc.mair,Attrs.device]
-  have e := reach hc hv pc
+  have e := reach (bt := bt) hc hv pc
   unfold walk at e
-  generalize h : c.walkFrom (memOf state) v 4 c.startLevel c.tableBase0 {} = z at e
+  generalize h : c.walkFrom (memOf (stateOf bt)) v 4 c.startLevel c.tableBase0 {} = z at e
   obtain ⟨rs,z⟩ := z
   change z = _ at e
   subst z

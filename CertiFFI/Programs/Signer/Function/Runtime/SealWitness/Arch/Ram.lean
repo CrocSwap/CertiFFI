@@ -5,6 +5,7 @@ public import CertiFFI.Card.OS.Standard.V1W11M.RamDefs
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
+variable {bt : ProgramWitness.Boot}
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle
@@ -50,16 +51,20 @@ def slot (n : Nat) : BitVec 64 := BitVec.ofNat 64 (
   else if 2048 ≤ n ∧ n < 1028*512 then leaf ((n-2048)*4096)
   else 0)
 
-def byte (x : Nat) : BitVec 8 :=
-  if x < root then virtualByte (BitVec.ofNat 64 (x-0x400000000))
+def byteOf (bt : ProgramWitness.Boot) (x : Nat) : BitVec 8 :=
+  if x < root then dataOf bt (BitVec.ofNat 64 (x-0x400000000))
   else (slot ((x-root)/8)).extractLsb' ((x-root)%8*8) 8
 
-def memory : Memory := ram.foldl (fun a j => a.insert j (byte j)) ∅
-def state : State := initial memory
+def memoryOf (bt : ProgramWitness.Boot) : Memory := ram.foldl (fun a j => a.insert j (byteOf bt j)) ∅
+def stateOf (bt : ProgramWitness.Boot) : State := initial bt (memoryOf bt)
+
+/-- The seal instance, under its original names. -/
+abbrev memory : Memory := memoryOf .seal
+abbrev state : State := stateOf .seal
 
 private theorem lookup_aux (x : Nat) (l : List Nat) (m : Std.ExtHashMap Nat (BitVec 8)) :
-    (l.foldl (fun a j => a.insert j (byte j)) m).get? x =
-      if x ∈ l then some (byte x) else m.get? x := by
+    (l.foldl (fun a j => a.insert j (byteOf bt j)) m).get? x =
+      if x ∈ l then some (byteOf bt x) else m.get? x := by
   revert m
   induction l with
   | nil => intro m; simp
@@ -71,12 +76,12 @@ private theorem lookup_aux (x : Nat) (l : List Nat) (m : Std.ExtHashMap Nat (Bit
     · simp [Std.ExtHashMap.get?_eq_getElem?, Std.ExtHashMap.getElem?_insert, h, Ne.symm h]
 
 theorem lookup {x : Nat} (h : tables x ∨ data x) :
-    state.mem.get? x = some (byte x) := by
-  have projection : ∀ m, (initial m).mem = m := fun _ => rfl
-  rw [state, projection]
-  rw [memory, lookup_aux, ite_eq_left ((in_ram x).mpr h)]
+    (stateOf bt).mem.get? x = some (byteOf bt x) := by
+  have projection : ∀ m, (initial bt m).mem = m := fun _ => rfl
+  rw [stateOf, projection]
+  rw [memoryOf, lookup_aux, ite_eq_left ((in_ram x).mpr h)]
 
-theorem backed {x : Nat} (h : tables x ∨ data x) : BackedRam state x := by
+theorem backed {x : Nat} (h : tables x ∨ data x) : BackedRam (stateOf bt) x := by
   refine ⟨?_, ?_⟩
   · rw [lookup h]; rfl
   · have lo : 0x400000000 ≤ x := by
