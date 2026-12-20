@@ -37,11 +37,11 @@ private theorem copyX (g : Vector (BitVec 64) 31) (rm rd : BitVec 5) (lt : rm.to
 theorem step9 (x : XF r P e k s) : (freeTable e).Block s 9 1 := by
   walk_reg x.valid
   · exact pcAdd (by decide) (by decide +kernel)
-  · change (e.gAt 9).setIfInBounds 8 (pageOf (e.b + 0x12ecbc#64) +
+  · change (e.gAt 9).setIfInBounds 8 (pageOf (e.b + FreeObj.mfEntry) +
       AddressRelative.displacement true FreeObj.adrpX8O) = _
     rw [pageOf_add _ _ x.ok.bAl, BitVec.add_assoc]
-    rw [show pageOf 0x12ecbc#64 + AddressRelative.displacement true FreeObj.adrpX8O =
-      0x473000#64 by decide +kernel]
+    rw [show pageOf FreeObj.mfEntry + AddressRelative.displacement true FreeObj.adrpX8O =
+      pageOf FreeObj.mapSlot by decide +kernel]
     rfl
   · intro v _
     exact FreeObj.Conds.off (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)

@@ -37,9 +37,10 @@ theorem x0At10 : (e.gAt 10)[0] = e.a := by
 theorem x0At11 : (e.gAt 11)[0] = e.a := by
   simp (config := { decide := true }) only [FreeObj.Ent.gAt, FreeObj.Ent.stepG,
     Vector.getElem_setIfInBounds_self, Vector.getElem_setIfInBounds_ne, ne_eq, not_false_eq_true]
-theorem x8At12 : (e.gAt 12)[8] = e.b + 0x473000#64 := by
+theorem x8At12 : (e.gAt 12)[8] = e.b + KitL1.pageOf FreeObj.mapSlot := by
   simp (config := { decide := true }) only [FreeObj.Ent.gAt, FreeObj.Ent.stepG,
     Vector.getElem_setIfInBounds_self, Vector.getElem_setIfInBounds_ne, ne_eq, not_false_eq_true]
+  rfl
 theorem x0At13 : (e.gAt 13)[0] = e.a := by
   simp (config := { decide := true }) only [FreeObj.Ent.gAt, FreeObj.Ent.stepG,
     Vector.getElem_setIfInBounds_self, Vector.getElem_setIfInBounds_ne, ne_eq, not_false_eq_true]

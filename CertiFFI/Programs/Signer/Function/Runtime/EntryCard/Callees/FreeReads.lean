@@ -40,7 +40,7 @@ theorem step0 (x : XF r P e k s) : (freeTable e).Block s 0 1 := by
 theorem step12 (x : XF r P e k s) : (freeTable e).Block s 12 1 := by
   have rd := readAt x (n := 8) (b := e.b + FreeObj.mapSlot) (by simp [FreeObj.Ent.loads]) x.ok.mapR
   walk_mem x.valid, rd
-  · change (e.gAt 12)[8] + 3520#64 = _
+  · change (e.gAt 12)[8] + (FreeObj.mapSlot - pageOf FreeObj.mapSlot) = _
     rw [x8At12]
     rw [BitVec.add_assoc]
     rfl

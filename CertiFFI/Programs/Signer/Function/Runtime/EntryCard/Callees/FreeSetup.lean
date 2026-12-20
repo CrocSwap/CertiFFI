@@ -30,11 +30,11 @@ theorem pcAdd {i : Nat} {d : BitVec 64} (hi : i + 1 < FreeObj.fastLen)
     BitVec.add_assoc, eq]
 
 theorem lowDest (ok : e.Ok) {i n : Nat} {imm : BitVec n} (hi : i < FreeObj.fastLen)
-    (lo : (Table.destination (FreeObj.pcOf (FreeObj.idx i)) imm).toNat < 0x473dc8) :
+    (lo : (Table.destination (FreeObj.pcOf (FreeObj.idx i)) imm).toNat < FreeObj.mapSlot.toNat + 8) :
     (Table.destination ((freeTable e).pc i) imm).toNat < 2^55 := by
   change (Table.destination (e.pcAt i) imm).toNat < _
   simp only [FreeObj.Ent.pcAt,hi,↓reduceIte,Table.destination,BitVec.add_assoc] at lo ⊢
-  have hb := ok.bLo
+  have hb : e.b.toNat + (FreeObj.mapSlot.toNat + 8) ≤ 2^55 := ok.bLo
   rw [BitVec.toNat_add]
   exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (by omega)
 
