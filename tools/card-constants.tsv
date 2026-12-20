@@ -1814,8 +1814,8 @@ IsaWitness.Release.Export.TwoRunReplayReady.start	IsaWitness.Release.Export.TwoR
 IsaWitness.Std.Mem.Store.attrs_guarded_after_updates	IsaWitness.ModelIface.Arch.Export.UserAttrs	IsaWitness.ModelIface.Arch.Export.UserAttrs
 IsaWitness.Std.Mem.Store.noResidual_after_updates	IsaWitness.ModelIface.Arch.Export.UpdateResidual	IsaWitness.ModelIface.Arch.Export.UpdateResidual
 IsaWitness.Std.MemModel.Bridge.EL0.hTop_el0	IsaWitness.Std.MemModel.Bridge.EL0.Export	IsaWitness.Std.MemModel.Bridge.EL0.Export
-IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.machineTop_hwISA_origins	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.Export	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.Export
 IsaWitness.Std.Translate.canonicalLow	IsaWitness.ModelIface.Arch.Export.TagRead	IsaWitness.ModelIface.Arch.Export.TagRead
 IsaWitness.Std.Translate.lowTagRead	IsaWitness.ModelIface.Arch.Export.TagRead	IsaWitness.ModelIface.Arch.Export.TagRead
 IsaWitness.Std.Translate.successBound	IsaWitness.ModelIface.Arch.Export.AddressBound	IsaWitness.ModelIface.Arch.Export.AddressBound
 IsaWitness.Release.Export.TwoRunReachExec.ReachFrame.pipe_eq	IsaWitness.Release.Export.TwoRunReachExec	IsaWitness.Release.Export.TwoRunReachExec
+IsaWitness.Release.Export.OriginsTop.machineTop_hwISA_origins	IsaWitness.Release.Export.OriginsTop	IsaWitness.Release.Export.OriginsTop
