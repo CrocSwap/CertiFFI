@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Interrupt.ReplayWrites
 public import CertiFFI.Card.Interrupt.Calls
 public import CertiFFI.Card.Interrupt.Fault
 public import CertiFFI.Card.Interrupt.Crossing
@@ -68,9 +69,16 @@ variable [IsaWitness.ModelIface.Step.S3SyncEnd.Facts]
   [IsaWitness.ModelIface.Arch.UserEntryFlags.Facts] [IsaWitness.ModelIface.Arch.UserEntryVlow.Facts]
 
 theorem CallPair.calls (h : CallPair P k p l s m b c d) (see : Int) (op : MemOp) :
-    Replay.GprCalls (Related obs W m.regs b.regs (PairMem P p.pre s)) (CallFault P s p.pre b)
+    Replay.GprCalls (Related obs replayWrites m.regs b.regs (PairMem P p.pre s)) (CallFault P s p.pre b)
       m.mem b.mem (Register.SEE.set see m.regs) (Register.SEE.set see b.regs)
       op (@Replay.Allowed P p op) := by
+  constructor
+  · intro x y rel
+    have ag := rel.1.left (.bBool .SPESampleInFlight) (by decide +kernel)
+    have eq := congrArg (fun r : IsaWitness.Std.Regs => r.bank_Bool .SPESampleInFlight)
+      (ag _ (.head _))
+    exact Eq.trans (show Register.SPESampleInFlight.get x.regs =
+      Register.SPESampleInFlight.get m.regs from eq.symm) h.ref.controls.off.speIdle
   intro tc dr da α call allowed
   cases allowed with
   | @load v n size sp clean =>

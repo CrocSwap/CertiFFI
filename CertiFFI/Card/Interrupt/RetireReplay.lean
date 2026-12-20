@@ -91,7 +91,8 @@ theorem RegPair.retire {t : State} {w : BitVec 32}
       v.regs.PSTATE.EL = 0#2 ∧ userRegs t = userRegs v ∧ t.mem = b.mem ∧ v.mem = z.mem ∧
       EndOfInstructionPost z v ∧
       ∀ l : Loc, (∀ y ∈ InstrFrame.endFp, y.overlaps l = false) → Agree [l] z.regs v.regs := by
-  obtain ⟨ready,fr,adv,cfg⟩ := ofKeeps (t := z) entry frame it h.right
+  obtain ⟨ready,fr,adv,cfg⟩ := ofKeeps (t := z) entry frame it
+    (fun l off => h.right l (fun w hw => off w ((by decide +kernel : replayWrites ⊆ integerWrites) hw)))
     (h.notReset entry.1.btt refBtt)
   refine ⟨cfg,Retire.finished refEnd refKeep (finishFramed ready fr.2 adv)
     (h.kept sub el entry.1.user.el0 eq) (refEnd.elPreserved.symm.trans last) ready.1.user.el0

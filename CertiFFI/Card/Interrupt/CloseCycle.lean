@@ -85,7 +85,6 @@ theorem CyclePair.close [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Fact
     (top : machineTop Rat (resetSeeV42 s) = .ok () t)
     (decoded : Replay.Decoded Rat (Related obs replayWrites r.regs a.regs (PairMem P p.pre s))
       (CallFault P s p.pre a) w b a)
-    (sample : Register.SPESampleSubclass.get b.regs = Register.SPESampleSubclass.get a.regs)
     (preserve : KeepsControls controls s a) :
     (t.regs.PSTATE.EL = 0#2 ∧ WalkFrame s t ∧ Commit P k p l s t ∧
       EntryY.Config (TagClosed P) tid controls l t) ∨
@@ -105,14 +104,10 @@ theorem CyclePair.close [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Fact
     have right := endWalk rel.2.right h.right rel.1.right post kept
     have both : PairedBytes P p.pre s p.post.mem v.mem := by rw [mem,mem']; exact rel.2.bytes
     have sample' : Register.SPESampleSubclass.get x.regs = Register.SPESampleSubclass.get a.regs := by
-      rcases rel.1.written (.bBitVec_8 .SPESampleSubclass) (by decide +kernel) with same | changed
-      · have e := congrArg (fun r : Regs => r.bank_BitVec_8 .SPESampleSubclass)
-          (same _ (.head _))
-        exact e.symm
-      · have e := congrArg (fun r : Regs => r.bank_BitVec_8 .SPESampleSubclass)
-          (changed _ (.head _))
-        exact Eq.trans (show Register.SPESampleSubclass.get x.regs =
-          Register.SPESampleSubclass.get b.regs from e.symm) sample
+      have same := rel.1.right (.bBitVec_8 .SPESampleSubclass) (by decide +kernel)
+      have e := congrArg (fun r : Regs => r.bank_BitVec_8 .SPESampleSubclass)
+        (same _ (.head _))
+      exact e.symm
     refine ⟨u,v,ev,done,el,right,both.commit h.act h.ref h.block h.upper h.mode right left h.start regs,?_⟩
     unfold EntryY.Config
     rw [ite_eq_left el]
