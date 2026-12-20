@@ -52,22 +52,29 @@ theorem inputsOfY {M : RealSys} {C : ChipMemConfig}
     (hTop : EL0.ZP EL0.EL0 EL0.TT
       (ArmFull.Functions.__TopLevel (real := Rat) () : IsaWitness.Std.Kit.Closure.M Unit))
     (upper : ∀ s, profile s → CertiFFI.Card.Interrupt.UpperBlocked s)
-    (origins : ∀ k st c src l, M.step k st (some c,src) l →
-      entryControls profile st.pre → EntryY.AccessOK (TagClosed P) k st.pre → TraceOrigins st.pre c)
+    (origins : ∀ c, PointwiseHwISAC Rat c → entryControls profile c.start →
+      WalkDisj.ReadDescDisj c.start → TraceOrigins c.start c)
     (y : ∀ k st src l, M.step k st (none,src) l →
       EntryY.Atomic r.vvar r.vdso r.fa Rat D r.tidOf r.main
         (TagClosed P) (entryControls profile) k st src l) :
     Inputs r D M C P (entryConfig r P profile) := by
   refine ⟨shape,isa,kernel,source,c2,single,hTop,?_,fun _ _ _ _ step => restoreOfY (y _ _ _ _ step)⟩
   intro k st c src l step cfg
-  have el := (shape _ _ _ _ _ step).2.2.2.2.1
+  obtain ⟨_,kind,_,label,el,_,_⟩ := shape _ _ _ _ _ step
   unfold entryConfig EntryY.Config at cfg
   rw [ite_eq_left el] at cfg
   obtain ⟨ctl,access⟩ := cfg
-  refine ⟨⟨ctl.1.2.1,ctl.1.2.2.1,ctl.1.2.2.2⟩,?_,origins _ _ _ _ _ step ctl access⟩
-  intro x y c pa tr read
-  have lo := (upper _ ctl.2).low (v := x) (p := pa) (.inl read)
-  exact access.tables x pa lo (.inl read) y c tr ⟨false,true,false,true⟩
+  have disj : WalkDisj.ReadDescDisj st.pre := by
+    intro x y d pa tr read
+    have lo := (upper _ ctl.2).low (v := x) (p := pa) (.inl read)
+    exact access.tables x pa lo (.inl read) y d tr ⟨false,true,false,true⟩
+  refine ⟨⟨ctl.1.2.1,ctl.1.2.2.1,ctl.1.2.2.2⟩,disj,?_⟩
+  unfold OSWitness.Standard.V1ProcessFrame.Label at label
+  rw [kind] at label
+  obtain ⟨b,eq,start,_⟩ := label
+  cases eq
+  rw [start] at ctl disj ⊢
+  exact origins _ (isa _ _ _ _ _ step) ctl disj
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end
