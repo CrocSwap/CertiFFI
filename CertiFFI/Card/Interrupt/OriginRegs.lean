@@ -36,8 +36,7 @@ def listed : Loc → Bool
   | .bBool k => inOriginBankBool k
   | _ => false
 
-theorem controlListed :
-    ∀ l ∈ translationControlLocs, (listed l || decide (l ∈ implementedLocs)) = true := by
+theorem controlListed : ∀ l ∈ translationControlLocs, listed l = true := by
   decide +kernel
 
 variable {r1 r2 : Regs}
@@ -66,19 +65,20 @@ theorem listedAgree (h : OriginRegsEq r1 r2) {l : Loc} (ok : listed l = true) :
   | bBool k => simp only [Loc.copy] at self ⊢; rw [h.bBool k ok]; exact self
   | _ => simp [listed] at ok
 
-/-- Origin agreement with the implemented-feature flags is agreement on
-every translation-control location. -/
-theorem control (h : OriginRegsEq r1 r2) (impl : Agree implementedLocs r1 r2) :
-    Agree translationControlLocs r1 r2 := by
-  intro l hl
-  have c := controlListed l hl
-  rcases Bool.or_eq_true _ _ |>.mp c with ok | mem
-  · exact listedAgree h ok
-  · exact impl l (of_decide_eq_true mem)
+/-- Origin agreement is agreement on every translation-control location. -/
+theorem control (h : OriginRegsEq r1 r2) : Agree translationControlLocs r1 r2 :=
+  fun l hl => listedAgree h (controlListed l hl)
 
-theorem cfgSame {s u : State} (h : OriginRegsEq s.regs u.regs)
-    (impl : Agree implementedLocs s.regs u.regs) (va : BitVec 64) : cfgAt u va = cfgAt s va :=
-  IsaWitness.Export.C2.cfgAtControlLocal s u va (control h impl)
+theorem cfgSame {s u : State} (h : OriginRegsEq s.regs u.regs) (va : BitVec 64) :
+    cfgAt u va = cfgAt s va :=
+  IsaWitness.Export.C2.cfgAtControlLocal s u va (control h)
+
+/-- The halting-debug enable seen through the debug view is the raw bit. -/
+theorem haltBit (h : OriginRegsEq r1 r2) :
+    _get_EDSCR_Type_HDE (Exception.edscrB r2) = _get_EDSCR_Type_HDE (Exception.edscrB r1) := by
+  have raw (x : Regs) := (_root_.IsaWitness.Std.Debug.edscrHaltFields (Register._EDSCR.get x)
+    (BitVec.slice (Register.MDCCSR_EL0.get x) 29 2)).1
+  exact (raw r2).trans (h.edscr_hde.symm.trans (raw r1).symm)
 
 /-- The EL0 facts at the reference state that the register agreement carries. -/
 structure Base (s : State) : Prop where
@@ -149,9 +149,7 @@ theorem noSPE (h : OriginRegsEq s.regs u.regs) (b : Base s) :
     Register.SPESampleInFlight.get u.regs = false :=
   (h.bBool .SPESampleInFlight rfl).symm.trans b.idle
 
-theorem debugQuiet (h : OriginRegsEq s.regs u.regs) (b : Base s)
-    (halt : _get_EDSCR_Type_HDE (Exception.edscrB u.regs) =
-      _get_EDSCR_Type_HDE (Exception.edscrB s.regs)) :
+theorem debugQuiet (h : OriginRegsEq s.regs u.regs) (b : Base s) :
     (∃ g, runVal (AArch64_GenerateDebugExceptions ()) u = some g ∧
         (g = false ∨ _get_MDSCR_EL1_Type_MDE (Register.MDSCR_EL1.get u.regs) = 0#1)) ∧
       runVal (HaltOnBreakpointOrWatchpoint ()) u = some false := by
@@ -165,7 +163,7 @@ theorem debugQuiet (h : OriginRegsEq s.regs u.regs) (b : Base s)
   have regs : u.regs = t.regs := (congrArg Prod.fst (haltingFrame () u c t allowed)).symm
   have read := _root_.IsaWitness.Std.Exception.edscr_read_run t
   have hde : _get_EDSCR_Type_HDE (Exception.edscrB t.regs) = 0#1 := by
-    rw [← regs, halt]; exact b.hde
+    rw [← regs, haltBit h]; exact b.hde
   cases c <;> simp
     [HaltOnBreakpointOrWatchpoint, runVal, bind, EStateM.bind, allowed, read, hde, pure,
       EStateM.pure]
