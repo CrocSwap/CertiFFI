@@ -30,8 +30,6 @@ structure ComparatorResult (r : LaunchRecord) (k : LinuxK) (s : State) (e : LArg
   actual : ∀ (M : RealSys) (D : DeploymentConstraints r.os)
       (C : IsaWitness.Std.MemModel.ChipMemConfig),
     Physical r D M C s →
-    Orig OEL0 OTT
-      (ArmFull.Functions.__TopLevel (real := Rat) () : IsaWitness.Std.Kit.Closure.M Unit) →
     StorelessReturns r M k s 35 e.ret
       (resultFrame r k s (SignerFootprint r) 0 (fun v => v = (e.a.lessThanBit e.b).toBitVec)) ∧
     ∀ xs ks ls l t, RealPath M k s xs ks ls l t → Fetches xs ls →
@@ -64,8 +62,6 @@ structure CanonicalResult (r : LaunchRecord) (k : LinuxK) (s : State) (e : IscE 
   actual : ∀ (M : RealSys) (D : DeploymentConstraints r.os)
       (C : IsaWitness.Std.MemModel.ChipMemConfig),
     Physical r D M C s →
-    Orig OEL0 OTT
-      (ArmFull.Functions.__TopLevel (real := Rat) () : IsaWitness.Std.Kit.Closure.M Unit) →
     (∃ a, Warm a r e s ∧ Returns r M k s 140 e.ret (iscWrites r e a)
       (resultFrame r k s (iscFv r e.pa e.sp0) iscDepth (fun v => v.setWidth 8 = iscRes e.a))) ∧
     ∀ xs ks ls l t, RealPath M k s xs ks ls l t → Fetches xs ls →

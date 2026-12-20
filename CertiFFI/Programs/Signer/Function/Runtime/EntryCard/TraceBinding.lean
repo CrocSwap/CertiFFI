@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Physical
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.FetchHistory
-public import CertiFFI.Card.Interrupt.OriginInput
+public import CertiFFI.Card.Interrupt.OriginTop
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
@@ -18,19 +18,17 @@ set_option maxRecDepth 40000
 variable {r : LaunchRecord} {D : DeploymentConstraints r.os} {M : RealSys}
   {C : ChipMemConfig} {s : State}
 
-/-- The open architecture proof concerns the events of the top-level instruction.
-It applies to the actual hardware trace with the observed memory. -/
-theorem Physical.bind (h : Physical r D M C s) (core : OnCore s)
-    (originTop : Orig OEL0 OTT
-      (ArmFull.Functions.__TopLevel (real := Rat) () : IsaWitness.Std.Kit.Closure.M Unit)) :
+/-- The architecture proof of the top-level instruction's event origins (D2842)
+applies to the actual hardware trace with the observed memory. Its fetch
+hypothesis is the step's own fetch-off-GIC fact. -/
+theorem Physical.bind (h : Physical r D M C s) (core : OnCore s) :
     Live r D M C s := by
   apply h.live
-  intro c isa controls tables _
+  intro c isa controls tables fetch
   obtain ⟨_,chip⟩ := core
   obtain ⟨_,hw,_⟩ := isa
   have ctl := controls.2.origins chip controls.1
-  have reg : OriginRegsEq c.start.regs (resetSeeV42 c.pre).regs := resetOriginRegs c.pre
-  obtain ⟨data,walk⟩ := machineTop_hwISA_origins Rat (pre := c.pre) originTop hw reg ctl tables
+  obtain ⟨data,walk⟩ := machineTopOrigins hw ctl tables fetch
   exact ⟨data,walk⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
