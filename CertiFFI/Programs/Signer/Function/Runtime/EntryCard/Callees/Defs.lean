@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Defs
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.TrustVSystem
 public import CertiFFI.Card.Rules.Release.Export.CalleeSummary.Defs
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical.Inventory
+public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Cursor
 
 /-! D2712. Shared shape of the function-entry contracts of IsCanonical's
 callees. The cut is the callee's first instruction. Nothing here mentions
@@ -18,7 +19,7 @@ open CertiFFI.Card.Rules.Release.Export.CalleeSummary (AbiFrame SysFrame Resumes
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical (invF)
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open CertiFFI.Card.Execution.Assumptions
-open IsaWitness.Std.Translate (cfgAt)
+open CertiFFI.Programs.Signer.Runtime.SealWitness.Path (Walks)
 set_option autoImplicit false
 
 /-- System-side entry facts that name no address range: `CardEntryS` without its payload leaves
@@ -55,8 +56,10 @@ theorem confined.progress {main N : Nat} {ret : VA} {region : VA → Prop}
   ⟨xs, ks, os, t, path, len, ret, fun st mem => (each st mem).1, post, writes⟩
 
 /-- What the caller needs to continue at the return state `t` of a call entered at `s`: the ABI
-and system frames, the cycle-start bundle for its next word (`Resumes`), the vector low halves,
-the translation configuration, and every low byte outside the tag-closed write set `F`. -/
+and system frames, the cycle-start bundle for its next word (`Resumes`, at the full inventory),
+the vector low halves, the chain of translation-preserving hops from entry to return (`Walks`:
+configuration, descriptor separation, no-alias, writability and fetchability transport along it),
+and every low byte outside the tag-closed write set `F`. -/
 structure Continues (F : VA → Prop) (s t : State) : Prop where
   abi : AbiFrame s t
   sys : SysFrame s t
@@ -64,8 +67,7 @@ structure Continues (F : VA → Prop) (s t : State) : Prop where
   quiet : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend t.regs
   resumes : Resumes Rat invF s t
   vectors : ∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128
-  cfg : ∀ q, cfgAt (seeReset t) q = cfgAt (seeReset s) q
-  rdd : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset t)
+  walks : Walks (seeReset s) (seeReset t)
   frame : ∀ q : VA, q.getLsbD 55 = false → ¬ TagClosed F q →
     Translate.el0ReadByte? (seeReset t) q = Translate.el0ReadByte? (seeReset s) q
 
