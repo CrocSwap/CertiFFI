@@ -117,6 +117,7 @@ ArmFull.Functions._get_MPAMIDR_EL1_Type_HAS_SDEFLT	ArmFull.Fn.M0044
 ArmFull.Functions._get_MPAMIDR_EL1_Type_PMG_MAX	ArmFull.Fn.M0044
 ArmFull.Functions._get_MPAMIDR_EL1_Type_VPMR_MAX	ArmFull.Fn.M0044
 ArmFull.Functions._get_MPAMSM_EL1_Type_PARTID_D	ArmFull.Fn.M0044
+ArmFull.Functions._get_PMBLIMITR_EL1_Type_E	ArmFull.Fn.M0034
 ArmFull.Functions._get_PMCR_EL0_Type_E	ArmFull.Fn.M0034
 ArmFull.Functions._get_SCR_EL3_Type_API	ArmFull.Fn.M0021
 ArmFull.Functions._get_SCR_EL3_Type_FGTEn	ArmFull.Fn.M0023
@@ -225,6 +226,7 @@ ArmFull.Register.MPAMVPMV_EL2	ArmFull.DefsP.G_2
 ArmFull.Register.NUM_BREAKPOINTS	ArmFull.DefsP.G_3
 ArmFull.Register.NUM_PMU_COUNTERS	ArmFull.DefsP.G_3
 ArmFull.Register.NUM_WATCHPOINTS	ArmFull.DefsP.G_3
+ArmFull.Register.PMBLIMITR_EL1	ArmFull.DefsP.G_2
 ArmFull.Register.PMCCFILTR_EL0	ArmFull.DefsP.G_2
 ArmFull.Register.PMCCNTR_EL0	ArmFull.DefsP.G_1
 ArmFull.Register.PMCNTENSET_EL0	ArmFull.DefsP.G_2
@@ -232,6 +234,7 @@ ArmFull.Register.PMCR_EL0	ArmFull.DefsP.G_2
 ArmFull.Register.RLPIDEN	ArmFull.DefsP.G_3
 ArmFull.Register.SCTLR_EL3	ArmFull.DefsP.G_2
 ArmFull.Register.SDER32_EL2	ArmFull.DefsP.G_2
+ArmFull.Register.SPESamplePreviousBranchAddressValid	ArmFull.DefsP.G_2
 ArmFull.Register.SPESampleSubclassValid	ArmFull.DefsP.G_2
 ArmFull.Register.SPSR_EL1	ArmFull.DefsP.G_2
 ArmFull.Register.SPSR_EL2	ArmFull.DefsP.G_2
@@ -378,8 +381,13 @@ IsaWitness.Forms.Impl.Forms.Branch.Return.program	IsaWitness.Forms.Branch.Data
 IsaWitness.Forms.Impl.Forms.Branch.TBNZ.exec	IsaWitness.Forms.Branch.Data
 IsaWitness.Forms.Impl.Forms.Branch.TBZ.encode	IsaWitness.Forms.Branch.Data
 IsaWitness.Forms.Impl.Forms.Branch.TBZ.exec	IsaWitness.Forms.Branch.Data
+IsaWitness.Forms.Impl.Forms.Branch.blockedAtEL3	IsaWitness.Forms.Common.Data0
 IsaWitness.Forms.Impl.Forms.Branch.branchProg	IsaWitness.Forms.Common.Data2
+IsaWitness.Forms.Impl.Forms.Branch.el2ChecksGcs	IsaWitness.Forms.Common.Data1
+IsaWitness.Forms.Impl.Forms.Branch.gcsSelected	IsaWitness.Forms.Common.Data0
+IsaWitness.Forms.Impl.Forms.Branch.hcrxAvailable	IsaWitness.Forms.Common.Data0
 IsaWitness.Forms.Impl.Forms.Branch.normalizedAddress	IsaWitness.Forms.Common.Data2
+IsaWitness.Forms.Impl.Forms.Branch.pcrSelected	IsaWitness.Forms.Common.Data0
 IsaWitness.Forms.Impl.Forms.Branch.profileTarget	IsaWitness.Forms.Common.Data1
 IsaWitness.Forms.Impl.Forms.Conditional.CcmnImm.data	IsaWitness.Forms.Conditional.Table0
 IsaWitness.Forms.Impl.Forms.Conditional.CcmnReg.data	IsaWitness.Forms.Conditional.Table0
@@ -2163,6 +2171,7 @@ IsaWitness.Std.ArchExport.Mem.Store.writeAt?	IsaWitness.ModelIface.Arch.Interfac
 IsaWitness.Std.ArchFacts.TableBytesAgree	IsaWitness.Arch.Interface.Facts
 IsaWitness.Std.ArchFacts.implementedLocs	IsaWitness.Arch.Interface.Facts
 IsaWitness.Std.Atom.holds.match_1	IsaWitness.Base.Interface.FormSchema
+IsaWitness.Std.BtiStep.allGprs	IsaWitness.ModelIface.Core.Interface.ModelDefs.Kit.BtiEffects.Defs
 IsaWitness.Std.CT.PositiveEvent	IsaWitness.ModelIface.Step.Interface.CT.WalkEvent
 IsaWitness.Std.CT.explicitRead	IsaWitness.ModelIface.Step.Interface.CT.Event
 IsaWitness.Std.Call.kind.match_1	IsaWitness.Base.Interface.FormSchema
@@ -2251,6 +2260,7 @@ IsaWitness.Std.Forms.Branch.pcrSelected	IsaWitness.ModelIface.Core.Interface.Mod
 IsaWitness.Std.LdstKit.dbytes	IsaWitness.ModelIface.Core.Interface.ModelDefs.Kit.LoadStore.Single.Defs
 IsaWitness.Std.LdstKit.loadVal	IsaWitness.ModelIface.Core.Interface.ModelDefs.Kit.LoadStore.Single.Defs
 IsaWitness.Std.LdstKit.scrAS0	IsaWitness.ModelIface.Core.Interface.ModelDefs.Kit.LoadStore.LS64V0.Defs
+IsaWitness.Std.LdstKit.spFp	IsaWitness.ModelIface.Core.Interface.ModelDefs.Kit.LoadStore.Single.Defs
 IsaWitness.Std.Leak.CacheGeometry	IsaWitness.ModelIface.Step.Export.CacheGeometry
 IsaWitness.Std.Leak.CacheOperands	IsaWitness.ModelIface.Step.Interface.Observation
 IsaWitness.Std.Leak.FetchND.V3.FetchRead	IsaWitness.ModelIface.Step.Fetch.Internal.UserFetchWalkDefs
@@ -2449,6 +2459,7 @@ IsaWitness.Std.UserView.el0FetchByte?.match_1	IsaWitness.ModelIface.Arch.Interfa
 IsaWitness.Std.UserView.execHandler.match_1	IsaWitness.Cycle.Interface.CycleStmt
 IsaWitness.Std.UserView.fetchGuarded	IsaWitness.ModelIface.Arch.Interface.Defs.Fetch.V22
 IsaWitness.Std.UserView.okGuarded	IsaWitness.ModelIface.Arch.Interface.Defs.Fetch.V22
+IsaWitness.Std.UserView.regimeReads	IsaWitness.Cycle.Interface.S3.CensusDefs
 IsaWitness.Std.UserView.spsrAt	IsaWitness.Arch.Interface.UserView
 IsaWitness.Std.VectorEnable.el3Blocked	IsaWitness.ModelIface.Core.Interface.ModelDefs.Kit.VectorEnable.Defs
 IsaWitness.Std.mairByte	IsaWitness.Base.Interface.Readiness
