@@ -42,7 +42,7 @@ theorem WalkFrame.tables (f : WalkFrame s t) (h : Tables s) : Tables t := by
   exact h v p lo ((f.translated_iff v p).mp tr) y c hc a d rd i hi
 
 theorem WalkFrame.reset (s : State) : WalkFrame s (resetSeeV42 s) := by
-  refine ⟨IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset s,?_,?_,?_,fun _ h => h⟩ <;> intros <;> rfl
+  refine ⟨IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset s,?_,?_,?_,fun _ h => h,fun _ _ _ _ h => h⟩ <;> intros <;> rfl
 
 structure InputFrame (s m : State) : Prop where
   regs : userRegs s = userRegs m

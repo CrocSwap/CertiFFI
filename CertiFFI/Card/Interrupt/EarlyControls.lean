@@ -293,7 +293,8 @@ theorem keeps {d : __InstrEnc × BitVec 32} {w : BitVec 32}
     exact ⟨fun v => (st.cfg v).trans (cfg v).symm,
       fun v c hc => st.reads v c ((cfg v).symm.trans hc),
       fun v c hc => st.attrs v c ((cfg v).symm.trans hc),
-      fun v c hc => st.gp v c ((cfg v).symm.trans hc),st.present⟩
+      fun v c hc => st.gp v c ((cfg v).symm.trans hc),st.present,
+      fun v c hc => st.clean v c ((cfg v).symm.trans hc)⟩
   refine ⟨fresh,memory hyp.hdataBacked reset ?_,(ef _).symm.trans mem.lse2,
     (ef _).symm.trans mem.noMTE2,noAlignCheck_of_agree ag old.ready.el0 old.ready.noAArch32Above
       ⟨_,hyp.hdataBacked.cfg 0⟩ mem.noAlignCheck⟩

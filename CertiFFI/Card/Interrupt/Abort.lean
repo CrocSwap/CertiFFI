@@ -29,7 +29,8 @@ theorem WalkFrame.retarget (h : WalkFrame s t) (cfg : ∀ x, cfgAt u x = cfgAt t
   exact ⟨fun x => (cfg x).trans (h.cfg x),
     fun x d hd a => by rw [eq,h.reads x d hd a],
     fun x d hd a => by rw [eq,h.attrs x d hd a],
-    fun x d hd a => by rw [eq,h.gp x d hd a],fun _ p => by rw [mem]; exact h.present _ p⟩
+    fun x d hd a => by rw [eq,h.gp x d hd a],fun _ p => by rw [mem]; exact h.present _ p,
+    fun x d hd a => by rw [eq]; exact h.clean x d hd a⟩
 
 theorem finishDataAbort (h : AbortedAt s c acc true v t) (tables : Tables s)
     (host : c.regime = .Regime_EL20) (save : SaveProfile s)

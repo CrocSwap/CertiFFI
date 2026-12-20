@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.UpdateResidual
 public import CertiFFI.Card.Interrupt.ReadFrame
 public import IsaWitness.ModelIface.Arch.Export.UserAttrs
 public import IsaWitness.ModelIface.Arch.Export.ArchFacts
@@ -24,6 +25,8 @@ structure WalkFrame (s t : State) : Prop where
   gp : ∀ v c, cfgAt s v = some c → ∀ a,
     UserView.okGuarded (translate c (memOf t) a v) = UserView.okGuarded (translate c (memOf s) a v)
   present : ∀ q, (s.mem.get? q).isSome → (t.mem.get? q).isSome
+  clean : ∀ v c, cfgAt s v = some c → ∀ a,
+    (translate c (memOf s) a v).residuals = [] → (translate c (memOf t) a v).residuals = []
 
 variable {s t u : State}
 
@@ -32,7 +35,8 @@ theorem WalkFrame.trans (f : WalkFrame s t) (g : WalkFrame t u) : WalkFrame s u 
    fun v c h a => (g.reads v c ((f.cfg v).trans h) a).trans (f.reads v c h a),
    fun v c h a => (g.attrs v c ((f.cfg v).trans h) a).trans (f.attrs v c h a),
    fun v c h a => (g.gp v c ((f.cfg v).trans h) a).trans (f.gp v c h a),
-   fun q h => g.present q (f.present q h)⟩
+   fun q h => g.present q (f.present q h),
+   fun v c h a e => g.clean v c ((f.cfg v).trans h) a (f.clean v c h a e)⟩
 
 theorem WalkFrame.guarded (f : WalkFrame s t) (v : VA) :
     UserView.el0FetchGuarded? t v = UserView.el0FetchGuarded? s v := by
@@ -52,7 +56,8 @@ theorem WalkFrame.ofUpdates (cfg : ∀ v, cfgAt t v = cfgAt s v)
   have eq : ∀ v c, cfgAt s v = some c → ∀ a,
       (translate c (memOf t) a v).reads = (translate c (memOf s) a v).reads ∧
       okAttrs (translate c (memOf t) a v) = okAttrs (translate c (memOf s) a v) ∧
-      UserView.okGuarded (translate c (memOf t) a v) = UserView.okGuarded (translate c (memOf s) a v) := by
+      UserView.okGuarded (translate c (memOf t) a v) = UserView.okGuarded (translate c (memOf s) a v) ∧
+      ((translate c (memOf s) a v).residuals = [] → (translate c (memOf t) a v).residuals = []) := by
     intro v c hc a
     obtain ⟨us,valid,frame⟩ := plan v c hc
     have e := attrs_guarded_after_updates c (memOf s) us valid a v
@@ -62,9 +67,9 @@ theorem WalkFrame.ofUpdates (cfg : ∀ v, cfgAt t v = cfgAt s v)
       rw [e.1] at hd
       exact (frame a d hd i hi).symm
     rw [same]
-    exact e
+    exact ⟨e.1,e.2.1,e.2.2,noResidual_after_updates c (memOf s) us valid a v⟩
   exact ⟨cfg,fun v c h a => (eq v c h a).1,fun v c h a => (eq v c h a).2.1,
-    fun v c h a => (eq v c h a).2.2,present⟩
+    fun v c h a => (eq v c h a).2.2.1,present,fun v c h a => (eq v c h a).2.2.2⟩
 
 private theorem project (r : Result) :
     (okResult r).map Prod.fst = (okAttrs r).map Prod.fst := by
