@@ -68,6 +68,7 @@ structure StoreOk (M : Memory → Memory → Prop) (accR accA : AccessDescriptor
         (Sail.BitVec.castWidth (Sail.BitVec.castWidth v : BitVec (n * 8))) r' →
       M r'.mem fin.mem)
 
+variable {rm am : Memory} {ar : Regs}
 variable {obs W : List Loc} {r₀ a₀ : Regs} {M : Memory → Memory → Prop}
   {Stop : State → State → State → exception → State → Prop} {G : Regs → Prop}
   {ref act : AccessDescriptor} {va : BitVec 64} {n : Nat}
@@ -83,13 +84,13 @@ variable [IsaWitness.ModelIface.Step.StepFacts] [IsaWitness.ModelIface.Step.S3Sy
 
 /-- A scalar load under two descriptors. -/
 theorem pairedRead
-    (ok : ∀ r a, G r.regs → Related obs W r₀ a₀ M r a → LoadOk M ref act va n r a)
-    (stop : ∀ r r' a t cA, G r.regs → Related obs W r₀ a₀ M r a →
+    (ok : ∀ r a, G r.regs → Replay.Inputs rm am ar r a → Related obs W r₀ a₀ M r a → LoadOk M ref act va n r a)
+    (stop : ∀ r r' a t cA, G r.regs → Replay.Inputs rm am ar r a → Related obs W r₀ a₀ M r a →
       AbortedAt a cA act (IsAligned__1 va n) va t → Stop r r' a (.Error_ExceptionTaken ()) t) :
-    Replay.Paired (Related obs W r₀ a₀ M) Stop G ref act
+    Replay.PairedAt (Related obs W r₀ a₀ M) Stop G rm am ar ref act
       (fun acc => Mem.Call.read va n acc) := by
-  intro r a v r' g rel run
-  obtain ⟨cR, cA, pr, pa, dR, dA, uR, uA, ramR, ramA, same⟩ := (ok r a g rel).cfg
+  intro r a v r' g inp rel run
+  obtain ⟨cR, cA, pr, pa, dR, dA, uR, uA, ramR, ramA, same⟩ := (ok r a g inp rel).cfg
   rcases read_pair pr pa dR dA uR uA ramR ramA run
       (fun value fin valueR hA hR => (same value fin valueR r' hA hR).1) with
     ⟨value, fin, eq, postA, postR⟩ | ⟨t, eq, wit, proj⟩
@@ -98,17 +99,17 @@ theorem pairedRead
       exact regs
     · obtain ⟨_, _, _, _, _, _, _, regs, _⟩ := postA
       exact regs
-  · exact .inr ⟨_, t, eq, stop r r' a t cA g rel ⟨pa.scope, pa.gpr, pa.ready, pa.frame, wit, proj⟩⟩
+  · exact .inr ⟨_, t, eq, stop r r' a t cA g inp rel ⟨pa.scope, pa.gpr, pa.ready, pa.frame, wit, proj⟩⟩
 
 /-- A scalar store under two descriptors. -/
 theorem pairedWrite {v : BitVec (n * 8)}
-    (ok : ∀ r a, G r.regs → Related obs W r₀ a₀ M r a → StoreOk M ref act va n v r a)
-    (stop : ∀ r r' a t cA, G r.regs → Related obs W r₀ a₀ M r a →
+    (ok : ∀ r a, G r.regs → Replay.Inputs rm am ar r a → Related obs W r₀ a₀ M r a → StoreOk M ref act va n v r a)
+    (stop : ∀ r r' a t cA, G r.regs → Replay.Inputs rm am ar r a → Related obs W r₀ a₀ M r a →
       AbortedAt a cA act (IsAligned__1 va n) va t → Stop r r' a (.Error_ExceptionTaken ()) t) :
-    Replay.Paired (Related obs W r₀ a₀ M) Stop G ref act
+    Replay.PairedAt (Related obs W r₀ a₀ M) Stop G rm am ar ref act
       (fun acc => Mem.Call.write va n acc v) := by
-  intro r a u r' g rel run
-  obtain ⟨cR, cA, pr, pa, sR, sA, ramR, ramA, kept⟩ := (ok r a g rel).cfg
+  intro r a u r' g inp rel run
+  obtain ⟨cR, cA, pr, pa, sR, sA, ramR, ramA, kept⟩ := (ok r a g inp rel).cfg
   rcases write_node pr sR v ramR with ⟨finR, eqR, postR⟩ | ⟨t, eqR, _⟩
   · rw [run] at eqR
     injection eqR with _ es
@@ -119,7 +120,7 @@ theorem pairedWrite {v : BitVec (n * 8)}
         exact regs
       · obtain ⟨_, _, _, _, _, _, _, regs, _⟩ := postA
         exact regs
-    · exact .inr ⟨_, t, eq, stop r r' a t cA g rel ⟨pa.scope, pa.gpr, pa.ready, pa.frame, wit, proj⟩⟩
+    · exact .inr ⟨_, t, eq, stop r r' a t cA g inp rel ⟨pa.scope, pa.gpr, pa.ready, pa.frame, wit, proj⟩⟩
   · rw [run] at eqR
     cases eqR
 
@@ -163,13 +164,13 @@ structure StorePairOk (M : Memory → Memory → Prop) (accR accA : AccessDescri
 
 /-- A load pair inside one quantity under two descriptors. -/
 theorem pairedReadP
-    (ok : ∀ r a, G r.regs → Related obs W r₀ a₀ M r a → LoadPairOk M ref act va n r a)
-    (stop : ∀ r r' a t cA, G r.regs → Related obs W r₀ a₀ M r a →
+    (ok : ∀ r a, G r.regs → Replay.Inputs rm am ar r a → Related obs W r₀ a₀ M r a → LoadPairOk M ref act va n r a)
+    (stop : ∀ r r' a t cA, G r.regs → Replay.Inputs rm am ar r a → Related obs W r₀ a₀ M r a →
       AbortedAt a cA act (isAligned va (n / 2)) va t → Stop r r' a (.Error_ExceptionTaken ()) t) :
-    Replay.Paired (Related obs W r₀ a₀ M) Stop G ref act
+    Replay.PairedAt (Related obs W r₀ a₀ M) Stop G rm am ar ref act
       (fun acc => Mem.Call.readP va n acc true) := by
-  intro r a v r' g rel run
-  obtain ⟨cR, cA, pr, pa, width, dR, dA, uR, uA, ramR, ramA, same⟩ := (ok r a g rel).cfg
+  intro r a v r' g inp rel run
+  obtain ⟨cR, cA, pr, pa, width, dR, dA, uR, uA, ramR, ramA, same⟩ := (ok r a g inp rel).cfg
   rcases readP_pair pr pa dR dA uR uA width ramR ramA run
       (fun value fin valueR hA hR => (same value fin valueR r' hA hR).1) with
     ⟨value, fin, eq, postA, postR⟩ | ⟨t, eq, wit, proj⟩
@@ -178,17 +179,17 @@ theorem pairedReadP
       exact regs
     · obtain ⟨_, _, _, _, _, _, _, regs, _⟩ := postA
       exact regs
-  · exact .inr ⟨_, t, eq, stop r r' a t cA g rel ⟨pa.scope, pa.gpr, pa.ready, pa.frame, wit, proj⟩⟩
+  · exact .inr ⟨_, t, eq, stop r r' a t cA g inp rel ⟨pa.scope, pa.gpr, pa.ready, pa.frame, wit, proj⟩⟩
 
 /-- A store pair inside one quantity under two descriptors. -/
 theorem pairedWriteP {v : BitVec (n * 8)}
-    (ok : ∀ r a, G r.regs → Related obs W r₀ a₀ M r a → StorePairOk M ref act va n v r a)
-    (stop : ∀ r r' a t cA, G r.regs → Related obs W r₀ a₀ M r a →
+    (ok : ∀ r a, G r.regs → Replay.Inputs rm am ar r a → Related obs W r₀ a₀ M r a → StorePairOk M ref act va n v r a)
+    (stop : ∀ r r' a t cA, G r.regs → Replay.Inputs rm am ar r a → Related obs W r₀ a₀ M r a →
       AbortedAt a cA act (isAligned va (n / 2)) va t → Stop r r' a (.Error_ExceptionTaken ()) t) :
-    Replay.Paired (Related obs W r₀ a₀ M) Stop G ref act
+    Replay.PairedAt (Related obs W r₀ a₀ M) Stop G rm am ar ref act
       (fun acc => Mem.Call.writeP va n acc true v) := by
-  intro r a u r' g rel run
-  obtain ⟨cR, cA, pr, pa, width, sR, sA, ramR, ramA, kept⟩ := (ok r a g rel).cfg
+  intro r a u r' g inp rel run
+  obtain ⟨cR, cA, pr, pa, width, sR, sA, ramR, ramA, kept⟩ := (ok r a g inp rel).cfg
   rcases writeP_node pr sR v width ramR with ⟨finR, eqR, postR⟩ | ⟨t, eqR, _⟩
   · rw [run] at eqR
     injection eqR with _ es
@@ -199,7 +200,7 @@ theorem pairedWriteP {v : BitVec (n * 8)}
         exact regs
       · obtain ⟨_, _, _, _, _, _, _, regs, _⟩ := postA
         exact regs
-    · exact .inr ⟨_, t, eq, stop r r' a t cA g rel ⟨pa.scope, pa.gpr, pa.ready, pa.frame, wit, proj⟩⟩
+    · exact .inr ⟨_, t, eq, stop r r' a t cA g inp rel ⟨pa.scope, pa.gpr, pa.ready, pa.frame, wit, proj⟩⟩
   · rw [run] at eqR
     cases eqR
 
@@ -264,11 +265,11 @@ structure LoadCrossOk (M : Memory → Memory → Prop) (accR accA : AccessDescri
 
 /-- A crossing store pair under two descriptors. -/
 theorem pairedWriteX {v : BitVec (n * 8)}
-    (ok : ∀ r a, G r.regs → Related obs W r₀ a₀ M r a → StoreCrossOk M ref act va n r a)
-    (stop : ∀ r r' a t cA, G r.regs → Related obs W r₀ a₀ M r a →
+    (ok : ∀ r a, G r.regs → Replay.Inputs rm am ar r a → Related obs W r₀ a₀ M r a → StoreCrossOk M ref act va n r a)
+    (stop : ∀ r r' a t cA, G r.regs → Replay.Inputs rm am ar r a → Related obs W r₀ a₀ M r a →
       AbortedAt a cA act (true) va t → Stop r r' a (.Error_ExceptionTaken ()) t)
     (stopHigh : ∀ r r' a t cR cA (lowR highR lowA : BitVec (8 * readHalf n)) midR midA,
-      G r.regs → Related obs W r₀ a₀ M r a → Cross r va n ref cR → Cross a va n act cA →
+      G r.regs → Replay.Inputs rm am ar r a → Related obs W r₀ a₀ M r a → Cross r va n ref cR → Cross a va n act cA →
       (∀ j < readHalf n, lowR.extractLsb' (8 * j) 8 =
         (Sail.BitVec.castWidth v : BitVec (n * 8)).extractLsb' (8 * j) 8) →
       (∀ j < readHalf n, highR.extractLsb' (8 * j) 8 =
@@ -281,10 +282,10 @@ theorem pairedWriteX {v : BitVec (n * 8)}
       StorePost a (translate cA (memOf a) (accessOf act true) va) cA.ee (readHalf n) lowA midA →
       AbortedAt midA cA act true (BitVec.addInt va (readHalf n)) t →
       Stop r r' a (.Error_ExceptionTaken ()) t) :
-    Replay.Paired (Related obs W r₀ a₀ M) Stop G ref act
+    Replay.PairedAt (Related obs W r₀ a₀ M) Stop G rm am ar ref act
       (fun acc => Mem.Call.writeP va n acc true v) := by
-  intro r a u r' g rel run
-  obtain ⟨cR, cA, pr, pa, sR, sA, ramR, ramA, kept⟩ := (ok r a g rel).cfg
+  intro r a u r' g inp rel run
+  obtain ⟨cR, cA, pr, pa, sR, sA, ramR, ramA, kept⟩ := (ok r a g inp rel).cfg
   rcases writeX_node pr sR v ramR.1 ramR.2 with
     ⟨finR, midR, lowR, highR, eqR, lR, hR, p1R, p2R⟩ | ⟨t, eqR, _⟩
   · rw [run] at eqR
@@ -301,34 +302,34 @@ theorem pairedWriteX {v : BitVec (n * 8)}
       · obtain ⟨_, _, _, _, _, _, _, regs1, _⟩ := p1A
         obtain ⟨_, _, _, _, _, _, _, regs2, _⟩ := p2A
         rw [regs2, regs1]
-    · exact .inr ⟨_, t, eq, stop r r' a t cA g rel ⟨pa.scope, pa.gpr, pa.ready, pa.frame, low.1, low.2⟩⟩
+    · exact .inr ⟨_, t, eq, stop r r' a t cA g inp rel ⟨pa.scope, pa.gpr, pa.ready, pa.frame, low.1, low.2⟩⟩
     · obtain ⟨low, mid, bytes, post, wit, proj⟩ := high
       obtain ⟨scope2, ready2, _⟩ := ramA.2 low mid post
       have regs : mid.regs = a.regs := by
         obtain ⟨_, _, _, _, _, _, _, regs, _⟩ := post
         exact regs
-      exact .inr ⟨_, t, eq, stopHigh r r' a t cR cA lowR highR low midR mid g rel pr pa lR hR
+      exact .inr ⟨_, t, eq, stopHigh r r' a t cR cA lowR highR low midR mid g inp rel pr pa lR hR
         bytes p1R p2R post ⟨scope2, pa.gpr, ready2, regs ▸ pa.frame, wit, proj⟩⟩
   · rw [run] at eqR
     cases eqR
 
 /-- A crossing load pair under two descriptors. -/
 theorem pairedReadX
-    (ok : ∀ r a, G r.regs → Related obs W r₀ a₀ M r a → LoadCrossOk M ref act va n r a)
-    (stop : ∀ r r' a t cA, G r.regs → Related obs W r₀ a₀ M r a →
+    (ok : ∀ r a, G r.regs → Replay.Inputs rm am ar r a → Related obs W r₀ a₀ M r a → LoadCrossOk M ref act va n r a)
+    (stop : ∀ r r' a t cA, G r.regs → Replay.Inputs rm am ar r a → Related obs W r₀ a₀ M r a →
       AbortedAt a cA act (true) va t → Stop r r' a (.Error_ExceptionTaken ()) t)
     (stopHigh : ∀ r r' a t cR cA (lowR highR lowA : BitVec (readHalf n * 8)) midR midA,
-      G r.regs → Related obs W r₀ a₀ M r a → Cross r va n ref cR → Cross a va n act cA →
+      G r.regs → Replay.Inputs rm am ar r a → Related obs W r₀ a₀ M r a → Cross r va n ref cR → Cross a va n act cA →
       ReadPost r (translate cR (memOf r) (accessOf ref true) va) cR.ee (readHalf n) lowR midR →
       ReadPost midR (translate cR (memOf midR) (accessOf ref true)
         (BitVec.addInt va (readHalf n))) cR.ee (readHalf n) highR r' →
       ReadPost a (translate cA (memOf a) (accessOf act true) va) cA.ee (readHalf n) lowA midA →
       AbortedAt midA cA act true (BitVec.addInt va (readHalf n)) t →
       Stop r r' a (.Error_ExceptionTaken ()) t) :
-    Replay.Paired (Related obs W r₀ a₀ M) Stop G ref act
+    Replay.PairedAt (Related obs W r₀ a₀ M) Stop G rm am ar ref act
       (fun acc => Mem.Call.readP va n acc true) := by
-  intro r a v r' g rel run
-  obtain ⟨cR, cA, pr, pa, dR, dA, ramR, ramA, same⟩ := (ok r a g rel).cfg
+  intro r a v r' g inp rel run
+  obtain ⟨cR, cA, pr, pa, dR, dA, ramR, ramA, same⟩ := (ok r a g inp rel).cfg
   rcases readX_node pr dR ramR.1 ramR.2 with
     ⟨finR, midR, lowR, highR, eqR, regsR, p1R, p2R⟩ | ⟨t, eqR, _⟩
   · rw [run] at eqR
@@ -340,13 +341,13 @@ theorem pairedReadX
       subst el
       subst eh
       exact .inl ⟨fin, by rw [eq, ev], rel.regs regsR regsA m⟩
-    · exact .inr ⟨_, t, eq, stop r r' a t cA g rel ⟨pa.scope, pa.gpr, pa.ready, pa.frame, low.1, low.2⟩⟩
+    · exact .inr ⟨_, t, eq, stop r r' a t cA g inp rel ⟨pa.scope, pa.gpr, pa.ready, pa.frame, low.1, low.2⟩⟩
     · obtain ⟨low, mid, post, wit, proj⟩ := high
       obtain ⟨scope2, ready2, _⟩ := ramA.2 low mid post
       have regs : mid.regs = a.regs := by
         obtain ⟨_, _, _, _, _, _, _, regs, _⟩ := post
         exact regs
-      exact .inr ⟨_, t, eq, stopHigh r r' a t cR cA lowR highR low midR mid g rel pr pa
+      exact .inr ⟨_, t, eq, stopHigh r r' a t cR cA lowR highR low midR mid g inp rel pr pa
         p1R p2R post ⟨scope2, pa.gpr, ready2, regs ▸ pa.frame, wit, proj⟩⟩
   · rw [run] at eqR
     cases eqR
