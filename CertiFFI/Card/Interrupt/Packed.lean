@@ -50,8 +50,8 @@ structure RefRun (p : RunStep) (w : BitVec 32) (a b : State) : Prop where
 
 /-- `late` excludes the early end of an instruction through a taken
 exception that stays at EL0, at the reached decoder input only. -/
-theorem RefRun.ofDecoded {p : RunStep} {w : BitVec 32} {a b : State}
-    {d : DecodedForm IsaWitness.Release.Export.FormInventory.fullInventory}
+theorem RefRun.ofDecoded {inv : InventoryWitnesses} {p : RunStep} {w : BitVec 32}
+    {a b : State} {d : DecodedForm inv}
     (h : CertiFFI.Card.Walk.Decoded p.pre p.post w a b d)
     (late : ∀ x : State, (__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a =
       .error (.User (.Error_ExceptionTaken ())) x → x.regs.PSTATE.EL ≠ 0#2) :

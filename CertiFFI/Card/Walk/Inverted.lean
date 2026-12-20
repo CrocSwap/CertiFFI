@@ -46,10 +46,10 @@ local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
   IsaWitness.Release.s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
 
 /-- The instruction arm of a cycle that fetched `w`. -/
-structure Ran (s t : State) (w : BitVec 32) (a e b : State)
-    (d : DecodedForm fullInventory) (cs : Case d.witness.spec.Fields) : Prop where
+structure Ran {inv : InventoryWitnesses} (s t : State) (w : BitVec 32) (a e b : State)
+    (d : DecodedForm inv) (cs : Case d.witness.spec.Fields) : Prop where
   reach : ∃ f drawn, ReachExec (seeReset s) f a drawn w
-  form : ExecForm Rat fullInventory w a e d cs
+  form : ExecForm Rat inv w a e d cs
   run : (cs.prog Rat d.fields).run e = .ok () b ∨
     ((cs.prog Rat d.fields).run e = .error (.User (.Error_ExceptionTaken ())) b ∧
       b.regs.PSTATE.EL = 0#2)
@@ -58,7 +58,8 @@ structure Ran (s t : State) (w : BitVec 32) (a e b : State)
 theorem Ready.inverted {s t : State} {pc : BitVec 64} {w : BitVec 32}
     (r : Ready s pc w) (nr : CardNoRetry.NonRaiserWord w = true)
     (cycle : SailCycleV42 Rat s t) (el : t.regs.PSTATE.EL = 0#2) :
-    ∃ a e b d cs, Ran s t w a e b d cs := by
+    ∃ a e b, ∃ (d : DecodedForm fullInventory) (cs : Case d.witness.spec.Fields),
+      Ran s t w a e b d cs := by
   haveI := IsaWitness.Export.S3Fetch.facts
   haveI := IsaWitness.Release.Export.FormInventory.formsOpen
   haveI := IsaWitness.Release.missingSysStep_inst
@@ -116,10 +117,10 @@ theorem Ready.inverted {s t : State} {pc : BitVec 64} {w : BitVec 32}
 decoded directly, so the selected case program is the decoder itself at the
 reached state. The second arm of the result is the early end of an
 instruction that returns to EL0 through a taken exception. -/
-structure Decoded (s t : State) (w : BitVec 32) (a b : State)
-    (d : DecodedForm fullInventory) : Prop where
+structure Decoded {inv : InventoryWitnesses} (s t : State) (w : BitVec 32) (a b : State)
+    (d : DecodedForm inv) : Prop where
   reach : ∃ f drawn, ReachExec (seeReset s) f a drawn w
-  form : classify fullInventory w = some d
+  form : classify inv w = some d
   ready : UserReady d.form a
   running : Halted () a = .ok false a
   exec : CycleExecReady a
@@ -128,34 +129,36 @@ structure Decoded (s t : State) (w : BitVec 32) (a b : State)
         .error (.User (.Error_ExceptionTaken ())) b ∧ b.regs.PSTATE.EL = 0#2)
   done : EndOfInstructionPost b t
 
-/-- From the instruction arm alone, under the S3 hypotheses of the start. -/
-theorem Ran.decoded {s t : State} {w : BitVec 32} {a e b : State}
-    {d : DecodedForm fullInventory} {cs : Case d.witness.spec.Fields}
+/-- From the instruction arm alone, under the S3 hypotheses of the start,
+for any inventory inside the full one. -/
+theorem Ran.decoded {inv : InventoryWitnesses} {s t : State} {w : BitVec 32} {a e b : State}
+    {d : DecodedForm inv} {cs : Case d.witness.spec.Fields}
     {c : Translate.Cfg} {acc : AccessDescriptor}
     (h : Ran s t w a e b d cs) (nr : CardNoRetry.NonRaiserWord w = true)
-    (H : S3HypFullG fullInventory fullInventory (seeReset s) c acc) :
+    (H : S3HypFullG fullInventory inv (seeReset s) c acc)
+    (sub : ∀ f W, inv f = some W → fullInventory f = some W) :
     Decoded s t w a b d := by
   obtain ⟨⟨sF, drawn, hre⟩, ⟨hcs, hctx, arm⟩, run, done⟩ := h
   have facts : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory := inferInstance
   rcases arm with ⟨hd, rfl⟩ | ⟨d0, c0, ex, hd0, hc0, _, herr, see, _⟩
   · obtain ⟨hUR, hnoHalt, hCER, _⟩ :=
-      facts.s3_partReadyExec fullInventory (seeReset s) c acc H sF e drawn w d hre hd
-    have agree := IsaWitness.Std.Cycle.Proof.s7_classify_decode_agrees fullInventory w d hd cs hcs
+      facts.s3_partReadyExec inv (seeReset s) c acc H sF e drawn w d hre hd
+    have agree := IsaWitness.Std.Cycle.Proof.s7_classify_decode_agrees inv w d hd cs hcs
       Rat e.regs._PC.toNat e hUR hctx
     exact ⟨⟨sF, drawn, hre⟩, hd, hUR, hnoHalt, hCER, by rw [agree]; exact run, done⟩
   · have no := noSee_of_nonRaiser (real := Rat)
       (nonRaiser_of_word nr d0.form (IsaWitness.Cycle.Proof.User.classify_form hd0))
-      d0.witness c0 d0.fields a e ex d0.inInv hc0 herr
+      d0.witness c0 d0.fields a e ex (sub _ _ d0.inInv) hc0 herr
     rw [no] at see
     cases see
 
 theorem Ready.decoded {s t : State} {pc : BitVec 64} {w : BitVec 32}
     (r : Ready s pc w) (nr : CardNoRetry.NonRaiserWord w = true)
     (cycle : SailCycleV42 Rat s t) (el : t.regs.PSTATE.EL = 0#2) :
-    ∃ a b d, Decoded s t w a b d := by
+    ∃ a b, ∃ d : DecodedForm fullInventory, Decoded s t w a b d := by
   obtain ⟨a, e, b, d, cs, h⟩ := r.inverted nr cycle el
   obtain ⟨c, acc, f, B⟩ := r.start
-  exact ⟨a, b, d, h.decoded nr B.H⟩
+  exact ⟨a, b, d, h.decoded nr B.H fun _ _ h => h⟩
 
 end CertiFFI.Card.Walk
 end
