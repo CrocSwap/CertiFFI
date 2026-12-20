@@ -7,7 +7,7 @@
 #  0b. a PASS stamp of the new commit's own tools/landcheck for that commit (Doug D2452; below the lock checks).
 #  1. a registered git worktree whose HEAD is the new commit, clean (no modified or untracked files),
 #     with every git package (lake-manifest.json) its own checkout at the pinned rev, clean;
-#  2. `lake build <every lean_lib>` run HERE, by the hook, in that worktree: fleet.slice, 12 GB, 4 threads,
+#  2. `lake build <every lean_lib>` run HERE, by the hook, in that worktree: fleet-land.slice, 48 GiB, 4 threads,
 #     normal priority on the reserved land cores (D994), 600 s cap (Doug D2188; raised from 300 s by Doug D2449 2026-12-18). A build that fails or
 #     exceeds 600 s refuses the land. The hook's own log and wall time feed C-time.
 #     WARM SEED (Doug D2188): the build starts from the hook's OWN output for the current master, i.e.
@@ -50,6 +50,16 @@
 # $GIT_COMMON_DIR/phasec-land.log (the hook log). It guards against mistakes, not a security boundary
 # (core.hooksPath or a direct ref edit skips it).
 [ "$1" = prepared ] || exit 0
+# D2718: keep the whole land (including semantic checks) under the fleet cap.
+if [[ $(</proc/self/cgroup) != */fleet.slice/fleet-land.slice/* ]]; then
+  # Only protected refs need a land scope. Replay the complete transaction.
+  records=$(cat) || exit 1
+  if [[ $records == *" refs/heads/master"* ]]; then
+    hook=$(realpath -- "$0") || exit 1
+    exec systemd-run --user --scope --quiet --slice=fleet-land.slice /bin/bash "$hook" "$@" <<< "$records" || exit 1
+  fi
+  exec <<< "$records" || exit 1
+fi
 z=0000000000000000000000000000000000000000
 lake=$(command -v lake || echo "$HOME/.elan/bin/lake")
 common=$(git rev-parse --git-common-dir)
@@ -353,7 +363,7 @@ PY
   seed=$(seed_restore "$w" "$old" "$common")
   echo "---- seed for $new: $seed" >> "$logf"
   s0=$(date +%s.%N)
-  (cd "$w" && systemd-run --user --scope --quiet --slice=fleet.slice -p MemoryMax=48G \
+  (cd "$w" && systemd-run --user --scope --quiet --slice=fleet-land.slice -p MemoryMax=48G \
       taskset -c 0-9,15-19 env LEAN_NUM_THREADS=4 timeout 3600 "$lake" build $libs) > "$blog" 2>&1
   brc=$?
   bman=$( [ $brc -eq 0 ] && seed_manifest "$w/.lake/build")   # burn-3 MED-1: before the gates run
