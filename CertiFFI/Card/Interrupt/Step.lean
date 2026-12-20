@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import OSWitness.Deploy.NoResidual
 public import CertiFFI.Card.Rules.Release.Export.KitMemDefs
 public import CertiFFI.Card.Bridge.Sail.AbstractRealRat
 public import OSWitness.Standard.V1SealStep
@@ -58,7 +59,7 @@ def Outcome (P : VA → Prop) (Config : LinuxK → State → Prop)
 /-- Both input configurations are supplied by induction. The reference
 configuration advances on a commit and stays fixed during a retry. -/
 def Form (P : VA → Prop) (Config : LinuxK → State → Prop) (k : LinuxK) (p : RunStep) : Prop :=
-  Config k p.pre → ∀ l s t, Config l s → Start P k p l s → SailCycleV42 Rat s t →
+  Config k p.pre → ∀ l s t, Config l s → (s = p.pre ∨ NoResidual.AtFetch s) → Start P k p l s → SailCycleV42 Rat s t →
     s.regs.PSTATE.EL = 0#2 → Outcome P Config k p l s t
 
 variable {P : VA → Prop} {k l : LinuxK} {p : RunStep} {s t : State} {v : VA}
