@@ -73,7 +73,7 @@ class WalkerTests(unittest.TestCase):
             wt.follow({"a": blocks["Alloc"], "b": blocks["Alloc"]}, start, ())
         for forward in (True, False):
             data = blocks["Memmove"]
-            front, body, last = wt.loop_parts(data, (False, False, forward))
+            front, body, (last,) = wt.loop_parts(data, (False, False, forward))
             self.assertEqual(data[1][body[-1]].targets, (body[0], last))
             for n in (1, 2, 7):
                 choices = [False, False, forward] + [True] * (n - 1) + [False]
@@ -88,11 +88,11 @@ class WalkerTests(unittest.TestCase):
             last = len(rows) - 1
             self.assertEqual([i for _, i in wt.follow({name: data}, data[0], (True,))], [0, last])
             front, body, end = wt.loop_parts(data, (False,))
-            self.assertEqual((front, body[0], end), ([0, 1], 2, last))
+            self.assertEqual((front, body[0], end), ([0, 1], 2, [last]))
             self.assertEqual([rows[i].tag for i in body[:len(tags)]], tags)
             for n in (1, 2, 9):
                 trace = wt.follow({name: data}, data[0], [False] + [True] * (n - 1) + [False])
-                self.assertEqual([i for _, i in trace], front + body * n + [end])
+                self.assertEqual([i for _, i in trace], front + body * n + end)
             for i in body[:len(tags)]:
                 imm, rn, rt = rows[i].fields
                 self.assertEqual(imm, 1)
@@ -103,6 +103,22 @@ class WalkerTests(unittest.TestCase):
                 self.assertEqual(wt.decode(name, i, rows[i].word | 0x3FF).fields[1:], (31, 31))
         text = wt.render_byte_loop("Memcpy", blocks["Memcpy"])
         self.assertIn("def postIndexed : List Nat := [2, 3]", text)
+
+    def test_scan_loop(self):
+        data = wt.listing(self.img, next(s for s in wt.SPANS if s.name == "Strlen"))
+        rows = data[1]
+        self.assertEqual([r.tag for r in rows],
+                         ["orr", "ldrbPost", "cbnz", "subShift", "subImm", "ret"])
+        front, body, tail = wt.loop_parts(data, ())
+        self.assertEqual((front, body, tail), ([0], [1, 2], [3, 4, 5]))
+        for n in (1, 2, 9):
+            trace = wt.follow({"Strlen": data}, data[0], [True] * (n - 1) + [False])
+            self.assertEqual([i for _, i in trace], front + body * n + tail)
+        text = wt.render_byte_loop("Strlen", data)
+        self.assertNotIn("theorem zero", text)
+        self.assertIn("else if k < 1 + 2 * n then 1 + (k - 1) % 2 else 3 + (k - (1 + 2 * n))", text)
+        self.assertIn("def sites (n : Nat) := chain (site n) 0 (3 + 2 * n)", text)
+        self.assertIn("def postIndexed : List Nat := [1]", text)
 
     def test_calls_and_returns(self):
         blocks = {s.name: wt.listing(self.img, s) for s in wt.SPANS}

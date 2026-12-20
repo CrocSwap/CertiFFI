@@ -515,5 +515,10 @@
 /Function/Runtime/Listings/MemsetFacts.lean
 /Function/Runtime/Listings/MemsetImage.lean
 /Function/Runtime/Listings/MemsetPaths.lean
+/Function/Runtime/Listings/Strlen.lean
+/Function/Runtime/Listings/StrlenFacts.lean
+/Function/Runtime/Listings/StrlenImage.lean
+/Function/Runtime/Listings/StrlenPaths.lean
 /Function/Runtime/SealWitness/Program/MemcpyText.lean
 /Function/Runtime/SealWitness/Program/MemsetText.lean
+/Function/Runtime/SealWitness/Program/StrlenText.lean

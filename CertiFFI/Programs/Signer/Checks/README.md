@@ -99,6 +99,8 @@ have their own paths. `MemcpyPaths` and `MemsetPaths` give the zero-length
 exit and the loop for every positive count in the same form. Their
 `postIndexed` rows are the byte post-index accesses, and `separate` shows
 that no writeback register is also the transfer register. The generator
-rejects such an overlap before emitting files. Static edges do not prove
+rejects such an overlap before emitting files. `StrlenPaths` has no length
+guard, so it gives only the loop. Its tail is the three words after the
+latch, addressed by `sidx_tail`, `word_tail` and `pc_tail`. Static edges do not prove
 branch conditions, the runtime value of LR, or the memory effects of an
 iteration.
