@@ -1,0 +1,107 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Programs.Signer.Function.Card.EntryResult
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CardDefs
+
+/-! D2780/D2781. CT0 for `Words_lessThanBit` as an entry card (D2707 X at entry,
+signed-v3 Y per step through `Physical.y`, D2775 named-structure result).
+
+X is relational: two entries, each meeting the comparator entry contract `XL`,
+low-equal under the secret set `sec` (the limb PAs, `LimbPAs` inside `ltbLab … 0`).
+The two kernels may differ; the launch record is shared.
+
+(a) Uninterrupted model runs (user edges only): same cycle count to first return,
+same erased event trace (`SameObs eraseValue`), low-equal results (`ltbLab … 35`).
+(b) Actual runs with any interrupts, faults, retries and kernel activity: the program
+observations (`progObs`, committed user cycles only, VA-level data accesses) are equal.
+Interrupt and fault timing, and physical addresses in actual runs (the kernel may
+remap), are out of scope. CT-T and CT-P stay root-only (D2373). -/
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Runtime.EntryCard.CT0
+open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
+open OSWitness.Standard OSWitness.Standard.SealStep
+open IsaWitness.Std IsaWitness.Std.TwoRun IsaWitness.Std.Leak
+open OSWitness.Deploy.MemLink OSWitness.Standard.SealHardware
+open IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins
+open CertiFFI.Programs.Signer.Function.Card.LessThanBit
+open CertiFFI.Programs.Signer.Runtime.EntryCard
+set_option autoImplicit false
+
+/-- A program-visible data access: direction, virtual address, size. -/
+structure ProgItem where
+  write : Bool
+  va : Option Nat
+  size : Nat
+deriving DecidableEq
+
+/-- Keep explicit data accesses at VA level. Fetches, walks, flag updates and
+architectural accesses are physical-level events and are dropped. -/
+def progItem : ObsItem → Option ProgItem
+  | .dataRead va _ n => some ⟨false, va, n⟩
+  | .dataWrite va _ n => some ⟨true, va, n⟩
+  | _ => none
+
+/-- One committed cycle as the program sees it: its PC and its data accesses. -/
+def stepObs (st : RunStep) : BitVec 64 × List ProgItem :=
+  (st.pre.regs._PC, (eventDelta st.pre st.post).filterMap (fun e => progItem (ObsItem.ofEvent e)))
+
+/-- Program observations of an actual path: committed user cycles only. -/
+def progObs (xs : List RunStep) (ls : List (Option CycleObs × V1ProcessFrame.Source)) :
+    List (BitVec 64 × List ProgItem) :=
+  (xs.zip ls).filterMap fun p => match p.2.2 with
+    | .user => some (stepObs p.1)
+    | _ => none
+
+/-- An actual first-return path of the main thread. -/
+def RealFirst (M : RealSys) (k : LinuxK) (s : State) (ret : VA)
+    (xs : List RunStep) (ls : List (Option CycleObs × V1ProcessFrame.Source)) : Prop :=
+  ∃ ks l t, RealPath M k s xs ks ls l t ∧ Fetches xs ls ∧
+    CardReturned ret t ∧ ∀ st ∈ xs, ¬ CardReturned ret st.pre
+
+/-- An uninterrupted first-return path on user edges. -/
+def UserFirst (main : Nat) (k : LinuxK) (s : State) (ret : VA) (xs : List RunStep)
+    (t : State) : Prop :=
+  ∃ ks os, PathOf (user main) k s xs ks os k t ∧
+    CardReturned ret t ∧ ∀ st ∈ xs, ¬ CardReturned ret st.pre
+
+variable (sec : Nat → Prop) (r0 : ArmFull.Regs)
+
+/-- Relational entry contract. -/
+structure CT0X (r : LaunchRecord) (k₁ k₂ : LinuxK) (s₁ s₂ : State) (e₁ e₂ : LArgs) : Prop where
+  left : XL r e₁ k₁ s₁ ∧ OnCore s₁
+  right : XL r e₂ k₂ s₂ ∧ OnCore s₂
+  access : InitialAccess r k₁ s₁ ∧ InitialAccess r k₂ s₂
+  pa : e₁.pa = e₂.pa
+  pb : e₁.pb = e₂.pb
+  ret : e₁.ret = e₂.ret
+  low : SLow (ltbLab (r.base + ltbOff) e₁.pa e₁.pb sec r0 0) s₁ s₂
+  content : UserContentRegsEq s₁.regs s₂.regs
+
+/-- Named result (D2775 option A). -/
+structure CT0Result (r : LaunchRecord) (k₁ k₂ : LinuxK) (s₁ s₂ : State) (e₁ e₂ : LArgs) :
+    Prop where
+  /-- (a) Uninterrupted: every first-return user run of the first entry has a partner of
+  the same length from the second, with the same erased events and low-equal results. -/
+  uninterrupted : (∃ xs t, UserFirst r.main k₁ s₁ e₁.ret xs t ∧ xs.length ≤ 35) ∧
+    ∀ xs₁ t₁, UserFirst r.main k₁ s₁ e₁.ret xs₁ t₁ →
+      ∃ xs₂ t₂, UserFirst r.main k₂ s₂ e₂.ret xs₂ t₂ ∧ xs₂.length = xs₁.length ∧
+        SameObs eraseValue s₁ t₁ s₂ t₂ ∧
+        Low (ltbLab (r.base + ltbOff) e₁.pa e₁.pb sec r0 35).lab t₁ t₂
+  /-- (b) Actual runs under one signed environment: equal program observations. -/
+  actual : ∀ (M : RealSys) (D : DeploymentConstraints r.os)
+      (C : IsaWitness.Std.MemModel.ChipMemConfig),
+    Physical r D M C s₁ → Physical r D M C s₂ →
+    Orig OEL0 OTT
+      (ArmFull.Functions.__TopLevel (real := Rat) () : IsaWitness.Std.Kit.Closure.M Unit) →
+    ∀ xs₁ ls₁ xs₂ ls₂, RealFirst M k₁ s₁ e₁.ret xs₁ ls₁ → RealFirst M k₂ s₂ e₂.ret xs₂ ls₂ →
+      progObs xs₁ ls₁ = progObs xs₂ ls₂
+
+def CT0Contract (r : LaunchRecord) (k₁ k₂ : LinuxK) (s₁ s₂ : State) (e₁ e₂ : LArgs) : Prop :=
+  CT0X sec r0 r k₁ k₂ s₁ s₂ e₁ e₂ → CT0Result sec r0 r k₁ k₂ s₁ s₂ e₁ e₂
+
+/-- Non-vacuity target (D2464 ladder): an X pair whose secrets differ. -/
+def CT0Witness : Prop :=
+  ∃ sec r0 r k₁ k₂ s₁ s₂ e₁ e₂, CT0X sec r0 r k₁ k₂ s₁ s₂ e₁ e₂ ∧ e₁.a ≠ e₂.a
+
+end CertiFFI.Programs.Signer.Runtime.EntryCard.CT0
+end
