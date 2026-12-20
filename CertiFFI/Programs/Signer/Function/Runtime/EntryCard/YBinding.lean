@@ -49,8 +49,6 @@ theorem inputsOfY {M : RealSys} {C : ChipMemConfig}
     (source : AdequateObs r.vvar r.vdso r.fa Rat D r.tidOf M)
     (c2 : RealC2 M C)
     (single : ∀ k st c src l, M.step k st (some c,src) l → c.trace.singleThreaded)
-    (hTop : EL0.ZP EL0.EL0 EL0.TT
-      (ArmFull.Functions.__TopLevel (real := Rat) () : IsaWitness.Std.Kit.Closure.M Unit))
     (upper : ∀ s, profile s → CertiFFI.Card.Interrupt.UpperBlocked s)
     (origins : ∀ c, PointwiseHwISAC Rat c → entryControls profile c.start →
       WalkDisj.ReadDescDisj c.start → TraceOrigins c.start c)
@@ -58,7 +56,7 @@ theorem inputsOfY {M : RealSys} {C : ChipMemConfig}
       EntryY.Atomic r.vvar r.vdso r.fa Rat D r.tidOf r.main
         (TagClosed P) (entryControls profile) k st src l) :
     Inputs r D M C P (entryConfig r P profile) := by
-  refine ⟨shape,isa,kernel,source,c2,single,hTop,?_,fun _ _ _ _ step => restoreOfY (y _ _ _ _ step)⟩
+  refine ⟨shape,isa,kernel,source,c2,single,?_,fun _ _ _ _ step => restoreOfY (y _ _ _ _ step)⟩
   intro k st c src l step cfg
   obtain ⟨_,kind,_,label,el,_,_⟩ := shape _ _ _ _ _ step
   unfold entryConfig EntryY.Config at cfg

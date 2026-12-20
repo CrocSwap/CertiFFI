@@ -36,9 +36,6 @@ structure Inputs (r : LaunchRecord) (D : DeploymentConstraints r.os) (M : RealSy
   source : AdequateObs r.vvar r.vdso r.fa Rat D r.tidOf M
   c2 : RealC2 M C
   single : ∀ k st c src l, M.step k st (some c,src) l → c.trace.singleThreaded
-  /-- D2743. Open until the top-level error-state proof is discharged. -/
-  hTop : EL0.ZP EL0.EL0 EL0.TT
-    (ArmFull.Functions.__TopLevel (real := Rat) () : IsaWitness.Std.Kit.Closure.M Unit)
   trace : ∀ k st c src l, M.step k st (some c,src) l → Config k st.pre →
     TraceControls st.pre ∧ WalkDisj.ReadDescDisj st.pre ∧ TraceOrigins st.pre c
   restore : ∀ k st src l, M.step k st (none,src) l → Restores P Config k st src l
@@ -53,7 +50,7 @@ theorem Inputs.covered (h : Inputs r D M C P Config) {c : CycleObs}
     (valid : Config k st.pre) :
     Thread.CoveredTTW Thread.armCls c.trace.log ∧ (∀ e ∈ c.trace.log, Thread.InRange e) := by
   obtain ⟨ctl,tables,origins⟩ := h.trace _ _ _ _ _ action valid
-  exact coverageOfStep (machineClassification Rat h.hTop) h.shape h.isa action ctl tables origins
+  exact coverageOfStep (machineClassification Rat (EL0.hTop_el0 Rat)) h.shape h.isa action ctl tables origins
 
 /-- Whole-system adequacy requires coverage outside a first-return path as well. -/
 theorem Inputs.adequate (h : Inputs r D M C P Config) (full : CycleCoverage M) :
