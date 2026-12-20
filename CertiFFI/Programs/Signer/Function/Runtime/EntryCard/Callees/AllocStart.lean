@@ -150,5 +150,47 @@ theorem XA.small (x : XA r P e k s) : Small s := by
   cases hd
   exact oa
 
+/-- Every store byte is untagged. -/
+theorem footUntagged {e : Alloc.Ent} (ok : e.Ok) {v : BitVec 64} (h : e.foot v) :
+    KitMem.Untagged v := by
+  obtain ⟨r, hr, j, hj, rfl⟩ := h
+  have sl := ok.spLo
+  have tl := ok.tlsLo
+  have pl := ok.pgLo
+  have bl := ok.blkLo
+  unfold KitMem.Untagged
+  simp only [Alloc.Ent.stores, List.mem_cons, List.not_mem_nil, or_false] at hr
+  rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> dsimp only at hj ⊢ <;> bv_omega
+
+/-- Every code byte is untagged. -/
+theorem codeUntagged {e : Alloc.Ent} (ok : e.Ok) {i : Nat} (hi : i < 108) :
+    KitMem.Untagged (e.b + Alloc.entryV2 + BitVec.ofNat 64 i) := by
+  have lo : e.b.toNat + Alloc.entryV2.toNat + 108 ≤ 2 ^ 55 := ok.bLo
+  unfold KitMem.Untagged
+  bv_omega
+
+/-- No tagged twin of a store byte is a code byte. -/
+theorem codeClear {e : Alloc.Ent} (ok : e.Ok) {i : Nat} (hi : i < 108) :
+    ¬ KitMem.TagClosed e.foot (e.b + Alloc.entryV2 + BitVec.ofNat 64 i) := by
+  rintro ⟨v, hv, tw⟩
+  have hq := codeUntagged ok hi
+  have hu := footUntagged ok hv
+  unfold KitMem.Untagged at hq hu
+  have eq := (KitMem.tagEq_iff_of_lt (by omega) (by omega)).mp tw
+  exact ok.code i hi (eq ▸ hv)
+
+/-- The first row: the entry registers and view. -/
+theorem XA.row (x : XA r P e k s) :
+    s.regs._PC = e.pcAt 0 ∧ s.regs.gpr = e.gAt 0 ∧ s.regs.SP_EL0 = e.spAt 0 ∧
+      ∀ q, KitMem.Untagged q → el0ReadByte? (seeReset s) q = e.viewAt 0 q :=
+  ⟨x.entry.pc.trans (by simp [Alloc.Ent.pcAt]), x.entry.gpr, x.entry.sp, x.entry.view⟩
+
+/-- No path word is the return address. -/
+theorem XA.miss (x : XA r P e k s) {i : Nat} (hi : i < 27) : e.pcAt i ≠ e.g0[30] := by
+  intro h
+  refine x.link.2.2.1 ⟨i, hi, ?_⟩
+  rw [← h]
+  simp [Alloc.Ent.pcAt, hi]
+
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Callees
 end
