@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.EntryCT0
+public import CertiFFI.Card.Entry.Transfer
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Witness
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Callees.FreeObjState
 public import IsaWitness.Cycle.Proof.S3V2.StraddleWriteP
@@ -349,15 +350,286 @@ theorem routeEntry : ∃ s e, Visit (SealWitness.Path.layout goalPC) state Place
     EntryTransfer.resident_of_entry ent⟩,⟨witnessPe,visitedCoreCT0 visit⟩,
     accessOfResetWalk (bt := .seal) visit.track.walks,rfl,rfl⟩
 
+theorem seeReset_poke (s : State) (q : Nat) (b : BitVec 8) :
+    seeReset (poke s q b) = poke (seeReset s) q b := rfl
+
+theorem cfg_seeReset (s : State) (v : BitVec 64) : cfgAt (seeReset s) v = cfgAt s v :=
+  IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset s v
+
+theorem rdd_of_seeReset {s : State}
+    (h : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)) :
+    IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s := by
+  intro x y c pa hc hr
+  have hc' : cfgAt (seeReset s) y = some c := (cfg_seeReset s y).trans hc
+  have hr' : IsaWitness.Std.Translate.el0ReadPA? (seeReset s) x = some pa := by
+    unfold IsaWitness.Std.Translate.el0ReadPA? at hr ⊢
+    rw [cfg_seeReset]; exact hr
+  exact h x y c pa hc' hr'
+
+
+/-- The system half of the card entry survives a one-byte data edit (a hop with the same registers),
+given that the limb bytes were readable before it. -/
+theorem sysPoke {s t : State} {base pa pb : BitVec 64} (sys : CardEntryS base pa pb s)
+    (hop : Step.Hop (seeReset s) (seeReset t)) (regs : t.regs = s.regs)
+    (pcb : s.regs._PC = base)
+    (rdA : ∀ i < 32, (el0ReadByte? (seeReset s) (pa + 8 + BitVec.ofNat 64 i)).isSome)
+    (rdB : ∀ i < 32, (el0ReadByte? (seeReset s) (pb + 8 + BitVec.ofNat 64 i)).isSome) :
+    CardEntryS base pa pb t := by
+  have rr : (seeReset t).regs = (seeReset s).regs := by
+    show Register.SEE.set (-1) t.regs = Register.SEE.set (-1) s.regs
+    rw [regs]
+  have F : CertiFFI.Card.Entry.Facts (seeReset s) :=
+    ⟨sys.host, sys.chip, sys.os, sys.run, sys.cfgScope, sys.emu, sys.user, sys.cfg0⟩
+  have back : Step.FetchBacked (seeReset t) (seeReset s).regs._PC := by
+    intro c hc
+    have hc' : cfgAt (seeReset s) (seeReset s).regs._PC = some c := (hop.2 _).symm.trans hc
+    apply hop.fetchReads hc'
+    have w := sys.walks 0 (by decide) c
+    have e : base + BitVec.ofNat 64 (4 * 0) = (seeReset s).regs._PC := by
+      show _ = s.regs._PC
+      rw [pcb]; simp
+    rw [e] at w
+    exact w hc'
+  have G := F.transfer (t := seeReset t) (pc := (seeReset s).regs._PC)
+    (g := (seeReset s).regs.gpr) (by rw [rr]) (by rw [rr]; exact fun l _ => IsaWitness.Std.UserView.LocAlg.copy_self l _)
+    hop.1 rfl back
+  have tr {P : State → Prop} (h : P s) (k : ∀ u v : State, u.regs = v.regs → P u → P v) : P t :=
+    k s t regs.symm h
+  refine ⟨hop.rdd sys.rdd,
+    fun i hi _ => SvebLeafFlags.normalLeaf_of_taken hop.1 hop.2 (sys.leafA i hi (rdA i hi)),
+    fun i hi _ => SvebLeafFlags.normalLeaf_of_taken hop.1 hop.2 (sys.leafB i hi (rdB i hi)),
+    ?_, G.host, G.chip, G.os, G.run, G.cfgScope, G.emu, G.user, G.cfg0,
+    by rw [rr]; exact sys.btypeNext, by rw [regs]; exact sys.feat, by rw [regs]; exact sys.featOff,
+    by rw [regs]; exact sys.tlb, by rw [regs]; exact sys.a64⟩
+  intro j hj c hc
+  have hc' := (hop.2 _).symm.trans hc
+  exact hop.fetchReads hc' (sys.walks j hj c hc')
+
+
+/-- Along walks from the initial state, every successful translation of a low mapped VA lands at
+its linear physical address. -/
+theorem okPA {t : State} (wk : CertiFFI.Card.Walk.Walks (seeReset state) (seeReset t))
+    {v : BitVec 64} (hv : untag v < 2^31) (hcls : (pageClass (vpn v * 4096)).isSome)
+    {c : Cfg} (hc : cfgAt (seeReset t) v = some c) (acc : Access) {p : Nat}
+    {u : Option LeafUpdate}
+    (h : okResult (translate c (memOf (seeReset t)) acc v) = some (p,u)) : p = physAt v := by
+  rw [resetState (bt := .seal)] at wk
+  obtain ⟨⟨w,x⟩, hpc⟩ := Option.isSome_iff_exists.mp hcls
+  obtain ⟨c0, h0, lo, tb⟩ := lowConfig (bt := .seal) hv
+  have hc0 : cfgAt state v = some c := (walks_cfg wk v).symm.trans hc
+  have e : c0 = c := Option.some.inj (h0.symm.trans hc0)
+  subst e
+  obtain ⟨_,_,_,alt,mem,o⟩ := walks_okResult wk h0 acc h
+  rw [(translations (bt := .seal) lo tb hv hpc acc).2.2] at mem
+  split at mem
+  · rw [List.mem_singleton] at mem
+    subst mem
+    simp [good] at o
+    exact o.1.symm
+  · rw [List.mem_singleton] at mem
+    subst mem
+    simp at o
+
+theorem readPA_of_some {t : State} {v : BitVec 64} (h : (el0ReadByte? t v).isSome) :
+    ∃ c p u, cfgAt t v = some c ∧ okResult (translate c (memOf t) rdAcc v) = some (p,u) ∧
+      IsaWitness.Std.Translate.el0ReadPA? t v = some p := by
+  unfold el0ReadByte? at h
+  unfold IsaWitness.Std.Translate.el0ReadPA?
+  cases hc : cfgAt t v with
+  | none => simp [hc] at h
+  | some c =>
+    cases ho : okResult (translate c (memOf t) rdAcc v) with
+    | none => simp [hc, ho] at h
+    | some pu =>
+      obtain ⟨p,u⟩ := pu
+      exact ⟨c, p, u, rfl, ho, by simp [ho]⟩
+
+theorem paNe {t : State} (wk : CertiFFI.Card.Walk.Walks (seeReset state) (seeReset t))
+    {v va : BitVec 64} {q : Nat} (hv : untag v < 2^31) (hcls : (pageClass (vpn v * 4096)).isSome)
+    (hq : q = physAt va) (ne : physAt v ≠ physAt va) :
+    IsaWitness.Std.Translate.el0ReadPA? (seeReset t) v ≠ some q := by
+  intro h
+  unfold IsaWitness.Std.Translate.el0ReadPA? at h
+  cases hc : cfgAt (seeReset t) v with
+  | none => simp [hc] at h
+  | some c =>
+    cases ho : okResult (translate c (memOf (seeReset t)) rdAcc v) with
+    | none => simp [hc, ho] at h
+    | some pu =>
+      obtain ⟨p,u⟩ := pu
+      simp [hc, ho] at h
+      exact ne (by rw [← hq, ← h]; exact (okPA wk hv hcls hc rdAcc ho).symm)
+
+theorem limbA0 : untag (Places.p585.gpr[0] + 8 + BitVec.ofNat 64 0) < 2^31 ∧
+    (pageClass (vpn (Places.p585.gpr[0] + 8 + BitVec.ofNat 64 0) * 4096)).isSome := by
+  decide +kernel
+
+
+theorem userRegs_poke (s : State) (q : Nat) (b : BitVec 8) : userRegs (poke s q b) = userRegs s :=
+  rfl
+
+theorem pcGoal : Places.p585.pc = goalPC := by decide +kernel
+
+abbrev vaA : BitVec 64 := Places.p585.gpr[0] + 8 + BitVec.ofNat 64 0
+
+theorem codePageCT0 : ∀ i : Fin 140, (pageClass (page (goalPC + BitVec.ofNat 64 i.val))).isSome := by
+  decide +kernel
+
+theorem codeFar : ∀ i : Fin 140, untag (goalPC + BitVec.ofNat 64 i.val) < 2^31 ∧
+    (pageClass (vpn (goalPC + BitVec.ofNat 64 i.val) * 4096)).isSome ∧
+    physAt (goalPC + BitVec.ofNat 64 i.val) ≠ physAt vaA := by
+  decide +kernel
+
+theorem csPageCT0 : ∀ i : Fin 8,
+    (pageClass (page (ProcessChecks.base + 8 + BitVec.ofNat 64 i.val))).isSome := by
+  decide +kernel
+
+theorem csFar : ∀ i : Fin 8, untag (ProcessChecks.base + 8 + BitVec.ofNat 64 i.val) < 2^31 ∧
+    (pageClass (vpn (ProcessChecks.base + 8 + BitVec.ofNat 64 i.val) * 4096)).isSome ∧
+    physAt (ProcessChecks.base + 8 + BitVec.ofNat 64 i.val) ≠ physAt vaA := by
+  decide +kernel
+
+theorem flagsBytes : ∀ i : Fin 4, let v := ProcessChecks.base + 16 + BitVec.ofNat 64 i.val;
+    (pageClass (page v)).isSome ∧ Places.m585 v = 0 := by
+  decide +kernel
+
+theorem flagsFar : ∀ i : Fin 4, untag (ProcessChecks.base + 16 + BitVec.ofNat 64 i.val) < 2^31 ∧
+    (pageClass (vpn (ProcessChecks.base + 16 + BitVec.ofNat 64 i.val) * 4096)).isSome ∧
+    physAt (ProcessChecks.base + 16 + BitVec.ofNat 64 i.val) ≠ physAt vaA := by
+  decide +kernel
+
+theorem lowByte {V : IsaWitness.Std.UserView.Abi.View} {p : BitVec 64} {w : BitVec 64}
+    {b : BitVec 8} (h : IsaWitness.Std.UserView.Abi.read64 V p = some w) (hb : V.mem p = some b) :
+    w.toNat % 256 = b.toNat := by
+  unfold IsaWitness.Std.UserView.Abi.read64 IsaWitness.Std.UserView.Abi.readLE at h
+  simp only [hb, Option.bind_eq_bind, Option.bind_some] at h
+  cases hr : IsaWitness.Std.UserView.Abi.readLE V (IsaWitness.Std.UserView.Abi.addr p 1) 7 with
+  | none => simp [hr] at h
+  | some r =>
+    simp [hr] at h
+    subst h
+    have lt := b.isLt
+    simp only [BitVec.toNat_ofNat]
+    rw [Nat.mod_mod_of_dvd _ (by decide : 256 ∣ 2^64)]
+    omega
+
+theorem not_ne_self (x : BitVec 8) : x ≠ ~~~x := by
+  intro h
+  have := congrArg (fun y : BitVec 8 => y.getLsbD 0) h
+  simp at this
+
 /-- D2781 non-vacuity: an X pair whose secrets differ. -/
 theorem ct0Witness : CT0Witness := by
   obtain ⟨s,e₁,visit,sys,x₁,core₁,acc₁,hpa,hpb⟩ := routeEntry
-  -- the limb byte to change: `a`'s low byte, at VA `pa + 8`
-  have hwr : (el0Write? (seeReset s) (Places.p585.gpr[0] + 8)).isSome :=
-    visit.track.pages.write _ (by decide +kernel)
+  have ep := Places.finalEndpoint
+  have wk := visit.track.walks
+  obtain ⟨va, hva⟩ : ∃ va : BitVec 64, va = Places.p585.gpr[0] + 8 + BitVec.ofNat 64 0 := ⟨_, rfl⟩
+  have hwr : (el0Write? (seeReset s) va).isSome := by
+    rw [hva]; exact visit.track.pages.write _ (by decide +kernel)
   obtain ⟨⟨q,u⟩,hw⟩ := Option.isSome_iff_exists.mp hwr
-  let b' : BitVec 8 := ~~~ (((seeReset s).mem.get? q).getD 0)
-  have hop : Step.Hop (seeReset s) (poke (seeReset s) q b') := poke_hop sys.os.dataBacked hw b'
+  have lA : untag va < 2^31 ∧ (pageClass (vpn va * 4096)).isSome := by rw [hva]; exact limbA0
+  have hq : q = physAt va := by
+    unfold el0Write? at hw
+    cases hc : cfgAt (seeReset s) va with
+    | none => simp [hc] at hw
+    | some c =>
+      simp only [hc, Option.bind_eq_bind, Option.bind] at hw
+      exact okPA wk lA.1 lA.2 hc _ hw
+  have rd0 : (el0ReadByte? (seeReset s) va).isSome := by
+    rw [SvebM1b.el0_seeReset, hva]
+    exact Option.isSome_iff_exists.mpr ⟨_, atByte visit (ep.args _ (.inl rfl) 0 (by decide))⟩
+  have hr : IsaWitness.Std.Translate.el0ReadPA? (seeReset s) va = some q := by
+    obtain ⟨c,p,u',hc,ho,hr⟩ := readPA_of_some rd0
+    rw [hr, okPA wk lA.1 lA.2 hc _ ho, hq]
+  obtain ⟨old, hold⟩ := Option.isSome_iff_exists.mp rd0
+  obtain ⟨s₂, hs₂⟩ : ∃ s₂ : State, s₂ = poke s q (~~~ old) := ⟨_, rfl⟩
+  have hop : Step.Hop (seeReset s) (seeReset s₂) := by
+    rw [hs₂, seeReset_poke]; exact poke_hop sys.os.dataBacked hw _
+  have regs₂ : s₂.regs = s.regs := by rw [hs₂]; rfl
+  have mem₂ : ∀ v, userMem s₂ v = el0ReadByte? (poke (seeReset s) q (~~~old)) v := by
+    intro v
+    show el0ReadByte? s₂ v = _
+    rw [← SvebM1b.el0_seeReset, hs₂, seeReset_poke]
+  have kp : ∀ v, untag v < 2^31 → (pageClass (vpn v * 4096)).isSome → physAt v ≠ physAt vaA →
+      userMem s₂ v = userMem s v := by
+    intro v hv hc ne'
+    have ne : physAt v ≠ physAt va := by rw [hva]; exact ne'
+    rw [mem₂, poke_read_other sys.rdd hr _ v (paNe wk hv hc hq ne)]
+    exact SvebM1b.el0_seeReset s v
+  have rdS : ∀ p, p = Places.p585.gpr[0] ∨ p = Places.p585.gpr[1] → ∀ i < 32,
+      (el0ReadByte? (seeReset s) (p + 8 + BitVec.ofNat 64 i)).isSome := by
+    intro p hp i hi
+    rw [SvebM1b.el0_seeReset]
+    exact Option.isSome_iff_exists.mpr ⟨_, atByte visit (ep.args p hp i hi)⟩
+  have present : ∀ p, p = Places.p585.gpr[0] ∨ p = Places.p585.gpr[1] → ∀ i < 32,
+      (userMem s₂ (p + 8 + BitVec.ofNat 64 i)).isSome := by
+    intro p hp i hi
+    rw [mem₂]
+    by_cases h : IsaWitness.Std.Translate.el0ReadPA? (seeReset s) (p + 8 + BitVec.ofNat 64 i) = some q
+    · rw [poke_read_at sys.rdd hr _ _ h (rdS p hp i hi)]; rfl
+    · rw [poke_read_other sys.rdd hr _ _ h]; exact rdS p hp i hi
+  have pcG : s.regs._PC = goalPC := visit.track.ready.atPC.trans pcGoal
+  have sys₂ : CardEntryS goalPC Places.p585.gpr[0] Places.p585.gpr[1] s₂ :=
+    sysPoke sys hop regs₂ pcG (rdS _ (.inl rfl)) (rdS _ (.inr rfl))
+  have codeB : ∀ i < 140, let p := goalPC + BitVec.ofNat 64 i
+      userMem s₂ p = some (virtualByte p) := by
+    intro i hi
+    obtain ⟨hv, hc, ne⟩ := codeFar ⟨i, hi⟩
+    exact (kp _ hv hc ne).trans
+      ((atByte visit (codePageCT0 ⟨i,hi⟩)).trans (congrArg some (ep.text i hi)))
+  have walks₂ : CertiFFI.Card.Walk.Walks (seeReset state) (seeReset s₂) :=
+    CertiFFI.Card.Walk.Walks.snoc wk hop
+  obtain ⟨a0,a1,a2,a3,b0,b1,b2,b3,ent₂⟩ :=
+    CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join.user sys₂ (by rw [regs₂]; exact pcG)
+      (by rw [regs₂, visit.gpr]) (by rw [regs₂, visit.gpr]) (ret := Places.p585.gpr[30])
+      (by rw [regs₂, visit.gpr]) ep.outside ep.lr ep.lowA ep.lowB
+      (by rw [regs₂]; exact visit.bt ep.clear) walks₂ codeB present
+  have quiet₂ := quietAt (s := s₂) (fun i hi => by
+    obtain ⟨hv, hc, ne⟩ := csFar ⟨i, hi⟩
+    exact (kp _ hv hc ne).trans
+      ((atByte visit (csPageCT0 ⟨i,hi⟩)).trans (congrArg some (ep.rseq i hi))))
+  have flags₂ : readLE (userMem s₂) (record.rseqArea + 16) 4 = some 0 := by
+    apply ProcessChecks.zeroRead
+    intro i hi
+    obtain ⟨hv, hc, ne⟩ := flagsFar ⟨i, hi⟩
+    exact (kp _ hv hc ne).trans
+      ((atByte visit (flagsBytes ⟨i,hi⟩).1).trans (congrArg some (flagsBytes ⟨i,hi⟩).2))
+  have env₂ : Environment record (SignerFootprint record) kernel s₂ :=
+    ⟨by rw [regs₂]; exact x₁.env.level, by rw [regs₂]; exact x₁.env.pending, x₁.env.threads,
+      x₁.env.signals, x₁.env.filter, x₁.env.installed, x₁.env.mode, quiet₂, x₁.env.isolated,
+      x₁.env.registered, flags₂, x₁.env.tagged⟩
+  let e₂ : LArgs := ⟨⟨⟨a0⟩,⟨a1⟩,⟨a2⟩,⟨a3⟩⟩,⟨⟨b0⟩,⟨b1⟩,⟨b2⟩,⟨b3⟩⟩,
+    Places.p585.gpr[0],Places.p585.gpr[1],Places.p585.gpr[30]⟩
+  have x₂ : XL record e₂ kernel s₂ := by
+    refine ⟨env₂, footprint ep.lowA ep.lowB, ep.left, ep.right, linkCT0, ?_, ent₂, sys₂,
+      EntryTransfer.resident_of_entry ent₂⟩
+    show (userRegs s₂).sp.toNat % 16 = 0
+    rw [hs₂, userRegs_poke]
+    exact x₁.stack
+  have core₂ : OnCore s₂ := by subst hs₂; exact core₁
+  have acc₂ : InitialAccess record kernel s₂ := accessOfResetWalk (bt := .seal) walks₂
+  have differ : e₁.a ≠ e₂.a := by
+    intro h
+    have w1 := x₁.entry.objA 0 (by decide)
+    have w2 := ent₂.objA 0 (by decide)
+    rw [hpa] at w1
+    have m1 : (CertiFFI.Card.OS.Standard.abiView (userSide s)).mem
+        (IsaWitness.Std.UserView.Abi.addr Places.p585.gpr[0] (8 + 8 * 0)) = some old := by
+      show el0ReadByte? s _ = _
+      rw [← SvebM1b.el0_seeReset]; rw [hva] at hold; exact hold
+    have m2 : (CertiFFI.Card.OS.Standard.abiView (userSide s₂)).mem
+        (IsaWitness.Std.UserView.Abi.addr Places.p585.gpr[0] (8 + 8 * 0)) = some (~~~old) := by
+      show userMem s₂ _ = _
+      rw [mem₂]
+      have h' := poke_read_at sys.rdd hr (~~~old) va hr rd0
+      rw [hva] at h'
+      exact h'
+    have l1 := lowByte w1 m1
+    have l2 := lowByte w2 m2
+    have eq : e₁.a.w0.toBitVec = a0 := by rw [h]
+    simp only [List.getD_cons_zero] at l1 l2
+    rw [eq] at l1
+    exact not_ne_self old (BitVec.eq_of_toNat_eq (by omega))
   sorry
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.CT0
