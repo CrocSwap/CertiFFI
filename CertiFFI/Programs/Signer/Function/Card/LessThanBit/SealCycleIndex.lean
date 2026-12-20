@@ -16,11 +16,13 @@ private theorem advance (seq : List RunStep) (i : Nat) :
       (match seq[i]? with
        | some st => match st.kind with | .cycle => 1 | .atomic .. => 0
        | none => 0) := by
-  unfold cycleIdx
+  let isCycle := fun st : RunStep => match st.kind with | .cycle => true | _ => false
+  change ((seq.take (i + 1)).filter isCycle).length =
+    ((seq.take i).filter isCycle).length + _
   rw [List.take_add_one, List.filter_append, List.length_append]
   cases h : seq[i]? with
   | none => rfl
-  | some st => cases e : st.kind <;> simp [e]
+  | some st => cases e : st.kind <;> simp [isCycle, e]
 
 theorem strict (hi : seq[i]? = some st) (hc : st.kind = .cycle) (lt : i < j) :
     cycleIdx seq i < cycleIdx seq j := by
