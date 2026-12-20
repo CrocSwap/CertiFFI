@@ -26,6 +26,9 @@ structure ReferenceCalls (G : Regs → Prop) (mem : Memory) (P : VA → Prop) : 
   storePair : ∀ (s : State), G s.regs → s.mem = mem → ∀ tc v va, SpanAt P va 16 8 →
     let a := accGPR0 .MemOp_STORE false false tc v s.regs
     ∃ c, (Profile s va 16 a c ∧ RamP s c a va 16) ∨ (Cross s va 16 a c ∧ CrossRam s c a va 16)
+  storePairW : ∀ (s : State), G s.regs → s.mem = mem → ∀ tc v va, SpanAt P va 8 8 →
+    let a := accGPR0 .MemOp_STORE false false tc v s.regs
+    ∃ c, Profile s va 8 a c ∧ RamP s c a va 8
 
 variable [IsaWitness.ModelIface.Step.StepFacts] [IsaWitness.ModelIface.Step.S3SyncEnd.Facts]
   [IsaWitness.ModelIface.Arch.UserEntryFlags.Facts] [IsaWitness.ModelIface.Arch.UserEntryVlow.Facts]
@@ -50,6 +53,9 @@ theorem ReferenceCalls.late {G : Regs → Prop} {mem : Memory} {P : VA → Prop}
     rcases h.storePair s g sm tc v _ span with ⟨_, ⟨profile, ram⟩ | ⟨cross, ram⟩⟩
     · exact lateWriteP profile (accGPR0_store false tc v s.regs) value (.inr rfl) ram run
     · exact lateWriteX cross (accGPR0_store false tc v s.regs) value ram run
+  | storePairW value span =>
+    obtain ⟨_, profile, ram⟩ := h.storePairW s g sm tc v _ span
+    exact lateWriteP profile (accGPR0_store false tc v s.regs) value (.inl rfl) ram run
 
 end CertiFFI.Card.Interrupt.Replay
 end
