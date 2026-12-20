@@ -86,6 +86,8 @@ def render(raw, stage):
     import programfacts
     import seal_path
     import seal_program
+    import seal_route
+    import endpoint_proof
     import sealdata
     import sites
     live, historical, record, rseq, waypoint = raw
@@ -114,6 +116,8 @@ def render(raw, stage):
     fixtures.generate(img, waypoint, base, stage)
     seal_program.generate(img, stage)
     seal_path.generate(img, stage)
+    final_id = seal_route.generate(img, stage)
+    endpoint_proof.generate(stage, final_id)
 
 
 def check(stage, expected):

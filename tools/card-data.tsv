@@ -1183,6 +1183,7 @@ IsaWitness.Forms.Impl.Forms.SimdFpImmediate.Ldur.data	IsaWitness.Forms.SimdFpImm
 IsaWitness.Forms.Impl.Forms.SimdFpImmediate.StrPost.data	IsaWitness.Forms.SimdFpImmediate.Table0
 IsaWitness.Forms.Impl.Forms.SimdFpImmediate.StrPre.data	IsaWitness.Forms.SimdFpImmediate.Table0
 IsaWitness.Forms.Impl.Forms.SimdFpImmediate.Stur.data	IsaWitness.Forms.SimdFpImmediate.Table0
+IsaWitness.Forms.Impl.Forms.SimdFpImmediate.Stur.program	IsaWitness.Forms.SimdFpImmediate.Data
 IsaWitness.Forms.Impl.Forms.SimdFpImmediate.immediateProg	IsaWitness.Forms.SimdFpImmediate.Data
 IsaWitness.Forms.Impl.Forms.SimdFpLiteral.data	IsaWitness.Forms.SimdFpLiteral.Table0
 IsaWitness.Forms.Impl.Forms.SimdFpLiteral.program	IsaWitness.Forms.SimdFpLiteral.Data
@@ -1926,6 +1927,9 @@ IsaWitness.Forms.Impl.Forms.VectorLogical.FmovImmediate.body	IsaWitness.Forms.Ve
 IsaWitness.Forms.Impl.Forms.VectorLogical.FmovImmediate.data	IsaWitness.Forms.VectorLogical.Table0
 IsaWitness.Forms.Impl.Forms.VectorLogical.Imm.arithmetic	IsaWitness.Forms.VectorLogical.Data
 IsaWitness.Forms.Impl.Forms.VectorLogical.Imm.arithmetic.match_1	IsaWitness.Forms.VectorLogical.Data
+IsaWitness.Forms.Impl.Forms.VectorLogical.Movi.Unrestricted.Fields	IsaWitness.Forms.VectorLogical.Data
+IsaWitness.Forms.Impl.Forms.VectorLogical.Movi.Unrestricted.encode	IsaWitness.Forms.VectorLogical.Data
+IsaWitness.Forms.Impl.Forms.VectorLogical.Movi.avoidsBic	IsaWitness.Forms.VectorLogical.Data
 IsaWitness.Forms.Impl.Forms.VectorLogical.Movi.data	IsaWitness.Forms.VectorLogical.Table0
 IsaWitness.Forms.Impl.Forms.VectorLogical.Movi.execution	IsaWitness.Forms.VectorLogical.Data
 IsaWitness.Forms.Impl.Forms.VectorLogical.Movi.immediate	IsaWitness.Forms.VectorLogical.Data

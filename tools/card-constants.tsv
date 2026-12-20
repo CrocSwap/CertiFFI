@@ -1251,6 +1251,7 @@ IsaWitness.Std.Mem.Store.memOf_applyUpdate	IsaWitness.ModelIface.Arch.Memory.Int
 IsaWitness.Std.Mem.Store.memOf_fold	IsaWitness.ModelIface.Arch.Memory.Internal.StoreLocal	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.StoreLocal
 IsaWitness.Std.Mem.Store.memPremises_regs	IsaWitness.ModelIface.Arch.Memory.Internal.MemReadCross	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.MemReadCross
 IsaWitness.Std.Mem.Store.memRead_run	IsaWitness.ModelIface.Arch.Memory.Internal.StoreProof	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.StoreProof
+IsaWitness.Std.Mem.Store.memSet2_plan_plain	IsaWitness.ModelIface.Arch.Memory.Internal.MemSet2	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.MemSet2D
 IsaWitness.Std.Mem.Store.okResult_none_of	IsaWitness.ModelIface.Arch.Memory.Internal.StorePair	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.StorePair
 IsaWitness.Std.Mem.Store.planUpd_get?_outside	IsaWitness.ModelIface.Arch.Export.UserReadPlanView	IsaWitness.ModelIface.Arch.Export.UserReadPlanView
 IsaWitness.Std.Mem.Store.readAlignment	IsaWitness.ModelIface.Arch.Memory.Internal.MemReadPair	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.MemReadPair
