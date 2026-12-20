@@ -122,33 +122,41 @@ theorem XA.fetch (x : XA r P e k s) {p : BitVec 64} {w : BitVec 32} (h : allocTe
     codeSlice x.entry.code (k := 4 * j) (by show 4 * j + 4 ≤ 108; omega)
   exact ⟨wordAligned x.ok.bAl (by decide +kernel) j, warmStatic j hj', _, img, warmWordEq j hj'⟩
 
-/-- The entry state is ready to run the first word. -/
-theorem XA.ready (x : XA r P e k s) : Ready s (e.b + Alloc.entryV2) (Alloc.warmWord 0) := by
-  have ft := x.fetch (p := e.b + Alloc.entryV2) (w := Alloc.warmWord 0)
-    ⟨0, by decide, by simp, rfl⟩
+/-- An entry state is ready to run a word it fetches at its PC. -/
+theorem SysEntry.ready {s : State} {p : BitVec 64} {w : BitVec 32} (sys : SysEntry s)
+    (level : s.regs.PSTATE.EL = 0#2)
+    (pending : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend s.regs)
+    (pc : s.regs._PC = p) (ft : FetchAt s p w) : Ready s p w := by
   obtain ⟨img, hi, eq⟩ := ft.image
   have code := hi.codeAt (k := 0) (by decide)
   simp only [BitVec.add_zero] at code
-  have pcr : (seeReset s).regs._PC = e.b + Alloc.entryV2 := x.entry.pc
+  have pcr : (seeReset s).regs._PC = p := pc
   obtain ⟨cls, l, i, es, k357, retry, _, _⟩ := ft.static
   rw [← eq] at cls l i es k357 retry
   have N : S3Rebuild.NextWordFacts fullInventory (seeReset s) (img 0) (img 1) (img 2) (img 3) :=
-    ⟨x.system.cfg0, by rw [pcr]; exact ft.aligned, by rw [pcr]; exact code, cls, l, i, es, k357,
+    ⟨sys.cfg0, by rw [pcr]; exact ft.aligned, by rw [pcr]; exact code, cls, l, i, es, k357,
       retry⟩
-  have st := S3RebuildStart.start_of_entry (real := Rat) x.system.chip x.system.os x.system.run
-    x.system.cfgScope x.system.emu x.system.user N
-    (fun h => by rw [x.system.ls64] at h; cases h) (fun _ _ h => h)
+  have st := S3RebuildStart.start_of_entry (real := Rat) sys.chip sys.os sys.run
+    sys.cfgScope sys.emu sys.user N
+    (fun h => by rw [sys.ls64] at h; cases h) (fun _ _ h => h)
   rw [eq] at st
-  exact ⟨x.entry.pc, x.env.level, x.env.pending, x.system.btypeNext, ft.aligned,
+  exact ⟨pc, level, pending, sys.btypeNext, ft.aligned,
     ⟨_, _, _, _, eq, code⟩, fun j hj => hi.backed hj, st⟩
 
-theorem XA.small (x : XA r P e k s) : Small s := by
-  obtain ⟨c, acc, _, scope, oa⟩ := x.system.cfg0
+theorem SysEntry.small {s : State} (sys : SysEntry s) : Small s := by
+  obtain ⟨c, acc, _, scope, oa⟩ := sys.cfg0
   intro d hd
   have h : cfgAt (seeReset s) s.regs._PC = some c := scope.cfg
   rw [h] at hd
   cases hd
   exact oa
+
+/-- The entry state is ready to run the first word. -/
+theorem XA.ready (x : XA r P e k s) : Ready s (e.b + Alloc.entryV2) (Alloc.warmWord 0) :=
+  x.system.ready x.env.level x.env.pending x.entry.pc
+    (x.fetch ⟨0, by decide, by simp, rfl⟩)
+
+theorem XA.small (x : XA r P e k s) : Small s := x.system.small
 
 /-- Every store byte is untagged. -/
 theorem footUntagged {e : Alloc.Ent} (ok : e.Ok) {v : BitVec 64} (h : e.foot v) :
