@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Walk.Widen
+public import CertiFFI.Card.Walk.CycleRan
+public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.NonRaisers
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Progress
 public import CertiFFI.Card.Interrupt.SpanAt
 
@@ -38,7 +39,7 @@ def PairAt (P : VA → Prop) (i : Nat) (s : State) : Prop :=
 
 def ComparatorSites (P : VA → Prop) (Config : LinuxK → State → Prop) (k : LinuxK) : Prop :=
   ∀ i, i < 35 → ∀ p : RunStep, Reference P p (words i) → PairAt P i p.pre →
-    (∃ a e b d cs, CertiFFI.Card.Walk.Ran p.pre p.post (words i) a e b d cs) →
+    (∃ a b d, CertiFFI.Card.Walk.Decoded (inv := Words.invNoLs64) p.pre p.post (words i) a b d) →
     (∀ v : VA, v.getLsbD 55 = false → userMem p.pre v = userMem p.post v) → Form P Config k p
 
 variable {lb pa pb a b c d e f g h : VA} {img : Image} {s : State}
@@ -67,9 +68,9 @@ theorem ComparatorSites.forms (sites : ComparatorSites P Config k)
   intro i hi p before step edge
   obtain ⟨pos,line,pend⟩ := Comparator.prefix_at hyp hi before
   have frame := Comparator.frame_step hi line step
-  obtain ⟨_,_,_,_,_,_,fetched,_⟩ := line.1.2
-  have ran := CertiFFI.Card.Walk.ranOfCycle Words.invNoLs64_sub step fetched
-  refine sites i hi p ?_ ?_ ran (fun v lo => (frame.2.2.2 v lo).symm)
+  obtain ⟨_,_,hyp,_,_,_,fetched,_⟩ := line.1.2
+  obtain ⟨m,_,out,d,_,ran⟩ := CertiFFI.Card.Walk.ranOfCycle step fetched
+  refine sites i hi p ?_ ?_ ⟨m,out,d,ran.decoded (nonRaiserComparator hi) hyp Words.invNoLs64_sub⟩ (fun v lo => (frame.2.2.2 v lo).symm)
   · obtain ⟨_,_,_,_,_,cy,el,last⟩ := edge
     obtain ⟨code,_,_,_,_,_,back,low⟩ := line.2
     have al := pre.1.align
