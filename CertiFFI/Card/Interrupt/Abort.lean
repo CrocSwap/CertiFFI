@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.Half
+public import IsaWitness.ModelIface.Step.Export.CardAbort
 public import IsaWitness.ModelIface.Step.Export.C2
 
 /-! Finish a real data abort, including userEnd. A fault may update a
@@ -50,7 +51,7 @@ theorem finishDataAbort (h : AbortedAt s c acc true v t) (tables : Tables s)
     exact IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts.applyUpdate_isSome
       (hMF := SveV1Closed.modelFacts_ForArch) _ _ _ _ hq
   have walk := walkOfNoStore (abortFrame ⟨ready,frame⟩ scope host data witness) tables present
-  obtain ⟨u,done,proj⟩ := abortUserProjection_through_userEnd projection it enc
+  obtain ⟨u,done,proj⟩ := IsaWitness.ModelIface.Step.Export.CardAbort.abortUserProjection_through_userEnd projection it enc
   refine ⟨u,done,of_abort save proj,?_,?_⟩
   · obtain ⟨_,it',enc',spe,ss⟩ := projection
     obtain ⟨z,⟨endEq,eoi,_,_⟩,_⟩ :=

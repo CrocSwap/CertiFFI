@@ -20,7 +20,7 @@ private theorem BranchRegs.reads [IsaWitness.ModelIface.Step.StepFacts]
     [IsaWitness.ModelIface.ModelFacts.ForArch] {r q : Regs} (h : BranchRegs r q) : Agree speReads r q := by
   have step (a b : Regs) (e : ∀ l ∈ speReads, l.copy a b = l.copy b b) : Agree speReads a b :=
     fun l hl => (e l hl).trans (agree_refl (r := b) (l := l) _ (.head _))
-  induction h <;> (try apply agreeL_trans (by assumption : Agree speReads r _)) <;> apply step
+  induction h <;> (try apply IsaWitness.Std.Cycle.InstrFrame.agreeL_trans (by assumption : Agree speReads r _)) <;> apply step
   all_goals
     intro l hl
     simp only [speReads, regimeReads, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hl

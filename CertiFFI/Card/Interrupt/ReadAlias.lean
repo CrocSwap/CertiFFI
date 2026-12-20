@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.InputFrame
+public import IsaWitness.ModelIface.Arch.Export.CardArch
 public import IsaWitness.ModelIface.Arch.Export.TagRead
 public import IsaWitness.ModelIface.Arch.Export.S3Straddle
 public import IsaWitness.ModelIface.Step.Export.S3Straddle
@@ -121,7 +122,7 @@ theorem TagMode.readOther {t : State} {q : Nat}
     rw [← BitVec.eq_of_toNat_eq tag]
     exact el0ReadPA_of_el0WritePA t v other
   | true =>
-    have eq := tagInsensitive' d (memOf t) ⟨false,true,false,true⟩ v w (bits56 dg) h
+    have eq := IsaWitness.ModelIface.Arch.Export.CardArch.tagInsensitive' d (memOf t) ⟨false,true,false,true⟩ v w (bits56 dg) h
       (by simp) (by apply BitVec.eq_of_toNat_eq; simpa only [BitVec.toNat_setWidth,TagAlias] using tag)
     unfold el0ReadPA?
     simp only [same,dg,Option.bind_eq_bind,Option.bind_some,eq,y,pure]

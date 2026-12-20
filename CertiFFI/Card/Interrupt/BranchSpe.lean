@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.BranchCalls
+public import IsaWitness.ModelIface.Core.Export.CardProg
 public import CertiFFI.Card.Interrupt.BranchPrefix
 public import CertiFFI.Card.Interrupt.Direct
 public import CertiFFI.Card.Interrupt.IdleSample
@@ -42,17 +43,17 @@ theorem ReadyAt.spe {tg : BitVec 64} {bt : BranchType} {c tk : Bool} {p : Prog}
     obtain ⟨u,eq⟩ := calls.spe s (g.symm ▸ ref) tg bt c tk
     obtain ⟨b,eqA,rel1⟩ := calls.spePair s a (g.symm ▸ ref) (inp.regs.symm ▸ act)
       rel tg tg bt c tk u eq
-    simp only [IsaWitness.Std.Prog.run_call,eq] at step
+    simp only [IsaWitness.ModelIface.Core.Export.CardProg.run_call,eq] at step
     have h := run kit (post.fits (I := fun _ => True)) (rd ()) (fr ()) post.writes
       u b t trivial rel1 step
     obtain ⟨a',ok,rel'⟩ | ⟨_,_,_,_,_,_,err,_⟩ := h
-    · exact .inl ⟨a',by simp only [IsaWitness.Std.Prog.run_call,eqA,ok],rel'⟩
+    · exact .inl ⟨a',by simp only [IsaWitness.ModelIface.Core.Export.CardProg.run_call,eqA,ok],rel'⟩
     · obtain ⟨_,done,_⟩ := pureRegisterTail post.tail b
       rw [done] at err
       cases err
   · intro _ s t g _ err
     obtain ⟨u,eq⟩ := calls.spe s (g.symm ▸ ref) tg bt c tk
-    simp only [IsaWitness.Std.Prog.run_call,eq] at err
+    simp only [IsaWitness.ModelIface.Core.Export.CardProg.run_call,eq] at err
     exact (noThrow post.tail u t err).elim
 
 /-- The untaken edge records a fresh target. The two values need not agree. -/
@@ -77,18 +78,18 @@ theorem ReadyAt.notTaken : ReadyAt Rel Stop R am ar mem r Cond.notTaken := by
     have gb : BranchRegs aa b.regs := by rw [occRegs occA,inp.regs]; exact act
     obtain ⟨z,hz⟩ := calls.spe u gu v .BranchType_DIR true false
     obtain ⟨a',ha,rel'⟩ := calls.spePair u b gu gb rel1 v w _ _ _ z hz
-    simp only [k,IsaWitness.Std.Prog.run_call,hz,IsaWitness.Std.Prog.run_done] at step
+    simp only [k,IsaWitness.ModelIface.Core.Export.CardProg.run_call,hz,IsaWitness.ModelIface.Core.Export.CardProg.run_done] at step
     cases step
     refine .inl ⟨a',?_,rel'⟩
     rw [eq,bindEq occA,bindEq dw]
-    simp only [k,IsaWitness.Std.Prog.run_call,ha,IsaWitness.Std.Prog.run_done]
+    simp only [k,IsaWitness.ModelIface.Core.Export.CardProg.run_call,ha,IsaWitness.ModelIface.Core.Export.CardProg.run_done]
   · intro _ s t g _ err
     have dr : (Undef.bits 64).Pure := fun _ _ => ⟨_,rfl⟩
     obtain ⟨v,dv⟩ := dr (nextLabel 6 s) (bumpState 6 s)
     have gu : BranchRegs rr (bumpState 6 s).regs := g.symm ▸ ref
     obtain ⟨u,eq⟩ := calls.spe _ gu v .BranchType_DIR true false
-    simp only [IsaWitness.Std.Prog.run_choose,dv,k,IsaWitness.Std.Prog.run_call,eq,
-      IsaWitness.Std.Prog.run_done] at err
+    simp only [IsaWitness.Std.Prog.run_choose,dv,k,IsaWitness.ModelIface.Core.Export.CardProg.run_call,eq,
+      IsaWitness.ModelIface.Core.Export.CardProg.run_done] at err
     cases err
 
 end CertiFFI.Card.Interrupt.Replay

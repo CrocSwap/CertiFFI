@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.Late
+public import IsaWitness.ModelIface.Core.Export.CardProg
 public import CertiFFI.Card.Interrupt.ReplayWrites
 public import CertiFFI.Card.Rules.Release.Export.LineCert.SingleMode
 
@@ -103,7 +104,7 @@ theorem Ready.update {r : Regs} {fp : Footprint} {g : State → Regs → Regs}
   ⟨.setRegs ok .done,fun _ _ _ => .setRegs (J := fun _ => True) (fun _ _ => trivial) .done,
     by
       intro _ s t _ _ err
-      rw [IsaWitness.Std.Prog.run_setRegs,IsaWitness.Std.Prog.run_done] at err
+      rw [IsaWitness.Std.Prog.run_setRegs,IsaWitness.ModelIface.Core.Export.CardProg.run_done] at err
       cases err⟩
 
 theorem Ready.fault {r : Regs} :

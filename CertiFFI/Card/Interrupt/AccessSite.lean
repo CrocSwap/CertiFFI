@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.ReplayAt
+public import IsaWitness.ModelIface.Core.Export.CardProg
 
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Replay
@@ -44,7 +45,7 @@ theorem accessSingle {real : Type} [Sail.SailReal real] {r a₀ : State}
   apply ReadyAt.single small bt (eq c hc)
   have w : q.Writes accessWrites := by
     have v := I0.valid f d (by rw [hI0]; exact data)
-    have bound := IsaWitness.Std.BtiStep.writes_mono wr (v.writes_ok c hc real x)
+    have bound := IsaWitness.ModelIface.Core.Export.CardProg.writes_mono wr (v.writes_ok c hc real x)
     obtain ⟨b,hb⟩ := eq c hc
     rw [hb] at bound
     cases bound with | setRegs _ body =>

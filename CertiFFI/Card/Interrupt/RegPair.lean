@@ -26,6 +26,14 @@ structure RegPair (obs W : List Loc) (r₀ a₀ : Regs) (r a : State) : Prop whe
 
 variable {obs R W : List Loc} {r₀ a₀ : Regs} {r a : State}
 
+/-- Two updates that frame the same footprint keep agreement at a location
+outside it. -/
+theorem agreeFramesPair {fp : Footprint} {g g' : Regs → Regs} (fr : fp.Frames g)
+    (fr' : fp.Frames g') {l : Loc} (hl : ∀ w ∈ fp, w.overlaps l = false) {r r' : Regs}
+    (h : Agree [l] r r') : Agree [l] (g r) (g' r') :=
+  Facts.agree_trans (Facts.agree_symm (Facts.agree_of_frames fr hl r))
+    (Facts.agree_trans h (Facts.agree_of_frames fr' hl r'))
+
 theorem Keeps.start (W : List Loc) (r : Regs) : Keeps W r r :=
   fun _ _ => IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_refl
 
@@ -51,7 +59,7 @@ theorem RegPair.update (h : RegPair obs W r₀ a₀ r a) (closed : ClosedWrites 
       intro w hw
       exact Bool.eq_false_iff.mpr fun ov => e (closed l hl w (sub w hw) ov ▸ hw)
     have old : Agree [l] r.regs a.regs := by simpa [Agree] using h.agree l hl
-    exact IsaWitness.Forms.TwoRun.agree_frames_pair (fr r) (fr a) dis old l
+    exact agreeFramesPair (fr r) (fr a) dis old l
       (List.mem_singleton_self l)
   · intro l unique
     by_cases mem : l ∈ fp
@@ -62,7 +70,7 @@ theorem RegPair.update (h : RegPair obs W r₀ a₀ r a) (closed : ClosedWrites 
       exact Bool.eq_false_iff.mpr fun ov => mem (unique w (sub w hw) ov ▸ hw)
     rcases h.written l unique with kept | paired
     · exact .inl (Facts.agree_trans kept (Facts.agree_of_frames (fr a) away a.regs))
-    · exact .inr (IsaWitness.Forms.TwoRun.agree_frames_pair (fr r) (fr a) away paired)
+    · exact .inr (agreeFramesPair (fr r) (fr a) away paired)
 
 abbrev Memory := Std.ExtHashMap Nat (BitVec 8)
 

@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.Effect
+public import IsaWitness.ModelIface.Step.Export.CardAbort
 public import IsaWitness.Release.Export.TwoRunMachineTop
 
 /-! The physical shape of the stores of one attempt, and the local memory obligations that
@@ -35,7 +36,7 @@ theorem Wrote.of_post {u fin : State} {r : Result} {ee : Bool} {n : Nat}
     {v : BitVec (8 * n)} (post : StorePost u r ee n v fin) :
     ∃ alt ∈ r.alts, ∃ pa a g p, alt.outcome = .ok pa a g p ∧ fin.regs = u.regs ∧
       Wrote u fin (span pa n fun j => v.extractLsb' (8 * j) 8) (descOf alt) := by
-  obtain ⟨alt, mem, pa, a, g, p, ok, regs, inside, outside⟩ := storePost_physFrame post
+  obtain ⟨alt, mem, pa, a, g, p, ok, regs, inside, outside⟩ := IsaWitness.ModelIface.Step.Export.CardAbort.storePost_physFrame post
   refine ⟨alt, mem, pa, a, g, p, ok, regs, fun q b hq => ?_, fun q hq nd => ?_⟩
   · unfold span at hq
     split at hq
@@ -55,7 +56,8 @@ theorem Wrote.of_abort {u t : State} {c : Cfg} {acc : ArmFull.AccessDescriptor} 
     {va : BitVec 64} (proj : AbortUserProjection u c acc al va t) :
     ∃ alt ∈ (translate c (memOf u) (accessOf acc al) va).alts,
       Wrote u t (fun _ => none) (descOf alt) := by
-  obtain ⟨el, alt, _, mem, _, _, _, _, _, _, _, _, _, _, _, _, _, frame⟩ := proj
+  obtain ⟨el, alt, _, mem, _, _, _, _, _, _, _, _, _, _, _, _, _, frame⟩ :=
+    IsaWitness.ModelIface.Step.Export.CardAbort.abortUserProjection_iff.mp proj
   refine ⟨alt, mem, fun _ _ h => ?_, fun q _ nd => ?_⟩
   · cases h
   · exact frame q fun lu eq range => nd ⟨lu, eq, range⟩

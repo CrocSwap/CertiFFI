@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.InputFrame
+public import IsaWitness.ModelIface.Step.Export.CardAbort
 public import CertiFFI.Card.Interrupt.Stored
 public import IsaWitness.Release.Export.TwoRunActionFrame
 
@@ -62,7 +63,7 @@ theorem readEffects {value : BitVec (n * 8)}
     rw [mem]
     exact IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts.applyUpdate_isSome
       (hMF := SveV1Closed.modelFacts_ForArch) _ _ _ _ hq
-  obtain ⟨alt,chosen,_,_,_,_,_,_,frame⟩ := readPost_physFrame post
+  obtain ⟨alt,chosen,_,_,_,_,_,_,frame⟩ := IsaWitness.ModelIface.Step.Export.CardAbort.readPost_physFrame post
   intro x byte
   exact frame x fun u hu range => byte.outside tables cfg chosen ⟨u,hu,range⟩
 

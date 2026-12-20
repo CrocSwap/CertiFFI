@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Interrupt.OriginConfig
 public import IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.Export
 public import IsaWitness.ModelIface.Step.Export.C2
+public import IsaWitness.ModelIface.Arch.Export.CardArch
 
 /-! Register-only consequences of the finite origin register agreement. -/
 @[expose] public noncomputable section
@@ -17,11 +18,6 @@ attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.step_StepF
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
-
-/-- What a debug query leaves in place. -/
-def readFrame (s : State) := (s.regs, s.mem, s.tags, s.events)
-source_success_projection_frame haltingFrame :
-  (fun (_ : Unit) => HaltingAllowed ()) using readFrame
 
 /-- The translation-control locations that the origin banks list. -/
 def listed : Loc → Bool
@@ -75,7 +71,7 @@ theorem cfgSame {s u : State} (h : OriginRegsEq s.regs u.regs) (va : BitVec 64) 
 /-- The halting-debug enable seen through the debug view is the raw bit. -/
 theorem haltBit (h : OriginRegsEq r1 r2) :
     _get_EDSCR_Type_HDE (Exception.edscrB r2) = _get_EDSCR_Type_HDE (Exception.edscrB r1) := by
-  have raw (x : Regs) := (_root_.IsaWitness.Std.Debug.edscrHaltFields (Register._EDSCR.get x)
+  have raw (x : Regs) := (IsaWitness.ModelIface.Arch.Export.CardArch.edscrHaltFields (Register._EDSCR.get x)
     (BitVec.slice (Register.MDCCSR_EL0.get x) 29 2)).1
   exact (raw r2).trans (h.edscr_hde.symm.trans (raw r1).symm)
 
@@ -91,7 +87,7 @@ theorem Base.ofOff {s : State} (user : Debug.UserCtx s) (off : Debug.Off s)
     (secure : UserView.NonSecureCycle s.regs) : Base s := by
   obtain ⟨w,answer,hde,_,_⟩ := off.noHalt.edscr
   obtain ⟨_,read,_⟩ := answer s ⟨rfl,rfl,rfl,rfl⟩
-  rw [_root_.IsaWitness.Std.Exception.edscr_read_run] at read
+  rw [IsaWitness.ModelIface.Arch.Export.CardArch.edscr_read_run] at read
   cases read
   exact ⟨user,secure,off.mdscr.2,hde,off.speIdle⟩
 
@@ -155,17 +151,11 @@ theorem debugQuiet (h : OriginRegsEq s.regs u.regs) (b : Base s) :
   obtain ⟨el,no32,valid,rme⟩ := userAt h b
   have mdscr : Register.MDSCR_EL1.get u.regs = Register.MDSCR_EL1.get s.regs :=
     (h.b64 .MDSCR_EL1 rfl).symm
-  obtain ⟨g,_,generated,_⟩ := IsaWitness.Std.UserView.generateNS u el no32 valid (nonSecure h b)
+  obtain ⟨g,_,generated,_⟩ := IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts.generateNS
+    (hMF := SveV1Closed.modelFacts_ForArch) u el no32 valid (nonSecure h b)
   refine ⟨⟨g,by simp only [runVal, generated],.inr (mdscr ▸ b.mde)⟩,?_⟩
-  obtain ⟨c,t,allowed⟩ := _root_.IsaWitness.Std.Exception.haltingAllowed_ok u rme no32
-    (fun e => absurd (el.symm.trans e) (by decide))
-  have regs : u.regs = t.regs := (congrArg Prod.fst (haltingFrame () u c t allowed)).symm
-  have read := _root_.IsaWitness.Std.Exception.edscr_read_run t
-  have hde : _get_EDSCR_Type_HDE (Exception.edscrB t.regs) = 0#1 := by
-    rw [← regs, haltBit h]; exact b.hde
-  cases c <;> simp
-    [HaltOnBreakpointOrWatchpoint, runVal, bind, EStateM.bind, allowed, read, hde, pure,
-      EStateM.pure]
+  exact IsaWitness.ModelIface.Arch.Export.CardArch.haltOff u rme no32 el
+    (by rw [haltBit h]; exact b.hde)
 
 end CertiFFI.Card.Interrupt.Origin
 end

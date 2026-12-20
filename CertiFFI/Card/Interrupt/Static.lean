@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import IsaWitness.Forms.Export.CardEncode
 public import CertiFFI.Card.Rules.Release.Export.TwoRunBranch
 
 /-! Check the actual decoder metadata of an instruction. The summary
@@ -72,7 +73,7 @@ theorem Limits.sound (ok : lim.check w = true) :
   rename_i d data
   have yes := List.find?_some hit
   simp only [matchesForm,Bool.and_eq_true,beq_iff_eq,List.all_eq_true,bne_iff_ne] at yes
-  exact ⟨f,d,data,ofTest ok,Export.encode_onto f d data w yes.1 yes.2⟩
+  exact ⟨f,d,data,ofTest ok,IsaWitness.Forms.Export.CardEncode.encode_onto f d data w yes.1 yes.2⟩
 
 open CertiFFI.Card.Rules.Release.Export.SveV1Closed
 

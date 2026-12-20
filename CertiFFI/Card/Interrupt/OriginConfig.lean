@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.MachineProfile
+public import IsaWitness.ModelIface.Arch.Export.CardArch
 import CertiFFI.Card.Rules.Release.Export.S3RebuildR
 import IsaWitness.ModelIface.Arch.Export.ArchFacts
 import IsaWitness.ModelIface.Arch.Export.C3
@@ -25,7 +26,7 @@ theorem originUniform {v w : VA} {c d : Translate.Cfg}
 
 theorem originBounds {v : VA} {c : Translate.Cfg} (cfg : cfgAt s v = some c) :
     12 ≤ c.iaBits ∧ 12 ≤ c.oaBits := by
-  have wf := IsaWitness.Std.Translate.Proof.cfgAt_wf cfg
+  have wf := IsaWitness.ModelIface.Arch.Export.CardArch.cfgAt_wf cfg
   have h : 12 ≤ granuleBits c.tgx := by cases c.tgx <;> decide
   exact ⟨Nat.le_trans h wf.2.1,Nat.le_trans h wf.2.2⟩
 

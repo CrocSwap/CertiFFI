@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.GprReplay
+public import IsaWitness.ModelIface.Core.Export.CardProg
 public import CertiFFI.Card.Interrupt.RegPair
 
 /-! Exclude an early end at EL0 on the reference side. Until the memory
@@ -27,7 +28,7 @@ theorem noThrow {p : Prog} (post : RegisterTail p) (s t : State) :
     p.run s ≠ .error (.User (.Error_ExceptionTaken ())) t := by
   obtain ⟨draws,calls,nr⟩ := post
   induction draws generalizing s with
-  | done => rw [IsaWitness.Std.Prog.run_done]; simp
+  | done => rw [IsaWitness.ModelIface.Core.Export.CardProg.run_done]; simp
   | setRegs _ ih =>
     cases calls with | setRegs ck =>
     cases nr with | setRegs n =>
@@ -91,7 +92,7 @@ theorem lateBody {acc : AccessDescriptor}
     · exact l s g eq _ _ g same run
   | @call α m k ok post =>
     intro s t g same run
-    rw [IsaWitness.Std.Prog.run_call] at run
+    rw [IsaWitness.ModelIface.Core.Export.CardProg.run_call] at run
     split at run
     · exact absurd run (noThrow (post _).reg _ _)
     · rename_i err u eq
