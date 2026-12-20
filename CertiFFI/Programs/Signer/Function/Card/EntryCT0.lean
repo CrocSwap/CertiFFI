@@ -22,7 +22,7 @@ are covered by (a) for uninterrupted runs only; the per-retirement access lists 
 separately priced follow-up (the `__TopLevel` EL0 cycle split and per-instruction access
 traces). Interrupt and fault timing, and physical addresses in actual runs (the kernel may
 remap) are out of scope. (b) is universal over first-return paths, like the
-D2775 comparator. `Physical`, `Orig` and `RealFirst` are physical-only guards: they cannot be
+D2775 comparator. `Physical` and `RealFirst` are physical-only guards: they cannot be
 built on the model, so claim review exercises the model run (a) only, which is the same guard
 split as the D2775 reg101 exercise. CT-T and CT-P stay root-only (D2373). -/
 @[expose] public noncomputable section
@@ -31,7 +31,6 @@ open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard OSWitness.Standard.SealStep
 open IsaWitness.Std IsaWitness.Std.TwoRun IsaWitness.Std.Leak
 open OSWitness.Deploy.MemLink OSWitness.Standard.SealHardware
-open IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Programs.Signer.Runtime.EntryCard
 set_option autoImplicit false
@@ -123,8 +122,6 @@ structure CT0Result (r : LaunchRecord) (k₁ k₂ : LinuxK) (s₁ s₂ : State) 
   actual : ∀ (M : RealSys) (D : DeploymentConstraints r.os)
       (C : IsaWitness.Std.MemModel.ChipMemConfig),
     Physical r D M C s₁ → Physical r D M C s₂ →
-    Orig OEL0 OTT
-      (ArmFull.Functions.__TopLevel (real := Rat) () : IsaWitness.Std.Kit.Closure.M Unit) →
     ∀ xs₁ ls₁ xs₂ ls₂, RealFirst M k₁ s₁ e₁.ret xs₁ ls₁ → RealFirst M k₂ s₂ e₂.ret xs₂ ls₂ →
       progPCs xs₁ ls₁ = progPCs xs₂ ls₂
 

@@ -20,7 +20,6 @@ open OSWitness.Standard OSWitness.Standard.SealStep OSWitness.Deploy.MemLink
 open OSWitness.Standard.SealHardware
 open IsaWitness.Std (State)
 open IsaWitness.Std.Leak
-open IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins
 open CertiFFI.Card.Rules.Std.Cycle (RunG)
 open IsaWitness.Std.Cycle (UserCycle)
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
@@ -38,13 +37,11 @@ variable {r : LaunchRecord}
 theorem sidePCs {e : LArgs} {k : LinuxK} {s : State} {M : RealSys}
     {D : DeploymentConstraints r.os} {C : IsaWitness.Std.MemModel.ChipMemConfig}
     (x : XL r e k s ∧ OnCore s) (access : InitialAccess r k s) (phys : Physical r D M C s)
-    (top : Orig OEL0 OTT
-      (ArmFull.Functions.__TopLevel (real := Rat) () : IsaWitness.Std.Kit.Closure.M Unit))
     {xs : List RunStep} {ls : List (Option CycleObs × V1ProcessFrame.Source)}
     (rf : RealFirst M k s e.ret xs ls) :
     progPCs xs ls = (List.range 35).map
       (fun j => ltbImg.start r.base + BitVec.ofNat 64 (4 * j)) := by
-  have live := phys.bind x.2 top
+  have live := phys.bind x.2
   obtain ⟨xl, _, chip⟩ := x
   obtain ⟨cfg, cover⟩ := xl.initial chip access
   obtain ⟨ks, l, t, path, fetch, done, first⟩ := rf
@@ -73,12 +70,10 @@ theorem ct0Actual {k₁ k₂ : LinuxK} {s₁ s₂ : State} {e₁ e₂ : LArgs}
     ∀ (M : RealSys) (D : DeploymentConstraints r.os)
       (C : IsaWitness.Std.MemModel.ChipMemConfig),
     Physical r D M C s₁ → Physical r D M C s₂ →
-    Orig OEL0 OTT
-      (ArmFull.Functions.__TopLevel (real := Rat) () : IsaWitness.Std.Kit.Closure.M Unit) →
     ∀ xs₁ ls₁ xs₂ ls₂, RealFirst M k₁ s₁ e₁.ret xs₁ ls₁ → RealFirst M k₂ s₂ e₂.ret xs₂ ls₂ →
       progPCs xs₁ ls₁ = progPCs xs₂ ls₂ := by
-  intro M D C ph₁ ph₂ top xs₁ ls₁ xs₂ ls₂ rf₁ rf₂
-  rw [sidePCs X.left X.access.1 ph₁ top rf₁, sidePCs X.right X.access.2 ph₂ top rf₂]
+  intro M D C ph₁ ph₂ xs₁ ls₁ xs₂ ls₂ rf₁ rf₂
+  rw [sidePCs X.left X.access.1 ph₁ rf₁, sidePCs X.right X.access.2 ph₂ rf₂]
 
 /-- **CT0**: the contract for every X pair. -/
 theorem ct0Contract {k₁ k₂ : LinuxK} {s₁ s₂ : State} {e₁ e₂ : LArgs} :
