@@ -1,0 +1,50 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Interrupt.Site
+
+@[expose] public noncomputable section
+namespace CertiFFI.Card.Interrupt.Replay
+open IsaWitness.Std IsaWitness.ModelIface.Model
+open IsaWitness.Forms
+set_option autoImplicit false
+
+variable {Rel : State → State → Prop}
+  {Stop : State → State → State → exception → State → Prop}
+  {R : List Loc} {okCall : {α : Type} → State → Call α → Prop}
+
+open IsaWitness.Forms.Impl.BtiStep (cases caseOff bumps decodePrefix)
+open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+
+private theorem unbumps {ks : List Nat} {p : Prog} {W : List Loc}
+    (h : (bumps ks p).Writes W) : p.Writes W := by
+  induction ks with
+  | nil => exact h
+  | cons k ks ih => cases h with | bump h => exact ih h
+
+theorem accessSite {real : Type} [Sail.SailReal real] {r : State}
+    {f : Form} (d : FormData f) (x : d.Fields) (lim : Limits)
+    (data : Export.data f = some d) (st : Static lim d)
+    (sub : lim.reads ⊆ R) (floor : f.seeFloor = none) (pos : 0 < f.seeIndex)
+    (kit : Kit Rel Stop R replayWrites @okCall) (bt : r.regs.PSTATE.BTYPE = 0#2)
+    (wr : ∀ l ∈ d.writes, l ∈ replayWrites)
+    {ks : List Nat} {E : IsaWitness.Forms.Impl.BtiStep.ExecSpec d.Fields}
+    (eq : d.cases = cases E f.seeIndex ks)
+    {op : MemOp} {allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop}
+    (calls : GprCalls Rel Stop (fun s => s = Register.SEE.set f.seeIndex r.regs) op @allow)
+    (shape : AccessProgram (fun s => s = Register.SEE.set f.seeIndex r.regs) @allow op (E.prog x)) :
+    Site real Rel Stop R @okCall r (d.encode x) := by
+  refine ⟨f,d,lim,x,data,st,sub,rfl,floor,pos,?_⟩
+  intro c hc
+  rw [eq] at hc
+  have small := kit.restrict (S := d.reads) fun l hl => sub (st.reads l hl)
+  apply Ready.atCases small bt _ hc (x := x)
+  have w : (E.prog x).Writes replayWrites := by
+    have v := I0.valid f d (by rw [hI0]; exact data)
+    have off := v.writes_ok (caseOff E f.seeIndex ks) (by rw [eq]; exact .head _) real x
+    change (decodePrefix f.seeIndex ks (E.prog x)).Writes d.writes at off
+    cases off with | setRegs _ body =>
+      exact IsaWitness.Std.BtiStep.writes_mono wr (unbumps (ks := ks) body)
+  exact ⟨w,fun rd fr safe => fitsAccess small calls shape rd fr w safe⟩
+
+end CertiFFI.Card.Interrupt.Replay
+end
