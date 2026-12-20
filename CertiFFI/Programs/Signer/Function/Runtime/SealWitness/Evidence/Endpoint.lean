@@ -66,12 +66,16 @@ structure Endpoint (p : Point) (m : Bytes) : Prop where
   rseq : ∀ i < 8, m (ProcessChecks.base + 8 + BitVec.ofNat 64 i) = 0
   frames : ∃ y z, wordIn m p.gpr[29] y ∧ wordIn m y z ∧ wordIn m (z + 8) (addr record Facts.sealOff)
 
-theorem atGoal (D : DeploymentConstraints record.os) {xs : List State}
-    (pre : Steps state xs s) (early : ∀ u ∈ xs, u.regs._PC ≠ goalPC)
-    (visit : Visit (layout goalPC) state p m s)
+/-- The comparator's actual entry facts, independently of the launch
+history and of the later card window. -/
+theorem entryFactsAtGoal (visit : Visit (layout goalPC) state p m s)
     (pc : s.regs._PC = goalPC) (enc : s.regs.«__ThisInstrEnc» = .__A64)
     (endpt : Endpoint p m) :
-    Paths.Joint (setup tables) (input tables) record D comparatorImage := by
+    s.regs.PSTATE.EL = 0#2 ∧ IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend s.regs ∧
+    CardEntryS goalPC p.gpr[0] p.gpr[1] s ∧
+    LinuxQuiet (record.tidOf record.main) (SignerFootprint record) kernel (userSide s) ∧
+    ∃ a b c d e f g h, CardEntryU a b c d e f g h goalPC p.gpr[0] p.gpr[1] p.gpr[30]
+      record.base comparatorImage (userSide s) := by
   have tr := visit.track
   have ready : Ready s goalPC p.word := by rw [← pc,tr.ready.atPC]; exact tr.ready
   have sys := system (pa := p.gpr[0]) (pb := p.gpr[1]) ready tr.sep
@@ -83,16 +87,25 @@ theorem atGoal (D : DeploymentConstraints record.os) {xs : List State}
     (visit.bt endpt.clear) tr.walks (fun i hi =>
       (atByte visit (codePage ⟨i,hi⟩)).trans (congrArg some (endpt.text i hi)))
     (fun v hv i hi => Option.isSome_iff_exists.mpr ⟨_,atByte visit (endpt.args v hv i hi)⟩)
-  obtain ⟨y,z,xy,yz,mark⟩ := endpt.frames
-  have chain := sealChain s p.gpr[29] y z (by rw [visit.gpr]) (atWord visit xy) (atWord visit yz)
-    (atWord visit mark)
   have csPage : ∀ i : Fin 8, (pageClass (page (ProcessChecks.base + 8 + BitVec.ofNat 64 i.val))).isSome :=
     by decide +kernel
   have quiet := quietAt (s := s) (fun i hi =>
     (atByte visit (csPage ⟨i,hi⟩)).trans (congrArg some (endpt.rseq i hi)))
-  exact jointAtEntry record D comparatorImage kernel (by rfl) pre ready.el a b c d e f g h
+  exact ⟨ready.el,ready.quiet,sys,quiet,a,b,c,d,e,f,g,h,ent⟩
+
+theorem atGoal (D : DeploymentConstraints record.os) {xs : List State}
+    (pre : Steps state xs s) (early : ∀ u ∈ xs, u.regs._PC ≠ goalPC)
+    (visit : Visit (layout goalPC) state p m s)
+    (pc : s.regs._PC = goalPC) (enc : s.regs.«__ThisInstrEnc» = .__A64)
+    (endpt : Endpoint p m) :
+    Paths.Joint (setup tables) (input tables) record D comparatorImage := by
+  obtain ⟨level,pending,sys,quiet,a,b,c,d,e,f,g,h,ent⟩ := entryFactsAtGoal visit pc enc endpt
+  obtain ⟨y,z,xy,yz,mark⟩ := endpt.frames
+  have chain := sealChain s p.gpr[29] y z (by rw [visit.gpr]) (atWord visit xy) (atWord visit yz)
+    (atWord visit mark)
+  exact jointAtEntry record D comparatorImage kernel (by rfl) pre level a b c d e f g h
     _ _ _ endpt.distinct endpt.left endpt.right ent chain (footprint endpt.lowA endpt.lowB)
-    joint early quiet isolated sys ready.quiet
+    joint early quiet isolated sys pending
 
 end CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join
 end
