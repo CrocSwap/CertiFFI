@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Arch.Route
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
+variable {bt : ProgramWitness.Boot}
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Arch.L3A.Chain (or_page)
 open ProgramWitness
@@ -65,10 +66,10 @@ theorem target (hc : Low c) (hv : untag v < 2^31)
 
 theorem reach (hc : Low c) (hv : untag v < 2^31)
     (pc : pageClass (vpn v * 4096) = some (w,x)) :
-    walk c v = .ok (3,atWord (2048 + vpn v),pte v,{}) := by
+    walk bt c v = .ok (3,atWord (2048 + vpn v),pte v,{}) := by
   have f := facts hc hv pc
   have hk : vpn v < 0x80000 := by unfold vpn; omega
-  have rd : readDesc (memOf state) c.ee (atWord (2048 + vpn v)) = pte v := by
+  have rd : readDesc (memOf (stateOf bt)) c.ee (atWord (2048 + vpn v)) = pte v := by
     rw [hc.ee,atWord,tableWord _ (by omega),slot,ite_eq_right (by omega),
       ite_eq_right (by omega),ite_eq_right (by omega),ite_eq_left (by omega),Nat.add_sub_cancel_left]
     rfl
@@ -76,7 +77,7 @@ theorem reach (hc : Low c) (hv : untag v < 2^31)
   have out := within hc (a := physAt v) (by unfold physAt; omega)
   have addr : c.descAddr 3 (baseAt (4 + untag v / 2^21)) v = atWord (2048 + vpn v) :=
     lastWord hc hv
-  rcases route hc (v := v) (by omega) with ⟨_,h⟩|⟨h,_⟩
+  rcases route (bt := bt) hc (v := v) (by omega) with ⟨_,h⟩|⟨h,_⟩
   · rw [h,Cfg.walkFrom]
     simp [addr,oa,rd,f.valid,f.typ,f.af,target hc hv pc,out,Cfg.contiguous,f.cont]
   · omega
