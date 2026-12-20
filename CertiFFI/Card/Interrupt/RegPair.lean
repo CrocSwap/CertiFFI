@@ -21,6 +21,8 @@ structure RegPair (obs W : List Loc) (r₀ a₀ : Regs) (r a : State) : Prop whe
   agree : Agree obs r.regs a.regs
   left : Keeps W r₀ r.regs
   right : Keeps W a₀ a.regs
+  written : ∀ l : Loc, (∀ w ∈ W, w.overlaps l = true → w = l) →
+    Agree [l] a₀ a.regs ∨ Agree [l] r.regs a.regs
 
 variable {obs R W : List Loc} {r₀ a₀ : Regs} {r a : State}
 
@@ -33,23 +35,34 @@ theorem Keeps.update {r t : Regs} (h : Keeps W r t) {fp : Footprint} {g : Regs �
     (Facts.agree_of_frames fr (fun w hw => hl w (sub w hw)) t)
 
 theorem RegPair.start (W : List Loc) (e : Agree obs r.regs a.regs) :
-    RegPair obs W r.regs a.regs r a := ⟨e,Keeps.start _ _,Keeps.start _ _⟩
+    RegPair obs W r.regs a.regs r a := ⟨e,Keeps.start _ _,Keeps.start _ _,
+    fun _ _ => .inl IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_refl⟩
 
 theorem RegPair.update (h : RegPair obs W r₀ a₀ r a) (closed : ClosedWrites obs W)
     {g : State → Regs → Regs} {fp : Footprint}
     (fr : ∀ s, fp.Frames (g s)) (sub : ∀ l ∈ fp, l ∈ W)
     (same : Agree fp (g r r.regs) (g a a.regs)) :
     RegPair obs W r₀ a₀ {r with regs := g r r.regs} {a with regs := g a a.regs} := by
-  refine ⟨?_,h.left.update (fr r) sub,h.right.update (fr a) sub⟩
-  intro l hl
-  by_cases e : l ∈ fp
-  · exact same l e
-  have dis : ∀ w ∈ fp, w.overlaps l = false := by
-    intro w hw
-    exact Bool.eq_false_iff.mpr fun ov => e (closed l hl w (sub w hw) ov ▸ hw)
-  have old : Agree [l] r.regs a.regs := by simpa [Agree] using h.agree l hl
-  exact IsaWitness.Forms.TwoRun.agree_frames_pair (fr r) (fr a) dis old l
-    (List.mem_singleton_self l)
+  refine ⟨?_,h.left.update (fr r) sub,h.right.update (fr a) sub,?_⟩
+  · intro l hl
+    by_cases e : l ∈ fp
+    · exact same l e
+    have dis : ∀ w ∈ fp, w.overlaps l = false := by
+      intro w hw
+      exact Bool.eq_false_iff.mpr fun ov => e (closed l hl w (sub w hw) ov ▸ hw)
+    have old : Agree [l] r.regs a.regs := by simpa [Agree] using h.agree l hl
+    exact IsaWitness.Forms.TwoRun.agree_frames_pair (fr r) (fr a) dis old l
+      (List.mem_singleton_self l)
+  · intro l unique
+    by_cases mem : l ∈ fp
+    · right
+      simpa [Agree] using same l mem
+    have away : ∀ w ∈ fp, w.overlaps l = false := by
+      intro w hw
+      exact Bool.eq_false_iff.mpr fun ov => mem (unique w (sub w hw) ov ▸ hw)
+    rcases h.written l unique with kept | paired
+    · exact .inl (Facts.agree_trans kept (Facts.agree_of_frames (fr a) away a.regs))
+    · exact .inr (IsaWitness.Forms.TwoRun.agree_frames_pair (fr r) (fr a) away paired)
 
 abbrev Memory := Std.ExtHashMap Nat (BitVec 8)
 
@@ -71,7 +84,7 @@ theorem replayKit {M : Memory → Memory → Prop}
   · intro site r a label r' h eq
     unfold PreSail.occLabel at eq
     cases eq
-    exact ⟨_,_,rfl,⟨h.1.agree,h.1.left,h.1.right⟩,h.2⟩
+    exact ⟨_,_,rfl,⟨h.1.agree,h.1.left,h.1.right,h.1.written⟩,h.2⟩
 
 end CertiFFI.Card.Interrupt
 end
