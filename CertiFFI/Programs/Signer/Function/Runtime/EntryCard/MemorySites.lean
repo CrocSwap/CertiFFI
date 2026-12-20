@@ -35,6 +35,10 @@ theorem readPairAt (span : SpanAt P v 16 8) (clean : CleanSpan p v 16) (eq : a =
     Allowed P p .MemOp_LOAD (fun d => Mem.Call.readP a 16 d true) :=
   eq.symm ▸ Allowed.loadPair span clean
 
+theorem writePairWAt (span : SpanAt P v 8 8) (eq : a = v) (value : BitVec (8 * 8)) :
+    Allowed P p .MemOp_STORE (fun d => Mem.Call.writeP a 8 d true value) :=
+  eq.symm ▸ Allowed.storePairW value span
+
 theorem writePairAt (span : SpanAt P v 16 8) (eq : a = v) (value : BitVec (16 * 8)) :
     Allowed P p .MemOp_STORE (fun d => Mem.Call.writeP a 16 d true value) :=
   eq.symm ▸ Allowed.storePair value span
@@ -67,7 +71,7 @@ elab "memory_site " h:ident ", " span:term ", " c:term : tactic => withMainConte
       | 0xa9800000 => pure "StpPre"
       | 0xa9400000 => pure "LdpOffset"
       | 0xa8c00000 => pure "LdpPost"
-      | 0xa9000000 => pure "StpOffset"
+      | 0xa9000000 | 0x29000000 => pure "StpOffset"
       | 0x39000000 => pure "StrbImmU"
       | 0x79000000 => pure "StrhImmU"
       | 0xb9000000 | 0xf9000000 => pure "StrImmU"
@@ -88,6 +92,7 @@ elab "memory_site " h:ident ", " span:term ", " c:term : tactic => withMainConte
   let access ← if load then do
       if pair then `(term| readPairAt $span $c ?_)
       else `(term| readAt $span $c (by unfold ScalarSize; decide +kernel) ?_)
+    else if code == 0x29000000 then `(term| writePairWAt $span ?_)
     else if pair then `(term| writePairAt $span ?_)
     else `(term| writeAt $span (by unfold ScalarSize; decide +kernel) ?_)
   if pair || indexed then
