@@ -97,6 +97,6 @@ theorem Segment.thread (e : Edge L p q) (rt : BitVec 5)
     e.half e.next (.same r.frame),by rw [r.gpr,h.gpr,tp,g],
     r.kept.1.1.trans (h.sp.trans sp),by simp [fl],
     h.vector v0 v1 r.kept.1.2.2.2.2.2.2,fun _ => bt,
-    extraKept_trans h.extra r.kept.2,h.content.same r.frame,cp.trans h.fp⟩
+    extraKept_trans h.extra r.kept.2,h.content.same r.frame,fun i hi => (cp i hi).trans (h.fp i hi)⟩
 end CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 end

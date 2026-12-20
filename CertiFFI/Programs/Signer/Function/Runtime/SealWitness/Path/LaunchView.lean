@@ -105,7 +105,7 @@ theorem initialVisit (goal : BitVec 64) {p : Point}
     exact ArchWitness.ready (word ▸ st)
   refine ⟨⟨r,small,separate,fun _ _ h => h.2,⟨?_,fun _ h => normalMapped h,wna⟩,
     .refl _,TwoRunRegAgree.agree_refl _ _⟩,gpr,sp,by simp [fl],by simp [VecAt,v0,v1],
-    fun _ => by decide +kernel,extraKept_refl _,(fun _ h => readMapped h),rfl⟩
+    fun _ => by decide +kernel,extraKept_refl _,(fun _ h => readMapped h),fun _ _ => rfl⟩
   intro a ha
   change ((pageClass (page a)).isSome && wr a) = true at ha
   rw [Bool.and_eq_true] at ha
