@@ -58,7 +58,7 @@ class Generation(unittest.TestCase):
                     for r in (s.split("\t") for s in (TOOLS / "premises.tsv").read_text().splitlines()[1:])}
         rows = list(gen.read(self.tools / SET / "premises.tsv", gen.BASE + " level tie relation"))
         split = {"D-IMAGEUNMOD", "D-SEALRES", "D-LAUNCHSTATE"}
-        self.assertEqual(22, len(rows))
+        self.assertEqual(19, len(rows))
         self.assertTrue(split <= {row[0] for row in rows})
         path = self.tools / SET / "premises.tsv"
         rendered = gen.generate(self.tools, expand=True)[path].decode().splitlines()[1:]
@@ -116,7 +116,8 @@ class Generation(unittest.TestCase):
         self.assertEqual(len(rows), len(fields))
         self.assertFalse(any(key.startswith("outside:") for key in fields))
         self.assertEqual(fields["CardEntryS.btypeNext"], ["GAP", "D-LTBTYPE", "GAP"])
-        self.assertEqual(fields["RunConditions.guard"][0], "direct-covered")
+        self.assertNotIn("RunConditions.guard", fields)
+        self.assertEqual(fields["B1.RseqCsIsolated"][0], "direct-covered")
         self.assertEqual(fields["B2/B3.ResidentX"][0], "support-only")
         self.assertGreater(len(fields["B2/B3.ResidentX"][1].split("|")), 1)
 
@@ -137,8 +138,9 @@ class Generation(unittest.TestCase):
         manifest = list(gen.read(self.tools / SET / "consumers.tsv",
                                  "program elf_sha256 id level target relation check consumer note"))
         self.assertEqual(Counter(r[5] for r in manifest),
-                         {"direct": 3, "support": 36, "external": 19, "GAP": 1})   # boss D2494: + D-SEALRES -> D-SEALRES-OS
-        self.assertEqual(len({r[2] for r in manifest}), 22)
+                         {"direct": 1, "support": 31, "external": 17, "GAP": 1})
+        self.assertEqual(len({r[2] for r in manifest}), 19)
+        self.assertTrue({"D-SEALMARK", "D-CT0LAYOUT", "D-CT0LIMBALIGN"}.isdisjoint(r[2] for r in manifest))
         self.assertEqual({r[2] for r in manifest if r[5] == "GAP"}, {"D-LTBTYPE"})
 
     def test_mixed_relations(self):
@@ -184,7 +186,7 @@ class Generation(unittest.TestCase):
             ("templates.tsv", "@facts:Signer.", "@facts:Signer.noSuchFact."),
             ("templates.tsv", "D-LTBTYPE.py", "OPEN"),
             ("edges.tsv", "\texternal\t", "\tdirect\t"),
-            ("edges.tsv", "D-SEALMARK", "D-VHE"),
+            ("edges.tsv", "D-LAUNCHSTATE", "D-VHE"),
             ("edges.tsv", "\tsupport\t", "\tbogus\t"),
         ]
         for name, before, after in cases:

@@ -1105,7 +1105,7 @@ if scenario("misc"):
     for plant in (False, True):
         if plant:
             write(d, sem, original.replace(fold, "mkConst ``True"))
-        r = subprocess.run(["bash", "tools/test-selected-ow.sh"], cwd=d, capture_output=True,
+        r = subprocess.run(["bash", "CertiFFI/Programs/Signer/Checks/test-selected-ow.sh"], cwd=d, capture_output=True,
                            text=True, timeout=90)
         label = "selected Ow " + ("reject missing parent fold" if plant else "same-view controls")
         ok = (r.returncode != 0 and r.stdout.count("parent detached:") == 2) if plant else r.returncode == 0
@@ -1362,7 +1362,9 @@ if scenario("evidence-a"):
         ok = r.returncode != 0 and all(n in o for n in needles)
         print(f"{'PASS' if ok else 'MISS'} evidence: {name}: {what}")
         if not ok: FAILS.append(f"evidence/{name} {what}: expected rc!=0 with {needles}; got rc {r.returncode}:\n{o}")
-    # D-SEALMARK retired under D2776/D2778.
+    # D2776 removed the seal test which used to restore the D-DATASLOT plant.
+    write(d, "tools/facts/signer.tsv", good)
+    relock_test(d)
     # Doug D2396 (D2311 L4 option A): post-seal vDSO reach must be D-VDSO's named functions; a check that no longer
     # names clock_gettime FAILs (the post-seal closure reaches it via the allocator's free path)
     vp = os.path.join(d, "tools", "evidence", "check", "D-VDSO.py")
@@ -1581,7 +1583,12 @@ if scenario("evidence-b"):
     trustplant("retired id that is a row", " ".join(tcm.trust_cover(["D-A"], TK, {"D-A"}, {}, {}, {"D-A": "x"})[0]), "listed retired")
     trustplant("refs expand the D-R1-* wildcard and skip self (reviewer-2 LOW-1)", tcm.trust_refs("D-R1-* and D-R1-KSM, R-3; M-MEMCOVER; D-TRUSTV.",
                ["D-TRUSTV"], ["D-R1-KSM", "D-R1-NEW", "D-VHE"]) == ["D-R1-KSM", "D-R1-NEW", "M-MEMCOVER", "R-3"], None)
-    # D-TRUSTV/D-TRUSTVL scripts retired under D2776/D2778.
+    # D2776 removed the bundle scripts. Exercise the missing check via the classifier.
+    premises, required, gated = tcm.trust_inputs(d)
+    kinds = {key: row[1] for key, row in premises.items()}
+    trustplant("cited row loses its check",
+               " ".join(tcm.trust_cover(["D-NOPTRACE"], kinds, required - {"D-NOPTRACE"}, gated)[0]),
+               "conjunct row D-NOPTRACE")
     # reviewer-2 LOW-2: a policy required only by another profile does not cover a signer conjunct
     import unittest.mock
     original = tcm.deployment_inputs(d)
@@ -2488,30 +2495,88 @@ if scenario("ladder"):
 # D2466 K6 (Doug D2464, provisional; design runtime-arch): C-cover (coverage half) maps every (claim, premise, conjunct) of
 # _common.trust_refs to a tools/conjuncts.tsv row whose source is CHK/LIVE, a vocab lemma, or OPEN/ATTESTED (INFO)
 if scenario("bridge"):
-    d = os.path.join(BASE, "bridge")   # light copy (C-cover reads tools/ only)
-    own_rmtree(d)
-    os.makedirs(d)
-    shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(d, "tools"))
-    package_link(d)
+    from pathlib import Path
+
     def bexpect(what, ok, detail):
         print(f"{'PASS' if ok else 'MISS'} bridge: {what}")
         if not ok:
             FAILS.append(f"bridge: {what}:\n{detail}")
-    relock_test(d)
-    rc, out = gates(d, "C-cover", "--no-semantic")
-    bexpect("C-cover passes the real table (mkconjuncts.py --check agrees)",
-            "C-cover: OK" in out and subprocess.run(
-                [sys.executable, os.path.join(d, "tools", "mkconjuncts.py"), "--check"], capture_output=True).returncode == 0,
-            out[-1500:])
-    # D2776 retired D-TRUSTV/D-TRUSTVL; all active entry claims have premises=- and empty conjuncts.tsv.
-    T = open(os.path.join(d, "tools", "conjuncts.tsv"), encoding="utf-8").read()
+
+    # mkconjuncts writes a flat tools/ table. Run it in a private tree and
+    # compare its output with the registered owner table.
+    d = Path(BASE) / "bridge"
+    shutil.copytree(Path(ROOT) / "tools", d / "tools")
+    for manifest in Path(ROOT).glob("CertiFFI/Programs/*/Evidence/records.tsv"):
+        for name in ("Evidence", "Checks"):
+            src = manifest.parents[1] / name
+            if src.is_dir():
+                shutil.copytree(src, d / src.relative_to(ROOT))
+    package_link(d)
+    shutil.copy(Path(ROOT) / "lean-toolchain", d)
+    subprocess.run([sys.executable, "-I", d / "tools/mkconjuncts.py"], check=True)
+    t = d / "CertiFFI/Programs/Signer/Evidence"
+    table = t / "conjuncts.tsv"
+    generated = d / "tools/conjuncts.tsv"
+    rc, out = gates(ROOT, "C-cover", "--no-semantic")
+    bexpect("C-cover passes the real table and mkconjuncts agrees",
+            "C-cover: OK" in out and generated.read_bytes() == table.read_bytes(), out[-1500:])
+    generated.unlink()  # no shadow of the owner table in the fixture
+    # D2776: the old heads are gone. Exercise the parser, classifier and
+    # diagnostics on compact synthetic bundles in the private tree.
+    SG, LC = "X.component", "X.launched"
+    with (t / "claims.tsv").open("a") as f:
+        for claim, premise in [(SG, "D-TRUSTV"), (LC, "D-TRUSTVL")]:
+            f.write(f"{claim}\tShape\tsigner-v2\t{premise}\tfixture\tPROVED\tw\t-\tjoint\n")
+    with (t / "premises.tsv").open("a") as f:
+        f.write("D-TRUSTV\tdeployment-premise\t-\tR-3 D-TRUSTVL\ttest\tD-NOPTRACE\ttest\tretiring\n")
+        f.write("D-TRUSTVL\tdeployment-premise\t-\tR-3 D-NOPERF D-VDSO D-VHE D-RSEQ\ttest\t"
+                "D-SIGNERLAUNCH D-SEALRES D-EXTDEBUG\ttest\tretiring\n")
+    T = table.read_text().splitlines()[0] + "\n"
+    T += f"{SG}\tD-TRUSTV\tD-TRUSTVL\tOPEN:D-TRUSTVL\n"
+    for ref, source in [("D-NOPERF", "M-MEMCOVER"), ("R-3", "lemma:IsaWitness.Std.Cycle.NoSuchLemma"),
+                        ("D-VDSO", "maybe"), ("D-VHE", "D-VHE"), ("D-VHE", "D-VHE"),
+                        ("D-RSEQ", "UNCLASSIFIED"), ("D-SEALRES", "OPEN:D-SEALRES"),
+                        ("D-EXTDEBUG", "ATTESTED:D-EXTDEBUG")]:
+        T += f"{LC}\tD-TRUSTVL\t{ref}\t{source}\n"
     T += "X.cNone\tD-TRUSTV\tD-VHE\tD-VHE\n"
-    write(d, "tools/conjuncts.tsv", T)
-    relock_test(d)
+    table.write_text(T)
+    subprocess.run([sys.executable, "-I", d / "tools/owner-draft.py", d, "--write"],
+                   check=True, stdout=subprocess.DEVNULL)
+    # Only the owner index changed among lock inputs in this private fixture.
+    lock = d / "tools/lock.tsv"
+    rows = [line.split("\t") for line in lock.read_text().splitlines()]
+    for row in rows:
+        if row[1] == "tools/owner-index.tsv":
+            row[2] = hashlib.sha256((d / row[1]).read_bytes()).hexdigest()
+    lock.write_text("".join("\t".join(row) + "\n" for row in rows))
     rc, out = gates(d, "C-cover", "--no-semantic")
-    bexpect("C-cover fails a stale conjuncts.tsv row",
-            "C-cover: FAIL" in out and "tools/conjuncts.tsv: X.cNone / D-TRUSTV / D-VHE is no conjunct of a citable or OPEN claim (stale row)" in out,
+    need = [f"{SG}: conjunct R-3 of premise D-TRUSTV has no tools/conjuncts.tsv row",
+            f"{SG}: conjunct D-NOPTRACE of premise D-TRUSTV has no tools/conjuncts.tsv row",
+            f"{LC}: conjunct D-NOPERF (premise D-TRUSTVL): source M-MEMCOVER has no CHK/LIVE evidence",
+            f"{LC}: conjunct R-3 (premise D-TRUSTVL): lemma IsaWitness.Std.Cycle.NoSuchLemma is not a Lean name",
+            f"{LC}: conjunct D-VDSO (premise D-TRUSTVL): source 'maybe' is no premises.tsv id",
+            f"{LC}: conjunct D-RSEQ (premise D-TRUSTVL): source 'UNCLASSIFIED' is no premises.tsv id",
+            f"tools/conjuncts.tsv: {LC} / D-TRUSTVL / D-VHE listed twice",
+            "tools/conjuncts.tsv: X.cNone / D-TRUSTV / D-VHE is no conjunct of a citable or OPEN claim (stale row)"]
+    bexpect("C-cover fails an unmapped or newly cited conjunct, a source without CHK/LIVE evidence, an invented "
+            "lemma, a bad or unclassified source, a duplicate and a stale row",
+            "C-cover: FAIL" in out and all(n in out for n in need), "missing: " + str([n for n in need if n not in out]) + "\n" + out[-2500:])
+    bexpect("C-cover reports a claim-cited bundle inside another bundle as INFO bundle-in-bundle",
+            f"INFO {SG}: conjunct D-TRUSTVL of premise D-TRUSTV is itself a premise a claim cites (bundle-in-bundle)" in out,
             out[-1500:])
+    bexpect("C-cover reports a retired id still mentioned in a live bundle as INFO stale mention",
+            f"INFO {LC}: premise D-TRUSTVL still mentions the retired id D-SIGNERLAUNCH (stale mention)" in out, out[-1500:])
+    # Count the launched claim's planted rows independently, including split premises.
+    sources = [line.split("\t")[3] for line in T.splitlines() if line.startswith(LC + "\t")]
+    opened = sum(src.startswith("OPEN:") for src in sources)
+    attested = sum(src.startswith("ATTESTED:") for src in sources)
+    summary = [line.strip() for line in out.splitlines()
+               if line.strip().startswith(f"INFO {LC}: ") and " conjuncts: " in line]
+    suffix = f", {opened} OPEN, {attested} ATTESTED (OPEN and ATTESTED are not checked)"
+    bexpect("C-cover counts OPEN and ATTESTED as INFO, never as checked",
+            opened > 0 and attested > 0 and len(summary) == 1 and summary[0].endswith(suffix),
+            f"expected launched summary ending in {suffix!r}\n{out[-1500:]}")
+
 
 # Doug D2589: C-bridge is a coverage report under gates.py --release: it prints the table and never fails
 if scenario("cbridge"):
