@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Entry.Canonical.Walk.Scope
+public import CertiFFI.Card.Interrupt.Allowed
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical.Walk
 open CertiFFI.Programs.Signer.Runtime.SealWitness.Path
@@ -15,45 +16,70 @@ open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Ste
 set_option autoImplicit false
 open CertiFFI.Card.Walk (Visits cycleEdge)
 
+open CertiFFI.Card.Interrupt.Replay (Unchanged)
+
 /-- A run retaining each local invariant at its actual pre-state. The
 indices are local to the phase, so branch gaps require no dummy steps. -/
-def Marked (C : Context) (I : Nat → State → Prop) (lo hi : Nat) (s t : State) : Prop :=
-  Visits C.main C.k (fun p => ∃ i, lo ≤ i ∧ i < hi ∧ I i p.pre) s t
+def Marked (C : Context) (I : Nat → State → Prop) (lo hi : Nat) (s t : State)
+    (stores : List Nat := []) : Prop :=
+  Visits C.main C.k (fun p => ∃ i, lo ≤ i ∧ i < hi ∧ I i p.pre ∧ (i ∉ stores → Unchanged p)) s t
 
 def LocalForms (C : Context) (P : VA → Prop) (Config : LinuxK → State → Prop)
-    (I : Nat → State → Prop) (lo hi : Nat) : Prop :=
-  ∀ i, lo ≤ i → i < hi → ∀ p : RunStep, I i p.pre → cycleEdge C.main C.k p .user C.k →
+    (I : Nat → State → Prop) (lo hi : Nat) (stores : List Nat := []) : Prop :=
+  ∀ i, lo ≤ i → i < hi → ∀ p : RunStep, I i p.pre → (i ∉ stores → Unchanged p) →
+    cycleEdge C.main C.k p .user C.k →
     CertiFFI.Card.Interrupt.Form P Config C.k p
 
 namespace Marked
 variable {C : Context} {I : Nat → State → Prop} {i j l : Nat} {s t u : State}
   {W P : VA → Prop} {Config : LinuxK → State → Prop}
 
-theorem one (run : C.Run W 1 s t) (h : I i s) : Marked C I i (i+1) s t := by
+theorem one (run : C.Run W 1 s t) (h : I i s) (stores : List Nat := [])
+    (ok : i ∈ stores ∨ W = fun _ => False := by first | exact .inr rfl | exact .inl (by decide)) :
+    Marked C I i (i+1) s t stores := by
   obtain ⟨_,seg⟩ := run.steps
   obtain ⟨_,_,path⟩ := seg.path
-  apply Visits.one path seg.len
-  intro p pre _
-  exact ⟨i,Nat.le_refl _,Nat.lt_succ_self _,pre.symm ▸ h⟩
+  have len := seg.len
+  apply Visits.ofPath path
+  intro p hp _
+  have same : p.pre = s := by
+    cases path with
+    | nil => cases hp
+    | @cons _ _ _ _ _ q _ tail _ _ eq _ _ =>
+      have nil : tail = [] := List.eq_nil_of_length_eq_zero (by rw [List.length_cons] at len; omega)
+      subst tail
+      cases List.mem_singleton.mp hp
+      exact eq
+  refine ⟨i,Nat.le_refl _,Nat.lt_succ_self _,same.symm ▸ h,?_⟩
+  intro no v low
+  apply Classical.byContradiction
+  intro diff
+  obtain ⟨left,right,eq⟩ := List.append_of_mem hp
+  obtain ⟨_,bad,_⟩ := seg.writes left p right eq v low diff
+  rw [ok.resolve_left no] at bad
+  exact bad
 
-theorem append (a : Marked C I i j s t) (b : Marked C I j l t u) (left : i ≤ j := by decide)
-    (right : j ≤ l := by decide) : Marked C I i l s u := by
+variable {stores : List Nat}
+
+theorem append (a : Marked C I i j s t stores) (b : Marked C I j l t u stores) (left : i ≤ j := by decide)
+    (right : j ≤ l := by decide) : Marked C I i l s u stores := by
   unfold Marked at *
   refine Visits.append (a.map ?_) (b.map ?_)
-  · rintro p _ ⟨n,lo,hi,h⟩
-    exact ⟨n,lo,Nat.lt_of_lt_of_le hi right,h⟩
-  · rintro p _ ⟨n,lo,hi,h⟩
-    exact ⟨n,Nat.le_trans left lo,hi,h⟩
+  · rintro p _ ⟨n,lo,hi,h,clean⟩
+    exact ⟨n,lo,Nat.lt_of_lt_of_le hi right,h,clean⟩
+  · rintro p _ ⟨n,lo,hi,h,clean⟩
+    exact ⟨n,Nat.le_trans left lo,hi,h,clean⟩
 
-theorem push (a : Marked C I i j s t) (b : C.Run W 1 t u) (h : I j t)
-    (le : i ≤ j := by decide) : Marked C I i (j+1) s u :=
-  a.append (one b h) le (Nat.le_succ _)
+theorem push (a : Marked C I i j s t stores) (b : C.Run W 1 t u) (h : I j t)
+    (le : i ≤ j := by decide)
+    (ok : j ∈ stores ∨ W = fun _ => False := by first | exact .inr rfl | exact .inl (by decide)) : Marked C I i (j+1) s u stores :=
+  a.append (one b h stores ok) le (Nat.le_succ _)
 
-theorem supplied (a : Marked C I i j s t) (forms : LocalForms C P Config I i j) :
+theorem supplied (a : Marked C I i j s t stores) (forms : LocalForms C P Config I i j stores) :
     Supplied C.main P Config C.k s t := by
   apply Visits.map a
-  rintro p edge ⟨n,lo,hi,h⟩
-  exact supplyOfForm (forms n lo hi p h edge)
+  rintro p edge ⟨n,lo,hi,h,clean⟩
+  exact supplyOfForm (forms n lo hi p h clean edge)
 
 end Marked
 

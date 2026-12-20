@@ -43,7 +43,7 @@ structure Allocated (xi : XI r e k s) (a : IscRt) (u t : State) : Prop where
   cur : (caller xi).At 26 t
   post : Callees.allocPost r (allocArgs r a u) k u t
   marked : ∃ m, Marked (caller xi) (Front (caller xi) (args e.a r.base s)) 0 13 s m ∧
-    Marked (caller xi) (Saving (caller xi) (mainArgs r e s)) 13 24 m u
+    Marked (caller xi) (Saving (caller xi) (mainArgs r e s)) 13 24 m u [13,14,15,16]
   xa : Callees.XA r (SignerFootprint r) (allocArgs r a u) k u
   visits : ∀ Config, Coverage r.main (SignerFootprint r) Config k u (allocArgs r a u).g0[30] →
     Supplied r.main (SignerFootprint r) Config k u t

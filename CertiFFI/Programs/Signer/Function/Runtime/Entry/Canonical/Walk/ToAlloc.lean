@@ -35,7 +35,7 @@ theorem toAlloc (h : Front C e 0 s) (loads : Input e s) (view : View s e.V)
     (space : StackSpace (toMain e) s) (base : C.base = e.b + isCanonicalOff)
     (lo : (e.b + allocOff).toNat < 2^55) (site : C.code (e.b + allocOff) v) :
     ∃ t, C.Run (toMain e).foot 24 s t ∧
-      (∃ u, Marked C (Front C e) 0 13 s u ∧ Marked C (Saving C (toMain e)) 13 24 u t) ∧
+      (∃ u, Marked C (Front C e) 0 13 s u ∧ Marked C (Saving C (toMain e)) 13 24 u t [13,14,15,16]) ∧
       AtAlloc C (toMain e) v t := by
   obtain ⟨_,a,ma,h13⟩ := takeBranch h loads view pass
   obtain ⟨_,b,mb,h17⟩ := saveFrame h13 safe (space.keep a.walk)
