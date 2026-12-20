@@ -9,7 +9,7 @@ moreLeanArgs = ["-j1", "-M12288", "-EhasSorry"]
 [[require]]
 name = "IsaWitness"
 git = "/home/doug/fleet/repos/IsaWitness"
-rev = "b24a093b9d7fb41552d2fcc58f6e9ceed554df80"
+rev = "a3d7e60d90887d8cf94cee436c4d4bb1533d30df"
 
 [[require]]
 name = "OSWitness"
