@@ -22,7 +22,7 @@ private theorem unbumps {ks : List Nat} {p : Prog} {W : List Loc}
   | cons k ks ih => cases h with | bump h => exact ih h
 
 theorem accessSite {real : Type} [Sail.SailReal real] {r : State}
-    {f : Form} (d : FormData f) (x : d.Fields) (lim : Limits)
+    {f : IsaWitness.Std.Form} (d : FormData f) (x : d.Fields) (lim : Limits)
     (data : Export.data f = some d) (st : Static lim d)
     (sub : lim.reads ⊆ R) (floor : f.seeFloor = none) (pos : 0 < f.seeIndex)
     (kit : Kit Rel Stop R replayWrites @okCall) (bt : r.regs.PSTATE.BTYPE = 0#2)
@@ -31,6 +31,7 @@ theorem accessSite {real : Type} [Sail.SailReal real] {r : State}
     (eq : d.cases = cases E f.seeIndex ks)
     {op : MemOp} {allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop}
     (calls : GprCalls Rel Stop (fun s => s = Register.SEE.set f.seeIndex r.regs) op @allow)
+    (late : LateCalls (fun s => s = Register.SEE.set f.seeIndex r.regs) r.mem op @allow)
     (shape : AccessProgram (fun s => s = Register.SEE.set f.seeIndex r.regs) @allow op (E.prog x)) :
     Site real Rel Stop R @okCall r (d.encode x) := by
   refine ⟨f,d,lim,x,data,st,sub,rfl,floor,pos,?_⟩
@@ -44,7 +45,7 @@ theorem accessSite {real : Type} [Sail.SailReal real] {r : State}
     change (decodePrefix f.seeIndex ks (E.prog x)).Writes d.writes at off
     cases off with | setRegs _ body =>
       exact IsaWitness.Std.BtiStep.writes_mono wr (unbumps (ks := ks) body)
-  exact ⟨w,fun rd fr safe => fitsAccess small calls shape rd fr w safe⟩
+  exact ⟨w,(fun rd fr safe => fitsAccess small calls shape rd fr w safe),lateAccess late shape⟩
 
 end CertiFFI.Card.Interrupt.Replay
 end

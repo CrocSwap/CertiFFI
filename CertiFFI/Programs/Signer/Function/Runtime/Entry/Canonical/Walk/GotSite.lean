@@ -60,11 +60,13 @@ theorem gotSite {p : RunStep} {m : State}
     (kit : Kit Rel Stop R replayWrites @okCall) (sub : loadLimits.reads ⊆ R)
     (bt : m.regs.PSTATE.BTYPE = 0#2)
     (calls : GprCalls Rel Stop (fun x => x = Register.SEE.set LdrImmU.form.seeIndex m.regs)
-      .MemOp_LOAD (@Allowed (SignerFootprint r) p .MemOp_LOAD)) :
+      .MemOp_LOAD (@Allowed (SignerFootprint r) p .MemOp_LOAD))
+    (late : LateCalls (fun x => x = Register.SEE.set LdrImmU.form.seeIndex m.regs)
+      m.mem .MemOp_LOAD (@Allowed (SignerFootprint r) p .MemOp_LOAD)) :
     Replay.Site Rat Rel Stop R @okCall m (word 29) := by
   rw [← enc_29]
   have span := gotSpan w h regs
-  exact ldrSite kit sub bt x29 calls (fun bad => ((by decide : x29.Rn.toNat ≠ 31) bad).elim)
+  exact ldrSite kit sub bt x29 calls late (fun bad => ((by decide : x29.Rn.toNat ≠ 31) bad).elim)
     (.load (.inr (.inr (.inr rfl))) span (clean.span span))
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical.Walk

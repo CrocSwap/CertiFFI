@@ -26,7 +26,7 @@ theorem orrSite (kit : Kit Rel Stop R replayWrites @okCall)
   refine ⟨_,Orr.data,logicLimits,x,rfl,st,sub,rfl,by decide +kernel,by decide +kernel,?_⟩
   intro c hc
   apply Ready.atCases (kit.restrict fun l hl => sub (st.reads l hl)) bt _ hc (x := x)
-  change Ready _ _ _ _ _ (execProg _ _ _ _)
+  change Ready _ _ _ _ _ _ (execProg _ _ _ _)
   unfold execProg
   split
   · exact Ready.fault
