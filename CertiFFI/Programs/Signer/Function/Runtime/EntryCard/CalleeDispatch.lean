@@ -20,13 +20,14 @@ set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
 variable {r : LaunchRecord} {P : VA → Prop} {Config : LinuxK → State → Prop}
-    {k : LinuxK} {s : State}
+    {k : LinuxK} {s entry : State}
 
 private theorem comparatorRows
-    (dispatch : ∀ {p w}, RowEvidence P p w → SiteProof P p w ∨ w = words 34 →
-      CertiFFI.Card.Interrupt.Form P Config k p) : ComparatorSites P Config k := by
-  intro i hi p ref pair bt next start ended clean
-  apply dispatch (w := words i) ⟨ref,(fun _ hi => clean _ (ref.byteLow hi)),bt,next,plainComparator hi,nonRaiserComparator hi,Words.invNoLs64,Words.invNoLs64_sub,start,ended⟩
+    (dispatch : ∀ {p w}, RowEvidence P p w →
+      (IsaWitness.Std.Translate.el0FetchPA? entry p.pre.regs._PC).isSome → SiteProof P p w ∨ w = words 34 →
+      CertiFFI.Card.Interrupt.Form P Config k p) : ComparatorSites P Config k entry := by
+  intro i hi p got ref pair bt next start ended clean
+  apply dispatch (w := words i) ⟨ref,(fun _ hi => clean _ (ref.byteLow hi)),bt,next,plainComparator hi,nonRaiserComparator hi,Words.invNoLs64,Words.invNoLs64_sub,start,ended⟩ got
   have groups : ∀ j ∈ List.range 35,
       j ∈ [0,1,12,15] ∨ j ∈ [2,3,4,5,6,7,8,9,10,11,13,14,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33] ∨
       j = 34 := by decide +kernel
@@ -39,10 +40,10 @@ private theorem comparatorRows
     exact (comparatorRegisters h.kit h.reads h.bt reg).atInput h.kit a
   · exact .inr rfl
 
-theorem Dispatch.comparator (dispatch : Dispatch P Config k) : ComparatorSites P Config k := by
+theorem Dispatch.comparator (dispatch : Dispatch P Config k entry) : ComparatorSites P Config k entry := by
   apply comparatorRows
-  intro p w row cases
-  apply dispatch row
+  intro p w row got cases
+  apply dispatch row got
   rcases cases with site | rfl
   · exact .inl site
   · exact .inr .comparator
@@ -50,10 +51,11 @@ theorem Dispatch.comparator (dispatch : Dispatch P Config k) : ComparatorSites P
 /-- Standalone comparison never reads a system register. -/
 theorem comparatorOfResidue
     (plain : ∀ {p w}, RowEvidence P p w → ReplayResidue P p w →
-      CertiFFI.Card.Interrupt.Form P Config k p) : ComparatorSites P Config k := by
+      (IsaWitness.Std.Translate.el0FetchPA? entry p.pre.regs._PC).isSome →
+      CertiFFI.Card.Interrupt.Form P Config k p) : ComparatorSites P Config k entry := by
   apply comparatorRows
-  intro p w row cases
-  apply plain row
+  intro p w row got cases
+  refine plain row ?_ got
   rcases cases with site | rfl
   · exact site.residue
   · exact BranchWord.comparator.residue
@@ -70,12 +72,14 @@ private theorem tableCode {a : CertiFFI.Card.Walk.Table} {i : Nat} {p : RunStep}
   rw [cur.pc]
   exact valid.clear i hi j hj
 
-theorem Dispatch.alloc (dispatch : Dispatch P Config k) {e : Alloc.Ent}
-    (x : XA r P e k s) : TableForms (allocTable e) r.main P Config k s := by
+theorem Dispatch.alloc (dispatch : Dispatch P Config k entry) {e : Alloc.Ent}
+    (x : XA r P e k s)
+    (fetch : ∀ i < 27, (IsaWitness.Std.Translate.el0FetchPA? entry (e.pcAt i)).isSome) : TableForms (allocTable e) r.main P Config k s := by
   intro i hi p cur frame edge
   change i < 27 at hi
   apply dispatch (.ofReady (x.reference hi cur edge) cur.cur.ready
     (tableCode x.valid hi cur frame (x.reference hi cur edge)) cur.cur.bt (nonRaiserAlloc hi) (plainAlloc hi))
+    (by rw [cur.pc]; exact fetch i hi)
   have groups : ∀ j ∈ List.range 27,
       j ∈ [0,1,10,13,14,15,17,18,19,20,22,23,24,25] ∨ j ∈ [2,4,5,6,7,8,9,11,12,21] ∨
       j ∈ [3,16,26] := by decide +kernel
@@ -103,12 +107,14 @@ theorem Dispatch.alloc (dispatch : Dispatch P Config k) {e : Alloc.Ent}
     exact (allocRegisters h.kit h.reads h.bt reg).atInput h.kit a
   · exact .inr (.alloc control)
 
-theorem Dispatch.free (dispatch : Dispatch P Config k) {e : FreeObj.Ent}
-    (x : XF r P e k s) : TableForms (freeTable e) r.main P Config k s := by
+theorem Dispatch.free (dispatch : Dispatch P Config k entry) {e : FreeObj.Ent}
+    (x : XF r P e k s)
+    (fetch : ∀ i < 30, (IsaWitness.Std.Translate.el0FetchPA? entry (e.pcAt i)).isSome) : TableForms (freeTable e) r.main P Config k s := by
   intro i hi p cur frame edge
   change i < 30 at hi
   apply dispatch (.ofReady (x.reference hi cur edge) cur.cur.ready
     (tableCode x.valid hi cur frame (x.reference hi cur edge)) cur.cur.bt (nonRaiserFree hi) (plainFree hi))
+    (by rw [cur.pc]; exact fetch i hi)
   have groups : ∀ j ∈ List.range 30,
       j ∈ [0,12,15,16,18,22,23,24,25,27] ∨ j ∈ [1,2,4,6,9,10,11,13,14,20,26] ∨
       j ∈ [3,5,7,8,17,19,21,28,29] := by decide +kernel

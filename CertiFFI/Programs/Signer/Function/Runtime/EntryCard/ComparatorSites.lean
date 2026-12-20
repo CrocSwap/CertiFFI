@@ -39,8 +39,9 @@ def PairAt (P : VA → Prop) (i : Nat) (s : State) : Prop :=
 
 open IsaWitness.Std.UserView Sail ArmFull ArmFull.Functions IsaWitness.ModelIface.Model
 
-def ComparatorSites (P : VA → Prop) (Config : LinuxK → State → Prop) (k : LinuxK) : Prop :=
-  ∀ i, i < 35 → ∀ p : RunStep, Reference P p (words i) → PairAt P i p.pre →
+def ComparatorSites (P : VA → Prop) (Config : LinuxK → State → Prop) (k : LinuxK) (entry : State) : Prop :=
+  ∀ i, i < 35 → ∀ p : RunStep,
+    (Translate.el0FetchPA? entry p.pre.regs._PC).isSome → Reference P p (words i) → PairAt P i p.pre →
     p.pre.regs.PSTATE.BTYPE = 0#2 →
     Register.BTypeNext.get (seeReset p.pre).regs = 0#2 →
     (∃ c acc f, S3Rebuild.Start Rat Words.invNoLs64 p.pre c acc (words i) f) →
@@ -61,7 +62,8 @@ private theorem halves {q : VA} (al : q.toNat % 8 = 0) (lo : q.toNat + 40 ≤ 2^
   exact ⟨⟨by have := whole.low; omega,whole.aligned,fun i hi => mem i (by omega)⟩,
     whole.narrow 16 (by decide) (by rw [BitVec.add_assoc];rfl) (by bv_omega)⟩
 
-theorem ComparatorSites.forms (sites : ComparatorSites P Config k)
+theorem ComparatorSites.forms {entry : State} (sites : ComparatorSites P Config k entry)
+    (atEntry : ∀ j < 140, (Translate.el0FetchPA? entry (img.start lb + BitVec.ofNat 64 j)).isSome)
     (pre : (Comparator.summary lb img pa pb a b c d e f g h).Pre s)
     (pc : s.regs._PC = img.start lb)
     (quiet : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend s.regs)
@@ -81,7 +83,7 @@ theorem ComparatorSites.forms (sites : ComparatorSites P Config k)
     ⟨hyp,cs,wr,rs,rt,fetch,kept,user⟩
   obtain ⟨m,_,out,d,_,ran⟩ := CertiFFI.Card.Walk.ranOfCycle step fetched
   have nr := nonRaiserComparator hi
-  refine sites i hi p ?_ ?_ bt next ⟨c,acc,f,start⟩ ⟨m,out,d,ran.decoded nr hyp Words.invNoLs64_sub,
+  refine sites i hi p (by rw [pos]; exact atEntry _ (by omega)) ?_ ?_ bt next ⟨c,acc,f,start⟩ ⟨m,out,d,ran.decoded nr hyp Words.invNoLs64_sub,
     fun ok => ?_⟩ (fun v lo => (frame.2.2.2 v lo).symm)
   · obtain ⟨_,_,_,_,_,cy,el,last⟩ := edge
     obtain ⟨code,_,_,_,_,_,back,low⟩ := line.2
@@ -109,11 +111,11 @@ theorem ComparatorSites.forms (sites : ComparatorSites P Config k)
     exact ran.ended start edge.2.2.2.2.2.1 ok
 
 theorem XL.coverageOfSites {r : LaunchRecord} {args : LArgs} (x : XL r args k s)
-    (sites : ComparatorSites (SignerFootprint r) Config k) :
+    (sites : ComparatorSites (SignerFootprint r) Config k s) :
     Coverage r.main (SignerFootprint r) Config k s args.ret := by
   apply x.coverage
   obtain ⟨a,b,pa,pb,ret⟩ := args
-  obtain ⟨env,foot,left,right,al,_,entry,sys,_⟩ := x
+  obtain ⟨env,foot,left,right,al,_,entry,sys,res⟩ := x
   have lr : (track s.regs.gpr).x30 = ret := entry.x30
   subst lr
   have pc : s.regs._PC = ltbImg.start r.base :=
@@ -121,7 +123,7 @@ theorem XL.coverageOfSites {r : LaunchRecord} {args : LArgs} (x : XL r args k s)
   exact sites.forms (lb := r.base) (img := ltbImg) (pa := pa) (pb := pb)
     (a := a.w0.toBitVec) (b := a.w1.toBitVec) (c := a.w2.toBitVec) (d := a.w3.toBitVec)
     (e := b.w0.toBitVec) (f := b.w1.toBitVec) (g := b.w2.toBitVec) (h := b.w3.toBitVec)
-    ⟨entry,sys,al⟩ pc env.pending left right foot
+    res.2 ⟨entry,sys,al⟩ pc env.pending left right foot
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end
