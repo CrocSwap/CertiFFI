@@ -78,7 +78,7 @@ private theorem adrp_page_eq :
       mapPage :=
   bv_eq_kernel _ _ (by decide +kernel)
 
-private theorem lsrX9_val (g : Vector (BitVec 64) 31) (x : BitVec 64) (h0 : g[0] = x) :
+theorem lsrX9_val (g : Vector (BitVec 64) 31) (x : BitVec 64) (h0 : g[0] = x) :
     KitL1.bitfieldG false true DecRef.lsrX9 DecRef.lsrX9W DecRef.lsrX9T g = x >>> 26 := by
   have hw : DecRef.lsrX9W = (0xffffffffffffffff#64 : BitVec 64) := bv_eq_kernel _ _ (by decide +kernel)
   have ht : DecRef.lsrX9T = (0x3fffffffff#64 : BitVec 64) := bv_eq_kernel _ _ (by decide +kernel)
@@ -113,7 +113,7 @@ private theorem lsrX9_val (g : Vector (BitVec 64) 31) (x : BitVec 64) (h0 : g[0]
   · simp [hlt]
   · simp [hlt, BitVec.getLsbD_of_ge x (26 + i) (by omega)]
 
-private theorem ubfxX10_val (g : Vector (BitVec 64) 31) (x : BitVec 64) (h0 : g[0] = x) :
+theorem ubfxX10_val (g : Vector (BitVec 64) 31) (x : BitVec 64) (h0 : g[0] = x) :
     KitL1.bitfieldG false true DecRef.ubfxX10 DecRef.ubfxX10W DecRef.ubfxX10T g =
       (x >>> 16) &&& 0x1fff#64 := by
   have hw : DecRef.ubfxX10W = (0xffff000000001fff#64 : BitVec 64) := bv_eq_kernel _ _ (by decide +kernel)

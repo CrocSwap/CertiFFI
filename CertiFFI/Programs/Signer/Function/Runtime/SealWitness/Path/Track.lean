@@ -100,61 +100,10 @@ theorem Track.advance {L : Layout} {o s t : State} {pc p : BitVec 64} {w v : Bit
     (direct : Agree rebuildLocs (seeReset s).regs t.regs)
     (hp : t.regs._PC = p) (half : p.getLsbD 55 = pc.getLsbD 55)
     (site : L.code p v) (fr : TextFrame L s t) : Track L o t p v := by
-  have r := tr.ready
-  obtain ⟨c, a, f, B⟩ := r.start
-  obtain ⟨hk, hu, ag⟩ := keptDirect B cyc direct
-  obtain ⟨x, h1, h2, db⟩ := hopsDirect B cyc ag
-  have image : ∀ q b, L.code q b → FetchAt t q b := by
-    intro q b h
-    obtain ⟨al, st, img, hi, eq⟩ := tr.image q b h
-    refine ⟨al, st, img, Step.CodeImg.keep h1 h2 ?_ hi, eq⟩
-    intro i hi
-    rw [el0ReadByte_seeReset]
-    exact fr q b h i hi
-  have ft := image p v site
-  have hin : InScope (seeReset s) (seeReset s).regs._PC a c := by cases B.H.tr <;> assumption
-  have cfg := hin.cfg
-  obtain ⟨_, hh, _⟩ := CardJoinKit.host_of_rebuildAgree cfg ag
-  have q : QuietPend (seeReset t).regs := by
-    have hreg : Register.HCR_EL2.get (seeReset t).regs = Register.HCR_EL2.get s.regs := hh
-    refine ⟨?_, by rw [hreg]; exact r.quiet.2⟩
-    rcases GicPendingMono.instrCycle_gicPendingMono cyc with h | h
-    · exact h
-    · exact h.trans r.quiet.1
-  have half' : (seeReset t).regs._PC.getLsbD 55 = (seeReset s).regs._PC.getLsbD 55 := by
-    change t.regs._PC.getLsbD 55 = s.regs._PC.getLsbD 55
-    rw [hp, r.atPC, half]
-  have cfg' : cfgAt (seeReset t) (seeReset t).regs._PC = some c :=
-    (cfgAt_of_agree ag _).trans ((SvebViewKeep.cfgAt_sameHalf (seeReset s) _ _ half').trans cfg)
-  obtain ⟨img, hi, eq⟩ := ft.image
-  have code := hi.codeAt (k := 0) (by decide)
-  simp only [BitVec.add_zero] at code
-  have back := hi.backed (k := 0) (by decide)
-  simp only [BitVec.add_zero] at back
-  have pt : (seeReset t).regs._PC = p := hp
-  have ce : CycleExecReady (seeReset t) :=
-    ⟨⟨hk.ready.cfg.debugOff,
-      ⟨hk.ready.el0, hk.ready.aarch64, hk.ready.noAArch32Above,
-       hk.ready.securityEncoding, hk.ready.aa64el0, hk.ready.census.pmuCounters⟩,
-      hk.ready.cfg.cycleReady, next_noReset B cyc⟩,
-     (cfgCarry_of_agree ag (cfgCarry_of_hyp B.H)).nonSecure⟩
-  obtain ⟨acc, ha, scope⟩ := fetchScopeAt ce cfg' (by rw [pt] at cfg' ⊢; exact back c cfg')
-  have st := ft.static
-  rw [← eq] at st
-  obtain ⟨cls, l, i, e, k, retry, _, _⟩ := st
-  have N : NextWordFacts fullInventory (seeReset t) (img 0) (img 1) (img 2) (img 3) :=
-    ⟨⟨c, acc, ha, scope, tr.small c cfg⟩, by rw [pt]; exact ft.aligned, by rw [pt]; exact code,
-      cls, l, i, e, k, retry⟩
-  refine ⟨⟨hp, cyc.2.2.2, q, next_btypeNext cyc, ft.aligned, ⟨_, _, _, _, eq, code⟩,
-    fun j hj => hi.backed hj, ?_⟩, ?_, h2.rdd (h1.rdd tr.sep), image,
-    (tr.pages.hop h1).hop h2, .snoc (.snoc tr.walks h1) h2, agree_comp tr.controls ag⟩
-  · rw [← eq]
-    exact restart B cyc ag hk hu h2 db N
-  · intro d hd
-    change cfgAt (seeReset t) (seeReset t).regs._PC = some d at hd
-    rw [cfg'] at hd
-    cases hd
-    exact tr.small c cfg
+  obtain ⟨ready, sm, sep, image, walks, ag⟩ := tr.ready.direct (code := L.code)
+    tr.small tr.sep tr.image cyc direct hp half site fr
+  exact ⟨ready, sm, sep, image, tr.pages.carry walks, tr.walks.trans walks,
+    agree_comp tr.controls ag⟩
 
 end CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 end

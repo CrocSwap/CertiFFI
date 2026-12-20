@@ -95,17 +95,17 @@ structure Returned (a : Table) (s₀ t : State) : Prop where
   resumes : Resumes Rat fullInventory s₀ t
 
 theorem At.finish (h : a.At s₀ i s) (good : a.Valid) (last : i+1 = a.len)
-    (prev : a.Run i s₀ s) (site : a.ReturnSite s₀) (static : Continues (a.word i))
+    (prev : a.Run i s₀ s) (site : a.ReturnSite s₀)
+    (av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid (a.word i))
+    (bt : t.regs.PSTATE.BTYPE = 0#2)
     (e : a.Effect s t) (pc : t.regs._PC = a.ret) : a.Returned s₀ t := by
   have hi : i < a.len := by omega
-  have av := formAvoidsOkPL_append_left static.av
   have run := prev.append (h.one good hi av e)
   obtain ⟨c,acc,_,B⟩ := h.cur.ready.start
   have hin : InScope (seeReset s) (seeReset s).regs._PC acc c := by cases B.H.tr <;> assumption
   have cfg := hin.cfg
   have ag := next_agree B av e.cycle
-  refine ⟨last ▸ run,pc,e.cycle.2.2.2,(next_btype_s3 B static.av static.ne e.cycle).trans
-    h.cur.ready.next,?_,next_btypeNext e.cycle,?_⟩
+  refine ⟨last ▸ run,pc,e.cycle.2.2.2,bt,?_,next_btypeNext e.cycle,?_⟩
   · obtain ⟨_, hh, _⟩ := CardJoinKit.host_of_rebuildAgree cfg ag
     have hreg : Register.HCR_EL2.get t.regs = Register.HCR_EL2.get s.regs := hh
     refine ⟨?_, by rw [hreg]; exact h.cur.ready.quiet.2⟩

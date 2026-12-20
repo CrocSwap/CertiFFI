@@ -75,12 +75,10 @@ structure Effect (a : Table) (s t : State) : Prop where
   vec : ∀ n : Fin 32, (t.regs._Z[n]).extractLsb' 0 128 = (s.regs._Z[n]).extractLsb' 0 128
   frame : OwnWritesView s t (TagClosed a.writes)
 
-theorem At.one (cur : a.At s₀ i s) (good : a.Valid) (hi : i < a.len)
-    (av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid (a.word i))
-    (e : a.Effect s t) : a.Run 1 s t := by
-  obtain ⟨_,_,_,B⟩ := cur.cur.ready.start
-  obtain ⟨_,h₁,h₂⟩ := Step.cycle_hops B av e.cycle
-  refine ⟨?_,.snoc (.snoc (.refl _) h₁) h₂,next_agree B av e.cycle,e.extra,e.vec,e.frame⟩
+theorem At.ofFrame (cur : a.At s₀ i s) (good : a.Valid) (hi : i < a.len)
+    (e : a.Effect s t) (walk : Walks (seeReset s) (seeReset t))
+    (agree : Agree rebuildLocs (seeReset s).regs (seeReset t).regs) : a.Run 1 s t := by
+  refine ⟨?_,walk,agree,e.extra,e.vec,e.frame⟩
   intro main k
   let st : RunStep := ⟨main,false,.cycle,s,t⟩
   have action : cycleEdge main k st .user k :=
@@ -90,6 +88,13 @@ theorem At.one (cur : a.At s₀ i s) (good : a.Valid) (hi : i < a.len)
   cases List.mem_singleton.mp hx
   exact ⟨fun hit => good.miss i hi (cur.pc.symm.trans hit),
     cur.pc.symm ▸ good.region i hi,e.frame⟩
+
+theorem At.one (cur : a.At s₀ i s) (good : a.Valid) (hi : i < a.len)
+    (av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid (a.word i))
+    (e : a.Effect s t) : a.Run 1 s t := by
+  obtain ⟨_,_,_,B⟩ := cur.cur.ready.start
+  obtain ⟨_,h₁,h₂⟩ := Step.cycle_hops B av e.cycle
+  exact cur.ofFrame good hi e (.snoc (.snoc (.refl _) h₁) h₂) (next_agree B av e.cycle)
 
 theorem At.advance (cur : a.At s₀ i s) (good : a.Valid) (hi : i+1 < a.len)
     (static : Continues (a.word i)) (e : a.Effect s t) (row : a.Row (i+1) t) :

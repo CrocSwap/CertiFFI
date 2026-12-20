@@ -1,0 +1,157 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Walk.Scalar
+public import CertiFFI.Card.Walk.Direct
+public import CertiFFI.Card.Walk.Cbz
+public import CertiFFI.Card.Walk.Bl
+@[expose] public noncomputable section
+namespace CertiFFI.Card.Walk
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
+open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
+open CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
+open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
+open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
+open Sail ArmFull ArmFull.Functions
+open IsaWitness.Forms.Impl
+open IsaWitness.Release.Export.FormInventory (fullInventory)
+open OSWitness.Machine
+set_option autoImplicit false
+set_option maxRecDepth 20000
+set_option maxHeartbeats 3500000
+attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
+attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
+local notation "I₀" => (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
+  (V := IsaWitness.Release.Export.FormInventory.quiet))
+
+attribute [local instance] SveV1Closed.s3V2Top_Facts
+attribute [local instance] SveV1Closed.modelFacts_ForArch
+attribute [local instance] SveV1Closed.modelFacts_Kit_Memory_Security
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchWord
+attribute [local instance] SveV1Closed.step_S3ExecSet
+attribute [local instance] SveV1Closed.step_S3ExecChain
+attribute [local instance] SveV1Closed.step_S3MemHelpers
+attribute [local instance] SveV1Closed.arch_S3Fetch
+attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopAddr
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopFull
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_TopFrame
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_WpDet
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Loop
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Pre
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_AFDB
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Igp
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_S1Top
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_L2_Tail
+attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchTransport
+attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchControl
+attribute [local instance] SveV1Closed.s3V2Top_Leaves
+attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
+attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+attribute [local instance] SveV1Closed.modelFacts_Model_EndOfDecode
+attribute [local instance] SveV1Closed.arch_ArchFacts_Debug_Off_Pmu
+attribute [local instance] SveV1Closed.step_UserEndFrame
+attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
+attribute [local instance] SveV1Closed.step_S3Undef
+attribute [local instance] SveV1Closed.arch_S3ProfileOff
+attribute [local instance] SveV1Closed.arch_S3Interrupt
+attribute [local instance] SveV1Closed.step_S3SyncEnd
+attribute [local instance] SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
+
+open Forms.Branch
+namespace Table
+variable {a : Table} {s₀ : State} {i : Nat}
+
+def destination {n : Nat} (pc : BitVec 64) (imm : BitVec n) : BitVec 64 :=
+  pc + sign_extend (imm +++ 0#2) 64
+
+theorem jumpStep (good : a.Valid) (n : a.Next i) (x : BitVec 26)
+    (cf : classifyForm (a.word i) = some B.form) (enc : B.encode x = a.word i)
+    (low : (destination (a.pc i) x).toNat < 2^55)
+    (pc : (destination (a.pc i) x) = a.pc (i+1))
+    (gp : a.gpr i = a.gpr (i+1))
+    (sp : a.sp i = a.sp (i+1)) (v : a.view i = a.view (i+1))
+    (test : ∀ t, a.test (i+1) t) : a.Block s₀ i 1 := by
+  intro s h
+  obtain ⟨t,_,_,r⟩ := jump (x := x) h.cur.ready
+    ⟨cf,enc,n.nr,formAvoidsOkPL_append_left n.cont.av,h.cur.bt,h.cur.sep,by
+      unfold B.target
+      rw [h.pc]
+      exact low⟩
+  refine ⟨t,h.plain good n r.cycle r.extra r.vec (fun q _ => r.frame q) ?_
+    (by rw [r.gpr,h.gpr,gp]) (r.sp.trans (h.sp.trans sp)) v (test t)⟩
+  rw [r.pc]
+  unfold B.target
+  rw [h.pc]
+  exact pc
+
+theorem blStep (good : a.Valid) (n : a.Next i) (x : BitVec 26)
+    (cf : classifyForm (a.word i) = some BL.form) (enc : BL.encode x = a.word i)
+    (low : (destination (a.pc i) x).toNat < 2^55)
+    (pc : (destination (a.pc i) x) = a.pc (i+1))
+    (gp : (a.gpr i).set 30 (a.pc i + 4#64) (by decide) = a.gpr (i+1))
+    (sp : a.sp i = a.sp (i+1)) (v : a.view i = a.view (i+1))
+    (test : ∀ t, a.test (i+1) t) : a.Block s₀ i 1 := by
+  intro s h
+  obtain ⟨t,_,_,r⟩ := bl (x := x) h.cur.ready
+    ⟨cf,enc,n.nr,formAvoidsOkPL_append_left n.cont.av,h.cur.bt,h.cur.sep,by
+      unfold BL.target
+      rw [h.pc]
+      exact low⟩
+  refine ⟨t,h.plain good n r.cycle r.extra r.vec (fun q _ => r.frame q) ?_
+    (by rw [r.gpr,h.gpr,h.pc,gp]) (r.sp.trans (h.sp.trans sp)) v (test t)⟩
+  rw [r.pc]
+  unfold BL.target
+  rw [h.pc]
+  exact pc
+
+theorem bcondStep (good : a.Valid) (n : a.Next i) (x : BCond.Fields)
+    (cf : classifyForm (a.word i) = some BCond.form) (enc : BCond.encode x = a.word i)
+    (low : (destination (a.pc i) x.imm19).toNat < 2^55)
+    (pc : ∀ s, a.At s₀ i s → (if IsaWitness.Forms.Impl.Forms.Conditional.holds x.cond s.regs.PSTATE then
+        destination (a.pc i) x.imm19 else a.pc i + 4#64) = a.pc (i+1))
+    (gp : a.gpr i = a.gpr (i+1))
+    (sp : a.sp i = a.sp (i+1)) (v : a.view i = a.view (i+1))
+    (test : ∀ t, a.test (i+1) t) : a.Block s₀ i 1 := by
+  intro s h
+  obtain ⟨t,_,_,r⟩ := bcond (x := x) h.cur.ready
+    ⟨cf,enc,n.nr,formAvoidsOkPL_append_left n.cont.av,h.cur.bt,h.cur.sep,by
+      unfold Cond.target
+      rw [h.pc]
+      exact low⟩
+  refine ⟨t,h.plain good n r.cycle r.extra r.vec (fun q _ => r.frame q) ?_
+    (by rw [r.gpr,h.gpr,gp]) (r.sp.trans (h.sp.trans sp)) v (test t)⟩
+  rw [r.pc]
+  unfold Cond.target
+  rw [h.pc]
+  exact pc s h
+
+theorem cbzStep (good : a.Valid) (n : a.Next i) (x : CBZ.Fields)
+    (cf : classifyForm (a.word i) = some CBZ.form) (enc : CBZ.encode x = a.word i)
+    (low : (destination (a.pc i) x.imm19).toNat < 2^55)
+    (pc : ∀ s, a.At s₀ i s → (if IsZero (Compare.operand x.sf x.Rt.toNat s.regs) then
+        destination (a.pc i) x.imm19 else a.pc i + 4#64) = a.pc (i+1))
+    (gp : a.gpr i = a.gpr (i+1))
+    (sp : a.sp i = a.sp (i+1)) (v : a.view i = a.view (i+1))
+    (test : ∀ t, a.test (i+1) t) : a.Block s₀ i 1 := by
+  intro s h
+  obtain ⟨t,_,_,r⟩ := cbz (x := x) h.cur.ready
+    ⟨cf,enc,n.nr,formAvoidsOkPL_append_left n.cont.av,h.cur.bt,h.cur.sep,by
+      unfold Compare.target
+      rw [h.pc]
+      exact low⟩
+  refine ⟨t,h.plain good n r.cycle r.extra r.vec (fun q _ => r.frame q) ?_
+    (by rw [r.gpr,h.gpr,gp]) (r.sp.trans (h.sp.trans sp)) v (test t)⟩
+  rw [r.pc]
+  unfold Compare.target
+  rw [h.pc]
+  exact pc s h
+
+end Table
+end CertiFFI.Card.Walk
+end
