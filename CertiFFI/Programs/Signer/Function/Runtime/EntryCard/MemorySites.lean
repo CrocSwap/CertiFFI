@@ -1,0 +1,141 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public meta import Lean
+public import CertiFFI.Card.Walk.MemoryDecode
+public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.SiteInputs
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Replay
+open CertiFFI.Card.Rules.Release.Export.KitLdpPost (baseVal)
+open IsaWitness.Std IsaWitness.ModelIface.Model
+open IsaWitness.Forms.Impl.LdstKit (spBad)
+open OSWitness.Machine
+set_option autoImplicit false
+set_option maxRecDepth 40000
+
+
+open IsaWitness.Forms.Impl.LdstKit (gprPairCalls gprPairChoices ldstCalls ldstChoices)
+def pairLimits : Limits := ⟨LdstKit.ldstReads,gprPairCalls,gprPairChoices⟩
+def indexLimits : Limits := ⟨LdstKit.ldstReads,ldstCalls,ldstChoices⟩
+
+variable {P : VA → Prop} {p : RunStep} {v a : VA} {n : Nat}
+
+theorem readAt (span : SpanAt P v n n) (clean : CleanSpan p v n)
+    (size : ScalarSize n) (eq : a = v) :
+    Allowed P p .MemOp_LOAD (fun d => Mem.Call.read a n d) :=
+  eq.symm ▸ Allowed.load size span clean
+
+theorem writeAt (span : SpanAt P v n n) (size : ScalarSize n) (eq : a = v)
+    (value : BitVec (n * 8)) :
+    Allowed P p .MemOp_STORE (fun d => Mem.Call.write a n d value) :=
+  eq.symm ▸ Allowed.store value size span
+
+theorem readPairAt (span : SpanAt P v 16 8) (clean : CleanSpan p v 16) (eq : a = v) :
+    Allowed P p .MemOp_LOAD (fun d => Mem.Call.readP a 16 d true) :=
+  eq.symm ▸ Allowed.loadPair span clean
+
+theorem writePairAt (span : SpanAt P v 16 8) (eq : a = v) (value : BitVec (16 * 8)) :
+    Allowed P p .MemOp_STORE (fun d => Mem.Call.writeP a 16 d true value) :=
+  eq.symm ▸ Allowed.storePair value span
+
+end CertiFFI.Programs.Signer.Runtime.EntryCard
+end
+
+public meta section
+namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open Lean Meta Elab Tactic
+open CertiFFI.Card.Walk.Decode CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Replay
+open CertiFFI.Card.Rules.Release.Export.LineCert
+open IsaWitness.Forms.Impl.Forms.LoadStore
+open IsaWitness.Forms.Impl.LdstKit
+open IsaWitness.ModelIface.Model
+set_option autoImplicit false
+
+/-- Infer the candidate form and operands. The kernel checks selection, fields,
+both EOD programs and access width. Leaves address and SP alignment to the row. -/
+elab "memory_site " h:ident ", " span:term ", " c:term : tactic => withMainContext do
+  let_expr Site _ _ _ _ _ _ _ word := (← getMainTarget) | throwError "expected a replay Site"
+  let w ← closedNat (mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 32) word)
+  let code := w &&& 0xffc00000
+  let indexed := w &&& 0xbfe00c00 == 0xb8600800
+  let (name,layout) ← if code == 0x79400000 then
+    pure ("LdrhImmU",[(10,12),(5,5),(0,5)])
+  else do
+    let (_,layout,_) ← memory w
+    let name ← match code with
+      | 0xa9800000 => pure "StpPre"
+      | 0xa9400000 => pure "LdpOffset"
+      | 0xa8c00000 => pure "LdpPost"
+      | 0xa9000000 => pure "StpOffset"
+      | 0x39000000 => pure "StrbImmU"
+      | 0x79000000 => pure "StrhImmU"
+      | 0xb9000000 | 0xf9000000 => pure "StrImmU"
+      | 0xb9400000 | 0xf9400000 => pure "LdrImmU"
+      | _ => if indexed then pure "LdrReg" else throwError "unsupported memory form"
+    pure (name,layout)
+  let pair := name.startsWith "Ldp" || name.startsWith "Stp"
+  let load := name.startsWith "L"
+  let id := fun s => mkIdent ((`IsaWitness.Forms.Impl.Forms.LoadStore).str name |>.str s)
+  let data := id "data"
+  let ty := id "Fields"
+  let args ← fields w layout
+  let x ← `(term| ($args : $ty))
+  let enc := id "encode"
+  let literal ← PrettyPrinter.delab word
+  evalTactic (← `(tactic| rw [← show $enc $x = $literal by decide +kernel]))
+  let op ← if load then `(term| MemOp.MemOp_LOAD) else `(term| MemOp.MemOp_STORE)
+  let access ← if load then do
+      if pair then `(term| readPairAt $span $c ?_)
+      else `(term| readAt $span $c (by unfold ScalarSize; decide +kernel) ?_)
+    else if pair then `(term| writePairAt $span ?_)
+    else `(term| writeAt $span (by unfold ScalarSize; decide +kernel) ?_)
+  if pair || indexed then
+    let ds := id "dsz"
+    let tc := id "tc"
+    let off := id "offset"
+    let post := quote (name == "LdpPost")
+    let wb := quote (name == "LdpPost" || name == "StpPre")
+    let q ← if indexed then
+        `(term| loadSingleProg (.reg ($x).Rm (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind
+          ($x).opt) (LdrReg.shiftOf $x)) ($ds $x) (LdrReg.regsz $x) false ($x).Rn ($x).Rt)
+      else if load then
+        `(term| pairLoadProg ($ds $x) false ($x).Rn ($x).Rt ($x).Rt2 ($off $x)
+          $post $wb false false ($tc $x))
+      else `(term| pairStoreProg ($ds $x) ($x).Rn ($x).Rt ($x).Rt2 ($off $x)
+          $post $wb false false ($tc $x))
+    let ks ← if indexed then `(term| [4548,4549,4550]) else `(term| [])
+    let lim ← if indexed then `(term| indexLimits) else `(term| pairLimits)
+    evalTactic (← `(tactic|
+      refine accessSingle $data $x $lim rfl (Limits.ofTest (by decide +kernel))
+        ($h).ldst (by decide +kernel) (by decide +kernel) ($h).kit ($h).bt (by decide +kernel)
+        (ks := $ks) (q := $q) (by
+          intro c hc
+          cases hc with
+          | head => exact ⟨false,rfl⟩
+          | tail _ hc =>
+            cases hc with
+            | head => exact ⟨true,rfl⟩
+            | tail _ hc => cases hc) (($h).calls _ $op) (($h).late _ _) ?_))
+    let shape := if indexed then mkIdent ``AccessProgram.indexed
+      else if load then mkIdent ``AccessProgram.loadPair else mkIdent ``AccessProgram.storePair
+    evalTactic (← `(tactic| apply $shape))
+    if pair then evalTactic (← `(tactic| case lse => intro r e; subst r; exact ($h).lse))
+  else
+    let spec := id "execSpec"
+    let shape := if load then mkIdent ``AccessProgram.load else mkIdent ``AccessProgram.store
+    evalTactic (← `(tactic|
+      refine accessSite $data $x loadLimits rfl (Limits.ofTest (by decide +kernel))
+        ($h).ldst (by decide +kernel) (by decide +kernel) ($h).kit ($h).bt (by decide +kernel)
+        (E := $spec) rfl (($h).calls _ $op) (($h).late _ _) ?_))
+    evalTactic (← `(tactic| apply $shape))
+  if indexed then
+    evalTactic (← `(tactic| case' mem => intro r e s f; subst r; subst s; refine $access))
+  else
+    evalTactic (← `(tactic| case' mem => intro r e; subst r; refine $access))
+  if (w >>> 5) % 32 == 31 then
+    evalTactic (← `(tactic| case' sp => intro _ r e; subst r; refine ($h).stack _ ?_))
+  else evalTactic (← `(tactic| case sp => intro eq; apply False.elim; revert eq; decide +kernel))
+
+end CertiFFI.Programs.Signer.Runtime.EntryCard
+end
