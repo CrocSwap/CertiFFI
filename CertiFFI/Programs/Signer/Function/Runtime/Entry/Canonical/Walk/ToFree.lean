@@ -61,7 +61,8 @@ structure AtFree (xi : XI r e k s) (a : IscRt) (y f : State) : Prop where
   enc : f.regs.«__ThisInstrEnc» = .__A64
 
 theorem toFree (h : Compared xi a u t z y) (w : Warm a r e s) :
-    ∃ f, (caller xi).Read 6 y f ∧ AtFree xi a y f := by
+    ∃ f, (caller xi).Read 6 y f ∧
+      Marked (caller xi) (Releasing (caller xi) (releaseArgs r y)) 0 6 y f ∧ AtFree xi a y f := by
   have beginRC : Releasing (caller xi) (releaseArgs r y) 0 y := ⟨h.cur,rfl,rfl⟩
   obtain ⟨_,p36,c1⟩ := count36 beginRC (h.readCount w)
   obtain ⟨_,p37,c2⟩ := result37 c1
@@ -73,6 +74,8 @@ theorem toFree (h : Compared xi a u t z y) (w : Warm a r e s) :
   obtain ⟨f,p41,cur,g,sp,enc⟩ := freeCall.enter (C := caller xi) (b := r.base) c5.cur rfl
     (by omega) target
   refine ⟨f,((((p36.append p37).append p38).append p39).append p40).append p41,
+    Marked.one (I := Releasing (caller xi) (releaseArgs r y)) (i := 0) p36 beginRC
+      |>.push p37 c1 |>.push p38 c2 |>.push p39 c3 |>.push p40 c4 |>.push p41 c5,
     cur,?_,?_,?_,?_,sp.trans c5.sp,enc⟩
   case' refine_3 =>
     intro i hi lo up
