@@ -15,12 +15,14 @@ variable {r : LaunchRecord} {Config : LinuxK → State → Prop} {k : LinuxK} {s
 
 theorem XL.coverageOfFull {e : LArgs} (x : XL r e k s)
     (form : ∀ {p w}, RowEvidence (SignerFootprint r) p w → FullResidue s (SignerFootprint r) p w →
+      (IsaWitness.Std.Translate.el0FetchPA? s p.pre.regs._PC).isSome →
       CertiFFI.Card.Interrupt.Form (SignerFootprint r) Config k p) :
     Coverage r.main (SignerFootprint r) Config k s e.ret :=
   x.coverageOfSites (comparatorOfFull form)
 
 theorem XI.coverageOfFull {e : IscE Scalar} (x : XI r e k s)
     (form : ∀ {p w}, RowEvidence (SignerFootprint r) p w → FullResidue s (SignerFootprint r) p w →
+      (IsaWitness.Std.Translate.el0FetchPA? s p.pre.regs._PC).isSome →
       CertiFFI.Card.Interrupt.Form (SignerFootprint r) Config k p) :
     Coverage r.main (SignerFootprint r) Config k s e.ret := by
   obtain ⟨a,w⟩ := x.runtime
