@@ -32,18 +32,18 @@ theorem BranchWord.residue (row : BranchWord w) : ReplayResidue P p w := by
   intro m a rel stop R ok inputs _ brbe gcs calls
   exact BranchInputs.site ⟨inputs.kit,inputs.reads,inputs.bt,brbe,gcs,calls⟩ row
 
-theorem Dispatch.ofResidue
+theorem Dispatch.ofResidue {entry : State}
     (plain : ∀ {p w}, RowEvidence P p w → ReplayResidue P p w →
-      CertiFFI.Card.Interrupt.Form P Config k p)
+      (Translate.el0FetchPA? entry p.pre.regs._PC).isSome → CertiFFI.Card.Interrupt.Form P Config k p)
     (sys : ∀ {p w}, RowEvidence P p w → MrsWord w →
-      CertiFFI.Card.Interrupt.Form P Config k p) :
-    Dispatch P Config k := by
-  intro p w facts rows
+      (Translate.el0FetchPA? entry p.pre.regs._PC).isSome → CertiFFI.Card.Interrupt.Form P Config k p) :
+    Dispatch P Config k entry := by
+  intro p w facts fetch rows
   rcases rows with h | h
-  · exact plain facts h.residue
+  · exact plain facts h.residue fetch
   rcases h.split with branch | mrs
-  · exact plain facts branch.residue
-  · exact sys facts mrs
+  · exact plain facts branch.residue fetch
+  · exact sys facts mrs fetch
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

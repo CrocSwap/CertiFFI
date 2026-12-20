@@ -15,6 +15,8 @@ open IsaWitness.Forms.Impl
 open OSWitness.Contract OSWitness.Linux OSWitness.Machine
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Step (el0ReadByte_seeReset)
 set_option autoImplicit false
+attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.step_StepFacts
+attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 20000
 
@@ -41,11 +43,15 @@ theorem warmSpan (w : Warm a r e s) {b : VA} {n : Nat}
   ⟨w.bound (b,n) (List.mem_append_left _ mem), w.aligned (b,n) mem, w.covered (b,n) mem⟩
 
 theorem Compared.forms {Config : LinuxK → State → Prop} (h : Compared xi a u t z y)
-    (w : Warm a r e s) (sites : ComparatorSites (SignerFootprint r) Config k) :
+    (w : Warm a r e s) (sites : ComparatorSites (SignerFootprint r) Config k s) :
     ComparatorForms r.main (SignerFootprint r) Config k z := by
   have left := warmSpan w (b := a.blk) (n := 40) (by simp [IscRt.stores])
   have right := warmSpan w (List.mem_append_right _ objectMem)
-  apply sites.forms (comparePre h.alloc w h.entry h.stores) h.entry.cur.ready.atPC
+  have fetch : ∀ j < 140, (el0FetchPA? s (r.base + ltbOff + BitVec.ofNat 64 j)).isSome := by
+    intro j hj
+    rw [← SeeResetView.el0FetchPA?_seeReset]
+    exact (ltbImage xi.image j hj).2.1
+  apply sites.forms (img := ltbImg) (lb := r.base) fetch (comparePre h.alloc w h.entry h.stores) h.entry.cur.ready.atPC
     h.entry.cur.ready.quiet left.aligned right.aligned
   rintro v (text | ⟨i,hi,hit⟩)
   · exact textCovered xi (off := ltbOff) (n := 140) (by decide) (by decide) text
