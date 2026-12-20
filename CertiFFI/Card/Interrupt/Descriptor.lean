@@ -28,24 +28,25 @@ theorem skipRegs : ∀ (ks : List Nat) {r r' : State},
       (f := fun _ => skipSites ks) h
     exact (ih h).trans (occRegs eq)
 
-/-- The memory call under two descriptors. -/
+/-- The memory call under two descriptors, from reference registers in `G`. -/
 def Paired (Rel : State → State → Prop)
     (Stop : State → State → State → exception → State → Prop)
-    (ref act : AccessDescriptor) {α : Type} (m : AccessDescriptor → Mem.Call α) : Prop :=
-  ∀ (r a : State) v r', Rel r a → (m ref).run r = .ok v r' →
+    (G : Regs → Prop) (ref act : AccessDescriptor) {α : Type}
+    (m : AccessDescriptor → Mem.Call α) : Prop :=
+  ∀ (r a : State) v r', G r.regs → Rel r a → (m ref).run r = .ok v r' →
     (∃ a', (m act).run a = .ok v a' ∧ Rel r' a') ∨
       ∃ e a', (m act).run a = .error (.User e) a' ∧ Stop r r' a e a'
 
 variable {Rel : State → State → Prop}
   {Stop : State → State → State → exception → State → Prop}
-  {R : List Loc} {okCall : {α : Type} → Call α → Prop}
+  {R : List Loc} {okCall : {α : Type} → State → Call α → Prop}
 
 theorem body (kit : Kit Rel Stop R okCall) {G : Regs → Prop}
     {allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop} {post : Prog → Prop}
     {ref act : AccessDescriptor}
     (paired : ∀ {α : Type} (m : AccessDescriptor → Mem.Call α), allow m →
-      Paired Rel Stop ref act m)
-    (rest : ∀ p, post p → Follows Rel Stop p)
+      Paired Rel Stop G ref act m)
+    (rest : ∀ p, post p → Follows Rel Stop (fun _ => True) p)
     {K : AccessDescriptor → Prog} (shape : DescriptorBody G @allow post K) :
     (K act).Reads R → ∀ r a r', G r.regs → Rel r a → (K ref).run r = .ok () r' →
       Ends Rel Stop (K act) r' a := by
@@ -108,12 +109,12 @@ theorem body (kit : Kit Rel Stop R okCall) {G : Regs → Prop}
   | @call α m k access next =>
     intro reads r a r' g rel h
     obtain ⟨v,s,eq,h⟩ := bindOk (x := (Call.mem (m ref)).run) (f := fun v => (k v).run) h
-    rcases paired m access r a v s rel eq with ⟨a1,eqa,rel1⟩ | ⟨e,a1,eqa,stop⟩
+    rcases paired m access r a v s g rel eq with ⟨a1,eqa,rel1⟩ | ⟨e,a1,eqa,stop⟩
     · have step : (Prog.call (fun _ => .mem (m act)) k).run a = (k v).run a1 :=
         bindEq (x := (Call.mem (m act)).run) (f := fun v => (k v).run) eqa
       unfold Ends
       rw [step]
-      exact rest _ (next v) s a1 r' rel1 h
+      exact rest _ (next v) s a1 r' trivial rel1 h
     · exact .inr ⟨r,s,a,e,a1,rel,
         bindErr (x := (Call.mem (m act)).run) (f := fun v => (k v).run) eqa,stop⟩
 
