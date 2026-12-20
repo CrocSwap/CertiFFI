@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.RetBT
 public import CertiFFI.Card.Rules.Release.Export.SvebCycleFrame
 public import CertiFFI.Card.Walk.Reg
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Reg
@@ -125,5 +126,29 @@ theorem ret {s : State} {pc : BitVec 64} {w : BitVec 32} {x : RET.Fields}
   exact ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, hk.1.2.2.2.2.2.2, hk.2, hp, hg,
     hk.1.1, Step.bytes_of_reach IsaWitness.Export.C2.cfgAtControlLocal
       IsaWitness.Export.S4.s4_fetchInstr H reach g.sep hm cfg⟩
+variable {s t : State}
+
+theorem retClear {pc : BitVec 64} {w : BitVec 32} {x : RET.Fields}
+    (r : Ready s pc w) (g : RetGuard s w x)
+    (ne : w.extractLsb' 12 20 ≠ 0b11010110100111110000#20)
+    (cyc : UserCycle Rat fullInventory s t) : t.regs.PSTATE.BTYPE = 0#2 := by
+  obtain ⟨c,a,f,B⟩ := r.start
+  have H := B.H
+  rw [← canon_eq_full I₀ rfl] at H
+  have site : LineCert.siteRet w (seeReset s) := by
+    refine ⟨?_,g.low⟩
+    rintro m ⟨sF,draw,hr⟩ y hy
+    have h := site_bti IsaWitness.Export.S4.s4_fetchInstr RET.form.seeIndex B.H hr g.bt
+    unfold btiFault at h ⊢
+    rw [hy]; exact h
+  exact Step.ret_btype_K I₀ rfl
+    IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
+    ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+      IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
+    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    H cyc w (hfw_of_fetch B.hfetch) g.cf x g.enc site.1
+    (hti_of_s3 IsaWitness.Export.S4.s4_fetchInstr H w) ne
+    (kit_hend_of (w := w) H B.hcs B.hWR B.hRS cyc.1)
+
 end CertiFFI.Card.Walk
 end
