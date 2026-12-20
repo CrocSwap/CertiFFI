@@ -39,6 +39,8 @@ theorem returnAlloc (xi : XI r e k s) (w : Warm a r e s)
     (alloc : Callees.AllocProgress) :
     ∃ t, (caller xi).Run (allocArgs r a u).foot 27 u t ∧ (caller xi).At 26 t ∧
       Callees.allocPost r (allocArgs r a u) k u t ∧
+      (∀ Config, Coverage r.main (SignerFootprint r) Config k u (allocArgs r a u).g0[30] →
+        Supplied r.main (SignerFootprint r) Config k u t) ∧
       ∃ xs, Segment r.main k e.ret (fun _ => (allocArgs r a u).foot) 27 u t xs ∧
         gotBlock r a xs := by
   have sp : u.regs.SP_EL0 = e.sp0 - 64#64 :=
@@ -54,7 +56,10 @@ theorem returnAlloc (xi : XI r e k s) (w : Warm a r e s)
     intro eq
     apply xa.link.2.2.1
     exact ⟨0,by decide,by rw [← eq,xa.entry.pc];simp⟩
-  exact ⟨t,run,cur,res,xs,seg,allocGrant (r := r) (a := a) seg ne link back res.1 each⟩
+  obtain ⟨_,_,path⟩ := seg.path
+  have supply := fun Config (cover : Coverage r.main (SignerFootprint r) Config k u
+      (allocArgs r a u).g0[30]) => suppliedOfCoverage cover path back (fun p hp => (each p hp).1)
+  exact ⟨t,run,cur,res,supply,xs,seg,allocGrant (r := r) (a := a) seg ne link back res.1 each⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical.Walk
 end

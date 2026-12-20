@@ -40,10 +40,10 @@ def toMain (e : Ent) : Main.Ent :=
 
 theorem takeBranch {e : Ent} (h : Front C e 0 s) (v : Input e s)
     (view : View s e.V) (pass : passes e = true) :
-    ∃ t, C.Read 13 s t ∧ Saving C (toMain e) 13 t := by
-  obtain ⟨t,run,g,sp,cur⟩ := throughBranch h v
+    ∃ t, C.Read 13 s t ∧ Marked C (Front C e) 0 13 s t ∧ Saving C (toMain e) 13 t := by
+  obtain ⟨t,run,m,g,sp,cur⟩ := throughBranch h v
   rw [pass] at cur
-  exact ⟨t,run,cur,g,sp,view.read run⟩
+  exact ⟨t,run,m,cur,g,sp,view.read run⟩
 
 structure StackSpace (e : Main.Ent) (s : State) : Prop where
   align : e.sp.toNat % 16 = 0
@@ -59,7 +59,7 @@ theorem StackSpace.keep (h : StackSpace e s) (walk : KeepsWalk s t) : StackSpace
 
 theorem saveFrame (h : Saving C e 13 s) (safe : SafeText C e.foot)
     (space : StackSpace e s) :
-    ∃ t, C.Run e.foot 4 s t ∧ Saving C e 17 t := by
+    ∃ t, C.Run e.foot 4 s t ∧ Marked C (Saving C e) 13 17 s t ∧ Saving C e 17 t := by
   have al : (e.sp - 64#64).toNat % 16 = 0 := by
     have := space.align
     rw [BitVec.toNat_sub, show (64#64).toNat = 64 by rfl]
@@ -70,7 +70,8 @@ theorem saveFrame (h : Saving C e 13 s) (safe : SafeText C e.foot)
   obtain ⟨_,c,h16⟩ := save17 h15 safe al (space.third.keep ab.walk)
   have abc := ab.append c
   obtain ⟨_,d,h17⟩ := save18 h16 safe al (space.last.keep abc.walk)
-  exact ⟨_,abc.append d,h17⟩
+  exact ⟨_,abc.append d,Marked.one (I := Saving C e) (i := 13) a h
+    |>.push b h14 |>.push c h15 |>.push d h16,h17⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical.Walk
 end

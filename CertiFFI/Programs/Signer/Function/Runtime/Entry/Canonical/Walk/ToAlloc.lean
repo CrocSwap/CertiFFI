@@ -34,13 +34,15 @@ theorem toAlloc (h : Front C e 0 s) (loads : Input e s) (view : View s e.V)
     (pass : passes e = true) (safe : SafeText C (toMain e).foot)
     (space : StackSpace (toMain e) s) (base : C.base = e.b + isCanonicalOff)
     (lo : (e.b + allocOff).toNat < 2^55) (site : C.code (e.b + allocOff) v) :
-    ∃ t, C.Run (toMain e).foot 24 s t ∧ AtAlloc C (toMain e) v t := by
-  obtain ⟨_,a,h13⟩ := takeBranch h loads view pass
-  obtain ⟨_,b,h17⟩ := saveFrame h13 safe (space.keep a.walk)
-  obtain ⟨_,c,h23⟩ := packArgs h17
+    ∃ t, C.Run (toMain e).foot 24 s t ∧
+      (∃ u, Marked C (Front C e) 0 13 s u ∧ Marked C (Saving C (toMain e)) 13 24 u t) ∧
+      AtAlloc C (toMain e) v t := by
+  obtain ⟨_,a,ma,h13⟩ := takeBranch h loads view pass
+  obtain ⟨_,b,mb,h17⟩ := saveFrame h13 safe (space.keep a.walk)
+  obtain ⟨_,c,mc,h23⟩ := packArgs h17
   obtain ⟨t,d,cur,g,sp,enc⟩ := allocCall.enter h23.cur base lo site
   have run := (((widenRead a).append b).append (widenRead c)).append (widenRead d)
-  exact ⟨t,run,cur,by rw [g,h23.g],sp.trans h23.sp,enc,h23.view.read d⟩
+  exact ⟨t,run,⟨_,ma,(mb.append mc).push d h23⟩,cur,by rw [g,h23.g],sp.trans h23.sp,enc,h23.view.read d⟩
 
 theorem AtAlloc.live {a : Main.Ent} (h : AtAlloc C a v t) :
     t.regs.gpr[0] = 40#64 ∧ t.regs.gpr[30] = C.pc 26 ∧

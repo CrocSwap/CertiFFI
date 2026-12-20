@@ -38,14 +38,15 @@ structure Compared (xi : XI r e k s) (a : IscRt) (u t z y : State) : Prop where
   call : (caller xi).Read 35 z y
   cur : (caller xi).At 36 y
   post : CalleeSummary.Returns (compareSpec r a (mainArgs r e s)) z y
+  visits : ∀ P Config, ComparatorForms r.main P Config k z → Supplied r.main P Config k z y
 
 theorem throughCompare (xi : XI r e k s) (w : Warm a r e s) (alloc : Callees.AllocProgress)
     (pass : passes (args e.a r.base s) = true) :
     ∃ u t z y, Compared xi a u t z y := by
   obtain ⟨u,t,h⟩ := allocate xi w alloc pass
   obtain ⟨z,p,c⟩ := toCompare h w
-  obtain ⟨y,q,cur,res⟩ := compareRun h w c p
-  exact ⟨u,t,z,y,h,p,c,q,cur,res⟩
+  obtain ⟨y,q,cur,res,vis⟩ := compareRun h w c p
+  exact ⟨u,t,z,y,h,p,c,q,cur,res,vis⟩
 
 variable {y : State}
 
