@@ -1,0 +1,116 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Walk.Progress
+public import OSWitness.Machine.Boundary
+
+/-! Read a given EL0 to EL0 cycle of a ready state backwards: it fetched
+its code word, selected a form and case, and the case program completed. -/
+@[expose] public noncomputable section
+namespace CertiFFI.Card.Walk
+open IsaWitness.Release.Export.CodeFetchView (codeWord)
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
+open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
+open CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open CertiFFI.Card.Rules.Release.Export.CardProgress
+open CertiFFI.Card.Rules.Release.Export.CardNoRetry CertiFFI.Card.Execution.Release.Export.Retry
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open Sail ArmFull ArmFull.Functions
+open IsaWitness.Forms.Impl
+open IsaWitness.Release.Export.FormInventory (fullInventory)
+open OSWitness.Machine
+set_option autoImplicit false
+set_option maxRecDepth 20000
+set_option maxHeartbeats 2500000
+attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_ForArch
+attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security
+attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate
+attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Translate_PropsWalk
+attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Fetch_FetchWord
+attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3ExecSet
+attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3ExecChain
+attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3MemHelpers
+attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3Fetch
+attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Add_PairReads
+attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.s3V2Top_Leaves
+attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
+attribute [local instance]
+  CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreCompose
+attribute [local instance]
+  CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
+attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_S3Interrupt
+attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_S3SyncEnd
+attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.step_StepFacts
+
+local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
+  IsaWitness.Release.s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
+
+/-- The instruction arm of a cycle that fetched `w`. -/
+structure Ran (s t : State) (w : BitVec 32) (a e b : State)
+    (d : DecodedForm fullInventory) (cs : Case d.witness.spec.Fields) : Prop where
+  reach : ∃ f drawn, ReachExec (seeReset s) f a drawn w
+  form : ExecForm Rat fullInventory w a e d cs
+  run : (cs.prog Rat d.fields).run e = .ok () b ∨
+    ((cs.prog Rat d.fields).run e = .error (.User (.Error_ExceptionTaken ())) b ∧
+      b.regs.PSTATE.EL = 0#2)
+  done : EndOfInstructionPost b t
+
+theorem Ready.inverted {s t : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (nr : CardNoRetry.NonRaiserWord w = true)
+    (cycle : SailCycleV42 Rat s t) (el : t.regs.PSTATE.EL = 0#2) :
+    ∃ a e b d cs, Ran s t w a e b d cs := by
+  haveI := IsaWitness.Export.S3Fetch.facts
+  haveI := IsaWitness.Release.Export.FormInventory.formsOpen
+  haveI := IsaWitness.Release.missingSysStep_inst
+  obtain ⟨c, acc, f, B⟩ := r.start
+  have H := B.H
+  have hIn : InScope (seeReset s) (seeReset s).regs._PC acc c := by
+    cases H.tr <;> assumption
+  have al : (seeReset s).regs._PC.toNat % 4 = 0 := by
+    change s.regs._PC.toNat % 4 = 0
+    rw [r.atPC]; exact r.aligned
+  have sc : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF (seeReset s) :=
+    ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, al,
+      H.ready.cfg.debugOff.mdscr.1, ⟨acc, c, H.hacc, hIn⟩⟩
+  obtain ⟨b0, b1, b2, b3, eq, code⟩ := r.code
+  have fw : fetchWord? (seeReset s) (seeReset s).regs._PC = some w := by
+    change fetchWord? (seeReset s) s.regs._PC = some w
+    rw [r.atPC, ← eq]
+    exact CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code code
+  have fetchOk := fun s4 drawn (hr : ReachFetch (seeReset s) s4 drawn) =>
+    IsaWitness.Cycle.Proof.S3V2.PartFetch.fetch_ok_of_reach H hr fw sc
+  have hw0 : ∀ sF sX drawn v, ReachExec (seeReset s) sF sX drawn v → v = w := by
+    rintro sF sX drawn v ⟨s4, hRF, hF, -⟩
+    obtain ⟨sF', h⟩ := fetchOk s4 drawn hRF
+    rw [h] at hF
+    cases hF
+    rfl
+  have ready := H.ready
+  have user : Debug.UserCtx (seeReset s) :=
+    ⟨ready.el0, ready.aarch64, ready.noAArch32Above, ready.securityEncoding, ready.aa64el0,
+      ready.census.pmuCounters⟩
+  obtain ⟨req, s1, hd, htpi, -⟩ :=
+    quiet_cycleTakePending user (noNmi_of_intCfg H.intCfg) r.quiet
+  obtain ⟨t', hrun, hout, -, -⟩ :=
+    s3_body_of_notTaken_proved Rat fullInventory (seeReset s) c acc H B.hcs B.hWR B.hRS hd htpi
+  have same : t' = t := by
+    have top : (__TopLevel (real := Rat) () : SailM Unit) (seeReset s) = .ok () t := cycle
+    rw [top] at hrun
+    cases hrun
+    rfl
+  subst same
+  have hnoRetry : ¬ NoTargetRetryV2 Rat fullInventory (seeReset s) t' :=
+    not_noTargetRetry (fun _ _ h => h) (fun sF sX drawn v f reach hf =>
+      nonRaiser_of_word nr f (hw0 sF sX drawn v reach ▸ hf))
+  rcases hout with out | retry
+  · cases out with
+    | exc cls h => exact absurd el (cycleExc_el_ne0 h)
+    | instr v sFetch a e b d cs hform hfetch hexec hmid hend _ =>
+      obtain ⟨sF, drawn, hre⟩ := hexec
+      have := hw0 sF a drawn v hre
+      subst this
+      exact ⟨a, e, b, d, cs, ⟨sF, drawn, hre⟩, hform, hmid, hend⟩
+  · exact absurd retry hnoRetry
+
+end CertiFFI.Card.Walk
+end
