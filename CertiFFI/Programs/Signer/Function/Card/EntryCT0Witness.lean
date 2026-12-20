@@ -98,5 +98,157 @@ theorem walks_okResult {s t : State} (p : CertiFFI.Card.Walk.Walks s t) {v : Bit
   obtain ⟨alt, h1, o1⟩ := walks_ok p hc acc _ (by rw [alts]; exact List.mem_singleton_self _) q at' nG gp rfl
   exact ⟨at', nG, gp, alt, h1, o1⟩
 
+
+/-! ## The witness -/
+
+theorem poke_mem (s : State) (q : Nat) (b : BitVec 8) : (poke s q b).mem = s.mem.insert q b := by
+  simp [poke, IsaWitness.Std.Mem.Store.storeBytes, List.ofFn, Fin.foldr_succ, Fin.foldr_zero]
+
+
+/-! ## A one-byte data edit keeps every translation -/
+
+abbrev rdAcc : Access := { fetch := false, read := true, write := false, aligned := true }
+
+private theorem lowOnesCT0 {a b : Nat} (h : a ≤ b) : (2 ^ b - 1) % 2 ^ a = 2 ^ a - 1 := by
+  have p := Nat.two_pow_pos a
+  have q := Nat.two_pow_pos b
+  have l := Nat.mod_lt (2 ^ b - 1) p
+  have z : (2 ^ b - 1 + 1) % 2 ^ a = 0 := by
+    rw [Nat.sub_add_cancel q]
+    exact Nat.mod_eq_zero_of_dvd (Nat.pow_dvd_pow 2 h)
+  rw [← Nat.mod_add_mod] at z
+  apply Classical.byContradiction
+  intro bad
+  have less : (2 ^ b - 1) % 2 ^ a + 1 < 2 ^ a := by omega
+  rw [Nat.mod_eq_of_lt less] at z
+  omega
+
+private theorem inRangeRead (c : Cfg) (acc : Access) (x : BitVec 64)
+    (ok : c.vaOutOfRange acc x = false) : c.vaOutOfRange rdAcc x = false := by
+  have le : c.addrTop rdAcc ≤ c.addrTop acc := by
+    simp only [Cfg.addrTop, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+    split <;> split <;> decide
+  unfold Cfg.vaOutOfRange at *
+  dsimp only at *
+  split
+  · rfl
+  next h =>
+    have ok1 : if upperHalf x = true then
+        field x.toNat (c.addrTop acc) c.iaBits = 2 ^ (c.addrTop acc + 1 - c.iaBits) - 1
+      else field x.toNat (c.addrTop acc) c.iaBits = 0 := by
+      simpa [show ¬ c.addrTop acc < c.iaBits by omega] using ok
+    have width : c.addrTop rdAcc + 1 - c.iaBits ≤ c.addrTop acc + 1 - c.iaBits := by omega
+    unfold field at *
+    rw [← Nat.mod_mod_of_dvd (x.toNat >>> c.iaBits) (Nat.pow_dvd_pow 2 width)]
+    cases u : upperHalf x <;> simp [u] at ok1 ⊢
+    · rw [ok1, Nat.zero_mod]
+    · rw [ok1, lowOnesCT0 width]
+
+
+theorem readsSubsetRead (c : Cfg) (m : IsaWitness.Std.Translate.PhysMem) (acc : Access) (va : BitVec 64)
+    {a : Nat} (ha : a ∈ (translate c m acc va).reads) :
+    a ∈ (translate c m rdAcc va).reads := by
+  have gate (hc : ¬(c.epd || c.vaOutOfRange acc va || c.e0pd) = true) :
+      ¬(c.epd || c.vaOutOfRange rdAcc va || c.e0pd) = true := by
+    simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hc ⊢
+    exact ⟨⟨hc.1.1, inRangeRead c acc va hc.1.2⟩, hc.2⟩
+  rcases (inferInstance : IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts).translate_cases c m acc va with
+      hc | ⟨hc, r, k, l, hw⟩ | ⟨hc, r, lv, addr, d, t, hw⟩
+  · rw [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts.translate_noleaf c m acc va hc] at ha; cases ha
+  · rw [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts.translate_walkErr c m acc va hc hw] at ha
+    rw [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts.translate_walkErr c m _ va (gate hc) hw]; exact ha
+  · rw [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts.translate_reads c m acc va hc] at ha
+    rw [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts.translate_reads c m _ va (gate hc)]; exact ha
+
+/-- Under read/descriptor disjointness, an EL0-readable byte is no walk byte, for any access. -/
+theorem readPA_not_desc {t : State}
+    (rdd : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint t) {va : BitVec 64} {q : Nat}
+    (hr : IsaWitness.Std.Translate.el0ReadPA? t va = some q) {v : BitVec 64} {c : Cfg} (hc : cfgAt t v = some c)
+    (acc : Access) : ∀ a ∈ (translate c (memOf t) acc v).reads, ∀ i < 8, q ≠ a + i :=
+  fun a ha i hi => rdd va v c q hc hr a (readsSubsetRead c _ acc v ha) i hi
+
+/-- Editing an EL0-readable byte changes no translation. -/
+theorem poke_translate {t : State}
+    (rdd : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint t) {va : BitVec 64} {q : Nat}
+    (hr : IsaWitness.Std.Translate.el0ReadPA? t va = some q) (b : BitVec 8) {v : BitVec 64} {c : Cfg}
+    (hc : cfgAt t v = some c) (acc : Access) :
+    translate c (memOf (poke t q b)) acc v = translate c (memOf t) acc v := by
+  apply IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts.readSetLocal
+  intro a ha i hi
+  have ne := readPA_not_desc rdd hr hc acc a ha i hi
+  simp only [memOf, Std.ExtHashMap.getD_eq_getD_getElem?, poke_mem, Std.ExtHashMap.getElem?_insert,
+    beq_iff_eq]
+  rw [if_neg ne]
+
+open IsaWitness.ModelIface.Model IsaWitness.Chip
+open IsaWitness.ModelIface.Step.Leak.L3A.Mapped (witnessPe)
+
+/-- Both hardware ID registers and the feature vector survive the entry path
+(as in `EntryCard.Witness`, where it is private). -/
+theorem visitedCoreCT0 {s : State}
+    (visit : Visit (SealWitness.Path.layout goalPC) state Places.p585 Places.m585 s) :
+    CoreMatches (GB10.core witnessPe) s.regs := by
+  have init (m : Memory) : CoreMatches (GB10.core witnessPe) (initial .seal m).regs :=
+    (core (bt := .seal)).1
+  have root := init (memoryOf .seal)
+  have eq := congrArg ArmFull.Regs.FeatureImpl
+    (visit.track.controls (.field .FeatureImpl) (by decide +kernel))
+  change state.regs.FeatureImpl = s.regs.FeatureImpl at eq
+  refine ⟨?_,?_,?_⟩
+  · intro b h
+    have id : ArmFull.Register.MIDR_EL1.get s.regs = ArmFull.Register.MIDR_EL1.get state.regs :=
+      visit.fp .MIDR_EL1 (by decide)
+    rw [id]
+    exact root.1 b h
+  · intro b h
+    have id : ArmFull.Register.REVIDR_EL1.get s.regs = ArmFull.Register.REVIDR_EL1.get state.regs :=
+      visit.fp .REVIDR_EL1 (by decide)
+    rw [id]
+    exact root.2.1 b h
+  · intro f v h
+    unfold IsaWitness.Std.featureAt
+    rw [← eq]
+    exact root.2.2 f v h
+
+theorem linkCT0 : Places.p585.gpr[30].toNat % 4 = 0 := by decide +kernel
+
+/-- The route's comparator entry with all its entry facts, keeping the state and its route
+invariant available. -/
+theorem routeEntry : ∃ s e, Visit (SealWitness.Path.layout goalPC) state Places.p585 Places.m585 s ∧
+    CardEntryS goalPC Places.p585.gpr[0] Places.p585.gpr[1] s ∧
+    XL record e kernel s ∧ OnCore s ∧ InitialAccess record kernel s ∧
+    e.pa = Places.p585.gpr[0] ∧ e.pb = Places.p585.gpr[1] := by
+  obtain ⟨_,s,_,_,_,visit,pc,enc⟩ := Places.journey
+  have ep := Places.finalEndpoint
+  obtain ⟨level,pending,sys,quiet,a,b,c,d,e,f,g,h,ent⟩ :=
+    entryFactsAtGoal visit pc enc ep
+  have proc := joint.2.1
+  have flags : readLE (userMem s) (record.rseqArea + 16) 4 = some 0 := by
+    have bytes : ∀ i : Fin 4, let v := ProcessChecks.base + 16 + BitVec.ofNat 64 i.val;
+                               (pageClass (page v)).isSome ∧ Places.m585 v = 0 := by decide +kernel
+    apply ProcessChecks.zeroRead
+    intro i hi
+    exact (atByte visit (bytes ⟨i,hi⟩).1).trans (congrArg some (bytes ⟨i,hi⟩).2)
+  have env : Environment record (SignerFootprint record) kernel s :=
+    ⟨level,pending,proc.policy.1,proc.policy.2.2.2.1,proc.filter,proc.policy.2.2.2.2,
+      proc.mode,quiet,isolated,proc.registered,flags,proc.tagged⟩
+  have align : s.regs.SP_EL0.toNat % 16 = 0 := by rw [visit.sp]; decide +kernel
+  exact ⟨s,⟨⟨⟨a⟩,⟨b⟩,⟨c⟩,⟨d⟩⟩,⟨⟨e⟩,⟨f⟩,⟨g⟩,⟨h⟩⟩,
+    Places.p585.gpr[0],Places.p585.gpr[1],Places.p585.gpr[30]⟩,visit,sys,
+    ⟨env,footprint ep.lowA ep.lowB,ep.left,ep.right,linkCT0,align,ent,sys,
+    EntryTransfer.resident_of_entry ent⟩,⟨witnessPe,visitedCoreCT0 visit⟩,
+    accessOfResetWalk (bt := .seal) visit.track.walks,rfl,rfl⟩
+
+/-- D2781 non-vacuity: an X pair whose secrets differ. -/
+theorem ct0Witness : CT0Witness := by
+  obtain ⟨s,e₁,visit,sys,x₁,core₁,acc₁,hpa,hpb⟩ := routeEntry
+  -- the limb byte to change: `a`'s low byte, at VA `pa + 8`
+  have hwr : (el0Write? (seeReset s) (Places.p585.gpr[0] + 8)).isSome :=
+    visit.track.pages.write _ (by decide +kernel)
+  obtain ⟨⟨q,u⟩,hw⟩ := Option.isSome_iff_exists.mp hwr
+  let b' : BitVec 8 := ~~~ (((seeReset s).mem.get? q).getD 0)
+  have hop : Step.Hop (seeReset s) (poke (seeReset s) q b') := poke_hop sys.os.dataBacked hw b'
+  sorry
+
 end CertiFFI.Programs.Signer.Runtime.EntryCard.CT0
 end
