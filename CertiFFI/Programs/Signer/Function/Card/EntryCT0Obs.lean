@@ -8,8 +8,8 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Simulation
 `simulate` (`EntryCard.Simulation`) pairs an actual first-return path with its uninterrupted
 reference by `Matches`, which keeps user registers only at committed steps. `CMatch` refines it:
 every pause step retires nothing (`retiredAt = none`), and every commit step retires at a state
-`e` with its configuration, candidate action and register synchronisation kept. `progObs_of_cmatch`
-then turns a per-commit observation fact into the whole path's program observations. -/
+`e` with its configuration, candidate action and register synchronisation kept. `progPCs_of_cmatch`
+then turns a per-commit PC fact into the whole path's retired-PC sequence. -/
 
 public section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.CT0
@@ -48,13 +48,13 @@ inductive CMatch (r : LaunchRecord) (D : DeploymentConstraints r.os) (P : VA →
 private theorem pcOf {s : State} (el : s.regs.PSTATE.EL = 0#2) : (userRegs s).pc = s.regs._PC := by
   simp only [userRegs, IsaWitness.Std.UserView.projRegs, el, beq_self_eq_true, ite_true]
 
-/-- Per-commit observations give the path's program observations, one per reference step. -/
-theorem progObs_of_cmatch {k : LinuxK} {F : RunStep → BitVec 64 × List ProgItem}
+/-- Per-commit PCs give the path's retired-PC sequence, one per reference step. -/
+theorem progPCs_of_cmatch {k : LinuxK} {G : RunStep → BitVec 64}
     {ps xs : List RunStep} {ks : List LinuxK} {ls : List (Option CycleObs × Source)}
     (m : CMatch r D P Config k ps xs ks (ls.map Prod.snd))
     (obs : ∀ p l st o q e, p ∈ ps → CommitAt r D P Config k p l st o q e →
-      retireObs st.pre e = F p) :
-    progObs xs ls = ps.map F := by
+      st.pre.regs._PC = G p) :
+    progPCs xs ls = ps.map G := by
   generalize hos : ls.map Prod.snd = os at m
   induction m generalizing ls with
   | nil => cases ls with
@@ -67,7 +67,7 @@ theorem progObs_of_cmatch {k : LinuxK} {F : RunStep → BitVec 64 × List ProgIt
       simp only [List.map_cons, List.cons.injEq] at hos
       obtain ⟨h1, h2⟩ := hos
       have tail := ih obs h2
-      simp only [progObs] at tail ⊢
+      simp only [progPCs] at tail ⊢
       rw [List.zip_cons_cons, List.filterMap_cons, h1, none]
       exact tail
   | @commit ps xs ks os l q e p st o c _ ih =>
@@ -77,7 +77,7 @@ theorem progObs_of_cmatch {k : LinuxK} {F : RunStep → BitVec 64 × List ProgIt
       simp only [List.map_cons, List.cons.injEq] at hos
       obtain ⟨h1, h2⟩ := hos
       have tail := ih (fun p' l' st' o' q' e' hp => obs p' l' st' o' q' e' (List.mem_cons_of_mem _ hp)) h2
-      simp only [progObs, List.map_cons] at tail ⊢
+      simp only [progPCs, List.map_cons] at tail ⊢
       rw [List.zip_cons_cons, List.filterMap_cons, h1, c.2.2.2.2.2.1]
       simp only [Option.map_some]
       rw [obs p l st o q e (List.mem_cons_self ..) c]

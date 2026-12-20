@@ -14,12 +14,14 @@ shared.
 (a) Uninterrupted model runs (user edges only): same cycle count to first return, same
 erased event trace (`SameObs eraseValue`), low-equal results.
 (b) Actual runs under one signed environment, with any interrupts, exceptions, faults,
-retries and kernel activity: the program observations (`progObs`: one entry per
+retries and kernel activity: the retired-instruction PC sequences (`progPCs`: one PC per
 instruction retirement, either a user cycle or an exception step that retires the
-instruction before handoff, with its PC and VA-level data accesses) are equal.
-Faulting attempts that do not retire are not observed; their accesses appear in the
-eventual retry. Interrupt and fault timing, and physical addresses in actual runs (the
-kernel may remap) are out of scope. (b) is universal over first-return paths, like the
+instruction before handoff) are equal (D2795, option ii). Faulting attempts that do not
+retire are not observed. Data accesses in actual runs are NOT stated in (b): data addresses
+are covered by (a) for uninterrupted runs only; the per-retirement access lists are a
+separately priced follow-up (the `__TopLevel` EL0 cycle split and per-instruction access
+traces). Interrupt and fault timing, and physical addresses in actual runs (the kernel may
+remap) are out of scope. (b) is universal over first-return paths, like the
 D2775 comparator; RealFirst is exercised at claim review. CT-T and CT-P stay root-only
 (D2373). -/
 @[expose] public noncomputable section
@@ -35,25 +37,6 @@ set_option autoImplicit false
 
 /-! ## Program observations -/
 
-/-- A program-visible data access: direction, virtual address, size. `va` is the observer's
-optional VA; the card's result (b) states it is `some` for every access. -/
-structure ProgItem where
-  write : Bool
-  va : Option Nat
-  size : Nat
-deriving DecidableEq
-
-/-- Keep explicit data accesses at VA level. Fetches, walks, flag updates and architectural
-accesses are physical-level events and are dropped. -/
-def progItem : ObsItem → Option ProgItem
-  | .dataRead va _ n => some ⟨false, va, n⟩
-  | .dataWrite va _ n => some ⟨true, va, n⟩
-  | _ => none
-
-/-- One retirement as the program sees it: the PC and the data accesses from `s` to `t`. -/
-def retireObs (s t : State) : BitVec 64 × List ProgItem :=
-  (s.regs._PC, (eventDelta s t).filterMap (fun e => progItem (ObsItem.ofEvent e)))
-
 /-- The end of the retirement made by a step, if any. A user cycle always retires. An
 exception step retires the instruction before handoff exactly when the preferred return
 address (the user-view PC of the boundary state) differs from the step's PC. No instruction
@@ -63,10 +46,10 @@ def retiredAt (st : RunStep) : V1ProcessFrame.Source → Option State
   | .entry t => if (userRegs t).pc ≠ st.pre.regs._PC then some t else none
   | _ => none
 
-/-- Program observations of an actual path: one entry per retirement, in order. -/
-def progObs (xs : List RunStep) (ls : List (Option CycleObs × V1ProcessFrame.Source)) :
-    List (BitVec 64 × List ProgItem) :=
-  (xs.zip ls).filterMap fun p => (retiredAt p.1 p.2.2).map (retireObs p.1.pre)
+/-- Retired-instruction PCs of an actual path: one per retirement, in order (D2795). -/
+def progPCs (xs : List RunStep) (ls : List (Option CycleObs × V1ProcessFrame.Source)) :
+    List (BitVec 64) :=
+  (xs.zip ls).filterMap fun p => (retiredAt p.1 p.2.2).map fun _ => p.1.pre.regs._PC
 
 /-- An actual first-return path of the main thread. -/
 def RealFirst (M : RealSys) (k : LinuxK) (s : State) (ret : VA)
@@ -134,14 +117,15 @@ structure CT0Result (r : LaunchRecord) (k₁ k₂ : LinuxK) (s₁ s₂ : State) 
     ∀ xs₁ t₁, UserFirst r.main k₁ s₁ e₁.ret xs₁ t₁ →
       ∃ xs₂ t₂, UserFirst r.main k₂ s₂ e₂.ret xs₂ t₂ ∧ xs₂.length = xs₁.length ∧
         SameObs eraseValue s₁ t₁ s₂ t₂ ∧ Low (ct0Lab (limbSec e₁.pa e₁.pb s₁) 35) t₁ t₂
-  /-- (b) Actual runs under one signed environment: equal program observations. -/
+  /-- (b) Actual runs under one signed environment: equal retired-instruction PC sequences.
+  No data-access claim for actual runs (D2795). -/
   actual : ∀ (M : RealSys) (D : DeploymentConstraints r.os)
       (C : IsaWitness.Std.MemModel.ChipMemConfig),
     Physical r D M C s₁ → Physical r D M C s₂ →
     Orig OEL0 OTT
       (ArmFull.Functions.__TopLevel (real := Rat) () : IsaWitness.Std.Kit.Closure.M Unit) →
     ∀ xs₁ ls₁ xs₂ ls₂, RealFirst M k₁ s₁ e₁.ret xs₁ ls₁ → RealFirst M k₂ s₂ e₂.ret xs₂ ls₂ →
-      progObs xs₁ ls₁ = progObs xs₂ ls₂ ∧ ∀ o ∈ progObs xs₁ ls₁, ∀ it ∈ o.2, it.va.isSome
+      progPCs xs₁ ls₁ = progPCs xs₂ ls₂
 
 def CT0Contract (r : LaunchRecord) (k₁ k₂ : LinuxK) (s₁ s₂ : State) (e₁ e₂ : LArgs) : Prop :=
   CT0X r k₁ k₂ s₁ s₂ e₁ e₂ → CT0Result r k₁ k₂ s₁ s₂ e₁ e₂
