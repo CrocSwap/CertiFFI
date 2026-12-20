@@ -51,7 +51,8 @@ theorem endWalk (h : WalkFrame s {s with mem := b.mem})
 /-- The remaining control obligation after a normal instruction end.
 The data and descriptor observations have already been transported. -/
 def KeepsControls (controls : State → Prop) (s a : State) : Prop :=
-  ∀ z u t, Keeps replayWrites a.regs z.regs → BttNotReset z.regs →
+  ∀ z u t, Keeps replayWrites a.regs z.regs →
+    Register.SPESampleSubclass.get z.regs = Register.SPESampleSubclass.get a.regs → BttNotReset z.regs →
     (PMUEvent PMU_EVENT_INST_RETIRED : SailM Unit) z = .ok () u → userEnd u = .ok () t →
     EndOfInstructionPost z t → EndFrame z t → WalkFrame s t → t.regs.PSTATE.EL = 0#2 → controls t
 
@@ -84,6 +85,7 @@ theorem CyclePair.close [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Fact
     (top : machineTop Rat (resetSeeV42 s) = .ok () t)
     (decoded : Replay.Decoded Rat (Related obs replayWrites r.regs a.regs (PairMem P p.pre s))
       (CallFault P s p.pre a) w b a)
+    (sample : Register.SPESampleSubclass.get b.regs = Register.SPESampleSubclass.get a.regs)
     (preserve : KeepsControls controls s a) :
     (t.regs.PSTATE.EL = 0#2 ∧ WalkFrame s t ∧ Commit P k p l s t ∧
       EntryY.Config (TagClosed P) tid controls l t) ∨
@@ -102,10 +104,19 @@ theorem CyclePair.close [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.Fact
     have left := endWalk rel.2.left h.left rel.1.left refEnd refKeep
     have right := endWalk rel.2.right h.right rel.1.right post kept
     have both : PairedBytes P p.pre s p.post.mem v.mem := by rw [mem,mem']; exact rel.2.bytes
+    have sample' : Register.SPESampleSubclass.get x.regs = Register.SPESampleSubclass.get a.regs := by
+      rcases rel.1.written (.bBitVec_8 .SPESampleSubclass) (by decide +kernel) with same | changed
+      · have e := congrArg (fun r : Regs => r.bank_BitVec_8 .SPESampleSubclass)
+          (same _ (.head _))
+        exact e.symm
+      · have e := congrArg (fun r : Regs => r.bank_BitVec_8 .SPESampleSubclass)
+          (changed _ (.head _))
+        exact Eq.trans (show Register.SPESampleSubclass.get x.regs =
+          Register.SPESampleSubclass.get b.regs from e.symm) sample
     refine ⟨u,v,ev,done,el,right,both.commit h.act h.ref h.block h.upper h.mode right left h.start regs,?_⟩
     unfold EntryY.Config
     rw [ite_eq_left el]
-    exact ⟨preserve x u v rel.1.right (rel.1.notReset h.live.1.btt refBtt) ev done post kept right el,
+    exact ⟨preserve x u v rel.1.right sample' (rel.1.notReset h.live.1.btt refBtt) ev done post kept right el,
       (both.right.mapping h.act h.block right).preserve h.act⟩
   · intro rm am e x rel mem stop _
     obtain ⟨err,v,done,away,regs,right,m⟩ := stop.finish mem h.right h.act.tables h.host h.save h.it refEnd

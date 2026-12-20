@@ -59,6 +59,8 @@ theorem followCycle (row : FullResidue entry P p w) (chip : CoreMatches (GB10.co
     (ev : RowEvidence P p w)
     (dec : CertiFFI.Card.Walk.Decoded p.pre p.post w r b form)
     (endOf : RefRun p w r b → EndFrame b p.post ∧ IsaWitness.Std.UserView.BttNotReset b.regs)
+    (sample : RefRun p w r b → Register.SPESampleSubclass.get b.regs =
+      Register.SPESampleSubclass.get r.regs)
     (left : FollowInput entry P controls k p.pre r w)
     (right : FollowInput entry P controls l s a w)
     (start : Start P k p l s) (mode : TagMode s p.pre) (cy : SailCycleV42 Rat s t) :
@@ -73,8 +75,10 @@ theorem followCycle (row : FullResidue entry P p w) (chip : CoreMatches (GB10.co
       right.regime,right.save,live,frame,it⟩
   obtain ⟨run,wr,wa,decoded⟩ := followDecode row chip h hr ha left.save fr fa rr ra
     left.ctrl right.ctrl left.guard right.guard left.got right.got left.next right.next dec
+  have sub := (reachFrame fr rr).subclass.trans left.ctrl.subclass
+  have sub' := (reachFrame fa ra).subclass.trans right.ctrl.subclass
   exact h.close retireSub ev.ref.el ev.ref.elPost wr wa ev.plain run.done (endOf run).1
-    (endOf run).2 right.off ra right.running cy decoded right.preserve
+    (endOf run).2 right.off ra right.running cy decoded ((sample run).trans (sub.trans sub'.symm)) right.preserve
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end
