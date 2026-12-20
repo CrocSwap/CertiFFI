@@ -37,13 +37,14 @@ end
 /-- Obligations of the nodes. `Rel r a` relates the reference state to the
 actual one. `Stop r s a e t` describes an actual exception at a call that
 took the reference from `r` to `s`. `okCall r c` may use facts of the
-reference state at the call. -/
+reference state at the call. Register updates stay within `W`. -/
 structure Kit (Rel : State → State → Prop)
     (Stop : State → State → State → exception → State → Prop)
-    (R : List Loc) (okCall : {α : Type} → State → Call α → Prop) : Prop where
+    (R W : List Loc) (okCall : {α : Type} → State → Call α → Prop) : Prop where
   agree : ∀ r a, Rel r a → Agree R r.regs a.regs
   setRegs : ∀ (g : State → Regs → Regs) (fp : Footprint) (r a : State),
-    (∀ s, fp.Frames (g s)) → Agree fp (g r r.regs) (g a a.regs) → Rel r a →
+    (∀ s, fp.Frames (g s)) → (∀ l ∈ fp, l ∈ W) → Agree fp (g r r.regs) (g a a.regs) →
+    Rel r a →
     Rel { r with regs := g r r.regs } { a with regs := g a a.regs }
   occ : ∀ (site : Nat) (r a : State) l r', Rel r a →
     (PreSail.occLabel site : SailM ChoiceLabel) r = .ok l r' →
@@ -98,9 +99,9 @@ inductive Fits (Rel : State → State → Prop)
 
 variable {Rel : State → State → Prop}
   {Stop : State → State → State → exception → State → Prop}
-  {R : List Loc} {okCall : {α : Type} → State → Call α → Prop}
+  {R W : List Loc} {okCall : {α : Type} → State → Call α → Prop}
 
-theorem skips (kit : Kit Rel Stop R okCall) :
+theorem skips (kit : Kit Rel Stop R W okCall) :
     ∀ (ks : List Nat) (r a r' : State), Rel r a → skipSites ks r = .ok () r' →
       ∃ a', skipSites ks a = .ok () a' ∧ Rel r' a' := by
   intro ks
@@ -117,36 +118,39 @@ theorem skips (kit : Kit Rel Stop R okCall) :
     obtain ⟨a',run,rel'⟩ := ih s a1 r' rel1 h
     exact ⟨a',(bindEq (f := fun _ => skipSites ks) eqa).trans run,rel'⟩
 
-theorem run (kit : Kit Rel Stop R okCall) {I : State → Prop} {p : Prog}
+theorem run (kit : Kit Rel Stop R W okCall) {I : State → Prop} {p : Prog}
     (fits : Fits Rel Stop okCall I p) :
-    p.Reads R → p.FramesOK → Follows Rel Stop I p := by
+    p.Reads R → p.FramesOK → p.Writes W → Follows Rel Stop I p := by
   induction fits with
   | done =>
-    intro _ _ r a r' _ rel h
+    intro _ _ _ r a r' _ rel h
     cases h
     exact .inl ⟨a,rfl,rel⟩
   | @setRegs I J g fp k move _ ih =>
-    intro reads frames r a r' inv rel h
+    intro reads frames writes r a r' inv rel h
     cases reads with | setRegs hg rk =>
     cases frames with | setRegs fr fk =>
+    cases writes with | setRegs sub wk =>
     have ag := kit.agree r a rel
-    have rel1 := kit.setRegs g fp r a fr (hg r a r.regs a.regs ag ag) rel
-    exact ih rk fk _ _ r' (move r inv) rel1 h
+    have rel1 := kit.setRegs g fp r a fr sub (hg r a r.regs a.regs ag ag) rel
+    exact ih rk fk wk _ _ r' (move r inv) rel1 h
   | @bump I J site k move _ ih =>
-    intro reads frames r a r' inv rel h
+    intro reads frames writes r a r' inv rel h
     cases reads with | bump rk =>
     cases frames with | bump fk =>
+    cases writes with | bump wk =>
     obtain ⟨l,s,eq,h⟩ := bindOk (x := (PreSail.occLabel site : SailM ChoiceLabel))
       (f := fun _ => k.run) h
     obtain ⟨l',a1,eqa,rel1⟩ := kit.occ site r a l s rel eq
     have step : (Prog.bump site k).run a = k.run a1 := bindEq (f := fun _ => k.run) eqa
     unfold Ends
     rw [step]
-    exact ih rk fk s a1 r' (move r l s inv eq) rel1 h
+    exact ih rk fk wk s a1 r' (move r l s inv eq) rel1 h
   | @skip I J ks k move _ ih =>
-    intro reads frames r a r' inv rel h
+    intro reads frames writes r a r' inv rel h
     cases reads with | skip hks rk =>
     cases frames with | skip fk =>
+    cases writes with | skip wk =>
     obtain ⟨u,s,eq,h⟩ := bindOk (x := skipSites (ks r.regs)) (f := fun _ => k.run) h
     obtain ⟨a1,eqa,rel1⟩ := skips kit _ r a s rel eq
     have step : (Prog.skip ks k).run a = k.run a1 := by
@@ -155,21 +159,23 @@ theorem run (kit : Kit Rel Stop R okCall) {I : State → Prop} {p : Prog}
       exact bindEq eqa
     unfold Ends
     rw [step]
-    exact ih rk fk s a1 r' (move r s inv eq) rel1 h
+    exact ih rk fk wk s a1 r' (move r s inv eq) rel1 h
   | @peek I α f k _ ih =>
-    intro reads frames r a r' inv rel h
+    intro reads frames writes r a r' inv rel h
     cases reads with | peek hf rk =>
     cases frames with | peek fk =>
+    cases writes with | peek wk =>
     have step : (Prog.peek f k).run a = (k (f r.regs)).run a := by
       change (k (f a.regs)).run a = _
       rw [hf _ _ (kit.agree r a rel)]
     unfold Ends
     rw [step]
-    exact ih r inv (rk _) (fk _) r a r' inv rel h
+    exact ih r inv (rk _) (fk _) (wk _) r a r' inv rel h
   | @test I c t e _ _ iht ihe =>
-    intro reads frames r a r' inv rel h
+    intro reads frames writes r a r' inv rel h
     cases reads with | test hc r1 r2 =>
     cases frames with | test f1 f2 =>
+    cases writes with | test w1 w2 =>
     have same := hc r a (kit.agree r a rel)
     by_cases cr : c r = true
     · have step : (Prog.test c t e).run a = t.run a := by
@@ -180,7 +186,7 @@ theorem run (kit : Kit Rel Stop R okCall) {I : State → Prop} {p : Prog}
         rwa [ite_eq_left cr] at h
       unfold Ends
       rw [step]
-      exact iht r1 f1 r a r' ⟨inv,cr⟩ rel h'
+      exact iht r1 f1 w1 r a r' ⟨inv,cr⟩ rel h'
     · have step : (Prog.test c t e).run a = e.run a := by
         change (if c a then t.run else e.run) a = _
         rw [← same,ite_eq_right cr]
@@ -189,11 +195,12 @@ theorem run (kit : Kit Rel Stop R okCall) {I : State → Prop} {p : Prog}
         rwa [ite_eq_right cr] at h
       unfold Ends
       rw [step]
-      exact ihe r2 f2 r a r' ⟨inv,Bool.eq_false_iff.mpr cr⟩ rel h'
+      exact ihe r2 f2 w2 r a r' ⟨inv,Bool.eq_false_iff.mpr cr⟩ rel h'
   | @call I α J c k ok move _ ih =>
-    intro reads frames r a r' inv rel h
+    intro reads frames writes r a r' inv rel h
     cases reads with | call hc rk =>
     cases frames with | call fk =>
+    cases writes with | call wk =>
     have same := hc r a (kit.agree r a rel)
     obtain ⟨v,s,eq,h⟩ := bindOk (x := (c r).run) (f := fun v => (k v).run) h
     have shape : (Prog.call c k).run a = ((c r).run >>= fun v => (k v).run) a := by
@@ -202,16 +209,16 @@ theorem run (kit : Kit Rel Stop R okCall) {I : State → Prop} {p : Prog}
     rcases kit.call (c r) r a v s (ok r inv) rel eq with ⟨a1,eqa,rel1⟩ | ⟨e,a1,eqa,stop⟩
     · unfold Ends
       rw [shape,bindEq eqa]
-      exact ih v (rk v) (fk v) s a1 r' (move r v s inv eq) rel1 h
+      exact ih v (rk v) (fk v) (wk v) s a1 r' (move r v s inv eq) rel1 h
     · exact .inr ⟨r,s,a,e,a1,rel,shape.trans (bindErr eqa),stop⟩
   | raise =>
-    intro _ _ r a r' _ rel h
+    intro _ _ _ r a r' _ rel h
     cases h
   | unreachable no =>
-    intro _ _ r a r' inv
+    intro _ _ _ r a r' inv
     exact (no r inv).elim
   | escape follows =>
-    intro _ _
+    intro _ _ _
     exact follows
 
 end CertiFFI.Card.Interrupt.Replay
