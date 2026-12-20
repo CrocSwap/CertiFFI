@@ -3,6 +3,9 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Transfer
 public import CertiFFI.Programs.Signer.Function.Runtime.Link.Actual
 
+public import OSWitness.Standard.V1TraceShape
+public import OSWitness.Standard.V1DeriveSail
+
 public section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
@@ -23,19 +26,21 @@ identified by the observed step. -/
   ∀ k st c src l, M.step k st (some c,src) l →
     Thread.CoveredTTW Thread.armCls c.trace.log ∧ (∀ e ∈ c.trace.log, Thread.InRange e)
 
-/-- Physical obligations remain separate. In particular the Sail cycle
-is not inferred from reads-latest, nor is actual source attribution
-inferred from a projected run. -/
+/-- The physical inputs and local trace obligations. At an encountered
+cycle the label, ISA witness and latest reads will determine the Sail step. -/
 structure Inputs (r : LaunchRecord) (D : DeploymentConstraints r.os) (M : RealSys)
     (C : ChipMemConfig) (P : VA → Prop) (Config : LinuxK → State → Prop) : Prop where
   shape : AdequateShape r.main M
   isa : AdequateIsa Rat M
-  sail : AdequateSail Rat M
   kernel : AdequateKernel r.vvar r.vdso r.fa Rat D r.tidOf r.main M
   source : AdequateObs r.vvar r.vdso r.fa Rat D r.tidOf M
   c2 : RealC2 M C
   single : ∀ k st c src l, M.step k st (some c,src) l → c.trace.singleThreaded
-  coverage : CycleCoverage M
+  /-- D2743. Open until the top-level error-state proof is discharged. -/
+  hTop : EL0.ZP EL0.EL0 EL0.TT
+    (ArmFull.Functions.__TopLevel (real := Rat) () : IsaWitness.Std.Kit.Closure.M Unit)
+  trace : ∀ k st c src l, M.step k st (some c,src) l → Config k st.pre →
+    TraceControls st.pre ∧ WalkDisj.ReadDescDisj st.pre ∧ TraceOrigins st.pre c
   restore : ∀ k st src l, M.step k st (none,src) l → Restores P Config k st src l
 
 variable {r : LaunchRecord} {D : DeploymentConstraints r.os} {M : RealSys}
@@ -43,11 +48,22 @@ variable {r : LaunchRecord} {D : DeploymentConstraints r.os} {M : RealSys}
   {k l : LinuxK} {s t : State} {xs : List RunStep} {ks : List LinuxK}
   {ls : List (Option CycleObs × Source)}
 
-theorem Inputs.adequate (h : Inputs r D M C P Config) :
+theorem Inputs.covered (h : Inputs r D M C P Config) {c : CycleObs}
+    {st : RunStep} {src : Source} (action : M.step k st (some c,src) l)
+    (valid : Config k st.pre) :
+    Thread.CoveredTTW Thread.armCls c.trace.log ∧ (∀ e ∈ c.trace.log, Thread.InRange e) := by
+  obtain ⟨ctl,tables,origins⟩ := h.trace _ _ _ _ _ action valid
+  exact coverageOfStep (machineClassification Rat h.hTop) h.shape h.isa action ctl tables origins
+
+/-- Whole-system adequacy requires coverage outside a first-return path as well. -/
+theorem Inputs.adequate (h : Inputs r D M C P Config) (full : CycleCoverage M) :
     Adequate r.vvar r.vdso r.fa Rat D r.tidOf r.main M :=
-  Seal.Paths.adequateOfSteps (r := r) C h.shape h.isa h.sail h.kernel h.source h.c2 h.single
-    (fun a b c d e hit => (h.coverage a b c d e hit).1)
-    (fun a b c d e hit => (h.coverage a b c d e hit).2)
+  Seal.Paths.adequateOfSteps (r := r) C h.shape h.isa
+    (adequateSail_of_shape_isa_mem Rat r.main M h.shape h.isa fun _ _ _ _ _ step =>
+      readsLatest_of_cycle h.c2 step (h.single _ _ _ _ _ step)
+        (full _ _ _ _ _ step).1 (full _ _ _ _ _ step).2) h.kernel h.source h.c2 h.single
+    (fun a b c d e hit => (full a b c d e hit).1)
+    (fun a b c d e hit => (full a b c d e hit).2)
 
 /-- Retain hardware and memory evidence at each raw observed cycle. -/
 @[expose] def Observed (xs : List RunStep) (ls : List (Option CycleObs × Source)) : Prop :=
@@ -57,12 +73,14 @@ theorem Inputs.adequate (h : Inputs r D M C P Config) :
     (∀ e ∈ c.trace.log, Thread.InRange e)
 
 theorem Inputs.observed (h : Inputs r D M C P Config)
-    (path : RealPath M k s xs ks ls l t) : Observed xs ls := by
+    (path : RealPath M k s xs ks ls l t) (cfg : Configured Config xs ks) : Observed xs ls := by
   intro i st c src pos label
-  obtain ⟨a,b,o,source,_,_,eq,action⟩ := real_step path pos
+  obtain ⟨a,b,o,source,idx,_,eq,action⟩ := real_step path pos
   cases Option.some.inj (eq.symm.trans label)
+  have cov := h.covered action (cfg i st a pos idx)
+  have latest := readsLatest_of_cycle h.c2 action (h.single _ _ _ _ _ action) cov.1 cov.2
   exact ⟨(h.source _ _ _ _ _ action).1.mp rfl,(h.shape _ _ _ _ _ action).2.2.2.1,
-    h.isa _ _ _ _ _ action,h.adequate.mem _ _ _ _ _ action,h.coverage _ _ _ _ _ action⟩
+    h.isa _ _ _ _ _ action,latest,cov⟩
 
 /-- All real paths project directly to the candidate relation, including
 empty, blocked and failed prefixes. Keep every kernel index and the
@@ -76,7 +94,7 @@ theorem Inputs.project (h : Inputs r D M C P Config)
     refine .cons eq ?_ ih
     obtain ⟨o,src⟩ := label
     obtain ⟨kind,source⟩ := h.source _ _ _ _ _ action
-    intro _
+    intro valid
     cases o with
     | none =>
       have atomic := h.kernel _ _ _ _ action
@@ -84,7 +102,11 @@ theorem Inputs.project (h : Inputs r D M C P Config)
         h.restore _ _ _ _ action⟩
     | some c =>
       obtain ⟨n,cycle,env,_,el,el',same⟩ := h.shape _ _ _ _ _ action
-      exact .inl ⟨kind.mp rfl,n,cycle,env,same.symm,h.sail _ _ _ _ _ action,el,el'⟩
+      have cov := h.covered action valid
+      have latest := readsLatest_of_cycle h.c2 action (h.single _ _ _ _ _ action) cov.1 cov.2
+      have sail := sailCycle_of_label_isa_readsLatest Rat cycle
+        (h.shape _ _ _ _ _ action).2.2.2.1 (h.isa _ _ _ _ _ action) latest
+      exact .inl ⟨kind.mp rfl,n,cycle,env,same.symm,sail,el,el'⟩
 
 /-- The whole-run adapter is needed only for a run-erased deployment
 interface. The X witness, path and all observations refer to one execution. -/
@@ -92,7 +114,7 @@ theorem execution {X : LinuxK → State → Prop} (h : Inputs r D M C P Config)
     (runs : ExecutesPaths r.vvar r.vdso r.fa D r.main M X) {x : RealRun} (hx : D.Executes x) :
     ∃ k s xs ks ls l t, X k s ∧ RealPath M k s xs ks ls l t ∧
       x = runOf r.vvar r.vdso r.fa r.main s xs l ∧
-      PathOf (atConfig r D P Config) k s xs ks (ls.map Prod.snd) l t ∧ Observed xs ls := by
+      PathOf (atConfig r D P Config) k s xs ks (ls.map Prod.snd) l t ∧ (Configured Config xs ks → Observed xs ls) := by
   obtain ⟨k,s,xs,ks,ls,l,t,start,path,eq⟩ := (runs x).mp hx
   exact ⟨k,s,xs,ks,ls,l,t,start,path,eq,h.project path,h.observed path⟩
 
@@ -116,7 +138,8 @@ theorem realTransfer {ret : VA} {N : Nat} {W : List RunStep → VA → Prop}
     transfer (r := r) (D := D) (post := post) pureRun valid cover stable observe
   refine ⟨ps,rk,ro,z,path,len,last,early,result,writes,?_⟩
   intro xs ks ls l t actual finish first
-  exact ⟨h.observed actual,(all _ _ _ _ _ (h.project actual) finish first).2⟩
+  obtain ⟨cfg,matched⟩ := all _ _ _ _ _ (h.project actual) finish first
+  exact ⟨h.observed actual cfg,matched⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

@@ -88,7 +88,8 @@ theorem XI.actual {e : IscE Scalar} (x : XI r e k s)
     obtain ⟨_,_,_,_,_,_,_,_,_,_,every⟩ := x.returns h valid cover a w
     exact (every _ _ _ _ _ path done first).2.2.2
   obtain ⟨a,warm⟩ := x.runtime
-  exact ⟨h.observed path,(all a warm).1,fun b w => (all b w).2⟩
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,every⟩ := x.returns h valid cover a warm
+  exact ⟨(every _ _ _ _ _ path done first).1,(all a warm).1,fun b w => (all b w).2⟩
 
 theorem XL.actual {e : LArgs} (x : XL r e k s)
     (h : Inputs r D M C (SignerFootprint r) Config)
@@ -100,7 +101,8 @@ theorem XL.actual {e : LArgs} (x : XL r e k s)
     ∀ (i : Nat) st o, xs[i]? = some st → (ls.map Prod.snd)[i]? = some o →
       ∀ v, ¬ delta st o v := by
   obtain ⟨reg,frame,quiet⟩ := ltbReturning x valid cover (h.project path) done first
-  exact ⟨h.observed path,⟨reg,frame⟩,quiet⟩
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,every⟩ := x.returns h valid cover
+  exact ⟨(every _ _ _ _ _ path done first).1,⟨reg,frame⟩,quiet⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end
