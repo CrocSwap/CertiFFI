@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Walk
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Progress
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Close
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0EntryBridge
+import CertiFFI.Card.Bridge.ModelIface.Step.Export.HalfA6
 
 /-!
 # CT0 entry card, part (a): the uninterrupted runs
@@ -206,6 +207,57 @@ theorem firstOfRun {k : LinuxK} {s u : State} {e : LArgs} (x : XL r e k s)
   apply x.entry.retLine
   refine ⟨j, hj, ?_⟩
   rw [← ret.2, pc, x.entry.start]
+
+
+/-- **CT0 (a)**: from every X pair, the first entry runs to its first return within 35 cycles,
+and every such run has a partner from the second entry of the same length, with the same erased
+observations and low-equal results. -/
+theorem ct0Uninterrupted (X : CT0X r k₁ k₂ s₁ s₂ e₁ e₂) :
+    (∃ xs t, UserFirst r.main k₁ s₁ e₁.ret xs t ∧ xs.length ≤ 35) ∧
+    ∀ xs₁ t₁, UserFirst r.main k₁ s₁ e₁.ret xs₁ t₁ →
+      ∃ xs₂ t₂, UserFirst r.main k₂ s₂ e₂.ret xs₂ t₂ ∧ xs₂.length = xs₁.length ∧
+        IsaWitness.Std.TwoRun.SameObs IsaWitness.Std.Leak.eraseValue s₁ t₁ s₂ t₂ ∧
+        IsaWitness.Std.TwoRun.Low (ct0Lab (limbSec e₁.pa e₁.pb s₁) 35) t₁ t₂ := by
+  refine ⟨?_, ?_⟩
+  · obtain ⟨xs, ks, os, t, p, len, ret, first, -, -⟩ := lessThanBit r e₁ k₁ s₁ X.left.1
+    exact ⟨xs, t, ⟨ks, os, p, ret, first⟩, len⟩
+  · rintro xs₁ t₁ ⟨ks₁, os₁, p₁, r₁, f₁⟩
+    have x₁ := X.left.1
+    have x₂ := X.right.1
+    obtain ⟨u₁, run₁⟩ := Comparator.run_exists (hypOf x₁) 35 (Nat.le_refl _)
+    have ent₂ : CardEntryU e₂.a.w0.toBitVec e₂.a.w1.toBitVec e₂.a.w2.toBitVec e₂.a.w3.toBitVec
+        e₂.b.w0.toBitVec e₂.b.w1.toBitVec e₂.b.w2.toBitVec e₂.b.w3.toBitVec
+        (r.base + ltbOff) e₁.pa e₁.pb e₂.ret r.base ltbImg (OSWitness.Contract.userSide s₂) := by
+      rw [X.pa, X.pb]; exact x₂.entry
+    have sys₂ : CardEntryS (r.base + ltbOff) e₁.pa e₁.pb s₂ := by
+      rw [X.pa, X.pb]; exact x₂.system
+    have hsec := limbSec_eq_operand e₁.pa e₁.pb s₁
+    have code : CodePAs (r.base + ltbOff) (EntryTransfer.operandPAs s₁ e₁.pa e₁.pb) s₁ := by
+      rw [← hsec]; exact X.policy.1.code
+    have low₀ : IsaWitness.Std.TwoRun.Low (ltbLab (r.base + ltbOff) e₁.pa e₁.pb
+        (EntryTransfer.operandPAs s₁ e₁.pa e₁.pb) s₁.regs 0).lab s₁ s₂ := by
+      rw [← hsec]; exact X.low
+    have ws : WalkBase s₁.regs s₁ :=
+      walkBase_pair (IsaWitness.Std.Leak.userContentOf_self s₁.regs).symm rfl rfl rfl
+    have wt : WalkBase s₁.regs s₂ :=
+      walkBase_pair X.content X.pstate.1.symm X.pstate.2.1.symm X.pstate.2.2.symm
+    obtain ⟨-, slow, c₁, c₂⟩ := CT0EntryBridge.condA_pair I0 hI0 (real := Rat)
+      IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
+      ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+        IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
+      (CanonDraws.canon_seeClean (I := I0) (hI := hI0))
+      (CanonDraws.canon_drawsSafe (I := I0) (hI := hI0) Rat)
+      x₁.entry ent₂ x₁.system sys₂ code x₁.left x₁.right x₁.env.pending x₂.env.pending ws wt low₀
+    obtain ⟨u₂, run₂, obs, pcu₁, pcu₂, low35⟩ := CT0Close.ct0C_closed (r.base + ltbOff) e₁.pa e₁.pb
+      _ s₁.regs s₁ s₂ u₁ slow c₁ c₂ X.content run₁
+    have lr₁ : s₁.regs.gpr[30] = e₁.ret := x₁.entry.x30
+    obtain ⟨xsR, ksR, osR, pR, lenR, retR, firstR⟩ := firstOfRun x₁ run₁ (pcu₁.trans lr₁)
+    obtain ⟨eqx, eqt⟩ := first_unique p₁ r₁ f₁ pR retR firstR
+    subst eqx eqt
+    obtain ⟨xs₂, ks₂, os₂, p₂, len₂, ret₂, first₂⟩ :=
+      firstOfRun x₂ run₂ (pcu₂.trans (pcu₁.trans (lr₁.trans X.ret)))
+    refine ⟨xs₂, u₂, ⟨ks₂, os₂, p₂, ret₂, first₂⟩, len₂.trans lenR.symm, obs, ?_⟩
+    rw [hsec]; exact low35
 
 end Bridge
 
