@@ -93,11 +93,11 @@ An ordinary step retires. An exception either retires exactly once before
 handoff or retries with compatible effects. The OS handles the rest. -/
 structure Supply (P : VA → Prop) (Config : LinuxK → State → Prop)
     (k : LinuxK) (p : RunStep) : Prop where
-  cycle : ∀ l (st : RunStep), Config l st.pre →
+  cycle : Config k p.pre → ∀ l (st : RunStep), Config l st.pre →
     Near P k p.pre [p] l st.pre → SailCycleV42 Rat st.pre st.post →
     st.pre.regs.PSTATE.EL = 0#2 → st.post.regs.PSTATE.EL = 0#2 →
     Same P k p.post l st.post ∧ subchange p st .user ∧ Config l st.post
-  entry : ∀ l (st : RunStep) t, Config l st.pre →
+  entry : Config k p.pre → ∀ l (st : RunStep) t, Config l st.pre →
     Near P k p.pre [p] l st.pre → EntryStep Rat st.pre t →
     (Same P k p.post l t ∨ Near P k p.pre [p] l t) ∧ subchange p st (.entry t)
 

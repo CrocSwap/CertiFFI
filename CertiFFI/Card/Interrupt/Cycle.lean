@@ -29,9 +29,10 @@ structure Stages (P : VA → Prop) (Config : LinuxK → State → Prop)
 variable {P : VA → Prop} {Config : LinuxK → State → Prop} {k l : LinuxK}
   {p : RunStep} {s t : State}
 
-theorem Stages.form (h : Stages P Config k p) : Form P Config k p := by
+theorem Stages.form (h : Config k p.pre → Stages P Config k p) : Form P Config k p := by
   letI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
-  intro l s t cfg start cy el
+  intro pre l s t cfg start cy el
+  have h := h pre
   rcases machineTop_four_way (real := Rat) (t := t) (h.debug l s cfg el) cy with a | b | c | d
   · exact h.pending l s t cfg start cy el a
   · exact h.fetch l s t cfg start cy el b

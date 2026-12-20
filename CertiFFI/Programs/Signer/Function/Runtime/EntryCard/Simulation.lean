@@ -53,7 +53,7 @@ private theorem pcEq (regs : userRegs s = userRegs t)
 
 /-- A local retirement, a precise retry or an OS-only action. -/
 private theorem advance (h : candidate r D P Config l st o q)
-    (valid : Config l st.pre) (sync : Near P k s ps l st.pre)
+    (base : Config k s) (valid : Config l st.pre) (sync : Near P k s ps l st.pre)
     (supply : Supported P Config k ps)
     (head : st.pre.regs.PSTATE.EL = 0#2 → ∃ p rest, ps = p :: rest ∧ p.pre = s) :
     Config q st.post ∧
@@ -63,7 +63,7 @@ private theorem advance (h : candidate r D P Config l st o q)
   rcases h with ⟨rfl,_,_,_,rfl,cyc,el,last⟩ | ⟨ne,_,_,laws,restore⟩
   · obtain ⟨p,rest,rfl,rfl⟩ := head el
     obtain ⟨post,change,cfg⟩ :=
-      (supply p (by simp)).cycle l st valid sync.head cyc el last
+      (supply p (by simp)).cycle base l st valid sync.head cyc el last
     exact ⟨cfg,.inr ⟨p,rest,rfl,.inl rfl,el,change,post⟩⟩
   refine ⟨restore.config,?_⟩
   cases o with
@@ -71,7 +71,7 @@ private theorem advance (h : candidate r D P Config l st o q)
   | entry t =>
     have ent : EntryStep Rat st.pre t := laws.2.1
     obtain ⟨p,rest,rfl,rfl⟩ := head ent.2.1
-    obtain ⟨effect,change⟩ := (supply p (by simp)).entry l st t valid sync.head ent
+    obtain ⟨effect,change⟩ := (supply p (by simp)).entry base l st t valid sync.head ent
     have kept : Same P l t q st.post := restore.kept
     rcases effect with ok|retry
     · exact .inr ⟨p,rest,rfl,.inr ⟨t,rfl⟩,ent.2.1,change,ok.trans kept⟩
@@ -107,7 +107,7 @@ theorem simulate {z u : State} {refK : List LinuxK} {refO : List Source} {m : Li
     (finish : CardReturned ret u) (before : ∀ a ∈ xs, ¬ CardReturned ret a.pre)
     (ref : PathOf (user r.main) k s ps refK refO k z)
     (last : CardReturned ret z) (early : ∀ p ∈ ps, ¬ CardReturned ret p.pre)
-    (supply : Supported P Config k ps) (cfg : Config l t)
+    (supply : Supported P Config k ps) (base : Config k s) (cfg : Config l t)
     (sync : Near P k s ps l t) :
     Matches P k ps xs ks os ∧ Same P k z m u ∧ Configured Config xs ks := by
   induction actual generalizing s ps refK refO with
@@ -130,17 +130,21 @@ theorem simulate {z u : State} {refK : List LinuxK} {refO : List Source} {m : Li
       | cons eq _ _ => exact ⟨_,_,rfl,eq⟩
     have ksHead : ∃ rest, kern = q :: rest := by cases next <;> exact ⟨_,rfl⟩
     obtain ⟨_,rfl⟩ := ksHead
-    obtain ⟨valid,move⟩ := advance (action cfg) cfg sync supply head
+    obtain ⟨valid,move⟩ := advance (action cfg) base cfg sync supply head
     rcases move with ⟨pause,change,aligned⟩|⟨p,rest,rfl,kind,el,change,aligned⟩
-    · obtain ⟨matched,final,validTail⟩ := ih finish later ref early supply valid aligned
+    · obtain ⟨matched,final,validTail⟩ := ih finish later ref early supply base valid aligned
       exact ⟨.pause pause change matched,final,validTail.cons cfg⟩
     · cases ref with
       | cons eq step path =>
         have same := step.2.2.2.2.1
         subst_vars
+        have self : Same P k p.pre k p.pre := ⟨rfl,fun _ _ => rfl⟩
+        have nextBase : Config k p.post :=
+          ((supply p (by simp)).cycle base k p base self.near step.2.2.2.2.2.1
+            step.2.2.2.2.2.2.1 step.2.2.2.2.2.2.2).2.2
         obtain ⟨matched,final,validTail⟩ := ih finish later path
           (fun a ha => early a (List.mem_cons_of_mem p ha))
-          (fun a ha => supply a (List.mem_cons_of_mem p ha)) valid aligned.near
+          (fun a ha => supply a (List.mem_cons_of_mem p ha)) nextBase valid aligned.near
         exact ⟨.commit kind el sync.regs change aligned matched,final,validTail.cons cfg⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
