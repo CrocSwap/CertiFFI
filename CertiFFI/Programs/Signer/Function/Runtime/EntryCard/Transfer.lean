@@ -36,7 +36,7 @@ theorem transfer {r : LaunchRecord} {D : DeploymentConstraints r.os} {ret : VA}
     ∃ ps refK refO z, PathOf (user r.main) k s ps refK refO k z ∧
       ps.length ≤ N ∧ CardReturned ret z ∧ (∀ p ∈ ps, ¬ CardReturned ret p.pre) ∧
       post k z ∧ boundedWrites W ps ∧
-      ∀ xs ks os l t, PathOf (candidate r D P Config) k s xs ks os l t →
+      ∀ xs ks os l t, PathOf (atConfig r D P Config) k s xs ks os l t →
         CardReturned ret t → (∀ a ∈ xs, ¬ CardReturned ret a.pre) →
         Configured Config xs ks ∧ Matches P k ps xs ks os ∧ Same P k z l t ∧ post l t ∧ attempts W xs os := by
   obtain ⟨ps,refK,refO,z,ref,len,last,early,result,writes⟩ := pureRun

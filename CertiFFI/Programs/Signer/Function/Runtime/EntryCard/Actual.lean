@@ -69,13 +69,14 @@ empty, blocked and failed prefixes. Keep every kernel index and the
 actual source, including the intermediate machine state of each entry. -/
 theorem Inputs.project (h : Inputs r D M C P Config)
     (path : RealPath M k s xs ks ls l t) :
-    PathOf (candidate r D P Config) k s xs ks (ls.map Prod.snd) l t := by
+    PathOf (atConfig r D P Config) k s xs ks (ls.map Prod.snd) l t := by
   induction path with
   | nil => exact .nil _ _
   | @cons a b _ _ _ st label _ _ _ eq action _ ih =>
     refine .cons eq ?_ ih
     obtain ⟨o,src⟩ := label
     obtain ⟨kind,source⟩ := h.source _ _ _ _ _ action
+    intro _
     cases o with
     | none =>
       have atomic := h.kernel _ _ _ _ action
@@ -91,7 +92,7 @@ theorem execution {X : LinuxK → State → Prop} (h : Inputs r D M C P Config)
     (runs : ExecutesPaths r.vvar r.vdso r.fa D r.main M X) {x : RealRun} (hx : D.Executes x) :
     ∃ k s xs ks ls l t, X k s ∧ RealPath M k s xs ks ls l t ∧
       x = runOf r.vvar r.vdso r.fa r.main s xs l ∧
-      PathOf (candidate r D P Config) k s xs ks (ls.map Prod.snd) l t ∧ Observed xs ls := by
+      PathOf (atConfig r D P Config) k s xs ks (ls.map Prod.snd) l t ∧ Observed xs ls := by
   obtain ⟨k,s,xs,ks,ls,l,t,start,path,eq⟩ := (runs x).mp hx
   exact ⟨k,s,xs,ks,ls,l,t,start,path,eq,h.project path,h.observed path⟩
 
