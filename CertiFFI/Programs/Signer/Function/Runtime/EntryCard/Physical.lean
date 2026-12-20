@@ -19,7 +19,7 @@ structure Physical (r : LaunchRecord) (D : DeploymentConstraints r.os) (M : Real
     (C : ChipMemConfig) (s : State) : Prop where
   shape : AdequateShape r.main M
   isa : AdequateIsa Rat M
-  labels : ∀ k st o src l, M.step k st (o,src) l → (o.isSome ↔ src = .user)
+  labels : ∀ k st c src l, M.step k st (some c,src) l → src = .user
   c2 : RealC2 M C
   single : ∀ k st c src l, M.step k st (some c,src) l → c.trace.singleThreaded
   y : ∀ k st src l, M.step k st (none,src) l →
@@ -32,14 +32,16 @@ variable {r : LaunchRecord} {D : DeploymentConstraints r.os} {M : RealSys}
 theorem Physical.observations (h : Physical r D M C s) :
     AdequateObs r.vvar r.vdso r.fa Rat D r.tidOf M := by
   intro k st o src l step
-  have labels := h.labels _ _ _ _ _ step
-  refine ⟨labels,?_⟩
   cases o with
-  | none => exact (h.y _ _ _ _ step).source
+  | none =>
+    have y := h.y _ _ _ _ step
+    refine ⟨⟨fun e => (Bool.false_ne_true e).elim,fun e => ?_⟩,y.source⟩
+    subst src
+    exact False.elim y.interrupt
   | some c =>
     obtain ⟨_,kind,_,_,pre,post,eq⟩ := h.shape _ _ _ _ _ step
-    rw [labels.mp rfl]
-    exact ⟨kind,eq,pre,post⟩
+    rw [h.labels _ _ _ _ _ step]
+    exact ⟨⟨fun _ => rfl,fun _ => rfl⟩,kind,eq,pre,post⟩
 
 theorem Physical.live (h : Physical r D M C s)
     (hTop : EL0.ZP EL0.EL0 EL0.TT
