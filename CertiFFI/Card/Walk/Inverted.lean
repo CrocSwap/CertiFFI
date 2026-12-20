@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Card.Walk.Progress
 public import OSWitness.Machine.Boundary
+public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
+public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 
 /-! Read a given EL0 to EL0 cycle of a ready state backwards: it fetched
 its code word, selected a form and case, and the case program completed. -/
@@ -159,6 +161,35 @@ theorem Ready.decoded {s t : State} {pc : BitVec 64} {w : BitVec 32}
   obtain ⟨a, e, b, d, cs, h⟩ := r.inverted nr cycle el
   obtain ⟨c, acc, f, B⟩ := r.start
   exact ⟨a, b, d, h.decoded nr B.H fun _ _ h => h⟩
+
+/-- What the end of a completed reference instruction keeps: every location
+outside the end frame, and a branch type that is not the reset one. -/
+theorem Ran.ended {inv : InventoryWitnesses} {s t : State} {w : BitVec 32} {a e b f : State}
+    {d : DecodedForm inv} {cs : Case d.witness.spec.Fields}
+    {c : Translate.Cfg} {acc : AccessDescriptor}
+    (h : Ran s t w a e b d cs) (B : CertiFFI.Card.Rules.Release.Export.S3Rebuild.Start Rat inv s c acc w f)
+    (cycle : SailCycleV42 Rat s t)
+    (ok : (cs.prog Rat d.fields).run e = .ok () b) :
+    (∀ l : Loc, (∀ y ∈ IsaWitness.Std.Cycle.InstrFrame.endFp, y.overlaps l = false) →
+        Agree [l] b.regs t.regs) ∧
+      BttNotReset b.regs := by
+  haveI := IsaWitness.Std.SveV1.stepSupplier
+  haveI := IsaWitness.Release.s3V2Leaves_of_remaining
+  obtain ⟨sF, drawn, hre⟩ := h.reach
+  have kept := CertiFFI.Card.Rules.Release.Export.SvebM1b.kit_hend_of (w := w) B.H B.hcs B.hWR B.hRS cycle a e b d cs h.form ⟨sF, drawn, hre⟩ ok
+  refine ⟨kept, ?_⟩
+  obtain ⟨hW, sP, hP, hU⟩ := IsaWitness.Std.Cycle.InstrFrame.instrOk_phases B.H B.hcs B.hWR B.hRS cycle hre h.form ok
+  obtain ⟨⟨hSR, hNS⟩, -⟩ := hW
+  obtain ⟨u, t', ev, done, btt, -⟩ := IsaWitness.Std.SveV1.finishRetired ⟨hSR, hNS⟩
+  cases ev.symm.trans hP
+  cases done.symm.trans hU
+  have same := kept (.field .Branchtypetaken) (by
+    simp [IsaWitness.Std.Cycle.InstrFrame.endFp, CycleAmbient,
+      IsaWitness.ModelIface.Step.UserEndFrame.userEndFp, Loc.overlaps])
+  have eq := congrArg (·.Branchtypetaken) (same _ (List.mem_singleton_self _))
+  simp only [Loc.copy] at eq
+  unfold BttNotReset at btt ⊢
+  rw [eq]; exact btt
 
 end CertiFFI.Card.Walk
 end
