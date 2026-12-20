@@ -99,7 +99,7 @@ theorem writeScalar (good : a.Valid) (next : a.Next i) (x : StrImmU.Fields)
     (sp : a.sp i = a.sp (i+1))
     (view : a.updated i b (dbytes (StrImmU.dsz x))
       (Sail.BitVec.castWidth (storeData (StrImmU.dsz x) x.Rt (onGpr (a.gpr i)))) = a.view (i+1))
-    (test : ∀ t, a.test (i+1) t) : a.Block s₀ i 1 := by
+    (test : ∀ s t, a.At s₀ i s → UserKeptV1 s.regs t.regs → a.test (i+1) t) : a.Block s₀ i 1 := by
   intro s h
   have eq := (h.addr x.Rn (StrImmU.offset x)).trans addr
   obtain ⟨t,_,_,r⟩ := strU h.cur.ready x cf enc
@@ -107,7 +107,7 @@ theorem writeScalar (good : a.Valid) (next : a.Next i) (x : StrImmU.Fields)
   rw [eq,h.data] at r
   exact ⟨t,h.stored good next store r.cycle r.kept.2 r.kept.1.2.2.2.2.2.2 r.frame r.bytes
     (by rw [r.pc,h.pc,pc]) (r.gpr.trans (h.gpr.trans gp)) (r.kept.1.1.trans (h.sp.trans sp))
-    view (test t)⟩
+    view (test s t h r.kept)⟩
 
 theorem writeHalf (good : a.Valid) (next : a.Next i) (x : StrhImmU.Fields)
     (cf : classifyForm (a.word i) = some StrhImmU.form)
@@ -120,7 +120,7 @@ theorem writeHalf (good : a.Valid) (next : a.Next i) (x : StrhImmU.Fields)
     (sp : a.sp i = a.sp (i+1))
     (view : a.updated i b (dbytes (StrhImmU.dsz x))
       (Sail.BitVec.castWidth (storeData (StrhImmU.dsz x) x.Rt (onGpr (a.gpr i)))) = a.view (i+1))
-    (test : ∀ t, a.test (i+1) t) : a.Block s₀ i 1 := by
+    (test : ∀ s t, a.At s₀ i s → UserKeptV1 s.regs t.regs → a.test (i+1) t) : a.Block s₀ i 1 := by
   intro s h
   have eq := (h.addr x.Rn (StrhImmU.offset x)).trans addr
   obtain ⟨t,_,_,r⟩ := strhU h.cur.ready x cf enc
@@ -128,7 +128,7 @@ theorem writeHalf (good : a.Valid) (next : a.Next i) (x : StrhImmU.Fields)
   rw [eq,h.data] at r
   exact ⟨t,h.stored good next store r.cycle r.kept.2 r.kept.1.2.2.2.2.2.2 r.frame r.bytes
     (by rw [r.pc,h.pc,pc]) (r.gpr.trans (h.gpr.trans gp)) (r.kept.1.1.trans (h.sp.trans sp))
-    view (test t)⟩
+    view (test s t h r.kept)⟩
 
 theorem writeByte (good : a.Valid) (next : a.Next i) (x : StrbImmU.Fields)
     (cf : classifyForm (a.word i) = some StrbImmU.form)
@@ -141,7 +141,7 @@ theorem writeByte (good : a.Valid) (next : a.Next i) (x : StrbImmU.Fields)
     (sp : a.sp i = a.sp (i+1))
     (view : a.updated i b (dbytes (StrbImmU.dsz x))
       (Sail.BitVec.castWidth (storeData (StrbImmU.dsz x) x.Rt (onGpr (a.gpr i)))) = a.view (i+1))
-    (test : ∀ t, a.test (i+1) t) : a.Block s₀ i 1 := by
+    (test : ∀ s t, a.At s₀ i s → UserKeptV1 s.regs t.regs → a.test (i+1) t) : a.Block s₀ i 1 := by
   intro s h
   have eq := (h.addr x.Rn (StrbImmU.offset x)).trans addr
   obtain ⟨t,_,_,r⟩ := strbU h.cur.ready x cf enc
@@ -149,7 +149,7 @@ theorem writeByte (good : a.Valid) (next : a.Next i) (x : StrbImmU.Fields)
   rw [eq,h.data] at r
   exact ⟨t,h.stored good next store r.cycle r.kept.2 r.kept.1.2.2.2.2.2.2 r.frame r.bytes
     (by rw [r.pc,h.pc,pc]) (r.gpr.trans (h.gpr.trans gp)) (r.kept.1.1.trans (h.sp.trans sp))
-    view (test t)⟩
+    view (test s t h r.kept)⟩
 
 theorem pushPair (good : a.Valid) (next : a.Next i) (x : StpPre.Fields)
     (cf : classifyForm (a.word i) = some StpPre.form)

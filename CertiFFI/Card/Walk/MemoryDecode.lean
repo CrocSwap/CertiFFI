@@ -61,7 +61,7 @@ elab "walk_mem " valid:term ", " access:term : tactic => withMainContext do
     have hw := Table.Valid.wordAt $valid $(quote i) $word rfl
     refine $lem $valid next $args (by rw [hw]; decide +kernel) (by rw [hw]; decide +kernel)
       $checks* $access ?_ $stack $side* ?_ $gp $sp $view ?_
-    all_goals try exact (fun _ => True.intro))))
+    all_goals first | exact (fun _ => True.intro) | exact (fun _ _ _ _ => True.intro) | skip)))
 
 end CertiFFI.Card.Walk.Decode
 end

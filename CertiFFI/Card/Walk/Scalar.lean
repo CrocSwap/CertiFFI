@@ -112,15 +112,21 @@ theorem At.plain (h : a.At s₀ i s) (good : a.Valid) (next : a.Next i)
   · intro q hq
     rw [el0ReadByte_seeReset,frame q hq.low,h.view q hq,v]
 
+def Flags (t : State) (fl : BitVec 4) : Prop :=
+  t.regs.PSTATE.N = Sail.BitVec.extractLsb fl 3 3 ∧
+  t.regs.PSTATE.Z = Sail.BitVec.extractLsb fl 2 2 ∧
+  t.regs.PSTATE.C = Sail.BitVec.extractLsb fl 1 1 ∧
+  t.regs.PSTATE.V = Sail.BitVec.extractLsb fl 0 0
+
 theorem At.reg {d : Nat} {v : BitVec 64} {fl : BitVec 4}
     (h : a.At s₀ i s) (good : a.Valid) (next : a.Next i) (r : RegPost s t (a.word i) d v fl)
     (pc : a.pc i + 4#64 = a.pc (i+1))
     (gp : (a.gpr i).setIfInBounds d v = a.gpr (i+1))
     (sp : a.sp i = a.sp (i+1)) (view : a.view i = a.view (i+1))
-    (test : a.test (i+1) t) : a.Run 1 s t ∧ a.At s₀ (i+1) t :=
+    (test : ∀ u, Flags u fl → a.test (i+1) u) : a.Run 1 s t ∧ a.At s₀ (i+1) t :=
   h.plain good next r.cycle r.extra r.vec (fun q _ => r.frame q)
     (by rw [r.out.1,h.pc,pc]) (by rw [r.out.2.1,h.gpr,gp])
-    (r.out.2.2.2.1.trans (h.sp.trans sp)) view test
+    (r.out.2.2.2.1.trans (h.sp.trans sp)) view (test t r.out.2.2.1)
 
 end Table
 end CertiFFI.Card.Walk

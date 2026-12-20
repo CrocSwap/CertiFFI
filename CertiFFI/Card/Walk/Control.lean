@@ -51,7 +51,8 @@ elab "walk_tls " valid:term : tactic => withMainContext do
     refine Table.thread $valid (show $(quote i)+1 < $(quote n) from by decide)
       $(quote (w % 32)) (by rw [hw]; decide +kernel) (by rw [hw]; decide +kernel)
       (by decide) (by rw [hw]; decide +kernel) (by rw [hw]; decide +kernel)
-      ?_ ?_ ?_ rfl rfl (fun _ => True.intro))))
+      ?_ ?_ ?_ rfl rfl ?_
+    all_goals try exact (fun _ => True.intro))))
 
 end CertiFFI.Card.Walk.Decode
 end

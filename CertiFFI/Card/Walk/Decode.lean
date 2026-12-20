@@ -76,7 +76,7 @@ elab "walk_reg " valid:term : tactic => withMainContext do
     try rw [sumX] at post
     try rw [maskX] at post
     refine ⟨t,h.reg $valid next post ?_ ?_ rfl rfl ?_⟩
-    all_goals first | exact True.intro | (solve | decide +kernel) | skip)))
+    all_goals first | exact (fun _ _ => True.intro) | (solve | decide +kernel) | skip)))
 
 end CertiFFI.Card.Walk.Decode
 end
