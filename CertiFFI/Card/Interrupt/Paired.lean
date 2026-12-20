@@ -75,7 +75,8 @@ variable {obs W : List Loc} {r₀ a₀ : Regs} {M : Memory → Memory → Prop}
 theorem Related.regs {r a r' a' : State} (h : Related obs W r₀ a₀ M r a)
     (er : r'.regs = r.regs) (ea : a'.regs = a.regs) (m : M r'.mem a'.mem) :
     Related obs W r₀ a₀ M r' a' :=
-  ⟨⟨by rw [er, ea]; exact h.1.agree, by rw [er]; exact h.1.left, by rw [ea]; exact h.1.right⟩, m⟩
+  ⟨⟨by rw [er, ea]; exact h.1.agree, by rw [er]; exact h.1.left, by rw [ea]; exact h.1.right,
+    by rw [er, ea]; exact h.1.written⟩, m⟩
 
 variable [IsaWitness.ModelIface.Step.StepFacts] [IsaWitness.ModelIface.Step.S3SyncEnd.Facts]
   [IsaWitness.ModelIface.Arch.UserEntryFlags.Facts] [IsaWitness.ModelIface.Arch.UserEntryVlow.Facts]
