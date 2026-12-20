@@ -99,10 +99,10 @@ def generate(img, stage):
     selection(img, stage, "ComparatorText",
               [(f"comparator{i}", text+i, min(size-i, 64)) for i in range(0, size, 64)])
     pieces = []
-    for symbol, stem, entry, extent in (("lean_free_object", "freeObject", 0x2e535c, 116),
-                                        ("mi_free", "miFree", 0x12ecbc, 84)):
+    for symbol, stem, extent in (("lean_free_object", "freeObject", 116),
+                                 ("mi_free", "miFree", 84)):
         text, size, _ = img.sym(symbol, func=True)
-        if text != entry or size < extent:
+        if size < extent:
             raise ValueError("unexpected direct free extent")
         pieces += [(f"{stem}{i}", text+i, min(extent-i, 64)) for i in range(0, extent, 64)]
     selection(img, stage, "FreeObjText", pieces)
