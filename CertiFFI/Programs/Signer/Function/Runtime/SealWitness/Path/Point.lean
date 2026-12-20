@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
+public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.CallFrames
+public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
 import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Track
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Step.Sites2
@@ -100,6 +101,7 @@ structure Visit (L : Layout) (o : State) (p : Point) (m : Bytes) (s : State) : P
   bt : p.clear → s.regs.PSTATE.BTYPE = 0#2
   extra : ExtraKept o.regs s.regs
   content : Contents L s m
+  fp : Register.CPTR_EL2.get s.regs = Register.CPTR_EL2.get o.regs
 
 def Segment (L : Layout) (o : State) (p q : Point) (m m' : Bytes) (n : Nat) : Prop :=
   ∀ (s : State), Visit L o p m s →
@@ -125,6 +127,16 @@ structure Ordinary (L : Layout) (p q : Point) : Prop extends Edge L p q where
   cont : Continues p.word
   nr : CardNoRetry.NonRaiserWord p.word = true
   clear : p.clear = true
+  fpSafe : KeepsFP p.word
+
+theorem Visit.fpNext (h : Visit L o p m s) (fpSafe : KeepsFP p.word)
+    (cyc : UserCycle Rat fullInventory s t) :
+    Register.CPTR_EL2.get t.regs = Register.CPTR_EL2.get o.regs := by
+  obtain ⟨_,_,_,B⟩ := h.track.ready.start
+  have ag := TwoRunCycleKeep.cycle_keeps_outside (ls := fpLocs) (by decide +kernel)
+    (by decide +kernel) B (fun _ e => List.mem_append_left _ (List.mem_append_left _ e))
+    (fun _ e => List.mem_append_right _ e) fpSafe cyc
+  exact (TwoRunRegAgree.agree_bank64 ag (reg := .CPTR_EL2) (by decide)).symm.trans h.fp
 
 theorem Visit.guard (h : Visit L o p m s) (e : Ordinary L p q) : RegGuard s p.word :=
   ⟨h.track.small, e.nr, formAvoidsOkPL_append_left e.cont.av, h.bt e.clear, h.track.sep⟩
@@ -152,7 +164,7 @@ theorem Visit.advance (h : Visit L o p m s) (e : Ordinary L p q)
   have ag := h.track.agree (formAvoidsOkPL_append_left e.cont.av) cyc
   exact ⟨h.track.advance cyc ag pc e.half e.next fr, gpr, sp, flags, vec,
     fun _ => (next_btype_s3 B e.cont.av e.cont.ne cyc).trans h.track.ready.next,
-    extraKept_trans h.extra extra, mem⟩
+    extraKept_trans h.extra extra, mem,h.fpNext e.fpSafe cyc⟩
 
 theorem Segment.one (e : Edge L p q) (run : ∀ s, Visit L o p m s →
     ∃ t, UserCycle Rat fullInventory s t ∧ Visit L o q m' t) :

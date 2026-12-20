@@ -93,6 +93,11 @@ def generate(img, stage):
     if size != 40 or img.read(scalar, 8) != bytes((0, 0, 0, 0, 40, 0, 0, 0)):
         raise ValueError("unexpected scalar constructor layout")
     selection(img, stage, "ScalarHeader", [("scalarHead", scalar, 8)])
+    text, size, _ = img.sym("lp_secp256k1_Secp256k1_Words_lessThanBit")
+    if size != 140:
+        raise ValueError("unexpected comparator extent")
+    selection(img, stage, "ComparatorText",
+              [(f"comparator{i}", text+i, min(size-i, 64)) for i in range(0, size, 64)])
     directory = stage / DIRECTORY
     directory.mkdir(parents=True, exist_ok=True)
     with (directory / "Pins.lean").open("x") as out:

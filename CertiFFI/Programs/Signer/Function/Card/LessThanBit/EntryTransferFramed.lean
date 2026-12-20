@@ -17,7 +17,7 @@ open S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT SveV1Clo
 set_option autoImplicit false
 attribute [local instance] step_StepFacts modelFacts_ForArch arch_ArchFacts_Translate_PropsWalk
 
-private theorem tlb_off {u : State} (ram : DataMemoryBacked (seeReset u)) :
+theorem tlb_off {u : State} (ram : DataMemoryBacked (seeReset u)) :
     Register.__tlb_enabled.get u.regs = false := by
   obtain ⟨c, cfg⟩ := Option.isSome_iff_exists.mp (ram.cfg 0)
   cases h : Register.__tlb_enabled.get u.regs with
@@ -27,7 +27,7 @@ private theorem tlb_off {u : State} (ram : DataMemoryBacked (seeReset u)) :
     unfold Translate.cfgAt at cfg
     simp [on, Translate.need] at cfg
 
-private theorem fetch_reset (s : State) (x : BitVec 64) :
+theorem fetch_reset (s : State) (x : BitVec 64) :
     Translate.el0FetchPA? (seeReset s) x = Translate.el0FetchPA? s x := by
   have mem : Translate.memOf (seeReset s) = Translate.memOf s := rfl
   simp only [Translate.el0FetchPA?, IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset, mem]

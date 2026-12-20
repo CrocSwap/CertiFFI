@@ -378,6 +378,7 @@ CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Ru
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Path/Probe/Run.lean	a899efdbece6d513c5bff02a465299fbedae568497ad2e67649a57ed73864d1c
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Path/Probe/Start.lean	42e87e26a31fd1c927f7c4e6ec493eaff22eb6fbb43b929fd039afc05b0e89a0
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Path/Probe/Static.lean	533ea36d00060d4676fc452857b460fa56bcfae99cbf22174f1c2109439014c0
+CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/ComparatorText.lean	b3f9d60e0605cd1430cb8c38ba08cc01fbf9944acf7c247bf31d35d961d101db
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/Pins.lean	9c3494146f98bde922fe112c1c605f1a50d17c9e1c3f5dff997b386919b42b37
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/Relative.lean	967a735e2abfa5ce6d2db8c334dcad59bb4a0e728e1083850d54564c2ff7a7af
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/ScalarHeader.lean	f51bdf220ea493684d7bf6f6d16b2c5de9a800902058c19bbbb7826745858841

@@ -7,7 +7,7 @@ public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
 /-!
 # The translation leaf under flag-only descriptor steps (card v2, `NormalLeaf` transport)
 
-`leaf_flags`: when every descriptor a walk reads changes only by a `DescStep` (the AF / dirty
+`leaf_step`: when every descriptor a walk reads changes only by a `DescStep` (the AF / dirty
 flags), the walk in the new memory has a leaf only where the old one did, at the same level and
 address, with a flag-only related descriptor. The walk relation is S3V2.TakenInv's (its private
 lemmas are restated here; that file is unchanged). `attrs_flags`: the memory attributes (AttrIndx,
@@ -149,13 +149,13 @@ private theorem attrs_flags {c : Translate.Cfg} {d d' : BitVec 64} (h : FlagsOnl
   fo_attrs h acc
 
 /-- **The leaf under flag-only descriptor steps.** -/
-private theorem leaf_flags [hMF : IsaWitness.ModelIface.ModelFacts.ForArch]
+theorem leaf_step [hMF : IsaWitness.ModelIface.ModelFacts.ForArch]
     [hPW : IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
     (c : Translate.Cfg) (m m' : PhysMem) (acc : Access) (va : BitVec 64)
     (H : ∀ y ∈ (translate c m acc va).reads,
       Cycle.DescStep c (readDesc m c.ee y) (readDesc m' c.ee y)) :
     ∀ l a d' t, (translate c m' acc va).leaf = some (l, a, d', t) →
-      ∃ d, (translate c m acc va).leaf = some (l, a, d, t) ∧ FlagsOnly d d' := by
+      ∃ d, (translate c m acc va).leaf = some (l, a, d, t) ∧ Cycle.DescStep c d d' := by
   intro l0 a0 dd t0 hl
   rcases hPW.translate_cases c m acc va with hc | ⟨hc, r, k, l, hw⟩ | ⟨hc, r, level, a, d, t, hw⟩
   · rw [hPW.translate_noleaf c m' acc va hc] at hl; cases hl
@@ -182,7 +182,7 @@ private theorem leaf_flags [hMF : IsaWitness.ModelIface.ModelFacts.ForArch]
       rw [he'] at hl
       simp only [Option.some.injEq, Prod.mk.injEq] at hl
       obtain ⟨rfl, rfl, rfl, rfl⟩ := hl
-      exact ⟨d, by rw [he], hD.1⟩
+      exact ⟨d, by rw [he], hD⟩
 
 
 open IsaWitness.Release.Export.ReadReadyView (NormalLeaf)
@@ -196,9 +196,9 @@ theorem normalLeaf_of_taken [hMF : IsaWitness.ModelIface.ModelFacts.ForArch]
     (hn : NormalLeaf s x) : NormalLeaf e x := by
   intro c hce level a d t hl
   have hcs : cfgAt s x = some c := (hc x).symm.trans hce
-  obtain ⟨d0, hl0, hF⟩ := leaf_flags c (memOf s) (memOf e) _ x
+  obtain ⟨d0, hl0, hF⟩ := leaf_step c (memOf s) (memOf e) _ x
     (fun y hy => ti.2.2.1 x c _ hcs y hy) level a d t hl
-  rw [attrs_flags hF]
+  rw [attrs_flags hF.1]
   exact hn c hcs level a d0 t hl0
 
 open CertiFFI.Card.Rules.Release.Export.ReadReadyView in

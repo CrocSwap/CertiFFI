@@ -109,14 +109,13 @@ theorem Segment.copy (e : Ordinary L p q) (dst src : BitVec 5)
   rw [copyX_value,h.gpr]
   exact g
 
-theorem Segment.call (e : Ordinary L p q) (x : BitVec 26)
+theorem Visit.call (e : Ordinary L p q) (x : BitVec 26)
     (cf : classifyForm p.word = some Forms.Branch.BL.form)
     (enc : Forms.Branch.BL.encode x = p.word)
     (pc : p.pc + sign_extend (x +++ 0#2) 64 = q.pc) (low : q.pc.toNat < 2 ^ 55)
     (g : p.gpr.set 30 (p.pc + 4#64) (by decide) = q.gpr)
     (sp : p.sp = q.sp) (fl : q.flags = none) (v0 : q.q0 = p.q0) (v1 : q.q1 = p.q1) :
-    Segment L o p q m m 1 := by
-  apply Segment.one e.toEdge
+    ∀ s, Visit L o p m s → ∃ t, UserCycle Rat fullInventory s t ∧ Visit L o q m t := by
   intro s h
   have target : Forms.Branch.BL.target x s.regs = q.pc := by
     unfold Forms.Branch.BL.target
@@ -128,6 +127,15 @@ theorem Segment.call (e : Ordinary L p q) (x : BitVec 26)
     (by rw [r.gpr,h.gpr,h.track.ready.atPC,g]) (r.sp.trans (h.sp.trans sp))
     (by simp [fl]) (h.vector v0 v1 r.vec) r.extra (.same (fun a _ => r.frame a))
     (h.content.same (fun a _ => r.frame a))⟩
+
+theorem Segment.call (e : Ordinary L p q) (x : BitVec 26)
+    (cf : classifyForm p.word = some Forms.Branch.BL.form)
+    (enc : Forms.Branch.BL.encode x = p.word)
+    (pc : p.pc + sign_extend (x +++ 0#2) 64 = q.pc) (low : q.pc.toNat < 2 ^ 55)
+    (g : p.gpr.set 30 (p.pc + 4#64) (by decide) = q.gpr)
+    (sp : p.sp = q.sp) (fl : q.flags = none) (v0 : q.q0 = p.q0) (v1 : q.q1 = p.q1) :
+    Segment L o p q m m 1 :=
+  Segment.one e.toEdge (Visit.call e x cf enc pc low g sp fl v0 v1)
 
 theorem Segment.stack (e : Ordinary L p q) (n : BitVec 12)
     (cf : classifyForm p.word = some IsaWitness.Forms.Impl.Forms.AddSubImm.Sub.form)

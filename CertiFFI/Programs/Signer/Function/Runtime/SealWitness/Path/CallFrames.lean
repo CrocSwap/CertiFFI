@@ -88,14 +88,19 @@ structure ChecksFor (ls : List Loc) (w : BitVec 32) : Prop where
     | none => true
     | some W => W.effects.calls.all fun k => decide (k ∈ pathCalls)) = true
 
-private theorem readSafe : ∀ y ∈ memReadOkWrites15, ∀ l ∈ rebuildAvoid ++ btLocs,
+def fpLocs : List Loc := [.bBitVec_64 .CPTR_EL2]
+
+def KeepsFP (w : BitVec 32) : Prop :=
+  FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ fpLocs) w
+
+private theorem readSafe : ∀ y ∈ memReadOkWrites15, ∀ l ∈ rebuildAvoid ++ fpLocs ++ btLocs,
     y.overlaps l = false := by decide +kernel
 
-private theorem profileSafe : ∀ y ∈ profileWs, ∀ l ∈ rebuildAvoid ++ btLocs,
+private theorem profileSafe : ∀ y ∈ profileWs, ∀ l ∈ rebuildAvoid ++ fpLocs ++ btLocs,
     y.overlaps l = false := by decide +kernel
 
 theorem ChecksFor.avoids {ls : List Loc} {ref w : BitVec 32} (c : ChecksFor ls ref)
-    (eq : candidates w = candidates ref) (sub : ∀ l ∈ ls, l ∈ rebuildAvoid ++ btLocs) :
+    (eq : candidates w = candidates ref) (sub : ∀ l ∈ ls, l ∈ rebuildAvoid ++ fpLocs ++ btLocs) :
     FormAvoidsOkPL @scallPT userPcall fullInventory ls w := by
   refine formAvoidsOkPL_of_checkL ?_ ?_
   · unfold writesOkL
@@ -125,14 +130,34 @@ theorem ChecksFor.avoids {ls : List Loc} {ref w : BitVec 32} (c : ChecksFor ls r
   · exact ⟨_, .inr (memWriteP_callOkUnder_userPcall _), hr⟩
   · exact ⟨_, .inr (memWritePO_callOkUnder_userPcall _), hr⟩
 
-theorem ChecksFor.cont {ref w : BitVec 32} (c : ChecksFor (rebuildAvoid ++ btLocs) ref)
-    (eq : candidates w = candidates ref) (ne : w.extractLsb' 12 20 ≠ eretTop) :
-    Continues w := ⟨c.avoids eq (fun _ h => h), ne⟩
+theorem ChecksFor.keep {ref w : BitVec 32} (c : ChecksFor (rebuildAvoid ++ fpLocs ++ btLocs) ref)
+    (eq : candidates w = candidates ref) : KeepsFP w :=
+  formAvoidsOkPL_append_left (c.avoids eq (fun _ h => h))
 
-theorem ChecksFor.indirect {ref w : BitVec 32} (c : ChecksFor rebuildAvoid ref)
+theorem ChecksFor.cont {ref w : BitVec 32} (c : ChecksFor (rebuildAvoid ++ fpLocs ++ btLocs) ref)
+    (eq : candidates w = candidates ref) (ne : w.extractLsb' 12 20 ≠ eretTop) :
+    Continues w := by
+  have av := c.avoids eq (fun _ h => h)
+  have sub : ∀ l ∈ rebuildAvoid ++ btLocs, l ∈ rebuildAvoid ++ fpLocs ++ btLocs := by
+    intro l h
+    simp only [List.mem_append] at *
+    exact h.imp_left Or.inl
+  refine ⟨?_,ne⟩
+  intro d hd
+  obtain ⟨h1,h2⟩ := av d hd
+  refine ⟨fun cs hcs real _ _ x => IsaWitness.Cycle.Proof.S3V2.CensusFp.ProgSetsSat.imp'
+    (fun _ fp hfp y hy l hl => hfp y hy l (sub l hl)) (h1 cs hcs real x), fun k hk => ?_⟩
+  obtain ⟨ws,hws,hav⟩ := h2 k hk
+  exact ⟨ws,hws,fun y hy l hl => hav y hy l (sub l hl)⟩
+
+theorem ChecksFor.indirectKeep {ref w : BitVec 32} (c : ChecksFor (rebuildAvoid ++ fpLocs) ref)
+    (eq : candidates w = candidates ref) : KeepsFP w :=
+  c.avoids eq (fun _ h => List.mem_append_left _ h)
+
+theorem ChecksFor.indirect {ref w : BitVec 32} (c : ChecksFor (rebuildAvoid ++ fpLocs) ref)
     (eq : candidates w = candidates ref) :
     FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w :=
-  c.avoids eq (fun _ h => List.mem_append_left _ h)
+  formAvoidsOkPL_append_left (c.indirectKeep eq)
 
 end CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 end

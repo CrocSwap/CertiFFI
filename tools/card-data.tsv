@@ -79,6 +79,7 @@ ArmFull.Functions.__InstructionExecute.match_3	ArmFull.Fn.M1554
 ArmFull.Functions.__SetThisInstrDetails	ArmFull.Fn.M0087
 ArmFull.Functions.__UNKNOWN_PARTIDtype	ArmFull.Fn.M0016
 ArmFull.Functions._get_BRBIDR0_EL1_Type_NUMREC	ArmFull.Fn.M0040
+ArmFull.Functions._get_CPTR_EL2_Type_FPEN	ArmFull.Fn.M0041
 ArmFull.Functions._get_CPTR_EL3_Type_TFP	ArmFull.Fn.M0041
 ArmFull.Functions._get_DCZID_EL0_Type_BS	ArmFull.Fn.M0061
 ArmFull.Functions._get_EDSCR_Type_PipeAdv	ArmFull.Fn.M0024
@@ -159,6 +160,7 @@ ArmFull.Register.C40_IMPDEF_BOOL_5	ArmFull.DefsP.G_2
 ArmFull.Register.C40_IMPDEF_BOOL_6	ArmFull.DefsP.G_2
 ArmFull.Register.C40_IMPDEF_BOOL_9	ArmFull.DefsP.G_2
 ArmFull.Register.C47_IMPDEF_TRANSACTIONAL_SYSREG_ACCESS	ArmFull.DefsP.G_2
+ArmFull.Register.CPTR_EL2	ArmFull.DefsP.G_2
 ArmFull.Register.DBGEN	ArmFull.DefsP.G_3
 ArmFull.Register.EventRegister	ArmFull.DefsP.G_3
 ArmFull.Register.FEAT_AA32HPD_IMPLEMENTED	ArmFull.DefsP.G_3
@@ -2343,6 +2345,7 @@ IsaWitness.Std.SimdAccess.afterEL2Query	IsaWitness.ModelIface.Core.Interface.Mod
 IsaWitness.Std.SimdAccess.checkCptr	IsaWitness.ModelIface.Core.Interface.ModelDefs.Model.SimdAccess.Defs
 IsaWitness.Std.SimdAccess.checkStreaming	IsaWitness.ModelIface.Core.Interface.ModelDefs.Model.SimdAccess.Defs
 IsaWitness.Std.SimdAccess.el1FpenDisabled	IsaWitness.ModelIface.Core.Interface.ModelDefs.Model.SimdAccess.Defs
+IsaWitness.Std.SimdAccess.hostBits	IsaWitness.ModelIface.Core.Interface.ModelDefs.Model.SimdAccess.Defs
 IsaWitness.Std.SimdAccess.nonSecure	IsaWitness.ModelIface.Core.Interface.ModelDefs.Model.SimdAccess.Defs
 IsaWitness.Std.SimdAccess.secureEL2	IsaWitness.ModelIface.Core.Interface.ModelDefs.Model.SimdAccess.Defs
 IsaWitness.Std.SimdAccess.secureEL2Allowed	IsaWitness.ModelIface.Core.Interface.ModelDefs.Model.SimdAccess.Defs
@@ -2440,6 +2443,8 @@ IsaWitness.Std.UserView.ResRel	IsaWitness.ModelIface.Core.Interface.Agreement
 IsaWitness.Std.UserView.SameNonRegs	IsaWitness.ModelIface.Step.Agreement.Internal.SequentialAgreement
 IsaWitness.Std.UserView.el0FetchByte?.match_1	IsaWitness.ModelIface.Arch.Interface.Defs.Fetch.V22
 IsaWitness.Std.UserView.execHandler.match_1	IsaWitness.Cycle.Interface.CycleStmt
+IsaWitness.Std.UserView.fetchGuarded	IsaWitness.ModelIface.Arch.Interface.Defs.Fetch.V22
+IsaWitness.Std.UserView.okGuarded	IsaWitness.ModelIface.Arch.Interface.Defs.Fetch.V22
 IsaWitness.Std.UserView.spsrAt	IsaWitness.Arch.Interface.UserView
 IsaWitness.Std.VectorEnable.el3Blocked	IsaWitness.ModelIface.Core.Interface.ModelDefs.Kit.VectorEnable.Defs
 IsaWitness.Std.mairByte	IsaWitness.Base.Interface.Readiness
