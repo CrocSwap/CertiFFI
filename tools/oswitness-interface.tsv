@@ -23,3 +23,11 @@ OSWitness.Standard.V1SealK	D2672 synthetic seal kernel and process facts
 OSWitness.Standard.V1SealStep	D2672 seal transition system
 OSWitness.Standard.V1CutView	D2672 projection of a suffix at a cut
 OSWitness.Standard.V1ToReceipts	D2672 receipt construction from seal paths
+OSWitness.Standard.V1EntryY	D2799 interrupt cards and entry card
+OSWitness.Deploy.NoResidual	D2799 interrupt cards and entry card
+OSWitness.Deploy.RunHistory	D2799 interrupt cards and entry card
+OSWitness.Contract.SpaceDefs	D2799 interrupt cards and entry card
+OSWitness.Standard.V1TraceShape	D2799 interrupt cards and entry card
+OSWitness.Standard.V1TraceControls	D2799 interrupt cards and entry card
+OSWitness.Standard.V1DeriveSail	D2799 interrupt cards and entry card
+OSWitness.Standard.V1CutCycles	D2799 interrupt cards and entry card
