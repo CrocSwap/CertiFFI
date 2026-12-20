@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import IsaWitness.Release.Export.TwoRunReachExec
 public import CertiFFI.Card.Interrupt.Template
+public import CertiFFI.Card.Interrupt.DecoderReady
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.BranchChip
 
 @[expose] public noncomputable section

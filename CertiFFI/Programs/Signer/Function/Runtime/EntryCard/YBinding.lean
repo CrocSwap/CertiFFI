@@ -3,7 +3,6 @@ module
 public import CertiFFI.Card.Interrupt.ReadAlias
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Actual
 public import OSWitness.Standard.V1EntryY
-public import IsaWitness.Std.MemModel.Bridge.EL0.Export
 
 /-! The Y work set covers aliases of P. Keep the observed-cycle controls
 separate from the restoration guarantee for kernel transitions. -/

@@ -4,7 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Evidence.Joi
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Arch.Stores
 public import CertiFFI.Card.OS.Standard.V1Abi
 public import OSWitness.Standard.V1EntryY
-public import IsaWitness.Std.MemModel.Bridge.WalkDisj.Export
+public import CertiFFI.Card.Interrupt.PairMem
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard

@@ -1,7 +1,5 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-import IsaWitness.ModelIface.Arch.Export.UserEntryFlags
-import IsaWitness.ModelIface.Arch.Export.UserEntryVlow
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.LiveInput
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.ReferenceFetch
 public import CertiFFI.Card.Interrupt.FetchAt
@@ -9,6 +7,7 @@ public import CertiFFI.Card.Interrupt.OriginStart
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.YBinding
 public import CertiFFI.Card.Interrupt.CallBacking
 public import CertiFFI.Card.Interrupt.KeepControls
+import CertiFFI.Card.Interrupt.UserEntry
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
@@ -29,6 +28,7 @@ open ArmFull ArmFull.Functions OSWitness.Standard
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 open IsaWitness.Std.Cycle.Proof
 attribute [local instance] SveV1Closed.modelFacts_Model_EndOfDecode
+attribute [local instance] CertiFFI.Card.Interrupt.userEntryFlags CertiFFI.Card.Interrupt.userEntryVlow
 
 open IsaWitness.Release.Export.TwoRunMachineTop
 variable {P : VA → Prop} {k : LinuxK} {p : RunStep} {w : BitVec 32}
