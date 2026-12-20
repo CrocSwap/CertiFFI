@@ -421,9 +421,8 @@ def semantic_policy(root):
 
 
 def instantiate_semantic(root, body):
-    parent, selected, _ = semantic_policy(root)
+    _, selected, _ = semantic_policy(root)
     patterns = {
-        'false -- registered parent': f'parent == "{parent}".toName && f == "toRunConditions".toName',
         'none -- selected paths': "".join(f'if claim == "{name}".toName then some "{value}" else '
                                           for name, value in selected.items()) + "none",
     }
@@ -606,7 +605,7 @@ def semantic(root, mods):
     suspended = [c for c, _, _ in claims if eff[c] == "SUSPENDED"]
     if suspended:   # boss 08:45Z: NOT CITABLE until Doug re-rules
         body += f"\n#phasec_suspended [{', '.join(suspended)}]\n"
-    body += "\n#phasec_all_end\n" + bridge_command(root)
+    body += "\n#phasec_all_end\n"
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
     with tempfile.TemporaryDirectory(prefix="phasec-sem-") as td:   # nothing is written under root
         gen = os.path.join(td, "PhasecSemantic.lean")
@@ -3133,50 +3132,13 @@ def c_cover(root, mods):
     return v
 
 
-BRIDGE_COLS = ["program", "target", "expected", "note"]
 D2460_MAP = os.path.join("tools", "d2460-map.tsv")   # runtime-arch's D2460 RunTrust field map, vendored verbatim
 BUNDLE_IDS = ("D-TRUSTV", "D-TRUSTVL")
 # D2479. The projection paths come from the same environment as C-claim. Inherited
 # fields have one coverage row, on the parent. The other D2460 labels describe
 # concepts, not projections of the four structures. Do not silently extend that set.
 
-BRIDGE_STRUCTS = ("CardEntryS", "RunConditions", "RunTrust", "RunTrustL")
-BRIDGE_LABELS = {"AL", "B1", "B2/B3", "B3", "LaunchPin", "P (input)", "PrefixView", "SealAlloc",
-                 "SealK", "StartSeal(L)", "link"}
-BRIDGE_RANK = {"OPEN": 0, "pending-only": 1, "support-only": 2, "direct": 3}
 COVER_STATUS = {"direct-covered": "direct", "support-only": "support-only", "pending-only": "pending-only", "GAP": "GAP"}
-
-
-def bridge_command(root):
-    return "run_cmd phasecBridge #[" + ", ".join("`" + (installation(root)[5] + ".") + n for n in BRIDGE_STRUCTS) + "]\n"
-
-
-def lean_struct_fields(root, lines):
-    """Decode one sorted, nonempty path array per fully qualified structure. Never trust a partial run."""
-    paths = {}
-    for line in lines:
-        if not line.startswith("BRIDGE "):
-            continue
-        _, name, data = line.split(" ", 2)
-        if name == "BAD":
-            raise ValueError(data)
-        st = name.removeprefix((installation(root)[5] + "."))
-        if st not in BRIDGE_STRUCTS or name != (installation(root)[5] + ".") + st or st in paths:
-            raise ValueError(f"unexpected or duplicate structure {name}")
-        fs = json.loads(data)
-        if (not isinstance(fs, list) or not fs or not all(isinstance(f, str) and f for f in fs)
-                or fs != sorted(set(fs))):
-            raise ValueError(f"malformed, empty or duplicate paths for {name}")
-        paths[st] = fs
-    missing = sorted(set(BRIDGE_STRUCTS) - paths.keys())
-    if missing:
-        raise ValueError(f"missing Lean structure output: {', '.join(missing)}")
-    direct = {st: [f for f in fs if "." not in f] for st, fs in paths.items()}
-    for st, fs in paths.items():
-        inherited = ["toRunConditions." + f for f in direct["RunConditions"]] if st in ("RunTrust", "RunTrustL") else []
-        if [f for f in fs if "." in f] != inherited:
-            raise ValueError(f"{st}: inherited projection paths disagree with the registered parents")
-    return direct
 
 
 def c_bridge(root, mods):

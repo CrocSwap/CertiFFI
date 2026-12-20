@@ -109,35 +109,6 @@ def phasecClosure (env : Environment) (roots : Array Name) :
         unless seen.contains c do todo := todo.push c
   return ({ ty, val }, unknown, bad, seen.size)
 
-/- D2479. A field is one stored projection, including a single Prop or structure-valued
-   projection. Recurse only through embedded parents. Report each inherited projection
-   with its path so the gate can check the parent rows without counting them twice. -/
-partial def phasecBridgePaths (env : Environment) (n : Name) : Elab.Command.CommandElabM (Array String) := do
-  let some info := getStructureInfo? env n | throwError "C-bridge: missing structure {n}"
-  if info.fieldNames.isEmpty then throwError "C-bridge: empty structure {n}"
-  let mut paths := #[]
-  for f in info.fieldNames do
-    if let some parent := isSubobjectField? env n f then
-      unless (false -- registered parent
-              ) do
-        throwError "C-bridge: unregistered parent {n}.{f} : {parent}"
-      for p in ← phasecBridgePaths env parent do
-        paths := paths.push s!"{f}.{p}"
-    else
-      paths := paths.push f.toString
-  return paths.qsort (· < ·)
-
-def phasecBridge (roots : Array Name) : Elab.Command.CommandElabM Unit := do
-  let env ← getEnv
-  for n in roots do
-    -- A missing structure fails C-bridge alone. Other semantic gates also run on
-    -- small fixture environments where these structures need not be imported.
-    try
-      let paths ← phasecBridgePaths env n
-      logInfo m!"SEM BRIDGE {n.toString} {(toJson paths).compress}"
-    catch ex =>
-      logInfo m!"SEM BRIDGE BAD {ex.toMessageData}"
-
 /-- A library may depend on framework areas or on its own application only. -/
 def phasecOwnerEdge (m d : Name) : Bool :=
   d.getRoot != `CertiFFI ||
@@ -181,7 +152,11 @@ def phasecTypePart (env : Environment) (m : Name) (ci : ConstantInfo) : MetaM Bo
     return ← phasecEquationOwner env m n
   | _ => return false
 
-def phasecSemanticRun : CommandElabM PhasecDeps := liftTermElabM do
+/-- Doug D2833: `#phasec_semantic` runs with an explicit budget of 4000000 heartbeats
+(`set_option maxHeartbeats 4000000` scoped to this command); what it checks is unchanged. -/
+def phasecSemanticRun : CommandElabM PhasecDeps := liftTermElabM <|
+    withCurrHeartbeats <| withTheReader Core.Context
+      (fun ctx => { ctx with maxHeartbeats := 4000000 * 1000 }) do
   let env ← getEnv
   let modNames := env.header.moduleNames
   let mut locals : Array (ConstantInfo × Name) := #[]
