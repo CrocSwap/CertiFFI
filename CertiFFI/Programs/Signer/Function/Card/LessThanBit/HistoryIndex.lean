@@ -18,7 +18,8 @@ set_option autoImplicit false
 
 theorem cycleIdx_add (seq : List RunStep) (j i : Nat) :
     cycleIdx seq (j + i) = cycleIdx seq j + cycleIdx (seq.drop j) i := by
-  simp only [cycleIdx, List.take_add, List.filter_append, List.length_append]
+  unfold cycleIdx
+  rw [List.take_add, List.filter_append, List.length_append]
 
 theorem ownIdx_add (main : Nat) (seq : List RunStep) (j i : Nat) :
     ownIdx main seq (j + i) = ownIdx main seq j + ownIdx main (seq.drop j) i := by

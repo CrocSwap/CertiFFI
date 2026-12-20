@@ -32,9 +32,11 @@ private theorem bitZ (x : VA) :
   have extract (a b : BitVec 1) : Sail.BitVec.extractLsb (a ++ b ++ 0#2) 2 2 = b := by
     revert a b
     decide
-  rw [flags,extract]
-  simp [ArmFull.Functions.IsZeroBit,ArmFull.Functions.IsZero,BitVec.length]
-  split <;> simp_all
+  have zero (a : BitVec 1) (b : Bool) :
+      (Sail.BitVec.extractLsb (a ++ (if b then 1#1 else 0#1) ++ 0#2) 2 2 == 1#1) = b := by
+    rw [extract]
+    cases b <;> rfl
+  exact zero (BitVec.setWidth 1 (Sail.BitVec.join1 [Sail.BitVec.access x 63])) (x == 0#64)
 
 def passes (e : Ent) : Bool := (e.oAll &&& 0xffffffff00000000#64) == 0#64
 
