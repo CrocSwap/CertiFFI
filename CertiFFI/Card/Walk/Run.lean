@@ -27,20 +27,21 @@ variable {a : Table} {s t u : State} {i j : Nat}
 
 /-- Each step is confined and has its own low-address frame, even when
 a later write would undo its changes. -/
-def Within (a : Table) (st : RunStep) : Prop :=
+def Within (a : Table) (s : State) (st : RunStep) : Prop :=
   st.pre.regs._PC ≠ a.ret ∧ a.region st.pre.regs._PC ∧
-    OwnWritesView st.pre st.post (TagClosed a.writes)
+    OwnWritesView st.pre st.post (TagClosed a.writes) ∧
+  ∃ i < a.len, a.At s i st.pre
 
 structure Run (a : Table) (n : Nat) (s t : State) : Prop where
   path : ∀ (main : Nat) (k : LinuxK), ∃ xs ks os,
-    PathOf (cycleEdge main) k s xs ks os k t ∧ xs.length = n ∧ ∀ st ∈ xs, a.Within st
+    PathOf (cycleEdge main) k s xs ks os k t ∧ xs.length = n ∧ ∀ st ∈ xs, a.Within s st
   walk : Walks (seeReset s) (seeReset t)
   agree : Agree rebuildLocs (seeReset s).regs (seeReset t).regs
   extra : ExtraKept s.regs t.regs
   vec : ∀ r : Fin 32, (t.regs._Z[r]).extractLsb' 0 128 = (s.regs._Z[r]).extractLsb' 0 128
   frame : OwnWritesView s t (TagClosed a.writes)
 
-private theorem concat {main : Nat} {k l q : LinuxK} {xs ys ks os ls ps}
+theorem concat {main : Nat} {k l q : LinuxK} {xs ys ks os ls ps}
     (p : PathOf (cycleEdge main) k s xs ks os l t)
     (r : PathOf (cycleEdge main) l t ys ls ps q u) :
     ∃ ms ns, PathOf (cycleEdge main) k s (xs ++ ys) ms ns q u := by
@@ -57,8 +58,14 @@ theorem Run.append (x : a.Run i s t) (y : a.Run j t u) : a.Run (i+j) s u := by
   obtain ⟨xs,_,_,p,len,each⟩ := x.path main k
   obtain ⟨ys,_,_,r,size,all⟩ := y.path main k
   obtain ⟨ms,ns,join⟩ := concat p r
-  exact ⟨xs ++ ys,ms,ns,join,by rw [List.length_append,len,size],
-    fun st mem => (List.mem_append.mp mem).elim (each st) (all st)⟩
+  refine ⟨xs ++ ys,ms,ns,join,by rw [List.length_append,len,size],
+    ?_⟩
+  intro st mem
+  rcases List.mem_append.mp mem with h | h
+  · exact each st h
+  obtain ⟨miss,region,frame,n,hn,atRow⟩ := all st h
+  exact ⟨miss,region,frame,n,hn,atRow.toRow,atRow.cur,x.walk.trans atRow.walk,
+    agree_comp x.agree atRow.agree,extraKept_trans x.extra atRow.extra⟩
 
 /-- Bind the write bound to the same actions and kernel indices as the run. -/
 theorem Run.bounded (x : a.Run i s t) (main : Nat) (k : LinuxK) :
@@ -71,7 +78,7 @@ theorem Run.bounded (x : a.Run i s t) (main : Nat) (k : LinuxK) :
   refine ⟨xs,ks,os,p,len,fun st h => ⟨(each st h).1,(each st h).2.1⟩,?_⟩
   intro left st right split q lo diff
   have mem : st ∈ xs := by rw [split]; simp
-  exact Classical.byContradiction fun out => diff ((each st mem).2.2 q lo out).symm
+  exact Classical.byContradiction fun out => diff ((each st mem).2.2.1 q lo out).symm
 
 end Table
 end CertiFFI.Card.Walk

@@ -87,7 +87,8 @@ theorem At.ofFrame (cur : a.At s₀ i s) (good : a.Valid) (hi : i < a.len)
   intro x hx
   cases List.mem_singleton.mp hx
   exact ⟨fun hit => good.miss i hi (cur.pc.symm.trans hit),
-    cur.pc.symm ▸ good.region i hi,e.frame⟩
+    cur.pc.symm ▸ good.region i hi,e.frame,i,hi,cur.toRow,cur.cur,
+    .refl _,TwoRunRegAgree.agree_refl _ _,extraKept_refl _⟩
 
 theorem At.one (cur : a.At s₀ i s) (good : a.Valid) (hi : i < a.len)
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid (a.word i))
