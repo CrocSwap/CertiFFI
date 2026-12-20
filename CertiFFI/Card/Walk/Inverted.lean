@@ -128,25 +128,34 @@ structure Decoded (s t : State) (w : BitVec 32) (a b : State)
         .error (.User (.Error_ExceptionTaken ())) b ∧ b.regs.PSTATE.EL = 0#2)
   done : EndOfInstructionPost b t
 
-theorem Ready.decoded {s t : State} {pc : BitVec 64} {w : BitVec 32}
-    (r : Ready s pc w) (nr : CardNoRetry.NonRaiserWord w = true)
-    (cycle : SailCycleV42 Rat s t) (el : t.regs.PSTATE.EL = 0#2) :
-    ∃ a b d, Decoded s t w a b d := by
-  obtain ⟨a, e, b, d, cs, ⟨sF, drawn, hre⟩, ⟨hcs, hctx, arm⟩, run, done⟩ :=
-    r.inverted nr cycle el
-  obtain ⟨c, acc, f, B⟩ := r.start
+/-- From the instruction arm alone, under the S3 hypotheses of the start. -/
+theorem Ran.decoded {s t : State} {w : BitVec 32} {a e b : State}
+    {d : DecodedForm fullInventory} {cs : Case d.witness.spec.Fields}
+    {c : Translate.Cfg} {acc : AccessDescriptor}
+    (h : Ran s t w a e b d cs) (nr : CardNoRetry.NonRaiserWord w = true)
+    (H : S3HypFullG fullInventory fullInventory (seeReset s) c acc) :
+    Decoded s t w a b d := by
+  obtain ⟨⟨sF, drawn, hre⟩, ⟨hcs, hctx, arm⟩, run, done⟩ := h
   have facts : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory := inferInstance
   rcases arm with ⟨hd, rfl⟩ | ⟨d0, c0, ex, hd0, hc0, _, herr, see, _⟩
   · obtain ⟨hUR, hnoHalt, hCER, _⟩ :=
-      facts.s3_partReadyExec fullInventory (seeReset s) c acc B.H sF e drawn w d hre hd
+      facts.s3_partReadyExec fullInventory (seeReset s) c acc H sF e drawn w d hre hd
     have agree := IsaWitness.Std.Cycle.Proof.s7_classify_decode_agrees fullInventory w d hd cs hcs
       Rat e.regs._PC.toNat e hUR hctx
-    exact ⟨e, b, d, ⟨sF, drawn, hre⟩, hd, hUR, hnoHalt, hCER, by rw [agree]; exact run, done⟩
+    exact ⟨⟨sF, drawn, hre⟩, hd, hUR, hnoHalt, hCER, by rw [agree]; exact run, done⟩
   · have no := noSee_of_nonRaiser (real := Rat)
       (nonRaiser_of_word nr d0.form (IsaWitness.Cycle.Proof.User.classify_form hd0))
       d0.witness c0 d0.fields a e ex d0.inInv hc0 herr
     rw [no] at see
     cases see
+
+theorem Ready.decoded {s t : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (nr : CardNoRetry.NonRaiserWord w = true)
+    (cycle : SailCycleV42 Rat s t) (el : t.regs.PSTATE.EL = 0#2) :
+    ∃ a b d, Decoded s t w a b d := by
+  obtain ⟨a, e, b, d, cs, h⟩ := r.inverted nr cycle el
+  obtain ⟨c, acc, f, B⟩ := r.start
+  exact ⟨a, b, d, h.decoded nr B.H⟩
 
 end CertiFFI.Card.Walk
 end
