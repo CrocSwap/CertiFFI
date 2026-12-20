@@ -51,7 +51,7 @@ private theorem slots (e : Ent) (x : VA) :
     show addr (e.sp - 64#64) 48 = e.sp - 16#64 by unfold addr; bv_omega]
   rfl
 
-private theorem read0 (e : Ent) (i : Nat) (hi : i < 16) :
+theorem read0 (e : Ent) (i : Nat) (hi : i < 16) :
     e.viewAt 23 (addr (addr (e.sp - 64#64) 0) i) = some (le (e.g0[30] ++ e.g0[29]) i) := by
   rw [slots]
   rw [miss _ _ 16 _ 48 0 i (by omega) (by decide) (by decide) (by decide) (by omega)]
@@ -59,20 +59,20 @@ private theorem read0 (e : Ent) (i : Nat) (hi : i < 16) :
   rw [miss _ _ 8 _ 16 0 i (by omega) (by decide) (by decide) (by decide) (by omega)]
   exact hit _ _ _ _ _ hi (by decide)
 
-private theorem read16 (e : Ent) (i : Nat) (hi : i < 8) :
+theorem read16 (e : Ent) (i : Nat) (hi : i < 8) :
     e.viewAt 23 (addr (addr (e.sp - 64#64) 16) i) = some (le e.g0[23] i) := by
   rw [slots]
   rw [miss _ _ 16 _ 48 16 i (by omega) (by decide) (by decide) (by decide) (by omega)]
   rw [miss _ _ 16 _ 32 16 i (by omega) (by decide) (by decide) (by decide) (by omega)]
   exact hit _ _ _ _ _ hi (by decide)
 
-private theorem read32 (e : Ent) (i : Nat) (hi : i < 16) :
+theorem read32 (e : Ent) (i : Nat) (hi : i < 16) :
     e.viewAt 23 (addr (addr (e.sp - 64#64) 32) i) = some (le (e.g0[21] ++ e.g0[22]) i) := by
   rw [slots]
   rw [miss _ _ 16 _ 48 32 i (by omega) (by decide) (by decide) (by decide) (by omega)]
   exact hit _ _ _ _ _ hi (by decide)
 
-private theorem read48 (e : Ent) (i : Nat) (hi : i < 16) :
+theorem read48 (e : Ent) (i : Nat) (hi : i < 16) :
     e.viewAt 23 (addr (addr (e.sp - 64#64) 48) i) = some (le (e.g0[19] ++ e.g0[20]) i) := by
   rw [slots]
   exact hit _ _ _ _ _ hi (by decide)

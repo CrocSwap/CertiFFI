@@ -482,3 +482,6 @@
 /Function/Runtime/SealWitness/Route/Points7.lean
 /Function/Runtime/SealWitness/Route/Points8.lean
 /Function/Runtime/SealWitness/Route/Points9.lean
+/Function/Runtime/SealWitness/Program/IscText.lean
+/Function/Runtime/SealWitness/Program/ModulusData.lean
+/Function/Runtime/SealWitness/Program/WarmText.lean
