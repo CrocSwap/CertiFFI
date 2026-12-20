@@ -39,16 +39,6 @@ theorem MachineProfile.interrupt (h : MachineProfile entry s)
   obtain ⟨c,cfg⟩ := Option.isSome_iff_exists.mp (h.backing.cfg 0)
   exact h.early.interrupt bt cfg (h.host _ _ cfg)
 
-theorem MachineProfile.stage (h : MachineProfile entry s)
-    (onAtEntry : _get_SCTLR_EL2_Type_M (Register.SCTLR_EL2.get entry.regs) = 1#1) :
-    _get_SCTLR_EL2_Type_M (Register.SCTLR_EL2.get s.regs) = 1#1 := by
-  have e := congrArg Register.SCTLR_EL2.get
-    (h.replay.1.fields (.bBitVec_64 .SCTLR_EL2) (by decide +kernel))
-  have eq : Register.SCTLR_EL2.get (resetSeeV42 s).regs =
-      Register.SCTLR_EL2.get entry.regs := by simpa [Loc.copy] using e
-  change _get_SCTLR_EL2_Type_M (Register.SCTLR_EL2.get (resetSeeV42 s).regs) = _
-  rw [eq,onAtEntry]
-
 theorem MachineProfile.fetch (h : MachineProfile entry s)
     (access : EntryY.AccessOK (TagClosed P) l s)
     (aligned : s.regs._PC.toNat % 4 = 0)

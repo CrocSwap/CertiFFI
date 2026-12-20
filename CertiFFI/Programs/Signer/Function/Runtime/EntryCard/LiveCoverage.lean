@@ -17,16 +17,14 @@ set_option maxRecDepth 40000
 variable {r : LaunchRecord} {k : LinuxK} {s : State} {i : Fin 20}
 
 theorem XL.liveCoverage {e : LArgs} (x : XL r e k s)
-    (chip : CoreMatches (GB10.core i) s.regs)
-    (stage1 : _get_SCTLR_EL2_Type_M (Register.SCTLR_EL2.get s.regs) = 1#1) :
+    (chip : CoreMatches (GB10.core i) s.regs) :
     Coverage r.main (SignerFootprint r) (entryConfig r (SignerFootprint r) (MachineProfile s)) k s e.ret :=
-  x.coverageOfFull fun ev row _ => liveForm ev row chip stage1
+  x.coverageOfFull fun ev row _ => liveForm ev row chip
 
 theorem XI.liveCoverage {e : IscE Scalar} (x : XI r e k s)
-    (chip : CoreMatches (GB10.core i) s.regs)
-    (stage1 : _get_SCTLR_EL2_Type_M (Register.SCTLR_EL2.get s.regs) = 1#1) :
+    (chip : CoreMatches (GB10.core i) s.regs) :
     Coverage r.main (SignerFootprint r) (entryConfig r (SignerFootprint r) (MachineProfile s)) k s e.ret :=
-  x.coverageOfFull fun ev row _ => liveForm ev row chip stage1
+  x.coverageOfFull fun ev row _ => liveForm ev row chip
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

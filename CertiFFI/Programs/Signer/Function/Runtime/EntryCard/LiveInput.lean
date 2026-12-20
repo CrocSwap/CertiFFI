@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.MakeInput
-public import CertiFFI.Card.Interrupt.MachineProfile
+public import CertiFFI.Card.Interrupt.OriginStart
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.YBinding
 public import CertiFFI.Card.Interrupt.CallBacking
 public import CertiFFI.Card.Interrupt.KeepControls
@@ -36,11 +36,10 @@ theorem liveInput (pre : entryControls (MachineProfile entry) s)
     (word : fetchWord? (resetSeeV42 s) s.regs._PC = some w)
     (reach : ReachExec (resetSeeV42 s) f a d w)
     (running : Halted () a = .ok false a)
-    (low : s.regs._PC.getLsbD 55 = false)
-    (stage1 : _get_SCTLR_EL2_Type_M (Register.SCTLR_EL2.get entry.regs) = 1#1) :
+    (low : s.regs._PC.getLsbD 55 = false) :
     FollowInput entry P (entryControls (MachineProfile entry)) l s a w := by
   have x := makeInput (entry := entry) ⟨pre.1,pre.2.replay⟩ y save fetch word reach running low
-    (pre.2.stage stage1)
+    pre.2.mmu
   refine ⟨x.frame,x.access,x.upper,x.regime,x.save,x.fetch,x.reach,x.off,x.running,x.ctrl,
     x.guard,x.got,x.next,?_⟩
   intro z u t k sub btt event done post last walk el

@@ -5,7 +5,7 @@ import IsaWitness.ModelIface.Arch.Export.UserEntryVlow
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.LiveInput
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.ReferenceFetch
 public import CertiFFI.Card.Interrupt.FetchAt
-public import CertiFFI.Card.Interrupt.MachineProfile
+public import CertiFFI.Card.Interrupt.OriginStart
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.YBinding
 public import CertiFFI.Card.Interrupt.CallBacking
 public import CertiFFI.Card.Interrupt.KeepControls
@@ -36,8 +36,7 @@ variable {P : VA → Prop} {k : LinuxK} {p : RunStep} {w : BitVec 32}
 attribute [local instance] SveV1Closed.step_S3SyncEnd
 
 theorem liveForm (ev : RowEvidence P p w) (row : FullResidue entry P p w)
-    (chip : CoreMatches (GB10.core i) entry.regs)
-    (stage1 : _get_SCTLR_EL2_Type_M (Register.SCTLR_EL2.get entry.regs) = 1#1) :
+    (chip : CoreMatches (GB10.core i) entry.regs) :
     CertiFFI.Card.Interrupt.Form P
       (EntryY.Config (TagClosed P) tid (entryControls (MachineProfile entry))) k p := by
   intro pre l s t cfg clean start cy el
@@ -73,10 +72,10 @@ theorem liveForm (ev : RowEvidence P p w) (row : FullResidue entry P p w)
   obtain ⟨_,_,_,_,_,fa,ra,running,word⟩ := ev.ref.actualPrefix start el (accessOfY cfg.2)
     ev.clean (Tables.fetch cfg.2.tables) ready stage
   refine followOutcome row chip ev ?_ (liveInput cfg.1 cfg.2 irq.save fa word ra running
-    (by rw [pc]; exact low) stage1) start (tagOfProfiles cfg.1.2.replay pre.1.2.replay) cy
+    (by rw [pc]; exact low)) start (tagOfProfiles cfg.1.2.replay pre.1.2.replay) cy
   intro r reaches run
   obtain ⟨_,_,reach⟩ := reaches
-  exact liveInput pre.1 pre.2 (pre.1.2.interrupt ev.bt).save fr got reach run low stage1
+  exact liveInput pre.1 pre.2 (pre.1.2.interrupt ev.bt).save fr got reach run low
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

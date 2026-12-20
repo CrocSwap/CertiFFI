@@ -9,7 +9,7 @@ open OSWitness.Machine
 open ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.UserView IsaWitness.ModelIface.Model
 open IsaWitness.Std.Cycle IsaWitness.Std.Release IsaWitness.ModelIface
-open IsaWitness.Std.Translate (cfgAt InScope runVal)
+open IsaWitness.Std.Translate (cfgAt runVal)
 open IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts (agree_symm agree_of_frames)
 open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.Rules.Release.Export
@@ -35,31 +35,24 @@ theorem MachineProfile.ofEntry {s : State}
     (irq : _get_SCR_EL3_Type_IRQ (Register.SCR_EL3.get (resetSeeV42 s).regs) = 0#1)
     (dit : featureAt s.regs .FEAT_DIT = true) (ssbs : featureAt s.regs .FEAT_SSBS = true)
     (bti : featureAt s.regs .FEAT_BTI = true)
-    (next : Register.BTypeNext.get (resetSeeV42 s).regs = 0#2)
-    {c : Translate.Cfg} {acc : AccessDescriptor}
-    (scope : InScope (resetSeeV42 s) s.regs._PC acc c) :
-    (MemModel.Bridge.EL0.EL0 s ∧ MachineProfile s s) ∧
-      _get_SCTLR_EL2_Type_M (Register.SCTLR_EL2.get s.regs) = 1#1 := by
+    (next : Register.BTypeNext.get (resetSeeV42 s).regs = 0#2) :
+    MemModel.Bridge.EL0.EL0 s ∧ MachineProfile s s := by
   have regime : ∀ v d, cfgAt (resetSeeV42 s) v = some d → d.regime = .Regime_EL20 := by
     intro v d cfg
     obtain ⟨_,h⟩ := Arch.ArchFacts.Translate.Internal.Facts.Facts.cfgAt_facts
       (hMF := SveV1Closed.modelFacts_ForArch) cfg
     exact Option.some.inj (h.regime.symm.trans host)
   have early := EarlyControls.ofEntry chip os run tge irq dit ssbs bti
-  refine ⟨⟨⟨run.el0,run.aarch64,os.debugOff.speIdle,?_⟩,
+  refine ⟨⟨run.el0,run.aarch64,os.debugOff.speIdle,?_⟩,
     ⟨⟨templateReset s,guardEntry s,upperBlocked chip.nonSecure.1 os.software.e0pd1,
       fun v d cfg => regime v d (((WalkFrame.reset s).cfg v).trans cfg),?_,next⟩,
-      early,os.dataBacked,os.memCfg⟩⟩,?_⟩
+      early,os.dataBacked,os.memCfg⟩⟩
   · have h := os.software.atoms (.sys64 .PMBLIMITR_EL1 0 1 0#1) (by simp [kernelMaintainedCfgAtoms])
     simp only [Atom.holds,beq_iff_eq] at h
     exact h
   · intro v d _ cfg
     rw [cfg]
     rfl
-  · have h := scope.s1on
-    rw [regime _ _ scope.cfg] at h
-    change some (_get_SCTLR_EL2_Type_M (Register.SCTLR_EL2.get s.regs) == 1#1) = some true at h
-    exact beq_iff_eq.mp (Option.some.inj h)
 
 end CertiFFI.Card.Interrupt
 end
