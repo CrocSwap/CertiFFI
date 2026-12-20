@@ -83,5 +83,55 @@ theorem readAlias (low : UpperBlocked s) (tag : TagAlias v w)
   unfold el0ReadPA?
   simp only [same,cfg,Option.bind_eq_bind,Option.bind_some,e,x,pure]
 
+/-- Low addresses use the same top-byte-ignore mode. No page table or
+physical address is compared between the two states. -/
+def TagMode (s t : State) : Prop :=
+  ∀ (v : VA) c d, v.getLsbD 55 = false → cfgAt s v = some c → cfgAt t v = some d →
+    c.tbi = d.tbi
+
+theorem TagMode.symm {t : State} (h : TagMode s t) : TagMode t s :=
+  fun v c d lo hv hw => (h v d c lo hw hv).symm
+
+private theorem bits56 {c : Cfg} (cfg : cfgAt s v = some c) : c.iaBits ≤ 56 := by
+  have := Arch.S3Straddle.Facts.txsz_ge_12 (hMF := SveV1Closed.modelFacts_ForArch) cfg
+  unfold Cfg.iaBits
+  omega
+
+theorem TagMode.readOther {t : State} {q : Nat}
+    (mode : TagMode s t) (lo : UpperBlocked s) (tag : TagAlias v w)
+    (write : IsaWitness.Std.Leak.el0WritePA? s v = some p) (tr : translated s w p)
+    (other : IsaWitness.Std.Leak.el0WritePA? t v = some q) :
+    el0ReadPA? t w = some q := by
+  have lv := lo.low (v := v) (.inr (.inl write))
+  have lw := lo.low tr
+  obtain ⟨c,u,cfg,x⟩ := readResult (el0ReadPA_of_el0WritePA s v write)
+  obtain ⟨d,z,dg,y⟩ := readResult (el0ReadPA_of_el0WritePA t v other)
+  have same := Arch.S3Straddle.Facts.cfgAt_sameVARange
+    (hMF := SveV1Closed.modelFacts_ForArch) t v w (lw.trans lv.symm)
+  cases h : d.tbi with
+  | false =>
+    have off := (mode v c d lv cfg dg).trans h
+    obtain ⟨c',a,b,cfg',res⟩ := resultOfView tr
+    rw [Arch.S3Straddle.Facts.cfgAt_sameVARange
+      (hMF := SveV1Closed.modelFacts_ForArch) s v w (lw.trans lv.symm),cfg] at cfg'
+    cases cfg'
+    unfold TagAlias at tag
+    rw [Nat.mod_eq_of_lt (canonicalLow (bits56 cfg) off lv x),
+      Nat.mod_eq_of_lt (canonicalLow (bits56 cfg) off lw res)] at tag
+    rw [← BitVec.eq_of_toNat_eq tag]
+    exact el0ReadPA_of_el0WritePA t v other
+  | true =>
+    have eq := tagInsensitive' d (memOf t) ⟨false,true,false,true⟩ v w (bits56 dg) h
+      (by simp) (by apply BitVec.eq_of_toNat_eq; simpa only [BitVec.toNat_setWidth,TagAlias] using tag)
+    unfold el0ReadPA?
+    simp only [same,dg,Option.bind_eq_bind,Option.bind_some,eq,y,pure]
+
+theorem UpperBlocked.none (h : UpperBlocked s) (hi : v.getLsbD 55 = true) :
+    userMem s v = none := by
+  unfold userMem el0ReadByte?
+  cases cfg : cfgAt s v with
+  | none => rfl
+  | some c => simp [translate,h v c cfg hi,okResult]
+
 end CertiFFI.Card.Interrupt
 end
