@@ -24,7 +24,7 @@ attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.step_StepF
 set_option autoImplicit false
 set_option maxRecDepth 40000
 
-/-- The debug-quiet conjunct of `InScopeV2`. -/
+/-- The debug-quiet conjunct of `OriginInScope`. -/
 def DebugQuietAt (t : State) : Prop :=
   (∃ g, runVal (AArch64_GenerateDebugExceptions ()) t = some g ∧
       (g = false ∨ _get_MDSCR_EL1_Type_MDE (Register.MDSCR_EL1.get t.regs) = 0#1)) ∧
@@ -64,12 +64,12 @@ theorem originScope (start : ScopeStart s) (regime : c.regime = .Regime_EL20)
     (regs : OriginRegsEq s.regs u.regs) (taken : TakenMem s m)
     (cfgSame : ∀ va, cfgAt u va = cfgAt s va) (cfg : cfgAt s va = some c)
     (el : acc.el = EL0) (ss : acc.ss = SecurityState.SS_NonSecure)
-    (kind : TranslateKind acc.acctype)
+    (kind : OriginTranslateKind acc.acctype)
     (plain : acc.transactional = false ∧ acc.nonfault = false ∧ acc.firstfault = false ∧
       acc.ls64 = false ∧ acc.tagaccess = false ∧ acc.a32lsmd = false)
     (security : runVal (CurrentSecurityState ()) {u with mem := m} = some .SS_NonSecure)
     (quiet : DebugQuietAt {u with mem := m}) :
-    InScopeV2 {u with mem := m} va acc c := by
+    OriginInScope {u with mem := m} va acc c := by
   have feat : ∀ f, featureAt u.regs f = featureAt s.regs f := fun f => by
     simp only [featureAt, regs.feat]
   refine {
