@@ -32,8 +32,7 @@ inductive Kept : Loc → Prop where
 
 theorem Kept.off {l : Loc} (k : Kept l) :
     ∀ y ∈ IsaWitness.Std.Cycle.InstrFrame.endFp, y.overlaps l = false := by
-  cases k <;> simp [IsaWitness.Std.Cycle.InstrFrame.endFp, CycleAmbient,
-    IsaWitness.ModelIface.Step.UserEndFrame.userEndFp, Loc.overlaps]
+  cases k <;> first | decide +kernel | (rename_i i; revert i; decide +kernel)
 
 theorem low (d s : BitVec 2048) :
     ((d &&& ~~~vlowMask) ||| (s &&& vlowMask)).extractLsb' 0 128 = s.extractLsb' 0 128 := by

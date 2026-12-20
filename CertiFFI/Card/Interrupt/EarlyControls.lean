@@ -240,17 +240,17 @@ private theorem oldOk (walk : WalkFrame s t) {x : Translate.Access} {v : BitVec 
   have now : UserTranslation.okAttrs (translate c (memOf t) x v) = some (p,attrs) := by
     unfold UserTranslation.okAttrs
     rw [okSingle nf ha ok]
-    cases alt
-    simp_all only
+    obtain ⟨o, u⟩ := alt
+    cases ok
+    rfl
   have prev := (walk.attrs v c hc x).symm.trans now
   change UserTranslation.okAttrs _ = _ at prev
   unfold UserTranslation.okAttrs at prev
-  split at prev
+  generalize (translate c (memOf s) x v).alts = l at prev ⊢
+  rcases l with _ | ⟨⟨o, u⟩, _ | ⟨b, rest⟩⟩
   · cases prev
-    rename_i h
-    rw [h]
-    exact ⟨_,.head _,_,_,rfl⟩
-  · contradiction
+  · cases o <;> first | (cases prev; exact ⟨_,.head _,_,_,rfl⟩) | (cases prev; done)
+  · cases o <;> cases prev
 
 private theorem memory (h : DataMemoryBacked s) (walk : WalkFrame s t)
     (le : ∀ k : AccessType, runVal (BigEndian k) t = some false) : DataMemoryBacked t := by

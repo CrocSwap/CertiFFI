@@ -183,9 +183,7 @@ theorem Ran.ended {inv : InventoryWitnesses} {s t : State} {w : BitVec 32} {a e 
   obtain ⟨u, t', ev, done, btt, -⟩ := IsaWitness.Std.SveV1.finishRetired ⟨hSR, hNS⟩
   cases ev.symm.trans hP
   cases done.symm.trans hU
-  have same := kept (.field .Branchtypetaken) (by
-    simp [IsaWitness.Std.Cycle.InstrFrame.endFp, CycleAmbient,
-      IsaWitness.ModelIface.Step.UserEndFrame.userEndFp, Loc.overlaps])
+  have same := kept (.field .Branchtypetaken) (by decide +kernel)
   have eq := congrArg (·.Branchtypetaken) (same _ (List.mem_singleton_self _))
   simp only [Loc.copy] at eq
   unfold BttNotReset at btt ⊢

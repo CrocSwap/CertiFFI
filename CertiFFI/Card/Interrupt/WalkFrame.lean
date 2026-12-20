@@ -74,7 +74,11 @@ theorem WalkFrame.ofUpdates (cfg : ∀ v, cfgAt t v = cfgAt s v)
 private theorem project (r : Result) :
     (okResult r).map Prod.fst = (okAttrs r).map Prod.fst := by
   unfold okResult okAttrs UserTranslation.okAttrs
-  split <;> simp_all
+  generalize r.alts = l
+  rcases l with _ | ⟨⟨o, u⟩, _ | ⟨b, rest⟩⟩
+  · rfl
+  · cases o <;> rfl
+  · cases o <;> rfl
 
 theorem WalkFrame.pa (f : WalkFrame s t) (v : VA) (c : Cfg) (h : cfgAt s v = some c)
     (a : IsaWitness.Std.Translate.Access) :
