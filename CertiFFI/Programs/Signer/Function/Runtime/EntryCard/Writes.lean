@@ -58,8 +58,8 @@ private theorem bounds {priorP bs : List RunStep} (stable : StableWrites W)
     · have shifted : boundedWrites W ((priorP ++ [a]) ++ ps) := by simpa using safe
       simpa using ih (hist.add regs el) shifted i p src hp ho v ch
 
-/-- Every attempted user write is bounded, even one made before a fault.
-The grant is computed from the actual preceding actions. -/
+/-- Bound each observed user byte change, even on a fault. Same-value
+stores are invisible. The grant uses the actual preceding actions. -/
 theorem Matches.writes (m : Matches P k ps xs ks os) (stable : StableWrites W)
     (safe : boundedWrites W ps) : attempts W xs os := by
   intro i st o hp ho v ch
