@@ -36,10 +36,6 @@ class WalkerTests(unittest.TestCase):
             for i, row in enumerate(rows):
                 seen.add(row.tag)
                 self.assertEqual(row.word.to_bytes(4, "little"), self.img.read(entry + 4*i, 4))
-        # The two additional encodings are needed for the next loop contracts.
-        for name, length in (("__wrap_memcpy", 7), ("__wrap_memset", 6)):
-            _, words = wt.function(self.img, name, length)
-            seen.update(wt.decode(name, i, w).tag for i, w in enumerate(words))
         self.assertEqual(seen, {tag for tag, *_ in wt.ENCODINGS})
 
     def test_reject_late_unknown_without_output(self):
@@ -83,6 +79,30 @@ class WalkerTests(unittest.TestCase):
                 choices = [False, False, forward] + [True] * (n - 1) + [False]
                 trace = wt.follow({"Memmove": data}, data[0], choices)
                 self.assertEqual([i for _, i in trace], front + body * n + [last])
+
+    def test_byte_loops(self):
+        blocks = {s.name: wt.listing(self.img, s) for s in wt.SPANS}
+        for name, tags in (("Memcpy", ["ldrbPost", "strbPost"]), ("Memset", ["strbPost"])):
+            data = blocks[name]
+            rows = data[1]
+            last = len(rows) - 1
+            self.assertEqual([i for _, i in wt.follow({name: data}, data[0], (True,))], [0, last])
+            front, body, end = wt.loop_parts(data, (False,))
+            self.assertEqual((front, body[0], end), ([0, 1], 2, last))
+            self.assertEqual([rows[i].tag for i in body[:len(tags)]], tags)
+            for n in (1, 2, 9):
+                trace = wt.follow({name: data}, data[0], [False] + [True] * (n - 1) + [False])
+                self.assertEqual([i for _, i in trace], front + body * n + [end])
+            for i in body[:len(tags)]:
+                imm, rn, rt = rows[i].fields
+                self.assertEqual(imm, 1)
+                clash = rows[i].word & ~0x1F | rn
+                with self.assertRaisesRegex(ValueError, "writeback overlap"):
+                    wt.decode(name, i, clash)
+                # SP as base with the zero register as data is not an overlap.
+                self.assertEqual(wt.decode(name, i, rows[i].word | 0x3FF).fields[1:], (31, 31))
+        text = wt.render_byte_loop("Memcpy", blocks["Memcpy"])
+        self.assertIn("def postIndexed : List Nat := [2, 3]", text)
 
     def test_calls_and_returns(self):
         blocks = {s.name: wt.listing(self.img, s) for s in wt.SPANS}

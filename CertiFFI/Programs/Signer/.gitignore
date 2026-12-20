@@ -507,3 +507,13 @@
 /Function/Runtime/Listings/MemmovePaths.lean
 /Function/Runtime/SealWitness/Program/MemmoveText.lean
 /Function/Runtime/Listings/Routes.lean
+/Function/Runtime/Listings/Memcpy.lean
+/Function/Runtime/Listings/MemcpyFacts.lean
+/Function/Runtime/Listings/MemcpyImage.lean
+/Function/Runtime/Listings/MemcpyPaths.lean
+/Function/Runtime/Listings/Memset.lean
+/Function/Runtime/Listings/MemsetFacts.lean
+/Function/Runtime/Listings/MemsetImage.lean
+/Function/Runtime/Listings/MemsetPaths.lean
+/Function/Runtime/SealWitness/Program/MemcpyText.lean
+/Function/Runtime/SealWitness/Program/MemsetText.lean

@@ -129,6 +129,29 @@ def Op.encode : Op → BitVec 32
   | .cbnz x => Branch.CBNZ.encode x
   | .mrs x => Mrs.encode x
 
+/-- The byte post-index forms, whose base register is written back. -/
+def Op.postIndexed : Op → Bool
+  | .ldrbPost _ | .strbPost _ => true
+  | _ => false
+
+/-- The writeback register is not the transfer register. Other forms pass. -/
+def Op.writebackSeparate : Op → Bool
+  | .ldrbPost x => !LoadStore.LdrbImmPost.overlap x
+  | .strbPost x => !LoadStore.StrbImmPost.overlap x
+  | _ => true
+
+theorem Op.load_separate {op : Op} {x : LoadStore.LdrbImmPost.Fields}
+    (e : op = .ldrbPost x) (h : op.writebackSeparate = true) :
+    LoadStore.LdrbImmPost.overlap x = false := by
+  subst e
+  simpa [Op.writebackSeparate] using h
+
+theorem Op.store_separate {op : Op} {x : LoadStore.StrbImmPost.Fields}
+    (e : op = .strbPost x) (h : op.writebackSeparate = true) :
+    LoadStore.StrbImmPost.overlap x = false := by
+  subst e
+  simpa [Op.writebackSeparate] using h
+
 /-- Signed word indices are relative to the beginning of the listing.
 A call records the callee and the link separately. An indirect return
 does not assert a statically known destination. -/

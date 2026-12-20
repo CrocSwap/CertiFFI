@@ -107,6 +107,10 @@ def decode(symbol, i, word):
     if tag == "mrs":
         require(fields[:-1] == (1, 3, 13, 0, 2) and fields[-1] < 31,
                 f"unsupported system register at {where}")
+    if tag in ("ldrbPost", "strbPost"):
+        # The writeback must not target the transfer register.
+        require(fields[1] != fields[2] or fields[1] == 31,
+                f"writeback overlap at {where}")
     flow, targets = edges(i, tag, fields)
     return Row(word, tag, fields, flow, targets)
 
@@ -131,7 +135,11 @@ SPANS = (
     Span("FreeObj", FREE, 41, 29, "FreeObjText", "freeObject", "FreeObj.foWord"),
     Span("LocalFree", "mi_free", 33, 21, "FreeObjText", "miFree", "FreeObj.mfWord"),
     Span("Memmove", "__wrap_memmove", 21, 21, "MemmoveText", "moveBody", ""),
+    Span("Memcpy", "__wrap_memcpy", 7, 7, "MemcpyText", "copyBody", ""),
+    Span("Memset", "__wrap_memset", 6, 6, "MemsetText", "setBody", ""),
 )
+# Complete loop wrappers. Each has its own text selection and path module.
+LOOPS = ("Memmove", "Memcpy", "Memset")
 
 
 def listing(img, span):
@@ -316,7 +324,7 @@ def render_free(blocks):
 
 def loop_parts(data, choices):
     entry, rows = data
-    blocks = {"Memmove": data}
+    blocks = {"loop": data}
 
     def trace(decisions):
         return [i for _, i in follow(blocks, entry, decisions)]
@@ -324,14 +332,14 @@ def loop_parts(data, choices):
     once = trace((*choices, False))
     twice = trace((*choices, True, False))
     backs = [i for i in once if rows[i].flow == "branch" and rows[i].targets[0] <= i]
-    require(len(backs) == 1, "expected one memmove loop on path")
+    require(len(backs) == 1, "expected one loop on path")
     latch, = backs
     head = rows[latch].targets[0]
     front = once[:once.index(head)]
     body = list(range(head, latch + 1))
     tail = once[once.index(latch) + 1:]
     require(once == front + body + tail and twice == front + body * 2 + tail
-            and len(tail) == 1 and front, "unexpected memmove loop shape")
+            and len(tail) == 1 and front, "unexpected loop shape")
     return front, body, tail[0]
 
 
@@ -426,6 +434,24 @@ def render_move(data):
     return module("Memmove", [IMPORT + ".MemmoveFacts"], "\n\n".join(paths))
 
 
+def render_byte_loop(name, data):
+    """Zero-length exit, every positive trip count and the writeback checks."""
+    zero = follow({name: data}, data[0], (True,))
+    seq = ", ".join(f"⟨listing, {i}⟩" for _, i in zero)
+    post = [i for i, row in enumerate(data[1]) if row.tag in ("ldrbPost", "strbPost")]
+    require(post, f"no post-index access in {name}")
+    parts = [
+        f"theorem zero : pathCheck [{seq}] = true := by decide +kernel",
+        render_loop(data, (False,), "Loop"),
+        f"def postIndexed : List Nat := {post}\n"
+        "theorem postIndexed_eq : (List.range count).filter\n"
+        "    (fun i => (operands i).postIndexed) = postIndexed := by decide +kernel",
+        "theorem separate {i : Nat} (h : i < count) : (operands i).writebackSeparate = true :=\n"
+        "  (by decide +kernel : ∀ i : Fin count, (operands i).writebackSeparate = true) ⟨i, h⟩",
+    ]
+    return module(name, [IMPORT + f".{name}Facts"], "\n\n".join(parts))
+
+
 def render_routes(blocks):
     # Only branch outcomes are supplied. Calls push the decoded link,
     # returns pop it, and tail branches retain it.
@@ -446,7 +472,7 @@ def render_routes(blocks):
             f"    ({name}.head?).map Site.pc = some {start}.entry ∧",
             f"    nestedPath [] {name} = true := by decide +kernel", "",
         ])
-    imports = [IMPORT + "." + s.name + "Facts" for s in SPANS if s.name != "Memmove"]
+    imports = [IMPORT + "." + s.name + "Facts" for s in SPANS if s.name not in LOOPS]
     return module("Routes", imports, "\n".join(body))
 
 
@@ -454,6 +480,8 @@ def generate(img, stage):
     blocks = {s.name: listing(img, s) for s in SPANS}
     files = {"DirectFree": render_free(blocks), "MemmovePaths": render_move(blocks["Memmove"])}
     files["Routes"] = render_routes(blocks)
+    for name in LOOPS[1:]:
+        files[name + "Paths"] = render_byte_loop(name, blocks[name])
     for span in SPANS:
         pc, rows = blocks[span.name]
         files[span.name] = render_data(span, pc, rows)
@@ -461,10 +489,12 @@ def generate(img, stage):
         files[span.name + "Image"] = render_image(span)
     # All input and path checks precede output. generate.py publishes the
     # whole stage atomically after verification against the recipe.
-    move, rows = blocks["Memmove"]
-    selection(img, stage, "MemmoveText",
-              [(f"moveBody{i}", move+i, min(len(rows)*4-i, 64))
-               for i in range(0, len(rows)*4, 64)])
+    for span in SPANS:
+        if span.name in LOOPS:
+            start, rows = blocks[span.name]
+            selection(img, stage, span.module,
+                      [(f"{span.prefix}{i}", start+i, min(len(rows)*4-i, 64))
+                       for i in range(0, len(rows)*4, 64)])
     dest = stage / OUT
     dest.mkdir(parents=True, exist_ok=True)
     for stem, body in files.items():

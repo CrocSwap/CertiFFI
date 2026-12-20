@@ -95,5 +95,10 @@ against the static edges and call links. `DirectFree` also checks the
 per-step PC and word against the existing two-function numbering.
 `MemmovePaths` supplies both loop directions, including the periodic
 index, word and PC equations. The zero-length and equal-pointer exits
-have their own paths. Static edges do not prove branch conditions, the
-runtime value of LR, or the memory effects of an iteration.
+have their own paths. `MemcpyPaths` and `MemsetPaths` give the zero-length
+exit and the loop for every positive count in the same form. Their
+`postIndexed` rows are the byte post-index accesses, and `separate` shows
+that no writeback register is also the transfer register. The generator
+rejects such an overlap before emitting files. Static edges do not prove
+branch conditions, the runtime value of LR, or the memory effects of an
+iteration.
