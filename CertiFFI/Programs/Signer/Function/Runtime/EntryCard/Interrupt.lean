@@ -71,14 +71,14 @@ def candidate (r : LaunchRecord) (D : DeploymentConstraints r.os)
     OSWitness.Standard.V1ProcessFrame.Local r.vvar r.vdso r.fa Rat D r.tidOf k l st o ∧
     Restores P Config k st o l
 
-/-- Subsequence of completed instruction inputs. In particular, a previous
+/-- Subsequence of committed instructions with both user register views. In particular, a previous
 allocator return remains available to a caller with a history-based W. -/
 inductive Includes : List RunStep → List RunStep → Prop
   | nil : Includes [] []
   | skip {xs ys} (st) : Includes xs ys → Includes xs (ys ++ [st])
   | add {xs ys} {p st : RunStep} : Includes xs ys →
       userRegs p.pre = userRegs st.pre → st.pre.regs.PSTATE.EL = 0#2 →
-      Includes (xs ++ [p]) (ys ++ [st])
+      userRegs p.post = userRegs st.post → Includes (xs ++ [p]) (ys ++ [st])
 
 def StableWrites (W : List RunStep → VA → Prop) : Prop :=
   ∀ xs ys, Includes xs ys → ∀ v, TagClosed (W xs) v → TagClosed (W ys) v

@@ -158,16 +158,18 @@ theorem warm : Warm rt record args cs where
 theorem image : ImageAt record cs where
   readOnly := by
     intro j hj
-    have size : Facts.load0Filesz = 0x11e09c := rfl
     have room : Facts.load0Filesz ≤ Facts.load0Memsz := by decide
-    have zero : Facts.load0Vaddr = 0 := rfl
-    have bs : bias = 0x400000 := rfl
     have pos : (pointer (Facts.load0Vaddr + j)).toNat = bias + (Facts.load0Vaddr + j) := by
-      unfold pointer
+      unfold Facts.load0Filesz at hj
+      unfold pointer bias Facts.load0Vaddr
       rw [BitVec.toNat_ofNat]; omega
-    have low : (pointer (Facts.load0Vaddr + j)).toNat < 0x20000000 := by omega
+    have low : (pointer (Facts.load0Vaddr + j)).toNat < 0x20000000 := by
+      rw [pos]
+      unfold Facts.load0Filesz at hj
+      unfold bias Facts.load0Vaddr
+      omega
     have pg := pageCheck_sound roCheck (v := pointer (Facts.load0Vaddr + j))
-      (by omega) (by omega)
+      (by rw [pos]; omega) (by rw [pos]; omega)
     refine ⟨_,fileByte_eq width0From0 hj,?_⟩
     rw [pointer_eq (r := record) rfl, mem (mapped_of_page pg), sameLow low, ro_contents j hj]
   text := by
@@ -218,37 +220,6 @@ theorem entry : iscEntry iscLimbs base args (userSide cs) := by
     fun i hi => by rw [zeroLimbs, zero ⟨i,hi⟩]; exact word _ _ (limbs ⟨i,hi⟩),by decide +kernel,by decide +kernel,by decide +kernel,
     rfl,rfl,by decide +kernel⟩,rfl⟩
 
-theorem system : iscSysW base args cs := by
-  have leaves : ∀ i : Fin 64,
-      (pageClass (page (args.pa + 8 + BitVec.ofNat 64 i.val))).isSome = true := by decide +kernel
-  have object : ∀ j : Fin 72,
-      (pageClass (page (args.pa + BitVec.ofNat 64 j.val))).isSome = true := by decide +kernel
-  have code : ∀ j : Fin 228,
-      pageClass (page (base + BitVec.ofNat 64 j.val)) = some (false,true) := by decide +kernel
-  have frame : ∀ j : Fin 64,
-      pageClass (page (args.sp0 - 64 + BitVec.ofNat 64 j.val)) = some (true,false) := by
-    decide +kernel
-  have conf := chip (bt := .canonical) (memoryOf .canonical)
-  have sys : EntryS base args.pa cs := by
-    refine ⟨?_,fun i hi _ => normalMapped (bt := .canonical) (leaves ⟨i,hi⟩),
-      fun j _ c hc a ha i hi => fetchBacked (bt := .canonical) _ c hc a ha i hi,
-      host (bt := .canonical) (memoryOf .canonical),conf.chip,?_,?_,?_,?_,?_,?_,?_,conf.feat⟩
-    · rw [resetState]; exact readDescDisjoint
-    · rw [resetState]; exact maintained (memoryOf .canonical) dataBacked
-    · rw [resetState]; exact entryRun (memoryOf .canonical)
-    · rw [resetState]; unfold IsaWitness.Std.Cycle.Proof.CfgScope; decide +kernel
-    · rw [resetState]; exact emulator (memoryOf .canonical)
-    · rw [resetState]; exact Seal.ArchWitness.user (memoryOf .canonical)
-    · rw [resetState]; exact cfg
-    · rw [resetState]; rfl
-  refine ⟨⟨sys,fun j hj => resident (object ⟨j,hj⟩),fun j hj => fetches (code ⟨j,hj⟩)⟩,?_⟩
-  intro j hj
-  have w := writes (frame ⟨j,hj⟩)
-  rw [resetState] at w
-  unfold IsaWitness.Std.Leak.el0WritePA?
-  rw [Option.isSome_map]
-  exact w
-
 theorem quiet : Quiet cs where
   btype := rfl
   absent := (chip (bt := .canonical) (memoryOf .canonical)).featOff
@@ -279,10 +250,39 @@ private theorem outside : ∀ x ∈ iscCallees record, ∀ j : Fin x.2,
     args.ret ≠ x.1 + BitVec.ofNat 64 j.val := by decide +kernel
 
 /-- **XI is inhabited.** -/
-theorem iscEntryWitness : IscEntryWitness :=
-  ⟨record,args,kernel,cs,env,footprint,by decide +kernel,
-    fun x hx j hj => outside x hx ⟨j,hj⟩,entry,system,quiet,by decide +kernel,
-    image,rt,warm⟩
+theorem iscEntryWitness : IscEntryWitness := by
+  have system : iscSysW base args cs := by
+    have leaves : ∀ i : Fin 64,
+        (pageClass (page (args.pa + 8 + BitVec.ofNat 64 i.val))).isSome = true := by decide +kernel
+    have object : ∀ j : Fin 72,
+        (pageClass (page (args.pa + BitVec.ofNat 64 j.val))).isSome = true := by decide +kernel
+    have code : ∀ j : Fin 228,
+        pageClass (page (base + BitVec.ofNat 64 j.val)) = some (false,true) := by decide +kernel
+    have frame : ∀ j : Fin 64,
+        pageClass (page (args.sp0 - 64 + BitVec.ofNat 64 j.val)) = some (true,false) := by
+      decide +kernel
+    have conf := chip (bt := .canonical) (memoryOf .canonical)
+    have sys : EntryS base args.pa cs := by
+      refine ⟨?_,fun i hi _ => normalMapped (bt := .canonical) (leaves ⟨i,hi⟩),
+        fun j _ c hc a ha i hi => fetchBacked (bt := .canonical) _ c hc a ha i hi,
+        host (bt := .canonical) (memoryOf .canonical),conf.chip,?_,?_,?_,?_,?_,?_,?_,conf.feat⟩
+      · rw [resetState]; exact readDescDisjoint
+      · rw [resetState]; exact maintained (memoryOf .canonical) dataBacked
+      · rw [resetState]; exact entryRun (memoryOf .canonical)
+      · rw [resetState]; unfold IsaWitness.Std.Cycle.Proof.CfgScope; decide +kernel
+      · rw [resetState]; exact emulator (memoryOf .canonical)
+      · rw [resetState]; exact Seal.ArchWitness.user (memoryOf .canonical)
+      · rw [resetState]; exact cfg
+      · rw [resetState]; rfl
+    refine ⟨⟨sys,fun j hj => resident (object ⟨j,hj⟩),fun j hj => fetches (code ⟨j,hj⟩)⟩,?_⟩
+    intro j hj
+    have w := writes (frame ⟨j,hj⟩)
+    rw [resetState] at w
+    unfold IsaWitness.Std.Leak.el0WritePA?
+    rw [Option.isSome_map]
+    exact w
+  exact ⟨record,args,kernel,cs,env,footprint,by decide +kernel,
+    fun x hx j hj => outside x hx ⟨j,hj⟩,entry,system,quiet,by decide +kernel,image,rt,warm⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical
 end
