@@ -37,9 +37,15 @@ def PairAt (P : VA → Prop) (i : Nat) (s : State) : Prop :=
   | 15 => SpanAt P (s.regs.gpr[1] + 24) 16 8
   | _ => True
 
+open IsaWitness.Std.UserView Sail ArmFull ArmFull.Functions IsaWitness.ModelIface.Model
+
 def ComparatorSites (P : VA → Prop) (Config : LinuxK → State → Prop) (k : LinuxK) : Prop :=
   ∀ i, i < 35 → ∀ p : RunStep, Reference P p (words i) → PairAt P i p.pre →
-    (∃ a b d, CertiFFI.Card.Walk.Decoded (inv := Words.invNoLs64) p.pre p.post (words i) a b d) →
+    (∃ c acc f, S3Rebuild.Start Rat Words.invNoLs64 p.pre c acc (words i) f) →
+    (∃ a b d, CertiFFI.Card.Walk.Decoded (inv := Words.invNoLs64) p.pre p.post (words i) a b d ∧
+      ((__DecodeA64 (real := Rat) a.regs._PC.toNat (words i) : SailM Unit) a = .ok () b →
+        (∀ l : Loc, (∀ y ∈ IsaWitness.Std.Cycle.InstrFrame.endFp, y.overlaps l = false) →
+          Agree [l] b.regs p.post.regs) ∧ BttNotReset b.regs)) →
     (∀ v : VA, v.getLsbD 55 = false → userMem p.pre v = userMem p.post v) → Form P Config k p
 
 variable {lb pa pb a b c d e f g h : VA} {img : Image} {s : State}
@@ -68,9 +74,13 @@ theorem ComparatorSites.forms (sites : ComparatorSites P Config k)
   intro i hi p before step edge
   obtain ⟨pos,line,pend⟩ := Comparator.prefix_at hyp hi before
   have frame := Comparator.frame_step hi line step
-  obtain ⟨_,_,hyp,_,_,_,fetched,_⟩ := line.1.2
+  obtain ⟨c,acc,hyp,cs,wr,rs,fetched,_,_,rt,kept,user,⟨f,fetch⟩,_⟩ := line.1.2
+  have start : S3Rebuild.Start Rat Words.invNoLs64 p.pre c acc (words i) f :=
+    ⟨hyp,cs,wr,rs,rt,fetch,kept,user⟩
   obtain ⟨m,_,out,d,_,ran⟩ := CertiFFI.Card.Walk.ranOfCycle step fetched
-  refine sites i hi p ?_ ?_ ⟨m,out,d,ran.decoded (nonRaiserComparator hi) hyp Words.invNoLs64_sub⟩ (fun v lo => (frame.2.2.2 v lo).symm)
+  have nr := nonRaiserComparator hi
+  refine sites i hi p ?_ ?_ ⟨c,acc,f,start⟩ ⟨m,out,d,ran.decoded nr hyp Words.invNoLs64_sub,
+    fun ok => ?_⟩ (fun v lo => (frame.2.2.2 v lo).symm)
   · obtain ⟨_,_,_,_,_,cy,el,last⟩ := edge
     obtain ⟨code,_,_,_,_,_,back,low⟩ := line.2
     have al := pre.1.align
@@ -93,6 +103,8 @@ theorem ComparatorSites.forms (sites : ComparatorSites P Config k)
     · rw [show p.pre.regs.gpr[0] = pa from (congrArg Rs.x0 gpr).trans x0]; exact ha.2
     · rw [show p.pre.regs.gpr[1] = pb from (congrArg Rs.x1 gpr).trans x1]; exact hb.2
     · trivial
+  · rw [ran.same nr hyp Words.invNoLs64_sub] at ok
+    exact ran.ended start edge.2.2.2.2.2.1 ok
 
 theorem XL.coverageOfSites {r : LaunchRecord} {args : LArgs} (x : XL r args k s)
     (sites : ComparatorSites (SignerFootprint r) Config k) :
