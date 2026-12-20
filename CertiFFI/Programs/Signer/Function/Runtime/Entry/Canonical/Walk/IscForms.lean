@@ -42,11 +42,11 @@ structure IscForms (xi : XI r e k s) (a : IscRt) (Config : LinuxK → State → 
     LocalForms (caller xi) (SignerFootprint r) Config (Front (caller xi) (args e.a r.base s)) 0 15
   guard : passes (args e.a r.base s) = true →
     LocalForms (caller xi) (SignerFootprint r) Config (Front (caller xi) (args e.a r.base s)) 0 13
-  save : LocalForms (caller xi) (SignerFootprint r) Config (Saving (caller xi) (mainArgs r e s)) 13 24
+  save : LocalForms (caller xi) (SignerFootprint r) Config (Saving (caller xi) (mainArgs r e s)) 13 24 [13,14,15,16]
   alloc : ∀ {u}, Callees.XA r (SignerFootprint r) (allocArgs r a u) k u →
     TableForms (Callees.allocTable (allocArgs r a u)) r.main (SignerFootprint r) Config k u
   payload : ∀ {u t}, Allocated xi a u t →
-    LocalForms (caller xi) (SignerFootprint r) Config (Building (caller xi) (blockArgs r t)) 0 10
+    LocalForms (caller xi) (SignerFootprint r) Config (Building (caller xi) (blockArgs r t)) 0 10 [0,6,8]
   compare : ∀ {u t z y}, Compared xi a u t z y →
     ComparatorForms r.main (SignerFootprint r) Config k z
   release : ∀ {u t z y}, Compared xi a u t z y →

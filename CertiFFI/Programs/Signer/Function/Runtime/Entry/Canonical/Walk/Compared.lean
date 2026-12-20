@@ -34,7 +34,7 @@ variable {k : LinuxK} {xi : XI r e k s} {z u : State}
 structure Compared (xi : XI r e k s) (a : IscRt) (u t z y : State) : Prop where
   alloc : Allocated xi a u t
   stores : (caller xi).Run (reserve a e) 10 t z
-  marked : Marked (caller xi) (Building (caller xi) (blockArgs r t)) 0 10 t z
+  marked : Marked (caller xi) (Building (caller xi) (blockArgs r t)) 0 10 t z [0,6,8]
   entry : AtCompare xi (blockArgs r t) z
   call : (caller xi).Read 35 z y
   cur : (caller xi).At 36 y

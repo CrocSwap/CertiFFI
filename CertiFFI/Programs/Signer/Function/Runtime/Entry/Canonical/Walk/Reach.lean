@@ -36,7 +36,7 @@ theorem reachAlloc {k : LinuxK} (xi : XI r e k s) (w : Warm a r e s)
     (pass : passes (args e.a r.base s) = true) :
     ∃ t, (caller xi).Run (mainArgs r e s).foot 24 s t ∧
       (∃ m, Marked (caller xi) (Front (caller xi) (args e.a r.base s)) 0 13 s m ∧
-        Marked (caller xi) (Saving (caller xi) (mainArgs r e s)) 13 24 m t) ∧
+        Marked (caller xi) (Saving (caller xi) (mainArgs r e s)) 13 24 m t [13,14,15,16]) ∧
       AtAlloc (caller xi) (mainArgs r e s) (Alloc.warmWord 0) t ∧
       Callees.XA r (SignerFootprint r) (allocArgs r a t) k t := by
   have sp : (mainArgs r e s).sp = e.sp0 := xi.entry.2

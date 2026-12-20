@@ -59,7 +59,7 @@ theorem StackSpace.keep (h : StackSpace e s) (walk : KeepsWalk s t) : StackSpace
 
 theorem saveFrame (h : Saving C e 13 s) (safe : SafeText C e.foot)
     (space : StackSpace e s) :
-    ∃ t, C.Run e.foot 4 s t ∧ Marked C (Saving C e) 13 17 s t ∧ Saving C e 17 t := by
+    ∃ t, C.Run e.foot 4 s t ∧ Marked C (Saving C e) 13 17 s t [13,14,15,16] ∧ Saving C e 17 t := by
   have al : (e.sp - 64#64).toNat % 16 = 0 := by
     have := space.align
     rw [BitVec.toNat_sub, show (64#64).toNat = 64 by rfl]
@@ -70,7 +70,7 @@ theorem saveFrame (h : Saving C e 13 s) (safe : SafeText C e.foot)
   obtain ⟨_,c,h16⟩ := save17 h15 safe al (space.third.keep ab.walk)
   have abc := ab.append c
   obtain ⟨_,d,h17⟩ := save18 h16 safe al (space.last.keep abc.walk)
-  exact ⟨_,abc.append d,Marked.one (I := Saving C e) (i := 13) a h
+  exact ⟨_,abc.append d,Marked.one (stores := [13,14,15,16]) (I := Saving C e) (i := 13) a h
     |>.push b h14 |>.push c h15 |>.push d h16,h17⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical.Walk
