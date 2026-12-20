@@ -45,12 +45,14 @@ theorem FullResidue.site {p : RunStep} {w : BitVec 32} {m a s : State} {l : Linu
 
 theorem Dispatch.ofFull (trap : FgtTpidrOff (seeReset entry).regs)
     (form : ∀ {p w}, RowEvidence P p w → FullResidue entry P p w →
-      CertiFFI.Card.Interrupt.Form P Config k p) : Dispatch P Config k :=
+      (Translate.el0FetchPA? entry p.pre.regs._PC).isSome →
+      CertiFFI.Card.Interrupt.Form P Config k p) : Dispatch P Config k entry :=
   Dispatch.ofResidue (fun row h => form row (.inl h)) (fun row h => form row (.inr ⟨h,trap⟩))
 
 theorem comparatorOfFull
     (form : ∀ {p w}, RowEvidence P p w → FullResidue entry P p w →
-      CertiFFI.Card.Interrupt.Form P Config k p) : ComparatorSites P Config k :=
+      (Translate.el0FetchPA? entry p.pre.regs._PC).isSome →
+      CertiFFI.Card.Interrupt.Form P Config k p) : ComparatorSites P Config k entry :=
   comparatorOfResidue (fun row h => form row (.inl h))
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
