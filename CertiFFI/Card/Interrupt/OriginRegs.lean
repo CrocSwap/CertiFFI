@@ -3,7 +3,6 @@ module
 public import CertiFFI.Card.Interrupt.OriginConfig
 public import IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.Export
 public import IsaWitness.ModelIface.Step.Export.C2
-public import IsaWitness.ModelIface.Step.Export.HalfA2
 
 /-! Register-only consequences of the finite origin register agreement. -/
 @[expose] public noncomputable section
