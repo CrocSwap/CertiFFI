@@ -21,20 +21,27 @@ theorem stable_constant (A : VA → Prop) : StableWrites (fun _ => A) :=
   fun _ _ _ _ h => h
 
 /-- An earlier completed allocation remains in the interrupted prefix. -/
-theorem Includes.prior {priorP bs : List RunStep} (e : Includes priorP bs)
+theorem Includes.priorPost {priorP bs : List RunStep} (e : Includes priorP bs)
     {p : RunStep} (hp : p ∈ priorP) :
-    ∃ u ∈ bs, u.pre.regs.PSTATE.EL = 0#2 ∧ userRegs p.pre = userRegs u.pre := by
+    ∃ u ∈ bs, u.pre.regs.PSTATE.EL = 0#2 ∧ userRegs p.pre = userRegs u.pre ∧
+      userRegs p.post = userRegs u.post := by
   induction e with
   | nil => simp at hp
   | skip st _ ih =>
     obtain ⟨u,mem,h⟩ := ih hp
     exact ⟨u,List.mem_append_left _ mem,h⟩
-  | @add priorP bs a b _ regs el ih =>
+  | @add priorP bs a b _ regs el post ih =>
     rcases List.mem_append.mp hp with m|m
     · obtain ⟨u,mem,h⟩ := ih m
       exact ⟨u,List.mem_append_left _ mem,h⟩
     · cases List.mem_singleton.mp m
-      exact ⟨b,by simp,el,regs⟩
+      exact ⟨b,by simp,el,regs,post⟩
+
+theorem Includes.prior {priorP bs : List RunStep} (e : Includes priorP bs)
+    {p : RunStep} (hp : p ∈ priorP) :
+    ∃ u ∈ bs, u.pre.regs.PSTATE.EL = 0#2 ∧ userRegs p.pre = userRegs u.pre := by
+  obtain ⟨u,mem,el,regs,_⟩ := e.priorPost hp
+  exact ⟨u,mem,el,regs⟩
 
 private theorem bounds {priorP bs : List RunStep} (stable : StableWrites W)
     (matchPath : Matches P k ps xs ks os) (hist : Includes priorP bs)
@@ -50,13 +57,13 @@ private theorem bounds {priorP bs : List RunStep} (stable : StableWrites W)
       obtain ⟨a,rest,rfl,ne⟩ := change v ch
       simpa using stable _ _ hist v (safe priorP a rest rfl v ch.1 ne)
     · simpa using ih (hist.skip st) safe i p src hp ho v ch
-  | @commit ps xs ks os l q a st o _ el regs change _ _ ih =>
+  | @commit ps xs ks os l q a st o _ el regs change same _ ih =>
     rintro (_|i) p src hp ho v ch
     · simp only [List.getElem?_cons_zero,Option.some.injEq] at hp ho
       subst p src
       simpa using stable _ _ hist v (safe priorP a ps rfl v ch.1 (change v ch))
     · have shifted : boundedWrites W ((priorP ++ [a]) ++ ps) := by simpa using safe
-      simpa using ih (hist.add regs el) shifted i p src hp ho v ch
+      simpa using ih (hist.add regs el same.regs) shifted i p src hp ho v ch
 
 /-- Bound each observed user byte change, even on a fault. Same-value
 stores are invisible. The grant uses the actual preceding actions. -/
