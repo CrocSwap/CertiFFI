@@ -519,6 +519,11 @@
 /Function/Runtime/Listings/StrlenFacts.lean
 /Function/Runtime/Listings/StrlenImage.lean
 /Function/Runtime/Listings/StrlenPaths.lean
+/Function/Runtime/Listings/Wcslen.lean
+/Function/Runtime/Listings/WcslenFacts.lean
+/Function/Runtime/Listings/WcslenImage.lean
+/Function/Runtime/Listings/WcslenPaths.lean
 /Function/Runtime/SealWitness/Program/MemcpyText.lean
 /Function/Runtime/SealWitness/Program/MemsetText.lean
 /Function/Runtime/SealWitness/Program/StrlenText.lean
+/Function/Runtime/SealWitness/Program/WcslenText.lean

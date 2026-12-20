@@ -138,9 +138,17 @@ SPANS = (
     Span("Memcpy", "__wrap_memcpy", 7, 7, "MemcpyText", "copyBody", ""),
     Span("Memset", "__wrap_memset", 6, 6, "MemsetText", "setBody", ""),
     Span("Strlen", "__wrap_strlen", 6, 6, "StrlenText", "lenBody", ""),
+    Span("Wcslen", "__wcslen", 30, 30, "WcslenText", "wideBody", ""),
 )
 # Complete loop wrappers. Each has its own text selection and path module.
-LOOPS = ("Memmove", "Memcpy", "Memset", "Strlen")
+BYTE_LOOPS = ("Memcpy", "Memset", "Strlen")
+# A scan decides its latch before each pass, so zero passes is a path too.
+# Decisions at the conditional rows: before the loop, one full pass, and
+# each way out, named after the row that leaves.
+SCANS = {"Wcslen": ((False,), (True, False, False, False),
+                    {"Exit18": (False,), "Exit11": (True, True),
+                     "Exit13": (True, False, True), "Exit16": (True, False, False, True)})}
+LOOPS = ("Memmove", *BYTE_LOOPS, *SCANS)
 
 
 def listing(img, span):
@@ -345,50 +353,97 @@ def loop_parts(data, choices):
     return front, body, tail
 
 
+def exit_parts(data, choices, cycle, leave):
+    """Split a scan path into front, body and tail from zero, one and two passes."""
+    entry, rows = data
+    blocks = {"loop": data}
+    zero, once, twice = ([i for _, i in follow(blocks, entry, (*choices, *cycle * n, *leave))]
+                         for n in range(3))
+    latches = {i for i in once if rows[i].flow == "branch" and rows[i].targets[0] <= i}
+    require(len(latches) == 1, "expected one loop on path")
+    latch, = latches
+    body = list(range(rows[latch].targets[0], latch + 1))
+    width = len(body)
+    starts = [k for k in range(len(once) - width + 1) if once[k:k+width] == body]
+    require(starts, "unexpected scan shape")
+    front, tail = once[:starts[0]], once[starts[0]+width:]
+    require(front and tail and zero == front + tail and twice == front + body * 2 + tail
+            and front[-1] == latch, "unexpected scan shape")
+    return front, body, tail
+
+
 def render_loop(data, choices, name):
-    front, body, tail = loop_parts(data, choices)
+    return loop_text(name, *loop_parts(data, choices))
+
+
+def loop_text(name, front, body, tail, skip=False):
     start, width, head = len(front), len(body), body[0]
     last, extra = tail[-1], len(tail) - 1
     end = start + len(tail)
     # A one-word tail keeps the original text. A longer tail adds the
-    # rows after the loop, their case in the edge argument and two lemmas.
+    # rows after the loop, their case in the edge argument and three lemmas.
+    # A tail that is not one run of rows is given by a table.
+    table = tail != list(range(tail[0], tail[0] + len(tail)))
     after = str(last)
     over = final = tails = ""
+    prefix = cases("initial", "Nat", [str(i) for i in front])
     if extra:
-        after = f"{tail[0]} + (k - ({start} + {width} * n))"
+        offset = f"k - ({start} + {width} * n)"
+        after = f"final ({offset})" if table else f"{tail[0]} + ({offset})"
+        row = "final r" if table else f"{tail[0]} + r"
+        close = "congr 1 <;> omega" if table else "omega"
+        if table:
+            prefix += "\n" + cases("final", "Nat", [str(i) for i in tail])
+            arrive = f"""      rw [ite_eq_right (by omega),ite_eq_right (by omega),
+        show 0 + ({start+extra} + {width} * n) - ({start} + {width} * n) = {extra} by omega]
+      rfl"""
+            reach = f"""  rw [ite_eq_right (by omega), ite_eq_right (by omega),
+    show {start} + {width} * n + r - ({start} + {width} * n) = r by omega]"""
+        else:
+            arrive = """      rw [ite_eq_right (by omega),ite_eq_right (by omega)]
+      omega"""
+            reach = """  rw [ite_eq_right (by omega), ite_eq_right (by omega)]
+  omega"""
         over = f"""      by_cases over : {start} + {width} * n ≤ i
       · refine ⟨i + {width} * 2 - {width} * n,by omega,?_,?_⟩ <;> unfold sidx <;>
           rw [ite_eq_right (by omega),ite_eq_right (by omega),ite_eq_right (by omega),
-            ite_eq_right (by omega)] <;> omega
+            ite_eq_right (by omega)] <;> {close}
 """
         final = f"""    have stop : sidx n (0 + ({start+extra} + {width} * n)) = {last} := by
       unfold sidx
-      rw [ite_eq_right (by omega),ite_eq_right (by omega)]
-      omega
+{arrive}
     unfold site
     rw [stop]
     exact done"""
         tails = f"""
 
 theorem sidx_tail {{n r : Nat}} (hr : r < {extra+1}) :
-    sidx n ({start} + {width} * n + r) = {tail[0]} + r := by
+    sidx n ({start} + {width} * n + r) = {row} := by
   unfold sidx
-  rw [ite_eq_right (by omega), ite_eq_right (by omega)]
-  omega
+{reach}
 
 theorem word_tail {{n r : Nat}} (hr : r < {extra+1}) :
-    words (sidx n ({start} + {width} * n + r)) = words ({tail[0]} + r) := by
+    words (sidx n ({start} + {width} * n + r)) = words ({row}) := by
   rw [sidx_tail hr]
 
 theorem pc_tail (base ret : BitVec 64) {{n r : Nat}} (hr : r < {extra+1}) :
-    pcAt base ret n ({start} + {width} * n + r) = base + BitVec.ofNat 64 (4 * ({tail[0]} + r)) := by
+    pcAt base ret n ({start} + {width} * n + r) = base + BitVec.ofNat 64 (4 * ({row})) := by
   unfold pcAt
   rw [ite_eq_left (by omega), sidx_tail hr]"""
     else:
+        require(not skip, "a scan needs more than one word after the loop")
         final = f"""    simp only [Nat.zero_add,site,sidx,ite_eq_right (show ¬ {start} + {width} * n < {start} by omega),
       Nat.lt_irrefl,↓reduceIte]
     exact done"""
-    prefix = cases("initial", "Nat", [str(i) for i in front])
+    if skip:
+        tails += """
+
+theorem skip : pathCheck (sites 0) = true := by decide +kernel
+
+theorem every (n : Nat) : pathCheck (sites n) = true := by
+  cases n with
+  | zero => exact skip
+  | succ m => exact follows (Nat.succ_pos m)"""
     return f"""namespace {name}
 
 {prefix}
@@ -495,6 +550,22 @@ def render_byte_loop(name, data):
     return module(name, [IMPORT + f".{name}Facts"], "\n\n".join(parts))
 
 
+def render_scan(name, data):
+    """The exit before the loop and, for each way out, every number of passes."""
+    choices, cycle, exits = SCANS[name]
+    rows = data[1]
+    early = follow({name: data}, data[0], tuple(not c for c in choices))
+    seq = ", ".join(f"⟨listing, {i}⟩" for _, i in early)
+    parts = [f"theorem empty : pathCheck [{seq}] = true := by decide +kernel"]
+    for label, leave in exits.items():
+        front, body, tail = exit_parts(data, choices, cycle, leave)
+        path = front + tail
+        deciding = [i for i in path if rows[i].flow == "branch"]
+        require(label == f"Exit{deciding[-1]}", f"misnamed exit {label}")
+        parts.append(loop_text(label, front, body, tail, skip=True))
+    return module(name, [IMPORT + f".{name}Facts"], "\n\n".join(parts))
+
+
 def render_routes(blocks):
     # Only branch outcomes are supplied. Calls push the decoded link,
     # returns pop it, and tail branches retain it.
@@ -523,8 +594,10 @@ def generate(img, stage):
     blocks = {s.name: listing(img, s) for s in SPANS}
     files = {"DirectFree": render_free(blocks), "MemmovePaths": render_move(blocks["Memmove"])}
     files["Routes"] = render_routes(blocks)
-    for name in LOOPS[1:]:
+    for name in BYTE_LOOPS:
         files[name + "Paths"] = render_byte_loop(name, blocks[name])
+    for name in SCANS:
+        files[name + "Paths"] = render_scan(name, blocks[name])
     for span in SPANS:
         pc, rows = blocks[span.name]
         files[span.name] = render_data(span, pc, rows)

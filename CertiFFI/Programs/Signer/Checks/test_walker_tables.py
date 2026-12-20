@@ -120,6 +120,39 @@ class WalkerTests(unittest.TestCase):
         self.assertIn("def sites (n : Nat) := chain (site n) 0 (3 + 2 * n)", text)
         self.assertIn("def postIndexed : List Nat := [1]", text)
 
+    def test_wide_scan(self):
+        data = wt.listing(self.img, next(s for s in wt.SPANS if s.name == "Wcslen"))
+        rows = data[1]
+        self.assertEqual(len(rows), 30)
+        self.assertEqual([i for i, r in enumerate(rows) if r.flow == "branch"], [4, 11, 13, 16, 18])
+        choices, cycle, exits = wt.SCANS["Wcslen"]
+        self.assertEqual([i for _, i in wt.follow({"Wcslen": data}, data[0], (True,))],
+                         [0, 1, 2, 3, 4, 28, 29, 20, 21])
+        front, body = list(range(10)) + [17, 18], list(range(10, 19))
+        tails = {"Exit18": [19, 20, 21], "Exit11": [10, 11, 22, 23, 24],
+                 "Exit13": [10, 11, 12, 13, 25, 26, 27],
+                 "Exit16": [10, 11, 12, 13, 14, 15, 16, 20, 21]}
+        self.assertEqual(set(exits), set(tails))
+        for label, leave in exits.items():
+            self.assertEqual(wt.exit_parts(data, choices, cycle, leave), (front, body, tails[label]))
+            for n in (0, 1, 2, 5):
+                trace = wt.follow({"Wcslen": data}, data[0], (*choices, *cycle * n, *leave))
+                self.assertEqual([i for _, i in trace], front + body * n + tails[label])
+        text = wt.render_scan("Wcslen", data)
+        self.assertEqual(text.count("theorem skip"), 4)
+        self.assertEqual(text.count("def final"), 3)
+        self.assertIn("else if k < 12 + 9 * n then 10 + (k - 12) % 9 else final (k - (12 + 9 * n))", text)
+        self.assertIn("else if k < 12 + 9 * n then 10 + (k - 12) % 9 else 19 + (k - (12 + 9 * n))", text)
+        # A wrong name for the way out is refused.
+        wrong = dict(wt.SCANS)
+        wrong["Wcslen"] = (choices, cycle, {"Exit11": (False,)})
+        saved, wt.SCANS = wt.SCANS, wrong
+        try:
+            with self.assertRaisesRegex(ValueError, "misnamed exit"):
+                wt.render_scan("Wcslen", data)
+        finally:
+            wt.SCANS = saved
+
     def test_calls_and_returns(self):
         blocks = {s.name: wt.listing(self.img, s) for s in wt.SPANS}
         start = blocks["IsCanonical"][0]

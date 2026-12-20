@@ -101,6 +101,11 @@ exit and the loop for every positive count in the same form. Their
 that no writeback register is also the transfer register. The generator
 rejects such an overlap before emitting files. `StrlenPaths` has no length
 guard, so it gives only the loop. Its tail is the three words after the
-latch, addressed by `sidx_tail`, `word_tail` and `pc_tail`. Static edges do not prove
+latch, addressed by `sidx_tail`, `word_tail` and `pc_tail`. `WcslenPaths`
+covers the unrolled wide-character scan: `empty` is the exit before the
+loop, and `Exit18`, `Exit11`, `Exit13` and `Exit16` are the four ways out,
+named after the listing row that leaves. Each holds for every number of
+complete passes, zero included (`every`), and a way out that does not
+continue in one run of rows lists its rows in `final`. Static edges do not prove
 branch conditions, the runtime value of LR, or the memory effects of an
 iteration.
