@@ -74,7 +74,7 @@ def FetchReadyAt (s : State) : Prop :=
 
 theorem handlesPending (ready : ∀ l s, Config l s → s.regs.PSTATE.EL = 0#2 →
     InterruptReady (resetSeeV42 s)) : Handles P Config k p AsyncInterruptOutcome := by
-  intro l s t h start _ el pending
+  intro l s t h _ start _ el pending
   have r := ready l s h el
   obtain ⟨a,b,c⟩ := async_projection r.save r.ready r.config r.host r.tge r.irq pending
   exact earlyRetry start el a b c
@@ -90,7 +90,7 @@ theorem handlesFetch (ref : p.pre.regs.PSTATE.EL = 0#2)
     (ready : ∀ l s, Config l s → s.regs.PSTATE.EL = 0#2 →
       SaveProfile (resetSeeV42 s) ∧ FetchReadyAt (resetSeeV42 s)) :
     Handles P Config k p FetchStageFault := by
-  intro l s t h start _ el fault
+  intro l s t h _ start _ el fault
   obtain ⟨save,c,acc,hyp,host⟩ := ready l s h el
   have al : (resetSeeV42 s).regs._PC.toNat % 4 = 0 := by
     change s.regs._PC.toNat % 4 = 0
