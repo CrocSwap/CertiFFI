@@ -59,6 +59,7 @@ theorem inputsOfY {M : RealSys} {C : ChipMemConfig}
   refine ⟨shape,isa,kernel,source,c2,single,?_,fun _ _ _ _ step => restoreOfY (y _ _ _ _ step)⟩
   intro k st c src l step cfg fetch
   obtain ⟨_,kind,_,label,el,_,_⟩ := shape _ _ _ _ _ step
+  replace fetch := fetch el
   unfold entryConfig EntryY.Config at cfg
   rw [ite_eq_left el] at cfg
   obtain ⟨ctl,access⟩ := cfg

@@ -38,7 +38,7 @@ structure Inputs (r : LaunchRecord) (D : DeploymentConstraints r.os) (M : RealSy
   c2 : RealC2 M C
   single : ∀ k st c src l, M.step k st (some c,src) l → c.trace.singleThreaded
   trace : ∀ k st c src l, M.step k st (some c,src) l → Config k st.pre →
-    CertiFFI.Card.Interrupt.FetchNoGIC.FetchOffGIC st.pre →
+    (st.pre.regs.PSTATE.EL = 0#2 → CertiFFI.Card.Interrupt.FetchNoGIC.FetchOffGIC st.pre) →
     TraceControls st.pre ∧ WalkDisj.ReadDescDisj st.pre ∧ TraceOrigins st.pre c
   restore : ∀ k st src l, M.step k st (none,src) l → Restores P Config k st src l
 
@@ -49,7 +49,8 @@ variable {r : LaunchRecord} {D : DeploymentConstraints r.os} {M : RealSys}
 
 theorem Inputs.covered (h : Inputs r D M C P Config) {c : CycleObs}
     {st : RunStep} {src : Source} (action : M.step k st (some c,src) l)
-    (valid : Config k st.pre) (fetch : CertiFFI.Card.Interrupt.FetchNoGIC.FetchOffGIC st.pre) :
+    (valid : Config k st.pre)
+    (fetch : st.pre.regs.PSTATE.EL = 0#2 → CertiFFI.Card.Interrupt.FetchNoGIC.FetchOffGIC st.pre) :
     Thread.CoveredTTW Thread.armCls c.trace.log ∧ (∀ e ∈ c.trace.log, Thread.InRange e) := by
   obtain ⟨ctl,tables,origins⟩ := h.trace _ _ _ _ _ action valid fetch
   exact coverageOfStep (machineClassification Rat (EL0.hTop_el0 Rat)) h.shape h.isa action ctl tables origins
@@ -78,9 +79,8 @@ theorem Inputs.observed (h : Inputs r D M C P Config)
   obtain ⟨a,b,o,source,idx,_,eq,action⟩ := real_step path pos
   cases Option.some.inj (eq.symm.trans label)
   have user : src = .user := (h.source _ _ _ _ _ action).1.mp rfl
-  obtain ⟨_,_,_,_,el,_,_⟩ := h.shape _ _ _ _ _ action
   have need := ok i st src pos (by simp [List.getElem?_map,label])
-  have cov := h.covered action (cfg i st a pos idx) (need user el)
+  have cov := h.covered action (cfg i st a pos idx) (need user)
   have latest := readsLatest_of_cycle h.c2 action (h.single _ _ _ _ _ action) cov.1 cov.2
   exact ⟨(h.source _ _ _ _ _ action).1.mp rfl,(h.shape _ _ _ _ _ action).2.2.2.1,
     h.isa _ _ _ _ _ action,latest,cov⟩
@@ -122,7 +122,7 @@ theorem Inputs.project (h : Inputs r D M C P Config)
         h.restore _ _ _ _ action⟩
     | some c =>
       obtain ⟨n,cycle,env,_,el,el',same⟩ := h.shape _ _ _ _ _ action
-      have cov := h.covered action valid (need (kind.mp rfl) el)
+      have cov := h.covered action valid (need (kind.mp rfl))
       have latest := readsLatest_of_cycle h.c2 action (h.single _ _ _ _ _ action) cov.1 cov.2
       have sail := sailCycle_of_label_isa_readsLatest Rat cycle
         (h.shape _ _ _ _ _ action).2.2.2.1 (h.isa _ _ _ _ _ action) latest
