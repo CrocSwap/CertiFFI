@@ -138,9 +138,8 @@ theorem simulate {z u : State} {refK : List LinuxK} {refO : List Source} {m : Li
       | cons eq step path =>
         have same := step.2.2.2.2.1
         subst_vars
-        have self : Same P _ p.pre _ p.pre := ⟨rfl,fun _ _ => rfl⟩
         have nextBase : Config _ p.post :=
-          ((supply p (by simp)).cycle base _ p base self.near step.2.2.2.2.2.1
+          ((supply p (by simp)).cycle base _ p base ⟨rfl,fun _ _ => .inl rfl⟩ step.2.2.2.2.2.1
             step.2.2.2.2.2.2.1 step.2.2.2.2.2.2.2).2.2
         obtain ⟨matched,final,validTail⟩ := ih finish later path
           (fun a ha => early a (List.mem_cons_of_mem p ha))
