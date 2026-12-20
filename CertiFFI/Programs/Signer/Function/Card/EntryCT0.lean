@@ -36,7 +36,7 @@ set_option autoImplicit false
 /-! ## Program observations -/
 
 /-- A program-visible data access: direction, virtual address, size. `va` is the observer's
-optional VA; the (b) proof shows it is `some` for every access of this card. -/
+optional VA; the card's result (b) states it is `some` for every access. -/
 structure ProgItem where
   write : Bool
   va : Option Nat
@@ -138,7 +138,7 @@ structure CT0Result (r : LaunchRecord) (k₁ k₂ : LinuxK) (s₁ s₂ : State) 
     Orig OEL0 OTT
       (ArmFull.Functions.__TopLevel (real := Rat) () : IsaWitness.Std.Kit.Closure.M Unit) →
     ∀ xs₁ ls₁ xs₂ ls₂, RealFirst M k₁ s₁ e₁.ret xs₁ ls₁ → RealFirst M k₂ s₂ e₂.ret xs₂ ls₂ →
-      progObs xs₁ ls₁ = progObs xs₂ ls₂
+      progObs xs₁ ls₁ = progObs xs₂ ls₂ ∧ ∀ o ∈ progObs xs₁ ls₁, ∀ it ∈ o.2, it.va.isSome
 
 def CT0Contract (r : LaunchRecord) (k₁ k₂ : LinuxK) (s₁ s₂ : State) (e₁ e₂ : LArgs) : Prop :=
   CT0X r k₁ k₂ s₁ s₂ e₁ e₂ → CT0Result r k₁ k₂ s₁ s₂ e₁ e₂
