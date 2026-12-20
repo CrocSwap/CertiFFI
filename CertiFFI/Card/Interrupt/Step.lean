@@ -55,8 +55,10 @@ def Outcome (P : VA → Prop) (Config : LinuxK → State → Prop)
   if t.regs.PSTATE.EL = 0#2 then Commit P k p l s t ∧ Config l t
   else Commit P k p l s t ∨ Retry P k p l s t
 
+/-- Both input configurations are supplied by induction. The reference
+configuration advances on a commit and stays fixed during a retry. -/
 def Form (P : VA → Prop) (Config : LinuxK → State → Prop) (k : LinuxK) (p : RunStep) : Prop :=
-  ∀ l s t, Config l s → Start P k p l s → SailCycleV42 Rat s t →
+  Config k p.pre → ∀ l s t, Config l s → Start P k p l s → SailCycleV42 Rat s t →
     s.regs.PSTATE.EL = 0#2 → Outcome P Config k p l s t
 
 variable {P : VA → Prop} {k l : LinuxK} {p : RunStep} {s t : State} {v : VA}
