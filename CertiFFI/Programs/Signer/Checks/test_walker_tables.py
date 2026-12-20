@@ -47,7 +47,7 @@ class WalkerTests(unittest.TestCase):
         offset = seg["off"] + addr - seg["vaddr"] + 4 * n
         raw[offset:offset+4] = bytes(4)
         with tempfile.TemporaryDirectory() as tmp:
-            with self.assertRaisesRegex(ValueError, rf"{spec.symbol}\[{n}\] 0x00000000"):
+            with self.assertRaisesRegex(ValueError, rf"{spec.symbol}\[{n}\] {0:#010x}"):
                 wt.generate(factsloc.Img(bytes(raw)), Path(tmp))
             self.assertFalse(list(Path(tmp).iterdir()))
 
