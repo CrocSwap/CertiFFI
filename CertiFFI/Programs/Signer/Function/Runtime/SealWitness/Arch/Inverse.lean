@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Arch.Views
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
+variable {bt : ProgramWitness.Boot}
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
 open OSWitness.Machine OSWitness.Contract ProgramWitness
 set_option autoImplicit false
@@ -15,8 +16,8 @@ variable {c : Cfg} {v : VA}
 def Present (v : VA) := untag v < 2^31 ∧ (pageClass (vpn v * 4096)).isSome = true
 
 theorem miss (hc : Low c) (hv : untag v < 2^48) (absent : ¬Present v) :
-    ∃ l, walk c v = .error (.translation,l) := by
-  rcases route hc hv with ⟨low,h⟩ | ⟨_,h⟩
+    ∃ l, walk bt c v = .error (.translation,l) := by
+  rcases route (bt := bt) hc hv with ⟨low,h⟩ | ⟨_,h⟩
   · have nil : pageClass (vpn v * 4096) = none := by
       cases e : pageClass (vpn v * 4096) with
       | none => rfl
@@ -30,11 +31,11 @@ theorem miss (hc : Low c) (hv : untag v < 2^48) (absent : ¬Present v) :
     rfl
   · exact h
 
-theorem fault (cfg : cfgAt state v = some c) (absent : ¬Present v) (a : Access) :
-    okAttrs (translate c (memOf state) a v) = none := by
+theorem fault (cfg : cfgAt (stateOf bt) v = some c) (absent : ¬Present v) (a : Access) :
+    okAttrs (translate c (memOf (stateOf bt)) a v) = none := by
   by_cases stop : (c.epd || c.vaOutOfRange a v || c.e0pd) = true
   · rw [IsaWitness.Std.Translate.translate_noleaf _ _ _ _ stop]; rfl
-  obtain ⟨d,hd,hd'⟩ := half v
+  obtain ⟨d,hd,hd'⟩ := half (bt := bt) v
   rw [cfg] at hd; cases hd
   rcases hd' with ⟨lo,hc⟩|⟨_,h⟩
   · have lt : untag v < 2^48 := by
@@ -42,25 +43,25 @@ theorem fault (cfg : cfgAt state v = some c) (absent : ¬Present v) (a : Access)
       cases t : c.tbid && a.fetch <;>
         simp [Cfg.vaOutOfRange,Cfg.addrTop,t,hc.tbi,hc.ia,hc.epd,hc.e0pd,lo,field,
           Nat.shiftRight_eq_div_pow] at stop <;> omega
-    obtain ⟨l,hl⟩ := miss hc lt absent
+    obtain ⟨l,hl⟩ := miss (bt := bt) hc lt absent
     unfold walk at hl
-    generalize he : c.walkFrom (memOf state) v 4 c.startLevel c.tableBase0 {} = p at hl
+    generalize he : c.walkFrom (memOf (stateOf bt)) v 4 c.startLevel c.tableBase0 {} = p at hl
     obtain ⟨rs,p⟩ := p
     change p = _ at hl; subst p
     unfold translate; rw [ite_eq_right stop, he]; rfl
   · simp [h] at stop
 
-theorem present {m : MapEntry} (hm : userMap state v = some m) : Present v := by
+theorem present {m : MapEntry} (hm : userMap (stateOf bt) v = some m) : Present v := by
   apply Classical.byContradiction
   intro no
-  obtain ⟨c,h,_⟩ := half v
-  have re : readTranslation state v = some (translate c (memOf state) rd v) := by
+  obtain ⟨c,h,_⟩ := half (bt := bt) v
+  have re : readTranslation (stateOf bt) v = some (translate c (memOf (stateOf bt)) rd v) := by
     unfold readTranslation UserTranslation.readTranslation; rw [h]; rfl
-  have ex : fetchTranslation state v = some (translate c (memOf state) fe v) := by
+  have ex : fetchTranslation (stateOf bt) v = some (translate c (memOf (stateOf bt)) fe v) := by
     unfold fetchTranslation UserTranslation.fetchTranslation; rw [h]; rfl
   simp [userMap,re,ex,Option.filter,fault h no] at hm
 
-theorem mapping {m : MapEntry} (hm : userMap state v = some m) :
+theorem mapping {m : MapEntry} (hm : userMap (stateOf bt) v = some m) :
     m.pa = physAt v ∧ m.perms.read = true ∧
       pageClass (vpn v * 4096) = some (m.perms.write,m.perms.exec) ∧
       m.af = true ∧ m.dbm = false ∧ m.writeUpdate = none := by
@@ -69,12 +70,12 @@ theorem mapping {m : MapEntry} (hm : userMap state v = some m) :
   | none => rw [h] at pc; contradiction
   | some p =>
     obtain ⟨w,x⟩ := p
-    obtain ⟨m',e,pa,per,rest⟩ := mappedView low h
+    obtain ⟨m',e,pa,per,rest⟩ := mappedView (bt := bt) low h
     rw [hm] at e; cases e
     exact ⟨pa,by rw [per],by rw [per],rest⟩
 
-theorem alias {v w : VA} {m n : MapEntry} (mv : userMap state v = some m)
-    (mw : userMap state w = some n) (eq : m.pa = n.pa) : TagAlias v w := by
+theorem alias {v w : VA} {m n : MapEntry} (mv : userMap (stateOf bt) v = some m)
+    (mw : userMap (stateOf bt) w = some n) (eq : m.pa = n.pa) : TagAlias v w := by
   rw [(mapping mv).1,(mapping mw).1] at eq
   exact Nat.add_left_cancel eq
 
