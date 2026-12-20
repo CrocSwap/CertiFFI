@@ -1,0 +1,97 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Interrupt.Descriptor
+public import CertiFFI.Card.Interrupt.AccessProgram
+
+/-! Independent draws at a GPR descriptor node. The peek after the
+skip depends on the seed, so only the body after that peek is replayed
+with the ordinary descriptor rule. -/
+@[expose] public noncomputable section
+namespace CertiFFI.Card.Interrupt.Replay
+open IsaWitness.Std IsaWitness.ModelIface.Model
+open IsaWitness.Forms.Impl.Mem (accGPRProg accSites accGPR0)
+set_option autoImplicit false
+
+variable {Rel : State → State → Prop}
+  {Stop : State → State → State → exception → State → Prop}
+  {R W : List Loc} {okCall : {α : Type} → State → Call α → Prop}
+  {G : Regs → Prop} {op : MemOp}
+  {allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop}
+
+/-- The two descriptor seeds and even the two register files may differ.
+All that the replay consumes is a paired call for the computed descriptors. -/
+def GprCalls (Rel : State → State → Prop)
+    (Stop : State → State → State → exception → State → Prop)
+    (G : Regs → Prop) (op : MemOp)
+    (allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop) : Prop :=
+  ∀ tc v w (r a : State), G r.regs → Rel r a →
+    ∀ {α : Type} (m : AccessDescriptor → Mem.Call α), allow m →
+      Paired Rel Stop G (accGPR0 op false false tc v r.regs)
+        (accGPR0 op false false tc w a.regs) m
+
+theorem gpr (kit : Kit Rel Stop R W okCall) (calls : GprCalls Rel Stop G op @allow)
+    {tc : Bool} {k : AccessDescriptor → Prog} (shape : DescriptorBody G @allow RegisterTail k)
+    (rd : (accGPRProg op false false tc k).Reads R)
+    (fr : (accGPRProg op false false tc k).FramesOK)
+    (wr : (accGPRProg op false false tc k).Writes W)
+    (safe : (accGPRProg op false false tc k).DrawsSafe) :
+    Follows Rel Stop (fun s => G s.regs) (accGPRProg op false false tc k) := by
+  intro r a r' good rel run
+  let u := Undef.model ModelGen.AccessDescriptor
+  let prep := fun v => Prog.skip accSites (.peek (accGPR0 op false false tc v) k)
+  have pureDraw : u.Pure := safe.1
+  have eq (z : State) : (accGPRProg op false false tc k).run z =
+      (PreSail.occLabel 769 >>= fun l => u.run l >>= fun v => (prep v).run) z := rfl
+  rw [eq] at run
+  obtain ⟨l,s,occ,run⟩ := bindOk run
+  obtain ⟨la,b,occA,rel1⟩ := kit.occ _ _ _ _ _ rel occ
+  obtain ⟨v,hv⟩ := pureDraw l s
+  obtain ⟨w,hw⟩ := pureDraw la b
+  rw [bindEq hv] at run
+  cases rd with | choose rd =>
+  cases fr with | choose fr =>
+  cases wr with | choose wr =>
+  cases rd w with | skip agree rd =>
+  cases fr w with | skip fr =>
+  cases wr w with | skip wr =>
+  cases rd with | peek _ rd =>
+  cases fr with | peek fr =>
+  cases wr with | peek wr =>
+  obtain ⟨_,x,sk,run⟩ := bindOk (x := skipSites (accSites s.regs))
+    (f := fun _ => (Prog.peek (accGPR0 op false false tc v) k).run) run
+  obtain ⟨y,skA,rel2⟩ := skips kit _ s b x rel1 sk
+  rw [agree _ _ (kit.agree _ _ rel1)] at skA
+  have gx : G x.regs := by rw [skipRegs _ sk,occRegs occ]; exact good
+  have actual : (accGPRProg op false false tc k).run a =
+      (k (accGPR0 op false false tc w y.regs)).run y := by
+    rw [eq,bindEq occA,bindEq hw]
+    exact bindEq (f := fun _ => (Prog.peek (accGPR0 op false false tc w) k).run) skA
+  unfold Ends
+  rw [actual]
+  exact body kit (calls tc v w x y gx rel2)
+    (fun _ h rd fr wr => Replay.run kit (tail h.1 h.2.1 _) rd fr wr)
+    shape (rd _) (fr _) (wr _) x y r' gx rel2 run
+
+theorem fitsAccess (kit : Kit Rel Stop R W okCall) (calls : GprCalls Rel Stop G op @allow)
+    {p : Prog} (shape : AccessProgram G @allow op p) :
+    p.Reads R → p.FramesOK → p.Writes W → p.DrawsSafe →
+    Fits Rel Stop okCall (fun s => G s.regs) p := by
+  induction shape with
+  | bump _ ih =>
+    intro rd fr wr safe
+    cases rd with | bump rd =>
+    cases fr with | bump fr =>
+    cases wr with | bump wr =>
+    exact .bump (fun _ _ _ g occ => by rw [occRegs occ]; exact g) (ih rd fr wr safe)
+  | peek _ ih =>
+    intro rd fr wr safe
+    cases rd with | peek _ rd =>
+    cases fr with | peek fr =>
+    cases wr with | peek wr =>
+    exact .peek (fun s g => ih s.regs g (rd _) (fr _) (wr _) (safe _))
+  | descriptor shape =>
+    intro rd fr wr safe
+    exact .escape (gpr kit calls shape rd fr wr safe)
+
+end CertiFFI.Card.Interrupt.Replay
+end
