@@ -28,7 +28,8 @@ elab "walk_branch " valid:term : tactic => withMainContext do
       pure (``Table.cbzStep, ← fields w [(31,1),(5,19),(0,5)])
     else if w &&& 0xff000010 == 0x54000000 then
       pure (``Table.bcondStep, ← fields w [(5,19),(0,4)])
-    else if w &&& 0x7c000000 == 0x14000000 then
+    -- B and BL share bits 30:26. Bit 31 selects the link variant.
+    else if (w >>> 26) % 32 == 0b00101 then
       pure ((if w >>> 31 == 0 then ``Table.jumpStep else ``Table.blStep),
         ← `(term| ($(quote (w % 2^26)) : BitVec 26)))
     else throwError "unsupported branch instruction {w}"
