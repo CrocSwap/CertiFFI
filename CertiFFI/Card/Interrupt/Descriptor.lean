@@ -46,14 +46,17 @@ theorem body (kit : Kit Rel Stop R W okCall) {G : Regs → Prop}
     {ref act : AccessDescriptor}
     (paired : ∀ {α : Type} (m : AccessDescriptor → Mem.Call α), allow m →
       Paired Rel Stop G ref act m)
-    (rest : ∀ p, post p → Follows Rel Stop (fun _ => True) p)
+    (rest : ∀ p, post p → p.Reads R → p.FramesOK → p.Writes W →
+      Follows Rel Stop (fun _ => True) p)
     {K : AccessDescriptor → Prog} (shape : DescriptorBody G @allow post K) :
-    (K act).Reads R → ∀ r a r', G r.regs → Rel r a → (K ref).run r = .ok () r' →
+    (K act).Reads R → (K act).FramesOK → (K act).Writes W → ∀ r a r', G r.regs → Rel r a → (K ref).run r = .ok () r' →
       Ends Rel Stop (K act) r' a := by
   induction shape with
   | @bump site k _ ih =>
-    intro reads r a r' g rel h
+    intro reads frames writes r a r' g rel h
     cases reads with | bump rk =>
+    cases frames with | bump fk =>
+    cases writes with | bump wk =>
     obtain ⟨l,s,eq,h⟩ := bindOk (x := (PreSail.occLabel site : SailM ChoiceLabel))
       (f := fun _ => (k ref).run) h
     obtain ⟨l',a1,eqa,rel1⟩ := kit.occ site r a l s rel eq
@@ -61,10 +64,12 @@ theorem body (kit : Kit Rel Stop R W okCall) {G : Regs → Prop}
       bindEq (f := fun _ => (k act).run) eqa
     unfold Ends
     rw [step]
-    exact ih rk s a1 r' (by rw [occRegs eq]; exact g) rel1 h
+    exact ih rk fk wk s a1 r' (by rw [occRegs eq]; exact g) rel1 h
   | @skip sites k _ ih =>
-    intro reads r a r' g rel h
+    intro reads frames writes r a r' g rel h
     cases reads with | skip hks rk =>
+    cases frames with | skip fk =>
+    cases writes with | skip wk =>
     obtain ⟨u,s,eq,h⟩ := bindOk (x := skipSites (sites r.regs)) (f := fun _ => (k ref).run) h
     obtain ⟨a1,eqa,rel1⟩ := skips kit _ r a s rel eq
     have step : (Prog.skip sites (k act)).run a = (k act).run a1 := by
@@ -73,19 +78,23 @@ theorem body (kit : Kit Rel Stop R W okCall) {G : Regs → Prop}
       exact bindEq eqa
     unfold Ends
     rw [step]
-    exact ih rk s a1 r' (by rw [skipRegs _ eq]; exact g) rel1 h
+    exact ih rk fk wk s a1 r' (by rw [skipRegs _ eq]; exact g) rel1 h
   | @peek α f k _ ih =>
-    intro reads r a r' g rel h
+    intro reads frames writes r a r' g rel h
     cases reads with | peek hf rk =>
+    cases frames with | peek fk =>
+    cases writes with | peek wk =>
     have step : (Prog.peek f (k act)).run a = (k act (f r.regs)).run a := by
       change (k act (f a.regs)).run a = _
       rw [hf _ _ (kit.agree r a rel)]
     unfold Ends
     rw [step]
-    exact ih r.regs g (rk _) r a r' g rel h
+    exact ih r.regs g (rk _) (fk _) (wk _) r a r' g rel h
   | @test cond yes no _ _ ihy ihn =>
-    intro reads r a r' g rel h
+    intro reads frames writes r a r' g rel h
     cases reads with | test hc r1 r2 =>
+    cases frames with | test f1 f2 =>
+    cases writes with | test w1 w2 =>
     have same := hc r a (kit.agree r a rel)
     by_cases cr : cond r = true
     · have step : (Prog.test cond (yes act) (no act)).run a = (yes act).run a := by
@@ -96,7 +105,7 @@ theorem body (kit : Kit Rel Stop R W okCall) {G : Regs → Prop}
         rwa [ite_eq_left cr] at h
       unfold Ends
       rw [step]
-      exact ihy r g cr r1 r a r' g rel h'
+      exact ihy r g cr r1 f1 w1 r a r' g rel h'
     · have step : (Prog.test cond (yes act) (no act)).run a = (no act).run a := by
         change (if cond a then (yes act).run else (no act).run) a = _
         rw [← same,ite_eq_right cr]
@@ -105,18 +114,88 @@ theorem body (kit : Kit Rel Stop R W okCall) {G : Regs → Prop}
         rwa [ite_eq_right cr] at h
       unfold Ends
       rw [step]
-      exact ihn r g (Bool.eq_false_iff.mpr cr) r2 r a r' g rel h'
+      exact ihn r g (Bool.eq_false_iff.mpr cr) r2 f2 w2 r a r' g rel h'
   | @call α m k access next =>
-    intro reads r a r' g rel h
+    intro reads frames writes r a r' g rel h
+    cases reads with | call _ rk =>
+    cases frames with | call fk =>
+    cases writes with | call wk =>
     obtain ⟨v,s,eq,h⟩ := bindOk (x := (Call.mem (m ref)).run) (f := fun v => (k v).run) h
     rcases paired m access r a v s g rel eq with ⟨a1,eqa,rel1⟩ | ⟨e,a1,eqa,stop⟩
     · have step : (Prog.call (fun _ => .mem (m act)) k).run a = (k v).run a1 :=
         bindEq (x := (Call.mem (m act)).run) (f := fun v => (k v).run) eqa
       unfold Ends
       rw [step]
-      exact rest _ (next v) s a1 r' trivial rel1 h
+      exact rest _ (next v) (rk v) (fk v) (wk v) s a1 r' trivial rel1 h
     · exact .inr ⟨r,s,a,e,a1,rel,
         bindErr (x := (Call.mem (m act)).run) (f := fun v => (k v).run) eqa,stop⟩
+
+/-- A program without value draws and calls is followed from any reference
+state. -/
+theorem tail {p : Prog} (draws : p.ChoiceSites []) (calls : p.Calls []) :
+    ∀ I : State → Prop, Fits Rel Stop okCall I p := by
+  induction draws with
+  | done => intro I; exact .done
+  | setRegs _ ih =>
+    intro I
+    cases calls with | setRegs ck =>
+    exact .setRegs (J := fun _ => True) (fun _ _ => trivial) (ih ck _)
+  | bump _ ih =>
+    intro I
+    cases calls with | bump ck =>
+    exact .bump (J := fun _ => True) (fun _ _ _ _ _ => trivial) (ih ck _)
+  | skip _ ih =>
+    intro I
+    cases calls with | skip ck =>
+    exact .skip (J := fun _ => True) (fun _ _ _ _ => trivial) (ih ck _)
+  | peek _ ih =>
+    intro I
+    cases calls with | peek ck =>
+    exact .peek fun r _ => ih _ (ck _) I
+  | choose site _ _ => cases site
+  | test _ _ iht ihe =>
+    intro I
+    cases calls with | test c1 c2 =>
+    exact .test (iht c1 _) (ihe c2 _)
+  | call _ ih =>
+    intro I
+    cases calls with | call kind ck =>
+    exact .call (J := fun _ _ => False) (fun r _ => by cases kind r)
+      (fun r _ _ _ _ => by cases kind r) (fun v => .unreachable fun _ no => no)
+  | raise => intro I; exact .raise
+
+/-- A drawn access descriptor. The actual run draws its own descriptor,
+related to the reference one by `D`; the body is then run under both. -/
+theorem chosen (kit : Kit Rel Stop R W okCall) {I : State → Prop} {G : Regs → Prop}
+    {allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop} {post : Prog → Prop}
+    {D : AccessDescriptor → AccessDescriptor → Prop}
+    {site : Nat} {u : Undef AccessDescriptor} {K : AccessDescriptor → Prog}
+    (drawn : ∀ (r a : State) v s, I r → Rel r a → draw site u r = .ok v s →
+      ∃ w a1, draw site u a = .ok w a1 ∧ Rel s a1 ∧ G s.regs ∧ D v w)
+    (paired : ∀ v w, D v w → ∀ {α : Type} (m : AccessDescriptor → Mem.Call α), allow m →
+      Paired Rel Stop G v w m)
+    (rest : ∀ p, post p → p.Reads R → p.FramesOK → p.Writes W →
+      Follows Rel Stop (fun _ => True) p)
+    (shape : DescriptorBody G @allow post K) (reads : (Prog.choose site u K).Reads R)
+    (frames : (Prog.choose site u K).FramesOK) (writes : (Prog.choose site u K).Writes W) :
+    Follows Rel Stop I (.choose site u K) := by
+  intro r a r' inv rel h
+  have assoc : ∀ z : State, (Prog.choose site u K).run z =
+      (draw site u >>= fun v => (K v).run) z := by
+    intro z
+    change (PreSail.occLabel site >>= fun l => u.run l >>= fun v => (K v).run) z =
+      ((PreSail.occLabel site >>= fun l => u.run l) >>= fun v => (K v).run) z
+    rw [bind_assoc]
+  rw [assoc] at h
+  obtain ⟨v,s,eq,h⟩ := bindOk h
+  obtain ⟨w,a1,eqa,rel1,g,d⟩ := drawn r a v s inv rel eq
+  cases reads with | choose rk =>
+  cases frames with | choose fk =>
+  cases writes with | choose wk =>
+  have step : (Prog.choose site u K).run a = (K w).run a1 := (assoc a).trans (bindEq eqa)
+  unfold Ends
+  rw [step]
+  exact body kit (paired v w d) rest shape (rk w) (fk w) (wk w) s a1 r' g rel1 h
 
 end CertiFFI.Card.Interrupt.Replay
 end

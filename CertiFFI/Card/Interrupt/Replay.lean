@@ -34,6 +34,11 @@ theorem bindErr {e : ε} (h : x s = .error e t) : (x >>= f) s = .error e t := by
   rw [h]
 end
 
+/-- A value draw at a site. -/
+def draw {α : Type} (site : Nat) (u : Undef α) : SailM α := do
+  let l ← PreSail.occLabel site
+  u.run l
+
 /-- Obligations of the nodes. `Rel r a` relates the reference state to the
 actual one. `Stop r s a e t` describes an actual exception at a call that
 took the reference from `r` to `s`. `okCall r c` may use facts of the
