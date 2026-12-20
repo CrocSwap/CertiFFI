@@ -1,0 +1,84 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public meta import Lean
+public import CertiFFI.Card.Interrupt.Direct
+public import CertiFFI.Card.Walk.Decode
+public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.ReadInventory
+
+@[expose] public noncomputable section
+namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open CertiFFI.Card.Interrupt
+def regLimits : Limits := ⟨decoderReads,[.branchTargetException],[]⟩
+end CertiFFI.Programs.Signer.Runtime.EntryCard
+end
+
+public meta section
+namespace CertiFFI.Programs.Signer.Runtime.EntryCard
+open Lean Meta Elab Tactic
+open CertiFFI.Card.Walk.Decode CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Replay
+set_option autoImplicit false
+
+private def operands (w : Nat) : TacticM (Name × List (Nat × Nat) × Bool) := do
+  let shift := [(31,1),(22,2),(16,5),(10,6),(5,5),(0,5)]
+  let imm := [(31,1),(0,5),(5,5),(10,12),(22,1)]
+  let mask := [(31,1),(22,1),(16,6),(10,6),(5,5),(0,5)]
+  match w &&& 0x7f800000 with
+  | 0x11000000 => return (`AddSubImm.Add,imm,false)
+  | 0x71000000 => return (`AddSubImm.Subs,imm,false)
+  | 0x12000000 => return (`LogicalImm.And,mask,true)
+  | 0x72000000 => return (`LogicalImm.Ands,mask,true)
+  | 0x53000000 => return (`Bitfield.Ubfm,mask,true)
+  | 0x52800000 => return (`MoveWide.Movz,[(31,1),(21,2),(5,16),(0,5)],false)
+  | _ =>
+    if w &&& 0x9f000000 == 0x90000000 then
+      return (`AddressRelative.Adrp,[(29,2),(5,19),(0,5)],false)
+    let name ← match w &&& 0x7f200000 with
+      | 0x0b000000 => pure `AddSubShift.Add
+      | 0x4b000000 => pure `AddSubShift.Sub
+      | 0x6b000000 => pure `AddSubShift.Subs
+      | 0x0a000000 => pure `LogicalShift.And
+      | 0x0a200000 => pure `LogicalShift.Bic
+      | 0x2a000000 => pure `LogicalShift.Orr
+      | 0x2a200000 => pure `LogicalShift.Orn
+      | _ => throwError "unsupported register instruction"
+    return (name,shift,false)
+
+/-- Select an integer decoder and check its closed operands, both case programs
+and every write. The result is over arbitrary decoder inputs with BTYPE zero. -/
+elab "register_site " kit:ident ", " sub:ident ", " bt:ident : tactic => withMainContext do
+  let_expr Site _ _ _ _ _ _ _ word := (← getMainTarget) | throwError "expected a replay Site"
+  let w ← closedNat (mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 32) word)
+  let (name,layout,guarded) ← operands w
+  let root := `IsaWitness.Forms.Impl.Forms ++ name
+  let ty := mkIdent ((match name.getPrefix with
+    | `LogicalImm | `Bitfield => `IsaWitness.Forms.Impl.Forms.MaskImmediate
+    | `AddSubImm | `AddSubShift | `MoveWide => root.getPrefix
+    | _ => root).str "Fields")
+  let data := mkIdent (root.str "data")
+  let args ← fields w layout
+  let x ← `(term| ($args : $ty))
+  let step ← if guarded then
+      `(tactic| (
+        apply Ready.guarded small $bt (by decide +kernel) _ hc (x := $x)
+        simp only [IsaWitness.Forms.Impl.Forms.Bitfield.execSpec,
+          IsaWitness.Forms.Impl.Forms.LogicalImm.execSpec,
+          IsaWitness.Forms.Impl.Forms.Bitfield.execProg,
+          IsaWitness.Forms.Impl.Forms.LogicalImm.execProg]
+        split
+        · exact Ready.fault
+        split
+        · exact Ready.fault
+        apply Direct.ready))
+    else `(tactic| (apply Ready.atCases small $bt _ hc (x := $x); apply Direct.ready))
+  evalTactic (← `(tactic| (
+    have st : Static regLimits $data := Limits.ofTest (by decide +kernel)
+    refine ⟨_,$data,regLimits,$x,rfl,st,$sub,by decide +kernel,
+      by decide +kernel,by decide +kernel,?_⟩
+    intro c hc
+    have small := ($kit).restrict (S := ($data).reads) fun l hl => $sub (st.reads l hl)
+    $step:tactic
+    repeat' first | apply Direct.done | apply Direct.bump | apply Direct.set
+                  | apply Direct.test | decide +kernel)))
+
+end CertiFFI.Programs.Signer.Runtime.EntryCard
+end
