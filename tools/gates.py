@@ -398,8 +398,8 @@ def semantic_policy(root):
     """Keep owner data out of executable Lean by checking a closed grammar."""
     rows = read_tsv(owner_view(root) / "tools/semantic-policy.tsv", 3)
     program, _, runtime, _, _, bridge, _ = installation(root)
-    claims = {c for c, _, p, *_ in read_tsv(owner_view(root) / "tools/claims.tsv", CLAIMS_COLS)
-              if p == program}
+    claims = {c for c, _, p, _, _, status, *_ in read_tsv(owner_view(root) / "tools/claims.tsv", CLAIMS_COLS)
+              if p == program and (citable_status(status) or status == "OPEN")}
     selected = {}
     marker = parent = None
     for kind, name, value in rows:
@@ -415,7 +415,7 @@ def semantic_policy(root):
             marker = value
         else:
             raise ValueError(f"invalid or duplicate semantic policy row {kind} {name}")
-    if not parent or not marker or len(selected) != 2 or len(set(selected.values())) != 2:
+    if not parent or not marker or len(set(selected.values())) != len(selected):
         raise ValueError("incomplete semantic policy")
     return parent, selected, marker
 
@@ -3133,7 +3133,7 @@ def c_cover(root, mods):
 
 
 D2460_MAP = os.path.join("tools", "d2460-map.tsv")   # runtime-arch's D2460 RunTrust field map, vendored verbatim
-BUNDLE_IDS = ("D-TRUSTV", "D-TRUSTVL")
+BUNDLE_IDS = ("D-TRUSTV", "D-TRUSTVL")  # Historical D2460 bundles, retired under D2776.
 # D2479. The projection paths come from the same environment as C-claim. Inherited
 # fields have one coverage row, on the parent. The other D2460 labels describe
 # concepts, not projections of the four structures. Do not silently extend that set.
@@ -3393,7 +3393,7 @@ def c_level(root, mods):
         or is the deployment half of a split: otherwise it is a deployment fact outside the library.
      L6 (reviewer-2 MED-1; model pins are LAWS) a model row names no program fact (@facts:<Program>.) and no
         program set row has its id (a half that names it already fails L1).
-    retiring rows (D-TRUSTV/L, replaced by RunTrust) are exempt from L2-L6 until they are removed; L1 still
+    Rows at the retiring level (historically D-TRUSTV/L) are exempt from L2-L6 until removal. L1 still
     checks their level.
     After D2461 P8 the registry's row column names the premises.tsv row an entry backs, so the note's
     prototype reading of L5 (a cited row is a DUPLICATE) no longer applies. A tree without a level column

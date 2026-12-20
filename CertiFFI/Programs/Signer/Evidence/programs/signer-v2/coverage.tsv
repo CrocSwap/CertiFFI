@@ -1,6 +1,5 @@
 program	elf_sha256	target	status	stems	relations
 signer-v2	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	B1.LinuxQuiet	support-only	D-IMAGEUNMOD|D-SEALRES|D-LINUXMAP-SIGNER|D-NOPTRACE-SIGNER|D-VDSO-SIGNER	support|support|support|support|support
-signer-v2	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	B1.LinuxQuiet.handled	support-only	D-SEALMARK	support
 signer-v2	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	B1.LinuxQuiet.lazy	support-only	D-SEALRES	support
 signer-v2	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	B1.LinuxQuiet.rseq	support-only	D-RSEQ	support
 signer-v2	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	B1.LinuxQuiet.single	support-only	D-RSEQ	support
@@ -15,9 +14,6 @@ signer-v2	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	CardE
 signer-v2	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	CardEntryS.run	support-only	D-NOPTRACE-SIGNER	support
 signer-v2	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	CardEntryS.walks	support-only	D-LINUXMAP-SIGNER	support
 signer-v2	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	LaunchPin.AtLaunch (L both arms)	support-only	D-IMAGEUNMOD	support
-signer-v2	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	RunConditions.guard	direct-covered	D-SEALMARK	direct
-signer-v2	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	SealK.SigBlk	support-only	D-SEALMARK	support
-signer-v2	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	SealK.dumpable	support-only	D-SEALMARK|D-NOPTRACE-SIGNER	support|support
-signer-v2	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	SealK.mlockedAll	support-only	D-R1-MLOCK|D-SEALMARK|D-SEALRES	support|support|support
-signer-v2	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	SealK.seccompFilters	support-only	D-SEALMARK|D-SEALRES	support|support
-signer-v2	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	StartSeal(L).guard	direct-covered	D-SEALMARK	direct
+signer-v2	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	SealK.dumpable	support-only	D-NOPTRACE-SIGNER	support
+signer-v2	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	SealK.mlockedAll	support-only	D-R1-MLOCK|D-SEALRES	support|support
+signer-v2	d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b	SealK.seccompFilters	support-only	D-SEALRES	support

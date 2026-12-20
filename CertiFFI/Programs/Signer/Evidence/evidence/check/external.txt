@@ -24,7 +24,6 @@
 ~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-8.txt	D-NORMALLEAF	strace8
 ~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-9.txt	D-NORMALLEAF	strace9
 ~/fleet/rw/rta-trustv/d2177-r4-v2-strace-2026-12-17/full-10.txt	D-NORMALLEAF	strace10
-~/fleet/rw/l6-d2293/s2.elf	D-CT0LAYOUT	elf
 ~/fleet/src/linux-nvidia-7.0.0-1019/linux-nvidia-7.0_7.0.0-1019.19~24.04.2.dsc	D-TLBMAINT	dsc
 ~/fleet/src/linux-nvidia-7.0.0-1019/src/debian.nvidia/changelog	D-TLBMAINT	changelog
 ~/fleet/src/linux-nvidia-7.0.0-1019/src/arch/arm64/include/asm/tlbflush.h	D-TLBMAINT	tlbflush

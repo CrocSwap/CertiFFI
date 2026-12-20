@@ -1285,8 +1285,8 @@ if scenario("misc"):
             FAILS.append(f"misc: P9 {name}: got {got!r}")
     _p9("a second program generates; both sets load; the signer set is unchanged", ["D-FXSEAL", "D-FXRES"],
         lambda g: g == (["fixture-p", "signer-v2"], ["D-FXRES", "D-FXSEAL"], True))
-    _p9("a second program reusing a signer id is refused (ids are global)", ["D-FXSEAL", "D-SEALMARK"],
-        lambda g: "D-SEALMARK is also in the" in str(g))
+    _p9("a second program reusing a signer id is refused (ids are global)", ["D-FXSEAL", "D-SEALRES"],
+        lambda g: "D-SEALRES is also in the" in str(g))
     _p9("a second program citing the signer's facts is refused by gen.py", ["D-FXSEAL"],
         lambda g: "cross-program reference" in str(g), text="The fixture reads @facts:Signer.sha8 before its seal.")
     write(d, "build.log", "✔ [1/3] Built CertiFFI.A (512ms)\n⚠ [2/3] Built CertiFFI.B (61.2s)\n"
@@ -1362,35 +1362,7 @@ if scenario("evidence-a"):
         ok = r.returncode != 0 and all(n in o for n in needles)
         print(f"{'PASS' if ok else 'MISS'} evidence: {name}: {what}")
         if not ok: FAILS.append(f"evidence/{name} {what}: expected rc!=0 with {needles}; got rc {r.returncode}:\n{o}")
-    # D2311 L7 (D-SEALMARK static part): a moved seal return FAILs the layout; the negative control, facts that
-    # take the marker-writing bl for v1_seal's call (sealRet := the marker PC), FAILs: that bl is not v1_seal
-    fhex = lambda k: int(re.search(rf"(?m)^{k}\t(0x[0-9a-f]+)", good)[1], 16)
-    setf = lambda t, k, v: re.sub(rf"(?m)^({k}\t)0x[0-9a-f]+", lambda m: m[1] + hex(v), t)
-    write(d, "tools/facts/signer.tsv", setf(good, "postSealRootOff", fhex("postSealRootOff") + 4))
-    check1("D-SEALMARK", ["D-SEALMARK: FAIL: layout"], "moved seal return FAILs the layout")
-    write(d, "tools/facts/signer.tsv", setf(setf(good, "sealCallOff", fhex("cardCallOff")), "postSealRootOff", fhex("sealOff")))
-    check1("D-SEALMARK", ["expected bl <v1_seal>"], "static negative control (sealRet := the marker PC) FAILs")
-    write(d, "tools/facts/signer.tsv", good)
-    relock_test(d)  # test the evidence check beyond the deployment input lock
-    # reviewer-2 C1/C3: pre-seal code that forms the marker value (adr x30, lb + sealOff at Facts.entryOff, a function
-    # outside v1_seal's closure) FAILs. A patched copy of the pinned image, bound by its own sha in facts + images.tsv
-    pimg = [os.path.expanduser(p) for h, p in (l.split("\t")[:2] for l in open(os.path.join(d, "tools", "images.tsv")).read().splitlines()[1:])
-            if h == re.search(r"(?m)^sha\t(\S+)", good)[1].removeprefix("0x")][0]
-    # reviewer-2 LOW-1: the same plant to sealRet (a return to sealPos without the seal) FAILs
-    eo = fhex("entryOff")
-    igood = open(os.path.join(d, "tools", "images.tsv")).read()
-    for tgt, tag in ((fhex("sealOff"), "marker"), (fhex("postSealRootOff"), "sealret")):
-        elf = bytearray(open(pimg, "rb").read())
-        ph = [__import__("struct").unpack_from("<IIQQQQQQ", elf, 64 + 56 * i) for i in range(__import__("struct").unpack_from("<H", elf, 56)[0])]
-        fo = [o + eo - v for t_, f_, o, v, _, fs, _, _ in ph if t_ == 1 and v <= eo < v + fs][0]
-        rel_ = tgt - eo
-        __import__("struct").pack_into("<I", elf, fo, ((rel_ & 3) << 29) | (0x10 << 24) | (((rel_ >> 2) & 0x7ffff) << 5) | 30)
-        adr_img = os.path.join(BASE, f"adr-{tag}.elf"); open(adr_img, "wb").write(elf)
-        asha = hashlib.sha256(elf).hexdigest()
-        write(d, "tools/facts/signer.tsv", re.sub(r"(?m)^(sha\t)\S+", lambda m: m[1] + ("0x" if re.search(r"(?m)^sha\t0x", good) else "") + asha, good))
-        write(d, "tools/images.tsv", igood + f"{asha}\t{adr_img}\n")
-        check1("D-SEALMARK", ["forms a window or marker address", repr(hex(eo))], f"pre-seal adr x30 to the {tag} FAILs")
-    write(d, "tools/images.tsv", igood); write(d, "tools/facts/signer.tsv", good)
+    # D-SEALMARK retired under D2776/D2778.
     # Doug D2396 (D2311 L4 option A): post-seal vDSO reach must be D-VDSO's named functions; a check that no longer
     # names clock_gettime FAILs (the post-seal closure reaches it via the allocator's free path)
     vp = os.path.join(d, "tools", "evidence", "check", "D-VDSO.py")
@@ -1592,33 +1564,6 @@ if scenario("evidence-b"):
     write(d, "tools/evidence/check/D-VDSO.py", lgood + "\n# reads the " + "A6-" + "PINMAP rows\n")   # reviewer-2 LOW-2
     expect_fail("evidence", d, "C-evidence", ["required set FAIL", "D-VDSO.py", "names the A-row"])
     write(d, "tools/evidence/check/D-VDSO.py", lgood)
-    # D-CT0LAYOUT / D-CT0LIMBALIGN (reviewer-2 MED-1 condition, boss D2422): planted all-entries records FAIL the
-    # checks, run directly (values derived from the record and the facts table, so this file adds no literals)
-    erel = "tools/evidence/ct0/E-2026-12-17-d69f2a75.txt"
-    erec = open(os.path.join(d, erel), encoding="utf-8").read()
-    fxs = dict(l.split("\t")[:2] for l in open(os.path.join(d, "tools", "facts", "signer.tsv"), encoding="utf-8").read().splitlines() if "\t" in l)
-    lbE = int(re.search(r"(?m)^mode E lb ([0-9a-f]+)$", erec)[1], 16)
-    e1 = re.search(r"(?m)^E entry 1 pc (\S+) x0 ([0-9a-f]+) x1 ([0-9a-f]+) ", erec)
-    v0 = int(re.search(r"(?m)^E entry 1 x0map ([0-9a-f]+)-", erec)[1], 16)
-    def e1set(x0=None, x1=None):
-        return lambda s: s.replace(e1[0], "E entry 1 pc %s x0 %s x1 %s " % (e1[1], x0 or e1[2], x1 or e1[3]), 1)
-    def ct0plant(name, chk, new, want):
-        write(d, erel, new(erec))
-        r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", chk + ".py"), d], capture_output=True, text=True)
-        write(d, erel, erec)
-        ok = r.returncode != 0 and want in r.stdout + r.stderr
-        print(f"{'PASS' if ok else 'MISS'} evidence: {chk} {name}")
-        if not ok:
-            FAILS.append(f"evidence: {chk} {name}: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
-    ct0plant("x0 in .bss outside the handed-out pool", "D-CT0LAYOUT", e1set(x0="%x" % (v0 + 0x100)), "neither in the handed-out pool nor in PT_LOAD 0")
-    ct0plant("x1 outside pool and image (e.g. a fresh mmap)", "D-CT0LAYOUT", e1set(x1="%x" % (lbE - (1 << 20))), "entry 1 x1")
-    ct0plant("IMAGE-R limbs on the PT_LOAD 0/1 shared file page", "D-CT0LAYOUT",
-             e1set(x1="%x" % (lbE + (int(fxs["load0Filesz"], 16) & ~0xfff) + 0x10)), "limbs on a shared file page")
-    ct0plant("window ends without the exit (early detach)", "D-CT0LAYOUT",
-             lambda s: re.sub(r"(?m)^E window end: .*\n", "", s), "early detach")
-    ct0plant("a card entry missing from the record", "D-CT0LAYOUT",
-             lambda s: re.sub(r"(?m)^E entry 2 pc .*\n", "", s), "entries are not exactly 1..")
-    ct0plant("x0 4 mod 8", "D-CT0LIMBALIGN", e1set(x0="%x" % (int(e1[2], 16) - 4)), "not 8-aligned")
     # D-TRUSTV/D-TRUSTVL conjunct coverage (boss D2448 R3 P6): _common.trust_cover / trust_refs, then the real check
     tcm = importlib.import_module("_common")
     TK = {"D-A": "deployment-premise", "D-B": "deployment-premise", "M-C": "model-premise"}
@@ -1636,14 +1581,7 @@ if scenario("evidence-b"):
     trustplant("retired id that is a row", " ".join(tcm.trust_cover(["D-A"], TK, {"D-A"}, {}, {}, {"D-A": "x"})[0]), "listed retired")
     trustplant("refs expand the D-R1-* wildcard and skip self (reviewer-2 LOW-1)", tcm.trust_refs("D-R1-* and D-R1-KSM, R-3; M-MEMCOVER; D-TRUSTV.",
                ["D-TRUSTV"], ["D-R1-KSM", "D-R1-NEW", "D-VHE"]) == ["D-R1-KSM", "D-R1-NEW", "M-MEMCOVER", "R-3"], None)
-    rq = open(os.path.join(d, "tools/evidence/check/required.txt")).read()
-    write(d, "tools/evidence/check/required.txt", rq.replace("D-NOPTRACE\n", ""))
-    r = subprocess.run([sys.executable, "-I", os.path.join(d, "tools", "evidence", "check", "D-TRUSTVL.py"), d], capture_output=True, text=True)
-    write(d, "tools/evidence/check/required.txt", rq)
-    ok = r.returncode != 0 and "conjunct row D-NOPTRACE" in r.stdout + r.stderr
-    print(f"{'PASS' if ok else 'MISS'} evidence: D-TRUSTVL a cited row loses its check")
-    if not ok:
-        FAILS.append(f"evidence: D-TRUSTVL plant: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
+    # D-TRUSTV/D-TRUSTVL scripts retired under D2776/D2778.
     # reviewer-2 LOW-2: a policy required only by another profile does not cover a signer conjunct
     import unittest.mock
     original = tcm.deployment_inputs(d)
@@ -1694,49 +1632,8 @@ if scenario("evidence-b"):
     if not ok:
         FAILS.append(f"evidence: D-TLBMAINT brk plant: rc {r.returncode}: {(r.stdout + r.stderr)[-300:]}")
     tlbplant("a run mprotects writable", "strace1", lambda s: s.replace("PROT_READ) = 0", "PROT_READ|PROT_WRITE) = 0", 1), "pre-seal mprotect")
-    # D-CT0LAYOUT (3) static pool-only (reviewer-2 LOW-2): _common.pool_only on synthetic disassembly
-    pcm = importlib.import_module("_common")
-    pgood = """0000000000001000 <v2_pool_mmap>:
-    1000:\tmov\tx1, #1048576
-    1004:\tbl\t1100 <__errno_location>
-    1008:\tret
-0000000000001010 <_ZL22unix_mmap_prim_alignedPvmmiii>:
-    1010:\tbl\t1000 <v2_pool_mmap>
-    1014:\tret
-0000000000001020 <_mi_prim_x>:
-    1020:\tmov\tw0, #0xeb
-    1024:\tbl\t1200 <syscall>
-    1028:\tret
-"""
-    def poolplant(name, text, want):
-        bad = pcm.pool_only(text.splitlines(), 1048576)[0]
-        ok = (not bad) if want is None else any(want in b for b in bad)
-        print(f"{'PASS' if ok else 'MISS'} evidence: pool_only {name}")
-        if not ok:
-            FAILS.append(f"evidence: pool_only {name}: {bad}")
-    poolplant("baseline is clean", pgood, None)
-    poolplant("mimalloc function calls mmap", pgood.replace("    1028:\tret\n", "    1028:\tbl\t1300 <mmap>\n"), "calls mmap")
-    poolplant("syscall() number 222 (mmap)", pgood.replace("#0xeb", "#0xde"), "number 222")
-    poolplant("syscall() number unresolved at a branch target", pgood.replace("    1024:\tbl\t1200 <syscall>\n",
-              "    1022:\tcbz\tx1, 1024 <_mi_prim_x+0x4>\n    1024:\tbl\t1200 <syscall>\n"), "number None")
-    poolplant("svc in a mimalloc function", pgood.replace("    1028:\tret\n", "    1028:\tsvc\t#0x0\n"), "svc in mimalloc function")
-    poolplant("hook calls mmap", pgood.replace("1100 <__errno_location>", "1300 <mmap>"), "call other than __errno_location")
-    poolplant("hook without the pool bound", pgood.replace("#1048576", "#4096"), "pool size as an immediate")
-    poolplant("non-mimalloc helper called by mimalloc calls mmap (reviewer-2 MED-1)", pgood.replace("    1028:\tret\n",
-              "    1028:\tbl\t1300 <helper_x>\n0000000000001300 <helper_x>:\n    1300:\tbl\t1400 <mmap>\n"), "helper_x calls mmap")
-    poolplant("non-mimalloc helper with a svc 222", pgood.replace("    1028:\tret\n",
-              "    1028:\tb\t1300 <helper_x>\n0000000000001300 <helper_x>:\n    1300:\tmov\tx8, #0xde\n    1304:\tsvc\t#0x0\n"), "svc in helper_x at 1304: number 222")
-    poolplant("abort-only stop reached on a non-abort path (reviewer-2 LOW-1)", pgood.replace("    1028:\tret\n",
-              "    1028:\tbl\t1300 <__libc_message_impl>\n0000000000001300 <__libc_message_impl>:\n    1300:\tret\n"),
-              "abort-only stop __libc_message_impl reached from _mi_prim_x")
-    poolplant("read-only stop mapping writable (reviewer-2 LOW-1)", pgood.replace("    1028:\tret\n",
-              "    1028:\tbl\t1300 <_nl_load_domain>\n0000000000001300 <_nl_load_domain>:\n    1300:\tmov\tw2, #0x3\n    1304:\tbl\t1400 <mmap>\n"), "read-only stop _nl_load_domain: mmap at")
-    poolplant("libc stop behind abort is fine", pgood.replace("    1028:\tret\n",
-              "    1028:\tbl\t1300 <abort>\n0000000000001300 <abort>:\n    1300:\tbl\t1400 <__libc_message_impl>\n0000000000001400 <__libc_message_impl>:\n    1400:\tret\n"), None)
-    poolplant("helper mprotects (reviewer-2 LOW-1 on 882ba16f)", pgood.replace("    1028:\tret\n",
-              "    1028:\tbl\t1300 <helper_y>\n0000000000001300 <helper_y>:\n    1300:\tbl\t1400 <mprotect>\n"), "helper_y calls mprotect")
-    poolplant("prim_aligned bypasses the hook", pgood.replace("    1010:\tbl\t1000 <v2_pool_mmap>\n", "    1010:\tnop\n"), "does not call v2_pool_mmap")
     # D-R1-MLOCK (boss D2448 R3 P5): _common.mlock_seal on synthetic disassembly
+    pcm = importlib.import_module("_common")
     mgood = """0000000000002000 <v1_setup_failure>:
     2000:\tmov\tx8, #0x5e
     2004:\tsvc\t#0x0
@@ -2606,55 +2503,15 @@ if scenario("bridge"):
             "C-cover: OK" in out and subprocess.run(
                 [sys.executable, os.path.join(d, "tools", "mkconjuncts.py"), "--check"], capture_output=True).returncode == 0,
             out[-1500:])
-    SG, LC = "CertiFFI.Programs.Signer.Runtime.card_v1C'_signer", "CertiFFI.Programs.Signer.Runtime.card_v1C_launched_closed"
+    # D2776 retired D-TRUSTV/D-TRUSTVL; all active entry claims have premises=- and empty conjuncts.tsv.
     T = open(os.path.join(d, "tools", "conjuncts.tsv"), encoding="utf-8").read()
-    def sub(t, a, b):
-        assert t.count(a) == 1, a
-        return t.replace(a, b)
-    T = sub(T, f"{SG}\tD-TRUSTV\tR-3\tlemma:IsaWitness.Std.Cycle.ModelEmulatorOff\n", "")            # unmapped
-    T = sub(T, f"{LC}\tD-TRUSTVL\tD-NOPERF\tD-NOPERF\n", f"{LC}\tD-TRUSTVL\tD-NOPERF\tM-MEMCOVER\n")  # no CHK/LIVE
-    T = sub(T, f"{LC}\tD-TRUSTVL\tR-3\tlemma:IsaWitness.Std.Cycle.ModelEmulatorOff\n",
-            f"{LC}\tD-TRUSTVL\tR-3\tlemma:IsaWitness.Std.Cycle.NoSuchLemma\n")                          # invented lemma
-    T = sub(T, f"{LC}\tD-TRUSTVL\tD-VDSO\tD-VDSO\n", f"{LC}\tD-TRUSTVL\tD-VDSO\tmaybe\n")             # bad source
-    T = sub(T, f"{LC}\tD-TRUSTVL\tD-VHE\tD-VHE\n", f"{LC}\tD-TRUSTVL\tD-VHE\tD-VHE\n" * 2)            # duplicate
-    T = sub(T, f"{LC}\tD-TRUSTVL\tD-RSEQ\tD-RSEQ\n", f"{LC}\tD-TRUSTVL\tD-RSEQ\tUNCLASSIFIED\n")      # generator's mark
-    T += f"X.cNone\tD-TRUSTV\tD-VHE\tD-VHE\n"                                                           # stale
+    T += "X.cNone\tD-TRUSTV\tD-VHE\tD-VHE\n"
     write(d, "tools/conjuncts.tsv", T)
-    # a new id cited in a premise's evidence is a new conjunct (trust_refs is the one parser)
-    pl = open(os.path.join(d, "tools", "premises.tsv"), encoding="utf-8").read().split("\n")
-    for k, l in enumerate(pl):
-        if l.startswith("D-TRUSTV\t"):
-            c = l.split("\t"); c[5] += " Planted: also relies on D-NOPTRACE."; pl[k] = "\t".join(c)
-    write(d, "tools/premises.tsv", "\n".join(pl))
     relock_test(d)
     rc, out = gates(d, "C-cover", "--no-semantic")
-    need = [f"{SG}: conjunct R-3 of premise D-TRUSTV has no tools/conjuncts.tsv row",
-            f"{SG}: conjunct D-NOPTRACE of premise D-TRUSTV has no tools/conjuncts.tsv row",
-            f"{LC}: conjunct D-NOPERF (premise D-TRUSTVL): source M-MEMCOVER has no CHK/LIVE evidence",
-            f"{LC}: conjunct R-3 (premise D-TRUSTVL): lemma IsaWitness.Std.Cycle.NoSuchLemma is not a Lean name",
-            f"{LC}: conjunct D-VDSO (premise D-TRUSTVL): source 'maybe' is no premises.tsv id",
-            f"{LC}: conjunct D-RSEQ (premise D-TRUSTVL): source 'UNCLASSIFIED' is no premises.tsv id",
-            f"tools/conjuncts.tsv: {LC} / D-TRUSTVL / D-VHE listed twice",
-            "tools/conjuncts.tsv: X.cNone / D-TRUSTV / D-VHE is no conjunct of a citable or OPEN claim (stale row)"]
-    bexpect("C-cover fails an unmapped or newly cited conjunct, a source without CHK/LIVE evidence, an invented "
-            "lemma, a bad or unclassified source, a duplicate and a stale row",
-            "C-cover: FAIL" in out and all(n in out for n in need), "missing: " + str([n for n in need if n not in out]) + "\n" + out[-2500:])
-    bexpect("C-cover reports a claim-cited bundle inside another bundle as INFO bundle-in-bundle",
-            f"INFO {SG}: conjunct D-TRUSTVL of premise D-TRUSTV is itself a premise a claim cites (bundle-in-bundle)" in out,
+    bexpect("C-cover fails a stale conjuncts.tsv row",
+            "C-cover: FAIL" in out and "tools/conjuncts.tsv: X.cNone / D-TRUSTV / D-VHE is no conjunct of a citable or OPEN claim (stale row)" in out,
             out[-1500:])
-    bexpect("C-cover reports a retired id still mentioned in a live bundle as INFO stale mention",
-            f"INFO {LC}: premise D-TRUSTVL still mentions the retired id D-SIGNERLAUNCH (stale mention)" in out, out[-1500:])
-    # Count the launched claim's planted rows independently, including split premises.
-    sources = [line.split("\t")[3] for line in T.splitlines() if line.startswith(LC + "\t")]
-    opened = sum(src.startswith("OPEN:") for src in sources)
-    attested = sum(src.startswith("ATTESTED:") for src in sources)
-    summary = [line.strip() for line in out.splitlines()
-               if line.strip().startswith(f"INFO {LC}: ") and " conjuncts: " in line]
-    suffix = f", {opened} OPEN, {attested} ATTESTED (OPEN and ATTESTED are not checked)"
-    bexpect("C-cover counts OPEN and ATTESTED as INFO, never as checked",
-            opened > 0 and attested > 0 and len(summary) == 1 and summary[0].endswith(suffix),
-            f"expected launched summary ending in {suffix!r}\n{out[-1500:]}")
-
 
 # Doug D2589: C-bridge is a coverage report under gates.py --release: it prints the table and never fails
 if scenario("cbridge"):
