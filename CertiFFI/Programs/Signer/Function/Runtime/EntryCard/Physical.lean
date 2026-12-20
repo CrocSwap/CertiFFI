@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Cards
+public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Initial
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
@@ -12,6 +12,16 @@ open CertiFFI.Card.Interrupt IsaWitness.Std.MemModel.Bridge
 open IsaWitness.Std (State)
 set_option autoImplicit false
 set_option maxRecDepth 40000
+
+open IsaWitness.Chip
+
+/-- The core and the program entry describe one register file. -/
+def OnCore (s : State) : Prop := ∃ i : Fin 20, CoreMatches (GB10.core i) s.regs
+
+/-- One fixed profile for this invocation, including at every restoration. -/
+def Live (r : LaunchRecord) (D : DeploymentConstraints r.os) (M : RealSys)
+    (C : IsaWitness.Std.MemModel.ChipMemConfig) (s : State) : Prop :=
+  Inputs r D M C (SignerFootprint r) (entryConfig r (SignerFootprint r) (MachineProfile s))
 
 /-- Physical observations and the OS restoration instance. The kernel
 action and atomic source come directly from Y on that same step. -/
