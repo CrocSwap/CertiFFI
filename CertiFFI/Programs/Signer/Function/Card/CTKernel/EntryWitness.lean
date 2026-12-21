@@ -870,7 +870,7 @@ private theorem witness_memOS :
     ⟨Soft.ofMaintained hos.software, witness_idView⟩
   have hnv2 : featureAt witnessRegs .FEAT_NV2 = false := by decide +kernel
   refine ⟨witness_disjoint, hrdd, hwalks, hnorm, hos, ?_, ?_, hctrl, ?_, ?_, ?_, ?_, witness_cfg0,
-    witness_hostVhe, witness_e0eZero, witness_cfgUpper, ?_, ?_, ?_, ?_, ?_⟩
+    witness_hostVhe, witness_e0eZero, witness_cfgUpper, by rw [witness_reset]; rfl, ?_, ?_, ?_, ?_, ?_⟩
   · rw [witness_reset]; exact hhost
   · rw [witness_reset]; exact hchip
   · rw [witness_reset]; exact hrun

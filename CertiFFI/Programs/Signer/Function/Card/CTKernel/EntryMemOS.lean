@@ -133,7 +133,7 @@ theorem CtSignDisjoint.fullScope_low {L : CtKernelLayout} {a : CtSignArgs}
   exact hbit.trans hylow
 
 /-- Entry-state memory, hardware, and OS/observer-control bundle for `ct_ecdsa_sign_envelope`
-(D2929/D2930). Uses `ScopedDataMemoryBacked (ctFullScope L a)` with zero `[vvar]`/`[vdso]` claim. -/
+(D2929/D2930). Requires PSTATE.BTYPE = 0 at entry. Uses `ScopedDataMemoryBacked (ctFullScope L a)` with zero `[vvar]`/`[vdso]` claim. -/
 structure CtSignEntryMemOS (L : CtKernelLayout) (a : CtSignArgs)
     (F₀ : ArmFull.Feature → Bool) (s : State) : Prop where
   disjoint   : CtSignDisjoint L a
@@ -155,6 +155,7 @@ structure CtSignEntryMemOS (L : CtKernelLayout) (a : CtSignArgs)
   hostVhe    : IsaWitness.Std.SimdAccess.hostAt (seeReset s).regs = true
   e0eZero    : _get_SCTLRType_E0E (Register.SCTLR_EL2.get (seeReset s).regs) = 0#1
   cfgUpper   : (Translate.cfgAt (seeReset s) (1#64 <<< 55)).isSome
+  btype : (seeReset s).regs.PSTATE.BTYPE = 0#2
   btypeNext  : Register.BTypeNext.get (seeReset s).regs = 0#2
   feat       : featureAt s.regs .FEAT_DIT = true ∧ featureAt s.regs .FEAT_SSBS = true
   featOff    : featureAt s.regs .FEAT_NV2 = false ∧ featureAt s.regs .FEAT_GCS = false ∧
