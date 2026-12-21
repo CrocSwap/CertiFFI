@@ -4878,6 +4878,7 @@ V	IsaWitness.Chip.FirmwareState.rec
 V	IsaWitness.Chip.FirmwareState.recOn
 V	IsaWitness.Chip.FirmwareState.scrEl3
 V	IsaWitness.Chip.GB10.El0Profile
+V	IsaWitness.Chip.GB10.El0Profile._sizeOf_1
 V	IsaWitness.Chip.GB10.El0Profile._sizeOf_inst
 V	IsaWitness.Chip.GB10.El0Profile.casesOn
 V	IsaWitness.Chip.GB10.El0Profile.cntfrq
@@ -4885,6 +4886,11 @@ V	IsaWitness.Chip.GB10.El0Profile.ctorIdx
 V	IsaWitness.Chip.GB10.El0Profile.ctr
 V	IsaWitness.Chip.GB10.El0Profile.dczid
 V	IsaWitness.Chip.GB10.El0Profile.mk
+V	IsaWitness.Chip.GB10.El0Profile.mk._flat_ctor
+V	IsaWitness.Chip.GB10.El0Profile.mk.inj
+V	IsaWitness.Chip.GB10.El0Profile.mk.injEq
+V	IsaWitness.Chip.GB10.El0Profile.mk.noConfusion
+V	IsaWitness.Chip.GB10.El0Profile.mk.sizeOf_spec
 V	IsaWitness.Chip.GB10.El0Profile.noConfusion
 V	IsaWitness.Chip.GB10.El0Profile.noConfusionType
 V	IsaWitness.Chip.GB10.El0Profile.rec
@@ -4947,6 +4953,7 @@ V	IsaWitness.Chip.GB10.clusters
 V	IsaWitness.Chip.GB10.clusters._proof_1
 V	IsaWitness.Chip.GB10.core
 V	IsaWitness.Chip.GB10.core._proof_2
+V	IsaWitness.Chip.GB10.cpuIds
 V	IsaWitness.Chip.GB10.debugResources
 V	IsaWitness.Chip.GB10.entryCore
 V	IsaWitness.Chip.GB10.entryFeatures
@@ -4960,6 +4967,8 @@ V	IsaWitness.Chip.GB10.implementedX925
 V	IsaWitness.Chip.GB10.matchedAtReset
 V	IsaWitness.Chip.GB10.matchesChipFull_iff
 V	IsaWitness.Chip.GB10.memoryMap
+V	IsaWitness.Chip.GB10.midrA725
+V	IsaWitness.Chip.GB10.midrA725._proof_1
 V	IsaWitness.Chip.GB10.midrX925
 V	IsaWitness.Chip.GB10.midrX925._proof_1
 V	IsaWitness.Chip.GB10.nonSecureAtReset

@@ -23,3 +23,8 @@ OSWitness.Standard.V1SealK	D2672 synthetic seal kernel and process facts
 OSWitness.Standard.V1SealStep	D2672 seal transition system
 OSWitness.Standard.V1CutView	D2672 projection of a suffix at a cut
 OSWitness.Standard.V1ToReceipts	D2672 receipt construction from seal paths
+OSWitness.Deploy.IdViewSample	D2921: GB10 ID-view sample adapter
+OSWitness.Deploy.IdViewUse	D2921: GB10 ID-view consumer interface
+OSWitness.Standard.V1IdViewFacts	D2921: V1 ID-view facts
+OSWitness.Standard.V1ResumeMaintains	D2921: V1 resume maintenance
+OSWitness.Deploy.LinuxMapAll	D2930: WalkAllRamOn / PagesAllRamOn for Gb10Memory

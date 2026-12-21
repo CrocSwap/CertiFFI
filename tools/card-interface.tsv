@@ -659,3 +659,6 @@ IsaWitness.ModelIface.Arch.Export.InstructionFacts.Translate.Internal.IgpCongr.O
 IsaWitness.Release.Export.OriginsTop	route	Import only, no vocabulary or citation grant (D2837: D2758 machineTop_hwISA_origins)
 IsaWitness.Release.Export.TwoRunFaultProjection	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.TwoRunCallProfile	route	Import only, no vocabulary or citation grant
+IsaWitness.Chip.Interface.DeploymentProfile	defs	D2921: IsaWitness.Chip.GB10.cpuIds for gb10IdView_sample
+IsaWitness.Release.Export.Gb10Ram	route	Import only, no vocabulary or citation grant (D2921: Gb10Memory consumer)
+IsaWitness.Release.Export.ModelRamFrame	route	Import only, no vocabulary or citation grant (D2921: Gb10Memory consumer)
