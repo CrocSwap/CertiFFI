@@ -12,10 +12,9 @@ kernel-verified `ctGTable_onCurve` and `ctGTable_addSteps`) to `GeVal`, `GeCanon
 2. `ctGTableGeVal_canonical`: every table entry `i < 16` satisfies `GeCanonical`.
 3. `ctGTable_step_affAdd`: for every `i : Fin 15`,
    `(ctGTableGeVal (i.val + 1)).toAffPt = affAdd (ctGTableGeVal i.val).toAffPt (ctGTableGeVal 1).toAffPt`.
-4. `ctGTable_eq_smul`: under any `AddMonoidLaw (AffPt Fp)` extending `affAdd`,
-   `∀ d < 16, (ctGTableGeVal d).toAffPt = embed (smul M d G)`.
-5. `ecmultGen_secp256k1_sound`: end-to-end 4-limb × 16-nibble soundness of `ct_ecmult_gen`
-   against `CT_G_TABLE`, producing `smul M k.val G`.
+4. `ctGTable_eq_smul` proves `(ctGTableGeVal d).toAffPt = embed (smul M d G)` for
+   `d < 16`. The carrier of `M` maps into affine coordinates by a map preserving
+   zero and addition, with `G` mapping to table entry 1.
 
 Standard 3 axioms only.
 -/

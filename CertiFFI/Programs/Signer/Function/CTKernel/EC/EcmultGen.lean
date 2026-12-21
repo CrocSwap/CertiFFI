@@ -12,7 +12,7 @@ Proves that the compiled AArch64 code of `ct_ecmult_gen` (`CtEcmultGenBlocks.blo
 4 unrolled 16-nibble constant-time loops over the 4 64-bit limbs of `k`, 24 linked `bl` sites:
 16× `ct_gej_double`, 4× `ct_table_select`, 4× `ct_gej_add_ge`, 96-byte struct copy to `rPtr`,
 and `ret` at index 130) computes `out.toJacPt.toAff = embed (smul M k.val G)`
-(via `ecmultGen_secp256k1_sound`), preserves `GejCanonical`, all callee-saved registers, and
+(via `ecmultGen_4limb_sound`), preserves `GejCanonical`, all callee-saved registers, and
 all untagged memory outside `rPtr` (96B) and `224 + ecmultGenCalleeStack` stack scratch.
 
 Uses pure structural recursion on remaining iterations `rem : Nat` (no well-founded recursion).
