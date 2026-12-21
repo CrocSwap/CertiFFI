@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.SharedPair
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.SharedBytes
-public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntrySymbols
+public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.LinkedWitness
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Return
 
 /-! Resolve the object-relative listings against the loaded signer. The
