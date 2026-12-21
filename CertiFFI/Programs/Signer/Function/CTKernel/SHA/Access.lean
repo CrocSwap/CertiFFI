@@ -81,7 +81,11 @@ theorem tailAccess (hr : Requirements E base c) (h : Finished c ⟨g,sp,fl,V⟩)
     rw [eq] at hq
     exact Nat.not_le.mpr hi hq
   · rw [dst]
-    exact hr.dstWrite
+    intro i hi
+    refine ⟨hr.dstWrite i hi, ?_⟩
+    intro j hj
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact hr.dstNormal _ (by omega)
   · rw [dst]
     exact hr.dstAlign
 

@@ -128,8 +128,8 @@ theorem Saved.transfer {s₀ : State} {v v' : Walk.Bytes} {p : BitVec 64}
 
 theorem access (E : Env) (s₀ : State) (save : Saved s₀ V sp r) (ok : stackOK sp 31#5)
     (sep : ∀ q, 256 ≤ (q - sp).toNat → (q - sp).toNat < 304 → 32 ≤ (q - g[0]).toNat)
-    (wr : ∀ i, i < 4 → WriteOK E s₀ (g[0] + BitVec.ofNat 64 (8 * i)) 8)
-    (al : ∀ i, i < 4 → Mem.Store.isAligned (g[0] + BitVec.ofNat 64 (8 * i)) 8 = true) :
+    (wr : ∀ i, i < 4 → WriteNormalOK E s₀ (g[0] + BitVec.ofNat 64 (8 * i)) 8)
+    (al : ∀ i, i < 4 → Mem.Store.isAligned (g[0] + BitVec.ofNat 64 (8 * i)) 4 = true) :
     Block6Ok E s₀ base g sp fl V r[20] r[19] r[22] r[21] r[29] r[23] := by
   have two : Saved s₀ (b6_V_88 base g sp fl V r[20] r[19] r[22] r[21] r[29] r[23]) sp r := by
     apply save.transfer
