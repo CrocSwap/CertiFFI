@@ -22,9 +22,8 @@ host_source = subprocess.check_output(
 if helper.is_symlink() or helper.read_bytes() != host_source:
     raise ValueError("unexpected OSWitness host profile helper")
 
-# reviewer-2 MED (08:52Z, via sve-v): the stanzas are taken from the LIVE v2 procedure d2403-user.sh (pinned d69f2a75,
-# itself pinned by d2403-run.sh USER_SHA), not from the historical v1 rc-run.sh (v1 image, out-of-tree root-check).
-# Only the BEGIN..END stanzas run here; the plant names keep their rcrun- prefix as stable ids.
+# D3030: the v3 user half is pinned by the matching root half. Exercise its
+# actual deploy, launchcfg and seal stanzas against the isolated synthetic program.
 RCRUN = os.path.join(TOOLS, "evidence", "linuxmap", "d2403-user.sh")
 SEALERS = (RCRUN, os.path.join(TOOLS, "evidence", "thp", "real-seal.sh"))
 FAKE = '''import argparse, os, sys
@@ -138,6 +137,14 @@ def plant(name, expect, pre="PASS", ex="PASS", during="", cmd_rc=0, profile="p",
                 env["RTA_GATE_NONCE"] = "old-nonce"
                 os.utime(os.path.join(old, "pre.verdict"), (1, 1))
         if via_rcrun:   # rc-run.sh's own BEGIN..END deploy-gate stanza in front of the body (reviewer-2 MED-2)
+            # D3030: v3 projects its program via $P/tools/owner_records.py before
+            # invoking the launcher. The synthetic program is already a flat view.
+            # Supply only that view in the fixture; run the exact shell stanza.
+            plant = Path(d) / "plant"
+            (plant / "tools").mkdir(parents=True)
+            (plant / "tools/owner_records.py").write_text(
+                "from pathlib import Path\ndef view(root):\n    return Path(root).parent\n")
+            env["P"] = str(plant)
             sc = os.path.join(d, "rc-run-plant.sh")
             open(sc, "w").write(f'#!/bin/bash\nGATE_LAUNCH="{wr}"\nGATE_PROFILE={profile}\nGATE_REC="{rec}"\n'
                                 + stanza() + body + "\n")
