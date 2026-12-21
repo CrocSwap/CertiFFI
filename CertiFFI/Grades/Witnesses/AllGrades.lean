@@ -890,4 +890,45 @@ theorem ofProtoV2_refutes_P12_keyPublic :
     refine ⟨⟨0x2000, 16⟩, ?_, by decide, by decide⟩
     simp [AbiProtoV2.secretDataRegions, AbiProtoV2.argSecretRegions, p]
 
+
+/-! ## 13. D2932 Regression Test: `isDitWordV2` 1-source DIT vs `PAC*`/`AUT*`/`XPAC*` -/
+
+/-- **D2932**: `isDitWordV2` accepts Armv8.4-DIT 1-source instructions (`opcode2 = 00000`:
+    `REV`, `REV16`, `REV32`, `RBIT`, `CLZ`, `CLS`) and rejects Armv8.3-PAuth
+    `PAC*`/`AUT*`/`XPAC*` (`opcode2 = 00001`) and HINT-space PAC (`PACIA1716`). -/
+theorem isDitWordV2_d2932_dit_1src_vs_pac_aut :
+    -- Armv8.4-DIT 1-source forms (opcode2 = 00000) MUST classify DIT (true):
+    isDitWordV2 0xdac00d08#32 = true ∧  -- REV X8, X8
+    isDitWordV2 0x5ac00908#32 = true ∧  -- REV W8, W8
+    isDitWordV2 0xdac00820#32 = true ∧  -- REV32 X0, X1
+    isDitWordV2 0xdac00420#32 = true ∧  -- REV16 X0, X1
+    isDitWordV2 0x5ac00420#32 = true ∧  -- REV16 W0, W1
+    isDitWordV2 0xdac00020#32 = true ∧  -- RBIT X0, X1
+    isDitWordV2 0x5ac00020#32 = true ∧  -- RBIT W0, W1
+    isDitWordV2 0xdac01020#32 = true ∧  -- CLZ X0, X1
+    isDitWordV2 0x5ac01020#32 = true ∧  -- CLZ W0, W1
+    isDitWordV2 0xdac01420#32 = true ∧  -- CLS X0, X1
+    isDitWordV2 0x5ac01420#32 = true ∧  -- CLS W0, W1
+    -- Armv8.3-PAuth PAC*/AUT*/XPAC* (opcode2 = 00001) & HINT MUST classify false:
+    isDitWordV2 0xdac10020#32 = false ∧ -- PACIA X0, X1
+    isDitWordV2 0xdac10420#32 = false ∧ -- PACIB X0, X1
+    isDitWordV2 0xdac10820#32 = false ∧ -- PACDA X0, X1
+    isDitWordV2 0xdac10c20#32 = false ∧ -- PACDB X0, X1
+    isDitWordV2 0xdac11020#32 = false ∧ -- AUTIA X0, X1
+    isDitWordV2 0xdac11420#32 = false ∧ -- AUTIB X0, X1
+    isDitWordV2 0xdac11820#32 = false ∧ -- AUTDA X0, X1
+    isDitWordV2 0xdac11c20#32 = false ∧ -- AUTDB X0, X1
+    isDitWordV2 0xdac123e0#32 = false ∧ -- PACIZA X0
+    isDitWordV2 0xdac127e0#32 = false ∧ -- PACIZB X0
+    isDitWordV2 0xdac12be0#32 = false ∧ -- PACDZA X0
+    isDitWordV2 0xdac12fe0#32 = false ∧ -- PACDZB X0
+    isDitWordV2 0xdac133e0#32 = false ∧ -- AUTIZA X0
+    isDitWordV2 0xdac137e0#32 = false ∧ -- AUTIZB X0
+    isDitWordV2 0xdac13be0#32 = false ∧ -- AUTDZA X0
+    isDitWordV2 0xdac13fe0#32 = false ∧ -- AUTDZB X0
+    isDitWordV2 0xdac143e0#32 = false ∧ -- XPACI X0
+    isDitWordV2 0xdac147e0#32 = false ∧ -- XPACD X0
+    isDitWordV2 0xd503211f#32 = false   -- PACIA1716 (HINT sys)
+    := by decide
+
 end CertiFFI.Grades.Witnesses

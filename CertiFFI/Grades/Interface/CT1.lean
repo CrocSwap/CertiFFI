@@ -164,7 +164,7 @@ def isDitWordV2 (w : BitVec 32) : Bool :=
   if isSveSmeWordV2 w then false
   else
     let isDiv := (w &&& 0x7fe0fc00#32) == 0x1ac00800#32
-    let isPacAut := (w &&& 0x5fe0e000#32) == 0x5ac00000#32
+    let isPacAut := (w &&& 0x5fff0000#32) == 0x5ac10000#32
     let isSys := (w &&& 0xffc00000#32) == 0xd5000000#32
     let isAllowedSys :=
       w == 0xd503201f#32 || w == 0xd50330ff#32 || w == 0xd503229f#32 ||

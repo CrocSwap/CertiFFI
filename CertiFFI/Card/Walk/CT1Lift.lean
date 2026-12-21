@@ -177,6 +177,78 @@ theorem CT1KernelCert.lookup_isDitWord {fns : List Listing.Text} (hc : CT1Kernel
   obtain ⟨_, hcls⟩ := hc.lookup_admissible hl
   exact classifyWord_isDitWord hcls
 
+private def disjointMaskPair (m1 v1 m2 v2 : BitVec 32) : Bool :=
+  ((v1 &&& (m1 &&& m2)) != (v2 &&& (m1 &&& m2)))
+
+private theorem disjointMaskPair_sound {m1 v1 m2 v2 w : BitVec 32}
+    (hd : disjointMaskPair m1 v1 m2 v2 = true)
+    (h1 : (w &&& m1) = v1) : (w &&& m2) ≠ v2 := by
+  intro h2
+  have h12 : (v1 &&& (m1 &&& m2)) = (v2 &&& (m1 &&& m2)) := by
+    rw [← h1, ← h2]
+    ext i hi
+    simp only [BitVec.getElem_and]
+    cases w[i] <;> cases m1[i] <;> cases m2[i] <;> rfl
+  unfold disjointMaskPair at hd
+  rw [h12] at hd
+  simp at hd
+
+private theorem nonEnvelope_rules_disjoint_pac_sys :
+    allClassRules.all (fun r =>
+      (r.cls == .envelope) ||
+      (disjointMaskPair r.mask r.matchVal 0x5fff0000#32 0x5ac10000#32 &&
+       disjointMaskPair r.mask r.matchVal 0xffc00000#32 0xd5000000#32)) = true := by
+  decide +kernel
+
+/-- After D2932 (`isPacAut` fixed to `opcode2 = 00001`), every non-envelope word admitted by
+`TwoRunTable.classifyWord` (all 66 signed narrow DIT rows incl. `REV`/`REV16`/`REV32`/`RBIT` +
+`publicConst` + `publicAddr` + `control`) satisfies tightened `Grades.isDitWordV2 w = true`. -/
+theorem classifyWord_isDitWordV2_of_nonEnvelope {w : BitVec 32} {c : CT1Class}
+    (h : classifyWord w = some c) (hne : c ≠ .envelope) :
+    isDitWordV2 w = true := by
+  have hsve2 := classifyWord_noSveSmeV2 h
+  have hdiv := classifyWord_notDiv h
+  have hdit1 := classifyWord_isDitWord h
+  have hsve1 := classifyWord_noSveSme h
+  unfold classifyWord at h
+  cases hfind : allClassRules.find? (fun r => r.matches w) with
+  | none => simp [hfind] at h
+  | some r =>
+    simp only [hfind, Option.map_some, Option.some.injEq] at h
+    have hrMem : r ∈ allClassRules := List.mem_of_find?_eq_some hfind
+    have hrMatch : r.matches w = true :=
+      List.find?_some (p := fun x : ClassRule => x.matches w) hfind
+    have hmask : (w &&& r.mask) = r.matchVal := by
+      unfold ClassRule.matches at hrMatch
+      rw [Bool.and_eq_true, beq_iff_eq] at hrMatch
+      exact hrMatch.1
+    have hdisj := List.all_eq_true.mp nonEnvelope_rules_disjoint_pac_sys r hrMem
+    have hnotEnv : (r.cls == .envelope) = false := beq_false_of_ne (h ▸ hne)
+    simp only [hnotEnv, Bool.false_or, Bool.and_eq_true] at hdisj
+    have hnpac : (w &&& 0x5fff0000#32) ≠ 0x5ac10000#32 :=
+      disjointMaskPair_sound hdisj.1 hmask
+    have hnsys : (w &&& 0xffc00000#32) ≠ 0xd5000000#32 :=
+      disjointMaskPair_sound hdisj.2 hmask
+    have hdivF : ((w &&& 0x7fe0fc00#32) == 0x1ac00800#32) = false := beq_false_of_ne hdiv
+    have hpacF : ((w &&& 0x5fff0000#32) == 0x5ac10000#32) = false := beq_false_of_ne hnpac
+    have hsysF : ((w &&& 0xffc00000#32) == 0xd5000000#32) = false := beq_false_of_ne hnsys
+    unfold isDitWord at hdit1
+    simp only [hsve1, hdivF, Bool.false_eq_true, ↓reduceIte] at hdit1
+    unfold isDitWordV2
+    simp only [hsve2, hdivF, hpacF, hsysF, Bool.false_and, Bool.or_self,
+      Bool.false_eq_true, ↓reduceIte]
+    exact hdit1
+
+/-- Every non-envelope word looked up in `kernelImagePairs fns` satisfies `isDitWordV2 w = true`. -/
+theorem CT1KernelCert.lookup_isDitWordV2_of_nonEnvelope {fns : List Listing.Text}
+    (hc : CT1KernelCert fns) {pc : BitVec 64} {w : BitVec 32}
+    (hl : lookupWord (kernelImagePairs fns) pc = some w)
+    (hne : classifyWord w ≠ some .envelope) :
+    isDitWordV2 w = true := by
+  obtain ⟨c, hcls⟩ := hc.lookup_admissible hl
+  exact classifyWord_isDitWordV2_of_nonEnvelope hcls
+    (fun hcEnv => hne (hcls.trans (congrArg some hcEnv)))
+
 /-! ## 3. Automatic CT2.R3 (no FP/SIMD) and CT2.R4 (no SVE/SME V1/V2) run certificates -/
 
 /-- Any run whose executed PCs lie in `kernelImagePairs fns` never executes FP/SIMD (CT2.R3). -/
@@ -232,6 +304,95 @@ theorem ct1Spec_of_kernelCert
     exact ⟨hmDit, hcert.lookup_isDitWord hl⟩
   · intro hnotWin
     exact False.elim (hnotWin (hwin m hmInv hnotRet))
+
+/-- Lift `CT0G` + `ImageBound` + `CT1KernelCert` to canonical `Grades.CT1G` (using tightened
+`isDitWordV2` + `isSveSmeWordV2` unlocked by D2932): inside `win`, `PSTATE.DIT = 1` and
+non-envelope words satisfy `isDitWordV2 w = true`; outside `win` (envelope prologue/epilogue),
+low-equivalent operands satisfy G5. -/
+theorem ct1G_of_kernelCert
+    {cfg : GradeConfig} {fns : List Listing.Text} {win : PCWindow}
+    {step : StepRel} {pub : List Loc} {pubMem : Nat → Prop}
+    {inv : State → Prop} {retPC : BitVec 64}
+    (hcfg : GradeConfig.Admissible cfg)
+    (hditCfg : cfg.dit = true)
+    (hct0g : CT0G step pub pubMem inv retPC)
+    (himg : ImageBound (kernelImagePairs fns) pubMem inv step retPC)
+    (hcert : CT1KernelCert fns)
+    (hinWin : ∀ k s m obs w, inv s → RunNBeforeHalt step (ReturnTo retPC) k s m obs →
+      ¬ ReturnTo retPC m → lookupWord (kernelImagePairs fns) m.regs._PC = some w →
+      inPCWindow win m → ditActiveConcrete m ∧ classifyWord w ≠ some .envelope)
+    (houtWin : ∀ k s₁ s₂ m₁ m₂ obs₁ obs₂ w,
+      inv s₁ → inv s₂ → LowEq (SecPolicy.ofLocs pub pubMem) s₁ s₂ →
+      RunNBeforeHalt step (ReturnTo retPC) k s₁ m₁ obs₁ →
+      RunNBeforeHalt step (ReturnTo retPC) k s₂ m₂ obs₂ →
+      ¬ ReturnTo retPC m₁ → lookupWord (kernelImagePairs fns) m₁.regs._PC = some w →
+      ¬ inPCWindow win m₁ → Agree (insnOperandLocs w) m₁.regs m₂.regs) :
+    CT1G cfg (kernelImagePairs fns) win step pub pubMem inv retPC := by
+  refine ⟨hcfg, hditCfg, hct0g, himg, ?_⟩
+  intro k s₁ s₂ m₁ m₂ obs₁ obs₂ hs₁ hs₂ hlow hr₁ hr₂ hnotRet
+  obtain ⟨w, hl, _⟩ := (himg.2 k s₁ m₁ obs₁ hs₁ hr₁).1 hnotRet
+  refine ⟨w, hl, hcert.lookup_noSveSmeV2 hl, ?_, ?_⟩
+  · intro hwin
+    obtain ⟨hdit, hne⟩ := hinWin k s₁ m₁ obs₁ w hs₁ hr₁ hnotRet hl hwin
+    exact ⟨hdit, hcert.lookup_isDitWordV2_of_nonEnvelope hl hne⟩
+  · intro hnout
+    exact houtWin k s₁ s₂ m₁ m₂ obs₁ obs₂ w hs₁ hs₂ hlow hr₁ hr₂ hnotRet hl
+      hnout
+
+/-- Lift `CT0V4` + `ImageBoundV3` + `CT1KernelCert` to canonical `Grades.CT1V4` (HIGH-P/HIGH-N,
+`insnOperandLocsV3`, tightened `isDitWordV2` + `isSveSmeWordV2` unlocked by D2932). -/
+theorem ct1V4_of_kernelCert
+    {cfg : GradeConfig} {fns : List Listing.Text} {win : PCWindow}
+    {step : StepRel} {pub : List Loc} {pubMem : Nat → Prop}
+    {inv : State → Prop}
+    (hcfg : GradeConfig.Admissible cfg)
+    (hditCfg : cfg.dit = true)
+    (hct0v4 : CT0V4 (kernelImagePairs fns) step pub pubMem inv)
+    (himg : ImageBoundV3 (kernelImagePairs fns) pubMem inv step)
+    (hcert : CT1KernelCert fns)
+    (hinWin : ∀ k s m obs w, inv s → RunNBeforeHalt step (ReturnFrom s) k s m obs →
+      ¬ ReturnFrom s m → lookupWord (kernelImagePairs fns) m.regs._PC = some w →
+      inPCWindow win m → ditActiveConcrete m ∧ classifyWord w ≠ some .envelope)
+    (houtWin : ∀ k s₁ s₂ m₁ m₂ obs₁ obs₂ w,
+      inv s₁ → inv s₂ → LowEq (SecPolicy.ofLocs pub pubMem) s₁ s₂ →
+      RunNBeforeHalt step (ReturnFrom s₁) k s₁ m₁ obs₁ →
+      RunNBeforeHalt step (ReturnFrom s₂) k s₂ m₂ obs₂ →
+      ¬ ReturnFrom s₁ m₁ → lookupWord (kernelImagePairs fns) m₁.regs._PC = some w →
+      ¬ inPCWindow win m₁ → Agree (insnOperandLocsV3 w) m₁.regs m₂.regs) :
+    CT1V4 cfg (kernelImagePairs fns) win step pub pubMem inv := by
+  refine ⟨hcfg, hditCfg, hct0v4, himg, ?_⟩
+  intro k s₁ s₂ m₁ m₂ obs₁ obs₂ hs₁ hs₂ hlow hr₁ hr₂ hnotRet
+  obtain ⟨w, hl, _⟩ := (himg.2 k s₁ m₁ obs₁ hs₁ hr₁).1 hnotRet
+  refine ⟨w, hl, hcert.lookup_noSveSmeV2 hl, ?_, ?_⟩
+  · intro hwin
+    obtain ⟨hdit, hne⟩ := hinWin k s₁ m₁ obs₁ w hs₁ hr₁ hnotRet hl hwin
+    exact ⟨hdit, hcert.lookup_isDitWordV2_of_nonEnvelope hl hne⟩
+  · intro hnout
+    exact houtWin k s₁ s₂ m₁ m₂ obs₁ obs₂ w hs₁ hs₂ hlow hr₁ hr₂ hnotRet hl
+      hnout
+
+/-- Lift `CT0V5` + `ImageBoundV3` + `CT1KernelCert` to strongest canonical `Grades.CT1V5`
+(HIGH-Q `∀-liveness` + `CT1V4`). -/
+theorem ct1V5_of_kernelCert
+    {cfg : GradeConfig} {fns : List Listing.Text} {win : PCWindow}
+    {step : StepRel} {pub : List Loc} {pubMem : Nat → Prop}
+    {inv : State → Prop}
+    (hcfg : GradeConfig.Admissible cfg)
+    (hditCfg : cfg.dit = true)
+    (hct0v5 : CT0V5 (kernelImagePairs fns) step pub pubMem inv)
+    (himg : ImageBoundV3 (kernelImagePairs fns) pubMem inv step)
+    (hcert : CT1KernelCert fns)
+    (hinWin : ∀ k s m obs w, inv s → RunNBeforeHalt step (ReturnFrom s) k s m obs →
+      ¬ ReturnFrom s m → lookupWord (kernelImagePairs fns) m.regs._PC = some w →
+      inPCWindow win m → ditActiveConcrete m ∧ classifyWord w ≠ some .envelope)
+    (houtWin : ∀ k s₁ s₂ m₁ m₂ obs₁ obs₂ w,
+      inv s₁ → inv s₂ → LowEq (SecPolicy.ofLocs pub pubMem) s₁ s₂ →
+      RunNBeforeHalt step (ReturnFrom s₁) k s₁ m₁ obs₁ →
+      RunNBeforeHalt step (ReturnFrom s₂) k s₂ m₂ obs₂ →
+      ¬ ReturnFrom s₁ m₁ → lookupWord (kernelImagePairs fns) m₁.regs._PC = some w →
+      ¬ inPCWindow win m₁ → Agree (insnOperandLocsV3 w) m₁.regs m₂.regs) :
+    CT1V5 cfg (kernelImagePairs fns) win step pub pubMem inv :=
+  ⟨hct0v5, ct1V4_of_kernelCert hcfg hditCfg hct0v5.1 himg hcert hinWin houtWin⟩
 
 /-- Joint CT0 (`Region.RelContract`) + CT1 (`CT1KernelCert`) relational certificate for a
 kernel region: composes `ct0-5705`'s `Region.RelContract` directly with per-function narrow DIT
