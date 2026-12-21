@@ -987,6 +987,9 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
             raw = info["step"]("hOk", i + 1)
             if is_sys_blk and not info["is_sys_step"]:
                 return f"toSysContract ({raw})"
+            if c_ty == "Timed 1":
+                op, args = raw.split(" ", 1)
+                return f"{op}Timed {args}"
             return raw
 
         def _emit_steps(chunk) -> List[str]:
@@ -1084,16 +1087,53 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
                     "",
                 ])
             else:
-                body.extend([
-                    f"/-- Machine-side `Region.Contract` for straight-line basic block {k} (`[{blk.start} .. {blk.end})`). -/",
-                    f"theorem block{k} (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)",
-                    f"    {base_binders}",
-                    f"    (hCode : CodeAt E base) (hOk : Block{k}Ok E s₀ {base_args}) :",
-                    f"    Contract E (pcAt base {blk.start}) (pcAt base {blk.end})",
-                    f"      (atState s₀ g sp {fl_init_term} V) (atSnap s₀ (block{k}_out {base_args})) := by",
-                    *_emit_chain(),
-                    "",
-                ])
+                # Keep exact cycle counts when every instruction has a Timed proof.
+                timed_ops = {"stepLdpX", "stepOrr", "stepSubsImm", "stepCsinc"}
+                timed = bool(steps_info) and seg_calls is None and all(
+                    _fmt_term(info, i).split()[0] in timed_ops for i, info, _, _ in steps_info
+                )
+                if timed:
+                    c_ty, c_seq = "Timed 1", "Timed.seq"
+                def block_header(suffix, contract):
+                    return [
+                        f"theorem block{k}{suffix} (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)",
+                        f"    {base_binders}",
+                        f"    (hCode : CodeAt E base) (hOk : Block{k}Ok E s₀ {base_args}) :",
+                        f"    {contract} E (pcAt base {blk.start}) (pcAt base {blk.end})",
+                        f"      (atState s₀ g sp {fl_init_term} V) (atSnap s₀ (block{k}_out {base_args})) := by",
+                    ]
+                if timed:
+                    n = len(steps_info)
+                    # Retain the symbolic snapshot at each prefix for two-run proofs.
+                    body.append(f"def block{k}State (s₀ : State) {base_binders} : Nat → State → Prop")
+                    for j, (_, _, _, post) in enumerate(steps_info, 1):
+                        body.append(f"  | {j} => {_fmt_st(post)}")
+                    body.extend([
+                        f"  | _ => (atState s₀ g sp {fl_init_term} V)",
+                        "",
+                        f"theorem block{k}Prefix (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)",
+                        f"    {base_binders}",
+                        f"    (hCode : CodeAt E base) (hOk : Block{k}Ok E s₀ {base_args})",
+                        f"    (j : Nat) (hj : 0 < j) (hb : j ≤ {n}) :",
+                        f"    Timed j E (pcAt base {blk.start}) (pcAt base ({blk.start} + j))",
+                        f"      (atState s₀ g sp {fl_init_term} V) (block{k}State s₀ {base_args} j) := by",
+                        *_emit_chain()[:-1],
+                    ])
+                    for j in range(1, n + 1):
+                        proof = "s_0" if j == 1 else f"c_{j-1}"
+                        body.append(f"  by_cases h{j} : j = {j}")
+                        body.append(f"  · subst j; exact {proof}")
+                    body.extend(["  omega", ""])
+                    body.extend(block_header("Timed", f"Timed {n}"))
+                    body.append(f"  exact block{k}Prefix E good det s₀ {base_args} hCode hOk {n} (by decide) (by decide)")
+                    body.append("")
+                body.append(f"/-- Machine-side `Region.Contract` for straight-line basic block {k} (`[{blk.start} .. {blk.end})`). -/")
+                body.extend(block_header("", "Contract"))
+                if timed:
+                    body.append(f"  exact Timed.forget (block{k}Timed E good det s₀ {base_args} hCode hOk)")
+                else:
+                    body.extend(_emit_chain())
+                body.append("")
         elif blk.kind == "jump":
             assert blk.branch_target is not None
             bi = blk.end - 1

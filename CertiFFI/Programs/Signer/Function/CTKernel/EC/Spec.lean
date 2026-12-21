@@ -174,6 +174,7 @@ stack scratch depth `stackDepth` and total-correctness memory/stack precondition
 def FeCmovCalleeContract (E : Env) (feCmovPC : BitVec 64)
     (stackDepth : Nat) (Pre : BitVec 64 → BitVec 64 → State → Prop) : Prop :=
   ∀ (s0 : State) (retPC rPtr aPtr flag : BitVec 64) (r a : Limbs4) (P : BitVec 64 → Prop),
+    (∀ va, P va → va.toNat < 2 ^ 55) →
     (∀ va, P va → ¬ InRange rPtr 32 va) →
     (∀ va, P va → ¬ InStackScratch s0.regs.SP_EL0 stackDepth va) →
     Contract E feCmovPC retPC

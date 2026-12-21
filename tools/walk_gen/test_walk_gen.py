@@ -118,6 +118,30 @@ class WalkGenEncodingTests(unittest.TestCase):
         self.assertNotIn("hAfter0", out2)
 
 
+    def test_timed_fall_block(self):
+        from walk_gen.emit_block import render_blocks
+        from walk_gen.encodings import Row
+        from walk_gen.render import EmitConfig, Span
+
+        cfg = EmitConfig(ns="Test.Gen", import_prefix="Test.Gen")
+        span = Span("DemoTimed", "demo_timed", 3, 3, "T", "t", "")
+        rows = (
+            Row(0xA9402408, "ldp", (1, 0, 9, 0, 8), "next", (1,)),
+            Row(0xF100051F, "subsImm", (1, 31, 8, 1, 0), "next", (2,)),
+            Row(0xD65F03C0, "ret", (30,), "indirect", ()),
+        )
+        lean = render_blocks(cfg, span, 0, rows)
+        self.assertIn("theorem block0Prefix ", lean)
+        self.assertIn("def block0State ", lean)
+        self.assertIn("(hj : 0 < j) (hb : j ≤ 2)", lean)
+        self.assertIn("theorem block0Timed ", lean)
+        self.assertIn("Timed 2 E", lean)
+        self.assertIn("stepLdpXTimed ", lean)
+        self.assertIn("stepSubsImmTimed ", lean)
+        self.assertIn("Timed.seq s_0 s_1", lean)
+        self.assertIn("Timed.forget (block0Timed ", lean)
+        self.assertIn("theorem block0 ", lean)
+
 
     def test_emit_block_straight_and_loop(self):
         from walk_gen.emit_block import can_emit_blocks, render_blocks, split_basic_blocks
