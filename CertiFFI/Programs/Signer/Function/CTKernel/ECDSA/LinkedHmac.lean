@@ -58,8 +58,8 @@ theorem engine (im : Compression.Image E base)
   have h := macBudget p sz
   have b := subBudget p sz
   have read := readAt h 8 32 (by decide)
-  refine ⟨im,expansion b,saves b,read.normal,read.low,?_,?_,keys,keysAt.read,
-    fun i hi => beyondMac (keysAt.sep i hi) sz,relocated base⟩
+  refine ⟨im,expansion b,saves b,read.normal,read.low,?_,?_,Compression.constants_table,keysAt.read,
+    fun i hi => beyondMac (keysAt.sep i hi) sz,Compression.relocated base⟩
   · intro i hi
     rw [BitVec.add_assoc,← BitVec.ofNat_add]
     exact aligned4 h _ (by omega)
