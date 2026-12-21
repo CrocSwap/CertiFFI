@@ -127,6 +127,49 @@ theorem access {E : Env} {s₀ : State}
   · rw [addr g 125#7 48 (by decide +kernel)]
     exact (write 3 (by decide)).2
 
+attribute [local simp] block20_out b20_g_159 b20_g_160 b20_g_161 b20_g_162
+
+theorem outerSp : (block20_out base g sp fl V).sp = sp := rfl
+
+theorem outerSaved (r : Fin 31) (lo : 19 ≤ r.val) :
+    (block20_out base g sp fl V).g[r.val] = g[r.val] := by
+  simp (disch := omega)
+
+theorem outerArgs :
+    let t := block20_out base g sp fl V
+    t.g[9] = p g ∧ t.g[8] = p g + 56#64 ∧ t.g[10] = sp + 40#64 ∧ t.g[11] = 32#64 := by
+  have get (r : Vector (BitVec 64) 31) :
+      KitL1.op64U 9#5 (snapRegs (pcAt base 161) r sp 0#4) = r[9] := rfl
+  have movz (x : BitVec 32) :
+      MoveWide.moveResult .MoveWideOp_Z 0#2 32#16 x =
+      MoveWide.moveResult .MoveWideOp_Z 0#2 32#16 0#32 := rfl
+  simp (disch := decide) [KitL1.addSubImmU_val64,get,KitL1.moveWideG,read,movz]
+  <;> exact ⟨rfl,rfl,rfl,by decide +kernel⟩
+
+theorem outerSame :
+    (block20_out base g sp fl V).V = (block9_out base g sp fl V).V := by
+  have zr (u : Vector (BitVec 64) 31) :
+      IsaWitness.Forms.Impl.LdstKit.storeData 64 31#5 (KitL1.onGpr u) = 0#64 := rfl
+  simp (disch := decide) [b20_V_166,b20_V_165,b20_V_164,b20_V_163,
+    b9_V_67,b9_V_66,b9_V_65,b9_V_63,baseOf,read64,zr]
+
+theorem outerAccess {E : Env} {s₀ : State}
+    (write : ∀ i : Nat, i < 4 →
+      WriteNormalOK E s₀ (p g + BitVec.ofNat 64 (16 * i)) 16 ∧
+      Mem.Store.isAligned (p g + BitVec.ofNat 64 (16 * i)) 8 = true) :
+    Block20Ok E s₀ base g sp fl V := by
+  obtain ⟨a,b,c,d,e,f,h,i⟩ := access base g sp fl V write
+  simp (disch := decide) [baseOf,read64] at a b c d e f h i
+  constructor <;> simp (disch := decide) [baseOf,read64]
+  · exact a
+  · exact b
+  · exact c
+  · exact d
+  · exact e
+  · exact f
+  · exact h
+  · exact i
+
 attribute [local simp] block12_out b12_g_77 b12_g_76 b12_V_78
 
 private theorem off :
