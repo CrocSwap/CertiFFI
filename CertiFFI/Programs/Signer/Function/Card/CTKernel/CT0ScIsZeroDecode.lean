@@ -148,6 +148,32 @@ theorem load_of_core {r0 : Regs} {s : State} {w : BitVec 32}
   ⟨⟨h.off, h.user, ⟨h.emu, h.edesr⟩, h.btt⟩, walk, a.1, h.icntr, h.ns⟩
 
 attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Debug_Config
+theorem agreeReset {s t : State} {pub : List Loc} (h : Agree pub s.regs t.regs) :
+    Agree pub (seeReset s).regs (seeReset t).regs := by
+  intro l hl
+  have e := h l hl
+  change l.copy { s.regs with bank_Int := s.regs.bank_Int.set .SEE (-1) }
+    { t.regs with bank_Int := t.regs.bank_Int.set .SEE (-1) } =
+    { t.regs with bank_Int := t.regs.bank_Int.set .SEE (-1) }
+  have r := congrArg (fun q : Regs => {q with bank_Int := q.bank_Int.set .SEE (-1)}) e
+  cases l with
+  | bInt k =>
+    have eq := congrArg (fun q : Regs => q.bank_Int k) e
+    simp only [Loc.copy, Sail.ConcurrencyInterfaceV1.RegMap.set, ↓reduceIte] at eq
+    simp only [Loc.copy]
+    congr 1
+    funext i
+    simp only [Sail.ConcurrencyInterfaceV1.RegMap.set]
+    by_cases hi : i = k
+    · subst i
+      split <;> simp_all
+    simp [hi]
+  | field f => cases f <;> simpa [Loc.copy] using r
+  | _ => simpa [Loc.copy] using r
+
+theorem resetValue (s : State) : Register.SEE.get (seeReset s).regs = -1 := by
+  simp [seeReset, Register.SEE, Regs.ref_Int, Sail.ConcurrencyInterfaceV1.RegMap.set]
+
 theorem endNZCV {s t : State} {r0 : Regs} (h : LoadInv r0 s)
     (f : BitVec 4) (eq : t.regs = IsaWitness.Forms.Impl.Forms.AddSubImm.setNZCV f s.regs) : EndCore t := by
   have hu : Debug.UserCtx t := by
@@ -159,8 +185,15 @@ theorem endNZCV {s t : State} {r0 : Regs} (h : LoadInv r0 s)
     · exact r.securityEncoding
     · exact r.aa64el0
     · exact r.pmuCounters
-  let fn := fun p : ProcState => (IsaWitness.Forms.Impl.Forms.AddSubImm.setNZCV f { s.regs with PSTATE := p }).PSTATE
-  have off := IsaWitness.Export.S3PStateWrite.facts.pstate_data_keeps_debugOff s fn rfl rfl h.ready.off
+  let z := IsaWitness.Forms.Impl.Forms.AddSubImm.setNZCV f s.regs
+  have off : Debug.Off {s with regs := z} := by
+    refine IsaWitness.ModelIface.Step.DebugOffAgree.debugOff_of_agree h.ready.off rfl rfl rfl ?_ rfl rfl rfl
+    intro l hl
+    have clear : ∀ q ∈ IsaWitness.ModelIface.Step.DebugOffAgree.debugOffLocs,
+        LocAlg.overlap q Loc.nzcv = false := by decide +kernel
+    change l.copy s.regs (Loc.nzcv.copy z s.regs) = _
+    rw [LocAlg.copy_comm _ _ (clear l hl), LocAlg.copy_self]
+    rfl
   have r : StepReady {s with regs := IsaWitness.Forms.Impl.Forms.AddSubImm.setNZCV f s.regs} := by
     refine ⟨off, ?_, ⟨h.ready.cycle.emulatorOff, h.ready.cycle.edesrZero⟩, h.ready.btt⟩
     have u := h.ready.user
@@ -433,7 +466,7 @@ def certOfAuthority (E : Env) (good : E.Safe) (det : CodeDet E.code)
       subst i
       have a := auth k hk s h.2.1
       have b := auth k hk t h.2.2
-      exact ⟨⟨⟨IsaWitness.Release.TwoRun.agree_seeReset h.1.regs, h.1.choice, h.1.occ, h.1.mem,
+      exact ⟨⟨⟨agreeReset (s := s) (t := t) h.1.regs, h.1.choice, h.1.occ, h.1.mem,
         trivial, trivial⟩, a.1, b.1⟩, a.2, b.2⟩)
     (fun _ _ _ _ h e => reached_up h e)
     (by intro i hi; have : i = 0 := by omega
@@ -498,7 +531,7 @@ theorem authority_of_cursor {sec : Nat → Prop} {r0 : Regs} {k : Nat} {s : Stat
       H.ready.noAArch32Above, H.ready.securityEncoding, H.ready.aa64el0, H.ready.census.pmuCounters⟩,
       H.intCfg.2.1, cur.ready.quiet, H.syncCfg.2.1, H.hnoReset, H.ready.cfg.cycleReady.edesrZero,
       p.ic, H.ready.cfg.cycleReady.emulatorOff, H.nonSecure, cur.bt, cur.sep⟩
-  have ax : AluExtra (seeReset s) := ⟨⟨cur.bt, p.gcs⟩, seeReset_see s,
+  have ax : AluExtra (seeReset s) := ⟨⟨cur.bt, p.gcs⟩, resetValue s,
     H.ready.implementationParameters, H.ready.census⟩
   refine ⟨⟨w, p.walk, load_of_core w p.walk ax, ax, ?_, p.enc,
     fun _ => H.intCfg.1.2.2.2.2.2.2.1⟩, fr⟩
