@@ -13,7 +13,7 @@ kernel-verified `ctGTable_onCurve` and `ctGTable_addSteps`) to `GeVal`, `GeCanon
 3. `ctGTable_step_affAdd`: for every `i : Fin 15`,
    `(ctGTableGeVal (i.val + 1)).toAffPt = affAdd (ctGTableGeVal i.val).toAffPt (ctGTableGeVal 1).toAffPt`.
 4. `ctGTable_eq_smul`: under any `AddMonoidLaw (AffPt Fp)` extending `affAdd`,
-   `∀ d < 16, (ctGTableGeVal d).toAffPt = smul M d (ctGTableGeVal 1).toAffPt`.
+   `∀ d < 16, (ctGTableGeVal d).toAffPt = embed (smul M d G)`.
 5. `ecmultGen_secp256k1_sound`: end-to-end 4-limb × 16-nibble soundness of `ct_ecmult_gen`
    against `CT_G_TABLE`, producing `smul M k.val G`.
 
@@ -262,31 +262,24 @@ theorem ctGTable_step_affAdd (i : Fin 15) :
       simp only [affAdd, hxne, ↓reduceIte]
       rw [← hlam_eq, hy_rel, hx_rel]
 
-/-- Under any `AddMonoidLaw (AffPt Fp)` extending `affAdd` with identity `.inf`,
+/-- For any group carrier mapped into the affine plane preserving addition and zero,
 every entry `d < 16` of `CT_G_TABLE` equals `d • G`. -/
-theorem ctGTable_eq_smul (M : AddMonoidLaw (AffPt Fp))
-    (hzero : M.zero = .inf) (hadd : ∀ a b, M.add a b = affAdd a b) :
-    ∀ d < 16, (ctGTableGeVal d).toAffPt = smul M d (ctGTableGeVal 1).toAffPt := by
+theorem ctGTable_eq_smul {α : Type} (M : AddMonoidLaw α) (embed : α → AffPt Fp)
+    (hzero : embed M.zero = .inf) (hadd : ∀ a b, embed (M.add a b) = affAdd (embed a) (embed b))
+    (G : α) (hG : embed G = (ctGTableGeVal 1).toAffPt) :
+    ∀ d < 16, (ctGTableGeVal d).toAffPt = embed (smul M d G) := by
   intro d
   induction d with
   | zero =>
     intro _
-    change (ctGTableGeVal (⟨0, by decide⟩ : Fin 16).val).toAffPt = smul M 0 (ctGTableGeVal 1).toAffPt
+    change (ctGTableGeVal (⟨0, by decide⟩ : Fin 16).val).toAffPt = embed (smul M 0 G)
     rw [ctGTable_toAffPt_eq ⟨0, by decide⟩]
     have h0 : (ctGTable ⟨0, by decide⟩).inf = true := by decide
     rw [h0]
     simp [smul, hzero]
   | succ k ih =>
     intro hk
-    rw [ctGTable_step_affAdd hc ⟨k, by omega⟩, ih (by omega), ← hadd, ← smul_succ]
-
-/-- End-to-end secp256k1 4-limb × 16-nibble soundness for `ct_ecmult_gen` using `CT_G_TABLE`. -/
-theorem ecmultGen_secp256k1_sound (M : AddMonoidLaw (AffPt Fp))
-    (hzero : M.zero = .inf) (hadd : ∀ a b, M.add a b = affAdd a b) (k : Limbs4) :
-    ecmultGenOuter M (fun i => (ctGTableGeVal i).toAffPt) k 4 =
-      smul M k.val (ctGTableGeVal 1).toAffPt :=
-  ecmultGen_4limb_sound M (ctGTableGeVal 1).toAffPt (fun i => (ctGTableGeVal i).toAffPt)
-    (ctGTable_eq_smul hc M hzero hadd) k
+    rw [ctGTable_step_affAdd hc ⟨k, by omega⟩, ih (by omega), smul_succ, hadd, hG]
 
 end TableAffAdd
 

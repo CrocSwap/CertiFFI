@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.CTKernel.EC.Spec
+public import CertiFFI.Card.Walk.OpStep
 
 /-!
 # Phase 2 EC Callee Contract Bundle (`ct_fe_*` and internal `ct_ec_*`)
@@ -26,8 +27,10 @@ Each contract:
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.EC
 
-open IsaWitness.Std IsaWitness.Std.Translate
-open CertiFFI.Card.Walk.Region
+open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
+open CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
+open KitMem
 open CertiFFI.Math.Limbs4
 open CertiFFI.Math.WeierstrassJac
 open CertiFFI.Programs.Signer.Function.CTKernel.FE
@@ -115,6 +118,7 @@ memory outside its stack scratch frame `[SP_EL0 - stackDepth, SP_EL0)`. -/
 def FeIsZeroCalleeContract (E : Env) (feIsZeroPC : BitVec 64)
     (stackDepth : Nat) (Pre : BitVec 64 → State → Prop) : Prop :=
   ∀ (s0 : State) (retPC aPtr : BitVec 64) (a : Limbs4) (P : BitVec 64 → Prop),
+    (∀ va, P va → Untagged va) →
     (∀ va, P va → ¬ InStackScratch s0.regs.SP_EL0 stackDepth va) →
     Contract E feIsZeroPC retPC
       (fun s =>
@@ -135,6 +139,7 @@ def FeAddCalleeContract (E : Env) (feAddPC : BitVec 64)
     (stackDepth : Nat) (Pre : BitVec 64 → BitVec 64 → BitVec 64 → State → Prop) : Prop :=
   ∀ (s0 : State) (retPC rPtr aPtr bPtr : BitVec 64) (a b : Limbs4) (P : BitVec 64 → Prop),
     FeCanonical a → FeCanonical b →
+    (∀ va, P va → Untagged va) →
     (∀ va, P va → ¬ InRange rPtr 32 va) →
     (∀ va, P va → ¬ InStackScratch s0.regs.SP_EL0 stackDepth va) →
     Contract E feAddPC retPC
@@ -159,6 +164,7 @@ def FeSubCalleeContract (E : Env) (feSubPC : BitVec 64)
     (stackDepth : Nat) (Pre : BitVec 64 → BitVec 64 → BitVec 64 → State → Prop) : Prop :=
   ∀ (s0 : State) (retPC rPtr aPtr bPtr : BitVec 64) (a b : Limbs4) (P : BitVec 64 → Prop),
     FeCanonical a → FeCanonical b →
+    (∀ va, P va → Untagged va) →
     (∀ va, P va → ¬ InRange rPtr 32 va) →
     (∀ va, P va → ¬ InStackScratch s0.regs.SP_EL0 stackDepth va) →
     Contract E feSubPC retPC
@@ -181,6 +187,7 @@ writes canonical `out` at `rPtr` with `out.val % secpP = (a.val * b.val) % secpP
 def FeMulCalleeContract (E : Env) (feMulPC : BitVec 64)
     (stackDepth : Nat) (Pre : BitVec 64 → BitVec 64 → BitVec 64 → State → Prop) : Prop :=
   ∀ (s0 : State) (retPC rPtr aPtr bPtr : BitVec 64) (a b : Limbs4) (P : BitVec 64 → Prop),
+    (∀ va, P va → Untagged va) →
     (∀ va, P va → ¬ InRange rPtr 32 va) →
     (∀ va, P va → ¬ InStackScratch s0.regs.SP_EL0 stackDepth va) →
     Contract E feMulPC retPC
@@ -203,6 +210,7 @@ writes canonical `out` at `rPtr` with `out.val % secpP = (a.val * a.val) % secpP
 def FeSqrCalleeContract (E : Env) (feSqrPC : BitVec 64)
     (stackDepth : Nat) (Pre : BitVec 64 → BitVec 64 → State → Prop) : Prop :=
   ∀ (s0 : State) (retPC rPtr aPtr : BitVec 64) (a : Limbs4) (P : BitVec 64 → Prop),
+    (∀ va, P va → Untagged va) →
     (∀ va, P va → ¬ InRange rPtr 32 va) →
     (∀ va, P va → ¬ InStackScratch s0.regs.SP_EL0 stackDepth va) →
     Contract E feSqrPC retPC
@@ -226,6 +234,7 @@ writes canonical `out` at `rPtr` with `a % p = 0 → out % p = 0` and
 def FeInvCalleeContract (E : Env) (feInvPC : BitVec 64)
     (stackDepth : Nat) (Pre : BitVec 64 → BitVec 64 → State → Prop) : Prop :=
   ∀ (s0 : State) (retPC rPtr aPtr : BitVec 64) (a : Limbs4) (P : BitVec 64 → Prop),
+    (∀ va, P va → Untagged va) →
     (∀ va, P va → ¬ InRange rPtr 32 va) →
     (∀ va, P va → ¬ InStackScratch s0.regs.SP_EL0 stackDepth va) →
     Contract E feInvPC retPC
@@ -249,6 +258,7 @@ normalizes `r` in place to canonical `< secpP` preserving its residue mod `secpP
 def FeNormCalleeContract (E : Env) (feNormPC : BitVec 64)
     (stackDepth : Nat) (Pre : BitVec 64 → State → Prop) : Prop :=
   ∀ (s0 : State) (retPC rPtr : BitVec 64) (a : Limbs4) (P : BitVec 64 → Prop),
+    (∀ va, P va → Untagged va) →
     (∀ va, P va → ¬ InRange rPtr 32 va) →
     (∀ va, P va → ¬ InStackScratch s0.regs.SP_EL0 stackDepth va) →
     Contract E feNormPC retPC
@@ -283,6 +293,7 @@ structure FeCallees (E : Env) (addrs : FeAddrs) (stacks : FeStacks) (pres : FePr
 def GejCmovCalleeContract (E : Env) (gejCmovPC : BitVec 64)
     (stackDepth : Nat) (Pre : BitVec 64 → BitVec 64 → State → Prop) : Prop :=
   ∀ (s0 : State) (retPC rPtr aPtr flag : BitVec 64) (r a : GejVal) (P : BitVec 64 → Prop),
+    (∀ va, P va → Untagged va) →
     (∀ va, P va → ¬ InRange rPtr 96 va) →
     (∀ va, P va → ¬ InStackScratch s0.regs.SP_EL0 stackDepth va) →
     Contract E gejCmovPC retPC
@@ -301,6 +312,7 @@ def GejCmovCalleeContract (E : Env) (gejCmovPC : BitVec 64)
 def GeCmovCalleeContract (E : Env) (geCmovPC : BitVec 64)
     (stackDepth : Nat) (Pre : BitVec 64 → BitVec 64 → State → Prop) : Prop :=
   ∀ (s0 : State) (retPC rPtr aPtr flag : BitVec 64) (r a : GeVal) (P : BitVec 64 → Prop),
+    (∀ va, P va → Untagged va) →
     (∀ va, P va → ¬ InRange rPtr 72 va) →
     (∀ va, P va → ¬ InStackScratch s0.regs.SP_EL0 stackDepth va) →
     Contract E geCmovPC retPC
@@ -321,6 +333,7 @@ def TableSelectCalleeContract (E : Env) (tableSelectPC : BitVec 64) (tbl : Nat �
     (stackDepth : Nat) (Pre : BitVec 64 → State → Prop) : Prop :=
   ∀ (s0 : State) (retPC outPtr idx : BitVec 64) (P : BitVec 64 → Prop),
     idx.toNat < 16 →
+    (∀ va, P va → Untagged va) →
     (∀ va, P va → ¬ InRange outPtr 72 va) →
     (∀ va, P va → ¬ InStackScratch s0.regs.SP_EL0 stackDepth va) →
     Contract E tableSelectPC retPC
@@ -340,6 +353,7 @@ def GejDoubleCalleeContract (E : Env) (gejDoublePC : BitVec 64) [FL : FieldLaw F
     (stackDepth : Nat) (Pre : BitVec 64 → BitVec 64 → State → Prop) : Prop :=
   ∀ (s0 : State) (retPC rPtr aPtr : BitVec 64) (a : GejVal) (P : BitVec 64 → Prop),
     GejCanonical a →
+    (∀ va, P va → Untagged va) →
     (∀ va, P va → ¬ InRange rPtr 96 va) →
     (∀ va, P va → ¬ InStackScratch s0.regs.SP_EL0 stackDepth va) →
     Contract E gejDoublePC retPC
@@ -363,6 +377,7 @@ def GejAddGeCalleeContract (E : Env) (gejAddGePC : BitVec 64) [FL : FieldLaw Fp]
     (stackDepth : Nat) (Pre : BitVec 64 → BitVec 64 → BitVec 64 → State → Prop) : Prop :=
   ∀ (s0 : State) (retPC rPtr aPtr bPtr : BitVec 64) (a : GejVal) (b : GeVal) (P : BitVec 64 → Prop),
     GejCanonical a → GeCanonical b →
+    (∀ va, P va → Untagged va) →
     (∀ va, P va → ¬ InRange rPtr 96 va) →
     (∀ va, P va → ¬ InStackScratch s0.regs.SP_EL0 stackDepth va) →
     Contract E gejAddGePC retPC
