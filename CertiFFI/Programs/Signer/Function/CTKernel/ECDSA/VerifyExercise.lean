@@ -124,6 +124,30 @@ theorem AtVerify.run {sig : Bytes 64} {t : StateSnap}
 
 open Linked
 
+/-- The signing path supplies this cut. In particular, a successful attempt cannot be
+inferred merely from having reached the status test at word 36. -/
+def ReachesSetup (a : CtSignArgs) (s : State) (es : EcdsaSpec) (ctx : Bytes 200)
+    (sk msg : Bytes 32) (nd : Option (Bytes 32)) : Prop :=
+  let E := imageEnv witnessLayout a witnessImage
+  let c := (entryCall s es ctx sk msg nd).inner (envBase witnessLayout)
+  ∃ n u t b, SysRun E n s u ∧ At E (pcAt (innerBase witnessLayout) 108) u ∧
+    atSnap s t u ∧ Stable c t ∧ SHA.Buffer t.V (c.sp + 5#64) (b : Bytes 65)
+
+/-- The complete returning path includes the verifier call on its actual arguments. -/
+def ContainsVerify (a : CtSignArgs) (s : State) (es : EcdsaSpec) (ctx : Bytes 200)
+    (sk msg : Bytes 32) (nd : Option (Bytes 32)) (r : LaunchRecord) (k : LinuxK)
+    (all : List RunStep) (last : State) : Prop :=
+  let env := imageEnv witnessLayout a witnessImage
+  let c := (entryCall s es ctx sk msg nd).inner (envBase witnessLayout)
+  let addr := innerBase witnessLayout
+  ∃ xs u sig t, AtVerify env addr c r.main k xs u sig t ∧
+    VerifyAccess env s t ∧ ∃ ys rest v out, 0 < ys.length ∧ all = xs ++ ys ++ rest ∧
+      Prefix env r.main k s (xs ++ ys) v ∧ Prefix env r.main k u ys v ∧
+      Prefix env r.main k v rest last ∧
+      Run env ys.length u v ∧ At env (pcAt addr 114) v ∧
+      atSnap s out v ∧ VerifyPost es c.a sig t out ∧
+      v.regs.gpr[0] = if es.verifyKeyOk sk msg sig then 1#64 else 0#64
+
 variable {hp : Secp.CoprimeP} {cl : Secp.Closed hp} {ha : Secp.Assoc hp}
     {a : CtSignArgs} {F : ArmFull.Feature → Bool}
     {sk msg : Bytes 32} {nd : Option (Bytes 32)} {r : LaunchRecord}
@@ -178,6 +202,21 @@ theorem exerciseOnPath (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl ha) (
   obtain ⟨access,ys,v,out,pos,p,segment,run,active,snap,post,result⟩ := exercise hf hs ctx x core acc cut
   obtain ⟨rest,eq,tail⟩ := p.align full ret
   exact ⟨access,ys,rest,v,out,pos,eq,p,segment,tail,run,active,snap,post,result⟩
+
+theorem onReturn (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl ha) (ctx : Bytes 200)
+    (x : CtSignX witnessLayout a witnessImage F sk msg nd r k s)
+    (core : OnCore s) (acc : EntryY.AccessOK (ctFullScope witnessLayout a) k s)
+    (reach : ReachesSetup a s (Secp.spec hp cl ha hs) ctx sk msg nd)
+    {all : List RunStep} {last : State}
+    (full : Prefix (imageEnv witnessLayout a witnessImage) r.main k s all last)
+    (ret : last.regs._PC = a.ret) :
+    ContainsVerify a s (Secp.spec hp cl ha hs) ctx sk msg nd r k all last := by
+  obtain ⟨_,u,t,b,run,active,snap,stable,buf⟩ := reach
+  obtain ⟨xs,ks,os,path,_,each⟩ := run.path r.main k
+  obtain ⟨_,_,cut⟩ := toVerify (entryE1 hs ctx x core acc).1.image
+    (Envelope.innerStart _ (x.start core acc rfl))
+    (main := r.main) (k := k) (xs := xs) ⟨ks,os,path,each⟩ active snap stable buf
+  exact ⟨_,_,_,_,cut,exerciseOnPath hf hs ctx x core acc cut full ret⟩
 
 end CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.V
 end
