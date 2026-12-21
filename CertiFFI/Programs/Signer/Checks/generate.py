@@ -119,7 +119,7 @@ def linked_kernel(img, path):
                         pages = (addr >> 12) - (pc >> 12)
                         require(expected & ~31 == 0x90000000 and -(1 << 20) <= pages < 1 << 20,
                                 f"invalid ADRP: {where}")
-                        expected |= ((pages & 3) << 29) | (((pages >> 2) & 0x7ffff) << 5)
+                        expected |= ((pages & 3) << 29) | (((pages >> 2) & ((1 << 19) - 1)) << 5)
                     elif kind == "R_AARCH64_ADD_ABS_LO12_NC":
                         require(expected & ~1023 == 0x91000000, f"invalid ADD: {where}")
                         expected |= (addr & 0xfff) << 10
