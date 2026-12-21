@@ -1012,7 +1012,22 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
             lines.append(f"  exact {prev_c}")
             return lines
 
-        SEG_LIMIT = 32
+        timed_ops = {
+            "stepLdpX", "stepOrr", "stepSubsImm", "stepCsinc",
+            "stepMovk", "stepAddsShift", "stepSbc", "stepSbfm",
+            "stepMovz", "stepAddsImm", "stepUbfm",
+            "stepSubsShift", "stepOrn", "stepCsinv", "stepMovn",
+            "stepAndImm", "stepSubShift", "stepSubGpr", "stepAndReg", "stepStpXHalf",
+            "stepAdc", "stepAdcs", "stepAddShift", "stepAddGpr",
+            "stepCsel", "stepRev", "stepSbcs",
+            "stepLdrU", "stepStrU", "stepStrbU", "stepAddSp", "stepSubSp",
+        }
+        supported = bool(steps_info) and all(
+            _fmt_term(info, i).split()[0] in timed_ops for i, info, _, _ in steps_info
+        )
+        # Keep the prefix witnesses available for a single fall-through block ending at RET.
+        leaf = blk.start == 0 and blk.end == len(rows) - 1 and blk.kind == "fall"
+        SEG_LIMIT = 96 if supported and leaf else 32
         seg_calls: Optional[List[str]] = None
         if len(steps_info) > SEG_LIMIT:
             seg_calls = []
@@ -1088,10 +1103,7 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
                 ])
             else:
                 # Keep exact cycle counts when every instruction has a Timed proof.
-                timed_ops = {"stepLdpX", "stepOrr", "stepSubsImm", "stepCsinc"}
-                timed = bool(steps_info) and seg_calls is None and all(
-                    _fmt_term(info, i).split()[0] in timed_ops for i, info, _, _ in steps_info
-                )
+                timed = supported and seg_calls is None
                 if timed:
                     c_ty, c_seq = "Timed 1", "Timed.seq"
                 def block_header(suffix, contract):

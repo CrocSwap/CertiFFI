@@ -56,7 +56,7 @@ theorem Setup.step {s t : State} {r0 : Regs} {w : BitVec 32} {pc : BitVec 64}
   rw [TwoRunCycleKeep.enc_a64 B av cyc]
   intro he; cases he
 
-private theorem unsnoc {k : Nat} {a s : State}
+theorem unsnoc {k : Nat} {a s : State}
     (run : RunG (UserCycle Rat fullInventory) (k+1) a s) :
     ∃ u, RunG (UserCycle Rat fullInventory) k a u ∧ UserCycle Rat fullInventory u s := by
   induction k generalizing a with

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Walk.WritePair
 public import CertiFFI.Card.Walk.LoadU
 public import CertiFFI.Card.Walk.Site.Sites2
 public import CertiFFI.Card.Walk.Site.LdpOffF
@@ -80,9 +81,66 @@ open CertiFFI.Card.Rules.Release.Export.KitLdpPost
 open IsaWitness.Std.Mem.Store
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs
 
-theorem pairAgree {s t : State} {pc : BitVec 64} {w : BitVec 32} {x : LdpOffset.Fields}
+
+open IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts
+open IsaWitness.Cycle.Proof.User
+open IsaWitness.Forms.Impl.LdstKit (pbytes2)
+local instance : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StoreLocal.Facts :=
+  IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StoreLocal_Facts
+
+theorem storeAgree {s t : State} {pc : BitVec 64} {w : BitVec 32} {x : StpOffset.Fields}
+    (r : Ready s pc w) (cf : classifyForm w = some StpOffset.form) (enc : StpOffset.encode x = w)
+    (sf : x.sf = 1#1) (ov : StpOffset.ovST x = false)
+    (site : siteStpOffHalf w x (seeReset s)) (cyc : UserCycle Rat fullInventory s t) :
+    Agree g4Locs (seeReset s).regs t.regs := by
+  obtain ⟨c, a, f, B⟩ := r.start
+  have H := B.H
+  rw [← canon_eq_full I₀ rfl] at H
+  have hend := kit_hend_of (w := w) H B.hcs B.hWR B.hRS cyc.1
+  have hf := hfw_of_fetch B.hfetch
+  obtain ⟨sExec, st, t1, sMid, ⟨sF, drawn, hre⟩, _, est, _, post, _, hm, _, ha⟩ :=
+    KitStp.stpOff_instr I₀ rfl IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
+      ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+        IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
+      (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+      H cyc _ hf cf x enc sf ov IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
+      (fun a b => b.regs = a.regs) (fun s0 hr => by
+        obtain ⟨bt, sp, lse, _, ready⟩ := site s0 hr
+        refine ⟨bt, sp, lse, fun u D e m => ?_⟩
+        obtain ⟨hw, al⟩ := ready u D e m
+        rw [← e]
+        obtain ⟨v, run, mem⟩ := KitStore.writePCallHalf_post hw rfl rfl al
+          (KitStp.stpData x.Rt x.Rt2 u.regs)
+        exact ⟨v, run, mem.1⟩) InstrFrame.endFp hend
+  have first : Agree g4Locs (seeReset s).regs sExec.regs :=
+    InstrFrame.reachExec_agree g4Locs_reach IsaWitness.Export.S4.s4_fetchInstr (reachFetchHyp H) hre
+  intro l hl
+  have ini : Agree [l] (seeReset s).regs sExec.regs := by
+    intro z hz
+    rw [List.mem_singleton.mp hz]
+    exact first l hl
+  have se : Agree [l] sExec.regs st.regs := by
+    rw [est]
+    exact agree_of_restore (IsaWitness.Forms.Impl.BtiStep.see_frames _ _) (by
+      have ok : ∀ z ∈ g4Locs, ∀ y ∈ IsaWitness.Forms.Impl.BtiStep.seeFootprint, y.overlaps z = false :=
+        by decide +kernel
+      exact ok l hl)
+  have mid : Agree [l] st.regs sMid.regs := by
+    rw [hm, post]
+    unfold KitStp.stpRegs
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    split
+    · exact agree_of_restore (IsaWitness.Forms.Impl.LdstKit.spe_frames _) (by
+        have ok : ∀ z ∈ g4Locs, ∀ y ∈ IsaWitness.Forms.Impl.LdstKit.speFp, y.overlaps z = false :=
+          by decide +kernel
+        exact ok l hl)
+    · exact agree_refl
+  exact agree_trans ini (agree_trans se (agree_trans mid
+    (ha l (g4Locs_end l hl)))) l (List.mem_singleton_self l)
+
+theorem pairAgreeBase {s t : State} {pc : BitVec 64} {w : BitVec 32} {x : LdpOffset.Fields}
     {lo hi : BitVec 64} (r : Ready s pc w) (g : PairGuard s w x lo hi)
-    (rn : x.Rn.toNat ≠ 31) (tc : LdpOffset.tc x = true) (cyc : UserCycle Rat fullInventory s t) :
+    (cyc : UserCycle Rat fullInventory s t) :
     Agree g4Locs (seeReset s).regs t.regs := by
   obtain ⟨c, a, f, B⟩ := r.start
   have H := B.H
@@ -91,18 +149,47 @@ theorem pairAgree {s t : State} {pc : BitVec 64} {w : BitVec 32} {x : LdpOffset.
     IsaWitness.Export.S4.s4_fetchInstr x lo hi w B.H g.bt g.sp g.view
   have hend := kit_hend_of (w := w) H B.hcs B.hWR B.hRS cyc.1
   have hf := hfw_of_fetch B.hfetch
-  have ha := ldp_agreeR I₀ rfl IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
-    ⟨IsaWitness.Export.CallNoSee.primNoSee_call
-      IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
-    H cyc r.el _ hf g.cf x g.enc g.sf g.ov rn IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
-    g.rt g.rt2 lo hi (fun s0 hr => by
-      obtain ⟨bt, _, lse, be, bind, read⟩ := site s0 hr
-      refine ⟨bt, lse, be, ?_, ?_⟩
-      · simpa [KitLdpPost.baseVal, rn] using bind
-      · simpa [KitLdpPost.baseVal, rn, tc] using read) hend
-  exact fun l hl => ha l (by revert l; decide +kernel) (by revert l; decide +kernel)
-    (by revert l; decide +kernel) l (List.mem_singleton_self l)
+  obtain ⟨sExec,st,t1,sMid,v,⟨sF,drawn,hre⟩,_,est,_,post,_,hm,_,ha⟩ :=
+    KitLdpSp.ldp_instrB I₀ rfl IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
+      ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+        IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
+      (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+      H cyc _ hf g.cf x g.enc g.sf g.ov IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
+      (fun _ a b => b.regs = a.regs) (fun s0 hr => by
+        obtain ⟨bt,sp,lse,_,_,read⟩ := site s0 hr
+        refine ⟨bt,sp,lse,fun u D e m => ?_⟩
+        obtain ⟨v,t,run,hp⟩ := plannedRead_run (read u D e m)
+        exact ⟨v,t,run,hp.1⟩) InstrFrame.endFp hend
+  have first : Agree g4Locs (seeReset s).regs sExec.regs :=
+    InstrFrame.reachExec_agree g4Locs_reach IsaWitness.Export.S4.s4_fetchInstr (reachFetchHyp H) hre
+  intro l hl
+  have ini : Agree [l] (seeReset s).regs sExec.regs := by
+    intro z hz
+    rw [List.mem_singleton.mp hz]
+    exact first l hl
+  have se : Agree [l] sExec.regs st.regs := by
+    rw [est]
+    exact agree_of_restore (IsaWitness.Forms.Impl.BtiStep.see_frames _ _) (by
+      have ok : ∀ z ∈ g4Locs, ∀ y ∈ IsaWitness.Forms.Impl.BtiStep.seeFootprint, y.overlaps z = false :=
+        by decide +kernel
+      exact ok l hl)
+  have mid : Agree [l] st.regs sMid.regs := by
+    rw [hm,post]
+    apply agree_pairRegs
+    · have ok : ∀ z ∈ g4Locs, ∀ i, (Loc.gpr i).overlaps z = false := by decide +kernel
+      exact ok l hl
+    have ok : ∀ z ∈ g4Locs, ∀ y ∈ IsaWitness.Forms.Impl.LdstKit.speFp, y.overlaps z = false :=
+      by decide +kernel
+    exact ok l hl
+  exact agree_trans ini (agree_trans se (agree_trans mid
+    (ha l (g4Locs_end l hl)))) l (List.mem_singleton_self l)
+
+theorem pairAgree {s t : State} {pc : BitVec 64} {w : BitVec 32} {x : LdpOffset.Fields}
+    {lo hi : BitVec 64} (r : Ready s pc w) (g : PairGuard s w x lo hi)
+    (_rn : x.Rn.toNat ≠ 31) (_tc : LdpOffset.tc x = true) (cyc : UserCycle Rat fullInventory s t) :
+    Agree g4Locs (seeReset s).regs t.regs :=
+  pairAgreeBase r g cyc
+
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser

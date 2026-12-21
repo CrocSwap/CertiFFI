@@ -34,31 +34,34 @@ open IsaWitness.Forms.TwoRun
 def retFields : Forms.Branch.RET.data.Fields := { Rn := 30#5 }
 
 set_option maxRecDepth 100000 in
-theorem word7_decodeExecute_spair (sec : Nat → Prop) (r0 : Regs)
+theorem ret_decodeExecute_spair (g : Nat → Bool)
+    (lo : ∀ l ∈ kernelPub (callerGpr (fun _ => true) 7), l ∈ kernelPub g)
+    (hiPub : ∀ l ∈ kernelPub g, l ∈ kernelPub (scIsZeroSecGpr 0))
+    (sec : Nat → Prop) (r0 : Regs)
     (D E I : State → Prop) (hi : RetStepInvF I)
     (hd : ∀ s, D s → I s ∧ Register.SEE.get s.regs = -1)
     (he : ∀ s, I s → EndCore s ∧ E s) :
     SPairM eraseValue
-      (kernelDLab (callerGpr hidden 7) sec (CtScIsZero.words 7) r0 D)
-      (kernelDLab (callerGpr hidden 7) sec (CtScIsZero.words 7) r0 D)
-      (kernelELab (callerGpr hidden 8) sec E) Eq
+      (kernelDLab g sec (CtScIsZero.words 7) r0 D)
+      (kernelDLab g sec (CtScIsZero.words 7) r0 D)
+      (kernelELab g sec E) Eq
       (__DecodeExecute (real := Rat) .__A64 (CtScIsZero.words 7) : SailM Unit)
       (__DecodeExecute (real := Rat) .__A64 (CtScIsZero.words 7)) := by
-  let A := kernelDLab (callerGpr hidden 7) sec (CtScIsZero.words 7) r0 D
+  let A := kernelDLab g sec (CtScIsZero.words 7) r0 D
   have enc : Forms.Branch.RET.data.encode retFields = CtScIsZero.words 7 := by decide +kernel
   have hp := retWord_spairPF (er := eraseValue) (real := Rat)
-    (P := kernelPub (callerGpr hidden 7)) (pubMem := fun p => ¬ sec p)
+    (P := kernelPub g) (pubMem := fun p => ¬ sec p)
     (R := A.sinv) retFields hi (fun s h => (hd s h.2.2).2)
-    (callerPub_sup hidden 7 _ (by decide +kernel)) (kernelPub_pc _)
-    (fun l hl => (by decide +kernel : ∀ l ∈ kernelPub (scIsZeroSecGpr 7),
-      IsaWitness.Forms.TwoRun.isVlow l = false) l (callerPub_sub hidden 7 l hl))
-    (fun _ => callerPub_sup hidden 7 _ (by decide +kernel : Loc.gpr 30 ∈ kernelPub (callerGpr (fun _ => true) 7)))
-    (by intro l hl; apply callerPub_sup hidden 7; revert l; decide +kernel)
-    (by intro l hl; apply callerPub_sup hidden 7; revert l; decide +kernel)
-    (callerPub_sup hidden 7 _ (by decide +kernel))
+    (lo _ (by decide +kernel)) (kernelPub_pc _)
+    (fun l hl => (by decide +kernel : ∀ l ∈ kernelPub (scIsZeroSecGpr 0),
+      IsaWitness.Forms.TwoRun.isVlow l = false) l (hiPub l hl))
+    (fun _ => lo _ (by decide +kernel : Loc.gpr 30 ∈ kernelPub (callerGpr (fun _ => true) 7)))
+    (by intro l hl; apply lo; revert l; decide +kernel)
+    (by intro l hl; apply lo; revert l; decide +kernel)
+    (lo _ (by decide +kernel))
     (by
       intro l hl
-      have hh := callerPub_sub hidden 7 l hl
+      have hh := hiPub l hl
       clear hl
       revert l
       decide +kernel)
@@ -73,6 +76,19 @@ theorem word7_decodeExecute_spair (sec : Nat → Prop) (r0 : Regs)
     exact ⟨⟨h.1.regs, h.1.choice, h.1.occ, h.1.mem, trivial, trivial⟩, h.2.1.2, h.2.2.2⟩
   · intro s t h
     exact ⟨⟨h.1.regs, h.1.choice, h.1.occ, h.1.mem, trivial, trivial⟩, he s h.2.1, he t h.2.2⟩
+
+theorem word7_decodeExecute_spair (sec : Nat → Prop) (r0 : Regs)
+    (D E I : State → Prop) (hi : RetStepInvF I)
+    (hd : ∀ s, D s → I s ∧ Register.SEE.get s.regs = -1)
+    (he : ∀ s, I s → EndCore s ∧ E s) :
+    SPairM eraseValue
+      (kernelDLab (callerGpr hidden 7) sec (CtScIsZero.words 7) r0 D)
+      (kernelDLab (callerGpr hidden 7) sec (CtScIsZero.words 7) r0 D)
+      (kernelELab (callerGpr hidden 8) sec E) Eq
+      (__DecodeExecute (real := Rat) .__A64 (CtScIsZero.words 7) : SailM Unit)
+      (__DecodeExecute (real := Rat) .__A64 (CtScIsZero.words 7)) := by
+  refine ret_decodeExecute_spair _ (callerPub_sup hidden 7) ?_ sec r0 D E I hi hd he
+  exact kernelPub_mono (by intro i h; simp [scIsZeroSecGpr] at h; simp [callerGpr, scIsZeroSecGpr, h])
 
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0LdpCard
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit (WalkBaseM)

@@ -233,9 +233,13 @@ theorem end6 {r0 : Regs} {s : State} (h : LoadInv r0 s)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export
 attribute [local instance] SveV1Closed.modelFacts_ForArch
 
-def extraAt (r0 : Regs) (sec : Nat → Prop) (k : Nat) (s : State) : Prop :=
-  LoadInv r0 s ∧ AluExtra s ∧ (k < 2 → LdpReadFacts (fun p => ¬ sec p) (pairFields k) s) ∧
-    (s.regs.«__ThisInstrEnc» ≠ .__T16) ∧ (k = 7 → featureAt s.regs .FEAT_BRBE = false)
+def extraFor (r0 : Regs) (sec : Nat → Prop) (x : Forms.LoadStore.LdpOffset.Fields)
+    (load ret : Prop) (s : State) : Prop :=
+  LoadInv r0 s ∧ AluExtra s ∧ (load → LdpReadFacts (fun p => ¬ sec p) x s) ∧
+    (s.regs.«__ThisInstrEnc» ≠ .__T16) ∧ (ret → featureAt s.regs .FEAT_BRBE = false)
+
+def extraAt (r0 : Regs) (sec : Nat → Prop) (k : Nat) : State → Prop :=
+  extraFor r0 sec (pairFields k) (k < 2) (k = 7)
 
 def pairedAt (sec : Nat → Prop) (r0 : Regs) (k : Nat) : Prop :=
   SPairM eraseValue
@@ -245,7 +249,16 @@ def pairedAt (sec : Nat → Prop) (r0 : Regs) (k : Nat) : Prop :=
     (__DecodeExecute (real := Rat) .__A64 (CtScIsZero.words k) : SailM Unit)
     (__DecodeExecute (real := Rat) .__A64 (CtScIsZero.words k))
 
-theorem ret_pair (sec : Nat → Prop) (r0 : Regs) : pairedAt hidden sec r0 7 := by
+theorem ret_pair_between (g : Nat → Bool)
+    (lo : ∀ l ∈ kernelPub (callerGpr (fun _ => true) 7), l ∈ kernelPub g)
+    (hiPub : ∀ l ∈ kernelPub g, l ∈ kernelPub (scIsZeroSecGpr 0))
+    (sec : Nat → Prop) (r0 : Regs) :
+    SPairM eraseValue
+      (kernelDLab g sec (CtScIsZero.words 7) r0 (extraAt r0 sec 7))
+      (kernelDLab g sec (CtScIsZero.words 7) r0 (extraAt r0 sec 7))
+      (kernelELab g sec (fun _ => True)) Eq
+      (__DecodeExecute (real := Rat) .__A64 (CtScIsZero.words 7) : SailM Unit)
+      (__DecodeExecute (real := Rat) .__A64 (CtScIsZero.words 7)) := by
   let I := fun s : State => StepReady s ∧ IsaWitness.Forms.TwoRun.ProfInv s.regs ∧
     ImplementationParametersWellFormed s.regs ∧ CensusReady s.regs ∧
     featureAt s.regs .FEAT_PMUv3_ICNTR = false ∧ NonSecureCycle s.regs ∧
@@ -267,12 +280,16 @@ theorem ret_pair (sec : Nat → Prop) (r0 : Regs) : pairedAt hidden sec r0 7 := 
     · exact fun _ h => h.2.2.2.2.2.2
     · exact fun _ h => h.2.2.1
     · exact fun _ h => h.2.2.2.1
-  refine word7_decodeExecute_spair hidden sec r0 _ _ I hi ?_ ?_
+  refine ret_decodeExecute_spair g lo hiPub sec r0 _ _ I hi ?_ ?_
   · intro s hs
     obtain ⟨prof, see, impl, census⟩ := hs.2.1
     exact ⟨⟨hs.1.ready, prof, impl, census, hs.1.icntr, hs.1.ns, hs.2.2.2.2 rfl⟩, see⟩
   · intro s h
     exact ⟨⟨h.1.off, h.1.user, h.2.2.2.2.1, h.2.2.2.2.2.1⟩, trivial⟩
+
+theorem ret_pair (sec : Nat → Prop) (r0 : Regs) : pairedAt hidden sec r0 7 := by
+  refine ret_pair_between _ (callerPub_sup hidden 7) ?_ sec r0
+  exact kernelPub_mono (by intro i h; simp [scIsZeroSecGpr] at h; simp [callerGpr, scIsZeroSecGpr, h])
 
 theorem paired_all (sec : Nat → Prop) (r0 : Regs) (k : Nat) (hk : k < 8) :
     pairedAt hidden sec r0 k := by
@@ -395,37 +412,40 @@ open CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0AsmFrame
 open ObsKeepFacts
 open IsaWitness.Std.Translate IsaWitness.ModelIface.Step.TwoRun
 
-theorem extra_keep {r0 : Regs} {sec : Nat → Prop} {k : Nat} {s t : State}
-    (h : extraAt r0 sec k s) (hk : ObsKeep s t) (wc : WordCore (CtScIsZero.words k) t)
+theorem extra_keep {r0 : Regs} {sec : Nat → Prop} {x : Forms.LoadStore.LdpOffset.Fields}
+    {load ret : Prop} {w : BitVec 32} {s t : State}
+    (h : extraFor r0 sec x load ret s) (hk : ObsKeep s t) (wc : WordCore w t)
     (enc : t.regs.«__ThisInstrEnc» ≠ .__T16)
-    (carry : LdpReadFacts (fun p => ¬ sec p) (pairFields k) s →
-      LdpReadFacts (fun p => ¬ sec p) (pairFields k) t) :
-    extraAt r0 sec k t := by
+    (carry : LdpReadFacts (fun p => ¬ sec p) x s →
+      LdpReadFacts (fun p => ¬ sec p) x t) :
+    extraFor r0 sec x load ret t := by
   have a : AluExtra t :=
     ⟨⟨wc.btype, (featureAt_of_obsKeep hk _).trans h.2.1.1.2⟩, hk.see.trans h.2.1.2.1,
       implParams_of_obsKeep hk h.2.1.2.2.1, census_of_obsKeep hk h.2.1.2.2.2⟩
   refine ⟨load_of_core wc (walkBaseM_obs hk h.1.walk) a, a, fun lt => carry (h.2.2.1 lt),
     enc, fun eq => (featureAt_of_obsKeep hk _).trans (h.2.2.2.2 eq)⟩
 
-theorem extra_reg {r0 : Regs} {sec : Nat → Prop} {k : Nat} {s t : State}
-    (h : extraAt r0 sec k s) (hk : ObsKeep s t) (hm : t.mem = s.mem)
+theorem extra_reg {r0 : Regs} {sec : Nat → Prop} {x : Forms.LoadStore.LdpOffset.Fields}
+    {load ret : Prop} {w : BitVec 32} {s t : State}
+    (h : extraFor r0 sec x load ret s) (hk : ObsKeep s t) (hm : t.mem = s.mem)
     (he : t.regs.«__ThisInstrEnc» = s.regs.«__ThisInstrEnc» ∨ t.regs.«__ThisInstrEnc» = .__A64)
-    (wc : WordCore (CtScIsZero.words k) t) : extraAt r0 sec k t := by
+    (wc : WordCore w t) : extraFor r0 sec x load ret t := by
   refine extra_keep h hk wc ?_ (fun x =>
     LdpFactsObs.ldpReadFacts_obsKeep hk hm he h.2.2.2.1 wc (va_eq hk _) x)
   rcases he with e | e
   · rw [e]; exact h.2.2.2.1
   · rw [e]; intro heq; cases heq
 
-theorem extra_fetch {r0 : Regs} {sec : Nat → Prop} {k : Nat} {s t : State}
+theorem extra_fetch {r0 : Regs} {sec : Nat → Prop} {x : Forms.LoadStore.LdpOffset.Fields}
+    {load ret : Prop} {w : BitVec 32} {s t : State}
     {c : Cfg} {pa : Nat} {upd : Option LeafUpdate}
-    (h : extraAt r0 sec k s) (hk : ObsKeep s t)
+    (h : extraFor r0 sec x load ret s) (hk : ObsKeep s t)
     (hc : cfgAt { s with regs := fetchInstrRegs s.regs none } s.regs._PC = some c)
     (hok : okResult (translate c (memOf s) fetchAccess s.regs._PC) = some (pa, upd))
     (hr : t.regs = fetchInstrRegs s.regs
       (fetchInstrGp (translate c (memOf s) fetchAccess s.regs._PC)))
     (hm : t.mem = applyUpdate c.ee s.mem upd)
-    (wc : WordCore (CtScIsZero.words k) t) : extraAt r0 sec k t := by
+    (wc : WordCore w t) : extraFor r0 sec x load ret t := by
   refine extra_keep h hk wc ?_ (fun x =>
     LdpFactsObs.ldpReadFacts_fetchObs hk hc hok hr hm h.2.2.2.1 wc (va_eq hk _) x)
   rw [hr, LdpFactsObs.fetchInstrRegs_enc]
@@ -436,30 +456,41 @@ open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0T6 (ct0V_of_wo
 open CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CtScIsZeroBlocks
 
-def Authority (sec : Nat → Prop) (r0 : Regs) (k : Nat) (s : State) : Prop :=
-  (kernelDLab (callerGpr hidden k) sec (CtScIsZero.words k) r0 (extraAt r0 sec k)).sinv (seeReset s) ∧
-  FetchReady (fun p => ¬ sec p) (seeReset s)
+def AuthorityFor (sec : Nat → Prop) (r0 : Regs) (mask : Nat → Bool) (w : BitVec 32)
+    (D : State → Prop) (s : State) : Prop :=
+  (kernelDLab mask sec w r0 D).sinv (seeReset s) ∧ FetchReady (fun p => ¬ sec p) (seeReset s)
 
-def certOfAuthority (E : Env) (good : E.Safe) (det : CodeDet E.code)
-    {base retPC : BitVec 64} {retW : BitVec 32}
-    (code : CodeAt E base) (back : E.code retPC retW)
-    (sec : Nat → Prop) (r0 : Regs)
-    (P : State → Prop) (start : ∀ s, P s → scIsZeroStart E base retPC s)
-    (auth : ∀ k, k < 8 → ∀ s, reached P k s → Authority hidden sec r0 k s) :
-    CT0FnCert [CtScIsZero.listing]
-      (kernelLLab (callerGpr hidden 0) sec (reached P 0))
-      (kernelLLab (callerGpr hidden 8) sec (reached P 8)) := by
-  let L := fun k => kernelLLab (callerGpr hidden k) sec (reached P k)
-  refine CT0FnCert.straightLeaf CtScIsZero.ct1_spec L 8 ?_
+def Authority (sec : Nat → Prop) (r0 : Regs) (k : Nat) : State → Prop :=
+  AuthorityFor sec r0 (callerGpr hidden k) (CtScIsZero.words k) (extraAt r0 sec k)
+
+/-- Straight-line transport for register operations, offset loads and a final return. -/
+def leafCert {txt : Listing.Text} (spec : TwoRunTable.CT1ListingSpec txt)
+    (mask : Nat → Nat → Bool) (mono : ∀ k, k < txt.count → ∀ i, mask k i = true → mask (k+1) i = true)
+    (sec : Nat → Prop) (r0 : Regs) (P : State → Prop)
+    (x : Nat → Forms.LoadStore.LdpOffset.Fields) (load ret : Nat → Prop)
+    (prog : ∀ k, k < txt.count → ∀ s, reached P k s → ∃ t, UserCycle Rat fullInventory s t)
+    (auth : ∀ k, k < txt.count → ∀ s, reached P k s →
+      AuthorityFor sec r0 (mask k) (txt.words k) (extraFor r0 sec (x k) (load k) (ret k)) s)
+    (decode : ∀ k, k < txt.count →
+      let D := kernelDLab (mask k) sec (txt.words k) r0 (extraFor r0 sec (x k) (load k) (ret k))
+      SPairM eraseValue D D (kernelELab (mask (k+1)) sec (fun _ => True)) Eq
+        (__DecodeExecute (real := Rat) .__A64 (txt.words k) : SailM Unit)
+        (__DecodeExecute (real := Rat) .__A64 (txt.words k)) ∧
+      ∀ s, D.sinv s → ∃ t, (__DecodeExecute (real := Rat) .__A64 (txt.words k) : SailM Unit) s = .ok () t) :
+    CT0FnCert [txt] (kernelLLab (mask 0) sec (reached P 0))
+      (kernelLLab (mask txt.count) sec (reached P txt.count)) := by
+  let extra := fun k => extraFor r0 sec (x k) (load k) (ret k)
+  let L := fun k => kernelLLab (mask k) sec (reached P k)
+  refine CT0FnCert.straightLeaf spec L txt.count ?_
   intro k hk
-  let D := kernelDLab (callerGpr hidden k) sec (CtScIsZero.words k) r0 (extraAt r0 sec k)
-  let B := kernelELab (callerGpr hidden (k+1)) sec (fun _ => True)
+  let D := kernelDLab (mask k) sec (txt.words k) r0 (extra k)
+  let B := kernelELab (mask (k+1)) sec (fun _ => True)
   apply lockstepCert_of_ct0ClaimV_one (L := fun i => L (k + i))
   refine ct0ClaimV_iff.mpr ?_
   have hh := ct0V_of_words (real := Rat) (inv := fullInventory)
     (L := fun i => L (k + i)) (D := fun _ => D) (E := fun _ => B)
-    (w := fun _ => CtScIsZero.words k) (N := 1)
-    (fun _ _ => paired_all hidden sec r0 k hk) (fun _ _ => ok_all hidden sec r0 k hk)
+    (w := fun _ => txt.words k) (N := 1)
+    (fun _ _ => (decode k hk).1) (fun _ _ => (decode k hk).2)
     (by
       intro i hi s t h
       have : i = 0 := by omega
@@ -473,14 +504,14 @@ def certOfAuthority (E : Env) (good : E.Safe) (det : CodeDet E.code)
         subst i
         intro s hs
         obtain ⟨a, ha, run⟩ := hs
-        exact scIsZero_progress E good det code back k hk s ⟨a, start a ha, run⟩)
+        exact prog k hk s ⟨a, ha, run⟩)
     (by intro i hi; have : i = 0 := by omega
         subst i; rfl)
     (by
       intro i hi s t h
       have : i = 0 := by omega
       subst i
-      exact ⟨fun l hl => h.regs l (kernelPub_mono (callerGpr_mono hidden k hk) l hl),
+      exact ⟨fun l hl => h.regs l (kernelPub_mono (mono k hk) l hl),
         h.choice, h.occ, h.mem, trivial, trivial⟩)
     (fun _ _ _ => trivial) (fun _ _ _ _ => trivial)
     (fun _ _ _ h => h.1) (fun _ _ _ h => h.1)
@@ -490,6 +521,21 @@ def certOfAuthority (E : Env) (good : E.Safe) (det : CodeDet E.code)
     (fun _ _ => kernelPub_pc _) (fun _ _ => kernelPub_ok _) (fun _ _ => kernelPub_ok _)
     (fun _ _ => kernelPub_ctl _) (fun _ _ => kernelPub_bound _) (fun _ _ => kernelPub_bound _)
   exact hh.2
+
+def certOfAuthority (E : Env) (good : E.Safe) (det : CodeDet E.code)
+    {base retPC : BitVec 64} {retW : BitVec 32}
+    (code : CodeAt E base) (back : E.code retPC retW)
+    (sec : Nat → Prop) (r0 : Regs)
+    (P : State → Prop) (start : ∀ s, P s → scIsZeroStart E base retPC s)
+    (auth : ∀ k, k < 8 → ∀ s, reached P k s → Authority hidden sec r0 k s) :
+    CT0FnCert [CtScIsZero.listing]
+      (kernelLLab (callerGpr hidden 0) sec (reached P 0))
+      (kernelLLab (callerGpr hidden 8) sec (reached P 8)) := by
+  refine leafCert CtScIsZero.ct1_spec (callerGpr hidden) (callerGpr_mono hidden)
+    sec r0 P pairFields (fun k => k < 2) (fun k => k = 7) ?_ auth
+    (fun k hk => ⟨paired_all hidden sec r0 k hk, ok_all hidden sec r0 k hk⟩)
+  rintro k hk s ⟨a, ha, run⟩
+  exact scIsZero_progress E good det code back k hk s ⟨a, start a ha, run⟩
 
 open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk (ldpVA)
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit (WalkBaseM)
@@ -511,12 +557,13 @@ structure PairSource (u : State) (va : BitVec 64) : Prop where
   bytes : ∀ i < 16, (el0ReadByte? u (va + BitVec.ofNat 64 i)).isSome
   normal : ∀ i < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf u (va + BitVec.ofNat 64 i)
 
-theorem authority_of_cursor {sec : Nat → Prop} {r0 : Regs} {k : Nat} {s : State}
-    {E : Env} {pc : BitVec 64} (cur : Cursor E.code s pc (CtScIsZero.words k))
+theorem authorityFor_cursor {sec : Nat → Prop} {r0 : Regs} {x : Forms.LoadStore.LdpOffset.Fields}
+    {load ret : Prop} {w : BitVec 32} {mask : Nat → Bool} {s : State}
+    {E : Env} {pc : BitVec 64} (cur : Cursor E.code s pc w)
     (p : Physical sec r0 (seeReset s))
-    (ld : k < 2 → PairSource (seeReset s) (ldpVA (pairFields k) (seeReset s).regs))
+    (ld : load → PairSource (seeReset s) (ldpVA x (seeReset s).regs))
     :
-    Authority hidden sec r0 k s := by
+    AuthorityFor sec r0 mask w (extraFor r0 sec x load ret) s := by
   obtain ⟨c, a, f, b⟩ := cur.ready.start
   have H := b.H
   obtain ⟨b0,b1,b2,b3,eq,code⟩ := cur.ready.code
@@ -526,7 +573,7 @@ theorem authority_of_cursor {sec : Nat → Prop} {r0 : Regs} {k : Nat} {s : Stat
     refine LineCert.FetchReadyOfReady.fetchReady_of_s3 _ H
       (CodeFetchView.fetchWord_of_code code) ?_ p.tab p.code p.regime
     rw [pcEq]; exact cur.ready.aligned
-  have w : WordCore (CtScIsZero.words k) (seeReset s) :=
+  have w : WordCore w (seeReset s) :=
     ⟨⟨b0,b1,b2,b3,code,eq⟩, H.ready.cfg.debugOff, ⟨H.ready.el0, H.ready.aarch64,
       H.ready.noAArch32Above, H.ready.securityEncoding, H.ready.aa64el0, H.ready.census.pmuCounters⟩,
       H.intCfg.2.1, cur.ready.quiet, H.syncCfg.2.1, H.hnoReset, H.ready.cfg.cycleReady.edesrZero,
@@ -539,6 +586,14 @@ theorem authority_of_cursor {sec : Nat → Prop} {r0 : Regs} {k : Nat} {s : Stat
   have src := ld h
   exact ⟨TwoRunLdpScope.ldpScope_of_ready fr H p.enc _ src.aligned src.low, H.hdataBacked,
     cur.sep, H.memCfg.lse2, src.low, src.bytes, src.normal⟩
+
+theorem authority_of_cursor {sec : Nat → Prop} {r0 : Regs} {k : Nat} {s : State}
+    {E : Env} {pc : BitVec 64} (cur : Cursor E.code s pc (CtScIsZero.words k))
+    (p : Physical sec r0 (seeReset s))
+    (ld : k < 2 → PairSource (seeReset s) (ldpVA (pairFields k) (seeReset s).regs))
+    :
+    Authority hidden sec r0 k s := by
+  exact authorityFor_cursor (E := E) cur p ld
 
 open CertiFFI.Card.Rules.Std.Cycle (RunG)
 
@@ -553,7 +608,7 @@ theorem same_run {n : Nat} {a s t : State}
       cases userCycle_det h h'
       exact ih tail
 
-private theorem sourceOfRead {a s : State} {g : Vector (BitVec 64) 31} {sp va : BitVec 64}
+theorem sourceOfRead {a s : State} {g : Vector (BitVec 64) 31} {sp va : BitVec 64}
     {fl : Option (BitVec 4)} {V : Bytes} {d : BitVec (16 * 8)}
     (st : atState a g sp fl V s) (h : ReadOK a V va 16 d)
     (al : va.toNat % 8 = 0) : PairSource (seeReset s) va := by
@@ -611,14 +666,14 @@ theorem prefixFacts {E : Env} (good : E.Safe) (det : CodeDet E.code)
 
 attribute [local instance] SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Translate_PropsWalk
 
-structure PublicImage (sec : Nat → Prop) (base : BitVec 64) (s : State) : Prop where
+structure ImageAt (sec : Nat → Prop) (addr : Nat → BitVec 64) (count : Nat) (s : State) : Prop where
   tables : TablesPublic (fun p => ¬ sec p) s
-  image : ∀ k < 8, ∃ c pa upd, cfgAt s (pcAt base k) = some c ∧ c.regime = .Regime_EL20 ∧
-    okResult (translate c (memOf s) fetchAccess (pcAt base k)) = some (pa, upd) ∧
+  image : ∀ k < count, ∃ c pa upd, cfgAt s (addr k) = some c ∧ c.regime = .Regime_EL20 ∧
+    okResult (translate c (memOf s) fetchAccess (addr k)) = some (pa, upd) ∧
     ∀ i < 4, ¬ sec (pa + i)
 
-theorem PublicImage.transport {sec : Nat → Prop} {base : BitVec 64} {s t : State}
-    (h : PublicImage sec base s) (w : Walks s t) : PublicImage sec base t := by
+theorem ImageAt.transport {sec : Nat → Prop} {addr : Nat → BitVec 64} {count : Nat} {s t : State}
+    (h : ImageAt sec addr count s) (w : Walks s t) : ImageAt sec addr count t := by
   induction w with
   | refl => exact h
   | @snoc b d front hop ih =>
@@ -629,16 +684,16 @@ theorem PublicImage.transport {sec : Nat → Prop} {base : BitVec 64} {s t : Sta
       exact ih.tables va c acc hc p hp i hi
     · intro k hk
       obtain ⟨c, pa, upd, cfg, reg, ok, pub⟩ := ih.image k hk
-      have succ := SvebCycleTaken.fetch_ok_step c (memOf b) (memOf d) (pcAt base k)
+      have succ := SvebCycleTaken.fetch_ok_step c (memOf b) (memOf d) (addr k)
         (hop.1.2.2.1 _ _ fetchAccess cfg) (Option.isSome_iff_exists.mpr ⟨_, ok⟩)
       obtain ⟨⟨p, u⟩, ok'⟩ := Option.isSome_iff_exists.mp succ
       have eq := CertiFFI.Card.Rules.Release.TwoRun.okResult_pa_eq_of_taken2
         (S3RebuildMem.takenInv_refl b) hop.1 cfg cfg ok ok'
       exact ⟨c, p, u, (hop.2 _).trans cfg, reg, ok', eq.symm ▸ pub⟩
 
-theorem physicalOfImage {sec : Nat → Prop} {base : BitVec 64} {s : State} {r0 : Regs}
-    {k : Nat} (hk : k < 8) (pc : s.regs._PC = pcAt base k)
-    (h : PublicImage sec base s) (walk : WalkBaseM r0 s)
+theorem physicalOfImageAt {sec : Nat → Prop} {addr : Nat → BitVec 64} {count : Nat} {s : State} {r0 : Regs}
+    {k : Nat} (hk : k < count) (pc : s.regs._PC = addr k)
+    (h : ImageAt sec addr count s) (walk : WalkBaseM r0 s)
     (ic : featureAt s.regs .FEAT_PMUv3_ICNTR = false)
     (gcs : featureAt s.regs .FEAT_GCS = false)
     (enc : s.regs.«__ThisInstrEnc» ≠ .__T16) : Physical sec r0 s := by
@@ -659,6 +714,18 @@ theorem physicalOfImage {sec : Nat → Prop} {base : BitVec 64} {s : State} {r0 
     rw [cfg] at hc
     cases hc
     exact reg
+
+abbrev PublicImage (sec : Nat → Prop) (base : BitVec 64) :=
+  ImageAt sec (pcAt base) 8
+
+theorem physicalOfImage {sec : Nat → Prop} {base : BitVec 64} {s : State} {r0 : Regs}
+    {k : Nat} (hk : k < 8) (pc : s.regs._PC = pcAt base k)
+    (h : PublicImage sec base s) (walk : WalkBaseM r0 s)
+    (ic : featureAt s.regs .FEAT_PMUv3_ICNTR = false)
+    (gcs : featureAt s.regs .FEAT_GCS = false)
+    (enc : s.regs.«__ThisInstrEnc» ≠ .__T16) : Physical sec r0 s := by
+  exact physicalOfImageAt hk pc h walk ic gcs enc
+
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsZero
 end

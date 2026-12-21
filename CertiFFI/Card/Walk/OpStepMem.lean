@@ -123,6 +123,28 @@ private theorem patch_bytes_of_store {va : BitVec 64} {n : Nat} {v : BitVec (n *
 
 /-! ## Concrete Memory `Op` → `Region.Contract` wrappers -/
 
+theorem stepLdrUTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : LdrImmU.Fields) (d : BitVec (dbytes (LdrImmU.dsz x) * 8))
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some LdrImmU.form)
+    (enc : LdrImmU.encode x = w)
+    (rt : x.Rt.toNat ≠ 31)
+    (addr : baseOf g sp x.Rn + LdrImmU.offset x = b)
+    (hsp : stackOK sp x.Rn)
+    (sz : Table.Width (dbytes (LdrImmU.dsz x)))
+    (read : ReadOK s₀ V b (dbytes (LdrImmU.dsz x)) d)
+    (al : Mem.Store.isAligned b (dbytes (LdrImmU.dsz x)) = true) :
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds x.Rt.toNat
+        (loadVal (LdrImmU.dsz x) (LdrImmU.regsz x) false (Sail.BitVec.castWidth d))) sp fl V) :=
+  contractOfLoadTimed good det mem nextMem hw hnext fun _ _ cur hSt =>
+    ldr cur.ready x cf enc rt d (loadView_of_atState cur hw nr hSt addr hsp sz read al)
+
 theorem stepLdrU {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
@@ -142,8 +164,7 @@ theorem stepLdrU {E : Env} (good : E.Safe) (det : CodeDet E.code)
     Contract E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ (g.setIfInBounds x.Rt.toNat
         (loadVal (LdrImmU.dsz x) (LdrImmU.regsz x) false (Sail.BitVec.castWidth d))) sp fl V) :=
-  contractOfLoad good det mem nextMem hw hnext fun _ _ cur hSt =>
-    ldr cur.ready x cf enc rt d (loadView_of_atState cur hw nr hSt addr hsp sz read al)
+  Timed.forget (stepLdrUTimed good det x d mem nextMem hw nr hnext cf enc rt addr hsp sz read al)
 
 theorem stepLdur {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
@@ -167,6 +188,34 @@ theorem stepLdur {E : Env} (good : E.Safe) (det : CodeDet E.code)
   contractOfLoad good det mem nextMem hw hnext fun _ _ cur hSt =>
     ldur cur.ready x cf enc rt cur.bt d (loadView_of_atState cur hw nr hSt addr hsp sz read al)
 
+theorem stepStrUTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : StrImmU.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some StrImmU.form)
+    (enc : StrImmU.encode x = w)
+    (addr : baseOf g sp x.Rn + StrImmU.offset x = b)
+    (hsp : stackOK sp x.Rn)
+    (sz : Table.Width (dbytes (StrImmU.dsz x)))
+    (wr : WriteOK E s₀ b (dbytes (StrImmU.dsz x)))
+    (al : Mem.Store.isAligned b (dbytes (StrImmU.dsz x)) = true) :
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ g sp fl (patch V b (dbytes (StrImmU.dsz x))
+        (fun j => (Sail.BitVec.castWidth (m := dbytes (StrImmU.dsz x) * 8)
+          (storeData (StrImmU.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+  contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
+    have hva : KitStore.storeVAB x.Rn (StrImmU.offset x) s.regs = b := by
+      change KitLdpPost.baseVal x.Rn s.regs + StrImmU.offset x = b
+      rw [baseVal_of_atState hSt, addr]
+    obtain ⟨t, hc, hel, wp⟩ := strU cur.ready x cf enc
+      (writeGuard_of_atState cur hw nr hSt hva hsp sz wr.access al)
+    rw [hva, storeData_of_atState hSt] at wp
+    exact ⟨t, hc, hel, wp⟩
+
 theorem stepStrU {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
@@ -186,14 +235,7 @@ theorem stepStrU {E : Env} (good : E.Safe) (det : CodeDet E.code)
       (atState s₀ g sp fl (patch V b (dbytes (StrImmU.dsz x))
         (fun j => (Sail.BitVec.castWidth (m := dbytes (StrImmU.dsz x) * 8)
           (storeData (StrImmU.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
-  contractOfStore good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
-    have hva : KitStore.storeVAB x.Rn (StrImmU.offset x) s.regs = b := by
-      change KitLdpPost.baseVal x.Rn s.regs + StrImmU.offset x = b
-      rw [baseVal_of_atState hSt, addr]
-    obtain ⟨t, hc, hel, wp⟩ := strU cur.ready x cf enc
-      (writeGuard_of_atState cur hw nr hSt hva hsp sz wr.access al)
-    rw [hva, storeData_of_atState hSt] at wp
-    exact ⟨t, hc, hel, wp⟩
+  Timed.forget (stepStrUTimed good det x mem nextMem hw nr hnext cf enc addr hsp sz wr al)
 
 theorem stepStur {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
@@ -643,7 +685,7 @@ theorem stepStrPost {E : Env} (good : E.Safe) (det : CodeDet E.code)
 
 /-- `STP Xt1, Xt2, [Xn|SP, #imm]` with 8-byte alignment (D2955: Sail normal-memory half-aligned
 path via `WritePair.stpOffHalfF`), preserving NZCV flags. -/
-theorem stepStpXHalf {E : Env} (good : E.Safe) (det : CodeDet E.code)
+theorem stepStpXHalfTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
@@ -658,7 +700,7 @@ theorem stepStpXHalf {E : Env} (good : E.Safe) (det : CodeDet E.code)
     (hsp : stackOK sp x.Rn)
     (wr : WriteNormalOK E s₀ b 16)
     (al : Mem.Store.isAligned b 8 = true) :
-    Contract E pc nextPC (atState s₀ g sp fl V)
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ g sp fl (patch V b 16 (fun j =>
         (KitStp.stpLE (storeData 64 x.Rt (KitL1.onGpr g))
           (storeData 64 x.Rt2 (KitL1.onGpr g))).extractLsb' (8 * j) 8))) := by
@@ -682,11 +724,32 @@ theorem stepStpXHalf {E : Env} (good : E.Safe) (det : CodeDet E.code)
   have hp : t.regs._PC = nextPC := by rw [r.pc, atPC, hnext]
   obtain ⟨run, hAt'⟩ := stepWrite good mem nextMem atPC cur' hw r.cycle hp
     r.extra r.vec r.frame wr.inW
-  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_,
+  refine ⟨t, .succ r.cycle (.zero _), run, hAt', hSt.1.trans run.walk, ?_, ?_,
     flagsMatch_of_eq hSt.2.2.2.1 hfl.1 hfl.2.1 hfl.2.2.1 hfl.2.2.2, ?_⟩
   · rw [r.gpr, hSt.2.1]
   · rw [r.sp, hSt.2.2.1]
   · exact patch_bytes_of_store wr.access.low hSt.2.2.2.2 r.bytes r.frame
+
+theorem stepStpXHalf {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : StpOffset.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some StpOffset.form)
+    (enc : StpOffset.encode x = w)
+    (sf : x.sf = 1#1) (ov : StpOffset.ovST x = false)
+    (addr : baseOf g sp x.Rn + StpOffset.offset x = b)
+    (hsp : stackOK sp x.Rn)
+    (wr : WriteNormalOK E s₀ b 16)
+    (al : Mem.Store.isAligned b 8 = true) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ g sp fl (patch V b 16 (fun j =>
+        (KitStp.stpLE (storeData 64 x.Rt (KitL1.onGpr g))
+          (storeData 64 x.Rt2 (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+  Timed.forget (stepStpXHalfTimed good det x mem nextMem hw nr hnext cf enc sf ov addr hsp wr al)
 
 /-- Build `LoadWbNormal` from `atState` + `ReadOK` (D2955: no alignment requirement). -/
 theorem loadWbNormal_of_atState {code : Text} {s₀ s : State} {pc : BitVec 64} {w : BitVec 32}
@@ -776,6 +839,34 @@ theorem stepLdrbU {E : Env} (good : E.Safe) (det : CodeDet E.code)
         read (by rw [show dbytes (LdrbImmU.dsz x) = 1 by unfold LdrbImmU.dsz dbytes; decide]; simp [Mem.Store.isAligned, Nat.mod_one]))
 
 /-- `STRB` unsigned-offset (`StrbImmU`) lifted to `Region.Contract`. -/
+theorem stepStrbUTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : StrbImmU.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some StrbImmU.form)
+    (enc : StrbImmU.encode x = w)
+    (addr : baseOf g sp x.Rn + StrbImmU.offset x = b)
+    (hsp : stackOK sp x.Rn)
+    (wr : WriteOK E s₀ b (dbytes (StrbImmU.dsz x))) :
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ g sp fl (patch V b (dbytes (StrbImmU.dsz x))
+        (fun j => (Sail.BitVec.castWidth (m := dbytes (StrbImmU.dsz x) * 8)
+          (storeData (StrbImmU.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+  contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
+    have hva : KitStore.storeVAB x.Rn (StrbImmU.offset x) s.regs = b := by
+      change KitLdpPost.baseVal x.Rn s.regs + StrbImmU.offset x = b
+      rw [baseVal_of_atState hSt, addr]
+    obtain ⟨t, hc, hel, wp⟩ := strbU cur.ready x cf enc
+      (writeGuard_of_atState cur hw nr hSt hva hsp
+        (by unfold StrbImmU.dsz dbytes Table.Width; decide)
+        wr.access (by rw [show dbytes (StrbImmU.dsz x) = 1 by unfold StrbImmU.dsz dbytes; decide]; simp [Mem.Store.isAligned, Nat.mod_one]))
+    rw [hva, storeData_of_atState hSt] at wp
+    exact ⟨t, hc, hel, wp⟩
+
 theorem stepStrbU {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
@@ -793,16 +884,7 @@ theorem stepStrbU {E : Env} (good : E.Safe) (det : CodeDet E.code)
       (atState s₀ g sp fl (patch V b (dbytes (StrbImmU.dsz x))
         (fun j => (Sail.BitVec.castWidth (m := dbytes (StrbImmU.dsz x) * 8)
           (storeData (StrbImmU.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
-  contractOfStore good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
-    have hva : KitStore.storeVAB x.Rn (StrbImmU.offset x) s.regs = b := by
-      change KitLdpPost.baseVal x.Rn s.regs + StrbImmU.offset x = b
-      rw [baseVal_of_atState hSt, addr]
-    obtain ⟨t, hc, hel, wp⟩ := strbU cur.ready x cf enc
-      (writeGuard_of_atState cur hw nr hSt hva hsp
-        (by unfold StrbImmU.dsz dbytes Table.Width; decide)
-        wr.access (by rw [show dbytes (StrbImmU.dsz x) = 1 by unfold StrbImmU.dsz dbytes; decide]; simp [Mem.Store.isAligned, Nat.mod_one]))
-    rw [hva, storeData_of_atState hSt] at wp
-    exact ⟨t, hc, hel, wp⟩
+  Timed.forget (stepStrbUTimed good det x mem nextMem hw nr hnext cf enc addr hsp wr)
 
 /-- `LDRB` post-index (`LdrbImmPost`) lifted to `Region.Contract`. -/
 theorem stepLdrbPost {E : Env} (good : E.Safe) (det : CodeDet E.code)
