@@ -30,11 +30,11 @@ structure Image (E : Env) (base : BitVec 64) : Prop where
 
 private theorem Image.target (im : Image E base) (j : Nat) (hj : j < Gen.CtSha256Compress.count)
     {i : Nat} {imm : BitVec 19}
-    (off : BitVec.ofNat 64 (4 * i) + Sail.BitVec.signExtend (imm ++ 0#2) 64 =
+    (off : Walk.Table.destination (BitVec.ofNat 64 (4 * i)) imm =
       BitVec.ofNat 64 (4 * j)) :
     (Walk.Table.destination (pcAt base i) imm).toNat < 2 ^ 55 := by
-  unfold Walk.Table.destination pcAt
-  rw [BitVec.add_assoc, off]
+  unfold pcAt
+  rw [bcond_taken_eq _ _ _ _ _ off]
   exact im.low j hj
 
 /-- From entry to the RET site, conditional on the generated code and call requirements. -/
