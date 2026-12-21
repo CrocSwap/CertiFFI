@@ -106,5 +106,26 @@ theorem iscControlsWitness :
   obtain ⟨r, e, k, s, x, _, _⟩ := Canonical.iscEntryAccessWitness
   exact ⟨r, e, k, s, x, x.observerControls⟩
 
+/-- `CT0` shared ID view directly citing `OSWitness.Deploy.IdViewSample` + `V1IdViewFacts`
+(`Controls.ofSample`): both selected cores satisfy `Controls F₀`, agree on `idViewOf`, share
+`F₀`, and belong to the sampled `(cpu, El0Profile)` sweep rows. -/
+theorem CT0.shared_idView_of_sample {F₀ : ArmFull.Feature → Bool}
+    {rows : List (Nat × IsaWitness.Chip.GB10.El0Profile)}
+    (sample : OSWitness.Deploy.IdViewSample IsaWitness.Chip.GB10.cpuIds OSWitness.Generated.el0 rows)
+    {c₁ c₂ : Nat} {s₁ s₂ : State}
+    (q₁ : v1Observers.Quiet s₁) (q₂ : v1Observers.Quiet s₂)
+    (m₁ : c₁ ∈ v1Placement.cpus) (m₂ : c₂ ∈ v1Placement.cpus)
+    (h₁ : (gb10Chip F₀).onCore c₁ s₁) (h₂ : (gb10Chip F₀).onCore c₂ s₂) :
+    Controls F₀ s₁ ∧ Controls F₀ s₂ ∧
+    idViewOf s₁ = idViewOf s₂ ∧ featureAt s₁.regs = featureAt s₂.regs ∧
+    (c₁, (⟨(idViewOf s₁).ctr, (idViewOf s₁).dczid, (idViewOf s₁).cntfrq⟩ :
+      IsaWitness.Chip.GB10.El0Profile)) ∈ rows ∧
+    (c₂, (⟨(idViewOf s₂).ctr, (idViewOf s₂).dczid, (idViewOf s₂).cntfrq⟩ :
+      IsaWitness.Chip.GB10.El0Profile)) ∈ rows := by
+  obtain ⟨ctrl₁, row₁, _⟩ := Controls.ofSample sample q₁ m₁ h₁
+  obtain ⟨ctrl₂, row₂, _⟩ := Controls.ofSample sample q₂ m₂ h₂
+  obtain ⟨_, _, ag, f₁, f₂⟩ := Controls.agreeOn_selected q₁ q₂ m₁ m₂ h₁ h₂
+  exact ⟨ctrl₁, ctrl₂, ag, f₁.trans f₂.symm, row₁, row₂⟩
+
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

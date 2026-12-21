@@ -3,6 +3,10 @@ module
 public import CertiFFI.Card.OS.Standard.V1Witness
 public import CertiFFI.Card.Interrupt.Template
 public import IsaWitness.Std.MemModel.Bridge.EL0.Export
+public import IsaWitness.Chip.Interface.DeploymentProfile
+public import OSWitness.Deploy.IdViewSample
+public import OSWitness.Standard.V1IdViewFacts
+public import OSWitness.Standard.V1ResumeMaintains
 
 /-! Joint EXTDEBUG / NOPERF / IDVIEW adapter over the existing OSWitness deployment views
 (`V1Cfg.linuxCfg_software`, `V1Cfg.v1Maintains`, `V1Cfg.gb10Chip_agree`, `v1Observers`,
@@ -268,6 +272,51 @@ theorem neg_idView_sample_not_features :
   intro h
   have h0 := congrFun h .FEAT_BTI
   exact absurd h0 (by decide +kernel)
+
+/-! ### Direct OSWitness ID-view sample citation (D2921 / OSW v0.13) -/
+
+/-- Direct citation of `OSWitness.Standard.V1Cfg.gb10IdView_sample`: a selected core under
+`v1Observers.Quiet` and `gb10Chip F₀` satisfies `Controls F₀ s`, appears in the sampled
+`(cpu, El0Profile)` rows of `IdViewSample cpuIds OSWitness.Generated.el0 rows`, and carries
+feature table `F₀`. -/
+theorem Controls.ofSample {F₀ : ArmFull.Feature → Bool}
+    {rows : List (Nat × IsaWitness.Chip.GB10.El0Profile)}
+    (sample : OSWitness.Deploy.IdViewSample IsaWitness.Chip.GB10.cpuIds OSWitness.Generated.el0 rows)
+    {c : Nat} {s : State}
+    (quiet : v1Observers.Quiet s) (mem : c ∈ v1Placement.cpus)
+    (here : (gb10Chip F₀).onCore c s) :
+    Controls F₀ s ∧
+    (c, (⟨(idViewOf s).ctr, (idViewOf s).dczid, (idViewOf s).cntfrq⟩ :
+      IsaWitness.Chip.GB10.El0Profile)) ∈ rows ∧
+    (idViewOf s).features = F₀ :=
+  ⟨Controls.ofQuiet quiet ⟨c, mem, here⟩,
+   OSWitness.Standard.V1Cfg.gb10IdView_sample sample mem here⟩
+
+/-- Direct citation of `OSWitness.Standard.V1Cfg.v1Resume_sample`: at any v1 resume state on a
+selected core, the resume invariant, observer policy, chip, and emulator-off switch supply
+`OsMaintainedPremises s`, `Controls F₀ s`, the sampled EL0 row membership, and `F₀`. -/
+theorem Controls.ofResumeSample (vvar vdso : OSWitness.Machine.VA) (fa)
+    {F₀ : ArmFull.Feature → Bool}
+    {rows : List (Nat × IsaWitness.Chip.GB10.El0Profile)}
+    (sample : OSWitness.Deploy.IdViewSample IsaWitness.Chip.GB10.cpuIds OSWitness.Generated.el0 rows)
+    {s : State} {k : OSWitness.Linux.LinuxK} {tid c : Nat}
+    (inv : (OSWitness.Linux.linuxOS vvar vdso fa).resumeInv s k tid)
+    (quiet : v1Observers.Quiet s) (mem : c ∈ v1Placement.cpus)
+    (here : (gb10Chip F₀).onCore c s) (off : IsaWitness.Std.Cycle.ModelEmulatorOff s) :
+    IsaWitness.Std.Release.OsMaintainedPremises s ∧
+    Controls F₀ s ∧
+    (c, (⟨(idViewOf s).ctr, (idViewOf s).dczid, (idViewOf s).cntfrq⟩ :
+      IsaWitness.Chip.GB10.El0Profile)) ∈ rows ∧
+    (idViewOf s).features = F₀ := by
+  have h := OSWitness.Standard.V1Cfg.v1Resume_sample vvar vdso fa sample inv quiet mem here off
+  exact ⟨h.1, Controls.ofQuiet quiet ⟨c, mem, here⟩, h.2.1, h.2.2⟩
+
+/-- Concrete non-vacuity of `IdViewSample` over the 20 GB10 CPU IDs (`IsaWitness.Chip.GB10.cpuIds`)
+and pinned `OSWitness.Generated.el0`. -/
+theorem idViewSample_gb10_nonvacuous :
+    OSWitness.Deploy.IdViewSample IsaWitness.Chip.GB10.cpuIds OSWitness.Generated.el0
+      (IsaWitness.Chip.GB10.cpuIds.map fun c => (c, OSWitness.Generated.el0)) :=
+  ⟨by decide, by decide, rfl⟩
 
 end CertiFFI.Card.OS.Standard
 end

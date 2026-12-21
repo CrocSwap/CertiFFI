@@ -1819,3 +1819,14 @@ IsaWitness.Std.Translate.lowTagRead	IsaWitness.ModelIface.Arch.Export.TagRead	Is
 IsaWitness.Std.Translate.successBound	IsaWitness.ModelIface.Arch.Export.AddressBound	IsaWitness.ModelIface.Arch.Export.AddressBound
 IsaWitness.Release.Export.TwoRunReachExec.ReachFrame.pipe_eq	IsaWitness.Release.Export.TwoRunReachExec	IsaWitness.Release.Export.TwoRunReachExec
 IsaWitness.Release.Export.OriginsTop.machineTop_hwISA_origins	IsaWitness.Release.Export.OriginsTop	IsaWitness.Release.Export.OriginsTop
+IsaWitness.Release.Export.Gb10Ram.InRam.notDevice	IsaWitness.Release.Export.Gb10Ram	IsaWitness.Release.Export.Gb10Ram
+IsaWitness.Release.Export.Gb10Ram.InRam.small	IsaWitness.Release.Export.Gb10Ram	IsaWitness.Release.Export.Gb10Ram
+IsaWitness.Release.Export.Gb10Ram.not_gic	IsaWitness.Release.Export.Gb10Ram	IsaWitness.Release.Export.Gb10Ram
+IsaWitness.Release.Export.Gb10Ram.not_uart	IsaWitness.Release.Export.Gb10Ram	IsaWitness.Release.Export.Gb10Ram
+IsaWitness.Release.Export.Gb10Ram.not_high	IsaWitness.Release.Export.Gb10Ram	IsaWitness.Release.Export.Gb10Ram
+IsaWitness.Release.Export.Gb10Ram.not_gap	IsaWitness.Release.Export.Gb10Ram	IsaWitness.Release.Export.Gb10Ram
+IsaWitness.Release.Export.Gb10Ram.first	IsaWitness.Release.Export.Gb10Ram	IsaWitness.Release.Export.Gb10Ram
+IsaWitness.Release.Export.Gb10Ram.last	IsaWitness.Release.Export.Gb10Ram	IsaWitness.Release.Export.Gb10Ram
+IsaWitness.Release.Export.ModelRamFrame.ofGb10	IsaWitness.Release.Export.ModelRamFrame	IsaWitness.Release.Export.ModelRamFrame
+IsaWitness.Release.Export.ModelRamFrame.keep	IsaWitness.Release.Export.ModelRamFrame	IsaWitness.Release.Export.ModelRamFrame
+IsaWitness.Release.Export.ModelRamFrame.absent	IsaWitness.Release.Export.ModelRamFrame	IsaWitness.Release.Export.ModelRamFrame
