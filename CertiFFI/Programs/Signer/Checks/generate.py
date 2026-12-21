@@ -77,6 +77,60 @@ def filters(img, version):
     (RUNTIME / name).write_text(template.replace("@@words@@", ",\n".join(rows)))
 
 
+def linked_kernel(img, path):
+    """Bind object-relative offsets to the verified signer, before any walk generation."""
+    data = json.loads(path.read_text(), object_pairs_hook=unique)
+    functions = data["functions"]
+    names = {fn["name"] for fn in functions}
+    require(len(names) == len(functions) == 40, "expected 40 distinct kernel functions")
+    # Both pairs address read-only tables. The selection loop starts at row 1.
+    tables = {"ct_table_select": (".rodata+0x48", "CT_G_TABLE", 72),
+              "ct_sha256_compress": (".rodata", "SHA256_K", 0)}
+    bases = {}
+    for fn in functions:
+        name, unit = fn["name"], fn["unit"]
+        va, size, _ = img.sym(name, func=True)
+        base = va - fn["start_addr"]
+        require(bases.setdefault(unit, base) == base, f"inconsistent object base: {unit}")
+        words = fn["words"]
+        require(size == 4 * len(words) > 0, f"symbol length mismatch: {name}")
+        raw = img.read(va, size)
+        for i, row in enumerate(words):
+            pc = va + 4 * i
+            where = f"{name}[{i}]"
+            require(row["addr"] + base == pc, f"wrong address: {where}")
+            expected = row["word"]
+            if row["relocs"]:
+                reloc, = row["relocs"]
+                kind, target = reloc["type"], reloc["target"]
+                require(reloc["addr"] == row["addr"], f"wrong relocation site: {where}")
+                if kind == "R_AARCH64_CALL26":
+                    require(target in names and expected == 0x94000000, f"unexpected BL: {where}")
+                    delta = img.sym(target, func=True)[0] - pc
+                    require(delta % 4 == 0 and -(1 << 27) <= delta < 1 << 27,
+                            f"invalid BL displacement: {where}")
+                    expected |= (delta // 4) & 0x3ffffff
+                else:
+                    require(name in tables, f"unexpected data reference: {where}")
+                    section, symbol, offset = tables[name]
+                    require(target == section, f"unexpected table addend: {where}")
+                    addr = img.sym(symbol, func=False)[0] + offset
+                    if kind == "R_AARCH64_ADR_PREL_PG_HI21":
+                        pages = (addr >> 12) - (pc >> 12)
+                        require(expected & ~31 == 0x90000000 and -(1 << 20) <= pages < 1 << 20,
+                                f"invalid ADRP: {where}")
+                        expected |= ((pages & 3) << 29) | (((pages >> 2) & 0x7ffff) << 5)
+                    elif kind == "R_AARCH64_ADD_ABS_LO12_NC":
+                        require(expected & ~1023 == 0x91000000, f"invalid ADD: {where}")
+                        expected |= (addr & 0xfff) << 10
+                    else:
+                        raise ValueError(f"unsupported relocation {kind}: {where}")
+            linked, = struct.unpack_from("<I", raw, 4 * i)
+            require(linked == expected, f"kernel image mismatch: {where}")
+            row["word"], row["hex"] = linked, f"0x{linked:08x}"
+    path.write_text(json.dumps(data) + "\n")
+
+
 def render(raw, stage):
     import check_image_repr
     import factsloc
@@ -116,6 +170,7 @@ def render(raw, stage):
              "--out-dir", ct_tmp],
             check=True, stdout=subprocess.DEVNULL,
         )
+        linked_kernel(img, Path(ct_tmp) / "listings.json")
         subprocess.run(
             [sys.executable, "-I", "-B", str(TOOLS / "walk_gen" / "cli.py"),
              "--listings", str(Path(ct_tmp) / "listings.json"),
