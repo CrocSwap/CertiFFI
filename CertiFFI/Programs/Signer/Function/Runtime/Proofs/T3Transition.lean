@@ -31,6 +31,30 @@ private theorem edge {α : Type} (f : α → Bool) {ks : List α} {a b : α} {n 
       obtain ⟨i, k, k', hi, rest⟩ := ih hp h
       exact ⟨i, k, k', Nat.lt_succ_of_lt hi, rest⟩
 
+/-- Any Boolean property lost between launch and the seal changes on an
+actual own step of the selected prefix. -/
+theorem prefix_transition {r : LaunchRecord} {D : DeploymentConstraints r.os} {x : RealRun}
+    {ys : List State} {ks : List LinuxK} {s0 : State} {k0 kS : LinuxK}
+    (pre : PrefixView r.os Rat D r.tidOf r.main x s0 k0 ys ks) (last : ks.getLast? = some kS)
+    (f : LinuxK → Bool)
+    (initial : f k0 = true) (final : f kS = false) :
+    ∃ i k k' s t, i < ys.length ∧ ks[i]? = some k ∧ ks[i+1]? = some k' ∧
+      prevState x r.main ys i = some s ∧ ys[i]? = some t ∧
+      OwnStep r.os Rat D (r.tidOf r.main) k s k' t ∧
+      f k = true ∧ f k' = false := by
+  obtain ⟨⟨launch, init, _⟩, _, length, head, steps, _⟩ := pre
+  change List.length (α := LinuxK) ks = ys.length + 1 at length
+  change (ks[0]? : Option LinuxK) = some k0 at head
+  rw [List.getLast?_eq_getElem?, length, Nat.add_sub_cancel] at last
+  obtain ⟨i, k, k', hi, hk, hk', ha, hb⟩ := edge f head initial last final
+  have hs : ∃ s, prevState x r.main ys i = some s := by
+    cases i with
+    | zero => simp [prevState, init]
+    | succ j => exact ⟨_, List.getElem?_eq_getElem (Nat.lt_of_succ_lt hi)⟩
+  obtain ⟨s, hp⟩ := hs
+  have ht := List.getElem?_eq_getElem hi
+  exact ⟨i, k, k', s, _, hi, hk, hk', hp, ht, steps i s _ k k' hp ht hk hk', ha, hb⟩
+
 end Pair
 
 end CertiFFI.Programs.Signer.Runtime.T3
