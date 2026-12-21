@@ -45,7 +45,7 @@ B1.LinuxQuiet.low	D-TRUSTV,D-TRUSTVL	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:
 B1.LinuxQuiet.lazy	D-TRUSTV,D-TRUSTVL,D-SEALRES	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); D-SEALRES:NOT STARTED (needs v3 root run)	unchanged (post-seal body)	No lazyFree in F. Residency alone insufficient.
 B1.RseqCsIsolated	D-TRUSTV,D-TRUSTVL,D-RSEQ	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); D-RSEQ:CHK	unchanged (post-seal body)	Each SegStart at sealed EL0 CardEntryU.
 B2/B3.CardEntryS	D-TRUSTV,D-TRUSTVL	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7)	unchanged (post-seal body)	All 17 fields at each window EL0 state and qualifying SegEnds endpoint. See supporting rows below.
-CardEntryS.rdd	D-READDESCDISJ,D-LINUXMAP	D-READDESCDISJ:HALF (waits v3 root run); D-LINUXMAP:CHK/HALF (MAIR source-only)	unchanged (post-seal body)	ReadDescDisjoint.
+CardEntryS.rdd	D-READDESCDISJ,D-LINUXMAP	D-READDESCDISJ:HALF (v3 root snapshot PASS, allocation argument remains); D-LINUXMAP:CHK/HALF (MAIR source-only)	unchanged (post-seal body)	ReadDescDisjoint.
 CardEntryS.leafA	D-NORMALLEAF,D-LINUXMAP	D-NORMALLEAF:CHK; D-LINUXMAP:CHK/HALF (MAIR source-only)	unchanged (post-seal body)	NormalLeaf for readable A bytes.
 CardEntryS.leafB	D-NORMALLEAF,D-LINUXMAP	D-NORMALLEAF:CHK; D-LINUXMAP:CHK/HALF (MAIR source-only)	unchanged (post-seal body)	NormalLeaf for readable B bytes.
 CardEntryS.walks	D-TRUSTV,D-TRUSTVL,D-LINUXMAP,M-MEMCOVER	D-TRUSTV:cover-checked (stack7); D-TRUSTVL:cover-checked (stack7); D-LINUXMAP:CHK/HALF (MAIR source-only); M-MEMCOVER:?	unchanged (post-seal body)	FetchBacked. Memory coverage supports.
