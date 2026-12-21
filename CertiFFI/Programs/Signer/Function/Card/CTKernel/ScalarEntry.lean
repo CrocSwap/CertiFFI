@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntryLinked
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntryPlacementWitness
+public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.LinkedE1
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
