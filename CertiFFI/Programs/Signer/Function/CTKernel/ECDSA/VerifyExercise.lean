@@ -30,13 +30,50 @@ variable {E : Env} {base : BitVec 64} {c : Call} {main : Nat} {k : LinuxK}
     {s u v : State} {xs : List RunStep} {n : Nat}
 
 theorem Prefix.extend (p : Prefix E main k s xs u) (r : Run E n u v) :
-    ∃ ys, ys.length = n ∧ Prefix E main k s (xs ++ ys) v := by
+    ∃ ys, ys.length = n ∧ Prefix E main k u ys v ∧ Prefix E main k s (xs ++ ys) v := by
   obtain ⟨_,_,front,ok⟩ := p
   obtain ⟨ys,_,_,back,len,inside⟩ := r.path main k
   obtain ⟨ks,os,both⟩ := Walk.Table.concat front back
-  refine ⟨ys,len,ks,os,both,?_⟩
+  refine ⟨ys,len,⟨_,_,back,inside⟩,ks,os,both,?_⟩
   intro st mem
   exact (List.mem_append.mp mem).elim (ok st) (inside st)
+
+/-- For a signing run ending at the return target, every uninterrupted execution from the same
+entry that stays inside the signing region occurs at the start of that run. -/
+theorem Prefix.align {all : List RunStep}
+    (cut : Prefix E main k s xs u) (full : Prefix E main k s all v) (ret : v.regs._PC = E.ret) :
+    ∃ rest, all = xs ++ rest ∧ Prefix E main k u rest v := by
+  induction xs generalizing s all with
+  | nil =>
+    obtain ⟨_,_,front,_⟩ := cut
+    cases front
+    exact ⟨all,rfl,full⟩
+  | cons a xs ih =>
+    obtain ⟨_,_,front,within⟩ := cut
+    obtain ⟨_,_,back,inside⟩ := full
+    cases front with
+    | cons pre step tail =>
+      obtain ⟨_,an,ak,ae,rfl,ac,_⟩ := step
+      cases back with
+      | nil => exact False.elim ((within a (by simp)).1 (by rw [pre,ret]))
+      | @cons _ _ _ _ _ b _ bs _ _ start next more =>
+        obtain ⟨_,bn,bk,be,rfl,bc,_⟩ := next
+        have same : a = b := by
+          have eq := pre.trans start.symm
+          rw [eq] at ac
+          unfold SailCycleV42 at ac bc
+          have post : a.post = b.post := by
+            have e := ac.symm.trans bc
+            injection e
+          cases a
+          cases b
+          simp only at an ak ae bn bk be eq post
+          simp only [an,ak,ae,bn,bk,be,eq,post]
+        subst b
+        obtain ⟨rest,h,p⟩ := ih
+          ⟨_,_,tail,fun st mem => within st (List.mem_cons_of_mem _ mem)⟩
+          ⟨_,_,more,fun st mem => inside st (List.mem_cons_of_mem _ mem)⟩
+        exact ⟨rest,by rw [h]; rfl,p⟩
 
 /-- The caller supplies the path to the BL and its argument invariant at that very endpoint. -/
 structure AtVerify (E : Env) (base : BitVec 64) (c : Call) (main : Nat) (k : LinuxK)
@@ -54,13 +91,14 @@ theorem toVerify (im : Image E base) (a : Start E c)
     ∃ ys z, AtVerify E base c main k (xs ++ ys) z (sig64Of65 b) (verifyArgs base t) := by
   obtain ⟨_,z,r,az,sz⟩ := block10 E im.good im.det c.s₀ base t.g t.sp t.fl t.V im.code
     ⟨trivial⟩ u active snap
-  obtain ⟨ys,_,path⟩ := p.extend r
+  obtain ⟨ys,_,_,path⟩ := p.extend r
   exact ⟨ys,z,path,az,sz,verifyPre base a stable buf⟩
 
 def Exercised (E : Env) (base : BitVec 64) (c : Call) (main : Nat) (k : LinuxK)
     (xs : List RunStep) (u : State) (sig : Bytes 64) (t : StateSnap) :=
   VerifyAccess E c.s₀ t ∧
     ∃ ys v out, 0 < ys.length ∧ Prefix E main k c.s₀ (xs ++ ys) v ∧
+      Prefix E main k u ys v ∧
       Run E ys.length u v ∧ At E (pcAt base 114) v ∧
       atSnap c.s₀ out v ∧ VerifyPost c.es c.a sig t out ∧
       v.regs.gpr[0] = if c.es.verifyKeyOk c.a.sk c.a.msg sig then 1#64 else 0#64
@@ -81,8 +119,8 @@ theorem AtVerify.run {sig : Bytes 64} {t : StateSnap}
     have eq := h.active.1.symm.trans av.1
     unfold pcAt at eq
     bv_omega
-  obtain ⟨ys,len,path⟩ := h.path.extend r
-  exact ⟨access.verify h.args,ys,v,out,len.symm ▸ pos,path,len.symm ▸ r,av,sv,post,by rw [sv.2.1,post.result]⟩
+  obtain ⟨ys,len,segment,path⟩ := h.path.extend r
+  exact ⟨access.verify h.args,ys,v,out,len.symm ▸ pos,path,segment,len.symm ▸ r,av,sv,post,by rw [sv.2.1,post.result]⟩
 
 open Linked
 
@@ -118,6 +156,28 @@ theorem exerciseFromSetup (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl ha
   obtain ⟨ys,z,cut⟩ := toVerify (entryE1 hs ctx x core acc).1.image
     (Envelope.innerStart _ (x.start core acc rfl)) p active snap stable buf
   exact ⟨ys,z,cut,exercise hf hs ctx x core acc cut⟩
+
+/-- At the main thread of this launch, the verifier segment belongs to the supplied returning
+execution itself. Its remainder starts at the very state whose x0 is checked. -/
+theorem exerciseOnPath (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl ha) (ctx : Bytes 200)
+    (x : CtSignX witnessLayout a witnessImage F sk msg nd r k s)
+    (core : OnCore s) (acc : EntryY.AccessOK (ctFullScope witnessLayout a) k s)
+    {sig : Bytes 64} {t : StateSnap} {all : List RunStep} {last : State} :
+    let c := (entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd).inner (envBase witnessLayout)
+    let env := imageEnv witnessLayout a witnessImage
+    let addr := innerBase witnessLayout
+    AtVerify env addr c r.main k xs u sig t →
+    Prefix env r.main k s all last → last.regs._PC = a.ret →
+    VerifyAccess env s t ∧ ∃ ys rest v out, 0 < ys.length ∧ all = xs ++ ys ++ rest ∧
+      Prefix env r.main k s (xs ++ ys) v ∧ Prefix env r.main k u ys v ∧
+      Prefix env r.main k v rest last ∧
+      Run env ys.length u v ∧ At env (pcAt addr 114) v ∧
+      atSnap s out v ∧ VerifyPost c.es c.a sig t out ∧
+      v.regs.gpr[0] = if c.es.verifyKeyOk sk msg sig then 1#64 else 0#64 := by
+  intro c env addr cut full ret
+  obtain ⟨access,ys,v,out,pos,p,segment,run,active,snap,post,result⟩ := exercise hf hs ctx x core acc cut
+  obtain ⟨rest,eq,tail⟩ := p.align full ret
+  exact ⟨access,ys,rest,v,out,pos,eq,p,segment,tail,run,active,snap,post,result⟩
 
 end CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.V
 end
