@@ -2573,10 +2573,14 @@ def _imgbind_scan_files(root, mods, imgs, claim_imgs, images):
             else:
                 mine.add(val)
     vals = {} if blind else {k: w for k, w in vals.items() if k not in mine}
+    try:
+        verified_gen = verified_generated_sources(root, mods) if vals else set()
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        verified_gen = set()
     for m in mods:
         rel = m.rel.replace(os.sep, "/")
-        if not vals or FACTS_HDR in m.raw or FACTS_DATA_MARKER in m.raw or semantic_policy(root)[2] in m.raw \
-                or P2FACTS_MARKER in "\n".join(m.raw.splitlines()[:6]):
+        if not vals or rel in verified_gen or FACTS_HDR in m.raw or FACTS_DATA_MARKER in m.raw \
+                or semantic_policy(root)[2] in m.raw or P2FACTS_MARKER in "\n".join(m.raw.splitlines()[:6]):
             continue
         for ln, line in enumerate(m.src.splitlines(), 1):
             for mm in image_literals(line):

@@ -2250,6 +2250,77 @@ if scenario("imgbind"):
     iexpect("C-imgbind reports a procedure named twice (path and bare name) once",
            out.count("D-REC") == 0 and out.count("D-NOREC: evidence names") == 1, out[-800:])
 
+# Doug D2868: C-imgbind skips C-regen-verified generated outputs (regen.tsv), still flags tracked files and
+# unverified/stale generated outputs.
+if scenario("imgbind-regen"):
+    dr = os.path.join(BASE, "imgbind-regen")
+    own_rmtree(dr)
+    os.makedirs(dr)
+    ev = os.path.join(ROOT, "CertiFFI", "Programs", "Signer", "Evidence")
+    shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(dr, "tools"))
+    package_link(dr)
+    for x in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
+        shutil.copy(os.path.join(ROOT, x), dr)
+    shutil.copytree(ev, os.path.join(dr, "CertiFFI", "Programs", "Signer", "Evidence"))
+    shutil.copytree(os.path.join(ROOT, "CertiFFI", "Programs", "Signer", "Inputs", "golden"),
+                    os.path.join(dr, "CertiFFI", "Programs", "Signer", "Inputs", "golden"))
+    shutil.copytree(os.path.join(ROOT, "CertiFFI", "Programs", "Signer", "Checks"),
+                    os.path.join(dr, "CertiFFI", "Programs", "Signer", "Checks"))
+    # Pick a stale-only constant via gates.elf_constants (present in stale image, absent in current image)
+    _gm = __import__("runpy").run_path(os.path.join(ROOT, "tools", "gates.py"))
+    _imgs = _gm["read_images"](ROOT)
+    _cur = {r[0]: r[1] for r in _gm["read_programs"](ROOT)}["signer-v2"]
+    _old = [h for h in _imgs if h != _cur][0]
+    _cur_v = set(_gm["elf_constants"](os.path.expanduser(_imgs[_cur])))
+    _old_v = set(_gm["elf_constants"](os.path.expanduser(_imgs[_old])))
+    VA = min(v for v in _old_v - _cur_v if v >= (1 << 20))
+    gen_rel = "CertiFFI/Programs/Signer/Function/TmpGen.lean"
+    trk_rel = "CertiFFI/Programs/Signer/Function/TmpTracked.lean"
+    gen_body = f"def gVal : Nat := {VA:#x}\n"
+    gen_sha = hashlib.sha256(gen_body.encode()).hexdigest()
+    write(dr, trk_rel, f"def tVal : Nat := {VA:#x}\n")
+    write(dr, "CertiFFI/Programs/Signer/Checks/generate.py",
+          "import pathlib, sys\n"
+          f"out = pathlib.Path(sys.argv[-1]) / {gen_rel!r}\n"
+          "out.parent.mkdir(parents=True, exist_ok=True)\n"
+          f"out.write_text({gen_body!r})\n")
+    write(dr, "CertiFFI/Programs/Signer/Inputs/recipe.json", f'{{"outputs": ["{gen_rel}"]}}\n')
+    mf = f"generator\tpath\tsha256\nCertiFFI/Programs/Signer/Checks/generate.py\t{gen_rel}\t{gen_sha}\n"
+    write(dr, "CertiFFI/Programs/Signer/Inputs/regen.tsv", mf)
+    write(dr, "tools/regen.tsv", "sha256\n" + hashlib.sha256(b"Signer\0" + mf.encode()).hexdigest() + "\n")
+    write(dr, ".gitignore", gen_rel + "\n")
+    write(dr, "inputs.local", "--fx\t/dev/null\n")
+    _lp = os.path.join(dr, "tools", "lock.tsv")
+    _lkept = [l for l in open(_lp, encoding="utf-8").read().splitlines()
+              if l.startswith(("kind\t", "frozen\t")) or os.path.isfile(os.path.join(dr, l.split("\t")[1]))]
+    write(dr, "tools/lock.tsv", "\n".join(_lkept) + "\n")
+    subprocess.run(["git", "-C", dr, "init", "-q"], check=True)
+    subprocess.run(["git", "-C", dr, "add", ".gitignore", "tools", "lakefile.toml", "lake-manifest.json",
+                    "lean-toolchain", "CertiFFI/Programs/Signer/Evidence", "CertiFFI/Programs/Signer/Checks",
+                    "CertiFFI/Programs/Signer/Inputs", trk_rel], check=True)
+    write(dr, gen_rel, gen_body)
+    subprocess.run([sys.executable, "-I", os.path.join(dr, "tools", "relock.py"), "--root", dr], check=True)
+    env_r = dict(os.environ, CF_REGEN_INPUTS=os.path.join(dr, "inputs.local"))
+    def _run_ib():
+        r = subprocess.run([sys.executable, "-I", os.path.join(dr, "tools", "gates.py"), "--root", dr,
+                            "--only", "C-imgbind", "--release", "--no-semantic"],
+                           capture_output=True, text=True, env=env_r)
+        return r.returncode, r.stdout + r.stderr
+    def rexpect(what, ok, detail):
+        print(f"{'PASS' if ok else 'MISS'} imgbind-regen: {what}")
+        if not ok:
+            FAILS.append(f"imgbind-regen: {what}:\n{detail}")
+    _, o_ok = _run_ib()
+    rexpect("tracked file with stale-image literal still FAILs; verified regen output is skipped",
+            f"{trk_rel}:1:" in o_ok and gen_rel not in o_ok,
+            o_ok[-1500:])
+    write(dr, gen_rel, gen_body + "-- stale edit\n")
+    _, o_bad = _run_ib()
+    rexpect("stale/tampered regen output is NOT skipped and FAILs C-imgbind",
+            f"{trk_rel}:1:" in o_bad and f"{gen_rel}:1:" in o_bad,
+            o_bad[-1500:])
+    own_rmtree(dr)
+
 # Doug D2464 K1 C-wkind and K3 C-fidelity (D2466): synthetic claims, ladder, stamps and rulings on a light copy
 if scenario("ladder"):
     d = os.path.join(BASE, "ladder")   # light copy (no Lean); the model key reads the real model package
