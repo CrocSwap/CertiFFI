@@ -14,7 +14,6 @@ def generate(img, stage, functions):
     origin, _, _ = img.sym("ct_ecdsa_sign_envelope", func=True)
     directory = stage / CARD / "Gen"
     directory.mkdir(parents=True, exist_ok=True)
-    index = HEADER.copy()
     groups = {}
     for fn in functions:
         symbol = fn["name"]
@@ -26,7 +25,6 @@ def generate(img, stage, functions):
         offset = addr - origin
         module = f"KernelText{offset // 2048}"
         requests = groups.setdefault(module, [])
-        index.append(f"public import {PREFIX}.Gen.{name}")
         lines = HEADER + [
             f"public import {PREFIX}.EntryChunks",
             f"public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.{name}",
@@ -53,8 +51,6 @@ def generate(img, stage, functions):
             out.write("\n".join(lines))
     for module, requests in groups.items():
         seal_program.selection(img, stage, module, requests)
-    with (stage / CARD / "EntrySymbols.lean").open("x") as out:
-        out.write("\n".join(index) + "\n")
 
     addr, length, _ = img.sym("SHA256_K", func=False)
     if length != 256:

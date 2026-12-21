@@ -362,6 +362,5 @@
 /Function/Runtime/Listings/WcslenPaths.lean
 /Function/CTKernel/Gen/
 /Function/Card/CTKernel/Gen/
-/Function/Card/CTKernel/EntrySymbols.lean
 /Function/Runtime/SealWitness/Program/KernelText*.lean
 /Function/Runtime/SealWitness/Program/KernelSHAKeys.lean

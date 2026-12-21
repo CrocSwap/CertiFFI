@@ -1,6 +1,45 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntrySymbols
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtFeCmov
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtFeNorm
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtFeIsZero
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtFeAdd
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtFeSub
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtFeNeg
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtFeMul
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtFeSqr
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtFeSqrN
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtFeInv
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtFeFromBytes
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtFeToBytes
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtScCmov
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtScIsZero
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtScIsCanonical
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtScIsHigh
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtScNeg
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtScAdd
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtScMul
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtScSqrN
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtScInv
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtScFromBytes
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtScToBytes
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtGeCmov
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtGejCmov
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtTableSelect
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtGejDouble
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtGejAddGe
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtGejAdd
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtEcmultGen
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtEcmult
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtGejToAffine
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtSha256Compress
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtHmacSha256
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtRfc6979Init
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtRfc6979Next
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtEcdsaAttempt
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtEcdsaVerifyKey
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtEcdsaSignInner
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.Gen.CtEcdsaSignEnvelope
 public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Linked
 
 /-! Match all ten unit-relative entry points to offsets in the deployed text. -/
