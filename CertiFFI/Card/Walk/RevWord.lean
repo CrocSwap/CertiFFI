@@ -58,5 +58,14 @@ theorem rev32_bytes (a b c d : BitVec 8) :
   repeat' first | omega | rfl | split
   all_goals congr 1 <;> omega
 
+theorem revWord_byte (x : BitVec 32) (j : Nat) (hj : j < 4) :
+    (revWord x).extractLsb' (8 * j) 8 = x.extractLsb' (8 * (3 - j)) 8 := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp only [BitVec.getLsbD_extractLsb', hi, decide_true, Bool.true_and, revWord,
+    lane_bit _ _ _ _ _ (show 8 * j + i < 32 by omega)]
+  repeat' first | omega | split
+  all_goals congr 1 <;> omega
+
 end CertiFFI.Card.Walk
 end
