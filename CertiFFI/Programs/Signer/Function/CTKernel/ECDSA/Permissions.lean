@@ -74,6 +74,7 @@ structure AttemptAccess (E : Env) (s : State) (v : StateSnap) : Prop where
   key : Readable s v.g[1] 32
   msg : Readable s v.g[2] 32
   nonce : Readable s v.g[3] 32
+  dstByte : ∀ j, j < 66 → WriteOK E s (v.g[0] + BitVec.ofNat 64 j) 1
 
 structure VerifyAccess (E : Env) (s : State) (v : StateSnap) : Prop where
   stack : ByteBudget E s (v.sp - 3808#64) 3808
@@ -89,6 +90,9 @@ theorem Permissions.attempt {b : Bytes 32} (h : Permissions E c) (a : AttemptArg
   · rw [a.key]; exact h.key
   · rw [a.msg]; exact h.msg
   · rw [a.src]; exact h.localRead 72 32 (by decide)
+  · intro j hj
+    rw [a.dst,BitVec.add_assoc,← BitVec.ofNat_add]
+    exact (h.locals.write (4+j) 1 (by omega)).toWriteOK
 
 theorem Permissions.verify {sig : Bytes 64} (h : Permissions E c) (a : VerifyArgs c sig v) :
     VerifyAccess E c.s₀ v := by
