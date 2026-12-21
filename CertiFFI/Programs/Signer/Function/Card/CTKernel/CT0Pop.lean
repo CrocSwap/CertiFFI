@@ -206,6 +206,7 @@ theorem pairedAt (x : Op)
         SailM Unit) s = .ok () u := by
   refine pairedAtWith id ?_ x hv lt floor wb f secret secret2 sec r0 X alu sp facts addressEq
   intro pub mem r I i c u g s t x y va tc D a b h sys l m rx ry left right
+  letI := SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
   exact observe i c u g h sys (l.aligned tc) (m.aligned tc) rx ry left right
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Pop

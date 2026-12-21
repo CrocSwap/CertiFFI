@@ -63,7 +63,8 @@ theorem hides {mask : Nat → Bool} {rt : BitVec 5} (ne : rt.toNat ≠ 31)
       CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0T6.pubBound := by decide +kernel
   cases h : mask rt.toNat
   · have d := drop (.gpr i) (List.mem_filter.mpr ⟨all i,by simp [kernelKeep,i,h]⟩)
-    simp [IsaWitness.Forms.Impl.LdstKit.xFp,lt,Loc.overlaps,i] at d
+    have self : ∀ j : Fin 31, (Loc.gpr j).overlaps (.gpr j) = true := by decide +kernel
+    simp [IsaWitness.Forms.Impl.LdstKit.xFp,lt,i,self] at d
   rfl
 
 theorem normalAuth {c : Context} {E : Env} {s : State} {pc : BitVec 64}
