@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Walk.AddChain
+public import CertiFFI.Math.Limbs4
 
 /-! # Pure secp256k1 Scalar Arithmetic Specification & Limb-Level Soundness (D2915)
 
@@ -12,7 +13,8 @@ Zero machine-state / IsaWitness / OSWitness dependencies; plugs directly into th
 generated walk postconditions. -/
 
 @[expose] public section
-namespace CertiFFI.Programs.Signer.CTKernel.ScalarMath
+namespace CertiFFI.Programs.Signer.Function.CTKernel.Scalar.Math
+open CertiFFI.Math.Limbs4
 open CertiFFI.Card.Walk.AddChain
 set_option autoImplicit false
 
@@ -56,12 +58,9 @@ theorem two256_mod_scN : (2 ^ 256) % scN = scC := by decide
 /-! ## 2. 4×64 Little-Endian Limb Representation -/
 
 /-- 4×64-bit little-endian limb representation matching `sc_t` in `ct_kernel.h`. -/
-structure ScLimbs where
-  d0 : BitVec 64
-  d1 : BitVec 64
-  d2 : BitVec 64
-  d3 : BitVec 64
-  deriving DecidableEq, Repr
+abbrev ScLimbs := Limbs4
+
+
 
 /-- Natural-number value of 4 little-endian 64-bit limbs. -/
 def val4 (d0 d1 d2 d3 : BitVec 64) : Nat :=
@@ -69,6 +68,9 @@ def val4 (d0 d1 d2 d3 : BitVec 64) : Nat :=
 
 def ScLimbs.toNat (a : ScLimbs) : Nat :=
   val4 a.d0 a.d1 a.d2 a.d3
+
+theorem ScLimbs.toNat_eq_val (a : ScLimbs) : a.toNat = a.val := by
+  unfold ScLimbs.toNat val4 Limbs4.val; omega
 
 def ScLimbs.Canonical (a : ScLimbs) : Prop :=
   a.toNat < scN
@@ -381,7 +383,7 @@ theorem scNeg_spec {a : ScLimbs} (ha : a.Canonical) :
   · simp only [hz, ↓reduceIte]
     have h0 : (0#64 - (1#64 - 1#64) : BitVec 64) = 0#64 := by decide
     simp only [h0, BitVec.and_zero]
-    have hzero : (ScLimbs.mk 0#64 0#64 0#64 0#64).toNat = 0 := rfl
+    have hzero : ScLimbs.toNat (Limbs4.mk 0#64 0#64 0#64 0#64) = 0 := rfl
     rw [hzero]
     exact ⟨by simp, scN_pos, by simp⟩
   · simp only [hz, ↓reduceIte]
@@ -824,5 +826,5 @@ theorem scInvChain_mod (a : Nat) :
   rw [scInvChain_exp] at h
   exact h
 
-end CertiFFI.Programs.Signer.CTKernel.ScalarMath
+end CertiFFI.Programs.Signer.Function.CTKernel.Scalar.Math
 end
