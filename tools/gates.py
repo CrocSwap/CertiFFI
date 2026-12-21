@@ -990,6 +990,16 @@ def read_claims(root):
     return [(c[0], c[1], [x for x in c[3].split(",") if x != "-"]) for c in claims], params, heads
 
 
+def conditional_note(claim, note):
+    """One canonical marker, shared by semantic dispatch and base protection."""
+    if "CONDITIONAL" not in note:
+        return False
+    marker = f"CONDITIONAL[{claim}]"
+    if (note != marker and not note.startswith(marker + " ")) or note.count("CONDITIONAL") != 1:
+        raise ValueError(f"{claim}: invalid CONDITIONAL label")
+    return True
+
+
 def conditional_prefixes(claims, premises):
     """D3026. Only explicitly labelled claims opt in. The premise column fixes order."""
     if not any("CONDITIONAL" in r[4] for r in claims):
@@ -1002,10 +1012,9 @@ def conditional_prefixes(claims, premises):
         raise ValueError("duplicate premise ID")
     result = {}
     for claim, _, _, ids, note, status, witness, _, kind in claims:
-        if "CONDITIONAL" not in note:
+        if not conditional_note(claim, note):
             continue
-        if (note.split()[0] != f"CONDITIONAL[{claim}]" or note.count("CONDITIONAL") != 1
-                or kind != "joint" or witness == "-" or status == "SUSPENDED"):
+        if kind != "joint" or witness == "-" or status == "SUSPENDED":
             raise ValueError(f"{claim}: invalid CONDITIONAL claim label or witness")
         names = []
         for pid in ids.split(","):
@@ -1057,10 +1066,10 @@ def default_base(root):
 def protect_unconditional(previous, claims):
     """D3027. A new note cannot downgrade an existing claim or its OPEN stub."""
     for t, _, _, _, note, status, *_ in claims:
-        if not note.startswith("CONDITIONAL["):
+        if not conditional_note(t, note):
             continue
         for name in [t] + ([status[7:]] if status.startswith("PROVED:") else []):
-            if name in previous and not previous[name].startswith(f"CONDITIONAL[{name}]"):
+            if name in previous and not conditional_note(name, previous[name]):
                 raise ValueError(f"{t}: cannot downgrade unconditional {name}")
 
 

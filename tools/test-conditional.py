@@ -37,7 +37,15 @@ for ids in ("-", "A,B,B", "A,B,C", "A,,B"):
 protect = api["protect_unconditional"]
 protect({}, [claim])
 protect({"Stmt": claim[4]}, [claim])
-for name, status in [("Stmt", "OPEN"), ("Old", "PROVED:Old")]:
+for name, status in [("Stmt", "OPEN"), ("Stmt", "PROVED"), ("Old", "PROVED:Old")]:
+    for leading in [" ", "\u00a0"]:
+        malformed = claim[:4] + [leading + claim[4], status] + claim[6:]
+        reject(malformed, rows)
+        try:
+            protect({name: "legacy"}, [malformed])
+        except ValueError:
+            continue
+        raise AssertionError("malformed conditional label accepted")
     try:
         protect({name: "legacy"}, [claim[:5] + [status] + claim[6:]])
     except ValueError:
