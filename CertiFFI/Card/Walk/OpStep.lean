@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRunUser
 public import CertiFFI.Card.Walk.RegionTemplates
 public import CertiFFI.Card.Walk.Access
 public import CertiFFI.Card.Walk.CallFrames
@@ -246,7 +247,66 @@ theorem carryResult_of_atState {sub : Bool} {x : AddSubCarry.Operands}
   simp only [flagsMatch] at hf
   simp only [projRegs, hel, beq_self_eq_true, ↓reduceIte, hf.2.2.1]
 
+open CertiFFI.Card.Rules.Std.Cycle (RunG)
+open IsaWitness.Release.Export.FormInventory (fullInventory)
+
+/-- A region contract retaining both the length and the user-cycle witnesses. -/
+def Timed (n : Nat) (E : Env) (pc nextPC : BitVec 64) (P Q : State → Prop) : Prop :=
+  ∀ s, At E pc s → P s → ∃ t, RunG (UserCycle Rat fullInventory) n s t ∧
+    Region.Run E n s t ∧ At E nextPC t ∧ Q t
+
+namespace Timed
+variable {E : Env} {n m : Nat} {a b c : BitVec 64} {P Q R : State → Prop}
+
+theorem forget (h : Timed n E a b P Q) : Contract E a b P Q := by
+  intro s ha hp
+  obtain ⟨t, _, rest⟩ := h s ha hp
+  exact ⟨n, t, rest⟩
+
+private theorem join {step : State → State → Prop} {s u t : State}
+    (x : RunG step n s u) (y : RunG step m u t) : RunG step (n + m) s t := by
+  induction x with
+  | zero => simpa using y
+  | succ h _ ih =>
+    rw [Nat.succ_add]
+    exact .succ h (ih y)
+
+theorem seq (x : Timed n E a b P Q) (y : Timed m E b c Q R) :
+    Timed (n + m) E a c P R := by
+  intro s ha hp
+  obtain ⟨u, xu, ru, hb, hq⟩ := x s ha hp
+  obtain ⟨t, yt, rt, hc, hr⟩ := y u hb hq
+  exact ⟨t, join xu yt, ru.append rt, hc, hr⟩
+
+end Timed
+
 /-- Lift a flag-preserving `RegPost`-producing step theorem into a `Region.Contract` on `atState`. -/
+theorem contractOfRegKeepTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {d : Nat} {v : BitVec 64}
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (hnext : pc + 4#64 = nextPC)
+    (hstep : ∀ s, s.regs._PC = pc → Cursor E.code s pc w → atState s₀ g sp fl V s →
+      ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+        RegPost s t w d v (KitL1.userNZCV (projRegs s))) :
+    Timed 1 E pc nextPC (atState s₀ g sp fl V) (atState s₀ (g.setIfInBounds d v) sp fl V) := by
+  intro s hAt hSt
+  obtain ⟨atPC, w', mem', cur'⟩ := hAt
+  have heq : w' = w := det pc w' w mem' mem
+  subst heq
+  obtain ⟨t, _, _, rp⟩ := hstep s atPC cur' hSt
+  have hp : t.regs._PC = nextPC := by rw [rp.out.1, atPC, hnext]
+  obtain ⟨run, hAt'⟩ := stepReg good mem nextMem atPC cur' hw rp hp
+  refine ⟨t, .succ rp.cycle (.zero _), run, hAt', hSt.1.trans run.walk, ?_, ?_, ?_, ?_⟩
+  · rw [rp.out.2.1, hSt.2.1]
+  · rw [rp.out.2.2.2.1, hSt.2.2.1]
+  · exact flagsMatch_of_userNZCV cur'.ready.el hSt.2.2.2.1
+      rp.out.2.2.1.1 rp.out.2.2.1.2.1 rp.out.2.2.1.2.2.1 rp.out.2.2.1.2.2.2
+  · intro q hq
+    rw [Site.el0ReadByte_seeReset, rp.frame q]
+    exact hSt.2.2.2.2 q hq
+
 theorem contractOfRegKeep {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
@@ -256,7 +316,20 @@ theorem contractOfRegKeep {E : Env} (good : E.Safe) (det : CodeDet E.code)
     (hstep : ∀ s, s.regs._PC = pc → Cursor E.code s pc w → atState s₀ g sp fl V s →
       ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
         RegPost s t w d v (KitL1.userNZCV (projRegs s))) :
-    Contract E pc nextPC (atState s₀ g sp fl V) (atState s₀ (g.setIfInBounds d v) sp fl V) := by
+    Contract E pc nextPC (atState s₀ g sp fl V) (atState s₀ (g.setIfInBounds d v) sp fl V) :=
+  Timed.forget (contractOfRegKeepTimed good det mem nextMem hw hnext hstep)
+
+/-- Lift a flag-setting `RegPost`-producing step theorem into a `Region.Contract` on `atState`. -/
+theorem contractOfRegFlagsTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {fl' : BitVec 4} {V : Bytes} {d : Nat} {v : BitVec 64}
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (hnext : pc + 4#64 = nextPC)
+    (hstep : ∀ s, s.regs._PC = pc → Cursor E.code s pc w → atState s₀ g sp fl V s →
+      ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧ RegPost s t w d v fl') :
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds d v) sp (some fl') V) := by
   intro s hAt hSt
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = w := det pc w' w mem' mem
@@ -264,16 +337,14 @@ theorem contractOfRegKeep {E : Env} (good : E.Safe) (det : CodeDet E.code)
   obtain ⟨t, _, _, rp⟩ := hstep s atPC cur' hSt
   have hp : t.regs._PC = nextPC := by rw [rp.out.1, atPC, hnext]
   obtain ⟨run, hAt'⟩ := stepReg good mem nextMem atPC cur' hw rp hp
-  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_, ?_, ?_⟩
+  refine ⟨t, .succ rp.cycle (.zero _), run, hAt', hSt.1.trans run.walk, ?_, ?_, ?_, ?_⟩
   · rw [rp.out.2.1, hSt.2.1]
   · rw [rp.out.2.2.2.1, hSt.2.2.1]
-  · exact flagsMatch_of_userNZCV cur'.ready.el hSt.2.2.2.1
-      rp.out.2.2.1.1 rp.out.2.2.1.2.1 rp.out.2.2.1.2.2.1 rp.out.2.2.1.2.2.2
+  · exact ⟨rp.out.2.2.1.1, rp.out.2.2.1.2.1, rp.out.2.2.1.2.2.1, rp.out.2.2.1.2.2.2⟩
   · intro q hq
     rw [Site.el0ReadByte_seeReset, rp.frame q]
     exact hSt.2.2.2.2 q hq
 
-/-- Lift a flag-setting `RegPost`-producing step theorem into a `Region.Contract` on `atState`. -/
 theorem contractOfRegFlags {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
@@ -283,21 +354,8 @@ theorem contractOfRegFlags {E : Env} (good : E.Safe) (det : CodeDet E.code)
     (hstep : ∀ s, s.regs._PC = pc → Cursor E.code s pc w → atState s₀ g sp fl V s →
       ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧ RegPost s t w d v fl') :
     Contract E pc nextPC (atState s₀ g sp fl V)
-      (atState s₀ (g.setIfInBounds d v) sp (some fl') V) := by
-  intro s hAt hSt
-  obtain ⟨atPC, w', mem', cur'⟩ := hAt
-  have heq : w' = w := det pc w' w mem' mem
-  subst heq
-  obtain ⟨t, _, _, rp⟩ := hstep s atPC cur' hSt
-  have hp : t.regs._PC = nextPC := by rw [rp.out.1, atPC, hnext]
-  obtain ⟨run, hAt'⟩ := stepReg good mem nextMem atPC cur' hw rp hp
-  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_, ?_, ?_⟩
-  · rw [rp.out.2.1, hSt.2.1]
-  · rw [rp.out.2.2.2.1, hSt.2.2.1]
-  · exact ⟨rp.out.2.2.1.1, rp.out.2.2.1.2.1, rp.out.2.2.1.2.2.1, rp.out.2.2.1.2.2.2⟩
-  · intro q hq
-    rw [Site.el0ReadByte_seeReset, rp.frame q]
-    exact hSt.2.2.2.2 q hq
+      (atState s₀ (g.setIfInBounds d v) sp (some fl') V) :=
+  Timed.forget (contractOfRegFlagsTimed good det mem nextMem hw hnext hstep)
 
 /-- Lift any `SpPost`-producing step theorem (`add sp, ...` / `sub sp, ...`) into `Region.Contract`. -/
 theorem contractOfSp {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -481,6 +539,24 @@ theorem stepSubSp {E : Env} (good : E.Safe) (det : CodeDet E.code)
     rw [addSubImmU_of_atState (pc := pc) hSt] at spP
     exact ⟨t, hc, hel, spP⟩
 
+theorem stepSubsImmTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : AddSubImm.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some AddSubImm.Subs.form)
+    (enc : AddSubImm.Subs.data.encode x = w) :
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds x.Rd.toNat (KitL1.addSubImmU true x (snapRegs pc g sp 0#4)).1)
+        sp (some (KitL1.addSubImmU true x (snapRegs pc g sp 0#4)).2) V) :=
+  contractOfRegFlagsTimed good det mem nextMem hw hnext fun s _ cur hSt => by
+    obtain ⟨t, hc, hel, rp⟩ := subsImm cur.ready (regGuardOf cur hw nr) x cf enc
+    rw [addSubImmU_of_atState (pc := pc) hSt] at rp
+    exact ⟨t, hc, hel, rp⟩
+
 theorem stepSubsImm {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
@@ -494,10 +570,7 @@ theorem stepSubsImm {E : Env} (good : E.Safe) (det : CodeDet E.code)
     Contract E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ (g.setIfInBounds x.Rd.toNat (KitL1.addSubImmU true x (snapRegs pc g sp 0#4)).1)
         sp (some (KitL1.addSubImmU true x (snapRegs pc g sp 0#4)).2) V) :=
-  contractOfRegFlags good det mem nextMem hw hnext fun s _ cur hSt => by
-    obtain ⟨t, hc, hel, rp⟩ := subsImm cur.ready (regGuardOf cur hw nr) x cf enc
-    rw [addSubImmU_of_atState (pc := pc) hSt] at rp
-    exact ⟨t, hc, hel, rp⟩
+  Timed.forget (stepSubsImmTimed good det x mem nextMem hw nr hnext cf enc)
 
 theorem stepAddsImm {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
@@ -627,6 +700,26 @@ theorem stepSubsShift {E : Env} (good : E.Safe) (det : CodeDet E.code)
     rw [gprVec_of_atState hSt] at rp
     exact ⟨t, hc, hel, rp⟩
 
+theorem stepOrrTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : LogicalShift.Orr.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some LogicalShift.Orr.form)
+    (enc : LogicalShift.Orr.data.encode x = w)
+    (hgood : LogicalShift.bad (LogicalShift.Orr.operands x) = false) :
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds (LogicalShift.Orr.operands x).Rd.toNat
+        (LogicalShift.result .LogicalOp_ORR false (LogicalShift.Orr.operands x) (KitL1.onGpr g)).1)
+        sp fl V) :=
+  contractOfRegKeepTimed good det mem nextMem hw hnext fun s _ cur hSt => by
+    obtain ⟨t, hc, hel, rp⟩ := orr cur.ready (regGuardOf cur hw nr) x cf enc hgood
+    simp only [orrValue, gprVec_of_atState hSt] at rp
+    exact ⟨t, hc, hel, rp⟩
+
 theorem stepOrr {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
@@ -642,10 +735,7 @@ theorem stepOrr {E : Env} (good : E.Safe) (det : CodeDet E.code)
       (atState s₀ (g.setIfInBounds (LogicalShift.Orr.operands x).Rd.toNat
         (LogicalShift.result .LogicalOp_ORR false (LogicalShift.Orr.operands x) (KitL1.onGpr g)).1)
         sp fl V) :=
-  contractOfRegKeep good det mem nextMem hw hnext fun s _ cur hSt => by
-    obtain ⟨t, hc, hel, rp⟩ := orr cur.ready (regGuardOf cur hw nr) x cf enc hgood
-    simp only [orrValue, gprVec_of_atState hSt] at rp
-    exact ⟨t, hc, hel, rp⟩
+  Timed.forget (stepOrrTimed good det x mem nextMem hw nr hnext cf enc hgood)
 
 theorem stepAndReg {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
@@ -860,6 +950,24 @@ theorem stepCsel {E : Env} (good : E.Safe) (det : CodeDet E.code)
     rw [selectU_of_atState (pc := pc) cur.ready.el hSt] at rp
     exact ⟨t, hc, hel, rp⟩
 
+theorem stepCsincTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : BitVec 4} {V : Bytes}
+    (x : Conditional.Csinc.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some Conditional.Csinc.form)
+    (enc : Conditional.Csinc.data.encode x = w) :
+    Timed 1 E pc nextPC (atState s₀ g sp (some fl) V)
+      (atState s₀ (g.setIfInBounds (Conditional.Csinc.operands x).Rd.toNat
+        (KitL1.selectU true false (Conditional.Csinc.operands x) (snapRegs pc g sp fl))) sp (some fl) V) :=
+  contractOfRegKeepTimed good det mem nextMem hw hnext fun s _ cur hSt => by
+    obtain ⟨t, hc, hel, rp⟩ := csinc cur.ready (regGuardOf cur hw nr) x cf enc
+    rw [selectU_of_atState (pc := pc) cur.ready.el hSt] at rp
+    exact ⟨t, hc, hel, rp⟩
+
 theorem stepCsinc {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
@@ -873,10 +981,7 @@ theorem stepCsinc {E : Env} (good : E.Safe) (det : CodeDet E.code)
     Contract E pc nextPC (atState s₀ g sp (some fl) V)
       (atState s₀ (g.setIfInBounds (Conditional.Csinc.operands x).Rd.toNat
         (KitL1.selectU true false (Conditional.Csinc.operands x) (snapRegs pc g sp fl))) sp (some fl) V) :=
-  contractOfRegKeep good det mem nextMem hw hnext fun s _ cur hSt => by
-    obtain ⟨t, hc, hel, rp⟩ := csinc cur.ready (regGuardOf cur hw nr) x cf enc
-    rw [selectU_of_atState (pc := pc) cur.ready.el hSt] at rp
-    exact ⟨t, hc, hel, rp⟩
+  Timed.forget (stepCsincTimed good det x mem nextMem hw nr hnext cf enc)
 
 theorem stepCsinv {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
@@ -1393,7 +1498,7 @@ private theorem rebuild_sub_fp : ∀ l ∈ rebuildAvoid, l ∈ rebuildAvoid ++ f
 /-- `RET` (`Branch.RET`, `Rn = X30`) lifted to `Region.Contract`: jumps to `g[30]` preserving
 GPRs, `SP_EL0`, and memory view (clearing tracked NZCV to `none`). Connects pre-`RET`
 function postconditions to `stepBl` / `stepBlCall`. -/
-theorem stepRet {E : Env} (good : E.Safe) (det : CodeDet E.code)
+theorem stepRetTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc retPC : BitVec 64} {w retW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
     {fl : Option (BitVec 4)} {V : Bytes}
@@ -1407,7 +1512,7 @@ theorem stepRet {E : Env} (good : E.Safe) (det : CodeDet E.code)
     (ne : w.extractLsb' 12 20 ≠ 0b11010110100111110000#20)
     (hlow : retPC.toNat < 2 ^ 55)
     (hret : g[30] = retPC) :
-    Contract E pc retPC (atState s₀ g sp fl V) (atState s₀ g sp none V) := by
+    Timed 1 E pc retPC (atState s₀ g sp fl V) (atState s₀ g sp none V) := by
   intro s hAt hSt
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = w := det pc w' w mem' mem
@@ -1425,12 +1530,29 @@ theorem stepRet {E : Env} (good : E.Safe) (det : CodeDet E.code)
   have hbt : t.regs.PSTATE.BTYPE = 0#2 := retClear cur'.ready rg ne rp.cycle
   obtain ⟨run, hAt'⟩ := Region.stepNoWriteWithBti good mem retMem atPC cur' hav
     rp.cycle hp hbt rp.extra rp.vec (fun q _ => rp.frame q)
-  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_, trivial, ?_⟩
+  refine ⟨t, .succ rp.cycle (.zero _), run, hAt', hSt.1.trans run.walk, ?_, ?_, trivial, ?_⟩
   · rw [rp.gpr, hSt.2.1]
   · rw [rp.sp, hSt.2.2.1]
   · intro q hq
     rw [Site.el0ReadByte_seeReset, rp.frame q]
     exact hSt.2.2.2.2 q hq
+
+theorem stepRet {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc retPC : BitVec 64} {w retW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : Branch.RET.Fields)
+    (mem : E.code pc w) (retMem : E.code retPC retW)
+    (av : wordRetAvoidsOk w = true)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (cf : classifyForm w = some Branch.RET.form)
+    (enc : Branch.RET.encode x = w)
+    (lr : x.Rn = 30#5)
+    (ne : w.extractLsb' 12 20 ≠ 0b11010110100111110000#20)
+    (hlow : retPC.toNat < 2 ^ 55)
+    (hret : g[30] = retPC) :
+    Contract E pc retPC (atState s₀ g sp fl V) (atState s₀ g sp none V) :=
+  Timed.forget (stepRetTimed good det x mem retMem av nr cf enc lr ne hlow hret)
 
 end CertiFFI.Card.Walk.OpStep
 end

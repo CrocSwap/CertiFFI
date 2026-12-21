@@ -42,6 +42,7 @@ open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0T6 (pubBound)
 open CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0KernelEnv
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen
 set_option autoImplicit false
+variable (hidden : Nat → Bool)
 
 attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
 attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
@@ -193,17 +194,43 @@ def word5Fields : IsaWitness.Forms.Impl.Forms.AddSubImm.Fields := ⟨1, 31, 8, 0
 theorem word5_encode : Subs.data.encode word5Fields = CtScIsZero.words 5 := by
   decide +kernel
 
+/-- Preserve caller secrets in every register except the scalar address and LR.
+The scalar address register becomes secret when overwritten by the result. -/
+def callerGpr (hidden : Nat → Bool) (k i : Nat) : Bool :=
+  scIsZeroSecGpr k i || (i != 0 && i != 30 && hidden i)
+
+theorem callerGpr_hidden {i : Nat} (hi : i ≠ 0) (hl : i ≠ 30)
+    (secret : hidden i = true) (k : Nat) : callerGpr hidden k i = true := by
+  simp [callerGpr, hi, hl, secret]
+
+theorem callerGpr_mono (k : Nat) (hk : k < 8) :
+    ∀ i, callerGpr hidden k i = true → callerGpr hidden (k+1) i = true := by
+  intro i h
+  simp only [callerGpr, Bool.or_eq_true] at h ⊢
+  exact h.imp_left (scIsZeroSecGpr_mono k hk i)
+
+theorem callerPub_sub (k : Nat) :
+    ∀ l ∈ kernelPub (callerGpr hidden k), l ∈ kernelPub (scIsZeroSecGpr k) :=
+  kernelPub_mono (by intro i hi; simp [callerGpr, hi])
+
+theorem callerPub_sup (k : Nat) :
+    ∀ l ∈ kernelPub (callerGpr (fun _ => true) k), l ∈ kernelPub (callerGpr hidden k) :=
+  kernelPub_mono (by
+    intro i hi
+    simp only [callerGpr, Bool.or_eq_true, Bool.and_eq_true] at hi ⊢
+    exact hi.imp_right fun h => ⟨h.1, trivial⟩)
+
 theorem word5_fp_disjoint_pub :
-    ∀ l ∈ kernelPub (scIsZeroSecGpr 6),
+    ∀ l ∈ kernelPub (callerGpr hidden 6),
       l = Loc.bInt .SEE ∨
-      (l ∈ kernelPub (scIsZeroSecGpr 5) ∧
+      (l ∈ kernelPub (callerGpr hidden 5) ∧
         (Loc.bInt .SEE :: IsaWitness.Forms.Impl.Forms.AddSubImm.resultFootprint true word5Fields).all
           (fun w => !w.overlaps l) = true) := by
   intro l hl
   by_cases hsee : l = Loc.bInt .SEE
   · exact Or.inl hsee
-  · refine Or.inr ⟨kernelPub_mono (scIsZeroSecGpr_mono 5 (by omega)) l hl, ?_⟩
-    have hmem : l ∈ pubBound := kernelPub_bound (scIsZeroSecGpr 6) l hl
+  · refine Or.inr ⟨kernelPub_mono (callerGpr_mono hidden 5 (by omega)) l hl, ?_⟩
+    have hmem : l ∈ pubBound := kernelPub_bound (callerGpr hidden 6) l hl
     have hall : pubBound.all (fun x =>
         (x == Loc.bInt .SEE) ||
         ((Loc.bInt .SEE :: IsaWitness.Forms.Impl.Forms.AddSubImm.resultFootprint true word5Fields).all
@@ -218,23 +245,23 @@ discharged via `KitTwoRunStep.regShape_decodeExecute_spair` + `SvebM1b.btiCases_
 theorem word5_decodeExecute_spair
     [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
     (sec : Nat → Prop) (r0 : Regs) (DExtra EExtra : State → Prop)
-    (hready : ∀ s, (kernelDLab (scIsZeroSecGpr 5) sec (CtScIsZero.words 5) r0 DExtra).sinv s →
+    (hready : ∀ s, (kernelDLab (callerGpr hidden 5) sec (CtScIsZero.words 5) r0 DExtra).sinv s →
       UserReady Subs.form s)
-    (hhalt : ∀ s, (kernelDLab (scIsZeroSecGpr 5) sec (CtScIsZero.words 5) r0 DExtra).sinv s →
+    (hhalt : ∀ s, (kernelDLab (callerGpr hidden 5) sec (CtScIsZero.words 5) r0 DExtra).sinv s →
       haltedAt s.regs = false)
-    (hbti : ∀ s, (kernelDLab (scIsZeroSecGpr 5) sec (CtScIsZero.words 5) r0 DExtra).sinv s →
+    (hbti : ∀ s, (kernelDLab (callerGpr hidden 5) sec (CtScIsZero.words 5) r0 DExtra).sinv s →
       btiFault (skipState [3927] { s with regs := Register.SEE.set Subs.form.seeIndex s.regs }) = false)
     (hfr : (IsaWitness.Forms.Impl.Forms.AddSubImm.resultFootprint true word5Fields).Frames
       (IsaWitness.Forms.Impl.Forms.AddSubImm.writeResult true true word5Fields))
-    (hsinv : ∀ s, (kernelDLab (scIsZeroSecGpr 5) sec (CtScIsZero.words 5) r0 DExtra).sinv s →
-      (kernelELab (scIsZeroSecGpr 6) sec EExtra).sinv
+    (hsinv : ∀ s, (kernelDLab (callerGpr hidden 5) sec (CtScIsZero.words 5) r0 DExtra).sinv s →
+      (kernelELab (callerGpr hidden 6) sec EExtra).sinv
         { skipState [3921, 3922, 3923] (skipState [3927] { s with regs := Register.SEE.set Subs.form.seeIndex s.regs }) with
           regs := IsaWitness.Forms.Impl.Forms.AddSubImm.writeResult true true word5Fields
             (Register.SEE.set Subs.form.seeIndex s.regs) }) :
     SPairM eraseValue
-      (kernelDLab (scIsZeroSecGpr 5) sec (CtScIsZero.words 5) r0 DExtra)
-      (kernelDLab (scIsZeroSecGpr 5) sec (CtScIsZero.words 5) r0 DExtra)
-      (kernelELab (scIsZeroSecGpr 6) sec EExtra)
+      (kernelDLab (callerGpr hidden 5) sec (CtScIsZero.words 5) r0 DExtra)
+      (kernelDLab (callerGpr hidden 5) sec (CtScIsZero.words 5) r0 DExtra)
+      (kernelELab (callerGpr hidden 6) sec EExtra)
       Eq
       (__DecodeExecute (real := Rat) .__A64 (CtScIsZero.words 5) : SailM Unit)
       (__DecodeExecute (real := Rat) .__A64 (CtScIsZero.words 5)) := by
@@ -243,13 +270,13 @@ theorem word5_decodeExecute_spair
   refine regShape_decodeExecute_spair (sites := [3921, 3922, 3923]) hv word5Fields
     (btiCases_shape _ _ _ word5Fields _ _ _ (addSubImm_prog true true word5Fields) Rat)
     hfr
-    (kernelPub_pc (scIsZeroSecGpr 5))
+    (kernelPub_pc (callerGpr hidden 5))
     (fun s hs => hready s (word5_encode ▸ hs))
     (fun s hs => hhalt s (word5_encode ▸ hs))
     (fun s hs => hbti s (word5_encode ▸ hs))
     (fun _ h => h)
     (fun l hl => by
-      rcases word5_fp_disjoint_pub l hl with rfl | hdisj
+      rcases word5_fp_disjoint_pub hidden l hl with rfl | hdisj
       · refine Or.inr (fun s s' _ => ?_)
         have hfp : ∀ w ∈ IsaWitness.Forms.Impl.Forms.AddSubImm.resultFootprint true word5Fields,
             w.overlaps (Loc.bInt .SEE) = false := by decide +kernel
@@ -279,9 +306,9 @@ theorem word6_encode :
   decide +kernel
 
 theorem word6_fp_disjoint_pub :
-    ∀ l ∈ kernelPub (scIsZeroSecGpr 7),
+    ∀ l ∈ kernelPub (callerGpr hidden 7),
       l = Loc.bInt .SEE ∨
-      (l ∈ kernelPub (scIsZeroSecGpr 6) ∧
+      (l ∈ kernelPub (callerGpr hidden 6) ∧
         (Loc.bInt .SEE ::
           (IsaWitness.Forms.Impl.LdstKit.xFp
               (IsaWitness.Forms.Impl.Forms.Conditional.Csinc.operands word6Fields).Rd ++
@@ -290,12 +317,12 @@ theorem word6_fp_disjoint_pub :
   intro l hl
   by_cases hsee : l = Loc.bInt .SEE
   · exact Or.inl hsee
-  · refine Or.inr ⟨kernelPub_mono (scIsZeroSecGpr_mono 6 (by omega)) l hl, ?_⟩
-    have hmem : l ∈ pubBound := kernelPub_bound (scIsZeroSecGpr 7) l hl
-    have hkeep : kernelKeep (scIsZeroSecGpr 7) l = true := (List.mem_filter.mp hl).2
+  · refine Or.inr ⟨kernelPub_mono (callerGpr_mono hidden 6 (by omega)) l hl, ?_⟩
+    have hmem : l ∈ pubBound := kernelPub_bound (callerGpr hidden 7) l hl
+    have hkeep : kernelKeep (callerGpr hidden 7) l = true := (List.mem_filter.mp hl).2
     have hnot0 : l ≠ Loc.gpr ⟨0, by omega⟩ := by
       rintro rfl
-      simp [kernelKeep, scIsZeroSecGpr] at hkeep
+      simp [kernelKeep, callerGpr, scIsZeroSecGpr] at hkeep
     have hall : pubBound.all (fun x =>
         (x == Loc.bInt .SEE) || (x == Loc.gpr ⟨0, by omega⟩) ||
         ((Loc.bInt .SEE ::
@@ -317,24 +344,24 @@ secret `NZCV` flags and drops `x0` from `kernelPub`). -/
 theorem word6_decodeExecute_spair
     [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
     (sec : Nat → Prop) (r0 : Regs) (DExtra EExtra : State → Prop)
-    (hready : ∀ s, (kernelDLab (scIsZeroSecGpr 6) sec (CtScIsZero.words 6) r0 DExtra).sinv s →
+    (hready : ∀ s, (kernelDLab (callerGpr hidden 6) sec (CtScIsZero.words 6) r0 DExtra).sinv s →
       UserReady IsaWitness.Forms.Impl.Forms.Conditional.Csinc.form s)
-    (hhalt : ∀ s, (kernelDLab (scIsZeroSecGpr 6) sec (CtScIsZero.words 6) r0 DExtra).sinv s →
+    (hhalt : ∀ s, (kernelDLab (callerGpr hidden 6) sec (CtScIsZero.words 6) r0 DExtra).sinv s →
       haltedAt s.regs = false)
-    (hbti : ∀ s, (kernelDLab (scIsZeroSecGpr 6) sec (CtScIsZero.words 6) r0 DExtra).sinv s →
+    (hbti : ∀ s, (kernelDLab (callerGpr hidden 6) sec (CtScIsZero.words 6) r0 DExtra).sinv s →
       btiFault (skipState []
         { s with regs := Register.SEE.set (IsaWitness.Forms.Impl.Forms.Conditional.Csinc.form.seeIndex) s.regs }) = false)
-    (hsinv : ∀ s, (kernelDLab (scIsZeroSecGpr 6) sec (CtScIsZero.words 6) r0 DExtra).sinv s →
-      (kernelELab (scIsZeroSecGpr 7) sec EExtra).sinv
+    (hsinv : ∀ s, (kernelDLab (callerGpr hidden 6) sec (CtScIsZero.words 6) r0 DExtra).sinv s →
+      (kernelELab (callerGpr hidden 7) sec EExtra).sinv
         { skipState [4095, 669] (skipState []
             { s with regs := Register.SEE.set (IsaWitness.Forms.Impl.Forms.Conditional.Csinc.form.seeIndex) s.regs }) with
           regs := selExecRegs true false
             (IsaWitness.Forms.Impl.Forms.Conditional.Csinc.operands word6Fields)
             (Register.SEE.set IsaWitness.Forms.Impl.Forms.Conditional.Csinc.form.seeIndex s.regs) }) :
     SPairM eraseValue
-      (kernelDLab (scIsZeroSecGpr 6) sec (CtScIsZero.words 6) r0 DExtra)
-      (kernelDLab (scIsZeroSecGpr 6) sec (CtScIsZero.words 6) r0 DExtra)
-      (kernelELab (scIsZeroSecGpr 7) sec EExtra)
+      (kernelDLab (callerGpr hidden 6) sec (CtScIsZero.words 6) r0 DExtra)
+      (kernelDLab (callerGpr hidden 6) sec (CtScIsZero.words 6) r0 DExtra)
+      (kernelELab (callerGpr hidden 7) sec EExtra)
       Eq
       (__DecodeExecute (real := Rat) .__A64 (CtScIsZero.words 6) : SailM Unit)
       (__DecodeExecute (real := Rat) .__A64 (CtScIsZero.words 6)) := by
@@ -346,13 +373,13 @@ theorem word6_decodeExecute_spair
     (selShape_cases true false
       IsaWitness.Forms.Impl.Forms.Conditional.Csinc.operands
       IsaWitness.Forms.Impl.Forms.Conditional.Csinc.form.seeIndex [] word6Fields Rat)
-    (kernelPub_pc (scIsZeroSecGpr 6))
+    (kernelPub_pc (callerGpr hidden 6))
     (fun s hs => hready s (word6_encode ▸ hs))
     (fun s hs => hhalt s (word6_encode ▸ hs))
     (fun s hs => hbti s (word6_encode ▸ hs))
     (fun _ h => h)
     (fun l hl => by
-      rcases word6_fp_disjoint_pub l hl with rfl | hdisj
+      rcases word6_fp_disjoint_pub hidden l hl with rfl | hdisj
       · refine Or.inr (fun s s' _ hf => ?_)
         have hx : ∀ w ∈ IsaWitness.Forms.Impl.LdstKit.xFp
             (IsaWitness.Forms.Impl.Forms.Conditional.Csinc.operands word6Fields).Rd,

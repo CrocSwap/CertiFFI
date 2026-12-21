@@ -310,5 +310,53 @@ def ct0FnCert_of_kernelWords {t : Text} (hct1 : CT1ListingSpec t) (N : Nat)
         (LInv k) (LInv (k + 1)) (DExtra k) (EExtra k)
         (hmono k hk) (hdec k hk) (hok k hk) (hsee k hk) (hup k hk) (hprog k hk) (hobs k hk))
 
+/-- Single-run invariant indexed by the number of instructions already executed. -/
+def reached (P : State → Prop) (k : Nat) (s : State) : Prop :=
+  ∃ a, P a ∧ RunG (UserCycle Rat fullInventory) k a s
+
+theorem reached_zero (P : State → Prop) : reached P 0 = P := by
+  funext s
+  apply propext
+  constructor
+  · rintro ⟨a, ha, h⟩
+    cases h
+    exact ha
+  · exact fun h => ⟨s, h, .zero _⟩
+
+private theorem extend_run {step : State → State → Prop} {n : Nat} {s t u : State}
+    (h : RunG step n s t) (e : step t u) : RunG step (n+1) s u := by
+  induction h with
+  | zero => exact .succ e (.zero _)
+  | succ x _ ih => exact .succ x (ih e)
+
+theorem reached_up {P : State → Prop} {k : Nat} {s t : State}
+    (h : reached P k s) (e : UserCycle Rat fullInventory s t) : reached P (k+1) t := by
+  obtain ⟨a, ha, r⟩ := h
+  exact ⟨a, ha, extend_run r e⟩
+
+private theorem next_of_prefix {k n : Nat} {a s t : State}
+    (x : RunG (UserCycle Rat fullInventory) k a s)
+    (y : RunG (UserCycle Rat fullInventory) n a t) (lt : k < n) :
+    ∃ u, UserCycle Rat fullInventory s u := by
+  induction x generalizing n with
+  | zero =>
+    cases y with
+    | zero => omega
+    | succ h _ => exact ⟨_, h⟩
+  | succ h _ ih =>
+    cases y with
+    | zero => omega
+    | succ h' tail =>
+      cases userCycle_det h h'
+      exact ih tail (Nat.lt_of_succ_lt_succ lt)
+
+theorem reached_progress {P : State → Prop} {n : Nat}
+    (run : ∀ a, P a → ∃ t, RunG (UserCycle Rat fullInventory) n a t)
+    (k : Nat) (hk : k < n) (s : State) (hs : reached P k s) :
+    ∃ u, UserCycle Rat fullInventory s u := by
+  obtain ⟨a, ha, x⟩ := hs
+  obtain ⟨t, y⟩ := run a ha
+  exact next_of_prefix x y hk
+
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0KernelEnv
 end
