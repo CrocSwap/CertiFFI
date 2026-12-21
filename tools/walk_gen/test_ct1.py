@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Unit tests for tools/walk_gen/ct1.py and cross-check against TwoRunTable.lean (D2907 Stage C)."""
 
+import json
 import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 import unittest
 
 _TOOLS_DIR = Path(__file__).resolve().parents[1]
@@ -16,8 +18,11 @@ from walk_gen.ct1 import (
     DitRow,
     SEGREGATED_RULES,
     classify_word,
+    generate_ct1_bundle,
     load_dit_table,
     render_ct1,
+    render_ct1_bundle,
+    render_ct1_from_words,
 )
 from walk_gen.encodings import decode
 from walk_gen.render import EmitConfig, Span
@@ -174,6 +179,58 @@ class TestCT1(unittest.TestCase):
         span = Span("BadFn", "bad_fn", len(rows), len(rows), "BadFnText", "bad_fn", "")
         with self.assertRaises(ValueError):
             render_ct1(cfg, span, rows, self.dit_table)
+
+    def test_render_ct1_from_words_and_bundle(self):
+        cfg = EmitConfig(ns="CertiFFI.Test.Walk", import_prefix="CertiFFI.Test.Walk")
+        s1 = Span("FnOne", "fn_one", 2, 2, "FnOneText", "fn_one", "")
+        s2 = Span("FnTwo", "fn_two", 3, 3, "FnTwoText", "fn_two", "")
+        out1 = render_ct1_from_words(cfg, s1, [0x8B020020, 0xD65F03C0], self.dit_table)
+        self.assertIn("theorem ct1_spec", out1)
+        bundle = render_ct1_bundle(cfg, "AllSampleCT1", [s1, s2])
+        self.assertIn("public import CertiFFI.Test.Walk.FnOneCT1", bundle)
+        self.assertIn("public import CertiFFI.Test.Walk.FnTwoCT1", bundle)
+        self.assertIn("public import CertiFFI.Card.Walk.CT1Lift", bundle)
+        self.assertIn("theorem all_ct1_cert : CertiFFI.Card.Walk.CT1Lift.CT1KernelCert allListings", bundle)
+        self.assertIn("ct1KernelCert_cons", bundle)
+        self.assertIn("ct1KernelCert_nil", bundle)
+
+    def test_generate_ct1_bundle_from_listings_json(self):
+        sample = {
+            "functions": [
+                {
+                    "name": "sample_add",
+                    "start_addr": 0,
+                    "words": [{"word": 0x8B020020}, {"word": 0xD65F03C0}],
+                },
+                {
+                    "name": "sample_env",
+                    "start_addr": 16,
+                    "words": [
+                        {"word": 0xD53B42B0},
+                        {"word": 0xD503415F},
+                        {"word": 0xD503403F},
+                        {"word": 0xD50330FF},
+                        {"word": 0xD65F03C0},
+                    ],
+                },
+            ]
+        }
+        with tempfile.TemporaryDirectory() as td:
+            lp = Path(td) / "listings.json"
+            lp.write_text(json.dumps(sample), encoding="utf-8")
+            out_dir = Path(td) / "out"
+            res = generate_ct1_bundle(
+                lp, out_dir, "CertiFFI.Test.Walk", "CertiFFI.Test.Walk",
+                self.dit_table, bundle_name="AllSampleCT1",
+            )
+            self.assertEqual(res["function_count"], 2)
+            self.assertEqual(res["total_words"], 7)
+            self.assertEqual(res["counts"]["dit"], 1)
+            self.assertEqual(res["counts"]["envelope"], 4)
+            self.assertEqual(res["counts"]["control"], 2)
+            self.assertTrue((out_dir / "SampleAddCT1.lean").is_file())
+            self.assertTrue((out_dir / "SampleEnvCT1.lean").is_file())
+            self.assertTrue((out_dir / "AllSampleCT1.lean").is_file())
 
 
 if __name__ == "__main__":

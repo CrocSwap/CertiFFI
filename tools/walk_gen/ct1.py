@@ -2,7 +2,9 @@
 """Narrow DIT (D2892) + segregated CT1 (D2909) classifier and Lean emitter (D2907 Stage C)."""
 
 from dataclasses import dataclass
+import argparse
 import hashlib
+import json
 from pathlib import Path
 from typing import Dict, Optional, Sequence, Tuple, Union
 
@@ -263,19 +265,12 @@ def summarize_classes(classes: Sequence[CT1Classification]) -> Dict[str, int]:
     return counts
 
 
-def render_ct1(
+def _render_ct1_classified(
     cfg: EmitConfig,
     span: Span,
-    rows: Tuple[Row, ...],
-    dit_table: Union[Sequence[DitRow], str, Path],
+    classified: Tuple[CT1Classification, ...],
+    table_len: int,
 ) -> str:
-    """Emit `<Fn>CT1.lean` via `walk_gen.render.module`, failing closed on any inadmissible word."""
-    require(len(rows) > 0, f"render_ct1: empty listing for {span.symbol}")
-    table = _coerce_dit_table(dit_table)
-    classified = tuple(
-        classify_row(r, table, where=f"{span.symbol}[{i}]")
-        for i, r in enumerate(rows)
-    )
     counts = summarize_classes(classified)
     tworun_imp = getattr(cfg, "tworun_import", "") or "CertiFFI.Card.Walk.TwoRunTable"
     imports = [
@@ -287,8 +282,8 @@ def render_ct1(
         f"{k}={counts[k]}" for k in ("dit", "publicConst", "publicAddr", "control", "envelope")
     )
     body = [
-        f"/-! Narrow CT1 static classification for `{span.symbol}` ({len(rows)} words: {summary}).",
-        f"Signed DIT table sha256: `{DIT_TABLE_SHA256}` ({len(table)} ACCEPT rows). -/",
+        f"/-! Narrow CT1 static classification for `{span.symbol}` ({len(classified)} words: {summary}).",
+        f"Signed DIT table sha256: `{DIT_TABLE_SHA256}` ({table_len} ACCEPT rows). -/",
         "",
         cases("ct1RuleIdx", "Nat", [str(c.rule_index) for c in classified]),
         cases(
@@ -350,3 +345,186 @@ def render_ct1(
         "  CertiFFI.Card.Walk.TwoRunTable.ct1_and_ct0V_of_stepPairs ct1_spec hlock hst",
     ]
     return module(cfg.ns, span.name, imports, "\n".join(body))
+
+
+def render_ct1(
+    cfg: EmitConfig,
+    span: Span,
+    rows: Tuple[Row, ...],
+    dit_table: Union[Sequence[DitRow], str, Path],
+) -> str:
+    """Emit `<Fn>CT1.lean` via `walk_gen.render.module`, failing closed on any inadmissible word."""
+    require(len(rows) > 0, f"render_ct1: empty listing for {span.symbol}")
+    table = _coerce_dit_table(dit_table)
+    classified = tuple(
+        classify_row(r, table, where=f"{span.symbol}[{i}]")
+        for i, r in enumerate(rows)
+    )
+    return _render_ct1_classified(cfg, span, classified, len(table))
+
+
+def render_ct1_from_words(
+    cfg: EmitConfig,
+    span: Span,
+    words: Sequence[int],
+    dit_table: Union[Sequence[DitRow], str, Path],
+) -> str:
+    """Emit `<Fn>CT1.lean` directly from raw 32-bit instruction words (fail-closed)."""
+    require(len(words) > 0, f"render_ct1_from_words: empty listing for {span.symbol}")
+    table = _coerce_dit_table(dit_table)
+    classified = tuple(
+        classify_word(w, table, where=f"{span.symbol}[{i}]")
+        for i, w in enumerate(words)
+    )
+    return _render_ct1_classified(cfg, span, classified, len(table))
+
+
+def render_ct1_bundle(
+    cfg: EmitConfig,
+    bundle_name: str,
+    spans: Sequence[Span],
+) -> str:
+    """Emit `<BundleName>.lean` aggregating per-function `<Fn>CT1.lean` cards into a single
+    `CT1Lift.CT1KernelCert allListings` via O(N) linear `ct1KernelCert_cons`."""
+    require(len(spans) > 0, f"render_ct1_bundle: empty span list for {bundle_name}")
+    imports = [cfg.import_prefix + "." + s.name + "CT1" for s in spans] + [
+        "CertiFFI.Card.Walk.CT1Lift",
+    ]
+    listings_items = ",\n  ".join(f"{cfg.ns}.{s.name}.listing" for s in spans)
+    cert_expr = "CertiFFI.Card.Walk.CT1Lift.ct1KernelCert_nil"
+    for s in reversed(spans):
+        cert_expr = (
+            f"CertiFFI.Card.Walk.CT1Lift.ct1KernelCert_cons\n"
+            f"    {cfg.ns}.{s.name}.ct1_spec\n"
+            f"    ({cert_expr})"
+        )
+    body = [
+        f"/-! Aggregate CT1 call-graph certificate across {len(spans)} functions.",
+        f"Signed DIT table sha256: `{DIT_TABLE_SHA256}`. -/",
+        "",
+        "def allListings : List CertiFFI.Card.Walk.Listing.Text := [",
+        f"  {listings_items}",
+        "]",
+        "",
+        "def kernelImage : List (BitVec 64 × BitVec 32) :=",
+        "  CertiFFI.Card.Walk.CT1Lift.kernelImagePairs allListings",
+        "",
+        "theorem all_ct1_cert : CertiFFI.Card.Walk.CT1Lift.CT1KernelCert allListings :=",
+        f"  {cert_expr}",
+        "",
+        "theorem all_no_svesme_v2 {pc : BitVec 64} {w : BitVec 32}",
+        "    (hl : CertiFFI.Grades.lookupWord kernelImage pc = some w) :",
+        "    CertiFFI.Grades.isSveSmeWordV2 w = false :=",
+        "  all_ct1_cert.lookup_noSveSmeV2 hl",
+        "",
+        "theorem all_no_fpsimd {pc : BitVec 64} {w : BitVec 32}",
+        "    (hl : CertiFFI.Grades.lookupWord kernelImage pc = some w) :",
+        "    CertiFFI.Grades.isFpSimdWord w = false :=",
+        "  all_ct1_cert.lookup_noFpSimd hl",
+        "",
+        "theorem all_not_div {pc : BitVec 64} {w : BitVec 32}",
+        "    (hl : CertiFFI.Grades.lookupWord kernelImage pc = some w) :",
+        "    (w &&& 0x7fe0fc00#32) ≠ 0x1ac00800#32 :=",
+        "  all_ct1_cert.lookup_notDiv hl",
+        "",
+        "theorem all_is_dit_word {pc : BitVec 64} {w : BitVec 32}",
+        "    (hl : CertiFFI.Grades.lookupWord kernelImage pc = some w) :",
+        "    CertiFFI.Grades.isDitWord w = true :=",
+        "  all_ct1_cert.lookup_isDitWord hl",
+        "",
+        "theorem all_not_runUsesFpSimd {obs : CertiFFI.Grades.TraceObs} :",
+        "    ¬ CertiFFI.Grades.runUsesFpSimd kernelImage obs :=",
+        "  all_ct1_cert.not_runUsesFpSimd",
+    ]
+    return module(cfg.ns, bundle_name, imports, "\n".join(body))
+
+
+def camel_name(sym: str) -> str:
+    return "".join(part.capitalize() for part in sym.split("_") if part)
+
+
+def generate_ct1_bundle(
+    listings_path: Path,
+    out_dir: Path,
+    ns: str,
+    import_prefix: str,
+    dit_table: Union[Sequence[DitRow], str, Path],
+    bundle_name: str = "AllCT1",
+    only_symbols: Optional[Sequence[str]] = None,
+) -> Dict[str, object]:
+    """Generate `<Fn>CT1.lean` for every function in a `listings.json` file plus an aggregate
+    `<BundleName>.lean` certificate (`CT1KernelCert`). Fails closed on any inadmissible word."""
+    data = json.loads(Path(listings_path).read_text(encoding="utf-8"))
+    table = _coerce_dit_table(dit_table)
+    cfg = EmitConfig(ns=ns, import_prefix=import_prefix)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    only_set = set(only_symbols) if only_symbols else None
+
+    spans = []
+    totals: Dict[str, int] = {
+        "dit": 0,
+        "publicConst": 0,
+        "publicAddr": 0,
+        "control": 0,
+        "envelope": 0,
+    }
+    fn_summaries = []
+    for fn in data["functions"]:
+        sym = fn["name"]
+        if only_set is not None and sym not in only_set:
+            continue
+        words = [w["word"] for w in fn["words"]]
+        name = camel_name(sym)
+        span = Span(name, sym, len(words), len(words), name + "Text", sym, "")
+        classified = tuple(
+            classify_word(w, table, where=f"{sym}[{i}]")
+            for i, w in enumerate(words)
+        )
+        counts = summarize_classes(classified)
+        for k, v in counts.items():
+            totals[k] += v
+        lean_src = _render_ct1_classified(cfg, span, classified, len(table))
+        (out_dir / f"{name}CT1.lean").write_text(lean_src, encoding="utf-8")
+        spans.append(span)
+        fn_summaries.append({"symbol": sym, "module": name, "words": len(words), "counts": counts})
+
+    require(len(spans) > 0, f"generate_ct1_bundle: no matching functions in {listings_path}")
+    bundle_src = render_ct1_bundle(cfg, bundle_name, spans)
+    (out_dir / f"{bundle_name}.lean").write_text(bundle_src, encoding="utf-8")
+    return {
+        "status": "OK",
+        "dit_table_sha256": DIT_TABLE_SHA256,
+        "function_count": len(spans),
+        "total_words": sum(totals.values()),
+        "counts": totals,
+        "bundle_module": f"{import_prefix}.{bundle_name}",
+        "functions": fn_summaries,
+    }
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Generate per-function CT1 cards + CT1KernelCert bundle")
+    ap.add_argument("--listings", required=True, help="Input listings.json")
+    ap.add_argument("--dit-table", required=True, help="Signed narrow DIT TSV (sha256-verified)")
+    ap.add_argument("--out-dir", required=True, help="Output directory for never-tracked .lean files")
+    ap.add_argument("--ns", required=True, help="Target Lean namespace")
+    ap.add_argument("--import-prefix", required=True, help="Target Lean import prefix")
+    ap.add_argument("--bundle-name", default="AllCT1", help="Aggregate bundle module name")
+    ap.add_argument("--only", default="", help="Optional comma-separated symbol subset")
+    args = ap.parse_args()
+    only = [s.strip() for s in args.only.split(",") if s.strip()] if args.only else None
+    result = generate_ct1_bundle(
+        Path(args.listings),
+        Path(args.out_dir),
+        args.ns,
+        args.import_prefix,
+        Path(args.dit_table),
+        bundle_name=args.bundle_name,
+        only_symbols=only,
+    )
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()
