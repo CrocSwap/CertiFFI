@@ -58,18 +58,20 @@ structure Safe : Prop where
     LdpOffset.tc (p.ld k) = true
   write : ∀ k, p.store k → classifyForm (p.txt.words k) = some StpOffset.form
 
-structure Views (E : Env) (sec : Nat → Prop) (k : Nat) (s : State) : Prop where
-  read : p.load k → PairSource (seeReset s) (ldpVA (p.ld k) (seeReset s).regs) ∧
+structure ViewsWith (Source : State → BitVec 64 → Prop) (E : Env) (sec : Nat → Prop) (k : Nat) (s : State) : Prop where
+  read : p.load k → Source (seeReset s) (ldpVA (p.ld k) (seeReset s).regs) ∧
     ∃ lo hi, LineCert.LdpView (ldpVA (p.ld k) (seeReset s).regs) lo hi (seeReset s)
   write : p.store k → WriteNormalOK E s (pairVa (p.st k) s) 16 ∧
     Mem.Store.isAligned (pairVa (p.st k) s) 8 = true ∧
     Destination (fun a => ¬ sec a) (seeReset s) (pairVa (p.st k) s) 16 ∧
     ∀ va, p.target k = some va → pairVa (p.st k) s = va
 
-theorem step (check : p.Checked) (safe : p.Safe)
+abbrev Views := p.ViewsWith PairSource
+
+theorem step {Source : State → BitVec 64 → Prop} (check : p.Checked) (safe : p.Safe)
     {E : Env} {sec : Nat → Prop} {s t : State} {k : Nat} (hk : k < p.last)
     {pc : BitVec 64} {r0 : Regs} (hu : Setup r0 (seeReset s))
-    (cur : Cursor E.code s pc (p.txt.words k)) (v : p.Views E sec k s)
+    (cur : Cursor E.code s pc (p.txt.words k)) (v : p.ViewsWith Source E sec k s)
     (last : UserCycle Rat fullInventory s t) : Setup r0 (seeReset t) := by
   by_cases hl : p.load k
   · obtain ⟨_,lo,hi,view⟩ := v.read hl

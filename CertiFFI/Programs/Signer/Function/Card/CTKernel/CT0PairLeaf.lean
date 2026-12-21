@@ -130,17 +130,17 @@ open CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0AsmFrame
 open CT0ScIsZero (extra_reg extra_fetch)
 open IsaWitness.ModelIface.Step.TwoRun
 
-def cert [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
-    (check : p.Checked) (spec : TwoRunTable.CT1ListingSpec p.txt)
+open CertiFFI.Card.Walk.RegionRelLoop (LockstepCert)
+
+def wordOfExtra [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
+    (check : p.Checked) (k : Nat) (hk : k < p.txt.count)
     (events : WriteEvents) (sec : Nat → Prop) (r0 : Regs) (P : State → Prop)
-    (prog : ∀ k, k < p.txt.count → ∀ s, reached P k s → ∃ t, UserCycle Rat fullInventory s t)
-    (auth : ∀ k, k < p.txt.count → ∀ s, reached P k s →
+    (prog : ∀ s, reached P k s → ∃ t, UserCycle Rat fullInventory s t)
+    (auth : ∀ s, reached P k s →
       AuthorityFor sec r0 p.mask (p.txt.words k) (p.extra r0 sec k) s) :
-    CT0FnCert [p.txt] (kernelLLab p.mask sec (reached P 0))
-      (kernelLLab p.mask sec (reached P p.txt.count)) := by
-  let L := fun k => kernelLLab p.mask sec (reached P k)
-  refine CT0FnCert.straightLeaf spec L p.txt.count ?_
-  intro k hk
+    LockstepCert Rat fullInventory eraseValue (kernelLLab p.mask sec (reached P k))
+      (kernelLLab p.mask sec (reached P (k+1))) := by
+  let L := fun n => kernelLLab p.mask sec (reached P n)
   let D := kernelDLab p.mask sec (p.txt.words k) r0 (p.extra r0 sec k)
   let B := kernelELab p.mask sec (fun _ => True)
   apply lockstepCert_of_ct0ClaimV_one (L := fun i => L (k + i))
@@ -154,8 +154,8 @@ def cert [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
       intro i hi s t h
       have : i = 0 := by omega
       subst i
-      have a := auth k hk s h.2.1
-      have b := auth k hk t h.2.2
+      have a := auth s h.2.1
+      have b := auth t h.2.2
       exact ⟨⟨⟨CT0ScIsZero.agreeReset (s := s) (t := t) h.1.regs, h.1.choice, h.1.occ, h.1.mem,
         trivial,trivial⟩,a.1,b.1⟩,a.2,b.2⟩)
     (fun _ _ _ _ h e => reached_up h e)
@@ -163,7 +163,7 @@ def cert [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
       intro i hi
       have : i = 0 := by omega
       subst i
-      exact prog k hk)
+      exact prog)
     (fun _ _ => rfl)
     (fun _ _ _ _ lo => lo)
     (fun _ _ _ => trivial) (fun _ _ _ _ => trivial)
@@ -186,6 +186,19 @@ def cert [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
     (fun _ _ => kernelPub_pc p.mask) (fun _ _ => kernelPub_ok p.mask) (fun _ _ => kernelPub_ok p.mask)
     (fun _ _ => kernelPub_ctl p.mask) (fun _ _ => kernelPub_bound p.mask) (fun _ _ => kernelPub_bound p.mask)
   exact hh.2
+
+def cert [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
+    (check : p.Checked) (spec : TwoRunTable.CT1ListingSpec p.txt)
+    (events : WriteEvents) (sec : Nat → Prop) (r0 : Regs) (P : State → Prop)
+    (prog : ∀ k, k < p.txt.count → ∀ s, reached P k s → ∃ t, UserCycle Rat fullInventory s t)
+    (auth : ∀ k, k < p.txt.count → ∀ s, reached P k s →
+      AuthorityFor sec r0 p.mask (p.txt.words k) (p.extra r0 sec k) s) :
+    CT0FnCert [p.txt] (kernelLLab p.mask sec (reached P 0))
+      (kernelLLab p.mask sec (reached P p.txt.count)) := by
+  let L := fun k => kernelLLab p.mask sec (reached P k)
+  refine CT0FnCert.straightLeaf spec L p.txt.count ?_
+  intro k hk
+  exact p.wordOfExtra check k hk events sec r0 P (prog k hk) (auth k hk)
 
 end Shape
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0PairLeaf

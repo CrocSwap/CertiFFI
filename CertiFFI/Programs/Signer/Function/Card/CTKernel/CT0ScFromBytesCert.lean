@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0NormalPair
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScFromBytesChecks
 
 
@@ -26,7 +27,7 @@ open CT0LdpCard CT0HundCard
 open IsaWitness.Forms.Impl.Forms.LoadStore
 set_option autoImplicit false
 set_option maxRecDepth 40000
-set_option maxHeartbeats 7000000
+set_option maxHeartbeats 4000000
 attribute [local instance] SveV1Closed.missingSysValid SveV1Closed.step_StepFacts
 attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
@@ -41,21 +42,29 @@ open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk (ldpVA)
 
 variable (out : BitVec 64)
 
-/-- This specialization requires an eight-byte-aligned input for both pair loads.
-The signature imports at verify_key words 19 and 28 receive inner SP + 5 and SP + 37.
-Both require a separate unaligned read argument. -/
-def Start (E : Env) (base retPC : BitVec 64) (a : State) : Prop :=
+def StartFor (aligned : Bool) (E : Env) (base retPC : BitVec 64) (a : State) : Prop :=
   At E (pcAt base 0) a ∧
-  a.regs.gpr[1].toNat % 8 = 0 ∧
+  (if aligned then a.regs.gpr[1].toNat % 8 = 0 else True) ∧
   a.regs.gpr[0] = out ∧
   ∃ g sp fl V x1 y1 x18 y18,
     atState a g sp fl V a ∧ Block0Ok E a base g sp fl V x1 y1 x18 y18 ∧
     (block0_out base g sp fl V x1 y1 x18 y18).g[30] = retPC
 
-theorem progress {E : Env} (good : E.Safe) (det : CodeDet E.code)
+/-- This specialization requires an eight-byte-aligned input for both pair loads.
+The signature imports at verify_key words 19 and 28 receive inner SP + 5 and SP + 37.
+Both use the separate normal-read interface below. -/
+abbrev Start := StartFor out true
+
+/-- Only the original executable block and its normal-memory views are required. -/
+abbrev NormalStart := StartFor out false
+
+def Source (aligned : Bool) (s : State) (va : BitVec 64) : Prop :=
+  if aligned then PairSource s va else True
+
+theorem progressFor (aligned : Bool) {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {base retPC : BitVec 64} {retW : BitVec 32}
     (code : CodeAt E base) (back : E.code retPC retW) :
-    ∀ k, k < CtScFromBytes.count → ∀ s, reached (Start out E base retPC) k s →
+    ∀ k, k < CtScFromBytes.count → ∀ s, reached (StartFor out aligned E base retPC) k s →
       ∃ t, UserCycle Rat fullInventory s t := by
   apply reached_progress
   intro a h
@@ -65,12 +74,12 @@ theorem progress {E : Env} (good : E.Safe) (det : CodeDet E.code)
     (code 40 (by decide)) back lr ha st
   exact ⟨t, run⟩
 
-theorem views {E : Env} (good : E.Safe) (det : CodeDet E.code)
+theorem viewsFor (aligned : Bool) {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {base retPC : BitVec 64} (code : CodeAt E base) {sec : Nat → Prop}
-    (k : Nat) (hk : k < CtScFromBytes.count) (a s : State) (start : Start out E base retPC a)
+    (k : Nat) (hk : k < CtScFromBytes.count) (a s : State) (start : StartFor out aligned E base retPC a)
     (d : Destination (fun p => ¬ sec p) (seeReset a) a.regs.gpr[0] 32)
     (run : RunG (UserCycle Rat fullInventory) k a s) :
-    Region.Run E k a s ∧ Cursor E.code s (pcAt base k) (CtScFromBytes.words k) ∧ (leaf out).Views E sec k s := by
+    Region.Run E k a s ∧ Cursor E.code s (pcAt base k) (CtScFromBytes.words k) ∧ (leaf out).ViewsWith (Source aligned) E sec k s := by
   change k < 41 at hk
   obtain ⟨ha, al1, hout, g, sp, fl, V, x1, y1, x18, y18, st, ok, _⟩ := start
   rw [st.2.1] at d al1 hout
@@ -91,9 +100,12 @@ theorem views {E : Env} (good : E.Safe) (det : CodeDet E.code)
   · intro h
     rcases h with rfl | rfl
     · change atState a (b0_g_1 base g sp fl V x1 y1 x18 y18) sp _ V s at ss
-      change PairSource _ (s.regs.gpr[1] + _) ∧ ∃ x y, LineCert.LdpView (s.regs.gpr[1] + _) x y _
+      change Source aligned _ (s.regs.gpr[1] + _) ∧ ∃ x y, LineCert.LdpView (s.regs.gpr[1] + _) x y _
       rw [ss.2.1]
       refine ⟨?_, x1, y1, ldpView_of_atState cur ss ok.hRead_1⟩
+      cases aligned
+      · exact trivial
+      change g[1].toNat % 8 = 0 at al1
       apply sourceOfRead ss ok.hRead_1
       change ((b0_g_1 base g sp fl V x1 y1 x18 y18)[1] + 16#64).toNat % 8 = 0
       have hx : (b0_g_1 base g sp fl V x1 y1 x18 y18)[1] = g[1] := by
@@ -103,9 +115,12 @@ theorem views {E : Env} (good : E.Safe) (det : CodeDet E.code)
       rw [BitVec.toNat_add, show (16#64).toNat = 16 from rfl]
       omega
     · change atState a (b0_g_18 base g sp fl V x1 y1 x18 y18) sp _ V s at ss
-      change PairSource _ (s.regs.gpr[1] + _) ∧ ∃ x y, LineCert.LdpView (s.regs.gpr[1] + _) x y _
+      change Source aligned _ (s.regs.gpr[1] + _) ∧ ∃ x y, LineCert.LdpView (s.regs.gpr[1] + _) x y _
       rw [ss.2.1]
       refine ⟨?_, x18, y18, ldpView_of_atState cur ss ok.hRead_18⟩
+      cases aligned
+      · exact trivial
+      change g[1].toNat % 8 = 0 at al1
       apply sourceOfRead ss ok.hRead_18
       change ((b0_g_18 base g sp fl V x1 y1 x18 y18)[1] + 0#64).toNat % 8 = 0
       have hx : (b0_g_18 base g sp fl V x1 y1 x18 y18)[1] = g[1] := by
@@ -161,6 +176,21 @@ theorem views {E : Env} (good : E.Safe) (det : CodeDet E.code)
         rw [hx,hout]
         exact Option.some.inj h
 
+theorem progress {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {base retPC : BitVec 64} {retW : BitVec 32}
+    (code : CodeAt E base) (back : E.code retPC retW) :
+    ∀ k, k < CtScFromBytes.count → ∀ s, reached (Start out E base retPC) k s →
+      ∃ t, UserCycle Rat fullInventory s t :=
+  progressFor out true good det code back
+
+theorem views {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {base retPC : BitVec 64} (code : CodeAt E base) {sec : Nat → Prop}
+    (k : Nat) (hk : k < CtScFromBytes.count) (a s : State) (start : Start out E base retPC a)
+    (d : Destination (fun p => ¬ sec p) (seeReset a) a.regs.gpr[0] 32)
+    (run : RunG (UserCycle Rat fullInventory) k a s) :
+    Region.Run E k a s ∧ Cursor E.code s (pcAt base k) (CtScFromBytes.words k) ∧ (leaf out).Views E sec k s :=
+  viewsFor out true good det code k hk a s start d run
+
 def cert [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
     (events : WriteEvents) {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {base retPC : BitVec 64} {retW : BitVec 32}
@@ -170,6 +200,18 @@ def cert [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
       (kernelLLab mask sec (reached P CtScFromBytes.count)) :=
   (leaf out).ofViews (checked out) (safe out) ct1_spec events sec r0 E (pcAt base) (Start out E base retPC)
     (progress out good det code back) (views out good det code)
+
+/-- All 41 cycles, including RET, with no alignment condition on x1. -/
+def normalCert [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
+    (reads : CertiFFI.Card.Rules.Release.TwoRun.LdpExact.NormalEvents)
+    (events : WriteEvents) {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {base retPC : BitVec 64} {retW : BitVec 32}
+    (code : CodeAt E base) (back : E.code retPC retW) (sec : Nat → Prop) (r0 : Regs) :
+    let P := (leaf out).Entry E (pcAt base) sec r0 (NormalStart out E base retPC)
+    CT0FnCert [listing] (kernelLLab mask sec (reached P 0))
+      (kernelLLab mask sec (reached P CtScFromBytes.count)) :=
+  (leaf out).ofNormal (checked out) (safe out) ct1_spec reads events sec r0 E (pcAt base) (NormalStart out E base retPC)
+    (progressFor out false good det code back) (viewsFor out false good det code) _ (fun _ h => h)
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScFromBytes
 end

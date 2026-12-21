@@ -115,7 +115,8 @@ theorem postEq (x : Op) (sp : x.post = true → x.rn.toNat = 31) {s u : State} {
 
 open IsaWitness.Forms
 
-theorem pairedAt (x : Op)
+theorem pairedAtWith (anchor : BitVec 64 → BitVec 64)
+    (events : PairEvents (fun pub va _ => FactsAt pub (anchor va) va)) (x : Op)
     {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
     (hv : FormValid x.data Q V) (lt : -1 < x.form.seeIndex) (floor : x.form.seeFloor = none)
     (wb : x.post = true → x.rn.toNat = 31)
@@ -123,7 +124,7 @@ theorem pairedAt (x : Op)
     (sec : Nat → Prop) (r0 : Regs) (X : State → Prop)
     (alu : ∀ s, X s → AluExtra s)
     (sp : ∀ s, X s → x.rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad (seen x s).regs = false)
-    (facts : ∀ s, X s → Facts (fun p => ¬ sec p) (addr x s) s)
+    (facts : ∀ s, X s → FactsAt (fun p => ¬ sec p) (anchor (addr x s)) (addr x s) s)
     (addressEq : ∀ s t, SLow (kernelDLab f sec (word x) r0 X) s t → addr x s = addr x t) :
     let D := kernelDLab f sec (word x) r0 X
     SPairM eraseValue D D (kernelELab f sec (fun _ => True)) Eq
@@ -145,7 +146,7 @@ theorem pairedAt (x : Op)
     exact j.2.2.2.1 _ _ eq (CT0AluCard.viewKeep_sameRegs eq mem)
       (j.2.2.2.2 _ s (l s h))
   letI := SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
-  refine LdpExact.decode (pub := kernelPub f) (out := kernelPub f) (A := D.sinv)
+  refine LdpExact.decodeWith events (pub := kernelPub f) (out := kernelPub f) (A := D.sinv)
     (J := fun s => EndCore s ∧ True) hv (closed (fun p => ¬ sec p) r0)
     (fun l hl => kernelPub_of_cyclePubE f (cyclePub_sub_E l (List.mem_append_right _ hl))
       (by intro i h; subst h; revert hl; revert i; decide)) (fun _ => kernelPub_of_cyclePubE f) (kernelPub_igp f) ?_ ?_ ?_ ?_ ?_
@@ -157,7 +158,7 @@ theorem pairedAt (x : Op)
         u.noAArch32Above,impl,u.securityEncoding,census⟩
       hs.1.off (btiFault_of_btype hs.1.btype _ rfl) (sp s hs.2.2)
   · intro s h
-    exact ((facts s h.2.2).starting x).aligned _
+    exact (facts s h.2.2).starting x
   · intro s t h
     have ag := agreeIndex x.form.seeIndex h.1.regs
     exact ⟨⟨ag,h.1.choice,h.1.occ,h.1.mem,
@@ -186,6 +187,26 @@ theorem pairedAt (x : Op)
     split at z
     · exact endSP w _ z
     exact end_of_load_regs w z
+
+theorem pairedAt (x : Op)
+    {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
+    (hv : FormValid x.data Q V) (lt : -1 < x.form.seeIndex) (floor : x.form.seeFloor = none)
+    (wb : x.post = true → x.rn.toNat = 31)
+    (f : Nat → Bool) (secret : f x.rt.toNat = true) (secret2 : f x.rt2.toNat = true)
+    (sec : Nat → Prop) (r0 : Regs) (X : State → Prop)
+    (alu : ∀ s, X s → AluExtra s)
+    (sp : ∀ s, X s → x.rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad (seen x s).regs = false)
+    (facts : ∀ s, X s → Facts (fun p => ¬ sec p) (addr x s) s)
+    (addressEq : ∀ s t, SLow (kernelDLab f sec (word x) r0 X) s t → addr x s = addr x t) :
+    let D := kernelDLab f sec (word x) r0 X
+    SPairM eraseValue D D (kernelELab f sec (fun _ => True)) Eq
+      (__DecodeExecute (real := Rat) .__A64 (word x) : SailM Unit)
+      (__DecodeExecute (real := Rat) .__A64 (word x)) ∧
+      ∀ s, D.sinv s → ∃ u, (__DecodeExecute (real := Rat) .__A64 (word x) :
+        SailM Unit) s = .ok () u := by
+  refine pairedAtWith id ?_ x hv lt floor wb f secret secret2 sec r0 X alu sp facts addressEq
+  intro pub mem r I i c u g s t x y va tc D a b h sys l m rx ry left right
+  exact observe i c u g h sys (l.aligned tc) (m.aligned tc) rx ry left right
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Pop
 end

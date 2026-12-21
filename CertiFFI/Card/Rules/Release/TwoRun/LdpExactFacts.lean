@@ -24,24 +24,29 @@ attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_For
 attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
 
 
-structure Facts (pub : Nat → Prop) (va : BitVec 64) (s : State) : Prop where
-  scope : LdpScope pub va s
+/-- The machine scope may be obtained at a different aligned address.
+All data, bounds and memory-type hypotheses refer to the actual read address. -/
+structure FactsAt (pub : Nat → Prop) (anchor va : BitVec 64) (s : State) : Prop where
+  scope : LdpScope pub anchor s
   backed : DataMemoryBacked s
   sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s
   low : va.toNat + 16 ≤ 2 ^ 55
   bytes : ∀ i < 16, (el0ReadByte? s (va + BitVec.ofNat 64 i)).isSome
   normal : ∀ i < 16, NormalLeaf s (va + BitVec.ofNat 64 i)
 
-variable {pub : Nat → Prop} {va : BitVec 64} {s : State}
+/-- Aligned callers use the read address itself for the machine scope. -/
+abbrev Facts (pub : Nat → Prop) (va : BitVec 64) := FactsAt pub va va
 
-theorem Facts.starting (x : Op) (h : Facts pub va s) : Facts pub va (start x s) := by
+variable {anchor : BitVec 64} {pub : Nat → Prop} {va : BitVec 64} {s : State}
+
+theorem FactsAt.starting (x : Op) (h : FactsAt pub anchor va s) : FactsAt pub anchor va (start x s) := by
   have r : (start x s).regs = (seen x s).regs := by
     unfold start
     rw [enter_eq,KitTwoRunStep.skipState_regs]
   have m : (start x s).mem = (seen x s).mem := by
     unfold start
     rw [enter_eq,skipState_mem]
-  have a : LdpScope pub va (seen x s) := ldpScope_see _ h.scope
+  have a : LdpScope pub anchor (seen x s) := ldpScope_see _ h.scope
   have b : DataMemoryBacked (seen x s) := dataMemoryBacked_seeSet _ h.backed
   have v := ViewKeep.viewKeep_seeSet s x.form.seeIndex
   have w := ViewKeep.viewKeep_sameRegs r m
@@ -58,7 +63,7 @@ theorem scopeTag {D : AccessDescriptor} {r : Regs} {c : Cfg} (tc : Bool)
   ⟨i.cfg,i.el0,i.nonsecure,i.kind,i.plain,i.s1on,i.execEL0,i.aarch64,i.aa64el0,i.noA32,
     i.curSS,i.noSPE,i.debugQuiet,i.descMem⟩
 
-theorem Facts.aligned (tc : Bool) (h : Facts pub va s) : PairAlignedInScopeAtP va 16 tc s := by
+theorem FactsAt.aligned (tc : Bool) (h : Facts pub va s) : PairAlignedInScopeAtP va 16 tc s := by
   refine ⟨h.scope.2.2.1,?_⟩
   intro D r ok
   have b := h.scope.2.2.2 D r ok
@@ -73,7 +78,7 @@ theorem Facts.aligned (tc : Bool) (h : Facts pub va s) : PairAlignedInScopeAtP v
     obtain ⟨i',k'⟩ := j alt ha
     exact ⟨scopeTag tc i',k'⟩
 
-theorem Facts.read (h : Facts pub va s) (tc : Bool) (D : AccessDescriptor) :
+theorem FactsAt.read (h : FactsAt pub anchor va s) (tc : Bool) (D : AccessDescriptor) :
     ReadReady s va (IsaWitness.Std.Mem.accGPR0 .MemOp_LOAD false false tc D s.regs) 16 true := by
   obtain ⟨_,I⟩ := inScope_of_ldpScope h.scope D
   exact readReady_of_view s va _ 16 true h.backed h.scope.1.memPrem h.sep
@@ -85,7 +90,7 @@ theorem Facts.read (h : Facts pub va s) (tc : Bool) (D : AccessDescriptor) :
     (by intro he; cases tc <;> simp [IsaWitness.Std.Mem.accGPR0, IsaWitness.Std.Mem.accGPR] at he)
     h.low
 
-theorem Facts.ready {x : Op} (h : Facts pub (addr x s) s)
+theorem FactsAt.ready {x : Op} (h : FactsAt pub anchor (addr x s) s)
     (user : UserReady x.form s) (off : Debug.Off s) (bti : btiFault (seen x s) = false)
     (sp : x.rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad (seen x s).regs = false) :
     Ready x s := by

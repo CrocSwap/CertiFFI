@@ -31,9 +31,11 @@ attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
 
 def Core (c : Context) (s : State) := extraFor c.r0 c.sec (pairFields 0) False True s
 
-def Load (c : Context) (x : LdpExact.Op) (s : State) :=
+def LoadAt (anchor : BitVec 64 → BitVec 64) (c : Context) (x : LdpExact.Op) (s : State) :=
   Core c s ∧ stackOK s.regs.SP_EL0 x.rn ∧
-    LdpExact.Facts (fun a => ¬ c.sec a) (LdpExact.addr x s) s
+    LdpExact.FactsAt (fun a => ¬ c.sec a) (anchor (LdpExact.addr x s)) (LdpExact.addr x s) s
+
+abbrev Load := LoadAt id
 
 open IsaWitness.Forms.Impl.Forms.LoadStore
 
@@ -53,7 +55,7 @@ theorem coreFrame (c : Context) (w : BitVec 32) : Framed w (Core c) :=
   ⟨fun _ _ h o m e wc => ⟨wc,extra_reg h.2 o m e wc⟩,
     fun _ _ _ _ _ h o a b r m wc => ⟨wc,extra_fetch h.2 o a b r m wc⟩⟩
 
-theorem loadFrame (c : Context) (x : LdpExact.Op) (w : BitVec 32) : Framed w (Load c x) := by
+theorem loadFrameAt (anchor : BitVec 64 → BitVec 64) (c : Context) (x : LdpExact.Op) (w : BitVec 32) : Framed w (LoadAt anchor c x) := by
   constructor
   · intro s t h o m e wc
     have ax := extra_reg h.2.1 o m e wc
@@ -67,6 +69,9 @@ theorem loadFrame (c : Context) (x : LdpExact.Op) (w : BitVec 32) : Framed w (Lo
     · rw [CT0Pop.spObs o]; exact h.2.2.1
     rw [CT0Pop.addrObs x o]
     exact CT0Pop.fetch h.2.2.2 o a b m h.1 wc ax.2.2.2.1
+
+theorem loadFrame (c : Context) (x : LdpExact.Op) (w : BitVec 32) : Framed w (Load c x) :=
+  loadFrameAt id c x w
 
 theorem storeObs {s t : State} (x : StpOffset.Fields) (o : ObsKeep s t) :
     StpWord.addr x t = StpWord.addr x s := by
@@ -133,16 +138,18 @@ theorem baseEq {f : Nat → Bool} {s t : Regs} (h : Agree (kernelPub f) s t)
   · rfl
   exact (CT0StackReg.readAgree rn vis h).1
 
-theorem loadDec (c : Context) (f : Nat → Bool) (x : LdpOffset.Fields)
+theorem loadDecAt (anchor : BitVec 64 → BitVec 64)
+    (events : LdpExact.PairEvents (fun pub va _ => LdpExact.FactsAt pub (anchor va) va))
+    (c : Context) (f : Nat → Bool) (x : LdpOffset.Fields)
     (sf : x.sf = 1#1) (ov : LdpOffset.ovLDP x = false)
     (vis : x.Rn.toNat < 31 → f x.Rn.toNat = false)
     (r : f x.Rt.toNat = true) (r' : f x.Rt2.toNat = true) :
-    Dec c f f (LdpOffset.data.encode x) (Load c (LdpExact.offset x sf ov)) := by
+    Dec c f f (LdpOffset.data.encode x) (LoadAt anchor c (LdpExact.offset x sf ov)) := by
   let y := LdpExact.offset x sf ov
   have hv := (IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid
     LdpOffset.form LdpOffset.data rfl
-  refine CT0Pop.pairedAt y hv (by change -1 < LdpOffset.form.seeIndex; decide) rfl (by intro h; cases h) f r r'
-    c.sec c.r0 (Load c y) (fun s h => h.1.2.1) ?_ (fun s h => h.2.2) ?_
+  refine CT0Pop.pairedAtWith anchor events y hv (by change -1 < LdpOffset.form.seeIndex; decide) rfl (by intro h; cases h) f r r'
+    c.sec c.r0 (LoadAt anchor c y) (fun s h => h.1.2.1) ?_ (fun s h => h.2.2) ?_
   · intro s h eq
     have al := h.2.1 eq
     change (_ && (s.regs.SP_EL0 != Align_bits s.regs.SP_EL0 16)) = false
@@ -150,6 +157,16 @@ theorem loadDec (c : Context) (f : Nat → Bool) (x : LdpOffset.Fields)
   intro s t h
   unfold LdpExact.addr KitLdpExact.address LdpExact.seen
   rw [KitLdpPost.baseVal_see,KitLdpPost.baseVal_see,baseEq h.1.regs y.rn vis]
+
+theorem loadDec (c : Context) (f : Nat → Bool) (x : LdpOffset.Fields)
+    (sf : x.sf = 1#1) (ov : LdpOffset.ovLDP x = false)
+    (vis : x.Rn.toNat < 31 → f x.Rn.toNat = false)
+    (r : f x.Rt.toNat = true) (r' : f x.Rt2.toNat = true) :
+    Dec c f f (LdpOffset.data.encode x) (Load c (LdpExact.offset x sf ov)) := by
+  refine loadDecAt id ?_ c f x sf ov vis r r'
+  intro pub mem r I i ctl u g s t x y va tc D a b h sys l m rx ry left right
+  letI := SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
+  exact LdpExact.observe i ctl u g h sys (l.aligned tc) (m.aligned tc) rx ry left right
 
 theorem storeDec (events : StpWord.WriteEvents) (c : Context) (f : Nat → Bool) (x : StpOffset.Fields)
     (sf : x.sf = 1#1) (ov : StpOffset.ovST x = false)
