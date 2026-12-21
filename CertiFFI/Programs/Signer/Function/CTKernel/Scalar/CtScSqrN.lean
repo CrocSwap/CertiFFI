@@ -10,8 +10,8 @@ public import CertiFFI.Card.Rules.Release.Export.KitL1Flags32
 # Joined contract for `ct_sc_sqr_n` (`Scalar/CtScSqrN.lean`, D2915 Phase 2 — 10/11, 25w)
 
 Composes the generated `Gen.CtScSqrNBlocks.{block0_taken, block0_fall, block1, block2,
-block3_taken, block3_fall, block4}`, `OpStep.stepBlCall`, `CtScMul.ct_sc_mul_ret_contract`,
-and `OpStep.stepRet` to prove `ct_sc_sqr_n_contract` (pre-RET) and `ct_sc_sqr_n_ret_contract`
+block3_taken, block3_fall, block4}`, `callSnap`, `CtScMul.ct_sc_mul_ret_contract`,
+and `retSnap` to prove `ct_sc_sqr_n_contract` (pre-RET) and `ct_sc_sqr_n_ret_contract`
 (through RET) against `Math.scSqrN`. Aliasing-safe (`rPtr` may equal `aPtr`).
 -/
 
@@ -132,7 +132,7 @@ private theorem addImm_sp0 (pc sp : BitVec 64) (g : Vector (BitVec 64) 31) (rd :
   have h2 : sp + BitVec.setWidth 64 0#12 = sp := by bv_omega
   exact h.trans h2
 
-private theorem orr64_mov_val (g : Vector (BitVec 64) 31) (rm rd : BitVec 5) (hrm : rm.toNat < 31) :
+theorem orr64_mov_val (g : Vector (BitVec 64) 31) (rm rd : BitVec 5) (hrm : rm.toNat < 31) :
     (LogicalShift.result .LogicalOp_ORR false
       (LogicalShift.Orr.operands ⟨1, 0, rm, 0, 31, rd⟩) (KitL1.onGpr g)).1 = g[rm.toNat]'hrm :=
   orrMovG_val g rm rd hrm
@@ -279,14 +279,14 @@ private theorem align16_shift (sp d : BitVec 64) (hd : d.toNat % 16 = 0)
 
 /-! ## Memory & frame helpers -/
 
-private theorem readOK_of_agree {s₀ : State} {V V' : Bytes} {p : BitVec 64} {n : Nat} {v : BitVec (n * 8)}
+theorem readOK_of_agree {s₀ : State} {V V' : Bytes} {p : BitVec 64} {n : Nat} {v : BitVec (n * 8)}
     (h : ReadOK s₀ V p n v) (hEq : ∀ j < n, V' (p + BitVec.ofNat 64 j) = V (p + BitVec.ofNat 64 j)) :
     ReadOK s₀ V' p n v where
   bytes := fun j hj => (hEq j hj).trans (h.bytes j hj)
   normal := h.normal
   low := h.low
 
-private theorem readOK_patch_stp16 {s₀ : State} {V : Bytes} {p lo hi : BitVec 64}
+theorem readOK_patch_stp16 {s₀ : State} {V : Bytes} {p lo hi : BitVec 64}
     (hNorm : ∀ j < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s₀) (p + BitVec.ofNat 64 j))
     (hLow : p.toNat + 16 ≤ 2 ^ 55) :
     ReadOK s₀ (patch V p 16 (fun j => (KitStp.stpLE lo hi).extractLsb' (8 * j) 8)) p 16 (pair16 lo hi) where
@@ -299,7 +299,7 @@ private theorem readOK_patch_stp16 {s₀ : State} {V : Bytes} {p lo hi : BitVec 
   normal := hNorm
   low := hLow
 
-private theorem readOK_patch_disjoint {s₀ : State} {V : Bytes} {p a : BitVec 64} {n m : Nat}
+theorem readOK_patch_disjoint {s₀ : State} {V : Bytes} {p a : BitVec 64} {n m : Nat}
     {f : Nat → BitVec 8} {v : BitVec (m * 8)}
     (h : ReadOK s₀ V a m v) (hd : Disjoint64 p n a m) :
     ReadOK s₀ (patch V p n f) a m v where
@@ -310,7 +310,7 @@ private theorem readOK_patch_disjoint {s₀ : State} {V : Bytes} {p a : BitVec 6
   normal := h.normal
   low := h.low
 
-private theorem patch_eq_of_disj {V : Bytes} {p q : BitVec 64} {n : Nat} {f : Nat → BitVec 8}
+theorem patch_eq_of_disj {V : Bytes} {p q : BitVec 64} {n : Nat} {f : Nat → BitVec 8}
     (hd : Disjoint64 p n q 1) : patch V p n f q = V q := by
   unfold patch
   have hge : ¬ (q - p).toNat < n := by
@@ -334,6 +334,29 @@ structure SqrNStackOK (E : Env) (s₀ : State) (sp : BitVec 64) : Prop where
   hWr6 : WriteNormalOK E s₀ (sp + (-16#64)) 16
   hNorm : ∀ j < 112, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s₀) (sp + (-112#64) + BitVec.ofNat 64 j)
 
+theorem SqrNStackOK.ofBudget {E : Env} {s : State} {sp : BitVec 64}
+    (h : CalleeFrame.StackBudget E s (sp + (-112#64)) 112) : SqrNStackOK E s sp := by
+  have low := h.low
+  have al := h.alignBits 7 (by decide)
+  rw [show sp + (-112#64) + BitVec.ofNat 64 (16 * 7) = sp by bv_omega] at al
+  refine ⟨al, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, h.normal⟩
+  · bv_omega
+  · bv_omega
+  · have w := h.write16 (k := 0) (by decide)
+    rwa [show sp + (-112#64) + BitVec.ofNat 64 (16 * 0) = sp + (-112#64) by bv_omega] at w
+  · have w := h.writeNormal16 (k := 1) (by decide)
+    rwa [show sp + (-112#64) + BitVec.ofNat 64 (16 * 1) = sp + (-96#64) by bv_omega] at w
+  · have w := h.writeNormal16 (k := 2) (by decide)
+    rwa [show sp + (-112#64) + BitVec.ofNat 64 (16 * 2) = sp + (-80#64) by bv_omega] at w
+  · have w := h.writeNormal16 (k := 3) (by decide)
+    rwa [show sp + (-112#64) + BitVec.ofNat 64 (16 * 3) = sp + (-64#64) by bv_omega] at w
+  · have w := h.writeNormal16 (k := 4) (by decide)
+    rwa [show sp + (-112#64) + BitVec.ofNat 64 (16 * 4) = sp + (-48#64) by bv_omega] at w
+  · have w := h.writeNormal16 (k := 5) (by decide)
+    rwa [show sp + (-112#64) + BitVec.ofNat 64 (16 * 5) = sp + (-32#64) by bv_omega] at w
+  · have w := h.writeNormal16 (k := 6) (by decide)
+    rwa [show sp + (-112#64) + BitVec.ofNat 64 (16 * 6) = sp + (-16#64) by bv_omega] at w
+
 private theorem norm_slice {s₀ : State} {sp : BitVec 64}
     (hNorm : ∀ j < 112, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s₀) (sp + (-112#64) + BitVec.ofNat 64 j))
     (off : Nat) (hoff : off + 16 ≤ 112) (d : BitVec 64) (hd : (-112#64) + BitVec.ofNat 64 off = d) :
@@ -344,14 +367,8 @@ private theorem norm_slice {s₀ : State} {sp : BitVec 64}
     rw [← hd]; bv_omega
   rwa [heq] at h
 
-/-- Linked `BL` call-site witness (maps directly to shared `CalleeFrame.BlSite`). -/
-structure BlSiteOK (E : Env) (pc targetPC : BitVec 64) (blOff : BitVec 26) : Prop where
-  hCode : E.code pc (Branch.BL.encode blOff)
-  hCont : Continues (Branch.BL.encode blOff)
-  hNR : CardNoRetry.NonRaiserWord (Branch.BL.encode blOff) = true
-  hCF : classifyForm (Branch.BL.encode blOff) = some Branch.BL.form
-  hDest : Table.destination pc blOff = targetPC
-  hLow : (Table.destination pc blOff).toNat < 2 ^ 55
+abbrev BlSiteOK (E : Env) (pc targetPC : BitVec 64) (blOff : BitVec 26) :=
+  CalleeFrame.BlSite E pc targetPC (Branch.BL.encode blOff) blOff
 
 private theorem ne_ge19_le2 {r k : Nat} (h19 : 19 ≤ r) (hk : k ≤ 2) : r ≠ k := by omega
 private theorem ne_ge19_lt30 {r : Nat} (h29 : r ≤ 29) : r ≠ 30 := by omega
@@ -473,12 +490,7 @@ private theorem sqr_loop_step (E : Env) (good : E.Safe) (det : CodeDet E.code) (
     (g14'[22]'(by decide)) (g14'[21]'(by decide)) (g14'[20]'(by decide)) (g14'[19]'(by decide)))
     sp' (scMul cur cur)
   have hBlC : Contract E (pcAt base 14) (pcAt base 15) (atState s₀ g14 sp' fl V) (atState s₀ g15 sp' none V15) := by
-    rw [← hpc15]
-    refine stepBlCall good det blOff hBl.hCode (hMulCode 0 (by decide))
-      hBl.hCont hBl.hNR hBl.hCF rfl hBl.hLow hBl.hDest ?_
-    have hMulC' : Contract E (Gen.CtScMulBlocks.pcAt mulBase 0) (pcAt base 14 + 4#64) (atState s₀ g14' sp' none V) (atState s₀ g15 sp' none V15) := by
-      rw [hpc15]; exact hMulC
-    exact hMulC'
+    exact callSnap good det hBl hpc15 hMulC
   have hV15_out : ∀ q, Disjoint64 (sp + (-112#64)) 112 q 1 → V15 q = V0 q := by
     intro q hq
     have hV15_eq : V15 q = V q := by
@@ -851,7 +863,7 @@ theorem ct_sc_sqr_n_contract (E : Env) (good : E.Safe) (det : CodeDet E.code) (s
           exact hcal17 r hr h21_28.1 h21_28.2
 
 /-- Full `ct_sc_sqr_n` contract through `RET` (jumping to `retPC = g[30]`), ready for
-direct composition via `OpStep.stepBlCall` in `ct_sc_inv`. -/
+direct composition via `callSnap` in `ct_sc_inv`. -/
 theorem ct_sc_sqr_n_ret_contract (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)
     (base mulBase : BitVec 64) (blOff : BitVec 26)
     (hCode : Gen.CtScSqrNBlocks.CodeAt E base)
@@ -883,10 +895,8 @@ theorem ct_sc_sqr_n_ret_contract (E : Env) (good : E.Safe) (det : CodeDet E.code
   obtain ⟨g', fl', V_stk, hcal, hVstk, hbody⟩ := ct_sc_sqr_n_contract E good det s₀ base mulBase blOff
     hCode hMulCode hBl hRetLow hCbzLow hLoopLow g sp fl V rPtr aPtr n hn a
     hx0 hx1 hx2 hStk hDisjA hDisjR hReadALo hReadAHi hWrRLo hAlRLo hWrRHi hAlRHi
-  refine ⟨g', V_stk, hcal, hVstk, Contract.seq hbody ?_⟩
-  exact stepRet good det ⟨30#5⟩ hRetInst hRetCode
-    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    rfl (by decide +kernel) hRetPCLow ((hcal 30 (by decide) (by decide)).trans hx30)
+  refine ⟨g', V_stk, hcal, hVstk, retSnap good det hbody ⟨hRetInst, ⟨_, hRetCode⟩, hRetPCLow⟩
+    ((hcal 30 (by decide) (by decide)).trans hx30)⟩
 
 end CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScSqrN
 end

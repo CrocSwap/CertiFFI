@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.Call
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtScMulBlocks
 public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.SnapEval
 public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CondSubN
@@ -7,7 +8,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.MulMath
 public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScMulP234
 public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.Math
 
-/-! Phase 2 joined proof for `ct_sc_mul` (240 words, 268 straight-line instructions,
+/-! Phase 2 joined proof for `ct_sc_mul` (269 words, 268 straight-line instructions,
 aliasing-safe): joins D2936-generated `CtScMulBlocks.block0` to `Scalar.Math.scMul`
 via `Scalar.MulMath.mulModel_eq_scMul`, with full AAPCS64 callee-saved register (`x19..x30`),
 `SP_EL0`, and 48-byte stack-frame + output memory accounting. -/
@@ -1744,7 +1745,7 @@ theorem ct_sc_mul_contract (E : Env) (good : E.Safe) (det : CodeDet E.code) (s�
   exact hblk
 
 /-- Full `ct_sc_mul` contract through `RET` (jumping to `retPC = g[30]`), ready for
-direct composition via `OpStep.stepBlCall` in `ct_sc_sqr_n` and `ct_sc_inv`. -/
+direct composition via `callSnap` in `ct_sc_sqr_n` and `ct_sc_inv`. -/
 theorem ct_sc_mul_ret_contract (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)
     (base : BitVec 64) (hCode : Gen.CtScMulBlocks.CodeAt E base)
     (g : Vector (BitVec 64) 31) (sp : BitVec 64) (fl : Option (BitVec 4)) (V : Bytes)
@@ -1790,10 +1791,8 @@ theorem ct_sc_mul_ret_contract (E : Env) (good : E.Safe) (det : CodeDet E.code) 
     hDisjS0_b0 hDisjS0_a0 hDisjS1_a0 hDisjS0_b1 hDisjS1_b1 hDisjS2_b1
     hDisjS0_a1 hDisjS1_a1 hDisjS2_a1 hDisjR0_s0 hDisjR1_s0
     hReadBLo hReadBHi hReadALo hReadAHi hWrRLo hAlRLo hWrRHi hAlRHi
-  refine ⟨g', hcal, Contract.seq hbody ?_⟩
-  exact stepRet good det ⟨30#5⟩ (hCode 268 (by decide)) hRetCode
-    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    rfl (by decide +kernel) hRetLow ((hcal 30 (by decide) (by decide)).trans hx30)
+  refine ⟨g', hcal, retSnap good det hbody ⟨(hCode 268 (by decide)), ⟨_, hRetCode⟩, hRetLow⟩
+    ((hcal 30 (by decide) (by decide)).trans hx30)⟩
 
 end CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScMul
 end
