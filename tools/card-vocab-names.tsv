@@ -26372,6 +26372,8 @@ V	IsaWitness.Release.Export.Gb10Ram.not_gap
 V	IsaWitness.Release.Export.Gb10Ram.not_gic
 V	IsaWitness.Release.Export.Gb10Ram.not_high
 V	IsaWitness.Release.Export.Gb10Ram.not_uart
+V	IsaWitness.Release.Export.Gb10Ram.pageRanges
+V	IsaWitness.Release.Export.Gb10Ram.ranges
 V	IsaWitness.Release.Export.LaneFault.changedBeforeFault
 V	IsaWitness.Release.Export.LaneFault.ld1LanePost
 V	IsaWitness.Release.Export.LaneFault.ld2Lane
