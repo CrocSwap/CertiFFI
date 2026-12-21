@@ -848,8 +848,7 @@ private def witnessRam (x : Nat) : Prop :=
 
 private theorem witness_inside (x : Nat) (hx : witnessRam x) :
     IsaWitness.Release.Export.Gb10Ram.InRam x := by
-  refine ⟨(0x323800000, 0x207df6ffff), by decide, ?_⟩
-  change 0x323800000 ≤ x ∧ x ≤ 0x207df6ffff
+  apply gb10Ram_of_last_interval
   rcases hx with ht | ⟨p,hp,_,i,hi,rfl⟩
   · unfold Runtime.Seal.ArchWitness.tables Runtime.Seal.ArchWitness.root at ht
     omega

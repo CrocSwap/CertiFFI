@@ -145,6 +145,11 @@ theorem dataMemoryBacked_of_gb10_linuxMapAll
   (Gb10Memory.ofLinuxMapAll inside present hlow hupper hwalk hpages hrdd he0pd hrme
     hpre hnv2 hhost he0e).backed
 
+/-- Any byte in the last captured System RAM interval is in the GB10 domain. -/
+theorem gb10Ram_of_last_interval {x : Nat}
+    (h : 0x323800000 ≤ x ∧ x ≤ 0x207df6ffff) : Gb10Ram.InRam x :=
+  ⟨(0x323800000, 0x207df6ffff), by decide, h⟩
+
 /-! ### Negative controls -/
 
 /-- Negative control (`M-MEMCOVER-GB10`): GIC, UART, inter-range gaps, and addresses `≥ 2 ^ 38`
