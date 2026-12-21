@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtScCmovWalk
-public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.Common
+public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.HalfOutput
 
 /-! Phase 2 joined proof for `ct_sc_cmov` (22 instructions, straight-line):
 connects the D2907-generated `CtScCmovWalk.walk_run` directly to `Limbs4.cmov r a flag`
@@ -92,54 +92,54 @@ private theorem cont19 : Continues (words 19) := rcOrr.cont (by decide +kernel) 
 private theorem cont20 : Continues (words 20) := continues_mem_of_decide (words 20) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- State-indexed invariant for `ct_sc_cmov` (`0..21`). -/
-def Inv (E : Env) (rPtr aPtr flag : BitVec 64) (r a : Limbs4)
+def InvWith (W : Env → State → BitVec 64 → Prop) (E : Env) (rPtr aPtr flag : BitVec 64) (r a : Limbs4)
     (g₀ : Vector (BitVec 64) 31) (sp₀ : BitVec 64) : Nat → State → Prop
   | 0, s =>
-    HasLimbs4 s rPtr r ∧ HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧
+    HasLimbs4 s rPtr r ∧ HasLimbs4 s aPtr a ∧ W E s rPtr ∧
     rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[2] = flag ∧
     FramePreserved g₀ sp₀ s
   | 1, s =>
-    HasLimbs4 s rPtr r ∧ HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧
+    HasLimbs4 s rPtr r ∧ HasLimbs4 s aPtr a ∧ W E s rPtr ∧
     rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[2] = flag ∧
     s.regs.gpr[9] = a.d0 ∧ s.regs.gpr[13] = a.d1 ∧ FramePreserved g₀ sp₀ s
   | 2, s =>
-    HasLimbs4 s rPtr r ∧ HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧
+    HasLimbs4 s rPtr r ∧ HasLimbs4 s aPtr a ∧ W E s rPtr ∧
     rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧
     s.regs.gpr[8] = (flag &&& 1#64) ∧
     s.regs.gpr[9] = a.d0 ∧ s.regs.gpr[13] = a.d1 ∧ FramePreserved g₀ sp₀ s
   | 3, s =>
-    HasLimbs4 s rPtr r ∧ HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧
+    HasLimbs4 s rPtr r ∧ HasLimbs4 s aPtr a ∧ W E s rPtr ∧
     rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧
     s.regs.gpr[8] = (flag &&& 1#64) ∧
     s.regs.gpr[9] = a.d0 ∧ s.regs.gpr[10] = r.d0 ∧ s.regs.gpr[11] = r.d1 ∧
     s.regs.gpr[13] = a.d1 ∧ FramePreserved g₀ sp₀ s
   | 4, s =>
-    HasLimbs4 s rPtr r ∧ HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧
+    HasLimbs4 s rPtr r ∧ HasLimbs4 s aPtr a ∧ W E s rPtr ∧
     rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧
     s.regs.gpr[8] = (flag &&& 1#64) ∧ s.regs.gpr[12] = (0#64 - (flag &&& 1#64)) ∧
     s.regs.gpr[9] = a.d0 ∧ s.regs.gpr[10] = r.d0 ∧ s.regs.gpr[11] = r.d1 ∧
     s.regs.gpr[13] = a.d1 ∧ FramePreserved g₀ sp₀ s
   | 5, s =>
-    HasLimbs4 s rPtr r ∧ HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧
+    HasLimbs4 s rPtr r ∧ HasLimbs4 s aPtr a ∧ W E s rPtr ∧
     rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧
     s.regs.gpr[8] = ((flag &&& 1#64) - 1#64) ∧ s.regs.gpr[12] = (0#64 - (flag &&& 1#64)) ∧
     s.regs.gpr[9] = a.d0 ∧ s.regs.gpr[10] = r.d0 ∧ s.regs.gpr[11] = r.d1 ∧
     s.regs.gpr[13] = a.d1 ∧ FramePreserved g₀ sp₀ s
   | 6, s =>
-    HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
+    HasLimbs4 s aPtr a ∧ W E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧
     s.regs.gpr[8] = ((flag &&& 1#64) - 1#64) ∧ s.regs.gpr[12] = (0#64 - (flag &&& 1#64)) ∧
     s.regs.gpr[9] = a.d0 ∧ s.regs.gpr[10] = r.d0 ∧ s.regs.gpr[11] = r.d1 ∧
     s.regs.gpr[13] = a.d1 ∧ s.regs.gpr[14] = r.d2 ∧ s.regs.gpr[15] = r.d3 ∧
     FramePreserved g₀ sp₀ s
   | 7, s =>
-    HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
+    HasLimbs4 s aPtr a ∧ W E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧
     s.regs.gpr[8] = ((flag &&& 1#64) - 1#64) ∧ s.regs.gpr[12] = (0#64 - (flag &&& 1#64)) ∧
     s.regs.gpr[9] = (a.d0 &&& (0#64 - (flag &&& 1#64))) ∧
@@ -147,7 +147,7 @@ def Inv (E : Env) (rPtr aPtr flag : BitVec 64) (r a : Limbs4)
     s.regs.gpr[13] = a.d1 ∧ s.regs.gpr[14] = r.d2 ∧ s.regs.gpr[15] = r.d3 ∧
     FramePreserved g₀ sp₀ s
   | 8, s =>
-    HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
+    HasLimbs4 s aPtr a ∧ W E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧
     s.regs.gpr[8] = ((flag &&& 1#64) - 1#64) ∧ s.regs.gpr[12] = (0#64 - (flag &&& 1#64)) ∧
     s.regs.gpr[9] = (a.d0 &&& (0#64 - (flag &&& 1#64))) ∧
@@ -155,21 +155,21 @@ def Inv (E : Env) (rPtr aPtr flag : BitVec 64) (r a : Limbs4)
     s.regs.gpr[13] = a.d1 ∧ s.regs.gpr[14] = r.d2 ∧ s.regs.gpr[15] = r.d3 ∧
     FramePreserved g₀ sp₀ s
   | 9, s =>
-    HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
+    HasLimbs4 s aPtr a ∧ W E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧
     s.regs.gpr[8] = ((flag &&& 1#64) - 1#64) ∧ s.regs.gpr[12] = (0#64 - (flag &&& 1#64)) ∧
     s.regs.gpr[9] = (cmov r a flag).d0 ∧
     s.regs.gpr[11] = r.d1 ∧ s.regs.gpr[13] = a.d1 ∧
     s.regs.gpr[14] = r.d2 ∧ s.regs.gpr[15] = r.d3 ∧ FramePreserved g₀ sp₀ s
   | 10, s =>
-    HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
+    HasLimbs4 s aPtr a ∧ W E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧
     s.regs.gpr[8] = ((flag &&& 1#64) - 1#64) ∧ s.regs.gpr[12] = (0#64 - (flag &&& 1#64)) ∧
     s.regs.gpr[9] = (cmov r a flag).d0 ∧
     s.regs.gpr[10] = (r.d1 &&& ((flag &&& 1#64) - 1#64)) ∧ s.regs.gpr[13] = a.d1 ∧
     s.regs.gpr[14] = r.d2 ∧ s.regs.gpr[15] = r.d3 ∧ FramePreserved g₀ sp₀ s
   | 11, s =>
-    HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
+    HasLimbs4 s aPtr a ∧ W E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧
     s.regs.gpr[8] = ((flag &&& 1#64) - 1#64) ∧ s.regs.gpr[12] = (0#64 - (flag &&& 1#64)) ∧
     s.regs.gpr[9] = (cmov r a flag).d0 ∧
@@ -177,7 +177,7 @@ def Inv (E : Env) (rPtr aPtr flag : BitVec 64) (r a : Limbs4)
     s.regs.gpr[11] = (a.d1 &&& (0#64 - (flag &&& 1#64))) ∧
     s.regs.gpr[14] = r.d2 ∧ s.regs.gpr[15] = r.d3 ∧ FramePreserved g₀ sp₀ s
   | 12, s =>
-    WritableLimbs4 E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
+    W E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧
     s.regs.gpr[8] = ((flag &&& 1#64) - 1#64) ∧ s.regs.gpr[12] = (0#64 - (flag &&& 1#64)) ∧
     s.regs.gpr[9] = (cmov r a flag).d0 ∧
@@ -186,7 +186,7 @@ def Inv (E : Env) (rPtr aPtr flag : BitVec 64) (r a : Limbs4)
     s.regs.gpr[13] = a.d2 ∧ s.regs.gpr[14] = r.d2 ∧ s.regs.gpr[15] = r.d3 ∧ s.regs.gpr[16] = a.d3 ∧
     FramePreserved g₀ sp₀ s
   | 13, s =>
-    WritableLimbs4 E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
+    W E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧
     s.regs.gpr[8] = ((flag &&& 1#64) - 1#64) ∧ s.regs.gpr[12] = (0#64 - (flag &&& 1#64)) ∧
     s.regs.gpr[9] = (cmov r a flag).d0 ∧ s.regs.gpr[10] = (cmov r a flag).d1 ∧
@@ -194,14 +194,14 @@ def Inv (E : Env) (rPtr aPtr flag : BitVec 64) (r a : Limbs4)
     FramePreserved g₀ sp₀ s
   | 14, s =>
     LineCert.LdpView rPtr (cmov r a flag).d0 (cmov r a flag).d1 (seeReset s) ∧
-    WritableLimbs4 E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
+    W E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧
     s.regs.gpr[8] = ((flag &&& 1#64) - 1#64) ∧ s.regs.gpr[12] = (0#64 - (flag &&& 1#64)) ∧
     s.regs.gpr[13] = a.d2 ∧ s.regs.gpr[14] = r.d2 ∧ s.regs.gpr[15] = r.d3 ∧ s.regs.gpr[16] = a.d3 ∧
     FramePreserved g₀ sp₀ s
   | 15, s =>
     LineCert.LdpView rPtr (cmov r a flag).d0 (cmov r a flag).d1 (seeReset s) ∧
-    WritableLimbs4 E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
+    W E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧
     s.regs.gpr[8] = ((flag &&& 1#64) - 1#64) ∧ s.regs.gpr[12] = (0#64 - (flag &&& 1#64)) ∧
     s.regs.gpr[9] = (r.d2 &&& ((flag &&& 1#64) - 1#64)) ∧
@@ -209,14 +209,14 @@ def Inv (E : Env) (rPtr aPtr flag : BitVec 64) (r a : Limbs4)
     FramePreserved g₀ sp₀ s
   | 16, s =>
     LineCert.LdpView rPtr (cmov r a flag).d0 (cmov r a flag).d1 (seeReset s) ∧
-    WritableLimbs4 E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
+    W E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧
     s.regs.gpr[8] = (r.d3 &&& ((flag &&& 1#64) - 1#64)) ∧ s.regs.gpr[12] = (0#64 - (flag &&& 1#64)) ∧
     s.regs.gpr[9] = (r.d2 &&& ((flag &&& 1#64) - 1#64)) ∧
     s.regs.gpr[13] = a.d2 ∧ s.regs.gpr[16] = a.d3 ∧ FramePreserved g₀ sp₀ s
   | 17, s =>
     LineCert.LdpView rPtr (cmov r a flag).d0 (cmov r a flag).d1 (seeReset s) ∧
-    WritableLimbs4 E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
+    W E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧
     s.regs.gpr[8] = (r.d3 &&& ((flag &&& 1#64) - 1#64)) ∧ s.regs.gpr[12] = (0#64 - (flag &&& 1#64)) ∧
     s.regs.gpr[9] = (r.d2 &&& ((flag &&& 1#64) - 1#64)) ∧
@@ -224,37 +224,40 @@ def Inv (E : Env) (rPtr aPtr flag : BitVec 64) (r a : Limbs4)
     s.regs.gpr[16] = a.d3 ∧ FramePreserved g₀ sp₀ s
   | 18, s =>
     LineCert.LdpView rPtr (cmov r a flag).d0 (cmov r a flag).d1 (seeReset s) ∧
-    WritableLimbs4 E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
+    W E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧
     s.regs.gpr[8] = (r.d3 &&& ((flag &&& 1#64) - 1#64)) ∧ s.regs.gpr[12] = (0#64 - (flag &&& 1#64)) ∧
     s.regs.gpr[9] = (cmov r a flag).d2 ∧ s.regs.gpr[16] = a.d3 ∧ FramePreserved g₀ sp₀ s
   | 19, s =>
     LineCert.LdpView rPtr (cmov r a flag).d0 (cmov r a flag).d1 (seeReset s) ∧
-    WritableLimbs4 E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
+    W E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧
     s.regs.gpr[8] = (r.d3 &&& ((flag &&& 1#64) - 1#64)) ∧
     s.regs.gpr[9] = (cmov r a flag).d2 ∧
     s.regs.gpr[10] = (a.d3 &&& (0#64 - (flag &&& 1#64))) ∧ FramePreserved g₀ sp₀ s
   | 20, s =>
     LineCert.LdpView rPtr (cmov r a flag).d0 (cmov r a flag).d1 (seeReset s) ∧
-    WritableLimbs4 E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
+    W E s rPtr ∧ rPtr.toNat + 32 ≤ 2 ^ 55 ∧
     s.regs.gpr[0] = rPtr ∧
     s.regs.gpr[9] = (cmov r a flag).d2 ∧ s.regs.gpr[8] = (cmov r a flag).d3 ∧
     FramePreserved g₀ sp₀ s
   | _, s =>
     HasLimbs4 s rPtr (cmov r a flag) ∧ FramePreserved g₀ sp₀ s
 
+abbrev Inv := InvWith WritableLimbs4
+abbrev InvHalf := InvWith HalfOutput
+
 /-- Joined Phase 2 contract for `ct_sc_cmov`: from entry (`pcAt base 0`) to `ret` (`pcAt base 21`),
 writes `Limbs4.cmov r a flag` to `[rPtr..rPtr+31]` (even if `rPtr = aPtr`!) while preserving
 `SP_EL0`, `x30`, and callee-saved `x19..x29`. Uses D2907-generated `CtScCmovWalk.walk_run`. -/
-theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
+theorem ct_sc_cmov_half (E : Env) (good : E.Safe)
     (hdet : ∀ p w₁ w₂, E.code p w₁ → E.code p w₂ → w₁ = w₂)
     (base : BitVec 64) (hcode : CodeAt E base listing)
     (rPtr aPtr flag : BitVec 64) (r a : Limbs4)
     (g₀ : Vector (BitVec 64) 31) (sp₀ : BitVec 64) :
     Contract E (pcAt base 0) (pcAt base (count - 1))
-      (Inv E rPtr aPtr flag r a g₀ sp₀ 0) (Inv E rPtr aPtr flag r a g₀ sp₀ (count - 1)) := by
-  refine walk_run E base (Inv E rPtr aPtr flag r a g₀ sp₀) ?_
+      (InvHalf E rPtr aPtr flag r a g₀ sp₀ 0) (InvHalf E rPtr aPtr flag r a g₀ sp₀ (count - 1)) := by
+  refine walk_run E base (InvHalf E rPtr aPtr flag r a g₀ sp₀) ?_
   intro i hi
   have hmem : E.code (pcAt base i) (words i) := hcode i (Nat.lt_of_succ_lt hi)
   have hnext : E.code (pcAt base (i + 1)) (words (i + 1)) := hcode (i + 1) hi
@@ -272,7 +275,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
     obtain ⟨_, cur'⟩ := at_cursor hAt' hnext hdet
     have hgpr : t.regs.gpr = (s.regs.gpr.setIfInBounds 9 a.d0).setIfInBounds 13 a.d1 := res.gpr
     refine ⟨1, t, run, hAt', hasLimbs4_of_noWrite hR run cur' res.frame,
-      hasLimbs4_of_noWrite hA run cur' res.frame, writableLimbs4_carry hW run, hlow,
+      hasLimbs4_of_noWrite hA run cur' res.frame, halfOutput_carry hW run, hlow,
       ?_, ?_, ?_, ?_, ?_, framePreserved_set2 hFr res.sp hgpr (Or.inl (by decide)) (Or.inl (by decide))⟩
     · rw [hgpr, gpr_set_ne (by decide) (by decide), gpr_set_ne (by decide) (by decide)]; exact hx0
     · rw [hgpr, gpr_set_ne (by decide) (by decide), gpr_set_ne (by decide) (by decide)]; exact hx1
@@ -295,7 +298,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 8 (flag &&& 1#64) := by
       have h := res.out.2.1; rw [hval] at h; exact h
     refine ⟨1, t, run, hAt', hasLimbs4_of_noWrite hR run cur' (fun q _ => res.frame q),
-      hasLimbs4_of_noWrite hA run cur' (fun q _ => res.frame q), writableLimbs4_carry hW run, hlow,
+      hasLimbs4_of_noWrite hA run cur' (fun q _ => res.frame q), halfOutput_carry hW run, hlow,
       ?_, ?_, ?_, ?_, ?_, framePreserved_set hFr res.out.2.2.2.1 hgpr (Or.inl (by decide))⟩
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx0
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx1
@@ -315,7 +318,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
     obtain ⟨_, cur'⟩ := at_cursor hAt' hnext hdet
     have hgpr : t.regs.gpr = (s.regs.gpr.setIfInBounds 10 r.d0).setIfInBounds 11 r.d1 := res.gpr
     refine ⟨1, t, run, hAt', hasLimbs4_of_noWrite hR run cur' res.frame,
-      hasLimbs4_of_noWrite hA run cur' res.frame, writableLimbs4_carry hW run, hlow,
+      hasLimbs4_of_noWrite hA run cur' res.frame, halfOutput_carry hW run, hlow,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, framePreserved_set2 hFr res.sp hgpr (Or.inl (by decide)) (Or.inl (by decide))⟩
     · rw [hgpr, gpr_set_ne (by decide) (by decide), gpr_set_ne (by decide) (by decide)]; exact hx0
     · rw [hgpr, gpr_set_ne (by decide) (by decide), gpr_set_ne (by decide) (by decide)]; exact hx1
@@ -336,7 +339,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 12 (0#64 - (flag &&& 1#64)) := by
       have h := res.out.2.1; rw [hval] at h; exact h
     refine ⟨1, t, run, hAt', hasLimbs4_of_noWrite hR run cur' (fun q _ => res.frame q),
-      hasLimbs4_of_noWrite hA run cur' (fun q _ => res.frame q), writableLimbs4_carry hW run, hlow,
+      hasLimbs4_of_noWrite hA run cur' (fun q _ => res.frame q), halfOutput_carry hW run, hlow,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, framePreserved_set hFr res.out.2.2.2.1 hgpr (Or.inl (by decide))⟩
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx0
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx1
@@ -358,7 +361,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 8 ((flag &&& 1#64) - 1#64) := by
       have h := res.out.2.1; rw [hval] at h; exact h
     refine ⟨1, t, run, hAt', hasLimbs4_of_noWrite hR run cur' (fun q _ => res.frame q),
-      hasLimbs4_of_noWrite hA run cur' (fun q _ => res.frame q), writableLimbs4_carry hW run, hlow,
+      hasLimbs4_of_noWrite hA run cur' (fun q _ => res.frame q), halfOutput_carry hW run, hlow,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, framePreserved_set hFr res.out.2.2.2.1 hgpr (Or.inl (by decide))⟩
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx0
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx1
@@ -380,7 +383,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
     obtain ⟨run, hAt'⟩ := stepPairLoad good hmem hnext hpc cur cont5 res (by rw [res.pc, hpc]; exact pcAt_step base entry 5)
     obtain ⟨_, cur'⟩ := at_cursor hAt' hnext hdet
     have hgpr : t.regs.gpr = (s.regs.gpr.setIfInBounds 14 r.d2).setIfInBounds 15 r.d3 := res.gpr
-    refine ⟨1, t, run, hAt', hasLimbs4_of_noWrite hA run cur' res.frame, writableLimbs4_carry hW run, hlow,
+    refine ⟨1, t, run, hAt', hasLimbs4_of_noWrite hA run cur' res.frame, halfOutput_carry hW run, hlow,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, framePreserved_set2 hFr res.sp hgpr (Or.inl (by decide)) (Or.inl (by decide))⟩
     · rw [hgpr, gpr_set_ne (by decide) (by decide), gpr_set_ne (by decide) (by decide)]; exact hx0
     · rw [hgpr, gpr_set_ne (by decide) (by decide), gpr_set_ne (by decide) (by decide)]; exact hx1
@@ -403,7 +406,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
       rw [f6, andX_val s 12#5 9#5 9#5 (by decide) (by decide)]; change s.regs.gpr[9] &&& s.regs.gpr[12] = _; rw [hx9, hx12]
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 9 (a.d0 &&& (0#64 - (flag &&& 1#64))) := by
       have h := res.out.2.1; rw [hval] at h; exact h
-    refine ⟨1, t, run, hAt', hasLimbs4_of_noWrite hA run cur' (fun q _ => res.frame q), writableLimbs4_carry hW run, hlow,
+    refine ⟨1, t, run, hAt', hasLimbs4_of_noWrite hA run cur' (fun q _ => res.frame q), halfOutput_carry hW run, hlow,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, framePreserved_set hFr res.out.2.2.2.1 hgpr (Or.inl (by decide))⟩
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx0
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx1
@@ -426,7 +429,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
       rw [f7, andX_val s 8#5 10#5 10#5 (by decide) (by decide)]; change s.regs.gpr[10] &&& s.regs.gpr[8] = _; rw [hx10, hx8]
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 10 (r.d0 &&& ((flag &&& 1#64) - 1#64)) := by
       have h := res.out.2.1; rw [hval] at h; exact h
-    refine ⟨1, t, run, hAt', hasLimbs4_of_noWrite hA run cur' (fun q _ => res.frame q), writableLimbs4_carry hW run, hlow,
+    refine ⟨1, t, run, hAt', hasLimbs4_of_noWrite hA run cur' (fun q _ => res.frame q), halfOutput_carry hW run, hlow,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, framePreserved_set hFr res.out.2.2.2.1 hgpr (Or.inl (by decide))⟩
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx0
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx1
@@ -450,7 +453,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
       rw [hx9, hx10, cmov_limb_eq]; rfl
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 9 (cmov r a flag).d0 := by
       have h := res.out.2.1; rw [hval] at h; exact h
-    refine ⟨1, t, run, hAt', hasLimbs4_of_noWrite hA run cur' (fun q _ => res.frame q), writableLimbs4_carry hW run, hlow,
+    refine ⟨1, t, run, hAt', hasLimbs4_of_noWrite hA run cur' (fun q _ => res.frame q), halfOutput_carry hW run, hlow,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, framePreserved_set hFr res.out.2.2.2.1 hgpr (Or.inl (by decide))⟩
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx0
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx1
@@ -472,7 +475,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
       rw [f9, andX_val s 8#5 11#5 10#5 (by decide) (by decide)]; change s.regs.gpr[11] &&& s.regs.gpr[8] = _; rw [hx11, hx8]
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 10 (r.d1 &&& ((flag &&& 1#64) - 1#64)) := by
       have h := res.out.2.1; rw [hval] at h; exact h
-    refine ⟨1, t, run, hAt', hasLimbs4_of_noWrite hA run cur' (fun q _ => res.frame q), writableLimbs4_carry hW run, hlow,
+    refine ⟨1, t, run, hAt', hasLimbs4_of_noWrite hA run cur' (fun q _ => res.frame q), halfOutput_carry hW run, hlow,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, framePreserved_set hFr res.out.2.2.2.1 hgpr (Or.inl (by decide))⟩
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx0
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx1
@@ -494,7 +497,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
       rw [f10, andX_val s 12#5 13#5 11#5 (by decide) (by decide)]; change s.regs.gpr[13] &&& s.regs.gpr[12] = _; rw [hx13, hx12]
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 11 (a.d1 &&& (0#64 - (flag &&& 1#64))) := by
       have h := res.out.2.1; rw [hval] at h; exact h
-    refine ⟨1, t, run, hAt', hasLimbs4_of_noWrite hA run cur' (fun q _ => res.frame q), writableLimbs4_carry hW run, hlow,
+    refine ⟨1, t, run, hAt', hasLimbs4_of_noWrite hA run cur' (fun q _ => res.frame q), halfOutput_carry hW run, hlow,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, framePreserved_set hFr res.out.2.2.2.1 hgpr (Or.inl (by decide))⟩
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx0
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx1
@@ -517,7 +520,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
     obtain ⟨run, hAt'⟩ := stepPairLoad good hmem hnext hpc cur cont11 res (by rw [res.pc, hpc]; exact pcAt_step base entry 11)
     obtain ⟨_, cur'⟩ := at_cursor hAt' hnext hdet
     have hgpr : t.regs.gpr = (s.regs.gpr.setIfInBounds 13 a.d2).setIfInBounds 16 a.d3 := res.gpr
-    refine ⟨1, t, run, hAt', writableLimbs4_carry hW run, hlow,
+    refine ⟨1, t, run, hAt', halfOutput_carry hW run, hlow,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, framePreserved_set2 hFr res.sp hgpr (Or.inl (by decide)) (Or.inl (by decide))⟩
     · rw [hgpr, gpr_set_ne (by decide) (by decide), gpr_set_ne (by decide) (by decide)]; exact hx0
     · rw [hgpr, gpr_set_ne (by decide) (by decide), gpr_set_ne (by decide) (by decide)]; exact hx8
@@ -541,7 +544,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
       rw [hx11, hx10, cmov_limb_eq]; rfl
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 10 (cmov r a flag).d1 := by
       have h := res.out.2.1; rw [hval] at h; exact h
-    refine ⟨1, t, run, hAt', writableLimbs4_carry hW run, hlow,
+    refine ⟨1, t, run, hAt', halfOutput_carry hW run, hlow,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, framePreserved_set hFr res.out.2.2.2.1 hgpr (Or.inl (by decide))⟩
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx0
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx8
@@ -557,9 +560,11 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
     obtain ⟨hpc, cur⟩ := at_cursor hAt hmem hdet
     have hva : pairVa f13 s = rPtr := by
       unfold pairVa; rw [baseVal_gpr (by decide), show StpOffset.offset f13 = 0#64 by decide]; simp [f13, hx0]
-    have hg : WriteGuard s (words 13) f13.Rn (pairVa f13 s) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) := by
-      rw [hva]; exact writeGuard16 cur (by decide +kernel) cont13 hW.1 hW.2.2.2.2.1 (by intro h; simp [f13] at h)
-    obtain ⟨t, _, _, post⟩ := stpOff cur.ready f13 (by decide +kernel) (by decide +kernel) rfl (by decide +kernel) hg
+    have hg : WriteHalfGuard s (words 13) f13.Rn (pairVa f13 s) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) := by
+      rw [hva]
+      exact ⟨by decide +kernel,avoids_of_continues cont13,cur.bt,cur.small,cur.sep,hW.1.alias,
+        by intro h; simp [f13] at h, hW.1.wr,hW.2.2.1,hW.2.2.2.2.1,hW.1.low⟩
+    obtain ⟨t, _, _, post, _⟩ := stpOffHalfF cur.ready f13 (by decide +kernel) (by decide +kernel) rfl (by decide +kernel) hg
     have hd9 : IsaWitness.Forms.Impl.LdstKit.storeData 64 f13.Rt s.regs = (cmov r a flag).d0 := by
       simp [IsaWitness.Forms.Impl.LdstKit.storeData, f13, hx9]
     have hd10 : IsaWitness.Forms.Impl.LdstKit.storeData 64 f13.Rt2 s.regs = (cmov r a flag).d1 := by
@@ -569,7 +574,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
     obtain ⟨_, cur'⟩ := at_cursor hAt' hnext hdet
     refine ⟨1, t, run, hAt',
       ldpView_of_pairPost run cur' post hW.2.2.1 (by omega),
-      writableLimbs4_carry hW run, hlow,
+      halfOutput_carry hW run, hlow,
       by rw [post.gpr]; exact hx0, by rw [post.gpr]; exact hx8, by rw [post.gpr]; exact hx12,
       by rw [post.gpr]; exact hx13, by rw [post.gpr]; exact hx14, by rw [post.gpr]; exact hx15,
       by rw [post.gpr]; exact hx16,
@@ -586,7 +591,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 9 (r.d2 &&& ((flag &&& 1#64) - 1#64)) := by
       have h := res.out.2.1; rw [hval] at h; exact h
     refine ⟨1, t, run, hAt', ldpView_of_noWrite hLo run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run, hlow,
+      halfOutput_carry hW run, hlow,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, framePreserved_set hFr res.out.2.2.2.1 hgpr (Or.inl (by decide))⟩
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx0
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx8
@@ -607,7 +612,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 8 (r.d3 &&& ((flag &&& 1#64) - 1#64)) := by
       have h := res.out.2.1; rw [hval] at h; exact h
     refine ⟨1, t, run, hAt', ldpView_of_noWrite hLo run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run, hlow,
+      halfOutput_carry hW run, hlow,
       ?_, ?_, ?_, ?_, ?_, ?_, framePreserved_set hFr res.out.2.2.2.1 hgpr (Or.inl (by decide))⟩
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx0
     · rw [hgpr, gpr_set_eq (by decide)]
@@ -627,7 +632,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 10 (a.d2 &&& (0#64 - (flag &&& 1#64))) := by
       have h := res.out.2.1; rw [hval] at h; exact h
     refine ⟨1, t, run, hAt', ldpView_of_noWrite hLo run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run, hlow,
+      halfOutput_carry hW run, hlow,
       ?_, ?_, ?_, ?_, ?_, ?_, framePreserved_set hFr res.out.2.2.2.1 hgpr (Or.inl (by decide))⟩
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx0
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx8
@@ -648,7 +653,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 9 (cmov r a flag).d2 := by
       have h := res.out.2.1; rw [hval] at h; exact h
     refine ⟨1, t, run, hAt', ldpView_of_noWrite hLo run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run, hlow,
+      halfOutput_carry hW run, hlow,
       ?_, ?_, ?_, ?_, ?_, framePreserved_set hFr res.out.2.2.2.1 hgpr (Or.inl (by decide))⟩
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx0
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx8
@@ -667,7 +672,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 10 (a.d3 &&& (0#64 - (flag &&& 1#64))) := by
       have h := res.out.2.1; rw [hval] at h; exact h
     refine ⟨1, t, run, hAt', ldpView_of_noWrite hLo run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run, hlow,
+      halfOutput_carry hW run, hlow,
       ?_, ?_, ?_, ?_, framePreserved_set hFr res.out.2.2.2.1 hgpr (Or.inl (by decide))⟩
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx0
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx8
@@ -686,7 +691,7 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 8 (cmov r a flag).d3 := by
       have h := res.out.2.1; rw [hval] at h; exact h
     refine ⟨1, t, run, hAt', ldpView_of_noWrite hLo run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run, hlow,
+      halfOutput_carry hW run, hlow,
       ?_, ?_, ?_, framePreserved_set hFr res.out.2.2.2.1 hgpr (Or.inl (by decide))⟩
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx0
     · rw [hgpr, gpr_set_ne (by decide) (by decide)]; exact hx9
@@ -696,9 +701,11 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
     obtain ⟨hpc, cur⟩ := at_cursor hAt hmem hdet
     have hva : pairVa f20 s = rPtr + 16#64 := by
       unfold pairVa; rw [baseVal_gpr (by decide), show StpOffset.offset f20 = 16#64 by decide]; simp [f20, hx0]
-    have hg : WriteGuard s (words 20) f20.Rn (pairVa f20 s) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) := by
-      rw [hva]; exact writeGuard16 cur (by decide +kernel) cont20 hW.2.1 hW.2.2.2.2.2.1 (by intro h; simp [f20] at h)
-    obtain ⟨t, _, _, post⟩ := stpOff cur.ready f20 (by decide +kernel) (by decide +kernel) rfl (by decide +kernel) hg
+    have hg : WriteHalfGuard s (words 20) f20.Rn (pairVa f20 s) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) := by
+      rw [hva]
+      exact ⟨by decide +kernel,avoids_of_continues cont20,cur.bt,cur.small,cur.sep,hW.2.1.alias,
+        by intro h; simp [f20] at h, hW.2.1.wr,hW.2.2.2.1,hW.2.2.2.2.2.1,hW.2.1.low⟩
+    obtain ⟨t, _, _, post, _⟩ := stpOffHalfF cur.ready f20 (by decide +kernel) (by decide +kernel) rfl (by decide +kernel) hg
     have hd9 : IsaWitness.Forms.Impl.LdstKit.storeData 64 f20.Rt s.regs = (cmov r a flag).d2 := by
       simp [IsaWitness.Forms.Impl.LdstKit.storeData, f20, hx9]
     have hd8 : IsaWitness.Forms.Impl.LdstKit.storeData 64 f20.Rt2 s.regs = (cmov r a flag).d3 := by
@@ -713,6 +720,17 @@ theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
        ldpView_of_pairPost run cur' post hW.2.2.2.1 hlow16⟩,
       ⟨post.sp.trans hFr.1, fun r' hr' h19 => by rw [post.gpr]; exact hFr.2 r' hr' h19⟩⟩
   | i + 21 => exact absurd hi (by change ¬ (i + 21 + 1 < 22); omega)
+
+theorem ct_sc_cmov_contract (E : Env) (good : E.Safe)
+    (hdet : ∀ p w₁ w₂, E.code p w₁ → E.code p w₂ → w₁ = w₂)
+    (base : BitVec 64) (hcode : CodeAt E base listing)
+    (rPtr aPtr flag : BitVec 64) (r a : Limbs4)
+    (g₀ : Vector (BitVec 64) 31) (sp₀ : BitVec 64) :
+    Contract E (pcAt base 0) (pcAt base (count - 1))
+      (Inv E rPtr aPtr flag r a g₀ sp₀ 0) (Inv E rPtr aPtr flag r a g₀ sp₀ (count - 1)) := by
+  refine Contract.conseq ?_ (ct_sc_cmov_half E good hdet base hcode rPtr aPtr flag r a g₀ sp₀) (fun _ h => h)
+  rintro s ⟨hr,ha,w,rest⟩
+  exact ⟨hr,ha,w.half,rest⟩
 
 end CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScCmov
 end
