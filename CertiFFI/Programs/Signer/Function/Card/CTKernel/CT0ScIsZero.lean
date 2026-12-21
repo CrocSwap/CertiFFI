@@ -353,7 +353,7 @@ theorem word6_decodeExecute_spair
     (fun _ h => h)
     (fun l hl => by
       rcases word6_fp_disjoint_pub l hl with rfl | hdisj
-      · refine Or.inr (fun s s' _ => ?_)
+      · refine Or.inr (fun s s' _ hf => ?_)
         have hx : ∀ w ∈ IsaWitness.Forms.Impl.LdstKit.xFp
             (IsaWitness.Forms.Impl.Forms.Conditional.Csinc.operands word6Fields).Rd,
             w.overlaps (Loc.bInt .SEE) = false := by decide +kernel
@@ -362,11 +362,11 @@ theorem word6_decodeExecute_spair
         have ha := selExecRegs_frames true false
           (IsaWitness.Forms.Impl.Forms.Conditional.Csinc.operands word6Fields)
           (Register.SEE.set IsaWitness.Forms.Impl.Forms.Conditional.Csinc.form.seeIndex s.regs)
-          hx hspe
+          s hf hx hspe
         have hb := selExecRegs_frames true false
           (IsaWitness.Forms.Impl.Forms.Conditional.Csinc.operands word6Fields)
           (Register.SEE.set IsaWitness.Forms.Impl.Forms.Conditional.Csinc.form.seeIndex s'.regs)
-          hx hspe
+          s hf hx hspe
         have hsee_eq : Agree [Loc.bInt .SEE]
             (Register.SEE.set IsaWitness.Forms.Impl.Forms.Conditional.Csinc.form.seeIndex s.regs)
             (Register.SEE.set IsaWitness.Forms.Impl.Forms.Conditional.Csinc.form.seeIndex s'.regs) := by

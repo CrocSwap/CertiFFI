@@ -580,26 +580,41 @@ theorem selShape_run_exact {see : Int} {ks : List Nat} {incr invt : Bool}
     refine (hsel _).trans ?_
     rw [skipState_regs]
 
+private theorem frames_after_bumps (ks : List Nat) (q : Prog)
+    (h : (IsaWitness.Forms.Impl.BtiStep.bumps ks q).FramesOK) : q.FramesOK := by
+  induction ks with
+  | nil => exact h
+  | cons a ks ih => cases h with | bump h => exact ih h
+
+open IsaWitness.Forms.Impl.Forms.Conditional in
 theorem selExecRegs_frames [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
     (incr invt : Bool) (o : IsaWitness.Forms.Impl.Forms.Conditional.Operands) (r : Regs)
+    (s : State) (hf : (execProg (.select incr invt) o).FramesOK)
     {l : Loc}
     (hx : ∀ w ∈ IsaWitness.Forms.Impl.LdstKit.xFp o.Rd, w.overlaps l = false)
     (hspe : ∀ w ∈ IsaWitness.Forms.Impl.Forms.Conditional.sampleFootprint, w.overlaps l = false) :
     Agree [l] r (selExecRegs incr invt o r) := by
   unfold selExecRegs
   dsimp only
-  have h1 : Agree [l] r
-      (IsaWitness.Forms.Impl.Forms.Conditional.update (.select incr invt)
-        (IsaWitness.Forms.Impl.Forms.Conditional.holds o.condition r.PSTATE) o r) :=
-    agree_of_frames (IsaWitness.Forms.Impl.Forms.Conditional.update_frames (.select incr invt) _ o) r hx
-  split
-  · have h2 := agree_of_frames
-      (IsaWitness.Forms.Impl.Forms.Conditional.sample_frames
-        (IsaWitness.Forms.Impl.Forms.Conditional.holds o.condition r.PSTATE))
-      (IsaWitness.Forms.Impl.Forms.Conditional.update (.select incr invt)
-        (IsaWitness.Forms.Impl.Forms.Conditional.holds o.condition r.PSTATE) o r) hspe
-    exact IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_trans h1 h2
-  · exact h1
+  unfold execProg at hf
+  have ht := frames_after_bumps _ _ hf
+  have hb : (branchProg (.select incr invt) (holds o.condition r.PSTATE) o).FramesOK := by
+    cases ht with
+    | test yes no => cases holds o.condition r.PSTATE <;> assumption
+  cases hb with | setRegs hu hs =>
+   cases hs with | test yes _ =>
+    cases yes with | setRegs hr _ =>
+      have h1 : Agree [l] r
+          (IsaWitness.Forms.Impl.Forms.Conditional.update (.select incr invt)
+            (IsaWitness.Forms.Impl.Forms.Conditional.holds o.condition r.PSTATE) o r) :=
+        agree_of_frames (hu s) r hx
+      split
+      · have h2 := agree_of_frames
+          (hr s)
+          (IsaWitness.Forms.Impl.Forms.Conditional.update (.select incr invt)
+            (IsaWitness.Forms.Impl.Forms.Conditional.holds o.condition r.PSTATE) o r) hspe
+        exact IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_trans h1 h2
+      · exact h1
 
 /-- Universal `SelShape` -> `SPairM` on `__DecodeExecute .__A64 (d.encode x)`:
 handles ALL conditional-select instructions (`CSEL`/`CSINC`/`CSINV`/`CSNEG`), including
@@ -628,6 +643,7 @@ theorem selShape_decodeExecute_spair
           IsaWitness.Forms.Impl.Forms.Conditional.sampleFootprint)).all
           (fun w => !w.overlaps l) = true) ∨
       ∀ s s', SLow S₀ s s' →
+        (IsaWitness.Forms.Impl.Forms.Conditional.execProg (.select incr invt) o).FramesOK →
         Agree [l] (selExecRegs incr invt o (Register.SEE.set see s.regs))
           (selExecRegs incr invt o (Register.SEE.set see s'.regs)))
     (hinv : ∀ s, S₀.sinv s → Lb.lab.inv (selExecRegs incr invt o (Register.SEE.set see s.regs)))
@@ -669,6 +685,18 @@ theorem selShape_decodeExecute_spair
     · rw [skipState_events]; exact skipState_events ks _
     · refine ⟨?_, ?_, ?_, ?_, hinv s hs.2.1, hinv s' hs.2.2⟩
       · intro l hl
+        have hf : (IsaWitness.Forms.Impl.Forms.Conditional.execProg (.select incr invt) o).FramesOK := by
+          obtain ⟨c, hc, _⟩ := hv.covers s (hready s hs.2.1)
+          obtain ⟨b, he⟩ := hshape c hc
+          have hf := hv.framesOk c hc Rat x
+          rw [he] at hf
+          unfold IsaWitness.Std.BtiStep.decodePrefix at hf
+          cases hf with
+          | setRegs _ h =>
+            have hq := frames_after_bumps _ _ h
+            cases b with
+            | false => exact hq
+            | true => cases hq with | test _ hn => exact hn
         rcases hpub l hl with ⟨hmem, hdisj⟩ | heq
         · have hsee_ov : (Loc.bInt .SEE).overlaps l = false := by
             have ha := List.all_eq_true.mp hdisj (.bInt .SEE) List.mem_cons_self
@@ -685,11 +713,11 @@ theorem selShape_decodeExecute_spair
           have ha1 : Agree [l] s.regs (Register.SEE.set see s.regs) :=
             agree_of_frames (IsaWitness.Forms.Impl.BtiStep.see_frames see) s.regs
               (fun w hw => by cases hw with | head => exact hsee_ov | tail _ h => cases h)
-          have ha2 := selExecRegs_frames incr invt o (Register.SEE.set see s.regs) hx_ov hspe_ov
+          have ha2 := selExecRegs_frames incr invt o (Register.SEE.set see s.regs) s hf hx_ov hspe_ov
           have hb1 : Agree [l] s'.regs (Register.SEE.set see s'.regs) :=
             agree_of_frames (IsaWitness.Forms.Impl.BtiStep.see_frames see) s'.regs
               (fun w hw => by cases hw with | head => exact hsee_ov | tail _ h => cases h)
-          have hb2 := selExecRegs_frames incr invt o (Register.SEE.set see s'.regs) hx_ov hspe_ov
+          have hb2 := selExecRegs_frames incr invt o (Register.SEE.set see s'.regs) s hf hx_ov hspe_ov
           have h1 := IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts.agree_symm
             (IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_trans ha1 ha2)
           have h2 : Agree [l] s.regs s'.regs := fun l' hl' => by
@@ -698,7 +726,7 @@ theorem selShape_decodeExecute_spair
           have h12 := IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_trans h1 h2
           have h123 := IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_trans h12 h3
           exact h123 l (List.mem_singleton_self l)
-        · exact heq s s' hs l (List.mem_singleton_self l)
+        · exact heq s s' hs hf l (List.mem_singleton_self l)
       · rw [skipState_choiceState, skipState_choiceState, skipState_choiceState, skipState_choiceState]
         exact hs.1.choice
       · exact skipState_choiceOcc_congr [4095, 669] (skipState_choiceOcc_congr ks hs.1.occ)
