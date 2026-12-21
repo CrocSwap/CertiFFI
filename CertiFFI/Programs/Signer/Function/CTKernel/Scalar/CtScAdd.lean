@@ -534,8 +534,8 @@ theorem ct_sc_add_contract (E : Env) (good : E.Safe) (det : CodeDet E.code) (s�
     (hReadAHi : ReadOK s₀ V (aPtr + 16#64) 16 (pair16 a.d2 a.d3))
     (hReadBLo : ReadOK s₀ V bPtr 16 (pair16 b.d0 b.d1))
     (hReadBHi : ReadOK s₀ V (bPtr + 16#64) 16 (pair16 b.d2 b.d3))
-    (hWrRLo : WriteOK E s₀ rPtr 16) (hAlRLo : Mem.Store.isAligned rPtr 16 = true)
-    (hWrRHi : WriteOK E s₀ (rPtr + 16#64) 16) (hAlRHi : Mem.Store.isAligned (rPtr + 16#64) 16 = true) :
+    (hWrRLo : WriteNormalOK E s₀ rPtr 16) (hAlRLo : Mem.Store.isAligned rPtr 8 = true)
+    (hWrRHi : WriteNormalOK E s₀ (rPtr + 16#64) 16) (hAlRHi : Mem.Store.isAligned (rPtr + 16#64) 8 = true) :
     ∃ g' fl',
       (∀ r (hr : r < 31), 19 ≤ r → g'[r]'hr = g[r]'hr) ∧
       Contract E (pcAt base 0) (pcAt base 54)

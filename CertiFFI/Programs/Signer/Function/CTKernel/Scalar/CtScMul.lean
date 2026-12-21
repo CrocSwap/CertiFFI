@@ -113,7 +113,8 @@ private theorem align_bits16_toNat (x : BitVec 64) :
 private theorem align16_add_mul16 (sp : BitVec 64) (d : BitVec 64) (hd : d.toNat % 16 = 0)
     (hsp : (sp != ArmFull.Functions.Align_bits sp 16) = false) :
     ((sp + d) != ArmFull.Functions.Align_bits (sp + d) 16) = false ∧
-    Mem.Store.isAligned (sp + d) 16 = true := by
+    Mem.Store.isAligned (sp + d) 16 = true ∧
+    Mem.Store.isAligned (sp + d) 8 = true := by
   have h0 : sp = ArmFull.Functions.Align_bits sp 16 := by
     have h1 : (sp == ArmFull.Functions.Align_bits sp 16) = true := by
       unfold bne at hsp; cases h : (sp == ArmFull.Functions.Align_bits sp 16) <;> simp_all
@@ -123,11 +124,12 @@ private theorem align16_add_mul16 (sp : BitVec 64) (d : BitVec 64) (hd : d.toNat
     rw [align_bits16_toNat] at h1; omega
   have hmod_sum : (sp + d).toNat % 16 = 0 := by
     rw [BitVec.toNat_add]; omega
-  constructor
+  refine ⟨?_, ?_, ?_⟩
   · have heq : sp + d = ArmFull.Functions.Align_bits (sp + d) 16 := by
       apply BitVec.eq_of_toNat_eq; rw [align_bits16_toNat]; omega
     rw [← heq]; simp [bne]
   · unfold Mem.Store.isAligned; rw [hmod_sum]; rfl
+  · unfold Mem.Store.isAligned; rw [show (sp + d).toNat % 8 = 0 by omega]; rfl
 
 private theorem ne_0_25 {r k : Nat} (hr : r < 31) (h : r = 0 ∨ 25 ≤ r) (hk : (1 ≤ k ∧ k ≤ 24) ∨ k = 31) : r ≠ k := by omega
 private theorem cases_19_24 {r : Nat} (h19 : 19 ≤ r) (h25 : ¬ 25 ≤ r) : r = 19 ∨ r = 20 ∨ r = 21 ∨ r = 22 ∨ r = 23 ∨ r = 24 := by omega
@@ -1602,8 +1604,8 @@ theorem ct_sc_mul_contract (E : Env) (good : E.Safe) (det : CodeDet E.code) (s�
     (hSpAl : (sp != ArmFull.Functions.Align_bits sp 16) = false)
     -- 48-byte callee-save stack frame `[sp - 48 .. sp - 1]`
     (hWrS0 : WriteOK E s₀ (sp + (-48#64)) 16)
-    (hWrS1 : WriteOK E s₀ (sp + (-32#64)) 16)
-    (hWrS2 : WriteOK E s₀ (sp + (-16#64)) 16)
+    (hWrS1 : WriteNormalOK E s₀ (sp + (-32#64)) 16)
+    (hWrS2 : WriteNormalOK E s₀ (sp + (-16#64)) 16)
     (hNormS0 : ∀ j < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s₀) (sp + (-48#64) + BitVec.ofNat 64 j))
     (hNormS1 : ∀ j < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s₀) (sp + (-32#64) + BitVec.ofNat 64 j))
     (hNormS2 : ∀ j < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s₀) (sp + (-16#64) + BitVec.ofNat 64 j))
@@ -1628,8 +1630,8 @@ theorem ct_sc_mul_contract (E : Env) (good : E.Safe) (det : CodeDet E.code) (s�
     (hReadALo : ReadOK s₀ V aPtr 16 (pair16 a.d0 a.d1))
     (hReadAHi : ReadOK s₀ V (aPtr + 16#64) 16 (pair16 a.d2 a.d3))
     -- Output buffer
-    (hWrRLo : WriteOK E s₀ rPtr 16) (hAlRLo : Mem.Store.isAligned rPtr 16 = true)
-    (hWrRHi : WriteOK E s₀ (rPtr + 16#64) 16) (hAlRHi : Mem.Store.isAligned (rPtr + 16#64) 16 = true) :
+    (hWrRLo : WriteNormalOK E s₀ rPtr 16) (hAlRLo : Mem.Store.isAligned rPtr 8 = true)
+    (hWrRHi : WriteNormalOK E s₀ (rPtr + 16#64) 16) (hAlRHi : Mem.Store.isAligned (rPtr + 16#64) 8 = true) :
     ∃ g' fl',
       (∀ (r : Nat) (hr : r < 31), 19 ≤ r → g'[r]'hr = g[r]'hr) ∧
       Contract E (pcAt base 0) (pcAt base 268)
@@ -1641,9 +1643,9 @@ theorem ct_sc_mul_contract (E : Env) (good : E.Safe) (det : CodeDet E.code) (s�
   let lo267 := g[24]'(by decide); let hi267 := g[23]'(by decide)
   have hsp1 : b0_sp_1 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267 = sp + (-48#64) := by unfold b0_sp_1; rw [stpPre_off_48]
   have hsp268 : b0_sp_268 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267 = sp := by unfold b0_sp_268; rw [hsp1, ldpPost_off_48]; exact bv64_add_sub48_48 sp
-  have ⟨hAl48, hAl48_st⟩ := align16_add_mul16 sp (-48#64) (by decide) hSpAl
-  have ⟨_, hAl32_st⟩ := align16_add_mul16 sp (-32#64) (by decide) hSpAl
-  have ⟨_, hAl16_st⟩ := align16_add_mul16 sp (-16#64) (by decide) hSpAl
+  have ⟨hAl48, hAl48_st, _⟩ := align16_add_mul16 sp (-48#64) (by decide) hSpAl
+  have ⟨_, _, hAl32_st⟩ := align16_add_mul16 sp (-32#64) (by decide) hSpAl
+  have ⟨_, _, hAl16_st⟩ := align16_add_mul16 sp (-16#64) (by decide) hSpAl
   have hDisjS2_s1 := disj_s2_s1 sp
   have hDisjS1_s0 := disj_s1_s0 sp
   have hDisjS2_s0 := disj_s2_s0 sp
@@ -1740,6 +1742,58 @@ theorem ct_sc_mul_contract (E : Env) (good : E.Safe) (det : CodeDet E.code) (s�
   unfold block0_out atSnap at hblk
   rw [hsp268, hV267_fin] at hblk
   exact hblk
+
+/-- Full `ct_sc_mul` contract through `RET` (jumping to `retPC = g[30]`), ready for
+direct composition via `OpStep.stepBlCall` in `ct_sc_sqr_n` and `ct_sc_inv`. -/
+theorem ct_sc_mul_ret_contract (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)
+    (base : BitVec 64) (hCode : Gen.CtScMulBlocks.CodeAt E base)
+    (g : Vector (BitVec 64) 31) (sp : BitVec 64) (fl : Option (BitVec 4)) (V : Bytes)
+    (rPtr aPtr bPtr retPC : BitVec 64) (retW : BitVec 32) (a b : Limbs4)
+    (hRetCode : E.code retPC retW) (hRetLow : retPC.toNat < 2 ^ 55)
+    (hx0 : g[0]'(by decide) = rPtr) (hx1 : g[1]'(by decide) = aPtr) (hx2 : g[2]'(by decide) = bPtr)
+    (hx30 : g[30]'(by decide) = retPC)
+    (hSpAl : (sp != ArmFull.Functions.Align_bits sp 16) = false)
+    (hWrS0 : WriteOK E s₀ (sp + (-48#64)) 16)
+    (hWrS1 : WriteNormalOK E s₀ (sp + (-32#64)) 16)
+    (hWrS2 : WriteNormalOK E s₀ (sp + (-16#64)) 16)
+    (hNormS0 : ∀ j < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s₀) (sp + (-48#64) + BitVec.ofNat 64 j))
+    (hNormS1 : ∀ j < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s₀) (sp + (-32#64) + BitVec.ofNat 64 j))
+    (hNormS2 : ∀ j < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s₀) (sp + (-16#64) + BitVec.ofNat 64 j))
+    (hLowS0 : (sp + (-48#64)).toNat + 16 ≤ 2 ^ 55)
+    (hLowS1 : (sp + (-32#64)).toNat + 16 ≤ 2 ^ 55)
+    (hLowS2 : (sp + (-16#64)).toNat + 16 ≤ 2 ^ 55)
+    (hDisjS0_b0 : Disjoint64 (sp + (-48#64)) 16 bPtr 16)
+    (hDisjS0_a0 : Disjoint64 (sp + (-48#64)) 16 aPtr 16)
+    (hDisjS1_a0 : Disjoint64 (sp + (-32#64)) 16 aPtr 16)
+    (hDisjS0_b1 : Disjoint64 (sp + (-48#64)) 16 (bPtr + 16#64) 16)
+    (hDisjS1_b1 : Disjoint64 (sp + (-32#64)) 16 (bPtr + 16#64) 16)
+    (hDisjS2_b1 : Disjoint64 (sp + (-16#64)) 16 (bPtr + 16#64) 16)
+    (hDisjS0_a1 : Disjoint64 (sp + (-48#64)) 16 (aPtr + 16#64) 16)
+    (hDisjS1_a1 : Disjoint64 (sp + (-32#64)) 16 (aPtr + 16#64) 16)
+    (hDisjS2_a1 : Disjoint64 (sp + (-16#64)) 16 (aPtr + 16#64) 16)
+    (hDisjR0_s0 : Disjoint64 rPtr 16 (sp + (-48#64)) 16)
+    (hDisjR1_s0 : Disjoint64 (rPtr + 16#64) 16 (sp + (-48#64)) 16)
+    (hReadBLo : ReadOK s₀ V bPtr 16 (pair16 b.d0 b.d1))
+    (hReadBHi : ReadOK s₀ V (bPtr + 16#64) 16 (pair16 b.d2 b.d3))
+    (hReadALo : ReadOK s₀ V aPtr 16 (pair16 a.d0 a.d1))
+    (hReadAHi : ReadOK s₀ V (aPtr + 16#64) 16 (pair16 a.d2 a.d3))
+    (hWrRLo : WriteNormalOK E s₀ rPtr 16) (hAlRLo : Mem.Store.isAligned rPtr 8 = true)
+    (hWrRHi : WriteNormalOK E s₀ (rPtr + 16#64) 16) (hAlRHi : Mem.Store.isAligned (rPtr + 16#64) 8 = true) :
+    ∃ g',
+      (∀ (r : Nat) (hr : r < 31), 19 ≤ r → g'[r]'hr = g[r]'hr) ∧
+      Contract E (pcAt base 0) retPC
+        (atState s₀ g sp fl V)
+        (atState s₀ g' sp none
+          (patchLimbs4 (patchStack48 V sp (g[24]'(by decide)) (g[23]'(by decide)) (g[22]'(by decide)) (g[21]'(by decide)) (g[20]'(by decide)) (g[19]'(by decide))) rPtr (scMul a b))) := by
+  obtain ⟨g', fl', hcal, hbody⟩ := ct_sc_mul_contract E good det s₀ base hCode g sp fl V rPtr aPtr bPtr a b
+    hx0 hx1 hx2 hSpAl hWrS0 hWrS1 hWrS2 hNormS0 hNormS1 hNormS2 hLowS0 hLowS1 hLowS2
+    hDisjS0_b0 hDisjS0_a0 hDisjS1_a0 hDisjS0_b1 hDisjS1_b1 hDisjS2_b1
+    hDisjS0_a1 hDisjS1_a1 hDisjS2_a1 hDisjR0_s0 hDisjR1_s0
+    hReadBLo hReadBHi hReadALo hReadAHi hWrRLo hAlRLo hWrRHi hAlRHi
+  refine ⟨g', hcal, Contract.seq hbody ?_⟩
+  exact stepRet good det ⟨30#5⟩ (hCode 268 (by decide)) hRetCode
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    rfl (by decide +kernel) hRetLow ((hcal 30 (by decide) (by decide)).trans hx30)
 
 end CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScMul
 end
