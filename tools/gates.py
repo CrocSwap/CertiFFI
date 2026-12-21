@@ -1010,10 +1010,23 @@ def ruling_ids(r):
     return frozenset(re.findall(r"\bD\d+[a-z]?\b", r))
 
 
+def default_base(root):
+    """Land base ref: explicit --base, else refs/heads/master -> refs/heads/main -> HEAD."""
+    if ARGS.base:
+        return ARGS.base
+    import subprocess
+    for ref in ("refs/heads/master", "refs/heads/main", "HEAD"):
+        r = subprocess.run(["git", "-C", root, "rev-parse", "--verify", "-q", ref],
+                           capture_output=True, text=True)
+        if r.returncode == 0:
+            return ref
+    return "refs/heads/master"
+
+
 def land_base(root):
     """(WITNESS_EXEMPT_IDS, {claim: status}) at the land base: --base (the hook passes its old master
     tip, so a racing land cannot move it), else refs/heads/master (a lander's own run)."""
-    base = ARGS.base or "refs/heads/master"
+    base = default_base(root)
     def show(path):
         r = subprocess.run(["git", "-C", root, "show", f"{base}:{path}"], capture_output=True, text=True)
         if r.returncode != 0:
@@ -1523,7 +1536,7 @@ def repin_land(root):
     lake-manifest.json differs only in the rev/inputRev of IsaWitness/OSWitness and IsaWitness's rev moved, and
     lakefile.toml differs only in the `rev = "<sha>"` lines of those two requires. Anything unreadable is not a
     repin (fail-closed: the 240 s limit). Only in a tree that is its own git top level (as G-lock's base read)."""
-    base = ARGS.base or "refs/heads/master"
+    base = default_base(root)
     top = subprocess.run(["git", "-C", root, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
     if top.returncode != 0 or os.path.realpath(top.stdout.strip()) != os.path.realpath(root):
         return False, "root is not its own git top level"
@@ -1671,7 +1684,7 @@ def g_lock(root, mods):
     # Doug D2440: a locked row disappears only with its file. Against the land base's lock.tsv (--base, the hook's
     # old master; else refs/heads/master), a base `file` row whose path still exists must still be a `file` row.
     # Only in a tree that is its own git top level (a copy inside another repository would read that one's base).
-    base = ARGS.base or "refs/heads/master"
+    base = default_base(root)
     top = subprocess.run(["git", "-C", root, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
     if top.returncode == 0 and os.path.realpath(top.stdout.strip()) == os.path.realpath(root):
         r = subprocess.run(["git", "-C", root, "show", f"{base}:tools/lock.tsv"], capture_output=True, text=True)
@@ -1750,7 +1763,7 @@ def evidence_diff(root):
     in the tree plus untracked files under tools/. None if git cannot tell, or if root is not its own git top level
     (then the caller runs in full)."""
     import subprocess
-    base = ARGS.base or "refs/heads/master"
+    base = default_base(root)
     # sve-v 18:51Z: a tree inside another repository (test-gates copies under .lake/probe) would be diffed as the
     # ENCLOSING repository; only a tree that is its own git top level has a diff of its own (fail closed: full run)
     top = subprocess.run(["git", "-C", root, "rev-parse", "--show-toplevel"], capture_output=True, text=True)

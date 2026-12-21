@@ -25,6 +25,12 @@ def main():
                                 cwd=script.parents[1])
         if result.returncode:
             return result.returncode
+    osw = script.parents[1] / ".lake" / "packages" / "OSWitness"
+    osw_gen = osw / "tools" / "generate.py"
+    if osw_gen.is_file() and not (osw / ".lake" / "osw" / "profile.json").is_file():
+        result = subprocess.run([sys.executable, "-I", str(osw_gen)], cwd=osw)
+        if result.returncode:
+            return result.returncode
     return 0
 
 

@@ -9,11 +9,13 @@ Machine-checked end-to-end verification of compiled AArch64 programs over [OSWit
   curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
   export PATH="$HOME/.elan/bin:$PATH"
   ```
-- **Git**, **Python 3.10+**, **GNU binutils** (`objdump`, `readelf`, `nm`; override with `OBJDUMP`/`READELF`/`NM` if prefixed, e.g. `aarch64-linux-gnu-objdump` or Homebrew `gobjdump`), and **`dpkg-dev`** (`dpkg-source`, for unpacking the pinned Ubuntu kernel source).
+- **Git**, **Python 3.10+**, **`build-essential`** (`gcc` + `libc6-dev`), **`clang`**, **GNU binutils** (`objdump`, `readelf`, `nm`; override with `OBJDUMP`/`READELF`/`NM` if prefixed, e.g. `aarch64-linux-gnu-objdump` or Homebrew `gobjdump`), and **`dpkg-dev`** (`dpkg-source`, for unpacking the pinned Ubuntu kernel source).
 - Or use the included [`Dockerfile`](Dockerfile) (`ubuntu:24.04` with all prerequisites pre-installed):
   ```sh
   docker build -t certiffi-env .
+  docker run --rm --security-opt seccomp=unconfined -it certiffi-env
   ```
+  (`--security-opt seccomp=unconfined` prevents Docker from pre-installing a seccomp filter before `LAUNCHCFG` tests run.)
 
 ## Clone, Fetch Inputs, and Build
 
@@ -30,6 +32,12 @@ lake build
   ```sh
   git config --global url."/path/to/local/IsaWitness".insteadOf "https://github.com/CrocSwap/IsaWitness.git"
   git config --global url."/path/to/local/OSWitness".insteadOf "https://github.com/CrocSwap/OSWitness.git"
+  ```
+
+
+- **Note (while `CertiFFI` pins `OSWitness@v0.11`)**: `OSWitness@v0.11` predates the GitHub origin switch for its transitive `IsaWitness` dependency. Until `CertiFFI` bumps to `OSWitness >= v0.13`, run once before `lake build`:
+  ```sh
+  git config --global url."https://github.com/CrocSwap/IsaWitness.git".insteadOf "/home/doug/fleet/repos/IsaWitness"
   ```
 
 ### Resource Expectations
