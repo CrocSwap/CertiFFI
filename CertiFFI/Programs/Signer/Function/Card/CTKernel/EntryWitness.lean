@@ -863,11 +863,15 @@ private theorem witness_present (x : Nat) (hx : witnessRam x) :
   rw [Std.ExtHashMap.get?_eq_getElem?] at hp
   exact Std.ExtHashMap.mem_iff_isSome_getElem?.mpr hp
 
+private theorem patchGprSp_memOf (s : State) (sp : BitVec 64) (g : Vector (BitVec 64) 31) :
+    memOf (patchGprSp s sp g) = memOf s := rfl
+
 private theorem witness_walkAll :
     OSWitness.Deploy.LinuxMapAll.WalkAllRamOn witnessRam (seeReset witnessState) := by
   rw [witness_reset]
   intro va c _ hc a d hd i hi
   rw [witnessState, patchGprSp_cfgAt] at hc
+  rw [witnessState, patchGprSp_memOf] at hd
   have hb := Runtime.Seal.ArchWitness.reads hc a d hd
   left
   unfold Runtime.Seal.ArchWitness.tables
@@ -878,7 +882,7 @@ private theorem witness_pagesAll :
   rw [witness_reset]
   intro va c _ hc a _ alt halt pa attrs ng gp hok i hi
   rw [witnessState, patchGprSp_cfgAt] at hc
-  change alt ∈ (translate c (memOf cs) a va).alts at halt
+  rw [witnessState, patchGprSp_memOf] at halt
   rcases lowOrFault hc with l | e
   · obtain ⟨q,hq,lo,up⟩ :=
       IsaWitness.ModelIface.Arch.L3A.Tree.tree_ok_page (layout (bt := .ctKernel) l) halt hok
