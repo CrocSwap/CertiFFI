@@ -28,8 +28,8 @@ can make the image hold. -/
 theorem conflictingEntry (r : LaunchRecord) (base : r.base = lbW Facts.entryOff) :
     stR.regs._PC = r.base + BitVec.ofNat 64 SignerImage.entryOff ∧
     (userSide stR).mem 0x80#64 = some (witnessByte 0x80) ∧
-    hexByteAt SignerImage.seg1 0 = some (codeByte 192) ∧
-    witnessByte 0x80 ≠ codeByte 192 ∧
+    hexByteAt SignerImage.seg1 0 = some (codeByte 1280) ∧
+    witnessByte 0x80 ≠ codeByte 1280 ∧
     ∀ k, ¬ ImageAtLaunch r k stR := by
   have pc : stR.regs._PC = r.base + BitVec.ofNat 64 SignerImage.entryOff := by
     rw [base]
@@ -38,7 +38,7 @@ theorem conflictingEntry (r : LaunchRecord) (base : r.base = lbW Facts.entryOff)
   have resident : (userSide stR).mem 0x80#64 = some (witnessByte 0x80) :=
     (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitnessR2.readByte 128 (by decide)).1
   have file := hex_entry 0 (by decide)
-  have diff : witnessByte 0x80 ≠ codeByte 192 := by decide +kernel
+  have diff : witnessByte 0x80 ≠ codeByte 1280 := by decide +kernel
   refine ⟨pc,resident,file,diff,?_⟩
   intro k h
   let seg := SignerImage.segments[1]

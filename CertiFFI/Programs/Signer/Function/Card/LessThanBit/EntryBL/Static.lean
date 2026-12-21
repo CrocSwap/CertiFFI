@@ -7,7 +7,6 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryBL.Census
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryBL
 open CertiFFI.Abi.A64Refs CertiFFI.Programs.Signer.Runtime
 open SignerFacts
-open MimallocP2 (segWord)
 set_option autoImplicit false
 
 def calls := candidateRows.filter call
@@ -36,7 +35,7 @@ set_option maxRecDepth 4096 in
 private theorem rows_ok : candidateRows.all rowOk = true := by decide +kernel
 
 /-- Counts are over distinct instruction addresses. -/
-theorem counts : calls.length = 11 ∧ pages.length = 13 ∧
+theorem counts : calls.length = 1 ∧ pages.length = 22 ∧
     (candidateRows.map Prod.fst).Nodup := by decide +kernel
 
 theorem prior_ret : inText (Facts.lessThanBitOff - 4) ∧

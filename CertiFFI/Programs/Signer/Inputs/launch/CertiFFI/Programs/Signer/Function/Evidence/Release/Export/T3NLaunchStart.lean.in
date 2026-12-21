@@ -36,11 +36,11 @@ theorem btypeNext : Register.BTypeNext.get launch.regs = 0#2 := by decide +kerne
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 1800000 in
 /-- The check holds for every offset of the page's used range `[0, 0x100)` (one configuration). -/
-theorem chkAll : (List.range 0x100).all (fun i => chkC i (cfgAt launch 0#64)) = true := by
+theorem chkAll : ((List.range 0x10).map (· + @@within0@@)).all (fun i => chkC i (cfgAt launch 0#64)) = true := by
   decide +kernel
 
 /-- The page's VAs are in the lower half, where the configuration is that of VA 0. -/
-theorem cfgAt_low (i : Nat) (hi : i < 0x100) :
+theorem cfgAt_low (i : Nat) (hi : @@within0@@ ≤ i ∧ i < @@within0@@ + 0x10) :
     cfgAt launch (BitVec.ofNat 64 (@@page@@ + i)) = cfgAt launch 0#64 :=
   CertiFFI.Card.Rules.Release.Export.SvebViewKeep.cfgAt_sameHalf launch _ _ (by
     simp only [BitVec.getLsbD_ofNat]
@@ -49,14 +49,14 @@ theorem cfgAt_low (i : Nat) (hi : i < 0x100) :
 /-- **The page's EL0 view at `launch`.** VA `@@page@@ + i` (`i < 0x100`) reads the page's
 byte `i`
 and is fetchable. -/
-theorem readByte (i : Nat) (hi : i < 0x100) :
+theorem readByte (i : Nat) (hi : @@within0@@ ≤ i ∧ i < @@within0@@ + 0x10) :
     el0ReadByte? launch (BitVec.ofNat 64 (@@page@@ + i)) = some (pageByte i) ∧
       (el0FetchPA? launch (BitVec.ofNat 64 (@@page@@ + i))).isSome := by
   have hc : chkC i (cfgAt launch (BitVec.ofNat 64 (@@page@@ + i))) = true := by
     rw [cfgAt_low i hi]
     have := chkAll
     rw [List.all_eq_true] at this
-    exact this i (List.mem_range.mpr hi)
+    exact this i (List.mem_map.mpr ⟨i - @@within0@@, List.mem_range.mpr (by omega), by omega⟩)
   unfold el0ReadByte? el0FetchPA?
   rcases h : cfgAt launch (BitVec.ofNat 64 (@@page@@ + i)) with _ | cc
   · rw [h] at hc; cases hc
@@ -353,15 +353,15 @@ theorem readDescDisjoint : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjo
       omega
     · cases hp
 
-theorem leafAll : (List.range 0x100).all (fun i => leafChk i (cfgAt launch 0#64)) = true := by
+theorem leafAll : ((List.range 0x10).map (· + @@within0@@)).all (fun i => leafChk i (cfgAt launch 0#64)) = true := by
   decide +kernel
 
 /-- **D-NORMALLEAF on the used page range at `launch`.** -/
-theorem normalLeaf (i : Nat) (hi : i < 0x100) :
+theorem normalLeaf (i : Nat) (hi : @@within0@@ ≤ i ∧ i < @@within0@@ + 0x10) :
     IsaWitness.Release.Export.ReadReadyView.NormalLeaf launch
       (BitVec.ofNat 64 (@@page@@ + i)) := by
   intro c hc level a d t hl
-  have h := List.all_eq_true.mp leafAll i (List.mem_range.mpr hi)
+  have h := List.all_eq_true.mp leafAll i (List.mem_map.mpr ⟨i - @@within0@@, List.mem_range.mpr (by omega), by omega⟩)
   rw [← cfgAt_low i hi, hc] at h
   rw [mem] at hl
   simp only [leafChk, hl, Bool.not_eq_true'] at h

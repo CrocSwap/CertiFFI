@@ -92,7 +92,7 @@ def Reached : Prop :=
   ((sealedK p.a.r p.h.kS) ∧
    (dimensions p.a.r p.h.bits p.h.atSeal.start) ∧
    (SealAlloc (layout p.a.r p.h.bits) (userSide p.h.atSeal.start)) ∧
-   (Replay p.h.atSeal.start) ∧
+     (Replay p.h.atSeal.start) ∧
    (TrustBodyRun p.a.r.vvar p.a.r.vdso p.a.r.fa p.a.r.tidOf p.a.r.main
     (p.a.image.F p.a.r.base) (p.a.image.base p.a.r.base) p.a.r.base p.a.image.img
     p.a.image.sealOff p.h.atSeal.start p.h.seq p.h.ks)) ∧

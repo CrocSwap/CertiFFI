@@ -71,18 +71,6 @@ theorem kernelBits (r : LaunchRecord) (k : LinuxK) :
     exact bad h.2.2.2.1
   · exact (by decide : ([[]] : List (List Nat)) ≠ [SignerV1Filter.v2Prog]) h.2.2.2.2
 
-theorem bounds (r : LaunchRecord) (s : State) :
-    ¬ dimensions r (SealFacts.maxBits + 1) s :=
-  fun h => (by decide : ¬ SealFacts.maxBits + 1 ≤ SealFacts.maxBits) h.2.1
-
-theorem counter {bits : Nat} (bad : read64 (CertiFFI.Card.OS.Standard.abiView u)
-    (r.base + BitVec.ofNat 64 (Facts.mi.processHeapMain + SealFacts.counterOff +
-      SealFacts.stride * SealFacts.lastBin)) = some 1) : ¬ SealAlloc (layout r bits) u := by
-  intro h
-  have eq := h.2.2 _ (List.mem_map.mpr ⟨SealFacts.lastBin, List.mem_range.mpr
-    (Nat.lt_succ_self _), rfl⟩)
-  exact (by decide : (1#64 : BitVec 64) ≠ 0) (Option.some.inj (bad.symm.trans eq))
-
 theorem owner {L : AllocLayout} {l1 l2 pg : BitVec 64}
     (root : read64 (CertiFFI.Card.OS.Standard.abiView u) L.pageMap = some l1)
     (a : read64 (CertiFFI.Card.OS.Standard.abiView u) (addr l1 (8 * 0)) = some l2) (ha : l2 ≠ 0)

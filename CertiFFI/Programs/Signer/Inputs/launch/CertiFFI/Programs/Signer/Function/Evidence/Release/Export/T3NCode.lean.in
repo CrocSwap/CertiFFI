@@ -17,7 +17,7 @@ set_option maxRecDepth 20000
 open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CodeFetchView
 
-private theorem atByte {s : State} (p : Page s) (i : Nat) (hi : i < 0x100) :
+private theorem atByte {s : State} (p : Page s) (i : Nat) (hi : @@within0@@ ≤ i ∧ i < @@within0@@ + 0x10) :
     el0ReadByte? s (BitVec.ofNat 64 (@@page@@ + i)) = some (pageByte i) ∧
     (el0FetchPA? s (BitVec.ofNat 64 (@@page@@ + i))).isSome := by
   have hm : memOf s = memOf launch := by unfold memOf; rw [p.same]

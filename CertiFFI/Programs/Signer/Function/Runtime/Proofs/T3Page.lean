@@ -13,13 +13,13 @@ come from the executable segment's file data. -/
 theorem entry_segment {seg : Nat × Nat × Nat × String}
     (hs : seg ∈ SignerImage.segments) {j i : Nat} (hj : j < seg.2.2.1)
     (hi : i < 4096)
-    (eq : seg.1 + j = Facts.entryOff - 192 + i) :
+    (eq : seg.1 + j = Facts.entryOff - 1280 + i) :
     j < seg.2.1 ∧ hexByteAt seg.2.2.2 j = some (codeByte i) := by
   simp only [SignerImage.segments,List.mem_cons,List.not_mem_nil,or_false] at hs
   rcases hs with rfl|rfl|rfl|rfl <;>
     simp only [Facts.entryOff] at hj eq ⊢
   · omega
-  · have he : i = 192 + j := by omega
+  · have he : i = 1280 + j := by omega
     exact ⟨by omega, he.symm ▸ hex_entry j (by omega)⟩
   · omega
   · omega
@@ -35,7 +35,7 @@ theorem image_of_page {r : LaunchRecord} {k : LinuxK} {s : State}
     (stored : k.stored = imageStored hexByteAt r.base SignerImage.segments)
     (low : r.base.toNat + Facts.span < 2^48)
     (page : ∀ (va : BitVec 64) b, va.toNat < 2^48 → (userSide s).mem va = some b →
-      ∃ i < 4096, va = r.base + BitVec.ofNat 64 (Facts.entryOff - 192 + i) ∧ b = codeByte i) :
+      ∃ i < 4096, va = r.base + BitVec.ofNat 64 (Facts.entryOff - 1280 + i) ∧ b = codeByte i) :
     ImageAtLaunch r k s := by
   have content {seg : Seg} (hs : seg ∈ SignerImage.segments) {j : Nat} (hj : j < seg.2.2.1) :
       let va := r.base + BitVec.ofNat 64 (seg.1+j)
@@ -55,7 +55,7 @@ theorem image_of_page {r : LaunchRecord} {k : LinuxK} {s : State}
       have he' := congrArg (fun x => (x-r.base).toNat) he
       have fit := signer_segsFit seg hs
       have lo : seg.1 + j < 2^64 := by omega
-      have hi' : Facts.entryOff - 192 + i < 2^64 := by unfold Facts.entryOff; omega
+      have hi' : Facts.entryOff - 1280 + i < 2^64 := by unfold Facts.entryOff; omega
       simp only [va, BitVec.add_comm r.base, BitVec.add_sub_cancel, BitVec.toNat_ofNat,
         Nat.mod_eq_of_lt lo, Nat.mod_eq_of_lt hi'] at he'
       obtain ⟨file,eq⟩ := entry_segment hs hj hi he'

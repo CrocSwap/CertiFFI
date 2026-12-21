@@ -15,7 +15,7 @@ open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Rules.Std.Cycle
 open S3Rebuild S3RebuildCfg
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Forms.Impl.Forms.Branch
-open CertiFFI.Abi.A64Refs CertiFFI.Programs.Signer.Runtime.MimallocP2
+open CertiFFI.Abi.A64Refs
 open IsaWitness.Release.Export.BtypeNextCycle
 set_option autoImplicit false
 

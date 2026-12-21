@@ -21,7 +21,6 @@ import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryBL.Scan15
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryBL
 open CertiFFI.Abi.A64Refs CertiFFI.Programs.Signer.Runtime
-open MimallocP2 (segWord)
 set_option autoImplicit false
 
 private theorem band_eq (i : Nat) (h : i < 32) : band i = proposed i := by

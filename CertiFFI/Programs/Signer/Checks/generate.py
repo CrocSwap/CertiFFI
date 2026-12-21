@@ -86,7 +86,6 @@ def render(raw, stage):
     import programfacts
     import seal_program
     import sites
-    import walker_tables
     live, historical, record, rseq, waypoint = raw
     img, v1 = factsloc.Img(live), factsloc.Img(historical)
     for image in (img, v1):
@@ -110,7 +109,6 @@ def render(raw, stage):
     base = int(launch.fields(img, record, rseq)["base"], 16)
     fixtures.generate(img, waypoint, base, stage)
     seal_program.generate(img, stage)
-    walker_tables.generate(img, stage)
     with tempfile.TemporaryDirectory() as ct_tmp:
         subprocess.run(
             [sys.executable, "-I", "-B", str(TOOLS / "ct_kernel" / "ct_kernel_build.py"),

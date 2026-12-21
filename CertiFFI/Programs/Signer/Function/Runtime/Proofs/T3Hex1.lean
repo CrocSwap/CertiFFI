@@ -10,7 +10,7 @@ open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch SignerI
 set_option autoImplicit false
 namespace EntryHex
 set_option maxHeartbeats 3500000 in
-theorem second : Good codeByte s1c1 2400 48 := by
+theorem second : Good codeByte s1c1 3488 48 := by
   unfold s1c1
   iterate 47 refine cat ?_ (leaf (by decide +kernel))
   exact leaf (by decide +kernel)

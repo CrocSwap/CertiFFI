@@ -11,13 +11,13 @@ set_option autoImplicit false
 open EntryHex
 
 private theorem entryPrefix {a b : String} {xs : List String}
-    (h0 : Good codeByte a 192 48) (h1 : Good codeByte b 2400 48) (j : Nat) (hj : j < 3904) :
-    hexByteAt (String.join (a::b::xs)) j = some (codeByte (192+j)) := by
+    (h0 : Good codeByte a 1280 48) (h1 : Good codeByte b 3488 48) (j : Nat) (hj : j < 2816) :
+    hexByteAt (String.join (a::b::xs)) j = some (codeByte (1280+j)) := by
   obtain ⟨la,va⟩ := h0
   obtain ⟨lb,vb⟩ := h1
   have len : 2*j+1 < (a.toList ++ b.toList).length := by
     rw [List.length_append, String.length_toList, String.length_toList]; omega
-  have check := appCheck a.toList b.toList 192 2208 (by rw [String.length_toList, la]) va vb
+  have check := appCheck a.toList b.toList 1280 2208 (by rw [String.length_toList, la]) va vb
   have h := valid check len (by omega)
   rw [String.join_cons, String.join_cons, ← String.append_assoc]
   unfold hexByteAt
@@ -27,9 +27,9 @@ private theorem entryPrefix {a b : String} {xs : List String}
   exact congrArg some h
 
 /-- The mapped page overlaps the file-backed executable segment for
-3904 bytes. Both lookups refer to the pinned signer-v2 data. -/
-theorem hex_entry (j : Nat) (hj : j < 0xf40) :
-    hexByteAt SignerImage.seg1 j = some (codeByte (0xc0 + j)) := by
+2816 bytes. Both lookups refer to the pinned signer-v2 data. -/
+theorem hex_entry (j : Nat) (hj : j < 0xb00) :
+    hexByteAt SignerImage.seg1 j = some (codeByte (0x500 + j)) := by
   unfold SignerImage.seg1
   exact entryPrefix first second j hj
 end CertiFFI.Programs.Signer.Runtime.T3

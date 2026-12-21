@@ -300,7 +300,6 @@
 /Function/Evidence/Release/Export/Waypoint/CardEntryView.lean
 /Function/Evidence/Release/Export/Waypoint/CardEntryWit.lean
 /Function/Evidence/Release/Export/WriteReadyViewAFWitness.lean
-/Function/Runtime/Defs/IscPlant.lean
 /Function/Runtime/Defs/CloneImage.lean
 /Function/Runtime/Defs/SealX.lean
 /Function/Runtime/Defs/SignerFacts.lean
@@ -344,7 +343,6 @@
 /Function/Runtime/Listings/MemmoveFacts.lean
 /Function/Runtime/Listings/MemmoveImage.lean
 /Function/Runtime/Listings/MemmovePaths.lean
-/Function/Runtime/SealWitness/Program/MemmoveText.lean
 /Function/Runtime/Listings/Routes.lean
 /Function/Runtime/Listings/Memcpy.lean
 /Function/Runtime/Listings/MemcpyFacts.lean
@@ -362,8 +360,4 @@
 /Function/Runtime/Listings/WcslenFacts.lean
 /Function/Runtime/Listings/WcslenImage.lean
 /Function/Runtime/Listings/WcslenPaths.lean
-/Function/Runtime/SealWitness/Program/MemcpyText.lean
-/Function/Runtime/SealWitness/Program/MemsetText.lean
-/Function/Runtime/SealWitness/Program/StrlenText.lean
-/Function/Runtime/SealWitness/Program/WcslenText.lean
 /Function/CTKernel/Gen/

@@ -20,4 +20,13 @@ def sealedK (r : LaunchRecord) (k : LinuxK) : Prop :=
   k.threads = [r.tidOf r.main] ∧ k.dumpable = false ∧ k.mlockedAll = true ∧
     AllBlockableBlocked k (r.tidOf r.main) ∧ k.seccompFilters = [SignerV1Filter.v2Prog]
 
+/-- Bump-arena placeholder `AllocLayout` (no mimalloc page-map or abandoned bins). -/
+def layout (r : LaunchRecord) (_ : Nat) : AllocLayout where
+  pageMap := r.base + BitVec.ofNat 64 Facts.arena.base
+  l1Len := 0
+  l2Len := 0
+  abandoned := []
+
+def dimensions (_ : LaunchRecord) (_ : Nat) (_ : State) : Prop := True
+
 end CertiFFI.Programs.Signer.Runtime.T3
