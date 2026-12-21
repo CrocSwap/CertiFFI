@@ -139,6 +139,7 @@ def render(raw, stage):
     import launch
     import programfacts
     import seal_program
+    import kernel_symbols
     import sites
     live, historical, record, rseq, waypoint = raw
     img, v1 = factsloc.Img(live), factsloc.Img(historical)
@@ -171,6 +172,7 @@ def render(raw, stage):
             check=True, stdout=subprocess.DEVNULL,
         )
         linked_kernel(img, Path(ct_tmp) / "listings.json")
+        kernel_symbols.generate(img, stage, json.loads((Path(ct_tmp) / "listings.json").read_text())["functions"])
         subprocess.run(
             [sys.executable, "-I", "-B", str(TOOLS / "walk_gen" / "cli.py"),
              "--listings", str(Path(ct_tmp) / "listings.json"),
