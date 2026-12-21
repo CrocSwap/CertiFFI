@@ -61,3 +61,12 @@ def generate(img, stage, functions):
         raise ValueError("unexpected SHA256_K length")
     seal_program.selection(img, stage, "KernelSHAKeys",
                            [(f"shaKeys{i}", addr + i, 64) for i in range(0, length, 64)])
+
+    addr, length, _ = img.sym("CT_G_TABLE", func=False)
+    if length != 16 * 72:
+        raise ValueError("unexpected CT_G_TABLE length")
+    rows = []
+    for i in range(1, 16):
+        rows.append((f"gPoint{i}", addr + 72 * i, 64))
+        rows.append((f"gFlag{i}", addr + 72 * i + 64, 8))
+    seal_program.selection(img, stage, "KernelGeneratorRows", rows)

@@ -563,6 +563,7 @@
     "CertiFFI/Programs/Signer/Function/Runtime/Proofs/SignerFacts.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/Proofs/T3N.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/ComparatorText.lean",
+    "CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/KernelGeneratorRows.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/KernelSHAKeys.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/KernelText0.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/KernelText1.lean",
