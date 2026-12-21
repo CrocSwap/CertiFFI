@@ -288,25 +288,29 @@ private theorem ctEnv : Environment record (SignerFootprint record) kernel cs :=
     proc.mode,quietAt (fun i hi => (ctMem (zeros ⟨i,hi⟩).1).trans (congrArg some (zeros ⟨i,hi⟩).2)),
     isolated,proc.registered,flags,proc.tagged⟩
 
-/-- Concrete `signer-v3.elf` CT kernel layout inside the mapped RX (`load1`) and RO (`load0`) regions:
-`ct_ecdsa_sign_envelope` (`0x121620`), `ct_ecdsa_sign_inner` (`+0x41c`), `CT_G_TABLE` (`0x4ff78`),
-`SHA256_K` (`+0x480`). -/
+/-- Linked CT text runs through the end of ct_rfc6979_next. -/
+def witnessTextLen : Nat := Facts.ct.textEnd - Facts.ct.envelope
+
+/-- The constant range includes the generator table and SHA256_K. -/
+def witnessRodataLen : Nat := Facts.ct.constantsEnd - Facts.ct.gTable
+
+/-- Linked layout derived from the pinned image's generated symbol facts. -/
 def witnessLayout : CtKernelLayout where
   textBase   := pointer Facts.ct.envelope
-  textLen    := 0x2e90
+  textLen    := witnessTextLen
   rodataBase := pointer Facts.ct.gTable
-  rodataLen  := 0x580
+  rodataLen  := witnessRodataLen
   envOff     := 0
-  innerOff   := 0x41c
+  innerOff   := Facts.ct.inner - Facts.ct.envelope
   gTableOff  := 0
-  sha256KOff := 0x480
-  gTable_in  := by omega
-  sha256K_in := by omega
-  env_in      := by omega
-  inner_in    := by omega
+  sha256KOff := Facts.ct.sha256K - Facts.ct.gTable
+  gTable_in  := by decide +kernel
+  sha256K_in := by decide +kernel
+  env_in      := by decide +kernel
+  inner_in    := by decide +kernel
   text_align  := by unfold pointer; decide +kernel
-  env_align   := by omega
-  inner_align := by omega
+  env_align   := by decide +kernel
+  inner_align := by decide +kernel
 
 /-- Concrete caller arguments placed inside mapped RW regions (`0x70000000` stack, `0x20000000`
 `sig65`, `0x20010000` `sk`, `0x20020000` `msg`, `hasNdata = 0`). -/
@@ -427,14 +431,14 @@ private theorem witness_disjoint : CtSignDisjoint witnessLayout witnessArgs := b
   have hro : witnessLayout.rodataBase.toNat = bias + Facts.ct.gTable := by
     unfold witnessLayout pointer; decide +kernel
   have hsp : (witnessArgs.sp0 - 4128#64).toNat = 0x7000dfe0 := by decide
-  have hlt : bias + Facts.ct.gTable + 0x580 < bias + Facts.ct.envelope := by decide +kernel
-  have htxHi : bias + Facts.ct.envelope + 0x2e90 < 0x20000000 := by decide +kernel
+  have hlt : bias + Facts.ct.gTable + witnessRodataLen < bias + Facts.ct.envelope := by decide +kernel
+  have htxHi : bias + Facts.ct.envelope + witnessTextLen < 0x20000000 := by decide +kernel
   have hret : witnessArgs.ret.toNat = bias + Facts.postSealRootOff := by
     unfold witnessArgs Runtime.Seal.ArchWitness.entry pointer; decide +kernel
   have hretOut : bias + Facts.postSealRootOff < bias + Facts.ct.envelope ∨
-      bias + Facts.ct.envelope + 0x2e90 ≤ bias + Facts.postSealRootOff := by decide +kernel
-  have htLen : witnessLayout.textLen = 0x2e90 := rfl
-  have hrLen : witnessLayout.rodataLen = 0x580 := rfl
+      bias + Facts.ct.envelope + witnessTextLen ≤ bias + Facts.postSealRootOff := by decide +kernel
+  have htLen : witnessLayout.textLen = witnessTextLen := rfl
+  have hrLen : witnessLayout.rodataLen = witnessRodataLen := rfl
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rintro va ⟨i, hi, rfl⟩ ⟨j, hj, h⟩
     have := congrArg BitVec.toNat h
@@ -493,11 +497,11 @@ private theorem witness_code_mapped {va : BitVec 64} (h : ctCodeScope witnessLay
   obtain ⟨i, hi, rfl⟩ := h
   have htext : witnessLayout.textBase.toNat = bias + Facts.ct.envelope := by
     unfold witnessLayout pointer; decide +kernel
-  have hi' : i < 0x2e90 := hi
+  have hi' : i < witnessTextLen := hi
   have hlo : bias + Facts.load1Vaddr ≤ bias + Facts.ct.envelope := by decide +kernel
-  have hhi : bias + Facts.ct.envelope + 0x2e90 ≤ bias + Facts.load1Vaddr + Facts.load1Memsz := by
+  have hhi : bias + Facts.ct.envelope + witnessTextLen ≤ bias + Facts.load1Vaddr + Facts.load1Memsz := by
     decide +kernel
-  have hlt : bias + Facts.ct.envelope + 0x2e90 < 2 ^ 64 := by decide +kernel
+  have hlt : bias + Facts.ct.envelope + witnessTextLen < 2 ^ 64 := by decide +kernel
   apply pageCheck_sound textCheck <;>
     (simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; rw [htext]; omega)
 
@@ -506,11 +510,11 @@ private theorem witness_rodata_mapped {va : BitVec 64} (h : ctRodataScope witnes
   obtain ⟨i, hi, rfl⟩ := h
   have hro : witnessLayout.rodataBase.toNat = bias + Facts.ct.gTable := by
     unfold witnessLayout pointer; decide +kernel
-  have hi' : i < 0x580 := hi
+  have hi' : i < witnessRodataLen := hi
   have hlo : bias + Facts.load0Vaddr ≤ bias + Facts.ct.gTable := by decide +kernel
-  have hhi : bias + Facts.ct.gTable + 0x580 ≤ bias + Facts.load0Vaddr + Facts.load0Memsz := by
+  have hhi : bias + Facts.ct.gTable + witnessRodataLen ≤ bias + Facts.load0Vaddr + Facts.load0Memsz := by
     decide +kernel
-  have hlt : bias + Facts.ct.gTable + 0x580 < 2 ^ 64 := by decide +kernel
+  have hlt : bias + Facts.ct.gTable + witnessRodataLen < 2 ^ 64 := by decide +kernel
   exact mapped_of_page (pageCheck_sound roCheck
     (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; rw [hro]; omega)
     (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; rw [hro]; omega))
@@ -572,10 +576,10 @@ private theorem witness_scope_sub_foot {va : BitVec 64}
       unfold witnessLayout pointer; decide +kernel
     have hro : witnessLayout.rodataBase.toNat = bias + Facts.ct.gTable := by
       unfold witnessLayout pointer; decide +kernel
-    have htxHi : bias + Facts.ct.envelope + 0x2e90 < 0x20000000 := by decide +kernel
-    have hroHi : bias + Facts.ct.gTable + 0x580 < 0x20000000 := by decide +kernel
-    have htLen : witnessLayout.textLen = 0x2e90 := rfl
-    have hrLen : witnessLayout.rodataLen = 0x580 := rfl
+    have htxHi : bias + Facts.ct.envelope + witnessTextLen < 0x20000000 := by decide +kernel
+    have hroHi : bias + Facts.ct.gTable + witnessRodataLen < 0x20000000 := by decide +kernel
+    have htLen : witnessLayout.textLen = witnessTextLen := rfl
+    have hrLen : witnessLayout.rodataLen = witnessRodataLen := rfl
     rcases hw with ⟨i, hi, rfl⟩ | ⟨i, hi, rfl⟩ | ⟨i, hi, rfl⟩ |
       (⟨i, hi, rfl⟩ | ⟨i, hi, rfl⟩ | ⟨hne, _⟩) | ⟨i, hi, rfl⟩
     · rw [htLen] at hi; left; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; rw [htext]; omega

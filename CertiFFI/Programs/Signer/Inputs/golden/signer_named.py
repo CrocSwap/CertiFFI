@@ -56,6 +56,8 @@ named = [
     ('gotScalarModulusWordPageFloor', ('pagefloor', ('gotrel', 'lp_secp256k1_Secp256k1_Words_scalarModulus'))),
     ('ct.envelope', ('sym', 'ct_ecdsa_sign_envelope')),
     ('ct.inner', ('sym', 'ct_ecdsa_sign_inner')),
+    ('ct.textEnd', ('end', 'ct_rfc6979_next')),
+    ('ct.constantsEnd', ('end', 'SHA256_K')),
     ('ct.gTable', ('sym', 'CT_G_TABLE')),
     ('ct.sha256K', ('sym', 'SHA256_K')),
     ('arena.base', ('sym', 'signer_arena')),

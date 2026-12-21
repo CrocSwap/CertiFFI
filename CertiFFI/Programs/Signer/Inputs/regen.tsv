@@ -534,5 +534,5 @@ CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Ru
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/Width1From800.lean	39a0e1e2041d891f453a539e2c483335f1c560c350f73e62058a5f8b27bf2205
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/Width1From960.lean	a6149d0363fa06535beefe35d6de4dcd256794673b529f05d862e97309b478a0
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Runtime/SealWitness/Program/Width2From0.lean	9b092567f3621baddcc91a1196af6a56e6e09e7e381a489365a29de0dc2459b5
-CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Inputs/facts/signer.tsv	0f9de850af0f744e700ed9ac224ee4a1f38d66235711b57ce86b74bb090e07fc
-CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Interface/Facts.lean	ef35fd7297bcef073718caa6cf7a7ccb81b0de0b51894e777fbd33e78e5c15cc
+CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Inputs/facts/signer.tsv	9df07ba72410d748933688c5c5368e5dc8f2a8bf3e1f26997f800db7cce5dac4
+CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Interface/Facts.lean	22280c9e1d3444e2af3c43d77d94e377e4daa510c3933bbdb1c08601321150e7
