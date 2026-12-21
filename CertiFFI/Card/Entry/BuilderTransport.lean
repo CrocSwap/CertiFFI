@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Entry.Builder
 public import CertiFFI.Card.Walk.Cursor
-
+public import OSWitness.Standard.V1EntryY
 
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.Descriptor
@@ -60,6 +60,14 @@ theorem translation {v : BitVec 64} {c : Cfg} (h : cfgAt s v = some c) (a : Acce
 include e ram r
 theorem walk : Walks s (d.build seed bytes) :=
   .snoc (.refl s) ⟨e.taken ram,d.cfg bytes r⟩
+
+/-- Instantiate the platform's access invariant along a prefix to the
+source followed by the builder's single translation-preserving hop. -/
+theorem accessOK {boot : State} {F : BitVec 64 → Prop} {k : OSWitness.Linux.LinuxK}
+    (front : Walks boot s)
+    (access : ∀ {u}, Walks boot u → OSWitness.Standard.EntryY.AccessOK F k u) :
+    OSWitness.Standard.EntryY.AccessOK F k (d.build seed bytes) :=
+  access (front.trans (d.walk bytes e ram r))
 
 theorem dataBacked
     (little : ∀ k : ArmFull.AccessType, runVal (ArmFull.Functions.BigEndian k)

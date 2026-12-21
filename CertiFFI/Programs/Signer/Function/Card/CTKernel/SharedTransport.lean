@@ -53,7 +53,7 @@ theorem walk : Walks cs (state i) :=
   descriptor.walk (keyBytes i) (edit i) ram rfl
 
 theorem accessOK {scope : VA → Prop} : EntryY.AccessOK scope k (state i) :=
-  walkAccess (bt := .ctKernel) (walk i)
+  descriptor.accessOK (keyBytes i) (edit i) ram rfl (.refl cs) (walkAccess (bt := .ctKernel))
 
 theorem dataBacked : DataMemoryBacked (state i) := by
   haveI := SveV1Closed.step_S3MemHelpers
