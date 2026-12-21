@@ -579,9 +579,9 @@ def linuxmap_twin(chk, fx):
     """The dumpable-twin record tools/evidence/linuxmap/linuxmap-*.txt (the file D-LINUXMAP (2) checks), required to be of
     the pinned image (its header names twin*.gdb on pinned signer <sha8> = @facts:Signer.sha8). Its snapshot point is
     the post-seal card entry (reviewer-2 LOW-1): the record must have exactly one 'TWIN post-seal card entry:' line, and
-    its pc must be base + @facts:Signer.lessThanBitOff, so a twin re-taken at another point FAILs. Returns
+    its pc must be base + @facts:Signer.ct.envelope, so a twin re-taken at another point FAILs. Returns
     (vmas, base, entry): vmas [(lo, hi, perms, path, flags)] from its VMA lines, base = the start of the image's
-    offset-0 VMA (an image vaddr v is at base + v: PIE, segments at their vaddrs), entry = {pc, x0, x1, x30}."""
+    offset-0 VMA (an image vaddr v is at base + v: PIE, segments at their vaddrs), entry = {pc, x0, x1, x2, x30}."""
     fs = sorted(glob.glob(os.path.join(EV, "linuxmap", "linuxmap-*.txt")))
     if len(fs) != 1: chk.fail("%d twin records" % len(fs))
     t = open(fs[0], encoding="utf-8").read()
