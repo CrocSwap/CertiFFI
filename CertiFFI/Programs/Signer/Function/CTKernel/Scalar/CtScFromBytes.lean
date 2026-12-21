@@ -589,8 +589,8 @@ theorem ct_sc_from_bytes_contract (E : Env) (good : E.Safe) (det : CodeDet E.cod
     (hReadHi : ReadOK s₀ V (inPtr + 16#64) 16
       (pair16 (le64 bs[16] bs[17] bs[18] bs[19] bs[20] bs[21] bs[22] bs[23])
               (le64 bs[24] bs[25] bs[26] bs[27] bs[28] bs[29] bs[30] bs[31])))
-    (hWrRLo : WriteOK E s₀ rPtr 16) (hAlRLo : Mem.Store.isAligned rPtr 16 = true)
-    (hWrRHi : WriteOK E s₀ (rPtr + 16#64) 16) (hAlRHi : Mem.Store.isAligned (rPtr + 16#64) 16 = true) :
+    (hWrRLo : WriteNormalOK E s₀ rPtr 16) (hAlRLo : Mem.Store.isAligned rPtr 8 = true)
+    (hWrRHi : WriteNormalOK E s₀ (rPtr + 16#64) 16) (hAlRHi : Mem.Store.isAligned (rPtr + 16#64) 8 = true) :
     ∃ g' fl',
       g'[0] = (scFromBytes bs).2 ∧
       (∀ r (hr : r < 31), 19 ≤ r → g'[r]'hr = g[r]'hr) ∧
