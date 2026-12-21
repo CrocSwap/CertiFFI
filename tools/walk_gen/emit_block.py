@@ -116,7 +116,8 @@ def _needs_concrete_entry_flags(rows, start: int, end: int) -> bool:
 
 
 def _emit_step_info(
-    k: int, i: int, row, g_expr: str, sp_expr: str, fl_expr: str, fl_is_some: bool, V_expr: str
+    k: int, i: int, row, g_expr: str, sp_expr: str, fl_expr: str, fl_is_some: bool, V_expr: str,
+    has_bl: bool = False,
 ):
     """Describe instruction `i` inside block `k`.
     Returns:
@@ -141,10 +142,10 @@ def _emit_step_info(
         return f"(pcAt base {i})"
 
     def code_i():
-        return f"(hCode {i} (by decide))"
+        return f"(hCode.1 {i} (by decide))" if has_bl else f"(hCode {i} (by decide))"
 
     def code_nxt(nxt: int):
-        return f"(hCode {nxt} (by decide))"
+        return f"(hCode.2 {nxt} (by decide)).choose_spec" if has_bl else f"(hCode {nxt} (by decide))"
 
     def cont_i():
         return f"(continues_of_all all_word_ok {i} (by decide))"
@@ -740,8 +741,14 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
         "set_option linter.unusedVariables false",
         "",
         "def pcAt (base : BitVec 64) (i : Nat) : BitVec 64 := base + entry + BitVec.ofNat 64 (4 * i)",
-        "def CodeAt (E : Env) (base : BitVec 64) : Prop := ∀ i < count, E.code (pcAt base i) (words i)",
         f"abbrev blockIndices : List Nat := {all_idxs}",
+        (
+            "def CodeAt (E : Env) (base : BitVec 64) : Prop := "
+            "(∀ i ∈ blockIndices, E.code (pcAt base i) (words i)) ∧ "
+            "(∀ i < count, ∃ w, E.code (pcAt base i) w)"
+            if any(r.tag == "bl" for r in rows)
+            else "def CodeAt (E : Env) (base : BitVec 64) : Prop := ∀ i < count, E.code (pcAt base i) (words i)"
+        ),
         "",
         "private theorem all_word_ok :",
         "    blockIndices.all (fun i => wordContinuesOk (words i) && CardNoRetry.NonRaiserWord (words i)) = true := by",
@@ -749,6 +756,7 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
         "",
     ]
 
+    has_bl = any(r.tag == "bl" for r in rows)
     for blk in blocks:
         k = blk.idx
         concrete_fl = _needs_concrete_entry_flags(rows, blk.start, blk.end)
@@ -762,7 +770,7 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
         all_mem_params: List[Tuple[str, str]] = []
         raw_steps = []
         for i in range(blk.start, body_end):
-            info = _emit_step_info(k, i, rows[i], g_cur, sp_cur, fl_cur, fl_some, V_cur)
+            info = _emit_step_info(k, i, rows[i], g_cur, sp_cur, fl_cur, fl_some, V_cur, has_bl=has_bl)
             all_mem_params.extend(info["mem_params"])
             raw_steps.append((i, info))
             if info["g_rhs"] is not None:
@@ -786,7 +794,7 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
         ok_fields_all: List[Tuple[str, str]] = []
         for i in range(blk.start, body_end):
             pre_state = (g_expr, sp_expr, f"(some {fl_expr})" if (fl_some and fl_expr != "none") else fl_expr, V_expr)
-            info = _emit_step_info(k, i, rows[i], g_expr, sp_expr, fl_expr, fl_some, V_expr)
+            info = _emit_step_info(k, i, rows[i], g_expr, sp_expr, fl_expr, fl_some, V_expr, has_bl=has_bl)
             ok_fields_all.extend(info["ok_fields"])
             if info["g_rhs"] is not None:
                 body.append(f"def b{k}_g_{i+1} {base_binders} : Vector (BitVec 64) 31 :=\n  {info['g_rhs']}")
@@ -930,7 +938,7 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
             imm26 = brow.fields[0]
             tgt = blk.branch_target
             j_step = (
-                f"stepJump good det {_bv(imm26, 26)} (hCode {bi} (by decide)) (hCode {tgt} (by decide)) "
+                f"stepJump good det {_bv(imm26, 26)} {'(hCode.1 ' + str(bi) + ' (by decide))' if has_bl else '(hCode ' + str(bi) + ' (by decide))'} {'(hCode.2 ' + str(tgt) + ' (by decide)).choose_spec' if has_bl else '(hCode ' + str(tgt) + ' (by decide))'} "
                 f"(continues_of_all all_word_ok {bi} (by decide)) (nonRaiser_of_all all_word_ok {bi} (by decide)) "
                 f"(by decide +kernel) (by decide +kernel) hLow "
                 f"(by simp only [pcAt]; exact jump_taken_eq base entry {bi} {tgt} {_bv(imm26, 26)} (by decide))"
@@ -961,7 +969,7 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
                     else "(by rw [hCond]; simp only [Bool.false_eq_true, ↓reduceIte, pcAt]; bv_omega)"
                 )
                 br_step = (
-                    f"stepCbz good det ({bctor}) (hCode {bi} (by decide)) (hCode {dest} (by decide)) "
+                    f"stepCbz good det ({bctor}) {'(hCode.1 ' + str(bi) + ' (by decide))' if has_bl else '(hCode ' + str(bi) + ' (by decide))'} {'(hCode.2 ' + str(dest) + ' (by decide)).choose_spec' if has_bl else '(hCode ' + str(dest) + ' (by decide))'} "
                     f"(continues_of_all all_word_ok {bi} (by decide)) (nonRaiser_of_all all_word_ok {bi} (by decide)) "
                     f"(by decide +kernel) (by decide +kernel) hLow "
                     + br_pf
@@ -991,7 +999,7 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
             for suffix, dest, cond_bool in [("taken", tgt, "true"), ("fall", fall, "false")]:
                 br_pf = f"(by rw [hCond]; simp only [↓reduceIte, pcAt]; exact bcond_taken_eq base entry {bi} {dest} _ (by decide))" if suffix == "taken" else "(by rw [hCond]; simp only [Bool.false_eq_true, ↓reduceIte, pcAt]; bv_omega)"
                 br_step = (
-                    f"stepBcond good det ({bctor}) (hCode {bi} (by decide)) (hCode {dest} (by decide)) "
+                    f"stepBcond good det ({bctor}) {'(hCode.1 ' + str(bi) + ' (by decide))' if has_bl else '(hCode ' + str(bi) + ' (by decide))'} {'(hCode.2 ' + str(dest) + ' (by decide)).choose_spec' if has_bl else '(hCode ' + str(dest) + ' (by decide))'} "
                     f"(continues_of_all all_word_ok {bi} (by decide)) (nonRaiser_of_all all_word_ok {bi} (by decide)) "
                     f"(by decide +kernel) (by decide +kernel) hLow "
                     + br_pf
