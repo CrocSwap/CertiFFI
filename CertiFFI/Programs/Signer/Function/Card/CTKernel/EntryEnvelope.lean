@@ -14,6 +14,7 @@ open CertiFFI.Card.Walk hiding Bytes
 open CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Rules.Release.Export
 open KitMem
+open CertiFFI.Card.Walk.FirstReturn
 open CertiFFI.Programs.Signer.Runtime (LaunchRecord)
 open CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign (Bytes)
@@ -31,7 +32,7 @@ variable {L : CtKernelLayout} {a : CtSignArgs} {img : CtKernelImage}
 open ECDSA Gen.CtEcdsaSignEnvelopeBlocks
 open IsaWitness.Chip
 
-variable {es : EcdsaSpec} {ctx : Bytes 200} {base ec scalar : VA} {tab : Inner.Table} {N : Nat}
+variable {es : EcdsaSpec} {ctx : Bytes 200} {base ec scalar : VA} {tab : Inner.Table}
 
 def entryCall (s : State) (es : EcdsaSpec) (ctx : Bytes 200)
     (sk msg : Bytes 32) (nd : Option (Bytes 32)) : Envelope.Call :=
@@ -114,7 +115,7 @@ theorem CtSignX.start (x : CtSignX L a img F sk msg nd r k s)
     exact x.output acc w j hj
 
 /-- The walk client's remaining obligations are static code placement, inner
-contracts, a bound on first return, and local replay at visited instructions. -/
+contracts, and replay at the instructions visited before return. -/
 theorem ctSignContract_of_walk
     (rc : NonceRfc6979Contract (LinuxK × State) CycleObs (ctSignFrame r L a) Drbg.model)
     (text : EntryText L img E) (w : E.writes = ctWriteScope a) (ret : E.ret = a.ret)
@@ -124,18 +125,20 @@ theorem ctSignContract_of_walk
       let c := entryCall s es ctx sk msg nd
       Envelope.Program E base ec scalar tab c ∧ Inner.Key.Valid (c.inner base) ∧
       Inner.Bodies E ec (c.inner base) ∧
-      (∀ n t, Run E n s t → t.regs._PC = E.ret → n ≤ N) ∧ EntryForms r L a E k s) :
-    CtSignContract N r L a img F es (nonceRfc6979_as_nonceCallee rc) ctx sk msg nd k s := by
+      ReturnForms r L a E k s) :
+    CtSignContract Replay.limit r L a img F es
+      (nonceRfc6979_as_nonceCallee rc) ctx sk msg nd k s := by
   rintro ⟨x,core⟩ acc
-  obtain ⟨program,valid,bodies,bound,forms⟩ := prepare x core acc
+  obtain ⟨program,valid,bodies,forms⟩ := prepare x core acc
   have atPC := x.atEntry core text x.system.btype x.system.os.dataBacked
   rw [pc] at atPC
   have low : s.regs.gpr[30].toNat < 2^55 := by rw [x.user.link]; exact a.ret_low
   obtain ⟨n,t,run,done,u,h,snap⟩ :=
     Envelope.run program (x.start core acc w) valid bodies low s atPC (entrySnap_at s)
   have returned := done.trans x.user.link
-  refine x.result core acc atPC w ret run (bound n t run (returned.trans ret.symm)) returned ?_ forms
-  refine x.post rc w run snap h.sp h.regs ?_ ?_ h.zero h.flags ?_
+  refine x.result core acc atPC w ret run returned ?_ forms
+  intro el
+  refine x.post rc w run snap el h.sp h.regs ?_ ?_ h.zero h.flags ?_
   · rw [← bottom (es := es) (ctx := ctx) x]
     exact h.clear
   · rw [← x.user.sp]

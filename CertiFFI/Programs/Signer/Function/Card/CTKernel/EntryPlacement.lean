@@ -65,6 +65,7 @@ theorem EnvelopePlacement.program (h : EnvelopePlacement L img) (d : CtSignDisjo
 open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
 open OSWitness.Machine OSWitness.Linux OSWitness.Standard
 open IsaWitness.Std IsaWitness.Std.Cycle
+open CertiFFI.Card.Walk.FirstReturn
 open CertiFFI.Programs.Signer.Runtime (LaunchRecord)
 open CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
@@ -72,7 +73,7 @@ open CertiFFI.Programs.Signer.Function.Card.EcdsaSign (Bytes)
 open CertiFFI.Card.Walk.Region
 
 theorem ctSignContract_of_image
-    {r : LaunchRecord} {k : LinuxK} {s : State} {N : Nat} {es : EcdsaSpec}
+    {r : LaunchRecord} {k : LinuxK} {s : State} {es : EcdsaSpec}
     {ctx : Bytes 200} {sk msg : Bytes 32} {nd : Option (Bytes 32)}
     {F : ArmFull.Feature → Bool} {scalar : VA} {tab : Inner.Table}
     (rc : NonceRfc6979Contract (LinuxK × State) CycleObs (ctSignFrame r L a) Drbg.model)
@@ -83,15 +84,16 @@ theorem ctSignContract_of_image
       let c := (entryCall s es ctx sk msg nd).inner (envBase L)
       Inner.Program E (innerBase L) scalar c tab ∧ Inner.Key.Valid c ∧
       Inner.Bodies E (innerBase L) c ∧
-      (∀ n t, Run E n s t → t.regs._PC = E.ret → n ≤ N) ∧ EntryForms r L a E k s) :
-    CtSignContract N r L a img F es (nonceRfc6979_as_nonceCallee rc) ctx sk msg nd k s := by
+      ReturnForms r L a E k s) :
+    CtSignContract Replay.limit r L a img F es
+      (nonceRfc6979_as_nonceCallee rc) ctx sk msg nd k s := by
   have pc : L.textBase + BitVec.ofNat 64 L.envOff = pcAt (envBase L) 0 := by
     simp [pcAt,envPlace]
   apply ctSignContract_of_walk (ec := innerBase L) (scalar := scalar) (tab := tab)
     rc (h.text (a := a)) rfl rfl pc
   intro x core acc
-  obtain ⟨inner,valid,bodies,bound,forms⟩ := prepare x core acc
-  exact ⟨h.program x.system.disjoint inner,valid,bodies,bound,forms⟩
+  obtain ⟨inner,valid,bodies,forms⟩ := prepare x core acc
+  exact ⟨h.program x.system.disjoint inner,valid,bodies,forms⟩
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel
 end
