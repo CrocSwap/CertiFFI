@@ -493,7 +493,7 @@ private theorem witness_disjoint : CtSignDisjoint witnessLayout witnessArgs := b
     · exact (hne rfl).elim
     · simp only [witnessArgs, BitVec.toNat_add, BitVec.toNat_ofNat]; omega
 
-private theorem witness_code_mapped {va : BitVec 64} (h : ctCodeScope witnessLayout va) :
+theorem witness_code_mapped {va : BitVec 64} (h : ctCodeScope witnessLayout va) :
     pageClass (page va) = some (false, true) := by
   obtain ⟨i, hi, rfl⟩ := h
   have htext : witnessLayout.textBase.toNat = bias + Facts.ct.envelope := by
@@ -520,7 +520,7 @@ private theorem witness_rodata_mapped {va : BitVec 64} (h : ctRodataScope witnes
     (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; rw [hro]; omega)
     (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; rw [hro]; omega))
 
-private theorem witness_stack_rw {va : BitVec 64} (h : ctEnvStack witnessArgs va) :
+theorem witness_stack_rw {va : BitVec 64} (h : ctEnvStack witnessArgs va) :
     pageClass (page va) = some (true, false) := by
   obtain ⟨i, hi, rfl⟩ := h
   have hsp : (witnessArgs.sp0 - 4128#64).toNat = 0x7000dfe0 := by decide
@@ -538,7 +538,7 @@ private theorem witness_stack_rw {va : BitVec 64} (h : ctEnvStack witnessArgs va
   rw [heq]
   exact hpage ⟨_, hk⟩
 
-private theorem witness_out_rw {va : BitVec 64} (h : ctOutScope witnessArgs va) :
+theorem witness_out_rw {va : BitVec 64} (h : ctOutScope witnessArgs va) :
     pageClass (page va) = some (true, false) := by
   obtain ⟨i, hi, rfl⟩ := h
   have hp : page (witnessArgs.sig65 + BitVec.ofNat 64 i) = 0x20000000 := by
@@ -548,7 +548,7 @@ private theorem witness_out_rw {va : BitVec 64} (h : ctOutScope witnessArgs va) 
   rw [hp]
   decide +kernel
 
-private theorem witness_in_mapped {va : BitVec 64} (h : ctInScope witnessArgs va) :
+theorem witness_in_mapped {va : BitVec 64} (h : ctInScope witnessArgs va) :
     (pageClass (page va)).isSome = true := by
   rcases h with ⟨i, hi, rfl⟩ | ⟨i, hi, rfl⟩ | ⟨hne, _⟩
   · have hp : page (witnessArgs.sk + BitVec.ofNat 64 i) = 0x20010000 := by
@@ -559,7 +559,7 @@ private theorem witness_in_mapped {va : BitVec 64} (h : ctInScope witnessArgs va
     rw [hp]; decide +kernel
   · exact (hne rfl).elim
 
-private theorem witness_data_mapped {va : BitVec 64} (h : ctDataScope witnessLayout witnessArgs va) :
+theorem witness_data_mapped {va : BitVec 64} (h : ctDataScope witnessLayout witnessArgs va) :
     mapped va := by
   rcases h with h | h | h | h
   · exact witness_rodata_mapped h
@@ -984,6 +984,14 @@ private theorem witness_accessOK :
     EntryY.AccessOK (ctFullScope witnessLayout witnessArgs) kernel witnessState :=
   patchGprSp_accessOK (bootAccess (bt := .ctKernel))
 
+/-- Retain the concrete indices for transport to other entry buffers. -/
+theorem witnessFacts :
+    CtSignX witnessLayout witnessArgs witnessImage (featureAt (seeReset witnessState).regs)
+      witnessSk witnessMsg none record kernel witnessState ∧
+    OnCore witnessState ∧ EntryY.AccessOK (ctFullScope witnessLayout witnessArgs) kernel witnessState :=
+  ⟨⟨witness_env, witness_entryU, witness_memOS, witness_resident⟩,
+   witness_onCore, witness_accessOK⟩
+
 /-- **D2934 Joint Witness (Non-Vacuity)**: `CtSignX`, `OnCore`, and `EntryY.AccessOK` over
 `ctFullScope L a` are jointly inhabited on a concrete GB10-shaped state. -/
 theorem ctSignEntryWitness :
@@ -994,8 +1002,7 @@ theorem ctSignEntryWitness :
   ⟨witnessLayout, witnessArgs, witnessImage,
    featureAt (seeReset witnessState).regs,
    witnessSk, witnessMsg, none, record, kernel, witnessState,
-   ⟨witness_env, witness_entryU, witness_memOS, witness_resident⟩,
-   witness_onCore, witness_accessOK⟩
+   witnessFacts⟩
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel
 end

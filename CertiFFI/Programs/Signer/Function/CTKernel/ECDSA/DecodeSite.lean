@@ -41,26 +41,30 @@ def fromKey (c : Call) := scFromBytes (SHA.Reduction.octets c.a.sk)
 
 theorem meaning (v : Valid c) :
     ∃ ov, (fromKey c).2 = bit ov ∧
-      (ov = false → (fromKey c).1.val ≠ 0 → c.es.secretValid c.a.sk = true) := by
+      (ov = false → (fromKey c).1.val ≠ 0 → c.es.secretValid c.a.sk = true) ∧
+      (InRange c → ov = false ∧ (fromKey c).1.val ≠ 0) := by
   let b := SHA.Reduction.octets c.a.sk
   have flag := (scFromBytes_spec b).2.2
   have val := reduced b
   have input : be32ToNat b = Drbg.decode c.a.sk := SHA.Init.ScalarView.dec _
   rw [input,modulus] at flag val
-  refine ⟨decide (Words.scalarModulus.toNat ≤ Drbg.decode c.a.sk),?_,?_⟩
+  refine ⟨decide (Words.scalarModulus.toNat ≤ Drbg.decode c.a.sk),?_,?_,?_⟩
   · simpa [bit,fromKey,b] using flag
   · intro no nz
     have lt := Nat.lt_of_not_ge (of_decide_eq_false no)
     rw [Nat.mod_eq_of_lt lt] at val
     exact v (Nat.pos_of_ne_zero (fun h => nz (val.trans h))) lt
+  · rintro ⟨lo,hi⟩
+    rw [Nat.mod_eq_of_lt hi] at val
+    exact ⟨decide_eq_false (Nat.not_le_of_lt hi),fun h => Nat.ne_of_gt lo (val.symm.trans h)⟩
 
 theorem decodePost (h : DecodeArgs c t) (v : Valid c)
     (sp : u.sp = t.sp) (regs : ∀ i : Fin 31, 19 ≤ i.val → i.val < 30 → u.g[i.val] = t.g[i.val])
     (mem : u.V = store t.V (c.sp + 104#64) (fromKey c).1)
     (out : u.g[0] = (fromKey c).2) : Decoded c u := by
-  obtain ⟨ov,flag,valid⟩ := meaning v
+  obtain ⟨ov,flag,valid,accepts⟩ := meaning v
   refine ⟨_,ov,⟨⟨h.toStable.after ⟨sp,regs⟩ ?_,?_,(regs 23 (by decide) (by decide)).trans h.data⟩,
-    ?_,valid⟩,out.trans flag⟩
+    ?_,valid,accepts⟩,out.trans flag⟩
   · intro q _ far
     rw [mem]
     apply same
@@ -105,7 +109,7 @@ theorem decodeCall (im : Image E base) (a : Start E c) (p : Permissions E c)
     (establish run' before) (fun _ ok => ok) ?_
   rintro y ⟨x,ov,k,flag⟩
   exact ⟨x,ov,⟨⟨⟨k.sp,k.dst,k.msg,k.key,k.fp,k.regs,k.saved,k.frame⟩,k.flag,k.data⟩,
-    k.bytes,k.valid⟩,flag⟩
+    k.bytes,k.valid,k.accepts⟩,flag⟩
 
 end CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.Key
 end

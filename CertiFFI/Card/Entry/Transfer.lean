@@ -135,11 +135,9 @@ private theorem ready (h : Facts s) (ha : Agree rebuildLocs s.regs t.regs)
   · show t.regs.«__emulator_termination_opcode» = none
     rw [← agree_emu hS (by decide)]; exact hEmu
 
-/-- PC and GPRs can change freely. Memory edits must preserve the
-translation and RAM invariants. The new fetch must have backed descriptor
-reads in the same address half as the old fetch. -/
-theorem transfer {pc : BitVec 64} {g : Vector (BitVec 64) 31}
-    (h : Facts s) (regs : t.regs = { s.regs with _PC := pc, gpr := g })
+/-- Transport also allows the entry builder to initialize PSTATE.DIT. -/
+theorem transferInit {dit : BitVec 1} {pc : BitVec 64} {g : Vector (BitVec 64) 31}
+    (h : Facts s) (regs : t.regs = { s.regs with _PC := pc, gpr := g, PSTATE := {s.regs.PSTATE with DIT := dit} })
     (ag : Agree rebuildLocs s.regs t.regs) (mem : TakenInv s t)
     (half : pc.getLsbD 55 = s.regs._PC.getLsbD 55)
     (back : Step.FetchBacked t pc) : Facts t := by
@@ -177,6 +175,16 @@ theorem transfer {pc : BitVec 64} {g : Vector (BitVec 64) 31}
       (pstate_IL_of_agree ag).symm.trans h.run.hnoIllegal⟩,hk.scope,hk.emuOff,
     userP_det _ _ (agree_sub (fun l hl => rLocs_sub l (by simp [rLocs,hl])) ag) h.user,
     c,acc',fetch,sc,small⟩
+
+/-- PC and GPRs can change freely. Memory edits must preserve the
+translation and RAM invariants. The new fetch must have backed descriptor
+reads in the same address half as the old fetch. -/
+theorem transfer {pc : BitVec 64} {g : Vector (BitVec 64) 31}
+    (h : Facts s) (regs : t.regs = { s.regs with _PC := pc, gpr := g })
+    (ag : Agree rebuildLocs s.regs t.regs) (mem : TakenInv s t)
+    (half : pc.getLsbD 55 = s.regs._PC.getLsbD 55)
+    (back : Step.FetchBacked t pc) : Facts t :=
+  h.transferInit (pc := pc) (g := g) (dit := s.regs.PSTATE.DIT) regs ag mem half back
 
 end Facts
 end CertiFFI.Card.Entry

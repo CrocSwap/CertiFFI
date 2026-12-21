@@ -29,9 +29,14 @@ structure DecodeArgs (c : Call) (t : StateSnap) : Prop extends Kept c t where
   out : t.g[0] = c.sp + 104#64
   src : t.g[1] = c.init.g[1]
 
+def InRange (c : Call) : Prop :=
+  0 < Drbg.decode c.a.sk ∧
+    Drbg.decode c.a.sk < CertiFFI.Programs.Signer.Spec.Secp256k1.Words.scalarModulus.toNat
+
 structure Value (c : Call) (t : StateSnap) (x : Limbs4) (ov : Bool) : Prop extends Kept c t where
   bytes : SHA.Init.ScalarAt t.V (c.sp + 104#64) x.val
   valid : ov = false → x.val ≠ 0 → c.es.secretValid c.a.sk = true
+  accepts : InRange c → ov = false ∧ x.val ≠ 0
 
 structure Decoded (c : Call) (t : StateSnap) : Prop where
   result : ∃ x ov, Value c t x ov ∧ t.g[0] = bit ov
@@ -43,7 +48,8 @@ structure CheckArgs (c : Call) (x : Limbs4) (ov : Bool) (t : StateSnap) : Prop e
 
 structure Tested (c : Call) (t : StateSnap) : Prop extends Kept c t where
   result : ∃ ov zero, t.g[0] = bit zero ∧ t.g[24] = 1#64 ∧ t.g[25] = bit (!ov) ∧
-    ((ov || zero) = false → c.es.secretValid c.a.sk = true)
+    ((ov || zero) = false → c.es.secretValid c.a.sk = true) ∧
+    (InRange c → (ov || zero) = false)
 
 structure Accepted (c : Call) (t : StateSnap) : Prop extends Kept c t where
   valid : c.es.secretValid c.a.sk = true
@@ -74,13 +80,13 @@ theorem check (im : Image E base) {x : Limbs4} {ov : Bool} (h : Value c t x ov)
     Contract E (pcAt base 14) (pcAt base 17) (atSnap c.s₀ t) (holds c.s₀ (CheckArgs c x ov)) := by
   obtain ⟨one,ok,ptr⟩ := checkArgs base t.g t.sp t.fl t.V ov out
   exact establish (block1 E im.good im.det c.s₀ base t.g t.sp t.fl t.V im.code ⟨trivial⟩)
-    ⟨⟨h.toKept.pass rfl rfl (checkRegs base t.g t.sp t.fl t.V),h.bytes,h.valid⟩,
+    ⟨⟨h.toKept.pass rfl rfl (checkRegs base t.g t.sp t.fl t.V),h.bytes,h.valid,h.accepts⟩,
       one,ok,ptr.trans (congrArg (· + 104#64) h.sp)⟩
 
 theorem branch (im : Image E base) (a : Start E c) (h : Tested c t)
     (cont : Contract E (pcAt base 21) (pcAt base 122) (holds c.s₀ (Accepted c)) (holds c.s₀ (Exit c))) :
     Contract E (pcAt base 18) (pcAt base 122) (atSnap c.s₀ t) (holds c.s₀ (Exit c)) := by
-  obtain ⟨ov,z,val,one,ok,valid⟩ := h.result
+  obtain ⟨ov,z,val,one,ok,valid,_⟩ := h.result
   have flag := reject base t.g t.sp t.fl t.V ov z val one ok
   have k : Kept c (block2_out base t.g t.sp t.fl t.V) :=
     h.toKept.pass rfl rfl (fun j lo _ _ => branchRegs base t.g t.sp t.fl t.V j lo)
