@@ -141,6 +141,22 @@ structure LoadWbView (s : State) (w : BitVec 32) (see : Int) (dsz : Nat)
   low : va.toNat + dbytes dsz ≤ 2 ^ 55
   aligned : IsaWitness.Std.Mem.Store.isAligned va (dbytes dsz) = true
 
+/-- Normal readable leaves suffice for a load with writeback even when the
+address is not naturally aligned. The SP check is still mandatory. -/
+structure LoadWbNormal (s : State) (w : BitVec 32) (see : Int) (dsz : Nat)
+    (Rn : BitVec 5) (va : BitVec 64) (d : BitVec (dbytes dsz * 8)) : Prop where
+  nr : CardNoRetry.NonRaiserWord w = true
+  av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
+  bti : ∀ m : State, (∃ f y, ReachExec (seeReset s) f m y w) →
+    btiFault { m with regs := Register.SEE.set see m.regs } = false
+  sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)
+  sp : Rn.toNat = 31 → (s.regs.SP_EL0 != Align_bits s.regs.SP_EL0 16) = false
+  size : dbytes dsz = 1 ∨ dbytes dsz = 2 ∨ dbytes dsz = 4 ∨ dbytes dsz = 8 ∨ dbytes dsz = 16
+  bytes : ∀ i < dbytes dsz, el0ReadByte? (seeReset s) (va + BitVec.ofNat 64 i) =
+    some (d.extractLsb' (8 * i) 8)
+  normal : ∀ i < dbytes dsz, ReadReadyView.NormalLeaf (seeReset s) (va + BitVec.ofNat 64 i)
+  low : va.toNat + dbytes dsz ≤ 2 ^ 55
+
 /-- One cycle of a single load with base writeback: `X[Rt] := v` (nothing for
 `Rt = 31`), then the base (`SP_EL0` for `Rn = 31`, else `X[Rn]`) becomes `a`;
 PC + 4; flags, vector registers, the extra registers and EL0 memory kept. -/
@@ -160,7 +176,7 @@ structure LoadWbPost (s t : State) (Rt Rn : BitVec 5) (v a : BitVec 64) : Prop w
 
 /-- **A single load with base writeback, one line.** Every form whose cases
 are `loadWbProg` (post-index or pre-index, no writeback overlap). -/
-theorem loadWb {s : State} {pc : BitVec 64} {w : BitVec 32}
+theorem loadWbNormal {s : State} {pc : BitVec 64} {w : BitVec 32}
     (r : CertiFFI.Card.Walk.Ready s pc w) {f : Form} (D : FormData f)
     (hdata : IsaWitness.Forms.Export.Inventory.fullData f = some D)
     (hcf : classifyForm w = some f) (x : D.Fields) (hx : D.encode x = w)
@@ -170,7 +186,7 @@ theorem loadWb {s : State} {pc : BitVec 64} {w : BitVec 32}
       IsaWitness.Forms.Impl.BtiStep.decodePrefix see ks
         (IsaWitness.Forms.Impl.EodCases.eodW b (loadWbProg l1 l2 dsz regsz sg Rn Rt off post tc)))
     (d : BitVec (dbytes dsz * 8))
-    (g : LoadWbView s w see dsz Rn (accessAt post (baseVal Rn s.regs) off) d) :
+    (g : LoadWbNormal s w see dsz Rn (accessAt post (baseVal Rn s.regs) off) d) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
       LoadWbPost s t Rt Rn (loadVal dsz regsz sg (Sail.BitVec.castWidth d))
         (baseVal Rn s.regs + off) := by
@@ -228,7 +244,9 @@ theorem loadWb {s : State} {pc : BitVec 64} {w : BitVec 32}
           some (d.extractLsb' (8 * i) 8) :=
       fun i hi => by rw [rd]; exact g.bytes i hi
     have pv := SvebM1b.plannedRead_view hp dis (fun i hi => by rw [hrd i hi]; rfl)
-      (fun h => by rw [g.aligned] at h; cases h)
+      (fun _ i hi => ReadReadyView.unalignedReadOk_of_normal (by rw [hrd i hi]; rfl)
+        (CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_site
+          hCL hS4 H reach hr hm (g.normal i hi)))
     have hv : v = d := SvebM1b.eq_of_bytes fun i hi =>
       Option.some.inj ((pv i hi).symm.trans (hrd i hi))
     rw [hv]
@@ -303,6 +321,24 @@ theorem loadWb {s : State} {pc : BitVec 64} {w : BitVec 32}
   · rw [IsaWitness.Cycle.Proof.User.Translation.el0ReadByte_of_cfg
       (fun q => (hcfg q).trans (hc1 q).symm) hmt q]
     exact hfr q hq
+
+/-- Naturally aligned specialization for existing table consumers. -/
+theorem loadWb {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : CertiFFI.Card.Walk.Ready s pc w) {f : Form} (D : FormData f)
+    (hdata : IsaWitness.Forms.Export.Inventory.fullData f = some D)
+    (hcf : classifyForm w = some f) (x : D.Fields) (hx : D.encode x = w)
+    (see : Int) (ks : List Nat) (l1 l2 dsz regsz : Nat) (sg : Bool) (Rn Rt : BitVec 5)
+    (off : BitVec 64) (post tc : Bool)
+    (hshape : ∀ c ∈ D.cases, ∃ b : Bool, c.prog Rat x =
+      IsaWitness.Forms.Impl.BtiStep.decodePrefix see ks
+        (IsaWitness.Forms.Impl.EodCases.eodW b (loadWbProg l1 l2 dsz regsz sg Rn Rt off post tc)))
+    (d : BitVec (dbytes dsz * 8))
+    (g : LoadWbView s w see dsz Rn (accessAt post (baseVal Rn s.regs) off) d) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      LoadWbPost s t Rt Rn (loadVal dsz regsz sg (Sail.BitVec.castWidth d))
+        (baseVal Rn s.regs + off) := by
+  exact loadWbNormal r D hdata hcf x hx see ks l1 l2 dsz regsz sg Rn Rt off post tc hshape d
+    ⟨g.nr, g.av, g.bti, g.sep, g.sp, g.size, g.bytes, g.normal, g.low⟩
 
 /-- **`ldrb Wt, [Xn|SP], #imm`** (post-index, no writeback overlap), one line:
 the byte at the base is zero-extended into `X[Rt]`, then the base advances by
