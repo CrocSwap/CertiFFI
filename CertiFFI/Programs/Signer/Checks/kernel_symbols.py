@@ -55,3 +55,9 @@ def generate(img, stage, functions):
         seal_program.selection(img, stage, module, requests)
     with (stage / CARD / "EntrySymbols.lean").open("x") as out:
         out.write("\n".join(index) + "\n")
+
+    addr, length, _ = img.sym("SHA256_K", func=False)
+    if length != 256:
+        raise ValueError("unexpected SHA256_K length")
+    seal_program.selection(img, stage, "KernelSHAKeys",
+                           [(f"shaKeys{i}", addr + i, 64) for i in range(0, length, 64)])
