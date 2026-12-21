@@ -527,3 +527,4 @@
 /Function/Runtime/SealWitness/Program/MemsetText.lean
 /Function/Runtime/SealWitness/Program/StrlenText.lean
 /Function/Runtime/SealWitness/Program/WcslenText.lean
+/Function/CTKernel/Gen/

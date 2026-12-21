@@ -1073,5 +1073,14 @@ theorem stepBcond {E : Env} (good : E.Safe) (det : CodeDet E.code)
     rw [Site.el0ReadByte_seeReset, bk.frame q]
     exact hSt.2.2.2.2 q hq
 
+/-- Card-vocabulary helper for taken `B.cond` target PC arithmetic (avoids exposing
+`Sail.BitVec.signExtend` in `CertiFFI/Programs/`). -/
+theorem bcond_taken_eq (base entry : BitVec 64) (idx tgt : Nat) (imm19 : BitVec 19)
+    (h : Table.destination (BitVec.ofNat 64 (4 * idx)) imm19 = BitVec.ofNat 64 (4 * tgt)) :
+    Table.destination (base + entry + BitVec.ofNat 64 (4 * idx)) imm19 =
+      base + entry + BitVec.ofNat 64 (4 * tgt) := by
+  unfold Table.destination at h ⊢
+  rw [BitVec.add_assoc, h]
+
 end CertiFFI.Card.Walk.OpStep
 end

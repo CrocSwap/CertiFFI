@@ -10,6 +10,7 @@ import re
 import runpy
 import stat
 import struct
+import subprocess
 import sys
 import tempfile
 
@@ -120,6 +121,21 @@ def render(raw, stage):
     seal_path.generate(img, stage)
     final_id = seal_route.generate(img, stage)
     endpoint_proof.generate(stage, final_id)
+    with tempfile.TemporaryDirectory() as ct_tmp:
+        subprocess.run(
+            [sys.executable, "-I", "-B", str(TOOLS / "ct_kernel" / "ct_kernel_build.py"),
+             "--src-dir", str(ROOT / "CertiFFI/Programs/Signer/ct_kernel"),
+             "--out-dir", ct_tmp],
+            check=True, stdout=subprocess.DEVNULL,
+        )
+        subprocess.run(
+            [sys.executable, "-I", "-B", str(TOOLS / "walk_gen" / "cli.py"),
+             "--listings", str(Path(ct_tmp) / "listings.json"),
+             "--out-dir", str(stage / "CertiFFI/Programs/Signer/Function/CTKernel/Gen"),
+             "--dit-table", str(TOOLS / "ct_kernel" / "dit-narrow-signed-d2892.tsv"),
+             "--emit-blocks", "--skip-unknown", "--no-facts"],
+            check=True, stdout=subprocess.DEVNULL,
+        )
 
 
 def check(stage, expected):

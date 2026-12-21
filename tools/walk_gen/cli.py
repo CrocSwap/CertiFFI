@@ -40,6 +40,7 @@ def generate_from_listings(
     bundle_name: str = "AllCT1",
     emit_blocks: bool = False,
     static_open: str = "",
+    emit_facts: bool = True,
 ):
     data = json.loads(listings_path.read_text(encoding="utf-8"))
     if not static_open and static_import.endswith(".Runtime.Listings.Static"):
@@ -75,8 +76,9 @@ def generate_from_listings(
         span = Span(name, sym, len(rows), len(rows), name + "Text", sym, "")
         files = {
             name + ".lean": render_data(cfg, span, pc, rows),
-            name + "Facts.lean": render_facts(cfg, span, rows),
         }
+        if emit_facts:
+            files[name + "Facts.lean"] = render_facts(cfg, span, rows)
         if table is not None:
             files[name + "CT1.lean"] = render_ct1(
                 cfg, span, rows, table, use_facts=bool(static_import)
@@ -121,6 +123,7 @@ def main():
     ap.add_argument("--bundle-name", default="AllCT1", help="Aggregate CT1 bundle module name when --dit-table is set")
     ap.add_argument("--skip-unknown", action="store_true", help="Skip functions containing non-DIT words (for incremental kernel bring-up)")
     ap.add_argument("--emit-blocks", action="store_true", help="Also emit <Fn>Blocks.lean per-basic-block Region.Contract proofs (D2936)")
+    ap.add_argument("--no-facts", action="store_true", help="Omit <Fn>Facts.lean (for standalone CTKernel/Gen without Gen.Static)")
     args = ap.parse_args()
 
     only = {s.strip() for s in args.only.split(",") if s.strip()} if args.only else None
@@ -135,6 +138,7 @@ def main():
         dit_table=Path(args.dit_table) if args.dit_table else None,
         bundle_name=args.bundle_name,
         emit_blocks=args.emit_blocks,
+        emit_facts=not args.no_facts,
     )
     print(json.dumps({
         "status": "OK",

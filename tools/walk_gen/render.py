@@ -47,6 +47,13 @@ def module(ns: str, name: str, imports, body: str) -> str:
 
 
 def cases(name: str, typ: str, values) -> str:
+    if len(values) > 128:
+        elems = ",\n  ".join(values)
+        return (
+            f"def {name}Arr : Array ({typ}) := #[\n  {elems}\n]\n\n"
+            f"def {name} (i : Nat) : {typ} :=\n"
+            f"  if h : i < {name}Arr.size then {name}Arr[i] else {values[-1]}\n"
+        )
     return "\n".join([f"def {name} : Nat → {typ}",
                       *(f"  | {i} => {val}" for i, val in enumerate(values[:-1])),
                       f"  | _ => {values[-1]}", ""])

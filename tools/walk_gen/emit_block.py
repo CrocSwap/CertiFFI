@@ -681,9 +681,66 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
             body.append("  trivial : True := trivial")
         body.append("")
 
-        def _emit_chain(final_step_code: Optional[str] = None) -> List[str]:
+        def _emit_steps(chunk) -> List[str]:
             lines: List[str] = []
             prev_c: Optional[str] = None
+            for idx_s, (i, info, pre_st, post_st) in enumerate(chunk):
+                term = info["step"]("hOk", i + 1)
+                sname = f"s_{idx_s}"
+                cname = f"c_{idx_s}"
+                lines.append(
+                    f"  have {sname} : Contract E (pcAt base {i}) (pcAt base {i+1}) "
+                    f"(atState s₀ {pre_st[0]} {pre_st[1]} {pre_st[2]} {pre_st[3]}) "
+                    f"(atState s₀ {post_st[0]} {post_st[1]} {post_st[2]} {post_st[3]}) := {term}"
+                )
+                if prev_c is None:
+                    prev_c = sname
+                else:
+                    lines.append(f"  have {cname} := Contract.seq {prev_c} {sname}")
+                    prev_c = cname
+            assert prev_c is not None
+            lines.append(f"  exact {prev_c}")
+            return lines
+
+        SEG_LIMIT = 32
+        seg_calls: Optional[List[str]] = None
+        if len(steps_info) > SEG_LIMIT:
+            seg_calls = []
+            for seg_idx, off in enumerate(range(0, len(steps_info), SEG_LIMIT)):
+                chunk = steps_info[off:off + SEG_LIMIT]
+                i0, _, pre0, _ = chunk[0]
+                i1, _, _, post1 = chunk[-1]
+                seg_name = f"block{k}_seg{seg_idx}"
+                body.extend([
+                    f"private theorem {seg_name} (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)",
+                    f"    {base_binders}",
+                    f"    (hCode : CodeAt E base) (hOk : Block{k}Ok E s₀ {base_args}) :",
+                    f"    Contract E (pcAt base {i0}) (pcAt base {i1 + 1})",
+                    f"      (atState s₀ {pre0[0]} {pre0[1]} {pre0[2]} {pre0[3]})",
+                    f"      (atState s₀ {post1[0]} {post1[1]} {post1[2]} {post1[3]}) := by",
+                    *_emit_steps(chunk),
+                    "",
+                ])
+                seg_calls.append(f"{seg_name} E good det s₀ {base_args} hCode hOk")
+
+        def _emit_chain(final_step_code: Optional[str] = None) -> List[str]:
+            if seg_calls is not None:
+                lines: List[str] = []
+                prev_c: Optional[str] = None
+                for idx_s, call in enumerate(seg_calls):
+                    cname = f"c_{idx_s}"
+                    if prev_c is None:
+                        lines.append(f"  have {cname} := {call}")
+                    else:
+                        lines.append(f"  have {cname} := Contract.seq {prev_c} ({call})")
+                    prev_c = cname
+                if final_step_code is not None:
+                    lines.append(f"  exact Contract.seq {prev_c} ({final_step_code})")
+                else:
+                    lines.append(f"  exact {prev_c}")
+                return lines
+            lines = []
+            prev_c = None
             for idx_s, (i, info, pre_st, post_st) in enumerate(steps_info):
                 term = info["step"]("hOk", i + 1)
                 sname = f"s_{idx_s}"
@@ -730,7 +787,7 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
             assert fl_some, f"condBranch block {k} must have concrete flags at branch {bi}"
 
             for suffix, dest, cond_bool in [("taken", tgt, "true"), ("fall", fall, "false")]:
-                br_pf = "(by rw [hCond]; simp only [↓reduceIte, pcAt, Table.destination, Sail.BitVec.signExtend]; rw [BitVec.add_assoc]; exact congrArg (base + entry + ·) (by decide))" if suffix == "taken" else "(by rw [hCond]; simp only [Bool.false_eq_true, ↓reduceIte, pcAt]; bv_omega)"
+                br_pf = f"(by rw [hCond]; simp only [↓reduceIte, pcAt]; exact bcond_taken_eq base entry {bi} {dest} _ (by decide))" if suffix == "taken" else "(by rw [hCond]; simp only [Bool.false_eq_true, ↓reduceIte, pcAt]; bv_omega)"
                 br_step = (
                     f"stepBcond good det ({bctor}) (hCode {bi} (by decide)) (hCode {dest} (by decide)) "
                     f"(continues_of_all all_word_ok {bi} (by decide)) (nonRaiser_of_all all_word_ok {bi} (by decide)) "
