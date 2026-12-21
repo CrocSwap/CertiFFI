@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """D3026. Exercise the production registry parser and actual Lean witness command."""
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import runpy
 import subprocess
 import time
@@ -115,3 +116,39 @@ for i, (pair, status, heads, ok) in enumerate(cases):
     if ok and heads:
         assert "CONDITIONAL on" in parts[i]
 print(f"D3026 registry and {len(cases)} Lean cases passed in {time.monotonic()-start:.3f}s")
+
+# Only an imported CertiFFI module is unfolded by phasecClauseHead. This fixture
+# distinguishes unconditional entry alone from entry AND a guarded exercise.
+
+demo = """
+def ModelA : Prop := 1 = 1
+def ModelB (_ : ModelA) : Prop := 2 = 2
+def Machine (x : Nat) : Prop := x = 4 → x < 8 → x = 4
+def Stmt : Prop := ∀ (a : ModelA) (_ : ModelB a) (x : Nat), Machine x
+theorem Done : Stmt := fun _ _ _ h _ => h
+theorem Missing : ∃ x : Nat, (x = 4 ∧ x < 8) ∧ (∀ (a : ModelA) (_ : ModelB a), True) :=
+  ⟨4, ⟨rfl, by decide⟩, fun _ _ => trivial⟩
+theorem Full : ∃ x : Nat, (x = 4 ∧ x < 8) ∧
+    (∀ (a : ModelA) (_ : ModelB a), True ∧ (∃ _ : x = 4, ∃ _ : x < 8, x = 4)) :=
+  ⟨4, ⟨rfl, by decide⟩, fun _ _ => ⟨trivial, rfl, by decide, rfl⟩⟩
+"""
+with TemporaryDirectory() as directory:
+    d = Path(directory)
+    (d / "lean-toolchain").write_bytes((ROOT / "lean-toolchain").read_bytes())
+    (d / "lakefile.toml").write_text('name = "conditionaltest"\n[[lean_lib]]\nname = "CertiFFI"\n')
+    (d / "CertiFFI").mkdir()
+    (d / "CertiFFI/Demo.lean").write_text(demo)
+    subprocess.run(["lake", "build", "CertiFFI.Demo"], cwd=d, check=True)
+    check = "import Lean\nimport CertiFFI.Demo\n" + sem + "\n"
+    for stmt, status in [("Stmt", "OPEN"), ("Done", "PROVED")]:
+        for wit in ["Missing", "Full"]:
+            check += f'#phasec_witness {stmt} {wit} "{status}" [] [] [] [{models}]\n'
+    out = subprocess.run(["lake", "env", "lean", "--stdin"], input=check, text=True, cwd=d,
+                         stdout=subprocess.PIPE, check=True).stdout
+    assert out.count("1 guarded clauses exercised") == 4, out
+    assert out.count("SEM WITNESS DONE ") == 4, out
+    errors = [line for line in out.splitlines() if line.startswith("SEM C-claim BAD ")
+              and not line.startswith("SEM C-claim BAD INFO ")]
+    assert len(errors) == 2 and all("Missing does not state the generated type" in e
+                                    for e in errors), out
+    print("OPEN and PROVED both require the imported card exercise")
