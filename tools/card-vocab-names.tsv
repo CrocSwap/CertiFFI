@@ -26359,6 +26359,7 @@ V	IsaWitness.Release.Export.LaneFault.ld1LanePost
 V	IsaWitness.Release.Export.LaneFault.ld2Lane
 V	IsaWitness.Release.Export.LaneFault.ld3Lane
 V	IsaWitness.Release.Export.LaneFault.ld4Lane
+V	IsaWitness.Release.Export.OriginsTop.machineTop_hwISA_origins
 V	IsaWitness.Release.Export.ReadReadyView.NormalLeaf
 V	IsaWitness.Release.Export.SvcCycle.keeps_of_receipt
 V	IsaWitness.Release.Export.SvcCycle.regime_of_cfgEq
@@ -29845,6 +29846,7 @@ V	IsaWitness.Std.MemModel.Bridge.Thread.wVal
 V	IsaWitness.Std.MemModel.Bridge.UserCycleSCRun
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.ClsTouchesEl0
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.IsEl0ReadByte
+V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.NoGICFetch
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.OEL0
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.OPred
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.OTT
@@ -29858,12 +29860,15 @@ V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.OriginControls.cfgPage
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.OriginControls.cfgSame
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.OriginControls.cfgUniform
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.OriginControls.el0
+V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.OriginControls.gcsEl0Off
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.OriginControls.idle
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.OriginControls.inScope
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.OriginControls.mk
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.OriginControls.noGCS
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.OriginControls.noGICData
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.OriginControls.noLS64
+V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.OriginControls.noLS64_ACCDATA
+V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.OriginControls.noLS64_V
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.OriginControls.noMOPS
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.OriginControls.noMTE2
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.OriginControls.noRme
@@ -29927,7 +29932,6 @@ V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.inOriginBankInt
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.inOriginBankInt.match_1
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.inOriginBankSignal
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.inOriginBankSignal.match_1
-V	IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.machineTop_hwISA_origins
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.ReadDescDisj
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.TTWWritesInWalk
 V	IsaWitness.Std.MemModel.Bridge.WalkDisj.el0ReadPA_of_el0WritePA
