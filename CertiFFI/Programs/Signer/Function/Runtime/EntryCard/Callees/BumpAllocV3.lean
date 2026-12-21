@@ -62,10 +62,10 @@ relocated words and target addresses in `signer-v3.elf` (`1d24712c`). -/
 theorem v3BumpAllocReloc_matches_elf :
     Adrp.data.encode v3BumpAllocReloc.bumpAdrp = 0xb00017c5#32 ∧
     Adrp.data.encode v3BumpAllocReloc.arenaAdrp = 0xd00017c1#32 ∧
-    bumpVarAddr v3BumpAllocReloc (BitVec.ofNat 64 Facts.allocSmall) = 0x419000#64 ∧
+    bumpVarAddr v3BumpAllocReloc (BitVec.ofNat 64 Facts.allocSmall) = BitVec.ofNat 64 Facts.arena.bump ∧
     arenaBaseAddr v3BumpAllocReloc (BitVec.ofNat 64 Facts.allocSmall) =
       BitVec.ofNat 64 Facts.arena.base := by
-  dsimp only [v3BumpAllocReloc, bumpVarAddr, bumpPageAddr, arenaBaseAddr, arenaPageAddr, bumpAllocPC, Facts.allocSmall, Facts.arena.base]
+  dsimp only [v3BumpAllocReloc, bumpVarAddr, bumpPageAddr, arenaBaseAddr, arenaPageAddr, bumpAllocPC, Facts.allocSmall, Facts.arena.bump, Facts.arena.base]
   decide +kernel
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Callees

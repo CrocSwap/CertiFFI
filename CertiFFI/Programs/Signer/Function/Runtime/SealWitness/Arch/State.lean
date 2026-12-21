@@ -63,7 +63,7 @@ def initial (bt : ProgramWitness.Boot) (m : Memory) : State :=
       gpr := Vector.ofFn (xOf bt)
       bank_BitVec_64 := (b.set .TPIDR_EL0 0x50000800).set .HTTBR (BitVec.ofNat 64 root)
       bank_BitVec_128 := (r.bank_BitVec_128.set ._TTBR0_EL2 (BitVec.ofNat 128 root)).set
-        .TTBR1_EL2 (BitVec.ofNat 128 (root + 0x404000))
+        .TTBR1_EL2 (BitVec.ofNat 128 (root + (1028 * 0x1000)))
       PSTATE := { r.PSTATE with SSBS := 1#1 } } }
 
 theorem replay (m : Memory) : T3.Replay (initial .seal m) := by

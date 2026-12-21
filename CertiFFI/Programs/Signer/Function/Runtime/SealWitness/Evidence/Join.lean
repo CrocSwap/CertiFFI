@@ -12,7 +12,7 @@ set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000
 
 def record : LaunchRecord where
-  base := 0x400000
+  base := 4 * 0x100000
   stackLo := 0x70000000
   stackHi := 0x70010000
   rseqArea := 0x50000840

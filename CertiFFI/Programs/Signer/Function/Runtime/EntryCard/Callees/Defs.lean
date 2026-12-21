@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Defs
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.TrustVSystem
 public import CertiFFI.Card.Rules.Release.Export.CalleeSummary.Defs
-public import IsaWitness.Release.Export.FormInventory
+public import CertiFFI.Card.Bridge.Release.Export.FormInventory
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Cursor
 
 /-! D2712. Shared shape of the function-entry contracts of IsCanonical's
@@ -16,7 +16,7 @@ open OSWitness.Standard.SealStep
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 open CertiFFI.Card.Rules.Release.Export.CalleeSummary (AbiFrame SysFrame Resumes)
-abbrev invF := IsaWitness.Release.Export.FormInventory.fullInventory
+abbrev invF := CertiFFI.Card.Bridge.Release.Export.FormInventory.fullInventory
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Programs.Signer.Runtime.SealWitness.Path (Walks)

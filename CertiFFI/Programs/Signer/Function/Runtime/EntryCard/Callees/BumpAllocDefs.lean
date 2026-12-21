@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Callees.Defs
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Callees.AllocWrap
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.BumpArenaProofs
+public import CertiFFI.Programs.Signer.Interface.Facts
 public import CertiFFI.Card.Walk.OpStep
 public import CertiFFI.Card.Walk.OpStepMem
 public import CertiFFI.Card.Walk.Cbz
@@ -37,6 +38,7 @@ The 21-instruction fast path (`0..20`):
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Callees
+abbrev arenaSizeBV : BitVec 64 := BitVec.ofNat 64 CertiFFI.Programs.Signer.Facts.signerArenaSize
 open OSWitness.Standard OSWitness.Linux OSWitness.Contract OSWitness.Machine
 open OSWitness.Standard.SealStep
 open CertiFFI.Card.Rules.Release.Export
@@ -874,13 +876,13 @@ theorem subsImm_bhi_false (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : Bit
     condHolds 8#4 (KitL1.addSubImmU true ⟨1#1, 31#5, 4#5, 1024#12, 1#1⟩
       (snapRegs pc g sp 0#4)).2 = false := by
   have h : (KitL1.addSubImmU true ⟨1#1, 31#5, 4#5, 1024#12, 1#1⟩
-      (snapRegs pc g sp 0#4)).2 = (AddWithCarry g[4] (~~~0x400000#64) 1#1).2 := by
+      (snapRegs pc g sp 0#4)).2 = (AddWithCarry g[4] (~~~arenaSizeBV) 1#1).2 := by
     rfl
   rw [h]
-  exact condHolds_bhi_of_le g[4] 0x400000#64 hcur
+  exact condHolds_bhi_of_le g[4] arenaSizeBV hcur
 
 theorem movz_4m_val (g : Vector (BitVec 64) 31) :
-    KitL1.moveWideG .MoveWideOp_Z ⟨1#1, 1#2, 64#16, 0#5⟩ g = 0x400000#64 := by
+    KitL1.moveWideG .MoveWideOp_Z ⟨1#1, 1#2, 64#16, 0#5⟩ g = arenaSizeBV := by
   unfold KitL1.moveWideG MoveWide.moveResult
   simp only [show (ArmFull.MoveWideOp.MoveWideOp_Z == ArmFull.MoveWideOp.MoveWideOp_N) = false by decide,
     show (ArmFull.MoveWideOp.MoveWideOp_Z == ArmFull.MoveWideOp.MoveWideOp_K) = false by decide,
@@ -989,8 +991,8 @@ def bumpAllocPostGpr (rel : BumpAllocReloc) (entry cur : VA) (g0 : Vector (BitVe
   let g4 := g3.setIfInBounds 3 w0_64
   let g5 := g4.setIfInBounds 4 cur
   let g6 := g5.setIfInBounds 2 alignedSz
-  let g9 := g6.setIfInBounds 0 0x400000#64
-  let g10 := g9.setIfInBounds 0 (0x400000#64 - cur)
+  let g9 := g6.setIfInBounds 0 arenaSizeBV
+  let g10 := g9.setIfInBounds 0 (arenaSizeBV - cur)
   let g13 := g10.setIfInBounds 1 (arenaPageAddr rel entry)
   let g14 := g13.setIfInBounds 1 (arenaBaseAddr rel entry)
   let g15 := g14.setIfInBounds 2 (alignedSz + cur)
@@ -1026,9 +1028,9 @@ def baG5 (rel : BumpAllocReloc) (entry cur : VA) (g0 : Vector (BitVec 64) 31) :=
 def baG6 (rel : BumpAllocReloc) (entry cur : VA) (g0 : Vector (BitVec 64) 31) :=
   (baG5 rel entry cur g0).setIfInBounds 2 (baAlignedSz g0)
 def baG9 (rel : BumpAllocReloc) (entry cur : VA) (g0 : Vector (BitVec 64) 31) :=
-  (baG6 rel entry cur g0).setIfInBounds 0 0x400000#64
+  (baG6 rel entry cur g0).setIfInBounds 0 arenaSizeBV
 def baG10 (rel : BumpAllocReloc) (entry cur : VA) (g0 : Vector (BitVec 64) 31) :=
-  (baG9 rel entry cur g0).setIfInBounds 0 (0x400000#64 - cur)
+  (baG9 rel entry cur g0).setIfInBounds 0 (arenaSizeBV - cur)
 def baG13 (rel : BumpAllocReloc) (entry cur : VA) (g0 : Vector (BitVec 64) 31) :=
   (baG10 rel entry cur g0).setIfInBounds 1 (arenaPageAddr rel entry)
 def baG14 (rel : BumpAllocReloc) (entry cur : VA) (g0 : Vector (BitVec 64) 31) :=

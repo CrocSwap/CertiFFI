@@ -4,20 +4,13 @@
 usage: flow-check.py [REPO_ROOT]   (default: the repository this file is in; C-flow runs it with none)
 
 The image is the PINNED one: Inputs/facts/signer.tsv's sha, its verified owner record, its sha256 re-checked
-(no default path, no image literal: ct-m3, runtime-arch K4 (c), 2026-12-18). The ranges come from the facts
-table too (lessThanBitOff/Size, isCanonicalOff/Size); the isCanonical segments must tile the whole function in layout order.
-
-Instruction comments split on semicolons. A branch names the destination flow segment or
-the unique RC compare in segment 3. The page and displacement refer to independent GOT facts.
-Resolve these operands before comparing to objdump, preserving the symbol check for BL.
+(no default path, no image literal: ct-m3, runtime-arch K4 (c), 2026-12-18). The range comes from the facts
+table too (lessThanBitOff/Size). IsCanonical was retired in signer-v3 (D2975).
 """
 import hashlib, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.normpath(os.path.join(HERE, "..", "..", "..", ".."))
-# Number of instruction comments required by each flow definition in layout order.
-IC_LAYOUT = (("isCanonicalSeg0", 15), ("isCanonicalSeg1", 11), ("isCanonicalSeg2", 10),
-             ("isCanonicalSeg3", 10), ("isCanonicalSeg4", 7), ("isCanonicalSeg3Cold", 4))
 
 
 def fail(msg):
@@ -29,8 +22,7 @@ def facts():
     for l in open(os.path.join(HERE, "..", "Inputs", "facts", "signer.tsv")).read().splitlines()[1:]:
         f = l.split("\t")
         if len(f) >= 2: F[f[0]] = f[1]
-    for k in ("sha", "lessThanBitOff", "lessThanBitSize", "isCanonicalOff", "isCanonicalSize",
-              "gotScalarModulusWordPageFloor", "gotDataSlotWordOff"):
+    for k in ("sha", "lessThanBitOff", "lessThanBitSize"):
         if k not in F: fail(f"fact {k} missing from Inputs/facts/signer.tsv")
     return F
 
@@ -56,44 +48,11 @@ def pinned_image(sha):
 
 def segments(F):
     L, LS = int(F["lessThanBitOff"], 16), int(F["lessThanBitSize"], 16)
-    I, IS = int(F["isCanonicalOff"], 16), int(F["isCanonicalSize"], 16)
-    spans = [("lessThanBitFlow", L, L + LS)]
-    pc = I
-    for name, count in IC_LAYOUT:
-        spans.append((name, pc, pc + 4 * count))
-        pc += 4 * count
-    if pc != I + IS:
-        fail(f"isCanonical segments do not tile [0, {IS:#x}) (isCanonicalSize)")
-    return spans
-
-
-def operands(F, segs, bodies):
-    starts = {name: a for name, a, _ in segs}
-    labels = {name: format(pc, "x") for name, pc in starts.items()}
-    compares = [i for i, op in enumerate(bodies["isCanonicalSeg3"]) if op == "cmp w8, #0x2"]
-    if len(compares) != 1:
-        fail("expected one RC compare in isCanonicalSeg3")
-    labels["rcCompare"] = format(starts["isCanonicalSeg3"] + 4 * compares[0], "x")
-    page = int(F["gotScalarModulusWordPageFloor"], 16)
-    slot = int(F["gotDataSlotWordOff"], 16)
-    if page != (slot & ~0xfff):
-        fail("GOT page differs from the slot page")
-    labels["gotPage"] = format(page, "x")
-    labels["gotInPage"] = str(slot - page)
-    return labels
-
-
-def resolve(op, labels):
-    def lookup(m):
-        key = m[1]
-        if key not in labels:
-            fail(f"unknown operand @{key}")
-        return labels[key]
-    return re.sub(r"@(\w+)", lookup, op)
+    return [("lessThanBitFlow", L, L + LS)]
 
 
 def norm(t):
-    t = re.sub(r"^(\s*bl)\s+[0-9a-f]+\s+<([^>+]+)>", r"\1 \2", t)  # bl: callee symbol, not address
+    t = re.sub(r"^(\s*bl)\s+[0-9a-f]+\s+<([^>+]+)>", r"\1 \2", t)
     t = re.sub(r"<[^>]*>", "", t)
     t = t.split("//")[0]
     t = re.sub(r"\s+", " ", t).strip()
@@ -132,17 +91,15 @@ def main():
     total = 0
     segs = segments(F)
     bodies = {name: comments(src, name) for name, _, _ in segs}
-    labels = operands(F, segs, bodies)
     for name, a, b in segs:
         want = objdump(elf, a, b)
-        got = [resolve(op, labels) for op in bodies[name]]
+        got = bodies[name]
         if len(want) * 4 != b - a:
             fail(f"{name} incomplete disassembly")
         if want != got:
             for i, (w, g) in enumerate(zip(want + [""] * len(got), got + [""] * len(want))):
                 if w != g:
-                    raw = bodies[name][i] if i < len(got) else ""
-                    fail(f"{name} insn {i}: objdump '{w}' vs comment '{raw}' resolved '{g}' (image {sha[:8]})")
+                    fail(f"{name} insn {i}: objdump '{w}' vs comment '{g}' (image {sha[:8]})")
         total += len(want)
     print(f"flow-check: OK ({len(segs)} defs, {total} instructions, image {sha[:8]})")
 

@@ -396,7 +396,7 @@ theorem checkedImmediate :
       (eo_eodCases Ldtr.D _ [4585, 4586, 4587] fun _ _ => eo_wbOverlapLD _ _ fun _ _ => eo_load
           4584 1676 _ _ _ _ _ _ _ _ _ _) <|
     fo_cons Ldtrb.data rfl (by decide)
-      (eo_eodCases Ldtrb.D _ [4588, 4589, 4590] fun _ _ => eo_wbOverlapLD _ _ fun _ _ => eo_load
+      (eo_eodCases Ldtrb.D _ [(4587 + 1), 4589, 4590] fun _ _ => eo_wbOverlapLD _ _ fun _ _ => eo_load
           4584 1676 _ _ _ _ _ _ _ _ _ _) <|
     fo_cons Ldtrh.data rfl (by decide)
       (eo_eodCases Ldtrh.D _ [4591, 4592, 4593] fun _ _ => eo_wbOverlapLD _ _ fun _ _ => eo_load

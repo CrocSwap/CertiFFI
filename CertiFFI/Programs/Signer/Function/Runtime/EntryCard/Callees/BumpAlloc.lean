@@ -115,9 +115,9 @@ private theorem setIfInBounds_31 (g : Vector (BitVec 64) 31) (v : BitVec 64) :
 private theorem sub_defaultCap_le (cur sz : BitVec 64)
     (hcur : cur.toNat ≤ BumpArena.defaultCap)
     (hfit : cur.toNat + sz.toNat ≤ BumpArena.defaultCap) :
-    sz.toNat ≤ (0x400000#64 - cur).toNat := by
-  have hcap : (0x400000#64).toNat = BumpArena.defaultCap := by decide
-  have hle : cur ≤ 0x400000#64 := BitVec.le_def.mpr (by rw [hcap]; exact hcur)
+    sz.toNat ≤ (arenaSizeBV - cur).toNat := by
+  have hcap : (arenaSizeBV).toNat = BumpArena.defaultCap := by decide
+  have hle : cur ≤ arenaSizeBV := BitVec.le_def.mpr (by rw [hcap]; exact hcur)
   rw [BitVec.toNat_sub_of_le hle, hcap]
   omega
 
@@ -318,7 +318,7 @@ private theorem bumpAllocBody_10_15 {rel : BumpAllocReloc} {entry cur ret : VA}
             (nonRaiser_of_all bumpAlloc_fixed_ok 10 (by decide)))
           ⟨1#1, 0#2, 4#5, 0#6, 0#5, 0#5⟩ w10_cf w10_enc w10_ok
         rw [gprVec_of_atState hSt, subShift_x0_x4_val (baG9 rel entry cur g0)] at rp
-        have hg90 : (baG9 rel entry cur g0)[0] = 0x400000#64 := by simp [baG9]
+        have hg90 : (baG9 rel entry cur g0)[0] = arenaSizeBV := by simp [baG9]
         have hg94 : (baG9 rel entry cur g0)[4] = cur := by simp [baG9, baG6, baG5]
         rw [hg90, hg94] at rp; exact ⟨t, hc, hel, rp⟩
   have c11 : StepContract E 1 (bumpAllocPC entry 11) (bumpAllocPC entry 12)
@@ -340,7 +340,7 @@ private theorem bumpAllocBody_10_15 {rel : BumpAllocReloc} {entry cur ret : VA}
       unfold baFl11
       apply subsShift_bcc_false
       have hg10_2 : (baG10 rel entry cur g0)[2] = baAlignedSz g0 := by simp only [baG10, baG9, baG6, Vector.getElem_setIfInBounds, show 0 ≠ 2 by decide, ↓reduceIte]
-      have hg10_0 : (baG10 rel entry cur g0)[0] = 0x400000#64 - cur := by simp only [baG10, Vector.getElem_setIfInBounds, ↓reduceIte]
+      have hg10_0 : (baG10 rel entry cur g0)[0] = arenaSizeBV - cur := by simp only [baG10, Vector.getElem_setIfInBounds, ↓reduceIte]
       rw [hg10_2, hg10_0]
       exact sub_defaultCap_le cur (baAlignedSz g0) hcur hfit
     exact s1Bcond good det ⟨9#19, 3#4⟩

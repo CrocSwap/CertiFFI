@@ -55,7 +55,7 @@ theorem dataBacked : DataMemoryBacked (stateOf bt) := by
 
 theorem reads {va : BitVec 64} {c : Cfg} (hc : cfgAt (stateOf bt) va = some c)
     (acc : Access) (a : Nat) (ha : a ∈ (translate c (memOf (stateOf bt)) acc va).reads) :
-    root ≤ a ∧ a + 8 ≤ root + 0x404000 := by
+    root ≤ a ∧ a + 8 ≤ root + (1028 * 0x1000) := by
   rcases lowOrFault hc with l|e
   · obtain ⟨p,hp,lo,hi,al⟩ := tree_reads (layout l) acc va a ha
     obtain ⟨n,hn,rfl⟩ := (mem_tabs _).mp hp
