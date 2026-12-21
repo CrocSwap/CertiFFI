@@ -557,6 +557,8 @@ def semantic(root, mods):
     body += "\n#phasec_all\n#phasec_semantic\n"
     try:
         claims, premises, heads = read_claims(root)
+        conditional = conditional_prefixes(
+            read_tsv(owner_view(root) / "tools/claims.tsv", CLAIMS_COLS), premise_table(root))
     except Exception as e:
         _SEM[key] = ([], f"cannot read the claim registry: {e}")
         return _SEM[key]
@@ -570,7 +572,7 @@ def semantic(root, mods):
     # every citable status (PROVED, PROVED:<stub>; review-citable LOW) becomes NOT CITABLE; OPEN is not citable anyway
     eff = {c: ("SUSPENDED" if c in expired and status[c] not in ("OPEN", "SUSPENDED") else status[c]) for c in status}
     body += "".join(f"\n#phasec_witness {thm} {witness[thm]} \"{eff[thm]}\" [{q(unex[thm])}] [{q([installation(root)[6]])}]"
-                    f" [{q(['|'.join(e) for e in WITNESS_EXEMPT_IDS.get(thm, ())])}]\n"
+                    f" [{q(['|'.join(e) for e in WITNESS_EXEMPT_IDS.get(thm, ())])}] [{q(conditional.get(thm, []))}]\n"
                     for thm, _, _ in claims if witness[thm] != "-")
     try:   # statement theorems (burn-3 MED-1): listed, never inferred from a name
         stmts = [r[0] for r in read_tsv(os.path.join(owner_view(root), "tools", "card-statements.tsv"), 2)]
@@ -988,6 +990,35 @@ def read_claims(root):
     return [(c[0], c[1], [x for x in c[3].split(",") if x != "-"]) for c in claims], params, heads
 
 
+def conditional_prefixes(claims, premises):
+    """D3026. Only explicitly labelled claims opt in. The premise column fixes order."""
+    if not any("CONDITIONAL" in r[4] for r in claims):
+        return {}
+    if len({r[0] for r in claims}) != len(claims):
+        raise ValueError("duplicate claim ID in conditional registry")
+    counts = collections.Counter(r[2] for r in premises)
+    rows = {r[0]: r for r in premises}
+    if len(rows) != len(premises):
+        raise ValueError("duplicate premise ID")
+    result = {}
+    for claim, _, _, ids, note, status, witness, _, kind in claims:
+        if "CONDITIONAL" not in note:
+            continue
+        if (note.split()[0] != f"CONDITIONAL[{claim}]" or note.count("CONDITIONAL") != 1
+                or kind != "joint" or witness == "-" or status == "SUSPENDED"):
+            raise ValueError(f"{claim}: invalid CONDITIONAL claim label or witness")
+        names = []
+        for pid in ids.split(","):
+            row = rows.get(pid)
+            if (not row or row[1] != "model-premise" or row[4] != "Doug"
+                    or row[6:] != ["accepted", "model"] or not NAME_RE.fullmatch(row[2])
+                    or counts[row[2]] != 1 or row[2] in names):
+                raise ValueError(f"{claim}: ineligible CONDITIONAL premise {pid}")
+            names.append(row[2])
+        result[claim] = names
+    return result
+
+
 def claim_status(root):
     """{theorem: status} from tools/claims.tsv (read_claims validates it)."""
     return {c[0]: c[5] for c in read_tsv(os.path.join(owner_view(root), "tools", "claims.tsv"), CLAIMS_COLS)}
@@ -1023,7 +1054,17 @@ def default_base(root):
     return "refs/heads/master"
 
 
-def land_base(root):
+def protect_unconditional(previous, claims):
+    """D3027. A new note cannot downgrade an existing claim or its OPEN stub."""
+    for t, _, _, _, note, status, *_ in claims:
+        if not note.startswith("CONDITIONAL["):
+            continue
+        for name in [t] + ([status[7:]] if status.startswith("PROVED:") else []):
+            if name in previous and not previous[name].startswith(f"CONDITIONAL[{name}]"):
+                raise ValueError(f"{t}: cannot downgrade unconditional {name}")
+
+
+def land_base(root, claims):
     """(WITNESS_EXEMPT_IDS, {claim: status}) at the land base: --base (the hook passes its old master
     tip, so a racing land cannot move it), else refs/heads/master (a lander's own run)."""
     base = default_base(root)
@@ -1047,7 +1088,10 @@ def land_base(root):
                re.fullmatch(r"CertiFFI/Programs/[^/]+/Evidence/claims.tsv", p)]
     if not sources:
         raise ValueError("no base claims")
-    st = {c[0]: c[5] for c in (l.split("\t") for path in sources for l in show(path).splitlines()[1:]) if len(c) in (8, CLAIMS_COLS)}
+    prior = [line.split("\t") for path in sources for line in show(path).splitlines()[1:]]
+    prior = [c for c in prior if len(c) in (8, CLAIMS_COLS)]
+    protect_unconditional({c[0]: c[4] for c in prior}, claims)
+    st = {c[0]: c[5] for c in prior}
     try:   # reviewer-2 LOW: the rulings registry AT THE BASE (a commit cannot register the ruling it cites)
         reg = {}
         for l in show("tools/rulings.tsv").splitlines()[1:]:
@@ -1112,7 +1156,7 @@ def expired_claims(table, today):
     return out
 
 
-def ruling_guard(root, status):
+def ruling_guard(root, claims):
     """reviewer-2 LOW (process guard, 2026-12-17): a ruling binds the hash it was given for, so against
     the land base: (1) a changed hash of a ruled (claim, id) needs a NEW ruling id in its ruling field
     (registered at the base in tools/rulings.tsv, its scope naming the claim; an unregistered new id is BAD),
@@ -1121,7 +1165,8 @@ def ruling_guard(root, status):
     CertiFFI sources, lakefile and manifest equal the base's); (2) a SUSPENDED claim (boss 08:45Z)
     leaves SUSPENDED only with a new ruling id on each of its entries. No base = BAD (fail-closed)."""
     try:
-        base, table, bst, reg = land_base(root)
+        base, table, bst, reg = land_base(root, claims)
+        status = {r[0]: r[5] for r in claims}
     except Exception as e:
         return [f"C-claim ruling guard: cannot read the land base ({e}); fail-closed"]
     bad, same_src = [], None
@@ -1201,6 +1246,8 @@ def c_claim(root, mods):
     constant cites it (not citable by cards or claims while OPEN). A row `PROVED:<stub>` names a
     theorem whose statement must be definitionally equal (isDefEq, its own heartbeat budget) to the
     stub's value (the flip check), and the theorem's statement then gets every check above.
+    D3026: CONDITIONAL[claim] requires an exact Doug-accepted model prefix, unconditional
+    entry and all exercises on the same inputs under those hypotheses.
     Doug D2084 (enforcing), spec v2 (reviewer-2 W1-W5, PASS with C1-C3): every row names a witness
     theorem (`-` is BAD) whose type is definitionally equal (isDefEq, its own heartbeat budget; out
     of budget is BAD) to the type generated from the claim's statement (the stub's value for OPEN):
@@ -1243,7 +1290,7 @@ def c_claim(root, mods):
     bad += [f"INFO WARN EXPIRED claim {t}: NOT CITABLE (Doug D2301): its exemption(s) "
             f"{', '.join(f'{i} (until {u})' for i, u in xs)} lapsed after its date (run date {run_date()}); the unexercised clauses count as "
             "unwitnessed; only a new Doug ruling renews" for t, xs in expired_claims(WITNESS_EXEMPT_IDS, run_date()).items()]
-    bad += ruling_guard(root, {r[0]: r[5] for r in rows})
+    bad += ruling_guard(root, rows)
     for r in rows:   # Doug D2301 (reviewer-2 LOW-1 (b)): claims.tsv states the exemption expiry, checked
         want, have = expiry_note(WITNESS_EXEMPT_IDS.get(r[0], ())), re.findall(r"NOT CITABLE after \S+ \(D2301\)", r[4])
         if want is not None and have != [want]:

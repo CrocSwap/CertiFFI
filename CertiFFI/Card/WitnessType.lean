@@ -8,7 +8,9 @@ public meta import Lean.Elab.Term
 spec-v2 non-vacuity witness type of the claim theorem `claim`, exactly as the phasec C-claim gate
 generates it. The generator below is copied verbatim from tools/semantic.lean.in (`phasecModOf`,
 `phasecMkExists` .. `phasecWitnessType`), so a witness stated with it is the gate's type. The
-authoring command takes guard names via an optional viaGuards list. The gate checks the trusted guard policy independently. The unexercised ids are the claims.tsv column; the
+authoring command takes guard names via an optional viaGuards list. For D3026, append
+`assumingModels ["qualified.first", "qualified.second"]` in claims.tsv premise order. The gate
+independently resolves accepted models from the ledger and checks the trusted guard policy. The unexercised ids are the claims.tsv column; the
 by-ruling ids are the claim's gates.py WITNESS_EXEMPT_IDS entries. Any generator error (root or stale
 id, missing guard) is an elaboration error. Authoring aid only: it adds no premises.
 -/
@@ -173,10 +175,44 @@ meta def phasecOwTargets (id : String) (concl : Expr) (cls : Array PhasecClause)
   phasecOwView 5 concl child.gd (parents.map (·.ex))
 
 
+-- D3026. The outer existential fixes the same machine inputs for entry and all
+-- exercises. Only the latter may depend on accepted model-premise proofs.
+meta def phasecConditional (xs : Array Expr) (concl body : Expr) (heads : List Name) :
+    MetaM Expr := do
+  let n := heads.length
+  if n == 0 || n > xs.size then throwError "invalid conditional prefix length"
+  let proofs := xs.extract 0 n
+  for i in [0:n] do
+    let ty ← inferType proofs[i]!
+    unless (← isProp ty) && ty.isAppOf heads[i]! do
+      throwError "conditional premise {i} does not match the registry"
+    for a in ty.getAppArgs do
+      unless (proofs.extract 0 i).contains a do
+        throwError "premise arguments must be earlier proofs"
+  let inputs := xs.extract n xs.size
+  let independent := fun (e : Expr) => !proofs.any (fun p => e.containsFVar p.fvarId!)
+  for x in inputs do
+    let ty ← inferType x
+    if (← isProp ty) || !independent ty then
+      throwError "expected independent data after the conditional proofs"
+  let some card ← unfoldDefinition? concl | throwError "no card definition"
+  forallTelescope card fun guards _ => do
+    if guards.isEmpty then throwError "no unconditional entry hypotheses"
+    let mut entry := #[]
+    for g in guards do
+      let ty ← inferType g
+      unless (← isProp ty) && independent ty &&
+          !guards.any (fun h => ty.containsFVar h.fvarId!) do
+        throwError "entry hypotheses must be independent propositions"
+      entry := entry.push ty
+    let machine := entry.pop.foldr mkAnd entry.back!
+    phasecMkExists inputs (mkAnd machine (← mkForallFVars proofs body))
+
 /-- The generated witness type of a claim statement (D2084 v2), the exercised clause ids, the opaque
 positions, and the problems with the exemption list. -/
 meta def phasecWitnessType (target : Expr) (exemptRaw : List String) (exemptGuards : List Name)
-    (exemptIds : List String := []) (owPath : Option String := none) :
+    (exemptIds : List String := []) (owPath : Option String := none)
+    (conditional : List Name := []) :
     MetaM (Expr × Array String × Array String × Array String × Array String ×
       Array (String × String × Expr)) :=
   forallTelescope target fun xs concl => do
@@ -187,7 +223,7 @@ meta def phasecWitnessType (target : Expr) (exemptRaw : List String) (exemptGuar
     let exempt : List String := exemptRaw.map fun x => (entry x).1
     let mut hyps : Array Expr := #[]
     let mut vars : Array Expr := #[]
-    for i in [0:xs.size] do
+    for i in [conditional.length:xs.size] do
       let x := xs[i]!
       let mut later := concl.containsFVar x.fvarId!
       for y in xs[i+1:] do
@@ -252,7 +288,9 @@ meta def phasecWitnessType (target : Expr) (exemptRaw : List String) (exemptGuar
       | none => exs
     let body : Expr :=
       if exs.isEmpty then hconj else mkAnd hconj (exs.pop.foldr mkAnd exs.back!)
-    return (← phasecMkExists vars body, kept.map (·.id), ← opq.get, errs, dropped, vac)
+    let expected ← if conditional.isEmpty then phasecMkExists vars body
+      else phasecConditional xs concl body conditional
+    return (expected, kept.map (·.id), ← opq.get, errs, dropped, vac)
 
 /-- The statement a witness is generated for: an OPEN stub's value; a theorem's type, through a Prop
 definition it is stated as (`theorem t : Stub`); else none. Shared with phasec_witness_type%. -/
@@ -270,7 +308,7 @@ meta def phasecWitnessTarget (env : Environment) (ci : ConstantInfo) (status : S
   | _ => none
 
 
-syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]" "[" str,* "]" (" viaGuards " "[" str,* "]")? : term
+syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]" "[" str,* "]" (" viaGuards " "[" str,* "]")? (" assumingModels " "[" str,* "]")? : term
 
 @[term_elab phasecWitnessTypeStx] meta def phasecWitnessTypeElab : TermElab := fun stx _ => do
   let n ← realizeGlobalConstNoOverloadWithInfo stx[1]
@@ -287,7 +325,8 @@ syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]
   let path := (strs 3).findSome? fun s =>
     if s.contains "@selected:" then (s.splitOn "@").head? else none
   let guards := (stx[8][2].getSepArgs.map fun s => (s.isStrLit?.getD "").toName).toList
-  let (ty, _, _, errs, _, _) ← phasecWitnessType target (strs 3) guards (strs 6) path
+  let models := stx[9][2].getSepArgs.toList.map fun s => (s.isStrLit?.getD "").toName
+  let (ty, _, _, errs, _, _) ← phasecWitnessType target (strs 3) guards (strs 6) path models
   unless errs.isEmpty do throwError "phasec_witness_type% {n}: {errs.toList}"
   return ty
 

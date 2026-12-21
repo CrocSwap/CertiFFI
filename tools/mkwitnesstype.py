@@ -16,7 +16,9 @@ public meta import Lean.Elab.Term
 spec-v2 non-vacuity witness type of the claim theorem `claim`, exactly as the phasec C-claim gate
 generates it. The generator below is copied verbatim from tools/semantic.lean.in (`phasecModOf`,
 `phasecMkExists` .. `phasecWitnessType`), so a witness stated with it is the gate's type. The
-authoring command takes guard names via an optional viaGuards list. The gate checks the trusted guard policy independently. The unexercised ids are the claims.tsv column; the
+authoring command takes guard names via an optional viaGuards list. For D3026, append
+`assumingModels ["qualified.first", "qualified.second"]` in claims.tsv premise order. The gate
+independently resolves accepted models from the ledger and checks the trusted guard policy. The unexercised ids are the claims.tsv column; the
 by-ruling ids are the claim's gates.py WITNESS_EXEMPT_IDS entries. Any generator error (root or stale
 id, missing guard) is an elaboration error. Authoring aid only: it adds no premises.
 -/
@@ -28,7 +30,7 @@ open Lean Meta Elab Term
 namespace CertiFFI.Card.WitnessType
 
 ''' + gen + '''
-syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]" "[" str,* "]" (" viaGuards " "[" str,* "]")? : term
+syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]" "[" str,* "]" (" viaGuards " "[" str,* "]")? (" assumingModels " "[" str,* "]")? : term
 
 @[term_elab phasecWitnessTypeStx] meta def phasecWitnessTypeElab : TermElab := fun stx _ => do
   let n ← realizeGlobalConstNoOverloadWithInfo stx[1]
@@ -45,7 +47,8 @@ syntax (name := phasecWitnessTypeStx) "phasec_witness_type% " ident "[" str,* "]
   let path := (strs 3).findSome? fun s =>
     if s.contains "@selected:" then (s.splitOn "@").head? else none
   let guards := (stx[8][2].getSepArgs.map fun s => (s.isStrLit?.getD "").toName).toList
-  let (ty, _, _, errs, _, _) ← phasecWitnessType target (strs 3) guards (strs 6) path
+  let models := stx[9][2].getSepArgs.toList.map fun s => (s.isStrLit?.getD "").toName
+  let (ty, _, _, errs, _, _) ← phasecWitnessType target (strs 3) guards (strs 6) path models
   unless errs.isEmpty do throwError "phasec_witness_type% {n}: {errs.toList}"
   return ty
 
