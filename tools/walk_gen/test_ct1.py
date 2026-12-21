@@ -13,6 +13,7 @@ _TOOLS_DIR = Path(__file__).resolve().parents[1]
 if str(_TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(_TOOLS_DIR))
 
+from walk_gen.cli import generate_from_listings
 from walk_gen.ct1 import (
     DIT_TABLE_SHA256,
     DitRow,
@@ -28,7 +29,13 @@ from walk_gen.encodings import decode
 from walk_gen.render import EmitConfig, Span
 
 TWORUN_LEAN = Path(__file__).resolve().parents[2] / "CertiFFI" / "Card" / "Walk" / "TwoRunTable.lean"
-_DEFAULT_DIT_TSV = Path(os.environ.get("DIT_TABLE_TSV", "/tmp/isc-entry-d2903/dit-narrow-signed-d2892.tsv"))
+_TRACKED_DIT_TSV = Path(__file__).resolve().parents[1] / "ct_kernel" / "dit-narrow-signed-d2892.tsv"
+_DEFAULT_DIT_TSV = Path(
+    os.environ.get(
+        "DIT_TABLE_TSV",
+        str(_TRACKED_DIT_TSV) if _TRACKED_DIT_TSV.is_file() else "/tmp/isc-entry-d2903/dit-narrow-signed-d2892.tsv",
+    )
+)
 
 
 def _dit_rows_from_lean() -> tuple:
@@ -231,6 +238,43 @@ class TestCT1(unittest.TestCase):
             self.assertTrue((out_dir / "SampleAddCT1.lean").is_file())
             self.assertTrue((out_dir / "SampleEnvCT1.lean").is_file())
             self.assertTrue((out_dir / "AllSampleCT1.lean").is_file())
+
+    def test_cli_generate_from_listings_with_dit_table(self):
+        sample = {
+            "functions": [
+                {
+                    "name": "sample_add",
+                    "start_addr": 0,
+                    "words": [{"word": 0x8B020020}, {"word": 0xD65F03C0}],
+                },
+                {
+                    "name": "sample_env",
+                    "start_addr": 16,
+                    "words": [
+                        {"word": 0xD53B42B0},
+                        {"word": 0xD503415F},
+                        {"word": 0xD503403F},
+                        {"word": 0xD50330FF},
+                        {"word": 0xD65F03C0},
+                    ],
+                },
+            ]
+        }
+        with tempfile.TemporaryDirectory() as td:
+            lp = Path(td) / "listings.json"
+            lp.write_text(json.dumps(sample), encoding="utf-8")
+            out_dir = Path(td) / "out"
+            gen, skipped = generate_from_listings(
+                lp, out_dir, "CertiFFI.Test.Walk", "CertiFFI.Test.Walk",
+                dit_table=self.dit_table, bundle_name="AllCliCT1",
+            )
+            self.assertEqual(len(gen), 2)
+            self.assertEqual(len(skipped), 0)
+            ct1_src = (out_dir / "SampleAddCT1.lean").read_text(encoding="utf-8")
+            self.assertIn("theorem ct1_text_ok", ct1_src)
+            self.assertIn("Listing.Text.valid ct1_text_ok hi", ct1_src)
+            self.assertTrue((out_dir / "SampleEnvCT1.lean").is_file())
+            self.assertTrue((out_dir / "AllCliCT1.lean").is_file())
 
 
 if __name__ == "__main__":

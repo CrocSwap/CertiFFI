@@ -270,14 +270,14 @@ def _render_ct1_classified(
     span: Span,
     classified: Tuple[CT1Classification, ...],
     table_len: int,
+    use_facts: bool = True,
 ) -> str:
     counts = summarize_classes(classified)
     tworun_imp = getattr(cfg, "tworun_import", "") or "CertiFFI.Card.Walk.TwoRunTable"
-    imports = [
-        cfg.import_prefix + "." + span.name,
-        cfg.import_prefix + "." + span.name + "Facts",
-        tworun_imp,
-    ]
+    imports = [cfg.import_prefix + "." + span.name]
+    if use_facts:
+        imports.append(cfg.import_prefix + "." + span.name + "Facts")
+    imports.append(tworun_imp)
     summary = ", ".join(
         f"{k}={counts[k]}" for k in ("dit", "publicConst", "publicAddr", "control", "envelope")
     )
@@ -301,9 +301,24 @@ def _render_ct1_classified(
         "      (fun i => CertiFFI.Card.Walk.TwoRunTable.ruleClassAt (ct1RuleIdx i) == ct1Classes i) = true := by",
         "  decide +kernel",
         "",
-        "theorem ct1_spec : CertiFFI.Card.Walk.TwoRunTable.CT1ListingSpec listing :=",
-        "  CertiFFI.Card.Walk.TwoRunTable.ct1ListingSpec_of_valid_and_ruleIndices",
-        "    (fun _ hi => (facts hi).toValidAt) ct1_rules_ok",
+    ]
+    if use_facts:
+        body.extend([
+            "theorem ct1_spec : CertiFFI.Card.Walk.TwoRunTable.CT1ListingSpec listing :=",
+            "  CertiFFI.Card.Walk.TwoRunTable.ct1ListingSpec_of_valid_and_ruleIndices",
+            "    (fun _ hi => (facts hi).toValidAt) ct1_rules_ok",
+        ])
+    else:
+        body.extend([
+            "theorem ct1_text_ok :",
+            "    (List.range count).all listing.check = true := by",
+            "  decide +kernel",
+            "",
+            "theorem ct1_spec : CertiFFI.Card.Walk.TwoRunTable.CT1ListingSpec listing :=",
+            "  CertiFFI.Card.Walk.TwoRunTable.ct1ListingSpec_of_valid_and_ruleIndices",
+            "    (fun _ hi => CertiFFI.Card.Walk.Listing.Text.valid ct1_text_ok hi) ct1_rules_ok",
+        ])
+    body.extend([
         "",
         "theorem ct1_classes_eq {i : Nat} (hi : i < count) :",
         "    CertiFFI.Card.Walk.TwoRunTable.classifyWord (words i) = ct1Classes i := by",
@@ -343,7 +358,7 @@ def _render_ct1_classified(
         "    CertiFFI.Card.Walk.TwoRunTable.CT1ListingSpec listing ∧",
         "      CertiFFI.Card.Rules.Release.TwoRun.CT0ClaimV real inv er L N :=",
         "  CertiFFI.Card.Walk.TwoRunTable.ct1_and_ct0V_of_stepPairs ct1_spec hlock hst",
-    ]
+    ])
     return module(cfg.ns, span.name, imports, "\n".join(body))
 
 
@@ -352,6 +367,7 @@ def render_ct1(
     span: Span,
     rows: Tuple[Row, ...],
     dit_table: Union[Sequence[DitRow], str, Path],
+    use_facts: bool = True,
 ) -> str:
     """Emit `<Fn>CT1.lean` via `walk_gen.render.module`, failing closed on any inadmissible word."""
     require(len(rows) > 0, f"render_ct1: empty listing for {span.symbol}")
@@ -360,7 +376,7 @@ def render_ct1(
         classify_row(r, table, where=f"{span.symbol}[{i}]")
         for i, r in enumerate(rows)
     )
-    return _render_ct1_classified(cfg, span, classified, len(table))
+    return _render_ct1_classified(cfg, span, classified, len(table), use_facts=use_facts)
 
 
 def render_ct1_from_words(
@@ -368,6 +384,7 @@ def render_ct1_from_words(
     span: Span,
     words: Sequence[int],
     dit_table: Union[Sequence[DitRow], str, Path],
+    use_facts: bool = True,
 ) -> str:
     """Emit `<Fn>CT1.lean` directly from raw 32-bit instruction words (fail-closed)."""
     require(len(words) > 0, f"render_ct1_from_words: empty listing for {span.symbol}")
@@ -376,7 +393,7 @@ def render_ct1_from_words(
         classify_word(w, table, where=f"{span.symbol}[{i}]")
         for i, w in enumerate(words)
     )
-    return _render_ct1_classified(cfg, span, classified, len(table))
+    return _render_ct1_classified(cfg, span, classified, len(table), use_facts=use_facts)
 
 
 def render_ct1_bundle(
@@ -451,6 +468,7 @@ def generate_ct1_bundle(
     dit_table: Union[Sequence[DitRow], str, Path],
     bundle_name: str = "AllCT1",
     only_symbols: Optional[Sequence[str]] = None,
+    use_facts: bool = True,
 ) -> Dict[str, object]:
     """Generate `<Fn>CT1.lean` for every function in a `listings.json` file plus an aggregate
     `<BundleName>.lean` certificate (`CT1KernelCert`). Fails closed on any inadmissible word."""
@@ -484,7 +502,9 @@ def generate_ct1_bundle(
         counts = summarize_classes(classified)
         for k, v in counts.items():
             totals[k] += v
-        lean_src = _render_ct1_classified(cfg, span, classified, len(table))
+        lean_src = _render_ct1_classified(
+            cfg, span, classified, len(table), use_facts=use_facts
+        )
         (out_dir / f"{name}CT1.lean").write_text(lean_src, encoding="utf-8")
         spans.append(span)
         fn_summaries.append({"symbol": sym, "module": name, "words": len(words), "counts": counts})
