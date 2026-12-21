@@ -10,9 +10,9 @@ Record the linked image, digest, toolchain and target model revisions. Bind func
 
 ## 2. Generate the walk
 
-Use `tools/walk_gen` to turn each function into a listing of instruction words, operands and successors. Split at calls, branches and returns. Generic Lean rules check the generated steps against the machine model. Leave an explicit obligation for any unsupported instruction.
+Run `tools/walk_gen` on the pinned listings to generate Lean walks, region skeletons and optional instruction blocks. Split at calls, branches and returns. Generic Lean rules check the generated steps against the machine model. Leave an explicit obligation for any unsupported instruction.
 
-Generate contract skeletons and their hypothesis vocabulary from the listing and descriptor together. A stack store needs a writable span at its computed address. A private spill also needs coverage of every physical destination byte by the secret set. Check these requirements at the actual visit to the store. A public pointer alone says nothing about the value loaded through it.
+Use the entry descriptor to specialize the generated hypotheses. The proposed next step is to generate contract skeletons and a common hypothesis vocabulary from the listing and descriptor together. A stack store needs a writable span at its computed address. A private spill also needs coverage of every physical destination byte by the secret set. Check these requirements at the actual visit to the store. A public pointer alone says nothing about the value loaded through it.
 
 ## 3. Prove the function meaning
 
@@ -37,7 +37,7 @@ Let `X` name the caller and deployment requirements. Let `Y` describe the promis
 The reusable API lives in `CertiFFI.Card.Entry`. A `Descriptor` supplies `pc`, `sp`, a 31-register `gpr` vector and a physical `key` buffer with a natural-number base and byte count. The program binds the pinned image and layout to a mapped source state and prepares the public arguments once.
 
 - `Buffer.install` overlays bytes indexed from zero. `inside` and `outside` describe the half-open range. Prove that each changed byte lies on a writable data page. `HeapEdit.translation` uses backing and page-table separation to preserve descriptor reads.
-- `Descriptor.init` sets PC, SP_EL0, GPRs, DIT and SSBS to their entry values and clears BTYPE. `d.build seed bytes` installs the secret on that initialized state. `regs`, `choiceState`, `choiceOcc`, `readback` and `outside` expose the result.
+- `Descriptor.init` sets PC, SP_EL0 and GPRs from the descriptor and fixes DIT = 1, SSBS = 1 and BTYPE = 0. `d.build seed bytes` installs the secret on that initialized state. `regs`, `choiceState`, `choiceOcc`, `readback` and `outside` expose the result.
 - `Descriptor.walk` transports the translation facts. `dataBacked` needs the target endianness proof. `accessOK` applies the platform’s access invariant along the extended walk. Each program must supply that invariant and show that its virtual arguments reach the selected physical buffers.
 - Apply `Descriptor.pair` to the same seed and descriptor with two byte functions. Supply secret coverage and an index inside the buffer where the bytes differ. Check that the physical secret policies coincide and that every required public location agrees.
 
