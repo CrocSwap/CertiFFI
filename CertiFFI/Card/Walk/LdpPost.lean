@@ -94,6 +94,8 @@ structure LdpPostResult (s t : State) (x : LdpPost.Fields) (lo hi : BitVec 64) :
   pc : t.regs._PC = s.regs._PC + 4#64
   gpr : t.regs.gpr = (s.regs.gpr.setIfInBounds x.Rt.toNat lo).setIfInBounds x.Rt2.toNat hi
   sp : t.regs.SP_EL0 = s.regs.SP_EL0 + LdpPost.offset x
+  flags : t.regs.PSTATE.N = s.regs.PSTATE.N ∧ t.regs.PSTATE.Z = s.regs.PSTATE.Z ∧
+    t.regs.PSTATE.C = s.regs.PSTATE.C ∧ t.regs.PSTATE.V = s.regs.PSTATE.V
   frame : ∀ q : BitVec 64, q.getLsbD 55 = false →
     el0ReadByte? t q = el0ReadByte? (seeReset s) q
 
@@ -125,7 +127,7 @@ theorem ldpPost {s : State} {pc : BitVec 64} {w : BitVec 32} {x : LdpPost.Fields
     (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x (fun _ => lo) (fun _ => hi) s t g.cf g.enc g.sf g.wb g.ov g.rt g.rt2
     (fun _ h => h) rd cyc g.view.1 cfg
-  obtain ⟨hv, he⟩ := ldpPostKeep I₀ rfl fullInventory
+  obtain ⟨hv, he, flags⟩ := ldpPostKeep I₀ rfl fullInventory
     (fun _ => w) (fun _ => LineCert.siteLdpPost w x lo hi)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
@@ -135,6 +137,6 @@ theorem ldpPost {s : State} {pc : BitVec 64} {w : BitVec 32} {x : LdpPost.Fields
   have rn : x.Rn.toNat = 31 := by rw [g.stack]; rfl
   rw [ite_eq_left rn] at hg hsp
   rw [base] at hsp
-  exact ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, hv, he, hp, hg, hsp, hf⟩
+  exact ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, hv, he, hp, hg, hsp, flags, hf⟩
 end CertiFFI.Card.Walk
 end

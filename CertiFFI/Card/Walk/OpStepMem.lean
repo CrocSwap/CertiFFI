@@ -427,6 +427,41 @@ theorem stepStpPre {E : Env} (good : E.Safe) (det : CodeDet E.code)
   · rw [r.gpr, hSt.2.1]
   · exact patch_bytes_of_store wr.access.low hSt.2.2.2.2 hby hfr
 
+theorem stepLdpPostFlags {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {lo hi : BitVec 64}
+    (x : LdpPost.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some LdpPost.form)
+    (enc : LdpPost.encode x = w)
+    (sf : x.sf = 1#1) (wb : LdpPost.ovWB x = false) (ov : LdpPost.ovLDP x = false)
+    (stack : x.Rn = 31#5) (rt : x.Rt.toNat ≠ 31) (rt2 : x.Rt2.toNat ≠ 31)
+    (hsp : (sp != ArmFull.Functions.Align_bits sp 16) = false)
+    (read : ReadOK s₀ V sp 16 (pair16 lo hi)) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ ((g.setIfInBounds x.Rt.toNat lo).setIfInBounds x.Rt2.toNat hi)
+        (sp + LdpPost.offset x) fl V) := by
+  intro s hAt hSt
+  obtain ⟨atPC, w', mem', cur'⟩ := hAt
+  have heq : w' = w := det pc w' w mem' mem
+  subst heq
+  obtain ⟨t, _, _, r⟩ := ldpPost cur'.ready (x := x) (lo := lo) (hi := hi)
+    ⟨cf, enc, sf, wb, ov, stack, rt, rt2, nr, formAvoidsOkPL_append_left hw.av, cur'.bt,
+      cur'.small, by rw [hSt.2.2.1]; exact hsp, by rw [hSt.2.2.1]; exact ldpView_of_atState cur' hSt read⟩
+  have hp : t.regs._PC = nextPC := by rw [r.pc, atPC, hnext]
+  obtain ⟨run, hAt'⟩ := stepNoWrite good mem nextMem atPC cur' hw r.cycle hp
+    r.extra r.vec (fun q hq => r.frame q hq)
+  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_,
+    flagsMatch_of_eq hSt.2.2.2.1 r.flags.1 r.flags.2.1 r.flags.2.2.1 r.flags.2.2.2, ?_⟩
+  · rw [r.gpr, hSt.2.1]
+  · rw [r.sp, hSt.2.2.1]
+  · intro q hq
+    rw [Site.el0ReadByte_seeReset, r.frame q hq.low]
+    exact hSt.2.2.2.2 q hq
+
 theorem stepLdpPost {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
@@ -444,22 +479,9 @@ theorem stepLdpPost {E : Env} (good : E.Safe) (det : CodeDet E.code)
     Contract E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ ((g.setIfInBounds x.Rt.toNat lo).setIfInBounds x.Rt2.toNat hi)
         (sp + LdpPost.offset x) none V) := by
-  intro s hAt hSt
-  obtain ⟨atPC, w', mem', cur'⟩ := hAt
-  have heq : w' = w := det pc w' w mem' mem
-  subst heq
-  obtain ⟨t, _, _, r⟩ := ldpPost cur'.ready (x := x) (lo := lo) (hi := hi)
-    ⟨cf, enc, sf, wb, ov, stack, rt, rt2, nr, formAvoidsOkPL_append_left hw.av, cur'.bt,
-      cur'.small, by rw [hSt.2.2.1]; exact hsp, by rw [hSt.2.2.1]; exact ldpView_of_atState cur' hSt read⟩
-  have hp : t.regs._PC = nextPC := by rw [r.pc, atPC, hnext]
-  obtain ⟨run, hAt'⟩ := stepNoWrite good mem nextMem atPC cur' hw r.cycle hp
-    r.extra r.vec (fun q hq => r.frame q hq)
-  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_, trivial, ?_⟩
-  · rw [r.gpr, hSt.2.1]
-  · rw [r.sp, hSt.2.2.1]
-  · intro q hq
-    rw [Site.el0ReadByte_seeReset, r.frame q hq.low]
-    exact hSt.2.2.2.2 q hq
+  refine Contract.conseq (fun _ p => p) (stepLdpPostFlags (g := g) (fl := fl)
+    good det x mem nextMem hw nr hnext cf enc sf wb ov stack rt rt2 hsp read) ?_
+  exact fun _ h => ⟨h.1,h.2.1,h.2.2.1,trivial,h.2.2.2.2⟩
 
 private theorem ldrPost_shape (x : LdrImmPost.Fields)
     (hov : LdrImmPost.overlap x = false) (real : Type) [Sail.SailReal real] :
