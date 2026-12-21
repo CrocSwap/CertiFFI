@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Bridge.Cycle.Gb10Memory
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.MemoryCoverAdapter
 
-/-! Program-level D2921/D2930 `Gb10Memory` consumer for `LessThanBit`, `IsCanonical`, and `CT0`.
+/-! Program-level D2921/D2930 `Gb10Memory` consumer for `LessThanBit` and `CT0`.
 Combines each entry card's existing system premises (`rdd`, `os.software.e0pd1`, `chip`, `run`,
 `featOff.1`, low-half `cfg0`) with the Doug-approved D2930 deployment predicates (`WalkAllRamOn`,
 `PagesAllRamOn`) and `M-MEMCOVER`/`M-MEMCOVER-GB10` (`inside`, `present`) to construct
@@ -18,8 +18,6 @@ open IsaWitness.Std.Cycle (ModelRam DataMemoryBacked seeReset)
 open IsaWitness.Std.Translate (cfgAt)
 open IsaWitness.Release.Export
 open CertiFFI.Card.Bridge.Cycle
-open CertiFFI.Programs.Signer.Function.Card.IsCanonical (IscE)
-open CertiFFI.Programs.Signer.Spec.Secp256k1 (Scalar)
 set_option autoImplicit false
 
 /-- `LessThanBit` entry card (`XL`) + D2930 low-half `WalkAllRamOn` / `PagesAllRamOn` + GB10 RAM
@@ -42,38 +40,6 @@ theorem XL.gb10Memory {r : LaunchRecord} {e : LArgs} {k : LinuxK} {s : State} {r
 
 theorem XL.dataMemoryBacked_of_gb10 {r : LaunchRecord} {e : LArgs} {k : LinuxK} {s : State}
     {ram : Nat → Prop} (x : XL r e k s)
-    (inside : ∀ a, ram a → Gb10Ram.InRam a)
-    (present : ∀ a, ram a → a ∈ (seeReset s).mem)
-    (hpcLow : (seeReset s).regs._PC.getLsbD 55 = false)
-    (hupper : (cfgAt (seeReset s) (1#64 <<< 55)).isSome)
-    (hwalk : WalkAllRamOn ram (seeReset s))
-    (hpages : PagesAllRamOn ram (seeReset s))
-    (hhost : IsaWitness.Std.SimdAccess.hostAt (seeReset s).regs = true)
-    (he0e : _get_SCTLRType_E0E (Register.SCTLR_EL2.get (seeReset s).regs) = 0#1) :
-    DataMemoryBacked (seeReset s) :=
-  (x.gb10Memory inside present hpcLow hupper hwalk hpages hhost he0e).backed
-
-/-- `IsCanonical` entry card (`XI`) + D2930 low-half `WalkAllRamOn` / `PagesAllRamOn` + GB10 RAM
-presence/containment + VHE `E0E = 0` + upper `cfgAt` -> `Gb10Memory` and `DataMemoryBacked`. -/
-theorem XI.gb10Memory {r : LaunchRecord} {e : IscE Scalar} {k : LinuxK} {s : State}
-    {ram : Nat → Prop} (x : XI r e k s)
-    (inside : ∀ a, ram a → Gb10Ram.InRam a)
-    (present : ∀ a, ram a → a ∈ (seeReset s).mem)
-    (hpcLow : (seeReset s).regs._PC.getLsbD 55 = false)
-    (hupper : (cfgAt (seeReset s) (1#64 <<< 55)).isSome)
-    (hwalk : WalkAllRamOn ram (seeReset s))
-    (hpages : PagesAllRamOn ram (seeReset s))
-    (hhost : IsaWitness.Std.SimdAccess.hostAt (seeReset s).regs = true)
-    (he0e : _get_SCTLRType_E0E (Register.SCTLR_EL2.get (seeReset s).regs) = 0#1) :
-    Gb10Memory (seeReset s) ram (WalkTablePage (seeReset s)) :=
-  Gb10Memory.ofLinuxMapAll inside present (x.cfgAt_low_isSome hpcLow) hupper
-    hwalk hpages x.system.1.1.rdd x.system.1.1.os.software.e0pd1 x.system.1.1.chip.nonSecure.1
-    ⟨x.system.1.1.run.el0, x.system.1.1.run.aarch64, x.system.1.1.chip.noAArch32Above,
-     x.system.1.1.chip.aa64el0⟩
-    x.system.1.1.os.syncCfg.2.2 hhost he0e
-
-theorem XI.dataMemoryBacked_of_gb10 {r : LaunchRecord} {e : IscE Scalar} {k : LinuxK} {s : State}
-    {ram : Nat → Prop} (x : XI r e k s)
     (inside : ∀ a, ram a → Gb10Ram.InRam a)
     (present : ∀ a, ram a → a ∈ (seeReset s).mem)
     (hpcLow : (seeReset s).regs._PC.getLsbD 55 = false)
