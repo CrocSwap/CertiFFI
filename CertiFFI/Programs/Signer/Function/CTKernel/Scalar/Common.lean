@@ -7,6 +7,8 @@ public import CertiFFI.Card.Walk.Checks
 public import CertiFFI.Card.Walk.Values
 public import CertiFFI.Card.Walk.FlagsHi
 public import CertiFFI.Card.Walk.PairOff
+public import CertiFFI.Card.Walk.WritePair
+public import CertiFFI.Card.Walk.Access
 public import CertiFFI.Card.Walk.Orr
 public import CertiFFI.Card.Walk.Subs
 public import CertiFFI.Card.Walk.Csel
@@ -238,6 +240,136 @@ theorem csinc_cset_eq (s : State) (hel : s.regs.PSTATE.EL = 0#2) (rd : BitVec 5)
   rcases bit1 s.regs.PSTATE.Z with h0 | h1
   · rw [h0, Lower.neTaken _ rfl]; decide
   · rw [h1, Lower.neFall _ rfl]; decide
+
+/-! ### Pair store (`stp`) and additional ALU value evaluators -/
+
+/-- Writability + alignment + write-allowance for a 32-byte `Limbs4` buffer `[ptr..ptr+31]`. -/
+def WritableLimbs4 (E : Env) (s : State) (ptr : BitVec 64) : Prop :=
+  StoreAccess s ptr 16 ∧
+  StoreAccess s (ptr + 16#64) 16 ∧
+  (∀ j < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) (ptr + BitVec.ofNat 64 j)) ∧
+  (∀ j < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) ((ptr + 16#64) + BitVec.ofNat 64 j)) ∧
+  IsaWitness.Std.Mem.Store.isAligned ptr 16 = true ∧
+  IsaWitness.Std.Mem.Store.isAligned (ptr + 16#64) 16 = true ∧
+  (∀ q, InFoot ptr 16 q → TagClosed E.writes q) ∧
+  (∀ q, InFoot (ptr + 16#64) 16 q → TagClosed E.writes q)
+
+theorem writableLimbs4_carry {E : Env} {s t : State} {ptr : BitVec 64} {n : Nat}
+    (hw : WritableLimbs4 E s ptr) (run : Run E n s t) :
+    WritableLimbs4 E t ptr :=
+  ⟨hw.1.carry run.walk, hw.2.1.carry run.walk,
+   fun j hj => run.walk.normal (hw.2.2.1 j hj),
+   fun j hj => run.walk.normal (hw.2.2.2.1 j hj),
+   hw.2.2.2.2⟩
+
+/-- Lift `PairPost` (`stp` signed-offset) into `Region.Run E 1 s t ∧ Region.At E nextPC t`. -/
+theorem stepPairStore {E : Env} (good : E.Safe) {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s t : State} {va : BitVec 64} {n : Nat} {v : BitVec (n * 8)}
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW)
+    (atPC : s.regs._PC = pc) (cur : Cursor E.code s pc w) (hw : Continues w)
+    (r : PairPost s t va n v) (hp : t.regs._PC = nextPC)
+    (inW : ∀ q, InFoot va n q → TagClosed E.writes q) :
+    Run E 1 s t ∧ At E nextPC t :=
+  stepWrite good mem nextMem atPC cur hw r.cycle hp r.extra r.vec r.frame inW
+
+/-- Build a `WriteGuard` for a 16-byte `stp` from `Cursor`, `StoreAccess`, and `Continues`. -/
+theorem writeGuard16 {code : Text} {s : State} {pc : BitVec 64} {w : BitVec 32}
+    {rn : BitVec 5} {va : BitVec 64}
+    (cur : Cursor code s pc w) (nr : CardNoRetry.NonRaiserWord w = true) (hw : Continues w)
+    (hacc : StoreAccess s va 16) (hal : IsaWitness.Std.Mem.Store.isAligned va 16 = true)
+    (hsp : rn.toNat = 31 → (s.regs.SP_EL0 != ArmFull.Functions.Align_bits s.regs.SP_EL0 16) = false) :
+    WriteGuard s w rn va 16 :=
+  ⟨nr, avoids_of_continues hw, cur.bt, cur.small, cur.sep,
+   hacc.alias, hsp, hacc.wr, hal, Or.inr (Or.inr (Or.inr (Or.inr rfl))), hacc.low⟩
+
+/-- `KitStp.stpLE d0 d1` equals `LineCert.pair16 d0 d1` (up to `pbytes2 64 = 16`). -/
+theorem stpLE_eq_pair16 (d0 d1 : BitVec 64) :
+    ∀ j < 16, (KitStp.stpLE d0 d1).extractLsb' (8 * j) 8 =
+      (pair16 d0 d1).extractLsb' (8 * j) 8 :=
+  fun _ _ => rfl
+
+/-- Construct `LineCert.LdpView va d0 d1 (seeReset t)` right after a 16-byte `PairPost` store. -/
+theorem ldpView_of_pairPost {E : Env} {s t : State} {va d0 d1 : BitVec 64}
+    {nextPC : BitVec 64} {nextW : BitVec 32}
+    (run : Run E 1 s t) (cur' : Cursor E.code t nextPC nextW)
+    (post : PairPost s t va (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) (KitStp.stpLE d0 d1))
+    (hnorm : ∀ j < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) (va + BitVec.ofNat 64 j))
+    (hlow : va.toNat + 16 ≤ 2 ^ 55) :
+    LineCert.LdpView va d0 d1 (seeReset t) := by
+  refine ⟨cur'.sep, ?_, fun j hj => run.walk.normal (hnorm j hj), hlow⟩
+  intro j hj
+  rw [el0ReadByte_seeReset, post.bytes j hj, stpLE_eq_pair16 d0 d1 j hj]
+
+/-- Transport an existing `LdpView` at `va'` across a `PairPost` store at a disjoint `va`. -/
+theorem ldpView_of_pairPost_disj {E : Env} {s t : State} {va va' d0 d1 : BitVec 64} {n : Nat}
+    {v : BitVec (n * 8)} {nextPC : BitVec 64} {nextW : BitVec 32}
+    (hv : LineCert.LdpView va' d0 d1 (seeReset s))
+    (run : Run E 1 s t) (cur' : Cursor E.code t nextPC nextW)
+    (post : PairPost s t va n v)
+    (hdisj : ∀ j < 16, ¬ InFoot va n (va' + BitVec.ofNat 64 j)) :
+    LineCert.LdpView va' d0 d1 (seeReset t) := by
+  refine ⟨cur'.sep, ?_, fun j hj => run.walk.normal (hv.2.2.1 j hj), hv.2.2.2⟩
+  intro j hj
+  have hlo : (va' + BitVec.ofNat 64 j).getLsbD 55 = false := by
+    refine (Untagged.of_lt ?_).low
+    have hlow := hv.2.2.2
+    rw [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
+  rw [el0ReadByte_seeReset, post.frame _ hlo (hdisj j hj)]
+  exact hv.2.1 j hj
+
+/-- Two halves of a 32-byte `Limbs4` (`[ptr..ptr+15]` and `[ptr+16..ptr+31]`) are disjoint. -/
+theorem limbs4_halves_disj {ptr : BitVec 64} (hlow : ptr.toNat + 32 ≤ 2 ^ 55) :
+    ∀ j < 16, ¬ InFoot (ptr + 16#64) 16 (ptr + BitVec.ofNat 64 j) := by
+  intro j hj ⟨k, hk, hteq⟩
+  have h1 : (ptr + BitVec.ofNat 64 j).toNat < 2 ^ 55 := by
+    rw [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
+  have h2 : (ptr + 16#64 + BitVec.ofNat 64 k).toNat < 2 ^ 55 := by
+    rw [BitVec.toNat_add, BitVec.toNat_add, BitVec.toNat_ofNat, BitVec.toNat_ofNat]; omega
+  have heq := (tagEq_iff_of_lt (by omega) (by omega)).mp hteq
+  have hnat := congrArg BitVec.toNat heq
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat] at hnat
+  omega
+
+theorem andX_val (s : State) (rm rn rd : BitVec 5) (lm : rm.toNat < 31) (ln : rn.toNat < 31) :
+    logicalValue .LogicalOp_AND false (LogicalShift.And.operands ⟨1#1, 0#2, rm, 0#6, rn, rd⟩) s =
+      s.regs.gpr[rn.toNat]'ln &&& s.regs.gpr[rm.toNat]'lm := by
+  unfold logicalValue LogicalShift.result LogicalShift.And.operands
+  simp only [beq_self_eq_true, ↓reduceIte, rd64_onGpr_proj s ln, rd64_onGpr_proj s lm,
+    BitVec.toNat_ofNat, Nat.zero_mod, LogicalShift.value, AddSubShift.decShift,
+    AddSubImm.opnd2, VariableShift.shift, LogicalImm.applyOp, Bool.false_eq_true]
+  change s.regs.gpr[rn.toNat]'ln &&& (s.regs.gpr[rm.toNat]'lm <<< (0 : Nat)) = _
+  rw [BitVec.shiftLeft_zero]
+
+theorem negX_val (s : State) (rm rd : BitVec 5) (lm : rm.toNat < 31) :
+    (AddSubShift.result false true ⟨1#1, 0#2, rm, 0#6, 31#5, rd⟩ (onGpr (gprVec (projRegs s)))).1 =
+      0#64 - s.regs.gpr[rm.toNat]'lm := by
+  unfold AddSubShift.result
+  simp only [↓reduceIte, AddSubShift.decShift,
+    BitVec.toNat_ofNat, Nat.zero_mod, AddSubImm.opnd2, AddSubImm.cin,
+    AddSubShift.rd64, show (31#5 : BitVec 5).toNat = 31 by decide]
+  have hrm := rd64_onGpr_proj s lm
+  simp only [AddSubShift.rd64] at hrm
+  rw [hrm]
+  change (ArmFull.Functions.AddWithCarry 0#64 (~~~(s.regs.gpr[rm.toNat]'lm <<< (0 : Nat))) 1#1).1 = _
+  rw [BitVec.shiftLeft_zero]
+  exact awc_sub64 0#64 (s.regs.gpr[rm.toNat]'lm)
+
+theorem subImm1_val (s : State) (rn rd : BitVec 5) (ln : rn.toNat < 31) :
+    (addSubImmU true ⟨1#1, rd, rn, 1#12, 0#1⟩ (projRegs s)).1 =
+      s.regs.gpr[rn.toNat]'ln - 1#64 := by
+  have hop : op64U rn (projRegs s) = s.regs.gpr[rn.toNat]'ln := by
+    simp only [op64U, projRegs, ln, ↓reduceDIte]; rfl
+  unfold addSubImmU
+  simp only [↓reduceIte, hop, AddSubImm.opnd2, AddSubImm.immOf, AddSubImm.cin]
+  have h1 : Sail.BitVec.zeroExtend (1#12) 64 = 1#64 := rfl
+  rw [h1]
+  exact awc_sub64 (s.regs.gpr[rn.toNat]'ln) 1#64
+
+theorem andImm1_val (s : State) (rn : BitVec 5) (ln : rn.toNat < 31) :
+    Sail.BitVec.zeroExtend (logicalImmG .LogicalOp_AND rn 1#64 (gprVec (projRegs s))) 64 =
+      s.regs.gpr[rn.toNat]'ln &&& 1#64 := by
+  rw [maskX (gprVec (projRegs s)) rn 1#64 ln]
+  simp [gprVec, projRegs]
 
 end CertiFFI.Programs.Signer.Function.CTKernel.Scalar
 end
