@@ -35,8 +35,7 @@ structure PublicInverseState where
   y : Words
 
 /-- Bezout modular invariant for `PublicInverse.loop`:
-both `(u, x)` and `(v, y)` preserve their congruence with `a` modulo `m`,
-and both `u, v` remain below `m` (except at entry where `v = m`). -/
+both `(u, x)` and `(v, y)` preserve their congruence with `a` modulo `m`. -/
 def publicInverseInv (m a : Nat) (st : PublicInverseState) : Prop :=
   st.u.toNat % m = (st.x.toNat * a) % m ∧
   st.v.toNat % m = (st.y.toNat * a) % m

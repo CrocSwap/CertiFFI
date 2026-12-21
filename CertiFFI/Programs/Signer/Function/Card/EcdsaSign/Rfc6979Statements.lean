@@ -189,40 +189,49 @@ def nonceRfc6979_as_nonceCallee {σ Obs : Type} {frame : FrameRel σ} {rs : Rfc6
 `nonce_rfc6979` (`NonceRfc6979Contract`) satisfies `EcdsaSignContract` with the exact
 RFC6979 nonce `rs.rfcNonce msg sk (UInt32.ofNat k) nd none`. -/
 theorem ecdsa_sign_optionB_of_callees {σ Obs : Type} {frame : FrameRel σ}
+    {innerCleared signCleared : σ → Prop}
     (es : EcdsaSpec) (rs : Rfc6979Spec)
     (rc : NonceRfc6979Contract σ Obs frame rs)
     (ac : AttemptCalleeContract σ Obs frame es)
+    (ccInner : ClearCalleeContract σ frame innerCleared)
     (vc : VerifyKeyCalleeContract σ Obs frame es)
+    (ccSign : ClearCalleeContract σ frame signCleared)
     (ctx : Bytes 200) (msg : Bytes 32) (sk : Bytes 32) (nd : Option (Bytes 32))
-    {k : Nat} {s mid t : σ} {exit : InnerLoopExit} {os : List (Obs × Option Obs)}
+    {k : Nat} {s s1 s2 s3 t : σ} {exit : InnerLoopExit} {os : List (Obs × Option Obs)}
     {vok : Bool} {ov : Obs}
     (hinner : RetryLoop.Run (innerRetrySpec (nonceRfc6979_as_nonceCallee rc) ac ctx msg sk nd)
-      0 k s mid exit os)
+      0 k s s1 exit os)
+    (hclrInner : ccInner.step s1 s2)
     (hver :
       let io := innerEpilogue (es.secretValid sk) exit
-      (io.ret = true → vc.step sk msg (sig64Of65 io.output) mid t vok ov) ∧
-      (io.ret = false → t = mid ∧ vok = false)) :
+      (io.ret = true → vc.step sk msg (sig64Of65 io.output) s2 s3 vok ov) ∧
+      (io.ret = false → s3 = s2 ∧ vok = false))
+    (hclrSign : ccSign.step s3 t) :
     let io := innerEpilogue (es.secretValid sk) exit
     let finalRet := io.ret && vok
     let finalSig := maskBytes finalRet (sig64Of65 io.output)
-    EcdsaSignContract es (nonceRfc6979_as_nonceCallee rc) ctx msg sk nd k s t
-      ⟨finalRet, finalSig, true⟩ :=
-  ecdsa_sign_of_callees (nonceRfc6979_as_nonceCallee rc) ac vc ctx msg sk nd hinner hver
+    EcdsaSignContract es (nonceRfc6979_as_nonceCallee rc) signCleared ctx msg sk nd k s t
+      ⟨finalRet, finalSig⟩ :=
+  ecdsa_sign_of_callees (nonceRfc6979_as_nonceCallee rc) ac ccInner vc ccSign
+    ctx msg sk nd hinner hclrInner hver hclrSign
 
-/-! ## Non-Vacuity / Satisfiability Witness -/
+/-! ## Non-Vacuity / Satisfiability Witness (routed through `ecdsa_sign_optionB_of_callees`) -/
 
-/-- Joint satisfiability check: `EcdsaSignContract` with `nonce_rfc6979` is inhabited
-on a concrete returning execution (no vacuous hypotheses). -/
+/-- Joint satisfiability witness (LOW-2): routes a concrete returning execution through
+`ecdsa_sign_optionB_of_callees` (exercising `RetryLoop.Run.exit`, `NonceRfc6979Contract`,
+`AttemptCalleeContract`, `VerifyKeyCalleeContract`, `ClearCalleeContract`, and `innerEpilogue`). -/
 theorem e1_optionB_nonvacuous :
     ∃ (es : EcdsaSpec) (rs : Rfc6979Spec)
-      (frame : FrameRel Unit)
-      (rc : NonceRfc6979Contract Unit Unit frame rs)
-      (ctx : Bytes 200) (msg sk : Bytes 32) (out : SignOutcome),
+      (frame : FrameRel Bool) (signCleared : Bool → Prop)
+      (rc : NonceRfc6979Contract Bool Unit frame rs)
+      (ctx : Bytes 200) (msg sk : Bytes 32) (s t : Bool) (out : SignOutcome),
       out.ret = true ∧
-      EcdsaSignContract es (nonceRfc6979_as_nonceCallee rc) ctx msg sk none 0 () () out := by
+      EcdsaSignContract es (nonceRfc6979_as_nonceCallee rc) signCleared ctx msg sk none 0 s t out := by
   let z32 := zeroBytes 32
-  let z65 := zeroBytes 65
   let z200 := zeroBytes 200
+  let okRes : Bytes 66 :=
+    ⟨ByteArray.mk (#[1] ++ Array.replicate 65 0), by simp [ByteArray.size]⟩
+  have hok0 : okRes.val.get! 0 ≠ 0 := by decide
   let es : EcdsaSpec := {
     secretValid := fun _ => true
     attemptValid := fun _ _ _ _ _ => True
@@ -245,14 +254,37 @@ theorem e1_optionB_nonvacuous :
     rfcNonce := fun _ _ _ _ _ => z32
     rfcNonce_eq := fun _ _ _ _ _ => rfl
   }
-  let frame : FrameRel Unit := ⟨fun _ _ => True, fun _ => trivial, fun _ _ => trivial⟩
-  let rc : NonceRfc6979Contract Unit Unit frame rs := {
+  let frame : FrameRel Bool := ⟨fun _ _ => True, fun _ => trivial, fun _ _ => trivial⟩
+  let cleared : Bool → Prop := fun b => b = true
+  let rc : NonceRfc6979Contract Bool Unit frame rs := {
     step := fun _ _ _ _ _ _ out _ => out = some z32
     frameKept := fun _ _ _ _ _ _ _ _ _ => trivial
     sound := fun _ _ _ _ _ _ _ _ h => by cases h; rfl
   }
-  exact ⟨es, rs, frame, rc, z200, z32, z32, ⟨true, sig64Of65 z65, true⟩, rfl,
-    ⟨trivial, rfl, fun _ => ⟨rfl, trivial, z32, z65, rfl, rfl, trivial⟩, fun h => by cases h⟩⟩
+  let ac : AttemptCalleeContract Bool Unit frame es := {
+    step := fun _ _ _ _ _ _ out _ => out = some okRes
+    frameKept := fun _ _ _ _ _ _ _ _ _ => trivial
+    sound := fun _ _ _ _ _ _ _ _ _ _ => trivial
+  }
+  let vc : VerifyKeyCalleeContract Bool Unit frame es := {
+    step := fun _ _ _ _ _ ok _ => ok = true
+    frameKept := fun _ _ _ _ _ _ _ _ => trivial
+    sound := fun _ _ _ _ _ _ _ h => h
+  }
+  let cc : ClearCalleeContract Bool frame cleared := {
+    step := fun _ t => t = true
+    frameKept := fun _ _ _ => trivial
+    establishes := fun _ _ h => h
+  }
+  let exit : InnerLoopExit := .succeeded z32 okRes
+  have hrun : RetryLoop.Run
+      (innerRetrySpec (nonceRfc6979_as_nonceCallee rc) ac z200 z32 z32 none)
+      0 0 false false exit [((), some ())] :=
+    RetryLoop.Run.exit (InnerAttempt.ok (mid := false) rfl rfl hok0)
+  have hcomp := ecdsa_sign_optionB_of_callees es rs rc ac cc vc cc z200 z32 z32 none
+    (s := false) (s1 := false) (s2 := true) (s3 := true) (t := true)
+    (vok := true) (ov := ()) hrun rfl ⟨fun _ => rfl, fun h => by cases h⟩ rfl
+  exact ⟨es, rs, frame, cleared, rc, z200, z32, z32, false, true, _, rfl, hcomp⟩
 
 end CertiFFI.Programs.Signer.Function.Card.EcdsaSign
 end

@@ -11,13 +11,10 @@ functional statements:
 
 - `FrameRel`: reflexive, transitive state-preservation relation (memory/register frame).
 - `ObsHook`: D2874 relational observation-equality hook over public views.
-- `IndexLoop`: counted `0 .. n-1` loops (SHA-256 block/padding loops, HMAC pad loop,
-  constant-time byte-masking loops).
-- `FuelLoop`: fuel-bounded loops with early exit (`PublicInverse.loop`,
-  `PublicVerification.loop`).
-- `RetryLoop`: attempt-indexed retry loops over callee contracts (`ecdsa_sign_inner`
-  retry loop, `RFC6979.nonceLoop`), with relational observation equality over
-  public attempt indices.
+- `IndexLoop`: counted `0 .. n-1` loops (block-processing, padding, and byte-masking loops).
+- `FuelLoop`: fuel-bounded loops with early exit.
+- `RetryLoop`: attempt-indexed retry loops over callee contracts, with relational
+  observation equality over public attempt indices.
 -/
 
 @[expose] public section

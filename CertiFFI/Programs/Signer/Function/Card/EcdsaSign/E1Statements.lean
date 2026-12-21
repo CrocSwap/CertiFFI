@@ -103,6 +103,15 @@ structure VerifyKeyCalleeContract (σ Obs : Type) (frame : FrameRel σ) (es : Ec
   sound : ∀ sk msg sig s t ok o,
     step sk msg sig s t ok o → ok = es.verifyKeyOk sk msg sig
 
+/-- Callee contract for `clear_bytes` / stack-secret zeroing epilogue:
+transitions the state from `s` to `t`, preserves `frame`, and establishes a
+concrete state-level clearing predicate `cleared t` (MED-1: constrains `t : σ`
+rather than a tautological `Bool` flag). -/
+structure ClearCalleeContract (σ : Type) (frame : FrameRel σ) (cleared : σ → Prop) where
+  step : σ → σ → Prop
+  frameKept : ∀ s t, step s t → frame.rel s t
+  establishes : ∀ s t, step s t → cleared t
+
 /-! ## `ecdsa_sign_inner` Retry Loop Invariant and Contract -/
 
 /-- Outcome of the `for (;; ++counter)` retry loop inside `ecdsa_sign_inner`. -/
@@ -111,11 +120,10 @@ inductive InnerLoopExit where
   | attemptCopyFailed
   | succeeded (nonce : Bytes 32) (res : Bytes 66)
 
-/-- Combined outcome of `ecdsa_sign_inner` after `ret &= valid`, masking, and secret clearing. -/
+/-- Combined value outcome of `ecdsa_sign_inner` after `ret &= valid` and masking. -/
 structure InnerOutcome where
   ret : Bool
   output : Bytes 65
-  secretsCleared : Bool
 
 /-- Single attempt of `ecdsa_sign_inner`'s retry loop at public counter `c : UInt32`,
 combining `noncefp` and `secp_lean_ecdsa_attempt` + `copy_result`. -/
@@ -176,28 +184,28 @@ def innerRetrySpec {σ Obs : Type} {frame : FrameRel σ} {es : EcdsaSpec}
         frame.trans (nc.frameKept _ _ _ _ _ _ _ _ hnc)
           (ac.frameKept _ _ _ _ _ _ _ _ hac)⟩
 
-/-- Epilogue of `ecdsa_sign_inner`: `ret &= valid`, constant-time 65-byte masking,
-and stack secret clearing (`nonce`, `result`, `message_copy`). -/
+/-- Epilogue value of `ecdsa_sign_inner`: `ret &= valid` and constant-time 65-byte masking. -/
 def innerEpilogue (valid : Bool) (exit : InnerLoopExit) : InnerOutcome :=
   match exit with
-  | .nonceFailed => ⟨false, zeroBytes 65, true⟩
-  | .attemptCopyFailed => ⟨false, zeroBytes 65, true⟩
+  | .nonceFailed => ⟨false, zeroBytes 65⟩
+  | .attemptCopyFailed => ⟨false, zeroBytes 65⟩
   | .succeeded _ res =>
       let keep := valid
-      ⟨keep, maskBytes keep (payload65Of66 res), true⟩
+      ⟨keep, maskBytes keep (payload65Of66 res)⟩
 
 /-- Claim-review contract for `ecdsa_sign_inner`:
 - When `ret = true`: the secret key is valid (`es.secretValid sk = true`), there exists
   a winning nonce at counter `c = UInt32.ofNat k` satisfying `nc.spec`, and `output`
   satisfies `es.attemptValid`.
 - When `ret = false`: `output` is all-zero (`zeroBytes 65`).
-- In all cases: stack secrets are cleared and `frame.rel s t` holds. -/
+- In all cases: the final state `t : σ` satisfies the state-level clearing predicate
+  `cleared t` and `frame.rel s t` holds. -/
 def EcdsaSignInnerContract {σ Obs : Type} {frame : FrameRel σ} (es : EcdsaSpec)
-    (nc : NonceCalleeContract σ Obs frame)
+    (nc : NonceCalleeContract σ Obs frame) (cleared : σ → Prop)
     (ctx : Bytes 200) (msg : Bytes 32) (sk : Bytes 32) (nd : Option (Bytes 32))
     (k : Nat) (s t : σ) (out : InnerOutcome) : Prop :=
   frame.rel s t ∧
-  out.secretsCleared = true ∧
+  cleared t ∧
   (out.ret = true →
     es.secretValid sk = true ∧
     ∃ nonce, nc.spec msg sk nd (UInt32.ofNat k) nonce ∧
@@ -205,18 +213,23 @@ def EcdsaSignInnerContract {σ Obs : Type} {frame : FrameRel σ} (es : EcdsaSpec
   (out.ret = false → out.output = zeroBytes 65)
 
 /-- Composition theorem for `ecdsa_sign_inner`: any terminating retry-loop run over
-callees satisfying `nc` and `ac`, followed by `innerEpilogue`, satisfies
-`EcdsaSignInnerContract`. -/
+callees satisfying `nc` and `ac`, followed by `innerEpilogue` and a stack-clearing
+epilogue `cc`, satisfies `EcdsaSignInnerContract`. -/
 theorem ecdsa_sign_inner_of_callees {σ Obs : Type} {frame : FrameRel σ} {es : EcdsaSpec}
+    {cleared : σ → Prop}
     (nc : NonceCalleeContract σ Obs frame)
     (ac : AttemptCalleeContract σ Obs frame es)
+    (cc : ClearCalleeContract σ frame cleared)
     (ctx : Bytes 200) (msg : Bytes 32) (sk : Bytes 32) (nd : Option (Bytes 32))
-    {k : Nat} {s t : σ} {exit : InnerLoopExit} {os : List (Obs × Option Obs)}
-    (hrun : RetryLoop.Run (innerRetrySpec nc ac ctx msg sk nd) 0 k s t exit os) :
-    EcdsaSignInnerContract es nc ctx msg sk nd k s t (innerEpilogue (es.secretValid sk) exit) := by
-  have ⟨hpost, hfr⟩ := RetryLoop.sound (spec := innerRetrySpec nc ac ctx msg sk nd) trivial hrun
-  refine ⟨hfr, ?_, ?_, ?_⟩
-  · cases exit <;> rfl
+    {k : Nat} {s mid t : σ} {exit : InnerLoopExit} {os : List (Obs × Option Obs)}
+    (hrun : RetryLoop.Run (innerRetrySpec nc ac ctx msg sk nd) 0 k s mid exit os)
+    (hclr : cc.step mid t) :
+    EcdsaSignInnerContract es nc cleared ctx msg sk nd k s t
+      (innerEpilogue (es.secretValid sk) exit) := by
+  have ⟨hpost, hfr1⟩ := RetryLoop.sound (spec := innerRetrySpec nc ac ctx msg sk nd) trivial hrun
+  have hfr2 := cc.frameKept mid t hclr
+  have hcl := cc.establishes mid t hclr
+  refine ⟨frame.trans hfr1 hfr2, hcl, ?_, ?_⟩
   · intro hret
     cases exit with
     | nonceFailed => cases hret
@@ -239,23 +252,22 @@ theorem ecdsa_sign_inner_of_callees {σ Obs : Type} {frame : FrameRel σ} {es : 
 
 /-! ## `secp256k1_ecdsa_sign` Top-Level E1 Contract (with FR0 Self-Verification) -/
 
-/-- Final outcome of `secp256k1_ecdsa_sign`. -/
+/-- Final value outcome of `secp256k1_ecdsa_sign`. -/
 structure SignOutcome where
   ret : Bool
   sig : Bytes 64
-  stackCleared : Bool
 
-/-- Claim-review contract for `secp256k1_ecdsa_sign` (FR0 + frame + zero-on-failure):
+/-- Claim-review contract for `secp256k1_ecdsa_sign` (FR0 + frame + zero-on-failure + state clearing):
 - If `ret = true`: secret key is valid, the 64-byte signature is FR0-verified
   (`es.verifySound sk msg sig`), and it came from a valid attempt with a nonce satisfying `nc.spec`.
 - If `ret = false`: `sig` is all-zero (`zeroBytes 64`).
-- In all cases: stack buffers are cleared and `frame.rel s t` holds. -/
+- In all cases: the final state `t : σ` satisfies `cleared t` and `frame.rel s t` holds. -/
 def EcdsaSignContract {σ Obs : Type} {frame : FrameRel σ} (es : EcdsaSpec)
-    (nc : NonceCalleeContract σ Obs frame)
+    (nc : NonceCalleeContract σ Obs frame) (cleared : σ → Prop)
     (ctx : Bytes 200) (msg : Bytes 32) (sk : Bytes 32) (nd : Option (Bytes 32))
     (k : Nat) (s t : σ) (out : SignOutcome) : Prop :=
   frame.rel s t ∧
-  out.stackCleared = true ∧
+  cleared t ∧
   (out.ret = true →
     es.secretValid sk = true ∧
     es.verifySound sk msg out.sig ∧
@@ -264,38 +276,46 @@ def EcdsaSignContract {σ Obs : Type} {frame : FrameRel σ} (es : EcdsaSpec)
       es.attemptValid ctx sk msg nonce out65) ∧
   (out.ret = false → out.sig = zeroBytes 64)
 
-/-- Composition theorem for `secp256k1_ecdsa_sign`: composing `ecdsa_sign_inner`
-with FR0 post-sign self-verification (`vc`) yields `EcdsaSignContract`. -/
+/-- Composition theorem for `secp256k1_ecdsa_sign`: composing `ecdsa_sign_inner`,
+FR0 post-sign self-verification (`vc`), and final stack clearing (`ccSign`) yields
+`EcdsaSignContract`. -/
 theorem ecdsa_sign_of_callees {σ Obs : Type} {frame : FrameRel σ} {es : EcdsaSpec}
+    {innerCleared signCleared : σ → Prop}
     (nc : NonceCalleeContract σ Obs frame)
     (ac : AttemptCalleeContract σ Obs frame es)
+    (ccInner : ClearCalleeContract σ frame innerCleared)
     (vc : VerifyKeyCalleeContract σ Obs frame es)
+    (ccSign : ClearCalleeContract σ frame signCleared)
     (ctx : Bytes 200) (msg : Bytes 32) (sk : Bytes 32) (nd : Option (Bytes 32))
-    {k : Nat} {s mid t : σ} {exit : InnerLoopExit} {os : List (Obs × Option Obs)}
+    {k : Nat} {s s1 s2 s3 t : σ} {exit : InnerLoopExit} {os : List (Obs × Option Obs)}
     {vok : Bool} {ov : Obs}
-    (hinner : RetryLoop.Run (innerRetrySpec nc ac ctx msg sk nd) 0 k s mid exit os)
+    (hinner : RetryLoop.Run (innerRetrySpec nc ac ctx msg sk nd) 0 k s s1 exit os)
+    (hclrInner : ccInner.step s1 s2)
     (hver :
       let io := innerEpilogue (es.secretValid sk) exit
-      (io.ret = true → vc.step sk msg (sig64Of65 io.output) mid t vok ov) ∧
-      (io.ret = false → t = mid ∧ vok = false)) :
+      (io.ret = true → vc.step sk msg (sig64Of65 io.output) s2 s3 vok ov) ∧
+      (io.ret = false → s3 = s2 ∧ vok = false))
+    (hclrSign : ccSign.step s3 t) :
     let io := innerEpilogue (es.secretValid sk) exit
     let finalRet := io.ret && vok
     let finalSig := maskBytes finalRet (sig64Of65 io.output)
-    EcdsaSignContract es nc ctx msg sk nd k s t ⟨finalRet, finalSig, true⟩ := by
+    EcdsaSignContract es nc signCleared ctx msg sk nd k s t ⟨finalRet, finalSig⟩ := by
   intro io finalRet finalSig
-  have ⟨hfr1, _, hok1, _⟩ := ecdsa_sign_inner_of_callees nc ac ctx msg sk nd hinner
+  have ⟨hfr1, _, hok1, _⟩ := ecdsa_sign_inner_of_callees nc ac ccInner ctx msg sk nd hinner hclrInner
+  have hfrClr := ccSign.frameKept s3 t hclrSign
+  have hclSign := ccSign.establishes s3 t hclrSign
   cases hio : io.ret with
   | false =>
-    have ⟨ht, hv⟩ := hver.2 hio
-    subst ht
-    refine ⟨hfr1, rfl, ?_, ?_⟩
+    have ⟨hs3, hv⟩ := hver.2 hio
+    subst hs3
+    refine ⟨frame.trans hfr1 hfrClr, hclSign, ?_, ?_⟩
     · intro h; simp [finalRet, hio] at h
     · intro _; simp [finalSig, finalRet, hio, maskBytes]
   | true =>
     have hstep := hver.1 hio
     have hfr2 := vc.frameKept _ _ _ _ _ _ _ hstep
     have hveq := vc.sound _ _ _ _ _ _ _ hstep
-    refine ⟨frame.trans hfr1 hfr2, rfl, ?_, ?_⟩
+    refine ⟨frame.trans (frame.trans hfr1 hfr2) hfrClr, hclSign, ?_, ?_⟩
     · intro hret
       have hvtrue : vok = true := by simpa [finalRet, hio] using hret
       have hvsound : es.verifySound sk msg (sig64Of65 io.output) :=
