@@ -173,5 +173,47 @@ class WalkGenEncodingTests(unittest.TestCase):
                     f"Rule 10 violation: emitted Lean contains banned token {tok!r}",
                 )
 
+
+    def test_envelope_sys_and_stp_post_blocks(self):
+        import re
+        from walk_gen.emit_block import can_emit_blocks, render_blocks
+        from walk_gen.encodings import decode
+        from walk_gen.kernel_encodings import ALL_ENCODINGS
+        from walk_gen.render import EmitConfig, Span
+        # Representative ct_ecdsa_sign_envelope sequence:
+        # mrs x16, dit; msr dit, #1; msr ssbs, #0; sb; bl 0;
+        # stp xzr, xzr, [x1], #16; subs x2, x2, #16; b.ne -8;
+        # msr dit, x16; msr ssbs, #1; sb; ret; sb (unreachable trailing)
+        words = [
+            0xd53b42b0,  # mrs x16, dit
+            0xd503415f,  # msr dit, #1
+            0xd503403f,  # msr ssbs, #0
+            0xd50330ff,  # sb
+            0x94000000,  # bl 0
+            0xa8817c3f,  # stp xzr, xzr, [x1], #16
+            0xf1004042,  # subs x2, x2, #16
+            0x54ffffc1,  # b.ne -8
+            0xd51b42b0,  # msr dit, x16
+            0xd503413f,  # msr ssbs, #1
+            0xd50330ff,  # sb
+            0xd65f03c0,  # ret
+            0xd50330ff,  # trailing sb after ret
+        ]
+        rows = [decode("env", i, w, encodings=ALL_ENCODINGS, allow_dit_sys=True) for i, w in enumerate(words)]
+        self.assertTrue(can_emit_blocks(rows))
+        cfg = EmitConfig(ns="Test.Env", import_prefix="Test.Env")
+        span = Span("Env", "env", len(rows), len(rows), "T", "t", "")
+        lean = render_blocks(cfg, span, 0, rows)
+        self.assertIn("import CertiFFI.Card.Walk.OpStepSys", lean)
+        self.assertIn("Region.SysContract", lean)
+        self.assertIn("stepMrsDitSys ", lean)
+        self.assertIn("stepMsrImmDitSys ", lean)
+        self.assertIn("stepMsrImmSsbsSys ", lean)
+        self.assertIn("stepSbSys ", lean)
+        self.assertIn("stepStpPost ", lean)
+        self.assertIn("stepMsrDitSys ", lean)
+        for tok in ("bv_decide", "native_decide", "ofReduceBool", "sorry", "admit", "unsafe", "axiom"):
+            self.assertIsNone(re.search(rf"\b{re.escape(tok)}\b", lean))
+
 if __name__ == "__main__":
     unittest.main()

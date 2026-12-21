@@ -59,7 +59,8 @@ def split_basic_blocks(rows) -> List[BasicBlock]:
         elif last.flow == "jump" and last.tag == "jump" and last.targets:
             blocks.append(BasicBlock(len(blocks), start, end, "jump", last.targets[0]))
         elif last.flow == "next":
-            blocks.append(BasicBlock(len(blocks), start, end, "fall", None))
+            if end < n:
+                blocks.append(BasicBlock(len(blocks), start, end, "fall", None))
         else:
             if end - 1 > start:
                 blocks.append(BasicBlock(len(blocks), start, end - 1, "fall", None))
@@ -76,11 +77,15 @@ SUPPORTED_BLOCK_TAGS = frozenset({
     "bfm", "sbfm", "ubfm", "lsrv",
     "adc", "adcs", "sbc", "sbcs",
     "csel", "csinc", "csinv", "csneg",
-    "ldp", "stp", "stpPre", "ldpPost",
+    "ldp", "stp", "stpPre", "stpPost", "ldpPost",
     "ldrU", "ldur", "strU", "stur", "ldrPost", "strPost",
     "ldrbU", "strbU", "ldrbPost", "strbPost",
     "condBranch", "cbz", "jump",
+    "sb", "mrs", "msr", "msrImm",
 })
+
+SYS_BLOCK_TAGS = frozenset({"sb", "mrs", "msr", "msrImm"})
+OPSTEPSYS_TAGS = frozenset({"stpPost", "sb", "mrs", "msr", "msrImm"})
 
 
 def can_emit_blocks(rows) -> bool:
@@ -91,6 +96,14 @@ def can_emit_blocks(rows) -> bool:
             if r.tag not in SUPPORTED_BLOCK_TAGS:
                 return False
             if r.tag in ("stpPre", "ldpPost") and not (r.fields[0] == 1 and r.fields[3] == 31):
+                return False
+            if r.tag == "stpPost" and r.fields[0] != 1:
+                return False
+            if r.tag == "mrs" and r.fields[:5] != (1, 3, 4, 2, 5):
+                return False
+            if r.tag == "msr" and r.fields[:5] != (1, 3, 4, 2, 5):
+                return False
+            if r.tag == "msrImm" and not (r.fields[0] == 3 and r.fields[2] in (1, 2)):
                 return False
     return True
 
@@ -118,6 +131,9 @@ def _needs_concrete_entry_flags(rows, start: int, end: int) -> bool:
 def _emit_step_info(
     k: int, i: int, row, g_expr: str, sp_expr: str, fl_expr: str, fl_is_some: bool, V_expr: str,
     has_bl: bool = False,
+    dit_expr: str = "dit",
+    ssbs_expr: str = "ssbs",
+    has_msr_imm: bool = False,
 ):
     """Describe instruction `i` inside block `k`.
     Returns:
@@ -136,6 +152,9 @@ def _emit_step_info(
     sp_rhs: Optional[str] = None
     fl_rhs: Optional[str] = None
     V_rhs: Optional[str] = None
+    dit_rhs: Optional[str] = None
+    ssbs_rhs: Optional[str] = None
+    is_sys_step: bool = False
     fl_some_out = fl_is_some
 
     def pc_i():
@@ -445,6 +464,69 @@ def _emit_step_info(
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} "
             f"{dk} {dk} rfl rfl {ok_acc}.hSp_{i} {ok_acc}.hWr_{i} {ok_acc}.hAl_{i}"
         )
+    elif tag == "stpPost":
+        sf, imm7, rt2, rn, rt = f
+        assert sf == 1
+        va_expr = f"(baseOf {g_expr} {sp_expr} {_bv(rn, 5)})"
+        if rn == 31:
+            ok_fields.append((f"hSp_{i}", f"stackOK {sp_expr} {_bv(rn, 5)}"))
+            sp_rhs = f"{va_expr} + LoadStore.StpPost.offset ({ctor})"
+        else:
+            g_rhs = f"{g_expr}.setIfInBounds {rn} ({va_expr} + LoadStore.StpPost.offset ({ctor}))"
+        ok_fields.append((f"hWr_{i}", f"WriteNormalOK E s₀ {va_expr} 16"))
+        ok_fields.append((f"hAl_{i}", f"Mem.Store.isAligned {va_expr} 8 = true"))
+        V_rhs = (
+            f"patch {V_expr} {va_expr} 16 (fun j => "
+            f"(KitStp.stpLE (IsaWitness.Forms.Impl.LdstKit.storeData 64 {_bv(rt, 5)} (KitL1.onGpr {g_expr})) "
+            f"(IsaWitness.Forms.Impl.LdstKit.storeData 64 {_bv(rt2, 5)} (KitL1.onGpr {g_expr}))).extractLsb' (8 * j) 8)"
+        )
+        step = lambda ok_acc, nxt, _ctor=ctor, _rn=rn: (
+            f"stepStpPost good det ({_ctor}) {code_i()} {code_nxt(nxt)} "
+            f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} "
+            f"{dk} {dk} rfl "
+            + (f"{ok_acc}.hSp_{i}" if _rn == 31 else "(fun h => by cases h)")
+            + f" {ok_acc}.hWr_{i} {ok_acc}.hAl_{i}"
+        )
+    elif tag == "sb":
+        is_sys_step = True
+        ok_fields.append((f"hFeatSb_{i}", "featureAt s₀.regs .FEAT_SB = true"))
+        step = lambda ok_acc, nxt: (
+            f"stepSbSys good det {code_i()} {code_nxt(nxt)} (by decide) {hnext_pf()} {dk} {dk} {ok_acc}.hFeatSb_{i}"
+        )
+    elif tag == "mrs":
+        o0, op1, crn, crm, op2, rt = f
+        assert (o0, op1, crn, crm, op2) == (1, 3, 4, 2, 5)
+        is_sys_step = True
+        if rt < 31:
+            g_rhs = f"{g_expr}.setIfInBounds {rt} (0#39 +++ {dit_expr} +++ 0#24)"
+        step = lambda ok_acc, nxt, _rt=rt: (
+            f"stepMrsDitSys good det {_bv(_rt, 5)} {code_i()} {code_nxt(nxt)} (by decide) {hnext_pf()} {dk} {dk}"
+        )
+    elif tag == "msrImm":
+        op1, crm, op2 = f
+        is_sys_step = True
+        if (op1, op2) == (3, 2):
+            ok_fields.append((f"hFeatDit_{i}", "featureAt s₀.regs .FEAT_DIT = true"))
+            dit_rhs = f"Sail.BitVec.access {_bv(crm, 4)} 0"
+            step = lambda ok_acc, nxt, _crm=crm: (
+                f"stepMsrImmDitSys good det {_bv(_crm, 4)} {code_i()} {code_nxt(nxt)} (by decide) {hnext_pf()} {dk} {dk} {ok_acc}.hFeatDit_{i}"
+            )
+        elif (op1, op2) == (3, 1):
+            ok_fields.append((f"hFeatSsbs_{i}", "featureAt s₀.regs .FEAT_SSBS = true"))
+            ssbs_rhs = f"Sail.BitVec.access {_bv(crm, 4)} 0"
+            step = lambda ok_acc, nxt, _crm=crm: (
+                f"stepMsrImmSsbsSys good det {_bv(_crm, 4)} {code_i()} {code_nxt(nxt)} (by decide) {hnext_pf()} {dk} {dk} {ok_acc}.hFeatSsbs_{i}"
+            )
+        else:
+            raise NotImplementedError(f"msrImm {f}")
+    elif tag == "msr":
+        o0, op1, crn, crm, op2, rt = f
+        assert (o0, op1, crn, crm, op2) == (1, 3, 4, 2, 5)
+        is_sys_step = True
+        dit_rhs = f"BitVec.setWidth 1 (Sail.BitVec.join1 [Sail.BitVec.access (KitL1.rd64G {_bv(rt, 5)} {g_expr}) 24])"
+        step = lambda ok_acc, nxt, _rt=rt: (
+            f"stepMsrDitSys good det {_bv(_rt, 5)} {code_i()} {code_nxt(nxt)} (by decide) {hnext_pf()} {dk} {dk}"
+        )
     elif tag == "ldpPost":
         sf, imm7, rt2, rn, rt = f
         assert sf == 1 and rn == 31
@@ -719,6 +801,9 @@ def _emit_step_info(
         "sp_rhs": sp_rhs,
         "fl_rhs": fl_rhs,
         "V_rhs": V_rhs,
+        "dit_rhs": dit_rhs,
+        "ssbs_rhs": ssbs_rhs,
+        "is_sys_step": is_sys_step,
         "fl_is_some_out": fl_some_out,
         "step": step,
     }
@@ -727,11 +812,14 @@ def _emit_step_info(
 def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
     """Emit `<Fn>Blocks.lean`: per-basic-block `Region.Contract` + O(1)-AST symbolic state transformers."""
     blocks = split_basic_blocks(rows)
+    all_idxs = [i for blk in blocks for i in range(blk.start, blk.end)]
+    uses_opstepsys = any(rows[i].tag in OPSTEPSYS_TAGS for i in all_idxs)
+    has_sys_ops = any(rows[i].tag in SYS_BLOCK_TAGS for i in all_idxs)
+    non_sys_idxs = [i for i in all_idxs if rows[i].tag not in SYS_BLOCK_TAGS]
     imports = [
         cfg.import_prefix + "." + span.name,
-        "CertiFFI.Card.Walk.OpStepMem",
+        "CertiFFI.Card.Walk.OpStepSys" if uses_opstepsys else "CertiFFI.Card.Walk.OpStepMem",
     ]
-    all_idxs = [i for blk in blocks for i in range(blk.start, blk.end)]
     body = [
         f"open {cfg.ns}.{span.name}",
         "open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep",
@@ -750,15 +838,28 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
             else "def CodeAt (E : Env) (base : BitVec 64) : Prop := ∀ i < count, E.code (pcAt base i) (words i)"
         ),
         "",
-        "private theorem all_word_ok :",
-        "    blockIndices.all (fun i => wordContinuesOk (words i) && CardNoRetry.NonRaiserWord (words i)) = true := by",
-        "  decide +kernel",
-        "",
+        *(
+            [
+                f"abbrev nonSysIndices : List Nat := {non_sys_idxs}",
+                "private theorem all_word_ok :",
+                "    nonSysIndices.all (fun i => wordContinuesOk (words i) && CardNoRetry.NonRaiserWord (words i)) = true := by",
+                "  decide +kernel",
+                "",
+            ]
+            if has_sys_ops
+            else [
+                "private theorem all_word_ok :",
+                "    blockIndices.all (fun i => wordContinuesOk (words i) && CardNoRetry.NonRaiserWord (words i)) = true := by",
+                "  decide +kernel",
+                "",
+            ]
+        ),
     ]
 
     has_bl = any(r.tag == "bl" for r in rows)
     for blk in blocks:
         k = blk.idx
+        is_sys_blk = any(rows[i].tag in SYS_BLOCK_TAGS for i in range(blk.start, blk.end))
         concrete_fl = _needs_concrete_entry_flags(rows, blk.start, blk.end)
         fl_ty = "BitVec 4" if concrete_fl else "Option (BitVec 4)"
         fl_init_term = "some fl" if concrete_fl else "fl"
@@ -767,10 +868,14 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
 
         # First pass: collect all mem_params so every per-step def shares a uniform signature.
         g_cur, sp_cur, fl_cur, fl_some, V_cur = "g", "sp", "fl", concrete_fl, "V"
+        dit_cur, ssbs_cur = "dit", "ssbs"
         all_mem_params: List[Tuple[str, str]] = []
         raw_steps = []
         for i in range(blk.start, body_end):
-            info = _emit_step_info(k, i, rows[i], g_cur, sp_cur, fl_cur, fl_some, V_cur, has_bl=has_bl)
+            info = _emit_step_info(
+                k, i, rows[i], g_cur, sp_cur, fl_cur, fl_some, V_cur,
+                has_bl=has_bl, dit_expr=dit_cur, ssbs_expr=ssbs_cur, has_msr_imm=False,
+            )
             all_mem_params.extend(info["mem_params"])
             raw_steps.append((i, info))
             if info["g_rhs"] is not None:
@@ -782,19 +887,32 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
             fl_some = info["fl_is_some_out"]
             if info["V_rhs"] is not None:
                 V_cur = f"b{k}_V_{i+1}"
+            if info["dit_rhs"] is not None:
+                dit_cur = f"b{k}_dit_{i+1}"
+            if info["ssbs_rhs"] is not None:
+                ssbs_cur = f"b{k}_ssbs_{i+1}"
 
         mem_binders = "".join(f" ({n} : {t})" for n, t in all_mem_params)
         mem_args = "".join(f" {n}" for n, _ in all_mem_params)
-        base_binders = f"(base : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64) (fl : {fl_ty}) (V : Bytes){mem_binders}"
-        base_args = f"base g sp fl V{mem_args}"
+        if is_sys_blk:
+            base_binders = f"(base : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64) (fl : {fl_ty}) (dit ssbs : BitVec 1) (V : Bytes){mem_binders}"
+            base_args = f"base g sp fl dit ssbs V{mem_args}"
+        else:
+            base_binders = f"(base : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64) (fl : {fl_ty}) (V : Bytes){mem_binders}"
+            base_args = f"base g sp fl V{mem_args}"
 
         # Second pass: emit named O(1) defs with full application arguments!
         g_expr, sp_expr, fl_expr, fl_some, V_expr = "g", "sp", "fl", concrete_fl, "V"
+        dit_expr, ssbs_expr = "dit", "ssbs"
         steps_info = []
         ok_fields_all: List[Tuple[str, str]] = []
         for i in range(blk.start, body_end):
-            pre_state = (g_expr, sp_expr, f"(some {fl_expr})" if (fl_some and fl_expr != "none") else fl_expr, V_expr)
-            info = _emit_step_info(k, i, rows[i], g_expr, sp_expr, fl_expr, fl_some, V_expr, has_bl=has_bl)
+            fl_pre = f"(some {fl_expr})" if (fl_some and fl_expr != "none") else fl_expr
+            pre_state = (g_expr, sp_expr, fl_pre, dit_expr, ssbs_expr, V_expr) if is_sys_blk else (g_expr, sp_expr, fl_pre, V_expr)
+            info = _emit_step_info(
+                k, i, rows[i], g_expr, sp_expr, fl_expr, fl_some, V_expr,
+                has_bl=has_bl, dit_expr=dit_expr, ssbs_expr=ssbs_expr, has_msr_imm=False,
+            )
             ok_fields_all.extend(info["ok_fields"])
             if info["g_rhs"] is not None:
                 body.append(f"def b{k}_g_{i+1} {base_binders} : Vector (BitVec 64) 31 :=\n  {info['g_rhs']}")
@@ -812,17 +930,32 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
             if info["V_rhs"] is not None:
                 body.append(f"def b{k}_V_{i+1} {base_binders} : Bytes :=\n  {info['V_rhs']}")
                 V_expr = f"(b{k}_V_{i+1} {base_args})"
-            post_state = (g_expr, sp_expr, f"(some {fl_expr})" if (fl_some and fl_expr != "none") else fl_expr, V_expr)
+            if info["dit_rhs"] is not None:
+                body.append(f"def b{k}_dit_{i+1} {base_binders} : BitVec 1 :=\n  {info['dit_rhs']}")
+                dit_expr = f"(b{k}_dit_{i+1} {base_args})"
+            if info["ssbs_rhs"] is not None:
+                body.append(f"def b{k}_ssbs_{i+1} {base_binders} : BitVec 1 :=\n  {info['ssbs_rhs']}")
+                ssbs_expr = f"(b{k}_ssbs_{i+1} {base_args})"
+            fl_post = f"(some {fl_expr})" if (fl_some and fl_expr != "none") else fl_expr
+            post_state = (g_expr, sp_expr, fl_post, dit_expr, ssbs_expr, V_expr) if is_sys_blk else (g_expr, sp_expr, fl_post, V_expr)
             steps_info.append((i, info, pre_state, post_state))
 
         body.append("")
         fl_ret_term = "none" if blk.kind in ("cbz", "jump") else (f"(some {fl_expr})" if (fl_some and fl_expr != "none") else fl_expr)
-        body.extend([
-            f"/-- Symbolic post-state of basic block {k} (`[{blk.start} .. {body_end})`). -/",
-            f"def block{k}_out {base_binders} : StateSnap :=",
-            f"  ⟨{g_expr}, {sp_expr}, {fl_ret_term}, {V_expr}⟩",
-            "",
-        ])
+        if is_sys_blk:
+            body.extend([
+                f"/-- Symbolic post-state of system basic block {k} (`[{blk.start} .. {body_end})`). -/",
+                f"def block{k}_out {base_binders} : SysSnap :=",
+                f"  ⟨{g_expr}, {sp_expr}, {fl_ret_term}, {dit_expr}, {ssbs_expr}, {V_expr}⟩",
+                "",
+            ])
+        else:
+            body.extend([
+                f"/-- Symbolic post-state of basic block {k} (`[{blk.start} .. {body_end})`). -/",
+                f"def block{k}_out {base_binders} : StateSnap :=",
+                f"  ⟨{g_expr}, {sp_expr}, {fl_ret_term}, {V_expr}⟩",
+                "",
+            ])
 
         # Structure Block{k}Ok with O(1) named fields
         body.extend([
@@ -836,22 +969,35 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
             body.append("  trivial : True := trivial")
         body.append("")
 
+        c_ty = "Region.SysContract" if is_sys_blk else "Contract"
+        c_seq = "Region.SysContract.seq" if is_sys_blk else "Contract.seq"
+
+        def _fmt_st(st) -> str:
+            if is_sys_blk:
+                return f"(atSysState s₀ {st[0]} {st[1]} {st[2]} {st[3]} {st[4]} {st[5]})"
+            return f"(atState s₀ {st[0]} {st[1]} {st[2]} {st[3]})"
+
+        def _fmt_term(info, i: int) -> str:
+            raw = info["step"]("hOk", i + 1)
+            if is_sys_blk and not info["is_sys_step"]:
+                return f"toSysContract ({raw})"
+            return raw
+
         def _emit_steps(chunk) -> List[str]:
             lines: List[str] = []
             prev_c: Optional[str] = None
             for idx_s, (i, info, pre_st, post_st) in enumerate(chunk):
-                term = info["step"]("hOk", i + 1)
+                term = _fmt_term(info, i)
                 sname = f"s_{idx_s}"
                 cname = f"c_{idx_s}"
                 lines.append(
-                    f"  have {sname} : Contract E (pcAt base {i}) (pcAt base {i+1}) "
-                    f"(atState s₀ {pre_st[0]} {pre_st[1]} {pre_st[2]} {pre_st[3]}) "
-                    f"(atState s₀ {post_st[0]} {post_st[1]} {post_st[2]} {post_st[3]}) := {term}"
+                    f"  have {sname} : {c_ty} E (pcAt base {i}) (pcAt base {i+1}) "
+                    f"{_fmt_st(pre_st)} {_fmt_st(post_st)} := {term}"
                 )
                 if prev_c is None:
                     prev_c = sname
                 else:
-                    lines.append(f"  have {cname} := Contract.seq {prev_c} {sname}")
+                    lines.append(f"  have {cname} := {c_seq} {prev_c} {sname}")
                     prev_c = cname
             assert prev_c is not None
             lines.append(f"  exact {prev_c}")
@@ -870,9 +1016,9 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
                     f"private theorem {seg_name} (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)",
                     f"    {base_binders}",
                     f"    (hCode : CodeAt E base) (hOk : Block{k}Ok E s₀ {base_args}) :",
-                    f"    Contract E (pcAt base {i0}) (pcAt base {i1 + 1})",
-                    f"      (atState s₀ {pre0[0]} {pre0[1]} {pre0[2]} {pre0[3]})",
-                    f"      (atState s₀ {post1[0]} {post1[1]} {post1[2]} {post1[3]}) := by",
+                    f"    {c_ty} E (pcAt base {i0}) (pcAt base {i1 + 1})",
+                    f"      {_fmt_st(pre0)}",
+                    f"      {_fmt_st(post1)} := by",
                     *_emit_steps(chunk),
                     "",
                 ])
@@ -887,50 +1033,61 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
                     if prev_c is None:
                         lines.append(f"  have {cname} := {call}")
                     else:
-                        lines.append(f"  have {cname} := Contract.seq {prev_c} ({call})")
+                        lines.append(f"  have {cname} := {c_seq} {prev_c} ({call})")
                     prev_c = cname
                 if final_step_code is not None:
-                    lines.append(f"  exact Contract.seq {prev_c} ({final_step_code})")
+                    lines.append(f"  exact {c_seq} {prev_c} ({final_step_code})")
                 else:
                     lines.append(f"  exact {prev_c}")
                 return lines
             lines = []
             prev_c = None
             for idx_s, (i, info, pre_st, post_st) in enumerate(steps_info):
-                term = info["step"]("hOk", i + 1)
+                term = _fmt_term(info, i)
                 sname = f"s_{idx_s}"
                 cname = f"c_{idx_s}"
                 lines.append(
-                    f"  have {sname} : Contract E (pcAt base {i}) (pcAt base {i+1}) "
-                    f"(atState s₀ {pre_st[0]} {pre_st[1]} {pre_st[2]} {pre_st[3]}) "
-                    f"(atState s₀ {post_st[0]} {post_st[1]} {post_st[2]} {post_st[3]}) := {term}"
+                    f"  have {sname} : {c_ty} E (pcAt base {i}) (pcAt base {i+1}) "
+                    f"{_fmt_st(pre_st)} {_fmt_st(post_st)} := {term}"
                 )
                 if prev_c is None:
                     prev_c = sname
                 else:
-                    lines.append(f"  have {cname} := Contract.seq {prev_c} {sname}")
+                    lines.append(f"  have {cname} := {c_seq} {prev_c} {sname}")
                     prev_c = cname
             if final_step_code is not None:
                 if prev_c is None:
                     lines.append(f"  exact {final_step_code}")
                 else:
-                    lines.append(f"  exact Contract.seq {prev_c} ({final_step_code})")
+                    lines.append(f"  exact {c_seq} {prev_c} ({final_step_code})")
             else:
                 assert prev_c is not None
                 lines.append(f"  exact {prev_c}")
             return lines
 
         if blk.kind == "fall":
-            body.extend([
-                f"/-- Machine-side `Region.Contract` for straight-line basic block {k} (`[{blk.start} .. {blk.end})`). -/",
-                f"theorem block{k} (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)",
-                f"    {base_binders}",
-                f"    (hCode : CodeAt E base) (hOk : Block{k}Ok E s₀ {base_args}) :",
-                f"    Contract E (pcAt base {blk.start}) (pcAt base {blk.end})",
-                f"      (atState s₀ g sp {fl_init_term} V) (atSnap s₀ (block{k}_out {base_args})) := by",
-                *_emit_chain(),
-                "",
-            ])
+            if is_sys_blk:
+                body.extend([
+                    f"/-- Machine-side `Region.SysContract` for straight-line system basic block {k} (`[{blk.start} .. {blk.end})`). -/",
+                    f"theorem block{k} (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)",
+                    f"    {base_binders}",
+                    f"    (hCode : CodeAt E base) (hOk : Block{k}Ok E s₀ {base_args}) :",
+                    f"    Region.SysContract E (pcAt base {blk.start}) (pcAt base {blk.end})",
+                    f"      (atSysState s₀ g sp {fl_init_term} dit ssbs V) (atSysSnap s₀ (block{k}_out {base_args})) := by",
+                    *_emit_chain(),
+                    "",
+                ])
+            else:
+                body.extend([
+                    f"/-- Machine-side `Region.Contract` for straight-line basic block {k} (`[{blk.start} .. {blk.end})`). -/",
+                    f"theorem block{k} (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)",
+                    f"    {base_binders}",
+                    f"    (hCode : CodeAt E base) (hOk : Block{k}Ok E s₀ {base_args}) :",
+                    f"    Contract E (pcAt base {blk.start}) (pcAt base {blk.end})",
+                    f"      (atState s₀ g sp {fl_init_term} V) (atSnap s₀ (block{k}_out {base_args})) := by",
+                    *_emit_chain(),
+                    "",
+                ])
         elif blk.kind == "jump":
             assert blk.branch_target is not None
             bi = blk.end - 1

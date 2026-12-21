@@ -11,6 +11,7 @@
     "CertiFFI/Programs/Signer/Function/CTKernel/Gen/CtEcdsaAttemptCT1.lean",
     "CertiFFI/Programs/Signer/Function/CTKernel/Gen/CtEcdsaAttemptWalk.lean",
     "CertiFFI/Programs/Signer/Function/CTKernel/Gen/CtEcdsaSignEnvelope.lean",
+    "CertiFFI/Programs/Signer/Function/CTKernel/Gen/CtEcdsaSignEnvelopeBlocks.lean",
     "CertiFFI/Programs/Signer/Function/CTKernel/Gen/CtEcdsaSignEnvelopeCT1.lean",
     "CertiFFI/Programs/Signer/Function/CTKernel/Gen/CtEcdsaSignEnvelopeRegion.lean",
     "CertiFFI/Programs/Signer/Function/CTKernel/Gen/CtEcdsaSignInner.lean",
