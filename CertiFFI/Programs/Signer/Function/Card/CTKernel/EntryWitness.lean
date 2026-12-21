@@ -984,6 +984,14 @@ private theorem witness_accessOK :
     EntryY.AccessOK (ctFullScope witnessLayout witnessArgs) kernel witnessState :=
   patchGprSp_accessOK (bootAccess (bt := .ctKernel))
 
+/-- Retain the concrete indices for transport to other entry buffers. -/
+theorem witnessFacts :
+    CtSignX witnessLayout witnessArgs witnessImage (featureAt (seeReset witnessState).regs)
+      witnessSk witnessMsg none record kernel witnessState ∧
+    OnCore witnessState ∧ EntryY.AccessOK (ctFullScope witnessLayout witnessArgs) kernel witnessState :=
+  ⟨⟨witness_env, witness_entryU, witness_memOS, witness_resident⟩,
+   witness_onCore, witness_accessOK⟩
+
 /-- **D2934 Joint Witness (Non-Vacuity)**: `CtSignX`, `OnCore`, and `EntryY.AccessOK` over
 `ctFullScope L a` are jointly inhabited on a concrete GB10-shaped state. -/
 theorem ctSignEntryWitness :
@@ -994,8 +1002,7 @@ theorem ctSignEntryWitness :
   ⟨witnessLayout, witnessArgs, witnessImage,
    featureAt (seeReset witnessState).regs,
    witnessSk, witnessMsg, none, record, kernel, witnessState,
-   ⟨witness_env, witness_entryU, witness_memOS, witness_resident⟩,
-   witness_onCore, witness_accessOK⟩
+   witnessFacts⟩
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel
 end
