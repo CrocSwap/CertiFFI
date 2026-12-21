@@ -142,7 +142,6 @@ theorem access (E : Env) (s₀ : State) (addr : BitVec 64) (b : Bytes 64) (i : F
     (normal : ∀ k, k < 64 → IsaWitness.Release.Export.ReadReadyView.NormalLeaf
       (seeReset s₀) (addr + BitVec.ofNat 64 k))
     (low : addr.toNat + 64 ≤ 2 ^ 55)
-    (aligned : Mem.Store.isAligned (addr + BitVec.ofNat 64 (4 * i.val)) 4 = true)
     (write : WriteOK E s₀ (sp + BitVec.ofNat 64 (4 * i.val)) 4)
     (stack : Mem.Store.isAligned (sp + BitVec.ofNat 64 (4 * i.val)) 4 = true) :
     Block1Ok E s₀ base g sp fl V (inputLE b i) := by
@@ -158,7 +157,6 @@ theorem access (E : Env) (s₀ : State) (addr : BitVec 64) (b : Bytes 64) (i : F
     · change (addr + BitVec.ofNat 64 (4 * i.val)).toNat + 4 ≤ 2 ^ 55
       rw [BitVec.toNat_add, BitVec.toNat_ofNat]
       omega
-  · exact aligned
   · exact write
   · exact stack
 

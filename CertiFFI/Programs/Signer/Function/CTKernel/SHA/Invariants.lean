@@ -52,7 +52,6 @@ structure Requirements (E : Env) (base : BitVec 64) (c : Call) : Prop where
   dstNormal : Normal c.s₀ c.dst 32
   srcLow : c.src.toNat + 64 ≤ 2 ^ 55
   dstLow : c.dst.toNat + 32 ≤ 2 ^ 55
-  srcAlign : ∀ i, i < 16 → Mem.Store.isAligned (c.src + BitVec.ofNat 64 (4 * i)) 4 = true
   dstAlign : ∀ i, i < 4 → Mem.Store.isAligned (c.dst + BitVec.ofNat 64 (8 * i)) 8 = true
   dstWrite : ∀ i, i < 4 → WriteOK E c.s₀ (c.dst + BitVec.ofNat 64 (8 * i)) 8
   srcSep : ∀ i, i < 64 → Outside c (c.src + BitVec.ofNat 64 i)

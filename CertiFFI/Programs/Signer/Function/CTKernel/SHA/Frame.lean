@@ -62,7 +62,7 @@ theorem frame (q : BitVec 64) (outside : 304 ≤ (q - (sp - 304#64)).toNat) :
 structure Slots (E : Env) (s₀ : State) (p : BitVec 64) : Prop where
   stack : stackOK p 31#5
   write : ∀ i, i < 3 → WriteOK E s₀ (p + BitVec.ofNat 64 (256 + 16 * i)) 16
-  align : ∀ i, i < 3 → Mem.Store.isAligned (p + BitVec.ofNat 64 (256 + 16 * i)) 16 = true
+  align : ∀ i, i < 3 → Mem.Store.isAligned (p + BitVec.ofNat 64 (256 + 16 * i)) 8 = true
   normal : ∀ j, 256 ≤ j → j < 304 → IsaWitness.Release.Export.ReadReadyView.NormalLeaf
     (seeReset s₀) (p + BitVec.ofNat 64 j)
   bound : p.toNat + 304 ≤ 2 ^ 55
@@ -71,14 +71,20 @@ variable {E : Env} {s₀ : State}
 
 theorem access (h : Slots E s₀ (sp - 304#64)) :
     Block0Ok E s₀ base g sp fl V := by
+  have write (i : Nat) (hi : i < 3) :
+      WriteNormalOK E s₀ (sp - 304#64 + BitVec.ofNat 64 (256 + 16 * i)) 16 := by
+    refine ⟨h.write i hi, ?_⟩
+    intro j hj
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact h.normal _ (by omega) (by omega)
   constructor <;> simp [baseOf, allocated]
-  · exact h.write 0 (by decide)
+  · exact write 0 (by decide)
   · exact h.align 0 (by decide)
   · exact h.stack
-  · exact h.write 1 (by decide)
+  · exact write 1 (by decide)
   · exact h.align 1 (by decide)
   · exact h.stack
-  · exact h.write 2 (by decide)
+  · exact write 2 (by decide)
   · exact h.align 2 (by decide)
   · exact h.stack
 

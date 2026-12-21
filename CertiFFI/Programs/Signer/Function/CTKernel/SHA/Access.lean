@@ -30,7 +30,7 @@ theorem loadAccess (hr : Requirements E base c) (i : Fin 16) (h : Loading c i.va
     Block1Ok E c.s₀ base g sp fl V (inputLE c.msg i) := by
   have slots := h.1.slots hr
   refine Input.access _ _ _ _ _ _ _ _ _ i h.2 ?_ hr.srcNormal hr.srcLow
-    (hr.srcAlign i i.isLt) (slots.write i (by omega)) (slots.aligned i (by omega))
+    (slots.write i (by omega)) (slots.aligned i (by omega))
   intro j hj
   exact (h.1.outside _ (hr.srcSep j hj)).trans (hr.input ⟨j,hj⟩)
 
