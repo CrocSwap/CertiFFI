@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtScNeg
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtScNegWalk
-public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.Common
+public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.HalfOutput
 public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.Checks
 public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.SimStep
 public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.StpFlags
@@ -316,43 +316,45 @@ private def f30 : Csel.Fields            := ⟨1#1, 11#5, 0#4, 31#5, 9#5⟩
 private def f31 : Csel.Fields            := ⟨1#1, 8#5, 0#4, 31#5, 8#5⟩
 private def f32 : StpOffset.Fields       := ⟨1#1, 2#7, 8#5, 0#5, 9#5⟩
 
+abbrev HalfOutput := Scalar.HalfOutput
+
 /-! ## Step invariant -/
 
 private def StepInv (E : Env) (g₀ : Vector (BitVec 64) 31) (sp₀ rPtr aPtr : BitVec 64)
     (a : Limbs4) : Nat → State → Prop
-  | 0,  s => HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ FramePreserved g₀ sp₀ s
-  | 1,  s => HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[9] = 0x0000000000004141#64 ∧ FramePreserved g₀ sp₀ s
-  | 2,  s => HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = a.d0 ∧ s.regs.gpr[9] = 0x0000000000004141#64 ∧ s.regs.gpr[10] = a.d1 ∧ FramePreserved g₀ sp₀ s
-  | 3,  s => HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = a.d0 ∧ s.regs.gpr[9] = 0x00000000D0364141#64 ∧ s.regs.gpr[10] = a.d1 ∧ FramePreserved g₀ sp₀ s
-  | 4,  s => HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = a.d0 ∧ s.regs.gpr[9] = 0x00000000D0364141#64 ∧ s.regs.gpr[10] = a.d1 ∧ s.regs.gpr[12] = 0x000000000000A03B#64 ∧ FramePreserved g₀ sp₀ s
-  | 5,  s => HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = a.d0 ∧ s.regs.gpr[9] = 0x00005E8CD0364141#64 ∧ s.regs.gpr[10] = a.d1 ∧ s.regs.gpr[12] = 0x000000000000A03B#64 ∧ FramePreserved g₀ sp₀ s
-  | 6,  s => HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = a.d0 ∧ s.regs.gpr[9] = 0x00005E8CD0364141#64 ∧ s.regs.gpr[10] = a.d1 ∧ s.regs.gpr[12] = 0x00000000AF48A03B#64 ∧ FramePreserved g₀ sp₀ s
-  | 7,  s => HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = a.d0 ∧ s.regs.gpr[9] = scN0 ∧ s.regs.gpr[10] = a.d1 ∧ s.regs.gpr[12] = 0x00000000AF48A03B#64 ∧ FramePreserved g₀ sp₀ s
-  | 8,  s => HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = a.d0 ∧ s.regs.gpr[9] = scN0 ∧ s.regs.gpr[10] = a.d1 ∧ s.regs.gpr[12] = 0x0000DCE6AF48A03B#64 ∧ FramePreserved g₀ sp₀ s
-  | 9,  s => HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = a.d0 ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = a.d1 ∧ s.regs.gpr[12] = 0x0000DCE6AF48A03B#64 ∧ s.regs.PSTATE.C = subCarry64 scN0 a.d0 ∧ FramePreserved g₀ sp₀ s
-  | 10, s => HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = a.d0 ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = a.d1 ∧ s.regs.gpr[12] = scN1 ∧ s.regs.PSTATE.C = subCarry64 scN0 a.d0 ∧ FramePreserved g₀ sp₀ s
-  | 11, s => HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = a.d1 ∧ s.regs.gpr[12] = scN1 ∧ s.regs.PSTATE.C = subCarry64 scN0 a.d0 ∧ FramePreserved g₀ sp₀ s
-  | 12, s => HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = a.d1 ∧ s.regs.gpr[11] = negFlag (nb0 a) ∧ s.regs.gpr[12] = scN1 ∧ FramePreserved g₀ sp₀ s
-  | 13, s => HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[11] = negFlag (nb0 a) ∧ s.regs.gpr[12] = scN1 ∧ s.regs.gpr[13] = negFlag (nb0 a) - a.d1 ∧ s.regs.PSTATE.C = subCarry64 (negFlag (nb0 a)) a.d1 ∧ FramePreserved g₀ sp₀ s
-  | 14, s => HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[11] = (if subCarry64 (negFlag (nb0 a)) a.d1 = 1#1 then negFlag (nb0 a) else negFlag (nb0 a) - 1#64) ∧ s.regs.gpr[12] = scN1 ∧ s.regs.gpr[13] = negFlag (nb0 a) - a.d1 ∧ FramePreserved g₀ sp₀ s
-  | 15, s => HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[11] = (if subCarry64 (negFlag (nb0 a)) a.d1 = 1#1 then negFlag (nb0 a) else negFlag (nb0 a) - 1#64) ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.PSTATE.C = addCarry64 (negFlag (nb0 a) - a.d1) scN1 ∧ FramePreserved g₀ sp₀ s
-  | 16, s => HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[11] = negFlag (nb1 a) ∧ s.regs.gpr[12] = nd1 a ∧ FramePreserved g₀ sp₀ s
-  | 17, s => WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[11] = negFlag (nb1 a) ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.gpr[13] = a.d2 ∧ s.regs.gpr[14] = a.d3 ∧ FramePreserved g₀ sp₀ s
-  | 18, s => WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[11] = negFlag (nb1 a) ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.gpr[13] = a.d2 ∧ s.regs.gpr[14] = a.d3 ∧ FramePreserved g₀ sp₀ s
-  | 19, s => WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = (a.d2 ||| a.d3) ∧ s.regs.gpr[11] = negFlag (nb1 a) ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.gpr[13] = a.d2 ∧ s.regs.gpr[14] = a.d3 ∧ FramePreserved g₀ sp₀ s
-  | 20, s => WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = (a.d2 ||| a.d3) ∧ s.regs.gpr[11] = negFlag (nb1 a) ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.gpr[13] = negFlag (nb1 a) - a.d2 ∧ s.regs.gpr[14] = a.d3 ∧ s.regs.PSTATE.C = subCarry64 (negFlag (nb1 a)) a.d2 ∧ FramePreserved g₀ sp₀ s
-  | 21, s => WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = ((a.d1 ||| a.d0) ||| (a.d2 ||| a.d3)) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[11] = negFlag (nb1 a) ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.gpr[13] = negFlag (nb1 a) - a.d2 ∧ s.regs.gpr[14] = a.d3 ∧ s.regs.PSTATE.C = subCarry64 (negFlag (nb1 a)) a.d2 ∧ FramePreserved g₀ sp₀ s
-  | 22, s => WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = ((a.d1 ||| a.d0) ||| (a.d2 ||| a.d3)) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = (if subCarry64 (negFlag (nb1 a)) a.d2 = 1#1 then negFlag (nb1 a) else negFlag (nb1 a) - 1#64) ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.gpr[13] = negFlag (nb1 a) - a.d2 ∧ s.regs.gpr[14] = a.d3 ∧ FramePreserved g₀ sp₀ s
-  | 23, s => WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = ((a.d1 ||| a.d0) ||| (a.d2 ||| a.d3)) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = (if subCarry64 (negFlag (nb1 a)) a.d2 = 1#1 then negFlag (nb1 a) else negFlag (nb1 a) - 1#64) ∧ s.regs.gpr[11] = nd2 a ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.gpr[14] = a.d3 ∧ s.regs.PSTATE.C = subCarry64 (negFlag (nb1 a) - a.d2) 2#64 ∧ FramePreserved g₀ sp₀ s
-  | 24, s => WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = ((a.d1 ||| a.d0) ||| (a.d2 ||| a.d3)) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = negFlag (nb2 a) ∧ s.regs.gpr[11] = nd2 a ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.gpr[14] = a.d3 ∧ FramePreserved g₀ sp₀ s
-  | 25, s => WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = negFlag (nb2 a) ∧ s.regs.gpr[11] = nd2 a ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.gpr[14] = a.d3 ∧ s.regs.PSTATE.Z = (if a.val = 0 then 1#1 else 0#1) ∧ FramePreserved g₀ sp₀ s
-  | 26, s => WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = ~~~a.d3 ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = negFlag (nb2 a) ∧ s.regs.gpr[11] = nd2 a ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.PSTATE.Z = (if a.val = 0 then 1#1 else 0#1) ∧ FramePreserved g₀ sp₀ s
-  | 27, s => WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = nd3 a ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[11] = nd2 a ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.PSTATE.Z = (if a.val = 0 then 1#1 else 0#1) ∧ FramePreserved g₀ sp₀ s
-  | 28, s => WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = nd3 a ∧ s.regs.gpr[9] = (if a.val = 0 then 0#64 else nd0 a) ∧ s.regs.gpr[11] = nd2 a ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.PSTATE.Z = (if a.val = 0 then 1#1 else 0#1) ∧ FramePreserved g₀ sp₀ s
-  | 29, s => WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = nd3 a ∧ s.regs.gpr[9] = (if a.val = 0 then 0#64 else nd0 a) ∧ s.regs.gpr[11] = nd2 a ∧ s.regs.gpr[12] = (if a.val = 0 then 0#64 else nd1 a) ∧ s.regs.PSTATE.Z = (if a.val = 0 then 1#1 else 0#1) ∧ FramePreserved g₀ sp₀ s
-  | 30, s => LineCert.LdpView rPtr (if a.val = 0 then 0#64 else nd0 a) (if a.val = 0 then 0#64 else nd1 a) (seeReset s) ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = nd3 a ∧ s.regs.gpr[11] = nd2 a ∧ s.regs.PSTATE.Z = (if a.val = 0 then 1#1 else 0#1) ∧ FramePreserved g₀ sp₀ s
-  | 31, s => LineCert.LdpView rPtr (if a.val = 0 then 0#64 else nd0 a) (if a.val = 0 then 0#64 else nd1 a) (seeReset s) ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = nd3 a ∧ s.regs.gpr[9] = (if a.val = 0 then 0#64 else nd2 a) ∧ s.regs.PSTATE.Z = (if a.val = 0 then 1#1 else 0#1) ∧ FramePreserved g₀ sp₀ s
-  | 32, s => LineCert.LdpView rPtr (if a.val = 0 then 0#64 else nd0 a) (if a.val = 0 then 0#64 else nd1 a) (seeReset s) ∧ WritableLimbs4 E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = (if a.val = 0 then 0#64 else nd3 a) ∧ s.regs.gpr[9] = (if a.val = 0 then 0#64 else nd2 a) ∧ FramePreserved g₀ sp₀ s
+  | 0,  s => HasLimbs4 s aPtr a ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ FramePreserved g₀ sp₀ s
+  | 1,  s => HasLimbs4 s aPtr a ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[9] = 0x0000000000004141#64 ∧ FramePreserved g₀ sp₀ s
+  | 2,  s => HasLimbs4 s aPtr a ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = a.d0 ∧ s.regs.gpr[9] = 0x0000000000004141#64 ∧ s.regs.gpr[10] = a.d1 ∧ FramePreserved g₀ sp₀ s
+  | 3,  s => HasLimbs4 s aPtr a ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = a.d0 ∧ s.regs.gpr[9] = 0x00000000D0364141#64 ∧ s.regs.gpr[10] = a.d1 ∧ FramePreserved g₀ sp₀ s
+  | 4,  s => HasLimbs4 s aPtr a ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = a.d0 ∧ s.regs.gpr[9] = 0x00000000D0364141#64 ∧ s.regs.gpr[10] = a.d1 ∧ s.regs.gpr[12] = 0x000000000000A03B#64 ∧ FramePreserved g₀ sp₀ s
+  | 5,  s => HasLimbs4 s aPtr a ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = a.d0 ∧ s.regs.gpr[9] = 0x00005E8CD0364141#64 ∧ s.regs.gpr[10] = a.d1 ∧ s.regs.gpr[12] = 0x000000000000A03B#64 ∧ FramePreserved g₀ sp₀ s
+  | 6,  s => HasLimbs4 s aPtr a ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = a.d0 ∧ s.regs.gpr[9] = 0x00005E8CD0364141#64 ∧ s.regs.gpr[10] = a.d1 ∧ s.regs.gpr[12] = 0x00000000AF48A03B#64 ∧ FramePreserved g₀ sp₀ s
+  | 7,  s => HasLimbs4 s aPtr a ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = a.d0 ∧ s.regs.gpr[9] = scN0 ∧ s.regs.gpr[10] = a.d1 ∧ s.regs.gpr[12] = 0x00000000AF48A03B#64 ∧ FramePreserved g₀ sp₀ s
+  | 8,  s => HasLimbs4 s aPtr a ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = a.d0 ∧ s.regs.gpr[9] = scN0 ∧ s.regs.gpr[10] = a.d1 ∧ s.regs.gpr[12] = 0x0000DCE6AF48A03B#64 ∧ FramePreserved g₀ sp₀ s
+  | 9,  s => HasLimbs4 s aPtr a ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = a.d0 ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = a.d1 ∧ s.regs.gpr[12] = 0x0000DCE6AF48A03B#64 ∧ s.regs.PSTATE.C = subCarry64 scN0 a.d0 ∧ FramePreserved g₀ sp₀ s
+  | 10, s => HasLimbs4 s aPtr a ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = a.d0 ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = a.d1 ∧ s.regs.gpr[12] = scN1 ∧ s.regs.PSTATE.C = subCarry64 scN0 a.d0 ∧ FramePreserved g₀ sp₀ s
+  | 11, s => HasLimbs4 s aPtr a ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = a.d1 ∧ s.regs.gpr[12] = scN1 ∧ s.regs.PSTATE.C = subCarry64 scN0 a.d0 ∧ FramePreserved g₀ sp₀ s
+  | 12, s => HasLimbs4 s aPtr a ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = a.d1 ∧ s.regs.gpr[11] = negFlag (nb0 a) ∧ s.regs.gpr[12] = scN1 ∧ FramePreserved g₀ sp₀ s
+  | 13, s => HasLimbs4 s aPtr a ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[11] = negFlag (nb0 a) ∧ s.regs.gpr[12] = scN1 ∧ s.regs.gpr[13] = negFlag (nb0 a) - a.d1 ∧ s.regs.PSTATE.C = subCarry64 (negFlag (nb0 a)) a.d1 ∧ FramePreserved g₀ sp₀ s
+  | 14, s => HasLimbs4 s aPtr a ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[11] = (if subCarry64 (negFlag (nb0 a)) a.d1 = 1#1 then negFlag (nb0 a) else negFlag (nb0 a) - 1#64) ∧ s.regs.gpr[12] = scN1 ∧ s.regs.gpr[13] = negFlag (nb0 a) - a.d1 ∧ FramePreserved g₀ sp₀ s
+  | 15, s => HasLimbs4 s aPtr a ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[11] = (if subCarry64 (negFlag (nb0 a)) a.d1 = 1#1 then negFlag (nb0 a) else negFlag (nb0 a) - 1#64) ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.PSTATE.C = addCarry64 (negFlag (nb0 a) - a.d1) scN1 ∧ FramePreserved g₀ sp₀ s
+  | 16, s => HasLimbs4 s aPtr a ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[11] = negFlag (nb1 a) ∧ s.regs.gpr[12] = nd1 a ∧ FramePreserved g₀ sp₀ s
+  | 17, s => HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[11] = negFlag (nb1 a) ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.gpr[13] = a.d2 ∧ s.regs.gpr[14] = a.d3 ∧ FramePreserved g₀ sp₀ s
+  | 18, s => HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[11] = negFlag (nb1 a) ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.gpr[13] = a.d2 ∧ s.regs.gpr[14] = a.d3 ∧ FramePreserved g₀ sp₀ s
+  | 19, s => HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = (a.d2 ||| a.d3) ∧ s.regs.gpr[11] = negFlag (nb1 a) ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.gpr[13] = a.d2 ∧ s.regs.gpr[14] = a.d3 ∧ FramePreserved g₀ sp₀ s
+  | 20, s => HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = (a.d1 ||| a.d0) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = (a.d2 ||| a.d3) ∧ s.regs.gpr[11] = negFlag (nb1 a) ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.gpr[13] = negFlag (nb1 a) - a.d2 ∧ s.regs.gpr[14] = a.d3 ∧ s.regs.PSTATE.C = subCarry64 (negFlag (nb1 a)) a.d2 ∧ FramePreserved g₀ sp₀ s
+  | 21, s => HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = ((a.d1 ||| a.d0) ||| (a.d2 ||| a.d3)) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[11] = negFlag (nb1 a) ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.gpr[13] = negFlag (nb1 a) - a.d2 ∧ s.regs.gpr[14] = a.d3 ∧ s.regs.PSTATE.C = subCarry64 (negFlag (nb1 a)) a.d2 ∧ FramePreserved g₀ sp₀ s
+  | 22, s => HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = ((a.d1 ||| a.d0) ||| (a.d2 ||| a.d3)) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = (if subCarry64 (negFlag (nb1 a)) a.d2 = 1#1 then negFlag (nb1 a) else negFlag (nb1 a) - 1#64) ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.gpr[13] = negFlag (nb1 a) - a.d2 ∧ s.regs.gpr[14] = a.d3 ∧ FramePreserved g₀ sp₀ s
+  | 23, s => HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = ((a.d1 ||| a.d0) ||| (a.d2 ||| a.d3)) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = (if subCarry64 (negFlag (nb1 a)) a.d2 = 1#1 then negFlag (nb1 a) else negFlag (nb1 a) - 1#64) ∧ s.regs.gpr[11] = nd2 a ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.gpr[14] = a.d3 ∧ s.regs.PSTATE.C = subCarry64 (negFlag (nb1 a) - a.d2) 2#64 ∧ FramePreserved g₀ sp₀ s
+  | 24, s => HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = ((a.d1 ||| a.d0) ||| (a.d2 ||| a.d3)) ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = negFlag (nb2 a) ∧ s.regs.gpr[11] = nd2 a ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.gpr[14] = a.d3 ∧ FramePreserved g₀ sp₀ s
+  | 25, s => HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = negFlag (nb2 a) ∧ s.regs.gpr[11] = nd2 a ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.gpr[14] = a.d3 ∧ s.regs.PSTATE.Z = (if a.val = 0 then 1#1 else 0#1) ∧ FramePreserved g₀ sp₀ s
+  | 26, s => HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = ~~~a.d3 ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[10] = negFlag (nb2 a) ∧ s.regs.gpr[11] = nd2 a ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.PSTATE.Z = (if a.val = 0 then 1#1 else 0#1) ∧ FramePreserved g₀ sp₀ s
+  | 27, s => HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = nd3 a ∧ s.regs.gpr[9] = nd0 a ∧ s.regs.gpr[11] = nd2 a ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.PSTATE.Z = (if a.val = 0 then 1#1 else 0#1) ∧ FramePreserved g₀ sp₀ s
+  | 28, s => HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = nd3 a ∧ s.regs.gpr[9] = (if a.val = 0 then 0#64 else nd0 a) ∧ s.regs.gpr[11] = nd2 a ∧ s.regs.gpr[12] = nd1 a ∧ s.regs.PSTATE.Z = (if a.val = 0 then 1#1 else 0#1) ∧ FramePreserved g₀ sp₀ s
+  | 29, s => HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = nd3 a ∧ s.regs.gpr[9] = (if a.val = 0 then 0#64 else nd0 a) ∧ s.regs.gpr[11] = nd2 a ∧ s.regs.gpr[12] = (if a.val = 0 then 0#64 else nd1 a) ∧ s.regs.PSTATE.Z = (if a.val = 0 then 1#1 else 0#1) ∧ FramePreserved g₀ sp₀ s
+  | 30, s => LineCert.LdpView rPtr (if a.val = 0 then 0#64 else nd0 a) (if a.val = 0 then 0#64 else nd1 a) (seeReset s) ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = nd3 a ∧ s.regs.gpr[11] = nd2 a ∧ s.regs.PSTATE.Z = (if a.val = 0 then 1#1 else 0#1) ∧ FramePreserved g₀ sp₀ s
+  | 31, s => LineCert.LdpView rPtr (if a.val = 0 then 0#64 else nd0 a) (if a.val = 0 then 0#64 else nd1 a) (seeReset s) ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = nd3 a ∧ s.regs.gpr[9] = (if a.val = 0 then 0#64 else nd2 a) ∧ s.regs.PSTATE.Z = (if a.val = 0 then 1#1 else 0#1) ∧ FramePreserved g₀ sp₀ s
+  | 32, s => LineCert.LdpView rPtr (if a.val = 0 then 0#64 else nd0 a) (if a.val = 0 then 0#64 else nd1 a) (seeReset s) ∧ HalfOutput E s rPtr ∧ s.regs.gpr[0] = rPtr ∧ s.regs.gpr[8] = (if a.val = 0 then 0#64 else nd3 a) ∧ s.regs.gpr[9] = (if a.val = 0 then 0#64 else nd2 a) ∧ FramePreserved g₀ sp₀ s
   | _,  s => HasLimbs4 s rPtr (if a.val = 0 then Limbs4.zero else Limbs4.mk (nd0 a) (nd1 a) (nd2 a) (nd3 a)) ∧ FramePreserved g₀ sp₀ s
 
 /-! ## Factored step lemmas (keeps kernel memory small) -/
@@ -379,7 +381,7 @@ private theorem step_0_15 (E : Env) (good : E.Safe)
       rw [f0, movz64_eq]; decide +kernel
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 9 _ := res.out.2.1; rw [hv] at hgpr
     exact ⟨1, t, run, hAt', hasLimbs4_of_noWrite hL run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run,
+      halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx1],
       by rw [hgpr, gpr_set_eq (by decide)],
@@ -398,7 +400,7 @@ private theorem step_0_15 (E : Env) (good : E.Safe)
     obtain ⟨_, cur'⟩ := at_cursor hAt' hnext hdet
     have hgpr : t.regs.gpr = (s.regs.gpr.setIfInBounds 8 a.d0).setIfInBounds 10 a.d1 := res.gpr
     exact ⟨1, t, run, hAt', hasLimbs4_of_noWrite hL run cur' res.frame,
-      writableLimbs4_carry hW run,
+      halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), gpr_set_ne (by decide) (by decide), hx1],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), gpr_set_eq (by decide)],
@@ -416,7 +418,7 @@ private theorem step_0_15 (E : Env) (good : E.Safe)
       rw [f2, movk64_eq s 1#2 53302#16 9#5 (by decide) _ hx9]; decide +kernel
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 9 _ := res.out.2.1; rw [hv] at hgpr
     exact ⟨1, t, run, hAt', hasLimbs4_of_noWrite hL run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run,
+      halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx1],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
@@ -434,7 +436,7 @@ private theorem step_0_15 (E : Env) (good : E.Safe)
       rw [f3, movz64_eq]; decide +kernel
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 12 _ := res.out.2.1; rw [hv] at hgpr
     exact ⟨1, t, run, hAt', hasLimbs4_of_noWrite hL run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run,
+      halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx1],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
@@ -453,7 +455,7 @@ private theorem step_0_15 (E : Env) (good : E.Safe)
       rw [f4, movk64_eq s 2#2 24204#16 9#5 (by decide) _ hx9]; decide +kernel
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 9 _ := res.out.2.1; rw [hv] at hgpr
     exact ⟨1, t, run, hAt', hasLimbs4_of_noWrite hL run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run,
+      halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx1],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
@@ -472,7 +474,7 @@ private theorem step_0_15 (E : Env) (good : E.Safe)
       rw [f5, movk64_eq s 1#2 44872#16 12#5 (by decide) _ hx12]; decide +kernel
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 12 _ := res.out.2.1; rw [hv] at hgpr
     exact ⟨1, t, run, hAt', hasLimbs4_of_noWrite hL run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run,
+      halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx1],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
@@ -491,7 +493,7 @@ private theorem step_0_15 (E : Env) (good : E.Safe)
       rw [f6, movk64_eq s 3#2 49106#16 9#5 (by decide) _ hx9]; decide +kernel
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 9 _ := res.out.2.1; rw [hv] at hgpr
     exact ⟨1, t, run, hAt', hasLimbs4_of_noWrite hL run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run,
+      halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx1],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
@@ -510,7 +512,7 @@ private theorem step_0_15 (E : Env) (good : E.Safe)
       rw [f7, movk64_eq s 2#2 56550#16 12#5 (by decide) _ hx12]; decide +kernel
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 12 _ := res.out.2.1; rw [hv] at hgpr
     exact ⟨1, t, run, hAt', hasLimbs4_of_noWrite hL run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run,
+      halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx1],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
@@ -531,7 +533,7 @@ private theorem step_0_15 (E : Env) (good : E.Safe)
     have hC : t.regs.PSTATE.C = subCarry64 scN0 a.d0 := by
       rw [res.out.2.2.1.2.2.1, f8, hfl.2.1]; simp only [BitVec.toNat_ofNat]; rw [hx9, hx8]
     exact ⟨1, t, run, hAt', hasLimbs4_of_noWrite hL run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run,
+      halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx1],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
@@ -550,7 +552,7 @@ private theorem step_0_15 (E : Env) (good : E.Safe)
       rw [f9, movk64_eq s 3#2 47790#16 12#5 (by decide) _ hx12]; decide +kernel
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 12 _ := res.out.2.1; rw [hv] at hgpr
     exact ⟨1, t, run, hAt', hasLimbs4_of_noWrite hL run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run,
+      halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx1],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
@@ -570,7 +572,7 @@ private theorem step_0_15 (E : Env) (good : E.Safe)
       rw [f10, orrX_val s 8#5 10#5 8#5 (by decide) (by decide)]; simp only [BitVec.toNat_ofNat]; rw [hx10, hx8]
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 8 _ := res.out.2.1; rw [hv] at hgpr
     exact ⟨1, t, run, hAt', hasLimbs4_of_noWrite hL run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run,
+      halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx1],
       by rw [hgpr, gpr_set_eq (by decide)],
@@ -596,7 +598,7 @@ private theorem step_0_15 (E : Env) (good : E.Safe)
         simp [hgt, hle]
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 11 _ := res.out.2.1; rw [hv] at hgpr
     exact ⟨1, t, run, hAt', hasLimbs4_of_noWrite hL run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run,
+      halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx1],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
@@ -618,7 +620,7 @@ private theorem step_0_15 (E : Env) (good : E.Safe)
     have hC : t.regs.PSTATE.C = subCarry64 (negFlag (nb0 a)) a.d1 := by
       rw [res.out.2.2.1.2.2.1, f12, hfl.2.1]; simp only [BitVec.toNat_ofNat]; rw [hx11, hx10]
     exact ⟨1, t, run, hAt', hasLimbs4_of_noWrite hL run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run,
+      halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx1],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
@@ -639,7 +641,7 @@ private theorem step_0_15 (E : Env) (good : E.Safe)
       rw [f13, sbc64_xn_xzr s cur.ready.el 11#5 11#5 (by decide), hC]; simp only [BitVec.toNat_ofNat]; rw [hx11]
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 11 _ := res.out.2.1; rw [hv] at hgpr
     exact ⟨1, t, run, hAt', hasLimbs4_of_noWrite hL run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run,
+      halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx1],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
@@ -661,7 +663,7 @@ private theorem step_0_15 (E : Env) (good : E.Safe)
     have hC : t.regs.PSTATE.C = addCarry64 (negFlag (nb0 a) - a.d1) scN1 := by
       rw [res.out.2.2.1.2.2.1, f14, hfl.2]; simp only [BitVec.toNat_ofNat]; rw [hx13, hx12]
     exact ⟨1, t, run, hAt', hasLimbs4_of_noWrite hL run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run,
+      halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx1],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
@@ -682,7 +684,7 @@ private theorem step_0_15 (E : Env) (good : E.Safe)
       exact borrowPropStep a.d1 scN1 (nb0 a)
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 11 _ := res.out.2.1; rw [hv] at hgpr
     exact ⟨1, t, run, hAt', hasLimbs4_of_noWrite hL run cur' (fun q _ => res.frame q),
-      writableLimbs4_carry hW run,
+      halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx1],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
@@ -716,7 +718,7 @@ private theorem step_16_28 (E : Env) (good : E.Safe)
     obtain ⟨run, hAt'⟩ := stepPairLoad good hmem hnext hpc cur cont16 res (by rw [res.pc, hpc]; exact pcAt_step base entry 16)
     obtain ⟨_, cur'⟩ := at_cursor hAt' hnext hdet
     have hgpr : t.regs.gpr = (s.regs.gpr.setIfInBounds 13 a.d2).setIfInBounds 14 a.d3 := res.gpr
-    exact ⟨1, t, run, hAt', writableLimbs4_carry hW run,
+    exact ⟨1, t, run, hAt', halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), gpr_set_ne (by decide) (by decide), hx8],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), gpr_set_ne (by decide) (by decide), hx9],
@@ -736,7 +738,7 @@ private theorem step_16_28 (E : Env) (good : E.Safe)
     have hv : bitfieldG true true f17 ((Bitfield.masks f17).get hm17).1 ((Bitfield.masks f17).get hm17).2 (gprVec (projRegs s)) = negFlag (nb1 a) :=
       sbfm63_negFlag s 11#5 11#5 (by decide) hm17 (nb1 a) hx11
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 11 _ := res.out.2.1; rw [hv] at hgpr
-    exact ⟨1, t, run, hAt', writableLimbs4_carry hW run,
+    exact ⟨1, t, run, hAt', halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx9],
@@ -755,7 +757,7 @@ private theorem step_16_28 (E : Env) (good : E.Safe)
     have hv : orrValue s f18 = a.d2 ||| a.d3 := by
       rw [f18, orrX_val s 14#5 13#5 10#5 (by decide) (by decide)]; simp only [BitVec.toNat_ofNat]; rw [hx13, hx14]
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 10 _ := res.out.2.1; rw [hv] at hgpr
-    exact ⟨1, t, run, hAt', writableLimbs4_carry hW run,
+    exact ⟨1, t, run, hAt', halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx9],
@@ -777,7 +779,7 @@ private theorem step_16_28 (E : Env) (good : E.Safe)
     rw [f19, hfl.1] at hgpr; simp only [BitVec.toNat_ofNat] at hgpr; rw [hx11, hx13] at hgpr
     have hC : t.regs.PSTATE.C = subCarry64 (negFlag (nb1 a)) a.d2 := by
       rw [res.out.2.2.1.2.2.1, f19, hfl.2.1]; simp only [BitVec.toNat_ofNat]; rw [hx11, hx13]
-    exact ⟨1, t, run, hAt', writableLimbs4_carry hW run,
+    exact ⟨1, t, run, hAt', halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx9],
@@ -797,7 +799,7 @@ private theorem step_16_28 (E : Env) (good : E.Safe)
     have hv : orrValue s f20 = (a.d1 ||| a.d0) ||| (a.d2 ||| a.d3) := by
       rw [f20, orrX_val s 10#5 8#5 8#5 (by decide) (by decide)]; simp only [BitVec.toNat_ofNat]; rw [hx8, hx10]
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 8 _ := res.out.2.1; rw [hv] at hgpr
-    exact ⟨1, t, run, hAt', writableLimbs4_carry hW run,
+    exact ⟨1, t, run, hAt', halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_eq (by decide)],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx9],
@@ -818,7 +820,7 @@ private theorem step_16_28 (E : Env) (good : E.Safe)
         (if subCarry64 (negFlag (nb1 a)) a.d2 = 1#1 then negFlag (nb1 a) else negFlag (nb1 a) - 1#64) := by
       rw [f21, sbc64_xn_xzr s cur.ready.el 11#5 10#5 (by decide), hC]; simp only [BitVec.toNat_ofNat]; rw [hx11]
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 10 _ := res.out.2.1; rw [hv] at hgpr
-    exact ⟨1, t, run, hAt', writableLimbs4_carry hW run,
+    exact ⟨1, t, run, hAt', halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx9],
@@ -839,7 +841,7 @@ private theorem step_16_28 (E : Env) (good : E.Safe)
     rw [f22, hfl.1] at hgpr; simp only [BitVec.toNat_ofNat] at hgpr; rw [hx13] at hgpr
     have hC : t.regs.PSTATE.C = subCarry64 (negFlag (nb1 a) - a.d2) 2#64 := by
       rw [res.out.2.2.1.2.2.1, f22, hfl.2]; simp only [BitVec.toNat_ofNat]; rw [hx13]; rfl
-    exact ⟨1, t, run, hAt', writableLimbs4_carry hW run,
+    exact ⟨1, t, run, hAt', halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx9],
@@ -860,7 +862,7 @@ private theorem step_16_28 (E : Env) (good : E.Safe)
       simp only [BitVec.toNat_ofNat]; rw [hx10]
       exact borrowPropStep2 a.d2 (nb1 a)
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 10 _ := res.out.2.1; rw [hv] at hgpr
-    exact ⟨1, t, run, hAt', writableLimbs4_carry hW run,
+    exact ⟨1, t, run, hAt', halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx9],
@@ -885,7 +887,7 @@ private theorem step_16_28 (E : Env) (good : E.Safe)
       · have hne : ((a.d1 ||| a.d0) ||| (a.d2 ||| a.d3)) ≠ 0#64 := fun h => h0 ((or4_zero_iff a).mp h)
         simp [h0, hne]
     have hg : t.regs.gpr = s.regs.gpr.setIfInBounds 31 _ := res.out.2.1
-    exact ⟨1, t, run, hAt', writableLimbs4_carry hW run,
+    exact ⟨1, t, run, hAt', halfOutput_carry hW run,
       by rw [hg, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hg, gpr_set_ne (by decide) (by decide), hx9],
       by rw [hg, gpr_set_ne (by decide) (by decide), hx10],
@@ -903,7 +905,7 @@ private theorem step_16_28 (E : Env) (good : E.Safe)
     have hv : logicalValue .LogicalOp_ORR true (Orn.operands f25) s = ~~~a.d3 := by
       rw [f25, orn64_xzr_val s 14#5 8#5 (by decide)]; simp only [BitVec.toNat_ofNat]; rw [hx14]
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 8 _ := res.out.2.1; rw [hv] at hgpr
-    exact ⟨1, t, run, hAt', writableLimbs4_carry hW run,
+    exact ⟨1, t, run, hAt', halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_eq (by decide)],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx9],
@@ -923,7 +925,7 @@ private theorem step_16_28 (E : Env) (good : E.Safe)
       rw [f26, addShift_asr63_val s 8#5 10#5 8#5 (by decide) (by decide)]
       simp only [BitVec.toNat_ofNat]; rw [hx8, hx10, sshift63_negFlag]; rfl
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 8 _ := res.out.2.1; rw [hv] at hgpr
-    exact ⟨1, t, run, hAt', writableLimbs4_carry hW run,
+    exact ⟨1, t, run, hAt', halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_eq (by decide)],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx9],
@@ -942,7 +944,7 @@ private theorem step_16_28 (E : Env) (good : E.Safe)
       rw [f27, csel_eq_xzr_val s cur.ready.el 9#5 9#5 (by decide), hZ]
       simp only [BitVec.toNat_ofNat]; rw [hx9]; by_cases h0 : a.val = 0 <;> simp [h0]
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 9 _ := res.out.2.1; rw [hv] at hgpr
-    exact ⟨1, t, run, hAt', writableLimbs4_carry hW run,
+    exact ⟨1, t, run, hAt', halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
       by rw [hgpr, gpr_set_eq (by decide)],
@@ -961,7 +963,7 @@ private theorem step_16_28 (E : Env) (good : E.Safe)
       rw [f28, csel_eq_xzr_val s cur.ready.el 12#5 12#5 (by decide), hZ]
       simp only [BitVec.toNat_ofNat]; rw [hx12]; by_cases h0 : a.val = 0 <;> simp [h0]
     have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 12 _ := res.out.2.1; rw [hv] at hgpr
-    exact ⟨1, t, run, hAt', writableLimbs4_carry hW run,
+    exact ⟨1, t, run, hAt', halfOutput_carry hW run,
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
       by rw [hgpr, gpr_set_ne (by decide) (by decide), hx9],
@@ -988,12 +990,12 @@ private theorem step_29_aux (E : Env) (good : E.Safe)
     (rPtr v0 v1 v8 v11 : BitVec 64) (z : BitVec 1) (hlow : rPtr.toNat + 32 ≤ 2^55)
     (g₀ : Vector (BitVec 64) 31) (sp₀ : BitVec 64)
     (s : State) (hAt : At E (pcAt base 29) s)
-    (hW : WritableLimbs4 E s rPtr) (hx0 : s.regs.gpr[0] = rPtr)
+    (hW : HalfOutput E s rPtr) (hx0 : s.regs.gpr[0] = rPtr)
     (hx8 : s.regs.gpr[8] = v8) (hx9 : s.regs.gpr[9] = v0)
     (hx11 : s.regs.gpr[11] = v11) (hx12 : s.regs.gpr[12] = v1)
     (hZ : s.regs.PSTATE.Z = z) (hFr : FramePreserved g₀ sp₀ s) :
     ∃ n t, Run E n s t ∧ At E (pcAt base (29 + 1)) t ∧
-      LineCert.LdpView rPtr v0 v1 (seeReset t) ∧ WritableLimbs4 E t rPtr ∧
+      LineCert.LdpView rPtr v0 v1 (seeReset t) ∧ HalfOutput E t rPtr ∧
       t.regs.gpr[0] = rPtr ∧ t.regs.gpr[8] = v8 ∧ t.regs.gpr[11] = v11 ∧
       t.regs.PSTATE.Z = z ∧ FramePreserved g₀ sp₀ t := by
   have hmem : E.code (pcAt base 29) (words 29) := hcode 29 (by decide)
@@ -1001,10 +1003,11 @@ private theorem step_29_aux (E : Env) (good : E.Safe)
   obtain ⟨hpc, cur⟩ := at_cursor hAt hmem hdet
   have hva : pairVa f29 s = rPtr := by
     unfold pairVa; rw [baseVal_gpr (by decide), show StpOffset.offset f29 = 0#64 by decide]; simp [f29, hx0]
-  have hg : WriteGuard s (words 29) f29.Rn (pairVa f29 s) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) := by
-    rw [hva]; exact writeGuard16 cur hnr29 cont29 hW.1 hW.2.2.2.2.1 (by intro h; simp [f29] at h)
-  obtain ⟨t, _, _, post⟩ := stpOff cur.ready f29 hcf29 henc29 rfl hov29 hg
-  have hfl := StpFlags.stpOff_flags cur.ready f29 hcf29 henc29 rfl hov29 hg post
+  have hg : WriteHalfGuard s (words 29) f29.Rn (pairVa f29 s) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) := by
+    rw [hva]
+    exact ⟨hnr29,avoids_of_continues cont29,cur.bt,cur.small,cur.sep,hW.1.alias,
+      by intro h; simp [f29] at h, hW.1.wr,hW.2.2.1,hW.2.2.2.2.1,hW.1.low⟩
+  obtain ⟨t, _, _, post, hfl⟩ := stpOffHalfF cur.ready f29 hcf29 henc29 rfl hov29 hg
   have hd9 : IsaWitness.Forms.Impl.LdstKit.storeData 64 f29.Rt s.regs = v0 := by
     simp [IsaWitness.Forms.Impl.LdstKit.storeData, f29, hx9]
   have hd12 : IsaWitness.Forms.Impl.LdstKit.storeData 64 f29.Rt2 s.regs = v1 := by
@@ -1014,7 +1017,7 @@ private theorem step_29_aux (E : Env) (good : E.Safe)
   obtain ⟨_, cur'⟩ := at_cursor hAt' hnext hdet
   exact ⟨1, t, run, hAt',
     ldpView_of_pairPost run cur' post hW.2.2.1 (by omega),
-    writableLimbs4_carry hW run,
+    halfOutput_carry hW run,
     by rw [post.gpr]; exact hx0,
     by rw [post.gpr]; exact hx8,
     by rw [post.gpr]; exact hx11,
@@ -1054,7 +1057,7 @@ private theorem step_30 (E : Env) (good : E.Safe)
     simp only [BitVec.toNat_ofNat]; rw [hx11]; by_cases h0 : a.val = 0 <;> simp [h0]
   have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 9 _ := res.out.2.1; rw [hv] at hgpr
   exact ⟨1, t, run, hAt', ldpView_of_noWrite hLo run cur' (fun q _ => res.frame q),
-    writableLimbs4_carry hW run,
+    halfOutput_carry hW run,
     by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
     by rw [hgpr, gpr_set_ne (by decide) (by decide), hx8],
     by rw [hgpr, gpr_set_eq (by decide)],
@@ -1081,7 +1084,7 @@ private theorem step_31 (E : Env) (good : E.Safe)
     simp only [BitVec.toNat_ofNat]; rw [hx8]; by_cases h0 : a.val = 0 <;> simp [h0]
   have hgpr : t.regs.gpr = s.regs.gpr.setIfInBounds 8 _ := res.out.2.1; rw [hv] at hgpr
   exact ⟨1, t, run, hAt', ldpView_of_noWrite hLo run cur' (fun q _ => res.frame q),
-    writableLimbs4_carry hW run,
+    halfOutput_carry hW run,
     by rw [hgpr, gpr_set_ne (by decide) (by decide), hx0],
     by rw [hgpr, gpr_set_eq (by decide)],
     by rw [hgpr, gpr_set_ne (by decide) (by decide), hx9],
@@ -1094,7 +1097,7 @@ private theorem step_32_aux (E : Env) (good : E.Safe)
     (g₀ : Vector (BitVec 64) 31) (sp₀ : BitVec 64)
     (s : State) (hAt : At E (pcAt base 32) s)
     (hLo : LineCert.LdpView rPtr v0 v1 (seeReset s))
-    (hW : WritableLimbs4 E s rPtr) (hx0 : s.regs.gpr[0] = rPtr)
+    (hW : HalfOutput E s rPtr) (hx0 : s.regs.gpr[0] = rPtr)
     (hx8 : s.regs.gpr[8] = v3) (hx9 : s.regs.gpr[9] = v2)
     (hFr : FramePreserved g₀ sp₀ s) :
     ∃ n t, Run E n s t ∧ At E (pcAt base (32 + 1)) t ∧
@@ -1104,9 +1107,11 @@ private theorem step_32_aux (E : Env) (good : E.Safe)
   obtain ⟨hpc, cur⟩ := at_cursor hAt hmem hdet
   have hva : pairVa f32 s = rPtr + 16#64 := by
     unfold pairVa; rw [baseVal_gpr (by decide), show StpOffset.offset f32 = 16#64 by decide]; simp [f32, hx0]
-  have hg : WriteGuard s (words 32) f32.Rn (pairVa f32 s) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) := by
-    rw [hva]; exact writeGuard16 cur hnr32 cont32 hW.2.1 hW.2.2.2.2.2.1 (by intro h; simp [f32] at h)
-  obtain ⟨t, _, _, post⟩ := stpOff cur.ready f32 hcf32 henc32 rfl hov32 hg
+  have hg : WriteHalfGuard s (words 32) f32.Rn (pairVa f32 s) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) := by
+    rw [hva]
+    exact ⟨hnr32,avoids_of_continues cont32,cur.bt,cur.small,cur.sep,hW.2.1.alias,
+      by intro h; simp [f32] at h, hW.2.1.wr,hW.2.2.2.1,hW.2.2.2.2.2.1,hW.2.1.low⟩
+  obtain ⟨t, _, _, post, _⟩ := stpOffHalfF cur.ready f32 hcf32 henc32 rfl hov32 hg
   have hd9 : IsaWitness.Forms.Impl.LdstKit.storeData 64 f32.Rt s.regs = v2 := by
     simp [IsaWitness.Forms.Impl.LdstKit.storeData, f32, hx9]
   have hd8 : IsaWitness.Forms.Impl.LdstKit.storeData 64 f32.Rt2 s.regs = v3 := by
@@ -1142,14 +1147,14 @@ private theorem step_32 (E : Env) (good : E.Safe)
 
 /-! ## Main joined contract for `ct_sc_neg` (aliasing-safe, `rPtr` may equal `aPtr`) -/
 
-theorem ct_sc_neg_contract (E : Env) (good : E.Safe)
+theorem ct_sc_neg_half (E : Env) (good : E.Safe)
     (hdet : ∀ p w₁ w₂, E.code p w₁ → E.code p w₂ → w₁ = w₂)
     (base : BitVec 64) (hcode : CodeAt E base listing)
     (rPtr aPtr : BitVec 64) (a : Limbs4) (ha : a.val < scN)
     (hlow : rPtr.toNat + 32 ≤ 2^55)
     (g₀ : Vector (BitVec 64) 31) (sp₀ : BitVec 64) :
     Contract E (pcAt base 0) (pcAt base (count - 1))
-      (fun s => HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧
+      (fun s => HasLimbs4 s aPtr a ∧ HalfOutput E s rPtr ∧
         s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ FramePreserved g₀ sp₀ s)
       (fun s => HasLimbs4 s rPtr (scNeg a) ∧ FramePreserved g₀ sp₀ s) := by
   have hwalk := walk_run E base (StepInv E g₀ sp₀ rPtr aPtr a) ?_
@@ -1170,6 +1175,20 @@ theorem ct_sc_neg_contract (E : Env) (good : E.Safe)
       | i + 33 => exact absurd hi (by change ¬ (i + 33 + 1 < 34); omega)
       | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15
       | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 => exact absurd h2 (by omega)
+
+theorem ct_sc_neg_contract (E : Env) (good : E.Safe)
+    (hdet : ∀ p w₁ w₂, E.code p w₁ → E.code p w₂ → w₁ = w₂)
+    (base : BitVec 64) (hcode : CodeAt E base listing)
+    (rPtr aPtr : BitVec 64) (a : Limbs4) (ha : a.val < scN)
+    (hlow : rPtr.toNat + 32 ≤ 2^55)
+    (g₀ : Vector (BitVec 64) 31) (sp₀ : BitVec 64) :
+    Contract E (pcAt base 0) (pcAt base (count - 1))
+      (fun s => HasLimbs4 s aPtr a ∧ WritableLimbs4 E s rPtr ∧
+        s.regs.gpr[0] = rPtr ∧ s.regs.gpr[1] = aPtr ∧ FramePreserved g₀ sp₀ s)
+      (fun s => HasLimbs4 s rPtr (scNeg a) ∧ FramePreserved g₀ sp₀ s) := by
+  refine Contract.conseq ?_ (ct_sc_neg_half E good hdet base hcode rPtr aPtr a ha hlow g₀ sp₀) (fun _ h => h)
+  rintro s ⟨read,w,rest⟩
+  exact ⟨read,w.half,rest⟩
 
 end CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScNeg
 end
