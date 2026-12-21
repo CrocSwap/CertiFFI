@@ -47,10 +47,12 @@ theorem tested (base : BitVec 64) (h : CheckArgs c x ov t)
     · rw [p.mem]; exact h.frame
     · exact (congrArg low (regs 22 (by decide) (by decide))).trans h.flag
   refine ⟨k,ov,decide (x.val = 0),?_,(regs 24 (by decide) (by decide)).trans h.one,
-    (regs 25 (by decide) (by decide)).trans h.ok,?_⟩
+    (regs 25 (by decide) (by decide)).trans h.ok,?_,?_⟩
   · simp [p.value,bit]
   · simp only [Bool.or_eq_false_iff,decide_eq_false_iff_not]
     exact fun a => h.valid a.1 a.2
+  · simp only [Bool.or_eq_false_iff,decide_eq_false_iff_not]
+    exact h.accepts
 
 theorem zeroCall (im : Image E base) (p : Permissions E c) (site : ZeroSite E base scalarBase)
     (h : CheckArgs c x ov t) :
