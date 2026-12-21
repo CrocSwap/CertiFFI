@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntryPlacementWitness
 public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.VerifyEntry
 
 /-! Exercise the verifier at an actual cut of the shared signing path.
@@ -148,6 +149,12 @@ def ContainsVerify (a : CtSignArgs) (s : State) (es : EcdsaSpec) (ctx : Bytes 20
       atSnap s out v ∧ VerifyPost es c.a sig t out ∧
       v.regs.gpr[0] = if es.verifyKeyOk sk msg sig then 1#64 else 0#64
 
+def Executed (a : CtSignArgs) (s : State) (es : EcdsaSpec) (ctx : Bytes 200)
+    (sk msg : Bytes 32) (nd : Option (Bytes 32)) (r : LaunchRecord) (k : LinuxK) : Prop :=
+  let env := imageEnv witnessLayout a witnessImage
+  ∃ all last, Run env all.length s last ∧ last.regs._PC = a.ret ∧
+    Prefix env r.main k s all last ∧ ContainsVerify a s es ctx sk msg nd r k all last
+
 variable {hp : Secp.CoprimeP} {cl : Secp.Closed hp} {ha : Secp.Assoc hp}
     {a : CtSignArgs} {F : ArmFull.Feature → Bool}
     {sk msg : Bytes 32} {nd : Option (Bytes 32)} {r : LaunchRecord}
@@ -217,6 +224,39 @@ theorem onReturn (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl ha) (ctx : 
     (Envelope.innerStart _ (x.start core acc rfl))
     (main := r.main) (k := k) (xs := xs) ⟨ks,os,path,each⟩ active snap stable buf
   exact ⟨_,_,_,_,cut,exerciseOnPath hf hs ctx x core acc cut full ret⟩
+
+/-- Use the linked bodies to produce the full returning execution for this entry. -/
+theorem returning (hs : Secp.VerifyKeySound hp cl ha) (ctx : Bytes 200)
+    (x : CtSignX witnessLayout a witnessImage F sk msg nd r k s)
+    (core : OnCore s) (acc : EntryY.AccessOK (ctFullScope witnessLayout a) k s)
+    (bodies : Bodies (imageEnv witnessLayout a witnessImage) (innerBase witnessLayout)
+      ((entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd).inner (envBase witnessLayout))) :
+    ∃ n t, Run (imageEnv witnessLayout a witnessImage) n s t ∧ t.regs._PC = a.ret := by
+  obtain ⟨inner,valid⟩ := entryE1 hs ctx x core acc
+  have pr := witnessPlacement.program (c := entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd)
+    x.system.disjoint inner
+  have atPC := x.atEntry core (witnessPlacement.text (a := a)) x.system.btype x.system.os.dataBacked
+  have pc : witnessLayout.textBase + BitVec.ofNat 64 witnessLayout.envOff =
+      Gen.CtEcdsaSignEnvelopeBlocks.pcAt (envBase witnessLayout) 0 := by
+    simp [Gen.CtEcdsaSignEnvelopeBlocks.pcAt,envPlace]
+  rw [pc] at atPC
+  have low : s.regs.gpr[30].toNat < 2^55 := by rw [x.user.link]; exact a.ret_low
+  obtain ⟨n,t,run,done,_⟩ :=
+    Envelope.run pr (x.start core acc rfl) valid bodies low s atPC (entrySnap_at s)
+  exact ⟨n,t,run,done.trans x.user.link⟩
+
+theorem execute (hf : Secp.FermatP) (hs : Secp.VerifyKeySound hp cl ha) (ctx : Bytes 200)
+    (x : CtSignX witnessLayout a witnessImage F sk msg nd r k s)
+    (core : OnCore s) (acc : EntryY.AccessOK (ctFullScope witnessLayout a) k s)
+    (bodies : Bodies (imageEnv witnessLayout a witnessImage) (innerBase witnessLayout)
+      ((entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd).inner (envBase witnessLayout)))
+    (reach : ReachesSetup a s (Secp.spec hp cl ha hs) ctx sk msg nd) :
+    Executed a s (Secp.spec hp cl ha hs) ctx sk msg nd r k := by
+  obtain ⟨n,t,run,ret⟩ := returning hs ctx x core acc bodies
+  obtain ⟨all,ks,os,path,len,each⟩ := run.path r.main k
+  have p : Prefix (imageEnv witnessLayout a witnessImage) r.main k s all t :=
+    ⟨ks,os,path,each⟩
+  exact ⟨all,t,len.symm ▸ run,ret,p,onReturn hf hs ctx x core acc reach p ret⟩
 
 end CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.V
 end
