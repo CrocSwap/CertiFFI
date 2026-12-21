@@ -26,6 +26,7 @@ structure VerifyArgs (c : Call) (sig : Bytes 64) (v : StateSnap) : Prop where
   keySep : ∀ j, j < 32 → beyond v.sp (v.g[0] + BitVec.ofNat 64 j)
   msgSep : ∀ j, j < 32 → beyond v.sp (v.g[1] + BitVec.ofNat 64 j)
   sigSep : ∀ j, j < 64 → beyond v.sp (v.g[2] + BitVec.ofNat 64 j)
+  frame : ∀ q, c.outside q → v.V q = c.init.V q
 
 variable {E : Env} {base : BitVec 64} {c : Call} {t : StateSnap} {b : Bytes 65}
 
@@ -39,7 +40,7 @@ theorem verifyPre (base : BitVec 64) (a : Start E c) (h : Stable c t)
   have ptr : (verifyArgs base t).g[2] = c.sp + 5#64 :=
     z.trans ((Mask.payloadPtr _ _ _ _ _ align).trans (congrArg (· + 5#64) h.sp))
   have sp : (verifyArgs base t).sp = c.sp := h.sp
-  refine ⟨sp,x.trans h.key,y.trans h.msg,ptr,key,msg,sig,?_,?_,?_⟩
+  refine ⟨sp,x.trans h.key,y.trans h.msg,ptr,key,msg,sig,?_,?_,?_,h.frame⟩
   · intro j hj
     rw [sp,show (verifyArgs base t).g[0] = c.init.g[1] from x.trans h.key]
     exact outsideBeyond (a.keySep j hj)

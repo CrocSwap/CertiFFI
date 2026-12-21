@@ -37,6 +37,7 @@ structure AttemptArgs (c : Call) (nonce : Bytes 32) (v : StateSnap) : Prop where
   nonceSep : ∀ j, j < 32 → beyond v.sp (v.g[3] + BitVec.ofNat 64 j) ∧
     66 ≤ (v.g[3] + BitVec.ofNat 64 j - v.g[0]).toNat
   dstSep : ∀ j, j < 66 → beyond v.sp (v.g[0] + BitVec.ofNat 64 j)
+  frame : ∀ q, c.outside q → v.V q = c.init.V q
 
 variable {E : Env} {base : BitVec 64} {c : Call} {i : Nat} {t u : StateSnap}
 
@@ -51,7 +52,7 @@ theorem attemptPre (base : BitVec 64) (a : Start E c) (h : Generated c i t) :
   have key : v.g[1] = c.init.g[1] := k.trans h.key
   have msg : v.g[2] = c.init.g[2] := m.trans h.msg
   have src : v.g[3] = c.sp + 72#64 := n.trans (congrArg (· + 72#64) h.sp)
-  refine ⟨sp,dst,key,msg,src,?_,?_,?_,?_,?_,?_,?_⟩
+  refine ⟨sp,dst,key,msg,src,?_,?_,?_,?_,?_,?_,?_,h.frame⟩
   · rw [show v.g[1] = t.g[21] from k]; exact h.keyBytes a
   · rw [show v.g[2] = t.g[20] from m]; exact h.msgBytes a
   · rw [src]; exact h.data

@@ -68,6 +68,7 @@ theorem AttemptArgs.link {b : Bytes 32} (h : AttemptArgs c b t) (pc : BitVec 64)
   · simpa using h.msgSep
   · simpa using h.nonceSep
   · exact h.dstSep
+  · exact h.frame
 
 theorem VerifyArgs.link {b : Bytes 64} (h : VerifyArgs c b t) (pc : BitVec 64) :
     VerifyArgs c b (linked pc t) := by
@@ -82,6 +83,7 @@ theorem VerifyArgs.link {b : Bytes 64} (h : VerifyArgs c b t) (pc : BitVec 64) :
   · exact h.keySep
   · exact h.msgSep
   · exact h.sigSep
+  · exact h.frame
 
 theorem through {pc start finish : BitVec 64} {w z : BitVec 32} {imm : BitVec 26}
     {s₀ : State} {P Q : StateSnap → Prop}
