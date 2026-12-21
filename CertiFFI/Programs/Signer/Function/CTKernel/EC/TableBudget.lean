@@ -19,7 +19,7 @@ variable {E : Env} {s t : State} {p sp q : BitVec 64} {n : Nat}
 
 theorem carryBudget (h : ByteBudget E s p n) (w : Walks (seeReset s) (seeReset t)) :
     ByteBudget E t p n :=
-  ⟨h.toStackBudget.carry w, fun j hj => (h.byte j hj).carry w⟩
+  h.carry w
 
 structure TableData (s : State) (p : BitVec 64) : Prop where
   low : p.toNat + 15 * 72 ≤ 2^55

@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.CTKernel.EC.CmovLink
 public import CertiFFI.Programs.Signer.Function.CTKernel.EC.GeCmov
 public import CertiFFI.Programs.Signer.Function.CTKernel.EC.GejCmov
-public import CertiFFI.Card.Walk.ByteBudget
+public import CertiFFI.Programs.Signer.Function.CTKernel.FE.EntryAccess
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.EC
@@ -20,19 +20,8 @@ variable {E : Env} {s t : State} {p r a : BitVec 64} {n : Nat}
 straddling two 16-byte slots. -/
 theorem fieldSlot (h : ByteBudget E s p n) (k : Nat) (fit : 8*k + 32 ≤ n) :
     FE.FeReadAccess s (p + BitVec.ofNat 64 (8*k)) ∧
-    FE.FeWrite8Access E s (p + BitVec.ofNat 64 (8*k)) := by
-  have al := h.align8_at k
-  have low : (p + BitVec.ofNat 64 (8*k)).toNat + 32 ≤ 2^55 := by
-    have := h.low
-    rw [BitVec.toNat_add, BitVec.toNat_ofNat]
-    omega
-  refine ⟨⟨(h.write _ _ fit).2,al,low⟩,⟨⟨?_,al,low,(h.write _ _ fit).1.2⟩,?_⟩⟩
-  · intro j hj
-    rw [BitVec.add_assoc,← BitVec.ofNat_add]
-    exact (h.write _ _ (by omega)).1.1
-  · intro j hj
-    rw [BitVec.add_assoc,← BitVec.ofNat_add]
-    exact (h.write _ _ (by omega)).1.1
+    FE.FeWrite8Access E s (p + BitVec.ofNat 64 (8*k)) :=
+  FE.bufferAt h k fit
 
 structure MoveBuffers (E : Env) (s : State) (r a : BitVec 64) (n : Nat) : Prop where
   rLow : r.toNat + n ≤ 2^55

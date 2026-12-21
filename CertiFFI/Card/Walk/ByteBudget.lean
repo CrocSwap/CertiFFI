@@ -37,6 +37,11 @@ structure ByteBudget (E : Env) (s : State) (p : BitVec 64) (size : Nat) : Prop
 
 variable {E : Env} {s : State} {p : BitVec 64} {size : Nat}
 
+open IsaWitness.Std.UserView in
+theorem ByteBudget.carry {t : State} (h : ByteBudget E s p size)
+    (w : Walks (seeReset s) (seeReset t)) : ByteBudget E t p size :=
+  ⟨h.toStackBudget.carry w, fun j hj => (h.byte j hj).carry w⟩
+
 theorem ByteBudget.write (h : ByteBudget E s p size) (off n : Nat) (fit : off + n ≤ size) :
     WriteNormalOK E s (p + BitVec.ofNat 64 off) n := by
   refine ⟨⟨StoreAccess.ofBytes ?_ ?_,fun q hq => h.inW q (inFoot_sub_window fit hq)⟩,?_⟩
