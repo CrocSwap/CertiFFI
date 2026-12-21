@@ -9,9 +9,6 @@ Constructs `fpFieldLaw : FieldLaw Fp` and proves `fpFieldLaw_compat : FpCompat (
 directly in Lean 4 core (zero Mathlib, standard 3 axioms only), parameterized only by
 `hcoprime : ∀ a : Nat, 0 < a → a < secpP → Nat.gcd a secpP = 1` (primality of `secpP`).
 
-Also defines `ctGTableGeVal : Nat → GeVal` (the exact 16-entry `CT_G_TABLE` as `GeVal`s)
-and proves `ctGTable_step_affAdd`: for every `i < 15`,
-`(ctGTableGeVal (i + 1)).toAffPt = affAdd (ctGTableGeVal i).toAffPt (ctGTableGeVal 1).toAffPt`.
 -/
 
 @[expose] public noncomputable section
