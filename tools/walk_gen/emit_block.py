@@ -136,6 +136,7 @@ def _emit_step_info(
     dit_expr: str = "dit",
     ssbs_expr: str = "ssbs",
     has_msr_imm: bool = False,
+    sys_block: bool = False,
 ):
     """Describe instruction `i` inside block `k`.
     Returns:
@@ -538,10 +539,13 @@ def _emit_step_info(
         ok_fields.append((f"hRead_{i}", f"ReadOK s₀ {V_expr} {sp_expr} 16 (SvebM1b.pair16 {lo_v} {hi_v})"))
         g_rhs = f"({g_expr}.setIfInBounds {rt} {lo_v}).setIfInBounds {rt2} {hi_v}"
         sp_rhs = f"{sp_expr} + LoadStore.LdpPost.offset ({ctor})"
-        fl_rhs = "none"
-        fl_some_out = False
+        # A system epilogue can expose the final NZCV through the register restore.
+        step_name = "stepLdpPostFlags" if sys_block else "stepLdpPost"
+        if not sys_block:
+            fl_rhs = "none"
+            fl_some_out = False
         step = lambda ok_acc, nxt, _ctor=ctor: (
-            f"stepLdpPost good det ({_ctor}) {code_i()} {code_nxt(nxt)} "
+            f"{step_name} good det ({_ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} "
             f"{dk} {dk} {dk} rfl {dk} {dk} {ok_acc}.hSp_{i} {ok_acc}.hRead_{i}"
         )
@@ -876,7 +880,7 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
         for i in range(blk.start, body_end):
             info = _emit_step_info(
                 k, i, rows[i], g_cur, sp_cur, fl_cur, fl_some, V_cur,
-                has_bl=has_bl, dit_expr=dit_cur, ssbs_expr=ssbs_cur, has_msr_imm=False,
+                has_bl=has_bl, dit_expr=dit_cur, ssbs_expr=ssbs_cur, has_msr_imm=False, sys_block=is_sys_blk,
             )
             all_mem_params.extend(info["mem_params"])
             raw_steps.append((i, info))
@@ -913,7 +917,7 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
             pre_state = (g_expr, sp_expr, fl_pre, dit_expr, ssbs_expr, V_expr) if is_sys_blk else (g_expr, sp_expr, fl_pre, V_expr)
             info = _emit_step_info(
                 k, i, rows[i], g_expr, sp_expr, fl_expr, fl_some, V_expr,
-                has_bl=has_bl, dit_expr=dit_expr, ssbs_expr=ssbs_expr, has_msr_imm=False,
+                has_bl=has_bl, dit_expr=dit_expr, ssbs_expr=ssbs_expr, has_msr_imm=False, sys_block=is_sys_blk,
             )
             ok_fields_all.extend(info["ok_fields"])
             if info["g_rhs"] is not None:

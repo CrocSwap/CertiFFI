@@ -88,6 +88,8 @@ structure RetPost (s t : State) (x : RET.Fields) : Prop where
   pc : t.regs._PC = s.regs.gpr[30]
   gpr : t.regs.gpr = s.regs.gpr
   sp : t.regs.SP_EL0 = s.regs.SP_EL0
+  flags : t.regs.PSTATE.N = s.regs.PSTATE.N ∧ t.regs.PSTATE.Z = s.regs.PSTATE.Z ∧
+    t.regs.PSTATE.C = s.regs.PSTATE.C ∧ t.regs.PSTATE.V = s.regs.PSTATE.V
   frame : ∀ q, el0ReadByte? t q = el0ReadByte? (seeReset s) q
 
 theorem ret {s : State} {pc : BitVec 64} {w : BitVec 32} {x : RET.Fields}
@@ -124,7 +126,8 @@ theorem ret {s : State} {pc : BitVec 64} {w : BitVec 32} {x : RET.Fields}
     (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
     H cyc w hf g.cf x g.enc site.1 g.lr g.low r.el hend
   exact ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, hk.1.2.2.2.2.2.2, hk.2, hp, hg,
-    hk.1.1, Step.bytes_of_reach IsaWitness.Export.C2.cfgAtControlLocal
+    hk.1.1, ⟨hk.1.2.2.1, hk.1.2.2.2.1, hk.1.2.2.2.2.1, hk.1.2.2.2.2.2.1⟩,
+    Step.bytes_of_reach IsaWitness.Export.C2.cfgAtControlLocal
       IsaWitness.Export.S4.s4_fetchInstr H reach g.sep hm cfg⟩
 variable {s t : State}
 

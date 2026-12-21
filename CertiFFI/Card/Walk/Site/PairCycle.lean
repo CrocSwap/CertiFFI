@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.KitL1Val
 public import CertiFFI.Card.Walk.Site.Store
 public import CertiFFI.Card.Walk.Site.Load
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.PairKeep
@@ -25,6 +26,20 @@ open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open IsaWitness.Release.Export
 set_option autoImplicit false
 set_option linter.unusedSectionVars false
+
+private theorem postState (d e n : BitVec 5) (a : BitVec 64)
+    (v : BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 * 8)) (r : ArmFull.Regs) :
+    (KitLdpPost.postRegs d e n a v r).PSTATE = r.PSTATE := by
+  have wx (d : BitVec 5) (y : BitVec 64) (q : ArmFull.Regs) :
+      (IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 d y q).PSTATE = q.PSTATE :=
+    (KitL1.writeX64_kept d y q).1
+  unfold KitLdpPost.postRegs
+  dsimp only
+  have finish (q : ArmFull.Regs) :
+      (if ArmFull.Register.SPESampleInFlight.get q then IsaWitness.Forms.Impl.LdstKit.speGPR q else q).PSTATE =
+        q.PSTATE := by split <;> rfl
+  rw [finish]
+  split <;> simp only [wx]
 
 section Pair
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
@@ -123,7 +138,9 @@ theorem ldpPostKeep (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.LdpPost
     (hR : Ready I hI (real := real) inv words Site k (seeReset s))
     (hcyc : UserCycle real inv s t) :
     (∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128) ∧
-      ExtraKept s.regs t.regs := by
+      ExtraKept s.regs t.regs ∧
+      t.regs.PSTATE.N = s.regs.PSTATE.N ∧ t.regs.PSTATE.Z = s.regs.PSTATE.Z ∧
+      t.regs.PSTATE.C = s.regs.PSTATE.C ∧ t.regs.PSTATE.V = s.regs.PSTATE.V := by
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
   have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
   obtain ⟨sExec, st, t1, v, hp, est, -, ⟨hPr, hPs⟩, -, -, ha⟩ :=
@@ -145,7 +162,7 @@ theorem ldpPostKeep (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.LdpPost
   have hk := postRegs_keep x.Rt x.Rt2 x.Rn (KitLdpPost.baseVal x.Rn
     (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.LdpPost.form.seeIndex sExec.regs) +
       IsaWitness.Forms.Impl.Forms.LoadStore.LdpPost.offset x) v t1.regs
-  refine ⟨fun i => ?_, ?_⟩
+  refine ⟨fun i => ?_, ?_, ?_⟩
   · rw [hU.2.2.2.2.2.2 i, hk.1, hPr, est]
     exact congrFun (congrArg UserRegs.vlow hp) i
   · refine extraKept_trans (⟨rfl, rfl, rfl, rfl, rfl⟩ : ExtraKept s.regs (seeReset s).regs) ?_
@@ -154,6 +171,8 @@ theorem ldpPostKeep (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.LdpPost
       IsaWitness.Forms.Impl.Forms.LoadStore.LdpPost.form.seeIndex _) ?_
     rw [← est, ← hPr]
     exact extraKept_trans hk.2 hX
+  · refine ⟨hU.2.2.1.trans ?_, hU.2.2.2.1.trans ?_, hU.2.2.2.2.1.trans ?_, hU.2.2.2.2.2.1.trans ?_⟩
+    all_goals rw [postState, hPr, hPs] <;> rfl
 
 end Pair
 end CertiFFI.Card.Walk.Site
