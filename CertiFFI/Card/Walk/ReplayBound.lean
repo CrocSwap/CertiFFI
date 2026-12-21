@@ -89,23 +89,39 @@ theorem stopped (path : PathOf (cycleEdge main) k s xs ks os l t)
         (fun p hp => each p (List.mem_cons_of_mem _ hp))
         (fun p hp => forms p (List.mem_cons_of_mem _ hp)))
 
+/-- Keep the exponent symbolic. The kernel refuses to normalize powers
+with a literal exponent larger than a 32-bit integer. -/
+def addresses : Nat := Classical.choose (show ∃ n : Nat, n = 2^64 from ⟨_,rfl⟩)
+
+theorem addresses_eq : addresses = 2^64 :=
+  Classical.choose_spec (show ∃ n : Nat, n = 2^64 from ⟨_,rfl⟩)
+
+/-- All user register values times all logical byte maps. Each virtual
+address can hold a byte or be absent. -/
+def limit : Nat := 2^6473 * 257^addresses
+
+set_option exponentiation.threshold 6500 in
+theorem cover : Covered View limit := Covered.regs.pair (Covered.memory addresses_eq)
+
+set_option exponentiation.threshold 6500 in
+theorem limit_eq : limit = 2^6473 * 257^(2^64 : Nat) :=
+  by unfold limit; rw [addresses_eq]
+
 /-- The same bound works for every program, scope, launch and initial state.
 It is a cardinality bound, not a performance estimate. -/
 theorem uniform :
-    ∃ N : Nat, ∀ {E : Env} {main : Nat} {P : VA → Prop} {Config : LinuxK → State → Prop}
+    ∀ {E : Env} {main : Nat} {P : VA → Prop} {Config : LinuxK → State → Prop}
       {k l : LinuxK} {s t : State} {xs ks os},
       PathOf (cycleEdge main) k s xs ks os l t →
       t.regs._PC = E.ret → s.regs.PSTATE.EL = 0#2 → Config k s →
       (∀ p ∈ xs, Within E p) →
-      (∀ p ∈ xs, cycleEdge main k p .user k → Form P Config k p) → xs.length ≤ N := by
-  obtain ⟨N,h⟩ := (Covered.regs.pair Covered.memory).limit
-  refine ⟨N,?_⟩
+      (∀ p ∈ xs, cycleEdge main k p .user k → Form P Config k p) → xs.length ≤ limit := by
+  have h := cover.limit
   intro E main P Config k l s t xs ks os path ret el init each forms
   have nd := Stops.nodup (R := Edge E main P Config k) det (stopped path ret el init each forms)
-  simpa only [List.length_map] using h _ nd
-
-/-- A single natural number, fixed before the caller supplies any input. -/
-def limit : Nat := Classical.choose uniform
+  have le := h _ nd
+  rw [List.length_map] at le
+  exact le
 
 theorem runBound {n : Nat} (main : Nat) (run : Region.Run E n s t)
     (ret : t.regs._PC = E.ret) (el : s.regs.PSTATE.EL = 0#2) (init : Config k s)
@@ -114,7 +130,7 @@ theorem runBound {n : Nat} (main : Nat) (run : Region.Run E n s t)
     n ≤ limit := by
   obtain ⟨xs,ks,os,path,len,each⟩ := run.path main k
   rw [← len]
-  exact Classical.choose_spec uniform path ret el init each (forms xs ks os t path each)
+  exact uniform path ret el init each (forms xs ks os t path each)
 
 end CertiFFI.Card.Walk.FirstReturn.Replay
 end

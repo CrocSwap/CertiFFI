@@ -8,54 +8,69 @@ namespace CertiFFI.Card.Walk.FirstReturn
 open OSWitness.Machine
 set_option autoImplicit false
 
-def Covered (α : Type) : Prop := ∃ xs : List α, ∀ a, a ∈ xs
+def Covered (α : Type) (n : Nat) : Prop := ∃ xs : List α, xs.length = n ∧ ∀ a, a ∈ xs
 
 namespace Covered
-variable {α β : Type}
+variable {α β : Type} {n r : Nat}
 
-theorem image (a : Covered α) (f : α → β) (onto : ∀ b, ∃ x, f x = b) : Covered β := by
-  obtain ⟨xs,h⟩ := a
-  refine ⟨xs.map f,fun b => ?_⟩
+theorem image (a : Covered α n) (f : α → β) (onto : ∀ b, ∃ x, f x = b) : Covered β n := by
+  obtain ⟨xs,len,h⟩ := a
+  refine ⟨xs.map f, by rw [List.length_map,len],fun b => ?_⟩
   obtain ⟨x,rfl⟩ := onto b
   exact List.mem_map.mpr ⟨x,h x,rfl⟩
 
-theorem pair (a : Covered α) (b : Covered β) : Covered (α × β) := by
-  obtain ⟨xs,h⟩ := a
-  obtain ⟨ys,g⟩ := b
-  refine ⟨xs.flatMap fun x => ys.map fun y => (x,y), ?_⟩
+private theorem size (xs : List α) (ys : List β) :
+    (xs.flatMap fun x => ys.map fun y => (x,y)).length = xs.length * ys.length := by
+  induction xs with
+  | nil => simp
+  | cons _ _ ih => rw [List.flatMap_cons, List.length_append, List.length_map, ih,
+      List.length_cons, Nat.succ_mul, Nat.add_comm]
+
+theorem pair (a : Covered α n) (b : Covered β r) : Covered (α × β) (n * r) := by
+  obtain ⟨xs,len,h⟩ := a
+  obtain ⟨ys,l,g⟩ := b
+  refine ⟨xs.flatMap fun x => ys.map fun y => (x,y), by rw [size,len,l], ?_⟩
   rintro ⟨x,y⟩
   exact List.mem_flatMap.mpr ⟨x,h x,List.mem_map.mpr ⟨y,g y,rfl⟩⟩
 
-theorem opt (a : Covered α) : Covered (Option α) := by
-  obtain ⟨xs,h⟩ := a
-  refine ⟨none :: xs.map some, ?_⟩
+theorem opt (a : Covered α n) : Covered (Option α) (n+1) := by
+  obtain ⟨xs,len,h⟩ := a
+  refine ⟨none :: xs.map some, by rw [List.length_cons,List.length_map,len], ?_⟩
   rintro (_|x)
   · exact List.mem_cons_self
   · exact List.mem_cons_of_mem _ (List.mem_map.mpr ⟨x,h x,rfl⟩)
 
-theorem fn (a : Covered α) (m : Nat) : Covered (Fin m → α) := by
+theorem fn (a : Covered α n) (m : Nat) : Covered (Fin m → α) (n^m) := by
   induction m with
   | zero =>
-    exact ⟨[fun i => i.elim0], fun _ => List.mem_singleton.mpr (funext fun i => i.elim0)⟩
+    exact ⟨[fun i => i.elim0], by simp, fun _ => List.mem_singleton.mpr (funext fun i => i.elim0)⟩
   | succ m ih =>
+    rw [Nat.pow_succ,Nat.mul_comm]
     apply (a.pair ih).image (fun t i => Fin.cases t.1 t.2 i)
     intro f
     refine ⟨(f 0, fun j => f j.succ), funext ?_⟩
     intro i
     cases i using Fin.cases <;> simp
 
-theorem bv (w : Nat) : Covered (BitVec w) := by
-  have fin : Covered (Fin (2^w)) := ⟨List.finRange _,fun x => by simp⟩
+theorem bv (w : Nat) : Covered (BitVec w) (2^w) := by
+  have fin : Covered (Fin (2^w)) (2^w) := ⟨List.finRange _,by simp,fun x => by simp⟩
   exact fin.image BitVec.ofFin fun x => ⟨x.toFin,rfl⟩
 
-theorem memory : Covered (VA → Option (BitVec 8)) := by
-  apply (((bv 8).opt).fn (2^64)).image (fun f v => f v.toFin)
+theorem memory {count : Nat} (h : count = 2^64) :
+    Covered (VA → Option (BitVec 8)) (257^count) := by
+  subst count
+  have byte : Covered (Option (BitVec 8)) 257 := (bv 8).opt
+  apply (byte.fn (2^64)).image (fun f v => f v.toFin)
   exact fun g => ⟨fun i => g (BitVec.ofFin i), rfl⟩
 
-theorem regs : Covered UserRegs := by
+set_option exponentiation.threshold 6500 in
+/-- 37 64-bit words, 32 vector lanes of 128 bits, seven bits and BTYPE. -/
+theorem regs : Covered UserRegs (2^6473) := by
   have flags := ((bv 1).fn 7).pair (bv 2)
   have data := ((bv 64).fn 6).pair (((bv 64).fn 31).pair ((bv 128).fn 32))
-  apply (data.pair flags).image (fun x =>
+  have packed := data.pair flags
+  simp only [← Nat.pow_mul, ← Nat.pow_add] at packed
+  apply packed.image (fun x =>
     let r := x.1.1
     let b := x.2.1
     ⟨⟨r 0,r 1,x.1.2.1,x.1.2.2,r 2,r 3,r 4,r 5,b 0,b 1,b 2,b 3⟩,b 4,b 5,x.2.2,b 6⟩)
@@ -66,9 +81,9 @@ theorem regs : Covered UserRegs := by
     | 0 => r.n | 1 => r.z | 2 => r.c | 3 => r.v | 4 => r.dit | 5 => r.ssbs | _ => r.il
   exact ⟨((w,r.gpr,r.vlow),b,r.btype),rfl⟩
 
-theorem limit (a : Covered α) : ∃ N, ∀ xs : List α, xs.Nodup → xs.length ≤ N := by
-  obtain ⟨ys,h⟩ := a
-  exact ⟨ys.length,fun xs nd => nd.length_le_of_subset (fun {x} _ => h x)⟩
+theorem limit (a : Covered α n) : ∀ xs : List α, xs.Nodup → xs.length ≤ n := by
+  obtain ⟨ys,rfl,h⟩ := a
+  exact fun xs nd => nd.length_le_of_subset (fun {x} _ => h x)
 
 end Covered
 /-- The list records precisely the pre-states in the finite projection.
