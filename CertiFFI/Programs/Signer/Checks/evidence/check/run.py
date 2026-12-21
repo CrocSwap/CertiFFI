@@ -23,6 +23,18 @@ import hashlib, json, os, re, subprocess, sys, tempfile
 
 TIMEOUT = 180
 
+def resolve_input(root, p):
+    if p.startswith("@inputs/"):
+        return os.path.join(os.environ.get("CF_INPUTS_DIR", os.path.expanduser("~/.cache/certiffi-inputs")), p[len("@inputs/"):])
+    if not os.path.isabs(p) and not p.startswith("~"):
+        cand = os.path.join(root, p)
+        return cand if os.path.exists(cand) else os.path.abspath(p)
+    return os.path.expanduser(p)
+
+def binutil(name):
+    import shutil
+    return os.environ.get(name.upper()) or shutil.which(name) or shutil.which("g" + name) or shutil.which("aarch64-linux-gnu-" + name) or name
+
 def files_under(root, rel):
     out = []
     for dp, dns, fns in os.walk(os.path.join(root, rel)):
@@ -37,14 +49,14 @@ def image_path(root):
         if f[0] == "sha": sha = f[1].removeprefix("0x")
     for l in open(os.path.join(root, "tools", "images.tsv")).read().splitlines()[1:]:
         h, p = l.split("\t")[:2]
-        if h == sha: return os.path.expanduser(p)
+        if h == sha: return resolve_input(root, p)
     return None
 
 def toolchain():
     """The tools the checks run, one line each (reviewer-2 LOW-1): a change forces a full run."""
     out = []
     for tool in ("objdump", "readelf", "nm"):
-        r = subprocess.run([tool, "--version"], capture_output=True, text=True)
+        r = subprocess.run([binutil(tool), "--version"], capture_output=True, text=True)
         out.append(tool + ": " + (r.stdout.splitlines()[0] if r.stdout else "?"))
     return "".join(l + "\n" for l in out + ["python: " + sys.version.split()[0]])
 
@@ -64,7 +76,7 @@ def input_key(root):
         name = os.path.relpath(p, root) if p != img else "IMAGE"
         h.update(name.encode() + b"\0" + hashlib.sha256(open(p, "rb").read()).digest())
     for tool in ("objdump", "readelf", "nm"):
-        r = subprocess.run([tool, "--version"], capture_output=True, text=True)
+        r = subprocess.run([binutil(tool), "--version"], capture_output=True, text=True)
         h.update((tool + ":" + r.stdout.splitlines()[0] if r.stdout else tool + ":?").encode() + b"\0")
     h.update(sys.version.encode())
     return h.hexdigest()
@@ -184,21 +196,21 @@ def main():
         rows = open(os.path.join(root, "tools", "images.tsv")).read().splitlines()[1:]
         for l in rows:
             h, p = l.split("\t")[:2]
-            f = os.path.expanduser(p)
+            f = resolve_input(root, p)
             try:
                 if hashlib.sha256(open(f, "rb").read()).hexdigest() != h: bad.append(f"image {h[:8]}: {p} hash differs")
             except OSError as e:
-                bad.append(f"image {h[:8]}: {p} unreadable: {e.strerror}")
+                bad.append(f"image {h[:8]}: {p} unreadable: {e.strerror} (run: python3 tools/fetch-inputs.py)")
         if not rows: bad.append("tools/images.tsv lists no image")
         res = {tuple(l.split("\t")[:2]): l.split("\t")[2] for l in open(results_path(root)).read().splitlines()[1:] if l.count("\t") == 2}
         ext = external(root)
         for e in ext:                                        # reviewer-2 C1: out-of-repo records, like images
             p, row, k = e.split("\t")
             try:
-                h = hashlib.sha256(open(os.path.expanduser(p), "rb").read()).hexdigest()
+                h = hashlib.sha256(open(resolve_input(root, p), "rb").read()).hexdigest()
                 if res.get((row, k)) != h: bad.append(f"external {p}: hash differs from result {row} {k}")
             except OSError as err:
-                bad.append(f"external {p}: unreadable: {err.strerror}")
+                bad.append(f"external {p}: unreadable: {err.strerror} (run: python3 tools/fetch-inputs.py)")
         # A6-PINMAP scans files outside the evidence inputs (docs, card-gen, flow-check, test plants), so a land the
         # diff trigger sends here must still run it (about 0.3 s)
         a6 = os.path.join(root, "tools", "evidence", "check", "A6-PINMAP.py")

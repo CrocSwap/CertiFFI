@@ -109,9 +109,21 @@ def untracked(root, names):
     require(names == set(map(os.fsdecode, ignored.stdout.split(b"\0")[:-1])), "unignored output")
 
 
+def default_inputs_path():
+    env = os.getenv("CF_REGEN_INPUTS")
+    if env:
+        return Path(env)
+    cand = Path(os.getenv("CF_INPUTS_DIR", str(Path.home() / ".cache" / "certiffi-inputs"))).expanduser() / "inputs.local"
+    if cand.is_file() and not cand.is_symlink():
+        return cand.resolve()
+    return Path("inputs.local")
+
+
 def input_args(path):
+    if not path.is_absolute() and path == Path("inputs.local"):
+        path = default_inputs_path()
     require(path.is_absolute() and path.is_file() and not path.is_symlink(),
-            "use an absolute path to a regular inputs.local via --inputs or CF_REGEN_INPUTS")
+            "use an absolute path to a regular inputs.local via --inputs or CF_REGEN_INPUTS (or run: python3 tools/fetch-inputs.py)")
     flags = {}
     for line in path.read_text().splitlines():
         key, value = line.split("\t")

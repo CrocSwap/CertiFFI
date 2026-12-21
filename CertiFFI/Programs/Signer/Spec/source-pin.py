@@ -2,7 +2,7 @@
 """Phase C lane 2 source pin (D1715): Spec/Source.lean's BEGIN-PIN blocks are byte-identical to the
 pinned signer source.
 
-usage: source-pin.py [SOURCE_ROOT]   (default ~/fleet/sprint/rta-libuv/base-src/src)
+usage: source-pin.py [SOURCE_ROOT]   (default vendored base-src/src)
 
 Checks, failing (exit 1) on any mismatch:
   1. each pinned source file's SHA-256 equals the hash recorded below AND its SOURCE-SHA256SUMS line;
@@ -30,7 +30,7 @@ def fail(msg):
 
 def main():
     root = os.path.expanduser(sys.argv[1] if len(sys.argv) > 1 else
-                              "~/fleet/sprint/rta-libuv/base-src/src")
+                              os.path.join(HERE, "..", "..", "..", "..", "inputs", "vendored", "base-src", "src"))
     sums = {}
     with open(os.path.join(root, "..", "SOURCE-SHA256SUMS")) as f:
         for line in f:

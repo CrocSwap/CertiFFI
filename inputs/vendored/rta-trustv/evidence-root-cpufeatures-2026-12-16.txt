@@ -1,0 +1,42 @@
+# Root Tier-1 read, GB10, run by Doug 2026-12-16 ~23:30Z (boss D2043): sudo grep ... /var/log/dmesg (boot log), CPU-feature lines verbatim
+[    0.000000] kernel: CPU features: detected: Address authentication (architected QARMA3 algorithm)
+[    0.000000] kernel: CPU features: detected: GICv3 CPU interface
+[    0.000000] kernel: CPU features: detected: HCRX_EL2 register
+[    0.000000] kernel: CPU features: detected: Virtualization Host Extensions
+[    0.000000] kernel: CPU features: detected: Spectre-v4
+[    0.000000] kernel: CPU features: detected: Spectre-BHB
+[    0.000000] kernel: CPU features: detected: SSBS not fully self-synchronizing
+[    0.006682] kernel: CPU features: detected: Broken broadcast TLBI completion
+[    0.015663] kernel: CPU features: detected: Branch Target Identification
+[    0.015667] kernel: CPU features: detected: ARMv8.4 Translation Table Level
+[    0.015670] kernel: CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+[    0.015673] kernel: CPU features: detected: Common not Private translations
+[    0.015676] kernel: CPU features: detected: CRC32 instructions
+[    0.015679] kernel: CPU features: detected: Data cache clean to Point of Deep Persistence
+[    0.015681] kernel: CPU features: detected: Data cache clean to Point of Persistence
+[    0.015684] kernel: CPU features: detected: Data independent timing control (DIT)
+[    0.015687] kernel: CPU features: detected: E0PD
+[    0.015689] kernel: CPU features: detected: Enhanced Counter Virtualization
+[    0.015692] kernel: CPU features: detected: Enhanced Counter Virtualization (CNTPOFF)
+[    0.015695] kernel: CPU features: detected: Enhanced Privileged Access Never
+[    0.015697] kernel: CPU features: detected: Enhanced Virtualization Traps
+[    0.015700] kernel: CPU features: detected: Fine Grained Traps
+[    0.015703] kernel: CPU features: detected: Generic authentication (architected QARMA3 algorithm)
+[    0.015707] kernel: CPU features: detected: RCpc load-acquire (LDAPR)
+[    0.015710] kernel: CPU features: detected: LSE atomic instructions
+[    0.015712] kernel: CPU features: detected: Privileged Access Never
+[    0.015715] kernel: CPU features: detected: PMUv3
+[    0.015717] kernel: CPU features: detected: RAS Extension Support
+[    0.015720] kernel: CPU features: detected: RASv1p1 Extension Support
+[    0.015722] kernel: CPU features: detected: Speculation barrier (SB)
+[    0.015724] kernel: CPU features: detected: Stage-2 Force Write-Back
+[    0.015727] kernel: CPU features: detected: TLB range maintenance instructions
+[    0.015729] kernel: CPU features: detected: WFx with timeout
+[    0.015731] kernel: CPU features: detected: XNX
+[    0.015734] kernel: CPU features: detected: Memory Partitioning And Monitoring
+[    0.015737] kernel: CPU features: detected: Memory Partitioning And Monitoring Virtualisation
+[    0.015740] kernel: CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+[    0.015742] kernel: CPU features: detected: Scalable Vector Extension
+[    0.017924] kernel: CPU features: detected: Activity Monitors Unit (AMU) on CPU0-19
+[    0.017937] kernel: CPU features: detected: ICV_DIR_EL1 trapping
+[    0.017940] kernel: CPU features: detected: Hardware dirty bit management on CPU0-19

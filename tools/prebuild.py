@@ -10,7 +10,12 @@ import sys
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    cli.add_argument("--inputs", type=Path, default=os.getenv("CF_REGEN_INPUTS"))
+    default_inputs = os.getenv("CF_REGEN_INPUTS")
+    if not default_inputs:
+        cand = Path(os.getenv("CF_INPUTS_DIR", str(Path.home() / ".cache" / "certiffi-inputs"))).expanduser() / "inputs.local"
+        if cand.is_file():
+            default_inputs = str(cand.resolve())
+    cli.add_argument("--inputs", type=Path, default=default_inputs)
     opt = cli.parse_args()
     if opt.inputs is None or not opt.inputs.is_absolute():
         cli.error("supply an absolute --inputs path or export CF_REGEN_INPUTS")

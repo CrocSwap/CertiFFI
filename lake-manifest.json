@@ -3,7 +3,7 @@
  "packagesDir": ".lake/packages",
  "packages": [
   {
-   "url": "/home/doug/fleet/repos/IsaWitness",
+   "url": "https://github.com/CrocSwap/IsaWitness.git",
    "type": "git",
    "subDir": null,
    "scope": "",
@@ -15,7 +15,7 @@
    "configFile": "lakefile.toml"
   },
   {
-   "url": "/home/doug/fleet/repos/OSWitness",
+   "url": "https://github.com/CrocSwap/OSWitness.git",
    "type": "git",
    "subDir": null,
    "scope": "",

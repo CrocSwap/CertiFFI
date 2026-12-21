@@ -41,7 +41,13 @@ def pinned_image(sha):
     for l in open(table(ROOT, "images")).read().splitlines()[1:]:
         f = l.split("\t")
         if len(f) >= 2 and f[0] == sha:
-            p = os.path.expanduser(f[1])
+            raw = f[1]
+            if raw.startswith("@inputs/"):
+                p = os.path.join(os.environ.get("CF_INPUTS_DIR", os.path.expanduser("~/.cache/certiffi-inputs")), raw[len("@inputs/"):])
+            elif not os.path.isabs(raw) and not raw.startswith("~"):
+                p = os.path.join(ROOT, raw)
+            else:
+                p = os.path.expanduser(raw)
             if hashlib.sha256(open(p, "rb").read()).hexdigest() != sha:
                 fail(f"{p} sha256 differs from the pinned {sha[:8]}")
             return p

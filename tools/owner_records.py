@@ -2,6 +2,7 @@
 """Validate owner data before exposing any records to a consumer."""
 import atexit
 import hashlib
+import os
 from pathlib import Path
 import re
 import shutil
@@ -26,7 +27,18 @@ HEADERS = {
 }
 REQUIRED = set(HEADERS)
 SCHEMAS = {'program-profiles.tsv': 2, 'deploy-params.tsv': 3, 'evidence/pins.tsv': 2}
-STORE = Path('/home/doug/fleet/tools/enforce/cf-boundary/captures')
+def _default_store():
+    if os.environ.get('CF_CAPTURES_DIR'):
+        return Path(os.environ['CF_CAPTURES_DIR'])
+    base = Path(os.environ.get('CF_INPUTS_DIR', str(Path.home() / '.cache' / 'certiffi-inputs')))
+    cand = base / 'captures'
+    if cand.is_dir():
+        return cand
+    gb10 = Path('/home/doug/fleet/tools/enforce/cf-boundary/captures')
+    return gb10 if gb10.is_dir() else cand
+
+
+STORE = _default_store()
 
 
 def check(ok, why):
@@ -40,7 +52,7 @@ def read(base, name):
         check(PART.fullmatch(part), f'invalid record path {name}')
         p /= part
         check(not p.is_symlink(), f'linked record {p}')
-    check(p.is_file() and not p.stat().st_mode & 0o111, f'missing or executable record {p}')
+    check(p.is_file() and not p.stat().st_mode & 0o111, f'missing or executable record {p} (if capture blob, run: python3 tools/fetch-inputs.py)')
     return p.read_bytes()
 
 

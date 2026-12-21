@@ -1966,7 +1966,14 @@ def read_images(root):
         c = l.split("\t")
         if len(c) != 2 or not re.fullmatch(r"[0-9a-f]{64}", c[0]):
             raise ValueError(f"images.tsv: bad row {l!r}")
-        rows[c[0]] = os.path.expanduser(c[1])
+        p = c[1]
+        if p.startswith("@inputs/"):
+            p = os.path.join(os.environ.get("CF_INPUTS_DIR", os.path.expanduser("~/.cache/certiffi-inputs")), p[len("@inputs/"):])
+        elif not os.path.isabs(p) and not p.startswith("~"):
+            p = os.path.join(root, p)
+        else:
+            p = os.path.expanduser(p)
+        rows[c[0]] = p
     return rows
 
 
@@ -1978,7 +1985,8 @@ def elf_constants(path):
     def add(v, what):
         if v >= CONST_MIN:
             V.setdefault(v, what)
-    out = subprocess.run(["readelf", "-sW", path], capture_output=True, text=True, check=True).stdout
+    readelf = os.environ.get("READELF") or shutil.which("readelf") or shutil.which("greadelf") or shutil.which("aarch64-linux-gnu-readelf") or "readelf"
+    out = subprocess.run([readelf, "-sW", path], capture_output=True, text=True, check=True).stdout
     for l in out.splitlines():
         c = l.split()
         if len(c) >= 8 and c[0].endswith(":") and re.fullmatch(r"[0-9a-f]+", c[1]) \
@@ -2091,7 +2099,7 @@ def c_const(root, mods):
         try:
             got = sha256_file(p)
         except OSError as e:
-            v.append(f"tools/images.tsv: {p}: {e.strerror}"); continue
+            v.append(f"tools/images.tsv: {p}: {e.strerror} (run: python3 tools/fetch-inputs.py)"); continue
         if got != sha:
             v.append(f"tools/images.tsv: {p} has sha256 {got[:16]}, not the pinned {sha[:16]}"); continue
         for val, what in elf_constants(p).items():
@@ -3340,21 +3348,22 @@ def c_release(root, mods):
         if m != [rev]:
             v.append(f"{pkg}: lakefile.toml [[require]] rev {m} is not the {tag} rev {rev[:11]}")
         url = p.get("url") or ""
-        t = subprocess.run(["git", "-C", url, "rev-parse", "--verify", "-q", f"refs/tags/{tag}^{{commit}}"],
+        tag_repo = url if os.path.isabs(url) else os.path.join(root, ".lake", "packages", pkg)
+        t = subprocess.run(["git", "-C", tag_repo, "rev-parse", "--verify", "-q", f"refs/tags/{tag}^{{commit}}"],
                            capture_output=True, text=True)
         if t.returncode or t.stdout.strip() != rev:
-            v.append(f"{pkg}: tag {tag} in {url} " + (f"peels to {t.stdout.strip()[:11]}, not {rev[:11]}"
+            v.append(f"{pkg}: tag {tag} in {tag_repo} " + (f"peels to {t.stdout.strip()[:11]}, not {rev[:11]}"
                      if t.returncode == 0 else "does not exist (pin a qualified release tag, not a main rev)"))
             continue
         # reviewer-2 M2: the qualification is read from the IMMUTABLE ANNOTATED TAG (launch-1's release_cut.py writes
         # "rev: <40hex>", "osw_qual: PASS:<log>", "phasec_qual: PASS:<log>" lines; M1: a cell is PASS iff the part
         # before the first ':' is PASS), never from a writable file or an environment override.
-        k = subprocess.run(["git", "-C", url, "cat-file", "-t", f"refs/tags/{tag}"], capture_output=True, text=True)
+        k = subprocess.run(["git", "-C", tag_repo, "cat-file", "-t", f"refs/tags/{tag}"], capture_output=True, text=True)
         if k.stdout.strip() != "tag":
             v.append(f"{pkg}: tag {tag} is not an annotated tag ({k.stdout.strip() or 'unreadable'}): a release is cut "
                      "by release_cut.py as an annotated tag carrying its qualification")
             continue
-        body = subprocess.run(["git", "-C", url, "cat-file", "tag", f"refs/tags/{tag}"], capture_output=True,
+        body = subprocess.run(["git", "-C", tag_repo, "cat-file", "tag", f"refs/tags/{tag}"], capture_output=True,
                               text=True).stdout.split("\n\n", 1)
         msg = body[1].splitlines() if len(body) == 2 else []
         field = lambda key: [l[len(key) + 2:] for l in msg if l.startswith(key + ": ")]

@@ -181,7 +181,13 @@ def bind_named(locs, images):
     sha = json.loads(recipe.read_bytes())["sha256_v1"]
     if not re.fullmatch("[a-f0-9]{64}", sha) or sha not in images:
         raise Refuse("missing pinned reference")
-    path = Path(images[sha]).expanduser()
+    raw = images[sha]
+    if raw.startswith("@inputs/"):
+        path = Path(os.environ.get("CF_INPUTS_DIR", str(Path.home() / ".cache" / "certiffi-inputs"))) / raw[len("@inputs/"):]
+    elif not os.path.isabs(raw) and not raw.startswith("~"):
+        path = root / raw
+    else:
+        path = Path(raw).expanduser()
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
         if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
             raise Refuse("not a regular reference")

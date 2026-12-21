@@ -28,6 +28,18 @@ def external_file(chk, key):
 
 _EXT_DATA = {}
 
+def resolve_input(p):
+    if p.startswith("@inputs/"):
+        return os.path.join(os.environ.get("CF_INPUTS_DIR", os.path.expanduser("~/.cache/certiffi-inputs")), p[len("@inputs/"):])
+    if not os.path.isabs(p) and not p.startswith("~"):
+        cand = os.path.join(ROOT, p)
+        return cand if os.path.exists(cand) else os.path.abspath(p)
+    return os.path.expanduser(p)
+
+def binutil(name):
+    import shutil
+    return os.environ.get(name.upper()) or shutil.which(name) or shutil.which("g" + name) or shutil.which("aarch64-linux-gnu-" + name) or name
+
 
 def external_sha(chk, key):
     """sha256 of an out-of-repo file (reviewer-2 C1). Its path is the one tools/evidence/check/external.txt
@@ -39,9 +51,9 @@ def external_sha(chk, key):
     ps = [e[0] for e in ext if e[1:3] == [chk.row, key]]
     if len(ps) != 1: chk.fail("tools/evidence/check/external.txt lists %d files for %s %s" % (len(ps), chk.row, key))
     try:
-        data = open(os.path.expanduser(ps[0]), "rb").read()
+        data = open(resolve_input(ps[0]), "rb").read()
     except OSError as e:
-        chk.fail("%s: %s" % (ps[0], e.strerror))
+        chk.fail("%s: %s (run: python3 tools/fetch-inputs.py)" % (ps[0], e.strerror))
     h = hashlib.sha256(data).hexdigest(); _EXT_DATA[ps[0]] = data
     print("EXTERNAL\t%s\t%s\t%s" % (chk.row, key, ps[0]))
     chk.result(key, h)
@@ -74,7 +86,7 @@ def image(chk, fx):
     for l in open(os.path.join(ROOT, "tools", "images.tsv")).read().splitlines()[1:]:
         h, p = l.split("\t")[:2]
         if h == sha:
-            img = os.path.expanduser(p)
+            img = resolve_input(p)
             if hashlib.sha256(open(img, "rb").read()).hexdigest() != sha:
                 chk.fail("image hash mismatch: %s" % img)
             return img, sha
@@ -91,7 +103,7 @@ def pinned_images(chk):
         if not l.strip(): continue
         sha = l.split("\t")[1]
         if sha not in paths: chk.fail("pinned image %s not in tools/images.tsv" % sha[:8])
-        img = os.path.expanduser(paths[sha])
+        img = resolve_input(paths[sha])
         if hashlib.sha256(open(img, "rb").read()).hexdigest() != sha: chk.fail("image hash mismatch: %s" % img)
         out[sha] = img
     return out

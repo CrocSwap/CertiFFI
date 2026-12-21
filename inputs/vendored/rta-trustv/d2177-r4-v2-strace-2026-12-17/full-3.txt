@@ -1,0 +1,43 @@
+1766695 execve("/tmp/rta-v2r/signer-v2.elf", ["/tmp/rta-v2r/signer-v2.elf"], 0xfffff4c3ad30 /* 0 vars */) = 0
+1766695 brk(NULL)                       = 0xaaaad5dab000
+1766695 brk(0xaaaad5dabbc4)             = 0xaaaad5dabbc4
+1766695 set_tid_address(0xaaaad5dab0d0) = 1766695
+1766695 set_robust_list(0xaaaad5dab0e0, 24) = 0
+1766695 rseq(0xaaaad5dab720, 0x20, 0, 0xd428bc00) = 0
+1766695 prlimit64(0, RLIMIT_STACK, NULL, {rlim_cur=8192*1024, rlim_max=RLIM64_INFINITY}) = 0
+1766695 readlinkat(AT_FDCWD, "/proc/self/exe", "/tmp/rta-v2r/signer-v2.elf", 4096) = 26
+1766695 clock_gettime(CLOCK_MONOTONIC, {tv_sec=4600427, tv_nsec=136952377}) = 0
+1766695 clock_gettime(CLOCK_MONOTONIC, {tv_sec=4600427, tv_nsec=136971546}) = 0
+1766695 clock_gettime(CLOCK_MONOTONIC, {tv_sec=4600427, tv_nsec=136987802}) = 0
+1766695 sysinfo({uptime=4600428, loads=[605152, 517024, 448800], totalram=130655436800, freeram=93816651776, sharedram=1225965568, bufferram=42831872, totalswap=17179865088, freeswap=2319982592, procs=780, totalhigh=0, freehigh=0, mem_unit=1}) = 0
+1766695 openat(AT_FDCWD, "/proc/sys/vm/overcommit_memory", O_RDONLY) = 3
+1766695 read(3, "0\n", 32)              = 2
+1766695 close(3)                        = 0
+1766695 openat(AT_FDCWD, "/sys/kernel/mm/transparent_hugepage/enabled", O_RDONLY) = 3
+1766695 read(3, "always [madvise] never\n", 64) = 23
+1766695 close(3)                        = 0
+1766695 mprotect(0xf95de1e41000, 114688, PROT_READ) = 0
+1766695 rt_sigprocmask(SIG_SETMASK, ~[KILL STOP], NULL, 8) = 0
+1766695 prctl(PR_SET_THP_DISABLE, 1, 0, 0, 0) = 0
+1766695 prctl(PR_SET_DUMPABLE, SUID_DUMP_DISABLE) = 0
+1766695 gettid()                        = 1766695
+1766695 gettid()                        = 1766695
+1766695 gettid()                        = 1766695
+1766695 gettid()                        = 1766695
+1766695 getrandom(0xffffce0160a0, 32, GRND_NONBLOCK) = 32
+1766695 rt_sigaction(SIGPIPE, 0xffffce015d78, 0xffffce015e10, 8) = 0
+1766695 sigaltstack(0xf95de2390178, NULL) = 0
+1766695 rt_sigaction(SIGSEGV, NULL, 0xffffce015ee0, 8) = 0
+1766695 rt_sigaction(SIGSEGV, 0xffffce015e48, NULL, 8) = 0
+1766695 rt_sigaction(SIGBUS, NULL, 0xffffce015ee0, 8) = 0
+1766695 rt_sigaction(SIGBUS, 0xffffce015e48, NULL, 8) = 0
+1766695 openat(AT_FDCWD, 0xf95de1a4a5cb, O_RDONLY|O_CLOEXEC) = 3
+1766695 read(3, 0xf95de2409158, 8)      = 8
+1766695 close(3)                        = 0
+1766695 futex(0xf95df5ea73d4, FUTEX_WAKE_PRIVATE, 2147483647) = 0
+1766695 rt_sigprocmask(SIG_SETMASK, 0xffffce015de0, NULL, 8) = 0
+1766695 mlockall(MCL_CURRENT|MCL_FUTURE) = 0
+1766695 prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) = 0
+1766695 seccomp(SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, 0xffffce015e08) = 0
+1766695 write(1, 0xffffce015f40, 64)    = 64
+1766695 exit_group(0)                   = ?

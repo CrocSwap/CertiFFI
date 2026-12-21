@@ -1,0 +1,11 @@
+# recorded-EL0+contract-system (D2305): v2 signer d69f2a75, first post-seal lessThanBit card entry
+# tracer rec.c (l6-contract-6e6c); PR_SET_DUMPABLE(0) skipped by tracer (EL0-invisible), see README
+base ffffe3a00000
+wp 1ca878 step - insn a940ac28 pstate 20001000 sp fffffffff5e0
+x ffffe4337bb8 ffffe3a54d40 0 fffffffffc20 0 0 0 0 1 28 ffffe3e744c0 431e 160000 0 0 0 0 0 0 ffffe4337bb8 102030405060700 191a1b1c1d1e1f20 1112131415161718 90a0b0c0d0e0f10 102030405060708 18 90a0b0c0d0e0f00 10 102030405000000 fffffffff660 ffffe3beac10
+mem ffffe3bca878 140 28 ac 40 a9 09 a8 40 a9 0c 01 29 aa 2d 01 08 cb 08 01 29 8a a9 01 0c 8a 6d 01 2a aa 28 01 08 aa 49 01 0b cb 6a 01 2a 8a 28 fd 88 8b 2b 01 0d 8a 0d b8 41 a9 6a 01 0a aa 08 01 29 8a 2c a4 41 a9 48 01 08 aa aa 01 0c cb 8b 01 2d aa 8c 01 2d 8a 48 fd 88 8b 4b 01 0b 8a 6b 01 0c aa 08 01 2a 8a ca 01 09 cb 68 01 08 aa 2b 01 2e aa 29 01 2e 8a 48 fd 88 8b 4b 01 0b 8a 69 01 09 aa 08 01 2a 8a 28 01 08 aa 00 fd 7f d3 c0 03 5f d6
+mem ffffe4337bb8 48 01 00 00 00 28 00 00 00 20 1f 1e 1d 1c 1b 1a 19 18 17 16 15 14 13 12 11 10 0f 0e 0d 0c 0b 0a 09 08 07 06 05 04 03 02 01 e8 7d 33 e4 ff ff 00 00
+mem ffffe3a54d40 48 00 00 00 00 28 00 00 00 41 41 36 d0 8c 5e d2 bf 3b a0 48 af e6 dc ae ba fe ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff 00 00 00 00 58 00 00 00
+mem fffffffff660 16 c0 f9 ff ff ff ff 00 00 d0 4d b5 e3 ff ff 00 00
+mem fffffffff9c0 16 80 fa ff ff ff ff 00 00 00 49 b5 e3 ff ff 00 00
+mem fffffffffa80 16 60 fb ff ff ff ff 00 00 a0 e8 b2 e3 ff ff 00 00

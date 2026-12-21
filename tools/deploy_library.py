@@ -40,14 +40,15 @@ def verify(root):
     manifest = json.loads((root / "lake-manifest.json").read_text())
     matches = [p for p in manifest["packages"] if p["name"] == "OSWitness"]
     require(len(matches) == 1 and matches[0]["rev"] == rev == matches[0]["inputRev"], "manifest pin")
-    origin = Path(matches[0]["url"])
-    require(origin.is_absolute(), "local OSWitness origin required")
+    url = matches[0]["url"]
+    require(url.startswith("/") or url.startswith("https://"), "OSWitness origin URL required")
     lake = tomllib.loads((root / "lakefile.toml").read_text())
     pins = [p for p in lake["require"] if p["name"] == "OSWitness"]
-    require(len(pins) == 1 and pins[0]["rev"] == rev and pins[0]["git"] == str(origin), "lakefile pin")
+    require(len(pins) == 1 and pins[0]["rev"] == rev and pins[0]["git"] == url, "lakefile pin")
+    tag_repo = Path(url) if url.startswith("/") else pkg
     ref = "refs/tags/" + tag
-    require(git(origin, "rev-parse", "--verify", ref + "^{commit}") == rev, "tag target")
-    data = git(origin, "cat-file", "tag", ref).partition("\n\n")[2].splitlines()
+    require(git(tag_repo, "rev-parse", "--verify", ref + "^{commit}") == rev, "tag target")
+    data = git(tag_repo, "cat-file", "tag", ref).partition("\n\n")[2].splitlines()
     def field(k):
         return [l[len(k)+2:] for l in data if l.startswith(k + ": ")]
     require(field("rev") == [rev], "annotated tag revision")
