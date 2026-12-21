@@ -107,6 +107,25 @@ theorem Cursor.advance {code : Text} {s t : State} {pc p : BitVec 64} {w v : Bit
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B av cyc
   exact ⟨⟨r, sm, bt, h2.rdd (h1.rdd cur.sep), img⟩, .snoc (.snoc (.refl _) h1) h2⟩
 
+theorem Cursor.advanceWithBti {code : Text} {s t : State} {pc p : BitVec 64} {w v : BitVec 32}
+    (cur : Cursor code s pc w)
+    (av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w)
+    (cyc : UserCycle Rat fullInventory s t)
+    (hp : t.regs._PC = p) (half : p.getLsbD 55 = pc.getLsbD 55)
+    (bt : t.regs.PSTATE.BTYPE = 0#2) (next : code p v)
+    (frame : ∀ q b, code q b → ∀ i < 4,
+      el0ReadByte? t (q + BitVec.ofNat 64 i) = el0ReadByte? (seeReset s) (q + BitVec.ofNat 64 i)) :
+    Cursor code t p v ∧ Walks (seeReset s) (seeReset t) := by
+  have img : ∀ q b, code q b → FetchAt t q b := by
+    intro q b hb
+    apply (cur.image q b hb).keep cur.ready cyc av
+    intro i hi
+    rw [el0ReadByte_seeReset]; exact frame q b hb i hi
+  obtain ⟨r, sm, bt'⟩ := cur.ready.advanceWithBti cur.small av bt cyc hp half (img _ _ next)
+  obtain ⟨_, _, _, B⟩ := cur.ready.start
+  obtain ⟨_, h1, h2⟩ := Step.cycle_hops B av cyc
+  exact ⟨⟨r, sm, bt', h2.rdd (h1.rdd cur.sep), img⟩, .snoc (.snoc (.refl _) h1) h2⟩
+
 theorem Cursor.guard {code : Text} {s : State} {pc : BitVec 64} {w : BitVec 32}
     (cur : Cursor code s pc w) (hw : Continues w) (nr : CardNoRetry.NonRaiserWord w = true) :
     RegGuard s w := ⟨cur.small, nr, formAvoidsOkPL_append_left hw.av, cur.bt, cur.sep⟩

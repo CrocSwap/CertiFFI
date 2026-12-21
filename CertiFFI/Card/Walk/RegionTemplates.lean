@@ -149,5 +149,33 @@ theorem Contract.chain8 {E : Env} {pc₀ pc₁ pc₂ pc₃ pc₄ pc₅ pc₆ pc�
     Contract E pc₀ pc₈ P₀ P₈ :=
   (Contract.chain4 c₁ c₂ c₃ c₄).seq (Contract.chain4 c₅ c₆ c₇ c₈)
 
+/-- Like `stepNoWrite`, for indirect control-flow instructions (`RET`) that clear `PSTATE.BTYPE`
+directly (`retClear`) rather than preserving it via `Continues`. -/
+theorem stepNoWriteWithBti {E : Env} (good : E.Safe) {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s t : State} (mem : E.code pc w) (nextMem : E.code nextPC nextW)
+    (atPC : s.regs._PC = pc) (cur : Cursor E.code s pc w)
+    (av : FormAvoidsOkPL @CycleKeepsUserSplitPT.scallPT CycleKeepsUserSplitPL.userPcall
+      IsaWitness.Release.Export.FormInventory.fullInventory rebuildAvoid w)
+    (cyc : UserCycle Rat IsaWitness.Release.Export.FormInventory.fullInventory s t)
+    (hp : t.regs._PC = nextPC)
+    (bt : t.regs.PSTATE.BTYPE = 0#2)
+    (extra : ExtraKept s.regs t.regs)
+    (vec : ∀ r : Fin 32, (t.regs._Z[r]).extractLsb' 0 128 = (s.regs._Z[r]).extractLsb' 0 128)
+    (noWrite : ∀ q : BitVec 64, q.getLsbD 55 = false → el0ReadByte? t q = el0ReadByte? (seeReset s) q) :
+    Run E 1 s t ∧ At E nextPC t := by
+  obtain ⟨_, _, _, B⟩ := cur.ready.start
+  have half : nextPC.getLsbD 55 = pc.getLsbD 55 := by
+    rw [good.half nextMem, good.half mem]
+  have frame := ownWrites_of_noWrite (W := TagClosed E.writes) noWrite
+  have codeFrame : ∀ q b, E.code q b → ∀ i < 4,
+      el0ReadByte? t (q + BitVec.ofNat 64 i) = el0ReadByte? (seeReset s) (q + BitVec.ofNat 64 i) := by
+    intro q b hb i hi
+    have eq := frame (q + BitVec.ofNat 64 i) (good.codeByteLow hb hi) (good.clear q b hb i hi)
+    rw [Site.el0ReadByte_seeReset]
+    exact eq
+  obtain ⟨cur', walk⟩ := cur.advanceWithBti av cyc hp half bt nextMem codeFrame
+  exact ⟨Run.ofStep good mem atPC cur cyc walk (next_agree B av cyc) extra vec frame,
+    hp, nextW, nextMem, cur'⟩
+
 end CertiFFI.Card.Walk.Region
 end

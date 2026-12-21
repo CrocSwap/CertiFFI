@@ -41,4 +41,23 @@ def siteStpOffW (w : BitVec 32) (x : Forms.LoadStore.StpOffset.Fields) (u : Stat
       inQuantity16 (KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x)
           (IsaWitness.Forms.Impl.LdstKit.pbytes2 32)
 
+
+def siteStpOffWHalf (w : BitVec 32) (x : Forms.LoadStore.StpOffset.Fields) (u : State) : Prop :=
+  ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn w) →
+    btiFault { s0 with regs := (Register.SEE.set Forms.LoadStore.StpOffset.form.seeIndex s0.regs)
+        } = false ∧
+    (x.Rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad (Register.SEE.set
+        Forms.LoadStore.StpOffset.form.seeIndex s0.regs) = false) ∧
+    featureAt s0.regs .FEAT_LSE2 = true ∧
+    IsaWitness.Forms.Impl.LdstKit.bigEnd (Register.SEE.set Forms.LoadStore.StpOffset.form.seeIndex s0.regs) =
+        false ∧
+    ∀ (st : State) (D : AccessDescriptor), st.regs = Register.SEE.set
+        Forms.LoadStore.StpOffset.form.seeIndex s0.regs → st.mem = s0.mem →
+      IsaWitness.Std.Leak.WriteReady st (KitLdpPost.baseVal x.Rn st.regs +
+          Forms.LoadStore.StpOffset.offset x)
+        (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false (Forms.LoadStore.StpOffset.tc x) D st.regs)
+        (IsaWitness.Forms.Impl.LdstKit.pbytes2 32) true false ∧
+      isAligned (KitLdpPost.baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x)
+          (IsaWitness.Forms.Impl.LdstKit.pbytes2 32 / 2) = true
+
 end CertiFFI.Card.Walk.Pair32

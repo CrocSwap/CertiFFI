@@ -22,6 +22,12 @@ public import CertiFFI.Card.Walk.Csel
 public import CertiFFI.Card.Walk.CselMore
 public import CertiFFI.Card.Walk.Branch
 public import CertiFFI.Card.Walk.BcondKept
+public import CertiFFI.Card.Walk.Ubfm
+public import CertiFFI.Card.Walk.LogicalImmMore
+public import CertiFFI.Card.Walk.Cbz
+public import CertiFFI.Card.Walk.Direct
+public import CertiFFI.Card.Walk.Bl
+public import CertiFFI.Card.Walk.Ret
 
 /-! Generic `Region.Contract` single-step lifters over a concrete `(s₀, gpr, sp, nzcv?, Bytes)`
 machine snapshot (`atState`), discharging `RegGuard`, `Cursor.advance`, `Continues`, `Walks`,
@@ -91,6 +97,11 @@ structure ReadOK (s₀ : State) (V : Bytes) (b : BitVec 64) (n : Nat) (d : BitVe
 structure WriteOK (E : Env) (s₀ : State) (b : BitVec 64) (n : Nat) : Prop where
   access : StoreAccess s₀ b n
   inW : ∀ q, InFoot b n q → TagClosed E.writes q
+
+/-- `WriteOK` plus per-byte `NormalLeaf` (required for half-aligned `STP` via `stpOffHalfF`). -/
+structure WriteNormalOK (E : Env) (s₀ : State) (b : BitVec 64) (n : Nat) : Prop
+    extends WriteOK E s₀ b n where
+  normal : ∀ j < n, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s₀) (b + BitVec.ofNat 64 j)
 
 /-- Pure `UserRegs` snapshot built from `(pc, g, sp, fl)` (integer/NZCV fields only). -/
 def snapRegs (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64) (fl : BitVec 4) :
@@ -1081,6 +1092,345 @@ theorem bcond_taken_eq (base entry : BitVec 64) (idx tgt : Nat) (imm19 : BitVec 
       base + entry + BitVec.ofNat 64 (4 * tgt) := by
   unfold Table.destination at h ⊢
   rw [BitVec.add_assoc, h]
+
+/-- `MOVN` lifted to `Region.Contract`. -/
+theorem stepMovn {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : MoveWide.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some MoveWide.Movn.form)
+    (enc : MoveWide.Movn.data.encode x = w)
+    (hgood : MoveWide.bad x = false) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds x.Rd.toNat (KitL1.moveWideG .MoveWideOp_N x g)) sp fl V) :=
+  contractOfRegKeep good det mem nextMem hw hnext fun s _ cur hSt => by
+    obtain ⟨t, hc, hel, rp⟩ := movn cur.ready (regGuardOf cur hw nr) x cf enc hgood
+    rw [gprVec_of_atState hSt] at rp
+    exact ⟨t, hc, hel, rp⟩
+
+/-- `UBFM` lifted to `Region.Contract`. -/
+theorem stepUbfm {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : MaskImmediate.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some Bitfield.Ubfm.form)
+    (enc : Bitfield.Ubfm.data.encode x = w)
+    (noReject : Bitfield.rejectsBeforeBti x = false)
+    (hwf : Bitfield.wrongFields x = false)
+    (hm : (Bitfield.masks x).isSome = true) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds x.Rd.toNat
+        (KitL1.bitfieldG false true x ((Bitfield.masks x).get hm).1
+          ((Bitfield.masks x).get hm).2 g)) sp fl V) :=
+  contractOfRegKeep good det mem nextMem hw hnext fun s _ cur hSt => by
+    obtain ⟨t, hc, hel, rp⟩ := ubfm cur.ready (regGuardOf cur hw nr) x cf enc noReject hwf hm
+    rw [gprVec_of_atState hSt] at rp
+    exact ⟨t, hc, hel, rp⟩
+
+/-- `ORR` (immediate) lifted to `Region.Contract`. -/
+theorem stepOrrImm {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : MaskImmediate.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some LogicalImm.Orr.form)
+    (enc : LogicalImm.Orr.data.encode x = w)
+    (noReject : LogicalImm.rejectsBeforeBti x = false)
+    (hww : LogicalImm.wrongWidth x = false)
+    (hm : (LogicalImm.masks x).isSome = true)
+    (dst : x.Rd.toNat < 31) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds x.Rd.toNat
+        (Sail.BitVec.zeroExtend
+          (KitL1.logicalImmG .LogicalOp_ORR x.Rn ((LogicalImm.masks x).get hm).1 g) 64))
+        sp fl V) :=
+  contractOfRegKeep good det mem nextMem hw hnext fun s _ cur hSt => by
+    obtain ⟨t, hc, hel, rp⟩ := orrImm cur.ready (regGuardOf cur hw nr) x cf enc noReject hww hm dst
+    rw [gprVec_of_atState hSt] at rp
+    exact ⟨t, hc, hel, rp⟩
+
+/-- `EOR` (immediate) lifted to `Region.Contract`. -/
+theorem stepEorImm {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : MaskImmediate.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some LogicalImm.Eor.form)
+    (enc : LogicalImm.Eor.data.encode x = w)
+    (noReject : LogicalImm.rejectsBeforeBti x = false)
+    (hww : LogicalImm.wrongWidth x = false)
+    (hm : (LogicalImm.masks x).isSome = true)
+    (dst : x.Rd.toNat < 31) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds x.Rd.toNat
+        (Sail.BitVec.zeroExtend
+          (KitL1.logicalImmG .LogicalOp_EOR x.Rn ((LogicalImm.masks x).get hm).1 g) 64))
+        sp fl V) :=
+  contractOfRegKeep good det mem nextMem hw hnext fun s _ cur hSt => by
+    obtain ⟨t, hc, hel, rp⟩ := eorImm cur.ready (regGuardOf cur hw nr) x cf enc noReject hww hm dst
+    rw [gprVec_of_atState hSt] at rp
+    exact ⟨t, hc, hel, rp⟩
+
+/-- `ANDS` (shifted register) lifted to `Region.Contract` (updates NZCV flags). -/
+theorem stepAndsShift {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : LogicalShift.Ands.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some LogicalShift.Ands.form)
+    (enc : LogicalShift.Ands.data.encode x = w)
+    (hgood : LogicalShift.bad (LogicalShift.Ands.operands x) = false) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds (LogicalShift.Ands.operands x).Rd.toNat
+        (LogicalShift.result .LogicalOp_AND false (LogicalShift.Ands.operands x) (KitL1.onGpr g)).1)
+        sp (some (LogicalShift.result .LogicalOp_AND false (LogicalShift.Ands.operands x) (KitL1.onGpr g)).2) V) :=
+  contractOfRegFlags good det mem nextMem hw hnext fun s _ cur hSt => by
+    obtain ⟨t, hc, hel, rp⟩ := andsShift cur.ready (regGuardOf cur hw nr) x cf enc hgood
+    unfold logicalValue at rp
+    rw [gprVec_of_atState hSt] at rp
+    exact ⟨t, hc, hel, rp⟩
+
+/-- `LSRV` (variable right shift) lifted to `Region.Contract`. -/
+theorem stepLsrv {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : VariableShift.Lsrv.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some VariableShift.Lsrv.form)
+    (enc : VariableShift.Lsrv.data.encode x = w) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds x.Rd.toNat
+        (VariableShift.result .ShiftType_LSR (VariableShift.Lsrv.operands x) (KitL1.onGpr g)))
+        sp fl V) :=
+  contractOfRegKeep good det mem nextMem hw hnext fun s _ cur hSt => by
+    obtain ⟨t, hc, hel, rp⟩ := lsrv cur.ready (regGuardOf cur hw nr) x cf enc
+    rw [gprVec_of_atState hSt] at rp
+    exact ⟨t, hc, hel, rp⟩
+
+/-- Evaluate the `CBZ` zero-test directly on a GPR snapshot `g`. -/
+def cbzIsZero (sf : BitVec 1) (rt : BitVec 5) (g : Vector (BitVec 64) 31) : Bool :=
+  ArmFull.Functions.IsZero (Branch.Compare.operand sf rt.toNat (KitL1.onGpr g))
+
+private theorem cbzIsZero_eq (x : Branch.CBZ.Fields) {s₀ : State}
+    {g : Vector (BitVec 64) 31} {sp : BitVec 64} {fl : Option (BitVec 4)} {V : Bytes} {s : State}
+    (h : atState s₀ g sp fl V s) :
+    ArmFull.Functions.IsZero (Branch.Compare.operand x.sf x.Rt.toNat s.regs) =
+      cbzIsZero x.sf x.Rt g := by
+  have hg : s.regs.gpr = (KitL1.onGpr g).gpr := h.2.1
+  unfold cbzIsZero Branch.Compare.operand Branch.Compare.gprValue
+  simp [hg]
+
+/-- Card-vocabulary helper for taken `CBZ` target PC arithmetic. -/
+theorem cbz_taken_eq (base entry : BitVec 64) (idx tgt : Nat) (imm19 : BitVec 19)
+    (h : Table.destination (BitVec.ofNat 64 (4 * idx)) imm19 = BitVec.ofNat 64 (4 * tgt)) :
+    Table.destination (base + entry + BitVec.ofNat 64 (4 * idx)) imm19 =
+      base + entry + BitVec.ofNat 64 (4 * tgt) :=
+  bcond_taken_eq base entry idx tgt imm19 h
+
+/-- `CBZ` lifted to `Region.Contract` (clears tracked NZCV to `none`). -/
+theorem stepCbz {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : Branch.CBZ.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (cf : classifyForm w = some Branch.CBZ.form)
+    (enc : Branch.CBZ.encode x = w)
+    (hlow : (Table.destination pc x.imm19).toNat < 2 ^ 55)
+    (hnext : (if cbzIsZero x.sf x.Rt g then Table.destination pc x.imm19 else pc + 4#64) = nextPC) :
+    Contract E pc nextPC (atState s₀ g sp fl V) (atState s₀ g sp none V) := by
+  intro s hAt hSt
+  obtain ⟨atPC, w', mem', cur'⟩ := hAt
+  have heq : w' = w := det pc w' w mem' mem
+  subst heq
+  have rg := regGuardOf cur' hw nr
+  have cg : CbzGuard s w' x :=
+    { cf := cf, enc := enc, nr := rg.nr, av := rg.av, bt := rg.bt, sep := rg.sep,
+      low := by simp only [Branch.Compare.target, Table.destination, atPC] at hlow ⊢; exact hlow }
+  obtain ⟨t, _, _, cp⟩ := cbz cur'.ready cg
+  have hp : t.regs._PC = nextPC := by
+    rw [cp.pc, cbzIsZero_eq x hSt]
+    simp only [Branch.Compare.target, Table.destination, atPC] at hnext ⊢
+    exact hnext
+  obtain ⟨run, hAt'⟩ := Region.stepCbz good mem nextMem atPC cur' hw cp hp
+  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_, trivial, ?_⟩
+  · rw [cp.gpr, hSt.2.1]
+  · rw [cp.sp, hSt.2.2.1]
+  · intro q hq
+    rw [Site.el0ReadByte_seeReset, cp.frame q]
+    exact hSt.2.2.2.2 q hq
+
+/-- Card-vocabulary helper for unconditional `B` target PC arithmetic. -/
+theorem jump_taken_eq (base entry : BitVec 64) (idx tgt : Nat) (imm26 : BitVec 26)
+    (h : Table.destination (BitVec.ofNat 64 (4 * idx)) imm26 = BitVec.ofNat 64 (4 * tgt)) :
+    Table.destination (base + entry + BitVec.ofNat 64 (4 * idx)) imm26 =
+      base + entry + BitVec.ofNat 64 (4 * tgt) := by
+  unfold Table.destination at h ⊢
+  rw [BitVec.add_assoc, h]
+
+/-- Unconditional branch `B` lifted to `Region.Contract` (clears tracked NZCV to `none`). -/
+theorem stepJump {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : BitVec 26)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (cf : classifyForm w = some Branch.B.form)
+    (enc : Branch.B.encode x = w)
+    (hlow : (Table.destination pc x).toNat < 2 ^ 55)
+    (hnext : Table.destination pc x = nextPC) :
+    Contract E pc nextPC (atState s₀ g sp fl V) (atState s₀ g sp none V) := by
+  intro s hAt hSt
+  obtain ⟨atPC, w', mem', cur'⟩ := hAt
+  have heq : w' = w := det pc w' w mem' mem
+  subst heq
+  have rg := regGuardOf cur' hw nr
+  have bg : BGuard s w' x :=
+    { cf := cf, enc := enc, nr := rg.nr, av := rg.av, bt := rg.bt, sep := rg.sep,
+      low := by simp only [Branch.B.target, Table.destination, atPC] at hlow ⊢; exact hlow }
+  obtain ⟨t, _, _, bp⟩ := jump cur'.ready bg
+  have hp : t.regs._PC = nextPC := by
+    rw [bp.pc]
+    simp only [Branch.B.target, Table.destination, atPC] at hnext ⊢
+    exact hnext
+  obtain ⟨run, hAt'⟩ := Region.stepJump good mem nextMem atPC cur' hw bp hp
+  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_, trivial, ?_⟩
+  · rw [bp.gpr, hSt.2.1]
+  · rw [bp.sp, hSt.2.2.1]
+  · intro q hq
+    rw [Site.el0ReadByte_seeReset, bp.frame q]
+    exact hSt.2.2.2.2 q hq
+
+/-- `BL` (`Branch.BL`) lifted to `Region.Contract`: sets `X30 := pc + 4` and jumps to `targetPC`
+(clearing tracked NZCV to `none`). Composes with a callee contract via `Contract.seq` or `stepBlCall`. -/
+theorem stepBl {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc targetPC : BitVec 64} {w targetW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : BitVec 26)
+    (mem : E.code pc w) (targetMem : E.code targetPC targetW)
+    (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (cf : classifyForm w = some Branch.BL.form)
+    (enc : Branch.BL.encode x = w)
+    (hlow : (Table.destination pc x).toNat < 2 ^ 55)
+    (hnext : Table.destination pc x = targetPC) :
+    Contract E pc targetPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds 30 (pc + 4#64)) sp none V) := by
+  intro s hAt hSt
+  obtain ⟨atPC, w', mem', cur'⟩ := hAt
+  have heq : w' = w := det pc w' w mem' mem
+  subst heq
+  have rg := regGuardOf cur' hw nr
+  have bg : BlGuard s w' x :=
+    { cf := cf, enc := enc, nr := rg.nr, av := rg.av, bt := rg.bt, sep := rg.sep,
+      low := by simp only [Branch.BL.target, Table.destination, atPC] at hlow ⊢; exact hlow }
+  obtain ⟨t, _, _, bp⟩ := bl cur'.ready bg
+  have hp : t.regs._PC = targetPC := by
+    rw [bp.pc]
+    simp only [Branch.BL.target, Table.destination, atPC] at hnext ⊢
+    exact hnext
+  obtain ⟨run, hAt'⟩ := Region.stepNoWrite good mem targetMem atPC cur' hw
+    bp.cycle hp bp.extra bp.vec (fun q _ => bp.frame q)
+  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_, trivial, ?_⟩
+  · rw [bp.gpr, hSt.2.1, atPC]; apply Vector.ext; intro i hi; simp [Vector.setIfInBounds, Array.setIfInBounds]; rfl
+  · rw [bp.sp, hSt.2.2.1]
+  · intro q hq
+    rw [Site.el0ReadByte_seeReset, bp.frame q]
+    exact hSt.2.2.2.2 q hq
+
+/-- One-line `BL` + callee `Region.Contract` composition helper. -/
+theorem stepBlCall {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc targetPC : BitVec 64} {w targetW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {Post : State → Prop}
+    (x : BitVec 26)
+    (mem : E.code pc w) (targetMem : E.code targetPC targetW)
+    (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (cf : classifyForm w = some Branch.BL.form)
+    (enc : Branch.BL.encode x = w)
+    (hlow : (Table.destination pc x).toNat < 2 ^ 55)
+    (hnext : Table.destination pc x = targetPC)
+    (callee : Contract E targetPC (pc + 4#64)
+      (atState s₀ (g.setIfInBounds 30 (pc + 4#64)) sp none V) Post) :
+    Contract E pc (pc + 4#64) (atState s₀ g sp fl V) Post :=
+  Contract.seq (stepBl good det x mem targetMem hw nr cf enc hlow hnext) callee
+
+/-- Decidable check for `RET` avoiding `rebuildAvoid` (discharged by `decide +kernel`). -/
+def wordRetAvoidsOk (w : BitVec 32) : Bool :=
+  writesOkL rebuildAvoid w &&
+  ((candidates w).all fun f =>
+    match IsaWitness.Release.Export.FormInventory.fullInventory f with
+    | none => true
+    | some W => W.effects.calls.all fun k => decide (k ∈ pathCalls))
+
+private theorem rebuild_sub_fp : ∀ l ∈ rebuildAvoid, l ∈ rebuildAvoid ++ fpLocs ++ btLocs := by
+  decide +kernel
+
+/-- `RET` (`Branch.RET`, `Rn = X30`) lifted to `Region.Contract`: jumps to `g[30]` preserving
+GPRs, `SP_EL0`, and memory view (clearing tracked NZCV to `none`). Connects pre-`RET`
+function postconditions to `stepBl` / `stepBlCall`. -/
+theorem stepRet {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc retPC : BitVec 64} {w retW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : Branch.RET.Fields)
+    (mem : E.code pc w) (retMem : E.code retPC retW)
+    (av : wordRetAvoidsOk w = true)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (cf : classifyForm w = some Branch.RET.form)
+    (enc : Branch.RET.encode x = w)
+    (lr : x.Rn = 30#5)
+    (ne : w.extractLsb' 12 20 ≠ 0b11010110100111110000#20)
+    (hlow : retPC.toNat < 2 ^ 55)
+    (hret : g[30] = retPC) :
+    Contract E pc retPC (atState s₀ g sp fl V) (atState s₀ g sp none V) := by
+  intro s hAt hSt
+  obtain ⟨atPC, w', mem', cur'⟩ := hAt
+  have heq : w' = w := det pc w' w mem' mem
+  subst heq
+  have hav : FormAvoidsOkPL @CycleKeepsUserSplitPT.scallPT CycleKeepsUserSplitPL.userPcall
+      IsaWitness.Release.Export.FormInventory.fullInventory rebuildAvoid w' := by
+    simp only [wordRetAvoidsOk, Bool.and_eq_true] at av
+    exact ChecksFor.avoids ⟨av.1, av.2⟩ rfl rebuild_sub_fp
+  have hlr : s.regs.gpr[30] = retPC := by rw [hSt.2.1]; exact hret
+  have rg : RetGuard s w' x :=
+    { cf := cf, enc := enc, nr := nr, av := hav, bt := cur'.bt, sep := cur'.sep,
+      lr := lr, low := by rw [hlr]; exact hlow }
+  obtain ⟨t, _, _, rp⟩ := ret cur'.ready rg
+  have hp : t.regs._PC = retPC := by rw [rp.pc, hlr]
+  have hbt : t.regs.PSTATE.BTYPE = 0#2 := retClear cur'.ready rg ne rp.cycle
+  obtain ⟨run, hAt'⟩ := Region.stepNoWriteWithBti good mem retMem atPC cur' hav
+    rp.cycle hp hbt rp.extra rp.vec (fun q _ => rp.frame q)
+  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_, trivial, ?_⟩
+  · rw [rp.gpr, hSt.2.1]
+  · rw [rp.sp, hSt.2.2.1]
+  · intro q hq
+    rw [Site.el0ReadByte_seeReset, rp.frame q]
+    exact hSt.2.2.2.2 q hq
 
 end CertiFFI.Card.Walk.OpStep
 end

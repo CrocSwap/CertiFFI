@@ -144,5 +144,50 @@ theorem Ready.advance {s t : State} {pc p : BitVec 64} {w v : BitVec 32}
     rw [cfg'] at hd
     cases hd
     exact sm c cfg
+
+theorem Ready.advanceWithBti {s t : State} {pc p : BitVec 64} {w v : BitVec 32}
+    (r : Ready s pc w) (sm : Small s)
+    (av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w)
+    (bt : t.regs.PSTATE.BTYPE = 0#2)
+    (cyc : UserCycle Rat fullInventory s t) (hp : t.regs._PC = p)
+    (half : p.getLsbD 55 = pc.getLsbD 55) (ft : FetchAt t p v) :
+    Ready t p v ∧ Small t ∧ t.regs.PSTATE.BTYPE = 0#2 := by
+  obtain ⟨c, a, f, B⟩ := r.start
+  have ag := next_agree B av cyc
+  have hin : InScope (seeReset s) (seeReset s).regs._PC a c := by cases B.H.tr <;> assumption
+  have cfg := hin.cfg
+  obtain ⟨_, hh, _⟩ := CardJoinKit.host_of_rebuildAgree cfg ag
+  have q : QuietPend (seeReset t).regs := by
+    have hreg : Register.HCR_EL2.get (seeReset t).regs = Register.HCR_EL2.get s.regs := hh
+    refine ⟨?_, by rw [hreg]; exact r.quiet.2⟩
+    rcases GicPendingMono.instrCycle_gicPendingMono cyc with h | h
+    · exact h
+    · exact h.trans r.quiet.1
+  have half' : (seeReset t).regs._PC.getLsbD 55 = (seeReset s).regs._PC.getLsbD 55 := by
+    change t.regs._PC.getLsbD 55 = s.regs._PC.getLsbD 55
+    rw [hp, r.atPC, half]
+  have cfg' : cfgAt (seeReset t) (seeReset t).regs._PC = some c :=
+    (cfgAt_of_agree ag _).trans ((SvebViewKeep.cfgAt_sameHalf (seeReset s) _ _ half').trans cfg)
+  obtain ⟨img, hi, eq⟩ := ft.image
+  have code := hi.codeAt (k := 0) (by decide)
+  simp only [BitVec.add_zero] at code
+  have back := hi.backed (k := 0) (by decide)
+  simp only [BitVec.add_zero] at back
+  have pt : (seeReset t).regs._PC = p := hp
+  have scope := hcfg_next B av cyc (sm c cfg) half' (by rw [pt] at cfg' ⊢; exact back c cfg')
+  have st := ft.static
+  rw [← eq] at st
+  obtain ⟨cls, l, i, e, k, retry, _, _⟩ := st
+  have N : NextWordFacts fullInventory (seeReset t) (img 0) (img 1) (img 2) (img 3) :=
+    ⟨scope, by rw [pt]; exact ft.aligned, by rw [pt]; exact code, cls, l, i, e, k, retry⟩
+  refine ⟨⟨hp, cyc.2.2.2, q, next_btypeNext cyc, ft.aligned, ⟨_, _, _, _, eq, code⟩,
+    fun j hj => hi.backed hj, ?_⟩, ?_, bt⟩
+  · rw [← eq]
+    exact S3RebuildMem.s3RebuildFull B av cyc N
+  · intro d hd
+    change cfgAt (seeReset t) (seeReset t).regs._PC = some d at hd
+    rw [cfg'] at hd
+    cases hd
+    exact sm c cfg
 end CertiFFI.Card.Walk
 end

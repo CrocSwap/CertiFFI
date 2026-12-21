@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.KitStpHalf
 public import CertiFFI.Card.Rules.Release.Export.KitStpWDefs
 public import CertiFFI.Card.Rules.Release.Export.KitStpGpr
 import IsaWitness.Release.Export.UserSveReached
@@ -538,6 +539,128 @@ variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
 /-- **`stpOffW_mem`**: `stpOffW_instr` with the planned pair store's post (`writePCall_post`),
 from a per-state `WriteReady` (pair), the write aligned to 4 inside one 16-byte quantity, the SP
 check and `FEAT_LSE2` (reviewer-3 S4: the `.ok` obligation explicit at every reachable state). -/
+
+theorem stpOffWHalf_gpr
+    [IsaWitness.ModelIface.ModelFacts.ForArch]
+    [IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
+    [IsaWitness.ModelIface.Step.S3ExecSet.Facts]
+    [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
+    [IsaWitness.ModelIface.Step.S3MemHelpers.Facts]
+    [IsaWitness.ModelIface.Arch.S3Fetch.Facts]
+    [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopAddr.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFull.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.TopFrame.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.WpDet.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Loop.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Pre.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.AFDB.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Igp.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.S1Top.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.L2.Tail.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchControl.Facts]
+    [IsaWitness.ModelIface.Step.StepFacts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Open.Translate.Internal.IgpCongr.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StoreLocal.Facts]
+    {real : Type} [SailReal real] [SailReal.Laws real]
+    {inv : InventoryWitnesses} {s t : State} {c0 : Translate.Cfg} {acc : AccessDescriptor}
+    (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
+    (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
+    (hP : PrimNoSee) (hClean : CanonSeeClean (IsaWitness.Forms.Export.Inventory.canon I hI))
+    (hDraws : ∀ (f : Form) (W : FormWitness f), (IsaWitness.Forms.Export.Inventory.canon I hI) f =
+        some W →
+      ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe)
+    (H : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I hI) inv s c0 acc)
+    (hcyc : InstrCycle real inv s t) (hs0 : s.regs.PSTATE.EL = 0#2)
+    (w : BitVec 32)
+    (hfw : ∀ w' sF, __FetchInstr s.regs._PC s = .ok (.__A64, w') sF → w' = w)
+    (hcf : classifyForm w = some Forms.LoadStore.StpOffset.form)
+    (x : Forms.LoadStore.StpOffset.Fields) (hx : Forms.LoadStore.StpOffset.encode x = w)
+    (hsf : x.sf = 0#1) (hov : Forms.LoadStore.StpOffset.ovST x = false)
+    (hpure : (Undef.model ModelGen.AccessDescriptor).Pure)
+    (hready : ∀ s0 : State, (∃ sF drawn, ReachExec s sF s0 drawn w) →
+      btiFault { s0 with regs := (Register.SEE.set Forms.LoadStore.StpOffset.form.seeIndex s0.regs)
+          } = false ∧
+      (x.Rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad (Register.SEE.set
+          Forms.LoadStore.StpOffset.form.seeIndex s0.regs) = false) ∧
+      featureAt s0.regs .FEAT_LSE2 = true ∧
+      IsaWitness.Forms.Impl.LdstKit.bigEnd (Register.SEE.set Forms.LoadStore.StpOffset.form.seeIndex
+          s0.regs) = false ∧
+      ∀ (st : State) (D : AccessDescriptor),
+        st.regs = Register.SEE.set Forms.LoadStore.StpOffset.form.seeIndex s0.regs →
+        st.mem = s0.mem →
+        IsaWitness.Std.Leak.WriteReady st
+          (baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x)
+          (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false
+            (Forms.LoadStore.StpOffset.tc x) D st.regs)
+          (IsaWitness.Forms.Impl.LdstKit.pbytes2 32) true false ∧
+        isAligned (baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x)
+          (IsaWitness.Forms.Impl.LdstKit.pbytes2 32 / 2) = true)
+    (hend : ∀ (sX sExec sMid : State) (d : DecodedForm inv) (cs : Case d.witness.spec.Fields),
+      ExecForm real inv w sX sExec d cs → (∃ sF drawn, ReachExec s sF sX drawn w) →
+      (cs.prog real d.fields).run sExec = .ok () sMid →
+      ∀ l : Loc, (∀ y ∈ InstrFrame.endFp, y.overlaps l = false) → Agree [l] sMid.regs t.regs) :
+    ∃ (st t1 : State),
+      PlannedWritePost st (baseVal x.Rn s.regs + Forms.LoadStore.StpOffset.offset x)
+        (IsaWitness.Forms.Impl.LdstKit.pbytes2 32)
+        (stpLEW (IsaWitness.Forms.Impl.LdstKit.storeData 32 x.Rt s.regs)
+          (IsaWitness.Forms.Impl.LdstKit.storeData 32 x.Rt2 s.regs)) t1 ∧
+      t.mem = t1.mem ∧ t.regs._PC = s.regs._PC + 4#64 ∧
+      t.regs.gpr = s.regs.gpr ∧ t.regs.SP_EL0 = s.regs.SP_EL0 := by
+  obtain ⟨sExec, st, t1, hp, est, mst, ⟨hPv, hbe⟩, hmt, hpc, ha⟩ :=
+    stpOffW_step I hI hCL hS4 hP hClean hDraws H hcyc hs0 w hfw hcf x hx hsf hov hpure
+      (fun st t => PlannedWritePost st (baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x)
+          (IsaWitness.Forms.Impl.LdstKit.pbytes2 32) (stpDataW x.Rt x.Rt2 st.regs) t ∧
+        IsaWitness.Forms.Impl.LdstKit.bigEnd st.regs = false)
+      (fun s0 hr => by
+        obtain ⟨hb, hsp, hl, hbe, hc⟩ := hready s0 hr
+        refine ⟨hb, hsp, hl, fun st D e m => ?_⟩
+        obtain ⟨hW, hal2⟩ := hc st D e m
+        obtain ⟨t', hrun, hpost⟩ := KitStore.writePCallHalf_post hW rfl rfl hal2 _
+        refine ⟨t', ?_, hpost, by rw [e]; exact hbe⟩
+        rw [← e]
+        exact hrun)
+      (fun st t hpost => by rw [hpost.1.1]; exact ⟨rfl, rfl, rfl⟩)
+      InstrFrame.endFp hend
+  have hg : sExec.regs.gpr = s.regs.gpr := gpr_of_projRegs hp
+  have hspE : sExec.regs.SP_EL0 = s.regs.SP_EL0 := by
+    simpa [projRegs] using congrArg UserRegs.sp hp
+  have hbase : baseVal x.Rn st.regs = baseVal x.Rn s.regs := by
+    rw [est, baseVal_see]; exact baseVal_congr _ hg hspE
+  have hsg : st.regs.gpr = s.regs.gpr := by rw [est, see_gpr, hg]
+  have hdata : stpDataW x.Rt x.Rt2 st.regs = stpLEW
+      (IsaWitness.Forms.Impl.LdstKit.storeData 32 x.Rt s.regs)
+      (IsaWitness.Forms.Impl.LdstKit.storeData 32 x.Rt2 s.regs) := by
+    rw [stpDataW_le _ _ _ hbe, storeData_congr 32 x.Rt hsg, storeData_congr 32 x.Rt2 hsg]
+  have hsee : ∀ r : Regs, (Register.SEE.set Forms.LoadStore.StpOffset.form.seeIndex r).SP_EL0 =
+      r.SP_EL0 := fun _ => rfl
+  refine ⟨st, t1, hbase ▸ hdata ▸ hPv, hmt, hpc, ?_, ?_⟩
+  · rw [gpr_of_endAgree ha, stpRegs_gpr, hPv.1, est, see_gpr, hg, baseVal_see,
+      baseVal_congr _ hg hspE]
+    simp only [Bool.false_eq_true, false_and, ite_false]
+  · rw [(CertiFFI.Card.Rules.Release.Export.KitL1.kept_of_endAgree ha).1, stpRegs_sp, hPv.1, est,
+      baseVal_see, baseVal_congr _ hg hspE, hsee, hspE]
+    simp only [Bool.false_eq_true, false_and, ite_false]
+
+end
+
+section
+variable [IsaWitness.ModelIface.Step.StepFacts]
+  [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Open.Translate.Internal.IgpCongr.Facts]
+  [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StoreLocal.Facts]
+
+variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
+  (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
+  [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
+
+/-- **`stpOffW_mem`**: `stpOffW_instr` with the planned pair store's post (`writePCall_post`),
+from a per-state `WriteReady` (pair), the write aligned to 4 inside one 16-byte quantity, the SP
+check and `FEAT_LSE2` (reviewer-3 S4: the `.ok` obligation explicit at every reachable state). -/
 theorem stpOffW_mem
     [IsaWitness.ModelIface.ModelFacts.ForArch]
     [IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts]
@@ -603,6 +726,74 @@ theorem stpOffW_mem
       fun st D est mst => ?_⟩) endFp hend
   obtain ⟨hW, hal2, hq⟩ := (hready s0 hr).2.2.2 st D est mst
   obtain ⟨t', hrun, hpost⟩ := writePCall_post hW rfl rfl hal2 hq _
+  refine ⟨t', ?_, hpost⟩
+  rw [← est]
+  exact hrun
+
+
+theorem stpOffWHalf_mem
+    [IsaWitness.ModelIface.ModelFacts.ForArch]
+    [IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
+    [IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts]
+    [IsaWitness.ModelIface.Step.S3ExecSet.Facts]
+    [IsaWitness.ModelIface.Step.S3ExecChain.Facts]
+    [IsaWitness.ModelIface.Step.S3MemHelpers.Facts]
+    [IsaWitness.ModelIface.Arch.S3Fetch.Facts]
+    {real : Type} [SailReal real] [SailReal.Laws real]
+    {inv : InventoryWitnesses} {s t : State} {c0 : Translate.Cfg} {acc : AccessDescriptor}
+    (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
+    (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
+    (hP : PrimNoSee) (hClean : CanonSeeClean (IsaWitness.Forms.Export.Inventory.canon I hI))
+    (hDraws : ∀ (f : Form) (W : FormWitness f), (IsaWitness.Forms.Export.Inventory.canon I hI) f =
+        some W →
+      ∀ (cs : Case W.spec.Fields), cs ∈ W.spec.cases → ∀ x, (cs.prog real x).DrawsSafe)
+    (H : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I hI) inv s c0 acc)
+    (hcyc : InstrCycle real inv s t)
+    (w : BitVec 32)
+    (hfw : ∀ w' sF, __FetchInstr s.regs._PC s = .ok (.__A64, w') sF → w' = w)
+    (hcf : classifyForm w = some Forms.LoadStore.StpOffset.form)
+    (x : Forms.LoadStore.StpOffset.Fields) (hx : Forms.LoadStore.StpOffset.encode x = w)
+    (hsf : x.sf = 0#1) (hov : Forms.LoadStore.StpOffset.ovST x = false)
+    (hpure : (Undef.model ModelGen.AccessDescriptor).Pure)
+    (hready : ∀ s0 : State, (∃ sF drawn, ReachExec s sF s0 drawn w) →
+      btiFault { s0 with regs :=
+        (Register.SEE.set Forms.LoadStore.StpOffset.form.seeIndex s0.regs) } = false ∧
+      (x.Rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad
+        (Register.SEE.set Forms.LoadStore.StpOffset.form.seeIndex s0.regs) = false) ∧
+      featureAt s0.regs .FEAT_LSE2 = true ∧
+      ∀ (st : State) (D : AccessDescriptor),
+        st.regs = Register.SEE.set Forms.LoadStore.StpOffset.form.seeIndex s0.regs →
+        st.mem = s0.mem →
+        IsaWitness.Std.Leak.WriteReady st
+          (baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x)
+          (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false
+            (Forms.LoadStore.StpOffset.tc x) D st.regs)
+          (IsaWitness.Forms.Impl.LdstKit.pbytes2 32) true false ∧
+        isAligned (baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x)
+          (IsaWitness.Forms.Impl.LdstKit.pbytes2 32 / 2) = true)
+    (endFp : Footprint)
+    (hend : ∀ (sX sExec sMid : State) (d : DecodedForm inv) (cs : Case d.witness.spec.Fields),
+      ExecForm real inv w sX sExec d cs → (∃ sF drawn, ReachExec s sF sX drawn w) →
+      (cs.prog real d.fields).run sExec = .ok () sMid →
+      ∀ l : Loc, (∀ y ∈ endFp, y.overlaps l = false) → Agree [l] sMid.regs t.regs) :
+    ∃ (sExec st t1 sMid : State),
+      (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧
+      st.regs = Register.SEE.set Forms.LoadStore.StpOffset.form.seeIndex sExec.regs ∧
+      st.mem = sExec.mem ∧
+      PlannedWritePost st (baseVal x.Rn st.regs + Forms.LoadStore.StpOffset.offset x)
+        (IsaWitness.Forms.Impl.LdstKit.pbytes2 32) (stpDataW x.Rt x.Rt2 st.regs) t1 ∧
+      sMid.mem = t1.mem ∧
+      sMid.regs = stpRegs x.Rn false (baseVal x.Rn
+        (Register.SEE.set Forms.LoadStore.StpOffset.form.seeIndex sExec.regs) +
+          Forms.LoadStore.StpOffset.offset x) t1.regs ∧ EndOfInstructionPost sMid t ∧
+      ∀ l : Loc, (∀ y ∈ endFp, y.overlaps l = false) → Agree [l] sMid.regs t.regs := by
+  refine stpOffW_instr I hI hCL hS4 hP hClean hDraws H hcyc w hfw hcf x hx hsf hov hpure _
+    (fun s0 hr => ⟨(hready s0 hr).1, (hready s0 hr).2.1, (hready s0 hr).2.2.1,
+      fun st D est mst => ?_⟩) endFp hend
+  obtain ⟨hW, hal2⟩ := (hready s0 hr).2.2.2 st D est mst
+  obtain ⟨t', hrun, hpost⟩ := KitStore.writePCallHalf_post hW rfl rfl hal2 _
   refine ⟨t', ?_, hpost⟩
   rw [← est]
   exact hrun

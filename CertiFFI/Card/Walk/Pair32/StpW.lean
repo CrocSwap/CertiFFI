@@ -201,5 +201,128 @@ theorem stpOffWFlags (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOff
   exact ⟨hU.2.2.1.trans (congrArg _ hps), hU.2.2.2.1.trans (congrArg _ hps),
     hU.2.2.2.2.1.trans (congrArg _ hps), hU.2.2.2.2.2.1.trans (congrArg _ hps)⟩
 
+
+theorem stpOffWHalfStepF (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.Fields)
+    (s t : State)
+    (hcf : classifyForm (words k) = some IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form)
+    (hx : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.encode x = words k)
+    (hsf : x.sf = 0#1) (hov : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.ovST x = false)
+    (hsl : ∀ u, Site k u → siteStpOffWHalf (words k) x u)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t)
+    (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s))
+    (hna : WriteNoAlias (seeReset s) (KitLdpPost.baseVal x.Rn s.regs +
+      IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x)
+      (IsaWitness.Forms.Impl.LdstKit.pbytes2 32))
+    (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q) :
+    t.regs._PC = s.regs._PC + 4#64 ∧
+      t.regs.gpr = s.regs.gpr ∧ t.regs.SP_EL0 = s.regs.SP_EL0 ∧
+      (∀ q : BitVec 64, q.getLsbD 55 = false →
+        ¬ InFoot (KitLdpPost.baseVal x.Rn s.regs +
+          IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x)
+          (IsaWitness.Forms.Impl.LdstKit.pbytes2 32) q →
+        Translate.el0ReadByte? t q = Translate.el0ReadByte? (seeReset s) q) ∧
+      ∀ j < IsaWitness.Forms.Impl.LdstKit.pbytes2 32,
+        Translate.el0ReadByte? t (KitLdpPost.baseVal x.Rn s.regs +
+          IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x + BitVec.ofNat 64 j) =
+          some ((KitStp.stpLEW (IsaWitness.Forms.Impl.LdstKit.storeData 32 x.Rt s.regs)
+            (IsaWitness.Forms.Impl.LdstKit.storeData 32 x.Rt2 s.regs)).extractLsb' (8 * j) 8) := by
+  obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
+  have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
+  obtain ⟨_, _, _, _, hpc, hg, hsp⟩ :=
+    KitStp.stpOffWHalf_gpr I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf hcf x hx hsf hov
+      IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor (hsl _ hsite) hend
+  obtain ⟨sExec, st, t1, sMid, ⟨sF, drawn, reach⟩, hp, est, mst, hPW, hmm, -, he, -⟩ :=
+    KitStp.stpOffWHalf_mem I hI hCL hS4 hP hClean hDraws H hcyc (words k) hf hcf x hx hsf hov
+      IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
+      (fun s0 h => by
+        obtain ⟨a, b, c, -, d⟩ := hsl _ hsite s0 h
+        exact ⟨a, b, c, d⟩)
+      InstrFrame.endFp hend
+  have hbe : IsaWitness.Forms.Impl.LdstKit.bigEnd st.regs = false := by
+    rw [est]; exact (hsl _ hsite sExec ⟨sF, drawn, reach⟩).2.2.2.1
+  have hgg : st.regs.gpr = s.regs.gpr := by
+    rw [est, see_gpr, gpr_of_projRegs hp]; rfl
+  have hva : KitLdpPost.baseVal x.Rn st.regs +
+      IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x =
+      KitLdpPost.baseVal x.Rn s.regs +
+        IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x := by
+    rw [est, KitLdpPost.baseVal_see, baseVal_proj hp]
+    rfl
+  rw [hva, KitStp.stpDataW_le _ _ _ hbe, storeData_congr 32 x.Rt hgg,
+    storeData_congr 32 x.Rt2 hgg] at hPW
+  obtain ⟨fr, rb⟩ := bytes_of_store hCL hS4 H reach sep est mst hPW hna
+    (he.memPreserved.trans hmm) hcfg
+  exact ⟨hpc, hg, hsp, fr, rb⟩
+
+/-- **STP offset keeps `V0`-`V31` and `ExtraKept`.** -/
+theorem stpOffWHalfKeep (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.Fields)
+    (s t : State)
+    (hcf : classifyForm (words k) = some IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form)
+    (hx : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.encode x = words k)
+    (hsf : x.sf = 0#1) (hov : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.ovST x = false)
+    (hsl : ∀ u, Site k u → siteStpOffWHalf (words k) x u)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t) :
+    (∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128) ∧
+      ExtraKept s.regs t.regs := by
+  obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
+  have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
+  obtain ⟨sExec, st, t1, sMid, ⟨sF, drawn, reach⟩, hp, est, -, hPW, -, hsm, -, ha⟩ :=
+    KitStp.stpOffWHalf_mem I hI hCL hS4 hP hClean hDraws H hcyc (words k) hf hcf x hx hsf hov
+      IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
+      (fun s0 h => by
+        obtain ⟨a, b, c, -, d⟩ := hsl _ hsite s0 h
+        exact ⟨a, b, c, d⟩)
+      InstrFrame.endFp hend
+  have hPx : sExec.regs.PSTATE = (seeReset s).regs.PSTATE := (reach_regs hS4 H reach).2.2
+  have hU := userKept_of_endAgree (fun l hl => ha l hl)
+  have hX := extraKept_of_endAgree (fun l hl => ha l hl)
+  rw [hsm] at hU hX
+  have hk := stpRegs_keep x.Rn false (KitLdpPost.baseVal x.Rn
+    (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form.seeIndex sExec.regs) +
+      IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x) t1.regs
+  refine ⟨fun i => ?_, ?_⟩
+  · rw [hU.2.2.2.2.2.2 i, hk.1, hPW.1, est]
+    exact congrFun (congrArg UserRegs.vlow hp) i
+  · refine extraKept_trans (⟨rfl, rfl, rfl, rfl, rfl⟩ : ExtraKept s.regs (seeReset s).regs) ?_
+    refine extraKept_trans (extraKept_of_prefix hp hPx) ?_
+    refine extraKept_trans (extraKept_see
+      IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form.seeIndex _) ?_
+    rw [← est, ← hPW.1]
+    exact extraKept_trans hk.2 hX
+
+
+
+theorem stpOffWHalfFlags (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.Fields)
+    (s t : State)
+    (hcf : classifyForm (words k) = some IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form)
+    (hx : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.encode x = words k)
+    (hsf : x.sf = 0#1) (hov : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.ovST x = false)
+    (hsl : ∀ u, Site k u → siteStpOffWHalf (words k) x u)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t) :
+    t.regs.PSTATE.N = s.regs.PSTATE.N ∧ t.regs.PSTATE.Z = s.regs.PSTATE.Z ∧
+      t.regs.PSTATE.C = s.regs.PSTATE.C ∧ t.regs.PSTATE.V = s.regs.PSTATE.V := by
+  obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
+  have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
+  obtain ⟨sExec, st, t1, sMid, ⟨sF, drawn, reach⟩, hp, est, -, hPW, -, hsm, -, ha⟩ :=
+    KitStp.stpOffWHalf_mem I hI hCL hS4 hP hClean hDraws H hcyc (words k) hf hcf x hx hsf hov
+      IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
+      (fun s0 h => by
+        obtain ⟨a, b, c, -, d⟩ := hsl _ hsite s0 h
+        exact ⟨a, b, c, d⟩)
+      InstrFrame.endFp hend
+  have hPx : sExec.regs.PSTATE = (seeReset s).regs.PSTATE := (reach_regs hS4 H reach).2.2
+  have hU := userKept_of_endAgree (fun l hl => ha l hl)
+  rw [hsm] at hU
+  have hps : (KitStp.stpRegs x.Rn false (KitLdpPost.baseVal x.Rn
+      (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form.seeIndex sExec.regs) +
+        IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x) t1.regs).PSTATE = s.regs.PSTATE := by
+    have hsr : ∀ r : Regs, (KitStp.stpRegs x.Rn false (KitLdpPost.baseVal x.Rn (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form.seeIndex sExec.regs) + IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x) r).PSTATE = r.PSTATE := fun r => by unfold KitStp.stpRegs IsaWitness.Forms.Impl.LdstKit.speGPR; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> rfl
+    rw [hsr, hPW.1, est]; exact hPx
+  exact ⟨hU.2.2.1.trans (congrArg _ hps), hU.2.2.2.1.trans (congrArg _ hps),
+    hU.2.2.2.2.1.trans (congrArg _ hps), hU.2.2.2.2.2.1.trans (congrArg _ hps)⟩
+
 end StpOffW
 end CertiFFI.Card.Walk.Pair32

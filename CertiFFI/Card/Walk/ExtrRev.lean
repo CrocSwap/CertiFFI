@@ -111,5 +111,37 @@ theorem rev {s : State} {pc : BitVec 64} {w : BitVec 32}
     simp only [Forms.Reversal.Byte.execSpec, Forms.Reversal.Byte.execProg, hshape]
     rfl) Rat
 
+private theorem lsrv_onGpr (x : Forms.VariableShift.Operands) (r : Regs) :
+    Forms.VariableShift.result .ShiftType_LSR x r =
+      Forms.VariableShift.result .ShiftType_LSR x (onGpr r.gpr) := by
+  simp only [Forms.VariableShift.result]
+  rfl
+
+theorem lsrv {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (g : RegGuard s w) (x : Forms.VariableShift.Lsrv.Fields)
+    (cf : classifyForm w = some Forms.VariableShift.Lsrv.form)
+    (enc : Forms.VariableShift.Lsrv.data.encode x = w) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      RegPost s t w x.Rd.toNat
+        (Forms.VariableShift.result .ShiftType_LSR (Forms.VariableShift.Lsrv.operands x)
+          (onGpr (gprVec (projRegs s))))
+        (userNZCV (projRegs s)) := by
+  refine regForm r g _ Forms.VariableShift.Lsrv.data rfl cf
+    Forms.VariableShift.Lsrv.form.seeIndex [] []
+    (fun reg => IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 x.Rd
+      (Forms.VariableShift.result .ShiftType_LSR (Forms.VariableShift.Lsrv.operands x) reg) reg)
+    (IsaWitness.Forms.Impl.GprResult.footprint x.Rd) x enc ?_
+    (fun reg => flagWrite_hW false _ _ 0#4 reg) x.Rd.toNat
+    (fun u => Forms.VariableShift.result .ShiftType_LSR (Forms.VariableShift.Lsrv.operands x)
+      (onGpr (gprVec u)))
+    (hWg_of_gpr _ _ (fun g => Forms.VariableShift.result .ShiftType_LSR
+      (Forms.VariableShift.Lsrv.operands x) (onGpr g))
+      (fun reg => by rw [lsrv_onGpr, writeX64_gprA]))
+    userNZCV
+    (hWf_keep _ (fun reg => (writeX64_kept _ _ reg).1))
+    (fun reg => (writeX64_kept _ _ reg).2)
+    (fun reg => extraKept_writeX64S _ _ reg)
+  exact btiCases_shape _ _ _ x _ _ _ rfl Rat
+
 end CertiFFI.Card.Walk
 end
