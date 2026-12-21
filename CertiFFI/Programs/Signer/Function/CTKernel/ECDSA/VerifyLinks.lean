@@ -54,22 +54,32 @@ theorem mappedCode (t : Linked.Image E root) : Code E (root + innerUnit) := by
     have := t.good.low _ _ (t.ecdsaVerifyKey i hi)
     exact Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right (by decide : 0 < 4)) this
 
+theorem linkedSites (t : Linked.Image E root) (u f : BitVec 64) (sites : List Nat)
+    (ok : sites.all (fun i => decide (i < CtEcdsaVerifyKey.count) &&
+      callCheck (offset innerUnit CtEcdsaVerifyKey.entry i) (offset u f 0)
+        (CtEcdsaVerifyKey.words i)) = true) :
+    ∀ i ∈ sites, ∃ imm, Link E (CtEcdsaVerifyKeyBlocks.pcAt (root + innerUnit) i)
+      (root + u + f + BitVec.ofNat 64 (4 * 0)) imm := by
+  intro i hi
+  have row := Bool.and_eq_true_iff.mp (List.all_eq_true.mp ok _ hi)
+  exact direct t.ecdsaVerifyKey i (of_decide_eq_true row.1) row.2
+
 theorem mappedTests (t : Linked.Image E root)
     (high : mapped E root scalarUnit CtScIsHigh.entry CtScIsHigh.count CtScIsHigh.words) :
     Tests E (root + innerUnit) (root + scalarUnit) := by
   refine ⟨t.scIsZero,high,?_,?_⟩
-  · rintro i (rfl|rfl|rfl|rfl) <;>
-      exact direct (unit' := scalarUnit) (entry' := CtScIsZero.entry)
-        t.ecdsaVerifyKey _ (by decide) (by decide +kernel)
+  · have calls := linkedSites t scalarUnit CtScIsZero.entry [14, 22, 31, 90] (by decide +kernel)
+    rintro i (rfl|rfl|rfl|rfl) <;>
+      exact calls _ (by decide)
   · exact direct (unit' := scalarUnit) (entry' := CtScIsHigh.entry)
       t.ecdsaVerifyKey 35 (by decide) (by decide +kernel)
 
 theorem mappedImports (t : Linked.Image E root) :
     Imports E (root + innerUnit) (root + scalarUnit) := by
   refine ⟨t.scFromBytes,?_⟩
+  have calls := linkedSites t scalarUnit CtScFromBytes.entry [10, 19, 28, 41, 78] (by decide +kernel)
   rintro i (rfl|rfl|rfl|rfl|rfl) <;>
-    exact asSite t.good (direct (unit' := scalarUnit) (entry' := CtScFromBytes.entry)
-      t.ecdsaVerifyKey _ (by decide) (by decide +kernel)) ⟨_,t.scFromBytes 0 (by decide)⟩
+    exact asSite t.good (calls _ (by decide)) ⟨_,t.scFromBytes 0 (by decide)⟩
 
 theorem mappedArithmetic (t : Linked.Image E root)
     (inv : Scalar.CtScInv.Code E (root + scalarUnit) (root + scalarUnit) (root + scalarUnit))
@@ -78,9 +88,9 @@ theorem mappedArithmetic (t : Linked.Image E root)
   refine ⟨inv,ret,?_,?_⟩
   · exact asSite t.good (direct (unit' := scalarUnit) (entry' := CtScInv.entry)
       t.ecdsaVerifyKey 50 (by decide) (by decide +kernel)) (inv.inv.2 0 (by decide))
-  · rintro i (rfl|rfl) <;>
-      exact asSite t.good (direct (unit' := scalarUnit) (entry' := CtScMul.entry)
-        t.ecdsaVerifyKey _ (by decide) (by decide +kernel)) ⟨_,inv.mulCode 0 (by decide)⟩
+  · have calls := linkedSites t scalarUnit CtScMul.entry [54, 58] (by decide +kernel)
+    rintro i (rfl|rfl) <;>
+      exact asSite t.good (calls _ (by decide)) ⟨_,inv.mulCode 0 (by decide)⟩
 
 theorem mappedBytes (t : Linked.Image E root)
     (p : PointImage E (root + pointUnit) (root + fieldUnit))
@@ -97,12 +107,12 @@ def mappedPoints (t : Linked.Image E root) (hp : Secp.CoprimeP) (hf : Secp.Ferma
     @Points E (root + innerUnit) (root + pointUnit) (root + fieldUnit) (fpFieldLaw hp) := by
   letI := fpFieldLaw hp
   refine ⟨p,Secp.compat hp,hf,?_,?_,?_,?_⟩
-  · rintro i (rfl|rfl) <;>
-      exact direct (unit' := pointUnit) (entry' := CtEcmultGen.entry)
-        t.ecdsaVerifyKey _ (by decide) (by decide +kernel)
-  · rintro i (rfl|rfl) <;>
-      exact direct (unit' := pointUnit) (entry' := CtGejToAffine.entry)
-        t.ecdsaVerifyKey _ (by decide) (by decide +kernel)
+  · have calls := linkedSites t pointUnit CtEcmultGen.entry [44, 61] (by decide +kernel)
+    rintro i (rfl|rfl) <;>
+      exact calls _ (by decide)
+  · have calls := linkedSites t pointUnit CtGejToAffine.entry [47, 72] (by decide +kernel)
+    rintro i (rfl|rfl) <;>
+      exact calls _ (by decide)
   · exact direct (unit' := pointUnit) (entry' := CtEcmult.entry)
       t.ecdsaVerifyKey 65 (by decide) (by decide +kernel)
   · exact direct (unit' := pointUnit) (entry' := CtGejAdd.entry)
