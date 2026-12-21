@@ -52,11 +52,43 @@ theorem outside (h : ¬ b.contains p) :
   simp only [install,lookup,List.mem_range]
   rw [ite_eq_right (by omega)]
 
+/-- One successful aligned translation witnesses every byte of that writable page. -/
+theorem writable {v : BitVec 64} {pa : Nat} {u : Option LeafUpdate}
+    (ok : el0Write? s v = some (pa,u)) (page : p / 4096 = pa / 4096) :
+    WritablePage s p := by
+  unfold el0Write? at ok
+  cases cfg : cfgAt s v with
+  | none => simp [cfg] at ok
+  | some c =>
+    rw [cfg] at ok
+    change okResult (translate c (memOf s) ⟨false,false,true,true⟩ v) = some (pa,u) at ok
+    unfold okResult at ok
+    split at ok
+    · rename_i q attrs ng gp upd eq
+      cases ok
+      refine ⟨v,c,⟨false,false,true,true⟩,cfg,rfl,rfl,⟨.ok pa attrs ng gp,u⟩,
+        ?_,pa,attrs,ng,gp,rfl,page⟩
+      rw [eq]
+      exact List.mem_singleton_self _
+    · contradiction
+
 theorem edit (w : ∀ q, b.contains q → WritablePage s q) :
     HeapEdit s (b.install s bytes) := by
   refine ⟨rfl,fun q diff => ?_⟩
   have h : b.contains q := Classical.byContradiction fun out => diff (outside out)
   exact ⟨by rw [inside h]; rfl,w q h⟩
+
+/-- A buffer that fits on a single translated page cannot overwrite translation
+descriptors in a backed deployment. -/
+theorem taken {v : BitVec 64} {u : Option LeafUpdate}
+    (ok : el0Write? s v = some (b.base,u))
+    (fit : b.base % 4096 + b.size ≤ 4096) (ram : DataMemoryBacked s) :
+    TakenInv s (b.install s bytes) := by
+  apply HeapEdit.taken _ ram
+  apply edit
+  intro q h
+  unfold contains at h
+  exact writable ok (by omega)
 
 theorem publicEq {secret : Nat → Prop} (cover : ∀ q, b.contains q → secret q)
     (h : ¬ secret p) :
