@@ -1,6 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 """Generic ELF + symbol-manifest (+ signed DIT table) -> Lean walk generator (D2907)."""
 
+from .ct1 import (
+    CT1Classification,
+    DIT_TABLE_SHA256,
+    DitRow,
+    SEGREGATED_RULES,
+    classify_row,
+    classify_word,
+    is_div_word,
+    is_sve_sme_word,
+    load_dit_table,
+    render_ct1,
+    summarize_classes,
+)
 from .encodings import (
     ENCODINGS,
     RULES,
@@ -29,6 +42,17 @@ from .render import (
 )
 
 __all__ = [
+    "CT1Classification",
+    "DIT_TABLE_SHA256",
+    "DitRow",
+    "SEGREGATED_RULES",
+    "classify_row",
+    "classify_word",
+    "is_div_word",
+    "is_sve_sme_word",
+    "load_dit_table",
+    "render_ct1",
+    "summarize_classes",
     "ENCODINGS",
     "EmitConfig",
     "RULES",
