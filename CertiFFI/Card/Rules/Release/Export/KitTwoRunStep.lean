@@ -7,6 +7,7 @@ public import CertiFFI.Card.Rules.Release.Export.TwoRunCycle
 public import CertiFFI.Card.Rules.Release.TwoRun.CT0VE
 public import CertiFFI.Card.Rules.Release.TwoRun.CT0VL
 public import CertiFFI.Card.Rules.Release.Export.KitEnvelopeSys
+public import CertiFFI.Card.Rules.Release.Export.SvebRegFormDefs
 public import CertiFFI.Card.Walk.RegionRelLoop
 
 /-!
@@ -318,6 +319,208 @@ def lockstepCert_of_topLevel_nsRE
     have hEq : (⟨Lb.lab, S'.sinv⟩ : SLab) = S' := by cases S'; simp only [SLab.mk.injEq, and_true]; exact hlab
     rwa [hEq] at hsp0
   LockstepCert.single hlock hsp
+
+
+/-! ## 6. Generic `RegShape` -> exact post-state + `SPairM` on `__DecodeExecute` (all 38 pure reg tags) -/
+
+theorem skipState_events (ks : List Nat) (s : State) : (skipState ks s).events = s.events := by
+  induction ks generalizing s with
+  | nil => rfl
+  | cons k ks ih => exact ih (bumpState k s)
+
+theorem skipState_mem (ks : List Nat) (s : State) : (skipState ks s).mem = s.mem := by
+  induction ks generalizing s with
+  | nil => rfl
+  | cons k ks ih => exact ih (bumpState k s)
+
+theorem skipState_choiceState (ks : List Nat) (s : State) :
+    (skipState ks s).choiceState = s.choiceState := by
+  induction ks generalizing s with
+  | nil => rfl
+  | cons k ks ih => exact ih (bumpState k s)
+
+theorem skipState_regs (ks : List Nat) (s : State) : (skipState ks s).regs = s.regs := by
+  induction ks generalizing s with
+  | nil => rfl
+  | cons k ks ih => exact ih (bumpState k s)
+
+theorem skipState_choiceOcc_congr (ks : List Nat) {s s' : State}
+    (h : s.choiceOcc = s'.choiceOcc) :
+    (skipState ks s).choiceOcc = (skipState ks s').choiceOcc := by
+  induction ks generalizing s s' with
+  | nil => exact h
+  | cons k ks ih => exact ih (by simp [bumpState, h])
+
+theorem skipSites_eq_skipState (ks : List Nat) (s : State) :
+    skipSites ks s = .ok () (skipState ks s) := by
+  induction ks generalizing s with
+  | nil => rfl
+  | cons k ks ih =>
+    simp only [skipSites, skipState, List.foldl_cons, bind, EStateM.bind, PreSail.occLabel,
+      modifyGet, MonadStateOf.modifyGet, EStateM.modifyGet]
+    exact ih (bumpState k s)
+
+theorem bumps_run_exact (ks : List Nat) (k : Prog) (s : State) :
+    (IsaWitness.Forms.Impl.BtiStep.bumps ks k).run s = k.run (skipState ks s) := by
+  induction ks generalizing s with
+  | nil => rfl
+  | cons a ks ih =>
+    change (Prog.bump a (IsaWitness.Forms.Impl.BtiStep.bumps ks k)).run s = _
+    simp only [Prog.run, bind, EStateM.bind, PreSail.occLabel, modifyGet, MonadStateOf.modifyGet, EStateM.modifyGet]
+    exact ih (bumpState a s)
+
+theorem regShape_run_exact {see : Int} {ks sites : List Nat} {W : Regs → Regs} {fp : Footprint}
+    {p : Prog} (hshape : CertiFFI.Card.Rules.Release.Export.SvebM1b.RegShape see ks sites W fp p)
+    (s : State)
+    (hbti : btiFault (skipState ks { s with regs := Register.SEE.set see s.regs }) = false) :
+    p.run s = .ok ()
+      { skipState sites (skipState ks { s with regs := Register.SEE.set see s.regs }) with
+        regs := W (Register.SEE.set see s.regs) } := by
+  obtain ⟨bti, rfl⟩ := hshape
+  have hdec : ∀ (q : Prog),
+      (IsaWitness.Forms.Impl.BtiStep.decodePrefix see ks q).run s =
+        q.run (skipState ks { s with regs := Register.SEE.set see s.regs }) := fun q => by
+    unfold IsaWitness.Forms.Impl.BtiStep.decodePrefix
+    change (Prog.setRegs _ _ (IsaWitness.Forms.Impl.BtiStep.bumps ks q)).run s = _
+    simp only [Prog.run, bind, EStateM.bind, get, getThe, MonadStateOf.get, EStateM.get,
+      set, MonadStateOf.set, EStateM.set]
+    exact bumps_run_exact ks q _
+  have hreg : ∀ u : State,
+      (CertiFFI.Card.Rules.Release.Export.SvebM1b.regProg sites W fp).run u =
+        .ok () { skipState sites u with regs := W u.regs } := fun u => by
+    unfold CertiFFI.Card.Rules.Release.Export.SvebM1b.regProg
+    refine (bumps_run_exact sites _ u).trans ?_
+    simp only [Prog.run, bind, EStateM.bind, get, getThe, MonadStateOf.get, EStateM.get,
+      set, MonadStateOf.set, EStateM.set, pure, EStateM.pure, skipState_regs]
+  refine (hdec _).trans ?_
+  cases bti with
+  | false =>
+    change (CertiFFI.Card.Rules.Release.Export.SvebM1b.regProg sites W fp).run _ = _
+    refine (hreg _).trans ?_
+    rw [skipState_regs]
+  | true =>
+    change (Prog.test btiFault
+      (.call (fun s => .exc (.branchTargetException (pcBits s))) fun _ =>
+        CertiFFI.Card.Rules.Release.Export.SvebM1b.regProg sites W fp)
+      (CertiFFI.Card.Rules.Release.Export.SvebM1b.regProg sites W fp)).run _ = _
+    simp only [Prog.run, bind, EStateM.bind, get, getThe, MonadStateOf.get, EStateM.get, hbti,
+      Bool.false_eq_true, ↓reduceIte]
+    refine (hreg _).trans ?_
+    rw [skipState_regs]
+
+/-- Universal `RegShape` -> `SPairM` and `hok` on `__DecodeExecute .__A64 (d.encode x)`:
+handles ALL pure register/ALU/shift/mul/csel/mov/bitfield/rev instructions in one theorem. -/
+theorem regShape_decodeExecute_spair
+    [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
+    [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
+    [IsaWitness.ModelIface.Step.StepFacts]
+    {form : Form} {d : FormData form} {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
+    (hv : FormValid d Q V)
+    {S₀ Lb : SLab}
+    {see : Int} {ks sites : List Nat} {W : Regs → Regs} {fp : Footprint}
+    (x : d.Fields)
+    (hshape : ∀ c ∈ d.cases,
+      CertiFFI.Card.Rules.Release.Export.SvebM1b.RegShape see ks sites W fp (c.prog Rat x))
+    (hfr : fp.Frames W)
+    (hpc : Loc.field ._PC ∈ S₀.lab.pub)
+    (hready : ∀ s, S₀.sinv s → UserReady form s)
+    (hhalt : ∀ s, S₀.sinv s → haltedAt s.regs = false)
+    (hbti : ∀ s, S₀.sinv s →
+      btiFault (skipState ks { s with regs := Register.SEE.set see s.regs }) = false)
+    (hpubMem : ∀ pa, Lb.lab.pubMem pa → S₀.lab.pubMem pa)
+    (hpub : ∀ l ∈ Lb.lab.pub,
+      (l ∈ S₀.lab.pub ∧
+        (Loc.bInt .SEE :: fp).all (fun w => !w.overlaps l) = true) ∨
+      ∀ s s', SLow S₀ s s' →
+        Agree [l] (W (Register.SEE.set see s.regs)) (W (Register.SEE.set see s'.regs)))
+    (hinv : ∀ s, S₀.sinv s → Lb.lab.inv (W (Register.SEE.set see s.regs)))
+    (hsinv : ∀ s, S₀.sinv s →
+      Lb.sinv ({ skipState sites (skipState ks { s with regs := Register.SEE.set see s.regs }) with
+          regs := W (Register.SEE.set see s.regs) })) :
+    SPairM eraseValue S₀ S₀ Lb Eq
+      (__DecodeExecute (real := Rat) .__A64 (d.encode x) : SailM Unit)
+      (__DecodeExecute (real := Rat) .__A64 (d.encode x)) := by
+  have hdecA64 : ∀ (pc : Int) (s : State), S₀.sinv s →
+      (__DecodeA64 (real := Rat) pc (d.encode x) : SailM Unit) s =
+        .ok () ({ skipState sites (skipState ks { s with regs := Register.SEE.set see s.regs }) with
+            regs := W (Register.SEE.set see s.regs) }) := by
+    intro pc s hs
+    have hu := hready s hs
+    obtain ⟨c, hc, hctx⟩ := hv.covers s hu
+    have hst := hv.step
+    unfold FormData.Step at hst
+    have hstep : (__DecodeA64 (real := Rat) pc (d.encode x) : SailM Unit) s = (c.prog Rat x).run s := by
+      split at hst
+      · exact hst c hc Rat x pc s hu hctx
+      · exact hst c hc Rat x pc s hu hctx
+    rw [hstep]
+    exact regShape_run_exact (hshape c hc) s (hbti s hs)
+  have hsp : SPairM eraseValue S₀ S₀ Lb Eq
+      (__DecodeExecute (real := Rat) .__A64 (d.encode x) : SailM Unit)
+      (__DecodeExecute (real := Rat) .__A64 (d.encode x)) := by
+    have h1 : SPairM eraseValue
+        ⟨S₀.lab, fun s => S₀.sinv s ∧ True⟩
+        ⟨S₀.lab, fun s => S₀.sinv s ∧ True⟩
+        Lb Eq
+        (__DecodeExecute (real := Rat) .__A64 (d.encode x) : SailM Unit)
+        (__DecodeExecute (real := Rat) .__A64 (d.encode x)) := by
+      refine decodeExecute_spair_of_srule_R d.encode x hpc
+        (fun s h _ => hready s h) hhalt
+        (fun pc s e t h _ herr => by rw [hdecA64 pc s h] at herr; cases herr) ?_
+      intro pc s s' _ _ hs
+      unfold SPairAt
+      rw [hdecA64 pc s hs.2.1, hdecA64 pc s' hs.2.2]
+      refine ⟨trivial, sameObs_of_events_eq ?_ ?_, ?_, hsinv s hs.2.1, hsinv s' hs.2.2⟩
+      · rw [skipState_events]; exact skipState_events ks _
+      · rw [skipState_events]; exact skipState_events ks _
+      · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+        · intro l hl
+          rcases hpub l hl with ⟨hmem, hdisj⟩ | heq
+          · have hsee_ov : (Loc.bInt .SEE).overlaps l = false := by
+              have ha := List.all_eq_true.mp hdisj (.bInt .SEE) List.mem_cons_self
+              simpa using ha
+            have hfp_ov : ∀ w ∈ fp, w.overlaps l = false := by
+              intro w hw
+              have ha := List.all_eq_true.mp hdisj w (List.mem_cons_of_mem _ hw)
+              simpa using ha
+            have ha1 : Agree [l] s.regs (Register.SEE.set see s.regs) :=
+              agree_of_frames (IsaWitness.Forms.Impl.BtiStep.see_frames see) s.regs
+                (fun w hw => by cases hw with | head => exact hsee_ov | tail _ h => cases h)
+            have ha2 : Agree [l] (Register.SEE.set see s.regs) (W (Register.SEE.set see s.regs)) :=
+              agree_of_frames hfr _ hfp_ov
+            have hb1 : Agree [l] s'.regs (Register.SEE.set see s'.regs) :=
+              agree_of_frames (IsaWitness.Forms.Impl.BtiStep.see_frames see) s'.regs
+                (fun w hw => by cases hw with | head => exact hsee_ov | tail _ h => cases h)
+            have hb2 : Agree [l] (Register.SEE.set see s'.regs) (W (Register.SEE.set see s'.regs)) :=
+              agree_of_frames hfr _ hfp_ov
+            have h1 := IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts.agree_symm
+              (IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_trans ha1 ha2)
+            have h2 : Agree [l] s.regs s'.regs := fun l' hl' => by
+              simp only [List.mem_singleton] at hl'; rw [hl']; exact hs.1.regs l hmem
+            have h3 := IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_trans hb1 hb2
+            have h12 := IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_trans h1 h2
+            have h123 := IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_trans h12 h3
+            exact h123 l (List.mem_singleton_self l)
+          · exact heq s s' hs l (List.mem_singleton_self l)
+        · rw [skipState_choiceState, skipState_choiceState, skipState_choiceState, skipState_choiceState]
+          exact hs.1.choice
+        · exact skipState_choiceOcc_congr sites (skipState_choiceOcc_congr ks hs.1.occ)
+        · intro pa hpa
+          rw [skipState_mem, skipState_mem, skipState_mem, skipState_mem]
+          exact hs.1.mem pa (hpubMem pa hpa)
+        · exact hinv s hs.2.1
+        · exact hinv s' hs.2.2
+    intro s s' hs
+    have hr := h1 s s' ⟨hs.1, ⟨hs.2.1, trivial⟩, ⟨hs.2.2, trivial⟩⟩
+    unfold SPairAt at hr ⊢
+    cases h_1 : (__DecodeExecute (real := Rat) .__A64 (d.encode x) : SailM Unit) s <;>
+      cases h_2 : (__DecodeExecute (real := Rat) .__A64 (d.encode x) : SailM Unit) s' <;>
+      rw [h_1, h_2] at hr
+    · exact hr
+    · exact hr
+    · exact hr
+    · exact ⟨hr.1, hr.2.1, ⟨hr.2.2.1, hr.2.2.2.1.1, hr.2.2.2.2.1⟩⟩
+  exact hsp
 
 end CertiFFI.Card.Rules.Release.Export.KitTwoRunStep
 end

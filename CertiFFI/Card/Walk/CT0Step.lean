@@ -280,6 +280,81 @@ theorem spair_msr_imm_ssbs_prog [IsaWitness.ModelIface.Step.StepFacts]
   refine ⟨trivial, sameObs_of_events_eq (by simp [skipState, bumpState]) (by simp [skipState, bumpState]), ?_, hsinv1, hsinv2⟩
   refine ⟨hregs, by simp [skipState, bumpState, hs.1.choice], (by simp [skipState, bumpState, hs.1.occ]), fun pa hpa => by simp [skipState, bumpState]; exact hs.1.mem pa (hpubMem pa hpa), hinv1, hinv2⟩
 
+/-- Two-run pairing for register `MSR DIT, Xt`: restores public `PSTATE.DIT` from `X[rt]`
+with zero memory events (R2 LOW-2). -/
+theorem spair_msr_dit_prog [IsaWitness.ModelIface.Step.StepFacts]
+    {S₀ Se Lb : SLab} (rt : BitVec 5) (b : Bool) {s s' : State} (hs : SLow S₀ s s')
+    (hbt1 : btiFault { s with regs := Register.SEE.set IsaWitness.Forms.System.Missing11.Msr.form.seeIndex s.regs } = false)
+    (hbt2 : btiFault { s' with regs := Register.SEE.set IsaWitness.Forms.System.Missing11.Msr.form.seeIndex s'.regs } = false)
+    (hTme1 : featureAt s.regs .FEAT_TME = false) (hTme2 : featureAt s'.regs .FEAT_TME = false)
+    (hu1 : Debug.UserCtx s) (hu2 : Debug.UserCtx s')
+    (hpmu : IsaWitness.Std.SysTable.pmuMaskSites
+        (Register.SEE.set IsaWitness.Forms.System.Missing11.Msr.form.seeIndex s.regs) =
+      IsaWitness.Std.SysTable.pmuMaskSites
+        (Register.SEE.set IsaWitness.Forms.System.Missing11.Msr.form.seeIndex s'.regs))
+    (hregs :
+      let v1 := Register.SEE.set IsaWitness.Forms.System.Missing11.Msr.form.seeIndex s.regs
+      let v2 := Register.SEE.set IsaWitness.Forms.System.Missing11.Msr.form.seeIndex s'.regs
+      let d1 := BitVec.setWidth 1 (BitVec.join1 [BitVec.access (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 rt s.regs) 24])
+      let d2 := BitVec.setWidth 1 (BitVec.join1 [BitVec.access (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 rt s'.regs) 24])
+      Agree Lb.lab.pub
+        { v1 with PSTATE := { v1.PSTATE with DIT := d1 } }
+        { v2 with PSTATE := { v2.PSTATE with DIT := d2 } })
+    (hpubMem : ∀ pa, Lb.lab.pubMem pa → S₀.lab.pubMem pa)
+    (hinv1 :
+      let v1 := Register.SEE.set IsaWitness.Forms.System.Missing11.Msr.form.seeIndex s.regs
+      let d1 := BitVec.setWidth 1 (BitVec.join1 [BitVec.access (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 rt s.regs) 24])
+      Lb.lab.inv { v1 with PSTATE := { v1.PSTATE with DIT := d1 } })
+    (hinv2 :
+      let v2 := Register.SEE.set IsaWitness.Forms.System.Missing11.Msr.form.seeIndex s'.regs
+      let d2 := BitVec.setWidth 1 (BitVec.join1 [BitVec.access (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 rt s'.regs) 24])
+      Lb.lab.inv { v2 with PSTATE := { v2.PSTATE with DIT := d2 } })
+    (hsinv1 :
+      let v1 : State := { s with regs := Register.SEE.set IsaWitness.Forms.System.Missing11.Msr.form.seeIndex s.regs }
+      let d1 := BitVec.setWidth 1 (BitVec.join1 [BitVec.access (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 rt s.regs) 24])
+      Lb.sinv { skipState ([2897] ++ IsaWitness.Std.SysTable.pmuMaskSites v1.regs ++ [2898, 2899]) v1 with
+        regs := { v1.regs with PSTATE := { v1.regs.PSTATE with DIT := d1 } } })
+    (hsinv2 :
+      let v2 : State := { s' with regs := Register.SEE.set IsaWitness.Forms.System.Missing11.Msr.form.seeIndex s'.regs }
+      let d2 := BitVec.setWidth 1 (BitVec.join1 [BitVec.access (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 rt s'.regs) 24])
+      Lb.sinv { skipState ([2897] ++ IsaWitness.Std.SysTable.pmuMaskSites v2.regs ++ [2898, 2899]) v2 with
+        regs := { v2.regs with PSTATE := { v2.regs.PSTATE with DIT := d2 } } }) :
+    let p := IsaWitness.Forms.Impl.BtiStep.decodePrefix
+      IsaWitness.Forms.System.Missing11.Msr.form.seeIndex []
+      (IsaWitness.Forms.System.Missing11.Msr.body b ⟨1, 3, 4, 2, 5, rt⟩)
+    SPairAt eraseValue Se Lb (fun _ _ => True) p.run p.run s s' := by
+  intro p
+  have hr1 := msr_dit_run rt b s hbt1 hTme1 hu1
+  have hr2 := msr_dit_run rt b s' hbt2 hTme2 hu2
+  unfold SPairAt
+  rw [hr1, hr2]
+  have hskip_events : ∀ (ks : List Nat) (u : State), (skipState ks u).events = u.events := fun ks => by
+    induction ks with
+    | nil => intro u; rfl
+    | cons k ks ih => intro u; exact ih (bumpState k u)
+  have hskip_choice : ∀ (ks : List Nat) (u : State), (skipState ks u).choiceState = u.choiceState := fun ks => by
+    induction ks with
+    | nil => intro u; rfl
+    | cons k ks ih => intro u; exact ih (bumpState k u)
+  have hskip_mem : ∀ (ks : List Nat) (u : State), (skipState ks u).mem = u.mem := fun ks => by
+    induction ks with
+    | nil => intro u; rfl
+    | cons k ks ih => intro u; exact ih (bumpState k u)
+  have hskip_occ : ∀ (ks : List Nat) (u1 u2 : State), u1.choiceOcc = u2.choiceOcc →
+      (skipState ks u1).choiceOcc = (skipState ks u2).choiceOcc := fun ks => by
+    induction ks with
+    | nil => intro _ _ h; exact h
+    | cons k ks ih =>
+      intro u1 u2 h
+      exact ih (bumpState k u1) (bumpState k u2) (by simp [bumpState, h])
+  refine ⟨trivial, sameObs_of_events_eq (hskip_events _ _) (hskip_events _ _), ?_, hsinv1, hsinv2⟩
+  refine ⟨hregs, by rw [hskip_choice, hskip_choice]; exact hs.1.choice, ?_, ?_, hinv1, hinv2⟩
+  · rw [← hpmu]
+    exact hskip_occ _ _ _ hs.1.occ
+  · intro pa hpa
+    rw [hskip_mem, hskip_mem]
+    exact hs.1.mem pa (hpubMem pa hpa)
+
 /-! ## 5. Class 4: Public-address memory loads and value-erased stores -/
 
 /-- Generic two-run pairing for a public-address memory load: identical event list appended

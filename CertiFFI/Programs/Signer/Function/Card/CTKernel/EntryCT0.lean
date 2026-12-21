@@ -14,7 +14,7 @@ Relational constant-time entry card for the 40-function CT signing kernel rooted
 `CertiFFI.Programs.Signer.Runtime.EntryCard.CT0` over `CTKernel.EntryCard`'s `CtSignX`,
 `CtSignEntryMemOS`, and `ctFullScope`:
 
-- **Secret set (`ctSignSec`)**: physical bytes translating from the secret-key buffer
+- **Entry secret set (`ctSignSec`)**: physical bytes translating from the secret-key buffer
   `[a.sk, a.sk + 32)`, optional auxiliary randomness `[a.ndata, a.ndata + 32)` when
   `a.hasNdata ≠ 0`, and the inner 4096 B stack scratch window `[a.sp0 - 4128, a.sp0 - 32)`.
   Code bytes, `.rodata` (`secp256k1` precomputed table), translation tables, `msg`, and
@@ -61,13 +61,39 @@ def ctSignSecretVA (a : CtSignArgs) (va : BitVec 64) : Prop :=
   (a.hasNdata ≠ 0#32 ∧ ∃ i < 32, va = a.ndata + BitVec.ofNat 64 i) ∨
   (∃ i < 4096, va = (a.sp0 - 4128#64) + BitVec.ofNat 64 i)
 
-/-- Secret physical bytes at entry state `s`: every physical byte that a secret VA
+/-- Virtual addresses holding secret or key-dependent bytes at exit of `ct_ecdsa_sign_envelope`:
+all entry secret VAs plus the 65-byte output signature buffer `[a.sig65, a.sig65 + 65)` (since
+distinct secret keys `sk₁ ≠ sk₂` produce distinct signatures; R1/R2 LOW-1, D2991). -/
+def ctSignExitSecretVA (a : CtSignArgs) (va : BitVec 64) : Prop :=
+  ctSignSecretVA a va ∨ (∃ i < 65, va = a.sig65 + BitVec.ofNat 64 i)
+
+/-- Entry secret physical bytes at state `s`: every physical byte that an entry secret VA
 read-translates to in `s`. -/
 def ctSignSec (a : CtSignArgs) (s : State) (p : Nat) : Prop :=
   ∃ va, ctSignSecretVA a va ∧ ∃ c, Translate.cfgAt s va = some c ∧
     ∃ q u, Translate.okResult (Translate.translate c (Translate.memOf s)
       { fetch := false, read := true, write := false, aligned := true } va) = some (q, u) ∧
       q.toNat = p
+
+/-- Exit secret physical bytes at state `s`: every physical byte that an exit secret VA
+(entry secrets plus `a.sig65[0..65)`) read-translates to in `s`. -/
+def ctSignExitSec (a : CtSignArgs) (s : State) (p : Nat) : Prop :=
+  ∃ va, ctSignExitSecretVA a va ∧ ∃ c, Translate.cfgAt s va = some c ∧
+    ∃ q u, Translate.okResult (Translate.translate c (Translate.memOf s)
+      { fetch := false, read := true, write := false, aligned := true } va) = some (q, u) ∧
+      q.toNat = p
+
+theorem ctSignSec_sub_exitSec (a : CtSignArgs) (s : State) (p : Nat) :
+    ctSignSec a s p → ctSignExitSec a s p := by
+  rintro ⟨va, hva, rest⟩
+  exact ⟨va, Or.inl hva, rest⟩
+
+/-- Named OPEN obligation (D2991): inhabit a concrete `CT0FnCert AllCT1.allListings S_entry S_exit`
+at the real 40 kernel listings with `S_exit.lab.pubMem` excluding `ctSignExitSec` (including
+`a.sig65[0..65)`). Status: CT0 entry frame on main, cert open (inhabited per class in follow-on
+D2991 steps). -/
+def OpenKernelCT0Cert (S_entry S_exit : SLab) : Prop :=
+  Nonempty (CT0FnCert AllCT1.allListings S_entry S_exit)
 
 /-- Relational entry contract `CtSignCT0X` for two `ct_ecdsa_sign_envelope` runs sharing the
 same deployment (`r`, `L`, `a`, `img`, `F₀`, public `msg`), possibly differing in secret key
