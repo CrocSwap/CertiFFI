@@ -6,7 +6,6 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.TraceBinding
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
-open CertiFFI.Programs.Signer.Function.Card.IsCanonical
 open CertiFFI.Card.Interrupt IsaWitness.Chip IsaWitness.Std
 open ArmFull ArmFull.Functions
 set_option autoImplicit false
@@ -36,23 +35,6 @@ theorem comparatorCard {e : LArgs} (entry : XL r e k s ∧ OnCore s)
   obtain ⟨x,_,chip⟩ := entry
   obtain ⟨cfg,cover⟩ := x.initial chip access
   refine ⟨x.returns live cfg cover,?_⟩
-  intro xs ks ls l t path fetch done first
-  exact (x.actual live cfg cover path fetch done first).2.2
-
-/-- One warm description gives the bounded run. Every description of
-the same state bounds writes in each real first return, using the actual prefix. -/
-theorem canonicalCard {e : IscE Scalar} (entry : XI r e k s ∧ OnCore s)
-    (access : InitialAccess r k s) (system : Physical r D M C s) :
-    (∃ a, Warm a r e s ∧ Returns r M k s 140 e.ret (iscWrites r e a)
-      (resultFrame r k s (iscFv r e.pa e.sp0) iscDepth (fun v => v.setWidth 8 = iscRes e.a))) ∧
-    ∀ xs ks ls l t, RealPath M k s xs ks ls l t → Fetches xs ls →
-      CardReturned e.ret t → (∀ st ∈ xs, ¬ CardReturned e.ret st.pre) →
-      ∀ a, Warm a r e s → attempts (iscWrites r e a) xs (ls.map Prod.snd) := by
-  have live := system.bind entry.2
-  obtain ⟨x,_,chip⟩ := entry
-  obtain ⟨cfg,cover⟩ := x.initial chip access
-  obtain ⟨a,warm⟩ := x.runtime
-  refine ⟨⟨a,warm,x.returns live cfg cover a warm⟩,?_⟩
   intro xs ks ls l t path fetch done first
   exact (x.actual live cfg cover path fetch done first).2.2
 

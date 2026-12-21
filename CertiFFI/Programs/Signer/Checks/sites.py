@@ -346,39 +346,14 @@ def entry_refs(img):
 
 
 def values(img, v1):
-    from walker_tables import free_indices
     result = probes()
-    result["fieldsFreeIndices"] = free_indices(img)
     result["fieldsEntryRefs"] = entry_refs(img)
-    loop, words = function(img, "lp_secp256k1_Secp256k1_PublicInverse_loop", 846)
-    result["loopEntry"] = loop
-    result["loopCount"] = len(words)
-    loop_caller(img, result)
-    # Small rows keep individual Lean reductions below the default recursion depth.
-    result["fieldsLoopWords"] = ",\n".join(
-        "  #[" + ", ".join(f"0x{w:08x}#32" for w in words[i:i + 32]) + "]"
-        for i in range(0, len(words), 32))
-    for tag, image in (("old", v1), ("live", img)):
-        result.update({tag + "_" + k: v for k, v in canonical(image).items()})
-    for i in [*range(43), *range(46, 53)]:
-        result[f"fieldsIsc{i}"] = instruction_fields(result[f"live_word{i}"])
+    result.update({"old_" + k: v for k, v in canonical(v1).items()})
+    result["live_seal"] = img.sym("v1_seal", func=True)[0]
+    result["live_less"] = img.sym(LTB, func=True)[0]
     comparison(img, v1, result)
     for key in ("old_word0", "ltb0", "load", "store", "pairPost", "pairOff", "pairPre", "pairSp"):
         result["fieldsProbe_" + key] = instruction_fields(result[key])
-    runtime(img, v1, result)
-    # The fields used by the four runtime cards are decoded from their bound words.
-    for key in (
-        "decMiWord0", "decMiWord1", "decMiWord13", "decMiWord14", "decMiWord15",
-        "decMiWord16", "decMiWord17", "decMiWord18", "decMiWord2", "decMiWord3",
-        "decMiWord4", "decMiWord5", "decMiWord9", "decWord0", "decWord1", "decWord19",
-        "decWord2", "decWord20", "decWord21", "decWord22", "decWord24", "decWord25",
-        "decWord26", "decWord3", "decWord30", "decWord31", "decWord5", "decWord67",
-        "decWord72", "decWord73", "freeMiWord0", "freeMiWord13", "freeMiWord14",
-        "freeMiWord15", "freeMiWord16", "freeMiWord18", "freeMiWord3", "freeMiWord9",
-        "freeWord0", "freeWord1", "freeWord2", "freeWord20", "freeWord22", "pushWord19",
-        "pushWord2", "pushWord20", "pushWord28", "pushWord4", "pushWord6",
-    ):
-        result["fieldsRuntime_" + key] = instruction_fields(result[key])
     return result
 
 

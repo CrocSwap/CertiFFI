@@ -13,9 +13,5 @@ theorem comparatorEntryExercise : phasec_witness_type% comparatorResult [] [] :=
   obtain ⟨r, e, k, s, entry, access, _⟩ := comparatorJoint
   exact ⟨r, k, s, e, True.intro, entry, access, comparatorResult r k s e entry access⟩
 
-theorem canonicalEntryExercise : phasec_witness_type% canonicalResult [] [] := by
-  obtain ⟨r, e, k, s, entry, access, _⟩ := canonicalJoint
-  exact ⟨r, k, s, e, True.intro, entry, access, canonicalResult r k s e entry access⟩
-
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

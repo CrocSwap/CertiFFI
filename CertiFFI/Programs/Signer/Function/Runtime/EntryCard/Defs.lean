@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Signer.Function.Runtime.Defs.IsCanonicalClaim
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.PremiseM2
+public import CertiFFI.Programs.Signer.Spec.Interface
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SealX
 public import CertiFFI.Card.Rules.Release.Export.KitMemDefs
 public import CertiFFI.Card.Bridge.Sail.AbstractRealRat
@@ -48,7 +49,7 @@ structure Environment (r : LaunchRecord) (P : VA → Prop) (k : LinuxK) (s : Sta
   threads : k.threads = [r.tidOf r.main]
   signals : AllBlockableBlocked k (r.tidOf r.main)
   filter : r.fa = CertiFFI.Deploy.Seccomp.seccompFa
-  installed : k.seccompFilters = [SealFacts.filterWords]
+  installed : k.seccompFilters = [SignerV1Filter.v2Prog]
   mode : k.seccompStrict = false ∧ k.noNewPrivs = true
   quiet : LinuxQuiet (r.tidOf r.main) P k (userSide s)
   isolated : RseqCsIsolated (r.tidOf r.main) k

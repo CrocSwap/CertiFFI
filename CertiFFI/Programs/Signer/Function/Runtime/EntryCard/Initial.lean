@@ -7,7 +7,6 @@ public import CertiFFI.Card.Interrupt.ProfileEntry
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
-open CertiFFI.Programs.Signer.Function.Card.IsCanonical
 open CertiFFI.Card.Interrupt IsaWitness.Chip IsaWitness.Std
 open ArmFull ArmFull.Functions
 set_option autoImplicit false
@@ -31,18 +30,6 @@ theorem XL.initial {e : LArgs} (x : XL r e k s)
     entryConfig r (SignerFootprint r) (MachineProfile s) k s ∧
       Coverage r.main (SignerFootprint r) (entryConfig r (SignerFootprint r) (MachineProfile s)) k s e.ret := by
   have sys := x.system
-  have controls := MachineProfile.ofEntry (s := s) sys.chip sys.os sys.run sys.host.1
-    sys.host.2.1 sys.host.2.2 sys.feat.1 sys.feat.2 (btiOfCore chip) sys.btypeNext
-  refine ⟨?_,x.liveCoverage chip⟩
-  unfold entryConfig EntryY.Config
-  rw [ite_eq_left x.env.level]
-  exact ⟨controls,access⟩
-
-theorem XI.initial {e : IscE Scalar} (x : XI r e k s)
-    (chip : CoreMatches (GB10.core i) s.regs) (access : InitialAccess r k s) :
-    entryConfig r (SignerFootprint r) (MachineProfile s) k s ∧
-      Coverage r.main (SignerFootprint r) (entryConfig r (SignerFootprint r) (MachineProfile s)) k s e.ret := by
-  have sys := x.system.1.1
   have controls := MachineProfile.ofEntry (s := s) sys.chip sys.os sys.run sys.host.1
     sys.host.2.1 sys.host.2.2 sys.feat.1 sys.feat.2 (btiOfCore chip) sys.btypeNext
   refine ⟨?_,x.liveCoverage chip⟩

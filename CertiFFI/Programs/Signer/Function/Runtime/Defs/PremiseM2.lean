@@ -6,6 +6,7 @@ public import OSWitness.Linux.OS
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerImage
 public import CertiFFI.Programs.Signer.Interface.Facts
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.SignerFacts
+public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.View
 /-!
 # `leanHeapPremiseM2`: the closed heap premise of the M2 card (runtime-premise plan §5, R-F, S3.2)
 
@@ -145,28 +146,6 @@ def LaunchMatches (r : LaunchRecord) (k : LinuxK) (s : State) : Prop :=
   (∀ va, InRange r.vdso vdsoLen va → ∃ p, k.regions va = some ⟨p, .vdso⟩) ∧
   StackWindow r k (CertiFFI.Card.Rules.Release.Export.CallView.callView s).sp
 
-/-- `lp_secp256k1_Secp256k1_Scalar_isCanonical` (generated `Facts` name, Doug D2177). -/
-def isCanonicalOff : VA := BitVec.ofNat 64 Facts.isCanonicalOff
-/-- `lean_alloc_small_object_core`. -/
-def allocOff : VA := BitVec.ofNat 64 Facts.allocSmall
-/-- `lean_free_object`. -/
-def freeOff : VA := BitVec.ofNat 64 Facts.freeObject
-
-/-- isCanonical's code words **with their tie to the image** (reviewer-2 STEP B (a)): the
-generated `SignerFacts.isCanonicalWords`, carried with `isCanonical_ok` (the card's bytes are the
-pinned image's bytes at `Facts.isCanonicalOff`, in an executable load) and
-`isCanonicalWords_bytes` (the words encode exactly those bytes). Every premise that cites `isCanonicalCode` reaches both proofs, so a wrong
-generated word breaks the premise's own closure, not only the facts module. -/
-def isCanonicalCodeTied : {ws : List Nat // SignerFacts.isCanonical.Ok ∧
-    SignerFacts.isCanonical.card.code =
-      ws.flatMap fun w => CertiFFI.Programs.Signer.Function.Card.LessThanBit.wordBytes (BitVec.ofNat 32 w)} :=
-  ⟨SignerFacts.isCanonicalWords, SignerFacts.isCanonical_ok, SignerFacts.isCanonicalWords_bytes⟩
-
-/-- isCanonical's code, `[isCanonicalOff, + Facts.isCanonicalSize)` (`.symtab`), as 32-bit words:
-the generated words of the pinned image (`isCanonicalCodeTied`; no hand list, so a re-pin follows
-the image). -/
-def isCanonicalCode : List Nat := isCanonicalCodeTied.1
-
 /-- The content at `a` is the word list `ws`. -/
 def CodeAt (v : CallViewW) (a : VA) (ws : List Nat) : Prop :=
   ∀ j w, ws[j]? = some w → readLE v.toView (a + BitVec.ofNat 64 (4 * j)) 4 = some w
@@ -191,39 +170,14 @@ def ImageAtLaunch (r : LaunchRecord) (k0 : LinuxK) (s0 : State) : Prop :=
     callContent r.os (.running k0 s0) (r.base + BitVec.ofNat 64 (seg.1 + j)) = some 0) ∧
   (callProj r.os (.running k0 s0)).pc = r.base + BitVec.ofNat 64 SignerImage.entryOff
 
-/-- The isCanonical entry states of real executions, with the `Scalar` argument's block. -/
-def EntriesIsCanonical (r : LaunchRecord) (real : Type) [SailReal real]
-    (D : DeploymentConstraints r.os) (st : CallSt LinuxK) (blocks : List (VA × Nat)) : Prop :=
-  ∃ x, D.Executes x ∧ ∃ k0 ys ks, SeqViewV1Data r.os real D r.tidOf r.main x k0 ys ks ∧
-    (∃ s0, prevState x r.main ys 0 = some s0 ∧ ImageAtLaunch r k0 s0) ∧
-    ∃ i s k, prevState x r.main ys i = some s ∧ ks[i]? = some k ∧ st = .running k s ∧
-      s.regs.PSTATE.EL = 0#2 ∧ (callProj r.os st).pc = r.base + isCanonicalOff ∧
-      CodeAt (callProj r.os st) (r.base + isCanonicalOff) isCanonicalCode ∧
-      LaunchMatches r k s ∧ blocks = [((callProj r.os st).gpr 0, 72)]
+/-- `Words.lessThanBit` (generated `Facts` name, Doug D2177). -/
+def ltbOff : VA := BitVec.ofNat 64 Facts.lessThanBitOff
 
-/-- A BL source in a real execution of the pinned launch, tied to the record at
-that state. This ranges across the program, independently of the M2 card entry. -/
-def ReachedM2 (r : LaunchRecord) (real : Type) [SailReal real]
-    (D : DeploymentConstraints r.os) (st : CallSt LinuxK) : Prop :=
-  ∃ x, D.Executes x ∧ ∃ k0 ys ks, SeqViewV1Data r.os real D r.tidOf r.main x k0 ys ks ∧
-    (∃ s0, prevState x r.main ys 0 = some s0 ∧ ImageAtLaunch r k0 s0) ∧
-    ∃ i s k, prevState x r.main ys i = some s ∧ ks[i]? = some k ∧ st = .running k s ∧
-      s.regs.PSTATE.EL = 0#2 ∧ LaunchMatches r k s
+/-- The seal marker's offset (D-SEALMARK): the return address of the post-seal `bl` to sign. -/
+def sealOff : Nat := Facts.sealOff
 
-/-- Prior unrestricted statement retained for the immediate-return negative control. -/
-def leanHeapPremiseM2_legacy (r : LaunchRecord) (real : Type) [SailReal real]
-    (D : DeploymentConstraints r.os) : Prop :=
-  LeanHeapPremise (CallStep r.os real D (r.tidOf r.main)) (callProj r.os) (callContent r.os)
-    (KWof r) (Resvof r) Terminal (Lof r)
-    (r.base + allocOff) (r.base + freeOff) 40 8192 (EntriesIsCanonical r real D)
-
-/-- **The heap premise of the M2 card** (design §5, R-F), at launch record `r`, Sail instance
-`real` and deployment `D` (cited at the real ones). -/
-def leanHeapPremiseM2 (r : LaunchRecord) (real : Type) [SailReal real]
-    (D : DeploymentConstraints r.os) : Prop :=
-  CalledHeapPremise (CallStep r.os real D (r.tidOf r.main)) (callProj r.os) (callContent r.os)
-    (KWof r) (Resvof r) Terminal (ReachedM2 r real D) (Lof r)
-    (r.base + allocOff) (r.base + freeOff) 40 8192 (EntriesIsCanonical r real D)
+/-- `lessThanBit`'s pinned code image. -/
+def ltbImg : CertiFFI.Card.Rules.Std.UserView.Abi.Image := ⟨Facts.lessThanBitOff, Facts.lessThanBitSize,
+  CertiFFI.Programs.Signer.Function.Card.LessThanBit.codeBytes⟩
 
 end CertiFFI.Programs.Signer.Runtime
-end

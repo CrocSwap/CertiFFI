@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import OSWitness.Standard.V1SealHardware
-public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SealPremiseM2
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.CardClosedDefs
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.T3Seal
 public import CertiFFI.Card.Bridge.Release.EntryReady
 
@@ -118,7 +118,6 @@ structure Program (a : Input) (r : LaunchRecord) (k : LinuxK) (s : State) : Prop
   relocated : ∀ i < Facts.load2Memsz,
     byteAt a s (addr r (Facts.load2Vaddr + i)) (a.relro i)
   slot : WordAt s (addr r Facts.dataSlot) (addr r Facts.dataSlot.value)
-  allocator : T3.dimensions r a.bits s ∧ SealAlloc (T3.layout r a.bits) (userSide s)
   tls : (userRegs s).tlsRW = a.tls ∧ Within a.tlsData a.tls
   stack : s.regs.SP_EL0 = a.sp ∧ a.sp.toNat % 16 = 0 ∧
     r.stackLo.toNat + 8192 ≤ a.sp.toNat ∧ a.sp.toNat ≤ r.stackHi.toNat
@@ -275,9 +274,6 @@ def TotalProjection : Prop :=
       b.history.seq b.history.ks ks kf sf ∧
     b.history.ks.getLast? = some kf ∧
     OSWitness.Deploy.EndpointF r.os real S.termFP (r.tidOf r.main) kf sf b.run b.ending
-
-def SealHeap : Prop :=
-  leanHeapPremiseM2 r real D (X g a) (Project r real D S)
 
 /-- Whole, independently fixed deployment, including every history even
 when two receipts erase to the same RealRun. Proof obligations and hardware

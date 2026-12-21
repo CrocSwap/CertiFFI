@@ -83,13 +83,11 @@ def render(raw, stage):
     import fixtures
     import gen_witness_state
     import launch
-    import p2facts
     import programfacts
     import seal_path
     import seal_program
     import seal_route
     import endpoint_proof
-    import sealdata
     import sites
     import walker_tables
     live, historical, record, rseq, waypoint = raw
@@ -103,8 +101,6 @@ def render(raw, stage):
     spec = GOLD / "signer_facts_v2_spec.py"
     runpy.run_path(str(GOLD / "lessThanBit_spec.py"))["bind"](historical)
     programfacts.main(spec, image=live, reference=v1)
-    p2facts.main(GOLD / "signer_p2_v2_spec.py", image=live)
-    sealdata.main(spec, image=live)
     filters(v1, 1)
     filters(img, 2)
     generator = HERE / "evidence" / "cc-image" / "gen-signer-image.py"

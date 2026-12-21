@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.T3Never
-public import CertiFFI.Programs.Signer.Function.Runtime.Defs.IsCanonicalClaim
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.PremiseM2
 public import CertiFFI.Deploy.Seccomp
 
 @[expose] public noncomputable section

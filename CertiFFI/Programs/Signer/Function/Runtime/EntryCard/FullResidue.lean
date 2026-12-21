@@ -2,7 +2,8 @@
 module
 public import CertiFFI.Card.Interrupt.DecoderSys
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.DecoderFeatures
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.CalleeDispatch
+public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.ReplayResidue
+public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.ComparatorSites
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.MrsSite
 
 @[expose] public noncomputable section
@@ -42,12 +43,6 @@ theorem FullResidue.site {p : RunStep} {w : BitVec 32} {m a s : State} {l : Linu
   exact mrsSite inputs.kit inputs.reads word inputs.bt
     ⟨tme,u.el0,u.noAArch32Above,u.aa64el0,ft⟩
     ⟨tme',v.el0,v.noAArch32Above,v.aa64el0,ft'⟩ sites tls
-
-theorem Dispatch.ofFull (trap : FgtTpidrOff (seeReset entry).regs)
-    (form : ∀ {p w}, RowEvidence P p w → FullResidue entry P p w →
-      (Translate.el0FetchPA? entry p.pre.regs._PC).isSome →
-      CertiFFI.Card.Interrupt.Form P Config k p) : Dispatch P Config k entry :=
-  Dispatch.ofResidue (fun row h => form row (.inl h)) (fun row h => form row (.inr ⟨h,trap⟩))
 
 theorem comparatorOfFull
     (form : ∀ {p w}, RowEvidence P p w → FullResidue entry P p w →

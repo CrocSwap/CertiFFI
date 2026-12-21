@@ -6,7 +6,6 @@ public import CertiFFI.Programs.Signer.Function.Card.EntryStoreless
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
-open CertiFFI.Programs.Signer.Function.Card.IsCanonical
 open CertiFFI.Card.Interrupt IsaWitness.Chip IsaWitness.Std
 open ArmFull ArmFull.Functions
 set_option autoImplicit false
@@ -55,36 +54,6 @@ theorem comparatorContract_iff :
 
 theorem comparatorResult (r : LaunchRecord) (k : LinuxK) (s : State) (e : LArgs) : ComparatorContract r k s e :=
   comparatorContract_iff.mp (@comparatorCard) r k s e
-
-structure CanonicalResult (r : LaunchRecord) (k : LinuxK) (s : State) (e : IscE Scalar) : Prop where
-  uninterrupted : ∃ a, Warm a r e s ∧ progress r.main 140 e.ret (iscWrites r e a)
-    (resultFrame r k s (iscFv r e.pa e.sp0) iscDepth (fun v => v.setWidth 8 = iscRes e.a) k) k s
-  actual : ∀ (M : RealSys) (D : DeploymentConstraints r.os)
-      (C : IsaWitness.Std.MemModel.ChipMemConfig),
-    Physical r D M C s →
-    (∃ a, Warm a r e s ∧ Returns r M k s 140 e.ret (iscWrites r e a)
-      (resultFrame r k s (iscFv r e.pa e.sp0) iscDepth (fun v => v.setWidth 8 = iscRes e.a))) ∧
-    ∀ xs ks ls l t, RealPath M k s xs ks ls l t → Fetches xs ls →
-      CardReturned e.ret t → (∀ st ∈ xs, ¬ CardReturned e.ret st.pre) →
-      ∀ a, Warm a r e s → attempts (iscWrites r e a) xs (ls.map Prod.snd)
-
-def CanonicalContract (r : LaunchRecord) (k : LinuxK) (s : State) (e : IscE Scalar) : Prop :=
-  (XI r e k s ∧ OnCore s) → InitialAccess r k s → CanonicalResult r k s e
-
-theorem canonicalContract_iff :
-    (type_of% @canonicalCard) ↔ ∀ (r : LaunchRecord) (k : LinuxK) (s : State) (e : IscE Scalar), CanonicalContract r k s e := by
-  constructor
-  · intro old r k s e entry access
-    constructor
-    · obtain ⟨a, warm⟩ := entry.1.runtime
-      exact ⟨a, warm, iscProgress r e k s entry.1 a warm⟩
-    · intro M D C
-      exact @old r k s M D C e entry access
-  · intro new r k s M D C e entry access
-    exact (new r k s e entry access).actual M D C
-
-theorem canonicalResult (r : LaunchRecord) (k : LinuxK) (s : State) (e : IscE Scalar) : CanonicalContract r k s e :=
-  canonicalContract_iff.mp (@canonicalCard) r k s e
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end
