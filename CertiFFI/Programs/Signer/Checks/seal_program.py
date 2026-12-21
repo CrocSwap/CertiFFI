@@ -90,8 +90,6 @@ def render(img, fields):
 def canonical_slices(img, stage):
     """Entry code spans and scalar data consumed by the uninterrupted proof."""
     specs = [
-        ("IscText", "iscBody", "lp_secp256k1_Secp256k1_Scalar_isCanonical", 228),
-        ("WarmText", "warmBody", "lean_alloc_small_object_core", 108),
         ("ModulusData", "modData", "lp_secp256k1_Secp256k1_Words_scalarModulus___closed__0_value", 40),
     ]
     for module, prefix, symbol, n in specs:
@@ -114,14 +112,6 @@ def generate(img, stage):
         raise ValueError("unexpected comparator extent")
     selection(img, stage, "ComparatorText",
               [(f"comparator{i}", text+i, min(size-i, 64)) for i in range(0, size, 64)])
-    pieces = []
-    for symbol, stem, extent in (("lean_free_object", "freeObject", 116),
-                                 ("mi_free", "miFree", 84)):
-        text, size, _ = img.sym(symbol, func=True)
-        if size < extent:
-            raise ValueError("unexpected direct free extent")
-        pieces += [(f"{stem}{i}", text+i, min(extent-i, 64)) for i in range(0, extent, 64)]
-    selection(img, stage, "FreeObjText", pieces)
     directory = stage / DIRECTORY
     directory.mkdir(parents=True, exist_ok=True)
     with (directory / "Pins.lean").open("x") as out:

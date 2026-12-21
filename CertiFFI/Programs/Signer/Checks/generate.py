@@ -84,10 +84,7 @@ def render(raw, stage):
     import gen_witness_state
     import launch
     import programfacts
-    import seal_path
     import seal_program
-    import seal_route
-    import endpoint_proof
     import sites
     import walker_tables
     live, historical, record, rseq, waypoint = raw
@@ -114,9 +111,6 @@ def render(raw, stage):
     fixtures.generate(img, waypoint, base, stage)
     seal_program.generate(img, stage)
     walker_tables.generate(img, stage)
-    seal_path.generate(img, stage)
-    final_id = seal_route.generate(img, stage)
-    endpoint_proof.generate(stage, final_id)
     with tempfile.TemporaryDirectory() as ct_tmp:
         subprocess.run(
             [sys.executable, "-I", "-B", str(TOOLS / "ct_kernel" / "ct_kernel_build.py"),

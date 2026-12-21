@@ -5,16 +5,14 @@ public import CertiFFI.Card.OS.Standard.ObserverKeeps
 public import CertiFFI.Programs.Signer.Function.Card.EntryCT0
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Joint
 
-/-! Program-level Tranche 3 consumer for the three entry cards (`LessThanBit`, `IsCanonical`,
-and `CT0`):
+/-! Program-level Tranche 3 consumer for the entry cards (`LessThanBit` and `CT0`):
 - Extracts `D-EXTDEBUG` (`ExtDebugQuiet`) and `D-NOPERF` (`EL0.Idle`, `EL0.SpeOff`, `EL0.EL0`)
   directly from entry-card system premises (`os.software` + `run.el0` + `run.aarch64`) without
   duplicating observer premises.
 - Connects `Controls F₀` (from `v1Observers.Quiet` and `gb10Chip F₀`) to the entry-card
   `entryControls (MachineProfile s)` predicate and `EntryY.Config`, and derives the shared
   EL0 ID view and feature table `F₀` across both sides of `CT0` via `V1Cfg.gb10Chip_agree`.
-- Exhibits joint inhabitation on the concrete entry witnesses (`entryAccessWitness`,
-  `iscEntryAccessWitness`). -/
+- Exhibits joint inhabitation on the concrete entry witnesses (`entryAccessWitness`). -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
@@ -25,8 +23,6 @@ open IsaWitness.Std.Cycle (seeReset)
 open IsaWitness.Std.MemModel.Bridge
 open CertiFFI.Card.OS.Standard
 open CertiFFI.Card.Interrupt (MachineProfile Template debugPipe)
-open CertiFFI.Programs.Signer.Function.Card.IsCanonical (IscE)
-open CertiFFI.Programs.Signer.Spec.Secp256k1 (Scalar)
 set_option autoImplicit false
 set_option maxRecDepth 40000
 
@@ -45,12 +41,6 @@ theorem XL.observerControls {r : LaunchRecord} {e : LArgs} {k : LinuxK} {s : Sta
     Soft (seeReset s) ∧ ExtDebugQuiet (seeReset s) ∧ EL0.EL0 (seeReset s) :=
   observerControlsOfEntry x.system.os x.system.run
 
-/-- `IsCanonical` entry contract supplies `Soft`, `ExtDebugQuiet`, and `EL0.EL0` at `seeReset s`. -/
-theorem XI.observerControls {r : LaunchRecord} {e : IscE Scalar} {k : LinuxK} {s : State}
-    (x : XI r e k s) :
-    Soft (seeReset s) ∧ ExtDebugQuiet (seeReset s) ∧ EL0.EL0 (seeReset s) :=
-  observerControlsOfEntry x.system.1.1.os x.system.1.1.run
-
 /-- `CT0` entry contract supplies `Soft`, `ExtDebugQuiet`, and `EL0.EL0` on both entries. -/
 theorem CT0X.observerControls {r : LaunchRecord} {k₁ k₂ : LinuxK} {s₁ s₂ : State}
     {e₁ e₂ : LArgs} (X : CT0.CT0X r k₁ k₂ s₁ s₂ e₁ e₂) :
@@ -60,7 +50,7 @@ theorem CT0X.observerControls {r : LaunchRecord} {k₁ k₂ : LinuxK} {s₁ s₂
 
 /-- Joint `Controls F₀` plus independent AArch64 EL0 (`EL = 0`, `nRW = 0`) and `MachineProfile`
 directly inhabit `entryControls (MachineProfile entry)` (the predicate carried by `EntryY.Config`
-in `LessThanBit`, `IsCanonical`, and `CT0`). -/
+in `LessThanBit` and `CT0`). -/
 theorem entryControls_of_controls {F₀ : ArmFull.Feature → Bool} {entry s : State}
     (ctrl : Controls F₀ s) (el : s.regs.PSTATE.EL = 0#2) (nrw : s.regs.PSTATE.nRW = 0#1)
     (prof : MachineProfile entry s) : entryControls (MachineProfile entry) s :=
@@ -97,13 +87,6 @@ are jointly inhabited at the concrete comparator entry witness. -/
 theorem ltbControlsWitness :
     ∃ r e k s, XL r e k s ∧ Soft (seeReset s) ∧ ExtDebugQuiet (seeReset s) ∧ EL0.EL0 (seeReset s) := by
   obtain ⟨r, e, k, s, x, _, _⟩ := entryAccessWitness
-  exact ⟨r, e, k, s, x, x.observerControls⟩
-
-/-- Concrete entry-card non-vacuity (`IsCanonical`): `Soft`, `ExtDebugQuiet`, and `EL0.EL0`
-are jointly inhabited at the concrete canonical entry witness. -/
-theorem iscControlsWitness :
-    ∃ r e k s, XI r e k s ∧ Soft (seeReset s) ∧ ExtDebugQuiet (seeReset s) ∧ EL0.EL0 (seeReset s) := by
-  obtain ⟨r, e, k, s, x, _, _⟩ := Canonical.iscEntryAccessWitness
   exact ⟨r, e, k, s, x, x.observerControls⟩
 
 /-- `CT0` shared ID view directly citing `OSWitness.Deploy.IdViewSample` + `V1IdViewFacts`

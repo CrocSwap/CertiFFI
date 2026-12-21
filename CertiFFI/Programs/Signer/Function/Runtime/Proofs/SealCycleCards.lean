@@ -21,7 +21,7 @@ example (r : LaunchRecord) (path : List UInt8) (fp : State → List Buffer)
     (img : CertiFFI.Card.Rules.Std.UserView.Abi.Image) (C : ChipMemConfig) (P : CycleProj)
     (bits : Nat)
     (h : RunTrustL Rat (signerD r path fp F₀ E) r.tidOf r.main (signerImage r img)
-      r.base C P (SealedK ⟨[SealFacts.filterWords]⟩ (r.tidOf r.main)) (T3.layout r bits)
+      r.base C P (SealedK ⟨[SignerV1Filter.v2Prog]⟩ (r.tidOf r.main)) (T3.layout r bits)
       (r.base + BitVec.ofNat 64 SignerImage.entryOff) (ImageAtLaunch r)) :
     (type_of% (card_v1C_launched_closed r path fp F₀ E img h.trustVL)) ∧
     (type_of% (card_v1C'_signer r path fp F₀ E img h.toRunTrust.trustV)) ∧

@@ -309,9 +309,12 @@ theorem cfg0 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc launc
   · cases h
   rename_i acc
   have facts : Conj c acc := of_decide_eq_true h
-  have h0 : chkC @@within0@@ (cfgAt launch 0#64) = true :=
-    List.all_eq_true.mp chkAll @@within0@@ (List.mem_range.mpr (by decide))
-  rw [← cfgAt_low @@within0@@ (by decide)] at h0
+  have h0 : chkC @@within0@@ (cfgAt launch 0#64) = true := by decide +kernel
+  have hlow : cfgAt launch (BitVec.ofNat 64 (@@page@@ + @@within0@@)) = cfgAt launch 0#64 :=
+    CertiFFI.Card.Rules.Release.Export.SvebViewKeep.cfgAt_sameHalf launch _ _ (by
+      simp only [BitVec.getLsbD_ofNat]
+      simp [Nat.testBit_lt_two_pow (show @@page@@ + @@within0@@ < 2 ^ 55 by decide)])
+  rw [← hlow] at h0
   change chkC @@within0@@ (cfgAt launch @@entry@@#64) = true at h0
   rw [hc] at h0
   simp only [chkC, Bool.and_eq_true, decide_eq_true_eq] at h0

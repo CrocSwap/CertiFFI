@@ -24,10 +24,13 @@ allow = nonmap_allow(c, fx)
 runs = strace_no_mmap(c)
 c.result("straceRuns", "%d runs: no mmap" % len(runs))
 vm, base, _ = linuxmap_twin(c, fx)
-off, size = int(fx.raw("lessThanBitOff"), 16), int(fx.raw("lessThanBitSize"), 16)
-v = vma_of(vm, base + off, base + off + size)
-if not v or v[2] != "r-xp" or not v[3].endswith(".elf"): c.fail("card code is not in one r-xp image VMA: %r" % (v,))
-if sorted(v[4]) != sorted("rd ex mr mw me lo".split()): c.fail("card code VMA flags %r, want exactly rd ex mr mw me lo" % v[4])
-c.result("codeVma", "lessThanBit in r-xp image VMA, VmFlags %s" % " ".join(v[4]))
+for label, off, size in (
+    ("lessThanBit", int(fx.raw("lessThanBitOff"), 16), int(fx.raw("lessThanBitSize"), 16)),
+    ("ct.envelope", int(fx.raw("ct.envelope"), 16), 0x2e90),
+):
+    v = vma_of(vm, base + off, base + off + size)
+    if not v or v[2] != "r-xp" or not v[3].endswith(".elf"): c.fail("%s code is not in one r-xp image VMA: %r" % (label, v))
+    if sorted(v[4]) != sorted("rd ex mr mw me lo".split()): c.fail("%s VMA flags %r, want exactly rd ex mr mw me lo" % (label, v[4]))
+c.result("codeVma", "lessThanBit + ct_ecdsa_sign_envelope in r-xp image VMA, VmFlags %s" % " ".join(v[4]))
 c.ok("filterAllow %r within NONMAP; %d strace runs: no mmap; twin: lessThanBit in the r-xp image VMA, VmFlags rd ex mr mw me "
      "lo (no io/pf/mt)" % (sorted(allow), len(runs)))

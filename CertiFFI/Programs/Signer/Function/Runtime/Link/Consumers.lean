@@ -29,9 +29,9 @@ open IsaWitness.Std.Cycle
 variable {g : Setup} {a : Input} {r : LaunchRecord} {real : Type} [SailReal real]
   {D : DeploymentConstraints r.os} {S : Seal.Source} {rp : Receipt → Nat → Prop}
   {ttw : List ConcurrencyInterfaceV1.Event → Prop}
-  (link : StructLink r.vvar r.vdso r.fa real D r.tidOf r.main [SealFacts.filterWords]
+  (link : StructLink r.vvar r.vdso r.fa real D r.tidOf r.main [SignerV1Filter.v2Prog]
     (obsOf S rp) (X g a r))
-  (inp : StructInputs r.vvar r.vdso r.fa real D r.tidOf r.main [SealFacts.filterWords]
+  (inp : StructInputs r.vvar r.vdso r.fa real D r.tidOf r.main [SignerV1Filter.v2Prog]
     (obsOf S rp) (X g a r))
 
 include link inp

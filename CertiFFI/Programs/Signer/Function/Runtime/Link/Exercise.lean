@@ -107,9 +107,9 @@ theorem joint {g : Setup} {a : Input} {r : LaunchRecord}
     {D : DeploymentConstraints r.os} {S : Seal.Source} {rp : Receipt → Nat → Prop}
     {C : ChipMemConfig} {ttw : List ConcurrencyInterfaceV1.Event → Prop}
     {F : DeploymentFamily} (scope : Scope g a r D S F)
-    (link : SealLink r.vvar r.vdso r.fa Rat D r.tidOf r.main [SealFacts.filterWords]
+    (link : SealLink r.vvar r.vdso r.fa Rat D r.tidOf r.main [SignerV1Filter.v2Prog]
       (obsOf S rp) (X g a r) C ttw)
-    (inp : LinkInputs r.vvar r.vdso r.fa Rat D r.tidOf r.main [SealFacts.filterWords]
+    (inp : LinkInputs r.vvar r.vdso r.fa Rat D r.tidOf r.main [SignerV1Filter.v2Prog]
       (obsOf S rp) (X g a r) C ttw)
     (img : Image) (generated : Receipt → Prop)
     (w : ∃ b, generated b ∧ S.actual b ∧ ∀ v kf sf,

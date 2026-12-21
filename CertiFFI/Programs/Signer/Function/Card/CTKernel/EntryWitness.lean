@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntryCard
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.IscAccess
+public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Witness
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformAlignment
 import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
@@ -11,7 +11,7 @@ import CertiFFI.Card.Rules.Release.TwoRun.SecKeep
 
 /-! D2934: Joint witness skeleton (non-vacuity) for the CT secp256k1 signing kernel card.
 Inhabits `CtSignX L a img F₀ sk msg nd r k s ∧ OnCore s ∧ EntryY.AccessOK (ctFullScope L a) k s`
-directly on a concrete GB10-shaped state derived from `Seal.ArchWitness.stateOf .canonical`
+directly on a concrete GB10-shaped state derived from `Seal.ArchWitness.stateOf .ctKernel`
 (patching only `SP_EL0` and `gpr[0..4]` to point to mapped, disjoint low-half regions).
 Zero `sorry`, zero axioms; no execution is claimed here (proofs attach in Phase 2e). -/
 @[expose] public noncomputable section
@@ -34,7 +34,6 @@ open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit (HostCfg)
 open CertiFFI.Programs.Signer.Runtime (LaunchRecord SignerFootprint)
 open CertiFFI.Programs.Signer.Runtime.EntryCard
-open CertiFFI.Programs.Signer.Runtime.EntryCard.Canonical
 open CertiFFI.Programs.Signer.Runtime.Seal.ProgramWitness
 open CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join
@@ -267,16 +266,40 @@ private theorem patchGprSp_software {s : State} {sp : BitVec 64} {g : Vector (Bi
   have ha1 := h1 a ha
   cases a <;> exact ha1
 
-/-- Concrete layout placed inside the mapped RX (`load1`) and RO (`load0`) regions of `cs`. -/
+/-- Concrete base state at `ct_ecdsa_sign_envelope` (`stateOf .ctKernel`). -/
+abbrev cs : State := stateOf .ctKernel
+
+private theorem ctMem {v : VA} (h : mapped v) : userMem cs v = some (virtualByte v) :=
+  (readbackOf (bt := .ctKernel) v h).1
+
+private theorem ctEnv : Environment record (SignerFootprint record) kernel cs := by
+  have proc := joint.2.1
+  have zeros : ∀ i : Fin 8, let v := Runtime.Seal.Evidence.ProcessChecks.base + 8 + BitVec.ofNat 64 i.val;
+      (pageClass (page v)).isSome = true ∧ virtualByte v = 0 := by decide +kernel
+  have four : ∀ i : Fin 4, let v := Runtime.Seal.Evidence.ProcessChecks.base + 16 + BitVec.ofNat 64 i.val;
+      (pageClass (page v)).isSome = true ∧ virtualByte v = 0 := by decide +kernel
+  have flags : readLE (userMem cs) (record.rseqArea + 16) 4 = some 0 := by
+    apply Runtime.Seal.Evidence.ProcessChecks.zeroRead
+    intro i hi
+    exact (ctMem (four ⟨i,hi⟩).1).trans (congrArg some (four ⟨i,hi⟩).2)
+  have pending : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend cs.regs := by
+    unfold IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend; decide +kernel
+  exact ⟨rfl,pending,proc.policy.1,proc.policy.2.2.2.1,proc.filter,proc.policy.2.2.2.2,
+    proc.mode,quietAt (fun i hi => (ctMem (zeros ⟨i,hi⟩).1).trans (congrArg some (zeros ⟨i,hi⟩).2)),
+    isolated,proc.registered,flags,proc.tagged⟩
+
+/-- Concrete `signer-v3.elf` CT kernel layout inside the mapped RX (`load1`) and RO (`load0`) regions:
+`ct_ecdsa_sign_envelope` (`0x121620`), `ct_ecdsa_sign_inner` (`+0x41c`), `CT_G_TABLE` (`0x4ff78`),
+`SHA256_K` (`+0x480`). -/
 def witnessLayout : CtKernelLayout where
-  textBase   := pointer Facts.isCanonicalOff
-  textLen    := 16
-  rodataBase := BitVec.ofNat 64 (bias + Facts.load0Vaddr)
-  rodataLen  := 1408
+  textBase   := pointer Facts.ct.envelope
+  textLen    := 0x2e90
+  rodataBase := pointer Facts.ct.gTable
+  rodataLen  := 0x580
   envOff     := 0
-  innerOff   := 4
+  innerOff   := 0x41c
   gTableOff  := 0
-  sha256KOff := 1152
+  sha256KOff := 0x480
   gTable_in  := by omega
   sha256K_in := by omega
   env_in      := by omega
@@ -308,12 +331,12 @@ def witnessX (i : Fin 31) : VA :=
   | 2 => witnessArgs.msg
   | 3 => witnessArgs.ndata
   | 4 => 0#64
-  | _ => canonicalX i
+  | _ => initialX i
 
-/-- Concrete register file: identical to `initial .canonical ∅` on every system, PSTATE, ID,
+/-- Concrete register file: identical to `initial .ctKernel ∅` on every system, PSTATE, ID,
 and PC register, changing only `SP_EL0` and `gpr[0..4]`. -/
 def witnessRegs : ArmFull.Regs :=
-  { (initial .canonical ∅).regs with
+  { (initial .ctKernel ∅).regs with
     SP_EL0 := witnessArgs.sp0
     gpr := Vector.ofFn witnessX }
 
@@ -322,12 +345,12 @@ def witnessState : State :=
   patchGprSp cs witnessArgs.sp0 (Vector.ofFn witnessX)
 
 private abbrev witnessEmpty : State :=
-  { initial .canonical ∅ with regs := witnessRegs }
+  { initial .ctKernel ∅ with regs := witnessRegs }
 
-/-- Concrete byte image read directly from `canonicalByte` over `witnessLayout`. -/
+/-- Concrete byte image read directly from `virtualByte` over `witnessLayout`. -/
 def witnessImage : CtKernelImage where
-  codeByte   := fun i => canonicalByte (witnessLayout.textBase + BitVec.ofNat 64 i)
-  rodataByte := fun i => canonicalByte (witnessLayout.rodataBase + BitVec.ofNat 64 i)
+  codeByte   := fun i => virtualByte (witnessLayout.textBase + BitVec.ofNat 64 i)
+  rodataByte := fun i => virtualByte (witnessLayout.rodataBase + BitVec.ofNat 64 i)
 
 /-- Concrete 32-byte array built from a byte reader. -/
 def mkBytes32 (f : Nat → BitVec 8) : Bytes 32 :=
@@ -335,10 +358,10 @@ def mkBytes32 (f : Nat → BitVec 8) : Bytes 32 :=
    by simp [ByteArray.size]⟩
 
 def witnessSk : Bytes 32 :=
-  mkBytes32 fun i => canonicalByte (witnessArgs.sk + BitVec.ofNat 64 i)
+  mkBytes32 fun i => virtualByte (witnessArgs.sk + BitVec.ofNat 64 i)
 
 def witnessMsg : Bytes 32 :=
-  mkBytes32 fun i => canonicalByte (witnessArgs.msg + BitVec.ofNat 64 i)
+  mkBytes32 fun i => virtualByte (witnessArgs.msg + BitVec.ofNat 64 i)
 
 private theorem mkBytes32_get (f : Nat → BitVec 8) (i : Fin 32) :
     BitVec.ofNat 8 ((mkBytes32 f).val.get! i.val).toNat = f i.val := by
@@ -396,24 +419,22 @@ private theorem witness_idView :
 private theorem witness_cfgUpper :
     (Translate.cfgAt (seeReset witnessState) (1#64 <<< 55)).isSome := by
   rw [witness_reset, witnessState, patchGprSp_cfgAt]
-  have h0 := Canonical.iscEntryAt.system.1.1.os.dataBacked.cfg (1#64 <<< 55)
-  rw [resetState] at h0
-  exact h0
+  exact (maintained (bt := .ctKernel) (memoryOf .ctKernel) dataBacked).dataBacked.cfg (1#64 <<< 55)
 
 private theorem witness_disjoint : CtSignDisjoint witnessLayout witnessArgs := by
-  have htext : witnessLayout.textBase.toNat = bias + Facts.isCanonicalOff := by
+  have htext : witnessLayout.textBase.toNat = bias + Facts.ct.envelope := by
     unfold witnessLayout pointer; decide +kernel
-  have hro : witnessLayout.rodataBase.toNat = bias + Facts.load0Vaddr := by
-    unfold witnessLayout; decide +kernel
+  have hro : witnessLayout.rodataBase.toNat = bias + Facts.ct.gTable := by
+    unfold witnessLayout pointer; decide +kernel
   have hsp : (witnessArgs.sp0 - 4128#64).toNat = 0x7000dfe0 := by decide
-  have hlt : bias + Facts.load0Vaddr + 1408 < bias + Facts.isCanonicalOff := by decide +kernel
-  have htxHi : bias + Facts.isCanonicalOff + 16 < 0x20000000 := by decide +kernel
+  have hlt : bias + Facts.ct.gTable + 0x580 < bias + Facts.ct.envelope := by decide +kernel
+  have htxHi : bias + Facts.ct.envelope + 0x2e90 < 0x20000000 := by decide +kernel
   have hret : witnessArgs.ret.toNat = bias + Facts.postSealRootOff := by
     unfold witnessArgs Runtime.Seal.ArchWitness.entry pointer; decide +kernel
-  have hretOut : bias + Facts.postSealRootOff < bias + Facts.isCanonicalOff ∨
-      bias + Facts.isCanonicalOff + 16 ≤ bias + Facts.postSealRootOff := by decide +kernel
-  have htLen : witnessLayout.textLen = 16 := rfl
-  have hrLen : witnessLayout.rodataLen = 1408 := rfl
+  have hretOut : bias + Facts.postSealRootOff < bias + Facts.ct.envelope ∨
+      bias + Facts.ct.envelope + 0x2e90 ≤ bias + Facts.postSealRootOff := by decide +kernel
+  have htLen : witnessLayout.textLen = 0x2e90 := rfl
+  have hrLen : witnessLayout.rodataLen = 0x580 := rfl
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rintro va ⟨i, hi, rfl⟩ ⟨j, hj, h⟩
     have := congrArg BitVec.toNat h
@@ -470,27 +491,29 @@ private theorem witness_disjoint : CtSignDisjoint witnessLayout witnessArgs := b
 private theorem witness_code_mapped {va : BitVec 64} (h : ctCodeScope witnessLayout va) :
     pageClass (page va) = some (false, true) := by
   obtain ⟨i, hi, rfl⟩ := h
-  have all : ∀ j : Fin 16,
-      pageClass (page (witnessLayout.textBase + BitVec.ofNat 64 j.val)) = some (false, true) := by
+  have htext : witnessLayout.textBase.toNat = bias + Facts.ct.envelope := by
+    unfold witnessLayout pointer; decide +kernel
+  have hi' : i < 0x2e90 := hi
+  have hlo : bias + Facts.load1Vaddr ≤ bias + Facts.ct.envelope := by decide +kernel
+  have hhi : bias + Facts.ct.envelope + 0x2e90 ≤ bias + Facts.load1Vaddr + Facts.load1Memsz := by
     decide +kernel
-  exact all ⟨i, hi⟩
+  have hlt : bias + Facts.ct.envelope + 0x2e90 < 2 ^ 64 := by decide +kernel
+  apply pageCheck_sound textCheck <;>
+    (simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; rw [htext]; omega)
 
 private theorem witness_rodata_mapped {va : BitVec 64} (h : ctRodataScope witnessLayout va) :
     (pageClass (page va)).isSome = true := by
   obtain ⟨i, hi, rfl⟩ := h
-  have hro : witnessLayout.rodataBase.toNat = bias + Facts.load0Vaddr := by
-    unfold witnessLayout; decide +kernel
-  have hmod : (bias + Facts.load0Vaddr) % 4096 = 0 := by decide +kernel
-  have hlt : bias + Facts.load0Vaddr + 1408 < 2 ^ 64 := by decide +kernel
-  have hi' : i < 1408 := hi
-  have hp : page (witnessLayout.rodataBase + BitVec.ofNat 64 i) =
-      (bias + Facts.load0Vaddr) / 4096 * 4096 := by
-    unfold page
-    simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
-    rw [hro]
-    omega
-  rw [hp]
-  decide +kernel
+  have hro : witnessLayout.rodataBase.toNat = bias + Facts.ct.gTable := by
+    unfold witnessLayout pointer; decide +kernel
+  have hi' : i < 0x580 := hi
+  have hlo : bias + Facts.load0Vaddr ≤ bias + Facts.ct.gTable := by decide +kernel
+  have hhi : bias + Facts.ct.gTable + 0x580 ≤ bias + Facts.load0Vaddr + Facts.load0Memsz := by
+    decide +kernel
+  have hlt : bias + Facts.ct.gTable + 0x580 < 2 ^ 64 := by decide +kernel
+  exact mapped_of_page (pageCheck_sound roCheck
+    (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; rw [hro]; omega)
+    (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; rw [hro]; omega))
 
 private theorem witness_stack_rw {va : BitVec 64} (h : ctEnvStack witnessArgs va) :
     pageClass (page va) = some (true, false) := by
@@ -545,14 +568,14 @@ private theorem witness_scope_sub_foot {va : BitVec 64}
   obtain ⟨w, hw, tag⟩ := h
   have hsp : (witnessArgs.sp0 - 4128#64).toNat = 0x7000dfe0 := by decide
   have hwLow : w.toNat < 0x50000840 ∨ (0x60010000 ≤ w.toNat ∧ w.toNat < 2 ^ 55) := by
-    have htext : witnessLayout.textBase.toNat = bias + Facts.isCanonicalOff := by
+    have htext : witnessLayout.textBase.toNat = bias + Facts.ct.envelope := by
       unfold witnessLayout pointer; decide +kernel
-    have hro : witnessLayout.rodataBase.toNat = bias + Facts.load0Vaddr := by
-      unfold witnessLayout; decide +kernel
-    have htxHi : bias + Facts.isCanonicalOff + 16 < 0x20000000 := by decide +kernel
-    have hroHi : bias + Facts.load0Vaddr + 1408 < 0x20000000 := by decide +kernel
-    have htLen : witnessLayout.textLen = 16 := rfl
-    have hrLen : witnessLayout.rodataLen = 1408 := rfl
+    have hro : witnessLayout.rodataBase.toNat = bias + Facts.ct.gTable := by
+      unfold witnessLayout pointer; decide +kernel
+    have htxHi : bias + Facts.ct.envelope + 0x2e90 < 0x20000000 := by decide +kernel
+    have hroHi : bias + Facts.ct.gTable + 0x580 < 0x20000000 := by decide +kernel
+    have htLen : witnessLayout.textLen = 0x2e90 := rfl
+    have hrLen : witnessLayout.rodataLen = 0x580 := rfl
     rcases hw with ⟨i, hi, rfl⟩ | ⟨i, hi, rfl⟩ | ⟨i, hi, rfl⟩ |
       (⟨i, hi, rfl⟩ | ⟨i, hi, rfl⟩ | ⟨hne, _⟩) | ⟨i, hi, rfl⟩
     · rw [htLen] at hi; left; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; rw [htext]; omega
@@ -591,7 +614,7 @@ private theorem witness_scope_sub_foot {va : BitVec 64}
 
 private theorem witness_env :
     Environment record (ctFullScope witnessLayout witnessArgs) kernel witnessState := by
-  have he := Canonical.env
+  have he := ctEnv
   have hpending : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend witnessState.regs :=
     patchGprSp_pending he.pending
   have heqMem : userMem witnessState = userMem cs :=
@@ -615,24 +638,24 @@ private theorem witness_entryU :
     CtSignEntryU witnessLayout witnessArgs witnessImage witnessSk witnessMsg none witnessState := by
   refine ⟨?_, rfl, rfl, rfl, rfl, by decide, rfl, rfl, rfl, rfl, by decide, ?_, ?_, ?_, ?_, ?_⟩
   · unfold witnessLayout witnessState patchGprSp
-    simp [cs, stateOf, initial, pcOf, canonicalEntry, BitVec.add_zero]
+    simp [cs, stateOf, initial, pcOf, ctKernelEntry, BitVec.add_zero]
   · intro i
     unfold witnessSk
     rw [witnessState, patchGprSp_el0ReadByte?, mkBytes32_get]
-    exact Canonical.mem (witness_in_mapped (Or.inl ⟨i.val, i.isLt, rfl⟩))
+    exact ctMem (witness_in_mapped (Or.inl ⟨i.val, i.isLt, rfl⟩))
   · intro i
     unfold witnessMsg
     rw [witnessState, patchGprSp_el0ReadByte?, mkBytes32_get]
-    exact Canonical.mem (witness_in_mapped (Or.inr (Or.inl ⟨i.val, i.isLt, rfl⟩)))
+    exact ctMem (witness_in_mapped (Or.inr (Or.inl ⟨i.val, i.isLt, rfl⟩)))
   · intro _ hn; cases hn
   · intro i hi
     rw [witnessState, patchGprSp_el0ReadByte?]
     have hm : mapped (witnessLayout.textBase + BitVec.ofNat 64 i) := by
       unfold mapped; rw [witness_code_mapped ⟨i, hi, rfl⟩]; rfl
-    exact Canonical.mem hm
+    exact ctMem hm
   · intro i hi
     rw [witnessState, patchGprSp_el0ReadByte?]
-    exact Canonical.mem (witness_rodata_mapped ⟨i, hi, rfl⟩)
+    exact ctMem (witness_rodata_mapped ⟨i, hi, rfl⟩)
 
 private theorem witness_resident :
     CtSignResident witnessLayout witnessArgs witnessState := by
@@ -643,13 +666,13 @@ private theorem witness_resident :
       rcases h with h | h
       · unfold mapped; rw [witness_code_mapped h]; rfl
       · exact witness_data_mapped h
-    have r := readMappedOf (bt := .canonical) hm
+    have r := readMappedOf (bt := .ctKernel) hm
     rw [resetState] at r
     rw [r]; rfl
   · intro va h
     rw [witnessState, patchGprSp_el0FetchPA?]
     have hc := witness_code_mapped h
-    obtain ⟨_, _, _, _, _, _, _, _, f⟩ := readbackOf (bt := .canonical) va (mapped_of_page hc)
+    obtain ⟨_, _, _, _, _, _, _, _, f⟩ := readbackOf (bt := .ctKernel) va (mapped_of_page hc)
     rw [f (by rw [ex, hc]; rfl)]; rfl
   · intro va h
     rw [witnessState, patchGprSp_el0WritePA?]
@@ -657,7 +680,7 @@ private theorem witness_resident :
       rcases h with h | h
       · exact witness_stack_rw h
       · exact witness_out_rw h
-    have w := writeMapped (bt := .canonical) (mapped_of_page hrw) (by rw [wr, hrw]; rfl)
+    have w := writeMapped (bt := .ctKernel) (mapped_of_page hrw) (by rw [wr, hrw]; rfl)
     rw [resetState] at w
     unfold IsaWitness.Std.Leak.el0WritePA?
     rw [Option.isSome_map]
@@ -672,7 +695,7 @@ private theorem witness_host : HostCfg witnessState := by
       (IsaWitness.Chip.GB10.gb10.core IsaWitness.ModelIface.Step.Leak.L3A.Mapped.witnessPe) witnessState.regs ∧
       IsaWitness.Chip.CoreMatchesImpdef
       (IsaWitness.Chip.GB10.gb10.core IsaWitness.ModelIface.Step.Leak.L3A.Mapped.witnessPe) witnessState.regs :=
-    core (bt := .canonical)
+    core (bt := .ctKernel)
   have h := CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatform.hostAt
     (s := witnessState) ⟨IsaWitness.ModelIface.Step.Leak.L3A.Mapped.witnessPe, hcore⟩ rfl ns e t i
   rw [witness_reset] at h
@@ -686,31 +709,31 @@ private theorem patchGprSp_walkRegsEq (s : State) (sp : BitVec 64)
    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
 
 private theorem witness_ifetchAcc_empty :
-    ifetchAcc witnessEmpty = ifetchAcc (initial .canonical ∅) := rfl
+    ifetchAcc witnessEmpty = ifetchAcc (initial .ctKernel ∅) := rfl
 
 private theorem initial_regs_indep (m : Memory) :
-    (initial .canonical m).regs = (initial .canonical ∅).regs := rfl
+    (initial .ctKernel m).regs = (initial .ctKernel ∅).regs := rfl
 
 private theorem initial_choiceState_indep (m : Memory) :
-    (initial .canonical m).choiceState = (initial .canonical ∅).choiceState := rfl
+    (initial .ctKernel m).choiceState = (initial .ctKernel ∅).choiceState := rfl
 
 private theorem initial_choiceOcc_indep (m : Memory) :
-    (initial .canonical m).choiceOcc = (initial .canonical ∅).choiceOcc := rfl
+    (initial .ctKernel m).choiceOcc = (initial .ctKernel ∅).choiceOcc := rfl
 
 private theorem patchGprSp_initial_regs (m : Memory) (sp : BitVec 64)
     (g : Vector (BitVec 64) 31) :
-    (patchGprSp (initial .canonical m) sp g).regs =
-      { (initial .canonical ∅).regs with SP_EL0 := sp, gpr := g } := rfl
+    (patchGprSp (initial .ctKernel m) sp g).regs =
+      { (initial .ctKernel ∅).regs with SP_EL0 := sp, gpr := g } := rfl
 
 private theorem patchGprSp_initial_choiceState (m : Memory) (sp : BitVec 64)
     (g : Vector (BitVec 64) 31) :
-    (patchGprSp (initial .canonical m) sp g).choiceState =
-      (initial .canonical ∅).choiceState := rfl
+    (patchGprSp (initial .ctKernel m) sp g).choiceState =
+      (initial .ctKernel ∅).choiceState := rfl
 
 private theorem patchGprSp_initial_choiceOcc (m : Memory) (sp : BitVec 64)
     (g : Vector (BitVec 64) 31) :
-    (patchGprSp (initial .canonical m) sp g).choiceOcc =
-      (initial .canonical ∅).choiceOcc := rfl
+    (patchGprSp (initial .ctKernel m) sp g).choiceOcc =
+      (initial .ctKernel ∅).choiceOcc := rfl
 
 private theorem patchGprSp_inScope {s : State} {sp : BitVec 64} {g : Vector (BitVec 64) 31}
     {va : BitVec 64} {acc : AccessDescriptor} {c : Translate.Cfg}
@@ -753,22 +776,21 @@ private theorem witness_cfg0 :
       Translate.InScope (seeReset witnessState) (seeReset witnessState).regs._PC acc c ∧
       c.oaBits < 56 := by
   rw [witness_reset]
-  have h0 := Canonical.iscEntryAt.system.1.1.cfg0
-  rw [resetState] at h0
+  have h0 := cfg (bt := .ctKernel)
   obtain ⟨c, acc, hif, hin, hoa⟩ := h0
   have hin' : Translate.InScope witnessState witnessState.regs._PC acc c :=
     patchGprSp_inScope hin
   have h1 : ifetchAcc witnessEmpty = ifetchAcc witnessState :=
     IsaWitness.ModelIface.Arch.L3A.ifetchAcc_of_same_draw hin'
-      (patchGprSp_initial_regs (memoryOf .canonical) witnessArgs.sp0 (Vector.ofFn witnessX)).symm
-      (patchGprSp_initial_choiceState (memoryOf .canonical) witnessArgs.sp0 (Vector.ofFn witnessX)).symm
+      (patchGprSp_initial_regs (memoryOf .ctKernel) witnessArgs.sp0 (Vector.ofFn witnessX)).symm
+      (patchGprSp_initial_choiceState (memoryOf .ctKernel) witnessArgs.sp0 (Vector.ofFn witnessX)).symm
       (congrArg (fun l => l.getD 769 0)
-        (patchGprSp_initial_choiceOcc (memoryOf .canonical) witnessArgs.sp0 (Vector.ofFn witnessX)).symm)
-  have h2 : ifetchAcc (initial .canonical ∅) = ifetchAcc cs :=
+        (patchGprSp_initial_choiceOcc (memoryOf .ctKernel) witnessArgs.sp0 (Vector.ofFn witnessX)).symm)
+  have h2 : ifetchAcc (initial .ctKernel ∅) = ifetchAcc cs :=
     IsaWitness.ModelIface.Arch.L3A.ifetchAcc_of_same_draw hin
-      (initial_regs_indep (memoryOf .canonical)).symm
-      (initial_choiceState_indep (memoryOf .canonical)).symm
-      (congrArg (fun l => l.getD 769 0) (initial_choiceOcc_indep (memoryOf .canonical)).symm)
+      (initial_regs_indep (memoryOf .ctKernel)).symm
+      (initial_choiceState_indep (memoryOf .ctKernel)).symm
+      (congrArg (fun l => l.getD 769 0) (initial_choiceOcc_indep (memoryOf .ctKernel)).symm)
   refine ⟨c, acc, ?_, hin', hoa⟩
   exact h1.symm.trans (witness_ifetchAcc_empty.trans (h2.trans hif))
 
@@ -817,30 +839,29 @@ private theorem patchGprSp_osMaintained {s : State} {sp : BitVec 64} {g : Vector
 private theorem witness_memOS :
     CtSignEntryMemOS witnessLayout witnessArgs
       (featureAt (seeReset witnessState).regs) witnessState := by
-  have hcs := Canonical.iscEntryAt.system.1.1
   have hhost : HostCfg witnessState := witness_host
   have hchip_cs : ChipPremises cs := by
-    have h0 := hcs.chip; rw [resetState] at h0; exact h0
-  have hrun_cs : S3RebuildStart.EntryRun cs := by
-    have h0 := hcs.run; rw [resetState] at h0; exact h0
-  have hos_cs : IsaWitness.Std.Release.OsMaintainedPremises cs := by
-    have h0 := hcs.os; rw [resetState] at h0; exact h0
+    have h0 : ChipPremises (seeReset cs) := (chip (bt := .ctKernel) (memoryOf .ctKernel)).chip
+    rw [resetState] at h0; exact h0
+  have hrun_cs : S3RebuildStart.EntryRun cs := entryRun (bt := .ctKernel) (memoryOf .ctKernel)
+  have hos_cs : IsaWitness.Std.Release.OsMaintainedPremises cs :=
+    maintained (bt := .ctKernel) (memoryOf .ctKernel) dataBacked
   have hchip : ChipPremises witnessState := patchGprSp_chip hchip_cs
   have hrun : S3RebuildStart.EntryRun witnessState := patchGprSp_run hrun_cs
-  have hemu : ModelEmulatorOff witnessState := by
-    have h0 := hcs.emu; rw [resetState] at h0; exact patchGprSp_emu h0
-  have huser : CycleKeepsUserOk.userP witnessState := by
-    have h0 := hcs.user; rw [resetState] at h0; exact patchGprSp_user h0
+  have hemu : ModelEmulatorOff witnessState :=
+    patchGprSp_emu (emulator (bt := .ctKernel) (memoryOf .ctKernel))
+  have huser : CycleKeepsUserOk.userP witnessState :=
+    patchGprSp_user (Runtime.Seal.ArchWitness.user (bt := .ctKernel) (memoryOf .ctKernel))
   have hrdd : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset witnessState) := by
     rw [witness_reset]
-    have h0 := hcs.rdd; rw [resetState] at h0; exact patchGprSp_rdd h0
+    exact patchGprSp_rdd (readDescDisjoint (bt := .ctKernel))
   have hwalks : FetchBackedScope (ctCodeScope witnessLayout) (seeReset witnessState) := by
     rw [witness_reset]
     intro va _ c hc a ha i hi
     rw [witnessState, patchGprSp_cfgAt] at hc
-    change cfgAt (stateOf .canonical) va = some c at hc
+    change cfgAt (stateOf .ctKernel) va = some c at hc
     rw [← resetState] at hc
-    have hfb := fetchBacked (bt := .canonical) va c hc a ha i hi
+    have hfb := fetchBacked (bt := .ctKernel) va c hc a ha i hi
     rw [resetState] at hfb
     have hmem : ∀ (s : State) (sp : BitVec 64) (g : Vector (BitVec 64) 31),
         (patchGprSp s sp g).mem = s.mem := fun _ _ _ => rfl
@@ -852,7 +873,7 @@ private theorem witness_memOS :
     rw [witness_reset]
     intro va hdata _
     rw [witnessState, patchGprSp_normalLeaf]
-    have hnm := normalMapped (bt := .canonical) (witness_data_mapped hdata)
+    have hnm := normalMapped (bt := .ctKernel) (witness_data_mapped hdata)
     rw [resetState] at hnm
     exact hnm
   have hbe_cs : IsaWitness.Std.LdstKit.BigEnd.bigEndPre cs.regs :=
@@ -874,7 +895,7 @@ private theorem witness_memOS :
   · rw [witness_reset]; exact hhost
   · rw [witness_reset]; exact hchip
   · rw [witness_reset]; exact hrun
-  · rw [witness_reset]; exact hcs.cfgScope
+  · rw [witness_reset]; unfold IsaWitness.Std.Cycle.Proof.CfgScope; decide +kernel
   · rw [witness_reset]; exact hemu
   · rw [witness_reset]; exact huser
   · rw [witness_reset]; rfl
@@ -888,12 +909,12 @@ private theorem witness_memOS :
 
 private theorem witness_onCore : OnCore witnessState := by
   refine ⟨IsaWitness.ModelIface.Step.Leak.L3A.Mapped.witnessPe, ?_⟩
-  have h := (core (bt := .canonical)).1
+  have h := (core (bt := .ctKernel)).1
   exact ⟨h.1, h.2.1, h.2.2⟩
 
 private theorem witness_accessOK :
     EntryY.AccessOK (ctFullScope witnessLayout witnessArgs) kernel witnessState :=
-  patchGprSp_accessOK (bootAccess (bt := .canonical))
+  patchGprSp_accessOK (bootAccess (bt := .ctKernel))
 
 /-- **D2934 Joint Witness (Non-Vacuity)**: `CtSignX`, `OnCore`, and `EntryY.AccessOK` over
 `ctFullScope L a` are jointly inhabited on a concrete GB10-shaped state. -/

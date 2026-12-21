@@ -41,7 +41,7 @@ if bad: c.fail("closure functions failing: %r" % bad)
 svcs = vdso_svc(c, dis, allow)
 # (4) post-seal vDSO reach = the named functions (Doug D2396)
 roots, cl, reach, readers = vdso_reach(c, fx)
-c.result("postSealRoots", ",".join(roots)); c.result("postSealClosure", len(cl)); c.result("postSealVdso", ",".join(reach))
+c.result("postSealRoots", ",".join(roots)); c.result("postSealClosure", len(cl)); c.result("postSealVdso", ",".join(reach) or "none")
 c.result("vdsoReaders", ",".join(readers))
 c.result("sha", h); c.result("mrs", len(mrs)); c.result("closureFns", len(rows)); c.result("svcNrs", ",".join(map(str, sorted(set(svcs)))))
 c.ok("post-seal closure %d functions reaches the vDSO only via %s (D-VDSO named); "

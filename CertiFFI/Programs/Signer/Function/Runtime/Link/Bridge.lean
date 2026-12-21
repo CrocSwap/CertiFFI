@@ -29,7 +29,7 @@ structure Bridge (g : Setup) (a : Input) (r : LaunchRecord)
     ∃ b, S.actual b ∧ Exact k s seq ks os b
   source : ∀ b, S.actual b →
     PathReceipt r.vvar r.vdso r.fa r.main M (X g a r) b
-  inputs : StructInputs r.vvar r.vdso r.fa real D r.tidOf r.main [SealFacts.filterWords]
+  inputs : StructInputs r.vvar r.vdso r.fa real D r.tidOf r.main [SignerV1Filter.v2Prog]
     (obsOf S rp) (X g a r)
 
 variable {g : Setup} {a : Input} {r : LaunchRecord} {real : Type} [SailReal real]
@@ -39,8 +39,8 @@ variable {g : Setup} {a : Input} {r : LaunchRecord} {real : Type} [SailReal real
 theorem bridge
     (adequate : Adequate r.vvar r.vdso r.fa real D r.tidOf r.main M)
     (runs : ExecutesPaths r.vvar r.vdso r.fa D r.main M (X g a r))
-    (cut : SealCut r.tidOf r.main [SealFacts.filterWords] (X g a r))
-    (policy : Policy r.fa [SealFacts.filterWords]) :
+    (cut : SealCut r.tidOf r.main [SignerV1Filter.v2Prog] (X g a r))
+    (policy : Policy r.fa [SignerV1Filter.v2Prog]) :
     ∃ S rp, Bridge g a r real D M term S rp := by
   obtain ⟨o,t,f,all,src,inp⟩ := toReceipts _ _ _ _ _ _ _ _ _ _ _ adequate runs cut policy
   exact ⟨⟨o.actual, o.atomicOK, o.termFP⟩, o.repark, t, f, all, src, inp⟩

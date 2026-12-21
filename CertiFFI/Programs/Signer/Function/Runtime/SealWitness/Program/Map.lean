@@ -28,10 +28,6 @@ def pageClass (p : Nat) : Option (Bool × Bool) :=
      covers (bias + Facts.load2Vaddr) Facts.load2Memsz p then some (false, false)
   else if covers (bias + Facts.load1Vaddr) Facts.load1Memsz p then some (false, true)
   else if covers (bias + Facts.dataSlot) 8 p ∨
-          covers (bias + Facts.miPageMapOff) 8 p ∨
-          covers (bias + SealFacts.maxAddressOff) 8 p ∨
-          covers (bias + Facts.mi.processHeapMain + SealFacts.counterOff)
-            (SealFacts.stride * SealFacts.lastBin + 8) p ∨
           covers (bias + runtimeOnce) 4 p ∨ covers (bias + runtimeThread) 4 p ∨
           covers (bias + pthreadKeys + 16) 8 p ∨
           covers 0x20000000 4096 p ∨ covers 0x20010000 4096 p ∨

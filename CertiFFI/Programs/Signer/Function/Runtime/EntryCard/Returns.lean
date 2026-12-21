@@ -51,5 +51,18 @@ theorem XL.returns {e : LArgs} (x : XL r e k s)
       (resultFrame r k s (SignerFootprint r) 0 (fun v => v = (e.a.lessThanBit e.b).toBitVec)) :=
   h.returns (lessThanBit r e k s x) valid cover (stable_constant _) (fun _ hv => hv)
 
+theorem XL.actual {e : LArgs} (x : XL r e k s)
+    (h : Inputs r D M C (SignerFootprint r) Config)
+    (valid : Config k s) (cover : Coverage r.main (SignerFootprint r) Config k s e.ret)
+    {xs ks ls l t} (path : RealPath M k s xs ks ls l t) (fetch : Fetches xs ls)
+    (done : CardReturned e.ret t) (first : ∀ st ∈ xs, ¬ CardReturned e.ret st.pre) :
+    Observed xs ls ∧
+    resultFrame r k s (SignerFootprint r) 0 (fun v => v = (e.a.lessThanBit e.b).toBitVec) l t ∧
+    ∀ (i : Nat) st o, xs[i]? = some st → (ls.map Prod.snd)[i]? = some o →
+      ∀ v, ¬ delta st o v := by
+  obtain ⟨reg,frame,quiet⟩ := ltbReturning x valid cover (h.project path fetch) done first
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,every⟩ := x.returns h valid cover
+  exact ⟨(every _ _ _ _ _ path fetch done first).1,⟨reg,frame⟩,quiet⟩
+
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

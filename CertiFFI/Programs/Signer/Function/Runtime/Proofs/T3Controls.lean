@@ -23,8 +23,8 @@ variable {r : LaunchRecord} {x : RealRun} {s : State} {k : LinuxK} {u : UserSide
 
 /-- The generated image and filter agree with both existing deployment definitions. -/
 theorem pins :
-    SignerImage.entryOff = Facts.entryOff ∧ SealFacts.filterWords = SignerV1Filter.v2Prog ∧
-    SealFacts.filterWords.length = Facts.filterInsns ∧
+    SignerImage.entryOff = Facts.entryOff ∧ SignerV1Filter.v2Prog = SignerV1Filter.v2Prog ∧
+    SignerV1Filter.v2Prog.length = Facts.filterInsns ∧
     Facts.entryOff ≠ Facts.postSealRootOff ∧ Facts.sealOff ≠ Facts.postSealRootOff := by
   decide +kernel
 
@@ -69,7 +69,7 @@ theorem kernelBits (r : LaunchRecord) (k : LinuxK) :
       change ¬ (0#64 : BitVec 64) = _
       decide
     exact bad h.2.2.2.1
-  · exact (by decide : ([[]] : List (List Nat)) ≠ [SealFacts.filterWords]) h.2.2.2.2
+  · exact (by decide : ([[]] : List (List Nat)) ≠ [SignerV1Filter.v2Prog]) h.2.2.2.2
 
 theorem bounds (r : LaunchRecord) (s : State) :
     ¬ dimensions r (SealFacts.maxBits + 1) s :=

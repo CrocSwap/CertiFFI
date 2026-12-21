@@ -104,33 +104,6 @@ private theorem cond {w : BitVec 32}
 
 theorem site {w : BitVec 32} (row : BranchWord w) : SiteAt Rat Rel Stop R @okCall m a w := by
   cases row with
-  | alloc hit =>
-    simp only [List.mem_cons,List.not_mem_nil,or_false] at hit
-    rcases hit with rfl|rfl
-    · exact h.compare (by decide +kernel)
-    · exact h.ret (by decide +kernel)
-  | free hit =>
-    simp only [List.mem_cons,List.not_mem_nil,or_false] at hit
-    rcases hit with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
-    · exact h.cond (by decide +kernel)
-    · exact h.cond (by decide +kernel)
-    · exact h.cond (by decide +kernel)
-    · exact h.jump (by decide +kernel)
-    · exact h.compare (by decide +kernel)
-    · exact h.cond (by decide +kernel)
-    · exact h.cond (by decide +kernel)
-    · exact h.ret (by decide +kernel)
-  | caller hit =>
-    simp only [List.mem_cons,List.not_mem_nil,or_false] at hit
-    rcases hit with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
-    · exact h.cond (by decide +kernel)
-    · exact h.ret (by decide +kernel)
-    · exact h.link (by decide +kernel)
-    · exact h.link (by decide +kernel)
-    · exact h.cond (by decide +kernel)
-    · exact h.link (by decide +kernel)
-    · exact h.jump (by decide +kernel)
-    · exact h.ret (by decide +kernel)
   | comparator => exact h.ret (by decide +kernel)
 
 end BranchInputs

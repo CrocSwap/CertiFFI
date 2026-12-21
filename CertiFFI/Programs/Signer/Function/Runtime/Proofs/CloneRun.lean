@@ -111,7 +111,7 @@ filter installed on a synthetic singleton kernel record. KillEffects describes a
 physical execution nor reachability from a sealed launch is asserted. -/
 theorem cloneStop (vvar vdso : VA) (real : Type) [SailReal real] [SailReal.Laws real]
     (D : DeploymentConstraints (linuxOS vvar vdso seccompFa)) (atomicOK : Nat → RunStep → Prop) :
-    ∃ (k : LinuxK) (s1 t : State), k.threads = [0] ∧ k.seccompFilters = [SealFacts.filterWords] ∧
+    ∃ (k : LinuxK) (s1 t : State), k.threads = [0] ∧ k.seccompFilters = [SignerV1Filter.v2Prog] ∧
       k.seccompStrict = false ∧ stP.regs._PC = BitVec.ofNat 64 pc0 ∧ stP.regs.PSTATE.EL = 0#2 ∧
       SailCycleV42 real stP s1 ∧ s1.regs.PSTATE.EL = 0#2 ∧
       s1.regs._PC = stP.regs._PC + 4#64 ∧ s1.regs.gpr[8] = 220#64 ∧
@@ -128,7 +128,7 @@ theorem cloneStop (vvar vdso : VA) (real : Type) [SailReal real] [SailReal.Laws 
       z.pre = s1 ∧ z.reason = .killed (linuxOS vvar vdso seccompFa).calls.sigsys true ∧
       z.cause = .seccompKill ∧ z.termOut = ([], []) ∧
       (linuxOS vvar vdso seccompFa).SvcEvent (userSide t) k (0 : Nat) (.terminal z.reason) ∧
-      Cut id 0 [SealFacts.filterWords] x k h.seq ∧
+      Cut id 0 [SignerV1Filter.v2Prog] x k h.seq ∧
       Observed real atomicOK stP k 0 x h ∧ Ystep vvar vdso seccompFa real D id h ∧
       h.seq.length = 1 ∧ (∀ (i : Nat) (a : RunStep), h.seq[i]? = some a → a.kind = .cycle) ∧
       SingleThread 0 x ∧ (∀ i m, ¬ h.birth i m) ∧ h.ks[h.seq.length]? = some k ∧
@@ -137,14 +137,14 @@ theorem cloneStop (vvar vdso : VA) (real : Type) [SailReal real] [SailReal.Laws 
       OSWitness.Standard.Call.CallStep (linuxOS vvar vdso seccompFa) real D (0 : Nat) (.running k stP) (.running k s1) ∧
       OSWitness.Standard.Call.CallStep (linuxOS vvar vdso seccompFa) real D (0 : Nat) (.running k s1) (.ended .seccompKill) := by
   obtain ⟨_, l, _, _⟩ := B5Witness.linuxLaunch_init_admits
-  let k := { l with threads := [0], seccompFilters := [SealFacts.filterWords], seccompStrict := false }
-  have pol : Policy seccompFa [SealFacts.filterWords] := fourRows SignerProcessFrame.policy
+  let k := { l with threads := [0], seccompFilters := [SignerV1Filter.v2Prog], seccompStrict := false }
+  have pol : Policy seccompFa [SignerV1Filter.v2Prog] := fourRows SignerProcessFrame.policy
   obtain ⟨s1,t,cyc,el1,hp,hx,movAt,movW,pa,svcAt,svcW,entry,sync,ec,nr⟩ := cyclesAtFork real
   have kill : linuxSeccomp seccompFa k (callNr (userSide t)) (callArgs (userSide t)) = .killProcess := by
     rw [nr]
-    exact denied (fa := seccompFa) (prog := SealFacts.filterWords) SignerProcessFrame.denied k rfl _ 220 (.inl rfl)
+    exact denied (fa := seccompFa) (prog := SignerV1Filter.v2Prog) SignerProcessFrame.denied k rfl _ 220 (.inl rfl)
   exact ⟨k,s1,t,rfl,rfl,rfl,pc,el,cyc,el1,hp,hx,movAt,movW,pa,svcAt,svcW,entry,sync,ec,nr,kill,
-    oneCycleSvcStop vvar vdso seccompFa real D [SealFacts.filterWords] pol atomicOK k
+    oneCycleSvcStop vvar vdso seccompFa real D [SignerV1Filter.v2Prog] pol atomicOK k
       rfl rfl rfl cyc el el1 entry sync ec (.inr kill)⟩
 
 end CertiFFI.Programs.Signer.Runtime.Clone

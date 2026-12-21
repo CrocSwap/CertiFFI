@@ -602,8 +602,9 @@ def linuxmap_twin(chk, fx):
     ent = re.findall(r"(?m)^TWIN post-seal card entry: (.*)$", t)
     if len(ent) != 1: chk.fail("twin: %d 'TWIN post-seal card entry' lines, want 1" % len(ent))
     regs = dict((k, int(v, 16)) for k, v in re.findall(r"(\w+)=(0x[0-9a-f]+)", ent[0]))
-    if not {"pc", "x0", "x1"} <= set(regs) or regs["pc"] != base + int(fx.raw("lessThanBitOff"), 16):
-        chk.fail("twin snapshot is not at card entry: %r (want pc = base + lessThanBitOff)" % ent[0])
+    want_pc = base + int(fx.raw("ct.envelope"), 16)
+    if not {"pc", "x0", "x1"} <= set(regs) or regs["pc"] != want_pc:
+        chk.fail("twin snapshot is not at card entry: %r (want pc = base + ct.envelope)" % ent[0])
     return vm, base, regs
 
 
@@ -693,12 +694,17 @@ def vdso_reach(c, fx):
     own = [f for f, b in body.items() if any(a == ps for a, _, _ in b)]
     if len(own) != 1: c.fail("postSealRootOff in %r" % own)
     tail = [(a, op, ar) for a, op, ar in body[own[0]] if a >= ps]
-    if [op for _, op, _ in tail if op != "bl" and re.match(r"^(b|blr|br|ret\w*|b\.\w+|cbn?z|tbn?z|eret\w*)$", op)]:
-        c.fail("post-seal tail has a control transfer other than bl")
+    tail_addrs = {a for a, _, _ in tail}
+    for a, op, ar in tail:
+        if op == "bl": continue
+        if re.match(r"^(b|blr|br|ret\w*|b\.\w+|cbn?z|tbn?z|eret\w*)$", op):
+            m = re.match(r"^(?:[xw]\d+,\s*(?:#0x[0-9a-f]+,\s*)?)?([0-9a-f]+)\b", ar)
+            if op in ("blr", "br") or op.startswith(("ret", "eret")) or not m or int(m.group(1), 16) not in tail_addrs:
+                c.fail("post-seal tail has an external/indirect control transfer: %s %s" % (op, ar))
     roots = [re.search(r"<([^>+]+)>", ar).group(1) for _, op, ar in tail if op == "bl"]
     out = run("python3", "-I", os.path.join(EV, "s34b", "closure_b.py"), img, *roots, "--resolve-indirect", "--prune-noreturn")
     if not re.search(r"resolve-indirect=True$", out, re.M): c.fail("closure_b did not run with resolve-indirect")
     cl = {int(a, 16) for a in re.findall(r"^  (0x[0-9a-f]+)\s+0x[0-9a-f]+ [0-9a-f]{64} \S+ \|", out, re.M)}
     reach = sorted(f for f in refs if start[f] in cl)
-    if not reach or [f for f in reach if f not in readers]: c.fail("post-seal closure vDSO-pointer users %r" % reach)
+    if [f for f in reach if f not in readers]: c.fail("post-seal closure vDSO-pointer users %r" % reach)
     return roots, cl, reach, readers

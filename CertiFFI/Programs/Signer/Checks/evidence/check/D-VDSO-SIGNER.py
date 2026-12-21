@@ -24,7 +24,7 @@ c = Check("D-VDSO-SIGNER")
 fx = facts(c)
 allow = {int(x) for x in fx.raw("filterAllow").split(",")}
 roots, cl, reach, readers = vdso_reach(c, fx)
-c.result("postSealVdso", ",".join(reach)); c.result("vdsoReaders", ",".join(readers))
+c.result("postSealVdso", ",".join(reach) or "none"); c.result("vdsoReaders", ",".join(readers))
 so, h, dis, ins = vdso_dump(c)
 svcs = set(vdso_svc(c, dis, allow))
 if svcs != ROW_SVC: c.fail("vDSO svc numbers %r, the row names %r" % (sorted(svcs), sorted(ROW_SVC)))

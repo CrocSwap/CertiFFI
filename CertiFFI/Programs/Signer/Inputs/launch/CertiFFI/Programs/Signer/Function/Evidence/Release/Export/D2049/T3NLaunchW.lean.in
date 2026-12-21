@@ -26,11 +26,11 @@ theorem w_layout : ∃ (va : BitVec 64) (c : Cfg), cfgAt launch va = some c := b
 theorem w_backed : ∃ (x : Nat), x < 0x4000 ∨ (0x20000 ≤ x ∧ x < 0x21000) :=
   ⟨0, .inl (by decide)⟩
 
-theorem w_cfgAt_low : ∃ (i : Nat), i < 0x100 := ⟨@@within0@@, by decide⟩
+theorem w_cfgAt_low : ∃ (i : Nat), i < 0x100 := ⟨0, by decide⟩
 
-theorem w_readByte : ∃ (i : Nat), i < 0x100 := ⟨@@within0@@, by decide⟩
+theorem w_readByte : ∃ (i : Nat), i < 0x100 := ⟨0, by decide⟩
 
-theorem w_normalLeaf : ∃ (i : Nat), i < 0x100 := ⟨@@within0@@, by decide⟩
+theorem w_normalLeaf : ∃ (i : Nat), i < 0x100 := ⟨0, by decide⟩
 
 private def hasRead (c : Cfg) : Bool :=
   !(translate c byte ⟨false, true, false, true⟩ 0#64).reads.isEmpty

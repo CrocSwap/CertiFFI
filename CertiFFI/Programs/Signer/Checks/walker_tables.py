@@ -54,10 +54,6 @@ for _tag, _expected in _SIGNER_OPCODE_BASES.items():
 # two free listings use exactly the prefixes consumed by their cards.
 SPANS = (
     Span("LessThanBit", LTB, 35, 35, "ComparatorText", "comparator", "LessThanBit.words"),
-    Span("IsCanonical", ISC, 57, 57, "IscText", "iscBody", "IsCanonical.word"),
-    Span("Alloc", ALLOC, 33, 27, "WarmText", "warmBody", "Alloc.warmWord"),
-    Span("FreeObj", FREE, 41, 29, "FreeObjText", "freeObject", "FreeObj.foWord"),
-    Span("LocalFree", "mi_free", 33, 21, "FreeObjText", "miFree", "FreeObj.mfWord"),
     Span("Memmove", "__wrap_memmove", 21, 21, "MemmoveText", "moveBody", ""),
     Span("Memcpy", "__wrap_memcpy", 7, 7, "MemcpyText", "copyBody", ""),
     Span("Memset", "__wrap_memset", 6, 6, "MemsetText", "setBody", ""),
@@ -84,10 +80,6 @@ EVIDENCE = ".".join((ROOT / "Evidence/Release").parts)
 CALLEES = EVIDENCE + ".TwoRun.CalleeSummary"
 REFERENCES = {
     "LessThanBit": ("CertiFFI.Programs.Signer.Function.Card.LessThanBit", "Defs"),
-    "IsCanonical": (EVIDENCE + ".Function.IsCanonical", "Code"),
-    "Alloc": (CALLEES + ".Alloc", "Code"),
-    "FreeObj": (CALLEES + ".FreeObj", "Code"),
-    "LocalFree": (CALLEES + ".FreeObj", "Code"),
 }
 
 CFG = EmitConfig(
@@ -191,9 +183,6 @@ def render_routes(blocks):
     # returns pop it, and tail branches retain it.
     plans = [
         ("comparator", "LessThanBit", (), 35),
-        ("warmAlloc", "Alloc", (False,), 27),
-        ("reject", "IsCanonical", (False,), 15),
-        ("warm", "IsCanonical", (True, False, False, *FREE_DECISIONS), 140),
     ]
     body = []
     for name, start, choices, expected in plans:
@@ -212,7 +201,7 @@ def render_routes(blocks):
 
 def generate(img, stage):
     blocks = {s.name: listing(img, s) for s in SPANS}
-    files = {"DirectFree": render_free(blocks), "MemmovePaths": render_move(blocks["Memmove"])}
+    files = {"MemmovePaths": render_move(blocks["Memmove"])}
     files["Routes"] = render_routes(blocks)
     for name in BYTE_LOOPS:
         files[name + "Paths"] = render_byte_loop(name, blocks[name])

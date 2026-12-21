@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.E2.Wrapper
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.IscWitness
+public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Witness
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Callees.FreeObjState
 
 @[expose] public noncomputable section
@@ -14,7 +14,7 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.
 open IsaWitness.ModelIface.Model S3Rebuild S3RebuildCfg ArmFull ArmFull.Functions
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open Callees
-open Canonical (cs)
+abbrev cs : State := compState
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
@@ -57,12 +57,12 @@ theorem bytes (q : VA) : userMem (machine a ptr status) q = userMem cs q :=
 
 theorem word (p w : VA)
     (h : ∀ i : Fin 8, (pageClass (page (p + BitVec.ofNat 64 i.val))).isSome = true ∧
-      canonicalByte (p + BitVec.ofNat 64 i.val) = octet w i.val) : WordAt (machine a ptr status) p w := by
+      virtualByte (p + BitVec.ofNat 64 i.val) = octet w i.val) : WordAt (machine a ptr status) p w := by
   have hw := SvebAbiView.read64_of_bytes w
     (CertiFFI.Card.OS.Standard.abiView (userSide (machine a ptr status))) 0 p (by
       intro i hi
       rw [Nat.zero_add]
-      exact (bytes a ptr status _).trans ((Canonical.mem (h ⟨i,hi⟩).1).trans (congrArg some (h ⟨i,hi⟩).2)))
+      exact (bytes a ptr status _).trans ((compMem (h ⟨i,hi⟩).1).trans (congrArg some (h ⟨i,hi⟩).2)))
   have idw : w.extractLsb' 0 64 = w := by
     apply BitVec.eq_of_toNat_eq
     simp
@@ -72,20 +72,20 @@ theorem word (p w : VA)
 theorem image : ImageAt wide (machine a ptr status) where
   readOnly := by
     intro j hj
-    obtain ⟨b, hb, hm⟩ := Canonical.image.readOnly j hj
+    obtain ⟨b, hb, hm⟩ := compImage.readOnly j hj
     exact ⟨b, hb, (bytes a ptr status _).trans hm⟩
   text := by
     have hop : Step.Hop cs (machine a ptr status) := ⟨takenInv_edit _ _ _, config a ptr status⟩
     rw [reset]
-    have old := Canonical.image.text
+    have old := compImage.text
     rw [resetState] at old
     intro i hi
     obtain ⟨data, fetch, backed⟩ := old i hi
     exact ⟨(bytes a ptr status _).trans data, Step.Hop.fetchable hop fetch, Step.FetchBacked.hop hop backed⟩
   got := word a ptr status _ _ (by decide +kernel)
   slot := word a ptr status _ _ (by decide +kernel)
-  bound := Canonical.image.bound
-  aligned := Canonical.image.aligned
+  bound := compImage.bound
+  aligned := compImage.aligned
 
 theorem touchValid : touchSite.Valid :=
   ⟨by unfold InText; decide +kernel, by unfold InText; decide +kernel, by decide +kernel⟩
@@ -140,7 +140,7 @@ theorem sealJoint :
     Entry sealSite sealDepth wide beforeSeal (machine sealSite 0 1) ∧ BeforeSeal beforeSeal ∧
     Entry sealSite sealDepth wide afterSeal (machine sealSite 0 1) ∧ ¬ BeforeSeal afterSeal :=
   ⟨entry _ _ _ (by decide) sealValid _ (.inl rfl), rfl,
-    entry _ _ _ (by decide) sealValid _ (.inr rfl), by unfold BeforeSeal; change ¬ [SealFacts.filterWords] = []; simp⟩
+    entry _ _ _ (by decide) sealValid _ (.inr rfl), by unfold BeforeSeal; change ¬ [SignerV1Filter.v2Prog] = []; simp⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.E2.Witness
 end

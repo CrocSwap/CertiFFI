@@ -104,7 +104,7 @@ for l in run("readelf", "-sW", elf).splitlines():
     q = l.split()
     if len(q) >= 8 and q[0].endswith(":") and re.fullmatch("[0-9a-f]+", q[1]): syms.setdefault(q[7], (int(q[1], 16), int(q[2], 0)))
 cards = []
-for k in ("lessThanBitOff", "isCanonicalOff"):
+for k in ("lessThanBitOff", "ct.envelope"):
     off, name = fx.hex(k), fx.sym(k)
     if name not in syms or syms[name][0] != off or syms[name][1] <= 0: c.fail("(iv) %s: symbol %s does not give %#x" % (k, name, off))
     lo, hi = off, off + syms[name][1]

@@ -33,8 +33,8 @@ theorem filter_unique {i : CallInput LinuxK Nat} {xs ys : List Nat}
 The exact readback also exposes any previous filters. -/
 theorem filter_install {i : CallInput LinuxK Nat} {e : CallEffect LinuxK} {u : UserSide}
     (row : seccompRow i (.done e u)) (op : fdArg (i.args 0) = seccompSetModeFilter)
-    (ok : e.ret = .ok 0) (image : FprogAt i SealFacts.filterWords) :
-    ∃ fds, e.k' = { i.k with seccompFilters := SealFacts.filterWords :: i.k.seccompFilters,
+    (ok : e.ret = .ok 0) (image : FprogAt i SignerV1Filter.v2Prog) :
+    ∃ fds, e.k' = { i.k with seccompFilters := SignerV1Filter.v2Prog :: i.k.seccompFilters,
                              fds := fds } := by
   -- Expose the return split locally, without citing an internal Linux match helper.
   change ∃ e' u', .done e u = @CallResult.done LinuxK e' u' ∧ e'.mapEdits = [] ∧
@@ -71,7 +71,7 @@ theorem handled_7_11 {k : LinuxK} {tid : Nat} (mask : AllBlockableBlocked k tid)
 The caller still has to carry this to the prefix/suffix cut. -/
 theorem seal_install {i : CallInput LinuxK Nat} {e : CallEffect LinuxK} {u : UserSide}
     (row : seccompRow i (.done e u)) (op : fdArg (i.args 0) = seccompSetModeFilter)
-    (ok : e.ret = .ok 0) (image : FprogAt i SealFacts.filterWords)
+    (ok : e.ret = .ok 0) (image : FprogAt i SignerV1Filter.v2Prog)
     (nnp : i.k.noNewPrivs = true) (dump : i.k.dumpable = false)
     (single : i.k.threads = [i.tid]) (handled : HandledBlocked i.k i.tid)
     (lock : i.k.mlockedAll = true) :
@@ -82,7 +82,7 @@ theorem seal_install {i : CallInput LinuxK Nat} {e : CallEffect LinuxK} {u : Use
   · intro h
     exact (List.cons.inj h.filter).2
   · intro empty
-    exact ⟨congrArg (SealFacts.filterWords :: ·) empty, nnp, dump, single, handled, lock⟩
+    exact ⟨congrArg (SignerV1Filter.v2Prog :: ·) empty, nnp, dump, single, handled, lock⟩
 
 /-- The two obligations missing from the older seal predicate are explicit. -/
 theorem seal_of_record {r : LaunchRecord} {k : LinuxK}

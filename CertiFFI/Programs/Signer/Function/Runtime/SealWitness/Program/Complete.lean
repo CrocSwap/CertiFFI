@@ -1,7 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Program.Caller
-public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Program.Allocator
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Program.Objects
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Program.Coverage
 
@@ -44,7 +43,7 @@ theorem program (tables : Nat → Prop) (r : LaunchRecord) (k : LinuxK) (s : Sta
   have back : Backing (input tables) s := ⟨read, rfl, sep⟩
   constructor
   · refine ⟨readOnly back place.base, text back place.base, relocated back place.base,
-      slot read place.base, allocator read place.base regs.tp, tls regs, stack place regs,
+      slot read place.base, tls regs, stack place regs,
       caller place regs tables, ⟨regs.x24, regs.saved⟩, blocks back, frames place tables,
       live place tables, disjoint tables, roots tables, ?_, ?_⟩
     · intro v hv

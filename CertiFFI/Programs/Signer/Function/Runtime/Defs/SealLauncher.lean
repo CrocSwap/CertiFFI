@@ -10,6 +10,6 @@ open CertiFFI.Programs.Signer.Function.Deploy
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Linux
 
 /-- L18. One filter, in the order read from the pinned image. -/
-def sealLauncher : Launcher := ⟨[SealFacts.filterWords]⟩
+def sealLauncher : Launcher := ⟨[SignerV1Filter.v2Prog]⟩
 
 end CertiFFI.Programs.Signer.Runtime.T3

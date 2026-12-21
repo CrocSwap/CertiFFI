@@ -35,7 +35,7 @@ def pins : Pins where
   regions := region
   stackReserve := fun v => record.stackLo.toNat ≤ v.toNat ∧ v.toNat < record.stackHi.toNat
   stackLimit := 0x10000
-  filter := SealFacts.filterWords
+  filter := SignerV1Filter.v2Prog
   area := record.rseqArea
   len := 32
   sig := 0xd428bc00

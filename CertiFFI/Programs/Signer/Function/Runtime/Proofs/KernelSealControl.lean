@@ -12,8 +12,8 @@ open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Linux
 This is a satisfiability test, not an execution record. -/
 private def byte (a : VA) : Option (BitVec 8) :=
     let n := a.toNat
-    let w := if n < 264 then SealFacts.filterWords.length else
-      if n < 512 then 512 else SealFacts.filterWords[(n - 512) / 8]?.getD 0
+    let w := if n < 264 then SignerV1Filter.v2Prog.length else
+      if n < 512 then 512 else SignerV1Filter.v2Prog[(n - 512) / 8]?.getD 0
     some (BitVec.ofNat 8 (w / 256 ^ (n % 8)))
 
 private def input (r : UserRegs) (prev : List (List Nat)) : CallInput LinuxK Nat :=
@@ -21,7 +21,7 @@ private def input (r : UserRegs) (prev : List (List Nat)) : CallInput LinuxK Nat
    ⟨r, fun _ => none, byte⟩, { v1QuietK 1 0 with seccompFilters := prev }, 1⟩
 
 private theorem words (r : UserRegs) (prev : List (List Nat)) :
-    FprogAt (input r prev) SealFacts.filterWords := by
+    FprogAt (input r prev) SignerV1Filter.v2Prog := by
   have hm : space.content (input r prev).k (input r prev).user = byte := by
     funext a
     simp [AddrSpaceSpec.content, input, byte]
@@ -31,9 +31,9 @@ private theorem words (r : UserRegs) (prev : List (List Nat)) :
   refine ⟨by decide +kernel, 512, ?_, ?_⟩
   · change readLE byte 264 8 = some 512
     decide +kernel
-  have h : ∀ j : Fin SealFacts.filterWords.length,
+  have h : ∀ j : Fin SignerV1Filter.v2Prog.length,
       readLE byte (512#64 + BitVec.ofNat 64 (8 * j.val)) 8 =
-        some SealFacts.filterWords[j.val] := by decide +kernel
+        some SignerV1Filter.v2Prog[j.val] := by decide +kernel
   intro j hj
   exact h ⟨j, hj⟩
 
@@ -42,12 +42,12 @@ exact filter test for every nonempty prior list. -/
 theorem seal_install_control (r : UserRegs) (prev : List (List Nat)) :
     ∃ (i : CallInput LinuxK Nat) (e : CallEffect LinuxK) (u : UserSide),
       i.k.seccompFilters = prev ∧ fdArg (i.args 0) = seccompSetModeFilter ∧
-      FprogAt i SealFacts.filterWords ∧ seccompRow i (.done e u) ∧ e.ret = .ok 0 ∧
+      FprogAt i SignerV1Filter.v2Prog ∧ seccompRow i (.done e u) ∧ e.ret = .ok 0 ∧
       (SealedK sealLauncher i.tid e.k' ↔ prev = []) := by
   let i := input r prev
   let u := { i.user with regs := (Ret.ok 0).regs i.user.regs }
   have op : fdArg (i.args 0) = seccompSetModeFilter := rfl
-  have row := B2Witness.seccompRow_filter_admits i op SealFacts.filterWords
+  have row := B2Witness.seccompRow_filter_admits i op SignerV1Filter.v2Prog
     (by decide) (by decide) (words r prev) u rfl (fun _ _ => .inl rfl) rfl
   refine ⟨i, _, u, rfl, op, words r prev, row, rfl, ?_⟩
   apply seal_install row op rfl (words r prev) rfl rfl rfl _ rfl

@@ -1,14 +1,9 @@
 family	row	field	relation	consumer	note
 signer	D-LAUNCHSTATE	NONE	external	OSWitness.Standard.LaunchCfgK	outside: LaunchCfgK inherited settings. LaunchK is weaker. Supports provenance of intended SealK
-signer	D-ALLOCOUT	NONE	external	tools/evidence/check/D-ALLOCOUT.py:3	outside: allocator output/hook exclusion and launch environment
-signer	D-ALLOCREGS	NONE	external	tools/evidence/check/D-ALLOCREGS.py:3	outside: allocator CallContracts Preserved/tpidr
-signer	D-ALLOCSTACK	NONE	external	CertiFFI/Card/Runtime/Defs/Contracts.lean:50	outside: allocator K=8192 stack envelope
-signer	D-LEANHEAP	NONE	external	CertiFFI.Programs.Signer.Runtime.leanHeapPremiseM2	outside: leanHeapPremiseM2. No SealAlloc map, owner or abandoned census
 signer	D-RSEQ	B1.LinuxQuiet.single	support	CertiFFI/Programs/Signer/Function/Card/LessThanBit/SuffixBody.lean:87	direct entry RseqCsIsolated, supports entry single/rseq only, no whole-run single
 signer	D-RSEQ	B1.LinuxQuiet.rseq	support	CertiFFI/Programs/Signer/Function/Card/LessThanBit/SuffixBody.lean:87	direct entry RseqCsIsolated, supports entry single/rseq only, no whole-run single
 signer	D-RSEQ	B1.RseqCsIsolated	direct	CertiFFI/Programs/Signer/Function/Card/LessThanBit/SuffixBody.lean:87	direct entry RseqCsIsolated, supports entry single/rseq only, no whole-run single
 signer	D-DATASLOT	NONE	external	CertiFFI/Programs/Signer/Function/Runtime/Defs/PremiseM2.lean:116	outside: M2 protected scalarModulus slot
-signer	D-DECREF	NONE	external	tools/evidence/check/D-DECREF.py:9	outside: six scale-up lean_dec_ref_cold call sites
 signer	D-LTBTYPE	CardEntryS.btypeNext	GAP	CertiFFI/Programs/Signer/Function/Card/LessThanBit/TrustVSystem.lean:30	gap: old D-TRUSTVL evidence association ONLY. Entry PSTATE.BTYPE = 0 in Rebuild differs from BTypeNext = 0 at all states
 signer	D-SEALRES	SealK.seccompFilters	support	CertiFFI/Programs/Signer/Function/Card/LessThanBit/SuffixBody.lean:121	support only: residency, filter effect, quiet and environment. VM_LOCKED alone does not imply all clauses
 signer	D-SEALRES	SealK.mlockedAll	support	CertiFFI/Programs/Signer/Function/Card/LessThanBit/SuffixBody.lean:121	support only: residency, filter effect, quiet and environment. VM_LOCKED alone does not imply all clauses

@@ -349,7 +349,7 @@ def values(img, v1):
     result = probes()
     result["fieldsEntryRefs"] = entry_refs(img)
     result.update({"old_" + k: v for k, v in canonical(v1).items()})
-    result["live_seal"] = img.sym("v1_seal", func=True)[0]
+    result["live_seal"] = bls(img, "__wrap_secp256k1_ecdsa_sign", "ct_ecdsa_sign_envelope")[1] + 4
     result["live_less"] = img.sym(LTB, func=True)[0]
     comparison(img, v1, result)
     for key in ("old_word0", "ltb0", "load", "store", "pairPost", "pairOff", "pairPre", "pairSp"):

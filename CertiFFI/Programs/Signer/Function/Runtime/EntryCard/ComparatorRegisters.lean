@@ -10,7 +10,6 @@ set_option autoImplicit false
 set_option maxRecDepth 40000
 
 
-open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary
 set_option maxHeartbeats 4000000
 variable {real : Type} [Sail.SailReal real] {m : State}
   {Rel : State → State → Prop}
@@ -18,7 +17,6 @@ variable {real : Type} [Sail.SailReal real] {m : State}
   {R : List Loc} {okCall : {α : Type} → State → Call α → Prop}
 
 
-open CertiFFI.Programs.Signer.Function.Evidence.Release.Function.IsCanonical
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 variable (kit : Kit Rel Stop R replayWrites @okCall) (sub : decoderReads ⊆ R)
     (bt : m.regs.PSTATE.BTYPE = 0#2)

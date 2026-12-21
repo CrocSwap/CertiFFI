@@ -7,7 +7,6 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.E2.Finish
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.E2.Witness
 open Seal Seal.ProgramWitness Seal.ArchWitness Seal.Evidence Seal.Evidence.Join
 open OSWitness.Standard OSWitness.Linux OSWitness.Contract OSWitness.Machine
-open Canonical (cs)
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
@@ -15,7 +14,7 @@ set_option maxHeartbeats 4000000
 theorem finishValid : finishSite.Valid :=
   ⟨by unfold InText; decide +kernel, by unfold InText; decide +kernel, by decide +kernel⟩
 
-def output : Payload := fun i => canonicalByte (args 1 + BitVec.ofNat 64 i.val)
+def output : Payload := fun i => virtualByte (args 1 + BitVec.ofNat 64 i.val)
 
 theorem finishJoint (status : BitVec 32) :
     FinishInput wide afterSeal (machine finishSite (args 1) (status.zeroExtend 64))
@@ -34,7 +33,7 @@ theorem finishJoint (status : BitVec 32) :
   · have h : ∀ i : Fin 64, (pageClass (page (args 1 + BitVec.ofNat 64 i.val))).isSome = true :=
       by decide +kernel
     intro i
-    exact (bytes _ _ _ _).trans (Canonical.mem (h i))
+    exact (bytes _ _ _ _).trans (compMem (h i))
 
 theorem badStdout :
     ¬ FinishInput wide { afterSeal with discards := fun _ => true }

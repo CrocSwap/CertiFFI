@@ -2,7 +2,6 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Cards
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Witness
-public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.IscAccess
 
 /-! The entry, core, OS access and a bounded uninterrupted return coexist.
 This does not assume a physical realization of the reference path. -/
@@ -10,7 +9,6 @@ This does not assume a physical realization of the reference path. -/
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
 open OSWitness.Standard.SealStep OSWitness.Standard.V1ProcessFrame
-open CertiFFI.Programs.Signer.Function.Card.IsCanonical
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardReturned)
 open CertiFFI.Card.Interrupt
 open IsaWitness.Std (State)
@@ -58,14 +56,6 @@ theorem comparatorJoint :
         (resultFrame r k s (SignerFootprint r) 0 (fun v => v = (e.a.lessThanBit e.b).toBitVec) k) := by
   obtain ⟨r,e,k,s,x,⟨i,chip⟩,access⟩ := entryAccessWitness
   exact ⟨r,e,k,s,⟨x,i,chip⟩,access,exercise (x.initial chip access) (lessThanBit r e k s x)⟩
-
-theorem canonicalJoint :
-    ∃ r e k s, (XI r e k s ∧ OnCore s) ∧ InitialAccess r k s ∧
-      ∃ a, Warm a r e s ∧ Exercised r k s 140 e.ret (iscWrites r e a)
-        (resultFrame r k s (iscFv r e.pa e.sp0) iscDepth (fun v => v.setWidth 8 = iscRes e.a) k) := by
-  obtain ⟨r,e,k,s,x,⟨i,chip⟩,access⟩ := Canonical.iscEntryAccessWitness
-  obtain ⟨a,w⟩ := x.runtime
-  exact ⟨r,e,k,s,⟨x,i,chip⟩,access,a,w,exercise (x.initial chip access) (iscProgress r e k s x a w)⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

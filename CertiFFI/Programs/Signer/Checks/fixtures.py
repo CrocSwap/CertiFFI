@@ -30,6 +30,8 @@ def synthetic():
         "ditRead": system(1, 3, 3, 4, 2, 5, 16),
         "svc": (0b11010100 << 24) | 1,
         "branchLink": (0b100101 << 26) | 2,
+        "isc0": pair(1, 2, 1, 9, 0, 8),
+        "isc42": (0b000101 << 26) | 4,
         "addZero": 0b10010001 << 24,
         "irqPair": pair(1, 2, 2, 9, 0, 8),
         "writeReady": single(3, 0, 1, 0, 0, 10, 0, 8),
@@ -63,8 +65,7 @@ def synthetic():
 
 def fields(img, wp):
     values = synthetic()
-    for prefix, sym in [("ltb", waypoint.COMPARE),
-                        ("isc", "lp_secp256k1_Secp256k1_Scalar_isCanonical")]:
+    for prefix, sym in [("ltb", waypoint.COMPARE)]:
         words = img.words(sym)[1]
         values.update({prefix + str(i): w for i, w in enumerate(words)})
     for key, value in list(values.items()):
@@ -87,8 +88,8 @@ def fields(img, wp):
 
 def kit_fields(img, base):
     """Use the current image entry and instruction with the verified launch base."""
-    entry, words = img.words("mi_free")
-    size = img.sym("mi_free", func=True)[1]
+    entry, words = img.words("signer_arena_seal_mark")
+    size = img.sym("signer_arena_seal_mark", func=True)[1]
     span = max(seg["vaddr"] + seg["memsz"] for seg in img.loads)
     if (entry % 4 or size != 4 * len(words) or len(words) < 3
             or sum(seg["vaddr"] <= entry and entry + size <= seg["vaddr"] + seg["filesz"]
@@ -151,6 +152,31 @@ def seal_fields(img):
                 relroCount=count)
 
 
+
+def _render_syn_tables(pages):
+    tabs, slots, leaves = waypoint.layout(pages)
+    items = sorted(slots.items())
+    out = ["/-- Descriptor value at each table slot (0 off `slots`). -/",
+           "def slot (a : Nat) : Nat :="]
+    for i, (a, v) in enumerate(items):
+        kw = "if" if i == 0 else "else if"
+        out.append(f"  {kw} a = {a:#x} then {v:#x}")
+    out.append("  else 0")
+    out.append("")
+    out.append("def slots : List Nat :=")
+    out.append("  [" + ", ".join(f"{a:#x}" for a, _ in items) + "]")
+    out.append("")
+    out.append("/-- The table pages `(level, PA)`; the root is at PA 0. -/")
+    out.append("def tabs : List (Nat × Nat) :=")
+    out.append("  [" + ", ".join(f"({l}, {pa:#x})" for l, pa in tabs) + "]")
+    out.append("")
+    out.append("/-- The leaf pages: code, then data. -/")
+    out.append("def leaves : List Nat :=")
+    out.append("  [" + ", ".join(f"{leaves[va]:#x}" for va, _ in pages) + "]")
+    out.append("")
+    out.append(f"def tabEnd : Nat := {len(tabs) * 4096:#x}")
+    return "\n".join(out)
+
 def generate(img, raw, base, stage):
     wp = waypoint.parse(img, raw, base)
     values = fields(img, wp)
@@ -166,6 +192,10 @@ def generate(img, raw, base, stage):
         key, fmt = m.groups()
         if key == "record" and not fmt:
             return waypoint.render(wp)
+        if key == "syn_rw_tables" and not fmt:
+            return _render_syn_tables([(wp["pages"][0][0], "r-xp"), (wp["pages"][1][0], "rw-p")])
+        if key == "syn_ro_tables" and not fmt:
+            return _render_syn_tables([(wp["pages"][0][0], "r-xp"), (wp["pages"][2][0], "r--p")])
         if fmt not in ("x", "02x", "08x", "X", "02X", "08X", "d"):
             raise ValueError("bad fixture format")
         return format(values[key], fmt)

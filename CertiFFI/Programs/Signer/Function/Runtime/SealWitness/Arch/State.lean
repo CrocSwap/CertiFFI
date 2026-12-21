@@ -27,18 +27,27 @@ def initialX (i : Fin 31) : VA :=
   | 30 => entry
   | _ => 0
 
-/-- IsCanonical's entry: the 72-byte argument in X0, every other register as at the seal. -/
-def canonicalEntry : VA := pointer Facts.isCanonicalOff
+/-- `Words.lessThanBit` entry: two 40-byte `Words` arguments in X0 and X1. -/
+def comparatorEntry : VA := pointer Facts.lessThanBitOff
 
-def canonicalX (i : Fin 31) : VA := if i.val = 0 then canonicalArg else initialX i
+/-- `ct_ecdsa_sign_envelope` entry. -/
+def ctKernelEntry : VA := pointer Facts.ct.envelope
+
+def comparatorX (i : Fin 31) : VA :=
+  match i.val with
+  | 0 => comparatorArg0
+  | 1 => comparatorArg1
+  | _ => initialX i
 
 def pcOf : ProgramWitness.Boot → VA
   | .seal => entry
-  | .canonical => canonicalEntry
+  | .comparator => comparatorEntry
+  | .ctKernel => ctKernelEntry
 
 def xOf : ProgramWitness.Boot → Fin 31 → VA
   | .seal => initialX
-  | .canonical => canonicalX
+  | .comparator => comparatorX
+  | .ctKernel => initialX
 
 /-- A synthetic EL0 return. HTTBR supplies the aliased base bits of TTBR0_EL2. -/
 def initial (bt : ProgramWitness.Boot) (m : Memory) : State :=

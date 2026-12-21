@@ -24,6 +24,7 @@ open IsaWitness.Std.Cycle IsaWitness.Std.Translate
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000
+abbrev goalPC : VA := compPC
 
 attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
 attribute [local instance] SveV1Closed.arch_ArchFacts_Translate_PropsWalk
@@ -292,62 +293,6 @@ theorem poke_read_at {t : State}
 open IsaWitness.ModelIface.Model IsaWitness.Chip
 open IsaWitness.ModelIface.Step.Leak.L3A.Mapped (witnessPe)
 
-/-- Both hardware ID registers and the feature vector survive the entry path
-(as in `EntryCard.Witness`, where it is private). -/
-theorem visitedCoreCT0 {s : State}
-    (visit : Visit (SealWitness.Path.layout goalPC) state Places.p585 Places.m585 s) :
-    CoreMatches (GB10.core witnessPe) s.regs := by
-  have init (m : Memory) : CoreMatches (GB10.core witnessPe) (initial .seal m).regs :=
-    (core (bt := .seal)).1
-  have root := init (memoryOf .seal)
-  have eq := congrArg ArmFull.Regs.FeatureImpl
-    (visit.track.controls (.field .FeatureImpl) (by decide +kernel))
-  change state.regs.FeatureImpl = s.regs.FeatureImpl at eq
-  refine ⟨?_,?_,?_⟩
-  · intro b h
-    have id : ArmFull.Register.MIDR_EL1.get s.regs = ArmFull.Register.MIDR_EL1.get state.regs :=
-      visit.fp .MIDR_EL1 (by decide)
-    rw [id]
-    exact root.1 b h
-  · intro b h
-    have id : ArmFull.Register.REVIDR_EL1.get s.regs = ArmFull.Register.REVIDR_EL1.get state.regs :=
-      visit.fp .REVIDR_EL1 (by decide)
-    rw [id]
-    exact root.2.1 b h
-  · intro f v h
-    unfold IsaWitness.Std.featureAt
-    rw [← eq]
-    exact root.2.2 f v h
-
-theorem linkCT0 : Places.p585.gpr[30].toNat % 4 = 0 := by decide +kernel
-
-/-- The route's comparator entry with all its entry facts, keeping the state and its route
-invariant available. -/
-theorem routeEntry : ∃ s e, Visit (SealWitness.Path.layout goalPC) state Places.p585 Places.m585 s ∧
-    CardEntryS goalPC Places.p585.gpr[0] Places.p585.gpr[1] s ∧
-    XL record e kernel s ∧ OnCore s ∧ InitialAccess record kernel s ∧
-    e.pa = Places.p585.gpr[0] ∧ e.pb = Places.p585.gpr[1] ∧ e.ret = Places.p585.gpr[30] := by
-  obtain ⟨_,s,_,_,_,visit,pc,enc⟩ := Places.journey
-  have ep := Places.finalEndpoint
-  obtain ⟨level,pending,sys,quiet,a,b,c,d,e,f,g,h,ent⟩ :=
-    entryFactsAtGoal visit pc enc ep
-  have proc := joint.2.1
-  have flags : readLE (userMem s) (record.rseqArea + 16) 4 = some 0 := by
-    have bytes : ∀ i : Fin 4, let v := ProcessChecks.base + 16 + BitVec.ofNat 64 i.val;
-                               (pageClass (page v)).isSome ∧ Places.m585 v = 0 := by decide +kernel
-    apply ProcessChecks.zeroRead
-    intro i hi
-    exact (atByte visit (bytes ⟨i,hi⟩).1).trans (congrArg some (bytes ⟨i,hi⟩).2)
-  have env : Environment record (SignerFootprint record) kernel s :=
-    ⟨level,pending,proc.policy.1,proc.policy.2.2.2.1,proc.filter,proc.policy.2.2.2.2,
-      proc.mode,quiet,isolated,proc.registered,flags,proc.tagged⟩
-  have align : s.regs.SP_EL0.toNat % 16 = 0 := by rw [visit.sp]; decide +kernel
-  exact ⟨s,⟨⟨⟨a⟩,⟨b⟩,⟨c⟩,⟨d⟩⟩,⟨⟨e⟩,⟨f⟩,⟨g⟩,⟨h⟩⟩,
-    Places.p585.gpr[0],Places.p585.gpr[1],Places.p585.gpr[30]⟩,visit,sys,
-    ⟨env,footprint ep.lowA ep.lowB,ep.left,ep.right,linkCT0,align,ent,sys,
-    EntryTransfer.resident_of_entry ent⟩,⟨witnessPe,visitedCoreCT0 visit⟩,
-    accessOfResetWalk (bt := .seal) visit.track.walks,rfl,rfl,rfl⟩
-
 theorem seeReset_poke (s : State) (q : Nat) (b : BitVec 8) :
     seeReset (poke s q b) = poke (seeReset s) q b := rfl
 
@@ -458,17 +403,16 @@ theorem paNe {t : State} (wk : CertiFFI.Card.Walk.Walks (seeReset state) (seeRes
       simp [hc, ho] at h
       exact ne (by rw [← hq, ← h]; exact (okPA wk hv hcls hc rdAcc ho).symm)
 
-theorem limbA0 : untag (Places.p585.gpr[0] + 8 + BitVec.ofNat 64 0) < 2^31 ∧
-    (pageClass (vpn (Places.p585.gpr[0] + 8 + BitVec.ofNat 64 0) * 4096)).isSome := by
+theorem limbA0 : untag (comparatorArg0 + 8 + BitVec.ofNat 64 0) < 2^31 ∧
+    (pageClass (vpn (comparatorArg0 + 8 + BitVec.ofNat 64 0) * 4096)).isSome := by
   decide +kernel
 
 
 theorem userRegs_poke (s : State) (q : Nat) (b : BitVec 8) : userRegs (poke s q b) = userRegs s :=
   rfl
 
-theorem pcGoal : Places.p585.pc = goalPC := by decide +kernel
 
-abbrev vaA : BitVec 64 := Places.p585.gpr[0] + 8 + BitVec.ofNat 64 0
+abbrev vaA : BitVec 64 := comparatorArg0 + 8 + BitVec.ofNat 64 0
 
 theorem codePageCT0 : ∀ i : Fin 140, (pageClass (page (goalPC + BitVec.ofNat 64 i.val))).isSome := by
   decide +kernel
@@ -488,7 +432,7 @@ theorem csFar : ∀ i : Fin 8, untag (ProcessChecks.base + 8 + BitVec.ofNat 64 i
   decide +kernel
 
 theorem flagsBytes : ∀ i : Fin 4, let v := ProcessChecks.base + 16 + BitVec.ofNat 64 i.val;
-    (pageClass (page v)).isSome ∧ Places.m585 v = 0 := by
+    (pageClass (page v)).isSome ∧ virtualByte v = 0 := by
   decide +kernel
 
 theorem flagsFar : ∀ i : Fin 4, untag (ProcessChecks.base + 16 + BitVec.ofNat 64 i.val) < 2^31 ∧
@@ -517,8 +461,8 @@ theorem not_ne_self (x : BitVec 8) : x ≠ ~~~x := by
   simp at this
 
 
-abbrev g0 : BitVec 64 := Places.p585.gpr[0]
-abbrev g1 : BitVec 64 := Places.p585.gpr[1]
+abbrev g0 : BitVec 64 := comparatorArg0
+abbrev g1 : BitVec 64 := comparatorArg1
 
 theorem limbFacts : ∀ k : Fin 32,
     (untag (g0 + 8 + BitVec.ofNat 64 k.val) < 2^31 ∧
@@ -582,13 +526,38 @@ theorem policyAt {s t : State} (wks : CertiFFI.Card.Walk.Walks (seeReset state) 
 
 /-- D2781 non-vacuity: an X pair whose secrets differ. -/
 theorem ct0Witness : CT0Witness := by
-  obtain ⟨s,e₁,visit,sys,x₁,core₁,acc₁,hpa,hpb,hret⟩ := routeEntry
-  have ep := Places.finalEndpoint
-  have wk := visit.track.walks
-  obtain ⟨va, hva⟩ : ∃ va : BitVec 64, va = Places.p585.gpr[0] + 8 + BitVec.ofNat 64 0 := ⟨_, rfl⟩
-  have hwr : (el0Write? (seeReset s) va).isSome := by
-    rw [hva]; exact visit.track.pages.write _ (by decide +kernel)
-  obtain ⟨⟨q,u⟩,hw⟩ := Option.isSome_iff_exists.mp hwr
+  obtain ⟨s, e₁, sys, x₁, core₁, acc₁, wk, hwr0, rdS0, pcG, hx0, hx1, hx30, hsp, codeS, memS, hpa, hpb, hret⟩ :
+      ∃ (s : State) (e₁ : LArgs),
+        CardEntryS goalPC comparatorArg0 comparatorArg1 s ∧
+        XL record e₁ kernel s ∧ OnCore s ∧ InitialAccess record kernel s ∧
+        CertiFFI.Card.Walk.Walks (seeReset state) (seeReset s) ∧
+        (el0Write? (seeReset s) (comparatorArg0 + 8 + BitVec.ofNat 64 0)).isSome ∧
+        (∀ p, p = comparatorArg0 ∨ p = comparatorArg1 → ∀ i < 32,
+          (el0ReadByte? (seeReset s) (p + 8 + BitVec.ofNat 64 i)).isSome) ∧
+        s.regs._PC = goalPC ∧
+        s.regs.gpr[0] = comparatorArg0 ∧
+        s.regs.gpr[1] = comparatorArg1 ∧
+        s.regs.gpr[30] = entry ∧
+        s.regs.PSTATE.BTYPE = 0#2 ∧
+        (∀ i < 140, let p := goalPC + BitVec.ofNat 64 i; userMem s p = some (virtualByte p)) ∧
+        (∀ {v : VA}, mapped v → userMem s v = some (virtualByte v)) ∧
+        e₁.pa = comparatorArg0 ∧ e₁.pb = comparatorArg1 ∧ e₁.ret = entry := by
+    obtain ⟨e₁, sys, x₁, core₁, acc₁, hpa, hpb, hret⟩ := directEntry
+    have hpg : pageClass (page (comparatorArg0 + 8 + BitVec.ofNat 64 0)) = some (true, false) := by
+      decide +kernel
+    have hwr0 : (el0Write? (seeReset compState) (comparatorArg0 + 8 + BitVec.ofNat 64 0)).isSome :=
+      writeMapped (bt := .comparator) (mapped_of_page hpg) (by rw [wr, hpg]; rfl)
+    have rdS0 : ∀ p, p = comparatorArg0 ∨ p = comparatorArg1 → ∀ i < 32,
+        (el0ReadByte? (seeReset compState) (p + 8 + BitVec.ofNat 64 i)).isSome := by
+      intro p hp i hi; rw [SvebM1b.el0_seeReset]; exact compPresent p hp i hi
+    have pcG : compState.regs._PC = goalPC := by
+      change pointer Facts.lessThanBitOff = addr record Facts.lessThanBitOff
+      exact (pointer_eq (r := record) rfl Facts.lessThanBitOff).symm
+    exact ⟨compState, e₁, sys, x₁, core₁, acc₁, compWalks, hwr0, rdS0, pcG, rfl, rfl, rfl, rfl, compCodeBytes,
+      fun h => compMem h, hpa, hpb, hret⟩
+  obtain ⟨va, hva⟩ : ∃ va : BitVec 64, va = comparatorArg0 + 8 + BitVec.ofNat 64 0 := ⟨_, rfl⟩
+  have hwr : (el0Write? (seeReset s) va).isSome := hva ▸ hwr0
+  obtain ⟨⟨q, u⟩, hw⟩ := Option.isSome_iff_exists.mp hwr
   have lA : untag va < 2^31 ∧ (pageClass (vpn va * 4096)).isSome := by rw [hva]; exact limbA0
   have hq : q = physAt va := by
     unfold el0Write? at hw
@@ -597,11 +566,11 @@ theorem ct0Witness : CT0Witness := by
     | some c =>
       simp only [hc, Option.bind_eq_bind, Option.bind] at hw
       exact okPA wk lA.1 lA.2 hc _ hw
+  have rdS := rdS0
   have rd0 : (el0ReadByte? (seeReset s) va).isSome := by
-    rw [SvebM1b.el0_seeReset, hva]
-    exact Option.isSome_iff_exists.mpr ⟨_, atByte visit (ep.args _ (.inl rfl) 0 (by decide))⟩
+    rw [hva]; exact rdS _ (.inl rfl) 0 (by decide)
   have hr : IsaWitness.Std.Translate.el0ReadPA? (seeReset s) va = some q := by
-    obtain ⟨c,p,u',hc,ho,hr⟩ := readPA_of_some rd0
+    obtain ⟨c, p, u', hc, ho, hr⟩ := readPA_of_some rd0
     rw [hr, okPA wk lA.1 lA.2 hc _ ho, hq]
   obtain ⟨old, hold⟩ := Option.isSome_iff_exists.mp rd0
   obtain ⟨s₂, hs₂⟩ : ∃ s₂ : State, s₂ = poke s q (~~~ old) := ⟨_, rfl⟩
@@ -618,52 +587,52 @@ theorem ct0Witness : CT0Witness := by
     have ne : physAt v ≠ physAt va := by rw [hva]; exact ne'
     rw [mem₂, poke_read_other sys.rdd hr _ v (paNe wk hv hc hq ne)]
     exact SvebM1b.el0_seeReset s v
-  have rdS : ∀ p, p = Places.p585.gpr[0] ∨ p = Places.p585.gpr[1] → ∀ i < 32,
-      (el0ReadByte? (seeReset s) (p + 8 + BitVec.ofNat 64 i)).isSome := by
-    intro p hp i hi
-    rw [SvebM1b.el0_seeReset]
-    exact Option.isSome_iff_exists.mpr ⟨_, atByte visit (ep.args p hp i hi)⟩
-  have present : ∀ p, p = Places.p585.gpr[0] ∨ p = Places.p585.gpr[1] → ∀ i < 32,
+  have present : ∀ p, p = comparatorArg0 ∨ p = comparatorArg1 → ∀ i < 32,
       (userMem s₂ (p + 8 + BitVec.ofNat 64 i)).isSome := by
     intro p hp i hi
     rw [mem₂]
     by_cases h : IsaWitness.Std.Translate.el0ReadPA? (seeReset s) (p + 8 + BitVec.ofNat 64 i) = some q
     · rw [poke_read_at sys.rdd hr _ _ h (rdS p hp i hi)]; rfl
     · rw [poke_read_other sys.rdd hr _ _ h]; exact rdS p hp i hi
-  have pcG : s.regs._PC = goalPC := visit.track.ready.atPC.trans pcGoal
-  have sys₂ : CardEntryS goalPC Places.p585.gpr[0] Places.p585.gpr[1] s₂ :=
+  have sys₂ : CardEntryS goalPC comparatorArg0 comparatorArg1 s₂ :=
     sysPoke sys hop regs₂ pcG (rdS _ (.inl rfl)) (rdS _ (.inr rfl))
   have codeB : ∀ i < 140, let p := goalPC + BitVec.ofNat 64 i
       userMem s₂ p = some (virtualByte p) := by
     intro i hi
     obtain ⟨hv, hc, ne⟩ := codeFar ⟨i, hi⟩
-    exact (kp _ hv hc ne).trans
-      ((atByte visit (codePageCT0 ⟨i,hi⟩)).trans (congrArg some (ep.text i hi)))
+    exact (kp _ hv hc ne).trans (codeS i hi)
   have walks₂ : CertiFFI.Card.Walk.Walks (seeReset state) (seeReset s₂) :=
     CertiFFI.Card.Walk.Walks.snoc wk hop
-  obtain ⟨a0,a1,a2,a3,b0,b1,b2,b3,ent₂⟩ :=
+  obtain ⟨a0, a1, a2, a3, b0, b1, b2, b3, ent₂⟩ :=
     CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join.user sys₂ (by rw [regs₂]; exact pcG)
-      (by rw [regs₂, visit.gpr]) (by rw [regs₂, visit.gpr]) (ret := Places.p585.gpr[30])
-      (by rw [regs₂, visit.gpr]) ep.outside ep.lr ep.lowA ep.lowB
-      (by rw [regs₂]; exact visit.bt ep.clear) walks₂ codeB present
+      (by rw [regs₂]; exact hx0) (by rw [regs₂]; exact hx1) (ret := entry)
+      (by rw [regs₂]; exact hx30) compOutside compLowRet (by decide) (by decide)
+      (by rw [regs₂]; exact hsp) walks₂ codeB present
+  have csZeros : ∀ i : Fin 8,
+      (pageClass (page (ProcessChecks.base + 8 + BitVec.ofNat 64 i.val))).isSome = true ∧
+      virtualByte (ProcessChecks.base + 8 + BitVec.ofNat 64 i.val) = 0 := by decide +kernel
   have quiet₂ := quietAt (s := s₂) (fun i hi => by
     obtain ⟨hv, hc, ne⟩ := csFar ⟨i, hi⟩
     exact (kp _ hv hc ne).trans
-      ((atByte visit (csPageCT0 ⟨i,hi⟩)).trans (congrArg some (ep.rseq i hi))))
+      ((memS (csZeros ⟨i, hi⟩).1).trans (congrArg some (csZeros ⟨i, hi⟩).2)))
   have flags₂ : readLE (userMem s₂) (record.rseqArea + 16) 4 = some 0 := by
     apply ProcessChecks.zeroRead
     intro i hi
     obtain ⟨hv, hc, ne⟩ := flagsFar ⟨i, hi⟩
     exact (kp _ hv hc ne).trans
-      ((atByte visit (flagsBytes ⟨i,hi⟩).1).trans (congrArg some (flagsBytes ⟨i,hi⟩).2))
+      ((memS (flagsBytes ⟨i, hi⟩).1).trans (congrArg some (flagsBytes ⟨i, hi⟩).2))
   have env₂ : Environment record (SignerFootprint record) kernel s₂ :=
     ⟨by rw [regs₂]; exact x₁.env.level, by rw [regs₂]; exact x₁.env.pending, x₁.env.threads,
       x₁.env.signals, x₁.env.filter, x₁.env.installed, x₁.env.mode, quiet₂, x₁.env.isolated,
       x₁.env.registered, flags₂, x₁.env.tagged⟩
-  let e₂ : LArgs := ⟨⟨⟨a0⟩,⟨a1⟩,⟨a2⟩,⟨a3⟩⟩,⟨⟨b0⟩,⟨b1⟩,⟨b2⟩,⟨b3⟩⟩,
-    Places.p585.gpr[0],Places.p585.gpr[1],Places.p585.gpr[30]⟩
+  let e₂ : LArgs := ⟨⟨⟨a0⟩, ⟨a1⟩, ⟨a2⟩, ⟨a3⟩⟩, ⟨⟨b0⟩, ⟨b1⟩, ⟨b2⟩, ⟨b3⟩⟩,
+    comparatorArg0, comparatorArg1, entry⟩
+  have hpaLo : comparatorArg0.toNat + 40 ≤ 0x50000000 := by decide
+  have hpbLo : comparatorArg1.toNat + 40 ≤ 0x50000000 := by decide
+  have hpa8 : comparatorArg0.toNat % 8 = 0 := by decide
+  have hpb8 : comparatorArg1.toNat % 8 = 0 := by decide
   have x₂ : XL record e₂ kernel s₂ := by
-    refine ⟨env₂, footprint ep.lowA ep.lowB, ep.left, ep.right, linkCT0, ?_, ent₂, sys₂,
+    refine ⟨env₂, footprint hpaLo hpbLo, hpa8, hpb8, compLink, ?_, ent₂, sys₂,
       EntryTransfer.resident_of_entry ent₂⟩
     show (userRegs s₂).sp.toNat % 16 = 0
     rw [hs₂, userRegs_poke]
@@ -676,11 +645,11 @@ theorem ct0Witness : CT0Witness := by
     have w2 := ent₂.objA 0 (by decide)
     rw [hpa] at w1
     have m1 : (CertiFFI.Card.OS.Standard.abiView (userSide s)).mem
-        (IsaWitness.Std.UserView.Abi.addr Places.p585.gpr[0] (8 + 8 * 0)) = some old := by
+        (IsaWitness.Std.UserView.Abi.addr comparatorArg0 (8 + 8 * 0)) = some old := by
       show el0ReadByte? s _ = _
       rw [← SvebM1b.el0_seeReset]; rw [hva] at hold; exact hold
     have m2 : (CertiFFI.Card.OS.Standard.abiView (userSide s₂)).mem
-        (IsaWitness.Std.UserView.Abi.addr Places.p585.gpr[0] (8 + 8 * 0)) = some (~~~old) := by
+        (IsaWitness.Std.UserView.Abi.addr comparatorArg0 (8 + 8 * 0)) = some (~~~old) := by
       show userMem s₂ _ = _
       rw [mem₂]
       have h' := poke_read_at sys.rdd hr (~~~old) va hr rd0

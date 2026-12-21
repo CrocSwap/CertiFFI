@@ -24,7 +24,7 @@ theorem fileByte_eq {h : String} {size : Nat} (length : h.length = 2 * size)
   rfl
 
 theorem relative_ok_at (r : LaunchRecord) (base : r.base = BitVec.ofNat 64 bias) :
-    relative.length = 8135 ∧ (relative.map Prod.fst).Nodup ∧
+    relative.length = 8122 ∧ (relative.map Prod.fst).Nodup ∧
     (callback1,target1) ∈ relative ∧ (callback2,target2) ∈ relative ∧
     ∀ p ∈ relative, Facts.load2Vaddr ≤ p.1 ∧ p.1 % 8 = 0 ∧
       p.1 + 8 ≤ Facts.load2Vaddr + Facts.load2Memsz ∧ r.base.toNat + p.2 < 2^55 := by

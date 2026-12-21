@@ -69,10 +69,6 @@ def heapWord (n : Nat) : VA :=
 def globalByte (off : Nat) : BitVec 8 :=
   if Facts.dataSlot ≤ off ∧ off < Facts.dataSlot + 8 then
     octet (pointer Facts.dataSlot.value) (off - Facts.dataSlot)
-  else if Facts.miPageMapOff ≤ off ∧ off < Facts.miPageMapOff + 8 then
-    octet 0x30000000 (off - Facts.miPageMapOff)
-  else if SealFacts.maxAddressOff ≤ off ∧ off < SealFacts.maxAddressOff + 8 then
-    octet (BitVec.ofNat 64 (2^43)) (off - SealFacts.maxAddressOff)
   else if off = runtimeOnce then 2
   else if off = runtimeThread ∨ off = pthreadKeys + 16 then 1
   else 0
