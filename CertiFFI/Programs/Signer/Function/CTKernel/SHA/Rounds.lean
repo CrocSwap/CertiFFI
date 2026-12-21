@@ -131,16 +131,13 @@ open IsaWitness.Std.UserView
 
 theorem access (E : Env) (s₀ : State) (slots : Expansion.Slots E s₀ sp)
     (hn : n < 64) (h : Progress s msg ptr n ⟨g,sp,fl,V⟩)
-    (key : ReadOK s₀ V (ptr + BitVec.ofNat 64 (4*n)) 4 (keys n))
-    (aligned : Mem.Store.isAligned (ptr + BitVec.ofNat 64 (4*n)) 4 = true) :
+    (key : ReadOK s₀ V (ptr + BitVec.ofNat 64 (4*n)) 4 (keys n)) :
     Block5Ok E s₀ base g sp fl V (keys n) (scheduleView msg n) := by
   obtain ⟨_,_,table,schedule,_,words⟩ := h
   dsimp only at table schedule words
   constructor <;> simp (disch := decide) [baseOf, read64, table, schedule]
   · exact key
-  · exact aligned
   · exact Expansion.readSlot sp V slots words (by decide) n hn
-  · exact slots.aligned n hn
 
 end CertiFFI.Programs.Signer.Function.CTKernel.SHA.Rounds
 end

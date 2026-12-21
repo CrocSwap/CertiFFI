@@ -52,7 +52,7 @@ theorem setupAccess (hr : Requirements E base c) (h : ExpandingWords c 48 ⟨g,s
 theorem roundAccess (hr : Requirements E base c) (n : Nat) (hn : n < 64)
     (h : Running c n ⟨g,sp,fl,V⟩) :
     Block5Ok E c.s₀ base g sp fl V (c.keys n) (scheduleView c.msg n) := by
-  refine Rounds.access _ _ _ _ _ _ _ _ _ _ _ _ (h.1.slots hr) hn h.2 ?_ (hr.keyAlign n hn)
+  refine Rounds.access _ _ _ _ _ _ _ _ _ _ _ _ (h.1.slots hr) hn h.2 ?_
   have read := hr.keyRead n hn
   refine ⟨?_, read.normal, read.low⟩
   intro j hj

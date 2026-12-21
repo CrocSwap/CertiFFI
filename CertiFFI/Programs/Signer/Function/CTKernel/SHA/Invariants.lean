@@ -59,7 +59,6 @@ structure Requirements (E : Env) (base : BitVec 64) (c : Call) : Prop where
   keySep : ∀ i, i < 256 → Outside c (c.ptr + BitVec.ofNat 64 i)
   table : Table c.keys
   keyRead : ∀ i, i < 64 → ReadOK c.s₀ c.init.V (c.ptr + BitVec.ofNat 64 (4 * i)) 4 (c.keys i)
-  keyAlign : ∀ i, i < 64 → Mem.Store.isAligned (c.ptr + BitVec.ofNat 64 (4 * i)) 4 = true
   relocated : ∀ t : StateSnap, (Setup.out base t.g t.sp t.fl t.V c.state).g[16] = c.ptr
 
 structure Live (c : Call) (t : StateSnap) : Prop where
