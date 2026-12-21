@@ -3481,12 +3481,78 @@ def c_level(root, mods):
             f"{len(cons)} constraints"] + v
 
 
+# ---------------------------------------------------------------- C-ctkernel (D2902/D2904/D2917)
+
+def c_ctkernel(root, mods):
+    """C-ctkernel (D2902/D2904/D2917): build every program CT kernel (CertiFFI/Programs/*/ct_kernel/)
+    with the pinned clang recipe into a never-tracked temp dir, reject tracked build/listing artifacts,
+    and run the fail-closed D2904 narrow DIT + branch + stack listing check."""
+    import json, shutil, tempfile
+    tool_dir = os.path.join(root, "tools", "ct_kernel")
+    builder = os.path.join(tool_dir, "ct_kernel_build.py")
+    checker = os.path.join(tool_dir, "ct_listing_check.py")
+    dit_tsv = os.path.join(tool_dir, "dit-narrow-signed-d2892.tsv")
+    for req in (builder, checker, dit_tsv):
+        if not os.path.isfile(req):
+            return [f"C-ctkernel: missing required tool file {os.path.relpath(req, root)}"]
+    prog_root = os.path.join(root, "CertiFFI", "Programs")
+    kernels = []
+    if os.path.isdir(prog_root):
+        for prog in sorted(os.listdir(prog_root)):
+            kdir = os.path.join(prog_root, prog, "ct_kernel")
+            if os.path.isfile(os.path.join(kdir, "ct_kernel.h")):
+                kernels.append((prog, kdir))
+    if not kernels:
+        return ["C-ctkernel: no CertiFFI/Programs/*/ct_kernel/ct_kernel.h found"]
+    v = []
+    infos = []
+    for prog, kdir in kernels:
+        for fn in sorted(os.listdir(kdir)):
+            if fn.endswith((".o", ".a")) or fn in ("listings.json", "listings.txt"):
+                v.append(f"C-ctkernel ({prog}): generated artifact must never be tracked: {fn}")
+        tmp = tempfile.mkdtemp(prefix="phasec-ctkernel-")
+        try:
+            rb = subprocess.run(
+                [sys.executable, "-I", builder, "--src-dir", kdir, "--out-dir", tmp],
+                capture_output=True, text=True, timeout=120,
+            )
+            if rb.returncode != 0:
+                msg = (rb.stderr or rb.stdout).strip()[:400]
+                v.append(f"C-ctkernel ({prog}): build failed (rc {rb.returncode}): {msg}")
+                continue
+            rc = subprocess.run(
+                [sys.executable, "-I", checker,
+                 "--listings", os.path.join(tmp, "listings.json"),
+                 "--dit-table", dit_tsv,
+                 "--archive", os.path.join(tmp, "libct_kernel.a")],
+                capture_output=True, text=True, timeout=60,
+            )
+            try:
+                data = json.loads(rc.stdout)
+            except Exception as exc:
+                v.append(f"C-ctkernel ({prog}): invalid checker JSON (rc {rc.returncode}): {exc}")
+                continue
+            if rc.returncode != 0 or data.get("verdict") != "PASS" or data.get("finding_count", -1) != 0:
+                fc = data.get("finding_count")
+                fl = str(data.get("findings", []))[:400]
+                v.append(f"C-ctkernel ({prog}): listing check FAIL (findings={fc}): {fl}")
+            else:
+                nf = data.get("functions_checked")
+                nw = data.get("words_checked")
+                ms = data.get("max_stack_bytes")
+                sl = data.get("stack_limit_bytes")
+                infos.append(f"INFO C-ctkernel ({prog}): {nf} fns, {nw} words, max_stack {ms}/{sl} B, 0 findings")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    return infos + v
+
+
 GATES = [("G-dep", g_dep), ("C-layer", c_layer), ("C-importall", c_importall), ("C-card", c_card),
          ("C-generic", c_generic), ("C-thin", c_thin), ("C-split", c_split), ("C-claim", c_claim), ("C-fixture", c_fixture), ("G-exec", g_exec),
          ("C-time", c_time), ("G-ledger", g_ledger), ("G-lock", g_lock),
          ("C-srcpin", c_srcpin), ("C-flow", c_flow), ("C-gen", c_gen), ("C-const", c_const),
          ("C-regress", c_regress), ("C-regen", c_regen), ("C-constraint", c_constraint),
-         ("C-evidence", c_evidence), ("C-release", c_release), ("C-level", c_level)]
+         ("C-evidence", c_evidence), ("C-release", c_release), ("C-level", c_level), ("C-ctkernel", c_ctkernel)]
 # Doug D2589: release / claim-review checks. Not run on a land or master update; `gates.py --release` runs them
 # (they block a release cut). C-bridge is a coverage report (INFO only).
 RELEASE_GATES = [("C-imgbind", c_imgbind), ("C-wkind", c_wkind), ("C-fidelity", c_fidelity), ("C-cover", c_cover),

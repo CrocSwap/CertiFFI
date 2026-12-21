@@ -31,7 +31,8 @@ c = Check("A6-PINMAP")
 DRAFT = "--draft" in sys.argv
 LIT = re.compile(r"\b0[xX]([0-9a-fA-F]{5,16})(?:[uU][lL]{0,2}|[lL]{1,2}[uU]?)?\b")   # C suffixes (reviewer-2 LOW-4)
 SKIP_DIRS = {os.path.join("tools", "facts"), os.path.join("tools", "evidence", "results"),
-             os.path.join("tools", "evidence", "cc-image")}
+             os.path.join("tools", "evidence", "cc-image"),
+             os.path.join("tools", "ct_kernel")}   # generic AArch64 ISA encoding masks/DIT table (D2917), not ELF image addresses
 SKIP_FILES = {os.path.join("tools", "premises.tsv"), os.path.join("tools", "lock.tsv"),
               os.path.join("tools", "evidence", "pins.tsv")}
 
