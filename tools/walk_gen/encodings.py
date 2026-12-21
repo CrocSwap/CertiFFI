@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Architectural AArch64 encoding registry and static word decoder for walk_gen."""
+
+from dataclasses import dataclass
+
+
+def require(cond: bool, msg: str) -> None:
+    if not cond:
+        raise ValueError(msg)
+
+
+# Standard AArch64 field layouts matching IsaWitness Fields constructors.
+SF, RD, RN, RM, RA = (31, 1), (0, 5), (5, 5), (16, 5), (10, 5)
+RT = RD
+IMM = [SF, RD, RN, (10, 12), (22, 1)]
+REL = [(29, 2), (5, 19), RD]
+SHIFT = [SF, (22, 2), RM, (10, 6), RN, RD]
+WIDE = [SF, (21, 2), (5, 16), RD]
+MASK = [SF, (22, 1), (16, 6), (10, 6), RN, RD]
+PAIR = [SF, (15, 7), RA, RN, RD]
+UNSIGNED = [(30, 1), (10, 12), RN, RD]
+UNSCALED = [(30, 1), (12, 9), RN, RD]
+INDEXED = [(30, 1), RM, (13, 3), (12, 1), RN, RD]
+SMALL = [(10, 12), RN, RT]
+COMPARE = [SF, (5, 19), RT]
+INDEX = [(12, 9), RN, RT]
+
+# Base 36 architectural forms shared with CertiFFI.Card.Walk.Listing.Op.
+RULES = (
+    ("ldp", 0x29400000, PAIR),
+    ("ldpPost", 0x28C00000, PAIR),
+    ("stp", 0x29000000, PAIR),
+    ("stpPre", 0x29800000, PAIR),
+    ("orn", 0x2A200000, SHIFT),
+    ("bic", 0x0A200000, SHIFT),
+    ("andShift", 0x0A000000, SHIFT),
+    ("orr", 0x2A000000, SHIFT),
+    ("subShift", 0x4B000000, SHIFT),
+    ("subsShift", 0x6B000000, SHIFT),
+    ("addShift", 0x0B000000, SHIFT),
+    ("ubfm", 0x53000000, MASK),
+    ("andsImm", 0x72000000, MASK),
+    ("andImm", 0x12000000, MASK),
+    ("ret", 0xD65F0000, [RN]),
+    ("condBranch", 0x54000000, [(5, 19), (0, 4)]),
+    ("strU", 0xB9000000, UNSIGNED),
+    ("ldrU", 0xB9400000, UNSIGNED),
+    ("ldrhU", 0x79400000, SMALL),
+    ("strhU", 0x79000000, SMALL),
+    ("ldrbU", 0x39400000, SMALL),
+    ("strbU", 0x39000000, SMALL),
+    ("ldrbPost", 0x38400400, INDEX),
+    ("strbPost", 0x38000400, INDEX),
+    ("ldrReg", 0xB8600800, INDEXED),
+    ("addImm", 0x11000000, IMM),
+    ("subsImm", 0x71000000, IMM),
+    ("subImm", 0x51000000, IMM),
+    ("movz", 0x52800000, WIDE),
+    ("bl", 0x94000000, [(0, 26)]),
+    ("jump", 0x14000000, [(0, 26)]),
+    ("adrp", 0x90000000, REL),
+    ("csinc", 0x1A800400, [SF, (16, 5), (12, 4), RN, RT]),
+    ("cbz", 0x34000000, COMPARE),
+    ("cbnz", 0x35000000, COMPARE),
+    ("mrs", 0xD5300000, [(19, 1), (16, 3), (12, 4), (8, 4), (5, 3), RT]),
+)
+
+
+def opcode_mask(layout):
+    mask = (1 << 32) - 1
+    for start, size in layout:
+        bits = ((1 << size) - 1) << start
+        require(size > 0 and mask & bits == bits, "overlapping or invalid field")
+        mask ^= bits
+    return mask
+
+
+def compile_encodings(rules):
+    return tuple((name, base, opcode_mask(layout), layout) for name, base, layout in rules)
+
+
+ENCODINGS = compile_encodings(RULES)
+
+
+@dataclass(frozen=True)
+class Row:
+    word: int
+    tag: str
+    fields: tuple
+    flow: str
+    # Word indices relative to this listing. Out-of-range edges remain
+    # signed, including branches into another function or a cold suffix.
+    targets: tuple
+
+
+def signed(x, bits):
+    return x - (1 << bits) if x >> (bits - 1) else x
+
+
+def edges(i, tag, fields):
+    if tag == "ret":
+        return "indirect", ()
+    if tag in ("jump", "bl"):
+        target = i + signed(fields[0], 26)
+        return ("call", (target, i + 1)) if tag == "bl" else ("jump", (target,))
+    if tag in ("cbz", "cbnz", "condBranch"):
+        disp = fields[0 if tag == "condBranch" else 1]
+        return "branch", (i + signed(disp, 19), i + 1)
+    return "next", (i + 1,)
+
+
+def decode(symbol, i, word, encodings=ENCODINGS, allow_dit_sys=False):
+    where = f"{symbol}[{i}] {word:#010x}"
+    hits = [(tag, base, layout) for tag, base, mask, layout in encodings
+            if word & mask == base]
+    require(0 <= word < 1 << 32 and len(hits) == 1,
+            f"unsupported or ambiguous walker form at {where}")
+    tag, base, layout = hits[0]
+    fields = tuple((word >> start) % (1 << width) for start, width in layout)
+    require(base + sum(x << start for x, (start, _) in zip(fields, layout)) == word,
+            f"encoder mismatch at {where}")
+    if tag == "mrs":
+        ok_tpidr = fields[:-1] == (1, 3, 13, 0, 2) and fields[-1] < 31
+        ok_dit = allow_dit_sys and fields[:-1] == (1, 3, 4, 2, 5) and fields[-1] < 31
+        require(ok_tpidr or ok_dit, f"unsupported system register at {where}")
+    if tag in ("ldrbPost", "strbPost"):
+        # The writeback must not target the transfer register.
+        require(fields[1] != fields[2] or fields[1] == 31,
+                f"writeback overlap at {where}")
+    flow, targets = edges(i, tag, fields)
+    return Row(word, tag, fields, flow, targets)
