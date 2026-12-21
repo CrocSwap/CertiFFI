@@ -30,6 +30,7 @@ class EmitConfig:
     open_image_ns: Tuple[str, ...] = ()
     listing_import: str = "CertiFFI.Card.Walk.Listing"
     static_import: str = ""
+    tworun_import: str = "CertiFFI.Card.Walk.TwoRunTable"
 
 
 def module(ns: str, name: str, imports, body: str) -> str:
@@ -51,6 +52,8 @@ def cases(name: str, typ: str, values) -> str:
 
 
 def operand(row) -> str:
+    if not row.fields:
+        return f".{row.tag}"
     args = ", ".join(map(str, row.fields))
     if row.tag not in ("jump", "bl"):
         args = "⟨" + args + "⟩"

@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Unit tests for generic tools/walk_gen/ (D2907 Stages A & B)."""
+
+import sys
+import unittest
+from pathlib import Path
+
+_TOOLS_DIR = Path(__file__).resolve().parents[1]
+if str(_TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(_TOOLS_DIR))
+
+from walk_gen.encodings import ENCODINGS, RULES, decode, opcode_mask
+from walk_gen.kernel_encodings import ALL_ENCODINGS, ALL_RULES
+
+
+class WalkGenEncodingTests(unittest.TestCase):
+    def test_all_encodings_disjoint_and_exact(self):
+        tags = set()
+        for tag, value, mask, layout in ALL_ENCODINGS:
+            self.assertNotIn(tag, tags, f"duplicate tag {tag}")
+            tags.add(tag)
+            self.assertEqual(value & mask, value, f"value outside mask for {tag}")
+            for other, rhs, fixed, _ in ALL_ENCODINGS:
+                if other != tag:
+                    self.assertNotEqual(
+                        (value ^ rhs) & mask & fixed, 0,
+                        f"overlapping encodings: {tag} vs {other}",
+                    )
+            if layout:
+                with self.assertRaises(ValueError):
+                    opcode_mask(layout + layout)
+        self.assertEqual(len(ENCODINGS), len(RULES))
+        self.assertEqual(len(ALL_ENCODINGS), len(ALL_RULES))
+
+    def test_decode_kernel_sample_words(self):
+        samples = [
+            (0xAB080128, "addsShift"),   # adds x8, x9, x8
+            (0xB100093F, "addsImm"),     # cmn x9, #0x2
+            (0x9A0C0108, "adc"),         # adc x8, x8, x12
+            (0xBA1F014D, "adcs"),        # adcs x13, x10, xzr
+            (0xDA1F03E9, "sbc"),         # ngc x9, xzr
+            (0xFA1F01BF, "sbcs"),        # sbcs xzr, x13, xzr
+            (0x9B0E7D46, "madd"),        # mul x6, x10, x14
+            (0x9BCE7D6D, "umulh"),       # umulh x13, x11, x14
+            (0x937FFD29, "sbfm"),        # asr x9, x9, #63
+            (0x331F7A8B, "bfm"),         # bfi w11, w20, #1, #31
+            ((0x1388 << 16) | 0x1D0E, "extr"),  # ror w14, w8, #7
+            (0x9A8E33EE, "csel"),        # csel x14, xzr, x14, cc
+            (0xDA9F93E8, "csinv"),       # csetm x8, hi
+            (0xCA1402C8, "eorShift"),    # eor x8, x22, x20
+            (0xD24002D8, "eorImm"),      # eor x24, x22, #0x1
+            (0xB207C7E8, "orrImm"),      # mov x8, #0x606060606060606
+            (0xEA19011F, "andsShift"),   # tst x8, x25
+            (0x5AC0094A, "rev"),         # rev w10, w10
+            (0xDAC00D08, "rev"),         # rev x8, x8
+            (0x9AD626A8, "lsrv"),        # lsr x8, x21, x22
+            (0xF2C00028, "movk"),        # movk x8, #0x1, lsl #32
+            (0x9280000F, "movn"),        # mov x15, #-1
+            (0xB840442A, "ldrPost"),     # ldr w10, [x1], #4
+            (0xB800450A, "strPost"),     # str w10, [x8], #4
+            (0xB85C4168, "ldur"),        # ldur w8, [x11, #-60]
+            (0xA8817C3F, "stpPost"),     # stp xzr, xzr, [x1], #16
+            (0xD50330FF, "sb"),          # sb
+            (0xD503415F, "msrImm"),      # msr dit, #1
+            (0xD51B42B0, "msr"),         # msr dit, x16
+            (0xD53B42B0, "mrs"),         # mrs x16, dit
+        ]
+        for word, expected_tag in samples:
+            row = decode("sample", 0, word, encodings=ALL_ENCODINGS, allow_dit_sys=True)
+            self.assertEqual(row.tag, expected_tag, f"word {word:#010x}")
+
+    def test_decode_rejects_bad_rev_and_disallowed_sys(self):
+        # REV with sf != opcLow (0xDAC00800 is Rev32, 0x5AC00C00 is UNALLOCATED)
+        with self.assertRaises(ValueError):
+            decode("bad_rev", 0, 0xDAC00800, encodings=ALL_ENCODINGS, allow_dit_sys=True)
+        with self.assertRaises(ValueError):
+            decode("bad_rev", 0, 0x5AC00C00, encodings=ALL_ENCODINGS, allow_dit_sys=True)
+        # msr/msrImm/sb rejected when allow_dit_sys=False
+        for w in (0xD50330FF, 0xD503415F, 0xD51B42B0):
+            with self.assertRaises(ValueError):
+                decode("bad_sys", 0, w, encodings=ALL_ENCODINGS, allow_dit_sys=False)
+
+    def test_non_sese_early_exit_and_bypass_fallback(self):
+        from walk_gen.emit_walk import render_region_skeleton
+        from walk_gen.encodings import Row
+        from walk_gen.render import EmitConfig, Span
+
+        cfg = EmitConfig(ns="TestNS", import_prefix="TestNS")
+        span = Span("EarlyExit", "early_exit", 6, 6, "T", "t", "")
+        # Loop [1, 3] with early exit at idx 2 jumping to 5 (outside [1, 4])
+        rows = (
+            Row(0x8B010000, "addShift", (1, 0, 1, 0, 0, 0), "next", (1,)),
+            Row(0x8B010000, "addShift", (1, 0, 1, 0, 0, 0), "next", (2,)),
+            Row(0xB4000060, "cbz", (1, 3, 0), "branch", (5, 3)),
+            Row(0x54FFFFC1, "condBranch", (-2, 1), "branch", (1, 4)),
+            Row(0x8B010000, "addShift", (1, 0, 1, 0, 0, 0), "next", (5,)),
+            Row(0xD65F03C0, "ret", (30,), "indirect", ()),
+        )
+        out = render_region_skeleton(cfg, span, 0, rows)
+        self.assertIn("theorem loop0_dowhile", out)
+        self.assertNotIn("hGap0_1", out)
+
+        # Guarded loop [2, 3] with guard 1->5 and bypass jump at 4->6 skipping merge 5
+        span2 = Span("BypassJump", "bypass_jump", 7, 7, "T", "t", "")
+        rows2 = (
+            Row(0x8B010000, "addShift", (1, 0, 1, 0, 0, 0), "next", (1,)),
+            Row(0xB4000080, "cbz", (1, 4, 0), "branch", (5, 2)),
+            Row(0x8B010000, "addShift", (1, 0, 1, 0, 0, 0), "next", (3,)),
+            Row(0x54FFFFE1, "condBranch", (-1, 1), "branch", (2, 4)),
+            Row((0x14 << 24) | 2, "jump", (2,), "jump", (6,)),
+            Row(0x8B010000, "addShift", (1, 0, 1, 0, 0, 0), "next", (6,)),
+            Row(0xD65F03C0, "ret", (30,), "indirect", ()),
+        )
+        out2 = render_region_skeleton(cfg, span2, 0, rows2)
+        self.assertIn("theorem loop0_dowhile", out2)
+        self.assertNotIn("hAfter0", out2)
+
+
+if __name__ == "__main__":
+    unittest.main()

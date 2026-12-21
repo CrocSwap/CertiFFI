@@ -37,6 +37,19 @@ from walk_gen import (
     signed,
 )
 
+# Verify generic walk_gen shifted opcode bases match Signer's pinned A64 bases.
+_SIGNER_OPCODE_BASES = {
+    "andShift": 0x0A000000,
+    "bic": 0x0A200000,
+    "addShift": 0x0B000000,
+    "addImm": 0x11000000,
+    "andImm": 0x12000000,
+    "jump": 0x14000000,
+}
+_RULE_BASES = {tag: base for tag, base, _ in RULES}
+for _tag, _expected in _SIGNER_OPCODE_BASES.items():
+    require(_RULE_BASES.get(_tag) == _expected, f"walk_gen base mismatch for {_tag}")
+
 # The caller and comparator use complete symbols. The allocator and the
 # two free listings use exactly the prefixes consumed by their cards.
 SPANS = (

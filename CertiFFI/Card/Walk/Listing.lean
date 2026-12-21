@@ -52,6 +52,42 @@ inductive Op where
   | cbz : Branch.CBZ.Fields → Op
   | cbnz : Branch.CBNZ.Fields → Op
   | mrs : Mrs.Fields → Op
+  -- D2907 Stage B: additive CT-kernel narrow-DIT, publicConst, and envelope forms
+  | addsShift : AddSubShift.Fields → Op
+  | addsImm : AddSubImm.Fields → Op
+  | adc : AddSubCarry.Adc.Fields → Op
+  | adcs : AddSubCarry.Adcs.Fields → Op
+  | sbc : AddSubCarry.Sbc.Fields → Op
+  | sbcs : AddSubCarry.Sbcs.Fields → Op
+  | madd : Multiply.Madd.Fields → Op
+  | umulh : Multiply.Umulh.Fields → Op
+  | sbfm : MaskImmediate.Fields → Op
+  | bfm : MaskImmediate.Fields → Op
+  | extr : Extract.Extr.Fields → Op
+  | csel : Conditional.Csel.Fields → Op
+  | csinv : Conditional.Csinv.Fields → Op
+  | csneg : Conditional.Csneg.Fields → Op
+  | eorShift : LogicalShift.Eor.Fields → Op
+  | eorImm : MaskImmediate.Fields → Op
+  | orrImm : MaskImmediate.Fields → Op
+  | andsShift : LogicalShift.Ands.Fields → Op
+  | rev : Reversal.Rev.Fields → Op
+  | rbit : Reversal.Rbit.Fields → Op
+  | lslv : VariableShift.Lslv.Fields → Op
+  | lsrv : VariableShift.Lsrv.Fields → Op
+  | asrv : VariableShift.Asrv.Fields → Op
+  | rorv : VariableShift.Rorv.Fields → Op
+  | movk : MoveWide.Fields → Op
+  | movn : MoveWide.Fields → Op
+  | ldrPost : LoadStore.LdrImmPost.Fields → Op
+  | strPost : LoadStore.StrImmPost.Fields → Op
+  | ldur : LoadStore.Ldur.Fields → Op
+  | stur : LoadStore.Stur.Fields → Op
+  | stpPost : LoadStore.StpPost.Fields → Op
+  | ldpPre : LoadStore.LdpPre.Fields → Op
+  | msr : Msr.Fields → Op
+  | msrImm : MsrImmediate.RawFields → Op
+  | sb : Op
 
 def Op.form : Op → Form
   | .ldp _ => LoadStore.LdpOffset.form
@@ -90,6 +126,41 @@ def Op.form : Op → Form
   | .cbz _ => Branch.CBZ.form
   | .cbnz _ => Branch.CBNZ.form
   | .mrs _ => Mrs.form
+  | .addsShift _ => AddSubShift.Adds.form
+  | .addsImm _ => AddSubImm.Adds.form
+  | .adc _ => AddSubCarry.Adc.form
+  | .adcs _ => AddSubCarry.Adcs.form
+  | .sbc _ => AddSubCarry.Sbc.form
+  | .sbcs _ => AddSubCarry.Sbcs.form
+  | .madd _ => Multiply.Madd.form
+  | .umulh _ => Multiply.Umulh.form
+  | .sbfm _ => Bitfield.Sbfm.form
+  | .bfm _ => Bitfield.Bfm.form
+  | .extr _ => Extract.Extr.form
+  | .csel _ => Conditional.Csel.form
+  | .csinv _ => Conditional.Csinv.form
+  | .csneg _ => Conditional.Csneg.form
+  | .eorShift _ => LogicalShift.Eor.form
+  | .eorImm _ => LogicalImm.Eor.form
+  | .orrImm _ => LogicalImm.Orr.form
+  | .andsShift _ => LogicalShift.Ands.form
+  | .rev _ => Reversal.Rev.form
+  | .rbit _ => Reversal.Rbit.form
+  | .lslv _ => VariableShift.Lslv.form
+  | .lsrv _ => VariableShift.Lsrv.form
+  | .asrv _ => VariableShift.Asrv.form
+  | .rorv _ => VariableShift.Rorv.form
+  | .movk _ => MoveWide.Movk.form
+  | .movn _ => MoveWide.Movn.form
+  | .ldrPost _ => LoadStore.LdrImmPost.form
+  | .strPost _ => LoadStore.StrImmPost.form
+  | .ldur _ => LoadStore.Ldur.form
+  | .stur _ => LoadStore.Stur.form
+  | .stpPost _ => LoadStore.StpPost.form
+  | .ldpPre _ => LoadStore.LdpPre.form
+  | .msr _ => Msr.form
+  | .msrImm _ => MsrImmediate.form
+  | .sb => System.Sb.form
 
 def Op.encode : Op → BitVec 32
   | .ldp x => LoadStore.LdpOffset.encode x
@@ -128,6 +199,41 @@ def Op.encode : Op → BitVec 32
   | .cbz x => Branch.CBZ.encode x
   | .cbnz x => Branch.CBNZ.encode x
   | .mrs x => Mrs.encode x
+  | .addsShift x => AddSubShift.Adds.data.encode x
+  | .addsImm x => AddSubImm.Adds.data.encode x
+  | .adc x => AddSubCarry.Adc.encode x
+  | .adcs x => AddSubCarry.Adcs.encode x
+  | .sbc x => AddSubCarry.Sbc.encode x
+  | .sbcs x => AddSubCarry.Sbcs.encode x
+  | .madd x => Multiply.Madd.encode x
+  | .umulh x => Multiply.Umulh.encode x
+  | .sbfm x => Bitfield.Sbfm.data.encode x
+  | .bfm x => Bitfield.Bfm.data.encode x
+  | .extr x => Extract.Extr.encode x
+  | .csel x => Conditional.Csel.encode x
+  | .csinv x => Conditional.Csinv.encode x
+  | .csneg x => Conditional.Csneg.encode x
+  | .eorShift x => LogicalShift.Eor.encode x
+  | .eorImm x => LogicalImm.Eor.data.encode x
+  | .orrImm x => LogicalImm.Orr.data.encode x
+  | .andsShift x => LogicalShift.Ands.encode x
+  | .rev x => Reversal.Rev.encode x
+  | .rbit x => Reversal.Rbit.encode x
+  | .lslv x => VariableShift.Lslv.encode x
+  | .lsrv x => VariableShift.Lsrv.encode x
+  | .asrv x => VariableShift.Asrv.encode x
+  | .rorv x => VariableShift.Rorv.encode x
+  | .movk x => MoveWide.Movk.data.encode x
+  | .movn x => MoveWide.Movn.data.encode x
+  | .ldrPost x => LoadStore.LdrImmPost.encode x
+  | .strPost x => LoadStore.StrImmPost.encode x
+  | .ldur x => LoadStore.Ldur.encode x
+  | .stur x => LoadStore.Stur.encode x
+  | .stpPost x => LoadStore.StpPost.encode x
+  | .ldpPre x => LoadStore.LdpPre.encode x
+  | .msr x => Msr.encode x
+  | .msrImm x => MsrImmediate.rawEncode x
+  | .sb => System.Sb.encode ()
 
 /-- The byte post-index forms, whose base register is written back. -/
 def Op.postIndexed : Op → Bool

@@ -32,15 +32,15 @@ RULES = (
     ("stp", 0x29000000, PAIR),
     ("stpPre", 0x29800000, PAIR),
     ("orn", 0x2A200000, SHIFT),
-    ("bic", 0x0A200000, SHIFT),
-    ("andShift", 0x0A000000, SHIFT),
+    ("bic", 0x0A2 << 20, SHIFT),
+    ("andShift", 0x0A << 24, SHIFT),
     ("orr", 0x2A000000, SHIFT),
     ("subShift", 0x4B000000, SHIFT),
     ("subsShift", 0x6B000000, SHIFT),
-    ("addShift", 0x0B000000, SHIFT),
+    ("addShift", 0x0B << 24, SHIFT),
     ("ubfm", 0x53000000, MASK),
     ("andsImm", 0x72000000, MASK),
-    ("andImm", 0x12000000, MASK),
+    ("andImm", 0x12 << 24, MASK),
     ("ret", 0xD65F0000, [RN]),
     ("condBranch", 0x54000000, [(5, 19), (0, 4)]),
     ("strU", 0xB9000000, UNSIGNED),
@@ -52,12 +52,12 @@ RULES = (
     ("ldrbPost", 0x38400400, INDEX),
     ("strbPost", 0x38000400, INDEX),
     ("ldrReg", 0xB8600800, INDEXED),
-    ("addImm", 0x11000000, IMM),
+    ("addImm", 0x11 << 24, IMM),
     ("subsImm", 0x71000000, IMM),
     ("subImm", 0x51000000, IMM),
     ("movz", 0x52800000, WIDE),
     ("bl", 0x94000000, [(0, 26)]),
-    ("jump", 0x14000000, [(0, 26)]),
+    ("jump", 0x14 << 24, [(0, 26)]),
     ("adrp", 0x90000000, REL),
     ("csinc", 0x1A800400, [SF, (16, 5), (12, 4), RN, RT]),
     ("cbz", 0x34000000, COMPARE),
@@ -123,6 +123,11 @@ def decode(symbol, i, word, encodings=ENCODINGS, allow_dit_sys=False):
         ok_tpidr = fields[:-1] == (1, 3, 13, 0, 2) and fields[-1] < 31
         ok_dit = allow_dit_sys and fields[:-1] == (1, 3, 4, 2, 5) and fields[-1] < 31
         require(ok_tpidr or ok_dit, f"unsupported system register at {where}")
+    if tag in ("msr", "msrImm", "sb"):
+        require(allow_dit_sys, f"system/envelope form {tag} disallowed at {where}")
+    if tag == "rev":
+        # A64 REV: sf == opcLow (sf=0,opcLow=0 -> REV32-width W; sf=1,opcLow=1 -> REV64 X).
+        require(fields[0] == fields[1], f"non-REV encoding (sf!=opcLow) at {where}")
     if tag in ("ldrbPost", "strbPost"):
         # The writeback must not target the transfer register.
         require(fields[1] != fields[2] or fields[1] == 31,
