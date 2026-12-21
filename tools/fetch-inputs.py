@@ -4,8 +4,8 @@
 
 Default cache dir: ~/.cache/certiffi-inputs (override with --cache-dir or CF_INPUTS_DIR).
 Downloads:
-  1. Pinned signer ELFs (signer-1657-p2.elf, signer-v2.elf) from CrocSwap/CertiFFI release inputs-v1.
-  2. Evidence capture blobs (cf-captures-v1.tar.gz) from CrocSwap/CertiFFI release inputs-v1.
+  1. Pinned signer ELFs (signer-1657-p2.elf, signer-v2.elf, signer-v3.elf) from CrocSwap/CertiFFI release inputs-v1.
+  2. Evidence capture blobs (cf-captures-v3.tar.gz) from CrocSwap/CertiFFI release inputs-v1.
   3. Ubuntu linux-nvidia-7.0 (7.0.0-1019.19~24.04.2) kernel source files from Launchpad (GPL-2.0).
 
 Every file is verified against its pinned SHA-256. Idempotent: already-verified files are reused.
@@ -37,11 +37,22 @@ ELFS = {
         f"{RELEASE_BASE}/signer-v2.elf",
         "d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b",
     ),
+    "images/signer-v3.elf": (
+        f"{RELEASE_BASE}/signer-v3.elf",
+        "1d24712c70cdc70c42b6a682488209ffda03b8ee35fc09061a48cbb46f9743d0",
+    ),
+}
+
+# These v3 regeneration inputs are content-addressed alongside the evidence.
+REGEN = {
+    "launch": "ea8a65725cabfec91d7e8207f18e3dd11388e65729c63b131a65961432f19117",
+    "rseq": "527da878d05d50470294a07d2d1118ec76acb169668c24b7e1aaaee0e1bb2d93",
+    "waypoint": "3025c3ae757da31201a940314a1484d519a6a3fbfe78890656f87c1aa6e26c9e",
 }
 
 CAPTURES_TAR = (
-    f"{RELEASE_BASE}/cf-captures-v1.tar.gz",
-    "d178cb541cb9f7b10d0a988f7c90ee0d9dbc4c4b21dee377b21f7ab11a820af7",
+    f"{RELEASE_BASE}/cf-captures-v3.tar.gz",
+    "66e8d7248f6e3569f73eb90cc4797a7ffce0da78ce91abd3c34f69565c738bef",
 )
 
 DSC_NAME = "linux-nvidia-7.0_7.0.0-1019.19~24.04.2.dsc"
@@ -84,14 +95,14 @@ def download(url: str, dest: Path, expected_sha: str | None = None) -> None:
 
 def fetch_captures(cache: Path) -> None:
     rec = ROOT / "CertiFFI/Programs/Signer/Evidence/records.tsv"
-    digests = sorted({l.split("	")[2] for l in rec.read_text().splitlines()[1:] if l.startswith("artifact	")})
+    digests = sorted(set(REGEN.values()) | {l.split("	")[2] for l in rec.read_text().splitlines()[1:] if l.startswith("artifact	")})
     cap_dir = cache / "captures"
     if cap_dir.is_dir() and all((cap_dir / d).is_file() and sha256_file(cap_dir / d) == d for d in digests):
         print(f"captures: {len(digests)} blobs already verified in {cap_dir}")
         return
     cap_dir.mkdir(parents=True, exist_ok=True)
     url, tar_sha = CAPTURES_TAR
-    tar_path = cache / "cf-captures-v1.tar.gz"
+    tar_path = cache / url.rsplit("/", 1)[-1]
     download(url, tar_path, tar_sha)
     with tarfile.open(tar_path, "r:gz") as tf:
         for m in tf.getmembers():
@@ -158,14 +169,14 @@ def main() -> None:
     fetch_captures(cache)
     if not args.skip_kernel:
         fetch_kernel(cache)
-    regen_dir = ROOT / "inputs" / "vendored" / "regen"
+    regen_dir = cache / "captures"
     inputs_local = cache / "inputs.local"
     lines = [
         f"--elf-v1\t{cache / 'images' / 'signer-1657-p2.elf'}",
-        f"--elf\t{cache / 'images' / 'signer-v2.elf'}",
-        f"--launch\t{regen_dir / 'launch'}",
-        f"--rseq\t{regen_dir / 'rseq'}",
-        f"--waypoint\t{regen_dir / 'waypoint'}",
+        f"--elf\t{cache / 'images' / 'signer-v3.elf'}",
+        f"--launch\t{regen_dir / REGEN['launch']}",
+        f"--rseq\t{regen_dir / REGEN['rseq']}",
+        f"--waypoint\t{regen_dir / REGEN['waypoint']}",
     ]
     inputs_local.write_text("\n".join(lines) + "\n")
     print(f"inputs.local: wrote {inputs_local}")
