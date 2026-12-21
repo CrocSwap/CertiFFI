@@ -201,7 +201,6 @@ CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/CT
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/CTKernel/Gen/CtTableSelectCT0.lean	9fcb632b63c0d18b28051442fd372077227c7508ffbea6b73026e738c2f8117d
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/CTKernel/Gen/CtTableSelectCT1.lean	56ca4c86834004cfa154f9283f733a61e027271e9fc121d4abcfaefa44817967
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/CTKernel/Gen/CtTableSelectRegion.lean	279099b33663ef7781eb01929bdc99278e4d6cbb91a19a1cd9035f2d8c371a41
-CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Card/CTKernel/EntrySymbols.lean	3ee544774079ba72a1eb4f71e933017d468657cceb5a1a23c9458c229ed1141f
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Card/CTKernel/Gen/CtEcdsaAttempt.lean	531dd858a84c21724653dc373aee1f3b6da9f45f6453fd3f60ead792b52004ae
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Card/CTKernel/Gen/CtEcdsaSignEnvelope.lean	f752cb61ae86136152009a0ba296e873feea263a07b3b2702017dc52399fba86
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Card/CTKernel/Gen/CtEcdsaSignInner.lean	66dee6d564705462dcf306eb5ed54b246ea3d61dcc4bfc185edf08ce7887fab0

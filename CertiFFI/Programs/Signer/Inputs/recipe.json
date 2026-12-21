@@ -207,7 +207,6 @@
     "CertiFFI/Programs/Signer/Function/CTKernel/Gen/CtTableSelectCT0.lean",
     "CertiFFI/Programs/Signer/Function/CTKernel/Gen/CtTableSelectCT1.lean",
     "CertiFFI/Programs/Signer/Function/CTKernel/Gen/CtTableSelectRegion.lean",
-    "CertiFFI/Programs/Signer/Function/Card/CTKernel/EntrySymbols.lean",
     "CertiFFI/Programs/Signer/Function/Card/CTKernel/Gen/CtEcdsaAttempt.lean",
     "CertiFFI/Programs/Signer/Function/Card/CTKernel/Gen/CtEcdsaSignEnvelope.lean",
     "CertiFFI/Programs/Signer/Function/Card/CTKernel/Gen/CtEcdsaSignInner.lean",
