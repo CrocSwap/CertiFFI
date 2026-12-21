@@ -319,5 +319,146 @@ theorem orrMovG_val (g : Vector (BitVec 64) 31) (rm rd : BitVec 5) (lm : rm.toNa
   change 0#64 ||| (g[rm.toNat]'lm <<< (0 : Nat)) = _
   rw [BitVec.shiftLeft_zero, BitVec.zero_or]
 
+/-- 64-bit `storeData` over `onGpr g`. -/
+theorem storeData64_onGpr (g : Vector (BitVec 64) 31) (r : BitVec 5) (lr : r.toNat < 31) :
+    IsaWitness.Forms.Impl.LdstKit.storeData 64 r (onGpr g) = g[r.toNat]'lr := by
+  simp [IsaWitness.Forms.Impl.LdstKit.storeData, onGpr, Nat.ne_of_lt lr, lr]
+
+private theorem int_subrange_nat_63_0 (n : Nat) :
+    ArmFull.Functions.integer_subrange (n : Int) 63 0 = BitVec.ofNat 64 n := by
+  unfold ArmFull.Functions.integer_subrange Sail.BitVec.castWidth get_slice_int
+  simp only [↓reduceDIte, BitVec.extractLsb']
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_ofNat, BitVec.toNat_ofInt, Nat.shiftRight_eq_div_pow]
+  have h1 : ((n : Int) % (2 ^ (0 + 64 + 1) : Int)).toNat = n % 2 ^ 65 := by omega
+  change ((n : Int) % (2 ^ 65 : Int)).toNat / 2 ^ 0 % 2 ^ 64 = n % 2 ^ 64
+  rw [show ((n : Int) % (2 ^ 65 : Int)).toNat = n % 2 ^ 65 by omega]
+  omega
+
+private theorem int_subrange_nat_127_64 (n : Nat) :
+    ArmFull.Functions.integer_subrange (n : Int) 127 64 = BitVec.ofNat 64 (n / 2 ^ 64) := by
+  unfold ArmFull.Functions.integer_subrange Sail.BitVec.castWidth get_slice_int
+  simp only [↓reduceDIte, BitVec.extractLsb']
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_ofNat, BitVec.toNat_ofInt, Nat.shiftRight_eq_div_pow]
+  change ((n : Int) % (2 ^ 129 : Int)).toNat / 2 ^ 64 % 2 ^ 64 = n / 2 ^ 64 % 2 ^ 64
+  rw [show ((n : Int) % (2 ^ 129 : Int)).toNat = n % 2 ^ 129 by omega]
+  omega
+
+/-- 64-bit `mul xd, xn, xm` (`madd xd, xn, xm, xzr`) over `g`. -/
+theorem mulG_val (g : Vector (BitVec 64) 31) (rn rm rd : BitVec 5)
+    (ln : rn.toNat < 31) (lm : rm.toNat < 31) :
+    mulVal (Multiply.Madd.op ⟨1#1, rm, 31#5, rn, rd⟩)
+      (Multiply.Madd.operands ⟨1#1, rm, 31#5, rn, rd⟩) g =
+      (g[rn.toNat]'ln) * (g[rm.toNat]'lm) := by
+  unfold mulVal Multiply.Madd.op Multiply.Madd.operands
+  simp only [beq_self_eq_true, Bool.false_eq_true, ↓reduceIte,
+    rd64G_eq g rn ln, rd64G_eq g rm lm]
+  have hzr : rd64G 31#5 g = 0#64 := by unfold rd64G; simp
+  rw [hzr]
+  simp only [BitVec.toNat_ofNat, Nat.zero_mod, Int.natCast_zero, Int.zero_add,
+    ← Int.natCast_mul, int_subrange_nat_63_0]
+  apply BitVec.eq_of_toNat_eq
+  simp [BitVec.toNat_mul]
+
+/-- 64-bit `umulh xd, xn, xm` over `g`. -/
+theorem umulhG_val (g : Vector (BitVec 64) 31) (rn rm rd : BitVec 5)
+    (ln : rn.toNat < 31) (lm : rm.toNat < 31) :
+    mulVal (Multiply.Umulh.op ⟨rm, rn, rd⟩)
+      (Multiply.Umulh.operands ⟨rm, rn, rd⟩) g =
+      BitVec.ofNat 64 (((g[rn.toNat]'ln).toNat * (g[rm.toNat]'lm).toNat) / 2 ^ 64) := by
+  unfold mulVal Multiply.Umulh.op Multiply.Umulh.operands
+  simp only [↓reduceIte, rd64G_eq g rn ln, rd64G_eq g rm lm,
+    ← Int.natCast_mul, int_subrange_nat_127_64]
+
+/-- 64-bit `subs xd, xn, xm` (`cmp xn, xm` when `rd = 31`) carry flag: `C = 1 ↔ xm ≤ xn`. -/
+theorem subsShiftG_c (g : Vector (BitVec 64) 31) (rn rm rd : BitVec 5)
+    (ln : rn.toNat < 31) (lm : rm.toNat < 31) :
+    Sail.BitVec.extractLsb
+      (AddSubShift.result true true ⟨1#1, 0#2, rm, 0#6, rn, rd⟩ (onGpr g)).2 1 1 =
+      (if (g[rm.toNat]'lm).toNat ≤ (g[rn.toNat]'ln).toNat then 1#1 else 0#1) := by
+  unfold AddSubShift.result
+  simp only [↓reduceIte, AddSubShift.rd64, onGpr,
+    Nat.ne_of_lt ln, Nat.ne_of_lt lm, Vector.getElem?_eq_getElem ln, Vector.getElem?_eq_getElem lm,
+    Option.getD_some, BitVec.toNat_ofNat, Nat.zero_mod, AddSubShift.decShift,
+    AddSubImm.opnd2]
+  change Sail.BitVec.extractLsb
+    (ArmFull.Functions.AddWithCarry (g[rn.toNat]'ln) (~~~((g[rm.toNat]'lm) <<< (0 : Nat))) 1#1).2 1 1 = _
+  rw [BitVec.shiftLeft_zero]
+  have h := (awc_sub64_cz (g[rn.toNat]'ln) (g[rm.toNat]'lm)).2.1
+  rw [h]; rfl
+
+/-- `cinc xd, xn, cc` (`csinc xd, xn, xn, hs`, cond = `2#4`) on `snapRegs`. -/
+theorem csincG_cc_val (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
+    (fl : BitVec 4) (rn rd : BitVec 5) (ln : rn.toNat < 31) :
+    selectU true false (Conditional.Csinc.operands ⟨1#1, rn, 2#4, rn, rd⟩) (snapRegs pc g sp fl) =
+    if Sail.BitVec.extractLsb fl 1 1 = 0#1 then g[rn.toNat]'ln + 1#64 else g[rn.toNat]'ln := by
+  unfold selectU Conditional.selectValue holdsU
+  simp only [Conditional.Csinc.operands, snapRegs, ↓reduceIte, AddSubShift.rd64,
+    Nat.ne_of_lt ln, Vector.getElem?_eq_getElem ln, Option.getD_some,
+    Conditional.alter]
+  have hcond : ∀ p : ProcState, Conditional.holds 2#4 p = (if p.C = 1#1 then true else false) := by
+    intro p; rw [KitL1.holds_nzcv]
+    rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
+      rcases bit1 p.C with hc | hc <;> rcases bit1 p.V with hv | hv <;>
+      rw [hn, hz, hc, hv] <;> decide
+  rw [hcond]
+  rcases bit1 (Sail.BitVec.extractLsb fl 1 1) with h0 | h1
+  · rw [h0]; simp [onGpr, gprVec, AddSubImm.opnd2, Sail.BitVec.addInt]
+  · rw [h1]; simp [onGpr, gprVec]
+
+/-- `cset wd, cc` (`csinc wd, wzr, wzr, hs`, cond = `2#4`) on `snapRegs`. -/
+theorem csinc32G_cc_xzr_val (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
+    (fl : BitVec 4) (rd : BitVec 5) :
+    selectU true false (Conditional.Csinc.operands ⟨0#1, 31#5, 2#4, 31#5, rd⟩) (snapRegs pc g sp fl) =
+    if Sail.BitVec.extractLsb fl 1 1 = 0#1 then 1#64 else 0#64 := by
+  unfold selectU Conditional.selectValue holdsU
+  simp only [Conditional.Csinc.operands, snapRegs, ↓reduceIte,
+    show ((0#1 : BitVec 1) == 1#1) = false by decide, Bool.false_eq_true,
+    AddSubShift.rd32, show (31#5 : BitVec 5).toNat = 31 by decide,
+    Conditional.alter, Sail.BitVec.zeroExtend]
+  have hcond : ∀ p : ProcState, Conditional.holds 2#4 p = (if p.C = 1#1 then true else false) := by
+    intro p; rw [KitL1.holds_nzcv]
+    rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
+      rcases bit1 p.C with hc | hc <;> rcases bit1 p.V with hv | hv <;>
+      rw [hn, hz, hc, hv] <;> decide
+  rw [hcond]
+  rcases bit1 (Sail.BitVec.extractLsb fl 1 1) with h0 | h1
+  · simp [h0, AddSubImm.opnd2, Sail.BitVec.addInt]
+  · simp [h1]
+
+/-- `csel xd, xn, xzr, cc` (cond = `3#4`) on `snapRegs`. -/
+theorem cselG_cc_xzr_val (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
+    (fl : BitVec 4) (rn rd : BitVec 5) (ln : rn.toNat < 31) :
+    selectU false false (Conditional.Csel.operands ⟨1#1, 31#5, 3#4, rn, rd⟩) (snapRegs pc g sp fl) =
+    if Sail.BitVec.extractLsb fl 1 1 = 0#1 then g[rn.toNat]'ln else 0#64 := by
+  unfold selectU Conditional.selectValue holdsU
+  simp only [Conditional.Csel.operands, snapRegs, beq_self_eq_true, ↓reduceIte, AddSubShift.rd64,
+    Nat.ne_of_lt ln, Vector.getElem?_eq_getElem ln, Option.getD_some,
+    show (31#5 : BitVec 5).toNat = 31 by decide,
+    onGpr, gprVec, Conditional.alter, AddSubImm.opnd2]
+  have hcond : ∀ p : ProcState, Conditional.holds 3#4 p = (if p.C = 0#1 then true else false) := by
+    intro p; rw [KitL1.holds_nzcv]
+    rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
+      rcases bit1 p.C with hc | hc <;> rcases bit1 p.V with hv | hv <;>
+      rw [hn, hz, hc, hv] <;> decide
+  rw [hcond]
+  rcases bit1 (Sail.BitVec.extractLsb fl 1 1) with h0 | h0 <;> simp [h0]
+
+/-- `adcs xd, xn, xzr` via `carryVal`. -/
+theorem adcsG_xn_xzr_val_c (g : Vector (BitVec 64) 31) (c : BitVec 1)
+    (rn rd : BitVec 5) (ln : rn.toNat < 31) :
+    let r := carryVal false (AddSubCarry.Adcs.operands ⟨1#1, 31#5, rn, rd⟩) g c
+    r.1 = g[rn.toNat]'ln + (if c = 1#1 then 1#64 else 0#64) ∧
+    Sail.BitVec.extractLsb r.2 1 1 = adcCarry64 (g[rn.toNat]'ln) 0#64 c := by
+  unfold carryVal AddSubCarry.Adcs.operands
+  simp only [beq_self_eq_true, ↓reduceIte, rd64G_eq g rn ln]
+  have hzr : rd64G 31#5 g = 0#64 := by unfold rd64G; simp
+  rw [hzr]
+  have h := awc_adc64_c (g[rn.toNat]'ln) 0#64 c
+  refine ⟨?_, h.2⟩
+  simp only [AddSubImm.opnd2, Bool.false_eq_true, ↓reduceIte]; rw [h.1, BitVec.add_zero]
+  rcases bit1 c with rfl | rfl <;> simp
+
 end CertiFFI.Programs.Signer.Function.CTKernel.Scalar.SnapEval
 end
