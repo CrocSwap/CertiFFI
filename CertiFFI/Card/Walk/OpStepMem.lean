@@ -1,0 +1,604 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Walk.OpStep
+public import CertiFFI.Card.Walk.LoadImm
+public import CertiFFI.Card.Walk.WriteU
+public import CertiFFI.Card.Walk.Unscaled
+public import CertiFFI.Card.Walk.UnscaledStore
+public import CertiFFI.Card.Walk.PairOff
+public import CertiFFI.Card.Walk.Pair32.LdpW
+public import CertiFFI.Card.Walk.WritePair
+public import CertiFFI.Card.Walk.StpPre
+public import CertiFFI.Card.Walk.LdpPost
+public import CertiFFI.Card.Walk.LoadPost
+public import CertiFFI.Card.Walk.StorePost
+public import CertiFFI.Card.Walk.Read
+
+/-! Generic `Region.Contract` single-step lifters for memory instructions (`LDR`, `STR`, `LDUR`,
+`STUR`, `LDP` X, `STP` X/W, `STP` pre-index, `LDP` post-index) over `OpStep.atState` (D2936 Step 1). -/
+
+@[expose] public noncomputable section
+namespace CertiFFI.Card.Walk.OpStep
+open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Deploy
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.UserView
+open CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Walk
+open CertiFFI.Card.Walk.Region
+open KitMem S3Rebuild S3RebuildCfg SvebM1b CycleKeepsUser
+open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
+open IsaWitness.Forms.Impl.Forms.LoadStore
+open IsaWitness.Forms.Impl.LdstKit (dbytes pbytes2 storeData loadVal)
+open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
+set_option autoImplicit false
+attribute [local instance] SveV1Closed.step_StepFacts
+
+theorem bytes_of_readOK {s₀ s : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64} {n : Nat} {d : BitVec (n * 8)}
+    (hSt : atState s₀ g sp fl V s) (read : ReadOK s₀ V b n d) :
+    ∀ j < n, el0ReadByte? (seeReset s) (b + BitVec.ofNat 64 j) = some (d.extractLsb' (8 * j) 8) := by
+  intro j hj
+  rw [hSt.2.2.2.2 _ (Untagged.of_lt ?_)]
+  · exact read.bytes j hj
+  have bound := read.low
+  rw [BitVec.toNat_add, BitVec.toNat_ofNat]
+  omega
+
+theorem loadView_of_atState {code : Text} {s₀ s : State} {pc : BitVec 64} {w : BitVec 32}
+    {g : Vector (BitVec 64) 31} {sp : BitVec 64} {fl : Option (BitVec 4)} {V : Bytes}
+    {see : Int} {dsz : Nat} {rn : BitVec 5} {off b : BitVec 64}
+    {d : BitVec (dbytes dsz * 8)}
+    (cur : Cursor code s pc w) (hw : Continues w) (nr : CardNoRetry.NonRaiserWord w = true)
+    (hSt : atState s₀ g sp fl V s)
+    (addr : baseOf g sp rn + off = b) (hsp : stackOK sp rn)
+    (sz : Table.Width (dbytes dsz)) (read : ReadOK s₀ V b (dbytes dsz) d)
+    (al : Mem.Store.isAligned b (dbytes dsz) = true) :
+    LoadView s w see dsz rn off d := by
+  refine ⟨nr, formAvoidsOkPL_append_left hw.av, ?_, cur.sep,
+    by rw [hSt.2.2.1]; exact hsp, sz,
+    by rw [baseVal_of_atState hSt, addr]; exact bytes_of_readOK hSt read,
+    by rw [baseVal_of_atState hSt, addr]; exact fun j hj => hSt.1.normal (read.normal j hj),
+    by rw [baseVal_of_atState hSt, addr]; exact read.low,
+    by rw [baseVal_of_atState hSt, addr]; exact al⟩
+  rintro u ⟨f, draw, reach⟩
+  obtain ⟨_, _, _, B⟩ := cur.ready.start
+  exact site_bti IsaWitness.Export.S4.s4_fetchInstr see B.H reach cur.bt
+
+theorem writeGuard_of_atState {code : Text} {s₀ s : State} {pc : BitVec 64} {w : BitVec 32}
+    {g : Vector (BitVec 64) 31} {sp : BitVec 64} {fl : Option (BitVec 4)} {V : Bytes}
+    {rn : BitVec 5} {v b : BitVec 64} {n : Nat}
+    (cur : Cursor code s pc w) (hw : Continues w) (nr : CardNoRetry.NonRaiserWord w = true)
+    (hSt : atState s₀ g sp fl V s)
+    (addr : v = b) (hsp : stackOK sp rn) (sz : Table.Width n)
+    (access : StoreAccess s₀ b n) (al : Mem.Store.isAligned b n = true) :
+    WriteGuard s w rn v n := by
+  subst v
+  have ok := access.carry hSt.1
+  exact ⟨nr, formAvoidsOkPL_append_left hw.av, cur.bt, cur.small, cur.sep,
+    ok.alias, by rw [hSt.2.2.1]; exact hsp, ok.wr, al, sz, ok.low⟩
+
+theorem ldpView_of_atState {code : Text} {s₀ s : State} {pc : BitVec 64} {w : BitVec 32}
+    {g : Vector (BitVec 64) 31} {sp : BitVec 64} {fl : Option (BitVec 4)} {V : Bytes}
+    {b lo hi : BitVec 64}
+    (cur : Cursor code s pc w) (hSt : atState s₀ g sp fl V s)
+    (read : ReadOK s₀ V b 16 (pair16 lo hi)) :
+    LineCert.LdpView b lo hi (seeReset s) :=
+  ⟨cur.sep, bytes_of_readOK hSt read, fun j hj => hSt.1.normal (read.normal j hj), read.low⟩
+
+private theorem patch_bytes_of_store {va : BitVec 64} {n : Nat} {v : BitVec (n * 8)}
+    {V : Bytes} {s t : State}
+    (hlow : va.toNat + n ≤ 2 ^ 55)
+    (hView : ∀ q, Untagged q → el0ReadByte? (seeReset s) q = V q)
+    (hBytes : ∀ j < n, el0ReadByte? t (va + BitVec.ofNat 64 j) = some (v.extractLsb' (8 * j) 8))
+    (hFrame : ∀ q : BitVec 64, q.getLsbD 55 = false → ¬ InFoot va n q →
+      el0ReadByte? t q = el0ReadByte? (seeReset s) q) :
+    ∀ q, Untagged q → el0ReadByte? (seeReset t) q =
+      patch V va n (fun j => v.extractLsb' (8 * j) 8) q := by
+  intro q hq
+  rw [Site.el0ReadByte_seeReset]
+  unfold patch
+  by_cases hIn : (q - va).toNat < n
+  · rw [ite_eq_left_iff.mpr (fun h => absurd hIn h)]
+    have hqEq : va + BitVec.ofNat 64 (q - va).toNat = q := by
+      rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]; bv_omega
+    have hbyte := hBytes (q - va).toNat hIn
+    rw [hqEq] at hbyte
+    exact hbyte
+  · rw [ite_eq_right_iff.mpr (fun h => absurd h hIn)]
+    have hNotIn : ¬ InFoot va n q := by
+      rintro ⟨j, hj, hteq⟩
+      have huj : Untagged (va + BitVec.ofNat 64 j) := Untagged.of_lt (by
+        rw [BitVec.toNat_add, BitVec.toNat_ofNat]; omega)
+      have hqEq : q = va + BitVec.ofNat 64 j := by
+        have h1 : untag q = q := untag_of_lt (by unfold Untagged at hq; omega)
+        have h2 : untag (va + BitVec.ofNat 64 j) = va + BitVec.ofNat 64 j :=
+          untag_of_lt (by unfold Untagged at huj; omega)
+        rw [← h1, ← h2]; exact hteq
+      apply hIn
+      rw [hqEq]
+      have hsub : va + BitVec.ofNat 64 j - va = BitVec.ofNat 64 j := by bv_omega
+      rw [hsub, BitVec.toNat_ofNat]
+      exact Nat.lt_of_le_of_lt (Nat.mod_le j (2 ^ 64)) hj
+    rw [hFrame q hq.low hNotIn]
+    exact hView q hq
+
+/-! ## Concrete Memory `Op` → `Region.Contract` wrappers -/
+
+theorem stepLdrU {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : LdrImmU.Fields) (d : BitVec (dbytes (LdrImmU.dsz x) * 8))
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some LdrImmU.form)
+    (enc : LdrImmU.encode x = w)
+    (rt : x.Rt.toNat ≠ 31)
+    (addr : baseOf g sp x.Rn + LdrImmU.offset x = b)
+    (hsp : stackOK sp x.Rn)
+    (sz : Table.Width (dbytes (LdrImmU.dsz x)))
+    (read : ReadOK s₀ V b (dbytes (LdrImmU.dsz x)) d)
+    (al : Mem.Store.isAligned b (dbytes (LdrImmU.dsz x)) = true) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds x.Rt.toNat
+        (loadVal (LdrImmU.dsz x) (LdrImmU.regsz x) false (Sail.BitVec.castWidth d))) sp fl V) :=
+  contractOfLoad good det mem nextMem hw hnext fun _ _ cur hSt =>
+    ldr cur.ready x cf enc rt d (loadView_of_atState cur hw nr hSt addr hsp sz read al)
+
+theorem stepLdur {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : Ldur.Fields) (d : BitVec (dbytes (Ldur.dsz x) * 8))
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some Ldur.form)
+    (enc : Ldur.encode x = w)
+    (rt : x.Rt.toNat ≠ 31)
+    (addr : baseOf g sp x.Rn + Ldur.offset x = b)
+    (hsp : stackOK sp x.Rn)
+    (sz : Table.Width (dbytes (Ldur.dsz x)))
+    (read : ReadOK s₀ V b (dbytes (Ldur.dsz x)) d)
+    (al : Mem.Store.isAligned b (dbytes (Ldur.dsz x)) = true) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds x.Rt.toNat
+        (loadVal (Ldur.dsz x) (Ldur.regsz x) false (Sail.BitVec.castWidth d))) sp fl V) :=
+  contractOfLoad good det mem nextMem hw hnext fun _ _ cur hSt =>
+    ldur cur.ready x cf enc rt cur.bt d (loadView_of_atState cur hw nr hSt addr hsp sz read al)
+
+theorem stepStrU {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : StrImmU.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some StrImmU.form)
+    (enc : StrImmU.encode x = w)
+    (addr : baseOf g sp x.Rn + StrImmU.offset x = b)
+    (hsp : stackOK sp x.Rn)
+    (sz : Table.Width (dbytes (StrImmU.dsz x)))
+    (wr : WriteOK E s₀ b (dbytes (StrImmU.dsz x)))
+    (al : Mem.Store.isAligned b (dbytes (StrImmU.dsz x)) = true) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ g sp fl (patch V b (dbytes (StrImmU.dsz x))
+        (fun j => (Sail.BitVec.castWidth (m := dbytes (StrImmU.dsz x) * 8)
+          (storeData (StrImmU.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+  contractOfStore good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
+    have hva : KitStore.storeVAB x.Rn (StrImmU.offset x) s.regs = b := by
+      change KitLdpPost.baseVal x.Rn s.regs + StrImmU.offset x = b
+      rw [baseVal_of_atState hSt, addr]
+    obtain ⟨t, hc, hel, wp⟩ := strU cur.ready x cf enc
+      (writeGuard_of_atState cur hw nr hSt hva hsp sz wr.access al)
+    rw [hva, storeData_of_atState hSt] at wp
+    exact ⟨t, hc, hel, wp⟩
+
+theorem stepStur {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : Stur.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some Stur.form)
+    (enc : Stur.encode x = w)
+    (addr : baseOf g sp x.Rn + Stur.offset x = b)
+    (hsp : stackOK sp x.Rn)
+    (sz : Table.Width (dbytes (Stur.dsz x)))
+    (wr : WriteOK E s₀ b (dbytes (Stur.dsz x)))
+    (al : Mem.Store.isAligned b (dbytes (Stur.dsz x)) = true) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ g sp fl (patch V b (dbytes (Stur.dsz x))
+        (fun j => (Sail.BitVec.castWidth (m := dbytes (Stur.dsz x) * 8)
+          (storeData (Stur.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+  contractOfStore good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
+    have hva : KitStore.storeVAB x.Rn (Stur.offset x) s.regs = b := by
+      change KitLdpPost.baseVal x.Rn s.regs + Stur.offset x = b
+      rw [baseVal_of_atState hSt, addr]
+    obtain ⟨t, hc, hel, wp⟩ := stur cur.ready x cf enc
+      (writeGuard_of_atState cur hw nr hSt hva hsp sz wr.access al)
+    rw [hva, storeData_of_atState hSt] at wp
+    exact ⟨t, hc, hel, wp⟩
+
+theorem stepLdpX {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b lo hi : BitVec 64}
+    (x : LdpOffset.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some LdpOffset.form)
+    (enc : LdpOffset.encode x = w)
+    (sf : x.sf = 1#1) (ov : LdpOffset.ovLDP x = false)
+    (rt : x.Rt.toNat ≠ 31) (rt2 : x.Rt2.toNat ≠ 31)
+    (addr : baseOf g sp x.Rn + LdpOffset.offset x = b)
+    (hsp : stackOK sp x.Rn)
+    (read : ReadOK s₀ V b 16 (pair16 lo hi)) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ ((g.setIfInBounds x.Rt.toNat lo).setIfInBounds x.Rt2.toNat hi) sp fl V) := by
+  intro s hAt hSt
+  obtain ⟨atPC, w', mem', cur'⟩ := hAt
+  have heq : w' = w := det pc w' w mem' mem
+  subst heq
+  obtain ⟨t, _, _, r⟩ := pairOff (x := x) (lo := lo) (hi := hi) cur'.ready
+    ⟨cf, enc, sf, ov, rt, rt2, nr, formAvoidsOkPL_append_left hw.av, cur'.bt,
+      by rw [hSt.2.2.1]; exact hsp,
+      by rw [baseVal_of_atState hSt, addr]; exact ldpView_of_atState cur' hSt read⟩
+  have hp : t.regs._PC = nextPC := by rw [r.pc, atPC, hnext]
+  obtain ⟨run, hAt'⟩ := stepNoWrite good mem nextMem atPC cur' hw r.cycle hp
+    r.extra r.vec (fun q hq => r.frame q hq)
+  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_, ?_, ?_⟩
+  · rw [r.gpr, hSt.2.1]
+  · rw [r.sp, hSt.2.2.1]
+  · exact flagsMatch_of_eq hSt.2.2.2.1
+      r.flags.1 r.flags.2.1 r.flags.2.2.1 r.flags.2.2.2
+  · intro q hq
+    rw [Site.el0ReadByte_seeReset, r.frame q hq.low]
+    exact hSt.2.2.2.2 q hq
+
+theorem ldpWView_of_atState {code : Text} {s₀ s : State} {pc : BitVec 64} {w : BitVec 32}
+    {g : Vector (BitVec 64) 31} {sp : BitVec 64} {fl : Option (BitVec 4)} {V : Bytes}
+    {b : BitVec 64} {lo hi : BitVec 32}
+    (cur : Cursor code s pc w) (hSt : atState s₀ g sp fl V s)
+    (read : ReadOK s₀ V b 8 (Pair32.pair8 lo hi)) :
+    Pair32.LdpWView b lo hi (seeReset s) :=
+  ⟨cur.sep, bytes_of_readOK hSt read, fun j hj => hSt.1.normal (read.normal j hj), read.low⟩
+
+theorem stepLdpW {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64} {lo hi : BitVec 32}
+    (x : LdpOffset.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some LdpOffset.form)
+    (enc : LdpOffset.encode x = w)
+    (sf : x.sf = 0#1) (ov : LdpOffset.ovLDP x = false)
+    (rt : x.Rt.toNat ≠ 31) (rt2 : x.Rt2.toNat ≠ 31)
+    (addr : baseOf g sp x.Rn + LdpOffset.offset x = b)
+    (hsp : stackOK sp x.Rn)
+    (read : ReadOK s₀ V b 8 (Pair32.pair8 lo hi)) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ ((g.setIfInBounds x.Rt.toNat (Sail.BitVec.zeroExtend lo 64)).setIfInBounds
+        x.Rt2.toNat (Sail.BitVec.zeroExtend hi 64)) sp fl V) := by
+  intro s hAt hSt
+  obtain ⟨atPC, w', mem', cur'⟩ := hAt
+  have heq : w' = w := det pc w' w mem' mem
+  subst heq
+  obtain ⟨t, _, _, r⟩ := Pair32.pairOffW (x := x) (lo := lo) (hi := hi) cur'.ready
+    ⟨cf, enc, sf, ov, rt, rt2, nr, formAvoidsOkPL_append_left hw.av, cur'.bt,
+      by rw [hSt.2.2.1]; exact hsp,
+      by rw [baseVal_of_atState hSt, addr]; exact ldpWView_of_atState cur' hSt read⟩
+  have hp : t.regs._PC = nextPC := by rw [r.pc, atPC, hnext]
+  obtain ⟨run, hAt'⟩ := stepNoWrite good mem nextMem atPC cur' hw r.cycle hp
+    r.extra r.vec (fun q hq => r.frame q hq)
+  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_,
+    flagsMatch_of_eq hSt.2.2.2.1 r.flags.1 r.flags.2.1 r.flags.2.2.1 r.flags.2.2.2, ?_⟩
+  · rw [r.gpr, hSt.2.1]
+  · rw [r.sp, hSt.2.2.1]
+  · intro q hq
+    rw [Site.el0ReadByte_seeReset, r.frame q hq.low]
+    exact hSt.2.2.2.2 q hq
+
+theorem stepStpX {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : StpOffset.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some StpOffset.form)
+    (enc : StpOffset.encode x = w)
+    (sf : x.sf = 1#1) (ov : StpOffset.ovST x = false)
+    (addr : baseOf g sp x.Rn + StpOffset.offset x = b)
+    (hsp : stackOK sp x.Rn)
+    (wr : WriteOK E s₀ b 16)
+    (al : Mem.Store.isAligned b 16 = true) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ g sp fl (patch V b 16 (fun j =>
+        (KitStp.stpLE (storeData 64 x.Rt (KitL1.onGpr g))
+          (storeData 64 x.Rt2 (KitL1.onGpr g))).extractLsb' (8 * j) 8))) := by
+  intro s hAt hSt
+  obtain ⟨atPC, w', mem', cur'⟩ := hAt
+  have heq : w' = w := det pc w' w mem' mem
+  subst heq
+  have hva : pairVa x s = b := by unfold pairVa; rw [baseVal_of_atState hSt, addr]
+  obtain ⟨t, _, _, r, hfl⟩ := stpOffF cur'.ready x cf enc sf ov
+    (writeGuard_of_atState cur' hw nr hSt hva hsp (.inr (.inr (.inr (.inr rfl)))) wr.access al)
+  rw [hva, storeData_of_atState hSt, storeData_of_atState hSt] at r
+  have hp : t.regs._PC = nextPC := by rw [r.pc, atPC, hnext]
+  obtain ⟨run, hAt'⟩ := stepWrite good mem nextMem atPC cur' hw r.cycle hp
+    r.extra r.vec r.frame wr.inW
+  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_,
+    flagsMatch_of_eq hSt.2.2.2.1 hfl.1 hfl.2.1 hfl.2.2.1 hfl.2.2.2, ?_⟩
+  · rw [r.gpr, hSt.2.1]
+  · rw [r.sp, hSt.2.2.1]
+  · exact patch_bytes_of_store wr.access.low hSt.2.2.2.2 r.bytes r.frame
+
+theorem stepStpW {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : StpOffset.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some StpOffset.form)
+    (enc : StpOffset.encode x = w)
+    (sf : x.sf = 0#1) (ov : StpOffset.ovST x = false)
+    (addr : baseOf g sp x.Rn + StpOffset.offset x = b)
+    (hsp : stackOK sp x.Rn)
+    (wr : WriteOK E s₀ b 8)
+    (al : Mem.Store.isAligned b 8 = true) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ g sp fl (patch V b 8 (fun j =>
+        (KitStp.stpLEW (storeData 32 x.Rt (KitL1.onGpr g))
+          (storeData 32 x.Rt2 (KitL1.onGpr g))).extractLsb' (8 * j) 8))) := by
+  intro s hAt hSt
+  obtain ⟨atPC, w', mem', cur'⟩ := hAt
+  have heq : w' = w := det pc w' w mem' mem
+  subst heq
+  have hva : pairVa x s = b := by unfold pairVa; rw [baseVal_of_atState hSt, addr]
+  obtain ⟨t, _, _, r, hfl⟩ := stpOffWF cur'.ready x cf enc sf ov
+    (writeGuard_of_atState cur' hw nr hSt hva hsp (.inr (.inr (.inr (.inl rfl)))) wr.access al)
+  rw [hva, storeData_of_atState hSt, storeData_of_atState hSt] at r
+  have hp : t.regs._PC = nextPC := by rw [r.pc, atPC, hnext]
+  obtain ⟨run, hAt'⟩ := stepWrite good mem nextMem atPC cur' hw r.cycle hp
+    r.extra r.vec r.frame wr.inW
+  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_,
+    flagsMatch_of_eq hSt.2.2.2.1 hfl.1 hfl.2.1 hfl.2.2.1 hfl.2.2.2, ?_⟩
+  · rw [r.gpr, hSt.2.1]
+  · rw [r.sp, hSt.2.2.1]
+  · exact patch_bytes_of_store wr.access.low hSt.2.2.2.2 r.bytes r.frame
+
+theorem stepStpPre {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : StpPre.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some StpPre.form)
+    (enc : StpPre.encode x = w)
+    (sf : x.sf = 1#1) (ov : StpPre.ovST x = false) (stack : x.Rn = 31#5)
+    (addr : sp + StpPre.offset x = b)
+    (hsp : (sp != ArmFull.Functions.Align_bits sp 16) = false)
+    (wr : WriteOK E s₀ b 16)
+    (al : Mem.Store.isAligned b 16 = true) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ g b none (patch V b 16 (fun j =>
+        (KitStp.stpLE (storeData 64 x.Rt (KitL1.onGpr g))
+          (storeData 64 x.Rt2 (KitL1.onGpr g))).extractLsb' (8 * j) 8))) := by
+  intro s hAt hSt
+  obtain ⟨atPC, w', mem', cur'⟩ := hAt
+  have heq : w' = w := det pc w' w mem' mem
+  subst heq
+  have hva : pairAddr s x = b := by
+    unfold pairAddr
+    rw [baseVal_of_atState hSt, baseOf, stack]
+    exact addr
+  have ok := wr.access.carry hSt.1
+  obtain ⟨t, _, _, r⟩ := stpPre cur'.ready (x := x)
+    ⟨cf, enc, sf, ov, stack, nr, formAvoidsOkPL_append_left hw.av, cur'.bt, cur'.small,
+      cur'.sep, by rw [hva]; exact ok.alias, by rw [hSt.2.2.1]; exact hsp,
+      by rw [hva]; exact ok.wr, by rw [hva]; exact al, by rw [hva]; exact ok.low⟩
+  have hp : t.regs._PC = nextPC := by rw [r.pc, atPC, hnext]
+  have hsp' : t.regs.SP_EL0 = b := by rw [r.sp, hva]
+  have hfr : ∀ q : BitVec 64, q.getLsbD 55 = false → ¬ InFoot b 16 q →
+      el0ReadByte? t q = el0ReadByte? (seeReset s) q := by
+    intro q hq hnot; exact r.frame q hq (by rw [hva]; exact hnot)
+  have hby : ∀ j < 16, el0ReadByte? t (b + BitVec.ofNat 64 j) =
+      some ((KitStp.stpLE (storeData 64 x.Rt (KitL1.onGpr g))
+        (storeData 64 x.Rt2 (KitL1.onGpr g))).extractLsb' (8 * j) 8) := by
+    intro j hj
+    have hb := r.bytes j hj
+    rw [hva, storeData_of_atState hSt, storeData_of_atState hSt] at hb
+    exact hb
+  obtain ⟨run, hAt'⟩ := stepWrite good mem nextMem atPC cur' hw r.cycle hp
+    r.extra r.vec hfr wr.inW
+  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, hsp', trivial, ?_⟩
+  · rw [r.gpr, hSt.2.1]
+  · exact patch_bytes_of_store wr.access.low hSt.2.2.2.2 hby hfr
+
+theorem stepLdpPost {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {lo hi : BitVec 64}
+    (x : LdpPost.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some LdpPost.form)
+    (enc : LdpPost.encode x = w)
+    (sf : x.sf = 1#1) (wb : LdpPost.ovWB x = false) (ov : LdpPost.ovLDP x = false)
+    (stack : x.Rn = 31#5) (rt : x.Rt.toNat ≠ 31) (rt2 : x.Rt2.toNat ≠ 31)
+    (hsp : (sp != ArmFull.Functions.Align_bits sp 16) = false)
+    (read : ReadOK s₀ V sp 16 (pair16 lo hi)) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ ((g.setIfInBounds x.Rt.toNat lo).setIfInBounds x.Rt2.toNat hi)
+        (sp + LdpPost.offset x) none V) := by
+  intro s hAt hSt
+  obtain ⟨atPC, w', mem', cur'⟩ := hAt
+  have heq : w' = w := det pc w' w mem' mem
+  subst heq
+  obtain ⟨t, _, _, r⟩ := ldpPost cur'.ready (x := x) (lo := lo) (hi := hi)
+    ⟨cf, enc, sf, wb, ov, stack, rt, rt2, nr, formAvoidsOkPL_append_left hw.av, cur'.bt,
+      cur'.small, by rw [hSt.2.2.1]; exact hsp, by rw [hSt.2.2.1]; exact ldpView_of_atState cur' hSt read⟩
+  have hp : t.regs._PC = nextPC := by rw [r.pc, atPC, hnext]
+  obtain ⟨run, hAt'⟩ := stepNoWrite good mem nextMem atPC cur' hw r.cycle hp
+    r.extra r.vec (fun q hq => r.frame q hq)
+  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_, trivial, ?_⟩
+  · rw [r.gpr, hSt.2.1]
+  · rw [r.sp, hSt.2.2.1]
+  · intro q hq
+    rw [Site.el0ReadByte_seeReset, r.frame q hq.low]
+    exact hSt.2.2.2.2 q hq
+
+private theorem ldrPost_shape (x : LdrImmPost.Fields)
+    (hov : LdrImmPost.overlap x = false) (real : Type) [Sail.SailReal real] :
+    ∀ c ∈ LdrImmPost.data.cases, ∃ b : Bool,
+      c.prog real x = IsaWitness.Forms.Impl.BtiStep.decodePrefix
+        LdrImmPost.form.seeIndex [4465, 4466, 4467]
+        (IsaWitness.Forms.Impl.EodCases.eodW b (KitLoadPost.loadWbProg 4463 4464
+          (LdrImmPost.dsz x) (LdrImmPost.regsz x) false x.Rn x.Rt
+          (LdrImmPost.offset x) true true)) := by
+  intro c hc
+  rcases List.mem_cons.1 hc with rfl | hc1
+  · exact ⟨false, by simp [IsaWitness.Forms.Impl.EodCases.caseB, LdrImmPost.D,
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapLD, hov, KitLoadPost.loadWbProg]⟩
+  rcases List.mem_cons.1 hc1 with rfl | hc2
+  · exact ⟨true, by simp [IsaWitness.Forms.Impl.EodCases.caseB, LdrImmPost.D,
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapLD, hov, KitLoadPost.loadWbProg]⟩
+  · cases hc2
+
+private theorem strPost_shape (x : StrImmPost.Fields)
+    (hov : StrImmPost.overlap x = false) (real : Type) [Sail.SailReal real] :
+    ∀ c ∈ StrImmPost.data.cases, ∃ b : Bool,
+      c.prog real x = IsaWitness.Forms.Impl.BtiStep.decodePrefix
+        StrImmPost.form.seeIndex [4519, 4520, 4521]
+        (IsaWitness.Forms.Impl.EodCases.eodW b (KitStorePost.storeWbProg 4463 4464
+          (StrImmPost.dsz x) x.Rn x.Rt (StrImmPost.offset x) true true)) := by
+  intro c hc
+  rcases List.mem_cons.1 hc with rfl | hc1
+  · exact ⟨false, by simp [IsaWitness.Forms.Impl.EodCases.caseB, StrImmPost.D,
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapST, hov, KitStorePost.storeWbProg]⟩
+  rcases List.mem_cons.1 hc1 with rfl | hc2
+  · exact ⟨true, by simp [IsaWitness.Forms.Impl.EodCases.caseB, StrImmPost.D,
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapST, hov, KitStorePost.storeWbProg]⟩
+  · cases hc2
+
+theorem loadWbView_of_atState {code : Text} {s₀ s : State} {pc : BitVec 64} {w : BitVec 32}
+    {g : Vector (BitVec 64) 31} {sp : BitVec 64} {fl : Option (BitVec 4)} {V : Bytes}
+    {see : Int} {dsz : Nat} {rn : BitVec 5} {b : BitVec 64}
+    {d : BitVec (dbytes dsz * 8)}
+    (cur : Cursor code s pc w) (hw : Continues w) (nr : CardNoRetry.NonRaiserWord w = true)
+    (hSt : atState s₀ g sp fl V s)
+    (addr : baseOf g sp rn = b) (hsp : stackOK sp rn)
+    (sz : Table.Width (dbytes dsz)) (read : ReadOK s₀ V b (dbytes dsz) d)
+    (al : Mem.Store.isAligned b (dbytes dsz) = true) :
+    LoadWbView s w see dsz rn (KitLdpPost.baseVal rn s.regs) d := by
+  refine ⟨nr, formAvoidsOkPL_append_left hw.av, ?_, cur.sep,
+    by rw [hSt.2.2.1]; exact hsp, sz,
+    by rw [baseVal_of_atState hSt, addr]; exact bytes_of_readOK hSt read,
+    by rw [baseVal_of_atState hSt, addr]; exact fun j hj => hSt.1.normal (read.normal j hj),
+    by rw [baseVal_of_atState hSt, addr]; exact read.low,
+    by rw [baseVal_of_atState hSt, addr]; exact al⟩
+  rintro u ⟨f, draw, reach⟩
+  obtain ⟨_, _, _, B⟩ := cur.ready.start
+  exact site_bti IsaWitness.Export.S4.s4_fetchInstr see B.H reach cur.bt
+
+theorem stepLdrPost {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : LdrImmPost.Fields) (d : BitVec (dbytes (LdrImmPost.dsz x) * 8))
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some LdrImmPost.form)
+    (enc : LdrImmPost.encode x = w)
+    (hov : LdrImmPost.overlap x = false)
+    (addr : baseOf g sp x.Rn = b)
+    (hsp : stackOK sp x.Rn)
+    (sz : Table.Width (dbytes (LdrImmPost.dsz x)))
+    (read : ReadOK s₀ V b (dbytes (LdrImmPost.dsz x)) d)
+    (al : Mem.Store.isAligned b (dbytes (LdrImmPost.dsz x)) = true) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀
+        (if x.Rn.toNat = 31 then g.setIfInBounds x.Rt.toNat
+            (loadVal (LdrImmPost.dsz x) (LdrImmPost.regsz x) false (Sail.BitVec.castWidth d))
+         else (g.setIfInBounds x.Rt.toNat
+            (loadVal (LdrImmPost.dsz x) (LdrImmPost.regsz x) false (Sail.BitVec.castWidth d))).setIfInBounds
+            x.Rn.toNat (b + LdrImmPost.offset x))
+        (if x.Rn.toNat = 31 then b + LdrImmPost.offset x else sp) fl V) := by
+  intro s hAt hSt
+  obtain ⟨atPC, w', mem', cur'⟩ := hAt
+  have heq : w' = w := det pc w' w mem' mem
+  subst heq
+  obtain ⟨t, _, _, r⟩ := loadWb cur'.ready LdrImmPost.data rfl cf x enc
+    LdrImmPost.form.seeIndex [4465, 4466, 4467] 4463 4464
+    (LdrImmPost.dsz x) (LdrImmPost.regsz x) false x.Rn x.Rt (LdrImmPost.offset x) true true
+    (ldrPost_shape x hov Rat) d (loadWbView_of_atState cur' hw nr hSt addr hsp sz read al)
+  have hp : t.regs._PC = nextPC := by rw [r.pc, atPC, hnext]
+  obtain ⟨run, hAt'⟩ := stepNoWrite good mem nextMem atPC cur' hw r.cycle hp
+    r.extra r.vec (fun q hq => r.frame q hq)
+  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_,
+    flagsMatch_of_eq hSt.2.2.2.1 r.flags.1 r.flags.2.1 r.flags.2.2.1 r.flags.2.2.2, ?_⟩
+  · rw [r.gpr, hSt.2.1, baseVal_of_atState hSt, addr]
+  · rw [r.sp, hSt.2.2.1, baseVal_of_atState hSt, addr]
+  · intro q hq
+    rw [Site.el0ReadByte_seeReset, r.frame q hq.low]
+    exact hSt.2.2.2.2 q hq
+
+theorem stepStrPost {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : StrImmPost.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some StrImmPost.form)
+    (enc : StrImmPost.encode x = w)
+    (hov : StrImmPost.overlap x = false)
+    (addr : baseOf g sp x.Rn = b)
+    (hsp : stackOK sp x.Rn)
+    (sz : Table.Width (dbytes (StrImmPost.dsz x)))
+    (wr : WriteOK E s₀ b (dbytes (StrImmPost.dsz x)))
+    (al : Mem.Store.isAligned b (dbytes (StrImmPost.dsz x)) = true) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀
+        (if x.Rn.toNat = 31 then g else g.setIfInBounds x.Rn.toNat (b + StrImmPost.offset x))
+        (if x.Rn.toNat = 31 then b + StrImmPost.offset x else sp) fl
+        (patch V b (dbytes (StrImmPost.dsz x))
+          (fun j => (Sail.BitVec.castWidth (m := dbytes (StrImmPost.dsz x) * 8)
+            (storeData (StrImmPost.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) := by
+  intro s hAt hSt
+  obtain ⟨atPC, w', mem', cur'⟩ := hAt
+  have heq : w' = w := det pc w' w mem' mem
+  subst heq
+  have hva : KitLdpPost.baseVal x.Rn s.regs = b := by rw [baseVal_of_atState hSt, addr]
+  obtain ⟨t, _, _, r⟩ := storeWb cur'.ready StrImmPost.data rfl cf x enc
+    StrImmPost.form.seeIndex [4519, 4520, 4521] 4463 4464
+    (StrImmPost.dsz x) x.Rn x.Rt (StrImmPost.offset x) true true
+    (strPost_shape x hov Rat)
+    (writeGuard_of_atState cur' hw nr hSt hva hsp sz wr.access al)
+  rw [hva, storeData_of_atState hSt] at r
+  have hp : t.regs._PC = nextPC := by rw [r.pc, atPC, hnext]
+  obtain ⟨run, hAt'⟩ := stepWrite good mem nextMem atPC cur' hw r.cycle hp
+    r.extra r.vec r.frame wr.inW
+  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_,
+    flagsMatch_of_eq hSt.2.2.2.1 r.flags.1 r.flags.2.1 r.flags.2.2.1 r.flags.2.2.2, ?_⟩
+  · rw [r.gpr, hSt.2.1]
+  · rw [r.sp, hSt.2.2.1]
+  · exact patch_bytes_of_store wr.access.low hSt.2.2.2.2 r.bytes r.frame
+
+end CertiFFI.Card.Walk.OpStep
+end

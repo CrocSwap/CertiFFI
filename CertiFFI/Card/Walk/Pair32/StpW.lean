@@ -169,5 +169,37 @@ theorem stpOffWKeep (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffs
     rw [← est, ← hPW.1]
     exact extraKept_trans hk.2 hX
 
+
+
+theorem stpOffWFlags (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.Fields)
+    (s t : State)
+    (hcf : classifyForm (words k) = some IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form)
+    (hx : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.encode x = words k)
+    (hsf : x.sf = 0#1) (hov : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.ovST x = false)
+    (hsl : ∀ u, Site k u → siteStpOffW (words k) x u)
+    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hcyc : UserCycle real inv s t) :
+    t.regs.PSTATE.N = s.regs.PSTATE.N ∧ t.regs.PSTATE.Z = s.regs.PSTATE.Z ∧
+      t.regs.PSTATE.C = s.regs.PSTATE.C ∧ t.regs.PSTATE.V = s.regs.PSTATE.V := by
+  obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
+  have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
+  obtain ⟨sExec, st, t1, sMid, ⟨sF, drawn, reach⟩, hp, est, -, hPW, -, hsm, -, ha⟩ :=
+    KitStp.stpOffW_mem I hI hCL hS4 hP hClean hDraws H hcyc (words k) hf hcf x hx hsf hov
+      IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
+      (fun s0 h => by
+        obtain ⟨a, b, c, -, d⟩ := hsl _ hsite s0 h
+        exact ⟨a, b, c, d⟩)
+      InstrFrame.endFp hend
+  have hPx : sExec.regs.PSTATE = (seeReset s).regs.PSTATE := (reach_regs hS4 H reach).2.2
+  have hU := userKept_of_endAgree (fun l hl => ha l hl)
+  rw [hsm] at hU
+  have hps : (KitStp.stpRegs x.Rn false (KitLdpPost.baseVal x.Rn
+      (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form.seeIndex sExec.regs) +
+        IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x) t1.regs).PSTATE = s.regs.PSTATE := by
+    have hsr : ∀ r : Regs, (KitStp.stpRegs x.Rn false (KitLdpPost.baseVal x.Rn (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form.seeIndex sExec.regs) + IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x) r).PSTATE = r.PSTATE := fun r => by unfold KitStp.stpRegs IsaWitness.Forms.Impl.LdstKit.speGPR; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> rfl
+    rw [hsr, hPW.1, est]; exact hPx
+  exact ⟨hU.2.2.1.trans (congrArg _ hps), hU.2.2.2.1.trans (congrArg _ hps),
+    hU.2.2.2.2.1.trans (congrArg _ hps), hU.2.2.2.2.2.1.trans (congrArg _ hps)⟩
+
 end StpOffW
 end CertiFFI.Card.Walk.Pair32

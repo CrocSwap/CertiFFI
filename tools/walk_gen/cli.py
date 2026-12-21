@@ -17,6 +17,7 @@ from walk_gen.ct1 import (
     render_ct1,
     render_ct1_bundle,
 )
+from walk_gen.emit_block import can_emit_blocks, render_blocks
 from walk_gen.emit_walk import detect_back_edges, render_region_skeleton, render_straight_walk
 from walk_gen.encodings import decode
 from walk_gen.kernel_encodings import ALL_ENCODINGS
@@ -37,9 +38,13 @@ def generate_from_listings(
     static_import: str = "",
     dit_table=None,
     bundle_name: str = "AllCT1",
+    emit_blocks: bool = False,
+    static_open: str = "",
 ):
     data = json.loads(listings_path.read_text(encoding="utf-8"))
-    cfg = EmitConfig(ns=ns, import_prefix=import_prefix, static_import=static_import)
+    if not static_open and static_import.endswith(".Runtime.Listings.Static"):
+        static_open = "CertiFFI.Programs.Signer.Runtime.Listings"
+    cfg = EmitConfig(ns=ns, import_prefix=import_prefix, static_import=static_import, static_open=static_open)
     out_dir.mkdir(parents=True, exist_ok=True)
     table = (
         load_dit_table(dit_table, expected_sha256=DIT_TABLE_SHA256)
@@ -85,9 +90,16 @@ def generate_from_listings(
         else:
             files[name + "Region.lean"] = render_region_skeleton(cfg, span, pc, rows)
             kind = "public-loop"
+        blocks_emitted = False
+        if emit_blocks:
+            if can_emit_blocks(rows):
+                files[name + "Blocks.lean"] = render_blocks(cfg, span, pc, rows)
+                blocks_emitted = True
+            elif not skip_unknown:
+                raise ValueError(f"{sym}: contains ops not yet supported by emit_block")
         for fname, content in files.items():
             (out_dir / fname).write_text(content, encoding="utf-8")
-        generated.append({"symbol": sym, "module": name, "kind": kind, "words": len(rows), "loops": len(loops)})
+        generated.append({"symbol": sym, "module": name, "kind": kind, "words": len(rows), "loops": len(loops), "blocks": blocks_emitted})
 
     if table is not None and ct1_spans:
         (out_dir / f"{bundle_name}.lean").write_text(
@@ -101,13 +113,14 @@ def main():
     ap = argparse.ArgumentParser(description="D2907 generic listing->walk Lean generator")
     ap.add_argument("--listings", required=True, help="Input listings.json from ct_kernel_build.py")
     ap.add_argument("--out-dir", required=True, help="Output directory for never-tracked generated .lean files")
-    ap.add_argument("--ns", default="CertiFFI.Programs.CTKernel.Generated", help="Target Lean namespace")
-    ap.add_argument("--import-prefix", default="CertiFFI.Programs.CTKernel.Generated", help="Target Lean import prefix")
+    ap.add_argument("--ns", default="CertiFFI.Programs.Signer.Function.CTKernel.Gen", help="Target Lean namespace")
+    ap.add_argument("--import-prefix", default="CertiFFI.Programs.Signer.Function.CTKernel.Gen", help="Target Lean import prefix")
     ap.add_argument("--only", default="", help="Optional comma-separated subset of symbols")
     ap.add_argument("--static-import", default="", help="Optional Lean module providing StaticAt/checks for <Fn>Facts.lean")
     ap.add_argument("--dit-table", default="", help="Optional signed narrow DIT TSV (emits <Fn>CT1.lean + <bundle>.lean)")
     ap.add_argument("--bundle-name", default="AllCT1", help="Aggregate CT1 bundle module name when --dit-table is set")
     ap.add_argument("--skip-unknown", action="store_true", help="Skip functions containing non-DIT words (for incremental kernel bring-up)")
+    ap.add_argument("--emit-blocks", action="store_true", help="Also emit <Fn>Blocks.lean per-basic-block Region.Contract proofs (D2936)")
     args = ap.parse_args()
 
     only = {s.strip() for s in args.only.split(",") if s.strip()} if args.only else None
@@ -121,6 +134,7 @@ def main():
         static_import=args.static_import,
         dit_table=Path(args.dit_table) if args.dit_table else None,
         bundle_name=args.bundle_name,
+        emit_blocks=args.emit_blocks,
     )
     print(json.dumps({
         "status": "OK",
@@ -129,6 +143,7 @@ def main():
         "straight_line": sum(1 for g in generated if g["kind"] == "straight-line"),
         "public_loop": sum(1 for g in generated if g["kind"] == "public-loop"),
         "ct1_bundle": args.bundle_name if args.dit_table and generated else None,
+        "blocks_emitted": sum(1 for g in generated if g.get("blocks")),
         "skipped": skipped,
     }, indent=2))
 

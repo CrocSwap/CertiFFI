@@ -84,6 +84,7 @@ class WalkGenEncodingTests(unittest.TestCase):
     def test_non_sese_early_exit_and_bypass_fallback(self):
         from walk_gen.emit_walk import render_region_skeleton
         from walk_gen.encodings import Row
+        from walk_gen.encodings import Row
         from walk_gen.render import EmitConfig, Span
 
         cfg = EmitConfig(ns="TestNS", import_prefix="TestNS")
@@ -93,9 +94,9 @@ class WalkGenEncodingTests(unittest.TestCase):
             Row(0x8B010000, "addShift", (1, 0, 1, 0, 0, 0), "next", (1,)),
             Row(0x8B010000, "addShift", (1, 0, 1, 0, 0, 0), "next", (2,)),
             Row(0xB4000060, "cbz", (1, 3, 0), "branch", (5, 3)),
-            Row(0x54FFFFC1, "condBranch", (-2, 1), "branch", (1, 4)),
+            Row((0x54 << 24) | (0xFF << 16) | 0xFFC1, "condBranch", (-2, 1), "branch", (1, 4)),
             Row(0x8B010000, "addShift", (1, 0, 1, 0, 0, 0), "next", (5,)),
-            Row(0xD65F03C0, "ret", (30,), "indirect", ()),
+            Row((0xD65F << 16) | 0x03C0, "ret", (30,), "indirect", ()),
         )
         out = render_region_skeleton(cfg, span, 0, rows)
         self.assertIn("theorem loop0_dowhile", out)
@@ -110,12 +111,67 @@ class WalkGenEncodingTests(unittest.TestCase):
             Row(0x54FFFFE1, "condBranch", (-1, 1), "branch", (2, 4)),
             Row((0x14 << 24) | 2, "jump", (2,), "jump", (6,)),
             Row(0x8B010000, "addShift", (1, 0, 1, 0, 0, 0), "next", (6,)),
-            Row(0xD65F03C0, "ret", (30,), "indirect", ()),
+            Row((0xD65F << 16) | 0x03C0, "ret", (30,), "indirect", ()),
         )
         out2 = render_region_skeleton(cfg, span2, 0, rows2)
         self.assertIn("theorem loop0_dowhile", out2)
         self.assertNotIn("hAfter0", out2)
 
+
+
+    def test_emit_block_straight_and_loop(self):
+        from walk_gen.emit_block import can_emit_blocks, render_blocks, split_basic_blocks
+        from walk_gen.encodings import Row
+        from walk_gen.render import EmitConfig, Span
+        cfg = EmitConfig(ns="Test.Gen", import_prefix="Test.Gen")
+        span = Span("DemoLoop", "demo_loop", 5, 5, "T", "t", "")
+        rows = (
+            Row((0xD1 << 24) | 0x43FF, "subImm", (1, 31, 31, 16, 0), "next", (1,)),
+            Row((0x294 << 20) | 8, "ldp", (0, 0, 0, 0, 8), "next", (2,)),
+            Row((0xF1 << 24) | 0x508, "subsImm", (1, 8, 8, 1, 0), "next", (3,)),
+            Row((0x54 << 24) | (0xFF << 16) | 0xFFC1, "condBranch", (524286, 1), "branch", (1, 4)),
+            Row((0xD65F << 16) | 0x03C0, "ret", (30,), "indirect", ()),
+        )
+        self.assertTrue(can_emit_blocks(rows))
+        blks = split_basic_blocks(rows)
+        self.assertEqual(len(blks), 2)
+        self.assertEqual((blks[0].start, blks[0].end, blks[0].kind), (0, 1, "fall"))
+        self.assertEqual((blks[1].start, blks[1].end, blks[1].kind, blks[1].branch_target), (1, 4, "condBranch", 1))
+        lean = render_blocks(cfg, span, 0, rows)
+        self.assertIn("theorem block0 ", lean)
+        self.assertIn("theorem block1_taken ", lean)
+        self.assertIn("theorem block1_fall ", lean)
+        self.assertIn("stepLdpW ", lean)
+        self.assertIn("stepSubsImm ", lean)
+        self.assertIn("stepBcond ", lean)
+        # Rule 10: emitted Lean must never contain banned tactics or trust escapes.
+        import re
+        from walk_gen.emit_walk import render_region_skeleton, render_straight_walk
+        from walk_gen.render import render_data, render_facts
+        banned = (
+            "bv_decide",
+            "native_decide",
+            "ofReduceBool",
+            "sorry",
+            "admit",
+            "unsafe",
+            "axiom",
+            "implemented_by",
+            "extern",
+        )
+        emitted = [
+            render_data(cfg, span, 0, rows),
+            render_facts(cfg, span, rows),
+            render_region_skeleton(cfg, span, 0, rows),
+            render_blocks(cfg, span, 0, rows),
+            render_straight_walk(cfg, span, 0, rows[:2]),
+        ]
+        for text in emitted:
+            for tok in banned:
+                self.assertIsNone(
+                    re.search(rf"\b{re.escape(tok)}\b", text),
+                    f"Rule 10 violation: emitted Lean contains banned token {tok!r}",
+                )
 
 if __name__ == "__main__":
     unittest.main()

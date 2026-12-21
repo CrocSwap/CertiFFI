@@ -30,6 +30,7 @@ class EmitConfig:
     open_image_ns: Tuple[str, ...] = ()
     listing_import: str = "CertiFFI.Card.Walk.Listing"
     static_import: str = ""
+    static_open: str = ""
     tworun_import: str = "CertiFFI.Card.Walk.TwoRunTable"
 
 
@@ -81,11 +82,12 @@ def render_data(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
 def render_facts(cfg: EmitConfig, span: Span, rows) -> str:
     static_imp = cfg.static_import or (cfg.import_prefix + ".Static")
     imports = [cfg.import_prefix + "." + span.name, static_imp]
-    body = [
+    body = (
+        ([f"open {cfg.static_open}", ""] if cfg.static_open else []) + [
         "theorem checked : (List.range count).all (checks listing) = true := by decide +kernel",
         "",
         "theorem facts {i : Nat} (h : i < count) : StaticAt listing i := staticAt checked h",
-    ]
+    ])
     back = [i for i, row in enumerate(rows)
             if row.flow in ("jump", "branch") and 0 <= row.targets[0] <= i]
     body.extend(["", f"def backEdges : List Nat := {back}",

@@ -291,5 +291,121 @@ theorem stpOffHalf {s : State} {pc : BitVec 64} {w : BitVec 32}
     0 x s t cf enc sf ov (fun _ h => h) rd cyc
   exact ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, hv, he, hp, hg, hs, hf, hb⟩
 
+
+theorem stpOffF {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (x : StpOffset.Fields)
+    (cf : classifyForm w = some StpOffset.form) (enc : StpOffset.encode x = w)
+    (sf : x.sf = 1#1) (ov : StpOffset.ovST x = false)
+    (g : WriteGuard s w x.Rn (pairVa x s) (pbytes2 64)) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      PairPost s t (pairVa x s) (pbytes2 64)
+        (KitStp.stpLE (storeData 64 x.Rt s.regs) (storeData 64 x.Rt2 s.regs)) ∧
+      (t.regs.PSTATE.N = s.regs.PSTATE.N ∧ t.regs.PSTATE.Z = s.regs.PSTATE.Z ∧
+        t.regs.PSTATE.C = s.regs.PSTATE.C ∧ t.regs.PSTATE.V = s.regs.PSTATE.V) := by
+  obtain ⟨c, a, f, B⟩ := r.start
+  have H := B.H
+  rw [← canon_eq_full I₀ rfl] at H
+  have hCL := IsaWitness.Export.C2.cfgAtControlLocal
+  have hS4 := IsaWitness.Export.S4.s4_fetchInstr
+  have site := siteStpOff_of_view fullInventory hCL hS4 w x B.H g.bt g.sep g.sp g.wr g.al g.low
+  have arm := LineCert.armStpOff (real := Rat) I₀ rfl fullInventory hS4
+    (fun _ _ h => h) H w cf x enc sf ov site
+  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
+  have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
+    intro q
+    rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
+    exact (h2.2 q).trans (h1.2 q)
+  have rd := r.line (site := LineCert.siteStpOff w x) site g.bt g.oa
+  obtain ⟨hp, hg, hs, hf, hb⟩ := stpOffStepF I₀ rfl fullInventory
+    (fun _ => w) (fun _ => LineCert.siteStpOff w x)
+    IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
+    ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+      IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
+    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    0 x s t cf enc sf ov (fun _ h => h) rd cyc g.sep g.na cfg
+  obtain ⟨hv, he⟩ := stpOffKeep I₀ rfl fullInventory
+    (fun _ => w) (fun _ => LineCert.siteStpOff w x)
+    IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
+    ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+      IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
+    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    0 x s t cf enc sf ov (fun _ h => h) rd cyc
+  have hfl := stpOffFlags I₀ rfl fullInventory
+    (fun _ => w) (fun _ => LineCert.siteStpOff w x)
+    IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
+    ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+      IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
+    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    0 x s t cf enc sf ov (fun _ h => h) rd cyc
+  exact ⟨t, cyc.1, cyc.2.2.2, ⟨cyc, logged cyc.1, hv, he, hp, hg, hs, hf, hb⟩, hfl⟩
+
+theorem stpOffWF {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (x : StpOffset.Fields)
+    (cf : classifyForm w = some StpOffset.form) (enc : StpOffset.encode x = w)
+    (sf : x.sf = 0#1) (ov : StpOffset.ovST x = false)
+    (g : WriteGuard s w x.Rn (pairVa x s) (pbytes2 32)) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      PairPost s t (pairVa x s) (pbytes2 32)
+        (KitStp.stpLEW (storeData 32 x.Rt s.regs) (storeData 32 x.Rt2 s.regs)) ∧
+      (t.regs.PSTATE.N = s.regs.PSTATE.N ∧ t.regs.PSTATE.Z = s.regs.PSTATE.Z ∧
+        t.regs.PSTATE.C = s.regs.PSTATE.C ∧ t.regs.PSTATE.V = s.regs.PSTATE.V) := by
+  obtain ⟨c, a, f, B⟩ := r.start
+  have H := B.H
+  rw [← canon_eq_full I₀ rfl] at H
+  have hCL := IsaWitness.Export.C2.cfgAtControlLocal
+  have hS4 := IsaWitness.Export.S4.s4_fetchInstr
+  have site : siteStpOffW w x (seeReset s) := by
+    rintro s0 ⟨sF, drawn, reach⟩
+    have hsp := (IsaWitness.Std.SveV1.prefixView hS4 (reachFetchHyp B.H) reach).2.2.2.1
+    obtain ⟨-, -, -, hbe, hlse⟩ := site_mem StpOffset.form.seeIndex B.H reach
+    refine ⟨site_bti hS4 _ B.H reach g.bt, fun h31 => ?_, hlse, hbe, fun st D hr hm => ?_⟩
+    · unfold IsaWitness.Forms.Impl.LdstKit.spBad
+      rw [show (Register.SEE.set StpOffset.form.seeIndex s0.regs).SP_EL0 = s0.regs.SP_EL0 from rfl,
+        hsp, show (seeReset s).regs.SP_EL0 = s.regs.SP_EL0 from rfl, g.sp h31, Bool.and_false]
+    · obtain ⟨-, -, hg⟩ := site_view hCL hS4 B.H reach g.sep hr hm
+      have hspt : st.regs.SP_EL0 = (seeReset s).regs.SP_EL0 := by rw [hr]; exact hsp
+      rw [KitLdpPost.baseVal_congr x.Rn hg hspt, show pbytes2 32 = 8 by decide]
+      have al : Mem.Store.isAligned (pairVa x s) 8 = true := g.al
+      refine ⟨store_writeReady_af hCL hS4 B.H reach hr hm g.wr al (by decide) (pair := true)
+        (fun _ => Or.inl rfl) g.low _ D, ?_, IsaWitness.Std.Mem.Store.inQuantity16_of_aligned (by decide) al⟩
+      change Mem.Store.isAligned (pairVa x s) 4 = true
+      unfold Mem.Store.isAligned at al ⊢
+      simp only [beq_iff_eq] at al ⊢
+      omega
+  have arm := CardMemArm.stpOffWArm (real := Rat) I₀ rfl (fun _ _ h => h) hS4 H w cf x enc sf ov
+    IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor (fun t h => by
+      obtain ⟨hb, hs, hl, _, hw⟩ := site t h
+      exact ⟨hb, hs, hl, hw⟩)
+  obtain ⟨t, cyc⟩ := r.progress g.nr arm
+  obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
+  have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
+    intro q
+    rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
+    exact (h2.2 q).trans (h1.2 q)
+  have rd := r.line (site := siteStpOffW w x) site g.bt g.oa
+  obtain ⟨hp, hg, hs, hf, hb⟩ := stpOffWStepF I₀ rfl fullInventory
+    (fun _ => w) (fun _ => siteStpOffW w x)
+    IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
+    ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+      IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
+    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    0 x s t cf enc sf ov (fun _ h => h) rd cyc g.sep g.na cfg
+  obtain ⟨hv, he⟩ := stpOffWKeep I₀ rfl fullInventory
+    (fun _ => w) (fun _ => siteStpOffW w x)
+    IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
+    ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+      IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
+    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    0 x s t cf enc sf ov (fun _ h => h) rd cyc
+  have hfl := stpOffWFlags I₀ rfl fullInventory
+    (fun _ => w) (fun _ => siteStpOffW w x)
+    IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
+    ⟨IsaWitness.Export.CallNoSee.primNoSee_call
+      IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
+    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    0 x s t cf enc sf ov (fun _ h => h) rd cyc
+  exact ⟨t, cyc.1, cyc.2.2.2, ⟨cyc, logged cyc.1, hv, he, hp, hg, hs, hf, hb⟩, hfl⟩
+
 end CertiFFI.Card.Walk
 end
