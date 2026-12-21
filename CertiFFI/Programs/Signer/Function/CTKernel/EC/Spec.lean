@@ -36,6 +36,9 @@ structure GeVal where
   inf : BitVec 64
   deriving DecidableEq
 
+/-- Canonical affine point (`x, y < secpP`). -/
+def GeCanonical (p : GeVal) : Prop := FeCanonical p.x ∧ FeCanonical p.y
+
 /-- `ge_t` stored at `[ptr, ptr + 72)`. -/
 def GeMemAt (s : State) (ptr : BitVec 64) (p : GeVal) : Prop :=
   FeMemAt s ptr p.x ∧
@@ -48,6 +51,9 @@ structure GejVal where
   y : Limbs4
   z : Limbs4
   deriving DecidableEq
+
+/-- Canonical Jacobian point (`x, y, z < secpP`). -/
+def GejCanonical (p : GejVal) : Prop := FeCanonical p.x ∧ FeCanonical p.y ∧ FeCanonical p.z
 
 /-- `gej_t` stored at `[ptr, ptr + 96)`. -/
 def GejMemAt (s : State) (ptr : BitVec 64) (p : GejVal) : Prop :=
@@ -75,6 +81,10 @@ theorem MemAgreeOn.mono {P Q : BitVec 64 → Prop} {s t : State}
 /-- Byte range `[base, base + len)` (no wrap). -/
 def InRange (base : BitVec 64) (len : Nat) (va : BitVec 64) : Prop :=
   ∃ j : Nat, j < len ∧ va = base + BitVec.ofNat 64 j
+
+/-- Callee stack scratch region `[sp - depth, sp)` below `SP_EL0` at call entry. -/
+def InStackScratch (sp : BitVec 64) (depth : Nat) (va : BitVec 64) : Prop :=
+  InRange (sp - BitVec.ofNat 64 depth) depth va
 
 theorem word64At_frame {s t : State} {va v : BitVec 64} {P : BitVec 64 → Prop}
     (hw : Word64At s va v) (hag : MemAgreeOn P s t)
@@ -149,13 +159,27 @@ theorem cmov_word64_eq (r a flag : BitVec 64) :
     have hne : ((0#64 : BitVec 64) == 1#64) = false := rfl
     rw [hne]; simp only [Bool.false_eq_true, ↓reduceIte, BitVec.sub_zero, BitVec.and_zero, BitVec.or_zero, hnot0]
 
-/-- `ct_fe_cmov` callee contract shape (matches `FE/Spec.lean`, full call `entry -> retPC`). -/
-def FeCmovCalleeContract (E : Env) (feCmovPC : BitVec 64) : Prop :=
+/-- Source-level XOR-mask variant matching `ct_ec.c:16` (`r ^ ((r ^ a) & mask)`). -/
+theorem cmov_word64_xor_eq (r a flag : BitVec 64) :
+    let mask : BitVec 64 := 0#64 - (flag &&& 1#64)
+    (r ^^^ ((r ^^^ a) &&& mask)) = (if (flag &&& 1#64) == 1#64 then a else r) := by
+  rw [← cmov_word64_eq]
+  apply BitVec.eq_of_getElem_eq
+  intro i hi
+  simp only [BitVec.getElem_xor, BitVec.getElem_and, BitVec.getElem_or, BitVec.getElem_not]
+  cases r[i] <;> cases a[i] <;> cases (0#64 - (flag &&& 1#64))[i] <;> rfl
+
+/-- `ct_fe_cmov` callee contract shape (full call `entry -> retPC`), parameterized by
+stack scratch depth `stackDepth` and total-correctness memory/stack precondition `Pre`. -/
+def FeCmovCalleeContract (E : Env) (feCmovPC : BitVec 64)
+    (stackDepth : Nat) (Pre : BitVec 64 → BitVec 64 → State → Prop) : Prop :=
   ∀ (s0 : State) (retPC rPtr aPtr flag : BitVec 64) (r a : Limbs4) (P : BitVec 64 → Prop),
     (∀ va, P va → ¬ InRange rPtr 32 va) →
+    (∀ va, P va → ¬ InStackScratch s0.regs.SP_EL0 stackDepth va) →
     Contract E feCmovPC retPC
       (fun s =>
         s = s0 ∧
+        Pre rPtr aPtr s ∧
         gprAt s 0 = rPtr ∧ gprAt s 1 = aPtr ∧ gprAt s 2 = flag ∧
         gprAt s 30 = retPC ∧
         FeMemAt s rPtr r ∧ FeMemAt s aPtr a)
