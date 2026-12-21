@@ -33,7 +33,7 @@ set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
 
-/-! ## Byte-order helper: `le64` and `rev` (`Reversal.Byte.swap .X64`) -/
+/-! ## Byte-order helper: `le64` and `rev` (`reverse64`) -/
 
 /-- Pack 8 bytes in little-endian order into a 64-bit word. -/
 def le64 (b0 b1 b2 b3 b4 b5 b6 b7 : BitVec 8) : BitVec 64 :=
@@ -52,9 +52,9 @@ theorem le64_toNat (b0 b1 b2 b3 b4 b5 b6 b7 : BitVec 8) :
   exact Nat.mod_eq_of_lt (by omega)
 
 private theorem getLsbD_writeLane (src dst : BitVec 64) (lo hi i : Nat) (hi64 : i < 64) :
-    (Reversal.Byte.writeLane src (lo, hi) dst).getLsbD i =
+    (revLane64 src (lo, hi) dst).getLsbD i =
       if hi ≤ i ∧ i < hi + 8 then src.getLsbD (lo + (i - hi)) else dst.getLsbD i := by
-  unfold Reversal.Byte.writeLane Sail.BitVec.updateSubrange'
+  unfold revLane64 Sail.BitVec.updateSubrange'
   simp only [BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_not,
     BitVec.getLsbD_shiftLeft, BitVec.getLsbD_setWidth, BitVec.getLsbD_allOnes,
     BitVec.getLsbD_extractLsb', hi64, decide_true, Bool.true_and]
@@ -72,7 +72,7 @@ private theorem getLsbD_writeLane (src dst : BitVec 64) (lo hi i : Nat) (hi64 : 
     simp [h1, h2, hlt]
 
 private theorem getLsbD_swap_X64 (x : BitVec 64) (i : Nat) (hi : i < 64) :
-    (Reversal.Byte.swap .X64 x).getLsbD i =
+    (reverse64 x).getLsbD i =
       if i < 8 then x.getLsbD (56 + i)
       else if i < 16 then x.getLsbD (48 + (i - 8))
       else if i < 24 then x.getLsbD (40 + (i - 16))
@@ -81,9 +81,7 @@ private theorem getLsbD_swap_X64 (x : BitVec 64) (i : Nat) (hi : i < 64) :
       else if i < 48 then x.getLsbD (16 + (i - 40))
       else if i < 56 then x.getLsbD (8 + (i - 48))
       else x.getLsbD (i - 56) := by
-  unfold Reversal.Byte.swap Reversal.Byte.foldSwap Reversal.Byte.lanes
-    Reversal.Byte.Shape.width Reversal.Byte.Shape.bytes
-  simp only [List.range, List.range.loop, List.map, List.foldl]
+  simp only [reverse64, List.foldl]
   rw [getLsbD_writeLane _ _ 56 0 i hi, getLsbD_writeLane _ _ 48 8 i hi,
       getLsbD_writeLane _ _ 40 16 i hi, getLsbD_writeLane _ _ 32 24 i hi,
       getLsbD_writeLane _ _ 24 32 i hi, getLsbD_writeLane _ _ 16 40 i hi,
@@ -185,7 +183,7 @@ private theorem getLsbD_le64 (b0 b1 b2 b3 b4 b5 b6 b7 : BitVec 8) (i : Nat) (hi 
                 rfl
 
 private theorem swap_X64_le64 (b0 b1 b2 b3 b4 b5 b6 b7 : BitVec 8) :
-    Reversal.Byte.swap .X64 (le64 b0 b1 b2 b3 b4 b5 b6 b7) =
+    reverse64 (le64 b0 b1 b2 b3 b4 b5 b6 b7) =
       be64 b0 b1 b2 b3 b4 b5 b6 b7 := by
   have hbe : be64 b0 b1 b2 b3 b4 b5 b6 b7 = le64 b7 b6 b5 b4 b3 b2 b1 b0 := by
     unfold be64 le64; congr 1; omega
@@ -312,15 +310,15 @@ private theorem g0_and_g8 (base : BitVec 64) (g : Vector (BitVec 64) 31) (sp : B
 
 private theorem eval_all (base : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
     (fl : Option (BitVec 4)) (V : Bytes) (lo_1 hi_1 lo_18 hi_18 : BitVec 64) :
-    let t : Limbs4 := ⟨Reversal.Byte.swap .X64 hi_1, Reversal.Byte.swap .X64 lo_1,
-                       Reversal.Byte.swap .X64 hi_18, Reversal.Byte.swap .X64 lo_18⟩
+    let t : Limbs4 := ⟨reverse64 hi_1, reverse64 lo_1,
+                       reverse64 hi_18, reverse64 lo_18⟩
     let res := csRes t
     let g35 := b0_g_35 base g sp fl V lo_1 hi_1 lo_18 hi_18
     let g39 := b0_g_39 base g sp fl V lo_1 hi_1 lo_18 hi_18
     g35[9] = res.d0 ∧ g35[11] = res.d1 ∧ g39[9] = res.d2 ∧ g39[11] = res.d3 ∧
     g39[0] = (if csB3 t then 1#64 else 0#64) := by
-  let t : Limbs4 := ⟨Reversal.Byte.swap .X64 hi_1, Reversal.Byte.swap .X64 lo_1,
-                     Reversal.Byte.swap .X64 hi_18, Reversal.Byte.swap .X64 lo_18⟩
+  let t : Limbs4 := ⟨reverse64 hi_1, reverse64 lo_1,
+                     reverse64 hi_18, reverse64 lo_18⟩
   have h1_9 : (b0_g_1 base g sp fl V lo_1 hi_1 lo_18 hi_18)[9] = 0x000000000000BEBF#64 := by
     rw [b0_g_1]; exact (gpr_set_eq (by decide)).trans ((movzG_eq _ 0#2 48831#16 9#5).trans (by decide +kernel))
   have h2_11 : (b0_g_2 base g sp fl V lo_1 hi_1 lo_18 hi_18)[11] = lo_1 := by
@@ -629,8 +627,8 @@ theorem ct_sc_from_bytes_contract (E : Env) (good : E.Safe) (det : CodeDet E.cod
      haddr_39.symm ▸ hWrRHi, haddr_39.symm ▸ hAlRHi⟩
   have hblk := block0 E good det s₀ base g sp fl V lo_1 hi_1 lo_18 hi_18 hCode hOk
   obtain ⟨h35_9, h35_11, h39_9, h39_11, h39_0⟩ := eval_all base g sp fl V lo_1 hi_1 lo_18 hi_18
-  have ht_eq : (⟨Reversal.Byte.swap .X64 hi_1, Reversal.Byte.swap .X64 lo_1,
-                 Reversal.Byte.swap .X64 hi_18, Reversal.Byte.swap .X64 lo_18⟩ : Limbs4) =
+  have ht_eq : (⟨reverse64 hi_1, reverse64 lo_1,
+                 reverse64 hi_18, reverse64 lo_18⟩ : Limbs4) =
       scFromBytesRaw bs := by
     unfold scFromBytesRaw
     simp only [lo_1, hi_1, lo_18, hi_18, swap_X64_le64]

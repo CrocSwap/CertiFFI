@@ -299,12 +299,19 @@ theorem sbfm63G_carryFlag (g : Vector (BitVec 64) 31) (rn rd : BitVec 5) (ln : r
   cases b <;> (apply BitVec.eq_of_toNat_eq; decide +kernel)
 
 
-/-- 64-bit `rev xd, xn` over `onGpr g`. -/
+/-- Single byte insertion used to describe the public REV value. -/
+def revLane64 (src : BitVec 64) (pos : Nat × Nat) (dst : BitVec 64) :=
+  Sail.BitVec.updateSubrange' dst pos.2 8 (BitVec.extractLsb' pos.1 8 src)
+
+def reverse64 (src : BitVec 64) :=
+  [(0,56),(8,48),(16,40),(24,32),(32,24),(40,16),(48,8),(56,0)].foldl
+    (fun dst pos => revLane64 src pos dst) 0
+
 theorem rev64G_val (g : Vector (BitVec 64) 31) (rn : BitVec 5) (ln : rn.toNat < 31) :
-    Reversal.Byte.value .X64 rn (onGpr g) =
-      Reversal.Byte.swap .X64 (g[rn.toNat]'ln) := by
-  simp only [Reversal.Byte.value, AddSubShift.rd64, onGpr,
-    Nat.ne_of_lt ln, Vector.getElem?_eq_getElem ln, Option.getD_some, ↓reduceIte]
+    Reversal.Byte.value .X64 rn (onGpr g) = reverse64 (g[rn.toNat]'ln) := by
+  change reverse64 (AddSubShift.rd64 rn (onGpr g)) = _
+  simp only [AddSubShift.rd64, onGpr, Nat.ne_of_lt ln, Vector.getElem?_eq_getElem ln,
+    Option.getD_some, ↓reduceIte]
 
 /-- 64-bit `mov xd, xm` (`orr xd, xzr, xm`) over `onGpr g`. -/
 theorem orrMovG_val (g : Vector (BitVec 64) 31) (rm rd : BitVec 5) (lm : rm.toNat < 31) :
@@ -326,24 +333,32 @@ theorem storeData64_onGpr (g : Vector (BitVec 64) 31) (r : BitVec 5) (lr : r.toN
 
 private theorem int_subrange_nat_63_0 (n : Nat) :
     ArmFull.Functions.integer_subrange (n : Int) 63 0 = BitVec.ofNat 64 n := by
-  unfold ArmFull.Functions.integer_subrange Sail.BitVec.castWidth get_slice_int
-  simp only [↓reduceDIte, BitVec.extractLsb']
+  change (BitVec.ofInt 65 n).extractLsb' 0 64 = _
   apply BitVec.eq_of_toNat_eq
-  simp only [BitVec.toNat_ofNat, BitVec.toNat_ofInt, Nat.shiftRight_eq_div_pow]
-  have h1 : ((n : Int) % (2 ^ (0 + 64 + 1) : Int)).toNat = n % 2 ^ 65 := by omega
-  change ((n : Int) % (2 ^ 65 : Int)).toNat / 2 ^ 0 % 2 ^ 64 = n % 2 ^ 64
-  rw [show ((n : Int) % (2 ^ 65 : Int)).toNat = n % 2 ^ 65 by omega]
+  simp only [BitVec.extractLsb',BitVec.toNat_ofNat,BitVec.toNat_ofInt,Nat.shiftRight_eq_div_pow]
   omega
 
 private theorem int_subrange_nat_127_64 (n : Nat) :
     ArmFull.Functions.integer_subrange (n : Int) 127 64 = BitVec.ofNat 64 (n / 2 ^ 64) := by
-  unfold ArmFull.Functions.integer_subrange Sail.BitVec.castWidth get_slice_int
-  simp only [↓reduceDIte, BitVec.extractLsb']
+  change (BitVec.ofInt 129 n).extractLsb' 64 64 = _
   apply BitVec.eq_of_toNat_eq
-  simp only [BitVec.toNat_ofNat, BitVec.toNat_ofInt, Nat.shiftRight_eq_div_pow]
-  change ((n : Int) % (2 ^ 129 : Int)).toNat / 2 ^ 64 % 2 ^ 64 = n / 2 ^ 64 % 2 ^ 64
-  rw [show ((n : Int) % (2 ^ 129 : Int)).toNat = n % 2 ^ 129 by omega]
+  simp only [BitVec.extractLsb',BitVec.toNat_ofNat,BitVec.toNat_ofInt,Nat.shiftRight_eq_div_pow]
   omega
+
+theorem align_bits16_toNat (x : BitVec 64) :
+    (ArmFull.Functions.Align_bits x 16).toNat = (x.toNat / 16) * 16 := by
+  change ((BitVec.ofInt 65 (ArmFull.Functions.fdiv_int (Int.ofNat x.toNat) 16 * 16)).extractLsb' 0 64).toNat = _
+  have div : ArmFull.Functions.fdiv_int (Int.ofNat x.toNat) 16 = Int.ofNat (x.toNat / 16) := by
+    have nn : decide (Int.ofNat x.toNat < (0 : Int)) = false :=
+      decide_eq_false (Int.not_lt.mpr (Int.natCast_nonneg x.toNat))
+    unfold ArmFull.Functions.fdiv_int
+    simp only [nn, show decide ((16 : Int) < 0) = false by decide,
+      Bool.false_and,Bool.and_false,Bool.false_eq_true,↓reduceIte]
+    <;> rfl
+  rw [div]
+  have hx := x.isLt
+  change (((x.toNat / 16) * 16) % 2 ^ 65) % 2 ^ 64 = (x.toNat / 16) * 16
+  rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
 
 /-- 64-bit `mul xd, xn, xm` (`madd xd, xn, xm, xzr`) over `g`. -/
 theorem mulG_val (g : Vector (BitVec 64) 31) (rn rm rd : BitVec 5)

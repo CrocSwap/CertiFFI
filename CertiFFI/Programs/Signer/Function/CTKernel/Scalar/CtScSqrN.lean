@@ -242,25 +242,6 @@ private theorem ldpOff_48s : LoadStore.LdpOffset.offset ⟨1, 6, 19, 31, 20⟩ =
 private theorem stpOff_0r : LoadStore.StpOffset.offset ⟨1, 0, 9, 19, 8⟩ = 0#64 := by decide +kernel
 private theorem stpOff_16r : LoadStore.StpOffset.offset ⟨1, 2, 10, 19, 8⟩ = 16#64 := by decide +kernel
 
-private theorem align_bits16_toNat (x : BitVec 64) :
-    (ArmFull.Functions.Align_bits x 16).toNat = (x.toNat / 16) * 16 := by
-  unfold ArmFull.Functions.Align_bits ArmFull.Functions.Align_int ArmFull.Functions.Slice_int
-    ArmFull.Functions.fdiv_int Sail.BitVec.castWidth Sail.BitVec.toNatInt Sail.get_slice_int
-  have hlt1 : ((Int.ofNat x.toNat <b (0 : Int)) : Bool) = false :=
-    decide_eq_false (Int.not_lt.mpr (Int.natCast_nonneg x.toNat))
-  have hlt2 : (((16 : Int) <b (0 : Int)) : Bool) = false := by decide
-  simp only [↓reduceDIte, Sail.BitVec.length, show Sail.Int.toNatChecked 0 = 0 by decide,
-    hlt1, hlt2, Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-  have hx := x.isLt
-  have ht : (Int.ofNat x.toNat).tdiv (16 : Int) = Int.ofNat (x.toNat / 16) := rfl
-  have hnn : Int.ofNat (x.toNat / 16) * (16 : Int) = Int.ofNat ((x.toNat / 16) * 16) := rfl
-  rw [ht, hnn]
-  simp only [BitVec.extractLsb', Nat.shiftRight_zero, BitVec.toNat_ofNat,
-    BitVec.toNat_ofInt, Int.ofNat_eq_natCast]
-  have h1 : (((x.toNat / 16 * 16 : Nat) : Int) % ((2 ^ (0 + 64 + 1) : Nat) : Int)) = ((x.toNat / 16 * 16 : Nat) : Int) :=
-    Int.emod_eq_of_lt (by omega) (by omega)
-  rw [show Sail.Int.toNatChecked 0 = 0 by decide]; rw [h1, Int.toNat_natCast, Nat.mod_eq_of_lt (by omega)]
-
 private theorem align16_shift (sp d : BitVec 64) (hd : d.toNat % 16 = 0)
     (hsp : (sp != ArmFull.Functions.Align_bits sp 16) = false) :
     ((sp + d) != ArmFull.Functions.Align_bits (sp + d) 16) = false ∧
