@@ -298,5 +298,26 @@ theorem sbfm63G_carryFlag (g : Vector (BitVec 64) 31) (rn rd : BitVec 5) (ln : r
   rw [hop]; simp only [Bitfield.result, ↓reduceIte]
   cases b <;> (apply BitVec.eq_of_toNat_eq; decide +kernel)
 
+
+/-- 64-bit `rev xd, xn` over `onGpr g`. -/
+theorem rev64G_val (g : Vector (BitVec 64) 31) (rn : BitVec 5) (ln : rn.toNat < 31) :
+    Reversal.Byte.value .X64 rn (onGpr g) =
+      Reversal.Byte.swap .X64 (g[rn.toNat]'ln) := by
+  simp only [Reversal.Byte.value, AddSubShift.rd64, onGpr,
+    Nat.ne_of_lt ln, Vector.getElem?_eq_getElem ln, Option.getD_some, ↓reduceIte]
+
+/-- 64-bit `mov xd, xm` (`orr xd, xzr, xm`) over `onGpr g`. -/
+theorem orrMovG_val (g : Vector (BitVec 64) 31) (rm rd : BitVec 5) (lm : rm.toNat < 31) :
+    (LogicalShift.result .LogicalOp_ORR false
+      (LogicalShift.Orr.operands ⟨1#1, 0#2, rm, 0#6, 31#5, rd⟩)
+      (onGpr g)).1 = g[rm.toNat]'lm := by
+  unfold LogicalShift.result LogicalShift.Orr.operands
+  simp only [beq_self_eq_true, ↓reduceIte, AddSubShift.rd64, onGpr,
+    Nat.ne_of_lt lm, Vector.getElem?_eq_getElem lm,
+    Option.getD_some, BitVec.toNat_ofNat, Nat.zero_mod, LogicalShift.value, AddSubShift.decShift,
+    AddSubImm.opnd2, VariableShift.shift, LogicalImm.applyOp, Bool.false_eq_true]
+  change 0#64 ||| (g[rm.toNat]'lm <<< (0 : Nat)) = _
+  rw [BitVec.shiftLeft_zero, BitVec.zero_or]
+
 end CertiFFI.Programs.Signer.Function.CTKernel.Scalar.SnapEval
 end
