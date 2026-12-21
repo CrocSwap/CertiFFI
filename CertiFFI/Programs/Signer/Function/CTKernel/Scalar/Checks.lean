@@ -31,5 +31,10 @@ theorem rcAnd       : RegChecks 0x8a0c0129#32 := ⟨by decide +kernel, by decide
 theorem rcAddShift  : RegChecks 0x8b8a0d08#32 := ⟨by decide +kernel, by decide +kernel⟩
 theorem rcSubShift  : RegChecks 0xcb0803ec#32 := ⟨by decide +kernel, by decide +kernel⟩
 
+theorem rcAdcs      : RegChecks 0xba0a016a#32 := ⟨by decide +kernel, by decide +kernel⟩
+theorem rcAdc       : RegChecks 0x9a0b01ab#32 := ⟨by decide +kernel, by decide +kernel⟩
+theorem rcSbcs      : RegChecks 0xfa1f01bf#32 := ⟨by decide +kernel, by decide +kernel⟩
+theorem rcAndImm    : RegChecks 0x9240018c#32 := ⟨by decide +kernel, by decide +kernel⟩
+
 end CertiFFI.Programs.Signer.Function.CTKernel.Scalar.Checks
 end

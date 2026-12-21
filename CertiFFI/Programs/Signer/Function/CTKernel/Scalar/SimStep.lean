@@ -370,5 +370,149 @@ theorem userNZCV_Z (s : State) (hel : s.regs.PSTATE.EL = 0#2) :
     rw [hn, hz, hc, hv] <;> decide
 
 
+
+/-- 64-bit unsigned addition with carry-in: carry-out bit (`1#1` iff `a + b + c ≥ 2^64`). -/
+def adcCarry64 (a b : BitVec 64) (c : BitVec 1) : BitVec 1 :=
+  if a.toNat + b.toNat + c.toNat ≥ 2^64 then 1#1 else 0#1
+
+private theorem flagN64 (n z c v : BitVec 1) :
+    Sail.BitVec.extractLsb (((n +++ z) +++ c) +++ v) 3 3 = n := by
+  rcases bit1 n with rfl | rfl <;> rcases bit1 z with rfl | rfl <;>
+    rcases bit1 c with rfl | rfl <;> rcases bit1 v with rfl | rfl <;> decide
+
+/-- `AddWithCarry a b c` gives `a + b + c.setWidth 64` and `C = adcCarry64 a b c`. -/
+theorem awc_adc64_c (a b : BitVec 64) (c : BitVec 1) :
+    (ArmFull.Functions.AddWithCarry a b c).1 = a + b + c.setWidth 64 ∧
+    Sail.BitVec.extractLsb (ArmFull.Functions.AddWithCarry a b c).2 1 1 = adcCarry64 a b c := by
+  have ha := a.isLt; have hb := b.isLt; have hc := c.isLt
+  have h1 : (ArmFull.Functions.AddWithCarry a b c).1 = a + b + c.setWidth 64 := by
+    rcases bit1 c with rfl | rfl
+    · rw [(awc_add64_c a b).1]; exact (BitVec.add_zero _).symm
+    · have h := KitL1.awc_sub64 a (~~~b)
+      simp only [AddSubImm.opnd2, AddSubImm.cin, ↓reduceIte, BitVec.not_not] at h
+      rw [h]; bv_omega
+  refine ⟨h1, ?_⟩
+  rw [IsaWitness.ModelIface.KitL1BitsM.awc64_snd, flagC]
+  have hsum : (a + b + c.setWidth 64).toNat = (a.toNat + b.toNat + c.toNat) % 2^64 := by
+    simp [BitVec.toNat_add, BitVec.toNat_setWidth]
+  simp only [adcCarry64]
+  by_cases h : a.toNat + b.toNat + c.toNat ≥ 2^64
+  · rw [ite_eq_left h, ite_eq_right]
+    rw [hsum]; omega
+  · rw [ite_eq_right h, ite_eq_left]
+    rw [hsum]; omega
+
+/-- `adcs xd, xn, xm` (64-bit): value `xn + xm + C`, `C' = adcCarry64 xn xm C`. -/
+theorem adcs64_val_c (s : State) (hel : s.regs.PSTATE.EL = 0#2) (rn rm rd : BitVec 5)
+    (ln : rn.toNat < 31) (lm : rm.toNat < 31) :
+    let r := carryResult false (AddSubCarry.Adcs.operands ⟨1#1, rm, rn, rd⟩) (projRegs s)
+    r.1 = s.regs.gpr[rn.toNat]'ln + s.regs.gpr[rm.toNat]'lm + s.regs.PSTATE.C.setWidth 64 ∧
+    Sail.BitVec.extractLsb r.2 1 1 = adcCarry64 (s.regs.gpr[rn.toNat]'ln) (s.regs.gpr[rm.toNat]'lm) s.regs.PSTATE.C := by
+  simp only [carryResult, carryVal, AddSubCarry.Adcs.operands, ↓reduceIte, rd64G,
+    Nat.ne_of_lt ln, Nat.ne_of_lt lm, Vector.getElem?_eq_getElem ln, Vector.getElem?_eq_getElem lm,
+    Option.getD_some, gprVec, projRegs, Vector.getElem_ofFn, hel, beq_self_eq_true, AddSubImm.opnd2]
+  exact awc_adc64_c (s.regs.gpr[rn.toNat]'ln) (s.regs.gpr[rm.toNat]'lm) s.regs.PSTATE.C
+
+/-- `adc xd, xn, xm` (64-bit): value `xn + xm + C`. -/
+theorem adc64_val (s : State) (hel : s.regs.PSTATE.EL = 0#2) (rn rm rd : BitVec 5)
+    (ln : rn.toNat < 31) (lm : rm.toNat < 31) :
+    (carryResult false (AddSubCarry.Adc.operands ⟨1#1, rm, rn, rd⟩) (projRegs s)).1 =
+    s.regs.gpr[rn.toNat]'ln + s.regs.gpr[rm.toNat]'lm + s.regs.PSTATE.C.setWidth 64 := by
+  simp only [carryResult, carryVal, AddSubCarry.Adc.operands, ↓reduceIte, rd64G,
+    Nat.ne_of_lt ln, Nat.ne_of_lt lm, Vector.getElem?_eq_getElem ln, Vector.getElem?_eq_getElem lm,
+    Option.getD_some, gprVec, projRegs, Vector.getElem_ofFn, hel, beq_self_eq_true, AddSubImm.opnd2]
+  exact (awc_adc64_c (s.regs.gpr[rn.toNat]'ln) (s.regs.gpr[rm.toNat]'lm) s.regs.PSTATE.C).1
+
+/-- `add xd, xn, xm` (64-bit, no shift): `xn + xm`. -/
+theorem addShift64_val (s : State) (rn rm rd : BitVec 5)
+    (ln : rn.toNat < 31) (lm : rm.toNat < 31) :
+    (AddSubShift.result false false ⟨1#1, 0#2, rm, 0#6, rn, rd⟩ (onGpr (gprVec (projRegs s)))).1 =
+    s.regs.gpr[rn.toNat]'ln + s.regs.gpr[rm.toNat]'lm :=
+  (addsShift64_val_c s rn rm rd ln lm).1
+
+/-- `adds xd, xn, #imm` (64-bit, `sh = 0`): value `xn + zeroExtend 64 imm`, `C = addCarry64`. -/
+theorem addsImm64_val_c (s : State) (rd rn : BitVec 5) (imm : BitVec 12) (ln : rn.toNat < 31) :
+    let r := addSubImmU false ⟨1#1, rd, rn, imm, 0#1⟩ (projRegs s)
+    r.1 = s.regs.gpr[rn.toNat]'ln + BitVec.zeroExtend 64 imm ∧
+    Sail.BitVec.extractLsb r.2 1 1 = addCarry64 (s.regs.gpr[rn.toNat]'ln) (BitVec.zeroExtend 64 imm) := by
+  have hop : op64U rn (projRegs s) = s.regs.gpr[rn.toNat]'ln := by
+    simp only [op64U, projRegs, ln, ↓reduceDIte]; rfl
+  unfold addSubImmU
+  simp only [↓reduceIte, hop, AddSubImm.opnd2, AddSubImm.immOf, AddSubImm.cin]
+  have h := awc_add64_c (s.regs.gpr[rn.toNat]'ln) (BitVec.setWidth 64 imm)
+  exact ⟨by simpa [Sail.BitVec.zeroExtend, BitVec.zeroExtend] using h.1,
+         by simpa [Sail.BitVec.zeroExtend, BitVec.zeroExtend] using h.2⟩
+
+/-- `csinc wd, wzr, wzr, lo` (`cset wd, hs`, `sf = 0, cond = 3#4`): `if C = 1#1 then 1#64 else 0#64`. -/
+theorem csinc32_hs_xzr_val (s : State) (hel : s.regs.PSTATE.EL = 0#2) (rd : BitVec 5) :
+    selectU true false (Conditional.Csinc.operands ⟨0#1, 31#5, 3#4, 31#5, rd⟩) (projRegs s) =
+    if s.regs.PSTATE.C = 1#1 then 1#64 else 0#64 := by
+  unfold selectU Conditional.selectValue holdsU
+  simp only [Conditional.Csinc.operands, projRegs, hel, beq_self_eq_true, ↓reduceIte,
+    show ((0#1 : BitVec 1) == 1#1) = false by decide, Bool.false_eq_true,
+    AddSubShift.rd32, show (31#5 : BitVec 5).toNat = 31 by decide,
+    Conditional.alter, Sail.BitVec.zeroExtend]
+  have hclear : ∀ p : ProcState, p.C = 0#1 → Conditional.holds 3#4 p = true := by
+    intro p hp; rw [KitL1.holds_nzcv, hp]
+    rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
+      rcases bit1 p.V with hv | hv <;> rw [hn, hz, hv] <;> decide
+  rcases bit1 s.regs.PSTATE.C with h0 | h1
+  · rw [h0, hclear _ rfl]; decide
+  · rw [h1, Lower.carrySet _ rfl]; decide
+
+/-- `sbcs xd, xn, xzr` (64-bit) when result is `if b then 0#64 else -1#64`: `N = if b then 0#1 else 1#1`. -/
+theorem sbcs64_xn_xzr_n_flag (s : State) (hel : s.regs.PSTATE.EL = 0#2) (rn rd : BitVec 5)
+    (ln : rn.toNat < 31) (b : Bool)
+    (hv : (if s.regs.PSTATE.C = 1#1 then s.regs.gpr[rn.toNat]'ln else s.regs.gpr[rn.toNat]'ln - 1#64) =
+          (if b then 0#64 else -1#64)) :
+    let r := carryResult true (AddSubCarry.Sbcs.operands ⟨1#1, 31#5, rn, rd⟩) (projRegs s)
+    r.1 = (if b then 0#64 else -1#64) ∧
+    Sail.BitVec.extractLsb r.2 3 3 = (if b then 0#1 else 1#1) := by
+  have hval : (carryResult true (AddSubCarry.Sbcs.operands ⟨1#1, 31#5, rn, rd⟩) (projRegs s)).1 =
+      (if b then 0#64 else -1#64) :=
+    (sbc64_xn_xzr s hel rn rd ln).trans hv
+  refine ⟨hval, ?_⟩
+  simp only [carryResult, carryVal, AddSubCarry.Sbcs.operands, ↓reduceIte, rd64G, Nat.ne_of_lt ln,
+    Vector.getElem?_eq_getElem ln, Option.getD_some, gprVec, projRegs, Vector.getElem_ofFn,
+    hel, beq_self_eq_true, BitVec.toNat_ofNat, AddSubImm.opnd2]
+  have hnot0 : ~~~(0#64 : BitVec 64) = -1#64 := by decide
+  rw [hnot0, IsaWitness.ModelIface.KitL1BitsM.awc64_snd, flagN64]
+  rcases bit1 s.regs.PSTATE.C with h0 | h1
+  · rw [h0] at hv ⊢; simp only [show (0#1 = 1#1) = False by decide, ↓reduceIte] at hv ⊢
+    have hsum : s.regs.gpr[rn.toNat]'ln + -1#64 + (0#1 : BitVec 1).setWidth 64 =
+        s.regs.gpr[rn.toNat]'ln - 1#64 := by bv_omega
+    change BitVec.setWidth 1 (Sail.BitVec.join1 [Sail.BitVec.access (s.regs.gpr[rn.toNat]'ln + -1#64 + (0#1 : BitVec 1).setWidth 64) 63]) = _
+    rw [hsum, hv]; cases b <;> decide
+  · rw [h1] at hv ⊢; simp only [↓reduceIte] at hv ⊢
+    have hsum : s.regs.gpr[rn.toNat]'ln + -1#64 + (1#1 : BitVec 1).setWidth 64 =
+        s.regs.gpr[rn.toNat]'ln := by bv_omega
+    change BitVec.setWidth 1 (Sail.BitVec.join1 [Sail.BitVec.access (s.regs.gpr[rn.toNat]'ln + -1#64 + (1#1 : BitVec 1).setWidth 64) 63]) = _
+    rw [hsum, hv]; cases b <;> decide
+
+/-- `csel xd, xn, xm, mi` (cond `4#4`): `if N = 1#1 then xn else xm`. -/
+theorem csel_mi_val (s : State) (hel : s.regs.PSTATE.EL = 0#2) (rn rm rd : BitVec 5)
+    (ln : rn.toNat < 31) (lm : rm.toNat < 31) :
+    selectU false false (Conditional.Csel.operands ⟨1#1, rm, 4#4, rn, rd⟩) (projRegs s) =
+    if s.regs.PSTATE.N = 1#1 then s.regs.gpr[rn.toNat]'ln else s.regs.gpr[rm.toNat]'lm := by
+  unfold selectU Conditional.selectValue holdsU
+  simp only [Conditional.Csel.operands, projRegs, hel, beq_self_eq_true, ↓reduceIte,
+    AddSubShift.rd64, Nat.ne_of_lt ln, Nat.ne_of_lt lm,
+    Vector.getElem?_eq_getElem ln, Vector.getElem?_eq_getElem lm, Option.getD_some,
+    KitL1.onGpr, gprVec, Conditional.alter, AddSubImm.opnd2]
+  have hmi : ∀ p : ProcState, Conditional.holds 4#4 p = (if p.N = 1#1 then true else false) := by
+    intro p; rw [KitL1.holds_nzcv]
+    rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
+      rcases bit1 p.C with hc | hc <;> rcases bit1 p.V with hv | hv <;>
+      rw [hn, hz, hc, hv] <;> decide
+  rw [hmi]
+  rcases bit1 s.regs.PSTATE.N with hn | hn <;> simp [hn]
+
+theorem userNZCV_N (s : State) (hel : s.regs.PSTATE.EL = 0#2) :
+    Sail.BitVec.extractLsb (userNZCV (projRegs s)) 3 3 = s.regs.PSTATE.N := by
+  unfold userNZCV; simp only [projRegs, hel, beq_self_eq_true, ↓reduceIte]
+  rcases bit1 s.regs.PSTATE.N with hn | hn <;> rcases bit1 s.regs.PSTATE.Z with hz | hz <;>
+    rcases bit1 s.regs.PSTATE.C with hc | hc <;> rcases bit1 s.regs.PSTATE.V with hv | hv <;>
+    rw [hn, hz, hc, hv] <;> decide
+
 end CertiFFI.Programs.Signer.Function.CTKernel.Scalar.SimStep
 end
