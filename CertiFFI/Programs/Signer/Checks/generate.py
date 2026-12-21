@@ -136,6 +136,14 @@ def render(raw, stage):
              "--emit-blocks", "--skip-unknown", "--no-facts"],
             check=True, stdout=subprocess.DEVNULL,
         )
+        subprocess.run(
+            [sys.executable, "-I", "-B", str(TOOLS / "walk_gen" / "ct0.py"),
+             "--listings", str(Path(ct_tmp) / "listings.json"),
+             "--out-dir", str(stage / "CertiFFI/Programs/Signer/Function/CTKernel/Gen"),
+             "--ns", "CertiFFI.Programs.Signer.Function.CTKernel.Gen",
+             "--import-prefix", "CertiFFI.Programs.Signer.Function.CTKernel.Gen"],
+            check=True, stdout=subprocess.DEVNULL,
+        )
 
 
 def check(stage, expected):

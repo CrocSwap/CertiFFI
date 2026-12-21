@@ -10,7 +10,7 @@ import IsaWitness.Release.Export.UserSveReached
 # `CertiFFI.Card.Walk.EnvelopeSys`: `SB`, `MRS DIT`, `MSR DIT, #imm`, `MSR SSBS, #imm`, `MSR DIT, Xt`
 
 Generic walk-level step lifters for the 5 AArch64 system instructions used by
-`ct_ecdsa_sign_envelope` (D2936 Step 2b). Proves `Agree rebuildLocs`, `PSTATE.BTYPE = 0#2`,
+DIT/SSBS/SB system-instruction envelope sequences (D2936 Step 2b). Proves `Agree rebuildLocs`, `PSTATE.BTYPE = 0#2`,
 `CycleReadyKept ∧ userP`, `DataMemoryBacked`, and `Cursor` advancement directly from the
 instruction's concrete execution (without requiring `FormAvoidsOkPL` / `Continues` / `NonRaiserWord`).
 Also defines `Region.SysRun` (`ExtraKeptNoDitSsbs`) with lossless `Run.toSysRun` and `SysRun.toRun`.

@@ -5,7 +5,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Mrs
 public import CertiFFI.Card.Rules.Release.Export.KitLdpPost
 
 /-!
-# `Release.Export.KitEnvelopeSys`: Rules-layer execution lemmas for `ct_ecdsa_sign_envelope`
+# `Release.Export.KitEnvelopeSys`: Rules-layer execution lemmas for DIT/SSBS/SB system ops
 
 Uses only card-interface modules (`IsaWitness.ModelIface.Step.Export.Dit`, `SvebM1b.run_*`,
 `SysTable.checkSystemAccess_off`) so `C-card` passes with zero vocabulary violations.

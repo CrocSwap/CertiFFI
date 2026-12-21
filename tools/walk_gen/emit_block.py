@@ -95,6 +95,8 @@ def can_emit_blocks(rows) -> bool:
             r = rows[i]
             if r.tag not in SUPPORTED_BLOCK_TAGS:
                 return False
+            if r.tag in SYS_BLOCK_TAGS and blk.kind != "fall":
+                return False
             if r.tag in ("stpPre", "ldpPost") and not (r.fields[0] == 1 and r.fields[3] == 31):
                 return False
             if r.tag == "stpPost" and r.fields[0] != 1:

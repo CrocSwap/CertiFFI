@@ -8,7 +8,7 @@ public import CertiFFI.Card.Walk.EnvelopeSys
 # `CertiFFI.Card.Walk.OpStepSys`: `OpStep` lifters for `StpPost`, `SB`, `MRS DIT`, `MSR DIT/SSBS`
 
 Leaf extension of `OpStep` / `OpStepMem` for the 5 remaining instructions in
-`ct_ecdsa_sign_envelope` (D2936 Step 2b, bringing block emission to 40/40 CT kernel functions).
+DIT/SSBS/SB system-instruction envelope sequences (D2936 Step 2b).
 -/
 
 @[expose] public noncomputable section

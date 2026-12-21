@@ -105,6 +105,12 @@ class TestCT0(unittest.TestCase):
             self.assertEqual(res["public_loop"], 1)
             self.assertTrue((out_dir / "FnStraightCT0.lean").is_file())
             self.assertTrue((out_dir / "FnLoopCT0.lean").is_file())
+            self.assertTrue((out_dir / "AllCT0.lean").is_file())
+            banned = ("bv_decide", "native_decide", "ofReduceBool", "sorry", "admit", "unsafe", "axiom")
+            for fname in ("FnStraightCT0.lean", "FnLoopCT0.lean", "AllCT0.lean"):
+                src = (out_dir / fname).read_text(encoding="utf-8")
+                for tok in banned:
+                    self.assertNotIn(tok, src, f"Rule 10 banned token {tok!r} in {fname}")
 
 
 if __name__ == "__main__":

@@ -3,18 +3,33 @@
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from .emit_walk import (
-    detect_back_edges,
-    detect_calls,
-    is_serial_loops,
-    is_serial_sese_loops,
-)
-from .encodings import Row, decode, require
-from .kernel_encodings import ALL_ENCODINGS
-from .render import EmitConfig, Span, module
+if __package__ in (None, ""):
+    _TOOLS_DIR = Path(__file__).resolve().parents[1]
+    if str(_TOOLS_DIR) not in sys.path:
+        sys.path.insert(0, str(_TOOLS_DIR))
+    from walk_gen.emit_walk import (
+        detect_back_edges,
+        detect_calls,
+        is_serial_loops,
+        is_serial_sese_loops,
+    )
+    from walk_gen.encodings import Row, decode, require
+    from walk_gen.kernel_encodings import ALL_ENCODINGS
+    from walk_gen.render import EmitConfig, Span, module
+else:
+    from .emit_walk import (
+        detect_back_edges,
+        detect_calls,
+        is_serial_loops,
+        is_serial_sese_loops,
+    )
+    from .encodings import Row, decode, require
+    from .kernel_encodings import ALL_ENCODINGS
+    from .render import EmitConfig, Span, module
 
 
 def _camel_name(sym: str) -> str:
