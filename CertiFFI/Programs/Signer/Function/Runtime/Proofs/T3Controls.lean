@@ -1,7 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.OS.MemLink.Interface
-public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Joint
+public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.T3Join
+public import CertiFFI.Programs.Signer.Function.Runtime.Defs.T3Seal
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.SignerV2Filter
 
 public section
@@ -21,9 +22,9 @@ open IsaWitness.Std.UserView.Abi (read64 addr)
 variable {r : LaunchRecord} {x : RealRun} {s : State} {k : LinuxK} {u : UserSide}
   {P : CycleProj} {cs : List CycleObs} {ys : List State} {i : Nat} {c : CycleObs}
 
-/-- The generated image and filter agree with both existing deployment definitions. -/
+/-- Check the generated entry point, filter length and distinct seal offsets. -/
 theorem pins :
-    SignerImage.entryOff = Facts.entryOff ∧ SignerV1Filter.v2Prog = SignerV1Filter.v2Prog ∧
+    SignerImage.entryOff = Facts.entryOff ∧
     SignerV1Filter.v2Prog.length = Facts.filterInsns ∧
     Facts.entryOff ≠ Facts.postSealRootOff ∧ Facts.sealOff ≠ Facts.postSealRootOff := by
   decide +kernel
