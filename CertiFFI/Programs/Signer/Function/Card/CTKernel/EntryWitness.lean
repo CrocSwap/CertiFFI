@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntryCard
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Witness
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
+import CertiFFI.Card.Bridge.Cycle.Gb10Memory
 import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformAlignment
 import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserFetchDraw
@@ -840,6 +841,55 @@ private theorem patchGprSp_osMaintained {s : State} {sp : BitVec 64} {g : Vector
   exact ⟨kmcB, hOff, h.catchQuiet, ⟨h.cycleReady.emulatorOff, h.cycleReady.edesrZero⟩,
     h.syncCfg, hMem, h.pmuUserOff, h.noStep, hDB⟩
 
+/- D3016. The entry OS premise now requires universal data backing. The access,
+residency and frame predicates retain their original virtual-address scopes. -/
+private def witnessRam (x : Nat) : Prop :=
+  Runtime.Seal.ArchWitness.tables x ∨ Runtime.Seal.ArchWitness.data x
+
+private theorem witness_inside (x : Nat) (hx : witnessRam x) :
+    IsaWitness.Release.Export.Gb10Ram.InRam x := by
+  refine ⟨(0x323800000, 0x207df6ffff), by decide, ?_⟩
+  change 0x323800000 ≤ x ∧ x ≤ 0x207df6ffff
+  rcases hx with ht | ⟨p,hp,_,i,hi,rfl⟩
+  · unfold Runtime.Seal.ArchWitness.tables Runtime.Seal.ArchWitness.root at ht
+    omega
+  · omega
+
+private theorem witness_present (x : Nat) (hx : witnessRam x) :
+    x ∈ (seeReset witnessState).mem := by
+  rw [witness_reset]
+  change x ∈ cs.mem
+  have hp := (Runtime.Seal.ArchWitness.backed (bt := .ctKernel) hx).1
+  rw [Std.ExtHashMap.get?_eq_getElem?] at hp
+  exact Std.ExtHashMap.mem_iff_isSome_getElem?.mpr hp
+
+private theorem witness_walkAll :
+    OSWitness.Deploy.LinuxMapAll.WalkAllRamOn witnessRam (seeReset witnessState) := by
+  rw [witness_reset]
+  intro va c _ hc a d hd i hi
+  rw [witnessState, patchGprSp_cfgAt] at hc
+  have hb := Runtime.Seal.ArchWitness.reads hc a d hd
+  left
+  unfold Runtime.Seal.ArchWitness.tables
+  omega
+
+private theorem witness_pagesAll :
+    OSWitness.Deploy.LinuxMapAll.PagesAllRamOn witnessRam (seeReset witnessState) := by
+  rw [witness_reset]
+  intro va c _ hc a _ alt halt pa attrs ng gp hok i hi
+  rw [witnessState, patchGprSp_cfgAt] at hc
+  change alt ∈ (translate c (memOf cs) a va).alts at halt
+  rcases lowOrFault hc with l | e
+  · obtain ⟨q,hq,lo,up⟩ :=
+      IsaWitness.ModelIface.Arch.L3A.Tree.tree_ok_page (layout (bt := .ctKernel) l) halt hok
+    obtain ⟨n,hn,hclass,rfl⟩ := (mem_leaves _).mp hq
+    rw [Nat.mul_comm n] at hclass
+    exact .inr ⟨n,hn,hclass,i,hi,by unfold pageBase; omega⟩
+  · rw [IsaWitness.Std.Translate.translate_noleaf _ _ _ _ (by simp [e])] at halt
+    simp only [List.mem_singleton] at halt
+    subst alt
+    cases hok
+
 private theorem witness_memOS :
     CtSignEntryMemOS witnessLayout witnessArgs
       (featureAt (seeReset witnessState).regs) witnessState := by
@@ -888,8 +938,19 @@ private theorem witness_memOS :
   have hos_full : IsaWitness.Std.Release.OsMaintainedPremises (seeReset witnessState) := by
     rw [witness_reset]
     exact patchGprSp_osMaintained hos_cs hbe_cs hU_cs hchip_cs.nonSecure
-  have hos : OsMaintainedPremisesOn (ctFullScope witnessLayout witnessArgs) (seeReset witnessState) :=
-    OsMaintainedPremisesOn.ofOsMaintainedPremises hos_full
+  have htotal : ∀ va : BitVec 64, (cfgAt (seeReset witnessState) va).isSome := by
+    intro va
+    rw [witness_reset, witnessState, patchGprSp_cfgAt]
+    exact Runtime.Seal.ArchWitness.total va
+  have hDB : DataMemoryBacked (seeReset witnessState) :=
+    dataMemoryBacked_of_gb10_linuxMapAll witness_inside witness_present
+      (fun va _ => htotal va) witness_cfgUpper witness_walkAll witness_pagesAll
+      hrdd hos_full.software.e0pd1 (by rw [witness_reset]; exact hchip.nonSecure.1)
+      (by rw [witness_reset]; exact ⟨hrun.el0,hrun.aarch64,hchip.noAArch32Above,hchip.aa64el0⟩)
+      (by change featureAt witnessRegs .FEAT_NV2 = false; decide +kernel)
+      witness_hostVhe witness_e0eZero
+  have hos : IsaWitness.Std.Release.OsMaintainedPremises (seeReset witnessState) :=
+    { hos_full with dataBacked := hDB }
   have hctrl : CertiFFI.Card.OS.Standard.Controls (featureAt (seeReset witnessState).regs)
       (seeReset witnessState) :=
     ⟨Soft.ofMaintained hos.software, witness_idView⟩

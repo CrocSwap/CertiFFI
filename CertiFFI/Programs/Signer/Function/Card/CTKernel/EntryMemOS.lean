@@ -142,7 +142,7 @@ structure CtSignEntryMemOS (L : CtKernelLayout) (a : CtSignArgs)
   normalData : ∀ va, ctDataScope L a va →
                  (Translate.el0ReadByte? (seeReset s) va).isSome →
                  IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) va
-  os         : OsMaintainedPremisesOn (ctFullScope L a) (seeReset s)
+  os         : IsaWitness.Std.Release.OsMaintainedPremises (seeReset s)
   host       : HostCfg (seeReset s)
   chip       : ChipPremises (seeReset s)
   controls   : CertiFFI.Card.OS.Standard.Controls F₀ (seeReset s)
