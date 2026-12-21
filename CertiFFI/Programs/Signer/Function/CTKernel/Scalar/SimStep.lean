@@ -313,5 +313,62 @@ theorem masks_63_63 (rn rd : BitVec 5)
     exact aux hm hsome'
   rw [hget]; exact ⟨rfl, rfl⟩
 
+
+/-- `subs xd, xn, #imm` (64-bit, `sh = 0`): value `xn - zeroExtend 64 imm`, `C = subCarry64`. -/
+theorem subsImm64_val_c (s : State) (rd rn : BitVec 5) (imm : BitVec 12) (ln : rn.toNat < 31) :
+    let r := addSubImmU true ⟨1#1, rd, rn, imm, 0#1⟩ (projRegs s)
+    r.1 = s.regs.gpr[rn.toNat]'ln - BitVec.zeroExtend 64 imm ∧
+    Sail.BitVec.extractLsb r.2 1 1 = subCarry64 (s.regs.gpr[rn.toNat]'ln) (BitVec.zeroExtend 64 imm) := by
+  have hop : op64U rn (projRegs s) = s.regs.gpr[rn.toNat]'ln := by
+    simp only [op64U, projRegs, ln, ↓reduceDIte]; rfl
+  unfold addSubImmU
+  simp only [↓reduceIte, hop, AddSubImm.opnd2, AddSubImm.immOf, AddSubImm.cin]
+  have h := awc_sub64_cz (s.regs.gpr[rn.toNat]'ln) (BitVec.setWidth 64 imm)
+  exact ⟨by simpa [Sail.BitVec.zeroExtend, BitVec.zeroExtend] using h.1,
+         by simpa [Sail.BitVec.zeroExtend, BitVec.zeroExtend] using h.2.1⟩
+
+/-- `csel xd, xzr, xm, eq` (cond `0#4`): `if Z = 1#1 then 0#64 else xm`. -/
+theorem csel_eq_xzr_val (s : State) (hel : s.regs.PSTATE.EL = 0#2) (rm rd : BitVec 5)
+    (lm : rm.toNat < 31) :
+    selectU false false (Conditional.Csel.operands ⟨1#1, rm, 0#4, 31#5, rd⟩) (projRegs s) =
+    if s.regs.PSTATE.Z = 1#1 then 0#64 else s.regs.gpr[rm.toNat]'lm := by
+  unfold selectU Conditional.selectValue holdsU
+  simp only [Conditional.Csel.operands, projRegs, hel, beq_self_eq_true, ↓reduceIte,
+    AddSubShift.rd64, show (31#5 : BitVec 5).toNat = 31 by decide,
+    Nat.ne_of_lt lm, Vector.getElem?_eq_getElem lm, Option.getD_some,
+    KitL1.onGpr, gprVec, Conditional.alter, AddSubImm.opnd2]
+  have heq : ∀ p : ProcState, Conditional.holds 0#4 p = (if p.Z = 1#1 then true else false) := by
+    intro p; rw [KitL1.holds_nzcv]
+    rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
+      rcases bit1 p.C with hc | hc <;> rcases bit1 p.V with hv | hv <;>
+      rw [hn, hz, hc, hv] <;> decide
+  rw [heq]
+  rcases bit1 s.regs.PSTATE.Z with hz | hz <;> simp [hz]
+
+/-- `add xd, xn, xm, asr #63` (64-bit): `xn + xm.sshiftRight 63`. -/
+theorem addShift_asr63_val (s : State) (rn rm rd : BitVec 5)
+    (ln : rn.toNat < 31) (lm : rm.toNat < 31) :
+    (AddSubShift.result false false ⟨1#1, 2#2, rm, 63#6, rn, rd⟩ (onGpr (gprVec (projRegs s)))).1 =
+    s.regs.gpr[rn.toNat]'ln + (s.regs.gpr[rm.toNat]'lm).sshiftRight 63 := by
+  have hrm : AddSubShift.rd64 rm (onGpr (gprVec (projRegs s))) = s.regs.gpr[rm.toNat]'lm := by
+    simp [AddSubShift.rd64, KitL1.onGpr, Nat.ne_of_lt lm,
+      Vector.getElem?_eq_getElem lm, gprVec, projRegs]
+  have hrn : AddSubShift.rd64 rn (onGpr (gprVec (projRegs s))) = s.regs.gpr[rn.toNat]'ln := by
+    simp [AddSubShift.rd64, KitL1.onGpr, Nat.ne_of_lt ln,
+      Vector.getElem?_eq_getElem ln, gprVec, projRegs]
+  have hsh : ∀ v : BitVec 64,
+      AddSubShift.shiftV (AddSubShift.decShift 2#2) v (63#6 : BitVec 6).toNat = v.sshiftRight 63 := by
+    intro v; rfl
+  simp only [AddSubShift.result, ↓reduceIte, AddSubImm.opnd2, AddSubImm.cin, hrm, hrn, hsh]
+  exact (awc_add64_c _ _).1
+
+theorem userNZCV_Z (s : State) (hel : s.regs.PSTATE.EL = 0#2) :
+    Sail.BitVec.extractLsb (userNZCV (projRegs s)) 2 2 = s.regs.PSTATE.Z := by
+  unfold userNZCV; simp only [projRegs, hel, beq_self_eq_true, ↓reduceIte]
+  rcases bit1 s.regs.PSTATE.N with hn | hn <;> rcases bit1 s.regs.PSTATE.Z with hz | hz <;>
+    rcases bit1 s.regs.PSTATE.C with hc | hc <;> rcases bit1 s.regs.PSTATE.V with hv | hv <;>
+    rw [hn, hz, hc, hv] <;> decide
+
+
 end CertiFFI.Programs.Signer.Function.CTKernel.Scalar.SimStep
 end
