@@ -575,18 +575,7 @@ def strace_no_mmap(chk):
     return runs
 
 
-def linuxmap_twin(chk, fx):
-    """The dumpable-twin record tools/evidence/linuxmap/linuxmap-*.txt (the file D-LINUXMAP (2) checks), required to be of
-    the pinned image (its header names twin*.gdb on pinned signer <sha8> = @facts:Signer.sha8). Its snapshot point is
-    the post-seal card entry (reviewer-2 LOW-1): the record must have exactly one 'TWIN post-seal card entry:' line, and
-    its pc must be base + @facts:Signer.ct.envelope, so a twin re-taken at another point FAILs. Returns
-    (vmas, base, entry): vmas [(lo, hi, perms, path, flags)] from its VMA lines, base = the start of the image's
-    offset-0 VMA (an image vaddr v is at base + v: PIE, segments at their vaddrs), entry = {pc, x0, x1, x2, x30}."""
-    fs = sorted(glob.glob(os.path.join(EV, "linuxmap", "linuxmap-*.txt")))
-    if len(fs) != 1: chk.fail("%d twin records" % len(fs))
-    t = open(fs[0], encoding="utf-8").read()
-    m = re.search(r"twin\d?\.gdb on pinned signer (\w+)", t)
-    if not m or m.group(1) != fx.raw("sha8").removeprefix("0x"): chk.fail("twin record is not of the pinned image (%s)" % (m and m.group(1)))
+def _twin_vmas(chk, t):
     vm = []
     for l in t.splitlines():
         if not l.startswith("VMA "): continue
@@ -599,6 +588,40 @@ def linuxmap_twin(chk, fx):
     zero = [v for v in vm if v[3].endswith(".elf") and int([l for l in t.splitlines() if l.startswith("VMA %x-" % v[0])][0].split()[3], 16) == 0]
     if len(zero) != 1: chk.fail("twin: %d offset-0 image VMAs" % len(zero))
     base = zero[0][0]
+    return vm, base
+
+
+def ltb_preseal(chk, fx):
+    """D3005. The pre-seal operand observation is independent of the sealed envelope twin."""
+    t = open(os.path.join(EV, "linuxmap", "ltb-preseal.txt"), encoding="utf-8").read()
+    sha = fx.raw("sha").removeprefix("0x")
+    if t.splitlines()[:1] != [f"# twin-ltb.gdb on pinned signer {sha[:8]} sha256 {sha}"]:
+        chk.fail("wrong pre-seal image")
+    if not re.search(r"(?m)^STATUS .*Seccomp:\s*0$", t):
+        chk.fail("expected pre-seal Seccomp 0")
+    vm, base = _twin_vmas(chk, t)
+    hits = re.findall(r"(?m)^TWIN pre-seal LessThanBit entry: (.*)$", t)
+    if len(hits) != 1:
+        chk.fail("need exactly one pre-seal LessThanBit entry")
+    regs = {k: int(v, 16) for k, v in re.findall(r"(\w+)=(0x[0-9a-f]+)", hits[0])}
+    if not {"pc", "x0", "x1"} <= set(regs) or regs["pc"] != base + fx.hex("lessThanBitOff"):
+        chk.fail("pre-seal snapshot is not at LessThanBit entry")
+    return vm, base, regs
+
+
+def linuxmap_twin(chk, fx):
+    """The dumpable-twin record tools/evidence/linuxmap/linuxmap-*.txt (the file D-LINUXMAP (2) checks), required to be of
+    the pinned image (its header names twin*.gdb on pinned signer <sha8> = @facts:Signer.sha8). Its snapshot point is
+    the post-seal card entry (reviewer-2 LOW-1): the record must have exactly one 'TWIN post-seal card entry:' line, and
+    its pc must be base + @facts:Signer.ct.envelope, so a twin re-taken at another point FAILs. Returns
+    (vmas, base, entry): vmas [(lo, hi, perms, path, flags)] from its VMA lines, base = the start of the image's
+    offset-0 VMA (an image vaddr v is at base + v: PIE, segments at their vaddrs), entry = {pc, x0, x1, x2, x30}."""
+    fs = sorted(glob.glob(os.path.join(EV, "linuxmap", "linuxmap-*.txt")))
+    if len(fs) != 1: chk.fail("%d twin records" % len(fs))
+    t = open(fs[0], encoding="utf-8").read()
+    m = re.search(r"twin\d?\.gdb on pinned signer (\w+)", t)
+    if not m or m.group(1) != fx.raw("sha8").removeprefix("0x"): chk.fail("twin record is not of the pinned image (%s)" % (m and m.group(1)))
+    vm, base = _twin_vmas(chk, t)
     ent = re.findall(r"(?m)^TWIN post-seal card entry: (.*)$", t)
     if len(ent) != 1: chk.fail("twin: %d 'TWIN post-seal card entry' lines, want 1" % len(ent))
     regs = dict((k, int(v, 16)) for k, v in re.findall(r"(\w+)=(0x[0-9a-f]+)", ent[0]))

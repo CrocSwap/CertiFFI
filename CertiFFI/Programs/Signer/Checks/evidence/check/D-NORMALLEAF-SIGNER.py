@@ -1,12 +1,12 @@
 """Check the v3 signing envelope snapshot for D-NORMALLEAF-SIGNER.
 
 Check the post-seal syscall filter, the recorded traces, read-only tables,
-bump arena and stack buffers in the twin. The snapshot does not observe
-LessThanBit operands or establish the host MAIR and PTE attribute law.
+bump arena and stack buffers in the twin. Check LessThanBit operands in a separate
+pre-seal snapshot. Neither establishes the host MAIR and PTE attribute law.
 usage: python3 -I tools/evidence/check/D-NORMALLEAF-SIGNER.py [REPO_ROOT]"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import Check, facts, nonmap_allow, strace_no_mmap, linuxmap_twin, vma_of
+from _common import Check, facts, nonmap_allow, strace_no_mmap, linuxmap_twin, ltb_preseal, vma_of, image, run
 
 c = Check("D-NORMALLEAF-SIGNER")
 fx = facts(c)
@@ -37,6 +37,30 @@ if not sv0 or sv0 is not sv1 or sv0 is not sv2 or sv0[3] != "[stack]" or BAD & s
 c.result("operands", "ct_ecdsa_sign_envelope x0/x1/x2 in [stack] (%s); CT_G_TABLE+SHA256_K+scalarModulus in .rodata" % " ".join(sv0[4]))
 c.result("dataVmas", ".rodata in r--p image VMA (%s); bump arena in %s VMA (%s); [stack] (%s); io/pf/mt only [vvar]"
          % (" ".join(rv[4]), pv[2], " ".join(pv[4]), " ".join(sv0[4])))
+# D3005: apply the original operand checks only at the actual LessThanBit PC.
+lvm, lb, entry = ltb_preseal(c, fx)
+if [v[3] for v in lvm if BAD & set(v[4])] != ["[vvar]"]:
+    c.fail("unexpected pre-seal io/pf/mt VMA")
+ro = vma_of(lvm, lb + r0, lb + r1)
+pool = vma_of(lvm, lb + p0, lb + p1)
+if not ro or ro[2] != "r--p" or not ro[3].endswith(".elf") or BAD & set(ro[4]):
+    c.fail("pre-seal .rodata VMA")
+if not pool or BAD & set(pool[4]):
+    c.fail("pre-seal bump arena VMA")
+sm = fx.hex("scalarModulusValueOff")
+elf, _ = image(c, fx)
+name = fx.sym("scalarModulusValueOff")
+objects = {(int(q[1], 16), int(q[2], 0)) for line in run("readelf", "-sW", elf).splitlines()
+           if len(q := line.split()) >= 8 and q[3] == "OBJECT" and q[7] == name}
+if len(objects) != 1:
+    c.fail("missing or ambiguous scalarModulus object")
+addr, size = objects.pop()
+x0, x1 = entry["x0"], entry["x1"]
+if addr != sm or x1 != lb + sm or x1 + 40 > lb + sm + size or vma_of(lvm, x1 + 8, x1 + 40) is not ro:
+    c.fail("pre-seal x1 is not the scalarModulus object")
+if not (lb + p0 <= x0 + 8 and x0 + 40 <= lb + p1) or vma_of(lvm, x0 + 8, x0 + 40) is not pool:
+    c.fail("pre-seal x0 limbs outside the arena")
+c.result("ltbPreSeal", "LessThanBit x0 limbs in arena, x1 = scalarModulus; Seccomp 0")
 c.ok("filterAllow %r within NONMAP; %d runs without mmap; envelope x0/x1/x2 on stack; "
      "read-only tables and bump arena in ordinary VMAs; only [vvar] has io/pf/mt; "
-     "LessThanBit operands unmeasured" % (sorted(allow), len(runs)))
+     "LessThanBit operands checked pre-seal only" % (sorted(allow), len(runs)))
