@@ -57,7 +57,7 @@ postconditions. The region frame covers tagged twins outside the write scope. -/
 theorem CtSignX.post (x : CtSignX L a img F sk msg nd r k s)
     (rc : NonceRfc6979Contract (LinuxK × State) CycleObs (ctSignFrame r L a) Drbg.model)
     (w : E.writes = ctWriteScope a) (run : Run E n s t) (snap : atSysSnap s u t)
-    (sp : u.sp = s.regs.SP_EL0)
+    (el : t.regs.PSTATE.EL = 0#2) (sp : u.sp = s.regs.SP_EL0)
     (regs : ∀ i : Fin 31, 19 ≤ i.val → u.g[i.val] = s.regs.gpr[i.val])
     (clear : ∀ i < 4096, u.V (a.sp0 - 4128#64 + BitVec.ofNat 64 i) = some 0#8)
     (slot : ∀ i < 8, u.V (a.sp0 - 16#64 + BitVec.ofNat 64 i) = some 0#8)
@@ -90,7 +90,7 @@ theorem CtSignX.post (x : CtSignX L a img F sk msg nd r k s)
     · have fl := snap.1.2.2.2.1
       rw [flags] at fl
       exact fl
-  · refine runABI x.env.level (runEL (r := r) (k := k) run x.env.level) run (snap.1.2.2.1.trans sp) ?_
+  · refine runABI x.env.level el run (snap.1.2.2.1.trans sp) ?_
     intro i hi
     rw [g]
     exact regs i hi

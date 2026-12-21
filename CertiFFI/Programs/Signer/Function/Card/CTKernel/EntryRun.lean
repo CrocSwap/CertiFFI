@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Walk.ReplayBound
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntryAccess
 public import CertiFFI.Card.Interrupt.OriginTop
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Visits
@@ -8,7 +9,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Visits
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.UserView
-open CertiFFI.Card.Interrupt
+open CertiFFI.Card.Interrupt CertiFFI.Card.Walk.FirstReturn
 open CertiFFI.Card.Walk hiding Bytes
 open CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Rules.Release.Export
@@ -29,7 +30,7 @@ variable {L : CtKernelLayout} {a : CtSignArgs} {img : CtKernelImage}
   {F : ArmFull.Feature → Bool}
   {r : LaunchRecord} {k : LinuxK} {s : State} {E : Env}
 
-variable {t : State} {n N : Nat}
+variable {t : State} {n : Nat}
 
 private theorem pathEL {main : Nat} {l : LinuxK} {xs ks os}
     (p : PathOf (user main) k s xs ks os l t) (hs : s.regs.PSTATE.EL = 0#2) :
@@ -37,12 +38,6 @@ private theorem pathEL {main : Nat} {l : LinuxK} {xs ks os}
   induction p with
   | nil => exact hs
   | cons _ e _ ih => exact ih e.2.2.2.2.2.2.2
-
-include r k in
-theorem runEL (run : Run E n s t) (hs : s.regs.PSTATE.EL = 0#2) :
-    t.regs.PSTATE.EL = 0#2 := by
-  obtain ⟨_,_,_,p,_⟩ := run.path r.main k
-  exact pathEL (main := r.main) p hs
 
 theorem runFrame (dis : CtSignDisjoint L a) (w : E.writes = ctWriteScope a)
     (run : Run E n s t) : (ctSignFrame r L a).rel (k,s) (k,t) := by
@@ -65,14 +60,6 @@ theorem runABI (hs : s.regs.PSTATE.EL = 0#2) (ht : t.regs.PSTATE.EL = 0#2)
       (if (s.regs.PSTATE.EL == 0#2) = true then s.regs.PSTATE.SSBS else _)
     rw [ht,hs]
     exact ssbs
-
-theorem runProgress {post : State → Prop} (w : E.writes = ctWriteScope a) (ret : E.ret = a.ret)
-    (run : Run E n s t) (bound : n ≤ N) (done : CardReturned a.ret t) (out : post t) :
-    progress r.main N a.ret (fun _ => ctWriteScope a) post k s := by
-  obtain ⟨xs,ks,os,p,len,within,writes⟩ := run.bounded r.main k
-  rw [w] at writes
-  exact ⟨xs,ks,os,t,p,by rw [len]; exact bound,done,
-    fun st h returned => (within st h).1 (returned.2.trans ret.symm),out,writes⟩
 
 variable {D : DeploymentConstraints r.os} {M : RealSys} {C : ChipMemConfig}
 
@@ -134,24 +121,47 @@ def EntryForms (r : LaunchRecord) (L : CtKernelLayout) (a : CtSignArgs)
     (∀ p ∈ xs, Within E p) → ∀ p ∈ xs, cycleEdge r.main k p .user k →
     Form (ctFullScope L a) (entryConfig r (ctFullScope L a) (MachineProfile s)) k p
 
+/-- Only visits on an actual returning walk must be certified. -/
+def ReturnForms (r : LaunchRecord) (L : CtKernelLayout) (a : CtSignArgs)
+    (E : Env) (k : LinuxK) (s : State) : Prop :=
+  ∀ n t, Run E n s t → t.regs._PC = E.ret →
+    ∀ xs ks os, PathOf (cycleEdge r.main) k s xs ks os k t → xs.length = n →
+      (∀ p ∈ xs, Within E p) → ∀ p ∈ xs, cycleEdge r.main k p .user k →
+      Form (ctFullScope L a) (entryConfig r (ctFullScope L a) (MachineProfile s)) k p
+
+theorem EntryForms.returning (h : EntryForms r L a E k s) : ReturnForms r L a E k s :=
+  fun _ t _ _ xs ks os path _ => h xs ks os t path
+
+/-- Progress, the finite bound and physical replay use the very same visits. -/
 theorem CtSignX.result {pc : VA} {es : EcdsaSpec}
     {nc : NonceCalleeContract (LinuxK × State) CycleObs (ctSignFrame r L a)} {ctx : Bytes 200}
     (x : CtSignX L a img F sk msg nd r k s) (core : OnCore s)
     (acc : EntryY.AccessOK (ctFullScope L a) k s) (atPC : At E pc s)
     (w : E.writes = ctWriteScope a) (ret : E.ret = a.ret)
-    (run : Run E n s t) (bound : n ≤ N) (pcRet : t.regs._PC = a.ret)
-    (post : CtSignPost r L a es nc ctx sk msg nd k s k t)
-    (forms : EntryForms r L a E k s) :
-    CtSignResult N r L a es nc ctx sk msg nd k s := by
-  have done : CardReturned a.ret t := ⟨runEL (r := r) (k := k) run x.env.level, pcRet⟩
-  have pureRun := runProgress (r := r) (k := k)
-    (post := CtSignPost r L a es nc ctx sk msg nd k s k) w ret run bound done post
+    (run : Run E n s t) (pcRet : t.regs._PC = a.ret)
+    (post : t.regs.PSTATE.EL = 0#2 → CtSignPost r L a es nc ctx sk msg nd k s k t)
+    (forms : ReturnForms r L a E k s) :
+    CtSignResult Replay.limit r L a es nc ctx sk msg nd k s := by
+  obtain ⟨xs,ks,os,path,len,each⟩ := run.path r.main k
+  have returned := pcRet.trans ret.symm
+  have visits := forms n t run returned xs ks os path len each
+  have init := x.initial core acc atPC
+  have bound := Replay.uniform path returned x.user.el init each visits
+  have el := pathEL (main := r.main) path x.env.level
+  have done : CardReturned a.ret t := ⟨el,pcRet⟩
+  have pureRun : progress r.main Replay.limit a.ret (fun _ => ctWriteScope a)
+      (CtSignPost r L a es nc ctx sk msg nd k s k) k s := by
+    refine ⟨xs,ks,os,t,path,bound,done,fun st h early =>
+      (each st h).1 (early.2.trans ret.symm),post el,?_⟩
+    intro left st right split v lo diff
+    have mem : st ∈ xs := by rw [split]; simp
+    rw [← w]
+    exact Classical.byContradiction fun out => diff ((each st mem).2.2.1 v lo out).symm
   refine ⟨pureRun, ?_⟩
   intro M D C phy
-  apply ctSignReturns_of_realTransfer (phy.bind core) pureRun (x.initial core acc atPC)
+  apply ctSignReturns_of_realTransfer (phy.bind core) pureRun init
   apply coverageOfVisits pureRun _ done
-  obtain ⟨_,_,_,path,_,each⟩ := run.path r.main k
-  exact Visits.ofPath path fun p hp step => supplyOfForm (forms _ _ _ _ path each p hp step)
+  exact Visits.ofPath path fun p hp step => supplyOfForm (visits p hp step)
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel
 end
