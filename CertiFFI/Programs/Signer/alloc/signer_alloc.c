@@ -78,12 +78,15 @@ static inline void *bump_alloc(size_t size, size_t align)
  * lean_object header (m_rc=0, m_cs_sz=sz, m_other=0, m_tag=0) in one store. */
 void *lean_alloc_small_object_core(unsigned sz)
 {
+    if (__builtin_expect(sz == 0, 0))
+        lean_internal_panic_out_of_memory();
     const size_t n = ((size_t)sz + 15u) & ~(size_t)15u;
     const uintptr_t cur = signer_arena_bump;
-    if (__builtin_expect(sz == 0 || cur > SIGNER_ARENA_BYTES || n > SIGNER_ARENA_BYTES - cur, 0))
+    if (__builtin_expect(cur > SIGNER_ARENA_BYTES || n > SIGNER_ARENA_BYTES - cur, 0))
         lean_internal_panic_out_of_memory();
     signer_arena_bump = cur + n;
-    unsigned char *const p = signer_arena + cur;
+    unsigned char *p = signer_arena + cur;
+    __asm__ volatile("" : "+r"(p));
     *(uint64_t *)(void *)p = ((uint64_t)(uint16_t)sz) << 32;
     return p;
 }

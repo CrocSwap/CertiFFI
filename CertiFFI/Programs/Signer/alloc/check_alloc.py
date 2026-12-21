@@ -71,7 +71,7 @@ def main():
             insns = [l for l in dis.splitlines() if re.match(r"^\s+[0-9a-f]+:\s+[0-9a-f]{8}\s+", l)]
             if len(insns) > 25:
                 raise SystemExit(f"check_alloc: lean_alloc_small_object_core has {len(insns)} insns (> 25)")
-            if any("mrs\t" in l or "tpidr_el0" in l or "ldxr" in l or "cas" in l for l in insns):
+            if any("mrs\t" in l or "tpidr_el0" in l or "ldxr" in l or "cas" in l or "ccmp\t" in l for l in insns):
                 raise SystemExit(f"check_alloc: forbidden TLS/atomic insn in lean_alloc_small_object_core:\n{dis}")
             print(f"check_alloc: AArch64 disasm OK (lean_alloc_small_object_core={len(insns)} insns, free/mi_free=1 insn ret)")
 
