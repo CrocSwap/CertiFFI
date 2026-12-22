@@ -36,6 +36,12 @@ theorem wordView.carry (h : wordView V p n d) (same : SameOn V U p n) :
     wordView U p n d :=
   View.carry h same
 
+theorem wordView.readOK (h : wordView V p n d)
+    (normal : ∀ i < n, IsaWitness.Release.Export.ReadReadyView.NormalLeaf
+      (seeReset s₀) (p + BitVec.ofNat 64 i))
+    (low : p.toNat + n ≤ 2^55) : ReadOK s₀ V p n d :=
+  ⟨h, normal, low⟩
+
 theorem SameOn.readOK (same : SameOn V U p n) (h : ReadOK s₀ V p n d) :
     ReadOK s₀ U p n d :=
   ⟨(wordView.ofReadOK h).carry same, h.normal, h.low⟩

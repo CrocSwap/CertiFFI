@@ -28,6 +28,23 @@ def Apart (p : BitVec 64) (n : Nat) (q : BitVec 64) (m : Nat) : Prop :=
 
 variable {V U T : Bytes} {p q : BitVec 64} {n m : Nat} {f g : Nat → BitVec 8}
 
+/-- A closed separation certificate for fixed signed offsets from a shared
+root. Only the relative distance is checked. No bound on the root is
+needed for this modular calculation. -/
+theorem Apart.offset {base : BitVec 64} (dst : Int) (n : Nat) (src : Int) (m : Nat)
+    (check : let d := (BitVec.ofInt 64 src - BitVec.ofInt 64 dst).toNat
+             n ≤ d ∧ d + m ≤ 2^64) :
+    Apart (base + BitVec.ofInt 64 dst) n (base + BitVec.ofInt 64 src) m := by
+  intro i hi
+  have diff (a b j : BitVec 64) : base + a + j - (base + b) = a - b + j := by
+    rw [← BitVec.sub_sub, BitVec.add_assoc, BitVec.add_comm base, BitVec.add_sub_cancel,
+      BitVec.sub_eq_add_neg, BitVec.add_assoc, BitVec.add_comm j, ← BitVec.add_assoc,
+      BitVec.add_neg_eq_sub]
+  dsimp only at check
+  rw [diff, BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2^64),
+    Nat.mod_eq_of_lt (by omega)]
+  omega
+
 theorem SameOn.refl (V : Bytes) (p : BitVec 64) (n : Nat) : SameOn V V p n :=
   fun _ _ => rfl
 
@@ -63,6 +80,15 @@ theorem View.ofPatch (V : Bytes) (p : BitVec 64) (n : Nat) (f : Nat → BitVec 8
   have off : (p + BitVec.ofNat 64 i - p).toNat = i := by
     rw [BitVec.add_comm, BitVec.add_sub_cancel, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
   simp only [patch, off, ite_eq_left hi]
+
+theorem wordView.ofPatch (V : Bytes) (p : BitVec 64) (n : Nat) (d : BitVec (n*8))
+    (size : n ≤ 2^64) :
+    wordView (patch V p n (fun i => d.extractLsb' (8 * i) 8)) p n d :=
+  View.ofPatch V p n _ size
+
+theorem Effect.ofWord (V : Bytes) (p : BitVec 64) (n : Nat) (d : BitVec (n*8)) :
+    Effect V (patch V p n (fun i => d.extractLsb' (8 * i) 8)) p n :=
+  Effect.ofPatch V p n _
 
 theorem View.agree (h : View V p n f) (k : View V p n g) (i : Nat) (hi : i < n) :
     f i = g i :=

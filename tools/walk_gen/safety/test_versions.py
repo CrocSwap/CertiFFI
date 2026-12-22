@@ -4,7 +4,7 @@ from itertools import product
 from types import SimpleNamespace
 import unittest
 
-from .versions import Effect, Span, plan
+from .versions import Effect, Span, plan, preserve, read, store
 
 
 def at(start, length=8, *, root=0, stride=0):
@@ -102,3 +102,30 @@ class VersionTests(unittest.TestCase):
             clash = any(i < off + stride*i + 2 and off + stride*i < i + 3 for i in range(steps))
             kept = not p.gaps and all(x.at == 0 for x in p.parts)
             self.assertEqual(kept, not clash)
+
+    def test_joint_frame(self):
+        slot = at(-8)
+        writes = [Effect(8, at(-96, 64)), Effect(8, at(-16, 8)), Effect(8, at(0, 4, root=2))]
+        self.assertTrue(preserve(slot, writes, "post.frame").gaps)
+        result = preserve(slot, writes, "post.frame", exclude=lambda e, r: "external")
+        self.assertFalse(result.gaps)
+        self.assertEqual(result.term.count("Apart.offset"), 2)
+        self.assertLess(result.term.index("(-96)"), result.term.index("(-16)"))
+        self.assertLess(result.term.index("(-16)"), result.term.index("external"))
+        self.assertIn("post.frame", result.term)
+        self.assertIsNone(preserve(slot, [Effect(1, None)], "h").term)
+        self.assertIsNone(preserve(slot, [Effect(3, at(-15))], "h").term)
+        self.assertIsNone(preserve(slot, [Effect(4, at(2**64 - 8))], "h").term)
+        self.assertFalse(preserve(slot, [Effect(3, at(0))], "h").gaps)
+        self.assertFalse(preserve(slot, [Effect(3, at(0, 0))], "h").gaps)
+        self.assertTrue(preserve(at(0, stride=1), writes, "h", count=4).gaps)
+        with self.assertRaises(ValueError):
+            preserve(slot, [], "h", count=0)
+
+    def test_word_terms(self):
+        output = store("t.V", "p + 8", 16, "pair16 a b")
+        self.assertIn("wordView.ofPatch", output.view)
+        self.assertIn("Effect.ofWord", output.frame)
+        self.assertIn(output.view, read(output.view, "h.normal", "h.low"))
+        with self.assertRaises(ValueError):
+            store("t.V", "p", -1, "d")
