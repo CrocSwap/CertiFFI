@@ -82,19 +82,37 @@ theorem Prefix.unique (p : Prefix E k pc s₀ t u) (kernel : LinuxK)
   obtain ⟨_,_,_,y,m,_⟩ := other.path 0 kernel
   exact (comparePaths x y).1 (l.trans m.symm)
 
-def FirstHit (E : Env) (n : Nat) (stop : VA) (u dst : State) : Prop :=
-  dst.regs._PC = stop ∧ ∀ j < n, ∀ s, SysRun E j u s → s.regs._PC ≠ stop
+/-- Include the execution witness even when used independently
+of the surrounding call record. -/
+structure FirstHit (E : Env) (n : Nat) (target : VA) (u dst : State) : Prop where
+  run : SysRun E n u dst
+  stop : dst.regs._PC = target
+  earlier : ∀ j < n, ∀ s, SysRun E j u s → s.regs._PC ≠ target
 
 theorem firstHit (kernel : LinuxK)
     (log : Recorded (omitPC plan target) E scope n u dst)
     (stop : dst.regs._PC = target) : FirstHit E n target u dst := by
-  refine ⟨stop,?_⟩
+  refine ⟨log.run,stop,?_⟩
   intro j lt s prior hit
   obtain ⟨_,_,_,x,l,_⟩ := prior.path 0 kernel
   obtain ⟨_,_,_,y,m,each⟩ := log.visits 0 kernel
   obtain ⟨p,mem,pre⟩ := (comparePaths x y).2 (by omega)
   obtain ⟨_,_,_,_,placed,_⟩ := each p mem
   simp [omitPC,pre,hit] at placed
+
+/-- The call itself is always before the continuation. Masking the
+continuation on the RET row also needs checked placement separation. -/
+theorem CallRow.omitResume (h : CallRow plan E pc target) :
+    CallRow (omitPC plan (pc+4#64)) E pc target := by
+  obtain ⟨w,imm,d,site,row⟩ := h
+  refine ⟨w,imm,d,site,?_⟩
+  have ne : pc ≠ pc + 4#64 := by bv_omega
+  simpa [omitPC,ne] using row
+
+theorem RetRow.omit (h : RetRow plan E finish) (ne : finish ≠ target) :
+    RetRow (omitPC plan target) E finish := by
+  obtain ⟨d,row⟩ := h.placed
+  exact ⟨h.code,d,by simpa [omitPC,ne] using row⟩
 
 theorem Resumed.first (h : Resumed (omitPC plan (pc+4#64)) E scope k n pc s₀ u out dst)
     (kernel : LinuxK) :
