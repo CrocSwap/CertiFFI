@@ -94,43 +94,6 @@ theorem liftRetSys {E : Env} {pc : BitVec 64} {s₀ : State}
     run.extra.2.1.trans hSt.2.1, run.extra.2.2.1.trans hSt.2.2.1,
     (feat_of_rebuildAgree run.agree).trans hSt.2.2.2⟩
 
-private theorem patch_bytes_of_store {va : BitVec 64} {n : Nat} {v : BitVec (n * 8)}
-    {V : Bytes} {s t : State}
-    (hlow : va.toNat + n ≤ 2 ^ 55)
-    (hView : ∀ q, Untagged q → el0ReadByte? (seeReset s) q = V q)
-    (hBytes : ∀ j < n, el0ReadByte? t (va + BitVec.ofNat 64 j) = some (v.extractLsb' (8 * j) 8))
-    (hFrame : ∀ q : BitVec 64, q.getLsbD 55 = false → ¬ InFoot va n q →
-      el0ReadByte? t q = el0ReadByte? (seeReset s) q) :
-    ∀ q, Untagged q → el0ReadByte? (seeReset t) q =
-      patch V va n (fun j => v.extractLsb' (8 * j) 8) q := by
-  intro q hq
-  rw [Site.el0ReadByte_seeReset]
-  unfold patch
-  by_cases hIn : (q - va).toNat < n
-  · rw [ite_eq_left_iff.mpr (fun h => absurd hIn h)]
-    have hqEq : va + BitVec.ofNat 64 (q - va).toNat = q := by
-      rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]; bv_omega
-    have hbyte := hBytes (q - va).toNat hIn
-    rw [hqEq] at hbyte
-    exact hbyte
-  · rw [ite_eq_right_iff.mpr (fun h => absurd h hIn)]
-    have hNotIn : ¬ InFoot va n q := by
-      rintro ⟨j, hj, hteq⟩
-      have huj : Untagged (va + BitVec.ofNat 64 j) := Untagged.of_lt (by
-        rw [BitVec.toNat_add, BitVec.toNat_ofNat]; omega)
-      have hqEq : q = va + BitVec.ofNat 64 j := by
-        have h1 : untag q = q := untag_of_lt (by unfold Untagged at hq; omega)
-        have h2 : untag (va + BitVec.ofNat 64 j) = va + BitVec.ofNat 64 j :=
-          untag_of_lt (by unfold Untagged at huj; omega)
-        rw [← h1, ← h2]; exact hteq
-      apply hIn
-      rw [hqEq]
-      have hsub : va + BitVec.ofNat 64 j - va = BitVec.ofNat 64 j := by bv_omega
-      rw [hsub, BitVec.toNat_ofNat]
-      exact Nat.lt_of_le_of_lt (Nat.mod_le j (2 ^ 64)) hj
-    rw [hFrame q hq.low hNotIn]
-    exact hView q hq
-
 /-- `stp Xt, Xt2, [Xn|SP], #imm` (64-bit post-index, 8-byte aligned, any base `Rn`). -/
 theorem stepStpPostTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}

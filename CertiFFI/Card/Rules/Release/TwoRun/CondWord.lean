@@ -18,43 +18,7 @@ open IsaWitness.Std IsaWitness.Std.UserView
 open IsaWitness.Release.TwoRun.RetWord
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 open RetBrbeF IsaWitness.Forms.TwoRun
-
-
-private theorem restoreHead (s t : Regs) :
-    Footprint.restore retFp s t = Footprint.restore CycleAmbient s
-      ((Loc.field .__BranchTaken).copy s ((Loc.field ._PC).copy s ((Loc.field .Branchtypetaken).copy s
-        ((Loc.field .BTypeNext).copy s ((Loc.bInt .SEE).copy s t))))) := by
-  simp only [retFp, Footprint.restore, List.foldl_append, List.foldl_cons, List.foldl_nil]
-
-private theorem selfRestore (s : Regs) (fp : Footprint) : Footprint.restore fp s s = s := by
-  induction fp with
-  | nil => rfl
-  | cons l ls ih =>
-    change Footprint.restore ls s (l.copy s s) = _
-    rw [LocAlg.copy_self,ih]
-
-private theorem restoreQuiet {s t : Regs} (hr : Footprint.restore CycleAmbient s t = s) :
-    Footprint.restore retFp s t = s := by
-  have one (l : Loc) (hd : ∀ j ∈ CycleAmbient, LocAlg.overlap l j = false) {u : Regs}
-      (e : Footprint.restore CycleAmbient s u = s) :
-      Footprint.restore CycleAmbient s (l.copy s u) = s := by
-    rw [← LocAlg.copy_restore_comm hd, e, LocAlg.copy_self]
-  rw [restoreHead]
-  exact one (.field .__BranchTaken) (by decide +kernel)
-    (one (.field ._PC) (by decide +kernel) (one (.field .Branchtypetaken) (by decide +kernel)
-      (one (.field .BTypeNext) (by decide +kernel) (one (.bInt .SEE) (by decide +kernel) hr))))
-
-private theorem restorePC (s : Regs) (a : BitVec 64) :
-    Footprint.restore retFp s (retWrite a s) = s := by
-  have init : (Loc.bInt .SEE).copy s (retWrite a s) = retWrite a s := by
-    have e := LocAlg.copy_self (.bInt .SEE) (retWrite a s)
-    exact e
-  rw [restoreHead,init]
-  have eq : (Loc.field .__BranchTaken).copy s ((Loc.field ._PC).copy s
-      ((Loc.field .Branchtypetaken).copy s ((Loc.field .BTypeNext).copy s (retWrite a s)))) = s := by
-    simp [Loc.copy,retWrite]
-  rw [eq,selfRestore]
-
+open RetFootprint
 
 private theorem restoreDir (s : Regs) (see : Int) (dir : Bool) :
     Footprint.restore retFp s (if dir then Register.Branchtypetaken.set .BranchType_DIR
