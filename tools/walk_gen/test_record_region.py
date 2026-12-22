@@ -40,3 +40,33 @@ class RecordRegionTests(unittest.TestCase):
     def test_missing_loop(self):
         with self.assertRaisesRegex(ValueError, "inventory"):
             render({3: 1}, [])
+
+
+class CountedRegionTests(unittest.TestCase):
+    def render(self, calls, *, forward=False):
+        from .record_region import counted_region
+        from .render import EmitConfig, Span
+        rows = [Row(0, "nop", (), "next", (i+1,)) for i in range(11)]
+        rows[2] = Row(0, "bl", (), "call", (-30, 3))
+        rows[3] = Row(0, "condBranch", (), "branch", (1, 4))
+        rows[8] = Row(0, "condBranch", (), "branch", (6, 9))
+        rows[10] = Row(0, "ret", (30,), "indirect", ())
+        if forward:
+            rows[0] = Row(0, "cbz", (), "branch", (4, 1))
+        return counted_region(EmitConfig("Owner", "Owner"),
+                              Span("Example", "example", 44, 11, "", "", ""), 0, rows, calls)
+
+    def test_child_cost(self):
+        text = self.render({2: 8})
+        self.assertEqual(text.count("RecordedContractN.dowhile"), 2)
+        self.assertIn("Inv0 N0 11 hBack0 hExit0", text)
+        self.assertIn("Inv1 N1 3 hBack1 hExit1", text)
+        self.assertIn("(1 + (((N0+1)*11) + (2 + (((N1+1)*3) + 1))))", text)
+        self.assertNotIn("RecordedContract plan", text)
+
+    def test_bad_edges(self):
+        for calls in ({2:0}, {2:True}, {2:1, 8:1}, {}):
+            with self.assertRaisesRegex(ValueError, "child costs"):
+                self.render(calls)
+        with self.assertRaisesRegex(ValueError, "unexpected control flow"):
+            self.render({2:4}, forward=True)

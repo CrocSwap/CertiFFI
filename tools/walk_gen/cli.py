@@ -46,6 +46,8 @@ def generate_from_listings(
     recorded_pilot: bool = False,
     table_segments: bool = False,
     record_symbols=(),
+    segments_only=False,
+    listings_only=False,
 ):
     data = Listings.load(listings_path)
     if not static_open and static_import.endswith(".Runtime.Listings.Static"):
@@ -86,7 +88,9 @@ def generate_from_listings(
                 cfg, span, rows, table, use_facts=bool(static_import)
             )
             ct1_spans.append(span)
-        if decoded.straight:
+        if listings_only:
+            kind = "listing"
+        elif decoded.straight:
             files[name + "Walk.lean"] = render_straight_walk(cfg, span, pc, rows)
             kind = "straight-line"
         else:
@@ -99,6 +103,7 @@ def generate_from_listings(
                 files[name + "Blocks.lean"] = render_blocks(
                     cfg, span, pc, rows, segments=files if table_pilot else None,
                     records=files if recorded or sym in record_symbols else None,
+                    segments_only=segments_only,
                 )
                 if recorded_pilot and sym == program().role("replay"):
                     from walk_gen.replay import emit_pilot

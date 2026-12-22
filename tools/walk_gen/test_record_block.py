@@ -8,12 +8,12 @@ from .encodings import Row
 from .record_block import emit_recorded_blocks
 
 
-def render(op, records):
+def render(op, records, *, counted=False):
     rows = [Row(0, "subsImm", (1, 0, 0, 1, 0), "next", (1,)), op,
             Row(0, "ret", (30,), "indirect", ())]
     plan = SimpleNamespace(spec=SimpleNamespace(symbol="ct_example"),
                            blocks=split_basic_blocks(rows), returns=(2,), calls=())
-    return emit_recorded_blocks(plan, rows, 0, records)["CtExampleRecordedBlock0.lean"]
+    return emit_recorded_blocks(plan, rows, 0, records, counted=counted)["CtExampleRecordedBlock0.lean"]
 
 
 class RecordBlockTests(unittest.TestCase):
@@ -39,6 +39,13 @@ class RecordBlockTests(unittest.TestCase):
         self.assertIn("(cover : Coverage0 E P align s₀ base g sp fl V)", text)
         self.assertIn("positive P cover.span1 cover.normal1", text)
         self.assertNotIn("Recorded.bcond", text)
+
+    def test_counted_branch(self):
+        text = render(Row(0, "condBranch", (524287, 1), "branch", (0, 2)),
+                      {"CtExampleRecord0.lean": "theorem seg0Body (a x : State) : ∃ y, True"},
+                      counted=True)
+        self.assertEqual(text.count("RecordedContractN plan E P 2 "), 2)
+        self.assertEqual(text.count("exact ⟨t,run.append edge"), 2)
 
     def test_missing_body(self):
         with self.assertRaisesRegex(ValueError, "anchored segment"):

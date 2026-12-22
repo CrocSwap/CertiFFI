@@ -41,12 +41,26 @@ class Program:
     scalar_prefix: str = ""
     result_module: str = "Card.Result"
     runtime_module: str = "Runtime"
+    function_module: str = "Function"
+    kernel_module: str = "CTKernel"
+    card_module: str = "Card.CTKernel"
+
+    # Linked image proofs may live in a different module than the listings.
+    image_args: str = "ImageArgs"
+    image_disjoint: str = "ImageDisjoint"
+    recorded_module: str = "Function.Card.TableRecorded"
+    placement_interface: str = "Function.Interface.Placement"
+    placement_module: str = "Function.Placement"
 
     def __post_init__(self):
         require(isinstance(self.namespace, str) and
                 re.fullmatch(r"CertiFFI\.Programs\.[A-Z][a-zA-Z_0-9]*", self.namespace),
                 "invalid program namespace")
-        for module in (self.result_module, self.runtime_module):
+        require(isinstance(self.kernel_module, str), "invalid kernel module")
+        for module in (self.result_module, self.runtime_module, self.function_module,
+                       self.card_module, self.kernel_module or self.function_module,
+                       self.image_args, self.image_disjoint, self.recorded_module,
+                       self.placement_interface, self.placement_module):
             require(isinstance(module, str) and
                     re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*", module), "invalid owner module")
         _symbols(self.roots)
@@ -126,7 +140,7 @@ class Program:
 
     @property
     def function(self):
-        return self.namespace + ".Function"
+        return self.namespace + "." + self.function_module
 
     @property
     def result(self):
@@ -138,15 +152,15 @@ class Program:
 
     @property
     def card(self):
-        return self.function + ".Card.CTKernel"
+        return self.function + "." + self.card_module
 
     @property
     def kernel(self):
-        return self.function + ".CTKernel"
+        return self.function + "." + self.kernel_module if self.kernel_module else self.function
 
     @property
     def gen(self):
-        return self.function + ".CTKernel.Gen"
+        return self.kernel + ".Gen"
 
     @contextmanager
     def rendering(self):
