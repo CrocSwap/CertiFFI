@@ -325,7 +325,7 @@ theorem narrowAgree {E : Env} {P : VA → Prop} {p : RunStep} {x : LdpOffset.Fie
     (cf : classifyForm (LdpOffset.encode x) = some LdpOffset.form)
     (cyc : UserCycle Rat fullInventory p.pre p.post) :
     Agree g4Locs (seeReset p.pre).regs p.post.regs := by
-  let d : CertiFFI.Card.Entry.Access := ⟨x.Rn,LdpOffset.offset x,8,false⟩
+  let d : CertiFFI.Card.Entry.Access := ⟨x.Rn,LdpOffset.offset x,8,false,none⟩
   have a : d.Valid E P p 8 := by
     have acc := h.access
     have sz : 2 * IsaWitness.Forms.Impl.LdstKit.dbytes (LdpOffset.dsz x) = 8 := by

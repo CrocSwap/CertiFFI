@@ -20,9 +20,14 @@ structure Access where
   offset : BitVec 64
   size : Nat
   write : Bool
+  /-- When present, read this X register in the pre-state instead of the immediate offset. -/
+  indexReg : Option (BitVec 5) := none
 
 def Access.addr (d : Access) (s : State) : VA :=
-  baseOf s.regs.gpr s.regs.SP_EL0 d.rn + d.offset
+  baseOf s.regs.gpr s.regs.SP_EL0 d.rn +
+    match d.indexReg with
+    | none => d.offset
+    | some rm => KitL1.rd64G rm s.regs.gpr
 
 /-- Unsupported forms are distinct from instructions without a data access. -/
 inductive Shape where
@@ -30,37 +35,45 @@ inductive Shape where
   | noData
   | memory (d : Access)
 
+def indexedByte (rn rm rt : BitVec 5) (opt : BitVec 3) (scale : BitVec 1)
+    (write : Bool) : Shape :=
+  if opt = 3#3 ∧ scale = 0#1 ∧ rn.toNat ≠ 31 ∧ rm.toNat < 31 ∧ rt.toNat ≠ 31 then
+    .memory ⟨rn,0,1,write,some rm⟩
+  else .unsupported
+
 def shape : Listing.Op → Shape
+  | .ldrbReg x => indexedByte x.Rn x.Rm x.Rt x.opt x.S false
+  | .strbReg x => indexedByte x.Rn x.Rm x.Rt x.opt x.S true
   -- Post-indexed instructions access the old base. The encoded offset
   -- changes the register only after this access.
   | .ldrPost x => .memory ⟨x.Rn,0,
-      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrImmPost.dsz x),false⟩
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrImmPost.dsz x),false,none⟩
   | .strPost x => .memory ⟨x.Rn,0,
-      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrImmPost.dsz x),true⟩
-  | .ldrbPost x => .memory ⟨x.Rn,0,1,false⟩
-  | .strbPost x => .memory ⟨x.Rn,0,1,true⟩
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrImmPost.dsz x),true,none⟩
+  | .ldrbPost x => .memory ⟨x.Rn,0,1,false,none⟩
+  | .strbPost x => .memory ⟨x.Rn,0,1,true,none⟩
   | .stpPost x => .memory ⟨x.Rn,0,
-      2 * IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StpPost.dsz x),true⟩
+      2 * IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StpPost.dsz x),true,none⟩
   | .ldur x => .memory ⟨x.Rn,LoadStore.Ldur.offset x,
-      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Ldur.dsz x),false⟩
-  | .ldrbU x => .memory ⟨x.Rn,LoadStore.LdrbImmU.offset x,1,false⟩
-  | .strbU x => .memory ⟨x.Rn,LoadStore.StrbImmU.offset x,1,true⟩
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Ldur.dsz x),false,none⟩
+  | .ldrbU x => .memory ⟨x.Rn,LoadStore.LdrbImmU.offset x,1,false,none⟩
+  | .strbU x => .memory ⟨x.Rn,LoadStore.StrbImmU.offset x,1,true,none⟩
   | .stpPre x => .memory ⟨x.Rn,LoadStore.StpPre.offset x,
-      2 * IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StpPre.dsz x),true⟩
+      2 * IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StpPre.dsz x),true,none⟩
   | .ldpPost x => .memory ⟨x.Rn,0,
-      2 * IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdpPost.dsz x),false⟩
+      2 * IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdpPost.dsz x),false,none⟩
   | .adc _ | .sbc _ | .sbcs _ | .addShift _ | .subsShift _ | .addsImm _
   | .andsShift _ | .bfm _ | .csel _ | .csinv _ | .eorImm _ | .extr _ | .lsrv _
   | .madd _ | .orn _ | .orrImm _ | .rev _ | .umulh _ => .noData
   | .movk _ | .movn _ | .addsShift _ | .adcs _ | .sbfm _ => .noData
   | .stp x => .memory ⟨x.Rn,LoadStore.StpOffset.offset x,
-      2 * IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StpOffset.dsz x),true⟩
+      2 * IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StpOffset.dsz x),true,none⟩
   | .ldp x => .memory ⟨x.Rn,LoadStore.LdpOffset.offset x,
-      2 * IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdpOffset.dsz x),false⟩
+      2 * IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdpOffset.dsz x),false,none⟩
   | .ldrU x => .memory ⟨x.Rn,LoadStore.LdrImmU.offset x,
-      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrImmU.dsz x),false⟩
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrImmU.dsz x),false,none⟩
   | .strU x => .memory ⟨x.Rn,LoadStore.StrImmU.offset x,
-      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrImmU.dsz x),true⟩
+      IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrImmU.dsz x),true,none⟩
   | .addImm _ | .subsImm _ | .csinc _ | .adrp _ | .bic _ | .condBranch _ | .cbz _ | .jump _
   | .eorShift _ | .movz _ | .ubfm _
   | .andImm _ | .andShift _ | .orr _ | .subImm _ | .subShift _ | .ret _ | .bl _ => .noData

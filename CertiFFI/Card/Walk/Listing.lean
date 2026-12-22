@@ -41,6 +41,8 @@ inductive Op where
   | ldrbPost : LoadStore.LdrbImmPost.Fields → Op
   | strbPost : LoadStore.StrbImmPost.Fields → Op
   | ldrReg : LoadStore.LdrReg.Fields → Op
+  | ldrbReg : LoadStore.LdrbReg.Fields → Op
+  | strbReg : LoadStore.StrbReg.Fields → Op
   | addImm : AddSubImm.Fields → Op
   | subsImm : AddSubImm.Fields → Op
   | subImm : AddSubImm.Fields → Op
@@ -115,6 +117,8 @@ def Op.form : Op → Form
   | .ldrbPost _ => LoadStore.LdrbImmPost.form
   | .strbPost _ => LoadStore.StrbImmPost.form
   | .ldrReg _ => LoadStore.LdrReg.form
+  | .ldrbReg _ => LoadStore.LdrbReg.form
+  | .strbReg _ => LoadStore.StrbReg.form
   | .addImm _ => AddSubImm.Add.form
   | .subsImm _ => AddSubImm.Subs.form
   | .subImm _ => AddSubImm.Sub.form
@@ -188,6 +192,8 @@ def Op.encode : Op → BitVec 32
   | .ldrbPost x => LoadStore.LdrbImmPost.encode x
   | .strbPost x => LoadStore.StrbImmPost.encode x
   | .ldrReg x => LoadStore.LdrReg.encode x
+  | .ldrbReg x => LoadStore.LdrbReg.encode x
+  | .strbReg x => LoadStore.StrbReg.encode x
   | .addImm x => AddSubImm.Add.data.encode x
   | .subsImm x => AddSubImm.Subs.data.encode x
   | .subImm x => AddSubImm.Sub.data.encode x

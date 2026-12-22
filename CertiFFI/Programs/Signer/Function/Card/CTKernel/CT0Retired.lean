@@ -87,7 +87,7 @@ theorem setupLdp {x : LdpOffset.Fields} {r0 : Regs}
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (LdpOffset.encode x))
     (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup r0 (seeReset p.pre)) :
     Setup r0 (seeReset p.post) := by
-  let d : Access := ⟨x.Rn,LdpOffset.offset x,16,false⟩
+  let d : Access := ⟨x.Rn,LdpOffset.offset x,16,false,none⟩
   have a := h.access
   simp only [shape,LdpOffset.dsz,sf,↓reduceIte] at a
   have b : d.Valid E P p align := a
@@ -111,7 +111,7 @@ theorem setupLdr {x : LdrImmU.Fields} {r0 : Regs}
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (LdrImmU.encode x))
     (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup r0 (seeReset p.pre)) :
     Setup r0 (seeReset p.post) := by
-  let d : Access := ⟨x.Rn,LdrImmU.offset x,n (Read.ldr x),false⟩
+  let d : Access := ⟨x.Rn,LdrImmU.offset x,n (Read.ldr x),false,none⟩
   have a : d.Valid E P p align := h.access
   have perm : Access.Read p (d.addr p.pre) d.size := a.permission
   have normal := a.normalAt (atRetirement h) rfl rfl
@@ -138,7 +138,7 @@ theorem setupStr {x : StrImmU.Fields} {r0 : Regs}
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (StrImmU.encode x))
     (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup r0 (seeReset p.pre)) :
     Setup r0 (seeReset p.post) := by
-  let d : Access := ⟨x.Rn,StrImmU.offset x,n (Write.str x),true⟩
+  let d : Access := ⟨x.Rn,StrImmU.offset x,n (Write.str x),true,none⟩
   have a : d.Valid E P p d.size := h.access
   have ok : WriteNormalOK E p.pre (d.addr p.pre) d.size := a.permission
   obtain ⟨_,_,_,b⟩ := h.cursor.ready.start
@@ -160,7 +160,7 @@ theorem retiredLdr {x : LdrImmU.Fields}
     (h : Retired E P p (.ldrU x) align)
     (mode : align = n (Read.ldr x) ∨ (n (Read.ldr x) = 4 ∧ Read.NormalEvents)) :
     (ldrU x).view c E p.pre := by
-  let d : Access := ⟨x.Rn,LdrImmU.offset x,n (Read.ldr x),false⟩
+  let d : Access := ⟨x.Rn,LdrImmU.offset x,n (Read.ldr x),false,none⟩
   have a : d.Valid E P p align := h.access
   have perm : Access.Read p (d.addr p.pre) d.size := a.permission
   have normal := a.normalAt (atRetirement h) rfl rfl
@@ -185,7 +185,7 @@ theorem retiredLdp {x : LdpOffset.Fields}
     (h : Retired E P p (.ldp x) align)
     (sf : x.sf = 1#1) (ov : LdpOffset.ovLDP x = false)
     (mode : align = 8 ∨ LdpExact.NormalEvents) : (load x).view c E p.pre := by
-  let d : Access := ⟨x.Rn,LdpOffset.offset x,16,false⟩
+  let d : Access := ⟨x.Rn,LdpOffset.offset x,16,false,none⟩
   have a := h.access
   simp only [shape,LdpOffset.dsz,sf,↓reduceIte] at a
   have b : d.Valid E P p align := a
@@ -211,7 +211,7 @@ theorem retiredStr {x : StrImmU.Fields}
       P q → ∀ pa upd, IsaWitness.Std.Translate.el0Write? (seeReset p.pre) q =
       some (pa,upd) → c.sec pa) :
     (strU x).view c E p.pre := by
-  let d : Access := ⟨x.Rn,StrImmU.offset x,n (Write.str x),true⟩
+  let d : Access := ⟨x.Rn,StrImmU.offset x,n (Write.str x),true,none⟩
   have a : d.Valid E P p d.size := h.access
   have ok : WriteNormalOK E p.pre (d.addr p.pre) d.size := a.permission
   have eq : addr (Write.str x) (seeReset p.pre) = d.addr p.pre := by
@@ -272,7 +272,7 @@ theorem retiredStp {x : StpOffset.Fields} (point : Point) (h : Retired E P p (.s
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (StpOffset.encode x))
     (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre)) :
     (rule point (.stp x)).view c E p.pre ∧ Setup c.r0 (seeReset p.post) := by
-  let d : Access := ⟨x.Rn,StpOffset.offset x,16,true⟩
+  let d : Access := ⟨x.Rn,StpOffset.offset x,16,true,none⟩
   have sh : CertiFFI.Card.Entry.shape (.stp x) = .memory d := by
     simp only [CertiFFI.Card.Entry.shape,StpOffset.dsz,sf,↓reduceIte]
     rfl
@@ -314,7 +314,7 @@ theorem retiredStpPre {x : StpPre.Fields} (point : Point) (h : Retired E P p (.s
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (StpPre.encode x))
     (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre)) :
     (rule point (.stpPre x)).view c E p.pre ∧ Setup c.r0 (seeReset p.post) := by
-  let d : Access := ⟨x.Rn,StpPre.offset x,16,true⟩
+  let d : Access := ⟨x.Rn,StpPre.offset x,16,true,none⟩
   have sh : CertiFFI.Card.Entry.shape (.stpPre x) = .memory d := by
     simp only [CertiFFI.Card.Entry.shape,StpPre.dsz,sf,↓reduceIte]
     rfl
@@ -362,7 +362,7 @@ theorem retiredLdpPost {x : LdpPost.Fields} (point : Point) (h : Retired E P p (
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (LdpPost.encode x))
     (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre)) :
     (rule point (.ldpPost x)).view c E p.pre ∧ Setup c.r0 (seeReset p.post) := by
-  let d : Access := ⟨x.Rn,0,16,false⟩
+  let d : Access := ⟨x.Rn,0,16,false,none⟩
   have a := h.access
   simp only [shape,LdpPost.dsz,sf,↓reduceIte] at a
   have b : d.Valid E P p 8 := a

@@ -21,7 +21,7 @@ variable {E : Env} {P : VA → Prop} {p : RunStep} {op : Listing.Op}
   {c : Context} {align : Nat}
 
 def accessAt (x : ScalarIndex.Op) (bytes : Nat) (write : Bool) : Access :=
-  ⟨x.rn,if x.post then 0 else x.offset,bytes,write⟩
+  ⟨x.rn,if x.post then 0 else x.offset,bytes,write,none⟩
 
 theorem accessAt_addr (x : ScalarIndex.Op) (bytes : Nat) (write : Bool) (s : State) :
     addr x (seeReset s) = (accessAt x bytes write).addr s := by
@@ -139,7 +139,7 @@ theorem retiredLdpW {x : LdpOffset.Fields} (h : Retired E P p (.ldp x) 8)
     (sf : x.sf = 0#1) (ov : LdpOffset.ovLDP x = false)
     (low : (OpStep.baseOf p.pre.regs.gpr p.pre.regs.SP_EL0 x.Rn + LdpOffset.offset x).toNat
       + 16 ≤ 2^55) : (load x).view c E p.pre := by
-  let d : Access := ⟨x.Rn,LdpOffset.offset x,8,false⟩
+  let d : Access := ⟨x.Rn,LdpOffset.offset x,8,false,none⟩
   have a := h.access
   simp only [CertiFFI.Card.Entry.shape,LdpOffset.dsz,sf] at a
   have b : d.Valid E P p 8 := a

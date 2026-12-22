@@ -1384,7 +1384,7 @@ def opRuleFamily : Listing.Op → TwoRunRuleFamily
   | .ldrU _ | .ldrbU _ => .gradesLoadU
   | .strU _ | .strbU _ => .gradesStoreU
   | .mrs _ => .ditEnvelope
-  | .ldrhU _ | .strhU _ | .ldrReg _ | .andsImm _ => .nonDitForm
+  | .ldrhU _ | .strhU _ | .ldrReg _ | .ldrbReg _ | .strbReg _ | .andsImm _ => .nonDitForm
   | _ => .publicFormFallback
 
 /-! ## 5. `CT0` / `CT0V` composition bridges and DIT preservation -/

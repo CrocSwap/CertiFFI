@@ -38,7 +38,7 @@ theorem readVisit {data : BitVec (n * 8)}
     (pre : atState s g sp fl V p.pre) (post : atState s g' sp' fl' V p.post)
     (stack : stackOK sp rn) (buf : ScopedBuffer P (baseOf g sp rn + off) n)
     (rd : ReadOK s V (baseOf g sp rn + off) n data) :
-    Access.Valid E P p ⟨rn,off,n,false⟩ 8 := by
+    Access.Valid E P p ⟨rn,off,n,false,none⟩ 8 := by
   have span : SpanAt P (baseOf g sp rn + off) n 8 := ⟨rd.low,buf.aligned,buf.covers⟩
   refine ⟨by rw [pre.2.2.1]; exact stack,by decide,?_,?_⟩
   · unfold Access.addr
@@ -51,7 +51,7 @@ theorem readVisit {data : BitVec (n * 8)}
 theorem writeVisit (pre : atState s g sp fl V p.pre)
     (stack : stackOK sp rn) (buf : ScopedBuffer P (baseOf g sp rn + off) n)
     (wr : WriteNormalOK E s (baseOf g sp rn + off) n) :
-    Access.Valid E P p ⟨rn,off,n,true⟩ 8 := by
+    Access.Valid E P p ⟨rn,off,n,true,none⟩ 8 := by
   refine ⟨by rw [pre.2.2.1]; exact stack,by decide,?_,?_⟩
   · unfold Access.addr
     rw [pre.2.1,pre.2.2.1]

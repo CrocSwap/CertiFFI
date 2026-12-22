@@ -78,7 +78,7 @@ theorem RowExtras.ofScope (room : Headroom P)
   split
   · rename_i x
     refine ⟨pair,fun sf => ?_⟩
-    let b : CertiFFI.Card.Entry.Access := ⟨x.Rn,LdpOffset.offset x,8,false⟩
+    let b : CertiFFI.Card.Entry.Access := ⟨x.Rn,LdpOffset.offset x,8,false,none⟩
     have acc := h.access
     have size : 2 * IsaWitness.Forms.Impl.LdstKit.dbytes (LdpOffset.dsz x) = 8 := by
       simp only [LdpOffset.dsz,sf]

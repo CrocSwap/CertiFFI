@@ -29,6 +29,20 @@ theorem ldrReg {s : State} {pc : BitVec 64} {w : BitVec 32}
     (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind x.opt) (LdrReg.shiftOf x)
     (fun b => by unfold LdrReg.D; rw [opt]) rn rt rm d bt g
 
+theorem ldrbReg {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (x : LdrbReg.Fields) (cf : classifyForm w = some LdrbReg.form)
+    (enc : LdrbReg.encode x = w) (opt : x.opt.getLsbD 1 = true)
+    (rn : x.Rn.toNat ≠ 31) (rt : x.Rt.toNat ≠ 31) (rm : x.Rm.toNat ≠ 31)
+    (d : BitVec (dbytes (LdrbReg.dsz x) * 8)) (bt : s.regs.PSTATE.BTYPE = 0#2)
+    (g : LoadView s w LdrbReg.form.seeIndex (LdrbReg.dsz x) x.Rn
+      (regOff x.Rm (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind x.opt) (LdrbReg.shiftOf x) (seeReset s).regs) d) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      MemLoadPost s t x.Rt (loadVal (LdrbReg.dsz x) (LdrbReg.regsz x) false (Sail.BitVec.castWidth d)) :=
+  loadReg r LdrbReg.data rfl cf LdrbReg.D _ [] [4551, 4552, 4553] rfl x enc
+    (LdrbReg.dsz x) (LdrbReg.regsz x) false x.Rn x.Rt x.Rm
+    (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind x.opt) (LdrbReg.shiftOf x)
+    (fun b => by unfold LdrbReg.D; rw [opt]) rn rt rm d bt g
+
 theorem ldrhReg {s : State} {pc : BitVec 64} {w : BitVec 32}
     (r : Ready s pc w) (x : LdrhReg.Fields) (cf : classifyForm w = some LdrhReg.form)
     (enc : LdrhReg.encode x = w) (opt : x.opt.getLsbD 1 = true)
