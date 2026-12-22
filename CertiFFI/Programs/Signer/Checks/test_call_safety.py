@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from call_safety import TEN, calls, inventory, load, require
+from call_safety import TEN, calls, inventory, load, predecessors, require
 
 
 def rejects(fn, reason):
@@ -25,6 +25,10 @@ def check(elf):
             == (37, 305, 303), "entry closure drift")
     require((len(data["selected"]), len(data["prefix"]), len(data["children"]),
              len(data["required"])) == (10, 40, 11, 47), "trial closure drift")
+    # A later BL in a loop precedes the next visit. A skipped earlier BL does not.
+    rows = [0x14000002, 0x94000000, 0x94000000, 0x94000000, 0x54ffffc1, 0xd65f03c0]
+    require(predecessors("loop", rows, (2,)) == {0, 2, 3, 4}, "loop predecessor mismatch")
+    rejects(lambda: predecessors("loop", rows, (1,)), "unreachable selector")
     ids = {s.symbol: i for i, s in enumerate(specs)}
     verify = ids["ct_ecdsa_verify_key"]
     require([i for c, i in sorted(data["prefix"]) if c == verify] == [10, 14, 19],

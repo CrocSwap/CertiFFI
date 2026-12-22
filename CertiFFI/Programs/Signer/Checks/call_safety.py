@@ -8,6 +8,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import joint
 from factsloc import Img, bl_target
+from walk_gen.encodings import decode
+from walk_gen.kernel_encodings import ALL_ENCODINGS
 from generate import INPUTS, PROGRAM, read_verified, require, unique
 
 # Trial selectors only. Recover the child and all intervening calls from the image.
@@ -64,8 +66,39 @@ def closure(edges, roots):
     return reached
 
 
+def predecessors(symbol, words, sites):
+    """Reachable instructions on a path to any selector, including back edges."""
+    forward, reverse = {}, {}
+    for i, word in enumerate(words):
+        row = decode(symbol, i, word, encodings=ALL_ENCODINGS, allow_dit_sys=True)
+        if row.flow == "call":
+            succ = row.targets[1:]
+        elif row.tag == "ret":
+            succ = ()
+        else:
+            require(row.flow in ("next", "jump", "branch"), f"unsupported flow {symbol}/{i}")
+            succ = row.targets
+        forward[i] = succ
+        for j in succ:
+            reverse.setdefault(j, []).append(i)
+
+    def traverse(graph, starts):
+        pending, seen = list(starts), set()
+        while pending:
+            i = pending.pop()
+            if i not in seen:
+                require(0 <= i < len(words), f"bad successor {symbol}/{i}")
+                seen.add(i)
+                pending.extend(graph.get(i, ()))
+        return seen
+
+    live = traverse(forward, [0])
+    require(set(sites) <= live, f"unreachable selector in {symbol}")
+    return live & traverse(reverse, sites)
+
+
 def inventory(functions, specs, selectors=TEN):
-    """Static obligations only. Prefix ranges conservatively include every earlier BL."""
+    """Static obligations only. Include calls from all possible predecessor paths."""
     ids = {spec.symbol: i for i, spec in enumerate(specs)}
     require(len(ids) == len(specs) == len(functions), "registry mismatch")
     edges = calls(functions)
@@ -79,7 +112,8 @@ def inventory(functions, specs, selectors=TEN):
         for i in sites:
             require(type(i) is int and (caller, i) in edges, f"not a BL: {symbol}/{i}")
             selected.add((caller, i))
-        prefix.update((c, i) for c, i in edges if c == caller and i <= max(sites))
+        before = predecessors(symbol, functions[caller]["words"], sites)
+        prefix.update((caller, i) for i in before if (caller, i) in edges)
     children = closure(edges, (edges[k] for k in prefix))
     required = prefix | {k for k in edges if k[0] in children}
     return dict(entry=entry, edges=edges, selected=selected, prefix=prefix,
