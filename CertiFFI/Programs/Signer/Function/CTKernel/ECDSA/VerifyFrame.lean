@@ -47,16 +47,6 @@ theorem Live.write (h : Live s v t) (r : Restored t u) (k : Nat) (fit : k+32 ≤
     rw [mem,h.sp]
     exact offPut a (outside b k 32 (by omega))
 
-private theorem separate (v : Walk.Bytes) (sp a b : BitVec 64) (i k : Nat)
-    (hi : i+16 ≤ 496) (hk : k+16 ≤ 496) (sep : i+16 ≤ k ∨ k+16 ≤ i) :
-    Same v (putPair v (sp + BitVec.ofNat 64 k) a b) (sp + BitVec.ofNat 64 i) 16 := by
-  intro j hj
-  apply offPair
-  rw [show sp + BitVec.ofNat 64 i + BitVec.ofNat 64 j - (sp + BitVec.ofNat 64 k) =
-      BitVec.ofNat 64 (i+j) - BitVec.ofNat 64 k by rw [BitVec.ofNat_add]; bv_omega,
-    BitVec.toNat_sub,BitVec.toNat_ofNat,BitVec.toNat_ofNat]
-  omega
-
 def savesView (v : StateSnap) (sp : BitVec 64) :=
   let v1 := putPair v.V (sp + 432#64) v.g[29] v.g[30]
   let v2 := putPair v1 (sp + 480#64) v.g[20] v.g[19]
@@ -68,15 +58,15 @@ theorem savesHere (v : StateSnap) (stack : ByteBudget E s sp 496) :
   unfold savesView
   dsimp only
   constructor
-  · refine transfer ?_ (separate _ sp _ _ 432 464 (by decide) (by decide) (by decide))
-    refine transfer ?_ (separate _ sp _ _ 432 448 (by decide) (by decide) (by decide))
-    refine transfer ?_ (separate _ sp _ _ 432 480 (by decide) (by decide) (by decide))
+  · refine transfer ?_ (pairSeparate _ sp _ _ 432 464 (by decide) (by decide) (by decide))
+    refine transfer ?_ (pairSeparate _ sp _ _ 432 448 (by decide) (by decide) (by decide))
+    refine transfer ?_ (pairSeparate _ sp _ _ 432 480 (by decide) (by decide) (by decide))
     exact pairHere stack 432 (by decide) _ _ _
-  · refine transfer ?_ (separate _ sp _ _ 448 464 (by decide) (by decide) (by decide))
+  · refine transfer ?_ (pairSeparate _ sp _ _ 448 464 (by decide) (by decide) (by decide))
     exact pairHere stack 448 (by decide) _ _ _
   · exact pairHere stack 464 (by decide) _ _ _
-  · refine transfer ?_ (separate _ sp _ _ 480 464 (by decide) (by decide) (by decide))
-    refine transfer ?_ (separate _ sp _ _ 480 448 (by decide) (by decide) (by decide))
+  · refine transfer ?_ (pairSeparate _ sp _ _ 480 464 (by decide) (by decide) (by decide))
+    refine transfer ?_ (pairSeparate _ sp _ _ 480 448 (by decide) (by decide) (by decide))
     exact pairHere stack 480 (by decide) _ _ _
 
 attribute [local simp] block0_out b0_g_3 b0_g_5 b0_g_6 b0_g_7 b0_g_9 LogicalShift.Orr.operands

@@ -86,6 +86,15 @@ def InRange (base : BitVec 64) (len : Nat) (va : BitVec 64) : Prop :=
 def InStackScratch (sp : BitVec 64) (depth : Nat) (va : BitVec 64) : Prop :=
   InRange (sp - BitVec.ofNat 64 depth) depth va
 
+theorem inStackScratch_mono {sp : BitVec 64} {d1 d2 : Nat} (hle : d1 ≤ d2) {q : BitVec 64}
+    (h : InStackScratch sp d1 q) : InStackScratch sp d2 q := by
+  obtain ⟨j, hj, rfl⟩ := h
+  refine ⟨d2 - d1 + j, by omega, ?_⟩
+  have h1 : BitVec.ofNat 64 d2 = BitVec.ofNat 64 (d2 - d1) + BitVec.ofNat 64 d1 := by
+    rw [← BitVec.ofNat_add, Nat.sub_add_cancel hle]
+  rw [BitVec.ofNat_add, ← BitVec.add_assoc, h1]
+  generalize BitVec.ofNat 64 (d2 - d1) = x; generalize BitVec.ofNat 64 d1 = y; bv_omega
+
 theorem word64At_frame {s t : State} {va v : BitVec 64} {P : BitVec 64 → Prop}
     (hw : Word64At s va v) (hag : MemAgreeOn P s t)
     (hin : ∀ j : Nat, j < 8 → P (va + BitVec.ofNat 64 j)) : Word64At t va v :=

@@ -137,15 +137,6 @@ private theorem ecm_sub_add_cancel (sp : BitVec 64) (d : Nat) :
     sp - BitVec.ofNat 64 (256 + d) + BitVec.ofNat 64 d = sp - 256#64 := by
   rw [BitVec.ofNat_add]; generalize BitVec.ofNat 64 d = x; bv_omega
 
-private theorem ecm_inStackScratch_mono {sp : BitVec 64} {d1 d2 : Nat} (hle : d1 ≤ d2) {q : BitVec 64}
-    (h : InStackScratch sp d1 q) : InStackScratch sp d2 q := by
-  obtain ⟨j, hj, rfl⟩ := h
-  refine ⟨d2 - d1 + j, by omega, ?_⟩
-  have h1 : BitVec.ofNat 64 d2 = BitVec.ofNat 64 (d2 - d1) + BitVec.ofNat 64 d1 := by
-    rw [← BitVec.ofNat_add, Nat.sub_add_cancel hle]
-  rw [BitVec.ofNat_add, ← BitVec.add_assoc, h1]
-  generalize BitVec.ofNat 64 (d2 - d1) = x; generalize BitVec.ofNat 64 d1 = y; bv_omega
-
 private theorem ecm_tmp_low {sp0 : BitVec 64} (hGe : 256 ≤ sp0.toNat) (hLow : sp0.toNat ≤ 2 ^ 55) :
     (sp0 - 256#64).toNat + 96 ≤ 2 ^ 55 := by rw [sp_sub_toNat hGe]; omega
 
@@ -575,7 +566,7 @@ private theorem ecm_accP_notScr {E : Env} {base rPtr pPtr kPtr : BitVec 64}
     ¬ InStackScratch (s₀.regs.SP_EL0 - 256#64) d va := by
   intro hin
   rcases h.2 with hsv | hns
-  · exact hPre.frameDisjScratch va (ecm_save_inFrame _ hsv) (ecm_inStackScratch_mono hd hin)
+  · exact hPre.frameDisjScratch va (ecm_save_inFrame _ hsv) (inStackScratch_mono hd hin)
   · exact hns (hPre.scratchSplit d hd va hin)
 
 private theorem ecm_tmpP_notTmp {sp0 : BitVec 64} {maxD : Nat}
@@ -598,8 +589,8 @@ private theorem ecm_tmpP_notScr {E : Env} {base rPtr pPtr kPtr : BitVec 64}
     ¬ InStackScratch (s₀.regs.SP_EL0 - 256#64) d va := by
   intro hin
   rcases h.2 with hacc | hsv | hns
-  · exact hPre.frameDisjScratch va (ecm_acc_inFrame _ hacc) (ecm_inStackScratch_mono hd hin)
-  · exact hPre.frameDisjScratch va (ecm_save_inFrame _ hsv) (ecm_inStackScratch_mono hd hin)
+  · exact hPre.frameDisjScratch va (ecm_acc_inFrame _ hacc) (inStackScratch_mono hd hin)
+  · exact hPre.frameDisjScratch va (ecm_save_inFrame _ hsv) (inStackScratch_mono hd hin)
   · exact hns (hPre.scratchSplit d hd va hin)
 
 private theorem ecmFrame_step_call {s₀ s t : State} {rPtr pPtr : BitVec 64} {P : BitVec 64 → Prop}

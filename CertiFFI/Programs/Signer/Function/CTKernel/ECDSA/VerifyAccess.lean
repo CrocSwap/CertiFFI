@@ -57,6 +57,16 @@ theorem offPair (a b : BitVec 64) (h : 16 ≤ (q-sp).toNat) :
     putPair v sp a b q = v q := by
   exact ite_eq_right (Nat.not_lt.mpr h)
 
+theorem pairSeparate (v : Walk.Bytes) (sp a b : BitVec 64) (i k : Nat)
+    (hi : i+16 ≤ 496) (hk : k+16 ≤ 496) (sep : i+16 ≤ k ∨ k+16 ≤ i) :
+    Same v (putPair v (sp + BitVec.ofNat 64 k) a b) (sp + BitVec.ofNat 64 i) 16 := by
+  intro j hj
+  apply offPair
+  rw [show sp + BitVec.ofNat 64 i + BitVec.ofNat 64 j - (sp + BitVec.ofNat 64 k) =
+      BitVec.ofNat 64 (i+j) - BitVec.ofNat 64 k by rw [BitVec.ofNat_add]; bv_omega,
+    BitVec.toNat_sub,BitVec.toNat_ofNat,BitVec.toNat_ofNat]
+  omega
+
 theorem putHere (stack : ByteBudget E s sp 496) (i : Nat) (fit : i+32 ≤ 496)
     (v : Walk.Bytes) (x : Limbs4) :
     Reads s (put v (sp + BitVec.ofNat 64 i) x) (sp + BitVec.ofNat 64 i) x := by

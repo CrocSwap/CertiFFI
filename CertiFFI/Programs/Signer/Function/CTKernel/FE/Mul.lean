@@ -125,14 +125,6 @@ private theorem mul_isAligned8_of16 {ptr : BitVec 64} (hal : Mem.Store.isAligned
   have h1 : 8 ∣ 2 ^ 64 := ⟨2 ^ 61, by decide⟩
   rw [Nat.mod_mod_of_dvd _ h1]; omega
 
-private theorem mul_isAligned8_add16 {ptr : BitVec 64} (hal : Mem.Store.isAligned ptr 8 = true) :
-    Mem.Store.isAligned (ptr + 16#64) 8 = true := by
-  unfold Mem.Store.isAligned at hal ⊢
-  simp only [beq_iff_eq] at hal ⊢
-  rw [BitVec.toNat_add, BitVec.toNat_ofNat]
-  have h1 : 8 ∣ 2 ^ 64 := ⟨2 ^ 61, by decide⟩
-  rw [Nat.mod_mod_of_dvd _ h1]; omega
-
 private theorem mul_pcAt_succ (base : BitVec 64) (i : Nat) :
     pcAt base i + 4#64 = pcAt base (i + 1) := by
   unfold pcAt
@@ -1678,7 +1670,7 @@ theorem ct_fe_mul_contract (E : Env) (good : E.Safe) (hdet : FE.CodeDet E)
     hWr_122 := by rw [haddr122]; exact ⟨⟨by simpa using hEnt.rWrite.w16 0 (by decide), fun q hq => hEnt.rWrite.inW16 (k := 0) (by decide) (by simpa using hq)⟩, fun j hj => hEnt.rRead.normal j (by omega)⟩
     hAl_122 := by rw [haddr122]; exact hEnt.rWrite.align
     hWr_125 := by rw [haddr125]; exact ⟨⟨by simpa using hEnt.rWrite.w16 1 (by decide), fun q hq => hEnt.rWrite.inW16 (k := 1) (by decide) (by simpa using hq)⟩, fun j hj => by rw [mul_off_add rPtr 16 j]; exact hEnt.rRead.normal (16 + j) (by omega)⟩
-    hAl_125 := by rw [haddr125]; exact mul_isAligned8_add16 hEnt.rWrite.align
+    hAl_125 := by rw [haddr125]; exact isAligned8_add16 hEnt.rWrite.align 1
   }
   have hStart : atState s₀ g (sp1 + 64#64) none V₀ s₀ :=
     ⟨.refl _, rfl, hEnt.sp, trivial, fun _ _ => rfl⟩

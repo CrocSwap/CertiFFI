@@ -91,14 +91,6 @@ private theorem add_readOK_pair {s₀ : State} {V : Bytes} {b lo hi : BitVec 64}
   normal := hnorm
   low := hlow
 
-private theorem add_isAligned8_add16 {ptr : BitVec 64} (hal : Mem.Store.isAligned ptr 8 = true) :
-    Mem.Store.isAligned (ptr + 16#64) 8 = true := by
-  unfold Mem.Store.isAligned at hal ⊢
-  simp only [beq_iff_eq] at hal ⊢
-  rw [BitVec.toNat_add, BitVec.toNat_ofNat]
-  have h1 : 8 ∣ 2 ^ 64 := ⟨2 ^ 61, by decide⟩
-  rw [Nat.mod_mod_of_dvd _ h1]; omega
-
 private theorem add_stpPre_off (sp1 : BitVec 64) :
     sp1 + 16#64 + StpPre.offset ⟨1, 126, 30, 31, 29⟩ = sp1 := by
   rw [BitVec.add_assoc]
@@ -730,7 +722,7 @@ theorem ct_fe_add_contract (E : Env) (good : E.Safe) (hdet : FE.CodeDet E)
           StpOffset.offset ⟨1, 2, 8, 0, 9⟩ = rPtr + 16#64 := by
         rw [baseOf, ite_eq_right (by decide), add_rd64G_lt _ 0#5 0 (by decide) (by decide), hg20_0,
           show StpOffset.offset ⟨1, 2, 8, 0, 9⟩ = 16#64 by decide]
-      rw [haddr]; exact add_isAligned8_add16 hEnt.rWrite.align
+      rw [haddr]; exact isAligned8_add16 hEnt.rWrite.align 1
   }
   have hStart : atState s₀ g (sp1 + 16#64) none V₀ s₀ :=
     ⟨.refl _, rfl, hEnt.sp, trivial, fun _ _ => rfl⟩

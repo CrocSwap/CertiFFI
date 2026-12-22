@@ -21,7 +21,7 @@ open CertiFFI.Math.Limbs4 Scalar.Math Walk.CalleeFrame
 
 variable {E : Env} {s : State} {v t u : StateSnap} {sp : BitVec 64} {base : BitVec 64}
 
-open V (Same transfer putPair pairHere offPair outside Effect)
+open V (Same transfer putPair pairHere pairSeparate outside Effect)
 
 structure Saves (s : State) (w : Walk.Bytes) (sp : BitVec 64)
     (r : Vector (BitVec 64) 31) : Prop where
@@ -55,16 +55,6 @@ theorem Frame.after {k n : Nat} (h : Frame s v t) (e : Effect t k n u) (fit : k+
     · exact transfer h.saves.at464 (e.locals 464 16 (by decide) (.inr (by omega)))
     · exact transfer h.saves.at480 (e.locals 480 16 (by decide) (.inr (by omega)))
 
-private theorem separate (v : Walk.Bytes) (sp a b : BitVec 64) (i k : Nat)
-    (hi : i+16 ≤ 496) (hk : k+16 ≤ 496) (sep : i+16 ≤ k ∨ k+16 ≤ i) :
-    Same v (putPair v (sp + BitVec.ofNat 64 k) a b) (sp + BitVec.ofNat 64 i) 16 := by
-  intro j hj
-  apply offPair
-  rw [show sp + BitVec.ofNat 64 i + BitVec.ofNat 64 j - (sp + BitVec.ofNat 64 k) =
-      BitVec.ofNat 64 (i+j) - BitVec.ofNat 64 k by rw [BitVec.ofNat_add]; bv_omega,
-    BitVec.toNat_sub,BitVec.toNat_ofNat,BitVec.toNat_ofNat]
-  omega
-
 def savesView (v : StateSnap) (sp : BitVec 64) :=
   let v1 := putPair v.V (sp + 400#64) v.g[29] v.g[30]
   let v2 := putPair v1 (sp + 480#64) v.g[20] v.g[19]
@@ -79,26 +69,26 @@ theorem savesHere (v : StateSnap) (stack : ByteBudget E s sp 496) :
   unfold savesView
   dsimp only
   constructor
-  · refine transfer ?_ (separate _ sp _ _ 400 464 (by decide) (by decide) (by decide))
-    refine transfer ?_ (separate _ sp _ _ 400 448 (by decide) (by decide) (by decide))
-    refine transfer ?_ (separate _ sp _ _ 400 432 (by decide) (by decide) (by decide))
-    refine transfer ?_ (separate _ sp _ _ 400 416 (by decide) (by decide) (by decide))
-    refine transfer ?_ (separate _ sp _ _ 400 480 (by decide) (by decide) (by decide))
+  · refine transfer ?_ (pairSeparate _ sp _ _ 400 464 (by decide) (by decide) (by decide))
+    refine transfer ?_ (pairSeparate _ sp _ _ 400 448 (by decide) (by decide) (by decide))
+    refine transfer ?_ (pairSeparate _ sp _ _ 400 432 (by decide) (by decide) (by decide))
+    refine transfer ?_ (pairSeparate _ sp _ _ 400 416 (by decide) (by decide) (by decide))
+    refine transfer ?_ (pairSeparate _ sp _ _ 400 480 (by decide) (by decide) (by decide))
     exact pairHere stack 400 (by decide) _ _ _
-  · refine transfer ?_ (separate _ sp _ _ 416 464 (by decide) (by decide) (by decide))
-    refine transfer ?_ (separate _ sp _ _ 416 448 (by decide) (by decide) (by decide))
-    refine transfer ?_ (separate _ sp _ _ 416 432 (by decide) (by decide) (by decide))
+  · refine transfer ?_ (pairSeparate _ sp _ _ 416 464 (by decide) (by decide) (by decide))
+    refine transfer ?_ (pairSeparate _ sp _ _ 416 448 (by decide) (by decide) (by decide))
+    refine transfer ?_ (pairSeparate _ sp _ _ 416 432 (by decide) (by decide) (by decide))
     exact pairHere stack 416 (by decide) _ _ _
-  · refine transfer ?_ (separate _ sp _ _ 432 464 (by decide) (by decide) (by decide))
-    refine transfer ?_ (separate _ sp _ _ 432 448 (by decide) (by decide) (by decide))
+  · refine transfer ?_ (pairSeparate _ sp _ _ 432 464 (by decide) (by decide) (by decide))
+    refine transfer ?_ (pairSeparate _ sp _ _ 432 448 (by decide) (by decide) (by decide))
     exact pairHere stack 432 (by decide) _ _ _
-  · refine transfer ?_ (separate _ sp _ _ 448 464 (by decide) (by decide) (by decide))
+  · refine transfer ?_ (pairSeparate _ sp _ _ 448 464 (by decide) (by decide) (by decide))
     exact pairHere stack 448 (by decide) _ _ _
   · exact pairHere stack 464 (by decide) _ _ _
-  · refine transfer ?_ (separate _ sp _ _ 480 464 (by decide) (by decide) (by decide))
-    refine transfer ?_ (separate _ sp _ _ 480 448 (by decide) (by decide) (by decide))
-    refine transfer ?_ (separate _ sp _ _ 480 432 (by decide) (by decide) (by decide))
-    refine transfer ?_ (separate _ sp _ _ 480 416 (by decide) (by decide) (by decide))
+  · refine transfer ?_ (pairSeparate _ sp _ _ 480 464 (by decide) (by decide) (by decide))
+    refine transfer ?_ (pairSeparate _ sp _ _ 480 448 (by decide) (by decide) (by decide))
+    refine transfer ?_ (pairSeparate _ sp _ _ 480 432 (by decide) (by decide) (by decide))
+    refine transfer ?_ (pairSeparate _ sp _ _ 480 416 (by decide) (by decide) (by decide))
     exact pairHere stack 480 (by decide) _ _ _
 
 attribute [local simp] block0_out b0_g_3 b0_g_5 b0_g_6 b0_g_8 b0_g_12 LogicalShift.Orr.operands

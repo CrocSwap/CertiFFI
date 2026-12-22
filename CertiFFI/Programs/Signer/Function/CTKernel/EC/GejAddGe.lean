@@ -430,15 +430,6 @@ private theorem call_gej_cmov {E : Env} (good : E.Safe) (det : CodeDet E.code)
     exact hcs
   · intro q ⟨hu, hq⟩; rw [hMem q ⟨hu, hq⟩, el0ReadByte_of_atState hSt_pre hu, el0ReadByte_seeReset]
 
-private theorem inStackScratch_mono {sp : BitVec 64} {d1 d2 : Nat} (hle : d1 ≤ d2) {q : BitVec 64}
-    (h : InStackScratch sp d1 q) : InStackScratch sp d2 q := by
-  obtain ⟨j, hj, rfl⟩ := h
-  refine ⟨d2 - d1 + j, by omega, ?_⟩
-  have h1 : BitVec.ofNat 64 d2 = BitVec.ofNat 64 (d2 - d1) + BitVec.ofNat 64 d1 := by
-    rw [← BitVec.ofNat_add, Nat.sub_add_cancel hle]
-  rw [BitVec.ofNat_add, ← BitVec.add_assoc, h1]
-  generalize BitVec.ofNat 64 (d2 - d1) = x; generalize BitVec.ofNat 64 d1 = y; bv_omega
-
 /-! ## Compact Frame Preservation Predicates -/
 
 private def AddGeFrameP (sp0 : BitVec 64) (maxD dstSlot : Nat) (va : BitVec 64) : Prop :=
