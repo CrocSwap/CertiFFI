@@ -4,7 +4,7 @@ public import CertiFFI.Card.Walk.Checks
 public import CertiFFI.Card.Walk.Listing
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocsDefs
 
-/-! Shared write and call checks for scalar leaf instructions. A word must pass
+/-! Shared write and call checks for leaf instructions. A word must pass
 the membership test for every matching form, including candidates on retry. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0LeafForms
@@ -22,15 +22,18 @@ attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_For
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
 
 def memory : List Form :=
-  [LoadStore.LdpOffset.form, LoadStore.StpOffset.form, LoadStore.StrbImmU.form]
+  [LoadStore.LdpOffset.form, LoadStore.StpOffset.form, LoadStore.StrbImmU.form,
+   LoadStore.LdrImmU.form, LoadStore.StrImmU.form]
 
 def arithmetic : List Form :=
   [AddSubShift.Add.form, AddSubShift.Adds.form, AddSubShift.Sub.form, AddSubImm.Adds.form,
-   AddSubCarry.Adc.form, AddSubCarry.Adcs.form, AddSubCarry.Sbc.form, AddSubCarry.Sbcs.form]
+   AddSubCarry.Adc.form, AddSubCarry.Adcs.form, AddSubCarry.Sbc.form, AddSubCarry.Sbcs.form,
+   AddSubImm.Add.form, AddSubImm.Sub.form, AddSubImm.Subs.form, AddSubShift.Subs.form]
 
 def data : List Form :=
   [LogicalShift.And.form, LogicalImm.And.form, Bitfield.Sbfm.form, Bitfield.Ubfm.form,
-   MoveWide.Movz.form, MoveWide.Movk.form, Conditional.Csel.form, Conditional.Csinc.form]
+   MoveWide.Movz.form, MoveWide.Movk.form, Conditional.Csel.form, Conditional.Csinc.form,
+   LogicalShift.Orr.form, LogicalShift.Orn.form, MoveWide.Movn.form, Reversal.Rev.form]
 
 private def writes (ls : List Loc) (f : Form) : Bool :=
   match fullInventory f with

@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0NormalPair
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScFromBytesChecks
+public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtScFromBytesBlocks
 
 
 /-! Execution and memory views for the ScFromBytes (leaf out). -/
