@@ -52,3 +52,14 @@ class TransferTest(unittest.TestCase):
     def test_invalid_writeback(self):
         with self.assertRaises(ValueError):
             trace(listing(0xf8408442))
+
+    def test_page_requires_layout(self):
+        rows = listing(0x90000000, 0x91004000)
+        self.assertEqual(trace(rows)[1].after.g[0].source, "value")
+        self.assertEqual(trace(rows, pages={0: Expr(32, -16)})[1].after.g[0], Expr(32))
+        with self.assertRaises(ValueError):
+            trace(rows, pages={0: Expr(1)})
+
+    def test_wide_zero_extend(self):
+        rows = listing(0x12800000, 0x91000400)
+        self.assertEqual(trace(rows)[1].after.g[0], Expr(0, 1 << 32, source="constant"))
