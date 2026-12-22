@@ -69,7 +69,7 @@ def writes_flags(row):
                        "sbcs", "andsImm", "andsShift", "bl", "msr", "msrImm")
 
 
-def _memory(row):
+def memory(row):
     """Base, lane size, lanes, effective displacement, writeback displacement."""
     t, f = row.tag, row.fields
     if t.startswith(("ldp", "stp")):
@@ -106,7 +106,7 @@ def writes(row, *, preserved=()):
         return (frozenset(range(32)) - set(preserved)) | {30}
     if t in ("jump", "ret", "cbz", "cbnz", "condBranch", "msr", "msrImm", "sb"):
         return frozenset()
-    mem = _memory(row)
+    mem = memory(row)
     if mem:
         rn, _, lanes, _, wb = mem
         out = set(lanes) - {31} if t.startswith("ld") else set()
@@ -152,7 +152,7 @@ def _step(i, row, state, preserved):
     for r in writes(row, preserved=preserved):
         out[r] = None if t == "bl" else Expr(32*i+r, source="value")
     access = None
-    mem = _memory(row)
+    mem = memory(row)
     if mem:
         rn, width, lanes, disp, wb = mem
         if t == "ldrReg":
@@ -172,12 +172,12 @@ def _step(i, row, state, preserved):
     elif t in ("movz", "movn") and f[-1] != 31:
         sf, hw, imm, rd = f
         k = imm << (16*hw)
-        out[rd] = _constant(k if t == "movz" else ~k, 32 << sf)
+        out[rd] = _constant((k if t == "movz" else ~k) % (1 << (32 << sf)))
     flags = None if t == "bl" else i if writes_flags(row) else state.flags
     return Step(state, State(tuple(out), flags), access)
 
 
-def trace(rows, initial=None, *, calls=None, loops=()):
+def trace(rows, initial=None, *, calls=None, loops=(), pages=None):
     """One linear pass. Loop updates are candidates requiring recurrence proofs."""
     state = initial or State.entry()
     calls = calls or {}
@@ -204,6 +204,16 @@ def trace(rows, initial=None, *, calls=None, loops=()):
                         regs[r] = replace(x, stride=0, off=x.off+x.stride*(loop.count-1))
                 state = State(tuple(regs))
         step = _step(i, row, state, calls.get(i, ()))
+        if row.tag == "adrp" and pages and i in pages:
+            # Page origins require separate placement proofs at this PC.
+            page = pages[i]
+            if page.source != "root" or page.width != 64 or page.root < 32 or page.stride:
+                raise ValueError(f"invalid page root at word {i}")
+            rd = row.fields[-1]
+            if rd != 31:
+                regs = list(step.after.regs)
+                regs[rd] = page
+                step = replace(step, after=replace(step.after, regs=tuple(regs)))
         result.append(step)
         state = step.after
     return tuple(result)
