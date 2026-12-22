@@ -5607,6 +5607,7 @@ V	IsaWitness.Export.ArchFacts.instFacts_48
 V	IsaWitness.Export.ArchFacts.instFacts_7
 V	IsaWitness.Export.ArchFacts.instPart0OfFacts
 V	IsaWitness.Export.ArchFacts.instPart1OfFacts
+V	IsaWitness.Export.ArchFacts.openIgpFacts_export
 V	IsaWitness.Export.ArchS3ReachEsb.instFacts
 V	IsaWitness.Export.ArchS3Straddle.instFacts
 V	IsaWitness.Export.BranchProfOff.facts
@@ -24257,6 +24258,13 @@ V	IsaWitness.ModelIface.Arch.Export.EntrySpsrBits.psr_dit
 V	IsaWitness.ModelIface.Arch.Export.EntrySpsrBits.psr_ssbs
 V	IsaWitness.ModelIface.Arch.Export.EntrySpsrBtype.entrySpsr_btype
 V	IsaWitness.ModelIface.Arch.Export.EntrySpsrBtype.psr_btype
+V	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.AsyncScope.memPremises_of_regs
+V	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.AsyncScope.scope_of_walk
+V	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.ChainReadOnly.halves
+V	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.ChainReadOnly.readOnly
+V	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccMemory.ifetchAcc_of_same_draw
+V	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccRegs.fetchAcc_of_scope
+V	IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccRegs.ifetch_access_of_regs
 V	IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend
 V	IsaWitness.ModelIface.Arch.Export.QuietPoll.takePending_quiet
 V	IsaWitness.ModelIface.Arch.Export.S3TakeExcSveSme.instFactsOfForArchOfFacts
@@ -24326,9 +24334,7 @@ V	IsaWitness.ModelIface.Arch.L3A.Chain.chain_reads
 V	IsaWitness.ModelIface.Arch.L3A.Chain.chain_slot
 V	IsaWitness.ModelIface.Arch.L3A.Chain.dataMemoryBacked_of_chain
 V	IsaWitness.ModelIface.Arch.L3A.Chain.descAddr_in
-V	IsaWitness.ModelIface.Arch.L3A.Chain.halves
 V	IsaWitness.ModelIface.Arch.L3A.Chain.or_page
-V	IsaWitness.ModelIface.Arch.L3A.Chain.readOnly
 V	IsaWitness.ModelIface.Arch.L3A.Chain.startLevel0
 V	IsaWitness.ModelIface.Arch.L3A.Chain.walk_good
 V	IsaWitness.ModelIface.Arch.L3A.Tree.Good
@@ -24353,11 +24359,6 @@ V	IsaWitness.ModelIface.Arch.L3A.Tree.readDescDisjoint_of_tree
 V	IsaWitness.ModelIface.Arch.L3A.Tree.tree_ok_page
 V	IsaWitness.ModelIface.Arch.L3A.Tree.tree_reads
 V	IsaWitness.ModelIface.Arch.L3A.Tree.walk_good
-V	IsaWitness.ModelIface.Arch.L3A.fetchAcc_of_scope
-V	IsaWitness.ModelIface.Arch.L3A.ifetchAcc_of_same_draw
-V	IsaWitness.ModelIface.Arch.L3A.ifetch_access_of_regs
-V	IsaWitness.ModelIface.Arch.L3A.memPremises_of_regs
-V	IsaWitness.ModelIface.Arch.L3A.scope_of_walk
 V	IsaWitness.ModelIface.Arch.QuietEdscr.pmuEvent_edscr
 V	IsaWitness.ModelIface.Arch.QuietEdscr.pmuEvent_frame
 V	IsaWitness.ModelIface.Arch.QuietEdscr.spePre_edscr
@@ -25512,7 +25513,6 @@ V	IsaWitness.ModelIface.Step.ChoiceAgreeOff.pmuEvent_choice_agreeOff
 V	IsaWitness.ModelIface.Step.ChoiceAgreeOff.spePre_choice_agreeOff
 V	IsaWitness.ModelIface.Step.Cycle.Internal.S3UserSysCallsT.el2Enabled_run_u
 V	IsaWitness.ModelIface.Step.Cycle.Internal.UserObserved.word_of_reach
-V	IsaWitness.ModelIface.Step.Cycle.L3A.mid_events
 V	IsaWitness.ModelIface.Step.Cycle.L3A.retire_noDataV3
 V	IsaWitness.ModelIface.Step.Cycle.L3A.syncEnd_noDataV3
 V	IsaWitness.ModelIface.Step.Cycle.L3A.userEnd_events
@@ -25535,6 +25535,10 @@ V	IsaWitness.ModelIface.Step.Export.EmptyEventDelta.emptyDelta
 V	IsaWitness.ModelIface.Step.Export.GprsScope.el20_of_cfgAt
 V	IsaWitness.ModelIface.Step.Export.GprsScope.regime_of_cfgAt
 V	IsaWitness.ModelIface.Step.Export.GprsScope.stepReady_See
+V	IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.L3A.MidNoDataV3.mid_events
+V	IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Trace.Leak.L3A.FetchOracle.counterexample
+V	IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Trace.Leak.L3A.FlatLEProps.leVal_congr
+V	IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Trace.Leak.L3A.MappedScope.store_scope
 V	IsaWitness.ModelIface.Step.Export.MemReadOkCall.MemErrCtx
 V	IsaWitness.ModelIface.Step.Export.MemReadOkCall.memReadP_errEl
 V	IsaWitness.ModelIface.Step.Export.MemReadOkCall.memReadP_nonsee
@@ -25555,6 +25559,8 @@ V	IsaWitness.ModelIface.Step.Export.S3SysCallsSub.facts
 V	IsaWitness.ModelIface.Step.Export.S3SysRegW03A.instFacts03AOfStepFacts
 V	IsaWitness.ModelIface.Step.Export.S3SysRegW03B.instFacts03BOfStepFacts
 V	IsaWitness.ModelIface.Step.Export.S3Zva.facts
+V	IsaWitness.ModelIface.Step.Export.UserDebugRegisters.brbeOff_of_regs
+V	IsaWitness.ModelIface.Step.Export.UserDebugRegisters.speOff_of_regs
 V	IsaWitness.ModelIface.Step.Export.UserFp.epilogue
 V	IsaWitness.ModelIface.Step.Export.UserFp.routed
 V	IsaWitness.ModelIface.Step.Export.UserLoadSteps.alignedRead
@@ -25610,7 +25616,6 @@ V	IsaWitness.ModelIface.Step.Leak.L3A.Mapped.VheWitnessChoices.unmeasuredFeature
 V	IsaWitness.ModelIface.Step.Leak.L3A.Mapped.completeIds
 V	IsaWitness.ModelIface.Step.Leak.L3A.Mapped.completeWord
 V	IsaWitness.ModelIface.Step.Leak.L3A.Mapped.config
-V	IsaWitness.ModelIface.Step.Leak.L3A.Mapped.counterexample
 V	IsaWitness.ModelIface.Step.Leak.L3A.Mapped.image
 V	IsaWitness.ModelIface.Step.Leak.L3A.Mapped.little
 V	IsaWitness.ModelIface.Step.Leak.L3A.Mapped.loadAcc
@@ -25624,7 +25629,6 @@ V	IsaWitness.ModelIface.Step.Leak.L3A.Mapped.start
 V	IsaWitness.ModelIface.Step.Leak.L3A.Mapped.start_get
 V	IsaWitness.ModelIface.Step.Leak.L3A.Mapped.start_mem
 V	IsaWitness.ModelIface.Step.Leak.L3A.Mapped.storeAcc
-V	IsaWitness.ModelIface.Step.Leak.L3A.Mapped.store_scope
 V	IsaWitness.ModelIface.Step.Leak.L3A.Mapped.vheWitness
 V	IsaWitness.ModelIface.Step.Leak.L3A.Mapped.vheWitness.match_1
 V	IsaWitness.ModelIface.Step.Leak.L3A.Mapped.vheWitness.match_3
@@ -25635,7 +25639,6 @@ V	IsaWitness.ModelIface.Step.Leak.L3A.Mapped.witnessFeatures
 V	IsaWitness.ModelIface.Step.Leak.L3A.Mapped.witnessPe
 V	IsaWitness.ModelIface.Step.Leak.L3A.Mapped.witnessPe._proof_1
 V	IsaWitness.ModelIface.Step.Leak.L3A.NoSveData
-V	IsaWitness.ModelIface.Step.Leak.L3A.leVal_congr
 V	IsaWitness.ModelIface.Step.Leak.L3A.noDataV3_of_events_eq
 V	IsaWitness.ModelIface.Step.Leak.L3A.noDataV3_trans
 V	IsaWitness.ModelIface.Step.S3CallSub.ExcReceipt
@@ -25699,11 +25702,9 @@ V	IsaWitness.ModelIface.Step.S3DcVa.Facts.sysTrap24_receipt
 V	IsaWitness.ModelIface.Step.S3DcVa.StepOK
 V	IsaWitness.ModelIface.Step.S3DcVa.StepOK._sparseCasesOn_1
 V	IsaWitness.ModelIface.Step.S3DcVa.StepOK.match_1
-V	IsaWitness.ModelIface.Step.S3DcVa.brbeOff_of_regs
 V	IsaWitness.ModelIface.Step.S3DcVa.catchQuiet_of_off
 V	IsaWitness.ModelIface.Step.S3DcVa.entryCtx_of_regs
 V	IsaWitness.ModelIface.Step.S3DcVa.sI_same
-V	IsaWitness.ModelIface.Step.S3DcVa.speOff_of_regs
 V	IsaWitness.ModelIface.Step.S3ExecChain.Facts
 V	IsaWitness.ModelIface.Step.S3ExecChain.Facts.casesOn
 V	IsaWitness.ModelIface.Step.S3ExecChain.Facts.fetch_mapped_regs_step
@@ -32793,7 +32794,6 @@ V	IsaWitness.Std.Translate.FaultKind.rec
 V	IsaWitness.Std.Translate.FaultKind.recOn
 V	IsaWitness.Std.Translate.FaultKind.translation
 V	IsaWitness.Std.Translate.FlagsOnly
-V	IsaWitness.Std.Translate.IgpCongr.openIgpFacts
 V	IsaWitness.Std.Translate.InScope
 V	IsaWitness.Std.Translate.InScope.aa64el0
 V	IsaWitness.Std.Translate.InScope.aarch64
