@@ -237,19 +237,6 @@ private theorem mul_adc64_nat (x y : BitVec 64) (c : Nat) :
     (adc64 x y c).1.toNat + (adc64 x y c).2 * 2 ^ 64 = x.toNat + y.toNat + c := by
   unfold adc64; dsimp only; rw [BitVec.toNat_ofNat]; omega
 
-private theorem mul_addsShift_eq (g : Vector (BitVec 64) 31) (rm rn rd : BitVec 5) :
-    let res := AddSubShift.result true false ⟨1, 0, rm, 0, rn, rd⟩ (KitL1.onGpr g)
-    res.1 = (adc64 (KitL1.rd64G rn g) (KitL1.rd64G rm g) 0).1 ∧
-    Sail.BitVec.extractLsb res.2 1 1 = BitVec.ofNat 1 (adc64 (KitL1.rd64G rn g) (KitL1.rd64G rm g) 0).2 := by
-  dsimp only
-  have hres : AddSubShift.result true false ⟨1, 0, rm, 0, rn, rd⟩ (KitL1.onGpr g) =
-      ArmFull.Functions.AddWithCarry (KitL1.rd64G rn g) (KitL1.rd64G rm g) 0#1 := by
-    change ArmFull.Functions.AddWithCarry (KitL1.rd64G rn g)
-      (AddSubImm.opnd2 false (KitL1.rd64G rm g <<< (0 : Nat))) (AddSubImm.cin false) = _
-    rw [BitVec.shiftLeft_zero]; rfl
-  rw [hres]
-  exact addWithCarry64_eq_adc64 (KitL1.rd64G rn g) (KitL1.rd64G rm g) 0#1
-
 private theorem mul_carryVal_eq (g : Vector (BitVec 64) 31) (rm rn rd : BitVec 5)
     {c : Nat} (hc : c ≤ 1) :
     let res := carryVal false (AddSubCarry.Adcs.operands ⟨1, rm, rn, rd⟩) g (BitVec.ofNat 1 c)
@@ -265,14 +252,6 @@ private theorem mul_carryVal_eq (g : Vector (BitVec 64) 31) (rm rn rd : BitVec 5
     rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
   simpa only [hcNat] using h
 
-private theorem mul_holdsU_3 (u : UserRegs) : KitL1.holdsU 3 u = (u.c == 0#1) := by
-  have hc2 : u.c = 0#1 ∨ u.c = 1#1 := by
-    have hlt := u.c.isLt
-    by_cases h0 : u.c.toNat = 0
-    · left; exact BitVec.eq_of_toNat_eq (by simp [h0])
-    · right; exact BitVec.eq_of_toNat_eq (by simp; omega)
-  rcases hc2 with h | h <;> (unfold KitL1.holdsU; rw [h]; rfl)
-
 private theorem mul_csinc32_eq (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
     (fl : BitVec 4) (rd : BitVec 5) {c : Nat} (hc : c ≤ 1)
     (hfl : Sail.BitVec.extractLsb fl 1 1 = BitVec.ofNat 1 c) :
@@ -282,7 +261,7 @@ private theorem mul_csinc32_eq (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp 
   have hholds : KitL1.holdsU (Conditional.Csinc.operands ⟨0, 31, 3, 31, rd⟩).condition (snapRegs pc g sp fl) =
       (BitVec.ofNat 1 c == 0#1) := by
     change KitL1.holdsU 3 (snapRegs pc g sp fl) = _
-    rw [mul_holdsU_3]; exact congrArg (· == 0#1) hfl
+    rw [holdsU_3]; exact congrArg (· == 0#1) hfl
   have hcases : c = 0 ∨ c = 1 := by omega
   rcases hcases with rfl | rfl <;> (rw [hholds]; rfl)
 
@@ -296,7 +275,7 @@ private theorem mul_csinc64_eq (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp 
   have hholds : KitL1.holdsU (Conditional.Csinc.operands ⟨1, rn, 3, rn, rd⟩).condition (snapRegs pc g sp fl) =
       (BitVec.ofNat 1 c == 0#1) := by
     change KitL1.holdsU 3 (snapRegs pc g sp fl) = _
-    rw [mul_holdsU_3]; exact congrArg (· == 0#1) hfl
+    rw [holdsU_3]; exact congrArg (· == 0#1) hfl
   have hrd : KitL1.rd64G rn (KitL1.gprVec (snapRegs pc g sp fl)) = v := by
     rw [mul_rd64G_lt _ rn i hr hi]
     simp only [KitL1.gprVec, snapRegs, Vector.getElem_ofFn]; exact hv
@@ -328,7 +307,7 @@ private theorem mul_csel_feC (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : 
   have hholds : KitL1.holdsU (Conditional.Csel.operands ⟨1, 17, 3, 31, 10⟩).condition (snapRegs pc g sp fl) =
       (BitVec.ofNat 1 c == 0#1) := by
     change KitL1.holdsU 3 (snapRegs pc g sp fl) = _
-    rw [mul_holdsU_3]; exact congrArg (· == 0#1) hfl
+    rw [holdsU_3]; exact congrArg (· == 0#1) hfl
   have hrd17 : KitL1.rd64G 17 (KitL1.gprVec (snapRegs pc g sp fl)) = mulC64 := by
     simp [KitL1.rd64G, KitL1.gprVec, snapRegs, h17]
   have hrd31 : KitL1.rd64G 31 (KitL1.gprVec (snapRegs pc g sp fl)) = 0#64 := by
@@ -398,7 +377,7 @@ private theorem mul_step_adds (g : Vector (BitVec 64) 31) (rm rn rd : BitVec 5)
       (g.setIfInBounds id_ (AddSubShift.result true false (⟨1, 0, rm, 0, rn, rd⟩ : AddSubShift.Fields) (KitL1.onGpr g)).1)[id_] = v ∧
       Sail.BitVec.extractLsb (AddSubShift.result true false (⟨1, 0, rm, 0, rn, rd⟩ : AddSubShift.Fields) (KitL1.onGpr g)).2 1 1 = BitVec.ofNat 1 c ∧
       c ≤ 1 ∧ v.toNat + c * 2 ^ 64 = vn.toNat + vm.toNat := by
-  have hs := mul_addsShift_eq g rm rn rd
+  have hs := addsShift_eq g rm rn rd
   rw [mul_rd64G_lt g rn in_ hrn hin, mul_rd64G_lt g rm im hrm him, hn, hm] at hs
   exact ⟨(adc64 vn vm 0).1, (adc64 vn vm 0).2, by rw [mul_set_eq hid]; exact hs.1, hs.2,
     mul_adc64_cout_le vn vm (Nat.zero_le 1), mul_adc64_nat vn vm 0⟩

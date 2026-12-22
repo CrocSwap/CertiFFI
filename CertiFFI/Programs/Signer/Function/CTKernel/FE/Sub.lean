@@ -145,19 +145,6 @@ private theorem sub_set_ne_of {g : Vector (BitVec 64) 31} {d i : Nat} (hi : i < 
     (hne : i ≠ d) {v w : BitVec 64} (h : g[i] = w) : (g.setIfInBounds d v)[i] = w := by
   rw [sub_set_ne hi hne]; exact h
 
-private theorem sub_addsShift_eq (g : Vector (BitVec 64) 31) (rm rn rd : BitVec 5) :
-    let res := AddSubShift.result true false ⟨1, 0, rm, 0, rn, rd⟩ (KitL1.onGpr g)
-    res.1 = (adc64 (KitL1.rd64G rn g) (KitL1.rd64G rm g) 0).1 ∧
-    Sail.BitVec.extractLsb res.2 1 1 = BitVec.ofNat 1 (adc64 (KitL1.rd64G rn g) (KitL1.rd64G rm g) 0).2 := by
-  dsimp only
-  have hres : AddSubShift.result true false ⟨1, 0, rm, 0, rn, rd⟩ (KitL1.onGpr g) =
-      ArmFull.Functions.AddWithCarry (KitL1.rd64G rn g) (KitL1.rd64G rm g) 0#1 := by
-    change ArmFull.Functions.AddWithCarry (KitL1.rd64G rn g)
-      (AddSubImm.opnd2 false (KitL1.rd64G rm g <<< (0 : Nat))) (AddSubImm.cin false) = _
-    rw [BitVec.shiftLeft_zero]; rfl
-  rw [hres]
-  exact addWithCarry64_eq_adc64 (KitL1.rd64G rn g) (KitL1.rd64G rm g) 0#1
-
 private theorem sub_subsShift_eq (g : Vector (BitVec 64) 31) (rm rn rd : BitVec 5) :
     let res := AddSubShift.result true true ⟨1, 0, rm, 0, rn, rd⟩ (KitL1.onGpr g)
     res.1 = (sbb64 (KitL1.rd64G rn g) (KitL1.rd64G rm g) 0).1 ∧
@@ -245,14 +232,6 @@ private theorem sub_and_negFeC {g : Vector (BitVec 64) 31} {b : Nat} (hb : b ≤
   have hcases : b = 0 ∨ b = 1 := by omega
   rcases hcases with rfl | rfl <;> decide
 
-private theorem sub_holdsU_3 (u : UserRegs) : KitL1.holdsU 3 u = (u.c == 0#1) := by
-  have hc2 : u.c = 0#1 ∨ u.c = 1#1 := by
-    have hlt := u.c.isLt
-    by_cases h0 : u.c.toNat = 0
-    · left; exact BitVec.eq_of_toNat_eq (by simp [h0])
-    · right; exact BitVec.eq_of_toNat_eq (by simp; omega)
-  rcases hc2 with h | h <;> (unfold KitL1.holdsU; rw [h]; rfl)
-
 private theorem sub_csinc9_eq (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
     (fl : BitVec 4) {v : BitVec 64} (h9 : g[9] = v) {c : Nat} (hc : c ≤ 1)
     (hfl : Sail.BitVec.extractLsb fl 1 1 = BitVec.ofNat 1 c) :
@@ -262,7 +241,7 @@ private theorem sub_csinc9_eq (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp :
   have hholds : KitL1.holdsU (Conditional.Csinc.operands ⟨1, 9, 3, 9, 9⟩).condition (snapRegs pc g sp fl) =
       (BitVec.ofNat 1 c == 0#1) := by
     change KitL1.holdsU 3 (snapRegs pc g sp fl) = _
-    rw [sub_holdsU_3]; exact congrArg (· == 0#1) hfl
+    rw [holdsU_3]; exact congrArg (· == 0#1) hfl
   have hrd9 : KitL1.rd64G 9 (KitL1.gprVec (snapRegs pc g sp fl)) = v := by
     simp [KitL1.rd64G, KitL1.gprVec, snapRegs, h9]
   have hcases : c = 0 ∨ c = 1 := by omega
@@ -583,7 +562,7 @@ private theorem sub_block0_alg
     sub_set_ne_of (by decide) (by decide) hg8_10
   have hg9_9 : (b0_g_9 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3)[9] = subMask bw0 :=
     sub_set_ne_of (by decide) (by decide) (sub_set_ne_of (by decide) (by decide) hg7_9)
-  have hs10 := sub_addsShift_eq (b0_g_9 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3) 9 10 10
+  have hs10 := addsShift_eq (b0_g_9 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3) 9 10 10
   rw [sub_rd64G_lt _ 10 10 (by decide) (by decide), hg9_10,
       sub_rd64G_lt _ 9 9 (by decide) (by decide), hg9_9] at hs10
   have hlimb1 := sub_limb_step a.d1 b.d1 hbw0
@@ -633,7 +612,7 @@ private theorem sub_block0_alg
     sub_set_ne_of (by decide) (by decide) hg14_11
   have hg15_9 : (b0_g_15 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3)[9] = subMask bw1 :=
     sub_set_ne_of (by decide) (by decide) (sub_set_ne_of (by decide) (by decide) hg13_9)
-  have hs16 := sub_addsShift_eq (b0_g_15 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3) 11 9 11
+  have hs16 := addsShift_eq (b0_g_15 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3) 11 9 11
   rw [sub_rd64G_lt _ 9 9 (by decide) (by decide), hg15_9,
       sub_rd64G_lt _ 11 11 (by decide) (by decide), hg15_11] at hs16
   have hlimb2 := sub_limb_step a.d2 b.d2 hbw1
@@ -680,7 +659,7 @@ private theorem sub_block0_alg
     sub_set_ne_of (by decide) (by decide) (sub_set_ne_of (by decide) (by decide) hg18_12)
   have hg20_9 : (b0_g_20 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3)[9] = subMask bw2 :=
     sub_set_ne_of (by decide) (by decide) hg19_9
-  have hs21 := sub_addsShift_eq (b0_g_20 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3) 12 9 12
+  have hs21 := addsShift_eq (b0_g_20 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3) 12 9 12
   rw [sub_rd64G_lt _ 9 9 (by decide) (by decide), hg20_9,
       sub_rd64G_lt _ 12 12 (by decide) (by decide), hg20_12] at hs21
   have hlimb3 := sub_limb_step a.d3 b.d3 hbw2
@@ -732,7 +711,7 @@ private theorem sub_block0_alg
                       (sub_set_ne_of (by decide) (by decide) (sub_set_ne_of (by decide) (by decide)
                         (sub_set_ne_of (by decide) (by decide) hg6_8))))))))))))))))))))
   -- Step 27..28: adds x8, x13, x8 + csinc x9, x9, x9, lo -> x8 = u0, x9 = subMask k0
-  have hs27 := sub_addsShift_eq (b0_g_26 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3) 8 13 8
+  have hs27 := addsShift_eq (b0_g_26 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3) 8 13 8
   rw [sub_rd64G_lt _ 13 13 (by decide) (by decide), hg26_13,
       sub_rd64G_lt _ 8 8 (by decide) (by decide), hg26_8] at hs27
   have hc0 := sub_cAdj_limb0 d0 hbw3
@@ -761,7 +740,7 @@ private theorem sub_block0_alg
                     (sub_set_ne_of (by decide) (by decide) (sub_set_ne_of (by decide) (by decide)
                       (sub_set_ne_of (by decide) (by decide) (sub_set_ne_of (by decide) (by decide)
                         hg10_10)))))))))))))))))))
-  have hs30 := sub_addsShift_eq (b0_g_29 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3) 10 9 10
+  have hs30 := addsShift_eq (b0_g_29 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3) 10 9 10
   rw [sub_rd64G_lt _ 9 9 (by decide) (by decide), hg29_9,
       sub_rd64G_lt _ 10 10 (by decide) (by decide), hg29_10] at hs30
   have hc1 := sub_cAdj_limb d1 hk0
@@ -793,7 +772,7 @@ private theorem sub_block0_alg
                 (sub_set_ne_of (by decide) (by decide) (sub_set_ne_of (by decide) (by decide)
                   (sub_set_ne_of (by decide) (by decide) (sub_set_ne_of (by decide) (by decide)
                     hg16_11)))))))))))))))
-  have hs34 := sub_addsShift_eq (b0_g_33 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3) 11 9 11
+  have hs34 := addsShift_eq (b0_g_33 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3) 11 9 11
   rw [sub_rd64G_lt _ 9 9 (by decide) (by decide), hg33_9,
       sub_rd64G_lt _ 11 11 (by decide) (by decide), hg33_11] at hs34
   have hc2 := sub_cAdj_limb d2 hk1

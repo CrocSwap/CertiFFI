@@ -229,14 +229,6 @@ private theorem movn_allOnes (g : Vector (BitVec 64) 31) :
   rw [ite_eq_right (by decide : ¬ (MoveWideOp.MoveWideOp_N == MoveWideOp.MoveWideOp_K) = true)]
   decide
 
-private theorem holdsU_3 (u : UserRegs) : KitL1.holdsU 3 u = (u.c == 0#1) := by
-  have hc2 : u.c = 0#1 ∨ u.c = 1#1 := by
-    have hlt := u.c.isLt
-    by_cases h0 : u.c.toNat = 0
-    · left; exact BitVec.eq_of_toNat_eq (by simp [h0])
-    · right; exact BitVec.eq_of_toNat_eq (by simp; omega)
-  rcases hc2 with h | h <;> (unfold KitL1.holdsU; rw [h]; rfl)
-
 private theorem csinc_cset_hs (s : State) (hel : s.regs.PSTATE.EL = 0#2) {c : Nat}
     (hc_le : c ≤ 1) (hC : s.regs.PSTATE.C = BitVec.ofNat 1 c) :
     KitL1.selectU true false (IsaWitness.Forms.Impl.Forms.Conditional.Csinc.operands ⟨0, 31, 3, 31, 17⟩)

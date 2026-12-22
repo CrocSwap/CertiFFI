@@ -45,27 +45,9 @@ attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore SveV1Cl
 /-- `ct_gej_add_ge(gej_t *r, const gej_t *a, const ge_t *b)` contract in terms of `affAdd`,
 requiring and preserving canonical Jacobian coordinates (`GejCanonical`) and preserving
 all untagged memory outside `rPtr` (96B) and `stackDepth` stack scratch. -/
-def GejAddGeContract (E : Env) (gejAddGePC : BitVec 64) [FL : FieldLaw Fp]
+abbrev GejAddGeContract (E : Env) (gejAddGePC : BitVec 64) [FL : FieldLaw Fp]
     (stackDepth : Nat) (Pre : BitVec 64 → BitVec 64 → BitVec 64 → State → Prop) : Prop :=
-  ∀ (s0 : State) (retPC rPtr aPtr bPtr : BitVec 64) (a : GejVal) (b : GeVal) (P : BitVec 64 → Prop),
-    GejCanonical a → GeCanonical b →
-    (∀ va, P va → Untagged va) →
-    (∀ va, P va → ¬ InRange rPtr 96 va) →
-    (∀ va, P va → ¬ InStackScratch s0.regs.SP_EL0 stackDepth va) →
-    Contract E gejAddGePC retPC
-      (fun s =>
-        s = s0 ∧
-        Pre rPtr aPtr bPtr s ∧
-        gprAt s 0 = rPtr ∧ gprAt s 1 = aPtr ∧ gprAt s 2 = bPtr ∧
-        gprAt s 30 = retPC ∧
-        GejMemAt s aPtr a ∧ GeMemAt s bPtr b)
-      (fun t =>
-        (∃ out : GejVal,
-          GejMemAt t rPtr out ∧
-          GejCanonical out ∧
-          out.toJacPt.toAff = affAdd a.toJacPt.toAff b.toAffPt) ∧
-        CalleeSavedEq s0 t ∧
-        MemAgreeOn P s0 t)
+  GejAddGeCalleeContract E gejAddGePC stackDepth Pre
 
 /-- The 18 32-byte local scratch slots inside `[sp0 - 672, sp0 - 96)`:
 0..2=`b_j`, 3..5=`dbl`, 6..8=`gen`, 9=`t1`, 10=`v`, 11=`hhh`, 12=`hh`,

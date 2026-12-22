@@ -639,70 +639,6 @@ private theorem ge_b2_ret_summary {E : Env} (good : E.Safe) (det : CodeDet E.cod
   · intro q ⟨hu, hq⟩
     rw [el0ReadByte_of_atState hStRet hu, hV20_out q hq, el0ReadByte_of_atState hSt4 hu]
 
-/-! ## Helper: Call `ct_fe_cmov` From Any Opaque Pre-Call State -/
-
-private theorem ge_call_fe_cmov {E : Env} (good : E.Safe) (det : CodeDet E.code)
-    {callPC feCmovPC : BitVec 64} {feCmovStack : Nat}
-    {feCmovPre : BitVec 64 → BitVec 64 → State → Prop}
-    (site : BlSite E callPC feCmovPC)
-    (hFeCmov : FeCmovCalleeContract E feCmovPC feCmovStack feCmovPre)
-    (s₀ s_entry : State) (dstPtr srcPtr flag : BitVec 64) (dst src : Limbs4)
-    (P : BitVec 64 → Prop)
-    (hW : Walks (seeReset s₀) (seeReset s_entry))
-    (hDstLow : dstPtr.toNat + 32 ≤ 2 ^ 55) (hSrcLow : srcPtr.toNat + 32 ≤ 2 ^ 55)
-    (hP_dst : ∀ va, P va → ¬ InRange dstPtr 32 va)
-    (hP_scr : ∀ va, P va → ¬ InStackScratch s_entry.regs.SP_EL0 feCmovStack va)
-    (hFePre : ∀ s_pre, Walks (seeReset s₀) (seeReset s_pre) → (∃ w, E.code (gprAt s_pre 30) w) →
-      s_pre.regs.SP_EL0 = s_entry.regs.SP_EL0 → feCmovPre dstPtr srcPtr s_pre)
-    (h0 : gprAt s_entry 0 = dstPtr) (h1 : gprAt s_entry 1 = srcPtr) (h2 : gprAt s_entry 2 = flag)
-    (hDst : FeMemAt s_entry dstPtr dst) (hSrc : FeMemAt s_entry srcPtr src) :
-    Contract E callPC (callPC + 4#64) (fun s => s = s_entry)
-      (fun t =>
-        Walks (seeReset s₀) (seeReset t) ∧
-        FeMemAt t dstPtr (feCmovVal dst src flag) ∧
-        t.regs.SP_EL0 = s_entry.regs.SP_EL0 ∧
-        (∀ i, 19 ≤ i → i ≤ 28 → gprAt t i = gprAt s_entry i) ∧
-        MemAgreeOn (fun q => Untagged q ∧ P q) s_entry t) := by
-  intro s hAt hsEq; subst s
-  have cCall := stepBlCall good det site
-    (s₀ := s₀) (g := s_entry.regs.gpr) (sp := s_entry.regs.SP_EL0)
-    (fl := none) (V := el0ReadByte? (seeReset s_entry))
-    (Q := fun s_pre t =>
-      FeMemAt t dstPtr (feCmovVal dst src flag) ∧
-      CalleeSavedEq s_pre t ∧
-      MemAgreeOn (fun q => Untagged q ∧ P q) s_pre t)
-    (fun s_pre hSt_pre => by
-      have hsp_pre : s_pre.regs.SP_EL0 = s_entry.regs.SP_EL0 := hSt_pre.2.2.1
-      have hagree : MemAgreeOn (fun q => Untagged q) s_entry s_pre := by
-        intro q hu; rw [el0ReadByte_of_atState hSt_pre hu, el0ReadByte_seeReset]
-      have hDst' : FeMemAt s_pre dstPtr dst :=
-        feMemAt_of_memAgree_all hDst hagree (fun va h => untagged_of_inRange hDstLow h)
-      have hSrc' : FeMemAt s_pre srcPtr src :=
-        feMemAt_of_memAgree_all hSrc hagree (fun va h => untagged_of_inRange hSrcLow h)
-      have hc := hFeCmov s_pre (callPC + 4#64) dstPtr srcPtr flag dst src (fun q => Untagged q ∧ P q) (fun _ h => h.1)
-        (fun q h => hP_dst q h.2) (fun va h => by rw [hsp_pre]; exact hP_scr va h.2)
-      refine Contract.conseq (fun s' hs' => ?_) hc (fun _ hq => hq)
-      subst s'
-      refine ⟨rfl, hFePre s_pre hSt_pre.1 (by rw [gprAt_of_atState hSt_pre (by decide), Vector.getElem_set_self]; exact site.resume) hsp_pre, ?_, ?_, ?_, ?_, hDst', hSrc'⟩
-      · rw [gprAt_of_atState hSt_pre (by decide), getElem_set_ne _ (by decide) (by decide) (by decide),
-            ← gprAt_eq_getElem (by decide)]; exact h0
-      · rw [gprAt_of_atState hSt_pre (by decide), getElem_set_ne _ (by decide) (by decide) (by decide),
-            ← gprAt_eq_getElem (by decide)]; exact h1
-      · rw [gprAt_of_atState hSt_pre (by decide), getElem_set_ne _ (by decide) (by decide) (by decide),
-            ← gprAt_eq_getElem (by decide)]; exact h2
-      · rw [gprAt_of_atState hSt_pre (by decide)]; simp)
-  obtain ⟨nc, t, rc, hAt', s_pre, hSt_pre, ⟨hFe, hCS, hMem⟩, hWt⟩ :=
-    cCall s_entry hAt (atState_of_walk hW)
-  refine ⟨nc, t, rc, hAt', hWt, hFe, hCS.2.trans hSt_pre.2.2.1, ?_, ?_⟩
-  · intro i hlo hhi
-    have hi : i < 31 := by omega
-    have hcs := hCS.1 i hlo (by omega)
-    rw [gprAt_of_atState hSt_pre hi, getElem_set_ne _ (by decide) hi (by omega),
-        ← gprAt_eq_getElem hi] at hcs
-    exact hcs
-  · intro q ⟨hu, hq⟩
-    rw [hMem q ⟨hu,hq⟩, el0ReadByte_of_atState hSt_pre hu, el0ReadByte_seeReset]
-
 /-! ## Main Theorem: `ct_ge_cmov` Inhabits `GeCmovCalleeContract` -/
 
 /-- End-to-end binary→math soundness of `ct_ge_cmov` (23 words, `entry -> retPC`). -/
@@ -765,7 +701,7 @@ theorem ct_ge_cmov_contract
   -- Call 1 (BL 7): ct_fe_cmov(&r->x, &a->x, flag) -> PC 8
   let P1 : BitVec 64 → Prop := fun va => ¬ InRange rPtr 32 va ∧ ¬ InStackScratch (sp0 - 48#64) feCmovStack va
   have hpc8 : pcAt base 7 + 4#64 = pcAt base 8 := by simp only [pcAt]; bv_omega
-  have cC1 := ge_call_fe_cmov good det hBl7 hFeCmov s₀ s1 rPtr aPtr flag r.x a.x P1 hW1
+  have cC1 := call_fe_cmov good det hBl7 hFeCmov s₀ s1 rPtr aPtr flag r.x a.x P1 hW1
     hLowR0 hLowA0 (fun _ h => h.1) (fun va h => by rw [hsp1]; exact h.2)
     (fun sp hW hLR hsp => (hPre.fePreCalls sp hW hLR (hsp.trans hsp1)).1)
     hs1_0 hs1_1 hs1_2 hRx_1 hAx_1
@@ -812,7 +748,7 @@ theorem ct_ge_cmov_contract
   -- Call 2 (BL 11): ct_fe_cmov(&r->y, &a->y, flag) -> PC 12
   let P2 : BitVec 64 → Prop := fun va => ¬ InRange (rPtr + 32#64) 32 va ∧ ¬ InStackScratch (sp0 - 48#64) feCmovStack va
   have hpc12 : pcAt base 11 + 4#64 = pcAt base 12 := by simp only [pcAt]; bv_omega
-  have cC2 := ge_call_fe_cmov good det hBl11 hFeCmov s₀ s3 (rPtr + 32#64) (aPtr + 32#64) flag r.y a.y P2 hW3
+  have cC2 := call_fe_cmov good det hBl11 hFeCmov s₀ s3 (rPtr + 32#64) (aPtr + 32#64) flag r.y a.y P2 hW3
     hLowR32 hLowA32 (fun _ h => h.1) (fun va h => by rw [hsp3']; exact h.2)
     (fun sp hW hLR hsp => (hPre.fePreCalls sp hW hLR (hsp.trans hsp3')).2)
     hs3_0 hs3_1 hs3_2 hRy_3 hAy_3

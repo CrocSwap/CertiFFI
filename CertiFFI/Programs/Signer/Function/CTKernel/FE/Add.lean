@@ -149,23 +149,10 @@ private theorem add_rd64G_31 (g : Vector (BitVec 64) 31) :
     KitL1.rd64G 31 g = 0#64 := by
   simp [KitL1.rd64G]
 
-private theorem add_addsShift_eq (g : Vector (BitVec 64) 31) (rm rn rd : BitVec 5) :
-    let res := AddSubShift.result true false ⟨1, 0, rm, 0, rn, rd⟩ (KitL1.onGpr g)
-    res.1 = (adc64 (KitL1.rd64G rn g) (KitL1.rd64G rm g) 0).1 ∧
-    Sail.BitVec.extractLsb res.2 1 1 = BitVec.ofNat 1 (adc64 (KitL1.rd64G rn g) (KitL1.rd64G rm g) 0).2 := by
-  dsimp only
-  have hres : AddSubShift.result true false ⟨1, 0, rm, 0, rn, rd⟩ (KitL1.onGpr g) =
-      ArmFull.Functions.AddWithCarry (KitL1.rd64G rn g) (KitL1.rd64G rm g) 0#1 := by
-    change ArmFull.Functions.AddWithCarry (KitL1.rd64G rn g)
-      (AddSubImm.opnd2 false (KitL1.rd64G rm g <<< (0 : Nat))) (AddSubImm.cin false) = _
-    rw [BitVec.shiftLeft_zero]; rfl
-  rw [hres]
-  exact addWithCarry64_eq_adc64 (KitL1.rd64G rn g) (KitL1.rd64G rm g) 0#1
-
 private theorem add_addShift_eq (g : Vector (BitVec 64) 31) (rm rn rd : BitVec 5) :
     (AddSubShift.result false false ⟨1, 0, rm, 0, rn, rd⟩ (KitL1.onGpr g)).1 =
       KitL1.rd64G rn g + KitL1.rd64G rm g := by
-  have h := (add_addsShift_eq g rm rn rd).1
+  have h := (addsShift_eq g rm rn rd).1
   have heq : (AddSubShift.result false false ⟨1, 0, rm, 0, rn, rd⟩ (KitL1.onGpr g)).1 =
       (AddSubShift.result true false ⟨1, 0, rm, 0, rn, rd⟩ (KitL1.onGpr g)).1 := rfl
   rw [heq, h]
@@ -188,14 +175,6 @@ private theorem add_carryVal_eq (g : Vector (BitVec 64) 31) (rm rn rd : BitVec 5
     rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
   simpa only [hcNat] using h
 
-private theorem add_holdsU_3 (u : UserRegs) : KitL1.holdsU 3 u = (u.c == 0#1) := by
-  have hc2 : u.c = 0#1 ∨ u.c = 1#1 := by
-    have hlt := u.c.isLt
-    by_cases h0 : u.c.toNat = 0
-    · left; exact BitVec.eq_of_toNat_eq (by simp [h0])
-    · right; exact BitVec.eq_of_toNat_eq (by simp; omega)
-  rcases hc2 with h | h <;> (unfold KitL1.holdsU; rw [h]; rfl)
-
 private theorem add_csinc_c2 (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
     (fl : BitVec 4) {c : Nat} (hc : c ≤ 1) (hfl : Sail.BitVec.extractLsb fl 1 1 = BitVec.ofNat 1 c) :
     KitL1.selectU true false (Conditional.Csinc.operands ⟨0, 31, 3, 31, 12⟩) (snapRegs pc g sp fl) =
@@ -204,7 +183,7 @@ private theorem add_csinc_c2 (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : 
   have hholds : KitL1.holdsU (Conditional.Csinc.operands ⟨0, 31, 3, 31, 12⟩).condition (snapRegs pc g sp fl) =
       (BitVec.ofNat 1 c == 0#1) := by
     change KitL1.holdsU 3 (snapRegs pc g sp fl) = _
-    rw [add_holdsU_3]; exact congrArg (· == 0#1) hfl
+    rw [holdsU_3]; exact congrArg (· == 0#1) hfl
   have hcases : c = 0 ∨ c = 1 := by omega
   rcases hcases with rfl | rfl
   · rw [hholds]; rfl
@@ -219,7 +198,7 @@ private theorem add_csel_feC (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : 
   have hholds : KitL1.holdsU (Conditional.Csel.operands ⟨1, 14, 3, 31, 14⟩).condition (snapRegs pc g sp fl) =
       (BitVec.ofNat 1 c == 0#1) := by
     change KitL1.holdsU 3 (snapRegs pc g sp fl) = _
-    rw [add_holdsU_3]; exact congrArg (· == 0#1) hfl
+    rw [holdsU_3]; exact congrArg (· == 0#1) hfl
   have hrd14 : KitL1.rd64G 14 (KitL1.gprVec (snapRegs pc g sp fl)) = addC64 := by
     simp [KitL1.rd64G, KitL1.gprVec, snapRegs, h14]
   have hrd31 : KitL1.rd64G 31 (KitL1.gprVec (snapRegs pc g sp fl)) = 0#64 := by
@@ -319,7 +298,7 @@ private theorem add_block0_alg
       add_set_ne (by decide) (by decide : 14 ≠ 12), add_set_eq (by decide)]
     exact add_movk_feC hg4_14
   -- Step 7: adds x8, x8, x9 -> x8 = s0, C = c0
-  have h8 := add_addsShift_eq (b0_g_7 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3) 9 8 8
+  have h8 := addsShift_eq (b0_g_7 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3) 9 8 8
   rw [add_rd64G_lt _ 8 8 (by decide) (by decide), add_rd64G_lt _ 9 9 (by decide) (by decide), hg7_8, hg7_9] at h8
   have hg8_8 : (b0_g_8 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3)[8] = s0 := by
     simp only [b0_g_8, add_set_eq (by decide : 8 < 31)]; exact h8.1
@@ -402,7 +381,7 @@ private theorem add_block0_alg
       b0_g_9, add_set_ne (by decide) (by decide : 8 ≠ 10)]
     exact hg8_8
   -- Step 14: adds x8, x14, x8 -> x8 = u0, C = k0
-  have h15 := add_addsShift_eq (b0_g_14 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3) 8 14 8
+  have h15 := addsShift_eq (b0_g_14 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3) 8 14 8
   rw [add_rd64G_lt _ 14 14 (by decide) (by decide), add_rd64G_lt _ 8 8 (by decide) (by decide), hg14_14, hg14_8] at h15
   have hg15_8 : (b0_g_15 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3)[8] = u0 := by
     simp only [b0_g_15, add_set_eq (by decide : 8 < 31)]; exact h15.1

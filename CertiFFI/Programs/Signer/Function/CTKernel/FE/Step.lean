@@ -536,6 +536,27 @@ theorem addWithCarry64_eq_adc64 (a b : BitVec 64) (cin : BitVec 1) :
         rw [hsum]; omega
       simp only [h1, h2, ↓reduceIte]
 
+open CertiFFI.Math.Limbs4 IsaWitness.Forms.Impl.Forms in
+theorem addsShift_eq (g : Vector (BitVec 64) 31) (rm rn rd : BitVec 5) :
+    let res := AddSubShift.result true false ⟨1, 0, rm, 0, rn, rd⟩ (KitL1.onGpr g)
+    res.1 = (adc64 (KitL1.rd64G rn g) (KitL1.rd64G rm g) 0).1 ∧
+    Sail.BitVec.extractLsb res.2 1 1 = BitVec.ofNat 1 (adc64 (KitL1.rd64G rn g) (KitL1.rd64G rm g) 0).2 := by
+  dsimp only
+  have hres : AddSubShift.result true false ⟨1, 0, rm, 0, rn, rd⟩ (KitL1.onGpr g) =
+      ArmFull.Functions.AddWithCarry (KitL1.rd64G rn g) (KitL1.rd64G rm g) 0#1 := by
+    change ArmFull.Functions.AddWithCarry (KitL1.rd64G rn g)
+      (AddSubImm.opnd2 false (KitL1.rd64G rm g <<< (0 : Nat))) (AddSubImm.cin false) = _
+    rw [BitVec.shiftLeft_zero]; rfl
+  rw [hres]
+  exact addWithCarry64_eq_adc64 (KitL1.rd64G rn g) (KitL1.rd64G rm g) 0#1
+
+theorem holdsU_3 (u : UserRegs) : KitL1.holdsU 3 u = (u.c == 0#1) := by
+  have hc2 : u.c = 0#1 ∨ u.c = 1#1 := by
+    have hlt := u.c.isLt
+    by_cases h0 : u.c.toNat = 0
+    · left; exact BitVec.eq_of_toNat_eq (by simp [h0])
+    · right; exact BitVec.eq_of_toNat_eq (by simp; omega)
+  rcases hc2 with h | h <;> (unfold KitL1.holdsU; rw [h]; rfl)
 
 /-! ### 7. Stack-frame lifters (`stpPre`, `ldpPost`, `subSp`/`addSp`) -/
 
