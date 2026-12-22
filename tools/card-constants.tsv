@@ -1830,3 +1830,10 @@ IsaWitness.Release.Export.Gb10Ram.last	IsaWitness.Release.Export.Gb10Ram	IsaWitn
 IsaWitness.Release.Export.ModelRamFrame.ofGb10	IsaWitness.Release.Export.ModelRamFrame	IsaWitness.Release.Export.ModelRamFrame
 IsaWitness.Release.Export.ModelRamFrame.keep	IsaWitness.Release.Export.ModelRamFrame	IsaWitness.Release.Export.ModelRamFrame
 IsaWitness.Release.Export.ModelRamFrame.absent	IsaWitness.Release.Export.ModelRamFrame	IsaWitness.Release.Export.ModelRamFrame
+IsaWitness.Release.TwoRun.PrivateWrite.ready	IsaWitness.Release.Export.TwoRunMemWriteWH	IsaWitness.Release.Export.TwoRunMemWriteWH
+IsaWitness.Release.TwoRun.PrivateWrite.scalar	IsaWitness.Release.Export.TwoRunMemWriteWH	IsaWitness.Release.Export.TwoRunMemWriteWH
+IsaWitness.ModelIface.Step.TwoRun.MemReadPPairWH.scalar	IsaWitness.ModelIface.Step.TwoRun.MemReadAlignedWH	IsaWitness.Release.Export.TwoRunMemReadAlignedWH
+IsaWitness.Release.TwoRun.memReadP_spairAtE_unalignedWH	IsaWitness.Release.Export.TwoRunMemReadUnalignedWH	IsaWitness.Release.Export.TwoRunMemReadUnalignedWH
+IsaWitness.Release.TwoRun.PrivateWrite.pair8	IsaWitness.Release.Export.TwoRunMemWriteWH	IsaWitness.Release.Export.TwoRunMemWriteWH
+IsaWitness.Release.TwoRun.PrivateWrite.pair8_4	IsaWitness.Release.Export.TwoRunMemWriteWH	IsaWitness.Release.Export.TwoRunMemWriteWH
+IsaWitness.ModelIface.Step.TwoRun.MemReadPPairWH.Crossing.scalar4	IsaWitness.ModelIface.Step.TwoRun.MemReadScalar4WH	IsaWitness.Release.Export.TwoRunMemReadUnalignedWH
