@@ -1,5 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Exception.Internal.S3El3TrapHandoffs
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.Internal.CycleAssembly
 public import CertiFFI.Card.Execution.Release.Export.FpEntryExit
 public import CertiFFI.Card.Execution.Release.Export.IntegerCases
 

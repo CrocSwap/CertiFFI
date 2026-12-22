@@ -1,5 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.AsyncScope
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccRegs
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import IsaWitness.ModelIface.Arch.Export.UserAsync
 public import CertiFFI.Card.Execution.Cycle.Export.MemFetchAsync
@@ -10,7 +12,7 @@ open IsaWitness.Std
 open IsaWitness.Std.Release
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.Cycle
 open IsaWitness.Std.Translate IsaWitness.Std.Mem IsaWitness.Std.Cycle.Proof
-open IsaWitness.Cycle.Proof.User.Translation CertiFFI.Card.Execution.Proof.Translation IsaWitness.ModelIface.Arch.L3A
+open IsaWitness.Cycle.Proof.User.Translation CertiFFI.Card.Execution.Proof.Translation
 
 namespace CertiFFI.Card.Execution.Std.Release
 set_option autoImplicit false
@@ -30,7 +32,7 @@ theorem RunPremises.exists_of_walk_kept (h : RunPremises s c acc) (regs : t.regs
     ∃ a, accessOf a true = accessOf acc true ∧ RunPremises t c a := by
   have sc : InScope s s.regs._PC acc c := by cases h.tr <;> assumption
   obtain ⟨a, ha, eq, scopeT⟩ :=
-    fetchAcc_of_scope h.hacc (scope_of_walk sc regs kept.walk kept)
+    IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccRegs.fetchAcc_of_scope h.hacc (IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.AsyncScope.scope_of_walk sc regs kept.walk kept)
   refine ⟨a, eq, ?_⟩
   refine ⟨by rw [regs]; exact h.el0, by rw [regs]; exact h.aarch64,
     by rw [regs]; exact h.seeClean, by rw [regs]; exact h.noTx, ha, ?_, ?_,
@@ -38,13 +40,13 @@ theorem RunPremises.exists_of_walk_kept (h : RunPremises s c acc) (regs : t.regs
   · rw [regs]
     cases h.tr with
     | mapped scope mem ok =>
-      refine .mapped scopeT (memPremises_of_regs mem h.el0 regs) ?_
+      refine .mapped scopeT (IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.AsyncScope.memPremises_of_regs mem h.el0 regs) ?_
       rw [eq, kept.walk]
       intro alt halt
       obtain ⟨pa, a, g, p, e, mm, fit, _⟩ := ok alt halt
       exact ⟨pa, a, g, p, e, mm, fit, code alt halt pa a g p e⟩
     | fault k l scope mem fault =>
-      refine .fault k l scopeT (memPremises_of_regs mem h.el0 regs) ?_
+      refine .fault k l scopeT (IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.AsyncScope.memPremises_of_regs mem h.el0 regs) ?_
       rw [eq, kept.walk]
       exact fault
   · rw [regs, eq, kept.walk]

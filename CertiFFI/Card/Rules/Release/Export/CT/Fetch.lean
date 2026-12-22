@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccMemory
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Rules.Release.Export.CT.Backing
 public import IsaWitness.Cycle.Interface.StateFacts
@@ -68,7 +69,7 @@ theorem Related.fetchAgreement {inv : Cycle.InventoryWitnesses} {d : Cfg}
     (right : CertiFFI.Card.Execution.Assumptions.L1CycleStartPremises357S inv inv t d other) :
     acc = other := by
   have same : ifetchAcc t = ifetchAcc s := by
-    apply IsaWitness.ModelIface.Arch.L3A.ifetchAcc_of_same_draw (fetchScope left).1
+    apply IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccMemory.ifetchAcc_of_same_draw (fetchScope left).1
     · rw [← pair.control]
     · exact pair.walkPair.oracle.symm
     · rw [pair.walkPair.occurrences]

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Trace.Leak.L3A.MappedScope
 public import CertiFFI.Card.Execution.Release.Export.SingleReadImage
 
 @[expose] public noncomputable section
@@ -47,7 +48,7 @@ variable [IsaWitness.ModelIface.Step.StepFacts]
 theorem gb10_store_abort_frame :
     ∃ z, (Mem.Call.write B 8 storeAcc 0x1234).run start =
       .error (.User (.Error_ExceptionTaken ())) z ∧ terminal z := by
-  have sc := scopeAt store_scope rfl
+  have sc := scopeAt IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Trace.Leak.L3A.MappedScope.store_scope rfl
   have store : StoreAcc storeAcc := ⟨.inl rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
   obtain ⟨z,ab,ht⟩ := memSet2_data_quantity_fault_taken_with_terminal
     (terminal := terminal) (n := 8) sc store memory rfl 0x1234 false

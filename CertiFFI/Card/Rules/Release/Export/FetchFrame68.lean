@@ -1,5 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Fetch.Internal.Fetch
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.EventsPrefix
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import IsaWitness.Cycle.Interface.StateFacts
 public import IsaWitness.Cycle.Interface.S4

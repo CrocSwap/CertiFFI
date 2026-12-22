@@ -1,12 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Translate.Internal.L2.TopAddr
 public import CertiFFI.Card.Rules.Release.Interface.CT.Translation
 public import CertiFFI.Card.Rules.Release.Export.CT.Placement
 import IsaWitness.Release.Export.SveV1.Step
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 import IsaWitness.ModelIface.Arch.Export.ArchFacts
-import IsaWitness.ModelIface.Arch.Export.IgpCongr
 import IsaWitness.ModelIface.Arch.Export.S3Straddle
 
 public noncomputable section
@@ -26,7 +26,8 @@ theorem translatePlaced (scope : InScope s va acc c) (ctrl : V3Scope.TScope s)
     (placement : Placed l s va c) (aligned : Bool) (n : Int) :
     ∃ ad u, Translation l s u va acc aligned n c ad (eventDelta s u) := by
   haveI := SveV1.stepSupplier
-  have spec := IsaWitness.Std.Translate.Proof.translateEquiv s va acc aligned n c scope
+  haveI := @IsaWitness.Export.ArchFacts.openIgpFacts_export instForArch
+  have spec := IsaWitness.Std.Translate.Proof.translateEquiv (hMF := instForArch) s va acc aligned n c scope
   cases run : AArch64_TranslateAddress va acc aligned n s with
   | error e u => rw [run] at spec; exact spec.elim
   | ok ad u =>

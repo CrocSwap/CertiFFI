@@ -1,5 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.Atomic
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Translate.Internal.L2.TopAddr
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Decode.Memory.Internal.AtomicMemoryNoME
 public import CertiFFI.Card.Execution.Release.Export.PairAbortV3
 
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.AtomicSuccessDoneCut

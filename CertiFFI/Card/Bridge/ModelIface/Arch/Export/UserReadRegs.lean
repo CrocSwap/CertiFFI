@@ -1,5 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.MemReadCross
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.MemReadPair
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.StorePair
 public import IsaWitness.ModelIface.Arch.Export.UserReadRegs
 
 /-! Vocabulary for the Card interface. -/

@@ -1,5 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.Internal.L3A.ChainWalk
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.ChainReadOnly
 public import CertiFFI.Card.Tests.State.W11L.TableBase
 public import CertiFFI.Card.Tests.State.W11L.Ram
 
@@ -43,7 +45,7 @@ private theorem both :
     (cfgAt st 0xFFFF000000000000#64).any works = true := by decide +kernel
 
 private theorem half (va : BitVec 64) : (cfgAt st va).any works = true := by
-  rcases halves st va with h | h <;> rw [h]
+  rcases IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.ChainReadOnly.halves st va with h | h <;> rw [h]
   · exact both.1
   · exact both.2
 
@@ -81,7 +83,7 @@ theorem layout (va : BitVec 64) (c : Cfg) (hc : cfgAt st va = some c) :
 
 
 theorem noWrite (va : BitVec 64) : el0WritePA? st va = none := by
-  refine readOnly layout ?_ va
+  refine IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.ChainReadOnly.readOnly layout ?_ va
   intro v c h
   have ok := half v
   rw [h] at ok

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Core.Export.InstructionFacts.P.Kit.Memory.Internal.MpamEL0
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.RegisterProjection
 public import CertiFFI.Card.Execution.Release.Export.FaultCases
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Syndrome.SysAccessProjection

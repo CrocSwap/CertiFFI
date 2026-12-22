@@ -786,13 +786,13 @@ private theorem witness_cfg0 :
   have hin' : Translate.InScope witnessState witnessState.regs._PC acc c :=
     patchGprSp_inScope hin
   have h1 : ifetchAcc witnessEmpty = ifetchAcc witnessState :=
-    IsaWitness.ModelIface.Arch.L3A.ifetchAcc_of_same_draw hin'
+    IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccMemory.ifetchAcc_of_same_draw hin'
       (patchGprSp_initial_regs (memoryOf .ctKernel) witnessArgs.sp0 (Vector.ofFn witnessX)).symm
       (patchGprSp_initial_choiceState (memoryOf .ctKernel) witnessArgs.sp0 (Vector.ofFn witnessX)).symm
       (congrArg (fun l => l.getD 769 0)
         (patchGprSp_initial_choiceOcc (memoryOf .ctKernel) witnessArgs.sp0 (Vector.ofFn witnessX)).symm)
   have h2 : ifetchAcc (initial .ctKernel ∅) = ifetchAcc cs :=
-    IsaWitness.ModelIface.Arch.L3A.ifetchAcc_of_same_draw hin
+    IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccMemory.ifetchAcc_of_same_draw hin
       (initial_regs_indep (memoryOf .ctKernel)).symm
       (initial_choiceState_indep (memoryOf .ctKernel)).symm
       (congrArg (fun l => l.getD 769 0) (initial_choiceOcc_indep (memoryOf .ctKernel)).symm)

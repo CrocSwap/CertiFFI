@@ -1,7 +1,7 @@
 module
 
 public import IsaWitness.Cycle.Interface.Kit
-public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Translate.Internal.PropsWalk
+public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Translate.PropsWalk
 public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
 
 /-!

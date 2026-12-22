@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Core.Export.InstructionFacts.P.Kit.Memory.Internal.MpamEL0
 public import CertiFFI.Card.Execution.Release.Export.DirectExit
 import IsaWitness.Release.Export.SveV1.Step
 import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring

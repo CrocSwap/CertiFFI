@@ -10,7 +10,7 @@ open IsaWitness.Std
 open IsaWitness.Std.Release
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.Cycle
 open IsaWitness.Std.Translate IsaWitness.Std.Mem IsaWitness.Std.Cycle.Proof
-open IsaWitness.Cycle.Proof.User.Translation CertiFFI.Card.Execution.Proof.Translation IsaWitness.ModelIface.Arch.L3A
+open IsaWitness.Cycle.Proof.User.Translation CertiFFI.Card.Execution.Proof.Translation
 
 namespace CertiFFI.Card.Execution.Std.Release
 set_option autoImplicit false

@@ -29,8 +29,8 @@ theorem off : Debug.Off stM := by
   have user : Debug.UserCtx stM :=
     ⟨rfl, rfl, chip.noAArch32Above, chip.securityEncoding, chip.aa64el0, census.pmuCounters⟩
   refine ⟨?_, ⟨⟨2#32, ?_, rfl, rfl, .inr rfl⟩, ?_, ?_⟩,
-    speOff_of_regs user chip.nonSecure software, rfl,
-    brbeOff_of_regs user chip.nonSecure software⟩
+    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.speOff_of_regs user chip.nonSecure software, rfl,
+    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.brbeOff_of_regs user chip.nonSecure software⟩
   · decide +kernel
   · intro t h
     refine ⟨t, ?_, rfl, rfl, rfl, rfl⟩

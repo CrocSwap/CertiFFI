@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Debug.Internal.Off.Pmu
 public import IsaWitness.ModelIface.Arch.Export.Pmu
 
 /-! Vocabulary for the Card interface. -/

@@ -1,5 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Exception.Internal.RestoreAlg
+import IsaWitness.ModelIface.Core.Export.ModelFacts
 public import CertiFFI.Card.Execution.Release.Export.FormErrorProjDefs
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.RegisterProjection
 public import CertiFFI.Card.Execution.Release.Export.L5CProjections
@@ -46,7 +48,7 @@ theorem execInvP_of_form {real : Type} [SailReal real] [SailReal.Laws real]
   have hF : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory := inferInstance
   have hi := (hF.reachExec_execInv H reach).1
   apply execInvP_start
-  refine ⟨?_, IsaWitness.Std.Exception.restore_self _ _⟩
+  refine ⟨?_, IsaWitness.Std.Exception.restore_self (hMF := instForArch) _ _⟩
   rcases form.2.2 with ⟨_, rfl⟩ | ⟨d0, c0, e, cl, hc, ctx, he, hs, _⟩
   · exact hi
   · have hw := (hF.seeRetryInv_of_link H.invCanon

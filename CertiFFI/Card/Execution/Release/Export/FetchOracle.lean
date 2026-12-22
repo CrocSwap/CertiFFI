@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Trace.Leak.L3A.FetchOracle
 public import IsaWitness.ModelIface.Step.Export.UserFetchOracle
 public import CertiFFI.Card.Execution.Release.Export.WordDescFrame
 
@@ -16,7 +17,7 @@ theorem fetch_oracle_counterexample :
       t.choiceState ≠ s.choiceState ∧ ifetchAcc t ≠ ifetchAcc s ∧
       (ifetchAcc t).map (fun a => accessOf a true) =
         (ifetchAcc s).map (fun a => accessOf a true) :=
-  IsaWitness.ModelIface.Step.Export.UserFetchOracle.counterexample
+  IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Trace.Leak.L3A.FetchOracle.counterexample
 
 /-- Registers fix the translation access in scope. Sharing the oracle and the
 occurrence index at site 769 fixes the entire descriptor. -/

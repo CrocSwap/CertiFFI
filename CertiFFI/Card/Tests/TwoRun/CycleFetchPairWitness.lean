@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccRegs
 public import IsaWitness.Release.Export.InstructionFacts.TwoRun.CycleFetchPair
 public import CertiFFI.Card.Tests.TwoRun.CycleFetchWitness
 import IsaWitness.ModelIface.Step.Export.UserZScope
@@ -242,7 +243,7 @@ theorem w11FetchLab_fetchReady :
     rw [← hWz]
     exact IsaWitness.ModelIface.Step.Export.UserZScope.inScope_Z z hcfg_z hIn_s0
   obtain ⟨a, ha, haccEq, hIn_a⟩ :=
-    IsaWitness.ModelIface.Arch.L3A.fetchAcc_of_scope run.hacc hIn_s
+    IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccRegs.fetchAcc_of_scope run.hacc hIn_s
   have hfa : accessOf acc true = fetchAccess := by
     obtain ⟨_, _, _, rfl, _, hacc', _, _⟩ := IsaWitness.Std.UserView.ifetchAcc_run run.hacc
     exact hacc'

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.L3A.MidNoDataV3
 public import CertiFFI.Card.Execution.Release.Export.RetryTrace
 public import CertiFFI.Card.Execution.Release.Export.FetchNoDataV3
 
@@ -34,7 +35,7 @@ theorem retry_fetch_events (H : S3HypG fullInventory inv s c acc)
       b.events = s.events ∧ r.events = f.events := by
   obtain ⟨b, pre, fetch, mid⟩ := reach
   refine ⟨b, pre, fetch, IsaWitness.Cycle.Proof.User.Translation.events_of_reachFetch H pre, ?_⟩
-  exact (seeRaised_events H (d := d) hc hrun see).trans (mid_events .__A64 w f () x mid)
+  exact (seeRaised_events H (d := d) hc hrun see).trans (IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.L3A.MidNoDataV3.mid_events .__A64 w f () x mid)
 
 theorem retry_noDataV3 [hF : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory]
     (H : S3HypFullG fullInventory inv s c acc) (wr : WitnessedRetry inv s c acc)

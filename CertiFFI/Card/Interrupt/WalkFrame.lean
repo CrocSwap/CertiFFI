@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Translate.Internal.PropsWalk
 public import IsaWitness.ModelIface.Arch.Export.UpdateResidual
 public import CertiFFI.Card.Interrupt.ReadFrame
 public import IsaWitness.ModelIface.Arch.Export.UserAttrs
@@ -62,7 +63,7 @@ theorem WalkFrame.ofUpdates (cfg : ∀ v, cfgAt t v = cfgAt s v)
     obtain ⟨us,valid,frame⟩ := plan v c hc
     have e := attrs_guarded_after_updates c (memOf s) us valid a v
     have same : translate c (memOf t) a v = translate c (applyUs c.ee (memOf s) us) a v := by
-      apply IsaWitness.Std.Translate.readSetLocal
+      apply IsaWitness.Std.Translate.readSetLocal (hMF := SveV1Closed.modelFacts_ForArch)
       intro d hd i hi
       rw [e.1] at hd
       exact (frame a d hd i hi).symm

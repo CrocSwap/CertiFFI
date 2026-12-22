@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Frame.Internal.SeeScope
 public import IsaWitness.Cycle.Export.SveV1.V
 import IsaWitness.ModelIface.Arch.Export.S6
 import IsaWitness.ModelIface.Arch.Export.EntryIesbObserved

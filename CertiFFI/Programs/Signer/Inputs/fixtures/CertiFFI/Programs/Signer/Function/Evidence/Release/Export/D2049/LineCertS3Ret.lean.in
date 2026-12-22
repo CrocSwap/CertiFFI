@@ -77,8 +77,8 @@ theorem userR : Debug.UserCtx stR :=
 theorem offR : Debug.Off stR := by
   haveI := SveV1.stepSupplier
   refine ⟨?_, ⟨⟨2#32, ?_, rfl, rfl, .inr rfl⟩, ?_, ?_⟩,
-    speOff_of_regs userR chipR.nonSecure softwareR, rfl,
-    brbeOff_of_regs userR chipR.nonSecure softwareR⟩
+    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.speOff_of_regs userR chipR.nonSecure softwareR, rfl,
+    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.brbeOff_of_regs userR chipR.nonSecure softwareR⟩
   · rw [regs_stR]; decide +kernel
   · intro t h
     refine ⟨t, ?_, rfl, rfl, rfl, rfl⟩

@@ -189,8 +189,8 @@ theorem user (k : Bool) : Debug.UserCtx (stK k) :=
 theorem off (k : Bool) : Debug.Off (stK k) := by
   haveI := SveV1.stepSupplier
   refine ⟨?_, ⟨⟨2#32, ?_, rfl, rfl, .inr rfl⟩, ?_, ?_⟩,
-    speOff_of_regs (user k) (chip k).nonSecure software, rfl,
-    brbeOff_of_regs (user k) (chip k).nonSecure software⟩
+    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.speOff_of_regs (user k) (chip k).nonSecure software, rfl,
+    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.brbeOff_of_regs (user k) (chip k).nonSecure software⟩
   · rw [regs_stK]; decide +kernel
   · intro t h
     refine ⟨t, ?_, rfl, rfl, rfl, rfl⟩

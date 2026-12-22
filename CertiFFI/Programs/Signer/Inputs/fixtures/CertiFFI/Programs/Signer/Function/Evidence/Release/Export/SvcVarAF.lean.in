@@ -192,9 +192,9 @@ theorem debugOff_svc : Debug.Off stSvcAF := by
     ⟨rfl, rfl, IscVarW.chip.noAArch32Above, IscVarW.chip.securityEncoding,
       IscVarW.chip.aa64el0, IscVarW.census.pmuCounters⟩
   refine ⟨IscVarW.maintained.debugOff.mdscr, ⟨⟨2#32, ?_, rfl, rfl, .inr rfl⟩, ?_, ?_⟩,
-    IsaWitness.ModelIface.Step.S3DcVa.speOff_of_regs user IscVarW.chip.nonSecure IscVarW.software,
+    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.speOff_of_regs user IscVarW.chip.nonSecure IscVarW.software,
     IscVarW.maintained.debugOff.speIdle,
-    IsaWitness.ModelIface.Step.S3DcVa.brbeOff_of_regs user IscVarW.chip.nonSecure IscVarW.software⟩
+    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.brbeOff_of_regs user IscVarW.chip.nonSecure IscVarW.software⟩
   · intro t h
     refine ⟨t, ?_, rfl, rfl, rfl, rfl⟩
     change EStateM.Result.ok (Sail.BitVec.updateSubrange (Register._EDSCR.get t.regs) 30 29
@@ -265,7 +265,7 @@ theorem fetch_af_update_some_svc {c : Translate.Cfg} {acc : AccessDescriptor}
   have hl : stAF.choiceOcc.getD 769 0 = stSvcAF.choiceOcc.getD 769 0 := by
     unfold stAF stSvcAF mkSt; rfl
   have haAF : ifetchAcc stAF = some acc :=
-    (IsaWitness.ModelIface.Arch.L3A.ifetchAcc_of_same_draw (t := stAF) hIn hr ho hl).trans ha
+    (IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccMemory.ifetchAcc_of_same_draw (t := stAF) hIn hr ho hl).trans ha
   have hcAF : cfgAt stAF stAF.regs._PC = some c := by
     rw [cfgAt_eq, ← cfgAt_eq_svc, ← hpc]; exact hIn.cfg
   have hInAF : InScope stAF stAF.regs._PC acc c := by
@@ -279,7 +279,7 @@ theorem fetch_af_update_some_svc {c : Translate.Cfg} {acc : AccessDescriptor}
         have h1 := hf.regime; rw [IscVarW.regime] at h1; exact Option.some.inj h1.symm
       have hkind : acc.acctype = .AccessType_IFETCH := by
         have hha : ifetchAcc stRegsOnly = some acc :=
-          (IsaWitness.ModelIface.Arch.L3A.ifetchAcc_of_same_draw (t := stRegsOnly) hIn
+          (IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccMemory.ifetchAcc_of_same_draw (t := stRegsOnly) hIn
             (by unfold stRegsOnly stSvcAF mkSt; rfl)
             (by unfold stRegsOnly stSvcAF mkSt; rfl)
             (by unfold stRegsOnly stSvcAF mkSt; rfl)).trans ha

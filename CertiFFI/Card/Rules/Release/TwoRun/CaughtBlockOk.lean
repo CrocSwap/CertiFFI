@@ -1,5 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Debug.Internal.Off.Pmu
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Debug.Internal.Off.SpePre
 public import CertiFFI.Card.Rules.Release.TwoRun.CycleInstrNoUndef
 public import CertiFFI.Card.Rules.Release.TwoRun.SBridge
 public import IsaWitness.Release.Export.InstructionFacts.TwoRun.CycleBody

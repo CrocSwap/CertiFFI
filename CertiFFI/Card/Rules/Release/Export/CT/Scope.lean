@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.LeakKey
 public import CertiFFI.Card.Rules.Release.Export.CT.V1
 public import IsaWitness.Cycle.Interface.UserDataTraceV2
 import IsaWitness.ModelIface.Step.Export.HalfA6

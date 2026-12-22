@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserReadRegs
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferFetch
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferCycle
 public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+import IsaWitness.ModelIface.Core.Export.InstructionFacts.P.Model.Run
 public import CertiFFI.Card.Execution.Release.Export.StructureLoopSat
 public import CertiFFI.Card.Execution.Release.Export.LaneTripleStartScope
 public import IsaWitness.Release.Export.UserSimdStructL5AP5
@@ -72,7 +73,7 @@ private theorem storeLow (i : Fin 32) (v : BitVec 128) (enabled : Bool) :
     simp only [ValidImplementedVectorLength, List.mem_cons, List.not_mem_nil, or_false] at valid
     omega
   refine ⟨t, ?_, rfl, ⟨_,rfl⟩, ?_⟩
-  · simp [storeWith, t, z, vl, Prog.run, Undef.run, undefined_bool_at, PreSail.undefined_bool_at,
+  · simp [IsaWitness.Std.Prog.run_choose, storeWith, t, z, vl, Prog.run, Undef.run, undefined_bool_at, PreSail.undefined_bool_at,
       PreSail.chooseAt, get, getThe, MonadStateOf.get, pure] <;> rfl
   intro j
   by_cases h : i = j

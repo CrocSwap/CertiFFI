@@ -1,5 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccMemory
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccRegs
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Execution.Cycle.Export.WordDescFrame
 public import IsaWitness.ModelIface.Arch.Export.UserFetchRegs
@@ -70,7 +72,7 @@ theorem fetch_regs {s t : State} {va : BitVec 64} {acc : AccessDescriptor} {c : 
       (ifetchAcc s).map (fun a => accessOf a true) ∧
     (t.choiceState = s.choiceState → t.choiceOcc.getD 769 0 = s.choiceOcc.getD 769 0 →
       ifetchAcc t = ifetchAcc s) :=
-  ⟨(IsaWitness.ModelIface.Arch.L3A.ifetch_access_of_regs sc regs).1,
-    IsaWitness.ModelIface.Arch.L3A.ifetchAcc_of_same_draw sc regs⟩
+  ⟨(IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccRegs.ifetch_access_of_regs sc regs).1,
+    IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccMemory.ifetchAcc_of_same_draw sc regs⟩
 
 end CertiFFI.Card.Execution.Memory.Translation

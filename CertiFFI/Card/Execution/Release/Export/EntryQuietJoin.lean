@@ -1,5 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Decode.Handoff.Internal.BtiEntryCtx
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Decode.Handoff.Internal.SvcCallEntry
 public import IsaWitness.Release.Export.UserEntryMemQuiet
 public import CertiFFI.Card.Execution.Release.Export.RetryTail
 public import IsaWitness.ModelIface.Step.Export.HalfA4

@@ -34,8 +34,8 @@ theorem off (m : Memory) : Debug.Off (initial bt m) := by
   have user : Debug.UserCtx (initial bt m) :=
     ⟨rfl, rfl, hw.noAArch32Above, hw.securityEncoding, hw.aa64el0, census.pmuCounters⟩
   refine ⟨?_, ⟨⟨2#32, ?_, rfl, rfl, .inr rfl⟩, ?_, ?_⟩,
-    speOff_of_regs user hw.nonSecure software, rfl,
-    brbeOff_of_regs user hw.nonSecure software⟩
+    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.speOff_of_regs user hw.nonSecure software, rfl,
+    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.brbeOff_of_regs user hw.nonSecure software⟩
   · rw [fixed m]; cases bt <;> decide +kernel
   · intro t h
     refine ⟨t, ?_, rfl, rfl, rfl, rfl⟩

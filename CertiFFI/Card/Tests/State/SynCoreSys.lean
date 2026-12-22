@@ -75,7 +75,7 @@ private theorem both :
   cases d with | mk _ _ _ w => cases w <;> input_decide
 
 private theorem half (va : BitVec 64) : (cfgAt stS va).any works = true := by
-  rcases halves stS va with h | h <;> rw [h]
+  rcases IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.ChainReadOnly.halves stS va with h | h <;> rw [h]
   · exact both.1
   · exact both.2
 
@@ -180,8 +180,8 @@ theorem off : Debug.Off stS := by
   have user : Debug.UserCtx stS :=
     ⟨rfl, rfl, chip.noAArch32Above, chip.securityEncoding, chip.aa64el0, census.pmuCounters⟩
   refine ⟨?_, ⟨⟨2#32, ?_, rfl, rfl, .inr rfl⟩, ?_, ?_⟩,
-    speOff_of_regs user chip.nonSecure software, rfl,
-    brbeOff_of_regs user chip.nonSecure software⟩
+    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.speOff_of_regs user chip.nonSecure software, rfl,
+    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.brbeOff_of_regs user chip.nonSecure software⟩
   · input_decide
   · intro t h
     refine ⟨t, ?_, rfl, rfl, rfl, rfl⟩

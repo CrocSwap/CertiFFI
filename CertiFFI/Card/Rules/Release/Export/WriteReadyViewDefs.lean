@@ -1,8 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Fetch.FetchTransport
-public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Memory.Internal.StorePair
-public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Memory.Internal.StoreUnaligned
+public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Memory.StorePair
+public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Memory.StoreUnaligned
 
 @[expose] public noncomputable section
 

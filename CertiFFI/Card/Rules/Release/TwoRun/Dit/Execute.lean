@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Decode.Outcome.Internal.Outcome
 public import CertiFFI.Card.Rules.Release.TwoRun.Dit.Decode
 @[expose] public noncomputable section
 open Sail ArmFull ArmFull.Functions

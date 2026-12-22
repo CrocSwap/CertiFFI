@@ -196,9 +196,9 @@ theorem debugOff : Debug.Off stAF := by
     ⟨rfl, rfl, IscVarW.chip.noAArch32Above, IscVarW.chip.securityEncoding,
       IscVarW.chip.aa64el0, IscVarW.census.pmuCounters⟩
   refine ⟨IscVarW.maintained.debugOff.mdscr, ⟨⟨2#32, ?_, rfl, rfl, .inr rfl⟩, ?_, ?_⟩,
-    IsaWitness.ModelIface.Step.S3DcVa.speOff_of_regs user IscVarW.chip.nonSecure IscVarW.software,
+    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.speOff_of_regs user IscVarW.chip.nonSecure IscVarW.software,
     IscVarW.maintained.debugOff.speIdle,
-    IsaWitness.ModelIface.Step.S3DcVa.brbeOff_of_regs user IscVarW.chip.nonSecure IscVarW.software⟩
+    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.brbeOff_of_regs user IscVarW.chip.nonSecure IscVarW.software⟩
   · intro t h
     refine ⟨t, ?_, rfl, rfl, rfl, rfl⟩
     change EStateM.Result.ok (Sail.BitVec.updateSubrange (Register._EDSCR.get t.regs) 30 29
@@ -269,7 +269,7 @@ theorem fetch_af_update_some {c : Translate.Cfg} {acc : AccessDescriptor}
     IsaWitness.Std.Translate.Proof.cfgAt_regs_only IscVarW.stS stRegsOnly 0#64 rfl
   rw [hcr] at h
   have ha' : ifetchAcc stRegsOnly = some acc :=
-    (IsaWitness.ModelIface.Arch.L3A.ifetchAcc_of_same_draw (t := stRegsOnly) hIn
+    (IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccMemory.ifetchAcc_of_same_draw (t := stRegsOnly) hIn
       (by unfold stRegsOnly stAF mkSt; rfl) (by unfold stRegsOnly stAF mkSt; rfl)
       (by unfold stRegsOnly stAF mkSt; rfl)).trans ha
   rw [hc0, ha'] at h

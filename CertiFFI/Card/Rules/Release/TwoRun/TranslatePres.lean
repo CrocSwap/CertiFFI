@@ -1,5 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.StorePair
+import IsaWitness.ModelIface.Core.Export.ModelFacts
 public import CertiFFI.Card.Rules.Release.TwoRun.TranslatePresDefs
 public import IsaWitness.Release.Export.InstructionFacts.TwoRun.TablesPres
 public import CertiFFI.Card.Rules.Release.TwoRun.CycleFetchPairHDE
@@ -861,7 +863,7 @@ theorem fetchReady_of_afOnly_mem {pubMem : Nat → Prop} {ee : Bool} {s₁ s₂ 
   have hce : c.ee = ee := hee s₁.regs._PC c hI.cfg
   have hreads := translate_reads_eq_of_flagStep c (hce ▸ hf.1) (accessOf acc true) s₁.regs._PC
   rw [congrArg Regs._PC hregs]
-  exact IsaWitness.Std.Mem.Store.inScope_transport hI (congrArg (fetchInstrRegs · none) hregs)
+  exact IsaWitness.Std.Mem.Store.inScope_transport (hMF := instForArch) hI (congrArg (fetchInstrRegs · none) hregs)
     hreads hf.1.dom
 
 end CertiFFI.Card.Rules.Release.TwoRun

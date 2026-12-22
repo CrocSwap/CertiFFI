@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.Internal.L3A.TreeBacked
 public import CertiFFI.Card.Execution.Release.Export.MappedLayout
 
 @[expose] public noncomputable section
@@ -25,7 +26,7 @@ set_option maxRecDepth 30000
 variable [IsaWitness.ModelIface.Step.StepFacts]
   [IsaWitness.ModelIface.Arch.ArchFacts.Open.Translate.Internal.IgpCongr.Facts]
   [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Facts]
-  [hAS : IsaWitness.ModelIface.Arch.S3Straddle.Facts]
+  [hAS : IsaWitness.ModelIface.Arch.S3Straddle.Facts (hMF := instForArch)]
 
 
 

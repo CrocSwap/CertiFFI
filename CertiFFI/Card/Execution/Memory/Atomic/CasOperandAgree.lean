@@ -1,5 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.Leak.Flat.FlatLE
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Trace.Leak.L3A.FlatLEProps
 public import CertiFFI.Card.Execution.Memory.Atomic.OrderedCutRun
 public import IsaWitness.ModelIface.Step.Export.UserMemFetch
 
@@ -27,7 +29,7 @@ theorem cas_operand_agree {f g : State} {n : Nat} {va : BitVec 64}
   intro value
   have h : value f = value g := by
     apply congrArg (BitVec.ofNat (8 * n))
-    apply IsaWitness.ModelIface.Step.Leak.L3A.leVal_congr
+    apply IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Trace.Leak.L3A.FlatLEProps.leVal_congr
     intro i hi
     simpa only [imageByte, addr fit hi] using agree i hi
   exact ⟨h, by rw [h]⟩

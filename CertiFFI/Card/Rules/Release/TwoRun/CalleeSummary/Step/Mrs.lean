@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.Internal.S3UserSysCallsT.SysRegNonFp
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.MrsDefs
 public import IsaWitness.ModelIface.Step.Export.UserUserSysRegErr
 /-!

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccMemory
 public import CertiFFI.Card.Execution.Assumptions.Premises
 public import CertiFFI.Card.Execution.Memory.Translation.AsyncMaintained
 public import IsaWitness.ModelIface.Arch.Export.UserFetchDraw
@@ -10,7 +11,7 @@ open IsaWitness.Std
 open IsaWitness.Std.Release
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.Cycle
 open IsaWitness.Std.Translate IsaWitness.Std.Mem IsaWitness.Std.Cycle.Proof
-open IsaWitness.Cycle.Proof.User.Translation CertiFFI.Card.Execution.Proof.Translation IsaWitness.ModelIface.Arch.L3A
+open IsaWitness.Cycle.Proof.User.Translation CertiFFI.Card.Execution.Proof.Translation
 
 namespace CertiFFI.Card.Execution.Std.Release
 set_option autoImplicit false
@@ -32,7 +33,7 @@ theorem L1CycleStartPremises357S.of_same_draw
     L1CycleStartPremises357S canon inv t c acc := by
   obtain ⟨a, _, next⟩ := L1CycleStartPremises357S.of_local_memory h regs walk code dbg ram
   have scope : InScope s s.regs._PC acc c := by cases h.runState.tr <;> assumption
-  have eq := (ifetchAcc_of_same_draw scope regs oracle label).trans h.runState.hacc
+  have eq := (IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccMemory.ifetchAcc_of_same_draw scope regs oracle label).trans h.runState.hacc
   obtain rfl := Option.some.inj (next.runState.hacc.symm.trans eq)
   exact next
 

@@ -12,7 +12,6 @@ namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformEndpoi
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open OSWitness.Contract OSWitness.Deploy OSWitness.Standard
 open CertiFFI.Card.Execution.Cycle.Export.MemFetchAsync
-open IsaWitness.ModelIface.Arch.L3A
 set_option autoImplicit false
 
 /-- B39 on a path that preserves the current instruction's walk bytes.
@@ -30,15 +29,15 @@ theorem fetchAtPre {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
     congrArg (Register.SEE.set (-1)) (envChain_regs chain)
   obtain ⟨c, acc, fetch, scope, width⟩ := prior.cfg0
   have access : Translate.accessOf acc true = fetchAccess := by
-    have h := (ifetch_access_of_regs (t := seeReset a) scope rfl).2
+    have h := (IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccRegs.ifetch_access_of_regs (t := seeReset a) scope rfl).2
     rw [fetch, Option.map_some] at h
     exact Option.some.inj h
   have bytes : WalkBytesKept (seeReset a) (seeReset b) (seeReset a).regs._PC acc c := by
     unfold CertiFFI.Card.Execution.Proof.Translation.WalkBytesKept
     rw [access]
     exact kept c scope.cfg
-  have hscope := scope_of_walk scope reset (CertiFFI.Card.Execution.Cycle.Export.MemFetchAsync.walk bytes) bytes
-  obtain ⟨actual, ha, _, hs⟩ := fetchAcc_of_scope fetch hscope
+  have hscope := IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.AsyncScope.scope_of_walk scope reset (CertiFFI.Card.Execution.Cycle.Export.MemFetchAsync.walk bytes) bytes
+  obtain ⟨actual, ha, _, hs⟩ := IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccRegs.fetchAcc_of_scope fetch hscope
   refine ⟨c, actual, ha, ?_, width⟩
   rw [reset]
   exact hs

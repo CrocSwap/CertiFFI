@@ -3,9 +3,9 @@ module
 public import IsaWitness.Cycle.Interface.S3.V2
 public import IsaWitness.Cycle.Export.InstructionData.Proof.S3V2.Class
 public import IsaWitness.ModelIface.Core.Interface.ModelFacts.ForArch
-public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Exception.Internal.RestoreAlg
-public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Exception.Internal.RestoreCompose
-public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Exception.Internal.RestoreComposeMono
+public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Exception.RestoreAlg
+public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Exception.RestoreCompose
+public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Exception.RestoreComposeMono
 import IsaWitness.Cycle.Export.InstructionFacts.Proof.S3V2.Top
 
 public section

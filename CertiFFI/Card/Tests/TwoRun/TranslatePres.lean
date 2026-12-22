@@ -1,5 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccMemory
+import IsaWitness.ModelIface.Core.Export.ModelFacts
 public import CertiFFI.Card.Rules.Release.TwoRun.TranslatePres
 public import CertiFFI.Card.Tests.TwoRun.CycleFetchPairWitness
 import IsaWitness.Release.Export.SveV1.Step
@@ -256,7 +258,7 @@ theorem fetchReady_of_afOnly_mem_nonvacuous :
   have haccEq : ifetchAcc s₂ = ifetchAcc s₁ := by
     obtain ⟨c0', acc0, run0, _, _⟩ := CertiFFI.Card.Tests.State.W11.fetch
     have hI0' : InScope s₁ s₁.regs._PC acc0 c0' := by cases run0.tr <;> assumption
-    exact IsaWitness.ModelIface.Arch.L3A.ifetchAcc_of_same_draw hI0' rfl rfl rfl
+    exact IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccMemory.ifetchAcc_of_same_draw hI0' rfl rfl rfl
   have hee : ∀ va c, cfgAt { s₁ with regs := fetchInstrRegs s₁.regs none } va = some c →
       c.ee = c0.ee := fun va c hcfg =>
     (IsaWitness.Export.C3.cfgAtSharedWalkControls _ va s₁.regs._PC c c0 hcfg hI0.cfg).2.1

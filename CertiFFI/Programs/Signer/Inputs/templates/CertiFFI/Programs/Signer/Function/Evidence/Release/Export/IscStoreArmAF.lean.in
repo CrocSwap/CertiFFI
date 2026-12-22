@@ -48,7 +48,7 @@ theorem startAF (real : Type) [SailReal real] [SailReal.Laws real] :
         have hl : stAF.choiceOcc.getD 769 0 = IscVarW.stS.choiceOcc.getD 769 0 := by
           unfold stAF mkSt IscVarW.stS; rfl
         refine ⟨c, acc,
-          (IsaWitness.ModelIface.Arch.L3A.ifetchAcc_of_same_draw (t := stAF) hIn hr ho hl).trans ha,
+          (IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccMemory.ifetchAcc_of_same_draw (t := stAF) hIn hr ho hl).trans ha,
           ?_, hoa⟩
         have hreg : c.regime = .Regime_EL20 := by
           obtain ⟨_, hf⟩ := IsaWitness.Std.Translate.Proof.cfgAt_facts hIn.cfg
@@ -57,7 +57,7 @@ theorem startAF (real : Type) [SailReal real] [SailReal.Laws real] :
           exact Option.some.inj h1.symm
         have hkind : acc.acctype = .AccessType_IFETCH := by
           have hha : ifetchAcc stRegsOnly = some acc :=
-            (IsaWitness.ModelIface.Arch.L3A.ifetchAcc_of_same_draw (t := stRegsOnly) hIn
+            (IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.FetchAccMemory.ifetchAcc_of_same_draw (t := stRegsOnly) hIn
               (by unfold stRegsOnly mkSt IscVarW.stS; rfl)
               (by unfold stRegsOnly mkSt IscVarW.stS; rfl)
               (by unfold stRegsOnly mkSt IscVarW.stS; rfl)).trans ha

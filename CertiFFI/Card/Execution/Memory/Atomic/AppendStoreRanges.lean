@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.FaultCutCompose
 public import CertiFFI.Card.Execution.Memory.Translation.FlatStoreCutUnique
 
 @[expose] public noncomputable section

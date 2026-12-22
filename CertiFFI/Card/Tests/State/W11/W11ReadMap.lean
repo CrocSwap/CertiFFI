@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.FetchWordCfg
 public import CertiFFI.Card.Tests.State.W11.Slots
 public import CertiFFI.Card.Tests.State.W11.W11Map
 public import IsaWitness.Cycle.Export.UserReadMap

@@ -108,7 +108,7 @@ private theorem both :
     (cfgAt stP 0xFFFF000000000000#64).any works = true := by decide +kernel
 
 private theorem half (va : BitVec 64) : (cfgAt stP va).any works = true := by
-  rcases halves stP va with h | h <;> rw [h]
+  rcases IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.ChainReadOnly.halves stP va with h | h <;> rw [h]
   · exact both.1
   · exact both.2
 
@@ -142,7 +142,7 @@ theorem layout (va : BitVec 64) (c : Cfg) (hc : cfgAt stP va = some c) :
     · exact ⟨t20, t21, n2⟩
 
 theorem noWrite (va : BitVec 64) : el0WritePA? stP va = none := by
-  refine readOnly layout ?_ va
+  refine IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.ChainReadOnly.readOnly layout ?_ va
   intro v c h
   have ok := half v
   rw [h] at ok
@@ -224,8 +224,8 @@ theorem off : Debug.Off stP := by
   have user : Debug.UserCtx stP :=
     ⟨rfl, rfl, chip.noAArch32Above, chip.securityEncoding, chip.aa64el0, census.pmuCounters⟩
   refine ⟨?_, ⟨⟨2#32, ?_, rfl, rfl, .inr rfl⟩, ?_, ?_⟩,
-    speOff_of_regs user chip.nonSecure software, rfl,
-    brbeOff_of_regs user chip.nonSecure software⟩
+    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.speOff_of_regs user chip.nonSecure software, rfl,
+    IsaWitness.ModelIface.Step.Export.UserDebugRegisters.brbeOff_of_regs user chip.nonSecure software⟩
   · decide +kernel
   · intro t h
     refine ⟨t, ?_, rfl, rfl, rfl, rfl⟩

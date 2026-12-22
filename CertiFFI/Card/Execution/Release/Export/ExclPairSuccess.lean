@@ -1,5 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.StoreUnaligned
+import IsaWitness.ModelIface.Core.Export.ModelFacts
 public import CertiFFI.Card.Execution.Release.Export.ReadCalls
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Decode.Memory.Internal.MemoryLoadTerminal
 import IsaWitness.ModelIface.Arch.Export.ArchFacts
@@ -37,8 +39,8 @@ theorem exclPair_align {va : BitVec 64} (h : IsAligned__1 va 16 = true) :
   have low := alignBits16_toNat va
   rw [e] at low
   have off : va.toNat % 16 = 0 := by omega
-  refine ⟨off, IsaWitness.Std.Mem.Store.isAligned1_of va 8 (by decide) (by omega), ?_⟩
-  apply IsaWitness.Std.Mem.Store.isAligned1_of _ 8 (by decide)
+  refine ⟨off, IsaWitness.Std.Mem.Store.isAligned1_of (hMF := instForArch) va 8 (by decide) (by omega), ?_⟩
+  apply IsaWitness.Std.Mem.Store.isAligned1_of (hMF := instForArch) _ 8 (by decide)
   erw [IsaWitness.Std.Mem.Store.addInt_natCast va 8, laneQ_toNat va 8 (by omega)]
   omega
 
@@ -94,7 +96,7 @@ theorem exclSecondRead_ok {u : State} {va : BitVec 64} {acc : AccessDescriptor}
   obtain ⟨scope, gpr, _, _, memory, little, width, backing⟩ := args
   have al : isAligned va 8 = true := by
     cases h : isAligned va 8
-    · have bad := IsaWitness.Std.Mem.Store.isAligned1_false va 8 width h
+    · have bad := IsaWitness.Std.Mem.Store.isAligned1_false (hMF := instForArch) va 8 width h
       exact absurd (bad.symm.trans aligned) (by decide)
     · rfl
   have q := IsaWitness.Std.Mem.Store.inQuantity16_of_aligned width al
@@ -135,7 +137,7 @@ theorem exclPairSuccess {x s t u : State} {addr : BitVec 64} {acc : AccessDescri
   have q : inQuantity16 addr 8 := IsaWitness.Std.Mem.Store.inQuantity16_of (by omega) (by decide)
   have al8 : isAligned addr 8 = true := by
     cases h : isAligned addr 8
-    · have bad := IsaWitness.Std.Mem.Store.isAligned1_false addr 8 width h
+    · have bad := IsaWitness.Std.Mem.Store.isAligned1_false (hMF := instForArch) addr 8 width h
       exact absurd (bad.symm.trans lo) (by decide)
     · rfl
   specialize back q

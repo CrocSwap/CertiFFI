@@ -2,7 +2,7 @@
 module
 public import IsaWitness.ModelIface.Step.Export.InstructionData.DataVA
 public import IsaWitness.ModelIface.Step.Export.InstructionData.Shims
-public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Memory.Internal.StorePair
+public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.Memory.StorePair
 public import IsaWitness.Cycle.Interface.SveV1.M
 public import IsaWitness.ModelIface.Arch.Interface.ArchFacts.OpenIgp
 public import IsaWitness.ModelIface.Arch.Interface.S3Straddle

@@ -9,7 +9,7 @@ open IsaWitness.Std
 open IsaWitness.Std.Release
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.Cycle
 open IsaWitness.Std.Translate IsaWitness.Std.Mem IsaWitness.Std.Cycle.Proof
-open IsaWitness.Cycle.Proof.User.Translation CertiFFI.Card.Execution.Proof.Translation IsaWitness.ModelIface.Arch.L3A
+open IsaWitness.Cycle.Proof.User.Translation CertiFFI.Card.Execution.Proof.Translation
 
 namespace CertiFFI.Card.Execution.Std.Release
 set_option autoImplicit false
@@ -39,7 +39,7 @@ omit [IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.MpamIFetch.Facts]
 theorem OsMaintainedPremises.of_regs_eq (os : OsMaintainedPremises s)
     (regs : t.regs = s.regs) (el : s.regs.PSTATE.EL = 0#2)
     (dbg : Debug.Off t) (ram : DataMemoryBacked t) : OsMaintainedPremises t := by
-  refine ⟨?_, dbg, ?_, ?_, ?_, memPremises_of_regs os.memCfg el regs, ?_, ?_, ram⟩
+  refine ⟨?_, dbg, ?_, ?_, ?_, IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.AsyncScope.memPremises_of_regs os.memCfg el regs, ?_, ?_, ram⟩
   · rw [regs]; exact os.software
   · unfold Exception.CatchQuiet; rw [regs]; exact os.catchQuiet
   · rw [regs]; exact os.cycleReady

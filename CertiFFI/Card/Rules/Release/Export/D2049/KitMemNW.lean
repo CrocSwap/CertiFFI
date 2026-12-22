@@ -91,7 +91,7 @@ private theorem highCfg : (cfgAt stX 0xffff000000000000#64).any (fun d => d.e0pd
   anyMono both.2 fun d h => by simp only [Bool.and_eq_true] at h; exact h.2
 
 private theorem half (va : BitVec 64) : (cfgAt stX va).any (chainOk byte) = true := by
-  rcases halves stX va with h | h <;> rw [h]
+  rcases IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.ChainReadOnly.halves stX va with h | h <;> rw [h]
   · exact anyMono both.1 fun d h => by simp only [Bool.and_eq_true] at h; exact h.1.1
   · exact anyMono both.2 fun d h => by simp only [Bool.and_eq_true] at h; exact h.1
 

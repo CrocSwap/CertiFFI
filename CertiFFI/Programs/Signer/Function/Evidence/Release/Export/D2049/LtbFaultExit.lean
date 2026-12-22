@@ -28,7 +28,7 @@ theorem host :
     _get_HCR_EL2_Type_TGE (Register.HCR_EL2.get stF.regs) = 1#1 := by
   refine ⟨?_, by decide +kernel⟩
   intro x c hc
-  rcases IsaWitness.ModelIface.Arch.L3A.Chain.halves stF x with h | h <;> rw [h] at hc
+  rcases IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.ChainReadOnly.halves stF x with h | h <;> rw [h] at hc
   all_goals
     have he := congrArg (Option.map Cfg.regime) hc
     exact Option.some.inj (he.symm.trans (by rfl))

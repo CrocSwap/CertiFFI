@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.CoupleReadP
 public import IsaWitness.Release.Export.UserWalkContract
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Translation.S3WBMap
 public import IsaWitness.Cycle.Export.UserTranslationFacts

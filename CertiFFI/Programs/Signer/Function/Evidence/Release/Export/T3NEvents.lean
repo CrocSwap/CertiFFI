@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.Pmu
 import CertiFFI.Card.Bridge.ModelIface.Arch.Export.DcTranslate
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NPage
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NBegin
@@ -93,7 +94,7 @@ private theorem fetchLog {real : Type} [SailReal real] {s f sf x : State}
   have log : WordLog m sf := fetchReadLog scope cm wm host ready.1.off.mdscr.2
     (hde_of_off ready.1.off) b (by rw [pcEq,mm]; exact nu) hit
   have pre : m.events = (seeReset s).events := same.2.2.2
-  have post : x.events = sf.events := mid_events _ _ _ _ _ mid
+  have post : x.events = sf.events := IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.L3A.MidNoDataV3.mid_events _ _ _ _ _ mid
   obtain ⟨es,e,h⟩ := log
   exact ⟨es,by rw [post,e,pre],h⟩
 

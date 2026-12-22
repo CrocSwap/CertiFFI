@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.SpePre
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness
 public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.PmuOcc
