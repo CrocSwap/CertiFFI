@@ -40,11 +40,11 @@ private def kit (fn : Ident) : MacroM (Ident × Ident × Ident × Ident) := do
   return (mkIdentFrom fn (ns ++ `placement), mkIdentFrom fn (fn.getId ++ `Spec),
     mkIdentFrom fn (fn.getId ++ `prove), mkIdentFrom fn (fn.getId ++ `certified))
 
-scoped macro &"layout" n:ident &"from" img:ident &"using" &"AAPCS64" : command => do
+scoped macro "layout" n:ident &"from" img:ident &"using" &"AAPCS64" : command => do
   let placement := mkIdentFrom n (n.getId ++ `placement)
   `(command| noncomputable abbrev $placement := $img)
 
-scoped macro &"certify" fn:ident "(" x:ident ":" ty:ident "@" input:ident ")"
+scoped macro "certify" fn:ident "(" x:ident ":" ty:ident "@" input:ident ")"
     &"returns" result:ident &"frame" frame:num &"keeps" &"abi"
     "models" model:ident "by" proof:tacticSeq : command => do
   let (img,spec,prove,out) ← kit fn
@@ -56,7 +56,7 @@ scoped macro &"certify" fn:ident "(" x:ident ":" ty:ident "@" input:ident ")"
       intro $x:ident
       ($proof:tacticSeq))
 
-scoped macro &"certify" fn:ident "(" xs:ident ":" &"roArray" ty:ident "@"
+scoped macro "certify" fn:ident "(" xs:ident ":" &"roArray" ty:ident "@"
     input:ident &"length" len:ident ")" &"returns" result:ident &"frame" frame:num
     &"keeps" &"abi" &"loop" view:ident p:ident "=>" inv:term
     "models" model:ident "by" proof:tacticSeq : command => do
