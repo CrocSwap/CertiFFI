@@ -278,3 +278,30 @@ def establish_block(plan, word, *, sp, reg, writes, gpr, entry="a", snap="t",
     return Projection(None, tuple(
         Need(n.word, n.kind, n.src, n.off, n.size, missing.get(n.off, n.reason), n.reg)
         for n in live.gaps))
+
+
+def block_stores(steps_info, trace, address):
+    """Project each actual patch from render_blocks and its address proof."""
+    from ..record_segments import _terms
+    from .versions import Effect, store
+    out = []
+    for i, info, pre, _ in steps_info:
+        access = trace[i].access
+        rhs = info["V_rhs"]
+        if access is None or not access.write:
+            if rhs is not None:
+                raise ValueError(f"unaccounted memory change at word {i}")
+            continue
+        if not rhs:
+            raise ValueError(f"missing store at word {i}")
+        op, before, addr, _, byte = _terms(rhs)
+        start, end = "(fun j => ", ".extractLsb' (8 * j) 8)"
+        if (op != "patch" or before != pre[-1] or not byte.startswith(start)
+                or not byte.endswith(end)):
+            raise ValueError(f"unsupported patch at word {i}")
+        proof = address(i)
+        if not proof:
+            raise ValueError(f"missing store address proof at word {i}")
+        data = byte[len(start):-len(end)]
+        out.append(Effect(i, access, (store(before, addr, access.size, data), proof)))
+    return tuple(out)
