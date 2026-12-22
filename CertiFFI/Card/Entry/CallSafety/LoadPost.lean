@@ -78,10 +78,10 @@ theorem step (good : E.Safe) (det : CodeDet E.code)
     exact nr
   · change Access.Valid E scope p ⟨x.Rn,0,dbytes (LdrImmPost.dsz x),false,none⟩ align
     refine ⟨by rw [pre.2.2.1]; exact hsp,positive,?_,?_⟩
-    · change SpanAt scope (baseOf p.pre.regs.gpr p.pre.regs.SP_EL0 x.Rn + 0) _ _
+    · change SpanAt scope (baseOf p.pre.regs.gpr p.pre.regs.SP_EL0 x.Rn + 0#64) _ _
       rw [pre.2.1,pre.2.2.1,addr,BitVec.add_zero]
       exact span
-    · change Access.Read p (baseOf p.pre.regs.gpr p.pre.regs.SP_EL0 x.Rn + 0) _
+    · change Access.Read p (baseOf p.pre.regs.gpr p.pre.regs.SP_EL0 x.Rn + 0#64) _
       rw [pre.2.1,pre.2.2.1,addr,BitVec.add_zero]
       exact readOfSnapshots span pre post read
 
