@@ -36,7 +36,7 @@ theorem Placed.resume (h : Placed plan E base t width) (hi : i+1 < t.count) :
     ∃ w, E.code (pc base t i + 4#64) w := by
   have next : pc base t (i+1) = pc base t i + 4#64 := by
     unfold pc
-    rw [Nat.mul_add, Nat.mul_one, BitVec.ofNat_add, BitVec.add_assoc]
+    rw [Nat.mul_add, Nat.mul_one, BitVec.ofNat_add, ← BitVec.add_assoc]
   rw [← next]
   exact h.fetch hi
 
