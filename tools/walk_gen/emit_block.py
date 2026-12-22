@@ -966,12 +966,23 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, 
 
         if snapshot_fields is not None and not is_sys_blk:
             snapshot_fields[k] = (dict(ok_fields_all), tuple(all_mem_params))
-        if records is not None and not is_sys_blk:
+        if records is not None and is_sys_blk:
+            from .record_segments import ordinary_runs, render_segment
+            for run in ordinary_runs(steps_info):
+                start, end = run[0][0], run[-1][0] + 1
+                records[f"{span.name}Record{k}At{start}.lean"] = render_segment(
+                    span.name, k, start, end, base_binders, base_args,
+                    dict(ok_fields_all), rows, has_bl, rollout=True, anchored=True, mixed=run,
+                )
+        elif records is not None:
             from .record_segments import render_segment
             records[f"{span.name}Record{k}.lean"] = render_segment(
                 span.name, k, blk.start, body_end, base_binders, base_args,
                 dict(ok_fields_all), rows, has_bl, rollout=True, concrete_fl=concrete_fl,
-                segment_body=segment_body, body_only=body_only,
+                # All blocks in a system listing use the same entry anchor
+                # and restrict ordinary steps to nonSysIndices.
+                segment_body=segment_body and not has_sys_ops,
+                body_only=body_only and not has_sys_ops, anchored=has_sys_ops,
             )
 
         if segments is not None:

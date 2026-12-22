@@ -56,7 +56,6 @@ structure RowEvidence (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop whe
   bt : p.pre.regs.PSTATE.BTYPE = 0#2
   next : Register.BTypeNext.get (seeReset p.pre).regs = 0#2
   plain : w.extractLsb' 12 20 ≠ 0xD69F0#20
-  nonRaiser : CardNoRetry.NonRaiserWord w = true
   startAndEnd : ∃ inv : InventoryWitnesses,
     (∀ f W, inv f = some W → fullInventory f = some W) ∧
     (∃ c acc f, S3Rebuild.Start Rat inv p.pre c acc w f) ∧
@@ -70,7 +69,7 @@ theorem RowEvidence.ofReady {P : VA → Prop} {p : RunStep} {pc : VA} {w : BitVe
     (clean : CleanSpan p p.pre.regs._PC 4) (bt : p.pre.regs.PSTATE.BTYPE = 0#2)
     (nr : CardNoRetry.NonRaiserWord w = true)
     (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20) : RowEvidence P p w :=
-  ⟨ref,clean,bt,ready.next,plain,nr,fullInventory,fun _ _ h => h,ready.start,ready.ended nr ref.cycle ref.elPost⟩
+  ⟨ref,clean,bt,ready.next,plain,fullInventory,fun _ _ h => h,ready.start,ready.ended nr ref.cycle ref.elPost⟩
 
 def Dispatch (P : VA → Prop) (Config : LinuxK → State → Prop) (k : LinuxK) (entry : State) : Prop :=
   ∀ {p : RunStep} {w : BitVec 32}, RowEvidence P p w →

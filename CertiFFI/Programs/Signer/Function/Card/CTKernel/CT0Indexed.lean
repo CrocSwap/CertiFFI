@@ -182,7 +182,7 @@ theorem pairedRead (events : ScalarLoad.ReadEvents) (x : Op)
     unfold seen at pe; rw [KitTwoRunStep.skipState_regs] at pe
     exact end_of_load_regs (wbInv x s a1) pe
 
-theorem pairedWrite (events : ScalarStore.WriteEvents) (x : Op)
+theorem pairedWriteWith {allow : Nat → Prop} (events : ScalarStore.WriteEvents) (x : Op)
     {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
     (hv : FormValid x.data Q V) (shape : Shape x (Write.prog x))
     (noSP : x.post = true → x.rn.toNat ≠ 31) (lt : -1 < x.form.seeIndex) (floor : x.form.seeFloor = none)
@@ -190,7 +190,10 @@ theorem pairedWrite (events : ScalarStore.WriteEvents) (x : Op)
     (sec : Nat → Prop) (r0 : Regs) (X : State → Prop)
     (a : ∀ s, X s → AluExtra s)
     (sp : ∀ s, X s → x.rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad (seen x s).regs = false)
-    (facts : ∀ s, X s → ScalarStore.Facts (fun p => ¬ sec p) (addr x s) (n x) s)
+    (facts : ∀ s, X s → ScalarStore.Facts (fun p => ¬ sec p) (addr x s) (n x) s (n x) allow)
+    (safe : ∀ s t, SLow (kernelDLab f sec (word x) r0 X) s t →
+      StoreFrame.Private (fun p => ¬ sec p) (start x s) (addr x s) (n x) ∨
+        Write.payload x s = Write.payload x t)
     (same : ∀ s t, SLow (kernelDLab f sec (word x) r0 X) s t → addr x s = addr x t) :
     let D := kernelDLab f sec (word x) r0 X
     SPairM eraseValue D D (kernelELab f sec (fun _ => True)) Eq
@@ -212,9 +215,7 @@ theorem pairedWrite (events : ScalarStore.WriteEvents) (x : Op)
         sp s hs.2.2⟩
   · intro s hs
     exact Write.starting x (facts s hs.2.2) |>.scope.1
-  · intro s hs
-    have h := Write.starting x (facts s hs.2.2)
-    exact h.dest.privatePlan h.normal
+  · exact safe
   · intro s t h
     have ag := agreeSeen x (s := s) (t := t) h.1.regs
     refine ⟨⟨ag,by unfold seen; rw [skipState_choiceState,skipState_choiceState]; exact h.1.choice,
@@ -233,6 +234,27 @@ theorem pairedWrite (events : ScalarStore.WriteEvents) (x : Op)
     unfold seen at eq; rw [KitTwoRunStep.skipState_regs] at eq
     exact ⟨end_of_load_regs (wbInv x s hs) eq,trivial⟩
 
+
+theorem pairedWrite (events : ScalarStore.WriteEvents) (x : Op)
+    {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
+    (hv : FormValid x.data Q V) (shape : Shape x (Write.prog x))
+    (noSP : x.post = true → x.rn.toNat ≠ 31) (lt : -1 < x.form.seeIndex) (floor : x.form.seeFloor = none)
+    (f : Nat → Bool)
+    (sec : Nat → Prop) (r0 : Regs) (X : State → Prop)
+    (a : ∀ s, X s → AluExtra s)
+    (sp : ∀ s, X s → x.rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad (seen x s).regs = false)
+    (facts : ∀ s, X s → ScalarStore.Facts (fun p => ¬ sec p) (addr x s) (n x) s)
+    (same : ∀ s t, SLow (kernelDLab f sec (word x) r0 X) s t → addr x s = addr x t) :
+    let D := kernelDLab f sec (word x) r0 X
+    SPairM eraseValue D D (kernelELab f sec (fun _ => True)) Eq
+      (__DecodeExecute (real := Rat) .__A64 (word x) : SailM Unit)
+      (__DecodeExecute (real := Rat) .__A64 (word x)) ∧
+      ∀ s, D.sinv s → ∃ u, (__DecodeExecute (real := Rat) .__A64 (word x) :
+        SailM Unit) s = .ok () u := by
+  refine pairedWriteWith events x hv shape noSP lt floor f sec r0 X a sp facts ?_ same
+  intro s t h
+  have ready := Write.starting x (facts s h.2.1.2.2)
+  exact .inl (ready.dest.privatePlan ready.normal)
 
 theorem writePairEq (x : Op) (noSP : x.post = true → x.rn.toNat ≠ 31) (h : Debug.Off s) :
     PairIndex.postRegs x s = wb x s (seen x s).regs := by

@@ -14,7 +14,7 @@ from generate import INPUTS, ROOT, TOOLS, linked_kernel, read_verified, require
 from factsloc import Img
 from ec_descriptions import ADD, ADD_GE, AFFINE, ATTEMPT, DOUBLE, EC_SPECS, GE_CMOV, GEJ_CMOV
 from ec_direct import direct_sources, limb_sources
-from ecdsa_descriptions import ECDSA, ENVELOPE, VERIFY
+from ecdsa_descriptions import ECDSA, ENVELOPE, INNER, VERIFY
 from ecdsa_accept import accept_sources
 from ecdsa_children import child_sources
 from ecdsa_attempt import attempt_sources
@@ -33,6 +33,8 @@ from sha_windows import BINDINGS, WINDOWS
 from walk_gen.ct0_alignments import alignments
 from walk_gen.function_components import render_components
 from walk_gen.function_pilot import PilotKernel
+from walk_gen.indexed_image import emit_stopped_image
+from walk_gen.indexed_mixed import emit_linked_result, emit_mixed_plan
 
 BASE = Path("CertiFFI/Programs/Signer/Function")
 WORK = ROOT / ".lake/joint"
@@ -110,9 +112,7 @@ def render(kernel, starts, specs, roots, *, incoming=False):
                 *(provider(root, roots) for provider in workers),
                 accept_sources(root, roots), flow_sources(root, roots), child_sources(root, roots, incoming),
                 caller_sources(root, roots, incoming), nested_sources(root, roots, incoming))
-    # The recorded plans precede replay support for unaligned reads and W pairs.
-    return render_components(kernel, starts, ordinary, roots=roots, common_plan=True, live=True, incoming=incoming,
-                             indexed_replay=False,
+    files = render_components(kernel, starts, ordinary, roots=roots, common_plan=True, live=True, incoming=incoming,
                              field=[s.symbol for s in FIELD_ALL if s.symbol in reachable], sources=refs,
                              families=families, point_moves={GE_CMOV.symbol: ("Ge", "ct_fe_cmov"),
                                                               GEJ_CMOV.symbol: ("Gej", "ct_fe_cmov")},
@@ -127,6 +127,13 @@ def render(kernel, starts, specs, roots, *, incoming=False):
                              scalar_leaves=SCALAR_LEAVES, counted_callers=SCALAR_COUNTED_CALLERS,
                              scalar_chains=(SCALAR_INV.symbol,),
                              optional_copies={s: v for s, v in OPTIONAL_COPIES.items() if s in roots})
+    for module, text in emit_mixed_plan(kernel, ENVELOPE, ordinary, overrides).items():
+        files[f"Card/CTKernel/{module}.lean"] = text
+    linked_source = ROOT / BASE / "CTKernel/ECDSA/Linked.lean"
+    files["Card/CTKernel/EnvelopeStopped.lean"] = emit_stopped_image(ENVELOPE, ordinary, linked_source.read_text())
+    if incoming and INNER.symbol in roots:
+        files["Card/CTKernel/EnvelopeResult.lean"] = emit_linked_result(kernel, ENVELOPE, INNER, files)
+    return files
 
 
 def bundled(files, pilot=()):

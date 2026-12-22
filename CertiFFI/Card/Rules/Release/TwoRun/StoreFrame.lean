@@ -51,21 +51,24 @@ abbrev Bytes := Std.ExtHashMap Nat (BitVec 8)
 def put (ee : Bool) (data : Nat → BitVec 8) (m : Bytes) (x : (Nat × Option LeafUpdate) × Nat) :=
   (applyUpdate ee m x.1.2).insert x.1.1 (data x.2)
 
-/-- Public bytes agree even if the two values written to private bytes differ.
+/-- Each public destination must receive the same byte in both runs.
 The translation updates need not be empty. -/
 theorem fold_agree {pub : Nat → Prop} {m m' : Bytes} (ee : Bool) (a b : Nat → BitVec 8)
     (xs : List ((Nat × Option LeafUpdate) × Nat))
-    (secret : ∀ p ∈ xs, ¬ pub p.1.1)
+    (same : ∀ p ∈ xs, pub p.1.1 → a p.2 = b p.2)
     (h : ∀ pa, pub pa → m.get? pa = m'.get? pa) :
     ∀ pa, pub pa → (xs.foldl (put ee a) m).get? pa = (xs.foldl (put ee b) m').get? pa := by
   induction xs generalizing m m' with
   | nil => exact h
   | cons x xs ih =>
-    apply ih (fun p hp => secret p (List.mem_cons_of_mem _ hp))
+    apply ih (fun p hp => same p (List.mem_cons_of_mem _ hp))
     intro pa hp
-    have neq : x.1.1 ≠ pa := fun e => secret x (List.mem_cons_self ..) (e.symm ▸ hp)
+    by_cases eq : x.1.1 = pa
+    · subst pa
+      simp only [put, Std.ExtHashMap.get?_eq_getElem?, Std.ExtHashMap.getElem?_insert,
+        beq_iff_eq, ↓reduceIte, same x (List.mem_cons_self ..) hp]
     simpa only [put, Std.ExtHashMap.get?_eq_getElem?, Std.ExtHashMap.getElem?_insert,
-      beq_iff_eq, neq, ↓reduceIte] using applyUpdate_get?_agree (ee := ee) h x.1.2 pa hp
+      beq_iff_eq, eq, ↓reduceIte] using applyUpdate_get?_agree (ee := ee) h x.1.2 pa hp
 
 attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchControl
 attribute [local instance] SveV1Closed.arch_ArchFacts_Fetch_FetchTransport
@@ -88,7 +91,7 @@ def Private (pub : Nat → Prop) (s : State) (va : BitVec 64) (n : Nat) : Prop :
 theorem mem_after {L : Lab} {s t u v : State} {va : BitVec 64} {acc accR : AccessDescriptor}
     {n : Nat} {pair : Bool} {a b : BitVec (n * 8)}
     (h : Low L s t) (walk : WalkCongr.WalkRegsEqHDE s.regs t.regs) (tab : TablesPublic L.pubMem s)
-    (sec : Private L.pubMem s va n)
+    (safe : Private L.pubMem s va n ∨ a = b)
     (ws : WriteReady s va acc n pair false) (wt : WriteReady t va accR n pair false)
     (left : (Mem.Call.writeP va n acc pair a).run s = .ok () u)
     (right : (Mem.Call.writeP va n accR pair b).run t = .ok () v) :
@@ -105,8 +108,10 @@ theorem mem_after {L : Lab} {s t u v : State} {va : BitVec 64} {acc accR : Acces
     storePlanMem I' A' M' size' pairs' scope' eq' ok' little' ord' (Or.inr (Or.inl ⟨rfl, right⟩))]
   refine fold_agree C.ee (fun i => (a.cast (Nat.mul_comm n 8)).extractLsb' (8 * i) 8)
     (fun i => (b.cast (Nat.mul_comm n 8)).extractLsb' (8 * i) 8) plan.zipIdx ?_ h.mem
-  rintro ⟨p, i⟩ hp
-  exact sec plan eq p (by rw [(List.mem_zipIdx hp).2.2]; exact List.getElem_mem ..)
+  rintro ⟨p, i⟩ hp publicByte
+  rcases safe with sec | rfl
+  · exact (sec plan eq p (by rw [(List.mem_zipIdx hp).2.2]; exact List.getElem_mem ..) publicByte).elim
+  rfl
 
 theorem choice_after {s t : State} {va : BitVec 64} {acc : AccessDescriptor}
     {n : Nat} {pair : Bool} {a : BitVec (n * 8)}
@@ -138,11 +143,15 @@ theorem choice_after {s t : State} {va : BitVec 64} {acc : AccessDescriptor}
 open IsaWitness.Release.Export.ReadReadyView (NormalLeaf)
 open WriteReadyView
 
-/-- The physical destination of each virtual byte must lie outside public memory. -/
-def Destination (pub : Nat → Prop) (s : State) (va : BitVec 64) (n : Nat) : Prop :=
-  ∀ i < n, ∃ pa upd, el0Write? s (va + BitVec.ofNat 64 i) = some (pa, upd) ∧ ¬ pub pa
+/-- Every byte is writable and reaches a physical address allowed by the caller. -/
+def WriteFootprint (allow : Nat → Prop) (s : State) (va : BitVec 64) (n : Nat) : Prop :=
+  ∀ i < n, ∃ pa upd, el0Write? s (va + BitVec.ofNat 64 i) = some (pa, upd) ∧ allow pa
 
-theorem Destination.privatePlan {pub : Nat → Prop} {s : State} {va : BitVec 64} {n : Nat}
+/-- A private destination permits different payloads in the two runs. -/
+abbrev Destination (pub : Nat → Prop) (s : State) (va : BitVec 64) (n : Nat) :=
+  WriteFootprint (fun pa => ¬ pub pa) s va n
+
+theorem WriteFootprint.privatePlan {pub : Nat → Prop} {s : State} {va : BitVec 64} {n : Nat}
     (d : Destination pub s va n) (normal : ∀ i < n, NormalLeaf s (va + BitVec.ofNat 64 i)) :
     Private pub s va n := by
   have wr : ∀ i < n, (el0Write? s (va + BitVec.ofNat 64 i)).isSome := by
@@ -157,9 +166,10 @@ theorem Destination.privatePlan {pub : Nat → Prop} {s : State} {va : BitVec 64
   rw [e]
   exact sec
 
-theorem Destination.regs {pub : Nat → Prop} {s t : State} {va : BitVec 64} {n : Nat}
-    (d : Destination pub s va n) (cfg : ∀ q, cfgAt t q = cfgAt s q) (hm : t.mem = s.mem) :
-    Destination pub t va n := by
+
+theorem WriteFootprint.regs {allow : Nat → Prop} {s t : State} {va : BitVec 64} {n : Nat}
+    (d : WriteFootprint allow s va n) (cfg : ∀ q, cfgAt t q = cfgAt s q) (hm : t.mem = s.mem) :
+    WriteFootprint allow t va n := by
   intro i hi
   obtain ⟨pa, upd, eq, sec⟩ := d i hi
   refine ⟨pa, upd, ?_, sec⟩
@@ -168,13 +178,13 @@ theorem Destination.regs {pub : Nat → Prop} {s t : State} {va : BitVec 64} {n 
   rw [cfg, m]
   exact eq
 
-theorem Destination.fetch {pub : Nat → Prop} {s t : State} {va : BitVec 64} {n : Nat}
+theorem WriteFootprint.fetch {allow : Nat → Prop} {s t : State} {va : BitVec 64} {n : Nat}
     {c : Cfg} {pa : Nat} {upd : Option LeafUpdate}
-    (d : Destination pub s va n) (cfg : ∀ q, cfgAt t q = cfgAt s q)
+    (d : WriteFootprint allow s va n) (cfg : ∀ q, cfgAt t q = cfgAt s q)
     (hc : cfgAt s s.regs._PC = some c)
     (ok : okResult (translate c (memOf s) fetchAccess s.regs._PC) = some (pa, upd))
     (hm : t.mem = applyUpdate c.ee s.mem upd) :
-    Destination pub t va n := by
+    WriteFootprint allow t va n := by
   intro i hi
   obtain ⟨p, _, eq, sec⟩ := d i hi
   obtain ⟨u, e⟩ := FetchUpdateView.el0Write?_keep_of_afOnly hc cfg

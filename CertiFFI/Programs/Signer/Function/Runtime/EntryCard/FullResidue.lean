@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.SystemInput
 public import CertiFFI.Card.Interrupt.DecoderSys
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.DecoderFeatures
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.ReplayResidue
@@ -20,16 +21,21 @@ set_option autoImplicit false
 set_option maxRecDepth 40000
 
 /-- The trap exclusion is required only on paths with a TPIDR read. -/
-def FullResidue (entry : State) (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop :=
+def OrdinaryResidue (entry : State) (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop :=
   ReplayResidue P p w ∨ (MrsWord w ∧ FgtTpidrOff (seeReset entry).regs)
+
+/-- The system encodings are replayed by their successful decoder executions.
+In particular MSR immediate does not need a form-wide non-raiser claim. -/
+def FullResidue (entry : State) (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop :=
+  OrdinaryResidue entry P p w ∨ ∃ op : CertiFFI.Card.Walk.SysOp, w = op.word
 
 variable {entry : State} {P : VA → Prop} {Config : LinuxK → State → Prop} {k : LinuxK}
 
-theorem FullResidue.site {p : RunStep} {w : BitVec 32} {m a s : State} {l : LinuxK}
+theorem OrdinaryResidue.site {p : RunStep} {w : BitVec 32} {m a s : State} {l : LinuxK}
     {Rel : State → State → Prop} {Stop : State → State → State → exception → State → Prop}
     {R : List Loc} {okCall : {α : Type} → State → Call α → Prop}
     {i : Fin 20} {c d : Translate.Cfg}
-    (row : FullResidue entry P p w)
+    (row : OrdinaryResidue entry P p w)
     (inputs : SiteInputs P p m a Rel Stop R @okCall)
     (branch : BranchCalls Rel m.regs a.regs)
     (chip : CoreMatches (GB10.core i) entry.regs) (start : Start P k p l s)
@@ -52,7 +58,7 @@ private theorem comparatorRows
       (IsaWitness.Std.Translate.el0FetchPA? entry p.pre.regs._PC).isSome → SiteProof P p w ∨ w = words 34 →
       CertiFFI.Card.Interrupt.Form P Config k p) : ComparatorSites P Config k entry := by
   intro i hi p got ref pair bt next start ended clean
-  apply dispatch (w := words i) ⟨ref,(fun _ hi => clean _ (ref.byteLow hi)),bt,next,plainComparator hi,nonRaiserComparator hi,Words.invNoLs64,Words.invNoLs64_sub,start,ended⟩ got
+  apply dispatch (w := words i) ⟨ref,(fun _ hi => clean _ (ref.byteLow hi)),bt,next,plainComparator hi,Words.invNoLs64,Words.invNoLs64_sub,start,ended⟩ got
   have groups : ∀ j ∈ List.range 35,
       j ∈ [0,1,12,15] ∨ j ∈ [2,3,4,5,6,7,8,9,10,11,13,14,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33] ∨
       j = 34 := by decide +kernel
@@ -81,7 +87,7 @@ theorem comparatorOfFull
     (form : ∀ {p w}, RowEvidence P p w → FullResidue entry P p w →
       (Translate.el0FetchPA? entry p.pre.regs._PC).isSome →
       CertiFFI.Card.Interrupt.Form P Config k p) : ComparatorSites P Config k entry :=
-  comparatorOfResidue (fun row h => form row (.inl h))
+  comparatorOfResidue (fun row h => form row (.inl (.inl h)))
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

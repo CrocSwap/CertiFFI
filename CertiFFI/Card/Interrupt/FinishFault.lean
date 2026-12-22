@@ -27,7 +27,7 @@ theorem CallFault.finish (fault : CallFault P s ref b r last a e t)
     e = .Error_ExceptionTaken () ∧
     ∃ u, userEnd t = .ok () u ∧ u.regs.PSTATE.EL ≠ 0#2 ∧ userRegs s = userRegs u ∧
       WalkFrame s u ∧ Mirrors P s ref s.mem u.mem z.mem := by
-  obtain ⟨⟨see,g⟩,err,mid,c,acc,v,abort,regs,frame,mirror⟩ := fault
+  obtain ⟨⟨see,g⟩,err,mid,c,acc,v,_,abort,mode,regs,frame,mirror⟩ := fault
   have cfg : ∀ v, cfgAt a v = cfgAt b v := fun v =>
     (IsaWitness.Std.Translate.Proof.cfgAt_regs_only
       (IsaWitness.Std.Kit.Closure.WKeep.W Register.SEE see b) a v g).trans
@@ -42,7 +42,7 @@ theorem CallFault.finish (fault : CallFault P s ref b r last a e t)
     · exact save.ssbs
     · exact save.bti
     · exact save.zero
-  obtain ⟨u,done,proj,after,kept⟩ := finishDataAbort abort (walk.tables tab) regime saved
+  obtain ⟨u,done,proj,after,kept⟩ := finishDataAbort abort mode (walk.tables tab) regime saved
     (by rw [eq]; exact it) abort.2.2.2.1.2
   have same : userRegs b = userRegs mid := by
     unfold userRegs IsaWitness.Std.UserView.projRegs

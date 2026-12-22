@@ -25,6 +25,15 @@ theorem toContract (c : RecordedContract plan E scope pc next P Q) :
   obtain ⟨n,t,run,exit,post,_⟩ := c s start h
   exact ⟨n,t,run,exit,post⟩
 
+/-- Embed a local contract into a larger plan while preserving each reached
+lookup, the execution length and the functional result. -/
+theorem extend {localPlan : AccessPlan} (c : RecordedContract localPlan E scope pc next P Q)
+    (placed : ∀ addr row, localPlan addr = some row → plan addr = some row) :
+    RecordedContract plan E scope pc next P Q := by
+  intro s start h
+  obtain ⟨n,t,run,exit,post,log⟩ := c s start h
+  exact ⟨n,t,run,exit,post,log.extend placed⟩
+
 theorem refl (plan : AccessPlan) (E : Env) (scope : BitVec 64 → Prop) (pc : BitVec 64)
     (P : State → Prop) : RecordedContract plan E scope pc pc P P := by
   intro s start h

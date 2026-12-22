@@ -1,57 +1,108 @@
 # CertiFFI
 
-Machine-checked end-to-end verification of compiled AArch64 programs over [OSWitness](https://github.com/CrocSwap/OSWitness) and [IsaWitness](https://github.com/CrocSwap/IsaWitness).
+**Prove that the program you ship does what it should, down to the machine code.**
 
-## Prerequisites
+When software is formally verified, the proof is usually about its source code. The compiler, the processor and the
+operating system are taken on trust. But nobody runs source code. What runs is a compiled binary, on a real chip, under
+an operating system that interrupts it whenever it likes.
 
-- **Lean 4 toolchain** (exact version in [`lean-toolchain`](lean-toolchain), currently `leanprover/lean4:v4.35.0`), installed via [`elan`](https://github.com/leanprover/elan):
-  ```sh
-  curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
-  export PATH="$HOME/.elan/bin:$PATH"
-  ```
-- **Git**, **Python 3.10+**, **`build-essential`** (`gcc` + `libc6-dev`), **`clang`**, **GNU binutils** (`objdump`, `readelf`, `nm`; override with `OBJDUMP`/`READELF`/`NM` if prefixed, e.g. `aarch64-linux-gnu-objdump` or Homebrew `gobjdump`), and **`dpkg-dev`** (`dpkg-source`, for unpacking the pinned Ubuntu kernel source).
-- Or use the included [`Dockerfile`](Dockerfile) (`ubuntu:24.04` with all prerequisites pre-installed):
-  ```sh
-  docker build -t certiffi-env .
-  docker run --rm --security-opt seccomp=unconfined -it certiffi-env
-  ```
-  (`--security-opt seccomp=unconfined` prevents Docker from pre-installing a seccomp filter before `LAUNCHCFG` tests run.)
+CertiFFI proves things about that binary. It takes the actual Arm instructions in the file you ship and shows, in
+[Lean](https://lean-lang.org), that running them gives the right answer.
 
-## Clone, Fetch Inputs, and Build
+## Why you might care
+
+For most software, tests and code review are enough. For some, one wrong instruction means a forged signature, a leaked
+key or lost money, and an attacker will go looking for it.
+
+CertiFFI may be useful if you:
+
+- **ship cryptography, wallets or signing software** and want assurance about the binary, not only the source;
+- **depend on hand-written assembly or an optimizing compiler**, and don't want to take either on faith;
+- **audit or certify security-critical code** and want claims that a computer can recheck;
+- **do verification research** and want a worked example that goes all the way from mathematics to a real chip.
+
+## Where it stands
+
+**This is early, active work.** Here is what is and isn't done:
+
+| | Status |
+|---|---|
+| **Comparing two 256-bit numbers** | **Proved.** This 35-instruction function sits inside a real signing program. Whenever it returns, the answer is right, even if Linux interrupted it along the way |
+| **The same function, constant time** | **Proved, with stated limits.** Uninterrupted runs that differ only in their secrets take the same path and touch the same addresses |
+| **ECDSA signing on secp256k1** | **In progress.** We have proofs that the individual parts compute the right result when nothing interrupts them, given five standard facts about the curve. We are now extending them to cover interruptions and joining them into one result for the whole signer |
+
+CertiFFI isn't ready to certify your own code out of the box. If you'd like to follow the method or build on it, this is
+a good time to look.
+
+## How it works
+
+1. **Start from the binary.** We pin the exact file and pull out its instructions. If a byte changes, the claim no
+   longer covers that file.
+2. **Generate the routine parts.** Tools turn the instructions into Lean and prove much of the step-by-step detail.
+3. **Prove what it means.** A person supplies the interesting part: what the function is supposed to compute, and why it
+   does.
+4. **Account for the real world.** The final claim covers runs that the operating system interrupts and resumes.
+
+Our aim is for step 2 to do nearly all the work, so that each new program is much cheaper to verify than the last.
+
+## See a result
+
+```lean
+import CertiFFI.Programs.Signer.Function.Card.EntryResult
+open CertiFFI.Programs.Signer.Runtime.EntryCard
+
+#check @comparatorResult
+#print axioms comparatorResult
+-- depends on axioms: [propext, Classical.choice, Quot.sound]
+```
+
+This is the comparison function's proof. It rests on Lean's three standard axioms, with nothing skipped. What it assumes
+about the machine appears in the statement itself.
+
+## Try it
+
+**One limitation first:** a full build currently works only on an NVIDIA GB10 (DGX Spark) running the kernel we pinned,
+because [OSWitness](https://github.com/CrocSwap/OSWitness) records facts from the machine it runs on. Making it portable
+is on our list.
+
+On a matching machine with Python 3.11 or later:
 
 ```sh
 git clone https://github.com/CrocSwap/CertiFFI.git
 cd CertiFFI
-python3 tools/fetch-inputs.py   # downloads + SHA-256-verifies ELFs, capture blobs, and Ubuntu kernel source into ~/.cache/certiffi-inputs
-python3 tools/prebuild.py       # generates and SHA-256-verifies the 528 derived Lean/TSV inputs before Lake resolves imports
+python3 tools/fetch-inputs.py
+lake env true
+python3 tools/prebuild.py
 lake build
 ```
 
-- Set `CF_INPUTS_DIR=/path/to/dir` (or `--cache-dir`) to customize the external inputs cache directory.
-- `lake build` automatically fetches the pinned `IsaWitness` and `OSWitness` commits from GitHub. For offline/local mirrors, configure Git URL rewriting before `lake build`:
-  ```sh
-  git config --global url."/path/to/local/IsaWitness".insteadOf "https://github.com/CrocSwap/IsaWitness.git"
-  git config --global url."/path/to/local/OSWitness".insteadOf "https://github.com/CrocSwap/OSWitness.git"
-  ```
+[Building and checking](docs/BUILDING.md) covers requirements, the Docker image, build times and the test suite.
 
+## What you still have to trust
 
-- **Note (while `CertiFFI` pins `OSWitness@v0.11`)**: `OSWitness@v0.11` predates the GitHub origin switch for its transitive `IsaWitness` dependency. Until `CertiFFI` bumps to `OSWitness >= v0.13`, run once before `lake build`:
-  ```sh
-  git config --global url."https://github.com/CrocSwap/IsaWitness.git".insteadOf "/home/doug/fleet/repos/IsaWitness"
-  ```
+- **Lean's proof checker** and its three standard axioms.
+- **The specification.** A proof shows that code matches its description. Someone still has to read the description and
+  agree that it says the right thing.
+- **The processor and operating system** behave as [IsaWitness](https://github.com/CrocSwap/IsaWitness) and
+  [OSWitness](https://github.com/CrocSwap/OSWitness) describe.
+- **For ECDSA, five facts about secp256k1**, such as "point addition is associative". They are backed by proofs in a
+  separate project, but CertiFFI doesn't recheck them, so here they count as assumptions.
 
-### Resource Expectations
+Constant-time results cover the path a program takes and the addresses it touches. They don't rule out leaks through
+power use, speculation or the chip's own prediction hardware.
 
-- **RAM:** >= 16 GiB (each Lean job uses `-M12288`, 12 GiB cap).
-- **Disk:** ~18 GiB (checkout, `.lake/packages/{IsaWitness,OSWitness}`, build artifacts, and `~/.cache/certiffi-inputs`).
-- **Build time:** ~5–15 min incremental (with `IsaWitness` and `OSWitness` already built); ~30–45 min cold on 20 cores (~60–90 min on 4 fast cores).
+## The bigger picture
 
-## Running the Gates
+CertiFFI is the top layer of three:
 
-Run the full admission gate suite **after `lake build`** and `python3 tools/fetch-inputs.py`:
+1. **[IsaWitness](https://github.com/CrocSwap/IsaWitness)** covers the processor: what each instruction does.
+2. **[OSWitness](https://github.com/CrocSwap/OSWitness)** covers the operating system: what Linux may do to a program
+   while it runs.
+3. **CertiFFI** covers the program: proofs that real compiled code does its job.
 
-```sh
-python3 tools/gates.py
-```
+To see how a function goes from binary to proof, read [Proving a function card](docs/design/card-pipeline.md).
 
-Every gate is enforcing and fails closed if any external input is missing (naming `python3 tools/fetch-inputs.py`). For static/text-only checks before `lake build`, pass `--no-semantic`.
+## License
+
+[Apache 2.0](LICENSE). Arm is a registered trademark of Arm Limited (or its subsidiaries or affiliates) in the US and/or
+elsewhere. NVIDIA and DGX Spark are trademarks of NVIDIA Corporation. CertiFFI is an independent project.

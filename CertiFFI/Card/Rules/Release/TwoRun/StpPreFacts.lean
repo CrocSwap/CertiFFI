@@ -24,9 +24,10 @@ set_option maxRecDepth 20000
 attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
 attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
 
+variable {allow : Nat → Prop}
 variable {pub : Nat → Prop} {va : BitVec 64} {s t : State}
 
-theorem starting (x : Fields) (h : Facts pub va s) : Facts pub va (start x s) := by
+theorem starting (x : Fields) (h : Facts pub va s allow) : Facts pub va (start x s) allow := by
   have r : (start x s).regs = (seen s).regs := KitTwoRunStep.skipState_regs _ _
   have m : (start x s).mem = (seen s).mem := skipState_mem _ _
   have a : LdpScope pub va (seen s) := ldpScope_see _ h.scope
@@ -38,7 +39,7 @@ theorem starting (x : Fields) (h : Facts pub va s) : Facts pub va (start x s) :=
     (h.dest.regs v.cfg rfl).regs w.cfg m, h.low,
     fun i hi => w.leaf _ (v.leaf _ (h.normal i hi)), h.align⟩
 
-theorem ready {x : Fields} (h : Facts pub (addr x s) s)
+theorem ready {x : Fields} (h : Facts pub (addr x s) s allow)
     (user : UserReady form s) (off : Debug.Off s) (bti : btiFault (seen s) = false) :
     Ready x s := by
   refine ⟨user,off,bti,h.scope.1.memPrem.lse2,h.align,?_⟩

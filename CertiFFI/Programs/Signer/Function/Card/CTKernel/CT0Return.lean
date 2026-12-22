@@ -98,7 +98,7 @@ private theorem chainVis (S : Nat → Point) (l : Nat)
     exact Visible.join (ih _) (Visible.short _ (Nat.le_of_eq (h l (by omega)).steps))
 
 private theorem wordsVis {i j : Nat} (h : Words c i n j p q) : Visible h.run.lock := by
-  rcases h with ⟨S, rfl, rfl, pc, next, step⟩
+  rcases h with ⟨S, rfl, rfl, pc, next, baseline, step⟩
   exact chainVis S n (fun a ha => ⟨(step a ha).one.lock, rfl⟩)
 
 private theorem loopVis (S : Nat → Point) (l : Nat)

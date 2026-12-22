@@ -23,18 +23,20 @@ attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
 
 /-- The auxiliary scope at zero supplies machine controls only. All translation and
 permission facts for the written bytes refer to the actual destination. -/
-structure Facts (pub : Nat → Prop) (va : BitVec 64) (len : Nat) (s : State) (alignment : Nat := len) : Prop where
+structure Facts (pub : Nat → Prop) (va : BitVec 64) (len : Nat) (s : State) (alignment : Nat := len)
+    (allow : Nat → Prop := fun pa => ¬ pub pa) : Prop where
   scope : LdpScope pub 0 s
   backed : DataMemoryBacked s
-  dest : Destination pub s va len
+  dest : WriteFootprint allow s va len
   low : va.toNat + len ≤ 2 ^ 55
   normal : ∀ i < len, NormalLeaf s (va + BitVec.ofNat 64 i)
   size : len = 1 ∨ len = 2 ∨ len = 4 ∨ len = 8 ∨ len = 16
   align : isAligned va alignment = true
 
+variable {allow : Nat → Prop}
 variable {len : Nat} {pub : Nat → Prop} {va : BitVec 64} {s t : State}
 
-theorem Facts.starting (x : Op) (h : Facts pub va len s) : Facts pub va len (start x s) := by
+theorem Facts.starting (x : Op) (h : Facts pub va len s len allow) : Facts pub va len (start x s) len allow := by
   let viewed := {s with regs := Register.SEE.set x.form.seeIndex s.regs}
   have r : (start x s).regs = viewed.regs := KitTwoRunStep.skipState_regs _ _
   have m : (start x s).mem = viewed.mem := skipState_mem _ _
@@ -47,7 +49,7 @@ theorem Facts.starting (x : Op) (h : Facts pub va len s) : Facts pub va len (sta
     (h.dest.regs v.cfg rfl).regs w.cfg m, h.low,
     fun i hi => w.leaf _ (v.leaf _ (h.normal i hi)), h.size, h.align⟩
 
-theorem Facts.write (h : Facts pub va len s) (tag : Bool) (D : AccessDescriptor) :
+theorem Facts.write (h : Facts pub va len s len allow) (tag : Bool) (D : AccessDescriptor) :
     WriteReady s va (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false tag D s.regs)
       len false false := by
   obtain ⟨c,I⟩ := inScope_of_ldpScope h.scope D
@@ -60,7 +62,7 @@ theorem Facts.write (h : Facts pub va len s) (tag : Bool) (D : AccessDescriptor)
   rw [e]
   rfl
 
-theorem Facts.ready {x : Op} (h : Facts pub (addr x s) (n x) s)
+theorem Facts.ready {x : Op} (h : Facts pub (addr x s) (n x) s (n x) allow)
     (user : UserReady x.form s) (off : Debug.Off s) (bti : btiFault (seen x s) = false) :
     Ready x s := by
   refine ⟨user,off,bti,h.align,?_⟩
@@ -70,11 +72,11 @@ theorem Facts.ready {x : Op} (h : Facts pub (addr x s) (n x) s)
   exact w
 
 theorem Facts.update {alignment : Nat} {c : Cfg} {pa : Nat} {upd : Option LeafUpdate}
-    (h : Facts pub va len s alignment) (hc : cfgAt s s.regs._PC = some c)
+    (h : Facts pub va len s alignment allow) (hc : cfgAt s s.regs._PC = some c)
     (ok : okResult (translate c (memOf s) fetchAccess s.regs._PC) = some (pa, upd))
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s) :
-    Facts pub va len { s with mem := applyUpdate c.ee s.mem upd } alignment := by
-  have dest : Destination pub { s with mem := applyUpdate c.ee s.mem upd } va len :=
+    Facts pub va len { s with mem := applyUpdate c.ee s.mem upd } alignment allow := by
+  have dest : WriteFootprint allow { s with mem := applyUpdate c.ee s.mem upd } va len :=
     h.dest.fetch (cfgAt_with_mem s _ ) hc ok rfl
   obtain ⟨alt,mem,eq⟩ : ∃ alt ∈ (translate c (memOf s) fetchAccess s.regs._PC).alts,
       alt.update = upd := by

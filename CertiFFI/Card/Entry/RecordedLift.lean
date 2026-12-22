@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Entry.RecordedLookup
-public import CertiFFI.Card.Walk.CalleeFrame
+public import CertiFFI.Card.Walk.TerminalRet
 
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.Recorded
@@ -69,6 +69,7 @@ theorem noData {pc : BitVec 64} {op : Listing.Op} {align : Nat}
 
 variable {pc target : BitVec 64} {align : Nat}
 
+/-- Internal RET to a code-backed continuation. Use stepReturn for E.ret. -/
 theorem stepRet (good : E.Safe) (det : CodeDet E.code) (site : RetSite E pc target)
     (start : At E pc a) (lr : a.regs.gpr[30] = target)
     (placed : plan pc = some (.ret retX30Fields,align)) :
@@ -102,7 +103,8 @@ theorem extend {localPlan : AccessPlan} (child : Recorded localPlan E P m b c)
   obtain ⟨inside,walk,op,width,pos,proof⟩ := each p mem
   exact ⟨inside,walk,op,width,placed _ _ pos,proof⟩
 
-/-- The child starts at the actual BL post-state and includes its own RET.
+/-- The child supplies the path from the BL post-state to the resume PC.
+The child proof must establish any required RET separately.
 The caller supplies only the prefix before BL. The returned record supports
 lookupWithWalk on both sides of the call, including repeated call sites. -/
 theorem call {w : BitVec 32} {imm : BitVec 26} {post : State → Prop}
@@ -117,6 +119,18 @@ theorem call {w : BitVec 32} {imm : BitVec 26} {post : State → Prop}
   obtain ⟨s,step,entry,bp,bl⟩ := stepBl (P := P) good det site start placed plain
   obtain ⟨t,run,resume,done,log⟩ := child s step entry bp
   exact ⟨t,step.append run,resume,done,(prior.append bl).append log⟩
+
+/-- Terminal RET X30 to the external return PC. No fetch at E.ret is needed. -/
+theorem stepReturn {s₀ : State} {v : StateSnap}
+    (good : E.Safe) (det : CodeDet E.code) (mem : E.code pc retX30Word)
+    (low : v.g[30].toNat < 2 ^ 55) (lr : v.g[30] = E.ret)
+    (start : At E pc a) (snap : atSnap s₀ v a)
+    (placed : plan pc = some (.ret retX30Fields,align)) :
+    ∃ b, Run E 1 a b ∧ b.regs._PC = E.ret ∧ atSnap s₀ v b ∧
+      Recorded plan E P 1 a b := by
+  obtain ⟨t,run,done,post⟩ := terminalRet good det mem low a start snap
+  exact ⟨t,run,done.trans lr,post,
+    noData (op := .ret retX30Fields) run det start mem placed (by decide) (by decide) rfl⟩
 
 end CertiFFI.Card.Entry.Recorded
 end

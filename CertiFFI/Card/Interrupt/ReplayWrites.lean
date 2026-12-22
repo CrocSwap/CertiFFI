@@ -17,7 +17,7 @@ def accessWrites : List Loc :=
 /-- Sampling is idle on replay. The static load/store footprint above
 also covers the unreachable sampling arm. -/
 def replayWrites : List Loc :=
-  BtiStep.seeFootprint ++ BtiStep.allGprs ++ LdstKit.spFp ++
+  BtiStep.seeFootprint ++ BtiStep.allGprs ++ LdstKit.spFp ++ [.pstate .DIT, .pstate .SSBS] ++
     [.nzcv,.field ._PC,.field .BTypeNext,.field .__BranchTaken,.field .Branchtypetaken,
      .bBool .SPESamplePreviousBranchAddressValid]
 

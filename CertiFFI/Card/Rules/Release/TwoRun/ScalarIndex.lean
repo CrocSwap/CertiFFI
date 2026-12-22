@@ -370,7 +370,8 @@ theorem decode [Reads.Facts] (events : WriteEvents)
     {x : Op} (hv : FormValid x.data Q V) (shape : Shape x (prog x)) {L : Lab} {I J : State → Prop}
     (ready : ∀ s, I s → Prepared x s)
     (load : ∀ s, I s → LoadReady L.pubMem (start x s))
-    (priv : ∀ s, I s → StoreFrame.Private L.pubMem (start x s) (addr x s) (n x))
+    (safe : ∀ s t, SLow ⟨L,I⟩ s t →
+      StoreFrame.Private L.pubMem (start x s) (addr x s) (n x) ∨ payload x s = payload x t)
     (pre : ∀ s t, SLow ⟨L,I⟩ s t → Low L (seen x s) (seen x t) ∧
       Agree sysReadsNs (seen x s).regs (seen x t).regs ∧
       WalkCongr.WalkRegsEqHDE (start x s).regs (start x t).regs ∧ addr x s = addr x t)
@@ -393,7 +394,7 @@ theorem decode [Reads.Facts] (events : WriteEvents)
     have wr := (ready t low.2.2).write D
     rw [← va, ← same] at wr right
     obtain ⟨obs,choice,occ,mem⟩ := calls events mid walk (load s low.2.1) (load t low.2.2)
-      (priv s low.2.1) ((ready s low.2.1).write D) wr rfl rfl (ready s low.2.1).align left right
+      (safe s t low) ((ready s low.2.1).write D) wr rfl rfl (ready s low.2.1).align left right
     have eu : (finish x s u).regs = postRegs x s := by unfold postRegs finish; simp only [ru]
     have ev : (finish x t v).regs = postRegs x t := by unfold postRegs finish; simp only [rv]
     unfold SPairAt

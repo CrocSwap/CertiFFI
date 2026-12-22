@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Walk.Continuation
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtEcdsaSignEnvelopeRegion
 public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.EnvelopeStep
 
@@ -36,6 +37,15 @@ structure Loop (t : StateSnap) (i : Nat) (u : StateSnap) : Prop where
   frame : ∀ q, 4096 ≤ (q - bot t).toNat → u.V q = t.V q
 
 variable {E : Env} {base : BitVec 64} {s₀ : State} {t u : StateSnap} {i : Nat}
+
+/-- The caller can always take its first step after the inner RET.
+This supplies lookahead only. The scrub still starts at word 8. -/
+theorem Image.advance (im : Image E base) :
+    Timed 1 E (pcAt base 8) (pcAt base 9) (fun _ => True) (fun _ => True) := by
+  apply Timed.ofSnapshots
+  intro s g sp V
+  exact ⟨_,block1Prefix E im.good im.det s base g sp none V im.code ⟨trivial⟩ 1
+    (by decide) (by decide)⟩
 
 theorem first (base : BitVec 64) (t : StateSnap) :
     Loop t 0 (block1_out base t.g t.sp t.fl t.V) := by

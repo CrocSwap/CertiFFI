@@ -178,7 +178,8 @@ def render(raw, stage):
              "--listings", str(Path(ct_tmp) / "listings.json"),
              "--out-dir", str(stage / "CertiFFI/Programs/Signer/Function/CTKernel/Gen"),
              "--dit-table", str(TOOLS / "ct_kernel" / "dit-narrow-signed-d2892.tsv"),
-             "--emit-blocks", "--table-segments", "--skip-unknown", "--no-facts"],
+             "--emit-blocks", "--table-segments", "--record-symbol", "ct_ecdsa_sign_envelope",
+             "--skip-unknown", "--no-facts"],
             check=True, stdout=subprocess.DEVNULL,
         )
         subprocess.run(

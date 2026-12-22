@@ -135,12 +135,16 @@ local notation "I₀" => (IsaWitness.Forms.Export.instance
   (V := IsaWitness.Release.Export.FormInventory.quiet))
 attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
 
-theorem preStore (events : StpWord.WriteEvents) (x : Fields) (sf : x.sf = 1#1)
+theorem preStoreWith {allow : Nat → Prop} {gate : StpWord.Gate}
+    (events : StpWord.GuardedEvents gate 16 8) (x : Fields) (sf : x.sf = 1#1)
     (good : ovST x = false) (rn : x.Rn.toNat = 31) (f : Nat → Bool)
     (sec : Nat → Prop) (r0 : Regs) (X : State → Prop)
     (a : ∀ s, X s → AluExtra s)
     (sp : ∀ s, X s → IsaWitness.Forms.Impl.LdstKit.spBad (seen s).regs = false)
-    (facts : ∀ s, X s → StpWord.Facts (fun p => ¬ sec p) (addr x s) s) :
+    (facts : ∀ s, X s → StpWord.Facts (fun p => ¬ sec p) (addr x s) s allow)
+    (grant : ∀ s t, SLow (kernelDLab f sec (data.encode x) r0 X) s t →
+      gate (fun p => ¬ sec p) (start x s) (addr x s) 16 ∧
+      (StoreFrame.Private (fun p => ¬ sec p) (start x s) (addr x s) 16 ∨ payload x s = payload x t)) :
     let D := kernelDLab f sec (data.encode x) r0 X
     SPairM eraseValue D D (kernelELab f sec (fun _ => True)) Eq
       (__DecodeExecute (real := Rat) .__A64 (data.encode x) : SailM Unit)
@@ -164,9 +168,7 @@ theorem preStore (events : StpWord.WriteEvents) (x : Fields) (sf : x.sf = 1#1)
       hs.1.off (btiFault_of_btype hs.1.btype _ rfl)
   · intro s hs
     exact (starting x (facts s hs.2.2)).scope.1
-  · intro s hs
-    have h := starting x (facts s hs.2.2)
-    exact h.dest.privatePlan h.normal
+  · exact grant
   · intro s t h
     have ag := agreeIndex form.seeIndex h.1.regs
     refine ⟨⟨ag,h.1.choice,h.1.occ,h.1.mem,trivial,trivial⟩,
@@ -186,6 +188,24 @@ theorem preStore (events : StpWord.WriteEvents) (x : Fields) (sf : x.sf = 1#1)
     rw [storeSP l x rn] at eq
     have hs := (loadInv_core r0).2.2.2.2 form.seeIndex s l
     exact ⟨endSP hs (addr x s) eq,trivial⟩
+
+theorem preStore (events : StpWord.WriteEvents) (x : Fields) (sf : x.sf = 1#1)
+    (good : ovST x = false) (rn : x.Rn.toNat = 31) (f : Nat → Bool)
+    (sec : Nat → Prop) (r0 : Regs) (X : State → Prop)
+    (a : ∀ s, X s → AluExtra s)
+    (sp : ∀ s, X s → IsaWitness.Forms.Impl.LdstKit.spBad (seen s).regs = false)
+    (facts : ∀ s, X s → StpWord.Facts (fun p => ¬ sec p) (addr x s) s) :
+    let D := kernelDLab f sec (data.encode x) r0 X
+    SPairM eraseValue D D (kernelELab f sec (fun _ => True)) Eq
+      (__DecodeExecute (real := Rat) .__A64 (data.encode x) : SailM Unit)
+      (__DecodeExecute (real := Rat) .__A64 (data.encode x)) ∧
+      ∀ s, D.sinv s → ∃ u, (__DecodeExecute (real := Rat) .__A64 (data.encode x) :
+        SailM Unit) s = .ok () u := by
+  refine preStoreWith events x sf good rn f sec r0 X a sp facts ?_
+  intro s t h
+  have ready := starting x (facts s h.2.1.2.2)
+  have priv := ready.dest.privatePlan ready.normal
+  exact ⟨priv, .inl priv⟩
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Stack
 end

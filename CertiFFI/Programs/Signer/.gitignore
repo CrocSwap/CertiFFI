@@ -367,3 +367,10 @@
 /Function/Runtime/SealWitness/Program/KernelSHAKeys.lean
 /Function/Runtime/SealWitness/Program/KernelGeneratorRows.lean
 /Function/Card/CTKernel/JointFunctional.lean
+/Function/Card/CTKernel/EnvelopeStopped.lean
+/Function/Card/CTKernel/EnvelopePlan.lean
+/Function/Card/CTKernel/EnvelopeReplay.lean
+/Function/Card/CTKernel/EnvelopeDispatch.lean
+/Function/Card/CTKernel/EnvelopePlanDispatch.lean
+/Function/Card/CTKernel/EnvelopeLinked.lean
+/Function/Card/CTKernel/EnvelopeResult.lean

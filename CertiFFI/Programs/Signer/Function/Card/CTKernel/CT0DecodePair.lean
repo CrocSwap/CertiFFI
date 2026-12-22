@@ -178,16 +178,18 @@ def store (x : StpOffset.Fields) : Rule (Op.stp x).encode :=
       auth := fun _ f _ _ _ cur phys v => storeAuth f x cur phys v.1 v.2.1 v.2.2.1 v.2.2.2 }
   else reject _
 
-def PushFacts (c : Context) (x : StpPre.Fields) (s : State) :=
+def PushFor (dest : Nat → Prop) (c : Context) (x : StpPre.Fields) (s : State) :=
   Core c s ∧ stackOK s.regs.SP_EL0 x.Rn ∧
-    StpWord.Facts (fun a => ¬ c.sec a) (StpPreWord.addr x s) s
+    StpWord.Facts (fun a => ¬ c.sec a) (StpPreWord.addr x s) s dest
+
+abbrev PushFacts (c : Context) := PushFor (fun a => ¬ ¬ c.sec a) c
 
 theorem pushObs {s t : State} (x : StpPre.Fields) (o : ObsKeep s t) :
     StpPreWord.addr x t = StpPreWord.addr x s := by
   unfold StpPreWord.addr StpPreWord.seen
   rw [KitLdpPost.baseVal_see,KitLdpPost.baseVal_see,CT0Pop.baseObs o]
 
-theorem pushFrame (c : Context) (x : StpPre.Fields) (w : BitVec 32) : Framed w (PushFacts c x) := by
+theorem pushFrameFor (dest : Nat → Prop) (c : Context) (x : StpPre.Fields) (w : BitVec 32) : Framed w (PushFor dest c x) := by
   constructor
   · intro s t h o m e wc
     have ax := extra_reg h.2.1 o m e wc
@@ -201,6 +203,9 @@ theorem pushFrame (c : Context) (x : StpPre.Fields) (w : BitVec 32) : Framed w (
     · rw [CT0Pop.spObs o]; exact h.2.2.1
     rw [pushObs x o]
     exact CT0Stp.fetch h.2.2.2 o a b m h.1 wc ax.2.2.2.1
+
+theorem pushFrame (c : Context) (x : StpPre.Fields) (w : BitVec 32) : Framed w (PushFacts c x) :=
+  pushFrameFor _ c x w
 
 def push (x : StpPre.Fields) : Rule (Op.stpPre x).encode :=
   if h : x.sf = 1#1 ∧ StpPre.ovST x = false ∧ x.Rn.toNat = 31 then

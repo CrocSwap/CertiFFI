@@ -108,7 +108,7 @@ theorem calls (events : WriteEvents) {L : Lab} {s t u v : State} {va : BitVec 64
     {acc : AccessDescriptor} {a b : BitVec (n * 8)}
     (lo : Low L s t) (walk : WalkCongr.WalkRegsEqHDE s.regs t.regs)
     (rs : LoadReady L.pubMem s) (rt : LoadReady L.pubMem t)
-    (priv : StoreFrame.Private L.pubMem s va n)
+    (safe : StoreFrame.Private L.pubMem s va n ∨ a = b)
     (ws : WriteReady s va acc n false false) (wt : WriteReady t va acc n false false)
     (gpr : acc.acctype = .AccessType_GPR)
     (plain : (acc.acqsc || acc.acqpc || acc.relsc) = false)
@@ -126,7 +126,7 @@ theorem calls (events : WriteEvents) {L : Lab} {s t u v : State} {va : BitVec 64
   have r' : (Mem.Call.writeP va n acc false b).run t = .ok () v := right
   exact ⟨obs, (StoreFrame.choice_after ws plain l').trans
     (lo.choice.trans (StoreFrame.choice_after wt plain r').symm),oc,
-    StoreFrame.mem_after lo walk rs.tables priv ws wt l' r'⟩
+    StoreFrame.mem_after lo walk rs.tables safe ws wt l' r'⟩
 
 def postRegs (x : Op) (s : State) := storeRegs (seen x s).regs
 
@@ -158,7 +158,7 @@ theorem decode [Reads.Facts] (events : WriteEvents)
     have wr := (ready t low.2.2).write D
     rw [← va, ← same] at wr right
     obtain ⟨obs,choice,occ,mem⟩ := calls events mid walk (load s low.2.1) (load t low.2.2)
-      (priv s low.2.1) ((ready s low.2.1).write D) wr rfl rfl (ready s low.2.1).align left right
+      (.inl (priv s low.2.1)) ((ready s low.2.1).write D) wr rfl rfl (ready s low.2.1).align left right
     have eu : (finish u).regs = postRegs x s := by unfold finish postRegs; simp only [ru]
     have ev : (finish v).regs = postRegs x t := by unfold finish postRegs; simp only [rv]
     unfold SPairAt

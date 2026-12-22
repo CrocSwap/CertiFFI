@@ -25,6 +25,26 @@ def Dispatch (plan : AccessPlan) :=
     plan p.pre.regs._PC = some (op,d) → Retired E P p op d →
     BranchWord op.encode ∨ SiteProof P p op.encode
 
+/-- The generator assigns alignment by word, even for repeated encodings.
+Only the direction from mapped PCs to certified words is needed here. -/
+theorem dispatchAt {plan : AccessPlan} {ls : List Listing.Text}
+    (align : Listing.Text → Nat → Nat)
+    (hit : ∀ pc op d, plan pc = some (op,d) →
+      ∃ l ∈ ls, ∃ k < l.count, op = l.op k ∧ d = align l k)
+    (all : ∀ l ∈ ls, Prefix l l.count (align l)) : Dispatch plan := by
+  intro E P p op d atPC recd
+  obtain ⟨l,mem,k,hk,rfl,rfl⟩ := hit _ _ _ atPC
+  exact all l mem k hk recd
+
+theorem dispatchPlanAt (c : Context) {ls : List Listing.Text}
+    {width : Listing.Text → Nat → Nat}
+    (all : ∀ l ∈ ls, Prefix l l.count (width l)) : Dispatch (planAt c width ls) := by
+  refine dispatchAt width ?_ all
+  intro pc op d hit
+  obtain ⟨l,mem,k,hk,_,eq⟩ := planAt_hit hit
+  obtain ⟨rfl,rfl⟩ := Prod.mk.inj eq
+  exact ⟨l,mem,k,hk,rfl,rfl⟩
+
 theorem dispatch (c : Context) {ls : List Listing.Text}
     (all : ∀ l ∈ ls, Prefix l l.count) : Dispatch (planFor c (fun _ => 8) ls) := by
   intro E P p op d atPC recd

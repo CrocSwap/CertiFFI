@@ -46,27 +46,38 @@ theorem DataStart.storeOk (h : DataStart P k p l s r a) (sp : SpanAt P v n n)
   exact (h.write sp (.ofFull pr) (.ofFull pa) sr sa (pairOfScalar ref) (pairOfScalar act)
     (fun _ _ => rfl)).mem
 
-theorem DataStart.loadPairOk (h : DataStart P k p l s r a) (sp : SpanAt P v 16 8)
-    (clean : Replay.CleanSpan p v 16)
-    (pr : Profile r v 16 x c) (pa : Profile a v 16 y d) (lr : DataLoadAcc x) (la : DataLoadAcc y)
+theorem SpanAt.pairAligned (sp : SpanAt P v n (readHalf n)) (w : n = 8 ∨ n = 16) :
+    isAligned v (n / 2) = true := by
+  have e : n / 2 = readHalf n := by have := halfBounds w; omega
+  simp [isAligned,e,sp.aligned]
+
+theorem SpanAt.pairW {al : Nat} (sp : SpanAt P v 8 al) (div : 4 ∣ al) :
+    SpanAt P v 8 (readHalf 8) :=
+  ⟨sp.low,Nat.mod_eq_zero_of_dvd (Nat.dvd_trans div (Nat.dvd_of_mod_eq_zero sp.aligned)),sp.covers⟩
+
+theorem DataStart.loadPairOk (h : DataStart P k p l s r a) (w : n = 8 ∨ n = 16)
+    (sp : SpanAt P v n (readHalf n))
+    (clean : Replay.CleanSpan p v n)
+    (pr : Profile r v n x c) (pa : Profile a v n y d) (lr : DataLoadAcc x) (la : DataLoadAcc y)
     (ur : (x.acqsc || x.acqpc || x.relsc) = false) (ua : (y.acqsc || y.acqpc || y.relsc) = false)
-    (ramR : RamReadP r c x v 16) (ramA : RamReadP a d y v 16) :
-    LoadPairOk (PairMem P p.pre s) x y v 16 r a := by
-  refine ⟨c,d,pr,pa,.inr rfl,lr,la,ur,ua,ramR,ramA,?_⟩
+    (ramR : RamReadP r c x v n) (ramA : RamReadP a d y v n) :
+    LoadPairOk (PairMem P p.pre s) x y v n r a := by
+  refine ⟨c,d,pr,pa,w,lr,la,ur,ua,ramR,ramA,?_⟩
   intro val fin valR finR act ref
-  have al : isAligned v (16 / 2) = true := by simp [isAligned,sp.aligned]
+  have al := sp.pairAligned w
   rw [al] at ref act
   obtain ⟨eq,next⟩ := h.read sp clean (.ofFull pr) (.ofFull pa) lr la ref act
   exact ⟨eq,next.mem⟩
 
-theorem DataStart.storePairOk (h : DataStart P k p l s r a) (sp : SpanAt P v 16 8)
-    (value : BitVec (16 * 8))
-    (pr : Profile r v 16 x c) (pa : Profile a v 16 y d) (sr : StoreAcc x) (sa : StoreAcc y)
-    (ramR : RamP r c x v 16) (ramA : RamP a d y v 16) :
-    StorePairOk (PairMem P p.pre s) x y v 16 value r a := by
-  refine ⟨c,d,pr,pa,.inr rfl,sr,sa,ramR,ramA,?_⟩
+theorem DataStart.storePairOk (h : DataStart P k p l s r a) (w : n = 8 ∨ n = 16)
+    (sp : SpanAt P v n (readHalf n))
+    (value : BitVec (n * 8))
+    (pr : Profile r v n x c) (pa : Profile a v n y d) (sr : StoreAcc x) (sa : StoreAcc y)
+    (ramR : RamP r c x v n) (ramA : RamP a d y v n) :
+    StorePairOk (PairMem P p.pre s) x y v n value r a := by
+  refine ⟨c,d,pr,pa,w,sr,sa,ramR,ramA,?_⟩
   intro fin finR act ref
-  have al : isAligned v (16 / 2) = true := by simp [isAligned,sp.aligned]
+  have al := sp.pairAligned w
   rw [al] at ref act
   exact (h.write sp (.ofFull pr) (.ofFull pa) sr sa ref act (fun _ _ => rfl)).mem
 

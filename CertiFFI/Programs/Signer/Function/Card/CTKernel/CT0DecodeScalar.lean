@@ -104,11 +104,14 @@ def indexedRead (x : ScalarIndex.Op)
     refine ⟨⟨wc,wb,ex,sp,?_,b.H.hdataBacked,lo,rd,size,al,cur.sep⟩,fr⟩
     exact TwoRunLdpScope.ldpScope_of_ready fr b.H p.enc 0 (by decide) (by decide)
 
-def WriteExtra (allow : BitVec 64 → Prop) (c : Context) (x : ScalarIndex.Op) (bytes alignment : Nat) (s : State) :=
+def WriteFor (dest : Nat → Prop) (allow : BitVec 64 → Prop) (c : Context) (x : ScalarIndex.Op) (bytes alignment : Nat) (s : State) :=
   Core c s ∧ stackOK s.regs.SP_EL0 x.rn ∧
-    allow (addr x s) ∧ ScalarStore.Facts (fun a => ¬ c.sec a) (addr x s) bytes s alignment
+    allow (addr x s) ∧ ScalarStore.Facts (fun a => ¬ c.sec a) (addr x s) bytes s alignment dest
 
-theorem writeFrame (allow : BitVec 64 → Prop) (c : Context) (x : ScalarIndex.Op) (bytes alignment : Nat) (w : BitVec 32) : Framed w (WriteExtra allow c x bytes alignment) := by
+abbrev WriteExtra (allow : BitVec 64 → Prop) (c : Context) :=
+  WriteFor (fun a => ¬ ¬ c.sec a) allow c
+
+theorem writeFrameFor (dest : Nat → Prop) (allow : BitVec 64 → Prop) (c : Context) (x : ScalarIndex.Op) (bytes alignment : Nat) (w : BitVec 32) : Framed w (WriteFor dest allow c x bytes alignment) := by
   constructor
   · intro s t h o m e wc
     have ax := extra_reg h.2.1 o m e wc
@@ -124,6 +127,10 @@ theorem writeFrame (allow : BitVec 64 → Prop) (c : Context) (x : ScalarIndex.O
     rw [addrObs x o]
     refine ⟨h.2.2.2.1,?_⟩
     exact CT0Scalar.fetch h.2.2.2.2 o a b m h.1 wc ax.2.2.2.1
+
+theorem writeFrame (allow : BitVec 64 → Prop) (c : Context) (x : ScalarIndex.Op)
+    (bytes alignment : Nat) (w : BitVec 32) : Framed w (WriteExtra allow c x bytes alignment) :=
+  writeFrameFor _ allow c x bytes alignment w
 
 def writeRule (allow : BitVec 64 → Prop) (x : ScalarIndex.Op) (bytes alignment : Nat)
     (size : bytes = 1 ∨ bytes = 4 ∨ bytes = 8 ∨ bytes = 16)

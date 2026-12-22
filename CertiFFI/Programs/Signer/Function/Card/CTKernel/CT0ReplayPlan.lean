@@ -17,16 +17,18 @@ open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Entry
 open IsaWitness.Std OSWitness.Machine
 set_option autoImplicit false
 
-def Replayable (op : Listing.Op) :=
-  ∀ {E : Env} {P : VA → Prop} {p : RunStep}, Retired E P p op 8 →
+def Replayable (op : Listing.Op) (d : Nat := 8) :=
+  ∀ {E : Env} {P : VA → Prop} {p : RunStep}, Retired E P p op d →
     BranchWord op.encode ∨ SiteProof P p op.encode
 
-def Prefix (l : Listing.Text) (n : Nat) := ∀ k < n, Replayable (l.op k)
+def Prefix (l : Listing.Text) (n : Nat) (align : Nat → Nat := fun _ => 8) :=
+  ∀ k < n, Replayable (l.op k) (align k)
 
-theorem empty (l : Listing.Text) : Prefix l 0 := fun k h => False.elim (Nat.not_lt_zero k h)
+theorem empty (l : Listing.Text) (align : Nat → Nat) : Prefix l 0 align := fun k h => False.elim (Nat.not_lt_zero k h)
 
 theorem snoc {l : Listing.Text} {n : Nat}
-    (last : Replayable (l.op n)) (prev : Prefix l n) : Prefix l (n+1) := by
+    {align : Nat → Nat} (last : Replayable (l.op n) (align n))
+    (prev : Prefix l n align) : Prefix l (n+1) align := by
   intro k hk
   rcases Nat.eq_or_lt_of_le (Nat.le_of_lt_succ hk) with rfl|lt
   · exact last
@@ -44,7 +46,7 @@ open IsaWitness.Forms.Impl.Forms.Conditional
 open Lean Meta Elab Tactic
 
 elab "replay_row" : tactic => withMainContext do
-  let_expr Replayable op := (← getMainTarget) | throwError "expected Replayable"
+  let_expr Replayable op _ := (← getMainTarget) | throwError "expected Replayable"
   let tag := (← withTransparency .all (whnf op)).getAppFn.constName?.getD .anonymous
   match tag with
   | ``Listing.Op.csinc | ``Listing.Op.csel | ``Listing.Op.csinv =>
@@ -80,24 +82,31 @@ elab "replay_row" : tactic => withMainContext do
       all_goals apply ReadyAt.idleSample kit
       all_goals first | decide +kernel | exact idle)))
   | ``Listing.Op.cbz => evalTactic (← `(tactic| exact fun _ => .inl (.compare (by decide +kernel))))
+  | ``Listing.Op.jump => evalTactic (← `(tactic| exact fun _ => .inl (.jump (by decide +kernel))))
   | ``Listing.Op.bl => evalTactic (← `(tactic| exact fun _ => .inl (.link (by decide +kernel))))
   | ``Listing.Op.ret => evalTactic (← `(tactic| exact fun _ => .inl (.ret (by decide +kernel))))
   | ``Listing.Op.condBranch => evalTactic (← `(tactic| exact fun _ => .inl (.cond (by decide +kernel))))
   | ``Listing.Op.stpPre => evalTactic (← `(tactic| (intro E P p recd; right; stp_pre_site recd)))
   | ``Listing.Op.ldpPost => evalTactic (← `(tactic| (intro E P p recd; right; ldp_post_site recd)))
-  | ``Listing.Op.ldp | ``Listing.Op.stp | ``Listing.Op.ldrU | ``Listing.Op.strU =>
+  | ``Listing.Op.ldp | ``Listing.Op.stp | ``Listing.Op.ldrU | ``Listing.Op.strU
+  | ``Listing.Op.ldrPost | ``Listing.Op.strPost | ``Listing.Op.ldur | ``Listing.Op.stpPost
+  | ``Listing.Op.ldrbU | ``Listing.Op.strbU | ``Listing.Op.ldrbPost | ``Listing.Op.strbPost =>
     evalTactic (← `(tactic| (
       intro E P p recd
       right
       intro m a rel stop R ok h _
-      have valid := (show CertiFFI.Card.Entry.Access.Valid E P p _ 8 from recd.access)
+      have valid := (show CertiFFI.Card.Entry.Access.Valid E P p _ _ from recd.access)
       have span := valid.span
       memory_site h, span, (show CertiFFI.Card.Entry.Access.Read _ _ _ from valid.permission).clean
       all_goals first
         | exact alignedStack (valid.stack rfl)
         | change CertiFFI.Card.Walk.OpStep.baseOf m.regs.gpr m.regs.SP_EL0 _ + _ = _
           rw [h.gpr,h.sp]
-          <;> rfl)))
+          <;> rfl
+        | try simp only [Bool.not_true,Bool.false_eq_true,↓reduceIte]
+          change CertiFFI.Card.Walk.OpStep.baseOf m.regs.gpr m.regs.SP_EL0 _ = _
+          rw [h.gpr,h.sp]
+          <;> exact (BitVec.add_zero _).symm)))
   | _ =>
     evalTactic (← `(tactic| (
       intro E P p _
@@ -110,12 +119,12 @@ elab "replay_row" : tactic => withMainContext do
       register_site kit, sub, bt)))
 
 elab "replay_prefix" : tactic => withMainContext do
-  let_expr Prefix _ count := (← getMainTarget) | throwError "expected Prefix"
+  let_expr Prefix _ count _ := (← getMainTarget) | throwError "expected Prefix"
   let n ← closedNat count
   for i in [:n] do
     let k := Syntax.mkNumLit (toString (n - 1 - i))
     evalTactic (← `(tactic| (refine snoc (n := $k) ?_ ?_; focus replay_row)))
-  evalTactic (← `(tactic| exact empty _))
+  evalTactic (← `(tactic| exact empty _ _))
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ReplayPlan
 end

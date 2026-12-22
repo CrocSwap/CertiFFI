@@ -64,11 +64,14 @@ theorem execute {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → 
   rw [Decode.decodeExecute_eq_of_noSee _ s h.off (by rw [dec,out]; trivial)]
   exact dec.trans out
 
-/-- The observable portion of a successful private pair write at the memory-call boundary. -/
-def LaneEvents (len alignment : Nat) : Prop :=
+abbrev Gate := (Nat → Prop) → State → BitVec 64 → Nat → Prop
+
+/-- The event proof may require a private plan relative to a subset of public bytes.
+Public memory agreement is proved separately from this event condition. -/
+def GuardedEvents (gate : Gate) (len alignment : Nat) : Prop :=
   ∀ {L : Lab} {s t : State} {va : BitVec 64} {acc : AccessDescriptor},
     Low L s t → WalkCongr.WalkRegsEqHDE s.regs t.regs →
-    LoadReady L.pubMem s → LoadReady L.pubMem t → StoreFrame.Private L.pubMem s va len →
+    LoadReady L.pubMem s → LoadReady L.pubMem t → gate L.pubMem s va len →
     WriteReady s va acc len true false → WriteReady t va acc len true false →
     acc.acctype = .AccessType_GPR → (acc.acqsc || acc.acqpc || acc.relsc) = false →
     isAligned va alignment = true → ∀ a b : BitVec (len * 8),
@@ -76,8 +79,32 @@ def LaneEvents (len alignment : Nat) : Prop :=
       (Mem.Call.writeP va len acc true b).run t = .ok () y ∧
       x.choiceOcc = y.choiceOcc ∧ SameObs eraseValue s x t y
 
+abbrev LaneEvents := GuardedEvents StoreFrame.Private
 abbrev EventsAt (len : Nat) := LaneEvents len 8
 abbrev WriteEvents := EventsAt 16
+
+theorem callsWith {gate : Gate} {len alignment : Nat} (events : GuardedEvents gate len alignment) {L : Lab} {s t u v : State} {va : BitVec 64}
+    {acc : AccessDescriptor} {a b : BitVec (len * 8)}
+    (lo : Low L s t) (walk : WalkCongr.WalkRegsEqHDE s.regs t.regs)
+    (rs : LoadReady L.pubMem s) (rt : LoadReady L.pubMem t)
+    (eventOK : gate L.pubMem s va len)
+    (safe : StoreFrame.Private L.pubMem s va len ∨ a = b)
+    (ws : WriteReady s va acc len true false) (wt : WriteReady t va acc len true false)
+    (gpr : acc.acctype = .AccessType_GPR)
+    (plain : (acc.acqsc || acc.acqpc || acc.relsc) = false)
+    (al : isAligned va alignment = true)
+    (left : (Mem.Call.writeP va len acc true a).run s = .ok () u)
+    (right : (Mem.Call.writeP va len acc true b).run t = .ok () v) :
+    SameObs eraseValue s u t v ∧ u.choiceState = v.choiceState ∧ u.choiceOcc = v.choiceOcc ∧
+    ∀ p, L.pubMem p → u.mem.get? p = v.mem.get? p := by
+  obtain ⟨_,_,l,r,oc,obs⟩ := events lo walk rs rt eventOK ws wt gpr plain al a b
+  rw [left] at l
+  rw [right] at r
+  cases l
+  cases r
+  exact ⟨obs, (StoreFrame.choice_after ws plain left).trans
+    (lo.choice.trans (StoreFrame.choice_after wt plain right).symm),oc,
+    StoreFrame.mem_after lo walk rs.tables safe ws wt left right⟩
 
 theorem calls {len alignment : Nat} (events : LaneEvents len alignment) {L : Lab} {s t u v : State} {va : BitVec 64}
     {acc : AccessDescriptor} {a b : BitVec (len * 8)}
@@ -91,15 +118,8 @@ theorem calls {len alignment : Nat} (events : LaneEvents len alignment) {L : Lab
     (left : (Mem.Call.writeP va len acc true a).run s = .ok () u)
     (right : (Mem.Call.writeP va len acc true b).run t = .ok () v) :
     SameObs eraseValue s u t v ∧ u.choiceState = v.choiceState ∧ u.choiceOcc = v.choiceOcc ∧
-    ∀ p, L.pubMem p → u.mem.get? p = v.mem.get? p := by
-  obtain ⟨_,_,l,r,oc,obs⟩ := events lo walk rs rt priv ws wt gpr plain al a b
-  rw [left] at l
-  rw [right] at r
-  cases l
-  cases r
-  exact ⟨obs, (StoreFrame.choice_after ws plain left).trans
-    (lo.choice.trans (StoreFrame.choice_after wt plain right).symm),oc,
-    StoreFrame.mem_after lo walk rs.tables priv ws wt left right⟩
+    ∀ p, L.pubMem p → u.mem.get? p = v.mem.get? p :=
+  callsWith events lo walk rs rt priv (.inl priv) ws wt gpr plain al left right
 
 open IsaWitness.Forms.TwoRun
 open IsaWitness.ModelIface.ModelFacts.Kit.LoadStore

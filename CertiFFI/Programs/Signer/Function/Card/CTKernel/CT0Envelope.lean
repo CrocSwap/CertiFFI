@@ -9,6 +9,7 @@ RET and is classified by CT1 but does not retire on this path. -/
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Envelope
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen
 open CtEcdsaSignEnvelope CertiFFI.Card.Walk
+open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.TwoRun IsaWitness.Std.Cycle IsaWitness.Std.Leak
 open IsaWitness.Release.Export.FormInventory (fullInventory)
 open CertiFFI.Card.Walk.CT0Step CertiFFI.Card.Walk.RegionRelLoop CT0Route
@@ -50,7 +51,10 @@ structure Words (c : Context) (i len dest : Nat) (p q : Point) where
   finish : S len = q
   pc : ∀ a, a < len → At (S a) (c.pc listing (i+a))
   next : At q (c.pc listing dest)
-  step : ∀ a, a < len → Word c (words (i+a)) (S a) (S (a+1))
+  /-- DIT and SSBS updates can change the walk baseline. The label, memory
+  policy, return PC and code placement are unchanged. -/
+  baseline : Nat → Regs
+  step : ∀ a, a < len → Word {c with r0 := baseline a} (words (i+a)) (S a) (S (a+1))
 
 def Words.run {i dest : Nat} (h : Words c i n dest p q) : Exact c n p q := by
   have z := Exact.chain (c := c) h.S n fun a ha => ⟨(h.step a ha).one.lock, rfl⟩
@@ -91,7 +95,8 @@ structure Inputs (c : Context) (p entry resume q : Point) where
   first : Point
   last : Point
   prologue : Words c 0 7 7 p site
-  bl : CT0Route.Call c listing 7 CtEcdsaSignInner.listing site entry
+  callBaseline : Regs
+  bl : CT0Route.Call {c with r0 := callBaseline} listing 7 CtEcdsaSignInner.listing site entry
   setup : Words c 8 3 11 resume first
   scrub : Scrub c first last
   epilogue : Words c 14 27 count last q

@@ -79,5 +79,32 @@ theorem liveForm (ev : RowEvidence P p w) (row : FullResidue entry P p w)
   obtain ⟨_,_,reach⟩ := reaches
   exact liveInput pre.1 pre.2 (pre.1.2.interrupt ev.bt).save fr got reach run low
 
+/-- A system visit supplies only the exact instruction encoding. Derive its
+decoder success at every reached input from the launch controls. -/
+theorem liveSystemForm {code : CertiFFI.Card.Walk.Text}
+    (chip : CoreMatches (GB10.core i) entry.regs)
+    (ref : Reference P p w) (clean : CleanSpan p p.pre.regs._PC 4)
+    (cur : CertiFFI.Card.Walk.Cursor code p.pre p.pre.regs._PC w)
+    (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20)
+    (word : ∃ op : CertiFFI.Card.Walk.SysOp, w = op.word) :
+    CertiFFI.Card.Interrupt.Form P
+      (EntryY.Config (TagClosed P) tid (entryControls (MachineProfile entry))) k p := by
+  intro pre
+  apply liveForm _ (.inr word) chip pre
+  unfold EntryY.Config at pre
+  rw [ite_eq_left ref.el] at pre
+  refine ⟨ref,clean,cur.bt,cur.ready.next,plain,
+    IsaWitness.Release.Export.FormInventory.fullInventory,fun _ _ h => h,cur.ready.start,
+    cur.ready.endedOfSuccess ?_ ref.cycle ref.elPost⟩
+  obtain ⟨op,rfl⟩ := word
+  obtain ⟨_,_,_,start⟩ := cur.ready.start
+  have fetch := SvebM1b.reachFetchHyp start.H
+  intro f a drawn reach
+  have bt : a.regs.PSTATE.BTYPE = 0#2 := by
+    rw [(reachFrame fetch reach).pstate]
+    exact cur.bt
+  obtain ⟨b,ok,_⟩ := op.decode (systemInput chip pre.1.2.replay.1 fetch reach bt)
+  exact ⟨b,ok⟩
+
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end

@@ -1,7 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.ReplayWrites
-public import CertiFFI.Card.Interrupt.Calls
+public import CertiFFI.Card.Interrupt.PairHandlers
+public import CertiFFI.Card.Interrupt.ReferenceCalls
 public import CertiFFI.Card.Interrupt.Fault
 public import CertiFFI.Card.Interrupt.Crossing
 
@@ -23,47 +24,54 @@ set_option maxRecDepth 24000
 variable {P : VA → Prop} {k l : LinuxK} {p : RunStep} {s m b r a : State}
   {c d : Cfg} {obs W : List Loc} {see : Int}
 
-structure CallPair (P : VA → Prop) (k : LinuxK) (p : RunStep) (l : LinuxK)
-    (s m b : State) (c d : Cfg) : Prop where
-  initial : DataStart P k p l s m b
-  ref : CallFacts P m c
-  act : CallFacts P b d
+theorem DataStart.readResult {v : VA} {n al : Nat} {u t : State} {x y : BitVec (n * 8)}
+    (h : DataStart P k p l s r a) (sp : SpanAt P v n al) (clean : Replay.CleanSpan p v n)
+    (left : ReadPack r v n x) (right : ReadPack a v n y)
+    (pr : ReadPrefix r u) (pa : ReadPrefix a t) :
+    x = y ∧ PairMem P p.pre s u.mem t.mem := by
+  constructor
+  · apply SvebM1b.eq_of_bytes
+    intro j hj
+    obtain ⟨q,px,bx⟩ := left j hj
+    obtain ⟨z,py,by'⟩ := right j hj
+    have eq := h.mem.clean h.left h.right h.start h.cr h.ca (sp.covers j hj)
+      (sp.small hj) (clean j hj) px py
+    exact Option.some.inj (bx.symm.trans (eq.trans by'))
+  · refine (h.advance pr.walk pa.walk ?_ ?_).mem
+    · rintro q ⟨w,lo,tr⟩ diff
+      exact (diff (pr.unchanged q ⟨w,lo,(h.refWalk.translated_iff w q).mpr tr⟩).symm).elim
+    · rintro q ⟨w,lo,tr⟩ diff
+      exact (diff (pa.unchanged q ⟨w,lo,(h.actWalk.translated_iff w q).mpr tr⟩).symm).elim
 
-def CallFault (P : VA → Prop) (s ref b r last a : State) (e : exception) (t : State) : Prop :=
-  (∃ i, a.regs = Register.SEE.set i b.regs) ∧ Fault P s ref r last a e t
 
-theorem liftFault {last t : State} {e : exception}
-    (i : Replay.Inputs m.mem b.mem (Register.SEE.set see b.regs) r a)
-    (f : Replay.TailStop (Fault P s p.pre) r last a e t) :
-    Replay.TailStop (CallFault P s p.pre b) r last a e t :=
-  fun z eq => ⟨⟨see,i.regs⟩,f z eq⟩
-
-private theorem cfgSee {u z : State} (g : z.regs = Register.SEE.set see u.regs) :
-    ∀ v, cfgAt z v = cfgAt u v := fun v =>
-  (IsaWitness.Std.Translate.Proof.cfgAt_regs_only
-    (IsaWitness.Std.Kit.Closure.WKeep.W Register.SEE see u) z v g).trans
-    (IsaWitness.Std.UserView.SeeScope.cfgAt_See u see v)
-
-theorem CallPair.atCall (h : CallPair P k p l s m b c d)
-    (g : r.regs = Register.SEE.set see m.regs)
-    (i : Replay.Inputs m.mem b.mem (Register.SEE.set see b.regs) r a)
-    (rel : Related obs W m.regs b.regs (PairMem P p.pre s) r a) :
-    DataStart P k p l s r a ∧ CallFacts P r c ∧ CallFacts P a d :=
-  ⟨⟨h.initial.start,h.initial.left,h.initial.right,h.initial.refTables,h.initial.actTables,
-    fun v => (cfgSee g v).trans (h.initial.cr v),
-    fun v => (cfgSee i.regs v).trans (h.initial.ca v),rel.2⟩,
-    h.ref.atCall see g i.left,h.act.atCall see i.regs i.right⟩
-
-theorem DataStart.storePairWOk {v : VA} {x y : ArmFull.AccessDescriptor}
-    (h : DataStart P k p l s r a) (sp : SpanAt P v 8 8) (value : BitVec (8 * 8))
-    (pr : Profile r v 8 x c) (pa : Profile a v 8 y d) (sr : StoreAcc x) (sa : StoreAcc y)
-    (ramR : RamP r c x v 8) (ramA : RamP a d y v 8) :
-    StorePairOk (PairMem P p.pre s) x y v 8 value r a := by
-  refine ⟨c,d,pr,pa,.inl rfl,sr,sa,ramR,ramA,?_⟩
-  intro fin finR act ref
-  have al : isAligned v (8 / 2) = true := sp.half
-  rw [al] at ref act
-  exact (h.write sp (.ofFull pr) (.ofFull pa) sr sa ref act (fun _ _ => rfl)).mem
+theorem CallPair.unaligned (h : CallPair P k p l s m b c d)
+    {v : VA} {n al : Nat} (sp : SpanAt P v n al) (clean : Replay.CleanSpan p v n)
+    (call : AccessDescriptor → IsaWitness.Std.Mem.Call (BitVec (n * 8)))
+    (node : ∀ {z cfg}, CallFacts P z cfg → ∀ tc D,
+      let acc := accGPR0 .MemOp_LOAD false false tc D z.regs
+      ReadOutcome z cfg acc v n (call acc))
+    (tc : Bool) (dr da : AccessDescriptor) :
+    Handler P p s m b obs see .MemOp_LOAD tc dr da call := by
+  intro r a x u g inp rel run
+  obtain ⟨data,left,right⟩ := h.atCall g inp rel
+  have ref := node left tc dr
+  have act := node right tc da
+  dsimp only at ref act
+  rw [g] at ref
+  rw [inp.regs] at act
+  rcases ref with ⟨val,last,ok,bytes,pr⟩ | ⟨_,bad,_⟩
+  · rw [run] at ok
+    cases ok
+    rcases act with ⟨y,t,eq,other,pa⟩ | ⟨t,err,mid,flag,addr,prior,abort⟩
+    · obtain ⟨rfl,mem⟩ := data.readResult sp clean bytes other pr pa
+      exact .inl ⟨t,eq,rel.regs pr.regs pa.regs mem⟩
+    · refine .inr ⟨_,t,err,liftFault inp ?_⟩
+      intro final _
+      refine ⟨rfl,mid,d,_,addr,flag,abort,.inr rfl,prior.regs,prior.walk,?_⟩
+      rintro q ⟨w,lo,tr⟩ diff
+      exact (diff (prior.unchanged q ⟨w,lo,(data.actWalk.translated_iff w q).mpr tr⟩).symm).elim
+  · rw [run] at bad
+    cases bad
 
 variable [IsaWitness.ModelIface.Step.S3SyncEnd.Facts]
   [IsaWitness.ModelIface.Arch.UserEntryFlags.Facts] [IsaWitness.ModelIface.Arch.UserEntryVlow.Facts]
@@ -110,81 +118,17 @@ theorem CallPair.calls (h : CallPair P k p l s m b c d) (see : Int) (op : MemOp)
     · intro r last a t ca g i _ abort
       rw [sp.scalarAligned size] at abort
       exact liftFault i (Fault.first abort)
-  | @storePairW v value sp =>
-    apply pairedWriteP
-    · intro r a g i rel
-      obtain ⟨data,left,right⟩ := h.atCall g i rel
-      obtain ⟨pr,ramR⟩ := left.storePairW sp tc dr
-      obtain ⟨pa,ramA⟩ := right.storePairW sp tc da
-      rw [g] at pr ramR
-      rw [i.regs] at pa ramA
-      exact data.storePairWOk sp value pr pa
-        (accGPR0_store false tc dr _) (accGPR0_store false tc da _)
-        ramR ramA
-    · intro r last a t ca g i _ abort
-      rw [sp.half] at abort
-      exact liftFault i (Fault.first abort)
-  | @loadPair v sp clean =>
-    by_cases q : inQuantity16 v 16
-    · apply pairedReadP
-      · intro r a g i rel
-        obtain ⟨data,left,right⟩ := h.atCall g i rel
-        obtain ⟨pr,ramR⟩ := left.loadPairIn sp q tc dr
-        obtain ⟨pa,ramA⟩ := right.loadPairIn sp q tc da
-        rw [g] at pr ramR
-        rw [i.regs] at pa ramA
-        exact data.loadPairOk sp clean pr pa
-          (accGPR0_load false tc dr _) (accGPR0_load false tc da _)
-          (accGPR0_unordered _ false tc dr _) (accGPR0_unordered _ false tc da _)
-          ramR ramA
-      · intro r last a t ca g i _ abort
-        rw [show isAligned v (16 / 2) = true from sp.alignedAt] at abort
-        exact liftFault i (Fault.first abort)
-    · apply pairedReadX
-      · intro r a g i rel
-        obtain ⟨data,left,right⟩ := h.atCall g i rel
-        obtain ⟨pr,ramR⟩ := left.loadPairCross sp q tc dr
-        obtain ⟨pa,ramA⟩ := right.loadPairCross sp q tc da
-        rw [g] at pr ramR
-        rw [i.regs] at pa ramA
-        exact data.loadCrossOk sp clean pr pa
-          (accGPR0_load false tc dr _) (accGPR0_load false tc da _)
-          ramR ramA
-      · intro r last a t ca g i _ abort
-        exact liftFault i (Fault.first abort)
-      · intro r last a t cr ca low high actual ir ia g i rel pr pa _ _ a0 abort
-        exact liftFault i ((h.atCall g i rel).1.readFault pa a0 abort)
-  | @storePair v value sp =>
-    by_cases q : inQuantity16 v 16
-    · apply pairedWriteP
-      · intro r a g i rel
-        obtain ⟨data,left,right⟩ := h.atCall g i rel
-        obtain ⟨pr,ramR⟩ := left.storePairIn sp q tc dr
-        obtain ⟨pa,ramA⟩ := right.storePairIn sp q tc da
-        rw [g] at pr ramR
-        rw [i.regs] at pa ramA
-        exact data.storePairOk sp value pr pa
-          (accGPR0_store false tc dr _) (accGPR0_store false tc da _)
-          ramR ramA
-      · intro r last a t ca g i _ abort
-        rw [show isAligned v (16 / 2) = true from sp.alignedAt] at abort
-        exact liftFault i (Fault.first abort)
-    · apply pairedWriteX
-      · intro r a g i rel
-        obtain ⟨data,left,right⟩ := h.atCall g i rel
-        obtain ⟨pr,ramR⟩ := left.storePairCross sp q tc dr
-        obtain ⟨pa,ramA⟩ := right.storePairCross sp q tc da
-        rw [g] at pr ramR
-        rw [i.regs] at pa ramA
-        exact data.storeCrossOk sp pr pa
-          (accGPR0_store false tc dr _) (accGPR0_store false tc da _)
-          ramR ramA
-      · intro r last a t ca g i _ abort
-        exact liftFault i (Fault.first abort)
-      · intro r last a t cr ca low high actual ir ia g i rel pr pa lo _ act r0 r1 a0 abort
-        exact liftFault i ((h.atCall g i rel).1.writeFault sp pr pa
-          (accGPR0_store false tc dr _) (accGPR0_store false tc da _) r0 r1 a0
-          (fun j hj => (act j hj).trans (lo j hj).symm) abort)
+  | load4 sp clean =>
+    exact h.unaligned sp clean _ (fun f => f.word sp) tc dr da
+  | @loadPairAny va _ sp clean =>
+    by_cases eq : va.toNat % 8 = 0
+    · exact h.loadPair (.inr rfl) ⟨sp.low,eq,sp.covers⟩ clean tc dr da
+    · exact h.unaligned sp clean _ (fun f => f.misalignedPair sp eq) tc dr da
+  | storePairW value sp => exact h.storePair (.inl rfl) (sp.pairW (by decide)) value tc dr da
+  | storePairWAt value sp div => exact h.storePair (.inl rfl) (sp.pairW div) value tc dr da
+  | loadPairW sp div clean => exact h.loadPair (.inl rfl) (sp.pairW div) clean tc dr da
+  | loadPair sp clean => exact h.loadPair (.inr rfl) sp clean tc dr da
+  | storePair value sp => exact h.storePair (.inr rfl) sp value tc dr da
 
 end CertiFFI.Card.Interrupt
 end

@@ -6,7 +6,7 @@ public import CertiFFI.Card.Rules.Release.Export.KitStpExact
 /-! Exact execution of pre-indexed STP, including the state entering the memory call. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.StpPreWord
-open StpWord (WriteEvents calls)
+open StpWord (Gate GuardedEvents callsWith)
 open IsaWitness.Release.TwoRun
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.TwoRun IsaWitness.Std.Translate
@@ -69,14 +69,15 @@ open IsaWitness.Forms.TwoRun IsaWitness.ModelIface.ModelFacts.Kit.LoadStore
 
 def postRegs (x : Fields) (s : State) := stpRegs x.Rn true (addr x s) (seen s).regs
 
-theorem decode [Reads.Facts] (events : WriteEvents)
+theorem decode [Reads.Facts] {gate : Gate} (events : GuardedEvents gate 16 8)
     {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
     (hv : FormValid data Q V) {x : Fields} (sf : x.sf = 1#1) (good : ovST x = false)
     {L : Lab} {I J : State → Prop}
     (sp : ∀ s, I s → x.Rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad (seen s).regs = false)
     (ready : ∀ s, I s → Ready x s)
     (load : ∀ s, I s → LoadReady L.pubMem (start x s))
-    (priv : ∀ s, I s → StoreFrame.Private L.pubMem (start x s) (addr x s) 16)
+    (grant : ∀ s t, SLow ⟨L,I⟩ s t → gate L.pubMem (start x s) (addr x s) 16 ∧
+      (StoreFrame.Private L.pubMem (start x s) (addr x s) 16 ∨ payload x s = payload x t))
     (pre : ∀ s t, SLow ⟨L,I⟩ s t → Low L (seen s) (seen t) ∧
       Agree sysReadsNs (seen s).regs (seen t).regs ∧
       WalkCongr.WalkRegsEqHDE (start x s).regs (start x t).regs ∧ addr x s = addr x t)
@@ -98,8 +99,9 @@ theorem decode [Reads.Facts] (events : WriteEvents)
     have same : desc x s D = desc x t D := descriptor_eq sys _ _
     have wr := (ready t low.2.2).write D
     rw [← va, ← same] at wr right
-    obtain ⟨obs,choice,occ,mem⟩ := calls events mid walk (load s low.2.1) (load t low.2.2)
-      (priv s low.2.1) ((ready s low.2.1).write D) wr rfl rfl (ready s low.2.1).align left right
+    obtain ⟨eventOK,safe⟩ := grant s t low
+    obtain ⟨obs,choice,occ,mem⟩ := callsWith events mid walk (load s low.2.1) (load t low.2.2)
+      eventOK safe ((ready s low.2.1).write D) wr rfl rfl (ready s low.2.1).align left right
     have eu : (finish x s u).regs = postRegs x s := by unfold finish postRegs; simp only [ru]
     have ev : (finish x t v).regs = postRegs x t := by unfold finish postRegs; simp only [rv]
     unfold SPairAt

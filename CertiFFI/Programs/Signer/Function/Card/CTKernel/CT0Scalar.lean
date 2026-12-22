@@ -21,6 +21,7 @@ set_option maxHeartbeats 1600000
 attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
 attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
 
+variable {allow : Nat → Prop}
 variable {len alignment : Nat} {s t : State} {w : BitVec 32} {pub : Nat → Prop} {va : BitVec 64}
 
 private theorem free : ∀ l ∈ S3RebuildCfg.rebuildLocs, BookFree l = true := by decide +kernel
@@ -28,7 +29,7 @@ private theorem free : ∀ l ∈ S3RebuildCfg.rebuildLocs, BookFree l = true := 
 theorem move (hag : Agree S3RebuildCfg.rebuildLocs s.regs t.regs)
     (hm : t.mem = s.mem) (hv : ViewKeep.ViewKeep s t)
     (wc : WordCore w t) (enc : t.regs.«__ThisInstrEnc» ≠ .__T16)
-    (h : Facts pub va len s alignment) : Facts pub va len t alignment := by
+    (h : Facts pub va len s alignment allow) : Facts pub va len t alignment allow := by
   have step : StepReady t := ⟨wc.off,wc.user,⟨wc.emu,wc.edesr⟩,wc.btt⟩
   have hle := S3RebuildMem.littleEndian_of_agree hag
     (bigEndPre_of_userCtx h.scope.1.abortReady.phase.1.user) (bigEndPre_of_userCtx wc.user)
@@ -38,18 +39,18 @@ theorem move (hag : Agree S3RebuildCfg.rebuildLocs s.regs t.regs)
     DataBackedFrame.dataMemoryBacked_of_cfg_mem hv.cfg hm hle h.backed,
     h.dest.regs hv.cfg hm, h.low, fun i hi => hv.leaf _ (h.normal i hi), h.size, h.align⟩
 
-theorem reg (h : Facts pub va len s alignment) (hk : ObsKeep s t) (hm : t.mem = s.mem)
+theorem reg (h : Facts pub va len s alignment allow) (hk : ObsKeep s t) (hm : t.mem = s.mem)
     (wc : WordCore w t) (enc : t.regs.«__ThisInstrEnc» ≠ .__T16) :
-    Facts pub va len t alignment :=
+    Facts pub va len t alignment allow :=
   move (fun l hl => hk.out l (free l hl)) hm hk.view wc enc h
 
 theorem fetch {c : Cfg} {pa : Nat} {upd : Option LeafUpdate}
-    (h : Facts pub va len s alignment) (hk : ObsKeep s t)
+    (h : Facts pub va len s alignment allow) (hk : ObsKeep s t)
     (hc : cfgAt { s with regs := fetchInstrRegs s.regs none } s.regs._PC = some c)
     (ok : okResult (translate c (memOf s) fetchAccess s.regs._PC) = some (pa,upd))
     (hm : t.mem = applyUpdate c.ee s.mem upd)
     (old : WordCore w s) (wc : WordCore w t) (enc : t.regs.«__ThisInstrEnc» ≠ .__T16) :
-    Facts pub va len t alignment := by
+    Facts pub va len t alignment allow := by
   rw [LineCert.FetchReadyOfReady.cfgAt_fetchInstrRegs_none] at hc
   let u := {s with mem := applyUpdate c.ee s.mem upd}
   have eq : t.mem = u.mem := hm

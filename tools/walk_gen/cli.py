@@ -44,6 +44,7 @@ def generate_from_listings(
     recorded: bool = False,
     recorded_pilot: bool = False,
     table_segments: bool = False,
+    record_symbols=(),
 ):
     data = json.loads(listings_path.read_text(encoding="utf-8"))
     if not static_open and static_import.endswith(".Runtime.Listings.Static"):
@@ -101,7 +102,7 @@ def generate_from_listings(
                 table_pilot = (table_segments or recorded_pilot) and sym in ("ct_table_select", "ct_ge_cmov", "ct_fe_cmov")
                 files[name + "Blocks.lean"] = render_blocks(
                     cfg, span, pc, rows, segments=files if table_pilot else None,
-                    records=files if recorded else None,
+                    records=files if recorded or sym in record_symbols else None,
                 )
                 if recorded_pilot and sym == "ct_fe_cmov":
                     from walk_gen.replay import emit_pilot
@@ -141,11 +142,13 @@ def main():
                     help="Emit the table scan and its two callees with recorded block segments")
     ap.add_argument("--recorded-pilot", action="store_true",
                     help="Emit retirement pilots with the block proofs")
+    ap.add_argument("--record-symbol", action="append", default=[],
+                    help="Emit recorded prefixes for one named symbol (repeatable)")
     ap.add_argument("--recorded", action="store_true",
                     help="Emit plan-indexed ordinary prefix proofs alongside Blocks")
     args = ap.parse_args()
-    if args.recorded and not args.emit_blocks:
-        ap.error("--recorded requires --emit-blocks")
+    if (args.recorded or args.record_symbol) and not args.emit_blocks:
+        ap.error("--recorded and --record-symbol require --emit-blocks")
     if args.recorded_pilot and not args.emit_blocks:
         ap.error("--recorded-pilot requires --emit-blocks")
 
@@ -164,6 +167,7 @@ def main():
         recorded=args.recorded,
         recorded_pilot=args.recorded_pilot,
         table_segments=args.table_segments,
+        record_symbols=args.record_symbol,
         emit_facts=not args.no_facts,
     )
     print(json.dumps({

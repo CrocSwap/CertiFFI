@@ -18,31 +18,31 @@ set_option maxRecDepth 20000
 variable {P : VA → Prop} {k l : LinuxK} {p : RunStep} {s r a : State}
   {v : VA} {n : Nat} {c d : Cfg} {x y : ArmFull.AccessDescriptor}
 
-theorem DataStart.loadCrossOk (h : DataStart P k p l s r a) (sp : SpanAt P v 16 8)
-    (clean : Replay.CleanSpan p v 16)
-    (pr : Cross r v 16 x c) (pa : Cross a v 16 y d) (lr : DataLoadAcc x) (la : DataLoadAcc y)
-    (ramR : CrossRamRead r c x v 16) (ramA : CrossRamRead a d y v 16) :
-    LoadCrossOk (PairMem P p.pre s) x y v 16 r a := by
+theorem DataStart.loadCrossOk (h : DataStart P k p l s r a) (sp : SpanAt P v n (readHalf n))
+    (clean : Replay.CleanSpan p v n)
+    (pr : Cross r v n x c) (pa : Cross a v n y d) (lr : DataLoadAcc x) (la : DataLoadAcc y)
+    (ramR : CrossRamRead r c x v n) (ramA : CrossRamRead a d y v n) :
+    LoadCrossOk (PairMem P p.pre s) x y v n r a := by
   refine ⟨c,d,pr,pa,lr,la,ramR,ramA,?_⟩
   intro lowA highA lowR highR midA fin midR finR a0 a1 r0 r1
-  obtain ⟨lo,mid⟩ := h.read sp.first clean.first
-    (.half sp.first pr.scope.cfg pr.gpr) (.half sp.first pa.scope.cfg pa.gpr) lr la r0 a0
-  obtain ⟨hi,last⟩ := mid.read sp.second clean.second
-    (.half sp.second (ramR.2 _ _ r0).1.cfg pr.gpr)
-    (.half sp.second (ramA.2 _ _ a0).1.cfg pa.gpr) lr la r1 a1
+  obtain ⟨lo,mid⟩ := h.read (sp.first pr.width) (clean.first pr.width)
+    (.half (sp.first pr.width) (halfBounds pr.width).2 pr.scope.cfg pr.gpr) (.half (sp.first pr.width) (halfBounds pr.width).2 pa.scope.cfg pa.gpr) lr la r0 a0
+  obtain ⟨hi,last⟩ := mid.read (sp.second pr.width) (clean.second pr.width)
+    (.half (sp.second pr.width) (halfBounds pr.width).2 (ramR.2 _ _ r0).1.cfg pr.gpr)
+    (.half (sp.second pr.width) (halfBounds pr.width).2 (ramA.2 _ _ a0).1.cfg pa.gpr) lr la r1 a1
   exact ⟨lo,hi,last.mem⟩
 
-theorem DataStart.storeCrossOk (h : DataStart P k p l s r a) (sp : SpanAt P v 16 8)
-    (pr : Cross r v 16 x c) (pa : Cross a v 16 y d) (sr : StoreAcc x) (sa : StoreAcc y)
-    (ramR : CrossRam r c x v 16) (ramA : CrossRam a d y v 16) :
-    StoreCrossOk (PairMem P p.pre s) x y v 16 r a := by
+theorem DataStart.storeCrossOk (h : DataStart P k p l s r a) (sp : SpanAt P v n (readHalf n))
+    (pr : Cross r v n x c) (pa : Cross a v n y d) (sr : StoreAcc x) (sa : StoreAcc y)
+    (ramR : CrossRam r c x v n) (ramA : CrossRam a d y v n) :
+    StoreCrossOk (PairMem P p.pre s) x y v n r a := by
   refine ⟨c,d,pr,pa,sr,sa,ramR,ramA,?_⟩
   intro lowA highA lowR highR midA fin midR finR a0 a1 r0 r1 low high
-  have mid := h.write sp.first (.half sp.first pr.scope.cfg pr.gpr)
-    (.half sp.first pa.scope.cfg pa.gpr) sr sa (pairOfScalar r0) (pairOfScalar a0)
+  have mid := h.write (sp.first pr.width) (.half (sp.first pr.width) (halfBounds pr.width).2 pr.scope.cfg pr.gpr)
+    (.half (sp.first pr.width) (halfBounds pr.width).2 pa.scope.cfg pa.gpr) sr sa (pairOfScalar r0) (pairOfScalar a0)
     (fun i hi => (low i hi).symm)
-  have last := mid.write sp.second (.half sp.second (ramR.2 _ _ r0).1.cfg pr.gpr)
-    (.half sp.second (ramA.2 _ _ a0).1.cfg pa.gpr) sr sa (pairOfScalar r1) (pairOfScalar a1)
+  have last := mid.write (sp.second pr.width) (.half (sp.second pr.width) (halfBounds pr.width).2 (ramR.2 _ _ r0).1.cfg pr.gpr)
+    (.half (sp.second pr.width) (halfBounds pr.width).2 (ramA.2 _ _ a0).1.cfg pa.gpr) sr sa (pairOfScalar r1) (pairOfScalar a1)
     (fun i hi => (high i hi).symm)
   exact last.mem
 

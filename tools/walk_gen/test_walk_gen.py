@@ -247,6 +247,27 @@ class WalkGenEncodingTests(unittest.TestCase):
                 )
 
 
+    def test_mixed_record_boundaries(self):
+        from walk_gen.emit_block import render_blocks
+        from walk_gen.render import EmitConfig, Span
+
+        # Three ordinary stretches separated by single and adjacent barriers.
+        mov, sb = 0xaa1f03e1, 0xd50330ff
+        words = [mov, mov, sb, mov, sb, sb, mov, 0xd65f03c0]
+        rows = [decode("env", i, w, encodings=ALL_ENCODINGS, allow_dit_sys=True)
+                for i, w in enumerate(words)]
+        cfg = EmitConfig(ns="Test.Env", import_prefix="Test.Env")
+        span = Span("Env", "env", len(rows), len(rows), "T", "t", "")
+        records = {}
+        render_blocks(cfg, span, 0, rows, records=records)
+        self.assertEqual(set(records), {f"EnvRecord0At{i}.lean" for i in (0, 3, 6)})
+        for i, n in ((0, 2), (3, 1), (6, 1)):
+            proof = records[f"EnvRecord0At{i}.lean"]
+            self.assertIn(f"Recorded plan E P {n} a t", proof)
+            self.assertIn("Block0Ok E s₀", proof)
+            self.assertIn("∀ k ∈ nonSysIndices", proof)
+            self.assertNotIn("stepSb", proof)
+
     def test_envelope_sys_and_stp_post_blocks(self):
         import re
         from walk_gen.emit_block import can_emit_blocks, render_blocks
@@ -283,6 +304,14 @@ class WalkGenEncodingTests(unittest.TestCase):
         self.assertIn("stepMsrImmDitSys ", lean)
         self.assertIn("stepMsrImmSsbsSys ", lean)
         self.assertIn("stepSbSys ", lean)
+        ordinary, requested = {}, {}
+        render_blocks(cfg, span, 0, rows, records=ordinary)
+        render_blocks(cfg, span, 0, rows, records=requested, segment_body=True)
+        self.assertTrue(any("At" not in name for name in ordinary))
+        self.assertEqual(ordinary, requested)
+        isolated = {}
+        render_blocks(cfg, span, 0, rows, records=isolated, segment_body=True, body_only=True)
+        self.assertEqual(ordinary, isolated)
         self.assertIn("stepStpPostTimed ", lean)
         self.assertIn("stepMsrDitSys ", lean)
         for tok in ("bv_decide", "native_decide", "ofReduceBool", "sorry", "admit", "unsafe", "axiom"):

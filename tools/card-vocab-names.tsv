@@ -5568,6 +5568,8 @@ V	IsaWitness.Export.ArchFacts.instFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFact
 V	IsaWitness.Export.ArchFacts.instFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFacts_13
 V	IsaWitness.Export.ArchFacts.instFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFacts_14
 V	IsaWitness.Export.ArchFacts.instFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFacts_2
+V	IsaWitness.Export.ArchFacts.instFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFacts_3
+V	IsaWitness.Export.ArchFacts.instFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFacts_4
 V	IsaWitness.Export.ArchFacts.instFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFactsOfFacts_9
 V	IsaWitness.Export.ArchFacts.instFactsOfFactsOfFacts_1
 V	IsaWitness.Export.ArchFacts.instFactsOfFactsOfFacts_2
@@ -25536,6 +25538,7 @@ V	IsaWitness.ModelIface.Step.Export.GprsScope.el20_of_cfgAt
 V	IsaWitness.ModelIface.Step.Export.GprsScope.regime_of_cfgAt
 V	IsaWitness.ModelIface.Step.Export.GprsScope.stepReady_See
 V	IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.L3A.MidNoDataV3.mid_events
+V	IsaWitness.ModelIface.Step.Export.InstructionFacts.Decode.Memory.MemoryLoadTerminal.memSingleRead_fault_taken_with_terminal
 V	IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Trace.Leak.L3A.FetchOracle.counterexample
 V	IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Trace.Leak.L3A.FlatLEProps.leVal_congr
 V	IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Trace.Leak.L3A.MappedScope.store_scope
@@ -25551,6 +25554,8 @@ V	IsaWitness.ModelIface.Step.Export.MemWriteOkCall.memWriteP_nonsee
 V	IsaWitness.ModelIface.Step.Export.MemWriteOkCall.memWrite_errEl
 V	IsaWitness.ModelIface.Step.Export.MemWriteOkCall.memWrite_nonsee
 V	IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee
+V	IsaWitness.ModelIface.Step.Export.PairRetrySupply.translateData_fault_taken_with_mem
+V	IsaWitness.ModelIface.Step.Export.ReadCrossBytes.memRead2_byteCross_indexed
 V	IsaWitness.ModelIface.Step.Export.S3CallSub.instFactsOfStepFactsOfFacts
 V	IsaWitness.ModelIface.Step.Export.S3DcKit.instFactsOfStepFacts
 V	IsaWitness.ModelIface.Step.Export.S3DcVa.facts
@@ -25559,6 +25564,7 @@ V	IsaWitness.ModelIface.Step.Export.S3SysCallsSub.facts
 V	IsaWitness.ModelIface.Step.Export.S3SysRegW03A.instFacts03AOfStepFacts
 V	IsaWitness.ModelIface.Step.Export.S3SysRegW03B.instFacts03BOfStepFacts
 V	IsaWitness.ModelIface.Step.Export.S3Zva.facts
+V	IsaWitness.ModelIface.Step.Export.ScalarLdpSupply.dataAbort_entry_projection
 V	IsaWitness.ModelIface.Step.Export.UserDebugRegisters.brbeOff_of_regs
 V	IsaWitness.ModelIface.Step.Export.UserDebugRegisters.speOff_of_regs
 V	IsaWitness.ModelIface.Step.Export.UserFp.epilogue
@@ -26487,6 +26493,7 @@ V	IsaWitness.Release.Export.TwoRunCallProfile.Controls.ready
 V	IsaWitness.Release.Export.TwoRunCallProfile.Controls.rec
 V	IsaWitness.Release.Export.TwoRunCallProfile.Controls.recOn
 V	IsaWitness.Release.Export.TwoRunCallProfile.Controls.regime
+V	IsaWitness.Release.Export.TwoRunCallProfile.Controls.same
 V	IsaWitness.Release.Export.TwoRunCallProfile.Controls.stage1
 V	IsaWitness.Release.Export.TwoRunCallProfile.WalkPresent
 V	IsaWitness.Release.Export.TwoRunCallProfile.cfgLow
@@ -32953,6 +32960,7 @@ V	IsaWitness.Std.Translate.Proof.CfgFacts.wpRun
 V	IsaWitness.Std.Translate.Proof.CfgFacts.wxn
 V	IsaWitness.Std.Translate.Proof.CfgFacts.zero
 V	IsaWitness.Std.Translate.Proof.CrossingReadMemory
+V	IsaWitness.Std.Translate.Proof.DataAbortEntryMem
 V	IsaWitness.Std.Translate.Proof.DataAbortEntryWith
 V	IsaWitness.Std.Translate.Proof.DataAbortWitness
 V	IsaWitness.Std.Translate.Proof.DcEvidence

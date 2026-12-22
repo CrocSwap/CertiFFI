@@ -33,7 +33,53 @@ theorem WalkFrame.retarget (h : WalkFrame s t) (cfg : ∀ x, cfgAt u x = cfgAt t
     fun x d hd a => by rw [eq,h.gp x d hd a],fun _ p => by rw [mem]; exact h.present _ p,
     fun x d hd a => by rw [eq]; exact h.clean x d hd a⟩
 
-theorem finishDataAbort (h : AbortedAt s c acc true v t) (tables : Tables s)
+open IsaWitness.Std.Mem.Store
+
+/-- A read fault may set AF, even when the actual lane uses the unaligned flag. -/
+private theorem readFaultWalk {alt : Alt} {ac : IsaWitness.Std.Translate.Access}
+    (cfg : cfgAt s v = some c) (rd : ac.write = false)
+    (chosen : alt ∈ (translate c (memOf s) ac v).alts)
+    (ctl : ∀ x, cfgAt t x = cfgAt s x)
+    (bytes : t.mem = applyUpdate c.ee s.mem alt.update)
+    (present : ∀ q, (s.mem.get? q).isSome → (t.mem.get? q).isSome) :
+    WalkFrame s t := by
+  apply WalkFrame.ofUpdates ctl present
+  intro va d hd
+  obtain ⟨_,ee,ha,_⟩ := IsaWitness.Export.C3.cfgAtSharedWalkControls _ _ _ _ _ cfg hd
+  refine ⟨alt.update.toList,?_⟩
+  cases eq : alt.update with
+  | none =>
+    rw [eq] at bytes
+    refine ⟨by simp [ValidUpdates],?_⟩
+    intros
+    unfold memOf
+    rw [bytes]
+    rfl
+  | some u =>
+    rw [eq] at bytes
+    obtain ⟨al,_,old,af,db,enabled,dirty,leaf⟩ :=
+      IsaWitness.Export.C3.walkUpdateIsFlags _ _ _ _ _ _ chosen eq
+    have db0 : db = false := Bool.eq_false_iff.mpr fun h => by
+      have := (dirty h).1
+      simp [rd] at this
+    subst db
+    have af1 : af = true := by
+      cases af
+      · simp [leafUpdate] at leaf
+      · rfl
+    refine ⟨⟨?_,by simp⟩,?_⟩
+    · intro item hi
+      have he : item = u := by simpa using hi
+      subst item
+      rw [← ee,← ha,enabled af1]
+      exact ⟨al,old,false,by simp,af1 ▸ leaf⟩
+    · intro a y _ j _
+      unfold memOf
+      rw [bytes,← ee]
+      exact congrFun (IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts.memOf_applyUpdate
+        (hMF := SveV1Closed.modelFacts_ForArch) c.ee s.mem u) (y+j)
+
+theorem finishDataAbort {flag : Bool} (h : AbortedAt s c acc flag v t) (mode : flag = true ∨ acc.write = false) (tables : Tables s)
     (host : c.regime = .Regime_EL20) (save : SaveProfile s)
     (it : Register.ShouldAdvanceIT.get s.regs = false)
     (enc : s.regs.__ThisInstrEnc = .__A64) :
@@ -50,7 +96,14 @@ theorem finishDataAbort (h : AbortedAt s c acc true v t) (tables : Tables s)
     rw [bytes,mem]
     exact IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts.applyUpdate_isSome
       (hMF := SveV1Closed.modelFacts_ForArch) _ _ _ _ hq
-  have walk := walkOfNoStore (abortFrame ⟨ready,frame⟩ scope host data witness) tables present
+  have walk : WalkFrame s t := by
+    rcases mode with rfl | rd
+    · exact walkOfNoStore (abortFrame ⟨ready,frame⟩ scope host data witness) tables present
+    obtain ⟨fault,before,alt,chosen,_,kind,access,regs,mem,run⟩ := witness
+    obtain ⟨_,same,_,bytes,ctl⟩ := IsaWitness.Std.Leak.AtEL.dataAbort_ready ⟨ready,frame⟩ scope host data regs kind access
+    rw [run] at same
+    cases same
+    exact readFaultWalk scope.cfg rd chosen ctl (bytes.trans mem) present
   obtain ⟨u,done,proj⟩ := IsaWitness.ModelIface.Step.Export.CardAbort.abortUserProjection_through_userEnd projection it enc
   refine ⟨u,done,of_abort save proj,?_,?_⟩
   · obtain ⟨_,it',enc',spe,ss⟩ := projection

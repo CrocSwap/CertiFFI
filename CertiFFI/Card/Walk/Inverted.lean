@@ -57,8 +57,9 @@ structure Ran {inv : InventoryWitnesses} (s t : State) (w : BitVec 32) (a e b : 
       b.regs.PSTATE.EL = 0#2)
   done : EndOfInstructionPost b t
 
-theorem Ready.inverted {s t : State} {pc : BitVec 64} {w : BitVec 32}
-    (r : Ready s pc w) (nr : CardNoRetry.NonRaiserWord w = true)
+theorem Ready.invertedWith {s t : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (exclude : (∀ sF sX drawn v, ReachExec (seeReset s) sF sX drawn v → v = w) →
+      ¬ NoTargetRetryV2 Rat fullInventory (seeReset s) t)
     (cycle : SailCycleV42 Rat s t) (el : t.regs.PSTATE.EL = 0#2) :
     ∃ a e b, ∃ (d : DecodedForm fullInventory) (cs : Case d.witness.spec.Fields),
       Ran s t w a e b d cs := by
@@ -102,9 +103,6 @@ theorem Ready.inverted {s t : State} {pc : BitVec 64} {w : BitVec 32}
     cases hrun
     rfl
   subst same
-  have hnoRetry : ¬ NoTargetRetryV2 Rat fullInventory (seeReset s) t' :=
-    not_noTargetRetry (fun _ _ h => h) (fun sF sX drawn v f reach hf =>
-      nonRaiser_of_word nr f (hw0 sF sX drawn v reach ▸ hf))
   rcases hout with out | retry
   · cases out with
     | exc cls h => exact absurd el (cycleExc_el_ne0 h)
@@ -113,7 +111,17 @@ theorem Ready.inverted {s t : State} {pc : BitVec 64} {w : BitVec 32}
       have := hw0 sF a drawn v hre
       subst this
       exact ⟨a, e, b, d, cs, ⟨sF, drawn, hre⟩, hform, hmid, hend⟩
-  · exact absurd retry hnoRetry
+  · exact absurd retry (exclude hw0)
+
+theorem Ready.inverted {s t : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (nr : CardNoRetry.NonRaiserWord w = true)
+    (cycle : SailCycleV42 Rat s t) (el : t.regs.PSTATE.EL = 0#2) :
+    ∃ a e b, ∃ (d : DecodedForm fullInventory) (cs : Case d.witness.spec.Fields),
+      Ran s t w a e b d cs := by
+  apply r.invertedWith _ cycle el
+  intro hw0
+  exact not_noTargetRetry (fun _ _ h => h) (fun sF sX drawn v f reach hf =>
+    nonRaiser_of_word nr f (hw0 sF sX drawn v reach ▸ hf))
 
 /-- The decoder view of the same cycle. A word outside the SEE raisers is
 decoded directly, so the selected case program is the decoder itself at the
@@ -225,6 +233,51 @@ theorem Ready.ended {s t : State} {pc : BitVec 64} {w : BitVec 32}
   refine ⟨a, b, d, h.decoded nr B.H fun _ _ h => h, fun ok => ?_⟩
   rw [h.same nr B.H fun _ _ h => h] at ok
   exact h.ended B cycle ok
+
+/-- A successful decoder at every reached input excludes both retry arms even
+when some other encoding in the same form can raise SEE. -/
+theorem Ready.endedOfSuccess {s t : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (ok : ∀ f a drawn, ReachExec (seeReset s) f a drawn w →
+      ∃ b, (__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a = .ok () b)
+    (cycle : SailCycleV42 Rat s t) (el : t.regs.PSTATE.EL = 0#2) :
+    ∃ a b, ∃ d : DecodedForm fullInventory, Decoded s t w a b d ∧
+      ((__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a = .ok () b →
+        (∀ l : Loc, (∀ y ∈ IsaWitness.Std.Cycle.InstrFrame.endFp, y.overlaps l = false) →
+          Agree [l] b.regs t.regs) ∧ BttNotReset b.regs) := by
+  obtain ⟨c,acc,f,B⟩ := r.start
+  have facts : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory := inferInstance
+  have success {a g drawn} {d : DecodedForm fullInventory} {cs : Case d.witness.spec.Fields}
+      (reach : ReachExec (seeReset s) g a drawn w) (cl : classify fullInventory w = some d)
+      (mem : cs ∈ d.witness.spec.cases) (ctx : cs.ctx.Holds a.regs) :
+      ∃ b, (cs.prog Rat d.fields).run a = .ok () b := by
+    obtain ⟨ur,_⟩ := facts.s3_partReadyExec fullInventory _ c acc B.H g a drawn w d reach cl
+    obtain ⟨b,done⟩ := ok g a drawn reach
+    rw [IsaWitness.Std.Cycle.Proof.s7_classify_decode_agrees fullInventory w d cl cs mem
+      Rat a.regs._PC.toNat a ur ctx] at done
+    exact ⟨b,done⟩
+  obtain ⟨a,e,b,d,cs,h⟩ := r.invertedWith (t := t) (by
+    rintro hw ⟨g,a,drawn,v,d,cs,_,_,_,_,reach,cl,mem,ctx,err,_⟩
+    have eq := hw g a drawn v reach
+    subst v
+    obtain ⟨_,done⟩ := success reach cl mem ctx
+    rw [done] at err
+    cases err) cycle el
+  obtain ⟨g,drawn,reach⟩ := h.reach
+  obtain ⟨mem,ctx,arm⟩ := h.form
+  rcases arm with ⟨cl,eq⟩ | ⟨d0,cs0,_,cl,mem,ctx,err,_⟩
+  · subst e
+    obtain ⟨ur,running,exec,_⟩ := facts.s3_partReadyExec fullInventory _ c acc B.H g a drawn w d reach cl
+    have same := IsaWitness.Std.Cycle.Proof.s7_classify_decode_agrees fullInventory w d cl cs mem
+      Rat a.regs._PC.toNat a ur ctx
+    obtain ⟨_,done⟩ := success reach cl mem ctx
+    rcases h.run with run | ⟨err,_⟩
+    · exact ⟨a,b,d,⟨h.reach,cl,ur,running,exec,.inl (same.trans run),h.done⟩,
+        fun _ => h.ended B cycle run⟩
+    · rw [done] at err
+      cases err
+  · obtain ⟨_,done⟩ := success reach cl mem ctx
+    rw [done] at err
+    cases err
 
 end CertiFFI.Card.Walk
 end

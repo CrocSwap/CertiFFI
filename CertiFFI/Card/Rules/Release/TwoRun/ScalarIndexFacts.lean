@@ -192,9 +192,10 @@ theorem Normal.quantity (h : Normal pub va acc s) (hq : inQuantity16 va 4) (flag
 end Read
 
 namespace Write
+variable {allow : Nat → Prop}
 open ScalarStore (Facts)
 
-theorem starting (x : Op) (h : Facts pub va len s) : Facts pub va len (start x s) := by
+theorem starting (x : Op) (h : Facts pub va len s len allow) : Facts pub va len (start x s) len allow := by
   let viewed := {s with regs := Register.SEE.set x.form.seeIndex s.regs}
   have r : (start x s).regs = viewed.regs := start_regs x s
   have m : (start x s).mem = viewed.mem := start_mem x s
@@ -208,7 +209,7 @@ theorem starting (x : Op) (h : Facts pub va len s) : Facts pub va len (start x s
     fun i hi => w.leaf _ (v.leaf _ (h.normal i hi)), h.size, h.align⟩
 
 
-theorem ready {x : Op} (h : Facts pub (addr x s) (n x) s)
+theorem ready {x : Op} (h : Facts pub (addr x s) (n x) s (n x) allow)
     (a : Ready x s) : Prepared x s := by
   refine ⟨a,h.align,?_⟩
   intro D

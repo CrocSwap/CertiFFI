@@ -22,17 +22,19 @@ set_option maxRecDepth 20000
 attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
 attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
 
-structure Facts (pub : Nat → Prop) (va : BitVec 64) (s : State) : Prop where
+structure Facts (pub : Nat → Prop) (va : BitVec 64) (s : State)
+    (allow : Nat → Prop := fun pa => ¬ pub pa) : Prop where
   scope : LdpScope pub va s
   backed : DataMemoryBacked s
-  dest : Destination pub s va 16
+  dest : WriteFootprint allow s va 16
   low : va.toNat + 16 ≤ 2 ^ 55
   normal : ∀ i < 16, NormalLeaf s (va + BitVec.ofNat 64 i)
   align : isAligned va 8 = true
 
+variable {allow : Nat → Prop}
 variable {pub : Nat → Prop} {va : BitVec 64} {s t : State}
 
-theorem Facts.starting (x : Fields) (h : Facts pub va s) : Facts pub va (start x s) := by
+theorem Facts.starting (x : Fields) (h : Facts pub va s allow) : Facts pub va (start x s) allow := by
   have r : (start x s).regs = (seen s).regs := KitTwoRunStep.skipState_regs _ _
   have m : (start x s).mem = (seen s).mem := skipState_mem _ _
   have a : LdpScope pub va (seen s) := ldpScope_see _ h.scope
@@ -44,7 +46,7 @@ theorem Facts.starting (x : Fields) (h : Facts pub va s) : Facts pub va (start x
     (h.dest.regs v.cfg rfl).regs w.cfg m, h.low,
     fun i hi => w.leaf _ (v.leaf _ (h.normal i hi)), h.align⟩
 
-theorem Facts.write (h : Facts pub va s) (tag : Bool) (D : AccessDescriptor) :
+theorem Facts.write (h : Facts pub va s allow) (tag : Bool) (D : AccessDescriptor) :
     WriteReady s va (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false tag D s.regs)
       16 true false := by
   obtain ⟨c,I⟩ := inScope_of_ldpScope h.scope D
@@ -57,7 +59,7 @@ theorem Facts.write (h : Facts pub va s) (tag : Bool) (D : AccessDescriptor) :
   rw [e]
   rfl
 
-theorem Facts.ready {x : Fields} (h : Facts pub (addr x s) s)
+theorem Facts.ready {x : Fields} (h : Facts pub (addr x s) s allow)
     (user : UserReady form s) (off : Debug.Off s) (bti : btiFault (seen s) = false) :
     Ready x s := by
   refine ⟨user,off,bti,h.scope.1.memPrem.lse2,h.align,?_⟩
@@ -67,11 +69,11 @@ theorem Facts.ready {x : Fields} (h : Facts pub (addr x s) s)
   exact w
 
 theorem Facts.update {c : Cfg} {pa : Nat} {upd : Option LeafUpdate}
-    (h : Facts pub va s) (hc : cfgAt s s.regs._PC = some c)
+    (h : Facts pub va s allow) (hc : cfgAt s s.regs._PC = some c)
     (ok : okResult (translate c (memOf s) fetchAccess s.regs._PC) = some (pa, upd))
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s) :
-    Facts pub va { s with mem := applyUpdate c.ee s.mem upd } := by
-  have dest : Destination pub { s with mem := applyUpdate c.ee s.mem upd } va 16 :=
+    Facts pub va { s with mem := applyUpdate c.ee s.mem upd } allow := by
+  have dest : WriteFootprint allow { s with mem := applyUpdate c.ee s.mem upd } va 16 :=
     h.dest.fetch (cfgAt_with_mem s _ ) hc ok rfl
   obtain ⟨alt,mem,eq⟩ : ∃ alt ∈ (translate c (memOf s) fetchAccess s.regs._PC).alts,
       alt.update = upd := by

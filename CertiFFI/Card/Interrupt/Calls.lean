@@ -2,7 +2,6 @@
 module
 public import CertiFFI.Card.Interrupt.Mid
 public import CertiFFI.Card.Interrupt.ReadWrite
-public import CertiFFI.Card.Interrupt.ReferenceCalls
 public import IsaWitness.Release.Export.TwoRunCallStart
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Frame.Internal.SeeScope
 
@@ -126,106 +125,91 @@ theorem CallFacts.store (h : CallFacts P s c) (size : Replay.ScalarSize n) (sp :
     ramOf cfg qty (by omega) pos (accGPR0_gpr _ false tc D s.regs)
       (accGPR0_store false tc D s.regs) (h.writes sp) (sp.scalarAligned size)⟩
 
-/-- A store pair of two 32-bit registers. -/
-theorem CallFacts.storePairW (h : CallFacts P s c) (sp : SpanAt P v 8 8)
-    (tc : Bool) (D : ArmFull.AccessDescriptor) :
-    Profile s v 8 (accGPR0 .MemOp_STORE false false tc D s.regs) c ∧
-      RamP s c (accGPR0 .MemOp_STORE false false tc D s.regs) v 8 := by
-  have wide : (8 : Nat) = 1 ∨ (8 : Nat) = 2 ∨ (8 : Nat) = 4 ∨ (8 : Nat) = 8 ∨ (8 : Nat) = 16 :=
-    .inr (.inr (.inr (.inl rfl)))
-  have qty := _root_.IsaWitness.Std.Mem.Store.inQuantity16_of_aligned wide sp.alignedAt
+/-- A load pair of two registers inside one 16-byte quantity. -/
+theorem CallFacts.loadPairIn (h : CallFacts P s c) (w : n = 8 ∨ n = 16)
+    (sp : SpanAt P v n (readHalf n))
+    (q : inQuantity16 v n) (tc : Bool) (D : ArmFull.AccessDescriptor) :
+    Profile s v n (accGPR0 .MemOp_LOAD false false tc D s.regs) c ∧ RamReadP s c (accGPR0 .MemOp_LOAD false false tc D s.regs) v n := by
   have cfg := h.cfg v (sp.lowBase (by omega))
-  exact ⟨profile h.controls cfg (h.walk v (sp.lowBase (by omega))) wide qty _ tc D,
-    ramPOf cfg qty (by omega) (by omega) (accGPR0_gpr _ false tc D s.regs)
-      (accGPR0_store false tc D s.regs) (h.writes sp) sp.half⟩
-
-/-- A load pair of two 64-bit registers inside one 16-byte quantity. -/
-theorem CallFacts.loadPairIn (h : CallFacts P s c) (sp : SpanAt P v 16 8)
-    (q : inQuantity16 v 16) (tc : Bool) (D : ArmFull.AccessDescriptor) :
-    Profile s v 16 (accGPR0 .MemOp_LOAD false false tc D s.regs) c ∧ RamReadP s c (accGPR0 .MemOp_LOAD false false tc D s.regs) v 16 := by
-  have cfg := h.cfg v (sp.lowBase (by omega))
-  have al : IsaWitness.Std.Mem.Store.isAligned v (16 / 2) = true := sp.alignedAt
-  exact ⟨profile h.controls cfg (h.walk v (sp.lowBase (by omega))) (.inr (.inr (.inr (.inr rfl)))) q
+  have al : IsaWitness.Std.Mem.Store.isAligned v (n / 2) = true := sp.pairAligned w
+  exact ⟨profile h.controls cfg (h.walk v (sp.lowBase (by omega))) (by omega) q
       _ tc D,
     ramReadPOf cfg q (by omega) (by omega) (accGPR0_gpr .MemOp_LOAD false tc D s.regs)
       (accGPR0_load false tc D s.regs) (h.reads sp) al⟩
 
-/-- A load pair of two 64-bit registers across two 16-byte quantities. -/
-theorem CallFacts.loadPairCross (h : CallFacts P s c) (sp : SpanAt P v 16 8)
-    (q : ¬ inQuantity16 v 16) (tc : Bool) (D : ArmFull.AccessDescriptor) :
-    Cross s v 16 (accGPR0 .MemOp_LOAD false false tc D s.regs) c ∧ CrossRamRead s c (accGPR0 .MemOp_LOAD false false tc D s.regs) v 16 := by
+/-- A load pair of two registers across two 16-byte quantities. -/
+theorem CallFacts.loadPairCross (h : CallFacts P s c) (w : n = 8 ∨ n = 16)
+    (sp : SpanAt P v n (readHalf n))
+    (q : ¬ inQuantity16 v n) (tc : Bool) (D : ArmFull.AccessDescriptor) :
+    Cross s v n (accGPR0 .MemOp_LOAD false false tc D s.regs) c ∧ CrossRamRead s c (accGPR0 .MemOp_LOAD false false tc D s.regs) v n := by
   have cfg := h.cfg v (sp.lowBase (by omega))
-  have al : IsaWitness.Std.Mem.Store.isAligned v (16 / 2) = true := sp.alignedAt
+  have al : IsaWitness.Std.Mem.Store.isAligned v (n / 2) = true := sp.pairAligned w
   have gpr := accGPR0_gpr .MemOp_LOAD false tc D s.regs
-  have eight : (8 : Nat) = 1 ∨ (8 : Nat) = 2 ∨ (8 : Nat) = 4 ∨ (8 : Nat) = 8 ∨ (8 : Nat) = 16 :=
-    .inr (.inr (.inr (.inl rfl)))
-  have high := sp.second
-  refine ⟨cross h.controls cfg (h.walk v (sp.lowBase (by omega))) (.inr rfl) al q _ tc D, ?_⟩
-  exact crossRamReadAt (n := 16) h.tables
-    ⟨cfg, gpr, by decide,
-      _root_.IsaWitness.Std.Mem.Store.inQuantity16_of_aligned eight sp.first.alignedAt⟩
-    (by decide) (accGPR0_load false tc D s.regs) (h.reads sp.first)
+  have bounds := halfBounds w
+  have eight : readHalf n = 1 ∨ readHalf n = 2 ∨ readHalf n = 4 ∨
+      readHalf n = 8 ∨ readHalf n = 16 := by omega
+  have high := sp.second w
+  refine ⟨cross h.controls cfg (h.walk v (sp.lowBase (by omega))) w al q _ tc D, ?_⟩
+  exact crossRamReadAt (n := n) h.tables
+    ⟨cfg, gpr, by omega,
+      _root_.IsaWitness.Std.Mem.Store.inQuantity16_of_aligned eight (sp.first w).alignedAt⟩
+    (by omega) (accGPR0_load false tc D s.regs) (h.reads (sp.first w))
     (scope h.controls (h.cfg _ (high.lowBase (by omega))) (h.walk _ (high.lowBase (by omega))) _ tc D)
     (_root_.IsaWitness.Std.Mem.Store.inQuantity16_of_aligned eight high.alignedAt)
     (h.reads high) h.controls.ready
 
-/-- A load pair of two 64-bit registers: one of the two cases, chosen by the address alone. -/
-theorem CallFacts.loadPair (h : CallFacts P s c) (sp : SpanAt P v 16 8)
+/-- A load pair of two registers: one of the two cases, chosen by the address alone. -/
+theorem CallFacts.loadPair (h : CallFacts P s c) (w : n = 8 ∨ n = 16)
+    (sp : SpanAt P v n (readHalf n))
     (tc : Bool) (D : ArmFull.AccessDescriptor) :
-    (Profile s v 16 (accGPR0 .MemOp_LOAD false false tc D s.regs) c ∧ RamReadP s c (accGPR0 .MemOp_LOAD false false tc D s.regs) v 16) ∨
-      (Cross s v 16 (accGPR0 .MemOp_LOAD false false tc D s.regs) c ∧ CrossRamRead s c (accGPR0 .MemOp_LOAD false false tc D s.regs) v 16) := by
-  by_cases q : inQuantity16 v 16
-  · exact .inl (h.loadPairIn sp q tc D)
-  · exact .inr (h.loadPairCross sp q tc D)
+    (Profile s v n (accGPR0 .MemOp_LOAD false false tc D s.regs) c ∧ RamReadP s c (accGPR0 .MemOp_LOAD false false tc D s.regs) v n) ∨
+      (Cross s v n (accGPR0 .MemOp_LOAD false false tc D s.regs) c ∧ CrossRamRead s c (accGPR0 .MemOp_LOAD false false tc D s.regs) v n) := by
+  by_cases q : inQuantity16 v n
+  · exact .inl (h.loadPairIn w sp q tc D)
+  · exact .inr (h.loadPairCross w sp q tc D)
 
-/-- A store pair of two 64-bit registers inside one 16-byte quantity. -/
-theorem CallFacts.storePairIn (h : CallFacts P s c) (sp : SpanAt P v 16 8)
-    (q : inQuantity16 v 16) (tc : Bool) (D : ArmFull.AccessDescriptor) :
-    Profile s v 16 (accGPR0 .MemOp_STORE false false tc D s.regs) c ∧ RamP s c (accGPR0 .MemOp_STORE false false tc D s.regs) v 16 := by
+/-- A store pair of two registers inside one 16-byte quantity. -/
+theorem CallFacts.storePairIn (h : CallFacts P s c) (w : n = 8 ∨ n = 16)
+    (sp : SpanAt P v n (readHalf n))
+    (q : inQuantity16 v n) (tc : Bool) (D : ArmFull.AccessDescriptor) :
+    Profile s v n (accGPR0 .MemOp_STORE false false tc D s.regs) c ∧ RamP s c (accGPR0 .MemOp_STORE false false tc D s.regs) v n := by
   have cfg := h.cfg v (sp.lowBase (by omega))
-  have al : IsaWitness.Std.Mem.Store.isAligned v (16 / 2) = true := sp.alignedAt
-  exact ⟨profile h.controls cfg (h.walk v (sp.lowBase (by omega))) (.inr (.inr (.inr (.inr rfl)))) q
+  have al : IsaWitness.Std.Mem.Store.isAligned v (n / 2) = true := sp.pairAligned w
+  exact ⟨profile h.controls cfg (h.walk v (sp.lowBase (by omega))) (by omega) q
       _ tc D,
     ramPOf cfg q (by omega) (by omega) (accGPR0_gpr .MemOp_STORE false tc D s.regs)
       (accGPR0_store false tc D s.regs) (h.writes sp) al⟩
 
-/-- A store pair of two 64-bit registers across two 16-byte quantities. -/
-theorem CallFacts.storePairCross (h : CallFacts P s c) (sp : SpanAt P v 16 8)
-    (q : ¬ inQuantity16 v 16) (tc : Bool) (D : ArmFull.AccessDescriptor) :
-    Cross s v 16 (accGPR0 .MemOp_STORE false false tc D s.regs) c ∧ CrossRam s c (accGPR0 .MemOp_STORE false false tc D s.regs) v 16 := by
+/-- A store pair of two registers across two 16-byte quantities. -/
+theorem CallFacts.storePairCross (h : CallFacts P s c) (w : n = 8 ∨ n = 16)
+    (sp : SpanAt P v n (readHalf n))
+    (q : ¬ inQuantity16 v n) (tc : Bool) (D : ArmFull.AccessDescriptor) :
+    Cross s v n (accGPR0 .MemOp_STORE false false tc D s.regs) c ∧ CrossRam s c (accGPR0 .MemOp_STORE false false tc D s.regs) v n := by
   have cfg := h.cfg v (sp.lowBase (by omega))
-  have al : IsaWitness.Std.Mem.Store.isAligned v (16 / 2) = true := sp.alignedAt
+  have al : IsaWitness.Std.Mem.Store.isAligned v (n / 2) = true := sp.pairAligned w
   have gpr := accGPR0_gpr .MemOp_STORE false tc D s.regs
-  have eight : (8 : Nat) = 1 ∨ (8 : Nat) = 2 ∨ (8 : Nat) = 4 ∨ (8 : Nat) = 8 ∨ (8 : Nat) = 16 :=
-    .inr (.inr (.inr (.inl rfl)))
-  have high := sp.second
-  refine ⟨cross h.controls cfg (h.walk v (sp.lowBase (by omega))) (.inr rfl) al q _ tc D, ?_⟩
-  exact crossRamAt (n := 16) sp.first h.tables
-    ⟨cfg, gpr, by decide,
-      _root_.IsaWitness.Std.Mem.Store.inQuantity16_of_aligned eight sp.first.alignedAt⟩
-    (by decide) (accGPR0_store false tc D s.regs) (h.writes sp.first)
+  have bounds := halfBounds w
+  have eight : readHalf n = 1 ∨ readHalf n = 2 ∨ readHalf n = 4 ∨
+      readHalf n = 8 ∨ readHalf n = 16 := by omega
+  have high := sp.second w
+  refine ⟨cross h.controls cfg (h.walk v (sp.lowBase (by omega))) w al q _ tc D, ?_⟩
+  exact crossRamAt (n := n) (sp.first w) h.tables
+    ⟨cfg, gpr, by omega,
+      _root_.IsaWitness.Std.Mem.Store.inQuantity16_of_aligned eight (sp.first w).alignedAt⟩
+    (by omega) (accGPR0_store false tc D s.regs) (h.writes (sp.first w))
     (scope h.controls (h.cfg _ (high.lowBase (by omega))) (h.walk _ (high.lowBase (by omega))) _ tc D)
     (_root_.IsaWitness.Std.Mem.Store.inQuantity16_of_aligned eight high.alignedAt)
     (h.writes high) h.controls.ready
 
-/-- A store pair of two 64-bit registers: one of the two cases, chosen by the address alone. -/
-theorem CallFacts.storePair (h : CallFacts P s c) (sp : SpanAt P v 16 8)
+/-- A store pair of two registers: one of the two cases, chosen by the address alone. -/
+theorem CallFacts.storePair (h : CallFacts P s c) (w : n = 8 ∨ n = 16)
+    (sp : SpanAt P v n (readHalf n))
     (tc : Bool) (D : ArmFull.AccessDescriptor) :
-    (Profile s v 16 (accGPR0 .MemOp_STORE false false tc D s.regs) c ∧ RamP s c (accGPR0 .MemOp_STORE false false tc D s.regs) v 16) ∨
-      (Cross s v 16 (accGPR0 .MemOp_STORE false false tc D s.regs) c ∧ CrossRam s c (accGPR0 .MemOp_STORE false false tc D s.regs) v 16) := by
-  by_cases q : inQuantity16 v 16
-  · exact .inl (h.storePairIn sp q tc D)
-  · exact .inr (h.storePairCross sp q tc D)
-
-/-- The reference-call facts of a replay, from the facts of every state it can run a call from. -/
-theorem Replay.ReferenceCalls.of {G : _ → Prop} {mem : _}
-    (h : ∀ s : State, G s.regs → s.mem = mem → ∃ c, CallFacts P s c) :
-    Replay.ReferenceCalls G mem P where
-  load := fun s g m tc D _ _ size sp => (h s g m).elim fun c f => ⟨c, f.load size sp tc D⟩
-  store := fun s g m tc D _ _ size sp => (h s g m).elim fun c f => ⟨c, f.store size sp tc D⟩
-  loadPair := fun s g m tc D _ sp => (h s g m).elim fun c f => ⟨c, f.loadPair sp tc D⟩
-  storePair := fun s g m tc D _ sp => (h s g m).elim fun c f => ⟨c, f.storePair sp tc D⟩
-  storePairW := fun s g m tc D _ sp => (h s g m).elim fun c f => ⟨c, f.storePairW sp tc D⟩
+    (Profile s v n (accGPR0 .MemOp_STORE false false tc D s.regs) c ∧ RamP s c (accGPR0 .MemOp_STORE false false tc D s.regs) v n) ∨
+      (Cross s v n (accGPR0 .MemOp_STORE false false tc D s.regs) c ∧ CrossRam s c (accGPR0 .MemOp_STORE false false tc D s.regs) v n) := by
+  by_cases q : inQuantity16 v n
+  · exact .inl (h.storePairIn w sp q tc D)
+  · exact .inr (h.storePairCross w sp q tc D)
 
 end CertiFFI.Card.Interrupt
 end

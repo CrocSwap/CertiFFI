@@ -47,10 +47,6 @@ theorem followDecode {entry b f g : State} {w : BitVec 32} {i : Fin 20}
     RefRun p w r b ∧ Register.__ThisInstr.get r.regs = w ∧ Register.__ThisInstr.get a.regs = w ∧
     Replay.Decoded Rat (Related decoderObs replayWrites r.regs a.regs (PairMem P p.pre s))
       (CallFault P s p.pre a) w b a := by
-  have site := row.site (replayInputs h hr ha save)
-    (BranchCalls.ofOff decoderClosed hr.controls.off ha.controls.off)
-    chip h.start ctrl ctrl' (reachFrame fr rr) (reachFrame fa ra)
-  have run := RefRun.ofDecoded dec (site.late (decoderReady fr rr))
   obtain ⟨agree,wr,wa⟩ := inputsAgree fr fa rr ra h.start
     (h.right.el.symm.trans h.save.el) (h.left.el.symm.trans save.el)
     ctrl ctrl' gp gp' got got' nr na decoderCovered decoderSplit
@@ -59,8 +55,30 @@ theorem followDecode {entry b f g : State} {w : BitVec 32} {i : Fin 20}
       have e := agree (.field .FeatureImpl) (decoderSub (by decide +kernel))
       have x := congrArg Regs.FeatureImpl e
       exact x
-  exact ⟨run,wr,wa,site.decoded ⟨RegPair.start _ agree,PairMem.start h.left h.right⟩ feat
-    (fun q floor pos => ⟨decoderReady fr rr q floor pos,decoderReady fa ra q floor pos⟩) run.decode⟩
+  rcases row with ordinary | ⟨op,rfl⟩
+  · have site := ordinary.site (replayInputs h hr ha save)
+      (BranchCalls.ofOff decoderClosed hr.controls.off ha.controls.off)
+      chip h.start ctrl ctrl' (reachFrame fr rr) (reachFrame fa ra)
+    have run := RefRun.ofDecoded dec (site.late (decoderReady fr rr))
+    exact ⟨run,wr,wa,site.decoded ⟨RegPair.start _ agree,PairMem.start h.left h.right⟩ feat
+      (fun q floor pos => ⟨decoderReady fr rr q floor pos,decoderReady fa ra q floor pos⟩) run.decode⟩
+  obtain ⟨b₀,ok,mem,regs⟩ := op.decode (systemInput chip ctrl fr rr save.zero)
+  obtain ⟨z,actual,memA,regsA⟩ := op.decode (systemInput chip ctrl' fa ra h.save.zero)
+  have run := RefRun.ofDecoded dec (by intro x err; rw [ok] at err; cases err)
+  have same : b₀ = b := by injection ok.symm.trans run.decode
+  subst b₀
+  have dit :=
+    congrArg (fun q : Regs => q.PSTATE.DIT) (agree (.pstate .DIT) (retireSub (by decide +kernel)))
+  change r.regs.PSTATE.DIT = a.regs.PSTATE.DIT at dit
+  have gpr : r.regs.gpr = a.regs.gpr := by
+    apply Vector.ext
+    intro i hi
+    let j : Fin 31 := ⟨i,hi⟩
+    have eq := agree (.gpr j) (retireSub (by simp [retireReads,userFields]))
+    simpa [Loc.copy,j] using congrArg (fun q : Regs => q.gpr[i]) eq
+  refine ⟨run,wr,wa,.inl ⟨z,actual,op.pair decoderClosed agree dit gpr regs regsA,?_⟩⟩
+  rw [mem,memA]
+  exact PairMem.start h.left h.right
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard
 end
