@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Cond
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0DecodeSystem
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0DecodeScalar
 
 /-! Dispatch and certify a contiguous range of decoded instructions. -/
@@ -102,6 +103,10 @@ def rule (p : Point) : (op : Op) → Rule op.encode
   | .addImm x => add x
   | .orr x => move x
   | .bl imm => call imm
+  | .sb => Sys.checkedWord _ .barrier
+  | .mrs x => Sys.mrs x
+  | .msr x => Sys.msr x
+  | .msrImm x => Sys.imm x
   | .ret x => ret x
   | op => register op
 

@@ -30,30 +30,34 @@ open IsaWitness.Forms.TwoRun
 open KitStore KitStoreExact KitTwoRunStep CT0KernelEnv
 open Sail.ConcurrencyInterfaceV1 IsaWitness.Std.Leak
 
-theorem agreeSeen (x : Op) {pub : List Loc} (h : Agree pub s.regs t.regs) :
-    Agree pub (seen x s).regs (seen x t).regs := by
-  unfold seen
-  rw [KitTwoRunStep.skipState_regs,KitTwoRunStep.skipState_regs]
+theorem agreeSee (n : Int) {s t : State} {pub : List Loc} (h : Agree pub s.regs t.regs) :
+    Agree pub (Register.SEE.set n s.regs) (Register.SEE.set n t.regs) := by
   intro l hl
   have e := h l hl
-  change l.copy { s.regs with bank_Int := s.regs.bank_Int.set .SEE x.form.seeIndex }
-    { t.regs with bank_Int := t.regs.bank_Int.set .SEE x.form.seeIndex } =
-    { t.regs with bank_Int := t.regs.bank_Int.set .SEE x.form.seeIndex }
-  have r := congrArg (fun q : Regs => {q with bank_Int := q.bank_Int.set .SEE x.form.seeIndex}) e
+  change l.copy { s.regs with bank_Int := s.regs.bank_Int.set .SEE n }
+    { t.regs with bank_Int := t.regs.bank_Int.set .SEE n } =
+    { t.regs with bank_Int := t.regs.bank_Int.set .SEE n }
+  have r := congrArg (fun q : Regs => {q with bank_Int := q.bank_Int.set .SEE n}) e
   cases l with
   | bInt k =>
     have eq := congrArg (fun q : Regs => q.bank_Int k) e
-    simp only [Loc.copy, RegMap.set, ↓reduceIte] at eq
+    simp only [Loc.copy, Sail.ConcurrencyInterfaceV1.RegMap.set, ↓reduceIte] at eq
     simp only [Loc.copy]
     congr 1
     funext i
-    simp only [RegMap.set]
+    simp only [Sail.ConcurrencyInterfaceV1.RegMap.set]
     by_cases hi : i = k
     · subst i
       split <;> simp_all
     simp [hi]
   | field f => cases f <;> simpa [Loc.copy] using r
   | _ => simpa [Loc.copy] using r
+
+theorem agreeSeen (x : Op) {pub : List Loc} (h : Agree pub s.regs t.regs) :
+    Agree pub (seen x s).regs (seen x t).regs := by
+  unfold seen
+  rw [KitTwoRunStep.skipState_regs,KitTwoRunStep.skipState_regs]
+  exact agreeSee x.form.seeIndex h
 
 theorem walkStart (x : Op) (h : WalkCongr.WalkRegsEqHDE s.regs t.regs) :
     WalkCongr.WalkRegsEqHDE (start x s).regs (start x t).regs := by
