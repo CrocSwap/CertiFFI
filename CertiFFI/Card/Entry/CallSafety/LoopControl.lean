@@ -25,6 +25,17 @@ theorem zero64 (g : Vector (BitVec 64) 31) (r : BitVec 5) (hr : r.toNat < 31)
   rw [beq_iff_eq, beq_iff_eq, ← BitVec.toNat_inj]
   simp [count]
 
+theorem zero32 (g : Vector (BitVec 64) 31) (r : BitVec 5) (hr : r.toNat < 31)
+    (count : (BitVec.setWidth 32 g[r.toNat]).toNat = n) :
+    cbzIsZero 0#1 r g = (n == 0) := by
+  unfold cbzIsZero Branch.Compare.operand Branch.Compare.gprValue Branch.Compare.size
+    KitL1.onGpr ArmFull.Functions.IsZero Sail.BitVec.castWidth
+  simp only [show (0#1 == 1#1) = false by decide, Bool.false_eq_true, ↓reduceIte, hr, ↓reduceDIte]
+  change (BitVec.setWidth 32 g[r.toNat] == 0#32) = _
+  apply Bool.eq_iff_iff.mpr
+  rw [beq_iff_eq, beq_iff_eq, ← BitVec.toNat_inj, count]
+  rfl
+
 private theorem more (hi : i < n) :
     (n - (i+1) != 0) = decide (i + 1 < n) := by
   apply Bool.eq_iff_iff.mpr
