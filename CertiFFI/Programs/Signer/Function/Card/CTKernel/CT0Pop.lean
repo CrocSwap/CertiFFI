@@ -72,22 +72,22 @@ theorem closed (pub : Nat → Prop) (r0 : Regs) :
   · rintro s ⟨l,⟨va,v⟩,d⟩
     exact ⟨j.2.2.2.2 _ s l,⟨va,ldpScope_see _ v⟩,(ViewKeep.viewKeep_seeSet s _).sep d⟩
 
-def write (x : Op) (v : BitVec 128) (r : Regs) :=
-  let h := IsaWitness.Forms.Impl.LdstKit.halves 64 (IsaWitness.Forms.Impl.LdstKit.bigEnd r)
+def write (x : Op) (v : BitVec (LdpExact.len x * 8)) (r : Regs) :=
+  let h := IsaWitness.Forms.Impl.LdstKit.halves x.width (IsaWitness.Forms.Impl.LdstKit.bigEnd r)
     (Sail.BitVec.castWidth v)
   IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 x.rt2
     (IsaWitness.Forms.Impl.LdstKit.pval false h.2)
     (IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 x.rt
       (IsaWitness.Forms.Impl.LdstKit.pval false h.1) r)
 
-theorem writeInv (x : Op) {s : State} {r0 : Regs} (v : BitVec 128) (l : LoadInv r0 s) :
+theorem writeInv (x : Op) {s : State} {r0 : Regs} (v : BitVec (LdpExact.len x * 8)) (l : LoadInv r0 s) :
     LoadInv r0 {s with regs := write x v s.regs} := by
   unfold write
   dsimp only
   exact loadInv_write _ _ _ (loadInv_write _ _ _ l)
 
 theorem postEq (x : Op) (sp : x.post = true → x.rn.toNat = 31) {s u : State} {r0 : Regs}
-    (a : BitVec 128) (l : LoadInv r0 s) (e : u.regs = (start x s).regs) :
+    (a : BitVec (LdpExact.len x * 8)) (l : LoadInv r0 s) (e : u.regs = (start x s).regs) :
     (finish x s a u).regs =
       let q := write x a (seen x s).regs
       if x.post then {q with SP_EL0 := s.regs.SP_EL0 + x.off} else q := by
@@ -102,12 +102,12 @@ theorem postEq (x : Op) (sp : x.post = true → x.rn.toNat = 31) {s u : State} {
   by_cases h : x.post = true
   · have eoff : Register.SPESampleInFlight.get
         {(write x a (seen x s).regs) with SP_EL0 := s.regs.SP_EL0 + x.off} = false := off
-    simp only [h,ite_true,KitLdpPost.postRegs,KitLdpPost.baseVal,sp h]
+    simp only [h,ite_true,KitLdpExact.complete,KitLdpPost.baseVal,sp h]
     split
     · rename_i he
       exact False.elim (Bool.false_ne_true (eoff.symm.trans he))
     · rfl
-  · simp only [h,Bool.false_eq_true,ite_false,pairRegs]
+  · simp only [h,Bool.false_eq_true,ite_false,KitLdpExact.complete]
     split
     · rename_i he
       exact False.elim (Bool.false_ne_true (off.symm.trans he))
@@ -116,7 +116,7 @@ theorem postEq (x : Op) (sp : x.post = true → x.rn.toNat = 31) {s u : State} {
 open IsaWitness.Forms
 
 theorem pairedAtWith (anchor : BitVec 64 → BitVec 64)
-    (events : PairEvents (fun pub va _ => FactsAt pub (anchor va) va)) (x : Op)
+    (x : Op) (events : PairEventsN (len x) (fun pub va _ => FactsAtN (len x) pub (anchor va) va))
     {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
     (hv : FormValid x.data Q V) (lt : -1 < x.form.seeIndex) (floor : x.form.seeFloor = none)
     (wb : x.post = true → x.rn.toNat = 31)
@@ -124,7 +124,7 @@ theorem pairedAtWith (anchor : BitVec 64 → BitVec 64)
     (sec : Nat → Prop) (r0 : Regs) (X : State → Prop)
     (alu : ∀ s, X s → AluExtra s)
     (sp : ∀ s, X s → x.rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad (seen x s).regs = false)
-    (facts : ∀ s, X s → FactsAt (fun p => ¬ sec p) (anchor (addr x s)) (addr x s) s)
+    (facts : ∀ s, X s → FactsAtN (len x) (fun p => ¬ sec p) (anchor (addr x s)) (addr x s) s)
     (addressEq : ∀ s t, SLow (kernelDLab f sec (word x) r0 X) s t → addr x s = addr x t) :
     let D := kernelDLab f sec (word x) r0 X
     SPairM eraseValue D D (kernelELab f sec (fun _ => True)) Eq
@@ -196,7 +196,7 @@ theorem pairedAt (x : Op)
     (sec : Nat → Prop) (r0 : Regs) (X : State → Prop)
     (alu : ∀ s, X s → AluExtra s)
     (sp : ∀ s, X s → x.rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad (seen x s).regs = false)
-    (facts : ∀ s, X s → Facts (fun p => ¬ sec p) (addr x s) s)
+    (facts : ∀ s, X s → FactsAtN (len x) (fun p => ¬ sec p) (addr x s) (addr x s) s)
     (addressEq : ∀ s t, SLow (kernelDLab f sec (word x) r0 X) s t → addr x s = addr x t) :
     let D := kernelDLab f sec (word x) r0 X
     SPairM eraseValue D D (kernelELab f sec (fun _ => True)) Eq
@@ -204,10 +204,10 @@ theorem pairedAt (x : Op)
       (__DecodeExecute (real := Rat) .__A64 (word x)) ∧
       ∀ s, D.sinv s → ∃ u, (__DecodeExecute (real := Rat) .__A64 (word x) :
         SailM Unit) s = .ok () u := by
-  refine pairedAtWith id ?_ x hv lt floor wb f secret secret2 sec r0 X alu sp facts addressEq
-  intro pub mem r I i c u g s t x y va tc D a b h sys l m rx ry left right
+  refine pairedAtWith id x ?_ hv lt floor wb f secret secret2 sec r0 X alu sp facts addressEq
+  intro pub mem r I i c u g s t v y va tc D a b h sys l m rx ry left right
   letI := SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
-  exact observe i c u g h sys (l.aligned tc) (m.aligned tc) rx ry left right
+  exact observe i c u g x.size h sys (l.aligned tc x.size) (m.aligned tc x.size) rx ry left right
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Pop
 end

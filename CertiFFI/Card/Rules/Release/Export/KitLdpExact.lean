@@ -34,20 +34,33 @@ def after (t : State) :=
 def address (post : Bool) (rn : BitVec 5) (off : BitVec 64) (s : State) :=
   if post then baseVal rn s.regs else baseVal rn s.regs + off
 
-def result (post : Bool) (rn rt rt2 : BitVec 5) (off : BitVec 64)
-    (s : State) (v : BitVec (pbytes2 64 * 8)) (r : Regs) :=
-  if post then postRegs rt rt2 rn (baseVal rn s.regs + off) v r else pairRegs rt rt2 v r
+def putPair (width : Nat) (rt rt2 : BitVec 5) (v : BitVec (pbytes2 width * 8)) (r : Regs) :=
+  let h := halves width (bigEnd r) (Sail.BitVec.castWidth v)
+  IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 rt2 (pval false h.2)
+    (IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 rt (pval false h.1) r)
 
-theorem run (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (post tc : Bool) (s : State)
+def complete (r : Regs) :=
+  if Register.SPESampleInFlight.get r then speGPR r else r
+
+def result (width : Nat) (post : Bool) (rn rt rt2 : BitVec 5) (off : BitVec 64)
+    (s : State) (v : BitVec (pbytes2 width * 8)) (r : Regs) :=
+  let q := putPair width rt rt2 v r
+  let a := baseVal rn s.regs + off
+  complete (if post then
+    if rn.toNat = 31 then {q with SP_EL0 := a}
+    else IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 rn a q
+    else q)
+
+theorem run (width : Nat) (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (post tc : Bool) (s : State)
     (hsp : Rn.toNat = 31 → spBad s.regs = false)
     (hlse : featureAt s.regs .FEAT_LSE2 = true)
     (D : AccessDescriptor) (hd : drawn s D)
-    (v : BitVec (pbytes2 64 * 8)) (t1 : State)
-    (hc : (Call.mem (Mem.Call.readP (address post Rn off s) (pbytes2 64)
+    (v : BitVec (pbytes2 width * 8)) (t1 : State)
+    (hc : (Call.mem (Mem.Call.readP (address post Rn off s) (pbytes2 width)
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false tc D s.regs) true)).run
           (enter Rn s) = .ok v t1) :
-    (pairLoadProg 64 false Rn Rt Rt2 off post post false false tc).run s =
-      .ok () {after t1 with regs := result post Rn Rt Rt2 off s v t1.regs} := by
+    (pairLoadProg width false Rn Rt Rt2 off post post false false tc).run s =
+      .ok () {after t1 with regs := result width post Rn Rt Rt2 off s v t1.regs} := by
   let s4 := bumpState 769 (bumpState 4458 (bumpState 4457 (bumpState 4456 s)))
   let s5 := skipState (IsaWitness.Forms.Impl.Mem.accSites s4.regs) s4
   let s6 := skipState (spSites Rn s5.regs) s5
@@ -78,11 +91,11 @@ theorem run (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (post tc : Bool) (s : State
     split
     · rename_i hs
       rw [run_setRegs]
-      simp only [pairRegs,e9] at hs ⊢
+      simp only [complete,putPair,e9] at hs ⊢
       simp only [hs,↓reduceIte]
       rfl
     · rename_i hs
-      simp only [pairRegs,e9] at hs ⊢
+      simp only [complete,putPair,e9] at hs ⊢
       simp only [Bool.not_eq_true] at hs
       simp only [hs,Bool.false_eq_true,↓reduceIte]
       rfl
@@ -95,11 +108,11 @@ theorem run (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (post tc : Bool) (s : State
       split
       · rename_i hs
         rw [run_setRegs]
-        simp only [postRegs, hR, ite_true, e9] at hs ⊢
+        simp only [complete, putPair, hR, ite_true, e9] at hs ⊢
         simp only [hs, ↓reduceIte]
         rfl
       · rename_i hs
-        simp only [postRegs, hR, ite_true, e9] at hs ⊢
+        simp only [complete, putPair, hR, ite_true, e9] at hs ⊢
         simp only [Bool.not_eq_true] at hs
         simp only [hs, Bool.false_eq_true, ↓reduceIte]
         rfl
@@ -108,11 +121,11 @@ theorem run (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (post tc : Bool) (s : State
       split
       · rename_i hs
         rw [run_setRegs]
-        simp only [postRegs, hR, ite_false, e9] at hs ⊢
+        simp only [complete, putPair, hR, ite_false, e9] at hs ⊢
         simp only [hs, ↓reduceIte]
         rfl
       · rename_i hs
-        simp only [postRegs, hR, ite_false, e9] at hs ⊢
+        simp only [complete, putPair, hR, ite_false, e9] at hs ⊢
         simp only [Bool.not_eq_true] at hs
         simp only [hs, Bool.false_eq_true, ↓reduceIte]
         rfl

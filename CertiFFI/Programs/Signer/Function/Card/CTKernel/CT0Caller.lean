@@ -33,7 +33,7 @@ def Core (c : Context) (s : State) := extraFor c.r0 c.sec (pairFields 0) False T
 
 def LoadAt (anchor : BitVec 64 → BitVec 64) (c : Context) (x : LdpExact.Op) (s : State) :=
   Core c s ∧ stackOK s.regs.SP_EL0 x.rn ∧
-    LdpExact.FactsAt (fun a => ¬ c.sec a) (anchor (LdpExact.addr x s)) (LdpExact.addr x s) s
+    LdpExact.FactsAtN (LdpExact.len x) (fun a => ¬ c.sec a) (anchor (LdpExact.addr x s)) (LdpExact.addr x s) s
 
 abbrev Load := LoadAt id
 
@@ -148,8 +148,10 @@ theorem loadDecAt (anchor : BitVec 64 → BitVec 64)
   let y := LdpExact.offset x sf ov
   have hv := (IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid
     LdpOffset.form LdpOffset.data rfl
-  refine CT0Pop.pairedAtWith anchor events y hv (by change -1 < LdpOffset.form.seeIndex; decide) rfl (by intro h; cases h) f r r'
+  refine CT0Pop.pairedAtWith anchor y ?_ hv (by change -1 < LdpOffset.form.seeIndex; decide) rfl (by intro h; cases h) f r r'
     c.sec c.r0 (LoadAt anchor c y) (fun s h => h.1.2.1) ?_ (fun s h => h.2.2) ?_
+  · rw [LdpExact.offset_len x sf ov]
+    exact @events
   · intro s h eq
     have al := h.2.1 eq
     change (_ && (s.regs.SP_EL0 != Align_bits s.regs.SP_EL0 16)) = false
@@ -166,7 +168,7 @@ theorem loadDec (c : Context) (f : Nat → Bool) (x : LdpOffset.Fields)
   refine loadDecAt id ?_ c f x sf ov vis r r'
   intro pub mem r I i ctl u g s t x y va tc D a b h sys l m rx ry left right
   letI := SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
-  exact LdpExact.observe i ctl u g h sys (l.aligned tc) (m.aligned tc) rx ry left right
+  exact LdpExact.observe i ctl u g (Or.inr rfl) h sys (l.aligned tc (Or.inr rfl)) (m.aligned tc (Or.inr rfl)) rx ry left right
 
 theorem storeDec (events : StpWord.WriteEvents) (c : Context) (f : Nat → Bool) (x : StpOffset.Fields)
     (sf : x.sf = 1#1) (ov : StpOffset.ovST x = false)
@@ -202,14 +204,28 @@ theorem coreAuth (f : Nat → Bool) (cur : Cursor E.code s pc w)
   authorityFor_cursor (E := E) (x := pairFields 0) (load := False) (ret := True)
     cur p (fun h => h.elim)
 
-theorem loadAuth (f : Nat → Bool) (x : LdpExact.Op) (cur : Cursor E.code s pc w)
+structure PairView (n : Nat) (u : State) (va : BitVec 64) : Prop where
+  aligned : va.toNat % 8 = 0
+  low : va.toNat + 16 ≤ 2 ^ 55
+  bytes : ∀ i < n, (IsaWitness.Std.Translate.el0ReadByte? u (va + BitVec.ofNat 64 i)).isSome
+  normal : ∀ i < n, IsaWitness.Release.Export.ReadReadyView.NormalLeaf u (va + BitVec.ofNat 64 i)
+
+theorem pairAuth (f : Nat → Bool) (x : LdpExact.Op) (cur : Cursor E.code s pc w)
     (p : Physical c.sec c.r0 (seeReset s)) (sp : stackOK s.regs.SP_EL0 x.rn)
-    (src : PairSource (seeReset s) (LdpExact.addr x (seeReset s))) :
+    (src : PairView (LdpExact.len x) (seeReset s) (LdpExact.addr x (seeReset s))) :
     AuthorityFor c.sec c.r0 f w (Load c x) s := by
   obtain ⟨⟨wc,wb,ex⟩,fr⟩ := coreAuth (c := c) f cur p
   obtain ⟨_,_,_,b⟩ := cur.ready.start
   exact ⟨⟨wc,wb,ex,sp,TwoRunLdpScope.ldpScope_of_ready fr b.H p.enc _ src.aligned src.low,
     b.H.hdataBacked,cur.sep,src.low,src.bytes,src.normal⟩,fr⟩
+
+theorem loadAuth (f : Nat → Bool) (x : LdpExact.Op) (cur : Cursor E.code s pc w)
+    (p : Physical c.sec c.r0 (seeReset s)) (sp : stackOK s.regs.SP_EL0 x.rn)
+    (src : PairSource (seeReset s) (LdpExact.addr x (seeReset s))) :
+    AuthorityFor c.sec c.r0 f w (Load c x) s := by
+  have sz : LdpExact.len x ≤ 16 := by unfold LdpExact.len; have := x.size; omega
+  exact pairAuth f x cur p sp ⟨src.aligned,src.low,fun i hi => src.bytes i (by omega),
+    fun i hi => src.normal i (by omega)⟩
 
 theorem storeAuth (f : Nat → Bool) (x : StpOffset.Fields) (cur : Cursor E.code s pc w)
     (p : Physical c.sec c.r0 (seeReset s)) (sp : stackOK s.regs.SP_EL0 x.Rn)

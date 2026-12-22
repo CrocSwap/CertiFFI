@@ -87,18 +87,25 @@ theorem base (Rn : BitVec 5) (s : State)
   simp only [baseVal,h,ite_false]
   rfl
 
-theorem pair_run (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (wb tc : Bool) (s : State)
+def dataAt (width : Nat) (rt rt2 : BitVec 5) (r : Regs) :
+    BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 width * 8) :=
+  Sail.BitVec.castWidth (IsaWitness.Forms.Impl.LdstKit.pairFull width
+    (IsaWitness.Forms.Impl.LdstKit.bigEnd r)
+    (IsaWitness.Forms.Impl.LdstKit.storeData width rt r)
+    (IsaWitness.Forms.Impl.LdstKit.storeData width rt2 r))
+
+theorem pair_run (width : Nat) (post : Bool) (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (wb tc : Bool) (s : State)
     (hsp : Rn.toNat = 31 → spBad s.regs = false)
     (hlse : featureAt s.regs .FEAT_LSE2 = true)
     (D : AccessDescriptor) (hd : drawn s D)
     (P : State → State → Prop)
     (hcall : ∀ (st : State), st.regs = s.regs → st.mem = s.mem → st = before Rn s →
-      ∃ t, (Call.mem (Mem.Call.writeP (baseVal Rn s.regs + off)
-        (IsaWitness.Forms.Impl.LdstKit.pbytes2 64)
+      ∃ t, (Call.mem (Mem.Call.writeP (if post then baseVal Rn s.regs else baseVal Rn s.regs + off)
+        (IsaWitness.Forms.Impl.LdstKit.pbytes2 width)
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false tc D s.regs) true
-        (stpData Rt Rt2 s.regs))).run st = .ok () t ∧ P st t) :
+        (dataAt width Rt Rt2 s.regs))).run st = .ok () t ∧ P st t) :
     ∃ t1, P (before Rn s) t1 ∧
-      (IsaWitness.Forms.Impl.LdstKit.pairStoreProg 64 Rn Rt Rt2 off false wb false false
+      (IsaWitness.Forms.Impl.LdstKit.pairStoreProg width Rn Rt Rt2 off post wb false false
           tc).run s =
         .ok () { t1 with regs := stpRegs Rn wb (baseVal Rn s.regs + off) t1.regs } := by
 
@@ -136,12 +143,11 @@ theorem pair_run (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (wb tc : Bool) (s : St
   rw [ite_eq_left_of_eq_true _ _ (eq_true hl), bump]
   unfold IsaWitness.Forms.Impl.LdstKit.bigEndProg
   rw [bump, skip, bump, run_peek]
-  simp only [Bool.not_false, ite_true]
   rw [run_call _ _ _ () t1 (by
     rw [e10, e6, e5]
     unfold s10 s9 s8 s6 at hc
     rw [e5] at hc
-    exact hc)]
+    cases post <;> exact hc)]
   unfold IsaWitness.Forms.Impl.LdstKit.wbTail IsaWitness.Forms.Impl.LdstKit.setBase
     IsaWitness.Forms.Impl.LdstKit.speTail IsaWitness.Forms.Impl.LdstKit.setX
   rw [e5]
@@ -295,7 +301,7 @@ theorem case_run (x : Forms.LoadStore.StpOffset.Fields) (p : Prog)
       rw [run_test, hbti]
       rfl
   rw [hrun]
-  exact pair_run x.Rn x.Rt x.Rt2 (Forms.LoadStore.StpOffset.offset x)
+  exact pair_run 64 false x.Rn x.Rt x.Rt2 (Forms.LoadStore.StpOffset.offset x)
     false (Forms.LoadStore.StpOffset.tc x) s' hsp hlse D hd P hcall
 
 theorem pre_run (x : Forms.LoadStore.StpPre.Fields) (p : Prog)
@@ -338,7 +344,7 @@ theorem pre_run (x : Forms.LoadStore.StpPre.Fields) (p : Prog)
       rw [run_test, hbti]
       rfl
   rw [hrun]
-  exact pair_run x.Rn x.Rt x.Rt2 (Forms.LoadStore.StpPre.offset x)
+  exact pair_run 64 false x.Rn x.Rt x.Rt2 (Forms.LoadStore.StpPre.offset x)
     true (Forms.LoadStore.StpPre.tc x) s' hsp hlse D hd P hcall
 
 end CertiFFI.Card.Rules.Release.Export.KitStpExact

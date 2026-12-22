@@ -25,9 +25,10 @@ open KitL1
 local notation "I₀" => (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
   (V := IsaWitness.Release.Export.FormInventory.quiet))
 
-theorem rev64 [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
+theorem revShape [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
     {f g : Nat → Bool} (x : Forms.Reversal.Rev.Fields)
-    (shape : (Forms.Reversal.Rev.operands x).shape = some .X64)
+    {sh : Forms.Reversal.Byte.Shape}
+    (shape : (Forms.Reversal.Rev.operands x).shape = some sh)
     (mono : ∀ i, f i = true → g i = true) (secret : g x.Rd.toNat = true) :
     Paired (Forms.Reversal.Rev.data.encode x) f g := by
   have hv := (IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid
@@ -70,7 +71,7 @@ open CertiFFI.Card.Walk.Listing
 def checkMore (g : Nat → Bool) (op : Op) : Bool :=
   match op with
   | .subsImm x => g x.Rd.toNat
-  | .rev x => x.sf == 1 && x.opcLow == 1 && g x.Rd.toNat
+  | .rev x => (Forms.Reversal.Rev.operands x).shape.isSome && g x.Rd.toNat
   | _ => check g op
 
 theorem checkedMore (mono : ∀ i, f i = true → g i = true)
@@ -79,8 +80,9 @@ theorem checkedMore (mono : ∀ i, f i = true → g i = true)
   split at h
   · exact subsImm _ mono h
   · rename_i x
-    simp only [Bool.and_eq_true, beq_iff_eq] at h
-    exact rev64 x (by simp [Forms.Reversal.Rev.operands,h.1.1,h.1.2]) mono h.2
+    obtain ⟨ok, dst⟩ := Bool.and_eq_true _ _ |>.mp h
+    obtain ⟨sh, hs⟩ := Option.isSome_iff_exists.mp ok
+    exact revShape x hs mono dst
   · exact checked mono _ h
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Reg

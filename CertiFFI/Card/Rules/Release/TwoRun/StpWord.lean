@@ -65,28 +65,30 @@ theorem execute {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → 
   exact dec.trans out
 
 /-- The observable portion of a successful private pair write at the memory-call boundary. -/
-def WriteEvents : Prop :=
+def EventsAt (len : Nat) : Prop :=
   ∀ {L : Lab} {s t : State} {va : BitVec 64} {acc : AccessDescriptor},
     Low L s t → WalkCongr.WalkRegsEqHDE s.regs t.regs →
-    LoadReady L.pubMem s → LoadReady L.pubMem t → StoreFrame.Private L.pubMem s va 16 →
-    WriteReady s va acc 16 true false → WriteReady t va acc 16 true false →
+    LoadReady L.pubMem s → LoadReady L.pubMem t → StoreFrame.Private L.pubMem s va len →
+    WriteReady s va acc len true false → WriteReady t va acc len true false →
     acc.acctype = .AccessType_GPR → (acc.acqsc || acc.acqpc || acc.relsc) = false →
-    isAligned va 8 = true → ∀ a b : BitVec (16 * 8),
-    ∃ x y, (Mem.Call.writeP va 16 acc true a).run s = .ok () x ∧
-      (Mem.Call.writeP va 16 acc true b).run t = .ok () y ∧
+    isAligned va 8 = true → ∀ a b : BitVec (len * 8),
+    ∃ x y, (Mem.Call.writeP va len acc true a).run s = .ok () x ∧
+      (Mem.Call.writeP va len acc true b).run t = .ok () y ∧
       x.choiceOcc = y.choiceOcc ∧ SameObs eraseValue s x t y
 
-theorem calls (events : WriteEvents) {L : Lab} {s t u v : State} {va : BitVec 64}
-    {acc : AccessDescriptor} {a b : BitVec (16 * 8)}
+abbrev WriteEvents := EventsAt 16
+
+theorem calls {len : Nat} (events : EventsAt len) {L : Lab} {s t u v : State} {va : BitVec 64}
+    {acc : AccessDescriptor} {a b : BitVec (len * 8)}
     (lo : Low L s t) (walk : WalkCongr.WalkRegsEqHDE s.regs t.regs)
     (rs : LoadReady L.pubMem s) (rt : LoadReady L.pubMem t)
-    (priv : StoreFrame.Private L.pubMem s va 16)
-    (ws : WriteReady s va acc 16 true false) (wt : WriteReady t va acc 16 true false)
+    (priv : StoreFrame.Private L.pubMem s va len)
+    (ws : WriteReady s va acc len true false) (wt : WriteReady t va acc len true false)
     (gpr : acc.acctype = .AccessType_GPR)
     (plain : (acc.acqsc || acc.acqpc || acc.relsc) = false)
     (al : isAligned va 8 = true)
-    (left : (Mem.Call.writeP va 16 acc true a).run s = .ok () u)
-    (right : (Mem.Call.writeP va 16 acc true b).run t = .ok () v) :
+    (left : (Mem.Call.writeP va len acc true a).run s = .ok () u)
+    (right : (Mem.Call.writeP va len acc true b).run t = .ok () v) :
     SameObs eraseValue s u t v ∧ u.choiceState = v.choiceState ∧ u.choiceOcc = v.choiceOcc ∧
     ∀ p, L.pubMem p → u.mem.get? p = v.mem.get? p := by
   obtain ⟨_,_,l,r,oc,obs⟩ := events lo walk rs rt priv ws wt gpr plain al a b

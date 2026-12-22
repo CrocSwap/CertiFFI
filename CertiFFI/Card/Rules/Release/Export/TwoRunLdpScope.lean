@@ -60,7 +60,7 @@ private theorem applyUpdate_isSome' (ee : Bool) (m : Std.ExtHashMap Nat (BitVec 
 
 /-- **A quantity inside one page is backed**: every normal outcome of a data translation of `va`
 puts `[pa, pa + n)` in backed RAM below `2 ^ 56`, before and after the walk's leaf update. -/
-private theorem quantity_backed {s : State} {va : BitVec 64} {n : Nat} {c : Cfg} {acc : Access}
+theorem quantity_backed {s : State} {va : BitVec 64} {n : Nat} {c : Cfg} {acc : Access}
     (hb : DataMemoryBacked s) (hc : cfgAt s va = some c) (hf : acc.fetch = false)
     (hoff : va.toNat % 4096 + n ≤ 4096) :
     ∀ alt ∈ (translate c (memOf s) acc va).alts, ∀ pa a g p, alt.outcome = .ok pa a g p →
