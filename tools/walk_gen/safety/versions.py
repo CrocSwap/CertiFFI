@@ -147,3 +147,89 @@ def plan(request, effects, *, count=1, exclude=None):
                                   frag.off + lo - write.off, skips))
     gaps.extend(Gap(off, frag.size, None, "missing entry bytes") for off, frag, _ in pending)
     return Plan(tuple(sorted(parts, key=lambda p: p.off)), tuple(sorted(gaps, key=lambda g: g.off)))
+
+
+_NS = "CertiFFI.Card.Entry.CallSafety.Versions"
+
+
+@dataclass(frozen=True)
+class Preservation:
+    term: object
+    gaps: tuple
+
+
+def _term(text):
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("expected a Lean term")
+    return f"({text})"
+
+
+def preserve(request, writes, frame, *, exclude=None, count=1):
+    """Produce a SameOn proof against a single returned frame.
+
+    Pass all effects, including scratch, in the binder order of
+    frame : ∀ a, n₁ ≤ (a-p₁).toNat → ... → U a = V a.
+    No intermediate state is assumed. Supply an Apart proof term through
+    exclude(effect, requested_span) for other roots or varying offsets.
+    Apply the result at the expected SameOn type with addresses normalized
+    to base + BitVec.ofInt 64 off for fixed offsets.
+    """
+    if type(count) is not int or count <= 0:
+        raise ValueError("preservation requires a live iteration")
+    req = span(request)
+    if req is None:
+        return Preservation(None, (Gap(0, getattr(request, "size", 0), None,
+                                       "unresolved preserved range"),))
+    if not req.size:
+        return Preservation("(fun j hj => False.elim (Nat.not_lt_zero j hj))", ())
+    proofs, gaps = [], []
+    for effect in writes:
+        w = span(effect.window)
+        reason = None
+        if w is None:
+            reason = "unresolved write address"
+        elif not w.size:
+            proofs.append(None)
+        elif w.root == req.root and not w.stride and not req.stride:
+            distance = (req.off - w.off) % 2**64
+            if distance < w.size or distance + req.size > 2**64:
+                reason = "overlapping write"
+            else:
+                proofs.append(f"({_NS}.Apart.offset ({w.off}) {w.size} "
+                              f"({req.off}) {req.size} (by decide))")
+        else:
+            proof = exclude(effect, req) if exclude else None
+            if isinstance(proof, str) and proof.strip():
+                proofs.append(_term(proof))
+            else:
+                reason = "missing separation for distinct roots or affine offsets"
+        if reason:
+            gaps.append(Gap(0, req.size, effect.at, reason))
+    if gaps:
+        return Preservation(None, tuple(gaps))
+    binder = "byteIndex"
+    while binder in frame or any(term and binder in term for term in proofs):
+        binder += "_"
+    args = [f"({p} {binder} h{binder})" if p else "(Nat.zero_le _)" for p in proofs]
+    body = " ".join([_term(frame), "_", *args])
+    return Preservation(f"(fun {binder} h{binder} => {body})", ())
+
+
+@dataclass(frozen=True)
+class Store:
+    view: str
+    frame: str
+
+
+def store(before, addr, size, data):
+    """Proofs for one Walk.patch storing a little-endian word."""
+    if type(size) is not int or not 0 < size <= 2**64:
+        raise ValueError("invalid store size")
+    args = f"{_term(before)} {_term(addr)} {size} {_term(data)}"
+    return Store(f"({_NS}.wordView.ofPatch {args} (by decide))",
+                 f"({_NS}.Effect.ofWord {args})")
+
+
+def read(view, normal, low):
+    """Construct ReadOK from wordView, NormalLeaf on each byte and low."""
+    return f"({_NS}.wordView.readOK {_term(view)} {_term(normal)} {_term(low)})"
