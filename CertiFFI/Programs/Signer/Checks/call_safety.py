@@ -200,6 +200,8 @@ def stage(out, files):
 def sources(functions, specs, census):
     from call_start import emit_start, plans, projections
     from call_layout import emit
+    import call_prologue
+    registered = call_prologue.registered()
     files = emit(functions, specs, census)
 
     def add(name, source):
@@ -213,6 +215,8 @@ def sources(functions, specs, census):
         spec = specs[c]
         projections(spec, schedules[spec.symbol].depth)
         add(f"Start{c}", emit_start(c, spec))
+        if call_prologue.prologue(spec).replace(".", "/") + ".lean" in registered:
+            add(f"Prefix{c}", call_prologue.emit(c, schedules[spec.symbol]))
     return files
 
 
