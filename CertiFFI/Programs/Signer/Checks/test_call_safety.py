@@ -37,6 +37,15 @@ def check(elf):
         rejects(lambda: stage(root / "c", {**files, GEN + "../Z.lean": ""}), "invalid generated")
         rejects(lambda: stage(root / "c", {**files, GEN + "context.lean": ""}), "duplicate generated")
         require(not (root / "c").exists(), "partial stage")
+    from call_start import plans, projections
+    schedule = plans(functions, specs, data)
+    for k, _ in data["selected"]:
+        p = schedule[specs[k].symbol]
+        roots = projections(p.spec, p.depth)
+        require(roots[0]["size"] >= p.spec.frame and roots[0]["reg"] == "h.sp", "bad SP root")
+        for b in p.spec.buffers:
+            r = roots[b.reg + 1 if b.reg is not None else 32]
+            require(bool(r["write"]) == b.writable and r["size"] == b.size, "bad window")
     edges = data["edges"]
     require((len(data["entry"]), len(edges), sum(c in data["entry"] for c, _ in edges))
             == (37, 305, 303), "entry closure drift")

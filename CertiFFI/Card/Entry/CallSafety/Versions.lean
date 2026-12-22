@@ -99,6 +99,28 @@ theorem View.map_eq (h : View V p n f) (eq : ∀ i < n, f i = g i) : View V p n 
   rw [← eq i hi]
   exact h i hi
 
+/-- Select a little-endian subword, including an individual paired-store lane. -/
+theorem wordView.lane {d : BitVec (n*8)} (h : wordView V p n d)
+    (off len : Nat) (fit : off + len ≤ n) :
+    wordView V (p + BitVec.ofNat 64 off) len (d.extractLsb' (8*off) (len*8)) := by
+  apply (View.slice h off len fit).map_eq
+  intro i hi
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  simp only [BitVec.getLsbD_extractLsb', (show 8 * i + j < len * 8 by omega),
+    decide_true, Bool.true_and, Nat.mul_add, Nat.add_assoc]
+
+theorem wordView.atOffset {d : BitVec (n*8)} {base : BitVec 64} {off : Int}
+    (h : wordView V p n d) (addr : p = base + BitVec.ofInt 64 off)
+    (k len : Nat) (fit : k + len ≤ n) {x : BitVec (len*8)}
+    (eq : d.extractLsb' (8*k) (len*8) = x) :
+    wordView V (base + BitVec.ofInt 64 (off + k)) len x := by
+  rw [BitVec.ofInt_add, BitVec.ofInt_natCast, ← BitVec.add_assoc, ← addr, ← eq]
+  exact h.lane k len fit
+
+theorem Effect.atAddr (h : Effect V U p n) (addr : p = q) : Effect V U q n :=
+  addr ▸ h
+
 theorem View.append (left : View V p n f) (right : View V (p + BitVec.ofNat 64 n) m g) :
     View V p (n + m) (fun i => if i < n then f i else g (i - n)) := by
   intro i hi

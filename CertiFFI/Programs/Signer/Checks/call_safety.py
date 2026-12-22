@@ -197,6 +197,25 @@ def stage(out, files):
     return "".join(f"{hashlib.sha256(body).hexdigest()}  {path}\n" for path, body in paths)
 
 
+def sources(functions, specs, census):
+    from call_start import emit_start, plans, projections
+    from call_layout import emit
+    files = emit(functions, specs, census)
+
+    def add(name, source):
+        path = GEN + name + ".lean"
+        require(path not in files, "duplicate module")
+        files[path] = source
+
+    add("Context", emit_context(specs))
+    schedules = plans(functions, specs, census)
+    for c in sorted({caller for caller, _ in census["selected"]}):
+        spec = specs[c]
+        projections(spec, schedules[spec.symbol].depth)
+        add(f"Start{c}", emit_start(c, spec))
+    return files
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     cli.add_argument("--elf", required=True, type=Path)
@@ -205,8 +224,7 @@ def main():
     functions, specs = load(args.elf)
     census = inventory(functions, specs)
     if args.out_dir:
-        module = GEN + "Context.lean"
-        print(stage(args.out_dir, {module: emit_context(specs)}), end="")
+        print(stage(args.out_dir, sources(functions, specs, census)), end="")
         return
     print("caller_id\tcaller\tword\ttarget_id\ttarget\tresume_word\tobligation")
     for key in sorted(census["required"]):

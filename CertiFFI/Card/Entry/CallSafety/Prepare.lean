@@ -21,6 +21,16 @@ def shifted (s : Range.Slice) (bias : Nat) : Range.Slice :=
 
 variable {P : VA → Prop} {base x : VA} {cap al i count : Nat}
 
+/-- Normalize a reached register or effective address. The span proof at
+the consumer checks the resulting unsigned offset against its allocation. -/
+theorem atOffset (bias off : Nat) (d : Int) {actual : VA}
+    (root : x = base + BitVec.ofNat 64 bias)
+    (value : actual = x + BitVec.ofInt 64 d)
+    (eq : (bias : Int) + d = ↑off) :
+    actual = base + BitVec.ofNat 64 off := by
+  rw [value,root,BitVec.add_assoc,← BitVec.ofInt_natCast,← BitVec.ofInt_add,eq,
+    BitVec.ofInt_natCast]
+
 theorem rebase (s : Range.Slice) (bias i : Nat) (root : x = base + BitVec.ofNat 64 bias) :
     s.addr x i = (shifted s bias).addr base i := by
   simp only [Range.Slice.addr,Range.Slice.start,shifted,root,Int.add_assoc,
