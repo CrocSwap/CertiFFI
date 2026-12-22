@@ -120,7 +120,7 @@ namespace {ns}.Live
 {scope}def outside (stop : VA) : Bool :=
   decide (""" + " ∧\n    ".join(terms) + f""")
 
-theorem clearAt (stop : VA) (h : outside stop = true) : Clear stop := by
+{scope}theorem clearAt (stop : VA) (h : outside stop = true) : Clear stop := by
   unfold outside at h
   obtain ⟨{','.join(names)}⟩ := of_decide_eq_true h
 """ + "\n".join(proofs) + f"""

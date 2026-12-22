@@ -31,9 +31,10 @@ class LivePlacementTests(unittest.TestCase):
             root = node("ct_root", *names, *names)
             text = emit_clear(root, {p.spec.symbol: p for p in [root, *leaves]})
             self.assertEqual(text.count("separateText "), count)
-            self.assertEqual(text.count("set_option synthInstance.maxSize"), int(count >= 32))
+            self.assertEqual(text.count("set_option synthInstance.maxSize"), 2 if count >= 32 else 0)
             if count >= 32:
                 self.assertIn("set_option synthInstance.maxSize 512 in\ndef outside", text)
+                self.assertIn("set_option synthInstance.maxSize 512 in\ntheorem clearAt", text)
 
     def test_no_incomplete_or_recursive_call_graph(self):
         root = node("ct_root", "ct_child")
