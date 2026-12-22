@@ -10,8 +10,10 @@ different root IDs nor an omitted window imply any fact about a child. -/
 namespace CertiFFI.Card.Entry.CallSafety.Assembly
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Entry.CallSafety.Rows CertiFFI.Card.Entry.CallSafety.Return
-open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Translate
+open OSWitness.Machine
 set_option autoImplicit false
+set_option maxHeartbeats 1000000
 
 structure Context where
   locate : Nat → VA
@@ -77,7 +79,7 @@ Retain the child record separately so a missing prefix cannot be filled in
 by replaying a different path. -/
 def Completed (c : Context) (r : Row) (i : Nat) (plan : AccessPlan) (E : Env)
     (scope : VA → Prop) (k length : Nat) (s₀ : State) (Q : State → StateSnap → Prop) : Prop :=
-  ∃ pc t u (p : Prefix E k pc s₀ t u) v dst out,
+  ∃ pc t u, ∃ p : Prefix E k pc s₀ t u, ∃ v dst out,
     Ready c r i p ∧ Entered plan E scope pc (c.locate r.target) s₀ t u v ∧
     Run E (length - 1) v dst ∧ Recorded plan E scope (length - 1) v dst ∧
     Q v out ∧ Resumed plan E scope k length pc s₀ u out dst
