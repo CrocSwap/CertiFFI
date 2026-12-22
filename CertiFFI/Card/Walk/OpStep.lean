@@ -1664,7 +1664,7 @@ private theorem holds_eq_condHolds {cond : BitVec 4} {s₀ : State}
 
 /-- Conditional branch (`B.cond`) lifted to `Region.Contract`, choosing `takenPC` or `fallPC`
 according to `condHolds x.cond fl`. -/
-theorem stepBcond {E : Env} (good : E.Safe) (det : CodeDet E.code)
+theorem stepBcondTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
     {fl : BitVec 4} {V : Bytes}
@@ -1675,7 +1675,7 @@ theorem stepBcond {E : Env} (good : E.Safe) (det : CodeDet E.code)
     (enc : Branch.BCond.encode x = w)
     (hlow : (Table.destination pc x.imm19).toNat < 2 ^ 55)
     (hnext : (if condHolds x.cond fl then Table.destination pc x.imm19 else pc + 4#64) = nextPC) :
-    Contract E pc nextPC (atState s₀ g sp (some fl) V) (atState s₀ g sp (some fl) V) := by
+    Timed 1 E pc nextPC (atState s₀ g sp (some fl) V) (atState s₀ g sp (some fl) V) := by
   intro s hAt hSt
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = w := det pc w' w mem' mem
@@ -1690,7 +1690,7 @@ theorem stepBcond {E : Env} (good : E.Safe) (det : CodeDet E.code)
     simp only [Branch.Cond.target, Table.destination, atPC] at hnext ⊢
     exact hnext
   obtain ⟨run, hAt'⟩ := Region.stepBcond good mem nextMem atPC cur' hw bk hp
-  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_, ?_, ?_⟩
+  refine ⟨t, .succ bk.cycle (.zero _), run, hAt', hSt.1.trans run.walk, ?_, ?_, ?_, ?_⟩
   · rw [bk.gpr, hSt.2.1]
   · rw [bk.sp, hSt.2.2.1]
   · exact flagsMatch_of_eq hSt.2.2.2.1
@@ -1698,6 +1698,20 @@ theorem stepBcond {E : Env} (good : E.Safe) (det : CodeDet E.code)
   · intro q hq
     rw [Site.el0ReadByte_seeReset, bk.frame q]
     exact hSt.2.2.2.2 q hq
+
+theorem stepBcond {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : BitVec 4} {V : Bytes}
+    (x : Branch.BCond.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (cf : classifyForm w = some Branch.BCond.form)
+    (enc : Branch.BCond.encode x = w)
+    (hlow : (Table.destination pc x.imm19).toNat < 2 ^ 55)
+    (hnext : (if condHolds x.cond fl then Table.destination pc x.imm19 else pc + 4#64) = nextPC) :
+    Contract E pc nextPC (atState s₀ g sp (some fl) V) (atState s₀ g sp (some fl) V) :=
+  Timed.forget (stepBcondTimed good det x mem nextMem hw nr cf enc hlow hnext)
 
 /-- Card-vocabulary helper for taken `B.cond` target PC arithmetic (avoids exposing
 `Sail.BitVec.signExtend` in `CertiFFI/Programs/`). -/
@@ -1972,7 +1986,7 @@ theorem cbz_taken_eq (base entry : BitVec 64) (idx tgt : Nat) (imm19 : BitVec 19
   bcond_taken_eq base entry idx tgt imm19 h
 
 /-- `CBZ` lifted to `Region.Contract` (clears tracked NZCV to `none`). -/
-theorem stepCbz {E : Env} (good : E.Safe) (det : CodeDet E.code)
+theorem stepCbzTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
     {fl : Option (BitVec 4)} {V : Bytes}
@@ -1983,7 +1997,7 @@ theorem stepCbz {E : Env} (good : E.Safe) (det : CodeDet E.code)
     (enc : Branch.CBZ.encode x = w)
     (hlow : (Table.destination pc x.imm19).toNat < 2 ^ 55)
     (hnext : (if cbzIsZero x.sf x.Rt g then Table.destination pc x.imm19 else pc + 4#64) = nextPC) :
-    Contract E pc nextPC (atState s₀ g sp fl V) (atState s₀ g sp none V) := by
+    Timed 1 E pc nextPC (atState s₀ g sp fl V) (atState s₀ g sp none V) := by
   intro s hAt hSt
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = w := det pc w' w mem' mem
@@ -1998,12 +2012,26 @@ theorem stepCbz {E : Env} (good : E.Safe) (det : CodeDet E.code)
     simp only [Branch.Compare.target, Table.destination, atPC] at hnext ⊢
     exact hnext
   obtain ⟨run, hAt'⟩ := Region.stepCbz good mem nextMem atPC cur' hw cp hp
-  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_, trivial, ?_⟩
+  refine ⟨t, .succ cp.cycle (.zero _), run, hAt', hSt.1.trans run.walk, ?_, ?_, trivial, ?_⟩
   · rw [cp.gpr, hSt.2.1]
   · rw [cp.sp, hSt.2.2.1]
   · intro q hq
     rw [Site.el0ReadByte_seeReset, cp.frame q]
     exact hSt.2.2.2.2 q hq
+
+theorem stepCbz {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : Branch.CBZ.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (cf : classifyForm w = some Branch.CBZ.form)
+    (enc : Branch.CBZ.encode x = w)
+    (hlow : (Table.destination pc x.imm19).toNat < 2 ^ 55)
+    (hnext : (if cbzIsZero x.sf x.Rt g then Table.destination pc x.imm19 else pc + 4#64) = nextPC) :
+    Contract E pc nextPC (atState s₀ g sp fl V) (atState s₀ g sp none V) :=
+  Timed.forget (stepCbzTimed good det x mem nextMem hw nr cf enc hlow hnext)
 
 /-- Card-vocabulary helper for unconditional `B` target PC arithmetic. -/
 theorem jump_taken_eq (base entry : BitVec 64) (idx tgt : Nat) (imm26 : BitVec 26)
@@ -2014,7 +2042,7 @@ theorem jump_taken_eq (base entry : BitVec 64) (idx tgt : Nat) (imm26 : BitVec 2
   rw [BitVec.add_assoc, h]
 
 /-- Unconditional branch `B` lifted to `Region.Contract` (clears tracked NZCV to `none`). -/
-theorem stepJump {E : Env} (good : E.Safe) (det : CodeDet E.code)
+theorem stepJumpTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
     {fl : Option (BitVec 4)} {V : Bytes}
@@ -2025,7 +2053,7 @@ theorem stepJump {E : Env} (good : E.Safe) (det : CodeDet E.code)
     (enc : Branch.B.encode x = w)
     (hlow : (Table.destination pc x).toNat < 2 ^ 55)
     (hnext : Table.destination pc x = nextPC) :
-    Contract E pc nextPC (atState s₀ g sp fl V) (atState s₀ g sp none V) := by
+    Timed 1 E pc nextPC (atState s₀ g sp fl V) (atState s₀ g sp none V) := by
   intro s hAt hSt
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = w := det pc w' w mem' mem
@@ -2040,16 +2068,30 @@ theorem stepJump {E : Env} (good : E.Safe) (det : CodeDet E.code)
     simp only [Branch.B.target, Table.destination, atPC] at hnext ⊢
     exact hnext
   obtain ⟨run, hAt'⟩ := Region.stepJump good mem nextMem atPC cur' hw bp hp
-  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_, trivial, ?_⟩
+  refine ⟨t, .succ bp.cycle (.zero _), run, hAt', hSt.1.trans run.walk, ?_, ?_, trivial, ?_⟩
   · rw [bp.gpr, hSt.2.1]
   · rw [bp.sp, hSt.2.2.1]
   · intro q hq
     rw [Site.el0ReadByte_seeReset, bp.frame q]
     exact hSt.2.2.2.2 q hq
 
+theorem stepJump {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : BitVec 26)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (cf : classifyForm w = some Branch.B.form)
+    (enc : Branch.B.encode x = w)
+    (hlow : (Table.destination pc x).toNat < 2 ^ 55)
+    (hnext : Table.destination pc x = nextPC) :
+    Contract E pc nextPC (atState s₀ g sp fl V) (atState s₀ g sp none V) :=
+  Timed.forget (stepJumpTimed good det x mem nextMem hw nr cf enc hlow hnext)
+
 /-- `BL` (`Branch.BL`) lifted to `Region.Contract`: sets `X30 := pc + 4` and jumps to `targetPC`
 (clearing tracked NZCV to `none`). Composes with a callee contract via `Contract.seq` or `stepBlCall`. -/
-theorem stepBl {E : Env} (good : E.Safe) (det : CodeDet E.code)
+theorem stepBlTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc targetPC : BitVec 64} {w targetW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
     {fl : Option (BitVec 4)} {V : Bytes}
@@ -2061,7 +2103,7 @@ theorem stepBl {E : Env} (good : E.Safe) (det : CodeDet E.code)
     (enc : Branch.BL.encode x = w)
     (hlow : (Table.destination pc x).toNat < 2 ^ 55)
     (hnext : Table.destination pc x = targetPC) :
-    Contract E pc targetPC (atState s₀ g sp fl V)
+    Timed 1 E pc targetPC (atState s₀ g sp fl V)
       (atState s₀ (g.setIfInBounds 30 (pc + 4#64)) sp none V) := by
   intro s hAt hSt
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
@@ -2078,12 +2120,28 @@ theorem stepBl {E : Env} (good : E.Safe) (det : CodeDet E.code)
     exact hnext
   obtain ⟨run, hAt'⟩ := Region.stepNoWrite good mem targetMem atPC cur' hw
     bp.cycle hp bp.extra bp.vec (fun q _ => bp.frame q)
-  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_, trivial, ?_⟩
+  refine ⟨t, .succ bp.cycle (.zero _), run, hAt', hSt.1.trans run.walk, ?_, ?_, trivial, ?_⟩
   · rw [bp.gpr, hSt.2.1, atPC]; apply Vector.ext; intro i hi; simp [Vector.setIfInBounds, Array.setIfInBounds]; rfl
   · rw [bp.sp, hSt.2.2.1]
   · intro q hq
     rw [Site.el0ReadByte_seeReset, bp.frame q]
     exact hSt.2.2.2.2 q hq
+
+theorem stepBl {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc targetPC : BitVec 64} {w targetW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : BitVec 26)
+    (mem : E.code pc w) (targetMem : E.code targetPC targetW)
+    (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (cf : classifyForm w = some Branch.BL.form)
+    (enc : Branch.BL.encode x = w)
+    (hlow : (Table.destination pc x).toNat < 2 ^ 55)
+    (hnext : Table.destination pc x = targetPC) :
+    Contract E pc targetPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds 30 (pc + 4#64)) sp none V) :=
+  Timed.forget (stepBlTimed good det x mem targetMem hw nr cf enc hlow hnext)
 
 /-- One-line `BL` + callee `Region.Contract` composition helper. -/
 theorem stepBlCall {E : Env} (good : E.Safe) (det : CodeDet E.code)
