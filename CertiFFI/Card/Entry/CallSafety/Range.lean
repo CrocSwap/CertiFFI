@@ -187,6 +187,48 @@ theorem separate (h : s.apart t count = true) (hi : i < count) :
       t.start i + t.size ≤ s.start i :=
   s.apart_iff.mp h i hi
 
+/-- The exclusive end may reach the modulus, but a materialized start
+itself must stay representable, including a one-past cursor. -/
+theorem addr_nat (h : s.fits cap count = true) (hi : i < count)
+    (hw : base.toNat + s.offset i < 2 ^ 64) :
+    (s.addr base i).toNat = base.toNat + s.offset i := by
+  rw [s.address h hi, BitVec.toNat_add, BitVec.toNat_ofNat,
+    Nat.mod_eq_of_lt (by omega : s.offset i < 2 ^ 64), Nat.mod_eq_of_lt hw]
+
+theorem alignment (h : s.fits cap count = true) (hi : i < count)
+    (hw : base.toNat + s.offset i < 2 ^ 64)
+    (ha : s.aligned base.toNat width count = true) :
+    0 < width ∧ (s.addr base i).toNat % width = 0 := by
+  obtain ⟨pos,div⟩ := s.aligned_iff.mp ha i hi
+  refine ⟨pos,?_⟩
+  rw [s.addr_nat h hi hw]
+  have eq : ((base.toNat + s.offset i) % width : Nat) = (0 : Int) := by
+    rw [Int.natCast_emod, Int.natCast_add, offset,
+      Int.toNat_of_nonneg (s.fits_iff.mp h i hi).1]
+    exact div
+  omega
+
+/-- Virtual separation of simultaneous views in one bounded allocation.
+This says nothing about physical aliasing between different translations. -/
+theorem excludes (h : s.apart t count = true) (hi : i < count)
+    (hs : s.fits cap count = true) (ht : t.fits cap count = true)
+    (hw : base.toNat + cap ≤ 2 ^ 64) :
+    ∀ j < t.size, s.size ≤
+      (t.addr base i + BitVec.ofNat 64 j - s.addr base i).toNat := by
+  intro j hj
+  by_cases empty : s.size = 0
+  · omega
+  have bs := s.bound hs hi
+  have bt := t.bound ht hi
+  have sep := s.separate h hi
+  have os : (s.offset i : Int) = s.start i := Int.toNat_of_nonneg (s.fits_iff.mp hs i hi).1
+  have ot : (t.offset i : Int) = t.start i := Int.toNat_of_nonneg (t.fits_iff.mp ht i hi).1
+  rw [BitVec.toNat_sub, BitVec.toNat_add,
+    t.addr_nat ht hi (by omega), s.addr_nat hs hi (by omega),
+    BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : j < 2 ^ 64),
+    Nat.mod_eq_of_lt (by omega : base.toNat + t.offset i + j < 2 ^ 64)]
+  omega
+
 end Slice
 end CertiFFI.Card.Entry.CallSafety.Range
 end
