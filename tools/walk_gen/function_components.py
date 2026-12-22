@@ -45,11 +45,6 @@ from .loop_bytes import emit_byte_bodies
 from .loop_bindings import emit_call_edges, emit_counted_caller, emit_named_loop
 
 
-def _reexport(*modules):
-    return ("/- SPDX-License-Identifier: Apache-2.0 -/\nmodule\n" +
-            "".join(f"public import {m}\n" for m in modules))
-
-
 def render_components(kernel, starts, specs, *, roots, field, sources, alignments=None,
                       optional_copies=None, common_plan=False, field_links=None, live=False, field_leaves=None,
                       scalar_leaves=(), incoming=False, field_callers=None, regions=None, families=None,
@@ -292,15 +287,13 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
             add(standalone, name+"Observe", emit_observe(p))
         if p.calls or (s not in field and p.blocks):
             add(standalone, name+"Spills", emit_spills(p, rows, fields))
-        if p.calls:
+        # Pilot bindings already live in Bind{pc}. Do not emit a second module.
+        if p.calls and not reuse:
             for pc, c in p.calls:
-                if reuse:
-                    base = f"{CARD}.Standalone.{name}"
-                    add(standalone, f"{name}BundledBind{pc}", _reexport(base+"Calls", base+f"Bind{pc}"))
-                    continue
                 child = plans[c]
                 add(standalone, f"{name}Bind{pc}", emit_binding(
                     p.spec, child.spec, rows, pc, child.depth, caller_depth=p.depth, bundled=True))
+        if p.calls:
             add(standalone, name+"Persistent", emit_persistence(p, plans, rows, fields))
         if s in copies or any(isinstance(loop.count, str) and ("/" in loop.count or "%" in loop.count)
                               for loop in p.spec.loops):

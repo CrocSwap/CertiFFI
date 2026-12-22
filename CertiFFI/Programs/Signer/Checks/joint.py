@@ -129,7 +129,7 @@ def render(kernel, starts, specs, roots, *, incoming=False):
                              optional_copies={s: v for s, v in OPTIONAL_COPIES.items() if s in roots})
 
 
-def bundled(files, pilot):
+def bundled(files, pilot=()):
     """Keep the original pilot bindings when incoming sites share their names."""
     result = {}
     for name, src in files.items():
@@ -161,8 +161,7 @@ def install(files, baseline):
     known = json.loads(ledger.read_text()) if ledger.exists() else {}
     target = {}
     tracked = set(subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True).splitlines())
-    pilot = {p.replace("BundledBind", "Bind") for p in baseline if "BundledBind" in p}
-    for rel, src in bundled(files, pilot).items():
+    for rel, src in bundled(files).items():
         path = ROOT / rel
         require(str(rel) not in tracked and path.resolve() == path and rel not in target,
                 f"unsafe destination {rel}")
