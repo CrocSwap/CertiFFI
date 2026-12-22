@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0DecodeCore
+public import CertiFFI.Card.Rules.Release.TwoRun.LdpNormal
 
 /-! A checked instruction rule derives two-run decode and fetch authority
 from the memory views of a single visit. -/
@@ -68,9 +69,88 @@ def pairedLoad (y : LdpExact.Op)
       unfold LdpExact.addr KitLdpExact.address LdpExact.seen
       rw [KitLdpPost.baseVal_see,KitLdpPost.baseVal_see,baseEq a.1.regs y.rn vis])
 
+/-- A grant for arbitrary normal-memory reads is needed only on a crossing visit.
+Aligned callers retain the direct read proof. -/
+def ReadMode (va : BitVec 64) := va.toNat % 8 = 0 ∨ LdpExact.NormalEvents
+
+structure WideView (s : State) (va : BitVec 64) : Prop where
+  mode : ReadMode va
+  low : va.toNat + 16 ≤ 2 ^ 55
+  bytes : ∀ i < 16, (IsaWitness.Std.Translate.el0ReadByte? s (va + BitVec.ofNat 64 i)).isSome
+  normal : ∀ i < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf s (va + BitVec.ofNat 64 i)
+
+theorem wideAligned {s : State} {va : BitVec 64} (v : PairView 16 s va) : WideView s va :=
+  ⟨.inl v.aligned,v.low,v.bytes,v.normal⟩
+
+def Wide (x : LdpExact.Op) (c : Context) (s : State) :=
+  LoadAt LdpExact.scopeAddress c x s ∧ ReadMode (LdpExact.addr x s)
+
+theorem restrict {c : Context} {f : Mask} {w : BitVec 32} {D A : State → Prop}
+    (d : Dec c f f w A) (sub : ∀ s, D s → A s) : Dec c f f w D := by
+  have le (s : State) (h : (kernelDLab f c.sec w c.r0 D).sinv s) :
+      (kernelDLab f c.sec w c.r0 A).sinv s := ⟨h.1,h.2.1,sub s h.2.2⟩
+  refine ⟨?_,fun s h => d.2 s (le s h)⟩
+  intro s t h
+  obtain ⟨u,a⟩ := d.2 s (le s h.2.1)
+  obtain ⟨v,b⟩ := d.2 t (le t h.2.2)
+  have r := d.1 s t ⟨h.1,le s h.2.1,le t h.2.2⟩
+  unfold SPairAt at r ⊢
+  rw [a,b] at r ⊢
+  exact r
+
+def wideLoad (x : LdpOffset.Fields) (sf : x.sf = 1#1) (ov : LdpOffset.ovLDP x = false) :
+    Rule (Op.ldp x).encode :=
+  let y := LdpExact.offset x sf ov
+  { check := fun f => visible f x.Rn && f x.Rt.toNat && f x.Rt2.toNat
+    view := fun _ _ s => stackOK s.regs.SP_EL0 x.Rn ∧
+      WideView (seeReset s) (LdpExact.addr y (seeReset s))
+    extra := Wide y
+    dec := by
+      intro _ _ c _ f mono _ h
+      apply weaken mono
+      simp only [Bool.and_eq_true] at h
+      by_cases ev : LdpExact.NormalEvents
+      · exact restrict (loadDecAt LdpExact.scopeAddress ev c f x sf ov (visibleBase h.1.1) h.1.2 h.2)
+          (fun _ a => a.1)
+      refine restrict (loadDec c f x sf ov (visibleBase h.1.1) h.1.2 h.2) ?_
+      intro s a
+      refine ⟨a.1.1,a.1.2.1,?_⟩
+      have b := a.1.2.2
+      simp only [LdpExact.scopeAddress,a.2.resolve_right ev,↓reduceIte] at b
+      exact b
+    frame := by
+      intro c
+      have fr := loadFrameAt LdpExact.scopeAddress c y (Op.ldp x).encode
+      constructor
+      · intro s t h o m e wc
+        refine ⟨wc,(fr.1 s t ⟨h.1,h.2.1⟩ o m e wc).2,?_⟩
+        rw [CT0Pop.addrObs y o]
+        exact h.2.2
+      intro s t cfg pa upd h o a b r m wc
+      refine ⟨wc,(fr.2 s t cfg pa upd ⟨h.1,h.2.1⟩ o a b r m wc).2,?_⟩
+      rw [CT0Pop.addrObs y o]
+      exact h.2.2
+    auth := by
+      intro c f E s pc cur phys v
+      obtain ⟨⟨wc,wb,ex⟩,fr⟩ := coreAuth (c := c) f cur phys
+      obtain ⟨_,_,_,b⟩ := cur.ready.start
+      let va := LdpExact.addr y (seeReset s)
+      have al : (LdpExact.scopeAddress va).toNat % 8 = 0 := by
+        unfold LdpExact.scopeAddress; split
+        · assumption
+        rfl
+      have le : (LdpExact.scopeAddress va).toNat + 16 ≤ 2 ^ 55 := by
+        unfold LdpExact.scopeAddress; split
+        · exact v.2.low
+        decide
+      have sz : LdpExact.len y = 16 := LdpExact.offset_len x sf ov
+      exact ⟨⟨wc,wb,⟨ex,v.1,TwoRunLdpScope.ldpScope_of_ready fr b.H phys.enc _ al le,
+        b.H.hdataBacked,cur.sep,v.2.low,fun i hi => v.2.bytes i (by omega),
+        fun i hi => v.2.normal i (by omega)⟩,v.2.mode⟩,fr⟩ }
+
 def load (x : LdpOffset.Fields) : Rule (Op.ldp x).encode :=
   if h : x.sf = 1#1 ∧ LdpOffset.ovLDP x = false then
-    loadRule (LdpExact.offset x h.1 h.2) fun c f => loadDec c f x h.1 h.2
+    wideLoad x h.1 h.2
   else if h : x.sf = 0#1 ∧ LdpOffset.ovLDP x = false then
     pairedLoad (LdpExact.narrow x h.1 h.2)
       ((IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid LdpOffset.form LdpOffset.data rfl)

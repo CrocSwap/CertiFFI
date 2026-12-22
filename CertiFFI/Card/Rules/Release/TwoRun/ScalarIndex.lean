@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.TwoRun.ScalarLoad
+public import CertiFFI.Card.Rules.Release.TwoRun.LdpExactFacts
 public import CertiFFI.Card.Rules.Release.TwoRun.ScalarStore
 public import CertiFFI.Card.Rules.Release.Export.KitScalarExact
 
@@ -59,7 +60,6 @@ structure Ready (x : Op) (s : State) : Prop where
   user : UserReady x.form s
   off : Debug.Off s
   bti : btiFault (seen x s) = false
-  align : isAligned (addr x s) (n x) = true
   sp : x.rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad (seen x s).regs = false
 
 theorem execute {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
@@ -206,13 +206,67 @@ def finish (x : Op) (s : State) (v : BitVec (n x * 8)) (u : State) : State :=
     KitLoadPost.wbRegs x.rt x.rn (val x v) (base x s + x.offset) u.regs
     else loadRegs x.rt (val x v) u.regs}
 
-structure Prepared (x : Op) (s : State) : Prop extends Ready x s where
+open CertiFFI.Card.Rules.Std.Cycle IsaWitness.Std.Cycle
+open IsaWitness.Release.Export.ReadReadyView (NormalLeaf)
+open LdpHcallReady
+
+structure Window (va : BitVec 64) (s : State) : Prop where
+  bytes : ∀ i < 4, (el0ReadByte? s (va + BitVec.ofNat 64 i)).isSome
+  normal : ∀ i < 4, NormalLeaf s (va + BitVec.ofNat 64 i)
+
+structure Normal (pub : Nat → Prop) (va : BitVec 64) (acc : AccessDescriptor) (s : State) : Prop where
+  scope : LdpScope pub 0 s
+  backed : DataMemoryBacked s
+  sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s
+  low : va.toNat + 4 ≤ 2 ^ 55
+  window : Window va s
+  access : ∃ tag D, acc = IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false tag D s.regs
+
+def NormalEvents : Prop :=
+  ∀ {L : Lab} {s t : State} {va : BitVec 64} {acc : AccessDescriptor},
+    Low L s t → WalkCongr.WalkRegsEqHDE s.regs t.regs →
+    LoadReady L.pubMem s → LoadReady L.pubMem t →
+    Normal L.pubMem va acc s → Normal L.pubMem va acc t →
+    isAligned va 4 ≠ true →
+    ∃ a x b y, (Mem.Call.read va 4 acc).run s = .ok a x ∧
+      (Mem.Call.read va 4 acc).run t = .ok b y ∧ x.regs = s.regs ∧ y.regs = t.regs ∧
+      x.choiceState = y.choiceState ∧ x.choiceOcc = y.choiceOcc ∧
+      (∀ pa, L.pubMem pa → x.mem.get? pa = y.mem.get? pa) ∧
+      SameObs eraseValue s x t y
+
+def Mode (va : BitVec 64) (n : Nat) (s : State) : Prop :=
+  isAligned va n = true ∨ (n = 4 ∧ NormalEvents ∧ Window va s)
+
+def Access (pub : Nat → Prop) (s : State) (va : BitVec 64) (n : Nat) (acc : AccessDescriptor) :=
+  (isAligned va n = true ∧ Backed s va n acc) ∨
+    (isAligned va n ≠ true ∧ n = 4 ∧ NormalEvents ∧ Normal pub va acc s)
+
+theorem pair (events : ReadEvents) {L : Lab} {s t : State} {va : BitVec 64} {n : Nat}
+    {acc : AccessDescriptor} (lo : Low L s t) (walk : WalkCongr.WalkRegsEqHDE s.regs t.regs)
+    (rs : LoadReady L.pubMem s) (rt : LoadReady L.pubMem t)
+    (a : Access L.pubMem s va n acc) (b : Access L.pubMem t va n acc)
+    (load : DataLoadAcc acc) (gpr : acc.acctype = .AccessType_GPR)
+    (size : n = 1 ∨ n = 2 ∨ n = 4 ∨ n = 8) :
+    ∃ a x b y, (Mem.Call.read va n acc).run s = .ok a x ∧
+      (Mem.Call.read va n acc).run t = .ok b y ∧ x.regs = s.regs ∧ y.regs = t.regs ∧
+      x.choiceState = y.choiceState ∧ x.choiceOcc = y.choiceOcc ∧
+      (∀ pa, L.pubMem pa → x.mem.get? pa = y.mem.get? pa) ∧
+      SameObs eraseValue s x t y := by
+  rcases a with ⟨al,x⟩|⟨mis,rfl,grant,x⟩
+  · rcases b with ⟨_,y⟩|h
+    · exact events lo walk rs rt x y load gpr size al
+    exact (h.1 al).elim
+  rcases b with h|⟨_,_,_,y⟩
+  · exact (mis h.1).elim
+  exact grant lo walk rs rt x y mis
+
+structure Prepared (x : Op) (s : State) (pub : Nat → Prop) : Prop extends Ready x s where
   size : n x = 1 ∨ n x = 2 ∨ n x = 4 ∨ n x = 8
-  read : ∀ D, Backed (start x s) (addr x s) (n x) (desc x s D)
+  read : ∀ D, Access pub (start x s) (addr x s) (n x) (desc x s D)
 
 theorem run {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
     {x : Op} (hv : FormValid x.data Q V) (shape : Shape x (prog x))
-    {s : State} (h : Prepared x s) {D : AccessDescriptor}
+    {s : State} {pub : Nat → Prop} (h : Prepared x s pub) {D : AccessDescriptor}
     (draw : KitScalarExact.drawAt x.l1 x.l2 (seen x s) D) {a : BitVec (n x * 8)} {u : State}
     (rd : (Mem.Call.read (addr x s) (n x) (desc x s D)).run (start x s) = .ok a u) :
     (__DecodeExecute (real := Rat) .__A64 (word x) : SailM Unit) s =
@@ -226,7 +280,7 @@ theorem run {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop
 theorem decode [Reads.Facts] (events : ReadEvents) (out : List Loc)
     {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
     {x : Op} (hv : FormValid x.data Q V) (shape : Shape x (prog x)) {L : Lab} {I J : State → Prop}
-    (ready : ∀ s, I s → Prepared x s)
+    (ready : ∀ s, I s → Prepared x s L.pubMem)
     (load : ∀ s, I s → LoadReady L.pubMem (start x s))
     (pre : ∀ s t, SLow ⟨L,I⟩ s t → Low L (seen x s) (seen x t) ∧
       Agree sysReadsNs (seen x s).regs (seen x t).regs ∧
@@ -254,8 +308,8 @@ theorem decode [Reads.Facts] (events : ReadEvents) (out : List Loc)
     have br := ht.read D
     rw [← va, ← same] at br
     obtain ⟨a,u,b,v,left,right,ru,rv,choice,occ,mem,obs⟩ :=
-      events mid walk (load s low.2.1) (load t low.2.2) (hs.read D) br
-        ⟨Or.inl rfl,rfl,rfl,rfl,rfl,rfl⟩ rfl hs.size hs.align
+      pair events mid walk (load s low.2.1) (load t low.2.2) (hs.read D) br
+        ⟨Or.inl rfl,rfl,rfl,rfl,rfl,rfl⟩ rfl hs.size
     rw [va,same] at right
     have eu : u.regs = (seen x s).regs := ru.trans (KitScalarExact.regs _ _ _ _)
     have ev : v.regs = (seen x t).regs := rv.trans (KitScalarExact.regs _ _ _ _)
@@ -290,6 +344,7 @@ def finish (x : Op) (s u : State) : State :=
     else storeRegs u.regs}
 
 structure Prepared (x : Op) (s : State) : Prop extends Ready x s where
+  align : isAligned (addr x s) (n x) = true
   write : ∀ D, WriteReady (start x s) (addr x s) (desc x s D) (n x) false false
 
 theorem run {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}

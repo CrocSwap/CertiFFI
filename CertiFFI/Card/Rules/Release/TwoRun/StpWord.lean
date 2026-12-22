@@ -65,20 +65,21 @@ theorem execute {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → 
   exact dec.trans out
 
 /-- The observable portion of a successful private pair write at the memory-call boundary. -/
-def EventsAt (len : Nat) : Prop :=
+def LaneEvents (len alignment : Nat) : Prop :=
   ∀ {L : Lab} {s t : State} {va : BitVec 64} {acc : AccessDescriptor},
     Low L s t → WalkCongr.WalkRegsEqHDE s.regs t.regs →
     LoadReady L.pubMem s → LoadReady L.pubMem t → StoreFrame.Private L.pubMem s va len →
     WriteReady s va acc len true false → WriteReady t va acc len true false →
     acc.acctype = .AccessType_GPR → (acc.acqsc || acc.acqpc || acc.relsc) = false →
-    isAligned va 8 = true → ∀ a b : BitVec (len * 8),
+    isAligned va alignment = true → ∀ a b : BitVec (len * 8),
     ∃ x y, (Mem.Call.writeP va len acc true a).run s = .ok () x ∧
       (Mem.Call.writeP va len acc true b).run t = .ok () y ∧
       x.choiceOcc = y.choiceOcc ∧ SameObs eraseValue s x t y
 
+abbrev EventsAt (len : Nat) := LaneEvents len 8
 abbrev WriteEvents := EventsAt 16
 
-theorem calls {len : Nat} (events : EventsAt len) {L : Lab} {s t u v : State} {va : BitVec 64}
+theorem calls {len alignment : Nat} (events : LaneEvents len alignment) {L : Lab} {s t u v : State} {va : BitVec 64}
     {acc : AccessDescriptor} {a b : BitVec (len * 8)}
     (lo : Low L s t) (walk : WalkCongr.WalkRegsEqHDE s.regs t.regs)
     (rs : LoadReady L.pubMem s) (rt : LoadReady L.pubMem t)
@@ -86,7 +87,7 @@ theorem calls {len : Nat} (events : EventsAt len) {L : Lab} {s t u v : State} {v
     (ws : WriteReady s va acc len true false) (wt : WriteReady t va acc len true false)
     (gpr : acc.acctype = .AccessType_GPR)
     (plain : (acc.acqsc || acc.acqpc || acc.relsc) = false)
-    (al : isAligned va 8 = true)
+    (al : isAligned va alignment = true)
     (left : (Mem.Call.writeP va len acc true a).run s = .ok () u)
     (right : (Mem.Call.writeP va len acc true b).run t = .ok () v) :
     SameObs eraseValue s u t v ∧ u.choiceState = v.choiceState ∧ u.choiceOcc = v.choiceOcc ∧

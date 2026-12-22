@@ -41,7 +41,7 @@ theorem Views.decode (v : Views E c k s) (hk : k < 19) (p : Point) :
   by_cases rd : readAt k
   · obtain ⟨hs,src,_⟩ := v.read rd
     rcases rd with rfl|rfl|rfl|rfl|rfl <;>
-      exact ⟨hs,src.aligned,src.low,src.bytes,src.normal⟩
+      exact ⟨hs,.inl src.aligned,src.low,src.bytes,src.normal⟩
   by_cases wr : writeAt k
   · obtain ⟨hs,w,al,dst⟩ := v.write wr
     rcases wr with rfl|rfl|rfl <;> exact ⟨hs,w,al,dst⟩

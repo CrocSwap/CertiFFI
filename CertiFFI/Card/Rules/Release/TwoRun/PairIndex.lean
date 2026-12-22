@@ -66,7 +66,6 @@ theorem postShape (x : StpPost.Fields) (ov : StpPost.ovST x = false) :
 
 structure Ready (x : Op) (s : State) : Prop extends ScalarIndex.Ready x s where
   lse : featureAt (seen x s).regs .FEAT_LSE2 = true
-  align8 : isAligned (addr x s) 8 = true
   half : isAligned (addr x s) (len x / 2) = true
   size : len x = 8 ∨ len x = 16
   write : ∀ D, WriteReady (start x s) (addr x s) (desc x s D) (len x) true false
@@ -89,11 +88,16 @@ theorem execute {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → 
   subst t
   exact out
 
+/-- Use the original 8-aligned grant unless the visit supplies a lane-width grant. -/
+def Permission (bytes : Nat) (va : BitVec 64) :=
+  isAligned va 8 = true ∨ StpWord.LaneEvents bytes (bytes / 2)
+
 theorem decode [Reads.Facts] {x : Op} {rt2 : BitVec 5} (events : EventsAt (len x))
     {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
     (hv : FormValid x.data Q V) (shape : Shape x (prog x rt2))
     {L : Lab} {I J : State → Prop}
     (ready : ∀ s, I s → Ready x s)
+    (allow : ∀ s, I s → Permission (len x) (addr x s))
     (load : ∀ s, I s → LoadReady L.pubMem (start x s))
     (priv : ∀ s, I s → StoreFrame.Private L.pubMem (start x s) (addr x s) (len x))
     (pre : ∀ s t, SLow ⟨L,I⟩ s t → Low L (seen x s) (seen x t) ∧
@@ -117,8 +121,12 @@ theorem decode [Reads.Facts] {x : Op} {rt2 : BitVec 5} (events : EventsAt (len x
     have same : desc x s D = desc x t D := descriptor_eq sys _ _
     have wr := (ready t low.2.2).write D
     rw [← va, ← same] at wr right
-    obtain ⟨obs,choice,occ,mem⟩ := calls events mid walk (load s low.2.1) (load t low.2.2)
-      (priv s low.2.1) ((ready s low.2.1).write D) wr rfl rfl (ready s low.2.1).align8 left right
+    obtain ⟨unit,granted,al⟩ : ∃ k, StpWord.LaneEvents (len x) k ∧ isAligned (addr x s) k = true := by
+      rcases allow s low.2.1 with aligned|grant
+      · exact ⟨8,events,aligned⟩
+      exact ⟨_,grant,(ready s low.2.1).half⟩
+    obtain ⟨obs,choice,occ,mem⟩ := calls granted mid walk (load s low.2.1) (load t low.2.2)
+      (priv s low.2.1) ((ready s low.2.1).write D) wr rfl rfl al left right
     have eu : (finish x s u).regs = postRegs x s := by unfold finish postRegs; simp only [ru]
     have ev : (finish x t v).regs = postRegs x t := by unfold finish postRegs; simp only [rv]
     unfold SPairAt
@@ -141,7 +149,7 @@ theorem decode [Reads.Facts] {x : Op} {rt2 : BitVec 5} (events : EventsAt (len x
 open IsaWitness.Release.TwoRun.LdpScope
 open CertiFFI.Card.Rules.Std.Cycle IsaWitness.Std.Cycle
 open LdpHcallReady StoreFrame WriteReadyView
-variable {pub : Nat → Prop} {va : BitVec 64} {s : State} {n : Nat}
+variable {alignment : Nat} {pub : Nat → Prop} {va : BitVec 64} {s : State} {n : Nat}
 
 theorem startRegs (x : Op) (s : State) :
     (start x s).regs = Register.SEE.set x.form.seeIndex s.regs :=
@@ -149,7 +157,7 @@ theorem startRegs (x : Op) (s : State) :
 
 open ScalarStore (Facts)
 
-theorem starting (x : Op) (h : Facts pub va n s) : Facts pub va n (start x s) := by
+theorem starting (x : Op) (h : Facts pub va n s alignment) : Facts pub va n (start x s) alignment := by
   let viewed := {s with regs := Register.SEE.set x.form.seeIndex s.regs}
   have r : (start x s).regs = viewed.regs := startRegs x s
   have m : (start x s).mem = viewed.mem := by unfold start before seen; simp only [skipState_mem, viewed]
@@ -163,7 +171,7 @@ theorem starting (x : Op) (h : Facts pub va n s) : Facts pub va n (start x s) :=
     fun i hi => w.leaf _ (v.leaf _ (h.normal i hi)), h.size, h.align⟩
 
 
-theorem write (size : n = 8 ∨ n = 16) (h : Facts pub va n s) (tag : Bool) (D : AccessDescriptor) :
+theorem write (size : n = 8 ∨ n = 16) (h : Facts pub va n s alignment) (tag : Bool) (D : AccessDescriptor) :
     WriteReady s va (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false tag D s.regs)
       n true false := by
   obtain ⟨c,I⟩ := inScope_of_ldpScope h.scope D
@@ -177,17 +185,12 @@ theorem write (size : n = 8 ∨ n = 16) (h : Facts pub va n s) (tag : Bool) (D :
   rfl
 
 theorem ready {x : Op} (size : len x = 8 ∨ len x = 16)
-    (h : Facts pub (addr x s) (len x) s) (a : ScalarIndex.Ready x s) : Ready x s := by
-  have al := h.align
+    (h : Facts pub (addr x s) (len x) s (len x / 2)) (a : ScalarIndex.Ready x s) : Ready x s := by
   have lse := h.scope.1.memPrem.lse2
-  refine ⟨a,?_,?_,?_,size,?_⟩
+  refine ⟨a,?_,h.align,size,?_⟩
   · unfold seen
     rw [KitTwoRunStep.skipState_regs]
     exact lse
-  · simp [isAligned] at al ⊢
-    rcases size with e|e <;> rw [e] at al <;> omega
-  · simp [isAligned] at al ⊢
-    rcases size with e|e <;> rw [e] at al ⊢ <;> omega
   intro D
   have w := write size (starting x h) (tc x) D
   rw [show (start x s).regs = (seen x s).regs from KitTwoRunStep.skipState_regs _ _] at w

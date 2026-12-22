@@ -52,11 +52,11 @@ theorem stack (x : ScalarIndex.Op) (s : State) (h : stackOK s.regs.SP_EL0 x.rn)
   simp only [h eq,Bool.and_false]
 
 def Source (s : State) (va : BitVec 64) (len : Nat) :=
-  isAligned va len = true ∧ va.toNat + len ≤ 2 ^ 55 ∧
+  Read.Mode va len (seeReset s) ∧ va.toNat + len ≤ 2 ^ 55 ∧
     (el0ReadByte? (seeReset s) va).isSome
 
-def Target (c : Context) (E : Env) (s : State) (va : BitVec 64) (len : Nat) :=
-  isAligned va len = true ∧ WriteNormalOK E s va len ∧
+def Target (allow : BitVec 64 → Prop) (c : Context) (E : Env) (s : State) (va : BitVec 64) (len alignment : Nat) :=
+  allow va ∧ isAligned va alignment = true ∧ WriteNormalOK E s va len ∧
     Destination (fun a => ¬ c.sec a) (seeReset s) va len
 
 def ReadExtra (c : Context) (x : ScalarIndex.Op) (s : State) :=
@@ -101,46 +101,48 @@ def indexedRead (x : ScalarIndex.Op)
     obtain ⟨⟨wc,wb,ex⟩,fr⟩ := coreAuth (c := c) f cur p
     obtain ⟨_,_,_,b⟩ := cur.ready.start
     obtain ⟨sp,al,lo,rd⟩ := v
-    refine ⟨⟨wc,wb,ex,sp,?_,b.H.hdataBacked,lo,rd,size,al⟩,fr⟩
+    refine ⟨⟨wc,wb,ex,sp,?_,b.H.hdataBacked,lo,rd,size,al,cur.sep⟩,fr⟩
     exact TwoRunLdpScope.ldpScope_of_ready fr b.H p.enc 0 (by decide) (by decide)
 
-def WriteExtra (c : Context) (x : ScalarIndex.Op) (bytes : Nat) (s : State) :=
+def WriteExtra (allow : BitVec 64 → Prop) (c : Context) (x : ScalarIndex.Op) (bytes alignment : Nat) (s : State) :=
   Core c s ∧ stackOK s.regs.SP_EL0 x.rn ∧
-    ScalarStore.Facts (fun a => ¬ c.sec a) (addr x s) bytes s
+    allow (addr x s) ∧ ScalarStore.Facts (fun a => ¬ c.sec a) (addr x s) bytes s alignment
 
-theorem writeFrame (c : Context) (x : ScalarIndex.Op) (bytes : Nat) (w : BitVec 32) : Framed w (WriteExtra c x bytes) := by
+theorem writeFrame (allow : BitVec 64 → Prop) (c : Context) (x : ScalarIndex.Op) (bytes alignment : Nat) (w : BitVec 32) : Framed w (WriteExtra allow c x bytes alignment) := by
   constructor
   · intro s t h o m e wc
     have ax := extra_reg h.2.1 o m e wc
     refine ⟨wc,ax,?_,?_⟩
     · rw [CT0Pop.spObs o]; exact h.2.2.1
     rw [addrObs x o]
-    exact CT0Scalar.reg h.2.2.2 o m wc ax.2.2.2.1
+    refine ⟨h.2.2.2.1,?_⟩
+    exact CT0Scalar.reg h.2.2.2.2 o m wc ax.2.2.2.1
   · intro s t _ _ _ h o a b r m wc
     have ax := extra_fetch h.2.1 o a b r m wc
     refine ⟨wc,ax,?_,?_⟩
     · rw [CT0Pop.spObs o]; exact h.2.2.1
     rw [addrObs x o]
-    exact CT0Scalar.fetch h.2.2.2 o a b m h.1 wc ax.2.2.2.1
+    refine ⟨h.2.2.2.1,?_⟩
+    exact CT0Scalar.fetch h.2.2.2.2 o a b m h.1 wc ax.2.2.2.1
 
-def writeRule (x : ScalarIndex.Op) (bytes : Nat)
+def writeRule (allow : BitVec 64 → Prop) (x : ScalarIndex.Op) (bytes alignment : Nat)
     (size : bytes = 1 ∨ bytes = 4 ∨ bytes = 8 ∨ bytes = 16)
     (run : ∀ [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts],
       ∀ (e : Events) (c : Context) (f : Mask), visible f x.rn = true →
-      Dec c f f (ScalarIndex.word x) (WriteExtra c x bytes)) :
+      Dec c f f (ScalarIndex.word x) (WriteExtra allow c x bytes alignment)) :
     Rule (ScalarIndex.word x) where
   check := fun f => visible f x.rn
   view := fun c E s => stackOK s.regs.SP_EL0 x.rn ∧
-    Target c E s (addr x (seeReset s)) bytes
-  extra := fun c => WriteExtra c x bytes
+    Target allow c E s (addr x (seeReset s)) bytes alignment
+  extra := fun c => WriteExtra allow c x bytes alignment
   dec := fun e c _ f mono _ vis => weaken mono (run e c f vis)
-  frame := fun c => writeFrame c x bytes _
+  frame := fun c => writeFrame allow c x bytes alignment _
   auth := by
     intro c f E s pc cur p v
     obtain ⟨⟨wc,wb,ex⟩,fr⟩ := coreAuth (c := c) f cur p
     obtain ⟨_,_,_,b⟩ := cur.ready.start
-    obtain ⟨sp,al,wr,dst⟩ := v
-    exact ⟨⟨wc,wb,ex,sp,TwoRunLdpScope.ldpScope_of_ready fr b.H p.enc 0 (by decide) (by decide),
+    obtain ⟨sp,grant,al,wr,dst⟩ := v
+    exact ⟨⟨wc,wb,ex,sp,grant,TwoRunLdpScope.ldpScope_of_ready fr b.H p.enc 0 (by decide) (by decide),
       b.H.hdataBacked,dst,wr.access.low,wr.normal,by omega,al⟩,fr⟩
 
 def indexedWrite (x : ScalarIndex.Op)
@@ -149,28 +151,27 @@ def indexedWrite (x : ScalarIndex.Op)
     (lt : -1 < x.form.seeIndex) (floor : x.form.seeFloor = none)
     (noSP : x.post = true → x.rn.toNat ≠ 31) (size : n x = 1 ∨ n x = 4 ∨ n x = 8) :
     Rule (ScalarIndex.word x) :=
-  writeRule x (n x) (by omega) (by
+  writeRule (fun _ => True) x (n x) (n x) (by omega) (by
     intro _ e c f vis
     exact CT0Indexed.pairedWrite e.write x hv shape noSP lt floor f c.sec c.r0
-      (WriteExtra c x (n x)) (fun _ h => h.1.2.1) (fun s h => stack x s h.2.1)
-      (fun _ h => h.2.2) (fun s t h => addrEq x vis h.1.regs))
+      (WriteExtra (fun _ => True) c x (n x) (n x)) (fun _ h => h.1.2.1) (fun s h => stack x s h.2.1)
+      (fun _ h => h.2.2.2) (fun s t h => addrEq x vis h.1.regs))
 
 def indexedPair (x : ScalarIndex.Op) (rt2 : BitVec 5)
     {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
     (hv : FormValid x.data Q V) (shape : Shape x (PairIndex.prog x rt2))
     (lt : -1 < x.form.seeIndex) (floor : x.form.seeFloor = none)
     (noSP : x.post = true → x.rn.toNat ≠ 31)
-    (size : PairIndex.len x = 8 ∨ PairIndex.len x = 16)
-    (half : n x = PairIndex.len x / 2) : Rule (ScalarIndex.word x) :=
-  writeRule x (PairIndex.len x) (by omega) (by
+    (size : PairIndex.len x = 8 ∨ PairIndex.len x = 16) : Rule (ScalarIndex.word x) :=
+  writeRule (PairIndex.Permission (PairIndex.len x)) x (PairIndex.len x) (PairIndex.len x / 2) (by omega) (by
     intro _ e c f vis
     have events : StpWord.EventsAt (PairIndex.len x) := by
       rcases size with w|w
       · rw [w]; exact e.pair8
       rw [w]; exact e.pair
-    exact CT0Indexed.pairedStore x rt2 events size half hv shape noSP lt floor f c.sec c.r0
-      (WriteExtra c x (PairIndex.len x)) (fun _ h => h.1.2.1) (fun s h => stack x s h.2.1)
-      (fun _ h => h.2.2) (fun s t h => addrEq x vis h.1.regs))
+    exact CT0Indexed.pairedStore x rt2 events size hv shape noSP lt floor f c.sec c.r0
+      (WriteExtra (PairIndex.Permission (PairIndex.len x)) c x (PairIndex.len x) (PairIndex.len x / 2)) (fun _ h => h.1.2.1) (fun s h => stack x s h.2.1)
+      (fun _ h => h.2.2.2) (fun _ h => h.2.2.1) (fun s t h => addrEq x vis h.1.regs))
 
 local notation "I₀" => (IsaWitness.Forms.Export.instance
   (Q := @CensusEncQV2) (V := IsaWitness.Release.Export.FormInventory.quiet))
@@ -182,7 +183,6 @@ def storePair (x : StpOffset.Fields) : Rule (Op.stp x).encode :=
       (PairIndex.offsetShape x h.2) (by change -1 < StpOffset.form.seeIndex; decide) rfl
       (by intro e; cases e)
       (by simp [PairIndex.len,PairIndex.offset,StpOffset.dsz,h.1] <;> decide)
-      (by simp [n,PairIndex.len,PairIndex.offset,StpOffset.dsz,h.1] <;> decide)
   else store x
 
 def storePost (x : StpPost.Fields) : Rule (Op.stpPost x).encode :=
@@ -192,7 +192,6 @@ def storePost (x : StpPost.Fields) : Rule (Op.stpPost x).encode :=
       (PairIndex.postShape x h.2.1) (by change -1 < StpPost.form.seeIndex; decide) rfl
       (fun _ => h.2.2)
       (by simp [PairIndex.len,PairIndex.post,StpPost.dsz,h.1] <;> decide)
-      (by simp [n,PairIndex.len,PairIndex.post,StpPost.dsz,h.1] <;> decide)
   else reject _
 
 def ldur (x : Ldur.Fields) : Rule (Op.ldur x).encode :=

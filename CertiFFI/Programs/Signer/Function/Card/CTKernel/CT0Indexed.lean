@@ -157,7 +157,7 @@ theorem pairedRead (events : ScalarLoad.ReadEvents) (x : Op)
       ⟨⟨u.el0,u.aarch64,u.aa64el0,see ▸ lt,(fun k hk => by simp [floor] at hk),
         u.noAArch32Above,impl,u.securityEncoding,census⟩,
         hs.1.off,by unfold seen btiFault; rw [KitTwoRunStep.skipState_regs]; exact btiFault_of_btype hs.1.btype _ rfl,
-        (facts s hs.2.2).align,sp s hs.2.2⟩
+        sp s hs.2.2⟩
   · intro s hs
     exact Read.Facts.starting x (facts s hs.2.2) |>.scope.1
   · intro s t h
@@ -209,7 +209,7 @@ theorem pairedWrite (events : ScalarStore.WriteEvents) (x : Op)
       ⟨⟨u.el0,u.aarch64,u.aa64el0,see ▸ lt,(fun k hk => by simp [floor] at hk),
         u.noAArch32Above,impl,u.securityEncoding,census⟩,
         hs.1.off,by unfold seen btiFault; rw [KitTwoRunStep.skipState_regs]; exact btiFault_of_btype hs.1.btype _ rfl,
-        (facts s hs.2.2).align,sp s hs.2.2⟩
+        sp s hs.2.2⟩
   · intro s hs
     exact Write.starting x (facts s hs.2.2) |>.scope.1
   · intro s hs
@@ -244,7 +244,6 @@ theorem writePairEq (x : Op) (noSP : x.post = true → x.rn.toNat ≠ 31) (h : D
 
 theorem pairedStore (x : Op) (rt2 : BitVec 5)
     (events : StpWord.EventsAt (PairIndex.len x)) (size : PairIndex.len x = 8 ∨ PairIndex.len x = 16)
-    (half : n x = PairIndex.len x / 2)
     {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
     (hv : FormValid x.data Q V) (shape : Shape x (PairIndex.prog x rt2))
     (noSP : x.post = true → x.rn.toNat ≠ 31) (lt : -1 < x.form.seeIndex) (floor : x.form.seeFloor = none)
@@ -252,7 +251,8 @@ theorem pairedStore (x : Op) (rt2 : BitVec 5)
     (sec : Nat → Prop) (r0 : Regs) (X : State → Prop)
     (a : ∀ s, X s → AluExtra s)
     (sp : ∀ s, X s → x.rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad (seen x s).regs = false)
-    (facts : ∀ s, X s → ScalarStore.Facts (fun p => ¬ sec p) (addr x s) (PairIndex.len x) s)
+    (facts : ∀ s, X s → ScalarStore.Facts (fun p => ¬ sec p) (addr x s) (PairIndex.len x) s (PairIndex.len x / 2))
+    (allow : ∀ s, X s → PairIndex.Permission (PairIndex.len x) (addr x s))
     (same : ∀ s t, SLow (kernelDLab f sec (word x) r0 X) s t → addr x s = addr x t) :
     let D := kernelDLab f sec (word x) r0 X
     SPairM eraseValue D D (kernelELab f sec (fun _ => True)) Eq
@@ -263,7 +263,7 @@ theorem pairedStore (x : Op) (rt2 : BitVec 5)
   intro D
   letI := SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
   refine PairIndex.decode (L := kernelLab f sec) (I := D.sinv) (J := fun s => EndCore s ∧ True)
-    events hv shape ?_ ?_ ?_ ?_ ?_ (fun _ _ => trivial) ?_
+    events hv shape ?_ (fun s h => allow s h.2.2) ?_ ?_ ?_ ?_ (fun _ _ => trivial) ?_
   · intro s hs
     have u := hs.1.user
     obtain ⟨_,see,impl,census⟩ := a _ hs.2.2
@@ -271,11 +271,7 @@ theorem pairedStore (x : Op) (rt2 : BitVec 5)
       ⟨⟨u.el0,u.aarch64,u.aa64el0,see ▸ lt,(fun k hk => by simp [floor] at hk),
         u.noAArch32Above,impl,u.securityEncoding,census⟩,
         hs.1.off,by unfold seen btiFault; rw [KitTwoRunStep.skipState_regs]; exact btiFault_of_btype hs.1.btype _ rfl,
-        (by
-          have al := (facts s hs.2.2).align
-          rw [half]
-          simp [isAligned] at al ⊢
-          rcases size with e|e <;> rw [e] at al ⊢ <;> omega),sp s hs.2.2⟩
+        sp s hs.2.2⟩
   · intro s hs
     exact PairIndex.starting x (facts s hs.2.2) |>.scope.1
   · intro s hs
@@ -325,7 +321,7 @@ theorem update {c : Cfg} {pa : Nat} {upd : Option LeafUpdate}
   exact ⟨ldpScope_applyUpdate hc rfl mem h.scope,
     DataBackedFrame.dataMemoryBacked_leafUpdate hc mem
       (LdpReadFacts.bigEndPre_of_userCtx h.scope.1.abortReady.phase.1.user) h.backed,
-    h.low,by rw [view.readByte]; exact h.byte,h.size,h.align⟩
+    h.low,by rw [view.readByte]; exact h.byte,h.size,h.mode.move view,view.sep h.sep⟩
 
 theorem move (hag : Agree S3RebuildCfg.rebuildLocs s.regs t.regs)
     (hm : t.mem = s.mem) (hv : ViewKeep.ViewKeep s t)
@@ -338,7 +334,7 @@ theorem move (hag : Agree S3RebuildCfg.rebuildLocs s.regs t.regs)
   exact ⟨ldpScope_of_agree hag hm hv step wc.ns enc
     (IsaWitness.Std.Leak.FetchND.V3.hde_of_off wc.off) h.scope,
     DataBackedFrame.dataMemoryBacked_of_cfg_mem hv.cfg hm hle h.backed,
-    h.low,by rw [hv.readByte]; exact h.byte,h.size,h.align⟩
+    h.low,by rw [hv.readByte]; exact h.byte,h.size,h.mode.move hv,hv.sep h.sep⟩
 
 theorem reg (h : Read.Facts pub va len s) (hk : ObsKeep s t) (hm : t.mem = s.mem)
     (wc : WordCore w t) (enc : t.regs.«__ThisInstrEnc» ≠ .__T16) :

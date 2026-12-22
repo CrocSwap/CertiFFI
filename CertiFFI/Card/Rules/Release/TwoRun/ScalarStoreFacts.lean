@@ -23,14 +23,14 @@ attribute [local instance] SveV1Closed.modelFacts_Add_PairReads
 
 /-- The auxiliary scope at zero supplies machine controls only. All translation and
 permission facts for the written bytes refer to the actual destination. -/
-structure Facts (pub : Nat → Prop) (va : BitVec 64) (len : Nat) (s : State) : Prop where
+structure Facts (pub : Nat → Prop) (va : BitVec 64) (len : Nat) (s : State) (alignment : Nat := len) : Prop where
   scope : LdpScope pub 0 s
   backed : DataMemoryBacked s
   dest : Destination pub s va len
   low : va.toNat + len ≤ 2 ^ 55
   normal : ∀ i < len, NormalLeaf s (va + BitVec.ofNat 64 i)
   size : len = 1 ∨ len = 2 ∨ len = 4 ∨ len = 8 ∨ len = 16
-  align : isAligned va len = true
+  align : isAligned va alignment = true
 
 variable {len : Nat} {pub : Nat → Prop} {va : BitVec 64} {s t : State}
 
@@ -69,11 +69,11 @@ theorem Facts.ready {x : Op} (h : Facts pub (addr x s) (n x) s)
   rw [show (start x s).regs = (seen x s).regs from KitTwoRunStep.skipState_regs _ _] at w
   exact w
 
-theorem Facts.update {c : Cfg} {pa : Nat} {upd : Option LeafUpdate}
-    (h : Facts pub va len s) (hc : cfgAt s s.regs._PC = some c)
+theorem Facts.update {alignment : Nat} {c : Cfg} {pa : Nat} {upd : Option LeafUpdate}
+    (h : Facts pub va len s alignment) (hc : cfgAt s s.regs._PC = some c)
     (ok : okResult (translate c (memOf s) fetchAccess s.regs._PC) = some (pa, upd))
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s) :
-    Facts pub va len { s with mem := applyUpdate c.ee s.mem upd } := by
+    Facts pub va len { s with mem := applyUpdate c.ee s.mem upd } alignment := by
   have dest : Destination pub { s with mem := applyUpdate c.ee s.mem upd } va len :=
     h.dest.fetch (cfgAt_with_mem s _ ) hc ok rfl
   obtain ⟨alt,mem,eq⟩ : ∃ alt ∈ (translate c (memOf s) fetchAccess s.regs._PC).alts,
