@@ -114,5 +114,23 @@ theorem invSpillWrite {sp : W} (b : CalleeFrame.ByteBudget E s (sp + (-512#64)) 
   have w := (b.write 480 8 (by decide)).toWriteOK
   rwa [show sp + (-512#64) + BitVec.ofNat 64 480 = sp + (-32#64) by bv_omega] at w
 
+/-- The generated entry provides a bottom address and a live SP equation.
+The STR at word 12 uses the post-allocation SP and an unsigned offset. -/
+theorem invSpillAtEntry {bot sp : W} (b : CalleeFrame.ByteBudget E s bot 512)
+    (top : sp = bot + 512#64) :
+    WriteOK E s (sp + (-400#64) + 368#64) 8 := by
+  rw [BitVec.add_assoc, show -400#64 + 368#64 = -32#64 by decide]
+  exact invSpillWrite (b.belowSP top)
+
+/-- Recover the two pointer origins used by the generated BL bindings.
+The prologue supplies the original X20 equation. Each child preserves it. -/
+theorem Live.origins {p bot : W} {U : Bytes} {g₀ : Regs} {x : Nat} {ks : List Nat} {r : State}
+    (live : Live s p U g₀ x ks r) (placed : p = bot + 112#64) (bank : g₀[20] = p + 96#64) :
+    r.regs.SP_EL0 = bot + 112#64 ∧ r.regs.gpr[20] = bot + 208#64 := by
+  obtain ⟨g, _, saved, _, _, st⟩ := live
+  refine ⟨st.2.2.1.trans placed, ?_⟩
+  rw [st.2.1, saved 20 (by decide) (by decide) (by decide), bank, placed, BitVec.add_assoc]
+  rfl
+
 end CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScInv
 end

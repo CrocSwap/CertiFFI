@@ -57,25 +57,29 @@ private theorem instructionLow {pc : BitVec 64} {w : BitVec 32} (good : E.Safe)
     (hw : E.code pc w) : pc.toNat < 2^55 :=
   Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right (by decide : 0 < 4)) (good.low _ _ hw)
 
-theorem inverseCode (t : Linked.Image E root) (a : InverseSymbols E root) :
+theorem inverseCodeOfSymbols (good : E.Safe) (det : CodeDet E.code) (a : InverseSymbols E root) :
     Scalar.CtScInv.Code E (root + scalarUnit) (root + scalarUnit) (root + scalarUnit) := by
-  refine ⟨t.good,t.det,⟨?_,fun i hi => ⟨_,a.inv i hi⟩⟩,a.mul,
-    ⟨?_,fun i hi => ⟨_,a.sq i hi⟩⟩,a.sq 24 (by decide),?_,instructionLow t.good (a.sq 15 (by decide)),
-    ?_,?_,invSite t.good a,?_⟩
+  refine ⟨good,det,⟨?_,fun i hi => ⟨_,a.inv i hi⟩⟩,a.mul,
+    ⟨?_,fun i hi => ⟨_,a.sq i hi⟩⟩,a.sq 24 (by decide),?_,instructionLow good (a.sq 15 (by decide)),
+    ?_,?_,invSite good a,?_⟩
   · have h : CtScInvBlocks.blockIndices.all (fun i => decide (i < CtScInv.count)) = true :=
       by decide +kernel
     exact fun i hi => a.inv i (of_decide_eq_true (List.all_eq_true.mp h i hi))
   · have h : CtScSqrNBlocks.blockIndices.all (fun i => decide (i < CtScSqrN.count)) = true :=
       by decide +kernel
     exact fun i hi => a.sq i (of_decide_eq_true (List.all_eq_true.mp h i hi))
-  · exact scalarLink t.good (direct (unit' := scalarUnit) (entry' := CtScMul.entry)
+  · exact scalarLink good (direct (unit' := scalarUnit) (entry' := CtScMul.entry)
       a.sq 14 (by decide) (by decide +kernel)) ⟨_,a.mul 0 (by decide)⟩
   · rw [Table.destination,CtScSqrNBlocks.pcAt,BitVec.add_assoc (root + scalarUnit + CtScSqrN.entry)]
-    exact instructionLow t.good (a.sq 17 (by decide))
+    exact instructionLow good (a.sq 17 (by decide))
   · rw [Table.destination,CtScSqrNBlocks.pcAt,BitVec.add_assoc (root + scalarUnit + CtScSqrN.entry)]
-    exact instructionLow t.good (a.sq 11 (by decide))
+    exact instructionLow good (a.sq 11 (by decide))
   · intro i hi
-    exact instructionLow t.good (a.inv (15 + 4 * i) (by change 15 + 4 * i < 332; omega))
+    exact instructionLow good (a.inv (15 + 4 * i) (by change 15 + 4 * i < 332; omega))
+
+theorem inverseCode (t : Linked.Image E root) (a : InverseSymbols E root) :
+    Scalar.CtScInv.Code E (root + scalarUnit) (root + scalarUnit) (root + scalarUnit) :=
+  inverseCodeOfSymbols t.good t.det a
 
 theorem inverseRet (a : InverseSymbols E root) :
     E.code (CtScInvBlocks.pcAt (root + scalarUnit) 331) retX30Word :=

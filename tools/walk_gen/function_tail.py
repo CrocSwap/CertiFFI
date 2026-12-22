@@ -13,12 +13,12 @@ def saved_offset(plan, rows):
     return plan.depth + off - (0 if tag == "stpPre" else plan.spec.frame)
 
 
-def emit_tail(plan, rows):
+def emit_tail(plan, rows, *, live=False):
     name = _camel_name(plan.spec.symbol)
     ns = f"{CARD}.Standalone.{name}"
     header = HEADER.replace(f"public import {CARD}.WindowFacts",
         f"public import {CARD}.Standalone.{name}Prefix\n"
-        f"public import {CARD}.Standalone.{name}Placement\n"
+        f"public import {CARD}.Standalone.{name}{'Live' if live else 'Placement'}\n"
         f"public import {CARD}.RecordedReturn")
     saved = saved_offset(plan, rows)
     sp = plan.depth - plan.spec.frame

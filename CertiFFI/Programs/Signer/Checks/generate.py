@@ -207,6 +207,45 @@ def render(raw, stage):
             (out / name).write_text(src, encoding="utf-8")
         for stem, src in routes.items():
             (out / (stem + ".lean")).write_text(src, encoding="utf-8")
+        from joint import emit_families
+        emit_families(data, img, stage, standalone, FAMILY_ROOTS)
+
+
+FAMILY_ROOTS = (
+    "ct_fe_norm",
+    "ct_fe_is_zero",
+    "ct_fe_add",
+    "ct_fe_mul",
+    "ct_fe_sqr",
+    "ct_fe_sqr_n",
+    "ct_fe_cmov",
+    "ct_fe_sub",
+    "ct_fe_to_bytes",
+    "ct_fe_inv",
+    "ct_sc_cmov",
+    "ct_sc_is_zero",
+    "ct_sc_is_high",
+    "ct_sc_neg",
+    "ct_sc_add",
+    "ct_sc_mul",
+    "ct_sc_from_bytes",
+    "ct_sc_to_bytes",
+    "ct_sc_sqr_n",
+    "ct_sc_inv",
+    "ct_sha256_compress",
+    "ct_hmac_sha256",
+    "ct_rfc6979_init",
+    "ct_rfc6979_next",
+    "ct_ecmult_gen",
+    "ct_gej_double",
+    "ct_table_select",
+    "ct_ge_cmov",
+    "ct_gej_add_ge",
+    "ct_gej_cmov",
+    "ct_gej_to_affine",
+    "ct_ecmult",
+    "ct_gej_add",
+)
 
 
 def check(stage, expected):

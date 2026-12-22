@@ -21,6 +21,10 @@ class Buffer:
     align: int
     base: str = ""
     active: str = "True"
+    # Concrete standalone placement, separate from the semantic base term.
+    rodata_offset: str = ""
+    capacity: int | None = None
+    residue: int = 0
 
     @property
     def writable(self) -> bool:
@@ -37,6 +41,23 @@ class Scalar:
 
 
 @dataclass(frozen=True)
+class LoopScope:
+    """Lean context of the existing invariant, independent of the replay log.
+
+    The generator supplies z : Args and resolves count names to scalar
+    projections. Bindings introduce local aliases in dependency order.
+    A binding may reference the declared byte count via {frame}.
+    Use ascending for predicates indexed by iterations already completed.
+    """
+    imports: tuple[str, ...] = ()
+    opens: tuple[str, ...] = ()
+    binders: tuple[tuple[str, str], ...] = ()
+    bindings: tuple[tuple[str, str], ...] = ()
+    ascending: bool = False
+    instances: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Loop:
     """Word index of header, rank/count expression and existing predicates.
 
@@ -47,6 +68,7 @@ class Loop:
     count: int | str
     invariant: str
     exit_relation: str = ""
+    scope: LoopScope | None = None
 
 
 @dataclass(frozen=True)
@@ -54,7 +76,7 @@ class FunctionSpec:
     """frame is own allocation including saves, before adding children.
 
     Distinct buffers are disjoint unless listed in aliases (any overlap).
-    exact aliases require equal bases. A call proves the child's alias
+    disjoint_or_same permits equality or separation. exact requires equality. A call proves the child's alias
     conditions on actual register values. All writable outputs survive in
     post, independently of additional result registers.
     """
@@ -70,6 +92,7 @@ class FunctionSpec:
     clobbers: tuple[int, ...] = tuple(range(19))
     pre: str = ""
     post: str = ""
+    disjoint_or_same: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self):
         if self.frame < 0 or self.frame % 16 or self.abi != "aapcs64":
@@ -86,11 +109,17 @@ class FunctionSpec:
                 raise ValueError(f"invalid buffer {b.name}")
             if isinstance(b.size, int) and b.size < 0:
                 raise ValueError("negative size")
+            if b.rodata_offset and (b.reg is not None or b.writable):
+                raise ValueError("expected a read-only global")
+            if b.capacity is not None and (isinstance(b.size, int) or b.capacity < 0):
+                raise ValueError("invalid dynamic capacity")
+            if b.residue not in range(16) or b.residue % b.align:
+                raise ValueError("invalid standalone residue")
         if any(s.bits not in (32, 64) for s in self.scalars):
             raise ValueError("unsupported scalar width")
         buffers = {b.name for b in self.buffers}
         pairs = set()
-        for a, b in self.aliases + self.exact:
+        for a, b in self.aliases + self.exact + self.disjoint_or_same:
             key = frozenset((a, b))
             if len(key) != 2 or not key <= buffers or key in pairs:
                 raise ValueError("invalid or conflicting alias")

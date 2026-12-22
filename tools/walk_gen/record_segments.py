@@ -22,7 +22,7 @@ def _terms(expr):
 
 
 def render_segment(f, b, i, end, args, xs, fields, decoded, has_bl, *, rollout=False,
-                   concrete_fl=False):
+                   concrete_fl=False, segment_body=False, body_only=False):
     flags = '(some fl)' if concrete_fl else 'fl'
     alignment = ' (align : Nat → Nat)' if rollout else ''
     positive = ' (positive : ∀ k < count, 0 < align k)' if rollout else ''
@@ -54,16 +54,29 @@ set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
 
-theorem seg{b} (E : Env) (good : E.Safe) (det : CodeDet E.code) (a : State)
+"""
+
+    def statement(body):
+        states, source = ("a x", "x") if body else ("a", "a")
+        placement = (f"∀ j < {n}, plan (pcAt base ({i}+j)) = some (operands ({i}+j),align ({i}+j))"
+                     if body else f"∀ k < count, plan (pcAt base k) = some (operands k,{plan_align})")
+        return f"""theorem seg{b}{"Body" if body else ""} (E : Env) (good : E.Safe) (det : CodeDet E.code) ({states} : State)
     {args}
     (code : CodeAt E base) (ok : Block{b}Ok E a {xs})
-    (atPC : At E (pcAt base {i}) a) (init : atState a g sp {flags} V a)
-    (plan : AccessPlan){alignment} (placed : ∀ k < count, plan (pcAt base k) = some (operands k,{plan_align})){positive}
+    (atPC : At E (pcAt base {i}) {source}) (init : atState a g sp {flags} V {source})
+    (plan : AccessPlan){alignment} (placed : {placement}){positive}
     (P : VA → Prop)
+{hypotheses}    : ∃ t, Run E {n} {source} t ∧ At E (pcAt base {end}) t ∧ {inv} {n} t ∧
+      Recorded plan E P {n} {source} t := by
 """
+
+    if body_only and (not segment_body or n == 0):
+        raise ValueError("isolated body needs a nonempty recorded segment")
+    if segment_body and not rollout:
+        raise ValueError("segment body requires indexed records")
     if n == 0:
         # Branch-only blocks have no symbolic timed prefix.
-        return h.split('theorem seg')[0] + f"""open CertiFFI.Programs.Signer.Function.Card.CTKernel.TableRecorded
+        return h + f"""open CertiFFI.Programs.Signer.Function.Card.CTKernel.TableRecorded
 def pre{b} (_E : Env) (_P : VA → Prop) (_base : VA) (_align : Nat → Nat) : WP := id
 
 theorem blockSound{b} {{E : Env}} {{plan : AccessPlan}} {{P : VA → Prop}} {{base : VA}}
@@ -92,13 +105,12 @@ end
         if kind == "WriteOK":
             premises[f"normal{k}"] = f"WriteNormalOK E a {addr} {size}"
         rows[k] = (wr, kind == "WriteOK", addr, size, al)
-    for label, goal in premises.items():
-        h += f"    ({label} : {goal})\n"
-    h += f"""    : ∃ t, Run E {n} a t ∧ At E (pcAt base {end}) t ∧ {inv} {n} t ∧
-      Recorded plan E P {n} a t := by
-  apply recordTimed (n := {n}) (pc := fun j => pcAt base ({i}+j)) (inv := {inv})
+    hypotheses = "".join(f"    ({label} : {goal})\n" for label, goal in premises.items())
+    seg = f"seg{b}Body" if segment_body else f"seg{b}"
+    lookup = "placed" if segment_body else "(fun j hj => placed _ (by unfold count; omega))"
+    h += statement(segment_body) + f"""  apply recordTimed (n := {n}) (pc := fun j => pcAt base ({i}+j)) (inv := {inv})
     (word := fun j => words ({i}+j)) (op := fun j => operands ({i}+j)) (align := {at})
-    (fun j hj => placed _ (by unfold count; omega))
+    {lookup}
     (fun j hj => (by decide +kernel : ∀ z ∈ List.range {n}, (operands ({i}+z)).encode = words ({i}+z))
       j (List.mem_range.mpr hj))
     det (fun j hj => {code}) atPC init
@@ -113,9 +125,9 @@ end
     # Only pass each helper its own memory premises.
     chunked = rollout and (n > 48 or len(rows) > 12)
     if chunked:
-        header, main = h.rsplit(f"theorem seg{b} ", 1)
+        header, main = h.rsplit(f"theorem {seg} ", 1)
         h = header + "open OSWitness.Contract OSWitness.Standard.SealStep\n"
-        main = f"theorem seg{b} " + main.rsplit("  refine ⟨mem,cursor,plain,nr,?_⟩", 1)[0]
+        main = f"theorem {seg} " + main.rsplit("  refine ⟨mem,cursor,plain,nr,?_⟩", 1)[0]
         step = 8 if len(rows) > 12 else 32
     for k in range(i, end):
         if chunked and (k-i) % step == 0:
@@ -184,9 +196,16 @@ end
     labels = list(premises)
     conditions = [f"Block{b}Ok E a {xs}", f"atState a g sp {flags} V a", *premises.values(),
                f"∀ t, At E (pcAt base {end}) t → {inv} {n} t → Q t"]
-    h += f"""  omega
+    h += "  omega\n\n"
+    if body_only:
+        return h + f"end {ns}\nend\n"
+    if segment_body:
+        # Keep existing callers on the full placement and entry snapshot.
+        h += statement(False) + f"""  exact {seg} E good det a a {xs} code ok atPC init plan align
+    (fun j hj => placed _ (by unfold count; omega)) positive P {' '.join(labels)}
 
-open CertiFFI.Programs.Signer.Function.Card.CTKernel.TableRecorded
+"""
+    h += f"""open CertiFFI.Programs.Signer.Function.Card.CTKernel.TableRecorded
 def pre{b} (E : Env) (P : VA → Prop) (base : VA){alignment} : WP := fun Q a =>
   ∃ {' '.join(vs)},
     """+' ∧\n    '.join(conditions)+f"""

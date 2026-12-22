@@ -264,6 +264,26 @@ theorem subNorm_of_norm
     SubNormCalleeContract E (Gen.CtFeNormWalk.pcAt baseNorm 0) retPC rPtr sp1 u s₀ :=
   addNorm_of_norm E good hdet baseNorm retPC rPtr sp1 hcodeNorm hretMem hretLow u s₀ hdisjRS
 
+theorem ct_fe_sub_linked_body
+    (E : Env) (good : E.Safe) (hdet : CodeDet E)
+    (baseSub baseNorm rPtr aPtr bPtr sp1 : BitVec 64) (a b : Limbs4)
+    (blWord : BitVec 32) (blImm : BitVec 26) (s₀ : State)
+    (hcodeSub : Gen.CtFeSubBlocks.CodeAt E baseSub ∧
+      E.code (Gen.CtFeSubBlocks.pcAt baseSub (Gen.CtFeSub.count - 1)) CalleeFrame.retX30Word)
+    (hcodeNorm : ∀ i < Gen.CtFeNorm.count, E.code (Gen.CtFeNormWalk.pcAt baseNorm i) (Gen.CtFeNorm.words i))
+    (hbl : CalleeFrame.BlSite E (Gen.CtFeSubBlocks.pcAt baseSub 37) (Gen.CtFeNormWalk.pcAt baseNorm 0) blWord blImm)
+    (hret38Low : (Gen.CtFeSubBlocks.pcAt baseSub 38).toNat < 2 ^ 55)
+    (hdisjRS : ∀ j < 16, ¬ InFoot rPtr 32 (sp1 + BitVec.ofNat 64 j)) :
+    Contract E (Gen.CtFeSubBlocks.pcAt baseSub 0) (Gen.CtFeSubBlocks.pcAt baseSub (Gen.CtFeSub.count - 1))
+      (SubEntry E rPtr aPtr bPtr sp1 a b s₀)
+      (SubExit E rPtr sp1 a b s₀) := by
+  have hret38Mem : ∃ rw, E.code (Gen.CtFeSubBlocks.pcAt baseSub 38) rw :=
+    hcodeSub.1.2 38 (by decide)
+  exact ct_fe_sub_contract E good hdet baseSub (Gen.CtFeNormWalk.pcAt baseNorm 0)
+    rPtr aPtr bPtr sp1 a b blWord blImm s₀ hcodeSub.1 hbl
+    (subNorm_of_norm E good hdet baseNorm (Gen.CtFeSubBlocks.pcAt baseSub 38) rPtr sp1
+      hcodeNorm hret38Mem hret38Low _ s₀ hdisjRS)
+
 /-- End-to-end call-to-LR contract for `ct_fe_sub` with `ct_fe_norm` discharged. -/
 theorem ct_fe_sub_linked
     (E : Env) (good : E.Safe) (hdet : CodeDet E)
@@ -280,12 +300,8 @@ theorem ct_fe_sub_linked
     Contract E (Gen.CtFeSubBlocks.pcAt baseSub 0) retPC
       (SubEntry E rPtr aPtr bPtr sp1 a b s₀)
       (SubExit E rPtr sp1 a b s₀) := by
-  have hret38Mem : ∃ rw, E.code (Gen.CtFeSubBlocks.pcAt baseSub 38) rw :=
-    hcodeSub.1.2 38 (by decide)
-  have hbody := ct_fe_sub_contract E good hdet baseSub (Gen.CtFeNormWalk.pcAt baseNorm 0)
-    rPtr aPtr bPtr sp1 a b blWord blImm s₀ hcodeSub.1 hbl
-    (subNorm_of_norm E good hdet baseNorm (Gen.CtFeSubBlocks.pcAt baseSub 38) rPtr sp1
-      hcodeNorm hret38Mem hret38Low _ s₀ hdisjRS)
+  have hbody := ct_fe_sub_linked_body E good hdet baseSub baseNorm rPtr aPtr bPtr sp1 a b blWord blImm s₀
+    hcodeSub hcodeNorm hbl hret38Low hdisjRS
   have hretSite : CalleeFrame.RetSite E (Gen.CtFeSubBlocks.pcAt baseSub (Gen.CtFeSub.count - 1)) retPC :=
     ⟨hcodeSub.2, hretMem, hretLow⟩
   refine CalleeFrame.compose_ret good hdet hbody hretSite
@@ -501,20 +517,17 @@ theorem ct_fe_from_bytes_linked
        hstk.carry hw, hrR.carry hw, hrW.carry hw, feMemAt_of_ret hrW.low hrp hfe,
        fun q hlo hnotR hnotS => by rw [hrp.frame q, el0ReadByte_seeReset, hmem q hlo hnotR hnotS]⟩)
 
-/-- End-to-end call-to-LR contract for `ct_fe_to_bytes` with `ct_fe_norm` discharged. -/
-theorem ct_fe_to_bytes_linked
+theorem ct_fe_to_bytes_linked_body
     (E : Env) (good : E.Safe) (hdet : CodeDet E)
-    (baseTb baseNorm retPC outPtr aPtr sp1 : BitVec 64) (a : Limbs4)
+    (baseTb baseNorm outPtr aPtr sp1 : BitVec 64) (a : Limbs4)
     (blW : BitVec 32) (blImm : BitVec 26) (s₀ : State)
-    (hlr0 : s₀.regs.gpr[30] = retPC)
     (hcodeTb : ∀ i < Gen.CtFeToBytes.count, i ≠ 10 → E.code (Gen.CtFeToBytesWalk.pcAt baseTb i) (Gen.CtFeToBytes.words i))
     (hcodeNorm : ∀ i < Gen.CtFeNorm.count, E.code (Gen.CtFeNormWalk.pcAt baseNorm i) (Gen.CtFeNorm.words i))
     (hbl : CalleeFrame.BlSite E (Gen.CtFeToBytesWalk.pcAt baseTb 10) (Gen.CtFeNormWalk.pcAt baseNorm 0) blW blImm)
     (hret11Low : (Gen.CtFeToBytesWalk.pcAt baseTb 11).toNat < 2 ^ 55)
-    (hretMem : ∃ rw, E.code retPC rw) (hretLow : retPC.toNat < 2 ^ 55)
     (hdisjAS : ∀ j < 32, ¬ InFoot sp1 64 (aPtr + BitVec.ofNat 64 j))
     (hdisjSO : ∀ j < 64, ¬ InFoot outPtr 32 (sp1 + BitVec.ofNat 64 j)) :
-    Contract E (Gen.CtFeToBytesWalk.pcAt baseTb 0) retPC
+    Contract E (Gen.CtFeToBytesWalk.pcAt baseTb 0) (Gen.CtFeToBytesWalk.pcAt baseTb (Gen.CtFeToBytes.count - 1))
       (fun s => ToBytesState E outPtr aPtr sp1 a s₀ s 0)
       (fun t => ToBytesState E outPtr aPtr sp1 a s₀ t 22) := by
   have hret11Mem : ∃ rw, E.code (Gen.CtFeToBytesWalk.pcAt baseTb 11) rw :=
@@ -543,8 +556,27 @@ theorem ct_fe_to_bytes_linked
       word64At_of_memEq (hslot 48 (by decide) (by decide)) hx19m,
       hstk.carry hrun.walk, hoW.carry hrun.walk, hfeT,
       fun q hlo hnot => (hbT.memFrame q hlo (fun ⟨i, hi, heq⟩ => hnot ⟨i, by omega, heq⟩)).trans (hmem q hlo hnot)⟩
-  have hbody := ct_fe_to_bytes_contract E good hdet baseTb (Gen.CtFeNormWalk.pcAt baseNorm 0) blW blImm
+  exact ct_fe_to_bytes_contract E good hdet baseTb (Gen.CtFeNormWalk.pcAt baseNorm 0) blW blImm
     hcodeTb hbl outPtr aPtr sp1 a s₀ hdisjAS hdisjSO hnormCallee
+
+/-- End-to-end call-to-LR contract for `ct_fe_to_bytes` with `ct_fe_norm` discharged. -/
+theorem ct_fe_to_bytes_linked
+    (E : Env) (good : E.Safe) (hdet : CodeDet E)
+    (baseTb baseNorm retPC outPtr aPtr sp1 : BitVec 64) (a : Limbs4)
+    (blW : BitVec 32) (blImm : BitVec 26) (s₀ : State)
+    (hlr0 : s₀.regs.gpr[30] = retPC)
+    (hcodeTb : ∀ i < Gen.CtFeToBytes.count, i ≠ 10 → E.code (Gen.CtFeToBytesWalk.pcAt baseTb i) (Gen.CtFeToBytes.words i))
+    (hcodeNorm : ∀ i < Gen.CtFeNorm.count, E.code (Gen.CtFeNormWalk.pcAt baseNorm i) (Gen.CtFeNorm.words i))
+    (hbl : CalleeFrame.BlSite E (Gen.CtFeToBytesWalk.pcAt baseTb 10) (Gen.CtFeNormWalk.pcAt baseNorm 0) blW blImm)
+    (hret11Low : (Gen.CtFeToBytesWalk.pcAt baseTb 11).toNat < 2 ^ 55)
+    (hretMem : ∃ rw, E.code retPC rw) (hretLow : retPC.toNat < 2 ^ 55)
+    (hdisjAS : ∀ j < 32, ¬ InFoot sp1 64 (aPtr + BitVec.ofNat 64 j))
+    (hdisjSO : ∀ j < 64, ¬ InFoot outPtr 32 (sp1 + BitVec.ofNat 64 j)) :
+    Contract E (Gen.CtFeToBytesWalk.pcAt baseTb 0) retPC
+      (fun s => ToBytesState E outPtr aPtr sp1 a s₀ s 0)
+      (fun t => ToBytesState E outPtr aPtr sp1 a s₀ t 22) := by
+  have hbody := ct_fe_to_bytes_linked_body E good hdet baseTb baseNorm outPtr aPtr sp1 a blW blImm s₀
+    hcodeTb hcodeNorm hbl hret11Low hdisjAS hdisjSO
   have hretSite : CalleeFrame.RetSite E (Gen.CtFeToBytesWalk.pcAt baseTb (Gen.CtFeToBytes.count - 1)) retPC :=
     ⟨by rw [← show Gen.CtFeToBytes.words 22 = CalleeFrame.retX30Word by decide +kernel]; exact hcodeTb 22 (by decide) (by decide), hretMem, hretLow⟩
   refine CalleeFrame.compose_ret good hdet hbody hretSite
@@ -931,17 +963,14 @@ private theorem invSlot_not_outside {aPtr sp1 q : BitVec 64} {dst : Nat} (hd1 : 
   rw [heq]
   exact CalleeFrame.disj_sub_window (by omega) hnot
 
-/-- End-to-end call-to-LR contract for `ct_fe_inv` (368B = 224B own + 144B `ct_fe_sqr_n`)
-with ALL 30 internal call sites (`ct_fe_sqr`, `ct_fe_sqr_n`, `ct_fe_mul`, `ct_fe_norm`)
-completely discharged! -/
-theorem ct_fe_inv_linked
+/-- The linked inversion walk up to the final return, with all 30 calls discharged. -/
+theorem ct_fe_inv_linked_body
     (E : Env) (good : E.Safe) (hdet : CodeDet E)
-    (baseInv baseSqrN baseSqr baseMul baseNorm retPC rPtr aPtr sp1 : BitVec 64)
+    (baseInv baseSqrN baseSqr baseMul baseNorm rPtr aPtr sp1 : BitVec 64)
     (a : Limbs4)
     (blSnW : BitVec 32) (blSnImm : BitVec 26)
     (blSqrW : BitVec 32) (blSqrImm : BitVec 26)
     (blMulW : BitVec 32) (blMulImm : BitVec 26) (s₀ : State)
-    (hlr0 : s₀.regs.gpr[30] = retPC)
     (hlinks : InvLinks E baseInv (Gen.CtFeSqrWalk.pcAt baseSqr 0) (Gen.CtFeSqrNRegion.pcAt baseSqrN 0) (Gen.CtFeMulBlocks.pcAt baseMul 0))
     (hcodeSqrN : ∀ i < Gen.CtFeSqrN.count, i ≠ 13 → E.code (Gen.CtFeSqrNRegion.pcAt baseSqrN i) (Gen.CtFeSqrN.words i))
     (hcodeSqr : ∀ i < Gen.CtFeSqr.count, i ≠ 3 → E.code (Gen.CtFeSqrWalk.pcAt baseSqr i) (Gen.CtFeSqr.words i))
@@ -955,15 +984,12 @@ theorem ct_fe_inv_linked
     (hretSn14Low : (Gen.CtFeSqrNRegion.pcAt baseSqrN 14).toNat < 2 ^ 55)
     (hretSqr4Low : (Gen.CtFeSqrWalk.pcAt baseSqr 4).toNat < 2 ^ 55)
     (hretMul127Low : (Gen.CtFeMulBlocks.pcAt baseMul 127).toNat < 2 ^ 55)
-    (hretMem : ∃ rw, E.code retPC rw) (hretLow : retPC.toNat < 2 ^ 55)
     (haLow : aPtr.toNat + 32 ≤ 2 ^ 55) (hrLow : rPtr.toNat + 32 ≤ 2 ^ 55)
     (hdisjAS : ∀ j < 32, ¬ InFoot (sp1 - 144#64) 368 (aPtr + BitVec.ofNat 64 j))
     (hdisjRS : ∀ j < 368, ¬ InFoot rPtr 32 (sp1 - 144#64 + BitVec.ofNat 64 j)) :
-    Contract E (Gen.CtFeInvWalk.pcAt baseInv 0) retPC
+    Contract E (Gen.CtFeInvWalk.pcAt baseInv 0) (Gen.CtFeInvWalk.pcAt baseInv (Gen.CtFeInv.count - 1))
       (InvPre E rPtr aPtr sp1 a s₀)
       (InvPost E rPtr aPtr sp1 a s₀) := by
-  have hretSite : CalleeFrame.RetSite E (Gen.CtFeInvWalk.pcAt baseInv (Gen.CtFeInv.count - 1)) retPC :=
-    ⟨by rw [← show Gen.CtFeInv.words 126 = CalleeFrame.retX30Word by decide +kernel]; exact hlinks.code 126 (by decide) (by decide), hretMem, hretLow⟩
   have hret123Mem : ∃ rw, E.code (Gen.CtFeInvWalk.pcAt baseInv 123) rw :=
     ⟨Gen.CtFeInv.words 123, hlinks.code 123 (by decide) (by decide)⟩
   have hret123Low : (Gen.CtFeInvWalk.pcAt baseInv 123).toNat < 2 ^ 55 := by
@@ -1151,11 +1177,46 @@ theorem ct_fe_inv_linked
         (hex.memFrame q hlo hnotR (CalleeFrame.outside_disj_callee (calleeDepth := 144) (ownFrame := 224) (subDepth := 64) (by decide) hnotS)).trans
           (hf.memFrame q hlo hnotR hnotS)
     }, hex.res⟩
-  -- 5. Compose ct_fe_inv_contract with RET X30
-  have hbody := ct_fe_inv_contract E good hdet baseInv
+  exact ct_fe_inv_contract E good hdet baseInv
     (Gen.CtFeSqrWalk.pcAt baseSqr 0) (Gen.CtFeSqrNRegion.pcAt baseSqrN 0) (Gen.CtFeMulBlocks.pcAt baseMul 0)
     hlinks rPtr aPtr sp1 a s₀ haLow hrLow hdisjAS
     hsqrCallee hsqrNCallee hmulSlotCallee hmulOutCallee
+
+/-- Extend the linked inversion walk by one return to the caller. -/
+theorem ct_fe_inv_linked
+    (E : Env) (good : E.Safe) (hdet : CodeDet E)
+    (baseInv baseSqrN baseSqr baseMul baseNorm retPC rPtr aPtr sp1 : BitVec 64)
+    (a : Limbs4)
+    (blSnW : BitVec 32) (blSnImm : BitVec 26)
+    (blSqrW : BitVec 32) (blSqrImm : BitVec 26)
+    (blMulW : BitVec 32) (blMulImm : BitVec 26) (s₀ : State)
+    (hlr0 : s₀.regs.gpr[30] = retPC)
+    (hlinks : InvLinks E baseInv (Gen.CtFeSqrWalk.pcAt baseSqr 0) (Gen.CtFeSqrNRegion.pcAt baseSqrN 0) (Gen.CtFeMulBlocks.pcAt baseMul 0))
+    (hcodeSqrN : ∀ i < Gen.CtFeSqrN.count, i ≠ 13 → E.code (Gen.CtFeSqrNRegion.pcAt baseSqrN i) (Gen.CtFeSqrN.words i))
+    (hcodeSqr : ∀ i < Gen.CtFeSqr.count, i ≠ 3 → E.code (Gen.CtFeSqrWalk.pcAt baseSqr i) (Gen.CtFeSqr.words i))
+    (hcodeMul : Gen.CtFeMulBlocks.CodeAt E baseMul ∧
+      E.code (Gen.CtFeMulBlocks.pcAt baseMul (Gen.CtFeMul.count - 1)) CalleeFrame.retX30Word)
+    (hcodeNorm : ∀ i < Gen.CtFeNorm.count, E.code (Gen.CtFeNormWalk.pcAt baseNorm i) (Gen.CtFeNorm.words i))
+    (hblSn : CalleeFrame.BlSite E (Gen.CtFeSqrNRegion.pcAt baseSqrN 13) (Gen.CtFeSqrWalk.pcAt baseSqr 0) blSnW blSnImm)
+    (hblSqr : CalleeFrame.BlSite E (Gen.CtFeSqrWalk.pcAt baseSqr 3) (Gen.CtFeMulBlocks.pcAt baseMul 0) blSqrW blSqrImm)
+    (hblMul : CalleeFrame.BlSite E (Gen.CtFeMulBlocks.pcAt baseMul 126) (Gen.CtFeNormWalk.pcAt baseNorm 0) blMulW blMulImm)
+    (hbaseSnLow : (baseSqrN + Gen.CtFeSqrN.entry).toNat + 4 * Gen.CtFeSqrN.count ≤ 2 ^ 55)
+    (hretSn14Low : (Gen.CtFeSqrNRegion.pcAt baseSqrN 14).toNat < 2 ^ 55)
+    (hretSqr4Low : (Gen.CtFeSqrWalk.pcAt baseSqr 4).toNat < 2 ^ 55)
+    (hretMul127Low : (Gen.CtFeMulBlocks.pcAt baseMul 127).toNat < 2 ^ 55)
+    (hretMem : ∃ rw, E.code retPC rw) (hretLow : retPC.toNat < 2 ^ 55)
+    (haLow : aPtr.toNat + 32 ≤ 2 ^ 55) (hrLow : rPtr.toNat + 32 ≤ 2 ^ 55)
+    (hdisjAS : ∀ j < 32, ¬ InFoot (sp1 - 144#64) 368 (aPtr + BitVec.ofNat 64 j))
+    (hdisjRS : ∀ j < 368, ¬ InFoot rPtr 32 (sp1 - 144#64 + BitVec.ofNat 64 j)) :
+    Contract E (Gen.CtFeInvWalk.pcAt baseInv 0) retPC
+      (InvPre E rPtr aPtr sp1 a s₀)
+      (InvPost E rPtr aPtr sp1 a s₀) := by
+  have hretSite : CalleeFrame.RetSite E (Gen.CtFeInvWalk.pcAt baseInv (Gen.CtFeInv.count - 1)) retPC :=
+    ⟨by rw [← show Gen.CtFeInv.words 126 = CalleeFrame.retX30Word by decide +kernel]; exact hlinks.code 126 (by decide) (by decide), hretMem, hretLow⟩
+  have hbody := ct_fe_inv_linked_body E good hdet baseInv baseSqrN baseSqr baseMul baseNorm
+    rPtr aPtr sp1 a blSnW blSnImm blSqrW blSqrImm blMulW blMulImm s₀ hlinks
+    hcodeSqrN hcodeSqr hcodeMul hcodeNorm hblSn hblSqr hblMul hbaseSnLow
+    hretSn14Low hretSqr4Low hretMul127Low haLow hrLow hdisjAS hdisjRS
   refine CalleeFrame.compose_ret good hdet hbody hretSite
     (fun s ⟨_, hcal, _, _, _⟩ => (hcal 30 (by decide) (by decide)).trans hlr0)
     (fun s t ⟨hsp, hcal, hstk, hfe, hmem⟩ hrp hw =>

@@ -48,7 +48,7 @@ private def atRetirement {op : Listing.Op} (h : Retired E P p op align) :
     CertiFFI.Card.Entry.Site :=
   ⟨E,p.pre,p.pre,0,p.pre.regs._PC,SysRun.refl E p.pre,rfl,op.encode,h.code,h.cursor⟩
 
-private theorem packedBytes (f : Nat → Option (BitVec 8)) (n : Nat)
+theorem packedBytes (f : Nat → Option (BitVec 8)) (n : Nat)
     (h : ∀ i < n, (f i).isSome) :
     ∃ v : BitVec (8 * n), ∀ i < n, f i = some (v.extractLsb' (8 * i) 8) := by
   induction n with

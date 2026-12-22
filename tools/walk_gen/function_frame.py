@@ -7,7 +7,7 @@ from .function_tail import saved_offset
 from .record_segments import _terms
 
 
-def emit_frame(plan, rows, fields):
+def emit_frame(plan, rows, fields, *, live=False, raw=False):
     block = plan.blocks[-1]
     k, start, end = block.idx, block.start, block.end
     require(block.kind == "fall" and plan.returns == (end,), "need single final return")
@@ -22,18 +22,43 @@ def emit_frame(plan, rows, fields):
     save = saved_offset(plan, rows)
     ok, params = fields[k]
     xs = " ".join(["base g sp fl V", *(x for x, _ in params)])
+    if live:
+        hdr = hdr.replace("public import CertiFFI.Card.Entry.AccessSpan",
+                          "public import CertiFFI.Card.Entry.AccessSpan\n"
+                          "public import CertiFFI.Card.Entry.RecordedCount")
+    env = "E" if live else "FunctionEntry.env"
+    begin = "open Live (loc)\n" if live else ""
+    args = (" {E : Env} (good : E.Safe) (det : CodeDet E.code) (linked : LinkedCode E)" if live else "")
+    limit = str(end) if live else name+".count"
+    contract = f"RecordedContractN plan E P {end-start}" if live else "RecordedContract plan FunctionEntry.env P"
+    segment = (f"seg{k}Body E good det s s" if live
+               else f"seg{k} FunctionEntry.env Standalone.safe Standalone.det s")
+    code = "(Live.code linked)" if live else "code"
+    placement = f"(fun j hj => rows ({start}+j) (by omega))" if live else "rows"
+    witness = "" if live else f"{end-start},"
+    stronger = before = ""
+    if raw:
+        require(live and end == start + 1 and rows[start].tag == "ldpPost" and
+                rows[start].fields == (1,2,30,31,29) and sp == 0 and plan.depth == 16,
+                "expected final FP/LR pop")
+        args += " {before : State}"
+        before = "fun s => s = before ∧ "
+        stronger = """ ∧
+        t.regs.SP_EL0 = s₀.regs.SP_EL0 ∧ t.regs.gpr[29] = s₀.regs.gpr[29] ∧
+        (∀ i (hi : i < 29), 19 ≤ i → t.regs.gpr[i]'(by omega) = before.regs.gpr[i]'(by omega)) ∧
+        (∀ q, Untagged q → el0ReadByte? t q = el0ReadByte? before q)"""
     text = hdr + f"""
 namespace {ns}
 open {name}Blocks {name}Records EC IsaWitness.Std.Translate
 open CertiFFI.Card.Entry CertiFFI.Card.Rules.Release.Export KitMem SvebM1b
 open IsaWitness.Forms.Impl.Forms
 
-theorem tail {{P : VA → Prop}} {{z : Args}} {{s₀ : State}} {{plan : AccessPlan}}
-    (h : Ready FunctionEntry.env P z s₀)
-    (rows : ∀ i < {name}.count, plan (loc i) = some ({name}.operands i,8)) :
-    RecordedContract plan FunctionEntry.env P (loc {start}) (loc {end}) (Tail P z s₀)
-      (fun t => Mapped P t ∧ t.regs.gpr[30] = z.lr) := by
-  intro s atPC live
+{begin}theorem tail{args} {{P : VA → Prop}} {{z : Args}} {{s₀ : State}} {{plan : AccessPlan}}
+    (h : Ready {env} P z s₀)
+    (rows : ∀ i < {limit}, plan (loc i) = some ({name}.operands i,8)) :
+    {contract} (loc {start}) (loc {end}) ({before}Tail P z s₀{" s" if raw else ""})
+      (fun t => Mapped P t ∧ t.regs.gpr[30] = z.lr{stronger}) := by
+  {"rintro s atPC ⟨eq,live⟩; subst before" if raw else "intro s atPC live"}
   let base := Shared.base {name}.listing
   let g := s.regs.gpr
   let sp := s.regs.SP_EL0
@@ -103,7 +128,7 @@ theorem tail {{P : VA → Prop}} {{z : Args}} {{s₀ : State}} {{plan : AccessPl
     if stores:
         text = text.replace("(Tail P z s₀)", "(fun u => Tail P z s₀ u ∧ Walks (seeReset s₀) (seeReset u))")
         text = text.replace("  intro s atPC live", "  rintro s atPC ⟨live,front⟩")
-    text += f"  have ok : Block{k}Ok FunctionEntry.env s {xs} := by\n    constructor\n"
+    text += f"  have ok : Block{k}Ok {env} s {xs} := by\n    constructor\n"
     for key, value in ok.items():
         what, num = key.split("_")
         i = int(num)
@@ -115,11 +140,11 @@ theorem tail {{P : VA → Prop}} {{z : Args}} {{s₀ : State}} {{plan : AccessPl
                  "hWr": f"carryWrite (h.writeSlice0 {accesses[i][2]} 16 (by decide)) front",
                  "hAl": f"beq_iff_eq.mpr span{i}.aligned"}[what]
         text += f"    · rw [addr{i}]; exact {proof}\n"
-    text += f"""  obtain ⟨t,r,cur,out,log⟩ := seg{k} FunctionEntry.env Standalone.safe Standalone.det s {xs}
-    code ok atPC ⟨.refl _,rfl,rfl,True.intro,fun _ _ => rfl⟩ plan (fun _ => 8) rows (fun _ _ => by decide) P
+    text += f"""  obtain ⟨t,r,cur,out,log⟩ := {segment} {xs}
+    {code} ok atPC ⟨.refl _,rfl,rfl,True.intro,fun _ _ => rfl⟩ plan (fun _ => 8) {placement} (fun _ _ => by decide) P
     """ + "\n    ".join(f"(by rw [addr{i}]; exact span{i})" for i in accesses) + f"""
   have snap : atSnap s (block{k}_out {xs}) t := out
-  refine ⟨{end-start},t,r,cur,⟨live.mem.atSnapshot snap ?_,?_⟩,log⟩
+  refine ⟨{witness}t,r,cur,⟨live.mem.atSnapshot snap ?_,?_{",?_,?_,?_,?_" if raw else ""}⟩,log⟩
 """
     if stores:
         text += f"  · simp only [block{k}_out," + ",".join(f"b{k}_V_{i+1}" for i in stores) + "]\n"
@@ -136,4 +161,21 @@ theorem tail {{P : VA → Prop}} {{z : Args}} {{s₀ : State}} {{plan : AccessPl
             text += "    rw [getElem_setIfInBounds_eq' _ (by decide) (by decide)]\n"
         else:
             text += "    rw [getElem_setIfInBounds_ne _ (by decide) (by decide)]\n" * (2 if row.tag == "ldp" else 1)
+    if raw:
+        text += f"""  · rw [snap.2.2.1,h.sp]
+    change sp + 16#64 = _
+    unfold sp
+    rw [live.sp,BitVec.add_zero]
+  · rw [snap.2.1]
+    simp only [block{k}_out,b{k}_g_{end}]
+    rw [getElem_setIfInBounds_ne _ (by decide) (by decide),getElem_setIfInBounds_eq' _ (by decide) (by decide)]
+  · intro i hi ge
+    rw [snap.2.1]
+    simp only [block{k}_out,b{k}_g_{end}]
+    rw [getElem_setIfInBounds_ne _ (by omega) (by omega),getElem_setIfInBounds_ne _ (by omega) (by omega)]
+  · intro q low
+    letI := SveV1Closed.step_StepFacts
+    rw [← SeeResetView.el0ReadByte?_seeReset t,snap.2.2.2.2 q low]
+    exact SeeResetView.el0ReadByte?_seeReset s q
+"""
     return text + f"end {ns}\nend\n"

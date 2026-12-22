@@ -45,7 +45,7 @@ theorem verifyBuffers (base : BitVec 64) (aligned : t.sp.toNat % 16 = 0)
   rw [h0,h1,h2,Mask.payloadPtr _ _ _ _ _ aligned]
   exact ⟨key,msg,signature out⟩
 
-private theorem inFrame (sp : BitVec 64) (j : Fin 65) :
+theorem inFrame (sp : BitVec 64) (j : Fin 65) :
     beyond sp (sp + 5#64 + BitVec.ofNat 64 j.val) := by
   unfold beyond
   rw [show sp + 5#64 + BitVec.ofNat 64 j.val - (sp - 3808#64) =

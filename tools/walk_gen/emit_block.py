@@ -815,7 +815,8 @@ def _emit_step_info(
     }
 
 
-def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, records=None, snapshot_fields=None) -> str:
+def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, records=None, snapshot_fields=None,
+                  segment_body=False, body_only=False) -> str:
     """Emit `<Fn>Blocks.lean`: per-basic-block `Region.Contract` + O(1)-AST symbolic state transformers."""
     blocks = split_basic_blocks(rows)
     all_idxs = [i for blk in blocks for i in range(blk.start, blk.end)]
@@ -970,6 +971,7 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, 
             records[f"{span.name}Record{k}.lean"] = render_segment(
                 span.name, k, blk.start, body_end, base_binders, base_args,
                 dict(ok_fields_all), rows, has_bl, rollout=True, concrete_fl=concrete_fl,
+                segment_body=segment_body, body_only=body_only,
             )
 
         if segments is not None:

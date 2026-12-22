@@ -366,3 +366,4 @@
 /Function/Runtime/SealWitness/Program/KernelText*.lean
 /Function/Runtime/SealWitness/Program/KernelSHAKeys.lean
 /Function/Runtime/SealWitness/Program/KernelGeneratorRows.lean
+/Function/Card/CTKernel/JointFunctional.lean

@@ -105,5 +105,49 @@ theorem fieldWrite {P : VA → Prop} (span : SpanAt P p 32 8)
   exact ⟨fun k hk => (write (16*k) 16 (by omega)).access,beq_iff_eq.mpr span.aligned,
     span.low,full.inW⟩
 
+/-- The entry alias rule agrees with the four-limb functional contracts. -/
+theorem fieldAlias {q : VA} (h : p = q ∨ Apart p 32 q 32) :
+    p = q ∨ Disjoint32 p q := h
+
+/-- A writable field supports both pair stores and individual limb stores. -/
+theorem fieldWrite8 {P : VA → Prop} (span : SpanAt P p 32 8)
+    (write : ∀ off n, off + n ≤ 32 → OpStep.WriteNormalOK E s (p + BitVec.ofNat 64 off) n) :
+    FeWrite8Access E s p :=
+  ⟨fieldWrite span write, fun k hk => (write (8*k) 8 (by omega)).access⟩
+
+theorem write8Stop : FeWrite8Access (stopAt E lr) s p ↔ FeWrite8Access E s p :=
+  ⟨fun h => ⟨writeStop.mp h.toFeWriteAccess,h.w8⟩,
+   fun h => ⟨writeStop.mpr h.toFeWriteAccess,h.w8⟩⟩
+
+theorem cmovStop {q : VA} : CmovBase (stopAt E lr) p q s t ↔ CmovBase E p q s t := by
+  constructor <;> intro h <;> cases h <;> constructor <;>
+    first | assumption | apply write8Stop.mp; assumption | apply write8Stop.mpr; assumption
+
+open CertiFFI.Math.Limbs4
+
+theorem subEntryStop {x y sp : VA} {a b : Limbs4} :
+    SubEntry (stopAt E lr) p x y sp a b s t ↔ SubEntry E p x y sp a b s t := by
+  constructor <;> intro h <;> cases h <;> constructor <;>
+    first | assumption | apply writeStop.mp; assumption | apply writeStop.mpr; assumption
+          | apply stackStop.mp; assumption | apply stackStop.mpr; assumption
+
+theorem subExitStop {sp : VA} {a b : Limbs4} :
+    SubExit (stopAt E lr) p sp a b s t ↔ SubExit E p sp a b s t := by
+  constructor <;> intro h <;> cases h <;> constructor <;>
+    first | assumption | apply writeStop.mp; assumption | apply writeStop.mpr; assumption
+          | apply stackStop.mp; assumption | apply stackStop.mpr; assumption
+
+theorem stack64Stop : Stack64Access (stopAt E lr) s p ↔ Stack64Access E s p :=
+  ⟨fun h => ⟨stackStop.mp h.budget,h.store8_48⟩,
+   fun h => ⟨stackStop.mpr h.budget,h.store8_48⟩⟩
+
+theorem toBytesOutStop : ToBytesOutAccess (stopAt E lr) s p ↔ ToBytesOutAccess E s p :=
+  ⟨fun h => ⟨h.r,writeStop.mp h.w⟩, fun h => ⟨h.r,writeStop.mpr h.w⟩⟩
+
+theorem invAccessStop {x sp : VA} :
+    InvAccess (stopAt E lr) s p x sp ↔ InvAccess E s p x sp :=
+  ⟨fun h => ⟨stackStop.mp h.budget,h.aRead,h.rRead,writeStop.mp h.rWrite⟩,
+   fun h => ⟨stackStop.mpr h.budget,h.aRead,h.rRead,writeStop.mpr h.rWrite⟩⟩
+
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.Standalone
 end

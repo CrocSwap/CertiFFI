@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Discharge pre-RET FE linkage from the transitive decoded call schedule."""
-import re
 
 from .ct0 import _camel_name
 from .encodings import require
-from .function_entry import CARD, HEADER, ROOT, active
+from .function_entry import CARD, HEADER, ROOT, field_terms
 
 
 def emit_placement(plan, plans):
@@ -87,53 +86,8 @@ theorem resumeLow : (loc {pc+1}).toNat < 2^55 := by decide +kernel
 
 def _functional(plan, chain, names):
     spec, name = plan.spec, names[0]
-    bufs = sorted(active(spec), key=lambda b: b.reg)
-    args = [f"z.p{b.reg}" for b in bufs]
-    vals = [b.name.removesuffix("Ptr") for b in bufs if b.mode == "r" or len(bufs) == 1]
-    off = plan.depth - spec.frame
-    sp = f"(z.stack + {off}#64)" if off else "z.stack"
-    subst = {"E": "env", "s₀": "s₀", "sp1": sp}
-    subst.update({b.name: f"z.p{b.reg}" for b in bufs})
-    subst.update({x.name: f"z.x{x.reg}.toNat" for x in spec.scalars})
-
-    def resolve(term):
-        return re.sub(r"\w+", lambda m: subst.get(m[0], m[0]), term)
-
+    bufs, args, vals, off, sp, resolve = field_terms(spec, plan.depth)
     text = f"""
-theorem Ready.input {{P : VA → Prop}} {{z : Args}} {{s₀ : State}}
-    (h : Ready env P z s₀) : ∃ {' '.join(vals)}, ({resolve(spec.pre)}) s₀ := by
-  have stk := h.budget.toStackBudget
-  have hsp := h.sp
-"""
-    if off:
-        text += f"""  have bot : z.stack + {off}#64 - {off}#64 = z.stack := BitVec.add_sub_cancel _ _
-  have sp₁ : z.stack + {off}#64 + {spec.frame}#64 = z.stack + {plan.depth}#64 := by
-    rw [BitVec.add_assoc]; rfl
-"""
-    for b in bufs:
-        r = b.reg
-        text += f"""  have x{r} := h.reg{r}
-  have read{r} := h.memory.read h.span{r}
-  have in{r} := h.apart{r}.excludes h.frame h.span{r}
-"""
-        if b.writable:
-            text += f"""  have wr{r} := fieldWrite h.span{r} h.writeSlice{r}
-  have out{r} := h.apart{r}.flip.excludes h.span{r} h.frame
-"""
-        v = b.name.removesuffix("Ptr")
-        if v in vals:
-            text += f"  obtain ⟨{v},bytes{r}⟩ := h.memory.value h.span{r}\n"
-    for scalar in spec.scalars:
-        text += f"  have count{scalar.reg} := h.scalar{scalar.reg}\n"
-    text += "  refine ⟨" + ",".join(vals) + ",?_⟩\n"
-    pred = re.search(r"FE\.(\w+State)\b", spec.pre)
-    if pred:
-        rules = [pred[1]] + (["bot", "sp₁"] if off else [])
-        if spec.scalars:
-            rules += ["BitVec.ofNat_toNat", "BitVec.setWidth_eq"]
-        text += "  simp only [" + ",".join(rules) + "]\n"
-    text += "  repeat' first | assumption | (intros; exact True.intro) | (intros; rfl) | constructor\n"
-    text += f"""
 theorem restored {{P : VA → Prop}} {{z : Args}} {{s₀ : State}}
     (h : Ready env P z s₀) ({' '.join(vals)} : Limbs4)
     (t : State) (post : ({resolve(spec.post)}) t) : t.regs.gpr[30] = z.lr := by

@@ -54,12 +54,15 @@ theorem view (kernel : LinuxK) (log : Recorded plan E P n a z)
 
 /-- A listing is bound by PC. Different visits to one word use the same
 operation but recover permissions from the actual state at each visit. -/
+def BoundAt (plan : AccessPlan) (c : Context) (l : Listing.Text) (align : Nat → Nat) :=
+  ∀ k, k < l.count → plan (c.pc l k) = some (l.op k,align k)
+
 def Bound (plan : AccessPlan) (c : Context) (l : Listing.Text) (align : Listing.Op → Nat) :=
-  ∀ k, k < l.count → plan (c.pc l k) = some (l.op k,align (l.op k))
+  BoundAt plan c l (fun k => align (l.op k))
 
 variable {l : Listing.Text} {align : Listing.Op → Nat} {I : State → Prop}
 
-theorem projectAt (kernel : LinuxK) (bound : Bound plan c l align)
+theorem projectRow {d : Nat → Nat} (kernel : LinuxK) (bound : BoundAt plan c l d)
     (log : ∀ a, I a → ∃ z, Recorded plan E P n a z)
     (proj : ∀ a, I a → Project plan E P c a n)
     (init : ∀ a, I a → Setup c.r0 (seeReset a))
@@ -70,7 +73,17 @@ theorem projectAt (kernel : LinuxK) (bound : Bound plan c l align)
   obtain ⟨a,ha,pre⟩ := hit
   obtain ⟨_,steps⟩ := log a ha
   exact view kernel steps (proj a ha) (init a ha) lt pre cyc
-    (d := align (l.op k)) (by rw [pc]; exact bound k hk) q branch
+    (d := d k) (by rw [pc]; exact bound k hk) q branch
+
+theorem projectAt (kernel : LinuxK) (bound : Bound plan c l align)
+    (log : ∀ a, I a → ∃ z, Recorded plan E P n a z)
+    (proj : ∀ a, I a → Project plan E P c a n)
+    (init : ∀ a, I a → Setup c.r0 (seeReset a))
+    {k : Nat} (hk : k < l.count) (lt : i < n) (hit : reached I i s)
+    (pc : s.regs._PC = c.pc l k) (cyc : UserCycle Rat fullInventory s t)
+    (q : Point) (branch : ∀ x, l.op k = .condBranch x → Fixed q s) :
+    Setup c.r0 (seeReset s) ∧ (rule q (l.op k)).view c E s :=
+  projectRow kernel bound log proj init hk lt hit pc cyc q branch
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Recorded
 end

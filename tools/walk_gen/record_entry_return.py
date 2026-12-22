@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Specialize a recorded caller to its actual entry and return instruction."""
+import re
+
+from .function_entry import CARD, ROOT, _camel_name, require
+from .record_source import BASE
+
+
+def emit_entry_return(plan, parent, children, edges):
+    """Use one plan from entry through the return to the envelope continuation."""
+    require(re.fullmatch(r"[A-Za-z]\w*(?:\.[A-Za-z]\w*)*", children.owner), "bad caller namespace")
+    name, outer = _camel_name(plan.spec.symbol), _camel_name(parent)
+    calls = [(pc, callee) for (caller, pc), callee in edges.items() if caller == parent]
+    require(len(calls) == 1 and calls[0][1] == plan.spec.symbol and calls[0][0] >= 0,
+            "expected one linked entry call")
+    resume = calls[0][0] + 1
+    local = set(children.calls)
+    targets = dict(plan.calls)
+    require(local and local < targets.keys() and len(targets) == len(plan.calls), "missing body sites")
+    require(all(edges.get((plan.spec.symbol, pc)) == dest for pc, dest in plan.calls),
+            "unlinked child schedule")
+    sites = [b.site.rpartition(".")[2] for b in children.calls.values() if b.site]
+    require(sites and all(re.fullmatch(r"[A-Z]\w*Site", key) for key in sites),
+            "missing program projection for local children")
+    args = " ".join("pr." + key[:-4].lower() for key in sites)
+    locs = " ".join("(by decide +kernel)" for pc in targets if pc not in local)
+    return f"""/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import {CARD}.Standalone.{name}Sites
+public import {CARD}.Standalone.{name}EntryGrant
+public import {CARD}.EntryPlacementWitness
+public import {CARD}.LiveMapping
+public import {BASE}.ECDSA.LinkedE1
+
+@[expose] public noncomputable section
+namespace {BASE}.{children.owner}
+open CertiFFI.Card.Entry CertiFFI.Card.Interrupt CertiFFI.Card.Walk.OpStep
+open {CARD} {CARD}.Standalone
+open {ROOT}.Card.EcdsaSign
+open {ROOT}.Card.EcdsaSign (Bytes)
+open {BASE}.Gen.{name}RecordedBlocks (Scope)
+open CertiFFI.Programs.Signer.Runtime (LaunchRecord)
+open CertiFFI.Programs.Signer.Runtime.EntryCard
+open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
+open OSWitness.Machine OSWitness.Linux OSWitness.Standard IsaWitness.Std IsaWitness.Std.Cycle
+open Gen.{outer}Blocks
+set_option autoImplicit false
+set_option maxRecDepth 40000
+set_option maxHeartbeats 4000000
+
+theorem recorded_atEntry {{hp : Secp.CoprimeP}} {{cl : Secp.Closed hp}} {{ha : Secp.Assoc hp}}
+    (hs : Secp.VerifyKeySound hp cl ha)
+    {{a : CtSignArgs}} {{F : ArmFull.Feature → Bool}} {{sk msg : Bytes 32}} {{nd : Option (Bytes 32)}}
+    {{r : LaunchRecord}} {{k : LinuxK}} {{s : State}} {{route : CT0Route.Context}}
+    (hc : route.base = Shared.base) (ctx : Bytes 200)
+    (x : CtSignX witnessLayout a witnessImage F sk msg nd r k s)
+    (core : OnCore s) (acc : EntryY.AccessOK (ctFullScope witnessLayout a) k s) :
+    let c := (entryCall s (Secp.spec hp cl ha hs) ctx sk msg nd).inner (envBase witnessLayout)
+    let E := imageEnv witnessLayout a witnessImage
+    let P := ctDataScope witnessLayout a
+    let plan := Indexed.access route
+    Start E c → Permissions E c →
+    RecordedBodies plan E P (innerBase witnessLayout) c →
+    RecordedContract plan E (ctFullScope witnessLayout a)
+      (Gen.{name}Blocks.pcAt (innerBase witnessLayout) 0) (pcAt (envBase witnessLayout) {resume})
+      (atSnap s c.init) (holds s (Post c)) := by
+  intro c E P plan start p bodies
+  obtain ⟨pr,valid⟩ := Linked.entryE1 hs ctx x core acc
+  have root : Shared.base Gen.{name}.listing = innerBase witnessLayout := by decide +kernel
+  let grant := LocalFrame.ofEntry hc (Secp.spec hp cl ha hs) ctx x p
+  have scope := Scope.ofIndexed hc grant.stores root
+  have children := grant.children k pr.image start p {args}
+  have sites := recorded_composed hc grant.code root {locs}
+    scope pr.image p pr.links bodies
+  have lr : c.init.g[30] = pcAt (envBase witnessLayout) {resume} := by
+    simp [c, Envelope.Call.inner, linked, pcAt] <;> bv_omega
+  have next : E.code (pcAt (envBase witnessLayout) {resume}) (Gen.{outer}.words {resume}) :=
+    witnessPlacement.symbol.code (envPlace witnessLayout) {resume} (by decide)
+  have low : (pcAt (envBase witnessLayout) {resume}).toNat < 2^55 :=
+    witnessPlacement.symbol.low x.system.disjoint (envPlace witnessLayout) {resume} (by decide)
+  rw [← lr] at next low
+  have run := recorded_returns scope grant.frame children pr start p valid sites next low
+  rw [lr] at run
+  exact run.widen dataInFull
+
+end {BASE}.{children.owner}
+end
+"""

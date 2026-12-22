@@ -247,7 +247,7 @@ private theorem pairLoadW_run (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (tc : Boo
     simp only [hs, Bool.false_eq_true, ↓reduceIte]
     rfl
 
-private theorem ldpW_readReady
+theorem ldpW_readReady
     (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
     (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
     {canon inv : InventoryWitnesses} {s sF s0 st : State} {c : Translate.Cfg}

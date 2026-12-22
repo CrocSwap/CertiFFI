@@ -96,6 +96,31 @@ theorem ret (good : E.Safe) (det : CodeDet E.code) (site : RetSite E pc next)
   obtain ⟨t,run,exit,rp,log⟩ := Recorded.stepRet (P := scope) good det site start (link s h) placed
   exact ⟨1,t,run,exit,post s t h rp run,log⟩
 
+section
+open OSWitness.Machine
+attribute [local instance] SveV1Closed.step_StepFacts
+
+/-- Carry the caller's snapshot anchor through a placed internal RET. -/
+theorem returnThroughLR {w : BitVec 32} {s₀ : State} {A : StateSnap → Prop}
+    (good : E.Safe) (det : CodeDet E.code)
+    (placed : plan pc = some (.ret retX30Fields,align))
+    (mem : E.code pc retX30Word)
+    (resume : E.code next w) (low : next.toNat < 2 ^ 55)
+    (lr : ∀ u, A u → u.g[30] = next)
+    (forget : ∀ u, A u → A {u with fl := none}) :
+    RecordedContract plan E scope pc next (holds s₀ A) (holds s₀ A) := by
+  refine ret good det ⟨mem,⟨w,resume⟩,low⟩ placed ?_ ?_
+  · rintro s ⟨u,post,h⟩
+    rw [h.2.1]
+    exact lr u post
+  · rintro s t ⟨u,post,h⟩ rp last
+    refine ⟨_,forget u post,h.1.trans last.walk,rp.gpr.trans h.2.1,rp.sp.trans h.2.2.1,trivial,?_⟩
+    intro q hq
+    rw [Site.el0ReadByte_seeReset,rp.frame q]
+    exact h.2.2.2.2 q hq
+
+end
+
 /-- External RET preserves the snapshot and cannot require At E E.ret. -/
 theorem terminal {s₀ : State} {A : StateSnap → Prop}
     (body : RecordedContract plan E scope pc target P (holds s₀ A))

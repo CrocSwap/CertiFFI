@@ -9,13 +9,15 @@ from .function_placement import emit_placement
 from .function_prefix import fields_for, emit_prefix
 from .function_tail import emit_tail
 from .function_frame import emit_frame
+from .function_spills import emit_spills
 from .function_joint import emit_joint, emit_terminal
 from .function_schedule import schedules
 from .function_deck import emit_deck, emit_dispatch, emit_replay
 from .loop_bindings import emit_loop
 
 
-def render_pilot(kernel, starts, specs):
+def render_pilot(kernel, starts, specs, *, include_spills=False):
+    """Opt in to spill proofs while preserving the existing pilot inventory."""
     plans = schedules(kernel, starts, specs)
     internal = {child for plan in plans.values() for _, child in plan.calls}
     records = {}
@@ -35,6 +37,8 @@ def render_pilot(kernel, starts, specs):
             out[f"{name}Bind{pc}.lean"] = emit_binding(*args)
             out[name+"Tail.lean"] = emit_tail(p, rows)
             out[name+"Frame.lean"] = emit_frame(p, rows, fields)
+            if include_spills:
+                out[name+"Spills.lean"] = emit_spills(p, rows, fields)
         if p.spec.loops:
             out[name+"Loop.lean"] = emit_loop(p, rows)
         out[name+"Joint.lean"] = emit_joint(p, plans, rows, internal=sym in internal)

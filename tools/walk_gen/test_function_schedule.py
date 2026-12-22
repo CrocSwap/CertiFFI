@@ -30,3 +30,19 @@ class ScheduleTests(unittest.TestCase):
             with self.subTest(change=change, addr=addr), self.assertRaises(ValueError):
                 schedules(self.kernel, {"parent": 0, "child": addr},
                           (replace(self.parent, **change), self.child))
+
+    def test_live_frame_at_call_and_unreachable_barrier(self):
+        ret = self.kernel.rows["child"][0]
+        rows = (Row(0, "subImm", (1, 31, 31, 32, 0), "next", (1,)),
+                Row(0, "bl", (), "call", (8, 2)),
+                Row(0, "subImm", (1, 31, 31, 1, 1), "next", (3,)),
+                Row(0, "addImm", (1, 31, 31, 1, 1), "next", (4,)),
+                Row(0, "addImm", (1, 31, 31, 32, 0), "next", (5,)),
+                ret, Row(0, "sb", (), "next", (7,)))
+        self.kernel.rows["parent"] = rows
+        self.kernel.edges = {("parent", 1): "child"}
+        self.kernel.frames = {"parent": 4128, "child": 2016}
+        spec = replace(self.parent, frame=4128, loops=())
+        plan = schedules(self.kernel, {"parent": 0, "child": 32},
+                         (spec, replace(self.child, frame=2016)))
+        self.assertEqual(plan["parent"].depth, 4128)

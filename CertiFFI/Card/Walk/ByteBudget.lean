@@ -55,6 +55,14 @@ theorem ByteBudget.write (h : ByteBudget E s p size) (off n : Nat) (fit : off + 
     rw [BitVec.add_assoc,← BitVec.ofNat_add]
     exact h.normal _ (by omega)
 
+/-- Rebase a byte budget at the live stack pointer. The caller can then
+use the same SP-relative obligations as a callee's memory contract. -/
+theorem ByteBudget.belowSP {sp : BitVec 64} (h : ByteBudget E s p size)
+    (top : sp = p + BitVec.ofNat 64 size) :
+    ByteBudget E s (sp + -BitVec.ofNat 64 size) size := by
+  rw [top, BitVec.add_neg_eq_sub, BitVec.add_sub_cancel]
+  exact h
+
 theorem ByteBudget.slice (h : ByteBudget E s p size) (k m : Nat) (fit : 16*k + m ≤ size) :
     ByteBudget E s (p + BitVec.ofNat 64 (16*k)) m := by
   refine ⟨h.toStackBudget.sub k m fit,?_⟩

@@ -14,6 +14,21 @@ set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
 
+open CertiFFI.Programs.Signer.Function.CTKernel in
+/-- Map any linked unit from a deck of placed listings. Check the actual
+words as well as the object address, length and relocation. -/
+theorem mappedOfMember {E : Region.Env} {base : Listing.Text → BitVec 64} {ls : List Listing.Text}
+    {root unit entry : BitVec 64} {count : Nat} {words : Nat → BitVec 32}
+    (code : ∀ l ∈ ls, ∀ i < l.count,
+      E.code (base l + l.entry + BitVec.ofNat 64 (4 * i)) (l.words i))
+    (found : ∃ l, ∃ _ : l ∈ ls, l.entry = entry ∧ l.count = count ∧ l.words = words ∧
+      base l = root + unit) :
+    ECDSA.Linked.mapped E root unit entry count words := by
+  obtain ⟨l,mem,rfl,rfl,rfl,addr⟩ := found
+  unfold ECDSA.Linked.mapped
+  rw [← addr]
+  exact code l mem
+
 def listings : List Listing.Text :=
   [CtFeNorm.listing,CtGeCmov.listing,CtFeCmov.listing,CtFeIsZero.listing,CtTableSelect.listing]
 

@@ -516,7 +516,27 @@ private theorem sqr_loop_step (E : Env) (good : E.Safe) (det : CodeDet E.code) (
 
 /-! ## Loop induction (`[11 .. 17)`) -/
 
-private theorem sqr_loop_iter (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)
+/-- Live values at word 11. The low 32-bit counter still has k + 1
+iterations to perform. Both saved pairs remain readable across each BL. -/
+structure LoopHead (s₀ : State) (sp rPtr : BitVec 64) (orig : Vector (BitVec 64) 31)
+    (V0 : Bytes) (k : Nat) (g : Vector (BitVec 64) 31) (V : Bytes) (cur : Limbs4) : Prop where
+  dst : g[19] = rPtr
+  remaining : g[20] = BitVec.ofNat 64 (k + 1)
+  outside : ∀ q, Disjoint64 (sp + (-112#64)) 112 q 1 → V q = V0 q
+  lo : ReadOK s₀ V (sp + (-64#64)) 16 (pair16 cur.d0 cur.d1)
+  hi : ReadOK s₀ V (sp + (-48#64)) 16 (pair16 cur.d2 cur.d3)
+  link : ReadOK s₀ V (sp + (-32#64)) 16 (pair16 (orig[29]'(by decide)) (orig[30]'(by decide)))
+  saved : ReadOK s₀ V (sp + (-16#64)) 16 (pair16 (orig[20]'(by decide)) (orig[19]'(by decide)))
+
+/-- The state predicate used by the loop description. The zero-count
+branch bypasses this header, so k is strictly smaller than n. -/
+def LoopInv (s₀ : State) (sp rPtr : BitVec 64) (orig : Vector (BitVec 64) 31)
+    (V0 : Bytes) (a : Limbs4) (n k : Nat) (s : State) : Prop :=
+  k < n ∧ n < 2 ^ 32 ∧ ∃ g fl V, atState s₀ g (sp + (-64#64)) fl V s ∧
+    (∀ (i : Nat) (hi : i < 31), 21 ≤ i → i ≤ 28 → g[i]'hi = orig[i]'hi) ∧
+    LoopHead s₀ sp rPtr orig V0 k g V (scSqrN a (n - 1 - k))
+
+theorem sqr_loop_iter (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)
     (base mulBase : BitVec 64) (blOff : BitVec 26)
     (hCode : Gen.CtScSqrNBlocks.CodeAt E base)
     (hMulCode : Gen.CtScMulBlocks.CodeAt E mulBase)
@@ -524,34 +544,29 @@ private theorem sqr_loop_iter (E : Env) (good : E.Safe) (det : CodeDet E.code) (
     (hRetLow : (pcAt base 15).toNat < 2 ^ 55)
     (hLoopLow : (Table.destination (pcAt base 16) (⟨524283, 1⟩ : Branch.BCond.Fields).imm19).toNat < 2 ^ 55)
     (sp : BitVec 64) (hStk : SqrNStackOK E s₀ sp)
-    (rPtr x29_0 x30_0 x20_0 x19_0 : BitVec 64) (V0 : Bytes) :
+    (rPtr : BitVec 64) (orig : Vector (BitVec 64) 31) (V0 : Bytes) :
     ∀ (k : Nat) (_hk : k + 1 < 2 ^ 32)
       (g : Vector (BitVec 64) 31) (fl : Option (BitVec 4)) (V : Bytes) (cur : Limbs4),
-      g[19]'(by decide) = rPtr →
-      g[20]'(by decide) = BitVec.ofNat 64 (k + 1) →
-      (∀ q, Disjoint64 (sp + (-112#64)) 112 q 1 → V q = V0 q) →
-      ReadOK s₀ V (sp + (-64#64)) 16 (pair16 cur.d0 cur.d1) →
-      ReadOK s₀ V (sp + (-48#64)) 16 (pair16 cur.d2 cur.d3) →
-      ReadOK s₀ V (sp + (-32#64)) 16 (pair16 x29_0 x30_0) →
-      ReadOK s₀ V (sp + (-16#64)) 16 (pair16 x20_0 x19_0) →
+      LoopHead s₀ sp rPtr orig V0 k g V cur →
       ∃ g' fl' V',
         g'[19]'(by decide) = rPtr ∧
         (∀ (r : Nat) (hr : r < 31), 21 ≤ r → r ≤ 28 → g'[r]'hr = g[r]'hr) ∧
         (∀ q, Disjoint64 (sp + (-112#64)) 112 q 1 → V' q = V0 q) ∧
         ReadOK s₀ V' (sp + (-64#64)) 16 (pair16 (scSqrN cur (k + 1)).d0 (scSqrN cur (k + 1)).d1) ∧
         ReadOK s₀ V' (sp + (-48#64)) 16 (pair16 (scSqrN cur (k + 1)).d2 (scSqrN cur (k + 1)).d3) ∧
-        ReadOK s₀ V' (sp + (-32#64)) 16 (pair16 x29_0 x30_0) ∧
-        ReadOK s₀ V' (sp + (-16#64)) 16 (pair16 x20_0 x19_0) ∧
+        ReadOK s₀ V' (sp + (-32#64)) 16 (pair16 (orig[29]'(by decide)) (orig[30]'(by decide))) ∧
+        ReadOK s₀ V' (sp + (-16#64)) 16 (pair16 (orig[20]'(by decide)) (orig[19]'(by decide))) ∧
         Contract E (pcAt base 11) (pcAt base 17)
           (atState s₀ g (sp + (-64#64)) fl V)
           (atState s₀ g' (sp + (-64#64)) fl' V') := by
   intro k
   induction k with
   | zero =>
-    intro _hk g fl V cur hg19 hg20 hV0 hCurLo hCurHi hSavFP hSav19
+    intro _hk g fl V cur head
+    obtain ⟨hg19,hg20,hV0,hCurLo,hCurHi,hSavFP,hSav19⟩ := head
     obtain ⟨g15, V15, hcal15, hV15_out, hCurLo', hCurHi', hSavFP', hSav19', hStepC⟩ :=
       sqr_loop_step E good det s₀ base mulBase blOff hCode hMulCode hBl hRetLow
-        sp hStk x29_0 x30_0 x20_0 x19_0 V0 g fl V cur hV0 hCurLo hCurHi hSavFP hSav19
+        sp hStk (orig[29]'(by decide)) (orig[30]'(by decide)) (orig[20]'(by decide)) (orig[19]'(by decide)) V0 g fl V cur hV0 hCurLo hCurHi hSavFP hSav19
     have hg15_20 : g15[20]'(by decide) = BitVec.ofNat 64 1 :=
       (hcal15 20 (by decide) (by decide) (by decide)).trans hg20
     have hdec := subs32_dec_val_ne (pcAt base 15) (sp + (-64#64)) g15 0 (by decide) hg15_20
@@ -562,10 +577,11 @@ private theorem sqr_loop_iter (E : Env) (good : E.Safe) (det : CodeDet E.code) (
     · unfold b3_g_16; rw [gpr_set_ne (by decide) (by decide), hcal15 19 (by decide) (by decide) (by decide), hg19]
     · intro r hr h21 h28; unfold b3_g_16; rw [gpr_set_ne hr (ne_ge21_20 h21), hcal15 r hr (ge19_of_ge21 h21) (le29_of_le28 h28)]
   | succ k ih =>
-    intro hk g fl V cur hg19 hg20 hV0 hCurLo hCurHi hSavFP hSav19
+    intro hk g fl V cur head
+    obtain ⟨hg19,hg20,hV0,hCurLo,hCurHi,hSavFP,hSav19⟩ := head
     obtain ⟨g15, V15, hcal15, hV15_out, hCurLo', hCurHi', hSavFP', hSav19', hStepC⟩ :=
       sqr_loop_step E good det s₀ base mulBase blOff hCode hMulCode hBl hRetLow
-        sp hStk x29_0 x30_0 x20_0 x19_0 V0 g fl V cur hV0 hCurLo hCurHi hSavFP hSav19
+        sp hStk (orig[29]'(by decide)) (orig[30]'(by decide)) (orig[20]'(by decide)) (orig[19]'(by decide)) V0 g fl V cur hV0 hCurLo hCurHi hSavFP hSav19
     have hg15_20 : g15[20]'(by decide) = BitVec.ofNat 64 (k + 1 + 1) :=
       (hcal15 20 (by decide) (by decide) (by decide)).trans hg20
     have hdec := subs32_dec_val_ne (pcAt base 15) (sp + (-64#64)) g15 (k + 1) hk hg15_20
@@ -573,9 +589,9 @@ private theorem sqr_loop_iter (E : Env) (good : E.Safe) (det : CodeDet E.code) (
       (by unfold b3_fl_16; exact hdec.2.trans (by simp))
     have hNext := ih (by omega) (b3_g_16 base g15 (sp + (-64#64)) none V15)
       (some (b3_fl_16 base g15 (sp + (-64#64)) none V15)) V15 (scMul cur cur)
-      (by unfold b3_g_16; rw [gpr_set_ne (by decide) (by decide), hcal15 19 (by decide) (by decide) (by decide), hg19])
-      (by unfold b3_g_16; rw [gpr_set_eq (by decide)]; exact hdec.1)
-      hV15_out hCurLo' hCurHi' hSavFP' hSav19'
+      ⟨(by unfold b3_g_16; rw [gpr_set_ne (by decide) (by decide), hcal15 19 (by decide) (by decide) (by decide), hg19]),
+      (by unfold b3_g_16; rw [gpr_set_eq (by decide)]; exact hdec.1),
+      hV15_out, hCurLo', hCurHi', hSavFP', hSav19'⟩
     obtain ⟨g', fl', V', hg'19, hcal', hV'0, hResLo, hResHi, hSavFP'', hSav19'', hTailC⟩ := hNext
     rw [scSqrN_step] at hResLo hResHi
     refine ⟨g', fl', V', hg'19, ?_, hV'0, hResLo, hResHi, hSavFP'', hSav19'',
@@ -759,9 +775,9 @@ theorem ct_sc_sqr_n_contract (E : Env) (good : E.Safe) (det : CodeDet E.code) (s
         unfold g11 b1_g_11
         rw [show (LogicalShift.Orr.operands ⟨0, 0, 2, 0, 31, 20⟩).Rd.toNat = 20 by decide, gpr_set_ne hr (ne_ge21_20 h21)]
         exact hg8_hi r hr (Or.inr ⟨Nat.le_of_succ_le h21, h28⟩)
-      have hLoop := sqr_loop_iter E good det s₀ base mulBase blOff hCode hMulCode hBl hRetLow hLoopLow sp hStk rPtr (g[29]'(by decide)) (g[30]'(by decide)) (g[20]'(by decide)) (g[19]'(by decide)) V
+      have hLoop := sqr_loop_iter E good det s₀ base mulBase blOff hCode hMulCode hBl hRetLow hLoopLow sp hStk rPtr g V
         m hn g11 none (b0_V_9 base g sp fl V a.d0 a.d1 a.d2 a.d3) a
-        hg11_19 hg11_20 hV9_out hV9_aLo hV9_aHi hV9_savFP hV9_sav19
+        ⟨hg11_19, hg11_20, hV9_out, hV9_aLo, hV9_aHi, hV9_savFP, hV9_sav19⟩
       obtain ⟨g17, fl17, V17, hg17_19, hcal17, hV17_out, hResLo, hResHi, hSavFP', hSav19', hLoopC⟩ := hLoop
       refine ⟨g17, fl17, V17, hg17_19, fun r hr h21 h28 => (hcal17 r hr h21 h28).trans (hg11_hi r hr h21 h28),
         hV17_out, hResLo, hResHi, hSavFP', hSav19', Contract.seq hB0 (Contract.seq hB1 hLoopC)⟩
