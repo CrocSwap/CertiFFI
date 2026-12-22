@@ -665,15 +665,20 @@ end {ns}
 """
 
 
-def emit_calls(plan, plans, rows):
+def emit_calls(plan, plans, rows, *, reuse_site=False):
     """One module per caller, sharing the BL form checks across all siblings."""
     name = _camel_name(plan.spec.symbol)
     wanted = [i for i, r in enumerate(rows) if r.tag == "bl"]
     require(wanted == [i for i,_ in plan.calls], "missing or duplicate BL")
     imports = [f"{CARD}.PlacedBL", f"{CARD}.ResultWindow", f"{CARD}.Standalone.{name}Entry"]
     imports += [f"{CARD}.Standalone.{_camel_name(c)}Entry" for c in dict.fromkeys(c for _, c in plan.calls)]
+    if reuse_site:
+        require(len(wanted) == 1, "expected one existing call site")
+        imports.append(f"{CARD}.Standalone.{name}Call{wanted[0]}")
     text = HEADER.replace(f"{CARD}.WindowFacts", "\npublic import ".join(imports))
     text += result_view(plan.spec)
+    if reuse_site:
+        return text + "end\n"
     if wanted:
         text += f"""
 namespace {CARD}.Standalone.{name}

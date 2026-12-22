@@ -154,7 +154,7 @@ theorem internalResult {params}
       (show plan (Live.loc {end}) = some (.ret retX30Fields,8) from rows {end} (by decide))
       bl start walk
 
-theorem internalReturn {params}
+theorem {'LiveLeaf.' if isolated else ''}internalReturn {params}
     ∃ n t, Run E n v t ∧ At E z.lr t ∧ Returns E P z.p0 z.stack 0 u t ∧
       Recorded plan E P n v t := by
   obtain ⟨{vals},m,b,t,_,run,_,_,last,out,ret,log⟩ :=

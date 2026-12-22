@@ -148,6 +148,19 @@ class EntryTests(unittest.TestCase):
         self.assertIn("[2].all", code)
         self.assertIn("placedBL checkedCalls 2", code)
 
+    def test_reuse_single_call_keeps_results_and_imports_the_site(self):
+        from .function_entry import emit_calls
+        from .function_schedule import Schedule
+        plan = Schedule(self.parent, 128, ((2, "child"),), (), (3,))
+        child = Schedule(self.child, 80, (), (), (0,))
+        code = emit_calls(plan, {"child": child}, self.rows, reuse_site=True)
+        self.assertIn("Standalone.ParentCall2\n", code)
+        self.assertIn("theorem observe", code)
+        for term in ("checkedCalls", "def child_2", "theorem bind_2"):
+            self.assertNotIn(term, code)
+        with self.assertRaisesRegex(ValueError, "one existing call site"):
+            emit_calls(replace(plan, calls=()), {}, self.rows[:2], reuse_site=True)
+
     def test_incoming_only_selected_sites_and_live_flag(self):
         from .function_entry import emit_incoming
         from .function_schedule import Schedule

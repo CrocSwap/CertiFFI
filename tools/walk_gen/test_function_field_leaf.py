@@ -34,6 +34,11 @@ class FieldLeafTests(unittest.TestCase):
                      "rows 9 (by decide)", "omitPC_away plan sep"):
             self.assertIn(term, text)
 
+    def test_isolated_leaf_uses_its_own_return_theorem(self):
+        text = emit_internal_leaf(self.plan, self.link, isolated=True)
+        self.assertIn("theorem LiveLeaf.internalReturn", text)
+        self.assertNotIn("theorem internalReturn", text)
+
     def test_reject_bad_inputs(self):
         for link in (replace(self.link, inputs=("missing",)), replace(self.link, write_bytes=4),
                      replace(self.link, inputs=("argPtr", "argPtr"))):

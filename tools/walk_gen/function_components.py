@@ -45,11 +45,17 @@ from .loop_bytes import emit_byte_bodies
 from .loop_bindings import emit_call_edges, emit_counted_caller, emit_named_loop
 
 
+def _reexport(*modules):
+    return ("/- SPDX-License-Identifier: Apache-2.0 -/\nmodule\n" +
+            "".join(f"public import {m}\n" for m in modules))
+
+
 def render_components(kernel, starts, specs, *, roots, field, sources, alignments=None,
                       optional_copies=None, common_plan=False, field_links=None, live=False, field_leaves=None,
                       scalar_leaves=(), incoming=False, field_callers=None, regions=None, families=None,
                       counted_callers=(), point_moves=None, field_chains=None, scalar_chains=(), scope_families=(),
-                      point_chains=(), raw_frames=(), record_sources=(), scope_callers=(), indexed_replay=True):
+                      point_chains=(), raw_frames=(), record_sources=(), scope_callers=(), indexed_replay=True,
+                      pilot=()):
     """Return files relative to Function/. Reject partial or ambiguous input.
 
     field names the existing FE.Link entries. sources maps the other entries
@@ -61,6 +67,7 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
     regions maps a serial root to its functional source, typed windows and
     bindings for memory blocks, grant sources and optional subcall. incoming
     includes direct ordinary call sites and their region grants.
+    pilot names entries with existing standalone call and binding proofs.
     indexed_replay adds per-listing replay proofs and their dispatch tables.
     Only ordinary listings participate; system steps use the envelope producer.
     """
@@ -72,6 +79,8 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
             "need exactly one functional adapter per entry")
     links = field if field_links is None else set(field_links)
     require(links <= field, "unknown FE link")
+    pilot = set(pilot)
+    require(pilot <= links, "unknown pilot entry")
     leaves = dict(field_leaves or {})
     require(not leaves or (live and leaves.keys() <= field), "unknown field leaf")
     callers = dict(field_callers or {})
@@ -258,7 +267,7 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
         elif rollout and p.calls and not p.spec.loops and all(c in leaves for _, c in p.calls):
             require(all(n == 8 for n in widths[s]), "sequence requires aligned X rows")
             add(standalone, name+"Prologue", emit_prologue(p, rows, fields))
-            add(standalone, name+"Sequence", emit_sequence(p, plans, rows))
+            add(standalone, name+"Sequence", emit_sequence(p, plans, rows, isolated_leaves=leaves.keys() & links))
             add(standalone, name+"Epilogue", emit_epilogue(p, rows, fields, keep=s in kept_moves))
             if s in callers:
                 add(standalone, name+"Internal", emit_field_caller(p, callers[s], rows))
@@ -277,13 +286,18 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
             if isolated:
                 file = file.replace(name+"Record", name+"LiveRecord", 1)
             add("CTKernel/Gen", file.removesuffix(".lean"), code)
-        add(standalone, name+"Calls", emit_calls(p, plans, rows))
+        reuse = s in pilot and bool(p.calls)
+        add(standalone, name+"Calls", emit_calls(p, plans, rows, reuse_site=reuse))
         if live:
             add(standalone, name+"Observe", emit_observe(p))
         if p.calls or (s not in field and p.blocks):
             add(standalone, name+"Spills", emit_spills(p, rows, fields))
         if p.calls:
             for pc, c in p.calls:
+                if reuse:
+                    base = f"{CARD}.Standalone.{name}"
+                    add(standalone, f"{name}BundledBind{pc}", _reexport(base+"Calls", base+f"Bind{pc}"))
+                    continue
                 child = plans[c]
                 add(standalone, f"{name}Bind{pc}", emit_binding(
                     p.spec, child.spec, rows, pc, child.depth, caller_depth=p.depth, bundled=True))

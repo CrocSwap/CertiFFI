@@ -122,6 +122,7 @@ def render(kernel, starts, specs, roots, *, incoming=False):
                              raw_frames=(FIELD_ADD.symbol, FIELD_SUB.symbol),
                              regions=region_sources(refs, roots, {COMPRESS.symbol: (WINDOWS, BINDINGS, GRANTS, SUBCALL)}),
                              field_links=[s.symbol for s in FIELD], alignments=overrides,
+                             pilot=[s.symbol for s in FIELD],
                              field_leaves=FIELD_LEAVES, field_callers=FIELD_CALLERS, field_chains=FIELD_CHAINS,
                              scalar_leaves=SCALAR_LEAVES, counted_callers=SCALAR_COUNTED_CALLERS,
                              scalar_chains=(SCALAR_INV.symbol,),
@@ -134,8 +135,7 @@ def bundled(files, pilot):
     for name, src in files.items():
         rel = BASE / name
         require(BASE in rel.parents and ".." not in rel.parts, f"invalid joint path {rel}")
-        if str(rel) in pilot and "Bind" in rel.stem:
-            rel = rel.with_name(rel.name.replace("Bind", "BundledBind"))
+        require(str(rel) not in pilot or "Bind" not in rel.stem, f"redeclared pilot binding {rel}")
         require(rel not in result, f"duplicate joint path {rel}")
         result[rel] = src
     return result

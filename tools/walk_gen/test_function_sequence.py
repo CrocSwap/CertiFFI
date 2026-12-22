@@ -39,6 +39,11 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(text.count("Standalone.CtChild.internalReturn"), 2)
         self.assertNotIn("Standalone.safe", text)
 
+    def test_calls_isolated_return_for_every_site(self):
+        text = emit_sequence(self.plan, self.plans, self.rows, isolated_leaves={"ct_child"})
+        self.assertEqual(text.count("Standalone.CtChild.LiveLeaf.internalReturn"), 2)
+        self.assertNotIn("Standalone.CtChild.internalReturn", text)
+
     def test_rejects_wrong_saved_value(self):
         self.rows[2] = mov(25, 1)
         with self.assertRaisesRegex(ValueError, "forwarded word"):

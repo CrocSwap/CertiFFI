@@ -179,7 +179,7 @@ def _site_return(plan, child, rows, pc, saved, passed, extended, law):
 
 
 def _step(plan, child, block, rows, saved, *, chain=None, fields=None, variable_cost=False,
-          late=None, site=False, law=False):
+          late=None, site=False, law=False, isolated=False):
     name = _camel_name(plan.spec.symbol)
     c = _camel_name(child.spec.symbol)
     start, pc, k = block.start, block.end, block.idx
@@ -195,7 +195,7 @@ def _step(plan, child, block, rows, saved, *, chain=None, fields=None, variable_
     snaps = f"b {who}.regs.gpr {who}.regs.SP_EL0 none (el0ReadByte? (seeReset {who}))"
     bind = _bindings(plan, child, block, rows, saved, extended=was, site=site)
     targets = f"(target : Standalone.{c}.Placed plan)"
-    result, rule, passed = "m,", "internalReturn", "target"
+    result, rule, passed = "m,", "LiveLeaf.internalReturn" if isolated else "internalReturn", "target"
     if chain is not None:
         targets = "\n    ".join(f"(rows{n} : Standalone.{n}.Placed plan)" for n in chain)
         result, rule = ("m," if variable_cost else ""), "chainReturn"
@@ -330,7 +330,7 @@ variable {{E : Env}} {{P : VA â†’ Prop}} {{plan : AccessPlan}} {{a : Args}} {{sâ
 """
 
 
-def emit_sequence(plan, plans, rows):
+def emit_sequence(plan, plans, rows, *, isolated_leaves=()):
     """Expose the reached state after all BLs, for a generic epilogue builder."""
     require(plan.calls and not plan.spec.loops and len(plan.returns) == 1, "expected straight calls")
     name = _camel_name(plan.spec.symbol)
@@ -348,7 +348,7 @@ def emit_sequence(plan, plans, rows):
     text = _sequence_header(ns, name, modules)
     text += _prelude(plan, rows, saved)
     for b, (_, child) in zip(blocks, plan.calls):
-        text += _step(plan, plans[child], b, rows, saved)
+        text += _step(plan, plans[child], b, rows, saved, isolated=child in isolated_leaves)
     args = "".join(f"\n    (rows{_camel_name(s)} : Standalone.{_camel_name(s)}.Placed plan)" for s in children)
     text += f"""
 theorem throughCalls (k : LinuxK) (good : E.Safe) (det : OpStep.CodeDet E.code)
