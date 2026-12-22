@@ -1046,10 +1046,27 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
             ]
             bind = "(E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)"
             args = f"E good det s₀ {base_args} hCode hOk"
-            body.append(f"def block{k}State (s₀ : State) {base_binders} : Nat → State → Prop")
-            for j, (_, _, _, post) in enumerate(steps_info, 1):
-                body.append(f"  | {j} => {_fmt_st(post)}")
-            body.extend([f"  | _ => {initial}", ""])
+            # Bound the depth of the Nat matcher and its Lean equation lemmas.
+            # Each part uses one-based local indices. Zero and out-of-range
+            # indices still select the initial state via the default arm.
+            state_limit = 128
+            cases = []
+            for off in range(0, n, state_limit):
+                chunk = steps_info[off:off + state_limit]
+                name = f"block{k}State"
+                if n > state_limit:
+                    name += f"Part{off}"
+                    call = f"{name} s₀ {base_args} (i - {off})"
+                    stop = off + len(chunk)
+                    cases.append(f"if i ≤ {stop} then {call} else" if stop < n else call)
+                body.append(f"def {name} (s₀ : State) {base_binders} : Nat → State → Prop")
+                for j, (_, _, _, post) in enumerate(chunk, 1):
+                    body.append(f"  | {j} => {_fmt_st(post)}")
+                body.extend([f"  | _ => {initial}", ""])
+            if cases:
+                body.append(f"def block{k}State (s₀ : State) {base_binders} (i : Nat) : State → Prop :=")
+                body.extend("  " + case for case in cases)
+                body.append("")
             dispatch = []
             for off in range(0, n, SEG_LIMIT):
                 stop = min(off + SEG_LIMIT, n)

@@ -163,6 +163,33 @@ class WalkGenEncodingTests(unittest.TestCase):
         self.assertIn("(atSnap s₀ (block0_out ", timed)
         self.assertIn("Timed.forget (block0Timed ", lean)
 
+    def test_bounded_state_matchers(self):
+        from walk_gen.emit_block import render_blocks
+        from walk_gen.encodings import Row
+        from walk_gen.render import EmitConfig, Span
+
+        cfg = EmitConfig(ns="Test.Gen", import_prefix="Test.Gen")
+        for n in (128, 129, 256, 268):
+            span = Span("Wide", "wide", n + 1, n + 1, "T", "t", "")
+            rows = [Row(0xF100051F, "subsImm", (1, 31, 8, 1, 0), "next", (i+1,))
+                    for i in range(n)]
+            rows.append(Row(0xD65F03C0, "ret", (30,), "indirect", ()))
+            lean = render_blocks(cfg, span, 0, rows)
+            if n == 128:
+                self.assertNotIn("block0StatePart", lean)
+                continue
+            self.assertEqual(lean.count("def block0StatePart"), (n + 127) // 128)
+            for off in range(0, n, 128):
+                name = f"block0StatePart{off}"
+                part = lean.split("def " + name + " ", 1)[1].split("\n\n", 1)[0]
+                size = min(128, n - off)
+                self.assertIn("  | _ => (atState s₀ g sp fl V)", part)
+                self.assertEqual(part.count("  | "), size + 1)
+                self.assertIn(f"  | {size} => (atState s₀ (b0_g_{off + size} ", part)
+                if off + size < n:
+                    self.assertIn(f"if i ≤ {off + size} then {name} ", lean)
+                self.assertIn(f"{name} s₀ base g sp fl V (i - {off})", lean)
+
     def test_emit_block_straight_and_loop(self):
         from walk_gen.emit_block import can_emit_blocks, render_blocks, split_basic_blocks
         from walk_gen.encodings import Row
