@@ -190,6 +190,12 @@ def render(raw, stage):
             check=True, stdout=subprocess.DEVNULL,
         )
 
+        from walk_gen.ct0_route import render_routes
+        routes = render_routes(json.loads((Path(ct_tmp) / "listings.json").read_text()))
+        out = stage / "CertiFFI/Programs/Signer/Function/CTKernel/Gen"
+        for stem, src in routes.items():
+            (out / (stem + ".lean")).write_text(src, encoding="utf-8")
+
 
 def check(stage, expected):
     dirs = {d for f in expected for d in Path(f).parents}

@@ -243,16 +243,21 @@ def check (t : Text) (i last j : Nat) : Bool :=
   i ≤ last && last < t.count &&
     (List.range (last - i)).all (fun a => follows t (i+a) (i+a+1)) && follows t last j
 
-def Instruction (c : Context) (t : Text) (i : Nat) (p q : Point) : Type :=
-  match t.flow i with
+def InstructionAt (c : Context) (t : Text) (i : Nat) (p q : Point) (f : Flow Int) : Type :=
+  match f with
   | .call _ _ => Σ callee u, Call c t i callee p u × CT0FnCert [callee] (u.lab c) (q.lab c)
   | _ => Word c (t.words i) p q
 
-def instruction (h : Instruction c t i p q) : Counted c 1 p q := by
-  unfold Instruction at h
-  split at h
-  · exact h.2.2.1.invoke h.2.2.2
-  · exact h.one
+def instructionAt {f : Flow Int} (h : InstructionAt c t i p q f) : Counted c 1 p q := by
+  cases f with
+  | call _ _ => exact h.2.2.1.invoke h.2.2.2
+  | _ => exact h.one
+
+def Instruction (c : Context) (t : Text) (i : Nat) (p q : Point) : Type :=
+  InstructionAt c t i p q (t.flow i)
+
+def instruction (h : Instruction c t i p q) : Counted c 1 p q :=
+  instructionAt (f := t.flow i) (p := p) (q := q) (c := c) h
 
 structure Span (c : Context) (t : Text) (i last j : Nat) (p q : Point) where
   S : Nat → Point
