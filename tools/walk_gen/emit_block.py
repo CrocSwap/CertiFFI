@@ -1073,6 +1073,10 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
                     f"  by_cases h{stop} : i < {stop}",
                     f"  · exact {name} {args} i (by omega) h{stop}",
                 ])
+            # Keep the named post-state for returnRun and other callers that
+            # infer a StateSnap. A branch body ends before the branch itself.
+            endpoint = (f"(atSnap s₀ (block{k}_out {base_args}))" if blk.kind == "fall"
+                        else _fmt_st(steps_info[-1][3]))
             body.extend([
                 f"theorem block{k}Prefix {bind}", *params,
                 f"    (j : Nat) (hj : 0 < j) (hb : j ≤ {n}) :",
@@ -1082,7 +1086,7 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
                 "  intro i hi", *dispatch, "  omega", "",
                 f"theorem block{k}Timed {bind}", *params[:-1], params[-1] + " :",
                 f"    Timed {n} E (pcAt base {blk.start}) (pcAt base {body_end})",
-                f"      {initial} {_fmt_st(steps_info[-1][3])} :=",
+                f"      {initial} {endpoint} :=",
                 f"  block{k}Prefix {args} {n} (by decide) (by decide)", "",
             ])
             c_ty = "Contract"

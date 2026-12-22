@@ -159,6 +159,8 @@ class WalkGenEncodingTests(unittest.TestCase):
         self.assertEqual(lean.count("theorem block0Prefix "), 1)
         self.assertIn("(hb : j ≤ 99)", lean)
         self.assertIn("Timed 99 E", lean)
+        timed = lean.split("theorem block0Timed ", 1)[1].split(" :=", 1)[0]
+        self.assertIn("(atSnap s₀ (block0_out ", timed)
         self.assertIn("Timed.forget (block0Timed ", lean)
 
     def test_emit_block_straight_and_loop(self):
