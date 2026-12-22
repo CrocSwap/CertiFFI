@@ -83,7 +83,7 @@ def _functional(source, bind, leaf):
 """
 
 
-def emit_local(plan, rows, children, plans, names, site):
+def emit_local(plan, rows, children, plans, names, bodies):
     require(plans, "need scheduled callees for anchored scalar calls")
     name = _camel_name(plan.spec.symbol)
     ns = f"{program().kernel}.{children.owner}"
@@ -92,9 +92,9 @@ def emit_local(plan, rows, children, plans, names, site):
                "CertiFFI.Card.Entry.ReachedAccess", "CertiFFI.Card.Entry.Consume"]
     inputs, locations, rest, proofs, args = {}, [], [], [], []
     sites, extra = {}, {}
-    targets = dict(plan.calls)
     for pc, bind in children.calls.items():
-        leaf = plans[targets[pc]]
+        site, body = bodies[pc]
+        leaf = plans[site.child]
         child = _camel_name(leaf.spec.symbol)
         loc = f"ctx.loc{pc}"
         locations.append(f"  loc{pc} : {bind.base} = Shared.base Gen.{child}.listing")
@@ -103,9 +103,8 @@ def emit_local(plan, rows, children, plans, names, site):
       unfold {name}.pc_{pc} at branch
       rw [ctx.linkedBase,{loc}]
       exact branch""")
-        _, body = site(plan, rows, pc, bind, name).split("\n",1)
         if not bind.pointers:
-            rest.append(body)
+            rest.append(f"  body{pc} : {body}")
             args.append(f"rest.body{pc}")
             continue
         site_arg = ""
@@ -130,12 +129,12 @@ def emit_local(plan, rows, children, plans, names, site):
 open {program().card}.Standalone.{child} in
 theorem LocalFrame.body{pc} (ctx : LocalFrame plan E P base {names}) (k : LinuxK)
     (im : Image E base) (a : Start E c) (p : Permissions E c){site_arg} :
-    {body.split(' : ',1)[1].rstrip()} := by
+    {body.rstrip()} := by
   intro {intro} before s st atU bp step atS snap
 {prefix}  let lr := pcAt base {pc} + 4#64
-  have next : pcAt base {pc+1} = lr := by unfold lr pcAt; bv_omega
-  obtain ⟨_,cont⟩ := im.code.2 {pc+1} (by decide)
-  have low := im.low {pc+1} (by decide)
+  have next : pcAt base {site.resume} = lr := by unfold lr pcAt; bv_omega
+  obtain ⟨_,cont⟩ := im.code.2 {site.resume} (by decide)
+  have low := im.low {site.resume} (by decide)
   rw [next] at cont low
 {proof}""")
         args.append(f"ctx.body{pc} k im a p" + (f" site{pc}" if site_arg else ""))

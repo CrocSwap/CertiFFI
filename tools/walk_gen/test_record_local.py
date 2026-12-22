@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from .record_children import _site
+from .loop_bindings import Site
 from .record_local import _ready
 
 
@@ -19,7 +20,7 @@ class LocalTests(unittest.TestCase):
         text = _ready(self.plan, (), 0, self.spec, self.bind, {})
         self.assertIn("c.sp + 16#64", text)
         self.assertIn("ctx.memory.walk ctx.sep snap.1", text)
-        site = _site(self.plan, [Obj(tag="bl",fields=(42,))],0,self.bind,"CtRoot")
+        _, site = _site(Site(0, "ct_test", 1, None), [Obj(tag="bl", fields=(42,))], self.bind, "CtRoot")
         self.assertIn("(fun x => x = v')", site)
 
     @patch("walk_gen.record_local.pointers", return_value={0:(None,24)})

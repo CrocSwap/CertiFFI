@@ -2,7 +2,9 @@
 """Loop exits and recorded countdown joins from decoded instructions."""
 from .program import program
 from dataclasses import dataclass
-from .loop_slots import frame_code, path
+from .loop_slots import frame_code, path, pieces
+from .loop_context import ResolvedLoop, resolve_loop
+from .function_spec import Loop
 from .function_entry import lean_header, require, _camel_name
 
 
@@ -46,6 +48,62 @@ def bind_loop(rows, loop):
     require(bool(exits) == bool(loop.exit_relation), "early exit needs an exit relation")
     return LoopEdges(h, end, end+1, guards[0] if guards else None,
                      *(exits[0] if exits else (None, None)))
+
+
+@dataclass(frozen=True)
+class Region:
+    loop: Loop
+    context: ResolvedLoop
+    edges: LoopEdges
+    parts: tuple[tuple[int, int, bool], ...]
+
+
+@dataclass(frozen=True)
+class Site:
+    pc: int
+    child: str
+    resume: int
+    head: int | None
+
+
+@dataclass(frozen=True)
+class Bindings:
+    regions: tuple[Region, ...]
+    sites: tuple[Site, ...]
+
+    def select(self, calls, other):
+        """Select a group only after accounting for every static site once."""
+        require(sorted([*calls, *other]) == [s.pc for s in self.sites],
+                "incomplete or overlapping call bindings")
+        return tuple(s for s in self.sites if s.pc in calls)
+
+
+def bind_regions(plan, rows):
+    """Resolve the actual body cuts once for loop joins and reached children."""
+    regions, owners = [], {}
+    heads = set()
+    for loop in plan.spec.loops:
+        require(loop.head not in heads, "duplicate loop head")
+        heads.add(loop.head)
+        e = bind_loop(rows, loop)
+        stop = e.latch if e.success is None else e.success
+        parts = tuple(pieces(rows, e.head, stop))
+        for start, _, call in parts:
+            if call:
+                require(start not in owners, "overlapping child sites")
+                owners[start] = e.head
+        require(not any(row.flow == "call" for row in rows[stop:e.latch]),
+                "call after loop exit test")
+        regions.append(Region(loop, resolve_loop(plan, loop), e, parts))
+    require([i for i, _ in plan.calls] == [i for i, r in enumerate(rows) if r.flow == "call"],
+            "call schedule mismatch")
+    sites = []
+    for pc, child in plan.calls:
+        row = rows[pc]
+        require(row.tag == "bl" and row.targets[1:] == (pc+1,) and pc+1 < len(rows),
+                "invalid BL continuation")
+        sites.append(Site(pc, child, row.targets[1], owners.get(pc)))
+    return Bindings(tuple(regions), tuple(sites))
 
 
 @dataclass(frozen=True)
@@ -506,22 +564,24 @@ def _ranked(pred, frame):
     return f"(fun (k : Nat) (s : State) => {pred} k s ∧ Saves P {frame} s)"
 
 
-def _body_path(rows, loop, last, inv, post, size):
+def _body_path(region, inv, post, size):
+    loop = region.loop
     has_start = any(n == "s₀" for n, _ in loop.scope.binders)
     frame = "z.stack s₀" if has_start else "z.stack orig"
-    edges, chain = path(rows, loop.head, last, f"{inv} k", f"{post} k", size, frame)
+    edges, chain = path(region.parts, f"{inv} k", f"{post} k", size, frame)
     if not has_start:
         edges = "    (orig : State)\n" + edges
     return frame, edges, chain
 
 
-def emit_bounded(rows, loop, *, context=None):
+def emit_bounded(rows, loop, *, region=None):
     """Emit in a fresh section with names in the description already bound.
 
     A final attempt still runs. On failure its latch goes to exhaustion
     directly, never to a fictitious extra visit at the loop head.
     """
-    e = bind_loop(rows, loop)
+    context = region.context if region else None
+    e = region.edges if region else bind_loop(rows, loop)
     require(e.success is not None and e.success+1 < e.latch, "missing early exit")
     require(loop.count != 0, "bounded body requires positive fuel")
     hit = guard_term(rows[e.success])
@@ -537,7 +597,7 @@ def emit_bounded(rows, loop, *, context=None):
         edges = f"""    (attempt : ∀ k < {size}, RecordedContract plan E P (loc {h}) (loc {test})
       ({inv} k) (tested k))"""
     else:
-        frame, edges, chain = _body_path(rows, loop, test, inv, "tested", size)
+        frame, edges, chain = _body_path(region, inv, "tested", size)
         inv, tested, pending = (_ranked(pred, frame) for pred in (inv, tested, pending))
         post = f"(fun (k i : Nat) (s : State) => {post} k i s ∧ Saves P {frame} s)"
         setup = f"""  have attempt : ∀ k < {size}, RecordedContract plan E P (loc {h}) (loc {test})
@@ -581,12 +641,13 @@ theorem boundedJoin {{plan : AccessPlan}} {{P : VA → Prop}}
 """
 
 
-def emit_counted(rows, loop, *, context=None):
+def emit_counted(rows, loop, *, region=None):
     """The count is evaluated only on the entering arm. In particular an
     optional copy can be skipped even though its local count is constant.
     The enclosing region supplies its common continuation after either arm.
     """
-    e = bind_loop(rows, loop)
+    context = region.context if region else None
+    e = region.edges if region else bind_loop(rows, loop)
     require(e.success is None, "need single exit")
     require(e.guard is not None or loop.count != 0, "unguarded body requires positive fuel")
     h = e.head
@@ -599,7 +660,7 @@ def emit_counted(rows, loop, *, context=None):
         edges = f"""    (step : ∀ k < {size}, RecordedContract plan E P (loc {h}) (loc {e.latch})
       ({inv} k) (pending k))"""
     else:
-        frame, edges, chain = _body_path(rows, loop, e.latch, inv, pending, size)
+        frame, edges, chain = _body_path(region, inv, pending, size)
         inv, pending = _ranked(inv, frame), _ranked(pending, frame)
         setup = f"""  have step : ∀ k < {size}, RecordedContract plan E P (loc {h}) (loc {e.latch})
       ({inv} k) ({pending} k) := by
@@ -684,12 +745,12 @@ end
 """
 
 
-def _named_region(plan, rows, loop, context, *, bundled, shared_spills):
-    edges = bind_loop(rows, loop)
+def _named_region(plan, rows, region, *, bundled, shared_spills):
+    loop, context, edges = region.loop, region.context, region.edges
     if edges.success is None:
-        join = emit_counted(rows, loop, context=context)
+        join = emit_counted(rows, loop, region=region)
     else:
-        join = emit_bounded(rows, loop, context=context)
+        join = emit_bounded(rows, loop, region=region)
     binders = "variable " + context.binders if context.binders else ""
     return _region(plan, rows, binders + "\n" + join, f"Loop{loop.head}",
                    context.imports, context.opens, bundled=bundled, shared_spills=shared_spills)
@@ -708,7 +769,7 @@ def emit_call_edges(plan, rows, *, bundled=True, shared_spills=False):
     for index in range(0, len(sites), 6):
         start = sites[index]
         end = sites[index+6] if index+6 < len(sites) else sites[-1]+1
-        edges, term = path(rows, start, end, "A", "B")
+        edges, term = path(pieces(rows, start, end), "A", "B")
         bodies.append(f"""
 theorem calls{start} {{E : Env}} {{plan : AccessPlan}} {{P : VA → Prop}}
     (stackBase : VA) (orig : State) (A B : State → Prop)
@@ -740,13 +801,9 @@ def emit_named_loop(plan, rows, *, bundled=True, shared_spills=False):
     Replay alone cannot establish a functional predicate at a loop head.
     Require initialization and preservation over the very same record.
     """
-    from .loop_context import resolve_loop
     require(plan.spec.loops, "missing loop")
-    require([i for i, _ in plan.calls] == [i for i, r in enumerate(rows) if r.flow == "call"],
-            "call schedule mismatch")
-    sections = [_named_region(plan, rows, loop, resolve_loop(plan, loop),
-                              bundled=bundled, shared_spills=shared_spills)
-                for loop in plan.spec.loops]
+    sections = [_named_region(plan, rows, region, bundled=bundled, shared_spills=shared_spills)
+                for region in plan.bind(rows).regions]
     if len(sections) == 1:
         return sections[0]
     # Lean requires every import before the first section.

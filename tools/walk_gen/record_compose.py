@@ -43,6 +43,7 @@ def composition(name, sources, child, fn, window, calls, loops, masks, frames, r
     """Inputs are source declarations and bindings to their local invariant names."""
     names = set()
     results = []
+    used_frames, used_masks, used_loops = set(), set(), set()
     for source in sources:
         names.update(re.findall(r"^theorem (\w+) [^\n]*(?:\n [^\n]+)*? :\n +Contract E ", source, re.M))
     def emit(key, d):
@@ -52,16 +53,23 @@ def composition(name, sources, child, fn, window, calls, loops, masks, frames, r
         if key == fn:
             return _invoke(d, child, window)
         def edge(k):
-            return "" if k not in frames else f" (by rw [{frames[k]}]; exact ctx.frame)"
+            if k not in frames:
+                return ""
+            used_frames.add(k)
+            return f" (by rw [{frames[k]}]; exact ctx.frame)"
         d = _blocks(d, "ctx.scope", edge)
         if re.search(rf"\({fn} im eng \d+ \(by decide\) site ", d):
             d = d.replace("(site : CallAt ", "(_site : CallAt ")
         d = _applications(d, fn, f"{name}.Incoming.{child}.Windows.atCall", calls)
         for m in reversed(list(re.finditer(r"\.edges(\d+) E s₀ base ", d))):
+            require(int(m[1]) in loops, "missing copy window")
+            used_loops.add(int(m[1]))
             end = d.index("\n", d.index("\n", m.end()) + 1)
             d = (d[:m.start()] + f".recorded_edges{m[1]} E s₀ base ctx.scope " + d[m.end():end] +
                  " " + loops[int(m[1])] + d[end:])
         for loop, arg in masks.items():
+            if f"{loop} im " in d:
+                used_masks.add(loop)
             ns, _, local = loop.rpartition(".")
             d = d.replace(f"{loop} im ", f"{ns}.recorded_{local} ctx.scope {arg} im ")
         d = re.sub(r"\b(\w+)(?= (?:\(key := key\) )?im )",
@@ -71,6 +79,8 @@ def composition(name, sources, child, fn, window, calls, loops, masks, frames, r
     for source in sources:
         results.append(lift(name, source, emit))
     result = "".join(results)
+    require(used_frames == frames.keys() and used_loops == loops.keys() and used_masks == masks.keys(),
+            "unused caller window")
     sites = re.findall(r"ctx\.site(\d+)\b", result)
     require(sorted(map(int, sites)) == sorted(calls), "call bindings disagree with source")
     require(result.count("theorem recorded_returns ") == 1 and

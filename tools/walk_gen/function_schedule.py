@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check declarative descriptions against a decoded kernel and its frame analysis."""
 from dataclasses import dataclass, replace
+from functools import cached_property
 from .emit_block import split_basic_blocks
 from .function_spec import FunctionSpec
 
@@ -12,7 +13,27 @@ class Schedule:
     calls: tuple[tuple[int, str], ...]
     blocks: tuple
     returns: tuple[int, ...]
+    rows: tuple = ()
 
+    @cached_property
+    def bindings(self):
+        from .loop_bindings import bind_regions
+        return bind_regions(self, self.rows)
+
+    def frame_reads(self, normal, restore):
+        """Use the same SP-relative reads as the recorded coverage proof."""
+        from .region_windows import _memory
+        return {b.idx: restore if b.end in self.returns else normal for b in self.blocks
+                if any(r.tag.startswith("ld") and _memory(r)[0] == 31
+                       for r in self.rows[b.start:b.end])}
+
+    def bind(self, rows):
+        """Synthetic schedules can supply their listing at the point of use."""
+        if not self.rows:
+            return replace(self, rows=tuple(rows)).bindings
+        if self.rows != tuple(rows):
+            raise ValueError("schedule belongs to a different listing")
+        return self.bindings
 
 
 def _live(rows, edges, peak):
@@ -91,7 +112,7 @@ def schedules(kernel, starts, specs):
                 rows[i].tag != "ret" and not edges[i] for i in live[name]):
             raise ValueError(f"{name}: unreachable call or reachable fallthrough")
         result[name] = Schedule(spec, spec.frame, tuple(calls),
-                                tuple(split_basic_blocks(rows)), tuple(returns))
+                                tuple(split_basic_blocks(rows)), tuple(returns), tuple(rows))
 
     depths = {}
 

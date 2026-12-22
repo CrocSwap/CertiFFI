@@ -13,7 +13,7 @@ def _entry(family):
             "atSnap c.s₀ c.init s")
 
 
-def _loop(family, head, size, predicate, snapshot=None):
+def _loop(family, head, size, predicate, snapshot=None, *, window="", helper=""):
     """Bind the existing call and, where needed, the actual loop-entry snapshot."""
     module = {"Compression": "Invariants", "Hmac": "HmacContract",
               "Init": "InitContract", "Next": "NextContract"}[family]
@@ -22,12 +22,12 @@ def _loop(family, head, size, predicate, snapshot=None):
         args += ((f"snap{snapshot}", "StateSnap"),)
     return Loop(head, size, predicate, scope=LoopScope(
         imports=("CertiFFI.Programs.Signer.Function.CTKernel.SHA." + module,
-                 "CertiFFI.Card.Walk.Snapshot"), binders=args))
+                 "CertiFFI.Card.Walk.Snapshot"), binders=args), window=window, helper=helper)
 
 
-def _copy(family, head, regs, data, size=32):
+def _copy(family, head, regs, data, size=32, *, window=""):
     return _loop(family, head, size, f"fun k => holds c.s₀ (SHA.Copy.Loop {regs} snap{head} "
-                f"({data}) (({size}) - 1 - k))", head)
+                f"({data}) (({size}) - 1 - k))", head, window=window)
 
 
 _K = Buffer("constants", None, 256, "r", 1, base="SHA.Compression.tableAddress sha",
@@ -43,19 +43,32 @@ COMPRESS = FunctionSpec(
     pre=_entry("Compression"), post="holds c.s₀ (SHA.Compression.Post c)",
 )
 
+def args(dst, src):
+    return f"""(by rw [pre.sp, stack, ctx.sp]; bv_omega)
+        (by rw [pre.sp]; exact ctx.budget) (by rw [{dst},stack,ctx.sp]; bv_omega)
+        {src} (ctx.table eng)"""
+
+
 HMAC = FunctionSpec(
     "ct_hmac_sha256",
     (Buffer("dst", 0, 32, "w", 4), Buffer("key", 1, 32, "r", 1),
      Buffer("msg", 2, "n", "r", 1, capacity=129), _K), 304, ("dst",),
     scalars=(Scalar("n", 3, 32, domain="SHA.Hmac.Length n"),),
     aliases=(("dst", "key"), ("dst", "msg"), ("key", "msg"), ("key", "constants"), ("msg", "constants")),
-    loops=(_loop("Hmac", 16, 32, "fun k => holds c.s₀ (SHA.Hmac.Mask.Progress false snap16 c.key (31 - k))", 16),
+    loops=(_loop("Hmac", 16, 32, "fun k => holds c.s₀ (SHA.Hmac.Mask.Progress false snap16 c.key (31 - k))", 16,
+                 window="(by rw [src']; exact ctx.span1)", helper="Mask.innerLoop"),
            _loop("Hmac", 50, "n / 64", "fun k => holds c.s₀ (SHA.Hmac.Full.Running c.s₀ c.init "
-                "c.key c.message (n / 64 - 1 - k))"),
-           _copy("Hmac", 71, "SHA.Hmac.Padding.regs", "SHA.Hmac.rest c.message", "n % 64"),
-           _loop("Hmac", 140, 32, "fun k => holds c.s₀ (SHA.Hmac.Mask.Progress true snap140 c.key (31 - k))", 140),
+                "c.key c.message (n / 64 - 1 - k))",
+                 window=args("dest", "n (by rw [ctx.len msg]; omega) (by rw [toBlock,pre.stream.source,ctx.arg msg (by omega),Nat.zero_add])")),
+           _copy("Hmac", 71, "SHA.Hmac.Padding.regs", "SHA.Hmac.rest c.message", "n % 64", window="""(by
+          rw [h.src, suffix]
+          have positive : 0 < m.size := by have := (bounds msg.length).1; omega
+          exact (ctx.message msg positive).subspan (64*(m.size/64)) (by omega) rfl (by decide) (Nat.one_dvd _))"""),
+           _loop("Hmac", 140, 32, "fun k => holds c.s₀ (SHA.Hmac.Mask.Progress true snap140 c.key (31 - k))", 140,
+                 window="(by rw [h.src]; exact ctx.span1)", helper="Mask.outerLoop"),
            _copy("Hmac", 166, "SHA.Hmac.OuterCopy.regs",
-                 "SHA.Hmac.digest (SHA.Hmac.keyBlock c.key 0x36) c.message")),
+                 "SHA.Hmac.digest (SHA.Hmac.keyBlock c.key 0x36) c.message",
+                 window="(by rw [h.src]; exact ctx.frame.subspan 40 (by decide) rfl (by decide) (by decide))")),
     pre=_entry("Hmac"), post="holds c.s₀ (SHA.Hmac.Post c)",
 )
 

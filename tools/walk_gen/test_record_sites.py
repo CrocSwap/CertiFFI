@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import unittest
 
 from .record_sites import emit_sites
+from .loop_bindings import Site
 
 
 SOURCE = """@[expose] public noncomputable section
@@ -39,7 +40,8 @@ end
 class SiteTests(unittest.TestCase):
     def render(self, source=SOURCE, calls=((7, "ct_callee"),), returns=(23,)):
         p = SimpleNamespace(spec=SimpleNamespace(symbol="ct_example"), calls=calls)
-        return emit_sites(p, {"Example.Bodies": source}, {"ct_callee": SimpleNamespace(returns=returns)})
+        sites = tuple(Site(i, c, i+1, None) for i, c in calls)
+        return emit_sites(p, {"Example.Bodies": source}, {"ct_callee": SimpleNamespace(returns=returns)}, sites)
 
     def test_body_link(self):
         out = self.render()

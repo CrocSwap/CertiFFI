@@ -236,3 +236,58 @@ class CountedCalls(unittest.TestCase):
             emit_counted_scalar(plan,rows,source)
         with self.assertRaisesRegex(ValueError,"adapter inventory"):
             emit_counted_scalar(bound,rows,("Other","Other.run"))
+
+
+class ReachedBindings(unittest.TestCase):
+    def setUp(self):
+        from .emit_block import split_basic_blocks
+        self.rows = (Row(0, "bl", (0,), "call", (-5, 1)), branch(5, 2),
+                     Row(0, "next", (), "next", (3,)), Row(0, "bl", (0,), "call", (-5, 4)),
+                     branch(2, 5), Row(0, "bl", (0,), "call", (-5, 6)),
+                     Row(0, "next", (), "next", (7,)), branch(6, 8),
+                     Row(0, "ret", (30,), "indirect", ()))
+        loops = (Loop(2, "n / 8", "Rounds", scope=LoopScope(ascending=True), window="indexed"),
+                 Loop(6, 8, "Copy", scope=LoopScope(), window="bytes"))
+        self.spec = FunctionSpec("ct_example", (), 16, (), scalars=(Scalar("n", 3, 32),), loops=loops)
+        self.plan = Schedule(self.spec, 32, ((0, "leaf"), (3, "leaf"), (5, "leaf")),
+                             tuple(split_basic_blocks(self.rows)), (8,), self.rows)
+
+    def test_one_schedule(self):
+        bound = self.plan.bind(self.rows)
+        self.assertIs(bound, self.plan.bindings)
+        first, last = bound.regions
+        self.assertEqual((first.edges.guard, first.edges.exhausted, last.edges.exhausted), (1, 5, 8))
+        self.assertIn("remainingRank", first.context.invariant)
+        self.assertEqual([(s.head, s.pc, s.resume) for s in bound.sites],
+                         [(None, 0, 1), (2, 3, 4), (None, 5, 6)])
+        self.assertEqual(bound.select([3], [0, 5]), (bound.sites[1],))
+        for selected, other in (([3], [0]), ([3, 5], [0, 5]), ([0, 3, 3], [5]), ([3], [0, 9])):
+            with self.assertRaises(ValueError):
+                bound.select(selected, other)
+
+    def test_loop_windows(self):
+        from .record_caller import _windows, Caller
+        caller = Caller("Owner", "leaf", {}, {}, (), "", "invoke", "win",
+                        {0: "entry"}, (5,), "h.sp", "exit.sp")
+        calls, blocks, masks = _windows(self.plan, caller)
+        self.assertEqual(calls, {0: "entry", 3: "indexed"})
+        self.assertEqual(blocks, {self.plan.blocks[-1].idx: "bytes"})
+        self.assertNotIn(6, blocks)
+        self.assertFalse(masks)
+        first, last = self.spec.loops
+        for change in (replace(first, window=""), replace(first, helper="Mask.step")):
+            with self.assertRaises(ValueError):
+                _windows(replace(self.plan, spec=replace(self.spec, loops=(change, last))), caller)
+        for change in (replace(caller, bypass=()), replace(caller, calls={0: "x", 3: "y"})):
+            with self.assertRaises(ValueError):
+                _windows(self.plan, change)
+
+    def test_listing_drift(self):
+        rows = list(self.rows)
+        rows[0] = replace(rows[0], targets=(-5, 2))
+        with self.assertRaisesRegex(ValueError, "different listing"):
+            self.plan.bind(rows)
+        with self.assertRaisesRegex(ValueError, "continuation"):
+            replace(self.plan, rows=tuple(rows)).bindings
+        with self.assertRaisesRegex(ValueError, "duplicate loop"):
+            replace(self.plan, spec=replace(self.spec, loops=self.spec.loops * 2)).bindings

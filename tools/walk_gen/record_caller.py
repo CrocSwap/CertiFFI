@@ -89,9 +89,32 @@ class Caller:
     invoke: str
     window: str
     calls: dict
-    loops: dict
-    masks: dict
-    frames: dict
+    bypass: tuple[int, ...]
+    stack: str
+    restore: str
+
+
+def _windows(plan, spec):
+    """Bind a window at its reached loop head, child, or named helper."""
+    bound = plan.bindings
+    blocks = {b.start: b.idx for b in plan.blocks}
+    calls, loops, masks = dict(spec.calls), {}, {}
+    for region in bound.regions:
+        loop = region.loop
+        require(loop.window.strip(), "missing loop window")
+        sites = [s for s in bound.sites if s.head == loop.head]
+        if sites:
+            require(not loop.helper and len(sites) == 1 and sites[0].pc not in calls,
+                    "ambiguous loop child window")
+            calls[sites[0].pc] = loop.window
+        elif loop.helper:
+            require(loop.helper not in masks, "duplicate loop helper")
+            masks[loop.helper] = loop.window
+        else:
+            require(loop.head in blocks, "missing copy block")
+            loops[blocks[loop.head]] = loop.window
+    reached = bound.select(calls, spec.bypass)
+    return {s.pc: calls[s.pc] for s in reached}, loops, masks
 
 
 def tracked(root, modules):
@@ -111,6 +134,7 @@ def emit_caller(p, spec, *, deck=None):
             "expected framed caller with one return")
     require(spec.calls and spec.calls.keys() <= dict(p.calls).keys() and
             {s for _, s in p.calls} == {spec.child}, "unexpected recorded child")
+    calls, loops, masks = _windows(p, spec)
     require(all(re.fullmatch(r"[A-Za-z]\w*(?:\.[A-Za-z]\w*)*", m)
                 for m in (spec.owner, *spec.sources, *spec.extras)), "invalid caller module")
     name, child = _camel_name(p.spec.symbol), _camel_name(spec.child)
@@ -119,12 +143,12 @@ def emit_caller(p, spec, *, deck=None):
     head = "/- SPDX-License-Identifier: Apache-2.0 -/\nmodule\n"
     imports = "".join(f"public import {program().kernel}.{m}\n" for m in (*spec.sources, *spec.extras))
     body = world(name, spec.owner, child, p.spec.frame, p.depth - p.spec.frame,
-                 sorted(spec.calls), buffers)
+                 list(calls), buffers)
     end = f"end {program().kernel}.{spec.owner}\nend\n"
     require(body.endswith(end), "unexpected caller namespace")
     context = head + imports + body[:-len(end)] + spec.facts + end
     proof = composition(name, spec.sources.values(), child, spec.invoke, spec.window,
-                        spec.calls, spec.loops, spec.masks, spec.frames, p.returns[0])
+                        calls, loops, masks, p.frame_reads(spec.stack, spec.restore), p.returns[0])
     link = head + f"""public import {program().card}.Standalone.{name}Cursors
 public import {program().card}.Standalone.{name}World
 @[expose] public noncomputable section

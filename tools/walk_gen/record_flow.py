@@ -14,7 +14,7 @@ from .record_source import PARAMS, _blocks, lift
 class Flow:
     sources: dict[str, str]
     # Equality from the current block SP to the enclosing frame base.
-    frames: dict[int, str]
+    sp: str
     frame_base: str
     # Pairs of generated module suffix and snapshot call type.
     calls: tuple[tuple[str, str], ...] = ()
@@ -32,6 +32,7 @@ def emit_flow(plan, flow, *, plans=None, edges=None, children=None):
     """
     require(plan.spec.frame > 0 and len(plan.returns) == 1, "expected one framed return")
     ret, = plan.returns
+    frames = plan.frame_reads(flow.sp, flow.sp)
     name = _camel_name(plan.spec.symbol)
     require(flow.sources and all(re.fullmatch(r"[A-Za-z]\w*(?:\.[A-Za-z]\w*)*", m)
                                  for m in flow.sources), "bad flow module")
@@ -60,11 +61,11 @@ def emit_flow(plan, flow, *, plans=None, edges=None, children=None):
 
         def edge(k):
             nonlocal needs_frame
-            if k not in flow.frames:
+            if k not in frames:
                 return ""
             used.add(k)
             needs_frame = True
-            return f" (by rw [{flow.frames[k]}]; exact frame)"
+            return f" (by rw [{frames[k]}]; exact frame)"
 
         def call(m):
             nonlocal needs_frame
@@ -88,7 +89,7 @@ def emit_flow(plan, flow, *, plans=None, edges=None, children=None):
     for src in flow.sources.values():
         text += lift(name, src, emit)
     require(calls == {fn for _, fn in flow.calls}, "unused flow call binding")
-    require(used == flow.frames.keys(), "unused frame binding")
+    require(used == frames.keys(), "unused frame binding")
     require(text.count("RecordedContract.returnThroughLR ") == 1, "expected one placed RET")
     require(not re.search(r"\bContract\b|(?<!\.)\breturnThroughLR\b", text), "unlifted flow")
     sources = {"Flow": text + "end\n"}
@@ -96,8 +97,11 @@ def emit_flow(plan, flow, *, plans=None, edges=None, children=None):
         sources["Assembly"] = emit_assembly(plan, flow.assembly, flow.frame_base)
     if flow.sites is not None:
         from .record_sites import emit_sites
-        require(flow.assembly, "missing site assembly")
-        sources["Sites"] = emit_sites(plan, flow.sites, plans)
+        require(flow.assembly and children and flow.bodies, "missing site assembly")
+        symbols = {b.symbol for b in flow.bodies.bodies}
+        bodies = [s.pc for s in plan.bindings.sites if s.child in symbols]
+        body_sites = plan.bindings.select(bodies, children.calls)
+        sources["Sites"] = emit_sites(plan, flow.sites, plans, body_sites)
     require(not flow.bodies or flow.entry, "missing body entry")
     if flow.entry:
         from .record_entry import emit_entry_grant
@@ -109,5 +113,5 @@ def emit_flow(plan, flow, *, plans=None, edges=None, children=None):
             sources["EntryGrant"] = emit_entry_grant(plan, children, roles)
             sources["EntryReturn"] = emit_entry_return(plan, parent, children, edges)
             if flow.bodies:
-                sources["BodyBinding"] = emit_body_binding(plan, flow.bodies, children)
+                sources["BodyBinding"] = emit_body_binding(plan, flow.bodies, children, body_sites)
     return sources

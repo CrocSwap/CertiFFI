@@ -38,7 +38,7 @@ def _route(name, child, field, pc, ret):
       (by decide : {ret} < {listing}.count)), hc, {field}Base] at last"""
 
 
-def emit_sites(plan, sources, plans):
+def emit_sites(plan, sources, plans, sites):
     """Use the actual linked caller schedule and each child's unique RET."""
     require(len(sources) == 1 and plans, "expected a tracked body module and child schedules")
     (module, src), = sources.items()
@@ -61,8 +61,8 @@ def emit_sites(plan, sources, plans):
     bodies = bodies.replace("Contract E ", "RecordedContract plan E P ")
     through = _through(decl("theorem through "))
     composed = decl("theorem composed ")
-    targets = dict(plan.calls)
-    require(len(targets) == len(plan.calls), "duplicate call site")
+    targets = {site.pc: site.child for site in sites}
+    require(len(targets) == len(sites), "duplicate call site")
     fields = re.findall(r"^  (\w+) : ∀ ", bodies, re.M)
     require(fields and len(set(fields)) == len(fields) == bodies.count("RecordedContract plan E P "),
             "unexpected body fields")
@@ -85,6 +85,7 @@ def emit_sites(plan, sources, plans):
         step = f"refine through im.good im.det bl l.{field}Entry l.{field}Low ret resume low body"
         composed = _once(composed, step, f"""refine recorded_through im.good im.det site (scope.rows {pc} (by decide))
       (by decide +kernel) last ret resume low body""")
+    require(used == targets.keys(), "unused body site")
     composed = _once(composed, "theorem composed ", f"""theorem recorded_composed {{route : CT0Route.Context}} {{P : BitVec 64 → Prop}}
     (hc : route.base = Shared.base) (code : LinkedCode E)
     (callerBase : Shared.base Gen.{name}.listing = base)

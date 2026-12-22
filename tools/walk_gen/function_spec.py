@@ -69,6 +69,10 @@ class Loop:
     invariant: str
     exit_relation: str = ""
     scope: LoopScope | None = None
+    # Optional evidence for a recorded caller. A helper names a mask proof.
+    # Otherwise the window belongs to the sole child or the head block.
+    window: str = ""
+    helper: str = ""
 
 
 @dataclass(frozen=True)

@@ -176,9 +176,9 @@ def framed(prop, frame):
     return f"(fun s => ({prop}) s ∧ Saves P {frame} s)"
 
 
-def path(rows, first, last, pre, post, size=None, frame="stackBase orig"):
+def path(parts, pre, post, size=None, frame="stackBase orig"):
     """The endpoints use the same remaining rank as each intermediate cut."""
-    parts = pieces(rows, first, last)
+    first, last = parts[0][0], parts[-1][1]
     rank = " k" if size else ""
     quantifier = f"∀ k < {size}, " if size else ""
     names = {i: f"cut{i}{rank}" for i, _, _ in parts[1:]}

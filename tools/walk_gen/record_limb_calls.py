@@ -20,16 +20,9 @@ def _contracts():
     }
 
 
-def _interface(plan, rows, plans, limbs):
-    """Preserve the field order, including any implicit scalar binders."""
-    _, sep, body = limbs.partition("\nstructure Children ")
-    header, cut, fields = body.partition(" : Prop where\n")
-    require(sep and cut, "missing limb Children")
-    fields = fields.partition("\n\n")[0]
-    chunks = re.split(r"(?m)^  bl(\d+) ", fields)
-    pcs = [pc for pc, _ in plan.calls]
-    require(pcs and not chunks[0] and [int(s) for s in chunks[1::2]] == pcs
-            and pcs == [i for i, row in enumerate(rows) if row.tag == "bl"],
+def _interface(plan, plans, params, fields):
+    """Instantiate the same ordered fields used by the induction."""
+    require(fields and [(f.site.pc, f.site.child) for f in fields] == list(plan.calls),
             "limb call inventory mismatch")
     parent = _camel_name(plan.spec.symbol)
     env = {"plan": "(Indexed.access deck)", "base": f"(Shared.base Gen.{parent}.listing)",
@@ -43,10 +36,9 @@ def _interface(plan, rows, plans, limbs):
         prefix, pre = contracts[child]
         env[prefix + "Stack"] = str(plans[child].depth)
         env[prefix + "Pre"] = pre
-    names = [n for group in re.findall(r"\(([\w ]+) : ", header) for n in group.split()]
-    require(names[:5] == ["plan", "E", "data", "s₀", "base"] and all(n in env for n in names),
-            "unknown limb parameters")
-    return "Children " + " ".join(env[n] for n in names), [_words(s.rstrip(), env) for s in chunks[2::2]]
+    names = ("plan", "E", "data", "s₀", "base", *params)
+    require(len(set(names)) == len(names) and all(n in env for n in names), "unknown limb parameters")
+    return "Children " + " ".join(env[n] for n in names), env
 
 
 def _transfers(source):
@@ -59,26 +51,27 @@ def _transfers(source):
     return "\n\n".join(out)
 
 
-def _bind(field, child, edge, pc):
-    # The equality names come from the same helper signatures as the induction.
-    regs = re.findall(r"\((\w+) : gprAt s_entry (\d+) = ([^ ]+)", field)
+def _bind(field, env, edge):
+    child, pc = field.site.child, field.site.pc
+    regs = field.registers
     scalar = {program().role("table"): "idx", program().role("move"): "flag"}.get(child)
     count = len(list(_buffers(child)))
-    require([int(i) for _, i, _ in regs] == list(range(count + int(bool(scalar)))),
+    require([i for _, i, _ in regs] == list(range(count + int(bool(scalar))))
+            and (not scalar or regs[-1][2] == scalar),
             "incomplete limb arguments")
     out = ""
     args = ["(by change s_entry.regs.SP_EL0 = _; rw [sp,ready.sp]; bv_omega)"]
     for h, i, addr in regs:
         out += (f"  have x{i} := (gprAt_eq_getElem (s := s_entry) (i := {i}) "
                 f"(by decide)).symm.trans {h}\n")
-        if int(i) == count:
+        if i == count:
             args.append(f"(by simpa only [snap,BitVec.extractLsb'_eq_self] using x{i})")
-        elif addr.startswith("z."):
+        elif env.get(addr, "").startswith("z."):
             args.append(f"x{i}")
         else:
             args.append(f"(by change s_entry.regs.gpr[{i}] = _; rw [x{i},ready.sp]; bv_omega)")
     if scalar == "idx":
-        require("(hidx : idx.toNat < 16)" in field, "missing table domain")
+        require(field.bounded_index, "missing table domain")
         args.append("hidx")
     suffix = " " + scalar if scalar else ""
     out += f"""  have held := {edge}.bind_{pc} (snap := snap) ready
@@ -140,18 +133,19 @@ def _protect(child):
       by rw [bp.sp]; exact hP_scr q {keep}⟩).trans (agree q low)"""
 
 
-def _site(parent, params, field, child, pc):
+def _site(parent, params, field, env):
+    child, pc = field.site.child, field.site.pc
     edge = f"Standalone.{parent}.Incoming.{_camel_name(child)}"
     return f"""
 private theorem reached_{pc} {params}
-    {field} := by
+    {_words(field.signature, env)} := by
   intro u cur eq
   subst u
   obtain ⟨v,jump,atV,bp,bl⟩ := Recorded.stepBl (P := data) good det
     (code.bl {edge}.bl_{pc}) cur (scope.rows {pc} (by decide)) (by decide)
   let snap : StateSnap := ⟨s_entry.regs.gpr,s_entry.regs.SP_EL0,none,el0ReadByte? (seeReset s_entry)⟩
   have atU : atSnap s₀ snap s_entry := atState_of_walk hW
-{_bind(field, child, edge, pc)}  have agree : MemAgreeOn Untagged s_entry v := by
+{_bind(field, env, edge)}  have agree : MemAgreeOn Untagged s_entry v := by
     intro q _
     rw [bp.frame,el0ReadByte_seeReset]
   have walked := hW.trans jump.walk
@@ -169,13 +163,11 @@ private theorem reached_{pc} {params}
 """
 
 
-def emit_limb_calls(plan, rows, spec, plans, limbs):
+def emit_limb_calls(plan, spec, plans, section, names, fields):
     """Use the parent's actual data predicate and the same indexed plan through return."""
     parent = _camel_name(plan.spec.symbol)
-    result, fields = _interface(plan, rows, plans, limbs)
+    result, env = _interface(plan, plans, names, fields)
     ns = f"{program().kernel}.EC.Recorded{parent}"
-    header = limbs.partition("\nstructure Windows ")[0]
-    require(header.count("namespace " + ns + "\n") == 1, "wrong limb parent")
     imports = [parent + "Limbs", parent + "Live"]
     for child in sorted({sym for _, sym in plan.calls}):
         if child == program().role("table"):
@@ -185,7 +177,7 @@ def emit_limb_calls(plan, rows, spec, plans, limbs):
     modules = [program().kernel + ".EC.Addresses", program().card + ".MappedWalk"]
     modules.extend(program().card + ".Standalone." + item for item in imports)
     intro = "\n".join("public import " + m for m in modules)
-    text = header.partition("public import")[0] + intro + "\n\n@[expose]" + header.split("@[expose]", 1)[1]
+    text = "/- SPDX-License-Identifier: Apache-2.0 -/\nmodule\n" + intro + "\n\n" + section
     text += f"""open {program().card} {program().card}.Standalone
 
 {_transfers(spec.source)}
@@ -199,8 +191,9 @@ def emit_limb_calls(plan, rows, spec, plans, limbs):
     scope = f"Scope (Indexed.access deck) E data s₀ (Shared.base Gen.{parent}.listing)"
     params = args + f"\n    (sep : {sep})\n    (scope : {scope})"
     terms = []
-    for (pc, child), field in zip(plan.calls, fields, strict=True):
-        text += _site(parent, params, field, child, pc)
+    for field in fields:
+        pc = field.site.pc
+        text += _site(parent, params, field, env)
         terms.append(f"reached_{pc} compat fermat hc linux good det code inside ready sep scope")
     text += f"""
 theorem childrenIndexed {args}

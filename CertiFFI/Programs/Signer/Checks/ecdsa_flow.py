@@ -25,7 +25,7 @@ def flow_sources(root, roots):
         BodyBinding(ATTEMPT.symbol, "attempt", "attemptRun", "entryAttempt"),
         BodyBinding(VERIFY.symbol, "verifyKey", "body", "entryVerify"),
     ), "entryBodies")
-    return {INNER.symbol: Flow(tracked(root, modules), {7: "h.sp", 13: "h.sp"}, "c.sp",
+    return {INNER.symbol: Flow(tracked(root, modules), "h.sp", "c.sp",
                                (("Accept", "AttemptCall"),), assembly,
                                tracked(root, ("ECDSA.Bodies",)),
                                entry=(ENVELOPE.symbol, ("key", "msg", "aux", "constants")), bodies=bodies)}

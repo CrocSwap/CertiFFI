@@ -151,17 +151,15 @@ def _pair(spec):
     return f"{pre}\n{decl}\nend {ns}\n"
 
 
-def emit_body_binding(plan, spec, children):
+def emit_body_binding(plan, spec, children, sites):
     """No extra witness for the linked entry beyond its existing permissions."""
     require(spec.sources and all(re.fullmatch(r"[A-Za-z]\w*(?:\.[A-Za-z]\w*)*", m)
                                  for m in spec.sources), "bad body module")
-    require(children.calls.keys() <= dict(plan.calls).keys() and
-            len(dict(plan.calls)) == len(plan.calls), "unlinked or duplicate local call")
     require(re.fullmatch(r"[A-Za-z]\w*(?:\.[A-Za-z]\w*)*", children.owner), "bad local namespace")
     require(all(re.fullmatch(r"[A-Za-z]\w*", ident)
                 for b in spec.bodies for ident in (b.projection, b.worker, b.entry, spec.pair)),
             "bad body binding identifier")
-    targets = [callee for pc, callee in plan.calls if pc not in children.calls]
+    targets = [site.child for site in sites]
     require(targets and sorted(targets) == sorted(b.symbol for b in spec.bodies)
             and len(set(targets)) == len(targets), "body bindings disagree with linked sites")
     ns = program().kernel + "." + children.owner

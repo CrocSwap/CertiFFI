@@ -3,6 +3,8 @@ from dataclasses import replace
 import unittest
 
 from .function_schedule import Schedule
+from .emit_block import BasicBlock
+from .encodings import Row
 from .function_spec import FunctionSpec
 from .record_flow import Flow, emit_flow
 
@@ -28,8 +30,10 @@ end
 
 class FlowTests(unittest.TestCase):
     def setUp(self):
-        self.plan = Schedule(FunctionSpec("ct_example", (), 64, ()), 80, (), (), (31,))
-        self.flow = Flow({"Example.Flow": SRC}, {2: "h.sp"}, "c.sp")
+        rows = (Row(0, "ldrU", (1, 0, 31, 1), "next", (1,)),)
+        self.plan = Schedule(FunctionSpec("ct_example", (), 64, ()), 80, (),
+                             (BasicBlock(2, 0, 1, "fall"),), (31,), rows)
+        self.flow = Flow({"Example.Flow": SRC}, "h.sp", "c.sp")
 
     def test_threads_exact_anchor_and_frame_through_callback(self):
         text = emit_flow(self.plan, self.flow)["Flow"]
@@ -42,7 +46,7 @@ class FlowTests(unittest.TestCase):
         self.assertIn("RecordedContract.returnThroughLR im.good im.det (ctx.rows 31 (by decide))", text)
 
     def test_no_spurious_span(self):
-        text = emit_flow(self.plan, replace(self.flow, frames={}))["Flow"]
+        text = emit_flow(replace(self.plan, blocks=()), self.flow)["Flow"]
         self.assertIn("recorded_visit ctx im loop", text)
         self.assertNotIn("SpanAt", text)
 

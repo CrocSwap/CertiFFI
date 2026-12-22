@@ -5,8 +5,7 @@ import re
 
 from .encodings import require
 from .function_entry import lean_header, _camel_name
-from .loop_bindings import bind_loop, guard_term
-from .loop_context import resolve_loop
+from .loop_bindings import guard_term
 
 
 def _zero(row, head, value, rhs):
@@ -129,13 +128,14 @@ def emit_count_access(plan, rows, *, optional=None):
     spec = plan.spec
     require(set(optional) <= {l.head for l in spec.loops}, "unknown optional loop")
     bodies = []
-    for loop in spec.loops:
+    for region in plan.bind(rows).regions:
+        loop = region.loop
         if type(loop.count) is int and loop.head not in optional:
             continue
-        e = bind_loop(rows, loop)
+        e = region.edges
         require(e.guard is not None, "missing public loop guard")
         guard = rows[e.guard]
-        count = resolve_loop(plan, loop).count
+        count = region.context.count
         if loop.head in optional:
             b, = [b for b in spec.buffers if b.name == optional[loop.head]]
             flag, = [v for v in spec.scalars if b.active == f"{v.name} ≠ 0"]

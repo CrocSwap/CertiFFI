@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from .program import program
+from .loop_bindings import Site
 from dataclasses import replace
 from types import SimpleNamespace
 import unittest
@@ -39,7 +40,8 @@ class BodyBindingTests(unittest.TestCase):
         plan = SimpleNamespace(spec=SimpleNamespace(symbol="ct_example"), calls=calls)
         children = SimpleNamespace(owner="Outer", calls={1: object()})
         spec = BodyBindings({"Outer.Result": source}, (body,), "pair")
-        return emit_body_binding(plan, spec, children)
+        sites = tuple(Site(i, c, i+1, None) for i, c in calls if i not in children.calls)
+        return emit_body_binding(plan, spec, children, sites)
 
     def test_projection(self):
         out = self.render()

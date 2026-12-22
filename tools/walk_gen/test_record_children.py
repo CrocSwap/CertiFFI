@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-from types import SimpleNamespace as Obj
+from .function_schedule import Schedule
+from .function_spec import FunctionSpec
+from .encodings import Row
 import unittest
 
 from .record_children import Child, Children, emit_children
@@ -7,8 +9,9 @@ from .record_children import Child, Children, emit_children
 
 class ChildrenTests(unittest.TestCase):
     def setUp(self):
-        self.plan = Obj(spec=Obj(symbol="ct_outer"), calls=((1,"ct_inner"),))
-        self.rows = [None,Obj(tag="bl",fields=(11,))]
+        self.plan = Schedule(FunctionSpec("ct_outer", (), 16, ()), 16, ((1,"ct_inner"),), (), (2,))
+        self.rows = [Row(0, "nop", (), "next", (1,)), Row(0, "bl", (11,), "call", (12,2)),
+                     Row(0, "ret", (30,), "indirect", ())]
         src = """@[expose] public noncomputable section
 namespace Outer
 theorem use (im : Image E base) (h : Args c t) :
@@ -29,6 +32,6 @@ end"""
         self.assertIn("u,proj post,atU", text)
 
     def test_wrong_opcode(self):
-        self.rows[1].tag = "b"
+        self.rows[1] = Row(0, "b", (11,), "jump", (12,))
         with self.assertRaises(ValueError):
             emit_children(self.plan, self.rows, self.data)

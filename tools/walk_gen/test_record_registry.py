@@ -17,7 +17,7 @@ class RegistryTests(unittest.TestCase):
 
     def test_schedule_and_composition(self):
         self.assertEqual(self.registry(), {"loop": {}})
-        flow = Flow({}, {}, "")
+        flow = Flow({}, "", "")
         self.assertEqual(self.registry({"loop": flow}, {"loop": self.path}),
                          {"loop": {Path: self.path, Flow: flow}})
 

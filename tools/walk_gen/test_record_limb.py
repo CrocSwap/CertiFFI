@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 import unittest
 from types import SimpleNamespace as Obj
-from .record_limb import _address, _reads
+from unittest.mock import patch
+
+from .loop_bindings import Site
+from .record_limb import _address, _field, _reads
 
 
 class LimbTests(unittest.TestCase):
@@ -26,3 +29,20 @@ class LimbTests(unittest.TestCase):
         for row.fields in ((1, 4, 2, 21), (0, 1, 2, 21), (1, 0, 3, 21)):
             with self.assertRaises(ValueError):
                 _reads(self.plan, [row], self.key)
+
+    @patch("walk_gen.record_limb.pointers", return_value={0: (None, 224), 1: (2, 0)})
+    def test_registers_come_from_entry_premises(self, _):
+        self.plan.spec.frame = 192
+        helper = """(site : BlSite E pc target) (h : DemoCalleeContract E target stk pre)
+    (s₀ s_entry : State) (rPtr aPtr : BitVec 64)
+    (hr : gprAt s_entry 0 = rPtr) (ha : gprAt s_entry 1 = aPtr) :
+    Contract E pc (pc + 4#64) A (fun t => gprAt t i = gprAt s_entry i) := by
+"""
+        site = Site(4, "child", 5, 1)
+        value, actual = _field(self.plan, (), site, helper, ["stack", "pre"])
+        self.assertEqual(value.registers, (("hr", 0, "(s₀.regs.SP_EL0 - 176#64)"), ("ha", 1, "kPtr")))
+        self.assertEqual(actual, " (s₀.regs.SP_EL0 - 176#64) kPtr")
+        self.assertIn("RecordedPath plan E data (pcAt base 4)", value.signature)
+        for change in ("0 = aPtr", "1 = rPtr", "2 = aPtr"):
+            with self.assertRaises(ValueError):
+                _field(self.plan, (), site, helper.replace("1 = aPtr", change), ["stack", "pre"])

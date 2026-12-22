@@ -1,8 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import unittest
+from dataclasses import replace
 from types import SimpleNamespace as Obj
+import unittest
 
+from .loop_bindings import Site
+from .record_limb import LimbField
 from .record_limb_calls import _interface, _site, _transfers
+
+
+def field(pc, child, *args):
+    return LimbField(Site(pc, child, pc+1, 0), "(s_entry : State) : RecordedPath plan E data",
+                     tuple((f"hx{i}", i, arg) for i, arg in enumerate(args)))
 
 
 class LimbCallTests(unittest.TestCase):
@@ -10,51 +18,41 @@ class LimbCallTests(unittest.TestCase):
         self.plan = Obj(calls=[(1, "ct_gej_add_ge")],
                         spec=Obj(symbol="ct_parent", buffers=[Obj(reg=1, name="pPtr")]))
         self.plans = {"ct_gej_add_ge": Obj(depth=976)}
-        self.rows = [Obj(tag="mov"), Obj(tag="bl"), Obj(tag="ret")]
-        self.limbs = """
-structure Children [FieldLaw Fp] (plan : AccessPlan) (E : Env) (data : VA → Prop)
-    (s₀ : State) (base : BitVec 64) (addGeStack : Nat) (addGePre : Prop) (pPtr : BitVec 64) : Prop where
-  bl1 (s_entry : State)
-    (hx0 : gprAt s_entry 0 = (local r)) (hx1 : gprAt s_entry 1 = (local a))
-    (hx2 : gprAt s_entry 2 = pPtr) : RecordedPath plan E data (pcAt base 1)
-
-variable {plan : AccessPlan}
-"""
+        self.params = ("addGeStack", "addGePre", "pPtr")
+        self.f = field(1, "ct_gej_add_ge", "(local r)", "(local a)", "pPtr")
 
     def test_incoming(self):
-        result, (field,) = _interface(self.plan, self.rows, self.plans, self.limbs)
+        result, env = _interface(self.plan, self.plans, self.params, [self.f])
         self.assertTrue(result.endswith("Gen.CtParent.listing) 976 (mixedPre E) z.p1"))
-        self.assertNotIn("variable", field)
-        self.assertIn("RecordedPath (Indexed.access deck)", field)
-        text = _site("CtParent", "", field, "ct_gej_add_ge", 1)
-        for key in ("Incoming.CtGejAddGe.bind_1", "\n    x2\n", "mA mB hCA hCB",
-                    "jump.append run,bl.append log", "hP_unt q hq"):
+        text = _site("CtParent", "", self.f, env)
+        for key in ("RecordedPath (Indexed.access deck)", "Incoming.CtGejAddGe.bind_1",
+                    "\n    x2\n", "mA mB hCA hCB", "jump.append run,bl.append log", "hP_unt q hq"):
             self.assertIn(key, text)
-        with self.assertRaises(ValueError):
-            _site("CtParent", "", field.replace("hx2 :", "hx2"), "ct_gej_add_ge", 1)
+        for args in (self.f.registers[:-1], self.f.registers[::-1]):
+            with self.assertRaises(ValueError):
+                _site("CtParent", "", replace(self.f, registers=args), env)
 
     def test_inventory(self):
-        for rows, plans, limbs in ((self.rows[:1], self.plans, self.limbs),
-                                   (self.rows, {}, self.limbs),
-                                   (self.rows, self.plans, self.limbs.replace("bl1 ", "bl2 ")),
-                                   (self.rows, self.plans, self.limbs.replace("pPtr", "absent"))):
+        for plans, params, fields in (({}, self.params, [self.f]), (self.plans, self.params, []),
+                                      (self.plans, self.params, [field(2, "ct_gej_add_ge")]),
+                                      (self.plans, self.params, [field(1, "ct_gej_double")]),
+                                      (self.plans, ("absent",), [self.f])):
             with self.assertRaises(ValueError):
-                _interface(self.plan, rows, plans, limbs)
+                _interface(self.plan, plans, params, fields)
         with self.assertRaises(ValueError):
             _transfers("")
 
     def test_scalar_and_protection(self):
-        field = "(h0 : gprAt s_entry 0 = (r x)) (h1 : gprAt s_entry 1 = idx)"
+        select = field(7, "ct_table_select", "(r x)", "idx")
         with self.assertRaises(ValueError):
-            _site("CtParent", "", field, "ct_table_select", 7)
-        table = _site("CtParent", "", field + " (hidx : idx.toNat < 16)", "ct_table_select", 7)
+            _site("CtParent", "", select, {})
+        table = _site("CtParent", "", replace(select, bounded_index=True), {})
         self.assertIn("hidx\n", table)
         self.assertIn("RecordedCtTableSelect.sameRun", table)
         self.assertIn("hP_out", table)
-        move = _site("CtParent", "", field.replace("idx", "(a x)") +
-                     " (h2 : gprAt s_entry 2 = flag)", "ct_gej_cmov", 9)
+        move = _site("CtParent", "", field(9, "ct_gej_cmov", "(r x)", "(a x)", "flag"), {})
         self.assertIn("⟨pre,mR,mA⟩", move)
         self.assertIn("hP_r q hq.2", move)
-        double = _site("CtParent", "", field.replace("idx", "(a x)"), "ct_gej_double", 4)
+        double = _site("CtParent", "", field(4, "ct_gej_double", "(r x)", "(a x)"), {})
         self.assertIn("site_4 hc compat fermat", double)
         self.assertIn("hP_scr q hq.2", double)
