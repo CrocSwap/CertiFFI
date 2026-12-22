@@ -44,10 +44,10 @@ theorem extent (ok : fits base ts = true) (mem : t ∈ ts) :
     exact ih ok.2 rest
 
 theorem pcNat {i : Nat} (hi : i < t.count) (top : startVA base t + 4*t.count ≤ 2^55) :
-    (pc (base t) t i).toNat = startVA base t + 4*i := by
+    (pc (base t) t i).toNat = startVA base t + 4 * i := by
   unfold startVA at *
   rw [pc, BitVec.toNat_add, BitVec.toNat_ofNat,
-    Nat.mod_eq_of_lt (show 4*i < 2^64 by omega), Nat.mod_eq_of_lt (by omega)]
+    Nat.mod_eq_of_lt (show 4 * i < 2^64 by omega), Nat.mod_eq_of_lt (by omega)]
 
 theorem selected (ok : fits base ts = true) (mem : t ∈ ts) (i : Nat) (hi : i < t.count) :
     plan base width ts (pc (base t) t i) = some (t.op i, width t i) := by
@@ -61,7 +61,8 @@ theorem selected (ok : fits base ts = true) (mem : t ∈ ts) (i : Nat) (hi : i <
     · subst u
       have idx : ((pc (base t) t i).toNat - startVA base t) / 4 = i := by omega
       simp [idx, hi]
-    · split
+    · dsimp only
+      split
       · rename_i hit
         have sep := List.all_eq_true.mp ok.1.2 _ rest
         have bound := ok.1.1
@@ -80,12 +81,14 @@ theorem placed {E : Region.Env} (ok : fits base ts = true) (mem : t ∈ ts)
     (rows : rowsOK t (width t) = true) :
     Placed (plan base width ts) E (base t) t (width t) := by
   unfold rowsOK at rows
-  have row := List.all_eq_true.mp rows
+  have row (j : Nat) (hj : j ∈ List.range t.count) : t.check j = true ∧ 0 < width t j := by
+    have r := List.all_eq_true.mp rows j hj
+    simpa only [Bool.and_eq_true, decide_eq_true_eq] using r
   refine ⟨code, selected ok mem, ?_, ?_⟩
   · intro i hi
-    exact of_decide_eq_true (Bool.and_eq_true.mp (row i (List.mem_range.mpr hi))).2
+    exact (row i (List.mem_range.mpr hi)).2
   · intro i hi
-    exact Text.valid (List.all_eq_true.mpr fun j hj => (Bool.and_eq_true.mp (row j hj)).1) hi
+    exact Text.valid (List.all_eq_true.mpr fun j hj => (row j hj).1) hi
 
 end CertiFFI.Card.Entry.CallSafety.Layout
 end
