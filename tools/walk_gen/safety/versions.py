@@ -358,64 +358,6 @@ def reader(sources):
 
 
 @dataclass(frozen=True)
-class Source:
-    """A live typed pair buffer, or bytes plus a read grant.
-
-    same may be a SameOn proof for the entire window, or a callback
-    (off, n) naming a proof just for that subrange. The latter permits
-    intervening writes elsewhere in the window.
-    """
-    size: int
-    present: object = None
-    grant: object = None
-    word: object = None
-    pair: object = None
-    same: object = None
-
-    def __post_init__(self):
-        if type(self.size) is not int or not 0 <= self.size <= 2**64:
-            raise ValueError("invalid byte count")
-        if sum(v is not None for v in (self.present, self.word, self.pair)) != 1:
-            raise ValueError("expected exactly one byte source")
-        if self.pair is None:
-            _term(self.grant)
-
-
-def reader(sources):
-    """Return read(window_index, off, n) -> Lean ReadOK term.
-
-    Select the grant independently from the byte version. Passing a
-    typed pair buffer uses its pair method at the actual load offset.
-    The caller supplies live sources in the decoded access order.
-    """
-    def project(j, off, n):
-        src = sources[j]
-        if type(off) is not int or type(n) is not int or off < 0 or n <= 0 or off + n > src.size:
-            raise ValueError("read exceeds source")
-        args = f"{off} {n} (by decide)"
-        if src.pair is not None:
-            if n != 16:
-                raise ValueError("expected 16-byte pair")
-            proof = f"({_term(src.pair)}.pair {off} (by decide))"
-        else:
-            if src.word is not None:
-                view = f"({_NS}.wordView.lane {_term(src.word)} {args})"
-            else:
-                part = f"({_NS}.Present.slice {_term(src.present)} {args})"
-                view = f"({_NS}.Present.word {part})"
-            proof = f"(({_term(src.grant)}.sub {args}).readOK {view})"
-        if src.same is None:
-            return proof
-        if callable(src.same):
-            same = _term(src.same(off, n))
-        else:
-            same = f"({_NS}.SameOn.slice {_term(src.same)} {args})"
-        return f"({_NS}.SameOn.readOK {same} {proof})"
-
-    return project
-
-
-@dataclass(frozen=True)
 class PairBlock:
     bindings: str
     words: frozenset
