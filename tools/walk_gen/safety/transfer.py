@@ -184,13 +184,24 @@ def trace(rows, initial=None, *, calls=None, loops=()):
     result = []
     for i, row in enumerate(rows):
         for loop in loops:
-            if i == loop.head:
+            if i == loop.head or i == loop.exit:
                 regs = list(state.regs)
+                for r, _ in loop.invalidated:
+                    regs[r] = None
                 for r in {u.reg for u in loop.updates}:
                     x = regs[r]
-                    if x is not None:
-                        _, stride = loop.delta(r, i)
-                        regs[r] = replace(x, stride=stride)
+                    if x is None:
+                        continue
+                    changes = [u for u in loop.updates if u.reg == r]
+                    width = min([x.width] + [u.width for u in changes])
+                    if i == loop.head:
+                        stride = sum(u.step for u in changes)
+                        regs[r] = replace(x, stride=stride, width=width)
+                    elif loop.count is None:
+                        regs[r] = None
+                    else:
+                        # A complete body already contributed one iteration.
+                        regs[r] = replace(x, stride=0, off=x.off+x.stride*(loop.count-1))
                 state = State(tuple(regs))
         step = _step(i, row, state, calls.get(i, ()))
         result.append(step)
