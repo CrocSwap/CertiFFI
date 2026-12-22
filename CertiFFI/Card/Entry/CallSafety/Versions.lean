@@ -99,6 +99,69 @@ theorem View.map_eq (h : View V p n f) (eq : ∀ i < n, f i = g i) : View V p n 
   rw [← eq i hi]
   exact h i hi
 
+/-- The current map has actual bytes on this interval. -/
+def Present (V : Bytes) (p : BitVec 64) (n : Nat) : Prop :=
+  ∀ i < n, (V (p + BitVec.ofNat 64 i)).isSome
+
+def capture (h : Present V p n) : Vector (BitVec 8) n :=
+  Vector.ofFn fun i => (V (p + BitVec.ofNat 64 i.val)).get (h i.val i.isLt)
+
+theorem Present.bytes (h : Present V p n) :
+    ∀ i (hi : i < n), V (p + BitVec.ofNat 64 i) = some ((capture h)[i]) := by
+  intro i hi
+  rw [capture, Vector.getElem_ofFn]
+  exact (Option.some_get (h i hi)).symm
+
+theorem SameOn.bytes (eq : SameOn V U p n) {xs : Vector (BitVec 8) n}
+    (h : ∀ i (hi : i < n), V (p + BitVec.ofNat 64 i) = some xs[i]) :
+    ∀ i (hi : i < n), U (p + BitVec.ofNat 64 i) = some xs[i] :=
+  fun i hi => (eq i hi).trans (h i hi)
+
+theorem SameOn.present (eq : SameOn V U p n) (h : Present V p n) : Present U p n :=
+  fun i hi => (eq i hi).symm ▸ h i hi
+
+/-- Pack a known little-endian value. No memory access is performed here. -/
+def pack (f : Nat → BitVec 8) : (n : Nat) → BitVec (n*8)
+  | 0 => 0#0
+  | n+1 => (BitVec.append (f n) (pack f n)).cast (by omega)
+
+theorem pack_byte (f : Nat → BitVec 8) {i n : Nat} (hi : i < n) :
+    (pack f n).extractLsb' (8 * i) 8 = f i := by
+  induction n with
+  | zero => omega
+  | succ n ih =>
+    by_cases lt : i < n
+    · rw [← ih lt]
+      apply BitVec.eq_of_getLsbD_eq
+      intro j hj
+      simp only [pack, BitVec.getLsbD_extractLsb', BitVec.getLsbD_cast,
+        BitVec.append_eq, BitVec.getLsbD_append,
+        ite_eq_left (show 8 * i + j < n * 8 by omega)]
+    · have eq : i = n := by omega
+      subst i
+      apply BitVec.eq_of_getLsbD_eq
+      intro j hj
+      simp only [pack, BitVec.getLsbD_extractLsb', BitVec.getLsbD_cast,
+        BitVec.append_eq, BitVec.getLsbD_append,
+        ite_eq_right (show ¬ 8 * n + j < n * 8 by omega),
+        show 8 * n + j - n * 8 = j by omega, hj, decide_true, Bool.true_and]
+
+theorem View.packWord (h : View V p n f) : wordView V p n (pack f n) :=
+  h.map_eq (fun _ hi => (pack_byte f hi).symm)
+
+theorem Present.slice (h : Present V p n) (off len : Nat) (fit : off + len ≤ n) :
+    Present V (p + BitVec.ofNat 64 off) len := by
+  intro i hi
+  rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+  exact h _ (by omega)
+
+theorem Present.word (h : Present V p n) :
+    wordView V p n (pack (fun i => (capture h)[i]?.getD 0) n) := by
+  apply View.packWord
+  intro i hi
+  simp only [Vector.getElem?_eq_getElem hi, Option.getD_some]
+  exact h.bytes i hi
+
 /-- Select a little-endian subword, including an individual paired-store lane. -/
 theorem wordView.lane {d : BitVec (n*8)} (h : wordView V p n d)
     (off len : Nat) (fit : off + len ≤ n) :

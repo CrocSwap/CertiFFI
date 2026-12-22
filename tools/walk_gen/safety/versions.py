@@ -297,3 +297,164 @@ def slot(off, writes, *, reg, exclude=None, count=1):
         same = f"({_NS}.Effect.keep {frame} {apart})"
         term = f"({_NS}.wordView.carry {term} {same})"
     return Preservation(term, ())
+
+
+@dataclass(frozen=True)
+class Source:
+    """A live typed pair buffer, or bytes plus a read grant.
+
+    same may be a SameOn proof for the entire window, or a callback
+    (off, n) naming a proof just for that subrange. The latter permits
+    intervening writes elsewhere in the window.
+    """
+    size: int
+    present: object = None
+    grant: object = None
+    word: object = None
+    pair: object = None
+    same: object = None
+
+    def __post_init__(self):
+        if type(self.size) is not int or not 0 <= self.size <= 2**64:
+            raise ValueError("invalid byte count")
+        if sum(v is not None for v in (self.present, self.word, self.pair)) != 1:
+            raise ValueError("expected exactly one byte source")
+        if self.pair is None:
+            _term(self.grant)
+
+
+def reader(sources):
+    """Return read(window_index, off, n) -> Lean ReadOK term.
+
+    Select the grant independently from the byte version. Passing a
+    typed pair buffer uses its pair method at the actual load offset.
+    The caller supplies live sources in the decoded access order.
+    """
+    def project(j, off, n):
+        src = sources[j]
+        if type(off) is not int or type(n) is not int or off < 0 or n <= 0 or off + n > src.size:
+            raise ValueError("read exceeds source")
+        args = f"{off} {n} (by decide)"
+        if src.pair is not None:
+            if n != 16:
+                raise ValueError("expected 16-byte pair")
+            proof = f"({_term(src.pair)}.pair {off} (by decide))"
+        else:
+            if src.word is not None:
+                view = f"({_NS}.wordView.lane {_term(src.word)} {args})"
+            else:
+                part = f"({_NS}.Present.slice {_term(src.present)} {args})"
+                view = f"({_NS}.Present.word {part})"
+            proof = f"(({_term(src.grant)}.sub {args}).readOK {view})"
+        if src.same is None:
+            return proof
+        if callable(src.same):
+            same = _term(src.same(off, n))
+        else:
+            same = f"({_NS}.SameOn.slice {_term(src.same)} {args})"
+        return f"({_NS}.SameOn.readOK {same} {proof})"
+
+    return project
+
+
+@dataclass(frozen=True)
+class Source:
+    """A live typed pair buffer, or bytes plus a read grant.
+
+    same may be a SameOn proof for the entire window, or a callback
+    (off, n) naming a proof just for that subrange. The latter permits
+    intervening writes elsewhere in the window.
+    """
+    size: int
+    present: object = None
+    grant: object = None
+    word: object = None
+    pair: object = None
+    same: object = None
+
+    def __post_init__(self):
+        if type(self.size) is not int or not 0 <= self.size <= 2**64:
+            raise ValueError("invalid byte count")
+        if sum(v is not None for v in (self.present, self.word, self.pair)) != 1:
+            raise ValueError("expected exactly one byte source")
+        if self.pair is None:
+            _term(self.grant)
+
+
+def reader(sources):
+    """Return read(window_index, off, n) -> Lean ReadOK term.
+
+    Select the grant independently from the byte version. Passing a
+    typed pair buffer uses its pair method at the actual load offset.
+    The caller supplies live sources in the decoded access order.
+    """
+    def project(j, off, n):
+        src = sources[j]
+        if type(off) is not int or type(n) is not int or off < 0 or n <= 0 or off + n > src.size:
+            raise ValueError("read exceeds source")
+        args = f"{off} {n} (by decide)"
+        if src.pair is not None:
+            if n != 16:
+                raise ValueError("expected 16-byte pair")
+            proof = f"({_term(src.pair)}.pair {off} (by decide))"
+        else:
+            if src.word is not None:
+                view = f"({_NS}.wordView.lane {_term(src.word)} {args})"
+            else:
+                part = f"({_NS}.Present.slice {_term(src.present)} {args})"
+                view = f"({_NS}.Present.word {part})"
+            proof = f"(({_term(src.grant)}.sub {args}).readOK {view})"
+        if src.same is None:
+            return proof
+        if callable(src.same):
+            same = _term(src.same(off, n))
+        else:
+            same = f"({_NS}.SameOn.slice {_term(src.same)} {args})"
+        return f"({_NS}.SameOn.readOK {same} {proof})"
+
+    return project
+
+
+@dataclass(frozen=True)
+class PairBlock:
+    bindings: str
+    words: frozenset
+
+    def read(self, i, view, addr, size, data):
+        """Use the exact view and witnesses required by the block field."""
+        if i not in self.words or str(size) != "16":
+            raise ValueError(f"no paired read for word {i}")
+        return (f"({_NS}.readAt ({_NS}.asPair load_{i}) addr{i})")
+
+
+def block_pairs(steps, roots, sources, start, end):
+    """Emit fixed-offset 64-bit pair witnesses for [start, end).
+
+    Source allocation bases must match the block address projections.
+    A callable sources(i, root) may select the version before word i.
+    In particular, never reuse an earlier version across a store without
+    an explicit SameOn proof. Unresolved addresses remain gaps.
+    """
+    if not 0 <= start <= end <= len(steps):
+        raise ValueError("invalid block range")
+    words, bindings = set(), []
+    for i in range(start, end):
+        access = steps[i].access
+        if access is None or access.write:
+            continue
+        req = span(access)
+        if req is None or req.stride or req.root not in roots:
+            raise ValueError(f"unresolved load origin at word {i}")
+        if access.size != 16 or access.lane_size != 8:
+            raise ValueError(f"expected two 64-bit lanes at word {i}")
+        size = roots[req.root]["size"]
+        src = sources(i, req.root) if callable(sources) else sources[req.root]
+        if size != src.size:
+            raise ValueError(f"source extent mismatch at word {i}")
+        off = req.off + (size if req.root == 0 else 0)
+        term = reader({req.root: src})(req.root, off, access.size)
+        bindings.extend([f"  have load_{i} := {term}",
+                         f"  let lo_{i} := {_NS}.pairLo load_{i}",
+                         f"  let hi_{i} := {_NS}.pairHi load_{i}"])
+        words.add(i)
+    return PairBlock("".join(line + "\n" for line in bindings), frozenset(words))
