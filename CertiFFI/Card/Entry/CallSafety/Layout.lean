@@ -10,19 +10,19 @@ set_option autoImplicit false
 
 /-- The base belongs to this listing. Identical object offsets in different
 units need not name the same loaded address. -/
-def pc (base : BitVec 64) (t : Text) (i : Nat) :=
+def pc (base : BitVec 64) (t : Listing.Text) (i : Nat) :=
   base + t.entry + BitVec.ofNat 64 (4 * i)
 
 /-- Coverage of all instructions, including the last one. Width is the
 access-plan alignment, independent of the instruction's transfer length. -/
-structure Placed (plan : AccessPlan) (E : Env) (base : BitVec 64) (t : Text)
+structure Placed (plan : AccessPlan) (E : Env) (base : BitVec 64) (t : Listing.Text)
     (width : Nat → Nat) : Prop where
   code : ∀ i < t.count, E.code (pc base t i) (t.words i)
   planAt : ∀ i < t.count, plan (pc base t i) = some (t.op i, width i)
   positive : ∀ i < t.count, 0 < width i
   valid : ∀ i < t.count, t.ValidAt i
 
-variable {plan : AccessPlan} {E : Env} {base : BitVec 64} {t : Text} {width : Nat → Nat}
+variable {plan : AccessPlan} {E : Env} {base : BitVec 64} {t : Listing.Text} {width : Nat → Nat}
   {i : Nat}
 
 theorem Placed.fetch (h : Placed plan E base t width) (hi : i < t.count) :
@@ -48,7 +48,7 @@ theorem Placed.instruction (h : Placed plan E base t width) (hi : i < t.count)
   exact ⟨h.code i hi, h.planAt i hi⟩
 
 /-- A call is checked at its own PC. Its child may live in a different unit. -/
-structure Direct (base : BitVec 64) (t : Text) (i : Nat) (imm : BitVec 26)
+structure Direct (base : BitVec 64) (t : Listing.Text) (i : Nat) (imm : BitVec 26)
     (target : BitVec 64) : Prop where
   fits : i + 1 < t.count
   op : t.op i = .bl imm
@@ -75,7 +75,7 @@ def AddressPair.target (a : AddressPair) (atPC : BitVec 64) : BitVec 64 :=
   (atPC &&& 0xfffffffffffff000#64) + ((a.hi +++ a.lo).signExtend 64 <<< 12) +
     a.offset.zeroExtend 64
 
-structure AddressPair.At (a : AddressPair) (base : BitVec 64) (t : Text) (i : Nat)
+structure AddressPair.At (a : AddressPair) (base : BitVec 64) (t : Listing.Text) (i : Nat)
     (addr : BitVec 64) : Prop where
   fits : i + 1 < t.count
   gpr : a.reg ≠ 31#5

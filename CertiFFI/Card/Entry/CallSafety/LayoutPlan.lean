@@ -7,31 +7,31 @@ namespace CertiFFI.Card.Entry.CallSafety.Layout
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Listing
 set_option autoImplicit false
 
-variable (base : Text → BitVec 64) (width : Text → Nat → Nat)
+variable (base : Listing.Text → BitVec 64) (width : Listing.Text → Nat → Nat)
 
-def startVA (t : Text) := (base t + t.entry).toNat
+def startVA (t : Listing.Text) := (base t + t.entry).toNat
 
 /-- Loaded ranges consist of whole aligned words below the user limit.
 The base is a relocation bias and may wrap when the entry is added. -/
-def live (t : Text) := decide (0 < t.count ∧ startVA base t % 4 = 0 ∧
+def live (t : Listing.Text) := decide (0 < t.count ∧ startVA base t % 4 = 0 ∧
   startVA base t + 4 * t.count ≤ 2^55)
 
-def separated (a b : Text) := decide
+def separated (a b : Listing.Text) := decide
   (startVA base a + 4*a.count ≤ startVA base b ∨ startVA base b + 4*b.count ≤ startVA base a)
 
-def fits : List Text → Bool
+def fits : List Listing.Text → Bool
   | [] => true
   | t :: ts => live base t && ts.all (separated base t) && fits ts
 
 /-- Only aligned instruction starts select a row. -/
-def plan : List Text → AccessPlan
+def plan : List Listing.Text → AccessPlan
   | [] => fun _ => none
   | t :: ts => fun q =>
     let k := (q.toNat - startVA base t) / 4
     if k < t.count ∧ q = pc (base t) t k then some (t.op k, width t k)
     else plan ts q
 
-variable {base width} {ts : List Text} {t : Text}
+variable {base width} {ts : List Listing.Text} {t : Listing.Text}
 
 theorem extent (ok : fits base ts = true) (mem : t ∈ ts) :
     0 < t.count ∧ startVA base t % 4 = 0 ∧ startVA base t + 4*t.count ≤ 2^55 := by
@@ -72,7 +72,7 @@ theorem selected (ok : fits base ts = true) (mem : t ∈ ts) (i : Nat) (hi : i <
 
 /-- A single listing check gives both instruction validity and strictly
 positive alignment. Instruction-specific access rules remain separate. -/
-def rowsOK (t : Text) (w : Nat → Nat) :=
+def rowsOK (t : Listing.Text) (w : Nat → Nat) :=
   (List.range t.count).all fun i => t.check i && decide (0 < w i)
 
 theorem placed {E : Region.Env} (ok : fits base ts = true) (mem : t ∈ ts)
