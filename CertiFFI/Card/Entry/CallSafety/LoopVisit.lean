@@ -51,7 +51,7 @@ structure Here (i : Nat) (t : StateSnap) (u : State) : Prop where
 
 variable {d} {i : Nat} {t : StateSnap} {u : State}
 
-def Here.reached (h : d.Here i t u) : Prefix d.E (d.cost i) d.pc d.entry t u :=
+theorem Here.reached (h : d.Here i t u) : Prefix d.E (d.cost i) d.pc d.entry t u :=
   ⟨h.run.toSysRun, h.cursor, h.snap⟩
 
 def Here.call (h : d.Here i t u) :=
@@ -132,6 +132,30 @@ theorem join (d : Schedule) (positive : 0 < d.row.count) (body : d.Steps) : d.Do
   · subst j
     exact ⟨t,u,h,src,dst,out,v⟩
   exact seen j (by omega)
+
+/-- When the guard skips the loop, count only the prefix through the
+guard. There are then no obligations for a call or a final latch. -/
+def Schedule.duration (d : Schedule) (skip : Nat) : Nat :=
+  if d.row.count = 0 then skip else d.total
+
+structure Schedule.Guarded (d : Schedule) (skip : Nat) : Prop where
+  seen : ∀ i < d.row.count, d.Seen i
+  exit : ∃ z, Run d.E (d.duration skip) d.entry z ∧ At d.E d.finish z ∧ d.result z ∧
+    Recorded d.plan d.E d.scope (d.duration skip) d.entry z
+
+theorem guarded (d : Schedule) (skip : Nat)
+    (zero : d.row.count = 0 → ∃ z, Run d.E skip d.entry z ∧ At d.E d.finish z ∧
+      d.result z ∧ Recorded d.plan d.E d.scope skip d.entry z)
+    (body : 0 < d.row.count → d.Steps) : d.Guarded skip := by
+  by_cases eq : d.row.count = 0
+  · refine ⟨fun i hi => by omega, ?_⟩
+    rw [Schedule.duration, if_pos eq]
+    exact zero eq
+  · have pos := Nat.pos_of_ne_zero eq
+    have h := join d pos (body pos)
+    refine ⟨h.seen, ?_⟩
+    rw [Schedule.duration, if_neg eq]
+    exact h.exit
 
 end CertiFFI.Card.Entry.CallSafety.LoopVisit
 end
