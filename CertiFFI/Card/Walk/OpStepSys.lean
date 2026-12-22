@@ -132,7 +132,7 @@ private theorem patch_bytes_of_store {va : BitVec 64} {n : Nat} {v : BitVec (n *
     exact hView q hq
 
 /-- `stp Xt, Xt2, [Xn|SP], #imm` (64-bit post-index, 8-byte aligned, any base `Rn`). -/
-theorem stepStpPost {E : Env} (good : E.Safe) (det : CodeDet E.code)
+theorem stepStpPostTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
@@ -147,7 +147,7 @@ theorem stepStpPost {E : Env} (good : E.Safe) (det : CodeDet E.code)
     (hsp : stackOK sp x.Rn)
     (wr : WriteNormalOK E s₀ b 16)
     (al : Mem.Store.isAligned b 8 = true) :
-    Contract E pc nextPC (atState s₀ g sp fl V)
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
       (atState s₀
         (if x.Rn.toNat ≠ 31 then g.setIfInBounds x.Rn.toNat (b + LoadStore.StpPost.offset x) else g)
         (if x.Rn.toNat = 31 then b + LoadStore.StpPost.offset x else sp)
@@ -179,12 +179,37 @@ theorem stepStpPost {E : Env} (good : E.Safe) (det : CodeDet E.code)
   have hp : t.regs._PC = nextPC := by rw [post.pc, atPC, hnext]
   obtain ⟨run, hAt'⟩ := stepWrite good mem nextMem atPC cur' hw post.cycle hp
     post.extra post.vec post.frame (by rw [hva, h16]; exact wr.inW)
-  refine ⟨1, t, run, hAt', hSt.1.trans run.walk, ?_, ?_,
+  refine ⟨t, .succ post.cycle (.zero _), run, hAt', hSt.1.trans run.walk, ?_, ?_,
     flagsMatch_of_eq hSt.2.2.2.1 post.flags.1 post.flags.2.1 post.flags.2.2.1 post.flags.2.2.2, ?_⟩
   · rw [post.gpr, hva, hSt.2.1]
   · rw [post.sp, hva, hSt.2.2.1]
   · exact patch_bytes_of_store wr.access.low hSt.2.2.2.2 (fun j hj => by have hb := post.bytes j (by rw [h16]; exact hj); rw [hva, hsd1, hsd2] at hb; exact hb)
       (fun q hlo hnot => by have hf := post.frame q hlo (by rw [hva, h16]; exact hnot); exact hf)
+
+theorem stepStpPost {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : LoadStore.StpPost.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some LoadStore.StpPost.form)
+    (enc : LoadStore.StpPost.encode x = w)
+    (sf : x.sf = 1#1) (ov : LoadStore.StpPost.ovST x = false)
+    (addr : baseOf g sp x.Rn = b)
+    (hsp : stackOK sp x.Rn)
+    (wr : WriteNormalOK E s₀ b 16)
+    (al : Mem.Store.isAligned b 8 = true) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀
+        (if x.Rn.toNat ≠ 31 then g.setIfInBounds x.Rn.toNat (b + LoadStore.StpPost.offset x) else g)
+        (if x.Rn.toNat = 31 then b + LoadStore.StpPost.offset x else sp)
+        fl
+        (patch V b 16 (fun j =>
+          (KitStp.stpLE (storeData 64 x.Rt (KitL1.onGpr g))
+            (storeData 64 x.Rt2 (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+  Timed.forget (stepStpPostTimed good det x mem nextMem hw nr hnext cf enc sf ov addr hsp wr al)
 
 /-- `sb` (`0xD50330FF`) inside a `SysContract` block (no `Continues` needed). -/
 theorem stepSbSys {E : Env} (good : E.Safe) (det : CodeDet E.code)

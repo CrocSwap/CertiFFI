@@ -138,10 +138,28 @@ class WalkGenEncodingTests(unittest.TestCase):
         self.assertIn("Timed 2 E", lean)
         self.assertIn("stepLdpXTimed ", lean)
         self.assertIn("stepSubsImmTimed ", lean)
-        self.assertIn("Timed.seq s_0 s_1", lean)
+        self.assertIn("Timed.prefixOfSteps", lean)
         self.assertIn("Timed.forget (block0Timed ", lean)
         self.assertIn("theorem block0 ", lean)
 
+
+    def test_segmented_prefix(self):
+        from walk_gen.emit_block import render_blocks
+        from walk_gen.encodings import Row
+        from walk_gen.render import EmitConfig, Span
+
+        cfg = EmitConfig(ns="Test.Gen", import_prefix="Test.Gen")
+        span = Span("Long", "long", 100, 100, "T", "t", "")
+        rows = [Row(0xF100051F, "subsImm", (1, 31, 8, 1, 0), "next", (i+1,))
+                for i in range(99)]
+        rows.append(Row(0xD65F03C0, "ret", (30,), "indirect", ()))
+        lean = render_blocks(cfg, span, 0, rows)
+        self.assertGreater(lean.count("private theorem block0_step"), 1)
+        self.assertEqual(lean.count("stepSubsImmTimed "), 99)
+        self.assertEqual(lean.count("theorem block0Prefix "), 1)
+        self.assertIn("(hb : j ≤ 99)", lean)
+        self.assertIn("Timed 99 E", lean)
+        self.assertIn("Timed.forget (block0Timed ", lean)
 
     def test_emit_block_straight_and_loop(self):
         from walk_gen.emit_block import can_emit_blocks, render_blocks, split_basic_blocks
@@ -165,8 +183,10 @@ class WalkGenEncodingTests(unittest.TestCase):
         self.assertIn("theorem block0 ", lean)
         self.assertIn("theorem block1_taken ", lean)
         self.assertIn("theorem block1_fall ", lean)
-        self.assertIn("stepLdpW ", lean)
-        self.assertIn("stepSubsImm ", lean)
+        self.assertIn("stepLdpWTimed ", lean)
+        self.assertIn("stepSubsImmTimed ", lean)
+        self.assertIn("theorem block1Prefix ", lean)
+        self.assertIn("Contract.seq (Timed.forget (block1Timed ", lean)
         self.assertIn("stepBcond ", lean)
         # Rule 10: emitted Lean must never contain banned tactics or trust escapes.
         import re
@@ -234,7 +254,7 @@ class WalkGenEncodingTests(unittest.TestCase):
         self.assertIn("stepMsrImmDitSys ", lean)
         self.assertIn("stepMsrImmSsbsSys ", lean)
         self.assertIn("stepSbSys ", lean)
-        self.assertIn("stepStpPost ", lean)
+        self.assertIn("stepStpPostTimed ", lean)
         self.assertIn("stepMsrDitSys ", lean)
         for tok in ("bv_decide", "native_decide", "ofReduceBool", "sorry", "admit", "unsafe", "axiom"):
             self.assertIsNone(re.search(rf"\b{re.escape(tok)}\b", lean))

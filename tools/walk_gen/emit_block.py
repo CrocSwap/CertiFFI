@@ -1013,6 +1013,10 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
             return lines
 
         timed_ops = {
+            "stepMadd", "stepUmulh", "stepAndsShift", "stepBfm", "stepBic", "stepEorImm",
+            "stepEorReg", "stepExtr", "stepLsrv", "stepOrrImm", "stepAdrp", "stepLdpPost",
+            "stepStpPre", "stepLdpW", "stepStpWHalf", "stepLdrPostNormal", "stepLdrbPost",
+            "stepLdrbU", "stepLdur", "stepStpPost", "stepStrPost", "stepStrbPost",
             "stepLdpX", "stepOrr", "stepSubsImm", "stepCsinc",
             "stepMovk", "stepAddsShift", "stepSbc", "stepSbfm",
             "stepMovz", "stepAddsImm", "stepUbfm",
@@ -1025,11 +1029,65 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
         supported = bool(steps_info) and all(
             _fmt_term(info, i).split()[0] in timed_ops for i, info, _, _ in steps_info
         )
-        # Keep the prefix witnesses available for a single fall-through block ending at RET.
-        leaf = blk.start == 0 and blk.end == len(rows) - 1 and blk.kind == "fall"
-        SEG_LIMIT = 96 if supported and leaf else 32
+        SEG_LIMIT = 24
+        # Segment proofs, not the state index. Each segment proves exactly
+        # one cycle at any of its indices. prefixOfSteps then joins arbitrary
+        # prefixes, including those straddling one or more segment boundaries.
+        timed = supported and not is_sys_blk
+        n = len(steps_info)
+        if timed:
+            c_ty = "Timed 1"
+            state = f"block{k}State s₀ {base_args}"
+            initial = _fmt_st(steps_info[0][2])
+            pc = f"(fun i => pcAt base ({blk.start} + i))"
+            params = [
+                f"    {base_binders}",
+                f"    (hCode : CodeAt E base) (hOk : Block{k}Ok E s₀ {base_args})",
+            ]
+            bind = "(E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)"
+            args = f"E good det s₀ {base_args} hCode hOk"
+            body.append(f"def block{k}State (s₀ : State) {base_binders} : Nat → State → Prop")
+            for j, (_, _, _, post) in enumerate(steps_info, 1):
+                body.append(f"  | {j} => {_fmt_st(post)}")
+            body.extend([f"  | _ => {initial}", ""])
+            dispatch = []
+            for off in range(0, n, SEG_LIMIT):
+                stop = min(off + SEG_LIMIT, n)
+                name = f"block{k}_step{off}"
+                body.extend([
+                    f"private theorem {name} {bind}", *params,
+                    f"    (i : Nat) (lo : {off} ≤ i) (hi : i < {stop}) :",
+                    f"    Timed 1 E (pcAt base ({blk.start} + i)) (pcAt base ({blk.start} + (i+1)))",
+                    f"      ({state} i) ({state} (i+1)) := by",
+                ])
+                for j in range(off, stop):
+                    i, info, pre, post = steps_info[j]
+                    body.extend([
+                        f"  by_cases h{j} : i = {j}",
+                        f"  · subst i",
+                        f"    exact (show Timed 1 E (pcAt base {i}) (pcAt base {i+1})",
+                        f"      {_fmt_st(pre)} {_fmt_st(post)} from {_fmt_term(info, i)})",
+                    ])
+                body.extend(["  omega", ""])
+                dispatch.extend([
+                    f"  by_cases h{stop} : i < {stop}",
+                    f"  · exact {name} {args} i (by omega) h{stop}",
+                ])
+            body.extend([
+                f"theorem block{k}Prefix {bind}", *params,
+                f"    (j : Nat) (hj : 0 < j) (hb : j ≤ {n}) :",
+                f"    Timed j E (pcAt base {blk.start}) (pcAt base ({blk.start} + j))",
+                f"      {initial} ({state} j) := by",
+                f"  refine Timed.prefixOfSteps {pc} ({state}) ?_ j hb",
+                "  intro i hi", *dispatch, "  omega", "",
+                f"theorem block{k}Timed {bind}", *params[:-1], params[-1] + " :",
+                f"    Timed {n} E (pcAt base {blk.start}) (pcAt base {body_end})",
+                f"      {initial} {_fmt_st(steps_info[-1][3])} :=",
+                f"  block{k}Prefix {args} {n} (by decide) (by decide)", "",
+            ])
+            c_ty = "Contract"
         seg_calls: Optional[List[str]] = None
-        if len(steps_info) > SEG_LIMIT:
+        if not timed and len(steps_info) > SEG_LIMIT:
             seg_calls = []
             for seg_idx, off in enumerate(range(0, len(steps_info), SEG_LIMIT)):
                 chunk = steps_info[off:off + SEG_LIMIT]
@@ -1049,6 +1107,11 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
                 seg_calls.append(f"{seg_name} E good det s₀ {base_args} hCode hOk")
 
         def _emit_chain(final_step_code: Optional[str] = None) -> List[str]:
+            if timed:
+                proof = f"Timed.forget (block{k}Timed {args})"
+                if final_step_code is not None:
+                    proof = f"Contract.seq ({proof}) ({final_step_code})"
+                return [f"  exact {proof}"]
             if seg_calls is not None:
                 lines: List[str] = []
                 prev_c: Optional[str] = None
@@ -1102,50 +1165,15 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
                     "",
                 ])
             else:
-                # Keep exact cycle counts when every instruction has a Timed proof.
-                timed = supported and seg_calls is None
-                if timed:
-                    c_ty, c_seq = "Timed 1", "Timed.seq"
-                def block_header(suffix, contract):
-                    return [
-                        f"theorem block{k}{suffix} (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)",
-                        f"    {base_binders}",
-                        f"    (hCode : CodeAt E base) (hOk : Block{k}Ok E s₀ {base_args}) :",
-                        f"    {contract} E (pcAt base {blk.start}) (pcAt base {blk.end})",
-                        f"      (atState s₀ g sp {fl_init_term} V) (atSnap s₀ (block{k}_out {base_args})) := by",
-                    ]
-                if timed:
-                    n = len(steps_info)
-                    # Retain the symbolic snapshot at each prefix for two-run proofs.
-                    body.append(f"def block{k}State (s₀ : State) {base_binders} : Nat → State → Prop")
-                    for j, (_, _, _, post) in enumerate(steps_info, 1):
-                        body.append(f"  | {j} => {_fmt_st(post)}")
-                    body.extend([
-                        f"  | _ => (atState s₀ g sp {fl_init_term} V)",
-                        "",
-                        f"theorem block{k}Prefix (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)",
-                        f"    {base_binders}",
-                        f"    (hCode : CodeAt E base) (hOk : Block{k}Ok E s₀ {base_args})",
-                        f"    (j : Nat) (hj : 0 < j) (hb : j ≤ {n}) :",
-                        f"    Timed j E (pcAt base {blk.start}) (pcAt base ({blk.start} + j))",
-                        f"      (atState s₀ g sp {fl_init_term} V) (block{k}State s₀ {base_args} j) := by",
-                        *_emit_chain()[:-1],
-                    ])
-                    for j in range(1, n + 1):
-                        proof = "s_0" if j == 1 else f"c_{j-1}"
-                        body.append(f"  by_cases h{j} : j = {j}")
-                        body.append(f"  · subst j; exact {proof}")
-                    body.extend(["  omega", ""])
-                    body.extend(block_header("Timed", f"Timed {n}"))
-                    body.append(f"  exact block{k}Prefix E good det s₀ {base_args} hCode hOk {n} (by decide) (by decide)")
-                    body.append("")
-                body.append(f"/-- Machine-side `Region.Contract` for straight-line basic block {k} (`[{blk.start} .. {blk.end})`). -/")
-                body.extend(block_header("", "Contract"))
-                if timed:
-                    body.append(f"  exact Timed.forget (block{k}Timed E good det s₀ {base_args} hCode hOk)")
-                else:
-                    body.extend(_emit_chain())
-                body.append("")
+                body.extend([
+                    f"/-- Machine-side contract for straight-line block {k}. -/",
+                    f"theorem block{k} (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)",
+                    f"    {base_binders}",
+                    f"    (hCode : CodeAt E base) (hOk : Block{k}Ok E s₀ {base_args}) :",
+                    f"    Contract E (pcAt base {blk.start}) (pcAt base {blk.end})",
+                    f"      (atState s₀ g sp {fl_init_term} V) (atSnap s₀ (block{k}_out {base_args})) := by",
+                    *_emit_chain(), "",
+                ])
         elif blk.kind == "jump":
             assert blk.branch_target is not None
             bi = blk.end - 1
