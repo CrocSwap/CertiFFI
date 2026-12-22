@@ -20,7 +20,7 @@ variable {plan : AccessPlan} {E : Env} {P : VA → Prop} {base : VA}
 
 def edgeOK (text : Listing.Text) (i target : Nat) (imm : BitVec 19) :=
   decide (i+1 < text.count ∧ target < text.count ∧
-    Table.destination (BitVec.ofNat 64 (4*i)) imm = BitVec.ofNat 64 (4*target)) &&
+    Table.destination (BitVec.ofNat 64 (4 * i)) imm = BitVec.ofNat 64 (4 * target)) &&
     wordContinuesOk (text.words i) &&
     decide ((text.words i).extractLsb' 12 20 ≠ 0xD69F0#20)
 
