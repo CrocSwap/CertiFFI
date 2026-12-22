@@ -3,9 +3,10 @@
 import argparse
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from call_safety import TEN, calls, inventory, load, predecessors, require
+from call_safety import GEN, emit_context, stage, TEN, calls, inventory, load, predecessors, require
 
 
 def rejects(fn, reason):
@@ -20,6 +21,22 @@ def rejects(fn, reason):
 def check(elf):
     functions, specs = load(elf)
     data = inventory(functions, specs)
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        name = GEN + "Context.lean"
+        files = {name: emit_context(specs)}
+        a = stage(root / "a", files)
+        require(a == stage(root / "b", files) and (root / "a" / name).read_text() == files[name],
+                "staged source drift")
+        try:
+            stage(root / "a", files)
+        except FileExistsError:
+            pass
+        else:
+            raise AssertionError("overwrote existing stage")
+        rejects(lambda: stage(root / "c", {**files, GEN + "../Z.lean": ""}), "invalid generated")
+        rejects(lambda: stage(root / "c", {**files, GEN + "context.lean": ""}), "duplicate generated")
+        require(not (root / "c").exists(), "partial stage")
     edges = data["edges"]
     require((len(data["entry"]), len(edges), sum(c in data["entry"] for c, _ in edges))
             == (37, 305, 303), "entry closure drift")

@@ -120,12 +120,94 @@ def inventory(functions, specs, selectors=TEN):
                 children=children, required=required)
 
 
+def emit_context(specs):
+    """Use the existing verified text objects, never copy addresses from the ELF."""
+    from walk_gen.ct0 import _camel_name
+    names = [_camel_name(s.symbol) for s in specs]
+    require(names and len(set(names)) == len(names), "ambiguous listing")
+    namespace = PROGRAM.kernel + ".CallSafety.Gen"
+    imports = "".join(f"public import {PROGRAM.gen}.{name}\n" for name in names)
+    branches = "".join(f"  | {i} => some {PROGRAM.gen}.{name}.listing\n"
+                       for i, name in enumerate(names))
+    return f"""/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Entry.CallSafety.Assembly
+public import {PROGRAM.card}.SharedPlacement
+{imports}
+@[expose] public noncomputable section
+namespace {namespace}
+open CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk
+open {PROGRAM.card}
+set_option autoImplicit false
+
+def symbol : Nat → Option Listing.Text
+{branches}  | _ => none
+
+def locate (j : Nat) : BitVec 64 :=
+  match symbol j with
+  | some t => Shared.base t + t.entry
+  | none => 0
+
+def firstRow := Shared.layout.rodataBase + BitVec.ofNat 64 (Shared.layout.gTableOff + 72)
+
+def context (values : Nat → BitVec 64) (active : Nat → Prop) : Assembly.Context where
+  locate := locate
+  globals := fun j => if j = 32 then firstRow else 0
+  values := values
+  active := active
+
+/-- Only registered IDs and the declared table root may occur in this trial. -/
+def declared (r : Rows.Row) :=
+  (symbol r.caller).isSome ∧ (symbol r.target).isSome ∧
+  (∀ a ∈ r.args, a.source = .root → a.root ≤ 32) ∧
+  (∀ w ∈ r.windows, w.root ≤ 32)
+
+theorem located {{j : Nat}} {{t : Listing.Text}} (h : symbol j = some t) :
+    locate j = Shared.base t + t.entry := by
+  simp only [locate, h]
+
+end {namespace}
+end
+"""
+
+
+GEN = PROGRAM.kernel.replace(".", "/") + "/CallSafety/Gen/"
+
+
+def stage(out, files):
+    """Stage only beneath a fresh directory. Return a deterministic digest list."""
+    import hashlib
+    require(out.absolute() == out.resolve(), "linked output directory")
+    paths = []
+    seen = set()
+    for name, text in sorted(files.items()):
+        path = Path(name)
+        require(name == str(path) and str(path.parent) + "/" == GEN and
+                path.suffix == ".lean" and path.stem.isascii() and path.stem.isidentifier(),
+                "invalid generated module")
+        require(name.casefold() not in seen, "duplicate generated module")
+        seen.add(name.casefold())
+        paths.append((path, text.encode("utf-8")))
+    out.mkdir(parents=True, exist_ok=False)
+    for path, body in paths:
+        dest = out / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open("xb") as f:
+            f.write(body)
+    return "".join(f"{hashlib.sha256(body).hexdigest()}  {path}\n" for path, body in paths)
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     cli.add_argument("--elf", required=True, type=Path)
+    cli.add_argument("--out-dir", type=Path, help="stage Lean sources and print their SHA-256 manifest")
     args = cli.parse_args()
     functions, specs = load(args.elf)
     census = inventory(functions, specs)
+    if args.out_dir:
+        module = GEN + "Context.lean"
+        print(stage(args.out_dir, {module: emit_context(specs)}), end="")
+        return
     print("caller_id\tcaller\tword\ttarget_id\ttarget\tresume_word\tobligation")
     for key in sorted(census["required"]):
         caller, word = key
