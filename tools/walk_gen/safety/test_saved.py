@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Synthetic AArch64 paths. No particular binary or symbol is assumed."""
+import unittest
+
+from ..encodings import Row
+from .saved import Binding, analyze
+from .transfer import trace
+
+
+def op(tag, *fields):
+    return Row(0, tag, fields, "next", ())
+
+
+SAVE = op("stpPre", 1, 124, 30, 31, 29)
+LOAD = op("ldpPost", 1, 4, 30, 31, 29)
+RET = op("ret", 30)
+BL = op("bl", 4)
+
+
+def plan(*rows, frame=32, keeps=(), preserved=(31,)):
+    calls = {i: preserved for i, row in enumerate(rows) if row.tag == "bl"}
+    return analyze(rows, trace(rows, calls=calls), calls=calls, frame=frame, keeps=keeps)
+
+
+class SavedTests(unittest.TestCase):
+    def test_pair_restore_and_link(self):
+        p = plan(SAVE, BL, LOAD, RET, keeps=(29,))
+        self.assertFalse(p.gaps)
+        self.assertIn(Binding(30, off=-24), p.before[2])
+        self.assertNotIn(Binding(30, reg=30), p.before[2])
+        self.assertEqual(p.inferred, {29, 30})
+        self.assertEqual([n.off for n in p.needs if n.kind == "preserve"], [-32, -24])
+
+    def test_caller_saved_and_clobbered(self):
+        self.assertIn(2, plan(RET, frame=0).inferred)
+        p = plan(SAVE, BL, LOAD, RET, keeps=(2,), preserved=(2, 31))
+        self.assertFalse(p.gaps)
+        self.assertEqual(plan(SAVE, BL, LOAD, RET, keeps=(2,)).gaps[0].src, 2)
+        self.assertTrue(plan(BL, RET, frame=0, preserved=(30,31)).gaps)
+
+    def test_partial_overlap(self):
+        p = plan(SAVE, op("strbU", 9, 31, 1), BL, LOAD, RET)
+        self.assertEqual([(n.word,n.kind,n.src) for n in p.gaps], [(1,"overlap",30)])
+
+    def test_split_frame_single(self):
+        p = plan(SAVE, op("subImm",1,31,31,48,0), op("strU",1,2,31,19),
+                 BL, op("ldrU",1,2,31,19), op("addImm",1,31,31,48,0),
+                 LOAD, RET, frame=80, keeps=(19,))
+        self.assertFalse(p.gaps)
+        self.assertIn(Binding(19,off=-64),p.before[3])
+        self.assertNotIn(Binding(19,off=-64),p.after[5])
+
+    def test_width_and_depth(self):
+        self.assertEqual(plan(SAVE, LOAD, RET, frame=16).gaps[0].kind,"stack")
+        p = plan(op("orr",0,0,2,0,31,2),RET,frame=0,keeps=(2,))
+        self.assertEqual(p.gaps[0].src,2)
+
+    def test_alias_requires_preservation(self):
+        p = plan(SAVE,op("strU",1,0,1,2),BL,LOAD,RET)
+        self.assertEqual([n.window()["span"]["off"] for n in p.needs
+                          if n.kind == "preserve" and n.word==1],[-32,-24])
