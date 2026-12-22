@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0FeCmovChecks
+public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeCmovBlocks
 
 
 /-! Execution and memory views for the FeCmov leaf. -/

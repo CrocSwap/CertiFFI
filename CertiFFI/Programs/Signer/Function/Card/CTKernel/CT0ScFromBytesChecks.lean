@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0PairViews
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtScFromBytesCT1
-public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtScFromBytesBlocks
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0LeafForms
 
 
 /-! Static decode and register checks for the ScFromBytes leaf. -/
@@ -49,6 +49,18 @@ def leaf (out : BitVec 64) : Shape := ⟨listing,40,mask,load,store,fun k => som
 
 variable (out : BitVec 64)
 
+local instance (k : Nat) : Decidable (load k ∨ store k) := by
+  unfold load store
+  infer_instance
+
+private def memory (k : Nat) := decide (load k ∨ store k)
+
+private theorem isMem {k : Nat} (h : load k ∨ store k) : memory k = true :=
+  decide_eq_true h
+
+private theorem isReg {k : Nat} (hl : ¬ load k) (hs : ¬ store k) : memory k = false :=
+  decide_eq_false (not_or.mpr ⟨hl,hs⟩)
+
 theorem checked : (leaf out).Checked := by
   constructor
   · rfl
@@ -79,183 +91,31 @@ theorem checked : (leaf out).Checked := by
     unfold store at hs
     exact valid ⟨k,hk⟩ (by simp; omega) (by simp; omega) (by simp; omega) (by simp; omega)
 
-private def memClear (k : Nat) : Prop :=
-  FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (words k)
-private def regClear (k : Nat) : Prop :=
-  FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ (walkLocs ++ g4Locs)) (words k)
+private def accepted (k : Nat) := CT0LeafForms.accepts (memory k) (words k)
 
-private theorem clear1 : memClear 1 :=
-  formAvoidsOkPL_mem (by decide +kernel) (by decide +kernel) (by decide +kernel)
-
-private theorem clear18 : memClear 18 :=
-  formAvoidsOkPL_mem (by decide +kernel) (by decide +kernel) (by decide +kernel)
-
-private theorem clear35 : memClear 35 :=
-  formAvoidsOkPL_mem (by decide +kernel) (by decide +kernel) (by decide +kernel)
-
-private theorem clear39 : memClear 39 :=
-  formAvoidsOkPL_mem (by decide +kernel) (by decide +kernel) (by decide +kernel)
-
-private theorem clear0 : regClear 0 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear2 : regClear 2 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear3 : regClear 3 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear4 : regClear 4 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear5 : regClear 5 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear6 : regClear 6 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear7 : regClear 7 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear8 : regClear 8 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear9 : regClear 9 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear10 : regClear 10 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear11 : regClear 11 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear12 : regClear 12 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear13 : regClear 13 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear14 : regClear 14 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear15 : regClear 15 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear16 : regClear 16 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear17 : regClear 17 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear19 : regClear 19 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear20 : regClear 20 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear21 : regClear 21 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear22 : regClear 22 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear23 : regClear 23 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear24 : regClear 24 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear25 : regClear 25 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear26 : regClear 26 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear27 : regClear 27 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear28 : regClear 28 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear29 : regClear 29 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear30 : regClear 30 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear31 : regClear 31 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear32 : regClear 32 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear33 : regClear 33 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear34 : regClear 34 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear36 : regClear 36 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear37 : regClear 37 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
-
-private theorem clear38 : regClear 38 :=
-  formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))
+private theorem span : CT0LeafForms.Span accepted 0 40 := by
+  refine CT0LeafForms.Span.join 12 (CT0LeafForms.Span.ofAll (by decide +kernel)) ?_
+  refine CT0LeafForms.Span.join 24 (CT0LeafForms.Span.ofAll (by decide +kernel)) ?_
+  refine CT0LeafForms.Span.join 36 (CT0LeafForms.Span.ofAll (by decide +kernel)) ?_
+  exact CT0LeafForms.Span.ofAll (by decide +kernel)
 
 theorem safe : (leaf out).Safe := by
   constructor
   · intro k h
-    rcases h with (rfl|rfl) | (rfl|rfl)
-    · exact clear1
-    · exact clear18
-    · exact clear35
-    · exact clear39
+    have m := isMem (k := k) h
+    have bound : k < 40 := by
+      change load k ∨ store k at h
+      unfold load store at h
+      omega
+    have ok := span k (Nat.zero_le _) bound
+    unfold accepted at ok
+    rw [m] at ok
+    exact CT0LeafForms.mem ok
   · intro k hk hl hs
-    change k < 40 at hk
-    change ¬ load k at hl
-    change ¬ store k at hs
-    unfold load at hl
-    unfold store at hs
-    have h : k = 0 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 ∨ k = 10 ∨ k = 11 ∨ k = 12 ∨ k = 13 ∨ k = 14 ∨ k = 15 ∨ k = 16 ∨ k = 17 ∨ k = 19 ∨ k = 20 ∨ k = 21 ∨ k = 22 ∨ k = 23 ∨ k = 24 ∨ k = 25 ∨ k = 26 ∨ k = 27 ∨ k = 28 ∨ k = 29 ∨ k = 30 ∨ k = 31 ∨ k = 32 ∨ k = 33 ∨ k = 34 ∨ k = 36 ∨ k = 37 ∨ k = 38 := by omega
-    rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
-    · exact clear0
-    · exact clear2
-    · exact clear3
-    · exact clear4
-    · exact clear5
-    · exact clear6
-    · exact clear7
-    · exact clear8
-    · exact clear9
-    · exact clear10
-    · exact clear11
-    · exact clear12
-    · exact clear13
-    · exact clear14
-    · exact clear15
-    · exact clear16
-    · exact clear17
-    · exact clear19
-    · exact clear20
-    · exact clear21
-    · exact clear22
-    · exact clear23
-    · exact clear24
-    · exact clear25
-    · exact clear26
-    · exact clear27
-    · exact clear28
-    · exact clear29
-    · exact clear30
-    · exact clear31
-    · exact clear32
-    · exact clear33
-    · exact clear34
-    · exact clear36
-    · exact clear37
-    · exact clear38
+    have ok := span k (Nat.zero_le _) hk
+    unfold accepted at ok
+    rw [isReg (k := k) hl hs] at ok
+    exact CT0LeafForms.reg ok
   · intro k h
     rcases h with rfl|rfl <;> dsimp only [leaf, Shape.ld, Shape.st] <;> decide +kernel
   · intro k h

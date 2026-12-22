@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScAddChecks
+public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtScAddBlocks
 
 
 /-! Execution and memory views for the ScAdd leaf. -/
