@@ -391,7 +391,10 @@ def render_route(table, plans, sched, sym):
             declarations.append(numbers("childId", [ids.get(fn.children.get(k), 0) for k in range(n)]))
             choices = [f"  | {j} => {table[ch].name}.listing" for ch, j in ids.items()]
             choices[-1] = f"  | _ => {table[callees[-1]].name}.listing"
-            declarations.append("def callee (k : Nat) : Text :=\n  match childId k with\n" + "\n".join(choices))
+            # Match a variable, so Lean can derive equations without first
+            # reducing the entire childId table at a symbolic program counter.
+            declarations.append("def calleeById : Nat → Text\n" + "\n".join(choices))
+            declarations.append("def callee (k : Nat) : Text := calleeById (childId k)")
     else:
         declarations.append("def callee (_ : Nat) : Text := listing")
     for retry in ([False, True] if sym == SIGN else [False]):

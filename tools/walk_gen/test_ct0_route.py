@@ -73,6 +73,19 @@ class TestRoutes(unittest.TestCase):
         self.assertIn("CtChild.listing", src["CtTestRoute"])
         self.assertIn("CT0Decode.span", src["CtTestDecode"])
 
+    def test_multi_child_dispatch(self):
+        data = fixture()
+        data["functions"].append({"name": "ct_other", "words": [{"word": RET}]})
+        words = data["functions"][0]["words"]
+        words[1:1] = [{"word": 0xAA0003E3} for _ in range(126)]
+        words.insert(-1, {"word": BL, "relocs": [
+            {"type": "R_AARCH64_CALL26", "target": "ct_other"}]})
+        src = render_routes(data)["CtTestRoute"]
+        self.assertIn("def calleeById : Nat → Text\n  | 0 => CtChild.listing\n"
+                      "  | _ => CtOther.listing", src)
+        self.assertIn("def callee (k : Nat) : Text := calleeById (childId k)", src)
+        self.assertNotIn("match childId", src)
+
     def test_call_checks(self):
         for target, word in (("unknown", BL), ("ct_child", 0x94000000), ("ct_test", BL)):
             data = fixture()
