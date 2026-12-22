@@ -32,7 +32,8 @@ theorem addSP (pc sp : Word) (rd : BitVec 5) (imm : BitVec 12) :
 
 theorem zeroX (rd : BitVec 5) :
     KitL1.moveWideG .MoveWideOp_Z ⟨1,0,0,rd⟩ g = 0#64 := by
-  rfl
+  change KitL1.moveWideG .MoveWideOp_Z ⟨1,0,0,0⟩ (Vector.replicate 31 0) = 0#64
+  decide +kernel
 
 theorem copyX (rm rd : BitVec 5) (hm : rm.toNat < 31) :
     (LogicalShift.result .LogicalOp_ORR false
