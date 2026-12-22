@@ -1,0 +1,221 @@
+# SPDX-License-Identifier: Apache-2.0
+"""ECDSA inputs for the call-safety trial. Decoded edges carry no proof credit."""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import joint
+from factsloc import Img, bl_target
+from walk_gen.encodings import decode
+from walk_gen.kernel_encodings import ALL_ENCODINGS
+from generate import INPUTS, PROGRAM, read_verified, require, unique
+
+# Trial selectors only. Recover the child and all intervening calls from the image.
+TEN = {
+    "ct_gej_to_affine": (11, 14, 18),
+    "ct_fe_inv": (7, 22, 122),
+    "ct_gej_double": (9, 13),
+    "ct_ecdsa_verify_key": (19,),
+    "ct_table_select": (21,),
+}
+
+
+def load(elf):
+    pins = json.loads((INPUTS / "recipe.json").read_text(), object_pairs_hook=unique)
+    img = Img(read_verified(elf, pins["sha256"]))
+    specs = joint.FIELD_ALL + joint.EC_SPECS + joint.ECDSA + joint.SCALAR + joint.SHA
+    require(len(specs) == len({s.symbol for s in specs}) == 40, "invalid ECDSA registry")
+    functions = []
+    for spec in specs:
+        pc, size, _ = img.sym(spec.symbol, func=True)
+        start, words = img.words(spec.symbol)
+        require(start == pc and pc % 4 == 0 and size == 4 * len(words) > 0,
+                f"invalid extent for {spec.symbol}")
+        functions.append(dict(va=pc, words=words))
+    return functions, specs
+
+
+def calls(functions):
+    """Map (zero-based registry ID, instruction index) to a target registry ID."""
+    starts = {f["va"]: i for i, f in enumerate(functions)}
+    require(len(starts) == len(functions), "duplicate entry PC")
+    ends = sorted((f["va"], f["va"] + 4 * len(f["words"])) for f in functions)
+    require(all(a[1] <= b[0] for a, b in zip(ends, ends[1:])), "overlapping symbols")
+    edges = {}
+    for caller, f in enumerate(functions):
+        for i, w in enumerate(f["words"]):
+            dst = bl_target(w, f["va"] + 4 * i)
+            if dst is not None:
+                require(dst in starts, f"unregistered BL target at {caller}/{i}")
+                require(i + 1 < len(f["words"]), f"missing resume at {caller}/{i}")
+                edges[caller, i] = starts[dst]
+    return edges
+
+
+def closure(edges, roots):
+    reached = set(roots)
+    pending = list(reached)
+    while pending:
+        caller = pending.pop()
+        for (owner, _), target in edges.items():
+            if owner == caller and target not in reached:
+                pending.append(target)
+                reached.add(target)
+    return reached
+
+
+def predecessors(symbol, words, sites):
+    """Reachable instructions on a path to any selector, including back edges."""
+    forward, reverse = {}, {}
+    for i, word in enumerate(words):
+        row = decode(symbol, i, word, encodings=ALL_ENCODINGS, allow_dit_sys=True)
+        if row.flow == "call":
+            succ = row.targets[1:]
+        elif row.tag == "ret":
+            succ = ()
+        else:
+            require(row.flow in ("next", "jump", "branch"), f"unsupported flow {symbol}/{i}")
+            succ = row.targets
+        forward[i] = succ
+        for j in succ:
+            reverse.setdefault(j, []).append(i)
+
+    def traverse(graph, starts):
+        pending, seen = list(starts), set()
+        while pending:
+            i = pending.pop()
+            if i not in seen:
+                require(0 <= i < len(words), f"bad successor {symbol}/{i}")
+                seen.add(i)
+                pending.extend(graph.get(i, ()))
+        return seen
+
+    live = traverse(forward, [0])
+    require(set(sites) <= live, f"unreachable selector in {symbol}")
+    return live & traverse(reverse, sites)
+
+
+def inventory(functions, specs, selectors=TEN):
+    """Static obligations only. Include calls from all possible predecessor paths."""
+    ids = {spec.symbol: i for i, spec in enumerate(specs)}
+    require(len(ids) == len(specs) == len(functions), "registry mismatch")
+    edges = calls(functions)
+    entry = closure(edges, [ids[PROGRAM.entry]])
+    selected = set()
+    prefix = set()
+    for symbol, sites in selectors.items():
+        require(symbol in ids and ids[symbol] in entry, f"missing trial caller {symbol}")
+        caller = ids[symbol]
+        require(sites and len(set(sites)) == len(sites), f"invalid selector for {symbol}")
+        for i in sites:
+            require(type(i) is int and (caller, i) in edges, f"not a BL: {symbol}/{i}")
+            selected.add((caller, i))
+        before = predecessors(symbol, functions[caller]["words"], sites)
+        prefix.update((caller, i) for i in before if (caller, i) in edges)
+    children = closure(edges, (edges[k] for k in prefix))
+    required = prefix | {k for k in edges if k[0] in children}
+    return dict(entry=entry, edges=edges, selected=selected, prefix=prefix,
+                children=children, required=required)
+
+
+def emit_context(specs):
+    """Use the existing verified text objects, never copy addresses from the ELF."""
+    from walk_gen.ct0 import _camel_name
+    names = [_camel_name(s.symbol) for s in specs]
+    require(names and len(set(names)) == len(names), "ambiguous listing")
+    namespace = PROGRAM.kernel + ".CallSafety.Gen"
+    imports = "".join(f"public import {PROGRAM.gen}.{name}\n" for name in names)
+    branches = "".join(f"  | {i} => some {PROGRAM.gen}.{name}.listing\n"
+                       for i, name in enumerate(names))
+    return f"""/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Entry.CallSafety.Assembly
+public import {PROGRAM.card}.SharedPlacement
+{imports}
+@[expose] public noncomputable section
+namespace {namespace}
+open CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk
+open {PROGRAM.card}
+set_option autoImplicit false
+
+def symbol : Nat → Option Listing.Text
+{branches}  | _ => none
+
+def locate (j : Nat) : BitVec 64 :=
+  match symbol j with
+  | some t => Shared.base t + t.entry
+  | none => 0
+
+def firstRow := Shared.layout.rodataBase + BitVec.ofNat 64 (Shared.layout.gTableOff + 72)
+
+def context (values : Nat → BitVec 64) (active : Nat → Prop) : Assembly.Context where
+  locate := locate
+  globals := fun j => if j = 32 then firstRow else 0
+  values := values
+  active := active
+
+/-- Only registered IDs and the declared table root may occur in this trial. -/
+def declared (r : Rows.Row) :=
+  (symbol r.caller).isSome ∧ (symbol r.target).isSome ∧
+  (∀ a ∈ r.args, a.source = .root → a.root ≤ 32) ∧
+  (∀ w ∈ r.windows, w.root ≤ 32)
+
+theorem located {{j : Nat}} {{t : Listing.Text}} (h : symbol j = some t) :
+    locate j = Shared.base t + t.entry := by
+  simp only [locate, h]
+
+end {namespace}
+end
+"""
+
+
+GEN = PROGRAM.kernel.replace(".", "/") + "/CallSafety/Gen/"
+
+
+def stage(out, files):
+    """Stage only beneath a fresh directory. Return a deterministic digest list."""
+    import hashlib
+    require(out.absolute() == out.resolve(), "linked output directory")
+    paths = []
+    seen = set()
+    for name, text in sorted(files.items()):
+        path = Path(name)
+        require(name == str(path) and str(path.parent) + "/" == GEN and
+                path.suffix == ".lean" and path.stem.isascii() and path.stem.isidentifier(),
+                "invalid generated module")
+        require(name.casefold() not in seen, "duplicate generated module")
+        seen.add(name.casefold())
+        paths.append((path, text.encode("utf-8")))
+    out.mkdir(parents=True, exist_ok=False)
+    for path, body in paths:
+        dest = out / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open("xb") as f:
+            f.write(body)
+    return "".join(f"{hashlib.sha256(body).hexdigest()}  {path}\n" for path, body in paths)
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    cli.add_argument("--elf", required=True, type=Path)
+    cli.add_argument("--out-dir", type=Path, help="stage Lean sources and print their SHA-256 manifest")
+    args = cli.parse_args()
+    functions, specs = load(args.elf)
+    census = inventory(functions, specs)
+    if args.out_dir:
+        module = GEN + "Context.lean"
+        print(stage(args.out_dir, {module: emit_context(specs)}), end="")
+        return
+    print("caller_id\tcaller\tword\ttarget_id\ttarget\tresume_word\tobligation")
+    for key in sorted(census["required"]):
+        caller, word = key
+        target = census["edges"][key]
+        role = "selected" if key in census["selected"] else (
+            "prefix" if key in census["prefix"] else "child")
+        print(caller, specs[caller].symbol, word, target, specs[target].symbol, word+1, role, sep="\t")
+
+
+if __name__ == "__main__":
+    main()
