@@ -90,3 +90,22 @@ class SavedTests(unittest.TestCase):
         self.assertEqual([g.src for g in run(-64, 33).gaps], [29])
         self.assertEqual([g.src for g in run(-24, 1).gaps], [30])
         self.assertIsNone(run(-64, 32, root=1).term)
+
+    def test_first_block(self):
+        from .saved import establish_block
+        from .versions import Effect, store
+        rows = (SAVE, BL, LOAD, RET)
+        p = plan(*rows)
+        access = trace(rows, calls={1: (31,)})[0].access
+        w = Effect(0, access, (store("V", "va", 16, "data"), "hva"))
+        args = dict(sp="spEq", gpr=lambda i: "g", writes=[w])
+        out = establish_block(p, 1, reg=lambda i, src, j: "rfl", **args)
+        self.assertFalse(out.gaps)
+        for j in (29, 30):
+            self.assertIn(f"storeReg (g) {j}#5", out.term)
+        fail = establish_block(p, 1, reg=lambda i, src, j: "rfl" if i or j != 30 else None,
+                               **args)
+        self.assertIsNone(fail.term)
+        self.assertEqual([g.src for g in fail.gaps], [30])
+        with self.assertRaises(ValueError):
+            establish_block(p, 2, reg=lambda *args: "rfl", **args)
