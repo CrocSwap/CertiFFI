@@ -52,6 +52,8 @@ class Plan:
     needs: tuple
     gaps: tuple
     inferred: frozenset
+    deltas: tuple
+    call_words: frozenset
 
 
 def _root(expr):
@@ -144,4 +146,83 @@ def analyze(rows, trace, *, calls, frame, keeps):
     if not exits:
         gaps.append(Need(len(after), "return", None, None, 0, "no reached return candidate"))
     inferred = frozenset.intersection(*exits) if exits else frozenset()
-    return Plan(tuple(before), tuple(after), tuple(needs), tuple(gaps), inferred)
+    deltas = tuple((_sp(step.before), _sp(step.after)) for step in trace)
+    return Plan(tuple(before), tuple(after), tuple(needs), tuple(gaps), inferred,
+                deltas, frozenset(i for i, row in enumerate(rows) if row.tag == "bl"))
+
+
+@dataclass(frozen=True)
+class Projection:
+    term: Optional[str]
+    gaps: tuple
+
+
+_NS = "CertiFFI.Card.Entry.CallSafety.Saved"
+
+
+def _list(bindings):
+    return "[" + ",".join(b.lean() for b in bindings) + "]"
+
+
+def predicate(plan, word, entry, snap, *, after=False):
+    if not 0 <= word < len(plan.after):
+        raise ValueError("no saved state at this word")
+    delta = plan.deltas[word][int(after)]
+    bindings = plan.after[word] if after else plan.before[word]
+    return f"{_NS}.Live ({entry}) ({snap}) ({delta}) {_list(bindings)}"
+
+
+def establish(plan, word, *, sp, reg, slot):
+    """Build a live map from machine register equalities and actual views."""
+    if not 0 <= word < len(plan.after):
+        raise ValueError("missing instruction state")
+    if not sp:
+        return Projection(None, (Need(word, "stack", None, None, 0, "missing SP equation"),))
+    gaps = []
+    term = f"{_NS}.Live.empty ({sp})"
+    for b in reversed(plan.before[word]):
+        if b.reg is not None:
+            eq = reg(b.src, b.reg)
+            kind, operands = "register", f"{b.src} {b.reg}"
+        else:
+            eq = slot(b.src, b.off)
+            kind, operands = "spilled", f"{b.src} ({b.off})"
+        if not eq:
+            gaps.append(Need(word, kind, b.src, b.off, 8, "no reached equation", b.reg))
+        elif not gaps:
+            term = f"{_NS}.Live.{kind} ({term}) {operands} ({eq})"
+    return Projection(None if gaps else term, tuple(gaps))
+
+
+def project(plan, word, *, live, child, pc, mask, writes, frame, exclude=None, count=1):
+    """Keep an entry value only via a proved child effect or register result."""
+    if word not in plan.call_words or word >= len(plan.after):
+        raise ValueError("expected a call on the selected path")
+    mask = frozenset(mask)
+    if 31 not in mask or not mask <= set(range(32)):
+        return Projection(None, (Need(word, "child", None, None, 0, "invalid SP or keep mask"),))
+    regs = sorted(mask - {30, 31})
+    post = plan.after[word]
+    writes = tuple(writes)
+    gaps = [n for n in plan.gaps if n.word == word]
+    mem = f"{_NS}.Preserved.nil"
+    for b in reversed(post):
+        if b.reg is not None:
+            if b.reg not in regs:
+                gaps.append(Need(word,"keep",b.src,None,0,"child clobber",b.reg))
+            continue
+        if not writes:
+            mem = f"{_NS}.Preserved.cons (off := {b.off}) (fun _ _ => ({frame}) _) ({mem})"
+            continue
+        from .versions import preserve
+        need = Need(word, "preserve", b.src, b.off, 8, "child effects")
+        kept = preserve(need.window(), writes, frame, exclude=exclude, count=count)
+        if kept.term is None or kept.gaps:
+            gaps.append(Need(word,"preserve",b.src,b.off,8,str(kept.gaps)))
+        else:
+            mem = f"{_NS}.Preserved.cons (off := {b.off}) ({kept.term}) ({mem})"
+    if gaps:
+        return Projection(None, tuple(gaps))
+    term = (f"{_NS}.Live.project (pc := {pc}) (mask := {regs}) "
+            f"(post := {_list(post)}) ({live}) (by decide +kernel) ({child}) ({mem})")
+    return Projection(term, ())

@@ -59,3 +59,19 @@ class SavedTests(unittest.TestCase):
         p = plan(SAVE,op("strU",1,0,1,2),BL,LOAD,RET)
         self.assertEqual([n.window()["span"]["off"] for n in p.needs
                           if n.kind == "preserve" and n.word==1],[-32,-24])
+
+    def test_projection(self):
+        from .saved import establish, project
+        p = plan(SAVE, BL, LOAD, RET, preserved=(19,31))
+        live = establish(p,1,sp="hs",reg=lambda r,j: "rfl",slot=lambda r,k: None)
+        self.assertEqual([n.off for n in live.gaps],[-24,-32])
+        self.assertIsNone(live.term)
+        args = dict(live="h",child="hc",pc="pc",writes=(),frame="hf")
+        gap = project(p,1,mask=(31,),**args)
+        self.assertEqual(gap.gaps[0].reg,19)
+        self.assertIsNone(gap.term)
+        ok = project(p,1,mask=(19,31),**args)
+        self.assertIn("Live.project",ok.term)
+        self.assertEqual(ok.term.count("Preserved.cons"),2)
+        with self.assertRaises(ValueError):
+            project(p,0,mask=(19,31),**args)

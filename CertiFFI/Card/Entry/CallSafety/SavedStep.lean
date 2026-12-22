@@ -28,6 +28,18 @@ theorem Live.cons {b : Binding} (h : Live a t delta bs) (val : Holds a t b) :
   · exact val
   · exact h.value c tail
 
+theorem Live.empty (sp : t.sp = addr a.sp delta) : Live a t delta [] :=
+  ⟨sp,by simp⟩
+
+theorem Live.register (h : Live a t delta bs) (r j : Reg)
+    (eq : t.g[j.val] = a.g[r.val]) : Live a t delta (⟨r,.reg j⟩ :: bs) :=
+  h.cons eq
+
+theorem Live.spilled (h : Live a t delta bs) (r : Reg) (off : Int)
+    (eq : wordView t.V (addr a.sp off) 8 a.g[r.val]) :
+    Live a t delta (⟨r,.slot off⟩ :: bs) :=
+  h.cons eq
+
 theorem Live.save (h : Live a t delta bs) (src : (⟨r,.reg j⟩ : Binding) ∈ bs)
     (st : Spill u.V (addr a.sp off) 8 t.g[j.val]) :
     Holds a u ⟨r,.slot off⟩ := by
