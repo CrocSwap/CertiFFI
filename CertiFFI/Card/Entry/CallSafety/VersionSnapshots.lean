@@ -34,6 +34,15 @@ theorem atSnap_iff (reached : atSnap s₀ t s) (low : p.toNat + n ≤ 2^55) :
   exact ⟨fun h i hi => (atByte i hi).trans (h i hi),
     fun h i hi => (atByte i hi).symm.trans (h i hi)⟩
 
+theorem presentAtSnap (reached : atSnap s₀ t s) (low : p.toNat + n ≤ 2^55)
+    (present : Present (el0ReadByte? (seeReset s)) p n) : Present t.V p n := by
+  intro i hi
+  rw [← reached.2.2.2.2]
+  · exact present i hi
+  · apply Untagged.of_lt
+    rw [BitVec.toNat_add, BitVec.toNat_ofNat]
+    omega
+
 theorem wordView.ofReadOK (h : ReadOK s₀ V p n d) : wordView V p n d := h.bytes
 
 theorem wordView.carry (h : wordView V p n d) (same : SameOn V U p n) :
@@ -49,6 +58,23 @@ theorem wordView.readOK (h : wordView V p n d)
 theorem SameOn.readOK (same : SameOn V U p n) (h : ReadOK s₀ V p n d) :
     ReadOK s₀ U p n d :=
   ⟨(wordView.ofReadOK h).carry same, h.normal, h.low⟩
+
+theorem readAt {q : BitVec 64} (h : ReadOK s₀ V p n d) (eq : q = p) :
+    ReadOK s₀ V q n d := eq.symm ▸ h
+
+variable {x : BitVec (16*8)}
+
+def pairLo (_ : ReadOK s₀ V p 16 x) : BitVec 64 := x.extractLsb' 0 64
+def pairHi (_ : ReadOK s₀ V p 16 x) : BitVec 64 := x.extractLsb' 64 64
+
+/-- Both lane witnesses come from one load at the specified address.
+The opcode determines whether an alignment obligation is needed. -/
+theorem asPair (h : ReadOK s₀ V p 16 x) :
+    ReadOK s₀ V p 16 (SvebM1b.pair16 (pairLo h) (pairHi h)) := by
+  have eq : SvebM1b.pair16 (pairLo h) (pairHi h) = x :=
+    BitVec.extractLsb'_append_extractLsb' (w := 64) (len := 64) (x := x)
+  rw [eq]
+  exact h
 
 end CertiFFI.Card.Entry.CallSafety.Versions
 end
