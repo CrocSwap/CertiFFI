@@ -8,6 +8,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import joint
 from factsloc import Img, bl_target
+from walk_gen.encodings import decode
+from walk_gen.kernel_encodings import ALL_ENCODINGS
 from generate import INPUTS, PROGRAM, read_verified, require, unique
 
 # Trial selectors only. Recover the child and all intervening calls from the image.
@@ -64,8 +66,39 @@ def closure(edges, roots):
     return reached
 
 
+def predecessors(symbol, words, sites):
+    """Reachable instructions on a path to any selector, including back edges."""
+    forward, reverse = {}, {}
+    for i, word in enumerate(words):
+        row = decode(symbol, i, word, encodings=ALL_ENCODINGS, allow_dit_sys=True)
+        if row.flow == "call":
+            succ = row.targets[1:]
+        elif row.tag == "ret":
+            succ = ()
+        else:
+            require(row.flow in ("next", "jump", "branch"), f"unsupported flow {symbol}/{i}")
+            succ = row.targets
+        forward[i] = succ
+        for j in succ:
+            reverse.setdefault(j, []).append(i)
+
+    def traverse(graph, starts):
+        pending, seen = list(starts), set()
+        while pending:
+            i = pending.pop()
+            if i not in seen:
+                require(0 <= i < len(words), f"bad successor {symbol}/{i}")
+                seen.add(i)
+                pending.extend(graph.get(i, ()))
+        return seen
+
+    live = traverse(forward, [0])
+    require(set(sites) <= live, f"unreachable selector in {symbol}")
+    return live & traverse(reverse, sites)
+
+
 def inventory(functions, specs, selectors=TEN):
-    """Static obligations only. Prefix ranges conservatively include every earlier BL."""
+    """Static obligations only. Include calls from all possible predecessor paths."""
     ids = {spec.symbol: i for i, spec in enumerate(specs)}
     require(len(ids) == len(specs) == len(functions), "registry mismatch")
     edges = calls(functions)
@@ -79,19 +112,120 @@ def inventory(functions, specs, selectors=TEN):
         for i in sites:
             require(type(i) is int and (caller, i) in edges, f"not a BL: {symbol}/{i}")
             selected.add((caller, i))
-        prefix.update((c, i) for c, i in edges if c == caller and i <= max(sites))
+        before = predecessors(symbol, functions[caller]["words"], sites)
+        prefix.update((caller, i) for i in before if (caller, i) in edges)
     children = closure(edges, (edges[k] for k in prefix))
     required = prefix | {k for k in edges if k[0] in children}
     return dict(entry=entry, edges=edges, selected=selected, prefix=prefix,
                 children=children, required=required)
 
 
+def emit_context(specs):
+    """Use the existing verified text objects, never copy addresses from the ELF."""
+    from walk_gen.ct0 import _camel_name
+    names = [_camel_name(s.symbol) for s in specs]
+    require(names and len(set(names)) == len(names), "ambiguous listing")
+    namespace = PROGRAM.kernel + ".CallSafety.Gen"
+    imports = "".join(f"public import {PROGRAM.gen}.{name}\n" for name in names)
+    branches = "".join(f"  | {i} => some {PROGRAM.gen}.{name}.listing\n"
+                       for i, name in enumerate(names))
+    return f"""/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Entry.CallSafety.Assembly
+public import {PROGRAM.card}.SharedPlacement
+{imports}
+@[expose] public noncomputable section
+namespace {namespace}
+open CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk
+open {PROGRAM.card}
+set_option autoImplicit false
+
+def symbol : Nat → Option Listing.Text
+{branches}  | _ => none
+
+def locate (j : Nat) : BitVec 64 :=
+  match symbol j with
+  | some t => Shared.base t + t.entry
+  | none => 0
+
+def firstRow := Shared.layout.rodataBase + BitVec.ofNat 64 (Shared.layout.gTableOff + 72)
+
+def context (values : Nat → BitVec 64) (active : Nat → Prop) : Assembly.Context where
+  locate := locate
+  globals := fun j => if j = 32 then firstRow else 0
+  values := values
+  active := active
+
+/-- Only registered IDs and the declared table root may occur in this trial. -/
+def declared (r : Rows.Row) :=
+  (symbol r.caller).isSome ∧ (symbol r.target).isSome ∧
+  (∀ a ∈ r.args, a.source = .root → a.root ≤ 32) ∧
+  (∀ w ∈ r.windows, w.root ≤ 32)
+
+theorem located {{j : Nat}} {{t : Listing.Text}} (h : symbol j = some t) :
+    locate j = Shared.base t + t.entry := by
+  simp only [locate, h]
+
+end {namespace}
+end
+"""
+
+
+GEN = PROGRAM.kernel.replace(".", "/") + "/CallSafety/Gen/"
+
+
+def stage(out, files):
+    """Stage only beneath a fresh directory. Return a deterministic digest list."""
+    import hashlib
+    require(out.absolute() == out.resolve(), "linked output directory")
+    paths = []
+    seen = set()
+    for name, text in sorted(files.items()):
+        path = Path(name)
+        require(name == str(path) and str(path.parent) + "/" == GEN and
+                path.suffix == ".lean" and path.stem.isascii() and path.stem.isidentifier(),
+                "invalid generated module")
+        require(name.casefold() not in seen, "duplicate generated module")
+        seen.add(name.casefold())
+        paths.append((path, text.encode("utf-8")))
+    out.mkdir(parents=True, exist_ok=False)
+    for path, body in paths:
+        dest = out / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open("xb") as f:
+            f.write(body)
+    return "".join(f"{hashlib.sha256(body).hexdigest()}  {path}\n" for path, body in paths)
+
+
+def sources(functions, specs, census):
+    from call_start import emit_start, plans, projections
+    from call_layout import emit
+    files = emit(functions, specs, census)
+
+    def add(name, source):
+        path = GEN + name + ".lean"
+        require(path not in files, "duplicate module")
+        files[path] = source
+
+    add("Context", emit_context(specs))
+    schedules = plans(functions, specs, census)
+    for c in sorted({caller for caller, _ in census["selected"]}):
+        spec = specs[c]
+        projections(spec, schedules[spec.symbol].depth)
+        add(f"Start{c}", emit_start(c, spec))
+    return files
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     cli.add_argument("--elf", required=True, type=Path)
+    cli.add_argument("--out-dir", type=Path, help="stage Lean sources and print their SHA-256 manifest")
     args = cli.parse_args()
     functions, specs = load(args.elf)
     census = inventory(functions, specs)
+    if args.out_dir:
+        print(stage(args.out_dir, sources(functions, specs, census)), end="")
+        return
     print("caller_id\tcaller\tword\ttarget_id\ttarget\tresume_word\tobligation")
     for key in sorted(census["required"]):
         caller, word = key
