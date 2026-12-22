@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Map every functional image field to a listing in the ordinary plan."""
-from .program import program
+from walk_gen.program import program
 import re
 
-from .function_entry import _camel_name, require
+from walk_gen.function_entry import _camel_name, require
 
 
 def _members(source, names):

@@ -52,6 +52,8 @@ class Program:
     placement_interface: str = "Function.Interface.Placement"
     placement_module: str = "Function.Placement"
 
+    law_opens: tuple[str, ...] = ()
+
     def __post_init__(self):
         require(isinstance(self.namespace, str) and
                 re.fullmatch(r"CertiFFI\.Programs\.[A-Z][a-zA-Z_0-9]*", self.namespace),
@@ -60,7 +62,7 @@ class Program:
         for module in (self.result_module, self.runtime_module, self.function_module,
                        self.card_module, self.kernel_module or self.function_module,
                        self.image_args, self.image_disjoint, self.recorded_module,
-                       self.placement_interface, self.placement_module):
+                       self.placement_interface, self.placement_module, *self.law_opens):
             require(isinstance(module, str) and
                     re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*", module), "invalid owner module")
         _symbols(self.roots)
@@ -100,6 +102,9 @@ class Program:
         require(isinstance(raw.get("roles", {}), dict) and isinstance(raw.get("fixed", {}), dict)
                 and all(isinstance(counts, list) for counts in raw.get("fixed", {}).values()),
                 "invalid symbol or loop map")
+        opens = raw.get("law_opens", [])
+        require(isinstance(opens, list), "invalid law namespaces")
+        raw["law_opens"] = tuple(opens)
         rules = raw.get("alignments", [])
         require(isinstance(rules, list) and all(isinstance(rule, list) and len(rule) == 5 for rule in rules),
                 "invalid alignment list")

@@ -2,7 +2,7 @@
 """Recording arguments shared by the two pre-return signing bodies."""
 from generate import PROGRAM
 from walk_gen.function_entry import _camel_name
-from walk_gen.record_body_binding import body_grants
+from adapters.record_body_binding import body_grants
 from walk_gen.record_caller import tracked
 from walk_gen.record_snapshot import Snapshot
 from ecdsa_points import point_sources

@@ -3,7 +3,7 @@
 from walk_gen.record_caller import tracked
 from walk_gen.record_assembly import Assembly
 from walk_gen.record_flow import Flow
-from walk_gen.record_body_binding import BodyBinding, BodyBindings
+from walk_gen.record_flow import BodyBinding, BodyBindings
 from ec_descriptions import ATTEMPT
 from ecdsa_descriptions import ENVELOPE, INNER, VERIFY
 

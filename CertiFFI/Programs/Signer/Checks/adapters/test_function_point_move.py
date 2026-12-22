@@ -3,10 +3,10 @@
 from dataclasses import replace
 import unittest
 
-from .encodings import Row
+from walk_gen.encodings import Row
 from .function_point_move import emit_move_sites, emit_point_move
-from .function_schedule import Schedule
-from .function_spec import Buffer, FunctionSpec, Scalar
+from walk_gen.function_schedule import Schedule
+from walk_gen.function_spec import Buffer, FunctionSpec, Scalar
 
 
 class MoveTests(unittest.TestCase):

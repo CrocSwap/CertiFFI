@@ -236,8 +236,8 @@ attribute [local instance] SveV1Closed.step_StepFacts
     text += f"end {ns}\nend\n"
     if restore_only:
         return text.replace(f"public import {ns}Sequence\n", "")
-    from .function_sequence import LAW_OPEN, LAW_ARGS
-    context = LAW_OPEN if law else ""
+    from .function_sequence import law_open, LAW_ARGS
+    context = law_open() if law else ""
     binders = LAW_ARGS if law else ""
     params = " compat fermat" if law else ""
     children = _clear_paths(plan, plans)

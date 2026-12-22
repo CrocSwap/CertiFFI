@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from walk_gen.record_caller import tracked
-from walk_gen.record_scalar_calls import ScalarCalls
+from walk_gen.record_registry import ScalarCalls
 from ec_descriptions import ATTEMPT
 from ecdsa_descriptions import VERIFY
 

@@ -1,27 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Lift the tracked final result projections and their joint entry witness."""
-from .program import program
-from dataclasses import dataclass
+from walk_gen.program import program
 import re
 
-from .function_entry import _camel_name, require
-from .record_source import PARAMS, _common
-from .record_sites import _once
-
-
-@dataclass(frozen=True)
-class BodyBinding:
-    symbol: str
-    projection: str
-    worker: str
-    entry: str
-
-
-@dataclass(frozen=True)
-class BodyBindings:
-    sources: dict[str, str]
-    bodies: tuple[BodyBinding, ...]
-    pair: str
+from walk_gen.function_entry import _camel_name, require
+from walk_gen.record_source import PARAMS, _common
+from walk_gen.record_sites import _once
 
 
 def _tracked(sources, key):

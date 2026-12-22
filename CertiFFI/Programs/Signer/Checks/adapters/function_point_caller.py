@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Join a point operation to its recorded calls and real continuations."""
-from .program import program
+from walk_gen.program import program
 import re
 
-from .function_chain import chain_children
-from .function_entry import lean_header, _camel_name, require
+from walk_gen.function_chain import chain_children
+from walk_gen.function_entry import lean_header, _camel_name, require
 from .function_point_return import emit_point_return
-from .function_lookahead import emit_lookahead, lookahead_pre
+from walk_gen.function_lookahead import emit_lookahead, lookahead_pre
 
 
 def _header(ns, imports):

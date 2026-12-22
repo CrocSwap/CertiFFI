@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Derive a local caller frame from the entry card, without redirecting registers."""
-from .program import program
+from walk_gen.program import program
 import re
 
-from .function_entry import _camel_name, require
+from walk_gen.function_entry import _camel_name, require
 
 
 def _input(buffer, position):

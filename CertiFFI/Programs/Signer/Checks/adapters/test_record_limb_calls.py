@@ -3,8 +3,8 @@ from dataclasses import replace
 from types import SimpleNamespace as Obj
 import unittest
 
-from .loop_bindings import Site
-from .record_limb import LimbField
+from walk_gen.loop_bindings import Site
+from walk_gen.record_limb import LimbField
 from .record_limb_calls import _interface, _site, _transfers
 
 

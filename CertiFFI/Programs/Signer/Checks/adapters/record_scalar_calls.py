@@ -1,19 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Connect tracked snapshot projections to the scalar walk on the caller's deck."""
-from .program import program
-from dataclasses import dataclass
+from walk_gen.program import program
 import re
 from textwrap import dedent
 
-from .function_entry import _camel_name, require
-from .record_source import PARAMS, _common
-
-
-@dataclass(frozen=True)
-class ScalarCalls:
-    sources: dict[str, str]
-    owner: str
-    methods: tuple[str, ...]
+from walk_gen.function_entry import _camel_name, require
+from walk_gen.record_source import PARAMS, _common
 
 
 def _sites(head, scheduled, used):

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Apply the lifted limb contract to a placed entry and the real BL sites."""
-from .program import program
+from walk_gen.program import program
 
-from .function_entry import _camel_name, require
-from .record_limb import _words
+from walk_gen.function_entry import _camel_name, require
+from walk_gen.record_limb import _words
 
 
 def _site_list(plan):

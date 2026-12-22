@@ -6,8 +6,22 @@ import re
 
 from .function_entry import _camel_name, require
 from .record_assembly import Assembly, emit_assembly
-from .record_body_binding import BodyBindings, emit_body_binding
 from .record_source import PARAMS, _blocks, lift
+
+
+@dataclass(frozen=True)
+class BodyBinding:
+    symbol: str
+    projection: str
+    worker: str
+    entry: str
+
+
+@dataclass(frozen=True)
+class BodyBindings:
+    sources: dict[str, str]
+    bodies: tuple[BodyBinding, ...]
+    pair: str
 
 
 @dataclass(frozen=True)
@@ -24,7 +38,7 @@ class Flow:
     bodies: BodyBindings | None = None
 
 
-def emit_flow(plan, flow, *, plans=None, edges=None, children=None):
+def emit_flow(plan, flow, *, emitters=None, plans=None, edges=None, children=None):
     """Preserve source induction, result branches, and the single real RET.
 
     Process declarations in dependency order. Only proofs using a frame read
@@ -104,14 +118,12 @@ def emit_flow(plan, flow, *, plans=None, edges=None, children=None):
         sources["Sites"] = emit_sites(plan, flow.sites, plans, body_sites)
     require(not flow.bodies or flow.entry, "missing body entry")
     if flow.entry:
-        from .record_entry import emit_entry_grant
-        from .record_entry_return import emit_entry_return
         require(flow.sites and children and edges, "missing entry site dependencies")
         # A local frame includes nested input spans only with the incoming graph.
         if children.calls and all(child.pointers for child in children.calls.values()):
             parent, roles = flow.entry
-            sources["EntryGrant"] = emit_entry_grant(plan, children, roles)
-            sources["EntryReturn"] = emit_entry_return(plan, parent, children, edges)
+            sources["EntryGrant"] = emitters.emit_entry_grant(plan, children, roles)
+            sources["EntryReturn"] = emitters.emit_entry_return(plan, parent, children, edges)
             if flow.bodies:
-                sources["BodyBinding"] = emit_body_binding(plan, flow.bodies, children, body_sites)
+                sources["BodyBinding"] = emitters.emit_body_binding(plan, flow.bodies, children, body_sites)
     return sources

@@ -25,6 +25,15 @@ def listing():
 
 
 class ProgramTests(unittest.TestCase):
+    def test_law_namespaces(self):
+        from .function_sequence import law_open
+        with OTHER.rendering(), self.assertRaisesRegex(ValueError, "missing law namespaces"):
+            law_open()
+        with replace(OTHER, law_opens=("Demo.Math", "Demo.Table")).rendering():
+            self.assertEqual(law_open(), "open Demo.Math Demo.Table\n")
+        with self.assertRaises(ValueError):
+            replace(OTHER, law_opens=("Demo.Math\nopen Other",))
+
     def test_second_owner(self):
         table = listings(listing())
         kernel = SimpleNamespace(rows={s: fn.rows for s, fn in table.items()},

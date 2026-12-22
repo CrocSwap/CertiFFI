@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from unittest import TestCase
-from .function_spec import FunctionSpec
+from walk_gen.function_spec import FunctionSpec
 from .indexed_image import emit_stopped_image
 
 SOURCE = """structure Image (E : Env) (root : BitVec 64) : Prop where

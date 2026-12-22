@@ -154,7 +154,12 @@ abbrev Placed (plan : AccessPlan) := ∀ i < {end}, plan (Live.loc i) = some ({n
     return text
 
 
-LAW_OPEN = "open CertiFFI.Math.WeierstrassJac EC EC.Secp256k1Table\n"
+def law_open():
+    namespaces = program().law_opens
+    require(namespaces, "missing law namespaces")
+    return "open " + " ".join(namespaces) + "\n"
+
+
 LAW_ARGS = " [FL : FieldLaw Fp] (compat : FpCompat FL) (fermat : FermatP)"
 
 
