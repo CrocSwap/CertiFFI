@@ -4,7 +4,7 @@ from itertools import product
 from types import SimpleNamespace
 import unittest
 
-from .versions import Effect, Span, plan, preserve, read, store
+from .versions import Effect, Span, plan, preserve, read, slot, store
 
 
 def at(start, length=8, *, root=0, stride=0):
@@ -129,3 +129,19 @@ class VersionTests(unittest.TestCase):
         self.assertIn(output.view, read(output.view, "h.normal", "h.low"))
         with self.assertRaises(ValueError):
             store("t.V", "p", -1, "d")
+
+    def test_saved_slot(self):
+        def write(i, off, size):
+            return Effect(i, at(off, size), (store("V", f"a{i}", size, f"x{i}"), f"h{i}"))
+
+        writes = [write(1, -32, 16), write(2, -16, 16), write(3, -8, 8)]
+        reg = lambda i, lane: f"reg{i}_{lane}"
+        for off, source in ((-32, "reg1_0"), (-24, "reg1_1"), (-16, "reg2_0"), (-8, "reg3_0")):
+            result = slot(off, writes, reg=reg)
+            self.assertFalse(result.gaps)
+            self.assertIn(source, result.term)
+        self.assertIsNone(slot(-32, writes + [write(4, -31, 1)], reg=reg).term)
+        self.assertIsNone(slot(-8, writes, reg=lambda *_: None).term)
+        self.assertIsNone(slot(-16, writes + [write(4, 2**64-16, 8)], reg=reg).term)
+        with self.assertRaises(ValueError):
+            slot(-8, writes + writes, reg=reg)
