@@ -209,16 +209,13 @@ def project(plan, word, *, live, child, pc, mask, writes, frame, exclude=None, c
     for b in reversed(post):
         if b.reg is not None:
             if b.reg not in regs:
-                gaps.append(Need(word,"keep",b.src,None,0,"child clobber",b.reg))
-            continue
-        if not writes:
-            mem = f"{_NS}.Preserved.cons (off := {b.off}) (fun _ _ => ({frame}) _) ({mem})"
+                gaps.append(Need(word, "keep", b.src, None, 0, "child clobber", b.reg))
             continue
         from .versions import preserve
         need = Need(word, "preserve", b.src, b.off, 8, "child effects")
         kept = preserve(need.window(), writes, frame, exclude=exclude, count=count)
         if kept.term is None or kept.gaps:
-            gaps.append(Need(word,"preserve",b.src,b.off,8,str(kept.gaps)))
+            gaps.append(Need(word, "preserve", b.src, b.off, 8, str(kept.gaps)))
         else:
             mem = f"{_NS}.Preserved.cons (off := {b.off}) ({kept.term}) ({mem})"
     if gaps:

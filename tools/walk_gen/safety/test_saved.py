@@ -75,3 +75,18 @@ class SavedTests(unittest.TestCase):
         self.assertEqual(ok.term.count("Preserved.cons"),2)
         with self.assertRaises(ValueError):
             project(p,0,mask=(19,31),**args)
+
+    def test_child_window(self):
+        from .saved import project
+        from .versions import Effect
+        p = plan(SAVE, BL, LOAD, RET)
+
+        def run(off, size, root=0):
+            window = {"root": root, "span": {"off": off, "stride": 0, "size": size}}
+            return project(p, 1, live="h", child="hc", pc="pc", mask=(31,),
+                           writes=[Effect(1, window)], frame="hf")
+
+        self.assertIn("Apart.offset", run(-64, 32).term)
+        self.assertEqual([g.src for g in run(-64, 33).gaps], [29])
+        self.assertEqual([g.src for g in run(-24, 1).gaps], [30])
+        self.assertIsNone(run(-64, 32, root=1).term)
