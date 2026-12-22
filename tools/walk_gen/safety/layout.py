@@ -37,3 +37,55 @@ def pages(rows, va, roots):
         if origin + off in targets:
             result[i] = Expr(targets[origin + off], -off)
     return result
+
+
+def footprint(functions, required, edges):
+    """Keep every required caller and callee, rejecting stale target IDs."""
+    if not required:
+        raise ValueError("empty placement request")
+    used = set()
+    grouped = {}
+    for caller, word in sorted(required):
+        target = edges.get((caller, word))
+        if any(type(j) is not int or not 0 <= j < len(functions) for j in (caller, target)):
+            raise ValueError(f"unknown symbol at {caller}/{word}")
+        src = functions[caller]
+        if type(word) is not int or not 0 <= word < len(src["words"])-1:
+            raise ValueError(f"missing call or resume at {caller}/{word}")
+        instr = src["words"][word]
+        if instr >> 26 != 0x25:
+            raise ValueError(f"expected direct call at {caller}/{word}")
+        addr = src["va"] + 4*word + 4*signed(instr & 0x3ffffff, 26)
+        if addr != functions[target]["va"]:
+            raise ValueError(f"wrong call destination at {caller}/{word}")
+        used.update((caller, target))
+        grouped.setdefault(caller, []).append((word, target))
+    return sorted(used), grouped
+
+
+def emit_call(caller, word, target, *, args, plan, env, pc, dest, bindings, good):
+    """Render a proof from the two independently placed listings."""
+    return f"""theorem call{caller}_{word} {args} (good : {good}) :
+    Return.CallRow ({plan}) ({env}) ({pc}) ({dest}) ∧
+    ∃ w, ({env}).code (({pc}) + 4#64) w :=
+  checkedCall (i := {word}) (placed{caller} {bindings}) (placed{target} {bindings})
+    good (by decide +kernel) (by decide)
+"""
+
+
+def emit_return(symbol, word, *, args, plan, env, pc, bindings):
+    return f"""theorem ret{symbol}_{word} {args} :
+    Return.RetRow ({plan}) ({env}) ({pc}) :=
+  checkedRet (i := {word}) (placed{symbol} {bindings}) (by decide +kernel)
+"""
+
+
+def emit_page(symbol, word, rows, *, base, text, root):
+    lo, hi, reg = rows[word].fields
+    offset = rows[word+1].fields[3]
+    return f"""def pair{symbol}_{word} : AddressPair := ⟨{lo}, {hi}, {offset}, {reg}⟩
+
+theorem page{symbol}_{word} :
+    (pair{symbol}_{word}).At ({base}) {text} {word} ({root}) :=
+  AddressPair.checked (by decide +kernel)
+"""

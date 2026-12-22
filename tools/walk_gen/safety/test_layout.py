@@ -41,3 +41,37 @@ class LayoutTests(unittest.TestCase):
         rows[0] = replace(rows[0], fields=(0, 0, 5))
         with self.assertRaisesRegex(ValueError, "operand mismatch"):
             pages(rows, 0, {32: 0})
+
+
+class FootprintTests(unittest.TestCase):
+    def setUp(self):
+        self.code = [dict(va=0x1000, words=[0x97fffc00, 0xd65f03c0]),
+                     dict(va=0, words=[0xd65f03c0])]
+        self.edge = {(0, 0): 1}
+
+    def check(self):
+        from .layout import footprint
+        return footprint(self.code, {(0, 0)}, self.edge)
+
+    def test_signed_call(self):
+        self.assertEqual(self.check(), ([0, 1], {0: [(0, 1)]}))
+
+    def test_wrong_destination(self):
+        self.code[1]["va"] += 4
+        with self.assertRaisesRegex(ValueError, "wrong call destination"):
+            self.check()
+
+    def test_missing_resume(self):
+        self.code[0]["words"].pop()
+        with self.assertRaisesRegex(ValueError, "missing call or resume"):
+            self.check()
+
+    def test_missing_binding(self):
+        self.edge.clear()
+        with self.assertRaisesRegex(ValueError, "unknown symbol"):
+            self.check()
+
+    def test_wrong_opcode(self):
+        self.code[0]["words"][0] = 0x17fffc00
+        with self.assertRaisesRegex(ValueError, "expected direct call"):
+            self.check()
