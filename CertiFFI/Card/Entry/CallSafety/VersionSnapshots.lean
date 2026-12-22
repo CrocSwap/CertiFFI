@@ -18,6 +18,10 @@ attribute [local instance] SveV1Closed.step_StepFacts
 variable {s₀ s : State} {t : StateSnap} {p : BitVec 64} {n : Nat} {V U : Bytes}
   {f : Nat → BitVec 8} {d : BitVec (n * 8)}
 
+theorem storeReg (g : Vector (BitVec 64) 31) (r : BitVec 5) (hr : r.toNat < 31) :
+    IsaWitness.Forms.Impl.LdstKit.storeData 64 r (KitL1.onGpr g) = g[r.toNat] := by
+  simp [IsaWitness.Forms.Impl.LdstKit.storeData, KitL1.onGpr, Nat.ne_of_lt hr, hr]
+
 /-- The actual entry and return sites can use the same projection. -/
 theorem atSnap_iff (reached : atSnap s₀ t s) (low : p.toNat + n ≤ 2^55) :
     View t.V p n f ↔ View (el0ReadByte? (seeReset s)) p n f := by
