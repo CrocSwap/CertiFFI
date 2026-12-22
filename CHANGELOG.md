@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.1 (2026-12-22)
 
+- The walk generator now reads the namespace, entry point and symbols from each program’s profile.
 - CertiFFI now checks the signing function in the pinned v3 Arm binary from entry through return.
   The proof assumes five mathematical facts about secp256k1 and ECDSA verification. On success the
   64-byte signature verifies. On failure the function clears all 65 output bytes. It clears the

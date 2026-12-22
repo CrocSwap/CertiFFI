@@ -23,26 +23,32 @@ CertiFFI may be useful if you:
 
 ## Where it stands
 
-CertiFFI checks three claims about the pinned Arm signing program. Each starts at a function entry with
-specific register, memory and machine conditions. For a run with interruptions, the proof also assumes
-that the processor and OS meet the execution and instruction fetch conditions for that function.
+**This is early, active work.** So far there are three results, all about one real signing program compiled for Arm.
+Each covers one function, from its first instruction until it first returns. Each holds when the registers, memory,
+processor and Linux meet the conditions written in the statement.
 
-| Function | What the proof establishes |
+| Function | What is proved |
 |---|---|
-| [256-bit comparison](CertiFFI/Programs/Signer/Function/Card/EntryResult.lean) | The comparison returns the right answer in 35 uninterrupted steps. If Linux interrupts it, the answer is still correct when it first returns. |
-| [Comparison with different secrets](CertiFFI/Programs/Signer/Function/Card/EntryCT0.lean) | Given the same public inputs, each uninterrupted run has a matching run with the same path and memory addresses. For interrupted runs that return, the proof establishes only that the sequences of retired instruction addresses match. |
-| [ECDSA signing on secp256k1](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelClaim.lean) | **Conditional on five mathematical assumptions.** On success, the 64-byte signature verifies for the message and the secret key is valid. On failure, all 65 output bytes are zero. |
+| [Comparing two 256-bit numbers](CertiFFI/Programs/Signer/Function/Card/EntryResult.lean) | When it returns, the answer is right, even if Linux interrupted it along the way |
+| [The same comparison, constant time](CertiFFI/Programs/Signer/Function/Card/EntryCT0Actual.lean) | Change only the secrets, and every uninterrupted run has a matching run that takes the same path and touches the same addresses. For interrupted runs that return, only the path through the comparison is guaranteed to match |
+| [ECDSA signing on secp256k1](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelClaim.lean) | When it returns, it has either written a valid 64-byte signature or reported failure and cleared the output. This one relies on five mathematical facts that we assume rather than prove |
 
 ### What the signing claim covers
 
-The proof starts at the signing function in the v3 binary. The model adds a fixed 4 MiB offset to the addresses in the binary.
-An uninterrupted run returns within a proved bound. If Linux interrupts the run, the same result holds
-at the first return provided the processor and OS satisfy the [execution and instruction fetch conditions](CertiFFI/Programs/Signer/Function/Card/CTKernel/EntryCard.lean).
-The proof does not guarantee that an interrupted run will return or that a deployed process reaches this entry.
+- **The signing function only.** It doesn't cover how the program starts or gets there.
+- **Interruptions don't change the result.** If the function returns, the result above holds. We don't prove that an
+  interrupted run always gets that far. Without interruptions, we prove there is a run that returns within a fixed number
+  of steps.
+- **It cleans up after itself.** Whether signing succeeds or fails, it clears its 4 KiB of scratch memory and registers
+  x1 to x18.
+- **It isn't a constant-time result**, and it makes no separate promise about how the one-time secret number (the nonce)
+  is chosen.
+- **It is about one exact program file**, placed at one fixed address in memory.
+- **The output is 65 bytes long.** On success, the signature is the first 64, and the claim says nothing about the last
+  one. On failure, all 65 are zero.
 
-On both success and failure, the function clears its 4 KiB scratch area and registers x1 through x18 before returning.
-On success the extra output byte is outside the signature guarantee. The proof makes no constant-time claim
-for signing and gives no separate guarantee for nonce generation.
+For the full details, see the [theorem](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelClaim.lean) and its
+[conditions](CertiFFI/Programs/Signer/Function/Card/CTKernel/EntryCard.lean).
 
 CertiFFI isn't ready to certify your own code out of the box. If you'd like to follow the method or build on it, this is
 a good time to look.
@@ -69,7 +75,7 @@ open CertiFFI.Programs.Signer.Runtime.EntryCard
 -- depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
 
-This is the comparison function's proof. It rests on Lean's three standard axioms, with nothing skipped. What it assumes
+This prints what the comparison proof says and which axioms it uses. It rests on Lean's three standard axioms, with nothing skipped. What it assumes
 about the machine appears in the statement itself.
 
 ## Try it
@@ -98,12 +104,12 @@ lake build
   agree that it says the right thing.
 - **The processor and operating system** behave as [IsaWitness](https://github.com/CrocSwap/IsaWitness) and
   [OSWitness](https://github.com/CrocSwap/OSWitness) describe.
-- **For signing, [five mathematical assumptions](CertiFFI/Programs/Signer/Evidence/premises.tsv).** Two concern
-  arithmetic in the underlying field, two concern addition of curve points, and one connects the verification
-  check to the ECDSA equation. CertiFFI takes these as hypotheses.
+- **For signing, [five mathematical facts](CertiFFI/Programs/Signer/Evidence/premises.tsv)**: two about the arithmetic
+  underneath the curve, two about adding points on it, and one about checking signatures. CertiFFI doesn't prove them, so
+  here they count as assumptions.
 
-The comparison's constant-time result concerns observable execution paths and addresses. It does not rule out
-leaks through power use, speculation or the chip's prediction hardware.
+The constant-time result covers only the comparison, and it covers memory addresses only for uninterrupted runs. It
+doesn't rule out leaks through power use, speculation or the chip's own prediction hardware.
 
 ## The bigger picture
 
