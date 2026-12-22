@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0PlanDomain
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0FeIsZeroAuthority
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeIsZeroRoute
 
@@ -51,24 +52,13 @@ theorem Views.decode (v : Views E c k s) (hk : k < 19) (p : Point) :
       k = 14 ∨ k = 15 ∨ k = 16 ∨ k = 17 ∨ k = 18 := by omega
   rcases core with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> exact True.intro
 
-private theorem schedule : ∀ i : Fin 19,
-    CT0Timed.elapsed (charge listing cost) 0 i.val = age i.val ∧
-    (ordinary (listing.flow i.val) = false → i.val = 8 ∧ charge listing cost i.val = 27) := by
-  decide +kernel
+theorem single : SingleCall listing cost 8 27 := by decide +kernel
 
 theorem position (h : (path c).visit a k y n) :
     k < 19 ∧ a = age k ∧ y = k+1 ∧
     (ordinary (listing.flow k) = false → k = 8 ∧ n = 27) := by
-  obtain ⟨i,hi,rfl,rfl,rfl,rfl⟩ := h
-  change i ≤ 18 at hi
-  simp only [Nat.zero_add]
-  have facts := schedule ⟨i,by omega⟩
-  exact ⟨by omega,facts.1,by unfold CT0Plan.index; split <;> omega,facts.2⟩
-
-private theorem recovered : ∀ (i : Fin 19) (r : Fin 31),
-    (labels.restore i.val).testBit r.val = true →
-      (i.val = 6 ∧ r.val = 0) ∨ (i.val = 11 ∧ r.val = 30) := by
-  decide +kernel
+  obtain ⟨lt,eq,rest⟩ := single.straight (last := 18) (ok := by decide +kernel) h
+  exact ⟨by omega,by rw [eq]; unfold age; (repeat' split) <;> omega,rest⟩
 
 def invocation (E : Env) (c : Context) (sp : BitVec 64) (u : State) : Prop :=
   Entry E (c.base listing) c.ret c u ∧
@@ -89,15 +79,13 @@ theorem initial (u : State) (h : invocation E c sp u) : Start E (c.base listing)
 variable (x : Site E (c.base listing) c.ret)
 include x
 
-theorem holds (h : reached (invocation E c sp) a s) : boundary E c sp a s := by
-  refine ⟨h,?_⟩
-  intro t i j m v eq r bit
-  obtain ⟨hi,rfl,_,_⟩ := position v
-  subst a
-  rcases recovered ⟨i,hi⟩ r bit with ⟨hi,hr⟩|⟨hi,hr⟩
-  · change i = 6 at hi
-    subst i
-    obtain rfl : r = ⟨0,by decide⟩ := Fin.ext hr
+theorem holds : boundary E c sp = reached (invocation E c sp) := by
+  apply recovery (sites := [(6,0),(11,30)]) (by decide +kernel) rfl
+  intro t i j m v r bit s h
+  obtain ⟨_,rfl,_,_⟩ := position v
+  simp only [List.mem_cons,List.not_mem_nil,Prod.mk.injEq,or_false] at bit
+  rcases bit with ⟨rfl,hr⟩|⟨rfl,hr⟩
+  · obtain rfl : r = ⟨0,by decide⟩ := Fin.ext hr
     obtain ⟨u,hu,run⟩ := h
     obtain ⟨d,st,ok,_⟩ := hu.1.trace
     obtain ⟨_,_,ss⟩ := x.snapshot d (by decide : 7 < 19) ok hu.1.atPC st run
@@ -110,56 +98,39 @@ theorem holds (h : reached (invocation E c sp) a s) : boundary E c sp a s := by
     have ptr := d.childPtr (base := c.base listing)
     simp only [TraceData.child,CT0CallTiming.linked,Vector.getElem_setIfInBounds,Nat.reduceEqDiff,↓reduceIte] at ptr
     exact ptr
-  · change i = 11 at hi
-    subst i
-    obtain rfl : r = ⟨30,by decide⟩ := Fin.ext hr
+  · obtain rfl : r = ⟨30,by decide⟩ := Fin.ext hr
     exact x.lr initial s h
 
 variable (word : CT0Bl.word x.bl.imm = CtFeIsZero.words 8)
 
-theorem destination : CT0Route.At (labels.point (boundary E c sp) (path c).cycles CtFeIsZero.count)
-    (c.pc listing CtFeIsZero.count) := by
-  intro u hu
-  have hr : reached (invocation E c sp) 46 u := hu.1
-  obtain ⟨a,h,r⟩ := hr
+theorem done : ∀ u, reached (invocation E c sp) 46 u → u.regs._PC = c.ret := by
+  apply CT0Plan.destination (E := E)
+  intro a h
   obtain ⟨d,st,ok,_⟩ := h.1.trace
   obtain ⟨_,b⟩ := x.back
-  obtain ⟨t,run,_,last,_⟩ := d.timed _ x.good x.det x.code x.norm x.bl x.last b ok a h.1.atPC st
-  cases same_run r run
-  exact last.1
+  exact ⟨_,_,_,d.timed _ x.good x.det x.code x.norm x.bl x.last b ok,h.1.atPC,st⟩
 
 include word in
 theorem visit (v : (path c).visit a k y n) :
-    CT0Decode.Visit c listing k (labels.point (boundary E c sp) a k)
-      (labels.after listing (boundary E c sp) a k y) := by
+    CT0Decode.Visit c listing k (labels.point (reached (invocation E c sp)) a k)
+      (labels.after listing (reached (invocation E c sp)) a k y) := by
   obtain ⟨hk,rfl,_,_⟩ := position v
-  constructor
-  · intro u hu
-    have hr : reached (invocation E c sp) (age k) u := hu.1
-    obtain ⟨b,h,r⟩ := hr
-    obtain ⟨d,st,ok,f⟩ := h.1.trace
-    obtain ⟨reg,cur,ss⟩ := x.snapshot d hk ok h.1.atPC st r
-    have pc : c.pc listing k = pcAt (c.base listing) k := by
-      rw [Context.pc,ite_eq_right (Nat.ne_of_lt (show k < listing.count from hk))]
-      rfl
-    have eq : instr x.bl.imm k = listing.words k := by
-      unfold instr
-      split
-      · subst k; exact word
-      · rfl
-    have mem := x.mem hk
-    rw [eq] at mem
-    refine ⟨E,b,age k,_,atSnap b d.start,snap d b (c.base listing) k,x.det,?_,?_,
-      h.1.atPC,st,h.1.image,r,h.1.atAge x (callerBL x word) hk r,
-      fun _ => (d.views x ok f reg cur ss).decode hk _⟩
-    · rw [pc]; exact x.timedPrefix d hk ok
-    · rw [pc]; exact mem
-  · intro u hu
-    have hr : reached (invocation E c sp) (age k) u := hu.1
-    obtain ⟨w,step⟩ := reached_progress (x.run initial) _ (by unfold age; split <;> omega) u hr
-    refine ⟨w,step,?_⟩
-    unfold Labels.after
-    split <;> exact holds x (reached_up hr step)
+  have pc : c.pc listing k = pcAt (c.base listing) k := by
+    rw [Context.pc,ite_eq_right (Nat.ne_of_lt (show k < listing.count from hk))]
+    rfl
+  have eq : instr x.bl.imm k = listing.words k := by
+    unfold instr
+    split
+    · subst k; exact word
+    · rfl
+  refine visitPrefix x.det (by rw [pc,← eq]; exact x.mem hk)
+    (reached_progress (x.run initial) _ (by unfold age; split <;> omega)) ?_
+  intro b h u r
+  obtain ⟨d,st,ok,f⟩ := h.1.trace
+  obtain ⟨reg,cur,ss⟩ := x.snapshot d hk ok h.1.atPC st r
+  rw [pc]
+  exact ⟨_,_,_,x.timedPrefix d hk ok,h.1.atPC,st,h.1.image,
+    h.1.atAge x (callerBL x word) hk r,fun _ => (d.views x ok f reg cur ss).decode hk _⟩
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0FeIsZero
 end

@@ -35,34 +35,6 @@ attribute [local instance] SveV1Closed.missingSysValid IsaWitness.Release.Export
 
 variable {c : Context} {E : Env} {sp : BitVec 64}
 
-abbrev enterNorm (E : Env) (c : Context) (sp : BitVec 64) :=
-  labels.after listing (boundary E c sp) 8 8 9
-
-abbrev resume (E : Env) (c : Context) (sp : BitVec 64) :=
-  labels.point (boundary E c sp) 36 9
-
-private theorem pub {f g : Nat → Bool}
-    (h : ∀ i : Fin 31, f i.val = true → g i.val = true) :
-    ∀ l ∈ kernelPub g, l ∈ kernelPub f := by
-  intro l hl
-  obtain ⟨hm,hk⟩ := List.mem_filter.mp hl
-  refine List.mem_filter.mpr ⟨hm,?_⟩
-  cases l with
-  | gpr i =>
-    simp only [kernelKeep,Bool.not_eq_true'] at hk ⊢
-    cases e : f i.val with
-    | false => rfl
-    | true => exact absurd (h i e) (by rw [hk]; decide)
-  | _ => rfl
-
-private theorem enterMask : ∀ i : Fin 31,
-    CT0LabelPlan.mask (labels.childMask 8) i.val = true → CT0FeNorm.mask i.val = true := by
-  decide +kernel
-
-private theorem exitMask : ∀ i : Fin 31,
-    CT0FeNorm.mask i.val = true → CT0LabelPlan.mask (labels.pubAt 9) i.val = true := by
-  decide +kernel
-
 variable (x : Site E (c.base listing) c.ret)
     (word : CT0Bl.word x.bl.imm = CtFeIsZero.words 8)
     (events : CT0Decode.Events)
@@ -89,56 +61,37 @@ theorem normTime : (normBody x word events sp).lock.steps = 27 ∧
   · exact fun _ _ => kernelPub_pc CT0FeNorm.mask
   exact fun _ _ => rfl
 
-theorem adapt : Transport (c.child listing 8) (enterNorm E c sp) (resume E c sp)
-    (normBody x word events sp).lock := by
-  refine ⟨by rw [(normTime x word events (sp := sp)).1]; decide,?_,?_⟩
-  · intro s t h
-    refine ⟨⟨fun l hl => h.1.regs l (pub enterMask l hl),h.1.choice,h.1.occ,h.1.mem,
-      trivial,trivial⟩,?_⟩
-    change reached (reached (invocation E c sp) 9) 0 s ∧ reached (reached (invocation E c sp) 9) 0 t
-    rw [reached_zero]
-    have hst : boundary E c sp 9 s ∧ boundary E c sp 9 t := h.2
-    exact ⟨hst.1.1,hst.2.1⟩
-  intro s t _ _ h
-  refine ⟨⟨fun l hl => h.1.regs l (pub exitMask l hl),h.1.choice,h.1.occ,h.1.mem,
-    trivial,trivial⟩,?_⟩
-  have ht : reached (reached (invocation E c sp) 9) 27 s ∧
-      reached (reached (invocation E c sp) 9) 27 t := h.2
-  rw [reached_add] at ht
-  exact ⟨holds x ht.1,holds x ht.2⟩
+theorem adapt : Transport (c.child listing 8)
+    (labels.after listing (reached (invocation E c sp)) 8 8 9)
+    (labels.point (reached (invocation E c sp)) 36 9) (normBody x word events sp).lock := by
+  apply childTransport
+  · rw [(normTime x word events (sp := sp)).1]; decide
+  · change ∀ i : Fin 31, CT0LabelPlan.mask (labels.childMask 8) i.val = true →
+      CT0FeNorm.mask i.val = true
+    decide +kernel
+  · change ∀ i : Fin 31, CT0FeNorm.mask i.val = true →
+      CT0LabelPlan.mask (labels.pubAt 9) i.val = true
+    decide +kernel
+  · rw [reached_zero]; exact fun _ h => h
+  · rw [reached_add]; exact fun _ h => h
 
 variable (hc : c.base = Shared.base)
 
-def normalization (sp : BitVec 64) (placed : c.base = Shared.base) :
-    CT0LabelPlan.Child c listing 8 CtFeNorm.listing (enterNorm E c sp) (resume E c sp) 27 where
-  entry := by
-    intro s hs
-    have pc := (normInput x word s (sp := sp) (afterHolds hs).1).init.1.1
-    have same : c.base CtFeNorm.listing = c.base listing := by
-      rw [placed]
-      decide +kernel
-    rw [Context.pc,ite_eq_right (by decide : 0 ≠ CtFeNorm.listing.count)]
+def inputs (sp : BitVec 64) : Data labels (path c) (payload E c sp) := by
+  refine single.data (holds x) (duration c) events (done x) (fun _ _ _ _ => visit x word) ?_
+  intro a y n v
+  obtain ⟨_,rfl,rfl,info⟩ := position v
+  obtain ⟨_,rfl⟩ := info (by decide +kernel)
+  refine childAt (CT0Assembly.ofCaller (normBody x word events sp) (List.mem_singleton.mpr rfl)
+    (adapt x word events) (normTime x word events).2 (normTime x word events).1) ?_ ?_
+  · intro s hs
+    have pc := (normInput x word s (sp := sp) hs).init.1.1
+    have same : c.base CtFeNorm.listing = c.base listing := by rw [hc]; decide +kernel
     change s.regs._PC = CtFeNormBlocks.pcAt (c.base CtFeNorm.listing) 0
-    rw [same]
-    exact pc
-  exitPC := by
-    intro s hs
-    have hr : reached (invocation E c sp) 36 s := hs.1
-    obtain ⟨_,hu,r⟩ := hr
+    rw [same]; exact pc
+  · rintro s ⟨_,hu,r⟩
     obtain ⟨d,st,ok,_⟩ := hu.1.trace
-    obtain ⟨_,cur,_⟩ := x.snapshot d (by decide : 9 < 19) ok hu.1.atPC st r
-    exact cur.ready.atPC
-  run := CT0Assembly.ofCaller (normBody x word events sp) (by exact List.mem_singleton.mpr rfl)
-    (adapt x word events) (normTime x word events).2 (normTime x word events).1
-
-def inputs (sp : BitVec 64) : Data labels (path c) (payload E c sp) where
-  events := events
-  dest := destination x
-  visit _ _ _ _ := visit x word
-  child a k y n v call := by
-    obtain ⟨_,rfl,rfl,info⟩ := position v
-    obtain ⟨rfl,rfl⟩ := info call
-    exact normalization x word events sp hc
+    exact (x.snapshot d (by decide : 9 < 19) ok hu.1.atPC st r).2.1.ready.atPC
 
 def atSharedBase (sp : BitVec 64) :
     CT0Assembly.Certified c listing (labels.point (boundary E c sp) 0 0)
