@@ -19,7 +19,7 @@ open CT0Route CT0KernelEnv CT0ScIsZero CT0Caller
 open IsaWitness.Forms.Impl.Forms.LoadStore
 set_option autoImplicit false
 set_option maxRecDepth 60000
-set_option maxHeartbeats 5000000
+set_option maxHeartbeats 4000000
 attribute [local instance] SveV1Closed.step_StepFacts SveV1Closed.modelFacts_ForArch
 attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
 attribute [local instance] SveV1Closed.modelFacts_Model_LocFrame_Restore
@@ -66,32 +66,34 @@ theorem Site.mem (x : Site E base retPC) (hk : k < 19) :
   simp [blockIndices]
   omega
 
-theorem Site.snapshot (x : Site E base retPC) (d : TraceData) (hk : k < 19)
-    (ok : d.Valid base E a retPC) (ha : At E (pcAt base 0) a) (st : atSnap a d.start a)
-    (run : RunG (UserCycle Rat fullInventory) (age k) a s) :
-    Region.Run E (age k) a s ∧ Cursor E.code s (pcAt base k) (instr x.bl.imm k) ∧
-      snap d a base k s := by
-  have mem := x.mem hk
+theorem Site.timedPrefix (x : Site E base retPC) (d : TraceData) (hk : k < 19)
+    (ok : d.Valid base E a retPC) :
+    Timed (age k) E (pcAt base 0) (pcAt base k) (atSnap a d.start) (snap d a base k) := by
   by_cases h : k ≤ 8
-  · simp only [age,snap,h,↓reduceIte] at run ⊢
+  · simp only [age,snap,h,↓reduceIte]
     by_cases z : k = 0
-    · subst k; cases run
-      obtain ⟨_,w,hw,cur⟩ := ha
-      rw [x.det _ _ _ hw mem] at cur
-      exact ⟨Region.Run.refl _ _,cur,st⟩
+    · subst k
+      exact fun s ha st => ⟨s,.zero _,Region.Run.refl _ _,ha,st⟩
     have b := block0Prefix E x.good x.det a base _ _ _ _ _ _ _ _ x.code ok.pre k (by omega) h
     rw [Nat.zero_add] at b
-    exact CT0TimedLeaf.prefixRun x.det b mem ha st run
+    exact b
   have front := d.throughNorm base x.good x.det x.code x.norm x.bl ok
   by_cases z : k = 9
   · subst k
-    exact CT0TimedLeaf.prefixRun x.det front mem ha st run
+    exact front
   have b := block1Prefix E x.good x.det a base _ _ _ _ _ _ _ _ _ _ x.code ok.post
     (k-9) (by omega) (by omega)
   have all := front.seq b
   rw [show 9 + (k-9) = k by omega,show 36 + (k-9) = age k by simp [age,h]; omega] at all
   simp only [snap,h,↓reduceIte]
-  exact CT0TimedLeaf.prefixRun x.det all mem ha st run
+  exact all
+
+theorem Site.snapshot (x : Site E base retPC) (d : TraceData) (hk : k < 19)
+    (ok : d.Valid base E a retPC) (ha : At E (pcAt base 0) a) (st : atSnap a d.start a)
+    (run : RunG (UserCycle Rat fullInventory) (age k) a s) :
+    Region.Run E (age k) a s ∧ Cursor E.code s (pcAt base k) (instr x.bl.imm k) ∧
+      snap d a base k s := by
+  exact CT0TimedLeaf.prefixRun x.det (x.timedPrefix d hk ok) (x.mem hk) ha st run
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0FeIsZero
 end
