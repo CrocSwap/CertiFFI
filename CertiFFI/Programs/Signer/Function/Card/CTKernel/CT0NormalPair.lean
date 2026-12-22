@@ -84,10 +84,11 @@ theorem normalAuth {c : Context} {E : Env} {s : State} {pc : BitVec 64}
     unfold LdpExact.scopeAddress; split
     · exact low
     decide
+  have sz : LdpExact.len x ≤ 16 := by unfold LdpExact.len; have := x.size; omega
   refine ⟨⟨wc,wb,ex,sp,TwoRunLdpScope.ldpScope_of_ready fr b.H phys.enc _ al le,
-    b.H.hdataBacked,sep,low,?_,normal⟩,fr⟩
+    b.H.hdataBacked,sep,low,?_,fun i hi => normal i (by omega)⟩,fr⟩
   intro i hi
-  rw [bytes i hi]
+  rw [bytes i (by omega)]
   rfl
 
 def normalWord [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]

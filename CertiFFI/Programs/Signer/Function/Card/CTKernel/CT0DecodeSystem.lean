@@ -180,10 +180,17 @@ theorem pmu {r u : Regs} (h : Agree (kernelPub f) r u) :
     have e := congrArg (fun q : Regs => q.bank_Int .NUM_PMU_COUNTERS)
       (h (.bInt .NUM_PMU_COUNTERS) (List.mem_filter.mpr ⟨by decide +kernel,rfl⟩))
     simpa [Loc.copy,Sail.ConcurrencyInterfaceV1.RegMap.set] using e
-  simp only [SysTable.pmuMaskSites,SysTable.pmuAccessibleSites,SysTable.pmuConstrained,
-    SysTable.pmuHpmn,SysTable.pmuNum,SimdAccess.el2Sites,SimdAccess.el2At,SimdAccess.hasEL2,
-    SimdAccess.hasEL3,SimdAccess.nonSecure,SimdAccess.secureEL2,SimdAccess.secureEL2Allowed,
-    featureAt,a,b,d,n] <;> rfl
+  -- Only these public controls select the site's sequence of draws.
+  let controls (q : Regs) : Regs :=
+    { u with FeatureImpl := q.FeatureImpl
+             bank_BitVec_64 := (u.bank_BitVec_64.set .SCR_EL3 (Register.SCR_EL3.get q)).set
+               .MDCR_EL2 (Register.MDCR_EL2.get q)
+             bank_Int := u.bank_Int.set .NUM_PMU_COUNTERS (Register.NUM_PMU_COUNTERS.get q) }
+  have same : controls r = controls u := by unfold controls; rw [a,b,d,n]
+  calc
+    _ = SysTable.pmuMaskSites (controls r) := by rfl
+    _ = SysTable.pmuMaskSites (controls u) := congrArg _ same
+    _ = _ := by rfl
 
 open CT0Indexed (agreeSee)
 
