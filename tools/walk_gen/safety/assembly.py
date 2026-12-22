@@ -38,3 +38,58 @@ def emit_ready(*, row, nargs, nwindows, sp, args, windows, aligned, frame,
         *_members(nwindows, lambda j: "fun enabled => " + _term(windows(j, "enabled"))),
     ]
     return "\n".join(lines) + "\n"
+
+def _window(row, prefix, context, index, bound, memory, roots, j, key, enabled):
+    if type(key) is not int or key < 0 or key not in roots:
+        raise ValueError(f"unbound window root {key!r}")
+    src = roots[key]
+    bias = src["size"] if key == 0 else 0
+    reg = _term(src["reg"])
+    root = reg if key == 0 else f"({reg}.trans (BitVec.add_zero _).symm)"
+    access = src["write"]
+    if access is None:
+        grant = "(fun bad => False.elim (bad rfl))"
+    else:
+        write = _term(access) + (".write" if key == 0 else "")
+        grant = f"(fun _ => {write})"
+    r = _term(row)
+    w = f"({r}.windows[{j}]'(by decide))"
+    return (f"Assembly.window (i := {_term(index)}) (count := {r}.count) "
+            f"(x := {_term(context)}.root {_term(prefix)}.site.entry {key}) "
+            f"{_term(prefix)}.site {w} {bias} {_term(bound)} "
+            f"{_term(src['span'])} {root} (by decide) (by decide) (by decide) "
+            f"{_term(memory)}.normal (fun _ => {_term(memory)}.present) {grant}")
+
+
+def emit_segment(*, row, roots, window_roots, sp_offset, depth, sp, args,
+                 memory="mem", context="ctx", index="0", prefix="p",
+                 reached="p.cursor", guard="Or.inl rfl", bound="by decide", name="ready"):
+    """Project a snapshot and indexed allocations to live call obligations.
+
+    roots maps each entry root to its span, reg equation, size and optional
+    write projection. Root zero has a ByteBudget and points to the top.
+    Remaining roots have subwindow permissions and point to the start.
+    The kernel checks the slot, permissions, bound and each actual equation.
+    """
+    stack = roots[0]
+    size = stack["size"]
+    if (any(type(x) is not int for x in (size, depth, sp_offset))
+            or size < 0 or depth < 0 or size + sp_offset > size
+            or depth > size + sp_offset):
+        raise ValueError("stack depth outside entry budget")
+    slot, rem = divmod(size + sp_offset - depth, 16)
+    if rem or depth % 16:
+        raise ValueError("unaligned stack or frame")
+    p = _term(prefix)
+    hs, hf = name + "SP", name + "Frame"
+    setup = (f"  have {hs} := {p}.snap.2.2.1.trans {_term(sp)}\n"
+             f"  have {hf} := Assembly.stack {p}.site {_term(row)} {slot} "
+             f"{_term(stack['write'])} {_term(stack['reg'])} {hs} "
+             f"(by decide) (by decide) (by decide)\n")
+    return setup + emit_ready(
+        row=row, nargs=len(args), nwindows=len(window_roots), sp=hs,
+        args=lambda j: f"by rw [{p}.snap.2.1]; exact {_term(args[j])}",
+        windows=lambda j, enabled: _window(row, prefix, context, index, bound, memory,
+                                           roots, j, window_roots[j], enabled),
+        aligned=hf + ".1", frame=hf + ".2", context=context, index=index, prefix=prefix,
+        reached=reached, guard=guard, bound=bound, name=name)
