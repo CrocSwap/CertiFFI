@@ -156,3 +156,24 @@ class TestAffineLoop(unittest.TestCase):
         self.assertEqual(used.off + used.stride * loop.count, end.off)
         self.assertLess(used.off + used.stride * (loop.count-1), end.off)
         self.assertEqual(end.stride, 0)
+
+    def test_guard_copy_countdown(self):
+        for sf in (0, 1):
+            rows = listing(ins("cbz", sf, 6, 3), ins("orr", sf, 0, 3, 0, 31, 9),
+                           ins("addImm", 1, 0, 31, 0, 0), ins("bl", 6),
+                           ins("subsImm", sf, 9, 9, 1, 0),
+                           ins("condBranch", 2, 1), ins("ret", 30))
+            effects = {3: {9, 31}}
+            loop, = infer_loops(rows, preserves=effects)
+            self.assertEqual((loop.guard, loop.guard_source, loop.counter.reg), (0, 3, 9))
+            self.assertIsNone(loop.count)
+            steps = trace(rows, calls=effects, loops=(loop,))
+            self.assertEqual(steps[3].before.regs[9], Expr(4, 0, -1, width=32 << sf))
+            self.assertIsNone(steps[6].before.regs[9])
+            original = rows[1]
+            for j, x in enumerate((1-sf, 1, 8, 1, 7, 10)):
+                f = list(original.fields)
+                f[j] = x
+                rows[1] = replace(original, fields=tuple(f))
+                with self.assertRaisesRegex(LoopGap, "exact copy"):
+                    infer_loops(rows, preserves=effects)
