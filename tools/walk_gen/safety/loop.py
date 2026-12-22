@@ -48,6 +48,9 @@ class AffineLoop:
     updates: tuple[Update, ...]
     invalidated: tuple[tuple[int, int], ...]
 
+    # The CBZ input may be copied into the live counter on the taken body path.
+    guard_source: int | None = None
+
     @property
     def exit(self):
         return self.latch + 1
@@ -104,7 +107,7 @@ def _guard(rows, start, head, latch):
             continue
         if r.flow == "next" and r.targets == (i+1,):
             continue
-        if (i == head-1 and r.tag == "cbz" and r.targets == (latch+1, i+1)
+        if (i in (head-2, head-1) and r.tag == "cbz" and r.targets == (latch+1, i+1)
                 and guard is None):
             guard = i
             continue
@@ -174,7 +177,13 @@ def _counter(rows, start, head, latch, guard, preserves, updates, invalid):
         raise LoopGap(u.word, "invalid counter width, update order or zero step")
     if guard is not None:
         sf, _, src = rows[guard].fields
-        if src != reg or (64 if sf else 32) != width or limit:
+        if src == 31 or (64 if sf else 32) != width or limit:
+            raise LoopGap(guard, "guard does not match the counter test")
+        if guard == head-2:
+            move = rows[head-1]
+            if move.tag != "orr" or move.fields != (sf, 0, src, 0, 31, reg):
+                raise LoopGap(head-1, "expected an exact copy of the guard register")
+        elif src != reg:
             raise LoopGap(guard, "guard does not match the counter test")
     initial = _initial(rows, start, head, reg, width, preserves)
     count = None
@@ -214,6 +223,7 @@ def infer_loops(rows, *, preserves):
             invalid.extend((reg, i) for reg in sorted(changes) if u is None or reg != u.reg)
         counter, count = _counter(rows, start, head, latch, guard, preserves, updates, invalid)
         result.append(AffineLoop(head, latch, guard, tuple(calls), counter, count,
-                                 tuple(updates), tuple(invalid)))
+                                 tuple(updates), tuple(invalid),
+                                 None if guard is None else rows[guard].fields[2]))
         start = latch + 1
     return tuple(result)
