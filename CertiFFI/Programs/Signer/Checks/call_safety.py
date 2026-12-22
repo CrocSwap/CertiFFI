@@ -233,13 +233,22 @@ def sources(functions, specs, census, first_row):
 def main():
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     cli.add_argument("--elf", required=True, type=Path)
-    cli.add_argument("--out-dir", type=Path, help="stage Lean sources and print their SHA-256 manifest")
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--obligations", action="store_true", help="report open trial obligations as JSON lines")
+    mode.add_argument("--out-dir", type=Path, help="stage Lean sources and print their SHA-256 manifest")
     args = cli.parse_args()
     functions, specs = load(args.elf)
     census = inventory(functions, specs)
-    if args.out_dir:
+    if args.out_dir or args.obligations:
         addr, size, _ = image(args.elf).sym("CT_G_TABLE", func=False)
         require(size == 16 * 72, "unexpected table extent")
+        if args.obligations:
+            from call_start import plans
+            from call_obligations import obligations
+            schedule = plans(functions, specs, census)
+            for gap in obligations(functions, specs, census, schedule, addr + 72):
+                print(json.dumps(gap, sort_keys=True))
+            return
         files = sources(functions, specs, census, addr + 72)
         print(stage(args.out_dir, files), end="")
         return
