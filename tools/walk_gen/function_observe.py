@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Project a reached entry and read all outputs under an independent snapshot anchor."""
+from .program import program
 from .active_buffers import active_premise
-from .function_entry import CARD, HEADER, _camel_name, active, expr
+from .function_entry import lean_header, _camel_name, active, expr
 
 
 def emit_observe(plan):
     spec = plan.spec
     name = _camel_name(spec.symbol)
-    ns = f"{CARD}.Standalone.{name}"
-    hdr = HEADER.replace(f"{CARD}.WindowFacts", f"{ns}Entry\npublic import {ns}Calls")
+    ns = f"{program().card}.Standalone.{name}"
+    hdr = lean_header().replace(f"{program().card}.WindowFacts", f"{ns}Entry\npublic import {ns}Calls")
     fields = [("sp", f"v.sp = a.stack + {plan.depth}#64"), ("lr", "v.g[30] = a.lr")]
     for buf in active(spec):
         r = buf.reg

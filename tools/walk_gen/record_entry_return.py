@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Specialize a recorded caller to its actual entry and return instruction."""
+from .program import program
 import re
 
-from .function_entry import CARD, ROOT, _camel_name, require
-from .record_source import BASE
+from .function_entry import _camel_name, require
 
 
 def emit_entry_return(plan, parent, children, edges):
@@ -26,21 +26,21 @@ def emit_entry_return(plan, parent, children, edges):
     locs = " ".join("(by decide +kernel)" for pc in targets if pc not in local)
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import {CARD}.Standalone.{name}Sites
-public import {CARD}.Standalone.{name}EntryGrant
-public import {CARD}.EntryPlacementWitness
-public import {CARD}.LiveMapping
-public import {BASE}.ECDSA.LinkedE1
+public import {program().card}.Standalone.{name}Sites
+public import {program().card}.Standalone.{name}EntryGrant
+public import {program().card}.EntryPlacementWitness
+public import {program().card}.LiveMapping
+public import {program().kernel}.ECDSA.LinkedE1
 
 @[expose] public noncomputable section
-namespace {BASE}.{children.owner}
+namespace {program().kernel}.{children.owner}
 open CertiFFI.Card.Entry CertiFFI.Card.Interrupt CertiFFI.Card.Walk.OpStep
-open {CARD} {CARD}.Standalone
-open {ROOT}.Card.EcdsaSign
-open {ROOT}.Card.EcdsaSign (Bytes)
-open {BASE}.Gen.{name}RecordedBlocks (Scope)
-open CertiFFI.Programs.Signer.Runtime (LaunchRecord)
-open CertiFFI.Programs.Signer.Runtime.EntryCard
+open {program().card} {program().card}.Standalone
+open {program().result}
+open {program().result} (Bytes)
+open {program().kernel}.Gen.{name}RecordedBlocks (Scope)
+open {program().runtime} (LaunchRecord)
+open {program().runtime}.EntryCard
 open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
 open OSWitness.Machine OSWitness.Linux OSWitness.Standard IsaWitness.Std IsaWitness.Std.Cycle
 open Gen.{outer}Blocks
@@ -83,6 +83,6 @@ theorem recorded_atEntry {{hp : Secp.CoprimeP}} {{cl : Secp.Closed hp}} {{ha : S
   rw [lr] at run
   exact run.widen dataInFull
 
-end {BASE}.{children.owner}
+end {program().kernel}.{children.owner}
 end
 """

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Carry the original entry's saved slots through successive child calls."""
-from .function_entry import CARD, HEADER, _camel_name, active, pointers, require
+from .program import program
+from .function_entry import lean_header, _camel_name, active, pointers, require
 from .function_spills import schedule
 
 
@@ -45,10 +46,10 @@ def emit_persistence(plan, plans, rows, fields):
         windows = child_windows(plan, plans[symbol], regs, slots)
         groups.setdefault(windows, []).append(pc)
     require(groups, "expected a caller")
-    ns = f"{CARD}.Standalone.{name}.Persistent"
-    imports = [f"{CARD}.Standalone.{name}Spills", f"{CARD}.Standalone.{name}Calls",
-               f"{CARD}.PlacementFacts"]
-    text = HEADER.replace(f"{CARD}.WindowFacts", "\npublic import ".join(imports))
+    ns = f"{program().card}.Standalone.{name}.Persistent"
+    imports = [f"{program().card}.Standalone.{name}Spills", f"{program().card}.Standalone.{name}Calls",
+               f"{program().card}.PlacementFacts"]
+    text = lean_header().replace(f"{program().card}.WindowFacts", "\npublic import ".join(imports))
     text += f"""
 namespace {ns}
 open IsaWitness.Std.Translate CertiFFI.Card.Rules.Release.Export KitMem SvebM1b

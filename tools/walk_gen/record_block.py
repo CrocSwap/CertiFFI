@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Join a recorded prefix and its flag-dependent transfer on the original anchor."""
+from .program import program
 import re
 
 from .ct0 import _camel_name
 from .emit_block import render_blocks
 from .encodings import require
-from .function_entry import ROOT
 from .render import EmitConfig, Span, module
 
 
@@ -50,7 +50,7 @@ def emit_recorded_blocks(plan, rows, addr, records, *, windows_only=False):
     """
     symbol = plan.spec.symbol
     name = _camel_name(symbol)
-    ns = ROOT + ".CTKernel.Gen"
+    ns = program().function + ".CTKernel.Gen"
     span = Span(name, symbol, 4 * len(rows), len(rows), name+"Text", symbol, "")
     blocks = render_blocks(EmitConfig(ns, ns), span, addr, rows)
     require(plan.returns == (len(rows)-1,) and all(b.end <= plan.returns[0] for b in plan.blocks),

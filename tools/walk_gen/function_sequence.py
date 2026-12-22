@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Compose straight calls with one allocation and preserved argument registers."""
+from .program import program
 from .function_binding import split_stack, forwarded_scalar, pointer_proofs
-from .function_entry import CARD, HEADER, ROOT, _camel_name, active, pointers, require, scalar_source
+from .function_entry import lean_header, _camel_name, active, pointers, require, scalar_source
 
 
 def saved_arguments(spec, rows, first, *, shift=None, split=None):
@@ -319,7 +320,7 @@ theorem step{pc}{LAW_ARGS if law else ""} (k : LinuxK) (good : E.Safe) (det : Op
 
 
 def _sequence_header(ns, name, modules):
-    header = HEADER.replace(f"public import {CARD}.WindowFacts",
+    header = lean_header().replace(f"public import {program().card}.WindowFacts",
                             "\n".join("public import "+m for m in modules))
     return header + f"""
 namespace {ns}.Sequence
@@ -339,12 +340,12 @@ def emit_sequence(plan, plans, rows, *, isolated_leaves=()):
     require([b.end for b in blocks] == [pc for pc,_ in plan.calls] and blocks[0].start == 0 and
             all(b.start == prev.end+1 for prev,b in zip(blocks,blocks[1:])), "nonlinear call schedule")
     saved = saved_arguments(plan.spec, rows, first) if len(plan.calls) > 1 or rows[0].tag == "subImm" else {}
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     modules = [ns+"Live", ns+"Prologue", ns+"Persistent"]
     children = list(dict.fromkeys(s for _, s in plan.calls))
-    modules += [f"{CARD}.Standalone.{_camel_name(c)}Internal" for c in children]
+    modules += [f"{program().card}.Standalone.{_camel_name(c)}Internal" for c in children]
     modules += [ns+f"Bind{pc}" for pc, _ in plan.calls]
-    modules += [f"{ROOT}.CTKernel.Gen.{name}Record{b.idx}" for b in blocks[1:]]
+    modules += [f"{program().gen}.{name}Record{b.idx}" for b in blocks[1:]]
     text = _sequence_header(ns, name, modules)
     text += _prelude(plan, rows, saved)
     for b, (_, child) in zip(blocks, plan.calls):

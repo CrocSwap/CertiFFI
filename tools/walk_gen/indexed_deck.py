@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 """Compile one site-indexed alignment table for both replay and CT0."""
-from .function_entry import CARD, HEADER, ROOT, _camel_name, require
+from .program import program
+from .function_entry import lean_header, _camel_name, require
 
 
 def _header(*modules):
-    text = HEADER.replace(f"{CARD}.WindowFacts", "\npublic import ".join(modules))
-    return text.replace(f" {CARD}.Standalone\n", "\n") + f"\nnamespace {CARD}.Standalone.Indexed\n"
+    text = lean_header().replace(f"{program().card}.WindowFacts", "\npublic import ".join(modules))
+    return text.replace(f" {program().card}.Standalone\n", "\n") + f"\nnamespace {program().card}.Standalone.Indexed\n"
 
 
-_END = f"end {CARD}.Standalone.Indexed\nend\n"
+def _end():
+    return f"end {program().card}.Standalone.Indexed\nend\n"
 
 
 def _cases(names):
@@ -27,7 +29,7 @@ def _width(sym, ds):
 
 def emit_indexed_rows(sym, ds):
     n, arg, expr = _width(sym, ds)
-    return _header(CARD+".CT0RecordedRows", f"{ROOT}.CTKernel.Gen.{n}") + f"""
+    return _header(program().card+".CT0RecordedRows", f"{program().gen}.{n}") + f"""
 open CT0Decode
 
 def width{n} ({arg} : Nat) : Nat := {expr}
@@ -37,16 +39,16 @@ theorem valid{n} : ∀ i < {n}.listing.count, recordedCheck (width{n} i) ({n}.li
   have check : (List.range {n}.listing.count).all
       (fun i => recordedCheck (width{n} i) ({n}.listing.op i)) = true := by decide +kernel
   exact fun i hi => List.all_eq_true.mp check i (List.mem_range.mpr hi)
-""" + _END
+""" + _end()
 
 
 def _layout(widths, *, split):
     """Actual alignment, event and store permissions remain dynamic obligations."""
     names = [_camel_name(sym) for sym in widths]
     require(names and len(set(names)) == len(names), "ambiguous or empty deck")
-    imports = ([f"{ROOT}.CTKernel.Gen.{n}" for n in names] if split else
-               [f"{CARD}.Standalone.{n}IndexedRows" for n in names])
-    text = _header(CARD+".CT0RecordedPlacement", *imports)
+    imports = ([f"{program().gen}.{n}" for n in names] if split else
+               [f"{program().card}.Standalone.{n}IndexedRows" for n in names])
+    text = _header(program().card+".CT0RecordedPlacement", *imports)
     text += f"""
 open CT0Recorded CT0Route CT0Decode CertiFFI.Card.Entry
 
@@ -104,22 +106,22 @@ theorem checked (c : Context) : RowsChecked (access c) := by
 
 def emit_indexed_deck(widths):
     names = [_camel_name(sym) for sym in widths]
-    return _layout(widths, split=False) + _select(names) + _checked(names) + _END
+    return _layout(widths, split=False) + _select(names) + _checked(names) + _end()
 
 
 def emit_indexed_replay(sym):
     n = _camel_name(sym)
-    return _header(CARD+".CT0ReplayPlan", f"{CARD}.Standalone.{n}IndexedRows") + f"""
+    return _header(program().card+".CT0ReplayPlan", f"{program().card}.Standalone.{n}IndexedRows") + f"""
 open CT0ReplayPlan
 theorem replay{n} : Prefix {n}.listing {n}.count width{n} := by replay_prefix
-""" + _END
+""" + _end()
 
 
 def emit_indexed_dispatch(widths):
     names = [_camel_name(sym) for sym in widths]
-    text = _header(CARD+".CT0ReplayDispatch", CARD+".Standalone.IndexedDeck",
-                   *(f"{CARD}.Standalone.{n}IndexedReplay" for n in names))
-    return text + _dispatch(names) + _END
+    text = _header(program().card+".CT0ReplayDispatch", program().card+".Standalone.IndexedDeck",
+                   *(f"{program().card}.Standalone.{n}IndexedReplay" for n in names))
+    return text + _dispatch(names) + _end()
 
 
 def _dispatch(names):
@@ -150,8 +152,8 @@ def emit_family_decks(widths, families, *, replay=True):
         family = families[sym]
         require(family.isascii() and family.isalpha() and family[0].isupper(), "bad family name")
         groups.setdefault(family, []).append(_camel_name(sym))
-    base = CARD + ".Standalone."
-    files = {"IndexedLayout": _layout(widths, split=True) + _END}
+    base = program().card + ".Standalone."
+    files = {"IndexedLayout": _layout(widths, split=True) + _end()}
     for family, names in groups.items():
         scope = family+"Deck"
         mod = "Indexed"+scope
@@ -182,17 +184,17 @@ theorem extend {{c : Context}} (hc : c.base = Shared.base)
     Indexed.access c pc = some row :=
   planAt_extend (by rw [hc]; exact Indexed.separated) included pc row hit
 """
-        files[mod] = deck + _checked(names) + f"end {scope}\n" + _END
+        files[mod] = deck + _checked(names) + f"end {scope}\n" + _end()
         if not replay:
             continue
-        dispatch = _header(CARD+".CT0ReplayDispatch", base+mod,
+        dispatch = _header(program().card+".CT0ReplayDispatch", base+mod,
                            *(base+n+"IndexedReplay" for n in names))
         files["Indexed"+family+"Dispatch"] = (dispatch + f"namespace {scope}\n" +
-                                               _dispatch(names) + f"end {scope}\n" + _END)
+                                               _dispatch(names) + f"end {scope}\n" + _end())
     names = [_camel_name(sym) for sym in widths]
     deck = _header(*(base+"Indexed"+f+"Deck" for f in groups))
     dispatch = _header(base+"IndexedDeck", *(base+"Indexed"+f+"Dispatch" for f in groups))
-    files["IndexedDeck"] = deck + "open CT0Recorded CT0Route CT0Decode CertiFFI.Card.Entry\n" + _checked(names) + _END
+    files["IndexedDeck"] = deck + "open CT0Recorded CT0Route CT0Decode CertiFFI.Card.Entry\n" + _checked(names) + _end()
     if replay:
-        files["IndexedDispatch"] = dispatch + _dispatch(names) + _END
+        files["IndexedDispatch"] = dispatch + _dispatch(names) + _end()
     return files

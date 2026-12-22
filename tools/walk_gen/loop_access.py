@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Public count and active input facts for guarded recorded loops."""
+from .program import program
 import re
 
 from .encodings import require
-from .function_entry import CARD, HEADER, ROOT, _camel_name
+from .function_entry import lean_header, _camel_name
 from .loop_bindings import bind_loop, guard_term
 from .loop_context import resolve_loop
 
@@ -174,11 +175,11 @@ theorem optional{loop.head} {{z : Args}} {{s t : State}} {{P : VA → Prop}}
         bodies.append(_window(loop, count, b.reg, length, off, size))
     require(bodies, "no public count bindings")
     name = _camel_name(spec.symbol)
-    ns = f"{CARD}.Standalone.{name}"
-    imports = (f"{ns}Entry", f"{ROOT}.CTKernel.Gen.{name}Blocks",
+    ns = f"{program().card}.Standalone.{name}"
+    imports = (f"{ns}Entry", f"{program().gen}.{name}Blocks",
                "CertiFFI.Card.Walk.Compare", "CertiFFI.Card.Walk.WordResult",
                "CertiFFI.Card.Entry.AccessSpan")
-    header = HEADER.replace(f"public import {CARD}.WindowFacts",
+    header = lean_header().replace(f"public import {program().card}.WindowFacts",
                             "\n".join("public import " + m for m in imports))
     return header + f"""
 namespace {ns}.PublicCounts

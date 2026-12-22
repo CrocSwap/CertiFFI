@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Discharge reached scalar snapshots directly from a caller's local frame."""
+from .program import program
 import re
 
-from .function_entry import CARD, HEADER, _camel_name, pointers, require
+from .function_entry import lean_header, _camel_name, pointers, require
 from .record_leaf_walk import leaf_walk, leaf_finish
-from .record_source import BASE
 
 
 def _ready(plan, rows, pc, spec, bind, inputs):
@@ -86,9 +86,9 @@ def _functional(source, bind, leaf):
 def emit_local(plan, rows, children, plans, names, site):
     require(plans, "need scheduled callees for anchored scalar calls")
     name = _camel_name(plan.spec.symbol)
-    ns = f"{BASE}.{children.owner}"
-    imports = [f"{CARD}.Standalone.{name}Children", f"{CARD}.Standalone.{name}Calls",
-               CARD+".MappedWalk", "CertiFFI.Card.Entry.RecordedSnapshotLeaf",
+    ns = f"{program().kernel}.{children.owner}"
+    imports = [f"{program().card}.Standalone.{name}Children", f"{program().card}.Standalone.{name}Calls",
+               program().card+".MappedWalk", "CertiFFI.Card.Entry.RecordedSnapshotLeaf",
                "CertiFFI.Card.Entry.ReachedAccess", "CertiFFI.Card.Entry.Consume"]
     inputs, locations, rest, proofs, args = {}, [], [], [], []
     sites, extra = {}, {}
@@ -112,14 +112,14 @@ def emit_local(plan, rows, children, plans, names, site):
         if bind.site:
             from .record_window import ready
             from .record_nested_link import finish
-            imports += [f"{CARD}.Standalone.{child}PlacedRegion", BASE+".ECDSA.LinkedHmac", CARD+".NestedWindows"]
+            imports += [f"{program().card}.Standalone.{child}PlacedRegion", program().kernel+".ECDSA.LinkedHmac", program().card+".NestedWindows"]
             sites[pc] = f"{bind.site} E base c tab"
             site_arg = f" (site : {sites[pc]})"
             intro = bind.args.split(" (")[0]+" req"
             prefix = ""
             proof = ready(plan, leaf, rows, pc, children, bind, extra) + finish(plan, leaf, pc, bind)
         else:
-            imports += [f"{CARD}.Standalone.{child}"+m for m in ("Placed", "Clear")]
+            imports += [f"{program().card}.Standalone.{child}"+m for m in ("Placed", "Clear")]
             src, = [s for s in children.sources.values() if "theorem "+bind.theorem+" " in s]
             require(bind.snap == "t" and re.fullmatch(r"[\w ]+", bind.args), "expected direct sample")
             intro = bind.args
@@ -127,7 +127,7 @@ def emit_local(plan, rows, children, plans, names, site):
             proof = _ready(plan, rows, pc, leaf.spec, bind, inputs)
             proof += leaf_walk(leaf, pc) + _functional(src, bind, leaf)
         proofs.append(f"""
-open {CARD}.Standalone.{child} in
+open {program().card}.Standalone.{child} in
 theorem LocalFrame.body{pc} (ctx : LocalFrame plan E P base {names}) (k : LinuxK)
     (im : Image E base) (a : Start E c) (p : Permissions E c){site_arg} :
     {body.split(' : ',1)[1].rstrip()} := by
@@ -168,11 +168,11 @@ theorem LocalFrame.apart{r} (ctx : LocalFrame plan E P base {names})
   simpa using sub
 """)
             proofs = [pr.replace(f"exact ctx.apart{r}\n",f"exact ctx.apart{r} p a\n") for pr in proofs]
-    header = HEADER.replace(CARD+".WindowFacts", "\npublic import ".join(dict.fromkeys(imports)))
+    header = lean_header().replace(program().card+".WindowFacts", "\npublic import ".join(dict.fromkeys(imports)))
     return header + f"""
 namespace {ns}
 open CertiFFI.Card.Entry OSWitness.Linux CertiFFI.Card.Rules.Release.Export
-open {CARD}.CT0Route Gen.{name}Blocks SHA.Init.ScalarView
+open {program().card}.CT0Route Gen.{name}Blocks SHA.Init.ScalarView
 
 structure LocalFrame (plan : AccessPlan) (E : Env) (P : VA → Prop)
     (base : VA) {children.parameters} where

@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 """Discharge a limb induction's reached Children using the linked incoming adapters."""
+from .program import program
 import re
 
-from .function_entry import CARD, _camel_name, require
+from .function_entry import _camel_name, require
 from .record_limb import _words
-from .record_source import BASE
 
 
-_TABLE = "(Shared.base Gen.CtTableSelect.listing)"
-# Contract parameters, in the vocabulary of EC.MultBudget.
-_CONTRACT = {
-    "ct_gej_double": ("dbl", "(doublePre E)"),
-    "ct_gej_add_ge": ("addGe", "(mixedPre E)"),
-    "ct_gej_cmov": ("cmov", "(movePre E)"),
-    "ct_table_select": ("ts", f"(TableSelectPre E {_TABLE} (tableAddress {_TABLE}) "
-                        "ctGTableGeVal 48 (GeCmovPre E 0 (CmovAccess E)))"),
-}
+# Contract parameters for the EC.MultBudget adapter, keyed by semantic role.
+def _contracts():
+    table = program().role("table")
+    base = f"(Shared.base Gen.{_camel_name(table)}.listing)" if table else None
+    return {
+        program().role("double"): ("dbl", "(doublePre E)"),
+        program().role("add_ge"): ("addGe", "(mixedPre E)"),
+        program().role("move"): ("cmov", "(movePre E)"),
+        table: ("ts", f"(TableSelectPre E {base} (tableAddress {base}) "
+                "ctGTableGeVal 48 (GeCmovPre E 0 (CmovAccess E)))"),
+    }
 
 
 def _interface(plan, rows, plans, limbs):
@@ -35,9 +37,10 @@ def _interface(plan, rows, plans, limbs):
     for b in plan.spec.buffers:
         if b.reg is not None:
             env[b.name] = f"z.p{b.reg}"
+    contracts = _contracts()
     for _, child in plan.calls:
-        require(child in plans and child in _CONTRACT, "missing limb adapter")
-        prefix, pre = _CONTRACT[child]
+        require(child in plans and child in contracts, "missing limb adapter")
+        prefix, pre = contracts[child]
         env[prefix + "Stack"] = str(plans[child].depth)
         env[prefix + "Pre"] = pre
     names = [n for group in re.findall(r"\(([\w ]+) : ", header) for n in group.split()]
@@ -59,7 +62,7 @@ def _transfers(source):
 def _bind(field, child, edge, pc):
     # The equality names come from the same helper signatures as the induction.
     regs = re.findall(r"\((\w+) : gprAt s_entry (\d+) = ([^ ]+)", field)
-    scalar = {"ct_table_select": "idx", "ct_gej_cmov": "flag"}.get(child)
+    scalar = {program().role("table"): "idx", program().role("move"): "flag"}.get(child)
     count = len(list(_buffers(child)))
     require([int(i) for _, i, _ in regs] == list(range(count + int(bool(scalar)))),
             "incomplete limb arguments")
@@ -90,8 +93,8 @@ def _bind(field, child, edge, pc):
 
 def _inputs(child, edge, pc):
     out = ""
-    if child in ("ct_gej_cmov", "ct_table_select"):
-        extra = " agree" if child == "ct_table_select" else ""
+    if child in (program().role("move"), program().role("table")):
+        extra = " agree" if child == program().role("table") else ""
         out += f"""  have pre := hPre v walked (by
     rw [gprAt_eq_getElem (by decide),Standalone.link bp cur.1]
     exact ⟨_,code _ _ {edge}.continuation_{pc}⟩) bp.sp{extra}
@@ -106,30 +109,30 @@ def _inputs(child, edge, pc):
 
 
 def _buffers(child):
-    mixed = child == "ct_gej_add_ge"
-    yield 0, "R" if child == "ct_gej_cmov" else "", "hRLow", "gej"
-    if child != "ct_table_select":
+    mixed = child == program().role("add_ge")
+    yield 0, "R" if child == program().role("move") else "", "hRLow", "gej"
+    if child != program().role("table"):
         yield 1, "A", "haLow" if mixed else "hALow", "gej"
     if mixed:
         yield 2, "B", "hbLow", "ge"
 
 
 def _invoke(child, edge, pc):
-    if child == "ct_table_select":
-        return """RecordedCtTableSelect.sameRun hc linux good det code inside held pre P hP_unt
+    if child == program().role("table"):
+        return f"""Recorded{_camel_name(child)}.sameRun hc linux good det code inside held pre P hP_unt
       (by rw [d0]; exact hP_out) (by rw [bp.sp]; exact hP_scr) atV"""
-    move = child == "ct_gej_cmov"
+    move = child == program().role("move")
     laws = "" if move else " compat fermat"
     inputs = "⟨pre,mR,mA⟩" if move else "mA"
-    if child == "ct_gej_add_ge":
+    if child == program().role("add_ge"):
         inputs += " mB hCA hCB"
     return f"{edge}.site_{pc} hc{laws} linux good det code rfl held {inputs} atV"
 
 
 def _protect(child):
-    if child == "ct_table_select":
+    if child == program().role("table"):
         return "    exact (mem q hq).trans (agree q (hP_unt q hq))"
-    mixed = child == "ct_gej_add_ge"
+    mixed = child == program().role("add_ge")
     keep = "hq" if mixed else "hq.2"
     low = "hP_unt q hq" if mixed else "hq.1"
     return f"""    have low := {low}
@@ -170,20 +173,20 @@ def emit_limb_calls(plan, rows, spec, plans, limbs):
     """Use the parent's actual data predicate and the same indexed plan through return."""
     parent = _camel_name(plan.spec.symbol)
     result, fields = _interface(plan, rows, plans, limbs)
-    ns = f"{BASE}.EC.Recorded{parent}"
+    ns = f"{program().kernel}.EC.Recorded{parent}"
     header = limbs.partition("\nstructure Windows ")[0]
     require(header.count("namespace " + ns + "\n") == 1, "wrong limb parent")
     imports = [parent + "Limbs", parent + "Live"]
     for child in sorted({sym for _, sym in plan.calls}):
-        if child == "ct_table_select":
-            imports.extend([parent + "ToCtTableSelect", "CtTableSelectDirectEntry"])
+        if child == program().role("table"):
+            imports.extend([parent + "To" + _camel_name(child), _camel_name(child) + "DirectEntry"])
         else:
             imports.append(parent + "Resume" + _camel_name(child))
-    modules = [BASE + ".EC.Addresses", CARD + ".MappedWalk"]
-    modules.extend(CARD + ".Standalone." + item for item in imports)
+    modules = [program().kernel + ".EC.Addresses", program().card + ".MappedWalk"]
+    modules.extend(program().card + ".Standalone." + item for item in imports)
     intro = "\n".join("public import " + m for m in modules)
     text = header.partition("public import")[0] + intro + "\n\n@[expose]" + header.split("@[expose]", 1)[1]
-    text += f"""open {CARD} {CARD}.Standalone
+    text += f"""open {program().card} {program().card}.Standalone
 
 {_transfers(spec.source)}
 """

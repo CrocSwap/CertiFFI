@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Connect tracked snapshot projections to the scalar walk on the caller's deck."""
+from .program import program
 from dataclasses import dataclass
 import re
 from textwrap import dedent
 
-from .function_entry import CARD, _camel_name, require
-from .record_source import BASE, PARAMS, _common
+from .function_entry import _camel_name, require
+from .record_source import PARAMS, _common
 
 
 @dataclass(frozen=True)
@@ -73,7 +74,7 @@ def _branch(parent, target, idx, pcs, end):
     rw [world.linkedBase]
     decide +kernel
   have scalarBase : sc = Shared.base Gen.{target}.listing := by
-    exact hsc.trans (show Shared.base Gen.CtScFromBytes.listing = Shared.base Gen.{target}.listing by decide +kernel)
+    exact hsc.trans (show Shared.base Gen.{program().listing('scalar_base')}.listing = Shared.base Gen.{target}.listing by decide +kernel)
   have branch : ∃ w imm d, CalleeFrame.BlSite E ({call}) ({live}.loc 0) w imm ∧
       plan ({call}) = some (.bl imm,d) ∧ w.extractLsb' 12 20 ≠ 0xD69F0#20 := by
     have rowsHere := scope.rows
@@ -229,13 +230,13 @@ private theorem cutBudget {s : State} {E : Env} {p : BitVec 64} {n : Nat}
         # Keep the concrete register vector out of the caller's return projection.
         text += f"""
 private theorem zeroBody (a : StateSnap) (good : E.Safe) (det : CodeDet E.code)
-    (code : Gen.CtScIsZeroBlocks.CodeAt E sc) (r : Reads s a.V a.g[0] x) :
-    Contract E (Gen.CtScIsZeroBlocks.pcAt sc 0) (Gen.CtScIsZeroBlocks.pcAt sc {end})
+    (code : Gen.{program().listing('zero')}Blocks.CodeAt E sc) (r : Reads s a.V a.g[0] x) :
+    Contract E (Gen.{program().listing('zero')}Blocks.pcAt sc 0) (Gen.{program().listing('zero')}Blocks.pcAt sc {end})
       (atSnap s a) (holds s (Scalar.ZeroSnap.Post a x)) := by
   have post : Scalar.ZeroSnap.Post a x (Scalar.ZeroSnap.out sc a.g a.sp a.fl a.V x) :=
     ⟨Scalar.ZeroSnap.result sc a.g a.sp a.fl a.V x,Scalar.ZeroSnap.regs sc a.g a.sp a.fl a.V x,
-      by simp only [Scalar.ZeroSnap.out,Gen.CtScIsZeroBlocks.block0_out],
-      by simp only [Scalar.ZeroSnap.out,Gen.CtScIsZeroBlocks.block0_out]⟩
+      by simp only [Scalar.ZeroSnap.out,Gen.{program().listing('zero')}Blocks.block0_out],
+      by simp only [Scalar.ZeroSnap.out,Gen.{program().listing('zero')}Blocks.block0_out]⟩
   exact establish (Scalar.ZeroSnap.contract sc a.g a.sp a.fl a.V x good det code r.lo r.hi) post
 """
     if byte:
@@ -350,8 +351,8 @@ def _code(target, key):
         return f"""  have codeAt : Scalar.{target}.Code (stopAt E resumePC) sc sc sc := by
     rw [scalarBase]
     have code := Standalone.{target}.functionalCode im.good im.det world.code clear
-    rw [show Shared.base Gen.CtScMul.listing = Shared.base Gen.{target}.listing by decide +kernel,
-        show Shared.base Gen.CtScSqrN.listing = Shared.base Gen.{target}.listing by decide +kernel] at code
+    rw [show Shared.base Gen.{program().listing('multiply')}.listing = Shared.base Gen.{target}.listing by decide +kernel,
+        show Shared.base Gen.{program().listing('square_n')}.listing = Shared.base Gen.{target}.listing by decide +kernel] at code
     exact code
 """
     if key in ("negateCall", "highCall"):
@@ -391,16 +392,16 @@ def emit_scalar_calls(plan, plans, sources):
     """Every scalar BL is supplied by the corresponding tracked caller projection."""
     spec = sources
     name = _camel_name(plan.spec.symbol)
-    scheduled = {i: s for i, s in plan.calls if s.startswith("ct_sc_")}
+    scheduled = {i: s for i, s in plan.calls if program().is_scalar(s)}
     require(scheduled and plan.spec.frame == 496, "missing nested scalar frame")
     imports = ["BodyEnv", name + "Scope"]
     used = set()
     rules = [_rule(k, spec, name, plans, scheduled, used, imports) for k in spec.methods]
     require(used == scheduled.keys(), "scalar schedule coverage")
-    namespace = BASE + "." + spec.owner
-    modules = [BASE + "." + k for k in spec.sources]
-    modules += ["CertiFFI.Card.Entry.SnapshotReturn", CARD+".NestedWindows", CARD+".MappedWalk"]
-    modules += [CARD+".Standalone."+k for k in dict.fromkeys(imports)]
+    namespace = program().kernel + "." + spec.owner
+    modules = [program().kernel + "." + k for k in spec.sources]
+    modules += ["CertiFFI.Card.Entry.SnapshotReturn", program().card+".NestedWindows", program().card+".MappedWalk"]
+    modules += [program().card+".Standalone."+k for k in dict.fromkeys(imports)]
     code = "/- SPDX-License-Identifier: Apache-2.0 -/\nmodule\n"
     code += "".join("public import " + m + "\n" for m in modules)
     opens = dict.fromkeys(line for src in spec.sources.values()
@@ -411,7 +412,7 @@ def emit_scalar_calls(plan, plans, sources):
 namespace {namespace}
 """ + "\n".join(opens) + f"""
 open CertiFFI.Card.Entry CertiFFI.Card.Interrupt CertiFFI.Card.Walk
-open {CARD} {CARD}.Standalone
+open {program().card} {program().card}.Standalone
 open Gen.{name}RecordedBlocks (Scope)
 open KitMem IsaWitness.Std.UserView
 attribute [local instance] SveV1Closed.step_StepFacts
@@ -421,7 +422,7 @@ set_option maxHeartbeats 4000000
 
 variable {{E : Env}} {{s : State}} {{v t : StateSnap}} {{base sc : BitVec 64}} {{x y : Limbs4}}
 """
-    code += _utils("outputCall" in spec.methods, plans["ct_sc_is_zero"] if "zeroCall" in spec.methods else None)
+    code += _utils("outputCall" in spec.methods, plans[program().role("zero")] if "zeroCall" in spec.methods else None)
     for src in spec.sources.values():
         for helper in re.findall(r"(?ms)^private theorem (?:slices|scalarResult|output) .*?(?=\n\n)", src):
             code += "\n" + helper + "\n"

@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Map every functional image field to a listing in the ordinary plan."""
+from .program import program
 import re
 
-from .function_entry import CARD, ROOT, _camel_name, require
+from .function_entry import _camel_name, require
 
 
 def _members(source, names):
@@ -29,17 +30,17 @@ def emit_stopped_image(envelope, ordinary, source):
     names = [_camel_name(s.symbol) for s in ordinary]
     require(name not in names and len(names) == len(set(names)), "ambiguous ordinary plan")
     members = _members(source, names)
-    ns = CARD + ".EnvelopePlan"
+    ns = program().card + ".EnvelopePlan"
     text = f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import {ns}
-public import {CARD}.EntryPlacement
-public import {ROOT}.CTKernel.ECDSA.LinkedWitness
+public import {program().card}.EntryPlacement
+public import {program().kernel}.ECDSA.LinkedWitness
 
 @[expose] public noncomputable section
 namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Card.Walk
-open {ROOT}.CTKernel Gen ECDSA.Linked
+open {program().kernel} Gen ECDSA.Linked
 open CT0Route Standalone {name} {name}Blocks
 set_option autoImplicit false
 set_option maxRecDepth 40000

@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Infer all store footprints from functional permissions at the same anchor."""
+from .program import program
 import re
 
 from .ct0_route import written
-from .function_entry import CARD, HEADER, ROOT, _camel_name, require
+from .function_entry import lean_header, _camel_name, require
 from .record_segments import _terms
 from .region_windows import _memory
 
@@ -72,17 +73,17 @@ def _grant(row, d, i, ok, frame, block=None, rows=None):
 
 def emit_store_coverage(plan, rows, fields, widths, windows):
     name = _camel_name(plan.spec.symbol)
-    ns = f"{ROOT}.CTKernel.Gen.{name}RecordedBlocks"
+    ns = f"{program().gen}.{name}RecordedBlocks"
     require(len(rows) == len(widths), "width mismatch")
-    text = HEADER.replace(CARD + ".WindowFacts", "CertiFFI.Card.Entry.StoreCoverage\n" +
-                          f"public import {ROOT}.CTKernel.Gen.{name}RecordedWindows\n" +
-                          f"public import {CARD}.Standalone.{name}IndexedRows")
+    text = lean_header().replace(program().card + ".WindowFacts", "CertiFFI.Card.Entry.StoreCoverage\n" +
+                          f"public import {program().gen}.{name}RecordedWindows\n" +
+                          f"public import {program().card}.Standalone.{name}IndexedRows")
     if any(row.tag == "ldp" and _memory(row)[0] != 31 for row in rows):
-        text = text.replace("@[expose]", f"public import {ROOT}.CTKernel.EC.BlockGlue\n\n@[expose]")
-        text += f"open {ROOT}.CTKernel.EC (getElem_setIfInBounds_ne)\n"
+        text = text.replace("@[expose]", f"public import {program().kernel}.EC.BlockGlue\n\n@[expose]")
+        text += f"open {program().kernel}.EC (getElem_setIfInBounds_ne)\n"
     text += f"""
 namespace {ns}
-open CertiFFI.Card.Entry {name}Blocks {CARD}.Standalone.Indexed
+open CertiFFI.Card.Entry {name}Blocks {program().card}.Standalone.Indexed
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 variable {{E : Env}} {{P : BitVec 64 → Prop}} {{s₀ : State}}
 """

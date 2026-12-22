@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Attach a single field normalization call to a framed arithmetic contract."""
+from .program import program
 from dataclasses import dataclass
 import re
 
 from .function_spills import access
-from .function_entry import CARD, HEADER, ROOT, _camel_name, active, require
+from .function_entry import lean_header, _camel_name, active, require
 
 
 @dataclass(frozen=True)
@@ -31,7 +32,7 @@ def emit_field_caller(plan, link, rows=()):
     require(all(re.fullmatch(r"\w+", t) for t in (link.entry_stop, link.exit_stop)), "invalid transfer lemma")
     pc, child = plan.calls[0]
     name, target = _camel_name(spec.symbol), _camel_name(child)
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     end, = plan.returns
     subst = {b.name: f"z.p{b.reg}" for b in bufs}
     subst["sp1"] = "z.stack"
@@ -70,8 +71,8 @@ def emit_field_caller(plan, link, rows=()):
       apply q.2.2.2.2.2 addr _ out stk
       rw [BitVec.getLsbD]
       simp [Nat.testBit_lt_two_pow (show addr.toNat < 2^55 from hq)])"""
-    imports = [ns+"Epilogue", f"{CARD}.StoppedPlacement", f"{CARD}.RecordedReturn", f"{ROOT}.CTKernel.FE.Link"]
-    header = HEADER.replace(f"public import {CARD}.WindowFacts", "\n".join("public import "+m for m in imports))
+    imports = [ns+"Epilogue", f"{program().card}.StoppedPlacement", f"{program().card}.RecordedReturn", f"{program().kernel}.FE.Link"]
+    header = lean_header().replace(f"public import {program().card}.WindowFacts", "\n".join("public import "+m for m in imports))
     return header + f"""
 namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Math.Limbs4 FE OSWitness.Linux CertiFFI.Card.Rules.Release.Export

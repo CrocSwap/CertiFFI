@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Join a byte buffer and a four-limb window on the placed, mixed-width leaf."""
+from .program import program
 from .encodings import require
-from .function_entry import CARD, ROOT, _camel_name
+from .function_entry import _camel_name
 
 
 def byte_shape(spec):
@@ -22,12 +23,12 @@ def emit_byte_leaf(plan, rows, source, prelude, output):
             and [(b.reg,b.size,b.align,b.mode,b.active) for b in spec.buffers] ==
             [(0,32,8 if incoming else 1,"w","True"),(1,32,1 if incoming else 8,"r","True")],
             "expected a byte and a limb window")
-    ns = f"{CARD}.Standalone.{name}"
-    imports = [f"{ns}Leaf", f"{ns}Live", f"{CARD}.RecordedReturn",
-               f"{ROOT}.CTKernel.Scalar.InvFrame", f"{ROOT}.CTKernel.{module}",
+    ns = f"{program().card}.Standalone.{name}"
+    imports = [f"{ns}Leaf", f"{ns}Live", f"{program().card}.RecordedReturn",
+               f"{program().kernel}.Scalar.InvFrame", f"{program().kernel}.{module}",
                "CertiFFI.Card.Entry.Consume", "CertiFFI.Card.Entry.ReachedAccess"]
     if incoming:
-        imports.append(f"{ROOT}.CTKernel.ECDSA.ReadScalar")
+        imports.append(f"{program().kernel}.ECDSA.ReadScalar")
     text, pre, post = prelude(spec, ns, imports, ["in" if incoming else "a"])
     x, ty = ("bs","Vector (BitVec 8) 32") if incoming else ("a","Limbs4")
     text += f"""

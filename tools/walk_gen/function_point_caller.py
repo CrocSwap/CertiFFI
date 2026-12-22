@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 """Join a point operation to its recorded calls and real continuations."""
+from .program import program
 import re
 
 from .function_chain import chain_children
-from .function_entry import CARD, ROOT, HEADER, _camel_name, require
+from .function_entry import lean_header, _camel_name, require
 from .function_point_return import emit_point_return
 from .function_lookahead import emit_lookahead, lookahead_pre
 
 
 def _header(ns, imports):
-    return HEADER.replace(CARD+".WindowFacts", "\npublic import ".join(imports)) + f"""
+    return lean_header().replace(program().card+".WindowFacts", "\npublic import ".join(imports)) + f"""
 namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Card.Rules.Release.Export OSWitness.Linux
 open CertiFFI.Math.WeierstrassJac EC EC.Secp256k1Table IsaWitness.Std.Translate KitMem
@@ -40,9 +41,9 @@ def _site(pc, child, owner=""):
 
 
 def _point_children(plan, plans):
-    direct = {c for _, c in plan.calls if not c.startswith("ct_fe_")}
-    require(direct == {"ct_gej_double", "ct_gej_cmov"}, "unexpected point callees")
-    double, move = plans["ct_gej_double"], plans["ct_gej_cmov"]
+    direct = {c for _, c in plan.calls if not program().is_field(c)}
+    require(direct == {program().role("double"), program().role("move")}, "unexpected point callees")
+    double, move = plans[program().role("double")], plans[program().role("move")]
     d, m = map(_camel_name, (double.spec.symbol, move.spec.symbol))
     dr, = double.returns
     mr, = move.returns
@@ -51,13 +52,13 @@ def _point_children(plan, plans):
     return f"""  have sg := stopAt_safe good stop
   have sd := stopAt_det det stop
   let nested : GejDoubleSites (stopAt E stop) (Shared.base {d}.listing)
-      (fieldPCs (Shared.base CtFeNorm.listing)) := ⟨{dbl}⟩
-  have dbl := ct_gej_double_as_callee compat sg sd
+      (fieldPCs (Shared.base {program().listing('field_base')}.listing)) := ⟨{dbl}⟩
+  have dbl := {double.spec.symbol}_as_callee compat sg sd
     (away.in{d}.code code) (away.in{d}.lookup code {dr} (by decide)) nested
     (fieldCallees good det code fields fermat)
-  have move := ct_gej_cmov_as_callee sg sd
+  have move := {move.spec.symbol}_as_callee sg sd
     (away.in{m}.code code) (away.in{m}.lookup code {mr} (by decide)){moves}
-    (linkedCmov sg sd (Shared.base CtFeCmov.listing) (away.in{m}.inCtFeCmov.lookup code))
+    (linkedCmov sg sd (Shared.base {program().listing('replay')}.listing) (away.in{m}.in{program().listing('replay')}.lookup code))
 """
 
 
@@ -121,7 +122,7 @@ def emit_point_caller(plan, plans, rows, source, *, keep=True):
     binary = len(spec.buffers) == 3
     require(keep and module == "EC."+kind and decl == f"EC.{spec.symbol}_contract"
             and plan.calls and not spec.loops and len(plan.returns) == 1
-            and all(rows[pc].tag == "bl" and (binary or c.startswith("ct_fe_")) for pc,c in plan.calls),
+            and all(rows[pc].tag == "bl" and (binary or program().is_field(c)) for pc,c in plan.calls),
             "expected a point caller")
     size = spec.buffers[0].size
     layout = [(b.reg,b.size,b.mode,b.align) for b in spec.buffers]
@@ -130,9 +131,12 @@ def emit_point_caller(plan, plans, rows, source, *, keep=True):
                  ((2,72,"r",8),(2,96,"r",8)))), "unexpected point buffers")
     binder, inputs, value, _ = _second(plan)
     nested = _point_children(plan, plans) if binary else ""
-    entries = "\n      (Standalone.CtGejDouble.Live.loc 0) (Standalone.CtGejCmov.Live.loc 0)" if binary else ""
+    entries = ""
+    if binary:
+        double, move = (_camel_name(program().role(role)) for role in ("double", "move"))
+        entries = f"\n      (Standalone.{double}.Live.loc 0) (Standalone.{move}.Live.loc 0)"
     regs = "\n  · rw [gprAt_eq_getElem (by decide)]; exact h.reg2" if binary else ""
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     children = _children(plan, plans)
     targets = "".join(f"\n    (rows{c} : Standalone.{c}.Placed plan)" for c in children)
     args = " ".join("rows"+c for c in children)
@@ -140,10 +144,10 @@ def emit_point_caller(plan, plans, rows, source, *, keep=True):
     protected = f"(fun q => Untagged q ∧ ¬ InRange z.p0 {size} q ∧ ¬ InStackScratch s.regs.SP_EL0 {plan.depth} q)"
     subst = {"rPtr": "z.p0", "s₀": "s", "P": protected}
     result = re.sub(r"\w+", lambda m: subst.get(m[0],m[0]), spec.post)
-    imports = [ns+"Epilogue", CARD+".StoppedCalls", CARD+".StoppedField",
-               ROOT+".CTKernel.EC.AffineBudget", "CertiFFI.Card.Entry.FunctionalAdapter"]
+    imports = [ns+"Epilogue", program().card+".StoppedCalls", program().card+".StoppedField",
+               program().function+".CTKernel.EC.AffineBudget", "CertiFFI.Card.Entry.FunctionalAdapter"]
     if binary:
-        imports.extend(ROOT+".CTKernel.EC."+mod for mod in ("Composition", "AddBudget"))
+        imports.extend(program().function+".CTKernel.EC."+mod for mod in ("Composition", "AddBudget"))
     return _header(ns, imports) + f"""
 abbrev Placed (plan : AccessPlan) := ∀ i < {name}.count,
     plan (Live.loc i) = some ({name}.operands i,8)
@@ -174,7 +178,7 @@ theorem sameRun {{E : Env}} {{P : VA → Prop}} {{z : Args}} {{s : State}} {{sto
     exact byteStop stop h.budget
 {_budget(plan)}
 {nested}  let sites : {kind}Sites (stopAt E stop) (Shared.base {name}.listing)
-      (fieldPCs (Shared.base CtFeNorm.listing)){entries} := ⟨{sites}⟩
+      (fieldPCs (Shared.base {program().listing('field_base')}.listing)){entries} := ⟨{sites}⟩
   have fn := {decl} compat (stopAt_safe good stop) (stopAt_det det stop)
     (away.code code) (away.lookup code {plan.returns[0]} (by decide)) sites
     (fieldCallees good det code fields fermat){" dbl move" if binary else ""} s z.lr z.p0 z.p1{" z.p2" if binary else ""} a{value}
@@ -193,15 +197,15 @@ end
 def emit_point_sites(parent, plan, plans, rows, source, *, keep=True):
     """Consume the actual continuation at every incoming branch on one indexed plan."""
     name, c = map(_camel_name, (parent.spec.symbol,plan.spec.symbol))
-    ns = f"{CARD}.Standalone.{name}.Incoming.{c}"
+    ns = f"{program().card}.Standalone.{name}.Incoming.{c}"
     children = [c, *_children(plan, plans)]
-    imports = [f"{CARD}.Standalone.{name}To{c}", f"{CARD}.Standalone.{c}Clear",
+    imports = [f"{program().card}.Standalone.{name}To{c}", f"{program().card}.Standalone.{c}Clear",
                "CertiFFI.Card.Walk.Continuation"]
-    imports.extend(f"{CARD}.Standalone.{s}Placed" for s in children)
+    imports.extend(f"{program().card}.Standalone.{s}Placed" for s in children)
     binder, inputs, value, proofs = _second(plan)
     chain = not binder
     if chain:
-        imports.append(f"{CARD}.PointReturn")
+        imports.append(f"{program().card}.PointReturn")
     text = _header(ns, imports) + "open CT0Route\n"
     sites = [i for i, child in parent.calls if child == plan.spec.symbol]
     require(keep and sites and source[1] == f"EC.{plan.spec.symbol}_contract",

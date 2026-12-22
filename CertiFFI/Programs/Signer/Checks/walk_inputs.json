@@ -1,0 +1,129 @@
+{
+  "namespace": "CertiFFI.Programs.Signer",
+  "roots": [
+    "ct_fe_norm",
+    "ct_fe_is_zero",
+    "ct_fe_add",
+    "ct_fe_mul",
+    "ct_fe_sqr",
+    "ct_fe_sqr_n",
+    "ct_fe_cmov",
+    "ct_fe_sub",
+    "ct_fe_to_bytes",
+    "ct_fe_inv",
+    "ct_sc_cmov",
+    "ct_sc_is_zero",
+    "ct_sc_is_high",
+    "ct_sc_neg",
+    "ct_sc_add",
+    "ct_sc_mul",
+    "ct_sc_from_bytes",
+    "ct_sc_to_bytes",
+    "ct_sc_sqr_n",
+    "ct_sc_inv",
+    "ct_sha256_compress",
+    "ct_hmac_sha256",
+    "ct_rfc6979_init",
+    "ct_rfc6979_next",
+    "ct_ecmult_gen",
+    "ct_gej_double",
+    "ct_table_select",
+    "ct_ge_cmov",
+    "ct_gej_add_ge",
+    "ct_gej_cmov",
+    "ct_gej_to_affine",
+    "ct_ecmult",
+    "ct_gej_add",
+    "ct_ecdsa_attempt",
+    "ct_ecdsa_verify_key",
+    "ct_ecdsa_sign_inner"
+  ],
+  "entry": "ct_ecdsa_sign_envelope",
+  "roles": {
+    "hmac": "ct_hmac_sha256",
+    "init": "ct_rfc6979_init",
+    "next": "ct_rfc6979_next",
+    "sign": "ct_ecdsa_sign_inner",
+    "envelope": "ct_ecdsa_sign_envelope",
+    "replay": "ct_fe_cmov",
+    "double": "ct_gej_double",
+    "move": "ct_gej_cmov",
+    "add_ge": "ct_gej_add_ge",
+    "table": "ct_table_select",
+    "zero": "ct_sc_is_zero",
+    "field_base": "ct_fe_norm",
+    "scalar_base": "ct_sc_from_bytes",
+    "point_base": "ct_ecmult_gen",
+    "multiply": "ct_sc_mul",
+    "square_n": "ct_sc_sqr_n"
+  },
+  "result_x0": [
+    "ct_ecdsa_sign_inner",
+    "ct_ecdsa_sign_envelope"
+  ],
+  "fixed": {
+    "ct_table_select": [
+      15
+    ],
+    "ct_ecmult": [
+      64,
+      64,
+      64,
+      64
+    ],
+    "ct_ecmult_gen": [
+      16,
+      16,
+      16,
+      16
+    ],
+    "ct_sha256_compress": [
+      16,
+      48,
+      64
+    ],
+    "ct_ecdsa_sign_envelope": [
+      256
+    ]
+  },
+  "counted": [
+    "ct_fe_sqr_n",
+    "ct_sc_sqr_n"
+  ],
+  "segments": [
+    "ct_table_select",
+    "ct_ge_cmov",
+    "ct_fe_cmov"
+  ],
+  "pairs": [
+    "ct_fe_is_zero",
+    "ct_fe_norm"
+  ],
+  "alignments": [
+    [
+      "ct_sha256_compress",
+      "ldrPost",
+      0,
+      1,
+      1
+    ],
+    [
+      "ct_sha256_compress",
+      "ldrPost",
+      0,
+      16,
+      1
+    ],
+    [
+      "ct_sc_from_bytes",
+      "ldp",
+      1,
+      1,
+      2
+    ]
+  ],
+  "field_prefix": "ct_fe_",
+  "scalar_prefix": "ct_sc_",
+  "result_module": "Card.EcdsaSign",
+  "runtime_module": "Runtime"
+}

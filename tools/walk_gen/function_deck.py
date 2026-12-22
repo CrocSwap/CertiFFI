@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 """Place the pilot closure on a single PC-indexed access plan."""
-from .function_entry import HEADER, CARD, _camel_name
+from .program import program
+from .function_entry import lean_header, _camel_name
 
 
 def emit_deck(plans):
     names = [_camel_name(sym) for sym in plans]
-    imports = [f"{CARD}.CT0RecordedPlan"] + [f"{CARD}.Standalone.{n}Joint" for n in names]
-    text = HEADER.replace(f"public import {CARD}.WindowFacts",
+    imports = [f"{program().card}.CT0RecordedPlan"] + [f"{program().card}.Standalone.{n}Joint" for n in names]
+    text = lean_header().replace(f"public import {program().card}.WindowFacts",
                           "\n".join("public import " + i for i in imports))
     text += f"""
-namespace {CARD}.Standalone.Deck
+namespace {program().card}.Standalone.Deck
 open CT0Recorded CT0Route CT0Decode CertiFFI.Card.Entry
 
 def deck : List Listing.Text := [{','.join(n+'.listing' for n in names)}]
@@ -63,29 +64,29 @@ private theorem bound {l : Listing.Text} (mem : l ∈ deck) (i : Nat) (hi : i < 
         return "⟨" + ",".join([head] + [fields(child) for _, child in plans[sym].calls]) + "⟩"
     for sym, n in zip(plans, names):
         text += f"\ntheorem rows{n} : Standalone.{n}.Rows (accessPlan c) :=\n  {fields(sym)}\n"
-    return text + f"\nend {CARD}.Standalone.Deck\nend\n"
+    return text + f"\nend {program().card}.Standalone.Deck\nend\n"
 
 
 def emit_replay(sym):
     n = _camel_name(sym)
-    text = HEADER.replace(f"public import {CARD}.WindowFacts",
-                          f"public import {CARD}.CT0ReplayPlan\npublic import {CARD}.Standalone.{n}Joint")
-    return text + f"""namespace {CARD}.Standalone.Deck
+    text = lean_header().replace(f"public import {program().card}.WindowFacts",
+                          f"public import {program().card}.CT0ReplayPlan\npublic import {program().card}.Standalone.{n}Joint")
+    return text + f"""namespace {program().card}.Standalone.Deck
 open CT0ReplayPlan
 theorem replay{n} : Prefix {n}.listing {n}.count := by replay_prefix
-end {CARD}.Standalone.Deck
+end {program().card}.Standalone.Deck
 end
 """
 
 
 def emit_dispatch(plans):
     names = [_camel_name(sym) for sym in plans]
-    imports = [f"{CARD}.CT0ReplayDispatch", f"{CARD}.CT0TableProjections", f"{CARD}.Standalone.Deck"]
-    imports += [f"{CARD}.Standalone.{n}Replay" for n in names]
-    text = HEADER.replace(f"public import {CARD}.WindowFacts",
+    imports = [f"{program().card}.CT0ReplayDispatch", f"{program().card}.CT0TableProjections", f"{program().card}.Standalone.Deck"]
+    imports += [f"{program().card}.Standalone.{n}Replay" for n in names]
+    text = lean_header().replace(f"public import {program().card}.WindowFacts",
                           "\n".join("public import " + i for i in imports))
     text += f"""
-namespace {CARD}.Standalone.Deck
+namespace {program().card}.Standalone.Deck
 open CT0Route CT0ReplayPlan
 
 theorem replay (c : Context) : Dispatch (accessPlan c) := by
@@ -95,4 +96,4 @@ theorem replay (c : Context) : Dispatch (accessPlan c) := by
   rcases mem with """ + "|".join(["rfl"] * len(names)) + "\n"
     for n in names:
         text += f"  · exact replay{n}\n"
-    return text + f"end {CARD}.Standalone.Deck\nend\n"
+    return text + f"end {program().card}.Standalone.Deck\nend\n"

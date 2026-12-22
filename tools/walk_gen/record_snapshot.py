@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Lift the contract tree of a tracked straight-line snapshot caller."""
+from .program import program
 from collections import Counter
 from dataclasses import dataclass, field, replace
 import re
 
-from .function_entry import CARD, _camel_name, require
+from .function_entry import _camel_name, require
 from .region_windows import _memory
-from .record_source import BASE, PARAMS, _common
+from .record_source import PARAMS, _common
 
 
 @dataclass(frozen=True)
@@ -147,7 +148,7 @@ def emit_snapshot(plan, spec, rows=()):
     """Retain the original postconditions and existential intermediate states."""
     name = _camel_name(plan.spec.symbol)
     spec = _pairs(plan,spec,rows)
-    imports = [BASE+"."+m for m in spec.sources] + [CARD+".Standalone."+name+"Scope",
+    imports = [program().kernel+"."+m for m in spec.sources] + [program().card+".Standalone."+name+"Scope",
                "CertiFFI.Card.Entry.RecordedContract", *spec.imports]
     require(all(re.fullmatch(r"[A-Za-z]\w*(?:\.[A-Za-z]\w*)*", m) for m in imports),
             "invalid snapshot module")
@@ -162,8 +163,8 @@ def emit_snapshot(plan, spec, rows=()):
            *("public import "+m for m in dict.fromkeys(imports)),
            "@[expose] public noncomputable section",
            "open CertiFFI.Card.Entry CertiFFI.Card.Interrupt",
-           f"open {CARD} {CARD}.Standalone",
-           f"open {BASE}.Gen.{name}RecordedBlocks (Scope)"]
+           f"open {program().card} {program().card}.Standalone",
+           f"open {program().kernel}.Gen.{name}RecordedBlocks (Scope)"]
     used, blocks = Counter(), set()
     for section in sections:
         out.append("section")

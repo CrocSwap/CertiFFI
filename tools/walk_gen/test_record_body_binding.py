@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
+from .program import program
 from dataclasses import replace
 from types import SimpleNamespace
 import unittest
 
 from .record_body_binding import BodyBinding, BodyBindings, body_grants, emit_body_binding
-from .record_source import BASE
 
 
 SOURCE = f"""@[expose] public noncomputable section
-namespace {BASE}.Outer.N
+namespace {program().kernel}.Outer.N
 open Linked
 variable {{c : Call}}
 theorem result (m : Machine E) :
@@ -28,7 +28,7 @@ theorem pair (ctx : Bytes 200)
     Bodies (imageEnv witnessLayout a witnessImage) base c :=
   ⟨entryResult hf hs ctx x⟩
 
-end {BASE}.Outer.N
+end {program().kernel}.Outer.N
 end
 """
 BODY = BodyBinding("ct_callee", "result", "worker", "entryResult")

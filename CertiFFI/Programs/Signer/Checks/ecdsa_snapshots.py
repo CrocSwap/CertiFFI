@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Recording arguments shared by the two pre-return signing bodies."""
-from walk_gen.function_entry import CARD, _camel_name
+from generate import PROGRAM
+from walk_gen.function_entry import _camel_name
 from walk_gen.record_body_binding import body_grants
 from walk_gen.record_caller import tracked
 from walk_gen.record_snapshot import Snapshot
@@ -16,7 +17,7 @@ def snapshots(root, roots, spec, prefix, modules, *, scalar_users, point_users,
     sources = tracked(root, ["ECDSA.Prologue", *("ECDSA."+prefix+m for m in modules.split())])
     scalar = "importAt zeroCall highCall invert multiply".split() + extra_scalars.split()
     points = point_sources(root, [spec.symbol])[spec.symbol].methods
-    imports = tuple(CARD+".Standalone."+m for m in ("BodyEnv",name+"ScalarCalls",name+"PointCalls"))
+    imports = tuple(PROGRAM.card+".Standalone."+m for m in ("BodyEnv",name+"ScalarCalls",name+"PointCalls"))
     grants = body_grants(scalar + scalar_users.split(), ["genCall", *point_users.split()], input_users.split())
-    return {spec.symbol: Snapshot(sources, imports+(CARD+".NestedWindows",),
+    return {spec.symbol: Snapshot(sources, imports+(PROGRAM.card+".NestedWindows",),
                                   external=tuple(scalar)+points, forward=grants | (forward or {}), **kwargs)}

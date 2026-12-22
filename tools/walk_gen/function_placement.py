@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Discharge pre-RET FE linkage from the transitive decoded call schedule."""
+from .program import program
 
 from .ct0 import _camel_name
 from .encodings import require
-from .function_entry import CARD, HEADER, ROOT, field_terms
+from .function_entry import lean_header, field_terms
 
 
 def emit_placement(plan, plans):
@@ -15,20 +16,20 @@ def emit_placement(plan, plans):
         require(nxt not in chain, "cycle in body closure")
         chain.append(nxt)
     spec = plan.spec
-    require(spec.symbol.startswith("ct_fe_") and spec.pre and spec.post, "missing FE predicates")
+    require(program().is_field(spec.symbol) and spec.pre and spec.post, "missing FE predicates")
     names = [_camel_name(p.spec.symbol) for p in chain]
     name = names[0]
-    ns = f"{CARD}.Standalone.{name}"
-    imports = [f"{CARD}.StoppedPlacement", f"{ROOT}.CTKernel.Gen.{name}Blocks", f"{CARD}.Standalone.{name}Entry"]
+    ns = f"{program().card}.Standalone.{name}"
+    imports = [f"{program().card}.StoppedPlacement", f"{program().gen}.{name}Blocks", f"{program().card}.Standalone.{name}Entry"]
     members = [f"  here : ∀ i < {name}.count, loc i ≠ lr"]
     away = ["fun i hi => Standalone.safe.miss _ _ (placed i hi)"]
     if plan.calls:
         pc, _ = plan.calls[0]
         child = names[1]
-        imports += [f"{CARD}.Standalone.{name}Call{pc}", f"{CARD}.Standalone.{child}Placement"]
+        imports += [f"{program().card}.Standalone.{name}Call{pc}", f"{program().card}.Standalone.{child}Placement"]
         members.append(f"  child : Standalone.{child}.Outside lr")
         away.append(f"Standalone.{child}.terminalOutside")
-    hdr = HEADER.replace(f"{CARD}.WindowFacts", "\npublic import ".join(imports))
+    hdr = lean_header().replace(f"{program().card}.WindowFacts", "\npublic import ".join(imports))
     text = hdr + f"""
 namespace {ns}
 open FunctionEntry CertiFFI.Card.Entry CertiFFI.Math.Limbs4 FE

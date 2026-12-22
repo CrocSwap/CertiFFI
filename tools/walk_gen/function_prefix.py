@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Supply recorded prefixes with current-view pair loads and proven store slices."""
-from .function_entry import HEADER, ROOT, CARD, _camel_name, require
+from .program import program
+from .function_entry import lean_header, _camel_name, require
 from .record_segments import _terms
 import re
 from .emit_block import render_blocks
@@ -11,7 +12,7 @@ def fields_for(plan, rows, addr, *, records=None, segment_body=False, body_only=
     spec = plan.spec
     name = _camel_name(spec.symbol)
     span = Span(name, spec.symbol, len(rows), len(rows), name+"Text", spec.symbol, "")
-    ns = ROOT+".CTKernel.Gen"
+    ns = program().function+".CTKernel.Gen"
     fields = {}
     render_blocks(EmitConfig(ns=ns, import_prefix=ns, static_import="", static_open=""),
                   span, addr, rows, records=records, snapshot_fields=fields, segment_body=segment_body,
@@ -35,18 +36,18 @@ def emit_prefix(plan, rows, block, fields, *, leaf=None, isolated=False, keep_pa
         if split:
             # The first allocation holds the saves. The second reserves locals.
             own = split[1]
-    ns = f"{CARD}.Standalone.{name}" + (".LiveLeaf" if isolated else "")
+    ns = f"{program().card}.Standalone.{name}" + (".LiveLeaf" if isolated else "")
     record = "LiveRecord" if isolated else "Record"
     ok, params = fields[k]
     vals = [n for n, _ in params]
     actual = "base s.regs.gpr s.regs.SP_EL0 none (el0ReadByte? (seeReset s))"
     xs = " ".join([actual, *vals])
     exists = f" ({' '.join(vals)} : VA)" if vals else ""
-    header = HEADER.replace(f"public import {CARD}.WindowFacts",
-        f"public import {CARD}.Standalone.{name}Entry\n"
-        f"public import {ROOT}.CTKernel.Gen.{name}{record}{k}\n"
-        f"public import {ROOT}.CTKernel.EC.BlockGlue\n"
-        f"public import {CARD}.StoppedPlacement\npublic import {CARD}.SavedPair\n"
+    header = lean_header().replace(f"public import {program().card}.WindowFacts",
+        f"public import {program().card}.Standalone.{name}Entry\n"
+        f"public import {program().gen}.{name}{record}{k}\n"
+        f"public import {program().kernel}.EC.BlockGlue\n"
+        f"public import {program().card}.StoppedPlacement\npublic import {program().card}.SavedPair\n"
         "public import CertiFFI.Card.Entry.AccessSpan")
     save = [i for i in range(start, end) if rows[i].tag in ("stp", "stpPre")
             and rows[i].fields[2:] == (30, 31, 29)]
@@ -74,7 +75,7 @@ def emit_prefix(plan, rows, block, fields, *, leaf=None, isolated=False, keep_pa
     width = f"Indexed.width{name} i" if widths else "8"
     if widths:
         header = header.replace("public import CertiFFI.Card.Entry.AccessSpan",
-                                f"public import {CARD}.Standalone.{name}IndexedRows\n"
+                                f"public import {program().card}.Standalone.{name}IndexedRows\n"
                                 "public import CertiFFI.Card.Entry.AccessSpan")
     limit = str(end) if leaf else f"{name}.count"
     text = header + f"""

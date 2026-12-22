@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Loop exits and recorded countdown joins from decoded instructions."""
+from .program import program
 from dataclasses import dataclass
 from .loop_slots import frame_code, path
-from .function_entry import HEADER, ROOT, CARD, require, _camel_name
+from .function_entry import lean_header, require, _camel_name
 
 
 @dataclass(frozen=True)
@@ -156,7 +157,7 @@ def _replay(plan, rows, count_term, *, child_steps=None):
     require(all(rows[head+i].tag == "addImm" and rows[head+i].fields == (1,i,31,0,0)
                 for i in range(arity)), "need in-place stack arguments")
     name = _camel_name(spec.symbol)
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     own = plan.depth - spec.frame
     save, = [r.fields[1]*8 for r in rows[:guard] if r.tag == "stp" and r.fields[2:] == (30,31,29)]
     require(save >= 32 and save+16 <= spec.frame, "child destination overlaps save")
@@ -187,12 +188,12 @@ def _replay(plan, rows, count_term, *, child_steps=None):
     (Inv P z s₀) ({count_term}-1) (target := loc {head}) ?_ ?_ ?_ ?_"""
         bypass = "rintro s pos ⟨f,zero⟩"
         init = "rintro s pos ⟨f,nz⟩"
-    hdr = HEADER.replace(f"public import {CARD}.WindowFacts", "\n".join(
+    hdr = lean_header().replace(f"public import {program().card}.WindowFacts", "\n".join(
         "public import " + n for n in [
-            ns+"Prefix", ns+("Live" if timing.live else "Placement"), ns+"Tail", CARD+".RecordedReturn",
+            ns+"Prefix", ns+("Live" if timing.live else "Placement"), ns+"Tail", program().card+".RecordedReturn",
             *(["CertiFFI.Card.Entry.RecordedCount"] if timing.live else []),
             "CertiFFI.Card.Entry.RecordedJoin", "CertiFFI.Card.Walk.Counter",
-            *(f"{ROOT}.CTKernel.Gen.{name}Record{b}" for b in (1,2,3))]))
+            *(f"{program().gen}.{name}Record{b}" for b in (1,2,3))]))
     text = hdr + f"""
 namespace {ns}
 open {name}Blocks {name}Records EC IsaWitness.Std.Translate
@@ -414,8 +415,8 @@ def _counted(plan, rows, child_steps):
     count = f"z.x{plan.spec.scalars[0].reg}.toNat"
     args = " ".join(f"x{i}" for i in range(arity))
     called = " ".join(f"(x{i}.trans front.sp)" for i in range(arity))
-    ns = f"{CARD}.Standalone.{name}"
-    header = HEADER.replace(f"public import {CARD}.WindowFacts", "\n".join(
+    ns = f"{program().card}.Standalone.{name}"
+    header = lean_header().replace(f"public import {program().card}.WindowFacts", "\n".join(
         "public import " + m for m in [ns+"Loop", ns+"Frame", ns+"Calls",
                                           "CertiFFI.Card.Entry.Consume"]))
     return header + f"""
@@ -652,15 +653,15 @@ theorem countedJoin {{plan : AccessPlan}} {{P : VA → Prop}}
 def _region(plan, rows, body, suffix, imports=(), opens=(), *, bundled=True, shared_spills=False):
     """Compile each region against the same entry, footprint and record."""
     name = _camel_name(plan.spec.symbol)
-    ns = f"{CARD}.Standalone.{name}.{suffix}"
-    prefix = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}.{suffix}"
+    prefix = f"{program().card}.Standalone.{name}"
     calls = ([prefix+"Calls"] if bundled and plan.calls else
              [prefix+f"Call{i}" for i, _ in plan.calls])
-    frame = prefix+"Spills" if shared_spills else f"{CARD}.SavedPair"
+    frame = prefix+"Spills" if shared_spills else f"{program().card}.SavedPair"
     full_frame = (prefix+"Persistent",) if shared_spills and plan.spec.loops and plan.calls else ()
-    dependencies = (prefix+"Entry", *calls, frame, *full_frame, f"{CARD}.StoppedPlacement",
+    dependencies = (prefix+"Entry", *calls, frame, *full_frame, f"{program().card}.StoppedPlacement",
                     "CertiFFI.Card.Entry.RecordedJoin", *imports)
-    header = HEADER.replace(f"public import {CARD}.WindowFacts",
+    header = lean_header().replace(f"public import {program().card}.WindowFacts",
                             "\n".join("public import " + m for m in dict.fromkeys(dependencies)))
     scopes = " ".join(("CertiFFI.Card.Entry", "IsaWitness.Std.Translate", "FunctionEntry",
                        "CertiFFI.Card.Rules.Release.Export", "KitMem", "SvebM1b", *opens))

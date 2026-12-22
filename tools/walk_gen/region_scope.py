@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Specialize recorded edges to an indexed plan without changing block premises."""
+from .program import program
 import re
 
-from .function_entry import CARD, HEADER, ROOT, _camel_name, require
+from .function_entry import lean_header, _camel_name, require
 
 
 def _extras(k, coverage):
@@ -51,9 +52,9 @@ def placed_rows(name):
 def emit_region_scope(plan, wrappers, coverage, *, deck):
     require(re.fullmatch(r"Indexed[A-Za-z0-9]*Deck", deck), "invalid scope deck")
     name = _camel_name(plan.spec.symbol)
-    root = ROOT + ".CTKernel.Gen."
+    root = program().function + ".CTKernel.Gen."
     ns = root + name + "RecordedBlocks"
-    imports = [CARD + ".Standalone." + name + "StoreCoverage", CARD + ".Standalone." + deck]
+    imports = [program().card + ".Standalone." + name + "StoreCoverage", program().card + ".Standalone." + deck]
     edges = []
     for b in plan.blocks:
         file = f"{name}RecordedBlock{b.idx}"
@@ -62,11 +63,11 @@ def emit_region_scope(plan, wrappers, coverage, *, deck):
         for suffix in (("_taken", "_fall") if b.kind in ("cbz", "condBranch") else ("",)):
             edges.append(_edge(b.idx, f"block{b.idx}{suffix}", wrappers[file + ".lean"],
                                coverage, name, plan.returns[0]))
-    return HEADER.replace(CARD + ".WindowFacts", "\npublic import ".join(imports)) + f"""
+    return lean_header().replace(program().card + ".WindowFacts", "\npublic import ".join(imports)) + f"""
 namespace {ns}
 open {name} {name}Blocks CertiFFI.Card.Entry CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
-open {CARD}.Standalone.Indexed
+open {program().card}.Standalone.Indexed
 
 structure Scope (plan : AccessPlan) (E : Env) (P : BitVec 64 → Prop) (s₀ : State) (base : BitVec 64) : Prop where
   stores : StoreCoverage E P s₀

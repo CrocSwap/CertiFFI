@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Expose the exact body and RET cost of a scalar child to a caller."""
+from .program import program
 from .encodings import require
-from .function_entry import CARD, HEADER, _camel_name
+from .function_entry import lean_header, _camel_name
 
 
 def emit_scalar_chain(plan, plans, rows):
     """Preserve the count already proved by the leaf or counted scalar producer."""
     spec = plan.spec
     name = _camel_name(spec.symbol)
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     require(len(plan.returns) == 1 and plan.returns[0] == len(rows) - 1
             and rows[-1].tag == "ret", "expected one final RET")
     require(spec.buffers and spec.result == (spec.buffers[0].name,)
@@ -30,7 +31,7 @@ def emit_scalar_chain(plan, plans, rows):
         proof = """  obtain ⟨_,_,_,t,_,run,_,_,last,out,ret,log⟩ :=
     liveReturn k good det code h clear low cont rows bl start
   exact ⟨t,run.append last,out,ret,log⟩"""
-    return HEADER.replace(f"{CARD}.WindowFacts", ns+"Scalar") + f"""
+    return lean_header().replace(f"{program().card}.WindowFacts", ns+"Scalar") + f"""
 namespace {ns}
 open CertiFFI.Card.Entry OSWitness.Linux
 

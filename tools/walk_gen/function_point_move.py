@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 """Join a repeated field-select contract to the recorded call sequence."""
+from .program import program
 import re
 
 from .function_binding import indexed_ready, indexed_offsets
 from .function_point_return import emit_point_return
 from .function_lookahead import emit_lookahead, lookahead_pre
-from .function_entry import CARD, HEADER, ROOT, _camel_name, pointers, require
+from .function_entry import lean_header, _camel_name, pointers, require
 
 
 def _header(imports):
-    return HEADER.replace(f"{CARD}.WindowFacts", "\npublic import ".join(imports))
+    return lean_header().replace(f"{program().card}.WindowFacts", "\npublic import ".join(imports))
 
 
 def emit_point_move(plan, source, binding, *, keep=False):
@@ -29,7 +30,7 @@ def emit_point_move(plan, source, binding, *, keep=False):
             [(x.reg,x.bits) for x in spec.scalars] == [(2,64)] and
             size - 32*len(plan.calls) in (0,8), "unexpected point layout")
     end, = plan.returns
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     transfer = "(cmovAccessStop ret)"
     for _ in plan.calls[1:]:
         transfer = f"(And.imp (cmovAccessStop ret) {transfer})"
@@ -52,8 +53,8 @@ def emit_point_move(plan, source, binding, *, keep=False):
     post = "\n    (ready : ∀ t, Mapped P t → Sequence.Kept s t → B t)" if keep else ""
     consume = "consumeKept (s₀ := s)" if keep else "consume"
     ready = "ready" if keep else "(fun _ _ => trivial)"
-    return _header([ns+"Epilogue", f"{CARD}.StoppedCalls",
-                    "CertiFFI.Card.Entry.FunctionalAdapter", f"{ROOT}.CTKernel.{module}"]) + f"""
+    return _header([ns+"Epilogue", f"{program().card}.StoppedCalls",
+                    "CertiFFI.Card.Entry.FunctionalAdapter", f"{program().kernel}.{module}"]) + f"""
 namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Card.Rules.Release.Export EC OSWitness.Linux
 open IsaWitness.Std.Translate KitMem
@@ -119,13 +120,13 @@ def emit_move_sites(parent, plan, rows, binding, *, keep=False):
     """Discharge lookahead using the first resumed instruction of each caller."""
     kind, leaf = binding
     name, c, inner = map(_camel_name, (parent.spec.symbol, plan.spec.symbol, leaf))
-    ns = f"{CARD}.Standalone.{name}.Incoming.{c}"
-    imports = [f"{CARD}.Standalone.{name}To{c}", f"{CARD}.Standalone.{c}Placed",
-               f"{CARD}.Standalone.{inner}Placed", f"{CARD}.Standalone.{c}Clear",
+    ns = f"{program().card}.Standalone.{name}.Incoming.{c}"
+    imports = [f"{program().card}.Standalone.{name}To{c}", f"{program().card}.Standalone.{c}Placed",
+               f"{program().card}.Standalone.{inner}Placed", f"{program().card}.Standalone.{c}Clear",
                "CertiFFI.Card.Walk.Continuation"]
     chain = keep and kind == "Gej"
     if chain:
-        imports.append(f"{CARD}.PointReturn")
+        imports.append(f"{program().card}.PointReturn")
     text = _header(imports) + f"""
 namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Card.Rules.Release.Export CT0Route OSWitness.Linux

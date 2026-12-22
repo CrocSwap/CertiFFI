@@ -4,6 +4,7 @@
 Only the generated skeleton is consumed. Each edge, including every guard
 and each exit, now requires an execution on the same plan and scope.
 """
+from .program import program
 import re
 
 from .ct0 import _camel_name
@@ -48,6 +49,6 @@ def emit_recorded_region(plan, rows):
     symbol = plan.spec.symbol
     require(sorted(loop.head for loop in plan.spec.loops) ==
             [head for head, _ in detect_back_edges(rows)], "region loop inventory mismatch")
-    ns = "CertiFFI.Programs.Signer.Function.CTKernel.Gen"
+    ns = program().gen
     span = Span(_camel_name(symbol), symbol, 4 * len(rows), len(rows), "", "", "")
     return render_recorded_region(EmitConfig(ns, ns), span, 0, rows)

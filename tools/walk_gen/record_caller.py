@@ -1,28 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 """Context shared by the source lift and the recorded subcalls of a framed caller."""
+from .program import program
 import re
 from dataclasses import dataclass
 
-from .function_entry import CARD, _camel_name, require
-from .record_source import BASE, cursors
+from .function_entry import _camel_name, require
+from .record_source import cursors
 from .record_compose import composition
 
 
 def world(name, owner, child, frame, child_frame, calls, buffers):
     total = frame + child_frame
     incoming = f"{name}.Incoming.{child}"
-    imports = [f"{CARD}.LivePlacement", f"{CARD}.Standalone.{name}Scope",
-               f"{CARD}.Standalone.{child}PlacedRegion",
-               f"{CARD}.Standalone.{name}To{child}Windows",
-               f"{CARD}.Standalone.{name}To{child}",
+    imports = [f"{program().card}.LivePlacement", f"{program().card}.Standalone.{name}Scope",
+               f"{program().card}.Standalone.{child}PlacedRegion",
+               f"{program().card}.Standalone.{name}To{child}Windows",
+               f"{program().card}.Standalone.{name}To{child}",
                "CertiFFI.Card.Entry.RecordedSnapshotCall"]
     t = "".join(f"public import {m}\n" for m in imports)
     t += f"""
 @[expose] public noncomputable section
-namespace {BASE}.{owner}
+namespace {program().kernel}.{owner}
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.CalleeFrame
 open CertiFFI.Card.Entry CertiFFI.Card.Interrupt CertiFFI.Card.Walk.OpStep
-open {CARD} {CARD}.Standalone {CARD}.Standalone.Indexed
+open {program().card} {program().card}.Standalone {program().card}.Standalone.Indexed
 open OSWitness.Machine IsaWitness.Std IsaWitness.Std.Cycle
 open Gen.{name}Blocks
 open Gen.{name}RecordedBlocks (Scope)
@@ -75,7 +76,7 @@ theorem World.site{i} : RecordedSite plan E base {i} := by
   rw [ctx.linkedBase] at row ⊢
   exact ⟨_,_,width{name} {i},link,row,by decide +kernel⟩
 """
-    return t + f"end {BASE}.{owner}\nend\n"
+    return t + f"end {program().kernel}.{owner}\nend\n"
 
 @dataclass(frozen=True)
 class Caller:
@@ -116,23 +117,23 @@ def emit_caller(p, spec, *, deck=None):
     buffers = [(b.reg, b.size, b.align) for b in p.spec.buffers
                if b.reg is not None and b.mode == "r" and isinstance(b.size, int)]
     head = "/- SPDX-License-Identifier: Apache-2.0 -/\nmodule\n"
-    imports = "".join(f"public import {BASE}.{m}\n" for m in (*spec.sources, *spec.extras))
+    imports = "".join(f"public import {program().kernel}.{m}\n" for m in (*spec.sources, *spec.extras))
     body = world(name, spec.owner, child, p.spec.frame, p.depth - p.spec.frame,
                  sorted(spec.calls), buffers)
-    end = f"end {BASE}.{spec.owner}\nend\n"
+    end = f"end {program().kernel}.{spec.owner}\nend\n"
     require(body.endswith(end), "unexpected caller namespace")
     context = head + imports + body[:-len(end)] + spec.facts + end
     proof = composition(name, spec.sources.values(), child, spec.invoke, spec.window,
                         spec.calls, spec.loops, spec.masks, spec.frames, p.returns[0])
-    link = head + f"""public import {CARD}.Standalone.{name}Cursors
-public import {CARD}.Standalone.{name}World
+    link = head + f"""public import {program().card}.Standalone.{name}Cursors
+public import {program().card}.Standalone.{name}World
 @[expose] public noncomputable section
-open {CARD}.Standalone
+open {program().card}.Standalone
 open CertiFFI.Card.Walk.OpStep CertiFFI.Card.Walk.Region
 {proof}end
 """
     result = {"Cursors": cursors(name, spec.cursors), "World": context, "Link": link}
     if deck is not None:
         from .region_link import emit_placed_region
-        result["PlacedRegion"] = emit_placed_region(p, BASE + "." + spec.owner, deck=deck, child=spec.child)
+        result["PlacedRegion"] = emit_placed_region(p, program().kernel + "." + spec.owner, deck=deck, child=spec.child)
     return result

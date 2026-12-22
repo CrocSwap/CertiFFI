@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Lift a tracked snapshot body interface and its call/return composition."""
+from .program import program
 import re
 
-from .function_entry import CARD, _camel_name, require
-from .record_source import BASE
+from .function_entry import _camel_name, require
 
 
 def _once(src, old, new):
@@ -98,17 +98,17 @@ def emit_sites(plan, sources, plans):
             "unlifted snapshot composition")
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import {BASE}.{module}
-public import {CARD}.LivePlacement
-public import {CARD}.Standalone.{name}Calls
-public import {CARD}.Standalone.{name}Assembly
+public import {program().kernel}.{module}
+public import {program().card}.LivePlacement
+public import {program().card}.Standalone.{name}Calls
+public import {program().card}.Standalone.{name}Assembly
 public import CertiFFI.Card.Entry.RecordedSnapshotCall
 
 @[expose] public noncomputable section
 {header}
 open CertiFFI.Card.Entry CertiFFI.Card.Walk.CalleeFrame
-open {CARD} {CARD}.Standalone
-open {BASE}.Gen.{name}RecordedBlocks (Scope)
+open {program().card} {program().card}.Standalone
+open {program().kernel}.Gen.{name}RecordedBlocks (Scope)
 
 {bodies}
 

@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Restore a saved pair and record the epilogue on the actual resumed view."""
+from .program import program
 import re
 
-from .function_entry import HEADER, CARD, ROOT, _camel_name, require
+from .function_entry import lean_header, _camel_name, require
 from .function_tail import saved_offset
 from .record_segments import _terms
 
@@ -12,11 +13,11 @@ def emit_frame(plan, rows, fields, *, live=False, raw=False):
     k, start, end = block.idx, block.start, block.end
     require(block.kind == "fall" and plan.returns == (end,), "need single final return")
     name = _camel_name(plan.spec.symbol)
-    ns = f"{CARD}.Standalone.{name}"
-    hdr = HEADER.replace(f"public import {CARD}.WindowFacts",
-        f"public import {CARD}.Standalone.{name}Tail\n"
-        f"public import {ROOT}.CTKernel.Gen.{name}Record{k}\n"
-        f"public import {ROOT}.CTKernel.EC.BlockGlue\n"
+    ns = f"{program().card}.Standalone.{name}"
+    hdr = lean_header().replace(f"public import {program().card}.WindowFacts",
+        f"public import {program().card}.Standalone.{name}Tail\n"
+        f"public import {program().gen}.{name}Record{k}\n"
+        f"public import {program().kernel}.EC.BlockGlue\n"
         "public import CertiFFI.Card.Entry.AccessSpan")
     sp = plan.depth-plan.spec.frame
     save = saved_offset(plan, rows)

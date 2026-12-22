@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Lift an existing functional byte-leaf projection at a reached caller snapshot."""
-from .function_entry import CARD, _camel_name, require
+from .program import program
+from .function_entry import _camel_name, require
 from .record_leaf_walk import leaf_walk, leaf_finish
 
 
@@ -12,7 +13,7 @@ def leaf_site(p, leaf, i, args, method, projection):
     inc = f"{name}.Incoming.{child}"
     bind = "\n    ".join(args)
     return f"""
-open {CARD}.Standalone.{child} in
+open {program().card}.Standalone.{child} in
 theorem recorded_{method} (k : LinuxK) (im : Image E base)
     (t : StateSnap) (h : {method.capitalize()}Args c t) :
     RecordedContract plan E P (pcAt base {i}) (pcAt base {i+1}) (atSnap ctx.parent t)
@@ -96,23 +97,22 @@ def generalize(source, method, child):
 
 
 def byte_sites(p, spec, plans):
-    from .function_entry import HEADER
-    from .record_source import BASE
+    from .function_entry import lean_header
     require(plans and {sym for _, sym in p.calls if sym != spec.child} == set(spec.leaves),
             "uncovered child schedule")
     name = _camel_name(p.spec.symbol)
-    owner = BASE + "." + spec.owner
-    imports = [f"{CARD}.Standalone.{name}World", "CertiFFI.Card.Entry.RecordedSnapshotLeaf",
-               BASE + ".SHA.ScalarJoins"]
+    owner = program().kernel + "." + spec.owner
+    imports = [f"{program().card}.Standalone.{name}World", "CertiFFI.Card.Entry.RecordedSnapshotLeaf",
+               program().kernel + ".SHA.ScalarJoins"]
     for sym in spec.leaves:
         child = _camel_name(sym)
-        imports.extend(f"{CARD}.Standalone.{m}" for m in
+        imports.extend(f"{program().card}.Standalone.{m}" for m in
                        (child + "Placed", child + "Clear", name + "To" + child))
-    out = HEADER.replace(CARD + ".WindowFacts", "\npublic import ".join(imports))
+    out = lean_header().replace(program().card + ".WindowFacts", "\npublic import ".join(imports))
     out += f"""
 namespace {owner}
-open CertiFFI.Card.Entry {BASE}.Gen.{name}Blocks
-open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
+open CertiFFI.Card.Entry {program().kernel}.Gen.{name}Blocks
+open {program().result}
 open CertiFFI.Card KernelLayout Walk.OpStep Walk.WordResult
 open CertiFFI.Card.Rules.Release.Export KitMem OSWitness.Linux
 open CertiFFI.Math.Limbs4 Scalar.Math Scalar.CtScToBytes

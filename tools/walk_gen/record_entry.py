@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Derive a local caller frame from the entry card, without redirecting registers."""
+from .program import program
 import re
 
-from .function_entry import CARD, ROOT, _camel_name, require
-from .record_source import BASE
+from .function_entry import _camel_name, require
 
 
 def _input(buffer, position):
@@ -43,17 +43,17 @@ def emit_entry_grant(plan, children, roles):
     require(frame > 0 and frame % 16 == 0, "unusable entry frame")
     text = f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import {CARD}.Standalone.{name}Local
-public import {CARD}.LiveMapping
-public import {BASE}.ECDSA.LinkedCard
+public import {program().card}.Standalone.{name}Local
+public import {program().card}.LiveMapping
+public import {program().kernel}.ECDSA.LinkedCard
 
 @[expose] public noncomputable section
-namespace {BASE}.{children.owner}
+namespace {program().kernel}.{children.owner}
 open CertiFFI.Card.Entry CertiFFI.Card.Interrupt
-open {CARD} {CARD}.Standalone
-open {ROOT}.Card.EcdsaSign
-open {ROOT}.Card.EcdsaSign (Bytes)
-open CertiFFI.Programs.Signer.Runtime (LaunchRecord)
+open {program().card} {program().card}.Standalone
+open {program().result}
+open {program().result} (Bytes)
+open {program().runtime} (LaunchRecord)
 open OSWitness.Machine OSWitness.Linux IsaWitness.Std IsaWitness.Std.Cycle
 set_option autoImplicit false
 set_option maxRecDepth 20000
@@ -94,7 +94,7 @@ def LocalFrame.ofEntry {{a : CtSignArgs}} {{F : ArmFull.Feature → Bool}}
   {const.name} := Linked.tableLocation
 {links}  }}
 
-end {BASE}.{children.owner}
+end {program().kernel}.{children.owner}
 end
 """
     prefix, fields = text.split("  {\n", 1)

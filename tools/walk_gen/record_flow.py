@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Lift tracked control-flow proofs over a common recorded scope."""
+from .program import program
 from dataclasses import dataclass
 import re
 
-from .function_entry import CARD, _camel_name, require
+from .function_entry import _camel_name, require
 from .record_assembly import Assembly, emit_assembly
 from .record_body_binding import BodyBindings, emit_body_binding
-from .record_source import BASE, PARAMS, _blocks, lift
+from .record_source import PARAMS, _blocks, lift
 
 
 @dataclass(frozen=True)
@@ -34,11 +35,11 @@ def emit_flow(plan, flow, *, plans=None, edges=None, children=None):
     name = _camel_name(plan.spec.symbol)
     require(flow.sources and all(re.fullmatch(r"[A-Za-z]\w*(?:\.[A-Za-z]\w*)*", m)
                                  for m in flow.sources), "bad flow module")
-    imports = [BASE + "." + m for m in flow.sources]
-    imports += [f"{CARD}.Standalone.{name}Scope", "CertiFFI.Card.Entry.RecordedJoin"]
+    imports = [program().kernel + "." + m for m in flow.sources]
+    imports += [f"{program().card}.Standalone.{name}Scope", "CertiFFI.Card.Entry.RecordedJoin"]
     require(all(re.fullmatch(r"[A-Za-z]\w*", key) for pair in flow.calls for key in pair),
             "bad flow call binding")
-    imports += list(dict.fromkeys(f"{CARD}.Standalone.{name}{module}" for module, _ in flow.calls))
+    imports += list(dict.fromkeys(f"{program().card}.Standalone.{name}{module}" for module, _ in flow.calls))
     text = "/- SPDX-License-Identifier: Apache-2.0 -/\nmodule\n"
     text += "".join(f"public import {m}\n" for m in imports)
     text += "\n@[expose] public noncomputable section\n"

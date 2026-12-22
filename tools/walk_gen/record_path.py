@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Carry a read window through tracked snapshot proofs on a single access plan."""
+from .program import program
 from dataclasses import dataclass
 import re
 
-from .function_entry import CARD, _camel_name, require
-from .record_source import BASE, PARAMS, _blocks, lift
+from .function_entry import _camel_name, require
+from .record_source import PARAMS, _blocks, lift
 
 
 @dataclass(frozen=True)
@@ -39,9 +40,9 @@ def _calls(source, keys):
 def emit_path(plan, path):
     name = _camel_name(plan.spec.symbol)
     sources = iter(path.sources.values())
-    imports = [BASE + "." + m for m in path.sources]
-    imports += [BASE + ".Gen." + name + "RecordedRegion",
-                CARD + ".Standalone." + name + "Scope", "CertiFFI.Card.Entry.RecordedJoin"]
+    imports = [program().kernel + "." + m for m in path.sources]
+    imports += [program().kernel + ".Gen." + name + "RecordedRegion",
+                program().card + ".Standalone." + name + "Scope", "CertiFFI.Card.Entry.RecordedJoin"]
     text = "/- SPDX-License-Identifier: Apache-2.0 -/\nmodule\n"
     text += "".join(f"public import {m}\n" for m in imports)
     text += "\n@[expose] public noncomputable section\n"

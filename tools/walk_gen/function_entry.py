@@ -4,22 +4,23 @@
 A rejected description requires extending the joint.
 A suggested binding never substitutes for an equality at the live BL.
 """
+from .program import program
 import re
 from itertools import combinations
 from .ct0 import _camel_name
 from .encodings import require
 
-ROOT = "CertiFFI.Programs.Signer.Function"
-CARD = ROOT + ".Card.CTKernel"
-HEADER = f"""/- SPDX-License-Identifier: Apache-2.0 -/
+
+def lean_header():
+    return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import {CARD}.WindowFacts
+public import {program().card}.WindowFacts
 
 @[expose] public noncomputable section
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Walk.Region
 open CertiFFI.Card.Interrupt CertiFFI.Card.Walk.OpStep
-open {ROOT}.CTKernel {ROOT}.CTKernel.Gen
-open {CARD} {CARD}.Shared {CARD}.Standalone
+open {program().kernel} {program().gen}
+open {program().card} {program().card}.Shared {program().card}.Standalone
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView OSWitness.Machine
 set_option autoImplicit false
 set_option maxRecDepth 40000
@@ -112,7 +113,7 @@ def emit_entry(spec, depth, *, with_field=None):
         if s.domain != "True":
             domains += f" (domain{s.reg} : {expr(s.domain,spec,'')})"
     bank = "".join(f"if j.val = {r} then {value} else\n    " for r, value in regs.items())
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     site = f"(site{args})"
     start = f"({site}.start i)"
     fields = ["stack : VA", "lr : VA"]
@@ -192,9 +193,9 @@ theorem Ready.write{r} {{E : Env}} {{P : VA → Prop}} {{a : Args}} {{s : State}
         elif rule == "disjoint_or_same":
             apart, proof = eq + " ∨ " + apart, "Or.inr " + proof
         add(f"alias{l}_{r} : " + apart, proof, a, b)
-    hdr = HEADER.replace(".WindowFacts", ".PlacementFacts")
+    hdr = lean_header().replace(".WindowFacts", ".PlacementFacts")
     if any("SHA.Hmac." in s.domain for s in spec.scalars):
-        hdr = hdr.replace("@[expose]", f"public import {ROOT}.CTKernel.SHA.Hmac\n\n@[expose]")
+        hdr = hdr.replace("@[expose]", f"public import {program().kernel}.SHA.Hmac\n\n@[expose]")
     text = hdr + f"""
 namespace {ns}
 open FunctionEntry
@@ -220,9 +221,9 @@ theorem ready{params}{domains} (i : Fin 2) :
     Ready env scope (fixture{args}) {start} := by
   refine ⟨""" + ",\n    ".join(t for _, t in pre) + "⟩\n"
     if with_field is None:
-        with_field = spec.symbol.startswith("ct_fe_") and spec.pre
+        with_field = program().is_field(spec.symbol) and spec.pre
     if with_field:
-        text = text.replace("@[expose]", f"public import {CARD}.StoppedPlacement\n\n@[expose]")
+        text = text.replace("@[expose]", f"public import {program().card}.StoppedPlacement\n\n@[expose]")
         text += "\nopen CertiFFI.Math.Limbs4 FE CertiFFI.Card.Rules.Release.Export.KitMem\n"
         text += field_input(spec, depth)
         text += field_entry(spec, depth, sp, slots, params, args, site, start)
@@ -452,14 +453,14 @@ def emit_call(caller, callee, rows, pc, child_depth, *, caller_depth=None, batch
     require(0 <= slack <= top <= depth and slack % 16 == 0, "child exceeds reservation")
     parent = {key(b): b for b in active(caller)}
     name, child = _camel_name(caller.symbol), _camel_name(callee.symbol)
-    ns = f"{CARD}.Standalone.{name}{scope}"
+    ns = f"{program().card}.Standalone.{name}{scope}"
     target = f"Standalone.{child}"
     imm, = rows[pc].fields
     site = f"{name}.listing"
     dest = f"{child}.listing"
     origin = f"base {site} + {name}.entry"
-    hdr = HEADER.replace(f"public import {CARD}.WindowFacts",
-        f"public import {CARD}.Standalone.{name}Entry\npublic import {CARD}.Standalone.{child}Entry")
+    hdr = lean_header().replace(f"public import {program().card}.WindowFacts",
+        f"public import {program().card}.Standalone.{name}Entry\npublic import {program().card}.Standalone.{child}Entry")
     vals = [f"a.stack + {slack}#64" if slack else "a.stack", "pc + 4#64"]
     needs = [f"(sp : snap.sp = a.stack + {top}#64)"]
     params, actual, aux = [], [], []
@@ -617,7 +618,7 @@ def result_view(spec):
     if not spec.result:
         return ""
     name = _camel_name(spec.symbol)
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     buffers = {b.name: b for b in active(spec)}
     fields, values, conditions, proofs = [], [], [], []
     memory = False
@@ -670,21 +671,21 @@ def emit_calls(plan, plans, rows, *, reuse_site=False):
     name = _camel_name(plan.spec.symbol)
     wanted = [i for i, r in enumerate(rows) if r.tag == "bl"]
     require(wanted == [i for i,_ in plan.calls], "missing or duplicate BL")
-    imports = [f"{CARD}.PlacedBL", f"{CARD}.ResultWindow", f"{CARD}.Standalone.{name}Entry"]
-    imports += [f"{CARD}.Standalone.{_camel_name(c)}Entry" for c in dict.fromkeys(c for _, c in plan.calls)]
+    imports = [f"{program().card}.PlacedBL", f"{program().card}.ResultWindow", f"{program().card}.Standalone.{name}Entry"]
+    imports += [f"{program().card}.Standalone.{_camel_name(c)}Entry" for c in dict.fromkeys(c for _, c in plan.calls)]
     if reuse_site:
         require(len(wanted) == 1, "expected one existing call site")
-        imports.append(f"{CARD}.Standalone.{name}Call{wanted[0]}")
-    text = HEADER.replace(f"{CARD}.WindowFacts", "\npublic import ".join(imports))
+        imports.append(f"{program().card}.Standalone.{name}Call{wanted[0]}")
+    text = lean_header().replace(f"{program().card}.WindowFacts", "\npublic import ".join(imports))
     text += result_view(plan.spec)
     if reuse_site:
         return text + "end\n"
     if wanted:
         text += f"""
-namespace {CARD}.Standalone.{name}
+namespace {program().card}.Standalone.{name}
 private theorem checkedCalls :
     {wanted}.all (fun i => blCheck ({name}.words i)) = true := by decide +kernel
-end {CARD}.Standalone.{name}
+end {program().card}.Standalone.{name}
 """
     for pc,c in plan.calls:
         text += emit_call(plan.spec, plans[c].spec, rows, pc, plans[c].depth,
@@ -699,11 +700,11 @@ def emit_binding(caller, callee, rows, pc, child_depth, *, caller_depth=None, bu
     child = _camel_name(callee.symbol)
     module = "Calls" if bundled else f"Call{pc}"
     depth = caller.frame + child_depth if caller_depth is None else caller_depth
-    ns = f"{CARD}.Standalone.{name}{scope}"
-    hdr = HEADER.replace(f"public import {CARD}.WindowFacts",
-        f"public import {CARD}.Standalone.{name}{module}\n"
-        f"public import {ROOT}.CTKernel.Gen.{name}Blocks\n"
-        f"public import {ROOT}.CTKernel.EC.BlockGlue")
+    ns = f"{program().card}.Standalone.{name}{scope}"
+    hdr = lean_header().replace(f"public import {program().card}.WindowFacts",
+        f"public import {program().card}.Standalone.{name}{module}\n"
+        f"public import {program().gen}.{name}Blocks\n"
+        f"public import {program().kernel}.EC.BlockGlue")
     if scope:
         hdr = ""
     block, = (b for b in split_basic_blocks(rows) if b.end == pc)
@@ -896,13 +897,13 @@ def emit_incoming(parent, child, rows):
     sites = [i for i, c in parent.calls if c == child.spec.symbol]
     require(sites and len(set(sites)) == len(sites) and all(rows[i].tag == "bl" for i in sites),
             "expected distinct incoming BL sites")
-    imports = [f"{CARD}.PlacedBL", f"{CARD}.Standalone.{name}Entry", f"{CARD}.Standalone.{target}Entry",
-               f"{ROOT}.CTKernel.Gen.{name}Blocks", f"{ROOT}.CTKernel.EC.BlockGlue"]
+    imports = [f"{program().card}.PlacedBL", f"{program().card}.Standalone.{name}Entry", f"{program().card}.Standalone.{target}Entry",
+               f"{program().gen}.{name}Blocks", f"{program().kernel}.EC.BlockGlue"]
     if any(s.bits == 32 for s in child.spec.scalars) or any(r.tag == "orrImm" for r in rows):
         imports.append("CertiFFI.Card.Walk.WordResult")
-    text = HEADER.replace(f"{CARD}.WindowFacts", "\npublic import ".join(imports))
+    text = lean_header().replace(f"{program().card}.WindowFacts", "\npublic import ".join(imports))
     scope = f".Incoming.{target}"
-    ns = f"{CARD}.Standalone.{name}{scope}"
+    ns = f"{program().card}.Standalone.{name}{scope}"
     text += f"""
 namespace {ns}
 private theorem checkedCalls :

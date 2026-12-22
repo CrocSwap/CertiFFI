@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise the source boundary independently of any real signer module."""
+from .program import program
 from types import SimpleNamespace
 import unittest
 
 from .emit_block import BasicBlock
-from .region_link import emit_region_link, ROOT
+from .region_link import emit_region_link
 
-OWNER = ROOT + ".CTKernel.Test"
+OWNER = program().function + ".CTKernel.Test"
 SAMPLE = f"""namespace {OWNER}
 open Gen.CtExampleBlocks
 theorem contract (h : Requirements E base c) :

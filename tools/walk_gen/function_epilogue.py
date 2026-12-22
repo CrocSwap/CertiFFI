@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Finish a recorded caller after its last child, stopping at the RET."""
+from .program import program
 import re
 
 from .ct0_widths import width
 from .encodings import signed
-from .function_entry import HEADER, CARD, ROOT, _camel_name, require, pointers
+from .function_entry import lean_header, _camel_name, require, pointers
 from .function_spills import _layout, schedule
 from .record_segments import _terms
 
@@ -38,7 +39,7 @@ def emit_epilogue(plan, rows, fields, *, plans=None, keep=False, restore_only=Fa
             "need straight block from last call to RET")
     spec = plan.spec
     name = _camel_name(spec.symbol)
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     stores, saves, loads, writes = schedule(plan, rows, fields)
     _, released, split = _layout(plan, rows)
     ok, params = fields[k]
@@ -68,10 +69,10 @@ def emit_epilogue(plan, rows, fields, *, plans=None, keep=False, restore_only=Fa
         kept = "structure Sequence.Kept (s t : State) : Prop where\n  sp : t.regs.SP_EL0 = s.regs.SP_EL0\n"
         kept += "".join(f"  reg{r} : t.regs.gpr[{r}] = s.regs.gpr[{r}]\n" for r in restored)
         kept += "\n"
-    text = HEADER.replace(f"public import {CARD}.WindowFacts",
+    text = lean_header().replace(f"public import {program().card}.WindowFacts",
         f"public import CertiFFI.Card.Entry.Consume\npublic import {ns}Sequence\npublic import {ns}Entry\npublic import {ns}Live\npublic import {ns}Spills\n"
-        f"public import {ROOT}.CTKernel.Gen.{name}Record{k}\n"
-        f"public import {ROOT}.CTKernel.EC.BlockGlue")
+        f"public import {program().gen}.{name}Record{k}\n"
+        f"public import {program().kernel}.EC.BlockGlue")
     text += f"""
 namespace {ns}
 open {name}Blocks {name}Records EC IsaWitness.Std.Translate

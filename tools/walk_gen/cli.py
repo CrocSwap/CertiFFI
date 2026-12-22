@@ -21,6 +21,7 @@ from walk_gen.emit_block import can_emit_blocks, render_blocks
 from walk_gen.emit_walk import detect_back_edges, render_region_skeleton, render_straight_walk
 from walk_gen.encodings import decode
 from walk_gen.kernel_encodings import ALL_ENCODINGS
+from walk_gen.program import Program, program
 from walk_gen.render import EmitConfig, Span, render_data, render_facts
 
 
@@ -48,7 +49,7 @@ def generate_from_listings(
 ):
     data = json.loads(listings_path.read_text(encoding="utf-8"))
     if not static_open and static_import.endswith(".Runtime.Listings.Static"):
-        static_open = "CertiFFI.Programs.Signer.Runtime.Listings"
+        static_open = static_import.removesuffix(".Static")
     cfg = EmitConfig(ns=ns, import_prefix=import_prefix, static_import=static_import, static_open=static_open)
     out_dir.mkdir(parents=True, exist_ok=True)
     table = (
@@ -99,15 +100,15 @@ def generate_from_listings(
         blocks_emitted = False
         if emit_blocks:
             if can_emit_blocks(rows):
-                table_pilot = (table_segments or recorded_pilot) and sym in ("ct_table_select", "ct_ge_cmov", "ct_fe_cmov")
+                table_pilot = (table_segments or recorded_pilot) and sym in program().segments
                 files[name + "Blocks.lean"] = render_blocks(
                     cfg, span, pc, rows, segments=files if table_pilot else None,
                     records=files if recorded or sym in record_symbols else None,
                 )
-                if recorded_pilot and sym == "ct_fe_cmov":
+                if recorded_pilot and sym == program().role("replay"):
                     from walk_gen.replay import emit_pilot
                     emit_pilot(rows, out_dir)
-                if recorded_pilot and sym in ("ct_fe_is_zero", "ct_fe_norm"):
+                if recorded_pilot and sym in program().pairs:
                     from walk_gen.record_pairs import render_pairs
                     files[name + "Visit.lean"] = render_pairs(name, rows)
                 blocks_emitted = True
@@ -129,8 +130,9 @@ def main():
     ap = argparse.ArgumentParser(description="D2907 generic listing->walk Lean generator")
     ap.add_argument("--listings", required=True, help="Input listings.json from ct_kernel_build.py")
     ap.add_argument("--out-dir", required=True, help="Output directory for never-tracked generated .lean files")
-    ap.add_argument("--ns", default="CertiFFI.Programs.Signer.Function.CTKernel.Gen", help="Target Lean namespace")
-    ap.add_argument("--import-prefix", default="CertiFFI.Programs.Signer.Function.CTKernel.Gen", help="Target Lean import prefix")
+    ap.add_argument("--program-inputs", type=Path, help="Program profile for Lean imports, entry and symbols")
+    ap.add_argument("--ns", help="Target Lean namespace")
+    ap.add_argument("--import-prefix", help="Target Lean import prefix")
     ap.add_argument("--only", default="", help="Optional comma-separated subset of symbols")
     ap.add_argument("--static-import", default="", help="Optional Lean module providing StaticAt/checks for <Fn>Facts.lean")
     ap.add_argument("--dit-table", default="", help="Optional signed narrow DIT TSV (emits <Fn>CT1.lean + <bundle>.lean)")
@@ -153,23 +155,25 @@ def main():
         ap.error("--recorded-pilot requires --emit-blocks")
 
     only = {s.strip() for s in args.only.split(",") if s.strip()} if args.only else None
-    generated, skipped = generate_from_listings(
-        Path(args.listings),
-        Path(args.out_dir),
-        args.ns,
-        args.import_prefix,
-        only_symbols=only,
-        skip_unknown=args.skip_unknown,
-        static_import=args.static_import,
-        dit_table=Path(args.dit_table) if args.dit_table else None,
-        bundle_name=args.bundle_name,
-        emit_blocks=args.emit_blocks,
-        recorded=args.recorded,
-        recorded_pilot=args.recorded_pilot,
-        table_segments=args.table_segments,
-        record_symbols=args.record_symbol,
-        emit_facts=not args.no_facts,
-    )
+    inputs = Program.read(args.program_inputs) if args.program_inputs else program()
+    with inputs.rendering():
+        generated, skipped = generate_from_listings(
+            Path(args.listings),
+            Path(args.out_dir),
+            args.ns or inputs.gen,
+            args.import_prefix or args.ns or inputs.gen,
+            only_symbols=only,
+            skip_unknown=args.skip_unknown,
+            static_import=args.static_import,
+            dit_table=Path(args.dit_table) if args.dit_table else None,
+            bundle_name=args.bundle_name,
+            emit_blocks=args.emit_blocks,
+            recorded=args.recorded,
+            recorded_pilot=args.recorded_pilot,
+            table_segments=args.table_segments,
+            record_symbols=args.record_symbol,
+            emit_facts=not args.no_facts,
+        )
     print(json.dumps({
         "status": "OK",
         "generated_count": len(generated),

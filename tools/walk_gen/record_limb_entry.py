@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Apply the lifted limb contract to a placed entry and the real BL sites."""
+from .program import program
 
-from .function_entry import CARD, _camel_name, require
+from .function_entry import _camel_name, require
 from .record_limb import _words
-from .record_source import BASE
 
 
 def _site_list(plan):
@@ -68,11 +68,11 @@ def emit_limb_entry(plan, spec, *, attached):
     targets, sites = _site_list(plan)
     shift = plan.depth - plan.spec.frame
     regs = ",\n      ".join(f"(gprAt_eq_getElem (by decide)).trans h.reg{i}" for i in range(key.reg+1))
-    ns = f"{BASE}.EC.Recorded{name}"
-    deps = [f"{CARD}.{root}Limbs", f"{CARD}.{root}Calls", f"{CARD}.{root}Live",
-            CARD+".StoppedCalls", CARD+".MappedWalk", BASE+".EC.Addresses"]
+    ns = f"{program().kernel}.EC.Recorded{name}"
+    deps = [f"{program().card}.{root}Limbs", f"{program().card}.{root}Calls", f"{program().card}.{root}Live",
+            program().card+".StoppedCalls", program().card+".MappedWalk", program().kernel+".EC.Addresses"]
     if attached:
-        deps.append(f"{CARD}.{root}LimbCalls")
+        deps.append(f"{program().card}.{root}LimbCalls")
     imports = "\n".join("public import "+m for m in deps)
     if attached:
         formal = " (linux : LinuxK) (fermat : FermatP)"
@@ -93,8 +93,8 @@ open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Interrupt
 open KitMem
 open CertiFFI.Math.WeierstrassJac CertiFFI.Math.Limbs4
 open OSWitness.Linux OSWitness.Machine IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open {CARD} {CARD}.Standalone {BASE} {BASE}.FE {BASE}.EC.Secp256k1Table
-open {BASE}.Gen.{name}RecordedBlocks (Scope)
+open {program().card} {program().card}.Standalone {program().kernel} {program().kernel}.FE {program().kernel}.EC.Secp256k1Table
+open {program().kernel}.Gen.{name}RecordedBlocks (Scope)
 attribute [local instance] SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxHeartbeats 4000000

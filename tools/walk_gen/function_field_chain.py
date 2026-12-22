@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Lift a chain of placed field calls to exact runs in any linked environment."""
-from .function_entry import CARD, HEADER, ROOT, _camel_name, field_input, field_terms, require
+from .program import program
+from .function_entry import lean_header, _camel_name, field_input, field_terms, require
 from .function_frame import emit_frame
 from .function_prefix import fields_for
 from .function_sequence import emit_prologue
@@ -29,11 +30,11 @@ def _cost(chain):
 
 def _local(text, name, pc, *, counted=False):
     """Isolate live segment consumers from the frozen namespace and record files."""
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     for suffix in ("Tail", "Loop", "Frame", "Prefix"):
         text = text.replace(f"public import {ns}{suffix}\n", f"public import {ns}Live{suffix}\n")
     text = text.replace(f"public import {ns}Calls\n", f"public import {ns}Bind{pc}\n")
-    stem = f"public import {ROOT}.CTKernel.Gen.{name}"
+    stem = f"public import {program().gen}.{name}"
     text = text.replace(stem+"Record", stem+"LiveRecord")
     if counted:
         return text.replace(f"namespace {ns}\n", f"namespace {ns}\nopen LiveChain\n")
@@ -211,7 +212,7 @@ def emit_field_chain(plan, plans, rows, *, raw=False, internal=False):
     spec, end = plan.spec, plan.returns[0]
     names = [_camel_name(p.spec.symbol) for p in chain]
     name = names[0]
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     bufs, _, vals, off, _, resolve = field_terms(spec, plan.depth, env="E")
     readonly = len(bufs) == 1 and bufs[0].mode == "r"
     if readonly:
@@ -227,15 +228,15 @@ def emit_field_chain(plan, plans, rows, *, raw=False, internal=False):
                 and plan.depth == spec.frame == 16 and len(bufs) == 3,
                 "expected pair-framed binary caller of a stackless leaf")
     require(not internal or raw, "existing internal placement requires raw frame")
-    imports = [ns+"Live", f"{CARD}.RecordedReturn", f"{ROOT}.CTKernel.FE.Link"]
+    imports = [ns+"Live", f"{program().card}.RecordedReturn", f"{program().kernel}.FE.Link"]
     if internal:
         imports.append(ns+"Internal")
     if plan.calls:
         imports += [ns+f"Bind{plan.calls[0][0]}", ns+("LiveCounted" if spec.loops else "LiveFrame"),
-                    f"{CARD}.Standalone.{names[1]}Chain"]
+                    f"{program().card}.Standalone.{names[1]}Chain"]
     else:
         imports += [ns+"Internal"]
-    text = HEADER.replace(f"{CARD}.WindowFacts", "\npublic import ".join(imports)) + f"""
+    text = lean_header().replace(f"{program().card}.WindowFacts", "\npublic import ".join(imports)) + f"""
 namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Math.Limbs4 FE OSWitness.Linux
 open CertiFFI.Card.Rules.Release.Export KitMem IsaWitness.Std.Translate

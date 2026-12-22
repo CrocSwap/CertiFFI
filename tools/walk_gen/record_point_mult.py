@@ -5,6 +5,7 @@ import re
 from .function_entry import _camel_name, require
 from .record_limb import _words
 from .record_segments import _terms
+from .program import program
 
 
 def _packed(s):
@@ -47,11 +48,11 @@ def body(parent, child, pc, decl):
     else:
         laws = " curve.G curve.generator"
         vals = ""
-        ts = "(Shared.base Gen.CtTableSelect.listing)"
+        ts = f"(Shared.base Gen.{program().listing('table')}.listing)"
         extra = f"""
   have placedTable : b = {ts} := by
     rw [hb]
-    exact (show Shared.base Gen.CtEcmultGen.listing = {ts} by decide +kernel)
+    exact (show Shared.base Gen.{program().listing('point_base')}.listing = {ts} by decide +kernel)
   have addr : tableAddress b =
       Shared.layout.rodataBase + BitVec.ofNat 64 (Shared.layout.gTableOff + 72) := by
     rw [placedTable]
@@ -63,7 +64,7 @@ def body(parent, child, pc, decl):
         grants[2] = "(by rw [← placedTable]; exact " + grants[2] + ")"
         require(grants[-2].startswith("(by rw [sp]; exact "), "expected table separation")
         grants[-2] = grants[-2].replace("rw [sp]", "rw [← placedTable, sp]", 1)
-        grants.insert(4, "(tableBinding im.good (Standalone.CtTableSelect.Live.code world.code))")
+        grants.insert(4, f"(tableBinding im.good (Standalone.{program().listing('table')}.Live.code world.code))")
         branch = "genBranches"
         budget = "ecmultGenBudget"
     shift = 3808 - parent.spec.frame

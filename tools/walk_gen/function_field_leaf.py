@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Connect a four-limb leaf's live entry, stopped body and actual return."""
+from .program import program
 from dataclasses import dataclass
 import re
 
-from .function_entry import CARD, HEADER, _camel_name, active, pairs, require
+from .function_entry import lean_header, _camel_name, active, pairs, require
 
 
 @dataclass(frozen=True)
@@ -39,7 +40,7 @@ def emit_field_leaf(plan, link):
             "invalid input operands")
     end, = plan.returns
     name = _camel_name(spec.symbol)
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     vals = [n.removesuffix("Ptr") for n in link.inputs]
     write = "fieldWrite8" if link.write_bytes == 8 else "fieldWrite"
     subst, pre, post = _terms(spec)
@@ -48,8 +49,8 @@ def emit_field_leaf(plan, link):
         require(rule == "disjoint_or_same", "unsupported field alias rule")
         aliases.append(f"(fieldAlias h.alias{a.reg}_{b.reg})")
     args = [*subst.values(), *vals, "s₀", *aliases]
-    imports = [f"{ns}Entry", f"{ns}Live", f"{CARD}.StoppedPlacement", f"{CARD}.RecordedReturn"]
-    hdr = HEADER.replace(f"public import {CARD}.WindowFacts",
+    imports = [f"{ns}Entry", f"{ns}Live", f"{program().card}.StoppedPlacement", f"{program().card}.RecordedReturn"]
+    hdr = lean_header().replace(f"public import {program().card}.WindowFacts",
                          "\n".join("public import " + m for m in imports))
     code = hdr + f"""
 namespace {ns}
@@ -117,7 +118,7 @@ end
 def emit_internal_leaf(plan, link, *, isolated=False):
     """Discharge the body walk from the leaf builder and the placed body rows."""
     name = _camel_name(plan.spec.symbol)
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     end, = plan.returns
     names = " ".join(n.removesuffix("Ptr") for n in link.inputs)
     vals = names.replace(" ", ",")
@@ -129,7 +130,7 @@ def emit_internal_leaf(plan, link, *, isolated=False):
     (h : Ready E P z v) (clear : Live.Clear z.lr) (low : z.lr.toNat < 2^55)
     (cont : ∃ w, E.code z.lr w) (rows : Placed plan)
     (bl : BlPost u v imm) (start : At E (Live.loc 0) v) :"""
-    header = HEADER.replace(f"public import {CARD}.WindowFacts",
+    header = lean_header().replace(f"public import {program().card}.WindowFacts",
                             f"public import {ns}Field\npublic import {ns}Leaf\n"
                             "public import CertiFFI.Card.Entry.Consume")
     return header + f"""
@@ -169,9 +170,9 @@ end
 def emit_placed_leaf(plan, suffix="Internal", *, deck="IndexedDeck"):
     """Specialize the checked deck to a leaf whose accesses all use alignment eight."""
     name = _camel_name(plan.spec.symbol)
-    ns = f"{CARD}.Standalone.{name}"
-    header = HEADER.replace(f"public import {CARD}.WindowFacts",
-                            f"public import {ns}{suffix}\npublic import {CARD}.Standalone.{deck}")
+    ns = f"{program().card}.Standalone.{name}"
+    header = lean_header().replace(f"public import {program().card}.WindowFacts",
+                            f"public import {ns}{suffix}\npublic import {program().card}.Standalone.{deck}")
     return header + f"""
 namespace {ns}
 open CT0Route

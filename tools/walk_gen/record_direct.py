@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Lift direct contract consumers without changing tuple patterns or loop induction."""
+from .program import program
 from dataclasses import dataclass
 import re
 
-from .function_entry import CARD, _camel_name, require
-from .record_source import BASE
+from .function_entry import _camel_name, require
 from .region_link import _end
 
 
@@ -239,7 +239,7 @@ def emit_direct(plan, rows, spec):
     require(depth > 0 and spec.kind in ("Ge", "Gej") and child == "Ct" + spec.kind + "Cmov",
             "unsupported indexed child")
     require(re.fullmatch(r"EC\.\w+", spec.module), "unexpected direct module")
-    base = BASE + ".EC"
+    base = program().kernel + ".EC"
     ns = base + ".Recorded" + parent
     head, sep, content = spec.source.partition("namespace " + base + "\n")
     require(sep and "public noncomputable section" in head, "unexpected EC module")
@@ -249,9 +249,9 @@ def emit_direct(plan, rows, spec):
     require(sep, "missing private helpers")
     opens = "\n".join(line for line in prefix.splitlines()
                       if line.startswith(("open ", "set_option ", "attribute ")))
-    imports = [BASE + "." + spec.module, "CertiFFI.Card.Entry.RecordedPath",
-               CARD + ".MappedWalk", f"{CARD}.Standalone.{parent}Scope",
-               f"{CARD}.Standalone.{parent}Resume{child}"]
+    imports = [program().kernel + "." + spec.module, "CertiFFI.Card.Entry.RecordedPath",
+               program().card + ".MappedWalk", f"{program().card}.Standalone.{parent}Scope",
+               f"{program().card}.Standalone.{parent}Resume{child}"]
     code = "/- SPDX-License-Identifier: Apache-2.0 -/\nmodule\n"
     code += "".join(f"public import {m}\n" for m in imports)
     code += f"""
@@ -259,8 +259,8 @@ def emit_direct(plan, rows, spec):
 namespace {ns}
 {opens}
 open CertiFFI.Card.Entry CertiFFI.Card.Interrupt
-open {CARD} {CARD}.Standalone
-open {BASE}.Gen.{parent}RecordedBlocks (Scope)
+open {program().card} {program().card}.Standalone
+open {program().kernel}.Gen.{parent}RecordedBlocks (Scope)
 set_option maxRecDepth 40000
 """
     code += _move(spec, parent, child, pc, imm, depth)
@@ -268,16 +268,16 @@ set_option maxRecDepth 40000
     code += _lift(spec, plan, "\nprivate " + body, parent, child, pc, depth)
     entry = f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import {CARD}.Standalone.{parent}Direct
-public import {CARD}.Standalone.{parent}Live
-public import {BASE}.EC.Addresses
+public import {program().card}.Standalone.{parent}Direct
+public import {program().card}.Standalone.{parent}Live
+public import {program().kernel}.EC.Addresses
 
 @[expose] public noncomputable section
 namespace {ns}
 {opens}
 open CertiFFI.Card.Entry CertiFFI.Card.Interrupt
-open {CARD} {CARD}.Standalone
-open {BASE}.Gen.{parent}RecordedBlocks (Scope)
+open {program().card} {program().card}.Standalone
+open {program().kernel}.Gen.{parent}RecordedBlocks (Scope)
 set_option maxRecDepth 40000
 variable {{deck : CT0Route.Context}} {{data : VA → Prop}}
 """

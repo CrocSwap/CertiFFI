@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Lift tracked snapshot proofs using the recorded block interfaces."""
+from .program import program
 import re
 
-from .function_entry import CARD, ROOT, require
+from .function_entry import require
 from .region_link import _end
 
-BASE = ROOT + ".CTKernel"
 PARAMS = "{plan : AccessPlan} {P : BitVec 64 → Prop}"
 CTX = "(ctx : Scope plan E P s₀ base)"
 BYTE = "(src.subspan i.val (m := 1) (d := 1) i.isLt h.cursor.source (by decide) (Nat.one_dvd _))"
@@ -61,7 +61,7 @@ def lift(name, source, compose=None, *, local_simp=False):
     _, sep, body = source.partition("@[expose] public noncomputable section\n")
     require(sep and body.rstrip().endswith("\nend"), "module section")
     out = ["section", "open CertiFFI.Card.Entry CertiFFI.Card.Interrupt",
-           f"open {BASE}.Gen.{name}RecordedBlocks (Scope)"]
+           f"open {program().kernel}.Gen.{name}RecordedBlocks (Scope)"]
     selected = []
     for decl in re.split(r"(?m)^(?=\S)", body):
         d = decl.rstrip()
@@ -96,8 +96,8 @@ def lift(name, source, compose=None, *, local_simp=False):
 def cursors(name, sources):
     require(all(re.fullmatch(r"[A-Za-z]\w*(?:\.[A-Za-z]\w*)*", m) for m in sources),
             "invalid source module")
-    imports = [*(BASE + "." + m for m in sources), BASE + ".Gen." + name + "RecordedRegion",
-               CARD + ".Standalone." + name + "Scope"]
+    imports = [*(program().kernel + "." + m for m in sources), program().kernel + ".Gen." + name + "RecordedRegion",
+               program().card + ".Standalone." + name + "Scope"]
     return ("/- SPDX-License-Identifier: Apache-2.0 -/\nmodule\n" +
             "".join(f"public import {m}\n" for m in imports) +
             "@[expose] public noncomputable section\n" +

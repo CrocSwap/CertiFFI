@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Apply a binary limb contract to a placed pair-access leaf on the reached state."""
+from .program import program
 import re
 
 from .encodings import require
-from .function_entry import HEADER, ROOT, CARD, _camel_name
+from .function_entry import lean_header, _camel_name
 from .function_spills import access
 from .function_limb_test import emit_limb_test
 from .function_scalar_bytes import byte_shape, emit_byte_leaf
@@ -45,7 +46,7 @@ def _order(plan, rows):
 
 def limb_prelude(spec, ns, imports, inputs):
     """Share operand witnesses and frame facts across scalar limb shapes."""
-    header = HEADER.replace(f"public import {CARD}.WindowFacts",
+    header = lean_header().replace(f"public import {program().card}.WindowFacts",
                             "\n".join("public import " + m for m in imports))
     subst = {b.name:f"z.p{b.reg}" for b in spec.buffers}
     pre, post = (re.sub(r"\w+", lambda m: subst.get(m[0],m[0]), term)
@@ -115,12 +116,12 @@ def emit_scalar_leaf(plan, rows, source):
     module, decl = source
     require(module == f"Scalar.{name}" and decl == f"{module}.{spec.symbol}_contract",
             "expected the scalar contract from the adapter inventory")
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     end, = plan.returns
     size = spec.frame
     slots = list(range(0, size, 16))
-    imports = [f"{ns}Leaf", f"{ns}Live", f"{CARD}.RecordedReturn",
-               f"{ROOT}.CTKernel.Scalar.InvFrame", f"{ROOT}.CTKernel.{module}",
+    imports = [f"{ns}Leaf", f"{ns}Live", f"{program().card}.RecordedReturn",
+               f"{program().kernel}.Scalar.InvFrame", f"{program().kernel}.{module}",
                "CertiFFI.Card.Entry.Consume", "CertiFFI.Card.Entry.ReachedAccess"]
     values = ["a","b"]
     bounded = limb_bounds(spec, values)

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Link a counted unary scalar contract to the exact timed binary leaf."""
+from .program import program
 from .encodings import require
-from .function_entry import CARD, ROOT, _camel_name
+from .function_entry import _camel_name
 from .function_scalar_leaf import OUTPUT, limb_prelude
 
 
@@ -32,7 +33,7 @@ private theorem awayByte {{p q : VA}} (away : ¬ InFoot p {depth} q) :
 def emit_counted_scalar(plan, rows, source):
     spec = plan.spec
     name = _camel_name(spec.symbol)
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     module, decl = source
     require(module == f"Scalar.{name}" and decl == f"{module}.{spec.symbol}_contract",
             "expected a unary scalar contract from the adapter inventory")
@@ -46,8 +47,8 @@ def emit_counted_scalar(plan, rows, source):
     depth = plan.depth
     require(rows[pc].tag == "bl" and rows[end].tag == "ret", "expected BL and RET")
     imm, = rows[pc].fields
-    imports = [ns+"Counted", f"{CARD}.Standalone.{c}Scalar", f"{CARD}.RecordedReturn",
-               f"{ROOT}.CTKernel.Scalar.InvFrame", f"{ROOT}.CTKernel.{module}",
+    imports = [ns+"Counted", f"{program().card}.Standalone.{c}Scalar", f"{program().card}.RecordedReturn",
+               f"{program().kernel}.Scalar.InvFrame", f"{program().kernel}.{module}",
                "CertiFFI.Card.Entry.Consume", "CertiFFI.Card.Entry.ReachedAccess"]
     text, pre, post = limb_prelude(spec, ns, imports, ["a"])
     return text + f"""

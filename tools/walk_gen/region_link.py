@@ -6,11 +6,11 @@ module. No path is read here. Only the contract proof and its local private
 lemmas are reproduced. Every lifted edge must typecheck in Lean against the
 original snapshots and the same placement. Unknown shapes are rejected.
 """
+from .program import program
 import re
 
 from .ct0 import _camel_name
 from .encodings import require
-from .function_entry import ROOT, CARD
 
 
 def _end(text, start):
@@ -51,7 +51,7 @@ def emit_region_link(plan, source, functional, windows, covered, *, returns=None
     name = _camel_name(plan.spec.symbol)
     require(all(re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*", mod)
                 for mod in (functional, windows)), "invalid module")
-    ns = ROOT + ".CTKernel"
+    ns = program().function + ".CTKernel"
     header, token, proof = source.partition("\ntheorem contract ")
     require(token and source.count(token) == 1, "one contract expected")
     namespaces = re.findall(r"^namespace ([.\w]+)$", header, re.M)
@@ -89,7 +89,7 @@ def emit_region_link(plan, source, functional, windows, covered, *, returns=None
                         if line.startswith(("open ", "variable ", "set_option ")))
     local = "\n".join(re.findall(r"^private theorem [^\n]+(?:\n +[^\n]+)*", header, re.M))
     imports = [functional, windows, f"{ns}.Gen.{name}RecordedRegion",
-               f"{CARD}.Standalone.{name}IndexedRows"]
+               f"{program().card}.Standalone.{name}IndexedRows"]
     imports.extend(f"{ns}.Gen.{name}RecordedBlock{b.idx}" for b in plan.blocks)
     extra = "" if returns is None else _return_link(returns, owner, name, plan.returns[0])
     return ("/- SPDX-License-Identifier: Apache-2.0 -/\nmodule\n" +
@@ -97,7 +97,7 @@ def emit_region_link(plan, source, functional, windows, covered, *, returns=None
 @[expose] public noncomputable section
 namespace {owner}
 {context}
-open CertiFFI.Card.Entry {CARD}.Standalone.Indexed
+open CertiFFI.Card.Entry {program().card}.Standalone.Indexed
 
 {local}
 
@@ -115,13 +115,13 @@ end
 
 def emit_placed_region(plan, owner, *, deck, child=None, nested_frame=None, kernel=False):
     """Specialize a snapshot return to the common plan at linked text bases."""
-    from .indexed_deck import _header, _END
+    from .indexed_deck import _header, _end as indexed_end
     from .region_scope import placed_rows
     require(re.fullmatch(r"Indexed[A-Za-z0-9]*Deck", deck) and
             re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*", owner), "invalid region placement")
     name = _camel_name(plan.spec.symbol)
     listing = f"Gen.{name}.listing"
-    placed = _header(CARD + ".Standalone." + name + "Link", CARD + ".Standalone." + deck) + f"""
+    placed = _header(program().card + ".Standalone." + name + "Link", program().card + ".Standalone." + deck) + f"""
 open CT0Route CertiFFI.Card.Entry Gen.{name}Blocks
 
 theorem placed{name} {{ctx : Context}} (hc : ctx.base = Shared.base) :
@@ -160,7 +160,7 @@ theorem returned{name} {{ctx : Context}} {{E : Env}} {{P : BitVec 64 → Prop}}
   obtain ⟨n,t,run,exit,⟨v,post,h⟩,log⟩ :=
     recorded_returns r im hr{arg} ret resume low s start ⟨.refl _,snap.2⟩
   exact ⟨n,t,run,exit,⟨v,post,snap.1.trans h.1,h.2⟩,log⟩
-""" + _END
+""" + indexed_end()
     if child is None:
         witness = "    (win : RegionWindows E P c)"
         term = f"recorded_returns im hr resume low win (placed{name} hc) positive{name}"
@@ -187,4 +187,4 @@ theorem returned{name} {{ctx : Context}} {{E : Env}} {{P : BitVec 64 → Prop}}
     RecordedContract (access ctx) E P (pcAt (Shared.base {listing}) 0) c.init.g[30]
       (atSnap c.s₀ c.init) (holds c.s₀ ({owner}.Post c)) :=
   {term}
-""" + _END
+""" + indexed_end()

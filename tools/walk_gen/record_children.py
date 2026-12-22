@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Thread placed snapshot children into single-call segments of a tracked caller."""
+from .program import program
 from dataclasses import dataclass
 import re
 
-from .function_entry import CARD, _camel_name, require
-from .record_source import BASE, PARAMS, _blocks, _common
+from .function_entry import _camel_name, require
+from .record_source import PARAMS, _blocks, _common
 
 
 @dataclass(frozen=True)
@@ -78,19 +79,19 @@ def _proof(key, decl, pc, child, names, params, name):
 
 def emit_children(plan, rows, children, *, plans=None):
     name = _camel_name(plan.spec.symbol)
-    owner = f"{BASE}.{children.owner}"
+    owner = f"{program().kernel}.{children.owner}"
     params = re.findall(r"\((\w+ : [^()]+)\)", children.parameters)
     require(" ".join(f"({b})" for b in params) == children.parameters, "bad child parameters")
     names = " ".join(b.split()[0] for b in params)
-    imports = [BASE + "." + m for m in children.sources]
-    imports += [f"{CARD}.Standalone.{name}Scope", "CertiFFI.Card.Entry.RecordedSnapshotCall"]
+    imports = [program().kernel + "." + m for m in children.sources]
+    imports += [f"{program().card}.Standalone.{name}Scope", "CertiFFI.Card.Entry.RecordedSnapshotCall"]
     text = "/- SPDX-License-Identifier: Apache-2.0 -/\nmodule\n"
     text += "".join(f"public import {m}\n" for m in imports)
     text += f"""
 @[expose] public noncomputable section
 open CertiFFI.Card.Entry CertiFFI.Card.Walk CertiFFI.Card.Walk.CalleeFrame
-open {CARD}.Standalone.Indexed
-open {BASE}.Gen.{name}RecordedBlocks (Scope)
+open {program().card}.Standalone.Indexed
+open {program().kernel}.Gen.{name}RecordedBlocks (Scope)
 namespace {owner}
 open CertiFFI.Card Walk.OpStep Walk.Region OSWitness.Machine IsaWitness.Std IsaWitness.Std.Cycle
 open Gen.{name}Blocks

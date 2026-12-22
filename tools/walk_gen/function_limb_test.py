@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Link read-only scalar comparisons to the reached BL and the recorded RET."""
+from .program import program
 import re
 
 from .encodings import require
-from .function_entry import HEADER, ROOT, CARD, _camel_name
+from .function_entry import lean_header, _camel_name
 from .function_spills import access
 
 
@@ -25,12 +26,12 @@ def emit_limb_test(plan, rows, source):
     ptr = spec.buffers[0].name
     pre, post = (re.sub(r"\b" + re.escape(ptr) + r"\b", "z.p0", p)
                  for p in (spec.pre, spec.post))
-    ns = f"{CARD}.Standalone.{name}"
-    imports = [f"{ns}Leaf", f"{ns}Live", f"{CARD}.RecordedReturn",
-               f"{ROOT}.CTKernel.{module}", f"{ROOT}.CTKernel.Scalar.Math",
+    ns = f"{program().card}.Standalone.{name}"
+    imports = [f"{ns}Leaf", f"{ns}Live", f"{program().card}.RecordedReturn",
+               f"{program().kernel}.{module}", f"{program().kernel}.Scalar.Math",
                "CertiFFI.Card.Entry.Consume", "CertiFFI.Card.Entry.ReachedAccess",
                "CertiFFI.Card.Walk.OpStepMem"]
-    header = HEADER.replace(f"public import {CARD}.WindowFacts",
+    header = lean_header().replace(f"public import {program().card}.WindowFacts",
                             "\n".join("public import " + m for m in imports))
     return header + f"""
 namespace {ns}

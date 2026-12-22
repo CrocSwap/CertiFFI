@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Shared exceptions to the natural alignment of ordinary Recorded rows."""
 from .ct0_widths import width
+from .program import program
 
 
 def alignments(kernel) -> dict[tuple[str, int], int]:
@@ -11,13 +12,7 @@ def alignments(kernel) -> dict[tuple[str, int], int]:
     still checks the placement and NormalEvents for every such visit.
     """
     result = {}
-    # SHA reads arbitrary block bytes and a constant stream with no independent
-    # alignment grant. The scalar decoder accepts even packed signature slices.
-    for symbol, tag, sf, base, count in (
-        ("ct_sha256_compress", "ldrPost", 0, 1, 1),
-        ("ct_sha256_compress", "ldrPost", 0, 16, 1),
-        ("ct_sc_from_bytes", "ldp", 1, 1, 2),
-    ):
+    for symbol, tag, sf, base, count in program().alignments:
         if symbol not in kernel.rows:
             continue
         sites = [i for i, row in enumerate(kernel.rows[symbol])

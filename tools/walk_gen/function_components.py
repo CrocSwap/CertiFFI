@@ -6,13 +6,14 @@ supply the placed entries and shared access plan. The caller still owes the
 actual initial state, block and child runs, loop preservation and return.
 No files are installed and no proof of a function is synthesized here.
 """
+from .program import program
 from .ct0_widths import width
 from .region_scope import emit_region_scope
 from .region_grants import render_grants
 from .region_windows import render_windows
 from .region_link import emit_placed_region, emit_region_link
 from .function_adapter import emit_adapters
-from .function_entry import CARD, ROOT, _camel_name, emit_binding, emit_calls, emit_entry, emit_incoming, require
+from .function_entry import _camel_name, emit_binding, emit_calls, emit_entry, emit_incoming, require
 from .function_chain import chain_children, emit_chain, split_initialization
 from .function_epilogue import emit_epilogue
 from .function_field_chain import descent, emit_field_chain, live_parts
@@ -316,8 +317,8 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
             module, theorem = sources[s]
             owner, sep, decl = theorem.rpartition(".")
             require(sep and decl == "contract", "expected a region contract")
-            functional = ROOT + ".CTKernel." + module
-            namespace = ROOT + ".CTKernel." + owner
+            functional = program().function + ".CTKernel." + module
+            namespace = program().function + ".CTKernel." + owner
             add(standalone, name+"Windows", render_windows(
                 p, rows, fields, widths[s], functional, namespace, windows, bindings))
             if incoming and grants:
@@ -326,7 +327,7 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
                         add(standalone, _camel_name(caller)+"To"+name+"Windows", render_grants(
                             parent, p, kernel.rows[caller], namespace, windows, grants, subcall=subcall))
             add(standalone, name+"Link", emit_region_link(
-                p, source, functional, CARD+".Standalone."+name+"Windows", bindings, returns=returns))
+                p, source, functional, program().card+".Standalone."+name+"Windows", bindings, returns=returns))
             add(standalone, name+"PlacedRegion", emit_placed_region(p, namespace, deck=deck))
         if p.spec.loops:
             add("CTKernel/Gen", name+"RecordedRegion", emit_recorded_region(p, rows))

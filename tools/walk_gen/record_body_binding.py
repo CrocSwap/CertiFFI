@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Lift the tracked final result projections and their joint entry witness."""
+from .program import program
 from dataclasses import dataclass
 import re
 
-from .function_entry import CARD, _camel_name, require
-from .record_source import BASE, PARAMS, _common
+from .function_entry import _camel_name, require
+from .record_source import PARAMS, _common
 from .record_sites import _once
 
 
@@ -163,16 +164,16 @@ def emit_body_binding(plan, spec, children):
     targets = [callee for pc, callee in plan.calls if pc not in children.calls]
     require(targets and sorted(targets) == sorted(b.symbol for b in spec.bodies)
             and len(set(targets)) == len(targets), "body bindings disagree with linked sites")
-    ns = BASE + "." + children.owner
+    ns = program().kernel + "." + children.owner
     name = _camel_name(plan.spec.symbol)
-    imports = [BASE + "." + m for m in spec.sources]
-    imports += [CARD + ".Standalone." + name + "EntryReturn", CARD + ".Standalone.BodyEnv"]
-    imports += [CARD + ".Standalone." + _camel_name(child) + "Snapshot" for child in targets]
+    imports = [program().kernel + "." + m for m in spec.sources]
+    imports += [program().card + ".Standalone." + name + "EntryReturn", program().card + ".Standalone.BodyEnv"]
+    imports += [program().card + ".Standalone." + _camel_name(child) + "Snapshot" for child in targets]
     text = "/- SPDX-License-Identifier: Apache-2.0 -/\nmodule\n"
     text += "".join(f"public import {m}\n" for m in imports)
     text += f"""
 @[expose] public noncomputable section
-open CertiFFI.Card.Entry {CARD} {CARD}.Standalone
+open CertiFFI.Card.Entry {program().card} {program().card}.Standalone
 namespace {ns}
 open IsaWitness.Std IsaWitness.Std.Cycle OSWitness.Machine OSWitness.Linux
 set_option autoImplicit false

@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Retain the original limb induction and record its blocks and reached calls."""
+from .program import program
 from dataclasses import dataclass
 import re
 
-from .function_entry import CARD, _camel_name, pointers, require
+from .function_entry import _camel_name, pointers, require
 from .record_direct import _blocks
-from .record_source import BASE
 
 
 @dataclass(frozen=True)
@@ -116,7 +116,7 @@ def emit_limbs(plan, rows, spec, *, plans=None):
     key, = [b for b in plan.spec.buffers if b.name == spec.scalar]
     require(key.size == 8 * len(plan.spec.loops) and len(plan.returns) == 1, "bad limb layout")
     parent = _camel_name(plan.spec.symbol)
-    base = BASE + ".EC"
+    base = program().kernel + ".EC"
     ns = base + ".Recorded" + parent
     _, sep, content = spec.source.partition("namespace " + base + "\n")
     require(sep, "missing limb namespace")
@@ -166,15 +166,15 @@ def emit_limbs(plan, rows, spec, *, plans=None):
             "incomplete limb lifting")
     modules = {"Limbs": f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import {BASE}.{spec.module}
+public import {program().kernel}.{spec.module}
 public import CertiFFI.Card.Entry.RecordedPath
-public import {CARD}.Standalone.{parent}Scope
+public import {program().card}.Standalone.{parent}Scope
 
 @[expose] public noncomputable section
 namespace {ns}
 {opens}
 open CertiFFI.Card.Entry CertiFFI.Card.Interrupt
-open {BASE}.Gen.{parent}RecordedBlocks (Scope)
+open {program().kernel}.Gen.{parent}RecordedBlocks (Scope)
 set_option maxRecDepth 40000
 
 structure Windows (plan : AccessPlan) (E : Env) (data : BitVec 64 → Prop)

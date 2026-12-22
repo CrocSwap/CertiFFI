@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Extend the ordinary indexed deck with a single mixed system caller."""
+from .program import program
 from .ct0_widths import width
 from .emit_block import SYS_BLOCK_TAGS
-from .function_entry import CARD, ROOT, _camel_name, require
+from .function_entry import _camel_name, require
 
 
 def emit_mixed_plan(kernel, head, ordinary, overrides):
@@ -37,14 +38,14 @@ def _plan(name, align):
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Entry.FunctionalAdapter
-public import {CARD}.Standalone.IndexedLayout
+public import {program().card}.Standalone.IndexedLayout
 
 /-! Link the ordinary plan to the mixed envelope. A child may change its
 return address. All reachable instruction addresses use the same text bases. -/
 @[expose] public noncomputable section
-namespace {CARD}.EnvelopePlan
+namespace {program().card}.EnvelopePlan
 open CertiFFI.Card.Walk CertiFFI.Card.Entry
-open {ROOT}.CTKernel.Gen
+open {program().gen}
 open CT0Recorded CT0Route Standalone
 open IsaWitness.Std
 set_option autoImplicit false
@@ -114,7 +115,7 @@ theorem stoppedWord (hc : c.base = Shared.base) (hj : j < {name}.listing.count)
   rw [eq,miss hc hj] at hit
   contradiction
 
-end {CARD}.EnvelopePlan
+end {program().card}.EnvelopePlan
 end
 """
 
@@ -122,13 +123,13 @@ end
 def _replay(name, call, ret):
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import {ROOT}.CTKernel.Gen.{name}Blocks
-public import {CARD}.CT0ReplayPlan
+public import {program().gen}.{name}Blocks
+public import {program().card}.CT0ReplayPlan
 
 @[expose] public noncomputable section
-namespace {CARD}.EnvelopeRows
+namespace {program().card}.EnvelopeRows
 open CertiFFI.Card.Entry
-open {ROOT}.CTKernel
+open {program().kernel}
 open Gen.{name} Gen.{name}Blocks
 open OSWitness.Machine
 set_option autoImplicit false
@@ -165,7 +166,7 @@ theorem replayPrefix : Prefix listing Gen.{name}.count := by
   unfold excluded at h
   cases eq : shape (operands i) <;> simp [eq] at h access
 
-end {CARD}.EnvelopeRows
+end {program().card}.EnvelopeRows
 end
 """
 
@@ -173,13 +174,13 @@ end
 def _placement(name, call, ret, align):
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import {CARD}.EnvelopeScrub
-public import {CARD}.EnvelopeReplay
+public import {program().card}.EnvelopeScrub
+public import {program().card}.EnvelopeReplay
 
 @[expose] public noncomputable section
-namespace {CARD}.EnvelopeRows
+namespace {program().card}.EnvelopeRows
 open CertiFFI.Card.Entry
-open {ROOT}.CTKernel
+open {program().kernel}
 open Gen.{name} Gen.{name}Blocks
 open OSWitness.Machine
 set_option autoImplicit false
@@ -195,7 +196,7 @@ theorem placementOfSlots
   exact ⟨⟨fun j h => slots j (bound j h), fun _ _ => by decide,
     fun _ _ => by decide, slots {ret} (by decide)⟩, slots {call} (by decide)⟩
 
-end {CARD}.EnvelopeRows
+end {program().card}.EnvelopeRows
 end
 """
 
@@ -203,12 +204,12 @@ end
 def _dispatch():
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import {CARD}.EnvelopePlan
-public import {CARD}.EnvelopeReplay
-public import {CARD}.Standalone.IndexedDispatch
+public import {program().card}.EnvelopePlan
+public import {program().card}.EnvelopeReplay
+public import {program().card}.Standalone.IndexedDispatch
 
 @[expose] public noncomputable section
-namespace {CARD}.EnvelopePlan
+namespace {program().card}.EnvelopePlan
 open CertiFFI.Card.Walk
 open CT0ReplayPlan CT0Route Standalone
 set_option autoImplicit false
@@ -222,7 +223,7 @@ theorem prefixes : ∀ l ∈ texts, Prefix l l.count (Indexed.width l) := by
 
 theorem dispatch (c : Context) : Dispatch (access c) := dispatchPlanAt c prefixes
 
-end {CARD}.EnvelopePlan
+end {program().card}.EnvelopePlan
 end
 """
 
@@ -230,19 +231,19 @@ end
 def _consumer(name, align):
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import {CARD}.EnvelopeJoin
-public import {CARD}.EnvelopeDispatch
-public import {CARD}.EnvelopePlanDispatch
-public import {CARD}.NonceStep
-public import {CARD}.EntryPlacementWitness
-public import {ROOT}.CTKernel.ECDSA.LinkedCard
+public import {program().card}.EnvelopeJoin
+public import {program().card}.EnvelopeDispatch
+public import {program().card}.EnvelopePlanDispatch
+public import {program().card}.NonceStep
+public import {program().card}.EntryPlacementWitness
+public import {program().kernel}.ECDSA.LinkedCard
 
 @[expose] public noncomputable section
-namespace {CARD}.EnvelopeRows
+namespace {program().card}.EnvelopeRows
 open CertiFFI.Card.Walk CertiFFI.Card.Interrupt
-open {ROOT}.CTKernel
+open {program().kernel}
 open Gen.{name} Gen.{name}Blocks ECDSA
-open CertiFFI.Programs.Signer.Runtime (LaunchRecord)
+open {program().runtime} (LaunchRecord)
 open OSWitness.Machine OSWitness.Linux IsaWitness.Std IsaWitness.Std.Cycle
 set_option autoImplicit false
 set_option maxRecDepth 20000
@@ -250,11 +251,11 @@ set_option maxHeartbeats 1800000
 variable {{a : CtSignArgs}} {{r : LaunchRecord}} {{k : LinuxK}} {{s : State}}
 
 open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
-open CertiFFI.Programs.Signer.Runtime.EntryCard
+open {program().runtime}.EntryCard
 open OSWitness.Contract OSWitness.Standard
 open CertiFFI.Card.Walk.FirstReturn
-open {ROOT}.Card.EcdsaSign
-open {ROOT}.Card.EcdsaSign (Bytes)
+open {program().result}
+open {program().result} (Bytes)
 
 theorem sharedBase : Shared.base listing = envBase witnessLayout := by decide +kernel
 
@@ -300,7 +301,7 @@ theorem linkedContract {{F : ArmFull.Feature → Bool}} {{es : EcdsaSpec}}
   exact ⟨Linked.entryProgram es ctx x core acc,
     (prepare x core acc).withEnvelope (EnvelopePlan.placed rfl)⟩
 
-end {CARD}.EnvelopeRows
+end {program().card}.EnvelopeRows
 end
 """
 
@@ -311,21 +312,21 @@ def emit_linked_result(kernel, head, child, modules):
     require(targets == [child.symbol], "unexpected envelope child")
     entry = _camel_name(child.symbol) + "BodyBinding"
     require("Card/CTKernel/Standalone/" + entry + ".lean" in modules, "missing recorded body binding")
-    ns = CARD + ".EnvelopeRows"
+    ns = program().card + ".EnvelopeRows"
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import {CARD}.EnvelopeLinked
-public import {CARD}.SharedFacts
-public import {CARD}.Standalone.{entry}
+public import {program().card}.EnvelopeLinked
+public import {program().card}.SharedFacts
+public import {program().card}.Standalone.{entry}
 
 @[expose] public noncomputable section
 namespace {ns}
 open CertiFFI.Card.Walk.FirstReturn CertiFFI.Card.Interrupt
-open {ROOT}.CTKernel ECDSA
-open {ROOT}.Card.EcdsaSign
-open {ROOT}.Card.EcdsaSign (Bytes)
-open CertiFFI.Programs.Signer.Runtime (LaunchRecord)
-open CertiFFI.Programs.Signer.Runtime.EntryCard
+open {program().kernel} ECDSA
+open {program().result}
+open {program().result} (Bytes)
+open {program().runtime} (LaunchRecord)
+open {program().runtime}.EntryCard
 open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
 open OSWitness.Machine OSWitness.Linux OSWitness.Contract OSWitness.Standard
 open IsaWitness.Std IsaWitness.Std.Cycle

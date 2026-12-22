@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from generate import INPUTS, ROOT, TOOLS, linked_kernel, read_verified, require
+from generate import FUNCTION, INPUTS, PROGRAM, ROOT, TOOLS, linked_kernel, read_verified, require
 from factsloc import Img
 from ec_descriptions import ADD, ADD_GE, AFFINE, ATTEMPT, DOUBLE, EC_SPECS, GE_CMOV, GEJ_CMOV
 from ec_direct import direct_sources, limb_sources
@@ -36,7 +36,7 @@ from walk_gen.function_pilot import PilotKernel
 from walk_gen.indexed_image import emit_stopped_image
 from walk_gen.indexed_mixed import emit_linked_result, emit_mixed_plan
 
-BASE = Path("CertiFFI/Programs/Signer/Function")
+BASE = FUNCTION
 WORK = ROOT / ".lake/joint"
 
 
@@ -56,13 +56,8 @@ def linked(elf):
 
 
 def signing_path(kernel):
-    seen, todo = set(), [ENVELOPE.symbol]
-    while todo:
-        sym = todo.pop()
-        if sym not in seen:
-            seen.add(sym)
-            todo.extend(child for (parent, _), child in kernel.edges.items() if parent == sym)
-    return seen
+    require(ENVELOPE.symbol == PROGRAM.entry, "wrong envelope for program")
+    return PROGRAM.reachable(kernel)
 
 
 def region_sources(refs, roots, descriptions):
@@ -82,6 +77,11 @@ def region_sources(refs, roots, descriptions):
 
 
 def render(kernel, starts, specs, roots, *, incoming=False):
+    with PROGRAM.rendering():
+        return _render(kernel, starts, specs, roots, incoming=incoming)
+
+
+def _render(kernel, starts, specs, roots, *, incoming):
     reachable = signing_path(kernel)
     ordinary = tuple(s for s in specs if s != ENVELOPE and s.symbol in reachable)
     other = tuple(s for s in ordinary if s not in FIELD_ALL)
@@ -114,8 +114,8 @@ def render(kernel, starts, specs, roots, *, incoming=False):
                 caller_sources(root, roots, incoming), nested_sources(root, roots, incoming))
     files = render_components(kernel, starts, ordinary, roots=roots, common_plan=True, live=True, incoming=incoming,
                              field=[s.symbol for s in FIELD_ALL if s.symbol in reachable], sources=refs,
-                             families=families, point_moves={GE_CMOV.symbol: ("Ge", "ct_fe_cmov"),
-                                                              GEJ_CMOV.symbol: ("Gej", "ct_fe_cmov")},
+                             families=families, point_moves={GE_CMOV.symbol: ("Ge", PROGRAM.role("replay")),
+                                                              GEJ_CMOV.symbol: ("Gej", PROGRAM.role("replay"))},
                              record_sources=recorded, scope_families=("EC", "SHA", "ECDSA"),
                              scope_callers=bodies,
                              point_chains=(DOUBLE.symbol, AFFINE.symbol, ADD.symbol, ADD_GE.symbol),

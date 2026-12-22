@@ -1,25 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 """Common entry anchor for pre-return bodies on the ordinary indexed deck."""
-from .function_entry import CARD
-from .record_source import BASE
+from .program import program
 
 
 def emit_body_env():
-    ns = BASE + ".ECDSA.Inner"
+    ns = program().kernel + ".ECDSA.Inner"
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import {CARD}.Standalone.IndexedLayout
-public import {CARD}.LiveMapping
-public import {CARD}.LivePlacement
-public import {CARD}.MappedWalk
-public import {CARD}.EntryPlacement
-public import {BASE}.ECDSA.Bodies
+public import {program().card}.Standalone.IndexedLayout
+public import {program().card}.LiveMapping
+public import {program().card}.LivePlacement
+public import {program().card}.MappedWalk
+public import {program().card}.EntryPlacement
+public import {program().kernel}.ECDSA.Bodies
 
 @[expose] public noncomputable section
 namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Card.Interrupt
 open CertiFFI.Card.Walk.OpStep CertiFFI.Card.Walk.Region
-open {CARD} {CARD}.Standalone
+open {program().card} {program().card}.Standalone
 open OSWitness.Machine OSWitness.Linux IsaWitness.Std IsaWitness.Std.Cycle
 set_option autoImplicit false
 set_option maxRecDepth 40000
@@ -47,14 +46,14 @@ structure BodyEnv (plan : AccessPlan) (E : Env) (P : VA → Prop) (s : State) (b
 
 variable {{plan : AccessPlan}} {{E : Env}} {{P : VA → Prop}} {{s : State}} {{base : VA}}
 
-abbrev BodyEnv.scalar (_ : BodyEnv plan E P s base) := Shared.base Gen.CtScFromBytes.listing
-abbrev BodyEnv.point (_ : BodyEnv plan E P s base) := Shared.base Gen.CtEcmultGen.listing
-abbrev BodyEnv.field (_ : BodyEnv plan E P s base) := Shared.base Gen.CtFeNorm.listing
+abbrev BodyEnv.scalar (_ : BodyEnv plan E P s base) := Shared.base Gen.{program().listing('scalar_base')}.listing
+abbrev BodyEnv.point (_ : BodyEnv plan E P s base) := Shared.base Gen.{program().listing('point_base')}.listing
+abbrev BodyEnv.field (_ : BodyEnv plan E P s base) := Shared.base Gen.{program().listing('field_base')}.listing
 theorem BodyEnv.spantblPtr (w : BodyEnv plan E P s base) :
     SpanAt P (Shared.layout.rodataBase + BitVec.ofNat 64 (Shared.layout.gTableOff + 72)) 1080 8 := w.table
 
 theorem BodyEnv.linked (w : BodyEnv plan E P s base) :
-    base = Shared.base Gen.CtEcdsaSignInner.listing := by
+    base = Shared.base Gen.{program().listing('sign')}.listing := by
   rw [w.linkedBase]
   decide +kernel
 

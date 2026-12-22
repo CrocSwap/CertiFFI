@@ -5,6 +5,7 @@ A register view names a caller window, an affine displacement at entry and
 facts identifying its address. The decoded operation supplies the immediate,
 size and base register. Lean checks each actual address and store grant.
 """
+from .program import program
 from dataclasses import dataclass, replace
 import re
 
@@ -13,7 +14,6 @@ from .ct0_widths import width
 from .encodings import require, signed
 from .emit_block import render_blocks
 from .render import EmitConfig, Span
-from .function_entry import ROOT, CARD
 from .record_segments import _terms
 
 
@@ -111,7 +111,7 @@ def render_windows(plan, rows, fields, widths, functional, owner, windows, bindi
     anchor = "s₀" if snapshot else "c.s₀"
     initial = "c" if snapshot else "c.init"
     name = _camel_name(plan.spec.symbol)
-    ns = ROOT + ".CTKernel"
+    ns = program().function + ".CTKernel"
     require(len(rows) == len(widths), "width inventory mismatch")
     require(all(re.fullmatch(r"[A-Za-z_]\w*", key) for key in windows), "invalid window name")
     require(all(re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*", key)
@@ -120,13 +120,13 @@ def render_windows(plan, rows, fields, widths, functional, owner, windows, bindi
 module
 public import {functional}
 public import {ns}.Gen.{name}RecordedWindows
-public import {CARD}.Standalone.{name}IndexedRows
+public import {program().card}.Standalone.{name}IndexedRows
 
 @[expose] public noncomputable section
 namespace {owner}
 open CertiFFI.Card Interrupt Walk.OpStep Walk.WordResult Walk.Region
 open {ns}.Gen.{name}Blocks {ns}.Gen.{name}RecordedBlocks
-open {CARD}.Standalone.Indexed
+open {program().card}.Standalone.Indexed
 open OSWitness.Machine IsaWitness.Std IsaWitness.Std.Cycle
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 set_option autoImplicit false

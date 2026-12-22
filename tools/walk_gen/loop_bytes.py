@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Record a post-indexed byte transfer at its two pre-writeback addresses."""
+from .program import program
 from .encodings import require
-from .function_entry import HEADER, CARD, ROOT, _camel_name
+from .function_entry import lean_header, _camel_name
 
 
 def post_pair(rows, start, end):
@@ -122,11 +123,11 @@ def emit_byte_bodies(plan, rows):
         code.append(_progress(block.idx, block.start, block.end-1, rows, *pair))
         code.append(_transfer(name, block.idx, block.start, block.end-1, rows, *pair))
     require(indices, "no post-indexed byte loops")
-    imports = [f"{CARD}.StoppedPlacement", "CertiFFI.Card.Entry.RecordedContract",
+    imports = [f"{program().card}.StoppedPlacement", "CertiFFI.Card.Entry.RecordedContract",
                "CertiFFI.Card.Walk.Counter",
-               *(f"{ROOT}.CTKernel.Gen.{name}Record{i}" for i in indices)]
-    ns = f"{CARD}.Standalone.{name}.ByteLoops"
-    header = HEADER.replace(f"public import {CARD}.WindowFacts",
+               *(f"{program().gen}.{name}Record{i}" for i in indices)]
+    ns = f"{program().card}.Standalone.{name}.ByteLoops"
+    header = lean_header().replace(f"public import {program().card}.WindowFacts",
                             "\n".join("public import " + m for m in imports))
     return header + f"""
 namespace {ns}

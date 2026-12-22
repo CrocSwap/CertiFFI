@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Checked CT0 schedules from the signer's linked listings.
+"""Checked CT0 schedules from a program's linked listings.
 
 Infer the registers that must be public at each boundary, from uses as
 addresses, control inputs, or public arguments to children. A proposed
@@ -11,10 +11,8 @@ from dataclasses import dataclass
 from .encodings import decode, require
 from .kernel_encodings import ALL_ENCODINGS
 from .render import EmitConfig, Span, module
+from .program import Program, program
 
-KERNEL = "CertiFFI.Programs.Signer.Function.Card.CTKernel"
-GEN = "CertiFFI.Programs.Signer.Function.CTKernel.Gen"
-CFG = EmitConfig(GEN, GEN)
 SAVED = frozenset(range(19, 31))
 PAIR = {"stp", "stpPre", "stpPost", "ldp", "ldpPost"}
 MEMORY = PAIR | {"ldur", "ldrU", "ldrbU", "ldrbPost", "ldrPost",
@@ -110,8 +108,9 @@ class Labels:
     restore: list
 
 
-def analyze(table):
+def analyze(table, *, inputs=None):
     """Solve liveness to a fixed point, including all exits and back edges."""
+    inputs = inputs or program()
     plans = {}
     active = set()
 
@@ -124,7 +123,7 @@ def analyze(table):
         count = len(fn.rows)
         children = {k: solve(child) for k, child in fn.children.items()}
         pub = [set() for _ in range(count)] + [{30}]
-        if sym in ("ct_ecdsa_sign_inner", "ct_ecdsa_sign_envelope"):
+        if sym in inputs.result_x0:
             pub[count].add(0)
         edges = [successors(r, count) for r in fn.rows]
 
@@ -185,21 +184,6 @@ def mask_def(name, values):
 
 # Loop counts are public domain parameters. All positions and displacements
 # are recovered from the linked control graph, including skipped regions.
-FIXED = {
-    "ct_table_select": (15,),
-    "ct_ecmult": (64,) * 4,
-    "ct_ecmult_gen": (16,) * 4,
-    "ct_sha256_compress": (16, 48, 64),
-    "ct_ecdsa_sign_envelope": (256,),
-}
-SQUARE = {"ct_fe_sqr_n", "ct_sc_sqr_n"}
-HMAC, INIT, NEXT = "ct_hmac_sha256", "ct_rfc6979_init", "ct_rfc6979_next"
-SIGN, ENV = "ct_ecdsa_sign_inner", "ct_ecdsa_sign_envelope"
-PARAMS = {**{n: "(rounds : Nat)" for n in SQUARE},
-          HMAC: "(bytes : Fin (2 ^ 32))", INIT: "(aux : Bool)", NEXT: "(retry : Bool)",
-          SIGN: "(aux : Bool) (exit : CT0Loops.SignExit)", ENV: "(inner : Nat)"}
-
-
 def immediate(rows, k, reg):
     """Resolve the nearest argument definition in the same straight-line tail."""
     for r in reversed(rows[:k]):
@@ -214,7 +198,9 @@ def immediate(rows, k, reg):
 class Schedule:
     """The same control graph produces Lean paths and counts fixed child cycles."""
 
-    def __init__(self, table):
+    def __init__(self, table, *, inputs=None):
+        self.inputs = inputs or program()
+        self.bounds = dict(self.inputs.fixed)
         self.table = table
         self.memo = {}
 
@@ -228,22 +214,22 @@ class Schedule:
         fn = self.table[name]
         values = {}
         for k, child in fn.children.items():
-            if child in SQUARE:
+            if child in self.inputs.counted:
                 count = immediate(fn.rows, k, 2)
                 require(count is not None, "unresolved square count")
                 v = self.cycles(child, count)
-            elif child == HMAC:
+            elif child == self.inputs.role("hmac"):
                 count = immediate(fn.rows, k, 3)
                 if count is not None:
                     v = self.cycles(child, count)
                 else:
-                    require(name == INIT, "unresolved message length")
-                    v = self.aux_choice(HMAC, arg, 129, 97)
-            elif child == INIT:
-                v = self.aux_choice(INIT, arg, True, False)
-            elif child == NEXT:
-                v = self.cycles(NEXT, retry)
-            elif child == SIGN:
+                    require(name == self.inputs.role("init"), "unresolved message length")
+                    v = self.aux_choice(self.inputs.role("hmac"), arg, 129, 97)
+            elif child == self.inputs.role("init"):
+                v = self.aux_choice(self.inputs.role("init"), arg, True, False)
+            elif child == self.inputs.role("next"):
+                v = self.cycles(self.inputs.role("next"), retry)
+            elif child == self.inputs.role("sign"):
                 v = "inner" if arg is None else arg
             else:
                 v = self.cycles(child)
@@ -268,7 +254,8 @@ class Schedule:
         jumps = [(k, r.targets[0]) for k, r in enumerate(rows) if r.flow == "jump"]
         numeric = arg is not None
         costs = self.costs(name, arg) if numeric else {}
-        extra = " aux" if name in (INIT, SIGN) else " inner" if name == ENV else ""
+        extra = (" aux" if name in (self.inputs.role("init"), self.inputs.role("sign"))
+                 else " inner" if name == self.inputs.role("envelope") else "")
 
         def span(i, stop, dest=None, retry=False):
             require(i < stop <= end, f"bad segment {name} {i}..{stop}")
@@ -305,19 +292,19 @@ class Schedule:
             return seq(*parts)
 
         if not forward and not jumps:
-            return loops(0, ret+1, FIXED.get(name, ()), end)
-        if name in SQUARE:
+            return loops(0, ret+1, self.bounds.get(name, ()), end)
+        if name in self.inputs.counted:
             (guard, join), = forward
             return seq(choice("rounds = 0", arg == 0, span(0, guard+1, join),
                               loops(0, join, [arg if numeric else "rounds"])), span(join, end))
-        if name in (INIT, NEXT):
+        if name in (self.inputs.role("init"), self.inputs.role("next")):
             (guard, join), = forward
-            first = [32] if name == INIT else []
-            tail = [32] * (3 if name == INIT else 1)
-            return seq(choice("aux" if name == INIT else "retry", arg,
+            first = [32] if name == self.inputs.role("init") else []
+            tail = [32] * (3 if name == self.inputs.role("init") else 1)
+            return seq(choice("aux" if name == self.inputs.role("init") else "retry", arg,
                               loops(0, join, first + [32]), loops(0, guard+1, first, join)),
                        loops(join, end, tail))
-        if name == HMAC:
+        if name == self.inputs.role("hmac"):
             (short, small), (empty, zero), (fits, pad) = forward
             (long_end, join), (large_end, merge) = jumps
             require(pad == merge, "bad padding join")
@@ -333,7 +320,7 @@ class Schedule:
                                   choice("bytes.val % 64 ≤ 55", numeric and r <= 55,
                                          span(fits, fits+1, merge), span(fits, large_end+1, merge)))),
                        loops(merge, end, [32, 32]))
-        require(name == SIGN and not numeric, "unsupported path " + name)
+        require(name == self.inputs.role("sign") and not numeric, "unsupported path " + name)
         (bad, fail), (ok, good) = forward
         (jump, join), = jumps
         (head, latch), _ = back
@@ -363,15 +350,29 @@ def numbers(name, nums, extra=""):
     return f"def {name} {extra}(k : Nat) : Nat :=\n  (#[\n    {values}] : Array Nat)[k]?.getD 0"
 
 
+def _parameters(inputs, sym):
+    if sym in inputs.counted:
+        return "(rounds : Nat)"
+    for role, params in (("hmac", "(bytes : Fin (2 ^ 32))"),
+                         ("init", "(aux : Bool)"), ("next", "(retry : Bool)"),
+                         ("sign", "(aux : Bool) (exit : CT0Loops.SignExit)"),
+                         ("envelope", "(inner : Nat)")):
+        if sym == inputs.role(role):
+            return params
+    return ""
+
+
 def render_route(table, plans, sched, sym):
+    inputs = sched.inputs
+    kernel, gen = inputs.card, inputs.gen
     fn, labels = table[sym], plans[sym]
     n, name = len(fn.rows), fn.name
-    imports = [KERNEL + ".CT0PlanPayload", KERNEL + ".SharedPlacement",
-                GEN + "." + name + "CT1", GEN + "." + name + "Decode"]
-    imports += [GEN + "." + table[ch].name for ch in sorted(set(fn.children.values()))]
-    if sym == SIGN:
-        imports.append(KERNEL + ".CT0Loops")
-    params = PARAMS.get(sym, "")
+    imports = [kernel + ".CT0PlanPayload", kernel + ".SharedPlacement",
+                gen + "." + name + "CT1", gen + "." + name + "Decode"]
+    imports += [gen + "." + table[ch].name for ch in sorted(set(fn.children.values()))]
+    if sym == inputs.role("sign"):
+        imports.append(kernel + ".CT0Loops")
+    params = _parameters(inputs, sym)
     args = " ".join(part.split()[0] for part in params.split("(")[1:] if ":" in part)
     schedule = f"(path c {args})" if args else "(path c)"
     declarations = []
@@ -397,14 +398,15 @@ def render_route(table, plans, sched, sym):
             declarations.append("def callee (k : Nat) : Text := calleeById (childId k)")
     else:
         declarations.append("def callee (_ : Nat) : Text := listing")
-    for retry in ([False, True] if sym == SIGN else [False]):
+    for retry in ([False, True] if sym == inputs.role("sign") else [False]):
         cs = sched.costs(sym, retry=retry)
-        extra = "(aux : Bool) " if sym in (SIGN, INIT) else "(inner : Nat) " if sym == ENV else ""
+        extra = ("(aux : Bool) " if sym in (inputs.role("sign"), inputs.role("init"))
+                 else "(inner : Nat) " if sym == inputs.role("envelope") else "")
         declarations.append(numbers("retryCost" if retry else "cost",
                                     [cs.get(k, 0) for k in range(n)], extra))
-    body = f"""open {KERNEL}
+    body = f"""open {kernel}
 open CT0Plan CT0LabelPlan CT0Route IsaWitness.Std
-open {GEN}.{name}
+open {gen}.{name}
 local infixr:60 " ⟫ " => Path.seq
 
 {(chr(10)*2).join(declarations)}
@@ -431,7 +433,7 @@ variable (c : Context) {params}
     if not params:
         cycles = str(sched.cycles(sym))
         proof = ("simp only [path,Path.seq,Path.loop,block]\n  decide +kernel"
-                 if sym in FIXED else "rfl")
+                 if sym in sched.bounds else "rfl")
         body += f"""
 theorem duration : {schedule}.cycles = {cycles} := by
   {proof}
@@ -451,18 +453,21 @@ def atBase [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
     (hc : c.base = Shared.base) {{p : Payload}} (d : {data_type} labels {schedule} p) :=
   {apply} ({evidence}.inputs (linkedOfCheck placed hc))
 """
-    return module(GEN, name + "Route", imports, "\n".join(x.rstrip() for x in body.splitlines()))
+    return module(gen, name + "Route", imports, "\n".join(x.rstrip() for x in body.splitlines()))
 
 
-def render_routes(data):
+def render_routes(data, *, inputs=None):
     from .ct0_decode import render_decode
     table = listings(data)
-    plans, schedule = analyze(table), Schedule(table)
+    inputs = inputs or program()
+    cfg = EmitConfig(inputs.gen, inputs.gen)
+    plans = analyze(table, inputs=inputs)
+    schedule = Schedule(table, inputs=inputs)
     outputs = {}
     for sym, fn in table.items():
         n = len(fn.rows)
         span = Span(fn.name, sym, n*4, n, fn.name+"Text", sym, "")
-        outputs[fn.name + "Decode"] = render_decode(CFG, span, fn.rows, KERNEL)
+        outputs[fn.name + "Decode"] = render_decode(cfg, span, fn.rows, inputs.card)
         outputs[fn.name + "Route"] = render_route(table, plans, schedule, sym)
     require(len(outputs) == 2*len(table), "duplicate module")
     return outputs
@@ -475,8 +480,10 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--listings", required=True, type=Path, help="linked listings.json")
     cli.add_argument("--out-dir", required=True, type=Path)
+    cli.add_argument("--program-inputs", type=Path)
     args = cli.parse_args()
-    routes = render_routes(json.loads(args.listings.read_text(encoding="utf-8")))
+    routes = render_routes(json.loads(args.listings.read_text(encoding="utf-8")),
+                           inputs=Program.read(args.program_inputs) if args.program_inputs else None)
     args.out_dir.mkdir(parents=True, exist_ok=True)
     for stem, source in routes.items():
         (args.out_dir / (stem + ".lean")).write_text(source, encoding="utf-8")

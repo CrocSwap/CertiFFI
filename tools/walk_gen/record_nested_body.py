@@ -2,8 +2,8 @@
 """Keep snapshot origins distinct at BL joins inside a tracked caller proof."""
 import re
 
-from .function_entry import CARD, require
-from .record_source import BASE, PARAMS, CTX, lift, _blocks
+from .function_entry import require
+from .record_source import PARAMS, CTX, lift, _blocks
 from .region_link import _end
 
 

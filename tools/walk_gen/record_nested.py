@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Bind live call arguments to a reached snapshot and keep the original owner of writes."""
+from .program import program
 import re
 from dataclasses import dataclass
-from .function_entry import CARD, HEADER, _camel_name, require
-from .record_source import BASE
+from .function_entry import lean_header, _camel_name, require
 
 
 @dataclass(frozen=True)
@@ -41,18 +41,18 @@ def world(p, owner, child_symbol, subframe, binds, modules, facts):
     frame, depth = p.spec.frame, p.depth
     reserve = depth - frame
     require(reserve >= subframe > 0, "nested stack footprint")
-    imports = [BASE + "." + m for m in modules]
-    imports += [CARD + ".MappedWalk", "CertiFFI.Card.Entry.RecordedRecent",
-                f"{CARD}.Standalone.{name}Scope", f"{CARD}.Standalone.{name}To{child}",
-                f"{CARD}.Standalone.{child}PlacedRegion"]
-    text = HEADER.replace(CARD + ".WindowFacts", "\npublic import ".join(imports))
+    imports = [program().kernel + "." + m for m in modules]
+    imports += [program().card + ".MappedWalk", "CertiFFI.Card.Entry.RecordedRecent",
+                f"{program().card}.Standalone.{name}Scope", f"{program().card}.Standalone.{name}To{child}",
+                f"{program().card}.Standalone.{child}PlacedRegion"]
+    text = lean_header().replace(program().card + ".WindowFacts", "\npublic import ".join(imports))
     return text + f"""
-namespace {BASE}.{owner}
+namespace {program().kernel}.{owner}
 open CertiFFI.Card.Entry CertiFFI.Card.Walk.CalleeFrame
-open {CARD}.Standalone.Indexed {BASE}.Gen.{name}Blocks
-open {BASE}.Gen.{name}RecordedBlocks (Scope)
-open {CARD}.CT0Route
-open CertiFFI.Programs.Signer.Function.Card.EcdsaSign (Bytes Rfc6979State)
+open {program().card}.Standalone.Indexed {program().kernel}.Gen.{name}Blocks
+open {program().kernel}.Gen.{name}RecordedBlocks (Scope)
+open {program().card}.CT0Route
+open {program().result} (Bytes Rfc6979State)
 
 structure World (plan : AccessPlan) (E : Env) (P : BitVec 64 → Prop) (base : BitVec 64) (c : Call) where
   scope : Scope plan E P c.s₀ base
@@ -88,14 +88,14 @@ def World.Site (i : Nat) (t : StateSnap) : Prop :=
 
 {facts}
 {''.join(_bind(name, child, i, binds[i]) for i in sorted(binds))}
-end {BASE}.{owner}
+end {program().kernel}.{owner}
 end
 """
 
 def nested_site(name, owner, child, child_owner, src, child_frame):
     """Retain the caller's functional projection of the child's postcondition."""
     decl, cut, tail = src.partition("\ntheorem Site.run ")
-    require(cut and f"namespace {BASE}.{child_owner}\n" in decl, "missing child site")
+    require(cut and f"namespace {program().kernel}.{child_owner}\n" in decl, "missing child site")
     decl = tail.split("\nend ", 1)[0]
     args, cut, proof = decl.partition(" := by\n")
     require(cut and "site.requirements pc sp same" in proof, "unexpected child site")
@@ -110,12 +110,12 @@ def nested_site(name, owner, child, child_owner, src, child_frame):
     args = args.replace("(site : Site ", f"(site : {child_owner}.Site ")
     args = re.sub(r"\bpc\b", "(pcAt base i)", args)
     return f"""
-namespace {BASE}.{owner}
-open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
+namespace {program().kernel}.{owner}
+open {program().result}
 open CertiFFI.Card KernelLayout Walk.OpStep Walk.WordResult Walk.Region Walk.CalleeFrame Entry
 open Gen.{name}Blocks
-open {CARD}.Standalone
-open {BASE}.{child_owner} (Site ResultOf Access fromCaller Beyond stack Length)
+open {program().card}.Standalone
+open {program().kernel}.{child_owner} (Site ResultOf Access fromCaller Beyond stack Length)
 set_option maxRecDepth 16000
 variable {{plan : AccessPlan}} {{E : Env}} {{P : BitVec 64 → Prop}} {{base : BitVec 64}}
   {{c : Call}} (ctx : World plan E P base c)
@@ -149,7 +149,7 @@ theorem World.run {{w : BitVec 32}} {{i : Nat}} {{t : StateSnap}} {args} := by
     exact Indexed.returned{child} (w := w) hc im h (by rw [lr]; exact resume)
       (by rw [lr]; exact lowPC) ret good s ready start budget
 {proj}
-end {BASE}.{owner}
+end {program().kernel}.{owner}
 """
 
 @dataclass(frozen=True)
@@ -181,7 +181,7 @@ def emit_nested(p, spec, *, deck, plans=None):
     name, child = _camel_name(p.spec.symbol), _camel_name(spec.child)
     context = world(p, spec.owner, spec.child, spec.child_frame, spec.binds, spec.modules, spec.facts)
     head = "/- SPDX-License-Identifier: Apache-2.0 -/\nmodule\n"
-    site = head + f"""public import {CARD}.Standalone.{name}World
+    site = head + f"""public import {program().card}.Standalone.{name}World
 @[expose] public noncomputable section
 open IsaWitness.Std IsaWitness.Std.Cycle OSWitness.Machine
 """ + nested_site(name, spec.owner, child, spec.child_owner, spec.modules[spec.site], spec.child_frame) + "end\n"
@@ -192,20 +192,20 @@ open IsaWitness.Std IsaWitness.Std.Cycle OSWitness.Machine
     owner = spec.owner.rsplit(".", 1)[0]
     link = head
     if leaf:
-        link += f"public import {CARD}.Standalone.{name}Leaves\npublic import {BASE}.{spec.run}\n"
-    link += f"""public import {CARD}.Standalone.{name}Site
-public import {CARD}.Standalone.{child}Cursors
+        link += f"public import {program().card}.Standalone.{name}Leaves\npublic import {program().kernel}.{spec.run}\n"
+    link += f"""public import {program().card}.Standalone.{name}Site
+public import {program().card}.Standalone.{child}Cursors
 @[expose] public noncomputable section
-namespace {BASE}.{owner}
-open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
+namespace {program().kernel}.{owner}
+open {program().result}
 open CertiFFI.Card KernelLayout Walk.Region Walk.OpStep Entry
 open IsaWitness.Std IsaWitness.Std.Cycle OSWitness.Machine
 {_run(name, run)}
-end {BASE}.{owner}
+end {program().kernel}.{owner}
 """
     link += lift(name, spec.modules[spec.copy])
     link += nested_body(name, sources, spec.binds, spec.forwards, spec.cursors, spec.extra, p.returns[0],
                         attach_bytes if leaf else None)
-    placed = emit_placed_region(p, BASE + "." + spec.owner, deck=deck, nested_frame=spec.child_frame,
+    placed = emit_placed_region(p, program().kernel + "." + spec.owner, deck=deck, nested_frame=spec.child_frame,
                                 kernel=bool(leaf))
     return {"World": context, **leaf, "Site": site, "Link": link + "end\n", "PlacedRegion": placed}

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Join a unary scalar frame with a recorded sequence of binary and counted calls."""
-from .function_entry import CARD, ROOT, _camel_name, require
+from .program import program
+from .function_entry import _camel_name, require
 from .function_epilogue import _clear_paths
 from .function_scalar_count import frame_separation
 from .function_scalar_leaf import OUTPUT, limb_prelude
@@ -10,7 +11,7 @@ from .function_spills import access
 def emit_framed_scalar(plan, plans, rows, source):
     spec = plan.spec
     name = _camel_name(spec.symbol)
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     module, decl = source
     require(module == f"Scalar.{name}" and decl == f"{module}.{spec.symbol}_contract",
             "expected a unary scalar contract from the adapter inventory")
@@ -31,8 +32,8 @@ def emit_framed_scalar(plan, plans, rows, source):
             "expected one stack word spill and final RET")
     off = depth - spec.frame + saves[0][1]
     require(0 <= off and off + 8 <= depth, "spill outside budget")
-    imports = [ns+"Epilogue", f"{CARD}.RecordedReturn", f"{CARD}.StoppedPlacement",
-               f"{ROOT}.CTKernel.ECDSA.VerifyInverse", f"{ROOT}.CTKernel.{module}",
+    imports = [ns+"Epilogue", f"{program().card}.RecordedReturn", f"{program().card}.StoppedPlacement",
+               f"{program().kernel}.ECDSA.VerifyInverse", f"{program().kernel}.{module}",
                "CertiFFI.Card.Entry.Consume", "CertiFFI.Card.Entry.ReachedAccess"]
     text, pre, post = limb_prelude(spec, ns, imports, ["a"])
     # A local Result shadows the functional namespace while it is being defined.

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Lift actual linked code into the live environment and a stopped child image."""
-from .function_entry import CARD, HEADER, ROOT, _camel_name, require
+from .program import program
+from .function_entry import lean_header, _camel_name, require
 
 
 def _children(p):
@@ -28,11 +29,11 @@ def emit_live(plan, plans):
     order = _closure(plan, plans)
     root = order.pop()
     name = _camel_name(root)
-    ns = f"{CARD}.Standalone.{name}.Live"
+    ns = f"{program().card}.Standalone.{name}.Live"
     direct = _children(plan)
-    imports = [f"{CARD}.LivePlacement", f"{ROOT}.CTKernel.Gen.{name}Blocks"]
-    imports += [f"{CARD}.Standalone.{_camel_name(c)}Live" for c in direct]
-    hdr = HEADER.replace(f"{CARD}.WindowFacts", "\npublic import ".join(imports))
+    imports = [f"{program().card}.LivePlacement", f"{program().gen}.{name}Blocks"]
+    imports += [f"{program().card}.Standalone.{_camel_name(c)}Live" for c in direct]
+    hdr = lean_header().replace(f"{program().card}.WindowFacts", "\npublic import ".join(imports))
     text = hdr + f"""
 namespace {ns}
 open CertiFFI.Card.Entry
@@ -94,8 +95,8 @@ def emit_clear(plan, plans):
     """
     order = _closure(plan, plans)
     name = _camel_name(order[-1])
-    ns = f"{CARD}.Standalone.{name}"
-    hdr = HEADER.replace(f"{CARD}.WindowFacts", ns+"Live")
+    ns = f"{program().card}.Standalone.{name}"
+    hdr = lean_header().replace(f"{program().card}.WindowFacts", ns+"Live")
     terms = ["stop.toNat + 4 ≤ 2^55"]
     names = ["bound"]
     proofs = []

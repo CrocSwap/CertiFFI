@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Bind a placed point or serialization call to the caller's tracked postcondition."""
+from .program import program
 from dataclasses import dataclass
 import re
 from textwrap import indent, dedent
 
-from .function_entry import CARD, _camel_name, pairs, require
-from .record_source import BASE, PARAMS, _common
+from .function_entry import _camel_name, pairs, require
+from .record_source import PARAMS, _common
 
 
 @dataclass(frozen=True)
@@ -162,17 +163,17 @@ def _wrap(parent, rows, plans, key, decl, imports, visited, mult):
         target = _camel_name(child.spec.symbol)
         imm, = rows[pc].fields
         origin = f"Standalone.{name}.Incoming.{target}"
-        imports.append(f"{CARD}.Standalone.{name}To{target}")
+        imports.append(f"{program().card}.Standalone.{name}To{target}")
         if child.spec.loops:
-            imports.append(f"{CARD}.Standalone.{target}LimbEntry")
+            imports.append(f"{program().card}.Standalone.{target}LimbEntry")
             payload = mult(parent, child, pc, decl)
         elif "ToBytesState" in decl:
             sub = _camel_name(child.calls[0][1])
-            imports += [f"{CARD}.Standalone.{target}"+m for m in ("Clear","Placed")]
-            imports.append(f"{CARD}.Standalone.{sub}Placed")
+            imports += [f"{program().card}.Standalone.{target}"+m for m in ("Clear","Placed")]
+            imports.append(f"{program().card}.Standalone.{sub}Placed")
             payload = _bytes(child, pc, decl)
         else:
-            imports.append(f"{CARD}.Standalone.{name}Resume{target}")
+            imports.append(f"{program().card}.Standalone.{name}Resume{target}")
             payload = _site(parent, child, pc, decl)
         bound = f"  have small : {pc+1} < Gen.{name}.count := by decide\n" if " small" in payload else ""
         branch = bound + f"""  have branch : BlSite E (pcAt base {pc}) (Standalone.{target}.Live.loc 0)
@@ -203,9 +204,9 @@ def decl_tail(t):
 def emit_point_calls(plan, rows, spec, plans):
     from .record_point_mult import body
     name = _camel_name(plan.spec.symbol)
-    imports = [BASE+"."+k for k in spec.sources]
-    imports += [CARD+".Standalone.BodyEnv",CARD+".NestedWindows",CARD+".MappedWalk",
-                f"{CARD}.Standalone.{name}Scope","CertiFFI.Card.Entry.RecordedSnapshotCall",
+    imports = [program().kernel+"."+k for k in spec.sources]
+    imports += [program().card+".Standalone.BodyEnv",program().card+".NestedWindows",program().card+".MappedWalk",
+                f"{program().card}.Standalone.{name}Scope","CertiFFI.Card.Entry.RecordedSnapshotCall",
                 "CertiFFI.Card.Entry.RecordedExit"]
     common, = [s for s in spec.sources.values() if "theorem pointCall " in s]
     rules = [_point_rule(common, plan.spec.frame)]
@@ -214,19 +215,19 @@ def emit_point_calls(plan, rows, spec, plans):
         src, = [s for s in spec.sources.values() if "theorem "+key+" " in s]
         decl = "theorem "+key+" "+src.split("theorem "+key+" ",1)[1].split("\n\n",1)[0]
         rules.append(_wrap(plan,rows,plans,key,decl,imports,visited,body))
-    require(visited == {pc for pc, sym in plan.calls if not sym.startswith("ct_sc_")},
+    require(visited == {pc for pc, sym in plan.calls if not program().is_scalar(sym)},
             "point coverage disagrees with the scheduled calls")
     opens = dict.fromkeys(l for src in spec.sources.values() for l in src.splitlines() if l.startswith("open "))
     code = "/- SPDX-License-Identifier: Apache-2.0 -/\nmodule\n"
     code += "".join("public import "+x+"\n" for x in dict.fromkeys(imports))
     code += f"""
 @[expose] public noncomputable section
-namespace {BASE}.{spec.owner}
+namespace {program().kernel}.{spec.owner}
 """ + "\n".join(opens) + f"""
 open CertiFFI.Card.Entry CertiFFI.Card.Interrupt
 open CertiFFI.Card.Walk (BlPost)
 open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
-open {CARD} {CARD}.Standalone {CARD}.Shared
+open {program().card} {program().card}.Standalone {program().card}.Shared
 open Gen.{name}RecordedBlocks (Scope)
 attribute [local instance] SveV1Closed.step_StepFacts
 set_option autoImplicit false
@@ -237,7 +238,7 @@ variable {{E : Env}} {{base b fe : BitVec 64}} {{s : State}} {{v t : StateSnap}}
   {{α : Type}} [FieldLaw Fp] {{x : Limbs4}} {{j l : GejVal}} {{a : GeVal}}
 
 """+"\n".join(rules)+f"""
-end {BASE}.{spec.owner}
+end {program().kernel}.{spec.owner}
 end
 """
     return {"PointCalls":code}

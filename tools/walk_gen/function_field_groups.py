@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Attach the repeated-call field contract with a single certificate per target."""
+from .program import program
 from dataclasses import dataclass
 import re
 
 from .function_chain import chain_children
-from .function_entry import CARD, HEADER, ROOT, _camel_name, field_terms, require
+from .function_entry import lean_header, _camel_name, field_terms, require
 from .function_field_chain import descent, linked_arguments
 
 
@@ -37,11 +38,11 @@ def emit_grouped_body(plan, plans, link):
     names = [_camel_name(p.spec.symbol) for p in chain]
     spec, end = plan.spec, plan.returns[0]
     name = _camel_name(spec.symbol)
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     targets = [_camel_name(s) for s in link.targets]
-    imports = [ns+"Live", ns+"Entry", CARD+".PlacedBL", CARD+".StoppedPlacement",
-               f"{ROOT}.CTKernel.FE.Link"]
-    imports += [f"{CARD}.Standalone.{n}Bind{p.calls[0][0]}" for n,p in zip(names,chain) if p.calls]
+    imports = [ns+"Live", ns+"Entry", program().card+".PlacedBL", program().card+".StoppedPlacement",
+               f"{program().kernel}.FE.Link"]
+    imports += [f"{program().card}.Standalone.{n}Bind{p.calls[0][0]}" for n,p in zip(names,chain) if p.calls]
     body = linked_arguments(plan, chain, names, groups="(groupLinks code clear)")
     _, _, vals, off, _, resolve = field_terms(spec, plan.depth, env="E")
     a, = vals
@@ -50,7 +51,7 @@ def emit_grouped_body(plan, plans, link):
     proofs = "".join(f"""
   · exact placedBLs (clear.lookup code) ⟨_,clear.in{n}.lookup code 0 (by decide)⟩
       (by decide +kernel) (by decide +kernel)""" for n in targets)
-    return HEADER.replace(CARD+".WindowFacts", "\npublic import ".join(imports)) + f"""
+    return lean_header().replace(program().card+".WindowFacts", "\npublic import ".join(imports)) + f"""
 namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Math.Limbs4 FE
 variable {{E : Env}} {{P : VA → Prop}} {{z : Args}} {{s₀ : State}}
@@ -86,18 +87,18 @@ def emit_grouped_return(plan, plans, link):
     _shape(plan, plans, link)
     spec, end = plan.spec, plan.returns[0]
     name = _camel_name(spec.symbol)
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     _, _, vals, _, _, resolve = field_terms(spec, plan.depth, env="E")
     a, = vals
     children = [_camel_name(s) for s in chain_children(plan, plans)]
-    imports = [ns+"Epilogue", ns+"GroupBody", CARD+".RecordedReturn"]
+    imports = [ns+"Epilogue", ns+"GroupBody", program().card+".RecordedReturn"]
     targets = "".join(f"\n    (rows{c} : Standalone.{c}.Placed plan)" for c in children)
     narrow = "".join(f"""
     · intro i hi
       have sep := separateText Standalone.{c}.Live.low Live.low (by decide +kernel)
         {end} (by decide) i hi
       exact (omitPC_away plan sep).trans (rows{c} i hi)""" for c in children)
-    return HEADER.replace(CARD+".WindowFacts", "\npublic import ".join(imports)) + f"""
+    return lean_header().replace(program().card+".WindowFacts", "\npublic import ".join(imports)) + f"""
 namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Math.Limbs4 FE OSWitness.Linux
 open CertiFFI.Card.Rules.Release.Export KitMem IsaWitness.Std.Translate
@@ -141,11 +142,11 @@ end
 def emit_grouped_chain(plan, plans, link):
     """Keep the measured duration of the same recorded body and its single RET."""
     _shape(plan, plans, link)
-    ns = f"{CARD}.Standalone.{_camel_name(plan.spec.symbol)}"
+    ns = f"{program().card}.Standalone.{_camel_name(plan.spec.symbol)}"
     names = [_camel_name(s) for s in chain_children(plan, plans)]
     rows = "".join(f"\n    (rows{c} : Standalone.{c}.Placed plan)" for c in names)
     args = " ".join("rows" + c for c in names)
-    return HEADER.replace(CARD+".WindowFacts", ns+"Internal") + f"""
+    return lean_header().replace(program().card+".WindowFacts", ns+"Internal") + f"""
 namespace {ns}
 open CertiFFI.Card.Entry OSWitness.Linux
 

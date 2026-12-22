@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Generate saved-register invariants and specialize the actual block snapshots."""
+from .program import program
 import re
-from .function_entry import HEADER, CARD, ROOT, _camel_name, require
+from .function_entry import lean_header, _camel_name, require
 from .record_segments import _terms
 from .encodings import signed
 from .ct0_widths import width
@@ -104,9 +105,9 @@ def emit_spills(plan, rows, fields):
     k = last.idx
     name = _camel_name(plan.spec.symbol)
     n = plan.spec.frame
-    ns = f"{CARD}.Standalone.{name}.Spills"
-    text = HEADER.replace(f"public import {CARD}.WindowFacts",
-        f"public import {CARD}.RegisterSpill\npublic import CertiFFI.Card.Entry.AccessSpan\npublic import {ROOT}.CTKernel.Gen.{name}Blocks")
+    ns = f"{program().card}.Standalone.{name}.Spills"
+    text = lean_header().replace(f"public import {program().card}.WindowFacts",
+        f"public import {program().card}.RegisterSpill\npublic import CertiFFI.Card.Entry.AccessSpan\npublic import {program().gen}.{name}Blocks")
     text += f"""
 namespace {ns}
 open {name}Blocks EC IsaWitness.Std.Translate

@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Group consecutive recorded calls while retaining the original live frame."""
+from .program import program
 from .encodings import require
 from .function_binding import split_stack
 from .function_anchor import discover
 from .function_sequence import LAW_OPEN, LAW_ARGS
-from .function_entry import CARD, ROOT, _camel_name
+from .function_entry import _camel_name
 from .function_sequence import _prelude, _sequence_header, _step, emit_prologue, saved_arguments
 
 
@@ -83,7 +84,7 @@ def split_initialization(plan, rows, fields):
     idx, anchor = split
     own = plan.depth - plan.spec.frame
     name = _camel_name(plan.spec.symbol)
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     pc = plan.calls[0][0]
     fixed = saved_arguments(plan.spec, rows, pc, shift=own, split=split)
     args = f"(base {name}.listing) s₀.regs.gpr s₀.regs.SP_EL0 none (el0ReadByte? (seeReset s₀))"
@@ -120,7 +121,7 @@ def emit_chain(plan, plans, rows, fields, *, group_size=6, variable_cost=(), poi
     """Emit independently checkable groups and the standard epilogue interface."""
     _check_schedule(plan, rows, group_size)
     name = _camel_name(plan.spec.symbol)
-    ns = f"{CARD}.Standalone.{name}"
+    ns = f"{program().card}.Standalone.{name}"
     end = f"end {ns}.Sequence\nend\n"
     names = tuple(map(_camel_name, chain_children(plan, plans)))
     direct = dict.fromkeys(s for _, s in plan.calls)
@@ -133,7 +134,7 @@ def emit_chain(plan, plans, rows, fields, *, group_size=6, variable_cost=(), poi
     sites = set(point_sites) & direct.keys()
     laws = set(map(_camel_name, sites.intersection(field_sites)))
     modules = [ns+"Initial"] if split else [ns+"Live", ns+"Prologue", ns+"Persistent"]
-    modules += [f"{CARD}.Standalone.{_camel_name(s)}Chain" for s in direct if s not in sites]
+    modules += [f"{program().card}.Standalone.{_camel_name(s)}Chain" for s in direct if s not in sites]
     # Import the site proof only in groups that use it. Other groups still need
     # the child's placement if it is shared through a different call.
     base = _sequence_header(ns, name, modules)
@@ -152,7 +153,7 @@ def emit_chain(plan, plans, rows, fields, *, group_size=6, variable_cost=(), poi
         calls = plan.calls[i:i+group_size]
         blocks = plan.blocks[i:i+len(calls)]
         modules = [ns+"ChainBase"] + [ns+f"Bind{pc}" for pc, _ in calls]
-        modules += [f"{ROOT}.CTKernel.Gen.{name}Record{b.idx}" for b in blocks if b.idx]
+        modules += [f"{program().gen}.{name}Record{b.idx}" for b in blocks if b.idx]
         modules += [ns+"Resume"+_camel_name(s) for s in dict.fromkeys(s for _, s in calls if s in sites)]
         text = _sequence_header(ns, name, modules)
         if any(_camel_name(s) in laws for _, s in calls):

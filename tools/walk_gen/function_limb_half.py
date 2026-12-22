@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Place a two-store limb update at an eight-byte aligned destination."""
+from .program import program
 import re
 
 from .encodings import require
-from .function_entry import CARD, ROOT, _camel_name
+from .function_entry import _camel_name
 from .function_limb_test import attach_limb
 from .function_spills import access
 
@@ -30,9 +31,9 @@ def emit_half_leaf(plan, rows, source, prelude, output, bounds):
     inputs = [0,1] if update else [1]
     require(all(row.tag == "ldp" for row in loads) and sorted(access(row)[:2] for row in loads)
             == [(reg,i) for reg in inputs for i in (0,16)], "expected complete limb reads")
-    ns = f"{CARD}.Standalone.{name}"
-    imports = [f"{ns}Leaf", f"{ns}Live", f"{CARD}.RecordedReturn",
-               f"{ROOT}.CTKernel.Scalar.InvFrame", f"{ROOT}.CTKernel.{module}",
+    ns = f"{program().card}.Standalone.{name}"
+    imports = [f"{ns}Leaf", f"{ns}Live", f"{program().card}.RecordedReturn",
+               f"{program().kernel}.Scalar.InvFrame", f"{program().kernel}.{module}",
                "CertiFFI.Card.Entry.Consume", "CertiFFI.Card.Entry.ReachedAccess",
                "CertiFFI.Card.Walk.OpStepMem"]
     text, pre, post = prelude(spec, ns, imports, ["a"])

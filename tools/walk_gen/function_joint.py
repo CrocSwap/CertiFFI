@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Generate a single recorded body, functional post and internal continuation."""
+from .program import program
 import re
 
-from .function_entry import HEADER, ROOT, CARD, _camel_name, active, require
+from .function_entry import lean_header, _camel_name, active, require
 from .function_tail import saved_offset
 
 
@@ -41,23 +42,23 @@ def emit_joint(plan, plans, rows, *, internal, front_only=False):
     spec = plan.spec
     name = _camel_name(spec.symbol)
     end, = plan.returns
-    ns = f"{CARD}.Standalone.{name}"
-    imports = [f"{CARD}.RecordedReturn", f"{CARD}.Standalone.{name}Placement",
-               f"{CARD}.Standalone.{name}Prefix", f"{ROOT}.CTKernel.EC.BlockGlue"]
+    ns = f"{program().card}.Standalone.{name}"
+    imports = [f"{program().card}.RecordedReturn", f"{program().card}.Standalone.{name}Placement",
+               f"{program().card}.Standalone.{name}Prefix", f"{program().kernel}.EC.BlockGlue"]
     children = [f"Standalone.{_camel_name(child)}" for _, child in plan.calls]
     require(len(children) <= 1, "multiple call edges need a schedule")
     child_fields, cascade = "", ""
     if children:
         pc, child = plan.calls[0]
-        imports += [f"{CARD}.Standalone.{_camel_name(child)}Joint",
-                    f"{CARD}.Standalone.{name}Bind{pc}", f"{CARD}.Standalone.{name}Tail"]
+        imports += [f"{program().card}.Standalone.{_camel_name(child)}Joint",
+                    f"{program().card}.Standalone.{name}Bind{pc}", f"{program().card}.Standalone.{name}Tail"]
         if not front_only:
-            imports.append(f"{CARD}.Standalone.{name}Frame")
+            imports.append(f"{program().card}.Standalone.{name}Frame")
         if spec.loops:
-            imports.append(f"{CARD}.Standalone.{name}Loop")
+            imports.append(f"{program().card}.Standalone.{name}Loop")
         child_fields = f"  child : {children[0]}.Rows plan\n"
         cascade = "  · exact rows.child.restrict clear.child\n"
-    h = HEADER.replace(f"public import {CARD}.WindowFacts",
+    h = lean_header().replace(f"public import {program().card}.WindowFacts",
                        "\n".join("public import " + i for i in imports))
     vals, pre, post = _terms(plan)
     delta = plan.depth - spec.frame
@@ -228,8 +229,8 @@ def emit_terminal(plan):
     vals, pre, post = _terms(plan)
     params = "".join(f" (x{x.reg} : BitVec {x.bits})" for x in spec.scalars)
     args = "".join(f" x{x.reg}" for x in spec.scalars)
-    ns = f"{CARD}.Standalone.{name}"
-    header = HEADER.replace(f"{CARD}.WindowFacts", f"{CARD}.Standalone.DeckDispatch")
+    ns = f"{program().card}.Standalone.{name}"
+    header = lean_header().replace(f"{program().card}.WindowFacts", f"{program().card}.Standalone.DeckDispatch")
     return header + f"""
 namespace {ns}
 open FunctionEntry CertiFFI.Card.Entry CertiFFI.Math.Limbs4 FE

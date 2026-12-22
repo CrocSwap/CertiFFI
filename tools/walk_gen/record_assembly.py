@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Compose recorded paths using the caller's existing snapshot proofs."""
+from .program import program
 from dataclasses import dataclass
 import re
 
-from .function_entry import CARD, _camel_name, require
-from .record_source import BASE, PARAMS, lift
+from .function_entry import _camel_name, require
+from .record_source import PARAMS, lift
 
 
 @dataclass(frozen=True)
@@ -43,8 +44,8 @@ def emit_assembly(plan, spec, frame_base):
             require(fn not in table and re.fullmatch(r"(?:\w+\.)*\w+", fn), "bad composition edge")
             table[fn] = args
     require(set(spec.select) <= table.keys(), "missing composition interface")
-    imports = [BASE + "." + module for module in spec.sources]
-    imports += [f"{CARD}.Standalone.{name}{s}" for s in ("Flow", "Children")]
+    imports = [program().kernel + "." + module for module in spec.sources]
+    imports += [f"{program().card}.Standalone.{name}{s}" for s in ("Flow", "Children")]
     text = "/- SPDX-License-Identifier: Apache-2.0 -/\nmodule\n"
     text += "".join(f"public import {m}\n" for m in imports)
     text += "\n@[expose] public noncomputable section\n"

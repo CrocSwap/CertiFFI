@@ -5,12 +5,13 @@ The reached parent supplies spans. A linked subcall retains the original
 anchor for writes, which can precede the parent by several stack frames.
 No permissions flow backwards and no address is inferred from a BL alone.
 """
+from .program import program
 from dataclasses import dataclass
 import re
 
 from .encodings import require
 from .function_binding import indexed_offsets
-from .function_entry import CARD, HEADER, _camel_name, active, addr, expr, key, pointers
+from .function_entry import lean_header, _camel_name, active, addr, expr, key, pointers
 
 
 @dataclass(frozen=True)
@@ -41,7 +42,7 @@ def _project(parent, child, windows, sources, owner, site=None, subcall=None):
     """Emit one implication for each actual BL or for an already bound Ready."""
     current = child if site is None else parent
     name = _camel_name(current.spec.symbol)
-    entry = f"{CARD}.Standalone.{name}"
+    entry = f"{program().card}.Standalone.{name}"
     args = {b.name: b for b in active(child.spec)}
     buffers = {key(b): b for b in active(current.spec)}
     if site is None:
@@ -156,13 +157,13 @@ def render_grants(parent, child, rows, namespace, windows, sources, *, subcall=N
     require(windows and windows.keys() == sources.keys(), "incomplete window sources")
     require(not subcall or subcall.pointers.keys() == windows.keys(), "incomplete call pointers")
     name, target = _camel_name(parent.spec.symbol), _camel_name(child.spec.symbol)
-    ns = f"{CARD}.Standalone.{name}.Incoming.{target}.Windows"
+    ns = f"{program().card}.Standalone.{name}.Incoming.{target}.Windows"
     sites = [i for i, c in parent.calls if c == child.spec.symbol]
     require(sites and len(sites) == len(set(sites)), "expected unique incoming sites")
-    imports = [f"{CARD}.Standalone.{m}" for m in (name+"Entry", target+"Entry", target+"Windows")]
+    imports = [f"{program().card}.Standalone.{m}" for m in (name+"Entry", target+"Entry", target+"Windows")]
     if subcall:
         imports.append(subcall.module)
-    text = HEADER.replace(f"{CARD}.WindowFacts", "\npublic import ".join(imports))
+    text = lean_header().replace(f"{program().card}.WindowFacts", "\npublic import ".join(imports))
     text += f"\nnamespace {ns}\n"
     if subcall:
         text += f"open {subcall.opens}\n"

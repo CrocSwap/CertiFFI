@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Interface at the entry to the final straight-line block."""
-from .function_entry import HEADER, CARD, _camel_name
+from .program import program
+from .function_entry import lean_header, _camel_name
 from .encodings import require, signed
 
 
@@ -15,11 +16,11 @@ def saved_offset(plan, rows):
 
 def emit_tail(plan, rows, *, live=False):
     name = _camel_name(plan.spec.symbol)
-    ns = f"{CARD}.Standalone.{name}"
-    header = HEADER.replace(f"public import {CARD}.WindowFacts",
-        f"public import {CARD}.Standalone.{name}Prefix\n"
-        f"public import {CARD}.Standalone.{name}{'Live' if live else 'Placement'}\n"
-        f"public import {CARD}.RecordedReturn")
+    ns = f"{program().card}.Standalone.{name}"
+    header = lean_header().replace(f"public import {program().card}.WindowFacts",
+        f"public import {program().card}.Standalone.{name}Prefix\n"
+        f"public import {program().card}.Standalone.{name}{'Live' if live else 'Placement'}\n"
+        f"public import {program().card}.RecordedReturn")
     saved = saved_offset(plan, rows)
     sp = plan.depth - plan.spec.frame
     destinations = {r.fields[3] for r in rows[plan.blocks[-1].start:]

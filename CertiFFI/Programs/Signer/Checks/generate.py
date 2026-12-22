@@ -23,6 +23,12 @@ RUNTIME = Path("CertiFFI/Programs/Signer/Function/Runtime/Defs")
 sys.dont_write_bytecode = True
 sys.path[:0] = [str(HERE), str(HERE / "card-gen"), str(TOOLS)]
 from owner_records import table
+from walk_gen.program import Program
+
+WALK_INPUTS = HERE / "walk_inputs.json"
+PROGRAM = Program.read(WALK_INPUTS)
+FAMILY_ROOTS = PROGRAM.roots
+FUNCTION = Path(*PROGRAM.function.split("."))
 
 
 def require(condition, why):
@@ -132,6 +138,11 @@ def linked_kernel(img, path):
 
 
 def render(raw, stage):
+    with PROGRAM.rendering():
+        _render(raw, stage)
+
+
+def _render(raw, stage):
     import check_image_repr
     import factsloc
     import fixtures
@@ -175,19 +186,20 @@ def render(raw, stage):
         kernel_symbols.generate(img, stage, json.loads((Path(ct_tmp) / "listings.json").read_text())["functions"])
         subprocess.run(
             [sys.executable, "-I", "-B", str(TOOLS / "walk_gen" / "cli.py"),
+             "--program-inputs", str(WALK_INPUTS),
              "--listings", str(Path(ct_tmp) / "listings.json"),
-             "--out-dir", str(stage / "CertiFFI/Programs/Signer/Function/CTKernel/Gen"),
+             "--out-dir", str(stage / FUNCTION / "CTKernel/Gen"),
              "--dit-table", str(TOOLS / "ct_kernel" / "dit-narrow-signed-d2892.tsv"),
-             "--emit-blocks", "--table-segments", "--record-symbol", "ct_ecdsa_sign_envelope",
+             "--emit-blocks", "--table-segments", "--record-symbol", PROGRAM.entry,
              "--skip-unknown", "--no-facts"],
             check=True, stdout=subprocess.DEVNULL,
         )
         subprocess.run(
             [sys.executable, "-I", "-B", str(TOOLS / "walk_gen" / "ct0.py"),
              "--listings", str(Path(ct_tmp) / "listings.json"),
-             "--out-dir", str(stage / "CertiFFI/Programs/Signer/Function/CTKernel/Gen"),
-             "--ns", "CertiFFI.Programs.Signer.Function.CTKernel.Gen",
-             "--import-prefix", "CertiFFI.Programs.Signer.Function.CTKernel.Gen"],
+             "--out-dir", str(stage / FUNCTION / "CTKernel/Gen"),
+             "--ns", PROGRAM.gen,
+             "--import-prefix", PROGRAM.gen],
             check=True, stdout=subprocess.DEVNULL,
         )
 
@@ -196,60 +208,20 @@ def render(raw, stage):
         from field_descriptions import FIELD
 
         data = json.loads((Path(ct_tmp) / "listings.json").read_text())
-        routes = render_routes(data)
+        routes = render_routes(data, inputs=PROGRAM)
         starts = {f["name"]: img.sym(f["name"], func=True)[0] for f in data["functions"]}
         records, standalone = render_pilot(PilotKernel(data, FIELD), starts, FIELD)
-        card = stage / "CertiFFI/Programs/Signer/Function/Card/CTKernel/Standalone"
+        card = stage / FUNCTION / "Card/CTKernel/Standalone"
         card.mkdir(parents=True)
         for stem, src in standalone.items():
             (card / stem).write_text(src, encoding="utf-8")
-        out = stage / "CertiFFI/Programs/Signer/Function/CTKernel/Gen"
+        out = stage / FUNCTION / "CTKernel/Gen"
         for name, src in records.items():
             (out / name).write_text(src, encoding="utf-8")
         for stem, src in routes.items():
             (out / (stem + ".lean")).write_text(src, encoding="utf-8")
         from joint import emit_families
         emit_families(data, img, stage, standalone, FAMILY_ROOTS)
-
-
-FAMILY_ROOTS = (
-    "ct_fe_norm",
-    "ct_fe_is_zero",
-    "ct_fe_add",
-    "ct_fe_mul",
-    "ct_fe_sqr",
-    "ct_fe_sqr_n",
-    "ct_fe_cmov",
-    "ct_fe_sub",
-    "ct_fe_to_bytes",
-    "ct_fe_inv",
-    "ct_sc_cmov",
-    "ct_sc_is_zero",
-    "ct_sc_is_high",
-    "ct_sc_neg",
-    "ct_sc_add",
-    "ct_sc_mul",
-    "ct_sc_from_bytes",
-    "ct_sc_to_bytes",
-    "ct_sc_sqr_n",
-    "ct_sc_inv",
-    "ct_sha256_compress",
-    "ct_hmac_sha256",
-    "ct_rfc6979_init",
-    "ct_rfc6979_next",
-    "ct_ecmult_gen",
-    "ct_gej_double",
-    "ct_table_select",
-    "ct_ge_cmov",
-    "ct_gej_add_ge",
-    "ct_gej_cmov",
-    "ct_gej_to_affine",
-    "ct_ecmult",
-    "ct_gej_add",
-    "ct_ecdsa_attempt",
-    "ct_ecdsa_verify_key",
-    "ct_ecdsa_sign_inner",
-)
 
 
 def check(stage, expected):
