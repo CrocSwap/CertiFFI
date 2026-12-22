@@ -49,7 +49,7 @@ theorem accumulate {α : Type} (model : List α → Word) (term : α → Word)
     x + y = model (p ++ [z]) := by rw [acc, load, step]
 
 /-- Bind the actual prefix endpoint, keeping its cost and access record. -/
-theorem prefix {plan : AccessPlan} {E : Env} {scope : Word → Prop}
+theorem reached {plan : AccessPlan} {E : Env} {scope : Word → Prop}
     {pc next : Word} {P : State → Prop} {n : Nat}
     (run : RecordedContractN plan E scope n pc next P (atSnap s₀ t))
     {Q : State → Prop} (project : ∀ u, At E next u → atSnap s₀ t u → Q u) :
