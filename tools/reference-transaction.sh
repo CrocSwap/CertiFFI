@@ -364,7 +364,7 @@ PY
   echo "---- seed for $new: $seed" >> "$logf"
   s0=$(date +%s.%N)
   (cd "$w" && systemd-run --user --scope --quiet --slice=fleet-land.slice -p MemoryMax=48G \
-      taskset -c 0-9,15-19 env LEAN_NUM_THREADS=4 timeout 7200 "$lake" build $libs) > "$blog" 2>&1
+      taskset -c 0-9,15-19 env LEAN_NUM_THREADS=8 timeout 7200 "$lake" build $libs) > "$blog" 2>&1
   brc=$?
   bman=$( [ $brc -eq 0 ] && seed_manifest "$w/.lake/build")   # burn-3 MED-1: before the gates run
   wall=$(python3 -c "import sys; print(f'{float(sys.argv[2]) - float(sys.argv[1]):.1f}')" "$s0" "$(date +%s.%N)")
