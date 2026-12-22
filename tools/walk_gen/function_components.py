@@ -6,6 +6,8 @@ supply the placed entries and shared access plan. The caller still owes the
 actual initial state, block and child runs, loop preservation and return.
 No files are installed and no proof of a function is synthesized here.
 """
+from functools import partial
+
 from .program import program
 from .ct0_widths import width
 from .region_scope import emit_region_scope
@@ -51,7 +53,7 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
                       scalar_leaves=(), incoming=False, field_callers=None, regions=None, families=None,
                       counted_callers=(), point_moves=None, field_chains=None, scalar_chains=(), scope_families=(),
                       point_chains=(), raw_frames=(), record_sources=(), scope_callers=(), indexed_replay=True,
-                      pilot=()):
+                      pilot=(), output=None):
     """Return files relative to Function/. Reject partial or ambiguous input.
 
     field names the existing FE.Link entries. sources maps the other entries
@@ -66,6 +68,7 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
     pilot names entries with existing standalone call and binding proofs.
     indexed_replay adds per-listing replay proofs and their dispatch tables.
     Only ordinary listings participate; system steps use the envelope producer.
+    output records ownership for projection from a full common rendering.
     """
     plans = schedules(kernel, starts, specs)
     field, roots = set(field), tuple(roots)
@@ -115,18 +118,24 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
         widths[s] = tuple(width(r, overrides.pop((s, i), None))
                           for i, r in enumerate(kernel.rows[s]))
     require(not overrides, "unused site alignment")
-    files = {}
+    files = {} if output is None else output.files
 
-    def add(folder, stem, text):
+    def emit(folder, stem, text, *, owner=None, incoming=False, common=False, entry=False):
         path = f"{folder}/{stem}.lean"
         require(path not in files, f"duplicate module {path}")
-        files[path] = text
+        if output is not None:
+            output.add(path, text, owner=owner, incoming=incoming, common=common, entry=entry)
+        else:
+            files[path] = text
 
     card = "Card/CTKernel"
     standalone = card + "/Standalone"
     other = [p.spec for s, p in plans.items() if s not in field]
     if other and any(s not in field for s in wanted):
-        add(card, "JointFunctional", emit_adapters(other, {s.symbol: sources[s.symbol] for s in other}))
+        emit(card, "JointFunctional", emit_adapters(other, {s.symbol: sources[s.symbol] for s in other}))
+        if output is not None:
+            output.share(card + "/JointFunctional.lean", sources)
+    add = partial(emit, common=True)
     if families is None:
         add(standalone, "IndexedDeck", emit_indexed_deck(widths))
         if indexed_replay:
@@ -135,23 +144,32 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
         for mod, code in emit_family_decks(widths, families, replay=indexed_replay).items():
             add(standalone, mod, code)
     if scoped.keys() & set(scope_callers):
-        add(standalone, "BodyEnv", emit_body_env())
+        emit(standalone, "BodyEnv", emit_body_env())
+        if output is not None:
+            output.share(standalone + "/BodyEnv.lean", scope_callers)
     sites = point_chains | moves.keys()
     mixed = {s for s in roots if live and not plans[s].spec.loops and
              any(c in sites for _, c in plans[s].calls) and _layout(plans[s], kernel.rows[s])[2]}
-    snapshot_leaves = {c for s in scoped for _, c in plans[s].calls if c in scalar_leaves}
+    snapshot_parents = {}
+    for s in scoped:
+        for _, c in plans[s].calls:
+            if c in scalar_leaves:
+                snapshot_parents.setdefault(c, set()).add(s)
+    snapshot_leaves = snapshot_parents.keys()
     required_sites = {c for s in mixed for _, c in plans[s].calls if c in sites}
     for s, p in plans.items():
         name = _camel_name(s)
         if s in wanted:
-            add(standalone, name+"Entry", emit_entry(p.spec, p.depth, with_field=s in links))
+            emit(standalone, name+"Entry", emit_entry(p.spec, p.depth, with_field=s in links), owner=s, entry=True)
             if live:
-                add(standalone, name+"Live", emit_live(p, plans))
+                emit(standalone, name+"Live", emit_live(p, plans), owner=s, entry=True)
                 if (incoming and s in roots) or s in required_sites or s in snapshot_leaves:
-                    add(standalone, name+"Clear", emit_clear(p, plans))
-        add(standalone, name+"IndexedRows", emit_indexed_rows(s, widths[s]))
+                    emit(standalone, name+"Clear", emit_clear(p, plans), owner=s, incoming=True)
+                    if output is not None and s in snapshot_parents:
+                        output.share(f"{standalone}/{name}Clear.lean", snapshot_parents[s])
+        emit(standalone, name+"IndexedRows", emit_indexed_rows(s, widths[s]), common=True)
         if indexed_replay:
-            add(standalone, name+"IndexedReplay", emit_indexed_replay(s))
+            emit(standalone, name+"IndexedReplay", emit_indexed_replay(s), common=True)
 
     kept_moves = {c for s, p in plans.items() for pc, c in p.calls
                   if c in moves and kernel.rows[s][pc+1].tag != "addImm"}
@@ -164,8 +182,9 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
                 continue
             name = _camel_name(s)
             if s not in wanted:
-                add(standalone, name+"Entry", emit_entry(p.spec, p.depth, with_field=s in links))
+                emit(standalone, name+"Entry", emit_entry(p.spec, p.depth, with_field=s in links), owner=s, entry=True)
             for c in children:
+                add = partial(emit, owner=c, incoming=True)
                 add(standalone, name+"To"+_camel_name(c), emit_incoming(p, plans[c], kernel.rows[s]))
                 if c in point_chains:
                     add(standalone, name+"Resume"+_camel_name(c), emit_point_sites(
@@ -183,6 +202,9 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
     roots = tuple(dict.fromkeys((*roots, *(c for c in point_children if c in callers or c in groups or c in sites))))
     scalar_chains = set(scalar_chains)
     require(not scalar_chains or (live and scalar_chains <= sources.keys()), "unknown scalar chain")
+    if output is not None:
+        output.schedule(plans, expand=groups.keys() | point_chains | mixed | scalar_chains | counted_callers,
+                        leaves=leaves.keys() | scalar_leaves)
     nested = [c for s in roots if s in scalar_chains for c in chain_children(plans[s], plans)]
     require(set(nested) <= scalar_leaves | counted_callers, "missing scalar chain adapter")
     roots = tuple(dict.fromkeys((*roots, *nested, *sorted(snapshot_leaves))))
@@ -198,6 +220,7 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
     chain_starts.extend(s for s in roots if s in links and plans[s].calls and
                         not any(b.writable for b in plans[s].spec.buffers))
     for sym in dict.fromkeys(p.spec.symbol for child in chain_starts for p in descent(plans[child], plans)):
+        add = partial(emit, owner=sym)
         p, rows, name = plans[sym], kernel.rows[sym], _camel_name(sym)
         raw, internal = sym in raw_frames, sym in callers
         require((sym in links or (raw and internal)) and live and
@@ -215,6 +238,7 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
         add(standalone, name+"Chain", emit_field_chain(p, plans, rows, raw=raw, internal=internal))
     timed = counted_callers | {c for s in counted_callers if s in plans for _, c in plans[s].calls}
     for s in roots:
+        add = partial(emit, owner=s)
         p, rows = plans[s], kernel.rows[s]
         deck = "Indexed" + (families[s] if families is not None else "") + "Deck"
         name = _camel_name(s)
@@ -325,7 +349,7 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
                 for caller, parent in plans.items():
                     if any(c == s for _, c in parent.calls):
                         add(standalone, _camel_name(caller)+"To"+name+"Windows", render_grants(
-                            parent, p, kernel.rows[caller], namespace, windows, grants, subcall=subcall))
+                            parent, p, kernel.rows[caller], namespace, windows, grants, subcall=subcall), incoming=True)
             add(standalone, name+"Link", emit_region_link(
                 p, source, functional, program().card+".Standalone."+name+"Windows", bindings, returns=returns))
             add(standalone, name+"PlacedRegion", emit_placed_region(p, namespace, deck=deck))
@@ -338,8 +362,8 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
                     coverage = emit_store_coverage(p, rows, fields, widths[s], wrappers[name+"RecordedWindows.lean"])
                     add(standalone, name+"StoreCoverage", coverage)
                     add(standalone, name+"Scope", emit_region_scope(p, wrappers, coverage, deck=deck))
-                    for suffix, code in emit_registered(p, rows, scoped[s], deck, plans, kernel.edges):
-                        add(standalone, name+suffix, code)
+                    for suffix, code, site in emit_registered(p, rows, scoped[s], deck, plans, kernel.edges):
+                        add(standalone, name+suffix, code, incoming=site)
                 for file, code in wrappers.items():
                     add("CTKernel/Gen", file.removesuffix(".lean"), code)
         if p.spec.loops:

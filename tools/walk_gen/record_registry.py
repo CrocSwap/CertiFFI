@@ -49,4 +49,10 @@ def emit_registered(plan, rows, adapters, deck, plans, edges):
     }
     for kind in _KINDS:
         if kind in adapters:
-            yield from emitters[kind](adapters[kind]).items()
+            for suffix, code in emitters[kind](adapters[kind]).items():
+                # These providers discharge incoming sites. Limb and Flow also
+                # produce ordinary modules, which retain the same definitions.
+                site = (kind in (Direct, PointCalls, ScalarCalls, Snapshot, Caller, Nested)
+                        or (kind is Limb and suffix == "LimbCalls")
+                        or (kind is Flow and suffix in ("EntryGrant", "EntryReturn", "BodyBinding")))
+                yield suffix, code, site

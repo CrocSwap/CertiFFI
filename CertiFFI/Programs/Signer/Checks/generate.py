@@ -186,8 +186,6 @@ def _render(raw, stage):
         from walk_gen.ct0 import generate_ct0_from_listings
         from walk_gen.decoded import Listings
         from walk_gen.ct0_route import render_routes
-        from walk_gen.function_pilot import PilotKernel, render_pilot
-        from field_descriptions import FIELD
 
         path = Path(ct_tmp) / "listings.json"
         linked_kernel(img, path)
@@ -202,18 +200,10 @@ def _render(raw, stage):
         )
         generate_ct0_from_listings(source, out, PROGRAM.gen, PROGRAM.gen)
         routes = render_routes(source, inputs=PROGRAM)
-        starts = {f["name"]: img.sym(f["name"], func=True)[0] for f in data["functions"]}
-        records, standalone = render_pilot(PilotKernel(data, FIELD), starts, FIELD)
-        card = stage / FUNCTION / "Card/CTKernel/Standalone"
-        card.mkdir(parents=True)
-        for stem, src in standalone.items():
-            (card / stem).write_text(src, encoding="utf-8")
-        for name, src in records.items():
-            (out / name).write_text(src, encoding="utf-8")
         for stem, src in routes.items():
             (out / (stem + ".lean")).write_text(src, encoding="utf-8")
         from joint import emit_families
-        emit_families(data, img, stage, standalone, FAMILY_ROOTS)
+        emit_families(data, img, stage)
 
 
 def check(stage, expected):
