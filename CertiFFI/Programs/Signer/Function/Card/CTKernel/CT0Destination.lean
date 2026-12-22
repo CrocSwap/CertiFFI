@@ -3,7 +3,6 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScCmovSetup
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntryCT0
 public import CertiFFI.Card.Rules.Release.TwoRun.StoreFrame
-public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.Leak.Flat.FlatCore
 
 /-! Physical secrecy of writable bytes under the signer exit label. -/
 @[expose] public noncomputable section
