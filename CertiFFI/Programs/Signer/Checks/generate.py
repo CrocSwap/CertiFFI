@@ -182,40 +182,32 @@ def _render(raw, stage):
              "--out-dir", ct_tmp],
             check=True, stdout=subprocess.DEVNULL,
         )
-        linked_kernel(img, Path(ct_tmp) / "listings.json")
-        kernel_symbols.generate(img, stage, json.loads((Path(ct_tmp) / "listings.json").read_text())["functions"])
-        subprocess.run(
-            [sys.executable, "-I", "-B", str(TOOLS / "walk_gen" / "cli.py"),
-             "--program-inputs", str(WALK_INPUTS),
-             "--listings", str(Path(ct_tmp) / "listings.json"),
-             "--out-dir", str(stage / FUNCTION / "CTKernel/Gen"),
-             "--dit-table", str(TOOLS / "ct_kernel" / "dit-narrow-signed-d2892.tsv"),
-             "--emit-blocks", "--table-segments", "--record-symbol", PROGRAM.entry,
-             "--skip-unknown", "--no-facts"],
-            check=True, stdout=subprocess.DEVNULL,
-        )
-        subprocess.run(
-            [sys.executable, "-I", "-B", str(TOOLS / "walk_gen" / "ct0.py"),
-             "--listings", str(Path(ct_tmp) / "listings.json"),
-             "--out-dir", str(stage / FUNCTION / "CTKernel/Gen"),
-             "--ns", PROGRAM.gen,
-             "--import-prefix", PROGRAM.gen],
-            check=True, stdout=subprocess.DEVNULL,
-        )
-
+        from walk_gen.cli import generate_from_listings
+        from walk_gen.ct0 import generate_ct0_from_listings
+        from walk_gen.decoded import Listings
         from walk_gen.ct0_route import render_routes
         from walk_gen.function_pilot import PilotKernel, render_pilot
         from field_descriptions import FIELD
 
-        data = json.loads((Path(ct_tmp) / "listings.json").read_text())
-        routes = render_routes(data, inputs=PROGRAM)
+        path = Path(ct_tmp) / "listings.json"
+        linked_kernel(img, path)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        kernel_symbols.generate(img, stage, data["functions"])
+        source = Listings(data)
+        out = stage / FUNCTION / "CTKernel/Gen"
+        generate_from_listings(
+            source, out, PROGRAM.gen, PROGRAM.gen, skip_unknown=True, emit_facts=False,
+            dit_table=TOOLS / "ct_kernel" / "dit-narrow-signed-d2892.tsv",
+            emit_blocks=True, table_segments=True, record_symbols=(PROGRAM.entry,),
+        )
+        generate_ct0_from_listings(source, out, PROGRAM.gen, PROGRAM.gen)
+        routes = render_routes(source, inputs=PROGRAM)
         starts = {f["name"]: img.sym(f["name"], func=True)[0] for f in data["functions"]}
         records, standalone = render_pilot(PilotKernel(data, FIELD), starts, FIELD)
         card = stage / FUNCTION / "Card/CTKernel/Standalone"
         card.mkdir(parents=True)
         for stem, src in standalone.items():
             (card / stem).write_text(src, encoding="utf-8")
-        out = stage / FUNCTION / "CTKernel/Gen"
         for name, src in records.items():
             (out / name).write_text(src, encoding="utf-8")
         for stem, src in routes.items():

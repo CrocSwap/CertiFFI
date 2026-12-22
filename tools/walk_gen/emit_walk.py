@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """D2907 Stage B: Generic straight-line Walk & public-loop Region skeleton emitters."""
 
-from typing import List, Optional, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 from .render import EmitConfig, Span, module
 
@@ -22,7 +22,7 @@ def detect_calls(rows) -> List[int]:
     return [i for i, row in enumerate(rows) if row.flow == "call"]
 
 
-def is_serial_loops(loops: List[Tuple[int, int]], count: int) -> bool:
+def is_serial_loops(loops: Sequence[Tuple[int, int]], count: int) -> bool:
     """True iff all loops are non-empty, strictly disjoint, in ascending PC order, and latch + 1 < count."""
     if not loops:
         return False
@@ -35,7 +35,7 @@ def is_serial_loops(loops: List[Tuple[int, int]], count: int) -> bool:
 
 
 def is_serial_sese_loops(
-    rows, loops: List[Tuple[int, int]], guards: List[Optional[Tuple[int, int]]], count: int
+    rows, loops: Sequence[Tuple[int, int]], guards: List[Optional[Tuple[int, int]]], count: int
 ) -> bool:
     """Verify strict SESE reachability for serial loop composition:
     - Every loop body [head, latch] has no branch/jump targeting outside [head, latch + 1]
@@ -111,7 +111,7 @@ def render_straight_walk(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
     return module(cfg.ns, span.name + "Walk", imports, "\n".join(body))
 
 
-def render_region_skeleton(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
+def render_region_skeleton(cfg: EmitConfig, span: Span, pc: int, rows, *, loops=None) -> str:
     """Emit <Fn>Region.lean: generic public-loop Region contract skeleton.
 
     Auto-detects all backward-branch loop spans (head, latch) and any forward
@@ -119,7 +119,8 @@ def render_region_skeleton(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
     For serial disjoint loops, generates the full `Contract.seq` + `contract_dowhile` /
     `contract_guarded_loop` composition chaining front -> loop_0 -> ... -> tail.
     """
-    loops = detect_back_edges(rows)
+    if loops is None:
+        loops = detect_back_edges(rows)
     calls = detect_calls(rows)
     count = len(rows)
     imports = [

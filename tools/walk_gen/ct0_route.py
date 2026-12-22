@@ -8,8 +8,8 @@ for equality at that visit.
 """
 from dataclasses import dataclass
 
-from .encodings import decode, require
-from .kernel_encodings import ALL_ENCODINGS
+from .decoded import Listings
+from .encodings import require
 from .render import EmitConfig, Span, module
 from .program import Program, program
 
@@ -36,12 +36,12 @@ class Listing:
 
 
 def listings(data):
-    functions = {f["name"]: f for f in data["functions"]}
-    require(len(functions) == len(data["functions"]), "duplicate symbol")
+    source = data if isinstance(data, Listings) else Listings(data)
+    functions = {f["name"]: f for f in source.functions}
+    require(len(functions) == len(source.functions), "duplicate symbol")
     result = {}
     for sym, f in functions.items():
-        rows = tuple(decode(sym, k, w["word"], ALL_ENCODINGS, True)
-                     for k, w in enumerate(f["words"]))
+        rows = source.decoded(f).rows
         calls, offsets = {}, {}
         for k, r in enumerate(rows):
             if r.tag == "bl":

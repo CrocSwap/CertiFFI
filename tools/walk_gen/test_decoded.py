@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: Apache-2.0
+"""One lazy decode per linked symbol, with standalone selection and diagnostics."""
+
+import sys
+import tempfile
+import unittest
+from dataclasses import FrozenInstanceError
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from walk_gen import decoded
+from walk_gen.cli import generate_from_listings
+from walk_gen.ct0_route import listings
+from walk_gen.ct0 import generate_ct0_from_listings
+from walk_gen.decoded import Listings
+
+
+RET = 0xD65F03C0
+LOOP = (0x71000463, 0x38401424, 0x38001444, 0x54FFFFA1, RET)
+
+
+def function(name, *words):
+    return {"name": name, "start_addr": 0, "words": [{"word": word} for word in words]}
+
+
+class TestDecoded(unittest.TestCase):
+    def test_immutable_rows_and_edges_within_one_run(self):
+        fn = function("copy", *LOOP)
+        data = {"functions": [fn]}
+        run = Listings(data)
+        result = run.decoded(fn)
+        self.assertIs(result, run.decoded(fn))
+        self.assertIsNot(result, Listings(data).decoded(fn))
+        self.assertEqual(result.loops, ((0, 3),))
+        self.assertFalse(result.straight)
+        with self.assertRaises(FrozenInstanceError):
+            result.rows[0].word = 0
+        with self.assertRaises(TypeError):
+            result.loops[0] = (0, 2)
+
+    def test_same_name_different_words(self):
+        first = function("copy", 0xD50330FF, RET)
+        second = function("copy", 0x14000001, RET)
+        run = Listings({"functions": [first, second]})
+        straight = run.decoded(first)
+        self.assertTrue(straight.straight)
+        self.assertEqual(straight.rows[0].tag, "sb")
+        forward = run.decoded(second)
+        self.assertEqual(forward.loops, ())
+        self.assertFalse(forward.straight)
+        second["words"][0]["word"] = 0xFFFFFFFF
+        with self.assertRaisesRegex(ValueError, r"copy\[0\] 0xffffffff"):
+            run.decoded(second)
+
+    def test_kernel_dit_setting_does_not_change_the_strict_decoder(self):
+        fn = function("dit", 0xD53B42A0, RET)
+        run = Listings({"functions": [fn]})
+        self.assertEqual(run.decoded(fn).rows[0].tag, "mrs")
+        with self.assertRaisesRegex(ValueError, "unsupported system register"):
+            decoded.decode("dit", 0, 0xD53B42A0)
+        fn["words"][0]["word"] = 0xD53B42BF
+        with self.assertRaisesRegex(ValueError, "unsupported system register"):
+            run.decoded(fn)
+
+    def test_shared_walk_ct0_and_route(self):
+        fn = function("copy", *LOOP)
+        run = Listings({"functions": [fn]})
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(decoded, "decode", wraps=decoded.decode) as decode, \
+                patch.object(decoded, "detect_back_edges", wraps=decoded.detect_back_edges) as edges:
+            generated, skipped = generate_from_listings(run, Path(tmp), "Demo", "Demo")
+            self.assertFalse(skipped)
+            self.assertEqual(generated[0]["loops"], 1)
+            summary = generate_ct0_from_listings(run, tmp, "Demo", "Demo")
+            self.assertEqual(summary["public_loop"], 1)
+            self.assertIs(listings(run)["copy"].rows, run.decoded(fn).rows)
+            self.assertEqual(decode.call_count, len(LOOP))
+            self.assertEqual(edges.call_count, 1)
+
+    def test_walk_skip_does_not_suppress_strict_failure(self):
+        bad = function("unknown", 0xFFFFFFFF)
+        run = Listings({"functions": [bad]})
+        with tempfile.TemporaryDirectory() as tmp:
+            generated, skipped = generate_from_listings(run, Path(tmp), "Demo", "Demo", skip_unknown=True)
+            self.assertEqual(generated, [])
+            self.assertEqual(skipped, [("unknown", "unsupported or ambiguous walker form at unknown[0] 0xffffffff")])
+            with self.assertRaisesRegex(ValueError, "unsupported or ambiguous"):
+                generate_ct0_from_listings(run, tmp, "Demo", "Demo")
+            with self.assertRaisesRegex(ValueError, "unsupported or ambiguous"):
+                listings(run)
+
+    def test_route_still_checks_relocations_and_duplicates(self):
+        caller = function("caller", 0x94000008, RET)
+        callee = function("callee", RET)
+        call = caller["words"][0]
+        call["relocs"] = [{"type": "R_AARCH64_CALL26", "target": "callee"}]
+        run = Listings({"functions": [caller, callee]})
+        cached = run.decoded(caller)
+        self.assertIs(listings(run)["caller"].rows, cached.rows)
+        call["relocs"] = []
+        with self.assertRaisesRegex(ValueError, "unlinked call"):
+            listings(run)
+        with self.assertRaisesRegex(ValueError, "duplicate symbol"):
+            listings(Listings({"functions": [caller, caller]}))
+
+    def test_ct0_only_skips_before_decoding(self):
+        good, bad = function("copy", *LOOP), function("bad", 0xFFFFFFFF)
+        run = Listings({"functions": [bad, good]})
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(decoded, "decode", wraps=decoded.decode) as decode:
+                run.decoded(good)
+                summary = generate_ct0_from_listings(run, tmp, "Demo", "Demo", only_symbols=["copy"])
+                self.assertEqual(summary["public_loop"], 1)
+                self.assertEqual(decode.call_count, len(LOOP))
+            with self.assertRaisesRegex(ValueError, r"bad\[0\] 0xffffffff"):
+                generate_ct0_from_listings(run, tmp, "Demo", "Demo")
+
+
+if __name__ == "__main__":
+    unittest.main()

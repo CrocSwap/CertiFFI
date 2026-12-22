@@ -5,7 +5,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 if __package__ in (None, ""):
     _TOOLS_DIR = Path(__file__).resolve().parents[1]
@@ -17,8 +17,8 @@ if __package__ in (None, ""):
         is_serial_loops,
         is_serial_sese_loops,
     )
-    from walk_gen.encodings import Row, decode, require
-    from walk_gen.kernel_encodings import ALL_ENCODINGS
+    from walk_gen.decoded import Decoded, Listings
+    from walk_gen.encodings import Row, require
     from walk_gen.render import EmitConfig, Span, module
 else:
     from .emit_walk import (
@@ -27,8 +27,8 @@ else:
         is_serial_loops,
         is_serial_sese_loops,
     )
-    from .encodings import Row, decode, require
-    from .kernel_encodings import ALL_ENCODINGS
+    from .decoded import Decoded, Listings
+    from .encodings import Row, require
     from .render import EmitConfig, Span, module
 
 
@@ -97,12 +97,15 @@ def render_ct0_straight(cfg: EmitConfig, span: Span, pc: int, rows: Tuple[Row, .
     return module(cfg.ns, span.name + "CT0", imports, "\n".join(body))
 
 
-def render_ct0_region(cfg: EmitConfig, span: Span, pc: int, rows: Tuple[Row, ...]) -> str:
+def render_ct0_region(
+    cfg: EmitConfig, span: Span, pc: int, rows: Tuple[Row, ...], *, loops=None
+) -> str:
     """Emit `<Fn>CT0.lean` for a public-loop function: auto-detects serial SESE loops and
     public-determined forward guards, emitting `ct0_rel_region` (`Region.RelContract`) plus
     `LockstepCert` loop/region combinators yielding `CT0ClaimV`."""
     require(len(rows) > 0, f"render_ct0_region: empty listing for {span.symbol}")
-    loops = detect_back_edges(rows)
+    if loops is None:
+        loops = detect_back_edges(rows)
     calls = detect_calls(rows)
     count = len(rows)
     imports = [
@@ -395,11 +398,13 @@ def render_ct0_region(cfg: EmitConfig, span: Span, pc: int, rows: Tuple[Row, ...
 
 def render_ct0(cfg: EmitConfig, span: Span, pc: int, rows: Tuple[Row, ...]) -> str:
     """Dispatch between straight-line and public-loop relational CT0 emitters."""
-    loops = detect_back_edges(rows)
-    has_ctrl = any(r.flow in ("branch", "jump") for r in rows)
-    if not loops and not has_ctrl:
-        return render_ct0_straight(cfg, span, pc, rows)
-    return render_ct0_region(cfg, span, pc, rows)
+    return _render_ct0(cfg, span, pc, Decoded(tuple(rows)))
+
+
+def _render_ct0(cfg: EmitConfig, span: Span, pc: int, decoded: Decoded) -> str:
+    if decoded.straight:
+        return render_ct0_straight(cfg, span, pc, decoded.rows)
+    return render_ct0_region(cfg, span, pc, decoded.rows, loops=decoded.loops)
 
 
 def render_ct0_bundle(
@@ -421,7 +426,7 @@ def render_ct0_bundle(
 
 
 def generate_ct0_from_listings(
-    listings_path: Path,
+    listings_path: Union[Path, Listings],
     out_dir: Path,
     ns: str,
     import_prefix: str,
@@ -429,7 +434,7 @@ def generate_ct0_from_listings(
     bundle_name: str = "AllCT0",
 ) -> Dict[str, object]:
     """Emit `<Fn>CT0.lean` for every function in `listings.json` plus `<BundleName>.lean`."""
-    data = json.loads(Path(listings_path).read_text(encoding="utf-8"))
+    data = Listings.load(listings_path)
     cfg = EmitConfig(ns=ns, import_prefix=import_prefix)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -438,25 +443,19 @@ def generate_ct0_from_listings(
     straight = 0
     loop_fns = 0
     spans = []
-    for fn in data["functions"]:
+    for fn in data.functions:
         sym = fn["name"]
         if only_set is not None and sym not in only_set:
             continue
-        words = fn["words"]
         pc = fn["start_addr"]
         name = _camel_name(sym)
-        rows = tuple(
-            decode(sym, i, w["word"], encodings=ALL_ENCODINGS, allow_dit_sys=True)
-            for i, w in enumerate(words)
-        )
-        span = Span(name, sym, len(rows), len(rows), name + "Text", sym, "")
-        loops = detect_back_edges(rows)
-        has_ctrl = any(r.flow in ("branch", "jump") for r in rows)
-        if not loops and not has_ctrl:
-            src = render_ct0_straight(cfg, span, pc, rows)
+        decoded = data.decoded(fn)
+        count = len(decoded.rows)
+        span = Span(name, sym, count, count, name + "Text", sym, "")
+        src = _render_ct0(cfg, span, pc, decoded)
+        if decoded.straight:
             straight += 1
         else:
-            src = render_ct0_region(cfg, span, pc, rows)
             loop_fns += 1
         (out_dir / f"{name}CT0.lean").write_text(src, encoding="utf-8")
         spans.append(span)

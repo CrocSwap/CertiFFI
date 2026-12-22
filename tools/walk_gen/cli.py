@@ -6,6 +6,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Union
 
 _TOOLS_DIR = Path(__file__).resolve().parents[1]
 if str(_TOOLS_DIR) not in sys.path:
@@ -17,10 +18,9 @@ from walk_gen.ct1 import (
     render_ct1,
     render_ct1_bundle,
 )
+from walk_gen.decoded import Listings
 from walk_gen.emit_block import can_emit_blocks, render_blocks
-from walk_gen.emit_walk import detect_back_edges, render_region_skeleton, render_straight_walk
-from walk_gen.encodings import decode
-from walk_gen.kernel_encodings import ALL_ENCODINGS
+from walk_gen.emit_walk import render_region_skeleton, render_straight_walk
 from walk_gen.program import Program, program
 from walk_gen.render import EmitConfig, Span, render_data, render_facts
 
@@ -30,7 +30,7 @@ def camel_name(sym: str) -> str:
 
 
 def generate_from_listings(
-    listings_path: Path,
+    listings_path: Union[Path, Listings],
     out_dir: Path,
     ns: str,
     import_prefix: str,
@@ -47,7 +47,7 @@ def generate_from_listings(
     table_segments: bool = False,
     record_symbols=(),
 ):
-    data = json.loads(listings_path.read_text(encoding="utf-8"))
+    data = Listings.load(listings_path)
     if not static_open and static_import.endswith(".Runtime.Listings.Static"):
         static_open = static_import.removesuffix(".Static")
     cfg = EmitConfig(ns=ns, import_prefix=import_prefix, static_import=static_import, static_open=static_open)
@@ -61,23 +61,20 @@ def generate_from_listings(
     skipped = []
     ct1_spans = []
 
-    for fn in data["functions"]:
+    for fn in data.functions:
         sym = fn["name"]
         if only_symbols and sym not in only_symbols:
             continue
-        words = fn["words"]
         pc = fn["start_addr"]
         name = camel_name(sym)
         try:
-            rows = tuple(
-                decode(sym, i, w["word"], encodings=ALL_ENCODINGS, allow_dit_sys=True)
-                for i, w in enumerate(words)
-            )
+            decoded = data.decoded(fn)
         except ValueError as e:
             if skip_unknown:
                 skipped.append((sym, str(e)))
                 continue
             raise
+        rows = decoded.rows
         span = Span(name, sym, len(rows), len(rows), name + "Text", sym, "")
         files = {
             name + ".lean": render_data(cfg, span, pc, rows),
@@ -89,13 +86,11 @@ def generate_from_listings(
                 cfg, span, rows, table, use_facts=bool(static_import)
             )
             ct1_spans.append(span)
-        loops = detect_back_edges(rows)
-        has_ctrl = any(r.flow in ("branch", "jump") for r in rows)
-        if not loops and not has_ctrl:
+        if decoded.straight:
             files[name + "Walk.lean"] = render_straight_walk(cfg, span, pc, rows)
             kind = "straight-line"
         else:
-            files[name + "Region.lean"] = render_region_skeleton(cfg, span, pc, rows)
+            files[name + "Region.lean"] = render_region_skeleton(cfg, span, pc, rows, loops=decoded.loops)
             kind = "public-loop"
         blocks_emitted = False
         if emit_blocks:
@@ -116,7 +111,7 @@ def generate_from_listings(
                 raise ValueError(f"{sym}: contains ops not yet supported by emit_block")
         for fname, content in files.items():
             (out_dir / fname).write_text(content, encoding="utf-8")
-        generated.append({"symbol": sym, "module": name, "kind": kind, "words": len(rows), "loops": len(loops), "blocks": blocks_emitted})
+        generated.append({"symbol": sym, "module": name, "kind": kind, "words": len(rows), "loops": len(decoded.loops), "blocks": blocks_emitted})
 
     if table is not None and ct1_spans:
         (out_dir / f"{bundle_name}.lean").write_text(
