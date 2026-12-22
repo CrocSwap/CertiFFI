@@ -24,6 +24,17 @@ class LivePlacementTests(unittest.TestCase):
         self.assertIn("Standalone.CtShared.Live.origin.toNat + 4 * CtShared.count", text)
         self.assertEqual(emit_live(root, plans).count("theorem childClear_CtShared "), 1)
 
+    def test_clear_decision_size_counts_distinct_ranges(self):
+        for count in (31, 32, 36):
+            leaves = [node(f"ct_leaf_{i}") for i in range(count - 1)]
+            names = [p.spec.symbol for p in leaves]
+            root = node("ct_root", *names, *names)
+            text = emit_clear(root, {p.spec.symbol: p for p in [root, *leaves]})
+            self.assertEqual(text.count("separateText "), count)
+            self.assertEqual(text.count("set_option synthInstance.maxSize"), int(count >= 32))
+            if count >= 32:
+                self.assertIn("set_option synthInstance.maxSize 512 in\ndef outside", text)
+
     def test_no_incomplete_or_recursive_call_graph(self):
         root = node("ct_root", "ct_child")
         plans = {"ct_root": root}

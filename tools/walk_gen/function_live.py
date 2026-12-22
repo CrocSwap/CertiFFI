@@ -109,10 +109,15 @@ def emit_clear(plan, plans):
     refine ⟨?_{", " + children if children else ""}⟩
     simpa only [show BitVec.ofNat 64 (4 * 0) = 0#64 from rfl, BitVec.add_zero] using
       (separateText (y := stop) (n := 1) Standalone.{c}.Live.low bound away{c} 0 (by decide))""")
+    # Each range contributes one And, one Or and two comparisons to
+    # Decidable synthesis, in addition to the initial address bound.
+    size = 1 + 4 * len(order)
+    scope = (f"set_option synthInstance.maxSize {max(512, size)} in\n"
+             if size > 128 else "")
     return hdr + f"""
 namespace {ns}.Live
 
-def outside (stop : VA) : Bool :=
+{scope}def outside (stop : VA) : Bool :=
   decide (""" + " ∧\n    ".join(terms) + f""")
 
 theorem clearAt (stop : VA) (h : outside stop = true) : Clear stop := by
