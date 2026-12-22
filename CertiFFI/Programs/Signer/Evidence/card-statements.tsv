@@ -16,3 +16,13 @@ CertiFFI.Programs.Signer.Function.Card.ContractCard.card_v1C_contract	NOT CITABL
 CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Assembly.ct0C	CT0 card statement, generic (CT0LessThanBitC, CT0Assembly; ct0 T6/O15); claimed closed as CT0Close.ct0C_closed (Doug D2430)
 CertiFFI.Programs.Signer.Function.Card.LessThanBit.card_generic	NOT CITABLE: D2311 M5 generic component over RunTrust, M6/C17 witness open
 CertiFFI.Programs.Signer.Function.Card.LessThanBit.card_generic_launched	NOT CITABLE: D2311 M5 generic launch-bound component over RunTrustL, M6/C17 witness open
+CertiFFI.Programs.Signer.Function.Card.CTKernel.ctSignContract_of_walk	Internal signing proof in EntryEnvelope. No separate claim.
+CertiFFI.Programs.Signer.Function.Card.CTKernel.ctSignContract_of_image	Internal signing proof in EntryPlacement. No separate claim.
+CertiFFI.Programs.Signer.Function.Card.CTKernel.ctSignContract_of_linked	Internal signing proof in EntryLinked. No separate claim.
+CertiFFI.Programs.Signer.Function.Card.CTKernel.functional	Internal signing proof in Functional. No separate claim.
+CertiFFI.Programs.Signer.Function.Card.CTKernel.EnvelopeRows.signContract	Internal signing proof in EnvelopeJoin. No separate claim.
+CertiFFI.Programs.Signer.Function.Card.CTKernel.EnvelopeRows.linkedContract	Internal signing proof in EnvelopeLinked. No separate claim.
+CertiFFI.Programs.Signer.Function.Card.CTKernel.EnvelopeRows.recordedContract	Internal signing proof in EnvelopeResult. No separate claim.
+CertiFFI.Programs.Signer.Function.Card.CTKernel.EnvelopeRows.signResult	Internal signing proof in EnvelopeJoin. No separate claim.
+CertiFFI.Programs.Signer.Function.Card.CTKernel.EnvelopeRows.recordedResult	Internal signing proof in EnvelopeResult. No separate claim.
+CertiFFI.Programs.Signer.Function.Card.CTKernel.EnvelopeRows.recordedExercise	Internal signing proof in EnvelopeResult. No separate claim.

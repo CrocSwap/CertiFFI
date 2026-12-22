@@ -100,6 +100,16 @@ def canonical_slices(img, stage):
                   [(f"{prefix}{i}", addr+i, min(n-i, 64)) for i in range(0, n, 64)])
 
 
+def placement():
+    """The public linked placement and the synthesized machine share one bias."""
+    return ("/- SPDX-License-Identifier: Apache-2.0 -/\nmodule\n"
+            "/- Fixed load bias for the signing kernel. -/\n"
+            "@[expose] public section\n"
+            "namespace CertiFFI.Programs.Signer.Runtime.SignerImage\n"
+            f"def loadBias : Nat := {BIAS}\n"
+            "end CertiFFI.Programs.Signer.Runtime.SignerImage\nend\n")
+
+
 def generate(img, stage):
     from fixtures import seal_fields
     canonical_slices(img, stage)
@@ -114,6 +124,8 @@ def generate(img, stage):
               [(f"comparator{i}", text+i, min(size-i, 64)) for i in range(0, size, 64)])
     directory = stage / DIRECTORY
     directory.mkdir(parents=True, exist_ok=True)
+    with (stage / DIRECTORY.parents[1] / "Defs/SignerPlacement.lean").open("x") as out:
+        out.write(placement())
     with (directory / "Pins.lean").open("x") as out:
         out.write(pins(img, seal_fields(img)))
     for name, source in width_modules(img):

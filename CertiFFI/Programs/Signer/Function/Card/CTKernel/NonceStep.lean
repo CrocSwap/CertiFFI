@@ -73,32 +73,52 @@ theorem unique {m : Nat} {v : Walk.Bytes} {p : BitVec 64} {x y : Bytes m}
 abbrev env (a : CtSignArgs) := imageEnv witnessLayout a witnessImage
 abbrev callPC := pcAt (innerBase witnessLayout) 30
 
-def step (r : LaunchRecord) (a : CtSignArgs) (st : Rfc6979State)
+/-- The observation uses the actual environment and BL site of this layout. -/
+def stepAt (L : CtKernelLayout) (E : Env) (r : LaunchRecord) (a : CtSignArgs)
+    (st : Rfc6979State)
     (x y : LinuxK × State) (out : Bytes 32 × Rfc6979State) (o : CycleObs) : Prop :=
   ∃ (c : SHA.Next.Call) (pre post : StateSnap) (base : BitVec 64) (imm : BitVec 26) (n : Nat),
-    CtSignDisjoint witnessLayout a ∧ x.1 = y.1 ∧
-    SHA.Next.Image (env a) base ∧
-    (env a).code (Gen.CtRfc6979NextBlocks.pcAt base 44) (Gen.CtRfc6979Next.words 44) ∧
-    Link (env a) callPC (Gen.CtRfc6979NextBlocks.pcAt base 0) imm ∧
-    c.init = linked callPC pre ∧ c.state = st ∧ SHA.Next.Requirements (env a) base c ∧
-    At (env a) callPC x.2 ∧ atSnap c.s₀ pre x.2 ∧ Run (env a) n x.2 y.2 ∧
-    observed r (env a) x.1 x.2 y.2 n o ∧ At (env a) (callPC + 4#64) y.2 ∧
+    CtSignDisjoint L a ∧ x.1 = y.1 ∧
+    SHA.Next.Image E base ∧
+    E.code (Gen.CtRfc6979NextBlocks.pcAt base 44) (Gen.CtRfc6979Next.words 44) ∧
+    Link E (pcAt (innerBase L) 30) (Gen.CtRfc6979NextBlocks.pcAt base 0) imm ∧
+    c.init = linked (pcAt (innerBase L) 30) pre ∧ c.state = st ∧ SHA.Next.Requirements E base c ∧
+    At E (pcAt (innerBase L) 30) x.2 ∧ atSnap c.s₀ pre x.2 ∧ Run E n x.2 y.2 ∧
+    observed r E x.1 x.2 y.2 n o ∧ At E ((pcAt (innerBase L) 30) + 4#64) y.2 ∧
     atSnap c.s₀ post y.2 ∧ SHA.Next.Post c post ∧
     SHA.Buffer post.V c.dst out.1 ∧ SHA.Buffer post.V c.src (Drbg.pack out.2)
 
-def next (r : LaunchRecord) (a : CtSignArgs) :
-    Rfc6979NextContract (LinuxK × State) CycleObs (ctSignFrame r witnessLayout a) Drbg.model where
-  step := step r a
+def nextAt (L : CtKernelLayout) (E : Env) (r : LaunchRecord) (a : CtSignArgs)
+    (w : E.writes = ctWriteScope a) :
+    Rfc6979NextContract (LinuxK × State) CycleObs (ctSignFrame r L a) Drbg.model where
+  step := stepAt L E r a
   frameKept := by
     rintro _ ⟨k,s⟩ ⟨l,t⟩ _ _ ⟨_,_,_,_,_,_,dis,eq,_,_,_,_,_,_,_,_,run,_⟩
     change k = l at eq
     subst l
-    exact runFrame dis rfl run
+    exact runFrame dis w run
   sound := by
     rintro st x y out o ⟨c,_,_,_,_,_,_,_,_,_,_,_,eq,_,_,_,_,_,_,_,post,data,state⟩
     subst st
     exact Prod.ext (unique data post.data) (Drbg.pack_injective (unique state post.state))
 
+/-- The only image-dependent argument of the nonce contract is the
+environment. Its write scope is fixed by the arguments. -/
+def indexedAt (L : CtKernelLayout) (a : CtSignArgs) (img : CtKernelImage) (r : LaunchRecord) :=
+  Drbg.indexed (nextAt L (imageEnv L a img) r a rfl)
+
+theorem indexedAt_congr (L : CtKernelLayout) (a : CtSignArgs) {img img' : CtKernelImage}
+    (r : LaunchRecord) (h : imageEnv L a img = imageEnv L a img') :
+    indexedAt L a img r = indexedAt L a img' r := by
+  have same : ∀ (E E' : Env) (w : E.writes = ctWriteScope a) (w' : E'.writes = ctWriteScope a),
+      E = E' → nextAt L E r a w = nextAt L E' r a w' := by
+    rintro E _ w w' rfl
+    rfl
+  unfold indexedAt
+  rw [same (imageEnv L a img) (imageEnv L a img') rfl rfl h]
+
+def step (r : LaunchRecord) (a : CtSignArgs) := stepAt witnessLayout (env a) r a
+def next (r : LaunchRecord) (a : CtSignArgs) := nextAt witnessLayout (env a) r a rfl
 def indexed (r : LaunchRecord) (a : CtSignArgs) := Drbg.indexed (next r a)
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.Nonce

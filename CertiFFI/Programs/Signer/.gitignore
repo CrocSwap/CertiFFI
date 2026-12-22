@@ -310,6 +310,7 @@
 /Function/Runtime/Defs/SignerFacts/Data4.lean
 /Function/Runtime/Defs/SignerFacts/Data5.lean
 /Function/Runtime/Defs/SignerImage.lean
+/Function/Runtime/Defs/SignerPlacement.lean
 /Function/Runtime/Defs/SignerV1Filter.lean
 /Function/Runtime/Defs/SignerV2Filter.lean
 /Function/Runtime/Proofs/FilterFacts.lean

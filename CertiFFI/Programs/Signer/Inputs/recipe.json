@@ -2296,6 +2296,7 @@
     "CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerFacts/Data4.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerFacts/Data5.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerImage.lean",
+    "CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerPlacement.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerV1Filter.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerV2Filter.lean",
     "CertiFFI/Programs/Signer/Function/Runtime/Proofs/FilterFacts.lean",

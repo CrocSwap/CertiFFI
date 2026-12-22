@@ -2290,6 +2290,7 @@ CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Ru
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerFacts/Data4.lean	2a2737b8bb0663440adbd9b28192c56e1104f38587bcdd3cb563f84cf82a215f
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerFacts/Data5.lean	b7358bb1e617e17eed2053766ca9f71fc7ffefda928beedd4293dfa4619b8e93
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerImage.lean	e6cf32534edfd4fd1260a598111f5cb32538790a9d406b70f66955f8f14e3945
+CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerPlacement.lean	38acc8527bcdd5067fbddc9d145a368258c87693db55ee4044c7a414a75d3474
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerV1Filter.lean	45160124ab3de682995aad7fa12c41e1111b5c9374e76e9741f8eda098819676
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Runtime/Defs/SignerV2Filter.lean	69116e8143aa5c6018117f859a6bc91b604086c5c5937b25721ecdac7ebbce13
 CertiFFI/Programs/Signer/Checks/generate.py	CertiFFI/Programs/Signer/Function/Runtime/Proofs/FilterFacts.lean	35141ccd45773cf2515e3e5a1e1ced0350212b1cd49ed989d448baee0cd40b5a
