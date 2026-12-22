@@ -37,7 +37,7 @@ class TestJoin(unittest.TestCase):
             with self.assertRaisesRegex(LoopGap, "one BL"):
                 costs(self.rows, replace(self.loop, calls=calls), child_steps={2: 9})
         loop, = infer_loops(countdown(), preserves={})
-        with self.assertRaisesRegex(LoopGap, "unguarded"):
+        with self.assertRaisesRegex(LoopGap, "one BL"):
             costs(countdown(), loop, child_steps={})
         rows = self.rows.copy()
         rows[4] = replace(rows[4], flow="branch", targets=(7, 5))
@@ -72,3 +72,29 @@ class TestJoin(unittest.TestCase):
                       "again", "leave"):
             with self.assertRaisesRegex(ValueError, "missing"):
                 self.emit(**{field: " "})
+
+    def test_dynamic_copy_and_skip(self):
+        self.rows = listing(ins("cbz", 0, 6, 2), ins("orr", 0, 0, 2, 0, 31, 12),
+                            ins("bl", 10), ins("addImm", 1, 11, 11, 8, 0),
+                            ins("subsImm", 0, 12, 12, 1, 0),
+                            ins("condBranch", 2, 1), ins("ret", 30))
+        self.loop, = infer_loops(self.rows, preserves=self.effects)
+        c = costs(self.rows, self.loop, child_steps={2: 9})
+        self.assertEqual((c.skip, c.first, c.back, c.last), (1, 2, 3, 3))
+        with self.assertRaisesRegex(ValueError, "symbolic duration"):
+            _ = c.total
+        with self.assertRaisesRegex(ValueError, "count expression"):
+            self.emit()
+        with self.assertRaisesRegex(ValueError, "segment proof"):
+            self.emit(count="n")
+        text = self.emit(count="n", skip="exact bypass hZero")
+        self.assertIn("LoopVisit.guarded loop1Schedule 1", text)
+        self.assertIn("row.count = (n)", text)
+        self.assertIn("intro hPositive", text)
+        self.assertIn("exact bypass hZero", text)
+
+    def test_spurious_bypass(self):
+        with self.assertRaisesRegex(ValueError, "no bypass"):
+            self.emit(skip="exact bypass")
+        with self.assertRaisesRegex(ValueError, "count expression"):
+            self.emit(count="n")
