@@ -79,7 +79,7 @@ def link (pc : VA) (t : StateSnap) : StateSnap := { linked pc t with fl := t.fl 
 
 theorem link_arg (pc : VA) (t : StateSnap) (i : Fin 31) (ne : i.val ≠ 30) :
     (link pc t).g[i.val] = t.g[i.val] := by
-  simp [link,linked,ne,Ne.symm ne]
+  simp [link,linked,Ne.symm ne]
 
 structure Entered (plan : AccessPlan) (E : Env) (scope : VA → Prop)
     (pc target : VA) (s₀ : State) (t : StateSnap) (u v : State) : Prop where
