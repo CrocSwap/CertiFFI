@@ -233,3 +233,67 @@ def store(before, addr, size, data):
 def read(view, normal, low):
     """Construct ReadOK from wordView, NormalLeaf on each byte and low."""
     return f"({_NS}.wordView.readOK {_term(view)} {_term(normal)} {_term(low)})"
+
+
+def slot(off, writes, *, reg, exclude=None, count=1):
+    """Reconstruct an 8-byte saved entry value after a straight-line block.
+
+    Each write is Effect(word, access, (store(...), normalized_address_proof)).
+    Use unique word IDs, and pass all stores up to the use. The address
+    proof has the original effective address on the left. reg(word, lane)
+    identifies the pre-store lane data with the requested entry register.
+    A child post with multiple effects requires preserve on its whole frame.
+    """
+    req = Span(0, off, 0, 8)
+    history = tuple(writes)
+    by_word = {effect.at: effect for effect in history}
+    if len(by_word) != len(history):
+        raise ValueError("slot requires unique store identifiers")
+    if not count:
+        raise ValueError("slot requires a live iteration")
+    candidate = plan(req, history, count=count, exclude=exclude)
+    if candidate.gaps:
+        return Preservation(None, candidate.gaps)
+
+    def missing(word, reason):
+        return Preservation(None, (Gap(0, 8, word, reason),))
+
+    if len(candidate.parts) != 1:
+        return missing(None, "slot split across stores")
+    piece = candidate.parts[0]
+    source = by_word[piece.at]
+    w = span(source.window)
+    if (w.stride or w.size not in (8, 16) or piece.src_off % 8 or
+            getattr(source.window, "lane_size", 8) != 8):
+        return missing(piece.at, "unsupported saved lane")
+    lane = piece.src_off // 8
+    eq = reg(piece.at, lane)
+    if not eq:
+        return missing(piece.at, "missing pre-store register equation")
+    if w.size == 8:
+        get = "BitVec.extractLsb'_eq_self"
+    else:
+        side = "lo" if lane == 0 else "hi"
+        get = f"CertiFFI.Card.Rules.Release.Export.KitStp.stpLE_{side} _ _"
+    proof, addr = piece.value
+    term = (f"({_NS}.wordView.atOffset {_term(proof.view)} {_term(addr)} "
+            f"{piece.src_off} 8 (by decide) (Eq.trans ({get}) {_term(eq)}))")
+    for skip in piece.skips:
+        e = by_word[skip.at]
+        if e.value is None:
+            return missing(skip.at, "missing store frame")
+        f, normalized = e.value
+        other = span(e.window)
+        if skip.proof is not None:
+            apart = _term(skip.proof)
+        elif other.stride:
+            return missing(skip.at, "missing affine separation")
+        else:
+            distance = (off - other.off) % 2**64
+            if distance < other.size or distance + 8 > 2**64:
+                return missing(skip.at, "modular overlap")
+            apart = f"({_NS}.Apart.offset ({other.off}) {other.size} ({off}) 8 (by decide))"
+        frame = f"({_NS}.Effect.atAddr {_term(f.frame)} {_term(normalized)})"
+        same = f"({_NS}.Effect.keep {frame} {apart})"
+        term = f"({_NS}.wordView.carry {term} {same})"
+    return Preservation(term, ())
