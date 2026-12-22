@@ -44,8 +44,12 @@ def _window(row, prefix, context, index, bound, memory, roots, j, key, enabled):
         raise ValueError(f"unbound window root {key!r}")
     src = roots[key]
     bias = src["size"] if key == 0 else 0
-    reg = _term(src["reg"])
-    root = reg if key == 0 else f"({reg}.trans (BitVec.add_zero _).symm)"
+    if key >= 32 and src["reg"] is None:
+        # The registered placement must reduce to the allocation base.
+        root = f"(BitVec.add_zero {_term(src['base'])}).symm"
+    else:
+        reg = _term(src["reg"])
+        root = reg if key == 0 else f"({reg}.trans (BitVec.add_zero _).symm)"
     access = src["write"]
     if access is None:
         grant = "(fun bad => False.elim (bad rfl))"
