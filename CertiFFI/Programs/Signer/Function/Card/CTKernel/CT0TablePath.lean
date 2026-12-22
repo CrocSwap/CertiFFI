@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtTableSelectRoute
-public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0PlanPrefix
+public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0PlanDomain
 
 /-! The first fourteen scans take the back edge, the last falls through.
 A scan charges 11 caller cycles and 75 child cycles. All positions below
@@ -30,14 +30,7 @@ inductive Position : Nat → Nat → Nat → Nat → Prop
       Position (resume i + 3) 25 (if i+1 < 15 then 15 else 26) 0
   | finish (j : Nat) (hj : j < 15) : Position (1305+j) (26+j) (26+j+1) 0
 
-private theorem headCost : ∀ j : Fin 15,
-    elapsed (charge listing cost) 0 j.val = j.val ∧ charge listing cost j.val = 0 := by
-  decide +kernel
-
-private theorem scanCost : ∀ j : Fin 26,
-    elapsed (charge listing cost) 15 j.val = j.val + (if 6 < j.val then 75 else 0) ∧
-    charge listing cost (15+j.val) = (if j.val = 6 then 75 else 0) := by
-  decide +kernel
+theorem single : SingleCall listing cost 21 75 := by decide +kernel
 
 private theorem move {a k y n a' k' y' n' : Nat} (h : Position a k y n)
     (ha : a = a') (hk : k = k') (hy : y = y') (hn : n = n') : Position a' k' y' n' := by
@@ -48,8 +41,7 @@ private theorem scan (i j : Nat) (hi : i < 15) (hj : j < 26)
     Position (15 + (i*86 + elapsed (charge listing cost) 15 j)) (15+j)
       (if i < 14 then index 15 25 15 (j+1) else index 15 40 41 (j+1))
       (charge listing cost (15+j)) := by
-  have h := scanCost ⟨j,hj⟩
-  dsimp only at h
+  have h := single.span (by decide : 15 ≤ 21) (j := j) (by change 15+j < 41; omega)
   rw [h.1,h.2]
   unfold index
   by_cases a : j < 6
@@ -67,9 +59,10 @@ theorem position {c : Context} {a k y n : Nat} (h : (path c).visit a k y n) :
     Position a k y n := by
   rcases h with ⟨j,hj,rfl,rfl,rfl,rfl⟩ |
     ⟨d,(⟨i,b,hi,⟨j,hj,rfl,rfl,rfl,rfl⟩,rfl⟩ | ⟨e,⟨j,hj,rfl,rfl,rfl,rfl⟩,rfl⟩),rfl⟩
-  · have eq := headCost ⟨j,by omega⟩
-    dsimp only at eq
-    simp only [Nat.zero_add,eq.1,eq.2,index]
+  · have eq := single.span (Nat.zero_le _) (j := j) (by change 0+j < 41; omega)
+    simp only [Nat.zero_add] at eq ⊢
+    rw [eq.1,eq.2]
+    unfold index
     apply move (Position.init j (by omega)) <;> (repeat' split) <;> omega
   · have eq := scan i j (by omega) (by omega) (fun _ => by omega)
     rw [ite_eq_left hi] at eq

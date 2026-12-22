@@ -37,13 +37,6 @@ structure Recovery (c : Context) (b : Public) (P : State → Prop) : Prop where
   next : ∀ i, i < 15 → ∀ s, reached P (resume i+2) s → s.regs.gpr[21] = b.row (i+1)
   lr : ∀ s, reached P 1309 s → s.regs.gpr[30] = c.ret
 
-private theorem maskFacts : ∀ k : Fin 41, ∀ r : Fin 31,
-    (restore k.val).testBit r.val = true →
-    (k.val = 3 ∧ r.val = 21) ∨ (k.val = 4 ∧ r.val = 21) ∨
-    (k.val = 7 ∧ r.val = 19) ∨ (k.val = 16 ∧ r.val = 0) ∨
-    (k.val = 17 ∧ r.val = 1) ∨ (k.val = 23 ∧ r.val = 21) ∨
-    (k.val = 29 ∧ r.val = 30) := by decide +kernel
-
 variable {c : Context} {b : Public} {P : State → Prop}
 
 private theorem rowValues (i : Nat) (hi : i < 15) (r : Fin 31) :
@@ -59,14 +52,10 @@ private theorem rowValues (i : Nat) (hi : i < 15) (r : Fin 31) :
 
 theorem Recovery.holds (h : Recovery c b P) :
     (b.payload c P).holds labels (path c) = reached P := by
-  funext age s
-  apply propext
-  refine ⟨fun x => x.1,fun hs => ⟨hs,?_⟩⟩
-  intro a k y n visit eq r bit
-  subst age
-  have lt : k < 41 := ((path c).edge _ _ _ _ visit).1
-  have ok := maskFacts ⟨k,lt⟩ r bit
-  dsimp only at ok
+  apply recovery (sites := [(3,21),(4,21),(7,19),(16,0),(17,1),(23,21),(29,30)])
+    (by decide +kernel) rfl
+  intro a k y n visit r ok s hs
+  simp only [List.mem_cons,List.not_mem_nil,Prod.mk.injEq,or_false] at ok
   cases position visit with
   | init j hj =>
     rcases ok with ⟨rfl,hr⟩ | ⟨rfl,hr⟩ | ⟨rfl,hr⟩ | rest

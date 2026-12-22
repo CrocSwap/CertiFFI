@@ -42,38 +42,23 @@ private theorem onlyBranch {a y n : Nat} (h : Position a 25 y n) :
   | branch i hi => exact ⟨i,hi,rfl⟩
   | _ => omega
 
-private theorem atVisit (ctrl : Control E c P) (acc : Access E c P)
+theorem atVisit (ctrl : Control E c P) (acc : Access E c P)
     {a k y n : Nat} (v : (path c).visit a k y n) :
     CT0Decode.Visit c listing k (labels.point (reached P) a k)
       (labels.after listing (reached P) a k y) := by
   have pos := position v
-  constructor
-  · intro s hs
-    have atS := (ctrl.step a k y n pos s hs).1
-    obtain ⟨image,setup⟩ := acc.machine a k y n pos s hs
-    have zero : OpStep.Timed 0 E (c.pc listing k) (c.pc listing k) (fun _ => True) (fun _ => True) :=
-      fun u hu h => ⟨u,.zero _,.refl _ _,hu,h⟩
-    refine ⟨E,s,0,_,_,_,acc.det,zero,acc.code k ((path c).edge _ _ _ _ v).1,atS,
-      trivial,image,.zero _,setup,fun _ => ?_⟩
-    by_cases eq : k = 25
-    · subst k
-      obtain ⟨i,hi,rfl⟩ := onlyBranch pos
-      change CT0Decode.Fixed (labels.point (reached P) (resume i+3) 25) s
-      exact ⟨⟨s,hs⟩,fun t ht => ctrl.branch i hi s t hs ht⟩
-    exact acc.view a k y n pos eq s hs
-  · intro s hs
-    obtain ⟨t,cyc⟩ := (ctrl.step a k y n pos s hs).2
-    refine ⟨t,cyc,?_⟩
-    unfold Labels.after
-    split <;> exact reached_up (P := P) (k := a) hs cyc
+  refine visitCursor acc.det (acc.code k ((path c).edge _ _ _ _ v).1)
+    (ctrl.step a k y n pos) (acc.machine a k y n pos) ?_
+  intro s hs
+  by_cases eq : k = 25
+  · subst k
+    obtain ⟨i,hi,rfl⟩ := onlyBranch pos
+    change CT0Decode.Fixed (labels.point (reached P) (resume i+3) 25) s
+    exact ⟨⟨s,hs⟩,fun t ht => ctrl.branch i hi s t hs ht⟩
+  exact acc.view a k y n pos eq s hs
 
 abbrev Children (c : Context) (P : State → Prop) :=
-  ∀ i, i < 15 → CT0Assembly.Certified (c.child listing 21) CtGeCmov.listing
-    (labels.after listing (reached P) (start i+6) 21 22)
-    (labels.point (reached P) (resume i) 22) 75
-
-theorem callIndex : ∀ k : Fin 41, ordinary (listing.flow k.val) = false →
-    k.val = 21 := by decide +kernel
+  ∀ i, i < 15 → During c listing labels P (start i+6) 21 22 75
 
 theorem callPos {a k y n : Nat} (h : Position a k y n) (eq : k = 21) :
     let i := (a-21)/86
@@ -85,27 +70,16 @@ theorem callPos {a k y n : Nat} (h : Position a k y n) (eq : k = 21) :
 
 def data (ctrl : Control E c P) (acc : Access E c P) (recov : Recovery c b P)
     (events : CT0Decode.Events) (children : Children c P) :
-    Data labels (path c) (b.payload c P) where
-  events := events
-  dest := by
-    rw [recov.holds,duration]
-    exact ctrl.done
-  visit := by
-    rw [recov.holds]
-    exact fun _ _ _ _ v => atVisit ctrl acc v
-  child := by
-    rw [recov.holds]
-    intro a k y n v call
-    have eq := callIndex ⟨k,((path c).edge _ _ _ _ v).1⟩ call
-    change k = 21 at eq
-    obtain ⟨hi,ha,hy,hn⟩ := callPos (position v) eq
-    let i := (a-21)/86
-    change i < 15 at hi
-    rw [ha,hy,hn]
-    subst k
-    refine ⟨ctrl.child i hi,?_,children i hi⟩
-    intro s hs
-    exact (ctrl.step _ _ _ _ (.update i 0 hi (by decide)) s hs).1.1
+    Data labels (path c) (b.payload c P) := by
+  refine single.data recov.holds (duration c) events ctrl.done
+    (fun _ _ _ _ => atVisit ctrl acc) ?_
+  intro a y n v
+  obtain ⟨hi,ha,hy,hn⟩ := callPos (position v) rfl
+  let i := (a-21)/86
+  change i < 15 at hi
+  rw [ha,hy,hn]
+  exact childAt (children i hi) (ctrl.child i hi)
+    (fun s hs => (ctrl.step _ _ _ _ (.update i 0 hi (by decide)) s hs).1.1)
 
 def cert [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
     (hc : c.base = Shared.base) (ctrl : Control E c P) (acc : Access E c P)
