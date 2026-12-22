@@ -2131,6 +2131,7 @@ IsaWitness.ModelIface.Step.Leak.L3A.Mapped.witnessPe	IsaWitness.ModelIface.Step.
 IsaWitness.ModelIface.Step.S3DcVa.DcTrOutcome	IsaWitness.ModelIface.Step.Interface.S3DcVa
 IsaWitness.ModelIface.Step.S3DcVa.StepOK.match_1	IsaWitness.ModelIface.Step.Interface.S3DcVa
 IsaWitness.ModelIface.Step.S3Zva.DcZeroDescS	IsaWitness.ModelIface.Step.Interface.S3Zva
+IsaWitness.ModelIface.Step.TwoRun.MemReadPPairWH.Crossing.Ready4	IsaWitness.ModelIface.Step.TwoRun.MemReadScalar4WH
 IsaWitness.ModelIface.Step.TwoRun.fetchInstrGp.match_1	IsaWitness.ModelIface.Step.TwoRun.FetchPair.Defs
 IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs.match_1	IsaWitness.ModelIface.Step.TwoRun.FetchPair.Defs
 IsaWitness.ModelIface.Step.TwoRun.midCond	IsaWitness.ModelIface.Step.TwoRun.CycleMid.Defs
