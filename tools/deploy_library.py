@@ -163,9 +163,9 @@ def projected_bindings(root):
     return anchors
 
 
-# Keep the original D2522 approval record. OSWitness v0.3 rephrases only
-# the entry:VDSO risk description in the deployment inventory.
-OSW_RULING_SHA = "3a11cff76f8d67c31d2f16adcf1a75cbd5fa4b99e6ae393004c76634d91c410d"
+# D3338 binds sixteen rows in the OSWitness inventory. Keep the original
+# D2522 approval record and its distinct digest for the historical ruling.
+OSW_RULING_SHA = "30e3066ce9ae984b72cff06fae6d77e5d817922153d020c7d16b77bb25e5bece"
 DIGEST = "db32c0b228cae427cc84e7f803f5c16299ec95c84ada0159299fbd9af266883c"
 
 
