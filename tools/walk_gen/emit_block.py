@@ -816,7 +816,7 @@ def _emit_step_info(
 
 
 def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, records=None, snapshot_fields=None,
-                  segment_body=False, body_only=False) -> str:
+                  segment_body=False, body_only=False, snapshot_steps=None) -> str:
     """Emit `<Fn>Blocks.lean`: per-basic-block `Region.Contract` + O(1)-AST symbolic state transformers."""
     blocks = split_basic_blocks(rows)
     all_idxs = [i for blk in blocks for i in range(blk.start, blk.end)]
@@ -964,6 +964,8 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, 
                 "",
             ])
 
+        if snapshot_steps is not None and not is_sys_blk:
+            snapshot_steps[k] = tuple(steps_info)
         if snapshot_fields is not None and not is_sys_blk:
             snapshot_fields[k] = (dict(ok_fields_all), tuple(all_mem_params))
         if records is not None and is_sys_blk:

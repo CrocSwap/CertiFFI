@@ -90,3 +90,56 @@ class SavedTests(unittest.TestCase):
         self.assertEqual([g.src for g in run(-64, 33).gaps], [29])
         self.assertEqual([g.src for g in run(-24, 1).gaps], [30])
         self.assertIsNone(run(-64, 32, root=1).term)
+
+    def test_first_block(self):
+        from .saved import establish_block
+        from .versions import Effect, store
+        rows = (SAVE, BL, LOAD, RET)
+        p = plan(*rows)
+        access = trace(rows, calls={1: (31,)})[0].access
+        w = Effect(0, access, (store("V", "va", 16, "data"), "hva"))
+        args = dict(sp="spEq", gpr=lambda i: "g", writes=[w])
+        out = establish_block(p, 1, reg=lambda i, src, j: "rfl", **args)
+        self.assertFalse(out.gaps)
+        for j in (29, 30):
+            self.assertIn(f"storeReg (g) {j}#5", out.term)
+        fail = establish_block(p, 1, reg=lambda i, src, j: "rfl" if i or j != 30 else None,
+                               **args)
+        self.assertIsNone(fail.term)
+        self.assertEqual([g.src for g in fail.gaps], [30])
+        with self.assertRaises(ValueError):
+            establish_block(p, 2, reg=lambda *args: "rfl", **args)
+
+    def test_block_stores(self):
+        from ..emit_block import _emit_step_info
+        from .saved import block_stores
+        rows = [SAVE, op("strU", 1, 2, 31, 19), op("strbU", 24, 31, 1)]
+        steps = trace(rows)
+        info = []
+        for i, row in enumerate(rows):
+            pre = ("g", "sp", "fl", f"(view {i})")
+            step = _emit_step_info(0, i, row, *pre[:3], False, pre[-1])
+            info.append((i, step, pre, None))
+        effects = block_stores(info, steps, lambda i: f"va{i}")
+        self.assertEqual([e.window.size for e in effects], [16, 8, 1])
+        self.assertIn("KitStp.stpLE", effects[0].value[0].view)
+        self.assertIn("Sail.BitVec.castWidth", effects[1].value[0].view)
+        self.assertEqual(effects[2].value[1], "va2")
+        with self.assertRaises(ValueError):
+            block_stores(info, steps, lambda i: None)
+
+    def test_capture_preserves_output(self):
+        from ..emit_block import render_blocks
+        from ..render import EmitConfig, Span
+        from .saved import block_stores
+        from .test_transfer import listing
+        rows = listing(0xa9bf7bfd, 0x910003fd, 0xa8c17bfd, 0xd65f03c0)
+        cfg = EmitConfig("Test.Gen", "Test.Gen")
+        span = Span("Frame", "frame", 4, 4, "T", "t", "")
+        captured = {}
+        plain = render_blocks(cfg, span, 0, rows)
+        requested = render_blocks(cfg, span, 0, rows, snapshot_steps=captured)
+        self.assertEqual(plain, requested)
+        writes = block_stores(captured[0], trace(rows), lambda i: "hva")
+        self.assertEqual([e.at for e in writes], [0])
+        self.assertEqual(captured[0][1][2][0], "g")

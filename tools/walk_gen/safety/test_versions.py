@@ -4,7 +4,7 @@ from itertools import product
 from types import SimpleNamespace
 import unittest
 
-from .versions import Effect, Span, plan, preserve, read, slot, store
+from .versions import Effect, Source, Span, block_pairs, plan, preserve, read, reader, slot, store
 
 
 def at(start, length=8, *, root=0, stride=0):
@@ -145,3 +145,37 @@ class VersionTests(unittest.TestCase):
         self.assertIsNone(slot(-16, writes + [write(4, 2**64-16, 8)], reg=reg).term)
         with self.assertRaises(ValueError):
             slot(-8, writes + writes, reg=reg)
+
+    def test_read_callback(self):
+        r = reader([Source(32, pair="buf"), Source(32, present="there", grant="g"),
+                    Source(32, word="initial", grant="g", same="saved"),
+                    Source(32, pair="prior", same=lambda off, n: f"keep {off} {n}")])
+        self.assertIn("(buf).pair 16", r(0, 16, 16))
+        self.assertIn("Present.slice", r(1, 3, 8))
+        self.assertIn("SameOn.slice", r(2, 0, 16))
+        self.assertIn("keep 16 16", r(3, 16, 16))
+        for i, start, n in ((0, 17, 16), (0, 0, 8), (1, -1, 1), (2, 0, 0)):
+            with self.assertRaises(ValueError):
+                r(i, start, n)
+        with self.assertRaises(ValueError):
+            Source(8, word="w")
+
+    def test_pair_block(self):
+        def step(root, off, write=False):
+            ea = SimpleNamespace(source="root", width=64, root=root, off=off, stride=0)
+            return SimpleNamespace(access=SimpleNamespace(ea=ea, size=16, lane_size=8, write=write))
+
+        steps = [step(1, 16), step(0, -32, True), step(1, 0), step(0, -16)]
+        roots = {0: {"size": 64}, 1: {"size": 32}}
+        def sources(i, root):
+            return Source(roots[root]["size"], pair=f"buf{i}", same="carry" if i else None)
+        b = block_pairs(steps, roots, sources, 0, 4)
+        self.assertEqual(b.words, {0, 2, 3})
+        self.assertLess(b.bindings.index("(buf0).pair 16"), b.bindings.index("(buf2).pair 0"))
+        self.assertIn("(buf3).pair 48", b.bindings)
+        self.assertIn("addr2", b.read(2, "V", "a", "16", "x"))
+        with self.assertRaises(ValueError):
+            b.read(1, "V", "a", "16", "x")
+        steps[0].access.ea.stride = 1
+        with self.assertRaises(ValueError):
+            block_pairs(steps, roots, sources, 0, 4)

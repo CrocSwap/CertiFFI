@@ -22,9 +22,13 @@ TEN = {
 }
 
 
-def load(elf):
+def image(elf):
     pins = json.loads((INPUTS / "recipe.json").read_text(), object_pairs_hook=unique)
-    img = Img(read_verified(elf, pins["sha256"]))
+    return Img(read_verified(elf, pins["sha256"]))
+
+
+def load(elf):
+    img = image(elf)
     specs = joint.FIELD_ALL + joint.EC_SPECS + joint.ECDSA + joint.SCALAR + joint.SHA
     require(len(specs) == len({s.symbol for s in specs}) == 40, "invalid ECDSA registry")
     functions = []
@@ -197,9 +201,12 @@ def stage(out, files):
     return "".join(f"{hashlib.sha256(body).hexdigest()}  {path}\n" for path, body in paths)
 
 
-def sources(functions, specs, census):
+def sources(functions, specs, census, first_row):
+    import call_rows
     from call_start import emit_start, plans, projections
     from call_layout import emit
+    import call_prologue
+    registered = call_prologue.registered()
     files = emit(functions, specs, census)
 
     def add(name, source):
@@ -213,18 +220,37 @@ def sources(functions, specs, census):
         spec = specs[c]
         projections(spec, schedules[spec.symbol].depth)
         add(f"Start{c}", emit_start(c, spec))
+        if call_prologue.prologue(spec).replace(".", "/") + ".lean" in registered:
+            add(f"Prefix{c}", call_prologue.emit(c, schedules[spec.symbol]))
+    rows, gaps = call_rows.infer(functions, specs, census, schedules, first_row)
+    for (caller, word), gap in sorted(gaps.items()):
+        print(f"unresolved candidate {caller}/{word}: {gap}", file=sys.stderr)
+    for c in sorted({caller for caller, _ in rows}):
+        add(f"Rows{c}", call_rows.emit(rows, c))
     return files
 
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     cli.add_argument("--elf", required=True, type=Path)
-    cli.add_argument("--out-dir", type=Path, help="stage Lean sources and print their SHA-256 manifest")
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--obligations", action="store_true", help="report open trial obligations as JSON lines")
+    mode.add_argument("--out-dir", type=Path, help="stage Lean sources and print their SHA-256 manifest")
     args = cli.parse_args()
     functions, specs = load(args.elf)
     census = inventory(functions, specs)
-    if args.out_dir:
-        print(stage(args.out_dir, sources(functions, specs, census)), end="")
+    if args.out_dir or args.obligations:
+        addr, size, _ = image(args.elf).sym("CT_G_TABLE", func=False)
+        require(size == 16 * 72, "unexpected table extent")
+        if args.obligations:
+            from call_start import plans
+            from call_obligations import obligations
+            schedule = plans(functions, specs, census)
+            for gap in obligations(functions, specs, census, schedule, addr + 72):
+                print(json.dumps(gap, sort_keys=True))
+            return
+        files = sources(functions, specs, census, addr + 72)
+        print(stage(args.out_dir, files), end="")
         return
     print("caller_id\tcaller\tword\ttarget_id\ttarget\tresume_word\tobligation")
     for key in sorted(census["required"]):

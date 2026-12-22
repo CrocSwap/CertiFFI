@@ -223,3 +223,85 @@ def project(plan, word, *, live, child, pc, mask, writes, frame, exclude=None, c
     term = (f"{_NS}.Live.project (pc := {pc}) (mask := {regs}) "
             f"(post := {_list(post)}) ({live}) (by decide +kernel) ({child}) ({mem})")
     return Projection(term, ())
+
+
+def establish_block(plan, word, *, sp, reg, writes, gpr, entry="a", snap="t",
+                    exclude=None, count=1):
+    """Establish live values from the first block's reached snapshots.
+
+    writes contains versions.Effect(i, access, (versions.store(...), hVA)).
+    gpr(i) names the register vector before instruction i. reg(i, src, j)
+    proves that its register j equals entry register src. The callback at
+    word supplies the final register equations. No earlier BL is crossed.
+    """
+    from .versions import slot
+    if any(i < word for i in plan.call_words):
+        raise ValueError("first block cannot cross a call")
+    history = tuple(writes)
+    indices = [e.at for e in history]
+    if indices != sorted(set(indices)) or any(i < 0 or i >= word for i in indices):
+        raise ValueError("expected ordered stores before the use")
+    accesses = {e.at: e.window for e in history}
+    if any(not access.write for access in accesses.values()):
+        raise ValueError("expected store accesses")
+    missing = {}
+    proofs = []
+
+    def view(src, off):
+        def lane_eq(i, lane):
+            j = accesses[i].regs[lane]
+            if j == 31 or Binding(src, reg=j) not in plan.before[i]:
+                return None
+            eq = reg(i, src, j)
+            g = gpr(i)
+            if not g or not eq:
+                return None
+            return (f"(CertiFFI.Card.Entry.CallSafety.Versions.storeReg "
+                    f"({g}) {j}#5 (by decide)).trans ({eq})")
+
+        result = slot(off, history, reg=lane_eq, exclude=exclude, count=count)
+        if result.gaps:
+            missing[off] = str(result.gaps)
+            return None
+        # Elaborate each patch projection apart from the nested live list.
+        name = f"savedSlot{len(proofs)}"
+        proofs.append(f"have {name} : {_NS}.Spill ({snap}).V "
+                      f"({_NS}.addr ({entry}).sp ({off})) 8 ({entry}).g[{src}] := "
+                      f"{result.term}")
+        return name
+
+    live = establish(plan, word, sp=sp, reg=lambda r, j: reg(word, r, j), slot=view)
+    if not missing:
+        if live.gaps or not proofs:
+            return live
+        return Projection("by { " + "; ".join(proofs + ["exact " + live.term]) + " }", ())
+    return Projection(None, tuple(
+        Need(n.word, n.kind, n.src, n.off, n.size, missing.get(n.off, n.reason), n.reg)
+        for n in live.gaps))
+
+
+def block_stores(steps_info, trace, address):
+    """Project each actual patch from render_blocks and its address proof."""
+    from ..record_segments import _terms
+    from .versions import Effect, store
+    out = []
+    for i, info, pre, _ in steps_info:
+        access = trace[i].access
+        rhs = info["V_rhs"]
+        if access is None or not access.write:
+            if rhs is not None:
+                raise ValueError(f"unaccounted memory change at word {i}")
+            continue
+        if not rhs:
+            raise ValueError(f"missing store at word {i}")
+        op, before, addr, _, byte = _terms(rhs)
+        start, end = "(fun j => ", ".extractLsb' (8 * j) 8)"
+        if (op != "patch" or before != pre[-1] or not byte.startswith(start)
+                or not byte.endswith(end)):
+            raise ValueError(f"unsupported patch at word {i}")
+        proof = address(i)
+        if not proof:
+            raise ValueError(f"missing store address proof at word {i}")
+        data = byte[len(start):-len(end)]
+        out.append(Effect(i, access, (store(before, addr, access.size, data), proof)))
+    return tuple(out)
