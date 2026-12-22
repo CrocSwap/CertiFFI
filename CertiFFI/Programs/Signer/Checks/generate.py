@@ -178,7 +178,7 @@ def render(raw, stage):
              "--listings", str(Path(ct_tmp) / "listings.json"),
              "--out-dir", str(stage / "CertiFFI/Programs/Signer/Function/CTKernel/Gen"),
              "--dit-table", str(TOOLS / "ct_kernel" / "dit-narrow-signed-d2892.tsv"),
-             "--emit-blocks", "--skip-unknown", "--no-facts"],
+             "--emit-blocks", "--table-segments", "--skip-unknown", "--no-facts"],
             check=True, stdout=subprocess.DEVNULL,
         )
         subprocess.run(
@@ -191,8 +191,20 @@ def render(raw, stage):
         )
 
         from walk_gen.ct0_route import render_routes
-        routes = render_routes(json.loads((Path(ct_tmp) / "listings.json").read_text()))
+        from walk_gen.function_pilot import PilotKernel, render_pilot
+        from field_descriptions import FIELD
+
+        data = json.loads((Path(ct_tmp) / "listings.json").read_text())
+        routes = render_routes(data)
+        starts = {f["name"]: img.sym(f["name"], func=True)[0] for f in data["functions"]}
+        records, standalone = render_pilot(PilotKernel(data, FIELD), starts, FIELD)
+        card = stage / "CertiFFI/Programs/Signer/Function/Card/CTKernel/Standalone"
+        card.mkdir(parents=True)
+        for stem, src in standalone.items():
+            (card / stem).write_text(src, encoding="utf-8")
         out = stage / "CertiFFI/Programs/Signer/Function/CTKernel/Gen"
+        for name, src in records.items():
+            (out / name).write_text(src, encoding="utf-8")
         for stem, src in routes.items():
             (out / (stem + ".lean")).write_text(src, encoding="utf-8")
 
@@ -208,7 +220,7 @@ def check(stage, expected):
             continue
         require(p.is_file() and p.stat().st_nlink == 1 and p.stat().st_size,
                 "bad generated file")
-        require(str(rel) in expected, "unexpected generated file")
+        require(str(rel) in expected, f"unexpected generated file: {rel}")
         require(b"@@" not in p.read_bytes(), "unexpanded substitution")
         seen.add(str(rel))
     require(seen == expected, f"missing outputs: {sorted(expected - seen)}")

@@ -10,6 +10,7 @@ namespace CertiFFI.Card.Entry
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open IsaWitness.Release.Export.ReadReadyView (NormalLeaf)
 set_option autoImplicit false
 
 structure Site where
@@ -25,6 +26,7 @@ inductive Req where
   | reached (pc : BitVec 64)
   | frame (depth : Nat)
   | window (addr : BitVec 64) (size : Nat)
+  | normal (addr : BitVec 64) (size : Nat)
   | aligned (addr : BitVec 64) (width : Nat)
   | controls (dit ssbs : BitVec 1) (btype : BitVec 2)
 
@@ -33,6 +35,8 @@ def Holds (v : Site) : Req → Prop
   | .frame depth => depth ≤ v.current.regs.SP_EL0.toNat ∧
       ByteBudget v.env v.current (v.current.regs.SP_EL0 - BitVec.ofNat 64 depth) depth
   | .window p n => WriteNormalOK v.env v.current p n
+  | .normal p n => p.toNat + n ≤ 2^55 ∧
+      ∀ j < n, NormalLeaf (seeReset v.current) (p + BitVec.ofNat 64 j)
   | .aligned p n => 0 < n ∧ p.toNat % n = 0
   | .controls d s b => v.current.regs.PSTATE.DIT = d ∧ v.current.regs.PSTATE.SSBS = s ∧
       v.current.regs.PSTATE.BTYPE = b
@@ -46,6 +50,24 @@ theorem window (h : ByteBudget v.env v.entry base size) (off len : Nat)
     (fit : off + len ≤ size) :
     Holds v (.window (base + BitVec.ofNat 64 off) len) :=
   (h.carry v.run.walk).write off len fit
+
+/-- Project only the low-address bound and normal memory attributes.
+No byte contents, alignment, or successful load are inferred. -/
+theorem normalOfWindow {addr : BitVec 64} {n : Nat}
+    (w : Holds v (.window addr n)) : Holds v (.normal addr n) :=
+  ⟨w.access.low,w.normal⟩
+
+theorem normal (h : ByteBudget v.env v.entry base size) (off len : Nat)
+    (fit : off + len ≤ size) :
+    Holds v (.normal (base + BitVec.ofNat 64 off) len) :=
+  v.normalOfWindow (v.window h off len fit)
+
+/-- Read-only spans outside the writable stack can use their entry mapping. -/
+theorem normalOfEntry {addr : BitVec 64} {n : Nat}
+    (low : addr.toNat + n ≤ 2^55)
+    (mapped : ∀ j < n, NormalLeaf (seeReset v.entry) (addr + BitVec.ofNat 64 j)) :
+    Holds v (.normal addr n) :=
+  ⟨low,fun j hj => v.run.walk.normal (mapped j hj)⟩
 
 theorem frame (h : ByteBudget v.env v.entry base size) (slot depth : Nat)
     (sp : v.current.regs.SP_EL0 = base + BitVec.ofNat 64 (16 * slot + depth))

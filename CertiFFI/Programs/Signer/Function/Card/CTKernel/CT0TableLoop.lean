@@ -26,7 +26,7 @@ def beforeCall (b : Public) (i j : Nat) (s : State) :=
   (j = 2 → s.regs.gpr[0] = b.sp - 120#64) ∧
   (j = 3 → s.regs.gpr[1] = b.row i) ∧ (j = 6 → Args b i s)
 
-private theorem setupSnap {s t : State} {j : Nat} (h : Cursor b i s)
+theorem setupSnap {s t : State} {j : Nat} (h : Cursor b i s)
     (st : block1State s (c.base listing) s.regs.gpr s.regs.SP_EL0 none (mem s) j t) :
     beforeCall b i j t := by
   have slot : (b1_g_17 (c.base listing) s.regs.gpr s.regs.SP_EL0 none (mem s))[0] =
@@ -79,7 +79,7 @@ def afterCall (b : Public) (i j : Nat) (s : State) :=
   (j = 2 → s.regs.gpr[21] = b.row (i+1)) ∧
   (j = 3 → Cursor b (i+1) s ∧ flagsMatch (some (cmp i)) s)
 
-private theorem updateSnap {s t : State} {j : Nat} (h : Cursor b i s)
+theorem updateSnap {s t : State} {j : Nat} (h : Cursor b i s)
     (st : block2State s (c.base listing) s.regs.gpr s.regs.SP_EL0 none (mem s) j t) :
     afterCall b i j t := by
   let base := c.base listing

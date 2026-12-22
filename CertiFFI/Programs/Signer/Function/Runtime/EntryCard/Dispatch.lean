@@ -31,8 +31,14 @@ inductive ControlWord : BitVec 32 → Prop where
 
 inductive MrsWord : BitVec 32 → Prop where
 
+open IsaWitness.Forms.Impl.Forms.Branch in
 inductive BranchWord : BitVec 32 → Prop where
   | comparator : BranchWord (words 34)
+  | jump {w : BitVec 32} : B.encode (w.extractLsb' 0 26) = w → BranchWord w
+  | link {w : BitVec 32} : BL.encode (w.extractLsb' 0 26) = w → BranchWord w
+  | ret {w : BitVec 32} : RET.encode ⟨w.extractLsb' 5 5⟩ = w → BranchWord w
+  | compare {w : BitVec 32} : CBZ.encode ⟨w.extractLsb' 31 1,w.extractLsb' 5 19,w.extractLsb' 0 5⟩ = w → BranchWord w
+  | cond {w : BitVec 32} : BCond.encode ⟨w.extractLsb' 5 19,w.extractLsb' 0 4⟩ = w → BranchWord w
 
 theorem ControlWord.split {w : BitVec 32} (h : ControlWord w) : BranchWord w ∨ MrsWord w := by
   cases h with

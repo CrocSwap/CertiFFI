@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.Export.KitLoadUSp
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Load
 public import CertiFFI.Card.Walk.WritePair
 public import CertiFFI.Card.Walk.LoadU
@@ -90,10 +91,15 @@ local instance : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StoreLocal
   IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StoreLocal_Facts
 
 open CertiFFI.Card.Rules.Release.TwoRun.ScalarLoad
-theorem loadAgree {s t : State} {pc : BitVec 64} {w : BitVec 32} (x : Op)
-    (r : Ready s pc w) (cf : classifyForm w = some x.form) (enc : word x = w)
-    (full : IsaWitness.Forms.Export.Inventory.fullData x.form = some x.data)
-    (site : LineCert.siteLoadUB w x.form.seeIndex x.dsz x.rn x.offset (seeReset s))
+theorem loadAgreeBase {s t : State} {pc : BitVec 64} {w : BitVec 32}
+    {form : Form} (data : FormData form)
+    (fields : data.Fields) (exec : IsaWitness.Forms.Impl.BtiStep.ExecSpec data.Fields)
+    (dsz : Nat) (rn rt : BitVec 5) (offset : BitVec 64) (ks : List Nat)
+    (cases_eq : data.cases = IsaWitness.Forms.Impl.BtiStep.cases exec form.seeIndex ks)
+    (shape : exec.prog fields = IsaWitness.Forms.Impl.LdstKit.loadUProg dsz 64 false rn rt offset)
+    (r : Ready s pc w) (cf : classifyForm w = some form) (enc : data.encode fields = w)
+    (full : IsaWitness.Forms.Export.Inventory.fullData form = some data)
+    (site : LineCert.siteLoadUB w form.seeIndex dsz rn offset (seeReset s))
     (cyc : UserCycle Rat fullInventory s t) :
     Agree g4Locs (seeReset s).regs t.regs := by
   obtain ⟨c, a, f, B⟩ := r.start
@@ -102,21 +108,18 @@ theorem loadAgree {s t : State} {pc : BitVec 64} {w : BitVec 32} (x : Op)
   have hend := kit_hend_of (w := w) H B.hcs B.hWR B.hRS cyc.1
   have hf := hfw_of_fetch B.hfetch
   obtain ⟨sExec, st, t1, sMid, v, ⟨sF, drawn, hre⟩, _, est, _, post, _, hm, _, ha⟩ :=
-    KitLoad.loadU_instr I₀ rfl IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
+    KitLoad.loadU_instrB I₀ rfl IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
       ⟨IsaWitness.Export.CallNoSee.primNoSee_call
         IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
       (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
-      H cyc _ hf x.data full cf x.exec x.form.seeIndex [x.k1,x.k2,x.k3] x.cases_eq x.fields enc
-      x.dsz 64 false x.rn x.rt x.offset x.shape x.base IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
+      H cyc _ hf data full cf exec form.seeIndex ks cases_eq fields enc
+      dsz 64 false rn rt offset shape IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
       (fun _ a b => b.regs = a.regs) (fun s0 hr => by
-        obtain ⟨bt,_,ready⟩ := site s0 hr
-        refine ⟨bt, fun u D e m => ?_⟩
+        obtain ⟨bt,sp,ready⟩ := site s0 hr
+        refine ⟨bt,sp, fun u D e m => ?_⟩
         have hw := ready u D e m
-        rw [show (x.rn.toNat != 31) = true by simpa using x.base] at hw
         obtain ⟨v,y,run,post⟩ := KitLoad.plannedReadU_run hw
         refine ⟨v,y,?_,post.1⟩
-        unfold KitLdpPost.baseVal at run
-        simp only [x.base,↓reduceIte] at run
         exact run) InstrFrame.endFp hend
   have first : Agree g4Locs (seeReset s).regs sExec.regs :=
     InstrFrame.reachExec_agree g4Locs_reach IsaWitness.Export.S4.s4_fetchInstr (reachFetchHyp H) hre
@@ -135,8 +138,8 @@ theorem loadAgree {s t : State} {pc : BitVec 64} {w : BitVec 32} (x : Op)
     rw [hm, post]
     dsimp only [KitLoad.loadRegs]
     have hg : ∀ z ∈ g4Locs, ∀ i, (Loc.gpr i).overlaps z = false := by decide +kernel
-    have gx := SvebM1b.agree_writeX64 (hg l hl) x.rt
-      (IsaWitness.Forms.Impl.LdstKit.loadVal x.dsz 64 false (Sail.BitVec.castWidth v)) st.regs
+    have gx := SvebM1b.agree_writeX64 (hg l hl) rt
+      (IsaWitness.Forms.Impl.LdstKit.loadVal dsz 64 false (Sail.BitVec.castWidth v)) st.regs
     split
     · exact agree_trans gx (agree_of_restore (IsaWitness.Forms.Impl.LdstKit.spe_frames _) (by
         have ok : ∀ z ∈ g4Locs, ∀ y ∈ IsaWitness.Forms.Impl.LdstKit.speFp, y.overlaps z = false :=
@@ -145,6 +148,15 @@ theorem loadAgree {s t : State} {pc : BitVec 64} {w : BitVec 32} (x : Op)
     · exact gx
   exact agree_trans ini (agree_trans se (agree_trans mid
     (ha l (g4Locs_end l hl)))) l (List.mem_singleton_self l)
+
+theorem loadAgree {s t : State} {pc : BitVec 64} {w : BitVec 32} (x : Op)
+    (r : Ready s pc w) (cf : classifyForm w = some x.form) (enc : word x = w)
+    (full : IsaWitness.Forms.Export.Inventory.fullData x.form = some x.data)
+    (site : LineCert.siteLoadUB w x.form.seeIndex x.dsz x.rn x.offset (seeReset s))
+    (cyc : UserCycle Rat fullInventory s t) :
+    Agree g4Locs (seeReset s).regs t.regs :=
+  loadAgreeBase x.data x.fields x.exec x.dsz x.rn x.rt x.offset [x.k1,x.k2,x.k3]
+    x.cases_eq x.shape r cf enc full site cyc
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0LoadFrame
 end

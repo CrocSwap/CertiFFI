@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Restore a saved pair and record the epilogue on the actual resumed view."""
+import re
+
+from .function_entry import HEADER, CARD, ROOT, _camel_name, require
+from .function_tail import saved_offset
+from .record_segments import _terms
+
+
+def emit_frame(plan, rows, fields):
+    block = plan.blocks[-1]
+    k, start, end = block.idx, block.start, block.end
+    require(block.kind == "fall" and plan.returns == (end,), "need single final return")
+    name = _camel_name(plan.spec.symbol)
+    ns = f"{CARD}.Standalone.{name}"
+    hdr = HEADER.replace(f"public import {CARD}.WindowFacts",
+        f"public import {CARD}.Standalone.{name}Tail\n"
+        f"public import {ROOT}.CTKernel.Gen.{name}Record{k}\n"
+        f"public import {ROOT}.CTKernel.EC.BlockGlue\n"
+        "public import CertiFFI.Card.Entry.AccessSpan")
+    sp = plan.depth-plan.spec.frame
+    save = saved_offset(plan, rows)
+    ok, params = fields[k]
+    xs = " ".join(["base g sp fl V", *(x for x, _ in params)])
+    text = hdr + f"""
+namespace {ns}
+open {name}Blocks {name}Records EC IsaWitness.Std.Translate
+open CertiFFI.Card.Entry CertiFFI.Card.Rules.Release.Export KitMem SvebM1b
+open IsaWitness.Forms.Impl.Forms
+
+theorem tail {{P : VA → Prop}} {{z : Args}} {{s₀ : State}} {{plan : AccessPlan}}
+    (h : Ready FunctionEntry.env P z s₀)
+    (rows : ∀ i < {name}.count, plan (loc i) = some ({name}.operands i,8)) :
+    RecordedContract plan FunctionEntry.env P (loc {start}) (loc {end}) (Tail P z s₀)
+      (fun t => Mapped P t ∧ t.regs.gpr[30] = z.lr) := by
+  intro s atPC live
+  let base := Shared.base {name}.listing
+  let g := s.regs.gpr
+  let sp := s.regs.SP_EL0
+  let V := el0ReadByte? (seeReset s)
+  let fl : Option (BitVec 4) := none
+  have aligned : (sp != ArmFull.Functions.Align_bits sp 16) = false := by
+    unfold sp
+    rw [live.sp]
+    exact h.budget.alignBits {sp//16} (by decide)
+  have filled : Filled P V := live.mem.present
+"""
+    accesses = {}
+    stores = []
+    reload = None
+    for i in range(start, end):
+        row = rows[i]
+        read = f"hRead_{i}" in ok
+        if not read and f"hWr_{i}" not in ok:
+            continue
+        require(row.tag in ("ldp", "ldpPost", "stp") and row.fields[0] == 1, "need pair")
+        _, imm, hi, rn, lo = row.fields
+        offset = imm*8 if row.tag != "ldpPost" else 0
+        if read:
+            require(rn == 31, "need stack load")
+            ptr = f"(z.stack + {sp+offset}#64)"
+            text += f"  have span{i} : SpanAt P {ptr} 16 8 := h.frame.subspan {sp+offset} (by decide) rfl (by decide) (by decide)\n"
+            field = list(_terms(ok[f"hRead_{i}"]))
+            view = re.sub(r"\b(?:lo|hi)_(\d+)\b", lambda m: m[0] if int(m[1]) < i else "0#64", field[2])
+            if hi == 30:
+                require(not stores and sp+offset == save and lo == 29, "need saved pair before writes")
+                reload = i
+                text += f"""  let lo_{i} := s₀.regs.gpr[29]
+  let hi_{i} := z.lr
+  have read{i} := live.saved.read live.mem span{i}
+"""
+            else:
+                text += f"  have f{i} : Filled P {view} := by\n"
+                if stores:
+                    text += "    simp only [" + ",".join(f"b{k}_V_{z+1}" for z in stores) + "]\n"
+                    text += f"    iterate {len(stores)} apply Filled.patchAt\n"
+                text += f"""    exact filled
+  obtain ⟨lo_{i},hi_{i},bytes{i}⟩ := CT0Decode.pairBytes (f := fun j =>
+    {view} ({ptr} + BitVec.ofNat 64 j)) (fun j hj => f{i} _ (span{i}.covers j hj))
+"""
+        else:
+            stores.append(i)
+            field = list(_terms(ok[f"hWr_{i}"]))
+            ptr = f"(z.p0 + {offset}#64)"
+            text += f"  have span{i} : SpanAt P {ptr} 16 8 := h.span0.subspan {offset} (by decide) rfl (by decide) (by decide)\n"
+        accesses[i] = field[3], ptr, offset, rn
+    require(reload is not None, "missing LR reload")
+    for i, (addr, ptr, offset, rn) in accesses.items():
+        text += f"  have addr{i} : {addr} = {ptr} := by\n"
+        if rn == 31:
+            if rows[i].tag == "ldpPost":
+                text += "    exact live.sp\n"
+            else:
+                text += f"    change sp + {offset}#64 = _\n    unfold sp; rw [live.sp,BitVec.add_assoc]; rfl\n"
+        else:
+            text += "    rw [baseOf_gpr _ _ _ (by decide)]\n"
+            for j in reversed(range(start,i)):
+                if rows[j].tag == "stp":
+                    continue
+                text += f"    unfold b{k}_g_{j+1}\n"
+                text += "    rw [getElem_setIfInBounds_ne _ (by decide) (by decide)]\n" * 2
+            text += f"    change s.regs.gpr[{rn}] + {offset}#64 = _\n    rw [live.dst]\n"
+    if stores:
+        text = text.replace("(Tail P z s₀)", "(fun u => Tail P z s₀ u ∧ Walks (seeReset s₀) (seeReset u))")
+        text = text.replace("  intro s atPC live", "  rintro s atPC ⟨live,front⟩")
+    text += f"  have ok : Block{k}Ok FunctionEntry.env s {xs} := by\n    constructor\n"
+    for key, value in ok.items():
+        what, num = key.split("_")
+        i = int(num)
+        if what == "hSp":
+            text += "    · " + ("intro _; " if value.startswith("stackOK") else "") + "exact aligned\n"
+            continue
+        proof = {"hRead": f"read{i}" if i == reload else
+                 f"⟨bytes{i},fun j hj => live.mem.normal _ (span{i}.covers j hj),span{i}.low⟩",
+                 "hWr": f"carryWrite (h.writeSlice0 {accesses[i][2]} 16 (by decide)) front",
+                 "hAl": f"beq_iff_eq.mpr span{i}.aligned"}[what]
+        text += f"    · rw [addr{i}]; exact {proof}\n"
+    text += f"""  obtain ⟨t,r,cur,out,log⟩ := seg{k} FunctionEntry.env Standalone.safe Standalone.det s {xs}
+    code ok atPC ⟨.refl _,rfl,rfl,True.intro,fun _ _ => rfl⟩ plan (fun _ => 8) rows (fun _ _ => by decide) P
+    """ + "\n    ".join(f"(by rw [addr{i}]; exact span{i})" for i in accesses) + f"""
+  have snap : atSnap s (block{k}_out {xs}) t := out
+  refine ⟨{end-start},t,r,cur,⟨live.mem.atSnapshot snap ?_,?_⟩,log⟩
+"""
+    if stores:
+        text += f"  · simp only [block{k}_out," + ",".join(f"b{k}_V_{i+1}" for i in stores) + "]\n"
+        text += f"    iterate {len(stores)} apply Filled.patchAt\n    exact filled\n"
+    else:
+        text += "  · exact filled\n"
+    text += f"  · rw [snap.2.1]\n    simp only [block{k}_out]\n"
+    for j in reversed(range(reload, end)):
+        row = rows[j]
+        if row.tag == "stp" or (row.tag == "addImm" and row.fields[1] == 31):
+            continue
+        text += f"    unfold b{k}_g_{j+1}\n"
+        if j == reload:
+            text += "    rw [getElem_setIfInBounds_eq' _ (by decide) (by decide)]\n"
+        else:
+            text += "    rw [getElem_setIfInBounds_ne _ (by decide) (by decide)]\n" * (2 if row.tag == "ldp" else 1)
+    return text + f"end {ns}\nend\n"

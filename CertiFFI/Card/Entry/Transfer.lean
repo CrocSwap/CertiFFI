@@ -136,8 +136,8 @@ private theorem ready (h : Facts s) (ha : Agree rebuildLocs s.regs t.regs)
     rw [← agree_emu hS (by decide)]; exact hEmu
 
 /-- Transport also allows the entry builder to initialize PSTATE.DIT. -/
-theorem transferInit {dit : BitVec 1} {pc : BitVec 64} {g : Vector (BitVec 64) 31}
-    (h : Facts s) (regs : t.regs = { s.regs with _PC := pc, gpr := g, PSTATE := {s.regs.PSTATE with DIT := dit} })
+theorem transferInitSp {sp : BitVec 64} {dit : BitVec 1} {pc : BitVec 64} {g : Vector (BitVec 64) 31}
+    (h : Facts s) (regs : t.regs = { s.regs with _PC := pc, gpr := g, SP_EL0 := sp, PSTATE := {s.regs.PSTATE with DIT := dit} })
     (ag : Agree rebuildLocs s.regs t.regs) (mem : TakenInv s t)
     (half : pc.getLsbD 55 = s.regs._PC.getLsbD 55)
     (back : Step.FetchBacked t pc) : Facts t := by
@@ -175,6 +175,14 @@ theorem transferInit {dit : BitVec 1} {pc : BitVec 64} {g : Vector (BitVec 64) 3
       (pstate_IL_of_agree ag).symm.trans h.run.hnoIllegal⟩,hk.scope,hk.emuOff,
     userP_det _ _ (agree_sub (fun l hl => rLocs_sub l (by simp [rLocs,hl])) ag) h.user,
     c,acc',fetch,sc,small⟩
+
+/-- Transport also allows the entry builder to initialize PSTATE.DIT. -/
+theorem transferInit {dit : BitVec 1} {pc : BitVec 64} {g : Vector (BitVec 64) 31}
+    (h : Facts s) (regs : t.regs = { s.regs with _PC := pc, gpr := g, PSTATE := {s.regs.PSTATE with DIT := dit} })
+    (ag : Agree rebuildLocs s.regs t.regs) (mem : TakenInv s t)
+    (half : pc.getLsbD 55 = s.regs._PC.getLsbD 55)
+    (back : Step.FetchBacked t pc) : Facts t :=
+  h.transferInitSp (sp := s.regs.SP_EL0) (pc := pc) (g := g) (dit := dit) regs ag mem half back
 
 /-- PC and GPRs can change freely. Memory edits must preserve the
 translation and RAM invariants. The new fetch must have backed descriptor

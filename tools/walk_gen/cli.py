@@ -41,6 +41,9 @@ def generate_from_listings(
     emit_blocks: bool = False,
     static_open: str = "",
     emit_facts: bool = True,
+    recorded: bool = False,
+    recorded_pilot: bool = False,
+    table_segments: bool = False,
 ):
     data = json.loads(listings_path.read_text(encoding="utf-8"))
     if not static_open and static_import.endswith(".Runtime.Listings.Static"):
@@ -95,7 +98,17 @@ def generate_from_listings(
         blocks_emitted = False
         if emit_blocks:
             if can_emit_blocks(rows):
-                files[name + "Blocks.lean"] = render_blocks(cfg, span, pc, rows)
+                table_pilot = (table_segments or recorded_pilot) and sym in ("ct_table_select", "ct_ge_cmov", "ct_fe_cmov")
+                files[name + "Blocks.lean"] = render_blocks(
+                    cfg, span, pc, rows, segments=files if table_pilot else None,
+                    records=files if recorded else None,
+                )
+                if recorded_pilot and sym == "ct_fe_cmov":
+                    from walk_gen.replay import emit_pilot
+                    emit_pilot(rows, out_dir)
+                if recorded_pilot and sym in ("ct_fe_is_zero", "ct_fe_norm"):
+                    from walk_gen.record_pairs import render_pairs
+                    files[name + "Visit.lean"] = render_pairs(name, rows)
                 blocks_emitted = True
             elif not skip_unknown:
                 raise ValueError(f"{sym}: contains ops not yet supported by emit_block")
@@ -124,7 +137,17 @@ def main():
     ap.add_argument("--skip-unknown", action="store_true", help="Skip functions containing non-DIT words (for incremental kernel bring-up)")
     ap.add_argument("--emit-blocks", action="store_true", help="Also emit <Fn>Blocks.lean per-basic-block Region.Contract proofs (D2936)")
     ap.add_argument("--no-facts", action="store_true", help="Omit <Fn>Facts.lean (for standalone CTKernel/Gen without Gen.Static)")
+    ap.add_argument("--table-segments", action="store_true",
+                    help="Emit the table scan and its two callees with recorded block segments")
+    ap.add_argument("--recorded-pilot", action="store_true",
+                    help="Emit retirement pilots with the block proofs")
+    ap.add_argument("--recorded", action="store_true",
+                    help="Emit plan-indexed ordinary prefix proofs alongside Blocks")
     args = ap.parse_args()
+    if args.recorded and not args.emit_blocks:
+        ap.error("--recorded requires --emit-blocks")
+    if args.recorded_pilot and not args.emit_blocks:
+        ap.error("--recorded-pilot requires --emit-blocks")
 
     only = {s.strip() for s in args.only.split(",") if s.strip()} if args.only else None
     generated, skipped = generate_from_listings(
@@ -138,6 +161,9 @@ def main():
         dit_table=Path(args.dit_table) if args.dit_table else None,
         bundle_name=args.bundle_name,
         emit_blocks=args.emit_blocks,
+        recorded=args.recorded,
+        recorded_pilot=args.recorded_pilot,
+        table_segments=args.table_segments,
         emit_facts=not args.no_facts,
     )
     print(json.dumps({

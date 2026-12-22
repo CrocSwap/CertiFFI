@@ -48,7 +48,7 @@ theorem Sites.map (a : Sites E main k Q n s t) (f : ∀ p w, Q p w → R p w) :
   obtain ⟨w,cur,q⟩ := h p hp
   exact ⟨w,cur,f p w q⟩
 
-private theorem beforeVisit (path : PathOf (cycleEdge main) k s xs ks os l t)
+theorem beforeVisit (path : PathOf (cycleEdge main) k s xs ks os l t)
     {p : RunStep} (mem : p ∈ xs) :
     ∃ ys ls ps, PathOf (cycleEdge main) k s ys ls ps k p.pre ∧
       ys.length < xs.length ∧ cycleEdge main k p .user k := by
@@ -102,6 +102,37 @@ private theorem sameVisit {p q : RunStep} {o r} {k₁ k₂ : LinuxK}
   have env := x.2.2.2.1.trans y.2.2.2.1.symm
   cases p; cases q
   simp_all only
+
+/-- Two runs from the same state that stop at their first return have exactly
+the same visits, including all repetitions. No count equality is assumed. -/
+theorem sameStoppingSteps {dst : BitVec 64} (a : PathOf (cycleEdge main) k s xs ks os l t)
+    (b : PathOf (cycleEdge main) k s ys ls ps j u)
+    (left : ∀ p ∈ xs, p.pre.regs._PC ≠ dst) (right : ∀ p ∈ ys, p.pre.regs._PC ≠ dst)
+    (stop : t.regs._PC = dst) (done : u.regs._PC = dst) : xs = ys := by
+  induction a generalizing ys ls ps with
+  | nil =>
+    cases b with
+    | nil => rfl
+    | cons pre _ _ =>
+      exact False.elim ((right _ (List.mem_cons_self ..)) (pre ▸ stop))
+  | cons pre edge _ ih =>
+    cases b with
+    | nil => exact False.elim ((left _ (List.mem_cons_self ..)) (pre ▸ done))
+    | cons eq next tail =>
+      cases edge.2.2.2.2.1
+      cases next.2.2.2.2.1
+      cases sameVisit edge next (pre.trans eq.symm)
+      exact congrArg (List.cons _) (ih tail
+        (fun _ h => left _ (List.mem_cons_of_mem _ h))
+        (fun _ h => right _ (List.mem_cons_of_mem _ h)) stop)
+
+/-- Two runs from the same state that stop at their first return have exactly
+the same visits, including all repetitions. No count equality is assumed. -/
+theorem sameReturningSteps (a : PathOf (cycleEdge main) k s xs ks os l t)
+    (b : PathOf (cycleEdge main) k s ys ls ps j u)
+    (left : ∀ p ∈ xs, Within E p) (right : ∀ p ∈ ys, Within E p)
+    (stop : t.regs._PC = E.ret) (done : u.regs._PC = E.ret) : xs = ys :=
+  sameStoppingSteps a b (fun p h => (left p h).1) (fun p h => (right p h).1) stop done
 
 private theorem sameSteps (a : PathOf (cycleEdge main) k s xs ks os l t)
     (b : PathOf (cycleEdge main) k s ys ls ps j u) (len : xs.length = ys.length) :

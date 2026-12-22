@@ -815,7 +815,7 @@ def _emit_step_info(
     }
 
 
-def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
+def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, records=None, snapshot_fields=None) -> str:
     """Emit `<Fn>Blocks.lean`: per-basic-block `Region.Contract` + O(1)-AST symbolic state transformers."""
     blocks = split_basic_blocks(rows)
     all_idxs = [i for blk in blocks for i in range(blk.start, blk.end)]
@@ -962,6 +962,22 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows) -> str:
                 f"  ⟨{g_expr}, {sp_expr}, {fl_ret_term}, {V_expr}⟩",
                 "",
             ])
+
+        if snapshot_fields is not None and not is_sys_blk:
+            snapshot_fields[k] = (dict(ok_fields_all), tuple(all_mem_params))
+        if records is not None and not is_sys_blk:
+            from .record_segments import render_segment
+            records[f"{span.name}Record{k}.lean"] = render_segment(
+                span.name, k, blk.start, body_end, base_binders, base_args,
+                dict(ok_fields_all), rows, has_bl, rollout=True, concrete_fl=concrete_fl,
+            )
+
+        if segments is not None:
+            from .record_segments import render_segment
+            segments[f"{span.name}Seg{k}.lean"] = render_segment(
+                span.name, k, blk.start, body_end, base_binders, base_args,
+                dict(ok_fields_all), rows, has_bl,
+            )
 
         # Structure Block{k}Ok with O(1) named fields
         body.extend([

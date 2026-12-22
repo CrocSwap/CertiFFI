@@ -105,6 +105,11 @@ private theorem cond {w : BitVec 32}
 theorem site {w : BitVec 32} (row : BranchWord w) : SiteAt Rat Rel Stop R @okCall m a w := by
   cases row with
   | comparator => exact h.ret (by decide +kernel)
+  | jump enc => exact h.jump enc
+  | link enc => exact h.link enc
+  | ret enc => exact h.ret enc
+  | compare enc => exact h.compare enc
+  | cond enc => exact h.cond enc
 
 end BranchInputs
 end CertiFFI.Programs.Signer.Runtime.EntryCard

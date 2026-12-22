@@ -22,22 +22,50 @@ private def operands (w : Nat) : TacticM (Name × List (Nat × Nat) × Bool) := 
   let shift := [(31,1),(22,2),(16,5),(10,6),(5,5),(0,5)]
   let imm := [(31,1),(0,5),(5,5),(10,12),(22,1)]
   let mask := [(31,1),(22,1),(16,6),(10,6),(5,5),(0,5)]
+  let wide := [(31,1),(21,2),(5,16),(0,5)]
+  let carry := [(31,1),(16,5),(5,5),(0,5)]
+  match w &&& 0x7fe0fc00 with
+  | 0x1a000000 => return (`AddSubCarry.Adc,carry,false)
+  | 0x3a000000 => return (`AddSubCarry.Adcs,carry,false)
+  | 0x5a000000 => return (`AddSubCarry.Sbc,carry,false)
+  | 0x7a000000 => return (`AddSubCarry.Sbcs,carry,false)
+  | 0x1ac02400 => return (`VariableShift.Lsrv,carry,false)
+  | _ => pure ()
+  if w &&& 0x7fe08000 == 0x1b000000 then
+    return (`Multiply.Madd,[(31,1),(16,5),(10,5),(5,5),(0,5)],false)
+  if w &&& 0xffe0fc00 == 0x9bc07c00 then
+    return (`Multiply.Umulh,[(16,5),(5,5),(0,5)],false)
+  if w &&& 0x7fa00000 == 0x13800000 then
+    return (`Extract.Extr,[(31,1),(22,1),(16,5),(10,6),(5,5),(0,5)],false)
+  if w &&& 0x7ffff800 == 0x5ac00800 then
+    return (`Reversal.Rev,[(31,1),(10,1),(5,5),(0,5)],false)
   match w &&& 0x7f800000 with
   | 0x11000000 => return (`AddSubImm.Add,imm,false)
+  | 0x31000000 => return (`AddSubImm.Adds,imm,false)
+  | 0x51000000 => return (`AddSubImm.Sub,imm,false)
   | 0x71000000 => return (`AddSubImm.Subs,imm,false)
   | 0x12000000 => return (`LogicalImm.And,mask,true)
+  | 0x32000000 => return (`LogicalImm.Orr,mask,true)
+  | 0x52000000 => return (`LogicalImm.Eor,mask,true)
+  | 0x33000000 => return (`Bitfield.Bfm,mask,true)
   | 0x72000000 => return (`LogicalImm.Ands,mask,true)
   | 0x53000000 => return (`Bitfield.Ubfm,mask,true)
-  | 0x52800000 => return (`MoveWide.Movz,[(31,1),(21,2),(5,16),(0,5)],false)
+  | 0x13000000 => return (`Bitfield.Sbfm,mask,true)
+  | 0x52800000 => return (`MoveWide.Movz,wide,false)
+  | 0x12800000 => return (`MoveWide.Movn,wide,false)
+  | 0x72800000 => return (`MoveWide.Movk,wide,false)
   | _ =>
     if w &&& 0x9f000000 == 0x90000000 then
       return (`AddressRelative.Adrp,[(29,2),(5,19),(0,5)],false)
     let name ← match w &&& 0x7f200000 with
       | 0x0b000000 => pure `AddSubShift.Add
+      | 0x2b000000 => pure `AddSubShift.Adds
       | 0x4b000000 => pure `AddSubShift.Sub
       | 0x6b000000 => pure `AddSubShift.Subs
       | 0x0a000000 => pure `LogicalShift.And
+      | 0x6a000000 => pure `LogicalShift.Ands
       | 0x0a200000 => pure `LogicalShift.Bic
+      | 0x4a000000 => pure `LogicalShift.Eor
       | 0x2a000000 => pure `LogicalShift.Orr
       | 0x2a200000 => pure `LogicalShift.Orn
       | _ => throwError "unsupported register instruction"
