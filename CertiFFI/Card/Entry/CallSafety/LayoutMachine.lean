@@ -11,16 +11,18 @@ open IsaWitness.Forms.Impl.Forms
 set_option autoImplicit false
 
 private theorem shiftPage (x : BitVec 21) :
-    (x ++ 0#12).signExtend 64 = x.signExtend 64 <<< 12 := by
+    (BitVec.append x 0#12).signExtend 64 = x.signExtend 64 <<< 12 := by
   ext j hj
   rw [BitVec.getElem_shiftLeft, BitVec.getElem_signExtend]
-  by_cases low : j < 12
-  · simp [low, show j < 21 + 12 by omega, BitVec.getElem_append]
-  · by_cases field : j < 21 + 12
-    · simp [low, field, show j - 12 < 21 by omega,
-        BitVec.getElem_append, BitVec.getElem_signExtend]
-    · simp [low, field, show ¬ j - 12 < 21 by omega,
-        BitVec.getElem_signExtend, BitVec.msb_append]
+  by_cases field : j < 21 + 12
+  · rw [dif_pos field]
+    erw [BitVec.getElem_append (x := x) (y := 0#12) field]
+    by_cases low : j < 12
+    · simp [low]
+    · simp [low, BitVec.getElem_signExtend, show j - 12 < 21 by omega]
+  · rw [dif_neg field]
+    erw [BitVec.msb_append (x := x) (y := 0#12)]
+    simp [show ¬ j < 12 by omega, BitVec.getElem_signExtend, show ¬ j - 12 < 21 by omega]
 
 variable {a : AddressPair} {base addr : BitVec 64} {t : Listing.Text} {i : Nat}
 
@@ -31,7 +33,7 @@ theorem AddressPair.At.machine (h : a.At base t i addr)
     KitL1.addrRelU true (AddressRelative.Adrp.operands ⟨a.lo, a.hi, a.reg⟩)
       (snapRegs (pc base t i) g sp 0#4) = addr - a.offset.zeroExtend 64 := by
   change ((0xfffffffffffff000#64 &&& pc base t i) ||| 0#64) +
-    ((a.hi ++ a.lo) ++ 0#12).signExtend 64 = _
+    (BitVec.append (BitVec.append a.hi a.lo) 0#12).signExtend 64 = _
   rw [BitVec.or_zero, BitVec.and_comm, shiftPage]
   exact h.origin
 

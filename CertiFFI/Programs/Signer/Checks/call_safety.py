@@ -205,9 +205,13 @@ def sources(functions, specs, census, first_row):
     import call_rows
     from call_start import emit_start, plans, projections
     from call_layout import emit
+    import call_omit
     import call_prologue
     registered = call_prologue.registered()
     files = emit(functions, specs, census)
+    omitted = call_omit.emit(functions, specs, census)
+    require(files.keys().isdisjoint(omitted), "duplicate placement module")
+    files.update(omitted)
 
     def add(name, source):
         path = GEN + name + ".lean"
