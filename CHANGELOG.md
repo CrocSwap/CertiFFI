@@ -1,0 +1,18 @@
+# Changelog
+
+## Unreleased
+
+- CertiFFI now checks the signing function in the pinned v3 Arm binary from entry through return.
+  The proof assumes five mathematical facts about secp256k1 and ECDSA verification. On success the
+  64-byte signature verifies. On failure the function clears all 65 output bytes. It clears the
+  scratch stack and specified registers in both cases.
+- The signing proof gives a bound for uninterrupted runs. If Linux interrupts a covered run and
+  the function returns, the same result holds at its first return. The proof does not show that
+  every interrupted run finishes. The constant-time result still covers only the comparison function.
+  [The README](README.md#what-the-signing-claim-covers) explains the entry and machine assumptions.
+- The proofs use IsaWitness v0.18 and OSWitness v0.16.
+- The release checker now recognizes both approved reviewer names, `reviewer-2` and `review-r2b`.
+  It still checks that the reviewer matches the recorded verdict and that the evidence matches the binary.
+- A fresh checkout now fetches the two evidence files added with the signing proof. The downloader
+  checks the archives and each required file against their recorded hashes. It uses the same binary
+  names and hashes as the proof generator.

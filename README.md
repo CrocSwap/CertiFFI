@@ -23,13 +23,26 @@ CertiFFI may be useful if you:
 
 ## Where it stands
 
-**This is early, active work.** Here is what is and isn't done:
+CertiFFI checks three claims about the pinned Arm signing program. Each starts at a function entry with
+specific register, memory and machine conditions. For a run with interruptions, the proof also assumes
+that the processor and OS meet the execution and instruction fetch conditions for that function.
 
-| | Status |
+| Function | What the proof establishes |
 |---|---|
-| **Comparing two 256-bit numbers** | **Proved.** This 35-instruction function sits inside a real signing program. Whenever it returns, the answer is right, even if Linux interrupted it along the way |
-| **The same function, constant time** | **Proved, with stated limits.** Uninterrupted runs that differ only in their secrets take the same path and touch the same addresses |
-| **ECDSA signing on secp256k1** | **In progress.** We have proofs that the individual parts compute the right result when nothing interrupts them, given five standard facts about the curve. We are now extending them to cover interruptions and joining them into one result for the whole signer |
+| [256-bit comparison](CertiFFI/Programs/Signer/Function/Card/EntryResult.lean) | The comparison returns the right answer in 35 uninterrupted steps. If Linux interrupts it, the answer is still correct when it first returns. |
+| [Comparison with different secrets](CertiFFI/Programs/Signer/Function/Card/EntryCT0.lean) | Given the same public inputs, each uninterrupted run has a matching run with the same path and memory addresses. For interrupted runs that return, the proof establishes only that the sequences of retired instruction addresses match. |
+| [ECDSA signing on secp256k1](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelClaim.lean) | **Conditional on five mathematical assumptions.** On success, the 64-byte signature verifies for the message and the secret key is valid. On failure, all 65 output bytes are zero. |
+
+### What the signing claim covers
+
+The proof starts at the signing function in the v3 binary. The model adds a fixed 4 MiB offset to the addresses in the binary.
+An uninterrupted run returns within a proved bound. If Linux interrupts the run, the same result holds
+at the first return provided the processor and OS satisfy the [execution and instruction fetch conditions](CertiFFI/Programs/Signer/Function/Card/CTKernel/EntryCard.lean).
+The proof does not guarantee that an interrupted run will return or that a deployed process reaches this entry.
+
+On both success and failure, the function clears its 4 KiB scratch area and registers x1 through x18 before returning.
+On success the extra output byte is outside the signature guarantee. The proof makes no constant-time claim
+for signing and gives no separate guarantee for nonce generation.
 
 CertiFFI isn't ready to certify your own code out of the box. If you'd like to follow the method or build on it, this is
 a good time to look.
@@ -41,7 +54,7 @@ a good time to look.
 2. **Generate the routine parts.** Tools turn the instructions into Lean and prove much of the step-by-step detail.
 3. **Prove what it means.** A person supplies the interesting part: what the function is supposed to compute, and why it
    does.
-4. **Account for the real world.** The final claim covers runs that the operating system interrupts and resumes.
+4. **Account for the real world.** Each claim spells out what still holds when Linux interrupts and resumes the program.
 
 Our aim is for step 2 to do nearly all the work, so that each new program is much cheaper to verify than the last.
 
@@ -85,11 +98,12 @@ lake build
   agree that it says the right thing.
 - **The processor and operating system** behave as [IsaWitness](https://github.com/CrocSwap/IsaWitness) and
   [OSWitness](https://github.com/CrocSwap/OSWitness) describe.
-- **For ECDSA, five facts about secp256k1**, such as "point addition is associative". They are backed by proofs in a
-  separate project, but CertiFFI doesn't recheck them, so here they count as assumptions.
+- **For signing, [five mathematical assumptions](CertiFFI/Programs/Signer/Evidence/premises.tsv).** Two concern
+  arithmetic in the underlying field, two concern addition of curve points, and one connects the verification
+  check to the ECDSA equation. CertiFFI takes these as hypotheses.
 
-Constant-time results cover the path a program takes and the addresses it touches. They don't rule out leaks through
-power use, speculation or the chip's own prediction hardware.
+The comparison's constant-time result concerns observable execution paths and addresses. It does not rule out
+leaks through power use, speculation or the chip's prediction hardware.
 
 ## The bigger picture
 

@@ -3014,7 +3014,7 @@ def ladder_records(root):
     (claim, image_sha, model, chip, stamp, audit, note); SUSPENDED and unknown claims have none. image_sha is
     programs.tsv[program]; model is the current model_key; chip is a 64-hex chip key (tools/fidelity/chipkey.py).
     stamp is a tools/fidelity/stamps.tsv id whose (model, chip, image_sha) equal the row's, whose replay_sha is
-    the model closure under the keyword strip (the tree the replay ran), result PASS, signed by reviewer-2 and
+    the model closure under the keyword strip (the tree the replay ran), result PASS, signed by reviewer-2 or review-r2b and
     bound to the reviewer's bus verdict (verdict_binding: boss D2481). There is NO pending class (Doug D2485): a
     citable or OPEN claim without a valid stamp FAILs, so a claim's checks and its stamp land in one commit. audit:
     a deployed program's claim needs its T0 record (a tools/fidelity/ file: one full differential replay per image);
@@ -3084,8 +3084,8 @@ def ladder_records(root):
                              f"keyword strip ({sk[:16]}): the replay ran on another model")
                 if sr[7] != "PASS":
                     v.append(f"{thm}: stamp {stamp} has result {sr[7]}")
-                if not re.fullmatch(r"reviewer-2(-[0-9a-f]{4})?", sr[8]):
-                    v.append(f"{thm}: stamp {stamp} is signed {sr[8]!r}, not by reviewer-2")
+                if not re.fullmatch(r"(?:reviewer-2|review-r2b)(-[0-9a-f]{4})?", sr[8]):
+                    v.append(f"{thm}: stamp {stamp} is signed {sr[8]!r}, not by reviewer-2 or review-r2b")
                 for x in verdict_binding(root, sr, {l[5] for l in L if l[4] == stamp and l[5].startswith("tools/fidelity/")}):
                     v.append(f"{thm}: {x}")
         requires_audit = prog in {r[0] for r in read_programs(root)}

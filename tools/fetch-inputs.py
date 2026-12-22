@@ -4,15 +4,17 @@
 
 Default cache dir: ~/.cache/certiffi-inputs (override with --cache-dir or CF_INPUTS_DIR).
 Downloads:
-  1. Pinned signer ELFs (signer-1657-p2.elf, signer-v2.elf, signer-v3.elf) from CrocSwap/CertiFFI release inputs-v1.
-  2. Evidence capture blobs (cf-captures-v3.tar.gz) from CrocSwap/CertiFFI release inputs-v1.
+  1. Current and historical signer ELFs from CrocSwap/CertiFFI release inputs-v1.
+  2. Evidence captures from the pinned inputs-v1 archives.
   3. Ubuntu linux-nvidia-7.0 (7.0.0-1019.19~24.04.2) kernel source files from Launchpad (GPL-2.0).
 
 Every file is verified against its pinned SHA-256. Idempotent: already-verified files are reused.
 """
 import argparse
 import hashlib
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -28,20 +30,43 @@ LAUNCHPAD_BASE = (
     "linux-nvidia-7.0/7.0.0-1019.19~24.04.2"
 )
 
-ELFS = {
-    "images/signer-1657-p2.elf": (
-        f"{RELEASE_BASE}/signer-1657-p2.elf",
-        "07fea54d0a1d74009ad284990221ff3095157781a0a836fbd4c360f24d9bbadf",
-    ),
-    "images/signer-v2.elf": (
-        f"{RELEASE_BASE}/signer-v2.elf",
-        "d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b",
-    ),
-    "images/signer-v3.elf": (
-        f"{RELEASE_BASE}/signer-v3.elf",
-        "1d24712c70cdc70c42b6a682488209ffda03b8ee35fc09061a48cbb46f9743d0",
-    ),
-}
+SIGNER = ROOT / "CertiFFI/Programs/Signer"
+
+
+def signer_images():
+    """Resolve the historical reference and current binary by their recipe digests."""
+    recipe = json.loads((SIGNER / "Inputs/recipe.json").read_text())
+    rows = (SIGNER / "Evidence/images.tsv").read_text().splitlines()
+    if not rows or rows[0] != "elf_sha256\tpath":
+        raise SystemExit("fetch-inputs: bad image registry header")
+    images = {}
+    for row in rows[1:]:
+        digest, ref = row.split("\t")
+        if not re.fullmatch(r"[0-9a-f]{64}", digest) or digest in images:
+            raise SystemExit("fetch-inputs: invalid or duplicate image digest")
+        if not re.fullmatch(r"@inputs/images/[A-Za-z0-9][A-Za-z0-9_.-]*\.elf", ref):
+            raise SystemExit("fetch-inputs: invalid image path")
+        images[digest] = ref.removeprefix("@inputs/")
+
+    pins = (recipe["sha256_v1"], recipe["sha256"])
+    if any(pin not in images for pin in pins):
+        raise SystemExit("fetch-inputs: missing recipe image")
+    reference, current = (images[pin] for pin in pins)
+    # Keep the intermediate release available to existing consumers.
+    intermediate = "images/signer-v2.elf"
+    if len({reference, intermediate, current}) != 3:
+        raise SystemExit("fetch-inputs: image paths must be distinct")
+    files = {
+        reference: pins[0],
+        intermediate: "d69f2a7503ffc80b2791ba390ec78c6538e89d38c40c60d930692f6e838d607b",
+        current: pins[1],
+    }
+    return reference, current, {
+        name: (f"{RELEASE_BASE}/{Path(name).name}", sha) for name, sha in files.items()
+    }
+
+
+REFERENCE_ELF, CURRENT_ELF, ELFS = signer_images()
 
 # These v3 regeneration inputs are content-addressed alongside the evidence.
 REGEN = {
@@ -50,10 +75,11 @@ REGEN = {
     "waypoint": "3025c3ae757da31201a940314a1484d519a6a3fbfe78890656f87c1aa6e26c9e",
 }
 
-CAPTURES_TAR = (
-    f"{RELEASE_BASE}/cf-captures-v3.tar.gz",
-    "66e8d7248f6e3569f73eb90cc4797a7ffce0da78ce91abd3c34f69565c738bef",
-)
+# Each archive contains regular files named by their SHA-256 digest.
+CAPTURE_ARCHIVES = [
+    ("cf-captures-v3.tar.gz", "66e8d7248f6e3569f73eb90cc4797a7ffce0da78ce91abd3c34f69565c738bef"),
+    ("cf-evidence-v1.tar.gz", "7c3ef329761deb04a8d66d7a6da45af6610e4f883588f44d6a2d770a95ac3240"),
+]
 
 DSC_NAME = "linux-nvidia-7.0_7.0.0-1019.19~24.04.2.dsc"
 KERNEL_FILES = [
@@ -94,27 +120,39 @@ def download(url: str, dest: Path, expected_sha: str | None = None) -> None:
 
 
 def fetch_captures(cache: Path) -> None:
-    rec = ROOT / "CertiFFI/Programs/Signer/Evidence/records.tsv"
-    digests = sorted(set(REGEN.values()) | {l.split("	")[2] for l in rec.read_text().splitlines()[1:] if l.startswith("artifact	")})
+    rec = SIGNER / "Evidence/records.tsv"
+    digests = set(REGEN.values())
+    for row in rec.read_text().splitlines()[1:]:
+        kind, _, digest = row.split("\t")
+        if kind == "artifact":
+            digests.add(digest)
+    if any(not re.fullmatch(r"[0-9a-f]{64}", d) for d in digests):
+        raise SystemExit("fetch-inputs: invalid capture digest")
+
     cap_dir = cache / "captures"
-    if cap_dir.is_dir() and all((cap_dir / d).is_file() and sha256_file(cap_dir / d) == d for d in digests):
-        print(f"captures: {len(digests)} blobs already verified in {cap_dir}")
-        return
     cap_dir.mkdir(parents=True, exist_ok=True)
-    url, tar_sha = CAPTURES_TAR
-    tar_path = cache / url.rsplit("/", 1)[-1]
-    download(url, tar_path, tar_sha)
-    with tarfile.open(tar_path, "r:gz") as tf:
-        for m in tf.getmembers():
-            if not m.isfile() or "/" in m.name or m.name not in digests:
-                continue
-            dst = cap_dir / m.name
-            with tf.extractfile(m) as src, dst.open("wb") as out:
-                shutil.copyfileobj(src, out)
-            dst.chmod(0o644)
-    missing = [d for d in digests if not ((cap_dir / d).is_file() and sha256_file(cap_dir / d) == d)]
+    missing = {d for d in digests if not (cap_dir / d).is_file() or sha256_file(cap_dir / d) != d}
+    for filename, tar_sha in CAPTURE_ARCHIVES:
+        if not missing:
+            break
+        tar_path = cache / filename
+        download(f"{RELEASE_BASE}/{filename}", tar_path, tar_sha)
+        with tarfile.open(tar_path, "r:gz") as tf:
+            for member in tf:
+                if not member.isfile() or member.name not in missing:
+                    continue
+                with tf.extractfile(member) as src:
+                    data = src.read()
+                if hashlib.sha256(data).hexdigest() != member.name:
+                    raise SystemExit(f"fetch-inputs: corrupt capture {member.name} in {filename}")
+                with tempfile.NamedTemporaryFile(dir=cap_dir, delete=False) as out:
+                    out.write(data)
+                tmp = Path(out.name)
+                tmp.chmod(0o644)
+                tmp.replace(cap_dir / member.name)
+                missing.remove(member.name)
     if missing:
-        raise SystemExit(f"fetch-inputs: {len(missing)} capture blob(s) missing/corrupt after extract")
+        raise SystemExit(f"fetch-inputs: {len(missing)} capture blob(s) missing after extraction")
     print(f"captures: verified {len(digests)} blobs in {cap_dir}")
 
 
@@ -172,8 +210,8 @@ def main() -> None:
     regen_dir = cache / "captures"
     inputs_local = cache / "inputs.local"
     lines = [
-        f"--elf-v1\t{cache / 'images' / 'signer-1657-p2.elf'}",
-        f"--elf\t{cache / 'images' / 'signer-v3.elf'}",
+        f"--elf-v1\t{cache / REFERENCE_ELF}",
+        f"--elf\t{cache / CURRENT_ELF}",
         f"--launch\t{regen_dir / REGEN['launch']}",
         f"--rseq\t{regen_dir / REGEN['rseq']}",
         f"--waypoint\t{regen_dir / REGEN['waypoint']}",
