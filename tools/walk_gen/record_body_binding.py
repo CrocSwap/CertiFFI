@@ -69,9 +69,30 @@ def body_grants(scalar, point, inputs):
     return {decl: list(targets[role]) for role, _, decl in _grant_binders()}
 
 
+def _projection_context(pre, decl):
+    """A name introduced by the proof must not leak in as a section argument."""
+    header, _, proof = decl.partition(" := by")
+    local = {n for row in re.findall(r"(?m)^  intro ([\w ]+)$", proof) for n in row.split()}
+    local.difference_update(re.findall(r"\b\w+\b", header))
+
+    def prune(match):
+        names = [n for n in match[1].split() if n not in local]
+        return "{" + " ".join(names) + " : " + match[2] + "}" if names else ""
+
+    lines = []
+    for line in pre.splitlines():
+        if line.startswith("variable "):
+            line = re.sub(r"\{([\w ]+) : ([^{}]+)\}", prune, line).rstrip()
+            if line == "variable":
+                continue
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def _project(sources, binding):
     name = _camel_name(binding.symbol)
     pre, decl, ns = _tracked(sources, binding.projection)
+    pre = _projection_context(pre, decl)
     args = f"{PARAMS}\n    (scope : Gen.{name}RecordedBlocks.Scope plan E P c.s₀ base)\n"
     args += "    (world : BodyEnv plan E P c.s₀ base)"
     actual = ["scope", "world"]

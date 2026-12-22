@@ -17,6 +17,9 @@ from ec_direct import direct_sources, limb_sources
 from ecdsa_descriptions import ECDSA, ENVELOPE, VERIFY
 from ecdsa_accept import accept_sources
 from ecdsa_children import child_sources
+from ecdsa_attempt import attempt_sources
+from ecdsa_verify import verify_sources
+from ecdsa_scalars import scalar_sources
 from ecdsa_points import point_sources
 from ecdsa_flow import flow_sources
 from field_descriptions import ADD as FIELD_ADD, SUB as FIELD_SUB, FIELD_CHAINS, FIELD_ALL, FIELD, FIELD_CALLERS, FIELD_LEAVES
@@ -97,12 +100,14 @@ def render(kernel, starts, specs, roots, *, incoming=False):
                 if parent != caller or child in selected:
                     continue
                 family = families.get(child)
-                if parent in bodies or family == "SHA" or (parent in loops and family == families.get(parent) == "EC"):
+                if (parent in bodies or child in bodies or family == "SHA" or
+                        (parent in loops and family == families.get(parent) == "EC")):
                     roots.append(child)
                     selected.add(child)
     root = ROOT / BASE / "CTKernel"
+    workers = (point_sources, scalar_sources, attempt_sources, verify_sources) if incoming else ()
     recorded = (direct_sources(root, roots, incoming), limb_sources(root, roots, incoming),
-                point_sources(root, roots) if incoming else {},
+                *(provider(root, roots) for provider in workers),
                 accept_sources(root, roots), flow_sources(root, roots), child_sources(root, roots, incoming),
                 caller_sources(root, roots, incoming), nested_sources(root, roots, incoming))
     # The recorded plans precede replay support for unaligned reads and W pairs.

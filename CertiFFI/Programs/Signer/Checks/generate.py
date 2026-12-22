@@ -245,6 +245,9 @@ FAMILY_ROOTS = (
     "ct_gej_to_affine",
     "ct_ecmult",
     "ct_gej_add",
+    "ct_ecdsa_attempt",
+    "ct_ecdsa_verify_key",
+    "ct_ecdsa_sign_inner",
 )
 
 

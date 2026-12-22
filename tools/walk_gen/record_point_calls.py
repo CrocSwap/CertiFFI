@@ -35,7 +35,8 @@ theorem recorded_pointCall {PARAMS} {sig.rstrip()}
   rw [nextPC]
   refine RecordedContract.snapshotCallExact im.good im.det site placed plain ?_
   intro before z _ _ bp _ atZ st
-  rintro state _ rfl
+  intro state _ eq
+  subst state
   obtain ⟨l,u,run,atU,r,saved,mem,log⟩ := body z st atZ before bp
   obtain ⟨w,hw,eff⟩ := resumeView (k := k) (n := n) (depth := depth) fit bound st run saved mem
   rw [nextPC] at atU
@@ -222,7 +223,9 @@ def emit_point_calls(plan, rows, spec, plans):
 @[expose] public noncomputable section
 namespace {BASE}.{spec.owner}
 """ + "\n".join(opens) + f"""
-open CertiFFI.Card.Entry CertiFFI.Card.Interrupt CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
+open CertiFFI.Card.Entry CertiFFI.Card.Interrupt
+open CertiFFI.Card.Walk (BlPost)
+open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
 open {CARD} {CARD}.Standalone {CARD}.Shared
 open Gen.{name}RecordedBlocks (Scope)
 attribute [local instance] SveV1Closed.step_StepFacts

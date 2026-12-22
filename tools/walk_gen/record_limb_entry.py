@@ -41,8 +41,21 @@ def emit_limb_entry(plan, spec, *, attached):
         require(table and external[0].rodata_offset, "missing table")
         pos = f"(Shared.base Gen.{table}.listing)"
         addrs.update({"tsBase":pos, external[0].name:f"(tableAddress {pos})"})
-    pred = _words(plan.spec.pre.split(" ∧ ")[1], {**addrs,"s":"s₀","base":origin})
-    require(pred.startswith("EC."+spec.module.split(".")[-1]+"Pre "), "unrecognized limb pre")
+    # Keep the precondition used by the lifted induction in lockstep with
+    # the separate memory, canonicality and register arguments below.
+    parts = plan.spec.pre.split(" ∧ ")
+    values = (["EC.GeCanonical p", "embed point = p.toAffPt",
+               f"EC.GeMemAt s {points[0].name} p"] if points else [])
+    values.append(f"FE.FeMemAt s {key.name} k")
+    regs = [f"gprAt s {b.reg} = {b.name}" for b in (out, *points, key)]
+    require(len(parts) >= 2 and parts[0] == "fun s => s = s₀" and
+            parts[2:] == values + regs + ["gprAt s 30 = retPC"], "unexpected limb entry premise")
+    ptrs = " ".join(f"z.p{i}" for i in range(key.reg + 1))
+    pred = _words(parts[1], {**addrs, "s": "s₀", "base": origin})
+    kind = spec.module.split(".")[-1]
+    prefix = f"EC.{kind}Pre E {origin} "
+    suffix = f" {ptrs} s₀"
+    require(pred.startswith(prefix) and pred.endswith(suffix), "unrecognized limb pre")
     result = _words(plan.spec.post, {out.name:"z.p0"})
     vals = ""
     extra = proof = ""
@@ -54,9 +67,7 @@ def emit_limb_entry(plan, spec, *, attached):
         extra, proof = " canonical point pointEq", "pointMem,"
     targets, sites = _site_list(plan)
     shift = plan.depth - plan.spec.frame
-    ptrs = " ".join(f"z.p{i}" for i in range(key.reg+1))
     regs = ",\n      ".join(f"(gprAt_eq_getElem (by decide)).trans h.reg{i}" for i in range(key.reg+1))
-    kind = spec.module.split('.')[-1]
     ns = f"{BASE}.EC.Recorded{name}"
     deps = [f"{CARD}.{root}Limbs", f"{CARD}.{root}Calls", f"{CARD}.{root}Live",
             CARD+".StoppedCalls", CARD+".MappedWalk", BASE+".EC.Addresses"]
@@ -67,7 +78,7 @@ def emit_limb_entry(plan, spec, *, attached):
         formal = " (linux : LinuxK) (fermat : FermatP)"
         derive = "  have calls := childrenIndexed compat fermat hc linux good det code inside h start\n"
     else:
-        types = pred.split(" E " + origin + " ", 1)[1].rsplit(" " + ptrs + " s₀", 1)[0]
+        types = pred.removeprefix(prefix).removesuffix(suffix)
         formal = (f"\n    (calls : Children (Indexed.access deck) E data s₀ {origin}\n"
                   f"      {types}" + (" z.p1" if points else "") + ")")
         derive = ""

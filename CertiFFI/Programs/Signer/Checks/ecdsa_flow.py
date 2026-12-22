@@ -3,7 +3,9 @@
 from walk_gen.record_caller import tracked
 from walk_gen.record_assembly import Assembly
 from walk_gen.record_flow import Flow
-from ecdsa_descriptions import ENVELOPE, INNER
+from walk_gen.record_body_binding import BodyBinding, BodyBindings
+from ec_descriptions import ATTEMPT
+from ecdsa_descriptions import ENVELOPE, INNER, VERIFY
 
 
 def flow_sources(root, roots):
@@ -18,7 +20,12 @@ def flow_sources(root, roots):
         "ctx frame children": ("loop", "contract", "returns"),
     }, "ChildRuns plan E P base scalar c tab", "{scalar : BitVec 64}",
        ("retryRegion pr.image a p pr.next pr.links bodies", "loop pr.image a pr.next bodies"))
+    projections = ("ECDSA.AttemptBody", "ECDSA.AttemptEntry", "ECDSA.VerifyKey", "ECDSA.VerifyEntry")
+    bodies = BodyBindings(tracked(root, projections), (
+        BodyBinding(ATTEMPT.symbol, "attempt", "attemptRun", "entryAttempt"),
+        BodyBinding(VERIFY.symbol, "verifyKey", "body", "entryVerify"),
+    ), "entryBodies")
     return {INNER.symbol: Flow(tracked(root, modules), {7: "h.sp", 13: "h.sp"}, "c.sp",
                                (("Accept", "AttemptCall"),), assembly,
                                tracked(root, ("ECDSA.Bodies",)),
-                               entry=(ENVELOPE.symbol, ("key", "msg", "aux", "constants")))}
+                               entry=(ENVELOPE.symbol, ("key", "msg", "aux", "constants")), bodies=bodies)}

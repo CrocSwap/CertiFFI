@@ -76,7 +76,9 @@ def ready(parent, child, rows, pc, children, bind, fields):
     bv_omega
 """
         else:
-            text += f"    simpa only [{unfold},Nat.reduceEq,ite_false,WordResult.low] using loc.{field}\n"
+            reg = re.fullmatch(r"(?:arg|low)(\d+)", name)
+            require(reg and int(reg[1]) < 30, "expected non-link register")
+            text += f"    simpa only [{unfold},if_neg (by decide : (30 : Nat) ≠ {reg[1]}),WordResult.low] using loc.{field}\n"
     args[0] = "by rw [bp.sp,atU.2.2.1,sp]; dsimp only [z]; bv_omega"
     joined = ",\n    ".join(args)
     joined = joined.replace("(h.memory.atSnapshot atU filled).jump bp run", "ctx.memory.walk ctx.sep snap.1")

@@ -45,6 +45,16 @@ class SnapshotTests(unittest.TestCase):
         self.assertIn("RecordedContract.fromHolds",src)
         self.assertIn("RecordedContract.establish (v := v)",src)
 
+    def test_nested_namespace_opens(self):
+        base = "CertiFFI.Programs.Signer.Function.CTKernel"
+        src = SOURCE.replace("namespace Test", f"namespace {base}.Test\nopen Helpers (stepX)")
+        src = src.replace("end Test", f"end {base}.Test")
+        text = emit_snapshot(self.plan,replace(self.desc,sources={"Test":src}))["Snapshot"]
+        self.assertIn(f"namespace {base}.Test\nopen Helpers (stepX)",text)
+        # Lean resolves the explicit subnamespace open twice if its parent is reopened.
+        self.assertFalse(any(base in line.split()[1:] for line in text.splitlines()
+                             if line.startswith("open ")))
+
     def test_identity_edge(self):
         src = SOURCE.replace("block0 E h,r", "Contract.refl E x (atSnap s v),r")
         text = emit_snapshot(self.plan,replace(self.desc,sources={"Test":src}))["Snapshot"]

@@ -162,7 +162,7 @@ def emit_snapshot(plan, spec, rows=()):
            *("public import "+m for m in dict.fromkeys(imports)),
            "@[expose] public noncomputable section",
            "open CertiFFI.Card.Entry CertiFFI.Card.Interrupt",
-           f"open {BASE} {CARD} {CARD}.Standalone",
+           f"open {CARD} {CARD}.Standalone",
            f"open {BASE}.Gen.{name}RecordedBlocks (Scope)"]
     used, blocks = Counter(), set()
     for section in sections:

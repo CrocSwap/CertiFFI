@@ -8,11 +8,12 @@ from .record_limb import Limb, emit_limbs
 from .record_flow import Flow, emit_flow
 from .record_nested import Nested, emit_nested
 from .record_point_calls import PointCalls, emit_point_calls
+from .record_scalar_calls import ScalarCalls, emit_scalar_calls
 from .record_snapshot import Snapshot, emit_snapshot
 from .record_path import Path, emit_path
 
 
-_KINDS = (Path, Direct, Limb, PointCalls, Snapshot, Flow, Children, Caller, Nested)
+_KINDS = (Path, Direct, Limb, PointCalls, ScalarCalls, Snapshot, Flow, Children, Caller, Nested)
 
 
 def register(plans, roots, families, scope_families, providers, *, scope_callers=()):
@@ -39,6 +40,7 @@ def emit_registered(plan, rows, adapters, deck, plans, edges):
         Direct: lambda spec: emit_direct(plan, rows, spec),
         Limb: lambda spec: emit_limbs(plan, rows, spec, plans=plans),
         PointCalls: lambda spec: emit_point_calls(plan, rows, spec, plans),
+        ScalarCalls: lambda spec: emit_scalar_calls(plan, plans, spec),
         Snapshot: lambda spec: emit_snapshot(plan, spec, rows),
         Flow: lambda spec: emit_flow(plan, spec, plans=plans, edges=edges, children=adapters.get(Children)),
         Children: lambda spec: emit_children(plan, rows, spec, plans=plans),

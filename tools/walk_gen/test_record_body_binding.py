@@ -53,6 +53,14 @@ class BodyBindingTests(unittest.TestCase):
         self.assertIn("⟨recorded_entryResult hf hs hc ctx x p⟩", out)
         self.assertEqual(out.count("include hf in"), 2)
 
+    def test_proof_locals_are_not_entry_parameters(self):
+        src = SOURCE.replace("variable {c : Call}", "variable {c : Call} {seed : Bytes 32} {v t : Snap}")
+        out = self.render(src.replace("  have run", "  intro seed v args\n  have run"))
+        pre = out.split("theorem recorded_result")[0]
+        self.assertNotIn("{seed :", pre)
+        self.assertIn("{t : Snap}", pre)
+        self.assertIn("intro seed v args", out)
+
     def test_grant_order(self):
         out = self.render()
         grants = body_grants(["decode"], ["gen"], ["load"])
