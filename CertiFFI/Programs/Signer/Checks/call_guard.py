@@ -37,6 +37,7 @@ public import {ns}.Rows{c}
 public import {live}
 public import {PROGRAM.card}.Standalone.{name}Live
 public import CertiFFI.Card.Entry.CallSafety.LoopBranch
+public import CertiFFI.Card.Entry.CallSafety.TransferOps
 public import CertiFFI.Card.Entry.CallSafety.LoopControl
 public import CertiFFI.Card.Entry.RecordedLift
 

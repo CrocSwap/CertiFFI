@@ -7,6 +7,69 @@ from walk_gen.safety.loop_progress import stack_arg
 from walk_gen.safety.loop_scalar import emit_value
 
 
+def guarded_seed(c, data, loop, carried, name):
+    plan = data.plan
+    guard = loop.guard
+    begin = guard+1
+    end = loop.head
+    b, = [b for b in plan.blocks if b.start == begin and b.end == end]
+    reg = loop.counter.reg
+    src = loop.guard_source
+    out, = [j for j in carried if j != reg]
+    require(carried[out].root == 1 and not any(data.fields[b.idx]), "expected one output")
+    eq = projections(plan.rows, data.steps, data.snapshots[b.idx])
+    require(eq.local(end, out) == f"g[{out}]" and eq.local(end,31) == "sp",
+            "frame changed entering loop")
+    word, = loop.calls
+    ns = f"Guard{c}_{word}"
+    body = data.block(b.idx, address=eq.address, sp=eq.sp, env="env", source="v",
+                      at_pc="cursor", initial="moved.snap")
+    copy = eq.copy32(end, reg, src)
+    return f"""theorem prefix{c} {{c : CT0Route.Context}} {{P : BitVec 64 → Prop}}
+    {{z : Standalone.{name}.Args}} {{s : State}}
+    (hc : c.base = Shared.base) (h : Standalone.{name}.Ready env P z s)
+    (initial : Return.Prefix env 0 (locate {c} + BitVec.ofNat 64 (4*0)) s (Entries.initialSnap s) s) :
+    ∃ n, n = z.x{src}.toNat ∧
+      ((n = 0 ∧ ∃ v t, Return.Prefix env {begin} (locate {c} + BitVec.ofNat 64 (4*{loop.exit})) s t v ∧
+        Recorded (EnvelopePlan.access c) env P {begin} s v ∧ Standalone.Mapped P v ∧ Run env {begin} s v) ∨
+       (0 < n ∧ ∃ v t, Return.Prefix env {end} (locate {c} + BitVec.ofNat 64 (4*{end})) s t v ∧
+        Recorded (EnvelopePlan.access c) env P {end} s v ∧ Standalone.Mapped P v ∧
+        LoopRegs{c} s n 0 t ∧ Run env {end} s v)) := by
+  let base := Shared.base {PROGRAM.gen}.{name}.listing
+  let plan := EnvelopePlan.access c
+  have placement := placed{c} hc Shared.args
+  have code := Standalone.{name}.Live.codeOfLookup (E := env) placement.code
+  have good := Standalone.safe
+  have det := Standalone.det
+  obtain ⟨t₀,_,v,_,_,_,_,moved,total,run0,fill,frame,output,binding⟩ :=
+    {ns}.branch placement good det h initial.cursor
+  let n := ({ns}.candidate t₀).count
+  refine ⟨n,binding,?_⟩
+  by_cases hz : n = 0
+  · have exitPC : {ns}.nextPC t₀ = locate {c} + BitVec.ofNat 64 (4*{loop.exit}) := by
+      unfold {ns}.nextPC
+      rw [show ({ns}.candidate t₀).count = 0 from hz] <;> rfl
+      rfl
+    exact Or.inl ⟨hz,v,{{t₀ with fl := none}},exitPC ▸ moved,total,h.memory.atSnapshot moved.snap fill,run0⟩
+  have next : {ns}.nextPC t₀ = pcAt base {begin} := by
+    unfold {ns}.nextPC
+    rw [if_neg (fun e => hz (beq_iff_eq.mp e))] <;> rfl
+  have cursor : At env (pcAt base {begin}) v := next ▸ moved.cursor
+  let g := t₀.g
+  let sp := t₀.sp
+  let fl : Option (BitVec 4) := none
+  let V := t₀.V
+{body}  have log := total.append record
+  have count : (BitVec.setWidth 32 t.g[{reg}]).toNat = n - 0 := by
+    rw [Nat.sub_zero, show BitVec.setWidth 32 t.g[{reg}] = BitVec.setWidth 32 g[{src}] from {copy}] <;> rfl
+  have regs : LoopRegs{c} s n 0 t :=
+    ⟨frame,{eq.local_eq(end, out)}.trans output,count⟩
+  exact Or.inr ⟨Nat.pos_of_ne_zero hz,u,t,⟨log.run,cur,snap⟩,log,
+    h.memory.atSnapshot snap (show Standalone.Filled P t.V from fill),regs,run0.append run⟩
+
+"""
+
+
 def fixed_seed(c, data, loop, carried, name):
     plan = data.plan
     end = loop.head
@@ -130,11 +193,13 @@ def emit(c, data, row):
                         index="i", bound="hi", dynamic_count="n" if dynamic else None)
     fields = "\n".join(fields)
     preserved = ",\n    ".join(preserve)
-    seed = "" if dynamic else fixed_seed(c, data, loop, carried, name)
+    seed = (guarded_seed if dynamic else fixed_seed)(c, data, loop, carried, name)
+    imports = (f"public import {PROGRAM.kernel}.CallSafety.Entries\n"
+               f"public import {PROGRAM.gen}.{name}LiveRecord1\n") if dynamic else ""
     size = word - b.start
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import {ns}.{dep}
+{imports}public import {ns}.{dep}
 public import {ns}.Rows{c}
 public import {ns}.Edge{c}
 public import {PROGRAM.gen}.{name}{record}{b.idx}

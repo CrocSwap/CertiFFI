@@ -35,3 +35,12 @@ class ProjectionPaths(unittest.TestCase):
         p = project(0x12800001)
         self.assertEqual(p.local(1, 1), "4294967295#64")
         self.assertEqual(p.local_eq(1, 1), p.immediate(1, 1, 64))
+
+    def test_low_word_copy(self):
+        p = project(0x2a0103e3)
+        self.assertIn("Walk.copyW", p.copy32(1, 3, 1))
+        for args in [(1, 3, 2), (1, 1, 3), (0, 3, 1), (1, 31, 1)]:
+            with self.assertRaises(ValueError):
+                p.copy32(*args)
+        with self.assertRaises(ValueError):
+            project(0xaa0103e3).copy32(1, 3, 1)
