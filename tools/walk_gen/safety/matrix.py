@@ -328,7 +328,7 @@ def _summary(report):
         if report["abi"] == "table":
             example = "one concrete entry with all fixed tables"
             grant = (" Each fixed table must be readable at its declared extent and end at or "
-                     "below 2^55. A 64-bit table whose reads are all unsigned immediate-offset "
+                     "below 2^55. A 64-bit table read at least once and only by unsigned immediate-offset "
                      "LDR X may start at any address. Every other table must be aligned to its "
                      "element size. At entry every table must contain "
                      "its listed values. Overlapping tables must agree on shared bytes.")

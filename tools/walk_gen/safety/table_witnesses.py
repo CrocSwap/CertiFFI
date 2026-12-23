@@ -72,7 +72,7 @@ open _root_.{namespace}.{layout}.{fn.name}
 set_option autoImplicit false
 
 {_payload(sites, chunks, 0)}def mapping := Platform.Linked.mapping
-  (sites ++ (List.range {pages}).map (fun j => {bases[0]} + 4096 * j)) {origin}
+  (sites ++ (List.range {pages}).map (fun j => {origin} + 4096 * j)) {origin}
 abbrev stopPC := {stop:#x}#64
 abbrev machine := Platform.Linked.imageEnv page sites stopPC
 

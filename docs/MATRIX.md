@@ -88,7 +88,7 @@ followed by scalar arguments. The model receives them in that order. Give
 each input a distinct register in X0 through X7. Return a word or the low
 32 bits in X0 through X17.
 
-A 64-bit table read only by unsigned immediate-offset `LDR X` instructions
+A 64-bit table read at least once and only by unsigned immediate-offset `LDR X` instructions
 may start at any byte address. Other tables require natural element alignment.
 Each table ends at or below 2^55. The caller supplies readable normal memory
 for the full table.
@@ -671,7 +671,7 @@ The pass message names three conditions on the loaded code.
 - **Entry state.** No interrupt is pending and BTYPE = 0, as after a direct call. An indirect call with a different BTYPE is outside this guarantee.
 - **User mode with ordinary memory.** The processor is at EL0 with a well-formed address translation. The code is loaded at the ELF's link address with exactly the checked bytes, ends at or below 2^55, does not contain the return address and is not writable, including through tagged addresses. The return address is below 2^55.
 - **Arrays.** For a variable-length array the bound register holds the element count, or the end address with `endAt`. The pointer is aligned to the element size (the largest field size for records), even for an empty array. The array ends at or below 2^55. For an element-wise write, the source bound applies per element. An empty source has no such bound, but its alignment and the destination bound still apply. For an array with read permission, every declared element is readable, including elements after an early exit. For records every declared field must be readable and the low-address bound includes padding.
-- **Fixed tables.** Each list has the declared number of elements. Every element must be readable and the exclusive end at most 2^55. A 64-bit table whose reads are all unsigned immediate-offset `LDR X` may start at any address. Every other table must be aligned to its element size. Overlapping tables must agree on the shared bytes.
+- **Fixed tables.** Each list has the declared number of elements. Every element must be readable and the exclusive end at most 2^55. A 64-bit table read at least once and only by unsigned immediate-offset `LDR X` may start at any address. Every other table must be aligned to its element size. Overlapping tables must agree on the shared bytes.
 - **Written arrays.** Every declared element of the destination is writable, and holds the listed values under `rwArray`. Each source is readable, holds its listed values and is placed as its `disjoint` or `disjointOrSame` clause says. Each pointer is aligned to its own array's element size. For an overlapping add both arrays are initialized and four-byte aligned, and the model receives a source word that lies inside the destination as an index. Any overlap is allowed, forward or backward. For `fixed 4` the 16 bytes are initialized and four-byte aligned.
 - **Arithmetic and widths.** Addition on `BitVec w` wraps modulo 2^w. For example, a `BitVec 32` sum wraps modulo 2^32. The model sees only the low bits declared for each scalar input. The proof covers every possible value of the remaining upper bits. The result guarantee likewise covers the declared width.
 - **Libraries.** The CertiFFI, IsaWitness and OSWitness modules in this checkout are taken as built by Lake.
