@@ -105,3 +105,41 @@ class IndexTests(unittest.TestCase):
         self.assertEqual(plan(PAIR, *loop(LOAD)).prefix(3), 2)
         with self.assertRaisesRegex(Unsupported, "uninitialized"):
             plan(FIRST, *loop(LOAD))
+
+    def test_slot_facts(self):
+        p = plan(*loop(), MASK, LOAD)
+        self.assertEqual(p.slot_facts(2, {-16: 3, -24: 5}), {-24: 5})
+        self.assertEqual(p.slot_facts(6, {}), {-16: None, -8: None})
+        self.assertEqual(p.slot_facts(7, {-8: 4}), {-16: None, -8: 4})
+        self.assertEqual(list(p.offsets(7)), [-16, -8])
+
+    def test_infer_locals(self):
+        from .local_array import infer_locals
+        for ops in ((PAIR, READ), (*loop(), MASK, LOAD)):
+            rows = listing(ALLOC, *ops, POP, RET, encodings=ENCODINGS)
+            frame = infer(rows, index_bound=index_bound)
+            auto = infer_locals(rows, frame)
+            if len(ops) == 2:
+                self.assertIsNone(auto)
+            else:
+                self.assertEqual(auto, plan(*ops))
+
+
+class IndexedSavedTests(unittest.TestCase):
+    def test_disjoint_save(self):
+        from .frame_saved import analyze as saved
+        from .test_frame import save, restore
+        rows = listing(save, ALLOC, *loop(), MASK, LOAD, POP, restore, RET,
+                       encodings=ENCODINGS)
+        _, facts = saved(rows)
+        self.assertEqual(facts[7].slots, {-32: None, -24: None, -16: 19, -8: 30})
+        self.assertEqual(facts[10].slots, {-16: 19, -8: 30})
+        self.assertNotIn(0, facts[10].regs)
+
+    def test_indexed_clobber(self):
+        from .compose import Gap
+        from .frame_saved import analyze as saved
+        from .test_frame import save, restore
+        for ops in ((MASK, STORE), loop()):
+            with self.assertRaisesRegex(Gap, "missing its entry value"):
+                saved(listing(save, *ops, restore, RET, encodings=ENCODINGS))

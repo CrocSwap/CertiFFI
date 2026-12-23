@@ -101,8 +101,9 @@ theorem Live.push (h : Live V sp depth back cap xs) (room : xs.length < cap)
   · rw [List.getElem?_append_left old]
     exact (h.carry retained).words j old
   · obtain rfl : j = xs.length := by omega
-    simpa only [List.getElem?_append_right (Nat.le_refl xs.length), Nat.sub_self,
-      List.getElem?_cons_zero, Option.getD_some] using write
+    simp only [List.getElem?_append_right (Nat.le_refl xs.length), Nat.sub_self,
+      List.getElem?_cons_zero, Option.getD_some]
+    exact write
 
 theorem Live.slotLow (h : Live V sp depth back cap xs) (hi : i < cap) :
     (slot sp back i).toNat + 8 ≤ 2^55 := by
