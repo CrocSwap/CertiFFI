@@ -28,7 +28,10 @@ def image(elf):
 
 
 def load(elf):
-    img = image(elf)
+    return load_image(image(elf))
+
+
+def load_image(img):
     specs = joint.FIELD_ALL + joint.EC_SPECS + joint.ECDSA + joint.SCALAR + joint.SHA
     require(len(specs) == len({s.symbol for s in specs}) == 40, "invalid ECDSA registry")
     functions = []
@@ -178,10 +181,7 @@ end
 GEN = PROGRAM.kernel.replace(".", "/") + "/CallSafety/Gen/"
 
 
-def stage(out, files):
-    """Stage only beneath a fresh directory. Return a deterministic digest list."""
-    import hashlib
-    require(out.absolute() == out.resolve(), "linked output directory")
+def _paths(files):
     paths = []
     seen = set()
     for name, text in sorted(files.items()):
@@ -192,12 +192,24 @@ def stage(out, files):
         require(name.casefold() not in seen, "duplicate generated module")
         seen.add(name.casefold())
         paths.append((path, text.encode("utf-8")))
-    out.mkdir(parents=True, exist_ok=False)
+    return paths
+
+
+def _write(out, paths):
     for path, body in paths:
         dest = out / path
         dest.parent.mkdir(parents=True, exist_ok=True)
         with dest.open("xb") as f:
             f.write(body)
+
+
+def stage(out, files):
+    """Stage only beneath a fresh directory. Return a deterministic digest list."""
+    import hashlib
+    require(out.absolute() == out.resolve(), "linked output directory")
+    paths = _paths(files)
+    out.mkdir(parents=True, exist_ok=False)
+    _write(out, paths)
     return "".join(f"{hashlib.sha256(body).hexdigest()}  {path}\n" for path, body in paths)
 
 
@@ -293,6 +305,25 @@ def sources(functions, specs, census, first_row):
     return files
 
 
+def first_row(img):
+    addr, size, _ = img.sym("CT_G_TABLE", func=False)
+    require(size == 16 * 72, "unexpected table extent")
+    return addr + 72
+
+
+def emit_family(img, out):
+    """Install the trial and its controls in the private Signer stage."""
+    from call_layout import return_checks
+    functions, specs = load_image(img)
+    census = inventory(functions, specs)
+    files = sources(functions, specs, census, first_row(img))
+    controls = return_checks(specs, census)
+    require(files.keys().isdisjoint(controls), "duplicate return module")
+    paths = _paths({**files, **controls})
+    (out / GEN).mkdir(parents=True, exist_ok=False)
+    _write(out, paths)
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     cli.add_argument("--elf", required=True, type=Path)
@@ -300,19 +331,19 @@ def main():
     mode.add_argument("--obligations", action="store_true", help="report open trial obligations as JSON lines")
     mode.add_argument("--out-dir", type=Path, help="stage Lean sources and print their SHA-256 manifest")
     args = cli.parse_args()
-    functions, specs = load(args.elf)
+    img = image(args.elf)
+    functions, specs = load_image(img)
     census = inventory(functions, specs)
     if args.out_dir or args.obligations:
-        addr, size, _ = image(args.elf).sym("CT_G_TABLE", func=False)
-        require(size == 16 * 72, "unexpected table extent")
+        root = first_row(img)
         if args.obligations:
             from call_start import plans
             from call_obligations import obligations
             schedule = plans(functions, specs, census)
-            for gap in obligations(functions, specs, census, schedule, addr + 72):
+            for gap in obligations(functions, specs, census, schedule, root):
                 print(json.dumps(gap, sort_keys=True))
             return
-        files = sources(functions, specs, census, addr + 72)
+        files = sources(functions, specs, census, root)
         print(stage(args.out_dir, files), end="")
         return
     print("caller_id\tcaller\tword\ttarget_id\ttarget\tresume_word\tobligation")
