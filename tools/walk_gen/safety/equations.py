@@ -181,10 +181,17 @@ class Projections:
         if row.tag == "movn":
             value = ~value
         value %= 1 << min(width, 32 << sf)
-        lhs = f"{self.gpr(i)}[{j}]" + (".extractLsb' 0 32" if width == 32 else "")
+        low = ".extractLsb' 0 32" if width == 32 else ""
+        lhs = f"{self.gpr(i)}[{j}]{low}"
         rules = (*self.defs[i], "Fin.getElem_fin", "Vector.getElem_setIfInBounds", "↓reduceIte")
+        # MOVZ/MOVN discard the old register file. Check the closed expression
+        # only after definitional equality with the actual reached write.
+        op = "MoveWideOp_Z" if row.tag == "movz" else "MoveWideOp_N"
+        closed = (f"(CertiFFI.Card.Rules.Release.Export.KitL1.moveWideG .{op} "
+                  f"⟨{sf}, {hw}, {imm}, {rd}⟩ (Vector.replicate 31 0#64)){low}")
         return (f"(show {lhs} = {value}#{width} from by "
-                f"simp (disch := decide +kernel) only [{', '.join(rules)}] <;> rfl)")
+                f"simp (disch := decide +kernel) only [{', '.join(rules)}] <;> "
+                f"change {closed} = _ <;> decide +kernel)")
 
     def sp(self, i):
         return self._offset(i, self.states[i][1], self._value(i, 31), self._chain(i, 31))
