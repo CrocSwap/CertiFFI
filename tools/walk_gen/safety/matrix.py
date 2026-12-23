@@ -607,7 +607,8 @@ def misfit(out, text, source, start, ns, lake, report):
     olean = copy.with_suffix(".olean").resolve()
     command = [*lake, "env", "lean", "-j1"]
     try:
-        record_command(out, "Definitions", [*command, "-o", str(olean), str(copy.resolve())], report)
+        record_command(out, "Definitions", [*command, f"--root={olean.parent}", "-o", str(olean),
+                                            str(copy.resolve())], report)
         record_command(out, "numbers", [*command, "--run", str(ACCEPT), "numbers",
                                         str((out / "Author.lean").resolve()), start, ns, str(olean)], report)
     except RuntimeError:
