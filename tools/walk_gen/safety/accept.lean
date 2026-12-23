@@ -10,13 +10,14 @@ This file is run as a program (`lean --run`). It never elaborates the author's t
   comments and the layout and certify lines.
   The runner asks twice, with the small module that declares those lines before the build, and
   with the modules the author file imports after it. Both answers must agree.
-* `model FILE START NAMESPACE` is the second question. It also inspects the elaborated model and
+* `model FILE START NAMESPACE` is the second question. It also inspects each elaborated model and
   every definition of the author's below it: each instance must be the one the library alone
   supplies. This decides that `+` and `2` in the model mean what they usually mean.
-* `accept NAMESPACE LAYOUT SYMBOL MODEL SHAPE CASE*` sends every constant of the run's four modules to
+* `accept NAMESPACE LAYOUT REQUEST` sends every constant of the run's four modules to
   a new kernel, on top of the library modules only, and asks that kernel for theorems whose
   statements are written here, with the declared registers, bounds and overlap relation, and
-  name the author's model. Axioms are read off those constants.
+  name the author's model. Axioms are read off those constants. The request is a JSON array with one
+  object per certify line, `{symbol, model, shape, cases}`. Either all of them hold or none counts.
   It reads compiled modules only, not the author's text.
 
 Each command is its own process: a second import in one process cannot share memory with the first.
@@ -33,10 +34,15 @@ structure Refusal where
   why : String
 
 /-- Everything the runner compares with its own reading of the file. -/
+structure Declared where
+  symbol : Name
+  certify : String
+  model : Name
+
 structure Reading where
   layout : String := ""
-  certify : String := ""
-  model : Name := .anonymous
+  /-- The certify lines in file order. -/
+  certs : Array Declared := #[]
   stxs : Array Syntax := #[]
 
 structure Scope where
@@ -210,7 +216,8 @@ def certified (stx : Syntax) : M Unit := do
   let s ← get
   let text := leaves stx
   if stx.getArgs.any (fun a => a matches .atom _ "certify") then
-    unless s.reading.certify.isEmpty do refuse stx "a second certify line"
+    let symbol := stx[1].getId
+    if s.reading.certs.any (·.symbol == symbol) then refuse stx s!"a second certify line for {symbol}"
     unless (← current).ns.isAnonymous do refuse stx "certify belongs outside every namespace"
     let some i := stx.getArgs.findIdx? (fun a => a matches .atom _ "models")
       | refuse stx "missing models"
@@ -218,8 +225,9 @@ def certified (stx : Syntax) : M Unit := do
       | refuse stx "missing keeps abi"
     let model ← resolve stx[i+1]
     for a in stx.getArgs do inner a
+    let certify := String.join (text.extract 0 (j+1)).toList
     modify fun s => { s with reading := { s.reading with
-      certify := String.join (text.extract 0 (j+1)).toList, model } }
+      certs := s.reading.certs.push { symbol, certify, model } } }
   else
     unless s.reading.layout.isEmpty do refuse stx "a second layout line"
     unless (← current).ns.isAnonymous do refuse stx "layout belongs outside every namespace"
@@ -323,8 +331,8 @@ def read (env : Environment) (ctx : InputContext) (start : Nat) :
         for n in top.ns :: top.opens do env := parserExtension.activateScoped env n
       st := { s with env, reading := { s.reading with stxs := s.reading.stxs.push stx } }
   unless count == 2 || count == 3 do return .error ⟨⟨start⟩, "invalid generated header"⟩
-  if st.reading.layout.isEmpty || st.reading.certify.isEmpty then
-    return .error ⟨⟨start⟩, "expected one layout line and one certify line"⟩
+  if st.reading.layout.isEmpty || st.reading.certs.isEmpty then
+    return .error ⟨⟨start⟩, "expected one layout line and at least one certify line"⟩
   return .ok st.reading
 
 /-- Report positions in the author's own file. -/
@@ -348,7 +356,8 @@ partial def outline : Syntax → String
   | .missing => " ?"
 
 def text (r : Reading) : Json :=
-  json% { layout: $(r.layout), certify: $(r.certify), model: $(r.model.toString),
+  json% { layout: $(r.layout), certify: $(r.certs.map (·.certify)),
+          models: $(r.certs.map (·.model.toString)),
           tree: $(String.join (r.stxs.toList.map outline)) }
 
 def load (file : System.FilePath) : IO InputContext := do
@@ -525,10 +534,29 @@ def checkProjections (env : Kernel.Environment) (fn : Name) (shape : Json) : IO 
       | .error _ => fail s!"{proj} is not projection {i} of the declared record"
     rest := Expr.proj ``Prod 1 rest
 
-unsafe def accept (ns layout symbol author : Name) (interface : String) (cases : List Name) :
-    IO Json := do
-  let parsed ← IO.ofExcept (Json.parse interface)
-  let shape ← IO.ofExcept (shapeTerm parsed)
+/-- What the runner asks for one certify line. -/
+structure Request where
+  symbol : Name
+  model : Name
+  interface : Json
+  shape : Expr
+  cases : List Name
+
+def requests (text : String) : Except String (List Request) := do
+  let items ← (← Json.parse text).getArr?
+  let out ← items.toList.mapM fun j => do
+    let interface ← j.getObjVal? "shape"
+    let cases ← (← j.getObjVal? "cases").getArr?
+    return { symbol := (← j.getObjValAs? String "symbol").toName
+             model := (← j.getObjValAs? String "model").toName
+             interface, shape := ← shapeTerm interface
+             cases := (← cases.toList.mapM (·.getStr?)).map String.toName }
+  if out.isEmpty then throw "no certificate requested"
+  unless (out.map (·.symbol)).eraseDups.length == out.length do throw "a symbol is requested twice"
+  return out
+
+unsafe def accept (ns layout : Name) (request : String) : IO Json := do
+  let asked ← IO.ofExcept (requests request)
   -- Replay. Only modules outside this run are imported.
   let mods := [ns ++ `Gen.Paths, ns ++ `Gen.Image, ns ++ `Author, ns ++ `Gen.Witnesses]
   let mut imports : Array Import := #[]
@@ -550,33 +578,44 @@ unsafe def accept (ns layout symbol author : Name) (interface : String) (cases :
   let library ← importModules imports {}
   let mut env ← library.toKernelEnv.replay new
   -- The model may not be defined through the program it describes.
-  let some (.defnInfo _) := new[author]? | fail s!"{author} is not a definition of this run"
-  let mut todo := [author]
-  let mut seen : NameSet := {}
-  while !todo.isEmpty do
-    let n := todo.head!
-    todo := todo.tail
-    if seen.contains n then continue
-    seen := seen.insert n
-    if machine.contains n then
-      fail s!"model {author} depends on {n}, which was generated from the program"
-    if let some ci := new[n]? then todo := ci.getUsedConstantsAsSet.toList ++ todo
+  for r in asked do
+    let author := r.model
+    let some (.defnInfo _) := new[author]? | fail s!"{author} is not a definition of this run"
+    let mut todo := [author]
+    let mut seen : NameSet := {}
+    while !todo.isEmpty do
+      let n := todo.head!
+      todo := todo.tail
+      if seen.contains n then continue
+      seen := seen.insert n
+      if machine.contains n then
+        fail s!"model {author} depends on {n}, which was generated from the program"
+      if let some ci := new[n]? then todo := ci.getUsedConstantsAsSet.toList ++ todo
+  -- Every certificate of the author file is listed in the result, or the run fails.
+  for (n, _) in new do
+    if (n matches .str _ "certified") && !machine.contains n then
+      unless asked.any (fun r => layout ++ r.symbol ++ `certified == n) do
+        fail s!"{n} was not requested"
   -- State the results here, and let the new kernel compare them with the finished proofs.
-  let fn := ns ++ layout ++ symbol
-  checkProjections env fn parsed
-  let cert := layout ++ symbol ++ `certified
-  let model := mkConst author
-  let spec := mkApp3 (mkConst (fn ++ `Spec)) (mkConst (ns ++ `image)) shape model
-  let concrete := cases.map fun c =>
-    let k := ns ++ `Concrete ++ symbol ++ c
-    (k ++ `witnessed, mkApp2 (mkConst (k ++ `Result)) model (mkConst cert))
-  for (proof, type) in (cert, spec) :: concrete do
-    let name := `PageOneAccepted ++ proof
-    match env.addDeclCore 0 0 (.thmDecl { name, levelParams := [], type, value := mkConst proof }) none with
-    | .ok e => env := e
-    | .error _ => fail s!"{proof} does not state the result for {author}"
+  let mut proofs := []
+  let mut certificates := #[]
+  for r in asked do
+    let fn := ns ++ layout ++ r.symbol
+    checkProjections env fn r.interface
+    let cert := layout ++ r.symbol ++ `certified
+    let model := mkConst r.model
+    let spec := mkApp3 (mkConst (fn ++ `Spec)) (mkConst (ns ++ `image)) r.shape model
+    let concrete := r.cases.map fun c =>
+      let k := ns ++ `Concrete ++ r.symbol ++ c
+      (k ++ `witnessed, mkApp2 (mkConst (k ++ `Result)) model (mkConst cert))
+    for (proof, type) in (cert, spec) :: concrete do
+      let name := `PageOneAccepted ++ proof
+      match env.addDeclCore 0 0 (.thmDecl { name, levelParams := [], type, value := mkConst proof }) none with
+      | .ok e => env := e
+      | .error _ => fail s!"{proof} does not state the result for {r.model}"
+    proofs := proofs ++ cert :: concrete.map (·.1)
+    certificates := certificates.push (json% { "theorem": $(cert.toString), "model": $(r.model.toString) })
   -- One walk covers all of them. Every axiom in the union must be allowed.
-  let proofs := cert :: concrete.map (·.1)
   -- The author's unused lemmas are included, so no `sorry` can sit beside a pass.
   let mine := new.fold (init := []) fun l n ci =>
     if machine.contains n || ci.isUnsafe || ci.isPartial then l else n :: l
@@ -586,7 +625,7 @@ unsafe def accept (ns layout symbol author : Name) (interface : String) (cases :
   for x in axioms do
     unless [``propext, ``Classical.choice, ``Quot.sound].contains x do
       fail s!"the certificate, its witnesses or the author file depend on axiom {x}"
-  return .mkObj [("theorem", cert.toString), ("model", author.toString), ("replayed", new.size),
+  return .mkObj [("certificates", toJson certificates), ("replayed", new.size),
     ("theorems", toJson (proofs.map (·.toString))), ("constants", below),
     ("axioms", toJson (axioms.map (·.toString)))]
 
@@ -606,11 +645,10 @@ unsafe def main (args : List String) : IO UInt32 := do
       | .error r => pure (located ctx start.toNat! r)
       | .ok r =>
         let (_, consts) ← constants (ns.toName ++ `Author)
-        usualModel env (.ofList consts.toList) r.model
+        for c in r.certs do usualModel env (.ofList consts.toList) c.model
         pure (text r)
-    | "accept" :: ns :: layout :: symbol :: model :: shape :: cases =>
-      accept ns.toName layout.toName symbol.toName model.toName shape (cases.map String.toName)
-    | _ => fail "usage: syntax FILE START MODULE | model FILE START NAMESPACE | accept NAMESPACE LAYOUT SYMBOL MODEL SHAPE CASE*"
+    | ["accept", ns, layout, request] => accept ns.toName layout.toName request
+    | _ => fail "usage: syntax FILE START MODULE | model FILE START NAMESPACE | accept NAMESPACE LAYOUT REQUEST"
   catch e => pure (json% { failed: $(e.toString) })
   IO.println out.compress
   return if (out.getObjVal? "failed").isOk || (out.getObjVal? "refused").isOk then 1 else 0

@@ -118,7 +118,8 @@ class AcceptTests(unittest.TestCase):
         reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(file), str(offset(source, text)),
                                      READERS.get(form(text), CERTIFY)).stdout)
         check_reading(text, reading)
-        return reading["model"]
+        self.assertEqual(len(reading["models"]), 1)
+        return reading["models"][0]
 
     def compile(self, module, text, *flags):
         file = self.dir / self.NS / (module.replace(".", "/") + ".lean")
@@ -136,8 +137,11 @@ class AcceptTests(unittest.TestCase):
     def accept(self, built, model, shape='["BoundShape.mk", false, 0, ["none"], 0, 0]'):
         self.build(built)
         self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS))
-        return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", "bump", model, shape,
-                                  "scalarCase").stdout)
+        return self.ask("bump", model, shape, "scalarCase")
+
+    def ask(self, symbol, model, shape, *cases):
+        request = json.dumps([dict(symbol=symbol, model=model, shape=json.loads(shape), cases=cases)])
+        return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", request).stdout)
 
     def meaning(self, built, shown=None):
         """Inspect the compiled model. Show the reader another text to test this step alone."""
@@ -147,7 +151,7 @@ class AcceptTests(unittest.TestCase):
         file.write_text(source)
         return decision(self.lean("--run", str(ACCEPT), "model", str(file),
                                   str(offset(source, shown or built)),
-                                  self.NS).stdout)["model"]
+                                  self.NS).stdout)["models"][0]
 
     @unittest.skipUnless((BUILT / "CertiFFI/Card/Entry/CallSafety/ValueLoop.olean").is_file(),
                          "build ValueLoop for the induction test")
@@ -230,8 +234,7 @@ end {kind}Case
         abi = value_loop.interfaces(text)[1]["count"]
         shape = json.dumps(matrix.declared_shape(abi))
         def check(desc, *cases):
-            return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo",
-                                      "count", "answer", desc, *cases).stdout)
+            return self.ask("count", "answer", desc, *cases)
         cases = ("zeroCase", "scalarCase")
         self.assertEqual(len(check(shape, *cases)["theorems"]), 3)
         for bad in (shape.replace("64, 0", "32, 0"), shape.replace("64, 0", "64, 1")):
@@ -454,17 +457,15 @@ abbrev Row.recordABI : Nat × List CertiFFI.Card.Entry.CallSafety.Certify.Record
   (8, [⟨"tag", "U32", 0⟩, ⟨"weight", "U32", 4⟩])""")
                 self.compile("Author", source)
                 self.compile("Gen.Witnesses", f"import {self.NS}.Author")
-                answer = self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", "bump",
-                                   "zeroFold", shape).stdout
                 if swap == "neither":
-                    self.assertEqual(decision(answer)["model"], "zeroFold")
+                    self.assertEqual(self.ask("bump", "zeroFold", shape)["certificates"][0]["model"], "zeroFold")
                 else:
                     with self.assertRaisesRegex(ValueError, "is not projection 0"):
-                        decision(answer)
+                        self.ask("bump", "zeroFold", shape)
 
     def test_accept(self):
         report = self.accept(HEAD + ONE + cert("plusOne"), "plusOne")
-        self.assertEqual(report["model"], "plusOne")
+        self.assertEqual(report["certificates"], [{"theorem": "Demo.bump.certified", "model": "plusOne"}])
         self.assertEqual(set(report["theorems"]), {"Demo.bump.certified",
                                                  "Stand.Concrete.bump.scalarCase.witnessed"})
 
@@ -517,6 +518,92 @@ abbrev Row.recordABI : Nat × List CertiFFI.Card.Entry.CallSafety.Certify.Record
     def test_model_from_the_program(self):
         with self.assertRaisesRegex(ValueError, "depends on Stand.Demo.bump.scalarValue"):
             self.accept(WRAPPED, "mine")
+
+    # Two functions. The caller's goal shows the callee as the model of its certificate.
+    SCORE = """import {ns}.Gen.Paths
+import CertiFFI.Card.Entry.CallSafety.Certify
+namespace {ns}
+open CertiFFI.Card.Entry.CallSafety
+structure Image where
+  bumpPC : Nat
+def image : Image := ⟨256⟩
+""" + "".join(f"""namespace Demo.{fn}
+def abi : Certify.Shape := ⟨0, none, 0, 0⟩
+def Spec (_img : Image) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64) : Prop :=
+  shape = abi ∧ ∀ x, {value} = f x
+theorem prove (img : Image) (shape : Certify.Shape) (f : BitVec 64 → BitVec 64)
+    (fit : shape = abi) (value : ∀ x, {value} = f x) : Spec img shape f := ⟨fit, value⟩
+end Demo.{fn}
+""" for fn, value in (("bump", "Demo.bump.scalarValue x"),
+                      ("score", "Demo.bump.scalarValue x + x"))) + "end {ns}\n"
+    PAIR = (HEAD + ONE + "certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi\n  models plusOne by\n    rfl\n"
+            "def twice (x : U) := plusOne x + x\n"
+            "certify Demo.score (x : U @ x0) returns x0 frame 0 keeps abi\n  models twice by\n    rfl\n")
+
+    def pair(self, text):
+        for module, body in (("Gen.Paths", PATHS), ("Gen.Image", self.SCORE)):
+            self.compile(module, body.format(ns=self.NS))
+        self.compile("Author", author(text, self.NS, 2)[0])
+        self.compile("Gen.Witnesses", f"import {self.NS}.Author\n")
+
+    def several(self, *asked):
+        shape = ["BoundShape.mk", False, 0, ["none"], 0, 0]
+        request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[]) for fn, model in asked])
+        return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", request).stdout)
+
+    def test_several_certificates(self):
+        self.pair(self.PAIR)
+        both = ("bump", "plusOne"), ("score", "twice")
+        self.assertEqual(self.several(*both)["certificates"], [
+            {"theorem": f"Demo.{fn}.certified", "model": model} for fn, model in both])
+        for asked, reason in (
+                (both[1:], "Demo.bump.certified was not requested"),
+                (both[:1], "Demo.score.certified was not requested"),
+                ((*both, both[0]), "requested twice"), ((), "no certificate requested"),
+                ((("bump", "twice"), both[1]), "bump.certified does not state the result for twice"),
+                ((both[0], ("score", "plusOne")), "score.certified does not state the result for plusOne"),
+                ((*both, ("other", "twice")), "other")):
+            with self.subTest(asked), self.assertRaises((ValueError, RuntimeError)) as caught:
+                self.several(*asked)
+            self.assertIn(reason, str(caught.exception))
+
+    def test_names_ending_in_a_number(self):
+        # Lean makes such names itself. The search for other certificates must pass over them.
+        self.pair(self.PAIR)
+        self.compile("Author", author(self.PAIR, self.NS, 2)[0] + """
+open Lean in
+run_cmd Elab.Command.liftCoreM do
+  addDecl (.defnDecl { name := .num `extra 1, levelParams := [], type := mkConst ``Nat,
+                       value := mkNatLit 0, hints := .abbrev, safety := .safe })
+""")
+        both = ("bump", "plusOne"), ("score", "twice")
+        self.assertEqual(len(self.several(*both)["certificates"]), 2)
+        shape = ["BoundShape.mk", False, 0, ["none"], 0, 0]
+        request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[]) for fn, model in both])
+        self.assertNotIn("PANIC", self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", request).stdout)
+
+    def test_reads_several(self):
+        file = self.dir / "read.lean"
+
+        def read(text, attempt=2):
+            source = author(text, self.NS, attempt)[0]
+            file.write_text(source)
+            reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(file), str(offset(source, text)),
+                                         CERTIFY).stdout)
+            check_reading(text, reading)
+            return reading["models"]
+        first = self.PAIR.replace(" by\n    rfl", "")
+        self.assertEqual(read(self.PAIR), ["plusOne", "twice"])
+        self.assertEqual(read(first, 1), ["plusOne", "twice"])
+        # A refusal after the first declaration still names the author's own line.
+        with self.assertRaisesRegex(ValueError, "line 6: 'axiom'"):
+            read(first.replace("def twice", "axiom a : False\ndef twice"), 1)
+        # Lean refuses a repeated symbol by itself, also when the text search is skipped.
+        again = self.PAIR.replace("Demo.score", "Demo.bump")
+        file.write_text("import Lean\nopen Lean\nopen scoped " + CERTIFY.replace(".", ".") + "\n" + again)
+        with self.assertRaisesRegex(ValueError, "a second certify line for Demo.bump"):
+            decision(self.lean("--run", str(ACCEPT), "syntax", str(file),
+                               str(file.read_text().encode().index(b"abbrev U")), CERTIFY).stdout)
 
 
 if __name__ == "__main__":

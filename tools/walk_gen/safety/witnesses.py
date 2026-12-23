@@ -105,7 +105,7 @@ def _examples(abi, first=128):
         yield reg, value if bits == 64 else (1 << 63) + value, value
 
 
-def _inputs(pc, abi, data, stack=None, *, first=128):
+def _inputs(pc, abi, data, stack=None, reaches=(), *, first=128):
     array = abi.length is not None
     regs = "(Vector.replicate 31 0)"
     assignments = [(abi.input, data, None)] if array else _examples(abi, first)
@@ -117,22 +117,32 @@ def _inputs(pc, abi, data, stack=None, *, first=128):
         bound = f"({data} + {abi.width} * n)" if abi.end else "n"
         regs = f"({regs}.setIfInBounds {abi.length} (BitVec.ofNat 64 {bound}))"
     if stack is None:
-        return _entry(pc, regs, array)
-    text = (stack.env(abi.frame) + "\n" if first == 128 else "") + _entry(pc, regs, array, sp=stack.sp)
+        return _entry(pc, regs, array, reaches=reaches)
+    text = ((stack.env(abi.frame) + "\n" if first == 128 else "")
+            + _entry(pc, regs, array, sp=stack.sp, reaches=reaches))
     return text + ("\n" + stack.grant(pc, abi.frame, array) if abi.frame else "")
 
 
-def _entry(pc, regs, array, *, sp=0x2000):
+def _loaded(reaches):
+    """The code of the function, and with calls that of every function it reaches."""
+    def links(prefix):
+        return f"""(Platform.Linked.links (bytes := page) (sites := sites)
+    (pc := {prefix}site image) (words := {prefix}listing.words) (count := {prefix}listing.count) (ret := stopPC)
+    (by decide +kernel))"""
+    if not reaches:
+        return f"theorem loadedHere : Loaded image accessPlan machine :=\n  loaded {links('')}"
+    return ("theorem loadedHere : Linked image jointPlan machine :=\n  linked "
+            + "\n    ".join(links(p) for p in ("", *(name + "." for name in reaches))))
+
+
+def _entry(pc, regs, array, *, sp=0x2000, reaches=()):
     binder, arg = (" (n : Nat)", " n") if array else ("", "")
     return f"""abbrev args{binder} : SynCore.Input :=
   ⟨page, {regs}.setIfInBounds 30 stopPC, {sp:#x}, false⟩
 
 abbrev start{binder} := @Platform.Linked.state (args{arg}) mapping {pc}#64
 
-theorem loadedHere : Loaded image accessPlan machine :=
-  loaded (Platform.Linked.links (bytes := page) (sites := sites)
-    (pc := site image) (words := listing.words) (count := listing.count) (ret := stopPC)
-    (by decide +kernel))
+{_loaded(reaches)}
 
 theorem entered{binder} : At machine (site image 0) (start{arg}) :=
   Platform.Linked.initialAt (d := args{arg}) (i := {pc}) rfl checked (by decide +kernel)
@@ -154,7 +164,7 @@ theorem oneInput : Input (start 1) [7] := by
 """
 
 
-def _run(cert, kind, abi, branched=False, stack=None, *, pc=None):
+def _run(cert, kind, abi, branched=False, stack=None, plan="accessPlan", *, pc=None):
     """A framed scalar takes the stack grant and SP bounds right after entry,
     and records its accesses in the frame."""
     inputs = ""
@@ -183,12 +193,12 @@ def _run(cert, kind, abi, branched=False, stack=None, *, pc=None):
 
 {inputs}def Result {{model : {domain}}} (_ : Spec image abi model) : Prop :=
   ∃ dst, Run machine {cost} {state} dst ∧
-    Recorded accessPlan machine {scope} {cost} {state} dst ∧
+    Recorded {plan} machine {scope} {cost} {state} dst ∧
     dst.regs._PC = machine.ret ∧ Done {state} (model {arg}) dst
 
 theorem concrete_run {{model : {domain}}} (h : Spec image abi model) :
     Result h :=
-  h.2 accessPlan machine {state}{xs} loadedHere {safe}
+  h.2 {plan} machine {state}{xs} loadedHere {safe}
     (Platform.Linked.det checked) {entry} {grant}stopLow rfl
 
 theorem witnessed : Result {cert} := concrete_run {cert}
@@ -197,20 +207,33 @@ end {kind}Case
 """
 
 
-def _function(fn, abi, namespace, layout, data, author_namespace, stack=None):
+def _reached(fn, functions):
+    """All functions below this one, callees first."""
+    found = []
+    for call in fn.calls:
+        for name in (*_reached(functions[call.callee], functions), call.callee):
+            if name not in found:
+                found.append(name)
+    return tuple(found)
+
+
+def _function(fn, abi, namespace, layout, data, author_namespace, functions, stack=None):
     name = f"{layout}.{fn.name}"
     prefix = author_namespace + "." if author_namespace else ""
     cert = f"_root_.{prefix}{name}.certified"
     from .value_loop import ValueInterface
     if isinstance(abi, ValueInterface):
         return _value_function(fn, abi, namespace, name, cert, data)
+    reaches = _reached(fn, functions)
     pieces = [f"namespace {fn.name}\nopen _root_.{namespace}.{name}\n",
-              _inputs(fn.pc, abi, data, stack)]
+              _inputs(fn.pc, abi, data, stack, [f"_root_.{namespace}.{layout}.{n}" for n in reaches])]
     if abi.length is not None:
         pieces.append(_array(fn.pc, data, abi.width))
     kinds = local_dispatch.witness_kinds(fn.rows, abi) if abi.length is None else ("empty", "one")
-    branched = abi.length is None and any(r.tag in ("condBranch", "cbz", "cbnz") for r in fn.rows)
-    pieces.extend(_run(cert, kind, abi, branched, stack, pc=fn.pc) for kind in kinds)
+    branched = abi.length is None and any(r.tag in ("condBranch", "cbz", "cbnz")
+                                                 for f in (fn, *(functions[n] for n in reaches)) for r in f.rows)
+    plan = "jointPlan" if reaches else "accessPlan"
+    pieces.extend(_run(cert, kind, abi, branched, stack, plan, pc=fn.pc) for kind in kinds)
     pieces.append(f"end {fn.name}\n")
     return "\n".join(pieces)
 
@@ -238,7 +261,7 @@ def emit_witnesses(functions: dict[str, Function], interfaces: dict[str, Interfa
     stack = stack_witness.place(sites, data, stop, size) if size else None
     common = (_shared(sites, chunks, data, stop) if stack is None else
               _payload(sites, chunks, data) + stack.shared())
-    proofs = "\n".join(_function(fn, interfaces[k], namespace, layout, data, author_namespace, stack)
+    proofs = "\n".join(_function(fn, interfaces[k], namespace, layout, data, author_namespace, functions, stack)
                        for k, fn in functions.items())
     return f"""namespace {namespace}.Concrete
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety

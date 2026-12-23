@@ -342,7 +342,8 @@ def missing(modules, name, text):
 
 def message(kind, values=False):
     return matrix.summary(dict(stage="complete", status="pass", layout="Demo", symbol="f", abi=kind,
-                               value_array=values, accepted={"model": "f"}))
+                               value_array=values, accepted={
+                                   "certificates": [{"theorem": "Demo.f.certified", "model": "f"}]}))
 
 
 def generate(header, ops):

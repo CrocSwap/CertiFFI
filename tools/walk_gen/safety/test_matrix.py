@@ -47,7 +47,7 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
                 text += "  loop xs.prefix p => total p\n"
             text += "  models total\n"
             source, layout, name, arr = author(text, "Test", 1)
-            self.assertEqual((layout, name, arr), ("Demo", "a", array))
+            self.assertEqual((layout, name, arr), ("Demo", ("a",), array))
             self.assertIn(text, source)
             self.assertEqual("scalarValue" in source, not array)
             self.assertEqual("by all_goals first | rfl | " in source, array)
@@ -172,7 +172,7 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
             self.assertIn("cannot fix", summary(report))
         for abi in ("array", "scalar"):
             text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test", abi=abi,
-                                accepted={"model": "f"}))
+                                accepted={"certificates": [{"theorem": "Unit.test.certified", "model": "f"}]}))
             for fragment in ("Unit.test.certified", "there is a run", "Safe", "CodeDet",
                              "X30", "2^55", "Concrete witnesses", "Model: f"):
                 self.assertIn(fragment, text)
@@ -188,9 +188,40 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
             self.assertIn("No device memory may be mapped anywhere in the program's address range, even if the "
                           "program has no permission to access it or the function does not use it.", text)
 
+    def test_summary_names_the_code_of_callees(self):
+        report = dict(stage="complete", status="pass", abi="scalar", accepted={
+            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fg"]})
+        self.assertNotIn("function it reaches", summary(report))
+        self.assertIn("includes the code of every function it reaches", summary({**report, "calls": True}))
+
+    def test_summary_names_scalar_and_array_witnesses(self):
+        report = dict(stage="complete", status="pass", abi="array", scalar_functions=["f"], accepted={
+            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fg"]})
+        self.assertIn("singleton arrays, and one input of each scalar function", summary(report))
+        self.assertIn("array must be readable", summary(report))
+        self.assertNotIn("scalar", summary({**report, "scalar_functions": []}))
+
+    def test_summary_names_every_frame(self):
+        one = dict(stage="complete", status="pass", abi="scalar", frames={"f": 16}, lookups=["f"], accepted={
+            "certificates": [{"theorem": "Demo.f.certified", "model": "f"}]})
+        text = summary(one)
+        self.assertIn(" The 16 bytes below SP must be readable and writable", text)
+        self.assertIn("checked for two scalar inputs, one for each stack slot.", text)
+        self.assertEqual(text.count("page tables that EL0 cannot read"), 1)
+        several = one | dict(abi="array", scalar_functions=["f", "g"], frames={"f": 16, "g": 32}, accepted={
+            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fgh"]})
+        text = summary(several)
+        # A later function without a frame must not hide the conditions of an earlier one.
+        self.assertIn(" For f, the 16 bytes below SP must be", text)
+        self.assertIn(" For g, the 32 bytes below SP must be", text)
+        self.assertIn("at least 32 and at most 2^55", text)
+        self.assertIn("array must be readable", text)
+        self.assertIn("one input of each scalar function, and a second input of f so that both", text)
+        self.assertNotIn("below SP", summary(several | dict(frames={})))
+
     def test_value_loop_summary(self):
         text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test",
-                            abi="values", accepted={"model": "f"}))
+                            abi="values", accepted={"certificates": [{"theorem": "Demo.f.certified", "model": "f"}]}))
         self.assertIn("Run and Recorded share a step count", text)
         self.assertIn("no formula or timing guarantee", text)
 
@@ -206,11 +237,55 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
         text = ("layout Demo from image using AAPCS64\n"
                 "certify Demo.a (x : U @ x0) returns x0 frame 0 keeps abi\n  models f\n")
         reading = {"layout": "layoutDemofromimageusingAAPCS64",
-                   "certify": "certifyDemo.a(x:U@x0)returnsx0frame0keepsabi"}
+                   "certify": ["certifyDemo.a(x:U@x0)returnsx0frame0keepsabi"], "models": ["f"]}
         check_reading(text, reading)
-        for key in reading:
+        for key, other in (("layout", "other"), ("certify", ["other"])):
             with self.assertRaisesRegex(ValueError, f"different {key} line"):
-                check_reading(text, {**reading, key: "other"})
+                check_reading(text, {**reading, key: other})
+        with self.assertRaisesRegex(ValueError, "2 certify lines instead of 1"):
+            check_reading(text, {**reading, "certify": reading["certify"] * 2})
+
+    TWO = ("layout Demo from image using AAPCS64\ndef f (x : U) := x\n"
+           "certify Demo.a (x : U @ x0) returns x0 frame 0 keeps abi\n  models f{0}\n"
+           "def g (x : U) := f x\n"
+           "certify Demo.b (y : U32 @ x1) returns x0 frame 0 keeps abi\n  models g{0}\n")
+
+    def test_several_declarations(self):
+        text = self.TWO.format("")
+        source, layout, names, arr = author(text, "Test", 1)
+        self.assertEqual((layout, names, arr), ("Demo", ("a", "b"), False))
+        # Each declaration gets its own tactic, and no line of the author moves.
+        start = source.index("layout Demo")
+        self.assertEqual(matrix.offset(source, text), len(source[:start].encode()))
+        shown = source[start:].splitlines()
+        for ours, line in zip(text.splitlines(), shown):
+            self.assertTrue(line.startswith(ours), line)
+        self.assertIn("unfold Demo.a.scalarValue", shown[3])
+        self.assertNotIn("Demo.b.", shown[3])
+        self.assertNotIn("Demo.a.", "".join(shown[7:]))
+        self.assertIn("generalize BitVec.setWidth 32 y = y", source)
+        proved = self.TWO.format(" by\n    rfl")
+        self.assertTrue(author(proved, "Test", 2)[0].endswith(proved))
+        for attempt, bad in ((2, text), (1, proved), (2, proved.replace("models g by", "models g"))):
+            with self.subTest(attempt), self.assertRaises(ValueError):
+                author(bad, "Test", attempt)
+        with self.assertRaisesRegex(ValueError, "pass 1 ends at models NAME"):
+            author(text + "def later := 0\n", "Test", 1)
+        author(text + "-- a closing comment\n", "Test", 1)
+        with self.assertRaisesRegex(ValueError, "duplicate certification of a"):
+            author(text.replace("Demo.b", "Demo.a"), "Test", 1)
+        search = "certify Demo.b (xs : roArray U @ x0 length x1) returns x0 frame 0 keeps abi\n  models g\n"
+        with self.assertRaisesRegex(ValueError, "several certify lines are supported for"):
+            author(text[:text.index("certify Demo.b")] + search, "Test", 1)
+
+    def test_every_declaration_is_compared(self):
+        text = self.TWO.format("")
+        lines = ["certifyDemo.a(x:U@x0)returnsx0frame0keepsabi", "certifyDemo.b(y:U32@x1)returnsx0frame0keepsabi"]
+        reading = {"layout": "layoutDemofromimageusingAAPCS64", "certify": lines, "models": ["f", "g"]}
+        check_reading(text, reading)
+        for bad in (lines[:1], lines[::-1], [lines[0], lines[1].replace("x1", "x2")]):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                check_reading(text, {**reading, "certify": bad, "models": ["f", "g"][:len(bad)]})
 
     def test_active_run_is_untouched(self):
         with TemporaryDirectory() as tmp:
@@ -282,10 +357,11 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
                     name = "WriteShape.mk"
                 self.assertEqual(declared_shape(abi), [name, ["list", "Arg", *args], result, *relation, 0])
                 line = "".join(f"certify Demo.a {header} frame 0 keeps abi".split())
-                check_reading(text, {"layout": "layoutDemofromimageusingAAPCS64", "certify": line})
+                check_reading(text, {"layout": "layoutDemofromimageusingAAPCS64", "certify": [line], "models": ["f"]})
                 with self.assertRaises(ValueError):
                     check_reading(text, {"layout": "layoutDemofromimageusingAAPCS64",
-                                         "certify": line.replace("x2", "x4").replace("x3", "x4")})
+                                         "certify": [line.replace("x2", "x4").replace("x3", "x4")],
+                                         "models": ["f"]})
         scalar = "layout Demo from image using AAPCS64\ncertify Demo.a (x : U @ x2) {}returns x1 frame 0 keeps abi\n  models f\n"
         for more, shape in (("", ["BoundShape.mk", False, 2, ["none"], 1, 0]),
                             ("(y : U @ x0) ", ["MultiShape.mk", ["list", "Nat", 2, 0], 1, 0])):
