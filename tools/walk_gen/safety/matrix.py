@@ -36,7 +36,11 @@ def author(text, ns, attempt):
     require(len(interfaces) == 1, "declare exactly one function")
     name, = interfaces
     arr = kind is not None or interfaces[name].length is not None
-    rendered = f"import {ns}.Gen.Image\nopen CertiFFI {ns}\nopen scoped CertiFFI.Card.Entry.CallSafety.Certify\n" + text
+    rendered = f"import {ns}.Gen.Image\nopen CertiFFI {ns}\nopen scoped CertiFFI.Card.Entry.CallSafety.Certify\n"
+    if kind == "fixed" and attempt == 1:
+        # Match the generated module's budget for simplifying the four full expressions.
+        rendered += "set_option maxHeartbeats 2000000\n"
+    rendered += text
     masked = typed_spec._headers(text).rstrip()
     require(re.search(rf"(?m)^[ \t]*layout[ \t]+{re.escape(layout)}[ \t]+from[ \t]+"
                       rf"(?:{re.escape(ns)}\.)?image[ \t]+using[ \t]+AAPCS64[ \t]*\r?$", masked),
