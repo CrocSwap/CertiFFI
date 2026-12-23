@@ -28,6 +28,8 @@ def emit(caller, plan, *, replay=None):
     blocks = f"{PROGRAM.gen}.{name}Blocks"
     dep = prologue(spec)
     opens = ""
+    extra = f" ∧ Run E {word} s u" if at_loop else ""
+    witness = ", run" if at_loop else ""
     proof = f"""  obtain ⟨u, _, cur, snap, log, fill⟩ :=
     {entry}.prefix0 (plan := EnvelopePlan.access c) h (Shared.base {listing})
       good det ({entry}.Live.code code) initial.cursor
@@ -55,7 +57,7 @@ open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
   let V := el0ReadByte? (seeReset s)
 {body}  have fill : Standalone.Filled P t.V := by
 {fill}    exact h.memory.present
-  exact ⟨u, ⟨record.run, cur, snap⟩, record, h.memory.atSnapshot snap fill⟩"""
+  exact ⟨u, ⟨record.run, cur, snap⟩, record, h.memory.atSnapshot snap fill{witness}⟩"""
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import {ns}.Start{caller}
@@ -83,7 +85,7 @@ theorem prefix{caller} {{c : CT0Route.Context}} (hc : c.base = Shared.base)
     (code : Standalone.LinkedCode E)
     (initial : Prefix E 0 (locate {caller} + BitVec.ofNat 64 (4 * 0)) s (Entries.initialSnap s) s) :
     ∃ u, Prefix E {word} (locate {caller} + BitVec.ofNat 64 (4 * {word})) s (snapshot{caller} s) u ∧
-      Recorded (EnvelopePlan.access c) E P {word} s u ∧ Standalone.Mapped P u := by
+      Recorded (EnvelopePlan.access c) E P {word} s u ∧ Standalone.Mapped P u{extra} := by
   have placement := placed{caller} hc Shared.args
 {proof}
 

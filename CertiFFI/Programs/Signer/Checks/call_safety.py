@@ -205,6 +205,7 @@ def sources(functions, specs, census, first_row):
     import call_rows
     import call_ready
     import call_visit
+    import call_read
     import call_interior
     import call_guard
     from call_replay import replay
@@ -255,6 +256,8 @@ def sources(functions, specs, census, first_row):
             continue
         add(f"Ready{c}", call_ready.emit(c, data, rows[c, word]))
         add(f"Visit{c}_{word}", call_visit.emit(rows[c, word], schedules, specs))
+        if call_visit.leaf_mode(schedules[specs[rows[c, word]["target"]].symbol]) == "bytes":
+            add(f"Read{c}_{word}", call_read.emit(rows[c, word], specs, interior=False))
         regs = call_interior.residuals(data, rows, c)
         for index, block in enumerate(plan.blocks[1:], 1):
             nxt = block.end
@@ -272,6 +275,8 @@ def sources(functions, specs, census, first_row):
                 print(f"open visit {c}/{nxt}: needs a different child contract", file=sys.stderr)
                 break
             add(f"Visit{c}_{nxt}", call_visit.emit(row, schedules, specs, interior=True))
+            if call_visit.leaf_mode(schedules[target.symbol]) == "bytes":
+                add(f"Read{c}_{nxt}", call_read.emit(row, specs, interior=True))
             word = nxt
     return files
 
