@@ -8,7 +8,7 @@ from .test_local_values import program, loop, MASK, LOAD, STORE
 
 
 def header(**kwargs):
-    fields = dict(inputs=(0, 1), result=0, length=None, frame=16,
+    fields = dict(input=0, inputs=(0, 1), result=0, length=None, frame=16,
                   input_bits=(64, 64), result_bits=64, scalar_inputs={0: "x0", 1: "x1"})
     return SimpleNamespace(**(fields | kwargs))
 
@@ -28,6 +28,13 @@ class LocalDispatchTests(unittest.TestCase):
                     header(inputs=(1, 0)), header(input_bits=(64, 32)), header(result_bits=32)]:
             with self.assertRaises(Gap):
                 local_dispatch.plan(rows, bad)
+
+    def test_frame_size_message(self):
+        from . import certification
+        rows, _ = program(*loop(), MASK, LOAD)
+        for size in (0, 32):
+            with self.assertRaisesRegex(Gap, f"uses 16 bytes below SP, the header says {size}. Write frame 16"):
+                certification.plan(SimpleNamespace(rows=tuple(rows)), header(frame=size))
 
     def test_different_store(self):
         rows, _ = program(*loop((*STORE[:-1], 2)), MASK, LOAD)

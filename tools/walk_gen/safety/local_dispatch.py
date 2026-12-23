@@ -2,8 +2,8 @@
 """Bind the checked two-word fill/read schedule to a scalar header."""
 from . import local_run
 from .compose import Gap, compose
-from .frame import infer
 from .local_array import index_bound
+from .scalar_frame import check_size
 from .typed_spec import BranchCost
 
 COST = BranchCost("", "14")
@@ -20,7 +20,7 @@ def matches(rows):
 
 def selects(rows, interface):
     """Only this exact listing leaves the common scalar path."""
-    return bool(getattr(interface, "frame", 0)) and interface.length is None and matches(rows)
+    return getattr(interface, "length", 0) is None and matches(rows)
 
 
 def plan(rows, interface):
@@ -31,7 +31,7 @@ def plan(rows, interface):
             or interface.result != 0 or interface.input_bits != (64, 64)
             or interface.result_bits != 64):
         raise Gap(0, "local", "binding", "expected two 64-bit inputs x0 x1 and result x0")
-    infer(rows, interface.frame, index_bound=index_bound)
+    check_size(rows, interface.frame, index_bound=index_bound)
     return compose(rows, inputs={**interface.scalar_inputs, 31: "sp"}, local_read=7)
 
 

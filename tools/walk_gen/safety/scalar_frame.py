@@ -32,10 +32,10 @@ def entry(reg):
     return f"s.regs.gpr[{reg}]"
 
 
-def check_size(rows, declared):
+def check_size(rows, declared, *, index_bound=None):
     """Report the full size, whatever number the header gives."""
     try:
-        size = infer(rows).size
+        size = infer(rows, index_bound=index_bound).size
     except Gap:
         if declared:
             raise
