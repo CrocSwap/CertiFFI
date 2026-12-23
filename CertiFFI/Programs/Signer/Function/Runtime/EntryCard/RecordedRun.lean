@@ -201,7 +201,8 @@ theorem comparatorFetches {e : LArgs} (x : XL r e k s) (core : OnCore s)
   have cover : Coverage r.main (SignerFootprint r) cfg k s e.ret := by
     apply x.coverageOfFull
     intro q w ev row _ pre l u valid clean start el
-    obtain ⟨off,out⟩ := liveForm (tid := r.tidOf r.main) ev row chip pre.1 l u valid.1 clean start el
+    obtain ⟨off,out⟩ :=
+      liveForm (tid := r.tidOf r.main) ev row chip pre.1 l u valid.1 clean start el
     have got : NoResidual.AtFetch p.pre := by
       rcases valid.2 with at_ | got
       · rcases clean with same | got
