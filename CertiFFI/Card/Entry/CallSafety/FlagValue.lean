@@ -153,15 +153,16 @@ theorem setBit (wide : Bool) (cond fl : BitVec 4) :
 
 theorem logicalZero {w : Nat} (a : BitVec w) :
     condHolds 0#4 (logical a) = (a == 0) := by
-  change ((logical a).extractLsb' 2 1 == 1#1) = _
-  rw [logical, LogicalImm.flags, BitVec.extractLsb'_append_eq_of_le (by decide),
-    BitVec.extractLsb'_append_eq_right]
+  -- Expose Z directly so no equation lemma for the flag packer is generated.
+  let n := BitVec.setWidth 1 (Sail.BitVec.join1 [Sail.BitVec.access a (Sail.Int.toNatChecked (↑w - 1))])
+  change (((n +++ (if ArmFull.Functions.IsZero a then 1#1 else 0#1)) +++ 0#2).extractLsb' 2 1 == 1#1) = _
+  rw [BitVec.extractLsb'_append_eq_of_le (by decide), BitVec.extractLsb'_append_eq_right]
   have z : ArmFull.Functions.IsZero a = (a == 0) := by
     unfold ArmFull.Functions.IsZero
     apply congrArg (fun b => a == b)
     apply BitVec.eq_of_toNat_eq
     simp [Sail.BitVec.castWidth, Sail.BitVec.length]
-  rw [ArmFull.Functions.IsZeroBit, z]
+  rw [z]
   cases (a == 0) <;> rfl
 
 end CertiFFI.Card.Entry.CallSafety.FlagValue
