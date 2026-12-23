@@ -207,11 +207,8 @@ def equations():
             chain = cv.producer(1, r, raw, before)
             for cond in (0, 1, 2, 3, 4, 5, 10, 11, 14):
                 prop, proof = chain.condition(cond)
-                pair = "adc" if add == "addsShift" else "sbc"
-                need, ready = before.condition(2 if pair == "adc" else 3)
                 expr, _ = flag_value.nzcv(1, r, "g", raw, flags=start)
-                lines.append(f"example : condHolds {cond}#4 {expr} = decide ({prop}) := by\n"
-                             f"  rw [CompareValue.{pair}{'X' if sf else 'W'} g[3] g[4] ({ready})]\n  exact {proof}")
+                lines.append(f"example : condHolds {cond}#4 {expr} = decide ({prop}) := {proof}")
     return "\n".join(lines) + "\n"
 
 

@@ -74,6 +74,7 @@ class Flags:
     b: str = ""
     carry: str = ""
     negated: str = ""
+    link: str = ""
 
     def condition(self, cond):
         """The proposition and a proof that the condition code decides it."""
@@ -90,11 +91,15 @@ class Flags:
             return prop, (f"(congrArg (condHolds {cond}#4) (CompareValue.negate {hw} {self.a} {self.b} "
                           f"{self.negated} (by decide))).trans "
                           f"(CompareValue.sub_{name} {hw} {self.a} {self.negated})")
-        q = f"(if {self.carry} then 1 else 0)"
+        one = "(1 : Int)" if name in ("ge", "lt") else "1"
+        q = f"(if {self.carry} then {one} else 0)"
         prop = _state(form, a=self.a, b=self.b, q=q, w=64 if self.wide else 32)
         args = {"and": self.a, "adc": f"{self.a} {self.b} ({self.carry})",
                 "sbc": f"{self.a} {self.b} ({self.carry})"}.get(self.kind, f"{self.a} {self.b}")
-        return prop, f"CompareValue.{self.kind}_{name} {hw} {args}"
+        proof = f"CompareValue.{self.kind}_{name} {hw} {args}"
+        if self.link:
+            proof = f"(congrArg (condHolds {cond}#4) ({self.link})).trans ({proof})"
+        return prop, proof
 
 
 @dataclass(frozen=True)
@@ -131,6 +136,10 @@ def _add_sub(i, row, sub, sf, a, b, constant=None, compare=False):
     return Flags(i, row.tag, "sub" if sub else "add", bool(sf), a, b, negated=negated)
 
 
+def _full(values, r):
+    return "0#64" if r == 31 else values[r]
+
+
 def producer(i, row, values, before=None):
     """Remember the operands of an instruction that writes NZCV."""
     t, f = row.tag, row.fields
@@ -156,8 +165,10 @@ def producer(i, row, values, before=None):
                      f"({sv._read(values, rn, sf)} &&& {_constant(sv.mask_value(sf, n, r, s), sf)})")
     if t in ("adcs", "sbcs"):
         _, rm, rn, _ = f
-        p, _ = before.condition(3 if t == "sbcs" else 2)
-        return Flags(i, t, t[:3], bool(sf), sv._read(values, rn, sf), sv._read(values, rm, sf), p)
+        p, ready = before.condition(3 if t == "sbcs" else 2)
+        a, b = (_full(values, r) for r in (rn, rm))
+        return Flags(i, t, t[:3], bool(sf), sv._read(values, rn, sf), sv._read(values, rm, sf), p,
+                     link=f"congrArg Prod.snd (CompareValue.{t[:3]}{'X' if sf else 'W'} {a} {b} ({ready}))")
     if t in ("ccmpImm", "ccmnImm", "ccmpReg"):
         _, rhs, cond, rn, nzcv = f
         imm = None if t == "ccmpReg" else rhs
@@ -192,16 +203,13 @@ def use(i, row, values, before):
     sf = f[0]
     size = "X" if sf else "W"
 
-    def full(r):
-        return "0#64" if r == 31 else values[r]
-
     if t in CARRIES:
         _, rm, rn, _ = f
         cond, op = (3, "-") if t.startswith("sbc") else (2, "+")
         prop, proof = before.condition(cond)
         expr = f"{sv._read(values, rn, sf)} {op} {sv._read(values, rm, sf)} {op} (if {prop} then 1 else 0)"
         return Use(sv._extend(sf, expr), cond, prop, proof,
-                   f"congrArg Prod.fst (CompareValue.{t[:3]}{size} {full(rn)} {full(rm)} {{test}})")
+                   f"congrArg Prod.fst (CompareValue.{t[:3]}{size} {_full(values, rn)} {_full(values, rm)} {{test}})")
     if t not in _ELSE:
         raise Gap(i, t, "condition", "no value form of this use of NZCV")
     _, rm, cond, rn, _ = f
@@ -215,11 +223,11 @@ def use(i, row, values, before):
         a = sv._read(values, rn, sf)
         return Use(sv._extend(sf, f"if {prop} then {_ELSE[t].format(b=a)} else {a}"),
                    cond ^ 1, prop, proof,
-                   f"CompareValue.{_ALIAS[t]}{size} {{test}} (by decide) {full(rn)}")
+                   f"CompareValue.{_ALIAS[t]}{size} {{test}} (by decide) {_full(values, rn)}")
     prop, proof = before.condition(cond)
     a, b = sv._read(values, rn, sf), sv._read(values, rm, sf)
     other = _ELSE[t].format(b=b)
     if rm == 31:
         other = _constant({"csel": 0, "csinc": 1, "csinv": -1, "csneg": 0}[t], sf)
     return Use(sv._extend(sf, f"if {prop} then {a} else {other}"), cond, prop, proof,
-               f"CompareValue.{t}{size} {{test}} {full(rn)} {full(rm)}")
+               f"CompareValue.{t}{size} {{test}} {_full(values, rn)} {_full(values, rm)}")
