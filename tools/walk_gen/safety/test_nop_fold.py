@@ -52,7 +52,7 @@ class NopFoldTests(unittest.TestCase):
         p = compose(rows, inputs={0: "ptr", 1: "n"}, count_reg=1)
         self.assertEqual((p.skeleton.comparison, p.skeleton.test), (8, 10))
         plan = analyze(p, Interface(0, 0, 1))
-        self.assertEqual(plan.update("a", "x"), "(if !((x) == 0#64) then (a) else ((a) + 1#64))")
-        self.assertIn("have pred7", emit(plan))
+        self.assertEqual(plan.update("a", "x"), "(if x = 0#64 then a + 1 else a)")
+        self.assertIn("have test7 : condHolds 0#4", emit(plan))
         self.assertEqual({edge.kind: edge.cost for edge in p.paths},
                          {"skip": 4, "enter": 4, "back": 7, "exit": 8})

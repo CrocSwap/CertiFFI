@@ -934,6 +934,26 @@ theorem lowWord (v : BitVec 64) : v.extractLsb' 0 32 = v.setWidth 32 :=
 
 theorem lowValue (v : BitVec 64) : WordResult.low v = v.setWidth 32 := lowWord v
 
+theorem lowPart {w : Nat} (n : Nat) (h : n ≤ w) (v : BitVec w) : v.extractLsb' 0 n = v.setWidth n :=
+  (BitVec.setWidth_eq_extractLsb' h).symm
+
+private theorem mask {w : Nat} (n : Nat) (h : n ≤ w) (v : BitVec w) :
+    v &&& BitVec.ofNat w (2^n - 1) = (v.setWidth n).setWidth w := by
+  apply BitVec.eq_of_toNat_eq
+  have small : 2^n - 1 < 2^w := by
+    have := Nat.pow_le_pow_right (show 0 < 2 by decide) h
+    have := Nat.two_pow_pos n
+    omega
+  rw [BitVec.toNat_and, BitVec.toNat_ofNat, Nat.mod_eq_of_lt small, Nat.and_two_pow_sub_one_eq_mod,
+    BitVec.toNat_setWidth, BitVec.toNat_setWidth]
+  exact (Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.mod_le ..) v.isLt)).symm
+
+theorem maskByte {w : Nat} (h : 8 ≤ w) (v : BitVec w) : v &&& 255#w = (v.setWidth 8).setWidth w :=
+  mask 8 h v
+
+theorem maskHalf {w : Nat} (h : 16 ≤ w) (v : BitVec w) :
+    v &&& 65535#w = (v.setWidth 16).setWidth w := mask 16 h v
+
 theorem lowExtend (v : BitVec 32) : (v.signExtend 64).setWidth 32 = v := by
   apply BitVec.eq_of_getLsbD_eq
   intro i hi

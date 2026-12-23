@@ -237,8 +237,10 @@ def _reduce(program, interface, index, taken):
                    f"write{i} : {_g(i+1)} = {_g(i)}.setIfInBounds {rd} v{i}")
             values[rd], last[rd] = f"v{i}", i
         else:
-            proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := "
-                         f"Vector.setIfInBounds_eq_of_size_le (i := 31) (by decide)")
+            # A comparison writes the zero register. A conditional one writes no register.
+            kept = ("rfl" if row.tag in ("ccmpImm", "ccmnImm", "ccmpReg") else
+                    "Vector.setIfInBounds_eq_of_size_le (i := 31) (by decide)")
+            proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := {kept}")
         if step.flags_out:
             producer, before = i, compare_value.producer(word, row, operands, before)
     result = interface.result

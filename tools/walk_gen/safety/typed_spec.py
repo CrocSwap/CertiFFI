@@ -201,13 +201,13 @@ def interfaces(source: str, *, strict=False) -> tuple[str, dict[str, Interface]]
 
 
 def words(source, symbol):
-    """Names of the 32-bit scalar arguments of one declaration."""
+    """Widths of the scalar arguments of one declaration that leave upper register bits open."""
     m, = (m for m in _ABI.finditer(_headers(source)) if m["symbol"] == symbol)
     if m["length"]:
-        return []
-    more = re.findall(_MORE, m["more"])
-    return [name for name, ty in [(m["name"], m["element"]), *((n, ty) for n, ty, _ in more)]
-            if _bits(ty) == 32]
+        return {}
+    more = [(name, ty) for name, ty, _ in re.findall(_MORE, m["more"])]
+    widths = {name: _bits(ty) for name, ty in [(m["name"], m["element"]), *more]}
+    return {name: bits for name, bits in widths.items() if bits < 64}
 
 
 def preserve_from(rows):

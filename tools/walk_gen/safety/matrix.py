@@ -85,10 +85,15 @@ PLAIN = (f"{COMPARE}.lowWord, {COMPARE}.lowValue, {COMPARE}.lowExtend, {COMPARE}
          "apply_ite (BitVec.setWidth 32), BitVec.setWidth_add _ _ (by decide : 32 ≤ 64), "
          "BitVec.setWidth_and, BitVec.setWidth_or, BitVec.setWidth_xor, "
          "BitVec.setWidth_setWidth_of_le _ (by decide : 32 ≤ 64), BitVec.setWidth_eq")
+# Bytes and halfwords arrive in wider registers and are masked or extended.
+NARROW = ", ".join([*(f"{COMPARE}.{name} (w := {w}) (by decide)" for name in ("maskByte", "maskHalf") for w in (32, 64)),
+                    *(f"{COMPARE}.lowPart {n} (by decide : {n} ≤ 64)" for n in (8, 16)),
+                    *(f"BitVec.setWidth_setWidth_of_le _ (by decide : {n} ≤ {w})"
+                      for n in (8, 16) for w in (32, 64))])
 CONDITIONS = (f"{COMPARE}.oneBit, {COMPARE}.signFill, BitVec.slt_eq_decide, BitVec.sle_eq_decide, "
               "BitVec.toInt_signExtend_of_le, -BitVec.toInt_add, -BitVec.toInt_sub")
 # The unsigned values determine the signed ones, also for a sum that wraps.
-RANGES = ("BitVec.saddOverflow, BitVec.ssubOverflow, Bool.or_eq_true, decide_eq_true_eq, "
+RANGES = ("BitVec.reduceXOr, BitVec.reduceAnd, BitVec.reduceOr, BitVec.saddOverflow, BitVec.ssubOverflow, Bool.or_eq_true, decide_eq_true_eq, "
           "BitVec.toInt_add, BitVec.toInt_sub, BitVec.toInt_neg, "
           "BitVec.toInt_signExtend_of_le (by decide : 32 ≤ 64)")
 SIGNED = ("Int.bmod_def, BitVec.toInt_eq_toNat_cond, BitVec.toNat_ofInt, ← BitVec.toNat_inj")
@@ -101,13 +106,17 @@ def _scalar_start(fn, model, words):
     """Compare the values case by case, before broad simp can reorder them.
 
     A residual goal backtracks to the regular scalar tactic, which also prints it.
-    The low half of a register that holds a declared 32-bit word gets the name of
-    the word. The upper half does not occur in a goal that can be proved.
+    The low bits of a register that holds a narrow argument get the name of that
+    argument. The upper bits do not occur in a goal that can be proved.
     """
+    plain, conditions = PLAIN, CONDITIONS
+    if set(words.values()) & {8, 16}:
+        plain += f", {NARROW}"
+        conditions += f", {NARROW}"
     opened = (f"unfold {fn}.scalarValue; (try unfold {fn}.branchTaken {fn}.onTaken {fn}.onFall); "
-              f"(try simp only [{PLAIN}])")
-    opened += "".join(f"; (try generalize BitVec.setWidth 32 {x} = {x})" for x in words)
-    return f"first | ({opened}; (try simp [{model}, {CONDITIONS}]) <;> {CASES}) | ({opened}; "
+              f"(try simp only [{plain}])")
+    opened += "".join(f"; (try generalize BitVec.setWidth {bits} {x} = {x})" for x, bits in words.items())
+    return f"first | ({opened}; (try simp [{model}, {conditions}]) <;> {CASES}) | ({opened}; "
 
 
 def author(text, ns, attempt):
@@ -145,7 +154,8 @@ def author(text, ns, attempt):
             rules += f", {scalar}.shiftFactor, BitVec.or_comm, {CONDITIONS}"
         start = "first | rfl | " if arr else ""
         if arr and kind is None:
-            start += (f"((try simp [{match[1]}, List.foldl_append, BitVec.ofNat_add, {PLAIN}, {CONDITIONS}]) "
+            start += (f"((try simp [{match[1]}, List.foldl_append, List.count_append, "
+                      f"List.count_cons, BitVec.ofNat_add, {PLAIN}, {CONDITIONS}]) "
                       f"<;> {CASES}) | ")
         if not arr:
             start = _scalar_start(f"{layout}.{name}", match[1], typed_spec.words(text, name))

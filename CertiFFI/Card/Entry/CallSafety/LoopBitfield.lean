@@ -227,7 +227,7 @@ theorem signedLow {w : Nat} (x top : BitVec w) (s : Nat) (hs : s < w)
     BitVec.getLsbD_rotateRight_of_lt (by omega), BitVec.msb_eq_getLsbD_last]
   by_cases k : i < s + 1
   · cases e : x.getLsbD s <;>
-      simp [k, hi, show w - (s + 1) + i < w by omega, show i < w - 0 by omega]
+      simp [k, hi, show w - (s + 1) + i < w by omega]
   · cases e : x.getLsbD s <;> simp [k, hi, e, show ¬w - (s + 1) + i < w by omega]
 
 end CertiFFI.Card.Entry.CallSafety.Scalar

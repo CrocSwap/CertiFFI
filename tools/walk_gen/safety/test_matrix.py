@@ -26,10 +26,17 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
         first = author(source, "Test", 1)[0]
         self.assertIn(source, first)
         self.assertIn("(try unfold Unit.f.branchTaken Unit.f.onTaken Unit.f.onFall);", first)
-        self.assertIn("simp only [calculate,", first)
-        for rule in ("overflowClamp", "wideClamp", "lowChoose", "signedLow"):
-            self.assertLess(first.index("SignedValue." + rule), first.index("BitVec.add_comm"))
-        self.assertNotIn("SignedValue.", author(source + " by rfl", "Test", 2)[0])
+        # The low halves become the declared words before either tactic sees the goal.
+        for word in ("a", "b"):
+            self.assertEqual(first.count(f"(try generalize BitVec.setWidth 32 {word} = {word})"), 2)
+        for rule in ("lowWord", "oneBit", "signFill"):
+            self.assertLess(first.index("CompareValue." + rule), first.index("BitVec.add_comm"))
+        self.assertLess(first.index("bv_omega"), first.index("BitVec.add_comm"))
+        self.assertNotIn("maxHeartbeats", first)
+        self.assertNotIn("CompareValue.", author(source + " by rfl", "Test", 2)[0])
+        wide = author(source.replace("U32", "U").replace("BitVec 32", "BitVec 64")
+                      .replace("returns U @", "returns"), "Test", 1)[0]
+        self.assertNotIn("generalize", wide)
 
     def test_author(self):
         for array in (True, False):
@@ -43,13 +50,14 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
             self.assertEqual((layout, name, arr), ("Demo", "a", array))
             self.assertIn(text, source)
             self.assertEqual("scalarValue" in source, not array)
-            self.assertEqual("by all_goals first | rfl | simp" in source, array)
-            self.assertEqual("by all_goals simp" in source, not array)
+            self.assertEqual("by all_goals first | rfl | " in source, array)
+            self.assertEqual("by all_goals first | (unfold Demo.a.scalarValue" in source, not array)
+            self.assertIn("(repeat' split)", source)
             for lemma in ("mask_low", "low_sub", "low_or", "low_const"):
                 self.assertEqual("CertiFFI.Card.Entry.CallSafety.Scalar." + lemma in source,
                                  not array)
             self.assertEqual("CertiFFI.Card.Walk.WordResult.low_widen" in source, not array)
-            for term in ("Scalar.mask_low", "Scalar.shiftFactor", "BitVec.or_comm", "<;> first | rfl | grind only | skip"):
+            for term in ("Scalar.mask_low", "Scalar.shiftFactor", "BitVec.or_comm", "<;> first | rfl | grind only | skip)"):
                 self.assertEqual(term in source, not array)
                 self.assertNotIn(term, author(text+"  by rfl", "Test", 2)[0])
             with self.assertRaises(ValueError):

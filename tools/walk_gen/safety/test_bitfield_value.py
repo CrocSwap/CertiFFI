@@ -63,9 +63,18 @@ class BitfieldValueTests(unittest.TestCase):
                     else:
                         self.assertNotIn(">>>", value)
                         self.assertNotIn("<<<", value)
-            for tag in ("bfm", "sbfm"):
-                expr, _ = self.value(tag, (sf, sf, 5, width - 1, 1, 3))
-                self.assertIn("BitVec.rotateRight", expr)
+            expr, _ = self.value("bfm", (sf, sf, 5, width - 1, 1, 3))
+            self.assertIn("BitVec.rotateRight", expr)
+
+    def test_signed_aliases_have_no_masks(self):
+        value, proof = self.value("sbfm", (1, 1, 63, 63, 1, 3))
+        self.assertEqual(value, "BitVec.sshiftRight src 63")
+        self.assertIn("Scalar.signedShift", proof)
+        value, _ = self.value("sbfm", (0, 0, 5, 31, 1, 3))
+        self.assertEqual(value, "BitVec.setWidth 64 (BitVec.sshiftRight (BitVec.setWidth 32 src) 5)")
+        value, proof = self.value("sbfm", (1, 1, 0, 31, 1, 3))
+        self.assertEqual(value, "BitVec.signExtend 64 (BitVec.setWidth 32 src)")
+        self.assertIn("Scalar.signedLow", proof)
 
     def test_masks_and_sign_source(self):
         value, _ = self.value("ubfm", (1, 1, 4, 11, 1, 3))

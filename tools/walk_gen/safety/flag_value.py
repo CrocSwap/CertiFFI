@@ -43,13 +43,6 @@ _ARITH = {"addsImm", "subsImm", "addsShift", "subsShift"}
 _PRODUCERS = _ARITH | {"andsImm", "andsShift", "subsExtend"}
 
 
-def condition(cond, flags):
-    """Test the encoded condition, including the inverted encoding of aliases."""
-    if not flags or not isinstance(cond, int) or not 0 <= cond < 16:
-        raise ValueError("expected a 4-bit condition and concrete NZCV")
-    return f"condHolds {cond}#4 {flags}"
-
-
 def operation(i, row, g, values, *, flags, sp="s.regs.SP_EL0", pc=None):
     """Reduce the destination register using the same operands as nzcv."""
     if row.tag in _ARITH:
