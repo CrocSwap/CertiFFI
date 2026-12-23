@@ -14,6 +14,8 @@ def row(tag, first=0):
     base, layout = next((base, layout) for name, base, _, layout in ALL_ENCODINGS
                         if name == tag)
     word = base | (first << layout[0][0] if layout else 0)
+    if tag == "ldrReg":
+        word |= 2 << 13  # UXTW, since option 000 is reserved
     if tag in ("ldrbPost", "strbPost"):
         word |= 1  # transfer register distinct from the base
     return decode("synthetic", 0, word, ALL_ENCODINGS, allow_dit_sys=True)

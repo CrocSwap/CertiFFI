@@ -42,7 +42,12 @@ inductive Op where
   | strbPost : LoadStore.StrbImmPost.Fields → Op
   | ldrReg : LoadStore.LdrReg.Fields → Op
   | ldrbReg : LoadStore.LdrbReg.Fields → Op
+  | ldrhReg : LoadStore.LdrhReg.Fields → Op
+  | ldrsbReg : LoadStore.LdrsbReg.Fields → Op
+  | ldrshReg : LoadStore.LdrshReg.Fields → Op
+  | ldrswReg : LoadStore.LdrswReg.Fields → Op
   | strbReg : LoadStore.StrbReg.Fields → Op
+  | strhReg : LoadStore.StrhReg.Fields → Op
   | addImm : AddSubImm.Fields → Op
   | subsImm : AddSubImm.Fields → Op
   | subImm : AddSubImm.Fields → Op
@@ -53,6 +58,8 @@ inductive Op where
   | csinc : Conditional.Csinc.Fields → Op
   | cbz : Branch.CBZ.Fields → Op
   | cbnz : Branch.CBNZ.Fields → Op
+  | tbz : Branch.TBZ.Fields → Op
+  | tbnz : Branch.TBNZ.Fields → Op
   | mrs : Mrs.Fields → Op
   -- D2907 Stage B: additive CT-kernel narrow-DIT, publicConst, and envelope forms
   | addsShift : AddSubShift.Fields → Op
@@ -84,12 +91,32 @@ inductive Op where
   | ldrPost : LoadStore.LdrImmPost.Fields → Op
   | strPost : LoadStore.StrImmPost.Fields → Op
   | ldur : LoadStore.Ldur.Fields → Op
+  | ldrsbU : LoadStore.LdrsbImmU.Fields → Op
+  | ldrshU : LoadStore.LdrshImmU.Fields → Op
+  | ldrswU : LoadStore.LdrswImmU.Fields → Op
+  | ldursb : LoadStore.Ldursb.Fields → Op
+  | ldursh : LoadStore.Ldursh.Fields → Op
+  | ldursw : LoadStore.Ldursw.Fields → Op
   | stur : LoadStore.Stur.Fields → Op
   | stpPost : LoadStore.StpPost.Fields → Op
   | ldpPre : LoadStore.LdpPre.Fields → Op
   | msr : Msr.Fields → Op
   | msrImm : MsrImmediate.RawFields → Op
   | sb : Op
+  | strReg : LoadStore.StrReg.Fields → Op
+  | sturb : LoadStore.Sturb.Fields → Op
+  | addExtend : AddSubExtend.Add.Fields → Op
+  | subsExtend : AddSubExtend.Subs.Fields → Op
+  | umaddl : Multiply.Umaddl.Fields → Op
+  | smaddl : Multiply.Smaddl.Fields → Op
+  | msub : Multiply.Msub.Fields → Op
+  | ccmpReg : Conditional.CcmpReg.Fields → Op
+  | ccmpImm : Conditional.CcmpImm.Fields → Op
+  | ccmnImm : Conditional.CcmnImm.Fields → Op
+  | adr : AddressRelative.Adr.Fields → Op
+  | nop : Op
+  | br : Branch.BR.Fields → Op
+  | blr : Branch.BLR.Fields → Op
 
 def Op.form : Op → Form
   | .ldp _ => LoadStore.LdpOffset.form
@@ -118,7 +145,12 @@ def Op.form : Op → Form
   | .strbPost _ => LoadStore.StrbImmPost.form
   | .ldrReg _ => LoadStore.LdrReg.form
   | .ldrbReg _ => LoadStore.LdrbReg.form
+  | .ldrhReg _ => LoadStore.LdrhReg.form
+  | .ldrsbReg _ => LoadStore.LdrsbReg.form
+  | .ldrshReg _ => LoadStore.LdrshReg.form
+  | .ldrswReg _ => LoadStore.LdrswReg.form
   | .strbReg _ => LoadStore.StrbReg.form
+  | .strhReg _ => LoadStore.StrhReg.form
   | .addImm _ => AddSubImm.Add.form
   | .subsImm _ => AddSubImm.Subs.form
   | .subImm _ => AddSubImm.Sub.form
@@ -129,6 +161,8 @@ def Op.form : Op → Form
   | .csinc _ => Conditional.Csinc.form
   | .cbz _ => Branch.CBZ.form
   | .cbnz _ => Branch.CBNZ.form
+  | .tbz _ => Branch.TBZ.form
+  | .tbnz _ => Branch.TBNZ.form
   | .mrs _ => Mrs.form
   | .addsShift _ => AddSubShift.Adds.form
   | .addsImm _ => AddSubImm.Adds.form
@@ -159,12 +193,33 @@ def Op.form : Op → Form
   | .ldrPost _ => LoadStore.LdrImmPost.form
   | .strPost _ => LoadStore.StrImmPost.form
   | .ldur _ => LoadStore.Ldur.form
+  | .ldrsbU _ => LoadStore.LdrsbImmU.form
+  | .ldrshU _ => LoadStore.LdrshImmU.form
+  | .ldrswU _ => LoadStore.LdrswImmU.form
+  | .ldursb _ => LoadStore.Ldursb.form
+  | .ldursh _ => LoadStore.Ldursh.form
+  | .ldursw _ => LoadStore.Ldursw.form
   | .stur _ => LoadStore.Stur.form
   | .stpPost _ => LoadStore.StpPost.form
   | .ldpPre _ => LoadStore.LdpPre.form
   | .msr _ => Msr.form
   | .msrImm _ => MsrImmediate.form
   | .sb => System.Sb.form
+  | .strReg _ => LoadStore.StrReg.form
+  | .sturb _ => LoadStore.Sturb.form
+  | .addExtend _ => AddSubExtend.Add.form
+  | .subsExtend _ => AddSubExtend.Subs.form
+  | .umaddl _ => Multiply.Umaddl.form
+  | .smaddl _ => Multiply.Smaddl.form
+  | .msub _ => Multiply.Msub.form
+  | .ccmpReg _ => Conditional.CcmpReg.form
+  | .ccmpImm _ => Conditional.CcmpImm.form
+  | .ccmnImm _ => Conditional.CcmnImm.form
+  | .adr _ => AddressRelative.Adr.form
+  -- The inventory classifies the NOP alias as HINT #0.
+  | .nop => System.Hint.form
+  | .br _ => Branch.BR.form
+  | .blr _ => Branch.BLR.form
 
 def Op.encode : Op → BitVec 32
   | .ldp x => LoadStore.LdpOffset.encode x
@@ -193,7 +248,12 @@ def Op.encode : Op → BitVec 32
   | .strbPost x => LoadStore.StrbImmPost.encode x
   | .ldrReg x => LoadStore.LdrReg.encode x
   | .ldrbReg x => LoadStore.LdrbReg.encode x
+  | .ldrhReg x => LoadStore.LdrhReg.encode x
+  | .ldrsbReg x => LoadStore.LdrsbReg.encode x
+  | .ldrshReg x => LoadStore.LdrshReg.encode x
+  | .ldrswReg x => LoadStore.LdrswReg.encode x
   | .strbReg x => LoadStore.StrbReg.encode x
+  | .strhReg x => LoadStore.StrhReg.encode x
   | .addImm x => AddSubImm.Add.data.encode x
   | .subsImm x => AddSubImm.Subs.data.encode x
   | .subImm x => AddSubImm.Sub.data.encode x
@@ -204,6 +264,8 @@ def Op.encode : Op → BitVec 32
   | .csinc x => Conditional.Csinc.data.encode x
   | .cbz x => Branch.CBZ.encode x
   | .cbnz x => Branch.CBNZ.encode x
+  | .tbz x => Branch.TBZ.encode x
+  | .tbnz x => Branch.TBNZ.encode x
   | .mrs x => Mrs.encode x
   | .addsShift x => AddSubShift.Adds.data.encode x
   | .addsImm x => AddSubImm.Adds.data.encode x
@@ -234,12 +296,32 @@ def Op.encode : Op → BitVec 32
   | .ldrPost x => LoadStore.LdrImmPost.encode x
   | .strPost x => LoadStore.StrImmPost.encode x
   | .ldur x => LoadStore.Ldur.encode x
+  | .ldrsbU x => LoadStore.LdrsbImmU.encode x
+  | .ldrshU x => LoadStore.LdrshImmU.encode x
+  | .ldrswU x => LoadStore.LdrswImmU.encode x
+  | .ldursb x => LoadStore.Ldursb.encode x
+  | .ldursh x => LoadStore.Ldursh.encode x
+  | .ldursw x => LoadStore.Ldursw.encode x
   | .stur x => LoadStore.Stur.encode x
   | .stpPost x => LoadStore.StpPost.encode x
   | .ldpPre x => LoadStore.LdpPre.encode x
   | .msr x => Msr.encode x
   | .msrImm x => MsrImmediate.rawEncode x
   | .sb => System.Sb.encode ()
+  | .strReg x => LoadStore.StrReg.encode x
+  | .sturb x => LoadStore.Sturb.encode x
+  | .addExtend x => AddSubExtend.Add.encode x
+  | .subsExtend x => AddSubExtend.Subs.encode x
+  | .umaddl x => Multiply.Umaddl.encode x
+  | .smaddl x => Multiply.Smaddl.encode x
+  | .msub x => Multiply.Msub.encode x
+  | .ccmpReg x => Conditional.CcmpReg.encode x
+  | .ccmpImm x => Conditional.CcmpImm.encode x
+  | .ccmnImm x => Conditional.CcmnImm.encode x
+  | .adr x => AddressRelative.Adr.encode x
+  | .nop => System.Hint.encode ⟨0#4, 0#3, by decide +kernel⟩
+  | .br x => Branch.BR.encode x
+  | .blr x => Branch.BLR.encode x
 
 /-- The byte post-index forms, whose base register is written back. -/
 def Op.postIndexed : Op → Bool
@@ -273,6 +355,9 @@ inductive Flow (α : Type) where
   | branch (taken fall : α)
   | call (target link : α)
   | indirect (rn : BitVec 5)
+  -- Register branches carry no destination. The BLR link is not a successor.
+  | jumpReg (rn : BitVec 5)
+  | callReg (rn : BitVec 5) (link : α)
   deriving DecidableEq
 
 def Flow.map {α β : Type} (f : α → β) : Flow α → Flow β
@@ -281,28 +366,38 @@ def Flow.map {α β : Type} (f : α → β) : Flow α → Flow β
   | .branch i j => .branch (f i) (f j)
   | .call i j => .call (f i) (f j)
   | .indirect r => .indirect r
+  | .jumpReg r => .jumpReg r
+  | .callReg r link => .callReg r (f link)
 
 def Flow.backEdge (i : Nat) : Flow Int → Bool
   | .jump j | .branch j _ => decide (0 ≤ j ∧ j ≤ i)
   | _ => false
 
 def Op.indices (i : Nat) : Op → Flow Int
+  | .br x => .jumpReg x.Rn
+  | .blr x => .callReg x.Rn (i + 1)
   | .ret x => .indirect x.Rn
   | .jump x => .jump (i + x.toInt)
   | .bl x => .call (i + x.toInt) (i + 1)
   | .condBranch x => .branch (i + x.imm19.toInt) (i + 1)
   | .cbz x => .branch (i + x.imm19.toInt) (i + 1)
   | .cbnz x => .branch (i + x.imm19.toInt) (i + 1)
+  | .tbz x => .branch (i + x.imm14.toInt) (i + 1)
+  | .tbnz x => .branch (i + x.imm14.toInt) (i + 1)
   | _ => .next (i + 1)
 
 /-- Use the same branch address calculation as the Table step rules. -/
 def Op.destinations (pc : BitVec 64) : Op → Flow (BitVec 64)
+  | .br x => .jumpReg x.Rn
+  | .blr x => .callReg x.Rn (pc + 4)
   | .ret x => .indirect x.Rn
   | .jump x => .jump (Table.destination pc x)
   | .bl x => .call (Table.destination pc x) (pc + 4)
   | .condBranch x => .branch (Table.destination pc x.imm19) (pc + 4)
   | .cbz x => .branch (Table.destination pc x.imm19) (pc + 4)
   | .cbnz x => .branch (Table.destination pc x.imm19) (pc + 4)
+  | .tbz x => .branch (Table.destination pc x.imm14) (pc + 4)
+  | .tbnz x => .branch (Table.destination pc x.imm14) (pc + 4)
   | _ => .next (pc + 4)
 
 structure Text where
@@ -359,7 +454,7 @@ def Site.reaches (s t : Site) : Bool :=
   match s.outgoing with
   | .next a | .jump a | .call a _ => a == t.pc
   | .branch a b => a == t.pc || b == t.pc
-  | .indirect _ => false
+  | .indirect _ | .jumpReg _ | .callReg _ _ => false
 
 def returnsViaLR (s : Site) : Bool :=
   decide (s.index < s.text.count ∧ s.outgoing = .indirect 30)

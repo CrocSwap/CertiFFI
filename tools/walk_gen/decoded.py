@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Tuple
 
 from .emit_walk import detect_back_edges
-from .encodings import Row, decode
+from .encodings import Row, decode, require_targets
 from .kernel_encodings import ALL_ENCODINGS
 
 
@@ -16,13 +16,16 @@ from .kernel_encodings import ALL_ENCODINGS
 class Decoded:
     rows: Tuple[Row, ...]
 
+    def require_targets(self, symbol):
+        require_targets(self.rows, symbol)
+
     @cached_property
     def loops(self):
         return tuple(detect_back_edges(self.rows))
 
     @cached_property
     def straight(self):
-        return not self.loops and not any(r.flow in ("branch", "jump") for r in self.rows)
+        return not self.loops and not any(r.flow in ("branch", "jump", "jumpReg", "callReg") for r in self.rows)
 
 
 class Listings:

@@ -450,6 +450,7 @@ def generate_ct0_from_listings(
         pc = fn["start_addr"]
         name = _camel_name(sym)
         decoded = data.decoded(fn)
+        decoded.require_targets(sym)
         count = len(decoded.rows)
         span = Span(name, sym, count, count, name + "Text", sym, "")
         src = _render_ct0(cfg, span, pc, decoded)

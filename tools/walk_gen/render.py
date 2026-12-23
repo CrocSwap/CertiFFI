@@ -69,6 +69,10 @@ def operand(row) -> str:
 
 
 def flow(row) -> str:
+    if row.flow == "jumpReg":
+        return f".jumpReg {row.fields[0]}"
+    if row.flow == "callReg":
+        return f".callReg {row.fields[0]} {row.link}"
     if row.flow == "indirect":
         return f".indirect {row.fields[0]}"
     return "." + row.flow + "".join(f" ({i})" if i < 0 else f" {i}" for i in row.targets)

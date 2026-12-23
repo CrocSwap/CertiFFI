@@ -33,6 +33,289 @@ class WalkGenEncodingTests(unittest.TestCase):
         self.assertEqual(len(ENCODINGS), len(RULES))
         self.assertEqual(len(ALL_ENCODINGS), len(ALL_RULES))
 
+    def test_indexed_byte_decode_and_proof_scope(self):
+        from walk_gen.emit_block import can_emit_blocks, render_blocks
+        from walk_gen.render import EmitConfig, Span, operand
+
+        cfg = EmitConfig(ns="Test.Gen", import_prefix="Test.Gen")
+        span = Span("Indexed", "indexed", 2, 2, "T", "t", "")
+        ret = decode("indexed", 1, 0xD65F03C0)
+        for tag, base in (("ldrbReg", 0x38600800), ("strbReg", 0x38200800)):
+            for rm, rn, rt in ((0, 30, 1), (7, 7, 7), (31, 2, 3), (2, 31, 3), (2, 3, 31)):
+                for opt in range(8):
+                    for scale in range(2):
+                        word = base | rm << 16 | opt << 13 | scale << 12 | rn << 5 | rt
+                        if opt not in (2, 3, 6, 7):
+                            with self.assertRaisesRegex(ValueError, "reserved register offset"):
+                                decode("indexed", 0, word, ALL_ENCODINGS)
+                            continue
+                        row = decode("indexed", 0, word, ALL_ENCODINGS)
+                        self.assertEqual(row.fields, (rm, opt, scale, rn, rt))
+                        self.assertEqual(operand(row), f".{tag} ⟨{rm}, {opt}, {scale}, {rn}, {rt}⟩")
+                        rows = (row, ret)
+                        self.assertTrue(can_emit_blocks(rows))
+                        lean = render_blocks(cfg, span, 0, rows)
+                        self.assertIn("public import CertiFFI.Card.Walk.OpStepIndexed", lean)
+                        if tag == "ldrbReg":
+                            self.assertIn("stepIndexedLoadTimed good det (IndexedRead.ldrbReg ", lean)
+                            self.assertIn("hRead_0", lean)
+                            self.assertIn("(Table.alignedByte _)", lean)
+                        else:
+                            self.assertIn("stepStrbRegExtTimed ", lean)
+                        self.assertEqual("hSp_0" in lean, rn == 31)
+                        self.assertNotIn("hAl_0", lean)
+
+    def test_indexed_widths_and_signed_results(self):
+        from walk_gen.emit_block import can_emit_blocks, render_blocks
+        from walk_gen.render import EmitConfig, Span
+
+        cfg = EmitConfig(ns="Test.Gen", import_prefix="Test.Gen")
+        cases = [
+            (0x387FFBFF, "ldrbReg", (31, 7, 1, 31, 31)),
+            (0x78625821, "ldrhReg", (2, 2, 1, 1, 1)),
+            (0x783FFBFF, "strhReg", (31, 7, 1, 31, 31)),
+            (0xB8604800, "ldrReg", (0, 0, 2, 0, 0, 0)),
+            (0xF87FDBFF, "ldrReg", (1, 31, 6, 1, 31, 31)),
+            (0x38A26821, "ldrsbReg", (0, 2, 3, 0, 1, 1)),
+            (0x38FFFBFF, "ldrsbReg", (1, 31, 7, 1, 31, 31)),
+            (0x78A24821, "ldrshReg", (0, 2, 2, 0, 1, 1)),
+            (0x78FFFBFF, "ldrshReg", (1, 31, 7, 1, 31, 31)),
+            (0xB8BFFBFF, "ldrswReg", (31, 7, 1, 31, 31)),
+        ]
+        rows = [decode("loads", i, w, ALL_ENCODINGS) for i, (w, _, _) in enumerate(cases)]
+        rows.append(decode("loads", len(rows), 0xD65F03C0))
+        span = Span("Loads", "loads", len(rows), len(rows), "T", "t", "")
+        self.assertTrue(can_emit_blocks(rows))
+        lean = render_blocks(cfg, span, 0, rows)
+        self.assertIn("Timed 10 E", lean)
+        for i, (word, tag, fields) in enumerate(cases):
+            self.assertEqual((rows[i].tag, rows[i].fields), (tag, fields))
+            with self.assertRaisesRegex(ValueError, "reserved register offset"):
+                decode("reserved", i, word & ~(1 << 14), ALL_ENCODINGS)
+            self.assertEqual(f"hSp_{i}" in lean, fields[-2] == 31)
+            self.assertEqual(f"hAl_{i}" in lean, tag not in ("ldrbReg", "ldrsbReg"))
+            if tag == "strhReg":
+                self.assertIn("stepStrhRegTimed ", lean)
+                self.assertIn(f"hWr_{i}", lean)
+            else:
+                self.assertIn(f"stepIndexedLoadTimed good det (IndexedRead.{tag} ", lean)
+                self.assertIn(f"hRead_{i}", lean)
+                signed = "true" if tag.startswith("ldrs") else "false"
+                self.assertIn(f"{signed} (Sail.BitVec.castWidth d_{i})", lean)
+
+    def test_scalar_operand_boundaries(self):
+        # Assembled independently, including aliases, SP/ZR and signed extrema.
+        cases = [
+            (0xB821DBE0, "strReg", (0, 1, 6, 1, 31, 0)),
+            (0xF83FFBFF, "strReg", (1, 31, 7, 1, 31, 31)),
+            (0x381003FF, "sturb", (256, 31, 31)),
+            (0x380FF021, "sturb", (255, 1, 1)),
+            (0x0B2113E0, "addExtend", (0, 1, 0, 4, 31, 0)),
+            (0x8B3FF01F, "addExtend", (1, 31, 7, 4, 0, 31)),
+            (0x9BA20C20, "umaddl", (2, 3, 1, 0)),
+            (0x9BBF7FFF, "umaddl", (31, 31, 31, 31)),
+            (0x1B039041, "msub", (0, 3, 4, 2, 1)),
+            (0x9B1FFFFF, "msub", (1, 31, 31, 31, 31)),
+            (0x7A5F100F, "ccmpReg", (0, 31, 1, 0, 15)),
+            (0xFA40D3E0, "ccmpReg", (1, 0, 13, 31, 0)),
+            (0x1080001F, "adr", (0, 262144, 31)),
+            (0x707FFFE1, "adr", (3, 262143, 1)),
+            (0xD503201F, "nop", ()),
+        ]
+        for word, tag, fields in cases:
+            row = decode("scalar", 3, word, ALL_ENCODINGS)
+            self.assertEqual((row.tag, row.fields, row.flow, row.targets), (tag, fields, "next", (4,)))
+            with self.assertRaises(ValueError):
+                decode("base", 3, word)
+
+    def test_register_branch_successors(self):
+        from walk_gen.emit_block import can_emit_blocks, render_blocks, split_basic_blocks
+        from walk_gen.render import EmitConfig, Span
+
+        cfg = EmitConfig(ns="Test.Gen", import_prefix="Test.Gen")
+        words = [0xB5000040, 0xB6F8003E, 0xB7FFFFC1, 0xD65F03C0]
+        rows = [decode("branch", i, w, ALL_ENCODINGS) for i, w in enumerate(words)]
+        span = Span("Branch", "branch", len(rows), len(rows), "T", "t", "")
+        self.assertEqual([r.targets for r in rows], [(2, 1), (2, 2), (0, 3), ()])
+        self.assertEqual(rows[1].fields, (1, 31, 1, 30))
+        self.assertEqual(rows[2].fields, (1, 31, 16382, 1))
+        self.assertEqual([b.kind for b in split_basic_blocks(rows)], ["cbnz", "tbz", "tbnz"])
+        self.assertTrue(can_emit_blocks(rows))
+        lean = render_blocks(cfg, span, 0, rows)
+        for i, step in enumerate(("Cbnz", "Tbz", "Tbnz")):
+            self.assertEqual(lean.count(f"step{step} good"), 2)
+            for arm in ("taken", "fall"):
+                self.assertIn(f"theorem block{i}_{arm} ", lean)
+        self.assertIn("(!cbzIsZero ", lean)
+        self.assertIn("(!tbzIsZero ", lean)
+
+        for base, width in ((0x35000000, 19), (0x36000000, 14), (0x37000000, 14)):
+            for delta in (-(1 << (width - 1)), (1 << (width - 1)) - 1):
+                w = base | ((delta % (1 << width)) << 5) | 31
+                r = decode("edge", 0, w, ALL_ENCODINGS)
+                self.assertEqual(r.targets, (delta, 1))
+                self.assertEqual((r.fields[0], r.fields[-1]), (0, 31))
+                self.assertFalse(can_emit_blocks([r, rows[-1]]))
+                with self.assertRaisesRegex(ValueError, "both successors"):
+                    render_blocks(cfg, span, 0, [r, rows[-1]])
+            self.assertFalse(can_emit_blocks([decode("edge", 0, base, ALL_ENCODINGS)]))
+
+    def test_scalar_timed_block(self):
+        from walk_gen.emit_block import can_emit_blocks, render_blocks
+        from walk_gen.render import EmitConfig, Span
+
+        cfg = EmitConfig(ns="Test.Gen", import_prefix="Test.Gen")
+        words = [0x38624822, 0x383FFBFF, 0x381003FF, 0xB821DBE0, 0xF83FFBFF,
+                 0x0B211020, 0x8B3FF002, 0x9BA20C20, 0x9BBF7FFF, 0x1B039041,
+                 0x9B1FFFFF, 0x1080001F, 0x707FFFE1, 0xD65F03C0]
+        rows = [decode("scalar", i, w, ALL_ENCODINGS) for i, w in enumerate(words)]
+        span = Span("Scalar", "scalar", len(rows), len(rows), "T", "t", "")
+        self.assertTrue(can_emit_blocks(rows))
+        lean = render_blocks(cfg, span, 0, rows)
+        for step in ("IndexedLoad", "StrbRegExt", "Sturb", "StrReg", "AddExtendGpr",
+                     "Umaddl", "Msub", "Adr"):
+            self.assertIn(f"step{step}Timed ", lean)
+        self.assertIn("Timed 13 E", lean)
+        for i in (1, 2, 3, 4):
+            self.assertIn(f"hSp_{i}", lean)
+            self.assertIn(f"hWr_{i}", lean)
+        for i in (3, 4):
+            self.assertIn(f"hAl_{i}", lean)
+
+    def test_signed_immediate_and_unscaled(self):
+        from walk_gen.emit_block import can_emit_blocks, render_blocks
+        from walk_gen.render import EmitConfig, Span
+
+        cfg = EmitConfig(ns="Test.Gen", import_prefix="Test.Gen")
+        words = [0x39BFFFFF, 0x39C00021, 0x79BFFFE0, 0x79C0001F, 0xB9BFFFFF,
+                 0x389003FF, 0x38CFF021, 0x789003E0, 0x78CFF01F, 0xB89003FF, 0xD65F03C0]
+        rows = [decode("offset", i, w, ALL_ENCODINGS) for i, w in enumerate(words)]
+        tags = ["ldrsbU", "ldrsbU", "ldrshU", "ldrshU", "ldrswU",
+                "ldursb", "ldursb", "ldursh", "ldursh", "ldursw"]
+        self.assertEqual([r.tag for r in rows[:-1]], tags)
+        self.assertEqual(rows[0].fields, (0, 4095, 31, 31))
+        self.assertEqual(rows[5].fields, (0, 256, 31, 31))
+        self.assertEqual(rows[6].fields, (1, 255, 1, 1))
+        self.assertEqual(rows[9].fields, (256, 31, 31))
+        self.assertTrue(can_emit_blocks(rows))
+        span = Span("Offsets", "offset", len(rows), len(rows), "T", "t", "")
+        lean = render_blocks(cfg, span, 0, rows)
+        self.assertIn("Timed 10 E", lean)
+        self.assertIn("(Table.alignedByte _)", lean)
+        self.assertNotIn("simp [Mem.Store.isAligned", lean)
+        for i, tag in enumerate(tags):
+            self.assertIn(f"stepOffsetLoadTimed good det (OffsetRead.{tag} ", lean)
+            self.assertIn(f"true (Sail.BitVec.castWidth d_{i})", lean)
+            self.assertIn(f"hRead_{i}", lean)
+            self.assertEqual(f"hAl_{i}" in lean, tag not in ("ldrsbU", "ldursb"))
+            self.assertEqual(f"hSp_{i}" in lean, rows[i].fields[-2] == 31)
+
+    def test_extended_add_and_cmp(self):
+        from walk_gen.emit_block import can_emit_blocks, render_blocks
+        from walk_gen.render import EmitConfig, Span
+
+        cfg = EmitConfig(ns="Test.Gen", import_prefix="Test.Gen")
+        words = [0x0B2113E0, 0x8B3FF01F, 0x8B3F73FF, 0x6B2113FF, 0xEB3FF3E0,
+                 0xEB3F73FF, 0x9A810002, 0xD65F03C0]
+        rows = [decode("extended", i, word, ALL_ENCODINGS) for i, word in enumerate(words)]
+        self.assertEqual(rows[3].fields, (0, 1, 0, 4, 31, 31))
+        self.assertEqual(rows[4].fields, (1, 31, 7, 4, 31, 0))
+        self.assertEqual(rows[5].tag, "subsExtend")
+        self.assertTrue(can_emit_blocks(rows))
+        span = Span("Extend", "extended", len(rows), len(rows), "T", "t", "")
+        lean = render_blocks(cfg, span, 0, rows)
+        for step in ("AddExtendGpr", "AddExtendSp", "SubsExtend", "Csel"):
+            self.assertIn(f"step{step}Timed ", lean)
+        self.assertIn("Timed 7 E", lean)
+        self.assertIn("b0_sp_3", lean)
+        self.assertIn("b0_fl_6", lean)
+        for sf in range(2):
+            for base in (0x0B200000, 0x6B200000):
+                for opt in range(8):
+                    for shift in range(8):
+                        word = sf << 31 | base | 31 << 16 | opt << 13 | shift << 10 | 0x3FF
+                        if shift > 4:
+                            with self.assertRaisesRegex(ValueError, "reserved extended shift"):
+                                decode("reserved", 0, word, ALL_ENCODINGS)
+                        else:
+                            row = decode("valid", 0, word, ALL_ENCODINGS)
+                            self.assertEqual(row.fields, (sf, 31, opt, shift, 31, 31))
+                            self.assertTrue(can_emit_blocks((row, rows[-1])))
+
+    def test_signed_multiply_long_and_alias(self):
+        from walk_gen.emit_block import can_emit_blocks, render_blocks
+        from walk_gen.render import EmitConfig, Span
+
+        cfg = EmitConfig(ns="Test.Gen", import_prefix="Test.Gen")
+        words = [0x9B220C20, 0x9B227C20, 0x9B3F7FFF, 0xD65F03C0]
+        rows = [decode("signed", i, w, ALL_ENCODINGS) for i, w in enumerate(words)]
+        self.assertEqual([r.tag for r in rows[:-1]], ["smaddl"] * 3)
+        self.assertEqual([r.fields for r in rows[:-1]],
+                         [(2, 3, 1, 0), (2, 31, 1, 0), (31, 31, 31, 31)])
+        span = Span("Signed", "signed", len(rows), len(rows), "T", "t", "")
+        self.assertTrue(can_emit_blocks(rows))
+        lean = render_blocks(cfg, span, 0, rows)
+        self.assertIn("Timed 3 E", lean)
+        self.assertIn("stepSmaddlTimed ", lean)
+        self.assertIn("Multiply.Smaddl.op ", lean)
+        with self.assertRaises(ValueError):
+            decode("smsubl", 0, words[0] | 0x8000, ALL_ENCODINGS)
+
+    def test_nop_checks_the_hint_case_directly(self):
+        from walk_gen.emit_block import render_blocks
+        from walk_gen.render import EmitConfig, Span
+
+        cfg = EmitConfig(ns="Test.Gen", import_prefix="Test.Gen")
+        words = [0xD503201F, 0x9BA20C20, 0xD503201F, 0xD65F03C0]
+        rows = [decode("nop", i, w, ALL_ENCODINGS) for i, w in enumerate(words)]
+        span = Span("Hint", "hint", len(rows), len(rows), "T", "t", "")
+        lean = render_blocks(cfg, span, 0, rows)
+        self.assertIn("nonSysIndices : List Nat := [1]", lean)
+        self.assertIn("stepNopTimed ", lean)
+        self.assertIn("stepUmaddlTimed ", lean)
+        self.assertIn("Timed 3 E", lean)
+        with self.assertRaises(ValueError):
+            decode("yield", 0, 0xD503203F, ALL_ENCODINGS)
+
+    def test_conditional_compare_flags(self):
+        from walk_gen.emit_block import render_blocks
+        from walk_gen.render import EmitConfig, Span
+
+        cfg = EmitConfig(ns="Test.Gen", import_prefix="Test.Gen")
+        words = [0xFA483002, 0x7A5FFBEF, 0xBA400800, 0x9A8E33EE, 0xD65F03C0]
+        rows = [decode("compare", i, w, ALL_ENCODINGS) for i, w in enumerate(words)]
+        self.assertEqual(rows[1].fields, (0, 31, 15, 31, 15))
+        self.assertEqual(rows[2].fields, (1, 0, 0, 0, 0))
+        span = Span("Compare", "compare", len(rows), len(rows), "T", "t", "")
+        lean = render_blocks(cfg, span, 0, rows)
+        self.assertIn("atState s₀ g sp (some fl) V", lean)
+        self.assertNotIn("atState s₀ g sp some fl V", lean)
+        for name in ("CcmpReg", "CcmpImm", "CcmnImm", "Csel"):
+            self.assertIn(f"step{name}Timed ", lean)
+        for flags in ("false true", "true true", "true false"):
+            self.assertIn(f"compareU {flags} ", lean)
+        self.assertIn("Timed 4 E", lean)
+
+    def test_scalar_reserved_fields(self):
+        for wide in range(2):
+            for opt in range(8):
+                for shift in range(8):
+                    word = 0x0B200000 | wide << 31 | opt << 13 | shift << 10
+                    if shift > 4:
+                        with self.assertRaisesRegex(ValueError, "reserved extended shift"):
+                            decode("ext", 0, word, ALL_ENCODINGS)
+                    else:
+                        row = decode("ext", 0, word, ALL_ENCODINGS)
+                        self.assertEqual(row.fields, (wide, 0, opt, shift, 0, 0))
+                for scale in range(2):
+                    word = 0xB8200800 | wide << 30 | opt << 13 | scale << 12
+                    if opt not in (2, 3, 6, 7):
+                        with self.assertRaisesRegex(ValueError, "reserved register offset"):
+                            decode("str", 0, word, ALL_ENCODINGS)
+                    else:
+                        row = decode("str", 0, word, ALL_ENCODINGS)
+                        self.assertEqual(row.fields, (wide, 0, opt, scale, 0, 0))
+
     def test_decode_kernel_sample_words(self):
         samples = [
             (0xAB080128, "addsShift"),   # adds x8, x9, x8

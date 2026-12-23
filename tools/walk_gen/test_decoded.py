@@ -39,6 +39,48 @@ class TestDecoded(unittest.TestCase):
         with self.assertRaises(TypeError):
             result.loops[0] = (0, 2)
 
+    def test_register_transfers_are_listing_only(self):
+        from walk_gen.emit_block import can_emit_blocks, split_basic_blocks
+        from walk_gen.encodings import target_gaps
+        from walk_gen.render import flow, operand
+
+        for rn in range(32):
+            fn = function("dispatch", 0xD61F0000 | rn << 5, 0xD63F0000 | rn << 5, RET)
+            run = Listings({"functions": [fn]})
+            data = run.decoded(fn)
+            self.assertFalse(data.straight)
+            br, blr, ret = data.rows
+            self.assertEqual((operand(br), flow(br)), (f".br ⟨{rn}⟩", f".jumpReg {rn}"))
+            self.assertEqual((operand(blr), flow(blr)), (f".blr ⟨{rn}⟩", f".callReg {rn} 2"))
+            self.assertEqual(flow(ret), ".indirect 30")
+            self.assertEqual((br.targets, blr.targets), ((), ()))
+            self.assertEqual((br.link, blr.link), (None, 2))
+            self.assertEqual(len(target_gaps(data.rows)), 2)
+            for rows in ((br,), (blr,), data.rows):
+                self.assertFalse(can_emit_blocks(rows))
+                with self.assertRaisesRegex(ValueError, "open target-set gap"):
+                    split_basic_blocks(rows)
+            with self.assertRaisesRegex(ValueError, r"BR\[0\].*BLR\[1\].*resume 2"):
+                listings(run)
+        with tempfile.TemporaryDirectory() as tmp:
+            generated, skipped = generate_from_listings(run, Path(tmp), "Demo", "Demo", skip_unknown=True)
+            self.assertEqual(generated, [])
+            self.assertIn("open target-set gap", skipped[0][1])
+            with self.assertRaisesRegex(ValueError, "open target-set gap"):
+                generate_ct0_from_listings(run, tmp, "Demo", "Demo")
+            self.assertFalse(list(Path(tmp).iterdir()))
+            generated, skipped = generate_from_listings(
+                run, Path(tmp), "Demo", "Demo", listings_only=True, emit_facts=False)
+            self.assertEqual(skipped, [])
+            self.assertEqual(generated[0]["kind"], "listing")
+            self.assertEqual([p.name for p in Path(tmp).iterdir()], ["Dispatch.lean"])
+            listing = (Path(tmp) / "Dispatch.lean").read_text()
+            self.assertIn(".jumpReg 31", listing)
+            self.assertIn(".callReg 31 2", listing)
+            with self.assertRaisesRegex(ValueError, "open target-set gap"):
+                generate_from_listings(run, Path(tmp), "Demo", "Demo", listings_only=True,
+                                       emit_blocks=True)
+
     def test_same_name_different_words(self):
         first = function("copy", 0xD50330FF, RET)
         second = function("copy", 0x14000001, RET)

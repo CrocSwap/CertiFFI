@@ -71,6 +71,8 @@ def generate_from_listings(
         name = camel_name(sym)
         try:
             decoded = data.decoded(fn)
+            if not listings_only or emit_blocks or table is not None:
+                decoded.require_targets(sym)
         except ValueError as e:
             if skip_unknown:
                 skipped.append((sym, str(e)))

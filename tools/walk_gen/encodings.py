@@ -2,6 +2,7 @@
 """Architectural AArch64 encoding registry and static word decoder for walk_gen."""
 
 from dataclasses import dataclass
+from typing import Optional
 
 
 def require(cond: bool, msg: str) -> None:
@@ -20,7 +21,11 @@ MASK = [SF, (22, 1), (16, 6), (10, 6), RN, RD]
 PAIR = [SF, (15, 7), RA, RN, RD]
 UNSIGNED = [(30, 1), (10, 12), RN, RD]
 UNSCALED = [(30, 1), (12, 9), RN, RD]
-INDEXED = [(30, 1), RM, (13, 3), (12, 1), RN, RD]
+BYTE_INDEXED = [RM, (13, 3), (12, 1), RN, RT]
+INDEXED = [(30, 1), *BYTE_INDEXED]
+INDEXED_SIGNED = frozenset({"ldrsbReg", "ldrshReg", "ldrswReg"})
+INDEXED_LOADS = INDEXED_SIGNED | {"ldrReg", "ldrbReg", "ldrhReg"}
+INDEXED_TRANSFERS = INDEXED_LOADS | {"strReg", "strbReg", "strhReg"}
 SMALL = [(10, 12), RN, RT]
 COMPARE = [SF, (5, 19), RT]
 INDEX = [(12, 9), RN, RT]
@@ -91,6 +96,21 @@ class Row:
     # Word indices relative to this listing. Out-of-range edges remain
     # signed, including branches into another function or a cold suffix.
     targets: tuple
+    # BLR has a known link, but no static successor (including the link).
+    link: Optional[int] = None
+
+
+def target_gaps(rows):
+    """Identify every unresolved register transfer, including BR/BLR X30."""
+    return tuple(f"{r.tag.upper()}[{i}] Rn={r.fields[0]} open target-set gap"
+                 + (f" (resume {r.link})" if r.tag == "blr" else "")
+                 for i, r in enumerate(rows) if r.tag in ("br", "blr"))
+
+
+def require_targets(rows, symbol):
+    gaps = target_gaps(rows)
+    if gaps:
+        raise ValueError(f"{symbol}: " + ", ".join(gaps))
 
 
 def signed(x, bits):
@@ -98,11 +118,15 @@ def signed(x, bits):
 
 
 def edges(i, tag, fields):
+    if tag in ("br", "blr"):
+        return ("jumpReg" if tag == "br" else "callReg"), ()
     if tag == "ret":
         return "indirect", ()
     if tag in ("jump", "bl"):
         target = i + signed(fields[0], 26)
         return ("call", (target, i + 1)) if tag == "bl" else ("jump", (target,))
+    if tag in ("tbz", "tbnz"):
+        return "branch", (i + signed(fields[2], 14), i + 1)
     if tag in ("cbz", "cbnz", "condBranch"):
         disp = fields[0 if tag == "condBranch" else 1]
         return "branch", (i + signed(disp, 19), i + 1)
@@ -128,9 +152,14 @@ def decode(symbol, i, word, encodings=ENCODINGS, allow_dit_sys=False):
     if tag == "rev":
         # A64 REV: sf == opcLow (sf=0,opcLow=0 -> REV32-width W; sf=1,opcLow=1 -> REV64 X).
         require(fields[0] == fields[1], f"non-REV encoding (sf!=opcLow) at {where}")
+    if tag in INDEXED_TRANSFERS:
+        # UXTW, LSL, SXTW, SXTX. Byte transfers have shift zero for either S bit.
+        require(fields[-4] & 2 != 0, f"reserved register offset at {where}")
+    if tag in ("addExtend", "subsExtend"):
+        require(fields[3] <= 4, f"reserved extended shift at {where}")
     if tag in ("ldrbPost", "strbPost"):
         # The writeback must not target the transfer register.
         require(fields[1] != fields[2] or fields[1] == 31,
                 f"writeback overlap at {where}")
     flow, targets = edges(i, tag, fields)
-    return Row(word, tag, fields, flow, targets)
+    return Row(word, tag, fields, flow, targets, link=i + 1 if tag == "blr" else None)

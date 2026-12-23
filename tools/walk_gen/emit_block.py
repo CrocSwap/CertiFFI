@@ -15,7 +15,17 @@ and emits `<Fn>Blocks.lean` containing, for each basic block `k`:
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
+from .encodings import INDEXED_LOADS, INDEXED_SIGNED, INDEXED_TRANSFERS, require_targets, target_gaps
 from .render import EmitConfig, Span, module
+
+
+SIGNED_OFFSETS = {
+    "ldrsbU": "LdrsbImmU", "ldrshU": "LdrshImmU", "ldrswU": "LdrswImmU",
+    "ldursb": "Ldursb", "ldursh": "Ldursh", "ldursw": "Ldursw",
+}
+REGISTER_BRANCH_TAGS = frozenset({"cbz", "cbnz", "tbz", "tbnz"})
+CONDITIONAL_TAGS = REGISTER_BRANCH_TAGS | {"condBranch"}
+BLOCK_END_TAGS = CONDITIONAL_TAGS | {"jump"}
 
 
 @dataclass(frozen=True)
@@ -23,13 +33,14 @@ class BasicBlock:
     idx: int
     start: int
     end: int          # exclusive; for condBranch, end - 1 is the branch instruction
-    kind: str         # "fall" | "condBranch"
+    kind: str         # "fall" or a tag in BLOCK_END_TAGS
     branch_target: Optional[int] = None
 
 
 def split_basic_blocks(rows) -> List[BasicBlock]:
     """Partition `rows` into straight-line basic blocks, stopping before `ret` / `bl` / `jump`
-    and ending conditional-branch blocks at the `condBranch` instruction."""
+    and including each conditional branch in its predecessor block."""
+    require_targets(rows, "basic blocks")
     n = len(rows)
     if n == 0:
         return []
@@ -54,7 +65,7 @@ def split_basic_blocks(rows) -> List[BasicBlock]:
         if start + 1 == end and rows[start].flow in ("ret", "call", "indirect"):
             continue
         last = rows[end - 1]
-        if last.flow == "branch" and last.tag in ("condBranch", "cbz") and last.targets:
+        if last.flow == "branch" and last.tag in CONDITIONAL_TAGS and last.targets:
             blocks.append(BasicBlock(len(blocks), start, end, last.tag, last.targets[0]))
         elif last.flow == "jump" and last.tag == "jump" and last.targets:
             blocks.append(BasicBlock(len(blocks), start, end, "jump", last.targets[0]))
@@ -74,22 +85,30 @@ SUPPORTED_BLOCK_TAGS = frozenset({
     "orr", "andShift", "bic", "orn", "eorShift", "andsShift",
     "andImm", "orrImm", "eorImm",
     "movz", "movk", "movn", "adrp", "extr", "rev", "madd", "umulh",
-    "bfm", "sbfm", "ubfm", "lsrv",
+    "bfm", "sbfm", "ubfm", "lsrv", "adr", "umaddl", "smaddl", "msub", "addExtend", "subsExtend",
     "adc", "adcs", "sbc", "sbcs",
-    "csel", "csinc", "csinv", "csneg",
+    "csel", "csinc", "csinv", "csneg", "ccmpReg", "ccmpImm", "ccmnImm",
     "ldp", "stp", "stpPre", "stpPost", "ldpPost",
     "ldrU", "ldur", "strU", "stur", "ldrPost", "strPost",
-    "ldrbU", "strbU", "ldrbPost", "strbPost",
-    "condBranch", "cbz", "jump",
-    "sb", "mrs", "msr", "msrImm",
+    *SIGNED_OFFSETS, *INDEXED_TRANSFERS, "sturb", "ldrbU", "strbU", "ldrbPost", "strbPost",
+    *BLOCK_END_TAGS,
+    "nop", "sb", "mrs", "msr", "msrImm",
 })
 
 SYS_BLOCK_TAGS = frozenset({"sb", "mrs", "msr", "msrImm"})
 OPSTEPSYS_TAGS = frozenset({"stpPost", "sb", "mrs", "msr", "msrImm"})
 
 
+def _missing_branch_target(rows):
+    return any(r.tag in REGISTER_BRANCH_TAGS and
+               (len(r.targets) != 2 or any(t < 0 or t >= len(rows) for t in r.targets))
+               for r in rows)
+
+
 def can_emit_blocks(rows) -> bool:
     """True iff every instruction inside every split basic block is supported by `render_blocks`."""
+    if target_gaps(rows) or _missing_branch_target(rows):
+        return False
     for blk in split_basic_blocks(rows):
         for i in range(blk.start, blk.end):
             r = rows[i]
@@ -119,8 +138,9 @@ def _bv(val: int, width: int) -> str:
 
 
 def _needs_concrete_entry_flags(rows, start: int, end: int) -> bool:
-    flag_setters = {"addsImm", "subsImm", "addsShift", "subsShift", "andsShift", "adcs", "sbcs"}
-    flag_readers = {"adc", "adcs", "sbc", "sbcs", "csel", "csinc", "csinv", "csneg", "condBranch"}
+    flag_setters = {"subsExtend", "addsImm", "subsImm", "addsShift", "subsShift", "andsShift", "adcs", "sbcs"}
+    flag_readers = {"adc", "adcs", "sbc", "sbcs", "csel", "csinc", "csinv", "csneg", "condBranch",
+                    "ccmpReg", "ccmpImm", "ccmnImm"}
     for i in range(start, end):
         tag = rows[i].tag
         if tag in flag_readers:
@@ -291,13 +311,34 @@ def _emit_step_info(
             f"{_fn} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk}"
         )
-    elif tag == "adrp":
+    elif tag in ("addExtend", "subsExtend"):
+        sub = tag == "subsExtend"
+        form = "Subs" if sub else "Add"
+        op = f"(AddSubExtend.{form}.operands ({ctor}))"
+        value = f"(extendedValue {'true' if sub else 'false'} {op} {g_expr} {sp_expr})"
+        rd = f[-1]
+        if not sub and rd == 31:
+            sp_rhs = f"{value}.1"
+            fn_name = "stepAddExtendSp"
+        else:
+            g_rhs = f"{g_expr}.setIfInBounds {rd} {value}.1"
+            fn_name = "stepSubsExtend" if sub else "stepAddExtendGpr"
+        if sub:
+            fl_rhs = f"{value}.2"
+            fl_some_out = True
+        step = lambda _ok, nxt: (
+            f"{fn_name} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
+            f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk}" + ("" if sub else f" {dk}")
+        )
+    elif tag in ("adrp", "adr"):
+        rel = "Adrp" if tag == "adrp" else "Adr"
+        page = "true" if tag == "adrp" else "false"
         g_rhs = (
-            f"{g_expr}.setIfInBounds (AddressRelative.Adrp.operands ({ctor})).Rd.toNat "
-            f"(KitL1.addrRelU true (AddressRelative.Adrp.operands ({ctor})) (snapRegs {pc_i()} {g_expr} {sp_expr} 0#4))"
+            f"{g_expr}.setIfInBounds (AddressRelative.{rel}.operands ({ctor})).Rd.toNat "
+            f"(KitL1.addrRelU {page} (AddressRelative.{rel}.operands ({ctor})) (snapRegs {pc_i()} {g_expr} {sp_expr} 0#4))"
         )
         step = lambda _ok, nxt: (
-            f"stepAdrp good det ({ctor}) {code_i()} {code_nxt(nxt)} "
+            f"step{rel} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk}"
         )
     elif tag == "extr":
@@ -315,9 +356,9 @@ def _emit_step_info(
             f"stepRev good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {_sh} rfl"
         )
-    elif tag in ("madd", "umulh"):
-        fn_name = "stepMadd" if tag == "madd" else "stepUmulh"
-        mod_name = "Multiply.Madd" if tag == "madd" else "Multiply.Umulh"
+    elif tag in ("madd", "umulh", "msub", "umaddl", "smaddl"):
+        fn_name = "step" + tag.capitalize()
+        mod_name = "Multiply." + tag.capitalize()
         rd = f[-1]
         g_rhs = f"{g_expr}.setIfInBounds {rd} (mulVal ({mod_name}.op ({ctor})) ({mod_name}.operands ({ctor})) {g_expr})"
         step = lambda _ok, nxt, _fn=fn_name: (
@@ -366,6 +407,21 @@ def _emit_step_info(
         fl_some_out = True
         step = lambda _ok, nxt, _fn=fn_name: (
             f"{_fn} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
+            f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk}"
+        )
+    elif tag in ("ccmpReg", "ccmpImm", "ccmnImm"):
+        if not fl_is_some:
+            raise ValueError(f"{tag} at {i} requires concrete flags")
+        form = tag[0].upper() + tag[1:]
+        immediate = "false" if tag == "ccmpReg" else "true"
+        subtract = "false" if tag == "ccmnImm" else "true"
+        fl_rhs = (
+            f"compareU {immediate} {subtract} (Conditional.{form}.operands ({ctor})) "
+            f"(snapRegs {pc_i()} {g_expr} {sp_expr} {fl_expr})"
+        )
+        fl_some_out = True
+        step = lambda _ok, nxt: (
+            f"step{form} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk}"
         )
     elif tag in ("csel", "csinc", "csinv", "csneg"):
@@ -490,6 +546,10 @@ def _emit_step_info(
             + (f"{ok_acc}.hSp_{i}" if _rn == 31 else "(fun h => by cases h)")
             + f" {ok_acc}.hWr_{i} {ok_acc}.hAl_{i}"
         )
+    elif tag == "nop":
+        step = lambda _ok, nxt: (
+            f"stepNop good det {code_i()} {code_nxt(nxt)} {dk} {hnext_pf()} {dk}"
+        )
     elif tag == "sb":
         is_sys_step = True
         ok_fields.append((f"hFeatSb_{i}", "featureAt s₀.regs .FEAT_SB = true"))
@@ -549,30 +609,48 @@ def _emit_step_info(
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} "
             f"{dk} {dk} {dk} rfl {dk} {dk} {ok_acc}.hSp_{i} {ok_acc}.hRead_{i}"
         )
-    elif tag in ("ldrU", "ldur"):
-        sf, imm, rn, rt = f
-        mod_name = "LoadStore.LdrImmU" if tag == "ldrU" else "LoadStore.Ldur"
-        fn_name = "stepLdrU" if tag == "ldrU" else "stepLdur"
+    elif tag in ("ldrU", "ldur") or tag in SIGNED_OFFSETS:
+        rn, rt = f[-2:]
+        signed = tag in SIGNED_OFFSETS
+        if signed:
+            mod_name = "LoadStore." + SIGNED_OFFSETS[tag]
+            fn_name = "stepOffsetLoad"
+        else:
+            mod_name = "LoadStore.LdrImmU" if tag == "ldrU" else "LoadStore.Ldur"
+            fn_name = "stepLdrU" if tag == "ldrU" else "stepLdur"
         d_v = f"d_{i}"
         d_ty = f"BitVec (IsaWitness.Forms.Impl.LdstKit.dbytes ({mod_name}.dsz ({ctor})) * 8)"
         mem_params.append((d_v, d_ty))
         va_expr = f"(baseOf {g_expr} {sp_expr} {_bv(rn, 5)} + {mod_name}.offset ({ctor}))"
         n_expr = f"(IsaWitness.Forms.Impl.LdstKit.dbytes ({mod_name}.dsz ({ctor})))"
         ok_fields.append((f"hRead_{i}", f"ReadOK s₀ {V_expr} {va_expr} {n_expr} {d_v}"))
-        ok_fields.append((f"hAl_{i}", f"Mem.Store.isAligned {va_expr} {n_expr} = true"))
+        byte = tag in ("ldrsbU", "ldursb")
+        if not byte:
+            ok_fields.append((f"hAl_{i}", f"Mem.Store.isAligned {va_expr} {n_expr} = true"))
         if rn == 31:
             ok_fields.append((f"hSp_{i}", f"stackOK {sp_expr} 31#5"))
         g_rhs = (
             f"{g_expr}.setIfInBounds {rt} "
             f"(IsaWitness.Forms.Impl.LdstKit.loadVal ({mod_name}.dsz ({ctor})) ({mod_name}.regsz ({ctor})) "
-            f"false (Sail.BitVec.castWidth {d_v}))"
+            f"{'true' if signed else 'false'} (Sail.BitVec.castWidth {d_v}))"
         )
         def _step_ldr(ok_acc, nxt, _rn=rn, _ctor=ctor, _fn=fn_name, _dv=d_v):
-            sp_arg = f"{ok_acc}.hSp_{i}" if _rn == 31 else "(fun h => by simp at h)"
+            if _rn == 31:
+                sp_arg = f"{ok_acc}.hSp_{i}"
+            elif signed:
+                sp_arg = f"(fun h => by change {_rn} = 31 at h; contradiction)"
+            else:
+                sp_arg = "(fun h => by simp at h)"
+            align = ("(Table.alignedByte _)"
+                     if byte else f"{ok_acc}.hAl_{i}")
+            operand = f"({_ctor})"
+            if signed:
+                operand = f"(OffsetRead.{tag} ({_ctor}))"
+            rt_arg = "" if signed else f"{dk} "
             return (
-                f"{_fn} good det ({_ctor}) {_dv} {code_i()} {code_nxt(nxt)} "
+                f"{_fn} good det {operand} {_dv} {code_i()} {code_nxt(nxt)} "
                 f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} "
-                f"{dk} rfl {sp_arg} (by unfold Table.Width; decide) {ok_acc}.hRead_{i} {ok_acc}.hAl_{i}"
+                f"{rt_arg}rfl {sp_arg} (by unfold Table.Width; decide) {ok_acc}.hRead_{i} {align}"
             )
         step = _step_ldr
     elif tag in ("strU", "stur"):
@@ -704,6 +782,56 @@ def _emit_step_info(
             f"stepLsrv good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk}"
         )
+    elif tag in INDEXED_TRANSFERS:
+        rm, opt, _, rn, rt = f[-5:]
+        load = tag in INDEXED_LOADS
+        signed = "true" if tag in INDEXED_SIGNED else "false"
+        byte = tag in ("ldrbReg", "ldrsbReg", "strbReg")
+        form = tag[0].upper() + tag[1:]
+        # Read the index from the incoming GPRs even when Rt aliases Rn or Rm.
+        offset = f"indexOffset {_bv(rm, 5)} {_bv(opt, 3)} (LoadStore.{form}.shiftOf ({ctor})) {g_expr}"
+        va = f"(baseOf {g_expr} {sp_expr} {_bv(rn, 5)} + {offset})"
+        dsz = f"(LoadStore.{form}.dsz ({ctor}))"
+        size = f"(IsaWitness.Forms.Impl.LdstKit.dbytes {dsz})"
+        if load:
+            mem_params.append((f"d_{i}", f"BitVec ({size} * 8)"))
+            ok_fields.append((f"hRead_{i}", f"ReadOK s₀ {V_expr} {va} {size} d_{i}"))
+            g_rhs = (
+                f"{g_expr}.setIfInBounds {rt} (IsaWitness.Forms.Impl.LdstKit.loadVal {dsz} "
+                f"(LoadStore.{form}.regsz ({ctor})) {signed} (Sail.BitVec.castWidth d_{i}))"
+            )
+        else:
+            ok_fields.append((f"hWr_{i}", f"WriteOK E s₀ {va} {size}"))
+            V_rhs = (
+                f"patch {V_expr} {va} {size} (fun j => (Sail.BitVec.castWidth (m := {size} * 8) "
+                f"(IsaWitness.Forms.Impl.LdstKit.storeData {dsz} {_bv(rt, 5)} (KitL1.onGpr {g_expr})))"
+                f".extractLsb' (8 * j) 8)"
+            )
+        if rn == 31:
+            ok_fields.append((f"hSp_{i}", f"stackOK {sp_expr} 31#5"))
+        if not byte:
+            ok_fields.append((f"hAl_{i}", f"Mem.Store.isAligned {va} {size} = true"))
+
+        def _step_indexed(ok_acc, nxt):
+            sp = f"{ok_acc}.hSp_{i}" if rn == 31 else f"(fun h => by change {rn} = 31 at h; contradiction)"
+            args = f"{dk} {sp} rfl"
+            if not byte:
+                args += f" (by unfold Table.Width; decide) {ok_acc}.hAl_{i}"
+            if load:
+                fn = "stepIndexedLoad"
+                operands = f"(IndexedRead.{tag} ({ctor})) d_{i}"
+                if byte:
+                    args += " (by unfold Table.Width; decide) (Table.alignedByte _)"
+                args += f" {ok_acc}.hRead_{i}"
+            else:
+                fn = "stepStrbRegExt" if byte else f"step{form}"
+                operands = f"({ctor})"
+                args += f" {ok_acc}.hWr_{i}"
+            return (
+                f"{fn} good det {operands} {code_i()} {code_nxt(nxt)} "
+                f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {args}"
+            )
+        step = _step_indexed
     elif tag == "ldrbU":
         imm12, rn, rt = f
         d_v = f"d_{i}"
@@ -726,22 +854,24 @@ def _emit_step_info(
                 f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk} rfl {sp_arg} {ok_acc}.hRead_{i}"
             )
         step = _step_ldrbu
-    elif tag == "strbU":
-        imm12, rn, rt = f
-        va_expr = f"(baseOf {g_expr} {sp_expr} {_bv(rn, 5)} + LoadStore.StrbImmU.offset ({ctor}))"
-        n_expr = f"(IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrbImmU.dsz ({ctor})))"
+    elif tag in ("strbU", "sturb"):
+        _, rn, rt = f
+        form = "StrbImmU" if tag == "strbU" else "Sturb"
+        fn = "stepStrbU" if tag == "strbU" else "stepSturb"
+        va_expr = f"(baseOf {g_expr} {sp_expr} {_bv(rn, 5)} + LoadStore.{form}.offset ({ctor}))"
+        n_expr = f"(IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.{form}.dsz ({ctor})))"
         ok_fields.append((f"hWr_{i}", f"WriteOK E s₀ {va_expr} {n_expr}"))
         if rn == 31:
             ok_fields.append((f"hSp_{i}", f"stackOK {sp_expr} 31#5"))
         V_rhs = (
             f"patch {V_expr} {va_expr} {n_expr} (fun j => "
             f"(Sail.BitVec.castWidth (m := {n_expr} * 8) "
-            f"(IsaWitness.Forms.Impl.LdstKit.storeData (LoadStore.StrbImmU.dsz ({ctor})) {_bv(rt, 5)} (KitL1.onGpr {g_expr}))).extractLsb' (8 * j) 8)"
+            f"(IsaWitness.Forms.Impl.LdstKit.storeData (LoadStore.{form}.dsz ({ctor})) {_bv(rt, 5)} (KitL1.onGpr {g_expr}))).extractLsb' (8 * j) 8)"
         )
         def _step_strbu(ok_acc, nxt, _rn=rn, _ctor=ctor):
             sp_arg = f"{ok_acc}.hSp_{i}" if _rn == 31 else "(fun h => by simp at h)"
             return (
-                f"stepStrbU good det ({_ctor}) {code_i()} {code_nxt(nxt)} "
+                f"{fn} good det ({_ctor}) {code_i()} {code_nxt(nxt)} "
                 f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} rfl {sp_arg} {ok_acc}.hWr_{i}"
             )
         step = _step_strbu
@@ -793,7 +923,7 @@ def _emit_step_info(
                 f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk} rfl {sp_arg} {ok_acc}.hWr_{i}"
             )
         step = _step_strbpost
-    elif tag in ("condBranch", "cbz", "jump"):
+    elif tag in BLOCK_END_TAGS:
         if tag == "condBranch":
             assert fl_is_some, f"condBranch at {i} requires concrete flags"
         step = None
@@ -818,15 +948,30 @@ def _emit_step_info(
 def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, records=None, snapshot_fields=None,
                   segment_body=False, body_only=False, segments_only=False, snapshot_steps=None) -> str:
     """Emit `<Fn>Blocks.lean`: per-basic-block `Region.Contract` + O(1)-AST symbolic state transformers."""
+    if _missing_branch_target(rows):
+        raise ValueError("register branch requires both successors in the listing")
     blocks = split_basic_blocks(rows)
     all_idxs = [i for blk in blocks for i in range(blk.start, blk.end)]
     uses_opstepsys = any(rows[i].tag in OPSTEPSYS_TAGS for i in all_idxs)
     has_sys_ops = any(rows[i].tag in SYS_BLOCK_TAGS for i in all_idxs)
-    non_sys_idxs = [i for i in all_idxs if rows[i].tag not in SYS_BLOCK_TAGS]
+    # NOP proves HINT #0 directly, so it needs no family-wide NonRaiserWord.
+    non_sys_idxs = [i for i in all_idxs if rows[i].tag not in SYS_BLOCK_TAGS and rows[i].tag != "nop"]
     imports = [
         cfg.import_prefix + "." + span.name,
         "CertiFFI.Card.Walk.OpStepSys" if uses_opstepsys else "CertiFFI.Card.Walk.OpStepMem",
     ]
+    if any(rows[i].tag in REGISTER_BRANCH_TAGS - {"cbz"} for i in all_idxs):
+        imports.append("CertiFFI.Card.Walk.OpStepBranch")
+    if any(rows[i].tag in ("ccmpReg", "ccmpImm", "ccmnImm") for i in all_idxs):
+        imports.append("CertiFFI.Card.Walk.OpStepCompare")
+    if any(rows[i].tag == "nop" for i in all_idxs):
+        imports.append("CertiFFI.Card.Walk.OpStepNop")
+    if any(rows[i].tag in ("adr", "addExtend", "subsExtend", "umaddl", "smaddl", "msub") for i in all_idxs):
+        imports.append("CertiFFI.Card.Walk.OpStepScalar")
+    if any(rows[i].tag in SIGNED_OFFSETS for i in all_idxs):
+        imports.append("CertiFFI.Card.Walk.OpStepSigned")
+    if any(rows[i].tag in INDEXED_TRANSFERS or rows[i].tag == "sturb" for i in all_idxs):
+        imports.append("CertiFFI.Card.Walk.OpStepIndexed")
     body = [
         f"open {cfg.ns}.{span.name}",
         "open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep",
@@ -853,7 +998,7 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, 
                 "  decide +kernel",
                 "",
             ]
-            if has_sys_ops
+            if len(non_sys_idxs) != len(all_idxs)
             else [
                 "private theorem all_word_ok :",
                 "    blockIndices.all (fun i => wordContinuesOk (words i) && CardNoRetry.NonRaiserWord (words i)) = true := by",
@@ -869,9 +1014,9 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, 
         is_sys_blk = any(rows[i].tag in SYS_BLOCK_TAGS for i in range(blk.start, blk.end))
         concrete_fl = _needs_concrete_entry_flags(rows, blk.start, blk.end)
         fl_ty = "BitVec 4" if concrete_fl else "Option (BitVec 4)"
-        fl_init_term = "some fl" if concrete_fl else "fl"
+        fl_init_term = "(some fl)" if concrete_fl else "fl"
 
-        body_end = blk.end - 1 if blk.kind in ("condBranch", "cbz", "jump") else blk.end
+        body_end = blk.end - 1 if blk.kind in BLOCK_END_TAGS else blk.end
 
         # First pass: collect all mem_params so every per-step def shares a uniform signature.
         g_cur, sp_cur, fl_cur, fl_some, V_cur = "g", "sp", "fl", concrete_fl, "V"
@@ -948,7 +1093,7 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, 
             steps_info.append((i, info, pre_state, post_state))
 
         body.append("")
-        fl_ret_term = "none" if blk.kind in ("cbz", "jump") else (f"(some {fl_expr})" if (fl_some and fl_expr != "none") else fl_expr)
+        fl_ret_term = "none" if blk.kind in REGISTER_BRANCH_TAGS or blk.kind == "jump" else (f"(some {fl_expr})" if (fl_some and fl_expr != "none") else fl_expr)
         if is_sys_blk:
             body.extend([
                 f"/-- Symbolic post-state of system basic block {k} (`[{blk.start} .. {body_end})`). -/",
@@ -1049,7 +1194,10 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, 
             "stepMadd", "stepUmulh", "stepAndsShift", "stepBfm", "stepBic", "stepEorImm",
             "stepEorReg", "stepExtr", "stepLsrv", "stepOrrImm", "stepAdrp", "stepLdpPost",
             "stepStpPre", "stepLdpW", "stepStpWHalf", "stepLdrPostNormal", "stepLdrbPost",
-            "stepLdrbU", "stepLdur", "stepStpPost", "stepStrPost", "stepStrbPost",
+            "stepCcmpReg", "stepCcmpImm", "stepCcmnImm",
+            "stepNop", "stepAdr", "stepMsub", "stepUmaddl", "stepSmaddl",
+            "stepAddExtendGpr", "stepAddExtendSp", "stepSubsExtend",
+            "stepIndexedLoad", "stepStrbRegExt", "stepStrhReg", "stepStrReg", "stepSturb", "stepLdrbU", "stepLdur", "stepStpPost", "stepStrPost", "stepStrbPost",
             "stepLdpX", "stepOrr", "stepSubsImm", "stepCsinc",
             "stepMovk", "stepAddsShift", "stepSbc", "stepSbfm",
             "stepMovz", "stepAddsImm", "stepUbfm",
@@ -1057,7 +1205,7 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, 
             "stepAndImm", "stepSubShift", "stepSubGpr", "stepAndReg", "stepStpXHalf",
             "stepAdc", "stepAdcs", "stepAddShift", "stepAddGpr",
             "stepCsel", "stepRev", "stepSbcs",
-            "stepLdrU", "stepStrU", "stepStrbU", "stepAddSp", "stepSubSp",
+            "stepOffsetLoad", "stepLdrU", "stepStrU", "stepStrbU", "stepAddSp", "stepSubSp",
         }
         supported = bool(steps_info) and all(
             _fmt_term(info, i).split()[0] in timed_ops for i, info, _, _ in steps_info
@@ -1251,33 +1399,42 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, 
                 *_emit_chain(j_step),
                 "",
             ])
-        elif blk.kind == "cbz":
+        elif blk.kind in REGISTER_BRANCH_TAGS:
             assert blk.branch_target is not None
             bi = blk.end - 1
             brow = rows[bi]
             bctor = _fields_ctor(brow)
-            sf_v, _, rt_v = brow.fields
+            tag = blk.kind
+            field = f"({bctor} : Branch.{tag.upper()}.Fields)"
+            if tag in ("tbz", "tbnz"):
+                imm, target_eq = "imm14", "tbz_taken_eq"
+                cond = f"tbzIsZero {field}.b5 {field}.b40 {field}.Rt {g_expr}"
+            else:
+                imm, target_eq = "imm19", "cbz_taken_eq"
+                cond = f"cbzIsZero {field}.sf {field}.Rt {g_expr}"
+            if tag in ("cbnz", "tbnz"):
+                cond = f"(!{cond})"
             tgt = blk.branch_target
             fall = blk.end
             for suffix, dest, cond_bool in [("taken", tgt, "true"), ("fall", fall, "false")]:
                 br_pf = (
-                    f"(by rw [hCond]; simp only [↓reduceIte, pcAt]; exact cbz_taken_eq base entry {bi} {dest} _ (by decide))"
+                    f"(by rw [hCond]; simp only [↓reduceIte, pcAt]; exact {target_eq} base entry {bi} {dest} _ (by decide))"
                     if suffix == "taken"
                     else "(by rw [hCond]; simp only [Bool.false_eq_true, ↓reduceIte, pcAt]; bv_omega)"
                 )
                 br_step = (
-                    f"stepCbz good det ({bctor}) {'(hCode.1 ' + str(bi) + ' (by decide))' if has_bl else '(hCode ' + str(bi) + ' (by decide))'} {'(hCode.2 ' + str(dest) + ' (by decide)).choose_spec' if has_bl else '(hCode ' + str(dest) + ' (by decide))'} "
+                    f"step{tag.capitalize()} good det ({bctor}) {'(hCode.1 ' + str(bi) + ' (by decide))' if has_bl else '(hCode ' + str(bi) + ' (by decide))'} {'(hCode.2 ' + str(dest) + ' (by decide)).choose_spec' if has_bl else '(hCode ' + str(dest) + ' (by decide))'} "
                     f"(continues_of_all all_word_ok {bi} (by decide)) (nonRaiser_of_all all_word_ok {bi} (by decide)) "
                     f"(by decide +kernel) (by decide +kernel) hLow "
                     + br_pf
                 )
                 body.extend([
-                    f"/-- Machine-side `Region.Contract` for block {k} (`[{blk.start} .. {bi}]`) taking the `cbz` `{suffix}` branch to `{dest}`. -/",
+                    f"/-- Machine-side `Region.Contract` for block {k} (`[{blk.start} .. {bi}]`) taking the `{tag}` `{suffix}` branch to `{dest}`. -/",
                     f"theorem block{k}_{suffix} (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)",
                     f"    {base_binders}",
                     f"    (hCode : CodeAt E base) (hOk : Block{k}Ok E s₀ {base_args})",
-                    f"    (hLow : (Table.destination (pcAt base {bi}) ({bctor} : Branch.CBZ.Fields).imm19).toNat < 2 ^ 55)",
-                    f"    (hCond : cbzIsZero ({bctor} : Branch.CBZ.Fields).sf ({bctor} : Branch.CBZ.Fields).Rt {g_expr} = {cond_bool}) :",
+                    f"    (hLow : (Table.destination (pcAt base {bi}) {field}.{imm}).toNat < 2 ^ 55)",
+                    f"    (hCond : {cond} = {cond_bool}) :",
                     f"    Contract E (pcAt base {blk.start}) (pcAt base {dest})",
                     f"      (atState s₀ g sp {fl_init_term} V) (atSnap s₀ (block{k}_out {base_args})) := by",
                     *_emit_chain(br_step),

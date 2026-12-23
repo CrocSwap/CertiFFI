@@ -238,6 +238,7 @@ def follows (t : Text) (i j : Nat) : Bool :=
   | .next a | .jump a | .call _ a => a == (j : Int)
   | .branch a b => a == (j : Int) || b == (j : Int)
   | .indirect _ => j == t.count
+  | .jumpReg _ | .callReg _ _ => false
 
 def check (t : Text) (i last j : Nat) : Bool :=
   i ≤ last && last < t.count &&

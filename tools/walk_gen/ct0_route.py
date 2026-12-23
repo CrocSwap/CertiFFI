@@ -9,7 +9,7 @@ for equality at that visit.
 from dataclasses import dataclass
 
 from .decoded import Listings
-from .encodings import require
+from .encodings import require, require_targets
 from .render import EmitConfig, Span, module
 from .program import Program, program
 
@@ -42,6 +42,7 @@ def listings(data):
     result = {}
     for sym, f in functions.items():
         rows = source.decoded(f).rows
+        require_targets(rows, sym)
         calls, offsets = {}, {}
         for k, r in enumerate(rows):
             if r.tag == "bl":

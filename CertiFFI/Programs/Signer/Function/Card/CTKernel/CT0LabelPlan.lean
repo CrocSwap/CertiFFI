@@ -85,10 +85,12 @@ def permitted (L : Labels) (t : Text) (k : Nat) : Bool :=
   | .next a | .jump a => ok (L.pubAt a.toNat)
   | .branch a b => ok (L.pubAt a.toNat) && ok (L.pubAt b.toNat)
   | .indirect _ => ok (L.pubAt t.count)
+  | .jumpReg _ | .callReg _ _ => false
   | .call _ _ => ok (L.childMask k)
 
 def checkTarget (L : Labels) (t : Text) (k : Nat) : Bool :=
   match t.flow k with
+  | .jumpReg _ | .callReg _ _ => false
   | .call a b =>
     b == (↑(k+1) : Int) && decide (k+1 < t.count) && decide (0 < (L.callee k).count) &&
       match t.op k with
@@ -119,7 +121,7 @@ theorem allowed (h : permitted L t k = true) (f : follows t k y = true) (r : Nat
   generalize t.flow k = v at h f pub
   cases v <;>
     simp only [ordinary, Labels.point, mask, ↓reduceIte, Bool.not_eq_false',
-      Bool.and_eq_true,Bool.or_eq_true,beq_iff_eq] at h f pub
+      Bool.and_eq_true,Bool.or_eq_true,beq_iff_eq] at h f pub <;> try contradiction
   · subst_vars; exact subsetAt h pub
   · subst_vars; exact subsetAt h pub
   · rcases f with e | e
