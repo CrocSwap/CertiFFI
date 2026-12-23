@@ -35,7 +35,7 @@ theorem stackBudget {m : Mapping} {bytes : Page} {sites : List Nat} {ret : BitVe
     entry ok base depth inside.1 inside.2
   refine ⟨?_, ?_, span.normal, ?_, span.access.low, ?_⟩
   · unfold Mem.Store.isAligned
-    rw [beq_iff_eq, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+    rw [beq_iff_eq, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show base < 2^64 by omega)]
     exact aligned.1
   · intro k hk
     have h := List.all_eq_true.mp bits k (List.mem_range.mpr (by omega))

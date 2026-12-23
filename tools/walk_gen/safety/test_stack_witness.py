@@ -12,13 +12,13 @@ class StackTests(unittest.TestCase):
         self.assertIn("stackSeparated : 8192 + 8 ≤ 20464 ∨ 20480 ≤ 8192", stack.env(16))
 
     def test_multiple_pages_after_gap(self):
-        stack = place([8192, 0x400000], 256, 16384, 4112)
+        stack = place([8192, 8 * 4096], 256, 16384, 4112)
         self.assertEqual(stack.sp, 28672)
         self.assertIn("List.range' 5 2", stack.shared())
         self.assertIn("mapping.outputOK 24560 4112", stack.shared())
 
     def test_exact_window_and_entry_sp(self):
-        stack = place([0x400000], 0, 0x3000, 64)
+        stack = place([8 * 4096], 0, 0x3000, 64)
         self.assertEqual(stack.sp, 8192)
         self.assertIn("mapping.outputOK 8128 64", stack.shared())
         for depth in (0, 16, 64):
