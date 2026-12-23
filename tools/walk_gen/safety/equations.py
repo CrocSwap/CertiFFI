@@ -189,8 +189,8 @@ class Projections:
         state = self.steps[i-1].after if i not in self.fields else self.steps[i].before
         return state.regs[r]
 
-    def _added(self, i, j):
-        """Expose the reaching ADD before reducing its input register file."""
+    def _add_sub(self, i, j):
+        """Expose the reaching ADD or SUB before reducing its input register file."""
         expr = self._value(i, j)
         if (j >= 31 or expr is None or expr.width != 64 or expr.stride or
                 expr.source != "root" or not 0 <= expr.root <= 31):
@@ -206,17 +206,22 @@ class Projections:
                     return None
                 steps.append(f"rw [{name}, Vector.getElem_setIfInBounds_ne (by decide) (by decide +kernel)]")
                 continue
-            if row.tag != "addImm" or row.fields[0] != 1 or row.fields[4]:
+            if row.tag not in ("addImm", "subImm") or row.fields[0] != 1 or row.fields[4]:
                 return None
             _, rd, rn, imm, _ = row.fields
             base = self.states[k][1] if rn == 31 else f"{self.gpr(k)}[{rn}]"
-            lemma = "Transfer.addSP" if rn == 31 else "Transfer.addImm"
-            args = f"{rd} {imm}" if rn == 31 else f"{rd} {rn} {imm} (by decide)"
             steps.append(f"rw [{name}, Vector.getElem_setIfInBounds_self (by decide)]")
-            steps.append(f"rw [{lemma} {self.gpr(k)} (pcAt base {k}) {self.states[k][1]} {args}]")
-            steps.append(f"change {base} + {imm}#64 = _")
+            if row.tag == "subImm":
+                steps.append("rw [KitL1.addSubImmU_val64 true _ _ rfl]")
+                steps.append(f"change {base} - {imm}#64 = _")
+            else:
+                lemma = "Transfer.addSP" if rn == 31 else "Transfer.addImm"
+                args = f"{rd} {imm}" if rn == 31 else f"{rd} {rn} {imm} (by decide)"
+                steps.append(f"rw [{lemma} {self.gpr(k)} (pcAt base {k}) {self.states[k][1]} {args}]")
+                steps.append(f"change {base} + {imm}#64 = _")
             if base != self.local(k, rn):
-                steps.append(f"rw [{self.local_eq(k, rn)}] <;> bv_omega")
+                source = self._add_sub(k, rn) or self.local_eq(k, rn)
+                steps.append(f"rw [{source}] <;> bv_omega")
             else:
                 steps.append("bv_omega")
             rhs = f"{self._root((expr.root-1) % 32)} + BitVec.ofInt 64 ({expr.off})"
@@ -225,7 +230,7 @@ class Projections:
         return None
 
     def arg(self, i, j):
-        added = self._added(i, j)
+        added = self._add_sub(i, j)
         if added:
             return added
         lhs, expr, chain = f"{self.gpr(i)}[{j}]", self._value(i, j), self._chain(i, j)
@@ -260,15 +265,18 @@ class Projections:
         value %= 1 << min(width, 32 << sf)
         low = ".extractLsb' 0 32" if width == 32 else ""
         lhs = f"{self.gpr(i)}[{j}]{low}"
-        rules = (*self.defs[i], "Fin.getElem_fin", "Vector.getElem_setIfInBounds", "↓reduceIte")
+        # Skip unrelated writes before reducing the single reaching write.
+        steps = [self._skip(t, self.gpr(t+1).lstrip("(").split()[0])
+                 for t in range(i-1, k, -1) if self.gpr(t+1) != self.gpr(t)]
+        name = self.gpr(k+1).lstrip("(").split()[0]
+        steps.append(f"rw [{name}, Vector.getElem_setIfInBounds_self (by decide)]")
         # MOVZ/MOVN discard the old register file. Check the closed expression
         # only after definitional equality with the actual reached write.
         op = "MoveWideOp_Z" if row.tag == "movz" else "MoveWideOp_N"
         closed = (f"(CertiFFI.Card.Rules.Release.Export.KitL1.moveWideG .{op} "
                   f"⟨{sf}, {hw}, {imm}, {rd}⟩ (Vector.replicate 31 0#64)){low}")
         return (f"(show {lhs} = {value}#{width} from by "
-                f"simp (disch := decide +kernel) only [{', '.join(rules)}] <;> "
-                f"change {closed} = _ <;> decide +kernel)")
+                + "; ".join(steps) + f" <;> change {closed} = _ <;> decide +kernel)")
 
     def sp(self, i):
         return self._offset(i, self.states[i][1], self._value(i, 31), self._chain(i, 31))

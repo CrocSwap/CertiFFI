@@ -83,6 +83,20 @@ class ProjectionPaths(unittest.TestCase):
             self.assertIn("Transfer.copyX _", term)
             self.assertIn("Vector.getElem_setIfInBounds_ne", term)
 
+    def test_frame_pointer_sub_through_copy(self):
+        p = project(0xd107c3ff, 0x9106c3fd, 0xaa0003e1, 0xd10083a0, 0xaa0203f4)
+        term = p.arg(5, 0)
+        self.assertIn("KitL1.addSubImmU_val64 true", term)
+        self.assertIn("Transfer.addSP", term)
+        self.assertIn("sp + BitVec.ofInt 64 (-96)", term)
+
+    def test_immediate_across_unrelated_writes(self):
+        p = project(0x52800036, 0xaa0003f3, 0x910143fd)
+        term = p.immediate(3, 22, 64)
+        self.assertEqual(term.count("Vector.getElem_setIfInBounds_ne"), 2)
+        self.assertIn("Vector.getElem_setIfInBounds_self", term)
+        self.assertIn("= 1#64", term)
+
     def test_offset_after_copy(self):
         p = project(0xaa0103e3, 0x91008062)
         term = p.arg(2, 2)
