@@ -123,6 +123,21 @@ class SignedOrder(unittest.TestCase):
         program, plan, em = build(code(("movz", 1, 0, 1, 3), *[tuple([r.tag, *r.fields]) for r in rows[1:]]))
         self.assertEqual(value_bounds.candidates(em), [])
 
+    def test_unchanged_length_register(self):
+        """The entry proves the register from the caller's length, the body from the previous visit."""
+        for exit_code in (10, 2):
+            with self.subTest(code=exit_code):
+                image = modules(scan(exit_code))["Image"]
+                facts = [x.strip() for x in image.splitlines() if "= BitVec.ofNat 64 a0.length := by" in x]
+                self.assertEqual(len(facts), 2)
+                entry, body = facts
+                self.assertRegex(entry, r"have val1 : z\d+\.g\[1\] = .* := by "
+                                 r"rw \[← inp\.len, BitVec\.ofNat_toNat, BitVec\.setWidth_eq\] <;> simp \[origin, eq0")
+                self.assertRegex(body, r"have val1 : .* := by simp \[origin, reg")
+                self.assertNotIn("inp.len", body)
+                # The other unchanged register, the pointer, needs no such step.
+                self.assertEqual(image.count("rw [← inp.len, BitVec.ofNat_toNat, BitVec.setWidth_eq]"), 1)
+
     def test_narrow_width_in_every_order(self):
         """Text only: the fixture's counter has no bound, so its module is not a Lean case."""
         abi = value_loop.ValueInterface((("xs", 32, 0, 1), ("k", 32, 2, None)), 0,
