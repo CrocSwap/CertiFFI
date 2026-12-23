@@ -135,3 +135,32 @@ class GuardProvenance(unittest.TestCase):
             self.assertEqual(shape.trips, "X9 - 1")
             with self.assertRaisesRegex(ValueError, "different count"):
                 discover(rows(2))
+
+
+class RegisterCountdown(unittest.TestCase):
+    def test_count_is_independent_of_select_flags(self):
+        for count, cursor, data in ((1, 2, 8), (5, 3, 9), (7, 11, 12)):
+            for pos in range(4):
+                body = [("ldrPost", 1, 8, cursor, data),
+                        ("subsImm", 1, 31, data, 0, 0), ("csinc", 1, 0, 1, 0, 0)]
+                body.insert(pos, ("subImm", 1, count, count, 1, 0))
+                rows = listing(("cbz", 1, 9, count), ("orr", 1, 0, 0, 0, 31, cursor),
+                               ("movz", 1, 0, 0, 0), *body, ("cbnz", 1, -4, count),
+                               ("ret", 30), ("movz", 1, 0, 0, 0), ("ret", 30))
+                p = compose(rows, inputs={0: "ptr", count: "n"}, count_reg=count)
+                plan = analyze(p, Interface(0, 0, count))
+                text = emit(plan)
+                self.assertEqual(text.count("Loop.countdown64"), 2)
+                self.assertEqual(text.count(f"(!cbzIsZero 1#1 {count} "), 2)
+                self.assertIn("FlagValue.select_eq", text)
+                self.assertIn("then (a) else ((a) + 1#64)", plan.update("a", "x"))
+
+    def test_reject_wrong_width_stride_or_condition_register(self):
+        for sf, delta, reg in ((0, 1, 1), (1, 2, 1), (1, 1, 4)):
+            with self.subTest(sf=sf, delta=delta, reg=reg), self.assertRaises(ValueError):
+                rows = listing(("cbz", 1, 7, 1), ("movz", 1, 0, 0, 7),
+                               ("ldrPost", 1, 8, 0, 4), ("subImm", 1, 1, 1, delta, 0),
+                               ("addShift", 1, 0, 4, 0, 7, 7), ("cbnz", sf, -3, reg),
+                               ("ret", 30), ("movz", 1, 0, 0, 7), ("ret", 30))
+                p = compose(rows, inputs={0: "ptr", 1: "n"}, count_reg=1)
+                analyze(p, Interface(0, 7, 1))

@@ -96,6 +96,12 @@ def _need(p, i, ok, what, *, path=None):
         raise Gap(i, p.rows[i].tag, "array fold", what, paths=(path,) if path else ())
 
 
+def _decrements(p, row):
+    sk = p.skeleton
+    return (sk.kind == "countdown" and p.rows[sk.test].tag == "cbnz"
+            and row.tag == "subImm" and row.fields == (1, sk.counter, sk.counter, 1, 0))
+
+
 def _effects(p, path, start, view, comparisons):
     try:
         return _propagate(p, path, start, view, comparisons)
@@ -121,7 +127,15 @@ def _propagate(p, path, start, view, comparisons):
         if t == "jump":
             flags = None
             continue
-        if t == "cbz":
+        if _decrements(p, r):
+            _need(p, i, g.get(f[2]) == "count", "expected the incoming loop count")
+            g[f[1]] = "remaining"
+        elif t == "cbnz":
+            _need(p, i, i == p.skeleton.test and f[0] and g.get(f[-1]) == "remaining"
+                  and (edges[i] == r.targets[0]) == (path.kind == "back"),
+                  "expected nonzero remaining count on the back edge")
+            flags = None
+        elif t == "cbz":
             taken = edges[i] == r.targets[0]
             if i == p.skeleton.guard:
                 _need(p, i, f[0] and g.get(f[-1]) == "length" and taken == (path.kind == "skip"),
@@ -416,7 +430,7 @@ def analyze(program, interface):
     return Plan(p, a, paths, acc, cursor, values, joins, steps, view, comparisons, empty_count, indexed, literal)
 
 
-def _update(r, i, prev, nxt, data="d"):
+def _update(r, i, prev, nxt, data="d", *, decrement=False):
     """An equality for one register file, checked against pathN.after<i>."""
     t, f = r.tag, r.fields
     g = f"{prev}.g"
@@ -438,7 +452,7 @@ def _update(r, i, prev, nxt, data="d"):
         proof = f"congrArg (fun z => {load('z')}) ({lemma})"
     else:
         rd = f[1] if t in ("addImm", "subImm", "subsImm") else f[-1]
-        if t == "subsImm":
+        if t == "subsImm" or decrement:
             rhs, lemma = "(BitVec.ofNat 64 (xs.length - (i+1)))", "dec"
         else:
             rhs, lemma = operation(i, r, g, {j: f"{g}[{j}]" for j in range(31)}, sp=f"{prev}.sp")
@@ -676,7 +690,18 @@ def _edge(plan, path, guard):
                       f"  have n : {prev}.g[{f[-1]}].toNat = {target} := by",
                       f"    {origin}",
                       f"  exact (Loop.zero64 _ {f[-1]} (by decide) n).trans ({branch})"]
-        elif tag == "subsImm" and j == sk.comparison:
+        elif tag == "cbnz":
+            test = str(edges[j] == r.targets[0]).lower()
+            branch = ("beq_false_of_ne (by omega)" if kind == "back"
+                      else "beq_iff_eq.mpr (by omega)")
+            lines += [f"have guard{j} : (!cbzIsZero 1#1 {f[-1]} {prev}.g) = {test} := by",
+                      f"  have n : {prev}.g[{f[-1]}].toNat = xs.length - (i+1) := by",
+                      f"    simp [{simp}, BitVec.toNat_ofNat]",
+                      f"    have := s.regs.gpr[{a.length}].isLt", "    have := inp.len", "    omega",
+                      f"  rw [Loop.zero64 _ {f[-1]} (by decide) n,",
+                      f"      show (xs.length - (i+1) == 0) = {str(kind != 'back').lower()} from {branch}]",
+                      "  rfl"]
+        elif (tag == "subsImm" and j == sk.comparison) or _decrements(p, r):
             cmp = None
             fields = "⟨" + ",".join(map(str, f)) + "⟩"
             lines += [f"let x : AddSubImm.Fields := {fields}",
@@ -684,7 +709,7 @@ def _edge(plan, path, guard):
                       "have cnt : (KitL1.op64U x.Rn regs).toNat = xs.length - i := by",
                       f"  change {prev}.g[{f[2]}].toNat = _",
                       f"  simpa [{simp}] using hcount",
-                      "obtain ⟨dec,test⟩ := Loop.countdown64 x regs hi rfl rfl cnt"]
+                      f"obtain ⟨dec,{'_' if tag == 'subImm' else 'test'}⟩ := Loop.countdown64 x regs hi rfl rfl cnt"]
         elif tag == "subsShift":
             cmp = (prev, f, simp)
         elif tag == "condBranch" and cmp is not None:
@@ -712,7 +737,7 @@ def _edge(plan, path, guard):
             source = f"v{path.words[pos-1]}" if pos else "t"
             lines.append(loop_condition.select_step(r, j, prev, nxt, k, source, p.rows[k].fields))
         else:
-            lines.append(_update(r, j, prev, nxt, data))
+            lines.append(_update(r, j, prev, nxt, data, decrement=_decrements(p, r)))
         names.append(f"eq{j}")
         written.update(effects[j].writes)
         prev = nxt
