@@ -28,6 +28,14 @@ class StackTests(unittest.TestCase):
             self.assertIn(f"(start n).regs.SP_EL0 - BitVec.ofNat 64 {depth}",
                           stack.grant(72, depth, array=True))
 
+    def test_byte_grant(self):
+        stack = place([4096], 0, 16384, 16)
+        for array, arg in [(False, ""), (True, " n")]:
+            source = stack.grant(4096, 16, array=array)
+            self.assertIn(f"Platform.Linked.byteBudget (d := args{arg})", source)
+            self.assertIn(f"(stackByteGrant{arg}).toStackBudget", source)
+            self.assertEqual(source.count("stackWritable"), 1)
+
     def test_bad_depths(self):
         for size in (-16, 0, 8, 2**48, 16.0):
             with self.assertRaises(ValueError):

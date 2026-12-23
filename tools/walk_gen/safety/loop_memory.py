@@ -30,7 +30,7 @@ def access(row):
     if row.tag == "ldrhPost":
         return rn, size, rt, off, wb
     zero = rt == 31 and row.tag in ("strPost", "strU", "strbU", "strbPost")
-    if rn == 31 or (rt == 31 and not zero):
+    if (rn == 31 and row.tag != "ldrReg") or (rt == 31 and not zero):
         raise Unsupported(f"{row.tag} needs an ordinary base and data register")
     if off is None:
         rm, opt, shift = row.fields[-5:-2]
@@ -136,11 +136,11 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
         rm, opt, shift = _index(row)
         record = "recordIndexed"
         ix = f"some (.extended {rm} {opt} {shift})"
-        if row.tag == "ldrReg":
+        if row.tag == "ldrReg" and rn != 31:
             side = ["(by decide) (by decide) (by decide) (by decide)", f"({addr_eq})"]
         else:
             side = ["(by decide)", hsp, f"({addr_eq})"]
-            if row.tag in INDEX_LOAD or row.tag == "ldrbReg":
+            if row.tag in INDEX_LOAD or row.tag in ("ldrbReg", "ldrReg"):
                 method = "IndexedLoad"
                 fields = f"(IndexedRead.{row.tag} {fields})"
         side += [width, al, permission]
