@@ -30,9 +30,10 @@ class FramedScalarTests(unittest.TestCase):
     def test_saved_pair(self):
         text = proof(16, save, restore, ret)
         self.assertEqual(model(text), "def scalarValue (x : BitVec 64) : BitVec 64 :=\n  x\n\n")
-        self.assertIn("path0.body l good det s (stackScope s) (initial s) (s.regs.gpr[30]) "
-                      "(s.regs.gpr[19]) span0 stack0 perm0 span1 stack1 perm1 s start", text)
+        self.assertIn("path0.body l good det s (stackScope s) (initial s) (s.regs.gpr[30]'(by decide)) "
+                      "(s.regs.gpr[19]'(by decide)) span0 stack0 perm0 span1 stack1 perm1 s start", text)
         self.assertIn("grantAt grant 0 16 16", text)
+        self.assertNotRegex(text.split("theorem prove")[1], r"\.(g|gpr)\[\d+\](?!')")
         self.assertIn("by_cases e19", text)
         self.assertIn("by_cases e30", text)
         # The pair sets X19 after X30.
@@ -68,14 +69,14 @@ class FramedScalarTests(unittest.TestCase):
         self.assertIn("def onTaken (_x0 x1 : BitVec 64) : BitVec 64 :=\n  x1", defs)
         self.assertEqual(text.count("have spEnd"), 2)
 
-    def test_later_steps_hold_for_any_state(self):
+    def test_each_step_holds_for_any_state(self):
         rows = listing(down, ("strU", 1, 0, 31, 0), ("cbz", 1, 2, 0), ("strU", 1, 0, 31, 0),
                        ("ldrU", 1, 0, 31, 0), up, ret)
         abi = Interface(0, 0, frame=16)
         program = compose(rows, inputs=compose_inputs(rows, abi))
         for path in program.paths:
             text = program.render(path)
-            later = path.words[1:path.before_ret]
+            later = path.words[:path.before_ret]
             self.assertEqual(re.findall(r"have part(\d+) \(a : StateSnap\)", text), [str(i) for i in later])
             body = text.split("have part")[1:]
             for i, part in zip(later, body, strict=True):

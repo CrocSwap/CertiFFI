@@ -5,6 +5,8 @@ The analysis in frame_saved selects the slots. Every proof line states the
 address, permission and contents that Lean checks at the reached snapshot.
 A reloaded value is the value stored before, so no slot reaches the model.
 """
+import re
+
 from . import loop_pair
 from ..emit_block import _fields_ctor
 from .compose import Gap
@@ -37,6 +39,11 @@ def compose_inputs(rows, interface):
         inputs.update({r: entry(r) for r in range(18, 31)})
         inputs[31] = "s.regs.SP_EL0"
     return inputs
+
+
+def bounded(text):
+    """Give each register read its bounds proof. The default search scans the whole context."""
+    return re.sub(r"(\.g|\.gpr)\[(\d+)\]", r"\1[\2]'(by decide)", text)
 
 
 class Slots:
@@ -164,7 +171,7 @@ class Slots:
             for reg, value in loaded:
                 target += f".setIfInBounds {reg} {value}"
                 target = f"({target})"
-            proof = opened(post, *(["ByteAccess.savePair"] if row.tag == "stpPre" else []))
+            proof = opened(post, *(["ByteAccess.savePair"] if row.tag == "stpPre" else []), *([] if i else ["initial"]))
             if len(loaded) == 1:
                 reg, _ = loaded[0]
                 proof = f"congrArg (fun z => {g}.setIfInBounds {reg} z) (Transfer.loadX _)"

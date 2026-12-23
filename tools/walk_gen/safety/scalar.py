@@ -5,7 +5,7 @@ from textwrap import indent
 
 from .compose import Gap, compose
 from . import bitfield_value, compare_value, flag_value, scalar_value
-from .scalar_frame import Slots, adjusts_sp, compose_inputs
+from .scalar_frame import Slots, adjusts_sp, bounded, compose_inputs
 from .terminal import emit_exit
 from .typed_spec import BranchCost, exact_scalar, preserve_from, project
 
@@ -401,7 +401,10 @@ def reduction(rows, interface, program):
         definitions.append(_definition("scalarValue", inputs, set(inputs.values()),
                            [f"if branchTaken {args} then onTaken {args} else onFall {args}"]))
         definition = "\n\n".join(definitions)
-    return cost, definition + "\n\n" + theorem + indent("\n".join(body), "  ") + "\n"
+    text = indent("\n".join(body), "  ")
+    if interface.frame:
+        text = bounded(text)
+    return cost, definition + "\n\n" + theorem + text + "\n"
 
 
 def emit(rows, interface, program):

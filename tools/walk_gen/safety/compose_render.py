@@ -15,20 +15,22 @@ def spills(program):
                 for block in program.blocks for step in block.steps))
 
 
-def isolate(i, target, prev, needs, rhs, proof, scope, state, at, snap):
+def isolate(i, target, prev, needs, rhs, proof, scope, state, at, snap, *, fields):
     """Prove one step for any earlier state, then apply it.
 
-    With two stores in a path, comparing two concrete states would unfold both memories.
+    Comparing two concrete states would unfold every field, also both memories.
+    A register step (fields) returns its fields, so reduce the goal to fields as well.
     """
     from textwrap import indent
     names = "".join(" "+need[1:].split()[0] for need in needs)
     binders = "".join("\n      "+need for need in needs)
+    after = f"(by dsimp only [atSnap]; exact s{i})" if fields else f"s{i}"
     return f"""  have part{i} (a : StateSnap){binders} :
       RecordedContractN plan E {scope} 1 (site img {i}) (site img {target})
         (atSnap s a) (atSnap s ({rhs})) := by
     intro u cur snap
 {indent(proof.strip(chr(10)), "  ")}
-    exact ⟨v{i},r{i},a{i},s{i},h{i}⟩
+    exact ⟨v{i},r{i},a{i},{after},h{i}⟩
   obtain ⟨v{i},r{i},a{i},s{i},h{i}⟩ := part{i} {prev}{names} {state} {at} {snap}"""
 
 
@@ -146,7 +148,7 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
         step = steps[i]
         name = f"after{i}"
         outer = None
-        if split and prev != pre:
+        if split:
             outer = prev, state, at, snap, len(needs)
             prev, state, at, snap = "a", "u", "cur", "snap"
         if step.rule == "loop_pair.render":
@@ -200,7 +202,8 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
         if outer:
             prev, state, at, snap, count = outer
             proof = isolate(i, edges.get(i, i+1), prev, needs[count:], rhs,
-                            proof.replace("_after", f"({rhs})"), scope, state, at, snap)
+                            proof.replace("_after", f"({rhs})"), scope, state, at, snap,
+                            fields=not step.access and row.flow == "next")
             rhs, *needs[count:] = (re.sub(r"\ba\b", lambda _: prev, text) for text in (rhs, *needs[count:]))
         # Even the first step can read the PC via snapRegs.
         binders = args if "img" in rhs else args.replace("(img :", "(_img :", 1)
