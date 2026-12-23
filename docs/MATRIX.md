@@ -44,6 +44,8 @@ PYTHONPATH=tools python3 -B -m walk_gen.safety.matrix \
 
 Run one command at a time per checkout. If Git rewrites a pinned dependency URL to a canonical local directory, the runner records that local spelling in `mirrors.json` and passes it to Lake with `--packages`. This keeps the Git revision and avoids repeated writes to a shared remote configuration. Each output directory must be new. The runner keeps evidence there and removes its temporary Lean source directory. If an earlier run with the same author file was interrupted, the next run moves the leftover generated sources into `interrupted/` in the new output directory. It refuses to move tracked files, links or unexpected entries.
 
+A pass applies only to direct calls, on processors and systems that meet the conditions under [What a pass means and assumes](#what-a-pass-means-and-assumes). For example, programs inside a virtual machine are not covered.
+
 ## Accepted inputs
 
 | Part | What to supply |
@@ -264,6 +266,21 @@ entry. Each continuation has a preservation goal and a strict decrease
 goal. Each return, including a bypass, must agree with the model. A return
 can occur at measure zero. The generator supplies the bounds and memory
 proofs. Missing bindings or unproved reads are generator gaps.
+
+A value loop may test a 64-bit register with `CBZ` or `CBNZ`. The 32-bit forms (`CBZ W0`, as compilers emit for a test of a 32-bit element) are refused.
+
+**Signed tests.** A loop may test its values with the signed conditions `LT`, `GE`, `GT` and `LE`, in a branch or in a 64-bit `CSEL`/`CSINC`, after `CMP` of two registers or `CMP` with a constant. A 64-bit `CMP` may use carried values. A 32-bit `CMP` may use only elements of a 32-bit array, 32-bit scalar arguments and constants. A loop with a 32-bit counter, such as `int i` compared in a W register, is refused. The carried names still bind natural numbers. The preview prints a signed test as `lo <ₛ hi`, or `<ₛ32` at 32 bits. The goals state it as `(BitVec.ofNat 64 lo).toInt < (BitVec.ofNat 64 hi).toInt`, which compares the two numbers as two's-complement values and assumes nothing about their range. At 32 bits the goal uses `BitVec.ofNat 32`. In your proof, `simp only [BitVec.toInt_eq_toNat_cond, BitVec.toNat_ofNat] at *` turns such a hypothesis into a form that `omega` decides. For an array element or a scalar argument, `simp only [BitVec.ofNat_toNat, BitVec.setWidth_eq] at *` gives `x.toInt < k.toInt`. The branches `B.EQ` and `B.NE` after such a `CMP` are accepted too, so a counted loop such as `for (long i = 0; i < n; i++)` may end with an equality test. A `SUBS` with a constant that also keeps its result, and comparisons of SP, are not accepted.
+
+**What pass 1 proves.** You supply the model, the invariant and the measure. Pass 1 then tries to prove the obligations by unfolding the functions of your file. This closes loops whose invariant says that the function gives the same result from the current values as from the start, as in `Demo.locate` above. Write that function by direct recursion with `termination_by`, or as a call to a helper that takes a step bound as its last argument:
+
+```lean
+def search (xs : List U32) (k : U32) (lo hi : Nat) : Nat :=
+  steps xs k lo hi (hi - lo)
+```
+
+The helper must match on the bound with the cases `| 0 =>` and `| fuel + 1 =>`. In the call, give the other arguments as plain names and put the bound in one pair of parentheses, with none inside. Pass 1 does not recognise other forms and leaves the obligation open.
+
+If an obligation remains, first check the invariant and the measure, then prove it in pass 2.
 
 ## Searches that stop early
 
@@ -666,19 +683,28 @@ The pass message names three conditions on the loaded code.
 
 **What it assumes.** Your caller and system must provide these. The checker does not test them for you.
 
-> This list is not complete yet. In particular, the program must run directly under a kernel at EL2 (VHE host mode), or at
-> EL1 on a processor without EL2. A program inside a virtual machine is not covered. The function must be entered by a
-> direct call. No device memory may be mapped anywhere in the program's address range, even if the program cannot access
-> it. Written memory must not be mapped at a second
-> address and must be separate from page tables. The full condition is `At` in `CertiFFI/Card/Walk/Region.lean`.
-
-- **Entry state.** No interrupt is pending and BTYPE = 0, as after a direct call. An indirect call with a different BTYPE is outside this guarantee.
-- **User mode with ordinary memory.** The processor is at EL0 with a well-formed address translation. The code is loaded at the ELF's link address with exactly the checked bytes, ends at or below 2^55, does not contain the return address and is not writable, including through tagged addresses. The return address is below 2^55.
+- **Entry state.** No interrupt is pending and BTYPE = 0. The function is entered by a direct call. A call through a function pointer or a dynamic-linking (PLT) stub is outside this guarantee, even if the function starts with a `bti` instruction.
+- **User mode with ordinary memory.** The processor is at EL0 with a well-formed address translation. The code is loaded at the ELF's link address with exactly the checked bytes, ends at or below 2^55, does not contain the return address and is not writable, including through tagged addresses. The code is readable as well as executable. The return address is below 2^55. Physical addresses have fewer than 56 bits. The program cannot read the page tables, and they share no 4 KiB page with memory it can write.
 - **Arrays.** For a variable-length array the bound register holds the element count, or the end address with `endAt`. The pointer is aligned to the element size (the largest field size for records), even for an empty array. The array ends at or below 2^55. For an element-wise write, the source bound applies per element. An empty source has no such bound, but its alignment and the destination bound still apply. For an array with read permission, every declared element is readable, including elements after an early exit. For records every declared field must be readable and the low-address bound includes padding.
 - **Fixed tables.** Each list has the declared number of elements. Every element must be readable, the base aligned to the element width and the exclusive end at most 2^55. Overlapping tables must agree on the shared bytes.
-- **Written arrays.** Every declared element of the destination is writable, and holds the listed values under `rwArray`. Each source is readable, holds its listed values and is placed as its `disjoint` or `disjointOrSame` clause says. Each pointer is aligned to its own array's element size. For an overlapping add both arrays are initialized and four-byte aligned, and the model receives a source word that lies inside the destination as an index. Any overlap is allowed, forward or backward. For `fixed 4` the 16 bytes are initialized and four-byte aligned.
+- **Written memory.** Every byte the function may write is ordinary (non-device) memory, separate from the code. It is readable by the program at one address only, apart from tagged forms of that address. The written memory holds no page-table entries. For example, a buffer that is also mapped at a second address is outside this guarantee.
+- **Written arrays.** Every declared element of the destination is writable, and holds the listed values under `rwArray`. Each source is readable, holds its listed values and is placed as its `disjoint` or `disjointOrSame` clause says. Each pointer is aligned to its own array's element size. For an overlapping add both arrays are initialized and four-byte aligned, and the model receives a source word that lies inside the destination as an index. Any overlap is allowed, forward or backward. For `fixed 4` the 16 bytes are initialized, four-byte aligned and end at or below 2^55.
 - **Arithmetic and widths.** Addition on `BitVec w` wraps modulo 2^w. For example, a `BitVec 32` sum wraps modulo 2^32. The model sees only the low bits declared for each scalar input. The proof covers every possible value of the remaining upper bits. The result guarantee likewise covers the declared width.
 - **Libraries.** The CertiFFI, IsaWitness and OSWitness modules in this checkout are taken as built by Lake.
+
+**Processor and system setup.** The theorem covers only processors and systems that meet all of these conditions. The checker does not test them.
+
+- **Kernel.** The program runs directly under an operating system kernel at EL2 (VHE host mode). A kernel at EL1 is covered only on a processor without EL2. A program inside a virtual machine is outside this guarantee.
+- **Required features.** The processor has FEAT_LSE2, FEAT_RAS, FEAT_E0PD and EL3.
+- **Excluded features.** It has no AArch32 support at any exception level, and none of FEAT_MTE2, FEAT_MTE_STORE_ONLY, FEAT_SME, FEAT_GCS, FEAT_S1PIE, FEAT_S1POE, FEAT_BRBE, FEAT_PFAR, FEAT_NMI, FEAT_NV2, FEAT_RME and FEAT_TME.
+- **Processor state.** The program runs in Non-secure state with little-endian data and with alignment checking off.
+- **Address translation.** Translation is on and uses 64-bit descriptors, a page size the processor implements and a supported address-space size. The program is denied the upper virtual address range (E0PD1 = 1). These translation extensions are not in use: LPA2 addressing, permission indirection, permission overlays, AIE, MTX, PnCH and hardware access flags for table descriptors (HAFT). Linux can turn on HAFT on a processor that has it, so check this on newer processors.
+- **Memory of the whole process.** Every page mapped in the program's address range is ordinary RAM, including pages that the program has no permission to access. One device mapping anywhere in the process, such as GPU registers mapped by a driver library, puts the program outside this guarantee. This also applies to a function that takes only scalar arguments.
+- **Debugging and profiling.** No debugger or external debug hardware is active. Single-stepping, breakpoints, watchpoints, halting debug, statistical profiling and branch recording are off. The program has no access to the performance counters, the system performance monitors or the debug communications channel.
+- **Register values.** The memory attribute registers of EL1, EL2 and EL3 use no reserved encodings and none that need a missing feature. On Linux, MAIR_EL1 can still hold a value chosen by a virtual machine that ran earlier on the same host, so do not take this for granted there. Firmware leaves the EL3 controls for GCS, SME and permission indirection at zero. The sizes and counts that the processor reports are within the architecture's limits.
+- **Model.** The proof reads the current page tables on every access. It does not model outdated TLB entries.
+
+The exact condition is `At` in CertiFFI/Card/Walk/Region.lean and the definitions it uses.
 
 The examples show that the assumptions can hold together. For a straight-line scalar function they run one input. An array reduction runs on an empty array and a singleton. [Value-dependent loops](#value-dependent-loops) have separate cases for scalar and array inputs. A record fold runs the empty case and two single-row cases with matching and nonmatching selectors. For an element-wise write the examples use empty and two-element arrays. With `disjointOrSame` they also test a two-element update in place. An overlapping add runs three words with live reads, and the fixed case runs one four-word array. A search runs an empty input, one that stops at its second element and one that is read to the end.
 
