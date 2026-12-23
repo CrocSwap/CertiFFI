@@ -12,11 +12,13 @@ import re
 import subprocess
 import time
 
-from . import certification, linked, record_spec, typed_spec, value_loop, value_trace, write_spec
+from . import certification, exit_spec, linked, record_spec, typed_spec, value_loop, value_trace, write_spec
 from .compose import Gap
 from ..encodings import require
 
 CERTIFY = "CertiFFI.Card.Entry.CallSafety.Certify"
+# The search header has a module of its own. Both declare syntax in the namespace above.
+READERS = {"search": "CertiFFI.Card.Entry.CallSafety.ExitCertify"}
 ACCEPT = Path(__file__).with_name("accept.lean")
 
 
@@ -65,6 +67,8 @@ def declared_shape(abi):
                   for (name, ty), (off, _) in zip(abi.labels, abi.fields, strict=True)]
         return ["RecordShape.mk", abi.input, abi.length, abi.selector, abi.result, 0,
                 abi.stride, abi.row, ["list", "RecordField", *fields]]
+    if isinstance(abi, exit_spec.Search):
+        return abi.declared
     if isinstance(abi, write_spec.ByteOutput):
         bound = ["Bound.length", abi.length]
         source = (["Arg.scalar", 8, abi.argument] if abi.constant else
@@ -108,7 +112,9 @@ def _signed_word(fn, model):
 def form(text):
     if value_loop.declared(text):
         return "values"
-    return "record" if record_spec.declared(text) else write_spec.form(text)
+    if record_spec.declared(text):
+        return "record"
+    return "search" if exit_spec.matches(text) else write_spec.form(text)
 
 
 def interfaces_for(text, kind):
@@ -116,6 +122,8 @@ def interfaces_for(text, kind):
         return value_loop.interfaces(text)
     if kind == "record":
         return record_spec.interfaces(text)
+    if kind == "search":
+        return exit_spec.interfaces(text)
     if kind:
         return write_spec.interfaces(text, kind)
     return typed_spec.interfaces(text, strict=True)
@@ -137,6 +145,8 @@ def author(text, ns, attempt):
     if attempt == 1:
         match = re.search(r"\bmodels\s+([A-Za-z_][A-Za-z_0-9.]*)$", masked)
         require(match, "pass 1 ends at models NAME without by")
+        if kind == "search":
+            return rendered + exit_spec.tactic(interfaces[name], match[1]), layout, name, arr
         rules = match[1] + ", List.foldl_append, BitVec.xor_comm, BitVec.add_comm, BitVec.mul_comm"
         if kind is None and interfaces[name].parameters:
             rules += ", List.count_append, List.count_cons, BitVec.ofNat_add"
@@ -190,7 +200,7 @@ def check_reading(text, reading):
     """The declaration found by text search must be the one Lean's parser found."""
     masked = typed_spec._headers(text)
     header = {"record": record_spec._HEADER, "byte": write_spec._HEADER, "overlap": write_spec._OVERLAP,
-              "fixed": write_spec._FIXED}.get(form(text), typed_spec._ABI)
+              "fixed": write_spec._FIXED, "search": exit_spec._HEADER}.get(form(text), typed_spec._ABI)
     layout = record_spec._LAYOUT if form(text) == "record" else typed_spec._LAYOUT
     for key, pattern in (("certify", header), ("layout", layout)):
         # A writable header is matched together with its models clause.
@@ -285,6 +295,11 @@ def _summary(report):
             example = "empty, matching and nonmatching record arrays"
             grant = (" Every declared field must be readable. The base must be aligned to the "
                      "largest field size and the full span including padding must end at or below 2^55.")
+        if report["abi"] == "search":
+            example = "empty input, an early exit and a full scan"
+            grant = (" Every declared array must be readable over its full length, even past the element "
+                     "where the loop stops. Each must be aligned to its element size, with exclusive end "
+                     "at most 2^55.")
         if report["abi"] in ("byte", "overlap", "fixed"):
             example, grant = {
                 "byte": ("empty and singleton arrays", "a writable destination and, for copy, "
@@ -452,8 +467,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         result["stage"] = "author syntax"
         start = str(offset(source, text))
         rendered = str((out / "Author.lean").resolve())
-        record_command(out, "Certify", [*lake, "build", CERTIFY], result)
-        reading = ask("syntax", "syntax", rendered, start, CERTIFY)
+        record_command(out, "Certify", [*lake, "build", READERS.get(kind, CERTIFY)], result)
+        reading = ask("syntax", "syntax", rendered, start, READERS.get(kind, CERTIFY))
         check_reading(text, reading)
         for module in ("Gen.Paths", "Gen.Image"):
             build(module)
@@ -464,7 +479,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
                 "the library changes how the author file is read")
         build("Gen.Witnesses")
         result["stage"] = "acceptance"
-        kinds = {"record": ("empty", "match", "miss"), "fixed": ("fixed",), "overlap": ("empty", "one", "overlap")}.get(
+        kinds = {"record": ("empty", "match", "miss"), "fixed": ("fixed",), "overlap": ("empty", "one", "overlap"),
+                 "search": ("empty", "early", "full")}.get(
             kind, ("empty", "one") if arr else ("scalar",))
         _, interfaces = interfaces_for(text, kind)
         if kind == "values":

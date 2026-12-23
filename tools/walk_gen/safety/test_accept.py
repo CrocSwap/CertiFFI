@@ -2,7 +2,7 @@
 """Run the author-file reader and the final kernel check on small modules.
 
 A stand-in for the generated modules keeps these tests to seconds. It needs only
-the built module that declares `layout` and `certify`, and is skipped without it.
+the built modules that declare `layout` and `certify`, and is skipped without them.
 """
 import json
 import os
@@ -13,11 +13,12 @@ import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 
-from .matrix import ACCEPT, CERTIFY, author, check_reading, decision, offset
+from .matrix import ACCEPT, CERTIFY, READERS, author, check_reading, decision, form, offset
 
 ROOT = Path(__file__).resolve().parents[3]
 BUILT = ROOT / ".lake/build/lib/lean"
-READY = shutil.which("lean") and (BUILT / (CERTIFY.replace(".", "/") + ".olean")).is_file()
+READY = shutil.which("lean") and all((BUILT / (m.replace(".", "/") + ".olean")).is_file()
+                                     for m in (CERTIFY, *READERS.values()))
 
 HEAD = "abbrev U := BitVec 64\nlayout Demo from image using AAPCS64\n"
 ONE = "def plusOne (x : U) := x + 1\n"
@@ -89,7 +90,7 @@ end {ns}.Concrete.bump.scalarCase
 """
 
 
-@unittest.skipUnless(READY, "build CertiFFI.Card.Entry.CallSafety.Certify first")
+@unittest.skipUnless(READY, "build CertiFFI.Card.Entry.CallSafety.ExitCertify first")
 class AcceptTests(unittest.TestCase):
     NS = "Stand"
 
@@ -108,7 +109,7 @@ class AcceptTests(unittest.TestCase):
         source = author(text, self.NS, attempt)[0]
         file.write_text(source)
         reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(file), str(offset(source, text)),
-                                     CERTIFY).stdout)
+                                     READERS.get(form(text), CERTIFY)).stdout)
         check_reading(text, reading)
         return reading["model"]
 
@@ -265,6 +266,15 @@ end {kind}Case
                  "theorem same (x : U) : f x = x + 1 := by\n  unfold f; rfl\nend Mine\n")
         self.assertEqual(self.read(named + cert("Mine.f")), "Mine.f")
         self.assertEqual(self.read(named + "open Mine Nat\n" + cert("f")), "Mine.f")
+
+    def test_search_reading_has_precedence(self):
+        # These tokens also form a record fold. Two readings would be a refused choice.
+        text = HEAD + ("abbrev U32 := BitVec 32\ndef f (xs : List U32) (k : U32) : U := BitVec.ofNat 64 (xs.idxOf k)\n"
+                       "certify Demo.a (xs : roArray U32 @ x0 length x1) (k : U32 @ x2) "
+                       "returns x0 frame 0 keeps abi\n  models f\n")
+        self.assertEqual(self.read(text), "f")
+        with self.assertRaisesRegex(ValueError, "'axiom' is not allowed"):
+            self.read(text.replace("def f", "axiom g : False\ndef f"))
 
     def test_refused_with_line(self):
         for name, text, line in (

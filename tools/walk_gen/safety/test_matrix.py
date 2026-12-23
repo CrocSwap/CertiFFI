@@ -86,7 +86,11 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
             (declaration.replace("frame 0", "frame 8"), "declaration", "frameless"),
             (declaration.replace("x : U @ x0", "xs : roArray Mystery @ x0 length x1"),
              "declaration", "unknown array element 'Mystery'"),
+            # Without a loop clause this is a search. With a wrong one it is a bad reduction.
             (declaration.replace("x : U @ x0", "xs : roArray U @ x0 length x1"),
+             "generate", "ELF64"),
+            (declaration.replace("x : U @ x0", "xs : roArray U @ x0 length x1").replace(
+                "  models", "  loop ys.prefix p => plusOne p\n  models"),
              "declaration", "expected loop xs.prefix"),
             (declaration.replace("x : U @ x0", "x : U @ x0) (y : U8 @ x0"),
              "declaration", "distinct X0"),

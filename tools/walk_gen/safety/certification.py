@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Assemble checked instruction paths for symbols declared in a Lean source."""
-from . import array_fold, linked, record_spec, scalar, typed_spec, value_loop, witnesses, write_spec
+from . import (array_fold, exit_spec, linked, record_spec, scalar, typed_spec, value_loop,
+               witnesses, write_spec)
 from .compose import Gap, compose, scalar_imports
 
 
@@ -109,6 +110,9 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
         return _generate_written(elf, source, namespace, author_module=author_module,
                                  author_namespace=author_namespace, form=kind)
     record = record_spec.declared(source)
+    if not record and exit_spec.matches(source):
+        return _generate_search(elf, source, namespace, author_module=author_module,
+                                author_namespace=author_namespace)
     layout, interfaces = (record_spec.interfaces(source) if record else
                           typed_spec.interfaces(source, strict=True))
     functions = linked.load_image(elf, interfaces)
@@ -216,6 +220,7 @@ end
 """
     return {"Paths": paths, "Image": image, "Witnesses": client}
 
+
 def value_modules(namespace, layout, fn, abi, program):
     """The same binding supplies both recorded paths and the value theorem."""
     from . import value_bounds, value_goals, value_link, value_segment, value_spec, value_trace, value_visit
@@ -234,3 +239,22 @@ def value_modules(namespace, layout, fn, abi, program):
         imports.append("CertiFFI.Card.Walk.Uxtx")
     image = module(imports, section(f"{namespace}.{layout}.{fn.name}", "\n".join(blocks)))
     return {"Paths": paths, "Image": image}
+
+def _generate_search(elf, source, namespace, *, author_module, author_namespace=""):
+    """A loop over one or two read-only arrays that may leave at the first match."""
+    from . import exit_fold, exit_witnesses
+    layout, interfaces = exit_spec.interfaces(source)
+    functions = linked.load_image(elf, interfaces)
+    (name, search), = interfaces.items()
+    fn = functions[name]
+    program = compose(fn.rows, inputs=search.inputs)
+    plan = exit_fold.analyze(program, search)
+    paths = _paths(namespace, layout, functions, {name: program}, finish=True)
+    imports = [namespace + ".Gen.Paths",
+               *("CertiFFI.Card.Entry.CallSafety." + n for n in
+                 ("LoopExit", "LoopExitValue", "ExitCertify"))]
+    image = module(imports, section(f"{namespace}.{layout}.{name}", exit_fold.emit_reduction(plan)))
+    if author_module is None:
+        return {"Paths": paths, "Image": image}
+    body = exit_witnesses.emit(fn, plan, namespace, layout, author_namespace=author_namespace)
+    return {"Paths": paths, "Image": image, "Witnesses": _witness_module(author_module, body)}

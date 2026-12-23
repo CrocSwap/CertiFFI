@@ -177,7 +177,8 @@ def _bits(element, array=False):
 def _check_model(m, tail):
     if m["view"]:
         loop = re.match(rf"\s*loop\s+{m['name']}\.prefix\s+{_IDENT}\s*=>\s*", tail)
-        require(loop, f"expected loop {m['name']}.prefix before models")
+        require(loop, f"expected loop {m['name']}.prefix before models, or no loop clause for a search "
+                      "that may stop early")
         tail = tail[loop.end():]
         model = re.search(r"\bmodels\b", tail)
         require(model and tail[:model.start()].strip(), "expected an invariant and models")
@@ -215,7 +216,9 @@ def header_error(text):
             return ("roArray argument order unsupported. Put the array first in the header and model, "
                     "for example (xs : roArray U @ x0 length x1) (v : U @ x2) returns x0.")
         return ("roArray argument or returns clause unsupported. Expected (xs : roArray U @ x0 length x1) "
-                "followed by optional word arguments, returns x0 frame 0 keeps abi and loop xs.prefix.")
+                "followed by optional word arguments, returns x0 frame 0 keeps abi and loop xs.prefix. "
+                "A search that may stop early takes one or two arrays and has no loop clause. A second "
+                "array uses the same length register, or sameLength xs after an endAt bound.")
     if "returns" not in header:
         return "returns clause missing. Expected returns x0 or returns U32 @ x0."
     if not re.search(r"\bframe [0-9]+ keeps abi\b", header):
