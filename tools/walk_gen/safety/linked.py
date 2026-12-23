@@ -7,6 +7,7 @@ import struct
 
 from ..encodings import Row, decode, require
 from ..render import cases, operand
+from . import loader
 from .transfer import memory
 
 
@@ -130,7 +131,10 @@ def load_image(path, symbols):
     require(not missing, f"unresolved symbols: {sorted(missing)}")
     spans = sorted((pc, pc + size) for pc, size, _ in found.values())
     require(all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "overlapping functions")
-    return {name: _function(data, name, found[name], segments) for name in names}
+    functions = {name: _function(data, name, found[name], segments) for name in names}
+    for name, fn in functions.items():
+        loader.check(data, name, fn.pc, fn.words)
+    return functions
 
 
 def manifest(functions):

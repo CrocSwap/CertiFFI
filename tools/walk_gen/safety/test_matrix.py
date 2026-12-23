@@ -9,10 +9,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from . import certification, matrix
+from . import certification, typed_spec, write_spec
 from .compose import Gap
 from .loop_paths import Path as Segment
-from .matrix import author, author_errors, check_probes, record_command, run_case, summary
+from . import matrix
+from .matrix import (author, author_errors, check_reading, decision, declared_shape, main, record_command,
+                     run_case, summary)
 
 
 class MatrixTests(unittest.TestCase):
@@ -144,21 +146,30 @@ class MatrixTests(unittest.TestCase):
             self.assertIn(expected, summary(report))
             self.assertIn("cannot fix", summary(report))
         for abi in ("array", "scalar"):
-            text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test", abi=abi))
+            text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test", abi=abi,
+                                accepted={"model": "f"}))
             for fragment in ("Unit.test.certified", "there is a run", "Safe", "CodeDet",
-                             "X30", "2^55", "Concrete witnesses"):
+                             "X30", "2^55", "Concrete witnesses", "Model: f"):
                 self.assertIn(fragment, text)
             self.assertEqual("readable" in text, abi == "array")
 
-    def test_exact_probes(self):
-        key = "Example.Concrete.demo.scalarCase.witnessed"
-        text = f"'{key}' depends on axioms: [propext,\n Classical.choice,\n Quot.sound]\n"
-        self.assertEqual(check_probes(text, [key])[key], ["Classical.choice","Quot.sound","propext"])
-        self.assertEqual(check_probes(f"'{key}' does not depend on any axioms", [key])[key], [])
-        for log in ("", text*2, text.replace("propext", "sorryAx"),
-                    text.replace("Example", "Unexpected"), text.replace("]", "")):
-            with self.assertRaises(ValueError):
-                check_probes(log, [key])
+    def test_checker_answers(self):
+        self.assertEqual(decision('info: noise\n{"model":"f"}\n'), {"model": "f"})
+        for log in ("", "killed", '{"model":"f"}\nlate noise', "[1]"):
+            with self.assertRaises(RuntimeError):
+                decision(log)
+        with self.assertRaisesRegex(ValueError, "line 4: 'axiom' is not allowed\n    axiom a"):
+            decision('{"refused":"\'axiom\' is not allowed","line":4,"text":"  axiom a"}')
+        with self.assertRaisesRegex(ValueError, "depends on axiom"):
+            decision('{"failed":"x depends on axiom y"}')
+        text = ("layout Demo from image using AAPCS64\n"
+                "certify Demo.a (x : U @ x0) returns x0 frame 0 keeps abi\n  models f\n")
+        reading = {"layout": "layoutDemofromimageusingAAPCS64",
+                   "certify": "certifyDemo.a(x:U@x0)returnsx0frame0keepsabi"}
+        check_reading(text, reading)
+        for key in reading:
+            with self.assertRaisesRegex(ValueError, f"different {key} line"):
+                check_reading(text, {**reading, key: "other"})
 
     def test_active_run_is_untouched(self):
         with TemporaryDirectory() as tmp:
@@ -173,7 +184,7 @@ class MatrixTests(unittest.TestCase):
                 with Path("lakefile.toml").open("w") as owner, patch.object(sys, "argv", argv), \
                         patch.object(matrix, "inventory") as inventory, redirect_stdout(StringIO()):
                     matrix.fcntl.flock(owner, matrix.fcntl.LOCK_EX)
-                    self.assertEqual(matrix.main(), 1)
+                    self.assertEqual(main(), 1)
                     inventory.assert_not_called()
                     self.assertIn("another matrix run", (root / "evidence/result.json").read_text())
             finally:
@@ -204,3 +215,63 @@ class MatrixTests(unittest.TestCase):
                 matrix.prepare_folder(folder, out)
                 self.assertEqual(list(folder.iterdir()), [])
                 self.assertEqual((out / "interrupted/Gen/Image.lean").read_text(), "old")
+
+    def test_declared_shapes(self):
+        bound = ["Bound.length", 2]
+        for header, shape in (
+                ("(d : woArray U8 @ x0 length x2) (s : roArray U8 @ x1 length x2) returns ptr d @ x0 "
+                 "disjoint d s", [[["Arg.wo", 8, 0, bound], ["Arg.ro", 8, 1, bound]],
+                                  ["Result.ptr", 0, 0], ["Relation.disjoint", 0, 1]]),
+                ("(d : woArray U8 @ x0 length x2) (v : U8 @ x1) returns ptr d @ x0",
+                 [[["Arg.wo", 8, 0, bound], ["Arg.scalar", 8, 1]], ["Result.ptr", 0, 0],
+                  ["Relation.single"]]),
+                ("(d : rwArray U32 @ x0 length x2) (s : roArray U32 @ x1 length x2) returns void "
+                 "overlap d s", [[["Arg.rw", 32, 0, bound], ["Arg.ro", 32, 1, bound]],
+                                 ["Result.void"], ["Relation.overlap", 0, 1]]),
+                ("(d : rwArray U32 @ x3 fixed 4) returns void",
+                 [[["Arg.rw", 32, 3, ["Bound.fixed", 4]]], ["Result.void"], ["Relation.single"]])):
+            text = ("layout Demo from image using AAPCS64\n"
+                    f"certify Demo.a {header} frame 0 keeps abi\n  models f\n")
+            with self.subTest(header):
+                kind = write_spec.form(text)
+                abi = write_spec.interfaces(text, kind)[1]["a"]
+                args, result, relation = shape
+                self.assertEqual(declared_shape(abi),
+                                 ["WriteShape.mk", ["list", "Arg", *args], result, relation, 0])
+                line = "".join(f"certify Demo.a {header} frame 0 keeps abi".split())
+                check_reading(text, {"layout": "layoutDemofromimageusingAAPCS64", "certify": line})
+                with self.assertRaises(ValueError):
+                    check_reading(text, {"layout": "layoutDemofromimageusingAAPCS64",
+                                         "certify": line.replace("x2", "x4").replace("x3", "x4")})
+        scalar = "layout Demo from image using AAPCS64\ncertify Demo.a (x : U @ x2) {}returns x1 frame 0 keeps abi\n  models f\n"
+        for more, shape in (("", ["BoundShape.mk", False, 2, ["none"], 1, 0]),
+                            ("(y : U @ x0) ", ["MultiShape.mk", ["list", "Nat", 2, 0], 1, 0])):
+            abi = typed_spec.interfaces(scalar.format(more), strict=True)[1]["a"]
+            self.assertEqual(declared_shape(abi), shape)
+
+    def test_late_failure_keeps_no_certificate(self):
+        def passed(elf, user, attempt, out, ns, folder, result):
+            (out / "acceptance.log").write_text('{"theorem":"Demo.a.certified"}')
+            result.update(status="pass", stage="complete", accepted={"theorem": "Demo.a.certified"})
+        for changed in (False, True):
+            with self.subTest(changed=changed), TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "in.lean").write_text("text")
+                (root / "in.elf").write_bytes(b"")
+                (root / "co/CertiFFI/Programs").mkdir(parents=True)
+                (root / "co/lakefile.toml").write_text("")
+                states = [dict(head="h", tracked_status="", author="a", n=n) for n in (0, int(changed))]
+                argv = ["matrix", "--head", "h", "--elf", str(root/"in.elf"),
+                        "--author", str(root/"in.lean"), "--out", str(root/"out")]
+                before = os.getcwd()
+                os.chdir(root / "co")
+                try:
+                    with patch.object(matrix, "inventory", side_effect=states), \
+                            patch.object(matrix, "run_case", passed), \
+                            patch.object(matrix, "summary", return_value=""), \
+                            patch.object(sys, "argv", argv), redirect_stdout(StringIO()):
+                        self.assertEqual(main(), int(changed))
+                finally:
+                    os.chdir(before)
+                self.assertEqual("certified" in (root/"out/result.json").read_text(), not changed)
+                self.assertEqual((root/"out/acceptance.log").exists(), not changed)
