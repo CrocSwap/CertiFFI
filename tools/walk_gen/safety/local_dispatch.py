@@ -23,6 +23,11 @@ def selects(rows, interface):
     return getattr(interface, "length", 0) is None and matches(rows)
 
 
+def witness_kinds(rows, interface):
+    """The lookup is run at both indices. Any other scalar needs one entry."""
+    return ("scalar", "odd") if selects(rows, interface) else ("scalar",)
+
+
 def plan(rows, interface):
     rows = tuple(rows)
     if not matches(rows):

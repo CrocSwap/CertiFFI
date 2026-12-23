@@ -519,6 +519,8 @@ The model never mentions the stack. A spilled value is the same value when it is
 
 Supported accesses are full 64-bit registers at a fixed offset: `STR`, `LDR`, `STP` and `LDP` with an SP base, `STP` with pre-index, `LDP` with post-index, and `ADD` or `SUB` of a constant on SP. Every load must follow a store to the same slot on every path. The checker rejects 32-bit or vector spills, a frame pointer (`ADD X29, SP, #0`), pre-index `STR`, post-index `LDR` and any other address taken from SP. Compilers often save X30 alone with `STR X30, [SP, #-16]!` and `LDR X30, [SP], #16`. That pair is not supported yet.
 
+An index register on the stack is supported in one listing only: a loop fills two 64-bit slots with X1 or with the loop counter, and one load then reads the slot chosen by bit 0 of X0. It needs `frame 16`, 64-bit arguments in X0 and X1 and the result in X0. The checker rejects every other indexed stack access, including other array sizes.
+
 ### Comparisons
 
 ```lean

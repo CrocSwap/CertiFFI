@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ..encodings import require
-from . import stack_witness
+from . import local_dispatch, stack_witness
 from .linked import Function, _ident
 
 if TYPE_CHECKING:
@@ -98,17 +98,17 @@ theorem stopLow : machine.ret.toNat < 2^55 := by decide +kernel
 {separate}"""
 
 
-def _examples(abi):
+def _examples(abi, first=128):
     # Distinct low values in declaration order. Set a high bit on narrow inputs.
     for i, (reg, bits) in enumerate(zip(abi.inputs, abi.input_bits, strict=True)):
-        value = 128 + i
+        value = first + i
         yield reg, value if bits == 64 else (1 << 63) + value, value
 
 
-def _inputs(pc, abi, data, stack=None):
+def _inputs(pc, abi, data, stack=None, *, first=128):
     array = abi.length is not None
     regs = "(Vector.replicate 31 0)"
-    assignments = [(abi.input, data, None)] if array else _examples(abi)
+    assignments = [(abi.input, data, None)] if array else _examples(abi, first)
     for reg, raw, _ in assignments:
         regs = f"({regs}.setIfInBounds {reg} {raw})"
     if array:
@@ -118,7 +118,7 @@ def _inputs(pc, abi, data, stack=None):
         regs = f"({regs}.setIfInBounds {abi.length} (BitVec.ofNat 64 {bound}))"
     if stack is None:
         return _entry(pc, regs, array)
-    text = stack.env(abi.frame) + "\n" + _entry(pc, regs, array, sp=stack.sp)
+    text = (stack.env(abi.frame) + "\n" if first == 128 else "") + _entry(pc, regs, array, sp=stack.sp)
     return text + ("\n" + stack.grant(pc, abi.frame, array) if abi.frame else "")
 
 
@@ -154,12 +154,18 @@ theorem oneInput : Input (start 1) [7] := by
 """
 
 
-def _run(cert, kind, abi, branched=False, stack=None):
+def _run(cert, kind, abi, branched=False, stack=None, *, pc=None):
     """A framed scalar takes the stack grant and SP bounds right after entry,
     and records its accesses in the frame."""
-    if kind == "scalar":
+    inputs = ""
+    if kind in ("scalar", "odd"):
+        first = 128
+        if kind == "odd":
+            # Its own entry state, with the low bit of the first argument set.
+            first = 129
+            inputs = _inputs(pc, abi, 0, stack, first=first) + "\n"
         domain, cost = abi.scalar_type, "(steps start)" if branched else "steps"
-        arg = " ".join(str(value) for _, _, value in _examples(abi))
+        arg = " ".join(str(value) for _, _, value in _examples(abi, first))
         state, entry, grant, xs = "start", "entered", "", ""
         scope = "(fun _ => False)"
     else:
@@ -175,7 +181,7 @@ def _run(cert, kind, abi, branched=False, stack=None):
         entry += " stackByteGrant stackEntry"
     return f"""namespace {kind}Case
 
-def Result {{model : {domain}}} (_ : Spec image abi model) : Prop :=
+{inputs}def Result {{model : {domain}}} (_ : Spec image abi model) : Prop :=
   ∃ dst, Run machine {cost} {state} dst ∧
     Recorded accessPlan machine {scope} {cost} {state} dst ∧
     dst.regs._PC = machine.ret ∧ Done {state} (model {arg}) dst
@@ -202,9 +208,9 @@ def _function(fn, abi, namespace, layout, data, author_namespace, stack=None):
               _inputs(fn.pc, abi, data, stack)]
     if abi.length is not None:
         pieces.append(_array(fn.pc, data, abi.width))
-    kinds = ("scalar",) if abi.length is None else ("empty", "one")
+    kinds = local_dispatch.witness_kinds(fn.rows, abi) if abi.length is None else ("empty", "one")
     branched = abi.length is None and any(r.tag in ("condBranch", "cbz", "cbnz") for r in fn.rows)
-    pieces.extend(_run(cert, kind, abi, branched, stack) for kind in kinds)
+    pieces.extend(_run(cert, kind, abi, branched, stack, pc=fn.pc) for kind in kinds)
     pieces.append(f"end {fn.name}\n")
     return "\n".join(pieces)
 
