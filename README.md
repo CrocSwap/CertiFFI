@@ -29,18 +29,24 @@ an NVIDIA GB10, under a Linux kernel running at EL2 (VHE host mode), not inside 
 single-threaded process locked down as the signing program is. The registers, memory, processor settings and Linux must
 also meet the conditions written in the statement.
 
+**None of the three covers an ordinary interrupt that arrives while the function is running**, such as the timer that
+Linux uses to switch between programs. On a normal system that can happen in any run, and for such a run we claim
+nothing yet. Pauses for page faults are covered, as described below.
+
 | Function | What is proved |
 |---|---|
-| [Comparing two 256-bit numbers](CertiFFI/Programs/Signer/Function/Card/EntryResult.lean) | When it returns, the answer is right, even if Linux interrupted it along the way |
-| [The same comparison, constant time](CertiFFI/Programs/Signer/Function/Card/EntryCT0Actual.lean) | Change only the secrets, and every uninterrupted run has a matching run that takes the same path and touches the same addresses. For interrupted runs that return, only the path through the comparison is guaranteed to match |
-| [ECDSA signing on secp256k1](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelClaim.lean) | When it returns, it has either written a valid 64-byte signature or reported failure and cleared the output. This one relies on five mathematical facts that we assume rather than prove |
+| [Comparing two 256-bit numbers](CertiFFI/Programs/Signer/Function/Card/EntryResult.lean) | When it returns, the answer is right. This covers runs without interruption and runs that Linux pauses only for a page fault |
+| [The same comparison, constant time](CertiFFI/Programs/Signer/Function/Card/EntryCT0Actual.lean) | Change only the secrets, and every uninterrupted run has a matching run that takes the same path and touches the same addresses. For runs that Linux pauses only for page faults and that return, only the path through the comparison is guaranteed to match |
+| [ECDSA signing on secp256k1](CertiFFI/Programs/Signer/Function/Card/CTKernel/KernelClaim.lean) | When it returns, it has either written a valid 64-byte signature or reported failure and cleared the output. This covers the same runs as the first row. It relies on five mathematical facts that we assume rather than prove |
 
 ### What the signing claim covers
 
 - **The signing function only.** It doesn't cover how the program starts or gets there.
-- **Interruptions don't change the result.** If the function returns, the result above holds. We don't prove that an
-  interrupted run always gets that far. Without interruptions, we prove there is a run that returns within a fixed number
-  of steps.
+- **Only some interruptions are covered.** Linux may move a page of the function's memory. It may also pause the function
+  to handle a page fault, and may then handle an interrupt that is already waiting. If the function returns after that,
+  the result above holds. An interrupt from the timer or a device that arrives at any other moment is not covered. We don't prove
+  that a paused run always returns. Without interruptions, we prove there is a run that returns within a fixed number of
+  steps.
 - **It cleans up after itself.** Whether signing succeeds or fails, it clears its 4 KiB of scratch memory and registers
   x1 to x18.
 - **It isn't a constant-time result**, and it makes no separate promise about how the one-time secret number (the nonce)
@@ -67,7 +73,8 @@ a good time to look.
 2. **Generate the routine parts.** Tools turn the instructions into Lean and prove much of the step-by-step detail.
 3. **Prove what it means.** A person supplies the interesting part: what the function is supposed to compute, and why it
    does.
-4. **Account for the real world.** Each claim spells out what still holds when Linux interrupts and resumes the program.
+4. **Account for the real world.** Each claim spells out which interruptions by Linux it covers and what
+   still holds after them. Today these are page faults, not timer or device interrupts.
 
 Our aim is for step 2 to do nearly all the work, so that each new program is much cheaper to verify than the last.
 
