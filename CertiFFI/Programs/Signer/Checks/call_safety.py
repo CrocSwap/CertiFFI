@@ -244,6 +244,7 @@ def sources(functions, specs, census, first_row):
             plan = schedules[specs[c].symbol]
             data = replay(plan, functions[c]["va"], keeps[c], pages[c])
             add(f"Guard{c}_{word}", call_guard.emit(data, row, registered))
+    linked = {spec.symbol for spec in joint.FIELD}
     for c in initial:
         plan = schedules[specs[c].symbol]
         data = replay(plan, functions[c]["va"], keeps[c], pages[c])
@@ -254,6 +255,12 @@ def sources(functions, specs, census, first_row):
         if (c, nxt) in census["prefix"]:
             child = schedules[specs[census["edges"][c, word]].symbol]
             add(f"To{c}_{nxt}", call_interior.emit(c, data, rows[c, nxt], child))
+            row = rows[c, nxt]
+            target = specs[row["target"]]
+            if target.symbol in linked and not target.scalars:
+                add(f"Visit{c}_{nxt}", call_visit.emit(row, schedules, specs, interior=True))
+            else:
+                print(f"open visit {c}/{nxt}: needs a different child contract", file=sys.stderr)
     return files
 
 
