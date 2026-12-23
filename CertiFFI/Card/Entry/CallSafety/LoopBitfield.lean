@@ -54,17 +54,22 @@ theorem extractStep (x : Extract.Operands) :
   unfold extrVal extractValue
   rw [lowRead, lowRead]
 
+/-- Evaluate the public REV operation with its sole input in register zero. -/
 def reverseValue (wide : Bool) (a : BitVec 64) : BitVec 64 :=
-  if wide then Reversal.Byte.swap .X64 a
-  else BitVec.setWidth 64 (Reversal.Byte.swap .W32 (narrow a))
+  Reversal.Byte.value (if wide then .X64 else .W32) 0 (KitL1.onGpr (Vector.replicate 31 a))
 
 theorem reverseStep (wide : Bool) (rn : BitVec 5) :
     Reversal.Byte.value (if wide then .X64 else .W32) rn (KitL1.onGpr g) =
     reverseValue wide (KitL1.rd64G rn g) := by
   cases wide
-  · change BitVec.setWidth 64 (Reversal.Byte.swap .W32 (KitL1.rd32G rn g)) = _
-    rw [lowRead]
-    rfl
+  · -- W reads check WZR before narrowing. Resolve the five-bit index first.
+    rcases rn with ⟨⟨n, h⟩⟩
+    change n < 32 at h
+    iterate 32
+      cases n
+      · rfl
+      rename_i n
+    omega
   · rfl
 
 def variableValue (kind : IsaWitness.ModelIface.Model.ShiftType) (wide : Bool)
