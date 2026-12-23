@@ -107,3 +107,24 @@ class ReachingFillTests(unittest.TestCase):
         rows, _ = program(*loop((*STORE[:-1], 2)), MASK, LOAD)
         with self.assertRaisesRegex(Unsupported, "two-slot"):
             render_run(rows, "StackSteps")
+
+    def test_reallocated_same_address(self):
+        from .test_local_array import ALLOC, POP
+        rows, _ = program(*loop(), POP, ALLOC, PAIR, MASK, LOAD)
+        with self.assertRaisesRegex(Unsupported, "overwrite"):
+            reaching_fill(rows, 10)
+
+    def test_short_refill_mixes_sources(self):
+        rows, _ = program(*loop(), *loop(n=1), MASK, LOAD)
+        with self.assertRaisesRegex(Unsupported, "overwrite"):
+            reaching_fill(rows, 12)
+
+    def test_stale_decoding(self):
+        from dataclasses import replace
+        from .compose import Gap
+        from .local_steps import render_steps
+        rows, _ = program(*loop(), MASK, LOAD)
+        stale = list(rows)
+        stale[2] = replace(rows[2], word=rows[2].word ^ 1)
+        with self.assertRaisesRegex(Gap, "stale decoded row"):
+            render_steps(stale, 7, "LocalSteps")
