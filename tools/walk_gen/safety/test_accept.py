@@ -24,6 +24,10 @@ ONE = "def plusOne (x : U) := x + 1\n"
 TWO = "def plusTwo (x : U) := x + 2\n"
 
 
+def rendered(text, ns):
+    return author(text, ns, 2 if re.search(r"models \w+ by\b", text) else 1)[0]
+
+
 def cert(model):
     return ("certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi\n"
             f"  models {model}\n")
@@ -118,13 +122,24 @@ class AcceptTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stdout)
         return file
 
-    def accept(self, built, model):
+    def build(self, built):
         for module, text in (("Gen.Paths", PATHS), ("Gen.Image", IMAGE)):
             self.compile(module, text.format(ns=self.NS))
-        self.compile("Author", author(built, self.NS, 1)[0])
+        self.compile("Author", rendered(built, self.NS))
+
+    def accept(self, built, model):
+        self.build(built)
         self.compile("Gen.Witnesses", WITNESSES.format(ns=self.NS))
         return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", "bump", model,
                                   "scalarCase").stdout)
+
+    def meaning(self, built, shown=None):
+        """Inspect the compiled model. Show the reader another text to test this step alone."""
+        self.build(built)
+        file = self.dir / "shown.lean"
+        file.write_text(rendered(shown or built, self.NS))
+        return decision(self.lean("--run", str(ACCEPT), "model", str(file), self.start(),
+                                  self.NS).stdout)["model"]
 
     def test_honest_files(self):
         guide = (ROOT / "docs/MATRIX.md").read_text()
@@ -139,7 +154,7 @@ class AcceptTests(unittest.TestCase):
         named = (HEAD + "namespace Mine\n/-- Doc. -/\nnoncomputable def f (x : U) := x + 1\n"
                  "theorem same (x : U) : f x = x + 1 := by\n  unfold f; rfl\nend Mine\n")
         self.assertEqual(self.read(named + cert("Mine.f")), "Mine.f")
-        self.assertEqual(self.read(named + "open Mine BitVec\n" + cert("f")), "Mine.f")
+        self.assertEqual(self.read(named + "open Mine Nat\n" + cert("f")), "Mine.f")
 
     def test_refused_with_line(self):
         for name, text, line in (
@@ -159,13 +174,93 @@ class AcceptTests(unittest.TestCase):
                       "def f : U := by run_tac pure ()", "def f : U := by_elab pure (.lit (.natVal 1))",
                       "theorem t : True := by set_option maxRecDepth 9 in trivial",
                       "theorem t : 1 = 1 := by native_decide", "def f := `(def x := 1)",
-                      "inductive I | a deriving Repr", "-- hidden \u202e text"):
+                      "theorem t : False := sorry", "theorem t : False := by sorry",
+                      "theorem t : False := by admit", "theorem t : 1 = 1 := by decide +native",
+                      "theorem t : 1 = 1 := by decide (config := { native := true })",
+                      "theorem t : 1 = 1 := by bv_decide",
+                      "inductive I | a deriving Repr", "-- hidden \u202e text", "-- \ufe0f",
+                      "-- \u200b", "-- \u00a0", "-- \u3164", "-- \u034f", "-- \U000e0041", "-- \t"):
             with self.subTest(extra), self.assertRaisesRegex(ValueError, "line 4:"):
                 self.read(HEAD + ONE + extra + "\n" + cert("plusOne"))
         # Text search takes the quoted quote for a string. Lean does not.
         hidden = "def q := '\"'\n" + cert("plusOne").strip() + " by simp [plusOne]\ndef r := '\"'\n"
         with self.assertRaises(ValueError):
             self.read(HEAD + ONE + TWO + hidden + cert("plusTwo"))
+
+    def test_namespaces(self):
+        """Library namespaces can switch on notation, instances or numerals."""
+        for name in ("BitVec", "Int", "List", "Fin", "Nat", "Lean", "Std"):
+            for text in (f"namespace {name}\nend {name}", f"theorem {name}.mine : True := trivial"):
+                with self.subTest(text), self.assertRaisesRegex(ValueError, "line 4: .*library"):
+                    self.read(HEAD + ONE + text + "\n" + cert("plusOne"))
+        for name in ("BitVec", "Int", "List", "Fin", "Std", "Unknown"):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "line 4: .*namespace"):
+                self.read(HEAD + ONE + f"open {name}\n" + cert("plusOne"))
+        # Lean also looks for the opened name below the namespaces opened earlier.
+        nested = "namespace A.Nat\nend A.Nat\nopen A\nopen Nat\n"
+        self.assertEqual(self.read(HEAD + ONE + nested + cert("plusOne")), "plusOne")
+        scoped = HEAD + "def plusOne (x : U) := x + 1#'(by decide)\n" + cert("plusOne")
+        with self.assertRaisesRegex(ValueError, "line 3: does not parse"):
+            self.read(scoped)
+
+    def test_definitions_use_a_positive_list(self):
+        for body in ("letI : OfNat U 2 := ⟨1#64⟩\n  x + 2", "haveI : OfNat U 2 := ⟨1#64⟩\n  x + 2",
+                     "x + @OfNat.ofNat U 2 ⟨1#64⟩", "x + OfNat.ofNat (self := ⟨1#64⟩) 2",
+                     "(fun [OfNat U 2] => x + 2)", "Id.run do return x", "x + inferInstanceAs U"):
+            with self.subTest(body), self.assertRaisesRegex(ValueError, "not supported in a def"):
+                self.read(HEAD + f"def plusTwo (x : U) : U :=\n  {body}\n" + cert("plusTwo"))
+        with self.assertRaisesRegex(ValueError, "line 3: .*not supported in a def"):
+            self.read(HEAD + "def two [OfNat U 2] : U := 2\n" + TWO + cert("plusTwo"))
+
+    def test_instances_in_the_elaborated_model(self):
+        plain = HEAD + TWO + cert("plusTwo")
+        self.assertEqual(self.meaning(HEAD + ONE + cert("plusOne")), "plusOne")
+        two = "def plusTwo (x : U) : U :=\n  "
+        fake = "⟨1#64⟩"
+        attacks = {
+            # The reader allows the first four.
+            "let": two + f"let _i : OfNat U 2 := {fake}\n  x + 2\n",
+            "let operator": two + "let _i : HAdd U U U := ⟨fun a _ => a + 1#64⟩\n  x + 2\n",
+            "binder": two + f"(fun (_i : OfNat U 2) => x + 2) {fake}\n",
+            "helper": f"def two (_i : OfNat U 2) : U := 2\n{two}x + two {fake}\n",
+            "letI": two + f"letI : OfNat U 2 := {fake}\n  x + 2\n",
+            "haveI": two + f"haveI : OfNat U 2 := {fake}\n  x + 2\n",
+            "explicit": two + f"x + @OfNat.ofNat U 2 {fake}\n",
+            "operator": two + "@HAdd.hAdd U U U ⟨fun a _ => a + 1#64⟩ x 2\n",
+            "named": two + f"x + OfNat.ofNat (self := {fake}) 2\n",
+            "own instance": f"instance mine : OfNat U 2 := {fake}\n{two}x + 2\n",
+            "author constant": f"abbrev mine : OfNat U 2 := {fake}\n{two}x + @OfNat.ofNat U 2 mine\n",
+        }
+        for i, (name, body) in enumerate(attacks.items()):
+            text = HEAD + body + cert("plusTwo")
+            text = text.replace("models plusTwo\n", "models plusTwo by\n    intros; rfl\n")
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "(?s)usual meaning.*"
+                                                            "(local instance|not the library's)"):
+                self.meaning(text, text if i < 4 else plain)
+
+    def test_ordinary_models_keep_their_instances(self):
+        text = HEAD + """def clamp {n : Nat} (x y : BitVec n) : BitVec n := if x < y then x else y
+def pick (x : U) : U := if x == 3 && x ≠ 4 then x - 1 else x * 2 ^^^ (x >>> 3)
+def len : List U → Nat
+  | [] => 0
+  | _ :: xs => len xs + 1
+def halve (n : Nat) : Nat := if h : n < 2 then n else halve (n / 2) + 1
+termination_by n
+decreasing_by omega
+def fold (xs : List U) : U := (xs.map (· &&& 0xff#64)).foldl (fun a b => max a b + b) 0
+def word (x : U) : U := let y := x + 0; match y.toNat with
+  | 0 => 1
+  | n + 1 => BitVec.ofNat 64 (n + 2)
+theorem word_eq (x : U) : word x = x + 1 := by
+  apply BitVec.eq_of_toNat_eq
+  unfold word
+  have := x.isLt
+  simp only [BitVec.add_zero]
+  split <;> simp_all [BitVec.toNat_add] <;> omega
+def all (x : U) : U :=
+  if clamp x x + pick x + fold [x] + BitVec.ofNat 64 (len [x] + halve 9) = 0 then word x else word x
+""" + cert("all").replace("models all\n", "models all by\n    simp [Demo.bump.scalarValue, all, word_eq]\n")
+        self.assertEqual(self.meaning(text), "all")
 
     def test_accept(self):
         report = self.accept(HEAD + ONE + cert("plusOne"), "plusOne")
@@ -177,9 +272,10 @@ class AcceptTests(unittest.TestCase):
         """Skip the reader, so that only the last check can object."""
         for name, built, reason in (
                 ("kernel off", KERNEL, "absurd0"), ("hidden axiom", AXIOM, "on axiom step_eq"),
+                ("unused axiom", HEAD + ONE + "axiom spare : False\n" + cert("plusOne"), "axiom spare"),
                 ("model swapped", MACRO, "does not state the result for plusTwo")):
             with self.subTest(name), self.assertRaisesRegex(ValueError, reason):
-                self.accept(built, "plusTwo")
+                self.accept(built, "plusOne" if name == "unused axiom" else "plusTwo")
 
     def test_model_from_the_program(self):
         with self.assertRaisesRegex(ValueError, "depends on Stand.Demo.bump.scalarValue"):

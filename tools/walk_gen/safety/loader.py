@@ -48,21 +48,20 @@ def mapped(data, loads, page, pc, size):
 def check(data, name, pc, words):
     """Reject an image when a page mapping changes the checked code or its permissions.
 
-    An image that no page size can map is refused, since no such program can run.
+    Every size in PAGE_SIZES that can map the image is checked in the same way,
+    whatever alignment the segments declare. An image that none of them can map
+    is refused, since no such program can run.
     """
     code = struct.pack(f"<{len(words)}I", *words)
     loads = _loads(data)
     owner, = [h[1] for h in loads if h[3] <= pc and pc + len(code) <= h[3] + h[5]]
-    declared = min(h[7] for h in loads)
     images = [(page, image) for page in PAGE_SIZES
               if (image := mapped(data, loads, page, pc, len(code)))]
     require(images, f"{name}: no page size can map this image, since a load segment has different "
             "file and address offsets within a page. Link it without -N or -n")
-    for page, image in images:
-        memory, flags = image
+    for page, (memory, flags) in images:
         require(memory == code, f"{name}: another load segment replaces this code when mapped "
                 f"with {page}-byte pages")
-        # A larger granule than the image was linked for may still merge permissions.
-        require(page > max(declared, PAGE_SIZES[0]) or set(flags) == {owner},
+        require(set(flags) == {owner},
                 f"{name}: another load segment changes the permissions of this code when "
-                f"mapped with {page}-byte pages")
+                f"mapped with {page}-byte pages. Link with -z max-page-size=65536")

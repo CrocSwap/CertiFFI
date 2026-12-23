@@ -4,6 +4,7 @@ import argparse
 import fcntl
 import shutil
 import sys
+import unicodedata
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -27,6 +28,19 @@ def write_json(path, data):
     path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
 
 
+# Default-ignorable or blank characters that Unicode does not class as marks or controls.
+BLANK = set("\u115f\u1160\u2800\u3164\uffa0")
+
+
+def visible(text):
+    """Refuse characters that a reader cannot see, or that alter how others are shown."""
+    for number, line in enumerate(re.split(r"\r?\n", text), 1):
+        for c in line:
+            kind = unicodedata.category(c)
+            require(c == " " or not (kind[0] in "CMZ" or c in BLANK),
+                    f"author file line {number}: unusual invisible character U+{ord(c):04X}")
+
+
 def preamble(ns):
     return (f"import {ns}.Gen.Image\nopen CertiFFI {ns}\n"
             f"open scoped {CERTIFY}\n")
@@ -34,6 +48,7 @@ def preamble(ns):
 
 def author(text, ns, attempt):
     """Keep the author's text intact between imports and the pass-one tactic."""
+    visible(text)
     layout, interfaces = typed_spec.interfaces(text, strict=True)
     require(len(interfaces) == 1, "declare exactly one function")
     name, = interfaces
@@ -242,12 +257,12 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         check_reading(text, reading)
         for module in ("Gen.Paths", "Gen.Image"):
             build(module)
-        # Library notation could change the meaning of the author's words.
-        result["stage"] = "author syntax"
-        require(ask("reread", "syntax", rendered, start, ns+".Gen.Image") == reading,
+        build("Author")
+        # Read the words again with the library's notation, and inspect the elaborated model.
+        result["stage"] = "model"
+        require(ask("model", "model", rendered, start, ns) == reading,
                 "the library changes how the author file is read")
-        for module in ("Author", "Gen.Witnesses"):
-            build(module)
+        build("Gen.Witnesses")
         result["stage"] = "acceptance"
         kinds = ("empty", "one") if arr else ("scalar",)
         accepted = ask("acceptance", "accept", ns, layout, name, reading["model"],

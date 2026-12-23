@@ -5,11 +5,14 @@ import Lean
 
 This file is run as a program (`lean --run`). It never elaborates the author's text.
 
-* `syntax FILE START MODULE*` parses the rendered author file with the parsers of the given
-  imports and refuses everything except plain definitions, theorems, namespaces, `open`,
+* `syntax FILE START MODULE` parses the rendered author file with the parsers of the given
+  module and refuses everything except plain definitions, theorems, namespaces, `open`,
   comments and the layout and certify lines.
   The runner asks twice, with the small module that declares those lines before the build, and
   with the modules the author file imports after it. Both answers must agree.
+* `model FILE START NAMESPACE` is the second question. It also inspects the elaborated model and
+  every definition of the author's below it: each instance must be the one the library alone
+  supplies. This decides that `+` and `2` in the model mean what they usually mean.
 * `accept NAMESPACE LAYOUT SYMBOL MODEL CASE*` sends every constant of the run's four modules to
   a new kernel, on top of the library modules only, and asks that kernel for theorems whose
   statements are written here and name the author's model. Axioms are read off those constants.
@@ -20,6 +23,7 @@ Each command is its own process: a second import in one process cannot share mem
 Both commands print one JSON object. A nonzero exit means that nothing was accepted. -/
 
 open Lean Parser
+open Lean.Meta (MetaM)
 
 namespace PageOne
 
@@ -43,6 +47,8 @@ structure State where
   env : Environment
   scopes : List Scope
   spaces : NameSet := {}
+  preamble : List Name := []
+  switches : Name → Bool := fun _ => false
   defs : NameSet := {}
   reading : Reading := {}
 
@@ -53,10 +59,16 @@ def refuse (stx : Syntax) (why : String) : M α :=
 
 def certifyKinds : Name := `CertiFFI.Card.Entry.CallSafety.Certify
 
-/-- Library namespaces an author may enter or open. None of them changes notation. -/
+/-- Library namespaces an author may open. `opened` refuses any with scoped syntax, instances or
+other scoped entries, so that opening one only shortens names. -/
 def library : List Name :=
-  [`BitVec, `Nat, `Int, `List, `Bool, `Fin, `Prod, `Option,
-   `CertiFFI.Card.Entry.CallSafety.Scalar]
+  [`Nat, `Bool, `Prod, `Option, `CertiFFI.Card.Entry.CallSafety.Scalar]
+
+/-- Does `open n` or `namespace n` switch anything on? Many library namespaces do: BitVec and Int
+have scoped syntax, List has scoped operators and Fin has scoped numerals. -/
+def scopedEntries (exts : Array (ScopedEnvExtension EnvExtensionEntry EnvExtensionEntry
+    EnvExtensionState)) (env : Environment) (n : Name) : Bool :=
+  exts.any fun ext => (ext.ext.getState env).scopedEntries.map.contains n
 
 /-- Terms and tactics that run author code in the elaborator, or change how later text is read. -/
 def escapes : NameSet := .ofList [
@@ -67,9 +79,16 @@ def escapes : NameSet := .ofList [
   ``Lean.Parser.Term.leading_parser, ``Lean.Parser.Term.trailing_parser,
   ``Lean.Parser.Term.attributes, ``Lean.Parser.Term.idbg]
 
+/-- Words refused wherever they occur. `native` is the option of `decide`. -/
+def words : List String := ["sorry", "admit", "native_decide", "bv_decide", "native"]
+
 /-- Descend into every term and tactic. -/
 partial def inner (stx : Syntax) : M Unit := do
   let kind := stx.getKind
+  match stx with
+  | .atom _ w | .ident _ _ (.str .anonymous w) _ =>
+    if words.contains w then refuse stx s!"'{w}' is not allowed"
+  | _ => pure ()
   if stx.isQuot then refuse stx "syntax quotations are not allowed"
   if escapes.contains kind then
     refuse stx s!"'{(stx.getHead?.map (·.getAtomVal)).getD kind.toString}' is not allowed here"
@@ -77,16 +96,60 @@ partial def inner (stx : Syntax) : M Unit := do
     if commands.kinds.contains kind then refuse stx "commands are not allowed inside a term"
   for arg in stx.getArgs do inner arg
 
+/-- What a definition may be written with. Notation of the core library, such as `term_+_`, is
+covered by its prefix. Local instances, `@`, named arguments and `do` are not in the list. -/
+def forms : NameSet := .ofList [
+  nullKind, choiceKind, numLitKind, strLitKind, charLitKind, scientificLitKind, hygieneInfoKind,
+  ``Command.declId, ``Command.optDeclSig, ``Command.declSig, ``Command.declValSimple,
+  ``Command.declValEqns, ``Term.typeSpec, ``Term.explicitBinder, ``Term.implicitBinder,
+  ``Term.app, ``Term.paren, ``Term.typeAscription, ``Term.tuple, ``Term.anonymousCtor,
+  ``Term.hygienicLParen, ``Term.fun, ``Term.basicFun, ``Term.hole, ``Term.cdot, ``Lean.binderIdent, ``Term.proj, ``Term.type, ``Term.sort,
+  ``Term.arrow, ``Term.depArrow, ``Term.forall, ``Term.dotIdent, ``Term.show, ``Term.pipeProj,
+  ``Term.let, ``Term.letConfig, ``Term.letDecl, ``Term.letIdDecl, ``Term.letId, ``Term.letPatDecl,
+  ``Term.match, ``Term.matchAlts, ``Term.matchAltsWhereDecls, ``Term.matchAlt, ``Term.matchDiscr, ``Term.whereDecls,
+  ``Term.letRecDecl, ``Term.letEqnsDecl, ``Termination.suffix, ``termIfThenElse, ``termDepIfThenElse]
+
+/-- Notation of the core library, such as `term_+_` or `BitVec.«term__#__»`. -/
+def notation? : Name → Bool
+  | .str _ s => s.startsWith "term"
+  | _ => false
+
+/-- Read a definition. Proofs inside it, as in `by omega`, follow the rules for proofs. -/
+partial def plain (stx : Syntax) : M Unit := do
+  let kind := stx.getKind
+  if [``Term.byTactic, ``Termination.terminationBy, ``Termination.decreasingBy].contains kind ||
+      !(stx matches .node ..) then inner stx
+  else
+    unless forms.contains kind || notation? kind do
+      refuse stx s!"'{(stx.getHead?.map (·.getAtomVal)).getD ""}' is not supported in a definition ({kind})"
+    for arg in stx.getArgs do plain arg
+
 def current : M Scope := return (← get).scopes.headD {}
 
-/-- Entering a library namespace would switch on its scoped notation and instances. -/
+/-- Entering a namespace switches on its scoped entries. A new namespace has none. -/
 def enter (stx : Syntax) (name : Name) : M Unit := do
   let s ← get
   let mut n := name
   while !n.isAnonymous do
-    if s.env.isNamespace n && !s.spaces.contains n && !library.contains n then
+    if s.env.isNamespace n && !s.spaces.contains n then
       refuse stx s!"namespace {n} belongs to a library"
     n := n.getPrefix
+
+/-- Resolve `open` as Lean does, with every namespace opened so far. -/
+def opened (id : Syntax) : M (List Name) := do
+  let s ← get
+  let here ← current
+  let env := s.spaces.toList.foldl (fun e n => e.registerNamespace n) s.env
+  let opens := (s.scopes.flatMap (·.opens) ++ s.preamble).map (OpenDecl.simple · [])
+  let found := (ResolveName.resolveNamespace env here.ns opens id.getId).eraseDups
+  if found.isEmpty then
+    -- The first reading knows few library modules. The second one decides.
+    if library.contains id.getId then return [id.getId]
+    refuse id s!"unknown namespace {id.getId}"
+  for n in found do
+    unless s.spaces.contains n || (library.contains n && !s.switches n) do
+      refuse id s!"open is limited to namespaces of this file and {library}, not {n}"
+  return found
 
 partial def spaces (s : NameSet) (n : Name) : NameSet :=
   if n.isAnonymous then s else spaces (s.insert n) n.getPrefix
@@ -167,7 +230,7 @@ def command (stx : Syntax) : M Unit := do
     let name ← declId decl[1]
     if decl.isOfKind ``Command.definition && !decl[4].isNone then
       refuse decl[4] "'deriving' is not allowed"
-    for a in decl.getArgs do inner a
+    for a in decl.getArgs do if isDef then plain a else inner a
     if isDef then modify fun s => { s with defs := s.defs.insert name }
   else if kind == ``Command.namespace then
     let id := stx[1].getId
@@ -190,17 +253,8 @@ def command (stx : Syntax) : M Unit := do
   else if kind == ``Command.open then
     unless stx[1].isOfKind ``Command.openSimple do
       refuse stx "only 'open NAME ...' is allowed, without in, hiding, renaming or scoped"
-    let here ← current
     for id in stx[1][0].getArgs do
-      let raw := id.getId
-      let mut found := []
-      let mut n := here.ns
-      repeat
-        if (← get).spaces.contains (n ++ raw) then found := [n ++ raw]; break
-        if n.isAnonymous then break
-        n := n.getPrefix
-      if library.contains raw then found := raw :: found
-      if found.isEmpty then refuse id s!"open is limited to namespaces of this file and {library}"
+      let found ← opened id
       modify fun s => match s.scopes with
         | top :: rest => { s with scopes := { top with opens := found ++ top.opens } :: rest }
         | [] => s
@@ -209,26 +263,19 @@ def command (stx : Syntax) : M Unit := do
   else
     refuse stx s!"'{(stx.getHead?.map (·.getAtomVal)).getD kind.toString}' is not allowed"
 
-/-- Characters that a reader cannot see, or that reorder what a reader sees. -/
-def hidden (c : Char) : Bool :=
-  let n := c.toNat
-  (n < 32 && c != '\n' && c != '\r') || (0x7f ≤ n && n < 0xa0) || n == 0xad || n == 0x61c ||
-    (0x200b ≤ n && n ≤ 0x200f) || (0x2028 ≤ n && n ≤ 0x202e) || (0x2060 ≤ n && n ≤ 0x206f) ||
-    n == 0xfeff || (0xe0000 ≤ n && n ≤ 0xe007f)
-
 /-- Use the parser state in force at each command, including what `open` and `namespace` add. -/
-def read (env : Environment) (ctx : InputContext) (start : Nat) (preamble : List Name) :
+def read (env : Environment) (ctx : InputContext) (start : Nat) :
     IO (Except Refusal Reading) := do
   let (_, mps, log) ← parseHeader ctx
   if log.hasErrors then return .error ⟨mps.pos, "invalid generated header"⟩
   let mut pos := mps
-  let mut st : State := { env, scopes := [{}] }
-  for n in preamble do st := { st with env := parserExtension.activateScoped st.env n }
+  let exts ← scopedEnvExtensionsRef.get
+  let mut st : State := { env, scopes := [{}], switches := scopedEntries exts env }
   let mut saved : List Environment := []
   let mut count := 0
   repeat
     let here := st.scopes.headD {}
-    let opens := (st.scopes.flatMap (·.opens) ++ preamble).map (OpenDecl.simple · [])
+    let opens := (st.scopes.flatMap (·.opens) ++ st.preamble).map (OpenDecl.simple · [])
     let pmctx := { env := st.env, options := {}, currNamespace := here.ns, openDecls := opens }
     let (stx, next, msgs) := parseCommand ctx pmctx pos {}
     if let some m := msgs.toList.find? (·.severity == .error) then
@@ -245,6 +292,11 @@ def read (env : Environment) (ctx : InputContext) (start : Nat) (preamble : List
       -- The two `open` lines written by the runner.
       count := count + 1
       unless stx.isOfKind ``Command.open do return .error ⟨⟨offset⟩, "invalid generated header"⟩
+      let simple := stx[1].isOfKind ``Command.openSimple
+      for id in stx[1][if simple then 0 else 1].getArgs do
+        let n := id.getId
+        st := { st with env := parserExtension.activateScoped st.env n,
+                        preamble := if simple then n :: st.preamble else st.preamble }
       continue
     let depth := st.scopes.length
     match (command stx).run st with
@@ -273,11 +325,9 @@ def located (ctx : InputContext) (start : Nat) (r : Refusal) : Json := Id.run do
   return json% { refused: $(r.why), line: $line, column: $(p.column + 1),
                  text: $((lines[p.line - 1]?).getD "") }
 
-unsafe def parseWith (mods : Array Name) (ctx : InputContext) (start : Nat) (own : List Name) :
-    IO (Except Refusal Reading) := do
-  enableInitializersExecution  -- Each import with extensions uses this up.
-  let env ← importModules (mods.map ({ module := · })) {} (loadExts := true)
-  read env ctx start (own ++ [certifyKinds])
+unsafe def pristine (mod : Name) : IO Environment := do
+  enableInitializersExecution
+  importModules #[{ module := mod }] {} (loadExts := true)
 
 /-- Node kinds and words, without positions. -/
 partial def outline : Syntax → String
@@ -292,15 +342,6 @@ def text (r : Reading) : Json :=
 
 def load (file : System.FilePath) : IO InputContext := do
   return mkInputContext (← IO.FS.readFile file) file.toString
-
-def scan (ctx : InputContext) (start : Nat) : Option Refusal := Id.run do
-  let mut pos : String.Pos.Raw := ⟨start⟩
-  while pos.byteIdx < ctx.inputString.utf8ByteSize do
-    let c := pos.get ctx.inputString
-    if hidden c then
-      return some ⟨pos, s!"invisible character U+{String.ofList (Nat.toDigits 16 c.toNat)}"⟩
-    pos := pos + c
-  return none
 
 /-! ## A new kernel -/
 
@@ -338,6 +379,89 @@ def axiomsBelow (env : Kernel.Environment) (roots : List Name) : Except String (
         seen := seen.insert m
         todo := todo.push m
   return (found.qsort Name.lt, seen.size)
+
+/-! ## Instances in the elaborated model -/
+
+namespace Usual
+open Meta
+
+/-- All decisions of one proposition agree, so a local one cannot change a value. -/
+def decision (type : Expr) : MetaM Bool :=
+  forallTelescopeReducing type fun _ body => return (← whnfR body).isAppOf ``Decidable
+
+def classType (type : Expr) : MetaM Bool :=
+  return (← isClass? type).isSome && !(← decision type)
+
+/-- The library alone must supply this instance, without local instances or the author's file. -/
+def usual (inst : Expr) : MetaM Unit := do
+  let type ← inferType inst
+  if ← decision type then return
+  let same ← withLCtx (← getLCtx) #[] do
+    let some found ← (try synthInstance? type catch _ => pure none) | return false
+    if found == inst then return true
+    isDefEq found inst
+  unless same do throwError "the instance {inst} of {type} is not the library's"
+
+/-- Visit everything that can contribute to a value. Proofs cannot. -/
+partial def visit (e : Expr) : MetaM Unit := do
+  match e with
+  | .mdata _ e => visit e
+  | .proj s _ b => if isClass (← getEnv) s then usual b else visit b
+  | .lam n t b bi | .forallE n t b bi =>
+    if ← pure bi.isInstImplicit <&&> classType t then throwError "{n} : {t} is a local instance"
+    visit t
+    withLocalDeclD n t fun x => visit (b.instantiate1 x)
+  | .letE n t v b _ =>
+    if ← classType t then throwError "{n} : {t} is a local instance"
+    visit t
+    visit v
+    withLetDecl n t v fun x => visit (b.instantiate1 x)
+  | .app .. =>
+    let f := e.getAppFn
+    visit f
+    let mut type ← inferType f
+    for arg in e.getAppArgs do
+      type ← whnf type
+      let .forallE _ dom body bi := type | throwError "unexpected application {e}"
+      unless ← isProof arg do
+        if ← classType dom then usual arg
+        else unless bi.isInstImplicit do visit arg
+      type := body.instantiate1 arg
+  | _ => pure ()
+
+end Usual
+
+/-- Constants of the author file below `root`, dependencies first. -/
+partial def order (new : Std.HashMap Name ConstantInfo) (root : Name) :
+    StateM (NameSet × Array ConstantInfo) Unit := do
+  if (← get).1.contains root then return
+  let some ci := new[root]? | return
+  modify fun (s, a) => (s.insert root, a)
+  for n in ci.getUsedConstantsAsSet do order new n
+  modify fun (s, a) => (s, a.push ci)
+
+/-- `env` holds the libraries and the generated modules with their instances. The author's
+definitions join as bare constants, so nothing that the author file registers is in force. -/
+def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (model : Name) : IO Unit := do
+  let (_, _, mine) := (order new model).run ({}, #[])
+  let work : MetaM Unit := do
+    for ci in mine do
+      let decl ← match ci with
+        | .defnInfo v => pure (Declaration.defnDecl v)
+        | .thmInfo v => pure (Declaration.thmDecl v)
+        | _ => throwError "{ci.name} is not a definition or theorem"
+      let .ok env := (← getEnv).addDeclCore 0 0 decl none (doCheck := false)
+        | throwError "cannot add {ci.name}"
+      setEnv env
+      if let .defnInfo v := ci then
+        if v.hints matches .abbrev then setReducibleAttribute v.name
+    for ci in mine do
+      if let .defnInfo v := ci then
+        try
+          Usual.visit v.type
+          Usual.visit v.value
+        catch e => throwError "definition {v.name} does not have its usual meaning: {e.toMessageData}"
+  discard <| (work.run').toIO { fileName := "", fileMap := default, maxHeartbeats := 0 } { env }
 
 def fail (why : String) : IO α := throw <| .userError why
 
@@ -389,12 +513,15 @@ unsafe def accept (ns layout symbol author : Name) (cases : List Name) : IO Json
     | .error _ => fail s!"{proof} does not state the result for {author}"
   -- One walk covers all of them. Every axiom in the union must be allowed.
   let proofs := cert :: concrete.map (·.1)
-  let (axioms, below) ← match axiomsBelow env (proofs.map (`PageOneAccepted ++ ·)) with
+  -- The author's unused lemmas are included, so no `sorry` can sit beside a pass.
+  let mine := new.fold (init := []) fun l n ci =>
+    if machine.contains n || ci.isUnsafe || ci.isPartial then l else n :: l
+  let (axioms, below) ← match axiomsBelow env (proofs.map (`PageOneAccepted ++ ·) ++ mine) with
     | .ok r => pure r
     | .error e => fail e
   for x in axioms do
     unless [``propext, ``Classical.choice, ``Quot.sound].contains x do
-      fail s!"the certificate or its witnesses depend on axiom {x}"
+      fail s!"the certificate, its witnesses or the author file depend on axiom {x}"
   return .mkObj [("theorem", cert.toString), ("model", author.toString), ("replayed", new.size),
     ("theorems", toJson (proofs.map (·.toString))), ("constants", below),
     ("axioms", toJson (axioms.map (·.toString)))]
@@ -403,16 +530,23 @@ unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
   let out ← try
     match args with
-    | "syntax" :: file :: start :: mods =>
+    | ["syntax", file, start, mod] =>
       let ctx ← load file
-      let start := start.toNat!
-      if let some r := scan ctx start then pure (located ctx start r) else
-      match ← parseWith (mods.toArray.map String.toName) ctx start [] with
+      match ← read (← pristine mod.toName) ctx start.toNat! with
       | .ok r => pure (text r)
-      | .error r => pure (located ctx start r)
+      | .error r => pure (located ctx start.toNat! r)
+    | ["model", file, start, ns] =>
+      let ctx ← load file
+      let env ← pristine (ns.toName ++ `Gen.Image)
+      match ← read env ctx start.toNat! with
+      | .error r => pure (located ctx start.toNat! r)
+      | .ok r =>
+        let (_, consts) ← constants (ns.toName ++ `Author)
+        usualModel env (.ofList consts.toList) r.model
+        pure (text r)
     | "accept" :: ns :: layout :: symbol :: model :: cases =>
       accept ns.toName layout.toName symbol.toName model.toName (cases.map String.toName)
-    | _ => fail "usage: syntax FILE START MODULE* | accept NAMESPACE LAYOUT SYMBOL MODEL CASE*"
+    | _ => fail "usage: syntax FILE START MODULE | model FILE START NAMESPACE | accept NAMESPACE LAYOUT SYMBOL MODEL CASE*"
   catch e => pure (json% { failed: $(e.toString) })
   IO.println out.compress
   return if (out.getObjVal? "failed").isOk || (out.getObjVal? "refused").isOk then 1 else 0
