@@ -404,6 +404,70 @@ scoped macro "certify" fn:ident "(" _dst:ident ":" &"rwArray" ty:term:max bits:(
 
 /-- Input types and model are fixed by the ABI. Only the generated reduction
 theorem may choose the initial values and transitions. -/
+/- Fixed tables do not consume a length register. Their extents are part of
+the checked ABI, and the model receives the lists in declaration order. -/
+declare_syntax_cat tableArg
+scoped syntax "(" ident ":" &"roTable" term:max (num)? "@" ident &"fixed" num ")" : tableArg
+scoped syntax "(" ident ":" term:max (num)? "@" ident ")" : tableArg
+
+scoped syntax "certify" ident
+    "(" ident ":" &"roTable" term:max (num)? "@" ident &"fixed" num ")" tableArg*
+    &"returns" ident ("@" ident)? &"frame" num &"keeps" &"abi"
+    "models" ident "by" tacticSeq : command
+
+macro_rules
+  | `(command| certify $fn:ident
+      ($first:ident : roTable $ty:term $[$bits:num]? @ $ptr:ident fixed $count:num)
+      $rest:tableArg* returns $result:ident $[@ $dest:ident]? frame $frame:num keeps abi
+      models $model:ident by $proof:tacticSeq) => do
+    let (img,spec,prove,out) ← kit fn
+    let b ← registerNumber (dest.getD result)
+    let mut domain ← match dest with
+      | none => `(term| Word)
+      | some _ =>
+        unless result.getId == `U32 do
+          Macro.throwErrorAt result "expected U32 for a narrow result"
+        `(term| $result)
+    let head ← `(tableArg| ($first : roTable $ty $[$bits]? @ $ptr fixed $count))
+    let mut words := false
+    let mut used := #[]
+    let mut names := #[]
+    let mut types := #[]
+    let mut descs := #[]
+    for arg in #[head] ++ rest do
+      match arg with
+      | `(tableArg| ($x:ident : roTable $t:term $[$w:num]? @ $r:ident fixed $n:num)) =>
+        if words || n.raw.isNatLit? == some 0 then
+          Macro.throwErrorAt arg "expected nonempty fixed tables before scalar arguments"
+        let a ← registerNumber r
+        let elem ← elementType t w
+        used := used.push a
+        names := names.push x
+        types := types.push (← `(term| List $elem))
+        descs := descs.push (← `(term| Arg.ro (widthOfWord (0 : $elem)) $a (.fixed $n)))
+      | `(tableArg| ($x:ident : $t:term $[$w:num]? @ $r:ident)) =>
+        words := true
+        let a ← registerNumber r
+        let elem ← elementType t w
+        used := used.push a
+        names := names.push x
+        types := types.push elem
+        descs := descs.push (← `(term| Arg.scalar (widthOfWord (0 : $elem)) $a))
+      | _ => Macro.throwUnsupported
+    let regs := used.toList.map fun r => r.raw.isNatLit?.getD 31
+    let labels := names.toList.map (·.getId)
+    unless regs.all (· < 8) && regs.eraseDups == regs && labels.eraseDups == labels &&
+        b.raw.isNatLit?.getD 31 < 18 && frame.raw.isNatLit? == some 0 do
+      Macro.throwErrorAt fn "expected distinct x0 through x7 inputs, result below x18 and frame zero"
+    for t in types.reverse do
+      domain ← `(term| $t → $domain)
+    let desc ← `(term| (⟨[$descs,*],$b,$frame⟩ : ValueShape))
+    `(command| theorem $out : $spec $img $desc ($model : $domain) := by
+        refine $prove $img $desc $model rfl ?_
+        intro $names:ident*
+        intros
+        ($proof:tacticSeq))
+
 private def valueProof (fn : Ident)
     (array : Option (Ident × Term × Option (TSyntax `num) × Ident × Ident))
     (args : Array Ident) (tys : Array Term) (widths : Array (Option (TSyntax `num)))

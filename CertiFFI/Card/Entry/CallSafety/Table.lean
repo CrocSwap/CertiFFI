@@ -1,0 +1,98 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import CertiFFI.Card.Walk.OpStep
+public import CertiFFI.Card.Interrupt.SpanAt
+public import CertiFFI.Card.Walk.Uxtx
+
+/-! A fixed read-only table. The caller supplies the list and a read grant
+for each element. Index bounds select an actual element, including when
+several tables share storage. -/
+@[expose] public noncomputable section
+namespace CertiFFI.Card.Entry.CallSafety.Table
+open CertiFFI.Card.Interrupt CertiFFI.Card.Walk.OpStep
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
+open IsaWitness.Forms.Impl.Forms
+set_option autoImplicit false
+
+def addr (base : BitVec 64) (size i : Nat) := base + BitVec.ofNat 64 (size * i)
+
+def scope (base : BitVec 64) (size extent : Nat) (p : BitVec 64) : Prop :=
+  ∃ j < size * extent, p = base + BitVec.ofNat 64 j
+
+variable {w n : Nat}
+
+theorem mask_lt (x m : BitVec w) (hm : m.toNat < n) : (x &&& m).toNat < n := by
+  rw [BitVec.toNat_and]
+  exact Nat.lt_of_le_of_lt Nat.and_le_right hm
+
+theorem width_lt (x : BitVec w) (h : 2^w ≤ n) : x.toNat < n :=
+  Nat.lt_of_lt_of_le x.isLt h
+
+theorem narrow_lt (x : BitVec w) (hw : w ≤ 64) (h : 2^w ≤ n) :
+    (x.setWidth 64).toNat < n := by
+  rw [BitVec.toNat_setWidth_of_le hw]
+  exact width_lt x h
+
+theorem uxtw_lt (x : BitVec 64) (h : x.toNat < n) : (x.setWidth 32).toNat < n := by
+  rw [BitVec.toNat_setWidth]
+  exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) h
+
+theorem shift_addr (base x : BitVec 64) (sh : Nat) :
+    base + (x <<< sh) = addr base (2^sh) x.toNat := by
+  unfold addr
+  apply congrArg (base + ·)
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq, Nat.mul_comm, BitVec.toNat_ofNat]
+
+private theorem append_addr (base : BitVec 64) (x : BitVec 32) (sh : Nat) :
+    base + (x ++ 0#sh).setWidth 64 = addr base (2^sh) x.toNat := by
+  unfold addr
+  apply congrArg (base + ·)
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_setWidth, BitVec.toNat_append, Nat.zero_mod, Nat.or_zero,
+    Nat.shiftLeft_eq, BitVec.toNat_ofNat, Nat.mul_comm]
+
+theorem uxtw_addr (base x : BitVec 64) (sh : Nat) (hs : sh ≤ 3) :
+    base + AddSubExtend.regValue (AddSubExtend.kind 2#3) sh x =
+      addr base (2^sh) (x.setWidth 32).toNat := by
+  rcases (by omega : sh = 0 ∨ sh = 1 ∨ sh = 2 ∨ sh = 3) with rfl | rfl | rfl | rfl
+  · exact append_addr base (x.setWidth 32) 0
+  · exact append_addr base (x.setWidth 32) 1
+  · exact append_addr base (x.setWidth 32) 2
+  · exact append_addr base (x.setWidth 32) 3
+
+theorem uxtx_addr (base x : BitVec 64) (sh : Nat) (hs : sh ≤ 3) :
+    base + AddSubExtend.regValue (AddSubExtend.kind 3#3) sh x =
+      addr base (2^sh) x.toNat := by
+  have off : AddSubExtend.regValue (AddSubExtend.kind 3#3) sh x = x <<< sh :=
+    IsaWitness.ModelIface.Decode.Export.KitExtendM.regValue_uxtx sh (by omega) x
+  rw [off, shift_addr]
+
+structure Input (s : State) (base : BitVec 64) (size extent : Nat)
+    (xs : List (BitVec (size * 8))) : Prop where
+  len : xs.length = extent
+  low : base.toNat + size * extent ≤ 2^55
+  aligned : base.toNat % size = 0
+  read : ∀ i (hi : i < xs.length),
+    ReadOK s (Translate.el0ReadByte? (seeReset s)) (addr base size i) size xs[i]
+
+theorem Input.span {s : State} {base : BitVec 64} {size extent i : Nat}
+    {xs : List (BitVec (size * 8))} {P : BitVec 64 → Prop}
+    (inp : Input s base size extent xs) (hi : i < xs.length)
+    (cover : ∀ p, scope base size extent p → P p) :
+    SpanAt P (addr base size i) size size := by
+  have whole : SpanAt P base (size * extent) size :=
+    ⟨inp.low, inp.aligned, fun j hj => cover _ ⟨j, hj, rfl⟩⟩
+  have fit : size * i + size ≤ size * extent := by
+    rw [← Nat.mul_succ, ← inp.len]
+    exact Nat.mul_le_mul_left _ hi
+  apply whole.narrow _ fit rfl
+  have low := inp.low
+  rw [addr, BitVec.toNat_add, BitVec.toNat_ofNat,
+    Nat.mod_eq_of_lt (by omega : size * i < 2^64),
+    Nat.mod_eq_of_lt (by omega : base.toNat + size * i < 2^64),
+    Nat.add_mul_mod_self_left, inp.aligned]
+
+end CertiFFI.Card.Entry.CallSafety.Table
+end
