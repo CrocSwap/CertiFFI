@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Assemble checked instruction paths for symbols declared in a Lean source."""
-from . import (array_fold, exit_spec, linked, record_spec, scalar, typed_spec, value_loop,
-               witnesses, write_spec)
+from . import (array_fold, exit_spec, linked, record_spec, scalar, table_lookup, table_spec,
+               typed_spec, value_loop, witnesses, write_spec)
 from .compose import Gap, compose, scalar_imports
 
 
 def plan(fn, interface):
+    if isinstance(interface, table_spec.Interface):
+        return table_lookup.plan(fn, interface)
     if isinstance(interface, value_loop.ValueInterface):
         inputs = {r: name for name, _, r, _ in interface.arguments}
         inputs.update({n: name + ".length" for name, _, _, n in interface.arguments if n is not None})
@@ -94,6 +96,8 @@ def _reduction(fn, interface, program):
 
 def form(text):
     """Both readers must recognize pointer-returning searches before writable arrays."""
+    if table_spec.declared(text):
+        return "table"
     if value_loop.declared(text):
         return "values"
     if record_spec.declared(text):
@@ -104,6 +108,23 @@ def form(text):
 def generate(elf, source, namespace, *, author_module=None, author_namespace=""):
     """Generate all obligations from one decoding, before writing any files."""
     kind = form(source)
+    if kind == "table":
+        layout, interfaces = table_spec.interfaces(source)
+        (name, abi), = interfaces.items()
+        functions = linked.load_image(elf, interfaces)
+        fn = functions[name]
+        program = plan(fn, abi)
+        paths = _paths(namespace, layout, functions, {name: program})
+        body = table_lookup.reduction(fn, abi, program)
+        image = module([namespace + ".Gen.Paths", "CertiFFI.Card.Entry.CallSafety.LoopScalar",
+                        "CertiFFI.Card.Entry.CallSafety.Table"],
+                       section(f"{namespace}.{layout}.{name}", body))
+        modules = {"Paths": paths, "Image": image}
+        if author_module is not None:
+            from . import table_witnesses
+            witness = table_witnesses.emit(fn, abi, namespace, layout, author_namespace=author_namespace)
+            modules["Witnesses"] = _witness_module(author_module, witness, platform="PlatformTable")
+        return modules
     if kind == "values":
         layout, interfaces = value_loop.interfaces(source)
         name, = interfaces
@@ -163,11 +184,11 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
     return modules
 
 
-def _witness_module(author_module, body):
+def _witness_module(author_module, body, *, platform="PlatformEntry"):
     for part in author_module.split("."):
         linked._ident(part)
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
-import CertiFFI.Card.Entry.CallSafety.PlatformEntry
+import CertiFFI.Card.Entry.CallSafety.{platform}
 import {author_module}
 
 noncomputable section

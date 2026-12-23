@@ -72,6 +72,13 @@ Each table must start at an address aligned to its element width and end
 at or below 2^55. The caller supplies a readable span for the full table.
 Tables may overlap if the values agree on shared bytes.
 
+Before starting Lean, the checker reports how many bytes it will check and
+how many 4 KiB pages it will use for the concrete witness. For example, a
+4,097-byte table needs two pages. The witness packs tables at eight-byte
+boundaries in one contiguous region below 2^48, clear of the code and return
+address. If no such region fits, generation stops. This placement applies
+only to the witness. The certificate uses the caller's readable spans above.
+
 ### Hex digit
 
 Suppose the assembly masks X0 with 15, loads one byte from X1 at that index, and returns the zero-extended byte in X0. For an ELF symbol named `hex_digit`, use this author file.
@@ -272,7 +279,16 @@ The checker leaves one goal about lists. For this function, from each of six com
 
 **Readable to full length even past the exit.** The search stops at the first match. The caller must still provide the full readable span of each array. Those spans can overlap. A caller that passes a length larger than the memory it owns, relying on an early match, is not covered. For example, `memchr(p, c, SIZE_MAX)` on a terminated string is outside the contract. Pass the real length, or a shorter one that is known to contain the match.
 
-A position with a sentinel for a missing value:
+For each of the next three examples, start a new author file with these lines.
+
+```lean
+abbrev U := BitVec 64
+abbrev U8 := BitVec 8
+abbrev U32 := BitVec 32
+layout Demo from image using AAPCS64
+```
+
+This example returns an index and uses a sentinel for a missing value.
 
 ```lean
 def find32 (xs : List U32) (k : U32) : U :=
@@ -284,7 +300,7 @@ certify Demo.find32 (a : roArray U32 @ x0 length x1) (k : U32 @ x2)
   models find32
 ```
 
-A function like `memchr`:
+This example returns a pointer or null, like `memchr`.
 
 ```lean
 def search (xs : List U8) (k : U8) : Option Nat := xs.findIdx? (· == k)
@@ -293,7 +309,7 @@ certify Demo.find_byte (a : roArray U8 @ x0 length x1) (k : U8 @ x2)
   models search
 ```
 
-An end pointer and a second array of the same length:
+This example uses an end pointer and a second array of the same length.
 
 ```lean
 def equal (xs ys : List U32) : U32 := if xs = ys then 1 else 0

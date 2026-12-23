@@ -20,6 +20,10 @@ class TableHeader(unittest.TestCase):
             ["Arg.ro", 64, 4, ["Bound.fixed", 1]], ["Arg.ro", 8, 2, ["Bound.fixed", 256]],
             ["Arg.scalar", 32, 0]], 1, 0])
 
+    def test_witness_padding(self):
+        tables = (table_spec.Argument(8, 0, 1), table_spec.Argument(8, 1, 4095))
+        self.assertEqual(table_spec.footprint(tables), ([0, 8], 4096, 2))
+
     def test_scalar_free(self):
         source = SOURCE.replace("(x : U32 @ x0) returns U32 @", "returns")
         self.assertEqual(table_spec.interfaces(source)[1]["lookup"].scalars, ())
