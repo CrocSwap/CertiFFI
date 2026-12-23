@@ -89,7 +89,7 @@ def _head(p, search, enter, back):
             moving = role("index")
         _need(p, p.skeleton.head, moving is not None,
               f"X{r} changes in the loop and is not an array pointer, an index from zero or the count. "
-              "Accumulators are not supported in a search", path=back)
+              "Accumulators are not supported in a search. A reduction needs a loop clause", path=back)
         result.append((r, moving))
     return tuple(result)
 

@@ -11,10 +11,7 @@ import re
 from . import flag_value, scalar
 from .compose import Gap
 from .loop_memory import SIGNED, access, effective
-from .scalar_value import _fields
-from .transfer import writes, writes_flags
 
-EXIT = "CertiFFI.Card.Entry.CallSafety.Exit"
 N = "xs.length"
 
 
@@ -160,7 +157,6 @@ class Flags:
     left: tuple | None = None
     right: tuple | None = None
     roles: tuple | None = None
-    facts: tuple = ()        # operand equations for a count comparison
 
 
 class Walk:
@@ -179,7 +175,6 @@ class Walk:
         self.args = ""
         self.values = {}         # positional arguments of the path lemma
         self.counts, self.tests = [], []
-        self.loads = []
         self.steps = {st.word: st for b in program.blocks for st in b.steps}
 
     def gap(self, i, why):
@@ -299,7 +294,6 @@ class Walk:
                        f"  rw [loc{i}]; exact read{arr}"]
         self.args += f" {item}"
         self.values[f"d{i}"] = item
-        self.loads.append(arr)
         self.enter(i)
         lemma = f"Transfer.loadX {item}" if size == 8 else f"Transfer.loadW {item} (by decide)"
         if size == 8:
