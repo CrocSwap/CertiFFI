@@ -92,6 +92,13 @@ class Projections:
                 lines.append(self._skip(k, name))
                 continue
             f = row.fields
+            if row.tag in ("movz", "movn"):
+                origin = self.immediate(k+1, r, 64)
+                if not lines:
+                    return origin
+                lines.append(f"exact {origin}")
+                return (f"(show {self.gpr(i)}[{j}] = {self._chain(i,j)} from by "
+                        + "; ".join(lines) + ")")
             if (row.tag == "addImm" and f[0] and f[2] == 31 and f[4] == 0
                     and self.states[k][1] == self.stack):
                 lines.append(f"rw [{name}, Vector.getElem_setIfInBounds_self (by decide)]")
@@ -163,8 +170,6 @@ class Projections:
 
     def local_eq(self, i, j):
         rhs = self.local(i, j)
-        if j < 31 and rhs.endswith("#64"):
-            return self.immediate(i, j, 64)
         lhs = self.states[i][1] if j == 31 else f"{self.gpr(i)}[{j}]"
         return self._unchanged(i, j) or self._copy(i, j) or self._proof(i, lhs, rhs, rhs)
 

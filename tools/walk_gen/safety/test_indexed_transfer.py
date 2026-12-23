@@ -37,3 +37,18 @@ class IndexedTransfer(unittest.TestCase):
         step, = trace([ins("ldrbReg", 31, 3, 0, 4, 4)])
         self.assertEqual(step.access.ea, Expr(5))
         self.assertEqual(step.after.regs[4].source, "value")
+
+    def test_scaled_memory_width(self):
+        index = ins("movz", 1, 0, 3, 5)
+        for tag, size, prefixes in (
+            ("ldrhReg", 2, ((),)), ("strhReg", 2, ((),)),
+            ("ldrswReg", 4, ((),)), ("ldrsbReg", 1, ((0,), (1,))),
+            ("ldrshReg", 2, ((0,), (1,))),
+        ):
+            for fields in prefixes:
+                row = ins(tag, *fields, 5, 3, 1, 31, 5)
+                step = trace([index, row])[-1]
+                self.assertEqual(step.access.size, size)
+                self.assertEqual(step.access.ea, Expr(0, 3*size))
+                self.assertEqual(step.access.write, tag == "strhReg")
+                self.assertEqual(writes(row), set() if tag == "strhReg" else {5})
