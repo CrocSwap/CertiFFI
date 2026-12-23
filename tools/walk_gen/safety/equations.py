@@ -104,6 +104,19 @@ class Projections:
         return (f"(show {self.gpr(i)}[{j}] = {self._root(r)} from by "
                 + "; ".join(lines) + ")")
 
+    def copy32(self, i, j, src):
+        """Low word after a single register move at block entry."""
+        if i != self.start + 1 or i not in self.states or not (0 <= j < 31 and 0 <= src < 31):
+            raise ValueError("expected a one-step W copy")
+        row = self.rows[self.start]
+        if row.tag != "orr" or row.fields != (0, 0, src, 0, 31, j):
+            raise ValueError("not a W register move")
+        name = self.gpr(i).lstrip("(").split()[0]
+        return (f"(show BitVec.setWidth 32 {self.gpr(i)}[{j}] = BitVec.setWidth 32 {self.g}[{src}] "
+                f"from by rw [{name}, Vector.getElem_setIfInBounds (by decide), "
+                "ite_eq_left (by decide +kernel), CertiFFI.Card.Walk.copyW _ _ _ (by decide), "
+                "BitVec.setWidth_setWidth_of_le _ (by decide)] <;> rfl)")
+
     def page(self, i, j, proof, addr):
         """Apply the placement witness at the last adjacent page and low pair."""
         if not 0 <= j < 31 or i not in self.states:
