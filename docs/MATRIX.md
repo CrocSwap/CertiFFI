@@ -64,7 +64,7 @@ A valid header alone does not guarantee that the instructions are supported. Com
 
 A constant that does not fit its type would wrap around: for a U8, 256 means 0, so `x < 256` would never be true. The certificate would then be true but say something else than you meant. The tool refuses such a constant and names the line. Write a number in the range of the type, or compare `x.toNat`. The tool checks each constant by itself. It does not check sums such as `200 + 100`, which wrap around in the same way.
 
-Do not give a helper definition the name of a library definition. If you define your own `max` in `namespace Demo`, then `max` in your model means yours, but a reader takes it for the library's. The tool refuses this and names the definition. Choose another name. The model itself may have such a name.
+Do not give a helper definition the name of a library definition. If you define your own `max` in `namespace Demo`, then `max` in your model means yours, but a reader takes it for the library's. The tool refuses this and names the definition. Choose another name. The model itself may have such a name. The tool accepts a helper that you add to a library's namespace, such as your own `BitVec.umin`. A reader may take it for a library definition, so put it in your own namespace.
 
 ### Loops that run a pointer up to an end pointer
 
