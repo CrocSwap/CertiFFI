@@ -254,10 +254,6 @@ def sources(functions, specs, census, first_row):
         if GEN + f"Prefix{c}.lean" not in files:
             add(f"Prefix{c}", call_prologue.emit(c, plan, replay=data))
         add(f"Ready{c}", call_ready.emit(c, data, rows[c, word]))
-        first = specs[rows[c, word]["target"]]
-        if first.symbol not in linked:
-            print(f"open visit {c}/{word}: leaf bridge pending", file=sys.stderr)
-            continue
         add(f"Visit{c}_{word}", call_visit.emit(rows[c, word], schedules, specs))
         regs = call_interior.residuals(data, rows, c)
         for index, block in enumerate(plan.blocks[1:], 1):
@@ -272,7 +268,7 @@ def sources(functions, specs, census, first_row):
             add(f"To{c}_{nxt}", call_interior.emit(c, data, row, child, regs=regs, index=index,
                                                    counted=child.spec.symbol in joint.FIELD_CHAINS))
             target = specs[row["target"]]
-            if target.symbol not in linked or target.scalars:
+            if (target.symbol not in linked and not call_visit.leaf_mode(schedules[target.symbol])) or target.scalars:
                 print(f"open visit {c}/{nxt}: needs a different child contract", file=sys.stderr)
                 break
             add(f"Visit{c}_{nxt}", call_visit.emit(row, schedules, specs, interior=True))
