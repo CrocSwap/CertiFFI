@@ -33,6 +33,10 @@ def cert(model):
             f"  models {model}\n")
 
 
+def stated(text):
+    return text.replace("  models plusTwo\n", "  models plusTwo by\n    simp only [step_eq]\n")
+
+
 FALSE = """open Lean in
 run_cmd Elab.Command.liftCoreM (addDecl (Declaration.thmDecl
   { name := `absurd0, levelParams := [], type := mkConst ``False, value := mkConst ``True.intro }))
@@ -274,7 +278,9 @@ def all (x : U) : U :=
     def test_kernel_check_alone(self):
         """Skip the reader, so that only the last check can object."""
         for name, built, reason in (
-                ("kernel off", KERNEL, "absurd0"), ("hidden axiom", AXIOM, "on axiom step_eq"),
+                # The default tactic opens the computed value first, so apply the false equation by name.
+                ("kernel off", stated(KERNEL), "absurd0"),
+                ("hidden axiom", stated(AXIOM), "on axiom step_eq"),
                 ("unused axiom", HEAD + ONE + "axiom spare : False\n" + cert("plusOne"), "axiom spare"),
                 ("model swapped", MACRO, "does not state the result for plusTwo")):
             with self.subTest(name), self.assertRaisesRegex(ValueError, reason):

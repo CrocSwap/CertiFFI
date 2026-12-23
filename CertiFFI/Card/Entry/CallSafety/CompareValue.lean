@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Entry.CallSafety.FlagValue
 public import CertiFFI.Card.Entry.CallSafety.LoopControl
+public import CertiFFI.Card.Walk.Flags
 public import CertiFFI.Card.Walk.OpStepCompare
 
 /-! Conditions on NZCV as conditions on the compared values.
@@ -46,13 +47,6 @@ theorem flip (cond : BitVec 4) (h : cond.toNat < 14) (fl : BitVec 4) :
   revert h fl cond
   decide +kernel
 
-private theorem sign32 (r : BitVec 32) :
-    BitVec.setWidth 1 (Sail.BitVec.join1 [Sail.BitVec.access r 31]) = BitVec.ofBool r.msb := by
-  simp only [Sail.BitVec.join1, Sail.BitVec.access, BitVec.msb, BitVec.getMsbD]
-  rw [getElem!_pos r 31 (by decide)]
-  simp
-  cases r[31] <;> rfl
-
 private theorem zero {w : Nat} (r : BitVec w) :
     (if ArmFull.Functions.IsZero r then 1#1 else 0#1) = BitVec.ofBool (r == 0) := by
   have z : ArmFull.Functions.IsZero r = (r == 0) := by
@@ -84,7 +78,7 @@ theorem sum_flags {w : Nat} (hw : Width w) (x y : BitVec w) (c : BitVec 1) :
       omega
   rw [← carry, packed]
   rcases hw with rfl | rfl
-  · rw [KitL1.awc32_flags, zero, bit, bit, ← sign32]
+  · rw [KitL1.awc32_flags, zero, bit, bit, ← nbit32]
   · rw [IsaWitness.ModelIface.KitL1BitsM.awc64_snd, zero, bit, bit,
       ← IsaWitness.ModelIface.KitL1BitsM.nbit64]
 
@@ -394,7 +388,7 @@ theorem logical_flags {w : Nat} (hw : Width w) (r : BitVec w) :
     decide
   rw [pair, ← zero]
   rcases hw with rfl | rfl
-  · rw [← sign32]; rfl
+  · rw [← nbit32]; rfl
   · rw [← IsaWitness.ModelIface.KitL1BitsM.nbit64]; rfl
 
 section
@@ -864,6 +858,10 @@ private theorem whole {w s : Nat} (_ : s ≤ w) (v : BitVec w) :
   · simp [h]
   · simp [h, show i - s < w - s by omega]
 
+private theorem signWhole {w s : Nat} (h : s ≤ w) (v : BitVec w) :
+    BitVec.signExtend w (v.extractLsb' 0 (w - s) +++ 0#s) = v <<< s := by
+  rw [BitVec.signExtend_eq_setWidth_of_le _ (by omega), whole h]
+
 private theorem small {s : Nat} (h : s ≤ 4) : s = 0 ∨ s = 1 ∨ s = 2 ∨ s = 3 ∨ s = 4 := by omega
 
 section
@@ -909,19 +907,21 @@ theorem sxtw (v : BitVec 64) : AddSubExtend.regValue (AddSubExtend.kind 6) s v =
 /-- The remaining extensions keep the whole register. -/
 theorem lslX (v : BitVec 64) (k : BitVec 3) (hk : k = 3 ∨ k = 7) :
     AddSubExtend.regValue (AddSubExtend.kind k) s v = v <<< s := by
-  rw [← whole (by omega)]
   rcases hk with rfl | rfl
-  · rcases small hs with rfl | rfl | rfl | rfl | rfl <;> rfl
-  · rcases small hs with rfl | rfl | rfl | rfl | rfl <;> exact BitVec.signExtend_eq_setWidth_of_le _ (by decide)
+  · rw [← whole (by omega)]
+    rcases small hs with rfl | rfl | rfl | rfl | rfl <;> rfl
+  · rw [← signWhole (by omega)]
+    rcases small hs with rfl | rfl | rfl | rfl | rfl <;> rfl
 
 theorem lslW (v : BitVec 32) (k : BitVec 3) (hk : k = 2 ∨ k = 3 ∨ k = 6 ∨ k = 7) :
     AddSubExtend.regValue (AddSubExtend.kind k) s v = v <<< s := by
-  rw [← whole (by omega)]
   rcases hk with rfl | rfl | rfl | rfl
-  · rcases small hs with rfl | rfl | rfl | rfl | rfl <;> rfl
-  · rcases small hs with rfl | rfl | rfl | rfl | rfl <;> rfl
-  · rcases small hs with rfl | rfl | rfl | rfl | rfl <;> exact BitVec.signExtend_eq_setWidth_of_le _ (by decide)
-  · rcases small hs with rfl | rfl | rfl | rfl | rfl <;> exact BitVec.signExtend_eq_setWidth_of_le _ (by decide)
+  iterate 2
+    · rw [← whole (by omega)]
+      rcases small hs with rfl | rfl | rfl | rfl | rfl <;> rfl
+  iterate 2
+    · rw [← signWhole (by omega)]
+      rcases small hs with rfl | rfl | rfl | rfl | rfl <;> rfl
 
 end
 
