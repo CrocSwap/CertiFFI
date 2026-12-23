@@ -7,7 +7,7 @@ reported arithmetic and path obligations. This module never proves a run.
 from dataclasses import dataclass
 
 from .transfer import memory, writes, writes_flags
-from .loop_stop import comparison, cursor_order
+from .loop_stop import REVERSED_ORDER, comparison, cursor_order
 
 
 @dataclass(frozen=True)
@@ -304,6 +304,9 @@ def discover(rows, entry=0):
         end = initial[bound]
         _need(end is not None, "unknown limit origin")
         kind = "pointer-end" if any(c.base == r for c in cursors.values()) else "count-up"
+        # The reversed operand order is established for end pointers only.
+        _need(kind == "pointer-end" or rows[test].fields[-1] not in REVERSED_ORDER,
+              "CMP limit, index with HI or LS is accepted only for an end pointer")
         length = _add(end, start, -1)
     obligations = ["prove no wrap, valid accesses and all path effects"]
     if any(rows[k].tag == "csinc" for path in paths for k in path):
@@ -332,7 +335,7 @@ def discover(rows, entry=0):
         before, _ = _walk(rows, prefix[:prefix.index(k)])
         left, right = before[a], before[b] if b is not None else (imm, ())
         bypass_code = code ^ int(rows[guard].targets[1] == bypass)
-        if b is not None:
+        if b is not None and kind == "pointer-end":
             bypass_code, left, right = cursor_order(bypass_code, left, right)
         if bypass_code == 2 and bound is not None:
             _need(left == start and right == initial[bound] and length != (0, ()),
