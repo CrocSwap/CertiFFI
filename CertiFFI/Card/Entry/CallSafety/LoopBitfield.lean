@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Entry.CallSafety.TransferOps
 public import CertiFFI.Card.Rules.Release.Export.KitL1Bitfield
+public import IsaWitness.ModelIface.Arch.Export.KitBitfieldM
 
 /-! Operand values for scalar bitfield, extraction, reversal and variable shifts. -/
 @[expose] public noncomputable section
@@ -108,5 +109,93 @@ theorem shiftAlias {n : Nat} (src dst wm tm : BitVec n) (r s : Nat) (left : Bool
   · simp [h]
   · have k : n ≤ r + i := by omega
     simp [h, BitVec.getLsbD_of_ge src _ k]
+
+/-- With equal operands EXTR is precisely a rotation, including shift zero. -/
+theorem extractRotate {n : Nat} (x : BitVec n) (r : Nat) (hr : r < n) :
+    BitVec.extractLsb' r n (x ++ x) = BitVec.rotateRight x r := by
+  apply BitVec.eq_of_getLsbD_eq_iff.mpr
+  intro i hi
+  rw [BitVec.getLsbD_extractLsb', BitVec.getLsbD_append,
+    BitVec.getLsbD_rotateRight_of_lt hr]
+  by_cases h : i < n - r
+  · simp [hi, h, show r + i < n by omega]
+  · simp [hi, h, show ¬ r + i < n by omega, show r + i - n = i - (n - r) by omega]
+
+theorem lslValue {n : Nat} (x : BitVec n) (r : Nat) :
+    VariableShift.shift .ShiftType_LSL x r = x <<< r := by
+  cases r <;> rfl
+
+theorem lsrValue {n : Nat} (x : BitVec n) (r : Nat) :
+    VariableShift.shift .ShiftType_LSR x r = x >>> r := by
+  cases r with
+  | zero =>
+    change x <<< (0 : Nat) = x >>> (0 : Nat)
+    rw [BitVec.shiftLeft_zero, BitVec.ushiftRight_zero]
+  | succ r => rfl
+
+theorem asrValue {n : Nat} (x : BitVec n) (r : Nat) :
+    VariableShift.shift .ShiftType_ASR x r = x.sshiftRight r := rfl
+
+theorem rotateValue {n : Nat} (x : BitVec n) (r : Nat) (hr : r < n) :
+    IsaWitness.ModelIface.Model.ROR x r = x.rotateRight r := by
+  rw [BitVec.rotateRight_def, Nat.mod_eq_of_lt hr]
+  simp only [IsaWitness.ModelIface.Model.ROR, ArmFull.Functions.ROR,
+    Sail.BitVec.length, Sail.BitVec.castWidth_eq]
+  by_cases h : r = 0
+  · subst r
+    simp
+  · have nz : (r == 0) = false := by simp [h]
+    have hm : Nat.mod r n = r := Nat.mod_eq_of_lt hr
+    simp only [nz, Bool.false_eq_true, ite_false, hm]
+    rw [show (n : Int) - r = ((n - r : Nat) : Int) by omega]
+    cases r
+    · contradiction
+    · rfl
+
+theorem rorValue {n : Nat} (x : BitVec n) (r : Nat) (hr : r < n) :
+    VariableShift.shift .ShiftType_ROR x r = x.rotateRight r :=
+  rotateValue x r hr
+
+/-- Unsigned bitfields keep the intersection of the decoded masks. -/
+theorem unsignedField {n : Nat} (src dst wm tm : BitVec n) (r s : Nat)
+    (hr : r < n) (mask : BitVec n) (hm : wm &&& tm = mask) :
+    Bitfield.result false true dst src r s wm tm = src.rotateRight r &&& mask := by
+  simp [Bitfield.result, rotateValue src r hr, BitVec.and_assoc, hm]
+
+theorem insertField {n : Nat} (src dst wm tm : BitVec n) (r s : Nat)
+    (hr : r < n) (mask : BitVec n) (hm : wm &&& tm = mask) :
+    Bitfield.result false false dst src r s wm tm =
+      (dst &&& ~~~mask) ||| (src.rotateRight r &&& mask) := by
+  subst mask
+  simp only [Bitfield.result, Bool.false_eq_true, ite_false, rotateValue src r hr]
+  ext i hi
+  simp only [BitVec.getElem_and, BitVec.getElem_or, BitVec.getElem_not]
+  cases wm[i] <;> cases tm[i] <;> simp
+
+theorem signedField {n : Nat} (src dst wm tm : BitVec n) (r s : Nat)
+    (hr : r < n) (mask top : BitVec n) (hm : wm &&& tm = mask) (ht : tm = top)
+    (hsign : IsaWitness.ModelIface.Model.BitVec.castWidth
+      (IsaWitness.ModelIface.Model.BitVec.replicateBits
+        (BitVec.setWidth 1 (IsaWitness.ModelIface.Model.BitVec.join1
+          [IsaWitness.ModelIface.Model.BitVec.access src s])) n) =
+      if src.getLsbD s then BitVec.allOnes n else 0#n) :
+    Bitfield.result true true dst src r s wm tm =
+      (if src.getLsbD s then ~~~top else 0#n) ||| (src.rotateRight r &&& mask) := by
+  subst top
+  simp only [Bitfield.result, ite_true, hsign, rotateValue src r hr]
+  cases src.getLsbD s <;> simp [BitVec.and_assoc, hm]
+
+theorem signWord (v : BitVec 32) (i : Nat) (h : i < 32) :
+    IsaWitness.ModelIface.Model.BitVec.castWidth
+      (IsaWitness.ModelIface.Model.BitVec.replicateBits
+        (BitVec.setWidth 1 (IsaWitness.ModelIface.Model.BitVec.join1
+          [IsaWitness.ModelIface.Model.BitVec.access v i])) 32) =
+      if v.getLsbD i then BitVec.allOnes 32 else 0#32 := by
+  have ha : IsaWitness.ModelIface.Model.BitVec.access v i = BitVec.ofBool (v.getLsbD i) := by
+    simp only [IsaWitness.ModelIface.Model.BitVec.access]
+    congr 1
+    rw [getElem!_pos v i h, BitVec.getLsbD_eq_getElem h]
+  rw [ha]
+  cases v.getLsbD i <;> decide +kernel
 
 end CertiFFI.Card.Entry.CallSafety.Scalar

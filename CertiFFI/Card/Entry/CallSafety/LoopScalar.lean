@@ -205,5 +205,21 @@ theorem shiftFactor {w : Nat} (x : BitVec w) (n : Nat) :
   apply BitVec.eq_of_toNat_eq
   rw [BitVec.toNat_twoPow, BitVec.toNat_ofNat]
 
+/-- Clearing the low bits rounds down the unbounded sum before truncation.
+The offset may carry past the top of the machine word. -/
+theorem alignMask {w : Nat} (x : BitVec w) (offset k : Nat) (hk : k ≤ w) :
+    (x + BitVec.ofNat w offset) &&& (BitVec.allOnes w <<< k) =
+      BitVec.ofNat w (((x.toNat + offset) / 2 ^ k) * 2 ^ k) := by
+  rw [← BitVec.shiftLeft_ushiftRight]
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight, BitVec.toNat_add,
+    BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.add_mod_mod,
+    Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
+  have factor : 2 ^ w = 2 ^ k * 2 ^ (w - k) := by
+    rw [← Nat.pow_add, Nat.add_sub_of_le hk]
+  rw [Nat.mul_comm _ (2 ^ k), Nat.mul_comm ((x.toNat + offset) / 2 ^ k), factor,
+    Nat.mod_mul_right_div_self, Nat.mul_mod_mul_left, Nat.mul_mod_mul_left,
+    Nat.mod_mod]
+
 end CertiFFI.Card.Entry.CallSafety.Scalar
 end
