@@ -47,7 +47,7 @@ class Projections:
     def _proof(self, i, lhs, rhs, chain):
         if lhs == rhs:
             return f"(show {lhs} = {rhs} from rfl)"
-        rules = (*self.defs[i], "baseOf", "Vector.getElem_setIfInBounds",
+        rules = (*self.defs[i], "baseOf", "Fin.getElem_fin", "Vector.getElem_setIfInBounds",
                  "↓reduceIte", "Transfer.copyX", "KitL1.addSubImmU_val64",
                  "KitL1.op64U", "snapRegs")
         simp = f"simp (disch := decide +kernel) only [{', '.join(rules)}]"
