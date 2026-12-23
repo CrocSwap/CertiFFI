@@ -98,6 +98,21 @@ theorem aligned_iff {root : Int} : s.aligned root width count = true ↔
     rw [show root + s.off + s.stride - (root + s.off) = s.stride by omega] at d
     exact .inr (Int.emod_eq_zero_of_dvd d)
 
+/-- For a constant address the check at index zero covers an arbitrary
+number of visits. Requiring a valid single use prevents a zero trip count
+from justifying any later access. -/
+theorem fits_constant {s : Slice} (fixed : s.stride = 0)
+    (one : s.fits cap 1 = true) : s.fits cap count = true := by
+  apply s.fits_iff.mpr
+  intro j _
+  simpa only [start, fixed, Int.zero_mul] using s.fits_iff.mp one 0 (by decide)
+
+theorem aligned_constant {s : Slice} {root : Int} (fixed : s.stride = 0)
+    (one : s.aligned root width 1 = true) : s.aligned root width count = true := by
+  apply s.aligned_iff.mpr
+  intro j _
+  simpa only [start, fixed, Int.zero_mul] using s.aligned_iff.mp one 0 (by decide)
+
 /-- For a nondecreasing difference, only the first value above the open
 lower endpoint can witness overlap. Signed division is Euclidean. -/
 def skips (d step lo hi : Int) (count : Nat) : Bool :=
