@@ -233,7 +233,8 @@ theorem applyChild (hc : c.base = Shared.base) (u : State) (z : Standalone.{chil
     exact (call{key} hc Shared.args Standalone.safe).2
   have low : z.lr.toNat < 2^55 := by
     obtain ⟨word,hword⟩ := fetch
-    exact Standalone.safe.low _ _ hword
+    have bound := Standalone.safe.low _ _ hword
+    omega
 {apply}
 
 def Checked (c : CT0Route.Context) (P : VA → Prop) (a : Standalone.{owner}.Args) (s : State) :=
