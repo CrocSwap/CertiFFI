@@ -40,3 +40,14 @@ class WritebackTest(unittest.TestCase):
         self.assertNotIn("addSubImmU_val64", untouched)
         self.assertNotIn("Vector.getElem_setIfInBounds_ne", eq.local_eq(3, 2))
         self.assertEqual(eq.reg(3, 28, 28), untouched)
+
+    def test_stack_store_after_gpr_changes(self):
+        eq = project(0xd10383ff, 0x910183e0, 0x910183e1, 0x910103e2, 0xa90c7bfd)
+        term = eq.address(4)
+        actual, proof = term.split(" from rfl) ", 1)
+        self.assertIn("baseOf (b0_g_4", actual)
+        self.assertIn("+ 192#64", actual)
+        self.assertIn("sp + BitVec.ofInt 64 (-32)", proof)
+        self.assertNotIn("baseOf (b0_g_4", proof)
+        other = project(0x910183e0, 0xa9010c22)
+        self.assertNotIn("Eq.trans", other.address(1))

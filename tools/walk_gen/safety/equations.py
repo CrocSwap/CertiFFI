@@ -238,6 +238,12 @@ class Projections:
             raise ValueError(f"unresolved register offset at word {i}")
         base = self._chain(i, rn)
         chain = f"({base} + {d % (1 << 64)}#64)" if d else base
+        if rn == 31 and d and self.gpr(i) != self.g:
+            # Reduce the SP selection before simplifying the register file.
+            sp = self.states[i][1]
+            addr = f"({sp} + {d % (1 << 64)}#64)"
+            proof = self._offset(i, addr, access.ea, chain)
+            return f"(Eq.trans (show {actual} = {addr} from rfl) {proof})"
         return self._offset(i, actual, access.ea, chain)
 
 
