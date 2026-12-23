@@ -542,7 +542,7 @@ def _compare(plan, cmp, kind, prev, j, tag, taken, registers=None):
         if sk.kind == "pointer-end":
             proof.append(f"    exact Loop.cursorLe {root} {a.width} (i := {index}) (by omega) inp.low")
         else:
-            proof += ["    rw [BitVec.toNat_ofNat, inp.len]", "    exact le_trans (Nat.mod_le _ _) (by omega)"]
+            proof += ["    rw [BitVec.toNat_ofNat, inp.len]", "    exact Nat.le_trans (Nat.mod_le _ _) (by omega)"]
     eq = f"({src}.g[{rn}] == {src}.g[{rm}])"
     proof += [f"  have test := Loop.{flag} (Loop.{cmp_rule} {src}.g {rm} {rn} (by decide) (by decide){extra})",
               f"  change _ = {'!' if tag & 1 else ''}{eq} at test",
