@@ -314,13 +314,22 @@ def summary(report):
     return result
 
 
+# The guide holds the full list. `At` in the theorem is the exact condition.
+SETUP = ("The processor and system must meet the setup conditions listed in docs/MATRIX.md under "
+         "Processor and system setup. For example, the processor must have FEAT_LSE2 and must not "
+         "have FEAT_MTE2. The program must run directly under an operating system kernel at EL2 (VHE host "
+         "mode). A kernel at EL1 is covered only on a processor without EL2. A program inside a "
+         "virtual machine is outside this guarantee.")
+
+
 def _summary(report):
     status, stage = report["status"], report["stage"]
     if status == "pass":
         theorem = f"{report['layout']}.{report['symbol']}.certified"
         array = report["abi"] == "array" or report.get("value_array", False)
+        bound = " The bound register must hold the element count, or the end address if the header says endAt."
         grant = (" The array must be readable, aligned to its element size and bounded "
-                 "as declared, with exclusive end at most 2^55.") if array else ""
+                 "as declared, with exclusive end at most 2^55." + bound) if array else ""
         example = "empty and singleton arrays" if array else "one scalar input"
         if report["abi"] == "values":
             example = ("empty and singleton arrays" if array else "zero and nonzero scalar inputs")
@@ -332,21 +341,30 @@ def _summary(report):
         if report["abi"] == "record":
             example = "empty, matching and nonmatching record arrays"
             grant = (" Every declared field must be readable. The base must be aligned to the "
-                     "largest field size and the full span including padding must end at or below 2^55.")
+                     "largest field size and the full span including padding must end at or below 2^55. "
+                     "The count register must hold the number of records.")
         if report["abi"] == "search":
             example = "empty input, an early exit and a full scan"
             grant = (" Every declared array must be readable over its full length, even past the element "
                      "where the loop stops. Each must be aligned to its element size, with exclusive end "
-                     "at most 2^55.")
+                     "at most 2^55." + bound + " If two arrays are declared, they must have equal length.")
         if report["abi"] in ("map", "overlap", "fixed"):
-            example, grant = {
+            example, grant, inputs = {
                 "map": ("empty and two-element arrays", "a writable destination, its old contents if the header "
-                        "says rwArray, and readable sources of equal length placed as the relations say"),
+                        "says rwArray, and readable sources of equal length placed as the relations say",
+                        bound + " All arrays have that many elements. Each pointer must be aligned to its "
+                        "own element size. The destination, and every source element, must end at or below 2^55."),
                 "overlap": ("empty, singleton and overlapping arrays", "a read/write destination "
-                            "and readable source with equal word counts and live reads on overlap"),
-                "fixed": ("one four-word update", "four initialized read/write words"),
+                            "and readable source with equal word counts and live reads on overlap",
+                            " The count register must hold the common word count. Both arrays must be "
+                            "initialized, four-byte aligned and end at or below 2^55."),
+                "fixed": ("one four-word update", "four initialized read/write words",
+                          " The four words must be four-byte aligned and end at or below 2^55."),
             }[report["abi"]]
-            grant = f" The entry requires {grant}, with the alignment and bounds in the input contract."
+            grant = (f" The entry requires {grant}.{inputs} Every destination byte must be writable, "
+                     "ordinary (non-device) memory, separate from the code. Every written byte must be "
+                     "readable by the program at one address only, apart from tagged forms, and hold no "
+                     "page-table entries.")
         count = ("Run and Recorded share a step count. This gives no formula or timing guarantee.\n"
                  if report["abi"] == "values" else "")
         return (f"PASS  {theorem}\n"
@@ -360,8 +378,12 @@ def _summary(report):
                 "Safe requires code in the allowed region, separate from the return target, "
                 "ending at or below 2^55 and protected from writes including tagged aliases.\n"
                 "CodeDet requires a unique instruction at each code address.\n"
-                "Entry requires EL0, ordinary memory with well-formed address translation, no pending "
-                "interrupt, X30 below 2^55 and BTYPE = 0, as after a direct call." + grant +
+                "Entry requires EL0, ordinary memory with well-formed address translation, page tables "
+                "that EL0 cannot read and that share no 4 KiB page with memory it can write, physical "
+                "addresses of fewer than 56 bits, no pending interrupt, X30 below 2^55 and BTYPE = 0, "
+                "as after a direct call. A call through a function pointer or a dynamic-linking (PLT) stub "
+                "is outside this guarantee. No page that the program can read or write, anywhere in the "
+                "process, may be device memory, even if the function does not use it. " + SETUP + grant +
                 f"\nConcrete witnesses checked for {example}.")
     if status == "command_failed":
         if stage == "Author":

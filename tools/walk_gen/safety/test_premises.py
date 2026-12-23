@@ -1,0 +1,519 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Every premise of a generated statement must be named in the pass message.
+
+The premises come from the `Spec` and `Input` text of the generator and from the
+CertiFFI structures they mention, read from their Lean source. Each is compared
+in full, with its ranges, the conditions before an arrow, its sizes and its
+registers. A premise that is new or changed has no entry below, so it fails
+until someone reads it and names it in the message.
+
+NOT CHECKED:
+- Definitions in IsaWitness, such as S3HypFullG, CfgScope, CycleReadyKept,
+  ReadDescDisjoint and NormalLeaf. They hold the processor and system setup. The
+  message sends the reader to the guide for it, and the guide's list has to be
+  compared with those definitions by hand.
+- The meaning of helper names inside a condition, such as Apart, Words, Present,
+  addr, lane, dest and InFoot. Their arguments are compared, their bodies are not.
+- Whether a phrase explains its condition well. That needs a reader.
+"""
+from pathlib import Path
+import re
+import unittest
+from unittest.mock import patch
+
+from ..compose_cases import copy, fill, listing
+from . import certification, linked, matrix
+from .compose import ENCODINGS
+from .test_add_fold import Arrays, forward
+from .test_array_fold import sized
+from .test_exit_fold import countdown, find
+from .test_fixed_fold import pairs
+from .test_map_fold import compare, walk, xor
+from .transfer import memory
+
+ROOT = Path(__file__).resolve().parents[3]
+CARD = ROOT / "CertiFFI/Card"
+# Where each opened name is declared. A generated declaration takes precedence.
+LIBRARY = {
+    "Placed": "Entry/CallSafety/Layout.lean", "Input": "Entry/CallSafety/Table.lean",
+    "Env.Safe": "Walk/Region.lean", "At": "Walk/Region.lean",
+    "Cursor": "Walk/Cursor.lean", "Ready": "Walk/Ready.lean", "FetchAt": "Walk/Advance.lean",
+    "ReadOK": "Walk/OpStep.lean", "WriteOK": "Walk/OpStep.lean", "WriteNormalOK": "Walk/OpStep.lean",
+    "StoreAccess": "Walk/Memory.lean", "WriteNoAlias": "Rules/Release/Export/KitMemDefs.lean",
+    "Start": "Rules/Release/Export/S3RebuildDefs.lean"}
+
+HEAD = "layout Demo from image using AAPCS64\n"
+WRITTEN = ("map", "overlap", "fixed")
+READ = "The array must be readable"
+BOUND = "The bound register must hold the element count, or the end address if the header says endAt"
+LOADED = "with the declared code loaded"
+PLAN = "a matching access plan"
+VALID = "For every valid entry"
+SAFE = "Safe requires code in the allowed region"
+POINTER = "must meet the setup conditions listed in docs/MATRIX.md under Processor and system setup"
+ONCE = "readable by the program at one address only, apart from tagged forms"
+TABLES = "hold no page-table entries"
+MODEL = None  # Names a model argument. It restricts no caller.
+
+LOW = {"array": "with exclusive end at most 2^55", "values": "with exclusive end at most 2^55",
+       "search": "with exclusive end at most 2^55", "table": "end at or below 2^55",
+       "record": "full span including padding must end at or below 2^55",
+       "map": "The destination, and every source element, must end at or below 2^55",
+       "overlap": "four-byte aligned and end at or below 2^55", "fixed": "four-byte aligned and end at or below 2^55"}
+ALIGNED = {"array": "aligned to its element size", "values": "aligned to its element size",
+           "search": "Each must be aligned to its element size",
+           "table": "at its declared extent, aligned to the element size",
+           "record": "aligned to the largest field size",
+           "map": "Each pointer must be aligned to its own element size",
+           "overlap": "four-byte aligned", "fixed": "four-byte aligned"}
+COUNT = {"array": BOUND, "values": BOUND, "search": BOUND, "map": BOUND,
+         "table": "readable at its declared extent", "record": "The count register must hold the number of records",
+         "overlap": "The count register must hold the common word count", "fixed": "four initialized read/write words"}
+BYTES = {"array": READ, "values": READ, "search": "Every declared array must be readable over its full length",
+         "table": "must contain its listed values", "record": "Every declared field must be readable",
+         "map": "readable sources", "overlap": "readable source"}
+CELLS = {"map": "its old contents if the header says rwArray", "overlap": "Both arrays must be initialized",
+         "fixed": "four initialized read/write words"}
+
+WRITABLE = "Every destination byte must be writable"
+UNREADABLE = "page tables that EL0 cannot read"
+SEEN = "el0ReadPA? s (va + BitVec.ofNat 64 j) = some pa"
+# Conditions of every form, each with its phrase.
+COMMON = {text: phrase for phrase, texts in {
+    LOADED: ["Loaded img plan E", "Layout.Placed plan E img.fPC listing width",
+             "i < t.count ⊢ E.code (pc base t i) (t.words i)", "E.code pc w", "pc.toNat % 4 = 0",
+             "codeWord b0 b1 b2 b3 = w", "CodeAtPC (seeReset s) pc b0 b1 b2 b3", "code p v ⊢ FetchAt s p v",
+             "LineCert.WordStatic w", "Step.CodeImg (seeReset s) pc 4 img",
+             "codeWord (img 0) (img 1) (img 2) (img 3) = w",
+             "__FetchInstr (seeReset s).regs._PC (seeReset s) = .ok (.__A64, w) sF"],
+    PLAN: ["i < t.count ⊢ plan (pc base t i) = some (t.op i, width i)", "i < t.count ⊢ 0 < width i",
+           "i < t.count ⊢ t.ValidAt i"],
+    SAFE: ["E.Safe", "E.code p w ⊢ E.region p"],
+    "separate from the return target": ["E.code p w ⊢ p ≠ E.ret"],
+    "ending at or below 2^55 and protected": ["E.code p w ⊢ p.toNat + 4 ≤ 2 ^ 55"],
+    "protected from writes including tagged aliases":
+        ["E.code p w, j < 4 ⊢ ¬ TagClosed E.writes (p + BitVec.ofNat 64 j)"],
+    "CodeDet requires a unique instruction at each code address": ["CodeDet E.code"],
+    VALID: ["At E (site img 0) s", "s.regs._PC = pc", "Cursor E.code s pc w", "Ready s pc w"],
+    "Entry requires EL0": ["s.regs.PSTATE.EL = 0#2"],
+    "no pending interrupt": ["QuietPend s.regs"],
+    "BTYPE = 0": ["Register.BTypeNext.get (seeReset s).regs = 0#2", "s.regs.PSTATE.BTYPE = 0#2"],
+    "well-formed address translation": ["i < 4 ⊢ Step.FetchBacked (seeReset s) (pc + BitVec.ofNat 64 i)"],
+    POINTER: ["S3Rebuild.Start Rat fullInventory s c acc w f", "CfgScope (seeReset s)", "userP (seeReset s)",
+              "S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory inv (seeReset s) c acc",
+              "WitnessedRetry inv (seeReset s) c acc", "S3RunScope real @LandScopeQ357S inv (seeReset s)",
+              "S3RetryScope real @LandScopeQ357S inv (seeReset s)", "CycleReadyKept (seeReset s)"],
+    "physical addresses of fewer than 56 bits": ["Small s"],
+    UNREADABLE: ["IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)"],
+    "X30 below 2^55": ["E.ret.toNat < 2^55"],
+    "to the return address in X30": ["s.regs.gpr[30] = E.ret"],
+}.items() for text in texts}
+NORMAL = "j < n ⊢ IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s₀) (b + BitVec.ofNat 64 j)"
+# Conditions of every load and of every store, for the bytes at b or va.
+LOAD = {"j < n ⊢ V (b + BitVec.ofNat 64 j) = some (d.extractLsb' (8 * j) 8)": BYTES,
+        NORMAL: "ordinary memory", "b.toNat + n ≤ 2 ^ 55": LOW}
+STORE = {
+    "WriteOK E s₀ b n": WRITABLE, "StoreAccess s₀ b n": WRITABLE,
+    "j < n ⊢ (el0Write? (seeReset s) (b + BitVec.ofNat 64 j)).isSome": WRITABLE,
+    NORMAL: "ordinary (non-device) memory", "b.toNat + n ≤ 2^55": LOW,
+    "InFoot b n q ⊢ TagClosed E.writes q": "separate from the code",
+    "WriteNoAlias (seeReset s) b n": ONCE,
+    f"x.getLsbD 55 = false, j < n, {SEEN}, el0ReadPA? s x = some pa ⊢ InFoot va n x": ONCE,
+    f"j < n, {SEEN}, cfgAt s y = some c, d ∈ (translate c (memOf s) acc y).reads ⊢ ¬ (d ≤ pa ∧ pa < d + 8)": TABLES,
+    "x.getLsbD 55 = false, el0ReadPA? s x = some pa, j < n, cfgAt s (va + BitVec.ofNat 64 j) = some c, "
+    "d ∈ (translate c (memOf s) acc (va + BitVec.ofNat 64 j)).reads, i < 8 ⊢ pa ≠ d + i": UNREADABLE}
+
+
+def bits(name):
+    return {"U": 64}.get(name) or int(name[1:])
+
+
+def declared(kind, header):
+    """The conditions on the arguments, written from the certify line and not from the generator."""
+    line = header.split("certify ")[1]
+    arrays = [(view, 0 if name == "Row" else bits(name) // 8, f"s.regs.gpr[{reg}]", rule, int(size))
+              for view, name, reg, rule, size in
+              re.findall(r": (ro|rw|wo)(?:Array|Table) (\w+) @ x(\d+) (length|endAt|fixed) x?(\d+)\)", line)]
+    scalars = [(bits(name), f"s.regs.gpr[{reg}]") for name, reg in re.findall(r": (U\d*) @ x(\d+)\)", line)]
+    if not arrays:
+        return {f"{reg} = a{i}": MODEL for i, (_, reg) in enumerate(scalars)} if kind == "values" else {}
+    view, size, base, rule, bound = arrays[0]
+    count, limit = f"s.regs.gpr[{bound}]", LOW
+    if kind in ("array", "values"):
+        name = "a0" if kind == "values" else "xs"
+        facts = {f"Input s {name}": BYTES,
+                 (f"{count} = addr {base} xs.length" if rule == "endAt" else f"{count}.toNat = xs.length"): COUNT,
+                 f"{base}.toNat + {size} * xs.length ≤ 2^55": limit, f"{base}.toNat % {size} = 0": ALIGNED,
+                 f"i < xs.length ⊢ ReadOK s (initial s).V (addr {base} i) {size} xs[i]": BYTES}
+        if kind == "values":
+            facts |= {f"BitVec.setWidth {w} {reg} = a{i}": MODEL for i, (w, reg) in enumerate(scalars, 1)}
+        return facts | LOAD
+    if kind == "table":
+        return {
+            f"CertiFFI.Card.Entry.CallSafety.Table.Input s {base} {size} {bound} xs0": BYTES,
+            "xs.length = extent": COUNT, "base.toNat + size * extent ≤ 2^55": limit,
+            "base.toNat % size = 0": ALIGNED,
+            "i < xs.length ⊢ ReadOK s (Translate.el0ReadByte? (seeReset s)) (addr base size i) size xs[i]": BYTES,
+        } | LOAD
+    if kind == "record":
+        stride = int(re.search(r"stride (\d+)", header)[1])
+        cells = [(int(at), bits(name) // 8) for name, at in re.findall(r": (U\d+) @ (\d+)[,\]]", header)]
+        (width, key), = scalars
+        return {"Input s xs key": BYTES, f"{count}.toNat = xs.length": COUNT,
+                f"{base}.toNat + {stride} * xs.length ≤ 2^55": limit,
+                f"{base}.toNat % {max(w for _, w in cells)} = 0": ALIGNED,
+                f"{key}.extractLsb' 0 {width} = k": MODEL,
+                **{f"i < xs.length ⊢ ReadOK s (initial s).V (addr {base} i{f' + {at}#64' if at else ''}) {w} "
+                   f"xs[i].f{at}": BYTES for at, w in cells}} | LOAD
+    if kind == "search":
+        names = ["xs", "ys"][:len(arrays)]
+        facts = {f"Input s {' '.join(names)}": BYTES,
+                 (f"{count} = Exit.elem {size} (base0 s) xs.length" if rule == "endAt"
+                  else f"{count}.toNat = xs.length"): COUNT}
+        if len(arrays) == 2:
+            facts["xs.length = ys.length"] = "If two arrays are declared, they must have equal length"
+        for i, (name, (_, w, *_)) in enumerate(zip(names, arrays)):
+            facts |= {f"(base{i} s).toNat + {w} * xs.length ≤ 2^55": limit, f"(base{i} s).toNat % {w} = 0": ALIGNED,
+                      f"i < {name}.length ⊢ ReadOK s (initial s).V (Exit.elem {w} (base{i} s) i) {w} {name}[i]": BYTES}
+        return facts | LOAD
+    if kind == "fixed":
+        whole = size * bound
+        return {"FixedLoop.Input E s xs": CELLS, f"xs.length = {bound}": COUNT,
+                f"(ptr s).toNat + {whole} ≤ 2^55": limit, f"(ptr s).toNat % {size} = 0": ALIGNED,
+                f"Words (initial s).V (ptr s) {size} xs": CELLS,
+                f"i + n ≤ {whole}, (n = 4 ∨ n = 8), i % 4 = 0 ⊢ WriteNormalOK E s (ptr s + BitVec.ofNat 64 i) n":
+                    WRITABLE} | STORE
+    if kind == "overlap":
+        return {"WordLoop.Input E s xs": CELLS, f"{count}.toNat = xs.length": COUNT,
+                "(dest s).toNat + 4 * xs.length ≤ 2^55": limit, "(source s).toNat + 4 * xs.length ≤ 2^55": limit,
+                "(dest s).toNat % 4 = 0": ALIGNED, "(source s).toNat % 4 = 0": ALIGNED,
+                "Words (initial s).V (dest s) 4 xs": CELLS, "Present (initial s).V (source s) (4 * xs.length)": BYTES,
+                "i < xs.length ⊢ ReadOK s (initial s).V (wordAt (source s) i) 4 d": BYTES,
+                "i < xs.length ⊢ WriteNormalOK E s (wordAt (dest s) i) 4": WRITABLE} | LOAD | STORE
+    facts = {"MapLoop.Input E s xs": "The entry requires a writable destination",
+             (f"{count} = dest s + BitVec.ofNat 64 ({size} * xs.count)" if rule == "endAt"
+              else f"{count}.toNat = xs.count"): COUNT,
+             f"(dest s).toNat + {size} * xs.count ≤ 2^55": limit, f"(dest s).toNat % {size} = 0": ALIGNED,
+             f"i < xs.count ⊢ WriteNormalOK E s (StoreLoop.lane (dest s) {size} i) {size}": WRITABLE} | STORE
+    if view == "rw":
+        facts[f"StoreLoop.Words (initial s).V (dest s) {size} xs.l0"] = CELLS
+    for i, (_, w, *_) in enumerate(arrays[1:], 1):
+        apart = (f"StoreLoop.ApartOrSame (dest s) (source{i} s) ({size} * xs.count)" if "disjointOrSame" in line else
+                 f"Versions.Apart (dest s) ({size} * xs.count) (source{i} s) ({w} * xs.count)")
+        facts |= {apart: "placed as the relations say", f"(source{i} s).toNat % {w} = 0": ALIGNED,
+                  f"i < xs.count ⊢ ReadOK s (initial s).V (StoreLoop.lane (source{i} s) {w} i) {w} "
+                  f"(xs.l{i}[i]?.getD 0)": BYTES} | LOAD
+        if view == "rw":
+            facts[f"xs.l{i}.length = xs.count"] = "All arrays have that many elements"
+    return facts | {f"{reg}.setWidth {w} = xs.v{i}": MODEL for i, (w, reg) in enumerate(scalars, len(arrays))}
+
+
+TYPE = re.compile(r"BitVec \d+|Nat|Cfg|Access|Translate\.Cfg|AccessDescriptor")
+
+
+def split(text, sep):
+    """Split outside brackets."""
+    depth, parts, start = 0, [], 0
+    for i, c in enumerate(text):
+        depth += (c in "([{⟨") - (c in ")]}⟩")
+        if depth == 0 and text.startswith(sep, i):
+            parts.append(text[start:i].strip())
+            start = i + len(sep)
+    return [*parts, text[start:].strip()]
+
+
+def flat(text):
+    return " ".join(text.split())
+
+
+def declaration(name, generated):
+    """The text of one structure or definition, up to the next blank line."""
+    pattern = rf"(?m)^(?:structure|def|abbrev) {re.escape(name)}\b"
+    for text in (generated, (CARD / LIBRARY[name]).read_text() if name in LIBRARY else ""):
+        if found := re.search(pattern, text):
+            return re.split(r"\n\s*\n", text[found.start():])[0]
+    return None
+
+
+def fields(text):
+    """Each field type, then each parent. An unknown line is an error, not a gap."""
+    head, body = re.split(r"\bwhere\b", text, maxsplit=1)
+    found = []
+    for line in body.strip("\n").splitlines():
+        if re.match(r"  [^\s(){}\[\]:/-][^(){}\[\]:]* : ", line):
+            found.append(line.split(" : ", 1)[1])
+        elif line.startswith("   ") and found:
+            found[-1] += " " + line.strip()
+        else:
+            raise AssertionError(f"unread structure line: {line!r}")
+    parents = re.search(r"\bextends (.*)", flat(head))
+    return found + (split(parents[1].removesuffix(": Prop").strip(), ",") if parents else [])
+
+
+def atoms(prop, generated):
+    """Open one premise until only undivided conditions remain.
+
+    Each keeps the ranges and conditions in front of it, as `range ⊢ condition`.
+    An opened name is listed with its arguments before the conditions it holds.
+    """
+    prop, given = flat(prop), []
+    while True:
+        if re.match(r"[∀∃]", prop):
+            # `∀ i < n, P` and `∀ i (h : i < n), P` restrict i. `∀ i : T, P` does not.
+            bound, *rest = split(prop[1:].strip(), ",")
+            prop = ", ".join(rest)
+            given += limits(bound)
+        elif prop.startswith("(") and closes(prop):
+            prop = prop[1:-1]
+        elif len(parts := split(prop, "→")) > 1:
+            given.append(parts[0])
+            prop = " → ".join(parts[1:])
+        else:
+            break
+    front = ", ".join(given) + " ⊢ " if given else ""
+    parts = split(prop, " ∧ ")
+    if len(parts) > 1:
+        # A quantifier reaches to the end of the conjunction.
+        for i, part in enumerate(parts):
+            if re.match(r"[∀∃]", part):
+                parts[i:] = [" ∧ ".join(parts[i:])]
+                break
+        return [front + a for part in parts for a in atoms(part, generated)]
+    head = prop.split(" ")[0]
+    name = "Env.Safe" if prop == "E.Safe" else head.split(".")[-1]
+    if re.fullmatch(r"[A-Za-z][A-Za-z0-9.]*", head) and (text := declaration(name, generated)):
+        inner = fields(text) if text.startswith("structure") else [split(flat(text), ":=")[1]]
+        return [front + prop, *(a for part in inner for a in atoms(part, generated))]
+    return [front + prop]
+
+
+def limits(bound):
+    """The restrictions in a list of bound variables."""
+    if found := re.fullmatch(r"\S+ (?:<|∈) .*", bound):
+        return [found[0]]
+    groups = re.findall(r"\(([^:()]+) : ((?:[^()]|\([^()]*\))+)\)", bound)
+    if groups:
+        return [kind for _, kind in groups if not TYPE.fullmatch(kind)]
+    names, _, kind = bound.partition(" : ")
+    if not re.fullmatch(r"[\w₀-₉ ]+", names) or kind and not TYPE.fullmatch(kind):
+        raise AssertionError(f"unread variables: {bound}")
+    return []
+
+
+def closes(text):
+    """Whether the first bracket ends at the last character."""
+    depth = 0
+    for i, c in enumerate(text):
+        depth += (c == "(") - (c == ")")
+        if depth == 0:
+            return i == len(text) - 1
+
+
+def premises(modules):
+    """All conditions before the promised run in the certified `Spec`, the one with a shape."""
+    image = modules["Image"]
+    spec, = re.findall(r"(?ms)^def Spec [^\n]*\(shape : .*?(?=\n\s*\n|\ntheorem )", image)
+    statement = flat(spec).split(":=", 1)[1].split("∀", 1)[1]
+    binders, *rest = split(statement, ",")
+    # A hypothesis may not hide among the variables.
+    types = re.findall(r"\([^:()]+ : ((?:[^()]|\([^()]*\))+)\)", binders)
+    if len(types) != binders.count(" : ") or not all(re.fullmatch(
+            r"AccessPlan|Env|State|\w+\.Request|BitVec \d+|List (?:Record|\(BitVec \d+\))", t) for t in types):
+        raise AssertionError(f"unknown variables: {binders}")
+    *given, promise = split(", ".join(rest), "→")
+    if not promise.startswith("∃") or "Run E" not in promise:
+        raise AssertionError(f"unread conclusion: {promise[:80]}")
+    generated = image + "\n" + modules["Paths"]
+    return [a for p in given for a in atoms(p, generated)]
+
+
+def missing(modules, name, text):
+    """The conditions that are not listed for this shape or that the message does not name."""
+    kind, header, _ = SHAPES[name]
+    known, bad = COMMON | declared(kind, header), []
+    for premise in dict.fromkeys(premises(modules)):
+        phrase = known.get(premise, "")
+        if isinstance(phrase, dict):
+            phrase = phrase[kind]
+        if phrase is not MODEL and (not phrase or phrase not in text):
+            bad.append(premise)
+    return bad
+
+
+def message(kind, values=False):
+    return matrix.summary(dict(stage="complete", status="pass", layout="Demo", symbol="f", abi=kind,
+                               value_array=values, accepted={"model": "f"}))
+
+
+def generate(header, ops):
+    text = HEAD + header
+    rows = listing(*ops, encodings=ENCODINGS) if isinstance(ops[0], tuple) else tuple(ops)
+    widths = tuple(m[1] if (m := memory(row)) else 1 for row in rows)
+    fn = linked.Function("f", 0x80001000, tuple(r.word for r in rows), rows, widths)
+    with patch.object(linked, "load_image", return_value={"f": fn}):
+        return certification.generate(None, text, "Check")
+
+
+KEEP = " frame 0 keeps abi "
+FOLD = KEEP + "loop xs.prefix p => f p models f\n"
+LOOP = KEEP + "loop (i j) invariant (True) decreases (j) models f\n"
+PAIR = "(a : roArray U8 @ x0 length x2) (b : roArray U8 @ x1 length x2)"
+UP = [("movz", 1, 0, 0, 0), ("cbz", 1, 4, 1), ("addImm", 1, 0, 0, 1, 0), ("subImm", 1, 1, 1, 1, 0),
+      ("jump", -3), ("ret", 30)]
+RECORD = [("orr", 1, 0, 0, 0, 31, 3), ("movz", 1, 0, 0, 0), ("cbz", 1, 10, 1),
+          ("ldrU", 0, 1, 3, 6), ("subsShift", 0, 0, 2, 0, 6, 31), ("condBranch", 4, 1),
+          ("ldrU", 0, 0, 3, 7), ("ldrU", 1, 1, 3, 8), ("madd", 1, 7, 0, 8, 0), ("addImm", 1, 3, 3, 16, 0),
+          ("subsImm", 1, 1, 1, 1, 0), ("condBranch", -8, 1), ("ret", 30)]
+WIDEN = [("cbz", 1, 5, 2), ("ldrbPost", 1, 1, 8), ("subsImm", 1, 2, 2, 1, 0), ("strPost", 0, 4, 0, 8),
+         ("condBranch", -3, 1), ("ret", 30)]
+TO_END = [compare(2, 0), ("condBranch", 4, 0), ("strPost", 0, 4, 0, 1), compare(2, 0),
+          ("condBranch", -2, 1), ("ret", 30)]
+FIND_TO_END = [compare(0, 1), ("condBranch", 7, 0), ("ldrU", 0, 0, 0, 8), ("subsShift", 0, 0, 2, 0, 8, 31),
+               ("condBranch", 5, 0), ("addImm", 1, 0, 0, 4, 0), compare(0, 1), ("condBranch", -5, 1),
+               ("ret", 30), ("ret", 30)]
+COMPARED = [("movz", 1, 0, 0, 0), ("cbz", 1, 6, 5), ("ldrPost", 1, 8, 3, 4), ("subsShift", 1, 0, 6, 0, 4, 31),
+            ("csinc", 1, 0, 1, 0, 0), ("subsImm", 1, 5, 5, 1, 0), ("condBranch", -4, 1), ("ret", 30)]
+# name: (form, certify line, listing)
+SHAPES = {
+    "scalar": ("scalar", "certify Demo.f (x : U @ x0) returns x0" + KEEP + "models f\n",
+               [("addImm", 1, 0, 0, 1, 0), ("ret", 30)]),
+    "two scalars": ("scalar", "certify Demo.f (x : U @ x2) (y : U @ x0) returns x0" + KEEP + "models f\n",
+                    [("subShift", 1, 0, 0, 0, 2, 0), ("ret", 30)]),
+    "array": ("array", "certify Demo.f (xs : roArray U @ x0 length x1) returns x0" + FOLD,
+              sized(8, False, False).rows),
+    "array to end": ("array", "certify Demo.f (xs : roArray U32 @ x0 endAt x1) returns x0" + FOLD,
+                     sized(4, True, True).rows),
+    "array and scalar": ("array", "certify Demo.f (xs : roArray U @ x3 length x5) (v : U @ x6) returns x0"
+                         + FOLD.replace("f p", "f p v"), COMPARED),
+    "values": ("values", "certify Demo.f (x : U @ x1) returns x0" + LOOP, UP),
+    "values over array": ("values", "certify Demo.f (xs : roArray U32 @ x0 length x1) (k : U32 @ x2) returns x0"
+                          + LOOP, UP),
+    "table": ("table", "certify Demo.f (t : roTable U @ x0 fixed 256) (x : U @ x1) returns x0" + KEEP + "models f\n",
+              [("andImm", 1, 1, 0, 7, 1, 2), ("ldrReg", 1, 2, 3, 1, 0, 0), ("ret", 30)]),
+    "record": ("record", "  record Row stride 16 [scale : U32 @ 0, tag : U32 @ 4, value : U64 @ 8]\n"
+               "certify Demo.f (rows : roArray Row @ x0 length x1) (k : U32 @ x2) returns x0" + KEEP + "models f\n",
+               RECORD),
+    "search": ("search", "certify Demo.f " + PAIR + " returns U32 @ x0" + KEEP + "models f\n", countdown()),
+    "search with key": ("search", "certify Demo.f (a : roArray U8 @ x0 length x1) (k : U8 @ x2) returns x0"
+                        + KEEP + "models f\n", find()),
+    "search to end": ("search", "certify Demo.f (a : roArray U32 @ x0 endAt x1) (k : U32 @ x2) returns ptr a @ x0"
+                      + KEEP + "models f\n", FIND_TO_END),
+    "fill": ("map", "certify Demo.f (d : woArray U8 @ x4 length x7) (v : U8 @ x3) returns ptr d @ x4"
+             + KEEP + "models f\n", fill()),
+    "fill to end": ("map", "certify Demo.f (d : woArray U32 @ x0 endAt x2) (v : U32 @ x1) returns void"
+                    + KEEP + "models f\n", TO_END),
+    "copy": ("map", "certify Demo.f (d : woArray U8 @ x7 length x3) (s : roArray U8 @ x6 length x3) "
+             "returns ptr d @ x7 disjoint d s" + KEEP + "models f\n", copy()),
+    "update": ("map", "certify Demo.f (d : rwArray U32 @ x0 length x1) returns void" + KEEP + "models f\n",
+               walk(lambda x: ("addImm", 0, x, x, 7, 0))),
+    "combine": ("map", "certify Demo.f (d : rwArray U8 @ x0 length x2) (s : roArray U8 @ x1 length x2) "
+                "returns void disjoint d s" + KEEP + "models f\n", xor()),
+    "combine in place": ("map", "certify Demo.f (d : rwArray U8 @ x0 length x2) (s : roArray U8 @ x1 length x2) "
+                         "returns void disjointOrSame d s" + KEEP + "models f\n", xor()),
+    "mixed widths": ("map", "certify Demo.f (d : woArray U32 @ x0 length x2) (s : roArray U8 @ x1 length x2) "
+                     "returns void disjoint d s" + KEEP + "models f\n", WIDEN),
+    "overlap": ("overlap", "certify Demo.f (d : rwArray U32 @ x0 length x2) (s : roArray U32 @ x1 length x2) "
+                "returns void overlap d s" + KEEP + "models f\n", forward(Arrays(0, 1, 2))),
+    "fixed": ("fixed", "certify Demo.f (d : rwArray U32 @ x6 fixed 4) returns void" + KEEP + "models f\n",
+              [*pairs(6), ("ret", 30)]),
+}
+
+
+class PremiseTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.made = {name: generate(header, ops) for name, (_, header, ops) in SHAPES.items()}
+
+    def test_every_premise_is_named(self):
+        for name, (kind, header, _) in SHAPES.items():
+            with self.subTest(shape=name):
+                self.assertEqual(matrix.form(HEAD + header) or kind, kind)
+                self.assertEqual(missing(self.made[name], name, message(kind, name == "values over array")), [],
+                                 "Read each premise, name it in matrix._summary and docs/MATRIX.md, "
+                                 "then list its exact text here with that phrase.")
+
+    def test_every_listed_premise_exists(self):
+        for name, (kind, header, _) in SHAPES.items():
+            with self.subTest(shape=name):
+                self.assertEqual((COMMON | declared(kind, header)).keys() - set(premises(self.made[name])), set())
+
+    def test_stronger_premise_fails(self):
+        """A longer range, a larger size or a dropped condition asks more of the caller."""
+        read, write = "read1 : ∀ i < xs.count", "write : ∀ i < xs.count"
+        changes = [
+            ("copy", read, read + " + 100"), ("copy", write, write + " + 100"),
+            ("copy", "(dest s) (1 * xs.count) (source1 s) (1 * xs.count)", "(dest s) 4096 (source1 s) 4096"),
+            ("array", "read : ∀ i (hi : i < xs.length)", "read : ∀ i (hi : i < xs.length + 1)"),
+            ("array", "(addr s.regs.gpr[0] i) 8 xs[i]", "(addr s.regs.gpr[0] i) 16 xs[i]"),
+            ("fill", "(StoreLoop.lane (dest s) 1 i) 1", "(StoreLoop.lane (dest s) 1 i) 2"),
+            ("fixed", "i % 4 = 0 →\n    WriteNormalOK", "\n    WriteNormalOK"),
+            ("mixed widths", "(source1 s).toNat % 1 = 0", "(source1 s).toNat % 4 = 0"),
+            ("search", "gpr[2].toNat = xs.length", "gpr[3].toNat = xs.length"),
+            ("overlap", "(dest s).toNat + 4 * xs.length ≤ 2^55", "(dest s).toNat + 4 * xs.length ≤ 2^54"),
+            ("array", "s.regs.gpr[0].toNat % 8 = 0", "s.regs.gpr[0].toNat % 4096 = 0"),
+            ("array to end", "s.regs.gpr[0].toNat % 4 = 0", "s.regs.gpr[0].toNat % 64 = 0"),
+            ("overlap", "(dest s).toNat % 4 = 0", "(dest s).toNat % 16 = 0"),
+            ("fixed", "(ptr s).toNat % 4 = 0", "(ptr s).toNat % 16 = 0"),
+            ("array", "s.regs.gpr[0].toNat + 8 * xs.length ≤ 2^55", "s.regs.gpr[0].toNat + 64 * xs.length ≤ 2^55"),
+            ("array", "E.ret.toNat < 2^55 →", "E.ret.toNat < 2^55 → xs.length = 7 →"),
+            ("array", "E.ret.toNat < 2^55 →", "E.ret.toNat < 2^55 → s.regs.gpr[9].toNat % 4096 = 0 →"),
+            ("two scalars", "E.ret.toNat < 2^55 →", "E.ret.toNat < 2^55 → s.regs.gpr[9] = k →")]
+        for name, old, new in changes:
+            with self.subTest(shape=name, new=new):
+                made, kind = self.made[name], SHAPES[name][0]
+                self.assertIn(old, made["Image"])
+                changed = {**made, "Image": made["Image"].replace(old, new)}
+                self.assertEqual(len(missing(changed, name, message(kind))), 1)
+
+    def test_every_statement_is_covered(self):
+        """A new form, or a new module that states a contract, needs a shape above."""
+        here = Path(__file__).parent
+        readers = [(here / f).read_text().split("def form(")[1].split("\ndef ")[0]
+                   for f in ("certification.py", "write_spec.py")]
+        forms = set(re.findall(r'return "(\w+)"', "".join(readers)))
+        forms |= {"overlap", "fixed", "search", "array", "scalar"}
+        self.assertEqual({kind for kind, _, _ in SHAPES.values()}, forms)
+        self.assertEqual({p.name for p in here.glob("*.py")
+                          if not p.name.startswith("test_") and "def Spec (img" in p.read_text()},
+                         {"typed_spec.py", "value_spec.py", "table_spec.py", "record_spec.py", "exit_fold.py",
+                          "map_fold.py", "add_fold.py", "fixed_fold.py"})
+
+    def test_new_premise_fails(self):
+        extra = "s.regs.gpr[5] = 0#64"
+        for name, (kind, _, _) in SHAPES.items():
+            text = message(kind, name == "values over array")
+            made = self.made[name]
+            image = re.sub(r"(At E \(site img 0\) s →)", rf"\1 {extra} →", made["Image"])
+            with self.subTest(shape=name, place="Spec"):
+                self.assertEqual(missing({**made, "Image": image}, name, text), [extra])
+            image, count = re.subn(r"(structure Input .* where\n)", rf"\1  extra : {extra}\n", made["Image"])
+            if count:
+                with self.subTest(shape=name, place="Input"):
+                    self.assertEqual(missing({**made, "Image": image}, name, text), [extra])
+        # A library structure counts as well.
+        source = (CARD / LIBRARY["StoreAccess"]).read_text()
+        self.assertIn(" where\n  alias :", source)
+        changed = source.replace(" where\n  alias :", f" where\n  extra : {extra}\n  alias :")
+        read = Path.read_text
+        with patch.object(Path, "read_text",
+                          lambda p, *a, **k: changed if p.name == "Memory.lean" else read(p, *a, **k)):
+            self.assertEqual(missing(self.made["fill"], "fill", message("map")), [extra])
+
+    def test_lost_phrase_fails(self):
+        for name, (kind, _, _) in SHAPES.items():
+            text = message(kind, name == "values over array")
+            for phrase in (POINTER, "page tables that EL0 cannot read", *((ONCE, TABLES) if kind in WRITTEN else ())):
+                with self.subTest(shape=name, phrase=phrase):
+                    self.assertIn(phrase, text)
+                    self.assertTrue(missing(self.made[name], name, text.replace(phrase, "")))
+            if kind not in WRITTEN:
+                self.assertNotIn(ONCE, text)
+
+    def test_guide_has_the_setup_section(self):
+        file, section = re.search(r"listed in (\S+) under ([^.]+)\.", matrix.SETUP).groups()
+        self.assertTrue(re.search(rf"(?m)^(?:#+ |[-*] )?(?:\*\*)?{section}\b", (ROOT / file).read_text()),
+                        f"{file} has no section {section!r}")
+
+
+if __name__ == "__main__":
+    unittest.main()
