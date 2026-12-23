@@ -47,3 +47,19 @@ class ReachingFillTests(unittest.TestCase):
         rows, _ = program(*loop(), MASK, MASK, LOAD)
         with self.assertRaisesRegex(Unsupported, "immediate"):
             render_prefix(rows, 8)
+
+    def test_stack_steps(self):
+        from .loop_memory import step, effective
+        rows, _ = program(*loop(), MASK, LOAD)
+        for word, data, method in [(2, None, "stepStrRegTimed"), (7, "v", "stepIndexedLoadTimed")]:
+            row = rows[word]
+            args = dict(pre="a", post="z", address=effective(row, "a"), addr_eq="rfl",
+                        span="span", perm="perm", data=data)
+            with self.assertRaisesRegex(Unsupported, "stackOK"):
+                step(row, word, **args)
+            proof = step(row, word, stack="alignedSP", **args)
+            for part in (method, "recordIndexed", "some (.extended 2 3 3)",
+                         "(rn := 31)", "(alignedSP)", "regOffsetG 2 3 3"):
+                self.assertIn(part, proof)
+            if data:
+                self.assertIn("IndexedRead.ldrReg", proof)
