@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from ..compose_cases import copy, fill, listing
-from . import certification, linked
+from . import certification, linked, matrix
 from .compose import ENCODINGS
 from .write_spec import fixed, overlapping, written
 
@@ -21,6 +21,36 @@ certify Demo.move (dst : woArray (BitVec 8) @ x7 length x3) (src : roArray BitVe
 
 
 class WriteHeaders(unittest.TestCase):
+    def test_matrix(self):
+        for text in (COPY, FILL):
+            first, layout, name, array = matrix.author(text, "Group", 1)
+            self.assertTrue(array)
+            self.assertIn(text, first)
+            self.assertNotIn("scalarValue", first)
+            self.assertIn("first | rfl", first)
+            second = matrix.author(text + "  by rfl", "Group", 2)[0]
+            self.assertTrue(second.endswith("by rfl"))
+            self.assertNotIn("all_goals", second)
+            self.assertRaises(ValueError, matrix.author, text, "Group", 2)
+            self.assertRaises(ValueError, matrix.author, text + " by rfl", "Group", 1)
+        self.assertRaises(ValueError, matrix.author, COPY.replace("disjoint dst src", ""), "Group", 1)
+        self.assertRaises(ValueError, matrix.author, FILL.replace("dst @ x4", "dst @ x5"), "Group", 1)
+
+    def test_namespaced_author(self):
+        rows = listing(*copy(), encodings=ENCODINGS)
+        fn = linked.Function("move", 4092, tuple(r.word for r in rows), rows, (1,) * len(rows))
+        with patch.object(linked, "load_image", return_value={"move": fn}):
+            base = certification.generate(None, COPY, "Group")
+            full = certification.generate(None, COPY, "Group", author_module="Owner.Author",
+                                          author_namespace="Owner.Inner")
+            self.assertEqual(set(base), {"Paths", "Image"})
+            self.assertEqual(base, {k: full[k] for k in base})
+            self.assertEqual(full["Witnesses"].count(
+                "concrete_run _root_.Owner.Inner.Demo.move.certified"), 2)
+            with self.assertRaises(ValueError):
+                certification.generate(None, COPY, "Group", author_module="Owner.Author",
+                                       author_namespace="Owner..Inner")
+
     def test_fixed32(self):
         source = """layout Demo from image using AAPCS64
 certify Demo.update (dst : rwArray U32 @ x6 fixed 4)
@@ -33,10 +63,9 @@ certify Demo.update (dst : rwArray U32 @ x6 fixed 4)
         abi = fixed(source)[1]["update"]
         rows = listing(*pairs(6), ("ret", 30), encodings=ENCODINGS)
         widths = tuple(m[1] if (m := memory(row)) else 1 for row in rows)
-        fn = linked.Function("update", 0x401ffc, tuple(r.word for r in rows), rows, widths)
+        fn = linked.Function("update", 0x80001ffc, tuple(r.word for r in rows), rows, widths)
         with patch.object(linked, "load_image", return_value={"update": fn}):
-            modules = certification._generate_written(None, source, "Stage",
-                                                       author_module="Stage.Author", form="fixed")
+            modules = certification.generate(None, source, "Stage", author_module="Stage.Author")
         self.assertIn("FixedLoop.model xs = f xs", modules["Image"])
         self.assertIn("setIfInBounds 6 4096", modules["Witnesses"])
         self.assertIn("req : FixedLoop.Request := [1, 2, 3, 4]", modules["Witnesses"])
@@ -60,10 +89,9 @@ certify Demo.add (dst : rwArray U32 @ x0 length x2) (src : roArray (BitVec 32) @
         abi = overlapping(text)[1]["add"]
         rows = listing(*forward(Arrays(0, 1, 2)), encodings=ENCODINGS)
         widths = tuple(m[1] if (m := memory(row)) else 1 for row in rows)
-        fn = linked.Function("add", 0x401ffc, tuple(r.word for r in rows), rows, widths)
+        fn = linked.Function("add", 0x80001ffc, tuple(r.word for r in rows), rows, widths)
         with patch.object(linked, "load_image", return_value={"add": fn}):
-            modules = certification._generate_written(None, text, "Stage",
-                                                       author_module="Stage.Author", form="overlap")
+            modules = certification.generate(None, text, "Stage", author_module="Stage.Author")
         self.assertIn("StoreLoop.selectors", modules["Image"])
         self.assertIn("StoreLoop.forward32 req selectors = [3, 6, 10]", modules["Witnesses"])
         self.assertIn("[.inl 1, .inr ⟨0, by decide⟩, .inr ⟨1, by decide⟩]", modules["Witnesses"])
@@ -82,9 +110,9 @@ certify Demo.add (dst : rwArray U32 @ x0 length x2) (src : roArray (BitVec 32) @
     def test_typed_client(self):
         for text, ops, name, idx in [(FILL, fill(), "paint", 4), (COPY, copy(), "move", 7)]:
             rows = listing(*ops, encodings=ENCODINGS)
-            fn = linked.Function(name, 0x401ffc, tuple(r.word for r in rows), rows, (1,) * len(rows))
+            fn = linked.Function(name, 0x80001ffc, tuple(r.word for r in rows), rows, (1,) * len(rows))
             with patch.object(linked, "load_image", return_value={name: fn}):
-                result = certification._generate_written(None, text, "Group", author_module="Group.Author")
+                result = certification.generate(None, text, "Group", author_module="Group.Author")
             abi = written(text)[1][name]
             self.assertIn(f"def abi : Certify.WriteShape := {abi.lean_abi}", result["Image"])
             self.assertIn(".LoopJoin", result["Paths"])
@@ -98,7 +126,7 @@ certify Demo.add (dst : rwArray U32 @ x0 length x2) (src : roArray (BitVec 32) @
         fn = linked.Function("paint", 64, tuple(r.word for r in rows), rows, (1,) * len(rows))
         with patch.object(linked, "load_image", return_value={"paint": fn}):
             with self.assertRaisesRegex(certification.Gap, "unbound registers"):
-                certification._generate_written(None, FILL, "Group", author_module="Group.Author")
+                certification.generate(None, FILL, "Group", author_module="Group.Author")
 
     def test_invalid_declarations(self):
         for text in (FILL.replace("x4 length", "x3 length"), FILL.replace("x7", "x8"),

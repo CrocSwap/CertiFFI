@@ -48,6 +48,8 @@ def author(text, ns, attempt):
         if kind == "fixed":
             rules += f", {layout}.{name}.FixedLoop.model, {layout}.{name}.FixedLoop.lane"
             rules += ", CertiFFI.Card.Walk.WordResult.low_widen"
+            rules += ", BitVec.rotateLeft, BitVec.rotateLeftAux, BitVec.rotateRight, BitVec.rotateRightAux"
+            rules += ", BitVec.or_comm"
         if not arr:
             rules = f"{layout}.{name}.scalarValue, " + rules
             scalar = "CertiFFI.Card.Entry.CallSafety.Scalar"
