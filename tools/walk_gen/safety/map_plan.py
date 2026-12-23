@@ -269,6 +269,7 @@ def analyze(p, a):
     # count or a byte cursor. The end pointer already counts bytes.
     if a.end:
         expected = _add(_reg(a.bound), _reg(a.dst.reg), -1)
+        need(abs(sk.step) == a.size, "endAt requires a byte step equal to the element size", sk.comparison)
         clause = "endAt"
     else:
         expected = _add((0, ()), _reg(a.bound), abs(sk.step))
