@@ -25,7 +25,7 @@ def render_demo(root):
         elf = Path(tmp) / "demo.elf"
         build(elf)
         modules = certification.generate(elf, author.read_text(encoding="utf-8"),
-                                         PREFIX, author_module=PREFIX + ".Demo")
+                                         PREFIX, author_module=PREFIX + ".Demo", author_namespace=PREFIX)
     dest = root.joinpath(*PREFIX.split("."), "Gen")
     dest.mkdir(parents=True, exist_ok=True)
     for name, source in modules.items():

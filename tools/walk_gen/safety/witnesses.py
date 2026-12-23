@@ -157,9 +157,10 @@ end {kind}Case
 """
 
 
-def _function(fn, abi, namespace, layout, data):
+def _function(fn, abi, namespace, layout, data, author_namespace):
     name = f"{layout}.{fn.name}"
-    cert = f"_root_.{name}.certified"
+    prefix = author_namespace + "." if author_namespace else ""
+    cert = f"_root_.{prefix}{name}.certified"
     pieces = [f"namespace {fn.name}\nopen _root_.{namespace}.{name}\n",
               _inputs(fn.pc, abi, data)]
     if abi.length is not None:
@@ -171,10 +172,13 @@ def _function(fn, abi, namespace, layout, data):
 
 
 def emit_witnesses(functions: dict[str, Function], interfaces: dict[str, Interface],
-                   namespace: str, layout: str) -> str:
+                   namespace: str, layout: str, *, author_namespace: str = "") -> str:
     """Emit a shared sparse image with an entry at each linked symbol."""
     for component in namespace.split("."):
         _ident(component)
+    if author_namespace:
+        for component in author_namespace.split("."):
+            _ident(component)
     _ident(layout)
     require(functions and functions.keys() == interfaces.keys() and
             all(k == fn.name for k, fn in functions.items()), "inconsistent witness symbols")
@@ -183,7 +187,7 @@ def emit_witnesses(functions: dict[str, Function], interfaces: dict[str, Interfa
     data = _free_word(sites, 256) if array else 0
     stop = _free_word(sites, max(0x3000, data + 8))
     common = _shared(sites, chunks, data, stop)
-    proofs = "\n".join(_function(fn, interfaces[k], namespace, layout, data)
+    proofs = "\n".join(_function(fn, interfaces[k], namespace, layout, data, author_namespace)
                        for k, fn in functions.items())
     return f"""namespace {namespace}.Concrete
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety

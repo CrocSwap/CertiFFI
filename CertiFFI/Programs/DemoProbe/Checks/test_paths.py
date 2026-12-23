@@ -46,18 +46,21 @@ class LinkedPaths(unittest.TestCase):
 
     def test_linked_witness_addresses(self):
         ns = "CertiFFI.Programs.DemoProbe.Function"
-        for entry in (0x400000, 0x400ffc, 0x401fec):
+        for entry in (0x80000000, 0x80000ffc, 0x80001fec):
             with self.subTest(entry=entry):
                 self.elf.write_bytes(elf(entry))
                 sources = certification.generate(self.elf, self.source, ns,
-                                                 author_module=ns + ".Demo")
+                                                 author_module=ns + ".Demo", author_namespace=ns)
+                for name, count in (("bump", 1), ("total", 2)):
+                    cert = f"concrete_run _root_.{ns}.Demo.{name}.certified"
+                    self.assertEqual(sources["Witnesses"].count(cert), count)
                 self.assertIn(f"⟨{entry:#x}, {entry+16:#x}⟩", sources["Paths"])
                 self.assertIn(f"mapping {entry}#64", sources["Witnesses"])
                 self.assertIn(f"mapping {entry+16}#64", sources["Witnesses"])
                 self.assertIn("Platform.Linked.mapping sites 256", sources["Witnesses"])
         self.elf.write_bytes(elf(2**48 - 24))
         with self.assertRaisesRegex(ValueError, "total.*48-bit"):
-            certification.generate(self.elf, self.source, ns, author_module=ns + ".Demo")
+            certification.generate(self.elf, self.source, ns, author_module=ns + ".Demo", author_namespace=ns)
 
     def test_value_independence(self):
         self.assertEqual(self.render(self.source), self.render(self.source.replace("x + 1", "x + 2")))

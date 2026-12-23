@@ -74,7 +74,7 @@ def _reduction(fn, interface, program):
     return spec + "\n" + proof
 
 
-def generate(elf, source, namespace, *, author_module=None):
+def generate(elf, source, namespace, *, author_module=None, author_namespace=""):
     """Generate all obligations from one decoding, before writing any files."""
     layout, interfaces = typed_spec.interfaces(source, strict=True)
     functions = linked.load_image(elf, interfaces)
@@ -101,7 +101,8 @@ def generate(elf, source, namespace, *, author_module=None):
         # The public author file uses ordinary Lean imports. Its client must too.
         for part in author_module.split("."):
             linked._ident(part)
-        body = witnesses.emit_witnesses(functions, interfaces, namespace, layout)
+        body = witnesses.emit_witnesses(functions, interfaces, namespace, layout,
+                                         author_namespace=author_namespace)
         modules["Witnesses"] = f"""/- SPDX-License-Identifier: Apache-2.0 -/
 import CertiFFI.Card.Entry.CallSafety.PlatformEntry
 import {author_module}

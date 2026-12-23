@@ -79,7 +79,7 @@ class WitnessTest(unittest.TestCase):
         text = show([fn], {"edge": Interface(0, 0)})
         self.assertIn("sites : List Nat := [4092]", text)
         self.assertNotIn("readWord", text)
-        for pc in (4092, 4096, 0x400000, 2**48 - 4):
+        for pc in (4092, 4096, 0x80000000, 2**48 - 4):
             text = show([replace(fn, pc=pc)], {"edge": Interface(0, 0, 1)})
             self.assertIn(f"sites : List Nat := [{pc}]", text)
             self.assertIn("Platform.Linked.mapping sites 256", text)
