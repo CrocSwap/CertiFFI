@@ -103,10 +103,6 @@ class Coverage(unittest.TestCase):
                 elif tag == "sturb":
                     with self.assertRaisesRegex(ValueError, "STURB recorded"):
                         _step(0, row)
-                elif entry.mode == "nop":
-                    self.assertIn(scalar(0, row, "t")["step"]("ok", 1).split()[0], entry.rules)
-                    with self.assertRaisesRegex(ValueError, "NonRaiserWord"):
-                        _step(0, row)
                 elif entry.mode == "call":
                     with self.assertRaisesRegex(ValueError, "callee contract"):
                         _step(0, row)

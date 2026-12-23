@@ -47,12 +47,27 @@ class ScalarForms(unittest.TestCase):
         self.check_form(("adr", 3, -1, 31), [], [], "Adr")
         self.check_form(("adr", 1, 7, 6), [], [6], "Adr")
 
-    def test_nop_recorded_gap(self):
+    def test_nop_visits(self):
+        from .scalar import emit as scalar_proof
+        from .typed_spec import Interface
         padding = compose(listing(("ret", 30), ("nop",)))
         self.assertEqual(padding.paths[0].words, (0,))
-        with self.assertRaisesRegex(Gap, "NonRaiserWord") as ctx:
-            compose(listing(("nop",), ("ret", 30)))
-        self.assertEqual((ctx.exception.word, ctx.exception.tag), (0, "nop"))
+        self.assertNotIn("Recorded.nop ", emit(padding, "Padding"))
+        rows = listing(("nop",), ("addImm", 1, 0, 0, 1, 0), ("nop",), ("ret", 30))
+        program = compose(rows, inputs={0: "x"})
+        self.assertEqual(program.paths[0].words, (0, 1, 2, 3))
+        text = emit(program, "WithNop")
+        self.assertEqual(text.count("stepNopTimed good det"), 2)
+        self.assertEqual(text.count("Recorded.nop "), 2)
+        self.assertIn("h0.append h1", text)
+        self.assertIn(".append h2", text)
+        self.assertIn("let v1 : BitVec 64 := x + 1#64", scalar_proof(rows, Interface(0, 0), program))
+
+    def test_other_hint_is_not_nop(self):
+        from ..encodings import decode
+        from .compose import ENCODINGS
+        with self.assertRaises(ValueError):
+            decode("hint", 0, 0xd503203f, ENCODINGS)
 
     def test_conditional_comparison(self):
         for tag in ("ccmpImm", "ccmnImm", "ccmpReg"):

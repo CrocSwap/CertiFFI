@@ -87,6 +87,11 @@ def _reduce(program, interface):
     model, proof = [], []
     for step in steps[:-1]:
         i, row = step.word, program.rows[step.word]
+        if row.tag == "nop":
+            # Keep the visit in the path and leave reaching definitions intact.
+            proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := rfl")
+            model.append({})
+            continue
         if step.access or not (len(step.writes) == 1 or (not step.writes and step.flags_out)):
             raise Gap(i, step.tag, "model", "expected a register or NZCV result")
         if row.tag in ("adr", "adrp") or (
