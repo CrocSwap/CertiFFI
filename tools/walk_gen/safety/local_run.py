@@ -5,20 +5,30 @@ from .loop_skeleton import Unsupported
 from .scalar_value import logical_immediate
 
 
-def render_run(rows, namespace):
+def matches(rows):
     # The path projections below refer to this precise register schedule.
     shape = (("subImm", 1, 31, 31, 16, 0), ("movz", 1, 0, 0, 2),
              ("strReg", 1, 2, 3, 1, 31, 1), ("addImm", 1, 2, 2, 1, 0),
              ("subsImm", 1, 31, 2, 2, 0), ("condBranch", 524285, 1),
              ("andImm", 1, 1, 0, 0, 0, 2), ("ldrReg", 1, 2, 3, 1, 31, 0),
              ("addImm", 1, 31, 31, 16, 0), ("ret", 30))
-    if tuple((r.tag, *r.fields) for r in rows) != shape:
+    return tuple((r.tag, *r.fields) for r in rows) == shape
+
+
+def render_run(rows, namespace):
+    if not matches(rows):
         raise Unsupported("expected the two-slot indexed stack regression")
     end = f"end {namespace}\nend\n"
     source = render_steps(rows, 7, namespace).removesuffix(end)
-    _, mask = logical_immediate(rows[6], "(path2.after5 img t).g", {0: "x"})
     return ("import CertiFFI.Card.Entry.CallSafety.LoopControl\n"
-            + source + _RUN.replace("MASK_EQ", mask) + end)
+            + source + run_proof(rows, "BitVec 64") + end)
+
+
+def run_proof(rows, image_type):
+    if not matches(rows):
+        raise Unsupported("expected the two-slot indexed stack regression")
+    _, mask = logical_immediate(rows[6], "(path2.after5 img t).g", {0: "x"})
+    return _RUN.replace("MASK_EQ", mask).replace("(img : BitVec 64)", f"(img : {image_type})")
 
 
 _RUN = """
