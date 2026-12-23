@@ -173,7 +173,9 @@ def _function(fn, functions, body, namespace, layout, owner):
                         else ("", "", "Spec image f"))
     hyps = [f"h{i}" for i in range(len(entry))]
     take = " ".join(["_", "_", "_", "E", "s", *s.names, *hyps, "code", *(["data"] if data else []), "entry"])
-    given = " ".join([plan, "E", "s", *s.names, *hyps])
+    # The certificate is used where every step ends with BTYPE = 0. No condition reads that field.
+    given = " ".join([plan, "(Interrupted.cleared E)", "s", *s.names,
+                      *(f"(by clear_entry {h})" for h in hyps)])
     use = "spec.2" if s.shaped else "spec"
     lift = (f"Interrupted.lift h1 h3 code {'data' if data else '(fun _ h => h.elim)'} {retries} entry")
     proof = (f"({use} {given}).elim fun _ h =>\n      {lift} h" if s.counted else

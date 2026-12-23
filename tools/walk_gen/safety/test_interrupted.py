@@ -53,6 +53,15 @@ class InterruptedTests(unittest.TestCase):
     Interrupted.Entry declared kernel s →
     Interrupted.Outcome launch declared kernel E s (fun dst => Done s (f s.regs.gpr[0]) dst)""", text)
 
+    def test_direct_entry(self):
+        """The certificate is used where every step clears the branch type. The statement does not say so."""
+        text = self.emit()[0]
+        hyps = " ".join(f"(by clear_entry h{i})" for i in range(6))
+        self.assertIn(f"(spec.2 accessPlan (Interrupted.cleared E) s {hyps})", text)
+        self.assertEqual(text.count("(Interrupted.cleared E) s "), len(LISTINGS))
+        for part in text.split("def InterruptedSpec")[1:]:
+            self.assertNotIn("clear", part[:part.index("theorem interruptedOf")])
+
     def test_rows(self):
         text = self.emit()[0]
         same = text[text.index("namespace Test.Demo.same\n"):]
