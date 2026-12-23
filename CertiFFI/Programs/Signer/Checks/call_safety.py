@@ -206,6 +206,7 @@ def sources(functions, specs, census, first_row):
     import call_ready
     import call_visit
     import call_interior
+    import call_guard
     from call_replay import replay
     from call_start import emit_start, plans, projections
     from call_layout import emit
@@ -238,6 +239,11 @@ def sources(functions, specs, census, first_row):
     for c in sorted({caller for caller, _ in rows}):
         add(f"Rows{c}", call_rows.emit(rows, c))
     keeps, pages = call_rows.inputs(functions, specs, census, schedules, first_row)
+    for (c, word), row in sorted(rows.items()):
+        if row["count"] is None:
+            plan = schedules[specs[c].symbol]
+            data = replay(plan, functions[c]["va"], keeps[c], pages[c])
+            add(f"Guard{c}_{word}", call_guard.emit(data, row, registered))
     for c in initial:
         plan = schedules[specs[c].symbol]
         data = replay(plan, functions[c]["va"], keeps[c], pages[c])

@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Instantiate a runtime count from the reached CBZ, including the zero branch."""
+from generate import PROGRAM, require
+from walk_gen.ct0 import _camel_name
+from walk_gen.safety.loop_progress import guard_count
+
+
+def emit(data, row, registered):
+    c, word = row["caller"], row["word"]
+    plan = data.plan
+    loop, = [l for l in data.loops if word in l.calls]
+    guard, reg, width = loop.guard, loop.guard_source, loop.counter.width
+    block = plan.blocks[0]
+    require(block.kind == "cbz" and block.end == guard+1 and block.start == 0 and
+            block.branch_target == loop.exit, "expected entry guard")
+    count = guard_count(row, loop, "t")
+    actual = f"u.regs.gpr[{reg}]"
+    if width == 32:
+        actual = f"(BitVec.setWidth 32 {actual})"
+    fields = ", ".join(map(str, plan.rows[guard].fields))
+    name = _camel_name(plan.spec.symbol)
+    live = f"{PROGRAM.card}.Standalone.{name}LivePrefix"
+    require(live.replace(".", "/") + ".lean" in registered, "no registered loaded prefix")
+    params = [n for n, _ in data.fields[0][1]]
+    ns = PROGRAM.kernel + ".CallSafety.Gen"
+    ident = f"{c}_{word}"
+    listing = f"{PROGRAM.gen}.{name}.listing"
+    owner = f"Standalone.{name}"
+    return f"""/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import {ns}.Rows{c}
+public import {live}
+public import {PROGRAM.card}.Standalone.{name}Live
+public import CertiFFI.Card.Entry.CallSafety.LoopBranch
+public import CertiFFI.Card.Entry.CallSafety.LoopControl
+public import CertiFFI.Card.Entry.RecordedLift
+
+@[expose] public noncomputable section
+namespace {ns}.Guard{ident}
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
+open CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
+open CertiFFI.Card.Rules.Release.Export.KitMem
+open {PROGRAM.card} {PROGRAM.gen}.{name}Blocks
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Translate OSWitness.Machine
+set_option autoImplicit false
+set_option maxRecDepth 40000
+set_option maxHeartbeats 4000000
+
+abbrev base := Shared.base {listing}
+def countAt (t : StateSnap) := {count}
+def candidate (t : StateSnap) := row{ident} (countAt t)
+def nextPC (t : StateSnap) :=
+  pcAt base (if ((candidate t).count == 0) then {loop.exit} else {guard}+1)
+
+theorem branch {{E : Env}} {{P : BitVec 64 → Prop}} {{plan : AccessPlan}}
+    {{a : {owner}.Args}} {{s : State}}
+    (placement : CertiFFI.Card.Entry.CallSafety.Layout.Placed plan E base {listing} (fun _ => 8))
+    (good : E.Safe) (det : CodeDet E.code)
+    (h : {owner}.Ready E P a s) (start : At E (pcAt base 0) s) :
+    ∃ t u v, Return.Prefix E {guard} (pcAt base {guard}) s t u ∧
+      Recorded plan E P {guard} s u ∧ (candidate t).count = {actual}.toNat ∧
+      Recorded plan E P 1 u v ∧ Return.Prefix E ({guard}+1) (nextPC t) s {{t with fl := none}} v ∧
+      Recorded plan E P ({guard}+1) s v := by
+  have code := {owner}.Live.codeOfLookup (E := E) placement.code
+  obtain ⟨{''.join(n + ',' for n in params)}u,_,cur,snap,log,_⟩ :=
+    {owner}.LiveChain.prefix0 (plan := plan) h base good det code start
+      (fun j hj => placement.planAt j (Nat.lt_of_lt_of_le hj (by decide)))
+  let t := block0_out base s.regs.gpr s.regs.SP_EL0 none
+    (el0ReadByte? (seeReset s)) {' '.join(params)}
+  change atSnap s t u at snap
+  have test := Loop.zero{width} (n := (candidate t).count) t.g {reg} (by decide) rfl
+  obtain ⟨v,_,after,moved,event⟩ := Loop.guardStep (P := P) (t := t) placement good det
+    {guard} {loop.exit} ⟨{fields}⟩ ((candidate t).count == 0) rfl (by decide +kernel) cur snap test
+  have total := log.append event
+  exact ⟨t,u,v,⟨log.run,cur,snap⟩,log,by rw [snap.2.1] <;> rfl,
+    event,⟨total.run,after,moved⟩,total⟩
+
+end {ns}.Guard{ident}
+end
+"""
