@@ -50,10 +50,11 @@ def emit(em):
     pat = "(" + ", ".join(ns) + ")"
     unpack = ("  rcases v with ⟨" + ", ".join(ns) + "⟩\n") if len(ns) > 1 else ""
     bounds = " ∧ ".join(candidates(em)) or "True"
+    # With one carried value the facts have type Values. omega reads them at type Nat.
     def checked(h):
         return f"""  simp only [{h}, bound] at *
   repeat' split at e
-  all_goals cases e <;> (try dsimp only) <;> omega"""
+  all_goals cases e <;> (try dsimp only) <;> (try simp only [Values] at *) <;> omega"""
     return f"""
 def bound {binders} (v : Values) : Prop :=
   let {pat} := v
@@ -105,5 +106,5 @@ def safety(em):
     {goal} := by
   simp only [bound] at h
   repeat' split
-  all_goals omega""")
+  all_goals ((try simp only [Values] at *) <;> omega)""")
     return "\n\n".join(result)

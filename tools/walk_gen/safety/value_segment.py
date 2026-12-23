@@ -84,7 +84,7 @@ def segment(si, s):
         facts = [f"reg{r}" for r in sk.carried + sk.stable]
         lines += [f"rintro u start ⟨g,snap,kept,{','.join(facts)}⟩",
                   "let t : StateSnap := { initial s with g := g }",
-                  "have origin : t.g = g := rfl", "simp only [bound] at hb"]
+                  "have origin : t.g = g := rfl", "simp only [bound, Values] at hb"]
         names.extend(facts)
     else:
         lines += ["intro u start snap", "let t := initial s", "have origin : t.g = s.regs.gpr := rfl"]

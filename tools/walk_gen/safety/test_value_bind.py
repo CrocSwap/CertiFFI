@@ -122,3 +122,28 @@ class Bindings(unittest.TestCase):
         self.assertIn("(g2 : (v0 < a0.length))", load)
         self.assertNotIn("g4", load)
         self.assertNotIn("getD", load)
+
+
+class SingleValue(unittest.TestCase):
+    def test_facts_about_one_carried_value_are_read_as_naturals(self):
+        """GCC 13.3: i = n; while (i != 0) { i--; if (xs[i] == 0) break; } return i;"""
+        rows = code(("orr", 1, 0, 0, 0, 31, 2), ("orr", 1, 0, 1, 0, 31, 0), ("cbz", 1, 4, 0),
+                    ("subImm", 1, 0, 0, 1, 0), ("ldrReg", 1, 0, 3, 1, 2, 1),
+                    ("cbnz", 1, (1 << 19)-3, 1), ret)
+        abi = value_loop.ValueInterface((("xs", 64, 0, 1),), 0, ("i",), "True", "i")
+        fn = linked.Function("last", 0x2000, tuple(r.word for r in rows), tuple(rows), (1,) * len(rows))
+        program = certification.plan(fn, abi)
+        em = value_visit.Emitter(program, abi, value_trace.visits(program, abi))
+        self.assertEqual(value_bounds.candidates(em), ["v0 ≤ a0.length"])
+        # omega drops a fact whose type is the abbreviation Values. Each
+        # arithmetic step first states it at type Nat.
+        closure = value_bounds.emit(em)
+        self.assertEqual(closure.count("(try dsimp only) <;> (try simp only [Values] at *) <;> omega"), 2)
+        ranges = value_bounds.safety(em)
+        self.assertEqual(ranges.count("theorem range"),
+                         ranges.count("all_goals ((try simp only [Values] at *) <;> omega)"))
+        self.assertNotIn("all_goals omega", closure + ranges)
+        image = certification.value_modules("Test", "Demo", fn, abi, program)["Image"]
+        self.assertEqual(image.count("simp only [bound, Values] at hb"), 3)
+        self.assertNotIn("simp only [bound] at hb", image)
+        self.assertIn("have inside4 : (v0 - 1) < a0.length := by omega", image)
