@@ -192,6 +192,7 @@ def g_dep(root, mods):
     if "IsaWitness" not in reqs:
         v.append("require IsaWitness missing")
     pk = {p.get("name"): p for p in man.get("packages", [])}
+    if len(pk) != len(man.get("packages", [])): v.append("duplicate package name in lake-manifest.json")
     for n, rev in reqs.items():
         p = pk.get(n)
         if p is None:
@@ -3618,8 +3619,8 @@ def c_ctkernel(root, mods):
 
 # ---------------------------------------------------------------- C-tactic (Doug D2957, D2958)
 
-TACTIC_SCAN_WORDS = ("bv_decide", "native_decide", "ofReduceBool")
-TACTIC_SCAN_RE = re.compile(r"(?<![\w'])(bv_decide|native_decide|ofReduceBool)(?![\w'!?])")
+TACTIC_SCAN_WORDS = ("bv_decide", "native_decide", "ofReduceBool", "skipKernelTC")
+TACTIC_SCAN_RE = re.compile(r"(?<![\w'])(bv_decide|native_decide|ofReduceBool|skipKernelTC)(?![\w'!?])")
 _TACTIC_IDENT_CH = re.compile(r"[\w'.]")
 _TACTIC_CHAR_RE = re.compile(r"'(?:\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|u\{[0-9a-fA-F]+\}|.)|[^\\'\n])'")
 _TACTIC_RAW_STR_RE = re.compile(r'r(#*)"')
@@ -3765,7 +3766,7 @@ def _tactic_parse_hunks(diff_text):
 
 
 def c_tactic(root, mods):
-    """C-tactic (Doug D2957, D2958): reject `bv_decide`, `native_decide`, and `ofReduceBool`
+    """C-tactic (Doug D2957, D2958): reject `bv_decide`, `native_decide`, `ofReduceBool`, and `skipKernelTC`
     (bare or `Lean.`-qualified) in new/changed `.lean` code outside comments and string/char
     literals (also catching lines unmasked from comments/strings and `{...}` inside interpolated
     strings). No path-based test-file exemptions: banned-name lists in Lean string literals and

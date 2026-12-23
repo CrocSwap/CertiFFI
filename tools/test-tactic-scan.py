@@ -75,6 +75,8 @@ def main():
     for tok, line in [
         ("bv_decide", "theorem bad : 1 = 1 := by bv_decide"),
         ("native_decide", "theorem bad : 2 + 2 = 4 := by native_decide"),
+        ("skipKernelTC", "set_option debug.skipKernelTC true"),
+        ("skipKernelTC", "set_option debug.«skipKernelTC» true in theorem bad : True := trivial"),
         ("ofReduceBool", "open Lean in theorem bad := ofReduceBool"),
         ("ofReduceBool", "theorem bad := Lean.ofReduceBool"),
         ("ofReduceBool", "theorem bad := _root_.Lean.ofReduceBool"),
@@ -237,7 +239,7 @@ def main():
         extra_base="deadbeef00000000000000000000000000000000",
     )
 
-    print("C-tactic plants: ALL 22 CASES PASSED")
+    print("C-tactic plants: ALL 24 CASES PASSED")
 
 
 if __name__ == "__main__":
