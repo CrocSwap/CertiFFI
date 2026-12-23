@@ -60,6 +60,8 @@ def _paths(namespace, layout, functions, programs, *, finish=False):
                ("Certify", "LayoutPlan", "Loop", "LoopControl", "TransferOps", "ByteAccess",
                 "Finish", "LoopEnd", "LoopBranch", "LoopArray", "LoadPost", "Return"))
     extra = sorted({name for p in programs.values() for name in scalar_imports(p)})
+    if any(row.tag in ("cbnz", "tbz", "tbnz") for fn in functions.values() for row in fn.rows):
+        extra.append("CertiFFI.Card.Walk.OpStepBranch")
     if finish:
         extra.append("CertiFFI.Card.Entry.CallSafety.LoopJoin")
     return module([*imports, *extra], "\n".join(blocks))

@@ -125,6 +125,16 @@ certify Demo.add (dst : rwArray U32 @ x0 length x2) (src : roArray (BitVec 32) @
             self.assertIn("oneCase", result["Witnesses"])
             self.assertIn("PlatformOutput", result["Witnesses"])
 
+    def test_countdown_branch_import(self):
+        rows = listing(("andImm", 0, 0, 0, 7, 3, 3), ("cbz", 1, 4, 7),
+                       ("subImm", 1, 7, 7, 1, 0), ("strbReg", 7, 3, 0, 4, 3),
+                       ("cbnz", 1, -2, 7), ("ret", 30), encodings=ENCODINGS)
+        fn = linked.Function("paint", 80, tuple(r.word for r in rows), rows, (1,) * len(rows))
+        with patch.object(linked, "load_image", return_value={"paint": fn}):
+            paths = certification.generate(None, FILL, "Stage")["Paths"]
+        self.assertIn("stepCbnzTimed", paths)
+        self.assertIn("public import CertiFFI.Card.Walk.OpStepBranch", paths)
+
     def test_unknown_live_in(self):
         rows = listing(("orr", 1, 0, 15, 0, 31, 14), *fill(), encodings=ENCODINGS)
         fn = linked.Function("paint", 64, tuple(r.word for r in rows), rows, (1,) * len(rows))
