@@ -56,7 +56,7 @@ Run one command at a time per checkout. If Git rewrites a pinned dependency URL 
 | Reduction loop | One literal-initialized accumulator. Empty input must return the seed. Each body path reads one element, advances one element and updates the accumulator. The checker needs proofs for the empty, entry, back and exit paths. |
 | Control flow | The checker decodes every word, including unreachable padding. Branch and fallthrough targets stay inside the declared symbol. A trailing NOP after RET can therefore fail. |
 
-A valid header alone does not guarantee that the instructions are supported. Common gaps include a value kept in a register across a whole loop, such as the constant in a saturating sum, a second conditional branch in a scalar and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. Reached STURB also fails the recorded checks. Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
+A valid header alone does not guarantee that the instructions are supported. Common gaps include a value kept in a register across a whole loop, such as the constant in a saturating sum, a second conditional branch in a scalar and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For STURB, validation of the descending byte-fill case is pending. Other unscaled stores need separate checks. Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
 
 ## Read-only arrays of records
 
@@ -201,7 +201,7 @@ The checker refuses, with the instruction and path: running totals next to the s
 
 ## Written arrays
 
-Each example below is a separate author file. Replace the symbol after `Demo.` with the function name in the ELF. Use distinct argument registers X0 through X7 and a zero frame. Counted arrays share one element count. Give every span a nonwrapping exclusive end at most 2^55. The destination needs normal write permission for the declared stores.
+Each example below is a separate author file. Replace the symbol after `Demo.` with the function name in the ELF. Use distinct argument registers X0 through X7 and a zero frame. Counted arrays share one element count. Keep the exclusive end of the destination at or below 2^55, even for an empty array. Every source element must also lie below that limit. The destination needs normal write permission for the declared stores.
 
 ### Element by element
 
@@ -219,12 +219,12 @@ certify Demo.xor_into (buf : rwArray U8 @ x0 length x2) (key : roArray U8 @ x1 l
 | Clause | Meaning |
 | --- | --- |
 | `rwArray` | The written array, listed first, when the loop also reads it. The model receives its original elements. |
-| `woArray` | The written array, listed first, when the loop never reads it. The model receives the element count. |
+| `woArray` | The destination, listed first. This argument supplies the element count to the model and grants no initial contents. A source with the same base can still supply the original elements. |
 | `roArray` | A source, at most two. The model receives its elements. All arrays use the same count register. |
 | `(v : U8 @ x1)` | A scalar argument. The model receives its declared low bits. |
 | `disjoint dst src` | The two arrays share no byte. Give one relation for each source, in the order of the sources. |
 | `disjointOrSame dst src` | The two arrays are disjoint or start at exactly the same address. Use it for functions that callers also run in place. |
-| `returns void`, `returns ptr dst @ x0` | No result, or the original destination pointer. |
+| `returns void`, `returns ptr dst @ x0` | No register result, or the original destination pointer in its original register. Use the register declared for `dst`, which can differ from X0. |
 
 A single `rwArray` or `woArray` without sources can use `endAt x1` instead of `length x1`.
 
@@ -249,9 +249,11 @@ certify Demo.copy_words (dst : woArray U32 @ x0 length x2) (src : roArray U32 @ 
   models copyWords
 ```
 
-The value goal compares your model with `List.replicate count c`, `xs.map f` or `List.zipWith f a b`, where `f` is the operation that the code applies to one element. With three inputs it is `List.zipWith` over the first array and the zip of the other two. In that goal lists and scalars have the names of your header and `count` is the element count. `e0`, `e1` and `e2` are elements of the first, second and third argument.
+The value goal compares your model with `List.replicate count c`, `xs.map f` or `List.zipWith f a b`, where `f` is the operation that the code applies to one element. With three inputs it is `List.zipWith` over the first array and the zip of the other two. Lists and scalars in the goal have the names from your header. With no input list, the goal binds `count` separately. Otherwise the count is the length of the first input list. `e0`, `e1` and `e2` are elements of the first, second and third argument.
 
-An array under `disjoint` or `disjointOrSame` cannot overlap in part. Vector instructions, 16-bit post-indexed accesses, two stores in one visit and values carried from one element to the next are refused.
+Each relation compares one source with the destination. The two sources may overlap each other. A source may share the destination's base under `disjointOrSame` if the loop reads each original element before writing it. Neither relation allows a partial overlap with the destination.
+
+This form excludes vector instructions, 16-bit post-indexed stores, two stores in one visit and values carried from one element to the next.
 
 ### Add words in place
 
@@ -495,7 +497,7 @@ The pass message names three conditions on the loaded code.
 
 - **Entry state.** No interrupt is pending and BTYPE = 0, as after a direct call. An indirect call with a different BTYPE is outside this guarantee.
 - **User mode with ordinary memory.** The processor is at EL0 with a well-formed address translation. The code is loaded at the ELF's link address with exactly the checked bytes, ends at or below 2^55, does not contain the return address and is not writable, including through tagged addresses. The return address is below 2^55.
-- **Arrays.** For a variable-length array the bound register holds the element count, or the end address with `endAt`. The pointer is aligned to the element size (the largest field size for records), even for an empty array. The array ends at or below 2^55. For an array with read permission, every declared element is readable, including elements after an early exit. For records every declared field must be readable and the low-address bound includes padding.
+- **Arrays.** For a variable-length array the bound register holds the element count, or the end address with `endAt`. The pointer is aligned to the element size (the largest field size for records), even for an empty array. The array ends at or below 2^55. For an element-wise write, the source bound applies per element. An empty source has no such bound, but its alignment and the destination bound still apply. For an array with read permission, every declared element is readable, including elements after an early exit. For records every declared field must be readable and the low-address bound includes padding.
 - **Written arrays.** Every declared element of the destination is writable, and holds the listed values under `rwArray`. Each source is readable, holds its listed values and is placed as its `disjoint` or `disjointOrSame` clause says. The pointers are aligned to the element size. For an overlapping add both arrays are initialized and four-byte aligned, and the model receives a source word that lies inside the destination as an index. Any overlap is allowed, forward or backward. For `fixed 4` the 16 bytes are initialized and four-byte aligned.
 - **Arithmetic and widths.** Addition on `BitVec w` wraps modulo 2^w. For example, a `BitVec 32` sum wraps modulo 2^32. The model sees only the low bits declared for each scalar input. The proof covers every possible value of the remaining upper bits. The result guarantee likewise covers the declared width.
 - **Libraries.** The CertiFFI, IsaWitness and OSWitness modules in this checkout are taken as built by Lake.
