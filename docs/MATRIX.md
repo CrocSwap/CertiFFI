@@ -81,15 +81,17 @@ Every offset and the stride must be multiples of the corresponding field size. P
 
 ## Value-dependent loops
 
-The reader supports scalar inputs and an optional leading read-only array
-with a length. For supported instruction sequences the runner displays
+Use distinct registers X0 through X7 for every input, even a single argument.
+An optional read-only array must come first. Its pointer and count each take
+a register. Use `length` for the count. Return a word in X0 through X17.
+
+For supported instruction sequences the runner displays
 the candidate initial values, guards, updates and returns recovered from
 the ELF. Read this preview on both passes. A pass requires a proof for
 every valid entry and a separate kernel check of the concrete witnesses.
-Scalar loops run with zero and nonzero inputs. Array loops run with an
-empty list and a singleton. When there is also a scalar argument, the
-singleton contains 7 and the first scalar takes the values 7 and 8 in
-separate runs. Any unused high bits of narrow scalar inputs are arbitrary
+Scalar loops run with zero and nonzero inputs. Array loops run on an empty list and a singleton.
+With scalar arguments there are three runs in total. The two singleton runs
+use the list `[7]` with the first scalar set to 7 and 8 respectively. Any unused high bits of narrow scalar inputs are arbitrary
 in the general theorem.
 
 Choose names for the carried values in setup order and check their initial values in the preview. The names bind natural numbers.
