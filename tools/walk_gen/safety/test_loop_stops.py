@@ -23,6 +23,25 @@ def end_loop(*, width=1, length=1, cursor=2, limit=3, data=1, count=False):
 
 
 class ComputedBounds(unittest.TestCase):
+    def test_entry_and_latch_use_different_pointer_registers(self):
+        for cursor in (2, 8, 15):
+            for reverse in (False, True):
+                with self.subTest(cursor=cursor, reverse=reverse):
+                    left, right = (1, 0) if reverse else (0, 1)
+                    rows = listing(("orr", 1, 0, 0, 0, 31, cursor),
+                                   ("subsShift", 1, 0, right, 0, left, 31),
+                                   ("condBranch", 7, 0), ("movz", 1, 0, 0, 0),
+                                   ("ldrPost", 1, 8, cursor, 3),
+                                   ("eorShift", 1, 0, 3, 0, 0, 0),
+                                   ("subsShift", 1, 0, cursor, 0, 1, 31),
+                                   ("condBranch", -3, 1), ("ret", 30),
+                                   ("movz", 1, 0, 0, 0), ("jump", -2))
+                    program = compose(rows, inputs={0: "ptr", 1: "limit"})
+                    text = emit(analyze(program, Interface(0, 0, 1, end=True)))
+                    self.assertEqual(text.count("have now : v0.g[0]"), 2)
+                    self.assertEqual(text.count(f"have now : v5.g[{cursor}]"), 2)
+                    self.assertEqual(text.count("have swap :"), 4 if reverse else 2)
+
     def test_byte_length_before_load(self):
         for length, cursor, limit, data in ((1, 2, 3, 1), (5, 6, 7, 5), (1, 3, 9, 4)):
             p = end_loop(length=length, cursor=cursor, limit=limit, data=data)
