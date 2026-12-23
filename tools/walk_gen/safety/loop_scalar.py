@@ -23,11 +23,9 @@ def _rhs(row, i, sp):
                 f"{lemma} _ (pcAt base {i}) {sp} {rd} {rn} {imm} (by decide)")
     if row.tag == "ubfm" and f[:2] == (1, 1) and f[3] == 63:
         _, _, shift, _, rn, rd = f
-        fields = "⟨" + ",".join(map(str, f)) + "⟩"
-        masks = f"((Bitfield.masks {fields}).get (by decide +kernel))"
         return ((rn,), lambda x: f"({x} >>> {shift})",
-                f"Scalar.lsrX _ {rn} {rd} {shift} {masks}.1 {masks}.2 "
-                "(by decide) (by decide +kernel) (by decide +kernel)")
+                f"Scalar.lsrX _ {rn} {rd} {shift} _ _ "
+                "(by decide) (by rfl) (by rfl)")
     raise LoopGap(i, f"unsupported scalar dependency {row.tag}")
 
 
