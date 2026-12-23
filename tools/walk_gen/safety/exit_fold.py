@@ -486,7 +486,8 @@ def _prove(plan):
         if two:
             lines += ["have hx : i < xs.length := by rw [len] at hi; omega",
                       "have hy : i < ys.length := by have := inp.same; omega",
-                      "rw [List.getElem_zip] at datum" + (" ⊢" if kind == "stop" else "")]
+                      "rw [List.getElem_zip] at datum" + (
+                          " ⊢" if kind == "stop" and re.search(r"\b[xy]\b", plan.found) else "")]
         else:
             lines += ["have hx : i < xs.length := by omega"]
         edge = "(by rw [len] at hi; exact hi)" if two else "hi"

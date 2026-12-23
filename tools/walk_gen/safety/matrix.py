@@ -31,29 +31,46 @@ def contract(text):
     return "search" if exit_spec.matches(text) else write_spec.form(text)
 
 
-def search_tactic(layout, name, search, model):
-    """Compare two list functions directly, then one element at a time."""
+def search_tactic(search, model):
+    """Compare the two list functions directly, then by recursion on the elements."""
     ex = "CertiFFI.Card.Entry.CallSafety.Exit"
-    two = len(search.arrays) == 2
-    step = (f"{model}, {ex}.first{'2' if two else ''}, List.findIdx_cons, "
-            "BitVec.slt_iff_toInt_lt, BitVec.sle_iff_toInt_le, BitVec.lt_def, BitVec.le_def")
-    lists = " ".join(a.name for a in search.arrays) + (" same" if two else "")
+    step = (f"{model}, {ex}.first{'2' if len(search.arrays) == 2 else ''}, List.findIdx_cons, "
+            f"{ex}.ofDiff, BitVec.slt_iff_toInt_lt, BitVec.sle_iff_toInt_le, "
+            "BitVec.lt_def, BitVec.le_def")
     whole = (f"{model}, List.findIdx?_eq_guard_findIdx_lt, List.idxOf, Option.guard, "
              "BitVec.add_comm, BitVec.xor_comm")
+    nil = f"first | rfl | (simp [{step}]; done)"
+    cons = f"""first
+          | (simp_all [{step}]; done)
+          | (simp_all [{step}] <;> grind)
+          | (simp_all [{step}] <;> split <;> simp_all <;> grind)"""
+    if len(search.arrays) == 2:
+        a, b = (x.name for x in search.arrays)
+        induct = f"""(induction {a} generalizing {b} with
+         | nil => cases {b} with
+           | nil => {nil}
+           | cons _ _ => cases same
+         | cons _ _ ih => cases {b} with
+           | nil => cases same
+           | cons _ _ =>
+             have same := Nat.succ.inj same
+             have ih := ih _ same
+             {cons.replace(chr(10), chr(10) + "   ")})"""
+    else:
+        a, = (x.name for x in search.arrays)
+        induct = f"""(induction {a} with
+         | nil => {nil}
+         | cons _ _ ih =>
+          {cons})"""
+    # The last alternative leaves the original equation for the author to read.
     return f"""
     by
       first
       | rfl
-      | (refine {ex}.induct{'2' if two else ''} ?_ ?_ {lists}
-         · first | rfl | simp [{model}]
-         · intros
-           first
-           | (simp_all [{step}]; done)
-           | (simp_all [{step}] <;> grind)
-           | (simp_all [{step}] <;> split <;> simp_all <;> grind))
+      | {induct}
       | (simp [{whole}]; done)
       | (simp [{whole}] <;> grind)
-      | simp [{whole}]
+      | skip
 """
 
 
@@ -73,6 +90,9 @@ def author(text, ns, attempt):
     if kind == "fixed" and attempt == 1:
         # Match the generated module's budget for simplifying the four full expressions.
         rendered += "set_option maxHeartbeats 2000000\n"
+    if kind == "search" and attempt == 1:
+        # The default proof offers lemmas for every kind of exit test.
+        rendered += "set_option linter.unusedSimpArgs false\n"
     rendered += text
     masked = typed_spec._headers(text).rstrip()
     require(re.search(rf"(?m)^[ \t]*layout[ \t]+{re.escape(layout)}[ \t]+from[ \t]+"
@@ -82,7 +102,7 @@ def author(text, ns, attempt):
         match = re.search(r"\bmodels\s+([A-Za-z_][A-Za-z_0-9.]*)$", masked)
         require(match, "pass 1 ends at models NAME without by")
         if kind == "search":
-            return rendered + search_tactic(layout, name, interfaces[name], match[1]), layout, name, arr
+            return rendered + search_tactic(interfaces[name], match[1]), layout, name, arr
         rules = match[1] + ", List.foldl_append, BitVec.xor_comm, BitVec.add_comm, BitVec.mul_comm"
         if kind == "overlap":
             store = "CertiFFI.Card.Entry.CallSafety.StoreLoop"

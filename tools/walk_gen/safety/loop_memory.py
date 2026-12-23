@@ -96,7 +96,8 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
     ix = f"some {row.fields[0]}" if off is None else "none"
     if rn == 31 and stack is None:
         raise Unsupported("SP base requires stackOK evidence")
-    hsp = f"({stack})" if rn == 31 else "(by intro h; contradiction)"
+    # Do not search the context here. It holds guards over long snapshot terms.
+    hsp = f"({stack})" if rn == 31 else "(fun h => absurd h (by decide))"
     width = "(by unfold Table.Width; decide)"
     al = "(Table.alignedByte _)" if size == 1 else f"(beq_iff_eq.mpr ({span}).aligned)"
     permission = f"({perm}).toWriteOK" if write else f"({perm})"

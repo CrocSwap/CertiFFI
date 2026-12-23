@@ -82,25 +82,11 @@ theorem outcome_search (hit : α → Bool) (xs : List α) :
   rw [outcome_index _ _ _ _ rfl, List.findIdx?_eq_guard_findIdx_lt, Option.guard]
   simp only [decide_eq_true_eq]
 
-/-- Compare two list functions one element at a time. -/
-theorem induct {f g : List α → β} (nil : f [] = g [])
-    (cons : ∀ x xs, f xs = g xs → f (x :: xs) = g (x :: xs)) (xs : List α) : f xs = g xs := by
-  induction xs with
-  | nil => exact nil
-  | cons x xs ih => exact cons x xs ih
-
-theorem induct2 {f g : List α → List α' → β} (nil : f [] [] = g [] [])
-    (cons : ∀ x y xs ys, xs.length = ys.length → f xs ys = g xs ys →
-      f (x :: xs) (y :: ys) = g (x :: xs) (y :: ys))
-    (xs : List α) (ys : List α') (same : xs.length = ys.length) : f xs ys = g xs ys := by
-  induction xs generalizing ys with
-  | nil => rw [List.length_eq_zero_iff.mp same.symm]; exact nil
-  | cons x xs ih =>
-    cases ys with
-    | nil => cases same
-    | cons y ys =>
-      have rest : xs.length = ys.length := Nat.succ.inj same
-      exact cons x y xs ys rest (ih ys rest)
+/-- The integer difference of two elements, as a machine word. -/
+theorem ofDiff {w v : Nat} (x y : BitVec w) :
+    BitVec.ofInt v ((x.toNat : Int) - (y.toNat : Int)) = BitVec.setWidth v x - BitVec.setWidth v y := by
+  rw [Int.sub_eq_add_neg, BitVec.ofInt_add, BitVec.ofInt_neg, BitVec.ofInt_natCast,
+    BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.ofNat_toNat, BitVec.sub_eq_add_neg]
 
 end Values
 

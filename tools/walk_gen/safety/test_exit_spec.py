@@ -5,7 +5,7 @@ import unittest
 
 from .exit_spec import interfaces, matches
 from .exit_witnesses import emit
-from .matrix import author
+from .matrix import author, summary
 from .test_exit_fold import countdown, find, plan, search
 
 HEAD = "layout Demo from image using AAPCS64\ncertify Demo.f "
@@ -62,9 +62,14 @@ class HeaderTests(unittest.TestCase):
     def test_default_proof(self):
         source, layout, name, array = author(HEAD + PAIR + TAIL, "Test", 1)
         self.assertEqual((layout, name, array), ("Demo", "f", True))
-        self.assertIn("Exit.induct2 ?_ ?_ a b same", source)
+        self.assertIn("(induction a generalizing b with", source)
         source = author(HEAD + PAIR + TAIL + " by\n  exact proof", "Test", 2)[0]
         self.assertTrue(source.endswith("exact proof"))
+
+    def test_summary(self):
+        text = summary(dict(status="pass", stage="complete", abi="search", layout="Demo", symbol="f"))
+        self.assertIn("empty input, an early exit and a full scan", text)
+        self.assertIn("one or two readable arrays", text)
 
     def test_examples(self):
         fn = SimpleNamespace(name="f", pc=0x210120, words=(0,) * 10, rows=(0,) * 10, widths=(1,) * 10)

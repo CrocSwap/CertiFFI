@@ -70,7 +70,8 @@ The checker leaves one goal about lists. For this function, from each of six com
 | --- | --- |
 | Arrays | One or two arrays of U8, U16, U32 or U elements, listed first. Two counted arrays name the same length register. An end pointer is given on the first array with `endAt`. The second array then says `sameLength a`, where `a` is the name of the first. Both arrays must be readable over the full length, even past the element where the loop stops. |
 | Scalars | Any scalar arguments follow the arrays. Declare their types as usual. The test and the result must not depend on register bits above the declared width. |
-| Result | `returns U32 @ x0` or `returns I32 @ x0` for the low 32 bits, `returns x0` for 64 bits. Both 32-bit names denote `BitVec 32`. Define the one you use. Use `BitVec.toInt` in your own lemmas to speak about a signed value. |
+| Result | `returns U32 @ x0` or `returns I32 @ x0` for the low 32 bits, `returns x0` for 64 bits. Both 32-bit names denote `BitVec 32`. Define the one you use. Use `BitVec.toInt` in the model to speak about a signed value, or `BitVec.ofInt 32` to return an integer such as `x.toNat - y.toNat`. |
+| Returned pointer | `returns ptr a @ x0` if the function returns the address of the element it found, or the end of array `a` if there is none. The model gives the position as a `Nat`, with the length for a missing value. `returns ptr a @ x0 or null` is the form with a null pointer. The model then gives an `Option Nat`. |
 
 A position with a sentinel for a missing value:
 
@@ -84,6 +85,15 @@ certify Demo.find32 (a : roArray U32 @ x0 length x1) (k : U32 @ x2)
   models find32
 ```
 
+A function like `memchr`:
+
+```lean
+def search (xs : List U8) (k : U8) : Option Nat := xs.findIdx? (· == k)
+certify Demo.find_byte (a : roArray U8 @ x0 length x1) (k : U8 @ x2)
+  returns ptr a @ x0 or null frame 0 keeps abi
+  models search
+```
+
 An end pointer and a second array of the same length:
 
 ```lean
@@ -95,7 +105,7 @@ certify Demo.equal (a : roArray U32 @ x0 endAt x1) (b : roArray U32 @ x2 sameLen
 
 The certificate states the exact number of steps as a function of the first index where the test holds. The examples run an empty input, an input that leaves at its second element and an input that is read to the end.
 
-The checker refuses, with the instruction and path: running totals next to the search, stores, more than one data test per visit, more than two exits, returned addresses, signed comparisons, tests that depend on the position, steps of more than one element and 32-bit counts. A post-indexed halfword load (LDRH with writeback) has no recorded step yet.
+The checker refuses, with the instruction and path: running totals next to the search, stores, more than one data test per visit, more than two exits, tests of the sign of a difference, tests that depend on the position, steps of more than one element and 32-bit counts. It also refuses a returned address that is neither the matching element nor the declared end or null. A post-indexed halfword load (LDRH with writeback) has no recorded step yet.
 
 ## Written arrays
 

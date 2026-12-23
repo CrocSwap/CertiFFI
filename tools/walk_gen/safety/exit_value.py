@@ -356,7 +356,7 @@ class Walk:
     def equation(self, name, machine, lemma, facts, rules, extra=None):
         prev = self.state
         out = [f"have {name} := (fun (g : Vector (BitVec 64) 31) (sp : BitVec 64) =>",
-               f"  ({lemma} : _ = {machine})) {prev}.g {prev}.sp"]
+               f"  show _ = {machine} from {lemma}) {prev}.g {prev}.sp"]
         out += [f"rw [{f}] at {name}" for f in dict.fromkeys(facts)]
         if rules:
             out.append(f"simp only [{', '.join(rules)}] at {name}")
