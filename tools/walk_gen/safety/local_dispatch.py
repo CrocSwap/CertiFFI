@@ -45,8 +45,6 @@ variable {E : Env}
 
 
 _PROVE = """
-def scalarValue (_x0 x1 : BitVec 64) : BitVec 64 := x1
-
 theorem prove (img : Image) (shape : Certify.MultiShape)
     (f : BitVec 64 → BitVec 64 → BitVec 64)
     (fit : shape = abi) (value : ∀ x0 x1, scalarValue x0 x1 = f x0 x1) :

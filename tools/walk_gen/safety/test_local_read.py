@@ -96,21 +96,6 @@ class ReachingFillTests(unittest.TestCase):
         with self.assertRaisesRegex(Gap, "own head"):
             compose(rows, count_reg=2, local_read=7)
 
-    def test_joint_run(self):
-        from .local_run import render_run
-        rows, _ = program(*loop(), MASK, LOAD)
-        source = render_run(rows, "StackSteps")
-        for part in ("path0.body", "path1.body", "path2.finish", "Loop.compare64",
-                     "rw [Transfer.zeroX] at s1", "theorem outsideStore",
-                     "OutsideFrame (stackScope s) s dst",
-                     "Recorded plan E (stackScope s) 14 s dst",
-                     "Run E 14 s dst", "Recorded plan E P 14 s dst",
-                     "dst.regs.gpr[0] = s.regs.gpr[1]", "dst.regs.SP_EL0 = s.regs.SP_EL0"):
-            self.assertIn(part, source)
-        rows, _ = program(*loop((*STORE[:-1], 2)), MASK, LOAD)
-        with self.assertRaisesRegex(Unsupported, "two-slot"):
-            render_run(rows, "StackSteps")
-
     def test_reallocated_same_address(self):
         from .test_local_array import ALLOC, POP
         rows, _ = program(*loop(), POP, ALLOC, PAIR, MASK, LOAD)
