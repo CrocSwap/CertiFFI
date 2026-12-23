@@ -38,6 +38,14 @@ theorem uxtw_lt (x : BitVec 64) (h : x.toNat < n) : (x.setWidth 32).toNat < n :=
   rw [BitVec.toNat_setWidth]
   exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) h
 
+/-- A narrow scalar argument and an explicit low-bit mask give the same list index. -/
+theorem low_index (x : BitVec w) (k : Nat) (hk : k ≤ w) :
+    (x.extractLsb' 0 k).toNat = (x &&& BitVec.ofNat w (2^k - 1)).toNat := by
+  have le : 2^k ≤ (2:Nat)^w := Nat.pow_le_pow_right (by decide) hk
+  have pos : 0 < (2:Nat)^k := Nat.two_pow_pos k
+  rw [BitVec.extractLsb'_toNat, Nat.shiftRight_zero, BitVec.toNat_and, BitVec.toNat_ofNat,
+    Nat.mod_eq_of_lt (by omega : 2^k - 1 < 2^w), Nat.and_two_pow_sub_one_eq_mod]
+
 theorem shift_addr (base x : BitVec 64) (sh : Nat) :
     base + (x <<< sh) = addr base (2^sh) x.toNat := by
   unfold addr
@@ -46,11 +54,13 @@ theorem shift_addr (base x : BitVec 64) (sh : Nat) :
   rw [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq, Nat.mul_comm, BitVec.toNat_ofNat]
 
 private theorem append_addr (base : BitVec 64) (x : BitVec 32) (sh : Nat) :
-    base + (x ++ 0#sh).setWidth 64 = addr base (2^sh) x.toNat := by
+    base + (BitVec.append x (0#sh)).setWidth 64 = addr base (2^sh) x.toNat := by
   unfold addr
   apply congrArg (base + ·)
   apply BitVec.eq_of_toNat_eq
-  simp only [BitVec.toNat_setWidth, BitVec.toNat_append, Nat.zero_mod, Nat.or_zero,
+  have app : (BitVec.append x (0#sh)).toNat = (x.toNat <<< sh) ||| (0#sh).toNat :=
+    BitVec.toNat_append x (0#sh)
+  simp only [BitVec.toNat_setWidth, app, Nat.zero_mod, Nat.or_zero,
     Nat.shiftLeft_eq, BitVec.toNat_ofNat, Nat.mul_comm]
 
 theorem uxtw_addr (base x : BitVec 64) (sh : Nat) (hs : sh ≤ 3) :
@@ -89,7 +99,8 @@ theorem Input.span {s : State} {base : BitVec 64} {size extent i : Nat}
     exact Nat.mul_le_mul_left _ hi
   apply whole.narrow _ fit rfl
   have low := inp.low
-  rw [addr, BitVec.toNat_add, BitVec.toNat_ofNat,
+  change (base + BitVec.ofNat 64 (size * i)).toNat % size = 0
+  rw [BitVec.toNat_add, BitVec.toNat_ofNat,
     Nat.mod_eq_of_lt (by omega : size * i < 2^64),
     Nat.mod_eq_of_lt (by omega : base.toNat + size * i < 2^64),
     Nat.add_mul_mod_self_left, inp.aligned]

@@ -135,6 +135,29 @@ class MapTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan(ops, XOR)
 
+    def test_bound_is_the_setup_value(self):
+        abi = shape("wo", 8, Operand(1, "scalar", 8, 1), Operand(2, "scalar", 64, 3))
+        body = [("cbz", 1, 4, 3), ("subsImm", 1, 3, 3, 1, 0),
+                ("strbPost", 1, 0, 1), ("condBranch", -2, 1), ("ret", 30)]
+        self.refuse(body, abi, "loop bound disagrees with length x2")
+        # X3 as a temporary is fine if the setup copies X2 into it.
+        copy_bound = ("orr", 1, 0, 2, 0, 31, 3)
+        self.assertEqual(plan([copy_bound, *body], abi).program.skeleton.counter, 3)
+        self.refuse(body, replace(abi, end=True), "loop bound disagrees with endAt x2")
+
+    def test_end_pointer_counts_bytes(self):
+        for size in (4, 8):
+            abi = shape("wo", size * 8, Operand(1, "scalar", size * 8, 1), end=True)
+            store = ("strPost", int(size == 8), size, 0, 1)
+            # A byte countdown by one makes too many stores for a wide element.
+            ops = [("subShift", 1, 0, 0, 0, 2, 3), ("cbz", 1, 4, 3),
+                   ("subsImm", 1, 3, 3, 1, 0), store, ("condBranch", -2, 1), ("ret", 30)]
+            self.refuse(ops, abi, "endAt requires a byte step equal to the element size")
+            # Comparing the store cursor to the end covers the same span exactly.
+            ops = [compare(2, 0), ("condBranch", 4, 0), store, compare(2, 0),
+                   ("condBranch", -2, 1), ("ret", 30)]
+            self.assertEqual(plan(ops, abi).program.skeleton.step, size)
+
     def test_header_must_fit_the_loop(self):
         self.refuse(xor(), shape("wo", 8, source(1, 8, 1)), "declare it rwArray")
         self.refuse(xor(), shape("rw", 8, source(1, 8, 0), dst=1), "store into the source array at X0")

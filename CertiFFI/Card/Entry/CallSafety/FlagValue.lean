@@ -151,25 +151,6 @@ theorem setBit (wide : Bool) (cond fl : BitVec 4) :
   · rw [selectX]
     cases condHolds cond fl <;> rfl
 
-/-- CSET NE supplies one only while the tested countdown is positive. -/
-theorem nonzeroUnit (wide : Bool) (x : BitVec 64) (positive : 0 < x.toNat) :
-    choose wide true false 0#4 (arithmetic true x 0#64) 0#64 0#64 = 1#64 := by
-  have ne : x ≠ 0#64 := by
-    intro h
-    rw [h] at positive
-    exact Nat.lt_irrefl 0 positive
-  rw [setBit, eq64, beq_false_of_ne ne]
-  rfl
-
-/-- B.HI after comparing the old count with one tests for another visit. -/
-theorem moreThanOne {i n : Nat} (x : BitVec 64) (count : x.toNat = n - i) :
-    condHolds 8#4 (arithmetic true x 1#64) = decide (i + 1 < n) := by
-  rw [hi64]
-  apply Bool.eq_iff_iff.mpr
-  rw [decide_eq_true_eq, decide_eq_true_eq, BitVec.lt_def, count]
-  change 1 < n - i ↔ _
-  omega
-
 theorem logicalZero {w : Nat} (a : BitVec w) :
     condHolds 0#4 (logical a) = (a == 0) := by
   -- Expose Z directly so no equation lemma for the flag packer is generated.

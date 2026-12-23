@@ -63,7 +63,7 @@ A valid header alone does not guarantee that the instructions are supported. Com
 ## Fixed read-only tables
 
 Use `roTable` for straight-line lookups in a caller-supplied list. The number
-after `fixed` counts elements and takes no register. Put all tables first,
+after `fixed` is a positive element count and takes no register. Put all tables first,
 followed by scalar arguments. The model receives them in that order. Give
 each input a distinct register in X0 through X7. Return a word or the low
 32 bits in X0 through X17.
@@ -71,6 +71,14 @@ each input a distinct register in X0 through X7. Return a word or the low
 Each table must start at an address aligned to its element width and end
 at or below 2^55. The caller supplies a readable span for the full table.
 Tables may overlap if the values agree on shared bytes.
+
+Before starting Lean, the checker reports how many bytes it will check and
+how many 4 KiB pages it will use for the concrete witness. For example, a
+4,097-byte table needs two pages. The witness packs tables at eight-byte
+boundaries in one contiguous region below 2^48, clear of the code and return
+address. The byte count excludes padding between tables. The page count
+includes it. If no such region fits, generation stops. This placement applies
+only to the witness. The certificate uses the caller's readable spans above.
 
 ### Hex digit
 
@@ -272,7 +280,16 @@ The checker leaves one goal about lists. For this function, from each of six com
 
 **Readable to full length even past the exit.** The search stops at the first match. The caller must still provide the full readable span of each array. Those spans can overlap. A caller that passes a length larger than the memory it owns, relying on an early match, is not covered. For example, `memchr(p, c, SIZE_MAX)` on a terminated string is outside the contract. Pass the real length, or a shorter one that is known to contain the match.
 
-A position with a sentinel for a missing value:
+For each of the next three examples, start a new author file with these lines.
+
+```lean
+abbrev U := BitVec 64
+abbrev U8 := BitVec 8
+abbrev U32 := BitVec 32
+layout Demo from image using AAPCS64
+```
+
+This example returns an index and uses a sentinel for a missing value.
 
 ```lean
 def find32 (xs : List U32) (k : U32) : U :=
@@ -284,7 +301,7 @@ certify Demo.find32 (a : roArray U32 @ x0 length x1) (k : U32 @ x2)
   models find32
 ```
 
-A function like `memchr`:
+This example returns a pointer or null, like `memchr`.
 
 ```lean
 def search (xs : List U8) (k : U8) : Option Nat := xs.findIdx? (· == k)
@@ -293,7 +310,7 @@ certify Demo.find_byte (a : roArray U8 @ x0 length x1) (k : U8 @ x2)
   models search
 ```
 
-An end pointer and a second array of the same length:
+This example uses an end pointer and a second array of the same length.
 
 ```lean
 def equal (xs ys : List U32) : U32 := if xs = ys then 1 else 0
@@ -594,7 +611,7 @@ The equality behind the last step is `(x + 15) &&& 18446744073709551600 = BitVec
 
 For a scalar result, the declared bits of the result register hold the model's value. A `ptr` result returns the original destination pointer, or for a search the address of the matching element. An unsuccessful search returns the end pointer or null, as declared. A `void` result places no model value in a register.
 
-The run preserves SP, X18 through X30 and every other promised register. It reads data only inside the declared arrays. Stores can target only the declared destination. At return, the destination holds the model's output. In the untagged EL0 byte view, every byte outside that destination is unchanged. With no destination the whole view is unchanged. The array guarantee covers every length that meets the assumptions.
+The run preserves SP, X18 through X30 and every other promised register. It reads data only inside the declared arrays or fixed tables. Stores can target only the declared destination. At return, the destination holds the model's output. In the untagged EL0 byte view, every byte outside that destination is unchanged. With no destination the whole view is unchanged. The array guarantee covers every length that meets the assumptions.
 
 The pass message names three conditions on the loaded code.
 

@@ -37,6 +37,8 @@ class Skeleton:
     step: int
     bound: int | None
     trips: str
+    # Setup distance to the loop bound, before division by the absolute step.
+    distance: tuple[int, tuple[tuple[int, int], ...]]
     cursors: tuple[Cursor, ...]
     comparison: int
     rotated: bool
@@ -349,7 +351,7 @@ def discover(rows, entry=0):
     if early:
         obligations.append("trip expression is an upper bound until the early exit is excluded")
     return Skeleton(head, tuple(sorted({path[-1] for path in paths})), guard, bypass,
-                    test, done, early, kind, r, steps[r], bound, trips,
+                    test, done, early, kind, r, steps[r], bound, trips, length,
                     tuple(cursors[k] for k in sorted(cursors)), cmp,
                     any(k < head for path in paths for k in path), setup, paths,
                     tuple(obligations))

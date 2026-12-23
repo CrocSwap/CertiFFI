@@ -58,9 +58,9 @@ class MemoryTests(unittest.TestCase):
             self.assertIn(part, text)
 
     def test_reject_inapplicable_forms(self):
-        for row in (op("ldrbReg", 3, 2, 0, 4, 5), op("ldrU", 1, 3, 31, 6),
+        for row in (op("ldrbReg", 3, 1, 0, 4, 5), op("ldrU", 1, 3, 31, 6),
                     op("strPost", 0, 4, 3, 3), op("ldrbReg", 31, 3, 0, 4, 5),
-                    op("ldrbReg", 7, 3, 1, 4, 5), op("movz", 1, 0, 1, 3)):
+                    op("ldrbReg", 7, 0, 1, 4, 5), op("movz", 1, 0, 1, 3)):
             with self.subTest(row=row), self.assertRaises(ValueError):
                 effective(row, "pre")
 
@@ -85,9 +85,13 @@ class MemoryTests(unittest.TestCase):
                         continue
                     row = decode("test", 0, word, ENCODINGS)
                     with self.subTest(tag=row.tag, opt=opt, scale=scale):
-                        if (opt, scale) == (3, 0):
+                        if row.tag == "ldrbReg" or (opt, scale) == (3, 0):
                             program = compose((row, ret))
                             self.assertEqual(program.blocks[0].steps[0].rule, "loop_memory.step")
+                            if (opt, scale) != (3, 0):
+                                proof = program.render(program.paths[0])
+                                self.assertIn("stepIndexedLoadTimed", proof)
+                                self.assertIn(f"regOffsetG 2 {opt} 0", proof)
                         else:
                             with self.assertRaises(Gap) as ctx:
                                 compose((row, ret))

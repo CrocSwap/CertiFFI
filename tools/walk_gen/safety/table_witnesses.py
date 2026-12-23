@@ -2,19 +2,14 @@
 """One concrete run with all table contents derived from the linked page bytes."""
 from ..encodings import require
 from .linked import _ident
+from .table_spec import footprint
 from .witnesses import VA_LIMIT, _entry, _free_word, _image, _payload
 
 
 def _locations(sites, tables):
     """Pack the tables into one read-only run of pages, outside text and RET."""
     stop = _free_word(sites, 0x3000)
-    offsets = []
-    size = 0
-    for table in tables:
-        size = (size + 7) // 8 * 8
-        offsets.append(size)
-        size += table.size * table.extent
-    pages = (size + 4095) // 4096
+    offsets, _, pages = footprint(tables)
     first = 1
     for used in sorted({pc // 4096 for pc in [*sites, stop]}):
         if first + pages <= used:
