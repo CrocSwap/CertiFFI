@@ -11,23 +11,24 @@ class Costs:
     word: int
     count: int | None
     first: int
-    length: int
+    length: int | None
     back: int
     last: int
     skip: int | None
 
     @property
     def total(self):
-        if self.count is None:
+        if self.count is None or self.length is None:
             raise ValueError("symbolic duration")
         if self.count == 0:
             return self.skip
         return self.first + (self.count-1)*(self.length+self.back) + self.length + self.last
 
 
-def costs(rows, loop, *, child_steps):
+def costs(rows, loop, *, child_steps, counted=False):
     """Count from caller entry through fall-through. A child cost includes
-    BL and RET. Prior loops require a separate composition.
+    BL and RET. Prior loops require a separate composition. In counted
+    mode, the loop child supplies its own duration at each visit.
     """
     if loop.guard is None and (loop.count is None or loop.count <= 0):
         raise LoopGap(loop.head, "expected a positive constant count")
@@ -39,7 +40,11 @@ def costs(rows, loop, *, child_steps):
     calls = [i for i, r in enumerate(rows[:loop.latch]) if r.flow == "call"]
     if [i for i in calls if i >= loop.head] != [site]:
         raise LoopGap(site, "stale call index", "contradiction")
+    if counted and loop.guard is not None:
+        raise LoopGap(loop.guard, "guarded loop with variable child duration")
     for i in calls:
+        if i == site and counted:
+            continue
         n = child_steps.get(i)
         if type(n) is not int or n < 2:
             raise LoopGap(i, "need child cost including BL and RET", "missing evidence")
@@ -56,7 +61,8 @@ def costs(rows, loop, *, child_steps):
     first = site + sum(child_steps[i]-1 for i in calls if i < site)
     last = loop.latch - site
     skip = None if loop.guard is None else first - site + loop.guard + 1
-    return Costs(site, loop.count, first, child_steps[site], last+site-loop.head, last, skip)
+    length = None if counted else child_steps[site]
+    return Costs(site, loop.count, first, length, last+site-loop.head, last, skip)
 
 
 def _expr(x):
@@ -73,7 +79,7 @@ def _proof(x):
 
 def emit_join(rows, loop, *, child_steps, preserves, name, value, memory, facts,
               row, values, active, pre, post, result, start, invoke, again, leave,
-              count=None, skip=None, plan="plan", env="E", scope="P", entry="s", context="ctx"):
+              count=None, skip=None, counted=False, plan="plan", env="E", scope="P", entry="s", context="ctx"):
     """Emit a local tactic fragment under an open CallSafety namespace.
 
     value : Acc → Nat → Prop and memory : State → Acc → Prop connect the value
@@ -83,19 +89,27 @@ def emit_join(rows, loop, *, child_steps, preserves, name, value, memory, facts,
     hLoop, p and log. The tails also bind src, dst, out and visit. A guarded
     loop requires skip (tactics binding hZero) and a symbolic count requires
     count (Lean expression). The positive arm then binds hPositive.
+    In counted mode post is the relational postcondition indexed by i
+    and child length n. The three noninitial tactics bind spent and both
+    tails also bind n, which excludes the link step.
     """
     if not name.isidentifier():
         raise ValueError("invalid join name")
-    c = costs(rows, loop, child_steps=child_steps)
+    c = costs(rows, loop, child_steps=child_steps, counted=counted)
     if loop not in infer_loops(rows, preserves=preserves):
         raise LoopGap(loop.head, "stale recurrence", "contradiction")
     d = name + "Schedule"
     bindings = [
         ("plan", plan), ("E", env), ("scope", scope), ("entry", entry), ("row", row),
         ("base", context), ("values", values), ("active", active), ("pre", pre),
-        ("post", post), ("result", result),
+        ("relation" if counted else "post", post), ("result", result),
     ]
     fields = "\n".join(f"    {k} := {_expr(v)}" for k, v in bindings)
+    api = "LoopCounted" if counted else "LoopVisit"
+    params = "i hi spent t u hLoop" if counted else "i hi t u hLoop"
+    tail = params + (" n" if counted else "") + " src dst out visit"
+    if not counted:
+        fields += f"\n    length := {c.length}"
     site = """      let p := hLoop.reached
       have log := hLoop.log"""
     if (c.count is None) != (count is not None):
@@ -105,7 +119,7 @@ def emit_join(rows, loop, *, child_steps, preserves, name, value, memory, facts,
         if skip is not None:
             raise ValueError("unguarded loop has no bypass")
         goal = f"{d}.Done"
-        intro = f"    refine LoopVisit.join {d} (by rw [{name}Count]; decide) ⟨?_, ?_, ?_, ?_⟩"
+        intro = f"    refine {api}.join {d} (by rw [{name}Count]; decide) ⟨?_, ?_, ?_, ?_⟩"
     else:
         goal = f"{d}.Guarded {c.skip}"
         intro = f"""    refine LoopVisit.guarded {d} {c.skip} ?_ ?_
@@ -115,11 +129,10 @@ def emit_join(rows, loop, *, child_steps, preserves, name, value, memory, facts,
     refine ⟨?_, ?_, ?_, ?_⟩"""
     return f"""  let {name}Inv := fun i t u =>
     {_expr(facts)} i t u ∧ ∃ acc, {_expr(memory)} u acc ∧ {_expr(value)} acc i
-  let {d} : LoopVisit.Schedule := {{
+  let {d} : {api}.Schedule := {{
 {fields}
     inv := {name}Inv
     first := {c.first}
-    length := {c.length}
     back := {c.back}
     last := {c.last}
     finish := {_expr(context)}.locate {_expr(row)}.caller + {4*loop.exit}#64
@@ -130,13 +143,13 @@ def emit_join(rows, loop, *, child_steps, preserves, name, value, memory, facts,
 {intro}
     ·
 {_proof(start)}
-    · intro i hi t u hLoop
+    · intro {params}
 {site}
 {_proof(invoke)}
-    · intro i hi t u hLoop src dst out visit
+    · intro {tail}
 {site}
 {_proof(again)}
-    · intro i hi t u hLoop src dst out visit
+    · intro {tail}
 {site}
 {_proof(leave)}
 """
