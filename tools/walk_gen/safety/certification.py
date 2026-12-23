@@ -269,6 +269,8 @@ def value_modules(namespace, layout, fn, abi, program):
                    ("ValueJoin", "FlagValue", "LoopScalar", "LoopBitfield"))
     if si.array:
         imports.append("CertiFFI.Card.Walk.Uxtx")
+    if value_trace.signed(segments):
+        imports.append("CertiFFI.Card.Entry.CallSafety.ValueSigned")
     image = module(imports, section(f"{namespace}.{layout}.{fn.name}", "\n".join(blocks)))
     return {"Paths": paths, "Image": image}
 

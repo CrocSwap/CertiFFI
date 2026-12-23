@@ -5,6 +5,7 @@ from textwrap import indent
 from . import array_fold, flag_value, loop_memory, scalar
 from .compose import Gap
 from .transfer import writes
+from .value_trace import SIGNED_FORM, SIGNED_LT, signed
 from .value_visit import product
 
 
@@ -31,20 +32,32 @@ def compare(i, row, prev, nxt):
   exact project {g}"""
 
 
-def finish(names, loads):
+def finish(names, loads, order=False):
     # First project the written register, then expand only the selected arm.
     facts = ", ".join([*names, *loads, "BitVec.toNat_ofNat", "BitVec.toNat_add",
                        "BitVec.toNat_sub", "BitVec.toNat_ushiftRight", "Nat.shiftRight_eq_div_pow"])
-    return f"(repeat' split) <;> (try simp [{facts}]) <;> omega"
+    # A selected arm can depend on a signed test, which omega reads after a split.
+    signs = f" <;> (try simp only [{SIGNED_FORM}] at *)" if order else ""
+    return f"(repeat' split) <;> (try simp [{facts}]){signs} <;> omega"
 
 
 def comparison(bits, code, g, fl, source, test, simp, tail):
-    if code not in (2, 3, 8, 9):
-        raise ValueError("unsupported unsigned register comparison")
-    invert = code in (2, 9)
+    if code not in (2, 3, 8, 9, 10, 11, 12, 13):
+        raise ValueError("unsupported register comparison")
+    invert = code in (2, 9, 10, 13)
     result = f"decide {test}"
     if invert:
         result = f"!decide {test}"
+    if code >= 10:
+        # Each operand is the register interpretation at the comparison.
+        rule = ("ge", "lt", "gt", "le")[code - 10]
+        return f"""have pred{g} : condHolds {code}#4 ({fl}.fl.getD 0#4) = ({result}) := by
+  change condHolds {code}#4 ({source[1]}.fl.getD 0#4) = _
+  rw [fl{source[0]}]
+  refine CertiFFI.Card.Entry.CallSafety.ValueSigned.{rule} ({'.inr' if bits == 64 else '.inl'} rfl) ?_ ?_ <;>
+    (simp [{simp}, BitVec.setWidth_setWidth_of_le _ (by decide : 32 ≤ 64), BitVec.toNat_add, BitVec.toNat_sub,
+      BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow] <;>
+      {tail})"""
     lemma = ("hs" if code < 8 else "hi") + str(bits)
     return f"""have pred{g} : condHolds {code}#4 ({fl}.fl.getD 0#4) = ({result}) := by
   change condHolds {code}#4 ({source[1]}.fl.getD 0#4) = _
@@ -69,6 +82,7 @@ def segment(si, s):
     pre = f"(Head s {si.args} {si.state})" if body else "(atSnap s (initial s))"
     left = f"(site img {sk.head if body else 0})"
     guards = {t.word: t for t in s.tests}
+    order = signed(em.plan)
     for test in s.tests:
         params += f" (g{test.word} : {'' if test.taken else '¬'}{em.term(test.predicate)})"
     if path.returns:
@@ -93,6 +107,11 @@ def segment(si, s):
         lines += ["have small := inp.low"]
         if not body:
             names.append("inp.len")
+    for test in s.tests:
+        if test.predicate.op == SIGNED_LT:
+            # The linear form of a signed decision, for index and range arithmetic.
+            lines += [f"have order{test.word} := g{test.word}",
+                      f"simp only [{SIGNED_FORM}] at order{test.word}"]
     prev = "t"
     written = set()
     data = {i: x for i, _, x in s.writes}
@@ -143,7 +162,7 @@ have perm{i} : ReadOK s {prev}.V ({addr}) {size} d{i} := by
             cond = f[2] if tag != "condBranch" else f[1]
             pred = data[i].args[0] if tag != "condBranch" else guards[i].predicate
             lines.append(comparison(32 << p.rows[flags[0]].fields[0], cond, i, prev,
-                                    flags, em.term(pred), simp, finish(names, args)))
+                                    flags, em.term(pred), simp, finish(names, args, order)))
             if tag != "condBranch":
                 names.append(f"pred{i}")
                 if "FlagValue.selectX" not in names:
@@ -179,7 +198,7 @@ have perm{i} : ReadOK s {prev}.V ({addr}) {size} d{i} := by
         lines += [f"""have val{r} : {prev}.g[{r}].toNat = {em.term(s.get(r))} := by
   simp [{simp}, BitVec.toNat_ofNat, BitVec.toNat_add, BitVec.toNat_sub,
     BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow] <;>
-    {finish(names, args)}"""]
+    {finish(names, args, order)}"""]
     if path.returns:
         lines += [f"""have emptyLog : Recorded plan E {si.scope} 0 u u :=
   ⟨SysRun.refl E u,fun _ k => ⟨[],[k],[],.nil _ _,rfl,fun _ mem => by cases mem⟩⟩

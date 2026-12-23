@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Propose structural bounds. Lean must check entry and every successor."""
-from .value_trace import var, lit
+from .value_trace import SIGNED_FORM, signed, var, lit
 
 
 def parts(x):
@@ -50,10 +50,11 @@ def emit(em):
     pat = "(" + ", ".join(ns) + ")"
     unpack = ("  rcases v with ⟨" + ", ".join(ns) + "⟩\n") if len(ns) > 1 else ""
     bounds = " ∧ ".join(candidates(em)) or "True"
+    order = f" <;> (try simp only [{SIGNED_FORM}] at *)" if signed(em.plan) else ""
     def checked(h):
         return f"""  simp only [{h}, bound] at *
   repeat' split at e
-  all_goals cases e <;> (try dsimp only) <;> omega"""
+  all_goals cases e <;> (try dsimp only){order} <;> omega"""
     return f"""
 def bound {binders} (v : Values) : Prop :=
   let {pat} := v
@@ -79,6 +80,7 @@ def safety(em):
     values = " ".join(ns)
     args = " ".join(n for n, _ in em.inputs)
     result = []
+    order = f"((try simp only [{SIGNED_FORM}] at *) <;> omega)" if signed(em.plan) else "omega"
     seen = set()
     for s in em.plan.body:
         path = em.program.paths[s.index]
@@ -105,5 +107,5 @@ def safety(em):
     {goal} := by
   simp only [bound] at h
   repeat' split
-  all_goals omega""")
+  all_goals {order}""")
     return "\n\n".join(result)
