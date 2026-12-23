@@ -89,7 +89,7 @@ def emit_join(rows, loop, *, child_steps, preserves, name, value, memory, facts,
     hLoop, p and log. The tails also bind src, dst, out and visit. A guarded
     loop requires skip (tactics binding hZero) and a symbolic count requires
     count (Lean expression). The positive arm then binds hPositive.
-    In counted mode post is the relational postcondition indexed by i
+    In counted mode post is the relational postcondition indexed by i, the live pre-link state u,
     and child length n. The three noninitial tactics bind spent and both
     tails also bind n, which excludes the link step.
     """
