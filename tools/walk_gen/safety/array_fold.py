@@ -13,6 +13,7 @@ from .transfer import writes_flags
 from .loop_paths import zero_registers
 from .loop_join import Arm, Split, select
 from .loop_memory import access, effective
+from .loop_stop import REVERSED_ORDER
 from .record_spec import RecordInterface
 from .scalar import operation
 from .terminal import emit_exit
@@ -166,9 +167,12 @@ def _propagate(p, path, start, view, comparisons):
                 g[f[1] if t == "addsImm" else f[-1]] = Value(operation(i, r, "g", values)[0])
         elif t == "condBranch":
             zero = path.kind in ("skip", "exit")
-            _need(p, i, flags in ("remaining", "equal", "ordered") and
-                  (f[-1] in (0, 1) or flags == "ordered" and f[-1] in (2, 3)) and
-                  (edges[i] == r.targets[0]) == (zero != bool(f[-1] & 1)),
+            tag = f[-1]
+            canonical = REVERSED_ORDER.get(tag, tag)
+            _need(p, i, flags in ("remaining", "equal", "ordered", "reversed") and
+                  (tag in (0, 1) or flags == "ordered" and tag in (2, 3)
+                   or flags == "reversed" and tag in REVERSED_ORDER) and
+                  (edges[i] == r.targets[0]) == (zero != bool(canonical & 1)),
                   "unproved loop continuation test")
         elif t == "subsShift" and f[:2] == (0, 0) and f[3] == 0 and f[-1] == 31:
             other = f[4] if f[2] == view.selector else f[2]
@@ -189,7 +193,7 @@ def _propagate(p, path, start, view, comparisons):
             comparisons[path.words, i] = (f[4], f[2]) if limit_on_right else (f[2], f[4])
             ordered = (p.skeleton.kind == "pointer-end" and g.get(f[2]) == "limit" or
                        p.skeleton.kind == "count-up" and g.get(f[2]) == "length")
-            flags = "ordered" if ordered else "equal"
+            flags = "ordered" if ordered else "reversed" if p.skeleton.kind == "pointer-end" else "equal"
         elif t == "addShift" and f[:2] == (1, 0) and 1 << f[3] == width and g.get(f[4]) == "pointer":
             _need(p, i, g.get(f[2]) == "length",
                   "expected end of the declared word span")
@@ -510,6 +514,16 @@ def _control(plan, body, simp):
             f"  have := s.regs.gpr[{plan.interface.length}].isLt", "  have := inp.len", "  omega"]
 
 
+def _flag_test(tag, rule):
+    """Test the decoded condition using the original CMP operand order."""
+    if tag == 8:
+        return rule
+    if tag == 9:
+        return f"Loop.lsOfHigher ({rule})"
+    flag = ("eqFlag", "neFlag", "hsFlag", "loFlag")[tag]
+    return f"Loop.{flag} ({rule})"
+
+
 def _compare(plan, cmp, kind, prev, j, tag, taken, registers=None):
     """Resolve the actual flag producer, even across intervening writes."""
     src, f, simp = cmp
@@ -518,7 +532,7 @@ def _compare(plan, cmp, kind, prev, j, tag, taken, registers=None):
     sk = plan.program.skeleton
     counter, limit = registers or (sk.counter, sk.bound)
     rm, rn = f[2], f[4]
-    flag = ("eqFlag", "neFlag", "hsFlag", "loFlag")[tag]
+    canonical = REVERSED_ORDER.get(tag, tag)
     guard = f"have guard{j} : ∃ fl, {prev}.fl = some fl ∧ condHolds {tag}#4 fl = {taken} := by"
     proof = [guard,
              f"  refine ⟨(AddSubShift.result true true ⟨1,0,{rm},0,{rn},31⟩ (KitL1.onGpr {src}.g)).2, rfl, ?_⟩"]
@@ -548,17 +562,19 @@ def _compare(plan, cmp, kind, prev, j, tag, taken, registers=None):
               f"    {last}"]
     cmp_rule = "cmpZero"
     extra = ""
-    if tag in (2, 3):
-        cmp_rule, extra = "cmpOrdered", " ordered"
-        proof += [f"  have ordered : {src}.g[{rn}].toNat ≤ {src}.g[{rm}].toNat := by",
+    if canonical in (2, 3):
+        cmp_rule = "cmpHigher" if tag in REVERSED_ORDER else "cmpOrdered"
+        extra = " ordered"
+        proof += [f"  have ordered : {src}.g[{counter}].toNat ≤ {src}.g[{limit}].toNat := by",
                   "    rw [now, limit]"]
         if sk.kind == "pointer-end":
             proof.append(f"    exact Loop.cursorLe {root} {a.width} (i := {index}) (by omega) inp.low")
         else:
             proof += ["    rw [BitVec.toNat_ofNat, inp.len]", "    exact Nat.le_trans (Nat.mod_le _ _) (by omega)"]
     eq = f"({src}.g[{rn}] == {src}.g[{rm}])"
-    proof += [f"  have test := Loop.{flag} (Loop.{cmp_rule} {src}.g {rm} {rn} (by decide) (by decide){extra})",
-              f"  change _ = {'!' if tag & 1 else ''}{eq} at test",
+    rule = f"Loop.{cmp_rule} {src}.g {rm} {rn} (by decide) (by decide){extra}"
+    proof += [f"  have test := {_flag_test(tag, rule)}",
+              f"  change _ = {'!' if canonical & 1 else ''}{eq} at test",
               "  rw [test, now, limit]",
               f"  have comparison : ({cursor} == {bound}) = ({index} == xs.length) := by"]
     if reach:

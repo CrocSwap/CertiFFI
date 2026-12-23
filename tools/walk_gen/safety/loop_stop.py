@@ -7,6 +7,19 @@ reaching operands, the branch decision and the memory extent at every visit.
 from dataclasses import dataclass
 
 
+# For register bounds, CMP end, cursor with HI/LS denotes the same
+# unsigned comparison as CMP cursor, end with LO/HS. Keep CMP immediates
+# (notably the old-count HI test) and the decoded register order intact.
+REVERSED_ORDER = {8: 3, 9: 2}
+
+
+def cursor_order(condition, left, right):
+    """Orient an unsigned register comparison for induction analysis only."""
+    if right is not None and condition in REVERSED_ORDER:
+        return REVERSED_ORDER[condition], right, left
+    return condition, left, right
+
+
 @dataclass(frozen=True)
 class Guard:
     width: int

@@ -9,9 +9,10 @@ import re
 from textwrap import indent
 
 from . import flag_value, loop_condition
-from .array_fold import _update
+from .array_fold import _flag_test, _update
 from .loop_join import Arm, emit as join
 from .loop_memory import access, effective
+from .loop_stop import REVERSED_ORDER
 from .map_plan import (_advanced, _array, _atom, _entry, _loaded, _tests, _transfer, _visiting,
                        analyze)
 from .map_value import low
@@ -351,14 +352,14 @@ class _Walk:
         i = _tests(p, self.path)[j]
         src, names, state = self.before[i]
         f, tag, step = p.rows[i].fields, row.fields[-1], abs(p.skeleton.step)
-        if tag == 8:
+        if tag == 8 and p.rows[i].tag == "subsImm":
             operand = self.remaining(i)
             self.add(f"have guard{j} : ∃ fl, {prev}.fl = some fl ∧ condHolds 8#4 fl = {truth} := by",
                      f"  refine ⟨FlagValue.arithmetic true {operand} 1#64, rfl, ?_⟩",
                      f"  rw [FlagValue.moreThanOne (i := i) (n := xs.count) _ count{i}]",
                      "  simp [hi]")
             return
-        flag = ("eqFlag", "neFlag", "hsFlag", "loFlag")[tag]
+        canonical = REVERSED_ORDER.get(tag, tag)
         g = f"{src}.g"
         self.add(f"have guard{j} : ∃ fl, {prev}.fl = some fl ∧ condHolds {tag}#4 fl = {truth} := by")
         mark = len(self.lines)
@@ -379,23 +380,27 @@ class _Walk:
             self.read(rm, f"right{j}", src, names, state)
             terms = state[rn].raw, state[rm].raw
             rule = f"Loop.cmpZero {g} {rm} {rn} (by decide) (by decide)"
-            if tag in (2, 3):
+            if canonical in (2, 3):
+                cursor, end = (rn, f"left{j}", terms[0]), (rm, f"right{j}", terms[1])
+                if tag in REVERSED_ORDER:
+                    cursor, end = end, cursor
                 index = "(i+1)" if self.body else "0"
                 pointer = p.skeleton.kind == "pointer-end"
                 root, size = "(dest s)" if pointer else "0#64", step
                 now = f"{root} + BitVec.ofNat 64 ({size} * {index})"
                 limit = f"{root} + BitVec.ofNat 64 ({size} * {self.count})"
-                self.add(f"have now : {g}[{rn}] = {now} := left{j}.trans {self.ring(terms[0], now)}",
-                         f"have limit : {right} = {root} + BitVec.ofNat 64 ({size} * xs.count) := by",
-                         f"  rw [right{j}, total]; exact {self.ring(terms[1], limit)}",
-                         f"have ordered : {g}[{rn}].toNat ≤ {right}.toNat := by", "  rw [now, limit]",
+                self.add(f"have now : {g}[{cursor[0]}] = {now} := {cursor[1]}.trans {self.ring(cursor[2], now)}",
+                         f"have limit : {g}[{end[0]}] = {root} + BitVec.ofNat 64 ({size} * xs.count) := by",
+                         f"  rw [{end[1]}, total]; exact {self.ring(end[2], limit)}",
+                         f"have ordered : {g}[{cursor[0]}].toNat ≤ {g}[{end[0]}].toNat := by", "  rw [now, limit]",
                          f"  exact Loop.cursorLe {root} {size} (by omega) (by "
                          + ("exact inp.low" if pointer else "change 0 + _ ≤ _; omega") + ")")
-                rule = f"Loop.cmpOrdered {g} {rm} {rn} (by decide) (by decide) ordered"
+                cmp_rule = "cmpHigher" if tag in REVERSED_ORDER else "cmpOrdered"
+                rule = f"Loop.{cmp_rule} {g} {rm} {rn} (by decide) (by decide) ordered"
         self.lines[mark+1:] = ["  " + x for x in self.lines[mark+1:]]
         left = f"{g}[{rn}]"
-        self.add(f"  have test := Loop.{flag} ({rule})",
-                 f"  change _ = {'!' if tag & 1 else ''}({left} == {right}) at test")
+        self.add(f"  have test := {_flag_test(tag, rule)}",
+                 f"  change _ = {'!' if canonical & 1 else ''}({left} == {right}) at test")
         if done:
             self.add(f"  have equal : {left} = {right} := by",
                      f"    rw [left{j}, right{j}]; exact {self.ring(*terms)}",

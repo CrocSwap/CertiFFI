@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from .compose import Gap, compose
 from .loop_condition import producer
 from .loop_memory import access
+from .loop_stop import REVERSED_ORDER, cursor_order
 from .loop_skeleton import _add, _reg, _walk
 from .map_value import Node, constant, element, follow
 from .scalar import operation
@@ -248,23 +249,25 @@ def analyze(p, a):
         for i, producer in _tests(p, path).items():
             row, tag = p.rows[i], p.rows[i].fields[-1]
             src = p.rows[producer] if producer is not None else None
-            if tag == 8:
+            if tag == 8 and src and src.tag == "subsImm":
                 need(path.kind in ("back", "exit") and sk.kind == "countdown" and not a.end
-                     and sk.counter == a.bound and src and src.tag == "subsImm"
+                     and sk.counter == a.bound
                      and src.fields == (1, 31, sk.counter, 1, 0) and producer == sk.comparison,
                      "expected B.HI after comparing the old count to one", i, path)
                 continue
             full = src and (src.tag == "subsImm" and src.fields[0] or
                             src.tag == "subsShift" and src.fields[:2] == (1, 0) and src.fields[3] == 0
                             and src.fields[-1] == 31)
-            need(full and (tag in (0, 1) or tag in (2, 3) and src.tag == "subsShift"),
+            ordered = tag in (2, 3) or tag in REVERSED_ORDER and sk.kind == "pointer-end"
+            need(full and (tag in (0, 1) or ordered and src.tag == "subsShift"),
                  "expected a 64-bit equality or unsigned bound test of the loop", i, path)
-            if tag in (2, 3) and path.kind in ("back", "exit"):
+            if ordered and path.kind in ("back", "exit"):
+                _, current, limit = cursor_order(tag, src.fields[4], src.fields[2])
                 cursor = next((h for h in heads if h.reg == sk.counter), None)
-                need(src.fields[4] == sk.counter and cursor and
+                need(current == sk.counter and limit == sk.bound and cursor and
                      (sk.kind == "count-up" or p.inputs and _array(a, next(
                          w for w in p.windows.values() if w.base == sk.counter))[0] is a.dst),
-                     "an ordered end test needs the counter or the destination cursor on the left", i, path)
+                     "an ordered end test needs the advancing counter or destination cursor and the stable bound", i, path)
     # Compare the induction distance in entry registers, allowing a copied
     # count or a byte cursor. The end pointer already counts bytes.
     if a.end:
