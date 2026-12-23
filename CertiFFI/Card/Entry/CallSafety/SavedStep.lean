@@ -16,6 +16,29 @@ set_option autoImplicit false
 
 variable {a t u : StateSnap} {bs : List Binding} {delta off : Int} {r j : Reg}
 
+/-- A saved word in a bounded stack allocation is unaffected by a write
+within a separate buffer. Both root equations come from the original entry. -/
+theorem bufferApart {stack sp base dst : Word} (depth size start n k m : Nat)
+    (off : Int) (top : sp = stack + BitVec.ofNat 64 depth) (reg : dst = base)
+    (lowStack : stack.toNat + depth ≤ 2 ^ 55) (lowBase : base.toNat + size ≤ 2 ^ 55)
+    (sep : stack.toNat + depth ≤ base.toNat ∨ base.toNat + size ≤ stack.toNat)
+    (bounds : (depth : Int) + off = ↑k ∧ k + m ≤ depth ∧ start + n ≤ size) :
+    Apart (dst + BitVec.ofInt 64 (↑start)) n (addr sp off) m := by
+  obtain ⟨shift,fit,within⟩ := bounds
+  have slot : addr sp off = stack + BitVec.ofNat 64 k := by
+    rw [addr,top,BitVec.add_assoc,← BitVec.ofInt_natCast,← BitVec.ofInt_add,shift,
+      BitVec.ofInt_natCast]
+  intro i hi
+  rw [slot,reg,BitVec.ofInt_natCast,BitVec.toNat_sub,BitVec.toNat_add,
+    BitVec.toNat_add,BitVec.toNat_add,BitVec.toNat_ofNat,BitVec.toNat_ofNat,
+    BitVec.toNat_ofNat,Nat.mod_eq_of_lt (by omega : k < 2 ^ 64),
+    Nat.mod_eq_of_lt (by omega : i < 2 ^ 64),
+    Nat.mod_eq_of_lt (by omega : start < 2 ^ 64),
+    Nat.mod_eq_of_lt (by omega : stack.toNat + k < 2 ^ 64),
+    Nat.mod_eq_of_lt (by omega : stack.toNat + k + i < 2 ^ 64),
+    Nat.mod_eq_of_lt (by omega : base.toNat + start < 2 ^ 64)]
+  omega
+
 theorem Spill.unique {V : Walk.Bytes} {p : Word} {n : Nat} {x y : BitVec (n*8)}
     (h : Spill V p n x) (k : Spill V p n y) : x = y :=
   eq_of_bytes fun i hi => Option.some.inj ((h i hi).symm.trans (k i hi))

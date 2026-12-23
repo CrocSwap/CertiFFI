@@ -245,7 +245,18 @@ def establish_block(plan, word, *, sp, reg, writes, gpr, entry="a", snap="t",
     if any(not access.write for access in accesses.values()):
         raise ValueError("expected store accesses")
     missing = {}
+    delta = plan.deltas[word][0]
     proofs = []
+    if sp and delta is not None:
+        proofs.append(f"have savedSP : ({snap}).sp = {_NS}.addr ({entry}).sp ({delta}) := {sp}")
+
+    def register(src, j):
+        eq = reg(word, src, j)
+        if not eq:
+            return None
+        name = f"savedG{j}"
+        proofs.append(f"have {name} : ({snap}).g[{j}] = ({entry}).g[{src}] := {eq}")
+        return name
 
     def view(src, off):
         def lane_eq(i, lane):
@@ -270,7 +281,7 @@ def establish_block(plan, word, *, sp, reg, writes, gpr, entry="a", snap="t",
                       f"{result.term}")
         return name
 
-    live = establish(plan, word, sp=sp, reg=lambda r, j: reg(word, r, j), slot=view)
+    live = establish(plan, word, sp="savedSP" if proofs else None, reg=register, slot=view)
     if not missing:
         if live.gaps or not proofs:
             return live
@@ -305,3 +316,33 @@ def block_stores(steps_info, trace, address):
         data = byte[len(start):-len(end)]
         out.append(Effect(i, access, (store(before, addr, access.size, data), proof)))
     return tuple(out)
+
+
+def buffer_exclusion(roots):
+    """Produce an exclude(effect, slot) callback using entry projections.
+
+    The stack projection's reg proof identifies the entry SP with the top
+    of the reservation. Buffer regs are equal to the allocation bases.
+    Both low bounds and stack separation are checked in Lean.
+    """
+    from .versions import span
+    stack = roots[0]
+    depth = stack["size"]
+
+    def exclude(effect, slot):
+        buf = span(effect.window)
+        if (not buf or not buf.root or buf.stride or slot.root or slot.stride
+                or buf.root not in roots):
+            return None
+        dst = roots[buf.root]
+        start = depth + slot.off
+        if (start < 0 or start + slot.size > depth or buf.off < 0
+                or buf.off + buf.size > dst["size"]):
+            return None
+        if not all((stack["reg"], dst["reg"], stack["span"], dst["span"], dst["apart"])):
+            return None
+        return (f"{_NS}.bufferApart {depth} {dst['size']} {buf.off} {buf.size} "
+                f"{start} {slot.size} ({slot.off}) ({stack['reg']}) ({dst['reg']}) "
+                f"({stack['span']}).low ({dst['span']}).low ({dst['apart']}) (by decide)")
+
+    return exclude

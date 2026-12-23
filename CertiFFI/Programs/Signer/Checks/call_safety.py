@@ -205,6 +205,7 @@ def sources(functions, specs, census, first_row):
     import call_rows
     import call_ready
     import call_visit
+    import call_interior
     from call_replay import replay
     from call_start import emit_start, plans, projections
     from call_layout import emit
@@ -243,6 +244,13 @@ def sources(functions, specs, census, first_row):
         word = plan.blocks[0].end
         add(f"Ready{c}", call_ready.emit(c, data, rows[c, word]))
         add(f"Visit{c}_{word}", call_visit.emit(rows[c, word], schedules, specs))
+        nxt = plan.blocks[1].end
+        if (c, nxt) in census["prefix"]:
+            if any(x.access for x in data.steps[plan.blocks[1].start:nxt]):
+                print(f"unresolved interior {c}/{nxt}: intermediate memory access", file=sys.stderr)
+                continue
+            child = schedules[specs[census["edges"][c, word]].symbol]
+            add(f"To{c}_{nxt}", call_interior.emit(c, data, rows[c, nxt], child))
     return files
 
 
