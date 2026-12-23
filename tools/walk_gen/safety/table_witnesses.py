@@ -2,7 +2,7 @@
 """One concrete run with all table contents derived from the linked page bytes."""
 from ..encodings import require
 from .linked import _ident
-from .table_spec import footprint
+from .table_spec import footprint, grant_type
 from .witnesses import VA_LIMIT, _entry, _free_word, _image, _payload
 
 
@@ -21,7 +21,7 @@ def _locations(sites, tables):
     return [first * 4096 + off for off in offsets], pages, stop
 
 
-def emit(fn, abi, namespace, layout, *, author_namespace=""):
+def emit(fn, abi, namespace, layout, *, author_namespace="", byte_bases=frozenset()):
     for component in (*namespace.split("."), layout, fn.name):
         _ident(component)
     if author_namespace:
@@ -30,19 +30,30 @@ def emit(fn, abi, namespace, layout, *, author_namespace=""):
     owner = f"{author_namespace}.{layout}" if author_namespace else layout
     sites, chunks = _image({fn.name: fn})
     bases, pages, stop = _locations(sites, abi.tables)
-    chunks += (f"\n  if {bases[0]} ≤ i ∧ i < {bases[0] + pages * 4096} then "
+    origin = bases[0]
+    chunks += (f"\n  if {origin} ≤ i ∧ i < {origin + pages * 4096} then "
                "BitVec.ofNat 8 (i + 7) else")
+    # Exercise a crossing read when the existing allocation has room.
+    end = origin
+    shifted = []
+    for t in abi.tables:
+        base = end + (15 - end % 16 if t.reg in byte_bases else -end % 8)
+        shifted.append(base)
+        end = base + t.size * t.extent
+    if end <= origin + 4096 * pages:
+        bases = shifted
     regs = "(Vector.replicate 31 0)"
     values, grants, inputs = [], [], []
     for t, base in zip(abi.tables, bases, strict=True):
         regs = f"({regs}.setIfInBounds {t.reg} {base})"
         values.append(t.name)
         grants.append(f"grant{t.reg}")
+        grant = grant_type(t, byte_bases).format(state="start", base=f"start.regs.gpr[{t.reg}]")
+        method, align = ("tableInputAt", " 1") if t.reg in byte_bases else ("tableInput", "")
         inputs.append(f"""abbrev {t.name} := Platform.Linked.tableValues page {base} {t.size} {t.extent}
 
-theorem grant{t.reg} : CertiFFI.Card.Entry.CallSafety.Table.Input start start.regs.gpr[{t.reg}]
-    {t.size} {t.extent} {t.name} :=
-  Platform.Linked.tableInput (d := args) mapping {fn.pc} {base} {t.size} {t.extent}
+theorem grant{t.reg} : CertiFFI.Card.Entry.CallSafety.Table.{grant} :=
+  Platform.Linked.{method} (d := args) mapping {fn.pc} {base} {t.size} {t.extent}{align}
     rfl (by decide +kernel) (by decide)
 """)
     for i, scalar in enumerate(abi.scalars):
@@ -61,7 +72,7 @@ open _root_.{namespace}.{layout}.{fn.name}
 set_option autoImplicit false
 
 {_payload(sites, chunks, 0)}def mapping := Platform.Linked.mapping
-  (sites ++ (List.range {pages}).map (fun j => {bases[0]} + 4096 * j)) {bases[0]}
+  (sites ++ (List.range {pages}).map (fun j => {bases[0]} + 4096 * j)) {origin}
 abbrev stopPC := {stop:#x}#64
 abbrev machine := Platform.Linked.imageEnv page sites stopPC
 

@@ -77,6 +77,21 @@ open CertiFFI.Card.Rules.Release.Export.LineCert
 open IsaWitness.Forms.Impl.LdstKit (dbytes loadVal)
 open IsaWitness.Release.Export
 
+structure LoadNormalView (s : State) (w : BitVec 32) (see : Int) (dsz : Nat)
+    (Rn : BitVec 5) (off : BitVec 64) (d : BitVec (dbytes dsz * 8)) : Prop where
+  nr : CardNoRetry.NonRaiserWord w = true
+  av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
+  bti : ∀ m : State, (∃ f y, ReachExec (seeReset s) f m y w) →
+    btiFault { m with regs := Register.SEE.set see m.regs } = false
+  sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)
+  sp : Rn.toNat = 31 → (s.regs.SP_EL0 != Align_bits s.regs.SP_EL0 16) = false
+  size : dbytes dsz = 1 ∨ dbytes dsz = 2 ∨ dbytes dsz = 4 ∨ dbytes dsz = 8 ∨ dbytes dsz = 16
+  bytes : ∀ i < dbytes dsz, el0ReadByte? (seeReset s)
+    (KitLdpPost.baseVal Rn s.regs + off + BitVec.ofNat 64 i) = some (d.extractLsb' (8 * i) 8)
+  normal : ∀ i < dbytes dsz, ReadReadyView.NormalLeaf (seeReset s)
+    (KitLdpPost.baseVal Rn s.regs + off + BitVec.ofNat 64 i)
+  low : (KitLdpPost.baseVal Rn s.regs + off).toNat + dbytes dsz ≤ 2 ^ 55
+
 structure LoadView (s : State) (w : BitVec 32) (see : Int) (dsz : Nat)
     (Rn : BitVec 5) (off : BitVec 64) (d : BitVec (dbytes dsz * 8)) : Prop where
   nr : CardNoRetry.NonRaiserWord w = true
@@ -93,6 +108,11 @@ structure LoadView (s : State) (w : BitVec 32) (see : Int) (dsz : Nat)
   low : (KitLdpPost.baseVal Rn s.regs + off).toNat + dbytes dsz ≤ 2 ^ 55
   aligned : IsaWitness.Std.Mem.Store.isAligned (KitLdpPost.baseVal Rn s.regs + off) (dbytes dsz) = true
 
+theorem LoadView.toLoadNormalView {s : State} {w : BitVec 32} {see : Int} {dsz : Nat}
+    {rn : BitVec 5} {off : BitVec 64} {d : BitVec (dbytes dsz * 8)}
+    (g : LoadView s w see dsz rn off d) : LoadNormalView s w see dsz rn off d :=
+  ⟨g.nr, g.av, g.bti, g.sep, g.sp, g.size, g.bytes, g.normal, g.low⟩
+
 structure LoadPost (s t : State) (Rt : BitVec 5) (v : BitVec 64) : Prop where
   cycle : UserCycle Rat fullInventory s t
   log : Logged s t
@@ -104,7 +124,7 @@ structure LoadPost (s t : State) (Rt : BitVec 5) (v : BitVec 64) : Prop where
   frame : ∀ q : BitVec 64, q.getLsbD 55 = false →
     el0ReadByte? t q = el0ReadByte? (seeReset s) q
 
-theorem loadU {s : State} {pc : BitVec 64} {w : BitVec 32}
+theorem loadUNormal {s : State} {pc : BitVec 64} {w : BitVec 32}
     (r : CertiFFI.Card.Walk.Ready s pc w) {f : Form} (D : FormData f)
     (hdata : IsaWitness.Forms.Export.Inventory.fullData f = some D)
     (hcf : classifyForm w = some f)
@@ -113,7 +133,7 @@ theorem loadU {s : State} {pc : BitVec 64} {w : BitVec 32}
     (x : D.Fields) (hx : D.encode x = w)
     (dsz regsz : Nat) (sg : Bool) (Rn Rt : BitVec 5) (off : BitVec 64)
     (hE : E.prog x = IsaWitness.Forms.Impl.LdstKit.loadUProg dsz regsz sg Rn Rt off)
-    (hRt : Rt.toNat ≠ 31) (d : BitVec (dbytes dsz * 8)) (g : LoadView s w see dsz Rn off d) :
+    (hRt : Rt.toNat ≠ 31) (d : BitVec (dbytes dsz * 8)) (g : LoadNormalView s w see dsz Rn off d) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
       LoadPost s t Rt (loadVal dsz regsz sg (Sail.BitVec.castWidth d)) := by
   obtain ⟨c, a, F, B⟩ := r.start
@@ -146,7 +166,25 @@ theorem loadU {s : State} {pc : BitVec 64} {w : BitVec 32}
         (fun i hi => CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 H reach hr hm
           (hn i hi)) hlow _ D
 
-  have bind := loadBindsB_of_view_n fullInventory hCL hS4 H sep w see dsz regsz sg Rn off d g.aligned g.bytes
+  have bind : loadBindsB w see dsz regsz sg Rn off
+      (loadVal dsz regsz sg (Sail.BitVec.castWidth d)) (seeReset s) := by
+    intro s0 ⟨sF, drawn, reach⟩ st t1 v hr hm hp
+    obtain ⟨rd, dis, hg⟩ := site_view hCL hS4 H reach sep hr hm
+    have hg0 : s0.regs.gpr = (seeReset s).regs.gpr := by rw [← hg, hr]; rfl
+    have hsp : s0.regs.SP_EL0 = (seeReset s).regs.SP_EL0 :=
+      (IsaWitness.Std.SveV1.prefixView hS4 (reachFetchHyp H) reach).2.2.2.1
+    rw [KitLdpPost.baseVal_congr Rn hg0 hsp] at hp
+    have hrd : ∀ i < dbytes dsz, el0ReadByte? st
+        (KitLdpPost.baseVal Rn (seeReset s).regs + off + BitVec.ofNat 64 i) =
+          some (d.extractLsb' (8 * i) 8) :=
+      fun i hi => by rw [rd]; exact g.bytes i hi
+    have pv := SvebM1b.plannedRead_view hp dis (fun i hi => by rw [hrd i hi]; rfl)
+      (fun _ i hi => ReadReadyView.unalignedReadOk_of_normal (by rw [hrd i hi]; rfl)
+        (CertiFFI.Card.Rules.Release.Export.SvebLeafFlags.normalLeaf_site
+          hCL hS4 H reach hr hm (g.normal i hi)))
+    have hv : v = d := SvebM1b.eq_of_bytes fun i hi =>
+      Option.some.inj ((pv i hi).symm.trans (hrd i hi))
+    rw [hv]
   have arm := armLoadUB (real := Rat) I₀ rfl fullInventory hS4 (fun _ _ h => h)
     H w D hdata hcf E see ks hc x hx dsz regsz sg Rn Rt off hE site
   obtain ⟨t, cyc⟩ := r.progress g.nr arm
@@ -211,6 +249,20 @@ theorem loadU {s : State} {pc : BitVec 64} {w : BitVec 32}
     rw [IsaWitness.Cycle.Proof.User.Translation.el0ReadByte_of_cfg (fun q => (hcfg q).trans (hc1 q).symm)
       hmt q]
     exact hfr q hq⟩
+
+theorem loadU {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : CertiFFI.Card.Walk.Ready s pc w) {f : Form} (D : FormData f)
+    (hdata : IsaWitness.Forms.Export.Inventory.fullData f = some D)
+    (hcf : classifyForm w = some f)
+    (E : IsaWitness.Forms.Impl.BtiStep.ExecSpec D.Fields) (see : Int) (ks : List Nat)
+    (hc : D.cases = IsaWitness.Forms.Impl.BtiStep.cases E see ks)
+    (x : D.Fields) (hx : D.encode x = w)
+    (dsz regsz : Nat) (sg : Bool) (Rn Rt : BitVec 5) (off : BitVec 64)
+    (hE : E.prog x = IsaWitness.Forms.Impl.LdstKit.loadUProg dsz regsz sg Rn Rt off)
+    (hRt : Rt.toNat ≠ 31) (d : BitVec (dbytes dsz * 8)) (g : LoadView s w see dsz Rn off d) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      LoadPost s t Rt (loadVal dsz regsz sg (Sail.BitVec.castWidth d)) :=
+  loadUNormal r D hdata hcf E see ks hc x hx dsz regsz sg Rn Rt off hE hRt d g.toLoadNormalView
 
 end CertiFFI.Card.Walk
 end

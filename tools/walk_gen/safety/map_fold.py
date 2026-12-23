@@ -43,15 +43,15 @@ def result_term(plan, prefix="xs."):
 def _types(plan):
     a, w = plan.interface, plan.interface.size
     ty = f"BitVec {a.dst.bits}"
-    fields = "\n".join([f"  {x.field} : List ({ty})" for x in a.lists] +
+    fields = "\n".join([f"  {x.field} : List (BitVec {x.bits})" for x in a.lists] +
                        [f"  {x.field} : BitVec {x.bits}" for x in a.scalars])
     if a.lists:
         count = f"\nabbrev Request.count (xs : Request) := xs.{a.lists[0].field}.length"
     else:
         count, fields = "", "  count : Nat\n" + fields
     roots = "\n".join(f"abbrev source{x.index} (s : State) := s.regs.gpr[{x.reg}]" for x in a.sources)
-    spans = " ∨ ".join(f"q = StoreLoop.lane ({root} s) {w} j + BitVec.ofNat 64 m" for root in
-                       ["dest"] + [f"source{x.index}" for x in a.sources])
+    spans = " ∨ ".join(f"(m < {size} ∧ q = StoreLoop.lane ({root} s) {size} j + BitVec.ofNat 64 m)"
+                       for root, size in [("dest", w)] + [(f"source{x.index}", x.size) for x in a.sources])
     facts = [f"bound : s.regs.gpr[{a.bound}] = dest s + BitVec.ofNat 64 ({w} * xs.count)" if a.end else
              f"len : s.regs.gpr[{a.bound}].toNat = xs.count",
              f"low : (dest s).toNat + {w} * xs.count ≤ 2^55",
@@ -60,10 +60,11 @@ def _types(plan):
     if a.dst.view == "rw":
         facts.append(f"cells : StoreLoop.Words (initial s).V (dest s) {w} xs.{a.dst.field}")
     for x in a.sources:
-        rule = "StoreLoop.ApartOrSame ({}) ({}) ({})" if x.same else "Versions.Apart ({0}) ({2}) ({1}) ({2})"
-        facts += [f"sep{x.index} : " + rule.format("dest s", f"source{x.index} s", f"{w} * xs.count"),
-                  f"aligned{x.index} : (source{x.index} s).toNat % {w} = 0",
-                  f"read{x.index} : ∀ i < xs.count, ReadOK s (initial s).V (StoreLoop.lane (source{x.index} s) {w} i) {w}"
+        rule = (f"StoreLoop.ApartOrSame (dest s) (source{x.index} s) ({w} * xs.count)" if x.same else
+                f"Versions.Apart (dest s) ({w} * xs.count) (source{x.index} s) ({x.size} * xs.count)")
+        facts += [f"sep{x.index} : {rule}",
+                  f"aligned{x.index} : (source{x.index} s).toNat % {x.size} = 0",
+                  f"read{x.index} : ∀ i < xs.count, ReadOK s (initial s).V (StoreLoop.lane (source{x.index} s) {x.size} i) {x.size}"
                   f" (xs.{x.field}[i]?.getD 0)"]
     facts += [f"value{x.index} : s.regs.gpr[{x.reg}].setWidth {x.bits} = xs.{x.field}" for x in a.scalars]
     facts.append(f"write : ∀ i < xs.count, WriteNormalOK E s (StoreLoop.lane (dest s) {w} i) {w}")
@@ -98,7 +99,7 @@ def _types(plan):
 abbrev dest (s : State) := s.regs.gpr[{a.dst.reg}]
 {roots}
 def dataScope (s : State) (xs : Request) (q : BitVec 64) : Prop :=
-  ∃ j < xs.count, ∃ m < {w}, {spans}
+  ∃ j < xs.count, ∃ m, {spans}
 
 structure Input (E : Env) (s : State) (xs : Request) : Prop where
 {facts}
@@ -219,7 +220,7 @@ class _Walk:
         array, _ = _array(a, w)
         own = array is a.dst
         root = "dest s" if own else f"source{array.index} s"
-        g, size = f"{self.prev}.g", a.size
+        g, size = f"{self.prev}.g", array.size
         address, loc = effective(row, self.prev), f"StoreLoop.lane ({root}) {size} {self.index}"
         base, at = self.read(w.base, f"base{j}"), self.state[w.base].raw
         if w.index is None:
@@ -244,17 +245,17 @@ class _Walk:
             self.add(f"  rw [{base}, {index}]; exact {self.ring(f'{_atom(at)} + ({step})', loc)}")
         aligned = "inp.aligned" if own else f"inp.aligned{array.index}"
         choice = [x.index for x in a.sources]
-        side = "rfl"
+        side = "⟨hm,rfl⟩"
         order = [0, *choice]
         at = order.index(0 if own else array.index)
         if len(order) > 1:
-            side = "(" + "Or.inr (" * at + ("Or.inl rfl" if at + 1 < len(order) else "rfl") + ")" * at + ")"
+            side = "(" + "Or.inr (" * at + (f"Or.inl {side}" if at + 1 < len(order) else side) + ")" * at + ")"
         if not own:
             self.add(f"have rd{j} := inp.read{array.index} {self.index} here")
         low = "wr.access.low" if own else f"rd{j}.low"
         self.add(f"have span{j} : SpanAt (dataScope s xs) {address} {size} {size} := by", f"  rw [loc{j}]",
                  f"  refine ⟨{low}, StoreLoop.lane_aligned _ _ (by decide) {aligned}, ?_⟩",
-                 f"  intro m hm; exact ⟨{self.index}, here, m, hm, {side}⟩")
+                 f"  intro m hm; exact ⟨{self.index}, here, m, {side}⟩")
         if w.write:
             self.add(f"have perm{j} : WriteNormalOK E s {address} {size} := by rw [loc{j}]; exact wr")
             return
@@ -533,10 +534,18 @@ theorem prove {{img : Image}} (l : Loaded img plan E) (good : E.Safe) (det : Cod
 """
 
 
+def _model_type(x):
+    if x.view == "wo":
+        return "Nat"
+    if x.view == "scalar":
+        return f"BitVec {x.bits}"
+    return f"List (BitVec {x.bits})"
+
+
 def domain(a):
     """The type of the author's model and its arguments in a request."""
     ty = f"List (BitVec {a.dst.bits})"
-    types = ["Nat" if x.view == "wo" else f"BitVec {x.bits}" if x.view == "scalar" else ty for x in a.args]
+    types = [_model_type(x) for x in a.args]
     values = ["xs.count" if x.view == "wo" else f"xs.{x.field}" for x in a.args]
     return " → ".join([*types, ty]), " ".join(values)
 
@@ -544,9 +553,8 @@ def domain(a):
 def value_goal(plan):
     """The only obligation of the author, quantified over plain lists and words."""
     a = plan.interface
-    ty = f"List (BitVec {a.dst.bits})"
     count = f"{a.lists[0].field}.length" if a.lists else "count"
-    binders = [f"({x.field} : {f'BitVec {x.bits}' if x.view == 'scalar' else ty})" if x.view != "wo" else
+    binders = [f"({x.field} : {_model_type(x)})" if x.view != "wo" else
                "(count : Nat)" for x in a.args if x.view != "wo" or not a.lists]
     sizes = "".join(f" {x.field}.length = {count} →" for x in a.lists[1:])
     args = " ".join(count if x.view == "wo" else x.field for x in a.args)

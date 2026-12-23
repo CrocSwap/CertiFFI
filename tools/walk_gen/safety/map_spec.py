@@ -31,6 +31,10 @@ class Operand:
     same: bool = False   # A source that may start exactly at the destination.
 
     @property
+    def size(self):
+        return self.bits // 8
+
+    @property
     def field(self):
         return f"v{self.index}" if self.view == "scalar" else f"l{self.index}"
 
@@ -123,8 +127,6 @@ def interfaces(source):
             require(not b["bound"], where + "a scalar has no length, write roArray for an array")
         elif i:
             require(view == "ro", where + "only the first array can be written, declare this one roArray")
-            require(bits == args[0].bits, where + f"{bits}-bit elements, but {first['name']} has {args[0].bits}-bit "
-                    "elements. All arrays need the same element width")
             require(b["bound"], where + f"add length {first['limit']}")
             require(first["bound"] == "length", where + "endAt is available for a single array only, "
                     "so pass an element count and use length")
@@ -154,6 +156,8 @@ def interfaces(source):
         require(left == first["name"] and named.get(right) and args[named[right]].view == "ro",
                 f"{r['kind']} {left} {right}: expected the written array {first['name']}, then a roArray")
         require(right not in seen, f"{r['kind']} {left} {right}: a second relation for {right}")
+        require(r["kind"] == "disjoint" or args[0].bits == args[named[right]].bits,
+                f"unequal element widths require disjoint {left} {right}")
         seen[right] = r["kind"] == "disjointOrSame"
         rel = rel[r.end():]
     order = [name for name, i in named.items() if args[i].view == "ro"]

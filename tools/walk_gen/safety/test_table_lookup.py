@@ -32,6 +32,16 @@ class TableLookup(unittest.TestCase):
                      "path0.body", "d0 d2 span0 perm0 span2 perm2", "Finish.atRet"):
             self.assertIn(part, body)
 
+    def test_unaligned_immediate_and_aligned_index_on_same_base(self):
+        h = "(a : roTable U @ x0 fixed 256)"
+        load = ("ldrU", 1, 0, 0, 3)
+        body = render(h, load, ("orr", 1, 0, 3, 0, 31, 0))
+        self.assertIn("InputAt s s.regs.gpr[0] 8 256 1 xs0", body)
+        self.assertIn("inp0.byteSpan", body)
+        mixed = render(h, load, ("andImm", 1, 1, 0, 7, 3, 2), ("ldrReg", 1, 2, 3, 1, 0, 0))
+        self.assertNotIn("byteSpan", mixed)
+        self.assertIn("Input s s.regs.gpr[0] 8 256 xs0", mixed)
+
     def test_scaled_reads(self):
         for size, tag, extra in ((1, "ldrbReg", ()), (2, "ldrhReg", ()),
                                  (4, "ldrReg", (0,)), (8, "ldrReg", (1,))):

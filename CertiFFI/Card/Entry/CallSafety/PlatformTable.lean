@@ -24,10 +24,10 @@ private theorem rangeSlice {m : Mapping} {base total : Nat} (ok : m.rangeOK base
   rw [Nat.add_assoc]
   exact ok.2 _ (by omega)
 
-theorem tableInput [d : SynCore.Input] (m : Mapping) (entry : BitVec 64)
-    (base size extent : Nat) (ro : d.writable = false)
-    (ok : m.rangeOK base (size * extent) = true) (aligned : base % size = 0) :
-    Table.Input (state m entry) (BitVec.ofNat 64 base) size extent
+theorem tableInputAt [d : SynCore.Input] (m : Mapping) (entry : BitVec 64)
+    (base size extent alignment : Nat) (ro : d.writable = false)
+    (ok : m.rangeOK base (size * extent) = true) (aligned : base % alignment = 0) :
+    Table.InputAt (state m entry) (BitVec.ofNat 64 base) size extent alignment
       (tableValues d.pageByte base size extent) := by
   have bound : base + size * extent ≤ 2^48 := by
     simp only [Mapping.rangeOK, Bool.and_eq_true, decide_eq_true_eq] at ok
@@ -44,6 +44,13 @@ theorem tableInput [d : SynCore.Input] (m : Mapping) (entry : BitVec 64)
   apply readElement m entry _ _ _ ro (rangeSlice ok _ _ fit)
   intro j
   exact (Versions.pack_byte (fun k => d.pageByte (base + size * i + k)) j.isLt).symm
+
+theorem tableInput [d : SynCore.Input] (m : Mapping) (entry : BitVec 64)
+    (base size extent : Nat) (ro : d.writable = false)
+    (ok : m.rangeOK base (size * extent) = true) (aligned : base % size = 0) :
+    Table.Input (state m entry) (BitVec.ofNat 64 base) size extent
+      (tableValues d.pageByte base size extent) :=
+  tableInputAt m entry base size extent size ro ok aligned
 
 end CertiFFI.Card.Entry.CallSafety.Platform.Linked
 end
