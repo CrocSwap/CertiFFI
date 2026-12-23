@@ -44,7 +44,7 @@ theorem recordIndexed {ix : Option AccessIndex} {off : VA} {size : Nat} (placed 
     RecordedContractN plan E scope 1 pc nextPC (atSnap s a) (atSnap s z) := by
   refine LoadPost.one placed rfl det code step ?_
   intro p pre post mem cur
-  refine ⟨mem,cur,hw.ne,nr,?_⟩
+  refine ⟨mem,cur,hw.ne,RetrySafe.of_word nr,?_⟩
   rw [sh]
   change Entry.Access.Valid E scope p ⟨rn,off,size,wr,ix⟩ align
   have eq : Entry.Access.addr ⟨rn,off,size,wr,ix⟩ p.pre = b := by
