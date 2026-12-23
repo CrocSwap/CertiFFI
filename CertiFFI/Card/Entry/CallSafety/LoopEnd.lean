@@ -36,7 +36,7 @@ theorem neFlag {fl : BitVec 4} {b : Bool}
 
 theorem cursorEq (p : BitVec 64) {i n : Nat} (hi : i ≤ n)
     (lo : p.toNat + 8 * n ≤ 2^55) :
-    (p + BitVec.ofNat 64 (8*i) == p + BitVec.ofNat 64 (8*n)) = (i == n) := by
+    (p + BitVec.ofNat 64 (8 * i) == p + BitVec.ofNat 64 (8 * n)) = (i == n) := by
   apply Bool.eq_iff_iff.mpr
   rw [beq_iff_eq, beq_iff_eq, ← BitVec.toNat_inj, BitVec.toNat_add, BitVec.toNat_add,
       BitVec.toNat_ofNat, BitVec.toNat_ofNat]
