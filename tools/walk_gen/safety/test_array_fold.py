@@ -200,6 +200,15 @@ class FoldTests(unittest.TestCase):
         self.assertIn("Transfer.addImm", emit(plan))
         self.assertEqual(plan.paths["back", None].cost, 5)
 
+    def test_ordered_pointer_edges(self):
+        text = emit(analyze(ascending(True, ordered=True), ABI))
+        for rule in ("cursorLe", "cmpOrdered", "hsFlag", "loFlag"):
+            self.assertIn("Loop." + rule, text)
+
+    def test_reversed_pointer_order_rejected(self):
+        with self.assertRaises(ValueError):
+            analyze(ascending(True, reverse=True, ordered=True), ABI)
+
     def test_ascending_edges(self):
         for ptr in (True, False):
             for rev in (False, True):
@@ -295,7 +304,7 @@ class FoldTests(unittest.TestCase):
             analyze(replace(p, paths=p.paths[:-1]), ABI)
 
 
-def ascending(pointer, reverse=False):
+def ascending(pointer, reverse=False, ordered=False):
     # The accumulator and cursor advance separately. Compare before the
     # value update so that the branch must use the original comparison.
     def compare(x, y):
@@ -305,14 +314,14 @@ def ascending(pointer, reverse=False):
     seed = [("movz", 0, 0, 0, 9)]
     if pointer:
         seed += [("addShift", 1, 0, 1, 3, 0, 6), compare(0, 6)]
-        guard = ("condBranch", 5, 0)
+        guard = ("condBranch", 5, 2 if ordered else 0)
         body = [("ldrPost", 1, 8, 0, 4), compare(0, 6)]
     else:
         seed += [("movz", 1, 0, 0, 6)]
         guard = ("cbz", 1, 6, 1)
         body = [("addImm", 1, 6, 6, 1, 0), ("ldrPost", 1, 8, 0, 4), compare(6, 1)]
     body.append(("addShift", 1, 0, 4, 0, 9, 9))
-    rows = listing(*seed, guard, *body, ("condBranch", -len(body), 1),
+    rows = listing(*seed, guard, *body, ("condBranch", -len(body), 3 if ordered else 1),
                    ("orr", 1, 0, 9, 0, 31, 0), ("ret", 30))
     return compose(rows, count_reg=1, inputs={0: "ptr", 1: "n"})
 

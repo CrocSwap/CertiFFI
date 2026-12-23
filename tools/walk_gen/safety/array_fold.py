@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from textwrap import indent
 
 from .compose import Gap, compose
+from . import loop_condition
+from .transfer import writes_flags
 from .loop_paths import zero_registers
 from .loop_join import Arm, Split, select
 from .loop_memory import access, effective
@@ -111,6 +113,8 @@ def _propagate(p, path, start, view):
     for i in path.words[:path.before_ret]:
         r = p.rows[i]
         t, f = r.tag, r.fields
+        if writes_flags(r):
+            flags = None
         if t == "jump":
             flags = None
             continue
@@ -130,8 +134,9 @@ def _propagate(p, path, start, view):
             field, flags = flags.field, None
         elif t == "condBranch":
             zero = path.kind in ("skip", "exit")
-            _need(p, i, flags in ("remaining", "equal") and f[-1] in (0, 1) and
-                  (edges[i] == r.targets[0]) == (zero != bool(f[-1])),
+            _need(p, i, flags in ("remaining", "equal", "ordered") and
+                  (f[-1] in (0, 1) or flags == "ordered" and f[-1] in (2, 3)) and
+                  (edges[i] == r.targets[0]) == (zero != bool(f[-1] & 1)),
                   "unproved loop continuation test")
         elif t == "subsShift" and f[:2] == (0, 0) and f[3] == 0 and f[-1] == 31:
             value = g.get(f[4])
@@ -145,7 +150,8 @@ def _propagate(p, path, start, view):
                         {"advanced", "limit"} if p.skeleton.kind == "pointer-end" else
                         {"next", "length"})
             _need(p, i, pair == expected, "unproved comparison operands")
-            flags = "equal"
+            flags = ("ordered" if p.skeleton.kind == "pointer-end" and
+                     g.get(f[2]) == "limit" else "equal")
         elif t == "addShift" and f[:2] == (1, 0) and 1 << f[3] == width and g.get(f[4]) == "pointer":
             _need(p, i, g.get(f[2]) == "length",
                   "expected end of the declared word span")
@@ -191,9 +197,25 @@ def _propagate(p, path, start, view):
             g[f[1]] = "advanced"
         elif t == "addImm" and f[0] and f[3:] == (1, 0) and g.get(f[2]) == "index":
             g[f[1]] = "next"
-        elif t == "subsImm" and f[0] and f[3:] == (1, 0) and g.get(f[2]) == "count":
+        elif t == "subsImm" and f[0] and f[1] == 31 and i != p.skeleton.comparison:
+            x = g.get(f[2])
+            _need(p, i, isinstance(x, Value), "expected a data comparison operand")
+            flags = loop_condition.ImmediateTest(i, f"({x.expr})", f[3] << (12*f[4]))
+        elif t in ("csel", "csinc"):
+            sf, rm, cond, rn, rd = f
+            _need(p, i, sf and cond in (0, 1) and isinstance(flags, loop_condition.ImmediateTest)
+                  and flags.word == loop_condition.producer(p.rows, path, i),
+                  "unsupported select condition or missing comparison")
+            operands = [Value("0#64") if reg == 31 else g.get(reg) for reg in (rn, rm)]
+            _need(p, i, all(isinstance(v, Value) for v in operands), "unknown select operands")
+            if rd != 31:
+                g[rd] = Value(loop_condition.select(r, flags.predicate(cond),
+                                                     *(f"({v.expr})" for v in operands)))
+        elif t == "subsImm" and i == p.skeleton.comparison and f[0] and f[3:] == (1, 0) and g.get(f[2]) == "count":
             flags = g[f[1]] = "remaining"
         else:
+            _need(p, i, not writes_flags(r) and r.tag not in ("adc", "sbc", "csinv", "csneg"),
+                  "unproved NZCV transfer in fold")
             values = {reg: f"({v.expr})" if " " in v.expr else v.expr
                       for reg, v in g.items() if isinstance(v, Value)}
             try:
@@ -392,7 +414,7 @@ def _update(r, i, prev, nxt, data="d"):
     g = f"{prev}.g"
     if r.flow != "next":
         value, proof = g, "rfl"
-    elif t == "subsShift":
+    elif t == "subsShift" or (t == "subsImm" and f[1] == 31):
         return f"""have eq{i} : {nxt}.g = {g} := by
   change {g}.setIfInBounds 31 _ = _
   exact Vector.setIfInBounds_eq_of_size_le (by decide)"""
@@ -451,14 +473,10 @@ def _compare(plan, cmp, kind, prev, j, tag, taken):
     src, f, simp = cmp
     a = plan.interface
     rm, rn = f[2], f[4]
-    rule = "eqFlag" if tag == 0 else "neFlag"
+    flag = ("eqFlag", "neFlag", "hsFlag", "loFlag")[tag]
     guard = f"have guard{j} : ∃ fl, {prev}.fl = some fl ∧ condHolds {tag}#4 fl = {taken} := by"
     proof = [guard,
-             f"  refine ⟨(AddSubShift.result true true ⟨1,0,{rm},0,{rn},31⟩ (KitL1.onGpr {src}.g)).2, rfl, ?_⟩",
-             f"  have test := Loop.{rule} (Loop.cmpZero {src}.g {rm} {rn} (by decide) (by decide))"]
-    eq = f"({src}.g[{rn}] == {src}.g[{rm}])"
-    proof.append(f"  change _ = {'!' if tag else ''}{eq} at test")
-    proof.append("  rw [test]")
+             f"  refine ⟨(AddSubShift.result true true ⟨1,0,{rm},0,{rn},31⟩ (KitL1.onGpr {src}.g)).2, rfl, ?_⟩"]
     sk = plan.program.skeleton
     advancing = kind in ("back", "exit")
     index = "(i+1)" if advancing else "0"
@@ -483,7 +501,18 @@ def _compare(plan, cmp, kind, prev, j, tag, taken):
     proof += [f"  have now : {src}.g[{sk.counter}] = {cursor} := by",
               f"    {first}",
               f"  have limit : {src}.g[{sk.bound}] = {bound} := by",
-              f"    {last}", "  rw [now, limit]",
+              f"    {last}"]
+    cmp_rule = "cmpZero"
+    extra = ""
+    if tag in (2, 3):
+        cmp_rule, extra = "cmpOrdered", " ordered"
+        proof += [f"  have ordered : {src}.g[{rn}].toNat ≤ {src}.g[{rm}].toNat := by",
+                  "    rw [now, limit]",
+                  f"    exact Loop.cursorLe {root} {a.width} (i := {index}) (by omega) inp.low"]
+    eq = f"({src}.g[{rn}] == {src}.g[{rm}])"
+    proof += [f"  have test := Loop.{flag} (Loop.{cmp_rule} {src}.g {rm} {rn} (by decide) (by decide){extra})",
+              f"  change _ = {'!' if tag & 1 else ''}{eq} at test",
+              "  rw [test, now, limit]",
               f"  have comparison : ({cursor} == {bound}) = ({index} == xs.length) := by"]
     if reach:
         proof.append(f"    exact {reach}")
@@ -582,7 +611,12 @@ def _edge(plan, path, guard):
     else:
         lines = ["intro u start snap", "let t := initial s",
                  "have origin : t.g = s.regs.gpr := rfl"]
-        if sk.kind == "pointer-end" and not a.end:
+        if sk.kind == "pointer-end" and not a.end and a.width == 1:
+            # A zero shift disappears during simplification. Bind the original
+            # count itself, before a byte load can reuse that register.
+            lines += [f"have scaled : s.regs.gpr[{a.length}] = BitVec.ofNat 64 xs.length := by",
+                      "  rw [← inp.len, BitVec.ofNat_toNat, BitVec.setWidth_eq]"]
+        elif sk.kind == "pointer-end" and not a.end:
             lines += [f"have scaled : (s.regs.gpr[{a.length}] <<< ({a.width.bit_length()-1} : Nat)) = BitVec.ofNat 64 ({a.width} * xs.length) := by",
                       "  apply BitVec.eq_of_toNat_eq",
                       "  rw [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq, inp.len, BitVec.toNat_ofNat, Nat.mul_comm] <;> rfl"]
@@ -632,7 +666,7 @@ def _edge(plan, path, guard):
                       f"  have n : {prev}.g[{f[-1]}].toNat = {target} := by",
                       f"    {origin}",
                       f"  exact (Loop.zero64 _ {f[-1]} (by decide) n).trans ({branch})"]
-        elif tag == "subsImm":
+        elif tag == "subsImm" and j == sk.comparison:
             cmp = None
             fields = "⟨" + ",".join(map(str, f)) + "⟩"
             lines += [f"let x : AddSubImm.Fields := {fields}",
@@ -660,7 +694,13 @@ def _edge(plan, path, guard):
             lines.append("  rw [test]; simp [edge]")
         nxt = f"v{j}"
         lines.append(f"let {nxt} := {ns}.after{j} img t{args}")
-        lines.append(_update(r, j, prev, nxt, data))
+        if tag in ("csel", "csinc"):
+            k = loop_condition.producer(p.rows, path, j)
+            pos = path.words.index(k)
+            source = f"v{path.words[pos-1]}" if pos else "t"
+            lines.append(loop_condition.select_step(r, j, prev, nxt, k, source, p.rows[k].fields))
+        else:
+            lines.append(_update(r, j, prev, nxt, data))
         names.append(f"eq{j}")
         written.update(effects[j].writes)
         prev = nxt

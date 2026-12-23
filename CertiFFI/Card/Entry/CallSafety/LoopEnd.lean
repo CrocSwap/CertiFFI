@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Entry.CallSafety.LoopControl
 public import CertiFFI.Card.Entry.CallSafety.LoopScalar
+public import CertiFFI.Card.Walk.Lower
 
 /-! Relate a full-width register comparison to the next cursor index. -/
 @[expose] public noncomputable section
@@ -33,6 +34,58 @@ theorem neFlag {fl : BitVec 4} {b : Bool}
   change (!(Sail.BitVec.extractLsb fl 2 2 == 1#1)) = _
   rw [h]
   cases b <;> rfl
+
+/-- On an ordered span the carry of a subtraction is exactly endpoint
+equality. Both the entry comparison and the latch must establish the order. -/
+theorem orderedCarry (a b : BitVec 64) (ordered : a.toNat ≤ b.toNat) :
+    Sail.BitVec.extractLsb (ArmFull.Functions.AddWithCarry a (~~~b) 1#1).2 1 1 =
+      BitVec.ofBool (a == b) := by
+  rcases Nat.lt_or_eq_of_le ordered with lt | eq
+  · have ne : a ≠ b := by intro h; rw [h] at lt; exact Nat.lt_irrefl _ lt
+    rw [beq_false_of_ne ne]
+    exact (Lower.subs a b lt).2
+  · have same : a = b := BitVec.eq_of_toNat_eq eq
+    subst b
+    rw [beq_iff_eq.mpr (rfl : a = a), IsaWitness.ModelIface.KitL1BitsM.awc64_snd, Lower.flagC]
+    have carry : ((a + ~~~a + (1#1).setWidth 64).toNat : Int) ≠
+        (a.toNat : Int) + (~~~a).toNat + (1#1).toNat := by
+      have := a.isLt
+      simp only [BitVec.toNat_add, BitVec.toNat_not, BitVec.toNat_setWidth, BitVec.toNat_ofNat]
+      omega
+    rw [ite_eq_right carry]
+    rfl
+
+theorem cmpOrdered (g : Vector (BitVec 64) 31) (rm rn : BitVec 5)
+    (hm : rm.toNat < 31) (hn : rn.toNat < 31)
+    (ordered : g[rn.toNat].toNat ≤ g[rm.toNat].toNat) :
+    Sail.BitVec.extractLsb
+      (AddSubShift.result true true ⟨1,0,rm,0,rn,31⟩ (KitL1.onGpr g)).2 1 1 =
+      BitVec.ofBool (g[rn.toNat] == g[rm.toNat]) := by
+  change Sail.BitVec.extractLsb (ArmFull.Functions.AddWithCarry
+    (KitL1.rd64G rn g) (~~~(KitL1.rd64G rm g <<< (0 : Nat))) 1#1).2 1 1 = _
+  rw [BitVec.shiftLeft_zero, WordResult.read64 g rn hn, WordResult.read64 g rm hm]
+  exact orderedCarry _ _ ordered
+
+theorem hsFlag {fl : BitVec 4} {b : Bool}
+    (h : Sail.BitVec.extractLsb fl 1 1 = BitVec.ofBool b) :
+    condHolds 2#4 fl = b := by
+  change (Sail.BitVec.extractLsb fl 1 1 == 1#1) = _
+  rw [h]
+  cases b <;> rfl
+
+theorem loFlag {fl : BitVec 4} {b : Bool}
+    (h : Sail.BitVec.extractLsb fl 1 1 = BitVec.ofBool b) :
+    condHolds 3#4 fl = !b := by
+  change (!(Sail.BitVec.extractLsb fl 1 1 == 1#1)) = _
+  rw [h]
+  cases b <;> rfl
+
+theorem cursorLe (p : BitVec 64) (size : Nat) {i n : Nat} (hi : i ≤ n)
+    (lo : p.toNat + size * n ≤ 2^55) :
+    (p + BitVec.ofNat 64 (size * i)).toNat ≤ (p + BitVec.ofNat 64 (size * n)).toNat := by
+  rw [BitVec.toNat_add, BitVec.toNat_add, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
+  have := Nat.mul_le_mul_left size hi
+  omega
 
 theorem cursorEqSized (p : BitVec 64) (size : Nat) (hs : 0 < size)
     {i n : Nat} (hi : i ≤ n) (lo : p.toNat + size * n ≤ 2^55) :

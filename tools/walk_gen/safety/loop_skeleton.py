@@ -7,6 +7,7 @@ reported arithmetic and path obligations. This module never proves a run.
 from dataclasses import dataclass
 
 from .transfer import memory, writes, writes_flags
+from .loop_stop import comparison
 
 
 @dataclass(frozen=True)
@@ -196,28 +197,6 @@ def _walk(rows, path):
     return regs, accesses
 
 
-def _predicate(rows, path, i):
-    branch = rows[i]
-    if branch.tag in ("cbz", "cbnz"):
-        sf, _, r = branch.fields
-        return i, r, None, 0, sf, int(branch.tag == "cbnz")
-    if branch.tag != "condBranch":
-        return None
-    for k in reversed(path[:path.index(i)]):
-        row = rows[k]
-        if not writes_flags(row):
-            continue
-        f = row.fields
-        if row.tag == "subsImm":
-            sf, rd, rn, imm, shift = f
-            if rd in (31, rn):
-                return k, rn, None, (imm << (12*shift)) if rd == 31 else 0, sf, branch.fields[1]
-        if row.tag == "subsShift" and f[1] == f[3] == 0 and f[-1] == 31:
-            return k, f[4], f[2], None, f[0], branch.fields[1]
-        break
-    return None
-
-
 def _tested(rows, paths, k, r, bound, displacement):
     """Check the compared versions, including flags set before an update."""
     for path in paths:
@@ -237,10 +216,12 @@ def _bound(rows, paths, exits, steps, fixed):
     for i, dst in exits:
         if not all(i in path for path in paths):
             continue
-        tests = {_predicate(rows, path, i) for path in paths}
+        tests = {comparison(rows, path, i) for path in paths}
         if len(tests) != 1 or None in tests:
             continue
-        k, a, b, imm, sf, cond = tests.pop()
+        decision = tests.pop()
+        k, a, b = decision.producer, decision.left, decision.right
+        imm, sf, cond = decision.immediate, decision.width == 64, decision.condition
         if sf != 1 or a == 31 or b == 31:
             continue
         # Normalize to the condition for continuing around the loop.
@@ -253,10 +234,14 @@ def _bound(rows, paths, exits, steps, fixed):
             if delta == -1 and other is None and (imm, cond) in ((0, 1), (1, 8)):
                 offset = 0 if i == paths[0][0] or imm == 1 else -1
                 if _tested(rows, paths, k, r, None, offset):
-                    return i, dst, k, r, None, cond
+                    return i, dst, k, r, None, cond, offset
+            if delta == -1 and other is None and (imm, cond) == (1, 12):
+                if _tested(rows, paths, k, r, None, -1):
+                    return i, dst, k, r, None, cond, -1
             if delta > 0 and other is not None and (cond == 1 or (cond == 3 and r == a)):
-                if _tested(rows, paths, k, r, other, delta if cond == 1 else 0):
-                    return i, dst, k, r, other, cond
+                for offset in ((delta, 0) if cond == 3 else (delta,)):
+                    if _tested(rows, paths, k, r, other, offset):
+                        return i, dst, k, r, other, cond, offset
     raise Unsupported("no common termination comparison against a stable bound")
 
 
@@ -279,7 +264,7 @@ def discover(rows, entry=0):
                     steps[r] = v[0]
                 else:
                     fixed.add(r)
-    test, done, cmp, r, bound, cond = _bound(rows, paths, exits, steps, fixed)
+    test, done, cmp, r, bound, cond, offset = _bound(rows, paths, exits, steps, fixed)
     # A bottom test can describe completed elements only when all their
     # accesses have already occurred. A header CBZ instead counts positive
     # body entries and is visited once more on termination.
@@ -317,20 +302,35 @@ def discover(rows, entry=0):
     else:
         trips = f"(X{bound} - X{r}) / {steps[r]}"
         obligations.append("prove ordered endpoints and exact divisibility")
-    if cond == 3:
+    if bound is None and cond == 12:
+        # The compare sees the updated countdown; the terminal value is one.
+        length, trips = _add(start, (1, ()), -1), f"X{r} - 1"
+        obligations.append("prove signed countdown starts in [1, 2^63)")
+    if cond == 3 and offset == 0:
         _need(start == (1, ()) and steps[r] == 1, "unsupported unsigned upper test")
         length, trips = initial[bound], f"X{bound}"
     for guard, bypass in guards:
         prefix = setup if guard != head else (head,)
-        pred = _predicate(rows, prefix, guard)
+        pred = comparison(rows, prefix, guard)
         _need(pred, "unknown entry condition")
-        k, a, b, imm, sf, code = pred
+        k, a, b = pred.producer, pred.left, pred.right
+        imm, sf, code = pred.immediate, pred.width == 64, pred.condition
         _need(a != 31 and b != 31 and (rows[k].tag != "subsImm" or rows[k].fields[1] == 31),
               "unsupported guard operands")
-        _need(sf and code == int(rows[guard].targets[1] == bypass),
-              "wrong guard width or polarity")
+        _need(sf, "wrong guard width or polarity")
         before, _ = _walk(rows, prefix[:prefix.index(k)])
         left, right = before[a], before[b] if b is not None else (imm, ())
+        bypass_code = code ^ int(rows[guard].targets[1] == bypass)
+        if bypass_code == 2 and bound is not None:
+            _need(left == start and right == initial[bound] and length != (0, ()),
+                  "ordered bypass must compare the original cursor and limit")
+            obligations.append("prove the bypass is exactly the empty ordered span")
+            continue
+        if b is None and (bypass_code, imm) in ((11, 1), (13, 0)):
+            _need(left == length and length != (0, ()), "signed bypass uses a different count")
+            obligations.append("prove the count lies in [0, 2^63)")
+            continue
+        _need(bypass_code == 0, "wrong guard width or polarity")
         guard_diff = _add(left, right, -1)
         _need(guard_diff and length != (0, ()) and
               (guard_diff in (length, _add((0, ()), length, -1)) or
