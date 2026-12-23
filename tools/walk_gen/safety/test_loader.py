@@ -41,7 +41,7 @@ class LoaderTests(unittest.TestCase):
 
     def test_ordinary(self):
         base = 0x80000000
-        for second in (None, (6, 0x1400, base+0x11400, 16, 16, 0x1000),
+        for second in (None, (6, 0x1400, base + 16 * 4096 + 0x1400, 16, 16, 0x1000),
                        (6, 0x1400, base+0x1400, 16, 0x8000, 0x1000)):
             self.assertEqual(self.load(image(second=second)), (ADD1, RET))
 
@@ -66,9 +66,9 @@ class LoaderTests(unittest.TestCase):
     def test_larger_granule(self):
         # Distinct 4 KiB pages can share a 16 KiB page.
         base = 0x80000000
-        far = (5, 0x11000, base+0x1000, 16, 16, 0x1000)
+        far = (5, 17 * 4096, base+0x1000, 16, 16, 0x1000)
         with self.assertRaisesRegex(ValueError, "16384-byte"):
-            self.load(image(second=far) + bytes(0x12000))
+            self.load(image(second=far) + bytes(18 * 4096))
         self.assertEqual(self.load(image(second=(4, 0x1000, base+0x1000, 16, 16, 0x1000))),
                          (ADD1, RET))
 
