@@ -45,7 +45,7 @@ public import CertiFFI.Card.Entry.RecordedLift
 namespace {ns}.Guard{ident}
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
-open CertiFFI.Card.Rules.Release.Export.KitMem
+open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Rules.Release.Export.KitMem
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 open {PROGRAM.card} {PROGRAM.gen}.{name}Blocks
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Translate OSWitness.Machine

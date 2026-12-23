@@ -71,6 +71,12 @@ class Projections:
             raise ValueError("invalid local projection")
         return self._chain(i, j)
 
+    def _skip(self, k, name):
+        # A load may define two lanes and a writeback in one snapshot.
+        if memory(self.rows[k]):
+            return f"simp (disch := decide +kernel) only [{name}, Vector.getElem_setIfInBounds_ne]"
+        return f"rw [{name}, Vector.getElem_setIfInBounds_ne (by decide) (by decide +kernel)]"
+
     def _copy(self, i, j):
         """Follow register copies, ignoring opaque writes to unrelated registers."""
         if j == 31:
@@ -83,7 +89,7 @@ class Projections:
             row = self.rows[k]
             name = self.gpr(k+1).lstrip("(").split()[0]
             if r not in writes(row):
-                lines.append(f"rw [{name}, Vector.getElem_setIfInBounds_ne (by decide) (by decide +kernel)]")
+                lines.append(self._skip(k, name))
                 continue
             f = row.fields
             if (row.tag == "addImm" and f[0] and f[2] == 31 and f[4] == 0
@@ -127,7 +133,7 @@ class Projections:
                 break
             if self.gpr(k+1) != self.gpr(k):
                 name = self.gpr(k+1).lstrip("(").split()[0]
-                tail.append(f"rw [{name}, Vector.getElem_setIfInBounds_ne (by decide) (by decide +kernel)]")
+                tail.append(self._skip(k, name))
         else:
             raise ValueError("missing address pair")
         add = self.rows[k]

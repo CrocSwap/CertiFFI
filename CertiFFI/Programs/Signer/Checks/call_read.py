@@ -5,6 +5,16 @@ from walk_gen.ct0 import _camel_name
 from walk_gen.function_entry import layout
 
 
+def fixture_residue(row, caller):
+    arg, = [a for a in row["args"] if a["reg"] == 1]
+    require(arg["source"] == "root" and arg["width"] == 64 and not arg["stride"],
+            "requires a fixed input pointer")
+    # Stack roots are 16-aligned. Buffer roots are numbered from one.
+    _, slots = layout(caller, caller.frame)
+    base = slots[arg["root"] - 1] if arg["root"] else 0
+    return (base + arg["off"]) % 8
+
+
 def emit(row, specs, *, interior=False):
     """Called after call_visit has checked the child schedule and byte layout."""
     c, w, t = (row[k] for k in ("caller", "word", "target"))
@@ -12,13 +22,7 @@ def emit(row, specs, *, interior=False):
     shape = [(b.reg, b.mode, b.size, b.align, b.active) for b in target.buffers]
     require(shape == [(0, "w", 32, 8, "True"), (1, "r", 32, 1, "True")]
             and row["depth"] == 0, "requires a byte-input leaf")
-    arg, = [a for a in row["args"] if a["reg"] == 1]
-    require(arg["source"] == "root" and arg["width"] == 64 and not arg["stride"],
-            "requires a fixed input pointer")
-    # Stack roots are 16-aligned. Buffer roots are numbered from one.
-    _, slots = layout(caller, caller.frame)
-    base = slots[arg["root"] - 1] if arg["root"] else 0
-    residue = (base + arg["off"]) % 8
+    residue = fixture_residue(row, caller)
     owner, child = (_camel_name(s.symbol) for s in (caller, target))
     key = f"{c}_{w}"
     ns = PROGRAM.kernel + ".CallSafety"
