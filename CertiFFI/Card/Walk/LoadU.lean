@@ -108,7 +108,7 @@ structure LoadView (s : State) (w : BitVec 32) (see : Int) (dsz : Nat)
   low : (KitLdpPost.baseVal Rn s.regs + off).toNat + dbytes dsz ≤ 2 ^ 55
   aligned : IsaWitness.Std.Mem.Store.isAligned (KitLdpPost.baseVal Rn s.regs + off) (dbytes dsz) = true
 
-def LoadView.toLoadNormalView {s : State} {w : BitVec 32} {see : Int} {dsz : Nat}
+theorem LoadView.toLoadNormalView {s : State} {w : BitVec 32} {see : Int} {dsz : Nat}
     {rn : BitVec 5} {off : BitVec 64} {d : BitVec (dbytes dsz * 8)}
     (g : LoadView s w see dsz rn off d) : LoadNormalView s w see dsz rn off d :=
   ⟨g.nr, g.av, g.bti, g.sep, g.sp, g.size, g.bytes, g.normal, g.low⟩
