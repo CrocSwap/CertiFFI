@@ -309,18 +309,21 @@ def _summary(report):
                 "fixed": ("one four-word update", "four initialized read/write words"),
             }[report["abi"]]
             grant = f" The entry requires {grant}, with the alignment and bounds in the input contract."
+        count = ("Run and Recorded share a step count. This gives no formula or timing guarantee.\n"
+                 if report["abi"] == "values" else "")
         return (f"PASS  {theorem}\n"
                 f"Model: {report['accepted']['model']}, as defined in the author file.\n"
-                "For every valid entry with the declared code loaded, a matching access plan "
-                "and X30 set to a return "
-                "address below 2^55, there is a run to that address with the model result, "
-                "promised register preservation, step count and recorded accesses.\n"
-                "A matching access plan gives the checked operation and access width at each instruction address.\n"
+                "For every valid entry with the declared code loaded and a matching access plan, "
+                "there is a run without interruption to the return address in X30 with the model "
+                "result, promised register preservation and recorded accesses.\n"
+                f"{count}"
+                "A matching access plan gives the checked operation at each instruction address "
+                "and the required alignment for data accesses. The operation determines the byte span.\n"
                 "Safe requires code in the allowed region, separate from the return target, "
                 "ending at or below 2^55 and protected from writes including tagged aliases.\n"
                 "CodeDet requires a unique instruction at each code address.\n"
-                "Entry assumes an uninterrupted EL0 direct call with ordinary mapped memory and "
-                "a return address below 2^55." + grant +
+                "Entry requires EL0, ordinary memory with well-formed address translation, no pending "
+                "interrupt, X30 below 2^55 and BTYPE = 0, as after a direct call." + grant +
                 f"\nConcrete witnesses checked for {example}.")
     if status == "command_failed":
         if stage == "Author":

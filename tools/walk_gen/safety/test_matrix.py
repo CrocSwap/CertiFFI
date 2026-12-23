@@ -169,8 +169,17 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
                              "X30", "2^55", "Concrete witnesses", "Model: f"):
                 self.assertIn(fragment, text)
             self.assertEqual("readable" in text, abi == "array")
-            self.assertIn("checked operation and access width", text)
+            self.assertIn("required alignment for data accesses", text)
+            self.assertIn("operation determines the byte span", text)
+            self.assertIn("BTYPE = 0", text)
+            self.assertIn("run without interruption", text)
             self.assertNotIn("MATRIX.md", text)
+
+    def test_value_loop_summary(self):
+        text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test",
+                            abi="values", accepted={"model": "f"}))
+        self.assertIn("Run and Recorded share a step count", text)
+        self.assertIn("no formula or timing guarantee", text)
 
     def test_checker_answers(self):
         self.assertEqual(decision('info: noise\n{"model":"f"}\n'), {"model": "f"})

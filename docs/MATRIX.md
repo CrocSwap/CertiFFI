@@ -6,13 +6,14 @@ Use Python 3 and the pinned Lean toolchain in the root of a clean CertiFFI check
 
 ## Choose a header
 
-Each row shows the arguments and return clause after `certify Demo.symbol`. Use the names of your arguments and the registers from the function. Add `frame 0 keeps abi`, the prefix invariant where shown, and `models NAME`. A matching header lets the checker try the instructions.
+Each row shows the arguments and return clause after `certify Demo.symbol`. Use the names of your arguments and the registers from the function. Add `frame 0 keeps abi`, the loop clause where shown, and `models NAME`. A matching header lets the checker try the instructions.
 
-| Operation | Arguments and return clause | Prefix invariant |
+| Operation | Arguments and return clause | Loop clause |
 | --- | --- | --- |
 | One to eight scalars | `(a : U @ x0) (b : U @ x1) returns x0` or `returns U32 @ x0` | None |
 | Read-only array | `(xs : roArray U @ x0 length x1) returns x0` or use `endAt x1` | `loop xs.prefix p => f p` |
 | Read-only array with word arguments | `(xs : roArray U @ x0 length x1) (v : U @ x2) returns x0` | `loop xs.prefix p => f p v` |
+| [Value-dependent loop](#value-dependent-loops) | Scalar arguments, optionally preceded by one counted read-only array, then `returns x0` | `loop (lo hi) invariant (…)` followed by `decreases (…)` |
 | Records with selector | `(rows : roArray Row @ x0 length x1) (k : U32 @ x2) returns x0` | Declare Row in the layout |
 | Compare or search, may stop early | `(a : roArray U8 @ x0 length x2) (b : roArray U8 @ x1 length x2) returns U32 @ x0`. One or two arrays, then scalars. See [Searches that stop early](#searches-that-stop-early) | None. Leave out the `loop` clause |
 | Copy bytes | `(dst : woArray U8 @ x0 length x2) (src : roArray U8 @ x1 length x2) returns ptr dst @ x0 disjoint dst src` | None |
@@ -49,7 +50,7 @@ Run one command at a time per checkout. If Git rewrites a pinned dependency URL 
 | Link address | Four-byte aligned instructions. Concrete examples use a 48-bit virtual address space. Text can start at `0x80000000` and cross page boundaries. |
 | Layout | One `layout Demo from image using AAPCS64` line and one `certify Demo.symbol` declaration. Match the symbol exactly. You can split the header across lines. |
 | Registers | Use X0 through X17 for a single argument, array bounds and the result. For two to eight scalar arguments use distinct registers in X0 through X7. Usually the result is in X0. Frame zero, X18 through X30 and SP preserved. Return with RET X30. |
-| Scalar | A straight path or one conditional `B.cond` with two acyclic paths. Together the paths must cover every word. They may share a return or use separate returns. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access. |
+| Scalar | For [value-dependent loops](#value-dependent-loops), give the carried values, invariant and measure. Otherwise use a straight path or one conditional `B.cond` with two acyclic paths. Together the paths must cover every word. They may share a return or use separate returns. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access. |
 | Read-only reduction | One read-only array. Give the pointer and a distinct register holding either an element count (`length`) or the address just past the final element (`endAt`). Match the actual load width. Use U8, U16 or U32 for 8, 16 or 32 bits and U or W for 64 bits. The parser rejects unknown element names. Define the chosen abbreviation in your file or give the explicit BitVec type. Arrays require a word result. |
 | Search | One or two read-only arrays read side by side, with a loop that may leave at the first element where a test holds. No loop clause. See [Searches that stop early](#searches-that-stop-early). |
 | Reduction loop | One literal-initialized accumulator. Empty input must return the seed. Each body path reads one element, advances one element and updates the accumulator. The checker needs proofs for the empty, entry, back and exit paths. |
@@ -77,6 +78,55 @@ Use distinct argument registers in X0 through X7 for the pointer, count and sele
 List distinct fields in increasing offset order. Each field must fit in its row without overlap. Use U8, U16, U32, U64 or the signed forms I8, I16, I32, I64. Each field exposes its bits as a `BitVec` of that width. For a signed amount the high bit is the sign bit. Use `signExtend` for signed widening and `setWidth` for unsigned widening. The signedness in the header identifies the representation. It does not insert conversions into your arithmetic.
 
 Every offset and the stride must be multiples of the corresponding field size. Padding is allowed. Concrete examples use a row of at most 4096 bytes. The checker compares each named projection and each generated byte-offset projection with the field's position in the declaration, even when two fields have the same width.
+
+## Value-dependent loops
+
+The reader supports scalar inputs and an optional leading read-only array
+with a length. For supported instruction sequences the runner displays
+the candidate initial values, guards, updates and returns recovered from
+the ELF. Read this preview on both passes. A pass requires a proof for
+every valid entry and a separate kernel check of the concrete witnesses.
+Scalar loops run with zero and nonzero inputs. Array loops run with an
+empty list and a singleton. When there is also a scalar argument, the
+singleton contains 7 and the first scalar takes the values 7 and 8 in
+separate runs. Any unused high bits of narrow scalar inputs are arbitrary
+in the general theorem.
+
+Choose names for the carried values in setup order and check their initial values in the preview. The names bind natural numbers.
+The original inputs keep their declared types. Write a proposition in
+parentheses after `invariant` and a natural number after `decreases`. The
+model is a definition in the author file, as for other headers.
+
+```text
+certify Demo.locate (xs : roArray U32 @ x0 length x1) (k : U32 @ x2)
+  returns x0 frame 0 keeps abi
+  loop (lo hi)
+    invariant (search xs k lo hi = search xs k 0 xs.length)
+    decreases (hi - lo)
+  models answer
+```
+
+Here `search` returns a natural index from the interval comparisons on
+any list. The model `answer xs k` converts `search xs k 0 xs.length` to
+the 64-bit result. The array grant gives the length bound for this conversion. A theorem
+relating this result to the first qualifying index would need an explicit
+sortedness premise. The loop proof assumes no ordering of the input.
+
+For example, the preview for a two-way update could include these lines.
+
+```text
+loop (lo, hi) initially (0, xs.length)
+m = lo + (hi - lo) / 2
+if lo < hi ∧ xs[m] < k continue with (m + 1, hi)
+if lo < hi ∧ k ≤ xs[m] continue with (lo, m)
+if hi ≤ lo return lo
+```
+
+Both new values use the old pair. The initial invariant is checked on
+entry. Each continuation has a preservation goal and a strict decrease
+goal. Each return, including a bypass, must agree with the model. A return
+can occur at measure zero. The generator supplies the bounds and memory
+proofs. Missing bindings or unproved reads are generator gaps.
 
 ## Searches that stop early
 
@@ -144,7 +194,7 @@ certify Demo.equal (a : roArray U32 @ x0 endAt x1) (b : roArray U32 @ x2 sameLen
 
 The certificate states the exact number of steps as a function of the first index where the test holds. The time therefore depends on the data.
 
-The checker refuses, with the instruction and path: running totals next to the search, stores, more than one data test per visit, more than two exits, tests of the sign of a difference, tests that depend on the position, steps of more than one element and 32-bit counts. It also refuses a returned address that is neither the matching element nor the declared end or null. A post-indexed halfword load (LDRH with writeback) has no recorded step yet.
+The checker refuses, with the instruction and path: running totals next to the search, stores, more than one data test per visit, more than two exits, tests of the sign of a difference, tests that depend on the position, steps of more than one element and 32-bit counts. It also refuses a returned address that is neither the matching element nor the declared end or null.
 
 ## Written arrays
 
@@ -357,29 +407,28 @@ The equality behind the last step is `(x + 15) &&& 18446744073709551600 = BitVec
 
 ## What a pass means and assumes
 
-**The result.** For every starting state that meets the assumptions below, there is a run from the first instruction to the return address in X30. For value loops, the theorem says there is a step count shared by the execution (`Run`) and its trace (`Recorded`). It does not give a formula for that count. Different inputs can take different paths and different numbers of steps. A pass gives no constant-time guarantee.
+**The result.** For every starting state that meets the assumptions below, there is an uninterrupted run from the first instruction to the return address in X30. The theorem makes no claim about interrupted runs, signals or other threads. For value loops, the theorem says there is a step count shared by the execution (`Run`) and its trace (`Recorded`). It does not give a formula for that count. Different inputs can take different paths and different numbers of steps. A pass gives no constant-time guarantee.
 
-For a scalar result, the declared bits of the result register hold the model's value. A `ptr` result returns the original destination pointer, or for a search the address of the element at the model's position. A `void` result places no model value in a register.
+For a scalar result, the declared bits of the result register hold the model's value. A `ptr` result returns the original destination pointer, or for a search the address of the matching element. An unsuccessful search returns the end pointer or null, as declared. A `void` result places no model value in a register.
 
-The run preserves SP, X18 through X30 and every other promised register. It reads data only inside the declared arrays. Without a written array it leaves readable user memory unchanged. With one, the destination holds your model's output, every other byte is unchanged and there is no other write. The array guarantee covers every length that meets the assumptions.
+The run preserves SP, X18 through X30 and every other promised register. It reads data only inside the declared arrays. Stores can target only the declared destination. At return, the destination holds the model's output. In the untagged EL0 byte view, every byte outside that destination is unchanged. With no destination the whole view is unchanged. The array guarantee covers every length that meets the assumptions.
 
 The pass message names three conditions on the loaded code.
 
-- A **matching access plan** gives the checked operation and access width at each instruction address.
+- A **matching access plan** gives the checked operation at each instruction address and the required alignment for data accesses. The operation determines the byte span. For example, a pair of 32-bit words occupies eight bytes with four-byte alignment.
 - **Safe** means instruction addresses are in the allowed region, differ from the return address and end at or below 2^55, with code bytes protected from writes including through tagged addresses.
 - **CodeDet** means each instruction address has only one possible instruction word.
 
 **What it assumes.** Your caller and system must provide these. The checker does not test them for you.
 
-- **A run exists.** The theorem describes one uninterrupted run, starting with no interrupt pending. It says nothing about a run that is interrupted, or about signals and other threads.
-- **Entry by a direct call.** The branch type BTYPE is 0 at entry. A call through a function pointer (`BLR`) can set another value and is then not covered.
+- **Entry state.** No interrupt is pending and BTYPE = 0, as after a direct call. An indirect call with a different BTYPE is outside this guarantee.
 - **User mode with ordinary memory.** The processor is at EL0 with a well-formed address translation. The code is loaded at the ELF's link address with exactly the checked bytes, ends at or below 2^55, does not contain the return address and is not writable, including through tagged addresses. The return address is below 2^55.
 - **Arrays.** For a variable-length array the bound register holds the element count, or the end address with `endAt`. The pointer is aligned to the element size (the largest field size for records), even for an empty array. The array ends at or below 2^55. For an array with read permission, every declared element is readable, including elements after an early exit. For records every declared field must be readable and the low-address bound includes padding.
 - **Written arrays.** Every declared element of the destination is writable. For a copy the spans are disjoint, and the source holds its initial bytes. For an overlapping add both arrays are initialized and four-byte aligned, and the model receives a source word that lies inside the destination as an index. Any overlap is allowed, forward or backward. For `fixed 4` the 16 bytes are initialized and four-byte aligned.
 - **Arithmetic and widths.** Addition on `BitVec w` wraps modulo 2^w. For example, a `BitVec 32` sum wraps modulo 2^32. The model sees only the low bits declared for each scalar input. The proof covers every possible value of the remaining upper bits. The result guarantee likewise covers the declared width.
 - **Libraries.** The CertiFFI, IsaWitness and OSWitness modules in this checkout are taken as built by Lake.
 
-The examples show that the assumptions can hold together. They run one scalar input, or an empty array and an array with one element. A record fold runs the empty case and two single-row cases with matching and nonmatching selectors. An overlapping add also runs three words with live reads, and the fixed case runs one four-word array. A search runs an empty input, one that stops at its second element and one that is read to the end.
+The examples show that the assumptions can hold together. For a straight-line scalar function they run one input. An array reduction runs on an empty array and a singleton. [Value-dependent loops](#value-dependent-loops) have separate cases for scalar and array inputs. A record fold runs the empty case and two single-row cases with matching and nonmatching selectors. An overlapping add also runs three words with live reads, and the fixed case runs one four-word array. A search runs an empty input, one that stops at its second element and one that is read to the end.
 
 ## Reading the result
 
@@ -400,52 +449,3 @@ The last step does not rely on the author file's own Lean session. A separate pr
 | Author | Read the compact error or `Author.log`. Check the model first. For a true residual equality try a pure pass-2 proof. |
 | Model | The message names an instance in the model that is not the library's. Remove the local instance, or define the operation as a function and call it by name. |
 | Gen.Witnesses or acceptance | No certificate was accepted. Read `reason`. If it names your model, remove what the model takes from the generated program. Otherwise keep the output directory and report the failing command. |
-
-### Value-dependent loops
-
-The reader supports scalar inputs and an optional leading read-only array
-with a length. For supported instruction sequences the runner displays
-the candidate initial values, guards, updates and returns recovered from
-the ELF. Read this preview on both passes. A pass requires a proof for
-every valid entry and a separate kernel check of the concrete witnesses.
-Scalar loops run with zero and nonzero inputs. Array loops run with an
-empty list and a singleton. When there is also a scalar argument, the
-singleton contains 7 and the first scalar takes the values 7 and 8 in
-separate runs. Any unused high bits of narrow scalar inputs are arbitrary
-in the general theorem.
-
-Choose names for the carried values in setup order and check their initial values in the preview. The names bind natural numbers.
-The original inputs keep their declared types. Write a proposition in
-parentheses after `invariant` and a natural number after `decreases`. The
-model is a definition in the author file, as for other headers.
-
-```text
-certify Demo.locate (xs : roArray U32 @ x0 length x1) (k : U32 @ x2)
-  returns x0 frame 0 keeps abi
-  loop (lo hi)
-    invariant (search xs k lo hi = search xs k 0 xs.length)
-    decreases (hi - lo)
-  models answer
-```
-
-Here `search` returns a natural index from the interval comparisons on
-any list. The model `answer xs k` converts `search xs k 0 xs.length` to
-the 64-bit result. The array grant gives the length bound for this conversion. A theorem
-relating this result to the first qualifying index would need an explicit
-sortedness premise. The loop proof assumes no ordering of the input.
-
-For example, the preview for a two-way update could include these lines.
-
-```text
-loop (lo, hi) initially (0, xs.length)
-m = lo + (hi - lo) / 2
-if lo < hi ∧ xs[m] < k continue with (m + 1, hi)
-if lo < hi ∧ k ≤ xs[m] continue with (lo, m)
-if hi ≤ lo return lo
-```
-
-Both new values use the old pair. The initial invariant is checked on
-entry. Each continuation has a preservation goal and a strict decrease
-goal. Each return, including a bypass, must agree with the model. A return
-can occur at measure zero. The generator supplies the bounds and memory
-proofs. Missing bindings or unproved reads are generator gaps.
