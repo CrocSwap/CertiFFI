@@ -52,7 +52,8 @@ theorem entryGrants {ret : VA} (e : Shared.FunctionEntry ret) (i : Fin 2) :
     readGrant mem ?_ (covered 0 4096 (by decide)),
     readGrant mem ?_ (fun j hj => .inr (rowScope _ j hj))⟩
   · have low := budget.low
-    simp [slot]
+    unfold slot
+    rw [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero]
     omega
   · have low := (Shared.x i).system.disjoint.low_half _
       (.inr (.inl (rowScope Shared.layout 0 (by decide))))
