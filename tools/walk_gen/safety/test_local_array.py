@@ -123,3 +123,23 @@ class IndexTests(unittest.TestCase):
                 self.assertIsNone(auto)
             else:
                 self.assertEqual(auto, plan(*ops))
+
+
+class IndexedSavedTests(unittest.TestCase):
+    def test_disjoint_save(self):
+        from .frame_saved import analyze as saved
+        from .test_frame import save, restore
+        rows = listing(save, ALLOC, *loop(), MASK, LOAD, POP, restore, RET,
+                       encodings=ENCODINGS)
+        _, facts = saved(rows)
+        self.assertEqual(facts[7].slots, {-32: None, -24: None, -16: 19, -8: 30})
+        self.assertEqual(facts[10].slots, {-16: 19, -8: 30})
+        self.assertNotIn(0, facts[10].regs)
+
+    def test_indexed_clobber(self):
+        from .compose import Gap
+        from .frame_saved import analyze as saved
+        from .test_frame import save, restore
+        for ops in ((MASK, STORE), loop()):
+            with self.assertRaisesRegex(Gap, "missing its entry value"):
+                saved(listing(save, *ops, restore, RET, encodings=ENCODINGS))
