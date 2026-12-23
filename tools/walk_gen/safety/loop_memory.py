@@ -22,6 +22,8 @@ def access(row):
         if off is None and row.fields[-4] not in (2, 3, 6, 7):
             raise Unsupported("reserved register offset")
         return rn, size, rt, off, wb
+    if row.tag == "ldrhPost":
+        return rn, size, rt, off, wb
     if rn == 31 or rt == 31:
         raise Unsupported(f"{row.tag} needs an ordinary base and data register")
     if off is None:
@@ -74,9 +76,14 @@ def result(row, pre, address, data=None):
         view = (f"patch {view} ({address}) {size} (fun j => "
                 f"(Sail.BitVec.castWidth (m := {size} * 8) "
                 f"({kit}.storeData {8*size} {rt} (KitL1.onGpr {g}))).extractLsb' (8 * j) 8)")
+    sp = f"({pre}).sp"
     if wb is not None:
-        g = f"{g}.setIfInBounds {rn} (({address}) + BitVec.ofInt 64 ({wb}))"
-    return f"(⟨{g}, ({pre}).sp, ({pre}).fl, {view}⟩ : StateSnap)"
+        updated = f"(({address}) + BitVec.ofInt 64 ({wb}))"
+        if rn == 31:
+            sp = updated
+        else:
+            g = f"{g}.setIfInBounds {rn} {updated}"
+    return f"(⟨{g}, {sp}, ({pre}).fl, {view}⟩ : StateSnap)"
 
 
 def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,

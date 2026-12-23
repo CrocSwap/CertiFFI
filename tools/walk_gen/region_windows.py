@@ -49,7 +49,7 @@ def _memory(row):
                     "ldrbPost", "ldrhPost", "strbPost", "ldp", "stp", "ldpPost", "stpPre", "stpPost"),
             f"unsupported region access {tag}")
     pair = tag.startswith(("ldp", "stp"))
-    size = 1 if tag.startswith(("ldrb", "strb")) else 8 if fs[0] else 4
+    size = {"ldrhPost": 2, "ldrbPost": 1, "strbPost": 1, "ldrbU": 1, "strbU": 1}.get(tag, 8 if fs[0] else 4)
     if tag.endswith("Post"):
         imm = 0
     elif pair:
