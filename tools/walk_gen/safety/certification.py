@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """Assemble checked instruction paths for symbols declared in a Lean source."""
-from . import array_fold, linked, scalar, typed_spec, witnesses, write_spec
+from . import array_fold, linked, record_spec, scalar, typed_spec, witnesses, write_spec
 from .compose import Gap, compose, scalar_imports
 
 
 def plan(fn, interface):
     ptr, bound = interface.input, interface.length
+    if isinstance(interface, record_spec.RecordInterface):
+        return compose(fn.rows, inputs={ptr: "ptr", bound: "n", interface.selector: "key"},
+                       count_reg=bound)
     if bound is None:
         return compose(fn.rows, inputs=interface.scalar_inputs)
     # An end pointer remains an address term in the access window.
@@ -73,7 +76,8 @@ def _reduction(fn, interface, program):
         spec = typed_spec.emit(fn.rows, interface, steps=steps)
     else:
         fold = array_fold.analyze(program, interface)
-        spec = typed_spec.emit(fn.rows, interface, steps=fold.steps)
+        view = record_spec if isinstance(interface, record_spec.RecordInterface) else typed_spec
+        spec = view.emit(fn.rows, interface, steps=fold.steps)
         proof = array_fold.emit(fold)
     return spec + "\n" + proof
 
@@ -83,10 +87,12 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
     if kind := write_spec.form(source):
         return _generate_written(elf, source, namespace, author_module=author_module,
                                  author_namespace=author_namespace, form=kind)
-    layout, interfaces = typed_spec.interfaces(source, strict=True)
+    record = record_spec.declared(source)
+    layout, interfaces = (record_spec.interfaces(source) if record else
+                          typed_spec.interfaces(source, strict=True))
     functions = linked.load_image(elf, interfaces)
     programs = {name: plan(fn, interfaces[name]) for name, fn in functions.items()}
-    paths = _paths(namespace, layout, functions, programs)
+    paths = _paths(namespace, layout, functions, programs, finish=record)
     reductions = []
     for name, fn in functions.items():
         program = programs[name]
@@ -99,6 +105,8 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
         reductions.append(section(f"{namespace}.{layout}.{name}", body))
     imports = [namespace + ".Gen.Paths", "CertiFFI.Card.Entry.CallSafety.LoopScalar",
                "CertiFFI.Card.Entry.CallSafety.LoopFold"]
+    if record:
+        imports.append("CertiFFI.Card.Entry.CallSafety.LoopCompare")
     if any(a.length is None and a.result_bits == 32 for a in interfaces.values()):
         imports.append("CertiFFI.Card.Entry.CallSafety.SignedValue")
     if any(w.index is not None for p in programs.values() for w in p.windows.values()):

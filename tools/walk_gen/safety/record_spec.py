@@ -114,8 +114,19 @@ theorem Input.span{off} {{s : State}} {{xs : List Record}} {{k : BitVec 32}}
   have := inp.aligned
   rw [start, BitVec.toNat_add, BitVec.toNat_ofNat]
   omega""")
-    return f"""structure Record where
-{chr(10).join(fields)}
+    record = "structure Record where\n" + "\n".join(fields)
+    image, shape, fit = "BitVec 64", "", ""
+    if a.labels:
+        # Same ordered product as the author, independent byte-based projections.
+        image, shape, fit = "Image", " (shape : Certify.RecordShape)", "shape = abi ∧ "
+        domain = " × ".join(f"BitVec {8 * n}" for _, n in a.fields)
+        projections = []
+        for i, (off, n) in enumerate(a.fields):
+            proj = "r" + ".2" * i + (".1" if i + 1 < len(a.fields) else "")
+            projections.append(f"abbrev Record.f{off} (r : Record) : BitVec {8 * n} := {proj}")
+        record = (f"def abi : Certify.RecordShape := {a.lean_abi}\n\n"
+                  f"abbrev Record := {domain}\n" + "\n".join(projections))
+    return f"""{record}
 
 def scope (base : BitVec 64) (n : Nat) (p : BitVec 64) : Prop :=
   ∃ i < {stride} * n, p = base + BitVec.ofNat 64 i
@@ -142,8 +153,8 @@ def Done (s : State) (acc : BitVec 64) (u : State) : Prop :=
   ∃ g : Vector (BitVec 64) 31, atState s g s.regs.SP_EL0 none (initial s).V u ∧
     Same s g ∧ g[{a.result}] = acc
 
-def Spec (img : BitVec 64) (f : List Record → BitVec 32 → BitVec 64) : Prop :=
-  ∀ (plan : AccessPlan) (E : Env) (s : State) (xs : List Record) (key : BitVec 32),
+def Spec (img : {image}){shape} (f : List Record → BitVec 32 → BitVec 64) : Prop :=
+  {fit}∀ (plan : AccessPlan) (E : Env) (s : State) (xs : List Record) (key : BitVec 32),
     Loaded img plan E → E.Safe → CodeDet E.code → At E (site img 0) s →
     Input s xs key → E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret →
     ∃ dst, Run E (steps xs key) s dst ∧ Recorded plan E (dataScope s xs) (steps xs key) s dst ∧

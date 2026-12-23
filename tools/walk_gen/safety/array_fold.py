@@ -851,7 +851,8 @@ def emit(plan):
         selector = f"g[{a.selector}] = s.regs.gpr[{a.selector}] ∧ "
         extra = " {key : BitVec 32}"
         bias = f" + {plan.view.bias}#64"
-        image = "BitVec 64"
+        if not a.labels:
+            image = "BitVec 64"
     base = f"s.regs.gpr[{a.input}]"
     cursor = base if plan.indexed else f"addr {base} i{bias}"
     next_op = plan.update("acc", "d")
@@ -879,12 +880,20 @@ def emit(plan):
     arms = [_arm(plan, key) for key in plan.joins] + [stop]
     cases = "\n".join("  · " + indent(arm, "    ")[4:] for arm in arms)
     if plan.view.record:
+        claim = "theorem prove (img : BitVec 64) : Spec img model := by"
+        if a.labels:
+            claim = """theorem prove (img : Image) (shape : Certify.RecordShape)
+    (f : List Record → BitVec 32 → BitVec 64) (fit : shape = abi)
+    (value : ∀ xs key, model xs key = f xs key) : Spec img shape f := by
+  have eq : model = f := funext fun xs => funext (value xs)
+  subst f
+  refine ⟨fit, ?_⟩"""
         title = f"""def update (key : BitVec 32) (acc : BitVec 64) (d : Record) : BitVec 64 :=
   {next_op}
 
 def model (xs : List Record) (key : BitVec 32) := xs.foldl (update key) {plan.seed}
 
-theorem prove (img : BitVec 64) : Spec img model := by
+{claim}
   intro plan E s xs key l good det start inp low lr
   let inv := fun ys => model ys key
   have init : {plan.seed} = inv [] := rfl
