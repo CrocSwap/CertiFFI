@@ -2,6 +2,7 @@
 module
 public meta import Lean
 public import CertiFFI.Card.Interrupt.AccessPost
+public import CertiFFI.Card.Interrupt.AccessStore
 public import CertiFFI.Card.Walk.MemoryDecode
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.SiteInputs
 
@@ -46,6 +47,10 @@ theorem readWordAt {al} (span : SpanAt P v 4 al) (clean : CleanSpan p v 4) (eq :
     Allowed P p .MemOp_LOAD (fun d => Mem.Call.read a 4 d) :=
   eq.symm ▸ Allowed.load4 span clean
 
+theorem readDoubleAt {al} (span : SpanAt P v 8 al) (clean : CleanSpan p v 8) (eq : a = v) :
+    Allowed P p .MemOp_LOAD (fun d => Mem.Call.read a 8 d) :=
+  eq.symm ▸ Allowed.load8 span clean
+
 theorem readWideAt {al} (span : SpanAt P v 16 al) (clean : CleanSpan p v 16) (eq : a = v) :
     Allowed P p .MemOp_LOAD (fun d => Mem.Call.readP a 16 d true) :=
   eq.symm ▸ Allowed.loadPairAny span clean
@@ -78,6 +83,33 @@ open IsaWitness.Forms.Impl.LdstKit
 open IsaWitness.ModelIface.Model
 set_option autoImplicit false
 
+/-- Form name, operand slices and decoder sites of the byte, halfword, sign-extending,
+register-offset and unscaled accesses. An unsigned immediate form lists no sites. -/
+def narrowForm (w : Nat) : Option (String × List (Nat × Nat) × List Nat) :=
+  let imm := [(10,12),(5,5),(0,5)]
+  let short := [(12,9),(5,5),(0,5)]
+  let reg := [(16,5),(13,3),(12,1),(5,5),(0,5)]
+  match w &&& 0xffc00000 with
+  | 0x39800000 | 0x39c00000 => some ("LdrsbImmU",(22,1) :: imm,[])
+  | 0x79800000 | 0x79c00000 => some ("LdrshImmU",(22,1) :: imm,[])
+  | 0xb9800000 => some ("LdrswImmU",imm,[])
+  | _ => match w &&& 0xffe00c00 with
+    | 0x78400400 => some ("LdrhImmPost",short,[4483,4484,4485])
+    | 0x38600800 => some ("LdrbReg",reg,[4551,4552,4553])
+    | 0x78600800 => some ("LdrhReg",reg,[4554,4555,4556])
+    | 0x38a00800 | 0x38e00800 => some ("LdrsbReg",(22,1) :: reg,[4557,4558,4559])
+    | 0x78a00800 | 0x78e00800 => some ("LdrshReg",(22,1) :: reg,[4560,4561,4562])
+    | 0xb8a00800 => some ("LdrswReg",reg,[4563,4564,4565])
+    | 0xb8200800 | 0xf8200800 => some ("StrReg",(30,1) :: reg,[4569,4570,4571])
+    | 0x38200800 => some ("StrbReg",reg,[4572,4573,4574])
+    | 0x78200800 => some ("StrhReg",reg,[4575,4576,4577])
+    | 0x38800000 | 0x38c00000 => some ("Ldursb",(22,1) :: short,[4625,4626,4627])
+    | 0x78800000 | 0x78c00000 => some ("Ldursh",(22,1) :: short,[4628,4629,4630])
+    | 0xb8800000 => some ("Ldursw",short,[4631,4632,4633])
+    | 0xb8000000 | 0xf8000000 => some ("Stur",(30,1) :: short,[4637,4638,4639])
+    | 0x38000000 => some ("Sturb",short,[4640,4641,4642])
+    | _ => none
+
 /-- Infer the candidate form and operands. The kernel checks selection, fields,
 both EOD programs and access width. Leaves address and SP alignment to the row. -/
 elab "memory_site " h:ident ", " span:term ", " c:term : tactic => withMainContext do
@@ -87,8 +119,9 @@ elab "memory_site " h:ident ", " span:term ", " c:term : tactic => withMainConte
   -- Register offsets share bits 31:22 with LDUR. Check the full mode
   -- before selecting unscaled or post-indexed immediate fields.
   let mode := w &&& 0xbfe00c00
-  let indexed := mode == 0xb8600800
-  let (name,layout) ← if indexed then
+  let narrow := narrowForm w
+  let (name,layout) ← if let some (name,layout,_) := narrow then pure (name,layout)
+  else if mode == 0xb8600800 then
     let (_,layout,_) ← memory w
     pure ("LdrReg",layout)
   else if code == 0x79400000 then
@@ -117,6 +150,10 @@ elab "memory_site " h:ident ", " span:term ", " c:term : tactic => withMainConte
     pure (name,layout)
   let pair := name.startsWith "Ldp" || name.startsWith "Stp"
   let load := name.startsWith "L"
+  let indexed := name.endsWith "Reg"
+  let unscaled := name.startsWith "Ldur" || name.startsWith "Stur"
+  let signed := quote (name.startsWith "Ldrs" || name.startsWith "Ldurs")
+  let bytes := 1 <<< (w >>> 30)
   let id := fun s => mkIdent ((`IsaWitness.Forms.Impl.Forms.LoadStore).str name |>.str s)
   let data := id "data"
   let ty := id "Fields"
@@ -129,27 +166,36 @@ elab "memory_site " h:ident ", " span:term ", " c:term : tactic => withMainConte
   let access ← if load then do
       if code == 0x29400000 then `(term| readPairWAt $span (by decide +kernel) $c ?_)
       else if code == 0xa9400000 then `(term| readWideAt $span $c ?_)
-      else if !indexed && (code == 0xb8400000 || code == 0xb9400000) then `(term| readWordAt $span $c ?_)
       else if pair then `(term| readPairAt $span $c ?_)
+      else if bytes == 4 then `(term| readWordAt $span $c ?_)
+      else if bytes == 8 then `(term| readDoubleAt $span $c ?_)
       else `(term| readAt $span $c (by unfold ScalarSize; decide +kernel) ?_)
     else if code == 0x29000000 then `(term| writePairLaneAt $span (by decide +kernel) ?_)
     else if pair then `(term| writePairAt $span ?_)
     else `(term| writeAt $span (by unfold ScalarSize; decide +kernel) ?_)
   let scalarPost := name.endsWith "ImmPost"
-  if pair || indexed || scalarPost || name == "Ldur" then
+  if pair || indexed || scalarPost || unscaled then
     let ds := id "dsz"
     let tc := id "tc"
     let off := id "offset"
     let post := quote (name == "LdpPost" || name == "StpPost")
     let wb := quote (name == "LdpPost" || name == "StpPre" || name == "StpPost")
-    let q ← if indexed then
+    let shift := id "shiftOf"
+    let rs := id "regsz"
+    let q ← if indexed && load then
         `(term| loadSingleProg (.reg ($x).Rm (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind
-          ($x).opt) (LdrReg.shiftOf $x)) ($ds $x) (LdrReg.regsz $x) false ($x).Rn ($x).Rt)
-      else if name == "Ldur" then
-        `(term| loadProg 4614 4615 ($ds $x) (Ldur.regsz $x) false
+          ($x).opt) ($shift $x)) ($ds $x) ($rs $x) $signed ($x).Rn ($x).Rt)
+      else if indexed then
+        `(term| storeSingleProg (.reg ($x).Rm (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind
+          ($x).opt) ($shift $x)) ($ds $x) ($x).Rn ($x).Rt)
+      else if unscaled && load then
+        `(term| loadProg 4614 4615 ($ds $x) ($rs $x) $signed
           ($x).Rn ($x).Rt ($off $x) false false false (($x).Rn.toNat != 31))
+      else if unscaled then
+        `(term| storeProg 4614 4615 ($ds $x)
+          ($x).Rn ($x).Rt ($off $x) false false false false (($x).Rn.toNat != 31))
       else if scalarPost && load then
-        let width ← if name == "LdrbImmPost" then `(term| 32) else `(term| LdrImmPost.regsz $x)
+        let width ← if name == "LdrbImmPost" || name == "LdrhImmPost" then `(term| 32) else `(term| LdrImmPost.regsz $x)
         `(term| KitLoadPost.loadWbProg 4463 4464 ($ds $x) $width false
           ($x).Rn ($x).Rt ($off $x) true true)
       else if scalarPost then
@@ -159,7 +205,10 @@ elab "memory_site " h:ident ", " span:term ", " c:term : tactic => withMainConte
           $post $wb false false ($tc $x))
       else `(term| pairStoreProg ($ds $x) ($x).Rn ($x).Rt ($x).Rt2 ($off $x)
           $post $wb false false ($tc $x))
-    let ks ← match name with
+    let ks ← if let some (_,_,sites) := narrow then
+        let ns := sites.toArray.map fun n => Syntax.mkNumLit (toString n)
+        `(term| [$ns,*])
+      else match name with
       | "LdrReg" => `(term| [4548,4549,4550])
       | "Ldur" => `(term| [4616,4617,4618])
       | "LdrImmPost" => `(term| [4465,4466,4467])
@@ -179,8 +228,10 @@ elab "memory_site " h:ident ", " span:term ", " c:term : tactic => withMainConte
             cases hc with
             | head => exact ⟨true,rfl⟩
             | tail _ hc => cases hc) (($h).calls _ $op) (($h).late _ _) ?_))
-    let shape := if indexed then mkIdent ``AccessProgram.indexed
-      else if name == "Ldur" then mkIdent ``AccessProgram.readOffset
+    let shape := if indexed && load then mkIdent ``AccessProgram.indexed
+      else if indexed then mkIdent ``AccessProgram.writeIndexed
+      else if unscaled && load then mkIdent ``AccessProgram.readOffset
+      else if unscaled then mkIdent ``AccessProgram.writeOffset
       else if scalarPost && load then mkIdent ``AccessProgram.readPost
       else if scalarPost then mkIdent ``AccessProgram.writePost
       else if load then mkIdent ``AccessProgram.loadPair else mkIdent ``AccessProgram.storePair

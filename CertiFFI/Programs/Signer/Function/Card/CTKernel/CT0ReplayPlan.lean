@@ -2,6 +2,7 @@
 module
 public meta import Lean
 public import CertiFFI.Card.Interrupt.IdleSample
+public import CertiFFI.Card.Interrupt.IndexedAddress
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.IndexedSites
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.RegisterSites
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.RecordedReplay
@@ -52,6 +53,38 @@ open CertiFFI.Card.Walk CertiFFI.Card.Walk.Decode CertiFFI.Card.Entry
 open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Replay
 open IsaWitness.Forms.Impl.Forms.Conditional
 open Lean Meta Elab Tactic
+
+/-- Byte, halfword, sign-extending and unscaled accesses. The address is base plus immediate. -/
+macro "offset_row" : tactic =>
+  `(tactic| (
+    intro E P p recd
+    right
+    intro m a rel stop R ok h _
+    have valid := (show CertiFFI.Card.Entry.Access.Valid E P p _ _ from recd.access)
+    have span := valid.span
+    memory_site h, span, (show CertiFFI.Card.Entry.Access.Read _ _ _ from valid.permission).clean
+    all_goals first
+      | exact alignedStack (valid.stack rfl)
+      | change CertiFFI.Card.Walk.OpStep.baseOf m.regs.gpr m.regs.SP_EL0 _ + _ = _
+        rw [h.gpr,h.sp]
+        <;> rfl
+      | change CertiFFI.Card.Walk.OpStep.baseOf m.regs.gpr m.regs.SP_EL0 _ = _
+        rw [h.gpr,h.sp]
+        <;> exact (BitVec.add_zero _).symm))
+
+/-- Register offsets. The index register is read from the same pre-state as the base. -/
+macro "indexed_row" : tactic =>
+  `(tactic| (
+    intro E P p recd
+    right
+    intro m a rel stop R ok h _
+    have valid := (show CertiFFI.Card.Entry.Access.Valid E P p _ _ from recd.access)
+    have span := valid.span
+    memory_site h, span, (show CertiFFI.Card.Entry.Access.Read _ _ _ from valid.permission).clean
+    all_goals first
+      | exact alignedStack (valid.stack rfl)
+      | exact indexedAddress h.gpr h.sp
+      | exact indexedAddressPlain h.gpr h.sp))
 
 elab "replay_row" : tactic => withMainContext do
   let_expr Replayable op _ := (← getMainTarget) | throwError "expected Replayable"
@@ -116,6 +149,13 @@ elab "replay_row" : tactic => withMainContext do
           change CertiFFI.Card.Walk.OpStep.baseOf m.regs.gpr m.regs.SP_EL0 _ = _
           rw [h.gpr,h.sp]
           <;> exact (BitVec.add_zero _).symm)))
+  | ``Listing.Op.ldrhU | ``Listing.Op.strhU | ``Listing.Op.ldrhPost | ``Listing.Op.ldrsbU
+  | ``Listing.Op.ldrshU | ``Listing.Op.ldrswU | ``Listing.Op.ldursb | ``Listing.Op.ldursh
+  | ``Listing.Op.ldursw | ``Listing.Op.stur | ``Listing.Op.sturb =>
+    evalTactic (← `(tactic| offset_row))
+  | ``Listing.Op.ldrReg | ``Listing.Op.strReg | ``Listing.Op.ldrbReg | ``Listing.Op.strbReg
+  | ``Listing.Op.ldrhReg | ``Listing.Op.strhReg | ``Listing.Op.ldrsbReg | ``Listing.Op.ldrshReg
+  | ``Listing.Op.ldrswReg => evalTactic (← `(tactic| indexed_row))
   | _ =>
     evalTactic (← `(tactic| (
       intro E P p _
