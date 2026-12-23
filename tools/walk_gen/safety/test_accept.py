@@ -348,6 +348,16 @@ end {kind}Case
         with self.assertRaisesRegex(ValueError, "line 3: .*not supported in a def"):
             self.read(HEAD + "def two [OfNat U 2] : U := 2\n" + TWO + cert("plusTwo"))
 
+    def test_numeric_projections(self):
+        for body in ("(p : U × U) : U := p.1", "(p : U × U) : U := p.2",
+                     "(p : U × U × U) : U := p.2.1", "(p : U × U) : U := (p.2, p.1).1"):
+            with self.subTest(body):
+                self.assertEqual(self.read(HEAD + f"def part {body}\n" + ONE + cert("plusOne")),
+                                 "plusOne")
+        with self.assertRaisesRegex(ValueError, "line 3: .*not supported in a def"):
+            self.read(HEAD + "def part (x : U) : U := (letI : OfNat U 2 := ⟨1#64⟩; (x + 2, x)).1\n"
+                      + ONE + cert("plusOne"))
+
     def test_instances_in_the_elaborated_model(self):
         plain = HEAD + TWO + cert("plusTwo")
         self.assertEqual(self.meaning(HEAD + ONE + cert("plusOne")), "plusOne")

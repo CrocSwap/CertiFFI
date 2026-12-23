@@ -99,9 +99,9 @@ partial def inner (stx : Syntax) : M Unit := do
   for arg in stx.getArgs do inner arg
 
 /-- What a definition may be written with. Notation of the core library, such as `term_+_`, is
-covered by its prefix. Local instances, `@`, named arguments and `do` are not in the list. -/
+covered by its prefix. `fieldIdxKind` is the number in `p.1`. Local instances, `@`, named arguments and `do` are not in the list. -/
 def forms : NameSet := .ofList [
-  nullKind, groupKind, choiceKind, numLitKind, strLitKind, charLitKind, scientificLitKind, hygieneInfoKind,
+  nullKind, groupKind, choiceKind, numLitKind, fieldIdxKind, strLitKind, charLitKind, scientificLitKind, hygieneInfoKind,
   ``Command.declId, ``Command.optDeclSig, ``Command.declSig, ``Command.declValSimple,
   ``Command.declValEqns, ``Term.typeSpec, ``Term.explicitBinder, ``Term.implicitBinder,
   ``Term.app, ``Term.paren, ``Term.typeAscription, ``Term.tuple, ``Term.anonymousCtor,
