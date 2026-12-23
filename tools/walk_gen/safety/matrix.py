@@ -12,7 +12,7 @@ import re
 import subprocess
 import time
 
-from . import (certification, exit_spec, linked, map_spec, map_witnesses, record_spec, table_spec,
+from . import (known_call, certification, exit_spec, linked, map_spec, map_witnesses, record_spec, table_spec,
                typed_spec, value_loop, value_trace, write_spec)
 from .certification import form
 from .compose import Gap
@@ -425,6 +425,8 @@ def _summary(report):
                 "For every valid entry with the declared code loaded and a matching access plan, "
                 "there is a run without interruption to the return address in X30 with the model "
                 "result, promised register preservation and recorded accesses.\n"
+                + ("For a function that calls another one, the declared code includes the code of every "
+                   "function it reaches.\n" if report.get("calls") else "") +
                 f"{count}"
                 "A matching access plan gives the checked operation at each instruction address "
                 "and the required alignment for data accesses. The operation determines the byte span.\n"
@@ -595,6 +597,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         result["stage"] = "witness generation"
         full = certification.generate(elf, source, ns, author_module=ns+".Author")
         require(all(full[k] == v for k, v in modules.items()), "nondeterministic generation")
+        if kind is None and known_call.LIBRARY in full["Image"]:
+            result["calls"] = True
         put("Author", source.encode())
         for key, body in full.items():
             put("Gen."+key, body.encode())

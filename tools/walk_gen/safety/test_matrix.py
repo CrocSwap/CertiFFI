@@ -183,6 +183,12 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
             self.assertIn("run without interruption", text)
             self.assertNotIn("MATRIX.md", text)
 
+    def test_summary_names_the_code_of_callees(self):
+        report = dict(stage="complete", status="pass", abi="scalar", accepted={
+            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fg"]})
+        self.assertNotIn("function it reaches", summary(report))
+        self.assertIn("includes the code of every function it reaches", summary({**report, "calls": True}))
+
     def test_summary_names_scalar_and_array_witnesses(self):
         report = dict(stage="complete", status="pass", abi="array", scalar_functions=["f"], accepted={
             "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fg"]})
