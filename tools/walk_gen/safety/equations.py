@@ -184,8 +184,44 @@ class Projections:
         state = self.steps[i-1].after if i not in self.fields else self.steps[i].before
         return state.regs[r]
 
+    def _added(self, i, j):
+        """Expose the reaching ADD before reducing its input register file."""
+        expr = self._value(i, j)
+        if (j >= 31 or expr is None or expr.width != 64 or expr.stride or
+                expr.source != "root" or not 0 <= expr.root <= 31):
+            return None
+        steps = []
+        for k in range(i-1, self.start-1, -1):
+            if self.gpr(k+1) == self.gpr(k):
+                continue
+            row = self.rows[k]
+            name = self.gpr(k+1).lstrip("(").split()[0]
+            if j not in writes(row):
+                if memory(row):
+                    return None
+                steps.append(f"rw [{name}, Vector.getElem_setIfInBounds_ne (by decide) (by decide +kernel)]")
+                continue
+            if row.tag != "addImm" or row.fields[0] != 1 or row.fields[4]:
+                return None
+            _, rd, rn, imm, _ = row.fields
+            base = self.states[k][1] if rn == 31 else f"{self.gpr(k)}[{rn}]"
+            lemma = "Transfer.addSP" if rn == 31 else "Transfer.addImm"
+            args = f"{rd} {imm}" if rn == 31 else f"{rd} {rn} {imm} (by decide)"
+            steps.append(f"rw [{name}, Vector.getElem_setIfInBounds_self (by decide)]")
+            steps.append(f"rw [{lemma} {self.gpr(k)} (pcAt base {k}) {self.states[k][1]} {args}]")
+            steps.append(f"change {base} + {imm}#64 = _")
+            if base != self.local(k, rn):
+                steps.append(f"rw [{self.local_eq(k, rn)}] <;> bv_omega")
+            else:
+                steps.append("bv_omega")
+            rhs = f"{self._root((expr.root-1) % 32)} + BitVec.ofInt 64 ({expr.off})"
+            return (f"(show {self.gpr(i)}[{j}] = {rhs} from by "
+                    + "; ".join(steps) + ")")
+        return None
+
     def arg(self, i, j):
-        return self._offset(i, f"{self.gpr(i)}[{j}]", self._value(i, j), self._chain(i, j))
+        return self._added(i, j) or self._offset(
+            i, f"{self.gpr(i)}[{j}]", self._value(i, j), self._chain(i, j))
 
     def immediate(self, i, j, width):
         """Project an immediate write through any later non-writing steps."""
