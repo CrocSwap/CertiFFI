@@ -158,3 +158,27 @@ class SavedTests(unittest.TestCase):
         self.assertIsNone(exclude(Effect(1, Span(1, 0, 1, 8)), slot))
         roots[1]["apart"] = None
         self.assertIsNone(exclude(write, slot))
+
+    def test_resume(self):
+        from .equations import projections
+        from .saved import resume
+        from ..emit_block import render_blocks
+        from ..render import EmitConfig, Span
+        from .test_transfer import listing
+        rows = listing(0xa9bf7bfd, 0x94000001, 0xaa1303e2, 0x94000001, 0xa8c17bfd, 0xd65f03c0)
+        calls = {1: (19, 31), 3: (19, 31)}
+        steps = trace(rows, calls=calls)
+        p = analyze(rows, steps, calls=calls, frame=16, keeps=(19,))
+        captured = {}
+        render_blocks(EmitConfig("Test.Gen", "Test.Gen"),
+                      Span("Frame", "frame", 6, 6, "T", "t", ""),
+                      0, rows, snapshot_steps=captured)
+        block = next(b for b in captured.values() if b and b[0][0] == 2)
+        eq = projections(rows, steps, block)
+        out = resume(p, 1, 3, live="prev", equations=eq)
+        self.assertFalse(out.gaps)
+        self.assertIn("resumeG2", out.term)
+        self.assertIn("Live.regEq (prev) 19 19", out.term)
+        self.assertIn("Live.slotEq (prev) 30 (-8)", out.term)
+        with self.assertRaises(ValueError):
+            resume(p, 1, 4, live="prev", equations=eq)
