@@ -204,6 +204,7 @@ def stage(out, files):
 def sources(functions, specs, census, first_row):
     import call_rows
     import call_ready
+    import call_visit
     from call_replay import replay
     from call_start import emit_start, plans, projections
     from call_layout import emit
@@ -239,7 +240,9 @@ def sources(functions, specs, census, first_row):
     for c in initial:
         plan = schedules[specs[c].symbol]
         data = replay(plan, functions[c]["va"], keeps[c], pages[c])
-        add(f"Ready{c}", call_ready.emit(c, data, rows[c, plan.blocks[0].end]))
+        word = plan.blocks[0].end
+        add(f"Ready{c}", call_ready.emit(c, data, rows[c, word]))
+        add(f"Visit{c}_{word}", call_visit.emit(rows[c, word], schedules, specs))
     return files
 
 
