@@ -5,4 +5,4 @@ from walk_gen.safety.call_read import emit as emit_observation, fixture_residue
 
 
 def emit(row, specs, *, interior=False):
-    return emit_observation(row, specs, program=PROGRAM, context="CT0Route.Context", interior=interior)
+    return emit_observation(row, specs, program=PROGRAM, context="CT0Route.Context", access="EnvelopePlan.access", interior=interior)

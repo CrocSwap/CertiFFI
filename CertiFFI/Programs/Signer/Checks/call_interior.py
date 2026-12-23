@@ -5,5 +5,5 @@ from walk_gen.safety.call_interior import emit as emit_segment, residuals, stati
 
 
 def emit(c, data, row, child, *, regs, index, counted):
-    return emit_segment(c, data, row, child, program=PROGRAM, context="CT0Route.Context",
+    return emit_segment(c, data, row, child, program=PROGRAM, context="CT0Route.Context", access="EnvelopePlan.access",
                         regs=regs, index=index, counted=counted)

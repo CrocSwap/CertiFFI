@@ -15,7 +15,7 @@ def fixture_residue(row, caller):
     return (base + arg["off"]) % 8
 
 
-def emit(row, specs, *, program, context, interior=False):
+def emit(row, specs, *, program, context, access, interior=False):
     """Called after call_visit has checked the child schedule and byte layout."""
     c, w, t = (row[k] for k in ("caller", "word", "target"))
     caller, target = specs[c], specs[t]
@@ -54,12 +54,12 @@ def Observed (c : {context}) (P : VA → Prop) (a : Standalone.{owner}.Args)
     (s : State) (r : Nat) :=
   let z := childArgs a
   {start} ∃ p : Return.Prefix env {count} Visit{key}.pc s {snap} u,
-    Recorded (EnvelopePlan.access c) env P {count} s u ∧ ∃ src dst out,
-    Assembly.Visit ctx row{key} 0 p (EnvelopePlan.access c) P (cost z+1)
+    Recorded ({access} c) env P {count} s u ∧ ∃ src dst out,
+    Assembly.Visit ctx row{key} 0 p ({access} c) P (cost z+1)
       (admitted P z u) (Assembly.Outcome env (cost z) (result P z u)) src dst out ∧
     out = Assembly.returnedSnap dst ∧
     Return.Prefix env ({count}+(cost z+1)) (Visit{key}.pc+4#64) s out dst ∧
-    Recorded (EnvelopePlan.access c) env P ({count}+(cost z+1)) s dst ∧
+    Recorded ({access} c) env P ({count}+(cost z+1)) s dst ∧
     ∃ bs mid, Standalone.{child}.Input env z src bs ∧
       ByteReads.Reads src z.p1 bs ∧ src.regs.gpr[1].toNat % 8 = r ∧
       Run env (cost z - 1) src mid ∧ At env (Standalone.{child}.Live.loc (cost z - 1)) mid ∧

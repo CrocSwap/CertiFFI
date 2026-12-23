@@ -84,7 +84,7 @@ def static_arguments(row):
     return all((a["source"], a["width"]) in allowed and not a["stride"] for a in row["args"])
 
 
-def emit(c, data, row, child, *, program, context, regs, index, counted):
+def emit(c, data, row, child, *, program, context, access, regs, index, counted):
     plan = data.plan
     first, block = plan.blocks[index-1:index+1]
     name = _camel_name(plan.spec.symbol)
@@ -172,20 +172,20 @@ abbrev ctx := {prior}.ctx
 def Reached (c : {context}) (P : BitVec 64 → Prop) (a : {args})
     (s : State) (k : Nat) (t : StateSnap) (u : State) : Prop :=
   ∃ p : Return.Prefix env k pc s t u,
-    Recorded (EnvelopePlan.access c) env P k s u ∧
+    Recorded ({access} c) env P k s u ∧
     Standalone.Mapped P u ∧ Assembly.Ready ctx row{c}_{end} 0 p ∧
     Held s u ∧ {prior}.Checked c P a s ∧
     ∃ prior{param} src dst, {extra}k = {cost} + {steps} ∧
     ∃ prev : Return.Prefix env {priorK} {prior}.pc s {priorT} prior,
-      Recorded (EnvelopePlan.access c) env P {priorK} s prior ∧
-      Assembly.Visit {prior}.ctx row{c}_{w} 0 prev (EnvelopePlan.access c) P
+      Recorded ({access} c) env P {priorK} s prior ∧
+      Assembly.Visit {prior}.ctx row{c}_{w} 0 prev ({access} c) P
         ({length} + 1) ({prior}.admitted P ({prior}.childArgs a) prior)
         (Assembly.Outcome env ({length})
           ({prior}.result P ({prior}.childArgs a) prior{use_n})) src dst (Assembly.returnedSnap dst) ∧
       {prior}.result P ({prior}.childArgs a) prior{use_n} src dst ∧
       Return.Prefix env {cost} ({prior}.pc + 4#64) s (Assembly.returnedSnap dst) dst ∧
-      Recorded (EnvelopePlan.access c) env P {cost} s dst ∧
-      Recorded (EnvelopePlan.access c) env P {steps} dst u
+      Recorded ({access} c) env P {cost} s dst ∧
+      Recorded ({access} c) env P {steps} dst u
 
 theorem reach {{c : {context}}} {{P : BitVec 64 → Prop}} {{a : {args}}} {{s : State}}
     (hc : c.base = Shared.base) (h : Standalone.{name}.Ready env P a s)
@@ -204,7 +204,7 @@ theorem reach {{c : {context}}} {{P : BitVec 64 → Prop}} {{a : {args}}} {{s : 
   let sp := dst.regs.SP_EL0
   let fl : Option (BitVec 4) := none
   let V := el0ReadByte? (seeReset dst)
-  let plan := EnvelopePlan.access c
+  let plan := {access} c
   have placement := placed{c} hc Shared.args
   have code := Standalone.{name}.Live.codeOfLookup (E := env) placement.code
   have good := Standalone.safe

@@ -29,11 +29,12 @@ class CallProjectionTests(unittest.TestCase):
         row = dict(caller=0, word=9, target=1, depth=0,
                    args=[dict(reg=1, source="root", width=64, stride=0, root=0, off=11)])
         for interior in (True, False):
-            text = emit(row, [caller, child], program=program, context="Route.Env", interior=interior)
+            text = emit(row, [caller, child], program=program, context="Route.Env", access="policy", interior=interior)
             self.assertIn(f"open {program.kernel} {program.card}", text)
             self.assertIn("(c : Route.Env)", text)
+            self.assertIn("policy c", text)
             self.assertIn(".p1.toNat % 8 = 3", text)
             self.assertEqual("To0_9.Reached" in text, interior)
         row["depth"] = 1
         with self.assertRaisesRegex(ValueError, "byte-input leaf"):
-            emit(row, [caller, child], program=program, context="Route.Env")
+            emit(row, [caller, child], program=program, context="Route.Env", access="policy")
