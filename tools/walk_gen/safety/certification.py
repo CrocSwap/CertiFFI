@@ -87,7 +87,8 @@ def _paths(namespace, layout, functions, programs, *, finish=False, framed=False
                      ("OpStepBranch", "OpStepCompare", "OpStepScalar", "OpStepSigned", "Uxtx"))
         extra.extend(["CertiFFI.Card.Entry.CallSafety.LocalAccess",
                       "CertiFFI.Card.Entry.CallSafety.VersionSnapshots"])
-    return module(list(dict.fromkeys([*imports, *extra])), "\n".join(blocks))
+    names = [*imports, *extra]
+    return module(list(dict.fromkeys(names)) if framed else names, "\n".join(blocks))
 
 
 def _reduction(fn, interface, program):

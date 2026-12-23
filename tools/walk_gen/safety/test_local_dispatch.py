@@ -47,3 +47,22 @@ class LocalDispatchTests(unittest.TestCase):
         self.assertNotIn("img : BitVec 64", source)
         with self.assertRaisesRegex(Gap, "stale"):
             local_dispatch.reduction(rows, header(), replace(p, paths=()))
+
+    def test_frame_through_generator(self):
+        from unittest.mock import patch
+        from . import certification, linked
+        rows, _ = program(*loop(), MASK, LOAD)
+        fn = linked.Function("lookup", 0x400000, tuple(r.word for r in rows),
+                             tuple(rows), tuple(a[1] if (a := linked.memory(r)) else 1
+                                                for r in rows))
+        text = """abbrev U := BitVec 64
+def model (_x v : U) := v
+layout Text from image using AAPCS64
+certify Text.lookup (x : U @ x0) (v : U @ x1) returns x0 frame 16 keeps abi
+  models model"""
+        with patch.object(linked, "load_image", return_value={"lookup": fn}):
+            mods = certification.generate(None, text, "Example", author_module="Example.Author")
+        self.assertIn("stepIndexedLoadTimed", mods["Paths"])
+        self.assertIn("def stackScope", mods["Image"])
+        self.assertIn("Recorded plan E (stackScope s)", mods["Image"])
+        self.assertIn("stackByteGrant stackEntry", mods["Witnesses"])
