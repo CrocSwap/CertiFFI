@@ -98,15 +98,15 @@ theorem readByte (ro : d.writable = false) (i : Nat) (hi : i < 136) :
   rw [eq] at hr
   simp only [Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none] at hr
   obtain ⟨rfl,rfl⟩ := hr
-  have hb := backed_F ⟨0x20000+i,.inr ⟨by omega,by omega⟩⟩
-  have page : byteC (0x20000+i) = d.pageByte i := by
-    simp only [byteC, show (0x20000+i)/4096 = 32 by omega, ite_true,
-      show (0x20000+i)%4096 = i by omega]
+  have hb := backed_F ⟨0x20000 + i,.inr ⟨by omega,by omega⟩⟩
+  have page : byteC (0x20000 + i) = d.pageByte i := by
+    simp only [byteC, show (0x20000 + i)/4096 = 32 by omega, ite_true,
+      show (0x20000 + i)%4096 = i by omega]
   refine ⟨?_, ?_⟩
   · simp only [Option.bind_eq_bind, Option.bind_some, eq, need, applyUpdate]
-    rw [show isMMIO (0x20000+i) = false from hb.2]
+    rw [show isMMIO (0x20000 + i) = false from hb.2]
     simp only [Bool.not_false, ite_true, Option.bind_some, SynCore.lookup,
-      (W11.in_ram (0x20000+i)).mpr (.inr ⟨by omega,by omega⟩), page]
+      (W11.in_ram (0x20000 + i)).mpr (.inr ⟨by omega,by omega⟩), page]
   · rcases eqf : okResult (translate c W11.byte ⟨true, false, false, true⟩ (BitVec.ofNat 64 i))
         with _ | ⟨pf,uf⟩
     · rw [eqf] at hf; cases hf
