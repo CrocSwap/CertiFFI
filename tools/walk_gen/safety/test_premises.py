@@ -84,7 +84,7 @@ UNREADABLE = "page tables that EL0 cannot read"
 SEEN = "el0ReadPA? s (va + BitVec.ofNat 64 j) = some pa"
 # Conditions of every form, each with its phrase.
 COMMON = {text: phrase for phrase, texts in {
-    LOADED: ["Loaded img plan E", "Layout.Placed plan E img.fPC listing width",
+    LOADED: ["Loaded img plan E",
              "i < t.count ⊢ E.code (pc base t i) (t.words i)", "E.code pc w", "pc.toNat % 4 = 0",
              "codeWord b0 b1 b2 b3 = w", "CodeAtPC (seeReset s) pc b0 b1 b2 b3", "code p v ⊢ FetchAt s p v",
              "LineCert.WordStatic w", "Step.CodeImg (seeReset s) pc 4 img",
@@ -151,6 +151,18 @@ def stack(size):
 
 def bits(name):
     return {"U": 64}.get(name) or int(name[1:])
+
+
+def contracts(header):
+    """Each certified name, with the header up to its certify line. A caller comes after its callees."""
+    start, *lines = header.split("certify ")
+    return [(line.split()[0].removeprefix("Demo."), "certify ".join([start, *lines[:i]]))
+            for i, line in enumerate(lines, 1)]
+
+
+def expected(kind, name, header):
+    """The conditions one certified function may have, each with its phrase."""
+    return COMMON | {f"Layout.Placed plan E img.{name}PC listing width": LOADED} | declared(kind, header)
 
 
 def declared(kind, header):
@@ -352,9 +364,9 @@ def closes(text):
             return i == len(text) - 1
 
 
-def premises(modules):
-    """All conditions before the promised run in the certified `Spec`, the one with a shape."""
-    space = f"Check.Demo.{modules.get('name', 'f')}"
+def premises(modules, name="f"):
+    """All conditions before the promised run in the certified `Spec` of one function, the one with a shape."""
+    space = f"Check.Demo.{name}"
     whole = modules["Paths"] + "\n" + modules["Image"]
     image = within(modules["Image"], space)
     spec, = re.findall(r"(?ms)^def Spec [^\n]*\(shape : .*?(?=\n\s*\n|\ntheorem )", image)
@@ -378,22 +390,24 @@ def premises(modules):
 
 
 def missing(modules, name, text):
-    """The conditions that are not listed for this shape or that the message does not name."""
+    """The conditions of any certified function that are not listed or that the message does not name."""
     kind, header, _ = SHAPES[name]
-    known, bad = COMMON | declared(kind, header), []
-    for premise in dict.fromkeys(premises(modules)):
-        phrase = known.get(premise, "")
-        if isinstance(phrase, dict):
-            phrase = phrase[kind]
-        if phrase is not MODEL and (not phrase or phrase not in text):
-            bad.append(premise)
-    return bad
+    bad = []
+    for function, lines in contracts(header):
+        known = expected(kind, function, lines)
+        for premise in premises(modules, function):
+            phrase = known.get(premise, "")
+            if isinstance(phrase, dict):
+                phrase = phrase[kind]
+            if phrase is not MODEL and (not phrase or phrase not in text):
+                bad.append(premise)
+    return list(dict.fromkeys(bad))
 
 
 def message(name):
     """The pass message for one shape, from a report as matrix.run_case fills it."""
     kind, header, _ = SHAPES[name]
-    names = re.findall(r"certify Demo\.(\w+) ", header)
+    names = [function for function, _ in contracts(header)]
     size = int(re.search(r" frame (\d+) ", header.split("certify ")[-1])[1])
     return matrix.summary(dict(
         stage="complete", status="pass", layout="Demo", symbol="f", abi=kind,
@@ -506,7 +520,9 @@ class PremiseTests(unittest.TestCase):
     def test_every_listed_premise_exists(self):
         for name, (kind, header, _) in SHAPES.items():
             with self.subTest(shape=name):
-                self.assertEqual((COMMON | declared(kind, header)).keys() - set(premises(self.made[name])), set())
+                for function, lines in contracts(header):
+                    self.assertEqual(expected(kind, function, lines).keys()
+                                     - set(premises(self.made[name], function)), set(), function)
 
     def test_stronger_premise_fails(self):
         """A longer range, a larger size or a dropped condition asks more of the caller."""
@@ -579,6 +595,16 @@ class PremiseTests(unittest.TestCase):
             if count:
                 with self.subTest(shape=name, place="Input"):
                     self.assertEqual(missing({**made, "Image": image}, name, text), [extra])
+        # The message speaks for every certified function, so each statement is read.
+        made = self.made["tail calls"]
+        for function in ("bump", "thrice", "f"):
+            space = f"Check.Demo.{function}"
+            own = within(made["Image"], space)
+            changed = own.replace("At E (site img 0) s →", f"At E (site img 0) s → {extra} →")
+            with self.subTest(function=function):
+                self.assertNotEqual(own, changed)
+                image = made["Image"].replace(own, changed)
+                self.assertEqual(missing({**made, "Image": image}, "tail calls", message("tail calls")), [extra])
         # A library structure counts as well.
         source = (CARD / LIBRARY["StoreAccess"]).read_text()
         self.assertIn(" where\n  alias :", source)
