@@ -221,7 +221,16 @@ exact {ns}.finish l good det s {si.scope} t {actual}
   (fun _ h => ⟨{prev}.g,⟨h.1,h.2.1,h.2.2.1,trivial,h.2.2.2.2⟩,saved,val{abi.result}⟩)"""]
     else:
         for r in sk.stable:
-            lines.append(f"have val{r} : {si.stable(r, prev+'.g')} := by simp [{simp}]")
+            fact = si.stable(r, prev+".g")
+            proof = f"simp [{simp}]"
+            if not body and si.array and fact.endswith("= BitVec.ofNat 64 a0.length"):
+                # The caller's length is a fact about numbers. State it for the register itself.
+                rest = ", ".join(x for x in dict.fromkeys(names) if x != "inp.len")
+                proof = f"rw [← inp.len, BitVec.ofNat_toNat, BitVec.setWidth_eq] <;> simp [{rest}]"
+            elif not body and "a0.length" in fact:
+                raise Gap(path.words[0], p.rows[path.words[0]].tag, "projection",
+                          f"X{r} keeps a value computed from the length through the loop")
+            lines.append(f"have val{r} : {fact} := by {proof}")
         vs = ",".join(f"val{r}" for r in sk.carried + sk.stable)
         lines += [f"""obtain ⟨v,run,stop,h,log⟩ := {ns}.body l good det s {si.scope} t {actual} u start snap
 exact ⟨v,run,stop,⟨{prev}.g,⟨h.1,h.2.1,h.2.2.1,trivial,h.2.2.2.2⟩,saved,{vs}⟩,log⟩"""]
