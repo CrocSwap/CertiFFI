@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Resume an ordinary block from the first checked child and carry its live register roots."""
+from generate import PROGRAM, require
+from walk_gen.ct0 import _camel_name
+from walk_gen.function_entry import field_terms
+from walk_gen.safety.equations import projections
+from walk_gen.safety.transfer import trace
+from call_ready import equation
+
+
+def origin(root):
+    require(0 <= root <= 31, "non-register origin")
+    return "s.regs.SP_EL0" if not root else f"s.regs.gpr[{root-1}]"
+
+
+def carry(data, block, word, row):
+    """Only pass roots that this segment actually consumes from its predecessor."""
+    code = data.plan.rows
+    local = trace(code[block.start:block.end])[-1].after
+    shared = {local.regs[a["reg"]].root for a in row["args"]}
+    before = projections(code, data.steps, data.snapshots[0])
+    terms = ""
+    if shared - {0}:
+        terms += """  let g := s.regs.gpr
+  let sp := s.regs.SP_EL0
+  let fl : Option (BitVec 4) := none
+  let V := el0ReadByte? (seeReset s)
+"""
+    for root in sorted(shared - {0}):
+        r = root - 1
+        require(19 <= r < 30, "argument needs a volatile register across the call")
+        expr = data.steps[word].before.regs[r]
+        require(expr.source == "root" and not expr.stride and expr.width == 64, "non-static root")
+        terms += equation(f"before{r}", f"(snapshot{row['caller']} s).g[{r}]",
+                          origin(expr.root), expr.off, before.arg(word, r))
+        terms += f"""  have after{r} := (ret.callee {r} (by decide) (by decide)).trans
+    (show prior.regs.gpr[{r}] = {origin(expr.root)} + BitVec.ofInt 64 ({expr.off}) from by rw [prev.snap.2.1]; exact before{r})
+"""
+    return terms, local
+
+
+def emit(c, data, row, child):
+    plan = data.plan
+    first, block = plan.blocks[:2]
+    name = _camel_name(plan.spec.symbol)
+    w, end = first.end, block.end
+    require(block.start == w + 1 and block.kind == "fall" and block.start < end and
+            row["word"] == end and row["caller"] == c and row["count"] == 1 and
+            not row["guard"] and all(not x["guard"] for x in row["windows"]),
+            "expected a straight unconditional successor")
+    require(not any(x.access for x in data.steps[block.start:end]), "intermediate access")
+    require(all(a["width"] == 64 and a["source"] == "root" and not a["stride"]
+                for a in row["args"]), "expected plain register origins")
+    prior = f"Visit{c}_{w}"
+    ns = PROGRAM.kernel + ".CallSafety.Gen"
+    here = f"{ns}.To{c}_{end}"
+    listing = f"{PROGRAM.gen}.{name}.listing"
+    args = f"Standalone.{name}.Args"
+    steps = end - block.start
+    values = field_terms(child.spec, child.depth)[2]
+    unpack = ",".join(["_"] * (len(values) + 6) + ["ret"])
+    old, local = carry(data, block, w, row)
+    eq = projections(plan.rows, data.steps, data.snapshots[block.idx])
+    body = data.block(block.idx, address=eq.address, sp=eq.sp, source="dst", env="env")
+    derived = ""
+    for a in row["args"]:
+        j = a["reg"]
+        src = local.regs[j].root
+        proof = "afterSP" if not src else f"after{src-1}"
+        derived += f"""  have x{j} : t.g[{j}] = {origin(a['root'])} + BitVec.ofInt 64 ({a['off']}) := by
+    refine ({eq.local_eq(end, j)}).trans ?_
+    rw [{proof}] <;> bv_omega
+"""
+    ready = data.ready(row, sp="afterSP", reg=lambda j, width: f"x{j}")
+    return f"""/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import {ns}.{prior}
+public import {PROGRAM.gen}.{name}Record{block.idx}
+public import CertiFFI.Card.Entry.RecordedLift
+
+@[expose] public noncomputable section
+namespace {here}
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
+open CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep CertiFFI.Card.Rules.Release.Export KitMem
+open {PROGRAM.card} Shared.FunctionEntry
+open {PROGRAM.gen}.{name}Blocks {PROGRAM.gen}.{name}Records
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Translate OSWitness.Machine
+set_option autoImplicit false
+set_option maxRecDepth 40000
+set_option maxHeartbeats 4000000
+
+abbrev pc := locate {c} + BitVec.ofNat 64 (4 * {end})
+abbrev ctx := {prior}.ctx
+abbrev startCost (a : {args}) := {w} + ({prior}.cost ({prior}.childArgs a) + 1)
+
+def Reached (c : CT0Route.Context) (P : BitVec 64 → Prop) (a : {args})
+    (s : State) (k : Nat) (t : StateSnap) (u : State) : Prop :=
+  ∃ p : Return.Prefix env k pc s t u,
+    Recorded (EnvelopePlan.access c) env P k s u ∧
+    Standalone.Mapped P u ∧ Assembly.Ready ctx row{c}_{end} 0 p ∧
+    {prior}.Checked c P a s ∧ k = startCost a + {steps} ∧
+    ∃ prior src dst, {prior}.result P ({prior}.childArgs a) prior src dst ∧
+      Return.Prefix env (startCost a) ({prior}.pc + 4#64) s (Assembly.returnedSnap dst) dst ∧
+      Recorded (EnvelopePlan.access c) env P (startCost a) s dst ∧
+      Recorded (EnvelopePlan.access c) env P {steps} dst u
+
+theorem reach {{c : CT0Route.Context}} {{P : BitVec 64 → Prop}} {{a : {args}}} {{s : State}}
+    (hc : c.base = Shared.base) (h : Standalone.{name}.Ready env P a s)
+    (initial : Return.Prefix env 0 (locate {c} + BitVec.ofNat 64 (4 * 0)) s (Entries.initialSnap s) s) :
+    ∃ k t u, Reached c P a s k t u := by
+  have checked := {prior}.check hc h initial
+  have copy := checked
+  obtain ⟨prior,prev,_,src,dst,out,visit,result,view,resumed,complete⟩ := copy
+  subst out
+  have typed := result
+  obtain ⟨{unpack}⟩ := typed
+  let base := Shared.base {listing}
+  have afterSP : dst.regs.SP_EL0 = s.regs.SP_EL0 + BitVec.ofInt 64 ({row['sp']}) :=
+    ret.sp.trans visit.ready.args.2.2.1
+{old}  let g := dst.regs.gpr
+  let sp := dst.regs.SP_EL0
+  let fl : Option (BitVec 4) := none
+  let V := el0ReadByte? (seeReset dst)
+  let plan := EnvelopePlan.access c
+  have placement := placed{c} hc Shared.args
+  have code := Standalone.{name}.Live.codeOfLookup (E := env) placement.code
+  have good := Standalone.safe
+  have det := Standalone.det
+  have atPC : At env (pcAt base {block.start}) dst := by
+    have step : {prior}.pc + 4#64 = pcAt base {block.start} := by
+      unfold {prior}.pc
+      rw [BitVec.add_assoc]
+      rfl
+    exact step ▸ resumed.cursor
+  have init : atState s g sp fl V dst := resumed.snap
+{body}  have log := complete.append record
+  have p : Return.Prefix env (startCost a + {steps}) pc s t u := ⟨log.run,cur,snap⟩
+  have mem := h.memory.atSnapshot snap ret.mem.present
+{derived}{ready}  exact ⟨_,_,_,p,log,mem,ready,checked,rfl,prior,src,dst,result,resumed,complete,record⟩
+
+end {here}
+end
+"""
