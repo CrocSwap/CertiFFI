@@ -88,10 +88,13 @@ def render(manifest, tool, root):
     return f"{ns}.{label}", source, sites
 
 
-def _metadata(name, source, manifest, tool):
+def _metadata(name, source, manifest, tool, targets):
+    require(all(isinstance(t, str) and re.fullmatch(
+        r"CertiFFI\.Programs\.Corpus\.Gen\.V[0-9a-f]{64}", t) for t in targets)
+        and targets == sorted(set(targets)) and name in targets, "invalid build targets")
     return dict(module=name, source=sha256(source.encode()).hexdigest(),
                 tool=tool, manifest=sha256(_json(manifest).encode()).hexdigest(),
-                command=["lake", "build", name])
+                command=["lake", "build", *targets])
 
 
 def _proven(sites, manifest, tool, log, digest):
@@ -120,10 +123,12 @@ def join(rows, manifest, tool, path, root):
     log = receipts[0]["evidence"]["log"]
     data = _local(root, log).read_bytes()
     header, transcript = data.split(b"\n", 1)
-    require(header == _json(_metadata(name, source, manifest, tool)).encode(),
+    meta = json.loads(header, object_pairs_hook=_unique)
+    require(isinstance(meta, dict) and isinstance(meta.get("command"), list), "missing command")
+    targets = meta["command"][2:]
+    require(header == _json(_metadata(name, source, manifest, tool, targets)).encode(),
             "proof bundle mismatch")
-    require(re.fullmatch(rb"Build completed successfully \([0-9]+ jobs?\)\.",
-                         transcript.rstrip().split(b"\n")[-1]), "incomplete Lake build")
+    _complete(transcript)
     expected = _proven(sites, manifest, tool, log, sha256(data).hexdigest())
     require(_json(receipts) == _json(expected), "unexpected proof rows")
     proofs = {_key(r): r for r in expected}
@@ -145,12 +150,12 @@ def join(rows, manifest, tool, path, root):
     return result
 
 
-def build(manifest, tool, root, checkout):
-    """Run in a dedicated real checkout. Keep failed logs and emit no rows on error."""
-    import subprocess
+def _complete(transcript):
+    require(re.fullmatch(rb"Build completed successfully \([0-9]+ jobs?\)\.",
+                         transcript.rstrip().split(b"\n")[-1]), "incomplete Lake build")
 
-    name, source, sites = render(manifest, tool, root)
-    meta = _metadata(name, source, manifest, tool)
+
+def _install(checkout, name, source):
     lean = Path(checkout).joinpath(*name.split(".")).with_suffix(".lean")
     lean.parent.mkdir(parents=True, exist_ok=True)
     if lean.exists():
@@ -158,18 +163,49 @@ def build(manifest, tool, root, checkout):
     else:
         with lean.open("xb") as f:
             f.write(source.encode())
-    stem = name.split(".")[-1]
-    with (Path(root) / (stem + ".lean")).open("xb") as out:
-        out.write(source.encode())
-    logfile = Path(root) / (stem + ".log")
-    with logfile.open("xb") as output:
-        output.write((_json(meta) + "\n").encode())
-        output.flush()
-        subprocess.run(meta["command"], cwd=checkout, stdout=output,
-                       stderr=subprocess.STDOUT, check=True)
-    digest = sha256(logfile.read_bytes()).hexdigest()
-    path = Path(root) / (stem + ".jsonl")
-    with path.open("x") as out:
-        for receipt in _proven(sites, manifest, tool, logfile.name, digest):
-            print(_json(receipt), file=out)
-    return path
+
+
+def build_many(inputs, tool, checkout):
+    """Run one ordinary Lake build. A failing batch keeps logs but earns no receipts."""
+    import subprocess
+    import tempfile
+
+    batch = [(m, Path(root).resolve(), *render(m, tool, root)) for m, root in inputs]
+    targets = sorted(name for _, _, name, _, _ in batch)
+    require(batch and len(set(targets)) == len(batch), "empty or duplicate targets")
+    require(len({item[1] for item in batch}) == len(batch), "shared variant directory")
+    runs = []
+    for manifest, root, name, source, sites in batch:
+        meta = _metadata(name, source, manifest, tool, targets)
+        stem = root / name.split(".")[-1]
+        log, path = stem.with_suffix(".log"), stem.with_suffix(".jsonl")
+        require(not log.exists() and not path.exists(), "stale output")
+        _install(checkout, name, source)
+        with stem.with_suffix(".lean").open("xb") as out:
+            out.write(source.encode())
+        runs.append((manifest, sites, meta, log, path))
+
+    with tempfile.TemporaryFile() as output:
+        try:
+            subprocess.run(["lake", "build", *targets], cwd=checkout, stdout=output,
+                           stderr=subprocess.STDOUT, check=True)
+        finally:
+            output.seek(0)
+            transcript = output.read()
+            for _, _, header, log, _ in runs:
+                with log.open("xb") as out:
+                    out.write((_json(header) + "\n").encode())
+                    out.write(transcript)
+    _complete(transcript)
+    paths = []
+    for manifest, sites, _, log, path in runs:
+        digest = sha256(log.read_bytes()).hexdigest()
+        with path.open("x") as out:
+            for receipt in _proven(sites, manifest, tool, log.name, digest):
+                print(_json(receipt), file=out)
+        paths.append(path)
+    return paths
+
+
+def build(manifest, tool, root, checkout):
+    return build_many([(manifest, root)], tool, checkout)[0]

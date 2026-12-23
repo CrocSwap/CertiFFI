@@ -96,3 +96,72 @@ class ReceiptTests(unittest.TestCase):
         path.write_text(path.read_text().replace('{"claim":', '{"v":1,"claim":', 1))
         self.assertRaisesRegex(ValueError, "duplicate JSON key", r.join, self.rows,
                                self.m, self.tool, path, self.root)
+
+    def batch(self):
+        peer = self.root / "peer"
+        peer.mkdir()
+        (peer / "obj").write_bytes((self.root / "obj").read_bytes())
+        return [(self.m, self.root), (dict(self.m, id="y"), peer)]
+
+    def test_batch(self):
+        inputs = self.batch()
+        names = [r.render(m, self.tool, root)[0] for m, root in inputs]
+        command = ["lake", "build", *sorted(names)]
+        def mock(cmd, *, stdout, **kwargs):
+            self.assertEqual(cmd, command)
+            self.assertTrue(kwargs["check"])
+            stdout.write(b"Build completed successfully (20 jobs).\n")
+
+        with patch.object(subprocess, "run", side_effect=mock) as run:
+            paths = r.build_many(inputs, self.tool, self.root)
+            run.assert_called_once()
+        for (m, root), name, path in zip(inputs, names, paths, strict=True):
+            self.assertEqual(path.parent, root)
+            rows = [dict(row, id=m["id"]) for row in self.rows]
+            merged = r.join(rows, m, self.tool, path, root)
+            self.assertTrue(all(x["status"] == "proved" for x in merged))
+            self.assertEqual(merged[0]["evidence"]["decl"], name + ".site9_0")
+        peer_log = paths[1].with_suffix(".log")
+        (self.root / peer_log.name).write_bytes(peer_log.read_bytes())
+        self.assertRaises(ValueError, r.join, self.rows, self.m, self.tool, paths[1], self.root)
+
+        # Even if all log digests are updated, reject a build that omits this
+        # module, repeats targets, changes the command or supplies an option.
+        log = paths[0].with_suffix(".log")
+        header, text = log.read_bytes().split(b"\n", 1)
+        meta = json.loads(header)
+        self.assertEqual(meta["command"], command)
+        proofs = [json.loads(x) for x in paths[0].read_text().splitlines()]
+        for cmd in (["lake", "build", names[1]], [*command, names[0]], [*command, "--help"],
+                    ["lake", "env", *sorted(names)], ["lake", "build", *sorted(names, reverse=True)]):
+            log.write_bytes(r._json(dict(meta, command=cmd)).encode() + b"\n" + text)
+            for proof in proofs:
+                proof["evidence"]["sha256"] = sha256(log.read_bytes()).hexdigest()
+            paths[0].write_text("".join(r._json(p) + "\n" for p in proofs))
+            self.assertRaises(ValueError, r.join, self.rows, self.m, self.tool, paths[0], self.root)
+
+    def test_duplicate_inputs(self):
+        (a, root), (b, peer) = self.batch()
+        with patch.object(subprocess, "run") as run:
+            for items in ([], [(a, root), (a, peer)], [(a, root), (b, root)]):
+                self.assertRaises(ValueError, r.build_many, items, self.tool, self.root)
+            run.assert_not_called()
+
+    def test_failed_batch(self):
+        inputs = self.batch()
+        def failed(cmd, *, stdout, **kwargs):
+            stdout.write(b"failed\n")
+            raise subprocess.CalledProcessError(1, cmd)
+
+        with patch.object(subprocess, "run", failed):
+            self.assertRaises(subprocess.CalledProcessError, r.build_many,
+                              inputs, self.tool, self.root)
+        for _, root in inputs:
+            self.assertFalse(list(root.glob("*.jsonl")))
+            self.assertTrue(next(root.glob("*.log")).read_bytes().endswith(b"failed\n"))
+
+    def test_truncated_success(self):
+        with patch.object(subprocess, "run"):
+            self.assertRaisesRegex(ValueError, "incomplete Lake build", r.build_many,
+                                   self.batch(), self.tool, self.root)
+        self.assertFalse(list(self.root.rglob("*.jsonl")))
