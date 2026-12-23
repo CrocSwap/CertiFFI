@@ -166,7 +166,7 @@ theorem CtSignX.atEntry (x : CtSignX L a img F sk msg nd r k s)
       o.noStep,backing⟩
   obtain ⟨w,first⟩ := text.first
   have ready := readyAt h os x.user.pc x.env.pending h.btypeNext ls (x.fetch text first) h.cfg0
-  exact ⟨x.user.pc,w,first,ready.1,ready.2,bt,h.rdd,fun _ _ site => x.fetch text site⟩
+  exact ⟨x.user.pc,w,first,ready.1,ready.2,.inl bt,h.rdd,fun _ _ site => x.fetch text site⟩
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel
 end

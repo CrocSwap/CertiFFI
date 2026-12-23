@@ -5,7 +5,7 @@ public import IsaWitness.ModelIface.Arch.Export.ArchFacts
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.S3V2.MemArgs
 public import IsaWitness.Cycle.Export.UserReadMap
 public import IsaWitness.ModelIface.Step.Interface.S3DcKit
-public import IsaWitness.Cycle.Export.SveV1.V.Guarded
+public import CertiFFI.Card.Rules.Release.Export.PrefixGuarded
 public import CertiFFI.Card.Rules.Release.Export.BranchOk
 @[expose] public section
 open CertiFFI.Card.Execution.Memory.Translation
@@ -158,7 +158,7 @@ theorem site_bti [IsaWitness.ModelIface.ModelFacts.ForArch]
   rcases hbt with h | h
   · have zero : s0.regs.PSTATE.BTYPE = 0#2 := by rw [(reach_regs hS4 H reach).2.2]; exact h
     rw [zero]; simp
-  · have page := IsaWitness.Std.SveV1.prefixGuarded hS4 (reachFetchHyp H) reach
+  · have page := PrefixGuarded.prefixGuarded hS4 (reachFetchHyp H) reach
     have open_ : Register.InGuardedPage.get s0.regs = false :=
       page.trans (by simp [IsaWitness.Std.UserView.fetchGuarded, h])
     rw [open_]; simp
