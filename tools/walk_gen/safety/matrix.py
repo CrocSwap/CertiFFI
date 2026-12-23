@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check one ELF against a user-supplied value model and ABI. See docs/MATRIX.md."""
 import argparse
+import fcntl
+import shutil
 import sys
 from hashlib import sha256
 import json
@@ -247,6 +249,23 @@ def inventory(elf, author_file, out, label):
     return result
 
 
+def prepare_folder(folder, out):
+    """Preserve a previous interrupted run while holding the checkout lock."""
+    require(not folder.is_symlink() and folder.resolve() == folder.absolute(),
+            "refusing a linked source directory")
+    if folder.exists():
+        require(folder.is_dir(), "expected a generated source directory")
+        require(not subprocess.check_output(["git", "ls-files", "-z", "--", str(folder)]),
+                "refusing to move tracked sources")
+        allowed = {"Author.lean", "Gen/Paths.lean", "Gen/Image.lean", "Gen/Witnesses.lean"}
+        for path in folder.rglob("*"):
+            name = path.relative_to(folder).as_posix()
+            require(not path.is_symlink() and ((name == "Gen" and path.is_dir()) or
+                    (name in allowed and path.is_file())), f"unexpected source entry {name}")
+        shutil.move(str(folder), str(out / "interrupted"))
+    folder.mkdir()
+
+
 def main():
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--author", type=Path, required=True)
@@ -262,14 +281,19 @@ def main():
     result = dict(argv=sys.argv, python=sys.version, attempt=opts.attempt, commands={},
                   sources={}, axioms={}, stage="inventory", status="error")
     owned = False
+    lock = Path("lakefile.toml").open("rb")
     try:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError("another matrix run is active in this checkout") from None
         before = inventory(elf, user, out, "before")
         require(before["head"] == opts.head and not before["tracked_status"], "wrong or dirty checkout")
         (out/"input.lean").write_bytes(user.read_bytes())
         key = before["author"]
         top = "Matrix"+sha256(key.encode()).hexdigest()[:20]
         folder = Path("CertiFFI/Programs")/top
-        folder.mkdir(exist_ok=False)
+        prepare_folder(folder, out)
         owned = True
         ns = "CertiFFI.Programs."+top
         result["namespace"] = ns
@@ -288,6 +312,7 @@ def main():
             for child in (folder / "Gen", folder):
                 if child.is_dir() and not any(child.iterdir()):
                     child.rmdir()
+        lock.close()
         write_json(out/"result.json", result)
     print(summary(result))
     return int(result["status"] != "pass")

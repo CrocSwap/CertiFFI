@@ -23,7 +23,7 @@ PYTHONPATH=tools python3 -B -m walk_gen.safety.matrix \
   --out "$D/total-pass1" --pass 1
 ```
 
-Run one command at a time. Each output directory must be new. The runner keeps evidence there and removes its temporary Lean source directory.
+Run one command at a time. Each output directory must be new. The runner keeps evidence there and removes its temporary Lean source directory. If an earlier run with the same author file was interrupted, the next run moves the leftover generated sources into `interrupted/` in the new output directory. It refuses to move tracked files, links or unexpected entries.
 
 ## Accepted inputs
 
