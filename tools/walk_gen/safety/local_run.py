@@ -108,9 +108,9 @@ theorem lookup {s : State} {sp x x0 : BitVec 64} {P : BitVec 64 → Prop}
     let u := path2.after6 img t
     SpanAt P (ptr u) 8 8 ∧ ReadOK s u.V (ptr u) 8 (stored x (x0 &&& 1#64).toNat) ∧ stackOK u.sp 31 := by
   have eq : (path2.after6 img t).g[2] = x0 &&& 1#64 := by
-    have keep : (path2.after5 img t).g[0] = x0 := by
+    have held : (path2.after5 img t).g[0] = x0 := by
       simpa [path2.after5,path2.after4,path2.after3,path2.after2] using first
-    rw [← keep]
+    rw [← held]
     simp only [path2.after6, Vector.getElem_setIfInBounds_self]
     exact MASK_EQ
   have index : (path2.after6 img t).g[2].toNat < 2 := by
