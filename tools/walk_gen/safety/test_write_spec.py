@@ -60,6 +60,8 @@ certify Demo.update (dst : rwArray U32 @ x6 fixed 4)
         from .test_fixed_fold import pairs
         from .transfer import memory
 
+        self.assertIn("Demo.update.FixedLoop.lane", matrix.author(source, "Stage", 1)[0])
+        self.assertNotIn("FixedLoop.lane", matrix.author(source + " by rfl", "Stage", 2)[0])
         abi = fixed(source)[1]["update"]
         rows = listing(*pairs(6), ("ret", 30), encodings=ENCODINGS)
         widths = tuple(m[1] if (m := memory(row)) else 1 for row in rows)
@@ -86,6 +88,8 @@ certify Demo.add (dst : rwArray U32 @ x0 length x2) (src : roArray (BitVec 32) @
         from .test_add_fold import Arrays, forward
         from .transfer import memory
 
+        self.assertIn("StoreLoop.forward32", matrix.author(text, "Stage", 1)[0])
+        self.assertNotIn("StoreLoop.forward32", matrix.author(text + " by rfl", "Stage", 2)[0])
         abi = overlapping(text)[1]["add"]
         rows = listing(*forward(Arrays(0, 1, 2)), encodings=ENCODINGS)
         widths = tuple(m[1] if (m := memory(row)) else 1 for row in rows)

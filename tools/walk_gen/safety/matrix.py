@@ -45,6 +45,9 @@ def author(text, ns, attempt):
         match = re.search(r"\bmodels\s+([A-Za-z_][A-Za-z_0-9.]*)$", masked)
         require(match, "pass 1 ends at models NAME without by")
         rules = match[1] + ", List.foldl_append, BitVec.xor_comm, BitVec.add_comm, BitVec.mul_comm"
+        if kind == "overlap":
+            store = "CertiFFI.Card.Entry.CallSafety.StoreLoop"
+            rules += f", {store}.forward32, {store}.update32, {store}.load32"
         if kind == "fixed":
             rules += f", {layout}.{name}.FixedLoop.model, {layout}.{name}.FixedLoop.lane"
             rules += ", CertiFFI.Card.Walk.WordResult.low_widen"
