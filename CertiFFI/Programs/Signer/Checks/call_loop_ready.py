@@ -167,7 +167,7 @@ def emit(c, data, row):
   have eqX{j} : t.g[{j}] = ({values.replace('idx','z.x1')}) + BitVec.ofInt 64 (0 + 0 * (i : Int)) := by
     rw [Int.zero_mul, Int.zero_add, show BitVec.ofInt 64 0 = 0#64 by rfl, BitVec.add_zero]
     have bound := h.domain1
-    exact scalar.trans (Scalar.equalityBit _ _ (by rw [BitVec.toNat_ofNat]; omega) (by omega))
+    exact scalar.trans (Scalar.equalityBit (BitVec.ofNat 64 (i+1)) z.x1 (by rw [BitVec.toNat_ofNat]; omega) (by omega))
 """
         elif a["source"] == "root" and a["root"] == 0:
             require(not a["stride"], "expected stationary stack")
