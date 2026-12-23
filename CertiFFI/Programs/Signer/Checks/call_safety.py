@@ -207,6 +207,7 @@ def sources(functions, specs, census, first_row):
     import call_loop_ready
     import call_loop_child
     import call_loop
+    import call_trial
     import call_visit
     import call_read
     import call_interior
@@ -288,6 +289,7 @@ def sources(functions, specs, census, first_row):
             if call_visit.leaf_mode(schedules[target.symbol]) == "bytes":
                 add(f"Read{c}_{nxt}", call_read.emit(row, specs, interior=True))
             word = nxt
+    add("Trial", call_trial.emit(census, specs, schedules, rows))
     return files
 
 
