@@ -25,8 +25,15 @@ def _row(caller, word, target, spec, depth, step, loops):
     sp = step.before.sp
     require(sp is not None and sp.source == "root" and sp.root == 0 and
             sp.width == 64 and sp.stride == 0, "unresolved stack origin")
-    counts = [loop.count for loop in loops if word in loop.calls]
-    require(len(counts) <= 1 and None not in counts, "missing static loop count")
+    active = [loop for loop in loops if word in loop.calls]
+    require(len(active) <= 1, "nested loop count")
+    count = active[0].count if active else 1
+    binding = {}
+    if count is None:
+        loop = active[0]
+        require(loop.guard_source is not None and loop.guard is not None, "missing countdown guard")
+        binding = dict(countReg=loop.guard_source, countWidth=loop.counter.width,
+                       countWord=loop.guard)
     arguments, windows = [], []
     for param in (*spec.buffers, *spec.scalars):
         require(param.reg is not None, "global buffer requires layout binding")
@@ -47,7 +54,7 @@ def _row(caller, word, target, spec, depth, step, loops):
     aliases = {kind: [(pos[a], pos[b]) for a, b in getattr(spec, kind)]
                for kind in ("aliases", "exact", "disjoint_or_same")}
     return dict(caller=caller, word=word, target=target, sp=sp.off, depth=depth,
-                count=counts[0] if counts else 1, guard=0, windows=windows,
+                count=count, **binding, guard=0, windows=windows,
                 args=sorted(arguments, key=lambda a: a["reg"]), aliases=aliases)
 
 
@@ -106,6 +113,9 @@ def emit_row(row, name=None):
     windows = ", ".join(
         "⟨{root},⟨{off},{stride},{size}⟩,.{mode},{align},none,{guard}⟩".format(**w, **w["span"])
         for w in row["windows"])
+    if row["count"] is None:
+        name += " (n : Nat)"
+        row = dict(row, count="n")
     fields = "{caller}, {word}, {target}, {guard}, {count}, {depth}, {sp}".format(**row)
     return (f"def {name} : CertiFFI.Card.Entry.CallSafety.Rows.Row :=\n"
             f"  ⟨{fields},\n    [{args}],\n    [{windows}]⟩\n")
