@@ -156,7 +156,8 @@ theorem rotateLeft32 (x : BitVec 32) (n : Nat) :
     x.rotateLeft n = x.rotateRight (32 - n % 32) := by
   unfold BitVec.rotateLeft BitVec.rotateRight BitVec.rotateLeftAux BitVec.rotateRightAux
   by_cases h : n % 32 = 0
-  · rw [h]; exact BitVec.or_comm (x <<< (0 : Nat)) (x >>> (32 : Nat))
+  · simp [h]
+    rw [BitVec.ushiftRight_eq_zero (by decide), BitVec.or_zero]
   rw [Nat.mod_eq_of_lt (show 32 - n % 32 < 32 by omega),
       show 32 - (32 - n % 32) = n % 32 by omega, BitVec.or_comm]
 
