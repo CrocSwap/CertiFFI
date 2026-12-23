@@ -4,7 +4,7 @@ import unittest
 from ..compose_cases import listing
 from .compose import ENCODINGS
 from .frame import infer
-from .local_array import Array, analyze
+from .local_array import Array, Bound, analyze, index_bound
 from .loop_skeleton import Unsupported
 
 ALLOC = ("subImm", 1, 31, 31, 16, 0)
@@ -18,7 +18,7 @@ RET = ("ret", 30)
 
 def plan(*body, array=Array(16, 2)):
     rows = listing(ALLOC, *body, POP, RET, encodings=ENCODINGS)
-    return analyze(rows, infer(rows), array)
+    return analyze(rows, infer(rows, index_bound=index_bound), array)
 
 
 class LocalArrayTests(unittest.TestCase):
@@ -61,3 +61,47 @@ class LocalArrayTests(unittest.TestCase):
         for args in [(16, 0), (12, 1), (8, 2)]:
             with self.assertRaises(Unsupported):
                 Array(*args)
+
+
+MASK = ("andImm", 1, 1, 0, 0, 0, 2)
+LOAD = ("ldrReg", 1, 2, 3, 1, 31, 0)
+STORE = ("strReg", 1, 2, 3, 1, 31, 1)
+
+
+def loop(access=STORE, n=2):
+    return [("movz", 1, 0, 0, 2), access, ("addImm", 1, 2, 2, 1, 0),
+            ("subsImm", 1, 31, 2, n, 0), ("condBranch", -3, 1)]
+
+
+class IndexTests(unittest.TestCase):
+    def test_mask(self):
+        rows = listing(MASK, LOAD, encodings=ENCODINGS)
+        self.assertEqual(index_bound(rows, 1), Bound(2, 2, 0))
+
+    def test_counted(self):
+        for op in (STORE, LOAD):
+            rows = listing(*loop(op), ("ret", 30), encodings=ENCODINGS)
+            self.assertEqual(index_bound(rows, 1), Bound(2, 2, 0, 4))
+
+    def test_bad_loop(self):
+        for ops in (loop(n=0), loop((*LOAD[:-1], 2)),
+                    [*loop()[:-1], ("condBranch", -3, 0)],
+                    [*loop(), ("jump", -3)], [MASK, LOAD, ("jump", -1)]):
+            with self.assertRaisesRegex(Unsupported, "index"):
+                index_bound(listing(*ops, encodings=ENCODINGS), 1)
+
+    def test_fill_then_masked_read(self):
+        p = plan(*loop(), MASK, LOAD)
+        self.assertEqual(p.prefix(2), 0)
+        self.assertEqual(p.prefix(6), 2)
+        self.assertEqual(p.sites[7].bound.count, 2)
+
+    def test_indexed_holes(self):
+        for ops in ((FIRST, MASK, LOAD), (MASK, STORE, READ), (*loop(n=1), READ)):
+            with self.assertRaisesRegex(Unsupported, "uninitialized"):
+                plan(*ops)
+
+    def test_loop_read(self):
+        self.assertEqual(plan(PAIR, *loop(LOAD)).prefix(3), 2)
+        with self.assertRaisesRegex(Unsupported, "uninitialized"):
+            plan(FIRST, *loop(LOAD))
