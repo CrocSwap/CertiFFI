@@ -15,6 +15,12 @@ SMALL = "(by decide)"
 SUM = "(by decide +kernel)"
 
 
+def opened(post, *facts):
+    """Unfold one snapshot before comparing fields. A plain rfl would compare whole memories."""
+    name = post[1:].split()[0]
+    return "by dsimp only [" + ", ".join((name, *facts)) + "]"
+
+
 def adjusts_sp(row):
     return row.tag in ("addImm", "subImm") and row.fields[:3] == (1, 31, 31)
 
@@ -99,12 +105,12 @@ class Slots:
     def _slot(self, i, k, value, snap, proof):
         return [f"have slot{i}_{k} : Saved.Spill {snap}.V {self._place(k)} 8 {value} :=", f"  {proof}"]
 
-    def _carry(self, i, post):
-        lines = []
+    def _carry(self, i, pre, post):
+        lines = [f"have view{i} : {post}.V = {pre}.V :=", f"  {opened(post)}"]
         for k, value in self.slots.items():
-            lines += self._slot(i+1, k, value, post, f"slot{i}_{k}")
+            lines += self._slot(i+1, k, value, post, f"by rw [view{i}]; exact slot{i}_{k}")
         return [*lines, f"have mem{i+1} : Versions.Effect (initial s).V {post}.V (bottom s) {self.size} :=",
-                f"  mem{i}"]
+                f"  by rw [view{i}]; exact mem{i}"]
 
     def _sp(self, i, k, snap, proof):
         return [f"have sp{i+1} : {snap}.sp = {self._place(k)} :=", f"  {proof}"]
@@ -148,17 +154,17 @@ class Slots:
                 after = depth - wb
                 lines += self._sp(i, self.size - after, post, f"FrameSlots.move sp{i} {SUM}")
         if after == depth:
-            lines += self._sp(i, self.size - depth, post, f"sp{i}")
+            lines += self._sp(i, self.size - depth, post, f"{opened(post)}; exact sp{i}")
         # A slot below SP is free again.
         self.slots = {k: v for k, v in self.slots.items() if k >= self.size - after}
         if not (access and access.store):
-            lines += self._carry(i, post)
+            lines += self._carry(i, pre, post)
         if access or adjusts_sp(row):
             target = g
             for reg, value in loaded:
                 target += f".setIfInBounds {reg} {value}"
                 target = f"({target})"
-            proof = "rfl"
+            proof = opened(post, *(["ByteAccess.savePair"] if row.tag == "stpPre" else []))
             if len(loaded) == 1:
                 reg, _ = loaded[0]
                 proof = f"congrArg (fun z => {g}.setIfInBounds {reg} z) (Transfer.loadX _)"

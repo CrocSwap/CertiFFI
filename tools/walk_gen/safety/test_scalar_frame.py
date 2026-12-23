@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Framed scalar proofs. The model must not mention SP, a slot or a saved register."""
+import re
 import unittest
 
 from ..compose_cases import listing
@@ -67,6 +68,23 @@ class FramedScalarTests(unittest.TestCase):
         self.assertIn("def onTaken (_x0 x1 : BitVec 64) : BitVec 64 :=\n  x1", defs)
         self.assertEqual(text.count("have spEnd"), 2)
 
+    def test_later_steps_hold_for_any_state(self):
+        rows = listing(down, ("strU", 1, 0, 31, 0), ("cbz", 1, 2, 0), ("strU", 1, 0, 31, 0),
+                       ("ldrU", 1, 0, 31, 0), up, ret)
+        abi = Interface(0, 0, frame=16)
+        program = compose(rows, inputs=compose_inputs(rows, abi))
+        for path in program.paths:
+            text = program.render(path)
+            later = path.words[1:path.before_ret]
+            self.assertEqual(re.findall(r"have part(\d+) \(a : StateSnap\)", text), [str(i) for i in later])
+            body = text.split("have part")[1:]
+            for i, part in zip(later, body, strict=True):
+                # The proof of the step names no concrete state.
+                inner = part.split(f"obtain ⟨v{i},r{i},a{i},s{i},h{i}⟩ := part{i}")[0]
+                self.assertNotRegex(inner, r"after\d+|_after")
+            branch, target = path.edges[0]
+            self.assertIn(f"RecordedContractN plan E P 1 (site img {branch}) (site img {target})", text)
+
     def test_reject(self):
         for why, size, ops in [
                 ("inferred 16 bytes, declared 32", 32, (save, restore, ret)),
@@ -99,3 +117,5 @@ class FramedScalarTests(unittest.TestCase):
         self.assertNotIn("bottom", text)
         self.assertNotIn("ByteBudget", text)
         self.assertNotIn("FrameSlots", proof(0, ("addImm", 1, 0, 0, 1, 0), ret))
+        program = compose(listing(("addImm", 1, 0, 0, 1, 0), ("addImm", 1, 0, 0, 1, 0), ret))
+        self.assertNotIn("have part", program.render(program.paths[0]))
