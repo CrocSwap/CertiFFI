@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Entry.RecordedLookup
+import CertiFFI.Card.Entry.NopRetry
 public import CertiFFI.Card.Walk.TerminalRet
 
 @[expose] public noncomputable section
@@ -62,12 +63,29 @@ theorem noData {pc : BitVec 64} {op : Listing.Op} {align : Nat}
   obtain ⟨pos,w,mem,cur⟩ := start
   have eq := det pc w op.encode mem code
   subst w
-  refine ⟨op,align,by rw [pos]; exact placed,?_,?_,plain,nr,?_⟩
+  refine ⟨op,align,by rw [pos]; exact placed,?_,?_,plain,RetrySafe.of_word nr,?_⟩
   · rw [pre,pos]; exact code
   · rw [pre,pos]; exact cur
   · rw [nd]; trivial
 
 variable {pc target : BitVec 64} {align : Nat}
+
+/-- Count the same timed NOP visit, with no data access. -/
+theorem nop {pc : BitVec 64} {align : Nat}
+    (run : Run E 1 a b) (det : CodeDet E.code) (start : At E pc a)
+    (code : E.code pc Listing.Op.nop.encode) (placed : plan pc = some (.nop,align)) :
+    Recorded plan E P 1 a b := by
+  apply one run.toSysRun
+  intro p pre _
+  obtain ⟨pos,w,mem,cur⟩ := start
+  have eq := det pc w Listing.Op.nop.encode mem code
+  subst w
+  have here : Cursor E.code p.pre p.pre.regs._PC Listing.Op.nop.encode := by
+    rw [pre,pos]
+    exact cur
+  refine ⟨.nop,align,by rw [pos]; exact placed,?_,here,by decide +kernel,nopNoRetry here,trivial⟩
+  rw [pre,pos]
+  exact code
 
 /-- Internal RET to a code-backed continuation. Use stepReturn for E.ret. -/
 theorem stepRet (good : E.Safe) (det : CodeDet E.code) (site : RetSite E pc target)
