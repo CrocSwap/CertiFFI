@@ -88,7 +88,7 @@ class Slots:
             lines += self._slot(i+1, at, value, post, f"by rw [view{i}]; exact {fact}")
         for at, value in self.slots.items():
             if at not in kept:
-                fact = f"FrameSlots.keep slot{i}_{at} {SMALL} {SMALL} loc{i} _"
+                fact = f"FrameSlots.carry slot{i}_{at} {SMALL} {SMALL} loc{i} _"
                 lines += self._slot(i+1, at, value, post, f"by rw [view{i}]; exact {fact}")
                 kept[at] = value
         lines += [f"have mem{i+1} : Versions.Effect (initial s).V {post}.V (bottom s) {self.size} :=",

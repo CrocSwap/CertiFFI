@@ -104,7 +104,7 @@ theorem storePair {g : Vector (BitVec 64) 31} {r t : BitVec 5}
   exact (Spill.store V _ 16 (pair16 x y) (by decide)).split
 
 /-- A store in the same frame leaves every other slot as it was. -/
-theorem keep (slot : Spill V (b + BitVec.ofNat 64 k) 8 x)
+theorem carry (slot : Spill V (b + BitVec.ofNat 64 k) 8 x)
     (away : k + 8 ≤ j ∨ j + size ≤ k) (small : k + 8 ≤ 2^55 ∧ j + size ≤ 2^55)
     (h : p = b + BitVec.ofNat 64 j) (f : Nat → BitVec 8) :
     Spill (patch V p size f) (b + BitVec.ofNat 64 k) 8 x := by

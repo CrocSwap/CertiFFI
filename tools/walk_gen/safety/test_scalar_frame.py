@@ -52,8 +52,8 @@ class FramedScalarTests(unittest.TestCase):
         text = proof(16, down, ("strU", 1, 0, 31, 0), ("strU", 1, 1, 31, 0), ("strU", 1, 0, 31, 1),
                      ("ldrU", 1, 0, 31, 0), up, ret, regs=(0, 1))
         self.assertTrue(model(text).rstrip().endswith("x1"))
-        self.assertIn("FrameSlots.keep slot2_0", text)
-        self.assertNotIn("FrameSlots.keep slot3_0", text)
+        self.assertIn("FrameSlots.carry slot2_0", text)
+        self.assertNotIn("FrameSlots.carry slot3_0", text)
 
     def test_zero_register(self):
         text = proof(16, down, ("strU", 1, 0, 31, 31), ("ldrU", 1, 0, 31, 0), up, ret)
