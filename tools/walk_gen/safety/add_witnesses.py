@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise an actual forward dependence, disjoint addition and the empty path."""
 from .linked import _ident
-from .witnesses import _image, _payload
-from .write_witnesses import _locations
+from .witnesses import _image, _locations, _payload
 
 
 def _each(n, proofs):

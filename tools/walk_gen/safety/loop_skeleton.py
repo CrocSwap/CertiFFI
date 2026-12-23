@@ -37,6 +37,8 @@ class Skeleton:
     step: int
     bound: int | None
     trips: str
+    # Setup distance to the loop bound, before division by the absolute step.
+    distance: tuple[int, tuple[tuple[int, int], ...]]
     cursors: tuple[Cursor, ...]
     comparison: int
     rotated: bool
@@ -186,6 +188,9 @@ def _walk(rows, path):
                     result[rd] = _add(regs[rn], (scale, ()))
                 else:
                     result[rd] = _add(regs[rn], regs[rm], scale)
+        elif t == "ubfm" and f[0] and f[3] + 1 == f[2] and f[4] != 31:
+            # LSL by an immediate, as in the byte length of an array.
+            result[f[-1]] = _add((0, ()), regs[f[4]], 1 << (64 - f[2]))
         elif t == "orr" and f[:2] == (1, 0) and f[3:5] == (0, 31):
             result[f[-1]] = (0, ()) if f[2] == 31 else regs[f[2]]
         elif t == "movz":
@@ -346,7 +351,7 @@ def discover(rows, entry=0):
     if early:
         obligations.append("trip expression is an upper bound until the early exit is excluded")
     return Skeleton(head, tuple(sorted({path[-1] for path in paths})), guard, bypass,
-                    test, done, early, kind, r, steps[r], bound, trips,
+                    test, done, early, kind, r, steps[r], bound, trips, length,
                     tuple(cursors[k] for k in sorted(cursors)), cmp,
                     any(k < head for path in paths for k in path), setup, paths,
                     tuple(obligations))

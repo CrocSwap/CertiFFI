@@ -14,8 +14,10 @@ Each row shows the arguments and return clause after `certify Demo.symbol`. Use 
 | Read-only array | `(xs : roArray U @ x0 length x1) returns x0` or use `endAt x1` | `loop xs.prefix p => f p` |
 | Read-only array with word arguments | `(xs : roArray U @ x0 length x1) (v : U @ x2) returns x0` | `loop xs.prefix p => f p v` |
 | [Value-dependent loop](#value-dependent-loops) | Scalar arguments, optionally preceded by one counted read-only array, then `returns x0` | `loop (lo hi) invariant (…)` followed by `decreases (…)` |
+| [Fixed table](#fixed-read-only-tables) | `(t : roTable U8 @ x1 fixed 16) (x : U @ x0) returns x0` | None |
 | Records with selector | `(rows : roArray Row @ x0 length x1) (k : U32 @ x2) returns x0` | Declare Row in the layout |
 | Compare or search, may stop early | `(a : roArray U8 @ x0 length x2) (b : roArray U8 @ x1 length x2) returns U32 @ x0`. One or two arrays, then scalars. See [Searches that stop early](#searches-that-stop-early) | None. Leave out the `loop` clause |
+| [Element-wise write](#element-by-element) | `(dst : rwArray U8 @ x0 length x2) (src : roArray U8 @ x1 length x2) returns void disjointOrSame dst src` | None |
 | Copy bytes | `(dst : woArray U8 @ x0 length x2) (src : roArray U8 @ x1 length x2) returns ptr dst @ x0 disjoint dst src` | None |
 | Fill bytes | `(dst : woArray U8 @ x0 length x2) (v : U8 @ x1) returns ptr dst @ x0` | None |
 | Add words in place | `(dst : rwArray U32 @ x0 length x2) (src : roArray U32 @ x1 length x2) returns void overlap dst src` | None |
@@ -56,7 +58,120 @@ Run one command at a time per checkout. If Git rewrites a pinned dependency URL 
 | Reduction loop | One literal-initialized accumulator. Empty input must return the seed. Each body path reads one element, advances one element and updates the accumulator. The checker needs proofs for the empty, entry, back and exit paths. |
 | Control flow | The checker decodes every word, including unreachable padding. Branch and fallthrough targets stay inside the declared symbol. A trailing NOP after RET can therefore fail. |
 
-A valid header alone does not guarantee that the instructions are supported. Common gaps include a value kept in a register across a whole loop, such as the constant in a saturating sum, a second conditional branch in a scalar and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. Reached STURB also fails the recorded checks. Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
+A valid header alone does not guarantee that the instructions are supported. Common gaps include a value kept in a register across a whole loop, such as the constant in a saturating sum, a second conditional branch in a scalar and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
+
+## Fixed read-only tables
+
+Use `roTable` for straight-line lookups in a caller-supplied list. The number
+after `fixed` is a positive element count and takes no register. Put all tables first,
+followed by scalar arguments. The model receives them in that order. Give
+each input a distinct register in X0 through X7. Return a word or the low
+32 bits in X0 through X17.
+
+Each table must start at an address aligned to its element width and end
+at or below 2^55. The caller supplies a readable span for the full table.
+Tables may overlap if the values agree on shared bytes.
+
+Before starting Lean, the checker reports how many bytes it will check and
+how many 4 KiB pages it will use for the concrete witness. For example, a
+4,097-byte table needs two pages. The witness packs tables at eight-byte
+boundaries in one contiguous region below 2^48, clear of the code and return
+address. The byte count excludes padding between tables. The page count
+includes it. If no such region fits, generation stops. This placement applies
+only to the witness. The certificate uses the caller's readable spans above.
+
+### Hex digit
+
+Suppose the assembly masks X0 with 15, loads one byte from X1 at that index, and returns the zero-extended byte in X0. For an ELF symbol named `hex_digit`, use this author file.
+
+```lean
+abbrev U := BitVec 64
+abbrev U8 := BitVec 8
+layout Demo from image using AAPCS64
+
+def hexDigit (t : List U8) (x : U) : U :=
+  (t[(x &&& 15#64).toNat]?.getD 0).setWidth 64
+
+certify Demo.hex_digit (t : roTable U8 @ x1 fixed 16) (x : U @ x0)
+  returns x0 frame 0 keeps abi
+  models hexDigit
+```
+
+For the ASCII bytes of `0123456789ABCDEF`, input `0x2a` reads entry 10 and returns `0x41`. The certificate covers every supplied list of length 16. To guarantee ASCII output, the caller must provide those bytes.
+
+The value proof reduces to the following equality, shown here with the length and index proofs made explicit.
+
+```lean
+example (t : List U8) (x : U) (len : t.length = 16) :
+    (t[(x &&& 15#64).toNat]'(by
+      rw [len]
+      exact CertiFFI.Card.Entry.CallSafety.Table.mask_lt _ _ (by decide))).setWidth 64 =
+    hexDigit t x := by
+  have hi : (x &&& 15#64).toNat < t.length := by
+    rw [len]
+    exact CertiFFI.Card.Entry.CallSafety.Table.mask_lt _ _ (by decide)
+  simp only [hexDigit, List.getElem?_eq_getElem hi, Option.getD_some]
+```
+
+The optional lookup makes the model total on shorter lists. The generated lookup uses `t[i]` with a proof that `i < t.length`. The fallback is unreachable. A mask of 31 with a 16-element table fails the bound check even if the model uses a fallback.
+
+### Byte classification
+
+A byte already has a strict upper bound of 256. The model can express that bound with a dependent conditional. Here X0 supplies the low eight bits of the index.
+
+```lean
+abbrev U := BitVec 64
+abbrev U8 := BitVec 8
+layout Demo from image using AAPCS64
+
+def byteClass (t : List U8) (x : U8) : U :=
+  if h : x.toNat < t.length then t[x.toNat].setWidth 64 else 0
+
+certify Demo.classify (t : roTable U8 @ x1 fixed 256) (x : U8 @ x0)
+  returns x0 frame 0 keeps abi
+  models byteClass
+```
+
+The instructions must also establish the index bound. For example, masking X0 by 255 discards all untrusted upper bits. A full-register load index taken straight from X0 can exceed 255 even when the scalar declaration uses U8.
+
+### Reading from two regions
+
+For an aligned little-endian word in X0's input region and a byte table at X1, the first load supplies the index for the second. With source word `0x0102` and entry 2 equal to 7, the result is `0x0105`.
+
+```lean
+abbrev U := BitVec 64
+abbrev U8 := BitVec 8
+layout Demo from image using AAPCS64
+
+def combine (src : List U) (t : List U8) : U :=
+  let x := src[0]?.getD 0
+  x ^^^ (t[(x &&& 255#64).toNat]?.getD 0).setWidth 64
+
+certify Demo.combine (src : roTable U @ x0 fixed 1) (t : roTable U8 @ x1 fixed 256)
+  returns x0 frame 0 keeps abi
+  models combine
+```
+
+The concrete witness constructs both lists from one memory image. It checks each full range and applies the certificate to that initial state.
+
+### A table of 32-bit words
+
+A 256-entry table of 32-bit words occupies 1,024 bytes. Mask the index to
+eight bits and scale it by four in the load. The model uses the element
+index directly. For input `0x1ff`, entry 255 occupies bytes 1020 through 1023.
+
+```lean
+abbrev U := BitVec 64
+abbrev U32 := BitVec 32
+layout Demo from image using AAPCS64
+
+def lookupWord (t : List U32) (x : U) : U :=
+  (t[(x &&& 255#64).toNat]?.getD 0).setWidth 64
+
+certify Demo.lookup32 (t : roTable U32 @ x1 fixed 256) (x : U @ x0)
+  returns x0 frame 0 keeps abi
+  models lookupWord
+```
 
 ## Read-only arrays of records
 
@@ -165,7 +280,16 @@ The checker leaves one goal about lists. For this function, from each of six com
 
 **Readable to full length even past the exit.** The search stops at the first match. The caller must still provide the full readable span of each array. Those spans can overlap. A caller that passes a length larger than the memory it owns, relying on an early match, is not covered. For example, `memchr(p, c, SIZE_MAX)` on a terminated string is outside the contract. Pass the real length, or a shorter one that is known to contain the match.
 
-A position with a sentinel for a missing value:
+For each of the next three examples, start a new author file with these lines.
+
+```lean
+abbrev U := BitVec 64
+abbrev U8 := BitVec 8
+abbrev U32 := BitVec 32
+layout Demo from image using AAPCS64
+```
+
+This example returns an index and uses a sentinel for a missing value.
 
 ```lean
 def find32 (xs : List U32) (k : U32) : U :=
@@ -177,7 +301,7 @@ certify Demo.find32 (a : roArray U32 @ x0 length x1) (k : U32 @ x2)
   models find32
 ```
 
-A function like `memchr`:
+This example returns a pointer or null, like `memchr`.
 
 ```lean
 def search (xs : List U8) (k : U8) : Option Nat := xs.findIdx? (· == k)
@@ -186,7 +310,7 @@ certify Demo.find_byte (a : roArray U8 @ x0 length x1) (k : U8 @ x2)
   models search
 ```
 
-An end pointer and a second array of the same length:
+This example uses an end pointer and a second array of the same length.
 
 ```lean
 def equal (xs ys : List U32) : U32 := if xs = ys then 1 else 0
@@ -201,31 +325,61 @@ The checker refuses, with the instruction and path: running totals next to the s
 
 ## Written arrays
 
-Each example below is a separate author file. Replace the symbol after `Demo.` with the function name in the ELF. Use distinct argument registers X0 through X7 and a zero frame. Counted arrays share one element count. Give every span a nonwrapping exclusive end at most 2^55. The destination needs normal write permission for the declared stores.
+Each example below is a separate author file. Replace the symbol after `Demo.` with the function name in the ELF. Use distinct argument registers X0 through X7 and a zero frame. Counted arrays share one element count. Keep the exclusive end of the destination at or below 2^55, even for an empty array. Every source element must also lie below that limit. The destination needs normal write permission for the declared stores.
 
-### Copy or fill bytes
+### Element by element
 
-A `woArray` grants writes without relying on the original contents. Copy reads exactly as many source bytes as the destination can hold. The two spans must be disjoint. The returned pointer equals the original destination, including for empty input.
-
-```lean
-abbrev U8 := BitVec 8
-def copyBytes (_n : Nat) (xs : List U8) := xs
-layout Demo from image using AAPCS64
-certify Demo.o01 (dst : woArray U8 @ x0 length x2) (src : roArray U8 @ x1 length x2)
-  returns ptr dst @ x0 disjoint dst src frame 0 keeps abi
-  models copyBytes
-```
-
-Fill uses the low eight bits of the value register. Its model receives the count and the byte.
+Use this form for loops that compute each destination element from the elements at the same index and from scalar arguments, `dst[i] := f(dst[i], a[i], b[i], scalars)`. It covers updates in place, copies, fills and combinations of two arrays. Elements have 8, 16, 32 or 64 bits, the same width in all arrays. The loop may count up or down, with an index or with moving pointers.
 
 ```lean
 abbrev U8 := BitVec 8
-def fillBytes (n : Nat) (value : U8) := List.replicate n value
+def xorInto (buf key : List U8) : List U8 := List.zipWith (fun b k => b ^^^ k) buf key
 layout Demo from image using AAPCS64
-certify Demo.o02 (dst : woArray U8 @ x0 length x2) (value : U8 @ x1)
-  returns ptr dst @ x0 frame 0 keeps abi
-  models fillBytes
+certify Demo.xor_into (buf : rwArray U8 @ x0 length x2) (key : roArray U8 @ x1 length x2)
+  returns void disjoint buf key frame 0 keeps abi
+  models xorInto
 ```
+
+| Clause | Meaning |
+| --- | --- |
+| `rwArray` | The written array, listed first, when the loop also reads it. The model receives its original elements. |
+| `woArray` | The destination, listed first. This argument supplies the element count to the model and grants no initial contents. A source with the same base can still supply the original elements. |
+| `roArray` | A source, at most two. The model receives its elements. All arrays use the same count register. |
+| `(v : U8 @ x1)` | A scalar argument. The model receives its declared low bits. |
+| `disjoint dst src` | The two arrays share no byte. Give one relation for each source, in the order of the sources. |
+| `disjointOrSame dst src` | The two arrays are disjoint or start at exactly the same address. Use it for functions that callers also run in place. |
+| `returns void`, `returns ptr dst @ x0` | No register result, or the original destination pointer in its original register. Use the register declared for `dst`, which can differ from X0. |
+
+A single `rwArray` or `woArray` without sources can use `endAt x1` instead of `length x1`.
+
+This file sets words to zero. A constant needs no argument.
+
+```lean
+abbrev U := BitVec 64
+def zeroWords (n : Nat) : List U := List.replicate n 0
+layout Demo from image using AAPCS64
+certify Demo.zero_words (p : woArray U @ x0 length x1) returns void frame 0 keeps abi
+  models zeroWords
+```
+
+A copy receives the count and the source.
+
+```lean
+abbrev U32 := BitVec 32
+def copyWords (_n : Nat) (xs : List U32) := xs
+layout Demo from image using AAPCS64
+certify Demo.copy_words (dst : woArray U32 @ x0 length x2) (src : roArray U32 @ x1 length x2)
+  returns void disjoint dst src frame 0 keeps abi
+  models copyWords
+```
+
+The value goal compares your model with `List.replicate count c`, `xs.map f` or `List.zipWith f a b`, where `f` is the operation that the code applies to one element. With three inputs it is `List.zipWith` over the first array and the zip of the other two. Lists and scalars in the goal have the names from your header. With no input list, the goal binds `count` separately. Otherwise the count is the length of the first input list. `e0`, `e1` and `e2` are elements of the first, second and third argument.
+
+Each relation compares one source with the destination. The two sources may overlap each other. A source may share the destination's base under `disjointOrSame` if the loop reads each original element before writing it. Neither relation allows a partial overlap with the destination.
+
+For a descending byte fill, the generator can record an unscaled byte store with `ByteAccess.recordSturb`. The address must select the current destination element. For example, if the cursor is the destination plus the remaining count, the store uses offset −1. A loop that tests the old count with `B.HI` must compare it with one. Lean validation of this case is pending.
+
+This form excludes vector instructions, 16-bit post-indexed stores, two stores in one visit and values carried from one element to the next.
 
 ### Add words in place
 
@@ -317,7 +471,7 @@ Write the condition on the values. `a < b` and `a ≤ b` compare unsigned number
 | signed overflow | `BitVec.saddOverflow a b`, `BitVec.ssubOverflow a b` |
 | two conditions in a row (CCMP) | `(…) ∧ (…)`, `(…) ∨ (…)` |
 
-Pass 1 splits the cases on both sides and closes them by linear arithmetic. Minimum, maximum, clamping, sign, absolute value and saturating sums normally need no proof. A property such as "x is a power of two" can leave an equation about bits, for example `x ≠ 0 ∧ x &&& (x - 1) = 0`, which is then a statement for you to prove. In array code the same forms appear for the current element and the value so far.
+Pass 1 tries to split the cases on both sides and close them by linear arithmetic. Minimum, maximum, clamping, sign, absolute value and saturating sums normally need no handwritten proof. A property such as "x is a power of two" can leave an equation about bits, for example `x ≠ 0 ∧ x &&& (x - 1) = 0`, which is then a statement for you to prove. In array code the same forms appear for the current element and the value so far.
 
 #### A worked comparison
 
@@ -335,9 +489,9 @@ Pass 1 stops and prints what is left:
 ⊢ (if pay ≤ total then total - pay else 0#64) = if pay ≤ total then total - pay else 1#64
 ```
 
-The left side is the program and the right side is the model. Compare them branch by branch. Here the branches for `total < pay` return 0 and 1, so the model is wrong and no proof can help. With `else 0` the run passes without a proof. A condition may also be written the other way round, such as `if total < pay then 0 else total - pay`. Pass 1 matches the two forms itself.
+The left side is the program and the right side is the model. Compare them branch by branch. Here the branches for `total < pay` return 0 and 1, so the model is wrong and no proof can help. With `else 0` the default tactic proves this example. A condition may also be written the other way round, such as `if total < pay then 0 else total - pay`. Pass 1 matches the two forms itself.
 
-A goal can also be true and still remain. For `if ∃ k : Fin 64, x.toNat = 2 ^ k.val then 1 else 0` and a compiled power-of-two test, the left condition is `¬x = 0#64 ∧ x &&& x - 1#64 = 0#64`. That equivalence is a fact about numbers. Prove it as a theorem before `certify` and use it in pass 2.
+A goal can also be true and still remain. For `if ∃ k : Fin 64, x.toNat = 2 ^ k.val then 1 else 0` and a compiled power-of-two test, the left condition is `¬x = 0#64 ∧ x &&& (x - 1#64) = 0#64`. That equivalence is a fact about numbers. Prove it as a theorem before `certify` and use it in pass 2.
 
 After ADCS and SBCS only equality, sign, carry and signed `<`/`≥` have such a form. The checker stops with `no value form of condition` for the others.
 
@@ -457,7 +611,7 @@ The equality behind the last step is `(x + 15) &&& 18446744073709551600 = BitVec
 
 For a scalar result, the declared bits of the result register hold the model's value. A `ptr` result returns the original destination pointer, or for a search the address of the matching element. An unsuccessful search returns the end pointer or null, as declared. A `void` result places no model value in a register.
 
-The run preserves SP, X18 through X30 and every other promised register. It reads data only inside the declared arrays. Stores can target only the declared destination. At return, the destination holds the model's output. In the untagged EL0 byte view, every byte outside that destination is unchanged. With no destination the whole view is unchanged. The array guarantee covers every length that meets the assumptions.
+The run preserves SP, X18 through X30 and every other promised register. It reads data only inside the declared arrays or fixed tables. Stores can target only the declared destination. At return, the destination holds the model's output. In the untagged EL0 byte view, every byte outside that destination is unchanged. With no destination the whole view is unchanged. The array guarantee covers every length that meets the assumptions.
 
 The pass message names three conditions on the loaded code.
 
@@ -469,12 +623,13 @@ The pass message names three conditions on the loaded code.
 
 - **Entry state.** No interrupt is pending and BTYPE = 0, as after a direct call. An indirect call with a different BTYPE is outside this guarantee.
 - **User mode with ordinary memory.** The processor is at EL0 with a well-formed address translation. The code is loaded at the ELF's link address with exactly the checked bytes, ends at or below 2^55, does not contain the return address and is not writable, including through tagged addresses. The return address is below 2^55.
-- **Arrays.** For a variable-length array the bound register holds the element count, or the end address with `endAt`. The pointer is aligned to the element size (the largest field size for records), even for an empty array. The array ends at or below 2^55. For an array with read permission, every declared element is readable, including elements after an early exit. For records every declared field must be readable and the low-address bound includes padding.
-- **Written arrays.** Every declared element of the destination is writable. For a copy the spans are disjoint, and the source holds its initial bytes. For an overlapping add both arrays are initialized and four-byte aligned, and the model receives a source word that lies inside the destination as an index. Any overlap is allowed, forward or backward. For `fixed 4` the 16 bytes are initialized and four-byte aligned.
+- **Arrays.** For a variable-length array the bound register holds the element count, or the end address with `endAt`. The pointer is aligned to the element size (the largest field size for records), even for an empty array. The array ends at or below 2^55. For an element-wise write, the source bound applies per element. An empty source has no such bound, but its alignment and the destination bound still apply. For an array with read permission, every declared element is readable, including elements after an early exit. For records every declared field must be readable and the low-address bound includes padding.
+- **Fixed tables.** Each list has the declared number of elements. Every element must be readable, the base aligned to the element width and the exclusive end at most 2^55. Overlapping tables must agree on the shared bytes.
+- **Written arrays.** Every declared element of the destination is writable, and holds the listed values under `rwArray`. Each source is readable, holds its listed values and is placed as its `disjoint` or `disjointOrSame` clause says. The pointers are aligned to the element size. For an overlapping add both arrays are initialized and four-byte aligned, and the model receives a source word that lies inside the destination as an index. Any overlap is allowed, forward or backward. For `fixed 4` the 16 bytes are initialized and four-byte aligned.
 - **Arithmetic and widths.** Addition on `BitVec w` wraps modulo 2^w. For example, a `BitVec 32` sum wraps modulo 2^32. The model sees only the low bits declared for each scalar input. The proof covers every possible value of the remaining upper bits. The result guarantee likewise covers the declared width.
 - **Libraries.** The CertiFFI, IsaWitness and OSWitness modules in this checkout are taken as built by Lake.
 
-The examples show that the assumptions can hold together. For a straight-line scalar function they run one input. An array reduction runs on an empty array and a singleton. [Value-dependent loops](#value-dependent-loops) have separate cases for scalar and array inputs. A record fold runs the empty case and two single-row cases with matching and nonmatching selectors. An overlapping add also runs three words with live reads, and the fixed case runs one four-word array. A search runs an empty input, one that stops at its second element and one that is read to the end.
+The examples show that the assumptions can hold together. For a straight-line scalar function they run one input. An array reduction runs on an empty array and a singleton. [Value-dependent loops](#value-dependent-loops) have separate cases for scalar and array inputs. A record fold runs the empty case and two single-row cases with matching and nonmatching selectors. For an element-wise write the examples use empty and two-element arrays. With `disjointOrSame` they also test a two-element update in place. An overlapping add runs three words with live reads, and the fixed case runs one four-word array. A search runs an empty input, one that stops at its second element and one that is read to the end.
 
 ## Reading the result
 
