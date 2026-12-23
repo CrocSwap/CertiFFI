@@ -149,6 +149,19 @@ def trace(program, abi, index, start):
         if rd != 31:
             updates.append((i, rd, x))
             regs[rd] = x
+
+    def require(registers, role):
+        for reg in registers:
+            if reg not in regs:
+                word = path.words[-1] if path.words else program.skeleton.head
+                raise Gap(word, program.rows[word].tag, "binding",
+                          f"missing {role} value for x{reg}", paths=(path,))
+
+    if path.returns:
+        require((abi.result,), "return")
+    else:
+        require(program.skeleton.stable, "stable")
+        require(program.skeleton.carried, "carried")
     return Segment(index, tuple(tests), tuple(updates), tuple(sorted(regs.items())))
 
 

@@ -63,6 +63,22 @@ class Bindings(unittest.TestCase):
             self.assertEqual({p.kind: p.cost for p in b.paths},
                              {"enter": 3, "skip": 4, "back": 3, "exit": 4})
 
+    def test_missing_path_bindings(self):
+        for role, dest, source, values, path in [
+                ("stable", 0, 0, ("rest", "digits"), "enter"),
+                ("carried", 8, 8, ("rest", "digits"), "enter"),
+                ("return", 8, 3, ("rest",), "skip")]:
+            with self.subTest(role=role):
+                rows = code(("orr", 1, 0, 0, 0, 31, 3), ("movz", 1, 0, 0, 0),
+                            ("cbz", 1, 4, 3), ("addImm", 1, dest, source, 1, 0),
+                            ("ubfm", 1, 1, 4, 63, 3, 3), ("cbnz", 1, (1 << 19)-2, 3), ret)
+                abi = value_loop.ValueInterface((("x", 64, 0, None),), 8,
+                                                values, "True", "rest")
+                binding = bind(rows, abi.result)
+                program = SimpleNamespace(rows=rows, skeleton=binding, paths=binding.paths)
+                with self.assertRaisesRegex(Gap, f"missing {role} value for x8.*{path} path"):
+                    value_trace.visits(program, abi)
+
     def test_header_test(self):
         rows = code(("movz", 1, 0, 0, 2), ("cbz", 1, 4, 0),
                     ("addShift", 1, 0, 1, 0, 2, 2), ("subImm", 1, 0, 0, 1, 0),
