@@ -32,10 +32,11 @@ def recordedSys (main : Nat) (atomic : Edge) : RealSys where
     (o.1 = none ∧ atomic k st o.2 l)
 
 variable {r : LaunchRecord} {s : State} {k l : LinuxK} {st : RunStep} {atomic : Edge}
+  {P : VA → Prop} {D : DeploymentConstraints r.os} {controls : State → Prop}
 
 /-- Any completed user step from a configured state is an edge of the machine. -/
 theorem recordedStep (core : OnCore s) (step : user r.main k st .user l)
-    (cfg : entryConfig r (SignerFootprint r) (MachineProfile s) k st.pre)
+    (cfg : entryConfig r P (MachineProfile s) k st.pre)
     (fetch : FetchNoGIC.FetchOffGIC st.pre) :
     ∃ c, (recordedSys r.main atomic).step k st (some c, .user) l := by
   have whole := step
@@ -52,12 +53,22 @@ theorem recordedStep (core : OnCore s) (step : user r.main k st .user l)
     CertiFFI.Card.Replayed.cycle cy base (profile.origins chip base) disj fetch True
   exact ⟨c,.inl ⟨c,rfl,whole,start,post,mem,rec⟩⟩
 
-/-- The machine meets the physical interface once its kernel edges do. -/
-theorem recordedPhysical (D : DeploymentConstraints r.os) (C : ChipMemConfig)
+/-- The clauses of a physical interface, for any declared memory and controls. -/
+structure Machine (r : LaunchRecord) (D : DeploymentConstraints r.os) (P : VA → Prop)
+    (controls : State → Prop) (M : RealSys) (C : ChipMemConfig) : Prop where
+  shape : AdequateShape r.main M
+  isa : AdequateIsa Rat M
+  labels : ∀ k st c src l, M.step k st (some c,src) l → src = .user
+  c2 : RealC2 M C
+  single : ∀ k st c src l, M.step k st (some c,src) l → c.trace.singleThreaded
+  y : ∀ k st src l, M.step k st (none,src) l →
+    EntryY.Atomic r.vvar r.vdso r.fa Rat D r.tidOf r.main (TagClosed P) controls k st src l
+
+/-- The recorded machine has every clause once its kernel edges have theirs. -/
+theorem recordedMachine (C : ChipMemConfig)
     (y : ∀ k st src l, atomic k st src l →
-      EntryY.Atomic r.vvar r.vdso r.fa Rat D r.tidOf r.main
-        (TagClosed (SignerFootprint r)) (entryControls (MachineProfile s)) k st src l) :
-    Physical r D (recordedSys r.main atomic) C s where
+      EntryY.Atomic r.vvar r.vdso r.fa Rat D r.tidOf r.main (TagClosed P) controls k st src l) :
+    Machine r D P controls (recordedSys r.main atomic) C where
   shape := by
     rintro k st c src l (⟨_,eq,⟨_,main,kind,env,same,_,pre,post⟩,start,last,mem,_⟩ | ⟨no,_⟩)
     · cases eq
@@ -94,21 +105,30 @@ theorem recordedPhysical (D : DeploymentConstraints r.os) (C : ChipMemConfig)
     · cases eq
     · exact y _ _ _ _ step
 
+/-- The signer's physical interface. -/
+theorem recordedPhysical (D : DeploymentConstraints r.os) (C : ChipMemConfig)
+    (y : ∀ k st src l, atomic k st src l →
+      EntryY.Atomic r.vvar r.vdso r.fa Rat D r.tidOf r.main
+        (TagClosed (SignerFootprint r)) (entryControls (MachineProfile s)) k st src l) :
+    Physical r D (recordedSys r.main atomic) C s :=
+  have m := recordedMachine C y
+  ⟨m.shape,m.isa,m.labels,m.c2,m.single,m.y⟩
+
 /-- An uninterrupted run in the supported fragment is a path of the machine. -/
 theorem recordedPath {t : State} {xs : List RunStep} {ks : List LinuxK} {os : List Source}
     {k l : LinuxK} {u : State} (core : OnCore s)
     (path : PathOf (user r.main) k u xs ks os l t)
-    (init : entryConfig r (SignerFootprint r) (MachineProfile s) k u)
-    (all : Supported (SignerFootprint r)
-      (entryConfig r (SignerFootprint r) (MachineProfile s)) k xs) :
+    (init : entryConfig r P (MachineProfile s) k u)
+    (all : Supported P
+      (entryConfig r P (MachineProfile s)) k xs) :
     ∃ ls, PathOf (recordedSys r.main atomic).step k u xs ks ls l t ∧ ls.map (·.2) = os := by
   induction path with
   | nil => exact ⟨[],.nil _ _,rfl⟩
   | @cons k k' _ _ _ st o rest ks _ eq step _ ih =>
-    have base : entryConfig r (SignerFootprint r) (MachineProfile s) k st.pre := eq.symm ▸ init
+    have base : entryConfig r P (MachineProfile s) k st.pre := eq.symm ▸ init
     have whole := step
     obtain ⟨rfl,_,_,_,rfl,cy,el,last⟩ := step
-    have same : Same (SignerFootprint r) k st.pre k st.pre := ⟨rfl,fun _ _ => rfl⟩
+    have same : Same P k st.pre k st.pre := ⟨rfl,fun _ _ => rfl⟩
     have supply := all st (.head _)
     have fetch := supply.fetch base k st base (.inl rfl) same.near el
     have next := (supply.cycle base k st base (.inl rfl) same.near cy el last).2.2
