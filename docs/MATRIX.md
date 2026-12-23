@@ -63,16 +63,17 @@ A valid header alone does not guarantee that the instructions are supported. Com
 ### Loops that run a pointer up to an end pointer
 
 A loop of the form `while (p < end) { ... *p++ ... }` is accepted for reductions over a read-only array and for
-element-by-element writes. Declare the end with `endAt`. The comparison may be written either way round:
+element-by-element writes. Declare the end with `endAt`. `endAt` is available for one array without a source. A reduction that also takes scalar arguments needs `length`. The comparison may be written either way round:
 `CMP p, end` with `B.LO` or `B.HS`, as clang and rustc emit it, or `CMP end, p` with `B.HI` or `B.LS`, as GCC 13
-emits it at `-O1` and `-O2`. The entry guard and the loop's closing test may each use either form, and the pointer
+emits it at `-O1` and `-O2`. A closing `B.NE` is also accepted. The entry guard and the loop's closing test may each use either form, and the pointer
 that is read may be a copy of the argument register.
 
-The checker requires all of the following.
+The checker requires both of the following.
 
 - The comparison is a 64-bit comparison of two registers: the advancing pointer and the unchanged end.
 - The pointer advances by exactly the element size, once per element.
-- The header declares the span from the pointer to the end as a whole number of elements that does not wrap.
+
+The certificate assumes that the end is the start plus a whole number of elements, and that it is at most 2^55. Your caller must ensure this. The checker cannot test it.
 
 It rejects a 32-bit or immediate comparison of the pointers, a step different from the element size, an end pointer
 that changes in the loop, the signed conditions `LT`, `GE`, `GT` and `LE` on pointers, and `CMP length, index` with
