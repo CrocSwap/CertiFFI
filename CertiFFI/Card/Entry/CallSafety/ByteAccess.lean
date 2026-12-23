@@ -119,10 +119,18 @@ theorem recordSturb (good : E.Safe) (det : CodeDet E.code) (x : Sturb.Fields)
     (perm : WriteNormalOK E s b 1) :
     RecordedContractN plan E scope 1 pc nextPC (atSnap s a) (atSnap s (storeByte a x b)) := by
   subst off
-  apply recordAt (op := .sturb x) (rn := x.Rn) (ix := none) (off := Sturb.offset x)
-    (wr := true) (size := 1) placed det code hw nr rfl addr stack positive span perm
-  exact stepSturbTimed (s₀ := s) (g := a.g) (sp := a.sp) (fl := a.fl) (V := a.V)
-    good det x code next hw nr hnext cf rfl addr stack perm.toWriteOK
+  have one : dbytes (Sturb.dsz x) = 1 := by unfold Sturb.dsz dbytes; decide
+  refine recordAt (a := a) (z := storeByte a x b) (op := .sturb x) (rn := x.Rn)
+    (ix := none) (off := Sturb.offset x) (wr := true) (size := 1)
+    placed det code hw nr ?_ addr stack positive span perm ?_
+  · rw [shape, one] <;> rfl
+  · have wr : WriteOK E s b (dbytes (Sturb.dsz x)) := by
+      rw [one]
+      exact perm.toWriteOK
+    have step := stepSturbTimed (s₀ := s) (g := a.g) (sp := a.sp) (fl := a.fl) (V := a.V)
+      good det x code next hw nr hnext cf rfl addr stack wr
+    rw [one] at step
+    exact step
 
 end CertiFFI.Card.Entry.CallSafety.ByteAccess
 end
