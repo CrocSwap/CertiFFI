@@ -66,3 +66,25 @@ class BitfieldValueTests(unittest.TestCase):
             for tag in ("bfm", "sbfm"):
                 expr, _ = self.value(tag, (sf, sf, 5, width - 1, 1, 3))
                 self.assertIn("BitVec.rotateRight", expr)
+
+    def test_masks_and_sign_source(self):
+        value, _ = self.value("ubfm", (1, 1, 4, 11, 1, 3))
+        self.assertEqual(value, "(BitVec.rotateRight src 4) &&& 255#64")
+        value, _ = self.value("bfm", (1, 1, 60, 3, 1, 3))
+        self.assertEqual(value, "(dst &&& ~~~240#64) ||| ((BitVec.rotateRight src 60) &&& 240#64)")
+        value, _ = self.value("sbfm", (0, 0, 28, 3, 1, 3))
+        self.assertIn("BitVec.getLsbD (BitVec.setWidth 32 src) 3 then ~~~255#32", value)
+        self.assertIn("&&& 240#32", value)
+
+    def test_extract_uses_register_identity(self):
+        value, _ = self.value("extr", (1, 1, 2, 19, 1, 3), {1: "x", 2: "x"})
+        self.assertEqual(value, "BitVec.extractLsb' 19 64 (x ++ x)")
+
+    def test_reserved_width(self):
+        for tag in (*FIELDS, "extr"):
+            for args in ((1, 0, 2, 3), (0, 1, 2, 3), (0, 0, 2, 32)):
+                with self.assertRaisesRegex(Gap, "reserved bitfield or extract width"):
+                    self.value(tag, (*args, 1, 3))
+        for tag in FIELDS:
+            with self.assertRaisesRegex(Gap, "reserved bitfield or extract width"):
+                self.value(tag, (0, 0, 32, 3, 1, 3))

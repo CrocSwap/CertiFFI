@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Substitute the scalar operands of bitfields, extracts, swaps and shifts."""
-from .compose import Gap
+from .compose import Gap, _check_scalar
 
 FIELDS = ("ubfm", "sbfm", "bfm")
 SHIFTS = ("lslv", "lsrv", "asrv", "rorv")
@@ -110,6 +110,11 @@ def operation(i, row, g, values):
         return values[reg]
 
     tag, f = row.tag, row.fields
+    if tag in FIELDS or tag == "extr":
+        try:
+            _check_scalar(row)
+        except ValueError as exc:
+            raise Gap(i, tag, "model", str(exc)) from exc
     ctor = "⟨" + ",".join(map(str, f)) + "⟩"
     wide = "true" if f[0] else "false"
     if tag == "ubfm" and (f[3] == (63 if f[0] else 31) or f[3] + 1 == f[2]):
