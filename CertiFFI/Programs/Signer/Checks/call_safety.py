@@ -233,6 +233,8 @@ def sources(functions, specs, census, first_row):
         if call_prologue.prologue(spec).replace(".", "/") + ".lean" in registered:
             initial.append(c)
             add(f"Prefix{c}", call_prologue.emit(c, schedules[spec.symbol]))
+        elif (c, schedules[spec.symbol].blocks[0].end) in census["prefix"]:
+            initial.append(c)
     rows, gaps = call_rows.infer(functions, specs, census, schedules, first_row)
     for (caller, word), gap in sorted(gaps.items()):
         print(f"unresolved candidate {caller}/{word}: {gap}", file=sys.stderr)
@@ -249,7 +251,13 @@ def sources(functions, specs, census, first_row):
         plan = schedules[specs[c].symbol]
         data = replay(plan, functions[c]["va"], keeps[c], pages[c])
         word = plan.blocks[0].end
+        if GEN + f"Prefix{c}.lean" not in files:
+            add(f"Prefix{c}", call_prologue.emit(c, plan, replay=data))
         add(f"Ready{c}", call_ready.emit(c, data, rows[c, word]))
+        first = specs[rows[c, word]["target"]]
+        if first.symbol not in linked:
+            print(f"open visit {c}/{word}: leaf bridge pending", file=sys.stderr)
+            continue
         add(f"Visit{c}_{word}", call_visit.emit(rows[c, word], schedules, specs))
         regs = call_interior.residuals(data, rows, c)
         for index, block in enumerate(plan.blocks[1:], 1):
