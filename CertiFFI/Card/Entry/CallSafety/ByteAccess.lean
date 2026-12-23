@@ -99,5 +99,30 @@ theorem record (placed : plan pc = some (op,align)) (det : CodeDet E.code)
     RecordedContractN plan E scope 1 pc nextPC (atSnap s a) (atSnap s z) :=
   recordAt (ix := ix) (off := 0) (size := 1) placed det code hw nr sh addr stack positive span perm step
 
+/-- Keep the unscaled byte store symbolic across the timed and recorded steps.
+The address is computed in the incoming snapshot, including when Rn = SP. -/
+def storeByte (pre : StateSnap) (x : Sturb.Fields) (addr : VA) : StateSnap :=
+  ⟨pre.g, pre.sp, pre.fl, patch pre.V addr 1 (fun j =>
+    (Sail.BitVec.castWidth (m := 8)
+      (IsaWitness.Forms.Impl.LdstKit.storeData 8 x.Rt (KitL1.onGpr pre.g))).extractLsb' (8 * j) 8)⟩
+
+theorem recordSturb (good : E.Safe) (det : CodeDet E.code) (x : Sturb.Fields)
+    (placed : plan pc = some (.sturb x, align))
+    (code : E.code pc (Sturb.encode x)) (next : E.code nextPC nextW)
+    (hw : Continues (Sturb.encode x))
+    (nr : CardNoRetry.NonRaiserWord (Sturb.encode x) = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm (Sturb.encode x) = some Sturb.form)
+    {off : VA} (offset : Sturb.offset x = off)
+    (addr : baseOf a.g a.sp x.Rn + off = b) (stack : stackOK a.sp x.Rn)
+    (positive : 0 < align) (span : SpanAt scope b 1 align)
+    (perm : WriteNormalOK E s b 1) :
+    RecordedContractN plan E scope 1 pc nextPC (atSnap s a) (atSnap s (storeByte a x b)) := by
+  subst off
+  apply recordAt (op := .sturb x) (rn := x.Rn) (ix := none) (off := Sturb.offset x)
+    (wr := true) (size := 1) placed det code hw nr rfl addr stack positive span perm
+  exact stepSturbTimed (s₀ := s) (g := a.g) (sp := a.sp) (fl := a.fl) (V := a.V)
+    good det x code next hw nr hnext cf rfl addr stack perm.toWriteOK
+
 end CertiFFI.Card.Entry.CallSafety.ByteAccess
 end

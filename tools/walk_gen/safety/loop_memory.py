@@ -63,6 +63,9 @@ def result(row, pre, address, data=None):
     """Produce a StateSnap term, preserving flags and untouched live bytes."""
     rn, size, rt, _, wb = access(row)
     _check_data(row, data)
+    if row.tag == "sturb":
+        fields = "⟨" + ",".join(map(str, row.fields)) + "⟩"
+        return f"ByteAccess.storeByte ({pre}) {fields} ({address})"
     g, view = f"({pre}).g", f"({pre}).V"
     kit = "IsaWitness.Forms.Impl.LdstKit"
     if data is not None:
@@ -97,6 +100,15 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
     if rn == 31 and stack is None:
         raise Unsupported("SP base requires stackOK evidence")
     hsp = f"({stack})" if rn == 31 else "(by intro h; contradiction)"
+    if row.tag == "sturb":
+        return f"""  have {name} := ByteAccess.recordSturb (scope := {scope}) (s := {anchor})
+    (a := {pre}) (b := {address}) ({good}) ({det}) {fields}
+    (({placed}).planAt {word} (by decide)) (({placed}).code {word} (by decide))
+    (({placed}).code {word+1} (by decide))
+    (continues_of_ok (by decide +kernel)) (by decide +kernel)
+    (by simp [Layout.pc, BitVec.add_assoc]) (by decide +kernel)
+    (off := BitVec.ofInt 64 ({off})) (by decide +kernel) ({addr_eq}) {hsp}
+    (by decide) ({span}) ({perm})"""
     width = "(by unfold Table.Width; decide)"
     al = "(Table.alignedByte _)" if size == 1 else f"(beq_iff_eq.mpr ({span}).aligned)"
     permission = f"({perm}).toWriteOK" if write else f"({perm})"

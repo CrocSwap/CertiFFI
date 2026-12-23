@@ -79,12 +79,14 @@ class Coverage(unittest.TestCase):
                     _page_row("test", 2, example(tag).word)
                 self.assertEqual((ctx.exception.word, ctx.exception.tag), (2, tag))
 
-    def test_sturb_gap_only_on_reached_instructions(self):
+    def test_sturb_reached_and_dead(self):
         row = decode("store", 0, 0x381f93ff, ALL_ENCODINGS)
         ret = example("ret")
-        with self.assertRaisesRegex(Gap, "STURB recorded") as ctx:
-            compose([row, ret])
-        self.assertEqual((ctx.exception.word, ctx.exception.tag), (0, "sturb"))
+        text = emit(compose([row, ret]), "Store")
+        self.assertIn("ByteAccess.recordSturb", text)
+        self.assertIn("ByteAccess.storeByte", text)
+        self.assertIn("stack0 :", text)
+        self.assertIn("BitVec.ofInt 64 (-7)", text)
         row = decode("store", 1, row.word, ALL_ENCODINGS)
         self.assertEqual(compose([ret, row]).returns, (0,))
 
@@ -99,9 +101,6 @@ class Coverage(unittest.TestCase):
                     info = scalar(0, row, "t")
                     self.assertIn(info["step"]("ok", 1).split()[0], entry.rules)
                     with self.assertRaisesRegex(ValueError, "envelope"):
-                        _step(0, row)
-                elif tag == "sturb":
-                    with self.assertRaisesRegex(ValueError, "STURB recorded"):
                         _step(0, row)
                 elif entry.mode == "call":
                     with self.assertRaisesRegex(ValueError, "callee contract"):
