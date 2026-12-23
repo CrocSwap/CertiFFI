@@ -67,3 +67,20 @@ class ProjectionPaths(unittest.TestCase):
         self.assertEqual(p.local_eq(4, 3).count("Transfer.copyX"), 2)
         with self.assertRaises(ValueError):
             project(0x52800041, 0xca020021, 0xaa0103e2).local_eq(3, 2)
+
+    def test_offset_after_stack_adjustment(self):
+        p = project(0xd10083ff, 0x910023e2, 0xaa0303e4)
+        term = p.arg(3, 2)
+        self.assertIn("Transfer.addSP", term)
+        self.assertIn("sp + BitVec.ofInt 64 (-24)", term)
+        self.assertIn("Vector.getElem_setIfInBounds_ne", term)
+
+    def test_offset_after_copy(self):
+        p = project(0xaa0103e3, 0x91008062)
+        term = p.arg(2, 2)
+        self.assertIn("Transfer.addImm", term)
+        self.assertIn("Transfer.copyX", term)
+        self.assertIn("g[1] + BitVec.ofInt 64 (32)", term)
+        self.assertNotIn("Transfer.addSP", term)
+        with self.assertRaises(ValueError):
+            project(0xaa0103e3, 0x91008062, 0xca020022).arg(3, 2)
