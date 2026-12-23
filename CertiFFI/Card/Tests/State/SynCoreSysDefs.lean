@@ -15,7 +15,7 @@ open IsaWitness.Std
 
 open Sail ArmFull
 
-def base : State := @stS ⟨fun _ => 0, CertiFFI.Card.Tests.State.W11.st.regs.gpr, CertiFFI.Card.Tests.State.W11.st.regs.SP_EL0, false⟩
+def base : State := @stS ⟨fun _ => 0, CertiFFI.Card.Tests.State.W11.st.regs.gpr, CertiFFI.Card.Tests.State.W11.st.regs.SP_EL0, false, 0#2⟩
 
 section Regs
 end Regs
