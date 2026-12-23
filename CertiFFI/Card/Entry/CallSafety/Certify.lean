@@ -61,6 +61,7 @@ structure RecordShape where
   result : Nat
   frame : Nat
   stride : Nat
+  row : String
   fields : List RecordField
   deriving DecidableEq, Repr
 
@@ -216,7 +217,8 @@ scoped macro "certify" fn:ident "(" _rows:ident ":" &"roArray" row:ident "@"
   unless b.raw.isNatLit? == some 0 do
     Macro.throwErrorAt result "expected x0"
   let abi := mkIdentFrom row (row.getId ++ `recordABI)
-  let desc ← `(term| (⟨$a,$l,$k,$b,$frame,Prod.fst $abi,Prod.snd $abi⟩ : RecordShape))
+  let label := Syntax.mkStrLit row.getId.toString
+  let desc ← `(term| (⟨$a,$l,$k,$b,$frame,Prod.fst $abi,$label,Prod.snd $abi⟩ : RecordShape))
   `(command| theorem $out : $spec $img $desc ($model : List $row → BitVec 32 → Word) := by
       refine $prove $img $desc $model rfl ?_
       intro xs key

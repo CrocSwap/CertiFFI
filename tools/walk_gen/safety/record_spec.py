@@ -16,13 +16,22 @@ class RecordInterface:
     fields: tuple[tuple[int, int], ...]
     stride: int
     labels: tuple[tuple[str, str], ...] = ()
+    row: str = ""
+
+    @property
+    def width(self):
+        return self.stride
+
+    @property
+    def end(self):
+        return False
 
     @property
     def lean_abi(self):
         items = ", ".join(f'⟨"{name}", "{ty}", {offset}⟩'
                           for (name, ty), (offset, _) in zip(self.labels, self.fields, strict=True))
         return (f"⟨{self.input}, {self.length}, {self.selector}, {self.result}, 0, "
-                f"{self.stride}, [{items}]⟩")
+                f'{self.stride}, "{self.row}", [{items}]⟩')
 
     def __post_init__(self):
         require(self.length is not None, "expected count")
@@ -37,6 +46,7 @@ class RecordInterface:
                     off % size == self.stride % size == 0, "invalid field layout")
             end = off + size
         if self.labels:
+            require(re.fullmatch(_IDENT, self.row), "invalid record name")
             require(len(self.labels) == len(self.fields) and
                     len({name for name, _ in self.labels}) == len(self.labels),
                     "expected distinct record fields")
@@ -79,7 +89,7 @@ def interfaces(source):
     def reg(key):
         return int(header[key][1:])
     a = RecordInterface(reg("input"), 0, reg("count"), reg("selector"), tuple(fields),
-                        int(layout["stride"]), tuple(labels))
+                        int(layout["stride"]), tuple(labels), layout["row"])
     return layout["layout"], {header["symbol"]: a}
 
 

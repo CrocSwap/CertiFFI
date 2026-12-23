@@ -4,7 +4,7 @@
 The control and memory facts come from compose.  A candidate recurrence
 only selects equations to prove against the actual path snapshots.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from textwrap import indent
 
 from .compose import Gap, compose
@@ -41,6 +41,7 @@ class View:
     bias: int = 0
     selector: int | None = None
     tag: int | None = None
+    index_origin: int = 0
 
     @property
     def record(self):
@@ -156,8 +157,9 @@ def _propagate(p, path, start, view, comparisons):
                   (edges[i] == r.targets[0]) == (zero != bool(f[-1] & 1)),
                   "unproved loop continuation test")
         elif t == "subsShift" and f[:2] == (0, 0) and f[3] == 0 and f[-1] == 31:
-            value = g.get(f[4])
-            _need(p, i, view.record and f[2] == view.selector and g.get(f[2]) == "key"
+            other = f[4] if f[2] == view.selector else f[2]
+            value = g.get(other)
+            _need(p, i, view.record and view.selector in (f[2], f[4]) and g.get(view.selector) == "key"
                   and isinstance(value, Value) and value.field is not None,
                   "expected a loaded field and declared selector")
             flags = value
@@ -165,14 +167,15 @@ def _propagate(p, path, start, view, comparisons):
             pair = {g.get(f[4]), g.get(f[2])}
             expected = ({"pointer", "limit"} if path.kind in ("enter", "skip") else
                         {"advanced", "limit"} if p.skeleton.kind == "pointer-end" else
-                        {"next", "length"})
+                        {"index" if view.index_origin else "next", "length"})
             _need(p, i, pair == expected, "unproved comparison operands")
             # A guard can read the original pointer while the latch reads a copy.
             # Bind each comparison before subsequent moves can change either input.
             limit_on_right = g[f[2]] in ("limit", "length")
             comparisons[path.words, i] = (f[4], f[2]) if limit_on_right else (f[2], f[4])
-            flags = ("ordered" if p.skeleton.kind == "pointer-end" and
-                     g.get(f[2]) == "limit" else "equal")
+            ordered = (p.skeleton.kind == "pointer-end" and g.get(f[2]) == "limit" or
+                       p.skeleton.kind == "count-up" and g.get(f[2]) == "length")
+            flags = "ordered" if ordered else "equal"
         elif t == "addShift" and f[:2] == (1, 0) and 1 << f[3] == width and g.get(f[4]) == "pointer":
             _need(p, i, g.get(f[2]) == "length",
                   "expected end of the declared word span")
@@ -331,7 +334,8 @@ def analyze(program, interface):
     initial = {a.input: "pointer", a.length: "limit" if end else "length"}
     view = View(stride)
     if records:
-        _need(p, sk.head, len(bias) == 1 and min(bias) >= 0 and sk.kind == "countdown"
+        _need(p, sk.head, len(bias) == 1 and min(bias) >= 0
+              and (sk.kind != "pointer-end" or min(bias) == 0)
               and not sk.early and a.selector not in p.writes, "unstable record cursor or selector")
         view = View(stride, min(bias), a.selector)
         initial[a.selector] = "key"
@@ -383,7 +387,9 @@ def analyze(program, interface):
         incoming[sk.bound] = "limit"
         advance = {sk.bound: "limit"}
     else:
-        _need(p, sk.guard, seed.get(sk.counter) == 0 and seed.get(sk.bound) == "length",
+        if records and seed.get(sk.counter) == 1:
+            view = replace(view, index_origin=1)
+        _need(p, sk.guard, seed.get(sk.counter) == view.index_origin and seed.get(sk.bound) == "length",
               "unknown index or limit")
         incoming.update({sk.counter: "index", sk.bound: "length"})
         advance = {sk.counter: "next", sk.bound: "length"}
@@ -396,7 +402,7 @@ def analyze(program, interface):
         if records:
             _need(p, sk.head, field is not None and view.tag in (None, field),
                   "inconsistent record field selection", path=path)
-            view = View(stride, view.bias, a.selector, field)
+            view = replace(view, tag=field)
         key = (path.kind, guard)
         _need(p, sk.head, key not in paths, "ambiguous loop guards", path=path)
         early = bool(set(sk.early).intersection(path.edges))
@@ -468,7 +474,8 @@ def _at_head(plan):
     if sk.kind == "pointer-end":
         return f"g[{sk.bound}] = addr s.regs.gpr[{a.input}] n"
     if sk.kind == "count-up":
-        return f"(g[{sk.counter}] = BitVec.ofNat 64 i ∧ g[{sk.bound}] = s.regs.gpr[{a.length}])"
+        index = "(i+1)" if plan.view.index_origin else "i"
+        return f"(g[{sk.counter}] = BitVec.ofNat 64 {index} ∧ g[{sk.bound}] = s.regs.gpr[{a.length}])"
     return f"g[{sk.counter}].toNat = n - i"
 
 
@@ -531,8 +538,11 @@ def _compare(plan, cmp, kind, prev, j, tag, taken, registers=None):
     if tag in (2, 3):
         cmp_rule, extra = "cmpOrdered", " ordered"
         proof += [f"  have ordered : {src}.g[{rn}].toNat ≤ {src}.g[{rm}].toNat := by",
-                  "    rw [now, limit]",
-                  f"    exact Loop.cursorLe {root} {a.width} (i := {index}) (by omega) inp.low"]
+                  "    rw [now, limit]"]
+        if sk.kind == "pointer-end":
+            proof.append(f"    exact Loop.cursorLe {root} {a.width} (i := {index}) (by omega) inp.low")
+        else:
+            proof += ["    rw [BitVec.toNat_ofNat, inp.len]", "    exact le_trans (Nat.mod_le _ _) (by omega)"]
     eq = f"({src}.g[{rn}] == {src}.g[{rm}])"
     proof += [f"  have test := Loop.{flag} (Loop.{cmp_rule} {src}.g {rm} {rn} (by decide) (by decide){extra})",
               f"  change _ = {'!' if tag & 1 else ''}{eq} at test",
@@ -579,17 +589,23 @@ def _field_test(plan, cmp, prev, j, tag, taken):
     src, f, simp = cmp
     rm, rn = f[2], f[4]
     field = plan.view.tag
+    selector = plan.view.selector
+    data = rn if rm == selector else rm
+    swap = [] if rm == selector else [
+        f"  have swapped : (key == d.f{field}) = (d.f{field} == key) := by",
+        "    apply Bool.eq_iff_iff.mpr; rw [beq_iff_eq, beq_iff_eq, eq_comm]",
+        "  rw [← swapped] at selected"]
     rule = "neFlag" if tag else "eqFlag"
     return [f"have guard{j} : ∃ fl, {prev}.fl = some fl ∧ condHolds {tag}#4 fl = {taken} := by",
             f"  refine ⟨(AddSubShift.result true true ⟨0,0,{rm},0,{rn},31⟩ (KitL1.onGpr {src}.g)).2, rfl, ?_⟩",
-            f"  have loaded : WordResult.low {src}.g[{rn}] = d.f{field} := by",
+            f"  have loaded : WordResult.low {src}.g[{data}] = d.f{field} := by",
             f"    simp [{simp}, WordResult.low_widen]",
-            f"  have passed : WordResult.low {src}.g[{rm}] = key := by",
+            f"  have passed : WordResult.low {src}.g[{selector}] = key := by",
             f"    simpa [{simp}, hkey, WordResult.low] using inp.key",
             f"  have check := Loop.{rule} (Loop.cmpZeroW {src}.g {rm} {rn} (by decide) (by decide))",
             f"  change _ = {'!' if tag else ''}(WordResult.low {src}.g[{rn}] == WordResult.low {src}.g[{rm}]) at check",
             f"  have selected : (d.f{field} == key) = {str((taken == 'true') != bool(tag)).lower()} := datum",
-            "  rw [check, loaded, passed, selected] <;> rfl"]
+            *swap, "  rw [check, loaded, passed, selected] <;> rfl"]
 
 
 def _indexed_address(plan, j, prev, simp):
@@ -714,7 +730,7 @@ def _edge(plan, path, guard):
             cmp = (prev, f, simp)
         elif tag == "condBranch" and cmp is not None:
             test = str(edges[j] == r.targets[0]).lower()
-            if plan.view.record:
+            if plan.view.record and cmp[1][0] == 0:
                 lines += _field_test(plan, cmp, prev, j, f[-1], test)
             else:
                 producer = loop_condition.producer(p.rows, path, j)

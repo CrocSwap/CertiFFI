@@ -262,6 +262,55 @@ def all (x : U) : U :=
 """ + cert("all").replace("models all\n", "models all by\n    simp [Demo.bump.scalarValue, all, word_eq]\n")
         self.assertEqual(self.meaning(text), "all")
 
+    def test_record_order(self):
+        # The model ignores both fields. The certificate alone therefore
+        # cannot reveal a transposition of these equal-width projections.
+        from .matrix import declared_shape
+        from .record_spec import interfaces
+
+        text = """layout Demo from image using AAPCS64 record Row stride 8 [tag : U32 @ 0, weight : U32 @ 4]
+def zeroFold (_ : List Row) (_ : BitVec 32) := 0#64
+certify Demo.bump (rs : roArray Row @ x0 length x1)
+  (k : U32 @ x2) returns x0 frame 0 keeps abi models zeroFold
+"""
+        a = interfaces(text)[1]["bump"]
+        shape = json.dumps(declared_shape(a))
+        self.compile("Gen.Paths", "def unused := 0")
+        image = f"""import {self.NS}.Gen.Paths
+import CertiFFI.Card.Entry.CallSafety.Certify
+namespace {self.NS}
+open CertiFFI.Card.Entry.CallSafety
+def image := 256
+namespace Demo.bump
+abbrev Record := BitVec 32 × BitVec 32
+abbrev Record.f0 (r : Record) := r.1
+abbrev Record.f4 (r : Record) := r.2
+def abi : Certify.RecordShape := {a.lean_abi}
+def Spec (_ : Nat) (s : Certify.RecordShape) (f : List Record → BitVec 32 → BitVec 64) :=
+  s = abi ∧ ∀ xs k, 0 = f xs k
+theorem prove (img : Nat) (s : Certify.RecordShape) (f : List Record → BitVec 32 → BitVec 64)
+    (fit : s = abi) (eq : ∀ xs k, 0 = f xs k) : Spec img s f := ⟨fit, eq⟩
+end Demo.bump
+end {self.NS}
+"""
+        for swap in ("neither", "author", "machine"):
+            with self.subTest(swap=swap):
+                body = image if swap != "machine" else image.replace("r.1", "r.2")
+                self.compile("Gen.Image", body)
+                source = rendered(text, self.NS)
+                if swap == "author":
+                    source = source.replace("tag : U32", "tmp : U32").replace(
+                        "weight : U32", "tag : U32").replace("tmp : U32", "weight : U32")
+                self.compile("Author", source)
+                self.compile("Gen.Witnesses", f"import {self.NS}.Author")
+                answer = self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", "bump",
+                                   "zeroFold", shape).stdout
+                if swap == "neither":
+                    self.assertEqual(decision(answer)["model"], "zeroFold")
+                else:
+                    with self.assertRaisesRegex(ValueError, "is not projection 0"):
+                        decision(answer)
+
     def test_accept(self):
         report = self.accept(HEAD + ONE + cert("plusOne"), "plusOne")
         self.assertEqual(report["model"], "plusOne")

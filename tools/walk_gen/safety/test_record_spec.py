@@ -20,7 +20,7 @@ class RecordHeader(unittest.TestCase):
         layout, functions = record_spec.interfaces(SOURCE)
         self.assertEqual(layout, "Demo")
         self.assertEqual(matrix.declared_shape(functions["reduce"]),
-                         ["RecordShape.mk", 4, 3, 5, 0, 0, 24,
+                         ["RecordShape.mk", 4, 3, 5, 0, 0, 24, "Pair",
                           ["list", "RecordField", ["RecordField.mk", "tag", "U32", 0],
                            ["RecordField.mk", "scale", "U32", 4],
                            ["RecordField.mk", "value", "I64", 16]]])

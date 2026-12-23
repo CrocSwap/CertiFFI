@@ -62,7 +62,7 @@ def declared_shape(abi):
         fields = [["RecordField.mk", name, ty, off]
                   for (name, ty), (off, _) in zip(abi.labels, abi.fields, strict=True)]
         return ["RecordShape.mk", abi.input, abi.length, abi.selector, abi.result, 0,
-                abi.stride, ["list", "RecordField", *fields]]
+                abi.stride, abi.row, ["list", "RecordField", *fields]]
     if isinstance(abi, write_spec.ByteOutput):
         bound = ["Bound.length", abi.length]
         source = (["Arg.scalar", 8, abi.argument] if abi.constant else

@@ -490,9 +490,40 @@ partial def shapeTerm (j : Json) : Except String Expr := do
 
 def fail (why : String) : IO α := throw <| .userError why
 
+/-- Independently reconstruct both sets of projections in header order. Names and
+widths alone would miss a transposition between fields of the same type. -/
+def checkProjections (env : Kernel.Environment) (fn : Name) (shape : Json) : IO Unit := do
+  let args ← IO.ofExcept shape.getArr?
+  unless args[0]? == some (.str "RecordShape.mk") do return
+  let [_, _, _, _, _, _, _, .str row, .arr fields] := args.toList
+    | fail "invalid record shape"
+  let mut parts := #[]
+  for f in fields.extract 2 fields.size do
+    let .arr field := f | fail "invalid record field"
+    let [_, .str label, .str kind, offset] := field.toList | fail "invalid field declaration"
+    let some bits := (kind.drop 1).toString.toNat? | fail "invalid field width"
+    let off ← IO.ofExcept offset.getNat?
+    parts := parts.push (label.toName, Name.mkSimple s!"f{off}", mkApp (mkConst ``BitVec) (mkRawNatLit bits))
+  let some (_, _, last) := parts.back? | fail "empty record"
+  let dom := parts.pop.foldr (fun (_, _, ty) rest => mkApp2 (mkConst ``Prod [0,0]) ty rest) last
+  let mut rest := mkBVar 0
+  for (label, offset, ty) in parts, i in [:parts.size] do
+    let val := if i + 1 == parts.size then rest else Expr.proj ``Prod 0 rest
+    let expected := mkLambda `r .default dom val
+    let arrow := mkForall `r .default dom ty
+    for proj in [row.toName ++ label, fn ++ `Record ++ offset] do
+      let type := mkApp3 (mkConst ``Eq [1]) arrow (mkConst proj) expected
+      let value := mkApp2 (mkConst ``Eq.refl [1]) arrow expected
+      let name := `PageOneProjection ++ proj
+      match env.addDeclCore 0 0 (.thmDecl { name, levelParams := [], type, value }) none with
+      | .ok _ => pure ()
+      | .error _ => fail s!"{proj} is not projection {i} of the declared record"
+    rest := Expr.proj ``Prod 1 rest
+
 unsafe def accept (ns layout symbol author : Name) (interface : String) (cases : List Name) :
     IO Json := do
-  let shape ← IO.ofExcept (Json.parse interface >>= shapeTerm)
+  let parsed ← IO.ofExcept (Json.parse interface)
+  let shape ← IO.ofExcept (shapeTerm parsed)
   -- Replay. Only modules outside this run are imported.
   let mods := [ns ++ `Gen.Paths, ns ++ `Gen.Image, ns ++ `Author, ns ++ `Gen.Witnesses]
   let mut imports : Array Import := #[]
@@ -527,6 +558,7 @@ unsafe def accept (ns layout symbol author : Name) (interface : String) (cases :
     if let some ci := new[n]? then todo := ci.getUsedConstantsAsSet.toList ++ todo
   -- State the results here, and let the new kernel compare them with the finished proofs.
   let fn := ns ++ layout ++ symbol
+  checkProjections env fn parsed
   let cert := layout ++ symbol ++ `certified
   let model := mkConst author
   let spec := mkApp3 (mkConst (fn ++ `Spec)) (mkConst (ns ++ `image)) shape model
