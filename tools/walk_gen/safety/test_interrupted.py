@@ -33,7 +33,12 @@ class InterruptedTests(unittest.TestCase):
         text, gaps = self.emit()
         self.assertEqual(gaps, {})
         # The author's file is used, not changed. The library brings the signer modules only here.
-        self.assertIn("import CertiFFI.Card.Entry.CallSafety.RetryPlan\nimport Test.Author\n", text)
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.RetryCalls\nimport Test.Author\n", text)
+        # Without calls no call module is imported.
+        self.functions = {n: self.functions[n] for n in ("bump", "same")}
+        alone = self.emit()[0]
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.RetryPlan\nimport Test.Author\n", alone)
+        self.assertNotIn("RetryPlan.both", alone)
         for fn in LISTINGS:
             self.assertEqual(text.count(f"theorem _root_.Demo.{fn}.interrupted :"), 1)
             self.assertIn(f"interruptedOf _root_.Demo.{fn}.certified", text)

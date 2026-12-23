@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Entry.Interrupted
-public import CertiFFI.Card.Entry.CallSafety.KnownCall
+public import CertiFFI.Card.Entry.CallSafety.LayoutPlan
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ReplayPlan
 
 /-! From one retry proof per listing row to the retry condition on a whole access plan. -/
@@ -36,14 +36,6 @@ theorem ofRows {base : BitVec 64} {t : Listing.Text} {width : Nat → Nat}
   obtain ⟨u, mem, i, hi, rfl, rfl⟩ := planned h
   obtain rfl := List.mem_singleton.mp mem
   exact rows i hi
-
-/-- With calls, the plan joins the caller and every function it reaches. -/
-theorem both {p q : AccessPlan} (hp : Retries p) (hq : Retries q) : Retries (KnownCall.both p q) := by
-  intro pc op d h
-  unfold KnownCall.both at h
-  cases left : p pc with
-  | none => rw [left] at h; exact hq pc op d h
-  | some x => rw [left] at h; exact hp pc op d (left.trans h)
 
 end CertiFFI.Card.Entry.CallSafety.RetryPlan
 end

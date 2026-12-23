@@ -13,9 +13,10 @@ from ..render import operand
 from .certification import section
 from .linked import _ident
 from .transfer import memory
-from .witnesses import _reached
 
 LIBRARY = "CertiFFI.Card.Entry.CallSafety.RetryPlan"
+# Imported only for a function that calls another one.
+CALLS = "CertiFFI.Card.Entry.CallSafety.RetryCalls"
 # The forms with a retry proof in `replay_row`. A form that is not listed is refused by name.
 PLAIN = frozenset("""
     addImm subImm subsImm addsImm addShift subShift subsShift addsShift addExtend subsExtend addsExtend
@@ -39,6 +40,14 @@ class Missing:
     word: int
     instruction: str
     reason: str
+
+
+def _reached(fn, functions):
+    """All functions below this one. Only a function with calls needs the call modules."""
+    if not getattr(fn, "calls", ()):
+        return ()
+    from .witnesses import _reached as below
+    return below(fn, functions)
 
 
 def row_gap(row, width):
@@ -223,8 +232,9 @@ def emit(image, functions, namespace, layout, author_module, *, author_namespace
               for name, fn in functions.items() if name not in gaps]
     if not blocks:
         return None, gaps
+    library = CALLS if any(_reached(fn, functions) for name, fn in functions.items() if name not in gaps) else LIBRARY
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
-import {LIBRARY}
+import {library}
 import {author_module}
 
 noncomputable section
