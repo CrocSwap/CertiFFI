@@ -35,6 +35,16 @@ def fold(base=6, cursor=9, count=5, value=8, acc=7):
 
 
 class Recognition(unittest.TestCase):
+    def test_accumulator_copy_width(self):
+        for sf, tag, expected in ((0, "movz", 0), (1, "movz", 1 << 32),
+                                  (0, "movn", (1 << 32) - 1),
+                                  (1, "movn", (1 << 64) - 1 - (1 << 32))):
+            ops = fold()
+            ops[1:2] = [(tag, 1, 2, 1, 12), ("orr", sf, 0, 12, 0, 31, 7)]
+            s, = recognize(listing(*ops))
+            self.assertIsInstance(s, LoopShape)
+            self.assertEqual(s.zero, expected)
+
     def test_permutations(self):
         for regs in ((6, 9, 5, 8, 7), (2, 4, 3, 5, 2), (1, 3, 0, 2, 1)):
             s, = recognize(listing(*fold(*regs)))

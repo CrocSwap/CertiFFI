@@ -141,8 +141,11 @@ def _reduction(rows, head, latch):
     _check(all(not (writes(r) & {30, 31}) for r in rows), 0, "stack or return link changed")
     for i, r in enumerate(rows):
         _check(decode("listing", i, r.word, ALL_ENCODINGS) == r, i, "decoded row mismatch")
+    # The trace can retain the wide source offset for a W-register copy.
+    # Use the width of the reaching write before observing X at loop entry.
+    initial = value.off % (1 << value.width)
     return LoopShape(guard, head, latch, loop.exit, c.reg, c.width, cursor,
-                     origin.root-1, inc.step, load, element, acc, init, value.off,
+                     origin.root-1, inc.step, load, element, acc, init, initial,
                      update, op.tag, dec, head, len(body), rows[guard].targets[0],
                      size, loop.guard_source, _last(rows, guard, cursor), body, c.step, c.limit)
 
