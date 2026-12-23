@@ -32,6 +32,7 @@ class WitnessTest(unittest.TestCase):
         self.assertIn("setIfInBounds 30 stopPC, 0x2000, false⟩", text)
         self.assertIn("entered stackByteGrant stackEntry stopLow rfl", text)
         self.assertIn("loadedHere machineSafe", text)
+        self.assertIn("Recorded accessPlan machine (stackScope start) steps start dst", text)
         self.assertNotIn("imageEnv", text)
         self.assertEqual(text.count("def mapping"), 1)
 
@@ -51,6 +52,7 @@ class WitnessTest(unittest.TestCase):
         for base, size in ((8192, 0), (8176, 16), (8144, 48)):
             self.assertIn(f"outputEnv page sites stopPC {base} {size}", text)
         self.assertEqual(text.count("theorem stackByteGrant"), 2)
+        self.assertEqual(text.count("Recorded accessPlan machine (fun _ => False)"), 1)
         self.assertEqual(text.count("setIfInBounds 30 stopPC, 0x2000, false⟩"), 3)
 
     def test_sparse_and_reordered(self):

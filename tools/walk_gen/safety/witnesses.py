@@ -155,7 +155,11 @@ theorem oneInput : Input (start 1) [7] := by
 
 
 def _run(cert, kind, abi, branched=False, stack=None):
-    """A framed contract takes the stack grant and SP bounds right after entry."""
+    """A framed contract takes the stack grant and SP bounds right after entry.
+
+    Its scalar form records accesses in stackScope. The array form's dataScope
+    covers both the declared array and the frame.
+    """
     if kind == "scalar":
         domain, cost = abi.scalar_type, "(steps start)" if branched else "steps"
         arg = " ".join(str(value) for _, _, value in _examples(abi))
@@ -170,6 +174,8 @@ def _run(cert, kind, abi, branched=False, stack=None):
         arg += "".join(f" {7+i}" for i, _ in enumerate(abi.parameters))
     safe = "(Platform.Linked.safe checked)" if stack is None else "machineSafe"
     if stack is not None and abi.frame:
+        if kind == "scalar":
+            scope = "(stackScope start)"
         frame = "stackByteGrant stackEntry" if kind == "scalar" else f"(stackByteGrant {n}) (stackEntry {n})"
         entry += " " + frame
     return f"""namespace {kind}Case
