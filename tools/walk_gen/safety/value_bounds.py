@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Propose structural bounds. Lean must check entry and every successor."""
-from .value_trace import var, lit
+from .value_trace import SIGNED_FORM, SIGNED_LT, signed, var, lit
 
 
 def parts(x):
@@ -24,6 +24,30 @@ def candidates(em):
     positive = {t.predicate.args[0] for t in plan.entry.tests if not t.taken
                 and t.predicate.op == "=" and t.predicate.args[1] == lit(0)}
     bounds = []
+    # A bottom test that continues while the next index differs from the length
+    # keeps the index strictly inside, given a guard against the empty array.
+    carried = em.program.skeleton.carried
+    for s in plan.body:
+        if em.program.paths[s.index].returns:
+            continue
+        for t in s.tests:
+            for limit, following in (t.predicate.args[:2], t.predicate.args[1::-1]):
+                if (t.predicate.op == "=" and not t.taken and limit in arrays and following.op == "+"
+                        and following.args[0] in values and following.args[1] == lit(1)
+                        and s.get(carried[values.index(following.args[0])]) == following):
+                    inside = f"v{values.index(following.args[0])} < {em.term(limit)}"
+                    if inside not in bounds:
+                        bounds.append(inside)
+    # A signed test against the length says nothing about an index above 2^63.
+    # An index from zero that passes it stays at or below the length.
+    for s in plan.body:
+        for t in s.tests:
+            p = t.predicate
+            if (p.op == SIGNED_LT and p.args[0] in values and p.args[1] in arrays
+                    and initial[values.index(p.args[0])] == lit(0)):
+                below = f"v{values.index(p.args[0])} ≤ {em.term(p.args[1])}"
+                if below not in bounds and below.replace("≤", "<") not in bounds:
+                    bounds.append(below)
     for i, (v, init) in enumerate(zip(values, initial, strict=True)):
         if init in arrays:
             bounds.append(f"v{i} ≤ {em.term(init)}")
@@ -51,10 +75,11 @@ def emit(em):
     unpack = ("  rcases v with ⟨" + ", ".join(ns) + "⟩\n") if len(ns) > 1 else ""
     bounds = " ∧ ".join(candidates(em)) or "True"
     # With one carried value the facts have type Values. omega reads them at type Nat.
+    facts = f"Values, {SIGNED_FORM}" if signed(em.plan) else "Values"
     def checked(h):
         return f"""  simp only [{h}, bound] at *
   repeat' split at e
-  all_goals cases e <;> (try dsimp only) <;> (try simp only [Values] at *) <;> omega"""
+  all_goals cases e <;> (try dsimp only) <;> (try simp only [{facts}] at *) <;> omega"""
     return f"""
 def bound {binders} (v : Values) : Prop :=
   let {pat} := v
@@ -80,6 +105,7 @@ def safety(em):
     values = " ".join(ns)
     args = " ".join(n for n, _ in em.inputs)
     result = []
+    facts = f"Values, {SIGNED_FORM}" if signed(em.plan) else "Values"
     seen = set()
     for s in em.plan.body:
         path = em.program.paths[s.index]
@@ -106,5 +132,5 @@ def safety(em):
     {goal} := by
   simp only [bound] at h
   repeat' split
-  all_goals ((try simp only [Values] at *) <;> omega)""")
+  all_goals ((try simp only [{facts}] at *) <;> omega)""")
     return "\n\n".join(result)

@@ -21,7 +21,14 @@ class Term:
             return f"{xs[0]}[{xs[1]}]"
         if self.op == "if":
             return f"(if {xs[0]} then {xs[1]} else {xs[2]})"
+        if self.op == SIGNED_LT:
+            return f"({xs[0]} <ₛ{'' if self.args[2].args[0] == 64 else '32'} {xs[1]})"
         return f"({xs[0]} {self.op} {xs[1]})"
+
+
+# Signed order of two natural numbers read as two's-complement values of
+# the comparison width, which is the third argument.
+SIGNED_LT = "signed<"
 
 
 def lit(n):
@@ -91,6 +98,13 @@ def trace(program, abi, index, start):
             return src, bits, Term("<", (a, b)), c == 3
         if c in (8, 9):
             return src, bits, Term("<", (b, a)), c == 8
+        # LT/GE and GT/LE keep the machine meaning. The author's invariant
+        # carries any range the model needs. Reads and arithmetic are proved
+        # from the generated bounds alone (value_bounds).
+        if c in (10, 11):
+            return src, bits, Term(SIGNED_LT, (a, b, lit(bits))), c == 11
+        if c in (12, 13):
+            return src, bits, Term(SIGNED_LT, (b, a, lit(bits))), c == 12
         fail("unsupported comparison polarity")
 
     for i in path.words:
@@ -121,6 +135,11 @@ def trace(program, abi, index, start):
             x = Term("+" if t == "addImm" else "-", (read(f[2]), lit(f[3] << (12*f[4]))))
         elif t == "ubfm" and f[:2] == (1, 1) and f[3] == 63:
             x = Term("/", (read(f[4]), lit(1 << f[2])))
+        elif t == "subsImm" and f[1] == 31 and f[2] != 31:
+            # CMP with a constant. Only the flags are written.
+            bits = 32 << f[0]
+            flags[i] = bits, read(f[2], bits), lit(f[3] << (12*f[4]))
+            continue
         elif t in ("subShift", "subsShift", "addShift") and (f[1] == 1 or (f[1] == 0 and f[3] == 0)):
             bits = 32 << f[0]
             a, b = read(f[4], bits), read(f[2], bits)
@@ -183,6 +202,18 @@ def visits(program, abi):
     body = tuple(trace(program, abi, i, header) for i, p in enumerate(program.paths)
                  if p.kind in ("back", "exit"))
     return Visits(entry, bypass, body)
+
+
+def signed(plan):
+    """Whether any decision of the loop is a signed comparison."""
+    def inside(x):
+        return x.op == SIGNED_LT or x.op not in ("lit", "var") and any(map(inside, x.args))
+    return any(inside(t.predicate) for s in (plan.entry, *plan.bypass, *plan.body) for t in s.tests) or any(
+        inside(x) for s in (plan.entry, *plan.bypass, *plan.body) for _, _, x in s.writes)
+
+
+# Rewrites a signed test to linear arithmetic with a case split that omega decides.
+SIGNED_FORM = "BitVec.toInt_eq_toNat_cond, BitVec.toNat_ofNat"
 
 
 def specialize(x, choices):

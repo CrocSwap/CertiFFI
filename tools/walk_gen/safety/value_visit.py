@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from .compose import Gap
-from .value_trace import Term, var
+from .value_trace import SIGNED_LT, Term, var
 
 
 @dataclass(frozen=True)
@@ -65,6 +65,9 @@ class Emitter:
             return f"({xs[0]}[{xs[1]}]?.getD 0).toNat"
         if x.op == "if":
             return f"(if {xs[0]} then {xs[1]} else {xs[2]})"
+        if x.op == SIGNED_LT:
+            bits = xs[2]
+            return f"((BitVec.ofNat {bits} {xs[0]}).toInt < (BitVec.ofNat {bits} {xs[1]}).toInt)"
         if x.op not in ("=", "<", "+", "-", "/"):
             raise ValueError("unrecognized value operation")
         return f"({xs[0]} {x.op} {xs[1]})"
