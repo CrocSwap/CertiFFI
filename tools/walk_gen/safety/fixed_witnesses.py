@@ -6,9 +6,13 @@ from .witnesses import _image, _payload
 from .write_witnesses import _locations
 
 
-def emit(fn, plan, namespace, layout):
+def emit(fn, plan, namespace, layout, *, author_namespace=""):
     for component in (*namespace.split("."), layout, fn.name):
         _ident(component)
+    if author_namespace:
+        for component in author_namespace.split("."):
+            _ident(component)
+    owner = f"{author_namespace}.{layout}" if author_namespace else layout
     sites, chunks = _image({fn.name: fn})
     base, _, stop = _locations(sites)
     target = plan.interface.target
@@ -73,8 +77,8 @@ theorem concrete_run {{model : FixedLoop.Request → FixedLoop.Request}} (h : Sp
   h.2 accessPlan machine start req loadedHere safe (Platform.Linked.det checked)
     entered grant (by decide +kernel) rfl
 
-theorem witnessed : Result _root_.{layout}.{fn.name}.certified :=
-  concrete_run _root_.{layout}.{fn.name}.certified
+theorem witnessed : Result _root_.{owner}.{fn.name}.certified :=
+  concrete_run _root_.{owner}.{fn.name}.certified
 
 end {namespace}.Concrete.{fn.name}.fixedCase
 """

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Assemble checked instruction paths for symbols declared in a Lean source."""
-from . import array_fold, linked, scalar, typed_spec, witnesses
+from . import array_fold, linked, scalar, typed_spec, witnesses, write_spec
 from .compose import Gap, compose, scalar_imports
 
 
@@ -78,6 +78,9 @@ def _reduction(fn, interface, program):
 
 def generate(elf, source, namespace, *, author_module=None, author_namespace=""):
     """Generate all obligations from one decoding, before writing any files."""
+    if kind := write_spec.form(source):
+        return _generate_written(elf, source, namespace, author_module=author_module,
+                                 author_namespace=author_namespace, form=kind)
     layout, interfaces = typed_spec.interfaces(source, strict=True)
     functions = linked.load_image(elf, interfaces)
     programs = {name: plan(fn, interfaces[name]) for name, fn in functions.items()}
@@ -115,23 +118,21 @@ end
 """
     return modules
 
-def _generate_written(elf, source, namespace, *, author_module, form='byte'):
-    """Keep this path separate until both written cases have checked clients."""
-    from . import write_spec
+
+def _generate_written(elf, source, namespace, *, author_module, author_namespace="", form="byte"):
+    """Reduce a single declared output and optionally witness its certificate."""
     if form == "fixed":
         from . import fixed_fold as fold, fixed_witnesses as examples
-        layout, interfaces = write_spec.fixed(source)
         stores = ("StoreListWords", "LoopBitfield")
     elif form == "overlap":
         from . import add_fold as fold, add_witnesses as examples
-        layout, interfaces = write_spec.overlapping(source)
         stores = ("StoreListAdd",)
     elif form == "byte":
         from . import write_fold as fold, write_witnesses as examples
-        layout, interfaces = write_spec.written(source)
         stores = ("StoreList", "StoreFill")
     else:
         raise ValueError("unknown writable interface")
+    layout, interfaces = write_spec.interfaces(source, form)
     functions = linked.load_image(elf, interfaces)
     (name, abi), = interfaces.items()
     fn = functions[name]
@@ -154,9 +155,12 @@ def _generate_written(elf, source, namespace, *, author_module, form='byte'):
         imports.append("CertiFFI.Card.Walk.Uxtx")
     reduction = fold.emit_reduction(plan, abi.lean_abi)
     image = module(imports, section(f"{namespace}.{layout}.{name}", reduction))
+    if author_module is None:
+        return {"Paths": paths, "Image": image}
     for part in author_module.split("."):
         linked._ident(part)
-    proof = examples.emit(fn, plan if form == "fixed" else dest, namespace, layout)
+    proof = examples.emit(fn, plan if form == "fixed" else dest, namespace, layout,
+                          author_namespace=author_namespace)
     client = f"""/- SPDX-License-Identifier: Apache-2.0 -/
 import CertiFFI.Card.Entry.CallSafety.PlatformOutput
 import {author_module}

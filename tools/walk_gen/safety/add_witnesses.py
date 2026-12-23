@@ -107,15 +107,19 @@ end {kind}Case
 """
 
 
-def emit(fn, abi, namespace, layout):
+def emit(fn, abi, namespace, layout, *, author_namespace=""):
     for component in (*namespace.split("."), layout, fn.name):
         _ident(component)
+    if author_namespace:
+        for component in author_namespace.split("."):
+            _ident(component)
+    owner = f"{author_namespace}.{layout}" if author_namespace else layout
     sites, chunks = _image({fn.name: fn})
     base, src, stop = _locations(sites)
     dst = base + 4
     chunks += (f"\n  if {base} ≤ i ∧ i < {base+16} then "
                f"part [1, 2, 3, 4] (i - {base}) else")
-    cases = "\n".join(_case(fn, abi, layout, dst, a, kind, xs, ys) for a, kind, xs, ys in (
+    cases = "\n".join(_case(fn, abi, owner, dst, a, kind, xs, ys) for a, kind, xs, ys in (
         (src, "empty", [], []), (src, "one", [2], [7]),
         (base, "overlap", [2, 3, 4], [1, 2, 3])))
     return f"""namespace {namespace}.Concrete

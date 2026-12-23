@@ -126,3 +126,16 @@ def fixed(source):
     reg = int(m["target"][1:])
     require(reg < 8, "expected X0 through X7")
     return layout, {names[0]: Fixed32(reg)}
+
+
+def form(source):
+    """Classify only complete writable headers. The role parser checks all bindings."""
+    text = _headers(source)
+    for pattern, kind in ((_HEADER, "byte"), (_OVERLAP, "overlap"), (_FIXED, "fixed")):
+        if pattern.search(text):
+            return kind
+    return None
+
+
+def interfaces(source, kind):
+    return {"byte": written, "overlap": overlapping, "fixed": fixed}[kind](source)

@@ -89,13 +89,17 @@ end {kind}Case
 """
 
 
-def emit(fn, abi, namespace, layout):
+def emit(fn, abi, namespace, layout, *, author_namespace=""):
     for component in (*namespace.split("."), layout, fn.name):
         _ident(component)
+    if author_namespace:
+        for component in author_namespace.split("."):
+            _ident(component)
+    owner = f"{author_namespace}.{layout}" if author_namespace else layout
     sites, chunks = _image({fn.name: fn})
     dst, src, stop = _locations(sites)
     data = dst if abi.constant else src
-    cases = "\n".join(_case(fn, abi, layout, dst, src, n) for n in (0, 1))
+    cases = "\n".join(_case(fn, abi, owner, dst, src, n) for n in (0, 1))
     return f"""namespace {namespace}.Concrete
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

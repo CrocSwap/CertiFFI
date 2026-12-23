@@ -11,7 +11,7 @@ import re
 import subprocess
 import time
 
-from . import certification, typed_spec
+from . import certification, typed_spec, write_spec
 from .compose import Gap
 from ..encodings import require
 
@@ -28,10 +28,14 @@ def write_json(path, data):
 
 def author(text, ns, attempt):
     """Keep the author's text intact between imports and the pass-one tactic."""
-    layout, interfaces = typed_spec.interfaces(text, strict=True)
+    kind = write_spec.form(text)
+    if kind:
+        layout, interfaces = write_spec.interfaces(text, kind)
+    else:
+        layout, interfaces = typed_spec.interfaces(text, strict=True)
     require(len(interfaces) == 1, "declare exactly one function")
     name, = interfaces
-    arr = interfaces[name].length is not None
+    arr = kind is not None or interfaces[name].length is not None
     rendered = f"import {ns}.Gen.Image\nopen CertiFFI {ns}\nopen scoped CertiFFI.Card.Entry.CallSafety.Certify\n" + text
     masked = typed_spec._headers(text).rstrip()
     require(re.search(rf"(?m)^[ \t]*layout[ \t]+{re.escape(layout)}[ \t]+from[ \t]+"
@@ -41,6 +45,9 @@ def author(text, ns, attempt):
         match = re.search(r"\bmodels\s+([A-Za-z_][A-Za-z_0-9.]*)$", masked)
         require(match, "pass 1 ends at models NAME without by")
         rules = match[1] + ", List.foldl_append, BitVec.xor_comm, BitVec.add_comm, BitVec.mul_comm"
+        if kind == "fixed":
+            rules += f", {layout}.{name}.FixedLoop.model, {layout}.{name}.FixedLoop.lane"
+            rules += ", CertiFFI.Card.Walk.WordResult.low_widen"
         if not arr:
             rules = f"{layout}.{name}.scalarValue, " + rules
             scalar = "CertiFFI.Card.Entry.CallSafety.Scalar"
@@ -117,6 +124,15 @@ def summary(report):
         grant = (" The array must be readable, aligned to its element size and bounded "
                  "as declared, with exclusive end at most 2^55.") if array else ""
         example = "empty and singleton arrays" if array else "one scalar input"
+        if report["abi"] in ("byte", "overlap", "fixed"):
+            example, grant = {
+                "byte": ("empty and singleton arrays", "a writable destination and, for copy, "
+                         "a disjoint readable source of equal length"),
+                "overlap": ("empty, singleton and overlapping arrays", "a read/write destination "
+                            "and readable source with equal word counts and live reads on overlap"),
+                "fixed": ("one four-word update", "four initialized read/write words"),
+            }[report["abi"]]
+            grant = f" The entry requires {grant}, with the alignment and bounds in the input contract."
         return (f"PASS  {theorem}\n"
                 "For every valid entry with the declared code loaded, a matching access plan "
                 "and X30 set to a return "
@@ -175,7 +191,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         result["author_lines"] = len(text.splitlines())
         result["stage"] = "declaration"
         source, layout, name, arr = author(text, ns, attempt)
-        result.update(symbol=name, layout=layout, abi="array" if arr else "scalar")
+        kind = write_spec.form(text)
+        result.update(symbol=name, layout=layout, abi=kind or ("array" if arr else "scalar"))
 
         def put(module, data):
             file = gen.joinpath(*module.split(".")).with_suffix(".lean")
@@ -215,7 +232,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
             build(module)
         probe("certificate", "Author", [f"{layout}.{name}.certified"])
         build("Gen.Witnesses")
-        kinds = ("empty", "one") if arr else ("scalar",)
+        kinds = {"fixed": ("fixed",), "overlap": ("empty", "one", "overlap")}.get(
+            kind, ("empty", "one") if arr else ("scalar",))
         probe("concrete", "Gen.Witnesses",
               [f"{ns}.Concrete.{name}.{k}Case.witnessed" for k in kinds])
         result.update(stage="complete", status="pass")
