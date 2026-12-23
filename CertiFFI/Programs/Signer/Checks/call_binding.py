@@ -74,7 +74,8 @@ def bind_child(row, callee, roots, *, index="i", dynamic_count="n"):
             f"  have raw{pos} : u.regs.gpr[{b.reg}] = {root} + BitVec.ofInt 64 ({a['off']}) := by",
             f"    obtain ⟨_,bind⟩ := ready.args.2.2.2 ({ref}.args[{pos}]'(by decide)) (List.getElem_mem ..)",
             *([f"    change u.regs.gpr[{b.reg}] = {root} + BitVec.ofInt 64 ({a['off']} + 0 * ({index} : Int)) at bind",
-               "    simpa only [Int.zero_mul, Int.add_zero] using bind"] if row["count"] != 1 else ["    exact bind"]),
+               "    rw [Int.zero_mul, Int.add_zero] at bind"] if row["count"] != 1 else []),
+            "    exact bind",
             f"  have reg{pos} := Assembly.atOffset {bias} {off} ({a['off']}) {reg} raw{pos} (by decide)"])
         fit = f"(by decide : {off} + {b.size} ≤ {src['size']})"
         projected[b.reg] = origin, off, fit
