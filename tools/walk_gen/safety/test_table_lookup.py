@@ -71,4 +71,5 @@ class TableLookup(unittest.TestCase):
         src, _, _, _ = matrix.author(text, "Example", 1)
         self.assertIn("Demo.f.tableValue", src)
         matrix.check_reading(text, {"layout": "layoutDemofromimageusingAAPCS64",
-                                    "certify": "".join(text.splitlines()[1].split(" models")[0].split())})
+                                    "certify": ["".join(text.splitlines()[1].split(" models")[0].split())],
+                                    "models": [text.split("models ")[1].split()[0]]})

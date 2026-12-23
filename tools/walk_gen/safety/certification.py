@@ -107,7 +107,8 @@ def form(text):
 
 def generate(elf, source, namespace, *, author_module=None, author_namespace=""):
     """Generate all obligations from one decoding, before writing any files."""
-    kind = form(source)
+    from .matrix import declarations
+    kind = form(source) if len(declarations(source)) == 1 else None
     if kind == "table":
         layout, interfaces = table_spec.interfaces(source)
         (name, abi), = interfaces.items()
