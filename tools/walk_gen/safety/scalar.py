@@ -160,10 +160,12 @@ def _reduce(program, interface, index, taken):
             if len(bindings) == 1:
                 proof.extend(arguments)
             proof.append(f"have {target} := by")
+            start = len(proof)
             if taken is not None:
                 # Check instruction conversion independently of the full snapshot chain.
                 abstract = {r: f"baseRegs[{r}]" for r in step.reads}
-                rhs, rule = reduce(word, row, "baseRegs", abstract, flags="fl")
+                sp = _snap(index, words, i) + ".sp" if i else "s.regs.SP_EL0"
+                rhs, rule = reduce(word, row, "baseRegs", abstract, flags="fl", sp=sp)
                 bind = " (fl : BitVec 4)" if step.flags_in else ""
                 arg = f" {raw_flags}" if step.flags_in else ""
                 proof.extend([
@@ -183,6 +185,10 @@ def _reduce(program, interface, index, taken):
                 proof.append(f"  exact {value}")
             else:
                 proof.append(f"  exact congrArg (fun z => {_g(i)}.setIfInBounds {dest} z) {value}")
+
+            if taken is not None:
+                # Give the kernel a separate declaration for each conversion.
+                proof[start:] = ["  as_aux_lemma =>", *["  " + line for line in proof[start:]]]
 
         if step.flags_out:
             output(flag_value.nzcv, "NZCV", f"f{i}", 4, f"flags{i} : {_flags(i+1)} = f{i}")

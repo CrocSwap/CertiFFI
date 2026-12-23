@@ -231,6 +231,8 @@ class ScalarTest(unittest.TestCase):
         self.assertEqual(cost.expr, "if branchTaken s.regs.gpr[0] then 5 else 4")
         self.assertEqual(proof.count("Finish.atRet (i := 3)"), 2)
         self.assertIn("cases edge : branchTaken x with", proof)
+        self.assertIn("as_aux_lemma =>", proof)
+        self.assertIn("fun (baseRegs : Vector (BitVec 64) 31)", proof)
         self.assertIn("path0.after5", proof)
         self.assertIn("path1.after2", proof)
         self.assertEqual(proof.count("apply Vector.ext"), 2)
