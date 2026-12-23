@@ -22,3 +22,22 @@ class NopFoldTests(unittest.TestCase):
         self.assertEqual(plan.steps, "Loop.returnCost 3 3 (fun _ => 5) (fun _ => 7) n")
         self.assertIn("have eq2", emit(plan))
         self.assertIn("have eq6", emit(plan))
+
+    def test_gcc_aligned_loop(self):
+        # unsigned long total(const unsigned long *p, unsigned long n)
+        # GCC -O2 -fno-tree-vectorize -falign-loops=32. The loop starts at
+        # word 8. CBZ skips the four alignment NOPs and B.NE never revisits them.
+        from ..encodings import decode
+        from .compose import ENCODINGS
+
+        words = (0xaa0003e4, 0xb40001a1, 0xd2800002, 0xd2800000,
+                 0xd503201f, 0xd503201f, 0xd503201f, 0xd503201f,
+                 0xf8627883, 0x91000442, 0x8b030000, 0xeb01005f,
+                 0x54ffff81, 0xd65f03c0, 0xd2800000, 0xd65f03c0)
+        rows = [decode("total", i, w, ENCODINGS) for i, w in enumerate(words)]
+        p = compose(rows, inputs={0: "ptr", 1: "n"}, count_reg=1)
+        self.assertEqual({edge.kind: edge.words for edge in p.paths},
+                         {"skip": (0, 1, 14, 15), "enter": tuple(range(8)),
+                          "back": tuple(range(8, 13)), "exit": tuple(range(8, 14))})
+        plan = analyze(p, Interface(0, 0, 1))
+        self.assertEqual(plan.steps, "Loop.returnCost 4 8 (fun _ => 5) (fun _ => 6) n")
