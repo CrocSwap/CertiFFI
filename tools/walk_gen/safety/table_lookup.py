@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Connect straight-line scalar operations and bounded table reads to a recorded path."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from textwrap import indent
 
 from ..encodings import require
@@ -96,7 +96,16 @@ def plan(fn, abi):
     require(rows and all(r.flow == "next" for r in rows[:-1]) and rows[-1].tag == "ret"
             and rows[-1].fields == (30,), "fixed tables need a straight-line body ending in RET X30")
     preserve_from(rows)
-    return compose(rows, inputs={a.reg: a.name for a in abi.arguments})
+    program = compose(rows, inputs={a.reg: a.name for a in abi.arguments})
+    # A second form using the same pointer can still require natural alignment.
+    reads = [s for block in program.blocks for s in block.steps if s.access]
+    bases = {a.reg for a in abi.tables if a.size == 8}
+    bases -= {s.access[0] for s in reads if s.tag != "ldrU" or s.access[1] != 8}
+    return replace(program, byte_aligned_loads=frozenset(s.word for s in reads if s.access[0] in bases))
+
+
+def byte_bases(program):
+    return {loop_memory.access(program.rows[i])[0] for i in program.byte_aligned_loads}
 
 
 def _register(i, row, rd, g, reads, values):
@@ -108,7 +117,7 @@ def _register(i, row, rd, g, reads, values):
     return expr, "by\n" + "\n".join(lines)
 
 
-def _load(i, row, a, index, bound, rule, abi, pre, model, proof):
+def _load(i, row, a, index, bound, rule, abi, pre, model, proof, byte_aligned):
     r = a.reg
     d = f"d{i}"
     pos = f"idx{i}"
@@ -133,10 +142,12 @@ def _load(i, row, a, index, bound, rule, abi, pre, model, proof):
     else:
         proof.extend([f"  change {base} + BitVec.ofInt 64 {a.size * int(index)} = _",
                       f"  rw [arg{i}_{r}]"])
+    alignment = 1 if byte_aligned else a.size
+    span = "byteSpan" if byte_aligned else "span"
     proof.extend([f"  exact {rule}",
-                  f"have span{i} : SpanAt (dataScope s) {address} {a.size} {a.size} := by",
+                  f"have span{i} : SpanAt (dataScope s) {address} {a.size} {alignment} := by",
                   f"  rw [address{i}]",
-                  f"  exact inp{r}.span hi{i} {_cover(abi.tables, a)}",
+                  f"  exact inp{r}.{span} hi{i} {_cover(abi.tables, a)}",
                   f"have perm{i} : ReadOK s (initial s).V {address} {a.size} {d} := by",
                   f"  rw [address{i}]",
                   f"  exact inp{r}.read {pos} hi{i}"])
@@ -178,7 +189,8 @@ def reduction(fn, abi, program):
             rn = step.access[0]
             a = tables.get(rn)
             args = _access(i, row, a, values, bounds)
-            expr, load = _load(i, row, a, *args, abi, pre, model, proof)
+            expr, load = _load(i, row, a, *args, abi, pre, model, proof,
+                               i in program.byte_aligned_loads)
             data.append(f"d{i}")
             equation = f"congrArg (fun z => {g}.setIfInBounds {rd} z) ({load})"
             bound = Bound(2**a.bits, f"exact {TABLE}.narrow_lt d{i} (by decide) (by decide)")
@@ -225,7 +237,7 @@ def reduction(fn, abi, program):
                   "  exact ⟨_, ⟨h.1,h.2.1,h.2.2.1,trivial,h.2.2.2.2⟩,same,val⟩",
                   emit_exit(rows, n, out=out, run="pathRun", cursor="cursor", snap="snap", log="log",
                             saved="same 30 (by decide) (by decide)", post="finish", cost="by rfl")])
-    spec = table_spec.emit(abi, len(rows), preserve_from(rows))
+    spec = table_spec.emit(abi, len(rows), preserve_from(rows), byte_bases(program))
     return spec + f"""
 def tableValue {params} : BitVec {abi.result_bits} :=
 {indent(chr(10).join(model), "  ")}

@@ -114,6 +114,9 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
         functions = linked.load_image(elf, interfaces)
         fn = functions[name]
         program = plan(fn, abi)
+        from dataclasses import replace
+        functions[name] = replace(fn, widths=tuple(1 if i in program.byte_aligned_loads else w
+                                                  for i, w in enumerate(fn.widths)))
         paths = _paths(namespace, layout, functions, {name: program})
         body = table_lookup.reduction(fn, abi, program)
         image = module([namespace + ".Gen.Paths", "CertiFFI.Card.Entry.CallSafety.LoopScalar",
@@ -122,7 +125,8 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
         modules = {"Paths": paths, "Image": image}
         if author_module is not None:
             from . import table_witnesses
-            witness = table_witnesses.emit(fn, abi, namespace, layout, author_namespace=author_namespace)
+            witness = table_witnesses.emit(fn, abi, namespace, layout, author_namespace=author_namespace,
+                                           byte_bases=table_lookup.byte_bases(program))
             modules["Witnesses"] = _witness_module(author_module, witness, platform="PlatformTable")
         return modules
     if kind == "values":
