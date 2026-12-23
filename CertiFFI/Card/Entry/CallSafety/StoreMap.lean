@@ -101,9 +101,10 @@ theorem Mapped.old (h : Mapped V U dst w n seen out) (hi : i < n) (fresh : ¬ se
   View.carry view (h.kept i hi fresh)
 
 /-- A separate source is constant, before and after the write of a visit. -/
-theorem Mapped.apart (h : Mapped V U dst w n seen out) (sep : Apart dst (w * n) src (w * n))
-    (hi : i < n) (view : wordView V (lane src w i) w d) : wordView U (lane src w i) w d :=
-  View.carry view ((h.effect.keep sep).slice (w * i) w (fit hi))
+theorem Mapped.apart {r : Nat} {v : BitVec (r * 8)}
+    (h : Mapped V U dst w n seen out) (sep : Apart dst (w * n) src (r * n))
+    (hi : i < n) (view : wordView V (lane src r i) r v) : wordView U (lane src r i) r v :=
+  View.carry view ((h.effect.keep sep).slice (r * i) r (fit hi))
 
 theorem Mapped.source (h : Mapped V U dst w n seen out) (sep : ApartOrSame dst src (w * n))
     (hi : i < n) (fresh : ¬ seen i) (view : wordView V (lane src w i) w d) :
