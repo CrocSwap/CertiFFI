@@ -251,16 +251,23 @@ def sources(functions, specs, census, first_row):
         word = plan.blocks[0].end
         add(f"Ready{c}", call_ready.emit(c, data, rows[c, word]))
         add(f"Visit{c}_{word}", call_visit.emit(rows[c, word], schedules, specs))
-        nxt = plan.blocks[1].end
-        if (c, nxt) in census["prefix"]:
-            child = schedules[specs[census["edges"][c, word]].symbol]
-            add(f"To{c}_{nxt}", call_interior.emit(c, data, rows[c, nxt], child))
+        regs = call_interior.residuals(data, rows, c)
+        for index, block in enumerate(plan.blocks[1:], 1):
+            nxt = block.end
+            if (c, nxt) not in census["prefix"]:
+                break
             row = rows[c, nxt]
+            if any(a["width"] != 64 or a["source"] != "root" for a in row["args"]):
+                print(f"open segment {c}/{nxt}: scalar binding", file=sys.stderr)
+                break
+            child = schedules[specs[census["edges"][c, word]].symbol]
+            add(f"To{c}_{nxt}", call_interior.emit(c, data, row, child, regs=regs, index=index))
             target = specs[row["target"]]
-            if target.symbol in linked and not target.scalars:
-                add(f"Visit{c}_{nxt}", call_visit.emit(row, schedules, specs, interior=True))
-            else:
+            if target.symbol not in linked or target.scalars:
                 print(f"open visit {c}/{nxt}: needs a different child contract", file=sys.stderr)
+                break
+            add(f"Visit{c}_{nxt}", call_visit.emit(row, schedules, specs, interior=True))
+            word = nxt
     return files
 
 
