@@ -168,6 +168,24 @@ theorem clearBefore (path : PathOf (cycleEdge main) k s xs ks os l t) (clears : 
     · rw [pre]; exact start
     · exact ih (clear clears) (fun r hr => each r (List.mem_cons_of_mem _ hr)) q h
 
+private theorem clearEnd (path : PathOf (cycleEdge main) k s xs ks os l t) (clears : E.clears)
+    (each : ∀ p ∈ xs, Within E p) (start : xs = [] → s.regs.PSTATE.BTYPE = 0#2) :
+    t.regs.PSTATE.BTYPE = 0#2 := by
+  induction path with
+  | nil => exact start rfl
+  | cons _ _ _ ih =>
+    obtain ⟨_,_,_,_,_,clear⟩ := each _ List.mem_cons_self
+    exact ih (fun r hr => each r (List.mem_cons_of_mem _ hr)) (fun _ => clear clears)
+
+/-- A run that moves the PC ends with `BTYPE = 0`, if its steps clear it. -/
+theorem Run.zeroAfter (run : Run E n s t) (main : Nat) (k : LinuxK) (clears : E.clears)
+    (move : s.regs._PC ≠ t.regs._PC) : t.regs.PSTATE.BTYPE = 0#2 := by
+  obtain ⟨xs,ks,os,path,_,each⟩ := run.path main k
+  refine clearEnd path clears each fun e => ?_
+  subst e
+  cases path
+  exact absurd rfl move
+
 /-- The frame and reference cycle discharge the instruction fetch obligations.
 The decoder consumes the very same cursor and site evidence, including for system words. -/
 theorem Sites.forms (a : Sites E main k Q n s t)

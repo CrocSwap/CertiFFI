@@ -83,7 +83,7 @@ def stepAt (L : CtKernelLayout) (E : Env) (r : LaunchRecord) (a : CtSignArgs)
     E.code (Gen.CtRfc6979NextBlocks.pcAt base 44) (Gen.CtRfc6979Next.words 44) ∧
     Link E (pcAt (innerBase L) 30) (Gen.CtRfc6979NextBlocks.pcAt base 0) imm ∧
     c.init = linked (pcAt (innerBase L) 30) pre ∧ c.state = st ∧ SHA.Next.Requirements E base c ∧
-    At E (pcAt (innerBase L) 30) x.2 ∧ atSnap c.s₀ pre x.2 ∧ Run E n x.2 y.2 ∧
+    At E (pcAt (innerBase L) 30) x.2 ∧ x.2.regs.PSTATE.BTYPE = 0#2 ∧ atSnap c.s₀ pre x.2 ∧ Run E n x.2 y.2 ∧
     observed r E x.1 x.2 y.2 n o ∧ At E ((pcAt (innerBase L) 30) + 4#64) y.2 ∧
     atSnap c.s₀ post y.2 ∧ SHA.Next.Post c post ∧
     SHA.Buffer post.V c.dst out.1 ∧ SHA.Buffer post.V c.src (Drbg.pack out.2)
@@ -93,12 +93,12 @@ def nextAt (L : CtKernelLayout) (E : Env) (r : LaunchRecord) (a : CtSignArgs)
     Rfc6979NextContract (LinuxK × State) CycleObs (ctSignFrame r L a) Drbg.model where
   step := stepAt L E r a
   frameKept := by
-    rintro _ ⟨k,s⟩ ⟨l,t⟩ _ _ ⟨_,_,_,_,_,_,dis,eq,_,_,_,_,_,_,_,_,run,_⟩
+    rintro _ ⟨k,s⟩ ⟨l,t⟩ _ _ ⟨_,_,_,_,_,_,dis,eq,_,_,_,_,_,_,_,_,_,run,_⟩
     change k = l at eq
     subst l
     exact runFrame dis w run
   sound := by
-    rintro st x y out o ⟨c,_,_,_,_,_,_,_,_,_,_,_,eq,_,_,_,_,_,_,_,post,data,state⟩
+    rintro st x y out o ⟨c,_,_,_,_,_,_,_,_,_,_,_,eq,_,_,_,_,_,_,_,_,post,data,state⟩
     subst st
     exact Prod.ext (unique data post.data) (Drbg.pack_injective (unique state post.state))
 

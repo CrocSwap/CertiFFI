@@ -49,7 +49,7 @@ theorem unguarded_of_taken {s t : State} (step : TakenInv s t)
   | some c =>
     rw [hc] at h
     simp only [Option.bind_eq_bind, Option.bind_some] at h ⊢
-    have ok := SvebCycleTaken.fetch_ok_step c (memOf s) (memOf t) q
+    have ok : (okResult (translate c (memOf t) fetchAccess q)).isSome := SvebCycleTaken.fetch_ok_step c (memOf s) (memOf t) q
       (fun y hy => step.2.2.1 q c _ hc y hy) (result_of_guarded h)
     obtain ⟨g, hg⟩ := guarded_of_result ok
     obtain ⟨l, a, d', p, leaf, bit⟩ := okGuarded_leaf c (memOf t) fetchAccess q g hg

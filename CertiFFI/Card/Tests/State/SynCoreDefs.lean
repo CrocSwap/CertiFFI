@@ -15,7 +15,7 @@ class Input where
   sp : BitVec 64
   writable : Bool
   /-- `PSTATE.BTYPE` at entry: 2 after a call through a register, 0 after a direct call. -/
-  btype : BitVec 2
+  btype : BitVec 2 := 0#2
 
 variable [d : Input]
 open Input (pageByte)
