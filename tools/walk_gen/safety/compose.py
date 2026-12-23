@@ -63,6 +63,7 @@ class Program:
     writes: frozenset
     returns: tuple
     inputs: dict | None
+    byte_aligned_loads: frozenset[int] = frozenset()
 
     def arguments(self, path):
         """Positional names following the initial snapshot in pathN.body."""

@@ -96,7 +96,8 @@ def result(row, pre, address, data=None):
 
 
 def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
-         anchor="s", placed="l", good="good", det="det", scope="P", name="mem", stack=None):
+         anchor="s", placed="l", good="good", det="det", scope="P", name="mem", stack=None,
+         byte_aligned=False):
     """Render a RecordedContractN from the instruction and reached facts.
 
     The caller validates the listing, chooses a fresh name, and supplies
@@ -108,6 +109,10 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
     write = data is None
     fields = "⟨" + ",".join(map(str, row.fields)) + "⟩"
     method = "LdrPostNormal" if row.tag == "ldrPost" else row.tag[0].upper() + row.tag[1:]
+    if byte_aligned:
+        if row.tag != "ldrU" or size != 8:
+            raise Unsupported("byte alignment requires a 64-bit immediate LDR")
+        method = "LdrUNormal"
     operand = "" if write else f" ({data})"
     ix = f"some {row.fields[0]}" if off is None else "none"
     if rn == 31 and stack is None:
@@ -158,7 +163,7 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
             size_case = "Or.inl rfl" if size == 4 else "Or.inr (Or.inl rfl)"
             side.append(f"(Or.inr (Or.inr ({size_case})))")
         side.append(permission)
-        if size > 1 and row.tag != "ldrPost":
+        if size > 1 and row.tag != "ldrPost" and not byte_aligned:
             side.append(al)
     recorded = f"({perm})" if write else f"⟨rfl,({data}),({perm})⟩"
     addr = f"({addr_eq})"

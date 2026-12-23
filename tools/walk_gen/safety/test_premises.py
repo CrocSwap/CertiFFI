@@ -35,8 +35,8 @@ ROOT = Path(__file__).resolve().parents[3]
 CARD = ROOT / "CertiFFI/Card"
 # Where each opened name is declared. A generated declaration takes precedence.
 LIBRARY = {
-    "Placed": "Entry/CallSafety/Layout.lean", "Input": "Entry/CallSafety/Table.lean",
-    "Env.Safe": "Walk/Region.lean", "At": "Walk/Region.lean",
+    "Placed": "Entry/CallSafety/Layout.lean", "InputAt": "Entry/CallSafety/Table.lean",
+    "Input": "Entry/CallSafety/Table.lean", "Env.Safe": "Walk/Region.lean", "At": "Walk/Region.lean",
     "Cursor": "Walk/Cursor.lean", "Ready": "Walk/Ready.lean", "FetchAt": "Walk/Advance.lean",
     "ReadOK": "Walk/OpStep.lean", "WriteOK": "Walk/OpStep.lean", "WriteNormalOK": "Walk/OpStep.lean",
     "StoreAccess": "Walk/Memory.lean", "WriteNoAlias": "Rules/Release/Export/KitMemDefs.lean",
@@ -62,7 +62,7 @@ LOW = {"array": "with exclusive end at most 2^55", "values": "with exclusive end
        "overlap": "four-byte aligned and end at or below 2^55", "fixed": "four-byte aligned and end at or below 2^55"}
 ALIGNED = {"array": "aligned to its element size", "values": "aligned to its element size",
            "search": "Each must be aligned to its element size",
-           "table": "at its declared extent, aligned to the element size",
+           "table": "Every other table must be aligned to its element size",
            "record": "aligned to the largest field size",
            "map": "Each pointer must be aligned to its own element size",
            "overlap": "four-byte aligned", "fixed": "four-byte aligned"}
@@ -149,10 +149,12 @@ def declared(kind, header):
             facts |= {f"BitVec.setWidth {w} {reg} = a{i}": MODEL for i, (w, reg) in enumerate(scalars, 1)}
         return facts | LOAD
     if kind == "table":
-        return {
-            f"CertiFFI.Card.Entry.CallSafety.Table.Input s {base} {size} {bound} xs0": BYTES,
+        table = "CertiFFI.Card.Entry.CallSafety.Table."
+        whole = ({f"{table}InputAt s {base} {size} {bound} 1 xs0": "may start at any address"} if bound == 4 else
+                 {f"{table}Input s {base} {size} {bound} xs0": BYTES, "InputAt s base size extent size": BYTES})
+        return whole | {
             "xs.length = extent": COUNT, "base.toNat + size * extent ≤ 2^55": limit,
-            "base.toNat % size = 0": ALIGNED,
+            "base.toNat % alignment = 0": ALIGNED,
             "i < xs.length ⊢ ReadOK s (Translate.el0ReadByte? (seeReset s)) (addr base size i) size xs[i]": BYTES,
         } | LOAD
     if kind == "record":
@@ -390,6 +392,8 @@ SHAPES = {
                           + LOOP, UP),
     "table": ("table", "certify Demo.f (t : roTable U @ x0 fixed 256) (x : U @ x1) returns x0" + KEEP + "models f\n",
               [("andImm", 1, 1, 0, 7, 1, 2), ("ldrReg", 1, 2, 3, 1, 0, 0), ("ret", 30)]),
+    "table at any address": ("table", "certify Demo.f (t : roTable U @ x0 fixed 4) returns x0" + KEEP + "models f\n",
+                             [("ldrU", 1, 0, 0, 0), ("ret", 30)]),
     "record": ("record", "  record Row stride 16 [scale : U32 @ 0, tag : U32 @ 4, value : U64 @ 8]\n"
                "certify Demo.f (rows : roArray Row @ x0 length x1) (k : U32 @ x2) returns x0" + KEEP + "models f\n",
                RECORD),
