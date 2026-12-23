@@ -44,3 +44,9 @@ class ProjectionPaths(unittest.TestCase):
                 p.copy32(*args)
         with self.assertRaises(ValueError):
             project(0xaa0103e3).copy32(1, 3, 1)
+
+    def test_copy_across_paired_load(self):
+        p = project(0xaa0103e3, 0xa8c17bfd)
+        text = p.local_eq(2, 3)
+        self.assertIn("simp (disch := decide +kernel) only", text)
+        self.assertIn("Transfer.copyX", text)
