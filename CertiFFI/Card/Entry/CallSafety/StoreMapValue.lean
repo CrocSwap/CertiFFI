@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Entry.CallSafety.FlagValue
 public import CertiFFI.Card.Entry.CallSafety.StoreMap
 public import CertiFFI.Card.Walk.ByteResult
 
@@ -170,4 +171,34 @@ theorem store_zero (V : Bytes) (a : BitVec 64) (g : Vector (BitVec 64) 31) (n : 
   rcases size with e | e | e | e <;> subst n <;> rfl
 
 end CertiFFI.Card.Entry.CallSafety.StoreLoop.Low
+end
+
+/-! Countdown tests for descending byte stores. -/
+@[expose] public noncomputable section
+namespace CertiFFI.Card.Entry.CallSafety.FlagValue
+open CertiFFI.Card.Walk CertiFFI.Card.Walk.OpStep
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
+set_option autoImplicit false
+
+/-- CSET NE supplies one only while the tested countdown is positive. -/
+theorem nonzeroUnit (wide : Bool) (x : BitVec 64) (positive : 0 < x.toNat) :
+    choose wide true false 0#4 (arithmetic true x 0#64) 0#64 0#64 = 1#64 := by
+  have ne : x ≠ 0#64 := by
+    intro h
+    rw [h] at positive
+    exact Nat.lt_irrefl 0 positive
+  rw [setBit, eq64, beq_false_of_ne ne]
+  rfl
+
+/-- B.HI after comparing the old count with one tests for another visit. -/
+theorem moreThanOne {i n : Nat} (x : BitVec 64) (count : x.toNat = n - i) :
+    condHolds 8#4 (arithmetic true x 1#64) = decide (i + 1 < n) := by
+  rw [hi64]
+  apply Bool.eq_iff_iff.mpr
+  rw [decide_eq_true_eq, decide_eq_true_eq, BitVec.lt_def, count]
+  change 1 < n - i ↔ _
+  omega
+
+end CertiFFI.Card.Entry.CallSafety.FlagValue
 end

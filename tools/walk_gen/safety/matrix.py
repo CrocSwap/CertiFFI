@@ -328,7 +328,8 @@ def _summary(report):
         if report["abi"] == "table":
             example = "one concrete entry with all fixed tables"
             grant = (" Each fixed table must be readable at its declared extent, aligned to "
-                     "the element size and end at or below 2^55.")
+                     "the element size and end at or below 2^55. At entry every table must contain "
+                     "its listed values. Overlapping tables must agree on shared bytes.")
         if report["abi"] == "record":
             example = "empty, matching and nonmatching record arrays"
             grant = (" Every declared field must be readable. The base must be aligned to the "
