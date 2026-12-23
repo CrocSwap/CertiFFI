@@ -222,6 +222,18 @@ for r in rows:
 print(", ".join(bad))
 ' "$1" || echo "lock check crashed (refusing)"
 }
+lake_cache_off() {  # $1 = worktree (Doug D3608): print why its Lake config could switch the artifact cache on; empty = ok
+  # The package's own setting beats LAKE_ARTIFACT_CACHE. Lake accepts the key with and without "?", and prefers a
+  # lakefile.lean (also an ignored one) to lakefile.toml. restoreAllArtifacts alone does nothing.
+  python3 -I -c '
+import os, sys, tomllib
+w = sys.argv[1]
+if os.path.lexists(os.path.join(w, "lakefile.lean")): print("lakefile.lean present (Lake would use it instead of lakefile.toml)"); sys.exit()
+try: d = tomllib.load(open(os.path.join(w, "lakefile.toml"), "rb"))
+except (OSError, ValueError) as e: print(f"lakefile.toml unreadable ({type(e).__name__})"); sys.exit()
+print(", ".join(f"{k} = {d[k]!r}, only false is allowed" for k in ("enableArtifactCache", "enableArtifactCache?") if k in d and d[k] is not False))
+' "$1" 2>/dev/null || echo "lakefile check crashed (refusing)"
+}
 seed_manifest() {  # $1 = a build dir: sha256 of its file manifest; empty if it holds anything but files/dirs
   [ -d "$1" ] && [ ! -L "$1" ] || return 0
   [ -z "$(find "$1" ! -type f ! -type d -print -quit)" ] || return 0
@@ -355,6 +367,10 @@ PY
   if [ -z "$libs" ]; then
     say "master -> $new REFUSED: cannot read the lean_lib list of $w/lakefile.toml"; case $t in /tmp/phasec-gate.*) rm -rf -- "$t" ;; esac; rc=1; continue
   fi
+  cacheon=$(lake_cache_off "$w")
+  if [ -n "$cacheon" ]; then
+    say "master -> $new REFUSED: Lake artifact cache: $cacheon"; case $t in /tmp/phasec-gate.*) rm -rf -- "$t" ;; esac; rc=1; continue
+  fi
   # burn-3 r1: never trust the lander's CertiFFI build outputs (a cold CertiFFI build is seconds);
   # the package oleans stay trusted (their checkouts are at the pinned rev and clean, pkgs_ok)
   case $w in /*) [ -f "$w/lakefile.toml" ] && [ -f "$w/tools/gates.py" ] && rm -rf -- "$w/.lake/build" ;;
@@ -364,8 +380,9 @@ PY
   echo "---- seed for $new: $seed" >> "$logf"
   s0=$(date +%s.%N)
   (cd "$w" && systemd-run --user --scope --quiet --slice=fleet-land.slice -p MemoryMax=48G \
-      taskset -c 0-9,15-19 env LEAN_NUM_THREADS=8 timeout 7200 "$lake" build $libs) > "$blog" 2>&1
+      taskset -c 0-9,15-19 env LAKE_ARTIFACT_CACHE=false LEAN_NUM_THREADS=8 timeout 7200 "$lake" build $libs) > "$blog" 2>&1
   brc=$?
+  [ $brc -ne 0 ] || find "$w/.lake/build" -type f -name "*.setup.json" -delete   # Lake only writes these (Doug D3605)
   bman=$( [ $brc -eq 0 ] && seed_manifest "$w/.lake/build")   # burn-3 MED-1: before the gates run
   wall=$(python3 -c "import sys; print(f'{float(sys.argv[2]) - float(sys.argv[1]):.1f}')" "$s0" "$(date +%s.%N)")
   { echo "---- build $new in $w: rc=$brc wall=${wall}s (${seed%% *})"; grep -E "Built |error|Build completed" "$blog"; } >> "$logf"

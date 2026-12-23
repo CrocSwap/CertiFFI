@@ -52,7 +52,7 @@ A pass applies only to direct calls, on processors and systems that meet the con
 | --- | --- |
 | ELF | Static little-endian AArch64 ELF64 executable. Give the symbol an explicit nonzero size in the symbol table. Its bytes must lie in executable text and in one matching executable load segment. No unresolved text relocations. No other load segment may replace the function's code, or change its permissions, on a page they share. The checker applies both rules for each of the page sizes 4, 16 and 64 KiB that can map the image, whatever alignment the segments declare. At least one must be able to map it. Some executables linked for 4 KiB pages fail because a larger supported mapping can replace the code or its permissions. Use the default AArch64 linker layout. Do not link with `-N`, `-n` or a `max-page-size` below 64 KiB. |
 | Link address | Four-byte aligned instructions. Concrete examples use a 48-bit virtual address space. Text can start at `0x80000000` and cross page boundaries. |
-| Layout | One `layout Demo from image using AAPCS64` line and one `certify Demo.symbol` declaration. Match the symbol exactly. You can split the header across lines. |
+| Layout | One `layout Demo from image using AAPCS64` line and one or more `certify Demo.symbol` declarations (see [Several functions](#several-functions-and-calls-between-them)). Match each symbol exactly. You can split the header across lines. |
 | Registers | Use X0 through X17 for a single argument, array bounds and the result. For two to eight scalar arguments use distinct registers in X0 through X7. Usually the result is in X0. X18 through X30 and SP preserved. Return with RET X30. A frame of zero means no stack use. For scalars that spill, see [Stack frames](#stack-frames). |
 | Scalar | For [value-dependent loops](#value-dependent-loops), give the carried values, invariant and measure. Otherwise use a straight path or one conditional branch (`B.cond`, `CBZ` or `CBNZ`) with two acyclic paths. Together the paths must cover every word. They may share a return or use separate returns. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access outside the function's own [stack frame](#stack-frames). |
 | Read-only reduction | One read-only array. Give the pointer and a distinct register holding either an element count (`length`) or the address just past the final element (`endAt`). Match the actual load width. Use U8, U16 or U32 for 8, 16 or 32 bits and U or W for 64 bits. The parser rejects unknown element names. Define the chosen abbreviation in your file or give the explicit BitVec type. Arrays require a word result. |
@@ -60,7 +60,7 @@ A pass applies only to direct calls, on processors and systems that meet the con
 | Reduction loop | One literal-initialized accumulator. Empty input must return the seed. Each body path reads one element, advances one element and updates the accumulator. The checker needs proofs for the empty, entry, back and exit paths. |
 | Control flow | The checker decodes every word, including unreachable padding. Branch and fallthrough targets stay inside the declared symbol. A trailing NOP after RET can therefore fail. |
 
-A valid header alone does not guarantee that the instructions are supported. Common gaps include a value kept in a register across a whole loop, such as the constant in a saturating sum, a second conditional branch in a scalar and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames of functions with arrays or value loops, and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
+A valid header alone does not guarantee that the instructions are supported. Common gaps include a value kept in a register across a whole loop, such as the constant in a saturating sum, a second conditional branch in a scalar and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames of functions with arrays or value loops, and calls other than a [final direct branch](#several-functions-and-calls-between-them) need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
 
 ### Loops that run a pointer up to an end pointer
 
@@ -484,7 +484,7 @@ certify Demo.o12 (p : rwArray U32 @ x0 fixed 4) returns void frame 0 keeps abi
 
 ## What an author file may contain
 
-Use `def`, `abbrev`, `theorem`, `namespace`, `section`, `end`, `open`, comments, one layout line and one `certify` line. Everything else stops the run before the function is built, with the line that caused it. This covers options, macros, notation, attributes, instances, axioms, `sorry`, `native_decide`, imports, `#` commands, modifiers other than `noncomputable` and characters that a reader cannot see. Use the plain form `open NAME`, for a namespace of your own file or one of Nat, Bool, Prod, Option and `CertiFFI.Card.Entry.CallSafety.Scalar`. Other library namespaces switch on notation or instances. Choose new names for your own namespaces, also in names such as `Mine.lemma`. Put `layout` and `certify` outside every namespace.
+Use `def`, `abbrev`, `theorem`, `namespace`, `section`, `end`, `open`, comments, one layout line and one or more `certify` lines. Everything else stops the run before the function is built, with the line that caused it. This covers options, macros, notation, attributes, instances, axioms, `sorry`, `native_decide`, imports, `#` commands, modifiers other than `noncomputable` and characters that a reader cannot see. Use the plain form `open NAME`, for a namespace of your own file or one of Nat, Bool, Prod, Option and `CertiFFI.Card.Entry.CallSafety.Scalar`. Other library namespaces switch on notation or instances. Choose new names for your own namespaces, also in names such as `Mine.lemma`. Put `layout` and `certify` outside every namespace.
 
 The checker can accept names with look-alike letters from different scripts. For example, Cyrillic `а` (U+0430) and Latin `a` (U+0061) can look identical. Check names carefully when reviewing a model. Using ASCII names helps avoid this ambiguity.
 
@@ -537,6 +537,46 @@ The model never mentions the stack. A spilled value is the same value when it is
 Supported accesses are full 64-bit registers at a fixed offset: `STR`, `LDR`, `STP` and `LDP` with an SP base, `STP` with pre-index, `LDP` with post-index, and `ADD` or `SUB` of a constant on SP. Every load must follow a store to the same slot on every path. The checker rejects 32-bit or vector spills, a frame pointer (`ADD X29, SP, #0`), pre-index `STR`, post-index `LDR` and any other address taken from SP. Compilers often save X30 alone with `STR X30, [SP, #-16]!` and `LDR X30, [SP], #16`. That pair is not supported yet.
 
 An index register on the stack is supported in one listing only: a loop fills two 64-bit slots with X1 or with the loop counter, and one load then reads the slot chosen by bit 0 of X0. It needs `frame 16`, 64-bit arguments in X0 and X1 and the result in X0. The checker rejects every other indexed stack access, including other array sizes.
+
+### Several functions and calls between them
+
+An author file may contain several `certify` lines for functions of the same ELF. Each one gets its own certificate, and a pass needs all of them. Files with a fixed table, a value loop, records, an early-exit search or a written array still take exactly one `certify` line.
+
+A function may end by calling another certified function. Compilers do this with a direct branch, `b`, in place of the last `bl` and `ret`. Put the `certify` line of the called function first. In the value goal of the caller, the called function appears as its model:
+
+```lean
+abbrev U := BitVec 64
+layout Demo from image using AAPCS64
+
+def bump (x : U) : U := x + 1
+
+certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi
+  models bump
+
+def thrice (x : U) : U := bump (3 * x)
+
+certify Demo.thrice (x : U @ x0) returns x0 frame 0 keeps abi
+  models thrice
+```
+
+The matching C keeps `bump` as a separate function:
+
+```c
+__attribute__((noinline)) uint64_t bump(uint64_t x) { return x + 1; }
+uint64_t thrice(uint64_t x) { return bump(3 * x); }
+```
+
+If the model of `thrice` used `x + x` instead of `3 * x`, a goal about the argument of `bump` would remain. The code of `bump` does not appear in it.
+
+The certificate of a caller assumes the code of every function it reaches, and the pass message says so. A called function can itself end in such a call. Two callers can share one called function.
+
+Limits, each reported by name with the function and the instruction:
+
+- The caller is straight-line code, and the branch is its only exit. The called function may contain comparisons.
+- Both functions take register words and return a word in the same register, with `frame 0` and no use of the stack. A function with a [stack frame](#stack-frames) can be certified in the same file, but it cannot take part in a call.
+- A caller that continues after the call (`bl`) is not supported yet. At `-O1`, GCC often compiles a final call this way. Try `-O2`.
+- The caller must leave X18 to X30 and SP unchanged, like every function that keeps `abi`.
+- Recursion, calls through a register and calls to a function without a `certify` line stop the run.
 
 ### Comparisons
 
@@ -721,13 +761,13 @@ The pass message names three conditions on the loaded code.
 
 - **Kernel.** The program runs directly under an operating system kernel at EL2 (VHE host mode). A kernel at EL1 is covered only on a processor without EL2. A program inside a virtual machine is outside this guarantee.
 - **Required features.** The processor has FEAT_LSE2, FEAT_RAS, FEAT_E0PD and EL3.
-- **Excluded features.** It has no AArch32 support at any exception level, and none of FEAT_MTE2, FEAT_MTE_STORE_ONLY, FEAT_SME, FEAT_GCS, FEAT_S1PIE, FEAT_S1POE, FEAT_BRBE, FEAT_PFAR, FEAT_NMI, FEAT_NV2, FEAT_RME and FEAT_TME.
-- **Processor state.** The program runs in Non-secure state with little-endian data and with alignment checking off.
+- **Excluded features.** It has no AArch32 support at any exception level, and none of FEAT_MTE2, FEAT_MTE_STORE_ONLY, FEAT_SME, FEAT_GCS, FEAT_S1PIE, FEAT_S1POE, FEAT_BRBE, FEAT_PFAR, FEAT_NMI, FEAT_NV2, FEAT_RME and FEAT_TME. Its features are consistent: FEAT_LS64_V and FEAT_LS64_ACCDATA come only with FEAT_LS64, FEAT_MTE4 only with FEAT_PAuth2, and FEAT_D128 only with FEAT_LPA2.
+- **Processor state.** The program runs in Non-secure state with little-endian data and with alignment checking off. The illegal-execution bit PSTATE.IL is 0.
 - **Address translation.** Translation is on and uses 64-bit descriptors, a page size the processor implements and a supported address-space size. The program is denied the upper virtual address range (E0PD1 = 1). These translation extensions are not in use: LPA2 addressing, permission indirection, permission overlays, AIE, MTX, PnCH and hardware access flags for table descriptors (HAFT). Linux can turn on HAFT on a processor that has it, so check this on newer processors.
 - **Memory of the whole process.** Every page mapped in the program's address range is ordinary RAM, including pages that the program has no permission to access. One device mapping anywhere in the process, such as GPU registers mapped by a driver library, puts the program outside this guarantee. This also applies to a function that takes only scalar arguments.
 - **Debugging and profiling.** No debugger or external debug hardware is active. Single-stepping, breakpoints, watchpoints, halting debug, statistical profiling and branch recording are off. The program has no access to the performance counters, the system performance monitors or the debug communications channel.
 - **Register values.** The memory attribute registers of EL1, EL2 and EL3 use no reserved encodings and none that need a missing feature. On Linux, MAIR_EL1 can still hold a value chosen by a virtual machine that ran earlier on the same host, so do not take this for granted there. Firmware leaves the EL3 controls for GCS, SME and permission indirection at zero. The sizes and counts that the processor reports are within the architecture's limits.
-- **Model.** The proof reads the current page tables on every access. It does not model outdated TLB entries.
+- **Model.** The proof reads the current page tables on every access. It does not model outdated TLB entries. It treats the physical addresses 0x2C000000 to 0x2C00FFFF and 0x3C000000 to 0x3C00FFFF as devices, so no page table and no page mapped in the program's address range may lie there.
 
 The exact condition is `At` in CertiFFI/Card/Walk/Region.lean and the definitions it uses.
 
