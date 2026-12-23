@@ -22,14 +22,15 @@ import unittest
 from unittest.mock import patch
 
 from ..compose_cases import copy, fill, listing
-from . import certification, linked, matrix
+from . import certification, linked, matrix, test_known_call
 from .compose import ENCODINGS
 from .test_add_fold import Arrays, forward
 from .test_array_fold import sized
 from .test_exit_fold import countdown, find
 from .test_fixed_fold import pairs
+from .test_local_values import LOAD as PICK, MASK, loop, program
 from .test_map_fold import compare, walk, xor
-from .transfer import memory
+from .test_scalar_frame import down, restore, save, up
 
 ROOT = Path(__file__).resolve().parents[3]
 CARD = ROOT / "CertiFFI/Card"
@@ -40,7 +41,8 @@ LIBRARY = {
     "Cursor": "Walk/Cursor.lean", "Ready": "Walk/Ready.lean", "FetchAt": "Walk/Advance.lean",
     "ReadOK": "Walk/OpStep.lean", "WriteOK": "Walk/OpStep.lean", "WriteNormalOK": "Walk/OpStep.lean",
     "StoreAccess": "Walk/Memory.lean", "WriteNoAlias": "Rules/Release/Export/KitMemDefs.lean",
-    "Start": "Rules/Release/Export/S3RebuildDefs.lean"}
+    "Start": "Rules/Release/Export/S3RebuildDefs.lean",
+    "ByteBudget": "Walk/ByteBudget.lean", "StackBudget": "Walk/CalleeFrame.lean"}
 
 HEAD = "layout Demo from image using AAPCS64\n"
 WRITTEN = ("map", "overlap", "fixed")
@@ -53,6 +55,7 @@ SAFE = "Safe requires code in the allowed region"
 POINTER = "must meet the setup conditions listed in docs/MATRIX.md under Processor and system setup"
 ONCE = "readable by the program at one address only, apart from tagged forms"
 TABLES = "hold no page-table entries"
+REACHED = "the declared code includes the code of every function it reaches"
 MODEL = None  # Names a model argument. It restricts no caller.
 
 LOW = {"array": "with exclusive end at most 2^55", "values": "with exclusive end at most 2^55",
@@ -80,7 +83,7 @@ UNREADABLE = "page tables that EL0 cannot read"
 SEEN = "el0ReadPA? s (va + BitVec.ofNat 64 j) = some pa"
 # Conditions of every form, each with its phrase.
 COMMON = {text: phrase for phrase, texts in {
-    LOADED: ["Loaded img plan E", "Layout.Placed plan E img.fPC listing width",
+    LOADED: ["Loaded img plan E",
              "i < t.count ⊢ E.code (pc base t i) (t.words i)", "E.code pc w", "pc.toNat % 4 = 0",
              "codeWord b0 b1 b2 b3 = w", "CodeAtPC (seeReset s) pc b0 b1 b2 b3", "code p v ⊢ FetchAt s p v",
              "LineCert.WordStatic w", "Step.CodeImg (seeReset s) pc 4 img",
@@ -113,25 +116,67 @@ NORMAL = "j < n ⊢ IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset
 # Conditions of every load and of every store, for the bytes at b or va.
 LOAD = {"j < n ⊢ V (b + BitVec.ofNat 64 j) = some (d.extractLsb' (8 * j) 8)": BYTES,
         NORMAL: "ordinary memory", "b.toNat + n ≤ 2 ^ 55": LOW}
-STORE = {
-    "WriteOK E s₀ b n": WRITABLE, "StoreAccess s₀ b n": WRITABLE,
-    "j < n ⊢ (el0Write? (seeReset s) (b + BitVec.ofNat 64 j)).isSome": WRITABLE,
-    NORMAL: "ordinary (non-device) memory", "b.toNat + n ≤ 2^55": LOW,
-    "InFoot b n q ⊢ TagClosed E.writes q": "separate from the code",
+# What every written byte needs, for the bytes at b or va.
+ALIAS = {
     "WriteNoAlias (seeReset s) b n": ONCE,
     f"x.getLsbD 55 = false, j < n, {SEEN}, el0ReadPA? s x = some pa ⊢ InFoot va n x": ONCE,
     f"j < n, {SEEN}, cfgAt s y = some c, d ∈ (translate c (memOf s) acc y).reads ⊢ ¬ (d ≤ pa ∧ pa < d + 8)": TABLES,
     "x.getLsbD 55 = false, el0ReadPA? s x = some pa, j < n, cfgAt s (va + BitVec.ofNat 64 j) = some c, "
     "d ∈ (translate c (memOf s) acc (va + BitVec.ofNat 64 j)).reads, i < 8 ⊢ pa ≠ d + i": UNREADABLE}
+STORE = {
+    "WriteOK E s₀ b n": WRITABLE, "StoreAccess s₀ b n": WRITABLE,
+    "j < n ⊢ (el0Write? (seeReset s) (b + BitVec.ofNat 64 j)).isSome": WRITABLE,
+    NORMAL: "ordinary (non-device) memory", "b.toNat + n ≤ 2^55": LOW,
+    "InFoot b n q ⊢ TagClosed E.writes q": "separate from the code"} | ALIAS
+
+
+def stack(size):
+    """The conditions on the bytes below SP, for a declared frame of this size."""
+    use = f"The {size} bytes below SP must be readable and writable"
+    top, aligned = f"at least {size} and at most 2^55", "SP must be a multiple of 16"
+    apart, normal = "separate from the code", "ordinary (non-device) memory"
+    bottom, slot = f"s.regs.SP_EL0 - BitVec.ofNat 64 {size}", "spBot + BitVec.ofNat 64 (16 * k)"
+    return {f"ByteBudget E s ({bottom}) {size}": use, "StackBudget E s p size": use,
+            "j < size ⊢ StoreAccess s (p + BitVec.ofNat 64 j) 1": use,
+            f"16 * k + 16 ≤ size ⊢ StoreAccess s ({slot}) 16": use,
+            "j < size ⊢ NormalLeaf (seeReset s) (spBot + BitVec.ofNat 64 j)": normal,
+            "InFoot spBot size q ⊢ TagClosed E.writes q": apart,
+            "Mem.Store.isAligned spBot 16 = true": aligned,
+            f"16 * k ≤ size ⊢ ({slot} != ArmFull.Functions.Align_bits ({slot}) 16) = false": aligned,
+            "s.regs.SP_EL0.toNat % 16 = 0": aligned, f"{size} ≤ s.regs.SP_EL0.toNat": top,
+            "s.regs.SP_EL0.toNat ≤ 2^55": top, "spBot.toNat + size ≤ 2 ^ 55": top,
+            "j < n ⊢ (el0Write? (seeReset s) (b + BitVec.ofNat 64 j)).isSome": use,
+            "b.toNat + n ≤ 2^55": top} | ALIAS
 
 
 def bits(name):
     return {"U": 64}.get(name) or int(name[1:])
 
 
+def contracts(header):
+    """Each certified name, with the header up to its certify line. A caller comes after its callees."""
+    start, *lines = header.split("certify ")
+    return [(line.split()[0].removeprefix("Demo."), "certify ".join([start, *lines[:i]]))
+            for i, line in enumerate(lines, 1)]
+
+
+def expected(kind, name, header):
+    """The conditions one certified function may have, each with its phrase."""
+    return COMMON | {f"Layout.Placed plan E img.{name}PC listing width": LOADED} | declared(kind, header)
+
+
 def declared(kind, header):
     """The conditions on the arguments, written from the certify line and not from the generator."""
-    line = header.split("certify ")[1]
+    *others, line = header.split("certify ")[1:]
+    names = [other.split()[0] for other in others]
+    facts = {f"_root_.Check.{name}.Loaded img plan E": REACHED for name in names}
+    facts |= {f"Layout.Placed plan E img.{name[5:]}PC listing width": REACHED for name in names}
+    if others:
+        facts["Linked img plan E"] = REACHED
+    if size := int(re.search(r" frame (\d+) ", line)[1]):
+        facts |= stack(size)
+    if facts:
+        return facts
     arrays = [(view, 0 if name == "Row" else bits(name) // 8, f"s.regs.gpr[{reg}]", rule, int(size))
               for view, name, reg, rule, size in
               re.findall(r": (ro|rw|wo)(?:Array|Table) (\w+) @ x(\d+) (length|endAt|fixed) x?(\d+)\)", line)]
@@ -229,9 +274,18 @@ def flat(text):
     return " ".join(text.split())
 
 
-def declaration(name, generated):
+def within(text, space):
+    """The part of a generated module that belongs to one function."""
+    root, name = map(re.escape, space.split(".", 1))
+    # A module opens the root first, or names it together with the function.
+    return "\n\n".join(m[0] for m in re.finditer(rf"(?ms)^namespace ((?:{root}\.)?{name})$.*?^end \1$", text))
+
+
+def declaration(name, generated, head=""):
     """The text of one structure or definition, up to the next blank line."""
     pattern = rf"(?m)^(?:structure|def|abbrev) {re.escape(name)}\b"
+    own, whole = generated
+    generated = within(whole, head[7:].rsplit(".", 1)[0]) if head.startswith("_root_.") else own
     for text in (generated, (CARD / LIBRARY[name]).read_text() if name in LIBRARY else ""):
         if found := re.search(pattern, text):
             return re.split(r"\n\s*\n", text[found.start():])[0]
@@ -284,7 +338,7 @@ def atoms(prop, generated):
         return [front + a for part in parts for a in atoms(part, generated)]
     head = prop.split(" ")[0]
     name = "Env.Safe" if prop == "E.Safe" else head.split(".")[-1]
-    if re.fullmatch(r"[A-Za-z][A-Za-z0-9.]*", head) and (text := declaration(name, generated)):
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", head) and (text := declaration(name, generated, head)):
         inner = fields(text) if text.startswith("structure") else [split(flat(text), ":=")[1]]
         return [front + prop, *(a for part in inner for a in atoms(part, generated))]
     return [front + prop]
@@ -312,9 +366,11 @@ def closes(text):
             return i == len(text) - 1
 
 
-def premises(modules):
-    """All conditions before the promised run in the certified `Spec`, the one with a shape."""
-    image = modules["Image"]
+def premises(modules, name="f"):
+    """All conditions before the promised run in the certified `Spec` of one function, the one with a shape."""
+    space = f"Check.Demo.{name}"
+    whole = modules["Paths"] + "\n" + modules["Image"]
+    image = within(modules["Image"], space)
     spec, = re.findall(r"(?ms)^def Spec [^\n]*\(shape : .*?(?=\n\s*\n|\ntheorem )", image)
     statement = flat(spec).split(":=", 1)[1].split("∀", 1)[1]
     binders, *rest = split(statement, ",")
@@ -326,39 +382,56 @@ def premises(modules):
     *given, promise = split(", ".join(rest), "→")
     if not promise.startswith("∃") or "Run E" not in promise:
         raise AssertionError(f"unread conclusion: {promise[:80]}")
-    generated = image + "\n" + modules["Paths"]
+    # The frame size and the lowest stack address are names here. Compare what they stand for.
+    size = re.search(r"(?m)^def abi : .* (\d+)⟩$", image)
+    bottom = re.search(r"(?m)^abbrev bottom \(s : State\) : BitVec 64 := (.*)$", image)
+    given = [p.replace("(bottom s)", f"({bottom[1]})") if bottom else p for p in given]
+    given = [p.replace("abi.frame", size[1]) if size else p for p in given]
+    generated = image + "\n\n" + within(modules["Paths"], space), whole
     return [a for p in given for a in atoms(p, generated)]
 
 
 def missing(modules, name, text):
-    """The conditions that are not listed for this shape or that the message does not name."""
+    """The conditions of any certified function that are not listed or that the message does not name."""
     kind, header, _ = SHAPES[name]
-    known, bad = COMMON | declared(kind, header), []
-    for premise in dict.fromkeys(premises(modules)):
-        phrase = known.get(premise, "")
-        if isinstance(phrase, dict):
-            phrase = phrase[kind]
-        if phrase is not MODEL and (not phrase or phrase not in text):
-            bad.append(premise)
-    return bad
+    bad = []
+    for function, lines in contracts(header):
+        known = expected(kind, function, lines)
+        for premise in premises(modules, function):
+            phrase = known.get(premise, "")
+            if isinstance(phrase, dict):
+                phrase = phrase[kind]
+            if phrase is not MODEL and (not phrase or phrase not in text):
+                bad.append(premise)
+    return list(dict.fromkeys(bad))
 
 
-def message(kind, values=False):
-    return matrix.summary(dict(stage="complete", status="pass", layout="Demo", symbol="f", abi=kind,
-                               value_array=values, accepted={"model": "f"}))
+def message(name):
+    """The pass message for one shape, from a report as matrix.run_case fills it."""
+    kind, header, _ = SHAPES[name]
+    names = [function for function, _ in contracts(header)]
+    size = int(re.search(r" frame (\d+) ", header.split("certify ")[-1])[1])
+    return matrix.summary(dict(
+        stage="complete", status="pass", layout="Demo", symbol="f", abi=kind,
+        value_array=name == "values over array", calls=len(names) > 1, frames={"f": size} if size else {},
+        accepted={"certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in names]}))
 
 
 def generate(header, ops):
     text = HEAD + header
+    if isinstance(ops, dict):
+        # Several functions, each with its address and words.
+        made = test_known_call.KnownCallTests().generate(ops, header)
+        return {key: re.sub(r"\bTest\b", "Check", text) for key, text in made.items()}
     rows = listing(*ops, encodings=ENCODINGS) if isinstance(ops[0], tuple) else tuple(ops)
-    widths = tuple(m[1] if (m := memory(row)) else 1 for row in rows)
-    fn = linked.Function("f", 0x80001000, tuple(r.word for r in rows), rows, widths)
+    fn = linked._function("f", 0x80001000, tuple(row.word for row in rows), ())
     with patch.object(linked, "load_image", return_value={"f": fn}):
         return certification.generate(None, text, "Check")
 
 
 KEEP = " frame 0 keeps abi "
 FOLD = KEEP + "loop xs.prefix p => f p models f\n"
+FRAMED = " frame 16 keeps abi models f\n"
 LOOP = KEEP + "loop (i j) invariant (True) decreases (j) models f\n"
 PAIR = "(a : roArray U8 @ x0 length x2) (b : roArray U8 @ x1 length x2)"
 UP = [("movz", 1, 0, 0, 0), ("cbz", 1, 4, 1), ("addImm", 1, 0, 0, 1, 0), ("subImm", 1, 1, 1, 1, 0),
@@ -376,12 +449,22 @@ FIND_TO_END = [compare(0, 1), ("condBranch", 7, 0), ("ldrU", 0, 0, 0, 8), ("subs
                ("ret", 30), ("ret", 30)]
 COMPARED = [("movz", 1, 0, 0, 0), ("cbz", 1, 6, 5), ("ldrPost", 1, 8, 3, 4), ("subsShift", 1, 0, 6, 0, 4, 31),
             ("csinc", 1, 0, 1, 0, 0), ("subsImm", 1, 5, 5, 1, 0), ("condBranch", -4, 1), ("ret", 30)]
+SPILL = [down, ("addShift", 1, 0, 1, 0, 0, 0), ("strU", 1, 1, 31, 0), ("movz", 1, 0, 7, 0),
+         ("ldrU", 1, 1, 31, 0), up, ("ret", 30)]
+CALLS = test_known_call.KnownCallTests.NESTED
+CALLS = {"bump": CALLS["bump"], "thrice": CALLS["thrice"], "f": CALLS["again"]}
 # name: (form, certify line, listing)
 SHAPES = {
     "scalar": ("scalar", "certify Demo.f (x : U @ x0) returns x0" + KEEP + "models f\n",
                [("addImm", 1, 0, 0, 1, 0), ("ret", 30)]),
     "two scalars": ("scalar", "certify Demo.f (x : U @ x2) (y : U @ x0) returns x0" + KEEP + "models f\n",
                     [("subShift", 1, 0, 0, 0, 2, 0), ("ret", 30)]),
+    "saved pair": ("scalar", "certify Demo.f (x : U @ x0) returns x0" + FRAMED, [save, restore, ("ret", 30)]),
+    "spill": ("scalar", "certify Demo.f (x : U @ x0) (y : U @ x1) returns x0" + FRAMED, SPILL),
+    "stack lookup": ("scalar", "certify Demo.f (x : U @ x0) (y : U @ x1) returns x0" + FRAMED,
+                     program(*loop(), MASK, PICK)[0]),
+    "tail calls": ("scalar", "".join(f"certify Demo.{name} (x : U @ x0){more} returns x0" + KEEP + "models f\n"
+                                     for name, more in (("bump", ""), ("thrice", ""), ("f", " (y : U @ x1)"))), CALLS),
     "array": ("array", "certify Demo.f (xs : roArray U @ x0 length x1) returns x0" + FOLD,
               sized(8, False, False).rows),
     "array to end": ("array", "certify Demo.f (xs : roArray U32 @ x0 endAt x1) returns x0" + FOLD,
@@ -433,14 +516,16 @@ class PremiseTests(unittest.TestCase):
         for name, (kind, header, _) in SHAPES.items():
             with self.subTest(shape=name):
                 self.assertEqual(matrix.form(HEAD + header) or kind, kind)
-                self.assertEqual(missing(self.made[name], name, message(kind, name == "values over array")), [],
+                self.assertEqual(missing(self.made[name], name, message(name)), [],
                                  "Read each premise, name it in matrix._summary and docs/MATRIX.md, "
                                  "then list its exact text here with that phrase.")
 
     def test_every_listed_premise_exists(self):
         for name, (kind, header, _) in SHAPES.items():
             with self.subTest(shape=name):
-                self.assertEqual((COMMON | declared(kind, header)).keys() - set(premises(self.made[name])), set())
+                for function, lines in contracts(header):
+                    self.assertEqual(expected(kind, function, lines).keys()
+                                     - set(premises(self.made[name], function)), set(), function)
 
     def test_stronger_premise_fails(self):
         """A longer range, a larger size or a dropped condition asks more of the caller."""
@@ -462,13 +547,31 @@ class PremiseTests(unittest.TestCase):
             ("array", "s.regs.gpr[0].toNat + 8 * xs.length ≤ 2^55", "s.regs.gpr[0].toNat + 64 * xs.length ≤ 2^55"),
             ("array", "E.ret.toNat < 2^55 →", "E.ret.toNat < 2^55 → xs.length = 7 →"),
             ("array", "E.ret.toNat < 2^55 →", "E.ret.toNat < 2^55 → s.regs.gpr[9].toNat % 4096 = 0 →"),
-            ("two scalars", "E.ret.toNat < 2^55 →", "E.ret.toNat < 2^55 → s.regs.gpr[9] = k →")]
+            ("two scalars", "E.ret.toNat < 2^55 →", "E.ret.toNat < 2^55 → s.regs.gpr[9] = k →"),
+            ("spill", "s.regs.SP_EL0.toNat ≤ 2^55", "s.regs.SP_EL0.toNat ≤ 2^54"),
+            ("spill", "s.regs.SP_EL0.toNat % 16 = 0", "s.regs.SP_EL0.toNat % 32 = 0"),
+            ("spill", "(abi.frame ≤ s.regs", "(4096 ≤ s.regs"),
+            ("spill", "ByteBudget E s (bottom s) abi.frame", "ByteBudget E s (bottom s) 4096"),
+            ("tail calls", "    Loaded img plan E ∧", "    Loaded img plan E ∧ E.ret = 0#64 ∧"),
+            ("tail calls", "    Loaded img plan E ∧",
+             "    Loaded img plan E ∧ _root_.Check.Demo.g.Loaded img plan E ∧")]
         for name, old, new in changes:
             with self.subTest(shape=name, new=new):
                 made, kind = self.made[name], SHAPES[name][0]
                 self.assertIn(old, made["Image"])
                 changed = {**made, "Image": made["Image"].replace(old, new)}
-                self.assertEqual(len(missing(changed, name, message(kind))), 1)
+                self.assertEqual(len(missing(changed, name, message(name))), 1)
+
+    def test_larger_frame_fails(self):
+        """The message names the declared size, so the statement may not use another one."""
+        for name in ("saved pair", "spill", "stack lookup"):
+            made = self.made[name]
+            image, count = re.subn(r"(?m)^(def abi : .*), 16⟩$", r"\1, 32⟩", made["Image"])
+            with self.subTest(shape=name):
+                self.assertEqual(count, 1)
+                self.assertEqual(missing({**made, "Image": image}, name, message(name)),
+                                 ["ByteBudget E s (s.regs.SP_EL0 - BitVec.ofNat 64 32) 32",
+                                  "32 ≤ s.regs.SP_EL0.toNat"])
 
     def test_every_statement_is_covered(self):
         """A new form, or a new module that states a contract, needs a shape above."""
@@ -481,12 +584,12 @@ class PremiseTests(unittest.TestCase):
         self.assertEqual({p.name for p in here.glob("*.py")
                           if not p.name.startswith("test_") and "def Spec (img" in p.read_text()},
                          {"typed_spec.py", "value_spec.py", "table_spec.py", "record_spec.py", "exit_fold.py",
-                          "map_fold.py", "add_fold.py", "fixed_fold.py"})
+                          "map_fold.py", "add_fold.py", "fixed_fold.py", "known_call.py"})
 
     def test_new_premise_fails(self):
         extra = "s.regs.gpr[5] = 0#64"
-        for name, (kind, _, _) in SHAPES.items():
-            text = message(kind, name == "values over array")
+        for name in SHAPES:
+            text = message(name)
             made = self.made[name]
             image = re.sub(r"(At E \(site img 0\) s →)", rf"\1 {extra} →", made["Image"])
             with self.subTest(shape=name, place="Spec"):
@@ -495,6 +598,16 @@ class PremiseTests(unittest.TestCase):
             if count:
                 with self.subTest(shape=name, place="Input"):
                     self.assertEqual(missing({**made, "Image": image}, name, text), [extra])
+        # The message speaks for every certified function, so each statement is read.
+        made = self.made["tail calls"]
+        for function in ("bump", "thrice", "f"):
+            space = f"Check.Demo.{function}"
+            own = within(made["Image"], space)
+            changed = own.replace("At E (site img 0) s →", f"At E (site img 0) s → {extra} →")
+            with self.subTest(function=function):
+                self.assertNotEqual(own, changed)
+                image = made["Image"].replace(own, changed)
+                self.assertEqual(missing({**made, "Image": image}, "tail calls", message("tail calls")), [extra])
         # A library structure counts as well.
         source = (CARD / LIBRARY["StoreAccess"]).read_text()
         self.assertIn(" where\n  alias :", source)
@@ -502,16 +615,22 @@ class PremiseTests(unittest.TestCase):
         read = Path.read_text
         with patch.object(Path, "read_text",
                           lambda p, *a, **k: changed if p.name == "Memory.lean" else read(p, *a, **k)):
-            self.assertEqual(missing(self.made["fill"], "fill", message("map")), [extra])
+            self.assertEqual(missing(self.made["fill"], "fill", message("fill")), [extra])
 
     def test_lost_phrase_fails(self):
-        for name, (kind, _, _) in SHAPES.items():
-            text = message(kind, name == "values over array")
-            for phrase in (POINTER, "page tables that EL0 cannot read", *((ONCE, TABLES) if kind in WRITTEN else ())):
+        for name, (kind, header, _) in SHAPES.items():
+            text = message(name)
+            framed, calls = FRAMED in header, header.count("certify ") > 1
+            phrases = [POINTER, "page tables that EL0 cannot read"]
+            phrases += [ONCE, TABLES] if kind in WRITTEN or framed else []
+            phrases += ["SP must be a multiple of 16", "at least 16 and at most 2^55", "separate from the code",
+                        "The 16 bytes below SP must be readable and writable"] if framed else []
+            phrases += [REACHED] if calls else []
+            for phrase in phrases:
                 with self.subTest(shape=name, phrase=phrase):
                     self.assertIn(phrase, text)
                     self.assertTrue(missing(self.made[name], name, text.replace(phrase, "")))
-            if kind not in WRITTEN:
+            if kind not in WRITTEN and not framed:
                 self.assertNotIn(ONCE, text)
 
     def test_guide_has_the_setup_section(self):

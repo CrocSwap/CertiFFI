@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Assemble checked instruction paths for symbols declared in a Lean source."""
-from . import (array_fold, exit_spec, linked, record_spec, scalar, table_lookup, table_spec,
+from . import (array_fold, exit_spec, known_call, linked, record_spec, scalar, table_lookup, table_spec,
                typed_spec, value_loop, witnesses, write_spec)
 from .compose import Gap, compose, scalar_imports
+from . import local_dispatch
 
 
 def plan(fn, interface):
@@ -21,7 +22,9 @@ def plan(fn, interface):
         return compose(fn.rows, inputs={ptr: "ptr", bound: "n", interface.selector: "key"},
                        count_reg=bound)
     if bound is None:
-        return compose(fn.rows, inputs=interface.scalar_inputs)
+        if local_dispatch.selects(fn.rows, interface):
+            return local_dispatch.plan(fn.rows, interface)
+        return known_call.plan(fn, interface)
     # An end pointer remains an address term in the access window.
     inputs = {ptr: "ptr", bound: "limit" if interface.end else "n"}
     inputs.update({r: f"arg{r}" for r in interface.parameters})
@@ -65,12 +68,13 @@ end {namespace}
 """
 
 
-def _paths(namespace, layout, functions, programs, *, finish=False):
+def _paths(namespace, layout, functions, programs, *, finish=False, local=()):
     blocks = [linked.emit_image(functions, namespace, layout),
               section(namespace, typed_spec.emit_common())]
     for name, fn in functions.items():
         program = programs[name]
-        blocks.append(section(f"{namespace}.{layout}.{name}", path_source(fn, program, finish=finish)))
+        source = path_source(fn, program, finish=finish or name in local)
+        blocks.append(section(f"{namespace}.{layout}.{name}", source))
     imports = ("CertiFFI.Card.Entry.CallSafety." + name for name in
                ("Certify", "LayoutPlan", "Loop", "LoopControl", "TransferOps", "ByteAccess",
                 "Finish", "LoopEnd", "LoopBranch", "LoopArray", "LoadPost", "Return"))
@@ -79,10 +83,18 @@ def _paths(namespace, layout, functions, programs, *, finish=False):
         extra.append("CertiFFI.Card.Walk.OpStepBranch")
     if finish:
         extra.append("CertiFFI.Card.Entry.CallSafety.LoopJoin")
-    return module([*imports, *extra], "\n".join(blocks))
+    if any(row.tag == "stpPre" for fn in functions.values() for row in fn.rows):
+        extra.append("CertiFFI.Card.Entry.CallSafety.SavePair")
+    names = [*imports, *extra]
+    if local:
+        names = list(dict.fromkeys([*names, *local_dispatch.IMPORTS]))
+    return module(names, "\n".join(blocks))
 
 
 def _reduction(fn, interface, program):
+    if local_dispatch.selects(fn.rows, interface):
+        spec = typed_spec.emit(fn.rows, interface, steps=local_dispatch.COST)
+        return spec + "\n" + local_dispatch.reduction(fn.rows, interface, program)
     if interface.length is None:
         steps, proof = scalar.reduction(fn.rows, interface, program)
         spec = typed_spec.emit(fn.rows, interface, steps=steps)
@@ -107,7 +119,8 @@ def form(text):
 
 def generate(elf, source, namespace, *, author_module=None, author_namespace=""):
     """Generate all obligations from one decoding, before writing any files."""
-    kind = form(source)
+    from .matrix import declarations
+    kind = form(source) if len(declarations(source)) == 1 else None
     if kind == "table":
         layout, interfaces = table_spec.interfaces(source)
         (name, abi), = interfaces.items()
@@ -152,12 +165,26 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
                           typed_spec.interfaces(source, strict=True))
     functions = linked.load_image(elf, interfaces)
     programs = {name: plan(fn, interfaces[name]) for name, fn in functions.items()}
-    paths = _paths(namespace, layout, functions, programs, finish=record)
-    reductions = []
+    local = {name for name, fn in functions.items()
+             if local_dispatch.selects(fn.rows, interfaces[name])}
+    paths = _paths(namespace, layout, functions, programs, finish=record, local=local)
+    reductions, contracts = [], {}
     for name, fn in functions.items():
         program = programs[name]
         try:
-            body = _reduction(fn, interfaces[name], program)
+            if fn.calls:
+                known_call.refuse_frames(fn, interfaces)
+                child = contracts.get(fn.calls[0].callee)
+                if child is None:
+                    raise Gap(fn.calls[0].word, fn.calls[0].tag, "call",
+                              f"in {name}: {fn.calls[0].callee} must take and return scalars")
+                contracts[name], body = known_call.reduction(
+                    known_call.Tail(fn, interfaces[name], child, namespace, layout, program))
+            else:
+                body = _reduction(fn, interfaces[name], program)
+                if interfaces[name].length is None and name not in local:
+                    contracts[name] = known_call.leaf(fn, interfaces[name],
+                                                      scalar.reduction(fn.rows, interfaces[name], program)[0])
         except Gap as gap:
             if gap.paths:
                 raise
@@ -165,8 +192,12 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
         reductions.append(section(f"{namespace}.{layout}.{name}", body))
     imports = [namespace + ".Gen.Paths", "CertiFFI.Card.Entry.CallSafety.LoopScalar",
                "CertiFFI.Card.Entry.CallSafety.LoopFold"]
+    if any(fn.calls for fn in functions.values()):
+        imports.append(known_call.LIBRARY)
     if record:
         imports.append("CertiFFI.Card.Entry.CallSafety.LoopCompare")
+    if any(getattr(abi, "frame", 0) for abi in interfaces.values()):
+        imports.append("CertiFFI.Card.Entry.CallSafety.FrameSlots")
     if any(w.index is not None for p in programs.values() for w in p.windows.values()):
         imports.append("CertiFFI.Card.Walk.Uxtx")
     image = module(imports,
@@ -184,7 +215,9 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
         else:
             body = witnesses.emit_witnesses(functions, interfaces, namespace, layout,
                                             author_namespace=author_namespace)
-        modules["Witnesses"] = _witness_module(author_module, body)
+        framed = any(getattr(abi, "frame", 0) for abi in interfaces.values())
+        modules["Witnesses"] = _witness_module(author_module, body,
+                                               platform="PlatformStack" if framed else "PlatformEntry")
     return modules
 
 

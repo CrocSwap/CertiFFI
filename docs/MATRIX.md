@@ -6,7 +6,7 @@ Use Python 3 and the pinned Lean toolchain in the root of a clean CertiFFI check
 
 ## Choose a header
 
-Each row shows the arguments and return clause after `certify Demo.symbol`. Use the names of your arguments and the registers from the function. Add `frame 0 keeps abi`, the loop clause where shown, and `models NAME`. A matching header lets the checker try the instructions.
+Each row shows the arguments and return clause after `certify Demo.symbol`. Use the names of your arguments and the registers from the function. Add `frame 0 keeps abi` (for a scalar function that stores below SP, see [Stack frames](#stack-frames)), the loop clause where shown, and `models NAME`. A matching header lets the checker try the instructions.
 
 | Operation | Arguments and return clause | Loop clause |
 | --- | --- | --- |
@@ -52,15 +52,15 @@ A pass applies only to direct calls, on processors and systems that meet the con
 | --- | --- |
 | ELF | Static little-endian AArch64 ELF64 executable. Give the symbol an explicit nonzero size in the symbol table. Its bytes must lie in executable text and in one matching executable load segment. No unresolved text relocations. No other load segment may replace the function's code, or change its permissions, on a page they share. The checker applies both rules for each of the page sizes 4, 16 and 64 KiB that can map the image, whatever alignment the segments declare. At least one must be able to map it. Some executables linked for 4 KiB pages fail because a larger supported mapping can replace the code or its permissions. Use the default AArch64 linker layout. Do not link with `-N`, `-n` or a `max-page-size` below 64 KiB. |
 | Link address | Four-byte aligned instructions. Concrete examples use a 48-bit virtual address space. Text can start at `0x80000000` and cross page boundaries. |
-| Layout | One `layout Demo from image using AAPCS64` line and one `certify Demo.symbol` declaration. Match the symbol exactly. You can split the header across lines. |
-| Registers | Use X0 through X17 for a single argument, array bounds and the result. For two to eight scalar arguments use distinct registers in X0 through X7. Usually the result is in X0. Frame zero, X18 through X30 and SP preserved. Return with RET X30. |
-| Scalar | For [value-dependent loops](#value-dependent-loops), give the carried values, invariant and measure. Otherwise use a straight path or one conditional branch (`B.cond`, `CBZ` or `CBNZ`) with two acyclic paths. Together the paths must cover every word. They may share a return or use separate returns. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access. |
+| Layout | One `layout Demo from image using AAPCS64` line and one or more `certify Demo.symbol` declarations (see [Several functions](#several-functions-and-calls-between-them)). Match each symbol exactly. You can split the header across lines. |
+| Registers | Use X0 through X17 for a single argument, array bounds and the result. For two to eight scalar arguments use distinct registers in X0 through X7. Usually the result is in X0. X18 through X30 and SP preserved. Return with RET X30. A frame of zero means no stack use. For scalars that spill, see [Stack frames](#stack-frames). |
+| Scalar | For [value-dependent loops](#value-dependent-loops), give the carried values, invariant and measure. Otherwise use a straight path or one conditional branch (`B.cond`, `CBZ` or `CBNZ`) with two acyclic paths. Together the paths must cover every word. They may share a return or use separate returns. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access outside the function's own [stack frame](#stack-frames). |
 | Read-only reduction | One read-only array. Give the pointer and a distinct register holding either an element count (`length`) or the address just past the final element (`endAt`). Match the actual load width. Use U8, U16 or U32 for 8, 16 or 32 bits and U or W for 64 bits. The parser rejects unknown element names. Define the chosen abbreviation in your file or give the explicit BitVec type. Arrays require a word result. |
 | Search | One or two read-only arrays read side by side, with a loop that may leave at the first element where a test holds. No loop clause. See [Searches that stop early](#searches-that-stop-early). |
 | Reduction loop | One literal-initialized accumulator. Empty input must return the seed. Each body path reads one element, advances one element and updates the accumulator. The checker needs proofs for the empty, entry, back and exit paths. |
 | Control flow | The checker decodes every word, including unreachable padding. Branch and fallthrough targets stay inside the declared symbol. A trailing NOP after RET can therefore fail. |
 
-A valid header alone does not guarantee that the instructions are supported. Common gaps include a value kept in a register across a whole loop, such as the constant in a saturating sum, a second conditional branch in a scalar and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
+A valid header alone does not guarantee that the instructions are supported. Common gaps include a value kept in a register across a whole loop, such as the constant in a saturating sum, a second conditional branch in a scalar and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames of functions with arrays or value loops, and calls other than a [final direct branch](#several-functions-and-calls-between-them) need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
 
 ### Loops that run a pointer up to an end pointer
 
@@ -486,7 +486,7 @@ certify Demo.o12 (p : rwArray U32 @ x0 fixed 4) returns void frame 0 keeps abi
 
 ## What an author file may contain
 
-Use `def`, `abbrev`, `theorem`, `namespace`, `section`, `end`, `open`, comments, one layout line and one `certify` line. Everything else stops the run before the function is built, with the line that caused it. This covers options, macros, notation, attributes, instances, axioms, `sorry`, `native_decide`, imports, `#` commands, modifiers other than `noncomputable` and characters that a reader cannot see. Use the plain form `open NAME`, for a namespace of your own file or one of Nat, Bool, Prod, Option and `CertiFFI.Card.Entry.CallSafety.Scalar`. Other library namespaces switch on notation or instances. Choose new names for your own namespaces, also in names such as `Mine.lemma`. Put `layout` and `certify` outside every namespace.
+Use `def`, `abbrev`, `theorem`, `namespace`, `section`, `end`, `open`, comments, one layout line and one or more `certify` lines. Everything else stops the run before the function is built, with the line that caused it. This covers options, macros, notation, attributes, instances, axioms, `sorry`, `native_decide`, imports, `#` commands, modifiers other than `noncomputable` and characters that a reader cannot see. Use the plain form `open NAME`, for a namespace of your own file or one of Nat, Bool, Prod, Option and `CertiFFI.Card.Entry.CallSafety.Scalar`. Other library namespaces switch on notation or instances. Choose new names for your own namespaces, also in names such as `Mine.lemma`. Put `layout` and `certify` outside every namespace.
 
 The checker can accept names with look-alike letters from different scripts. For example, Cyrillic `а` (U+0430) and Latin `a` (U+0061) can look identical. Check names carefully when reviewing a model. Using ASCII names helps avoid this ambiguity.
 
@@ -515,6 +515,70 @@ def difference (x y : U) := x - y
 certify Demo.diff (x : U @ x2) (y : U @ x0) returns x0 frame 0 keeps abi
   models difference
 ```
+
+### Stack frames
+
+A scalar function may save registers or spill values below SP. Declare the largest number of bytes it uses there, a multiple of 16.
+
+```lean
+def mixed (x y : U) := (x ^^^ y) + (y <<< 3)
+certify Demo.mix (x : U @ x0) (y : U @ x1) returns x0 frame 16 keeps abi
+  models mixed
+```
+
+The model never mentions the stack. A spilled value is the same value when it is loaded again. If the number does not match the listing, the checker reports the number of bytes the function uses.
+
+| The caller provides | The function promises |
+| --- | --- |
+| SP a multiple of 16, at least the frame size and at most 2^55, the same address limit as for arrays | SP and X18 through X30 have their entry values |
+| Readable and writable ordinary (non-device) memory in exactly those bytes below SP, separate from the code, readable by the program at one address only, apart from tagged forms, and holding no page-table entries | No byte outside those stack bytes changes |
+| Nothing about the contents of those bytes | Their contents on return are not specified |
+
+**The function need not clear the frame.** Spilled values, including secrets, can remain in memory below SP after return. A pass does not show that they are erased.
+
+Supported accesses are full 64-bit registers at a fixed offset: `STR`, `LDR`, `STP` and `LDP` with an SP base, `STP` with pre-index, `LDP` with post-index, and `ADD` or `SUB` of a constant on SP. Every load must follow a store to the same slot on every path. The checker rejects 32-bit or vector spills, a frame pointer (`ADD X29, SP, #0`), pre-index `STR`, post-index `LDR` and any other address taken from SP. Compilers often save X30 alone with `STR X30, [SP, #-16]!` and `LDR X30, [SP], #16`. That pair is not supported yet.
+
+An index register on the stack is supported in one listing only: a loop fills two 64-bit slots with X1 or with the loop counter, and one load then reads the slot chosen by bit 0 of X0. It needs `frame 16`, 64-bit arguments in X0 and X1 and the result in X0. The checker rejects every other indexed stack access, including other array sizes.
+
+### Several functions and calls between them
+
+An author file may contain several `certify` lines for functions of the same ELF. Each one gets its own certificate, and a pass needs all of them. Files with a fixed table, a value loop, records, an early-exit search or a written array still take exactly one `certify` line.
+
+A function may end by calling another certified function. Compilers do this with a direct branch, `b`, in place of the last `bl` and `ret`. Put the `certify` line of the called function first. In the value goal of the caller, the called function appears as its model:
+
+```lean
+abbrev U := BitVec 64
+layout Demo from image using AAPCS64
+
+def bump (x : U) : U := x + 1
+
+certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi
+  models bump
+
+def thrice (x : U) : U := bump (3 * x)
+
+certify Demo.thrice (x : U @ x0) returns x0 frame 0 keeps abi
+  models thrice
+```
+
+The matching C keeps `bump` as a separate function:
+
+```c
+__attribute__((noinline)) uint64_t bump(uint64_t x) { return x + 1; }
+uint64_t thrice(uint64_t x) { return bump(3 * x); }
+```
+
+If the model of `thrice` used `x + x` instead of `3 * x`, a goal about the argument of `bump` would remain. The code of `bump` does not appear in it.
+
+The certificate of a caller assumes that the code of every function it reaches is loaded, under the same conditions as its own code. The pass message says so. A called function can itself end in such a call. Two callers can share one called function.
+
+Limits, each reported by name with the function and the instruction:
+
+- The caller is straight-line code, and the branch is its only exit. The called function may contain comparisons.
+- Both functions take register words and return a word in the same register, with `frame 0` and no use of the stack. A function with a [stack frame](#stack-frames) can be certified in the same file, but it cannot take part in a call.
+- A caller that continues after the call (`bl`) is not supported yet. At `-O1`, GCC often compiles a final call this way. Try `-O2`.
+- The caller must leave X18 to X30 and SP unchanged, like every function that keeps `abi`.
+- Recursion, calls through a register and calls to a function without a `certify` line stop the run.
 
 ### Comparisons
 
@@ -568,7 +632,7 @@ certify Demo.first (x : U32 @ x0) (y : BitVec 8 @ x1) returns U32 @ x0 frame 0 k
   models first
 ```
 
-The model sees only the declared low bits. The value proof must work for every choice of upper input bits, even on an unused argument. For example, passing X0 through unchanged cannot establish that an 8-bit input was zero-extended to 32 bits. The result form `returns U32 @ x0` constrains the low 32 bits of X0. Use `returns x0` for all 64 bits. Both forms preserve X18 through X30, SP and the memory view. A word result can give a stronger guarantee when the function writes only the result register.
+The model sees only the declared low bits. The value proof must work for every choice of upper input bits, even on an unused argument. For example, passing X0 through unchanged cannot establish that an 8-bit input was zero-extended to 32 bits. The result form `returns U32 @ x0` constrains the low 32 bits of X0. Use `returns x0` for all 64 bits. Both forms preserve X18 through X30, SP and the memory view, except for the bytes of a declared [stack frame](#stack-frames). A word result can give a stronger guarantee when the function writes only the result register.
 
 ### Count matching words
 
@@ -675,7 +739,7 @@ The equality behind the last step is `(x + 15) &&& 18446744073709551600 = BitVec
 
 For a scalar result, the declared bits of the result register hold the model's value. A `ptr` result returns the original destination pointer, or for a search the address of the matching element. An unsuccessful search returns the end pointer or null, as declared. A `void` result places no model value in a register.
 
-The run preserves SP, X18 through X30 and every other promised register. It reads data only inside the declared arrays or fixed tables. Stores can target only the declared destination. At return, the destination holds the model's output. In the untagged EL0 byte view, every byte outside that destination is unchanged. With no destination the whole view is unchanged. The array guarantee covers every length that meets the assumptions.
+The run preserves SP, X18 through X30 and every other promised register. It reads data only inside the declared arrays, fixed tables or stack frame. Stores can target only the declared destination or stack frame. At return, the destination holds the model's output. In the untagged EL0 byte view, every byte outside that destination is unchanged. With no destination the whole view is unchanged. A function with a stack frame may also change the bytes of that frame, and no others. The array guarantee covers every length that meets the assumptions.
 
 The pass message names three conditions on the loaded code.
 
@@ -691,6 +755,7 @@ The pass message names three conditions on the loaded code.
 - **Fixed tables.** Each list has the declared number of elements. Every element must be readable and the exclusive end at most 2^55. A 64-bit table read at least once and only by unsigned immediate-offset `LDR X` may start at any address. Every other table must be aligned to its element size. Overlapping tables must agree on the shared bytes.
 - **Written memory.** Every byte the function may write is ordinary (non-device) memory, separate from the code. It is readable by the program at one address only, apart from tagged forms of that address. The written memory holds no page-table entries. For example, a buffer that is also mapped at a second address is outside this guarantee.
 - **Written arrays.** Every declared element of the destination is writable, and holds the listed values under `rwArray`. Each source is readable, holds its listed values and is placed as its `disjoint` or `disjointOrSame` clause says. Each pointer is aligned to its own array's element size. For an overlapping add both arrays are initialized and four-byte aligned, and the model receives a source word that lies inside the destination as an index. Any overlap is allowed, forward or backward. For `fixed 4` the 16 bytes are initialized, four-byte aligned and end at or below 2^55.
+- **Stack frame.** For `frame N` with N above zero, SP is a multiple of 16, at least N and at most 2^55. The N bytes below SP are readable, and they are written memory as described above.
 - **Arithmetic and widths.** Addition on `BitVec w` wraps modulo 2^w. For example, a `BitVec 32` sum wraps modulo 2^32. The model sees only the low bits declared for each scalar input. The proof covers every possible value of the remaining upper bits. The result guarantee likewise covers the declared width.
 - **Libraries.** The CertiFFI, IsaWitness and OSWitness modules in this checkout are taken as built by Lake.
 

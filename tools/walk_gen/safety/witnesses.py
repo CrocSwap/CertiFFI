@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ..encodings import require
+from . import local_dispatch, stack_witness
 from .linked import Function, _ident
 
 if TYPE_CHECKING:
@@ -97,17 +98,17 @@ theorem stopLow : machine.ret.toNat < 2^55 := by decide +kernel
 {separate}"""
 
 
-def _examples(abi):
+def _examples(abi, first=128):
     # Distinct low values in declaration order. Set a high bit on narrow inputs.
     for i, (reg, bits) in enumerate(zip(abi.inputs, abi.input_bits, strict=True)):
-        value = 128 + i
+        value = first + i
         yield reg, value if bits == 64 else (1 << 63) + value, value
 
 
-def _inputs(pc, abi, data):
+def _inputs(pc, abi, data, stack=None, reaches=(), *, first=128):
     array = abi.length is not None
     regs = "(Vector.replicate 31 0)"
-    assignments = [(abi.input, data, None)] if array else _examples(abi)
+    assignments = [(abi.input, data, None)] if array else _examples(abi, first)
     for reg, raw, _ in assignments:
         regs = f"({regs}.setIfInBounds {reg} {raw})"
     if array:
@@ -115,20 +116,33 @@ def _inputs(pc, abi, data):
             regs = f"({regs}.setIfInBounds {r} {7+i})"
         bound = f"({data} + {abi.width} * n)" if abi.end else "n"
         regs = f"({regs}.setIfInBounds {abi.length} (BitVec.ofNat 64 {bound}))"
-    return _entry(pc, regs, array)
+    if stack is None:
+        return _entry(pc, regs, array, reaches=reaches)
+    text = ((stack.env(abi.frame) + "\n" if first == 128 else "")
+            + _entry(pc, regs, array, sp=stack.sp, reaches=reaches))
+    return text + ("\n" + stack.grant(pc, abi.frame, array) if abi.frame else "")
 
 
-def _entry(pc, regs, array):
+def _loaded(reaches):
+    """The code of the function, and with calls that of every function it reaches."""
+    def links(prefix):
+        return f"""(Platform.Linked.links (bytes := page) (sites := sites)
+    (pc := {prefix}site image) (words := {prefix}listing.words) (count := {prefix}listing.count) (ret := stopPC)
+    (by decide +kernel))"""
+    if not reaches:
+        return f"theorem loadedHere : Loaded image accessPlan machine :=\n  loaded {links('')}"
+    return ("theorem loadedHere : Linked image jointPlan machine :=\n  linked "
+            + "\n    ".join(links(p) for p in ("", *(name + "." for name in reaches))))
+
+
+def _entry(pc, regs, array, *, sp=0x2000, reaches=()):
     binder, arg = (" (n : Nat)", " n") if array else ("", "")
     return f"""abbrev args{binder} : SynCore.Input :=
-  ⟨page, {regs}.setIfInBounds 30 stopPC, 0x2000, false, 2#2⟩
+  ⟨page, {regs}.setIfInBounds 30 stopPC, {sp:#x}, false, 2#2⟩
 
 abbrev start{binder} := @Platform.Linked.state (args{arg}) mapping {pc}#64
 
-theorem loadedHere : Loaded image accessPlan machine :=
-  loaded (Platform.Linked.links (bytes := page) (sites := sites)
-    (pc := site image) (words := listing.words) (count := listing.count) (ret := stopPC)
-    (by decide +kernel))
+{_loaded(reaches)}
 
 theorem entered{binder} : At machine (site image 0) (start{arg}) :=
   Platform.Linked.initialAt (d := args{arg}) (i := {pc}) rfl checked (by decide +kernel)
@@ -150,10 +164,18 @@ theorem oneInput : Input (start 1) [7] := by
 """
 
 
-def _run(cert, kind, abi, branched=False):
-    if kind == "scalar":
+def _run(cert, kind, abi, branched=False, stack=None, plan="accessPlan", *, pc=None):
+    """A framed scalar takes the stack grant and SP bounds right after entry,
+    and records its accesses in the frame."""
+    inputs = ""
+    if kind in ("scalar", "odd"):
+        first = 128
+        if kind == "odd":
+            # Its own entry state, with the low bit of the first argument set.
+            first = 129
+            inputs = _inputs(pc, abi, 0, stack, first=first) + "\n"
         domain, cost = abi.scalar_type, "(steps start)" if branched else "steps"
-        arg = " ".join(str(value) for _, _, value in _examples(abi))
+        arg = " ".join(str(value) for _, _, value in _examples(abi, first))
         state, entry, grant, xs = "start", "entered", "", ""
         scope = "(fun _ => False)"
     else:
@@ -163,16 +185,20 @@ def _run(cert, kind, abi, branched=False):
         grant, xs = f"{kind}Input ", f" {arg}"
         scope = f"(dataScope {state} {arg})"
         arg += "".join(f" {7+i}" for i, _ in enumerate(abi.parameters))
+    safe = "(Platform.Linked.safe checked)" if stack is None else "machineSafe"
+    if stack is not None and abi.frame:
+        scope = "(stackScope start)"
+        entry += " stackByteGrant stackEntry"
     return f"""namespace {kind}Case
 
-def Result {{model : {domain}}} (_ : Spec image abi model) : Prop :=
+{inputs}def Result {{model : {domain}}} (_ : Spec image abi model) : Prop :=
   ∃ dst, Run machine {cost} {state} dst ∧
-    Recorded accessPlan machine {scope} {cost} {state} dst ∧
+    Recorded {plan} machine {scope} {cost} {state} dst ∧
     dst.regs._PC = machine.ret ∧ Done {state} (model {arg}) dst
 
 theorem concrete_run {{model : {domain}}} (h : Spec image abi model) :
     Result h :=
-  h.2 accessPlan machine {state}{xs} loadedHere (Platform.Linked.safe checked)
+  h.2 {plan} machine {state}{xs} loadedHere {safe}
     (Platform.Linked.det checked) {entry} {grant}stopLow rfl
 
 theorem witnessed : Result {cert} := concrete_run {cert}
@@ -181,20 +207,33 @@ end {kind}Case
 """
 
 
-def _function(fn, abi, namespace, layout, data, author_namespace):
+def _reached(fn, functions):
+    """All functions below this one, callees first."""
+    found = []
+    for call in fn.calls:
+        for name in (*_reached(functions[call.callee], functions), call.callee):
+            if name not in found:
+                found.append(name)
+    return tuple(found)
+
+
+def _function(fn, abi, namespace, layout, data, author_namespace, functions, stack=None):
     name = f"{layout}.{fn.name}"
     prefix = author_namespace + "." if author_namespace else ""
     cert = f"_root_.{prefix}{name}.certified"
     from .value_loop import ValueInterface
     if isinstance(abi, ValueInterface):
         return _value_function(fn, abi, namespace, name, cert, data)
+    reaches = _reached(fn, functions)
     pieces = [f"namespace {fn.name}\nopen _root_.{namespace}.{name}\n",
-              _inputs(fn.pc, abi, data)]
+              _inputs(fn.pc, abi, data, stack, [f"_root_.{namespace}.{layout}.{n}" for n in reaches])]
     if abi.length is not None:
         pieces.append(_array(fn.pc, data, abi.width))
-    kinds = ("scalar",) if abi.length is None else ("empty", "one")
-    branched = abi.length is None and any(r.tag in ("condBranch", "cbz", "cbnz") for r in fn.rows)
-    pieces.extend(_run(cert, kind, abi, branched) for kind in kinds)
+    kinds = local_dispatch.witness_kinds(fn.rows, abi) if abi.length is None else ("empty", "one")
+    branched = abi.length is None and any(r.tag in ("condBranch", "cbz", "cbnz")
+                                                 for f in (fn, *(functions[n] for n in reaches)) for r in f.rows)
+    plan = "jointPlan" if reaches else "accessPlan"
+    pieces.extend(_run(cert, kind, abi, branched, stack, plan, pc=fn.pc) for kind in kinds)
     pieces.append(f"end {fn.name}\n")
     return "\n".join(pieces)
 
@@ -214,8 +253,15 @@ def emit_witnesses(functions: dict[str, Function], interfaces: dict[str, Interfa
     array = any(abi.length is not None for abi in interfaces.values())
     data = _free_word(sites, 256) if array else 0
     stop = _free_word(sites, max(0x3000, data + 8))
-    common = _shared(sites, chunks, data, stop)
-    proofs = "\n".join(_function(fn, interfaces[k], namespace, layout, data, author_namespace)
+    # Value contracts are frameless. One stack serves the deepest frame.
+    for name, abi in interfaces.items():
+        require(abi.length is None or not getattr(abi, "frame", 0),
+                f"{name}: no array contract yet separates the array from a stack frame")
+    size = max(getattr(abi, "frame", 0) for abi in interfaces.values())
+    stack = stack_witness.place(sites, data, stop, size) if size else None
+    common = (_shared(sites, chunks, data, stop) if stack is None else
+              _payload(sites, chunks, data) + stack.shared())
+    proofs = "\n".join(_function(fn, interfaces[k], namespace, layout, data, author_namespace, functions, stack)
                        for k, fn in functions.items())
     return f"""namespace {namespace}.Concrete
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety

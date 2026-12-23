@@ -39,7 +39,7 @@ class Frames(unittest.TestCase):
         from types import SimpleNamespace
         for tag in ("strReg", "ldrReg"):
             rows = listing(down, (tag, 1, 2, 3, 1, 31, 1), up, ret)
-            with self.assertRaisesRegex(Gap, "needs a bound"):
+            with self.assertRaisesRegex(Gap, "only the two-slot fill and lookup"):
                 infer(rows)
             bound = SimpleNamespace(reg=2, count=2)
             plan = infer(rows, index_bound=lambda rows, i: bound)

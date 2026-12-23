@@ -18,7 +18,47 @@ def show(functions, roles):
     return emit_witnesses({f.name: f for f in functions}, roles, "Example.Group", "Unit")
 
 
+def framed(role, size):
+    object.__setattr__(role, "frame", size)
+    return role
+
+
 class WitnessTest(unittest.TestCase):
+    def test_framed_scalar(self):
+        text = show([symbol("spill", 0x2000)], {"spill": framed(Interface(0, 0), 16)})
+        self.assertIn("(List.range' 1 1)", text)
+        self.assertIn("mapping.outputOK 8176 16", text)
+        self.assertIn("abbrev machine := Platform.Linked.outputEnv page sites stopPC 8176 16", text)
+        self.assertIn("setIfInBounds 30 stopPC, 0x2000, false, 2#2⟩", text)
+        self.assertIn("entered stackByteGrant stackEntry stopLow rfl", text)
+        self.assertIn("loadedHere machineSafe", text)
+        self.assertIn("Recorded accessPlan machine (stackScope start) steps start dst", text)
+        self.assertNotIn("imageEnv", text)
+        self.assertEqual(text.count("def mapping"), 1)
+
+    def test_framed_array_rejected(self):
+        with self.assertRaisesRegex(ValueError, "walk: no array contract"):
+            show([symbol("walk", 4096)], {"walk": framed(Interface(0, 0, 1), 32)})
+
+    def test_frameless_array_beside_a_frame(self):
+        text = show([symbol("walk", 4096), symbol("spill", 0x2000)],
+                    {"walk": Interface(0, 0, 1), "spill": framed(Interface(0, 0), 16)})
+        self.assertIn("outputEnv page sites stopPC 20480 0", text)
+        self.assertIn("(entered 1) oneInput stopLow rfl", text)
+        self.assertEqual(text.count("0x5000, false, 2#2⟩"), 2)
+
+    def test_mixed_frames_share_one_stack(self):
+        text = show([symbol("plain", 32), symbol("small", 64), symbol("deep", 96)],
+                    {"plain": Interface(0, 0), "small": framed(Interface(0, 0), 16),
+                     "deep": framed(Interface(0, 0), 48)})
+        self.assertEqual(text.count("theorem stackWritable"), 1)
+        self.assertIn("mapping.outputOK 8144 48", text)
+        for base, size in ((8192, 0), (8176, 16), (8144, 48)):
+            self.assertIn(f"outputEnv page sites stopPC {base} {size}", text)
+        self.assertEqual(text.count("theorem stackByteGrant"), 2)
+        self.assertEqual(text.count("Recorded accessPlan machine (fun _ => False)"), 1)
+        self.assertEqual(text.count("setIfInBounds 30 stopPC, 0x2000, false, 2#2⟩"), 3)
+
     def test_sparse_and_reordered(self):
         text = show([symbol("second", 260), symbol("first", 32)],
                     {"first": Interface(3, 3), "second": Interface(4, 2, 6)})

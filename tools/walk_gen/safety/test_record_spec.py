@@ -25,15 +25,15 @@ class RecordHeader(unittest.TestCase):
                            ["RecordField.mk", "scale", "U32", 4],
                            ["RecordField.mk", "value", "I64", 16]]])
         rendered, *args = matrix.author(SOURCE, "Test", 1)
-        self.assertEqual(args, ["Demo", "reduce", True])
+        self.assertEqual(args, ["Demo", ("reduce",), True])
         self.assertIn(SOURCE, rendered)
         proof = SOURCE + "  by rfl\n"
         self.assertTrue(matrix.author(proof, "Test", 2)[0].endswith(proof))
         matrix.check_reading(SOURCE, {
             "layout": "layoutDemofromimageusingAAPCS64recordPairstride24"
                       "[tag:U32@0,scale:U32@4,value:I64@16]",
-            "certify": "certifyDemo.reduce(rows:roArrayPair@x4lengthx3)"
-                       "(k:U32@x5)returnsx0frame0keepsabi"})
+            "certify": ["certifyDemo.reduce(rows:roArrayPair@x4lengthx3)"
+                        "(k:U32@x5)returnsx0frame0keepsabi"], "models": ["total"]})
 
     def test_widths_and_padding(self):
         text = SOURCE.replace("scale : U32 @ 4", "flag : I8 @ 5, scale : U16 @ 6")
@@ -43,7 +43,7 @@ class RecordHeader(unittest.TestCase):
 
     def test_record_summary(self):
         output = matrix.summary(dict(status="pass", stage="complete", abi="record",
-                                     symbol="reduce", layout="Demo", accepted={"model": "total"}))
+                                     symbol="reduce", layout="Demo", accepted={"certificates": [{"theorem": "Demo.reduce.certified", "model": "total"}]}))
         self.assertIn("empty, matching and nonmatching", output)
         self.assertIn("including padding", output)
         self.assertNotIn("one scalar", output)

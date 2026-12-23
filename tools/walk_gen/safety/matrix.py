@@ -12,10 +12,11 @@ import re
 import subprocess
 import time
 
-from . import (certification, exit_spec, linked, map_spec, map_witnesses, record_spec, table_spec,
+from . import (certification, exit_spec, known_call, linked, map_spec, map_witnesses, record_spec, table_spec,
                typed_spec, value_loop, value_tactic, value_trace, write_spec)
 from .certification import form
 from .compose import Gap
+from .local_dispatch import witness_kinds
 from ..encodings import require
 
 CERTIFY = "CertiFFI.Card.Entry.CallSafety.Certify"
@@ -52,8 +53,9 @@ def preamble(ns, *, budget=False):
 
 
 def offset(rendered, text):
-    """Byte position of the author's own text."""
-    return len(rendered[:rendered.index(text)].encode())
+    """Byte position of the author's own text. Tactics may follow each declaration."""
+    first = text[:declarations(text)[0][1]]
+    return len(rendered[:rendered.index(first)].encode())
 
 
 def declared_shape(abi):
@@ -145,7 +147,63 @@ def interfaces_for(text, kind):
     return typed_spec.interfaces(text, strict=True)
 
 
+_DECLARATION = re.compile(r"(?ms)^[ \t]*certify\b.*?\bmodels\s+[A-Za-z_][A-Za-z_0-9.]*")
+
+
+def declarations(text):
+    """Return (view, end) for each certify line, in file order.
+
+    A view is the file with every other certify header blanked out. Its positions
+    and line numbers are those of the file, so one declaration can be read by the
+    code for a single one. `end` is the position just after `models NAME`.
+    """
+    spans = [m.span() for m in _DECLARATION.finditer(typed_spec._headers(text))]
+    if len(spans) < 2:
+        return [(text, spans[0][1] if spans else len(text))]
+    views = []
+    for i, (_, end) in enumerate(spans):
+        view = text
+        for j, (a, b) in enumerate(spans):
+            if j != i:
+                view = view[:a] + re.sub(r"[^\r\n]", " ", view[a:b]) + view[b:]
+        views.append((view, end))
+    return views
+
+
 def author(text, ns, attempt, *, short=False):
+    """Render the file. With several declarations each one is read on its own.
+
+    Returns the source, the layout, the names in file order and whether any is an array.
+    """
+    views = declarations(text)
+    if len(views) == 1:
+        source, layout, name, arr = _author(text, ns, attempt, short=short)
+        return source, layout, (name,), arr
+    visible(text)
+    require(all(form(view) is None for view, _ in views),
+            "several certify lines are supported for scalar functions and read-only reductions")
+    masked = typed_spec._headers(text)
+    names, arrays, pieces, at = [], [], [], 0
+    for view, end in views:
+        require(attempt == 2 or not re.match(r"\s*by\b", masked[end:]), "pass 1 ends at models NAME without by")
+        # In pass 1 a view must end at `models NAME`, as a file with one declaration does.
+        shown = view[:end] if attempt == 1 else view
+        source, layout, name, arr = _author(shown, ns, attempt, short=short)
+        require(name not in names, f"duplicate certification of {name}")
+        names.append(name)
+        arrays.append(arr)
+        if attempt == 1:
+            tactic = source[len(preamble(ns)) + len(shown):]
+            pieces.append(text[at:end])
+            # Keep the line numbers of the text that follows.
+            pieces.append(tactic if end == views[-1][1] else " " + " ".join(tactic.split("\n")).strip())
+            at = end
+    require(attempt == 2 or not masked[views[-1][1]:].strip(), "pass 1 ends at models NAME without by")
+    typed_spec.interfaces(text, strict=True)
+    return preamble(ns) + "".join(pieces) + text[at:], layout, tuple(names), any(arrays)
+
+
+def _author(text, ns, attempt, *, short=False):
     """Keep the author's text intact between imports and the pass-one tactic."""
     visible(text)
     kind = form(text)
@@ -229,7 +287,15 @@ def author(text, ns, attempt, *, short=False):
 
 
 def check_reading(text, reading):
-    """The declaration found by text search must be the one Lean's parser found."""
+    """The declarations found by text search must be the ones Lean's parser found."""
+    views = declarations(text)
+    require(len(reading["certify"]) == len(reading["models"]) == len(views),
+            f"Lean reads {len(reading['certify'])} certify lines instead of {len(views)}")
+    for (view, _), line in zip(views, reading["certify"], strict=True):
+        _check_reading(view, {"certify": line, "layout": reading["layout"]})
+
+
+def _check_reading(text, reading):
     masked = typed_spec._headers(text)
     header = {"table": table_spec._HEADER, "record": record_spec._HEADER, "map": map_spec.HEADER,
               "overlap": write_spec._OVERLAP, "fixed": write_spec._FIXED,
@@ -325,12 +391,20 @@ SETUP = ("The processor and system must meet the setup conditions listed in docs
 def _summary(report):
     status, stage = report["status"], report["stage"]
     if status == "pass":
-        theorem = f"{report['layout']}.{report['symbol']}.certified"
+        certificates = report["accepted"]["certificates"]
+        theorem = "\nPASS  ".join(c["theorem"] for c in certificates)
+        models = ", ".join(c["model"] for c in certificates)
+        subject = "Model" if len(certificates) == 1 else "Models in the same order"
         array = report["abi"] == "array" or report.get("value_array", False)
         bound = " The bound register must hold the element count, or the end address if the header says endAt."
         grant = (" The array must be readable, aligned to its element size and bounded "
                  "as declared, with exclusive end at most 2^55." + bound) if array else ""
         example = "empty and singleton arrays" if array else "one scalar input"
+        if array and report.get("scalar_functions"):
+            example = "empty and singleton arrays, and one input of each scalar function"
+        for fn in report.get("lookups", ()):
+            example = ("two scalar inputs, one for each stack slot" if len(certificates) == 1 else
+                       f"{example}, and a second input of {fn} so that both of its stack slots are read")
         if report["abi"] == "values":
             example = ("empty and singleton arrays" if array else "zero and nonzero scalar inputs")
         if report["abi"] == "table":
@@ -367,13 +441,25 @@ def _summary(report):
                      "ordinary (non-device) memory, separate from the code. Every written byte must be "
                      "readable by the program at one address only, apart from tagged forms, and hold no "
                      "page-table entries.")
+        for fn, size in report.get("frames", {}).items():
+            # The frame field of the accepted declaration fixes every number here.
+            head = "The" if len(certificates) == 1 else f"For {fn}, the"
+            grant += (f" {head} {size} bytes below SP must be readable and writable, ordinary (non-device) memory, "
+                      "separate from the code. Each of them must be readable by the program at one address only, "
+                      "apart from tagged forms, and hold no page-table entries. SP must be a multiple of 16, at least "
+                      f"{size} and at most 2^55. Nothing is assumed about the contents of those bytes. "
+                      "The function restores SP and X18 through X30. It changes no byte outside those "
+                      f"{size} stack bytes, whose contents on return are not specified. It need not clear them, "
+                      "so spilled values, including secrets, can remain there.")
         count = ("Run and Recorded share a step count. This gives no formula or timing guarantee.\n"
                  if report["abi"] == "values" else "")
         return (f"PASS  {theorem}\n"
-                f"Model: {report['accepted']['model']}, as defined in the author file.\n"
+                f"{subject}: {models}, as defined in the author file.\n"
                 "For every valid entry with the declared code loaded and a matching access plan, "
                 "there is a run without interruption to the return address in X30 with the model "
                 "result, promised register preservation and recorded accesses.\n"
+                + ("For a function that calls another one, the declared code includes the code of every "
+                   "function it reaches.\n" if report.get("calls") else "") +
                 f"{count}"
                 "A matching access plan gives the checked operation at each instruction address "
                 "and the required alignment for data accesses. The operation determines the byte span.\n"
@@ -407,7 +493,7 @@ def _summary(report):
             return message + f" Report {stage}.log to the tool owner. A pass-2 proof cannot fix this."
     if stage == "author syntax" and status == "invalid":
         return ("The author file may contain only def, abbrev, theorem, namespace, section, open, "
-                "comments, one layout line and one certify line.\n" + report["reason"])
+                "comments, one layout line and the certify lines.\n" + report["reason"])
     prefix = "Tool limit or unsupported input" if status == "gap" else "Check failed"
     return f"{prefix} at {stage}. {report.get('reason', '')}"
 
@@ -496,14 +582,32 @@ def show_goals(out, text, ns, lake, report):
         pass
 
 
+def witnessed(kind, abi, rows=()):
+    """The concrete uses that the generated witness module proves for one function."""
+    if kind == "values":
+        return abi.cases
+    if kind == "map":
+        return map_witnesses.kinds(abi)
+    fixed = {"table": ("table",), "record": ("empty", "match", "miss"), "fixed": ("fixed",),
+             "overlap": ("empty", "one", "overlap"), "search": ("empty", "early", "full")}
+    return fixed.get(kind) or (witness_kinds(rows, abi) if abi.length is None else ("empty", "one"))
+
+
 def run_case(elf, source_file, attempt, out, ns, gen, result):
     try:
         text = source_file.read_bytes().decode("utf-8")
         result["author_lines"] = len(text.splitlines())
         result["stage"] = "declaration"
-        source, layout, name, arr = author(text, ns, attempt)
-        kind = form(text)
-        result.update(symbol=name, layout=layout, abi=kind or ("array" if arr else "scalar"))
+        source, layout, names, arr = author(text, ns, attempt)
+        name = names[-1]
+        kind = form(text) if len(names) == 1 else None
+        # `abi` selects the conditions in the summary. With several functions these are
+        # the conditions of all of them, so one array argument is enough for "array".
+        result.update(symbols=list(names), layout=layout, abi=kind or ("array" if arr else "scalar"))
+        if len(names) == 1:
+            result["symbol"] = name
+        elif arr:
+            result["scalar_functions"] = [fn for fn, a in interfaces_for(text, kind)[1].items() if a.length is None]
 
         if kind == "table":
             _, roles = table_spec.interfaces(text)
@@ -536,6 +640,10 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
                 raise
             return decision(log)
 
+        if kind is None:
+            _, interfaces = interfaces_for(text, kind)
+            result["frames"] = {fn: a.frame for fn, a in interfaces.items() if getattr(a, "frame", 0)}
+
         # Both the conditional proof and its concrete uses must be generatable
         # before we ask Lake for the first dependency, even on a cold checkout.
         result["stage"] = "generate"
@@ -554,6 +662,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         result["stage"] = "witness generation"
         full = certification.generate(elf, source, ns, author_module=ns+".Author")
         require(all(full[k] == v for k, v in modules.items()), "nondeterministic generation")
+        if kind is None and known_call.LIBRARY in full["Image"]:
+            result["calls"] = True
         put("Author", source.encode())
         for key, body in full.items():
             put("Gen."+key, body.encode())
@@ -584,22 +694,23 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
                 "the library changes how the author file is read")
         build("Gen.Witnesses")
         result["stage"] = "acceptance"
-        kinds = {"table": ("table",), "record": ("empty", "match", "miss"), "fixed": ("fixed",),
-                 "overlap": ("empty", "one", "overlap"), "search": ("empty", "early", "full")}.get(
-            kind, ("empty", "one") if arr else ("scalar",))
         _, interfaces = interfaces_for(text, kind)
-        if kind == "values":
-            kinds = interfaces[name].cases
-        elif kind == "map":
-            kinds = map_witnesses.kinds(interfaces[name])
-        shape = json.dumps(declared_shape(interfaces[name]))
-        accepted = ask("acceptance", "accept", ns, layout, name, reading["model"], shape,
-                       *(k+"Case" for k in kinds))
+        rows = {}
+        if kind is None:
+            rows = {fn: f.rows for fn, f in linked.load_image(elf, interfaces).items()}
+            result["lookups"] = [fn for fn in names if len(witnessed(kind, interfaces[fn], rows[fn])) == 2
+                                 and interfaces[fn].length is None]
+        request = [dict(symbol=fn, model=model, shape=declared_shape(interfaces[fn]),
+                        cases=[k+"Case" for k in witnessed(kind, interfaces[fn], rows.get(fn, ()))])
+                   for fn, model in zip(names, reading["models"], strict=True)]
+        accepted = ask("acceptance", "accept", ns, layout, json.dumps(request))
         if "mirrors" in result:
             require(digest(out / "mirrors.json") == result["mirrors"], "local mirror options changed")
-        require(accepted["model"] == reading["model"], "unexpected model")
-        theorems = {f"{layout}.{name}.certified",
-                    *(f"{ns}.Concrete.{name}.{k}Case.witnessed" for k in kinds)}
+        require(accepted["certificates"] == [
+            dict(theorem=f"{layout}.{r['symbol']}.certified", model=r["model"]) for r in request],
+            "unexpected certificate or model")
+        theorems = {t for r in request for t in (f"{layout}.{r['symbol']}.certified", *(
+            f"{ns}.Concrete.{r['symbol']}.{case}.witnessed" for case in r["cases"]))}
         require(set(accepted["theorems"]) == theorems, "unexpected theorem inventory")
         accepted["interface"] = reading["certify"]
         result.update(stage="complete", status="pass", accepted=accepted)

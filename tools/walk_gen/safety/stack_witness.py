@@ -67,8 +67,8 @@ theorem stopLow : machine.ret.toNat < 2^55 := by decide +kernel
         base = self._base(depth)
         binder, arg, s = (" (n : Nat)", " n", "(start n)") if array else ("", "", "start")
         return f"""theorem stackEntry{binder} : {depth} ≤ {s}.regs.SP_EL0.toNat ∧
-    {s}.regs.SP_EL0.toNat < 2^55 ∧ {s}.regs.SP_EL0.toNat % 16 = 0 := by
-  change {depth} ≤ {self.sp} ∧ {self.sp} < 2^55 ∧ {self.sp} % 16 = 0
+    {s}.regs.SP_EL0.toNat ≤ 2^55 ∧ {s}.regs.SP_EL0.toNat % 16 = 0 := by
+  change {depth} ≤ {self.sp} ∧ {self.sp} ≤ 2^55 ∧ {self.sp} % 16 = 0
   decide
 
 theorem stackByteGrant{binder} : ByteBudget machine {s}

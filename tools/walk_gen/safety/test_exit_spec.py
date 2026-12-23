@@ -66,10 +66,11 @@ class HeaderTests(unittest.TestCase):
             abi = interfaces_for(text, form(text))[1]["f"]
             self.assertEqual(declared_shape(abi), ["ExitShape.mk", ["list", "ExitArg", *items], result, 0])
             reading = {"layout": "layoutDemofromimageusingAAPCS64",
-                       "certify": "".join(("certify Demo.f " + args + tail).split()).split("models")[0]}
+                       "certify": ["".join(("certify Demo.f " + args + tail).split()).split("models")[0]],
+                       "models": ["g"]}
             check_reading(text, reading)
             with self.assertRaisesRegex(ValueError, "different certify line"):
-                check_reading(text, {**reading, "certify": reading["certify"].replace("x1", "x4")})
+                check_reading(text, {**reading, "certify": [reading["certify"][0].replace("x1", "x4")]})
 
     def test_neighbouring_forms(self):
         word = "(xs : roArray U32 @ x0 length x1) (k : U32 @ x2) returns x0 frame 0 keeps abi"
@@ -105,14 +106,14 @@ class HeaderTests(unittest.TestCase):
 
     def test_default_proof(self):
         source, layout, name, array = author(HEAD + PAIR + TAIL, "Test", 1)
-        self.assertEqual((layout, name, array), ("Demo", "f", True))
+        self.assertEqual((layout, name, array), ("Demo", ("f",), True))
         self.assertIn("(induction a generalizing b with", source)
         source = author(HEAD + PAIR + TAIL + " by\n  exact proof", "Test", 2)[0]
         self.assertTrue(source.endswith("exact proof"))
 
     def test_summary(self):
         text = summary(dict(status="pass", stage="complete", abi="search", layout="Demo", symbol="f",
-                            accepted={"model": "g"}))
+                            accepted={"certificates": [{"theorem": "Demo.f.certified", "model": "g"}]}))
         self.assertIn("empty input, an early exit and a full scan", text)
         self.assertIn("readable over its full length, even past", text)
 
