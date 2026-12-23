@@ -4,6 +4,7 @@ from generate import PROGRAM, require
 from walk_gen.ct0 import _camel_name
 from walk_gen.function_entry import field_terms, pairs
 from field_descriptions import FIELD_CHAINS
+from scalar_descriptions import SCALAR_LEAVES
 from walk_gen.function_chain import chain_children
 from walk_gen.function_field_chain import descent
 from walk_gen.function_field_groups import _shape as grouped_shape
@@ -65,6 +66,21 @@ def _child(row, callee, roots):
     return "⟨" + ", ".join(data) + "⟩", "\n".join(steps)
 
 
+def leaf_mode(plan):
+    """Registered frame-free scalar leaves, classified by buffer layout."""
+    spec = plan.spec
+    if spec.symbol not in SCALAR_LEAVES:
+        return ""
+    require(not (plan.depth or plan.calls or spec.scalars or spec.loops)
+            and len(plan.returns) == 1, "unsupported scalar schedule")
+    shape = [(b.reg, b.mode, b.size, b.align, b.active) for b in spec.buffers]
+    if shape == [(0, "w", 32, 8, "True"), (1, "r", 32, 1, "True")]:
+        return "bytes"
+    if shape == [(0, "r", 32, 8, "True")]:
+        return "read"
+    raise ValueError("unsupported scalar leaf layout")
+
+
 def emit(row, plans, specs, *, interior=False):
     """A prefix from entry followed by a typed child which already counts RET."""
     c, w, t = (row[k] for k in ("caller", "word", "target"))
@@ -102,12 +118,23 @@ def emit(row, plans, specs, *, interior=False):
   let z := childArgs a
   have ready := ready{key} h p mem"""
     zterm, bind = _child(row, callee, projections(caller, parent.depth))
-    bufs, _, vals, _, _, expand = field_terms(target, callee.depth, env="env")
-    require(vals and all(b.size == 32 and b.align == 8 for b in bufs),
-            "unregistered return relation")
-    dest = "z.stack" if len(bufs) == 1 and bufs[0].mode == "r" else "z.p0"
-    pre, post = expand(target.pre), expand(target.post)
+    leaf = leaf_mode(callee)
     loc = callee.returns[0]
+    finish = "Run env 1 mid d"
+    if leaf:
+        bufs, vals, dest = target.buffers, ["x"], "z.p0"
+        pre = (f"Standalone.{child}.Input env z s₀ x" if leaf == "bytes"
+               else f"Standalone.{child}.Input z s₀ x s₀")
+        post = f"Standalone.{child}.Result z s₀ x mid"
+        same = (" ∧ (∀ q, Untagged q → el0ReadByte? d q = el0ReadByte? u q)"
+                if leaf == "read" else "")
+        finish = f"({finish} ∧ RetPost mid d CalleeFrame.retX30Fields{same})"
+    else:
+        bufs, _, vals, _, _, expand = field_terms(target, callee.depth, env="env")
+        require(vals and all(b.size == 32 and b.align == 8 for b in bufs),
+                "unregistered return relation")
+        dest = "z.stack" if len(bufs) == 1 and bufs[0].mode == "r" else "z.p0"
+        pre, post = f"({expand(target.pre)}) s₀", f"({expand(target.post)}) mid"
     places = [f"(omit{key}_{ids[item.spec.symbol]} hc Shared.args).planAt"
               for item in chain]
     placed = "\n      ".join(places)
@@ -117,7 +144,16 @@ def emit(row, plans, specs, *, interior=False):
     raw = (len(chain) == 2 and chain[1].depth == 0 and not target.loops
            and callee.depth == target.frame == 16 and len(bufs) == 3)
     imports = "public import CertiFFI.Card.Entry.CallSafety.Outcome"
-    if group:
+    if leaf:
+        extra = ",same" if leaf == "read" else ""
+        apply = f"""  obtain ⟨x,mid,d,entry,body,atMid,post,last,back,rp,ret{extra},record⟩ :=
+    Standalone.{child}.liveReturn (plan := omitPC (EnvelopePlan.access c) (pc+4#64))
+      Shared.k Standalone.safe Standalone.det (Standalone.linkedCode Shared.args) input clear low fetch
+      {placed}
+      bp atV
+  rw [lr] at back
+  exact ⟨d,body.append last,back,⟨x,mid,entry,body,atMid,post,⟨last,rp{extra}⟩,ret⟩,record⟩"""
+    elif group:
         require(len(vals) == 1, "unregistered group input")
         imports = "public import CertiFFI.Card.Entry.CallSafety.Counted"
         apply = f"""  obtain ⟨a,bytes⟩ := input.memory.value input.span1
@@ -174,6 +210,10 @@ def emit(row, plans, specs, *, interior=False):
     params_result = "(u : State) (n : Nat) (s₀ d : State)" if group else "(u s₀ d : State)"
     bind_steps = " m, n = m+1 ∧" if group else ","
     body_steps = "m" if group else f"(Standalone.{child}.bodyCost z)"
+    if leaf:
+        component = "Scalar"
+        body_steps = str(loc)
+        cost_decl = f"abbrev cost (_z : Standalone.{child}.Args) := {loc} + 1\n\n"
     rel = "result P z u n" if group else "result P z u"
     intro_result = "n,src,dst,out" if group else "src,dst,out"
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
@@ -206,9 +246,9 @@ abbrev childArgs (z : Standalone.{owner}.Args) : Standalone.{child}.Args :=
   Standalone.{child}.Ready env P z v ∧ ∃ imm : BitVec 26, BlPost u v imm
 
 def result (P : VA → Prop) (z : Standalone.{child}.Args) {params_result} :=
-  ∃ {' '.join(vals)} mid{bind_steps} ({pre}) s₀ ∧
+  ∃ {' '.join(vals)} mid{bind_steps} {pre} ∧
     Run env {body_steps} s₀ mid ∧ At env (Standalone.{child}.Live.loc {loc}) mid ∧
-    ({post}) mid ∧ Run env 1 mid d ∧ Standalone.Returns env P {dest} z.stack {callee.depth} u d
+    {post} ∧ {finish} ∧ Standalone.Returns env P {dest} z.stack {callee.depth} u d
 
 variable {{c : CT0Route.Context}} {{P : VA → Prop}} {{s u : State}}
 
