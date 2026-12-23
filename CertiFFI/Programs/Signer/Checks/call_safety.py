@@ -261,14 +261,14 @@ def sources(functions, specs, census, first_row):
             if (c, nxt) not in census["prefix"]:
                 break
             row = rows[c, nxt]
-            if any(a["width"] != 64 or a["source"] != "root" for a in row["args"]):
+            if not call_interior.static_arguments(row):
                 print(f"open segment {c}/{nxt}: scalar binding", file=sys.stderr)
                 break
             child = schedules[specs[census["edges"][c, word]].symbol]
             add(f"To{c}_{nxt}", call_interior.emit(c, data, row, child, regs=regs, index=index,
                                                    counted=child.spec.symbol in joint.FIELD_CHAINS))
             target = specs[row["target"]]
-            if (target.symbol not in linked and not call_visit.leaf_mode(schedules[target.symbol])) or target.scalars:
+            if target.symbol not in linked and not call_visit.leaf_mode(schedules[target.symbol]):
                 print(f"open visit {c}/{nxt}: needs a different child contract", file=sys.stderr)
                 break
             add(f"Visit{c}_{nxt}", call_visit.emit(row, schedules, specs, interior=True))

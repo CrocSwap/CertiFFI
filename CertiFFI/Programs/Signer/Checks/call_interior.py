@@ -48,7 +48,7 @@ def carry(data, block, word, row, regs):
     code = data.plan.rows
     steps = trace(code[block.start:block.end])
     local = steps[-1].after
-    shared = {local.regs[a["reg"]].root for a in row["args"]}
+    shared = {local.regs[a["reg"]].root for a in row["args"] if a["source"] == "root"}
     for step in steps:
         if step.access:
             require(step.access.write and step.access.ea and step.access.ea.source == "root",
@@ -79,6 +79,11 @@ def carry(data, block, word, row, regs):
     return terms, steps
 
 
+def static_arguments(row):
+    allowed = {("root", 64), ("constant", 32), ("constant", 64)}
+    return all((a["source"], a["width"]) in allowed and not a["stride"] for a in row["args"])
+
+
 def emit(c, data, row, child, *, regs, index, counted):
     plan = data.plan
     first, block = plan.blocks[index-1:index+1]
@@ -88,8 +93,7 @@ def emit(c, data, row, child, *, regs, index, counted):
             row["word"] == end and row["caller"] == c and row["count"] == 1 and
             not row["guard"] and all(not x["guard"] for x in row["windows"]),
             "expected a straight unconditional successor")
-    require(all(a["width"] == 64 and a["source"] == "root" and not a["stride"]
-                for a in row["args"]), "expected plain register origins")
+    require(static_arguments(row), "expected static arguments")
     prior = f"Visit{c}_{w}"
     ns = PROGRAM.kernel + ".CallSafety.Gen"
     here = f"{ns}.To{c}_{end}"
@@ -118,6 +122,13 @@ def emit(c, data, row, child, *, regs, index, counted):
     derived = ""
     for a in row["args"]:
         j = a["reg"]
+        if a["source"] == "constant":
+            bits = a["width"]
+            suffix = ".extractLsb' 0 32" if bits == 32 else ""
+            value = a["off"] % (1 << bits)
+            term = eq.immediate(end, j, bits)
+            derived += f"  have x{j} : t.g[{j}]{suffix} = {value}#{bits} := {term}\n"
+            continue
         src = local.regs[j].root
         proof = "afterSP" if not src else f"after{src-1}"
         derived += f"""  have x{j} : t.g[{j}] = {origin(a['root'])} + BitVec.ofInt 64 ({a['off']}) := by
