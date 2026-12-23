@@ -16,6 +16,7 @@ Each row shows the arguments and return clause after `certify Demo.symbol`. Use 
 | [Value-dependent loop](#value-dependent-loops) | Scalar arguments, optionally preceded by one counted read-only array, then `returns x0` | `loop (lo hi) invariant (…)` followed by `decreases (…)` |
 | Records with selector | `(rows : roArray Row @ x0 length x1) (k : U32 @ x2) returns x0` | Declare Row in the layout |
 | Compare or search, may stop early | `(a : roArray U8 @ x0 length x2) (b : roArray U8 @ x1 length x2) returns U32 @ x0`. One or two arrays, then scalars. See [Searches that stop early](#searches-that-stop-early) | None. Leave out the `loop` clause |
+| [Element-wise write](#element-by-element) | `(dst : rwArray U8 @ x0 length x2) (src : roArray U8 @ x1 length x2) returns void disjointOrSame dst src` | None |
 | Copy bytes | `(dst : woArray U8 @ x0 length x2) (src : roArray U8 @ x1 length x2) returns ptr dst @ x0 disjoint dst src` | None |
 | Fill bytes | `(dst : woArray U8 @ x0 length x2) (v : U8 @ x1) returns ptr dst @ x0` | None |
 | Add words in place | `(dst : rwArray U32 @ x0 length x2) (src : roArray U32 @ x1 length x2) returns void overlap dst src` | None |
@@ -56,7 +57,7 @@ Run one command at a time per checkout. If Git rewrites a pinned dependency URL 
 | Reduction loop | One literal-initialized accumulator. Empty input must return the seed. Each body path reads one element, advances one element and updates the accumulator. The checker needs proofs for the empty, entry, back and exit paths. |
 | Control flow | The checker decodes every word, including unreachable padding. Branch and fallthrough targets stay inside the declared symbol. A trailing NOP after RET can therefore fail. |
 
-A valid header alone does not guarantee that the instructions are supported. Common gaps include a value kept in a register across a whole loop, such as the constant in a saturating sum, a second conditional branch in a scalar and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For STURB, validation of the descending byte-fill case is pending. Other unscaled stores need separate checks. Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
+A valid header alone does not guarantee that the instructions are supported. Common gaps include a value kept in a register across a whole loop, such as the constant in a saturating sum, a second conditional branch in a scalar and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
 
 ## Read-only arrays of records
 
@@ -252,6 +253,8 @@ certify Demo.copy_words (dst : woArray U32 @ x0 length x2) (src : roArray U32 @ 
 The value goal compares your model with `List.replicate count c`, `xs.map f` or `List.zipWith f a b`, where `f` is the operation that the code applies to one element. With three inputs it is `List.zipWith` over the first array and the zip of the other two. Lists and scalars in the goal have the names from your header. With no input list, the goal binds `count` separately. Otherwise the count is the length of the first input list. `e0`, `e1` and `e2` are elements of the first, second and third argument.
 
 Each relation compares one source with the destination. The two sources may overlap each other. A source may share the destination's base under `disjointOrSame` if the loop reads each original element before writing it. Neither relation allows a partial overlap with the destination.
+
+For a descending byte fill, the generator can record an unscaled byte store with `ByteAccess.recordSturb`. The address must select the current destination element. For example, if the cursor is the destination plus the remaining count, the store uses offset −1. A loop that tests the old count with `B.HI` must compare it with one. Lean validation of this case is pending.
 
 This form excludes vector instructions, 16-bit post-indexed stores, two stores in one visit and values carried from one element to the next.
 
