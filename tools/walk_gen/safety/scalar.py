@@ -278,7 +278,7 @@ def reduction(rows, interface, program):
             arms[taken] = index, len(path.words)
         if set(arms) != {"true", "false"}:
             raise ValueError("expected both outcomes of conditional branch")
-        body = [*initial, f"have agreement := value {args}", f"cases edge : branchTaken {args}"]
+        body = [*initial, f"have agreement := value {args}", f"cases edge : branchTaken {args} with"]
         definitions = []
         for taken in ("false", "true"):
             index, count = arms[taken]
