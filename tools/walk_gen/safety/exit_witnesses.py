@@ -118,17 +118,21 @@ def _cost(plan, n, j):
     return path["skip"] if not n else path["enter"] + min(j, n - 1) * path["back"] + end
 
 
+def _cells(plan, items, data):
+    """Bytes of the arrays of one case, each array in its own part of the data page."""
+    cells = []
+    for k, a in enumerate(plan.search.arrays):
+        for i, item in enumerate(items):
+            cells += [(data + 256 * k + i * a.width + b, item[k] >> (8 * b) & 255)
+                      for b in range(a.width)]
+    return cells
+
+
 def _case(plan, fn, cert, name, items, first, keys, data):
     s = plan.search
     n = len(items)
     lists = [[item[k] for item in items] for k in range(len(s.arrays))]
-    at = [data + 512 * k for k in range(len(s.arrays))]
-    # Elements lie at distinct addresses of one shared page, chosen for this case.
-    cells = []
-    for k, a in enumerate(s.arrays):
-        for i, v in enumerate(lists[k]):
-            cells += [(at[k] + i * a.width + b, v >> (8 * b) & 255) for b in range(a.width)]
-    page = "\n".join(f"  if i = {pos} then {v} else" for pos, v in cells if v)
+    at = [data + 256 * k for k in range(len(s.arrays))]
     regs = "(Vector.replicate 31 0)"
     for k, a in enumerate(s.arrays):
         regs = f"({regs}.setIfInBounds {a.reg} {at[k]})"
@@ -158,20 +162,8 @@ def _case(plan, fn, cert, name, items, first, keys, data):
     scope = f"(dataScope start {values.split('] ')[0] + (']' if len(lists) == 2 else '')})"
     return f"""namespace {name}Case
 
-def page (i : Nat) : BitVec 8 :=
-{page}
-  text i
-
 abbrev args : SynCore.Input := ⟨page, {regs}.setIfInBounds 30 stopPC, 0x2000, false⟩
 abbrev start := @Platform.Linked.state args mapping {fn.pc}#64
-abbrev machine := Platform.Linked.imageEnv page sites stopPC
-
-theorem checked : Platform.Linked.valid mapping page sites stopPC = true := by decide +kernel
-
-theorem loadedHere : Loaded image accessPlan machine :=
-  loaded (Platform.Linked.links (bytes := page) (sites := sites)
-    (pc := site image) (words := listing.words) (count := listing.count) (ret := stopPC)
-    (by decide +kernel))
 
 theorem entered : At machine (site image 0) start :=
   Platform.Linked.initialAt (d := args) (i := {fn.pc}) rfl checked (by decide +kernel)
@@ -189,11 +181,11 @@ def Result {{model : {s.domain}}} (_ : Spec image abi model) : Prop :=
     dst.regs._PC = machine.ret ∧ Done start (model {apply}) dst
 
 theorem concrete_run {{model : {s.domain}}} (h : Spec image abi model) : Result h := by
-  have run := h.2 accessPlan machine start {values} loadedHere (Platform.Linked.safe checked)
+  have proved := h.2 accessPlan machine start {values} loadedHere (Platform.Linked.safe checked)
     (Platform.Linked.det checked) entered input (by decide +kernel) rfl
   have same : steps {' '.join([values, *(f'(key{j} start)' for j in range(len(keys)))])} = {_cost(plan, n, first)} := counted
-  rw [same] at run
-  exact run
+  rw [same] at proved
+  exact proved
 
 theorem witnessed : Result {cert} := concrete_run {cert}
 
@@ -213,7 +205,11 @@ def emit(fn, plan, namespace, layout, *, author_namespace=""):
     data, stop = _locations(sites)
     keys, miss, hit = _examples(plan)
     inputs = {"empty": ([], 0), "early": ([miss, hit, miss], 1), "full": ([miss, miss], 2)}
-    cases = "\n".join(_case(plan, fn, cert, name, *inputs[name], keys, data) for name in KINDS)
+    # One page serves all cases, so the address translation is checked once.
+    place = {name: data + 1024 * j for j, name in enumerate(KINDS)}
+    page = "\n".join(f"  if i = {pos} then {v} else" for name in KINDS
+                     for pos, v in _cells(plan, inputs[name][0], place[name]) if v)
+    cases = "\n".join(_case(plan, fn, cert, name, *inputs[name], keys, place[name]) for name in KINDS)
     return f"""namespace {namespace}.Concrete
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
@@ -226,17 +222,26 @@ set_option maxHeartbeats 2000000
 def part (ws : List (BitVec 32)) (j : Nat) : BitVec 8 :=
   (ws[j/4]?.getD 0).extractLsb' (8 * (j%4)) 8
 
-def text (i : Nat) : BitVec 8 :=
+def page (i : Nat) : BitVec 8 :=
 {chunks}
+{page}
   0
 
 def sites : List Nat := {sites}
 
 def mapping := Platform.Linked.mapping sites {data}
 abbrev stopPC := {stop:#x}#64
+abbrev machine := Platform.Linked.imageEnv page sites stopPC
+
+theorem checked : Platform.Linked.valid mapping page sites stopPC = true := by decide +kernel
 
 namespace {fn.name}
 open _root_.{namespace}.{layout}.{fn.name}
+
+theorem loadedHere : Loaded image accessPlan machine :=
+  loaded (Platform.Linked.links (bytes := page) (sites := sites)
+    (pc := site image) (words := listing.words) (count := listing.count) (ret := stopPC)
+    (by decide +kernel))
 
 {cases}
 end {fn.name}

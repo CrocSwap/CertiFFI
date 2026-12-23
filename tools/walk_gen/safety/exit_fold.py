@@ -287,6 +287,11 @@ def _saved(walk, body):
     return [*lines, "  exact kept j hj high" if body else "  rfl"]
 
 
+def _bounded(text):
+    """Give register bounds directly. The default search would try every hypothesis."""
+    return re.sub(r"((?:\b\w+\.)*\b(?:g|gpr))\[(\d+)\]", r"(\1[\2]'(by decide))", text)
+
+
 def _visit(plan, kind):
     """One path as a theorem on its boundary states."""
     p, s, w = plan.program, plan.search, plan.walks[kind]
@@ -352,15 +357,15 @@ def _visit(plan, kind):
                 fact = f"{fact}.trans (Exit.elem_zero {s.arrays[arr].width} (base{arr} s))"
             ends.append(fact)
         lines += w.lines + _saved(w, body)
-        lines += [f"obtain ⟨v,run,cursor,h,log⟩ := {ns}.body l good det s {s.scope} t {actual} u start snap",
-                  f"exact ⟨v,run,cursor,⟨{w.state}.g,{weak},saved,{','.join(ends)}⟩,log⟩"]
+        lines += [f"obtain ⟨v,ran,cursor,h,log⟩ := {ns}.body l good det s {s.scope} t {actual} u start snap",
+                  f"exact ⟨v,ran,cursor,⟨{w.state}.g,{weak},saved,{','.join(ends)}⟩,log⟩"]
         site = f"(site img {p.skeleton.head})"
         first = f"(site img {path.words[0]})" if path.words else site
         post = f"{first} {site} {pre} (Head s xs {'(i+1)' if body else '0'})"
         contract = f"RecordedContractN plan E {s.scope} {path.cost}"
     head = "\n    ".join(["(l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)",
                           f"(inp : Input s {names})", *args])
-    return f"theorem {kind}Path {head} :\n    {contract}\n      {post} := by\n" + indent("\n".join(lines), "  ") + "\n"
+    return f"theorem {kind}Path {head} :\n    {contract}\n      {post} := by\n" + indent(_bounded("\n".join(lines)), "  ") + "\n"
 
 
 def _bridge(plan, kind):
