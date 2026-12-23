@@ -204,7 +204,7 @@ macro_rules
     let pos ← `(command| noncomputable abbrev $placement := $img)
     let view ← `(command| abbrev $row := $dom)
     let shape ← `(command| abbrev $abi : Nat × List RecordField := ($stride, [$desc,*]))
-    return ⟨mkNullNode (#[pos.raw, view.raw, shape.raw] ++ projections)⟩
+    return mkNullNode (#[pos.raw, view.raw, shape.raw] ++ projections)
 
 scoped macro "certify" fn:ident "(" _rows:ident ":" &"roArray" row:ident "@"
     input:ident &"length" len:ident ")" "(" _key:ident ":" &"U32" "@" sel:ident ")"
