@@ -11,7 +11,7 @@ import re
 import subprocess
 import time
 
-from . import certification, typed_spec, write_spec
+from . import certification, exit_spec, typed_spec, write_spec
 from .compose import Gap
 from ..encodings import require
 
@@ -26,10 +26,42 @@ def write_json(path, data):
     path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
 
 
+def contract(text):
+    """Name the array contract of a header, or None for the scalar and prefix forms."""
+    return "search" if exit_spec.matches(text) else write_spec.form(text)
+
+
+def search_tactic(layout, name, search, model):
+    """Compare two list functions directly, then one element at a time."""
+    ex = "CertiFFI.Card.Entry.CallSafety.Exit"
+    two = len(search.arrays) == 2
+    step = f"{model}, {ex}.first{'2' if two else ''}, List.findIdx_cons"
+    lists = " ".join(a.name for a in search.arrays) + (" same" if two else "")
+    whole = (f"{model}, List.findIdx?_eq_guard_findIdx_lt, List.idxOf, Option.guard, "
+             "BitVec.add_comm, BitVec.xor_comm")
+    return f"""
+    by
+      first
+      | rfl
+      | (refine {ex}.induct{'2' if two else ''} ?_ ?_ {lists}
+         · first | rfl | simp [{model}]
+         · intros
+           first
+           | (simp_all [{step}]; done)
+           | (simp_all [{step}] <;> grind)
+           | (simp_all [{step}] <;> split <;> simp_all <;> grind))
+      | (simp [{whole}]; done)
+      | (simp [{whole}] <;> grind)
+      | simp [{whole}]
+"""
+
+
 def author(text, ns, attempt):
     """Keep the author's text intact between imports and the pass-one tactic."""
-    kind = write_spec.form(text)
-    if kind:
+    kind = contract(text)
+    if kind == "search":
+        layout, interfaces = exit_spec.interfaces(text)
+    elif kind:
         layout, interfaces = write_spec.interfaces(text, kind)
     else:
         layout, interfaces = typed_spec.interfaces(text, strict=True)
@@ -48,6 +80,8 @@ def author(text, ns, attempt):
     if attempt == 1:
         match = re.search(r"\bmodels\s+([A-Za-z_][A-Za-z_0-9.]*)$", masked)
         require(match, "pass 1 ends at models NAME without by")
+        if kind == "search":
+            return rendered + search_tactic(layout, name, interfaces[name], match[1]), layout, name, arr
         rules = match[1] + ", List.foldl_append, BitVec.xor_comm, BitVec.add_comm, BitVec.mul_comm"
         if kind == "overlap":
             store = "CertiFFI.Card.Entry.CallSafety.StoreLoop"
@@ -134,13 +168,15 @@ def summary(report):
         grant = (" The array must be readable, aligned to its element size and bounded "
                  "as declared, with exclusive end at most 2^55.") if array else ""
         example = "empty and singleton arrays" if array else "one scalar input"
-        if report["abi"] in ("byte", "overlap", "fixed"):
+        if report["abi"] in ("byte", "overlap", "fixed", "search"):
             example, grant = {
                 "byte": ("empty and singleton arrays", "a writable destination and, for copy, "
                          "a disjoint readable source of equal length"),
                 "overlap": ("empty, singleton and overlapping arrays", "a read/write destination "
                             "and readable source with equal word counts and live reads on overlap"),
                 "fixed": ("one four-word update", "four initialized read/write words"),
+                "search": ("empty input, an early exit and a full scan", "one or two readable "
+                           "arrays of the declared length"),
             }[report["abi"]]
             grant = f" The entry requires {grant}, with the alignment and bounds in the input contract."
         return (f"PASS  {theorem}\n"
@@ -201,7 +237,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         result["author_lines"] = len(text.splitlines())
         result["stage"] = "declaration"
         source, layout, name, arr = author(text, ns, attempt)
-        kind = write_spec.form(text)
+        kind = contract(text)
         result.update(symbol=name, layout=layout, abi=kind or ("array" if arr else "scalar"))
 
         def put(module, data):
@@ -242,7 +278,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
             build(module)
         probe("certificate", "Author", [f"{layout}.{name}.certified"])
         build("Gen.Witnesses")
-        kinds = {"fixed": ("fixed",), "overlap": ("empty", "one", "overlap")}.get(
+        kinds = {"fixed": ("fixed",), "overlap": ("empty", "one", "overlap"),
+                 "search": ("empty", "early", "full")}.get(
             kind, ("empty", "one") if arr else ("scalar",))
         probe("concrete", "Gen.Witnesses",
               [f"{ns}.Concrete.{name}.{k}Case.witnessed" for k in kinds])

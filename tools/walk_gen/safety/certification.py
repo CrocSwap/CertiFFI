@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Assemble checked instruction paths for symbols declared in a Lean source."""
-from . import array_fold, linked, scalar, typed_spec, witnesses, write_spec
+from . import array_fold, exit_spec, linked, scalar, typed_spec, witnesses, write_spec
 from .compose import Gap, compose, scalar_imports
 
 
@@ -83,6 +83,9 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
     if kind := write_spec.form(source):
         return _generate_written(elf, source, namespace, author_module=author_module,
                                  author_namespace=author_namespace, form=kind)
+    if exit_spec.matches(source):
+        return _generate_search(elf, source, namespace, author_module=author_module,
+                                author_namespace=author_namespace)
     layout, interfaces = typed_spec.interfaces(source, strict=True)
     functions = linked.load_image(elf, interfaces)
     programs = {name: plan(fn, interfaces[name]) for name, fn in functions.items()}
@@ -169,6 +172,36 @@ import {author_module}
 
 noncomputable section
 {proof.rstrip()}
+end
+"""
+    return {"Paths": paths, "Image": image, "Witnesses": client}
+
+
+def _generate_search(elf, source, namespace, *, author_module, author_namespace=""):
+    """A loop over one or two read-only arrays that may leave at the first match."""
+    from . import exit_fold, exit_witnesses
+    layout, interfaces = exit_spec.interfaces(source)
+    functions = linked.load_image(elf, interfaces)
+    (name, search), = interfaces.items()
+    fn = functions[name]
+    program = compose(fn.rows, inputs=search.inputs)
+    plan = exit_fold.analyze(program, search)
+    paths = _paths(namespace, layout, functions, {name: program}, finish=True)
+    imports = [namespace + ".Gen.Paths",
+               *("CertiFFI.Card.Entry.CallSafety." + n for n in
+                 ("LoopExit", "LoopExitValue", "ExitCertify"))]
+    image = module(imports, section(f"{namespace}.{layout}.{name}", exit_fold.emit_reduction(plan)))
+    if author_module is None:
+        return {"Paths": paths, "Image": image}
+    for part in author_module.split("."):
+        linked._ident(part)
+    body = exit_witnesses.emit(fn, plan, namespace, layout, author_namespace=author_namespace)
+    client = f"""/- SPDX-License-Identifier: Apache-2.0 -/
+import CertiFFI.Card.Entry.CallSafety.PlatformEntry
+import {author_module}
+
+noncomputable section
+{body.rstrip()}
 end
 """
     return {"Paths": paths, "Image": image, "Witnesses": client}
