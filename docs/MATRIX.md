@@ -373,7 +373,7 @@ certify Demo.copy_words (dst : woArray U32 @ x0 length x2) (src : roArray U32 @ 
   models copyWords
 ```
 
-The value goal compares your model with `List.replicate count c`, `xs.map f` or `List.zipWith f a b`, where `f` is the operation that the code applies to one element. With three inputs it is `List.zipWith` over the first array and the zip of the other two. Lists and scalars in the goal have the names from your header. With no input list, the goal binds `count` separately. Otherwise the count is the length of the first input list. `e0`, `e1` and `e2` are elements of the first, second and third argument.
+The value goal compares your model with `List.replicate count c`, `xs.map f` or `List.zipWith f a b`, where `f` is the operation that the code applies to one element. With three inputs it is `List.zipWith` over the first array and the zip of the other two. For each pair `p` in that zip, use `p.fst` for the second input and `p.snd` for the third. The checker rejects numeric projections such as `p.1` and `p.2` in a model. Lists and scalars in the goal have the names from your header. With no input list, the goal binds `count` separately. Otherwise the count is the length of the first input list. `e0`, `e1` and `e2` are elements of the first, second and third argument.
 
 Each relation compares one source with the destination. The two sources may overlap each other. A source may share the destination's base under `disjointOrSame` if the loop reads each original element before writing it. Neither relation allows a partial overlap with the destination.
 
