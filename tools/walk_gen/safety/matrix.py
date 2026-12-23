@@ -382,8 +382,9 @@ def _summary(report):
                 "that EL0 cannot read and that share no 4 KiB page with memory it can write, physical "
                 "addresses of fewer than 56 bits, no pending interrupt, X30 below 2^55 and BTYPE = 0, "
                 "as after a direct call. A call through a function pointer or a dynamic-linking (PLT) stub "
-                "is outside this guarantee. No page that the program can read or write, anywhere in the "
-                "process, may be device memory, even if the function does not use it. " + SETUP + grant +
+                "is outside this guarantee. No device memory may be mapped anywhere in the program's "
+                "address range, even if the program has no permission to access it or the function does "
+                "not use it. " + SETUP + grant +
                 f"\nConcrete witnesses checked for {example}.")
     if status == "command_failed":
         if stage == "Author":
