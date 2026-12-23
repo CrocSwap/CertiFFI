@@ -12,10 +12,11 @@ import re
 import subprocess
 import time
 
-from . import (certification, exit_spec, linked, local_dispatch, map_spec, map_witnesses, record_spec,
-               table_spec, typed_spec, value_loop, value_trace, write_spec)
+from . import (certification, exit_spec, linked, map_spec, map_witnesses, record_spec, table_spec,
+               typed_spec, value_loop, value_trace, write_spec)
 from .certification import form
 from .compose import Gap
+from .local_dispatch import witness_kinds
 from ..encodings import require
 
 CERTIFY = "CertiFFI.Card.Entry.CallSafety.Certify"
@@ -555,7 +556,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         elif kind == "map":
             kinds = map_witnesses.kinds(interfaces[name])
         elif kind is None and not arr:
-            kinds = local_dispatch.witness_kinds(linked.load_image(elf, [name])[name].rows, interfaces[name])
+            kinds = witness_kinds(linked.load_image(elf, [name])[name].rows, interfaces[name])
             result["witnesses"] = len(kinds)
         shape = json.dumps(declared_shape(interfaces[name]))
         accepted = ask("acceptance", "accept", ns, layout, name, reading["model"], shape,
