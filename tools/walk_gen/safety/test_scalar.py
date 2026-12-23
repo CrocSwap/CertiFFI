@@ -171,7 +171,7 @@ class ScalarTest(unittest.TestCase):
                 (0xca422420, "a ^^^ (b >>> (9 : Nat))"),
                 (0x8b400400, "x + (x >>> (1 : Nat))"),
                 (0x8a000400, "x &&& (x <<< (1 : Nat))"),
-                (0x0b000000, "BitVec.setWidth 64 ((WordResult.low x) + (WordResult.low x))")):
+                (0x0b000000, "BitVec.setWidth 64 ((BitVec.setWidth 32 x) + (BitVec.setWidth 32 x))")):
             with self.subTest(word=hex(word)):
                 row, = listing(word)
                 expr, _ = operation(4, row, "state.g", {0: "x", 1: "a", 2: "b"})
@@ -190,8 +190,8 @@ class ScalarTest(unittest.TestCase):
         for word, expected in (
                 (0x1b007c00, "BitVec.setWidth 64"),
                 (0x9b028c20, "(BitVec.toNat c : Int) - (BitVec.toNat a : Int) * (BitVec.toNat b : Int)"),
-                (0x9b220c20, "(BitVec.toInt (WordResult.low a))"),
-                (0x9ba20c20, "(BitVec.toNat (WordResult.low b) : Int)"),
+                (0x9b220c20, "(BitVec.toInt (BitVec.setWidth 32 a))"),
+                (0x9ba20c20, "(BitVec.toNat (BitVec.setWidth 32 b) : Int)"),
                 (0x9bc27c20, "127 64")):
             with self.subTest(word=hex(word)):
                 row, = listing(word)

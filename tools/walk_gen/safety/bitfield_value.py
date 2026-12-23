@@ -12,7 +12,7 @@ def _shift(g, f, ctor, src):
     bits = 64 if sf else 32
     left = s != bits - 1
     shift = bits - r if left else r
-    value = src if sf else f"(WordResult.low {src})"
+    value = src if sf else f"(BitVec.setWidth 32 {src})"
     if shift:
         value = f"({value} {'<<<' if left else '>>>'} ({shift} : Nat))"
     if not sf:
@@ -25,6 +25,80 @@ def _shift(g, f, ctor, src):
     proof = (f"congrArg (BitVec.setWidth 64) (Scalar.shiftAlias {args} (by decide) "
              f"{rotation} (by apply BitVec.eq_of_toNat_eq; decide +kernel))")
     return value, proof
+
+
+def _narrow(sf, value):
+    return value if sf else f"(BitVec.setWidth 32 {value})"
+
+
+def _wide(sf, value):
+    return value if sf else f"BitVec.setWidth 64 ({value})"
+
+
+def _field(tag, f, ctor, g, read):
+    sf, _, r, s, rn, rd = f
+    width = 64 if sf else 32
+    # The low mask wraps modulo the operand width. The rotated mask may
+    # also retain bits above it, so validate their intersection in Lean.
+    ones = (1 << (s + 1)) - 1
+    top = (1 << ((s - r) % width + 1)) - 1
+    mask = ((ones >> r) | (ones << (width - r))) & top
+    masks = f"((Bitfield.masks ({ctor} : MaskImmediate.Fields)).get (by decide +kernel))"
+    args = (f"(KitL1.operandG {width} {rn} {g}) (KitL1.operandG {width} {rd} {g}) "
+            f"{masks}.1 {masks}.2 {r} {s} (by decide)")
+    check = "(by apply BitVec.eq_of_toNat_eq; decide +kernel)"
+    args += f" {mask}#{width}"
+    source = _narrow(sf, read(rn))
+    rotated = f"(BitVec.rotateRight {source} {r})"
+    term = f"{rotated} &&& {mask}#{width}"
+    if tag == "bfm":
+        rule = "insertField"
+        term = f"({_narrow(sf, read(rd))} &&& ~~~{mask}#{width}) ||| ({term})"
+    elif tag == "sbfm":
+        rule = "signedField"
+        sign = "IsaWitness.ModelIface.KitBitfieldM.signRep64" if sf else "Scalar.signWord"
+        args += f" {top}#{width} {check} {check} ({sign} _ _ (by decide))"
+        term = f"(if BitVec.getLsbD {source} {s} then ~~~{top}#{width} else 0#{width}) ||| ({term})"
+    else:
+        rule = "unsignedField"
+    if tag != "sbfm":
+        args += f" {check}"
+    return _wide(sf, term), f"congrArg (BitVec.setWidth 64) (Scalar.{rule} {args})"
+
+
+def _extract(f, ctor, g, read):
+    sf, _, rm, r, rn, _ = f
+    width = 64 if sf else 32
+    a, b = _narrow(sf, read(rn)), _narrow(sf, read(rm))
+    op = f"(Extract.Extr.operands {ctor})"
+    if rn != rm:
+        return _wide(sf, f"BitVec.extractLsb' {r} {width} ({a} ++ {b})"), f"Scalar.extractStep {g} {op}"
+    raw = f"(KitL1.rd{width}G {rn} {g})"
+    proof = f"Scalar.extractRotate {raw} {r} (by decide)"
+    if not sf:
+        proof = f"congrArg (BitVec.setWidth 64) ({proof})"
+    # Keep the step on the left so callers can rewrite the register projections.
+    return _wide(sf, f"BitVec.rotateRight {a} {r}"), f"(Scalar.extractStep {g} {op}).trans ({proof})"
+
+
+def _variable(tag, f, ctor, g, read):
+    sf, rm, rn, _ = f
+    width = 64 if sf else 32
+    kind = tag[:3]
+    x = _narrow(sf, read(rn))
+    count = f"(BitVec.toNat {_narrow(sf, read(rm))} % {width})"
+    term = {"lsl": f"{x} <<< {count}", "lsr": f"{x} >>> {count}",
+            "asr": f"BitVec.sshiftRight {x} {count}",
+            "ror": f"BitVec.rotateRight {x} {count}"}[kind]
+    op = f"(VariableShift.{tag.capitalize()}.operands {ctor})"
+    step = f"Scalar.variableStep {g} .ShiftType_{kind.upper()} {op}"
+    proof = (f"Scalar.{kind}Value (KitL1.rd{width}G {rn} {g}) "
+             f"((KitL1.rd{width}G {rm} {g}).toNat % {width})")
+    if kind == "ror":
+        proof += " (Nat.mod_lt _ (by decide))"
+    if not sf:
+        proof = f"congrArg (BitVec.setWidth 64) ({proof})"
+    return _wide(sf, term), f"({step}).trans ({proof})"
 
 
 def operation(i, row, g, values):
@@ -41,16 +115,9 @@ def operation(i, row, g, values):
     if tag == "ubfm" and (f[3] == (63 if f[0] else 31) or f[3] + 1 == f[2]):
         return _shift(g, f, ctor, read(f[4]))
     if tag in FIELDS:
-        extend = "true" if tag == "sbfm" else "false"
-        clear = "false" if tag == "bfm" else "true"
-        args = f"{extend} {clear} {ctor} (by decide +kernel)"
-        dst = read(f[-1]) if tag == "bfm" else "0#64"
-        return (f"Scalar.fieldValue {args} {dst} {read(f[-2])}",
-                f"Scalar.fieldStep {g} {args}")
+        return _field(tag, f, ctor, g, read)
     if tag == "extr":
-        op = f"(Extract.Extr.operands {ctor})"
-        return (f"Scalar.extractValue {op} {read(f[4])} {read(f[2])}",
-                f"Scalar.extractStep {g} {op}")
+        return _extract(f, ctor, g, read)
     if tag == "rbit":
         src = read(f[1])
         op = f"(Reversal.Rbit.operands {ctor})"
@@ -59,7 +126,7 @@ def operation(i, row, g, values):
         def reverse(v):
             if f[0]:
                 return f"BitVec.reverse {v}"
-            return f"BitVec.setWidth 64 (BitVec.reverse (WordResult.low {v}))"
+            return f"BitVec.setWidth 64 (BitVec.reverse (BitVec.setWidth 32 {v}))"
 
         raw = reverse("0#64" if f[1] == 31 else f"{g}[{f[1]}]")
         return reverse(src), f"(show {machine} = {raw} by rfl)"
@@ -67,8 +134,5 @@ def operation(i, row, g, values):
         return (f"Scalar.reverseValue {wide} {read(f[2])}",
                 f"Scalar.reverseStep {g} {wide} {f[2]}")
     if tag in SHIFTS:
-        kind = ".ShiftType_" + tag[:3].upper()
-        op = f"(VariableShift.{tag.capitalize()}.operands {ctor})"
-        return (f"Scalar.variableValue {kind} {wide} {read(f[2])} {read(f[1])}",
-                f"Scalar.variableStep {g} {kind} {op}")
+        return _variable(tag, f, ctor, g, read)
     raise Gap(i, tag, "model", "not a bitfield, extract, reversal or variable shift")

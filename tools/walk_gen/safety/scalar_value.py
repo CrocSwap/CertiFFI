@@ -18,7 +18,7 @@ def mask_value(sf, n, r, s):
 def _read(values, r, sf):
     if r == 31:
         return "0#64" if sf else "0#32"
-    return values[r] if sf else f"(WordResult.low {values[r]})"
+    return values[r] if sf else f"(BitVec.setWidth 32 {values[r]})"
 
 
 def _extend(sf, term):
