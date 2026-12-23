@@ -70,6 +70,16 @@ class SearchTests(unittest.TestCase):
         self.assertTrue(plan(headed(), search()).headed)
         self.assertFalse(plan(countdown(), search()).headed)
 
+    def test_select_after_search_exit(self):
+        for tag, inc, inv in (("csel", "false", "false"), ("csinc", "true", "false"),
+                              ("csinv", "false", "true"), ("csneg", "true", "true")):
+            with self.subTest(tag=tag):
+                ops = indexed()
+                ops[11] = (tag, 0, 5, NE, 4, 0)
+                reduction = emit_reduction(plan(ops, search()))
+                self.assertIn(f"Exit.pickW {inc} {inv} 1#4", reduction)
+                self.assertIn("if (x != y) then (BitVec.setWidth 32 x) else", goal(ops, search()))
+
     def test_renamed_registers(self):
         for make, extra in ((countdown, dict(x=12, y=11)), (indexed, dict(i=9, x=12, y=11)),
                             (headed, dict(x=12, y=11))):

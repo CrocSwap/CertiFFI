@@ -41,6 +41,15 @@ class SearchForms(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "writeback overlap"):
             listing(("ldrhPost", 2, 8, 8))
 
+    def test_extended_flag_proof_agrees_with_instruction(self):
+        for sf in (0, 1):
+            for tag, sub in (("addsExtend", "false"), ("subsExtend", "true")):
+                row, = listing((tag, sf, 2, 2, 0, 1, 31))
+                value, proof = flag_value.nzcv(0, row, "g", {1: "a", 2: "b"}, flags=None)
+                self.assertIn(f"FlagValue.arithmetic {sub}", value)
+                self.assertIn(f"change FlagValue.arithmetic {sub}", proof)
+                self.assertIn(f"extendedValue {sub}", proof)
+
     def test_flags(self):
         for sf in (0, 1):
             for kind in range(4):
