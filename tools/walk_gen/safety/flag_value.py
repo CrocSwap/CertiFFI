@@ -2,6 +2,7 @@
 """Operand reductions for arithmetic and selects reading concrete NZCV."""
 from ..emit_block import _fields_ctor
 from .compose import Gap
+from . import scalar_value as sv
 
 
 _SELECT = {"csel": ("false", "false"), "csinc": ("true", "false"),
@@ -38,13 +39,94 @@ def _reduce(i, row, g, values, flags, sp, pc, component):
     raise Gap(i, t, "model", "expected carry or conditional select")
 
 
+_ARITH = {"addsImm", "subsImm", "addsShift", "subsShift"}
+_PRODUCERS = _ARITH | {"andsImm", "andsShift", "subsExtend"}
+
+
+def condition(cond, flags):
+    """Test the encoded condition, including the inverted encoding of aliases."""
+    if not flags or not isinstance(cond, int) or not 0 <= cond < 16:
+        raise ValueError("expected a 4-bit condition and concrete NZCV")
+    return f"condHolds {cond}#4 {flags}"
+
+
 def operation(i, row, g, values, *, flags, sp="s.regs.SP_EL0", pc=None):
-    """Reduce the destination register. The caller binds each operand and flags."""
+    """Reduce the destination register using the same operands as nzcv."""
+    if row.tag in _ARITH:
+        return sv.arithmetic(row, g, values, pc or f"(site img {i})", sp)
+    if row.tag == "subsExtend":
+        return sv.extended(row, g, values, sp)
+    if row.tag == "andsImm":
+        return sv.logical_immediate(row, g, values)
+    if row.tag == "andsShift":
+        return sv.logical_shift(row, g, values)
     return _reduce(i, row, g, values, flags, sp, pc, 1)
 
 
+def _left(v, rn, sf, sp):
+    if rn == 31:
+        return sp if sf else f"(BitVec.setWidth 32 {sp})"
+    return sv._read(v, rn, sf)
+
+
 def nzcv(i, row, g, values, *, flags, sp="s.regs.SP_EL0", pc=None):
-    """Reduce the updated flags for the two carry operations that set them."""
-    if row.tag not in ("adcs", "sbcs"):
-        raise Gap(i, row.tag, "model", "expected a carry operation writing NZCV")
-    return _reduce(i, row, g, values, flags, sp, pc, 2)
+    """Return the flags before widening a W result or discarding a ZR write."""
+    t, f = row.tag, row.fields
+    if t in ("adcs", "sbcs"):
+        return _reduce(i, row, g, values, flags, sp, pc, 2)
+    if t not in _PRODUCERS:
+        raise Gap(i, t, "model", "expected an operation writing NZCV")
+    sf = f[0]
+    width = 64 if sf else 32
+    sub = "true" if t.startswith("sub") else "false"
+    ctor = sv._fields(f)
+    if t == "andsImm":
+        _, n, r, s, rn, _ = f
+        mask = f"{sv.mask_value(sf, n, r, s)}#{width}"
+        operand = f"((LogicalImm.masks ({ctor} : MaskImmediate.Fields)).get (by decide +kernel)).1"
+        machine = f"LogicalImm.flags (KitL1.logicalImmG .LogicalOp_AND {rn} {operand} {g})"
+
+        def expr(v):
+            return f"FlagValue.logical ({sv._read(v, rn, sf)} &&& {mask})"
+
+        proof = (f"rw [show Eq (α := BitVec {width}) {operand} {mask} by "
+                 "apply BitVec.eq_of_toNat_eq; decide +kernel] <;> rfl")
+        return sv._equation(g, machine, expr, values, [rn], proof)
+    if t.endswith("Imm"):
+        _, _, rn, imm, sh = f
+        pc = pc or f"(site img {i})"
+        machine = f"(KitL1.addSubImmU {sub} {ctor} (snapRegs {pc} {g} {sp} 0#4)).2"
+
+        def expr(v):
+            return f"FlagValue.arithmetic {sub} {_left(v, rn, sf, sp)} {imm << (12*sh)}#{width}"
+
+        return sv._equation(g, machine, expr, values, [rn])
+    if t == "subsExtend":
+        _, rm, option, shift, rn, _ = f
+        machine = f"(extendedValue true (AddSubExtend.Subs.operands {ctor}) {g} {sp}).2"
+
+        def expr(v):
+            rhs = f"(AddSubExtend.regValue (AddSubExtend.kind {option}) {shift} {sv._read(v, rm, sf)})"
+            return f"FlagValue.arithmetic true {_left(v, rn, sf, sp)} {rhs}"
+
+        return sv._equation(g, machine, expr, values, [rn, rm])
+
+    _, kind, rm, amount, rn, _ = f
+    if t == "andsShift":
+        machine = (f"(LogicalShift.result .LogicalOp_AND false "
+                   f"(LogicalShift.Ands.operands {ctor}) (KitL1.onGpr {g})).2")
+    else:
+        machine = f"(AddSubShift.result true {sub} {ctor} (KitL1.onGpr {g})).2"
+
+    def expr(v, explicit=False):
+        left = sv._read(v, rn, sf)
+        right = sv._shift(sv._read(v, rm, sf), kind, amount, explicit=explicit)
+        if t == "andsShift":
+            return f"FlagValue.logical ({left} &&& {right})"
+        return f"FlagValue.arithmetic {sub} {left} {right}"
+
+    proof = "rfl"
+    if not amount and kind < 3:
+        raw = expr({r: f"{g}[{r}]" for r in (rn, rm)}, True)
+        proof = f"change {raw} = _; rw [BitVec.{sv._ZERO[kind]}]"
+    return sv._equation(g, machine, expr, values, [rn, rm], proof)

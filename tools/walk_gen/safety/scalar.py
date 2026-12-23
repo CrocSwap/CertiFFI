@@ -75,15 +75,20 @@ def _read(k, reg, last, inputs):
     return f"by simp (disch := decide +kernel) only [{rules}]"
 
 
+def _flags(k):
+    return f"((path0.after{k-1} img (initial s)).fl.getD 0#4)"
+
+
 def _reduce(program, interface):
     steps = [step for block in program.blocks for step in block.steps]
     inputs = interface.scalar_inputs
     values, last = dict(inputs), {}
+    producer = None
     model, proof = [], []
     for step in steps[:-1]:
         i, row = step.word, program.rows[step.word]
-        if step.access or step.flags_in or len(step.writes) != 1:
-            raise Gap(i, step.tag, "model", "expected a single register result")
+        if step.access or not (len(step.writes) == 1 or (not step.writes and step.flags_out)):
+            raise Gap(i, step.tag, "model", "expected a register or NZCV result")
         if row.tag in ("adr", "adrp") or (
                 row.tag in ("addImm", "subImm", "addsImm", "subsImm") and row.fields[2] == 31
                 or row.tag in ("addExtend", "subsExtend") and row.fields[4] == 31):
@@ -91,32 +96,67 @@ def _reduce(program, interface):
         missing = step.reads - values.keys()
         if missing:
             raise Gap(i, step.tag, "model", f"undeclared operands {sorted(missing)}")
-        rd, = step.writes
-        expr, lemma = operation(i, row, _g(i), values)
-        model.append(f"let v{i} : BitVec 64 := {expr}")
-        proof.append(model[-1])
+        if step.flags_in and producer is None:
+            raise Gap(i, step.tag, "model", "missing incoming NZCV")
+        flags = f"f{producer}" if step.flags_in else None
+        raw_flags = _flags(i) if step.flags_in else None
+        raw_values = {r: f"{_g(i)}[{r}]" for r in step.reads}
+        arguments = []
         for reg in sorted(step.reads):
-            proof.append(f"have arg{i}_{reg} : {_g(i)}[{reg}] = {values[reg]} := "
-                         f"{_read(i, reg, last, inputs)}")
-        proof.append(f"have write{i} : {_g(i+1)} = {_g(i)}.setIfInBounds {rd} v{i} := by")
-        proof.append(f"  have h := {lemma}")
-        raw, _ = operation(i, row, _g(i), {r: f"{_g(i)}[{r}]" for r in step.reads})
-        proof.append(f"  change _ = {raw} at h")
-        for reg in sorted(step.reads):
-            proof.append(f"  rw [arg{i}_{reg}] at h")
-        proof.append(f"  exact congrArg (fun z => {_g(i)}.setIfInBounds {rd} z) h")
-        values[rd], last[rd] = f"v{i}", i
+            arguments.append(f"have arg{i}_{reg} : {_g(i)}[{reg}] = {values[reg]} := {_read(i, reg, last, inputs)}")
+        if step.flags_in:
+            arguments.append(f"have incoming{i} : {raw_flags} = {flags} := flags{producer}")
+
+        # Both outputs read the same pre-state, even for ADCS writing a source.
+        bindings = {}
+
+        def output(reduce, dest, name, width, target):
+            expr, _ = reduce(i, row, _g(i), values, flags=flags)
+            raw, lemma = reduce(i, row, _g(i), raw_values, flags=raw_flags)
+            bindings[dest] = f"let {name} : BitVec {width} := {expr}"
+            proof.append(bindings[dest])
+            if len(bindings) == 1:
+                proof.extend(arguments)
+            proof.append(f"have {target} := by")
+            proof.append(f"  have h := {lemma}")
+            proof.append(f"  change _ = {raw} at h")
+            for reg in sorted(step.reads):
+                proof.append(f"  rw [arg{i}_{reg}] at h")
+            if step.flags_in:
+                term, _ = reduce(i, row, _g(i), values, flags="fl")
+                proof.append(f"  have hv := h.trans (congrArg (fun fl => {term}) incoming{i})")
+            value = "hv" if step.flags_in else "h"
+            if dest == "NZCV":
+                proof.append(f"  exact {value}")
+            else:
+                proof.append(f"  exact congrArg (fun z => {_g(i)}.setIfInBounds {dest} z) {value}")
+
+        if step.flags_out:
+            output(flag_value.nzcv, "NZCV", f"f{i}", 4, f"flags{i} : {_flags(i+1)} = f{i}")
+        if step.writes:
+            rd, = step.writes
+            output(operation, rd, f"v{i}", 64,
+                   f"write{i} : {_g(i+1)} = {_g(i)}.setIfInBounds {rd} v{i}")
+            values[rd], last[rd] = f"v{i}", i
+        else:
+            proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := "
+                         f"Vector.setIfInBounds_eq_of_size_le (i := 31) (by decide)")
+        if step.flags_out:
+            producer = i
+        model.append(bindings)
     result = interface.result
     if result not in values:
         raise Gap(len(steps)-1, "ret", "model", "undeclared result register")
-    # Only the model can omit dead writes. Every step remains in the proof.
+    # Kill simultaneous outputs before adding their shared inputs. The proof keeps dead writes.
     needed = {result}
     live = []
-    for step, binding in reversed(list(zip(steps[:-1], model))):
-        if needed & step.writes:
-            live.append(binding)
-            needed.difference_update(step.writes)
+    for step, bindings in reversed(list(zip(steps[:-1], model))):
+        if needed & bindings.keys():
+            live.extend(line for dest, line in bindings.items() if dest in needed)
+            needed.difference_update(bindings)
             needed.update(step.reads)
+            if step.flags_in:
+                needed.add("NZCV")
     model = [*reversed(live), values[result]]
     proof.append(f"have answer : {_g(len(steps)-1)}[{result}] = {values[result]} := "
                  f"{_read(len(steps)-1, result, last, inputs)}")

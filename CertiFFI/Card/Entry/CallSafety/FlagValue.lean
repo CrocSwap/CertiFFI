@@ -1,5 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Walk.OpStepScalar
+public import CertiFFI.Card.Walk.Counter
 public import CertiFFI.Card.Walk.WordResult
 public import CertiFFI.Card.Rules.Release.Export.KitL1Bits
 
@@ -10,6 +12,51 @@ open CertiFFI.Card.Walk CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 set_option autoImplicit false
+
+/-- NZCV is computed at the instruction width, before zero extension to Xd. -/
+def arithmetic {w : Nat} (sub : Bool) (a b : BitVec w) : BitVec 4 :=
+  (ArmFull.Functions.AddWithCarry a (AddSubImm.opnd2 sub b) (AddSubImm.cin sub)).2
+
+def logical {w : Nat} (a : BitVec w) : BitVec 4 := LogicalImm.flags a
+
+theorem eq32 (a b : BitVec 32) :
+    condHolds 0#4 (arithmetic true a b) = (a == b) := by
+  change (Sail.BitVec.extractLsb (ArmFull.Functions.AddWithCarry a (~~~b) 1#1).2 2 2 == 1#1) = _
+  rw [Counter.sub32]
+  cases (a == b) <;> rfl
+
+theorem eq64 (a b : BitVec 64) :
+    condHolds 0#4 (arithmetic true a b) = (a == b) := by
+  change (Sail.BitVec.extractLsb (ArmFull.Functions.AddWithCarry a (~~~b) 1#1).2 2 2 == 1#1) = _
+  rw [Counter.sub64]
+  cases (a == b) <;> rfl
+
+theorem ne (fl : BitVec 4) : condHolds 1#4 fl = !condHolds 0#4 fl := by rfl
+
+private theorem carryBit (n z c v : BitVec 1) :
+    condHolds 2#4 (n +++ z +++ c +++ v) = (c == 1#1) := by
+  change ((n +++ z +++ c +++ v).extractLsb' 1 1 == 1#1) = _
+  rw [BitVec.extractLsb'_append_eq_of_le (by decide), BitVec.extractLsb'_append_eq_right]
+
+theorem hs64 (a b : BitVec 64) :
+    condHolds 2#4 (arithmetic true a b) = decide (b.toNat ≤ a.toNat) := by
+  rw [arithmetic, KitL1.sub64_flags, carryBit]
+  cases decide (b.toNat ≤ a.toNat) <;> rfl
+
+theorem hs32 (a b : BitVec 32) :
+    condHolds 2#4 (arithmetic true a b) = decide (b.toNat ≤ a.toNat) := by
+  change condHolds 2#4 (ArmFull.Functions.AddWithCarry a (~~~b) 1#1).2 = _
+  rw [KitL1.awc32_flags, carryBit]
+  have diff : a + ~~~b + (1#1).setWidth 32 = a - b := by bv_omega
+  rw [diff, BitVec.toNat_not]
+  simp only [BitVec.toNat_sub, BitVec.toNat_ofNat]
+  split <;> simp <;> omega
+
+theorem hi (fl : BitVec 4) :
+    condHolds 8#4 fl = (condHolds 2#4 fl && !condHolds 0#4 fl) := by
+  revert fl
+  decide +kernel
+
 
 def operand (g : Vector (BitVec 64) 31) (r : BitVec 5) : BitVec 64 :=
   if h : r.toNat < 31 then g[r.toNat] else 0
@@ -61,6 +108,61 @@ theorem select_eq (g : Vector (BitVec 64) 31) (pc sp : BitVec 64)
   have cond : KitL1.holdsU x.condition (snapRegs pc g sp fl) = condHolds x.condition fl := rfl
   rw [KitL1.selectU_val, regs, cond]
   simp only [choose, readX, readW]
+
+theorem selectX (inc : Bool) (cond fl : BitVec 4) (a b : BitVec 64) :
+    choose true inc false cond fl a b =
+      if condHolds cond fl then a else if inc then b + 1 else b := by
+  cases inc <;> rfl
+
+theorem selectW (inc : Bool) (cond fl : BitVec 4) (a b : BitVec 64) :
+    choose false inc false cond fl a b =
+      BitVec.setWidth 64 (if condHolds cond fl then WordResult.low a
+        else if inc then WordResult.low b + 1 else WordResult.low b) := by
+  cases inc <;> rfl
+
+theorem ls (fl : BitVec 4) : condHolds 9#4 fl = !condHolds 8#4 fl := by rfl
+
+private theorem unsignedGT {w : Nat} (a b : BitVec w) :
+    (decide (b.toNat ≤ a.toNat) && !(a == b)) = decide (b < a) := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', beq_eq_false_iff_ne,
+    BitVec.lt_def, Ne, ← BitVec.toNat_inj]
+  omega
+
+theorem hi32 (a b : BitVec 32) :
+    condHolds 8#4 (arithmetic true a b) = decide (b < a) := by
+  rw [hi, hs32, eq32, unsignedGT]
+
+theorem hi64 (a b : BitVec 64) :
+    condHolds 8#4 (arithmetic true a b) = decide (b < a) := by
+  rw [hi, hs64, eq64, unsignedGT]
+
+/-- CSINC uses the inverse condition for CINC and CSET. -/
+theorem increment (cond fl : BitVec 4) (x : BitVec 64) :
+    choose true true false cond fl x x = if !condHolds cond fl then x + 1 else x := by
+  rw [selectX]
+  cases condHolds cond fl <;> rfl
+
+theorem setBit (wide : Bool) (cond fl : BitVec 4) :
+    choose wide true false cond fl 0#64 0#64 = if !condHolds cond fl then 1#64 else 0#64 := by
+  cases wide
+  · rw [selectW]
+    cases condHolds cond fl <;> rfl
+  · rw [selectX]
+    cases condHolds cond fl <;> rfl
+
+theorem logicalZero {w : Nat} (a : BitVec w) :
+    condHolds 0#4 (logical a) = (a == 0) := by
+  change ((logical a).extractLsb' 2 1 == 1#1) = _
+  rw [logical, LogicalImm.flags, BitVec.extractLsb'_append_eq_of_le (by decide),
+    BitVec.extractLsb'_append_eq_right]
+  have z : ArmFull.Functions.IsZero a = (a == 0) := by
+    unfold ArmFull.Functions.IsZero
+    apply congrArg (fun b => a == b)
+    apply BitVec.eq_of_toNat_eq
+    simp [Sail.BitVec.castWidth, Sail.BitVec.length]
+  rw [ArmFull.Functions.IsZeroBit, z]
+  cases (a == 0) <;> rfl
 
 end CertiFFI.Card.Entry.CallSafety.FlagValue
 end
