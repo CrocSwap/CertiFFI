@@ -264,6 +264,14 @@ def loop_goals(detail):
 
 
 def summary(report):
+    result = _summary(report)
+    if report.get("preview"):
+        label = "Value loop" if report["status"] == "pass" else "Candidate value loop (unproved)"
+        return f"{label}\n{report['preview']}\n{result}"
+    return result
+
+
+def _summary(report):
     status, stage = report["status"], report["stage"]
     if status == "pass":
         theorem = f"{report['layout']}.{report['symbol']}.certified"
@@ -316,9 +324,7 @@ def summary(report):
         return ("The author file may contain only def, abbrev, theorem, namespace, section, open, "
                 "comments, one layout line and one certify line.\n" + report["reason"])
     prefix = "Tool limit or unsupported input" if status == "gap" else "Check failed"
-    preview = ("Candidate value loop (unproved)\n" + report["preview"] + "\n"
-               if report.get("preview") else "")
-    return preview + f"{prefix} at {stage}. {report.get('reason', '')}"
+    return f"{prefix} at {stage}. {report.get('reason', '')}"
 
 
 def record_command(out, key, args, report):

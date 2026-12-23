@@ -331,16 +331,20 @@ The last step does not rely on the author file's own Lean session. A separate pr
 | Model | The message names an instance in the model that is not the library's. Remove the local instance, or define the operation as a function and call it by name. |
 | Gen.Witnesses or acceptance | No certificate was accepted. Read `reason`. If it names your model, remove what the model takes from the generated program. Otherwise keep the output directory and report the failing command. |
 
-### Value-dependent loops (preview only)
+### Value-dependent loops
 
 The reader supports scalar inputs and an optional leading read-only array
 with a length. For supported instruction sequences the runner displays
 the candidate initial values, guards, updates and returns recovered from
-the ELF. It reports a witness generation gap after emitting the machine proof in memory.
-Independent witness checks for this form are still pending. A preview alone
-cannot produce a passing certificate.
+the ELF. Read this preview on both passes. A pass requires a proof for
+every valid entry and a separate kernel check of the concrete witnesses.
+Scalar loops run with zero and nonzero inputs. Array loops run with an
+empty list and a singleton. When there is also a scalar argument, the
+singleton contains 7 and the first scalar takes the values 7 and 8 in
+separate runs. Any unused high bits of narrow scalar inputs are arbitrary
+in the general theorem.
 
-Use the names from the loop preview in order. The names bind natural numbers.
+Choose names for the carried values in setup order and check their initial values in the preview. The names bind natural numbers.
 The original inputs keep their declared types. Write a proposition in
 parentheses after `invariant` and a natural number after `decreases`. The
 model is a definition in the author file, as for other headers.
@@ -349,13 +353,14 @@ model is a definition in the author file, as for other headers.
 certify Demo.locate (xs : roArray U32 @ x0 length x1) (k : U32 @ x2)
   returns x0 frame 0 keeps abi
   loop (lo hi)
-    invariant (search xs k lo hi = answer xs k)
+    invariant (search xs k lo hi = search xs k 0 xs.length)
     decreases (hi - lo)
   models answer
 ```
 
-Here `search` describes the interval comparisons on any list, and
-`answer xs k` starts that search at zero and the list length. A theorem
+Here `search` returns a natural index from the interval comparisons on
+any list. The model `answer xs k` converts `search xs k 0 xs.length` to
+the 64-bit result. The array grant gives the length bound for this conversion. A theorem
 relating this result to the first qualifying index would need an explicit
 sortedness premise. The loop proof assumes no ordering of the input.
 
