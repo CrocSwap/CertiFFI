@@ -2,6 +2,7 @@
 """Test the public command contract on synthetic declarations and probe logs."""
 from contextlib import redirect_stdout
 from io import StringIO
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -11,7 +12,9 @@ from unittest.mock import patch
 from . import certification
 from .compose import Gap
 from .loop_paths import Path as Segment
-from .matrix import author, author_errors, check_probes, record_command, run_case, summary
+from . import matrix
+from .matrix import (author, author_errors, check_reading, decision, main, record_command,
+                     run_case, summary)
 
 
 class MatrixTests(unittest.TestCase):
@@ -143,18 +146,54 @@ class MatrixTests(unittest.TestCase):
             self.assertIn(expected, summary(report))
             self.assertIn("cannot fix", summary(report))
         for abi in ("array", "scalar"):
-            text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test", abi=abi))
+            text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test", abi=abi,
+                                accepted={"model": "f"}))
             for fragment in ("Unit.test.certified", "there is a run", "Safe", "CodeDet",
-                             "X30", "2^55", "Concrete witnesses"):
+                             "X30", "2^55", "Concrete witnesses", "Model: f"):
                 self.assertIn(fragment, text)
             self.assertEqual("readable" in text, abi == "array")
 
-    def test_exact_probes(self):
-        key = "Example.Concrete.demo.scalarCase.witnessed"
-        text = f"'{key}' depends on axioms: [propext,\n Classical.choice,\n Quot.sound]\n"
-        self.assertEqual(check_probes(text, [key])[key], ["Classical.choice","Quot.sound","propext"])
-        self.assertEqual(check_probes(f"'{key}' does not depend on any axioms", [key])[key], [])
-        for log in ("", text*2, text.replace("propext", "sorryAx"),
-                    text.replace("Example", "Unexpected"), text.replace("]", "")):
-            with self.assertRaises(ValueError):
-                check_probes(log, [key])
+    def test_checker_answers(self):
+        self.assertEqual(decision('info: noise\n{"model":"f"}\n'), {"model": "f"})
+        for log in ("", "killed", '{"model":"f"}\nlate noise', "[1]"):
+            with self.assertRaises(RuntimeError):
+                decision(log)
+        with self.assertRaisesRegex(ValueError, "line 4: 'axiom' is not allowed\n    axiom a"):
+            decision('{"refused":"\'axiom\' is not allowed","line":4,"text":"  axiom a"}')
+        with self.assertRaisesRegex(ValueError, "depends on axiom"):
+            decision('{"failed":"x depends on axiom y"}')
+        text = ("layout Demo from image using AAPCS64\n"
+                "certify Demo.a (x : U @ x0) returns x0 frame 0 keeps abi\n  models f\n")
+        reading = {"layout": "layoutDemofromimageusingAAPCS64",
+                   "certify": "certifyDemo.a(x:U@x0)returnsx0frame0keepsabi"}
+        check_reading(text, reading)
+        for key in reading:
+            with self.assertRaisesRegex(ValueError, f"different {key} line"):
+                check_reading(text, {**reading, key: "other"})
+
+    def test_late_failure_keeps_no_certificate(self):
+        def passed(elf, user, attempt, out, ns, folder, result):
+            (out / "acceptance.log").write_text('{"theorem":"Demo.a.certified"}')
+            result.update(status="pass", stage="complete", accepted={"theorem": "Demo.a.certified"})
+        for changed in (False, True):
+            with self.subTest(changed=changed), TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "in.lean").write_text("text")
+                (root / "in.elf").write_bytes(b"")
+                (root / "co/CertiFFI/Programs").mkdir(parents=True)
+                (root / "co/lakefile.toml").write_text("")
+                states = [dict(head="h", tracked_status="", author="a", n=n) for n in (0, int(changed))]
+                argv = ["matrix", "--head", "h", "--elf", str(root/"in.elf"),
+                        "--author", str(root/"in.lean"), "--out", str(root/"out")]
+                before = os.getcwd()
+                os.chdir(root / "co")
+                try:
+                    with patch.object(matrix, "inventory", side_effect=states), \
+                            patch.object(matrix, "run_case", passed), \
+                            patch.object(matrix, "summary", return_value=""), \
+                            patch.object(sys, "argv", argv), redirect_stdout(StringIO()):
+                        self.assertEqual(main(), int(changed))
+                finally:
+                    os.chdir(before)
+                self.assertEqual("certified" in (root/"out/result.json").read_text(), not changed)
+                self.assertEqual((root/"out/acceptance.log").exists(), not changed)

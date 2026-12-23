@@ -13,7 +13,8 @@ from . import certification, typed_spec
 from .compose import Gap
 from ..encodings import require
 
-STD = {"propext", "Classical.choice", "Quot.sound"}
+CERTIFY = "CertiFFI.Card.Entry.CallSafety.Certify"
+ACCEPT = Path(__file__).with_name("accept.lean")
 
 
 def digest(path):
@@ -24,13 +25,18 @@ def write_json(path, data):
     path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
 
 
+def preamble(ns):
+    return (f"import {ns}.Gen.Image\nopen CertiFFI {ns}\n"
+            f"open scoped {CERTIFY}\n")
+
+
 def author(text, ns, attempt):
     """Keep the author's text intact between imports and the pass-one tactic."""
     layout, interfaces = typed_spec.interfaces(text, strict=True)
     require(len(interfaces) == 1, "declare exactly one function")
     name, = interfaces
     arr = interfaces[name].length is not None
-    rendered = f"import {ns}.Gen.Image\nopen CertiFFI {ns}\nopen scoped CertiFFI.Card.Entry.CallSafety.Certify\n" + text
+    rendered = preamble(ns) + text
     masked = typed_spec._headers(text).rstrip()
     require(re.search(rf"(?m)^[ \t]*layout[ \t]+{re.escape(layout)}[ \t]+from[ \t]+"
                       rf"(?:{re.escape(ns)}\.)?image[ \t]+using[ \t]+AAPCS64[ \t]*\r?$", masked),
@@ -57,18 +63,28 @@ def author(text, ns, attempt):
     return rendered, layout, name, arr
 
 
-def check_probes(log, names):
-    found = {}
-    disclosures = re.compile(
-        r"^'([^'\n]+)'\s+(?:depends on axioms:\s*\[([^\]]*)\]|does not depend on any axioms)[ \t]*$",
-        re.MULTILINE)
-    for match in disclosures.finditer(log):
-        name, items = match.groups()
-        require(name not in found, f"duplicate theorem: {name}")
-        found[name] = sorted(x.strip() for x in items.split(",")) if items else []
-    require(set(found) == set(names), f"unexpected theorem inventory: {found}")
-    require(all(set(x) <= STD for x in found.values()), f"unexpected axioms: {found}")
-    return found
+def check_reading(text, reading):
+    """The declaration found by text search must be the one Lean's parser found."""
+    masked = typed_spec._headers(text)
+    for key, pattern in (("certify", typed_spec._ABI), ("layout", typed_spec._LAYOUT)):
+        ours = [re.sub(r"\s+", "", m[0]) for m in pattern.finditer(masked)]
+        require(ours == [reading[key]], f"Lean reads a different {key} line: {reading[key]}")
+
+
+def decision(log):
+    """The last line of the checker is its answer. Anything else is a failure."""
+    lines = log.strip().splitlines()
+    try:
+        answer = json.loads(lines[-1]) if lines else None
+    except json.JSONDecodeError:
+        answer = None
+    if not isinstance(answer, dict):
+        raise RuntimeError("the checker gave no answer")
+    if "refused" in answer:
+        raise ValueError(f"author file line {answer['line']}: {answer['refused']}\n"
+                         f"    {answer['text'].strip()}")
+    require("failed" not in answer, answer.get("failed"))
+    return answer
 
 
 def author_errors(log):
@@ -116,6 +132,7 @@ def summary(report):
                  "as declared, with exclusive end at most 2^55.") if array else ""
         example = "empty and singleton arrays" if array else "one scalar input"
         return (f"PASS  {theorem}\n"
+                f"Model: {report['accepted']['model']}, as defined in the author file.\n"
                 "For every valid entry with the declared code loaded, a matching access plan "
                 "and X30 set to a return "
                 "address below 2^55, there is a run to that address with the model result, "
@@ -123,7 +140,8 @@ def summary(report):
                 "Safe requires code in the allowed region, separate from the return target, "
                 "ending at or below 2^55 and protected from writes including tagged aliases. "
                 "CodeDet requires a unique instruction at each code address." + grant +
-                f"\nConcrete witnesses checked for {example}.")
+                f"\nConcrete witnesses checked for {example}."
+                "\nRead \"What a pass means and assumes\" in docs/MATRIX.md.")
     if status == "command_failed":
         if stage == "Author":
             if report.get("value_goals"):
@@ -137,6 +155,9 @@ def summary(report):
                        if report.get("generated_error") else
                        f"Build failed in {stage}. Check for a toolchain or resource failure.")
             return message + f" Report {stage}.log to the tool owner. A pass-2 proof cannot fix this."
+    if stage == "author syntax" and status == "invalid":
+        return ("The author file may contain only def, abbrev, theorem, namespace, section, open, "
+                "comments, one layout line and one certify line.\n" + report["reason"])
     prefix = "Tool limit or unsupported input" if status == "gap" else "Check failed"
     return f"{prefix} at {stage}. {report.get('reason', '')}"
 
@@ -187,14 +208,15 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
             result["stage"] = module
             record_command(out, module, ["lake", "build", ns+"."+module], result)
 
-        def probe(key, module, names):
-            result["stage"] = key
-            path = out / (key+".lean")
-            path.write_text("import "+ns+"."+module+"\n"+"".join(
-                "#print axioms "+n+"\n" for n in names))
-            log = record_command(out, key, ["lake", "env", "lean", "-j1",
-                                           "-EhasSorry", str(path)], result)
-            result["axioms"][key] = check_probes(log, names)
+        def ask(key, *args):
+            """Run the checker as a program. It never elaborates the author's file."""
+            command = ["lake", "env", "lean", "-j1", "--run", str(ACCEPT), *args]
+            try:
+                log = record_command(out, key, command, result)
+            except RuntimeError:
+                decision((out / (key+".log")).read_text(errors="replace"))
+                raise
+            return decision(log)
 
         # Both the conditional proof and its concrete uses must be generatable
         # before we ask Lake for the first dependency, even on a cold checkout.
@@ -209,14 +231,30 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         result["stage"] = "toolchain"
         for tool in ("lake", "lean"):
             record_command(out, tool, [tool, "--version"], result)
-        for module in ("Gen.Paths", "Gen.Image", "Author"):
+        # The parser needs only the small module that declares layout and certify.
+        result["stage"] = "author syntax"
+        start = str(len(preamble(ns).encode()))
+        rendered = str((out / "Author.lean").resolve())
+        record_command(out, "Certify", ["lake", "build", CERTIFY], result)
+        reading = ask("syntax", "syntax", rendered, start, CERTIFY)
+        check_reading(text, reading)
+        for module in ("Gen.Paths", "Gen.Image"):
             build(module)
-        probe("certificate", "Author", [f"{layout}.{name}.certified"])
-        build("Gen.Witnesses")
+        # Library notation could change the meaning of the author's words.
+        result["stage"] = "author syntax"
+        require(ask("reread", "syntax", rendered, start, ns+".Gen.Image") == reading,
+                "the library changes how the author file is read")
+        for module in ("Author", "Gen.Witnesses"):
+            build(module)
+        result["stage"] = "acceptance"
         kinds = ("empty", "one") if arr else ("scalar",)
-        probe("concrete", "Gen.Witnesses",
-              [f"{ns}.Concrete.{name}.{k}Case.witnessed" for k in kinds])
-        result.update(stage="complete", status="pass")
+        accepted = ask("acceptance", "accept", ns, layout, name, reading["model"],
+                       *(k+"Case" for k in kinds))
+        require(accepted["model"] == reading["model"], "unexpected model")
+        theorems = {f"{layout}.{name}.certified",
+                    *(f"{ns}.Concrete.{name}.{k}Case.witnessed" for k in kinds)}
+        require(set(accepted["theorems"]) == theorems, "unexpected theorem inventory")
+        result.update(stage="complete", status="pass", accepted=accepted)
     except RuntimeError as exc:
         result.update(status="command_failed", reason=str(exc))
     except (ValueError, NotImplementedError) as exc:
@@ -260,7 +298,7 @@ def main():
     require(not out.is_relative_to(Path.cwd()), "keep evidence outside the checkout")
     out.mkdir(parents=True, exist_ok=False)
     result = dict(argv=sys.argv, python=sys.version, attempt=opts.attempt, commands={},
-                  sources={}, axioms={}, stage="inventory", status="error")
+                  sources={}, stage="inventory", status="error")
     owned = False
     try:
         before = inventory(elf, user, out, "before")
@@ -288,6 +326,10 @@ def main():
             for child in (folder / "Gen", folder):
                 if child.is_dir() and not any(child.iterdir()):
                     child.rmdir()
+        if result["status"] != "pass":
+            # A late failure must not leave an entry that reads like a certificate.
+            result.pop("accepted", None)
+            (out/"acceptance.log").unlink(missing_ok=True)
         write_json(out/"result.json", result)
     print(summary(result))
     return int(result["status"] != "pass")
