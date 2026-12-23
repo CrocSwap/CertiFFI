@@ -34,7 +34,7 @@ public import {PROGRAM.card}.Standalone.{name}Live
 @[expose] public noncomputable section
 namespace {ns}
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety.Return
-open CertiFFI.Card.Walk.OpStep CertiFFI.Card.Rules.Release.Export.KitMem
+open CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep CertiFFI.Card.Rules.Release.Export.KitMem
 open {PROGRAM.card}
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Translate OSWitness.Machine
 set_option autoImplicit false
