@@ -45,6 +45,21 @@ theorem Apart.offset {base : BitVec 64} (dst : Int) (n : Nat) (src : Int) (m : N
     Nat.mod_eq_of_lt (by omega)]
   omega
 
+/-- Separate any two contained slices of disjoint low allocations. The
+allocation facts must come from the caller, never from the root IDs. -/
+theorem Apart.subranges (hp : p.toNat + n ≤ 2^55) (hq : q.toNat + m ≤ 2^55)
+    (sep : p.toNat + n ≤ q.toNat ∨ q.toNat + m ≤ p.toNat)
+    (a len b width : Nat) (ha : a + len ≤ n) (hb : b + width ≤ m) :
+    Apart (p + BitVec.ofNat 64 a) len (q + BitVec.ofNat 64 b) width := by
+  intro i hi
+  rw [BitVec.add_assoc, ← BitVec.ofNat_add, BitVec.toNat_sub,
+    BitVec.toNat_add, BitVec.toNat_add, BitVec.toNat_ofNat, BitVec.toNat_ofNat,
+    Nat.mod_eq_of_lt (by omega : b + i < 2^64),
+    Nat.mod_eq_of_lt (by omega : a < 2^64),
+    Nat.mod_eq_of_lt (by omega : q.toNat + (b + i) < 2^64),
+    Nat.mod_eq_of_lt (by omega : p.toNat + a < 2^64)]
+  omega
+
 theorem SameOn.refl (V : Bytes) (p : BitVec 64) (n : Nat) : SameOn V V p n :=
   fun _ _ => rfl
 
