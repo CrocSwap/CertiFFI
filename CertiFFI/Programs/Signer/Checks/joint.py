@@ -10,6 +10,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from generate import FUNCTION, INPUTS, PROGRAM, ROOT, TOOLS, linked_kernel, read_verified, require
+from adapters import emitters
 from factsloc import Img
 from ec_descriptions import ADD, ADD_GE, AFFINE, ATTEMPT, DOUBLE, EC_SPECS, GE_CMOV, GEJ_CMOV
 from ec_direct import direct_sources, limb_sources
@@ -34,8 +35,8 @@ from walk_gen.function_components import render_components
 from walk_gen.function_pilot import PilotKernel, render_pilot
 from walk_gen.output_plan import OutputPlan
 from walk_gen.output_stage import stage
-from walk_gen.indexed_image import emit_stopped_image
-from walk_gen.indexed_mixed import emit_linked_result, emit_mixed_plan
+from adapters.indexed_image import emit_stopped_image
+from adapters.indexed_mixed import emit_linked_result, emit_mixed_plan
 
 BASE = FUNCTION
 WORK = ROOT / ".lake/joint"
@@ -101,7 +102,7 @@ def _output_plan(kernel, starts, specs):
                 *(provider(root, roots) for provider in workers),
                 accept_sources(root, roots), flow_sources(root, roots), child_sources(root, roots, True),
                 caller_sources(root, roots, True), nested_sources(root, roots, True))
-    files = render_components(kernel, starts, ordinary, roots=roots, common_plan=True, live=True,
+    files = render_components(kernel, starts, ordinary, emitters=emitters, roots=roots, common_plan=True, live=True,
                              incoming=True, output=output,
                              field=[s.symbol for s in FIELD_ALL if s.symbol in reachable], sources=refs,
                              families=families, point_moves={GE_CMOV.symbol: ("Ge", PROGRAM.role("replay")),

@@ -33,23 +33,23 @@ def register(plans, roots, families, scope_families, providers, *, scope_callers
     return scoped
 
 
-def emit_registered(plan, rows, adapters, deck, plans, edges):
+def emit_registered(plan, rows, adapters, deck, plans, edges, *, emitters=None):
     """Select only scheduled adapters, preserving dependencies within a root."""
-    emitters = {
+    dispatch = {
         Path: lambda spec: emit_path(plan, spec),
         Direct: lambda spec: emit_direct(plan, rows, spec),
-        Limb: lambda spec: emit_limbs(plan, rows, spec, plans=plans),
+        Limb: lambda spec: emit_limbs(plan, rows, spec, emitters=emitters, plans=plans),
         PointCalls: lambda spec: emit_point_calls(plan, rows, spec, plans),
         ScalarCalls: lambda spec: emit_scalar_calls(plan, plans, spec),
         Snapshot: lambda spec: emit_snapshot(plan, spec, rows),
-        Flow: lambda spec: emit_flow(plan, spec, plans=plans, edges=edges, children=adapters.get(Children)),
+        Flow: lambda spec: emit_flow(plan, spec, emitters=emitters, plans=plans, edges=edges, children=adapters.get(Children)),
         Children: lambda spec: emit_children(plan, rows, spec, plans=plans),
         Caller: lambda spec: emit_caller(plan, spec, deck=deck),
         Nested: lambda spec: emit_nested(plan, spec, deck=deck, plans=plans),
     }
     for kind in _KINDS:
         if kind in adapters:
-            for suffix, code in emitters[kind](adapters[kind]).items():
+            for suffix, code in dispatch[kind](adapters[kind]).items():
                 # These providers discharge incoming sites. Limb and Flow also
                 # produce ordinary modules, which retain the same definitions.
                 site = (kind in (Direct, PointCalls, ScalarCalls, Snapshot, Caller, Nested)

@@ -130,9 +130,8 @@ def _reads(plan, rows, key):
     require(len(extra) == len(plan.spec.loops)+1, "missing limb read")
     return extra
 
-def emit_limbs(plan, rows, spec, *, plans=None):
+def emit_limbs(plan, rows, spec, *, emitters=None, plans=None):
     """Record the induction, exposing just the scheduled reached child runs."""
-    from .record_limb_entry import emit_limb_entry
     key, = [b for b in plan.spec.buffers if b.name == spec.scalar]
     require(key.size == 8 * len(plan.spec.loops) and len(plan.returns) == 1, "bad limb layout")
     parent = _camel_name(plan.spec.symbol)
@@ -211,7 +210,6 @@ end {ns}
 end
 """}
     if spec.incoming:
-        from .record_limb_calls import emit_limb_calls
-        modules.update(emit_limb_calls(plan, spec, plans, section, params, sites))
-    modules["LimbEntry"] = emit_limb_entry(plan, spec, attached=spec.incoming)
+        modules.update(emitters.emit_limb_calls(plan, spec, plans, section, params, sites))
+    modules["LimbEntry"] = emitters.emit_limb_entry(plan, spec, attached=spec.incoming)
     return modules

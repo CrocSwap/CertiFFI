@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Discharge a limb induction's reached Children using the linked incoming adapters."""
-from .program import program
+from walk_gen.program import program
 import re
 
-from .function_entry import _camel_name, require
-from .record_limb import _words
+from walk_gen.function_entry import _camel_name, require
+from walk_gen.record_limb import _words
 
 
 # Contract parameters for the EC.MultBudget adapter, keyed by semantic role.

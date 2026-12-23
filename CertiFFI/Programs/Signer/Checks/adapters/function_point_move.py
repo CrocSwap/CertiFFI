@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Join a repeated field-select contract to the recorded call sequence."""
-from .program import program
+from walk_gen.program import program
 import re
 
-from .function_binding import indexed_ready, indexed_offsets
+from walk_gen.function_binding import indexed_ready, indexed_offsets
 from .function_point_return import emit_point_return
-from .function_lookahead import emit_lookahead, lookahead_pre
-from .function_entry import lean_header, _camel_name, pointers, require
+from walk_gen.function_lookahead import emit_lookahead, lookahead_pre
+from walk_gen.function_entry import lean_header, _camel_name, pointers, require
 
 
 def _header(imports):

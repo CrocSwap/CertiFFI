@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from .program import program
-from .loop_bindings import Site
+from walk_gen.program import program
+from walk_gen.loop_bindings import Site
 from dataclasses import replace
 from types import SimpleNamespace
 import unittest
 
-from .record_body_binding import BodyBinding, BodyBindings, body_grants, emit_body_binding
+from walk_gen.record_flow import BodyBinding, BodyBindings
+from .record_body_binding import body_grants, emit_body_binding
 
 
 SOURCE = f"""@[expose] public noncomputable section

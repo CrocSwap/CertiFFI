@@ -3,7 +3,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 from unittest import TestCase
 
-from .function_spec import Buffer, FunctionSpec
+from walk_gen.function_spec import Buffer, FunctionSpec
 from .record_entry import emit_entry_grant
 
 

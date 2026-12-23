@@ -1,5 +1,6 @@
 {
   "namespace": "CertiFFI.Programs.Signer",
+  "law_opens": ["CertiFFI.Math.WeierstrassJac", "EC", "EC.Secp256k1Table"],
   "roots": [
     "ct_fe_norm",
     "ct_fe_is_zero",

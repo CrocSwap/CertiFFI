@@ -3,10 +3,10 @@
 from dataclasses import replace
 import unittest
 
-from .encodings import Row
+from walk_gen.encodings import Row
 from .function_point_caller import emit_point_caller, emit_point_sites
-from .function_schedule import Schedule
-from .function_spec import Buffer, FunctionSpec
+from walk_gen.function_schedule import Schedule
+from walk_gen.function_spec import Buffer, FunctionSpec
 
 
 class CallerTests(unittest.TestCase):

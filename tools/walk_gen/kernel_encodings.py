@@ -18,7 +18,7 @@ from .encodings import (
     compile_encodings,
 )
 
-# Additive rules beyond the 36 Signer RULES in encodings.py.
+# Additive rules beyond the base RULES in encodings.py.
 # Field order matches IsaWitness.Forms.Impl.Forms.*.Fields constructors in v0.15.
 KERNEL_RULES = (
     ("addsShift", 0x2B000000, SHIFT),

@@ -28,8 +28,6 @@ from .function_scalar_frame import emit_framed_scalar
 from .function_scalar_count import emit_counted_scalar
 from .function_scalar_leaf import emit_scalar_leaf
 from .function_limb_half import half_shape
-from .function_point_caller import emit_point_caller, emit_point_sites
-from .function_point_move import emit_move_sites, emit_point_move
 from .function_sequence import emit_prologue, emit_sequence
 from .function_live import emit_clear, emit_live
 from .function_observe import emit_observe
@@ -48,7 +46,7 @@ from .loop_bytes import emit_byte_bodies
 from .loop_bindings import emit_call_edges, emit_counted_caller, emit_named_loop
 
 
-def render_components(kernel, starts, specs, *, roots, field, sources, alignments=None,
+def render_components(kernel, starts, specs, *, emitters=None, roots, field, sources, alignments=None,
                       optional_copies=None, common_plan=False, field_links=None, live=False, field_leaves=None,
                       scalar_leaves=(), incoming=False, field_callers=None, regions=None, families=None,
                       counted_callers=(), point_moves=None, field_chains=None, scalar_chains=(), scope_families=(),
@@ -187,10 +185,10 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
                 add = partial(emit, owner=c, incoming=True)
                 add(standalone, name+"To"+_camel_name(c), emit_incoming(p, plans[c], kernel.rows[s]))
                 if c in point_chains:
-                    add(standalone, name+"Resume"+_camel_name(c), emit_point_sites(
+                    add(standalone, name+"Resume"+_camel_name(c), emitters.emit_point_sites(
                         p, plans[c], plans, kernel.rows[s], sources[c], keep=True))
                 if c in moves:
-                    add(standalone, name+"Resume"+_camel_name(c), emit_move_sites(
+                    add(standalone, name+"Resume"+_camel_name(c), emitters.emit_move_sites(
                         p, plans[c], kernel.rows[s], moves[c], keep=c in kept_moves))
 
     groups = dict(field_chains or {})
@@ -279,7 +277,7 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
                     add(standalone, name+"Chain", emit_grouped_chain(p, plans, groups[s]))
                 add(standalone, name+"Placed", emit_placed_leaf(p, deck=deck))
             elif s in point_chains:
-                add(standalone, name+"Point", emit_point_caller(p, plans, rows, sources[s], keep=True))
+                add(standalone, name+"Point", emitters.emit_point_caller(p, plans, rows, sources[s], keep=True))
                 add(standalone, name+"Placed", emit_placed_leaf(p, "Point", deck=deck))
             elif s in scalar_chains:
                 add(standalone, name+"Scalar", emit_framed_scalar(p, plans, rows, sources[s]))
@@ -293,7 +291,7 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
                 add(standalone, name+"Internal", emit_field_caller(p, callers[s], rows))
                 add(standalone, name+"Placed", emit_placed_leaf(p, deck=deck))
             if s in moves:
-                add(standalone, name+"Move", emit_point_move(p, sources[s], moves[s], keep=s in kept_moves))
+                add(standalone, name+"Move", emitters.emit_point_move(p, sources[s], moves[s], keep=s in kept_moves))
                 add(standalone, name+"Placed", emit_placed_leaf(p, "Move", deck=deck))
         elif s in callers or s in moves:
             raise ValueError(f"expected straight calls into registered leaves for {s}")
@@ -362,7 +360,7 @@ def render_components(kernel, starts, specs, *, roots, field, sources, alignment
                     coverage = emit_store_coverage(p, rows, fields, widths[s], wrappers[name+"RecordedWindows.lean"])
                     add(standalone, name+"StoreCoverage", coverage)
                     add(standalone, name+"Scope", emit_region_scope(p, wrappers, coverage, deck=deck))
-                    for suffix, code, site in emit_registered(p, rows, scoped[s], deck, plans, kernel.edges):
+                    for suffix, code, site in emit_registered(p, rows, scoped[s], deck, plans, kernel.edges, emitters=emitters):
                         add(standalone, name+suffix, code, incoming=site)
                 for file, code in wrappers.items():
                     add("CTKernel/Gen", file.removesuffix(".lean"), code)

@@ -816,7 +816,7 @@ def _emit_step_info(
 
 
 def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, records=None, snapshot_fields=None,
-                  segment_body=False, body_only=False, snapshot_steps=None) -> str:
+                  segment_body=False, body_only=False, segments_only=False, snapshot_steps=None) -> str:
     """Emit `<Fn>Blocks.lean`: per-basic-block `Region.Contract` + O(1)-AST symbolic state transformers."""
     blocks = split_basic_blocks(rows)
     all_idxs = [i for blk in blocks for i in range(blk.start, blk.end)]
@@ -975,15 +975,17 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, 
                 records[f"{span.name}Record{k}At{start}.lean"] = render_segment(
                     span.name, k, start, end, base_binders, base_args,
                     dict(ok_fields_all), rows, has_bl, rollout=True, anchored=True, mixed=run,
+                    segments_only=segments_only,
                 )
-        elif records is not None:
+        elif records is not None and (not segments_only or body_end > blk.start):
             from .record_segments import render_segment
             records[f"{span.name}Record{k}.lean"] = render_segment(
                 span.name, k, blk.start, body_end, base_binders, base_args,
                 dict(ok_fields_all), rows, has_bl, rollout=True, concrete_fl=concrete_fl,
                 # All blocks in a system listing use the same entry anchor
                 # and restrict ordinary steps to nonSysIndices.
-                segment_body=segment_body and not has_sys_ops,
+                segment_body=(segment_body or segments_only) and not has_sys_ops,
+                segments_only=segments_only,
                 body_only=body_only and not has_sys_ops, anchored=has_sys_ops,
             )
 

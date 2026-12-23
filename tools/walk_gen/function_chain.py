@@ -4,7 +4,7 @@ from .program import program
 from .encodings import require
 from .function_binding import split_stack
 from .function_anchor import discover
-from .function_sequence import LAW_OPEN, LAW_ARGS
+from .function_sequence import law_open, LAW_ARGS
 from .function_entry import _camel_name
 from .function_sequence import _prelude, _sequence_header, _step, emit_prologue, saved_arguments
 
@@ -157,7 +157,7 @@ def emit_chain(plan, plans, rows, fields, *, group_size=6, variable_cost=(), poi
         modules += [ns+"Resume"+_camel_name(s) for s in dict.fromkeys(s for _, s in calls if s in sites)]
         text = _sequence_header(ns, name, modules)
         if any(_camel_name(s) in laws for _, s in calls):
-            text += LAW_OPEN
+            text += law_open()
         steps = []
         for block, (pc, symbol) in zip(blocks, calls):
             text += _step(plan, plans[symbol], block, rows, saved, chain=targets[symbol],
@@ -171,6 +171,6 @@ def emit_chain(plan, plans, rows, fields, *, group_size=6, variable_cost=(), poi
         sources[f"Chain{group}"] = text + end
         imports.append(ns+f"Chain{group}")
     sources["Sequence"] = (_sequence_header(ns, name, imports)
-                           + (LAW_OPEN if laws else "")
+                           + (law_open() if laws else "")
                            + _compose("throughCalls", 0, groups, names, late=late, laws=laws, final=True) + end)
     return sources

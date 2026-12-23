@@ -17,7 +17,7 @@ def _signature(blocks, key):
     return header.split(" :\n    Contract E ")
 
 
-def _branch(block, rows, taken, calls):
+def _branch(block, rows, taken, calls, skip):
     idx = block.end - 1
     dest = block.branch_target if taken else block.end
     fields = "⟨" + ", ".join(str(x) for x in rows[idx].fields) + "⟩"
@@ -39,10 +39,10 @@ def _branch(block, rows, taken, calls):
     (placed {idx} (by decide)) (continues_of_ok (by decide +kernel))
     (by decide +kernel) (by decide +kernel) (by decide +kernel) hLow
     (by {guard}{step}) {start}
-  exact ⟨_,t,{end}⟩"""
+  exact ⟨{skip}t,{end}⟩"""
 
 
-def emit_recorded_blocks(plan, rows, addr, records, *, windows_only=False):
+def emit_recorded_blocks(plan, rows, addr, records, *, windows_only=False, counted=False):
     """Match the BlockOk and output binders of the original functional blocks.
 
     The memory obligations come from the corresponding segment, never from
@@ -50,11 +50,12 @@ def emit_recorded_blocks(plan, rows, addr, records, *, windows_only=False):
     """
     symbol = plan.spec.symbol
     name = _camel_name(symbol)
-    ns = program().function + ".CTKernel.Gen"
+    ns = program().gen
     span = Span(name, symbol, 4 * len(rows), len(rows), name+"Text", symbol, "")
     blocks = render_blocks(EmitConfig(ns, ns), span, addr, rows)
     require(plan.returns == (len(rows)-1,) and all(b.end <= plan.returns[0] for b in plan.blocks),
             "recorded blocks require one final RET")
+    skip = "" if counted else "_,"
     result = {}
     windows = []
     for b in plan.blocks:
@@ -98,24 +99,27 @@ variable {{plan : AccessPlan}} {{P : BitVec 64 → Prop}}
                     windows.append(f"\nstructure Coverage{k} (E : Env) (P : BitVec 64 → Prop) "
                              f"(align : Nat → Nat) (s₀ : State)\n    {binders} : Prop where\n{fields}")
                 extra = f"\n    (cover : Coverage{k} E P align s₀ {xs})"
-            finish = ("  exact ⟨_,y,run,atY,post,log⟩" if b.kind == "fall" else
-                      _branch(b, rows, b.kind == "jump" or suffix == "_taken", bool(plan.calls)))
+            finish = (f"  exact ⟨{skip}y,run,atY,post,log⟩" if b.kind == "fall" else
+                      _branch(b, rows, b.kind == "jump" or suffix == "_taken", bool(plan.calls), skip))
             prefix = f"""  obtain ⟨y,run,atY,post,log⟩ := seg{k}Body E good det s₀ x {xs}
     hCode hOk start snap plan align (fun j hj => placed ({b.start}+j) (by omega))
     positive P{(' ' + labels) if labels else ''}
 """ if n else ""
+            contract = f"RecordedContractN plan E P {b.end-b.start}" if counted else "RecordedContract plan E P"
             body += f"""
 theorem {stem} {args}
     (align : Nat → Nat)
     (placed : ∀ i < {plan.returns[0]}, plan (pcAt base i) = some (operands i,align i))
     (positive : ∀ i < count, 0 < align i){extra} :
-    RecordedContract plan E P {conclusion} := by
+    {contract} {conclusion} := by
   intro x start snap
 {prefix}{finish}
 """
         if windows_only:
             continue
         imports = ([f"{ns}.{name}Record{k}"] if n else []) + [f"{ns}.{name}RecordedWindows", "CertiFFI.Card.Entry.RecordedContract"]
+        if counted:
+            imports.append("CertiFFI.Card.Entry.RecordedCount")
         if b.kind != "fall":
             imports.append("CertiFFI.Card.Entry.RecordedBranch")
         result[f"{name}RecordedBlock{k}.lean"] = module(ns, name + "RecordedBlocks", imports, body)

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Extend the ordinary indexed deck with a single mixed system caller."""
-from .program import program
-from .ct0_widths import width
-from .emit_block import SYS_BLOCK_TAGS
-from .function_entry import _camel_name, require
+from walk_gen.program import program
+from walk_gen.ct0_widths import width
+from walk_gen.emit_block import SYS_BLOCK_TAGS
+from walk_gen.function_entry import _camel_name, require
 
 
 def emit_mixed_plan(kernel, head, ordinary, overrides):

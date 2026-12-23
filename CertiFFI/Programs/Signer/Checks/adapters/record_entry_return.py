@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Specialize a recorded caller to its actual entry and return instruction."""
-from .program import program
+from walk_gen.program import program
 import re
 
-from .function_entry import _camel_name, require
+from walk_gen.function_entry import _camel_name, require
 
 
 def emit_entry_return(plan, parent, children, edges):
