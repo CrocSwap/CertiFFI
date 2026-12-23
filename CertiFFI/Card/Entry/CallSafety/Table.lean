@@ -58,7 +58,9 @@ private theorem append_addr (base : BitVec 64) (x : BitVec 32) (sh : Nat) :
   unfold addr
   apply congrArg (base + ·)
   apply BitVec.eq_of_toNat_eq
-  simp only [BitVec.toNat_setWidth, BitVec.toNat_append, Nat.zero_mod, Nat.or_zero,
+  have app : (BitVec.append x (0#sh)).toNat = (x.toNat <<< sh) ||| (0#sh).toNat :=
+    BitVec.toNat_append x (0#sh)
+  simp only [BitVec.toNat_setWidth, app, Nat.zero_mod, Nat.or_zero,
     Nat.shiftLeft_eq, BitVec.toNat_ofNat, Nat.mul_comm]
 
 theorem uxtw_addr (base x : BitVec 64) (sh : Nat) (hs : sh ≤ 3) :
