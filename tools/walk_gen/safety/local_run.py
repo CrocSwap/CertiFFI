@@ -5,23 +5,41 @@ from .loop_skeleton import Unsupported
 from .scalar_value import logical_immediate
 
 
-def render_run(rows, namespace):
+def matches(rows):
     # The path projections below refer to this precise register schedule.
     shape = (("subImm", 1, 31, 31, 16, 0), ("movz", 1, 0, 0, 2),
              ("strReg", 1, 2, 3, 1, 31, 1), ("addImm", 1, 2, 2, 1, 0),
              ("subsImm", 1, 31, 2, 2, 0), ("condBranch", 524285, 1),
              ("andImm", 1, 1, 0, 0, 0, 2), ("ldrReg", 1, 2, 3, 1, 31, 0),
              ("addImm", 1, 31, 31, 16, 0), ("ret", 30))
-    if tuple((r.tag, *r.fields) for r in rows) != shape:
+    return tuple((r.tag, *r.fields) for r in rows) == shape
+
+
+def render_run(rows, namespace):
+    if not matches(rows):
         raise Unsupported("expected the two-slot indexed stack regression")
     end = f"end {namespace}\nend\n"
     source = render_steps(rows, 7, namespace).removesuffix(end)
-    _, mask = logical_immediate(rows[6], "(path2.after5 img t).g", {0: "x"})
     return ("import CertiFFI.Card.Entry.CallSafety.LoopControl\n"
-            + source + _RUN.replace("MASK_EQ", mask) + end)
+            + source + run_proof(rows, "BitVec 64") + end)
 
 
-_RUN = """
+def run_proof(rows, image_type):
+    if not matches(rows):
+        raise Unsupported("expected the two-slot indexed stack regression")
+    _, mask = logical_immediate(rows[6], "(path2.after5 img t).g", {0: "x"})
+    return (_HELPERS + _EXECUTE + JOIN + _RETURN).replace(
+        "MASK_EQ", mask).replace("(img : BitVec 64)", f"(img : {image_type})")
+
+
+def linked_helpers(rows):
+    if not matches(rows):
+        raise Unsupported("expected the two-slot indexed stack regression")
+    _, mask = logical_immediate(rows[6], "(path2.after5 img t).g", {0: "x"})
+    return _HELPERS.replace("MASK_EQ", mask).replace("(img : BitVec 64)", "(img : Image)")
+
+
+_HELPERS = """
 abbrev ptr (t : StateSnap) := baseOf t.g t.sp 31 + regOffsetG 2 3 3 t.g
 
 theorem ptrEq (t : StateSnap) :
@@ -90,14 +108,14 @@ theorem lookup {s : State} {sp x : BitVec 64} {P : BitVec 64 → Prop}
   exact ⟨facts.1, facts.2, alignedBase grant⟩
 """
 
-_RUN += """
+_HELPERS += """
 theorem resultWord (img : BitVec 64) (w : StateSnap) (v : BitVec 64) :
     (path2.out img w v).g[0] = v := by
   simp only [path2.out, path2.after8, path2.after7, Vector.getElem_setIfInBounds_self]
   exact Transfer.loadX v
 
 def Retained (t a : StateSnap) : Prop :=
-  ∀ j : Nat, 18 ≤ j → ∀ h : j < 31, t.g[j] = a.g[j]
+  ∀ j : Nat, 3 ≤ j → ∀ h : j < 31, t.g[j] = a.g[j]
 
 theorem keepEntry (img : BitVec 64) (a : StateSnap) : Retained (path0.out img a) a := by
   intro j high hj
@@ -137,7 +155,9 @@ theorem outsideStore {P : BitVec 64 → Prop} (img : BitVec 64) (t : StateSnap)
       (IsaWitness.Forms.Impl.LdstKit.storeData 64 1 (KitL1.onGpr t.g))).extractLsb' (8*j) 8)
     q away
 
-def OutsideFrame (P : BitVec 64 → Prop) (s dst : State) : Prop :=
+"""
+
+_EXECUTE = """def OutsideFrame (P : BitVec 64 → Prop) (s dst : State) : Prop :=
   ∀ q, KitMem.Untagged q → ¬ P q →
     Translate.el0ReadByte? (seeReset dst) q = Translate.el0ReadByte? (seeReset s) q
 
@@ -151,8 +171,10 @@ theorem execute (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
     ∃ dst, Run E 14 s dst ∧ Recorded plan E P 14 s dst ∧
       dst.regs._PC = E.ret ∧ dst.regs.gpr[0] = s.regs.gpr[1] ∧
       dst.regs.SP_EL0 = s.regs.SP_EL0 ∧ OutsideFrame P s dst ∧
-      ∀ j : Nat, 18 ≤ j → ∀ h : j < 31, dst.regs.gpr[j] = s.regs.gpr[j] := by
-  obtain ⟨u,r0,c0,b0,h0⟩ := path0.body l good det s P a s cur snap
+      ∀ j : Nat, 3 ≤ j → ∀ h : j < 31, dst.regs.gpr[j] = s.regs.gpr[j] := by
+"""
+
+JOIN = """  obtain ⟨u,r0,c0,b0,h0⟩ := path0.body l good det s P a s cur snap
   have bot : (path0.out img a).sp = base a.sp 16 := by
     dsimp only [path0.out,path0.after1,path0.after0]
     rw [base,Saved.addr,BitVec.ofInt_neg,BitVec.ofInt_natCast,BitVec.add_neg_eq_sub]
@@ -179,7 +201,7 @@ theorem execute (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
     visit grant cover img w 1 (by decide) bot1 next same1 first
   obtain ⟨sp2,p2,al2⟩ := lookup grant cover img w bot1 full
   let z := path2.out img w a.g[1]
-  have preserved (j : Nat) (high : 18 ≤ j) (hj : j < 31) : z.g[j] = s.regs.gpr[j] := by
+  have preserved (j : Nat) (high : 3 ≤ j) (hj : j < 31) : z.g[j] = s.regs.gpr[j] := by
     rw [snap.2.1]
     exact (keepExit img w a.g[1] j high hj).trans
       ((saved1 j high hj).trans (saved j high hj))
@@ -188,7 +210,9 @@ theorem execute (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
   intro dst done
   have restore : z.sp = a.sp := restoreSP img w a.g[1] a.sp bot1
   have result : z.g[0] = a.g[1] := resultWord img w a.g[1]
-  have outside : OutsideFrame P s dst := by
+"""
+
+_RETURN = """  have outside : OutsideFrame P s dst := by
     intro q hq out
     rw [done.2.2.2.2 q hq, snap.2.2.2.2 q hq]
     change (path1.out img w).V q = a.V q
@@ -197,7 +221,7 @@ theorem execute (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
   exact ⟨result.trans (by rw [snap.2.1]), restore.trans snap.2.2.1.symm, outside, preserved⟩
 """
 
-_RUN += """
+_RETURN += """
 def stackScope (s : State) (q : BitVec 64) : Prop :=
   KitMem.InFootX (s.regs.SP_EL0 - BitVec.ofNat 64 16) 16 q
 
@@ -210,7 +234,7 @@ theorem framed (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
     ∃ dst, Run E 14 s dst ∧ Recorded plan E (stackScope s) 14 s dst ∧
       dst.regs._PC = E.ret ∧ dst.regs.gpr[0] = s.regs.gpr[1] ∧
       dst.regs.SP_EL0 = s.regs.SP_EL0 ∧ OutsideFrame (stackScope s) s dst ∧
-      ∀ j : Nat, 18 ≤ j → ∀ h : j < 31, dst.regs.gpr[j] = s.regs.gpr[j] := by
+      ∀ j : Nat, 3 ≤ j → ∀ h : j < 31, dst.regs.gpr[j] = s.regs.gpr[j] := by
   let a : StateSnap := ⟨s.regs.gpr, s.regs.SP_EL0, none, Translate.el0ReadByte? (seeReset s)⟩
   refine execute l good det s (stackScope s) a cur
     ⟨.refl _, rfl, rfl, trivial, fun _ _ => rfl⟩ entry.1 entry.2.1 ?_ ?_ retLow lr
