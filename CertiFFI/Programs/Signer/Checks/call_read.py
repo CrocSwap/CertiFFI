@@ -53,12 +53,12 @@ set_option maxHeartbeats 4000000
 def Observed (c : CT0Route.Context) (P : VA → Prop) (a : Standalone.{owner}.Args)
     (s : State) (r : Nat) :=
   let z := childArgs a
-  {start} ∃ p : Return.Prefix env {count} pc s {snap} u,
+  {start} ∃ p : Return.Prefix env {count} Visit{key}.pc s {snap} u,
     Recorded (EnvelopePlan.access c) env P {count} s u ∧ ∃ src dst out,
     Assembly.Visit ctx row{key} 0 p (EnvelopePlan.access c) P (cost z+1)
       (admitted P z u) (Assembly.Outcome env (cost z) (result P z u)) src dst out ∧
     out = Assembly.returnedSnap dst ∧
-    Return.Prefix env ({count}+(cost z+1)) (pc+4#64) s out dst ∧
+    Return.Prefix env ({count}+(cost z+1)) (Visit{key}.pc+4#64) s out dst ∧
     Recorded (EnvelopePlan.access c) env P ({count}+(cost z+1)) s dst ∧
     ∃ bs mid, Standalone.{child}.Input env z src bs ∧
       ByteReads.Reads src z.p1 bs ∧ src.regs.gpr[1].toNat % 8 = r ∧
