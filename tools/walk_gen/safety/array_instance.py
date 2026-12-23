@@ -13,6 +13,7 @@ def _supported(s):
             s.guard_source == s.counter, "requires a zero-guarded unit countdown")
     require(s.op == "addShift" and s.element_size == s.stride == 8,
             "requires a 64-bit post-indexed addition")
+    require(s.cursor_init is not None, "requires an explicit cursor copy")
     require(s.head == s.guard + 1 and s.exit == s.latch + 1 and
             s.enter_cost == s.head and s.body_cost == s.exit - s.head and
             sorted([s.cursor_init, s.init]) == list(range(s.guard)) and
