@@ -34,7 +34,7 @@ def ReadPack (s : State) (v : VA) (i : Nat) {w : Nat} (x : BitVec w) : Prop :=
   ∀ j < i, ReadByte s (v + BitVec.ofNat 64 j) (x.extractLsb' (8*j) 8)
 
 theorem CallFacts.bytePath (h : CallFacts P s c) (sp : SpanAt P v n al)
-    (width : n = 4 ∨ n = 16) (pair : Bool)
+    (width : n = 4 ∨ n = 8 ∨ n = 16) (pair : Bool)
     (mis : IsAligned__1 v (if pair then ((readHalf n : Nat) : Int) else (n : Int)) = false)
     (crossing : ¬ inQuantity16 v n)
     (tc : Bool) (D : AccessDescriptor) (desc : acc = accGPR0 .MemOp_LOAD false false tc D s.regs) :

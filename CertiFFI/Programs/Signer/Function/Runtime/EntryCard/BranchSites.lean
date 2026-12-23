@@ -42,10 +42,11 @@ private theorem via {f : IsaWitness.Std.Form} (d : FormData f)
       ReadyAt Rel Stop d.reads a.mem (Register.SEE.set f.seeIndex a.regs)
         m.mem (Register.SEE.set f.seeIndex m.regs) (E.prog x)) :
     SiteAt Rat Rel Stop R @okCall m a (d.encode x) := by
-  refine ⟨f,d,branchLimits,x,data,st,h.sub,rfl,floor,pos,?_⟩
+  refine ⟨f,d,branchLimits,x,data,st,rfl,floor,pos,?_⟩
   intro c hc
   have small := h.kit.restrict (S := d.reads) fun l hl => h.sub (st.reads l hl)
-  refine ReadyAt.single small h.bt (ks := ks) ?_ (body small)
+  refine ReadyAt.single h.kit h.bt (ks := ks) ?_ (body small) fun l hl =>
+    h.sub ((by decide +kernel : ∀ l ∈ IsaWitness.Forms.Impl.BtiStep.btiReads, l ∈ decoderReads) l hl)
   rw [eq] at hc
   simp only [cases,List.mem_cons,List.not_mem_nil,or_false] at hc
   rcases hc with rfl|rfl
@@ -92,6 +93,36 @@ private theorem compare {w : BitVec 32}
   intro small
   exact ReadyAt.compare small h.calls (.see _) (.see _) h.brbe x
 
+private theorem compareNonzero {w : BitVec 32}
+    (enc : CBNZ.encode (⟨w.extractLsb' 31 1,w.extractLsb' 5 19,w.extractLsb' 0 5⟩) = w) :
+    SiteAt Rat Rel Stop R @okCall m a w := by
+  let x : CBNZ.Fields := ⟨w.extractLsb' 31 1,w.extractLsb' 5 19,w.extractLsb' 0 5⟩
+  conv => rhs; rw [← enc]
+  refine h.via CBNZ.data CBNZ.exec x (ks := []) rfl
+    (Limits.ofTest (by decide +kernel)) (by decide +kernel) (by decide +kernel) rfl ?_
+  intro small
+  exact ReadyAt.compareNonzero small h.calls (.see _) (.see _) h.brbe x
+
+private theorem bitZero {w : BitVec 32}
+    (enc : TBZ.encode (⟨w.extractLsb' 31 1,w.extractLsb' 19 5,w.extractLsb' 5 14,w.extractLsb' 0 5⟩) = w) :
+    SiteAt Rat Rel Stop R @okCall m a w := by
+  let x : TBZ.Fields := ⟨w.extractLsb' 31 1,w.extractLsb' 19 5,w.extractLsb' 5 14,w.extractLsb' 0 5⟩
+  conv => rhs; rw [← enc]
+  refine h.via TBZ.data TBZ.exec x (ks := []) rfl
+    (Limits.ofTest (by decide +kernel)) (by decide +kernel) (by decide +kernel) rfl ?_
+  intro small
+  exact ReadyAt.bitTest small h.calls (.see _) (.see _) h.brbe _ _ _ _ _
+
+private theorem bitNonzero {w : BitVec 32}
+    (enc : TBNZ.encode (⟨w.extractLsb' 31 1,w.extractLsb' 19 5,w.extractLsb' 5 14,w.extractLsb' 0 5⟩) = w) :
+    SiteAt Rat Rel Stop R @okCall m a w := by
+  let x : TBNZ.Fields := ⟨w.extractLsb' 31 1,w.extractLsb' 19 5,w.extractLsb' 5 14,w.extractLsb' 0 5⟩
+  conv => rhs; rw [← enc]
+  refine h.via TBNZ.data TBNZ.exec x (ks := []) rfl
+    (Limits.ofTest (by decide +kernel)) (by decide +kernel) (by decide +kernel) rfl ?_
+  intro small
+  exact ReadyAt.bitTest small h.calls (.see _) (.see _) h.brbe _ _ _ _ _
+
 private theorem cond {w : BitVec 32}
     (enc : BCond.encode (⟨w.extractLsb' 5 19,w.extractLsb' 0 4⟩) = w) :
     SiteAt Rat Rel Stop R @okCall m a w := by
@@ -109,6 +140,9 @@ theorem site {w : BitVec 32} (row : BranchWord w) : SiteAt Rat Rel Stop R @okCal
   | link enc => exact h.link enc
   | ret enc => exact h.ret enc
   | compare enc => exact h.compare enc
+  | compareNonzero enc => exact h.compareNonzero enc
+  | bitZero enc => exact h.bitZero enc
+  | bitNonzero enc => exact h.bitNonzero enc
   | cond enc => exact h.cond enc
 
 end BranchInputs

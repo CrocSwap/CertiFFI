@@ -118,7 +118,7 @@ theorem tpidrSite {real : Type} [Sail.SailReal real] {reads : List Loc}
     (sites : SimdAccess.el2Sites m.regs = SimdAccess.el2Sites a.regs)
     (tls : Register.TPIDR_EL0.get m.regs = Register.TPIDR_EL0.get a.regs) :
     SysSiteAt real Rel Stop R @okCall m a (Mrs.encode (tpidrFields rt)) := by
-  refine ⟨Mrs.form,Mrs.data,tpidrLimits reads,tpidrFields rt,rfl,st,sub,rfl,
+  refine ⟨Mrs.form,Mrs.data,tpidrLimits reads,tpidrFields rt,rfl,st,rfl,
     by decide +kernel,by decide +kernel,?_⟩
   intro c hc
   have small := kit.restrict (S := Mrs.data.reads) fun l hl => sub (st.reads l hl)

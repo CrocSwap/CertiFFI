@@ -4,6 +4,7 @@ public import CertiFFI.Card.Interrupt.ReplayWrites
 public import CertiFFI.Card.Rules.Release.Export.LineCert.SingleMode
 public import CertiFFI.Card.Rules.Release.Export.KitLdpPost
 public import CertiFFI.Card.Interrupt.DescriptorBody
+public import CertiFFI.Card.Interrupt.ShortReads
 public import CertiFFI.Card.Rules.Release.Export.KitLoadUSp
 public import CertiFFI.Card.Rules.Release.Export.KitStoreUGpr
 
@@ -54,14 +55,17 @@ theorem AccessTail.x {p g} (h : AccessTail p) {d : BitVec 5} :
       simp [replayWrites,BtiStep.allGprs]
     · simp)
 
+/-- A scalar access. Outside the descriptor it reads only `shortReads`. -/
 inductive AccessProgram (R : Regs → Prop)
     (allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop)
     (op : MemOp) : Prog → Prop where
   | bump {site p} (next : AccessProgram R @allow op p) : AccessProgram R @allow op (.bump site p)
   | peek {α : Type} {f : Regs → α} {k : α → Prog}
+      (same : ∀ r r', Agree shortReads r r' → f r = f r')
       (next : ∀ r, R r → AccessProgram R @allow op (k (f r))) :
       AccessProgram R @allow op (.peek f k)
-  | descriptor {tc k} (body : DescriptorBody R @allow AccessTail k) :
+  | descriptor {tc k} (body : DescriptorBody R @allow AccessTail k)
+      (reads : ∀ D, (k D).Reads shortReads) :
       AccessProgram R @allow op (IsaWitness.Forms.Impl.Mem.accGPRProg op false false tc k)
 
 variable {R : Regs → Prop} {allow : ∀ {α : Type}, (AccessDescriptor → Mem.Call α) → Prop}
@@ -88,7 +92,8 @@ theorem AccessProgram.load {n t : BitVec 5} {off : BitVec 64} {dsz : Nat}
     (sp : n.toNat = 31 → ∀ r, R r → spBad r = false)
     (mem : ∀ r, R r → allow (fun a => Mem.Call.read (baseVal n r + off) (dbytes dsz) a)) :
     AccessProgram R @allow .MemOp_LOAD (loadUProg dsz regsize signed n t off) := by
-  refine .bump (.bump (.descriptor (.base sp ?_)))
+  refine .bump (.bump (.descriptor (.base sp ?_) fun _ => ShortReads.base _ fun _ =>
+    .call (fun _ _ _ => rfl) fun _ => ShortReads.setX _ _ ShortReads.spe))
   intro r hr
   exact .call (mem r hr) (fun _ => AccessTail.spe.x)
 
@@ -97,7 +102,8 @@ theorem AccessProgram.store {n t : BitVec 5} {off : BitVec 64} {dsz : Nat}
     (mem : ∀ r, R r → ∀ v : BitVec (dbytes dsz * 8),
       allow (fun a => Mem.Call.write (baseVal n r + off) (dbytes dsz) a v)) :
     AccessProgram R @allow .MemOp_STORE (storeUProg dsz n t off) := by
-  refine .bump (.bump (.descriptor (.base sp ?_)))
+  refine .bump (.bump (.descriptor (.base sp ?_) fun _ => ShortReads.base _ fun _ =>
+    .peek (fun _ _ h => ShortReads.data _ _ h) fun _ => .call (fun _ _ _ => rfl) fun _ => ShortReads.spe))
   intro r hr
   exact .peek (fun _ _ => .call (mem r hr _) (fun _ => AccessTail.spe))
 
@@ -122,7 +128,12 @@ theorem AccessProgram.loadPair {n t u : BitVec 5} {off : BitVec 64} {dsz : Nat}
       (if !post then baseVal n r + off else baseVal n r) (pbytes2 dsz) a true)) :
     AccessProgram R @allow .MemOp_LOAD
       (pairLoadProg dsz false n t u off post wb false false tc) := by
-  refine .bump (.bump (.bump (.descriptor (.base sp ?_))))
+  have rest : ∀ v w a, (setPair dsz false false t u v w (wbTail n wb false a)).Reads shortReads :=
+    fun _ _ _ => ShortReads.setX _ _ (ShortReads.setX _ _ (ShortReads.writeback _ _ _))
+  refine .bump (.bump (.bump (.descriptor (.base sp ?_) fun _ => ShortReads.base _ fun _ =>
+    .test (fun _ _ h => by rw [ShortReads.feature h])
+      (.call (fun _ _ _ => rfl) fun _ => ShortReads.endian fun _ => rest _ _ _)
+      (.call (fun _ _ _ => rfl) fun _ => .call (fun _ _ _ => rfl) fun _ => rest _ _ _))))
   intro r hr
   refine .test (fun _ _ _ => .call (mem r hr) (fun _ => .endian ?_)) ?_
   · intro b
@@ -138,7 +149,11 @@ theorem AccessProgram.storePair {n t u : BitVec 5} {off : BitVec 64} {dsz : Nat}
       (if !post then baseVal n r + off else baseVal n r) (pbytes2 dsz) a true v)) :
     AccessProgram R @allow .MemOp_STORE
       (pairStoreProg dsz n t u off post wb false false tc) := by
-  refine .bump (.bump (.bump (.descriptor (.base sp ?_))))
+  refine .bump (.bump (.bump (.descriptor (.base sp ?_) fun _ => ShortReads.base _ fun _ =>
+    .peek (fun _ _ h => ShortReads.data _ _ h) fun _ => .peek (fun _ _ h => ShortReads.data _ _ h) fun _ =>
+    .test (fun _ _ h => ShortReads.feature h _)
+      (.bump (ShortReads.endian fun _ => .call (fun _ _ _ => rfl) fun _ => ShortReads.writeback _ _ _))
+      (.call (fun _ _ _ => rfl) fun _ => .call (fun _ _ _ => rfl) fun _ => ShortReads.writeback _ _ _))))
   intro r hr
   refine .peek (fun _ _ => .peek (fun _ _ => .test ?_ ?_))
   · intro _ _ _
@@ -163,7 +178,9 @@ theorem AccessProgram.indexed {n t rm : BitVec 5} {ext : ExtendType} {sh dsz : N
       (baseVal n r + (SingleMode.reg rm ext sh).offset r') (dbytes dsz) a)) :
     AccessProgram R @allow .MemOp_LOAD
       (loadSingleProg (.reg rm ext sh) dsz regsize signed n t) := by
-  refine .peek (fun r' hr' => .bumps _ (.bump (.bump (.descriptor (.base sp ?_)))))
+  refine .peek (fun _ _ h => ShortReads.x _ h) (fun r' hr' => .bumps _ (.bump (.bump
+    (.descriptor (.base sp ?_) fun _ => ShortReads.base _ fun _ =>
+      .call (fun _ _ _ => rfl) fun _ => ShortReads.setX _ _ ShortReads.spe))))
   intro r hr
   exact .call (mem r hr r' hr') (fun _ => AccessTail.spe.x)
 

@@ -50,8 +50,8 @@ theorem stack (see : Int) (aligned : p.pre.regs.SP_EL0.toNat % 16 = 0) :
   rw [show (Register.SEE.set see m.regs).SP_EL0 = m.regs.SP_EL0 from rfl,eq]
   simp
 
-theorem ldst : LdstKit.ldstReads ⊆ R :=
-  List.Subset.trans (by unfold decoderReads; decide +kernel : LdstKit.ldstReads ⊆ decoderReads) h.reads
+theorem short : shortReads ⊆ R :=
+  List.Subset.trans (fun _ hl => by unfold decoderReads; simp [hl]) h.reads
 
 end SiteInputs
 

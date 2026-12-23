@@ -32,7 +32,7 @@ system-instruction witness supplied by its leaf. Both use the same cursor. -/
 def EntrySite (s : State) (L : CtKernelLayout) (a : CtSignArgs)
     (system : RunStep → BitVec 32 → Prop) (p : RunStep) (w : BitVec 32) : Prop :=
   w.extractLsb' 12 20 ≠ 0xD69F0#20 ∧
-    ((CardNoRetry.NonRaiserWord w = true ∧ FullResidue s (ctFullScope L a) p w) ∨ system p w)
+    ((CertiFFI.Card.Entry.NoRetryWord w ∧ FullResidue s (ctFullScope L a) p w) ∨ system p w)
 
 /-- Site certificates have the same endpoints and length as the returning run. -/
 def ReturnSites (r : LaunchRecord) (L : CtKernelLayout) (a : CtSignArgs)

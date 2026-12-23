@@ -1,9 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.Agreement
+public import CertiFFI.Card.Interrupt.ShortReads
 
 /-! Per-call inventory of hidden control reads for the Y2 predicate.
-The template is captured once at entry. Only the listed locations are compared. -/
+The template is captured once at entry. Only the listed locations are compared.
+The MPAM registers are not among them: they only label an access, and may differ between cores. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open OSWitness.Machine IsaWitness.Std IsaWitness.ModelIface.Model
@@ -14,10 +16,7 @@ set_option maxRecDepth 20000
 def templateFields : List Loc :=
   [.field .FeatureImpl, .field .TSTATE, .bBool .SPESampleInFlight,
    .bBitVec_8 .SPESampleSubclass, .bBitVec_64 .SPESampleEvents, .bBitVec_64 .MDCCSR_EL0] ++
-  [.SCR_EL3,.HCR_EL2,.SCTLR_EL1,.SCTLR_EL2,.MPAM0_EL1,._MPAM1_EL1,.MPAM2_EL2,
-   ._MPAM3_EL3,.MPAMIDR_EL1,.MPAMHCR_EL2,.MPAMVPMV_EL2,.MPAMVPM0_EL2,
-   .MPAMVPM1_EL2,.MPAMVPM2_EL2,.MPAMVPM3_EL2,.MPAMVPM4_EL2,.MPAMVPM5_EL2,
-   .MPAMVPM6_EL2,.MPAMVPM7_EL2,.HCRX_EL2,.GCSCRE0_EL1,.GCSPR_EL0,.TCR_EL1,.TCR_EL2].map Loc.bBitVec_64
+  [.SCR_EL3,.HCR_EL2,.SCTLR_EL1,.SCTLR_EL2,.HCRX_EL2,.GCSCRE0_EL1,.GCSPR_EL0,.TCR_EL1,.TCR_EL2].map Loc.bBitVec_64
 
 /-- The prefix overwrites the debug pipe bit and copies bits 30:29
 from MDCCSR_EL0. Compare the EDSCR value actually used after this update. -/
@@ -57,7 +56,7 @@ theorem userVisible {x : Loc} (h : x ∈ userFields) : Visible x := by
 def Covered (reads : List Loc) : Prop :=
   ∀ x ∈ reads, x ∈ updatedReads ∨ x ∈ templateFields ∨ x ∈ userFields
 
-theorem loadStoreCovered : Covered LdstKit.ldstReads := by
+theorem loadStoreCovered : Covered shortReads := by
   unfold Covered
   decide +kernel
 

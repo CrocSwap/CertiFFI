@@ -44,27 +44,28 @@ theorem ReadOutcome.ofBytes {m : IsaWitness.Std.Mem.Call (BitVec (n * 8))} {pair
 
 variable [IsaWitness.ModelIface.Arch.UserEntryFlags.Facts] [IsaWitness.ModelIface.Arch.UserEntryVlow.Facts]
 
-theorem CallFacts.word (h : CallFacts P s c) (sp : SpanAt P v 4 al)
+/-- A single load of 4 or 8 bytes at any alignment, also across a 16-byte quantity. -/
+theorem CallFacts.single (h : CallFacts P s c) (w : n = 4 ∨ n = 8) (sp : SpanAt P v n al)
     (tc : Bool) (D : AccessDescriptor) :
     let a := accGPR0 .MemOp_LOAD false false tc D s.regs
-    ReadOutcome s c a v 4 (IsaWitness.Std.Mem.Call.read v 4 a) := by
-  by_cases q : inQuantity16 v 4
-  · obtain ⟨p,ram⟩ := h.load4 sp q tc D
+    ReadOutcome s c a v n (IsaWitness.Std.Mem.Call.read v n a) := by
+  by_cases q : inQuantity16 v n
+  · obtain ⟨p,ram⟩ := h.loadInside w sp q tc D
     have lr := accGPR0_load false tc D s.regs
     rcases read_node p lr (accGPR0_unordered _ false tc D s.regs) ram with
       ⟨x,u,run,post⟩ | ⟨u,err,witness,proj⟩
     · have read := readPostAligned p.gpr post
       obtain ⟨walk,unchanged⟩ := readEffects h.tables p.scope.cfg rfl read
       obtain ⟨_,_,_,_,_,_,_,regs,_⟩ := id read
-      refine .inl ⟨x,u,by simpa [Sail.BitVec.castWidth] using run,?_,regs,walk,unchanged⟩
+      refine .inl ⟨x,u,by rcases w with rfl | rfl <;> simpa [Sail.BitVec.castWidth] using run,?_,regs,walk,unchanged⟩
       exact fun _ hi => loadedByte sp h.tables (.ofFull p) lr read hi
     · exact .inr ⟨u,err,s,_,v,ReadPrefix.frame rfl rfl,p.scope,p.gpr,p.ready,p.frame,witness,proj⟩
-  · have mis : isAligned v 4 = false := Bool.eq_false_iff.mpr fun a =>
-      q (IsaWitness.Std.Mem.Store.inQuantity16_of_aligned (by decide) a)
+  · have mis : isAligned v n = false := Bool.eq_false_iff.mpr fun a =>
+      q (IsaWitness.Std.Mem.Store.inQuantity16_of_aligned (by omega) a)
     have bad := IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StoreUnaligned.Facts.isAligned1_false
-      (hMF := SveV1Closed.modelFacts_ForArch) v 4 (by decide) mis
-    exact ReadOutcome.ofBytes (pair := false) rfl
-      (h.bytePath sp (.inl rfl) false bad q tc D rfl)
+      (hMF := SveV1Closed.modelFacts_ForArch) v n (by omega) mis
+    exact ReadOutcome.ofBytes (pair := false) (by rcases w with rfl | rfl <;> rfl)
+      (h.bytePath sp (by omega) false bad q tc D rfl)
 
 theorem CallFacts.misalignedPair (h : CallFacts P s c) (sp : SpanAt P v 16 al)
     (mis : v.toNat % 8 ≠ 0) (tc : Bool) (D : AccessDescriptor) :
@@ -77,7 +78,7 @@ theorem CallFacts.misalignedPair (h : CallFacts P s c) (sp : SpanAt P v 16 al)
   have bad := IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StoreUnaligned.Facts.isAligned1_false
     (hMF := SveV1Closed.modelFacts_ForArch) v 8 (by decide) (by simp [isAligned,mis])
   exact ReadOutcome.ofBytes (pair := true) rfl
-    (h.bytePath sp (.inr rfl) true bad q tc D rfl)
+    (h.bytePath sp (.inr (.inr rfl)) true bad q tc D rfl)
 
 end CertiFFI.Card.Interrupt
 end
