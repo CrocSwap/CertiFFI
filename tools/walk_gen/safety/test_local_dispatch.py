@@ -71,7 +71,7 @@ class LocalDispatchTests(unittest.TestCase):
         from unittest.mock import patch
         from . import certification, linked
         rows, _ = program(*loop(), MASK, LOAD)
-        fn = linked.Function("lookup", 0x400000, tuple(r.word for r in rows),
+        fn = linked.Function("lookup", 0x2000, tuple(r.word for r in rows),
                              tuple(rows), tuple(a[1] if (a := linked.memory(r)) else 1
                                                 for r in rows))
         text = """abbrev U := BitVec 64
