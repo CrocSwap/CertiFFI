@@ -2,6 +2,7 @@
 """Apply registered standalone prologues to the mixed plan at caller entry."""
 from generate import INPUTS, PROGRAM, require
 from walk_gen.ct0 import _camel_name
+from walk_gen.safety.call_projection import fill_steps
 
 
 def registered():
@@ -11,16 +12,6 @@ def registered():
 
 def prologue(spec):
     return f"{PROGRAM.card}.Standalone.{_camel_name(spec.symbol)}Prologue"
-
-
-def fill_steps(snapshots):
-    """Expose the block's memory updates before applying the patch lemma."""
-    writes = [post[-1] for _, _, pre, post in snapshots if pre[-1] != post[-1]]
-    if not writes:
-        return ""
-    names = " ".join(view.lstrip("(").split()[0] for view in reversed(writes))
-    return (f"    change Standalone.Filled P {writes[-1]}\n"
-            f"    unfold {names}\n" + "    apply Standalone.Filled.patchAt\n" * len(writes))
 
 
 def emit(caller, plan, *, replay=None):

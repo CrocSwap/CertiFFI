@@ -1,14 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Project a registered prologue's reached snapshot to the first direct call."""
-from textwrap import indent
-
 from generate import PROGRAM, require
 from walk_gen.ct0 import _camel_name
-
-
-def equation(name, lhs, base, off, proof):
-    require(isinstance(proof, str) and proof.strip(), "missing projection proof")
-    return f"  have {name} : {lhs} = {base} + BitVec.ofInt 64 ({off}) :=\n" + indent(proof, "    ") + "\n"
+from walk_gen.safety.call_projection import equation
 
 
 def emit(caller, data, row):
