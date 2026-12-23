@@ -533,10 +533,18 @@ theorem prove {{img : Image}} (l : Loaded img plan E) (good : E.Safe) (det : Cod
 """
 
 
+def _model_type(x):
+    if x.view == "wo":
+        return "Nat"
+    if x.view == "scalar":
+        return f"BitVec {x.bits}"
+    return f"List (BitVec {x.bits})"
+
+
 def domain(a):
     """The type of the author's model and its arguments in a request."""
     ty = f"List (BitVec {a.dst.bits})"
-    types = ["Nat" if x.view == "wo" else f"BitVec {x.bits}" if x.view == "scalar" else ty for x in a.args]
+    types = [_model_type(x) for x in a.args]
     values = ["xs.count" if x.view == "wo" else f"xs.{x.field}" for x in a.args]
     return " → ".join([*types, ty]), " ".join(values)
 
@@ -544,9 +552,8 @@ def domain(a):
 def value_goal(plan):
     """The only obligation of the author, quantified over plain lists and words."""
     a = plan.interface
-    ty = f"List (BitVec {a.dst.bits})"
     count = f"{a.lists[0].field}.length" if a.lists else "count"
-    binders = [f"({x.field} : {f'BitVec {x.bits}' if x.view == 'scalar' else ty})" if x.view != "wo" else
+    binders = [f"({x.field} : {_model_type(x)})" if x.view != "wo" else
                "(count : Nat)" for x in a.args if x.view != "wo" or not a.lists]
     sizes = "".join(f" {x.field}.length = {count} →" for x in a.lists[1:])
     args = " ".join(count if x.view == "wo" else x.field for x in a.args)
