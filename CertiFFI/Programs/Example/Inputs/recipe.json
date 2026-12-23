@@ -1,0 +1,6 @@
+{
+  "outputs": [
+    "CertiFFI/Programs/Example/Gen/ArrayFold.lean",
+    "CertiFFI/Programs/Example/Gen/ArrayHead.lean"
+  ]
+}

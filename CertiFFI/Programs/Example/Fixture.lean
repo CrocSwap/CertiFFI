@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Example.Bump
+public import CertiFFI.Programs.Example.Gen.ArrayHead
 public import CertiFFI.Card.Entry.CallSafety.PlatformDefs
 public import CertiFFI.Card.Entry.CallSafety.Static
 
@@ -24,8 +24,7 @@ abbrev scalar : SynCore.Input :=
   ⟨page [0x91000400, 0xd65f03c0], regs 0, 0x100, false⟩
 
 abbrev array (n : BitVec 64) : SynCore.Input :=
-  ⟨page [0xaa0003e3, 0xd2800000, 0xb40000a1, 0xf8408462,
-         0x8b020000, 0xf1000421, 0x54ffffa1, 0xd65f03c0], regs n, 0x100, false⟩
+  ⟨page Demo.total.arrayWords, regs n, 0x100, false⟩
 
 def scalarPlan : AccessPlan := fun pc =>
   if pc = 0x48 then some (Demo.bump.add, 1)

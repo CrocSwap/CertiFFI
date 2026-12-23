@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Example.TotalBody
+public import CertiFFI.Programs.Example.Gen.ArrayFold
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Example.Demo.total
@@ -32,18 +32,7 @@ theorem prove (img : Image) (shape : Certify.Shape) (f : List (BitVec 64) → Bi
     Spec img shape f := by
   refine ⟨fit, ?_⟩
   intro plan E s xs l good det start inp low lr
-  have body : RecordedContractN plan E (dataScope s xs) (3 + xs.length * 4)
-      (site img 0) (site img 7) (fun u => u = s) (Head s xs.length xs.length (f xs)) := by
-    refine Loop.array (enterCost := 3) (head := site img 3) xs inv f (· + ·) 0 (Head s xs.length)
-      (Head s xs.length xs.length) 4 init step exitEq ?_ ?_ ?_ ?_
-    · intro h
-      simpa [h] using beginLoop l good det inp
-    · intro h
-      simpa [Nat.ne_of_gt h] using beginLoop l good det inp
-    · intro i hi
-      simpa [hi] using iteration l good det inp i (by omega) (inv (xs.take i))
-    · intro i hi
-      simpa [hi] using iteration l good det inp i (by omega) (inv (xs.take i))
+  have body := countedFold l good det inp inv f init step exitEq
   have first : At E (site img 0) s := by simpa [site,Layout.pc,listing] using start
   obtain ⟨u,run,atRet,⟨g,snap,preserved,value,_,_⟩,log⟩ := body s first rfl
   let t : StateSnap := ⟨g,s.regs.SP_EL0,none,(initial s).V⟩

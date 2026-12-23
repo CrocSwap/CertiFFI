@@ -70,10 +70,6 @@ theorem Input.span {s : State} {xs : List (BitVec 64)} (inp : Input s xs)
 def Same (s : State) (g : Vector (BitVec 64) 31) : Prop :=
   ∀ j (hj : j < 31), 4 ≤ j → g[j] = s.regs.gpr[j]
 
-def Head (s : State) (n i : Nat) (acc : BitVec 64) (u : State) : Prop :=
-  ∃ g : Vector (BitVec 64) 31, atState s g s.regs.SP_EL0 none (initial s).V u ∧
-    Same s g ∧ g[0] = acc ∧ g[1].toNat = n - i ∧ g[3] = addr s.regs.gpr[0] i
-
 def Done (s : State) (acc : BitVec 64) (u : State) : Prop :=
   ∃ g : Vector (BitVec 64) 31, atState s g s.regs.SP_EL0 none (initial s).V u ∧
     Same s g ∧ g[0] = acc

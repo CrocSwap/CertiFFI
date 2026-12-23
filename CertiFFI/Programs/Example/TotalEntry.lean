@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Example.TotalLayout
+public import CertiFFI.Programs.Example.Gen.ArrayHead
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Example.Demo.total
