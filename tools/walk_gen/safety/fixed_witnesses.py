@@ -34,7 +34,7 @@ set_option maxHeartbeats 2000000
 {_payload(sites, chunks, 0)}def mapping := Platform.Linked.mappingFor sites {base} [{base // 4096}]
 abbrev stopPC := {stop:#x}#64
 abbrev args : SynCore.Input :=
-  ⟨page, ((Vector.replicate 31 0).setIfInBounds {target} {base}).setIfInBounds 30 stopPC, 0x2000, false⟩
+  ⟨page, ((Vector.replicate 31 0).setIfInBounds {target} {base}).setIfInBounds 30 stopPC, 0x2000, false, 2#2⟩
 abbrev start := @Platform.Linked.state args mapping {fn.pc}#64
 abbrev req : FixedLoop.Request := [1, 2, 3, 4]
 abbrev machine := Platform.Linked.outputEnv page sites stopPC {base} 16

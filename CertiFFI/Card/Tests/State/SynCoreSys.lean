@@ -72,7 +72,7 @@ private theorem both :
     (cfgAt stS 0#64).any works = true ∧
     (cfgAt stS 0xFFFF000000000000#64).any works = true := by
   rw [cfgBase, cfgBase]
-  cases d with | mk _ _ _ w => cases w <;> input_decide
+  cases d with | mk _ _ _ w _ => cases w <;> input_decide
 
 private theorem half (va : BitVec 64) : (cfgAt stS va).any works = true := by
   rcases IsaWitness.ModelIface.Arch.Export.InstructionFacts.Fetch.L3A.ChainReadOnly.halves stS va with h | h <;> rw [h]

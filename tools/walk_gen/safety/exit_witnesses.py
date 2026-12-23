@@ -174,7 +174,7 @@ def _case(plan, fn, cert, name, items, first, keys, data):
     scope = f"(dataScope start {values.split('] ')[0] + (']' if len(lists) == 2 else '')})"
     return f"""namespace {name}Case
 
-abbrev args : SynCore.Input := ⟨page, {regs}.setIfInBounds 30 stopPC, 0x2000, false⟩
+abbrev args : SynCore.Input := ⟨page, {regs}.setIfInBounds 30 stopPC, 0x2000, false, 2#2⟩
 abbrev start := @Platform.Linked.state args mapping {fn.pc}#64
 
 theorem entered : At machine (site image 0) start :=

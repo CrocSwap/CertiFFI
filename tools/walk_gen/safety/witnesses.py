@@ -121,7 +121,7 @@ def _inputs(pc, abi, data):
 def _entry(pc, regs, array):
     binder, arg = (" (n : Nat)", " n") if array else ("", "")
     return f"""abbrev args{binder} : SynCore.Input :=
-  ⟨page, {regs}.setIfInBounds 30 stopPC, 0x2000, false⟩
+  ⟨page, {regs}.setIfInBounds 30 stopPC, 0x2000, false, 2#2⟩
 
 abbrev start{binder} := @Platform.Linked.state (args{arg}) mapping {pc}#64
 

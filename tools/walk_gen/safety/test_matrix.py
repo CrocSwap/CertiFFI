@@ -183,8 +183,9 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
             self.assertIn("run without interruption", text)
             self.assertIn("setup conditions listed in docs/MATRIX.md", text)
             self.assertIn("inside a virtual machine is outside this guarantee", text)
-            self.assertIn("as after a direct call. A call through a function pointer or a dynamic-linking "
-                          "(PLT) stub is outside this guarantee.", text)
+            self.assertIn("BTYPE = 0, as after a direct call, or a first instruction on a page that is not "
+                          "BTI-guarded. A call through a function pointer or a dynamic-linking (PLT) stub is "
+                          "covered only if that page is not BTI-guarded.", text)
             self.assertIn("No device memory may be mapped anywhere in the program's address range, even if the "
                           "program has no permission to access it or the function does not use it.", text)
 

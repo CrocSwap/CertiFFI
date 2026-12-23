@@ -29,7 +29,7 @@ theorem selected : (rows[0].f{tag} == selector) = {str(kind == "match").lower()}
 abbrev rows : List Record := [{row if n else ''}]
 abbrev selector := {key}#32
 abbrev args : SynCore.Input :=
-  ⟨page, {regs}.setIfInBounds 30 stopPC, 0x2000, false⟩
+  ⟨page, {regs}.setIfInBounds 30 stopPC, 0x2000, false, 2#2⟩
 abbrev start := @Platform.Linked.state args mapping {fn.pc}#64
 {test}
 theorem entered : At machine (site image 0) start :=

@@ -382,9 +382,10 @@ def _summary(report):
                 "CodeDet requires a unique instruction at each code address.\n"
                 "Entry requires EL0, ordinary memory with well-formed address translation, page tables "
                 "that EL0 cannot read and that share no 4 KiB page with memory it can write, physical "
-                "addresses of fewer than 56 bits, no pending interrupt, X30 below 2^55 and BTYPE = 0, "
-                "as after a direct call. A call through a function pointer or a dynamic-linking (PLT) stub "
-                "is outside this guarantee. No device memory may be mapped anywhere in the program's "
+                "addresses of fewer than 56 bits, no pending interrupt, X30 below 2^55 and either "
+                "BTYPE = 0, as after a direct call, or a first instruction on a page that is not BTI-guarded. "
+                "A call through a function pointer or a dynamic-linking (PLT) stub is covered only if that "
+                "page is not BTI-guarded. No device memory may be mapped anywhere in the program's "
                 "address range, even if the program has no permission to access it or the function does "
                 "not use it. " + SETUP + grant +
                 f"\nConcrete witnesses checked for {example}.")

@@ -28,7 +28,7 @@ def okByte (m : Mapping) (i : Nat) : Option Cfg → Bool
       | none => false) && (okResult fe).isSome &&
     (match rd.leaf with
       | some (_, _, desc, _) => !(c.attrs ⟨false, true, false, true⟩ desc.toNat).device
-      | none => true)
+      | none => true) && okGuarded fe == some false
 
 def rangeOK (m : Mapping) (base n : Nat) : Bool :=
   m.checked && decide (base + n ≤ 2^48) &&
@@ -65,7 +65,7 @@ theorem ByteOK.normal (hi : ByteOK m i) (entry : BitVec 64) :
   have h := checkAt hi hc
   rw [Mapping.walk hi.valid hc] at hl
   simp only [okByte, Bool.and_eq_true] at h
-  simpa only [hl, Bool.not_eq_true'] using h.2
+  simpa only [hl, Bool.not_eq_true'] using h.1.2
 
 theorem ByteOK.read (hi : ByteOK m i) (entry : BitVec 64) :
     el0ReadByte? (state m entry) (BitVec.ofNat 64 i) = some (d.pageByte i) ∧
@@ -77,7 +77,7 @@ theorem ByteOK.read (hi : ByteOK m i) (entry : BitVec 64) :
     cases someCfg
   have chk := checkAt hi h
   simp only [okByte, Bool.and_eq_true] at chk
-  obtain ⟨⟨hr,hf⟩,_⟩ := chk
+  obtain ⟨⟨⟨hr,hf⟩,_⟩,_⟩ := chk
   simp only [Option.bind_eq_bind, Option.bind_some, Mapping.walk hi.valid h]
   rcases eq : okResult (translate c m.tableByte ⟨false, true, false, true⟩ (BitVec.ofNat 64 i))
       with _ | ⟨pa,u⟩
@@ -92,6 +92,19 @@ theorem ByteOK.read (hi : ByteOK m i) (entry : BitVec 64) :
         with _ | ⟨pf,uf⟩
     · rw [eqf] at hf; cases hf
     simp
+
+/-- The page of a checked byte is not guarded, so any `BTYPE` may enter it. -/
+theorem ByteOK.unguarded (hi : ByteOK m i) (entry : BitVec 64) :
+    el0FetchGuarded? (state m entry) (BitVec.ofNat 64 i) = some false := by
+  unfold el0FetchGuarded?
+  rcases h : cfgAt (state m entry) (BitVec.ofNat 64 i) with _ | c
+  · have someCfg := m.total entry (BitVec.ofNat 64 i)
+    rw [h] at someCfg
+    cases someCfg
+  have chk := checkAt hi h
+  simp only [okByte, Bool.and_eq_true, beq_iff_eq] at chk
+  simp only [Option.bind_eq_bind, Option.bind_some, Mapping.walk hi.valid h]
+  exact chk.2
 
 theorem fetchBacked (h : m.checked = true) (entry v : BitVec 64) :
     Step.FetchBacked (state m entry) v := by

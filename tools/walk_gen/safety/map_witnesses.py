@@ -66,7 +66,7 @@ def _case(fn, a, owner, places, kind, model):
     pointer = f"g[{a.dst.reg}] = MapLoop.dest start ∧\n      " if a.returns else ""
     return f"""namespace {kind}Case
 abbrev args : SynCore.Input :=
-  ⟨page, ({file}).setIfInBounds 30 stopPC, 0x2000, false⟩
+  ⟨page, ({file}).setIfInBounds 30 stopPC, 0x2000, false, 2#2⟩
 abbrev start := @Platform.Linked.state args mapping {fn.pc}#64
 abbrev req : MapLoop.Request := {request}
 abbrev machine := Platform.Linked.outputEnv page sites stopPC {dst} {size}

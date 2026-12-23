@@ -167,7 +167,7 @@ theorem initialAt (ro : d.writable = false) (ok : valid m d.pageByte sites ret =
     rw [scope.cfg] at hc
     cases hc
     exact small
-  · exact btype
+  · exact Or.inr ((Mapping.byteOfRange (atSite ok hi).2.1 0 (by decide)).unguarded _)
   · rw [Mapping.reset]
     exact Mapping.disjoint hm _
 
