@@ -131,9 +131,9 @@ theorem oneInput : Input (start 1) [7] := by
 """
 
 
-def _run(cert, kind, abi):
+def _run(cert, kind, abi, branched=False):
     if kind == "scalar":
-        domain, cost = abi.scalar_type, "steps"
+        domain, cost = abi.scalar_type, "(steps start)" if branched else "steps"
         arg = " ".join(str(value) for _, _, value in _examples(abi))
         state, entry, grant, xs = "start", "entered", "", ""
         scope = "(fun _ => False)"
@@ -170,7 +170,8 @@ def _function(fn, abi, namespace, layout, data, author_namespace):
     if abi.length is not None:
         pieces.append(_array(fn.pc, data, abi.width))
     kinds = ("scalar",) if abi.length is None else ("empty", "one")
-    pieces.extend(_run(cert, kind, abi) for kind in kinds)
+    branched = abi.length is None and any(r.tag == "condBranch" for r in fn.rows)
+    pieces.extend(_run(cert, kind, abi, branched) for kind in kinds)
     pieces.append(f"end {fn.name}\n")
     return "\n".join(pieces)
 

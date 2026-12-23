@@ -4,7 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Recorded
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0PlanDomain
 
 /-! Recover the user cycles and the label-plan visit at an actual recorded
-position. The cursor and non-raising word justify classifying the raw cycle.
+position. The cursor and retry evidence justify classifying the raw cycle.
 Repeated visits share the static binding, never the dynamic pre-state. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Recorded
@@ -22,6 +22,7 @@ variable {plan : AccessPlan} {E : Env} {P : VA → Prop} {n j : Nat} {a z : Stat
 
 section
 open SveV1Closed
+open Sail ArmFull ArmFull.Functions
 attribute [local instance] missingSysValid s3V2Top_Facts modelFacts_ForArch
 attribute [local instance] arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose
 attribute [local instance] arch_ArchFacts_Exception_RestoreComposeMono arch_S3Fetch
@@ -34,6 +35,16 @@ theorem retiredCycle {p : RunStep} {op : Listing.Op} {d : Nat}
   obtain ⟨cfg,acc,_,start⟩ := r.start
   have H := start.H
   rw [← SvebM1b.canon_eq_full I0 hI0] at H
+  by_cases nop : op = .nop
+  · subst op
+    obtain ⟨_,_,top,outcome,_⟩ := IsaWitness.Std.Cycle.Proof.s3ClassifiedScopedV2_proved
+      (canon := IsaWitness.Forms.Export.Inventory.canon I0 hI0)
+      Rat fullInventory (seeReset p.pre) cfg acc H start.hcs start.hWR start.hRS
+    have run : (ArmFull.Functions.__TopLevel (real := Rat) () : SailM Unit)
+        (seeReset p.pre) = .ok () p.post := cy
+    rw [run] at top
+    cases top
+    exact CardCycle.userCycle_of_el0 run (outcome.resolve_right (h.nr _)) el
   have scope : InScope (seeReset p.pre) (seeReset p.pre).regs._PC acc cfg := by
     cases H.tr <;> assumption
   have sc : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF (seeReset p.pre) :=
@@ -41,7 +52,7 @@ theorem retiredCycle {p : RunStep} {op : Listing.Op} {d : Nat}
       ⟨acc,cfg,H.hacc,scope⟩⟩
   obtain ⟨_,_,_,_,eq,code⟩ := r.code
   refine CardJoinKit.userCycle_of_run I0 hI0 H start.hcs start.hWR start.hRS op.encode
-    ?_ sc h.nr cy el
+    ?_ sc (h.nr.ordinary nop) cy el
   rw [← eq]
   exact CodeFetchView.fetchWord_of_code code
 end

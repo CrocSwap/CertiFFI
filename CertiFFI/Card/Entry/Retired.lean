@@ -155,11 +155,36 @@ theorem Access.Valid.normalAt {E : Env} {P : VA → Prop} {p : RunStep} {d : Acc
     rw [atPre]
     exact perm.normal
 
+open IsaWitness.Std.Cycle.Proof
+open IsaWitness.Release.Export.FormInventory (fullInventory)
+
+/-- The form-wide check remains mandatory except for exact HINT #0.
+At that row require the no-retry property at the actual reset pre-state. -/
+def RetrySafe (s : State) (op : Listing.Op) : Prop :=
+  match op with
+  | .nop => ∀ t, ¬ NoTargetRetryV2 Rat fullInventory (seeReset s) t
+  | _ => CardNoRetry.NonRaiserWord op.encode = true
+
+theorem RetrySafe.of_word {s : State} {op : Listing.Op}
+    (nr : CardNoRetry.NonRaiserWord op.encode = true) : RetrySafe s op := by
+  unfold RetrySafe
+  split
+  · rw [show CardNoRetry.NonRaiserWord Listing.Op.nop.encode = false by decide +kernel] at nr
+    contradiction
+  · exact nr
+
+theorem RetrySafe.ordinary {s : State} {op : Listing.Op} (h : RetrySafe s op)
+    (ne : op ≠ .nop) : CardNoRetry.NonRaiserWord op.encode = true := by
+  unfold RetrySafe at h
+  split at h
+  · contradiction
+  · exact h
+
 structure Retired (E : Env) (P : VA → Prop) (p : RunStep) (op : Listing.Op) (align : Nat) : Prop where
   code : E.code p.pre.regs._PC op.encode
   cursor : Cursor E.code p.pre p.pre.regs._PC op.encode
   plain : op.encode.extractLsb' 12 20 ≠ 0xD69F0#20
-  nr : CardNoRetry.NonRaiserWord op.encode = true
+  nr : RetrySafe p.pre op
   access : match shape op with
     | .unsupported => False
     | .noData => True

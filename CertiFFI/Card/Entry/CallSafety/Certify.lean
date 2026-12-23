@@ -48,6 +48,22 @@ inductive Relation where
   | overlap (dest src : Nat)
   deriving DecidableEq, Repr
 
+structure RecordField where
+  label : String
+  kind : String
+  offset : Nat
+  deriving DecidableEq, Repr
+
+structure RecordShape where
+  input : Nat
+  length : Nat
+  selector : Nat
+  result : Nat
+  frame : Nat
+  stride : Nat
+  fields : List RecordField
+  deriving DecidableEq, Repr
+
 structure WriteShape where
   args : List Arg
   result : Result
@@ -153,6 +169,58 @@ private def arrayRegisters (target src len : Ident) (frame : TSyntax `num) :
   unless regs.all (· < 8) && regs.eraseDups.length == 3 && frame.raw.isNatLit? == some 0 do
     Macro.throwErrorAt target "expected distinct x0 through x7 and frame zero"
   return (a,b,n)
+
+/-- The declaration and the machine proof use the same ordered byte layout.
+The author projections depend only on products, never on generated code. -/
+scoped syntax "layout" ident &"from" ident &"using" &"AAPCS64" &"record" ident
+  &"stride" num "[" (ident ":" ident "@" num),+ "]" : command
+
+macro_rules
+  | `(command| layout $n:ident from $img:ident using AAPCS64 record $row:ident
+      stride $stride:num [$[$names:ident : $tys:ident @ $offs:num],*]) => do
+    let placement := mkIdentFrom n (n.getId ++ `placement)
+    let abi := mkIdentFrom row (row.getId ++ `recordABI)
+    let mut desc : Array Term := #[]
+    let mut types : Array Term := #[]
+    let mut projections : Array Syntax := #[]
+    let mut tail ← `(term| x)
+    for name in names, ty in tys, off in offs, i in [:names.size] do
+      let label := Syntax.mkStrLit name.getId.toString
+      let kind := ty.getId.toString
+      let signedTy := Syntax.mkStrLit kind
+      unless ["U8","I8","U16","I16","U32","I32","U64","I64"].contains kind do
+        Macro.throwErrorAt ty "expected a signed or unsigned field of 8, 16, 32 or 64 bits"
+      let bits := Syntax.mkNatLit ((kind.drop 1).toString.toNat?.getD 0)
+      desc := desc.push (← `(term| (⟨$label, $signedTy, $off⟩ : RecordField)))
+      let t ← `(term| BitVec $bits)
+      types := types.push t
+      let proj := mkIdentFrom name (row.getId ++ name.getId)
+      let val ← if i + 1 == names.size then pure tail else `(term| Prod.fst $tail)
+      projections := projections.push (← `(command| abbrev $proj (x : $row) : $t := $val)).raw
+      tail ← `(term| Prod.snd $tail)
+    let some last := types.back? | Macro.throwErrorAt row "expected a field"
+    let mut dom := last
+    for t in types.pop.reverse do dom ← `(term| Prod $t $dom)
+    let pos ← `(command| noncomputable abbrev $placement := $img)
+    let view ← `(command| abbrev $row := $dom)
+    let shape ← `(command| abbrev $abi : Nat × List RecordField := ($stride, [$desc,*]))
+    return ⟨mkNullNode (#[pos.raw, view.raw, shape.raw] ++ projections)⟩
+
+scoped macro "certify" fn:ident "(" _rows:ident ":" &"roArray" row:ident "@"
+    input:ident &"length" len:ident ")" "(" _key:ident ":" &"U32" "@" sel:ident ")"
+    &"returns" result:ident &"frame" frame:num &"keeps" &"abi"
+    "models" model:ident "by" proof:tacticSeq : command => do
+  let (img,spec,prove,out) ← kit fn
+  let (a,k,l) ← arrayRegisters input sel len frame
+  let b ← registerNumber result
+  unless b.raw.isNatLit? == some 0 do
+    Macro.throwErrorAt result "expected x0"
+  let abi := mkIdentFrom row (row.getId ++ `recordABI)
+  let desc ← `(term| (⟨$a,$l,$k,$b,$frame,Prod.fst $abi,Prod.snd $abi⟩ : RecordShape))
+  `(command| theorem $out : $spec $img $desc ($model : List $row → BitVec 32 → Word) := by
+      refine $prove $img $desc $model rfl ?_
+      intro xs key
+      ($proof:tacticSeq))
 
 private def byteCommand (fn dst arg target src len ptr result model : Ident)
     (outTy inTy : Term) (copy : Bool) (frame : TSyntax `num) (proof : TSyntax `Lean.Parser.Tactic.tacticSeq) :

@@ -72,6 +72,7 @@ class Plan:
     joins: dict
     steps: str | InputCost
     view: View
+    comparisons: dict
     empty_count: bool = False
     indexed: bool = False
     seed: int = 0
@@ -95,14 +96,20 @@ def _need(p, i, ok, what, *, path=None):
         raise Gap(i, p.rows[i].tag, "array fold", what, paths=(path,) if path else ())
 
 
-def _effects(p, path, start, view):
+def _decrements(p, row):
+    sk = p.skeleton
+    return (sk.kind == "countdown" and p.rows[sk.test].tag == "cbnz"
+            and row.tag == "subImm" and row.fields == (1, sk.counter, sk.counter, 1, 0))
+
+
+def _effects(p, path, start, view, comparisons):
     try:
-        return _propagate(p, path, start, view)
+        return _propagate(p, path, start, view, comparisons)
     except Gap as gap:
         raise gap.on_paths((path,)) from gap
 
 
-def _propagate(p, path, start, view):
+def _propagate(p, path, start, view, comparisons):
     """Propagate word identities through dataflow, independently of order."""
     width = view.stride
     element = Value("{d}" if width == 8 else "({d}.setWidth 64)")
@@ -113,12 +120,22 @@ def _propagate(p, path, start, view):
     for i in path.words[:path.before_ret]:
         r = p.rows[i]
         t, f = r.tag, r.fields
+        if t == "nop":
+            continue
         if writes_flags(r):
             flags = None
         if t == "jump":
             flags = None
             continue
-        if t == "cbz":
+        if _decrements(p, r):
+            _need(p, i, g.get(f[2]) == "count", "expected the incoming loop count")
+            g[f[1]] = "remaining"
+        elif t == "cbnz":
+            _need(p, i, i == p.skeleton.test and f[0] and g.get(f[-1]) == "remaining"
+                  and (edges[i] == r.targets[0]) == (path.kind == "back"),
+                  "expected nonzero remaining count on the back edge")
+            flags = None
+        elif t == "cbz":
             taken = edges[i] == r.targets[0]
             if i == p.skeleton.guard:
                 _need(p, i, f[0] and g.get(f[-1]) == "length" and taken == (path.kind == "skip"),
@@ -150,6 +167,10 @@ def _propagate(p, path, start, view):
                         {"advanced", "limit"} if p.skeleton.kind == "pointer-end" else
                         {"next", "length"})
             _need(p, i, pair == expected, "unproved comparison operands")
+            # A guard can read the original pointer while the latch reads a copy.
+            # Bind each comparison before subsequent moves can change either input.
+            limit_on_right = g[f[2]] in ("limit", "length")
+            comparisons[path.words, i] = (f[4], f[2]) if limit_on_right else (f[2], f[4])
             flags = ("ordered" if p.skeleton.kind == "pointer-end" and
                      g.get(f[2]) == "limit" else "equal")
         elif t == "addShift" and f[:2] == (1, 0) and 1 << f[3] == width and g.get(f[4]) == "pointer":
@@ -314,8 +335,9 @@ def analyze(program, interface):
               and not sk.early and a.selector not in p.writes, "unstable record cursor or selector")
         view = View(stride, min(bias), a.selector)
         initial[a.selector] = "key"
-    seed, _, _ = _effects(p, entries["enter"], initial, view)
-    skip, _, _ = _effects(p, entries["skip"], initial, view)
+    comparisons = {}
+    seed, _, _ = _effects(p, entries["enter"], initial, view, comparisons)
+    skip, _, _ = _effects(p, entries["skip"], initial, view, comparisons)
     # Only the guarded empty path can reuse the count as the zero seed.
     # A copied pointer, an endpoint, or a count overwritten en route is insufficient.
     empty_count = (not end and skip.get(a.result) == "length" and
@@ -370,7 +392,7 @@ def analyze(program, interface):
     for path in p.paths:
         if path.kind in entries:
             continue
-        g, guard, field = _effects(p, path, incoming, view)
+        g, guard, field = _effects(p, path, incoming, view, comparisons)
         if records:
             _need(p, sk.head, field is not None and view.tag in (None, field),
                   "inconsistent record field selection", path=path)
@@ -405,14 +427,14 @@ def analyze(program, interface):
     else:
         visits = f"(Loop.visits {view.predicate()} xs)" if sk.early else "xs.length"
         steps = InputCost(f"{costs} {visits}")
-    return Plan(p, a, paths, acc, cursor, values, joins, steps, view, empty_count, indexed, literal)
+    return Plan(p, a, paths, acc, cursor, values, joins, steps, view, comparisons, empty_count, indexed, literal)
 
 
-def _update(r, i, prev, nxt, data="d"):
+def _update(r, i, prev, nxt, data="d", *, decrement=False):
     """An equality for one register file, checked against pathN.after<i>."""
     t, f = r.tag, r.fields
     g = f"{prev}.g"
-    if r.flow != "next":
+    if r.flow != "next" or t == "nop":
         value, proof = g, "rfl"
     elif t == "subsShift" or (t == "subsImm" and f[1] == 31):
         return f"""have eq{i} : {nxt}.g = {g} := by
@@ -430,7 +452,7 @@ def _update(r, i, prev, nxt, data="d"):
         proof = f"congrArg (fun z => {load('z')}) ({lemma})"
     else:
         rd = f[1] if t in ("addImm", "subImm", "subsImm") else f[-1]
-        if t == "subsImm":
+        if t == "subsImm" or decrement:
             rhs, lemma = "(BitVec.ofNat 64 (xs.length - (i+1)))", "dec"
         else:
             rhs, lemma = operation(i, r, g, {j: f"{g}[{j}]" for j in range(31)}, sp=f"{prev}.sp")
@@ -468,16 +490,18 @@ def _control(plan, body, simp):
             f"  have := s.regs.gpr[{plan.interface.length}].isLt", "  have := inp.len", "  omega"]
 
 
-def _compare(plan, cmp, kind, prev, j, tag, taken):
+def _compare(plan, cmp, kind, prev, j, tag, taken, registers=None):
     """Resolve the actual flag producer, even across intervening writes."""
     src, f, simp = cmp
     a = plan.interface
+    # Indexed write folds already fix the induction registers in the skeleton.
+    sk = plan.program.skeleton
+    counter, limit = registers or (sk.counter, sk.bound)
     rm, rn = f[2], f[4]
     flag = ("eqFlag", "neFlag", "hsFlag", "loFlag")[tag]
     guard = f"have guard{j} : ∃ fl, {prev}.fl = some fl ∧ condHolds {tag}#4 fl = {taken} := by"
     proof = [guard,
              f"  refine ⟨(AddSubShift.result true true ⟨1,0,{rm},0,{rn},31⟩ (KitL1.onGpr {src}.g)).2, rfl, ?_⟩"]
-    sk = plan.program.skeleton
     advancing = kind in ("back", "exit")
     index = "(i+1)" if advancing else "0"
     if sk.kind == "pointer-end":
@@ -498,9 +522,9 @@ def _compare(plan, cmp, kind, prev, j, tag, taken):
         first = f"simp [{simp}, hindex, BitVec.ofNat_add]"
         last = f"simpa [{simp}] using hcount"
         reach = None
-    proof += [f"  have now : {src}.g[{sk.counter}] = {cursor} := by",
+    proof += [f"  have now : {src}.g[{counter}] = {cursor} := by",
               f"    {first}",
-              f"  have limit : {src}.g[{sk.bound}] = {bound} := by",
+              f"  have limit : {src}.g[{limit}] = {bound} := by",
               f"    {last}"]
     cmp_rule = "cmpZero"
     extra = ""
@@ -520,7 +544,7 @@ def _compare(plan, cmp, kind, prev, j, tag, taken):
         proof += ["    apply Bool.eq_iff_iff.mpr",
                   "    rw [beq_iff_eq, beq_iff_eq, ← BitVec.toNat_inj, BitVec.toNat_ofNat]",
                   f"    have := s.regs.gpr[{a.length}].isLt", "    have := inp.len", "    omega"]
-    if rn != sk.counter:
+    if rn != counter:
         proof += [f"  have swap : ({bound} == {cursor}) = ({cursor} == {bound}) := by",
                   "    apply Bool.eq_iff_iff.mpr", "    rw [beq_iff_eq, beq_iff_eq, eq_comm]",
                   "  rw [swap]"]
@@ -666,7 +690,18 @@ def _edge(plan, path, guard):
                       f"  have n : {prev}.g[{f[-1]}].toNat = {target} := by",
                       f"    {origin}",
                       f"  exact (Loop.zero64 _ {f[-1]} (by decide) n).trans ({branch})"]
-        elif tag == "subsImm" and j == sk.comparison:
+        elif tag == "cbnz":
+            test = str(edges[j] == r.targets[0]).lower()
+            branch = ("beq_false_of_ne (by omega)" if kind == "back"
+                      else "beq_iff_eq.mpr (by omega)")
+            lines += [f"have guard{j} : (!cbzIsZero 1#1 {f[-1]} {prev}.g) = {test} := by",
+                      f"  have n : {prev}.g[{f[-1]}].toNat = xs.length - (i+1) := by",
+                      f"    simp [{simp}, BitVec.toNat_ofNat]",
+                      f"    have := s.regs.gpr[{a.length}].isLt", "    have := inp.len", "    omega",
+                      f"  rw [Loop.zero64 _ {f[-1]} (by decide) n,",
+                      f"      show (xs.length - (i+1) == 0) = {str(kind != 'back').lower()} from {branch}]",
+                      "  rfl"]
+        elif (tag == "subsImm" and j == sk.comparison) or _decrements(p, r):
             cmp = None
             fields = "⟨" + ",".join(map(str, f)) + "⟩"
             lines += [f"let x : AddSubImm.Fields := {fields}",
@@ -674,7 +709,7 @@ def _edge(plan, path, guard):
                       "have cnt : (KitL1.op64U x.Rn regs).toNat = xs.length - i := by",
                       f"  change {prev}.g[{f[2]}].toNat = _",
                       f"  simpa [{simp}] using hcount",
-                      "obtain ⟨dec,test⟩ := Loop.countdown64 x regs hi rfl rfl cnt"]
+                      f"obtain ⟨dec,{'_' if tag == 'subImm' else 'test'}⟩ := Loop.countdown64 x regs hi rfl rfl cnt"]
         elif tag == "subsShift":
             cmp = (prev, f, simp)
         elif tag == "condBranch" and cmp is not None:
@@ -682,7 +717,9 @@ def _edge(plan, path, guard):
             if plan.view.record:
                 lines += _field_test(plan, cmp, prev, j, f[-1], test)
             else:
-                lines += _compare(plan, cmp, kind, prev, j, f[-1], test)
+                producer = loop_condition.producer(p.rows, path, j)
+                registers = plan.comparisons[path.words, producer]
+                lines += _compare(plan, cmp, kind, prev, j, f[-1], test, registers)
         elif tag == "condBranch":
             test = str(edges[j] == r.targets[0]).lower()
             lines += [f"have guard{j} : ∃ fl, {prev}.fl = some fl ∧ condHolds {f[-1]}#4 fl = {test} := by",
@@ -700,7 +737,7 @@ def _edge(plan, path, guard):
             source = f"v{path.words[pos-1]}" if pos else "t"
             lines.append(loop_condition.select_step(r, j, prev, nxt, k, source, p.rows[k].fields))
         else:
-            lines.append(_update(r, j, prev, nxt, data))
+            lines.append(_update(r, j, prev, nxt, data, decrement=_decrements(p, r)))
         names.append(f"eq{j}")
         written.update(effects[j].writes)
         prev = nxt

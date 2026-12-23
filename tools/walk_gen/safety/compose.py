@@ -86,6 +86,8 @@ def scalar_imports(program):
     extra = {"csneg", "lslv", "asrv", "rorv"}
     tags = {step.tag for block in program.blocks for step in block.steps}
     imports = []
+    if "nop" in tags:
+        imports.append("CertiFFI.Card.Walk.OpStepNop")
     if tags & extra:
         imports.append("CertiFFI.Card.Walk.OpStepShiftSelect")
     if tags & {"rbit", "andsImm"}:
@@ -129,11 +131,8 @@ def _step(i, row):
     entry = TABLE.get(t)
     if entry is None:
         raise ValueError(f"no recorded step theorem for {t}")
-    # HINT #0 has a timed step, but its form cannot satisfy Retired.nr.
     if t == "sturb":
         raise ValueError("STURB recorded proof exceeds kernel memory budget")
-    if entry.mode == "nop":
-        raise ValueError("NOP (HINT #0) fails Retired.nr (NonRaiserWord)")
     if entry.mode == "system":
         raise ValueError("system step requires DIT/SSBS envelope")
     if entry.mode == "call":

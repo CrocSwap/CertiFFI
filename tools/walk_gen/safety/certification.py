@@ -69,8 +69,8 @@ def _paths(namespace, layout, functions, programs, *, finish=False):
 
 def _reduction(fn, interface, program):
     if interface.length is None:
-        spec = typed_spec.emit(fn.rows, interface)
-        proof = scalar.emit(fn.rows, interface, program)
+        steps, proof = scalar.reduction(fn.rows, interface, program)
+        spec = typed_spec.emit(fn.rows, interface, steps=steps)
     else:
         fold = array_fold.analyze(program, interface)
         spec = typed_spec.emit(fn.rows, interface, steps=fold.steps)
@@ -99,6 +99,8 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
         reductions.append(section(f"{namespace}.{layout}.{name}", body))
     imports = [namespace + ".Gen.Paths", "CertiFFI.Card.Entry.CallSafety.LoopScalar",
                "CertiFFI.Card.Entry.CallSafety.LoopFold"]
+    if any(a.length is None and a.result_bits == 32 for a in interfaces.values()):
+        imports.append("CertiFFI.Card.Entry.CallSafety.SignedValue")
     if any(w.index is not None for p in programs.values() for w in p.windows.values()):
         imports.append("CertiFFI.Card.Walk.Uxtx")
     image = module(imports,

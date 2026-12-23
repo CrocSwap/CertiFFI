@@ -89,3 +89,21 @@ class ThreadTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             render(("cbz", 1, 2, 0), ("subsImm", 1, 31, 0, 0, 0),
                    ("csinc", 1, 31, 1, 31, 0))
+
+    def test_nop_preserves_reaching_flags(self):
+        cmp = ("subsImm", 1, 31, 0, 0, 0)
+        cset = ("csinc", 0, 31, 1, 31, 0)
+        nop = ("nop",)
+        model, proof = render(cmp, nop, nop, cset).split("theorem prove")
+        self.assertIn("1#4 f0 0#64 0#64", model)
+        self.assertIn("have incoming3", proof)
+        self.assertIn(":= flags0", proof)
+        for i in (1, 2):
+            self.assertIn(f"have write{i}", proof)
+        model, proof = render(cmp, nop, ("andsShift", 0, 0, 0, 0, 0, 31),
+                              nop, cset).split("theorem prove")
+        self.assertNotIn("let f0", model)
+        self.assertIn("1#4 f2 0#64 0#64", model)
+        self.assertIn(":= flags2", proof)
+        with self.assertRaisesRegex(Gap, "NZCV"):
+            render(nop, cset)

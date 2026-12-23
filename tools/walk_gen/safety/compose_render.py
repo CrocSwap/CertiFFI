@@ -27,7 +27,11 @@ def register(i, row, pre, scope, state, at, snap, *, need_flags=False):
     proof = f"""  have step{i} := {rule}Timed good det (s₀ := s) (g := {pre}.g)
     (sp := {pre}.sp) (fl := {fl}) (V := {pre}.V) {args}
   obtain ⟨v{i},_,r{i},a{i},s{i}⟩ := step{i} {state} {at} {snap}
-  have h{i} := Recorded.noData (P := {scope}) r{i} det {at} (op := listing.op {i})
+"""
+    if row.tag == "nop":
+        return pre, proof + f"""  have h{i} := Recorded.nop (P := {scope}) r{i} det {at}
+    (l.code {i} (by decide)) (l.planAt {i} (by decide))"""
+    proof += f"""  have h{i} := Recorded.noData (P := {scope}) r{i} det {at} (op := listing.op {i})
     (l.code {i} (by decide)) (l.planAt {i} (by decide))
     (by decide +kernel) (by decide +kernel) rfl"""
     return "⟨"+", ".join(rhs)+"⟩", setup + proof

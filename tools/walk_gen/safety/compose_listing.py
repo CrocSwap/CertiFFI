@@ -12,7 +12,6 @@ def listing_header(rows, namespace):
     words = ", ".join(f"{row.word:#010x}" for row in rows)
     return f"""import CertiFFI.Card.Walk.OpStepBranch
 import CertiFFI.Card.Walk.OpStepCompare
-import CertiFFI.Card.Walk.OpStepNop
 import CertiFFI.Card.Walk.OpStepScalar
 import CertiFFI.Card.Walk.OpStepSigned
 import CertiFFI.Card.Entry.CallSafety.LoopEnd
