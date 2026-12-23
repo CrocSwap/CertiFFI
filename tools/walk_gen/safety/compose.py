@@ -120,7 +120,7 @@ def _check_scalar(row):
     arithmetic = t in ("addShift", "subShift", "addsShift", "subsShift")
     if arithmetic and f[1] == 3:
         raise ValueError("reserved add/sub shift")
-    if arithmetic or t in ("orr", "bic", "orn", "andShift", "eorShift", "andsShift"):
+    if arithmetic or t in ("orr", "bic", "orn", "andShift", "eorShift", "andsShift", "bicsShift"):
         if not f[0] and f[3] >= 32:
             raise ValueError("shift exceeds 32-bit operand")
 

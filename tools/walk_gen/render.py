@@ -279,7 +279,7 @@ def render_byte_loop(cfg: EmitConfig, name: str, data) -> str:
     """Every positive trip count and the writeback checks. A leading
     cbz is a length guard and also gets its zero-length exit."""
     guarded = data[1][0].tag == "cbz"
-    post = [i for i, row in enumerate(data[1]) if row.tag in ("ldrbPost", "strbPost")]
+    post = [i for i, row in enumerate(data[1]) if row.tag in ("ldrbPost", "ldrhPost", "strbPost")]
     require(post, f"no post-index access in {name}")
     parts = []
     if guarded:

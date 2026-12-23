@@ -82,15 +82,15 @@ def split_basic_blocks(rows) -> List[BasicBlock]:
 SUPPORTED_BLOCK_TAGS = frozenset({
     "addImm", "subImm", "addsImm", "subsImm",
     "addShift", "subShift", "addsShift", "subsShift",
-    "orr", "andShift", "bic", "orn", "eorShift", "andsShift",
+    "orr", "andShift", "bic", "orn", "eorShift", "andsShift", "bicsShift",
     "andImm", "orrImm", "eorImm",
     "movz", "movk", "movn", "adrp", "extr", "rev", "madd", "umulh",
-    "bfm", "sbfm", "ubfm", "lsrv", "adr", "umaddl", "smaddl", "msub", "addExtend", "subsExtend",
+    "bfm", "sbfm", "ubfm", "lsrv", "adr", "umaddl", "smaddl", "msub", "addExtend", "addsExtend", "subsExtend",
     "adc", "adcs", "sbc", "sbcs",
     "csel", "csinc", "csinv", "csneg", "ccmpReg", "ccmpImm", "ccmnImm",
     "ldp", "stp", "stpPre", "stpPost", "ldpPost",
     "ldrU", "ldur", "strU", "stur", "ldrPost", "strPost",
-    *SIGNED_OFFSETS, *INDEXED_TRANSFERS, "sturb", "ldrbU", "strbU", "ldrbPost", "strbPost",
+    *SIGNED_OFFSETS, *INDEXED_TRANSFERS, "sturb", "ldrbU", "strbU", "ldrbPost", "ldrhPost", "strbPost",
     *BLOCK_END_TAGS,
     "nop", "sb", "mrs", "msr", "msrImm",
 })
@@ -138,7 +138,7 @@ def _bv(val: int, width: int) -> str:
 
 
 def _needs_concrete_entry_flags(rows, start: int, end: int) -> bool:
-    flag_setters = {"subsExtend", "addsImm", "subsImm", "addsShift", "subsShift", "andsShift", "adcs", "sbcs"}
+    flag_setters = {"addsExtend", "subsExtend", "addsImm", "subsImm", "addsShift", "subsShift", "andsShift", "bicsShift", "adcs", "sbcs"}
     flag_readers = {"adc", "adcs", "sbc", "sbcs", "csel", "csinc", "csinv", "csneg", "condBranch",
                     "ccmpReg", "ccmpImm", "ccmnImm"}
     for i in range(start, end):
@@ -343,24 +343,25 @@ def _emit_step_info(
             f"{_fn} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk}"
         )
-    elif tag in ("addExtend", "subsExtend"):
+    elif tag in ("addExtend", "addsExtend", "subsExtend"):
         sub = tag == "subsExtend"
-        form = "Subs" if sub else "Add"
+        sets = tag != "addExtend"
+        form = {"addsExtend": "Adds", "subsExtend": "Subs", "addExtend": "Add"}[tag]
         op = f"(AddSubExtend.{form}.operands ({ctor}))"
         value = f"(extendedValue {'true' if sub else 'false'} {op} {g_expr} {sp_expr})"
         rd = f[-1]
-        if not sub and rd == 31:
+        if not sets and rd == 31:
             sp_rhs = f"{value}.1"
             fn_name = "stepAddExtendSp"
         else:
             g_rhs = f"{g_expr}.setIfInBounds {rd} {value}.1"
-            fn_name = "stepSubsExtend" if sub else "stepAddExtendGpr"
-        if sub:
+            fn_name = f"step{form}Extend" if sets else "stepAddExtendGpr"
+        if sets:
             fl_rhs = f"{value}.2"
             fl_some_out = True
         step = lambda _ok, nxt: (
             f"{fn_name} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
-            f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk}" + ("" if sub else f" {dk}")
+            f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk}" + ("" if sets else f" {dk}")
         )
     elif tag in ("adrp", "adr"):
         rel = "Adrp" if tag == "adrp" else "Adr"
@@ -794,14 +795,15 @@ def _emit_step_info(
             f"{_fn} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk} {dk} {dk} {dk}"
         )
-    elif tag == "andsShift":
+    elif tag in ("andsShift", "bicsShift"):
+        form, inv = ("Bics", "true") if tag == "bicsShift" else ("Ands", "false")
         rd = f[5]
-        res_expr = f"(LogicalShift.result .LogicalOp_AND false (LogicalShift.Ands.operands ({ctor})) (KitL1.onGpr {g_expr}))"
+        res_expr = f"(LogicalShift.result .LogicalOp_AND {inv} (LogicalShift.{form}.operands ({ctor})) (KitL1.onGpr {g_expr}))"
         g_rhs = f"{g_expr}.setIfInBounds {rd} {res_expr}.1"
         fl_rhs = f"{res_expr}.2"
         fl_some_out = True
         step = lambda ok_acc, nxt: (
-            f"stepAndsShift good det ({ctor}) {code_i()} {code_nxt(nxt)} "
+            f"step{form}Shift good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk}"
         )
     elif tag in ("lslv", "lsrv", "asrv", "rorv"):
@@ -909,30 +911,36 @@ def _emit_step_info(
                 f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} rfl {sp_arg} {ok_acc}.hWr_{i}"
             )
         step = _step_strbu
-    elif tag == "ldrbPost":
+    elif tag in ("ldrbPost", "ldrhPost"):
+        half = tag == "ldrhPost"
+        bits, form = (16, "Ldrh") if half else (8, "Ldrb")
         imm9, rn, rt = f
         d_v = f"d_{i}"
-        d_ty = "BitVec (IsaWitness.Forms.Impl.LdstKit.dbytes 8 * 8)"
+        d_ty = f"BitVec (IsaWitness.Forms.Impl.LdstKit.dbytes {bits} * 8)"
         mem_params.append((d_v, d_ty))
         va_expr = f"(baseOf {g_expr} {sp_expr} {_bv(rn, 5)})"
-        n_expr = "(IsaWitness.Forms.Impl.LdstKit.dbytes 8)"
+        n_expr = f"(IsaWitness.Forms.Impl.LdstKit.dbytes {bits})"
         ok_fields.append((f"hRead_{i}", f"ReadOK s₀ {V_expr} {va_expr} {n_expr} {d_v}"))
         if rn == 31:
             ok_fields.append((f"hSp_{i}", f"stackOK {sp_expr} 31#5"))
-        val_expr = f"(IsaWitness.Forms.Impl.LdstKit.loadVal 8 32 false (Sail.BitVec.castWidth {d_v}))"
-        upd_addr = f"({va_expr} + LoadStore.LdrbImmPost.offset ({ctor}))"
+        val_expr = f"(IsaWitness.Forms.Impl.LdstKit.loadVal {bits} 32 false (Sail.BitVec.castWidth {d_v}))"
+        upd_addr = f"({va_expr} + LoadStore.{form}ImmPost.offset ({ctor}))"
         if rn == 31:
             g_rhs = f"{g_expr}.setIfInBounds {rt} {val_expr}"
             sp_rhs = upd_addr
         else:
             g_rhs = f"({g_expr}.setIfInBounds {rt} {val_expr}).setIfInBounds {rn} {upd_addr}"
-        def _step_ldrbpost(ok_acc, nxt, _rn=rn, _ctor=ctor, _dv=d_v):
+        if half:
+            ok_fields.append((f"hAl_{i}", f"Mem.Store.isAligned {va_expr} {n_expr} = true"))
+
+        def _step_load_post(ok_acc, nxt, _rn=rn, _ctor=ctor, _dv=d_v):
             sp_arg = f"{ok_acc}.hSp_{i}" if _rn == 31 else "(fun h => by simp at h)"
+            proof = f"{dk} {ok_acc}.hRead_{i} {ok_acc}.hAl_{i}" if half else f"{ok_acc}.hRead_{i}"
             return (
-                f"stepLdrbPost good det ({_ctor}) {_dv} {code_i()} {code_nxt(nxt)} "
-                f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk} rfl {sp_arg} {ok_acc}.hRead_{i}"
+                f"step{form}Post good det ({_ctor}) {_dv} {code_i()} {code_nxt(nxt)} "
+                f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk} rfl {sp_arg} {proof}"
             )
-        step = _step_ldrbpost
+        step = _step_load_post
     elif tag == "strbPost":
         imm9, rn, rt = f
         va_expr = f"(baseOf {g_expr} {sp_expr} {_bv(rn, 5)})"
@@ -1000,7 +1008,7 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, 
         imports.append("CertiFFI.Card.Walk.OpStepCompare")
     if any(rows[i].tag == "nop" for i in all_idxs):
         imports.append("CertiFFI.Card.Walk.OpStepNop")
-    if any(rows[i].tag in ("adr", "addExtend", "subsExtend", "umaddl", "smaddl", "msub") for i in all_idxs):
+    if any(rows[i].tag in ("adr", "addExtend", "addsExtend", "subsExtend", "umaddl", "smaddl", "msub") for i in all_idxs):
         imports.append("CertiFFI.Card.Walk.OpStepScalar")
     if any(rows[i].tag in SIGNED_OFFSETS for i in all_idxs):
         imports.append("CertiFFI.Card.Walk.OpStepSigned")
@@ -1225,12 +1233,12 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, 
             return lines
 
         timed_ops = {
-            "stepMadd", "stepUmulh", "stepAndsShift", "stepBfm", "stepBic", "stepEorImm",
+            "stepMadd", "stepUmulh", "stepAndsShift", "stepBicsShift", "stepBfm", "stepBic", "stepEorImm",
             "stepEorReg", "stepExtr", "stepLsrv", "stepOrrImm", "stepAdrp", "stepLdpPost",
-            "stepStpPre", "stepLdpW", "stepStpWHalf", "stepLdrPostNormal", "stepLdrbPost",
+            "stepStpPre", "stepLdpW", "stepStpWHalf", "stepLdrPostNormal", "stepLdrbPost", "stepLdrhPost",
             "stepCcmpReg", "stepCcmpImm", "stepCcmnImm",
             "stepNop", "stepAdr", "stepMsub", "stepUmaddl", "stepSmaddl",
-            "stepAddExtendGpr", "stepAddExtendSp", "stepSubsExtend",
+            "stepAddExtendGpr", "stepAddExtendSp", "stepSubsExtend", "stepAddsExtend",
             "stepIndexedLoad", "stepStrbRegExt", "stepStrhReg", "stepStrReg", "stepSturb", "stepLdrbU", "stepLdur", "stepStpPost", "stepStrPost", "stepStrbPost",
             "stepLdpX", "stepOrr", "stepSubsImm", "stepCsinc",
             "stepMovk", "stepAddsShift", "stepSbc", "stepSbfm",

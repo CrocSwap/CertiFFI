@@ -355,5 +355,20 @@ theorem ldrbPost {s : State} {pc : BitVec 64} {w : BitVec 32}
     8 32 false x.Rn x.Rt (LdrbImmPost.offset x) true true
     (KitLoadPost.ldrbPost_shape x hov Rat) d g
 
+/-- **`ldrh Wt, [Xn|SP], #imm`** (post-index, no writeback overlap), one line:
+the halfword at the base is zero-extended into `X[Rt]`, then the base advances by
+the offset. -/
+theorem ldrhPost {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : CertiFFI.Card.Walk.Ready s pc w) (x : LdrhImmPost.Fields)
+    (cf : classifyForm w = some LdrhImmPost.form) (enc : LdrhImmPost.encode x = w)
+    (hov : LdrhImmPost.overlap x = false) (d : BitVec (dbytes 16 * 8))
+    (g : LoadWbView s w LdrhImmPost.form.seeIndex 16 x.Rn (baseVal x.Rn s.regs) d) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      LoadWbPost s t x.Rt x.Rn (loadVal 16 32 false (Sail.BitVec.castWidth d))
+        (baseVal x.Rn s.regs + LdrhImmPost.offset x) :=
+  loadWb r LdrhImmPost.data rfl cf x enc LdrhImmPost.form.seeIndex [4483, 4484, 4485] 4463 4464
+    16 32 false x.Rn x.Rt (LdrhImmPost.offset x) true true
+    (KitLoadPost.ldrhPost_shape x hov Rat) d g
+
 end CertiFFI.Card.Walk
 end

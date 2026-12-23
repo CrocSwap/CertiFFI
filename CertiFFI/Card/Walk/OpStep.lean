@@ -1941,6 +1941,45 @@ theorem stepAndsShift {E : Env} (good : E.Safe) (det : CodeDet E.code)
         sp (some (LogicalShift.result .LogicalOp_AND false (LogicalShift.Ands.operands x) (KitL1.onGpr g)).2) V) :=
   Timed.forget (stepAndsShiftTimed good det x mem nextMem hw nr hnext cf enc hgood)
 
+/-- `BICS` (shifted register) lifted to `Region.Contract` (updates NZCV flags). -/
+theorem stepBicsShiftTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : LogicalShift.Bics.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some LogicalShift.Bics.form)
+    (enc : LogicalShift.Bics.data.encode x = w)
+    (hgood : LogicalShift.bad (LogicalShift.Bics.operands x) = false) :
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds (LogicalShift.Bics.operands x).Rd.toNat
+        (LogicalShift.result .LogicalOp_AND true (LogicalShift.Bics.operands x) (KitL1.onGpr g)).1)
+        sp (some (LogicalShift.result .LogicalOp_AND true (LogicalShift.Bics.operands x) (KitL1.onGpr g)).2) V) :=
+  contractOfRegFlagsTimed good det mem nextMem hw hnext fun s _ cur hSt => by
+    obtain ⟨t, hc, hel, rp⟩ := bicsShift cur.ready (regGuardOf cur hw nr) x cf enc hgood
+    unfold logicalValue at rp
+    rw [gprVec_of_atState hSt] at rp
+    exact ⟨t, hc, hel, rp⟩
+
+theorem stepBicsShift {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes}
+    (x : LogicalShift.Bics.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some LogicalShift.Bics.form)
+    (enc : LogicalShift.Bics.data.encode x = w)
+    (hgood : LogicalShift.bad (LogicalShift.Bics.operands x) = false) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ (g.setIfInBounds (LogicalShift.Bics.operands x).Rd.toNat
+        (LogicalShift.result .LogicalOp_AND true (LogicalShift.Bics.operands x) (KitL1.onGpr g)).1)
+        sp (some (LogicalShift.result .LogicalOp_AND true (LogicalShift.Bics.operands x) (KitL1.onGpr g)).2) V) :=
+  Timed.forget (stepBicsShiftTimed good det x mem nextMem hw nr hnext cf enc hgood)
+
 /-- `LSRV` (variable right shift) lifted to `Region.Contract`. -/
 theorem stepLsrvTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}

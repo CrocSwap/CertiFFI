@@ -86,6 +86,7 @@ def logical_shift(row, g, values):
     name, op, inv, symbol = {
         "andShift": ("And", "AND", "false", "&&&"), "orr": ("Orr", "ORR", "false", "|||"),
         "eorShift": ("Eor", "EOR", "false", "^^^"), "bic": ("Bic", "AND", "true", "&&& ~~~"),
+        "bicsShift": ("Bics", "AND", "true", "&&& ~~~"),
         "orn": ("Orn", "ORR", "true", "||| ~~~"), "andsShift": ("Ands", "AND", "false", "&&&"),
     }[row.tag]
     machine = (f"(LogicalShift.result .LogicalOp_{op} {inv} "
@@ -177,7 +178,8 @@ def extended(row, g, values, sp):
     sub = row.tag == "subsExtend"
     flag, op = ("true", "-") if sub else ("false", "+")
     w = 64 if sf else 32
-    operands = f"(AddSubExtend.{'Subs' if sub else 'Add'}.operands {_fields(row.fields)})"
+    form = {"addExtend": "Add", "addsExtend": "Adds", "subsExtend": "Subs"}[row.tag]
+    operands = f"(AddSubExtend.{form}.operands {_fields(row.fields)})"
     machine = f"(extendedValue {flag} {operands} {g} {sp}).1"
 
     def left(v):

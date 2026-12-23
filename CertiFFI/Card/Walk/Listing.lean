@@ -39,6 +39,7 @@ inductive Op where
   | ldrbU : LoadStore.LdrbImmU.Fields → Op
   | strbU : LoadStore.StrbImmU.Fields → Op
   | ldrbPost : LoadStore.LdrbImmPost.Fields → Op
+  | ldrhPost : LoadStore.LdrhImmPost.Fields → Op
   | strbPost : LoadStore.StrbImmPost.Fields → Op
   | ldrReg : LoadStore.LdrReg.Fields → Op
   | ldrbReg : LoadStore.LdrbReg.Fields → Op
@@ -80,6 +81,7 @@ inductive Op where
   | eorImm : MaskImmediate.Fields → Op
   | orrImm : MaskImmediate.Fields → Op
   | andsShift : LogicalShift.Ands.Fields → Op
+  | bicsShift : LogicalShift.Bics.Fields → Op
   | rev : Reversal.Rev.Fields → Op
   | rbit : Reversal.Rbit.Fields → Op
   | lslv : VariableShift.Lslv.Fields → Op
@@ -107,6 +109,7 @@ inductive Op where
   | sturb : LoadStore.Sturb.Fields → Op
   | addExtend : AddSubExtend.Add.Fields → Op
   | subsExtend : AddSubExtend.Subs.Fields → Op
+  | addsExtend : AddSubExtend.Adds.Fields → Op
   | umaddl : Multiply.Umaddl.Fields → Op
   | smaddl : Multiply.Smaddl.Fields → Op
   | msub : Multiply.Msub.Fields → Op
@@ -142,6 +145,7 @@ def Op.form : Op → Form
   | .ldrbU _ => LoadStore.LdrbImmU.form
   | .strbU _ => LoadStore.StrbImmU.form
   | .ldrbPost _ => LoadStore.LdrbImmPost.form
+  | .ldrhPost _ => LoadStore.LdrhImmPost.form
   | .strbPost _ => LoadStore.StrbImmPost.form
   | .ldrReg _ => LoadStore.LdrReg.form
   | .ldrbReg _ => LoadStore.LdrbReg.form
@@ -182,6 +186,7 @@ def Op.form : Op → Form
   | .eorImm _ => LogicalImm.Eor.form
   | .orrImm _ => LogicalImm.Orr.form
   | .andsShift _ => LogicalShift.Ands.form
+  | .bicsShift _ => LogicalShift.Bics.form
   | .rev _ => Reversal.Rev.form
   | .rbit _ => Reversal.Rbit.form
   | .lslv _ => VariableShift.Lslv.form
@@ -209,6 +214,7 @@ def Op.form : Op → Form
   | .sturb _ => LoadStore.Sturb.form
   | .addExtend _ => AddSubExtend.Add.form
   | .subsExtend _ => AddSubExtend.Subs.form
+  | .addsExtend _ => AddSubExtend.Adds.form
   | .umaddl _ => Multiply.Umaddl.form
   | .smaddl _ => Multiply.Smaddl.form
   | .msub _ => Multiply.Msub.form
@@ -245,6 +251,7 @@ def Op.encode : Op → BitVec 32
   | .ldrbU x => LoadStore.LdrbImmU.encode x
   | .strbU x => LoadStore.StrbImmU.encode x
   | .ldrbPost x => LoadStore.LdrbImmPost.encode x
+  | .ldrhPost x => LoadStore.LdrhImmPost.encode x
   | .strbPost x => LoadStore.StrbImmPost.encode x
   | .ldrReg x => LoadStore.LdrReg.encode x
   | .ldrbReg x => LoadStore.LdrbReg.encode x
@@ -285,6 +292,7 @@ def Op.encode : Op → BitVec 32
   | .eorImm x => LogicalImm.Eor.data.encode x
   | .orrImm x => LogicalImm.Orr.data.encode x
   | .andsShift x => LogicalShift.Ands.encode x
+  | .bicsShift x => LogicalShift.Bics.encode x
   | .rev x => Reversal.Rev.encode x
   | .rbit x => Reversal.Rbit.encode x
   | .lslv x => VariableShift.Lslv.encode x
@@ -312,6 +320,7 @@ def Op.encode : Op → BitVec 32
   | .sturb x => LoadStore.Sturb.encode x
   | .addExtend x => AddSubExtend.Add.encode x
   | .subsExtend x => AddSubExtend.Subs.encode x
+  | .addsExtend x => AddSubExtend.Adds.encode x
   | .umaddl x => Multiply.Umaddl.encode x
   | .smaddl x => Multiply.Smaddl.encode x
   | .msub x => Multiply.Msub.encode x
@@ -323,20 +332,27 @@ def Op.encode : Op → BitVec 32
   | .br x => Branch.BR.encode x
   | .blr x => Branch.BLR.encode x
 
-/-- The byte post-index forms, whose base register is written back. -/
+/-- The byte and halfword post-index forms, whose base register is written back. -/
 def Op.postIndexed : Op → Bool
-  | .ldrbPost _ | .strbPost _ => true
+  | .ldrbPost _ | .ldrhPost _ | .strbPost _ => true
   | _ => false
 
 /-- The writeback register is not the transfer register. Other forms pass. -/
 def Op.writebackSeparate : Op → Bool
   | .ldrbPost x => !LoadStore.LdrbImmPost.overlap x
+  | .ldrhPost x => !LoadStore.LdrhImmPost.overlap x
   | .strbPost x => !LoadStore.StrbImmPost.overlap x
   | _ => true
 
 theorem Op.load_separate {op : Op} {x : LoadStore.LdrbImmPost.Fields}
     (e : op = .ldrbPost x) (h : op.writebackSeparate = true) :
     LoadStore.LdrbImmPost.overlap x = false := by
+  subst e
+  simpa [Op.writebackSeparate] using h
+
+theorem Op.loadHalf_separate {op : Op} {x : LoadStore.LdrhImmPost.Fields}
+    (e : op = .ldrhPost x) (h : op.writebackSeparate = true) :
+    LoadStore.LdrhImmPost.overlap x = false := by
   subst e
   simpa [Op.writebackSeparate] using h
 

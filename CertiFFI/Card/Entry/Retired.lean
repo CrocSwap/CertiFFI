@@ -91,6 +91,7 @@ def shape : Listing.Op → Shape
       IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdrImmPost.dsz x),false,none⟩
   | .strPost x => .memory ⟨x.Rn,0,
       IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrImmPost.dsz x),true,none⟩
+  | .ldrhPost x => .memory ⟨x.Rn,0,2,false,none⟩
   | .ldrbPost x => .memory ⟨x.Rn,0,1,false,none⟩
   | .strbPost x => .memory ⟨x.Rn,0,1,true,none⟩
   | .stpPost x => .memory ⟨x.Rn,0,
@@ -107,11 +108,11 @@ def shape : Listing.Op → Shape
       2 * IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.LdpPost.dsz x),false,none⟩
   | .lslv _ | .asrv _ | .rorv _ | .csneg _ => .noData
   | .cbnz _ | .tbz _ | .tbnz _ => .noData
-  | .addExtend _ | .subsExtend _ | .umaddl _ | .smaddl _ | .msub _ | .adr _ | .nop
+  | .addExtend _ | .addsExtend _ | .subsExtend _ | .umaddl _ | .smaddl _ | .msub _ | .adr _ | .nop
   | .ccmpReg _ | .ccmpImm _ | .ccmnImm _ => .noData
   | .adc _ | .sbc _ | .sbcs _ | .addShift _ | .subsShift _ | .addsImm _
   | .rbit _ | .andsImm _ => .noData
-  | .andsShift _ | .bfm _ | .csel _ | .csinv _ | .eorImm _ | .extr _ | .lsrv _
+  | .bicsShift _ | .andsShift _ | .bfm _ | .csel _ | .csinv _ | .eorImm _ | .extr _ | .lsrv _
   | .madd _ | .orn _ | .orrImm _ | .rev _ | .umulh _ => .noData
   | .movk _ | .movn _ | .addsShift _ | .adcs _ | .sbfm _ => .noData
   | .stp x => .memory ⟨x.Rn,LoadStore.StpOffset.offset x,

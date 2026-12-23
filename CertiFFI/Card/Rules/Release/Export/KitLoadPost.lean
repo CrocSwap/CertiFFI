@@ -285,5 +285,24 @@ theorem ldrbPost_shape (x : Forms.LoadStore.LdrbImmPost.Fields)
       Forms.LoadStore.LdrbImmPost.regsz, loadWbProg]⟩
   · cases hc2
 
+/-- Every case of `ldrh` post-index with no writeback overlap. -/
+theorem ldrhPost_shape (x : Forms.LoadStore.LdrhImmPost.Fields)
+    (hov : Forms.LoadStore.LdrhImmPost.overlap x = false) (real : Type) [SailReal real] :
+    ∀ c ∈ Forms.LoadStore.LdrhImmPost.data.cases, ∃ b : Bool,
+      c.prog real x = IsaWitness.Forms.Impl.BtiStep.decodePrefix
+        Forms.LoadStore.LdrhImmPost.form.seeIndex [4483, 4484, 4485]
+        (IsaWitness.Forms.Impl.EodCases.eodW b (loadWbProg 4463 4464 16 32 false x.Rn x.Rt
+          (Forms.LoadStore.LdrhImmPost.offset x) true true)) := by
+  intro c hc
+  rcases List.mem_cons.1 hc with rfl | hc1
+  · exact ⟨false, by simp [IsaWitness.Forms.Impl.EodCases.caseB, Forms.LoadStore.LdrhImmPost.D,
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapLD, hov, Forms.LoadStore.LdrhImmPost.dsz,
+      Forms.LoadStore.LdrhImmPost.regsz, loadWbProg]⟩
+  rcases List.mem_cons.1 hc1 with rfl | hc2
+  · exact ⟨true, by simp [IsaWitness.Forms.Impl.EodCases.caseB, Forms.LoadStore.LdrhImmPost.D,
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapLD, hov, Forms.LoadStore.LdrhImmPost.dsz,
+      Forms.LoadStore.LdrhImmPost.regsz, loadWbProg]⟩
+  · cases hc2
+
 end CertiFFI.Card.Rules.Release.Export.KitLoadPost
 end

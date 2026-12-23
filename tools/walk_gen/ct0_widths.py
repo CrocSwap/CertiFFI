@@ -11,7 +11,7 @@ from .encodings import Row
 # Keep the placeholder explicit. New memory and system forms must not fall
 # through to a register row. The joint deck also has cbz and jump rows.
 _NO_DATA = frozenset("""
-    adc adcs addImm addsImm addShift addsShift adrp andImm andShift andsShift
+    adc adcs addImm addsImm addsExtend addShift addsShift adrp andImm andShift andsShift bicsShift
     bfm bic bl cbz condBranch csel csinc csinv eorImm eorShift extr jump lsrv
     madd movk movn movz orn orr orrImm ret rev sbc sbcs sbfm subImm subsImm
     subShift subsShift ubfm umulh
@@ -30,6 +30,8 @@ def width(row: Row, alignment: int | None = None) -> int:
         allowed = (8,)
     elif tag in ("ldrbU", "strbU", "ldrbPost", "strbPost"):
         allowed = (1,)
+    elif tag == "ldrhPost":
+        allowed = (2,)
     elif tag == "ldp":
         allowed = (8, 4, 1) if row.fields[0] else (8,)
     elif tag in ("ldrU", "ldrPost", "ldur"):
