@@ -198,8 +198,8 @@ theorem execute (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
 """
 
 _RUN += """
-def stackScope (s : State) (q : BitVec 64) : Prop :=
-  KitMem.InFootX (s.regs.SP_EL0 - BitVec.ofNat 64 16) 16 q
+def stackScope (s : State) (frame : Nat) (q : BitVec 64) : Prop :=
+  KitMem.InFootX (s.regs.SP_EL0 - BitVec.ofNat 64 frame) frame q
 
 theorem framed (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
     (s : State) (cur : At E (site img 0) s)
@@ -207,12 +207,12 @@ theorem framed (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
     (entry : 16 ≤ s.regs.SP_EL0.toNat ∧ s.regs.SP_EL0.toNat ≤ 2^55 ∧
       s.regs.SP_EL0.toNat % 16 = 0)
     (retLow : E.ret.toNat < 2^55) (lr : s.regs.gpr[30] = E.ret) :
-    ∃ dst, Run E 14 s dst ∧ Recorded plan E (stackScope s) 14 s dst ∧
+    ∃ dst, Run E 14 s dst ∧ Recorded plan E (stackScope s 16) 14 s dst ∧
       dst.regs._PC = E.ret ∧ dst.regs.gpr[0] = s.regs.gpr[1] ∧
-      dst.regs.SP_EL0 = s.regs.SP_EL0 ∧ OutsideFrame (stackScope s) s dst ∧
+      dst.regs.SP_EL0 = s.regs.SP_EL0 ∧ OutsideFrame (stackScope s 16) s dst ∧
       ∀ j : Nat, 18 ≤ j → ∀ h : j < 31, dst.regs.gpr[j] = s.regs.gpr[j] := by
   let a : StateSnap := ⟨s.regs.gpr, s.regs.SP_EL0, none, Translate.el0ReadByte? (seeReset s)⟩
-  refine execute l good det s (stackScope s) a cur
+  refine execute l good det s (stackScope s 16) a cur
     ⟨.refl _, rfl, rfl, trivial, fun _ _ => rfl⟩ entry.1 entry.2.1 ?_ ?_ retLow lr
   · rw [base,Saved.addr,BitVec.ofInt_neg,BitVec.ofInt_natCast,BitVec.add_neg_eq_sub]
     exact grant
