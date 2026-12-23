@@ -160,8 +160,19 @@ def _reduce(program, interface, index, taken):
             if len(bindings) == 1:
                 proof.extend(arguments)
             proof.append(f"have {target} := by")
-            proof.append(f"  have h := {lemma}")
-            proof.append(f"  change _ = {raw} at h")
+            if taken is not None:
+                # Check instruction conversion independently of the full snapshot chain.
+                abstract = {r: f"baseRegs[{r}]" for r in step.reads}
+                rhs, rule = reduce(word, row, "baseRegs", abstract, flags="fl")
+                bind = " (fl : BitVec 4)" if step.flags_in else ""
+                arg = f" {raw_flags}" if step.flags_in else ""
+                proof.extend([
+                    f"  have stepEq := fun (baseRegs : Vector (BitVec 64) 31){bind} =>",
+                    f"    (show _ = {rhs} from {rule})",
+                    f"  have h := stepEq {_g(i)}{arg}"])
+            else:
+                proof.append(f"  have h := {lemma}")
+                proof.append(f"  change _ = {raw} at h")
             for reg in sorted(step.reads):
                 proof.append(f"  rw [arg{i}_{reg}] at h")
             if step.flags_in:
