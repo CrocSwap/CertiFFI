@@ -1,0 +1,175 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Search loops: roles, exits and list goals must follow the instructions, not a listing."""
+import unittest
+
+from ..compose_cases import listing
+from .compose import ENCODINGS, Gap, compose
+from .exit_fold import _value_goal, analyze, emit_reduction
+from .exit_spec import Array, Scalar, Search
+
+NE, EQ = 1, 0
+
+
+def search(arrays=((1, 0), (1, 1)), bound=2, scalars=(), end=False, result=0, bits=32):
+    return Search(tuple(Array("ab"[i], w, r) for i, (w, r) in enumerate(arrays)),
+                  tuple(Scalar(f"k{i}", b, r) for i, (b, r) in enumerate(scalars)),
+                  bound, end, end and len(arrays) == 2, result, bits)
+
+
+def plan(ops, abi):
+    rows = listing(*ops, encodings=ENCODINGS)
+    return analyze(compose(rows, inputs=abi.inputs), abi)
+
+
+def goal(ops, abi):
+    return _value_goal(plan(ops, abi))[4]
+
+
+def countdown(a=0, b=1, n=2, x=8, y=9, *, data=NE, latch=NE, result=0):
+    """Subtract, leave on a difference, count down."""
+    return [("cbz", 1, 7, n), ("ldrbPost", 1, a, x), ("ldrbPost", 1, b, y),
+            ("subsShift", 0, 0, y, 0, x, x), ("condBranch", 4, data),
+            ("subsImm", 1, n, n, 1, 0), ("condBranch", -5, latch),
+            ("orr", 0, 0, 31, 0, 31, x), ("orr", 0, 0, x, 0, 31, result), ("ret", 30)]
+
+
+def indexed(a=0, b=1, n=2, i=3, x=4, y=5, *, data=NE, latch=NE):
+    """Shared index, a separate comparison and a subtraction after the exit."""
+    return [("cbz", 1, 9, n), ("movz", 1, 0, 0, i), ("ldrbReg", i, 3, 0, a, x),
+            ("ldrbReg", i, 3, 0, b, y), ("subsShift", 0, 0, y, 0, x, 31),
+            ("condBranch", 6, data), ("addImm", 1, i, i, 1, 0),
+            ("subsShift", 1, 0, i, 0, n, 31), ("condBranch", -6, latch),
+            ("movz", 0, 0, 0, 0), ("ret", 30), ("subShift", 0, 0, y, 0, x, 0), ("ret", 30)]
+
+
+def headed(a=0, b=1, n=2, x=8, y=9):
+    """The count is tested before each element."""
+    return [("cbz", 1, 8, n), ("ldrbPost", 1, a, x), ("subImm", 1, n, n, 1, 0),
+            ("ldrbPost", 1, b, y), ("subShift", 0, 0, y, 0, x, x), ("cbz", 0, -5, x),
+            ("orr", 0, 0, x, 0, 31, 0), ("ret", 30), ("orr", 0, 0, 31, 0, 31, 0), ("ret", 30)]
+
+
+def find(key=2, mask=True):
+    """Position of a byte. The key is masked in the setup."""
+    setup = [("andImm", 0, 0, 0, 7, key, 9)] if mask else [("orr", 0, 0, key, 0, 31, 9)]
+    return [("cbz", 1, 10, 1), ("movz", 1, 0, 0, 8), *setup, ("ldrbReg", 8, 3, 0, 0, 10),
+            ("subsShift", 0, 0, 9, 0, 10, 31), ("condBranch", 7, EQ), ("addImm", 1, 8, 8, 1, 0),
+            ("subsShift", 1, 0, 8, 0, 1, 31), ("condBranch", -5, NE),
+            ("nop",), ("orr", 1, 0, 1, 0, 31, 0), ("ret", 30),
+            ("orr", 1, 0, 8, 0, 31, 0), ("ret", 30)]
+
+
+COMPARE = ("Exit.first2 (fun x y => x != y) (fun x y => (BitVec.setWidth 32 x) - "
+           "(BitVec.setWidth 32 y)) 0#32 xs ys")
+
+
+class SearchTests(unittest.TestCase):
+    def test_same_goal_for_every_shape(self):
+        for ops in (countdown(), indexed(), headed()):
+            self.assertEqual(goal(ops, search()), COMPARE)
+        self.assertTrue(plan(headed(), search()).headed)
+        self.assertFalse(plan(countdown(), search()).headed)
+
+    def test_renamed_registers(self):
+        for make, extra in ((countdown, dict(x=12, y=11)), (indexed, dict(i=9, x=12, y=11)),
+                            (headed, dict(x=12, y=11))):
+            ops = make(a=5, b=3, n=6, **extra)
+            abi = search(((1, 5), (1, 3)), 6)
+            self.assertEqual(goal(ops, abi), COMPARE)
+            with self.assertRaises(Gap):
+                goal(ops, search())
+        # Exchanging the declared arrays exchanges the elements in the value.
+        self.assertIn("(BitVec.setWidth 32 y) - (BitVec.setWidth 32 x)",
+                      goal(countdown(), search(((1, 1), (1, 0)))))
+
+    def test_independent_order(self):
+        ops = countdown()
+        ops[1], ops[2] = ops[2], ops[1]
+        self.assertEqual(goal(ops, search()), COMPARE)
+        ops = indexed()
+        ops[2], ops[3] = ops[3], ops[2]
+        self.assertEqual(goal(ops, search()), COMPARE)
+        ops = headed()
+        ops[2], ops[3] = ops[3], ops[2]
+        self.assertEqual(goal(ops, search()), COMPARE)
+
+    def test_dependent_order(self):
+        # Reading after the index moved would be the next element.
+        ops = indexed()
+        ops[2:7] = [ops[6], *ops[2:6]]
+        ops[6] = ("condBranch", 5, NE)
+        with self.assertRaisesRegex(Gap, "indexed by the visit number"):
+            goal(ops, search())
+
+    def test_branch_direction(self):
+        # A reversed data branch is another function and must reach the author as such.
+        for make in (countdown, indexed):
+            self.assertIn("fun x y => x == y", goal(make(data=EQ), search()))
+        # A reversed count branch leaves the loop after one visit.
+        for make in (countdown, indexed):
+            with self.assertRaisesRegex(Gap, "termination comparison"):
+                goal(make(latch=EQ), search())
+
+    def test_wrong_constants(self):
+        for ops, at, new, why in [
+                (countdown(), 5, ("subsImm", 1, 2, 2, 2, 0), "tests|advance|count|termination|minimum"),
+                (countdown(), 1, ("ldrbPost", 2, 0, 8), "advances by 2 bytes"),
+                (indexed(), 1, ("movz", 1, 0, 1, 3), "loop bound"),
+                (indexed(), 6, ("addImm", 1, 3, 3, 2, 0), "")]:
+            ops[at] = new
+            with self.subTest(at=at, new=new), self.assertRaisesRegex(ValueError, why):
+                goal(ops, search())
+
+    def test_scalar_argument(self):
+        abi = search(((1, 0),), 1, ((8, 2),), bits=64)
+        self.assertEqual(goal(find(), abi), "(BitVec.ofNat 64 (xs.findIdx (fun x => x == k0)))")
+        with self.assertRaisesRegex(Gap, "high bits of an argument"):
+            goal(find(mask=False), abi)
+        # A 32-bit argument has no undeclared bits in a 32-bit comparison.
+        wide = search(((1, 0),), 1, ((32, 2),), bits=64)
+        self.assertIn("(BitVec.setWidth 32 x) == k0", goal(find(mask=False), wide))
+
+    def test_refusals(self):
+        cases = []
+        # A running total next to the search.
+        total = countdown()
+        total[4] = ("condBranch", 5, NE)
+        total[5:5] = [("addShift", 1, 0, 9, 0, 10, 10)]
+        total[0], total[7] = ("cbz", 1, 8, 2), ("condBranch", -6, NE)
+        total[0:0] = [("movz", 1, 0, 0, 10)]
+        cases.append((total, search(), "Accumulators are not supported"))
+        # The address of the match.
+        pointer = headed()
+        pointer[6] = ("orr", 1, 0, 0, 0, 31, 0)
+        cases.append((pointer, search(bits=64), "depends on an address"))
+        # A signed comparison of the elements.
+        cases.append((indexed(data=11), search(), "signed"))
+        # Only one array was declared.
+        cases.append((countdown(), search(((1, 0),)), "unbound|not set"))
+        # Elements are wider than the declared type or the reverse.
+        cases.append((countdown(), search(((2, 0), (2, 1))), "2-byte elements"))
+        # A store is not part of a read-only search.
+        store = headed()
+        store[3] = ("strbPost", 1, 1, 9)
+        cases.append((store, search(), ""))
+        for ops, abi, why in cases:
+            with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):
+                goal(ops, abi)
+
+    def test_final_value_must_match_empty_input(self):
+        ops = indexed()
+        ops[0] = ("cbz", 1, 13, 2)
+        ops += [("movz", 0, 0, 7, 0), ("ret", 30)]
+        with self.assertRaisesRegex(Gap, "empty input returns"):
+            goal(ops, search())
+
+    def test_reduction(self):
+        text = emit_reduction(plan(countdown(), search()))
+        for part in ("Exit.guarded", "Recorded plan E", "Input s xs ys", "same : xs.length = ys.length",
+                     "(datum : (x != y) = false)", "Exit.steps 4 1 6 6 9 xs.length",
+                     "⟨[.array 0 (.length 2), .array 1 (.length 2)], 0, 0⟩"):
+            self.assertIn(part, text)
+        self.assertNotIn("sorry", text)
+        text = emit_reduction(plan(headed(), search()))
+        self.assertIn("Exit.headed", text)
+        self.assertIn("Exit.headSteps 0 6 8 3 xs.length", text)

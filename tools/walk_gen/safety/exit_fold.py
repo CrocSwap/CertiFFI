@@ -78,7 +78,9 @@ def _head(p, search, enter, back):
             continue
         kind = value.role[0] if value.role else None
         moving = None
-        if kind == "base":
+        if drift[r] is None or drift[r][1] != ((r, 1),):
+            pass  # not a constant step
+        elif kind == "base":
             moving = role("cursor", value.role[1], 0, search=search)
         elif kind == "len":
             moving = role("remain")

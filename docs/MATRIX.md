@@ -35,10 +35,67 @@ Run one command at a time. Each output directory must be new. The runner keeps e
 | Registers | Use X0 through X17 for a single argument, array bounds and the result. For two to eight scalar arguments use distinct registers in X0 through X7. Usually the result is in X0. Frame zero, X18 through X30 and SP preserved. Return with RET X30. |
 | Scalar | A single straight path through all words. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access. |
 | Read-only reduction | One read-only array. Give the pointer and a distinct register holding either an element count (`length`) or the address just past the final element (`endAt`). Match the actual load width. Use U8, U16 or U32 for 8, 16 or 32 bits and U or W for 64 bits. The parser rejects unknown element names. Define the chosen abbreviation in your file or give the explicit BitVec type. Arrays require a word result. |
+| Search | One or two read-only arrays read side by side, with a loop that may leave at the first element where a test holds. No loop clause. See [Searches that stop early](#searches-that-stop-early). |
 | Reduction loop | One literal-initialized accumulator. Empty input must return the seed. Each body path reads one element, advances one element and updates the accumulator. The checker needs proofs for the empty, entry, back and exit paths. |
 | Control flow | The checker decodes every word, including unreachable padding. Branch and fallthrough targets stay inside the declared symbol. A trailing NOP after RET can therefore fail. |
 
 A valid header alone does not guarantee that the instructions are supported. Common gaps include a comparison feeding CSET or CSEL, a conditional increment (CINC), a second comparison inside a loop and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. Reached STURB also fails the recorded checks. Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
+
+## Searches that stop early
+
+Use this form for a loop that reads one element of each array per visit and leaves at the first element where a test on the data holds, or when the count is used up. Examples are comparing two buffers, finding a value, and testing whether all or any elements satisfy a condition. Leave out the `loop` clause. There is no invariant to supply.
+
+```lean
+abbrev U8 := BitVec 8
+abbrev U32 := BitVec 32
+def compareBytes : List U8 → List U8 → U32
+  | x :: xs, y :: ys => if x = y then compareBytes xs ys else x.setWidth 32 - y.setWidth 32
+  | _, _ => 0
+layout Demo from image using AAPCS64
+certify Demo.o03 (a : roArray U8 @ x0 length x2) (b : roArray U8 @ x1 length x2)
+  returns U32 @ x0 frame 0 keeps abi
+  models compareBytes
+```
+
+The checker leaves one goal about lists. For this function, from each of six compiler settings, it is
+
+```text
+∀ a b, a.length = b.length →
+  Exit.first2 (fun x y => x != y) (fun x y => x.setWidth 32 - y.setWidth 32) 0 a b = compareBytes a b
+```
+
+`first2 hit found last` walks both lists and returns `found x y` at the first pair where `hit x y` holds, or `last` if there is none. `first` does the same for one list. A result that depends on the position is stated with `List.findIdx`, which returns the length if nothing is found. Pass 1 compares the two functions one element at a time. It closes recursive models and models built from `List.all`, `List.any`, `List.find?`, equality or membership when each step simplifies. A model with an accumulator usually needs a lemma in pass 2. The hypothesis about the lengths is named `same`.
+
+| Part | What to supply |
+| --- | --- |
+| Arrays | One or two arrays of U8, U16, U32 or U elements, listed first. Two counted arrays name the same length register. An end pointer is given on the first array with `endAt`. The second array then says `sameLength a`, where `a` is the name of the first. Both arrays must be readable over the full length, even past the element where the loop stops. |
+| Scalars | Any scalar arguments follow the arrays. Declare their types as usual. The test and the result must not depend on register bits above the declared width. |
+| Result | `returns U32 @ x0` or `returns I32 @ x0` for the low 32 bits, `returns x0` for 64 bits. Both 32-bit names denote `BitVec 32`. Define the one you use. Use `BitVec.toInt` in your own lemmas to speak about a signed value. |
+
+A position with a sentinel for a missing value:
+
+```lean
+def find32 (xs : List U32) (k : U32) : U :=
+  match xs.findIdx? (· == k) with
+  | some i => BitVec.ofNat 64 i
+  | none => -1
+certify Demo.find32 (a : roArray U32 @ x0 length x1) (k : U32 @ x2)
+  returns x0 frame 0 keeps abi
+  models find32
+```
+
+An end pointer and a second array of the same length:
+
+```lean
+def equal (xs ys : List U32) : U32 := if xs = ys then 1 else 0
+certify Demo.equal (a : roArray U32 @ x0 endAt x1) (b : roArray U32 @ x2 sameLength a)
+  returns U32 @ x0 frame 0 keeps abi
+  models equal
+```
+
+The certificate states the exact number of steps as a function of the first index where the test holds. The examples run an empty input, an input that leaves at its second element and an input that is read to the end.
+
+The checker refuses, with the instruction and path: running totals next to the search, stores, more than one data test per visit, more than two exits, returned addresses, signed comparisons, tests that depend on the position, steps of more than one element and 32-bit counts. A post-indexed halfword load (LDRH with writeback) has no recorded step yet.
 
 ## Written arrays
 
@@ -231,7 +288,7 @@ The command succeeds only after Lean checks the conditional certificate, concret
 
 For each starting state, access plan and environment that satisfy the premises, Lean proves there is a run to the return address. The function must be loaded at the declared addresses with a valid entry state and access plan. `Safe` places code in the allowed region. Every instruction starts away from the return target and ends at or below 2^55. All four bytes and their tagged aliases are protected from permitted writes. `CodeDet` means each code address has a unique instruction word. X30 must hold the return address below 2^55. A read-only array must be readable, aligned to the element size and have a nonwrapping exclusive end at most 2^55. For writes, supply the permissions and initial values described above. The caller supplies any declared length or end address. The run gives the stated result, preserves the promised registers and has the specified step count and recorded accesses.
 
-The witnesses show that these assumptions can actually hold together. The checker constructs one scalar execution, or empty and singleton runs for variable-length arrays. Overlap also has a three-word example with live reads. The fixed case uses one four-word run. These examples do not establish that a particular deployment or caller satisfies the assumptions.
+The witnesses show that these assumptions can actually hold together. The checker constructs one scalar execution, or empty and singleton runs for variable-length arrays. A search has an empty, an early and a full run. Overlap also has a three-word example with live reads. The fixed case uses one four-word run. These examples do not establish that a particular deployment or caller satisfies the assumptions.
 
 | Where it stopped | Meaning and next step |
 | --- | --- |
