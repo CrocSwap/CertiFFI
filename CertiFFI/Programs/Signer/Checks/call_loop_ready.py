@@ -49,7 +49,6 @@ def guarded_seed(c, data, loop, carried, name):
   · have exitPC : {ns}.nextPC t₀ = locate {c} + BitVec.ofNat 64 (4*{loop.exit}) := by
       unfold {ns}.nextPC
       rw [show ({ns}.candidate t₀).count = 0 from hz] <;> rfl
-      rfl
     exact Or.inl ⟨hz,v,{{t₀ with fl := none}},exitPC ▸ moved,total,h.memory.atSnapshot moved.snap fill,run0⟩
   have next : {ns}.nextPC t₀ = pcAt base {begin} := by
     unfold {ns}.nextPC
