@@ -363,7 +363,9 @@ def _edge(plan, path, lemma, actual):
             source = "source" if up or a.constant else "addr,source"
             index = "" if up else (",dest" if a.constant else ",addr,dest")
             if a.constant:
-                lines += [f"· simpa [{simp},source,maskByte] using inp.value"]
+                lines += ["· have narrow (x : BitVec 64) : x.setWidth 32 = WordResult.low x :=",
+                          "    BitVec.setWidth_eq_extractLsb' (by decide)",
+                          f"  simpa [{simp}, source, maskByte, narrow] using inp.value"]
             else:
                 lines += [f"· simp [{simp},{source}]"]
             lines += [f"· simp [{simp}]; rw [← inp.len]; simp" if plan.direct else f"· simp [{simp}{index}]",
