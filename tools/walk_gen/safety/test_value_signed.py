@@ -138,6 +138,18 @@ class SignedOrder(unittest.TestCase):
                 # The other unchanged register, the pointer, needs no such step.
                 self.assertEqual(image.count("rw [← inp.len, BitVec.ofNat_toNat, BitVec.setWidth_eq]"), 1)
 
+    def test_register_computed_from_the_length_is_refused(self):
+        """A bound such as n - 1 or n / 2, computed once before the loop, has no entry proof."""
+        rest = (("condBranch", 5, 10), ("ldrReg", 1, 3, 3, 1, 0, 4), ("cbz", 1, 3, 4),
+                ("addImm", 1, 3, 3, 1, 0), ("jump", -5), ret)
+        for bound in (("subImm", 1, 5, 1, 1, 0), ("addImm", 1, 5, 1, 1, 0), ("ubfm", 1, 1, 1, 63, 1, 5)):
+            rows = code(bound, ("movz", 1, 0, 0, 3), ("subsShift", 1, 0, 5, 0, 3, 31), *rest)
+            with self.subTest(bound=bound), self.assertRaisesRegex(Gap, "X5 keeps a value computed from the length"):
+                modules(rows)
+        # A copy of the length in another register is the length.
+        rows = code(("orr", 1, 0, 1, 0, 31, 5), ("movz", 1, 0, 0, 3), ("subsShift", 1, 0, 5, 0, 3, 31), *rest)
+        self.assertIn("g[5] = BitVec.ofNat 64 a0.length := by rw [← inp.len", modules(rows)["Image"])
+
     def test_narrow_width_in_every_order(self):
         """Text only: the fixture's counter has no bound, so its module is not a Lean case."""
         abi = value_loop.ValueInterface((("xs", 32, 0, 1), ("k", 32, 2, None)), 0,

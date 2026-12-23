@@ -227,6 +227,9 @@ exact {ns}.finish l good det s {si.scope} t {actual}
                 # The caller's length is a fact about numbers. State it for the register itself.
                 rest = ", ".join(x for x in dict.fromkeys(names) if x != "inp.len")
                 proof = f"rw [← inp.len, BitVec.ofNat_toNat, BitVec.setWidth_eq] <;> simp [{rest}]"
+            elif not body and "a0.length" in fact:
+                raise Gap(path.words[0], p.rows[path.words[0]].tag, "projection",
+                          f"X{r} keeps a value computed from the length through the loop")
             lines.append(f"have val{r} : {fact} := by {proof}")
         vs = ",".join(f"val{r}" for r in sk.carried + sk.stable)
         lines += [f"""obtain ⟨v,run,stop,h,log⟩ := {ns}.body l good det s {si.scope} t {actual} u start snap
