@@ -23,8 +23,10 @@ structure Schedule where
   base : Context
   values : Nat → Nat → VA
   active : Nat → Nat → Prop
-  pre : Nat → State → Prop
-  relation : Nat → Nat → State → State → Prop
+  /-- The pre-link state supplies live register arguments. The next state
+  in pre is the actual linked entry to the child. -/
+  pre : Nat → State → State → Prop
+  relation : Nat → State → Nat → State → State → Prop
   inv : Nat → StateSnap → State → Prop
   first : Nat
   back : Nat
@@ -54,8 +56,8 @@ theorem Here.reached (h : d.Here i spent t u) :
     Prefix d.E (d.cost i spent) d.pc d.entry t u := ⟨h.run.toSysRun,h.cursor,h.snap⟩
 
 def Here.call (h : d.Here i spent t u) (n : Nat) :=
-  Visit (d.ctx i) d.row i h.reached d.plan d.scope (n+1) (d.pre i)
-    (Outcome d.E n (d.relation i n))
+  Visit (d.ctx i) d.row i h.reached d.plan d.scope (n+1) (d.pre i u)
+    (Outcome d.E n (d.relation i u n))
 
 variable (d)
 
@@ -81,10 +83,10 @@ theorem Trace.seen {d : Schedule} (hist : d.Trace i spent) : ∀ j < i, d.Seen j
     exact ih j (by omega)
 
 theorem Seen.completed {d : Schedule} (h : d.Seen i) :
-    ∃ m n, Completed (d.ctx i) d.row i d.plan d.E d.scope (d.cost i m) (n+1)
-      d.entry (Outcome d.E n (d.relation i n)) := by
-  obtain ⟨m,_,_,_,n,_,_,_,v⟩ := h
-  exact ⟨m,n,Visit.completed v⟩
+    ∃ m u n, Completed (d.ctx i) d.row i d.plan d.E d.scope (d.cost i m) (n+1)
+      d.entry (Outcome d.E n (d.relation i u n)) := by
+  obtain ⟨m,_,u,_,n,_,_,_,v⟩ := h
+  exact ⟨m,u,n,Visit.completed v⟩
 
 def Done := ∃ m, d.Trace d.row.count m ∧ ∃ z, Run d.E (d.total m) d.entry z ∧
   At d.E d.finish z ∧ d.result z ∧ Recorded d.plan d.E d.scope (d.total m) d.entry z
