@@ -171,7 +171,7 @@ def _run(cert, kind, abi, branched=False, stack=None):
         arg += "".join(f" {7+i}" for i, _ in enumerate(abi.parameters))
     safe = "(Platform.Linked.safe checked)" if stack is None else "machineSafe"
     if stack is not None and abi.frame:
-        scope = f"(stackScope start {abi.frame})"
+        scope = "(stackScope start)"
         entry += " stackByteGrant stackEntry"
     return f"""namespace {kind}Case
 

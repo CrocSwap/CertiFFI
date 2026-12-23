@@ -32,7 +32,7 @@ class WitnessTest(unittest.TestCase):
         self.assertIn("setIfInBounds 30 stopPC, 0x2000, false⟩", text)
         self.assertIn("entered stackByteGrant stackEntry stopLow rfl", text)
         self.assertIn("loadedHere machineSafe", text)
-        self.assertIn("Recorded accessPlan machine (stackScope start 16) steps start dst", text)
+        self.assertIn("Recorded accessPlan machine (stackScope start) steps start dst", text)
         self.assertNotIn("imageEnv", text)
         self.assertEqual(text.count("def mapping"), 1)
 
