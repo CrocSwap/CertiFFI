@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from .compose import Gap, compose
 from .loop_condition import producer
 from .loop_memory import access
-from .loop_skeleton import _reg, _walk
+from .loop_skeleton import _add, _reg, _walk
 from .map_value import Node, constant, element, follow
 from .scalar import operation
 from .transfer import writes_flags
@@ -265,4 +265,14 @@ def analyze(p, a):
                      (sk.kind == "count-up" or p.inputs and _array(a, next(
                          w for w in p.windows.values() if w.base == sk.counter))[0] is a.dst),
                      "an ordered end test needs the counter or the destination cursor on the left", i, path)
+    # Compare the induction distance in entry registers, allowing a copied
+    # count or a byte cursor. The end pointer already counts bytes.
+    if a.end:
+        expected = _add(_reg(a.bound), _reg(a.dst.reg), -1)
+        need(abs(sk.step) == a.size, "endAt requires a byte step equal to the element size", sk.comparison)
+        clause = "endAt"
+    else:
+        expected = _add((0, ()), _reg(a.bound), abs(sk.step))
+        clause = "length"
+    need(sk.distance == expected, f"loop bound disagrees with {clause} x{a.bound}", sk.guard)
     return Plan(p, a, down, tuple(heads), text, used)
