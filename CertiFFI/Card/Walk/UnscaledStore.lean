@@ -98,20 +98,21 @@ structure Stored (s : State) (va : BitVec 64) (n : Nat) (v : BitVec (n * 8))
       el0ReadByte? t q = el0ReadByte? (seeReset s) q) ∧
     (∀ j < n, el0ReadByte? t (va + BitVec.ofNat 64 j) = some (v.extractLsb' (8 * j) 8))
 
-theorem unscaledStoreRun (dsz : Nat) (Rn Rt : BitVec 5) (off : BitVec 64)
+/-- Register offsets check tags even for an SP base. Unscaled stores select by Rn. -/
+private theorem storeRunWithTag (tc : Bool) (dsz : Nat) (Rn Rt : BitVec 5) (off : BitVec 64)
     (s : State) (hsp : Rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad s.regs = false)
     (hpure : (Undef.model ModelGen.AccessDescriptor).Pure)
     (P : State → State → Prop)
     (hcall : ∀ (st : State) (Dc : AccessDescriptor), st.regs = s.regs → st.mem = s.mem →
       ∃ t, (Call.mem (Mem.Call.write (KitLdpPost.baseVal Rn s.regs + off)
           (IsaWitness.Forms.Impl.LdstKit.dbytes dsz)
-          (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false (Rn.toNat != 31) Dc
+          (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false tc Dc
               s.regs)
           (Sail.BitVec.castWidth (m := IsaWitness.Forms.Impl.LdstKit.dbytes dsz * 8) (IsaWitness.Forms.Impl.LdstKit.storeData dsz Rt s.regs)))).run st =
           .ok () t ∧ P st t)
     (site₁ : Nat := 4614) (site₂ : Nat := 4615) :
     ∃ st t1 t, st.regs = s.regs ∧ st.mem = s.mem ∧ P st t1 ∧
-      (IsaWitness.Forms.Impl.LdstKit.storeProg site₁ site₂ dsz Rn Rt off false false false false (Rn.toNat != 31)).run s = .ok () t ∧
+      (IsaWitness.Forms.Impl.LdstKit.storeProg site₁ site₂ dsz Rn Rt off false false false false tc).run s = .ok () t ∧
       t.mem = t1.mem ∧
       t.regs = storeRegs t1.regs := by
   obtain ⟨s1, h1, r1, m1⟩ := run_bump site₁ s
@@ -147,17 +148,35 @@ theorem unscaledStoreRun (dsz : Nat) (Rn Rt : BitVec 5) (off : BitVec 64)
     simp only [hs, Bool.false_eq_true, ↓reduceIte]
     rfl
 
+theorem unscaledStoreRun (dsz : Nat) (Rn Rt : BitVec 5) (off : BitVec 64)
+    (s : State) (hsp : Rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad s.regs = false)
+    (hpure : (Undef.model ModelGen.AccessDescriptor).Pure)
+    (P : State → State → Prop)
+    (hcall : ∀ (st : State) (Dc : AccessDescriptor), st.regs = s.regs → st.mem = s.mem →
+      ∃ t, (Call.mem (Mem.Call.write (KitLdpPost.baseVal Rn s.regs + off)
+          (IsaWitness.Forms.Impl.LdstKit.dbytes dsz)
+          (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false (Rn.toNat != 31) Dc
+              s.regs)
+          (Sail.BitVec.castWidth (m := IsaWitness.Forms.Impl.LdstKit.dbytes dsz * 8) (IsaWitness.Forms.Impl.LdstKit.storeData dsz Rt s.regs)))).run st =
+          .ok () t ∧ P st t)
+    (site₁ : Nat := 4614) (site₂ : Nat := 4615) :
+    ∃ st t1 t, st.regs = s.regs ∧ st.mem = s.mem ∧ P st t1 ∧
+      (IsaWitness.Forms.Impl.LdstKit.storeProg site₁ site₂ dsz Rn Rt off false false false false (Rn.toNat != 31)).run s = .ok () t ∧
+      t.mem = t1.mem ∧
+      t.regs = storeRegs t1.regs :=
+  storeRunWithTag (Rn.toNat != 31) dsz Rn Rt off s hsp hpure P hcall site₁ site₂
+
 /-- Decode and evaluate the offset before using the common store without writeback. -/
 private theorem storeNoWriteback {s : State} {pc : BitVec 64} {w : BitVec 32}
     (r : Ready s pc w) {f : Form} (D : FormData f)
     (hdata : IsaWitness.Forms.Export.Inventory.fullData f = some D)
     (cf : classifyForm w = some f) (x : D.Fields) (enc : D.encode x = w)
     (see : Int) (ks : List Nat) (sz : Nat) (Rn Rt : BitVec 5) (off : BitVec 64)
-    (site₁ site₂ : Nat) (body : Prog)
+    (tc : Bool) (site₁ site₂ : Nat) (body : Prog)
     (shape : ∀ k ∈ D.cases, BtiShape see ks body (k.prog Rat x))
     (prepareOffset : ∀ a : State, a.regs.gpr = s.regs.gpr →
       ∃ z : State, body.run a =
-        (IsaWitness.Forms.Impl.LdstKit.storeProg site₁ site₂ sz Rn Rt off false false false false (Rn.toNat != 31)).run z ∧
+        (IsaWitness.Forms.Impl.LdstKit.storeProg site₁ site₂ sz Rn Rt off false false false false tc).run z ∧
         z.regs = a.regs ∧ z.mem = a.mem)
     (g : WriteGuard s w Rn (storeVAB Rn off s.regs) (dbytes sz)) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
@@ -174,7 +193,7 @@ private theorem storeNoWriteback {s : State} {pc : BitVec 64} {w : BitVec 32}
   have go : ∀ a, AtExec s w a → ∀ p, BtiShape see ks body p →
       ∃ b, p.run a = .ok () b ∧ Mid (Stored s va (dbytes sz) dat) a b := by
     intro a hr p hp
-    obtain ⟨hb, hsp, hc⟩ := site a hr
+    obtain ⟨hb, hsp, -⟩ := site a hr
     obtain ⟨u, hu, eu, mu⟩ := btiShape_run _ _ _ _ hp a (fun t e => by
       unfold btiFault at hb ⊢
       rw [e]; exact hb)
@@ -192,17 +211,22 @@ private theorem storeNoWriteback {s : State} {pc : BitVec 64} {w : BitVec 32}
     have hdat_z : storeData sz Rt z.regs = storeData sz Rt s.regs :=
       storeData_congr sz Rt hz_gpr
     obtain ⟨st, t1, b, est, mst, hPW, hok, hmem, hreg⟩ :=
-      unscaledStoreRun sz Rn Rt off z (fun h => by rw [ez]; exact hsp h)
+      storeRunWithTag tc sz Rn Rt off z (fun h => by rw [ez]; exact hsp h)
         IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
         (fun st t => PlannedWritePost st va (dbytes sz) dat t)
         (fun st Dc e m => by
-          have hW := hc st Dc (e.trans ez) (m.trans mz)
+          haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
+            IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
+          have ready := WriteReadyViewAF.store_writeReady_af hCL hS4 H reach (e.trans ez)
+            (m.trans mz) g.wr g.al g.size (pair := false)
+            (fun h => absurd h (by decide)) g.low tc Dc
           have hval : storeVAB Rn off st.regs = va := by
             show baseVal Rn st.regs + off = va
             rw [e]; exact hva_z
           have hal : Mem.Store.isAligned (storeVAB Rn off st.regs) (dbytes sz) = true := by
             rw [hval]; exact g.al
-          obtain ⟨t', hrun, hpost⟩ := writeCall_post hW.1 rfl rfl hW.2 dat
+          rw [← show storeVAB Rn off st.regs = storeVAB Rn off s.regs from hval] at ready
+          obtain ⟨t', hrun, hpost⟩ := writeCall_post ready rfl rfl hal dat
           refine ⟨t', ?_, hval ▸ hpost⟩
           have e1 : baseVal Rn z.regs + off = storeVAB Rn off st.regs := hva_z.trans hval.symm
           have e3 : Sail.BitVec.castWidth (m := dbytes sz * 8) (storeData sz Rt z.regs) = dat := by
@@ -244,8 +268,105 @@ private theorem unscaledStore {s : State} {pc : BitVec 64} {w : BitVec 32}
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
       WritePost s t (storeVAB Rn off s.regs) (dbytes sz)
         (Sail.BitVec.castWidth (storeData sz Rt s.regs)) := by
-  exact storeNoWriteback r D hdata cf x enc see ks sz Rn Rt off 4614 4615 _ shape
+  exact storeNoWriteback r D hdata cf x enc see ks sz Rn Rt off (Rn.toNat != 31) 4614 4615 _ shape
     (fun a _ => ⟨a, rfl, rfl, rfl⟩) g
+
+/-- The memory offset is computed from the original index, including ZR. -/
+def indexOffset (rm : BitVec 5) (opt : BitVec 3) (shift : Nat)
+    (g : Vector (BitVec 64) 31) : BitVec 64 :=
+  IsaWitness.Forms.Impl.Forms.AddSubExtend.regValue (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind opt) shift (KitL1.rd64G rm g)
+
+private theorem prepareStoreOffset (sz : Nat) (rn rt rm : BitVec 5) (opt : BitVec 3)
+    (shift : Nat) (a : State) (g : Vector (BitVec 64) 31) (ha : a.regs.gpr = g) :
+    ∃ z : State, (LdstKit.regStoreProg sz rn rt rm (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind opt) shift).run a =
+      (IsaWitness.Forms.Impl.LdstKit.storeProg 4546 4547 sz rn rt (indexOffset rm opt shift g)
+        false false false false true).run z ∧ z.regs = a.regs ∧ z.mem = a.mem := by
+  obtain ⟨z, run, regs, mem⟩ := KitLoad.bumps_run IsaWitness.Forms.Impl.Forms.AddSubExtend.extendSites a
+  refine ⟨z, ?_, regs, mem⟩
+  unfold LdstKit.regStoreProg
+  rw [run_peek, run, ← ha]
+  rfl
+
+theorem strbRegExt {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (x : StrbReg.Fields) (cf : classifyForm w = some StrbReg.form)
+    (enc : StrbReg.encode x = w) (opt : x.opt.getLsbD 1 = true)
+    (g : WriteGuard s w x.Rn (storeVAB x.Rn (indexOffset x.Rm x.opt (StrbReg.shiftOf x) s.regs.gpr) s.regs) (dbytes (StrbReg.dsz x))) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      WritePost s t (storeVAB x.Rn (indexOffset x.Rm x.opt (StrbReg.shiftOf x) s.regs.gpr) s.regs) (dbytes (StrbReg.dsz x))
+        (Sail.BitVec.castWidth (storeData (StrbReg.dsz x) x.Rt s.regs)) := by
+  let body := LdstKit.regStoreProg (StrbReg.dsz x) x.Rn x.Rt x.Rm (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind x.opt) (StrbReg.shiftOf x)
+  refine storeNoWriteback r StrbReg.data rfl cf x enc StrbReg.form.seeIndex
+    [4572,4573,4574] (StrbReg.dsz x) x.Rn x.Rt (indexOffset x.Rm x.opt (StrbReg.shiftOf x) s.regs.gpr) true 4546 4547 body ?_ ?_ g
+  · intro k hk
+    have hD (b : Bool) : StrbReg.D b x =
+        LdstKit.regDecode true b [4572,4573,4574] body := by
+      unfold StrbReg.D
+      rw [opt]
+    rcases List.mem_cons.mp hk with rfl | h
+    · refine ⟨false, ?_⟩
+      change IsaWitness.Forms.Impl.BtiStep.decodePrefix StrbReg.form.seeIndex [] (StrbReg.D false x) = _
+      rw [hD]; rfl
+    · rcases List.mem_cons.mp h with rfl | h
+      · refine ⟨true, ?_⟩
+        change IsaWitness.Forms.Impl.BtiStep.decodePrefix StrbReg.form.seeIndex [] (StrbReg.D true x) = _
+        rw [hD]; rfl
+      · cases h
+  · intro a ha
+    exact prepareStoreOffset _ _ _ _ _ _ a _ ha
+
+theorem strReg {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (x : StrReg.Fields) (cf : classifyForm w = some StrReg.form)
+    (enc : StrReg.encode x = w) (opt : x.opt.getLsbD 1 = true)
+    (g : WriteGuard s w x.Rn (storeVAB x.Rn (indexOffset x.Rm x.opt (StrReg.shiftOf x) s.regs.gpr) s.regs) (dbytes (StrReg.dsz x))) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      WritePost s t (storeVAB x.Rn (indexOffset x.Rm x.opt (StrReg.shiftOf x) s.regs.gpr) s.regs) (dbytes (StrReg.dsz x))
+        (Sail.BitVec.castWidth (storeData (StrReg.dsz x) x.Rt s.regs)) := by
+  let body := LdstKit.regStoreProg (StrReg.dsz x) x.Rn x.Rt x.Rm (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind x.opt) (StrReg.shiftOf x)
+  refine storeNoWriteback r StrReg.data rfl cf x enc StrReg.form.seeIndex
+    [4569,4570,4571] (StrReg.dsz x) x.Rn x.Rt (indexOffset x.Rm x.opt (StrReg.shiftOf x) s.regs.gpr) true 4546 4547 body ?_ ?_ g
+  · intro k hk
+    have hD (b : Bool) : StrReg.D b x =
+        LdstKit.regDecode true b [4569,4570,4571] body := by
+      unfold StrReg.D
+      rw [opt]
+    rcases List.mem_cons.mp hk with rfl | h
+    · refine ⟨false, ?_⟩
+      change IsaWitness.Forms.Impl.BtiStep.decodePrefix StrReg.form.seeIndex [] (StrReg.D false x) = _
+      rw [hD]; rfl
+    · rcases List.mem_cons.mp h with rfl | h
+      · refine ⟨true, ?_⟩
+        change IsaWitness.Forms.Impl.BtiStep.decodePrefix StrReg.form.seeIndex [] (StrReg.D true x) = _
+        rw [hD]; rfl
+      · cases h
+  · intro a ha
+    exact prepareStoreOffset _ _ _ _ _ _ a _ ha
+
+theorem strhReg {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (x : StrhReg.Fields) (cf : classifyForm w = some StrhReg.form)
+    (enc : StrhReg.encode x = w) (opt : x.opt.getLsbD 1 = true)
+    (g : WriteGuard s w x.Rn (storeVAB x.Rn (indexOffset x.Rm x.opt (StrhReg.shiftOf x) s.regs.gpr) s.regs) (dbytes (StrhReg.dsz x))) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      WritePost s t (storeVAB x.Rn (indexOffset x.Rm x.opt (StrhReg.shiftOf x) s.regs.gpr) s.regs) (dbytes (StrhReg.dsz x))
+        (Sail.BitVec.castWidth (storeData (StrhReg.dsz x) x.Rt s.regs)) := by
+  let body := LdstKit.regStoreProg (StrhReg.dsz x) x.Rn x.Rt x.Rm (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind x.opt) (StrhReg.shiftOf x)
+  refine storeNoWriteback r StrhReg.data rfl cf x enc StrhReg.form.seeIndex
+    [4575,4576,4577] (StrhReg.dsz x) x.Rn x.Rt (indexOffset x.Rm x.opt (StrhReg.shiftOf x) s.regs.gpr) true 4546 4547 body ?_ ?_ g
+  · intro k hk
+    have hD (b : Bool) : StrhReg.D b x =
+        LdstKit.regDecode true b [4575,4576,4577] body := by
+      unfold StrhReg.D
+      rw [opt]
+    rcases List.mem_cons.mp hk with rfl | h
+    · refine ⟨false, ?_⟩
+      change IsaWitness.Forms.Impl.BtiStep.decodePrefix StrhReg.form.seeIndex [] (StrhReg.D false x) = _
+      rw [hD]; rfl
+    · rcases List.mem_cons.mp h with rfl | h
+      · refine ⟨true, ?_⟩
+        change IsaWitness.Forms.Impl.BtiStep.decodePrefix StrhReg.form.seeIndex [] (StrhReg.D true x) = _
+        rw [hD]; rfl
+      · cases h
+  · intro a ha
+    exact prepareStoreOffset _ _ _ _ _ _ a _ ha
 
 /-- A byte store at an unshifted X-register offset. The offset comes from
 the pre-store GPR file, including when the index aliases the source. -/
@@ -257,36 +378,16 @@ theorem strbReg {s : State} {pc : BitVec 64} {w : BitVec 32}
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
       WritePost s t (storeVAB x.Rn (KitL1.rd64G x.Rm s.regs.gpr) s.regs) (dbytes (StrbReg.dsz x))
         (Sail.BitVec.castWidth (storeData (StrbReg.dsz x) x.Rt s.regs)) := by
-  let body := LdstKit.regStoreProg (StrbReg.dsz x) x.Rn x.Rt x.Rm (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind 3#3) 0
-  refine storeNoWriteback r StrbReg.data rfl cf x enc StrbReg.form.seeIndex
-    [4572,4573,4574] (StrbReg.dsz x) x.Rn x.Rt (KitL1.rd64G x.Rm s.regs.gpr) 4546 4547 body ?_ ?_ g
-  · intro k hk
-    have hD (b : Bool) : StrbReg.D b x =
-        LdstKit.regDecode true b [4572,4573,4574] body := by
-      have sh : StrbReg.shiftOf x = 0 :=
-        congrArg (fun bit : BitVec 1 => if bit = 1#1 then (0 : Nat) else 0) scale
-      unfold StrbReg.D
-      rw [opt, sh]
-      rfl
-    rcases List.mem_cons.mp hk with rfl | h
-    · refine ⟨false, ?_⟩
-      change IsaWitness.Forms.Impl.BtiStep.decodePrefix StrbReg.form.seeIndex [] (StrbReg.D false x) = _
-      rw [hD]; rfl
-    · rcases List.mem_cons.mp h with rfl | h
-      · refine ⟨true, ?_⟩
-        change IsaWitness.Forms.Impl.BtiStep.decodePrefix StrbReg.form.seeIndex [] (StrbReg.D true x) = _
-        rw [hD]; rfl
-      · cases h
-  · intro a ha
-    have ht : (x.Rn.toNat != 31) = true := by simpa using rn
-    obtain ⟨z, run, regs, mem⟩ := KitLoad.bumps_run IsaWitness.Forms.Impl.Forms.AddSubExtend.extendSites a
-    refine ⟨z, ?_, regs, mem⟩
-    have index : IsaWitness.Forms.Impl.Forms.AddSubExtend.regValue (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind 3#3) 0
-        (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 x.Rm a.regs) = KitL1.rd64G x.Rm s.regs.gpr := by
-      rw [← ha]
-      exact Step.KitLoadReg.regOff_lsl0 x.Rm a.regs
-    unfold body LdstKit.regStoreProg
-    rw [run_peek, run, index, ht]
+  -- Keep the original named premise for existing callers. The general step allows SP.
+  have sh : StrbReg.shiftOf x = 0 :=
+    congrArg (fun bit : BitVec 1 => if bit = 1#1 then (0 : Nat) else 0) scale
+  have off : indexOffset x.Rm x.opt (StrbReg.shiftOf x) s.regs.gpr =
+      KitL1.rd64G x.Rm s.regs.gpr := by
+    unfold indexOffset
+    rw [opt, sh]
+    exact Step.KitLoadReg.regOff_lsl0 x.Rm s.regs
+  rw [← off] at g ⊢
+  exact strbRegExt r x cf enc (by rw [opt]; decide) g
 
 theorem stur {s : State} {pc : BitVec 64} {w : BitVec 32}
     (r : Ready s pc w) (x : Stur.Fields) (cf : classifyForm w = some Stur.form)
