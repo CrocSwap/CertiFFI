@@ -63,6 +63,15 @@ theorem Live.spilled (h : Live a t delta bs) (r : Reg) (off : Int)
     Live a t delta (⟨r,.slot off⟩ :: bs) :=
   h.cons eq
 
+theorem Live.regEq (h : Live a t delta bs) (src dst : Reg)
+    (mem : (⟨src,.reg dst⟩ : Binding) ∈ bs) : t.g[dst.val] = a.g[src.val] :=
+  h.value _ mem
+
+theorem Live.slotEq (h : Live a t delta bs) (src : Reg) (k : Int)
+    (mem : (⟨src,.slot k⟩ : Binding) ∈ bs) :
+    Spill t.V (addr a.sp k) 8 a.g[src.val] :=
+  h.value _ mem
+
 theorem Live.save (h : Live a t delta bs) (src : (⟨r,.reg j⟩ : Binding) ∈ bs)
     (st : Spill u.V (addr a.sp off) 8 t.g[j.val]) :
     Holds a u ⟨r,.slot off⟩ := by

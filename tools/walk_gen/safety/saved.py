@@ -346,3 +346,87 @@ def buffer_exclusion(roots):
                 f"({stack['span']}).low ({dst['span']}).low ({dst['apart']}) (by decide)")
 
     return exclude
+
+
+def resume(plan, prior, word, *, live, equations, writes=(), exclude=None,
+           entry="a", snap="t"):
+    """Transport a projected live map across a single ordinary block.
+
+    The block starts with the returned snapshot. Its local equations must
+    be about that snapshot. Store address proofs normalize to entry roots.
+    """
+    from .versions import preserve
+    if (prior not in plan.call_words or not prior < word < len(plan.before)
+            or any(prior < i < word for i in plan.call_words)
+            or equations.start != prior + 1 or max(equations.states) != word):
+        raise ValueError("expected one ordinary block after the call")
+    history = tuple(writes)
+    expected = [i for i in range(prior + 1, word)
+                if equations.steps[i].access and equations.steps[i].access.write]
+    if [e.at for e in history] != expected:
+        raise ValueError("missing or out of order block stores")
+    old = plan.after[prior]
+    delta = plan.deltas[word][0]
+    if (delta != plan.deltas[prior][1] or equations.local(word, 31) != equations.stack):
+        return Projection(None, (Need(word, "stack", None, delta, 0, "expected unchanged SP"),))
+    proofs = [f"have resumeSP : ({snap}).sp = {_NS}.addr ({entry}).sp ({delta}) := "
+              f"Eq.trans ({equations.local_eq(word, 31)}) ({live}).sp"]
+
+    def reg(src, j):
+        rhs = equations.local(word, j)
+        for b in old:
+            if b.reg is not None and b.src == src and rhs == f"{equations.g}[{b.reg}]":
+                proof = f"{_NS}.Live.regEq ({live}) {src} {b.reg} (by decide +kernel)"
+                proofs.append(f"have resumeG{j} : ({snap}).g[{j}] = ({entry}).g[{src}] := "
+                              f"Eq.trans ({equations.local_eq(word, j)}) ({proof})")
+                return f"resumeG{j}"
+        return None
+
+    def slot(src, off):
+        if Binding(src, off=off) not in old:
+            return None
+        term = f"{_NS}.Live.slotEq ({live}) {src} ({off}) (by decide +kernel)"
+        for e in history:
+            proof, addr = e.value
+            frame = f"CertiFFI.Card.Entry.CallSafety.Versions.Effect.atAddr ({proof.frame}) ({addr})"
+            same = preserve(Need(word, "preserve", src, off, 8, "store").window(),
+                            (e,), frame, exclude=exclude)
+            if same.gaps:
+                return None
+            term = f"{_NS}.Spill.carry ({term}) ({same.term})"
+        name = f"resumeSlot{len(proofs)}"
+        proofs.append(f"have {name} : {_NS}.Spill ({snap}).V "
+                      f"({_NS}.addr ({entry}).sp ({off})) 8 ({entry}).g[{src}] := {term}")
+        return name
+
+    out = establish(plan, word, sp="resumeSP", reg=reg, slot=slot)
+    if out.gaps:
+        return out
+    return Projection("by { " + "; ".join(proofs + ["exact " + out.term]) + " }", ())
+
+
+def resumed_address(plan, prior, word, *, live, equations, entry="a"):
+    """Rebase an immediate access through a retained copy of a buffer pointer."""
+    from ..record_segments import _terms
+    from .transfer import memory
+    if prior not in plan.call_words or equations.start != prior + 1:
+        raise ValueError("expected a resumed block")
+    access = equations.steps[word].access
+    if access is None:
+        raise ValueError("expected memory access")
+    root, off = _root(access.ea)
+    rn, _, _, disp, _ = memory(equations.rows[word])
+    if root is None or not 1 <= root <= 31 or disp != off:
+        raise ValueError("expected a fixed buffer displacement")
+    label = ("hWr_" if access.write else "hRead_") + str(word)
+    actual = tuple(_terms(equations.fields[word][label]))[3]
+    local = equations.local(word, rn)
+    for b in plan.after[prior]:
+        if b.reg is not None and b.src == root - 1 and local == f"{equations.g}[{b.reg}]":
+            proof = f"{_NS}.Live.regEq ({live}) {b.src} {b.reg} (by decide +kernel)"
+            lhs = f"{equations.gpr(word)}[{rn}]"
+            return (f"(show {actual} = ({entry}).g[{b.src}] + BitVec.ofInt 64 ({off}) from "
+                    f"by {{ change {lhs} + BitVec.ofInt 64 ({off}) = _; "
+                    f"exact congrArg (fun x => x + BitVec.ofInt 64 ({off})) "
+                    f"(Eq.trans ({equations.local_eq(word, rn)}) ({proof})) }})")
+    raise ValueError("no retained copy of buffer pointer")
