@@ -53,7 +53,7 @@ theorem holdsU_eq (cond : BitVec 4) (m : State) (h : m.regs.PSTATE.EL = 0#2) :
   rw [holds_nzcv cond m.regs.PSTATE, holdsU, hn, hz, hc, hv]
 
 /-- The SPE sample keeps every register `SelPost` names. -/
-private theorem sample_keeps (taken : Bool) (r : Regs) :
+theorem sample_keeps (taken : Bool) (r : Regs) :
     let r' := IsaWitness.Forms.Impl.Forms.Conditional.recordSample taken r
     r'.gpr = r.gpr ∧ r'._PC = r._PC ∧ Register.__BranchTaken.get r' = Register.__BranchTaken.get r ∧
       r'.PSTATE = r.PSTATE ∧ r'.SP_EL0 = r.SP_EL0 ∧ r'._Z = r._Z ∧ r'.FPCR = r.FPCR ∧

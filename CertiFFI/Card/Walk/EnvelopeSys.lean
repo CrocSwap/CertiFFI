@@ -5,6 +5,7 @@ public import CertiFFI.Card.Walk.Mrs
 public import CertiFFI.Card.Rules.Release.Export.KitEnvelopeSys
 public import CertiFFI.Card.Rules.Release.Export.CardNoRetryG
 import IsaWitness.Release.Export.UserSveReached
+import CertiFFI.Card.Rules.Release.Export.Nop
 
 /-!
 # `CertiFFI.Card.Walk.EnvelopeSys`: `SB`, `MRS DIT`, `MSR DIT, #imm`, `MSR SSBS, #imm`, `MSR DIT, Xt`
@@ -680,6 +681,34 @@ private theorem sysNoMemCycle {s : State} {pc : BitVec 64} {w : BitVec 32}
       exact ⟨t, cyc0, ag, hbt, hpc, hgpr, hsp, hfl, hdit, hssbs, hex, hvec, hfr⟩
     · obtain ⟨u, hok, _⟩ := hrun sF sX drawn d0 c0' hre hd0 hc0'
       rw [hok] at herr; cases herr
+
+/-- HINT #0 has a successful done case even though the HINT family can raise SEE. -/
+theorem nopStep {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w)
+    (enc : IsaWitness.Forms.Impl.Forms.System.Hint.encode ⟨0#4, 0#3, by decide +kernel⟩ = w)
+    (ne : w.extractLsb' 12 20 ≠ eretTop)
+    (bt : s.regs.PSTATE.BTYPE = 0#2)
+    (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)) :
+    ∃ t, SysPost s t s.regs.gpr s.regs.PSTATE.DIT s.regs.PSTATE.SSBS := by
+  subst w
+  obtain ⟨_, _, _, B⟩ := r.start
+  have hS4 := IsaWitness.Export.S4.s4_fetchInstr
+  refine sysNoMemCycle r ne sep (fun q => Register.SEE.set IsaWitness.Forms.Impl.Forms.System.Hint.form.seeIndex q)
+    (fun sF sX drawn d cs hre hcl hcs => ?_)
+    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+    (fun _ => ⟨rfl, rfl, rfl, rfl⟩) (fun _ _ => rfl) (fun _ => ⟨rfl, rfl, rfl⟩)
+    (fun q => agree_see_rebuild _ q) (fun _ => rfl) (fun _ => rfl)
+    s.regs.gpr s.regs.PSTATE.DIT s.regs.PSTATE.SSBS
+    (fun _ hp _ => gpr_of_projRegs hp)
+    (fun _ _ hP => congrArg (fun p => p.DIT) hP)
+    (fun _ _ hP => congrArg (fun p => p.SSBS) hP)
+  have shape := CertiFFI.Card.Rules.Release.Export.Nop.nop_case (real := Rat) d hcl cs hcs
+  have hb := site_bti hS4 IsaWitness.Forms.Impl.Forms.System.Hint.form.seeIndex B.H hre bt
+  obtain ⟨t, run, regs, mem⟩ := btiShape_run _ _ _ _ shape sX (fun q e => by
+    unfold btiFault at hb ⊢
+    rw [e]
+    exact hb)
+  exact ⟨t, run, mem, regs⟩
 
 /-- 1. `SB` (`0xD50330FF`): speculation barrier under `FEAT_SB`. -/
 theorem sbStep {s : State} {pc : BitVec 64} {w : BitVec 32}
