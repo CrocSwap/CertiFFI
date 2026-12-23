@@ -265,7 +265,7 @@ def Op.encode : Op → BitVec 32
   | .cbz x => Branch.CBZ.encode x
   | .cbnz x => Branch.CBNZ.encode x
   | .tbz x => Branch.TBZ.encode x
-  | .tbnz x => Branch.TBNZ.encode x
+  | .tbnz x => Branch.TBNZ.data.encode x
   | .mrs x => Mrs.encode x
   | .addsShift x => AddSubShift.Adds.data.encode x
   | .addsImm x => AddSubImm.Adds.data.encode x

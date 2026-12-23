@@ -73,12 +73,30 @@ open IsaWitness.Release.Export
 open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 
 
+open IsaWitness.Forms.Impl.Forms.AddSubImm (op64 op32 opnd2 cin writeDst setNZCV)
+open IsaWitness.Forms.Impl.Forms.AddSubShift (rd64 rd32)
+
+/-- Compute the result and NZCV from the public operand and carry operations. -/
+def extResult (sub : Bool) (o : Operands) (m : Regs) : BitVec 64 × BitVec 4 :=
+  if o.wide then
+    let rhs := regValue (kind o.option) o.shift.toNat (rd64 o.Rm m)
+    AddWithCarry (op64 o.Rn m) (opnd2 sub rhs) (cin sub)
+  else
+    let rhs := regValue (kind o.option) o.shift.toNat (rd32 o.Rm m)
+    let v := AddWithCarry (op32 o.Rn m) (opnd2 sub rhs) (cin sub)
+    (Sail.BitVec.zeroExtend v.1 64, v.2)
+
+private theorem extWrite (flags sub : Bool) (o : Operands) (m : Regs) :
+    writeResult flags sub o m =
+      writeDst flags o.Rd (extResult sub o m).1
+        (if flags then setNZCV (extResult sub o m).2 m else m) := rfl
+
 /-- Extended arithmetic reads Rn = 31 from SP but treats Rm = 31 as zero. -/
 def extendedValue (sub : Bool) (o : Operands) (g : Vector (BitVec 64) 31) (sp : BitVec 64) :=
-  result sub o { onGpr g with SP_EL0 := sp }
+  extResult sub o { onGpr g with SP_EL0 := sp }
 
 private theorem extView (sub : Bool) (o : Operands) (m : State) :
-    result sub o m.regs = extendedValue sub o (gprVec (projRegs m)) (projRegs m).sp := by
+    extResult sub o m.regs = extendedValue sub o (gprVec (projRegs m)) (projRegs m).sp := by
   rw [gprVec_projRegs]
   rfl
 
@@ -90,20 +108,20 @@ theorem addExtendGpr {s : State} {pc : BitVec 64} {w : BitVec 32}
       RegPost s t w x.Rd.toNat (extendedValue false (Add.operands x) (gprVec (projRegs s))
         (projRegs s).sp).1 (userNZCV (projRegs s)) := by
   let o := Add.operands x
-  have hw (m : Regs) := writeDst_hW false x.Rd (result false o m).1 m
+  have hw (m : Regs) := writeDst_hW false x.Rd (extResult false o m).1 m
   refine regForm r g _ Add.data rfl cf _ _ sites (writeResult false false o) (footprint false o) x enc
     (btiCases_shape (execSpec false false Add.operands) _ _ x _ _ _ ?_ Rat)
     (fun m => ⟨(hw m).1, (hw m).2.1, congrArg (·.EL) (hw m).2.2⟩) x.Rd.toNat
     (fun u => (extendedValue false o (gprVec u) u.sp).1) ?_
     userNZCV (hWf_keep _ (fun m => (hw m).2.2))
-    (fun m => writeDst_kept false x.Rd (result false o m).1 m (.inl dst))
-    (fun m => extraKept_writeDst false x.Rd (result false o m).1 m)
+    (fun m => writeDst_kept false x.Rd (extResult false o m).1 m (.inl dst))
+    (fun m => extraKept_writeDst false x.Rd (extResult false o m).1 m)
   · change execProg false false (Add.operands x) = _
     unfold execProg
     rw [good]
     rfl
   · intro m _
-    unfold writeResult
+    rw [extWrite]
     rw [writeDst_gpr, extView]
     rfl
 
@@ -116,28 +134,28 @@ theorem subsExtend {s : State} {pc : BitVec 64} {w : BitVec 32}
         (projRegs s).sp).1 (extendedValue true (Subs.operands x) (gprVec (projRegs s))
         (projRegs s).sp).2 := by
   let o := Subs.operands x
-  let flags := fun m => IsaWitness.Forms.Impl.Forms.AddSubImm.setNZCV (result true o m).2 m
-  have hw (m : Regs) := writeDst_hW true o.Rd (result true o m).1 (flags m)
+  let flags := fun m => IsaWitness.Forms.Impl.Forms.AddSubImm.setNZCV (extResult true o m).2 m
+  have hw (m : Regs) := writeDst_hW true o.Rd (extResult true o m).1 (flags m)
   refine regForm r g _ Subs.data rfl cf _ _ sites (writeResult true true o) (footprint true o) x enc
     (btiCases_shape (execSpec true true Subs.operands) _ _ x _ _ _ ?_ Rat)
     (fun m => ⟨(hw m).1, (hw m).2.1, congrArg (·.EL) (hw m).2.2⟩) x.Rd.toNat
     (fun u => (extendedValue true o (gprVec u) u.sp).1) ?_
     (fun u => (extendedValue true o (gprVec u) u.sp).2) ?_
-    (fun m => writeDst_kept true x.Rd (result true o m).1 (flags m) (.inr rfl))
-    (fun m => extraKept_trans (extraKept_setNZCV (result true o m).2 m)
-      (extraKept_writeDst true x.Rd (result true o m).1 (flags m)))
+    (fun m => writeDst_kept true x.Rd (extResult true o m).1 (flags m) (.inr rfl))
+    (fun m => extraKept_trans (extraKept_setNZCV (extResult true o m).2 m)
+      (extraKept_writeDst true x.Rd (extResult true o m).1 (flags m)))
   · change execProg true true (Subs.operands x) = _
     unfold execProg
     rw [good]
     rfl
   · intro m _
-    unfold writeResult
+    rw [extWrite]
     rw [writeDst_gpr, extView]
     rfl
   · intro m _
     have h := (hw m.regs).2.2
     unfold flags at h
-    unfold writeResult
+    rw [extWrite]
     simp only [ite_true]
     rw [h, extView]
     exact ⟨rfl, rfl, rfl, rfl⟩
@@ -160,18 +178,18 @@ theorem addExtendSp {s : State} {pc : BitVec 64} {w : BitVec 32}
   have hw (m : Regs) : (wr m)._PC = m._PC ∧
       Register.__BranchTaken.get (wr m) = Register.__BranchTaken.get m ∧
       (wr m).PSTATE.EL = m.PSTATE.EL := by
-    have h := writeDst_hW false x.Rd (result false o m).1 m
+    have h := writeDst_hW false x.Rd (extResult false o m).1 m
     exact ⟨h.1, h.2.1, congrArg (·.EL) h.2.2⟩
   have hsp (m : State) (_ : m.regs.PSTATE.EL = 0#2) :
       (wr m.regs).SP_EL0 = (extendedValue false o (gprVec (projRegs m)) (projRegs m).sp).1 := by
     have hd : ¬ o.Rd.toNat < 31 := dst
-    simp only [wr, writeResult, IsaWitness.Forms.Impl.Forms.AddSubImm.writeDst, hd, ↓reduceDIte, Bool.false_eq_true,
+    simp only [wr, extWrite, IsaWitness.Forms.Impl.Forms.AddSubImm.writeDst, hd, ↓reduceDIte, Bool.false_eq_true,
       ↓reduceIte, extView]
   have hkeep (m : Regs) : (wr m).gpr = m.gpr ∧ (wr m).PSTATE = m.PSTATE ∧
       (wr m)._Z = m._Z ∧ (wr m).FPSR = m.FPSR ∧ ExtraKept m (wr m) := by
     have hd : ¬ o.Rd.toNat < 31 := dst
-    refine ⟨?_, ?_, ?_, ?_, extraKept_writeDst false x.Rd (result false o m).1 m⟩ <;>
-      simp only [wr, writeResult, IsaWitness.Forms.Impl.Forms.AddSubImm.writeDst, hd, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte]
+    refine ⟨?_, ?_, ?_, ?_, extraKept_writeDst false x.Rd (extResult false o m).1 m⟩ <;>
+      simp only [wr, extWrite, IsaWitness.Forms.Impl.Forms.AddSubImm.writeDst, hd, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte]
   obtain ⟨c, a, q, B⟩ := r.start
   have H := B.H
   rw [← canon_eq_full I₀ rfl] at H

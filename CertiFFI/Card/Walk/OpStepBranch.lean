@@ -364,7 +364,7 @@ theorem stepTbnzTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
     (nr : CardNoRetry.NonRaiserWord w = true)
     (cf : classifyForm w = some Branch.TBNZ.form)
-    (enc : Branch.TBNZ.encode x = w)
+    (enc : Branch.TBNZ.data.encode x = w)
     (hlow : (Table.destination pc x.imm14).toNat < 2 ^ 55)
     (hnext : (if (!tbzIsZero x.b5 x.b40 x.Rt g) then Table.destination pc x.imm14 else pc + 4#64) = nextPC) :
     Timed 1 E pc nextPC (atState s₀ g sp fl V) (atState s₀ g sp none V) := by
@@ -385,7 +385,7 @@ theorem stepTbnz {E : Env} (good : E.Safe) (det : CodeDet E.code)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
     (nr : CardNoRetry.NonRaiserWord w = true)
     (cf : classifyForm w = some Branch.TBNZ.form)
-    (enc : Branch.TBNZ.encode x = w)
+    (enc : Branch.TBNZ.data.encode x = w)
     (hlow : (Table.destination pc x.imm14).toNat < 2 ^ 55)
     (hnext : (if (!tbzIsZero x.b5 x.b40 x.Rt g) then Table.destination pc x.imm14 else pc + 4#64) = nextPC) :
     Contract E pc nextPC (atState s₀ g sp fl V) (atState s₀ g sp none V) :=
