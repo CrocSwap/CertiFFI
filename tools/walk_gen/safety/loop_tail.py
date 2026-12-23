@@ -50,7 +50,7 @@ def tail(rows, steps, snapshots, loop, *, taken, count, header):
     else:
         if (c.start, c.step) != (1, 1):
             raise LoopGap(c.test, "expected a unit one-based counter")
-        bound = f"show g[{j}].toNat = 1+1*i from by rw [{pre}, BitVec.toNat_ofNat]; omega"
+        bound = f"show g[{j}].toNat = 1 + 1 * i from by rw [{pre}, BitVec.toNat_ofNat]; omega"
         counter = increase(loop, eq, bound)
     proof = emit_latch(rows, loop, snapshots, taken=taken, count=count, counter=counter)
     if not taken:
