@@ -28,7 +28,7 @@ variable {P : VA → Prop} {Config : LinuxK → State → Prop} {k : LinuxK}
   {p q : RunStep} {E : Env} {s t : State} {main : Nat} {a b d : View}
 
 theorem clean (w : Within E p) : NoResidual.AtFetch p.pre := by
-  obtain ⟨_,cur⟩ := w.2.2.2
+  obtain ⟨_,cur,_⟩ := w.2.2.2
   obtain ⟨c,acc,_,start⟩ := cur.ready.start
   refine ⟨c,acc,?_,(ifetchAcc_seeReset p.pre).symm.trans start.H.hacc,start.H.noResidual⟩
   apply (cfgAt_seeReset p.pre p.pre.regs._PC).symm.trans

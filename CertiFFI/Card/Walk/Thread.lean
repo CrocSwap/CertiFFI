@@ -70,7 +70,7 @@ variable {a : Table} {s₀ s t : State} {i : Nat}
 
 theorem At.direct (cur : a.At s₀ i s) (good : a.Valid) (hi : i+1 < a.len)
     (e : a.Effect s t) (row : a.Row (i+1) t)
-    (ag : Agree rebuildLocs (seeReset s).regs t.regs) (bt : t.regs.PSTATE.BTYPE = 0#2) :
+    (ag : Agree rebuildLocs (seeReset s).regs t.regs) (bt : BranchOk t) :
     a.Run 1 s t ∧ a.At s₀ (i+1) t := by
   have h : i < a.len := by omega
   have fr : ∀ p w, a.code p w → ∀ j < 4,

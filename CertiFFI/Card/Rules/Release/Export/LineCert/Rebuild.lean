@@ -151,7 +151,7 @@ theorem rebuild_of_next (n : Nat) (Pre : Nat → State → Prop)
 /-- **A register-form site from `BTYPE = 0`** (the example’s `site_reg`): `siteReg w u`. -/
 theorem siteReg_of (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt) {canon : InventoryWitnesses}
     {u : State} {c : Translate.Cfg} {acc : AccessDescriptor} (w : BitVec 32)
-    (H : S3HypFullG canon inv u c acc) (hbt : u.regs.PSTATE.BTYPE = 0#2) : siteReg w u := by
+    (H : S3HypFullG canon inv u c acc) (hbt : Walk.BranchOk u) : siteReg w u := by
   rintro see s0 ⟨sF, drawn, reach⟩ s' hs'
   have h := CertiFFI.Card.Rules.Release.Export.SvebM1b.site_bti hS4 see H reach hbt
   have e : btiFault s' = btiFault { s0 with regs := Register.SEE.set see s0.regs } := by

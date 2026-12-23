@@ -74,7 +74,7 @@ structure CbnzGuard (s : State) (w : BitVec 32) (x : CBNZ.Fields) : Prop where
   enc : CBNZ.encode x = w
   nr : CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
-  bt : s.regs.PSTATE.BTYPE = 0#2
+  bt : BranchOk s
   sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)
   low : (Compare.target x.imm19 s.regs).toNat < 2 ^ 55
 

@@ -322,7 +322,7 @@ theorem step_ret_at {E : Env} (good : E.Safe) (det : CodeDet E.code)
   have hbt : t.regs.PSTATE.BTYPE = 0#2 := retClear cur'.ready rg retX30_ne rp.cycle
   obtain ⟨rw_, hrw⟩ := hret.retMem
   obtain ⟨run, hAt'⟩ := Region.stepNoWriteWithBti good hret.mem hrw atPC cur' hav
-    rp.cycle hp hbt rp.extra rp.vec (fun q _ => rp.frame q)
+    rp.cycle hp hbt (fun _ => hbt) rp.extra rp.vec (fun q _ => rp.frame q)
   exact ⟨t, run, hAt', rp, run.walk⟩
 
 /-- Compose a pre-`RET` function contract `Contract E entry retSite Pre Mid` with `RET X30`

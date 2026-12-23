@@ -73,7 +73,7 @@ structure BGuard (s : State) (w : BitVec 32) (x : BitVec 26) : Prop where
   enc : B.encode x = w
   nr : CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
-  bt : s.regs.PSTATE.BTYPE = 0#2
+  bt : BranchOk s
   sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)
   low : (B.target x s.regs).toNat < 2 ^ 55
 
@@ -130,7 +130,7 @@ structure BcondGuard (s : State) (w : BitVec 32) (x : BCond.Fields) : Prop where
   enc : BCond.encode x = w
   nr : CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
-  bt : s.regs.PSTATE.BTYPE = 0#2
+  bt : BranchOk s
   sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)
   low : (Cond.target x.imm19 s.regs).toNat < 2 ^ 55
 

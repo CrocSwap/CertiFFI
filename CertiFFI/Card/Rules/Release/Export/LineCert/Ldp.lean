@@ -119,7 +119,7 @@ no BTI fault (`site_bti`), FEAT_LSE2 and little-endian data (`site_mem`), the 16
 theorem siteLdp_of_view {canon : InventoryWitnesses} {u : State} {c : Translate.Cfg}
     {acc : AccessDescriptor} (x : Forms.LoadStore.LdpOffset.Fields) (lo hi : BitVec 64)
     (w : BitVec 32)
-    (H : S3HypFullG canon inv u c acc) (hbt : u.regs.PSTATE.BTYPE = 0#2)
+    (H : S3HypFullG canon inv u c acc) (hbt : Walk.BranchOk u)
     (hv : LdpView (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 x.Rn u.regs +
       Forms.LoadStore.LdpOffset.offset x) lo hi u) :
     siteLdp w x lo hi u := by

@@ -107,7 +107,7 @@ def siteStpPost (w : BitVec 32) (x : StpPost.Fields) (u : State) : Prop :=
 
 private theorem siteStpPost_of_view {canon : InventoryWitnesses} {u : State} {c : Translate.Cfg}
     {acc : AccessDescriptor} (w : BitVec 32) (x : StpPost.Fields)
-    (H : S3HypFullG canon fullInventory u c acc) (hbt : u.regs.PSTATE.BTYPE = 0#2)
+    (H : S3HypFullG canon fullInventory u c acc) (hbt : BranchOk u)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint u)
     (hspA : x.Rn.toNat = 31 → (u.regs.SP_EL0 != Align_bits u.regs.SP_EL0 16) = false)
     (hw : ∀ i < 16, (el0Write? u (KitLdpPost.baseVal x.Rn u.regs + BitVec.ofNat 64 i)).isSome)
@@ -144,7 +144,7 @@ structure StpPostGuard (s : State) (w : BitVec 32) (x : StpPost.Fields) : Prop w
   ov : StpPost.ovST x = false
   nr : CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
-  bt : s.regs.PSTATE.BTYPE = 0#2
+  bt : BranchOk s
   oa : ∀ c, cfgAt (seeReset s) s.regs._PC = some c → c.oaBits < 56
   sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)
   noAlias : KitMem.WriteNoAlias (seeReset s) (KitLdpPost.baseVal x.Rn s.regs)

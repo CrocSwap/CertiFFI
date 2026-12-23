@@ -75,7 +75,7 @@ omit hP hClean hDraws in
 theorem siteStpOffHalf_of_view {canon : InventoryWitnesses} {u : State} {c : Translate.Cfg}
     {acc : AccessDescriptor} (w : BitVec 32)
     (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.Fields)
-    (H : S3HypFullG canon inv u c acc) (hbt : u.regs.PSTATE.BTYPE = 0#2)
+    (H : S3HypFullG canon inv u c acc) (hbt : BranchOk u)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint u)
     (hspA : x.Rn.toNat = 31 →
       (u.regs.SP_EL0 != ArmFull.Functions.Align_bits u.regs.SP_EL0 16) = false)

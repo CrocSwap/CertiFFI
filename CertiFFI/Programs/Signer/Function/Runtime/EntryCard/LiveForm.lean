@@ -85,6 +85,7 @@ theorem liveSystemForm {code : CertiFFI.Card.Walk.Text}
     (chip : CoreMatches (GB10.core i) entry.regs)
     (ref : Reference P p w) (clean : CleanSpan p p.pre.regs._PC 4)
     (cur : CertiFFI.Card.Walk.Cursor code p.pre p.pre.regs._PC w)
+    (zero : p.pre.regs.PSTATE.BTYPE = 0#2)
     (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20)
     (word : ∃ op : CertiFFI.Card.Walk.SysOp, w = op.word) :
     CertiFFI.Card.Interrupt.Form P
@@ -93,7 +94,7 @@ theorem liveSystemForm {code : CertiFFI.Card.Walk.Text}
   apply liveForm _ (.inr word) chip pre
   unfold EntryY.Config at pre
   rw [ite_eq_left ref.el] at pre
-  refine ⟨ref,clean,cur.bt,cur.ready.next,plain,
+  refine ⟨ref,clean,zero,cur.ready.next,plain,
     IsaWitness.Release.Export.FormInventory.fullInventory,fun _ _ h => h,cur.ready.start,
     cur.ready.endedOfSuccess ?_ ref.cycle ref.elPost⟩
   obtain ⟨op,rfl⟩ := word
@@ -102,7 +103,7 @@ theorem liveSystemForm {code : CertiFFI.Card.Walk.Text}
   intro f a drawn reach
   have bt : a.regs.PSTATE.BTYPE = 0#2 := by
     rw [(reachFrame fetch reach).pstate]
-    exact cur.bt
+    exact zero
   obtain ⟨b,ok,_⟩ := op.decode (systemInput chip pre.1.2.replay.1 fetch reach bt)
   exact ⟨b,ok⟩
 

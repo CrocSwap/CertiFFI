@@ -80,7 +80,7 @@ omit hP hClean hDraws in
 /-- **A `B.cond` site from `BTYPE = 0`.** -/
 theorem siteCbz_of {canon : InventoryWitnesses} {u : State} {c : Translate.Cfg}
     {acc : AccessDescriptor} (w : BitVec 32) (H : S3HypFullG canon inv u c acc)
-    (hbt : u.regs.PSTATE.BTYPE = 0#2) : siteCbz w u := by
+    (hbt : BranchOk u) : siteCbz w u := by
   rintro s0 ⟨sF, drawn, reach⟩ s' hs'
   have h := site_bti hS4 IsaWitness.Forms.Impl.Forms.Branch.CBZ.form.seeIndex H reach hbt
   have e : btiFault s' = btiFault { s0 with regs := (Register.SEE.set
@@ -93,7 +93,7 @@ omit hP hClean hDraws in
 /-- **A `B.cond` site from `BTYPE = 0`.** -/
 theorem siteBl_of {canon : InventoryWitnesses} {u : State} {c : Translate.Cfg}
     {acc : AccessDescriptor} (w : BitVec 32) (H : S3HypFullG canon inv u c acc)
-    (hbt : u.regs.PSTATE.BTYPE = 0#2) : LineCert.siteBl w u := by
+    (hbt : BranchOk u) : LineCert.siteBl w u := by
   rintro s0 ⟨sF, drawn, reach⟩ s' hs'
   have h := site_bti hS4 IsaWitness.Forms.Impl.Forms.Branch.BL.form.seeIndex H reach hbt
   have e : btiFault s' = btiFault { s0 with regs := (Register.SEE.set
@@ -107,7 +107,7 @@ omit hP hClean hDraws in
 theorem siteStpOff_of_view {canon : InventoryWitnesses} {u : State} {c : Translate.Cfg}
     {acc : AccessDescriptor} (w : BitVec 32)
     (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.Fields)
-    (H : S3HypFullG canon inv u c acc) (hbt : u.regs.PSTATE.BTYPE = 0#2)
+    (H : S3HypFullG canon inv u c acc) (hbt : BranchOk u)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint u)
     (hspA : x.Rn.toNat = 31 →
       (u.regs.SP_EL0 != ArmFull.Functions.Align_bits u.regs.SP_EL0 16) = false)
@@ -147,7 +147,7 @@ omit hP hClean hDraws in
 theorem siteLoadR_of_view {canon : InventoryWitnesses} {u : State} {c : Translate.Cfg}
     {acc : AccessDescriptor} (w : BitVec 32) (see : Int) (dsz : Nat) (Rn Rm : BitVec 5)
     (ext : ExtendType) (sh : Nat) (hRn : Rn.toNat ≠ 31) (hRm : Rm.toNat ≠ 31)
-    (H : S3HypFullG canon inv u c acc) (hbt : u.regs.PSTATE.BTYPE = 0#2)
+    (H : S3HypFullG canon inv u c acc) (hbt : BranchOk u)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint u)
     (size : IsaWitness.Forms.Impl.LdstKit.dbytes dsz = 1 ∨
       IsaWitness.Forms.Impl.LdstKit.dbytes dsz = 2 ∨ IsaWitness.Forms.Impl.LdstKit.dbytes dsz = 4 ∨

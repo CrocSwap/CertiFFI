@@ -91,7 +91,8 @@ theorem run (image : EnvelopePlacement L img)
     (bl : plan (pcAt (envBase L) 7) = some (operands 7,al 7))
     (dispatch : PlanDispatch plan (imageEnv L a img) L a) (child : Child L a img plan c)
     (core : OnCore s) (dis : CtSignDisjoint L a) (link : c.init.g[30] = a.ret)
-    (start : At (imageEnv L a img) (pcAt (envBase L) 0) s) (init : atSysSnap c.s₀ c.init s) :
+    (start : At (imageEnv L a img) (pcAt (envBase L) 0) s) (init : atSysSnap c.s₀ c.init s)
+    (zero : s.regs.PSTATE.BTYPE = 0#2) :
     (∃ n t, Run (imageEnv L a img) n s t ∧ t.regs._PC = a.ret ∧
       ∃ v, Envelope.Post c v ∧ atSysSnap c.s₀ v t) ∧
     ReturnForms r L a (imageEnv L a img) k s := by
@@ -107,7 +108,7 @@ theorem run (image : EnvelopePlacement L img)
   have full := (rx.append ry.toSysRun).append rt
   exact ⟨⟨_,t,full.toRun (ht.2.1.trans (post.dit.trans init.2.1.symm))
     (ht.2.2.1.trans (post.ssbs.trans (h.ssbs.symm.trans init.2.2.1.symm))),stop,_,post,ht⟩,
-    envelopeForms (r := r) fx fy dispatch ft stop core dis⟩
+    envelopeForms (r := r) fx fy dispatch ft stop core dis zero⟩
 
 
 open OSWitness.Standard.SealStep OSWitness.Standard.SealHardware OSWitness.Deploy.MemLink
@@ -140,7 +141,7 @@ theorem signResult
   rw [pc] at atPC
   obtain ⟨⟨_,_,walk,returned,_,h,snap⟩,forms⟩ := EnvelopeRows.run
     (c := c) (r := r) (k := k) image inner (x.start core acc rfl) place bl dispatch child
-    core x.system.disjoint x.user.link atPC (entrySnap_at s)
+    core x.system.disjoint x.user.link atPC (entrySnap_at s) x.system.btype
   refine x.result core acc atPC rfl rfl walk returned ?_ forms
   intro el
   refine x.post rc rfl walk snap el h.sp h.regs ?_ ?_ h.zero h.flags ?_

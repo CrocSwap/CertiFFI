@@ -85,7 +85,7 @@ private theorem unscaledLoad {s : State} {pc : BitVec 64} {w : BitVec 32}
         (IsaWitness.Forms.Impl.LdstKit.loadProg 4614 4615 sz rs sg Rn Rt off
           false false false (Rn.toNat != 31))
         (k.prog Rat x))
-    (rt : Rt.toNat ≠ 31) (bt : s.regs.PSTATE.BTYPE = 0#2)
+    (rt : Rt.toNat ≠ 31) (bt : BranchOk s)
     (d : BitVec (dbytes sz * 8))
     (g : LoadView s w see sz Rn off d) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
@@ -145,7 +145,7 @@ private theorem unscaledLoad {s : State} {pc : BitVec 64} {w : BitVec 32}
 
 theorem ldurb {s : State} {pc : BitVec 64} {w : BitVec 32}
     (r : Ready s pc w) (x : Ldurb.Fields) (cf : classifyForm w = some Ldurb.form)
-    (enc : Ldurb.encode x = w) (rt : x.Rt.toNat ≠ 31) (bt : s.regs.PSTATE.BTYPE = 0#2)
+    (enc : Ldurb.encode x = w) (rt : x.Rt.toNat ≠ 31) (bt : BranchOk s)
     (d : BitVec (dbytes (Ldurb.dsz x) * 8))
     (g : LoadView s w Ldurb.form.seeIndex (Ldurb.dsz x) x.Rn (Ldurb.offset x) d) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
@@ -162,7 +162,7 @@ theorem ldurb {s : State} {pc : BitVec 64} {w : BitVec 32}
 
 theorem ldurh {s : State} {pc : BitVec 64} {w : BitVec 32}
     (r : Ready s pc w) (x : Ldurh.Fields) (cf : classifyForm w = some Ldurh.form)
-    (enc : Ldurh.encode x = w) (rt : x.Rt.toNat ≠ 31) (bt : s.regs.PSTATE.BTYPE = 0#2)
+    (enc : Ldurh.encode x = w) (rt : x.Rt.toNat ≠ 31) (bt : BranchOk s)
     (d : BitVec (dbytes (Ldurh.dsz x) * 8))
     (g : LoadView s w Ldurh.form.seeIndex (Ldurh.dsz x) x.Rn (Ldurh.offset x) d) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧

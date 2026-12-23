@@ -84,7 +84,7 @@ structure StpPreGuard (s : State) (w : BitVec 32) (x : StpPre.Fields) : Prop whe
   stack : x.Rn = 31#5
   nr : CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
-  bt : s.regs.PSTATE.BTYPE = 0#2
+  bt : BranchOk s
   oa : ∀ c, cfgAt (seeReset s) s.regs._PC = some c → c.oaBits < 56
   sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)
   noAlias : KitMem.WriteNoAlias (seeReset s) (pairAddr s x) (IsaWitness.Forms.Impl.LdstKit.pbytes2 64)
@@ -125,7 +125,7 @@ theorem stpPre {s : State} {pc : BitVec 64} {w : BitVec 32} {x : StpPre.Fields}
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := LineCert.siteStpPre w x) site g.bt g.oa
+  have rd := r.line (site := LineCert.siteStpPre w x) site
   obtain ⟨hp, hg, hsp, hf, hb⟩ := stpPreStepF I₀ rfl fullInventory
     (fun _ => w) (fun _ => LineCert.siteStpPre w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr

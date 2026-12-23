@@ -73,6 +73,17 @@ def Ready (Site : Nat → State → Prop) (k : Nat) (u : State) : Prop :=
     u.regs.PSTATE.EL = 0#2 ∧
     Site k u ∧ StartX (real := real) inv words k u
 
+/-- What the step lemmas read from `Ready`: the cycle start without `StartX`, so without
+`PSTATE.BTYPE = 0`. A function entered through a pointer on a page that is not guarded has this
+and not `Ready`. -/
+def StepReady (Site : Nat → State → Prop) (k : Nat) (u : State) : Prop :=
+  ∃ (c0 : Translate.Cfg) (acc : AccessDescriptor),
+    S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I hI) inv u c0 acc ∧ CfgScope u ∧
+    WitnessedRetry inv u c0 acc ∧ S3RunScope real @LandScopeQ357S inv u ∧
+    (∀ w' sF, __FetchInstr u.regs._PC u = .ok (.__A64, w') sF → w' = words k) ∧
+    u.regs.PSTATE.EL = 0#2 ∧
+    Site k u ∧ fetchWord? u u.regs._PC = some (words k)
+
 /-- The line invariant at index `k`: the register predicate and `Ready k` at `seeReset s`. -/
 def Inv (Site : Nat → State → Prop) (Regs : Nat → Vector (BitVec 64) 31 → Prop)
     (k : Nat) (s : State) : Prop :=

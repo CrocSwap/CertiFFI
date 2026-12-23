@@ -118,7 +118,7 @@ theorem stpOff {s : State} {pc : BitVec 64} {w : BitVec 32}
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := LineCert.siteStpOff w x) site g.bt g.oa
+  have rd := r.line (site := LineCert.siteStpOff w x) site
   obtain ⟨hp, hg, hs, hf, hb⟩ := stpOffStepF I₀ rfl fullInventory
     (fun _ => w) (fun _ => LineCert.siteStpOff w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
@@ -176,7 +176,7 @@ theorem stpOffW {s : State} {pc : BitVec 64} {w : BitVec 32}
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := siteStpOffW w x) site g.bt g.oa
+  have rd := r.line (site := siteStpOffW w x) site
   obtain ⟨hp, hg, hs, hf, hb⟩ := stpOffWStepF I₀ rfl fullInventory
     (fun _ => w) (fun _ => siteStpOffW w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
@@ -199,7 +199,7 @@ structure WriteHalfGuard (s : State) (w : BitVec 32) (rn : BitVec 5) (va : BitVe
     Prop where
   nr : CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
-  bt : s.regs.PSTATE.BTYPE = 0#2
+  bt : BranchOk s
   oa : ∀ c, cfgAt (seeReset s) s.regs._PC = some c → c.oaBits < 56
   sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)
   na : WriteNoAlias (seeReset s) va n
@@ -274,7 +274,7 @@ theorem stpOffHalf {s : State} {pc : BitVec 64} {w : BitVec 32}
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := siteStpOffHalf w x) site g.bt g.oa
+  have rd := r.line (site := siteStpOffHalf w x) site
   obtain ⟨hp, hg, hs, hf, hb⟩ := stpOffHalfStepF I₀ rfl fullInventory
     (fun _ => w) (fun _ => siteStpOffHalf w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
@@ -316,7 +316,7 @@ theorem stpOffF {s : State} {pc : BitVec 64} {w : BitVec 32}
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := LineCert.siteStpOff w x) site g.bt g.oa
+  have rd := r.line (site := LineCert.siteStpOff w x) site
   obtain ⟨hp, hg, hs, hf, hb⟩ := stpOffStepF I₀ rfl fullInventory
     (fun _ => w) (fun _ => LineCert.siteStpOff w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
@@ -383,7 +383,7 @@ theorem stpOffWF {s : State} {pc : BitVec 64} {w : BitVec 32}
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := siteStpOffW w x) site g.bt g.oa
+  have rd := r.line (site := siteStpOffW w x) site
   obtain ⟨hp, hg, hs, hf, hb⟩ := stpOffWStepF I₀ rfl fullInventory
     (fun _ => w) (fun _ => siteStpOffW w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
@@ -473,7 +473,7 @@ theorem stpOffHalfF {s : State} {pc : BitVec 64} {w : BitVec 32}
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := siteStpOffHalf w x) site g.bt g.oa
+  have rd := r.line (site := siteStpOffHalf w x) site
   obtain ⟨hp, hg, hs, hf, hb⟩ := stpOffHalfStepF I₀ rfl fullInventory
     (fun _ => w) (fun _ => siteStpOffHalf w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
@@ -575,7 +575,7 @@ theorem stpOffWHalfF {s : State} {pc : BitVec 64} {w : BitVec 32}
     intro q
     rw [← IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset t q]
     exact (h2.2 q).trans (h1.2 q)
-  have rd := r.line (site := Pair32.siteStpOffWHalf w x) site g.bt g.oa
+  have rd := r.line (site := Pair32.siteStpOffWHalf w x) site
   obtain ⟨hp, hg, hs, hf, hb⟩ := Pair32.stpOffWHalfStepF I₀ rfl fullInventory
     (fun _ => w) (fun _ => Pair32.siteStpOffWHalf w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr

@@ -97,7 +97,7 @@ theorem stpPreKeep (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpPre.F
     (hx : IsaWitness.Forms.Impl.Forms.LoadStore.StpPre.encode x = words k)
     (hsf : x.sf = 1#1) (hov : IsaWitness.Forms.Impl.Forms.LoadStore.StpPre.ovST x = false)
     (hsl : ∀ u, Site k u → siteStpPre (words k) x u)
-    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hR : StepReady I hI (real := real) inv words Site k (seeReset s))
     (hcyc : UserCycle real inv s t) :
     (∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128) ∧
       ExtraKept s.regs t.regs := by
@@ -135,7 +135,7 @@ theorem ldpPostKeep (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.LdpPost
     (hsf : x.sf = 1#1) (hwb : IsaWitness.Forms.Impl.Forms.LoadStore.LdpPost.ovWB x = false)
     (hne : IsaWitness.Forms.Impl.Forms.LoadStore.LdpPost.ovLDP x = false)
     (hsl : ∀ u, Site k u → siteLdpPost (words k) x (lo u) (hi u) u)
-    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hR : StepReady I hI (real := real) inv words Site k (seeReset s))
     (hcyc : UserCycle real inv s t) :
     (∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128) ∧
       ExtraKept s.regs t.regs ∧

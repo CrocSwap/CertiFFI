@@ -61,7 +61,7 @@ structure At (s₀ : State) (i : Nat) (s : State) : Prop extends Row a i s where
 variable {a} {s : State} {i : Nat}
 
 theorem entry (row : a.Row 0 s) (ready : Ready s (a.pc 0) (a.word 0))
-    (sm : Small s) (bt : s.regs.PSTATE.BTYPE = 0#2)
+    (sm : Small s) (bt : BranchOk s)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s))
     (text : ∀ j < a.len, FetchAt s (a.pc j) (a.word j)) :
     a.At s 0 s := by

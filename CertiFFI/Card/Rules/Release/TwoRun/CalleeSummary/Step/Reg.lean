@@ -97,7 +97,7 @@ theorem regStep (k : Nat) (f : Form) (D : FormData f)
     (d : Nat) (F : Vector (BitVec 64) 31 → BitVec 64)
     (hWg : ∀ r : Regs, (Wr r).gpr = r.gpr.setIfInBounds d (F r.gpr))
     (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
-    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hR : StepReady I hI (real := real) inv words Site k (seeReset s))
     (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ t.regs.gpr = s.regs.gpr.setIfInBounds d (F s.regs.gpr) ∧
       ∃ sExec, (∃ sF drawn, ReachExec (seeReset s) sF sExec drawn (words k)) ∧
@@ -133,7 +133,7 @@ theorem nzcvStep (k : Nat) (f : Form) (D : FormData f)
       (Wr r).FPSR = r.FPSR ∧ (Wr r).bank_BitVec_64 .TPIDR_EL0 = r.bank_BitVec_64 .TPIDR_EL0 ∧
       (Wr r).bank_BitVec_64 .TPIDRRO_EL0 = r.bank_BitVec_64 .TPIDRRO_EL0)
     (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
-    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hR : StepReady I hI (real := real) inv words Site k (seeReset s))
     (hcyc : UserCycle real inv s t) :
     t.regs._PC = s.regs._PC + 4#64 ∧ t.regs.gpr = s.regs.gpr.setIfInBounds d (F (projRegs s)) ∧
       (t.regs.PSTATE.N = Sail.BitVec.extractLsb (G (projRegs s)) 3 3 ∧
@@ -177,7 +177,7 @@ theorem regKeep (k : Nat) (f : Form) (D : FormData f)
       (Wr r).bank_BitVec_64 .TPIDRRO_EL0 = r.bank_BitVec_64 .TPIDRRO_EL0)
     (hWx : ∀ r : Regs, SvebM1b.ExtraKept r (Wr r))
     (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
-    (hR : Ready I hI (real := real) inv words Site k (seeReset s))
+    (hR : StepReady I hI (real := real) inv words Site k (seeReset s))
     (hcyc : UserCycle real inv s t) :
     (∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128) ∧
       SvebM1b.ExtraKept s.regs t.regs := by

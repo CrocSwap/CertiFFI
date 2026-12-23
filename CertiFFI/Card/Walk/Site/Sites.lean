@@ -83,7 +83,7 @@ omit hP hClean hDraws in
 /-- **A `B.cond` site from `BTYPE = 0`.** -/
 theorem siteBcond_of {canon : InventoryWitnesses} {u : State} {c : Translate.Cfg}
     {acc : AccessDescriptor} (w : BitVec 32) (H : S3HypFullG canon inv u c acc)
-    (hbt : u.regs.PSTATE.BTYPE = 0#2) : siteBcond w u := by
+    (hbt : BranchOk u) : siteBcond w u := by
   rintro s0 ⟨sF, drawn, reach⟩ s' hs'
   have h := site_bti hS4 IsaWitness.Forms.Impl.Forms.Branch.BCond.form.seeIndex H reach hbt
   have e : btiFault s' = btiFault { s0 with regs := (Register.SEE.set
@@ -96,7 +96,7 @@ omit hP hClean hDraws in
 /-- **A `RET` site from `BTYPE = 0`** and a low return address. -/
 theorem siteRet_of {canon : InventoryWitnesses} {u : State} {c : Translate.Cfg}
     {acc : AccessDescriptor} (w : BitVec 32) (H : S3HypFullG canon inv u c acc)
-    (hbt : u.regs.PSTATE.BTYPE = 0#2) (hlow : (u.regs.gpr[30]).toNat < 2 ^ 55) :
+    (hbt : BranchOk u) (hlow : (u.regs.gpr[30]).toNat < 2 ^ 55) :
     siteRet w u := by
   refine ⟨?_, hlow⟩
   rintro s0 ⟨sF, drawn, reach⟩ s' hs'
@@ -111,7 +111,7 @@ omit hP hClean hDraws in
 /-- **A single-store site from its view facts**, any base. -/
 theorem siteStoreUB_of_view {canon : InventoryWitnesses} {u : State} {c : Translate.Cfg}
     {acc : AccessDescriptor} (w : BitVec 32) (see : Int) (dsz : Nat) (Rn : BitVec 5)
-    (off : BitVec 64) (H : S3HypFullG canon inv u c acc) (hbt : u.regs.PSTATE.BTYPE = 0#2)
+    (off : BitVec 64) (H : S3HypFullG canon inv u c acc) (hbt : BranchOk u)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint u)
     (hspA : Rn.toNat = 31 →
       (u.regs.SP_EL0 != ArmFull.Functions.Align_bits u.regs.SP_EL0 16) = false)

@@ -163,7 +163,7 @@ structure PairWGuard (s : State) (w : BitVec 32) (x : LdpOffset.Fields) (lo hi :
   rt2 : x.Rt2.toNat ≠ 31
   nr : CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
-  bt : s.regs.PSTATE.BTYPE = 0#2
+  bt : BranchOk s
   sp : x.Rn.toNat = 31 → (s.regs.SP_EL0 != Align_bits s.regs.SP_EL0 16) = false
   view : LdpWView (KitLdpPost.baseVal x.Rn s.regs + LdpOffset.offset x) lo hi (seeReset s)
 

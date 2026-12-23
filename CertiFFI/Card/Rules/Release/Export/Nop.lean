@@ -42,7 +42,7 @@ theorem nop_case {real : Type} [SailReal real] (d : DecodedForm fullInventory)
 
 theorem nop_arm {real : Type} [SailReal real] [SailReal.Laws real] {u : State}
     {c : Cfg} {acc : AccessDescriptor} (H : S3HypFullG fullInventory fullInventory u c acc)
-    (hbt : u.regs.PSTATE.BTYPE = 0#2) :
+    (hbt : Walk.BranchOk u) :
     FormRunOkAt real fullInventory u (Forms.System.Hint.encode (⟨0#4, 0#3, by decide +kernel⟩ : Forms.System.Hint.Fields)) := by
   haveI := IsaWitness.Export.S3Fetch.facts
   have hS4 := IsaWitness.Export.S4.s4_fetchInstr

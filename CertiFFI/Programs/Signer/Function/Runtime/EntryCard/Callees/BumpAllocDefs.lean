@@ -466,6 +466,7 @@ theorem finishRetLR {E : Env} (good : E.Safe) (det : CodeDet E.code)
   have one : Region.Run E 1 s t :=
     Region.Run.ofStep good mem atPC cur r.cycle (.snoc (.snoc (.refl _) h1) h2)
       ag r.extra r.vec (ownWrites_of_noWrite (fun q _ => r.frame q))
+      (fun _ => retClear cur.ready guard ne r.cycle)
   have run : Region.Run E (n + 1) s₀ t := prev.append one
   have hbt : t.regs.PSTATE.BTYPE = 0#2 := retClear cur.ready guard ne r.cycle
   have hq : QuietPend t.regs := by

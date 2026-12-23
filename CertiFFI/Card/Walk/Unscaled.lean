@@ -251,7 +251,7 @@ def OffsetRead.ldursw (x : Ldursw.Fields) : OffsetRead :=
 
 theorem loadOffset {s : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc w)
     (j : OffsetRead) (cf : classifyForm w = some j.form) (enc : j.data.encode j.x = w)
-    (bt : s.regs.PSTATE.BTYPE = 0#2) (d : BitVec (dbytes j.sz * 8))
+    (bt : BranchOk s) (d : BitVec (dbytes j.sz * 8))
     (g : LoadView s w j.form.seeIndex j.sz j.rn j.off d)
     (effect : ∀ v r, (loadRegs j.rt v r).gpr = r.gpr.setIfInBounds j.rt.toNat v :=
       loadRegs_all j.rt) :
@@ -316,7 +316,7 @@ theorem loadOffset {s : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc 
 
 theorem ldur {s : State} {pc : BitVec 64} {w : BitVec 32}
     (r : Ready s pc w) (x : Ldur.Fields) (cf : classifyForm w = some Ldur.form)
-    (enc : Ldur.encode x = w) (rt : x.Rt.toNat ≠ 31) (bt : s.regs.PSTATE.BTYPE = 0#2)
+    (enc : Ldur.encode x = w) (rt : x.Rt.toNat ≠ 31) (bt : BranchOk s)
     (d : BitVec (dbytes (Ldur.dsz x) * 8))
     (g : LoadView s w Ldur.form.seeIndex (Ldur.dsz x) x.Rn (Ldur.offset x) d) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧

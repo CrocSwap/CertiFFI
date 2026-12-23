@@ -75,7 +75,7 @@ structure RetGuard (s : State) (w : BitVec 32) (x : RET.Fields) : Prop where
   enc : RET.encode x = w
   nr : CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
-  bt : s.regs.PSTATE.BTYPE = 0#2
+  bt : BranchOk s
   sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)
   lr : x.Rn = 30#5
   low : s.regs.gpr[30].toNat < 2 ^ 55

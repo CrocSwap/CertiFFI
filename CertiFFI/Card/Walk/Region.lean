@@ -32,6 +32,9 @@ structure Env where
   region : BitVec 64 → Prop
   writes : BitVec 64 → Prop
   ret : BitVec 64
+  /-- Every step ends with `BTYPE = 0`. A program that jumps through a register (`BR`) to an
+  unguarded page sets this to `False`; its next `Cursor` then rests on the page alone. -/
+  clears : Prop := True
 
 /-- Static safety of a region environment: every code address is inside `region`,
 distinct from `ret`, in the low half of the address space, and disjoint from `writes`. -/
@@ -46,11 +49,12 @@ def At (E : Env) (pc : BitVec 64) (s : State) : Prop :=
   s.regs._PC = pc ∧ ∃ w, E.code pc w ∧ Cursor E.code s pc w
 
 /-- Each step of a region run stays inside `E.region`, avoids `E.ret`, obeys `E.writes`,
-and carries an active `Cursor` at its pre-state PC. -/
+carries an active `Cursor` at its pre-state PC, and ends with `BTYPE = 0` if `E.clears`. -/
 def Within (E : Env) (st : RunStep) : Prop :=
   st.pre.regs._PC ≠ E.ret ∧ E.region st.pre.regs._PC ∧
     OwnWritesView st.pre st.post (TagClosed E.writes) ∧
-    ∃ w, Cursor E.code st.pre st.pre.regs._PC w
+    ∃ w, Cursor E.code st.pre st.pre.regs._PC w ∧
+      (E.clears → st.post.regs.PSTATE.BTYPE = 0#2)
 
 /-- A step-bounded uninterrupted user run of `n` steps from `s` to `t` within `E`, preserving the
 exact `PathOf (cycleEdge main)` witness, translation walks, rebuild-register agreement, extra
@@ -91,7 +95,8 @@ theorem Run.ofStep {E : Env} {s t : State} {pc : BitVec 64} {w : BitVec 32}
     (agree : Agree rebuildLocs (seeReset s).regs (seeReset t).regs)
     (extra : ExtraKept s.regs t.regs)
     (vec : ∀ r : Fin 32, (t.regs._Z[r]).extractLsb' 0 128 = (s.regs._Z[r]).extractLsb' 0 128)
-    (frame : OwnWritesView s t (TagClosed E.writes)) : Run E 1 s t := by
+    (frame : OwnWritesView s t (TagClosed E.writes))
+    (clear : E.clears → t.regs.PSTATE.BTYPE = 0#2) : Run E 1 s t := by
   refine ⟨?_, walk, agree, extra, vec, frame⟩
   intro main k
   let st : RunStep := ⟨main, false, .cycle, s, t⟩
@@ -101,7 +106,7 @@ theorem Run.ofStep {E : Env} {s t : State} {pc : BitVec 64} {w : BitVec 32}
   intro x hx
   cases List.mem_singleton.mp hx
   exact ⟨atPC.symm ▸ good.miss pc w mem, atPC.symm ▸ good.region pc w mem,
-    frame, w, atPC.symm ▸ cur⟩
+    frame, w, atPC.symm ▸ cur, clear⟩
 
 /-- Extract the step-bounded `PathOf (cycleEdge main)` with per-step write bounds. -/
 theorem Run.bounded {E : Env} {n : Nat} {s t : State} (x : Run E n s t) (main : Nat) (k : LinuxK) :

@@ -148,10 +148,10 @@ theorem Ready.advance {s t : State} {pc p : BitVec 64} {w v : BitVec 32}
 theorem Ready.advanceWithBti {s t : State} {pc p : BitVec 64} {w v : BitVec 32}
     (r : Ready s pc w) (sm : Small s)
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w)
-    (bt : t.regs.PSTATE.BTYPE = 0#2)
+    (bt : BranchOk t)
     (cyc : UserCycle Rat fullInventory s t) (hp : t.regs._PC = p)
     (half : p.getLsbD 55 = pc.getLsbD 55) (ft : FetchAt t p v) :
-    Ready t p v ∧ Small t ∧ t.regs.PSTATE.BTYPE = 0#2 := by
+    Ready t p v ∧ Small t ∧ BranchOk t := by
   obtain ⟨c, a, f, B⟩ := r.start
   have ag := next_agree B av cyc
   have hin : InScope (seeReset s) (seeReset s).regs._PC a c := by cases B.H.tr <;> assumption

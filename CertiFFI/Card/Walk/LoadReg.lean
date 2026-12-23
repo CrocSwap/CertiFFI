@@ -100,7 +100,7 @@ theorem loadReg {s : State} {pc : BitVec 64} {w : BitVec 32}
     (hD : ∀ b, Dp b x = IsaWitness.Forms.Impl.LdstKit.regDecode true b ks'
       (IsaWitness.Forms.Impl.LdstKit.regLoadProg dsz regsz sg Rn Rt Rm ext sh))
     (hRn : Rn.toNat ≠ 31) (hRt : Rt.toNat ≠ 31) (hRm : Rm.toNat ≠ 31)
-    (d : BitVec (dbytes dsz * 8)) (bt : s.regs.PSTATE.BTYPE = 0#2)
+    (d : BitVec (dbytes dsz * 8)) (bt : BranchOk s)
     (g : LoadView s w see dsz Rn (regOff Rm ext sh (seeReset s).regs) d) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
       MemLoadPost s t Rt (loadVal dsz regsz sg (Sail.BitVec.castWidth d)) := by

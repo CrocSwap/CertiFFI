@@ -2257,7 +2257,7 @@ theorem stepRetTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
   have hp : t.regs._PC = retPC := by rw [rp.pc, hlr]
   have hbt : t.regs.PSTATE.BTYPE = 0#2 := retClear cur'.ready rg ne rp.cycle
   obtain ⟨run, hAt'⟩ := Region.stepNoWriteWithBti good mem retMem atPC cur' hav
-    rp.cycle hp hbt rp.extra rp.vec (fun q _ => rp.frame q)
+    rp.cycle hp hbt (fun _ => hbt) rp.extra rp.vec (fun q _ => rp.frame q)
   refine ⟨t, .succ rp.cycle (.zero _), run, hAt', hSt.1.trans run.walk, ?_, ?_, trivial, ?_⟩
   · rw [rp.gpr, hSt.2.1]
   · rw [rp.sp, hSt.2.2.1]

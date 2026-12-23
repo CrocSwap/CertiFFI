@@ -45,7 +45,7 @@ theorem returnSitesOfRows
   obtain ⟨xs,ks,os,path,len,each⟩ := run.path r.main k
   refine ⟨xs,ks,os,path,len,?_⟩
   intro p hp
-  obtain ⟨w,cur⟩ := (each p hp).2.2.2
+  obtain ⟨w,cur,_⟩ := (each p hp).2.2.2
   exact ⟨w,cur,rows.returning stop path each done p (by simpa using hp) w cur⟩
 
 /-- A system instruction has its own decoder proof. In particular it need
@@ -64,11 +64,11 @@ theorem envelopeForms {u v : State}
     (decode : PlanDispatch plan (imageEnv L a img) L a)
     (back : VisitRows (imageEnv L a img) r.main k (EntrySite s L a systemWord) 0 v t)
     (stop : t.regs._PC = (imageEnv L a img).ret)
-    (core : OnCore s) (dis : CtSignDisjoint L a) :
+    (core : OnCore s) (dis : CtSignDisjoint L a) (start : s.regs.PSTATE.BTYPE = 0#2) :
     ReturnForms r L a (imageEnv L a img) k s := by
   have middle : VisitRows (imageEnv L a img) r.main k (EntrySite s L a systemWord) 0 u v :=
     recordedEntryRows (r := r) body decode
-  exact (returnSitesOfRows (r := r) ((front.append middle).append back) stop).systemForms core dis
+  exact (returnSitesOfRows (r := r) ((front.append middle).append back) stop).systemForms core dis start
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel
 end

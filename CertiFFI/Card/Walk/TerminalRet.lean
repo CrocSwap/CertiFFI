@@ -41,6 +41,7 @@ theorem terminalRet {E : Env} {pc : BitVec 64} {s₀ : State} {v : StateSnap}
   obtain ⟨_,h₁,h₂⟩ := Step.cycle_hops B av r.cycle
   have run := Run.ofStep good mem atPC cur r.cycle (.snoc (.snoc (.refl _) h₁) h₂)
     (next_agree B av r.cycle) r.extra r.vec (ownWrites_of_noWrite (fun q _ => r.frame q))
+    (fun _ => retClear cur.ready guard (by decide +kernel) r.cycle)
   refine ⟨t,run,by rw [r.pc,h.2.1],h.1.trans run.walk,r.gpr.trans h.2.1,r.sp.trans h.2.2.1,
     flagsMatch_of_eq h.2.2.2.1 r.flags.1 r.flags.2.1 r.flags.2.2.1 r.flags.2.2.2,?_⟩
   intro q hq

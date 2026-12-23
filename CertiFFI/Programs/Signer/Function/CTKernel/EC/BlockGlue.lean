@@ -186,6 +186,7 @@ theorem stepRetSnap {E : Env} (good : E.Safe) (det : CodeDet E.code)
   obtain ⟨cur', walk⟩ := hcur'
   have frame := ownWrites_of_noWrite (W := TagClosed E.writes) (fun q _ => rp.frame q)
   have run : Run E 1 s t := Run.ofStep good mem hPC cur rp.cycle walk ag rp.extra rp.vec frame
+    (fun _ => hbt')
   refine ⟨t, run, ⟨hpc', retW, retMem, cur'⟩, hSt.1.trans run.walk, ?_, ?_, trivial, ?_⟩
   · rw [rp.gpr, hSt.2.1]
   · rw [rp.sp, hSt.2.2.1]

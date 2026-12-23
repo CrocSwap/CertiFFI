@@ -152,7 +152,7 @@ theorem indexedLoad {s : State} {pc : BitVec 64} {w : BitVec 32}
     (shape : ∀ k ∈ D.cases, BtiShape f.seeIndex ks
       (LdstKit.regLoadProg sz rs sg rn rt rm (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind opt)
         shift) (k.prog Rat x))
-    (d : BitVec (dbytes sz * 8)) (bt : s.regs.PSTATE.BTYPE = 0#2)
+    (d : BitVec (dbytes sz * 8)) (bt : BranchOk s)
     (g : LoadView s w f.seeIndex sz rn (indexOffset rm opt shift s.regs.gpr) d) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
       LoadPost s t rt (loadVal sz rs sg (Sail.BitVec.castWidth d)) := by
