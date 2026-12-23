@@ -5,21 +5,16 @@ The consumer supplies the layout and input predicates, the frame predicate
 and the no-data recording lemma. All operand fields come from decoded rows.
 """
 from ..encodings import require
-from .array_instance import _supported
+from .array_instance import checked_forms
 from .array_shape import recognize
 
 
 def _check(rows, s, preserve_from):
-    _supported(s)
+    checked_forms(rows, s)
     require(recognize(rows) == (s,), "loop binding does not match decoded listing")
     require(max(s.cursor, s.counter, s.accumulator, s.element) < preserve_from <= 31,
             "loop writes a preserved register")
     require(s.cursor_init == 0 and s.init == 1, "expected cursor copy before zeroing")
-    require(rows[s.cursor_init].fields == (1, 0, s.base, 0, 31, s.cursor)
-            and rows[s.init].tag == "movz" and rows[s.init].fields == (1, 0, 0, s.accumulator)
-            and rows[s.update].fields == (1, 0, s.element, 0, s.accumulator, s.accumulator)
-            and rows[s.decrement].fields == (1, s.counter, s.counter, 1, 0),
-            "unsupported setup, reduction or subtract operands")
 
 
 def _fields(rows, i):
