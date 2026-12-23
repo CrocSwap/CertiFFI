@@ -86,3 +86,86 @@ def render(manifest, tool, root):
                               f"{ns}.{label}.{name}"))
     source = module(ns, label, ["CertiFFI.Card.Walk.Listing"], "\n".join(facts))
     return f"{ns}.{label}", source, sites
+
+
+def _metadata(name, source, manifest, tool):
+    return dict(module=name, source=sha256(source.encode()).hexdigest(),
+                tool=tool, manifest=sha256(_json(manifest).encode()).hexdigest(),
+                command=["lake", "build", name])
+
+
+def _proven(sites, manifest, tool, log, digest):
+    return [dict(site, sha256=manifest["sha256"], tool=tool, status="proved", reason="",
+                 depends=[], evidence=dict(decl=decl, log=log, sha256=digest))
+            for site, decl in sites]
+
+
+def _key(row):
+    return tuple(row[k] for k in ("id", "i", "off", "kind", "index", "guard", "goal"))
+
+
+def join(rows, manifest, tool, path, root):
+    """Reconstruct every proposed fact and match a keeper-produced Lake transcript.
+
+    The keeper runs the trusted builder in a private checkout. Digests bind its
+    outputs to this invocation. They cannot authenticate an untrusted builder.
+    """
+    name, source, sites = render(manifest, tool, root)
+    receipts = [json.loads(line) for line in Path(path).read_text().splitlines()]
+    if not receipts:
+        require(not sites, "missing proof rows")
+        return list(rows)
+    log = receipts[0]["evidence"]["log"]
+    data = _local(root, log).read_bytes()
+    header, transcript = data.split(b"\n", 1)
+    require(header == _json(_metadata(name, source, manifest, tool)).encode(),
+            "proof bundle mismatch")
+    require(re.fullmatch(rb"Build completed successfully \([0-9]+ jobs?\)\.",
+                         transcript.rstrip().split(b"\n")[-1]), "incomplete Lake build")
+    expected = _proven(sites, manifest, tool, log, sha256(data).hexdigest())
+    require(_json(receipts) == _json(expected), "unexpected proof rows")
+    proofs = {_key(r): r for r in expected}
+    result, seen = [], set()
+    for row in rows:
+        key = _key(row)
+        require(key not in seen, "duplicate wire key")
+        seen.add(key)
+        proof = proofs.pop(key, None)
+        if proof is None:
+            result.append(row)
+            continue
+        replacement = dict(row, status="proved", reason="", depends=[], evidence=proof["evidence"])
+        require(row["status"] == "gap" and row["evidence"] is None
+                and _json(dict(replacement, tool=tool, sha256=manifest["sha256"])) == _json(proof),
+                "wire row does not match checked input")
+        result.append(replacement)
+    require(not proofs, "evidence absent from driver inventory")
+    return result
+
+
+def build(manifest, tool, root, checkout):
+    """Run in a dedicated real checkout. Keep failed logs and emit no rows on error."""
+    import subprocess
+
+    name, source, sites = render(manifest, tool, root)
+    meta = _metadata(name, source, manifest, tool)
+    lean = Path(checkout).joinpath(*name.split(".")).with_suffix(".lean")
+    lean.parent.mkdir(parents=True, exist_ok=True)
+    if lean.exists():
+        require(lean.read_bytes() == source.encode(), "module name collision")
+    else:
+        with lean.open("xb") as f:
+            f.write(source.encode())
+    stem = name.split(".")[-1]
+    logfile = Path(root) / (stem + ".log")
+    with logfile.open("xb") as output:
+        output.write((_json(meta) + "\n").encode())
+        output.flush()
+        subprocess.run(meta["command"], cwd=checkout, stdout=output,
+                       stderr=subprocess.STDOUT, check=True)
+    digest = sha256(logfile.read_bytes()).hexdigest()
+    path = Path(root) / (stem + ".jsonl")
+    with path.open("x") as out:
+        for receipt in _proven(sites, manifest, tool, logfile.name, digest):
+            print(_json(receipt), file=out)
+    return path
