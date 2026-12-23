@@ -169,6 +169,7 @@ def equations():
     raw = {r: f"g[{r}]" for r in range(31)}
 
     def used(flags, term, ops):
+        term = f"({term})"
         for op in ops:
             r = row(*op)
             use = cv.use(1, r, raw, flags)
@@ -200,7 +201,7 @@ def equations():
         for add, tag in (("addsShift", "adcs"), ("subsShift", "sbcs")):
             first = row(add, 1, 0, 2, 0, 1, 31)
             before = cv.producer(0, first, raw)
-            start = "(" + flag_value.nzcv(0, first, "g", raw, flags=None)[0] + ")"
+            start = f"({flag_value.nzcv(0, first, 'g', raw, flags=None)[0]})"
             used(before, start, [(tag, sf, 4, 3, 0)])
             r = row(tag, sf, 4, 3, 31)
             chain = cv.producer(1, r, raw, before)
