@@ -394,7 +394,7 @@ def emit(rows, interface: Interface, *, steps=None):
     src, dst = interface.input, interface.result
     if interface.length is None:
         if isinstance(steps, BranchCost):
-            require(any(r.tag in ("condBranch", "cbz", "cbnz") for r in rows), "missing scalar branch")
+            require(any(r.flow != "next" for r in rows[:-1]), "missing scalar branch")
             cost = steps.prelude + f"\n\nabbrev steps (s : State) : Nat := {steps.expr}"
             cycles = "(steps s)"
         else:

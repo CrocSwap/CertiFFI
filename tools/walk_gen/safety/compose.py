@@ -165,16 +165,28 @@ def _step(i, row, *, frame=False):
                 entry.flags_in, entry.flags_out, mem, rule)
 
 
-def compose(rows, skeleton=None, *, entry=0, inputs=None, count_reg=None, value_result=None, local_read=None):
-    rows = tuple(rows)
-    if not 0 <= entry < len(rows):
-        raise Gap(entry, "entry", "decode", "outside listing")
+def check_rows(rows):
     for i, row in enumerate(rows):
         try:
             if row is None or decode("input", i, row.word, ENCODINGS) != row:
                 raise ValueError("missing or stale decoded row")
         except ValueError as exc:
             raise Gap(i, getattr(row, "tag", "?"), "decode", exc) from exc
+
+
+def step_at(i, row, paths=(), *, frame=None):
+    """The recorded step of one instruction, or the paths that need it."""
+    try:
+        return _step(i, row, frame=frame)
+    except (ValueError, NotImplementedError) as exc:
+        raise Gap(i, row.tag, "step", exc, paths=paths) from exc
+
+
+def compose(rows, skeleton=None, *, entry=0, inputs=None, count_reg=None, value_result=None, local_read=None):
+    rows = tuple(rows)
+    if not 0 <= entry < len(rows):
+        raise Gap(entry, "entry", "decode", "outside listing")
+    check_rows(rows)
     try:
         if local_read is not None:
             from .local_steps import local_loop
@@ -213,10 +225,7 @@ def compose(rows, skeleton=None, *, entry=0, inputs=None, count_reg=None, value_
         leaders.add(skeleton.head)
     for i in reached:
         row = rows[i]
-        try:
-            steps[i] = _step(i, row, frame=frame)
-        except (ValueError, NotImplementedError) as exc:
-            raise Gap(i, row.tag, "step", exc, paths=(p for p in paths if i in p.words)) from exc
+        steps[i] = step_at(i, row, (p for p in paths if i in p.words), frame=frame)
         if row.flow != "next":
             leaders.update(row.targets)
     blocks = []

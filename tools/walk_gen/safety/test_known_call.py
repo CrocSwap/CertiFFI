@@ -78,6 +78,17 @@ class KnownCallTests(unittest.TestCase):
         self.assertIn("abbrev steps (s : State) : Nat := 2 + (if _root_.Test.Demo.pick.branchTaken "
                       "(arg0 s.regs.gpr[0]) then 2 else 3)", image)
 
+    def test_callee_with_several_branches(self):
+        """The count of the callee may depend on some of its arguments. Only those are rewritten."""
+        # cbz x0, +4; cbz x0, +2; ret; ret; add x0, x1, #1; ret
+        pick = (0xB4000080, 0xB4000040, RET, RET, 0x91000420, RET)
+        pair = "(x : U @ x0) (y : U @ x1)"
+        listings = {"pick": (0x1000, pick), "top": (0x1020, (SWAP, b(1, 0x1020, 0x1000)))}
+        out = self.generate(listings, cert("pick", pair) + cert("top", pair), author_module="Test.Author")
+        self.assertIn("2 + (_root_.Test.Demo.pick.steps0 (arg0 s.regs.gpr[0] s.regs.gpr[1]))", out["Image"])
+        self.assertIn("(_root_.Test.Demo.pick.steps0 v.regs.gpr[0]) = _\n    rw [value0]\n    rfl\n", out["Image"])
+        self.assertIn("have value1 : v.regs.gpr[1] =", out["Image"])
+
     def test_narrow_words(self):
         narrow = cert("bump", "(x : U32 @ x0)", "U32 @ x0")
         image = self.generate(self.TAIL, narrow + cert("thrice", "(x : U32 @ x0)", "U32 @ x0"))["Image"]

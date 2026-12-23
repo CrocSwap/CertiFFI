@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Assemble checked instruction paths for symbols declared in a Lean source."""
-from . import (array_fold, exit_spec, known_call, linked, record_spec, scalar, table_lookup, table_spec,
-               typed_spec, value_loop, witnesses, write_spec)
+from . import (array_fold, exit_spec, known_call, linked, record_spec, scalar, scalar_flow, scalar_path, table_lookup,
+               table_spec, typed_spec, value_loop, witnesses, write_spec)
 from .compose import Gap, compose, scalar_imports
 from . import local_dispatch
+from .compose_render import branch_check
+from .loop_paths import Segment
 
 
 def plan(fn, interface):
@@ -31,9 +33,24 @@ def plan(fn, interface):
     return compose(fn.rows, inputs=inputs, count_reg=None if interface.end else bound)
 
 
+def cases(elf, source):
+    """Combinations of decisions in each declared function that is proved block by block."""
+    _, interfaces = typed_spec.interfaces(source, strict=True)
+    return {name: scalar_flow.cases(fn.rows) for name, fn in linked.load_image(elf, interfaces).items()
+            if blocks(fn, interfaces[name])}
+
+
+def blocks(fn, interface):
+    """Whether a scalar function needs the block proofs."""
+    return (interface.length is None and not fn.calls and not local_dispatch.selects(fn.rows, interface)
+            and not scalar_path.covers(tuple(fn.rows), interface))
+
+
 def path_source(fn, program, *, finish=False):
-    return "\n".join(program.render(path, image_type="Image", base=f"img.{fn.name}PC", finish=finish)
-                     for path in program.paths)
+    checks = [branch_check(i, fn.rows[i]) for i in sorted({i for p in program.paths if isinstance(p, Segment)
+                                                             for i in p.words if fn.rows[i].tag in ("condBranch", "cbz")})]
+    return "\n".join([*checks, *(program.render(path, image_type="Image", base=f"img.{fn.name}PC", finish=finish)
+                                 for path in program.paths)])
 
 
 def module(imports, body):
@@ -188,6 +205,8 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
         reductions.append(section(f"{namespace}.{layout}.{name}", body))
     imports = [namespace + ".Gen.Paths", "CertiFFI.Card.Entry.CallSafety.LoopScalar",
                "CertiFFI.Card.Entry.CallSafety.LoopFold"]
+    if not record and any(blocks(fn, interfaces[name]) for name, fn in functions.items()):
+        imports.append("CertiFFI.Card.Entry.CallSafety.BranchValue")
     if any(fn.calls for fn in functions.values()):
         imports.append(known_call.LIBRARY)
     if record:

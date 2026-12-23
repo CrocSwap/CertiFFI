@@ -54,13 +54,13 @@ A pass applies only to direct calls, on processors and systems that meet the con
 | Link address | Four-byte aligned instructions. Concrete examples use a 48-bit virtual address space. Text can start at `0x80000000` and cross page boundaries. |
 | Layout | One `layout Demo from image using AAPCS64` line and one or more `certify Demo.symbol` declarations (see [Several functions](#several-functions-and-calls-between-them)). Match each symbol exactly. You can split the header across lines. |
 | Registers | Use X0 through X17 for a single argument, array bounds and the result. For two to eight scalar arguments use distinct registers in X0 through X7. Usually the result is in X0. X18 through X30 and SP preserved. Return with RET X30. A frame of zero means no stack use. For scalars that spill, see [Stack frames](#stack-frames). |
-| Scalar | For [value-dependent loops](#value-dependent-loops), give the carried values, invariant and measure. Otherwise use a straight path or one conditional branch (`B.cond`, `CBZ` or `CBNZ`) with two acyclic paths. Together the paths must cover every word. They may share a return or use separate returns. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access outside the function's own [stack frame](#stack-frames). |
+| Scalar | For [value-dependent loops](#value-dependent-loops), give the carried values, invariant and measure. Otherwise use any control flow without a cycle: `B.cond`, `CBZ`, `CBNZ`, `TBZ`, `TBNZ` and `B`, nested or in a row, with early returns and shared code. See [Several branches](#several-branches). Every word must be reachable. A function with a stack frame may have one conditional branch (`B.cond`, `CBZ` or `CBNZ`) and no other control flow. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access outside the function's own [stack frame](#stack-frames). |
 | Read-only reduction | One read-only array. Give the pointer and a distinct register holding either an element count (`length`) or the address just past the final element (`endAt`). Match the actual load width. Use U8, U16 or U32 for 8, 16 or 32 bits and U or W for 64 bits. The parser rejects unknown element names. Define the chosen abbreviation in your file or give the explicit BitVec type. Arrays require a word result. |
 | Search | One or two read-only arrays read side by side, with a loop that may leave at the first element where a test holds. No loop clause. See [Searches that stop early](#searches-that-stop-early). |
 | Reduction loop | One literal-initialized accumulator. Empty input must return the seed. Each body path reads one element, advances one element and updates the accumulator. The checker needs proofs for the empty, entry, back and exit paths. |
 | Control flow | The checker decodes every word, including unreachable padding. Branch and fallthrough targets stay inside the declared symbol. A trailing NOP after RET can therefore fail. |
 
-A valid header alone does not guarantee that the instructions are supported. Common gaps include a value kept in a register across a whole loop, such as the constant in a saturating sum, a second conditional branch in a scalar and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames of functions with arrays or value loops, and calls other than a [final direct branch](#several-functions-and-calls-between-them) need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
+A valid header alone does not guarantee that the instructions are supported. Common gaps include a conditional branch on the data in a reduction loop beyond a zero test, a loop inside a scalar without a `loop` clause and an unsupported loop guard. In a reduction loop, a register that keeps a constant or a value computed before the loop, such as the limit in a saturating sum, is supported. A reduction is refused when the compiler loads only a part of each element, as clang does with `LDRB` for a count of the 64-bit elements that have some bit of a small mask set. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames of functions with arrays or value loops, and calls other than a [final direct branch](#several-functions-and-calls-between-them) need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
 
 ### Loops that run a pointer up to an end pointer
 
@@ -269,7 +269,7 @@ proofs. Missing bindings or unproved reads are generator gaps.
 
 A value loop may test a 64-bit register with `CBZ` or `CBNZ`. The 32-bit forms (`CBZ W0`, as compilers emit for a test of a 32-bit element) are refused.
 
-**Signed tests.** A loop may test its values with the signed conditions `LT`, `GE`, `GT` and `LE`, in a branch or in a 64-bit `CSEL`/`CSINC`, after `CMP` of two registers or `CMP` with a constant. A 64-bit `CMP` may use carried values. A 32-bit `CMP` may use only elements of a 32-bit array, 32-bit scalar arguments and constants. A loop with a 32-bit counter, such as `int i` compared in a W register, is refused. The carried names still bind natural numbers. The preview prints a signed test as `lo <ₛ hi`, or `<ₛ32` at 32 bits. The goals state it as `(BitVec.ofNat 64 lo).toInt < (BitVec.ofNat 64 hi).toInt`, which compares the two numbers as two's-complement values and assumes nothing about their range. At 32 bits the goal uses `BitVec.ofNat 32`. In your proof, `simp only [BitVec.toInt_eq_toNat_cond, BitVec.toNat_ofNat] at *` turns such a hypothesis into a form that `omega` decides. For an array element or a scalar argument, `simp only [BitVec.ofNat_toNat, BitVec.setWidth_eq] at *` gives `x.toInt < k.toInt`. The branches `B.EQ` and `B.NE` after such a `CMP` are accepted too, so a counted loop such as `for (long i = 0; i < n; i++)` may end with an equality test. A `SUBS` with a constant that also keeps its result, and comparisons of SP, are not accepted.
+**Signed tests.** A loop may test its values with the signed conditions `LT`, `GE`, `GT` and `LE`, in a branch or in a 64-bit `CSEL`/`CSINC`, after `CMP` of two registers or `CMP` with a constant. A 64-bit `CMP` may use carried values. A 32-bit `CMP` may use only elements of a 32-bit array, 32-bit scalar arguments and constants. A loop with a 32-bit counter, such as `int i` compared in a W register, is refused. The carried names still bind natural numbers. The preview prints a signed test as `lo <ₛ hi`, or `<ₛ32` at 32 bits. The goals state it as `(BitVec.ofNat 64 lo).toInt < (BitVec.ofNat 64 hi).toInt`, which compares the two numbers as two's-complement values and assumes nothing about their range. At 32 bits the goal uses `BitVec.ofNat 32`. In your proof, `simp only [BitVec.toInt_eq_toNat_cond, BitVec.toNat_ofNat] at *` turns such a hypothesis into a form that `omega` decides. For an array element or a scalar argument, `simp only [BitVec.ofNat_toNat, BitVec.setWidth_eq] at *` gives `x.toInt < k.toInt`. The branches `B.EQ` and `B.NE` after such a `CMP` are accepted too, so a counted loop such as `for (long i = 0; i < n; i++)` may end with an equality test. In a value loop, a bound that the program computes from the length before the loop and then keeps in a register, such as `n - 1`, is refused. A `SUBS` with a constant that also keeps its result, and comparisons of SP, are not accepted.
 
 **What pass 1 proves.** You supply the model, the invariant and the measure. Pass 1 then tries to prove the obligations by unfolding the functions of your file. This closes loops whose invariant says that the function gives the same result from the current values as from the start, as in `Demo.locate` above. Write that function by direct recursion with `termination_by`, or as a call to a helper that takes a step bound as its last argument:
 
@@ -536,6 +536,8 @@ The model never mentions the stack. A spilled value is the same value when it is
 
 Supported accesses are full 64-bit registers at a fixed offset: `STR`, `LDR`, `STP` and `LDP` with an SP base, `STP` with pre-index, `LDP` with post-index, and `ADD` or `SUB` of a constant on SP. Every load must follow a store to the same slot on every path. The checker rejects 32-bit or vector spills, a frame pointer (`ADD X29, SP, #0`), pre-index `STR`, post-index `LDR` and any other address taken from SP. Compilers often save X30 alone with `STR X30, [SP, #-16]!` and `LDR X30, [SP], #16`. That pair is not supported yet.
 
+A function with a stack frame may have one conditional branch (`B.cond`, `CBZ` or `CBNZ`) and no other control flow.
+
 An index register on the stack is supported in one listing only: a loop fills two 64-bit slots with X1 or with the loop counter, and one load then reads the slot chosen by bit 0 of X0. It needs `frame 16`, 64-bit arguments in X0 and X1 and the result in X0. The checker rejects every other indexed stack access, including other array sizes.
 
 ### Several functions and calls between them
@@ -592,12 +594,57 @@ Write the condition on the values. `a < b` and `a ≤ b` compare unsigned number
 | --- | --- |
 | unsigned order, equality | `a < b`, `a ≤ b`, `a = b`, `a ≠ b` |
 | signed order, sign of a result | `a.toInt < b.toInt`, `(a - b).toInt < 0` |
-| some bit of a mask | `a &&& m = 0`, `a &&& m ≠ 0` |
+| some bit of a mask, one bit (TBZ, TBNZ) | `a &&& m = 0`, `a &&& m ≠ 0` |
+| the top bit (TBZ, TBNZ) | `a.toInt < 0`, `0 ≤ a.toInt` |
+| one bit of a constant word (a compiled `switch`) | `n = 11 ∨ n = 9 ∨ …` |
 | carry of a sum | `a + b < a` |
 | signed overflow | `BitVec.saddOverflow a b`, `BitVec.ssubOverflow a b` |
 | two conditions in a row (CCMP) | `(…) ∧ (…)`, `(…) ∨ (…)` |
 
 Pass 1 tries to split the cases on both sides and close them by linear arithmetic. Minimum, maximum, clamping, sign, absolute value and saturating sums normally need no handwritten proof. A property such as "x is a power of two" can leave an equation about bits, for example `x ≠ 0 ∧ x &&& (x - 1) = 0`, which is then a statement for you to prove. In array code the same forms appear for the current element and the value so far.
+
+After `TBZ` or `TBNZ` the model can test a bit as `x &&& 8 ≠ 0`, `x.getLsbD 3`, `x[3]` or `x / 8 % 2 = 1`, and the low bit as `x % 2 = 1`.
+
+#### Several branches
+
+This section is about functions without a stack frame that have more than one conditional branch, with `TBZ` or `TBNZ`, or a jump without a conditional branch. Any other function has a simpler proof, and what is said here about pass 1 does not apply to it. There pass 1 looks at every combination of the conditions. Each `CSEL` or `CSINC` with a condition of its own doubles their number, and so does the branch. With many of them in a row, as `clang` makes them from a chain of `if`, it can run out of time. Then use pass 2. The value follows the decisions of the program. Brackets with early returns become a nested `if`:
+
+```lean
+def fee (a : U) : U :=
+  if a < 1000 then 10 else if a < 5000 then 25 else if a < 20000 then a / 64
+  else if a < 100000 then a / 128 + 50 else 900
+certify Demo.fee (a : U @ x0) returns x0 frame 0 keeps abi
+  models fee
+```
+
+From `gcc -O2` the goal is as follows, with the program on the left. Pass 1 closes it.
+
+```text
+⊢ (if a ≤ 999#64 then 10#64
+    else
+      if a ≤ 4999#64 then 25#64
+      else if a ≤ 19999#64 then a >>> 6 else if a ≤ 99999#64 then 50#64 + a >>> 7 else 900#64) =
+    if a < 1000#64 then 10#64
+    else
+      if a < 5000#64 then 25#64
+      else if a < 20000#64 then a / 64#64 else if a < 100000#64 then 50#64 + a / 128#64 else 900#64
+```
+
+Where two sides of a branch meet again, each register that differs gets a name and one `if`:
+
+```text
+let y0 := if 800 < x then x - a else x
+let y1 := if 700 < y0 then y0 - a else y0
+y1 * b
+```
+
+So steps in a row add up, although the number of paths doubles with each one. Pass 1 closes a chain of such steps when the model takes the same steps with `let`. It tries to do so also when the model computes the same intermediate values in another order. If the model is organized differently it tries to compare the cases, for up to 256 combinations of decisions. This can still run out of time, for example when `gcc -O2` copies code into both sides of a branch. If the model joins conditions with `or` and pass 1 leaves a goal, write the conditions as nested ifs in the order in which the program tests them, or prove the goal in pass 2. Beyond 256 the remaining goal shows both chains with `have`. If a comparison takes too long, the message shows the value that the program computes, to compare by eye or for pass 2. A function whose sides share code after an early exit repeats that code in the value. The checker stops with `too many paths share code` if the value would be longer than 20000 characters.
+
+Pass 1 unfolds the definitions that the model calls, for example `clamp` in `clamp x lo hi * 3 + 1`. It unfolds them only if they are in the same file and the file has no `namespace` or `section`. A recursive definition stays closed.
+
+The exact instruction count is stated as `stepsN`, one function for each block of code.
+
+The checker refuses a comparison whose flags are read after two different comparisons meet, flags read after `CBZ`, `CBNZ`, `TBZ`, `TBNZ` or `B`, a register that is set on only one of the ways to its reader, and unreachable instructions. `SUB` with an extended register is not decoded.
 
 #### A worked comparison
 

@@ -103,6 +103,15 @@ class FramedScalarTests(unittest.TestCase):
             with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):
                 proof(size, *ops)
 
+    def test_two_branches_with_a_frame(self):
+        """The block proofs do not know frames yet, and the path proofs know one branch."""
+        two = (save, ("cbz", 1, 3, 0), ("cbz", 1, 2, 0), ("addImm", 1, 0, 0, 1, 0), restore, ret)
+        with self.assertRaisesRegex(ValueError, "word 2 cbz .*a function with a stack frame may have one conditional"):
+            proof(16, *two)
+        bit = (save, ("tbz", 0, 3, 2, 0), ("addImm", 1, 0, 0, 1, 0), restore, ret)
+        with self.assertRaisesRegex(ValueError, "word 1 tbz .*a function with a stack frame may have one conditional"):
+            proof(16, *bit)
+
     def test_sp_load_without_a_frame(self):
         rows = listing(("ldrU", 1, 0, 31, 0), ret)
         for inputs in (None, {0: "x"}):

@@ -47,7 +47,10 @@ def visible(text):
 
 
 def preamble(ns, *, budget=False):
-    """Lines before the author's text. The budget matches that of the generated modules."""
+    """Lines before the author's text. The budget matches that of the generated modules.
+
+    accept.lean allows these lines only.
+    """
     return (f"import {ns}.Gen.Image\nopen CertiFFI {ns}\n"
             f"open scoped {CERTIFY}\n" + "set_option maxHeartbeats 2000000\n" * budget)
 
@@ -104,6 +107,13 @@ NARROW = ", ".join([*(f"{COMPARE}.{name} (w := {w}) (by decide)" for name in ("m
                     *(f"{COMPARE}.lowPart {n} (by decide : {n} ≤ 64)" for n in (8, 16)),
                     *(f"BitVec.setWidth_setWidth_of_le _ (by decide : {n} ≤ {w})"
                       for n in (8, 16) for w in (32, 64))])
+BRANCH = "CertiFFI.Card.Entry.CallSafety.BranchValue"
+# A constant word indexed by a value lists the values whose bit is set. UBFX is a shifted mask.
+LITERALS = ("BitVec.reduceToNat, BitVec.reduceSetWidth, Nat.reduceLog2, Nat.reducePow, Nat.reduceSub, "
+            "Nat.reduceAdd, Nat.reduceMod, Nat.reduceLT, Nat.reduceEqDiff, ↓reduceIte")
+BITS = (f"BitVec.ofNat_eq_ofNat, {BRANCH}.shiftedOne, {BRANCH}.shiftedMask, "
+        f"{BRANCH}.listBits, {BRANCH}.fieldValue, Nat.zero_testBit, {LITERALS}, "
+        "not_false_eq_true, Bool.false_eq_true, or_false, ne_eq, Decidable.not_not")
 CONDITIONS = (f"{COMPARE}.oneBit, {COMPARE}.signFill, BitVec.slt_eq_decide, BitVec.sle_eq_decide, "
               "BitVec.toInt_signExtend_of_le, -BitVec.toInt_add, -BitVec.toInt_sub")
 # The unsigned values determine the signed ones, also for a sum that wraps.
@@ -111,9 +121,44 @@ RANGES = ("BitVec.reduceXOr, BitVec.reduceAnd, BitVec.reduceOr, BitVec.saddOverf
           "BitVec.toInt_add, BitVec.toInt_sub, BitVec.toInt_neg, "
           "BitVec.toInt_signExtend_of_le (by decide : 32 ≤ 64)")
 SIGNED = ("Int.bmod_def, BitVec.toInt_eq_toNat_cond, BitVec.toNat_ofInt, ← BitVec.toNat_inj")
+# Single bits and low masks are remainders.
+SINGLE = (f"{BRANCH}.maskValue, {BRANCH}.getBit, BitVec.msb_eq_decide, decide_eq_true_eq, BitVec.toNat_add, "
+          "BitVec.toNat_sub, BitVec.toNat_mul, BitVec.toNat_udiv, BitVec.toNat_umod, BitVec.toNat_ushiftRight, "
+          f"Nat.shiftRight_eq_div_pow, Nat.div_one, Nat.mul_one, {LITERALS}")
 # Close an equation between conditional values. Every case is linear arithmetic.
 CASES = ("first | rfl | grind only | ((repeat' split) <;> first | rfl | bv_omega | "
          f"((try simp only [{RANGES}] at *); simp only [{SIGNED}] at *; bv_omega))")
+# The same for block proofs, which also test single bits.
+BLOCK_CASES = ("first | rfl | grind only | ((repeat' split) <;> first | rfl | bv_omega | "
+               f"((try simp only [{RANGES}] at *); simp only [{SIGNED}, {SINGLE}] at *; bv_omega))")
+# Turn every comparison the same way round and name each intermediate value once. Equal values
+# share a name, so two chains of conditional updates agree step by step, in any order of the
+# steps, without following their combinations.
+CHAIN = ("gt_iff_lt, ge_iff_le, ne_eq, ← BitVec.not_lt, ← Int.not_lt, ite_not, BitVec.ofNat_eq_ofNat, "
+         f"BitVec.add_comm, {BRANCH}.subIf, {BRANCH}.addIf")
+
+
+def _names(text, keyword):
+    """Definitions in the author's file that are visible by their plain name."""
+    masked = typed_spec._headers(text)
+    if re.search(r"(?m)^\s*(?:namespace|section)\b", masked):
+        return []
+    return re.findall(rf"(?m)^\s*(?:noncomputable\s+)?{keyword}\s+([A-Za-z_][A-Za-z_0-9.]*)", masked)
+
+
+def _helpers(text):
+    """Definitions to unfold. A recursive one could be unfolded without end, so it stays closed."""
+    parts = re.split(r"(?m)^(?=\s*(?:noncomputable\s+)?(?:def|abbrev|theorem|certify|layout|open)\b)", typed_spec._headers(text))
+    reached = {m[1]: part[m.end():] for part in parts
+              if (m := re.match(r"\s*(?:noncomputable\s+)?def\s+([A-Za-z_][A-Za-z_0-9.]*)", part))}
+    reached = {n: {k for k in reached if re.search(rf"(?<![\w.]){re.escape(k)}(?!\w)", body)} for n, body in reached.items()}
+    for _ in reached:
+        reached = {n: used.union(*(reached[k] for k in used)) for n, used in reached.items()}
+    return [n for n in _names(text, "def") if n not in reached.get(n, ())]
+
+
+# Above this number of combinations of decisions a proof by cases takes minutes or does not finish.
+SPLIT = 256
 
 
 def _scalar_start(fn, model, words):
@@ -131,6 +176,37 @@ def _scalar_start(fn, model, words):
               f"(try simp only [{plain}])")
     opened += "".join(f"; (try generalize BitVec.setWidth {bits} {x} = {x})" for x, bits in words.items())
     return f"first | ({opened}; (try simp [{model}, {conditions}]) <;> {CASES}) | ({opened}; "
+
+
+def _scalar(fn, model, words, rules, hidden, cases=1, *, helpers=(), types=()):
+    """Compare the values case by case, before broad simp can reorder them.
+
+    The low bits of a register that holds a narrow argument get the name of that
+    argument. The upper bits do not occur in a goal that can be proved. The last
+    alternative always succeeds and leaves the goal that the author sees, without
+    the names of the library in it. A failed grind reports a contradiction goal, so
+    it backtracks to the simplified equality. Lean still checks closure.
+    """
+    plain, conditions = PLAIN + ", " + BITS, CONDITIONS
+    if words:
+        plain += f", {BRANCH}.lowCount"
+    if set(words.values()) & {8, 16}:
+        plain += f", {NARROW}"
+        conditions += f", {NARROW}"
+    model = ", ".join([model, *helpers])
+    named = "".join(f"; (try simp only [{BRANCH}.lowTest {bits} {x} _ (by decide), {LITERALS}])"
+                    f"; (try generalize BitVec.setWidth {bits} {x} = {x})" for x, bits in words.items())
+    opened = f"unfold {fn}.scalarValue; (try simp only [{plain}]){named}"
+    steps = f"unfold {fn}.scalarValue; simp (config := {{zeta := false}}) only [{model}, {CHAIN}, {PLAIN}]"
+    # Equal values only share a name if their types are spelled alike.
+    plainly = "".join(f"; (try unfold {ty})" for ty in types)
+    chain = (f"{steps} <;> ((try skip){named}{plainly}; (try extract_lets); (try clear_value *); "
+             "first | with_reducible rfl | (simp only [BitVec.add_comm, BitVec.mul_comm]; done))")
+    if cases > SPLIT:
+        return f"first | ({chain}) | ({steps}{named})"
+    return (f"first | ({chain}) | ({opened}; (try simp [{model}, {conditions}]) <;> "
+            f"{BLOCK_CASES}) | ({opened}; simp [{rules}, {hidden}] <;> first | rfl | grind only) "
+            f"| ({opened}; (try simp [{rules}]) <;> first | rfl | grind only | skip)")
 
 
 def interfaces_for(text, kind):
@@ -170,40 +246,42 @@ def declarations(text):
     return views
 
 
-def author(text, ns, attempt, *, short=False):
+def author(text, ns, attempt, cases=None, *, short=False):
     """Render the file. With several declarations each one is read on its own.
 
+    cases maps each function that is proved block by block to its combinations of decisions.
     Returns the source, the layout, the names in file order and whether any is an array.
     """
     views = declarations(text)
     if len(views) == 1:
-        source, layout, name, arr = _author(text, ns, attempt, short=short)
+        source, layout, name, arr = _author(text, ns, attempt, cases, short=short)
         return source, layout, (name,), arr
     visible(text)
     require(all(form(view) is None for view, _ in views),
             "several certify lines are supported for scalar functions and read-only reductions")
     masked = typed_spec._headers(text)
     names, arrays, pieces, at = [], [], [], 0
+    budget = attempt == 1 and bool(cases)
     for view, end in views:
         require(attempt == 2 or not re.match(r"\s*by\b", masked[end:]), "pass 1 ends at models NAME without by")
         # In pass 1 a view must end at `models NAME`, as a file with one declaration does.
         shown = view[:end] if attempt == 1 else view
-        source, layout, name, arr = _author(shown, ns, attempt, short=short)
+        source, layout, name, arr = _author(shown, ns, attempt, cases, short=short)
         require(name not in names, f"duplicate certification of {name}")
         names.append(name)
         arrays.append(arr)
         if attempt == 1:
-            tactic = source[len(preamble(ns)) + len(shown):]
+            tactic = source[source.index(shown) + len(shown):]
             pieces.append(text[at:end])
             # Keep the line numbers of the text that follows.
             pieces.append(tactic if end == views[-1][1] else " " + " ".join(tactic.split("\n")).strip())
             at = end
     require(attempt == 2 or not masked[views[-1][1]:].strip(), "pass 1 ends at models NAME without by")
     typed_spec.interfaces(text, strict=True)
-    return preamble(ns) + "".join(pieces) + text[at:], layout, tuple(names), any(arrays)
+    return preamble(ns, budget=budget) + "".join(pieces) + text[at:], layout, tuple(names), any(arrays)
 
 
-def _author(text, ns, attempt, *, short=False):
+def _author(text, ns, attempt, cases=None, *, short=False):
     """Keep the author's text intact between imports and the pass-one tactic."""
     visible(text)
     kind = form(text)
@@ -211,7 +289,7 @@ def _author(text, ns, attempt, *, short=False):
     require(len(interfaces) == 1, "declare exactly one function")
     name, = interfaces
     arr = kind not in (None, "values") or interfaces[name].length is not None
-    rendered = preamble(ns, budget=kind in ("fixed", "values") and attempt == 1) + text
+    rendered = preamble(ns, budget=(kind in ("fixed", "values") or name in (cases or ())) and attempt == 1) + text
     masked = typed_spec._headers(text).rstrip()
     require(re.search(rf"(?m)^[ \t]*layout[ \t]+{re.escape(layout)}[ \t]+from[ \t]+"
                       rf"(?:{re.escape(ns)}\.)?image[ \t]+using[ \t]+AAPCS64[ \t]*(?:\r?$|(?=record\b))", masked),
@@ -241,17 +319,26 @@ def _author(text, ns, attempt, *, short=False):
             rules += f", {layout}.{name}.FixedLoop.model, {layout}.{name}.FixedLoop.lane"
             rules += ", CertiFFI.Card.Walk.WordResult.low_widen"
             rules += f", {layout}.{name}.FixedLoop.rotateLeft32"
+        start = "first | rfl | " if arr else ""
+        if arr and kind is None:
+            start += (f"((try simp [{match[1]}, List.foldl_append, List.count_append, "
+                      f"List.count_cons, BitVec.ofNat_add, {PLAIN}, {CONDITIONS}]) "
+                      f"<;> {CASES}) | ")
+        if not arr and name in (cases or {}):
+            scalar = "CertiFFI.Card.Entry.CallSafety.Scalar"
+            hidden = ", ".join([*(f"{scalar}.{lemma}" for lemma in ("mask_low", "low_sub", "low_or", "low_const")),
+                                "CertiFFI.Card.Walk.WordResult.low_widen"])
+            rules += f", {scalar}.shiftFactor, BitVec.or_comm, {CONDITIONS}"
+            tactic = _scalar(f"{layout}.{name}", match[1], typed_spec.words(text, name),
+                             rules, hidden, cases[name], helpers=[n for n in _helpers(text) if n != match[1]],
+                             types=_names(text, "abbrev"))
+            return rendered + f"\n    by all_goals {tactic}\n", layout, name, arr
         if not arr:
             scalar = "CertiFFI.Card.Entry.CallSafety.Scalar"
             rules += "".join(f", {scalar}.{lemma}" for lemma in
                              ("mask_low", "low_sub", "low_or", "low_const"))
             rules += ", CertiFFI.Card.Walk.WordResult.low_widen"
             rules += f", {scalar}.shiftFactor, BitVec.or_comm, {CONDITIONS}"
-        start = "first | rfl | " if arr else ""
-        if arr and kind is None:
-            start += (f"((try simp [{match[1]}, List.foldl_append, List.count_append, "
-                      f"List.count_cons, BitVec.ofNat_add, {PLAIN}, {CONDITIONS}]) "
-                      f"<;> {CASES}) | ")
         if not arr:
             start = _scalar_start(f"{layout}.{name}", match[1], typed_spec.words(text, name))
         # Failed grind reports a contradiction goal. Backtrack so the author
@@ -358,6 +445,25 @@ def value_goals(detail):
         if active:
             goals.append(line)
     return "\n".join(goals)
+
+
+def program_value(out, errors):
+    """The function whose comparison was not decided, with its computed value as a definition.
+
+    The place of the error names the certify line. None if that is not clear.
+    """
+    at = re.search(r"(?m)^(?:error: )?(?:.*/)?Author\.lean:(\d+):\d+:.*maximum number of heartbeats", errors)
+    author, image = out / "Author.lean", out / "Gen.Image.lean"
+    if not at or not author.is_file() or not image.is_file():
+        return None
+    above = "\n".join(typed_spec._headers(author.read_text()).split("\n")[:int(at[1])])
+    names = re.findall(r"(?m)^\s*(?:noncomputable\s+)?(certify|def|abbrev|theorem)\s+([A-Za-z_][\w.]*)", above)
+    if not names or names[-1][0] != "certify":
+        return None
+    name = names[-1][1]
+    own = re.search(rf"(?ms)^namespace \S+\.{re.escape(name)}$(.*?)(?=^namespace |\Z)", image.read_text())
+    value = own and next((x for x in own[1].split("\n\n") if x.lstrip().startswith("def scalarValue ")), None)
+    return f"{name}:\n{value.strip()}" if value else None
 
 
 def loop_goals(detail):
@@ -482,6 +588,12 @@ def _summary(report):
                     label = ("The default proof ran out of its budget. A shorter one leaves these goals.\n"
                              + label)
                 return label + "\n" + report["value_goals"]
+            if report.get("program_value"):
+                return ("The comparison with the model did not finish. Check the model against the value "
+                        "that the program computes, or supply a proof in pass 2.\n" + report["program_value"])
+            if report.get("undecided"):
+                return ("The comparison with the model did not finish. Check the model, or supply a proof in "
+                        "pass 2. See " + report["author_errors"])
             return "Author check failed. See " + report.get("author_errors", "Author.log")
         if stage in ("Gen.Paths", "Gen.Image", "Gen.Witnesses"):
             message = (f"Tool limit in {stage}. Lean rejected the checker's generated proof."
@@ -516,6 +628,10 @@ def record_command(out, key, args, report):
             extract = loop_goals if report.get("abi") == "values" else value_goals
             if "unsolved goals" in detail and (goals := extract(detail)):
                 report["value_goals"] = goals
+            elif "maximum number of heartbeats" in detail and report.get("abi") == "scalar":
+                report["undecided"] = True
+                if value := program_value(out, detail):
+                    report["program_value"] = value
         reason = next((line for line in text.splitlines() if line.startswith("error:")
                        or ": error" in line), key)
         raise RuntimeError(f"{key} exited {rc}: {reason}")
@@ -641,6 +757,9 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
             _, interfaces = interfaces_for(text, kind)
             result["frames"] = {fn: a.frame for fn, a in interfaces.items() if getattr(a, "frame", 0)}
 
+        if kind is None and attempt == 1:
+            result["stage"] = "generate"
+            source, *_ = author(text, ns, attempt, certification.cases(elf, text))
         # Both the conditional proof and its concrete uses must be generatable
         # before we ask Lake for the first dependency, even on a cold checkout.
         result["stage"] = "generate"

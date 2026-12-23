@@ -71,6 +71,9 @@ LEMMAS = "".join(f"theorem CertiFFI.Card.{name} (n : Nat) : n + 0 = n := rfl\n" 
                                                "shiftFactor")),
     *(f"Entry.CallSafety.CompareValue.{x}" for x in ("lowWord", "lowValue", "lowExtend", "lowSub",
                                                      "oneBit", "signFill")),
+    *(f"Entry.CallSafety.BranchValue.{x}" for x in ("shiftedOne", "shiftedMask", "listBits", "fieldValue",
+                                                    "maskValue", "getBit", "lowCount", "subIf",
+                                                    "addIf")),
     "Walk.WordResult.low_widen"))
 PATHS = LEMMAS + "namespace {ns}\ndef Demo.bump.scalarValue (x : BitVec 64) : BitVec 64 := x + 1#64\nend {ns}\n"
 IMAGE = """import {ns}.Gen.Paths

@@ -229,9 +229,10 @@ def _function(fn, abi, namespace, layout, data, author_namespace, functions, sta
               _inputs(fn.pc, abi, data, stack, [f"_root_.{namespace}.{layout}.{n}" for n in reaches])]
     if abi.length is not None:
         pieces.append(_array(fn.pc, data, abi.width))
+    local = abi.length is None and local_dispatch.selects(fn.rows, abi)
     kinds = local_dispatch.witness_kinds(fn.rows, abi) if abi.length is None else ("empty", "one")
-    branched = abi.length is None and any(r.tag in ("condBranch", "cbz", "cbnz")
-                                                 for f in (fn, *(functions[n] for n in reaches)) for r in f.rows)
+    branched = abi.length is None and (local or any(
+        r.flow != "next" for f in (fn, *(functions[n] for n in reaches)) for r in f.rows[:-1]))
     plan = "jointPlan" if reaches else "accessPlan"
     pieces.extend(_run(cert, kind, abi, branched, stack, plan, pc=fn.pc) for kind in kinds)
     pieces.append(f"end {fn.name}\n")
