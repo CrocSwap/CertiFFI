@@ -219,6 +219,7 @@ def preserve(request, writes, frame, *, exclude=None, count=1):
 class Store:
     view: str
     frame: str
+    addr: str
 
 
 def store(before, addr, size, data):
@@ -227,7 +228,7 @@ def store(before, addr, size, data):
         raise ValueError("invalid store size")
     args = f"{_term(before)} {_term(addr)} {size} {_term(data)}"
     return Store(f"({_NS}.wordView.ofPatch {args} (by decide))",
-                 f"({_NS}.Effect.ofWord {args})")
+                 f"({_NS}.Effect.ofWord {args})", addr)
 
 
 def read(view, normal, low):
@@ -361,25 +362,68 @@ def reader(sources):
 class PairBlock:
     bindings: str
     words: frozenset
+    proofs: dict
 
     def read(self, i, view, addr, size, data):
         """Use the exact view and witnesses required by the block field."""
         if i not in self.words or str(size) != "16":
             raise ValueError(f"no paired read for word {i}")
-        return (f"({_NS}.readAt ({_NS}.asPair load_{i}) addr{i})")
+        return f"({_NS}.readAt {self.proofs[i]} addr{i})"
 
 
-def block_pairs(steps, roots, sources, start, end):
+def _carry_stores(term, roots, request, stores, exclude):
+    """Apply each completed patch to a proof on the block's input view."""
+    from .blocks import _relative
+
+    src = roots[request.root]
+    for effect in stores:
+        w = span(effect.window)
+        if w is None or effect.value is None:
+            raise ValueError(f"unresolved patch at word {effect.at}")
+        proof, eq = effect.value
+        dst, pos, normalized = _relative(roots, effect.window.ea, w.size, eq, _term(proof.addr))
+        if w.root == request.root:
+            if pos < request.off + request.size and request.off < pos + w.size:
+                raise ValueError(f"load needs refreshed bytes from word {effect.at}")
+            apart = (f"({_NS}.Apart.offset {pos} {w.size} "
+                     f"{request.off} {request.size} (by decide))")
+        elif w.root == 0 or request.root == 0:
+            group = src if w.root == 0 else dst
+            sep = _term(group["apart"])
+            if request.root == 0:
+                sep = f"(Or.symm {sep})"
+            apart = (f"({_NS}.Apart.subranges {_term(dst['span'])}.low "
+                     f"{_term(src['span'])}.low {sep} {pos} {w.size} "
+                     f"{request.off} {request.size} (by decide) (by decide))")
+        else:
+            external = exclude(effect, request) if exclude else None
+            if not external:
+                raise ValueError(f"possible alias through word {effect.at}")
+            apart = _term(external)
+        frame = f"({_NS}.Effect.atAddr {_term(proof.frame)} ({normalized}))"
+        same = f"({_NS}.Effect.keep {frame} {apart})"
+        term = f"({_NS}.SameOn.readOK {same} {term})"
+    return term
+
+def block_pairs(steps, roots, sources, start, end, *, stores=None, exclude=None):
     """Emit fixed-offset 64-bit pair witnesses for [start, end).
 
     Source allocation bases must match the block address projections.
     A callable sources(i, root) may select the version before word i.
-    In particular, never reuse an earlier version across a store without
-    an explicit SameOn proof. Unresolved addresses remain gaps.
+    With stores from saved.block_stores, supply block-entry sources. Apply
+    all preceding effects using the allocation facts and any additional
+    exclude(effect, allocation_relative_request) proof. Without stores,
+    supply the actual intermediate view, including any needed SameOn.
     """
     if not 0 <= start <= end <= len(steps):
         raise ValueError("invalid block range")
-    words, bindings = set(), []
+    if stores is not None:
+        stores = tuple(stores)
+        required = [(i, steps[i].access) for i in range(start, end)
+                    if steps[i].access is not None and steps[i].access.write]
+        if [(e.at, e.window) for e in stores] != required:
+            raise ValueError("incomplete or unordered store history")
+    proofs, bindings = {}, []
     for i in range(start, end):
         access = steps[i].access
         if access is None or access.write:
@@ -395,8 +439,14 @@ def block_pairs(steps, roots, sources, start, end):
             raise ValueError(f"source extent mismatch at word {i}")
         off = req.off + (size if req.root == 0 else 0)
         term = reader({req.root: src})(req.root, off, access.size)
+        # Block definitions take all load witnesses, even future ones.
+        # Bind the data first, then transport the same data at BlockOk.
+        proofs[i] = f"({_NS}.asPair load_{i})"
+        if stores:
+            prior = (e for e in stores if e.at < i)
+            part = Span(req.root, off, 0, req.size)
+            proofs[i] = _carry_stores(proofs[i], roots, part, prior, exclude)
         bindings.extend([f"  have load_{i} := {term}",
                          f"  let lo_{i} := {_NS}.pairLo load_{i}",
                          f"  let hi_{i} := {_NS}.pairHi load_{i}"])
-        words.add(i)
-    return PairBlock("".join(line + "\n" for line in bindings), frozenset(words))
+    return PairBlock("".join(line + "\n" for line in bindings), frozenset(proofs), proofs)
