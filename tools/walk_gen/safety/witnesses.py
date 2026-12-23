@@ -15,7 +15,22 @@ if TYPE_CHECKING:
     from .typed_spec import Interface
 
 
-def _page(functions):
+VA_LIMIT = 1 << 48  # Translation regime of the concrete platform.
+
+
+def _free_word(sites, start):
+    """First aligned 8-byte hole, without iterating through address gaps."""
+    pos = start
+    for pc in sites:
+        if pos + 8 <= pc:
+            break
+        if pc >= pos:
+            pos += 8
+    require(pos + 8 <= VA_LIMIT, "no free aligned witness word in the 48-bit address space")
+    return pos
+
+
+def _image(functions):
     sites = []
     chunks = []
     end = 0
@@ -26,24 +41,24 @@ def _page(functions):
         require(type(fn.pc) is int and fn.pc >= end and fn.pc % 4 == 0,
                 f"{fn.name}: unaligned, overlapping or negative address")
         end = fn.pc + 4 * len(fn.words)
-        require(end <= 4096, f"{fn.name}: text outside first page")
+        require(end <= VA_LIMIT,
+                f"{fn.name}: text [{fn.pc:#x}, {end:#x}) exceeds the 48-bit witness address space")
         require(all(type(w) is int and 0 <= w < 2**32 for w in fn.words),
                 f"{fn.name}: invalid instruction word")
         sites.extend(range(fn.pc, end, 4))
         words = ", ".join(f"{w:#010x}" for w in fn.words)
         chunks.append(f"  if {fn.pc} ≤ i ∧ i < {end} then part [{words}] (i - {fn.pc}) else")
-    data = max(256, (end + 7) // 8 * 8)
-    return sites, "\n".join(chunks), data
+    return sites, "\n".join(chunks)
 
 
-def _shared(sites, chunks, data, array):
-    tail = f"if i = {data} then 7 else 0" if array else "0"
+def _shared(sites, chunks, data, stop):
+    tail = f"if i = {data} then 7 else 0" if data else "0"
     separate = ""
-    if array:
-        require(data + 8 <= 4096, "no aligned word after text on first page")
+    if data:
         separate = f"""
-theorem separated : ∀ pc ∈ sites, pc + 4 ≤ {data} := by
-  have ok : (sites.all fun i => decide (i + 4 ≤ {data})) = true := by decide +kernel
+theorem separated : ∀ pc ∈ sites, pc + 4 ≤ {data} ∨ {data} + 8 ≤ pc := by
+  have ok : (sites.all fun i => decide (i + 4 ≤ {data} ∨ {data} + 8 ≤ i)) = true := by
+    decide +kernel
   simpa only [List.all_eq_true, decide_eq_true_eq] using ok
 """
     return f"""def part (ws : List (BitVec 32)) (j : Nat) : BitVec 8 :=
@@ -55,9 +70,11 @@ def page (i : Nat) : BitVec 8 :=
 
 def sites : List Nat := {sites}
 
-abbrev machine := Platform.Linked.imageEnv page sites 0x3000#64
+def mapping := Platform.Linked.mapping sites {data}
+abbrev stopPC := {stop:#x}#64
+abbrev machine := Platform.Linked.imageEnv page sites stopPC
 
-theorem checked : Platform.Linked.valid page sites 0x3000#64 = true := by decide +kernel
+theorem checked : Platform.Linked.valid mapping page sites stopPC = true := by decide +kernel
 
 theorem stopLow : machine.ret.toNat < 2^55 := by decide +kernel
 {separate}"""
@@ -72,13 +89,13 @@ def _inputs(pc, abi, data):
         regs = f"({regs}.setIfInBounds {abi.length} (BitVec.ofNat 64 {bound}))"
     binder, arg = (" (n : Nat)", " n") if array else ("", "")
     return f"""abbrev args{binder} : SynCore.Input :=
-  ⟨page, {regs}.setIfInBounds 30 0x3000, 0x2000, false⟩
+  ⟨page, {regs}.setIfInBounds 30 stopPC, 0x2000, false⟩
 
-abbrev start{binder} := @SynCore.Placed.state (args{arg}) {pc}#64
+abbrev start{binder} := @Platform.Linked.state (args{arg}) mapping {pc}#64
 
 theorem loadedHere : Loaded image accessPlan machine :=
   loaded (Platform.Linked.links (bytes := page) (sites := sites)
-    (pc := site image) (words := listing.words) (count := listing.count) (ret := 0x3000)
+    (pc := site image) (words := listing.words) (count := listing.count) (ret := stopPC)
     (by decide +kernel))
 
 theorem entered{binder} : At machine (site image 0) (start{arg}) :=
@@ -87,8 +104,8 @@ theorem entered{binder} : At machine (site image 0) (start{arg}) :=
 
 
 def _array(pc, data, width):
-    read = (f"readWord (d := args 1) {pc} {data}" if width == 8 else
-            f"readElement (d := args 1) {pc} {data} {width}")
+    read = (f"readWord (d := args 1) mapping {pc} {data}" if width == 8 else
+            f"readElement (d := args 1) mapping {pc} {data} {width}")
     return f"""theorem emptyInput : Input (start 0) [] :=
   ⟨rfl, by change {data} + {width} * 0 ≤ 2^55; decide, rfl, fun i hi => by cases hi⟩
 
@@ -145,15 +162,17 @@ def _function(fn, abi, namespace, layout, data):
 
 def emit_witnesses(functions: dict[str, Function], interfaces: dict[str, Interface],
                    namespace: str, layout: str) -> str:
-    """Emit a module body, with one shared page and entry at each symbol."""
+    """Emit a shared sparse image with an entry at each linked symbol."""
     for component in namespace.split("."):
         _ident(component)
     _ident(layout)
     require(functions and functions.keys() == interfaces.keys() and
             all(k == fn.name for k, fn in functions.items()), "inconsistent witness symbols")
-    sites, chunks, data = _page(functions)
+    sites, chunks = _image(functions)
     array = any(abi.length is not None for abi in interfaces.values())
-    common = _shared(sites, chunks, data, array)
+    data = _free_word(sites, 256) if array else 0
+    stop = _free_word(sites, max(0x3000, data + 8))
+    common = _shared(sites, chunks, data, stop)
     proofs = "\n".join(_function(fn, interfaces[k], namespace, layout, data)
                        for k, fn in functions.items())
     return f"""namespace {namespace}.Concrete

@@ -27,7 +27,7 @@ class WitnessTest(unittest.TestCase):
         self.assertIn("setIfInBounds 4 264", text)
         self.assertIn("setIfInBounds 6 (BitVec.ofNat 64 n)", text)
         self.assertIn("pc + 4 ≤ 264", text)
-        self.assertIn("readWord (d := args 1) 260 264 7", text)
+        self.assertIn("readWord (d := args 1) mapping 260 264 7", text)
         self.assertIn("initialAt (d := args) (i := 32)", text)
         self.assertIn("initialAt (d := args n) (i := 260)", text)
         self.assertIn("open _root_.Example.Group.Unit.second", text)
@@ -48,7 +48,7 @@ class WitnessTest(unittest.TestCase):
     def test_endpoint(self):
         text = show([symbol("until", 256)], {"until": Interface(4, 2, 5, end=True)})
         self.assertIn("setIfInBounds 5 (BitVec.ofNat 64 (264 + 8 * n))", text)
-        self.assertIn("readWord (d := args 1) 256 264 7", text)
+        self.assertIn("readWord (d := args 1) mapping 256 264 7", text)
 
     def test_width_bound_matrix(self):
         for width in (1, 2, 4, 8):
@@ -60,8 +60,8 @@ class WitnessTest(unittest.TestCase):
                     self.assertIn(f"setIfInBounds 3 (BitVec.ofNat 64 {bound})", text)
                     self.assertIn(f"List (BitVec {8 * width}) → BitVec 64", text)
                     self.assertIn(f"256 + {width} * 1 ≤ 2^55", text)
-                    read = ("readWord (d := args 1) 80 256" if width == 8 else
-                            f"readElement (d := args 1) 80 256 {width}")
+                    read = ("readWord (d := args 1) mapping 80 256" if width == 8 else
+                            f"readElement (d := args 1) mapping 80 256 {width}")
                     self.assertIn(f"Platform.Linked.{read} 7 rfl", text)
                     self.assertEqual(text.count("theorem witnessed"), 2)
 
@@ -70,15 +70,28 @@ class WitnessTest(unittest.TestCase):
         text = show([fn], {"edge": Interface(0, 0)})
         self.assertIn("sites : List Nat := [4092]", text)
         self.assertNotIn("readWord", text)
-        with self.assertRaisesRegex(ValueError, "aligned word"):
-            show([fn], {"edge": Interface(0, 0, 1)})
-        text = show([replace(fn, pc=4084)], {"edge": Interface(0, 0, 1)})
-        self.assertIn("pc + 4 ≤ 4088", text)
+        for pc in (4092, 4096, 0x400000, 2**48 - 4):
+            text = show([replace(fn, pc=pc)], {"edge": Interface(0, 0, 1)})
+            self.assertIn(f"sites : List Nat := [{pc}]", text)
+            self.assertIn("Platform.Linked.mapping sites 256", text)
+            self.assertIn("256 + 8 ≤ pc", text)
+            self.assertIn(f"@Platform.Linked.state (args n) mapping {pc}#64", text)
+
+    def test_cross_page_and_return_collision(self):
+        words = (0x91000400, 0xd65f03c0)
+        fn = Function("cross", 0x2ffc, words, listing(*words), (1, 1))
+        text = show([fn], {"cross": Interface(0, 0)})
+        self.assertIn("sites : List Nat := [12284, 12288]", text)
+        self.assertIn("stopPC := 0x3008#64", text)
+        self.assertIn("setIfInBounds 30 stopPC", text)
+        self.assertIn("Platform.Linked.valid mapping page sites stopPC", text)
+        with self.assertRaisesRegex(ValueError, "cross.*48-bit"):
+            show([replace(fn, pc=2**48 - 4)], {"cross": Interface(0, 0)})
 
     def test_bad_extent(self):
         a = symbol("item", 24)
         roles = {"item": Interface(1, 1)}
-        for pc in (-4, 2, 4096):
+        for pc in (-4, 2, 2**48):
             with self.subTest(pc=pc), self.assertRaises(ValueError):
                 show([replace(a, pc=pc)], roles)
         with self.assertRaisesRegex(ValueError, "overlapping"):

@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Test the public command contract on synthetic declarations and probe logs."""
+from contextlib import redirect_stdout
+from io import StringIO
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,7 +11,7 @@ from unittest.mock import patch
 from . import certification
 from .compose import Gap
 from .loop_paths import Path as Segment
-from .matrix import author, check_probes, run_case
+from .matrix import author, author_errors, check_probes, record_command, run_case, summary
 
 
 class MatrixTests(unittest.TestCase):
@@ -30,7 +33,7 @@ class MatrixTests(unittest.TestCase):
                 self.assertEqual("CertiFFI.Card.Entry.CallSafety.Scalar." + lemma in source,
                                  not array)
             self.assertEqual("CertiFFI.Card.Walk.WordResult.low_widen" in source, not array)
-            for term in ("Scalar.mask_low", "Scalar.shiftFactor", "BitVec.or_comm", "<;> grind only"):
+            for term in ("Scalar.mask_low", "Scalar.shiftFactor", "BitVec.or_comm", "<;> try grind only"):
                 self.assertEqual(term in source, not array)
                 self.assertNotIn(term, author(text+"  by rfl", "Test", 2)[0])
             with self.assertRaises(ValueError):
@@ -57,6 +60,88 @@ class MatrixTests(unittest.TestCase):
         self.assertIn("before checking the value proof", report["reason"])
         self.assertIn("skip path [0 → 3 → 4]", report["reason"])
         self.assertEqual(report["gap"]["paths"], [{"kind": "skip", "words": [0, 3, 4]}])
+
+    def test_preflight_before_toolchain(self):
+        declaration = ("layout Demo from image using AAPCS64\n"
+                       "certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi\n"
+                       "  models plusOne\n")
+        cases = (
+            (declaration.replace("from image", "from wrong"), "declaration", "layout Demo"),
+            (declaration.replace("frame 0", "frame 8"), "declaration", "frameless"),
+            (declaration.replace("x : U @ x0", "xs : roArray Mystery @ x0 length x1"),
+             "declaration", "unknown array element 'Mystery'"),
+            (declaration, "generate", "ELF64"),
+        )
+        with TemporaryDirectory() as tmp, patch("subprocess.run") as run:
+            out = Path(tmp)
+            elf, source = out / "bad.elf", out / "Author.lean"
+            elf.write_bytes(b"invalid")
+            for text, stage, reason in cases:
+                with self.subTest(stage=stage, reason=reason):
+                    source.write_text(text)
+                    report = {"sources": {}, "commands": {}}
+                    run_case(elf, source, 1, out, "Test", out/"tmp", report)
+                    self.assertEqual(report["stage"], stage)
+                    self.assertIn(reason, report["reason"])
+                    self.assertFalse(report["sources"])
+            source.write_text(declaration)
+            report = {"sources": {}, "commands": {}}
+            with patch.object(certification, "generate",
+                              side_effect=[{}, ValueError("no room for data")]):
+                run_case(elf, source, 1, out, "Test", out/"tmp", report)
+            self.assertEqual(report["stage"], "witness generation")
+            self.assertEqual(report["status"], "gap")
+            self.assertIn("before checking the value proof", report["reason"])
+            self.assertFalse(report["sources"])
+            run.assert_not_called()
+
+    def test_author_diagnostics(self):
+        header = "error: CertiFFI/Programs/Test/Author.lean:8:0: unsolved goals"
+        goal = "case step\nx : BitVec 64\n⊢ x + 1 =\n    f x"
+        text = (f"warning: unrelated\ntrace: replay\n{header}\n{goal}\n"
+                "warning: Author.lean:8:1: unused simp\nmore noise\n"
+                "Some required targets logged failures:\n- Test.Author\nerror: build failed\n")
+        detail = header + "\n" + goal
+        self.assertEqual(author_errors(text), detail)
+        self.assertFalse(author_errors(text.replace("Test/Author", "Test/Paths")))
+        direct = "/tmp/Test/Author.lean:5:53: error: unsolved goals\n" + goal
+        self.assertEqual(author_errors(direct + "\n/tmp/Test/Author.lean:6:1: warning: unused"),
+                         direct)
+        self.assertFalse(author_errors(direct.replace("Author.lean", "Image.lean")))
+        self.assertLess(len(author_errors(header + "\n" + "x"*20000)), 12100)
+        report = {"commands": {}, "status": "command_failed", "stage": "Author", "attempt": 1}
+        console = StringIO()
+        with TemporaryDirectory() as tmp, redirect_stdout(console):
+            out = Path(tmp)
+            with self.assertRaises(RuntimeError):
+                record_command(out, "Author", [sys.executable, "-c",
+                               f"print({text!r}, end=''); raise SystemExit(1)"], report)
+            self.assertEqual((out / "Author.log").read_text(), text)
+            self.assertEqual((out / report["author_errors"]).read_text(), detail + "\n")
+            print(summary(report))
+            self.assertIn("Value goal for pass 2", console.getvalue())
+            self.assertIn("⊢ x + 1 =\n    f x", console.getvalue())
+            self.assertNotIn("case step", console.getvalue())
+            self.assertNotIn("Author.lean", console.getvalue())
+            self.assertNotIn("more noise", console.getvalue())
+            self.assertIn("Unsolved author goal", summary({**report, "attempt": 2}))
+
+    def test_summary_distinguishes_tool_failure_and_certificates(self):
+        for error, expected in (("error: Test/Gen/Image.lean:12:0: unsolved goals", "Tool limit"),
+                                ("Test/Gen/Image.lean:12:0: error: unknown identifier", "Tool limit"),
+                                ("error: build failed", "toolchain or resource")):
+            report = dict(stage="Gen.Image", status="command_failed", commands={})
+            with TemporaryDirectory() as tmp, self.assertRaises(RuntimeError):
+                record_command(Path(tmp), "Gen.Image", [sys.executable, "-c",
+                               f"print({error!r}); raise SystemExit(1)"], report)
+            self.assertIn(expected, summary(report))
+            self.assertIn("cannot fix", summary(report))
+        for abi in ("array", "scalar"):
+            text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test", abi=abi))
+            for fragment in ("Unit.test.certified", "there is a run", "Safe", "CodeDet",
+                             "X30", "2^55", "Concrete witnesses"):
+                self.assertIn(fragment, text)
+            self.assertEqual("readable" in text, abi == "array")
 
     def test_exact_probes(self):
         key = "Example.Concrete.demo.scalarCase.witnessed"

@@ -1,14 +1,12 @@
 # Check one AArch64 function
 
-Use Python 3 and the pinned Lake toolchain at the clean, frozen CertiFFI root. Each linked little-endian ELF64 needs a named, sized function in executable text. Keep inputs outside the checkout.
+**One first run took about 15 minutes.** Allow time for dependencies on a cold Lake cache. Before invoking Lake, the runner parses the header, checks the ELF and generates source for the function and its concrete examples. Lean still has to check the proofs. Keep the build products for later runs.
 
-Page one excludes system instructions (SB, MRS, MSR and immediate MSR) that require a DIT/SSBS envelope. BL needs a callee contract. BR and BLR need a proven target set. Pre-indexed LDP currently lacks a step theorem. A reachable NOP fails the recorded non-raiser check. The checker also rejects reachable STURB instructions because a recorded proof exceeded the kernel memory budget.
+Use Python 3 and the pinned Lean toolchain in the root of a clean CertiFFI checkout. Keep your ELF, author file and output outside the checkout. Set `FROZEN` to the supplied full commit hash and `D` to the absolute path of your input directory.
 
-The checker decodes every word in the declared function extent, including unreachable padding. All branch and fallthrough targets must stay within that extent. For example, a trailing NOP after RET fails because its fallthrough leaves the function. The interface check rejects stores anywhere in the listing and allows loads only for array inputs. Scalar functions must have one path that visits every word in order through RET.
+## Try a word sum
 
-## Author file
-
-Save this example as `Total.lean`. The command supplies imports and opens the generated namespace. Describe the ABI and result. For an array, also describe the accumulator after consuming a prefix `p`.
+Save this file as `Total.lean` for a function whose ELF symbol is `total`. The tool adds the imports. The prefix equation describes the accumulator after the first part of the array has been consumed.
 
 ```lean
 abbrev U := BitVec 64
@@ -19,7 +17,34 @@ certify Demo.total (xs : roArray U @ x0 length x1) returns x0 frame 0 keeps abi
   models sumWords
 ```
 
-For a scalar, keep the first two lines and replace the rest with
+```sh
+PYTHONPATH=tools python3 -B -m walk_gen.safety.matrix \
+  --head "$FROZEN" --elf "$D/demo.elf" --author "$D/Total.lean" \
+  --out "$D/total-pass1" --pass 1
+```
+
+Run one command at a time. Each output directory must be new. The runner keeps evidence there and removes its temporary Lean source directory.
+
+## Accepted inputs
+
+| Part | What to supply |
+| --- | --- |
+| ELF | Static little-endian AArch64 ELF64 executable. Give the symbol an explicit nonzero size in the symbol table. Its bytes must lie in executable text and in one matching executable load segment. No unresolved text relocations. |
+| Link address | Four-byte aligned instructions. Concrete examples use a 48-bit virtual address space. Text can start at `0x400000` and cross page boundaries. |
+| Layout | One `layout Demo from image using AAPCS64` line and one `certify Demo.symbol` declaration. Match the symbol exactly. Use one line for the header through `keeps abi`. |
+| Registers | Use X0 through X17 for arguments, bounds and the 64-bit result. Usually the result is in X0. Frame zero, X18 through X30 and SP preserved. Return with RET X30. |
+| Scalar | A single straight path through all words. Supply one 64-bit word. Each operation must have a supported value reduction. No memory access. |
+| Array | One read-only array. Give the pointer and a distinct register holding either an element count (`length`) or the address just past the final element (`endAt`). Match the actual load width. Use U8, U16 or U32 for 8, 16 or 32 bits and U or W for 64 bits. The parser rejects unknown element names. Define the chosen abbreviation in your file. |
+| Loop | One literal-initialized accumulator. Empty input must return the seed. Each body path reads one element, advances one element and updates the accumulator. The checker needs proofs for the empty, entry, back and exit paths. |
+| Control flow | Every decoded word counts, even unreachable padding. Branch and fallthrough targets stay inside the declared symbol. A trailing NOP after RET can therefore fail. |
+
+A valid header alone does not guarantee that the instructions are supported. Common gaps include a comparison feeding CSET or CSEL, a conditional increment (CINC), a second comparison inside a loop and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. Reached NOP and STURB also fail the recorded checks.
+
+## More author files
+
+Start each file with the same `abbrev U` and `layout` lines as above. Choose one of the following bodies. Models can share the symbol's basename. Qualify namespaced models and make the type abbreviations visible.
+
+### One word
 
 ```lean
 def plusOne (x : U) := x + 1
@@ -27,22 +52,107 @@ certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi
   models plusOne
 ```
 
-Declare one symbol with the header on one line. Preserve the supplied definition, including multiline text. A model can share the symbol’s basename (`Demo.total`, `models total`). For a namespaced model use its qualified name and open its namespace for `U`.
+### Bytes
 
-## Two passes
-
-Set `FROZEN` to the supplied full commit and `D` to your input directory. Give each run an absent output path outside the checkout. It may be under `D`. Run serially. The command removes temporary Lean sources. Leave Lake build products in place.
-
-```sh
-PYTHONPATH=tools python3 -B -m walk_gen.safety.matrix \
-  --head "$FROZEN" --elf "$D/demo.elf" --author "$D/Total.lean" \
-  --out "$D/total-pass1" --pass 1
+```lean
+abbrev U8 := BitVec 8
+def orAll (xs : List U8) : U := xs.foldl (fun m b => m ||| b.setWidth 64) 0
+certify Demo.or_bytes (xs : roArray U8 @ x0 length x1) returns x0 frame 0 keeps abi
+  loop xs.prefix p => orAll p
+  models orAll
 ```
 
-**Pass 1** ends at `models NAME`, without user proofs, lemmas or simp attributes. For arrays the checker appends `by all_goals first | rfl | simp [NAME, List.foldl_append, BitVec.xor_comm, BitVec.add_comm, BitVec.mul_comm]`. Scalar proofs start directly with simplification. They unfold the generated scalar value and simplify low-word masks, subtraction, OR, constants and widening with `Scalar.mask_low`, `Scalar.low_sub`, `Scalar.low_or`, `Scalar.low_const` and `WordResult.low_widen`. They also use `Scalar.shiftFactor` and `BitVec.or_comm` before trying `grind only` on remaining goals.
+### Halfwords with an end pointer
 
-**Pass 2** permits pure value lemmas before `certify` and a value proof after the model name. For example, append ` by all_goals simp [sumWords, List.foldl_append]` to the array example’s last line. Keep the model, ABI and invariant unchanged. Use the revised file, fresh output and `--pass 2`. Count added proof lines separately per function. No proofs about registers, addresses, flags or execution steps.
+```lean
+abbrev U16 := BitVec 16
+def sum16 (xs : List U16) : U := xs.foldl (fun s x => s + x.setWidth 64) 0
+certify Demo.sum16 (xs : roArray U16 @ x0 endAt x1) returns x0 frame 0 keeps abi
+  loop xs.prefix p => sum16 p
+  models sum16
+```
 
-## Evidence
+### 32-bit elements
 
-Use one unchanged author file across compilers per pass. Check matching author hashes in `before.json`. Exit zero requires a conditional certificate, concrete witnesses (scalar or empty and singleton arrays) and imported axiom checks. Inspect `result.json`, generated Lean and command logs. Report the first failing stage and reason, distinguishing unsupported cases, infrastructure failures and wrong results. Note any missing instructions.
+```lean
+abbrev U32 := BitVec 32
+def polyHash (xs : List U32) : U := xs.foldl (fun h w => h * 31 + w.setWidth 64) 0
+certify Demo.poly (xs : roArray U32 @ x0 length x1) returns x0 frame 0 keeps abi
+  loop xs.prefix p => polyHash p
+  models polyHash
+```
+
+## When a value goal remains
+
+Pass 1 ends at `models NAME`. Do not add lemmas, proofs or simp attributes. The runner tries the default value tactics. A generation gap occurs before the value proof. Adding a lemma cannot fix it.
+
+When Lean reports an unsolved goal, the console can show the remaining expression. In pass 2 this may be a goal inside one of your value lemmas. Look in `Author-errors.txt` for the context when available, or `Author.log` for the full trace. If Lean rejects the proof in `Gen.Image`, the checker generated a faulty proof. Report its log to the tool owner.
+
+### Array example
+
+In one build of `poly`, Lean left this equality. Here `h` abbreviates the fold over the consumed prefix and `w` the current element widened to 64 bits.
+
+```text
+⊢ (h <<< 5) + (w - h) = w + 31#64 * h
+```
+
+The code multiplies by 31 using a shift and subtraction. For pass 2 leave the definition, layout, ABI and invariant unchanged. Replace the last line with
+
+```lean
+  models polyHash by
+    all_goals first | rfl | (simp only [polyHash, List.foldl_append, List.foldl_cons, List.foldl_nil]; grind)
+```
+
+Run with `--pass 2` and a fresh output directory. Pure value lemmas may precede `certify`. Keep registers, addresses, flags and machine steps out of those lemmas. When comparing compilers use identical author files within each pass, check the author hashes in `before.json` and count proof-bearing lines and net added lines separately per function.
+
+### Scalar example
+
+The checker calls the generated expression `Demo.round_up16.scalarValue` for a scalar declared as `Demo.round_up16`. For code that adds 15 and masks off the low four bits, this pass-2 example aims to prove agreement with the model. The model rounds the unsigned input up to a multiple of 16, then takes the low 64 bits. The largest 15 inputs return zero. To try pass 1 first, omit the three theorems and end at `models roundUp16`.
+
+```lean
+abbrev U := BitVec 64
+layout Demo from image using AAPCS64
+
+theorem maskBit : ∀ i (h : i < 64), (18446744073709551600#64)[i] = decide (4 ≤ i) := by decide
+theorem mask16 (y : U) : y &&& 18446744073709551600#64 = (y >>> 4) <<< 4 := by
+  ext i hi
+  rw [BitVec.getElem_and, maskBit i hi]
+  simp
+  grind
+theorem roundEq (x : U) :
+    x + 15 &&& 18446744073709551600#64 = BitVec.ofNat 64 (16 * ((x.toNat + 15) / 16)) := by
+  rw [mask16]
+  apply BitVec.eq_of_toNat_eq
+  simp [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
+  omega
+
+def roundUp16 (x : U) : U := BitVec.ofNat 64 ((x.toNat + 15) / 16 * 16)
+certify Demo.round_up16 (x : U @ x0) returns x0 frame 0 keeps abi
+  models roundUp16 by
+    all_goals simp [Demo.round_up16.scalarValue, roundUp16, BitVec.add_comm,
+      BitVec.mul_comm, Nat.mul_comm, CertiFFI.Card.Entry.CallSafety.Scalar.mask_low,
+      CertiFFI.Card.Entry.CallSafety.Scalar.low_const,
+      CertiFFI.Card.Walk.WordResult.low_widen] <;> exact roundEq _
+```
+
+The equality behind the last step is `(x + 15) &&& 18446744073709551600 = BitVec.ofNat 64 (16 * ((x.toNat + 15) / 16))`. The lemmas show how the mask implements a shift right and back, then relate those shifts to division and multiplication.
+
+## Reading the result
+
+The command succeeds only after Lean checks the conditional certificate, concrete executions and the imported theorems' axiom inventories. Read `result.json` for the stage, timings and evidence files.
+
+For each starting state, access plan and environment that satisfy the premises, Lean proves there is a run to the return address. The function must be loaded at the declared addresses with a valid entry state and access plan. `Safe` places code in the allowed region. Every instruction starts away from the return target and ends at or below 2^55. All four bytes and their tagged aliases are protected from permitted writes. `CodeDet` means each code address has a unique instruction word. X30 must hold the return address below 2^55. An array must be readable, aligned to the element size and have a nonwrapping exclusive end at most 2^55. The caller supplies the declared length or end address. The run gives the stated result, preserves the promised registers and has the specified step count and recorded accesses.
+
+The witnesses show that these assumptions can actually hold together. The checker constructs a concrete scalar execution or two array executions, one empty and one with the single element 7. These examples do not establish that a particular deployment or caller satisfies the assumptions.
+
+| Where it stopped | Meaning and next step |
+| --- | --- |
+| Inventory | Check the full commit, tracked changes, input files and output location. |
+| Declaration | Check the layout, argument types, distinct registers, frame and proof syntax for the selected pass. |
+| Generation (ELF or symbol) | Check architecture, static linkage, symbol name and size, section flags, mapping and relocations. |
+| Generation | Read `reason` in `result.json`. A structured gap also identifies the instruction, phase and any available paths. Match access width and bound to the listing. Report unsupported instructions or control flow with that path. |
+| Witness generation | The concrete placement or example inputs cannot be constructed. Check the reported address interval and layout. |
+| Toolchain | Check the pinned versions using `lake --version` and `lean --version`. |
+| Gen.Paths or Gen.Image | Check the log for a build problem or a generated proof gap. Save the log and generated Lean for the tool owner. |
+| Author | Read the compact error or `Author.log`. Check the model first. For a true residual equality try a pure pass-2 proof. |
+| Gen.Witnesses or axiom probe | No complete certificate was accepted. Keep the output directory and report the failing command. |

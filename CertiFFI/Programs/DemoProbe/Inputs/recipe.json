@@ -6,10 +6,9 @@
     "CertiFFI/Programs/DemoProbe/Function/Far/Gen/Entry.lean",
     "CertiFFI/Programs/DemoProbe/Function/Far/Gen/EntryRecordedRegion.lean",
     "CertiFFI/Programs/DemoProbe/Function/Far/Gen/Leaf.lean",
-    "CertiFFI/Programs/DemoProbe/Function/Gen/ArrayEntry.lean",
-    "CertiFFI/Programs/DemoProbe/Function/Gen/ArrayFold.lean",
-    "CertiFFI/Programs/DemoProbe/Function/Gen/ArrayHead.lean",
-    "CertiFFI/Programs/DemoProbe/Function/Gen/ArrayIteration.lean",
+    "CertiFFI/Programs/DemoProbe/Function/Gen/Image.lean",
+    "CertiFFI/Programs/DemoProbe/Function/Gen/Paths.lean",
+    "CertiFFI/Programs/DemoProbe/Function/Gen/Witnesses.lean",
     "CertiFFI/Programs/DemoProbe/Function/Near/Gen/Entry.lean",
     "CertiFFI/Programs/DemoProbe/Function/Near/Gen/EntryRecordedRegion.lean",
     "CertiFFI/Programs/DemoProbe/Function/Near/Gen/Leaf.lean"

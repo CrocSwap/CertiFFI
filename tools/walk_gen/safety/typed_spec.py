@@ -110,7 +110,12 @@ def interfaces(source: str) -> tuple[str, dict[str, Interface]]:
     for m in _ABI.finditer(_headers(source)):
         length = m["length"]
         require(bool(length) == bool(m["view"]), "only roArray takes a bound")
-        width = {"U8": 1, "U16": 2, "U32": 4}.get(m["element"], 8) if length else 8
+        width = 8
+        if length:
+            sizes = {"U8": 1, "U16": 2, "U32": 4, "U": 8, "W": 8}
+            require(m["element"] in sizes,
+                    f"unknown array element {m['element']!r}, expected U8, U16, U32, U or W")
+            width = sizes[m["element"]]
         result[m["symbol"]] = Interface(
             int(m["input"][1:]), int(m["result"][1:]),
             None if length is None else int(length[1:]), int(m["frame"]),

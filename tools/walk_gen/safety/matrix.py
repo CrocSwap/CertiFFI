@@ -32,6 +32,9 @@ def author(text, ns, attempt):
     arr = interfaces[name].length is not None
     rendered = f"import {ns}.Gen.Image\nopen CertiFFI {ns}\nopen scoped CertiFFI.Card.Entry.CallSafety.Certify\n" + text
     masked = typed_spec._headers(text).rstrip()
+    require(re.search(rf"(?m)^[ \t]*layout[ \t]+{re.escape(layout)}[ \t]+from[ \t]+"
+                      rf"(?:{re.escape(ns)}\.)?image[ \t]+using[ \t]+AAPCS64[ \t]*\r?$", masked),
+            f"expected layout {layout} from image using AAPCS64")
     if attempt == 1:
         match = re.search(r"\bmodels\s+([A-Za-z_][A-Za-z_0-9.]*)$", masked)
         require(match, "pass 1 ends at models NAME without by")
@@ -44,7 +47,9 @@ def author(text, ns, attempt):
             rules += ", CertiFFI.Card.Walk.WordResult.low_widen"
             rules += f", {scalar}.shiftFactor, BitVec.or_comm"
         start = "first | rfl | " if arr else ""
-        finish = "" if arr else " <;> grind only"
+        # Failed grind reports a contradiction goal. Backtrack so the author
+        # sees the simplified value equality instead. Lean still checks closure.
+        finish = "" if arr else " <;> try grind only"
         rendered += f"\n    by all_goals {start}simp [{rules}]{finish}\n"
     else:
         require(re.search(r"\bmodels\s+[A-Za-z_][A-Za-z_0-9.]*\s+by\b", masked),
@@ -66,6 +71,76 @@ def check_probes(log, names):
     return found
 
 
+def author_errors(log):
+    """Keep the author's diagnostics and multiline goals, without Lake replay."""
+    errors = []
+    active = False
+    for line in log.splitlines():
+        # Lake prefixes the severity. Direct Lean puts it after the position.
+        direct = re.match(r"(?:.*/)?[^/]+\.lean:\d+:\d+: (error|warning|info):", line)
+        if direct:
+            active = direct[1] == "error" and bool(re.match(r"(?:.*/)?Author\.lean:", line))
+        elif line.startswith("error:"):
+            active = bool(re.match(r"error: (?:.*/)?Author\.lean:\d+:\d+:", line))
+        elif line.startswith(("warning:", "info:", "trace:", "Some required targets",
+                              "✖ ", "⚠ ", "✔ ")):
+            active = False
+        if active:
+            errors.append(line)
+    body = "\n".join(errors).strip()
+    if len(body) > 12000:
+        body = body[:6000] + "\n… see Author.log for the full diagnostic …\n" + body[-6000:]
+    return body
+
+
+def value_goals(detail):
+    """Only print remaining goals, without elaborator traces or context dumps."""
+    goals = []
+    active = False
+    for line in detail.splitlines():
+        if line.startswith("⊢ "):
+            active = True
+        elif not line.startswith(" "):
+            active = False
+        if active:
+            goals.append(line)
+    return "\n".join(goals)
+
+
+def summary(report):
+    status, stage = report["status"], report["stage"]
+    if status == "pass":
+        theorem = f"{report['layout']}.{report['symbol']}.certified"
+        array = report["abi"] == "array"
+        grant = (" The array must be readable, aligned to its element size and bounded "
+                 "as declared, with exclusive end at most 2^55.") if array else ""
+        example = "empty and singleton arrays" if array else "one scalar input"
+        return (f"PASS  {theorem}\n"
+                "For every valid entry with the declared code loaded, a matching access plan "
+                "and X30 set to a return "
+                "address below 2^55, there is a run to that address with the model result, "
+                "promised register preservation, step count and recorded accesses.\n"
+                "Safe requires code in the allowed region, separate from the return target, "
+                "ending at or below 2^55 and protected from writes including tagged aliases. "
+                "CodeDet requires a unique instruction at each code address." + grant +
+                f"\nConcrete witnesses checked for {example}.")
+    if status == "command_failed":
+        if stage == "Author":
+            if report.get("value_goals"):
+                label = ("Value goal for pass 2. Check the model or supply a pure proof."
+                         if report["attempt"] == 1 else
+                         "Unsolved author goal. Check the model and any value lemmas.")
+                return label + "\n" + report["value_goals"]
+            return "Author check failed. See " + report.get("author_errors", "Author.log")
+        if stage in ("Gen.Paths", "Gen.Image", "Gen.Witnesses"):
+            message = (f"Tool limit in {stage}. Lean rejected the checker's generated proof."
+                       if report.get("generated_error") else
+                       f"Build failed in {stage}. Check for a toolchain or resource failure.")
+            return message + f" Report {stage}.log to the tool owner. A pass-2 proof cannot fix this."
+    prefix = "Tool limit or unsupported input" if status == "gap" else "Check failed"
+    return f"{prefix} at {stage}. {report.get('reason', '')}"
+
+
 def record_command(out, key, args, report):
     path = out / (key + ".log")
     start = time.monotonic()
@@ -75,6 +150,17 @@ def record_command(out, key, args, report):
                                     seconds=round(time.monotonic()-start, 2))
     text = path.read_text(errors="replace")
     if rc:
+        if key.startswith("Gen."):
+            path_re = re.escape(key.replace(".", "/") + ".lean")
+            location = rf"(?:.*/)?{path_re}:\d+:\d+:"
+            report["generated_error"] = bool(re.search(
+                rf"^(?:error: {location}|{location} error:)", text, re.MULTILINE))
+        if key == "Author" and (detail := author_errors(text)):
+            note = out / "Author-errors.txt"
+            note.write_text(detail + "\n", encoding="utf-8")
+            report["author_errors"] = note.name
+            if "unsolved goals" in detail and (goals := value_goals(detail)):
+                report["value_goals"] = goals
         reason = next((line for line in text.splitlines() if line.startswith("error:")
                        or ": error" in line), key)
         raise RuntimeError(f"{key} exited {rc}: {reason}")
@@ -110,18 +196,22 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
                                            "-EhasSorry", str(path)], result)
             result["axioms"][key] = check_probes(log, names)
 
-        put("Author", source.encode())
+        # Both the conditional proof and its concrete uses must be generatable
+        # before we ask Lake for the first dependency, even on a cold checkout.
         result["stage"] = "generate"
         modules = certification.generate(elf, source, ns)
-        for key, body in modules.items():
-            put("Gen."+key, body.encode())
-        for module in ("Gen.Paths", "Gen.Image", "Author"):
-            build(module)
-        probe("certificate", "Author", [f"{layout}.{name}.certified"])
         result["stage"] = "witness generation"
         full = certification.generate(elf, source, ns, author_module=ns+".Author")
         require(all(full[k] == v for k, v in modules.items()), "nondeterministic generation")
-        put("Gen.Witnesses", full["Witnesses"].encode())
+        put("Author", source.encode())
+        for key, body in full.items():
+            put("Gen."+key, body.encode())
+        result["stage"] = "toolchain"
+        for tool in ("lake", "lean"):
+            record_command(out, tool, [tool, "--version"], result)
+        for module in ("Gen.Paths", "Gen.Image", "Author"):
+            build(module)
+        probe("certificate", "Author", [f"{layout}.{name}.certified"])
         build("Gen.Witnesses")
         kinds = ("empty", "one") if arr else ("scalar",)
         probe("concrete", "Gen.Witnesses",
@@ -135,7 +225,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
             result["gap"] = dict(word=exc.word, instruction=exc.tag, phase=exc.phase,
                                  paths=[dict(kind=p.kind, words=list(p.words)) for p in exc.paths])
         reason = f"{type(exc).__name__}: {exc}"
-        if result["stage"] == "generate":
+        if status == "gap":
             reason = f"Generation stopped before checking the value proof. {reason}"
         result.update(status=status, reason=reason)
 
@@ -176,8 +266,6 @@ def main():
         before = inventory(elf, user, out, "before")
         require(before["head"] == opts.head and not before["tracked_status"], "wrong or dirty checkout")
         (out/"input.lean").write_bytes(user.read_bytes())
-        for tool in ("lake", "lean"):
-            record_command(out, tool, [tool, "--version"], result)
         key = before["author"]
         top = "Matrix"+sha256(key.encode()).hexdigest()[:20]
         folder = Path("CertiFFI/Programs")/top
@@ -201,7 +289,7 @@ def main():
                 if child.is_dir() and not any(child.iterdir()):
                     child.rmdir()
         write_json(out/"result.json", result)
-    print(result["status"], result["stage"], result.get("reason", ""))
+    print(summary(result))
     return int(result["status"] != "pass")
 
 
