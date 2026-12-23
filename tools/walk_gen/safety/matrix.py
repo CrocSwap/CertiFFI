@@ -89,20 +89,44 @@ def declared_shape(abi):
     return ["WriteShape.mk", ["list", "Arg", *args], result, relation, 0]
 
 
-def _signed_word(fn, model):
-    """Normalize the low word before broad simp can reorder the signed sum."""
-    ns = "CertiFFI.Card.Entry.CallSafety.SignedValue"
-    lemmas = ("narrow", "signMask", "lowChoose", "lt64", "overflow32", "ge64", "gt64",
-              "signedLow", "extend")
-    rules = ", ".join(f"{ns}.{lemma}" for lemma in lemmas)
-    # Branch helpers exist only for a split path. Any residual goal backtracks
-    # to the regular scalar tactic, including the original pass-two diagnostic.
-    return (f"first | (unfold {fn}.scalarValue; "
-            f"(try unfold {fn}.branchTaken {fn}.onTaken {fn}.onFall); "
-            f"simp only [{model}, {rules}, apply_ite (BitVec.setWidth 32), "
-            "BitVec.setWidth_setWidth_of_le _ (by decide : 32 ≤ 64), BitVec.setWidth_eq, "
-            "ite_not, BitVec.zero_or, decide_eq_true_eq] <;> "
-            f"first | exact {ns}.overflowClamp _ _ | exact {ns}.wideClamp _ _) | ")
+COMPARE = "CertiFFI.Card.Entry.CallSafety.CompareValue"
+# Rules that state a goal over plain values before any case split.
+PLAIN = (f"{COMPARE}.lowWord, {COMPARE}.lowValue, {COMPARE}.lowExtend, {COMPARE}.lowSub, "
+         "apply_ite (BitVec.setWidth 32), BitVec.setWidth_add _ _ (by decide : 32 ≤ 64), "
+         "BitVec.setWidth_and, BitVec.setWidth_or, BitVec.setWidth_xor, "
+         "BitVec.setWidth_setWidth_of_le _ (by decide : 32 ≤ 64), BitVec.setWidth_eq")
+# Bytes and halfwords arrive in wider registers and are masked or extended.
+NARROW = ", ".join([*(f"{COMPARE}.{name} (w := {w}) (by decide)" for name in ("maskByte", "maskHalf") for w in (32, 64)),
+                    *(f"{COMPARE}.lowPart {n} (by decide : {n} ≤ 64)" for n in (8, 16)),
+                    *(f"BitVec.setWidth_setWidth_of_le _ (by decide : {n} ≤ {w})"
+                      for n in (8, 16) for w in (32, 64))])
+CONDITIONS = (f"{COMPARE}.oneBit, {COMPARE}.signFill, BitVec.slt_eq_decide, BitVec.sle_eq_decide, "
+              "BitVec.toInt_signExtend_of_le, -BitVec.toInt_add, -BitVec.toInt_sub")
+# The unsigned values determine the signed ones, also for a sum that wraps.
+RANGES = ("BitVec.reduceXOr, BitVec.reduceAnd, BitVec.reduceOr, BitVec.saddOverflow, BitVec.ssubOverflow, Bool.or_eq_true, decide_eq_true_eq, "
+          "BitVec.toInt_add, BitVec.toInt_sub, BitVec.toInt_neg, "
+          "BitVec.toInt_signExtend_of_le (by decide : 32 ≤ 64)")
+SIGNED = ("Int.bmod_def, BitVec.toInt_eq_toNat_cond, BitVec.toNat_ofInt, ← BitVec.toNat_inj")
+# Close an equation between conditional values. Every case is linear arithmetic.
+CASES = ("first | rfl | grind only | ((repeat' split) <;> first | rfl | bv_omega | "
+         f"((try simp only [{RANGES}] at *); simp only [{SIGNED}] at *; bv_omega))")
+
+
+def _scalar_start(fn, model, words):
+    """Compare the values case by case, before broad simp can reorder them.
+
+    A residual goal backtracks to the regular scalar tactic, which also prints it.
+    The low bits of a register that holds a narrow argument get the name of that
+    argument. The upper bits do not occur in a goal that can be proved.
+    """
+    plain, conditions = PLAIN, CONDITIONS
+    if set(words.values()) & {8, 16}:
+        plain += f", {NARROW}"
+        conditions += f", {NARROW}"
+    opened = (f"unfold {fn}.scalarValue; (try unfold {fn}.branchTaken {fn}.onTaken {fn}.onFall); "
+              f"(try simp only [{plain}])")
+    opened += "".join(f"; (try generalize BitVec.setWidth {bits} {x} = {x})" for x, bits in words.items())
+    return f"first | ({opened}; (try simp [{model}, {conditions}]) <;> {CASES}) | ({opened}; "
 
 
 def form(text):
@@ -152,18 +176,21 @@ def author(text, ns, attempt):
             rules += ", CertiFFI.Card.Walk.WordResult.low_widen"
             rules += f", {layout}.{name}.FixedLoop.rotateLeft32"
         if not arr:
-            rules = f"{layout}.{name}.scalarValue, " + rules
             scalar = "CertiFFI.Card.Entry.CallSafety.Scalar"
             rules += "".join(f", {scalar}.{lemma}" for lemma in
                              ("mask_low", "low_sub", "low_or", "low_const"))
             rules += ", CertiFFI.Card.Walk.WordResult.low_widen"
-            rules += f", {scalar}.shiftFactor, BitVec.or_comm"
+            rules += f", {scalar}.shiftFactor, BitVec.or_comm, {CONDITIONS}"
         start = "first | rfl | " if arr else ""
-        if not arr and interfaces[name].result_bits == 32:
-            start = _signed_word(f"{layout}.{name}", match[1])
+        if arr and kind is None:
+            start += (f"((try simp [{match[1]}, List.foldl_append, List.count_append, "
+                      f"List.count_cons, BitVec.ofNat_add, {PLAIN}, {CONDITIONS}]) "
+                      f"<;> {CASES}) | ")
+        if not arr:
+            start = _scalar_start(f"{layout}.{name}", match[1], typed_spec.words(text, name))
         # Failed grind reports a contradiction goal. Backtrack so the author
         # sees the simplified value equality instead. Lean still checks closure.
-        finish = "" if arr else " <;> first | rfl | grind only | skip"
+        finish = "" if arr else " <;> first | rfl | grind only | skip)"
         if kind is None and interfaces[name].parameters:
             finish = " <;> first | (split <;> simp_all) | skip"
         if kind == "record":

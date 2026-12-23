@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 """Connect a composed scalar execution to a scalar model and RET."""
+import re
 from textwrap import indent
 
 from .compose import Gap, compose
-from . import bitfield_value, flag_value, scalar_value
+from . import bitfield_value, compare_value, flag_value, scalar_value
 from .terminal import emit_exit
 from .typed_spec import BranchCost, exact_scalar, preserve_from, project
+
+
+# Branches that may select one of two scalar paths.
+BRANCHES = ("condBranch", "cbz", "cbnz")
 
 
 def operation(i, row, g, values, *, sp="s.regs.SP_EL0", pc=None, flags="flags"):
@@ -71,17 +76,18 @@ def _read(k, reg, last, inputs):
     return f"by simp (disch := decide +kernel) only [{rules}]"
 
 
-def _live(steps, model, result):
-    # Kill simultaneous outputs before adding their shared inputs.
-    needed = {result}
+def _names(expr):
+    return set(re.findall(r"\b(?:v\d+|x\d*)\b", expr))
+
+
+def _live(model, result):
+    """Keep the bindings that the result mentions. Each name is bound once."""
+    needed = _names(result)
     live = []
-    for step, bindings in reversed(list(zip(steps, model))):
-        if needed & bindings.keys():
-            live.extend(line for dest, line in bindings.items() if dest in needed)
-            needed.difference_update(bindings)
-            needed.update(step.reads)
-            if step.flags_in:
-                needed.add("NZCV")
+    for name, line, expr in reversed(model):
+        if name in needed:
+            live.append(line)
+            needed |= _names(expr)
     return list(reversed(live)), needed
 
 
@@ -103,31 +109,48 @@ def _reduce(program, interface, index, taken):
     selector = None
     inputs = interface.scalar_inputs
     values, last = dict(inputs), {}
-    producer = None
+    producer = before = None
     model, proof = [], []
     for i, step in enumerate(steps[:-1]):
         word, row = step.word, program.rows[step.word]
         if row.tag == "condBranch":
             if producer is None:
                 raise Gap(word, step.tag, "model", "missing incoming NZCV")
-            prefix, needed = _live(steps[:i], model, "NZCV")
             cond = row.fields[-1]
-            selector = prefix + [flag_value.condition(cond, f"f{producer}")], needed
+            prop, test = before.condition(cond)
+            prefix, needed = _live(model, prop)
+            selector = prefix + [f"decide ({prop})"], needed
             fl = _snap(index, words, i) + ".fl"
-            proof.extend([
+            guard = [
                 f"have guard{word} : ∃ fl, {fl} = some fl ∧ condHolds {cond} fl = {taken} := by",
                 f"  refine ⟨{_flags(i)}, rfl, ?_⟩",
                 f"  have incoming : {_flags(i)} = f{producer} := flags{producer}",
                 "  rw [incoming]",
-                "  exact edge",
+                f"  have test : condHolds {cond}#4 f{producer} = decide ({prop}) := {test}",
+                "  exact test.trans edge"]
+        elif row.tag in ("cbz", "cbnz"):
+            sf, reg = row.fields[0], row.fields[-1]
+            if reg not in values:
+                raise Gap(word, step.tag, "model", f"undeclared operands [{reg}]")
+            prop = f"{scalar_value._read(values, reg, sf)} {'=' if row.tag == 'cbz' else '≠'} 0#{64 if sf else 32}"
+            prefix, needed = _live(model, prop)
+            selector = prefix + [f"decide ({prop})"], needed
+            zero = f"cbzIsZero {sf}#1 {reg} {_g(i)}"
+            guard = [
+                f"have guard{word} : {zero if row.tag == 'cbz' else f'(!{zero})'} = {taken} := by",
+                f"  have operand : {_g(i)}[{reg}] = {values[reg]} := {_read(i, reg, last, inputs)}",
+                f"  exact (CompareValue.{row.tag}{'X' if sf else 'W'} _ {reg} (by decide) operand).trans edge"]
+            producer = before = None
+        if row.tag in BRANCHES:
+            proof.extend([
+                *guard,
                 "obtain ⟨u,pathRun,cursor,snap,log⟩ :=",
                 f"  path{index}.body l good det s (fun _ => False) (initial s) guard{word} s start (startSnap s)"])
-        if row.tag in ("nop", "jump", "condBranch"):
+        if row.tag in ("nop", "jump", *BRANCHES):
             if row.tag == "jump":
-                producer = None
+                producer = before = None
             # Keep the visit in the path and leave reaching definitions intact.
             proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := rfl")
-            model.append({})
             continue
         if step.access or not (len(step.writes) == 1 or (not step.writes and step.flags_out)):
             raise Gap(word, step.tag, "model", "expected a register or NZCV result")
@@ -135,6 +158,7 @@ def _reduce(program, interface, index, taken):
                 row.tag in ("addImm", "subImm", "addsImm", "subsImm") and row.fields[2] == 31
                 or row.tag in ("addExtend", "subsExtend") and row.fields[4] == 31):
             raise Gap(word, step.tag, "model", "address depends on an undeclared PC or SP")
+        operands = dict(values)
         missing = step.reads - values.keys()
         if missing:
             raise Gap(word, step.tag, "model", f"undeclared operands {sorted(missing)}")
@@ -149,16 +173,25 @@ def _reduce(program, interface, index, taken):
         if step.flags_in:
             arguments.append(f"have incoming{i} : {raw_flags} = {flags} := flags{producer}")
 
+        # State the condition on the compared values before reading the operands.
+        reading = None
+        if step.flags_in and step.writes:
+            reading = compare_value.use(word, row, values, before)
+            arguments.append(f"have test{i} : condHolds {reading.cond}#4 {flags} = "
+                             f"decide ({reading.prop}) := {reading.proof}")
+
         # Both outputs read the same pre-state, even for ADCS writing a source.
-        bindings = {}
 
         def output(reduce, dest, name, width, target):
             expr, _ = reduce(word, row, _g(i), values, flags=flags)
+            shown = reading.expr if reading and dest != "NZCV" else expr
             raw, lemma = reduce(word, row, _g(i), raw_values, flags=raw_flags)
-            bindings[dest] = f"let {name} : BitVec {width} := {expr}"
-            proof.append(bindings[dest])
-            if len(bindings) == 1:
-                proof.extend(arguments)
+            line = f"let {name} : BitVec {width} := {shown}"
+            proof.append(line)
+            if dest != "NZCV":
+                model.append((name, line, shown))
+            proof.extend(arguments)
+            arguments.clear()
             proof.append(f"have {target} := by")
             start = len(proof)
             if taken is not None:
@@ -181,6 +214,9 @@ def _reduce(program, interface, index, taken):
                 term, _ = reduce(word, row, _g(i), values, flags="fl")
                 proof.append(f"  have hv := h.trans (congrArg (fun fl => {term}) incoming{i})")
             value = "hv" if step.flags_in else "h"
+            if shown != expr:
+                proof.append(f"  have plain : _ = {shown} := hv.trans ({reading.rule.format(test=f'test{i}')})")
+                value = "plain"
             if dest == "NZCV":
                 proof.append(f"  exact {value}")
             else:
@@ -201,15 +237,16 @@ def _reduce(program, interface, index, taken):
                    f"write{i} : {_g(i+1)} = {_g(i)}.setIfInBounds {rd} v{i}")
             values[rd], last[rd] = f"v{i}", i
         else:
-            proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := "
-                         f"Vector.setIfInBounds_eq_of_size_le (i := 31) (by decide)")
+            # A comparison writes the zero register. A conditional one writes no register.
+            kept = ("rfl" if row.tag in ("ccmpImm", "ccmnImm", "ccmpReg") else
+                    "Vector.setIfInBounds_eq_of_size_le (i := 31) (by decide)")
+            proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := {kept}")
         if step.flags_out:
-            producer = i
-        model.append(bindings)
+            producer, before = i, compare_value.producer(word, row, operands, before)
     result = interface.result
     if result not in values:
         raise Gap(len(steps)-1, "ret", "model", "undeclared result register")
-    model, needed = _live(steps[:-1], model, result)
+    model, needed = _live(model, values[result])
     model.append(values[result])
     proof.append(f"have answer : {_g(len(steps)-1)}[{result}] = {values[result]} := "
                  f"{_read(len(steps)-1, result, last, inputs)}")
@@ -254,7 +291,7 @@ def _finish(rows, interface, program, index, proof, agreement, cost):
 
 
 def _definition(name, inputs, needed, model, width="BitVec 64"):
-    binders = " ".join(x if reg in needed else "_" + x for reg, x in inputs.items())
+    binders = " ".join(x if x in needed else "_" + x for x in inputs.values())
     return f"def {name} ({binders} : BitVec 64) : {width} :=\n" + indent("\n".join(model), "  ")
 
 
@@ -285,9 +322,9 @@ def reduction(rows, interface, program):
         definition = _definition("scalarValue", inputs, needed, model)
         cost = None
     else:
-        branches = [i for i, r in enumerate(rows) if r.tag == "condBranch"]
+        branches = [i for i, r in enumerate(rows) if r.tag in BRANCHES]
         if (program.skeleton or len(program.paths) != 2 or len(branches) != 1
-                or any(r.flow != "next" and r.tag not in ("jump", "ret", "condBranch") for r in rows)
+                or any(r.flow != "next" and r.tag not in ("jump", "ret", *BRANCHES) for r in rows)
                 or {i for p in program.paths for i in p.words} != set(range(len(rows)))):
             raise ValueError("expected a straight-line scalar or one conditional branch")
         branch, = branches
@@ -313,7 +350,7 @@ def reduction(rows, interface, program):
         predicate = _definition("branchTaken", inputs, needed, prefix, "Bool")
         regs = " ".join(f"s.regs.gpr[{r}]" for r in inputs)
         cost = BranchCost(predicate, f"if branchTaken {regs} then {arms['true'][1]} else {arms['false'][1]}")
-        definitions.append(_definition("scalarValue", inputs, inputs,
+        definitions.append(_definition("scalarValue", inputs, set(inputs.values()),
                            [f"if branchTaken {args} then onTaken {args} else onFall {args}"]))
         definition = "\n\n".join(definitions)
     return cost, definition + "\n\n" + theorem + indent("\n".join(body), "  ") + "\n"

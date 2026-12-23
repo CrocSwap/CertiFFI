@@ -58,11 +58,10 @@ class ComputedBounds(unittest.TestCase):
             p = end_loop(width=8, count=True, data=data, cursor=cursor, limit=limit)
             self.assertEqual((p.skeleton.comparison, p.skeleton.test), (7, 8))
             plan = analyze(p, Interface(0, 0, 1))
-            self.assertEqual(plan.update("a", "x"), "(if !((x) == 0#64) then (a) else ((a) + 1#64))")
+            self.assertEqual(plan.update("a", "x"), "(if x = 0#64 then a + 1 else a)")
             text = emit(plan)
             self.assertNotIn("Loop.countdown64", text)
-            self.assertNotIn("1#4 flags", text)
-            self.assertIn("have pred6", text)
+            self.assertIn("have test6 : condHolds 0#4", text)
             self.assertIn("FlagValue.select_eq baseRegs pc sp", text)
             self.assertIn("chooseStep v5.g (site img 6)", text)
             self.assertNotIn("FlagValue.select_eq v5.g", text)
@@ -153,7 +152,7 @@ class RegisterCountdown(unittest.TestCase):
                 self.assertEqual(text.count("Loop.countdown64"), 2)
                 self.assertEqual(text.count(f"(!cbzIsZero 1#1 {count} "), 2)
                 self.assertIn("FlagValue.select_eq", text)
-                self.assertIn("then (a) else ((a) + 1#64)", plan.update("a", "x"))
+                self.assertIn("then a + 1 else a", plan.update("a", "x"))
 
     def test_reject_wrong_width_stride_or_condition_register(self):
         for sf, delta, reg in ((0, 1, 1), (1, 2, 1), (1, 1, 4)):

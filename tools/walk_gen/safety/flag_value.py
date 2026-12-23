@@ -5,7 +5,7 @@ from .compose import Gap
 from . import scalar_value as sv
 
 
-_SELECT = {"csel": ("false", "false"), "csinc": ("true", "false"),
+SELECT = {"csel": ("false", "false"), "csinc": ("true", "false"),
            "csinv": ("false", "true"), "csneg": ("true", "true")}
 
 
@@ -31,9 +31,9 @@ def _reduce(i, row, g, values, flags, sp, pc, component):
         expr = f"FlagValue.carry {wide} {sub} {source(rn)} {source(rm)} {flags}"
         eq = f"FlagValue.carry_eq {g} {sub} (AddSubCarry.{ops}) {flags}"
         return f"({expr}).{component}", f"congrArg Prod.{'fst' if component == 1 else 'snd'} ({eq})"
-    if t in _SELECT:
+    if t in SELECT:
         _, rm, cond, rn, _ = f
-        inc, inv = _SELECT[t]
+        inc, inv = SELECT[t]
         return (f"FlagValue.choose {wide} {inc} {inv} {cond}#4 {flags} {source(rn)} {source(rm)}",
                 f"FlagValue.select_eq {g} {pc} {sp} {inc} {inv} (Conditional.{ops}) {flags}")
     raise Gap(i, t, "model", "expected carry or conditional select")
@@ -41,13 +41,6 @@ def _reduce(i, row, g, values, flags, sp, pc, component):
 
 _ARITH = {"addsImm", "subsImm", "addsShift", "subsShift"}
 _PRODUCERS = _ARITH | {"andsImm", "andsShift", "subsExtend"}
-
-
-def condition(cond, flags):
-    """Test the encoded condition, including the inverted encoding of aliases."""
-    if not flags or not isinstance(cond, int) or not 0 <= cond < 16:
-        raise ValueError("expected a 4-bit condition and concrete NZCV")
-    return f"condHolds {cond}#4 {flags}"
 
 
 def operation(i, row, g, values, *, flags, sp="s.regs.SP_EL0", pc=None):
@@ -69,11 +62,32 @@ def _left(v, rn, sf, sp):
     return sv._read(v, rn, sf)
 
 
+def _conditional(i, row, g, values, flags, sp, pc):
+    """Compare under a condition, or install the encoded flags."""
+    t, (sf, rhs, cond, rn, fallback) = row.tag, row.fields
+    if not flags:
+        raise Gap(i, t, "model", "expected concrete NZCV")
+    imm, sub = str(t != "ccmpReg").lower(), str(t != "ccmnImm").lower()
+    ops = f"(Conditional.{t[0].upper() + t[1:]}.operands {sv._fields(row.fields)})"
+    machine = f"compareU {imm} {sub} {ops} (snapRegs {pc} {g} {sp} {flags})"
+
+    def expr(v):
+        right = f"{rhs}#{64 if sf else 32}" if t != "ccmpReg" else sv._read(v, rhs, sf)
+        return (f"(if condHolds {cond}#4 {flags} then FlagValue.arithmetic {sub} "
+                f"{sv._read(v, rn, sf)} {right} else {fallback}#4)")
+
+    sources = [rn] if t != "ccmpReg" else [rn, rhs]
+    return sv._equation(g, machine, expr, values, sources,
+                        f"exact CompareValue.compare_eq {g} {pc} {sp} {imm} {sub} {ops} {flags}")
+
+
 def nzcv(i, row, g, values, *, flags, sp="s.regs.SP_EL0", pc=None):
     """Return the flags before widening a W result or discarding a ZR write."""
     t, f = row.tag, row.fields
     if t in ("adcs", "sbcs"):
         return _reduce(i, row, g, values, flags, sp, pc, 2)
+    if t in ("ccmpImm", "ccmnImm", "ccmpReg"):
+        return _conditional(i, row, g, values, flags, sp, pc or f"(site img {i})")
     if t not in _PRODUCERS:
         raise Gap(i, t, "model", "expected an operation writing NZCV")
     sf = f[0]
@@ -106,10 +120,15 @@ def nzcv(i, row, g, values, *, flags, sp="s.regs.SP_EL0", pc=None):
         machine = f"(extendedValue true (AddSubExtend.Subs.operands {ctor}) {g} {sp}).2"
 
         def expr(v):
-            rhs = f"(AddSubExtend.regValue (AddSubExtend.kind {option}) {shift} {sv._read(v, rm, sf)})"
+            rhs = sv.extension(sv._read(v, rm, sf), sf, option, shift)
             return f"FlagValue.arithmetic true {_left(v, rn, sf, sp)} {rhs}"
 
-        return sv._equation(g, machine, expr, values, [rn, rm])
+        raw = {r: f"{g}[{r}]" for r in (rn, rm)}
+        coded = f"(AddSubExtend.regValue (AddSubExtend.kind {option}) {shift} {sv._read(raw, rm, sf)})"
+        zero = "" if shift else ", BitVec.shiftLeft_zero"
+        proof = (f"change FlagValue.arithmetic true {_left(raw, rn, sf, sp)} {coded} = _; "
+                 f"rw [{sv.extension_rule(sf, option)}{zero}]")
+        return sv._equation(g, machine, expr, values, [rn, rm], proof)
 
     _, kind, rm, amount, rn, _ = f
     if t == "andsShift":

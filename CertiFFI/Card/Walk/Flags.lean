@@ -8,7 +8,8 @@ open IsaWitness.ModelIface.Model
 open CertiFFI.Card.Rules.Release.Export
 set_option autoImplicit false
 
-private theorem nbit32 (r : BitVec 32) :
+/-- The model's N bit at 32 bits is the sign bit. -/
+theorem nbit32 (r : BitVec 32) :
     BitVec.setWidth 1 (BitVec.join1 [BitVec.access r 31]) = BitVec.ofBool r.msb := by
   simp only [BitVec.join1, BitVec.access, BitVec.msb, BitVec.getMsbD]
   rw [getElem!_pos r 31 (by decide)]

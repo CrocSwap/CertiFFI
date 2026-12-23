@@ -128,8 +128,6 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
                "CertiFFI.Card.Entry.CallSafety.LoopFold"]
     if record:
         imports.append("CertiFFI.Card.Entry.CallSafety.LoopCompare")
-    if any(a.length is None and a.result_bits == 32 for a in interfaces.values()):
-        imports.append("CertiFFI.Card.Entry.CallSafety.SignedValue")
     if any(w.index is not None for p in programs.values() for w in p.windows.values()):
         imports.append("CertiFFI.Card.Walk.Uxtx")
     image = module(imports,

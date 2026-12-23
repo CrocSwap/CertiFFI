@@ -201,7 +201,7 @@ class ScalarTest(unittest.TestCase):
     def test_extended_sp(self):
         row, = listing(0x8b22cbe3)
         expr, _ = operation(0, row, "g", {2: "b"}, sp="base")
-        self.assertEqual(expr, "base + (AddSubExtend.regValue (AddSubExtend.kind 6) 2 b)")
+        self.assertEqual(expr, "base + ((BitVec.signExtend 64 (BitVec.setWidth 32 b)) <<< (2 : Nat))")
         with self.assertRaises(ValueError):
             render(0x8b22cbe3, src=2, dst=3)
 
@@ -227,7 +227,7 @@ class ScalarTest(unittest.TestCase):
                        0xd1000400, 0x17fffffe)
         abi = Interface(0, 0)
         cost, proof = reduction(rows, abi, compose(rows, inputs=abi.scalar_inputs))
-        self.assertIn("condHolds 12#4 f0", cost.prelude)
+        self.assertIn("decide ((0#64).toInt < x.toInt)", cost.prelude)
         self.assertEqual(cost.expr, "if branchTaken s.regs.gpr[0] then 5 else 4")
         self.assertEqual(proof.count("Finish.atRet (i := 3)"), 2)
         self.assertIn("cases edge : branchTaken x with", proof)
@@ -243,7 +243,7 @@ class ScalarTest(unittest.TestCase):
                        0xd65f03c0, 0xd65f03c0)
         abi = Interface(0, 0, input_bits=(32,), result_bits=32)
         cost, proof = reduction(rows, abi, compose(rows, inputs=abi.scalar_inputs))
-        self.assertIn("condHolds 1#4 f0", cost.prelude)
+        self.assertIn("decide (x ≠ 0#64)", cost.prelude)
         self.assertIn("then 4 else 5", cost.expr)
         self.assertIn("Finish.atRet (i := 4)", proof)
         self.assertIn("Finish.atRet (i := 5)", proof)

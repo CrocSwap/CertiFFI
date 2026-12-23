@@ -63,7 +63,15 @@ def _field(tag, f, ctor, g, read):
         rule = "unsignedField"
     if tag != "sbfm":
         args += f" {check}"
-    return _wide(sf, term), f"congrArg (BitVec.setWidth 64) (Scalar.{rule} {args})"
+    proof = f"congrArg (BitVec.setWidth 64) (Scalar.{rule} {args})"
+    if tag == "sbfm" and (s == width - 1 or not r):
+        # An arithmetic shift or a sign extension, without the masks of the encoding.
+        name = "signedShift" if s == width - 1 else "signedLow"
+        amount = f"{r} {s} (by decide)" if s == width - 1 else f"{s}"
+        term = (f"BitVec.sshiftRight {source} {r}" if s == width - 1 else
+                f"BitVec.signExtend {width} (BitVec.setWidth {s + 1} {source})")
+        proof = f"({proof}).trans (congrArg (BitVec.setWidth 64) (Scalar.{name} _ _ {amount} (by decide) (by decide)))"
+    return _wide(sf, term), proof
 
 
 def _extract(f, ctor, g, read):
