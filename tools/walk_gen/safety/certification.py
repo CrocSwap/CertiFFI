@@ -13,6 +13,7 @@ def plan(fn, interface):
         return compose(fn.rows, inputs=interface.scalar_inputs)
     # An end pointer remains an address term in the access window.
     inputs = {ptr: "ptr", bound: "limit" if interface.end else "n"}
+    inputs.update({r: f"arg{r}" for r in interface.parameters})
     return compose(fn.rows, inputs=inputs, count_reg=None if interface.end else bound)
 
 

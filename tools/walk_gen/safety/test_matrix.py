@@ -165,6 +165,8 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
                              "X30", "2^55", "Concrete witnesses", "Model: f"):
                 self.assertIn(fragment, text)
             self.assertEqual("readable" in text, abi == "array")
+            self.assertIn("checked operation and access width", text)
+            self.assertNotIn("MATRIX.md", text)
 
     def test_checker_answers(self):
         self.assertEqual(decision('info: noise\n{"model":"f"}\n'), {"model": "f"})

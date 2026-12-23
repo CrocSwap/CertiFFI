@@ -4,6 +4,21 @@
 
 Use Python 3 and the pinned Lean toolchain in the root of a clean CertiFFI checkout. Keep your ELF, author file and output outside the checkout. Set `FROZEN` to the supplied full commit hash and `D` to the absolute path of your input directory.
 
+## Choose a header
+
+Each row shows the arguments and return clause after `certify Demo.symbol`. Use the names of your arguments and the registers from the function. Add `frame 0 keeps abi`, the prefix invariant where shown, and `models NAME`. A matching header lets the checker try the instructions.
+
+| Operation | Arguments and return clause | Prefix invariant |
+| --- | --- | --- |
+| One to eight scalars | `(a : U @ x0) (b : U @ x1) returns x0` or `returns U32 @ x0` | None |
+| Read-only array | `(xs : roArray U @ x0 length x1) returns x0` or use `endAt x1` | `loop xs.prefix p => f p` |
+| Read-only array with word arguments | `(xs : roArray U @ x0 length x1) (v : U @ x2) returns x0` | `loop xs.prefix p => f p v` |
+| Records with selector | `(rows : roArray Row @ x0 length x1) (k : U32 @ x2) returns x0` | Declare Row in the layout |
+| Copy bytes | `(dst : woArray U8 @ x0 length x2) (src : roArray U8 @ x1 length x2) returns ptr dst @ x0 disjoint dst src` | None |
+| Fill bytes | `(dst : woArray U8 @ x0 length x2) (v : U8 @ x1) returns ptr dst @ x0` | None |
+| Add words in place | `(dst : rwArray U32 @ x0 length x2) (src : roArray U32 @ x1 length x2) returns void overlap dst src` | None |
+| Update four words | `(dst : rwArray U32 @ x0 fixed 4) returns void` | None |
+
 ## Try a word sum
 
 Save this file as `Total.lean` for a function whose ELF symbol is `total`. The tool adds the imports. The prefix equation describes the accumulator after the first part of the array has been consumed.
@@ -23,7 +38,7 @@ PYTHONPATH=tools python3 -B -m walk_gen.safety.matrix \
   --out "$D/total-pass1" --pass 1
 ```
 
-Run one command at a time. Each output directory must be new. The runner keeps evidence there and removes its temporary Lean source directory. If an earlier run with the same author file was interrupted, the next run moves the leftover generated sources into `interrupted/` in the new output directory. It refuses to move tracked files, links or unexpected entries.
+Run one command at a time per checkout. If Git rewrites a pinned dependency URL to a canonical local directory, the runner records that local spelling in `mirrors.json` and passes it to Lake with `--packages`. This keeps the Git revision and avoids repeated writes to a shared remote configuration. Each output directory must be new. The runner keeps evidence there and removes its temporary Lean source directory. If an earlier run with the same author file was interrupted, the next run moves the leftover generated sources into `interrupted/` in the new output directory. It refuses to move tracked files, links or unexpected entries.
 
 ## Accepted inputs
 
@@ -38,7 +53,7 @@ Run one command at a time. Each output directory must be new. The runner keeps e
 | Reduction loop | One literal-initialized accumulator. Empty input must return the seed. Each body path reads one element, advances one element and updates the accumulator. The checker needs proofs for the empty, entry, back and exit paths. |
 | Control flow | The checker decodes every word, including unreachable padding. Branch and fallthrough targets stay inside the declared symbol. A trailing NOP after RET can therefore fail. |
 
-A valid header alone does not guarantee that the instructions are supported. Common gaps include a comparison feeding CSET or CSEL, a conditional increment (CINC), a second comparison inside a loop and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. Reached STURB also fails the recorded checks. Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
+A valid header alone does not guarantee that the instructions are supported. Common gaps include a conditional increment (CINC) on unsupported flags, a second comparison inside a loop and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. Reached STURB also fails the recorded checks. Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
 
 ## Read-only arrays of records
 
@@ -134,7 +149,7 @@ Use `def`, `abbrev`, `theorem`, `namespace`, `section`, `end`, `open`, comments,
 
 The checker can accept names with look-alike letters from different scripts. For example, Cyrillic `а` (U+0430) and Latin `a` (U+0061) can look identical. Check names carefully when reviewing a model. Using ASCII names helps avoid this ambiguity.
 
-Definitions use ordinary terms such as application, `fun`, `let`, `match`, `if` and the usual operators. Local instances (`letI`, `haveI`, instance binders), `@`, named arguments and `do` are refused. After Lean has read the model, the checker also looks up every instance in it again, without your file. It must find the same one, so `+` and `2` keep their usual meaning.
+Definitions can use `∃ x : T, P x` in propositions. The same checks apply inside the binder type and body. Definitions use ordinary terms such as application, `fun`, `let`, `match`, `if` and the usual operators. Local instances (`letI`, `haveI`, instance binders), `@`, named arguments and `do` are refused. After Lean has read the model, the checker also looks up every instance in it again, without your file. It must find the same one, so `+` and `2` keep their usual meaning.
 
 The model must be a definition in your file. It cannot use anything generated from the program, such as `Demo.bump.scalarValue`, since the claim would then only say that the code computes what it computes. Pass-2 proofs may mention those names. They follow the same rules as the rest of the file, so they cannot use `set_option ... in`, attributes or `structure`.
 
@@ -170,6 +185,20 @@ certify Demo.first (x : U32 @ x0) (y : BitVec 8 @ x1) returns U32 @ x0 frame 0 k
 ```
 
 The model sees only the declared low bits. The value proof must work for every choice of upper input bits, even on an unused argument. For example, passing X0 through unchanged cannot establish that an 8-bit input was zero-extended to 32 bits. The result form `returns U32 @ x0` constrains the low 32 bits of X0. Use `returns x0` for all 64 bits. Both forms preserve X18 through X30, SP and the memory view. A word result can give a stronger guarantee when the function writes only the result register.
+
+### Count matching words
+
+Put the array first in the header and the model. Follow it with one or more 64-bit word arguments. The pointer, length and scalar registers must be distinct and in X0 through X7. This form requires a full traversal and the code must leave each scalar argument register unchanged. The proof checks every possible argument value.
+
+```lean
+abbrev U := BitVec 64
+layout Demo from image using AAPCS64
+def occurrences (xs : List U) (v : U) : U := BitVec.ofNat 64 (xs.count v)
+certify Demo.frequency (xs : roArray U @ x0 length x1) (v : U @ x2)
+  returns x0 frame 0 keeps abi
+  loop xs.prefix p => occurrences p v
+  models occurrences
+```
 
 ### Bytes
 
@@ -263,6 +292,12 @@ The equality behind the last step is `(x + 15) &&& 18446744073709551600 = BitVec
 For a scalar result, the declared bits of the result register hold the model's value. A `ptr` result returns the original destination pointer. A `void` result places no model value in a register.
 
 The run preserves SP, X18 through X30 and every other promised register. It reads data only inside the declared arrays. Without a written array it leaves readable user memory unchanged. With one, the destination holds your model's output, every other byte is unchanged and there is no other write. The array guarantee covers every length that meets the assumptions.
+
+The pass message names three conditions on the loaded code.
+
+- A **matching access plan** gives the checked operation and access width at each instruction address.
+- **Safe** means instruction addresses are in the allowed region, differ from the return address and end at or below 2^55, with code bytes protected from writes including through tagged addresses.
+- **CodeDet** means each instruction address has only one possible instruction word.
 
 **What it assumes.** Your caller and system must provide these. The checker does not test them for you.
 

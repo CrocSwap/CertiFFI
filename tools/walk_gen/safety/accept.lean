@@ -117,14 +117,19 @@ def notation? : Name → Bool
   | _ => false
 
 /-- Read a definition. Proofs inside it, as in `by omega`, follow the rules for proofs. -/
-partial def plain (stx : Syntax) : M Unit := do
+partial def plain (stx : Syntax) (inExists : Bool := false) : M Unit := do
   let kind := stx.getKind
   if [``Term.byTactic, ``Termination.terminationBy, ``Termination.decreasingBy].contains kind ||
       !(stx matches .node ..) then inner stx
   else
-    unless forms.contains kind || notation? kind do
+    -- The explicit binder grammar is shared with other notation. Admit it
+    -- only below ∃ and recursively check each binder type and the body.
+    let binder := inExists && [``Lean.explicitBinders, ``Lean.unbracketedExplicitBinders,
+                                ``Lean.bracketedExplicitBinders].contains kind
+    unless forms.contains kind || notation? kind || binder do
       refuse stx s!"'{(stx.getHead?.map (·.getAtomVal)).getD ""}' is not supported in a definition ({kind})"
-    for arg in stx.getArgs do plain arg
+    let passBinder := kind == ``«term∃_,_» || binder || (inExists && kind == nullKind)
+    for arg in stx.getArgs do plain arg passBinder
 
 def current : M Scope := return (← get).scopes.headD {}
 

@@ -203,6 +203,15 @@ class AcceptTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "line 3: does not parse"):
             self.read(scoped)
 
+    def test_existential_binders(self):
+        for prop in ("∃ x : U, x = 0", "∃ (x : U) (y : U), x = y"):
+            self.assertEqual(self.read(HEAD + f"def ok : Prop := {prop}\n" + ONE + cert("plusOne")),
+                             "plusOne")
+        for prop in ("∃ x : U, letI : OfNat U 2 := ⟨1#64⟩; x = 2",
+                     "∃ x : (letI : OfNat U 2 := ⟨1#64⟩; U), x = 2"):
+            with self.assertRaisesRegex(ValueError, "not supported in a def"):
+                self.read(HEAD + f"def bad : Prop := {prop}\n" + ONE + cert("plusOne"))
+
     def test_definitions_use_a_positive_list(self):
         for body in ("letI : OfNat U 2 := ⟨1#64⟩\n  x + 2", "haveI : OfNat U 2 := ⟨1#64⟩\n  x + 2",
                      "x + @OfNat.ofNat U 2 ⟨1#64⟩", "x + OfNat.ofNat (self := ⟨1#64⟩) 2",

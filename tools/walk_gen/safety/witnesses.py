@@ -98,6 +98,8 @@ def _inputs(pc, abi, data):
     for reg, raw, _ in assignments:
         regs = f"({regs}.setIfInBounds {reg} {raw})"
     if array:
+        for i, r in enumerate(abi.parameters):
+            regs = f"({regs}.setIfInBounds {r} {7+i})"
         bound = f"({data} + {abi.width} * n)" if abi.end else "n"
         regs = f"({regs}.setIfInBounds {abi.length} (BitVec.ofNat 64 {bound}))"
     binder, arg = (" (n : Nat)", " n") if array else ("", "")
@@ -139,10 +141,11 @@ def _run(cert, kind, abi, branched=False):
         scope = "(fun _ => False)"
     else:
         n, arg = (0, "[]") if kind == "empty" else (1, "[7]")
-        domain, cost = f"List (BitVec {8 * abi.width}) → BitVec 64", f"(costFor {arg})"
+        domain, cost = abi.array_type, f"(costFor {arg})"
         state, entry = f"(start {n})", f"(entered {n})"
         grant, xs = f"{kind}Input ", f" {arg}"
         scope = f"(dataScope {state} {arg})"
+        arg += "".join(f" {7+i}" for i, _ in enumerate(abi.parameters))
     return f"""namespace {kind}Case
 
 def Result {{model : {domain}}} (_ : Spec image abi model) : Prop :=

@@ -76,6 +76,9 @@ def declared_shape(abi):
     elif isinstance(abi, write_spec.Fixed32):
         args = [["Arg.rw", 32, abi.target, ["Bound.fixed", 4]]]
         result, relation = ["Result.void"], ["Relation.single"]
+    elif abi.parameters:
+        return ["WordArrayShape.mk", abi.input, abi.length,
+                ["list", "Nat", *abi.parameters], abi.result, abi.frame]
     elif abi.extra_inputs:
         return ["MultiShape.mk", ["list", "Nat", *abi.inputs], abi.result, abi.frame]
     else:
@@ -129,6 +132,8 @@ def author(text, ns, attempt):
         match = re.search(r"\bmodels\s+([A-Za-z_][A-Za-z_0-9.]*)$", masked)
         require(match, "pass 1 ends at models NAME without by")
         rules = match[1] + ", List.foldl_append, BitVec.xor_comm, BitVec.add_comm, BitVec.mul_comm"
+        if kind is None and interfaces[name].parameters:
+            rules += ", List.count_append, List.count_cons, BitVec.ofNat_add"
         if kind == "overlap":
             store = "CertiFFI.Card.Entry.CallSafety.StoreLoop"
             rules += f", {store}.forward32, {store}.update32, {store}.load32"
@@ -149,6 +154,8 @@ def author(text, ns, attempt):
         # Failed grind reports a contradiction goal. Backtrack so the author
         # sees the simplified value equality instead. Lean still checks closure.
         finish = "" if arr else " <;> first | rfl | grind only | skip"
+        if kind is None and interfaces[name].parameters:
+            finish = " <;> first | (split <;> simp_all) | skip"
         if kind == "record":
             # Compare steps pointwise. Unfold both sets of projections before
             # orienting commutative products, so field names cannot affect order.
@@ -261,11 +268,13 @@ def summary(report):
                 "and X30 set to a return "
                 "address below 2^55, there is a run to that address with the model result, "
                 "promised register preservation, step count and recorded accesses.\n"
+                "A matching access plan gives the checked operation and access width at each instruction address.\n"
                 "Safe requires code in the allowed region, separate from the return target, "
-                "ending at or below 2^55 and protected from writes including tagged aliases. "
-                "CodeDet requires a unique instruction at each code address." + grant +
-                f"\nConcrete witnesses checked for {example}."
-                "\nRead \"What a pass means and assumes\" in docs/MATRIX.md.")
+                "ending at or below 2^55 and protected from writes including tagged aliases.\n"
+                "CodeDet requires a unique instruction at each code address.\n"
+                "Entry assumes an uninterrupted EL0 direct call with ordinary mapped memory and "
+                "a return address below 2^55." + grant +
+                f"\nConcrete witnesses checked for {example}.")
     if status == "command_failed":
         if stage == "Author":
             if report.get("value_goals"):
@@ -312,6 +321,44 @@ def record_command(out, key, args, report):
     return text
 
 
+def local_mirrors(out, report, root=Path(".")):
+    """Avoid rewriting an already pinned Git remote expanded by url.*.insteadOf.
+
+    Lake compares the manifest URL to 'git remote get-url' before checking HEAD.
+    Override only that spelling, keeping Git materialization and the exact pin.
+    """
+    manifest = json.loads((root / "lake-manifest.json").read_text())
+    packages = root / manifest.get("packagesDir", ".lake/packages")
+    entries = []
+    for entry in manifest["packages"]:
+        if entry["type"] != "git":
+            continue
+        repo = packages / entry["name"]
+        if not (repo / ".git").exists():
+            continue
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(repo), *args],
+                                           stderr=subprocess.DEVNULL, text=True).strip()
+        try:
+            if git("config", "--get", "remote.origin.url") != entry["url"]:
+                continue
+            url = git("remote", "get-url", "origin")
+            path = Path(url)
+            if (url == entry["url"] or not path.is_absolute() or not path.is_dir()
+                    or str(path.resolve()) != url or git("rev-parse", "HEAD") != entry["rev"]):
+                continue
+        except subprocess.CalledProcessError:
+            continue
+        entries.append(dict(entry, url=url))
+    if not entries:
+        return ["lake"]
+    target = out / "mirrors.json"
+    write_json(target, {"schemaVersion": manifest["version"], "packages": entries})
+    report["mirrors"] = digest(target)
+    return ["lake", "--packages=" + str(target)]
+
+
 def run_case(elf, source_file, attempt, out, ns, gen, result):
     try:
         text = source_file.read_bytes().decode("utf-8")
@@ -331,11 +378,11 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
 
         def build(module):
             result["stage"] = module
-            record_command(out, module, ["lake", "build", ns+"."+module], result)
+            record_command(out, module, [*lake, "build", ns+"."+module], result)
 
         def ask(key, *args):
             """Run the checker as a program. It never elaborates the author's file."""
-            command = ["lake", "env", "lean", "-j1", "--run", str(ACCEPT), *args]
+            command = [*lake, "env", "lean", "-j1", "--run", str(ACCEPT), *args]
             try:
                 log = record_command(out, key, command, result)
             except RuntimeError:
@@ -356,11 +403,12 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         result["stage"] = "toolchain"
         for tool in ("lake", "lean"):
             record_command(out, tool, [tool, "--version"], result)
+        lake = local_mirrors(out, result)
         # The parser needs only the small module that declares layout and certify.
         result["stage"] = "author syntax"
         start = str(offset(source, text))
         rendered = str((out / "Author.lean").resolve())
-        record_command(out, "Certify", ["lake", "build", CERTIFY], result)
+        record_command(out, "Certify", [*lake, "build", CERTIFY], result)
         reading = ask("syntax", "syntax", rendered, start, CERTIFY)
         check_reading(text, reading)
         for module in ("Gen.Paths", "Gen.Image"):
@@ -378,6 +426,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         shape = json.dumps(declared_shape(interfaces[name]))
         accepted = ask("acceptance", "accept", ns, layout, name, reading["model"], shape,
                        *(k+"Case" for k in kinds))
+        if "mirrors" in result:
+            require(digest(out / "mirrors.json") == result["mirrors"], "local mirror options changed")
         require(accepted["model"] == reading["model"], "unexpected model")
         theorems = {f"{layout}.{name}.certified",
                     *(f"{ns}.Concrete.{name}.{k}Case.witnessed" for k in kinds)}

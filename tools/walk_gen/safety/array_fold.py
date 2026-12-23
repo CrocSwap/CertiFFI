@@ -42,6 +42,7 @@ class View:
     selector: int | None = None
     tag: int | None = None
     index_origin: int = 0
+    parameters: tuple[int, ...] = ()
 
     @property
     def record(self):
@@ -164,6 +165,9 @@ def _propagate(p, path, start, view, comparisons):
                   "expected a loaded field and declared selector")
             flags = value
         elif t == "subsShift" and f[:2] == (1, 0) and f[3] == 0 and f[-1] == 31:
+            if view.parameters and all(isinstance(g.get(r), Value) for r in (f[4], f[2])):
+                flags = loop_condition.RegisterTest(i, f"({g[f[4]].expr})", f"({g[f[2]].expr})")
+                continue
             pair = {g.get(f[4]), g.get(f[2])}
             expected = ({"pointer", "limit"} if path.kind in ("enter", "skip") else
                         {"advanced", "limit"} if p.skeleton.kind == "pointer-end" else
@@ -227,7 +231,7 @@ def _propagate(p, path, start, view, comparisons):
             flags = loop_condition.ImmediateTest(i, f"({x.expr})", f[3] << (12*f[4]))
         elif t in ("csel", "csinc"):
             sf, rm, cond, rn, rd = f
-            _need(p, i, sf and cond in (0, 1) and isinstance(flags, loop_condition.ImmediateTest)
+            _need(p, i, sf and cond in (0, 1) and isinstance(flags, (loop_condition.ImmediateTest, loop_condition.RegisterTest))
                   and flags.word == loop_condition.producer(p.rows, path, i),
                   "unsupported select condition or missing comparison")
             operands = [Value("0#64") if reg == 31 else g.get(reg) for reg in (rn, rm)]
@@ -332,7 +336,12 @@ def analyze(program, interface):
     _need(p, sk.head, sk.step == expected.get(sk.kind), "unknown loop advance")
     _need(p, sk.guard, not end or sk.kind == "pointer-end", "expected a pointer end test")
     initial = {a.input: "pointer", a.length: "limit" if end else "length"}
-    view = View(stride)
+    parameters = () if records else a.parameters
+    _need(p, sk.head, not parameters or not sk.early and set(parameters).isdisjoint(p.writes),
+          "word parameters require a full traversal and unchanged scalar registers")
+    view = View(stride, parameters=parameters)
+    args = {r: Value(f"s.regs.gpr[{r}]") for r in parameters}
+    initial.update(args)
     if records:
         _need(p, sk.head, len(bias) == 1 and min(bias) >= 0
               and (sk.kind != "pointer-end" or min(bias) == 0)
@@ -374,7 +383,7 @@ def analyze(program, interface):
     _need(p, sk.guard, (0 if empty_count else skip.get(a.result)) == literal,
           f"could not establish that X{a.result} equals the {expected} fold seed on the empty path",
           path=entries["skip"])
-    incoming = {cursor: "cursor", acc: ACC}
+    incoming = {cursor: "cursor", acc: ACC, **args}
     if records:
         incoming[a.selector] = "key"
     if sk.kind == "countdown":
@@ -642,7 +651,7 @@ def _edge(plan, path, guard):
     cmp = None
     if body:
         counter = "⟨hindex,hcount⟩" if sk.kind == "count-up" else "hcount"
-        key = "hkey," if plan.view.record else ""
+        key = "hkey," if plan.view.record else "".join(f"harg{r}," for r in plan.view.parameters)
         lines = [f"rintro u start ⟨g,snap,kept,hacc,{key}{counter},hptr⟩",
                  "have hi : i < xs.length := by omega",
                  "let d := xs[i]",
@@ -751,7 +760,7 @@ def _edge(plan, path, guard):
             k = loop_condition.producer(p.rows, path, j)
             pos = path.words.index(k)
             source = f"v{path.words[pos-1]}" if pos else "t"
-            lines.append(loop_condition.select_step(r, j, prev, nxt, k, source, p.rows[k].fields))
+            lines.append(loop_condition.select_step(r, j, prev, nxt, k, source, p.rows[k]))
         else:
             lines.append(_update(r, j, prev, nxt, data, decrement=_decrements(p, r)))
         names.append(f"eq{j}")
@@ -769,7 +778,7 @@ def _edge(plan, path, guard):
     reg = a.result if path.returns else acc
     value = plan.values[kind, guard].apply("acc", "d") if body else f"{plan.seed}#64"
     lines.append(f"have value : {prev}.g[{reg}] = {value} := by")
-    facts = ["hacc"] if body else []
+    facts = ["hacc", *(f"harg{r}" for r in plan.view.parameters)] if body else []
     if kind == "skip" and plan.empty_count:
         lines += [f"  have emptyCount : s.regs.gpr[{a.length}] = 0#64 := by",
                   "    apply BitVec.eq_of_toNat_eq", "    rw [inp.len, edge]", "    rfl"]
@@ -792,11 +801,13 @@ def _edge(plan, path, guard):
                                    snap="result", log="log", saved="saved 30 (by decide) (by decide)",
                                    post=post, cost="rfl"))
     else:
-        more = "?_," if plan.view.record else ""
+        more = "?_," if plan.view.record else "?_," * len(plan.view.parameters)
         lines += [f"refine ⟨v,pathRun,stop,⟨{prev}.g,{weak},saved,value,{more}?_,?_⟩,log⟩"]
         simp = ", ".join(names)
         if plan.view.record:
             lines.append(f"· simpa [{simp}] using hkey" if body else f"· simp [{simp}]")
+        for r in plan.view.parameters:
+            lines.append(f"· simpa [{simp}] using harg{r}" if body else f"· simp [{simp}]")
         lines += _control(plan, body, simp)
         if plan.indexed:
             lines.append(f"· simpa [{simp}] using hptr" if body else f"· simp [{simp}]")
@@ -861,7 +872,8 @@ def emit(plan):
     length = "_n" if p.skeleton.kind == "count-up" else "n"
     domain, ty = plan.view.domain, plan.view.element_type
     hit = plan.view.predicate() if plan.early else f"(fun _ : {ty} => false)"
-    selector = extra = bias = ""
+    selector = "".join(f"g[{r}] = s.regs.gpr[{r}] ∧ " for r in plan.view.parameters)
+    extra = bias = ""
     image = "Image"
     if plan.view.record:
         selector = f"g[{a.selector}] = s.regs.gpr[{a.selector}] ∧ "
@@ -918,6 +930,29 @@ def model (xs : List Record) (key : BitVec 32) := xs.foldl (update key) {plan.se
     simp only [inv, model, List.foldl_append, List.foldl_cons, List.foldl_nil, update]"""
         model = "inv"
         equations = "(fun p a _ => step p a) (fun _ _ => rfl)"
+    elif plan.view.parameters:
+        regs = plan.view.parameters
+        names = " ".join(f"v{r}" for r in regs)
+        values = " ".join(f"s.regs.gpr[{r}]" for r in regs)
+        binders = f"({names} : BitVec 64)"
+        inv_type = "BitVec 64 → " * len(regs) + f"{domain} → BitVec 64"
+        rhs = plan.update(f"(prefixInv {names} p)", "a")
+        for r in regs:
+            rhs = rhs.replace(f"s.regs.gpr[{r}]", f"v{r}")
+        title = f"""theorem prove (img : Image) (shape : {a.shape}) (f : {a.array_type})
+    (fit : shape = abi) (prefixInv : {inv_type})
+    (initialEq : ∀ {binders}, {plan.seed} = prefixInv {names} [])
+    (advance : ∀ {binders} p (a : {ty}), ({rhs}) = prefixInv {names} (p ++ [a]))
+    (finish : ∀ {binders} p, prefixInv {names} p = f p {names}) :
+    Spec img shape f := by
+  refine ⟨fit, ?_⟩
+  intro plan E s xs l good det start inp low lr
+  let inv := prefixInv {values}
+  let result := fun ys => f ys {values}
+  have init := initialEq {values}
+  have step := advance {values}
+  have exitEq := finish {values}"""
+        model = "result"
     else:
         title = f"""theorem prove (img : Image) (shape : {a.shape}) (f : {domain} → BitVec 64)
     (fit : shape = abi) (inv : {domain} → BitVec 64) (init : {plan.seed} = inv [])

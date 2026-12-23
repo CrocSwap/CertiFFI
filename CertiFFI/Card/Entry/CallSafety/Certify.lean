@@ -18,6 +18,14 @@ structure BoundShape (endAt : Bool) where
   frame : Nat
   deriving DecidableEq, Repr
 
+structure WordArrayShape where
+  input : Nat
+  length : Nat
+  parameters : List Nat
+  result : Nat
+  frame : Nat
+  deriving DecidableEq, Repr
+
 structure MultiShape where
   inputs : List Nat
   result : Nat
@@ -160,6 +168,37 @@ scoped macro "certify" fn:ident "(" xs:ident ":" &"roArray" ty:term:max bits:(nu
       refine $prove $img $desc $model rfl (fun $p => $inv) ?_ ?_ ?_
       all_goals intros
       ($proof:tacticSeq))
+
+scoped syntax "certify" ident "(" ident ":" &"roArray" term:max (num)? "@"
+  ident &"length" ident ")" ("(" ident ":" term:max (num)? "@" ident ")")+
+  &"returns" ident &"frame" num &"keeps" &"abi"
+  &"loop" ident ident "=>" term "models" ident "by" tacticSeq : command
+
+macro_rules
+  | `(command| certify $fn:ident ($xs:ident : roArray $ty:term $[$bits:num]? @
+      $input:ident length $len:ident) $[($vs:ident : $tys:term $[$widths:num]? @ $rs:ident)]*
+      returns $result:ident frame $frame:num keeps abi loop $view:ident $p:ident => $inv:term
+      models $model:ident by $proof:tacticSeq) => do
+    unless view.getId == xs.getId ++ `prefix do
+      Macro.throwErrorAt view "expected the consumed prefix of the array argument"
+    let (img,spec,prove,out) ← kit fn
+    let a ← registerNumber input
+    let l ← registerNumber len
+    let b ← registerNumber result
+    let regs ← rs.mapM registerNumber
+    let ids := (#[a,l] ++ regs).toList.map fun x => x.raw.isNatLit?.getD 31
+    unless ids.all (· < 8) && ids.eraseDups.length == ids.length do
+      Macro.throwErrorAt fn "expected distinct pointer, length and scalar registers in x0 through x7"
+    let mut tail ← `(term| Word)
+    for t in tys.reverse, w in widths.reverse do
+      let v ← elementType t w
+      tail ← `(term| $v → $tail)
+    let elem ← elementType ty bits
+    let desc ← `(term| (⟨$a,$l,[$regs,*],$b,$frame⟩ : WordArrayShape))
+    `(command| theorem $out : $spec $img $desc ($model : List $elem → $tail) := by
+        refine $prove $img $desc $model rfl (fun $vs:ident* $p => $inv) ?_ ?_ ?_
+        all_goals intros
+        ($proof:tacticSeq))
 
 private def arrayRegisters (target src len : Ident) (frame : TSyntax `num) :
     MacroM (TSyntax `num × TSyntax `num × TSyntax `num) := do

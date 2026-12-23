@@ -70,7 +70,8 @@ def _roles(source, pattern, bits):
     require(m and m["symbol"] == names[0], "expected a counted output and matching return clause")
     require(m["arg"] != m["dst"], "duplicate argument name")
     require(_bits(m["elem"], array=True) == bits and _bits(m["ty"], array=bool(m["view"])) == bits,
-            f"expected {bits}-bit arguments")
+            f"array element width clause requires {bits}-bit arguments, "
+            f"such as {('rwArray U32 and roArray U32' if bits == 32 else 'woArray U8 and U8 or roArray U8')}")
     regs = tuple(int(m[k][1:]) for k in ("target", "input", "count"))
     require(len(set(regs)) == 3 and max(regs) < 8, "expected three distinct registers in X0 through X7")
     return layout, m, regs
