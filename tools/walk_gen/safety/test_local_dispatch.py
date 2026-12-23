@@ -34,3 +34,16 @@ class LocalDispatchTests(unittest.TestCase):
         self.assertFalse(local_dispatch.matches(rows))
         with self.assertRaises(Gap):
             local_dispatch.plan(rows, header())
+
+    def test_linked_reduction(self):
+        from dataclasses import replace
+        rows, _ = program(*loop(), MASK, LOAD)
+        p = local_dispatch.plan(rows, header())
+        source = local_dispatch.reduction(rows, header(), p)
+        for part in ("(img : Image)", "path2.finish", "Versions.Effect",
+                     "stackScope s", "def scalarValue", "theorem prove"):
+            self.assertIn(part, source)
+        self.assertNotIn("def stackScope", source)
+        self.assertNotIn("img : BitVec 64", source)
+        with self.assertRaisesRegex(Gap, "stale"):
+            local_dispatch.reduction(rows, header(), replace(p, paths=()))

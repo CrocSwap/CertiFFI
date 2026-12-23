@@ -28,10 +28,18 @@ def run_proof(rows, image_type):
     if not matches(rows):
         raise Unsupported("expected the two-slot indexed stack regression")
     _, mask = logical_immediate(rows[6], "(path2.after5 img t).g", {0: "x"})
-    return _RUN.replace("MASK_EQ", mask).replace("(img : BitVec 64)", f"(img : {image_type})")
+    return (_HELPERS + _EXECUTE + JOIN + _RETURN).replace(
+        "MASK_EQ", mask).replace("(img : BitVec 64)", f"(img : {image_type})")
 
 
-_RUN = """
+def linked_helpers(rows):
+    if not matches(rows):
+        raise Unsupported("expected the two-slot indexed stack regression")
+    _, mask = logical_immediate(rows[6], "(path2.after5 img t).g", {0: "x"})
+    return _HELPERS.replace("MASK_EQ", mask).replace("(img : BitVec 64)", "(img : Image)")
+
+
+_HELPERS = """
 abbrev ptr (t : StateSnap) := baseOf t.g t.sp 31 + regOffsetG 2 3 3 t.g
 
 theorem ptrEq (t : StateSnap) :
@@ -100,7 +108,7 @@ theorem lookup {s : State} {sp x : BitVec 64} {P : BitVec 64 → Prop}
   exact ⟨facts.1, facts.2, alignedBase grant⟩
 """
 
-_RUN += """
+_HELPERS += """
 theorem resultWord (img : BitVec 64) (w : StateSnap) (v : BitVec 64) :
     (path2.out img w v).g[0] = v := by
   simp only [path2.out, path2.after8, path2.after7, Vector.getElem_setIfInBounds_self]
@@ -147,7 +155,9 @@ theorem outsideStore {P : BitVec 64 → Prop} (img : BitVec 64) (t : StateSnap)
       (IsaWitness.Forms.Impl.LdstKit.storeData 64 1 (KitL1.onGpr t.g))).extractLsb' (8*j) 8)
     q away
 
-def OutsideFrame (P : BitVec 64 → Prop) (s dst : State) : Prop :=
+"""
+
+_EXECUTE = """def OutsideFrame (P : BitVec 64 → Prop) (s dst : State) : Prop :=
   ∀ q, KitMem.Untagged q → ¬ P q →
     Translate.el0ReadByte? (seeReset dst) q = Translate.el0ReadByte? (seeReset s) q
 
@@ -162,7 +172,9 @@ theorem execute (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
       dst.regs._PC = E.ret ∧ dst.regs.gpr[0] = s.regs.gpr[1] ∧
       dst.regs.SP_EL0 = s.regs.SP_EL0 ∧ OutsideFrame P s dst ∧
       ∀ j : Nat, 18 ≤ j → ∀ h : j < 31, dst.regs.gpr[j] = s.regs.gpr[j] := by
-  obtain ⟨u,r0,c0,b0,h0⟩ := path0.body l good det s P a s cur snap
+"""
+
+JOIN = """  obtain ⟨u,r0,c0,b0,h0⟩ := path0.body l good det s P a s cur snap
   have bot : (path0.out img a).sp = base a.sp 16 := by
     dsimp only [path0.out,path0.after1,path0.after0]
     rw [base,Saved.addr,BitVec.ofInt_neg,BitVec.ofInt_natCast,BitVec.add_neg_eq_sub]
@@ -198,7 +210,9 @@ theorem execute (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
   intro dst done
   have restore : z.sp = a.sp := restoreSP img w a.g[1] a.sp bot1
   have result : z.g[0] = a.g[1] := resultWord img w a.g[1]
-  have outside : OutsideFrame P s dst := by
+"""
+
+_RETURN = """  have outside : OutsideFrame P s dst := by
     intro q hq out
     rw [done.2.2.2.2 q hq, snap.2.2.2.2 q hq]
     change (path1.out img w).V q = a.V q
@@ -207,7 +221,7 @@ theorem execute (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
   exact ⟨result.trans (by rw [snap.2.1]), restore.trans snap.2.2.1.symm, outside, preserved⟩
 """
 
-_RUN += """
+_RETURN += """
 def stackScope (s : State) (q : BitVec 64) : Prop :=
   KitMem.InFootX (s.regs.SP_EL0 - BitVec.ofNat 64 16) 16 q
 
