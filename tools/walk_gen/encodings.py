@@ -54,6 +54,7 @@ RULES = (
     ("strhU", 0x79000000, SMALL),
     ("ldrbU", 0x39400000, SMALL),
     ("strbU", 0x39000000, SMALL),
+    ("ldrhPost", 0x78400400, INDEX),
     ("ldrbPost", 0x38400400, INDEX),
     ("strbPost", 0x38000400, INDEX),
     ("ldrReg", 0xB8600800, INDEXED),
@@ -149,15 +150,17 @@ def decode(symbol, i, word, encodings=ENCODINGS, allow_dit_sys=False):
         require(ok_tpidr or ok_dit, f"unsupported system register at {where}")
     if tag in ("msr", "msrImm", "sb"):
         require(allow_dit_sys, f"system/envelope form {tag} disallowed at {where}")
+    if tag == "bicsShift":
+        require(fields[0] or fields[3] < 32, f"reserved W shift at {where}")
     if tag == "rev":
         # A64 REV: sf == opcLow (sf=0,opcLow=0 -> REV32-width W; sf=1,opcLow=1 -> REV64 X).
         require(fields[0] == fields[1], f"non-REV encoding (sf!=opcLow) at {where}")
     if tag in INDEXED_TRANSFERS:
         # UXTW, LSL, SXTW, SXTX. Byte transfers have shift zero for either S bit.
         require(fields[-4] & 2 != 0, f"reserved register offset at {where}")
-    if tag in ("addExtend", "subsExtend"):
+    if tag in ("addExtend", "addsExtend", "subsExtend"):
         require(fields[3] <= 4, f"reserved extended shift at {where}")
-    if tag in ("ldrbPost", "strbPost"):
+    if tag in ("ldrbPost", "ldrhPost", "strbPost"):
         # The writeback must not target the transfer register.
         require(fields[1] != fields[2] or fields[1] == 31,
                 f"writeback overlap at {where}")

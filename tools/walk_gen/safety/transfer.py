@@ -84,7 +84,7 @@ def memory(row):
         width = 4 << sf
         disp = signed(imm, 7)*width
         lanes = (rt, rt2)
-    elif t in ("ldrbU", "strbU", "ldrhU", "strhU", "ldrbPost", "strbPost"):
+    elif t in ("ldrbU", "strbU", "ldrhU", "strhU", "ldrbPost", "ldrhPost", "strbPost"):
         imm, rn, rt = f
         width = 2 if t[3] == "h" else 1
         disp = signed(imm, 9) if t.endswith("Post") else imm*width

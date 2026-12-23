@@ -40,7 +40,7 @@ def _reduce(i, row, g, values, flags, sp, pc, component):
 
 
 _ARITH = {"addsImm", "subsImm", "addsShift", "subsShift"}
-_PRODUCERS = _ARITH | {"andsImm", "andsShift", "subsExtend"}
+_PRODUCERS = _ARITH | {"andsImm", "andsShift", "bicsShift", "addsExtend", "subsExtend"}
 
 
 def condition(cond, flags):
@@ -54,11 +54,11 @@ def operation(i, row, g, values, *, flags, sp="s.regs.SP_EL0", pc=None):
     """Reduce the destination register using the same operands as nzcv."""
     if row.tag in _ARITH:
         return sv.arithmetic(row, g, values, pc or f"(site img {i})", sp)
-    if row.tag == "subsExtend":
+    if row.tag in ("subsExtend", "addsExtend"):
         return sv.extended(row, g, values, sp)
     if row.tag == "andsImm":
         return sv.logical_immediate(row, g, values)
-    if row.tag == "andsShift":
+    if row.tag in ("andsShift", "bicsShift"):
         return sv.logical_shift(row, g, values)
     return _reduce(i, row, g, values, flags, sp, pc, 1)
 
@@ -101,27 +101,31 @@ def nzcv(i, row, g, values, *, flags, sp="s.regs.SP_EL0", pc=None):
             return f"FlagValue.arithmetic {sub} {_left(v, rn, sf, sp)} {imm << (12*sh)}#{width}"
 
         return sv._equation(g, machine, expr, values, [rn])
-    if t == "subsExtend":
+    if t in ("subsExtend", "addsExtend"):
         _, rm, option, shift, rn, _ = f
-        machine = f"(extendedValue true (AddSubExtend.Subs.operands {ctor}) {g} {sp}).2"
+        form = "Adds" if t == "addsExtend" else "Subs"
+        machine = f"(extendedValue {sub} (AddSubExtend.{form}.operands {ctor}) {g} {sp}).2"
 
         def expr(v):
             rhs = f"(AddSubExtend.regValue (AddSubExtend.kind {option}) {shift} {sv._read(v, rm, sf)})"
-            return f"FlagValue.arithmetic true {_left(v, rn, sf, sp)} {rhs}"
+            return f"FlagValue.arithmetic {sub} {_left(v, rn, sf, sp)} {rhs}"
 
         return sv._equation(g, machine, expr, values, [rn, rm])
 
     _, kind, rm, amount, rn, _ = f
-    if t == "andsShift":
-        machine = (f"(LogicalShift.result .LogicalOp_AND false "
-                   f"(LogicalShift.Ands.operands {ctor}) (KitL1.onGpr {g})).2")
+    if t in ("andsShift", "bicsShift"):
+        form, inv = ("Bics", "true") if t == "bicsShift" else ("Ands", "false")
+        machine = (f"(LogicalShift.result .LogicalOp_AND {inv} "
+                   f"(LogicalShift.{form}.operands {ctor}) (KitL1.onGpr {g})).2")
     else:
         machine = f"(AddSubShift.result true {sub} {ctor} (KitL1.onGpr {g})).2"
 
     def expr(v, explicit=False):
         left = sv._read(v, rn, sf)
         right = sv._shift(sv._read(v, rm, sf), kind, amount, explicit=explicit)
-        if t == "andsShift":
+        if t in ("andsShift", "bicsShift"):
+            if t == "bicsShift":
+                right = f"~~~{right}"
             return f"FlagValue.logical ({left} &&& {right})"
         return f"FlagValue.arithmetic {sub} {left} {right}"
 

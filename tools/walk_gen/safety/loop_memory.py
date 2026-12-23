@@ -9,7 +9,7 @@ INDEX_LOAD = frozenset(("ldrhReg", "ldrsbReg", "ldrshReg", "ldrswReg"))
 INDEX_STORE = frozenset(("strhReg", "strReg"))
 EXTENDED = INDEX_LOAD | INDEX_STORE
 SIGNED = frozenset(SIGNED_OFFSETS) | {"ldrsbReg", "ldrshReg", "ldrswReg"}
-SUPPORTED = EXTENDED | SIGNED | {"sturb"} | frozenset(("ldrbReg", "strbReg", "ldrbPost", "strbPost", "ldrbU", "strbU",
+SUPPORTED = EXTENDED | SIGNED | {"sturb"} | frozenset(("ldrbReg", "strbReg", "ldrbPost", "ldrhPost", "strbPost", "ldrbU", "strbU",
                        "ldrhU", "strhU", "ldrU", "strU", "ldur", "stur", "ldrReg", "ldrPost", "strPost"))
 
 

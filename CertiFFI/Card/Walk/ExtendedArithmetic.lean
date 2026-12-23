@@ -160,6 +160,41 @@ theorem subsExtend {s : State} {pc : BitVec 64} {w : BitVec 32}
     rw [h, extView]
     exact ⟨rfl, rfl, rfl, rfl⟩
 
+theorem addsExtend {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (g : RegGuard s w) (x : Adds.Fields)
+    (cf : classifyForm w = some Adds.form) (enc : Adds.data.encode x = w)
+    (good : bad (Adds.operands x) = false) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      RegPost s t w x.Rd.toNat (extendedValue false (Adds.operands x) (gprVec (projRegs s))
+        (projRegs s).sp).1 (extendedValue false (Adds.operands x) (gprVec (projRegs s))
+        (projRegs s).sp).2 := by
+  let o := Adds.operands x
+  let flags := fun m => IsaWitness.Forms.Impl.Forms.AddSubImm.setNZCV (extResult false o m).2 m
+  have hw (m : Regs) := writeDst_hW true o.Rd (extResult false o m).1 (flags m)
+  refine regForm r g _ Adds.data rfl cf _ _ sites (writeResult true false o) (footprint true o) x enc
+    (btiCases_shape (execSpec true false Adds.operands) _ _ x _ _ _ ?_ Rat)
+    (fun m => ⟨(hw m).1, (hw m).2.1, congrArg (·.EL) (hw m).2.2⟩) x.Rd.toNat
+    (fun u => (extendedValue false o (gprVec u) u.sp).1) ?_
+    (fun u => (extendedValue false o (gprVec u) u.sp).2) ?_
+    (fun m => writeDst_kept true x.Rd (extResult false o m).1 (flags m) (.inr rfl))
+    (fun m => extraKept_trans (extraKept_setNZCV (extResult false o m).2 m)
+      (extraKept_writeDst true x.Rd (extResult false o m).1 (flags m)))
+  · change execProg true false (Adds.operands x) = _
+    unfold execProg
+    rw [good]
+    rfl
+  · intro m _
+    rw [extWrite]
+    rw [writeDst_gpr, extView]
+    rfl
+  · intro m _
+    have h := (hw m.regs).2.2
+    unfold flags at h
+    rw [extWrite]
+    simp only [ite_true]
+    rw [h, extView]
+    exact ⟨rfl, rfl, rfl, rfl⟩
+
 theorem addExtendSp {s : State} {pc : BitVec 64} {w : BitVec 32}
     (r : Ready s pc w) (g : RegGuard s w) (x : Add.Fields)
     (cf : classifyForm w = some Add.form) (enc : Add.data.encode x = w)
