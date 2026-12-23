@@ -106,7 +106,7 @@ class HeaderTests(unittest.TestCase):
         self.assertIn("readable over its full length, even past", text)
 
     def test_examples(self):
-        fn = SimpleNamespace(name="f", pc=0x210120, words=(0,) * 10, rows=(0,) * 10, widths=(1,) * 10)
+        fn = SimpleNamespace(name="f", pc=4096, words=(0,) * 10, rows=(0,) * 10, widths=(1,) * 10)
         text = emit(fn, plan(countdown(), search()), "T", "Demo", author_namespace="T.Author")
         # The second of three pairs differs, so one of three visits is left out.
         self.assertIn("steps [7, 7, 7] [7, 0, 7] = 13", text)
