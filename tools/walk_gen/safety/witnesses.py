@@ -155,11 +155,8 @@ theorem oneInput : Input (start 1) [7] := by
 
 
 def _run(cert, kind, abi, branched=False, stack=None):
-    """A framed contract takes the stack grant and SP bounds right after entry.
-
-    Its scalar form records accesses in stackScope. The array form's dataScope
-    covers both the declared array and the frame.
-    """
+    """A framed scalar takes the stack grant and SP bounds right after entry,
+    and records its accesses in the frame."""
     if kind == "scalar":
         domain, cost = abi.scalar_type, "(steps start)" if branched else "steps"
         arg = " ".join(str(value) for _, _, value in _examples(abi))
@@ -174,10 +171,8 @@ def _run(cert, kind, abi, branched=False, stack=None):
         arg += "".join(f" {7+i}" for i, _ in enumerate(abi.parameters))
     safe = "(Platform.Linked.safe checked)" if stack is None else "machineSafe"
     if stack is not None and abi.frame:
-        if kind == "scalar":
-            scope = "(stackScope start)"
-        frame = "stackByteGrant stackEntry" if kind == "scalar" else f"(stackByteGrant {n}) (stackEntry {n})"
-        entry += " " + frame
+        scope = f"(stackScope start {abi.frame})"
+        entry += " stackByteGrant stackEntry"
     return f"""namespace {kind}Case
 
 def Result {{model : {domain}}} (_ : Spec image abi model) : Prop :=
@@ -230,6 +225,9 @@ def emit_witnesses(functions: dict[str, Function], interfaces: dict[str, Interfa
     data = _free_word(sites, 256) if array else 0
     stop = _free_word(sites, max(0x3000, data + 8))
     # Value contracts are frameless. One stack serves the deepest frame.
+    for name, abi in interfaces.items():
+        require(abi.length is None or not getattr(abi, "frame", 0),
+                f"{name}: no array contract yet separates the array from a stack frame")
     size = max(getattr(abi, "frame", 0) for abi in interfaces.values())
     stack = stack_witness.place(sites, data, stop, size) if size else None
     common = (_shared(sites, chunks, data, stop) if stack is None else

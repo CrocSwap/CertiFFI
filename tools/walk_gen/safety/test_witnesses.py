@@ -32,16 +32,20 @@ class WitnessTest(unittest.TestCase):
         self.assertIn("setIfInBounds 30 stopPC, 0x2000, false⟩", text)
         self.assertIn("entered stackByteGrant stackEntry stopLow rfl", text)
         self.assertIn("loadedHere machineSafe", text)
-        self.assertIn("Recorded accessPlan machine (stackScope start) steps start dst", text)
+        self.assertIn("Recorded accessPlan machine (stackScope start 16) steps start dst", text)
         self.assertNotIn("imageEnv", text)
         self.assertEqual(text.count("def mapping"), 1)
 
-    def test_framed_array_moves_stack(self):
-        text = show([symbol("walk", 4096)], {"walk": framed(Interface(0, 0, 1), 32)})
-        self.assertIn("setIfInBounds 30 stopPC, 0x3000, false⟩", text)
-        self.assertIn("outputEnv page sites stopPC 12256 32", text)
-        for n, kind in enumerate(("empty", "one")):
-            self.assertIn(f"(entered {n}) (stackByteGrant {n}) (stackEntry {n}) {kind}Input stopLow rfl", text)
+    def test_framed_array_rejected(self):
+        with self.assertRaisesRegex(ValueError, "walk: no array contract"):
+            show([symbol("walk", 4096)], {"walk": framed(Interface(0, 0, 1), 32)})
+
+    def test_frameless_array_beside_a_frame(self):
+        text = show([symbol("walk", 4096), symbol("spill", 0x2000)],
+                    {"walk": Interface(0, 0, 1), "spill": framed(Interface(0, 0), 16)})
+        self.assertIn("outputEnv page sites stopPC 20480 0", text)
+        self.assertIn("(entered 1) oneInput stopLow rfl", text)
+        self.assertEqual(text.count("0x5000, false⟩"), 2)
 
     def test_mixed_frames_share_one_stack(self):
         text = show([symbol("plain", 32), symbol("small", 64), symbol("deep", 96)],
