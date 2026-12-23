@@ -162,7 +162,7 @@ def _step(i, row):
                 entry.flags_in, entry.flags_out, mem, rule)
 
 
-def compose(rows, skeleton=None, *, entry=0, inputs=None, count_reg=None, value_result=None):
+def compose(rows, skeleton=None, *, entry=0, inputs=None, count_reg=None, value_result=None, local_read=None):
     rows = tuple(rows)
     if not 0 <= entry < len(rows):
         raise Gap(entry, "entry", "decode", "outside listing")
@@ -173,7 +173,14 @@ def compose(rows, skeleton=None, *, entry=0, inputs=None, count_reg=None, value_
         except ValueError as exc:
             raise Gap(i, getattr(row, "tag", "?"), "decode", exc) from exc
     try:
-        if value_result is not None:
+        if local_read is not None:
+            from .local_steps import local_loop
+            if any(x is not None for x in (skeleton, count_reg, value_result)) or entry != 0:
+                raise ValueError("local fills discover their own head and count")
+            skeleton = local_loop(rows, local_read)
+            paths = loop_paths.paths(rows, skeleton)
+            windows = {}
+        elif value_result is not None:
             from .value_bind import bind
             if skeleton is not None or count_reg is not None or entry != 0:
                 raise ValueError("value loops discover their own header and bounds")

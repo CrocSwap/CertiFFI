@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Recorded indexed stack steps for a counted fill and masked lookup."""
+from dataclasses import dataclass
+
 from . import frame, local_array, loop_memory
-from .compose_listing import listing_header
+from .compose_listing import emit
 from .local_read import reaching_fill
 from .loop_skeleton import Unsupported
 
@@ -66,27 +68,40 @@ theorem edge{i} (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
 """
 
 
-def render_steps(rows, word, namespace):
+@dataclass(frozen=True)
+class LocalLoop:
+    head: int
+    count: int
+    depth: int
+    read: int
+
+
+def local_loop(rows, word):
     fill = reaching_fill(rows, word)
     layout = frame.infer(rows, index_bound=local_array.index_bound)
     depth = layout.depth[word]
     if (word != fill.word + 5 or rows[word-1].tag != "andImm"
             or layout.depth[fill.word] != depth):
         raise Unsupported(f"word {word}: expected immediate masked read")
-    words = (fill.word, word)
-    return ("""import CertiFFI.Card.Entry.CallSafety.LocalAccess
-import CertiFFI.Card.Entry.CallSafety.ByteAccess
+    if set(layout.accesses) != {fill.word, word}:
+        raise Unsupported("expected a single fill and lookup")
+    return LocalLoop(fill.word, fill.count, depth, word)
+
+
+def render_steps(rows, word, namespace):
+    from .compose import compose
+    program = compose(rows, local_read=word)
+    loop = program.skeleton
+    words = (loop.head, word)
+    end = f"end {namespace}\nend\n"
+    listing = emit(program, namespace, finish=True).removesuffix(end)
+    imports = """import CertiFFI.Card.Entry.CallSafety.LocalAccess
 import CertiFFI.Card.Entry.CallSafety.VersionSnapshots
 import CertiFFI.Card.Walk.Uxtx
-""" + listing_header(rows, namespace) + f"""
+"""
+    context = """
 open CertiFFI.Card.Entry.CallSafety.LocalArray
-def width : Nat → Nat
-  | {fill.word} => 8
-  | {word} => 8
-  | _ => 1
-abbrev site (img : BitVec 64) := Layout.pc img listing
-abbrev Loaded (img : BitVec 64) (plan : AccessPlan) (E : Env) :=
-  Layout.Placed plan E img listing width
-variable {{img : BitVec 64}} {{plan : AccessPlan}} {{E : Env}}
-""" + "".join(_edge(rows, i, depth, fill.count) for i in words)
-            + f"end {namespace}\nend\n")
+variable {img : BitVec 64} {plan : AccessPlan} {E : Env}
+"""
+    steps = "".join(_edge(rows, i, loop.depth, loop.count) for i in words)
+    return imports + listing + context + steps + end

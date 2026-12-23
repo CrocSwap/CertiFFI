@@ -73,10 +73,25 @@ class ReachingFillTests(unittest.TestCase):
                          "stepStrRegTimed", "live.readGrant", "slotGrant",
                          f"(stored : {term} = f a.g[2].toNat)", "live.pushPrefix hi stored"):
                 self.assertIn(part, proof)
-            self.assertEqual(proof.count("ByteAccess.recordIndexed"), 2)
+            self.assertEqual(proof.count("ByteAccess.recordIndexed"), 5)
 
     def test_no_replay_over_clobber(self):
         from .local_steps import render_steps
         rows, _ = program(*loop(), FIRST, MASK, LOAD)
-        with self.assertRaisesRegex(Unsupported, "overwrite"):
+        from .compose import Gap
+        with self.assertRaisesRegex(Gap, "overwrite"):
             render_steps(rows, 8, "LocalSteps")
+
+    def test_fixed_trip_paths(self):
+        from .compose import Gap, compose
+        rows, _ = program(*loop(), MASK, LOAD)
+        p = compose(rows, inputs={0, 1, 31}, local_read=7)
+        self.assertEqual([(path.kind, path.cost) for path in p.paths],
+                         [("enter", 2), ("back", 4), ("exit", 8)])
+        self.assertEqual(p.skeleton.count, 2)
+        self.assertIn("stack7", p.arguments(p.paths[-1]))
+        self.assertIn("theorem finish", p.render(p.paths[-1], finish=True))
+        with self.assertRaisesRegex(Gap, "unbound"):
+            compose(rows, inputs={0, 31}, local_read=7)
+        with self.assertRaisesRegex(Gap, "own head"):
+            compose(rows, count_reg=2, local_read=7)
