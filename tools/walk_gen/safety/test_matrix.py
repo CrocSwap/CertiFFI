@@ -171,6 +171,51 @@ class MatrixTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, f"different {key} line"):
                 check_reading(text, {**reading, key: "other"})
 
+    def test_active_run_is_untouched(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            co = root / "checkout"
+            co.mkdir()
+            old = os.getcwd()
+            os.chdir(co)
+            try:
+                argv = ["matrix", "--head", "h", "--elf", "in.elf", "--author", "in.lean",
+                        "--out", str(root / "evidence")]
+                with Path("lakefile.toml").open("w") as owner, patch.object(sys, "argv", argv), \
+                        patch.object(matrix, "inventory") as inventory, redirect_stdout(StringIO()):
+                    matrix.fcntl.flock(owner, matrix.fcntl.LOCK_EX)
+                    self.assertEqual(main(), 1)
+                    inventory.assert_not_called()
+                    self.assertIn("another matrix run", (root / "evidence/result.json").read_text())
+            finally:
+                os.chdir(old)
+
+    def test_interrupted_run(self):
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            folder, out = base / "MatrixTest", base / "out"
+            out.mkdir()
+            (folder / "Gen").mkdir(parents=True)
+            source = folder / "Gen/Image.lean"
+            source.write_text("old")
+            with patch.object(matrix.subprocess, "check_output", return_value=b"tracked"):
+                with self.assertRaisesRegex(ValueError, "tracked"):
+                    matrix.prepare_folder(folder, out)
+            with patch.object(matrix.subprocess, "check_output", return_value=b""):
+                other = folder / "notes"
+                other.write_text("keep")
+                with self.assertRaisesRegex(ValueError, "unexpected"):
+                    matrix.prepare_folder(folder, out)
+                other.unlink()
+                link = folder / "Author.lean"
+                link.symlink_to(source)
+                with self.assertRaisesRegex(ValueError, "unexpected"):
+                    matrix.prepare_folder(folder, out)
+                link.unlink()
+                matrix.prepare_folder(folder, out)
+                self.assertEqual(list(folder.iterdir()), [])
+                self.assertEqual((out / "interrupted/Gen/Image.lean").read_text(), "old")
+
     def test_late_failure_keeps_no_certificate(self):
         def passed(elf, user, attempt, out, ns, folder, result):
             (out / "acceptance.log").write_text('{"theorem":"Demo.a.certified"}')

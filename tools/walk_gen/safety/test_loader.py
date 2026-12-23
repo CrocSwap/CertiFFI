@@ -10,7 +10,7 @@ from .linked import load_image
 ADD1, ADD2, RET = 0x91000400, 0x91000800, 0xD65F03C0
 
 
-def image(base=0x400000, second=None, *, align=0x1000, other=ADD2):
+def image(base=0x80000000, second=None, *, align=0x1000, other=ADD2):
     """`bump` lies at base+0x200. The file's second page holds `other` at that offset."""
     page = bytearray(0x1000)
     struct.pack_into("<2I", page, 0x200, ADD1, RET)
@@ -40,13 +40,13 @@ class LoaderTests(unittest.TestCase):
             return load_image(path, ["bump"])["bump"].words
 
     def test_ordinary(self):
-        base = 0x400000
+        base = 0x80000000
         for second in (None, (6, 0x1400, base+0x11400, 16, 16, 0x1000),
                        (6, 0x1400, base+0x1400, 16, 0x8000, 0x1000)):
             self.assertEqual(self.load(image(second=second)), (ADD1, RET))
 
     def test_shared_page(self):
-        base = 0x400000
+        base = 0x80000000
         for name, second, kind in (
                 ("later file page", (5, 0x1400, base+0x400, 16, 16, 0x1000), "replaces"),
                 ("alignment is not trusted", (5, 0x1400, base+0x400, 16, 16, 1), "replaces"),
@@ -59,13 +59,13 @@ class LoaderTests(unittest.TestCase):
 
     def test_unmappable(self):
         with self.assertRaisesRegex(ValueError, "no page size"):
-            self.load(image(0x400008, align=8))
+            self.load(image(0x80000008, align=8))
         # A segment without file bytes needs no congruent offset.
-        self.assertEqual(self.load(image(second=(6, 0x123, 0x411450, 0, 64, 1))), (ADD1, RET))
+        self.assertEqual(self.load(image(second=(6, 0x123, 0x80011450, 0, 64, 1))), (ADD1, RET))
 
     def test_larger_granule(self):
         # Distinct 4 KiB pages can share a 16 KiB page.
-        base = 0x400000
+        base = 0x80000000
         far = (5, 0x11000, base+0x1000, 16, 16, 0x1000)
         with self.assertRaisesRegex(ValueError, "16384-byte"):
             self.load(image(second=far) + bytes(0x12000))
