@@ -56,4 +56,5 @@ def advance(loop, eq, reg, before):
 def stack_arg(eq, word, reg, before):
     """Compose a local SP immediate with the entry-to-block SP equality."""
     off = _local_add(eq, word, reg, 31)
-    return f"(Loop.offset {off} {_term(before)} {eq.local_eq(word, reg)})"
+    return (f"(by have stepEq := {eq.local_eq(word, reg)}; "
+            f"have shifted := Loop.offset {off} {_term(before)} stepEq; exact shifted)")
