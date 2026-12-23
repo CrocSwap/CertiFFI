@@ -16,8 +16,14 @@ def origin(root):
 def carry(data, block, word, row):
     """Only pass roots that this segment actually consumes from its predecessor."""
     code = data.plan.rows
-    local = trace(code[block.start:block.end])[-1].after
+    steps = trace(code[block.start:block.end])
+    local = steps[-1].after
     shared = {local.regs[a["reg"]].root for a in row["args"]}
+    for step in steps:
+        if step.access:
+            require(step.access.write and step.access.ea and step.access.ea.source == "root",
+                    "expected a fixed store in the interior block")
+            shared.add(step.access.ea.root)
     before = projections(code, data.steps, data.snapshots[0])
     terms = ""
     if shared - {0}:
@@ -36,7 +42,7 @@ def carry(data, block, word, row):
         terms += f"""  have after{r} := (ret.callee {r} (by decide) (by decide)).trans
     (show prior.regs.gpr[{r}] = {origin(expr.root)} + BitVec.ofInt 64 ({expr.off}) from by rw [prev.snap.2.1]; exact before{r})
 """
-    return terms, local
+    return terms, steps
 
 
 def emit(c, data, row, child):
@@ -48,7 +54,6 @@ def emit(c, data, row, child):
             row["word"] == end and row["caller"] == c and row["count"] == 1 and
             not row["guard"] and all(not x["guard"] for x in row["windows"]),
             "expected a straight unconditional successor")
-    require(not any(x.access for x in data.steps[block.start:end]), "intermediate access")
     require(all(a["width"] == 64 and a["source"] == "root" and not a["stride"]
                 for a in row["args"]), "expected plain register origins")
     prior = f"Visit{c}_{w}"
@@ -59,9 +64,23 @@ def emit(c, data, row, child):
     steps = end - block.start
     values = field_terms(child.spec, child.depth)[2]
     unpack = ",".join(["_"] * (len(values) + 6) + ["ret"])
-    old, local = carry(data, block, w, row)
-    eq = projections(plan.rows, data.steps, data.snapshots[block.idx])
-    body = data.block(block.idx, address=eq.address, sp=eq.sp, source="dst", env="env")
+    old, steps_local = carry(data, block, w, row)
+    local = steps_local[-1].after
+    eq = projections(plan.rows, data.steps[:block.start] + steps_local, data.snapshots[block.idx])
+
+    def lifted(term, root):
+        proof = "afterSP" if not root else f"after{root-1}"
+        return f"by refine ({term}).trans ?_; rw [{proof}] <;> bv_omega"
+
+    def address(i):
+        return lifted(eq.address(i), steps_local[i-block.start].access.ea.root)
+
+    body = data.block(block.idx, address=address, sp=lambda i: lifted(eq.sp(i), 0),
+                      source="dst", env="env")
+    patches = sum(step.access is not None for step in steps_local)
+    fill = "  have filled : Standalone.Filled P t.V := by\n"
+    fill += "    apply Standalone.Filled.patchAt\n" * patches
+    fill += "    exact ret.mem.present\n"
     derived = ""
     for a in row["args"]:
         j = a["reg"]
@@ -82,6 +101,7 @@ public import CertiFFI.Card.Entry.RecordedLift
 namespace {here}
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep CertiFFI.Card.Rules.Release.Export KitMem
+open CertiFFI.Card.Interrupt IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 open {PROGRAM.card} Shared.FunctionEntry
 open {PROGRAM.gen}.{name}Blocks {PROGRAM.gen}.{name}Records
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Translate OSWitness.Machine
@@ -99,7 +119,13 @@ def Reached (c : CT0Route.Context) (P : BitVec 64 → Prop) (a : {args})
     Recorded (EnvelopePlan.access c) env P k s u ∧
     Standalone.Mapped P u ∧ Assembly.Ready ctx row{c}_{end} 0 p ∧
     {prior}.Checked c P a s ∧ k = startCost a + {steps} ∧
-    ∃ prior src dst, {prior}.result P ({prior}.childArgs a) prior src dst ∧
+    ∃ prior src dst, ∃ prev : Return.Prefix env {w} {prior}.pc s (snapshot{c} s) prior,
+      Recorded (EnvelopePlan.access c) env P {w} s prior ∧
+      Assembly.Visit {prior}.ctx row{c}_{w} 0 prev (EnvelopePlan.access c) P
+        ({prior}.cost ({prior}.childArgs a) + 1) ({prior}.admitted P ({prior}.childArgs a) prior)
+        (Assembly.Outcome env ({prior}.cost ({prior}.childArgs a))
+          ({prior}.result P ({prior}.childArgs a) prior)) src dst (Assembly.returnedSnap dst) ∧
+      {prior}.result P ({prior}.childArgs a) prior src dst ∧
       Return.Prefix env (startCost a) ({prior}.pc + 4#64) s (Assembly.returnedSnap dst) dst ∧
       Recorded (EnvelopePlan.access c) env P (startCost a) s dst ∧
       Recorded (EnvelopePlan.access c) env P {steps} dst u
@@ -110,7 +136,7 @@ theorem reach {{c : CT0Route.Context}} {{P : BitVec 64 → Prop}} {{a : {args}}}
     ∃ k t u, Reached c P a s k t u := by
   have checked := {prior}.check hc h initial
   have copy := checked
-  obtain ⟨prior,prev,_,src,dst,out,visit,result,view,resumed,complete⟩ := copy
+  obtain ⟨prior,prev,prevLog,src,dst,out,visit,result,view,resumed,complete⟩ := copy
   subst out
   have typed := result
   obtain ⟨{unpack}⟩ := typed
@@ -135,8 +161,9 @@ theorem reach {{c : CT0Route.Context}} {{P : BitVec 64 → Prop}} {{a : {args}}}
   have init : atState s g sp fl V dst := resumed.snap
 {body}  have log := complete.append record
   have p : Return.Prefix env (startCost a + {steps}) pc s t u := ⟨log.run,cur,snap⟩
-  have mem := h.memory.atSnapshot snap ret.mem.present
-{derived}{ready}  exact ⟨_,_,_,p,log,mem,ready,checked,rfl,prior,src,dst,result,resumed,complete,record⟩
+{fill}  have mem := h.memory.atSnapshot snap filled
+{derived}{ready}  exact ⟨_,_,_,p,log,mem,ready,checked,rfl,prior,src,dst,prev,prevLog,visit,
+    result,resumed,complete,record⟩
 
 end {here}
 end
