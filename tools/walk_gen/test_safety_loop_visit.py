@@ -98,3 +98,26 @@ class TestJoin(unittest.TestCase):
             self.emit(skip="exact bypass")
         with self.assertRaisesRegex(ValueError, "count expression"):
             self.emit(count="n")
+
+    def test_counted_child(self):
+        c = costs(self.rows, self.loop, child_steps={}, counted=True)
+        self.assertIsNone(c.length)
+        with self.assertRaisesRegex(ValueError, "symbolic duration"):
+            _ = c.total
+        text = self.emit(counted=True, child_steps={}, post="resultAt")
+        self.assertIn("LoopCounted.join", text)
+        self.assertIn("relation := (resultAt)", text)
+        self.assertNotIn("length :=", text)
+        self.assertEqual(text.count("i hi spent t u hLoop n src dst out visit"), 2)
+        self.assertEqual(text, self.emit(counted=True, post="resultAt"))
+
+    def test_counted_prior_call_requires_cost(self):
+        rows = listing(ins("bl", 11), ins("movz", 1, 0, 3, 7),
+                       ins("bl", 7), ins("subImm", 1, 7, 7, 1, 0),
+                       ins("cbnz", 1, 2, 7), ins("ret", 30))
+        loop, = infer_loops(rows, preserves={0: set(), 2: {7}})
+        with self.assertRaisesRegex(LoopGap, "word 0"):
+            costs(rows, loop, child_steps={}, counted=True)
+        c = costs(rows, loop, child_steps={0: 6}, counted=True)
+        self.assertEqual(c.first, 7)
+        self.assertIsNone(c.length)
