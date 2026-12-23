@@ -119,7 +119,13 @@ def Reached (c : CT0Route.Context) (P : BitVec 64 → Prop) (a : {args})
     Recorded (EnvelopePlan.access c) env P k s u ∧
     Standalone.Mapped P u ∧ Assembly.Ready ctx row{c}_{end} 0 p ∧
     {prior}.Checked c P a s ∧ k = startCost a + {steps} ∧
-    ∃ prior src dst, {prior}.result P ({prior}.childArgs a) prior src dst ∧
+    ∃ prior src dst, ∃ prev : Return.Prefix env {w} {prior}.pc s (snapshot{c} s) prior,
+      Recorded (EnvelopePlan.access c) env P {w} s prior ∧
+      Assembly.Visit {prior}.ctx row{c}_{w} 0 prev (EnvelopePlan.access c) P
+        ({prior}.cost ({prior}.childArgs a) + 1) ({prior}.admitted P ({prior}.childArgs a) prior)
+        (Assembly.Outcome env ({prior}.cost ({prior}.childArgs a))
+          ({prior}.result P ({prior}.childArgs a) prior)) src dst (Assembly.returnedSnap dst) ∧
+      {prior}.result P ({prior}.childArgs a) prior src dst ∧
       Return.Prefix env (startCost a) ({prior}.pc + 4#64) s (Assembly.returnedSnap dst) dst ∧
       Recorded (EnvelopePlan.access c) env P (startCost a) s dst ∧
       Recorded (EnvelopePlan.access c) env P {steps} dst u
@@ -130,7 +136,7 @@ theorem reach {{c : CT0Route.Context}} {{P : BitVec 64 → Prop}} {{a : {args}}}
     ∃ k t u, Reached c P a s k t u := by
   have checked := {prior}.check hc h initial
   have copy := checked
-  obtain ⟨prior,prev,_,src,dst,out,visit,result,view,resumed,complete⟩ := copy
+  obtain ⟨prior,prev,prevLog,src,dst,out,visit,result,view,resumed,complete⟩ := copy
   subst out
   have typed := result
   obtain ⟨{unpack}⟩ := typed
@@ -156,7 +162,8 @@ theorem reach {{c : CT0Route.Context}} {{P : BitVec 64 → Prop}} {{a : {args}}}
 {body}  have log := complete.append record
   have p : Return.Prefix env (startCost a + {steps}) pc s t u := ⟨log.run,cur,snap⟩
 {fill}  have mem := h.memory.atSnapshot snap filled
-{derived}{ready}  exact ⟨_,_,_,p,log,mem,ready,checked,rfl,prior,src,dst,result,resumed,complete,record⟩
+{derived}{ready}  exact ⟨_,_,_,p,log,mem,ready,checked,rfl,prior,src,dst,prev,prevLog,visit,
+    result,resumed,complete,record⟩
 
 end {here}
 end
