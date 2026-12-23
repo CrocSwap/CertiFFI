@@ -76,7 +76,7 @@ def _reduction(fn, interface, program):
 
 def generate(elf, source, namespace, *, author_module=None):
     """Generate all obligations from one decoding, before writing any files."""
-    layout, interfaces = typed_spec.interfaces(source)
+    layout, interfaces = typed_spec.interfaces(source, strict=True)
     functions = linked.load_image(elf, interfaces)
     programs = {name: plan(fn, interfaces[name]) for name, fn in functions.items()}
     paths = _paths(namespace, layout, functions, programs)

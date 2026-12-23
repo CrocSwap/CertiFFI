@@ -33,7 +33,7 @@ class MatrixTests(unittest.TestCase):
                 self.assertEqual("CertiFFI.Card.Entry.CallSafety.Scalar." + lemma in source,
                                  not array)
             self.assertEqual("CertiFFI.Card.Walk.WordResult.low_widen" in source, not array)
-            for term in ("Scalar.mask_low", "Scalar.shiftFactor", "BitVec.or_comm", "<;> try grind only"):
+            for term in ("Scalar.mask_low", "Scalar.shiftFactor", "BitVec.or_comm", "<;> first | rfl | grind only | skip"):
                 self.assertEqual(term in source, not array)
                 self.assertNotIn(term, author(text+"  by rfl", "Test", 2)[0])
             with self.assertRaises(ValueError):

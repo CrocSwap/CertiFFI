@@ -49,7 +49,7 @@ def author(text, ns, attempt):
         start = "first | rfl | " if arr else ""
         # Failed grind reports a contradiction goal. Backtrack so the author
         # sees the simplified value equality instead. Lean still checks closure.
-        finish = "" if arr else " <;> try grind only"
+        finish = "" if arr else " <;> first | rfl | grind only | skip"
         rendered += f"\n    by all_goals {start}simp [{rules}]{finish}\n"
     else:
         require(re.search(r"\bmodels\s+[A-Za-z_][A-Za-z_0-9.]*\s+by\b", masked),

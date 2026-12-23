@@ -32,9 +32,9 @@ Run one command at a time. Each output directory must be new. The runner keeps e
 | ELF | Static little-endian AArch64 ELF64 executable. Give the symbol an explicit nonzero size in the symbol table. Its bytes must lie in executable text and in one matching executable load segment. No unresolved text relocations. |
 | Link address | Four-byte aligned instructions. Concrete examples use a 48-bit virtual address space. Text can start at `0x400000` and cross page boundaries. |
 | Layout | One `layout Demo from image using AAPCS64` line and one `certify Demo.symbol` declaration. Match the symbol exactly. Use one line for the header through `keeps abi`. |
-| Registers | Use X0 through X17 for arguments, bounds and the 64-bit result. Usually the result is in X0. Frame zero, X18 through X30 and SP preserved. Return with RET X30. |
-| Scalar | A single straight path through all words. Supply one 64-bit word. Each operation must have a supported value reduction. No memory access. |
-| Array | One read-only array. Give the pointer and a distinct register holding either an element count (`length`) or the address just past the final element (`endAt`). Match the actual load width. Use U8, U16 or U32 for 8, 16 or 32 bits and U or W for 64 bits. The parser rejects unknown element names. Define the chosen abbreviation in your file. |
+| Registers | Use X0 through X17 for a single argument, array bounds and the result. For two to eight scalar arguments use distinct registers in X0 through X7. Usually the result is in X0. Frame zero, X18 through X30 and SP preserved. Return with RET X30. |
+| Scalar | A single straight path through all words. Supply one to eight scalar arguments in model order. Use U8, U16, U32 or U (W also denotes 64 bits), or spell out BitVec 8, 16, 32 or 64. Each operation must have a supported value reduction. No memory access. |
+| Array | One read-only array. Give the pointer and a distinct register holding either an element count (`length`) or the address just past the final element (`endAt`). Match the actual load width. Use U8, U16 or U32 for 8, 16 or 32 bits and U or W for 64 bits. The parser rejects unknown element names. Define the chosen abbreviation in your file or give the explicit BitVec type. Arrays require a word result. |
 | Loop | One literal-initialized accumulator. Empty input must return the seed. Each body path reads one element, advances one element and updates the accumulator. The checker needs proofs for the empty, entry, back and exit paths. |
 | Control flow | Every decoded word counts, even unreachable padding. Branch and fallthrough targets stay inside the declared symbol. A trailing NOP after RET can therefore fail. |
 
@@ -51,6 +51,27 @@ def plusOne (x : U) := x + 1
 certify Demo.bump (x : U @ x0) returns x0 frame 0 keeps abi
   models plusOne
 ```
+
+### Two arguments
+
+For a function that subtracts X0 from X2, list X2 first to pass it as the first model argument.
+
+```lean
+def difference (x y : U) := x - y
+certify Demo.diff (x : U @ x2) (y : U @ x0) returns x0 frame 0 keeps abi
+  models difference
+```
+
+### Narrow inputs and result
+
+```lean
+abbrev U32 := BitVec 32
+def first (x : U32) (_y : BitVec 8) := x
+certify Demo.first (x : U32 @ x0) (y : BitVec 8 @ x1) returns U32 @ x0 frame 0 keeps abi
+  models first
+```
+
+The model sees only the declared low bits. The value proof must work for every choice of upper input bits, even on an unused argument. For example, passing X0 through unchanged cannot establish that an 8-bit input was zero-extended to 32 bits. The result form `returns U32 @ x0` constrains the low 32 bits of X0. Use `returns x0` for all 64 bits. Both forms require the same register and memory preservation.
 
 ### Bytes
 
