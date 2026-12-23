@@ -133,7 +133,7 @@ end
   have checked : ∀ z ∈ List.range {n}, (operands ({i}+z)).encode.extractLsb' 12 20 ≠ 0xD69F0#20 ∧
       CardNoRetry.NonRaiserWord (operands ({i}+z)).encode = true := by decide +kernel
   obtain ⟨plain,nr⟩ := checked j (List.mem_range.mpr hj)
-  refine ⟨mem,cursor,plain,nr,?_⟩
+  refine ⟨mem,cursor,plain,RetrySafe.of_word nr,?_⟩
 """
     # Keep proof terms shallow for both elaboration and the semantic scan.
     # Only pass each helper its own memory premises.
@@ -141,7 +141,7 @@ end
     if chunked:
         header, main = h.rsplit(f"theorem {seg} ", 1)
         h = header + "open OSWitness.Contract OSWitness.Standard.SealStep\n"
-        main = f"theorem {seg} " + main.rsplit("  refine ⟨mem,cursor,plain,nr,?_⟩", 1)[0]
+        main = f"theorem {seg} " + main.rsplit("  refine ⟨mem,cursor,plain,RetrySafe.of_word nr,?_⟩", 1)[0]
         step = 8 if len(rows) > 12 else 32
     for k in range(i, end):
         if chunked and (k-i) % step == 0:
@@ -162,7 +162,7 @@ end
     (plain : ({op}).encode.extractLsb' 12 20 ≠ 0xD69F0#20)
     (nr : CardNoRetry.NonRaiserWord ({op}).encode = true) :
     Retired E P p ({op}) (align ({i}+j)) := by
-  refine ⟨mem,cursor,plain,nr,?_⟩
+  refine ⟨mem,cursor,plain,RetrySafe.of_word nr,?_⟩
 """
             main += f"  by_cases upto{stop} : j < {stop-i}\n"
             main += f"  · exact {name} E {ref} {xs} ok align positive P {' '.join(args_here)} j (by omega) upto{stop} p pre post mem cursor plain nr\n"

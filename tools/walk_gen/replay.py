@@ -133,7 +133,7 @@ theorem body{signature} :
   have checked : ∀ z ∈ List.range {n}, (operands z).encode.extractLsb' 12 20 ≠ 0xD69F0#20 ∧
       CardNoRetry.NonRaiserWord (operands z).encode = true := by decide +kernel
   obtain ⟨plain,nr⟩ := checked j (List.mem_range.mpr hj)
-  refine ⟨mem,cursor,plain,nr,?_⟩
+  refine ⟨mem,cursor,plain,RetrySafe.of_word nr,?_⟩
   let v : CertiFFI.Card.Entry.Site := ⟨E,a,p.pre,j,pcAt base j,run.toSysRun,cur⟩
   have wr := v.normalOfWindow (v.window stack 0 32 (by decide))
   simp only [BitVec.add_zero] at wr

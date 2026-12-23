@@ -59,7 +59,7 @@ theorem record{k} (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ a : Sta
       (operands ({start} + z)).encode.extractLsb' 12 20 ≠ 0xD69F0#20 ∧
       CardNoRetry.NonRaiserWord (operands ({start} + z)).encode = true := by decide +kernel
   obtain ⟨plain,nr⟩ := checked j (List.mem_range.mpr hj)
-  refine ⟨mem,cursor,plain,nr,?_⟩"""]
+  refine ⟨mem,cursor,plain,RetrySafe.of_word nr,?_⟩"""]
     for i, tag, rn, buf, off, defs in accesses:
         stack_ok = f"ok.hSp_{i}" if rn == 31 else "(by intro h; contradiction)"
         lines += [f"  by_cases eq{i} : j = {i-start}", "  · subst j",
