@@ -1,4 +1,5 @@
 module
+public import OSWitness.Deploy.ArrivalView
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EnvQuietIsolation
 public import OSWitness.Linux.VdsoFacts
 public import OSWitness.Standard.V1CallLinuxA
@@ -153,6 +154,8 @@ theorem quiet_envChain {D : DeploymentConstraints (linuxOS vvar vdso fa)} {tid :
   | env h1 he _ _ _ ih =>
     obtain ⟨hq', hi'⟩ := quiet_envStep (D.envNamed _ _ _ _ _ he) (linuxQuiet_of_sameRM h1 hq) hi
     exact ih hq' hi'
+  | arrive h1 ha _ ih =>
+    exact ih (by rw [ha.userSide]; exact linuxQuiet_of_sameRM h1 hq) hi
 
 /-- D2476. D-LINUXMAP (v) supplies the two address bounds at citation.
 Raw disjointness (D-RSEQ), synchronization and ownership remain separate

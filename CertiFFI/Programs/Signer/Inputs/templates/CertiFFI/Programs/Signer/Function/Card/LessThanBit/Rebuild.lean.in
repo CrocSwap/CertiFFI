@@ -1458,24 +1458,25 @@ private theorem site_env (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) {canon : Inventor
   | _ + 35, hk => omega
 
 /-- **B2, `hEnv`'s body half.** An environment step from a body state `s` to `p` keeps the
-registers (`EnvChain`); with `p`'s own view facts (`XView p`: code/object bytes, residency, walks),
+registers except the pending interrupt (`EnvChain`); with `p`'s own view facts (`XView p`: code/object bytes, residency, walks),
 and its data-memory backing and fetch configuration (TrustV's `OwnStepW` endpoint clause), the
 body invariant holds at `p` at the same index. The register part of
-`Ready` is carried by the equality (`SvebEnvRebuild.env_start`); every memory part is rebuilt at `p`. -/
+`Ready` is carried by `SamePend` (`SvebEnvRebuild.env_start`); every memory part is rebuilt at `p`. -/
 theorem card_envInv (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0 : Rs)
     (hinv : ∀ f, f ∉ ls64Forms →
       (IsaWitness.Release.Export.FormInventory.fullInventory f).isSome → (inv f).isSome)
     (k : Nat) (hk : k < 35) (s p : State)
     (hI' : Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k s)
     (hpc : s.regs._PC = base + BitVec.ofNat 64 (4 * k))
-    (hreg : p.regs = s.regs)
+    (hreg : CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild.SamePend s.regs p.regs)
     (hXp : XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 p)
     (hdb : DataMemoryBacked (seeReset p))
     (hcfg : ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset p) = some acc ∧
       Translate.InScope (seeReset p) (seeReset p).regs._PC acc c ∧ c.oaBits < 56) :
     Inv I hI (real := real) inv a0 a1 a2 a3 b0 b1 b2 b3 g0 k p := by
-  have hreg' : (seeReset p).regs = (seeReset s).regs :=
-    CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild.seeReset_regs hreg
+  have hs := hreg
+  obtain ⟨y, hreg'⟩ := hreg.seeReset
+  obtain ⟨x, hreg⟩ := hreg
   obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k s hI'.2
   obtain ⟨-, -, -, -, -, -, -, -, hsite, -, -, -, -, -, hal0, hbn0, -, hbt⟩ := hI'.2
   have htrp : track p.regs.gpr = run a0 a1 a2 a3 b0 b1 b2 b3 g0 k := by rw [hreg]; exact hI'.1
@@ -1500,7 +1501,7 @@ theorem card_envInv (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0
     ⟨hcfg, by rw [hreg']; exact hal0, by rw [hpcp]; exact hXp.1 k hk,
       ⟨f, h1, hinv f (Words.form_noLs64 hk (codeWord_cb k hk ▸ h1)) h2⟩, hl, hi, he, h3,
       fun f0 g a b => hinv g (Words.formAbove_noLs64 hk (codeWord_cb k hk ▸ b)) (hr f0 g a b)⟩
-  obtain ⟨c', acc', sF', B'⟩ := CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild.env_start B hreg hdb N
+  obtain ⟨c', acc', sF', B'⟩ := CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild.env_start B hs hdb N
   have hsp : Site a0 a1 a2 a3 b0 b1 b2 b3 k (seeReset p) :=
     site_env I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 k hk B'.H hbtp
       (fun hj => ldp_of_xview base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 g0 p k hXp htrp hj rfl rfl)

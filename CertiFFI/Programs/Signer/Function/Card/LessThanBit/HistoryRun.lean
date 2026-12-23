@@ -45,7 +45,7 @@ private theorem steps {init : PhysMem}
     cases Option.some.inj (hb.symm.trans hkb)
     rcases cases' with ⟨env, -, -, -, -, -, t, entry, ev, -⟩ |
         ⟨env, -, -, -, -, priv, u, v, saved, wake, ret, -⟩ |
-        ⟨env, -, -, -, -, eff, -, -, same, saved, -⟩
+        (⟨env, -, -, -, -, eff, -, -, same, saved, -⟩ | ⟨env, record, arrives, -⟩)
     · rw [ht] at ev
       rcases ev with resume | ⟨block, post⟩
       · exact .inr ⟨env, .inr (.inl ⟨t, entry, resume⟩)⟩
@@ -53,7 +53,8 @@ private theorem steps {init : PhysMem}
     · rw [ht] at saved ret
       exact .inr ⟨env, .inr (.inr (.inr ⟨priv, u, saved, .inl ⟨v, wake, ret⟩⟩))⟩
     · rw [ht] at eff saved
-      exact .inl ⟨env, eff, same, saved⟩
+      exact .inl ⟨env, .inl ⟨eff, same, saved⟩⟩
+    · exact .inl ⟨env, .inr ⟨record, arrives⟩⟩
 
 /-- Build the indexed suffix before establishing any start or body condition. -/
 theorem suffixView {s0 : State} {kS kf : O.K}

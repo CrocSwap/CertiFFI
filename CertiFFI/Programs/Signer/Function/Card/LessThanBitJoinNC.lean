@@ -135,10 +135,15 @@ private theorem rseqCsIsolated_of_isoV {tid : Nat} {k k' : OSWitness.Linux.Linux
 
 /-- An env chain keeps the registers (copy of `EnvJoin.envChain_regs`, needed before it). -/
 private theorem envChain_regsJ {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
-    {k k' : O.K} {s p : State} (h : EnvChain O D tid k s k' p) : p.regs = s.regs := by
+    {k k' : O.K} {s p : State} (h : EnvChain O D tid k s k' p) : 
+    CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild.SamePend s.regs p.regs := by
   induction h with
-  | done h => exact h.1.symm
-  | env h1 _ hq _ _ ih => exact ih.trans (hq.trans h1.1.symm)
+  | done h => exact .of_eq h.1.symm
+  | env h1 _ hq _ _ ih =>
+    exact (CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild.SamePend.of_eq (hq.trans h1.1.symm)).trans ih
+  | arrive h1 ha _ ih =>
+    obtain ⟨i, rfl⟩ := ha
+    exact ((CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild.SamePend.of_eq h1.1.symm).trans ⟨some i, rfl⟩).trans ih
 
 /-- The window is downward closed. -/
 private theorem inWindow_mono {x : RealRun} {main : Nat} {ys : List State} {i0 : Nat}
@@ -371,8 +376,8 @@ theorem card_v1TNC {vvar vdso : VA}
   have hNC : ∀ n, i0 ≤ n → n ≤ i → NCP n := by
     apply CertiFFI.Programs.Signer.Function.Deploy.NoCallSince.of_entries
     intro j h1 h2 prior s k hs hk kp p t hc hP he
-    have hreg := envChain_regsJ hc
-    have hsel : s.regs.PSTATE.EL = 0#2 := by rw [← hreg]; exact he.2.1
+    obtain ⟨_, hreg⟩ := envChain_regsJ hc
+    have hsel : s.regs.PSTATE.EL = 0#2 := by have e := he.2.1; rw [hreg] at e; exact e
     rcases hline j h1 (by omega) prior s k hs hk with ⟨hq, hB, hiso, -⟩ | ⟨hpc, -⟩ | hne
     · have hBp := (hEnv a0 a1 a2 a3 b0 b1 b2 b3 g0 ⟨hq, hB⟩ hc hFc
         (fun hel => ⟨(hP hel).1, (hP hel).2.1, (hP hel).2.2,
@@ -386,8 +391,8 @@ theorem card_v1TNC {vvar vdso : VA}
     · exact .inl ⟨hq, hB⟩
     · exact .inr (.inl ⟨h.1, h.2.1, h.2.2.2⟩)
     · exact .inr (.inr h)
-  · have hreg := envChain_regsJ hc
-    have hsel : s.regs.PSTATE.EL = 0#2 := by rw [← hreg]; exact hel
+  · obtain ⟨_, hreg⟩ := envChain_regsJ hc
+    have hsel : s.regs.PSTATE.EL = 0#2 := by rw [hreg] at hel; exact hel
     rcases hline j h1 (by omega) (hNC j h1 (by omega)) s k hs hk with
       ⟨hq, hB, hiso, -⟩ | ⟨hpc, -⟩ | hne
     · have hBp := (hEnv a0 a1 a2 a3 b0 b1 b2 b3 g0 ⟨hq, hB⟩ hc hFc
