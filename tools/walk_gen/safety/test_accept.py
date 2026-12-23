@@ -153,12 +153,15 @@ class AcceptTests(unittest.TestCase):
         return self.shown(shown or built)
 
     def shown(self, text):
+        return self.answer(text)["models"][0]
+
+    def answer(self, text):
         """Inspect a model of the file built last."""
         file = self.dir / "shown.lean"
         source = rendered(text, self.NS)
         file.write_text(source)
         return decision(self.lean("--run", str(ACCEPT), "model", str(file),
-                                  str(offset(source, text)), self.NS).stdout)["models"][0]
+                                  str(offset(source, text)), self.NS).stdout)
 
     @unittest.skipUnless((BUILT / "CertiFFI/Card/Entry/CallSafety/ValueLoop.olean").is_file(),
                          "build ValueLoop for the induction test")
@@ -443,6 +446,9 @@ def all (x : U) : U :=
             ("U8", "if x.toNat < 256 then 1 else 0"), ("U8", "if x.toNat < 300 then 1 else 0"),
             ("U8", "if x.toNat < 2 ^ 64 then 1 else 0"), ("U8", "BitVec.ofNat 64 (x.toNat + 2 ^ 64)"),
             ("U8", "x.setWidth 64 + 256"), ("U8", "match x with | 255 => 256 | 0 => 1 | _ => 0"),
+            ("U8", "match x.toNat, x with | n + 256, 0 => BitVec.ofNat 64 n | _, _ => 0"),
+            ("U8", "match x with | 0 => if h : x.toNat < 9 then BitVec.ofNat 64 (⟨x.toNat, by exact "
+             "(match x.toNat, h with | 256, h => h | _, h => h)⟩ : Fin 9).val else 0 | _ => 1"),
             ("U8", "match x.toNat, x with | 256, 0 => 1 | 300, 44 => 2 | n + 2, _ => 3 | _, _ => 0"),
             # Numbers in a proof cannot change what the model says.
             ("U8", "if h : x.toNat < 9 then BitVec.ofNat 64 "
@@ -459,6 +465,30 @@ def all (x : U) : U :=
             with self.subTest(term), self.assertRaisesRegex(ValueError, f"line {lines[i]}: {why}"):
                 self.shown(text + cert(f"f{i}"))
         self.assertEqual(self.shown(text + cert("every")), "every")
+
+    def test_names_that_hide_the_library(self):
+        text = (HEAD + "abbrev Money := U\nnamespace Bank\n"
+                "def BitVec.ofNat (w _n : Nat) : BitVec w := (0 : BitVec w)\n"
+                "def max (x y : U) : U := x + y\n"
+                "def _root_.Money.toNat (_x : Money) : Nat := 0\n"
+                "def limit (x : U) : U := x + 1\n"
+                "def one (x : U) : U := BitVec.ofNat 64 (x.toNat + 1)\n"
+                "def two (x : U) : U := max x 1\n"
+                "def three (x : Money) : U := if x.toNat = 0 then 1 else 0\n"
+                "def four (first second : U) : U := limit (first - second)\n"
+                "end Bank\n")
+        self.build(text + ONE + cert("plusOne"))
+        for model, line, why in (
+                ("one", 5, "Bank.BitVec.ofNat hides BitVec.ofNat of the library, and the model uses it"),
+                ("two", 6, "Bank.max hides max of the library"),
+                ("three", 7, "Money.toNat hides BitVec.toNat of the library")):
+            with self.subTest(model), self.assertRaisesRegex(ValueError, f"line {line}: {why}"):
+                self.shown(text + cert(f"Bank.{model}"))
+        # The model itself may be called like a library definition.
+        self.assertEqual(self.shown(text + cert("Bank.max")), "Bank.max")
+        # `four` hides nothing. The three names above do not matter to it.
+        answer = self.answer(text + cert("Bank.four"))
+        self.assertEqual((answer["models"], answer["parameters"]), (["Bank.four"], [["first", "second"]]))
 
     def test_numbers_in_two_lines(self):
         text = (HEAD + "def small (x : BitVec 8) (n : Nat) : U := if n = 256 then 1 else\n"

@@ -13,7 +13,8 @@ This file is run as a program (`lean --run`). It never elaborates the author's t
 * `model FILE START NAMESPACE` is the second question. It also inspects each elaborated model and
   every definition of the author's below it: each instance must be the one the library alone
   supplies. This decides that `+` and `2` in the model mean what they usually mean. It also
-  refuses a number that its type cannot hold, such as `256` on eight bits, which would mean 0.
+  refuses a number that its type cannot hold, such as `256` on eight bits, which would mean 0, and
+  a definition that hides a library name of the same spelling. It adds each model's parameter names.
 * `numbers FILE START NAMESPACE OLEAN` looks for such numbers only, after the author's proof
   failed. It can explain a failure and never accepts anything.
 * `accept NAMESPACE LAYOUT REQUEST` sends every constant of the run's four modules to
@@ -47,6 +48,8 @@ structure Reading where
   /-- The certify lines in file order. -/
   certs : Array Declared := #[]
   stxs : Array Syntax := #[]
+  /-- Definitions and theorems with their full names. -/
+  decls : Array (Name × Syntax) := #[]
 
 structure Scope where
   ns : Name := .anonymous
@@ -251,6 +254,7 @@ def command (stx : Syntax) : M Unit := do
       refuse decl[4] "'deriving' is not allowed"
     for a in decl.getArgs do if isDef then plain a else inner a
     if isDef then modify fun s => { s with defs := s.defs.insert name }
+    modify fun s => { s with reading := { s.reading with decls := s.reading.decls.push (name, stx) } }
   else if kind == ``Command.namespace then
     let id := stx[1].getId
     let here ← current
@@ -573,24 +577,31 @@ def usualModel (env : Environment) (new : Std.HashMap Name ConstantInfo) (model 
     return (← found.get, kept)
   Prod.fst <$> (work.run').toIO { fileName := "", fileMap := default, maxHeartbeats := 0 } { env }
 
-/-- Is this the declaration of `decl`, or of the definition that `decl` belongs to? -/
-def declares (stx : Syntax) (decl : Name) : Bool := Id.run do
-  unless stx.isOfKind ``Command.declaration do return false
-  let raw := stx[1][1][0].getId.replacePrefix `_root_ .anonymous
+/-- The author's declaration that `decl` comes from. Lean adds names such as `f.match_1` below `f`. -/
+def Reading.source? (r : Reading) (decl : Name) : Option (Name × Syntax) := Id.run do
   let mut n := decl
   while !n.isAnonymous do
-    if raw.isSuffixOf n then return true
+    if let some d := r.decls.find? (·.1 == n) then return some d
     n := n.getPrefix
-  return false
+  return none
+
+/-- The alternatives of all matches, except in proofs. -/
+partial def alternatives (stx : Syntax) : Array Syntax :=
+  if stx.isOfKind ``Term.byTactic then #[] else
+    (if stx.isOfKind ``Term.matchAlt then #[stx] else #[]) ++ stx.getArgs.flatMap alternatives
+
+/-- The numbers in a pattern. Lean unfolds `n + 256` on Nat, so that 256 is gone for a good reason. -/
+partial def patternNumbers (stx : Syntax) : Array Syntax :=
+  if stx.isOfKind numLitKind then #[stx]
+  else if stx.isOfKind ``«term_+_» then patternNumbers stx[0]
+  else stx.getArgs.flatMap patternNumbers
 
 /-- A number written in a pattern that Lean did not keep, while it kept its remainder. -/
 def wrapped (r : Reading) (kept : Array Usual.Patterns) : Option Refusal := Id.run do
-  for stx in r.stxs do
-    let kept := kept.filter (declares stx ·.decl)
-    for alt in stx.topDown do
-      unless alt.isOfKind ``Term.matchAlt do continue
-      for s in alt[1].topDown do
-        unless s.isOfKind numLitKind do continue
+  for (name, stx) in r.decls do
+    let kept := kept.filter fun p => (r.source? p.decl).any (·.1 == name)
+    for alt in alternatives stx do
+      for s in patternNumbers alt[1] do
         let some n := s.isNatLit? | continue
         if kept.any (·.numbers.contains n) then continue
         for (m, size, name) in kept.flatMap (·.words) do
@@ -601,19 +612,16 @@ def wrapped (r : Reading) (kept : Array Usual.Patterns) : Option Refusal := Id.r
 /-- Point to a misfit in the text. Elaborated terms have no position, so look for the number in the
 declaration. If they stand in several lines, name them all. -/
 def pointed (ctx : InputContext) (r : Reading) (m : Usual.Misfit) : Refusal × List Nat := Id.run do
-  let mut at? := none
+  let some (_, stx) := r.source? m.decl | return (⟨0, m.why⟩, [])
   let mut spots := #[]
-  for stx in r.stxs do
-    if declares stx m.decl then
-      at? := at? <|> stx.getPos?
-      for s in stx.topDown do
-        let hit := match m.base with
-          | none => s.isOfKind numLitKind && s.isNatLit? == some m.number
-          | some b => s.isOfKind ``«term_^_» && s[0].isNatLit? == some b && s[2].isNatLit? == some m.number
-        if hit then
-          if let some p := s.getPos? then spots := spots.push p
+  for s in stx.topDown do
+    let hit := match m.base with
+      | none => s.isOfKind numLitKind && s.isNatLit? == some m.number
+      | some b => s.isOfKind ``«term_^_» && s[0].isNatLit? == some b && s[2].isNatLit? == some m.number
+    if hit then
+      if let some p := s.getPos? then spots := spots.push p
   let lines := (spots.toList.map fun p => (ctx.fileMap.toPosition p).line).eraseDups
-  return (⟨(spots[0]? <|> at?).getD 0, m.why⟩, lines.drop 1)
+  return (⟨(spots[0]? <|> stx.getPos?).getD 0, m.why⟩, lines.drop 1)
 
 def misplaced (ctx : InputContext) (start : Nat) (r : Reading) (m : Usual.Misfit) : Refusal :=
   let (refusal, others) := pointed ctx r m
@@ -621,6 +629,42 @@ def misplaced (ctx : InputContext) (start : Nat) (r : Reading) (m : Usual.Misfit
   let also := if others.isEmpty then "" else
     s!" (the number is also in line {", ".intercalate (others.map fun l => toString (l - base))})"
   { refusal with why := refusal.why ++ also }
+
+/-- The library name that a reader would take `decl` for: `BitVec.ofNat` for `Bank.BitVec.ofNat`, or
+for `U.toNat`, where `U` abbreviates a type of `BitVec`, because `x.toNat` then means that one. -/
+def hidden (env : Environment) (new : Std.HashMap Name ConstantInfo) (decl : Name) : Option Name := Id.run do
+  let known (n : Name) := env.contains n || !(getAliases env n (skipProtected := false)).isEmpty
+  let parts := decl.components
+  for i in [1:parts.length] do
+    let rest := (parts.drop i).foldl (· ++ ·) .anonymous
+    if known rest then return some rest
+  -- Each type that the prefix abbreviates.
+  let mut type := decl.getPrefix
+  for _ in [0:new.size] do
+    let some (.defnInfo v) := new[type]? | break
+    let .const head _ := v.value.consumeMData.getAppFn | break
+    type := head
+    let rest := type ++ decl.replacePrefix decl.getPrefix .anonymous
+    if known rest then return some rest
+  return none
+
+/-- A definition that the model uses and that hides a library name. The model itself may be called
+like one, as many functions named max or min are, unless another model uses it. -/
+def misleading (env : Environment) (new : Std.HashMap Name ConstantInfo) (r : Reading) (model : Name) :
+    Option Refusal := Id.run do
+  let (_, _, mine) := (order new model).run ({}, #[])
+  for ci in mine do
+    unless ci matches .defnInfo _ && ci.name != model do continue
+    if let some lib := hidden env new ci.name then
+      if let some (_, stx) := r.source? ci.name then
+        return some ⟨stx[1][1].getPos?.getD 0, s!"{ci.name} hides {lib} of the library, and the model " ++
+          "uses it. A reader would take it for the library's. Choose another name"⟩
+  return none
+
+def parameters : Expr → List String
+  | .lam n _ b bi => if bi.isExplicit then n.eraseMacroScopes.toString :: parameters b else parameters b
+  | .mdata _ e => parameters e
+  | _ => []
 
 /-- Inspect every model. `consts` are the constants of the compiled author file. -/
 def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
@@ -630,7 +674,9 @@ def inspect (ctx : InputContext) (start : Nat) (env : Environment) (r : Reading)
     let (misfits, kept) ← usualModel env new c.model
     if let some bad := misfits[0]?.map (misplaced ctx start r) <|> wrapped r kept then
       return located ctx start bad
-  return text r
+    if let some bad := misleading env new r c.model then return located ctx start bad
+  let names := r.certs.map fun c => ((new[c.model]?.bind (·.value?)).map parameters).getD []
+  return (text r).setObjVal! "parameters" (toJson names)
 
 /-- The interface that the runner read in the certify line, as constructors of `Certify`. -/
 partial def shapeTerm (j : Json) : Except String Expr := do

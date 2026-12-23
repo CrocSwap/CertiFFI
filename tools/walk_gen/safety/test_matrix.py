@@ -219,6 +219,18 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
         self.assertIn("one input of each scalar function, and a second input of f so that both", text)
         self.assertNotIn("below SP", summary(several | dict(frames={})))
 
+    def test_parameters_in_another_order(self):
+        line = "certifyDemo.minus(balance:U@x0)(fee:U@x1)returnsx0frame0keepsabi"
+        self.assertEqual(matrix.reordered(line, ["fee", "balance"]), (["balance", "fee"], ["fee", "balance"]))
+        for names in (["balance", "fee"], ["a", "b"], ["x", "fee"], ["fee"], []):
+            self.assertIsNone(matrix.reordered(line, names))
+
+    def test_names_that_read_like_expressions(self):
+        for name in ("«x + 2»", "«x+2»", "«a b»"):
+            with self.assertRaisesRegex(ValueError, "line 2: the name .* reads like an expression"):
+                matrix.visible(f"def f := 1\ncertify Demo.f ({name} : U @ x0)")
+        matrix.visible("certify Demo.«_ZN3foo17h.1$» (x : U @ x0)")
+
     def test_value_loop_summary(self):
         text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test",
                             abi="values", accepted={"certificates": [{"theorem": "Demo.f.certified", "model": "f"}]}))

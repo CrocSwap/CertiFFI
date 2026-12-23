@@ -40,10 +40,19 @@ BLANK = set("\u115f\u1160\u2800\u3164\uffa0")
 def visible(text):
     """Refuse characters that a reader cannot see, or that alter how others are shown."""
     for number, line in enumerate(re.split(r"\r?\n", text), 1):
+        quoted = re.search(r"«[^»]*[^\w.$»][^»]*»", line)
+        require(not quoted, f"author file line {number}: the name {quoted and quoted[0]} reads like an expression")
         for c in line:
             kind = unicodedata.category(c)
             require(c == " " or not (kind[0] in "CMZ" or c in BLANK),
                     f"author file line {number}: unusual invisible character U+{ord(c):04X}")
+
+
+def reordered(certify, parameters):
+    """Names that the header and the model share, if they stand in another order. Else None."""
+    header = re.findall(r"\(([^\s():]+):", certify)
+    ours, theirs = ([n for n in a if n in b] for a, b in ((header, parameters), (parameters, header)))
+    return (ours, theirs) if ours != theirs else None
 
 
 def preamble(ns, *, budget=False):
@@ -451,8 +460,13 @@ def _summary(report):
                       "so spilled values, including secrets, can remain there.")
         count = ("Run and Recorded share a step count. This gives no formula or timing guarantee.\n"
                  if report["abi"] == "values" else "")
+        warning = "".join(
+            f"WARNING: the header passes {', '.join(ours)} in this order, but {model} names its parameters in the "
+            f"order {', '.join(theirs)}. Arguments go by position, not by name. Check that this is what you mean.\n"
+            for model, ours, theirs in report.get("reordered", ()))
         return (f"PASS  {theorem}\n"
                 f"{subject}: {models}, as defined in the author file.\n"
+                f"{warning}"
                 "For every valid entry with the declared code loaded and a matching access plan, "
                 "there is a run without interruption to the return address in X30 with the model "
                 "result, promised register preservation and recorded accesses.\n"
@@ -713,8 +727,12 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
             raise
         # Read the words again with the library's notation, and inspect the elaborated model.
         result["stage"] = "model"
-        require(ask("model", "model", rendered, start, ns) == reading,
-                "the library changes how the author file is read")
+        again = ask("model", "model", rendered, start, ns)
+        parameters = again.pop("parameters")
+        require(again == reading, "the library changes how the author file is read")
+        result["reordered"] = [(model, *order) for model, certify, names in
+                               zip(reading["models"], reading["certify"], parameters, strict=True)
+                               if (order := reordered(certify, names))]
         build("Gen.Witnesses")
         result["stage"] = "acceptance"
         _, interfaces = interfaces_for(text, kind)
