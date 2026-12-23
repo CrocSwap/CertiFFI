@@ -41,6 +41,17 @@ class Projections:
                 return f"({self._chain(k, f[2])} {op} {f[3] << (12*f[4])}#64)"
             if row.tag == "orr" and f[0] and f[1] == f[3] == 0 and f[4] == 31 and f[2] < 31:
                 return self._chain(k, f[2])
+            if row.tag in ("movz", "movn"):
+                sf, hw, imm, _ = f
+                if hw >= (2 << sf):
+                    raise ValueError("invalid immediate write")
+                n = imm << (16 * hw)
+                return f"{(~n if row.tag == 'movn' else n) % (1 << (32 << sf))}#64"
+            access = memory(row)
+            if access is not None:
+                rn, _, _, _, wb = access
+                if rn == r and wb is not None:
+                    return f"({self._chain(k, rn)} + {wb % (1 << 64)}#64)"
             raise ValueError(f"unsupported projection of register {r} at word {k}")
         return self._root(r)
 
@@ -60,10 +71,82 @@ class Projections:
             raise ValueError("invalid local projection")
         return self._chain(i, j)
 
+    def _copy(self, i, j):
+        """Follow register copies, ignoring opaque writes to unrelated registers."""
+        if j == 31:
+            return None
+        r, lines = j, []
+        copied = False
+        for k in range(i-1, self.start-1, -1):
+            if self.gpr(k+1) == self.gpr(k):
+                continue
+            row = self.rows[k]
+            name = self.gpr(k+1).lstrip("(").split()[0]
+            if r not in writes(row):
+                lines.append(f"rw [{name}, Vector.getElem_setIfInBounds_ne (by decide) (by decide +kernel)]")
+                continue
+            f = row.fields
+            if (row.tag == "addImm" and f[0] and f[2] == 31 and f[4] == 0
+                    and self.states[k][1] == self.stack):
+                lines.append(f"rw [{name}, Vector.getElem_setIfInBounds_self (by decide)]")
+                lines.append(f"exact Transfer.addSP {self.gpr(k)} (pcAt base {k}) {self.stack} {r} {f[3]}")
+                return (f"(show {self.gpr(i)}[{j}] = {self._chain(i,j)} from by "
+                        + "; ".join(lines) + ")")
+            if not (row.tag == "orr" and f[0] and f[1] == f[3] == 0 and f[4] == 31 and f[2] < 31):
+                return None
+            lines.append(f"rw [{name}, Vector.getElem_setIfInBounds (by decide), "
+                         "if_pos (by decide +kernel), Transfer.copyX _ _ _ (by decide)]")
+            r = f[2]
+            copied = True
+        if not copied:
+            return None
+        return (f"(show {self.gpr(i)}[{j}] = {self._root(r)} from by "
+                + "; ".join(lines) + ")")
+
+    def page(self, i, j, proof, addr):
+        """Apply the placement witness at the last adjacent page and low pair."""
+        if not 0 <= j < 31 or i not in self.states:
+            raise ValueError("invalid page projection")
+        tail = []
+        for k in range(i-1, self.start-1, -1):
+            if j in writes(self.rows[k]):
+                break
+            if self.gpr(k+1) != self.gpr(k):
+                name = self.gpr(k+1).lstrip("(").split()[0]
+                tail.append(f"rw [{name}, Vector.getElem_setIfInBounds_ne (by decide) (by decide +kernel)]")
+        else:
+            raise ValueError("missing address pair")
+        add = self.rows[k]
+        if (k <= self.start or add.tag != "addImm" or add.fields[:3] != (1,j,j)
+                or add.fields[4] or self.rows[k-1].tag != "adrp"
+                or self.rows[k-1].fields[-1] != j):
+            raise ValueError("expected adjacent ADRP and same-register ADD")
+        page, low = (self.gpr(t).lstrip("(").split()[0] for t in (k, k+1))
+        g, sp = self.states[k-1][:2]
+        tail += [f"rw [{low}, Vector.getElem_setIfInBounds_self (by decide)]",
+                 f"apply ({proof}).finish {self.gpr(k)} {self.states[k][1]}",
+                 f"rw [{page}, Vector.getElem_setIfInBounds (by decide), if_pos (by decide +kernel)]",
+                 f"exact ({proof}).machine {g} {sp}"]
+        return f"(show {self.gpr(i)}[{j}] = {addr} from by " + "; ".join(tail) + ")"
+
+    def _unchanged(self, i, j):
+        """Skip opaque instruction results when only other registers changed."""
+        if j == 31 or any(j in writes(self.rows[k]) for k in range(self.start, i)):
+            return None
+        names = [self.gpr(k+1).lstrip("(").split()[0] for k in range(self.start, i)
+                 if self.gpr(k+1) != self.gpr(k)]
+        if not names:
+            return None
+        terms = ", ".join(names + ["Vector.getElem_setIfInBounds_ne"])
+        return (f"(show {self.gpr(i)}[{j}] = {self.g}[{j}] from by "
+                f"simp (disch := decide +kernel) only [{terms}])")
+
     def local_eq(self, i, j):
         rhs = self.local(i, j)
+        if j < 31 and rhs.endswith("#64"):
+            return self.immediate(i, j, 64)
         lhs = self.states[i][1] if j == 31 else f"{self.gpr(i)}[{j}]"
-        return self._proof(i, lhs, rhs, rhs)
+        return self._unchanged(i, j) or self._copy(i, j) or self._proof(i, lhs, rhs, rhs)
 
     def _offset(self, i, lhs, expr, chain):
         if (expr is None or expr.width != 64 or expr.stride or expr.source != "root"
@@ -79,11 +162,45 @@ class Projections:
     def arg(self, i, j):
         return self._offset(i, f"{self.gpr(i)}[{j}]", self._value(i, j), self._chain(i, j))
 
+    def immediate(self, i, j, width):
+        """Project an immediate write through any later non-writing steps."""
+        if i not in self.states or not 0 <= j < 31 or width not in (32, 64):
+            raise ValueError("invalid immediate projection")
+        for k in range(i-1, self.start-1, -1):
+            row = self.rows[k]
+            if j in writes(row):
+                break
+        else:
+            raise ValueError("no immediate in this segment")
+        if row.tag not in ("movz", "movn"):
+            raise ValueError("register overwritten or nonconstant")
+        sf, hw, imm, rd = row.fields
+        if rd != j or hw >= (2 << sf):
+            raise ValueError("invalid immediate write")
+        value = imm << (16 * hw)
+        if row.tag == "movn":
+            value = ~value
+        value %= 1 << min(width, 32 << sf)
+        low = ".extractLsb' 0 32" if width == 32 else ""
+        lhs = f"{self.gpr(i)}[{j}]{low}"
+        rules = (*self.defs[i], "Fin.getElem_fin", "Vector.getElem_setIfInBounds", "↓reduceIte")
+        # MOVZ/MOVN discard the old register file. Check the closed expression
+        # only after definitional equality with the actual reached write.
+        op = "MoveWideOp_Z" if row.tag == "movz" else "MoveWideOp_N"
+        closed = (f"(CertiFFI.Card.Rules.Release.Export.KitL1.moveWideG .{op} "
+                  f"⟨{sf}, {hw}, {imm}, {rd}⟩ (Vector.replicate 31 0#64)){low}")
+        return (f"(show {lhs} = {value}#{width} from by "
+                f"simp (disch := decide +kernel) only [{', '.join(rules)}] <;> "
+                f"change {closed} = _ <;> decide +kernel)")
+
     def sp(self, i):
         return self._offset(i, self.states[i][1], self._value(i, 31), self._chain(i, 31))
 
     def reg(self, i, src, j):
-        return self._proof(i, f"{self.gpr(i)}[{j}]", self._root(src), self._chain(i, j))
+        direct = self._unchanged(i, j) if src == j else None
+        if self._chain(i, j) == self._root(src):
+            direct = direct or self._copy(i, j)
+        return direct or self._proof(i, f"{self.gpr(i)}[{j}]", self._root(src), self._chain(i, j))
 
     def address(self, i):
         access = self.steps[i].access

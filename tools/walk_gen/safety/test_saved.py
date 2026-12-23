@@ -161,7 +161,7 @@ class SavedTests(unittest.TestCase):
 
     def test_resume(self):
         from .equations import projections
-        from .saved import resume
+        from .saved import between, initial, resume
         from ..emit_block import render_blocks
         from ..render import EmitConfig, Span
         from .test_transfer import listing
@@ -177,6 +177,14 @@ class SavedTests(unittest.TestCase):
         eq = projections(rows, steps, block)
         out = resume(p, 1, 3, live="prev", equations=eq)
         self.assertFalse(out.gaps)
+        roots = {0: dict(size=16)}
+        self.assertEqual(out, between(p, 1, 3, snapshots=block, steps=steps,
+                                      roots=roots, live="prev"))
+        entry = initial(p, 1, snapshots=captured[0], steps=steps, roots=roots)
+        self.assertFalse(entry.gaps)
+        self.assertIn("savedSP", entry.term)
+        with self.assertRaises(ValueError):
+            initial(p, 3, snapshots=block, steps=steps, roots=roots)
         self.assertIn("resumeG2", out.term)
         self.assertIn("Live.regEq (prev) 19 19", out.term)
         self.assertIn("Live.slotEq (prev) 30 (-8)", out.term)
