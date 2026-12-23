@@ -3,6 +3,8 @@
 """Focused D2544 controls for area ownership, rank, and Lake roots."""
 from pathlib import Path
 import copy
+import json
+import tempfile
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -19,7 +21,34 @@ def module(name, dep=None):
     return g.Module(name.replace(".", "/") + ".lean", text)
 
 
+def duplicate_packages():
+    rev = "1" * 40
+    direct = dict(name="IsaWitness", type="git", rev=rev)
+    inherited = dict(name="IsaWitnessModel", type="path", inherited=True, dir=".lake/packages/IsaWitness/model")
+    mods = [module("CertiFFI.Card.Example"), module("CertiFFI.Programs.Example.Main")]
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "lakefile.toml").write_text(
+            'name = "CertiFFI"\ndefaultTargets = ["CertiFFI.Card", "CertiFFI.Programs"]\n'
+            '[[lean_lib]]\nname = "CertiFFI.Card"\nroots = []\nglobs = ["CertiFFI.Card.+"]\n'
+            '[[lean_lib]]\nname = "CertiFFI.Programs"\nroots = []\nglobs = ["CertiFFI.Programs.+"]\n'
+            f'[[require]]\nname = "IsaWitness"\ngit = "local"\nrev = "{rev}"\n')
+        owner = root / ".lake/packages/IsaWitness"
+        owner.mkdir(parents=True)
+        (owner / "lake-manifest.json").write_text(json.dumps(dict(packages=[inherited])))
+
+        def findings(*prefix):
+            packages = [*prefix, direct, inherited]
+            (root / "lake-manifest.json").write_text(json.dumps(dict(packages=packages)))
+            return g.g_dep(tmp, mods)
+
+        check(not findings(), "unique package names")
+        for first in (dict(direct, rev="2" * 40), direct, dict(inherited, dir="wrong"), inherited):
+            check(findings(first) == ["duplicate package name in lake-manifest.json"], str(first))
+
+
 def main():
+    duplicate_packages()
     area = g.LIB + ".Programs"
     example = area + ".Example"
     retired = g.LIB + ".Generic"

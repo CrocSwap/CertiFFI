@@ -192,6 +192,7 @@ def g_dep(root, mods):
     if "IsaWitness" not in reqs:
         v.append("require IsaWitness missing")
     pk = {p.get("name"): p for p in man.get("packages", [])}
+    if len(pk) != len(man.get("packages", [])): v.append("duplicate package name in lake-manifest.json")
     for n, rev in reqs.items():
         p = pk.get(n)
         if p is None:
