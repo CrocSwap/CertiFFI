@@ -156,6 +156,9 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
             if need_flags:
                 needs.append(f"(flags{i} : {prev}.fl = some ({prev}.fl.getD 0#4))")
             rhs, proof = register(i, row, prev, scope, state, at, snap, need_flags=need_flags)
+            from .local_steps import LocalLoop, normalize_setup
+            if isinstance(program.skeleton, LocalLoop) and i < program.skeleton.head:
+                rhs, proof = normalize_setup(i, row, prev, rhs, proof)
             concrete = concrete or step.flags_in or step.flags_out
         else:
             if i not in edges:

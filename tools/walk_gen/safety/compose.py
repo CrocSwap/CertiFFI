@@ -86,7 +86,10 @@ def scalar_imports(program):
     """Additional timed rules needed by this listing."""
     extra = {"csneg", "lslv", "asrv", "rorv"}
     tags = {step.tag for block in program.blocks for step in block.steps}
+    from .local_steps import LocalLoop
     imports = []
+    if isinstance(program.skeleton, LocalLoop):
+        imports.append("CertiFFI.Card.Entry.CallSafety.TransferOps")
     if "nop" in tags:
         imports.append("CertiFFI.Card.Walk.OpStepNop")
     if tags & extra:
