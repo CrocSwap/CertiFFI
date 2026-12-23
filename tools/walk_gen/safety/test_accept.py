@@ -567,6 +567,21 @@ end Demo.{fn}
                 self.several(*asked)
             self.assertIn(reason, str(caught.exception))
 
+    def test_names_ending_in_a_number(self):
+        # Lean makes such names itself. The search for other certificates must pass over them.
+        self.pair(self.PAIR)
+        self.compile("Author", author(self.PAIR, self.NS, 2)[0] + """
+open Lean in
+run_cmd Elab.Command.liftCoreM do
+  addDecl (.defnDecl { name := .num `extra 1, levelParams := [], type := mkConst ``Nat,
+                       value := mkNatLit 0, hints := .abbrev, safety := .safe })
+""")
+        both = ("bump", "plusOne"), ("score", "twice")
+        self.assertEqual(len(self.several(*both)["certificates"]), 2)
+        shape = ["BoundShape.mk", False, 0, ["none"], 0, 0]
+        request = json.dumps([dict(symbol=fn, model=model, shape=shape, cases=[]) for fn, model in both])
+        self.assertNotIn("PANIC", self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", request).stdout)
+
     def test_reads_several(self):
         file = self.dir / "read.lean"
 

@@ -593,7 +593,7 @@ unsafe def accept (ns layout : Name) (request : String) : IO Json := do
       if let some ci := new[n]? then todo := ci.getUsedConstantsAsSet.toList ++ todo
   -- Every certificate of the author file is listed in the result, or the run fails.
   for (n, _) in new do
-    if n.getString! == "certified" && !machine.contains n then
+    if (n matches .str _ "certified") && !machine.contains n then
       unless asked.any (fun r => layout ++ r.symbol ++ `certified == n) do
         fail s!"{n} was not requested"
   -- State the results here, and let the new kernel compare them with the finished proofs.

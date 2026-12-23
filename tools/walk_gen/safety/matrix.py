@@ -197,6 +197,7 @@ def author(text, ns, attempt):
             # Keep the line numbers of the text that follows.
             pieces.append(tactic if end == views[-1][1] else " " + " ".join(tactic.split("\n")).strip())
             at = end
+    require(attempt == 2 or not masked[views[-1][1]:].strip(), "pass 1 ends at models NAME without by")
     typed_spec.interfaces(text, strict=True)
     return preamble(ns) + "".join(pieces) + text[at:], layout, tuple(names), any(arrays)
 
@@ -390,6 +391,8 @@ def _summary(report):
         grant = (" The array must be readable, aligned to its element size and bounded "
                  "as declared, with exclusive end at most 2^55.") if array else ""
         example = "empty and singleton arrays" if array else "one scalar input"
+        if array and report.get("scalar_functions"):
+            example = "empty and singleton arrays, and one input of each scalar function"
         if report["abi"] == "values":
             example = ("empty and singleton arrays" if array else "zero and nonzero scalar inputs")
         if report["abi"] == "table":
@@ -446,7 +449,7 @@ def _summary(report):
             return message + f" Report {stage}.log to the tool owner. A pass-2 proof cannot fix this."
     if stage == "author syntax" and status == "invalid":
         return ("The author file may contain only def, abbrev, theorem, namespace, section, open, "
-                "comments, one layout line and one certify line.\n" + report["reason"])
+                "comments, one layout line and the certify lines.\n" + report["reason"])
     prefix = "Tool limit or unsupported input" if status == "gap" else "Check failed"
     return f"{prefix} at {stage}. {report.get('reason', '')}"
 
@@ -533,10 +536,15 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         result["author_lines"] = len(text.splitlines())
         result["stage"] = "declaration"
         source, layout, names, arr = author(text, ns, attempt)
-        name = names[-1]  # The outermost function. Its callees come first.
+        name = names[-1]
         kind = form(text) if len(names) == 1 else None
-        result.update(symbol=name, symbols=list(names), layout=layout,
-                      abi=kind or ("array" if arr else "scalar"))
+        # `abi` selects the conditions in the summary. With several functions these are
+        # the conditions of all of them, so one array argument is enough for "array".
+        result.update(symbols=list(names), layout=layout, abi=kind or ("array" if arr else "scalar"))
+        if len(names) == 1:
+            result["symbol"] = name
+        elif arr:
+            result["scalar_functions"] = [fn for fn, a in interfaces_for(text, kind)[1].items() if a.length is None]
 
         if kind == "table":
             _, roles = table_spec.interfaces(text)

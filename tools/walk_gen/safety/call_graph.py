@@ -48,6 +48,9 @@ def calls(name, rows, pc, declared, symbols):
     for word, tag, address in sites(rows, pc):
         if tag not in ("bl", "jump"):
             raise _gap(name, word, tag, f"conditional branch to {address:#x} outside the function")
+        if tag == "bl" and word + 1 == len(rows):
+            raise _gap(name, word, tag, "a call is the last instruction, so it would return past "
+                                        "the end of the function")
         callee = entries.get(address)
         if callee is None:
             other = " or ".join(sorted(symbols.get(address, ())))

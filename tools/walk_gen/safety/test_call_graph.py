@@ -46,6 +46,10 @@ class CallGraphTests(unittest.TestCase):
                 self.of("top", *words)
             self.assertIn("in top", str(caught.exception))
             self.assertEqual(caught.exception.word, 0)
+        # A certified callee would return past the end of the caller.
+        with self.assertRaisesRegex(Gap, "in top: a call is the last instruction") as caught:
+            self.of("top", RET, bl(self.to("top", 1, 0x1000)))
+        self.assertEqual(caught.exception.word, 1)
         # Without its certify line a known function is refused by name.
         with self.assertRaisesRegex(Gap, "calls leaf, which has no certify line"):
             self.of("top", bl(self.to("top", 0, 0x1000)), RET, declared={"top": 0x1200})

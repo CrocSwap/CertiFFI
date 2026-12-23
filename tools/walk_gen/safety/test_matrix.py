@@ -183,6 +183,13 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
             self.assertIn("run without interruption", text)
             self.assertNotIn("MATRIX.md", text)
 
+    def test_summary_names_scalar_and_array_witnesses(self):
+        report = dict(stage="complete", status="pass", abi="array", scalar_functions=["f"], accepted={
+            "certificates": [{"theorem": f"Demo.{n}.certified", "model": n} for n in "fg"]})
+        self.assertIn("singleton arrays, and one input of each scalar function", summary(report))
+        self.assertIn("array must be readable", summary(report))
+        self.assertNotIn("scalar", summary({**report, "scalar_functions": []}))
+
     def test_value_loop_summary(self):
         text = summary(dict(stage="complete", status="pass", layout="Unit", symbol="test",
                             abi="values", accepted={"certificates": [{"theorem": "Demo.f.certified", "model": "f"}]}))
@@ -233,6 +240,9 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
         for attempt, bad in ((2, text), (1, proved), (2, proved.replace("models g by", "models g"))):
             with self.subTest(attempt), self.assertRaises(ValueError):
                 author(bad, "Test", attempt)
+        with self.assertRaisesRegex(ValueError, "pass 1 ends at models NAME"):
+            author(text + "def later := 0\n", "Test", 1)
+        author(text + "-- a closing comment\n", "Test", 1)
         with self.assertRaisesRegex(ValueError, "duplicate certification of a"):
             author(text.replace("Demo.b", "Demo.a"), "Test", 1)
         search = "certify Demo.b (xs : roArray U @ x0 length x1) returns x0 frame 0 keeps abi\n  models g\n"
