@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Emit recorded entry and single-iteration proof bodies for a scalar sum.
+"""Emit recorded entry and single-iteration proof bodies for scalar reductions.
 
 The consumer supplies the layout and input predicates, the frame predicate
 and the no-data recording lemma. All operand fields come from decoded rows.
@@ -7,6 +7,7 @@ and the no-data recording lemma. All operand fields come from decoded rows.
 from ..encodings import require
 from .array_instance import checked_forms
 from .array_shape import recognize
+from . import end_fold
 
 
 def _check(rows, s, preserve_from):
@@ -23,7 +24,7 @@ def _fields(rows, i):
 
 def _timed(rows, i, name, regs, sp, view):
     step = {"orr": "Orr", "movz": "Movz", "addShift": "AddShift",
-            "subsImm": "SubsImm"}[rows[i].tag]
+            "subsImm": "SubsImm", "subsShift": "SubsShift", "eorShift": "EorReg"}[rows[i].tag]
     side = "" if step == "SubsImm" else " (by decide)"
     return f"""  have {name} := step{step}Timed good det (s₀ := s) (g := {regs})
     (sp := {sp}) (fl := none) (V := {view})
@@ -42,6 +43,8 @@ def _unchanged(*registers):
 
 
 def emit_entry(rows, shape, *, preserve_from):
+    if isinstance(shape, end_fold.EndFold):
+        return end_fold.entry(rows, shape, preserve_from)
     s = shape
     _check(rows, s, preserve_from)
     return f"""  intro src start eq
@@ -69,6 +72,8 @@ def emit_entry(rows, shape, *, preserve_from):
 
 
 def emit_iteration(rows, shape, *, preserve_from):
+    if isinstance(shape, end_fold.EndFold):
+        return end_fold.iteration(rows, shape, preserve_from)
     s = shape
     _check(rows, s, preserve_from)
     rd, rn, rt = s.accumulator, s.cursor, s.element
