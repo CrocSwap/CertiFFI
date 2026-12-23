@@ -89,3 +89,10 @@ class ReceiptTests(unittest.TestCase):
             self.assertRaises(subprocess.CalledProcessError, r.build, self.m, self.tool,
                               self.root, self.root)
         self.assertFalse(list(self.root.glob("*.jsonl")))
+
+    def test_duplicate_field(self):
+        path = self.fixture()
+        self.assertEqual(path.with_suffix(".lean").read_text(), self.src)
+        path.write_text(path.read_text().replace('{"claim":', '{"v":1,"claim":', 1))
+        self.assertRaisesRegex(ValueError, "duplicate JSON key", r.join, self.rows,
+                               self.m, self.tool, path, self.root)

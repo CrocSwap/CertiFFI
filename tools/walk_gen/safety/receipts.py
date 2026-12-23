@@ -111,7 +111,9 @@ def join(rows, manifest, tool, path, root):
     outputs to this invocation. They cannot authenticate an untrusted builder.
     """
     name, source, sites = render(manifest, tool, root)
-    receipts = [json.loads(line) for line in Path(path).read_text().splitlines()]
+    from .wire import _unique
+    receipts = [json.loads(line, object_pairs_hook=_unique)
+                for line in Path(path).read_text(encoding="utf-8").splitlines()]
     if not receipts:
         require(not sites, "missing proof rows")
         return list(rows)
@@ -157,6 +159,8 @@ def build(manifest, tool, root, checkout):
         with lean.open("xb") as f:
             f.write(source.encode())
     stem = name.split(".")[-1]
+    with (Path(root) / (stem + ".lean")).open("xb") as out:
+        out.write(source.encode())
     logfile = Path(root) / (stem + ".log")
     with logfile.open("xb") as output:
         output.write((_json(meta) + "\n").encode())
