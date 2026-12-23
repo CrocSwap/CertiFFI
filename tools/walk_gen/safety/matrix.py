@@ -14,6 +14,7 @@ import time
 
 from . import (certification, exit_spec, known_call, linked, map_spec, map_witnesses, record_spec, table_spec,
                typed_spec, value_loop, value_tactic, value_trace, write_spec)
+from . import interrupted as interrupts
 from .certification import form
 from .compose import Gap
 from .local_dispatch import witness_kinds
@@ -590,7 +591,7 @@ def witnessed(kind, abi, rows=()):
     return fixed.get(kind) or (witness_kinds(rows, abi) if abi.length is None else ("empty", "one"))
 
 
-def run_case(elf, source_file, attempt, out, ns, gen, result):
+def run_case(elf, source_file, attempt, out, ns, gen, result, interrupted=False):
     try:
         text = source_file.read_bytes().decode("utf-8")
         result["author_lines"] = len(text.splitlines())
@@ -661,6 +662,13 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         require(all(full[k] == v for k, v in modules.items()), "nondeterministic generation")
         if kind is None and known_call.LIBRARY in full["Image"]:
             result["calls"] = True
+        if interrupted:
+            # Decided before Lean starts. After this, a theorem that is announced must be proved.
+            body, gaps = interrupts.emit(full["Image"], linked.load_image(elf, names), ns, layout, ns+".Author")
+            result["interrupted"] = dict(symbols=[fn for fn in names if fn not in gaps],
+                                         missing={fn: vars(gap) for fn, gap in gaps.items()})
+            if body is not None:
+                full["Interrupted"] = body
         put("Author", source.encode())
         for key, body in full.items():
             put("Gen."+key, body.encode())
@@ -690,6 +698,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         require(ask("model", "model", rendered, start, ns) == reading,
                 "the library changes how the author file is read")
         build("Gen.Witnesses")
+        if "Interrupted" in full:
+            build("Gen.Interrupted")
         result["stage"] = "acceptance"
         _, interfaces = interfaces_for(text, kind)
         rows = {}
@@ -697,7 +707,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
             rows = {fn: f.rows for fn, f in linked.load_image(elf, interfaces).items()}
             result["lookups"] = [fn for fn in names if len(witnessed(kind, interfaces[fn], rows[fn])) == 2
                                  and interfaces[fn].length is None]
-        request = [dict(symbol=fn, model=model, shape=declared_shape(interfaces[fn]),
+        lifted = result.get("interrupted", {}).get("symbols", ())
+        request = [dict(symbol=fn, model=model, shape=declared_shape(interfaces[fn]), interrupted=fn in lifted,
                         cases=[k+"Case" for k in witnessed(kind, interfaces[fn], rows.get(fn, ()))])
                    for fn, model in zip(names, reading["models"], strict=True)]
         accepted = ask("acceptance", "accept", ns, layout, json.dumps(request))
@@ -707,7 +718,8 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
             dict(theorem=f"{layout}.{r['symbol']}.certified", model=r["model"]) for r in request],
             "unexpected certificate or model")
         theorems = {t for r in request for t in (f"{layout}.{r['symbol']}.certified", *(
-            f"{ns}.Concrete.{r['symbol']}.{case}.witnessed" for case in r["cases"]))}
+            f"{ns}.Concrete.{r['symbol']}.{case}.witnessed" for case in r["cases"]),
+            *([f"{layout}.{r['symbol']}.interrupted"] if r["interrupted"] else []))}
         require(set(accepted["theorems"]) == theorems, "unexpected theorem inventory")
         accepted["interface"] = reading["certify"]
         result.update(stage="complete", status="pass", accepted=accepted)
@@ -749,7 +761,8 @@ def prepare_folder(folder, out):
         require(folder.is_dir(), "expected a generated source directory")
         require(not subprocess.check_output(["git", "ls-files", "-z", "--", str(folder)]),
                 "refusing to move tracked sources")
-        allowed = {"Author.lean", "Gen/Paths.lean", "Gen/Image.lean", "Gen/Witnesses.lean"}
+        allowed = {"Author.lean", "Gen/Paths.lean", "Gen/Image.lean", "Gen/Witnesses.lean",
+                   "Gen/Interrupted.lean"}
         for path in folder.rglob("*"):
             name = path.relative_to(folder).as_posix()
             require(not path.is_symlink() and ((name == "Gen" and path.is_dir()) or
@@ -765,6 +778,8 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--head", required=True)
     parser.add_argument("--pass", dest="attempt", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--interrupted", action="store_true",
+                        help="also prove f.interrupted where every instruction has a retry proof")
     opts = parser.parse_args()
     elf, user, out = opts.elf.resolve(), opts.author.resolve(), opts.out.resolve()
     require(Path("lakefile.toml").is_file(), "run at checkout root")
@@ -789,7 +804,7 @@ def main():
         owned = True
         ns = "CertiFFI.Programs."+top
         result["namespace"] = ns
-        run_case(elf, user, opts.attempt, out, ns, folder, result)
+        run_case(elf, user, opts.attempt, out, ns, folder, result, opts.interrupted)
         for module, expected in result["sources"].items():
             path = folder.joinpath(*module.split(".")).with_suffix(".lean")
             require(digest(path) == digest(out/(module+".lean")) == expected, "generated file changed")
