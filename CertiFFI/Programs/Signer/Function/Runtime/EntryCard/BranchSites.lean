@@ -42,10 +42,11 @@ private theorem via {f : IsaWitness.Std.Form} (d : FormData f)
       ReadyAt Rel Stop d.reads a.mem (Register.SEE.set f.seeIndex a.regs)
         m.mem (Register.SEE.set f.seeIndex m.regs) (E.prog x)) :
     SiteAt Rat Rel Stop R @okCall m a (d.encode x) := by
-  refine ⟨f,d,branchLimits,x,data,st,h.sub,rfl,floor,pos,?_⟩
+  refine ⟨f,d,branchLimits,x,data,st,rfl,floor,pos,?_⟩
   intro c hc
   have small := h.kit.restrict (S := d.reads) fun l hl => h.sub (st.reads l hl)
-  refine ReadyAt.single small h.bt (ks := ks) ?_ (body small)
+  refine ReadyAt.single h.kit h.bt (ks := ks) ?_ (body small) fun l hl =>
+    h.sub ((by decide +kernel : ∀ l ∈ IsaWitness.Forms.Impl.BtiStep.btiReads, l ∈ decoderReads) l hl)
   rw [eq] at hc
   simp only [cases,List.mem_cons,List.not_mem_nil,or_false] at hc
   rcases hc with rfl|rfl

@@ -71,6 +71,9 @@ structure Kit (Rel : State → State → Prop)
   occ : ∀ (site : Nat) (r a : State) l r', Rel r a →
     (PreSail.occLabel site : SailM ChoiceLabel) r = .ok l r' →
     ∃ l' a', (PreSail.occLabel site : SailM ChoiceLabel) a = .ok l' a' ∧ Rel r' a'
+  /-- The two sides may skip different draw sites. Only occurrence counters change. -/
+  counters : ∀ r a r' a' : State, Rel r a → r'.regs = r.regs → r'.mem = r.mem →
+    a'.regs = a.regs → a'.mem = a.mem → Rel r' a'
   call : ∀ {α : Type} (c : Call α) (r a : State) v r', okCall r c → Rel r a →
     c.run r = .ok v r' →
     (∃ a', c.run a = .ok v a' ∧ Rel r' a' ∧ a'.mem = a.mem) ∨
@@ -139,6 +142,20 @@ theorem skips (kit : Kit Rel Stop R W okCall) :
     obtain ⟨l',a1,eqa,rel1⟩ := kit.occ k r a l s rel eq
     obtain ⟨a',run,rel'⟩ := ih s a1 r' rel1 h
     exact ⟨a',(bindEq (f := fun _ => skipSites ks) eqa).trans run,rel'⟩
+
+/-- Skipping draw sites always succeeds. -/
+theorem skipRun : ∀ (ks : List Nat) (a : State), ∃ b, skipSites ks a = .ok () b := by
+  intro ks
+  induction ks with
+  | nil => exact fun a => ⟨a,rfl⟩
+  | cons k ks ih =>
+    intro a
+    have one : ∃ l b, (PreSail.occLabel k : SailM ChoiceLabel) a = .ok l b := by
+      unfold PreSail.occLabel
+      exact ⟨_,_,rfl⟩
+    obtain ⟨_,b,eq⟩ := one
+    obtain ⟨c,rest⟩ := ih b
+    exact ⟨c,(bindEq (f := fun _ => skipSites ks) eq).trans rest⟩
 
 theorem run (kit : Kit Rel Stop R W okCall) {I : State → Prop} {p : Prog}
     (fits : Fits Rel Stop okCall I p) :

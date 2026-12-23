@@ -136,7 +136,7 @@ elab "replay_row" : tactic => withMainContext do
       right
       intro m a rel stop R ok h idle
       have st : Static regLimits $data := Limits.ofTest (by decide +kernel)
-      refine ⟨_,$data,regLimits,($x : $ty),rfl,st,h.reads,rfl,
+      refine ⟨_,$data,regLimits,($x : $ty),rfl,st,rfl,
         by decide +kernel,by decide +kernel,?_⟩
       intro c hc
       have kit := h.kit.restrict (S := ($data).reads) fun l hl => h.reads (st.reads l hl)

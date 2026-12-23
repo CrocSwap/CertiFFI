@@ -86,13 +86,20 @@ theorem replayKit {M : Memory → Memory → Prop}
       (∃ a', c.run a = .ok v a' ∧ Related obs W r₀ a₀ M r' a' ∧ a'.mem = a.mem) ∨
         ∃ e a', c.run a = .error (.User e) a' ∧ ∀ final, Stop r final a e a') :
     Replay.Kit (Related obs W r₀ a₀ M) Stop R W okCall := by
-  refine ⟨fun _ _ h l hl => h.1.agree l (sub l hl),?_,?_,call⟩
+  refine ⟨fun _ _ h l hl => h.1.agree l (sub l hl),?_,?_,?_,call⟩
   · intro g fp r a fr bound same h
     exact ⟨h.1.update closed fr bound same,h.2⟩
   · intro site r a label r' h eq
     unfold PreSail.occLabel at eq
     cases eq
     exact ⟨_,_,rfl,⟨h.1.agree,h.1.left,h.1.right,h.1.written⟩,h.2⟩
+  · intro r a r' a' h rr rm ar am
+    refine ⟨⟨?_,?_,?_,?_⟩,?_⟩
+    · rw [rr,ar]; exact h.1.agree
+    · rw [rr]; exact h.1.left
+    · rw [ar]; exact h.1.right
+    · rw [rr,ar]; exact h.1.written
+    · rw [rm,am]; exact h.2
 
 end CertiFFI.Card.Interrupt
 end
