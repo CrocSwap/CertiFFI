@@ -10,10 +10,10 @@ from .exit_spec import Array, Scalar, Search
 NE, EQ = 1, 0
 
 
-def search(arrays=((1, 0), (1, 1)), bound=2, scalars=(), end=False, result=0, bits=32):
+def search(arrays=((1, 0), (1, 1)), bound=2, scalars=(), end=False, result=0, bits=32, **kw):
     return Search(tuple(Array("ab"[i], w, r) for i, (w, r) in enumerate(arrays)),
                   tuple(Scalar(f"k{i}", b, r) for i, (b, r) in enumerate(scalars)),
-                  bound, end, end and len(arrays) == 2, result, bits)
+                  bound, end, end and len(arrays) == 2, result, bits, **kw)
 
 
 def plan(ops, abi):
@@ -142,8 +142,8 @@ class SearchTests(unittest.TestCase):
         pointer = headed()
         pointer[6] = ("orr", 1, 0, 0, 0, 31, 0)
         cases.append((pointer, search(bits=64), "depends on an address"))
-        # A signed comparison of the elements.
-        cases.append((indexed(data=11), search(), "signed"))
+        # Sign of the difference, which is not an order.
+        cases.append((indexed(data=4), search(), "sign or overflow"))
         # Only one array was declared.
         cases.append((countdown(), search(((1, 0),)), "unbound|not set"))
         # Elements are wider than the declared type or the reverse.
@@ -156,6 +156,48 @@ class SearchTests(unittest.TestCase):
             with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):
                 goal(ops, abi)
 
+    def test_orders(self):
+        # The branch leaves the loop. Each condition keeps its own meaning and width.
+        for code, test in [(2, "decide (y ≤ x)"), (3, "decide (x < y)"), (8, "decide (y < x)"),
+                           (9, "decide (x ≤ y)")]:
+            self.assertIn(f"(fun x y => {test})", goal(indexed(data=code), search()))
+        for code, test in [(10, "sle {y} {x}"), (11, "slt {x} {y}"), (12, "slt {y} {x}"), (13, "sle {x} {y}")]:
+            text = test.format(x="(BitVec.setWidth 32 x)", y="(BitVec.setWidth 32 y)")
+            self.assertIn(f"(fun x y => BitVec.{text})", goal(indexed(data=code), search()))
+
+    def test_sign_bit(self):
+        def negative(bit, tag="tbnz", load=("ldrPost", 0, 4, 0, 8)):
+            return [("cbz", 1, 5, 1), load, (tag, 0, bit, 5, 8), ("subsImm", 1, 1, 1, 1, 0),
+                    ("condBranch", -3, NE), ("orr", 0, 0, 31, 0, 31, 0), ("ret", 30),
+                    ("movz", 0, 0, 1, 0), ("ret", 30)]
+        words, octets = search(((4, 0),), 1), search(((1, 0),), 1)
+        self.assertIn("(fun x => BitVec.slt x 0#32)", goal(negative(31), words))
+        self.assertIn("(fun x => BitVec.getLsbD x 3)", goal(negative(3), words))
+        self.assertIn("(fun x => !BitVec.getLsbD x 3)", goal(negative(3, "tbz"), words))
+        byte = ("ldrbPost", 1, 0, 8)
+        self.assertIn("(fun x => BitVec.slt x 0#8)", goal(negative(7, load=byte), octets))
+
+    def test_pointer_results(self):
+        def seek(last):
+            return [("cbz", 1, 6, 1), ("ldrbU", 0, 0, 9), ("subsImm", 0, 31, 9, 5, 0),
+                    ("condBranch", 5, EQ), ("addImm", 1, 0, 0, 1, 0), ("subsImm", 1, 1, 1, 1, 0),
+                    ("condBranch", -5, NE), last, ("ret", 30)]
+        # Leave by fallthrough on exhaustion and by the branch on a match.
+        ops = seek(("orr", 1, 0, 31, 0, 31, 0))
+        ops[0] = ("cbz", 1, 7, 1)
+        one = dict(arrays=((1, 0),), bound=1, bits=64, pointer=0)
+        self.assertEqual(goal(ops, search(**one, null=True)), "(xs.findIdx? (fun x => x == 5#8))")
+        with self.assertRaisesRegex(Gap, "the end of the array"):
+            goal(ops, search(**one))
+        ops[7] = ("nop",)
+        self.assertEqual(goal(ops, search(**one)), "(xs.findIdx (fun x => x == 5#8))")
+        with self.assertRaisesRegex(Gap, "to be null"):
+            goal(ops, search(**one, null=True))
+        # One element past the match.
+        ops[3:5] = [("addImm", 1, 0, 0, 1, 0), ("condBranch", 4, EQ)]
+        with self.assertRaisesRegex(Gap, "address of the matching element"):
+            goal(ops, search(**one))
+
     def test_final_value_must_match_empty_input(self):
         ops = indexed()
         ops[0] = ("cbz", 1, 13, 2)
@@ -167,7 +209,7 @@ class SearchTests(unittest.TestCase):
         text = emit_reduction(plan(countdown(), search()))
         for part in ("Exit.guarded", "Recorded plan E", "Input s xs ys", "same : xs.length = ys.length",
                      "(datum : (x != y) = false)", "Exit.steps 4 1 6 6 9 xs.length",
-                     "⟨[.array 0 (.length 2), .array 1 (.length 2)], 0, 0⟩"):
+                     "⟨[.array 0 (.length 2), .array 1 (.length 2)], .value 0, 0⟩"):
             self.assertIn(part, text)
         self.assertNotIn("sorry", text)
         text = emit_reduction(plan(headed(), search()))

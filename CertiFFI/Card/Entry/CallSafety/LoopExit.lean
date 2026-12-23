@@ -59,20 +59,28 @@ theorem outcome_first2 (hit : α → α' → Bool) (found : α → α' → β) (
       cases h : hit x y <;> simp [outcome, List.zip_cons_cons, List.findIdx_cons, h]
 
 /-- An index result does not look at the element. -/
-theorem outcome_index (hit : α → Bool) (found : Nat → β) (last : β) (xs : List α) :
-    outcome hit (fun i _ => found i) last xs =
-      if xs.findIdx hit < xs.length then found (xs.findIdx hit) else last := by
+theorem outcome_index (hit : α → Bool) (found : Nat → β) (last : β) (xs : List α) {n : Nat}
+    (len : xs.length = n) : outcome hit (fun i _ => found i) last xs =
+      if xs.findIdx hit < n then found (xs.findIdx hit) else last := by
+  subst n
   unfold outcome
   split <;> rfl
 
 /-- If the final value is the index function at the length, no case split remains. -/
-theorem outcome_position (hit : α → Bool) (found : Nat → β) (xs : List α) :
-    outcome hit (fun i _ => found i) (found xs.length) xs = found (xs.findIdx hit) := by
-  rw [outcome_index]
+theorem outcome_position (hit : α → Bool) (found : Nat → β) (xs : List α) {n : Nat}
+    (len : xs.length = n) :
+    outcome hit (fun i _ => found i) (found n) xs = found (xs.findIdx hit) := by
+  subst n
+  rw [outcome_index _ _ _ _ rfl]
   split
   · rfl
   · have := List.findIdx_le_length (xs := xs) (p := hit)
     rw [show xs.findIdx hit = xs.length by omega]
+
+theorem outcome_search (hit : α → Bool) (xs : List α) :
+    outcome hit (fun i _ => some i) none xs = xs.findIdx? hit := by
+  rw [outcome_index _ _ _ _ rfl, List.findIdx?_eq_guard_findIdx_lt, Option.guard]
+  simp only [decide_eq_true_eq]
 
 /-- Compare two list functions one element at a time. -/
 theorem induct {f g : List α → β} (nil : f [] = g [])

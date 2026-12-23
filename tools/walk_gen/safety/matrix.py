@@ -35,7 +35,8 @@ def search_tactic(layout, name, search, model):
     """Compare two list functions directly, then one element at a time."""
     ex = "CertiFFI.Card.Entry.CallSafety.Exit"
     two = len(search.arrays) == 2
-    step = f"{model}, {ex}.first{'2' if two else ''}, List.findIdx_cons"
+    step = (f"{model}, {ex}.first{'2' if two else ''}, List.findIdx_cons, "
+            "BitVec.slt_iff_toInt_lt, BitVec.sle_iff_toInt_le, BitVec.lt_def, BitVec.le_def")
     lists = " ".join(a.name for a in search.arrays) + (" same" if two else "")
     whole = (f"{model}, List.findIdx?_eq_guard_findIdx_lt, List.idxOf, Option.guard, "
              "BitVec.add_comm, BitVec.xor_comm")

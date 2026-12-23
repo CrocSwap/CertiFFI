@@ -25,6 +25,7 @@ class Plan:
     hit: object
     found: str
     last: str
+    words: dict       # register contents at the data exit and at the other exits
     cost: str
 
     @property
@@ -110,7 +111,8 @@ def _result(p, search, walk):
 
 def _pure(p, search, walk, text, what):
     i = walk.path.words[-1]
-    _need(p, i, not re.search(r"\bbase\d", text), f"{what} depends on an address", path=walk.path)
+    _need(p, i, not re.search(r"\bbase\d", text), f"{what} depends on an address. "
+          "Use returns ptr for the address of an element", path=walk.path)
     m = re.search(r"\braw(\d)", text)
     _need(p, i, not m, f"{what} depends on high bits of an argument that its declared type leaves open"
           if m else "", path=walk.path)
@@ -119,7 +121,8 @@ def _pure(p, search, walk, text, what):
 def _at_end(text, values):
     for old, new in values.items():
         text = text.replace(old, new)
-    return text.replace("(BitVec.ofNat 64 0)", "0#64")
+    text = text.replace("(BitVec.ofNat 64 0)", "0#64")
+    return re.sub(r"\(Exit\.elem \d+ (\(base\d s\)) 0\)", r"\1", text)
 
 
 def analyze(p, search):
@@ -195,18 +198,30 @@ def analyze(p, search):
         final = re.sub(rf"\b{miss.left}\b", miss.right, final)
     _need(p, last.path.words[-1], not re.search(r"\bi\b", final),
           "the final value depends on the visit", path=last.path)
-    _pure(p, search, walks["stop"], found, "the returned value")
-    _pure(p, search, walks["last"], final, "the final value")
+    words = {"stop": found, "last": final}
+    if search.pointer is None:
+        _pure(p, search, walks["stop"], found, "the returned value")
+        _pure(p, search, walks["last"], final, "the final value")
+    else:
+        k = search.pointer
+        here = role("cursor", k, 0, search=search).wide
+        end = "0#64" if search.null else role("limit", k, search=search).wide
+        for w, text, want, what in ((stop, found, here, "the address of the matching element"),
+                                    (last, final, end, "null" if search.null else "the end of the array")):
+            _need(p, w.path.words[-1], text == want, f"expected the result to be {what}, found {text}",
+                  path=w.path)
+        found, final = ("(some i)", "none") if search.null else ("i", N)
     if "skip" in walks:
         empty, _ = _result(p, search, walks["skip"])
-        _pure(p, search, walks["skip"], empty, "the value for empty input")
+        if search.pointer is None:
+            _pure(p, search, walks["skip"], empty, "the value for empty input")
         zero = {N: "0"}
-        _need(p, sk.guard, _at_end(empty, zero) == _at_end(final, zero),
-              f"empty input returns {empty}, a full search returns {final}", path=walks["skip"].path)
+        _need(p, sk.guard, _at_end(empty, zero) == _at_end(words["last"], zero),
+              f"empty input returns {empty}, a full search returns {words['last']}", path=walks["skip"].path)
     order = ("enter", "back", "stop", "last") if headed else ("skip", "enter", "back", "stop", "last")
     costs = " ".join(str(walks[k].path.cost) for k in order)
     name = "headSteps" if headed else "steps"
-    return Plan(p, search, walks, head, headed, hit, found, final, f"Exit.{name} {costs}")
+    return Plan(p, search, walks, head, headed, hit, found, final, words, f"Exit.{name} {costs}")
 
 
 # Lean source
@@ -262,16 +277,20 @@ theorem Input.inside{k} {{s : State}} {implicit} (inp : Input s {names})
     keep = preserve_from(plan.program.rows)
     bits = s.result_bits
     value = f"g[{s.result}]" if bits == 64 else f"g[{s.result}].extractLsb' 0 32"
+    meaning = "value"
+    if s.pointer is not None:
+        meaning = (f"Exit.{'place' if s.null else 'elem'} {s.arrays[s.pointer].width} "
+                   f"(base{s.pointer} s) value")
     head = " ∧ ".join(["Same s g", *(f"g[{r}] = {v.wide}" for r, v in plan.head)])
     return out + f"""
 def Same (s : State) (g : Vector (BitVec 64) 31) : Prop :=
   ∀ j (hj : j < 31), {keep} ≤ j → g[j] = s.regs.gpr[j]
 
-def Done (s : State) (value : BitVec {bits}) (u : State) : Prop :=
+def Done (s : State) (value : {s.range}) (u : State) : Prop :=
   ∃ g : Vector (BitVec 64) 31, atState s g s.regs.SP_EL0 none (initial s).V u ∧
-    Same s g ∧ {value} = value
+    Same s g ∧ {value} = {meaning}
 
-/-- Registers before visit `i`. All earlier elements failed the exit test. -/
+/-- Registers before visit `i`. `Exit.earlier` adds that all earlier elements failed the test. -/
 def Head (s : State) {used} (i : Nat) (u : State) : Prop :=
   ∃ g : Vector (BitVec 64) 31, atState s g s.regs.SP_EL0 none (initial s).V u ∧
     {head}
@@ -332,7 +351,7 @@ def _visit(plan, kind):
     weak = "⟨h.1,h.2.1,h.2.2.1,trivial,h.2.2.2.2⟩"
     if path.returns:
         text, rules = _result(p, s, w)
-        want = plan.found if kind == "stop" else plan.last
+        want = plan.words["stop" if kind == "stop" else "last"]
         fact = w.fact(s.result)
         lines += w.lines + _saved(w, body)
         if s.result_bits == 32:
@@ -348,7 +367,7 @@ def _visit(plan, kind):
                   "  (saved 30 (by decide) (by decide)) ?_",
                   "· exact ⟨SysRun.refl E u,fun _ k => ⟨[],[k],[],.nil _ _,rfl,fun _ mem => by cases mem⟩⟩",
                   f"· intro dst h; exact ⟨{w.state}.g,{weak},saved,value⟩"]
-        post = f"(site img {path.words[0]}) {pre} (Done s {want})"
+        post = f"(site img {path.words[0]}) {pre} (Done s {plan.found if kind == 'stop' else plan.last})"
         contract = f"Loop.ReturnedN plan E {s.scope} {path.cost}"
     else:
         ends = []
@@ -373,7 +392,7 @@ def _visit(plan, kind):
 def _bridge(plan, kind):
     """The recorded value and the uniform final value agree at this boundary."""
     if kind == "skip":
-        return ["simp [edge]"]
+        return ["first | (simp [edge]; done) | (rw [edge]; exact Exit.elem_zero _ _)"]
     miss = plan.hit.negate()
     steps = []
     if re.search(r"\b[xy]\b", _result(plan.program, plan.search, plan.walks[kind])[0]):
@@ -426,12 +445,16 @@ def _value_goal(plan):
         return test, general, last, zs, f"Exit.{rule} {args}", f"Exit.outcome_{rule} {args}"
     if re.search(r"\b[xy]\b", plan.found):
         return test, general, last, zs, outcome, "rfl"
+    if s.null:
+        value = f"({zs}.findIdx? {test})"
+        return test, general, last, zs, value, f"Exit.outcome_search {test} {zs}"
     value = _lambda(plan, plan.found, {"i": at})
-    if last == _lambda(plan, plan.found, {"i": N}) and not two:
-        return test, general, last, zs, value, f"Exit.outcome_position {test} (fun i => {found}) xs"
-    length = f"{zs}.length"
-    return (test, general, last, zs, f"(if {at} < {length} then {value} else {last})",
-            f"Exit.outcome_index {test} (fun i => {found}) {last} {zs}")
+    length = "len" if two else "rfl"
+    if last == _lambda(plan, plan.found, {"i": N}):
+        return (test, general, last, zs, value,
+                f"Exit.outcome_position {test} (fun i => {found}) {zs} {length}")
+    return (test, general, last, zs, f"(if {at} < {N} then {value} else {last})",
+            f"Exit.outcome_index {test} (fun i => {found}) {last} {zs} {length}")
 
 
 def _prove(plan):
@@ -474,7 +497,7 @@ def _prove(plan):
         lines.append(f"exact {kind}Path {shared}{ends} i {edge} {' '.join(elems)} datum")
         return "\n".join(lines)
 
-    head = f"(Head s xs) (Done s)"
+    head = "(Head s xs) (Done s)"
     args = f"{zs} {at(test)} {at(general)} {at(last)} {head}"
     length = "(by rw [len] at empty; exact empty)" if two else "empty"
     cases = []
@@ -492,6 +515,9 @@ def _prove(plan):
         cases.append(body("last", "intro i hi datum"))
     rule = "headed" if plan.headed else "guarded"
     tactics = "\n".join("· " + indent(c, "  ")[2:] for c in cases)
+    # State the cost over the paired list without touching lengths in the result.
+    cost_step = (f"  rw [show steps {cost} = {plan.cost} {zs}.length ({zs}.findIdx {at(test)}) from by\n"
+                 "    unfold steps; rw [len]]" if two else "  unfold steps")
     zipped = """
   have len : (xs.zip ys).length = xs.length := by
     rw [List.length_zip, inp.same, Nat.min_self]""" if two else ""
@@ -511,14 +537,14 @@ theorem prove (img : Image) (shape : Certify.ExitShape) (f : {s.domain})
     (value : {forall}{goal} = f {' '.join([names, *keys])}) :
     Spec img shape f := by
   refine ⟨fit, ?_⟩
-  intro plan E s {names} l good det start inp low lr
+  intro plan E s {names} l good det start inp low lr{zipped}
   have eq : Exit.outcome {at(test)} {at(general)} {at(last)} {zs} = f {' '.join([names, *actual])} :=
-    ({at(link)}).trans (value {apply}){zipped}
+    ({at(link)}).trans (value {apply})
   suffices joined : Loop.ReturnedN plan E {s.scope} (steps {cost})
       (site img 0) (atSnap s (initial s)) (Done s (Exit.outcome {at(test)} {at(general)} {at(last)} {zs})) by
     rw [eq] at joined
     exact joined s start (startSnap s)
-  unfold steps{chr(10) + '  rw [← len]' if two else ''}
+{cost_step}
   refine Exit.{rule} (plan := plan) (E := E) (scope := {s.scope})
     (pc := site img 0) (head := site img {p.skeleton.head}) (pre := atSnap s (initial s))
     {args} {' '.join('?_' for _ in cases)}

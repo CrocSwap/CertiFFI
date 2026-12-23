@@ -25,9 +25,18 @@ class HeaderTests(unittest.TestCase):
         s = read("(a : roArray (BitVec 32) @ x0 endAt x1) (b : roArray U32 @ x2 sameLength a) (k : U8 @ x3)")
         self.assertTrue(s.end and s.same)
         self.assertEqual(s.scalars[0].bits, 8)
-        self.assertEqual(s.lean_abi, "⟨[.array 0 (.endAt 1), .array 2 (.sameLength 0), .scalar 3], 0, 0⟩")
+        self.assertEqual(s.lean_abi, "⟨[.array 0 (.endAt 1), .array 2 (.sameLength 0), .scalar 3], .value 0, 0⟩")
         self.assertEqual(read(PAIR, TAIL.replace("U32 @ x0", "x0")).result_bits, 64)
         self.assertEqual(read(PAIR, TAIL.replace("U32", "I32")).result_bits, 32)
+
+    def test_pointer_result(self):
+        for tail, shape, model in [("ptr b @ x0", ".pointer 1 0", "Nat"),
+                                   ("ptr a @ x0 or null", ".pointerOrNull 0 0", "Option Nat")]:
+            s = read(PAIR, TAIL.replace("U32 @ x0", tail))
+            self.assertIn(shape, s.lean_abi)
+            self.assertTrue(s.domain.endswith(" → " + model))
+        with self.assertRaisesRegex(ValueError, "after ptr"):
+            read(PAIR, TAIL.replace("U32 @ x0", "ptr c @ x0"))
 
     def test_other_forms_are_untouched(self):
         self.assertFalse(matches(HEAD + "(x : U @ x0)" + TAIL))

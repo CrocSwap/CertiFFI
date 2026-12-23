@@ -70,7 +70,18 @@ def _evaluator(plan):
         require(re.fullmatch(r"[\w\s()&|^~<>+*,-]*", text) and "BitVec" not in text,
                 "no concrete example for this exit test")
         return compile(text, "exit test", "eval")
-    left, right = translate(plan.hit.left), translate(plan.hit.right)
+    left = translate(plan.hit.left)
+    right = None if plan.hit.rel in ("bit", "nobit") else translate(plan.hit.right)
+    if plan.hit.rel in ("bit", "nobit"):
+        k = int(plan.hit.right)
+        return lambda values: (eval(left, dict(values, Bits=Bits, Resize=_Resize, __builtins__={}))
+                               .value >> k & 1) == (plan.hit.rel == "bit")
+    if plan.hit.rel in ("slt", "sle"):
+        def order(a, b):
+            a, b = ((v ^ 1 << z.width - 1) for v, z in ((a.value, a), (b.value, b)))
+            return a < b or plan.hit.rel == "sle" and a == b
+        return lambda values: order(*(eval(side, dict(values, Bits=Bits, Resize=_Resize, __builtins__={}))
+                                      for side in (left, right)))
     compare = {"eq": int.__eq__, "ne": int.__ne__, "le": int.__le__, "lt": int.__lt__}[plan.hit.rel]
 
     def hit(values):
@@ -88,6 +99,7 @@ def _examples(plan):
     seeds = {7, 0, 1, 9, 127, 255} | set(keys) | {k + 1 for k in keys}
     for c in map(int, re.findall(r"(\d+)#", texts)):
         seeds |= {c, c + 1, max(c - 1, 0)}
+    seeds |= {1 << (8 * a.width - 1) for a in s.arrays}
     choices = [[v for v in sorted(seeds, key=lambda v: (v != 7, v)) if v < 1 << (8 * a.width)]
                for a in s.arrays]
     scalars = {f"k{j}": Bits(k, a.bits) for j, (k, a) in enumerate(zip(keys, s.scalars))}

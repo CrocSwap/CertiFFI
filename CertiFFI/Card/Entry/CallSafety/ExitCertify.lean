@@ -21,10 +21,18 @@ inductive ExitArg where
   | scalar (reg : Nat)
   deriving DecidableEq, Repr
 
+inductive ExitResult where
+  | value (reg : Nat)
+  /-- The model gives an index into the numbered array. -/
+  | pointer (index reg : Nat)
+  /-- The model gives an optional index. No index means a null pointer. -/
+  | pointerOrNull (index reg : Nat)
+  deriving DecidableEq, Repr
+
 /-- Element, argument and result widths are checked by the type of the model. -/
 structure ExitShape where
   args : List ExitArg
-  result : Nat
+  result : ExitResult
   frame : Nat
   deriving DecidableEq, Repr
 
@@ -71,9 +79,35 @@ private def exitArray (first : Option (Ident × Ident × Ident)) (reg kind bound
     `(term| ExitArg.array $r (.sameLength 0))
   | _ => Macro.throwErrorAt kind "expected length, endAt or sameLength"
 
+declare_syntax_cat exit_result (behavior := both)
+scoped syntax ident ("@" ident)? : exit_result
+scoped syntax &"ptr" ident "@" ident : exit_result
+scoped syntax &"ptr" ident "@" ident &"or" &"null" : exit_result
+
+private def exitIndex (arrays : Array Ident) (xs : Ident) : MacroM (TSyntax `num) := do
+  let some i := arrays.findIdx? (·.getId == xs.getId)
+    | Macro.throwErrorAt xs "expected the name of an array argument"
+  return Syntax.mkNatLit i
+
+/-- The type of the model's result and its place in the machine state. -/
+private def exitResult (arrays : Array Ident) : TSyntax `exit_result → MacroM (Term × Term)
+  | `(exit_result| $r:ident) => do
+    return (← `(term| Word), ← `(term| ExitResult.value $(← exitRegister r)))
+  | `(exit_result| $ty:ident @ $r:ident) => do
+    unless ty.getId == `U32 || ty.getId == `I32 do
+      Macro.throwErrorAt ty "expected U32 or I32 for a 32-bit result"
+    return (← `(term| $ty), ← `(term| ExitResult.value $(← exitRegister r)))
+  | `(exit_result| ptr $xs:ident @ $r:ident or null) => do
+    return (← `(term| Option Nat),
+      ← `(term| ExitResult.pointerOrNull $(← exitIndex arrays xs) $(← exitRegister r)))
+  | `(exit_result| ptr $xs:ident @ $r:ident) => do
+    return (← `(term| Nat),
+      ← `(term| ExitResult.pointer $(← exitIndex arrays xs) $(← exitRegister r)))
+  | stx => Macro.throwErrorAt stx "unsupported result"
+
 private def exitCommand (fn : Ident) (arrays : Array (Ident × Term × Term))
     (names : Array Ident) (tys : Array Term) (widths : Array (Option (TSyntax `num)))
-    (regs : Array Ident) (result : Ident) (dest : Option Ident) (frame : TSyntax `num)
+    (regs : Array Ident) (range desc : Term) (frame : TSyntax `num)
     (model : Ident) (proof : TSyntax `Lean.Parser.Tactic.tacticSeq) : MacroM Command := do
   let ns := fn.getId.getPrefix
   if ns.isAnonymous then
@@ -82,13 +116,6 @@ private def exitCommand (fn : Ident) (arrays : Array (Ident × Term × Term))
   let spec := mkIdentFrom fn (fn.getId ++ `Spec)
   let prove := mkIdentFrom fn (fn.getId ++ `prove)
   let out := mkIdentFrom fn (fn.getId ++ `certified)
-  let b ← exitRegister (dest.getD result)
-  let range ← match dest with
-    | none => `(term| Word)
-    | some _ =>
-      unless result.getId == `U32 || result.getId == `I32 do
-        Macro.throwErrorAt result "expected U32 or I32 for a 32-bit result"
-      `(term| $result)
   let mut domain := range
   let mut args := arrays.map fun a => a.2.2
   for ty in tys.reverse, width in widths.reverse do
@@ -102,7 +129,7 @@ private def exitCommand (fn : Ident) (arrays : Array (Ident × Term × Term))
   let same := mkIdentFrom fn `same
   let start ← if arrays.size == 2 then `(tactic| intro $lists:ident* $same:ident $names:ident*)
     else `(tactic| intro $lists:ident* $names:ident*)
-  `(command| theorem $out : $spec $img (⟨[$args,*], $b, $frame⟩ : ExitShape)
+  `(command| theorem $out : $spec $img (⟨[$args,*], $desc, $frame⟩ : ExitShape)
         ($model : $domain) := by
       refine $prove $img _ $model rfl ?_
       $start:tactic
@@ -111,34 +138,36 @@ private def exitCommand (fn : Ident) (arrays : Array (Ident × Term × Term))
 scoped syntax "certify" ident
   "(" ident ":" &"roArray" term:max (num)? "@" ident ident ident ")"
   ("(" ident ":" term:max (num)? "@" ident ")")*
-  &"returns" ident ("@" ident)? &"frame" num &"keeps" &"abi"
+  &"returns" exit_result &"frame" num &"keeps" &"abi"
   "models" ident "by" tacticSeq : command
 
 scoped syntax "certify" ident
   "(" ident ":" &"roArray" term:max (num)? "@" ident ident ident ")"
   "(" ident ":" &"roArray" term:max (num)? "@" ident ident ident ")"
   ("(" ident ":" term:max (num)? "@" ident ")")*
-  &"returns" ident ("@" ident)? &"frame" num &"keeps" &"abi"
+  &"returns" exit_result &"frame" num &"keeps" &"abi"
   "models" ident "by" tacticSeq : command
 
 macro_rules
   | `(command| certify $fn:ident
       ($xs:ident : roArray $ty:term $[$w:num]? @ $reg:ident $kind:ident $bound:ident)
       $[($names:ident : $tys:term $[$bits:num]? @ $regs:ident)]*
-      returns $result:ident $[@ $dest:ident]? frame $frame:num keeps abi
+      returns $result:exit_result frame $frame:num keeps abi
       models $model:ident by $proof:tacticSeq) => do
     let a ← exitArray none reg kind bound
-    exitCommand fn #[(xs, ← exitType ty w, a)] names tys bits regs result dest frame model proof
+    let (range, desc) ← exitResult #[xs] result
+    exitCommand fn #[(xs, ← exitType ty w, a)] names tys bits regs range desc frame model proof
   | `(command| certify $fn:ident
       ($xs:ident : roArray $ty:term $[$w:num]? @ $reg:ident $kind:ident $bound:ident)
       ($ys:ident : roArray $ty':term $[$w':num]? @ $reg':ident $kind':ident $bound':ident)
       $[($names:ident : $tys:term $[$bits:num]? @ $regs:ident)]*
-      returns $result:ident $[@ $dest:ident]? frame $frame:num keeps abi
+      returns $result:exit_result frame $frame:num keeps abi
       models $model:ident by $proof:tacticSeq) => do
     let a ← exitArray none reg kind bound
     let b ← exitArray (some (xs, kind, bound)) reg' kind' bound'
+    let (range, desc) ← exitResult #[xs, ys] result
     exitCommand fn #[(xs, ← exitType ty w, a), (ys, ← exitType ty' w', b)]
-      names tys bits regs result dest frame model proof
+      names tys bits regs range desc frame model proof
 
 end CertiFFI.Card.Entry.CallSafety.Certify
 end

@@ -17,7 +17,8 @@ _SCALAR = rf"\(\s*({_IDENT})\s*:\s*({_TYPE})\s*@\s*({_REG})\s*\)\s*"
 _HEADER = re.compile(
     rf"(?m)^[ \t]*certify\s+{_IDENT}\.(?P<symbol>{_IDENT})\s*"
     rf"(?P<arrays>(?:{_ARRAY})+)(?P<scalars>(?:{_SCALAR})*)"
-    rf"returns\s+(?:(?P<ret>{_IDENT})\s*@\s*)?(?P<result>{_REG})"
+    rf"returns\s+(?:ptr\s+(?P<ptr>{_IDENT})\s*@\s*(?P<at>{_REG})(?P<null>\s+or\s+null\b)?"
+    rf"|(?:(?P<ret>{_IDENT})\s*@\s*)?(?P<result>{_REG}))"
     rf"\s+frame\s+(?P<frame>[0-9]+)\s+keeps\s+abi\s+models\s+{_IDENT}(?:\.{_IDENT})*\b")
 
 
@@ -45,6 +46,8 @@ class Search:
     same: bool  # second bound written as sameLength
     result: int
     result_bits: int
+    pointer: int | None = None  # array whose element address is returned
+    null: bool = False          # zero instead of the end if nothing is found
 
     @property
     def shape(self):
@@ -65,7 +68,16 @@ class Search:
             other = ".sameLength 0" if self.same else f".length {self.bound}"
             args.append(f".array {self.arrays[1].reg} ({other})")
         args += [f".scalar {k.reg}" for k in self.scalars]
-        return f"⟨[{', '.join(args)}], {self.result}, 0⟩"
+        result = f".value {self.result}"
+        if self.pointer is not None:
+            result = f".pointer{'OrNull' if self.null else ''} {self.pointer} {self.result}"
+        return f"⟨[{', '.join(args)}], {result}, 0⟩"
+
+    @property
+    def range(self):
+        if self.pointer is None:
+            return f"BitVec {self.result_bits}"
+        return "Option Nat" if self.null else "Nat"
 
     @property
     def lists(self):
@@ -83,7 +95,7 @@ class Search:
     def domain(self):
         parts = [f"List (BitVec {8 * a.width})" for a in self.arrays]
         parts += [f"BitVec {k.bits}" for k in self.scalars]
-        return " → ".join([*parts, f"BitVec {self.result_bits}"])
+        return " → ".join([*parts, self.range])
 
 
 def matches(source):
@@ -100,6 +112,11 @@ def interfaces(source):
     require(len(rows) <= 2, "at most two arrays are supported")
     require(m["frame"] == "0", "expected frame 0")
     require(m["ret"] in (None, "U32", "I32"), "expected returns xN, U32 @ xN or I32 @ xN")
+    pointer = None
+    if m["ptr"]:
+        lists = [row[0] for row in rows]
+        require(m["ptr"] in lists, "expected the name of an array argument after ptr")
+        pointer = lists.index(m["ptr"])
     arrays = tuple(Array(name, _bits(ty, array=True) // 8, int(reg[1:]))
                    for name, ty, reg, _, _ in rows)
     scalars = tuple(Scalar(name, _bits(ty), int(reg[1:]))
@@ -114,7 +131,8 @@ def interfaces(source):
         require(link == rows[0][0] if same else other == kind == "length" and link == bound,
                 "two arrays need one shared length register, or sameLength and the first array's name")
     result = Search(arrays, scalars, int(bound[1:]), kind == "endAt", same,
-                    int(m["result"][1:]), 32 if m["ret"] else 64)
+                    int((m["at"] or m["result"])[1:]), 32 if m["ret"] else 64,
+                    pointer, bool(m["null"]))
     require(len(set(result.names)) == len(result.names), "duplicate argument name")
     reserved = {"same"} & set(result.names)
     regs = [a.reg for a in arrays] + [result.bound] + [k.reg for k in scalars]

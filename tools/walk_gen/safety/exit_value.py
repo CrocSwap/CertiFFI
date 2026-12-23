@@ -82,32 +82,43 @@ class Test:
     def __str__(self):
         if self.rel in ("eq", "ne"):
             return f"({self.left} {'==' if self.rel == 'eq' else '!='} {self.right})"
+        if self.rel in ("slt", "sle"):
+            return f"(BitVec.{self.rel} {self.left} {self.right})"
+        if self.rel in ("bit", "nobit"):
+            return f"({'!' if self.rel == 'nobit' else ''}BitVec.getLsbD {self.left} {self.right})"
         return f"decide ({self.left} {'≤' if self.rel == 'le' else '<'} {self.right})"
 
     def negate(self):
         if self.rel in ("eq", "ne"):
             return replace(self, rel="ne" if self.rel == "eq" else "eq")
-        return Test("lt" if self.rel == "le" else "le", self.right, self.left)
+        if self.rel in ("bit", "nobit"):
+            return replace(self, rel="nobit" if self.rel == "bit" else "bit")
+        other = {"le": "lt", "lt": "le", "sle": "slt", "slt": "sle"}[self.rel]
+        return Test(other, self.right, self.left)
 
     def flip(self, datum):
         """From datum about the negated test, prove the opposite answer for self."""
         turned = f"(congrArg not {datum})"
         if self.rel == "eq":
             return f"(Bool.not_not ({self.left} == {self.right})).symm.trans {turned}"
-        if self.rel == "ne":
+        if self.rel in ("ne", "nobit"):
             return turned
-        lemma = "notLt" if self.rel == "le" else "notLe"
+        if self.rel == "bit":
+            return f"(Bool.not_not _).symm.trans {turned}"
+        lemma = {"le": "notLt", "lt": "notLe", "sle": "notSlt", "slt": "notSle"}[self.rel]
         return f"(Exit.{lemma} {self.right} {self.left}).symm.trans {turned}"
 
 
 _CONDITIONS = {0: ("eq", "eq", False), 1: ("ne", "ne", False), 2: ("hs", "le", True),
-               3: ("lo", "lt", False), 8: ("hi", "lt", True), 9: ("ls", "le", False)}
+               3: ("lo", "lt", False), 8: ("hi", "lt", True), 9: ("ls", "le", False),
+               10: ("ge", "sle", True), 11: ("lt", "slt", False),
+               12: ("gt", "slt", True), 13: ("le", "sle", False)}
 
 
 def compare(cond, a, b, width):
     """Test at the narrowest width that gives the same answer, and its proof."""
     if cond not in _CONDITIONS:
-        raise ValueError("signed, sign or overflow condition on array data")
+        raise ValueError("sign or overflow condition on array data")
     rule, rel, swap = _CONDITIONS[cond]
     left, right = (b, a) if swap else (a, b)
     proof = f"Exit.{rule}{width} {a[0]} {b[0]}"
@@ -130,7 +141,7 @@ def compare(cond, a, b, width):
             extra = f"congrArg not ({extra})"
         return inner[0], f"({proof}).trans (({extra}).trans ({tail}))"
     widths = [x[1][1] for x in (left, right) if x[1]]
-    if widths and widths[0] < width:
+    if widths and widths[0] < width and rel in ("eq", "ne", "le", "lt"):
         l, r = side(left, widths[0]), side(right, widths[0])
         if l and r:
             lemma = f"Exit.{'eq' if rel in ('eq', 'ne') else rel}Wide (by decide) {l} {r}"
@@ -368,6 +379,9 @@ class Walk:
                         f"Exit.elem_next {f[3]} (base{arr} s) {index(a)}")
             if t == "addImm" and kind == "index" and f[3] == 1:
                 return role(kind, None, a+1, search=s), f"Exit.index_next {index(a)}"
+            if t == "subImm" and kind == "cursor" and a and f[3] == s.arrays[arr].width:
+                return (role(kind, arr, a-1, search=s),
+                        f"Exit.elem_prev {f[3]} (base{arr} s) {index(a-1)}")
             if t != "addImm" and kind == "remain" and f[3] == 1:
                 return role(kind, None, a+1, search=s), "Exit.remain_next (by omega)"
         if t == "addShift" and f[1] == 0:
@@ -545,7 +559,7 @@ class Walk:
 
     def count(self, i, cond, left, right):
         """Decide a comparison of counts or cursors under the bounds of this path."""
-        if cond not in _CONDITIONS or not left or not right:
+        if cond not in _CONDITIONS or cond > 9 or not left or not right:
             return None
         a, b = self.natural(left), self.natural(right)
         if a is None or b is None or left.const is not None and right.const is not None:
@@ -682,10 +696,45 @@ class Walk:
             self.lines += ["    " + x for x in lines]
             self.lines.append(f"  exact {wrap}zero")
             self.flags = None
+        elif t in ("tbz", "tbnz"):
+            self.bit(i, row, truth)
         else:
             self.gap(i, "unsupported conditional branch in a search loop")
         self.enter(i)
         self.push(i, [f"have eq{i} : v{i}.g = {prev}.g := rfl"], [])
+
+    def bit(self, i, row, truth):
+        """Branch on one bit of a data value. The top bit of an element is its sign."""
+        high, low, _, r = row.fields
+        v, prev = self.need(i, r), self.state
+        fact = self.fact(r)
+        k = 32 * high + low
+        width = 64 if high else 32
+        text, elem, _, _ = self.operand(r, width)
+        _, rules = low32(v)
+        if high:
+            rules = []
+        elif v.raw is not None:
+            rules = [f"← Exit.low32 {v.wide}"] if elem else []
+        proof, bits = "rfl", width
+        if elem and k < elem[1] < width:
+            proof, text, bits = f"Exit.bitWide (by decide) {elem[0]} {k}", *elem
+        test = Test("bit", text, str(k))
+        if k + 1 == bits:
+            proof = f"({proof}).trans (Exit.bitSign {text} {k} rfl)"
+            test = Test("slt", text, f"0#{bits}")
+        negate = row.tag == "tbnz"
+        machine = f"tbzIsZero {high} {low} {r} {prev}.g"
+        seen = truth == negate  # the bit is set on this path
+        shown = f"BitVec.setWidth 32 {prev}.g[{r}]" if not high else f"{prev}.g[{r}]"
+        self.lines += [
+            f"have guard{i} : {f'(!{machine})' if negate else machine} = {str(truth).lower()} := by",
+            f"  have bit : ({shown}).getLsbD {k} = {str(seen).lower()} := by", f"    rw [{fact}]",
+            *([f"    simp only [{', '.join(rules)}]"] if rules else []),
+            *("  " + x for x in self.datum(i, test, proof, seen)),
+            f"  have zero := (Exit.bit{'X' if high else 'W'} {prev}.g {low} {r} (by decide)).trans (congrArg not bit)",
+            f"  exact {'congrArg not zero' if negate else 'zero'}"]
+        self.flags = None
 
     def datum(self, i, test, proof, truth):
         """Use the hypothesis `datum` about the exit test for this branch."""
