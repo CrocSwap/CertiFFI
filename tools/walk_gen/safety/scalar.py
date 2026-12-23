@@ -95,7 +95,8 @@ def _snap(index, words, k):
     return f"(path{index}.after{words[k-1]} img (initial s))"
 
 
-def _reduce(program, interface, index, taken):
+def _reduce(program, interface, index, taken, outputs=None):
+    """Follow one path. `outputs` asks for other registers than the declared result."""
     words = program.paths[index].words
     lookup = {step.word: step for block in program.blocks for step in block.steps}
     steps = [lookup[word] for word in words]
@@ -243,6 +244,14 @@ def _reduce(program, interface, index, taken):
             proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := {kept}")
         if step.flags_out:
             producer, before = i, compare_value.producer(word, row, operands, before)
+    if outputs is not None:
+        for reg in outputs:
+            if reg not in values:
+                raise Gap(steps[-1].word, steps[-1].tag, "call", f"argument register x{reg} has no known value")
+        live, needed = _live(model, " ".join(values[reg] for reg in outputs))
+        proof.extend(f"have answer{reg} : {_g(len(steps)-1)}[{reg}] = {values[reg]} := "
+                     f"{_read(len(steps)-1, reg, last, inputs)}" for reg in outputs)
+        return live, proof, needed, {reg: values[reg] for reg in outputs}
     result = interface.result
     if result not in values:
         raise Gap(len(steps)-1, "ret", "model", "undeclared result register")
