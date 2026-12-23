@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Bind the trial's indexed move, selector and child arguments to call loops."""
 from generate import PROGRAM, require
-from call_binding import bind_child
+from walk_gen.safety.call_binding import bind_child
 from call_start import projections
 from walk_gen.ct0 import _camel_name
 from walk_gen.safety import loop_child, loop_guard, loop_ready, loop_schedule

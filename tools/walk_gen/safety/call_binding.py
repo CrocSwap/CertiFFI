@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Bind typed child arguments to the actual post-link state."""
-from generate import require
-from walk_gen.function_entry import pairs
+from ..encodings import require
+from ..function_entry import pairs
 
 
 def bind_child(row, callee, roots, *, index="i", dynamic_count="n"):
