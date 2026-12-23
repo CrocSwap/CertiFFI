@@ -116,7 +116,7 @@ class ReceiptTests(unittest.TestCase):
             paths = r.build_many(inputs, self.tool, self.root)
             run.assert_called_once()
         for (m, root), name, path in zip(inputs, names, paths, strict=True):
-            self.assertEqual(path.parent, root)
+            self.assertEqual(path.parent, root.resolve())
             rows = [dict(row, id=m["id"]) for row in self.rows]
             merged = r.join(rows, m, self.tool, path, root)
             self.assertTrue(all(x["status"] == "proved" for x in merged))
