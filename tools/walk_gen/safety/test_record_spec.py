@@ -41,6 +41,13 @@ class RecordHeader(unittest.TestCase):
         self.assertEqual(a.fields, ((0, 4), (5, 1), (6, 2), (16, 8)))
         self.assertIn('⟨"flag", "I8", 5⟩', a.lean_abi)
 
+    def test_record_summary(self):
+        output = matrix.summary(dict(status="pass", stage="complete", abi="record",
+                                     symbol="reduce", layout="Demo", accepted={"model": "total"}))
+        self.assertIn("empty, matching and nonmatching", output)
+        self.assertIn("including padding", output)
+        self.assertNotIn("one scalar", output)
+
     def test_bad_header(self):
         for old, new in (("scale :", "tag :"), ("@ 4", "@ 0"), ("@ 4", "@ 6"),
                          ("I64", "I48"), ("24", "20"), ("24", "16"),

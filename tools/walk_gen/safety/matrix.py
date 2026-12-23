@@ -231,6 +231,10 @@ def summary(report):
         grant = (" The array must be readable, aligned to its element size and bounded "
                  "as declared, with exclusive end at most 2^55.") if array else ""
         example = "empty and singleton arrays" if array else "one scalar input"
+        if report["abi"] == "record":
+            example = "empty, matching and nonmatching record arrays"
+            grant = (" Every declared field must be readable. The base must be aligned to the "
+                     "largest field size and the full span including padding must end at or below 2^55.")
         if report["abi"] in ("byte", "overlap", "fixed"):
             example, grant = {
                 "byte": ("empty and singleton arrays", "a writable destination and, for copy, "

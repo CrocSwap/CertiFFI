@@ -299,8 +299,13 @@ end {self.NS}
                 self.compile("Gen.Image", body)
                 source = rendered(text, self.NS)
                 if swap == "author":
-                    source = source.replace("tag : U32", "tmp : U32").replace(
-                        "weight : U32", "tag : U32").replace("tmp : U32", "weight : U32")
+                    # Simulate an incorrect layout expansion. The ABI remains identical.
+                    source = source.replace(text.splitlines()[0], """layout Demo from image using AAPCS64
+abbrev Row := BitVec 32 × BitVec 32
+abbrev Row.tag (r : Row) := r.2
+abbrev Row.weight (r : Row) := r.1
+abbrev Row.recordABI : Nat × List CertiFFI.Card.Entry.CallSafety.Certify.RecordField :=
+  (8, [⟨"tag", "U32", 0⟩, ⟨"weight", "U32", 4⟩])""")
                 self.compile("Author", source)
                 self.compile("Gen.Witnesses", f"import {self.NS}.Author")
                 answer = self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo", "bump",
