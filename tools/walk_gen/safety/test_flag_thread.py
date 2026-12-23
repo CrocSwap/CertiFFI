@@ -17,7 +17,7 @@ class ProducerTests(unittest.TestCase):
                 flag_value.condition(cond, flags)
 
     def test_arithmetic(self):
-        for sf, a, b, w in ((0, "(WordResult.low a)", "(WordResult.low b)", 32),
+        for sf, a, b, w in ((0, "(BitVec.setWidth 32 a)", "(BitVec.setWidth 32 b)", 32),
                             (1, "a", "b", 64)):
             for tag, sub in (("adds", "false"), ("subs", "true")):
                 for op, rhs in [((tag+"Imm", sf, 3, 1, 2, 1), f"8192#{w}"),
@@ -32,7 +32,7 @@ class ProducerTests(unittest.TestCase):
 
     def test_test_and_extended_compare(self):
         for op, expected in (
-                (("andsImm", 0, 0, 0, 3, 1, 31), "FlagValue.logical ((WordResult.low a) &&& 15#32)"),
+                (("andsImm", 0, 0, 0, 3, 1, 31), "FlagValue.logical ((BitVec.setWidth 32 a) &&& 15#32)"),
                 (("andsShift", 1, 0, 31, 0, 1, 31), "FlagValue.logical (a &&& 0#64)"),
                 (("subsExtend", 1, 2, 2, 0, 31, 31),
                  "FlagValue.arithmetic true base (AddSubExtend.regValue (AddSubExtend.kind 2) 0 b)")):
