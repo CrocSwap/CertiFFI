@@ -179,3 +179,36 @@ class VersionTests(unittest.TestCase):
         steps[0].access.ea.stride = 1
         with self.assertRaises(ValueError):
             block_pairs(steps, roots, sources, 0, 4)
+
+    def test_decoded_block_carries_in_order(self):
+        from .saved import block_stores
+        from .test_transfer import listing
+        from .transfer import trace
+        from ..emit_block import render_blocks
+        from ..render import EmitConfig, Span as TextSpan
+
+        rows = listing(0xa9bf7bfd, 0xa9410c22, 0xa9010c22, 0xa9401424, 0xd65f03c0)
+        steps = trace(rows)
+        steps_info = {}
+        render_blocks(EmitConfig("Test.Gen", "Test.Gen"),
+                      TextSpan("Mixed", "mixed", 4, 4, "T", "t", ""), 0, rows,
+                      snapshot_steps=steps_info)
+        stores = block_stores(steps_info[0], steps, lambda i: f"va{i}")
+        roots = {0: dict(size=32, span="stack", reg="spEq"),
+                 2: dict(size=32, span="inputSpan", apart="sep", reg="regEq")}
+        sources = {2: Source(32, pair="buf")}
+        result = block_pairs(steps, roots, sources, 0, 4, stores=stores)
+        self.assertNotIn("va2", result.bindings)
+        self.assertEqual(result.read(1, "", "", 16, "").count("Effect.keep"), 1)
+        last = result.read(3, "", "", 16, "")
+        self.assertEqual(last.count("Effect.keep"), 2)
+        self.assertLess(last.index("Effect.keep"), last.index("asPair"))
+        self.assertIn("Apart.subranges", last)
+        self.assertIn("Apart.offset", last)
+        for bad in (stores[:1], stores[::-1]):
+            with self.assertRaisesRegex(ValueError, "history"):
+                block_pairs(steps, roots, sources, 0, 4, stores=bad)
+        clash = trace(listing(0xa9010c22, 0xa9411424))
+        with self.assertRaisesRegex(ValueError, "refreshed"):
+            block_pairs(clash, roots, sources, 0, 2,
+                        stores=[Effect(0, clash[0].access, stores[1].value)])

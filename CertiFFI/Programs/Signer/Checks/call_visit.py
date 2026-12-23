@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Specialize registered linear-chain contracts to proved call prefixes."""
+"""Specialize registered chain contracts to proved call prefixes."""
 from generate import PROGRAM, require
 from walk_gen.ct0 import _camel_name
 from walk_gen.function_entry import field_terms, pairs
+from field_descriptions import FIELD_CHAINS
+from walk_gen.function_chain import chain_children
 from walk_gen.function_field_chain import descent
+from walk_gen.function_field_groups import _shape as grouped_shape
 from walk_gen.safety.visit import returned
 from call_start import projections
 
@@ -62,19 +65,42 @@ def _child(row, callee, roots):
     return "⟨" + ", ".join(data) + "⟩", "\n".join(steps)
 
 
-def emit(row, plans, specs):
+def emit(row, plans, specs, *, interior=False):
     """A prefix from entry followed by a typed child which already counts RET."""
     c, w, t = (row[k] for k in ("caller", "word", "target"))
     caller, target = specs[c], specs[t]
     owner, child = (_camel_name(s.symbol) for s in (caller, target))
     parent, callee = (plans[s.symbol] for s in (caller, target))
-    require(parent.blocks[0].start == 0 and parent.blocks[0].kind == "fall"
-            and parent.blocks[0].end == w and not caller.scalars, "not an entry segment")
-    require(parent.calls[0] == (w, target.symbol), "stale call target")
+    require(not caller.scalars, "requires scalar caller projections")
+    require((w, target.symbol) in parent.calls, "stale call target")
+    require(interior == (parent.calls[0][0] != w), "wrong prefix kind")
+    require(any(b.end == w and b.kind == "fall" and (interior or b.start == 0)
+                for b in parent.blocks), "missing straight-line arrival")
     require(row["depth"] == callee.depth, "stale child depth")
-    chain = descent(callee, plans)
+    group = FIELD_CHAINS.get(target.symbol)
+    if group:
+        grouped_shape(callee, plans, group)
+        chain = [callee, *(plans[s] for s in chain_children(callee, plans))]
+    else:
+        chain = descent(callee, plans)
     ids = {s.symbol: j for j, s in enumerate(specs)}
     key = f"{c}_{w}"
+    if interior:
+        source, count, snap = f"To{key}", "k", "t"
+        params = " {k : Nat} {t : StateSnap}"
+        witness = f"∃ k t u, {source}.Reached c P a s k t u ∧"
+        reach = f"""  obtain ⟨k,t,u,prior⟩ := {source}.reach hc h initial
+  have copy := prior
+  obtain ⟨p,log,mem,ready,_⟩ := copy
+  let z := childArgs a"""
+        intro = "k,t,u,prior"
+    else:
+        source, count, snap = f"Ready{c}", str(w), f"(snapshot{c} s)"
+        params, witness, intro = "", "∃ u,", "u"
+        reach = f"""  obtain ⟨u,p,log,mem⟩ := prefix{c} hc h Standalone.safe Standalone.det
+    (Standalone.linkedCode Shared.args) initial
+  let z := childArgs a
+  have ready := ready{key} h p mem"""
     zterm, bind = _child(row, callee, projections(caller, parent.depth))
     bufs, _, vals, _, _, expand = field_terms(target, callee.depth, env="env")
     require(vals and all(b.size == 32 and b.align == 8 for b in bufs),
@@ -82,18 +108,80 @@ def emit(row, plans, specs):
     dest = "z.stack" if len(bufs) == 1 and bufs[0].mode == "r" else "z.p0"
     pre, post = expand(target.pre), expand(target.post)
     loc = callee.returns[0]
-    placed = "\n      ".join(f"(omit{key}_{ids[item.spec.symbol]} hc Shared.args).planAt"
-                           for item in chain)
+    places = [f"(omit{key}_{ids[item.spec.symbol]} hc Shared.args).planAt"
+              for item in chain]
+    placed = "\n      ".join(places)
+    # Same two-stage, link-save-only frame supported by emit_field_chain.
+    # Its exact return contract records the frame only. Independently recover
+    # the typed relation on that same run, including in-place output aliases.
+    raw = (len(chain) == 2 and chain[1].depth == 0 and not target.loops
+           and callee.depth == target.frame == 16 and len(bufs) == 3)
+    imports = "public import CertiFFI.Card.Entry.CallSafety.Outcome"
+    if group:
+        require(len(vals) == 1, "unregistered group input")
+        imports = "public import CertiFFI.Card.Entry.CallSafety.Counted"
+        apply = f"""  obtain ⟨a,bytes⟩ := input.memory.value input.span1
+  have entry := Standalone.{child}.groupInput input a bytes
+  obtain ⟨m,mid,d,run,atMid,post,last,back,ret,record⟩ :=
+    Standalone.{child}.internalResult (plan := omitPC (EnvelopePlan.access c) (pc+4#64))
+      Shared.k Standalone.safe Standalone.det (Standalone.linkedCode Shared.args)
+      input bytes clear low fetch
+      {placed}
+      bp atV
+  rw [lr] at back
+  exact ⟨m+1,d,run.append last,back,⟨a,mid,m,rfl,entry,run,atMid,post,last,ret⟩,record⟩"""
+    elif raw:
+        require(len(vals) == 2, "unregistered raw frame relation")
+        nested = _camel_name(chain[1].spec.symbol)
+        imports = ("public import CertiFFI.Card.Entry.CallSafety.Recover\n"
+                   f"public import {PROGRAM.card}.Standalone.{child}Joint")
+        apply = f"""  obtain ⟨d,actual,back,ret,record⟩ :=
+    Standalone.{child}.chainReturn (plan := omitPC (EnvelopePlan.access c) (pc+4#64))
+      Shared.k Standalone.safe Standalone.det (Standalone.linkedCode Shared.args) input clear low fetch
+      {placed}
+      bp atV
+  have outside : Standalone.{child}.Outside z.lr := ⟨clear.here,⟨clear.in{nested}.here⟩⟩
+  have rows : Standalone.{child}.Rows (omitPC (EnvelopePlan.access c) (pc+4#64)) :=
+    ⟨{places[0]},⟨{places[1]}⟩⟩
+  obtain ⟨a,b,entry⟩ := input.input
+  obtain ⟨m,mid,front,atMid,⟨⟨_,lrMid⟩,post⟩,partialLog⟩ :=
+    Standalone.{child}.recover Shared.k input outside low rows a b entry v atV rfl
+  have away : Standalone.{child}.Live.loc {loc} ≠ pc+4#64 := by
+    rw [← lr]
+    exact clear.here {loc} (by decide)
+  have retRow := (ret{t}_{loc} hc Shared.args).omit away
+  rw [lr] at back fetch lrMid
+  obtain ⟨run,last⟩ := Return.recover Shared.k Standalone.safe Standalone.det
+    retRow fetch actual back record front atMid lrMid partialLog
+  exact ⟨d,actual,back,⟨a,b,mid,entry,run,atMid,post,last,ret⟩,record⟩"""
+    else:
+        apply = f"""  obtain ⟨{','.join(vals)},mid,d,entry,run,atMid,post,last,back,ret,record⟩ :=
+    Standalone.{child}.chainResult (plan := omitPC (EnvelopePlan.access c) (pc+4#64))
+      Shared.k Standalone.safe Standalone.det (Standalone.linkedCode Shared.args) input clear low fetch
+      {placed}
+      bp atV
+  rw [lr] at back
+  exact ⟨d,run.append last,back,⟨{','.join(vals)},mid,entry,run,atMid,post,last,ret⟩,record⟩"""
     proof = returned(pre="admitted P z u", relation="result P z u", cost="cost z",
                      entry="enterChild h p mem ready", result="applyChild hc u z rfl",
                      kernel="Shared.k", good="Standalone.safe", det="Standalone.det",
-                     call="edge.1")
+                     call="edge.1", counted=bool(group))
+    component = "Internal" if group else "Chain"
+    cost_decl = "" if group else (
+        f"abbrev cost (z : Standalone.{child}.Args) := Standalone.{child}.bodyCost z + 1\n\n")
+    steps = "n" if group else "cost z"
+    quantified = "n " if group else ""
+    params_result = "(u : State) (n : Nat) (s₀ d : State)" if group else "(u s₀ d : State)"
+    bind_steps = " m, n = m+1 ∧" if group else ","
+    body_steps = "m" if group else f"(Standalone.{child}.bodyCost z)"
+    rel = "result P z u n" if group else "result P z u"
+    intro_result = "n,src,dst,out" if group else "src,dst,out"
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Entry.CallSafety.Outcome
-public import {NS}.Ready{c}
+{imports}
+public import {NS}.{source}
 public import {NS}.Omit{c}
-public import {PROGRAM.card}.Standalone.{child}Chain
+public import {PROGRAM.card}.Standalone.{child}{component}
 public import {PROGRAM.card}.PlacementFacts
 
 @[expose] public noncomputable section
@@ -114,23 +202,21 @@ abbrev ctx := context (fun _ => 0) (fun _ => False)
 abbrev childArgs (z : Standalone.{owner}.Args) : Standalone.{child}.Args :=
   {zterm}
 
-abbrev cost (z : Standalone.{child}.Args) := Standalone.{child}.bodyCost z + 1
-
-def admitted (P : VA → Prop) (z : Standalone.{child}.Args) (u v : State) :=
+{cost_decl}def admitted (P : VA → Prop) (z : Standalone.{child}.Args) (u v : State) :=
   Standalone.{child}.Ready env P z v ∧ ∃ imm : BitVec 26, BlPost u v imm
 
-def result (P : VA → Prop) (z : Standalone.{child}.Args) (u s₀ d : State) :=
-  ∃ {' '.join(vals)} mid, ({pre}) s₀ ∧
-    Run env (Standalone.{child}.bodyCost z) s₀ mid ∧ At env (Standalone.{child}.Live.loc {loc}) mid ∧
+def result (P : VA → Prop) (z : Standalone.{child}.Args) {params_result} :=
+  ∃ {' '.join(vals)} mid{bind_steps} ({pre}) s₀ ∧
+    Run env {body_steps} s₀ mid ∧ At env (Standalone.{child}.Live.loc {loc}) mid ∧
     ({post}) mid ∧ Run env 1 mid d ∧ Standalone.Returns env P {dest} z.stack {callee.depth} u d
 
 variable {{c : CT0Route.Context}} {{P : VA → Prop}} {{s u : State}}
 
-theorem enterChild {{a : Standalone.{owner}.Args}} (h : Standalone.{owner}.Ready env P a s)
-    (p : Return.Prefix env {w} pc s (snapshot{c} s) u) (mem : Standalone.Mapped P u)
+theorem enterChild{params} {{a : Standalone.{owner}.Args}} (h : Standalone.{owner}.Ready env P a s)
+    (p : Return.Prefix env {count} pc s {snap} u) (mem : Standalone.Mapped P u)
     (ready : Assembly.Ready ctx row{key} 0 p) :
     ∀ v, Return.Entered (omitPC (EnvelopePlan.access c) (pc+4#64)) env P pc (locate {t})
-      s (snapshot{c} s) u v → admitted P (childArgs a) u v := by
+      s {snap} u v → admitted P (childArgs a) u v := by
   intro v e
   obtain ⟨imm,_,bp⟩ := e.bl
   refine ⟨?_,imm,bp⟩
@@ -141,8 +227,8 @@ theorem enterChild {{a : Standalone.{owner}.Args}} (h : Standalone.{owner}.Ready
 theorem applyChild (hc : c.base = Shared.base) (u : State) (z : Standalone.{child}.Args)
     (lr : z.lr = pc+4#64) :
     ∀ v, admitted P z u v → At env (locate {t}) v →
-      ∃ d, Run env (cost z) v d ∧ At env (pc+4#64) d ∧ result P z u v d ∧
-        Recorded (omitPC (EnvelopePlan.access c) (pc+4#64)) env P (cost z) v d := by
+      ∃ {quantified}d, Run env ({steps}) v d ∧ At env (pc+4#64) d ∧ {rel} v d ∧
+        Recorded (omitPC (EnvelopePlan.access c) (pc+4#64)) env P ({steps}) v d := by
   intro v hv atV
   obtain ⟨input,imm,bp⟩ := hv
   have clear : Standalone.{child}.Live.Clear z.lr := by
@@ -159,34 +245,25 @@ theorem applyChild (hc : c.base = Shared.base) (u : State) (z : Standalone.{chil
   have low : z.lr.toNat < 2^55 := by
     obtain ⟨word,hword⟩ := fetch
     exact Standalone.safe.low _ _ hword
-  obtain ⟨{','.join(vals)},mid,d,entry,run,atMid,post,last,back,ret,record⟩ :=
-    Standalone.{child}.chainResult (plan := omitPC (EnvelopePlan.access c) (pc+4#64))
-      Shared.k Standalone.safe Standalone.det (Standalone.linkedCode Shared.args) input clear low fetch
-      {placed}
-      bp atV
-  rw [lr] at back
-  exact ⟨d,run.append last,back,⟨{','.join(vals)},mid,entry,run,atMid,post,last,ret⟩,record⟩
+{apply}
 
 def Checked (c : CT0Route.Context) (P : VA → Prop) (a : Standalone.{owner}.Args) (s : State) :=
   let z := childArgs a
-  ∃ u, ∃ p : Return.Prefix env {w} pc s (snapshot{c} s) u,
-    Recorded (EnvelopePlan.access c) env P {w} s u ∧ ∃ src dst out,
-    Assembly.Visit ctx row{key} 0 p (EnvelopePlan.access c) P (cost z+1)
-      (admitted P z u) (Assembly.Outcome env (cost z) (result P z u)) src dst out ∧
-    result P z u src dst ∧ out = Assembly.returnedSnap dst ∧
-    Return.Prefix env ({w}+(cost z+1)) (pc+4#64) s out dst ∧
-    Recorded (EnvelopePlan.access c) env P ({w}+(cost z+1)) s dst
+  {witness} ∃ p : Return.Prefix env {count} pc s {snap} u,
+    Recorded (EnvelopePlan.access c) env P {count} s u ∧ ∃ {quantified}src dst out,
+    Assembly.Visit ctx row{key} 0 p (EnvelopePlan.access c) P ({steps}+1)
+      (admitted P z u) (Assembly.Outcome env ({steps}) ({rel})) src dst out ∧
+    {rel} src dst ∧ out = Assembly.returnedSnap dst ∧
+    Return.Prefix env ({count}+({steps}+1)) (pc+4#64) s out dst ∧
+    Recorded (EnvelopePlan.access c) env P ({count}+({steps}+1)) s dst
 
 theorem check (hc : c.base = Shared.base) {{a : Standalone.{owner}.Args}}
     (h : Standalone.{owner}.Ready env P a s)
     (initial : Return.Prefix env 0 (locate {c} + BitVec.ofNat 64 (4 * 0)) s (Entries.initialSnap s) s) :
     Checked c P a s := by
-  obtain ⟨u,p,log,mem⟩ := prefix{c} hc h Standalone.safe Standalone.det
-    (Standalone.linkedCode Shared.args) initial
-  let z := childArgs a
-  have ready := ready{key} h p mem
+{reach}
   have edge := call{key} hc Shared.args Standalone.safe
-{proof}  exact ⟨u,p,log,src,dst,out,visit,post,view,resumed,complete⟩
+{proof}  exact ⟨{intro},p,log,{intro_result},visit,post,view,resumed,complete⟩
 
 theorem inhabitedVisit (i : Fin 2) :
     Checked ((Entries.{caller.symbol}).site.context i) scope

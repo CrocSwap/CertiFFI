@@ -206,6 +206,7 @@ def sources(functions, specs, census, first_row):
     import call_ready
     import call_visit
     import call_interior
+    import call_guard
     from call_replay import replay
     from call_start import emit_start, plans, projections
     from call_layout import emit
@@ -238,6 +239,12 @@ def sources(functions, specs, census, first_row):
     for c in sorted({caller for caller, _ in rows}):
         add(f"Rows{c}", call_rows.emit(rows, c))
     keeps, pages = call_rows.inputs(functions, specs, census, schedules, first_row)
+    for (c, word), row in sorted(rows.items()):
+        if row["count"] is None:
+            plan = schedules[specs[c].symbol]
+            data = replay(plan, functions[c]["va"], keeps[c], pages[c])
+            add(f"Guard{c}_{word}", call_guard.emit(data, row, registered))
+    linked = {spec.symbol for spec in joint.FIELD}
     for c in initial:
         plan = schedules[specs[c].symbol]
         data = replay(plan, functions[c]["va"], keeps[c], pages[c])
@@ -246,11 +253,14 @@ def sources(functions, specs, census, first_row):
         add(f"Visit{c}_{word}", call_visit.emit(rows[c, word], schedules, specs))
         nxt = plan.blocks[1].end
         if (c, nxt) in census["prefix"]:
-            if any(x.access for x in data.steps[plan.blocks[1].start:nxt]):
-                print(f"unresolved interior {c}/{nxt}: intermediate memory access", file=sys.stderr)
-                continue
             child = schedules[specs[census["edges"][c, word]].symbol]
             add(f"To{c}_{nxt}", call_interior.emit(c, data, rows[c, nxt], child))
+            row = rows[c, nxt]
+            target = specs[row["target"]]
+            if target.symbol in linked and not target.scalars:
+                add(f"Visit{c}_{nxt}", call_visit.emit(row, schedules, specs, interior=True))
+            else:
+                print(f"open visit {c}/{nxt}: needs a different child contract", file=sys.stderr)
     return files
 
 
