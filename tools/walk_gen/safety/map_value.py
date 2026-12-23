@@ -70,6 +70,8 @@ def follow(row, nodes):
         if s + 1 == r:
             return make("shl", _operand(nodes, rn, sf), arg=width - r)
         return None
+    if t == "extr" and f[2] == f[4]:
+        return make("ror", _operand(nodes, f[4], sf), arg=f[3])
     if t == "madd":
         _, rm, ra, rn, _ = f
         x, y = _operand(nodes, rn, sf), _operand(nodes, rm, sf)
@@ -90,6 +92,13 @@ def _zero(node):
 def _paren(text):
     """Compound terms carry their own parentheses, function applications do not."""
     return f"({text})" if " " in text and text[0] != "(" else text
+
+
+def _width(node):
+    """Declared width of a plain element or argument."""
+    while node.op in ("narrow", "widen"):
+        node, = node.inputs
+    return node.arg.bits if node.op in ("load", "entry") else None
 
 
 def low(node, k, i, row):
@@ -134,6 +143,11 @@ def low(node, k, i, row):
     if op in ("lshr", "ashr", "ror"):
         x, = node.inputs
         text, proof = sub(x, w)
+        name = text.removeprefix(f"BitVec.setWidth {w} ")
+        if op == "lshr" and k < w and name != text and _width(x) == k:
+            # The element was zero-extended, so nothing is shifted in from above.
+            return (f"({name} >>> ({node.arg} : Nat))",
+                    f"StoreLoop.Low.shr {node.arg} {CHECK} (StoreLoop.Low.arg ({proof}))")
         fun = {"lshr": "({} >>> ({} : Nat))", "ashr": "(BitVec.sshiftRight {} ({} : Nat))",
                "ror": "(BitVec.rotateRight {} ({} : Nat))"}[op]
         whole = fun.format(_paren(text), node.arg)

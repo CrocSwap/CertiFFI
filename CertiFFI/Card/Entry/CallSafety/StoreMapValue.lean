@@ -89,6 +89,27 @@ theorem at_width {r v : BitVec w} (eq : r = v) : r.setWidth k = v.setWidth k := 
 
 theorem arg {v : BitVec w} (h : x.setWidth w = v) : x = v := (BitVec.setWidth_eq x).symm.trans h
 
+/-- Shift right a zero-extended value and observe only its own width. -/
+theorem shr {v : BitVec k} (n : Nat) (h : k ≤ w) (hx : x = v.setWidth w) :
+    (x >>> n).setWidth k = v >>> n := by
+  subst x
+  apply BitVec.eq_of_toNat_eq
+  have wide : 2 ^ k ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) h
+  have fit := v.isLt
+  have less : v.toNat >>> n < 2 ^ k := Nat.lt_of_le_of_lt (Nat.shiftRight_le _ _) fit
+  rw [BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, BitVec.toNat_setWidth,
+    Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le fit wide), BitVec.toNat_ushiftRight, Nat.mod_eq_of_lt less]
+
+/-- Models usually rotate left. AArch64 only rotates right. -/
+theorem rotateLeft32 (v : BitVec 32) (n : Nat) :
+    v.rotateLeft n = v.rotateRight (32 - n % 32) := by
+  unfold BitVec.rotateLeft BitVec.rotateRight BitVec.rotateLeftAux BitVec.rotateRightAux
+  by_cases h : n % 32 = 0
+  · simp [h]
+    rw [BitVec.ushiftRight_eq_zero (by decide), BitVec.or_zero]
+  rw [Nat.mod_eq_of_lt (show 32 - n % 32 < 32 by omega),
+    show 32 - (32 - n % 32) = n % 32 by omega, BitVec.or_comm]
+
 /-- The bits that a store of each size takes from its data register. -/
 theorem data (g : Vector (BitVec 64) 31) (r : BitVec 5) (hr : r.toNat < 31)
     (size : b = 8 ∨ b = 16 ∨ b = 32 ∨ b = 64) :

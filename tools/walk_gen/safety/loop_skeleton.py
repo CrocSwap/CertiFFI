@@ -181,6 +181,9 @@ def _walk(rows, path):
                     result[rd] = _add(regs[rn], (scale, ()))
                 else:
                     result[rd] = _add(regs[rn], regs[rm], scale)
+        elif t == "ubfm" and f[0] and f[3] + 1 == f[2] and f[4] != 31:
+            # LSL by an immediate, as in the byte length of an array.
+            result[f[-1]] = _add((0, ()), regs[f[4]], 1 << (64 - f[2]))
         elif t == "orr" and f[:2] == (1, 0) and f[3:5] == (0, 31):
             result[f[-1]] = (0, ()) if f[2] == 31 else regs[f[2]]
         elif t == "movz":

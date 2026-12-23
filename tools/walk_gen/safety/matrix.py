@@ -137,6 +137,7 @@ def author(text, ns, attempt):
             # Prefer a closed proof, also element by element. The last attempt leaves the
             # simplified list equation for the author.
             more = f"{rules}, List.map_zip_eq_zipWith, Function.curry, List.map_const'"
+            more += ", CertiFFI.Card.Entry.CallSafety.StoreLoop.Low.rotateLeft32"
             start = (f"first | rfl | (simp [{more}]; done) | (simp only [{match[1]}]; grind) | "
                      f"(apply List.ext_getElem <;> simp [{more}] <;> grind) | ")
         rendered += f"\n    by all_goals {start}simp [{rules}]{finish}\n"

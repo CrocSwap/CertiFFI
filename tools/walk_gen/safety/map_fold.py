@@ -76,6 +76,20 @@ def _entry(a):
             for r in [x.reg for x in a.args] + [a.bound]}
 
 
+def _visiting(heads):
+    """Registers at the start of visit i. A moving register is an address or a counter."""
+    return {h.reg: Value(_atom(h.raw("i")), None if h.stride else h.setup.node) for h in heads}
+
+
+def _loaded(a, array):
+    name = f"e{array.index}"
+    return Value(name if a.dst.bits == 64 else f"({name}.setWidth 64)", Node("load", 64, array))
+
+
+def _advanced(value, delta):
+    return Value(f"{_atom(value.raw)} + {delta}#64")
+
+
 def _dest(row):
     return row.fields[1] if row.tag in ("addImm", "subImm", "subsImm") else row.fields[-1]
 
@@ -121,8 +135,7 @@ def _array(a, window):
 
 def _visit(p, a, path, heads):
     """Follow one visit. Return the stored element and the arrays it depends on."""
-    state = {h.reg: Value(_atom(h.raw("i")), None if h.stride else h.setup.node) for h in heads}
-    zero = False
+    state = _visiting(heads)
     stored = None
     down = set()
     for i in path.words[:path.before_ret]:
@@ -145,12 +158,10 @@ def _visit(p, a, path, heads):
         array, falling = found
         down.add(falling)
         _, _, rt, _, wb = access(row)
-        base, delta = state.get(w.base), wb
         if w.write:
             need(array is a.dst, f"store into the source array at X{array.reg}")
             need(stored is None, "second store in one visit")
-            zero = rt == 31
-            value = constant(0) if zero else state[rt].node if rt in state else None
+            value = constant(0) if rt == 31 else state[rt].node if rt in state else None
             need(value, "the stored register depends on an address, a counter or an earlier visit")
             stored = element(value, a.dst.bits, i, row)
         else:
@@ -159,10 +170,9 @@ def _visit(p, a, path, heads):
             need(stored is None or (array is not a.dst and not array.same),
                  "load after the store of this visit")
             need(rt != w.base, "load into its own base register")
-            wide = f"e{array.index}" if a.dst.bits == 64 else f"(e{array.index}.setWidth 64)"
-            state[rt] = Value(wide, Node("load", 64, array))
-        if delta is not None:
-            state[w.base] = Value(f"{_atom(base.raw)} + {delta}#64")
+            state[rt] = _loaded(a, array)
+        if wb is not None:
+            state[w.base] = _advanced(state[w.base], wb)
     if stored is None:
         raise Gap(path.words[0], p.rows[path.words[0]].tag, "array map", "no store in this visit", paths=(path,))
     if len(down) != 1:
@@ -196,8 +206,8 @@ def analyze(p, a):
          "expected one path for each edge of a counted loop", sk.head)
     need(p.writes <= set(range(18)), "a preserved register is written")
     need(sk.kind in ("countdown", "count-up", "pointer-end") and
-         abs(sk.step) == (a.size if sk.kind == "pointer-end" else 1),
-         "expected a count that moves by one, or a pointer that moves by one element", sk.head)
+         abs(sk.step) in ((a.size,) if sk.kind == "pointer-end" else (1, a.size)),
+         "expected a count that moves by one, or a pointer or byte offset that moves by one element", sk.head)
     paths = {x.kind: x for x in p.paths}
     states = {kind: _setup(p, a, paths[kind]) for kind in ("enter", "skip")}
     # Registers read by a visit before it writes them, and the returned pointer.
@@ -372,8 +382,7 @@ class _Walk:
         self.prev, self.before, self.stored = "t", {}, False
         self.left = {"skip": "0", "enter": "xs.count", "exit": "0", "back": "k"}[path.kind]
         self.count = {"skip": "0", "enter": "xs.count", "exit": "(i+1+0)", "back": "(i+1+k)"}[path.kind]
-        self.state = ({h.reg: Value(_atom(h.raw("i")), None if h.stride else h.setup.node) for h in plan.heads}
-                      if self.body else _entry(self.a))
+        self.state = _visiting(plan.heads) if self.body else _entry(self.a)
         self.facts = [f"head{h.reg}" for h in plan.heads] if self.body else []
 
     def add(self, *lines):
@@ -421,7 +430,7 @@ class _Walk:
             self.add(f"have cnt : {bound} = BitVec.ofNat 64 ({size}) := by", "  apply BitVec.eq_of_toNat_eq",
                      "  rw [inp.len, BitVec.toNat_ofNat]", "  omega")
 
-    def access(self, j, nxt):
+    def access(self, j):
         a, row = self.a, self.p.rows[j]
         w = self.p.windows[j]
         array, _ = _array(a, w)
@@ -554,7 +563,7 @@ class _Walk:
             if tag in (2, 3):
                 index = "(i+1)" if self.body else "0"
                 pointer = p.skeleton.kind == "pointer-end"
-                root, size = ("(dest s)", self.a.size) if pointer else ("0#64", 1)
+                root, size = "(dest s)" if pointer else "0#64", step
                 self.add(f"have now : {g}[{rn}] = {root} + BitVec.ofNat 64 ({size} * {index}) := by",
                          f"  {self.ring(f'left{j}')}",
                          f"have limit : {right} = {root} + BitVec.ofNat 64 ({size} * xs.count) := by",
@@ -582,7 +591,7 @@ class _Walk:
             row, nxt = p.rows[j], f"v{j}"
             w = p.windows.get(j)
             if w:
-                self.access(j, nxt)
+                self.access(j)
             elif row.flow == "branch":
                 self.guard(j)
             self.before[j] = (self.prev, tuple(self.names), dict(self.state))
@@ -600,11 +609,9 @@ class _Walk:
             if w:
                 _, _, rt, _, wb = access(row)
                 if not w.write:
-                    array, _ = _array(a, w)
-                    wide = f"e{array.index}" if a.dst.bits == 64 else f"(e{array.index}.setWidth 64)"
-                    self.state[rt] = Value(wide, Node("load", 64, array))
+                    self.state[rt] = _loaded(a, _array(a, w)[0])
                 if wb is not None:
-                    self.state[w.base] = Value(f"{_atom(self.state[w.base].raw)} + {wb}#64")
+                    self.state[w.base] = _advanced(self.state[w.base], wb)
             elif (out := _transfer(j, row, self.state)):
                 self.state[out[0]] = out[1]
             self.names.append(f"eq{j}")
