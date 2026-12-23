@@ -23,8 +23,8 @@ structure Schedule where
   base : Context
   values : Nat → Nat → VA
   active : Nat → Nat → Prop
-  pre : Nat → State → Prop
-  post : Nat → State → StateSnap → Prop
+  pre : Nat → State → State → Prop
+  post : Nat → State → State → StateSnap → Prop
   inv : Nat → StateSnap → State → Prop
   first : Nat
   length : Nat
@@ -55,16 +55,16 @@ theorem Here.reached (h : d.Here i t u) : Prefix d.E (d.cost i) d.pc d.entry t u
   ⟨h.run.toSysRun, h.cursor, h.snap⟩
 
 def Here.call (h : d.Here i t u) :=
-  Visit (d.ctx i) d.row i h.reached d.plan d.scope d.length (d.pre i) (d.post i)
+  Visit (d.ctx i) d.row i h.reached d.plan d.scope d.length (d.pre i u) (d.post i u)
 
 variable (d)
 
 def Seen (i : Nat) := ∃ t u, ∃ h : d.Here i t u, ∃ src dst out, h.call src dst out
 
 theorem Seen.completed {d : Schedule} (h : d.Seen i) :
-    Completed (d.ctx i) d.row i d.plan d.E d.scope (d.cost i) d.length d.entry (d.post i) := by
-  obtain ⟨_,_,_,_,_,_,v⟩ := h
-  exact Visit.completed v
+    ∃ u, Completed (d.ctx i) d.row i d.plan d.E d.scope (d.cost i) d.length d.entry (d.post i u) := by
+  obtain ⟨_,u,_,_,_,_,v⟩ := h
+  exact ⟨u,Visit.completed v⟩
 
 structure Done : Prop where
   seen : ∀ i < d.row.count, d.Seen i
