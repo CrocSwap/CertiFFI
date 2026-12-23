@@ -63,3 +63,20 @@ class ReachingFillTests(unittest.TestCase):
                 self.assertIn(part, proof)
             if data:
                 self.assertIn("IndexedRead.ldrReg", proof)
+
+    def test_recorded_steps(self):
+        from .local_steps import render_steps
+        for reg, term in [(31, "0#64"), (2, "a.g[2]"), (1, "a.g[1]")]:
+            rows, _ = program(*loop((*STORE[:-1], reg)), MASK, LOAD)
+            proof = render_steps(rows, 7, "LocalSteps")
+            for part in ("theorem edge2", "theorem edge7", "stepIndexedLoadTimed",
+                         "stepStrRegTimed", "live.readGrant", "slotGrant",
+                         f"(stored : {term} = f a.g[2].toNat)", "live.pushPrefix hi stored"):
+                self.assertIn(part, proof)
+            self.assertEqual(proof.count("ByteAccess.recordIndexed"), 2)
+
+    def test_no_replay_over_clobber(self):
+        from .local_steps import render_steps
+        rows, _ = program(*loop(), FIRST, MASK, LOAD)
+        with self.assertRaisesRegex(Unsupported, "overwrite"):
+            render_steps(rows, 8, "LocalSteps")
