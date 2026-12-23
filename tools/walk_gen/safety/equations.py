@@ -73,7 +73,12 @@ class Projections:
 
     def _skip(self, k, name):
         # A load may define two lanes and a writeback in one snapshot.
-        if memory(self.rows[k]):
+        access = memory(self.rows[k])
+        if access and access[4] is None and 31 not in access[2]:
+            # Stop at the preceding snapshot even if it too reduces to a write.
+            skip = "Vector.getElem_setIfInBounds_ne (by decide) (by decide +kernel)"
+            return f"rw [{name}, " + ", ".join([skip] * len(access[2])) + "]"
+        if access:
             return f"simp (disch := decide +kernel) only [{name}, Vector.getElem_setIfInBounds_ne]"
         return f"rw [{name}, Vector.getElem_setIfInBounds_ne (by decide) (by decide +kernel)]"
 
@@ -238,11 +243,21 @@ class Projections:
             raise ValueError(f"unresolved register offset at word {i}")
         base = self._chain(i, rn)
         chain = f"({base} + {d % (1 << 64)}#64)" if d else base
-        if rn == 31 and d and self.gpr(i) != self.g:
+        if self.rows[i].tag.endswith("Post"):
+            return self._offset(i, actual, access.ea, chain)
+        ea = access.ea
+        if (rn < 31 and ea and ea.width == 64 and ea.source == "root"
+                and not ea.stride and ea.root == rn + 1 and ea.off == d):
+            kept = self._unchanged(i, rn)
+            if kept:
+                add = f"(fun x : BitVec 64 => x + BitVec.ofInt 64 ({d}))"
+                return (f"(show {actual} = {self.g}[{rn}] + BitVec.ofInt 64 ({d}) "
+                        f"from congrArg {add} {kept})")
+        if rn == 31 and self.gpr(i) != self.g:
             # Reduce the SP selection before simplifying the register file.
             sp = self.states[i][1]
             addr = f"({sp} + {d % (1 << 64)}#64)"
-            proof = self._offset(i, addr, access.ea, chain)
+            proof = self._offset(i, addr, access.ea, chain if d else f"({base} + 0#64)")
             return f"(Eq.trans (show {actual} = {addr} from rfl) {proof})"
         return self._offset(i, actual, access.ea, chain)
 
