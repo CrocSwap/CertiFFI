@@ -164,7 +164,7 @@ def _step(i, row):
                 entry.flags_in, entry.flags_out, mem, rule)
 
 
-def compose(rows, skeleton=None, *, entry=0, inputs=None, count_reg=None):
+def compose(rows, skeleton=None, *, entry=0, inputs=None, count_reg=None, value_result=None):
     rows = tuple(rows)
     if not 0 <= entry < len(rows):
         raise Gap(entry, "entry", "decode", "outside listing")
@@ -175,16 +175,25 @@ def compose(rows, skeleton=None, *, entry=0, inputs=None, count_reg=None):
         except ValueError as exc:
             raise Gap(i, getattr(row, "tag", "?"), "decode", exc) from exc
     try:
-        if skeleton is None:
-            try:
-                paths = loop_paths.paths(rows, entry=entry)
-            except Unsupported:
-                skeleton = discover(rows, entry)
-        if skeleton is not None:
-            if skeleton != discover(rows, entry):
-                raise ValueError("stale loop skeleton")
-            paths = loop_paths.paths(rows, skeleton, entry)
-        windows = loop_window.windows(rows, skeleton, count_reg=count_reg, paths=paths) if skeleton else {}
+        if value_result is not None:
+            from .value_bind import bind
+            if skeleton is not None or count_reg is not None or entry != 0:
+                raise ValueError("value loops discover their own header and bounds")
+            skeleton = bind(rows, value_result)
+            paths = skeleton.paths
+            # A value loop supplies a load proof per path, never an affine window.
+            windows = {}
+        else:
+            if skeleton is None:
+                try:
+                    paths = loop_paths.paths(rows, entry=entry)
+                except Unsupported:
+                    skeleton = discover(rows, entry)
+            if skeleton is not None:
+                if skeleton != discover(rows, entry):
+                    raise ValueError("stale loop skeleton")
+                paths = loop_paths.paths(rows, skeleton, entry)
+            windows = loop_window.windows(rows, skeleton, count_reg=count_reg, paths=paths) if skeleton else {}
     except ValueError as exc:
         raise Gap(entry, rows[entry].tag, "control", exc) from exc
     reached = sorted({i for path in paths for i in path.words})

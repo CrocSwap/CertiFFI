@@ -12,7 +12,7 @@ import re
 import subprocess
 import time
 
-from . import certification, record_spec, typed_spec, write_spec
+from . import certification, linked, record_spec, typed_spec, value_loop, value_trace, write_spec
 from .compose import Gap
 from ..encodings import require
 
@@ -58,6 +58,8 @@ def declared_shape(abi):
     Lists are constructor applications of Certify, or typed lists. Nothing here
     comes from the generated modules.
     """
+    if isinstance(abi, value_loop.ValueInterface):
+        return abi.shape()
     if isinstance(abi, record_spec.RecordInterface):
         fields = [["RecordField.mk", name, ty, off]
                   for (name, ty), (off, _) in zip(abi.labels, abi.fields, strict=True)]
@@ -104,10 +106,14 @@ def _signed_word(fn, model):
 
 
 def form(text):
+    if value_loop.declared(text):
+        return "values"
     return "record" if record_spec.declared(text) else write_spec.form(text)
 
 
 def interfaces_for(text, kind):
+    if kind == "values":
+        return value_loop.interfaces(text)
     if kind == "record":
         return record_spec.interfaces(text)
     if kind:
@@ -134,6 +140,10 @@ def author(text, ns, attempt):
         rules = match[1] + ", List.foldl_append, BitVec.xor_comm, BitVec.add_comm, BitVec.mul_comm"
         if kind is None and interfaces[name].parameters:
             rules += ", List.count_append, List.count_cons, BitVec.ofNat_add"
+        if kind == "values":
+            rendered += ("\n    by\n      constructor\n      all_goals intros\n"
+                         f"      all_goals first | rfl | omega | (simp [{match[1]}] <;> omega) | skip\n")
+            return rendered, layout, name, arr
         if kind == "overlap":
             store = "CertiFFI.Card.Entry.CallSafety.StoreLoop"
             rules += f", {store}.forward32, {store}.update32, {store}.load32"
@@ -241,6 +251,18 @@ def value_goals(detail):
     return "\n".join(goals)
 
 
+def loop_goals(detail):
+    """Keep the named pure fields of the generator's value obligation structure."""
+    fields = []
+    for block in re.split(r"(?m)(?=^case )", detail):
+        if not re.match(r"case (?:init|preserve|decrease|finish|bypass|return)(?:P[0-9]+)?\b", block):
+            continue
+        goal = value_goals(block)
+        if goal:
+            fields.append(block.split("⊢", 1)[0].rstrip() + "\n" + goal)
+    return "\n".join(fields) or value_goals(detail)
+
+
 def summary(report):
     status, stage = report["status"], report["stage"]
     if status == "pass":
@@ -292,7 +314,9 @@ def summary(report):
         return ("The author file may contain only def, abbrev, theorem, namespace, section, open, "
                 "comments, one layout line and one certify line.\n" + report["reason"])
     prefix = "Tool limit or unsupported input" if status == "gap" else "Check failed"
-    return f"{prefix} at {stage}. {report.get('reason', '')}"
+    preview = ("Candidate value loop (unproved)\n" + report["preview"] + "\n"
+               if report.get("preview") else "")
+    return preview + f"{prefix} at {stage}. {report.get('reason', '')}"
 
 
 def record_command(out, key, args, report):
@@ -313,7 +337,8 @@ def record_command(out, key, args, report):
             note = out / "Author-errors.txt"
             note.write_text(detail + "\n", encoding="utf-8")
             report["author_errors"] = note.name
-            if "unsolved goals" in detail and (goals := value_goals(detail)):
+            extract = loop_goals if report.get("abi") == "values" else value_goals
+            if "unsolved goals" in detail and (goals := extract(detail)):
                 report["value_goals"] = goals
         reason = next((line for line in text.splitlines() if line.startswith("error:")
                        or ": error" in line), key)
@@ -393,7 +418,17 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         # Both the conditional proof and its concrete uses must be generatable
         # before we ask Lake for the first dependency, even on a cold checkout.
         result["stage"] = "generate"
-        modules = certification.generate(elf, source, ns)
+        if kind == "values":
+            _, interfaces = value_loop.interfaces(text)
+            abi = interfaces[name]
+            fn = linked.load_image(elf, [name])[name]
+            program = certification.plan(fn, abi)
+            segments = value_trace.visits(program, abi)
+            preview = value_trace.preview(program, abi, segments)
+            result["preview"] = preview.render(abi, "")
+            modules = certification.value_modules(ns, layout, fn, abi, program)
+        else:
+            modules = certification.generate(elf, source, ns)
         result["stage"] = "witness generation"
         full = certification.generate(elf, source, ns, author_module=ns+".Author")
         require(all(full[k] == v for k, v in modules.items()), "nondeterministic generation")

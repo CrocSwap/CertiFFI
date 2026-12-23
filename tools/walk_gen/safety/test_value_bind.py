@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: Apache-2.0
+import unittest
+
+from types import SimpleNamespace
+
+from ..compose_cases import listing as code
+from . import certification, value_bounds, value_goals, value_link, value_loop, value_segment, value_spec, value_trace, value_visit
+from .compose import Gap
+from .test_loop_paths import ret
+from .value_bind import bind
+
+
+class Bindings(unittest.TestCase):
+    def test_digit_count(self):
+        # The loop consumes four bits at a time. Zero has a separate return.
+        for n, acc in [(1, 0), (3, 9)]:
+            rows = code(("orr", 1, 0, 0, 0, 31, n), ("movz", 1, 0, 0, acc),
+                        ("cbz", 1, 4, n), ("addImm", 1, acc, acc, 1, 0),
+                        ("ubfm", 1, 1, 4, 63, n, n), ("cbnz", 1, (1 << 19)-2, n), ret)
+            b = bind(rows, acc)
+            self.assertEqual(b.carried, (n, acc))
+            self.assertEqual(b.stable, ())
+            header = value_loop.ValueInterface((("x", 64, 0, None),), acc,
+                                               ("rest", "digits"), "True", "rest")
+            fn = SimpleNamespace(name="counter", rows=rows)
+            program = certification.plan(fn, header)
+            self.assertEqual(program.skeleton, b)
+            visit = value_trace.visits(program, header)
+            preview = value_trace.preview(program, header, visit)
+            em = value_visit.Emitter(program, header, visit)
+            self.assertEqual(value_bounds.candidates(em), ["0 < v0", "v0 + v1 ≤ a0.toNat"])
+            self.assertIn("(v1 + 1) < 2^64", value_bounds.safety(em))
+            si = value_spec.Interface(em)
+            spec = si.emit()
+            link = value_link.emit(si)
+            self.assertIn("ValueLoop.recorded", link)
+            for segment in (visit.entry, *visit.bypass, *visit.body):
+                proof = value_segment.segment(si, segment)
+                self.assertIn(f"theorem segment{segment.index} ", proof)
+                self.assertIn(f"exact segment{segment.index} ", link)
+            self.assertIn(f"g[{acc}].toNat = y", spec)
+            self.assertNotIn("Input s", spec)
+            self.assertNotIn("rank", spec)
+            goals = value_goals.emit(em)
+            self.assertIn("bypassP0 : (a0.toNat = 0) → 0 = answer", goals)
+            self.assertIn("rank ((v0 / 16), (v1 + 1)) < rank (v0, v1)", goals)
+            self.assertNotIn("rest", goals)
+            self.assertEqual(preview.initial, ("x", "0"))
+            self.assertEqual(preview.bypass[0].outcome, "0")
+            self.assertEqual(preview.edges[0].outcome, ("(rest / 16)", "(digits + 1)"))
+            self.assertEqual(preview.edges[1].outcome, "(digits + 1)")
+            self.assertIn("path0", certification.path_source(fn, program, finish=True))
+            with self.assertRaisesRegex(Gap, "expected 2 carried values"):
+                certification.plan(fn, value_loop.ValueInterface(header.arguments, acc,
+                                                                 ("i",), "True", "i"))
+            self.assertEqual({p.kind: p.cost for p in b.paths},
+                             {"enter": 3, "skip": 4, "back": 3, "exit": 4})
+
+    def test_header_test(self):
+        rows = code(("movz", 1, 0, 0, 2), ("cbz", 1, 4, 0),
+                    ("addShift", 1, 0, 1, 0, 2, 2), ("subImm", 1, 0, 0, 1, 0),
+                    ("jump", (1 << 26)-3), ret)
+        b = bind(rows, 2)
+        self.assertEqual((b.head, b.carried, b.stable), (1, (2, 0), (1,)))
+
+    def test_choice_cost(self):
+        from .value_visit import Emitter, tree
+        rows = code(("movz", 1, 0, 0, 2), ("cbz", 1, 4, 0),
+                    ("addShift", 1, 0, 1, 0, 2, 2), ("subImm", 1, 0, 0, 1, 0),
+                    ("jump", -3), ret)
+        abi = value_loop.ValueInterface((("x", 64, 0, None), ("delta", 64, 1, None)),
+                                        2, ("sum", "n"), "True", "n")
+        program = certification.plan(SimpleNamespace(rows=rows), abi)
+        plan = value_trace.visits(program, abi)
+        text = Emitter(program, abi, plan).emit()
+        self.assertIn("if (v1 = 0) then (.inl v0, 2) else (.inr ((v0 + a1.toNat), (v1 - 1)), 4)", text)
+        with self.assertRaisesRegex(Gap, "incomplete"):
+            tree(plan.body[:1])
+
+    def test_load_uses_prior_guard_only(self):
+        # The loaded lane controls the branch after the read, so it cannot
+        # supply a premise for the read's own range proof.
+        rows = code(("movz", 1, 0, 0, 3), ("subsShift", 1, 0, 1, 0, 3, 31),
+                    ("condBranch", 5, 2), ("ldrReg", 0, 3, 3, 1, 0, 4),
+                    ("cbz", 0, 3, 4), ("addImm", 1, 3, 3, 1, 0),
+                    ("jump", -5), ret)
+        abi = value_loop.ValueInterface((("xs", 32, 0, 1),), 3, ("i",), "True", "i")
+        program = certification.plan(SimpleNamespace(rows=rows), abi)
+        em = value_visit.Emitter(program, abi, value_trace.visits(program, abi))
+        spec = value_spec.Interface(em).emit()
+        self.assertIn("Input s a0 →", spec)
+        self.assertIn("g[0] = s.regs.gpr[0]", spec)
+        self.assertNotIn("Sorted", spec)
+        link = value_link.emit(value_spec.Interface(em))
+        self.assertIn("a0.length ≤ 2^55 → Goals", link)
+        self.assertIn("by have := inp.low; omega", link)
+        self.assertNotIn("Sorted", link)
+        load = value_bounds.safety(em).split("theorem range5")[0]
+        self.assertIn("(g2 : (v0 < a0.length))", load)
+        self.assertNotIn("g4", load)
+        self.assertNotIn("getD", load)

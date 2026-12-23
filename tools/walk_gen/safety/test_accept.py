@@ -141,6 +141,90 @@ class AcceptTests(unittest.TestCase):
                                   str(offset(source, shown or built)),
                                   self.NS).stdout)["model"]
 
+    @unittest.skipUnless((BUILT / "CertiFFI/Card/Entry/CallSafety/ValueLoop.olean").is_file(),
+                         "build ValueLoop for the induction test")
+    def test_value_reduction(self):
+        # The stand-in has a real decreasing transition and an unconditional
+        # specification. Only the abstract trace replaces the machine.
+        self.compile("Gen.Image", """import CertiFFI.Card.Entry.CallSafety.Certify
+import CertiFFI.Card.Entry.CallSafety.ValueLoop
+namespace Stand
+open CertiFFI.Card.Entry.CallSafety
+def image := 0
+namespace Demo.count
+abbrev Word := BitVec 64
+def visit : Nat → Word ⊕ Nat
+  | 0 => .inl 0
+  | v+1 => .inr v
+inductive Trace : Nat → Word → Nat → Prop where
+  | done : Trace 0 0 3
+  | next {v y n} : Trace v y n → Trace (v+1) y (3+n)
+def shape : Certify.ValueShape := ⟨[.scalar 64 0],0,0⟩
+def Spec (_ : Nat) (abi : Certify.ValueShape) (m : Word → Word) :=
+  abi = shape ∧ ∀ x, ∃ n, Trace x.toNat (m x) n
+structure Goals (x y : Word) (inv : Nat → Prop) (rank : Nat → Nat) : Prop where
+  init : inv x.toNat
+  preserve : ∀ v, inv (v+1) → inv v
+  decrease : ∀ v, inv (v+1) → rank v < rank (v+1)
+  finish : inv 0 → 0 = y
+theorem prove (i : Nat) (abi : Certify.ValueShape) (m : Word → Word) (fit : abi = shape)
+    (inv : Word → Nat → Prop) (rank : Word → Nat → Nat)
+    (goals : ∀ x : Word, Goals x (m x) (inv x) (rank x)) :
+    Spec i abi m := by
+  have laws (x : Word) : ValueLoop.Laws visit x.toNat (m x) (inv x) (rank x) := by
+    refine ⟨(goals x).init, ?_, ?_, ?_⟩
+    · intro v w h e
+      cases v <;> simp [visit] at e
+      subst w
+      exact (goals x).preserve _ h
+    · intro v w h e
+      cases v <;> simp [visit] at e
+      subst w
+      exact (goals x).decrease _ h
+    · intro v y h e
+      cases v <;> simp [visit] at e
+      subst y
+      exact (goals x).finish h
+  refine ⟨fit, fun x => ⟨_, ValueLoop.run (laws x) (fun _ => 3) Trace ?_ ?_⟩⟩
+  · intro v y _ h
+    cases v <;> simp [visit] at h
+    subst y
+    exact .done
+  · intro v w y n _ h t
+    cases v <;> simp [visit] at h
+    subst w
+    exact .next t
+end Demo.count
+end Stand
+""")
+        text = HEAD + """def answer (_ : U) : U := 0
+certify Demo.count (x : U @ x0) returns x0 frame 0 keeps abi
+  loop (v) invariant (v ≤ x.toNat) decreases (v)
+  models answer
+"""
+        self.compile("Author", rendered(text, self.NS), "-EhasSorry")
+        proof = text.rstrip() + " by constructor <;> intros <;> first | rfl | omega\n"
+        self.compile("Author", rendered(proof, self.NS), "-EhasSorry")
+        for original, invalid in [("decreases (v)", "decreases (0)"),
+                                  ("v ≤ x.toNat", "False"), ("U := 0", "U := 1")]:
+            with self.subTest(invalid=invalid):
+                file = self.dir / "Bad.lean"
+                file.write_text(rendered(text.replace(original, invalid), self.NS))
+                run = self.lean("-EhasSorry", str(file))
+                self.assertNotEqual(run.returncode, 0, run.stdout)
+                self.assertIn("unsolved goals", run.stdout)
+                if invalid == "decreases (0)":
+                    from .matrix import loop_goals
+                    self.assertIn("case decrease", loop_goals(run.stdout))
+
+    def test_value_annotations(self):
+        from .test_value_loop import SOURCE
+        self.assertEqual(self.read(SOURCE), "result")
+        self.assertEqual(self.read(HEAD + ONE + cert("plusOne")), "plusOne")
+        self.assertEqual(self.read(SOURCE.replace("(xs : roArray U32 @ x0 length x1)",
+                                                  "(n : U @ x0)").replace("xs.length", "n.toNat")),
+                         "result")
+
     def test_honest_files(self):
         guide = (ROOT / "docs/MATRIX.md").read_text()
         blocks = [b for b in re.findall(r"```lean\n(.*?)```", guide, re.S) if "certify" in b]

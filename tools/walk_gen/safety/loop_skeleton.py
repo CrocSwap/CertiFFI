@@ -64,7 +64,7 @@ def _reachable(graph, root, skip=None):
     return seen
 
 
-def _region(rows, entry):
+def region(rows, entry=0):
     """Use a cyclic component's actual entry, even when it follows its latch."""
     graph = {}
     for i, row in enumerate(rows):
@@ -124,10 +124,15 @@ def _region(rows, entry):
         i = take[0]
     if head == entry and len(graph[head]) == 2:
         guards.extend((a, b) for a, b in exits if a == head)
+    return head, tuple(setup), tuple(sorted(paths)), guards, exits
+
+
+def _region(rows, entry):
+    head, setup, paths, guards, exits = region(rows, entry)
     _need(guards, "missing zero-trip guard")
     _need(len(guards) == 1 or all(rows[g].tag == "cbz" for g, _ in guards),
           "unresolved multiple entry guards")
-    return head, tuple(setup), tuple(sorted(paths)), guards, exits
+    return head, setup, paths, guards, exits
 
 
 # Each expression is a constant plus integer coefficients on incoming

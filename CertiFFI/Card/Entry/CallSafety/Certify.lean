@@ -56,6 +56,14 @@ inductive Relation where
   | overlap (dest src : Nat)
   deriving DecidableEq, Repr
 
+def widthOfWord {n : Nat} (_ : BitVec n) := n
+
+structure ValueShape where
+  args : List Arg
+  result : Nat
+  frame : Nat
+  deriving DecidableEq, Repr
+
 structure RecordField where
   label : String
   kind : String
@@ -335,6 +343,80 @@ scoped macro "certify" fn:ident "(" _dst:ident ":" &"rwArray" ty:term:max bits:(
       refine $prove $img $desc $model rfl ?_
       all_goals intros
       ($proof:tacticSeq))
+
+/-- Input types and model are fixed by the ABI. Only the generated reduction
+theorem may choose the initial values and transitions. -/
+private def valueProof (fn : Ident)
+    (array : Option (Ident × Term × Option (TSyntax `num) × Ident × Ident))
+    (args : Array Ident) (tys : Array Term) (widths : Array (Option (TSyntax `num)))
+    (regs : Array Ident) (result : Ident) (frame : TSyntax `num) (vs : Array Ident)
+    (inv rank : Term) (model : Ident) (proof : TSyntax `Lean.Parser.Tactic.tacticSeq) :
+    MacroM Command := do
+  let (img,spec,prove,out) ← kit fn
+  let b ← registerNumber result
+  let mut used := #[]
+  let mut names := #[]
+  let mut types := #[]
+  let mut descs := #[]
+  if let some (x, ty, bits, ptr, len) := array then
+    let a ← registerNumber ptr
+    let n ← registerNumber len
+    let elem ← elementType ty bits
+    used := #[a,n]
+    names := #[x]
+    types := #[← `(term| List $elem)]
+    descs := #[← `(term| Arg.ro (widthOfWord (0 : $elem)) $a (.length $n))]
+  for arg in args, t in tys, w in widths, reg in regs do
+    let a ← registerNumber reg
+    let elem ← elementType t w
+    used := used.push a
+    names := names.push arg
+    types := types.push elem
+    descs := descs.push (← `(term| Arg.scalar (widthOfWord (0 : $elem)) $a))
+  let inputs := used.toList.map fun r => r.raw.isNatLit?.getD 31
+  unless !inputs.isEmpty && inputs.all (· < 8) && inputs.eraseDups == inputs &&
+      frame.raw.isNatLit? == some 0 do
+    Macro.throwErrorAt fn "expected distinct arguments in x0 through x7 and frame zero"
+  let labels := (names ++ vs).toList.map (·.getId)
+  unless labels.eraseDups == labels do
+    Macro.throwErrorAt fn "loop values and arguments need distinct names"
+  let mut domain ← `(term| Word)
+  for t in types.reverse do
+    domain ← `(term| $t → $domain)
+  let desc ← `(term| (⟨[$descs,*],$b,$frame⟩ : ValueShape))
+  `(command| theorem $out : $spec $img $desc ($model : $domain) := by
+      refine $prove $img $desc $model rfl
+        (fun $[($names : $types)]* $[($vs:ident : Nat)]* => ($inv : Prop))
+        (fun $[($names : $types)]* $[($vs:ident : Nat)]* => ($rank : Nat)) ?_
+      all_goals intros
+      ($proof:tacticSeq))
+
+scoped syntax "certify" ident
+    "(" ident ":" &"roArray" term:max (num)? "@" ident &"length" ident ")"
+    ("(" ident ":" term:max (num)? "@" ident ")")*
+    &"returns" ident &"frame" num &"keeps" &"abi"
+    &"loop" "(" ident+ ")" &"invariant" term:max &"decreases" term:max
+    "models" ident "by" tacticSeq : command
+
+scoped syntax "certify" ident ("(" ident ":" term:max (num)? "@" ident ")")+
+    &"returns" ident &"frame" num &"keeps" &"abi"
+    &"loop" "(" ident+ ")" &"invariant" term:max &"decreases" term:max
+    "models" ident "by" tacticSeq : command
+
+macro_rules
+  | `(command| certify $fn:ident
+      ($xs:ident : roArray $ty:term $[$bits:num]? @ $ptr:ident length $len:ident)
+      $[($args:ident : $tys:term $[$widths:num]? @ $regs:ident)]*
+      returns $result:ident frame $frame:num keeps abi
+      loop ($vs:ident*) invariant $inv:term decreases $rank:term
+      models $model:ident by $proof:tacticSeq) =>
+    valueProof fn (some (xs, ty, bits, ptr, len)) args tys widths regs result frame vs inv rank model proof
+  | `(command| certify $fn:ident
+      $[($args:ident : $tys:term $[$widths:num]? @ $regs:ident)]*
+      returns $result:ident frame $frame:num keeps abi
+      loop ($vs:ident*) invariant $inv:term decreases $rank:term
+      models $model:ident by $proof:tacticSeq) =>
+    valueProof fn none args tys widths regs result frame vs inv rank model proof
 
 end CertiFFI.Card.Entry.CallSafety.Certify
 end

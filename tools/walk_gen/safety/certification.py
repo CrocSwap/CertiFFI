@@ -1,10 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """Assemble checked instruction paths for symbols declared in a Lean source."""
-from . import array_fold, linked, record_spec, scalar, typed_spec, witnesses, write_spec
+from . import array_fold, linked, record_spec, scalar, typed_spec, value_loop, witnesses, write_spec
 from .compose import Gap, compose, scalar_imports
 
 
 def plan(fn, interface):
+    if isinstance(interface, value_loop.ValueInterface):
+        inputs = {r: name for name, _, r, _ in interface.arguments}
+        inputs.update({n: name + ".length" for name, _, _, n in interface.arguments if n is not None})
+        program = compose(fn.rows, inputs=inputs, value_result=interface.result)
+        if len(program.skeleton.carried) != len(interface.values):
+            raise Gap(program.skeleton.head, "loop", "binding",
+                      f"expected {len(program.skeleton.carried)} carried values")
+        return program
     ptr, bound = interface.input, interface.length
     if isinstance(interface, record_spec.RecordInterface):
         return compose(fn.rows, inputs={ptr: "ptr", bound: "n", interface.selector: "key"},
@@ -85,6 +93,16 @@ def _reduction(fn, interface, program):
 
 def generate(elf, source, namespace, *, author_module=None, author_namespace=""):
     """Generate all obligations from one decoding, before writing any files."""
+    if value_loop.declared(source):
+        layout, interfaces = value_loop.interfaces(source)
+        name, = interfaces
+        fn = linked.load_image(elf, interfaces)[name]
+        abi = interfaces[name]
+        program = plan(fn, abi)
+        if author_module is not None:
+            raise Gap(program.skeleton.head, "loop", "witness",
+                      "no independent value-loop witnesses yet", paths=program.paths)
+        return value_modules(namespace, layout, fn, abi, program)
     if kind := write_spec.form(source):
         return _generate_written(elf, source, namespace, author_module=author_module,
                                  author_namespace=author_namespace, form=kind)
@@ -189,3 +207,22 @@ noncomputable section
 end
 """
     return {"Paths": paths, "Image": image, "Witnesses": client}
+
+def value_modules(namespace, layout, fn, abi, program):
+    """The same binding supplies both recorded paths and the value theorem."""
+    from . import value_bounds, value_goals, value_link, value_segment, value_spec, value_trace, value_visit
+
+    paths = _paths(namespace, layout, {fn.name: fn}, {fn.name: program}, finish=True)
+    segments = value_trace.visits(program, abi)
+    em = value_visit.Emitter(program, abi, segments)
+    si = value_spec.Interface(em)
+    blocks = [em.emit(), value_bounds.emit(em), value_bounds.safety(em), value_goals.emit(em), si.emit()]
+    blocks.extend(value_segment.segment(si, s) for s in (segments.entry, *segments.bypass, *segments.body))
+    blocks.append(value_link.emit(si))
+    imports = [namespace + ".Gen.Paths"]
+    imports.extend("CertiFFI.Card.Entry.CallSafety." + s for s in
+                   ("ValueJoin", "FlagValue", "LoopScalar", "LoopBitfield"))
+    if si.array:
+        imports.append("CertiFFI.Card.Walk.Uxtx")
+    image = module(imports, section(f"{namespace}.{layout}.{fn.name}", "\n".join(blocks)))
+    return {"Paths": paths, "Image": image}

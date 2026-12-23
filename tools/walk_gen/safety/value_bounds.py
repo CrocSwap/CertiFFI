@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Propose structural bounds. Lean must check entry and every successor."""
+from .value_trace import var, lit
+
+
+def parts(x):
+    yield x
+    if x.op not in ("lit", "var"):
+        for arg in x.args:
+            yield from parts(arg)
+
+
+def candidates(em):
+    """Use initial extents and nonnegative differences, independently of the model.
+
+    A bypass with a nonzero input and an equivalent latch can strengthen
+    the head condition. If this guess is wrong the closure proof fails.
+    """
+    plan = em.plan
+    initial = [plan.entry.get(r) for r in em.program.skeleton.carried]
+    values = [var(label) for label in em.abi.values]
+    terms = {sub for s in plan.body for _, _, x in s.writes for sub in parts(x)}
+    arrays = {var(label + ".length") for label, _, _, n in em.abi.arguments if n is not None}
+    positive = {t.predicate.args[0] for t in plan.entry.tests if not t.taken
+                and t.predicate.op == "=" and t.predicate.args[1] == lit(0)}
+    bounds = []
+    for i, (v, init) in enumerate(zip(values, initial, strict=True)):
+        if init in arrays:
+            bounds.append(f"v{i} ≤ {em.term(init)}")
+        diffs = [x.args[1] for x in terms if x.op == "-" and x.args[0] == v and x.args[1] in values]
+        for lo in sorted(diffs, key=values.index):
+            j = values.index(lo)
+            strict = init in positive and initial[j] == lit(0)
+            bounds.append(f"v{j} {'<' if strict else '≤'} v{i}")
+        if init in positive and not diffs:
+            bounds.append(f"0 < v{i}")
+        # A strictly shrinking quantity can pay for a unit increment.
+        if any(x.op == "/" and x.args[0] == v for x in terms):
+            for j, other in enumerate(values):
+                if initial[j] == lit(0) and any(x.op == "+" and x.args == (other, lit(1))
+                                                 for x in terms):
+                    bounds.append(f"v{i} + v{j} ≤ {em.term(init)}")
+    return bounds
+
+
+def emit(em):
+    binders = " ".join(f"({n} : {t})" for n, t in em.inputs)
+    args = " ".join(n for n, _ in em.inputs)
+    ns = [f"v{i}" for i in range(len(em.abi.values))]
+    pat = "(" + ", ".join(ns) + ")"
+    unpack = ("  rcases v with ⟨" + ", ".join(ns) + "⟩\n") if len(ns) > 1 else ""
+    bounds = " ∧ ".join(candidates(em)) or "True"
+    def checked(h):
+        return f"""  simp only [{h}, bound] at *
+  repeat' split at e
+  all_goals cases e <;> (try dsimp only) <;> omega"""
+    return f"""
+def bound {binders} (v : Values) : Prop :=
+  let {pat} := v
+  {bounds}
+
+theorem entryBound {binders} (w : Values) (e : (start {args}).1 = .inr w) :
+    bound {args} w := by
+{checked('start')}
+
+theorem stepBound {binders} (v w : Values) (h : bound {args} v)
+    (e : (visit {args} v).1 = .inr w) : bound {args} w := by
+{unpack}{checked('visit')}
+"""
+
+
+def safety(em):
+    """Generate range goals *at the write*, before any later test can help.
+    In particular an array access cannot justify itself by its loaded value.
+    """
+    ns = [f"v{i}" for i in range(len(em.abi.values))]
+    pat = "(" + ", ".join(ns) + ")"
+    binders = " ".join(f"({n} : {t})" for n, t in em.inputs)
+    values = " ".join(ns)
+    args = " ".join(n for n, _ in em.inputs)
+    result = []
+    seen = set()
+    for s in em.plan.body:
+        path = em.program.paths[s.index]
+        for word, _, x in s.writes:
+            if x.op not in ("read", "+", "-", "/", "if"):
+                continue
+            earlier = tuple(t for t in s.tests if path.words.index(t.word) < path.words.index(word))
+            if (word, x, earlier) in seen:
+                continue
+            seen.add((word, x, earlier))
+            premises = " ".join(f"(g{t.word} : {'' if t.taken else '¬'}{em.term(t.predicate)})"
+                                for t in earlier)
+            if x.op == "read":
+                base, ix = x.args
+                goal = f"{em.term(ix)} < {em.term(base)}.length"
+            elif x.op == "-":
+                goal = f"{em.term(x.args[1])} ≤ {em.term(x.args[0])}"
+            else:
+                goal = f"{em.term(x)} < 2^64"
+            extents = " ".join(f"(size{i} : {n}.length ≤ 2^55)" for i, (n, ty) in enumerate(em.inputs)
+                               if ty.startswith("List "))
+            result.append(f"""theorem range{word}_{len(result)} {binders} ({values} : Nat)
+    {extents} (h : bound {args} {pat}) {premises} :
+    {goal} := by
+  simp only [bound] at h
+  repeat' split
+  all_goals omega""")
+    return "\n\n".join(result)

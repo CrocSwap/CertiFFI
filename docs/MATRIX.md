@@ -330,3 +330,47 @@ The last step does not rely on the author file's own Lean session. A separate pr
 | Author | Read the compact error or `Author.log`. Check the model first. For a true residual equality try a pure pass-2 proof. |
 | Model | The message names an instance in the model that is not the library's. Remove the local instance, or define the operation as a function and call it by name. |
 | Gen.Witnesses or acceptance | No certificate was accepted. Read `reason`. If it names your model, remove what the model takes from the generated program. Otherwise keep the output directory and report the failing command. |
+
+### Value-dependent loops (preview only)
+
+The reader supports scalar inputs and an optional leading read-only array
+with a length. For supported instruction sequences the runner displays
+the candidate initial values, guards, updates and returns recovered from
+the ELF. It reports a witness generation gap after emitting the machine proof in memory.
+Independent witness checks for this form are still pending. A preview alone
+cannot produce a passing certificate.
+
+Use the names from the loop preview in order. The names bind natural numbers.
+The original inputs keep their declared types. Write a proposition in
+parentheses after `invariant` and a natural number after `decreases`. The
+model is a definition in the author file, as for other headers.
+
+```text
+certify Demo.locate (xs : roArray U32 @ x0 length x1) (k : U32 @ x2)
+  returns x0 frame 0 keeps abi
+  loop (lo hi)
+    invariant (search xs k lo hi = answer xs k)
+    decreases (hi - lo)
+  models answer
+```
+
+Here `search` describes the interval comparisons on any list, and
+`answer xs k` starts that search at zero and the list length. A theorem
+relating this result to the first qualifying index would need an explicit
+sortedness premise. The loop proof assumes no ordering of the input.
+
+For example, the preview for a two-way update could include these lines.
+
+```text
+loop (lo, hi) initially (0, xs.length)
+m = lo + (hi - lo) / 2
+if lo < hi ∧ xs[m] < k continue with (m + 1, hi)
+if lo < hi ∧ k ≤ xs[m] continue with (lo, m)
+if hi ≤ lo return lo
+```
+
+Both new values use the old pair. The initial invariant is checked on
+entry. Each continuation has a preservation goal and a strict decrease
+goal. Each return, including a bypass, must agree with the model. A return
+can occur at measure zero. The generator supplies the bounds and memory
+proofs. Missing bindings or unproved reads are generator gaps.
