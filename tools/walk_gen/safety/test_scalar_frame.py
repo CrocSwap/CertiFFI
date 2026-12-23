@@ -88,8 +88,13 @@ class FramedScalarTests(unittest.TestCase):
 
     def test_reject(self):
         for why, size, ops in [
-                ("inferred 16 bytes, declared 32", 32, (save, restore, ret)),
-                ("exceeds frame", 16, (("stpPre", 1, -4, 19, 31, 30), ("ldpPost", 1, 4, 19, 31, 30), ret)),
+                ("uses 16 bytes below SP, the header says 32. Write frame 16", 32, (save, restore, ret)),
+                ("uses 16 bytes below SP, the header says 0. Write frame 16", 0, (save, restore, ret)),
+                # The first excess is 32 bytes. The report names all 48.
+                ("uses 48 bytes below SP, the header says 16. Write frame 48", 16,
+                 (("subImm", 1, 31, 31, 32, 0), down, up, ("addImm", 1, 31, 31, 32, 0), ret)),
+                ("uses 0 bytes below SP, the header says 16", 16, (("addImm", 1, 0, 0, 1, 0), ret)),
+                ("uses 32 bytes below SP", 16, (("stpPre", 1, -4, 19, 31, 30), ("ldpPost", 1, 4, 19, 31, 30), ret)),
                 ("uninitialized", 16, (down, ("ldrU", 1, 0, 31, 0), up, ret)),
                 ("x19", 16, (down, ("strU", 1, 0, 31, 19), ("movz", 1, 0, 1, 19), up, ret)),
                 ("external access", 16, (down, ("ldrU", 1, 0, 0, 0), up, ret)),
@@ -97,6 +102,12 @@ class FramedScalarTests(unittest.TestCase):
                 ("undeclared operands", 16, (save, ("addImm", 1, 0, 19, 1, 0), restore, ret))]:
             with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):
                 proof(size, *ops)
+
+    def test_sp_load_without_a_frame(self):
+        rows = listing(("ldrU", 1, 0, 31, 0), ret)
+        for inputs in (None, {0: "x"}):
+            with self.assertRaisesRegex(ValueError, "ldrU needs an ordinary base"):
+                compose(rows, inputs=inputs)
 
     def test_contract(self):
         text = spec(listing(save, restore, ret), Interface(0, 0, frame=16))

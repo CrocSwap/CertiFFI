@@ -3,7 +3,7 @@
 import unittest
 
 from ..encodings import Row
-from .loop_memory import effective, result, step
+from .loop_memory import access, effective, result, step
 
 
 def op(tag, *fields):
@@ -56,6 +56,13 @@ class MemoryTests(unittest.TestCase):
         for part in ("stepStrUTimed", ".code 94", ".planAt 93", "have save :=",
                      "(off := BitVec.ofInt 64 (136))", "(ha)", "(allowed).toWriteOK"):
             self.assertIn(part, text)
+
+    def test_sp_slot_needs_a_frame(self):
+        for tag in ("ldrU", "strU", "ldur", "stur"):
+            row = op(tag, 1, 1, 31, 6) if tag.endswith("U") else op(tag, 1, 8, 31, 6)
+            with self.assertRaisesRegex(ValueError, f"{tag} needs an ordinary base"):
+                access(row)
+            self.assertEqual(access(row, frame=True)[0], 31)
 
     def test_reject_inapplicable_forms(self):
         for row in (op("ldrbReg", 3, 1, 0, 4, 5), op("ldrU", 0, 3, 31, 6), op("ldrPost", 1, 8, 31, 6),

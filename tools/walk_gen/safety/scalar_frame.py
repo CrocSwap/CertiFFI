@@ -10,6 +10,7 @@ import re
 from . import loop_pair
 from ..emit_block import _fields_ctor
 from .compose import Gap
+from .frame import infer
 from .frame_saved import analyze
 from .transfer import memory, writes
 
@@ -31,8 +32,23 @@ def entry(reg):
     return f"s.regs.gpr[{reg}]"
 
 
+def check_size(rows, declared):
+    """Report the full size, whatever number the header gives."""
+    try:
+        size = infer(rows).size
+    except Gap:
+        if declared:
+            raise
+        # Without a frame the usual checks name the unsupported instruction.
+        return
+    if size != declared:
+        fix = f"Write frame {size}" if size else "Write frame 0"
+        raise Gap(0, "entry", "frame", f"the function uses {size} bytes below SP, the header says {declared}. {fix}.")
+
+
 def compose_inputs(rows, interface):
     """A framed function also reads SP and the registers that it saves."""
+    check_size(rows, interface.frame)
     inputs = dict(interface.scalar_inputs)
     if interface.frame:
         analyze(rows, interface.frame)
