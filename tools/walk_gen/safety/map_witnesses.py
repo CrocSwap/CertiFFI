@@ -9,6 +9,10 @@ from .witnesses import _image, _locations, _payload
 
 def _cells(a, array):
     """Two distinct elements. Each array has its own values."""
+    if array.bits < a.dst.bits:
+        return [128, 255]
+    if array.bits > a.dst.bits:
+        return [1 << a.dst.bits, (1 << a.dst.bits) + 255]
     return [1 + 16 * array.index, 2 + 16 * array.index]
 
 
@@ -29,8 +33,8 @@ def _case(fn, a, owner, places, kind, model):
         # A shared start holds the destination's bytes, whoever reads them.
         return _cells(a, a.dst if places[x.index] == dst else x)[:n]
 
-    def read(base, values):
-        return lambda j: (f"Platform.Linked.readElement (d := args) mapping {fn.pc} {base+w*j} {w} {values[j]} "
+    def read(base, values, width):
+        return lambda j: (f"Platform.Linked.readElement (d := args) mapping {fn.pc} {base+width*j} {width} {values[j]} "
                           "rfl (by decide +kernel) (by decide +kernel)")
     regs = {a.dst.reg: dst, a.bound: dst + size if a.end else n}
     regs |= {x.reg: places[x.index] for x in a.sources}
@@ -44,16 +48,16 @@ def _case(fn, a, owner, places, kind, model):
     proofs = []
     if a.dst.view == "rw":
         facts.append("?_")
-        proofs.append(_each(n, lambda j: "(" + read(dst, cells(a.dst))(j) + ").bytes"))
+        proofs.append(_each(n, lambda j: "(" + read(dst, cells(a.dst), w)(j) + ").bytes"))
     for x in a.sources:
         base = places[x.index]
         if base == dst:
             sep = "Or.inr rfl"
         else:
-            sep = (f"(show ∀ i < {size}, {size} ≤ ({base}#64 + BitVec.ofNat 64 i - {dst}#64).toNat by decide)")
+            sep = (f"(show ∀ i < {x.size*n}, {size} ≤ ({base}#64 + BitVec.ofNat 64 i - {dst}#64).toNat by decide)")
             sep = f"Or.inl {sep}" if x.same else sep
         facts += [sep, "rfl", "?_"]
-        proofs.append(_each(n, read(base, cells(x))))
+        proofs.append(_each(n, read(base, cells(x), x.size)))
     facts += ["rfl"] * len(a.scalars) + ["?_"]
     proofs.append(_each(n, lambda j: "Platform.Linked.Mapping.outputWindow (d := args) "
                                      f"{fn.pc}#64 writable {dst+w*j} {w} (by decide) (by decide)"))
@@ -116,7 +120,7 @@ def emit(fn, plan, namespace, layout, *, author_namespace=""):
     size = 2 * a.size
     require(size <= 64, "example arrays do not fit")
     held = (a.dst, *a.sources) if a.dst.view == "rw" or any(x.same for x in a.sources) else a.sources
-    chunks += "".join(_chunk(places[x.index], a.size, _cells(a, x)) for x in held)
+    chunks += "".join(_chunk(places[x.index], x.size, _cells(a, x)) for x in held)
     cases = "\n".join(_case(fn, a, owner, places, kind, domain(a)) for kind in kinds(a))
     return f"""namespace {namespace}.Concrete
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety

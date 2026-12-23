@@ -113,6 +113,33 @@ class MapTests(unittest.TestCase):
             else:
                 self.assertEqual(plan(ops, abi).result, "e1")
 
+    def test_mixed_width_cursors(self):
+        for src, dst in ((8, 32), (32, 8), (8, 64), (64, 8)):
+            read = ("ldrbPost", 1, 1, 8) if src == 8 else ("ldrPost", int(src == 64), src // 8, 1, 8)
+            write = ("strbPost", 1, 0, 8) if dst == 8 else ("strPost", int(dst == 64), dst // 8, 0, 8)
+            ops = [("cbz", 1, 5, 2), read, ("subsImm", 1, 2, 2, 1, 0), write,
+                   ("condBranch", -3, 1), ("ret", 30)]
+            a = shape("wo", dst, source(1, src, 1))
+            with self.subTest(src=src, dst=dst):
+                p = plan(ops, a)
+                self.assertEqual(p.result, f"BitVec.setWidth {dst} e1")
+                body = emit_reduction(p, a.lean_abi)
+                self.assertIn(f"l1 : List (BitVec {src})", body)
+                self.assertIn(f"Apart (dest s) ({dst//8} * xs.count) (source1 s) ({src//8} * xs.count)", body)
+                self.assertIn(f"lane (source1 s) {src//8} i) {src//8}", body)
+                self.refuse(ops, shape("wo", dst, source(1, dst, 1)), "bit access")
+
+    def test_mixed_width_indices(self):
+        for src, dst in ((8, 32), (32, 8), (16, 32), (32, 16)):
+            def op(prefix, bits, base):
+                if bits == 32:
+                    return (prefix + "Reg", 0, 3, 3, 1, base, 4)
+                return (prefix + ("hReg" if bits == 16 else "bReg"), 3, 3, int(bits == 16), base, 4)
+            ops = [("cbz", 1, 7, 2), ("movz", 1, 0, 0, 3), op("ldr", src, 1), op("str", dst, 0),
+                   ("addImm", 1, 3, 3, 1, 0), compare(2, 3), ("condBranch", -4, 1), ("ret", 30)]
+            a = shape("wo", dst, source(1, src, 1))
+            self.assertEqual(plan(ops, a).result, f"BitVec.setWidth {dst} e1")
+
     def test_wrong_index_or_width(self):
         ops = falling()
         ops[2] = ("strReg", 0, 1, 3, 0, 0, 31)
@@ -226,13 +253,18 @@ class HeaderTests(unittest.TestCase):
                         .replace("length x2", "endAt x2"))
         self.assertTrue(end.end)
 
+    def test_mixed_width_separation(self):
+        text = XOR_TEXT.replace("roArray U8", "roArray U32")
+        self.assertEqual(self.read(text).sources[0].size, 4)
+        with self.assertRaisesRegex(ValueError, "unequal element widths require disjoint"):
+            self.read(text.replace("disjoint", "disjointOrSame"))
+
     def test_refusals_name_the_clause(self):
         for old, new, reason in (
                 ("disjoint buf key", "", "no relation between buf and key: add disjoint buf key"),
                 ("disjoint buf key", "disjoint key buf", "disjoint key buf: expected the written array buf"),
                 ("disjoint buf key", "overlap buf key", "overlap belongs to the 32-bit form"),
                 ("disjoint buf key", "disjoint buf key disjoint buf key", "second relation for key"),
-                ("roArray U8", "roArray U32", "argument key: 32-bit elements, but buf has 8-bit"),
                 ("roArray", "rwArray", "argument key: only the first array can be written"),
                 ("rwArray", "roArray", "argument buf: list the written array first"),
                 ("x1 length x2", "x1 length x3", "argument key: length x3"),

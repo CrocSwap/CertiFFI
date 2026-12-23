@@ -79,7 +79,7 @@ def _visiting(heads):
 
 def _loaded(a, array):
     name = f"e{array.index}"
-    return Value(name if a.dst.bits == 64 else f"({name}.setWidth 64)", Node("load", 64, array))
+    return Value(name if array.bits == 64 else f"({name}.setWidth 64)", Node("load", 64, array))
 
 
 def _advanced(value, delta):
@@ -121,9 +121,10 @@ def _setup(p, a, path):
 
 def _array(a, window):
     """The operand that a window addresses, and whether it counts down."""
-    size, wanted = a.size, {x.reg: x for x in (a.dst, *a.sources)}
+    wanted = {x.reg: x for x in (a.dst, *a.sources)}
     if len(window.terms) != 1 or window.terms[0][1] != 1 or window.terms[0][0] not in wanted:
         return None
+    size = wanted[window.terms[0][0]].size
     view = window.offset, window.count_scale, window.stride
     if view == (0, 0, size):
         return wanted[window.terms[0][0]], False
@@ -157,7 +158,10 @@ def _visit(p, a, path, heads):
             if (out := _transfer(i, row, state)):
                 state[out[0]] = out[1]
             continue
-        need(w.size == a.size, f"{8 * w.size}-bit access, but the header declares {a.dst.bits}-bit elements")
+        owner = next((x for x in (a.dst, *a.sources) if w.terms == ((x.reg, 1),)), None)
+        if owner:
+            need(w.size == owner.size,
+                 f"{8 * w.size}-bit access, but the header declares {owner.bits}-bit elements at X{owner.reg}")
         found = _array(a, w)
         need(found, "the address is not element i of an array in the header, counted up from the start "
                     "or down from the end")
