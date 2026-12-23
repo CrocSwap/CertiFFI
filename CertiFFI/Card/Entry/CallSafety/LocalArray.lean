@@ -45,9 +45,9 @@ theorem Live.range (h : Live V sp depth back cap xs) :
   omega
 
 theorem Live.shiftDepth (h : Live V sp depth back cap xs) {next : Nat}
-    (below : next ≤ sp.toNat) (keep : back ≤ next) :
+    (below : next ≤ sp.toNat) (retained : back ≤ next) :
     Live V sp next back cap xs :=
-  ⟨below,h.low,keep,h.fits,h.bound,h.words⟩
+  ⟨below,h.low,retained,h.fits,h.bound,h.words⟩
 
 theorem Live.carry (h : Live V sp depth back cap xs)
     (same : SameOn V U (base sp back) (8 * xs.length)) :
@@ -83,23 +83,45 @@ theorem Live.push (h : Live V sp depth back cap xs) (room : xs.length < cap)
     (frame : Effect V U (slot sp back xs.length) 8) :
     Live U sp depth back cap (xs ++ [x]) := by
   have lim := h.range
-  have keep : SameOn V U (base sp back) (8 * xs.length) := by
+  have retained : SameOn V U (base sp back) (8 * xs.length) := by
     apply frame.keep
     intro j hj
     unfold slot
-    rw [BitVec.add_comm (base sp back) (BitVec.ofNat 64 j),
-      ← BitVec.sub_sub, BitVec.add_sub_cancel, BitVec.toNat_sub,
-      BitVec.toNat_ofNat, BitVec.toNat_ofNat]
+    rw [BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_add,
+      BitVec.toNat_ofNat, BitVec.toNat_ofNat,
+      Nat.mod_eq_of_lt (by omega : j < 2^64),
+      Nat.mod_eq_of_lt (by omega : 8 * xs.length < 2^64),
+      Nat.mod_eq_of_lt (by omega : (base sp back).toNat + j < 2^64),
+      Nat.mod_eq_of_lt (by omega : (base sp back).toNat + 8 * xs.length < 2^64)]
     omega
   refine ⟨h.below,h.low,h.allocated,h.fits,by simp; omega,?_⟩
   intro j hj
   simp only [List.length_append, List.length_cons, List.length_nil] at hj
   by_cases old : j < xs.length
   · rw [List.getElem?_append_left old]
-    exact (h.carry keep).words j old
+    exact (h.carry retained).words j old
   · obtain rfl : j = xs.length := by omega
     simpa only [List.getElem?_append_right (Nat.le_refl xs.length), Nat.sub_self,
       List.getElem?_cons_zero, Option.getD_some] using write
+
+theorem Live.slotLow (h : Live V sp depth back cap xs) (hi : i < cap) :
+    (slot sp back i).toNat + 8 ≤ 2^55 := by
+  have := h.range
+  rw [slot, BitVec.toNat_add, BitVec.toNat_ofNat,
+    Nat.mod_eq_of_lt (by omega : 8 * i < 2^64), Nat.mod_eq_of_lt (by omega)]
+  omega
+
+theorem Live.pushPatch (h : Live V sp depth back cap xs) (room : xs.length < cap)
+    (x : Word) :
+    Live (Walk.patch V (slot sp back xs.length) 8 (fun j => x.extractLsb' (8*j) 8))
+      sp depth back cap (xs ++ [x]) :=
+  h.push room (Spill.store V _ 8 x (by decide)) (Effect.ofWord V _ 8 x)
+
+theorem Live.putPatch (h : Live V sp depth back cap xs) (hi : i < xs.length)
+    (x : Word) :
+    Live (Walk.patch V (slot sp back i) 8 (fun j => x.extractLsb' (8*j) 8))
+      sp depth back cap (xs.set i x) :=
+  h.put hi (Spill.store V _ 8 x (by decide)) (Effect.ofWord V _ 8 x)
 
 end CertiFFI.Card.Entry.CallSafety.LocalArray
 end
