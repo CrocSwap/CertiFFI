@@ -88,10 +88,10 @@ class Map:
         return f"⟨[{args}], {text(result)}, [{relations}], {frame}⟩"
 
 
-def written(source):
-    """A header that writes an array, whatever else it says."""
+def writes(source):
+    """A header that writes an array or returns no value, whatever else it says."""
     m = HEADER.search(_headers(source))
-    return bool(m and re.search(r"\b(?:woArray|rwArray)\b", m["rest"]))
+    return bool(m and re.search(r"\b(?:woArray|rwArray)\b|\breturns\s+(?:void|ptr)\b", m["rest"]))
 
 
 def interfaces(source):
@@ -110,25 +110,26 @@ def interfaces(source):
     require(found, f"expected {FORM}")
     first = found[0]
     require(first["view"] in ("woArray", "rwArray"),
-            f"argument {first['name']}: list the written array first, as woArray or rwArray")
+            f"argument {first['name']}: list the written array first, as woArray or rwArray. A function without "
+            "one returns a register, not void or ptr")
+    require(first["bound"], f"argument {first['name']}: add length xN with the element count")
     named = {}
     for i, b in enumerate(found):
         name, view = b["name"], (b["view"] or "scalar").removesuffix("Array")
-        require(name not in named, f"argument {name}: duplicate argument name")
-        require(i == 0 or view in ("ro", "scalar"),
-                f"argument {name}: only the first array can be written, declare this one roArray")
+        where = f"argument {name}: "
+        require(name not in named, where + "duplicate argument name")
         bits = _bits(b["ty"], array=view != "scalar")
-        require(view == "scalar" or bits == args[0].bits if args else True,
-                f"argument {name}: {bits}-bit elements, but {first['name']} has {args and args[0].bits}-bit "
-                "elements. All arrays need the same element width")
-        require((view == "scalar") == (b["bound"] is None),
-                f"argument {name}: " + ("a scalar has no length" if view == "scalar" else
-                                        "add length xN with the element count"))
-        if view != "scalar" and i:
-            require((b["bound"], b["limit"]) == ("length", first["limit"]) if first["bound"] == "length" else False,
-                    f"argument {name}: {b['bound']} {b['limit']}. All arrays share the bound of {first['name']}"
-                    + (f", length {first['limit']}" if first["bound"] == "length" else
-                       ". endAt is available without sources only, so give an element count"))
+        if i and view == "scalar":
+            require(not b["bound"], where + "a scalar has no length, write roArray for an array")
+        elif i:
+            require(view == "ro", where + "only the first array can be written, declare this one roArray")
+            require(bits == args[0].bits, where + f"{bits}-bit elements, but {first['name']} has {args[0].bits}-bit "
+                    "elements. All arrays need the same element width")
+            require(b["bound"], where + f"add length {first['limit']}")
+            require(first["bound"] == "length", where + "endAt is available for a single array only, "
+                    "so pass an element count and use length")
+            require((b["bound"], b["limit"]) == ("length", first["limit"]), where + f"{b['bound']} {b['limit']}, but "
+                    f"all arrays share the bound of {first['name']}, length {first['limit']}")
         named[name] = i
         args.append(Operand(i, view, bits, int(b["reg"][1:])))
     regs = [a.reg for a in args] + [int(first["limit"][1:])]
@@ -161,5 +162,5 @@ def interfaces(source):
                 f"or disjointOrSame {first['name']} {name} if a caller may pass the same pointer twice")
     require(list(seen) == order, "list the relations in the order of the sources")
     args = [Operand(a.index, a.view, a.bits, a.reg, seen.get(b["name"], False)) for a, b in zip(args, found)]
-    require(len(order) + (args[0].view == "rw") <= 3 and len(order) <= 2, "expected at most two sources")
+    require(len(order) <= 2, f"argument {order[-1] if order else ''}: a third source, expected at most two")
     return layout, {names[0]: Map(tuple(args), int(first["limit"][1:]), first["bound"] == "endAt", returns)}

@@ -8,18 +8,14 @@ from . import map_spec
 from .typed_spec import _IDENT, _REG, _TYPE, _bits, _headers, declarations
 
 
-def _header(view, result):
-    return re.compile(
-        rf"(?m)^[ \t]*certify\s+{_IDENT}\.(?P<symbol>{_IDENT})\s*"
-        rf"\(\s*(?P<dst>{_IDENT})\s*:\s*{view}\s+(?P<elem>{_TYPE})\s*@\s*"
-        rf"(?P<target>{_REG})\s+length\s+(?P<count>{_REG})\s*\)\s*"
-        rf"\(\s*(?P<arg>{_IDENT})\s*:\s*(?P<view>roArray\s+)?(?P<ty>{_TYPE})\s*@\s*"
-        rf"(?P<input>{_REG})(?:\s+length\s+(?P<bound>{_REG}))?\s*\)\s*"
-        rf"returns\s+{result}"
-        rf"\s+frame\s+0\s+keeps\s+abi\s+models\s+{_IDENT}(?:\.{_IDENT})*\b")
-
-
-_OVERLAP = _header("rwArray", rf"void\s+overlap\s+(?P<left>{_IDENT})\s+(?P<right>{_IDENT})")
+_OVERLAP = re.compile(
+    rf"(?m)^[ \t]*certify\s+{_IDENT}\.(?P<symbol>{_IDENT})\s*"
+    rf"\(\s*(?P<dst>{_IDENT})\s*:\s*rwArray\s+(?P<elem>{_TYPE})\s*@\s*"
+    rf"(?P<target>{_REG})\s+length\s+(?P<count>{_REG})\s*\)\s*"
+    rf"\(\s*(?P<arg>{_IDENT})\s*:\s*(?P<view>roArray\s+)?(?P<ty>{_TYPE})\s*@\s*"
+    rf"(?P<input>{_REG})(?:\s+length\s+(?P<bound>{_REG}))?\s*\)\s*"
+    rf"returns\s+void\s+overlap\s+(?P<left>{_IDENT})\s+(?P<right>{_IDENT})"
+    rf"\s+frame\s+0\s+keeps\s+abi\s+models\s+{_IDENT}(?:\.{_IDENT})*\b")
 
 
 @dataclass(frozen=True)
@@ -39,24 +35,20 @@ class Overlap32:
                 ".void, .overlap 0 1, 0⟩")
 
 
-def _roles(source, pattern, bits):
+def overlapping(source):
     layout, names = declarations(source)
     require(len(names) == 1, "expected one writable function")
-    m = pattern.search(_headers(source))
+    m = _OVERLAP.search(_headers(source))
     require(m and m["symbol"] == names[0], "expected a counted output and matching return clause")
-    require(m["arg"] != m["dst"], "duplicate argument name")
-    require(_bits(m["elem"], array=True) == bits and _bits(m["ty"], array=bool(m["view"])) == bits,
-            f"expected {bits}-bit arguments")
+    dst, src = m["dst"], m["arg"]
+    require(src != dst, "duplicate argument name")
+    require(_bits(m["elem"], array=True) == _bits(m["ty"], array=bool(m["view"])) == 32,
+            f"overlap {dst} {src}: this form is a[i] += b[i] on 32-bit elements only. For other loops use "
+            f"disjoint {dst} {src}, or disjointOrSame {dst} {src} if both may start at the same address")
     regs = tuple(int(m[k][1:]) for k in ("target", "input", "count"))
     require(len(set(regs)) == 3 and max(regs) < 8, "expected three distinct registers in X0 through X7")
-    return layout, m, regs
-
-
-def overlapping(source):
-    layout, m, regs = _roles(source, _OVERLAP, 32)
     require(m["view"] and m["bound"] == m["count"], "expected a counted, shared roArray source")
-    require((m["left"], m["right"]) == (m["dst"], m["arg"]),
-            "expected overlap destination and source in binder order")
+    require((m["left"], m["right"]) == (dst, src), "expected overlap destination and source in binder order")
     return layout, {m["symbol"]: Overlap32(*regs)}
 
 
@@ -97,7 +89,7 @@ def form(source):
     for pattern, kind in ((_OVERLAP, "overlap"), (_FIXED, "fixed")):
         if pattern.search(text):
             return kind
-    return "map" if map_spec.written(source) else None
+    return "map" if map_spec.writes(source) else None
 
 
 def interfaces(source, kind):

@@ -1,260 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Element-wise writes dst[i] := f(dst[i], a[i], b[i], scalars), in either direction.
+"""Prove element-wise writes over the recorded paths, in either direction.
 
-At the loop head every live register is a setup value plus stride * i. With
-count = i + 1 + k all addresses, cursors and counts are identities of BitVec 64
-in i, k and the entry registers, so no addressing idiom has its own proof.
-The stored value is followed as an expression. map_value turns its low bits into
-a term over the declared elements. Lean checks every one of these equations.
+With count = i + 1 + k all addresses, cursors and counts are identities of
+BitVec 64 in i, k and the entry registers, so no addressing idiom has its own
+proof. The memory argument is StoreLoop.Mapped, the value argument StoreLoop.Low.
 """
-from dataclasses import dataclass
 from textwrap import indent
 
 from .array_fold import _update
-from .compose import Gap, compose
 from .loop_join import Arm, emit as join
 from .loop_memory import access, effective
-from .loop_skeleton import _reg, _walk
-from .map_value import Node, constant, element, follow, low
+from .map_plan import (_advanced, _array, _atom, _entry, _loaded, _tests, _transfer, _visiting,
+                       analyze)
+from .map_value import low
 from .scalar import operation
-from .transfer import writes_flags
 
 RING = "(try simp only [StoreLoop.lane, BitVec.ofNat_add, BitVec.ofNat_mul, BitVec.shiftLeft_eq_mul_twoPow{}]{})"
-
-
-@dataclass(frozen=True)
-class Value:
-    raw: str                     # The 64-bit term that the register holds.
-    node: Node | None = None     # Its operations, None for an address or a loop counter.
-
-    def __str__(self):
-        return self.raw
-
-
-@dataclass(frozen=True)
-class Head:
-    reg: int
-    setup: Value
-    stride: int
-
-    def raw(self, i):
-        if not self.stride:
-            return self.setup.raw
-        op = "+" if self.stride > 0 else "-"
-        return f"{self.setup.raw} {op} BitVec.ofNat 64 ({abs(self.stride)} * {i})"
-
-
-@dataclass(frozen=True)
-class Plan:
-    program: object
-    interface: object
-    down: bool
-    heads: tuple
-    result: str                  # f in terms of the names below.
-    used: frozenset
-
-    @property
-    def seen(self):
-        return "xs.count - i ≤ j" if self.down else "j < i"
-
-    def head(self, i):
-        return [f"g[{h.reg}] = {h.raw(i)}" for h in self.heads]
-
-
-def _atom(text):
-    return f"({text})" if " " in text else text
-
-
-def _values(state):
-    return {r: _atom(v.raw) for r, v in state.items()}
-
-
-def _entry(a):
-    """Entry registers. Only scalars may flow into an element."""
-    scalars = {x.reg: x for x in a.scalars}
-    return {r: Value(f"s.regs.gpr[{r}]", Node("entry", 64, scalars[r]) if r in scalars else None)
-            for r in [x.reg for x in a.args] + [a.bound]}
-
-
-def _visiting(heads):
-    """Registers at the start of visit i. A moving register is an address or a counter."""
-    return {h.reg: Value(_atom(h.raw("i")), None if h.stride else h.setup.node) for h in heads}
-
-
-def _loaded(a, array):
-    name = f"e{array.index}"
-    return Value(name if a.dst.bits == 64 else f"({name}.setWidth 64)", Node("load", 64, array))
-
-
-def _advanced(value, delta):
-    return Value(f"{_atom(value.raw)} + {delta}#64")
-
-
-def _dest(row):
-    return row.fields[1] if row.tag in ("addImm", "subImm", "subsImm") else row.fields[-1]
-
-
-def _transfer(i, row, state):
-    """The value of the written register, or None for a pure comparison."""
-    t, f = row.tag, row.fields
-    if row.flow != "next" or t == "nop":
-        return None
-    rd = _dest(row)
-    if rd == 31:
-        return None
-    try:
-        raw, _ = operation(i, row, "g", _values(state), sp="s.regs.SP_EL0")
-    except KeyError as missing:
-        raise Gap(i, t, "array map", f"operand X{missing} is not set by the arguments or this visit") from None
-    return rd, Value(raw, follow(row, {r: v.node for r, v in state.items()}))
-
-
-def _setup(p, a, path):
-    state = _entry(a)
-    for i in path.words[:path.before_ret]:
-        row = p.rows[i]
-        if i in p.windows or any(s.access for b in p.blocks for s in b.steps if s.word == i):
-            raise Gap(i, row.tag, "array map", "memory access outside the loop", paths=(path,))
-        if (out := _transfer(i, row, state)):
-            state[out[0]] = out[1]
-    return state
-
-
-def _array(a, window):
-    """The operand that a window addresses, and whether it counts down."""
-    size, wanted = a.size, {x.reg: x for x in (a.dst, *a.sources)}
-    if len(window.terms) != 1 or window.terms[0][1] != 1 or window.terms[0][0] not in wanted:
-        return None
-    view = window.offset, window.count_scale, window.stride
-    if view == (0, 0, size):
-        return wanted[window.terms[0][0]], False
-    if view == (-size, size, -size):
-        return wanted[window.terms[0][0]], True
-    return None
-
-
-def _visit(p, a, path, heads):
-    """Follow one visit. Return the stored element and the arrays it depends on."""
-    state = _visiting(heads)
-    stored = None
-    down = set()
-    for i in path.words[:path.before_ret]:
-        row = p.rows[i]
-
-        def need(ok, why):
-            if not ok:
-                raise Gap(i, row.tag, "array map", why, paths=(path,))
-        w = p.windows.get(i)
-        if w is None:
-            need(not any(s.access for b in p.blocks for s in b.steps if s.word == i),
-                 "memory access outside the declared arrays")
-            if (out := _transfer(i, row, state)):
-                state[out[0]] = out[1]
-            continue
-        need(w.size == a.size, f"{8 * w.size}-bit access, but the header declares {a.dst.bits}-bit elements")
-        found = _array(a, w)
-        need(found, "the address is not element i of an array in the header, counted up from the start "
-                    "or down from the end")
-        array, falling = found
-        down.add(falling)
-        _, _, rt, _, wb = access(row)
-        if w.write:
-            need(array is a.dst, f"store into the source array at X{array.reg}")
-            need(stored is None, "second store in one visit")
-            value = constant(0) if rt == 31 else state[rt].node if rt in state else None
-            need(value, "the stored register depends on an address, a counter or an earlier visit")
-            stored = element(value, a.dst.bits, i, row)
-        else:
-            need(array is not a.dst or a.dst.view == "rw",
-                 "the loop reads the destination, so declare it rwArray")
-            need(stored is None or (array is not a.dst and not array.same),
-                 "load after the store of this visit")
-            need(rt != w.base, "load into its own base register")
-            state[rt] = _loaded(a, array)
-        if wb is not None:
-            state[w.base] = _advanced(state[w.base], wb)
-    if stored is None:
-        raise Gap(path.words[0], p.rows[path.words[0]].tag, "array map", "no store in this visit", paths=(path,))
-    if len(down) != 1:
-        raise Gap(path.words[0], p.rows[path.words[0]].tag, "array map",
-                  "arrays are visited in opposite directions", paths=(path,))
-    return stored, down.pop()
-
-
-def _tests(p, path):
-    """Pair each condition with the instruction that set the flags."""
-    result, last = {}, None
-    for i in path.words[:path.before_ret]:
-        row = p.rows[i]
-        if row.tag == "condBranch":
-            result[i] = last
-        elif writes_flags(row):
-            last = i
-    return result
-
-
-def analyze(p, a):
-    sk = p.skeleton
-
-    def need(ok, why, i=0, path=None):
-        if not ok:
-            raise Gap(i, p.rows[i].tag, "array map", why, paths=(path,) if path else ())
-    need(sk is not None, "expected a loop")
-    need(not sk.early, "expected a loop without an early exit", sk.head)
-    need(p == compose(p.rows, inputs=p.inputs, count_reg=None if a.end else a.bound), "stale path analysis")
-    need(sorted(x.kind for x in p.paths) == ["back", "enter", "exit", "skip"],
-         "expected one path for each edge of a counted loop", sk.head)
-    need(p.writes <= set(range(18)), "a preserved register is written")
-    need(sk.kind in ("countdown", "count-up", "pointer-end") and
-         abs(sk.step) in ((a.size,) if sk.kind == "pointer-end" else (1, a.size)),
-         "expected a count that moves by one, or a pointer or byte offset that moves by one element", sk.head)
-    paths = {x.kind: x for x in p.paths}
-    states = {kind: _setup(p, a, paths[kind]) for kind in ("enter", "skip")}
-    # Registers read by a visit before it writes them, and the returned pointer.
-    effects = {s.word: s for b in p.blocks for s in b.steps}
-    live = {a.dst.reg} if a.returns else set()
-    for kind in ("back", "exit"):
-        local = set()
-        for i in paths[kind].words[:paths[kind].before_ret]:
-            live |= effects[i].reads - local
-            local |= effects[i].writes
-    live.discard(31)
-    after, _ = _walk(p.rows, paths["back"].words)
-    heads = []
-    for r in sorted(live):
-        change = after[r]
-        need(change is not None and change[1] == _reg(r)[1],
-             f"X{r} carries a value from one visit to the next, so element i depends on more than index i",
-             sk.head, paths["back"])
-        need(r in states["enter"], f"X{r} is read before it is set", sk.head)
-        heads.append(Head(r, states["enter"][r], change[0]))
-    if a.returns:
-        need(next(h for h in heads if h.reg == a.dst.reg) == Head(a.dst.reg, _entry(a)[a.dst.reg], 0)
-             and states["skip"][a.dst.reg] == _entry(a)[a.dst.reg],
-             f"X{a.dst.reg} does not keep the original destination, so declare returns void", sk.head)
-    seen = [_visit(p, a, paths[k], heads) for k in ("back", "exit")]
-    need(seen[0] == seen[1], "the last visit stores a different value", sk.head)
-    (text, used), down = seen[0]
-    need(a.dst.view == "wo" or a.dst.index in used,
-         "the original destination never reaches the result, so declare it woArray", sk.head)
-    for x in a.sources:
-        need(x.index in used, f"the source at X{x.reg} never reaches the result, so remove it from the header", sk.head)
-    for path in p.paths:
-        for i, producer in _tests(p, path).items():
-            row, tag = p.rows[i], p.rows[i].fields[-1]
-            src = p.rows[producer] if producer is not None else None
-            full = src and (src.tag == "subsImm" and src.fields[0] or
-                            src.tag == "subsShift" and src.fields[:2] == (1, 0) and src.fields[3] == 0
-                            and src.fields[-1] == 31)
-            need(full and (tag in (0, 1) or tag in (2, 3) and src.tag == "subsShift"),
-                 "expected a 64-bit equality or unsigned bound test of the loop", i, path)
-            if tag in (2, 3) and path.kind in ("back", "exit"):
-                cursor = next((h for h in heads if h.reg == sk.counter), None)
-                need(src.fields[4] == sk.counter and cursor and
-                     (sk.kind == "count-up" or p.inputs and _array(a, next(
-                         w for w in p.windows.values() if w.base == sk.counter))[0] is a.dst),
-                     "an ordered end test needs the counter or the destination cursor on the left", i, path)
-    return Plan(p, a, down, tuple(heads), text, used)
 
 
 def result_term(plan, prefix="xs."):
@@ -450,7 +211,8 @@ class _Walk:
             scaled = row.tag not in ("ldrbReg", "strbReg")
             shift = (size.bit_length() - 1) if scaled and row.fields[-3] else 0
             if scaled:
-                self.add(f"  have offset : regOffsetG {w.index} {row.fields[-4]} {shift} {g} = {g}[{w.index}] <<< ({shift} : Nat) :=",
+                self.add(f"  have offset : regOffsetG {w.index} {row.fields[-4]} {shift} {g} = "
+                         f"{g}[{w.index}] <<< ({shift} : Nat) :=",
                          "    CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg.regOff_uxtx",
                          f"      {w.index} {shift} (by decide) (KitL1.onGpr {g})",
                          "  rw [offset]", f"  change {g}[{w.base}] + _ = _")
@@ -578,9 +340,11 @@ class _Walk:
                  f"  change _ = {'!' if tag & 1 else ''}({left} == {right}) at test")
         if done:
             self.add(f"  have equal : {left} = {right} := by", f"    rw [left{j}, right{j}] <;> "
-                     f"{RING.format(', cnt', '')} <;> grind", f"  have answer : ({left} == {right}) = true := beq_iff_eq.mpr equal")
+                     f"{RING.format(', cnt', '')} <;> grind",
+                     f"  have answer : ({left} == {right}) = true := beq_iff_eq.mpr equal")
         else:
-            self.add(*self.unequal(left, right, step), f"  have answer : ({left} == {right}) = false := beq_false_of_ne differ")
+            self.add(*self.unequal(left, right, step),
+                     f"  have answer : ({left} == {right}) = false := beq_false_of_ne differ")
         self.add("  rw [test, answer] <;> rfl")
 
     def run(self, lemma, actual):

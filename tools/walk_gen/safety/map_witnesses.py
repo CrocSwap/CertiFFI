@@ -106,7 +106,8 @@ def kinds(a):
 def emit(fn, plan, namespace, layout, *, author_namespace=""):
     from .map_fold import domain
     a = plan.interface
-    for component in (*namespace.split("."), layout, fn.name, *(author_namespace.split(".") if author_namespace else ())):
+    owners = author_namespace.split(".") if author_namespace else ()
+    for component in (*namespace.split("."), layout, fn.name, *owners):
         _ident(component)
     owner = f"{author_namespace}.{layout}" if author_namespace else layout
     sites, chunks = _image({fn.name: fn})

@@ -4,7 +4,7 @@ from dataclasses import replace
 import unittest
 
 from ..compose_cases import compare, copy, fill, listing
-from . import map_spec
+from . import map_spec, write_spec
 from .compose import ENCODINGS, Gap, compose
 from .map_fold import analyze, emit_reduction, result_term
 from .map_spec import Map, Operand
@@ -182,6 +182,14 @@ certify Demo.f (buf : rwArray U8 @ x0 length x2) (key : roArray U8 @ x1 length x
 
 
 class HeaderTests(unittest.TestCase):
+    def test_dispatch(self):
+        self.assertEqual(write_spec.form(XOR_TEXT), "map")
+        self.assertEqual(write_spec.form(XOR_TEXT.replace("rwArray", "roArray")), "map")
+        text = XOR_TEXT.replace("disjoint", "overlap")
+        self.assertEqual(write_spec.form(text), "overlap")
+        with self.assertRaisesRegex(ValueError, "32-bit elements only.*disjoint buf key"):
+            write_spec.interfaces(text, "overlap")
+
     def read(self, text):
         return map_spec.interfaces(text)[1]["f"]
 
@@ -203,7 +211,7 @@ class HeaderTests(unittest.TestCase):
                 ("disjoint buf key", "disjoint buf key disjoint buf key", "second relation for key"),
                 ("roArray U8", "roArray U32", "argument key: 32-bit elements, but buf has 8-bit"),
                 ("roArray", "rwArray", "argument key: only the first array can be written"),
-                ("rwArray", "roArray", "argument buf: list the written array first|expected"),
+                ("rwArray", "roArray", "argument buf: list the written array first"),
                 ("x1 length x2", "x1 length x3", "argument key: length x3"),
                 ("x1 length x2", "x1", "argument key: add length"),
                 ("x1", "x0", "distinct argument registers"), ("x1", "x9", "x0 through x7"),
@@ -212,7 +220,7 @@ class HeaderTests(unittest.TestCase):
                 ("returns void", "returns x0", "Expected returns void"),
                 ("frame 0", "frame 16", "frame 16: expected frame 0"), ("U8", "V8", "unknown array element")):
             with self.subTest(new=new), self.assertRaisesRegex(ValueError, reason):
-                self.read(XOR_TEXT.replace(old, new, 1 if new == "roArray" else -1))
+                self.read(XOR_TEXT.replace(old, new))
 
 
 if __name__ == "__main__":
