@@ -696,13 +696,13 @@ The pass message names three conditions on the loaded code.
 
 - **Kernel.** The program runs directly under an operating system kernel at EL2 (VHE host mode). A kernel at EL1 is covered only on a processor without EL2. A program inside a virtual machine is outside this guarantee.
 - **Required features.** The processor has FEAT_LSE2, FEAT_RAS, FEAT_E0PD and EL3.
-- **Excluded features.** It has no AArch32 support at any exception level, and none of FEAT_MTE2, FEAT_MTE_STORE_ONLY, FEAT_SME, FEAT_GCS, FEAT_S1PIE, FEAT_S1POE, FEAT_BRBE, FEAT_PFAR, FEAT_NMI, FEAT_NV2, FEAT_RME and FEAT_TME.
-- **Processor state.** The program runs in Non-secure state with little-endian data and with alignment checking off.
+- **Excluded features.** It has no AArch32 support at any exception level, and none of FEAT_MTE2, FEAT_MTE_STORE_ONLY, FEAT_SME, FEAT_GCS, FEAT_S1PIE, FEAT_S1POE, FEAT_BRBE, FEAT_PFAR, FEAT_NMI, FEAT_NV2, FEAT_RME and FEAT_TME. Its features are consistent: FEAT_LS64_V and FEAT_LS64_ACCDATA come only with FEAT_LS64, FEAT_MTE4 only with FEAT_PAuth2, and FEAT_D128 only with FEAT_LPA2.
+- **Processor state.** The program runs in Non-secure state with little-endian data and with alignment checking off. The illegal-execution bit PSTATE.IL is 0.
 - **Address translation.** Translation is on and uses 64-bit descriptors, a page size the processor implements and a supported address-space size. The program is denied the upper virtual address range (E0PD1 = 1). These translation extensions are not in use: LPA2 addressing, permission indirection, permission overlays, AIE, MTX, PnCH and hardware access flags for table descriptors (HAFT). Linux can turn on HAFT on a processor that has it, so check this on newer processors.
 - **Memory of the whole process.** Every page mapped in the program's address range is ordinary RAM, including pages that the program has no permission to access. One device mapping anywhere in the process, such as GPU registers mapped by a driver library, puts the program outside this guarantee. This also applies to a function that takes only scalar arguments.
 - **Debugging and profiling.** No debugger or external debug hardware is active. Single-stepping, breakpoints, watchpoints, halting debug, statistical profiling and branch recording are off. The program has no access to the performance counters, the system performance monitors or the debug communications channel.
 - **Register values.** The memory attribute registers of EL1, EL2 and EL3 use no reserved encodings and none that need a missing feature. On Linux, MAIR_EL1 can still hold a value chosen by a virtual machine that ran earlier on the same host, so do not take this for granted there. Firmware leaves the EL3 controls for GCS, SME and permission indirection at zero. The sizes and counts that the processor reports are within the architecture's limits.
-- **Model.** The proof reads the current page tables on every access. It does not model outdated TLB entries.
+- **Model.** The proof reads the current page tables on every access. It does not model outdated TLB entries. It treats the physical addresses 0x2C000000 to 0x2C00FFFF and 0x3C000000 to 0x3C00FFFF as devices, so no page table and no page mapped in the program's address range may lie there.
 
 The exact condition is `At` in CertiFFI/Card/Walk/Region.lean and the definitions it uses.
 
