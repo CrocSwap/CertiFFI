@@ -71,10 +71,14 @@ theorem stopLow : machine.ret.toNat < 2^55 := by decide +kernel
   change {depth} ≤ {self.sp} ∧ {self.sp} < 2^55 ∧ {self.sp} % 16 = 0
   decide
 
+theorem stackByteGrant{binder} : ByteBudget machine {s}
+    ({s}.regs.SP_EL0 - BitVec.ofNat 64 {depth}) {depth} :=
+  Platform.Linked.byteBudget (d := args{arg}) {pc}#64 stackWritable {base} {depth}
+    (by decide) (by decide) (by decide +kernel) rfl
+
 theorem stackGrant{binder} : StackBudget machine {s}
     ({s}.regs.SP_EL0 - BitVec.ofNat 64 {depth}) {depth} :=
-  Platform.Linked.stackBudget (d := args{arg}) {pc}#64 stackWritable {base} {depth}
-    (by decide) (by decide) (by decide +kernel) rfl
+  (stackByteGrant{arg}).toStackBudget
 """
 
 

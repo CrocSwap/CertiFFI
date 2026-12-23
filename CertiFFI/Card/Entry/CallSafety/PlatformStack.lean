@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Entry.CallSafety.PlatformOutput
-public import CertiFFI.Card.Walk.CalleeFrame
+public import CertiFFI.Card.Walk.ByteBudget
 
 /-! Concrete leaf frames in a linked image. Check the largest writable span
 once. Each entry grants only its own suffix, ending at its actual SP. -/
@@ -50,6 +50,23 @@ theorem stackBudget {m : Mapping} {bytes : Page} {sites : List Nat} {ret : BitVe
       (BitVec.ofNat 64 base + BitVec.ofNat 64 j).toNat < base + depth
     simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
     omega
+
+/-- The same checked mapping grants every byte individually, so an indexed
+word store can use a subrange of an aligned pair. -/
+theorem byteBudget {m : Mapping} {bytes : Page} {sites : List Nat} {ret : BitVec 64}
+    [d : SynCore.Input] (entry : BitVec 64) {first capacity : Nat}
+    (ok : m.outputOK first capacity = true) (base depth : Nat)
+    (inside : first ≤ base ∧ base + depth ≤ first + capacity)
+    (aligned : base % 16 = 0 ∧ depth % 16 = 0)
+    (bits : stackAligned base depth = true)
+    (sp : (state m entry).regs.SP_EL0 = BitVec.ofNat 64 (base + depth)) :
+    ByteBudget (outputEnv bytes sites ret base depth) (state m entry)
+      ((state m entry).regs.SP_EL0 - BitVec.ofNat 64 depth) depth := by
+  refine ⟨stackBudget entry ok base depth inside aligned bits sp, ?_⟩
+  intro j hj
+  rw [sp, BitVec.ofNat_add, BitVec.add_sub_cancel, ← BitVec.ofNat_add]
+  exact (Mapping.outputWindow (d := d) (bytes := bytes) (sites := sites) (ret := ret)
+    entry ok (base + j) 1 (by omega) (by omega)).access
 
 end CertiFFI.Card.Entry.CallSafety.Platform.Linked
 end
