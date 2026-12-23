@@ -1,16 +1,16 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Example.Function.Near.Gen.EntryRecordedRegion
-public import CertiFFI.Programs.Example.Function.Near.Gen.Leaf
-public import CertiFFI.Programs.Example.Function.Far.Gen.EntryRecordedRegion
-public import CertiFFI.Programs.Example.Function.Far.Gen.Leaf
-public import CertiFFI.Programs.Example.Function.Clobber.Gen.EntryRecordedRegion
-public import CertiFFI.Programs.Example.Function.Clobber.Gen.Leaf
+public import CertiFFI.Programs.DemoProbe.Function.Near.Gen.EntryRecordedRegion
+public import CertiFFI.Programs.DemoProbe.Function.Near.Gen.Leaf
+public import CertiFFI.Programs.DemoProbe.Function.Far.Gen.EntryRecordedRegion
+public import CertiFFI.Programs.DemoProbe.Function.Far.Gen.Leaf
+public import CertiFFI.Programs.DemoProbe.Function.Clobber.Gen.EntryRecordedRegion
+public import CertiFFI.Programs.DemoProbe.Function.Clobber.Gen.Leaf
 
 /-! Static placement and counted composition for the two-trip example.
 The loop edges below are obligations for a machine execution proof. -/
 @[expose] public noncomputable section
-namespace CertiFFI.Programs.Example.Function
+namespace CertiFFI.Programs.DemoProbe.Function
 open CertiFFI.Card.Walk.Listing IsaWitness.Forms.Impl.Forms
 set_option autoImplicit false
 set_option maxRecDepth 20000
@@ -104,5 +104,5 @@ theorem far_counted : Counted (Far.Gen.EntryRecordedRegion.pcAt 0) := by
   exact (Far.Gen.EntryRecordedRegion.region_contract E 0 1 pre tail exit inv
     front back last pop).seq ret
 
-end CertiFFI.Programs.Example.Function
+end CertiFFI.Programs.DemoProbe.Function
 end

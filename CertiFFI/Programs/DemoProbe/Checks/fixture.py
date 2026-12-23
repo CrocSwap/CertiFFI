@@ -6,10 +6,10 @@ from walk_gen.linked_reuse import Entry, Family
 from walk_gen.program import Program
 
 
-PROFILE = Program("CertiFFI.Programs.Example", entry="entry", roots=("leaf",),
+PROFILE = Program("CertiFFI.Programs.DemoProbe", entry="entry", roots=("leaf",),
                   result_x0=("entry",), result_module="Card.Outcome", runtime_module="System",
                   fixed=(("entry", (2,)),), segments=("leaf", "entry"),
-                  image_args="ExampleArgs", image_disjoint="ExampleDisjoint",
+                  image_args="DemoProbeArgs", image_disjoint="DemoProbeDisjoint",
                   recorded_module="Function.Card.CTKernel.TableRecorded")
 ENTRIES = (
     Entry("entry", "repeat", "repeatSpec", "Before", "After", (), 16, 16),

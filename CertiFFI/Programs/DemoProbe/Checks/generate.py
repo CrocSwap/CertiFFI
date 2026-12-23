@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Generate the Example text and counted loop from the checked-in fixture."""
+"""Generate the DemoProbe text and counted loop from the checked-in fixture."""
 import argparse
 from dataclasses import replace
 from pathlib import Path

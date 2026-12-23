@@ -9,11 +9,10 @@ import unittest
 from . import linked_placement, linked_reuse, linked_segments, linked_symbols
 from .cli import generate_from_listings
 from .linked_cost import costs
-from .test_program import OTHER
 
 
 # Load the same program-owned inputs as the independent Lean fixture.
-path = Path(__file__).resolve().parents[2] / "CertiFFI/Programs/Example/Checks/fixture.py"
+path = Path(__file__).resolve().parents[2] / "CertiFFI/Programs/DemoProbe/Checks/fixture.py"
 fixture = run_path(str(path))
 PROFILE, ENTRIES, FAMILIES = fixture["PROFILE"], fixture["ENTRIES"], fixture["FAMILIES"]
 example = fixture["example"]
@@ -21,7 +20,7 @@ example = fixture["example"]
 
 class LinkedReuseTests(unittest.TestCase):
     def render(self, offset, pages=1):
-        self.assertEqual(PROFILE.namespace, OTHER.namespace)
+        self.assertEqual(PROFILE.namespace, "CertiFFI.Programs.DemoProbe")
         k = example(offset, pages)
         self.assertEqual(k.edges, {("entry", 3): "leaf"})
         self.assertEqual(costs(PROFILE, k)["entry", None], 18)
@@ -55,8 +54,8 @@ class LinkedReuseTests(unittest.TestCase):
             self.assertIn("theorem counted", files["Joined/Entry.lean"])
             self.assertIn("theorem region_contract", files["EntryRecordedRegion.lean"])
             self.assertIn("theorem back ", files["PilotSites/Entry0.lean"])
-            self.assertIn("ExampleDisjoint", files["Joined/Entry.lean"])
-            self.assertIn("ExampleArgs", files["Placed/Leaf.lean"])
+            self.assertIn("DemoProbeDisjoint", files["Joined/Entry.lean"])
+            self.assertIn("DemoProbeArgs", files["Placed/Leaf.lean"])
             for text in files.values():
                 self.assertNotRegex(text, r"Signer|Schnorr|CtSign|\{program\.")
 

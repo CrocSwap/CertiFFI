@@ -1,0 +1,13 @@
+{
+  "outputs": [
+    "CertiFFI/Programs/DemoProbe/Function/Clobber/Gen/Entry.lean",
+    "CertiFFI/Programs/DemoProbe/Function/Clobber/Gen/EntryRecordedRegion.lean",
+    "CertiFFI/Programs/DemoProbe/Function/Clobber/Gen/Leaf.lean",
+    "CertiFFI/Programs/DemoProbe/Function/Far/Gen/Entry.lean",
+    "CertiFFI/Programs/DemoProbe/Function/Far/Gen/EntryRecordedRegion.lean",
+    "CertiFFI/Programs/DemoProbe/Function/Far/Gen/Leaf.lean",
+    "CertiFFI/Programs/DemoProbe/Function/Near/Gen/Entry.lean",
+    "CertiFFI/Programs/DemoProbe/Function/Near/Gen/EntryRecordedRegion.lean",
+    "CertiFFI/Programs/DemoProbe/Function/Near/Gen/Leaf.lean"
+  ]
+}
