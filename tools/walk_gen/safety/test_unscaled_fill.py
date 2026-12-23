@@ -41,6 +41,11 @@ class UnscaledFill(unittest.TestCase):
                                                       finish=True).count("ByteAccess.recordSturb"), 1)
                     self.assertEqual(src.count("FlagValue.nonzeroUnit"), 2)
                     self.assertEqual(src.count("FlagValue.moreThanOne"), 2)
+                    for kind in ("back", "exit"):
+                        proof = src.split(f"theorem {kind}Path ", 1)[1].split("\n\n", 1)[0]
+                        self.assertIn("(hi : i+1", proof)
+                        self.assertIn("FlagValue.moreThanOne", proof)
+                        self.assertIn("simp [hi]", proof)
                     self.assertIn("rw [count1]", src)
                     self.assertIn("_ count4]", src)
                     self.assertIn("have keep" + str(regs[2]), src)
