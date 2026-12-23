@@ -549,7 +549,8 @@ end Stand.Demo.bump
         self.assertNotIn("Demo.bump.interrupted", self.lifted(ask=False)["theorems"])
 
     def test_interrupted_refused(self):
-        author = HEAD + ONE + cert("plusOne") + "theorem Demo.bump.interrupted : True := trivial\n"
+        # Before the certify line, where the reader allows other declarations.
+        author = HEAD + ONE + "theorem Demo.bump.interrupted : True := trivial\n" + cert("plusOne")
         for name, reason, changes in (
                 ("other model", "interrupted does not state the result", dict(model="plusTwo")),
                 ("other interface", "interrupted does not state the result", dict(shape="⟨1, none, 0, 0⟩")),
