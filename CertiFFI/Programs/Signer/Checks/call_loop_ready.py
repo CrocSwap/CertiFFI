@@ -7,6 +7,37 @@ from walk_gen.safety.loop_progress import stack_arg
 from walk_gen.safety.loop_scalar import emit_value
 
 
+def fixed_seed(c, data, loop, carried, name):
+    plan = data.plan
+    end = loop.head
+    eq = projections(plan.rows, data.steps, data.snapshots[0])
+    proofs = [eq.sp(end)]
+    for j, e in carried.items():
+        if j == loop.counter.reg:
+            proofs.append(eq.immediate(end, j, 64))
+        elif e.root > 31:
+            pair = next(i for i in reversed(range(end)) if plan.rows[i].tag == "adrp"
+                        and plan.rows[i].fields[-1] == j)
+            page = eq.page(end, j, f"page{c}_{pair}", data.roots[e.root]["base"])
+            proofs.append(f"by rw [show BitVec.ofNat 64 ({next(a.step for a in loop.updates if a.reg == j)}*0) = 0#64 by rfl, BitVec.add_zero]; exact {page}")
+        elif e.root == 2:
+            proofs.append(f"{eq.reg(end,1,j)}.trans (by simpa using h.scalar1)")
+        else:
+            proofs.append(eq.reg(end,e.root-1,j))
+    body = ",\n    ".join(proofs)
+    return f"""theorem seed{c} {{P : BitVec 64 → Prop}} {{z : Standalone.{name}.Args}} {{s : State}}
+    (h : Standalone.{name}.Ready env P z s) :
+    LoopRegs{c} s z.x1 0 (snapshot{c} s) := by
+  let base := Shared.base {PROGRAM.gen}.{name}.listing
+  let g := s.regs.gpr
+  let sp := s.regs.SP_EL0
+  let fl : Option (BitVec 4) := none
+  let V := el0ReadByte? (seeReset s)
+  exact ⟨{body}⟩
+
+"""
+
+
 def emit(c, data, row):
     plan = data.plan
     word = row["word"]
@@ -99,6 +130,7 @@ def emit(c, data, row):
                         index="i", bound="hi", dynamic_count="n" if dynamic else None)
     fields = "\n".join(fields)
     preserved = ",\n    ".join(preserve)
+    seed = "" if dynamic else fixed_seed(c, data, loop, carried, name)
     size = word - b.start
     return f"""/- SPDX-License-Identifier: Apache-2.0 -/
 module
@@ -106,6 +138,7 @@ public import {ns}.{dep}
 public import {ns}.Rows{c}
 public import {ns}.Edge{c}
 public import {PROGRAM.gen}.{name}{record}{b.idx}
+public import CertiFFI.Card.Entry.CallSafety.LayoutMachine
 public import CertiFFI.Card.Entry.RecordedLift
 public import CertiFFI.Card.Entry.CallSafety.LoopProgress
 public import CertiFFI.Card.Entry.CallSafety.LoopScalar
@@ -129,7 +162,7 @@ abbrev loopCtx{c}{ctx_decl} := context (fun _ => {values}) (fun _ => False)
 structure LoopRegs{c} (s : State) {arg_decl} (t : StateSnap) : Prop where
 {fields}
 
-theorem ready{c}_{word} {{c : CT0Route.Context}} {{P : BitVec 64 → Prop}}
+{seed}theorem ready{c}_{word} {{c : CT0Route.Context}} {{P : BitVec 64 → Prop}}
     {{z : Standalone.{name}.Args}} {{s v : State}} {{k : Nat}} {{t₀ : StateSnap}}
     (hc : c.base = Shared.base) (h : Standalone.{name}.Ready env P z s)
     {param} (hi : i < {count})
@@ -139,7 +172,7 @@ theorem ready{c}_{word} {{c : CT0Route.Context}} {{P : BitVec 64 → Prop}}
     ∃ t u, ∃ p : Return.Prefix env (k+{size}) (locate {c} + BitVec.ofNat 64 (4 * {word})) s t u,
       Recorded (EnvelopePlan.access c) env P (k+{size}) s u ∧ Standalone.Mapped P u ∧
       Assembly.Ready {ctx} {row_term} i p ∧ LoopRegs{c} s {args} t ∧ t.V = t₀.V ∧
-      Recorded (EnvelopePlan.access c) env P {size} v u := by
+      Recorded (EnvelopePlan.access c) env P {size} v u ∧ Run env {size} v u := by
   let base := Shared.base {PROGRAM.gen}.{name}.listing
   let g := t₀.g
   let sp := t₀.sp
@@ -158,7 +191,7 @@ theorem ready{c}_{word} {{c : CT0Route.Context}} {{P : BitVec 64 → Prop}}
     rw [← head.snap.2.2.2.2 q (mem0.low q hq)]
     exact mem0.present q hq
   have mem := h.memory.atSnapshot snap (show Standalone.Filled P t.V from fill)
-{terms}  exact ⟨t,u,p,log,mem,ready,⟨{preserved}⟩,rfl,record⟩
+{terms}  exact ⟨t,u,p,log,mem,ready,⟨{preserved}⟩,rfl,record,run⟩
 
 end {ns}
 end
