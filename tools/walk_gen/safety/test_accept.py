@@ -146,7 +146,9 @@ class AcceptTests(unittest.TestCase):
     def test_value_reduction(self):
         # The stand-in has a real decreasing transition and an unconditional
         # specification. Only the abstract trace replaces the machine.
-        self.compile("Gen.Image", """import CertiFFI.Card.Entry.CallSafety.Certify
+        self.compile("Gen.Paths", "namespace Stand\ndef marker := 0\nend Stand\n")
+        self.compile("Gen.Image", """import Stand.Gen.Paths
+import CertiFFI.Card.Entry.CallSafety.Certify
 import CertiFFI.Card.Entry.CallSafety.ValueLoop
 namespace Stand
 open CertiFFI.Card.Entry.CallSafety
@@ -205,6 +207,30 @@ certify Demo.count (x : U @ x0) returns x0 frame 0 keeps abi
         self.compile("Author", rendered(text, self.NS), "-EhasSorry")
         proof = text.rstrip() + " by constructor <;> intros <;> first | rfl | omega\n"
         self.compile("Author", rendered(proof, self.NS), "-EhasSorry")
+        self.compile("Gen.Witnesses", """import Stand.Author
+namespace Stand.Concrete.count
+open Stand.Demo.count
+""" + "".join(f"""
+namespace {kind}Case
+def Result {{model : Word → Word}} (_ : Spec image shape model) : Prop :=
+  ∃ n, Trace {x} (model {x}) n
+theorem witnessed : Result _root_.Demo.count.certified :=
+  _root_.Demo.count.certified.2 {x}
+end {kind}Case
+""" for kind, x in (("zero", 0), ("scalar", 128))) + "end Stand.Concrete.count\n")
+        from . import matrix, value_loop
+        abi = value_loop.interfaces(text)[1]["count"]
+        shape = json.dumps(matrix.declared_shape(abi))
+        def check(desc, *cases):
+            return decision(self.lean("--run", str(ACCEPT), "accept", self.NS, "Demo",
+                                      "count", "answer", desc, *cases).stdout)
+        cases = ("zeroCase", "scalarCase")
+        self.assertEqual(len(check(shape, *cases)["theorems"]), 3)
+        for bad in (shape.replace("64, 0", "32, 0"), shape.replace("64, 0", "64, 1")):
+            with self.subTest(shape=bad), self.assertRaisesRegex(ValueError, "does not state"):
+                check(bad, *cases)
+        with self.assertRaisesRegex(ValueError, "does not state"):
+            check(shape, "missingCase")
         for original, invalid in [("decreases (v)", "decreases (0)"),
                                   ("v ≤ x.toNat", "False"), ("U := 0", "U := 1")]:
             with self.subTest(invalid=invalid):
