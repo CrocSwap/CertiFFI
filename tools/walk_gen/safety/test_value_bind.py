@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+import re
 import unittest
 
 from types import SimpleNamespace
@@ -140,6 +141,7 @@ class SingleValue(unittest.TestCase):
         closure = value_bounds.emit(em)
         self.assertEqual(closure.count("(try dsimp only) <;> (try simp only [Values] at *) <;> omega"), 2)
         ranges = value_bounds.safety(em)
+        self.assertEqual(re.findall(r"theorem (range\w+)", ranges), ["range3_0", "range4_1"])
         self.assertEqual(ranges.count("theorem range"),
                          ranges.count("all_goals ((try simp only [Values] at *) <;> omega)"))
         self.assertNotIn("all_goals omega", closure + ranges)
