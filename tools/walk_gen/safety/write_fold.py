@@ -7,11 +7,12 @@ All access, guard and update equations are proved against reached snapshots.
 from dataclasses import dataclass
 from textwrap import indent
 
+from . import flag_value, loop_condition
 from .array_fold import _compare, _update
 from .compose import compose
 from .compose_listing import emit as listing
 from .loop_join import Arm, emit as join
-from .loop_memory import effective
+from .loop_memory import access, effective
 from .loop_skeleton import Unsupported
 
 
@@ -32,6 +33,16 @@ class Plan:
     @property
     def direct(self):
         return self.interface.constant and self.cursor == self.interface.target
+
+    @property
+    def recomputed(self):
+        # The address register is a temporary, not an invariant at the head.
+        return self.interface.constant and any(self.program.rows[j].tag == "sturb"
+                                               for j in self.program.windows)
+
+    @property
+    def carries_count(self):
+        return self.direct or self.recomputed
 
 
 def analyze(p, a):
@@ -87,6 +98,18 @@ def analyze(p, a):
                                     for j in path.words) for path in p.paths
                                 if path.kind in ("back", "exit"))):
         raise Unsupported("descending store must index by the remaining count")
+    if plan.recomputed:
+        if sk.kind != "countdown" or any(p.rows[j].tag != "sturb" or
+                                        access(p.rows[j])[3] != -1 for j in p.windows):
+            raise Unsupported("expected a descending byte cursor with displacement -1")
+        for path in p.paths:
+            for j in path.words:
+                row = p.rows[j]
+                if row.tag == "csinc":
+                    source = p.rows[loop_condition.producer(p.rows, path, j)]
+                    if (row.fields[1:4] != (31, 0, 31) or row.fields[-1] == 31 or
+                            source.tag != "subsImm" or source.fields != (1, 31, sk.counter, 0, 0)):
+                        raise Unsupported("conditional unit needs a zero test of the remaining count")
     return plan
 
 
@@ -101,7 +124,7 @@ def _types(plan):
         output = "(fun _ => xs.value)"
         view = "by unfold Memory at mem; rw [Nat.sub_self] at mem; exact mem.done"
         source = f"WordResult.lowByte (WordResult.low g[{a.argument}]) = xs.value"
-        cursor = (f"g[{sk.counter}] = BitVec.ofNat 64 (xs.length - i)" if plan.direct
+        cursor = (f"g[{sk.counter}] = BitVec.ofNat 64 (xs.length - i)" if plan.carries_count
                   else f"g[{plan.cursor}] = dest s - 1")
     else:
         request = """abbrev Request := List (BitVec 8)
@@ -179,10 +202,14 @@ def _access(plan, j, prev, simp):
     projection = f"{prev}.g[{w.base}]"
     if w.index is not None:
         projection += f" + {prev}.g[{w.index}]"
+    elif row.tag == "sturb":
+        projection += " + BitVec.ofInt 64 (-1)"
     elif row.tag.endswith("U"):
         projection += " + 0#64"
     facts = [f"have loc{j} : {address} = {loc} := by", f"  change {projection} = _"]
-    if plan.direct:
+    if plan.recomputed:
+        facts += [f"  simp [{simp}, hbase, old, addr, BitVec.ofNat_add] <;> bv_omega"]
+    elif plan.direct:
         facts += [f"  simp [{simp}, hbase, addr]"]
     elif a.constant:
         facts += [f"  simp [{simp}, hindex, old, addr, BitVec.ofNat_add]",
@@ -251,6 +278,15 @@ def _control(plan, kind, row, j, edges, prev, simp, cmp, lines):
                   f"  rw [Loop.zero64 _ {f[-1]} (by decide) n,",
                   f"      show (k == 0) = {str(kind != 'back').lower()} from {branch}]",
                   "  rfl"]
+    elif tag == "subsImm" and f[1] == 31:
+        # Record the count before the compare, independently of later writes.
+        counter = plan.program.skeleton.counter
+        if f[:3] != (1, 31, counter) or f[3:] not in ((0, 0), (1, 0)):
+            raise Unsupported("expected a 64-bit countdown comparison")
+        lines += [f"have count{j} : {prev}.g[{counter}].toNat = xs.length - i := by",
+                  f"  simpa [{simp}] using hcount"]
+        if j == plan.program.skeleton.comparison:
+            cmp = (prev, f, simp)
     elif tag == "subsImm":
         fields = "⟨" + ",".join(map(str, f)) + "⟩"
         lines += [f"let x : AddSubImm.Fields := {fields}",
@@ -262,13 +298,40 @@ def _control(plan, kind, row, j, edges, prev, simp, cmp, lines):
         cmp = (prev, f, simp)
     elif tag == "condBranch":
         test = str(edges[j] == row.targets[0]).lower()
-        if cmp:
+        sk = plan.program.skeleton
+        if cmp and plan.program.rows[sk.comparison].tag == "subsImm":
+            if f[-1] != 8 or cmp[1][3:] != (1, 0):
+                raise Unsupported("expected B.HI after comparing the old count to one")
+            src = f"{cmp[0]}.g[{sk.counter}]"
+            lines += [f"have guard{j} : ∃ fl, {prev}.fl = some fl ∧ condHolds 8#4 fl = {test} := by",
+                      f"  refine ⟨FlagValue.arithmetic true {src} 1#64, rfl, ?_⟩",
+                      f"  rw [FlagValue.moreThanOne (i := i) (n := xs.length) _ count{sk.comparison}]",
+                      "  simp [edge]"]
+        elif cmp:
             lines += _compare(plan, cmp, kind, prev, j, f[-1], test)
         else:
             lines += [f"have guard{j} : ∃ fl, {prev}.fl = some fl ∧ condHolds 1#4 fl = {test} := by",
                       "  refine ⟨(KitL1.addSubImmU true x regs).2, rfl, ?_⟩",
                       "  rw [test]; simp [edge]"]
     return cmp
+
+
+def _unit(p, path, j, prev, nxt):
+    """CSET NE reads the actual flags, including across intervening address arithmetic."""
+    k = loop_condition.producer(p.rows, path, j)
+    pos = path.words.index(k)
+    before = f"v{path.words[pos-1]}" if pos else "t"
+    src = f"{before}.g[{p.skeleton.counter}]"
+    row = p.rows[j]
+    wide = "true" if row.fields[0] else "false"
+    flags = f"({prev}.fl.getD 0#4)"
+    _, lemma = flag_value.operation(j, row, f"{prev}.g", {}, flags=flags, sp=f"{prev}.sp")
+    rd = row.fields[-1]
+    return [f"have unit{j} : FlagValue.choose {wide} true false 0#4 {flags} 0#64 0#64 = 1#64 := by",
+            f"  exact FlagValue.nonzeroUnit {wide} {src} (by rw [count{k}]; omega)",
+            f"have eq{j} : {nxt}.g = {prev}.g.setIfInBounds {rd} 1#64 := by",
+            f"  have step := {lemma}",
+            f"  exact congrArg (fun z => {prev}.g.setIfInBounds {rd} z) (step.trans unit{j})"]
 
 
 def _edge(plan, path, lemma, actual):
@@ -310,9 +373,18 @@ def _edge(plan, path, lemma, actual):
         else:
             cmp = _control(plan, kind, row, j, edges, prev, simp, cmp, lines)
         lines.append(f"let {nxt} := {ns}.after{j} img t{args}")
-        if plan.direct and tag == "subImm" and body and f[1] == p.skeleton.counter:
+        if plan.recomputed and tag == "csinc":
+            lines += _unit(p, path, j, prev, nxt)
+        elif body and ((plan.recomputed and tag == "subShift" and f[-1] == p.skeleton.counter)
+                       or (plan.direct and tag == "subImm" and f[1] == p.skeleton.counter)):
+            if tag == "subShift":
+                if f[:2] != (1, 0) or f[3] != 0 or f[4] != f[-1]:
+                    raise Unsupported("expected unshifted countdown subtraction")
+                diff = f"{prev}.g[{f[4]}] - {prev}.g[{f[2]}]"
+            else:
+                diff = f"{prev}.g[{f[2]}] - 1#64"
             lines += [_update(row, j, prev, nxt),
-                      f"have remain{j} : {prev}.g[{f[2]}] - 1#64 = BitVec.ofNat 64 k := by",
+                      f"have remain{j} : {diff} = BitVec.ofNat 64 k := by",
                       f"  simp [{simp}, old, BitVec.ofNat_add, BitVec.add_sub_cancel]",
                       f"rw [remain{j}] at eq{j}"]
         elif tag.startswith("st"):
@@ -351,7 +423,7 @@ def _edge(plan, path, lemma, actual):
                 lines += [f"· simpa [{source}] using hsrc"]
             else:
                 lines += [f"· simp [{source}, hsrc]"]
-            if plan.direct:
+            if plan.carries_count:
                 lines += [f"· simp [{index}, k]"]
             else:
                 lines += [f"· simp [{index}, hindex]"]
@@ -368,7 +440,7 @@ def _edge(plan, path, lemma, actual):
                           f"  simpa [{simp}, source, maskByte, narrow] using inp.value"]
             else:
                 lines += [f"· simp [{simp},{source}]"]
-            lines += [f"· simp [{simp}]; rw [← inp.len]; simp" if plan.direct else f"· simp [{simp}{index}]",
+            lines += [f"· simp [{simp}]; rw [← inp.len]; simp" if plan.carries_count else f"· simp [{simp}{index}]",
                       f"· simp [{simp}]" if up else f"· simpa [{simp}] using inp.len"]
     return "\n".join(lines)
 
