@@ -2,6 +2,7 @@
 """Render a standalone conditional machine theorem for a decoded end fold."""
 from .array_machine import emit_entry, emit_iteration, _fields
 from .end_fold import bind
+from ..record_sites import plain_guard
 
 
 def emit(rows):
@@ -93,7 +94,7 @@ def Head (s : State) (n i : Nat) (acc : BitVec 64) (u : State) : Prop :=
 theorem recordReg {{i : Nat}} {{u v : State}} {{P : BitVec 64 → Prop}}
     (l : Loaded img plan E) (det : CodeDet E.code) (hi : i < {len(rows)})
     (start : At E (site img i) u) (pathRun : Run E 1 u v)
-    (plain : (ops i).encode.extractLsb' 12 20 ≠ 0xD69F0#20)
+    (plain : {plain_guard("(ops i).encode")})
     (nr : CardNoRetry.NonRaiserWord (ops i).encode = true)
     (nd : CertiFFI.Card.Entry.shape (ops i) = .noData) :
     Recorded plan E P 1 u v :=
