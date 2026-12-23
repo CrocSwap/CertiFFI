@@ -16,6 +16,19 @@ from .matrix import author, author_errors, check_probes, record_command, run_cas
 
 
 class MatrixTests(unittest.TestCase):
+    def test_word_reduction_precedes_reordering(self):
+        source = """abbrev U32 := BitVec 32
+layout Unit from image using AAPCS64
+certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
+  models calculate"""
+        first = author(source, "Test", 1)[0]
+        self.assertIn(source, first)
+        self.assertIn("(try unfold Unit.f.branchTaken Unit.f.onTaken Unit.f.onFall);", first)
+        self.assertIn("simp only [calculate,", first)
+        for rule in ("overflowClamp", "wideClamp", "lowChoose", "signedLow"):
+            self.assertLess(first.index("SignedValue." + rule), first.index("BitVec.add_comm"))
+        self.assertNotIn("SignedValue.", author(source + " by rfl", "Test", 2)[0])
+
     def test_author(self):
         for array in (True, False):
             text = "layout Demo from image using AAPCS64\n"

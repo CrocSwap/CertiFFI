@@ -26,6 +26,22 @@ def write_json(path, data):
     path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
 
 
+def _signed_word(fn, model):
+    """Normalize the low word before broad simp can reorder the signed sum."""
+    ns = "CertiFFI.Card.Entry.CallSafety.SignedValue"
+    lemmas = ("narrow", "signMask", "lowChoose", "lt64", "overflow32", "ge64", "gt64",
+              "signedLow", "extend")
+    rules = ", ".join(f"{ns}.{lemma}" for lemma in lemmas)
+    # Branch helpers exist only for a split path. Any residual goal backtracks
+    # to the regular scalar tactic, including the original pass-two diagnostic.
+    return (f"first | (unfold {fn}.scalarValue; "
+            f"(try unfold {fn}.branchTaken {fn}.onTaken {fn}.onFall); "
+            f"simp only [{model}, {rules}, apply_ite (BitVec.setWidth 32), "
+            "BitVec.setWidth_setWidth_of_le _ (by decide : 32 ≤ 64), BitVec.setWidth_eq, "
+            "ite_not, BitVec.zero_or, decide_eq_true_eq] <;> "
+            f"first | exact {ns}.overflowClamp _ _ | exact {ns}.wideClamp _ _) | ")
+
+
 def author(text, ns, attempt):
     """Keep the author's text intact between imports and the pass-one tactic."""
     kind = write_spec.form(text)
@@ -64,6 +80,8 @@ def author(text, ns, attempt):
             rules += ", CertiFFI.Card.Walk.WordResult.low_widen"
             rules += f", {scalar}.shiftFactor, BitVec.or_comm"
         start = "first | rfl | " if arr else ""
+        if not arr and interfaces[name].result_bits == 32:
+            start = _signed_word(f"{layout}.{name}", match[1])
         # Failed grind reports a contradiction goal. Backtrack so the author
         # sees the simplified value equality instead. Lean still checks closure.
         finish = "" if arr else " <;> first | rfl | grind only | skip"
