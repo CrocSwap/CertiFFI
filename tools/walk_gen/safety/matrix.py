@@ -579,6 +579,31 @@ def show_goals(out, text, ns, lake, report):
         pass
 
 
+def misfit(out, text, source, start, ns, lake, report):
+    """A number too large for its type can be why a proof failed. If so, name it.
+
+    The run has failed already. This elaborates the definitions above the first certify line.
+    """
+    first = _DECLARATION.search(typed_spec._headers(text)).start()
+    if not re.search(r"\d{3}|0[xX]|\^", text[:first]):
+        return  # No number above 99, so do not spend the time.
+    copy = out / "numbers" / "Author.lean"
+    copy.parent.mkdir()
+    copy.write_text(source[:source.index(text[:first]) + first], encoding="utf-8")
+    olean = copy.with_suffix(".olean").resolve()
+    command = [*lake, "env", "lean", "-j1"]
+    try:
+        record_command(out, "Definitions", [*command, "-o", str(olean), str(copy.resolve())], report)
+        record_command(out, "numbers", [*command, "--run", str(ACCEPT), "numbers",
+                                        str((out / "Author.lean").resolve()), start, ns, str(olean)], report)
+    except RuntimeError:
+        log = out / "numbers.log"
+        answer = log.read_text(errors="replace").strip().splitlines()[-1:] if log.is_file() else []
+        if answer and answer[0].startswith('{"') and '"refused"' in answer[0]:
+            report["stage"] = "model"
+            decision(answer[0])
+
+
 def witnessed(kind, abi, rows=()):
     """The concrete uses that the generated witness module proves for one function."""
     if kind == "values":
@@ -684,6 +709,7 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
                     exhausted((out / "Author.log").read_text(errors="replace"))):
                 result["exhausted"] = True
                 show_goals(out, text, ns, lake, result)
+            misfit(out, text, source, start, ns, lake, result)
             raise
         # Read the words again with the library's notation, and inspect the elaborated model.
         result["stage"] = "model"

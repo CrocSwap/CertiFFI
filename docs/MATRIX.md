@@ -62,6 +62,8 @@ A pass applies only to direct calls, on processors and systems that meet the con
 
 A valid header alone does not guarantee that the instructions are supported. Common gaps include a value kept in a register across a whole loop, such as the constant in a saturating sum, a second conditional branch in a scalar and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames of functions with arrays or value loops, and calls other than a [final direct branch](#several-functions-and-calls-between-them) need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
 
+A constant that does not fit its type would wrap around: for a U8, 256 means 0, so `x < 256` would never be true. The certificate would then be true but say something else than you meant. The tool refuses such a constant and names the line. Write a number in the range of the type, or compare `x.toNat`. The tool checks each constant by itself. It does not check sums such as `200 + 100`, which wrap around in the same way.
+
 ### Loops that run a pointer up to an end pointer
 
 A loop of the form `while (p < end) { ... *p++ ... }` is accepted for reductions over a read-only array and for

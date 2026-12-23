@@ -150,12 +150,15 @@ class AcceptTests(unittest.TestCase):
     def meaning(self, built, shown=None):
         """Inspect the compiled model. Show the reader another text to test this step alone."""
         self.build(built)
+        return self.shown(shown or built)
+
+    def shown(self, text):
+        """Inspect a model of the file built last."""
         file = self.dir / "shown.lean"
-        source = rendered(shown or built, self.NS)
+        source = rendered(text, self.NS)
         file.write_text(source)
         return decision(self.lean("--run", str(ACCEPT), "model", str(file),
-                                  str(offset(source, shown or built)),
-                                  self.NS).stdout)["models"][0]
+                                  str(offset(source, text)), self.NS).stdout)["models"][0]
 
     @unittest.skipUnless((BUILT / "CertiFFI/Card/Entry/CallSafety/ValueLoop.olean").is_file(),
                          "build ValueLoop for the induction test")
@@ -415,6 +418,55 @@ def all (x : U) : U :=
   if clamp x x + pick x + fold [x] + BitVec.ofNat 64 (len [x] + halve 9) = 0 then word x else word x
 """ + cert("all").replace("models all\n", "models all by\n    simp [Demo.bump.scalarValue, all, word_eq]\n")
         self.assertEqual(self.meaning(text), "all")
+
+    def test_numbers_that_do_not_fit(self):
+        advice = "Write a number below 256 or compare x.toNat"
+        refused = (
+            ("U8", "if x < 256 then 1 else 0", "256 does not fit BitVec 8, it would mean 0. " + advice),
+            ("U8", "if x < 300 then 1 else 0", "300 does not fit BitVec 8, it would mean 44"),
+            ("U8", "if x < 0x1_00 then 1 else 0", "256 does not fit BitVec 8"),
+            ("U8", "if x = 256#8 then 1 else 0", "256 does not fit BitVec 8"),
+            ("U8", "if x = BitVec.ofNat 8 256 then 1 else 0", "256 does not fit BitVec 8"),
+            ("U8", "if (3 : Fin 3) = 1 then 1 else x.setWidth 64", "3 does not fit Fin 3, it would mean 0"),
+            ("U8", "match x with | 7 => 1 | 300 => 300 | _ => 0", "300 does not fit BitVec 8, it would mean 44"),
+            ("U8", "match x.toNat, x with | 256, 256#8 => 1 | _, _ => match x with | 257 => 1 | _ => 0",
+             "257 does not fit BitVec 8, it would mean 1"),
+            ("U16", "if x < 65536 then 1 else 0", "65536 does not fit BitVec 16"),
+            ("U32", "if x < 4294967296 then 1 else 0", "4294967296 does not fit BitVec 32"),
+            ("U", "if x < 18446744073709551616 then 1 else 0", "18446744073709551616 does not fit BitVec 64"),
+            ("U", "if x < 2 ^ 64 then 1 else 0", r"2 \^ 64 does not fit BitVec 64"))
+        allowed = (
+            ("U8", "if x < 255 then 1 else 0"), ("U8", "if x ≤ 0xff#8 then 1 else 0"),
+            ("U16", "if x < 65535 then 1 else 0"), ("U32", "if x < 4294967295 then 1 else 0"),
+            ("U", "if x < 18446744073709551615 then 1 else 0"), ("U", "x &&& 18446744073709551600#64"),
+            ("U", "x &&& -1 ^^^ ~~~0"), ("U", "2 ^ 63 + x"), ("U", "if x >>> 64 = 0 then 1 else 0"),
+            ("U8", "if x.toNat < 256 then 1 else 0"), ("U8", "if x.toNat < 300 then 1 else 0"),
+            ("U8", "if x.toNat < 2 ^ 64 then 1 else 0"), ("U8", "BitVec.ofNat 64 (x.toNat + 2 ^ 64)"),
+            ("U8", "x.setWidth 64 + 256"), ("U8", "match x with | 255 => 256 | 0 => 1 | _ => 0"),
+            ("U8", "match x.toNat, x with | 256, 0 => 1 | 300, 44 => 2 | n + 2, _ => 3 | _, _ => 0"),
+            # Numbers in a proof cannot change what the model says.
+            ("U8", "if h : x.toNat < 9 then BitVec.ofNat 64 "
+             "(⟨x.toNat, by have : (256 : U8) = 0 := (by decide); omega⟩ : Fin 9).val else 0"))
+        text = HEAD + "abbrev U8 := BitVec 8\nabbrev U16 := BitVec 16\nabbrev U32 := BitVec 32\n"
+        lines = {}
+        for i, (ty, term, *_) in enumerate((*refused, *allowed)):
+            lines[i] = text.count("\n") + 2
+            text += f"def f{i} (x : {ty}) : U :=\n  {term}\n"
+        every = " + ".join(f"f{i} (x.setWidth _)" for i in range(len(refused), len(lines)))
+        text += f"def every (x : U) : U := {every}\n"
+        self.build(text + ONE + cert("plusOne"))
+        for i, (_, term, why) in enumerate(refused):
+            with self.subTest(term), self.assertRaisesRegex(ValueError, f"line {lines[i]}: {why}"):
+                self.shown(text + cert(f"f{i}"))
+        self.assertEqual(self.shown(text + cert("every")), "every")
+
+    def test_numbers_in_two_lines(self):
+        text = (HEAD + "def small (x : BitVec 8) (n : Nat) : U := if n = 256 then 1 else\n"
+                "  if x < 256 then 1 else 0\n"
+                "def plusOne (x : U) : U := x + 1 + 0 * small (x.setWidth 8) 3\n"
+                + cert("plusOne").replace("plusOne\n", "plusOne by\n    simp [Demo.bump.scalarValue, plusOne]\n"))
+        with self.assertRaisesRegex(ValueError, r"line 3: 256 does not fit .*also in line 4\)"):
+            self.meaning(text)
 
     def test_record_order(self):
         # The model ignores both fields. The certificate alone therefore
