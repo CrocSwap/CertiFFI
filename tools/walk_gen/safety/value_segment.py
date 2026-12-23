@@ -5,6 +5,7 @@ from textwrap import indent
 from . import array_fold, flag_value, loop_memory, scalar
 from .compose import Gap
 from .transfer import writes
+from .value_trace import SIGNED_FORM, SIGNED_LT, signed
 from .value_visit import product
 
 
@@ -24,6 +25,12 @@ def compare(i, row, prev, nxt):
     g = f"{prev}.g"
     # Proving a change of representation after substituting a full snapshot
     # can normalize every earlier load. Prove it once on arbitrary GPRs.
+    if row.tag == "subsImm":
+        expr, proof = flag_value.nzcv(i, row, "baseRegs", {j: f"baseRegs[{j}]" for j in range(31)},
+                                      flags=None, sp="stack")
+        return f"""have fl{i} : {nxt}.fl.getD 0#4 = {expr.replace('baseRegs', g)} := by
+  have project (baseRegs : Vector (BitVec 64) 31) (stack : BitVec 64) := {proof}
+  exact project {g} {prev}.sp"""
     expr, proof = flag_value.nzcv(i, row, "baseRegs",
                                   {j: f"baseRegs[{j}]" for j in range(31)}, flags=None)
     return f"""have fl{i} : {nxt}.fl.getD 0#4 = {expr.replace('baseRegs', g)} := by
@@ -31,20 +38,32 @@ def compare(i, row, prev, nxt):
   exact project {g}"""
 
 
-def finish(names, loads):
+def finish(names, loads, order=False):
     # First project the written register, then expand only the selected arm.
     facts = ", ".join([*names, *loads, "BitVec.toNat_ofNat", "BitVec.toNat_add",
                        "BitVec.toNat_sub", "BitVec.toNat_ushiftRight", "Nat.shiftRight_eq_div_pow"])
-    return f"(repeat' split) <;> (try simp [{facts}]) <;> omega"
+    # A selected arm can depend on a signed test, which omega reads after a split.
+    signs = f" <;> (try simp only [{SIGNED_FORM}] at *)" if order else ""
+    return f"(repeat' split) <;> (try simp [{facts}]){signs} <;> omega"
 
 
 def comparison(bits, code, g, fl, source, test, simp, tail):
-    if code not in (2, 3, 8, 9):
-        raise ValueError("unsupported unsigned register comparison")
-    invert = code in (2, 9)
+    if code not in (0, 1, 2, 3, 8, 9, 10, 11, 12, 13):
+        raise ValueError("unsupported register comparison")
+    invert = code in (1, 2, 9, 10, 13)
     result = f"decide {test}"
     if invert:
         result = f"!decide {test}"
+    if code >= 10 or code < 2:
+        # Each operand is the register interpretation at the comparison.
+        rule = {0: "eq", 1: "ne", 10: "ge", 11: "lt", 12: "gt", 13: "le"}[code]
+        return f"""have pred{g} : condHolds {code}#4 ({fl}.fl.getD 0#4) = ({result}) := by
+  change condHolds {code}#4 ({source[1]}.fl.getD 0#4) = _
+  rw [fl{source[0]}]
+  refine CertiFFI.Card.Entry.CallSafety.ValueSigned.{rule} ({'.inr' if bits == 64 else '.inl'} rfl) ?_ ?_ <;>
+    (simp [{simp}, BitVec.setWidth_setWidth_of_le _ (by decide : 32 ≤ 64), BitVec.toNat_add, BitVec.toNat_sub,
+      BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow] <;>
+      {tail})"""
     lemma = ("hs" if code < 8 else "hi") + str(bits)
     return f"""have pred{g} : condHolds {code}#4 ({fl}.fl.getD 0#4) = ({result}) := by
   change condHolds {code}#4 ({source[1]}.fl.getD 0#4) = _
@@ -69,6 +88,7 @@ def segment(si, s):
     pre = f"(Head s {si.args} {si.state})" if body else "(atSnap s (initial s))"
     left = f"(site img {sk.head if body else 0})"
     guards = {t.word: t for t in s.tests}
+    order = signed(em.plan)
     for test in s.tests:
         params += f" (g{test.word} : {'' if test.taken else '¬'}{em.term(test.predicate)})"
     if path.returns:
@@ -84,7 +104,9 @@ def segment(si, s):
         facts = [f"reg{r}" for r in sk.carried + sk.stable]
         lines += [f"rintro u start ⟨g,snap,kept,{','.join(facts)}⟩",
                   "let t : StateSnap := { initial s with g := g }",
-                  "have origin : t.g = g := rfl", "simp only [bound] at hb"]
+                  "have origin : t.g = g := rfl",
+                  # omega reads a single carried value at type Nat, not at the abbreviation.
+                  "simp only [bound, Values] at hb"]
         names.extend(facts)
     else:
         lines += ["intro u start snap", "let t := initial s", "have origin : t.g = s.regs.gpr := rfl"]
@@ -93,6 +115,11 @@ def segment(si, s):
         lines += ["have small := inp.low"]
         if not body:
             names.append("inp.len")
+    for test in s.tests:
+        if test.predicate.op == SIGNED_LT:
+            # The linear form of a signed decision, for index and range arithmetic.
+            lines += [f"have order{test.word} := g{test.word}",
+                      f"simp only [{SIGNED_FORM}] at order{test.word}"]
     prev = "t"
     written = set()
     data = {i: x for i, _, x in s.writes}
@@ -136,14 +163,14 @@ have perm{i} : ReadOK s {prev}.V ({addr}) {size} d{i} := by
         # Keep the recorded snapshot opaque during instruction reduction.
         nxt = f"z{i}"
         lines.append(f"let {nxt} := {ns}.after{i} img t{suffix}")
-        if tag == "subsShift":
+        if tag in ("subsShift", "subsImm"):
             lines.append(compare(i, row, prev, nxt))
             flags = (i, nxt)
         if tag in ("csinc", "csel", "condBranch"):
             cond = f[2] if tag != "condBranch" else f[1]
             pred = data[i].args[0] if tag != "condBranch" else guards[i].predicate
             lines.append(comparison(32 << p.rows[flags[0]].fields[0], cond, i, prev,
-                                    flags, em.term(pred), simp, finish(names, args)))
+                                    flags, em.term(pred), simp, finish(names, args, order)))
             if tag != "condBranch":
                 names.append(f"pred{i}")
                 if "FlagValue.selectX" not in names:
@@ -160,11 +187,17 @@ have perm{i} : ReadOK s {prev}.V ({addr}) {size} d{i} := by
                 neg = "!" if tag == "cbnz" else ""
                 if test.bits != 64:
                     raise Gap(i, tag, "projection", "narrow zero test")
+                close = f"simp [g{i}]"
+                if args:
+                    # simp would rewrite the default 0 of a loaded element, and g{i} would no longer match.
+                    fact = "beq_iff_eq.mpr" if test.taken else "beq_eq_false_iff_ne.mpr"
+                    close = f"rw [{fact} g{i}] <;> rfl"
+                facts = ", ".join([*names, *args])
                 lines.append(f"""have guard{i} : ({neg}cbzIsZero 1#1 {f[-1]} {prev}.g) = {taken} := by
   have n : {prev}.g[{f[-1]}].toNat = {x} := by
-    simp [{simp}, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow] <;> omega
+    simp [{facts}, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow] <;> omega
   rw [Loop.zero64 _ {f[-1]} (by decide) n]
-  simp [g{i}]""")
+  {close}""")
         lines.append(update(i, row, prev, nxt))
         written.update(writes(row))
         names.append(f"eq{i}")
@@ -179,7 +212,7 @@ have perm{i} : ReadOK s {prev}.V ({addr}) {size} d{i} := by
         lines += [f"""have val{r} : {prev}.g[{r}].toNat = {em.term(s.get(r))} := by
   simp [{simp}, BitVec.toNat_ofNat, BitVec.toNat_add, BitVec.toNat_sub,
     BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow] <;>
-    {finish(names, args)}"""]
+    {finish(names, args, order)}"""]
     if path.returns:
         lines += [f"""have emptyLog : Recorded plan E {si.scope} 0 u u :=
   ⟨SysRun.refl E u,fun _ k => ⟨[],[k],[],.nil _ _,rfl,fun _ mem => by cases mem⟩⟩

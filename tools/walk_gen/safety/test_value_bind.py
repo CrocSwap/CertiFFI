@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+import re
 import unittest
 
 from types import SimpleNamespace
@@ -122,3 +123,56 @@ class Bindings(unittest.TestCase):
         self.assertIn("(g2 : (v0 < a0.length))", load)
         self.assertNotIn("g4", load)
         self.assertNotIn("getD", load)
+
+
+class SingleValue(unittest.TestCase):
+    def test_facts_about_one_carried_value_are_read_as_naturals(self):
+        """GCC 13.3: i = n; while (i != 0) { i--; if (xs[i] == 0) break; } return i;"""
+        rows = code(("orr", 1, 0, 0, 0, 31, 2), ("orr", 1, 0, 1, 0, 31, 0), ("cbz", 1, 4, 0),
+                    ("subImm", 1, 0, 0, 1, 0), ("ldrReg", 1, 0, 3, 1, 2, 1),
+                    ("cbnz", 1, (1 << 19)-3, 1), ret)
+        abi = value_loop.ValueInterface((("xs", 64, 0, 1),), 0, ("i",), "True", "i")
+        fn = linked.Function("last", 0x2000, tuple(r.word for r in rows), tuple(rows), (1,) * len(rows))
+        program = certification.plan(fn, abi)
+        em = value_visit.Emitter(program, abi, value_trace.visits(program, abi))
+        self.assertEqual(value_bounds.candidates(em), ["v0 ≤ a0.length"])
+        # omega drops a fact whose type is the abbreviation Values. Each
+        # arithmetic step first states it at type Nat.
+        closure = value_bounds.emit(em)
+        self.assertEqual(closure.count("(try dsimp only) <;> (try simp only [Values] at *) <;> omega"), 2)
+        ranges = value_bounds.safety(em)
+        self.assertEqual(re.findall(r"theorem (range\w+)", ranges), ["range3_0", "range4_1"])
+        self.assertEqual(ranges.count("theorem range"),
+                         ranges.count("all_goals ((try simp only [Values] at *) <;> omega)"))
+        self.assertNotIn("all_goals omega", closure + ranges)
+        image = certification.value_modules("Test", "Demo", fn, abi, program)["Image"]
+        self.assertEqual(image.count("simp only [bound, Values] at hb"), 3)
+        self.assertNotIn("simp only [bound] at hb", image)
+        self.assertIn("have inside4 : (v0 - 1) < a0.length := by omega", image)
+        # A zero test after a load names the loaded value and closes without simp,
+        # which would rewrite the default element in the goal but not in g5.
+        self.assertEqual(image.count("rw [beq_eq_false_iff_ne.mpr g5] <;> rfl"), 1)
+        self.assertEqual(image.count("rw [beq_iff_eq.mpr g5] <;> rfl"), 1)
+        self.assertEqual(image.count("eq4, d4, BitVec.toNat_ushiftRight"), 2)
+        self.assertNotIn("simp [g5]", image)
+        self.assertIn("simp [g2]", image)
+
+    def test_zero_test_of_a_loaded_element(self):
+        """CBZ and CBNZ, 64 bits accepted from the recorded fact, 32 bits refused."""
+        def image(tag, sf):
+            # The loop stops at the first zero element. CBZ leaves, CBNZ stays.
+            leave = [("cbz", sf, 3, 3), ("addImm", 1, 0, 0, 1, 0), ("jump", -5)] if tag == "cbz" else \
+                [("cbnz", sf, 2, 3), ("jump", 3), ("addImm", 1, 0, 0, 1, 0), ("jump", -6)]
+            rows = code(("orr", 1, 0, 0, 0, 31, 4), ("movz", 1, 0, 0, 0), ("subsShift", 1, 0, 1, 0, 0, 31),
+                        ("condBranch", len(leave) + 2, 9), ("ldrReg", sf, 0, 3, 1, 4, 3), *leave, ret)
+            abi = value_loop.ValueInterface((("xs", 64 if sf else 32, 0, 1),), 0, ("i",), "True", "xs.length - i")
+            fn = linked.Function("f", 0x2000, tuple(r.word for r in rows), tuple(rows), (1,) * len(rows))
+            return certification.value_modules("Test", "Demo", fn, abi, certification.plan(fn, abi))["Image"]
+        for tag in ("cbz", "cbnz"):
+            with self.subTest(tag=tag, bits=64):
+                text = image(tag, 1)
+                self.assertEqual(text.count("rw [beq_iff_eq.mpr g5] <;> rfl"), 1)
+                self.assertEqual(text.count("rw [beq_eq_false_iff_ne.mpr g5] <;> rfl"), 1)
+                self.assertNotIn("simp [g5]", text)
+            with self.subTest(tag=tag, bits=32), self.assertRaisesRegex(Gap, "narrow zero test"):
+                image(tag, 0)
