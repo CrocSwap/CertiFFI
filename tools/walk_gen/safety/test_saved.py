@@ -143,3 +143,18 @@ class SavedTests(unittest.TestCase):
         writes = block_stores(captured[0], trace(rows), lambda i: "hva")
         self.assertEqual([e.at for e in writes], [0])
         self.assertEqual(captured[0][1][2][0], "g")
+
+    def test_entry_separation(self):
+        from .saved import buffer_exclusion
+        from .versions import Effect, Span
+        roots = {0: dict(size=32, reg="h.sp", span="h.stack"),
+                 1: dict(size=16, reg="h.r", span="h.buf", apart="h.apart")}
+        exclude = buffer_exclusion(roots)
+        slot = Span(0, -8, 0, 8)
+        write = Effect(1, Span(1, 8, 0, 8))
+        self.assertIn("h.apart", exclude(write, slot))
+        self.assertIsNone(exclude(write, Span(0, -7, 0, 8)))
+        self.assertIsNone(exclude(Effect(1, Span(1, 9, 0, 8)), slot))
+        self.assertIsNone(exclude(Effect(1, Span(1, 0, 1, 8)), slot))
+        roots[1]["apart"] = None
+        self.assertIsNone(exclude(write, slot))
