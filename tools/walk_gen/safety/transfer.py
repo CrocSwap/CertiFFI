@@ -69,6 +69,12 @@ def writes_flags(row):
                        "sbcs", "andsImm", "andsShift", "bl", "msr", "msrImm")
 
 
+# Indexed signed loads select the destination width separately from the
+# memory width. The trailing five fields carry the index and base operands.
+_INDEX_BYTES = {"ldrbReg": 1, "strbReg": 1, "ldrsbReg": 1,
+                "ldrhReg": 2, "strhReg": 2, "ldrshReg": 2, "ldrswReg": 4}
+
+
 def memory(row):
     """Base, lane size, lanes, effective displacement, writeback displacement."""
     t, f = row.tag, row.fields
@@ -87,9 +93,9 @@ def memory(row):
         width = 4 << sf
         disp = imm*width if t.endswith("U") else signed(imm, 9)
         lanes = (rt,)
-    elif t in ("ldrbReg", "strbReg"):
-        _, _, _, rn, rt = f
-        return rn, 1, (rt,), None, None
+    elif t in _INDEX_BYTES:
+        rn, rt = f[-2:]
+        return rn, _INDEX_BYTES[t], (rt,), None, None
     elif t == "sturb":
         imm, rn, rt = f
         return rn, 1, (rt,), signed(imm, 9), None
