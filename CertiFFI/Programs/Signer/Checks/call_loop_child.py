@@ -199,7 +199,8 @@ private theorem apply{key} (hc : c.base = Shared.base) (z : Standalone.{owner}.A
     exact (call{key} hc Shared.args Standalone.safe).2
   have low : a.lr.toNat < 2^55 := by
     obtain ⟨word,hword⟩ := fetch
-    exact Standalone.safe.low _ _ hword
+    have bound := Standalone.safe.low _ _ hword
+    omega
 {body}
 
 theorem visit{key} (hc : c.base = Shared.base) {{z : Standalone.{owner}.Args}}
