@@ -13,6 +13,11 @@ SUPPORTED = EXTENDED | SIGNED | {"sturb"} | frozenset(("ldrbReg", "strbReg", "ld
                        "ldrhU", "strhU", "ldrU", "strU", "ldur", "stur", "ldrReg", "ldrPost", "strPost"))
 
 
+def _extended(row):
+    # Preserve the simple full-width byte offset for existing loop reductions.
+    return row.tag in EXTENDED or (row.tag == "ldrbReg" and row.fields[1:3] != (3, 0))
+
+
 def access(row):
     """Validate execution operands and return base, bytes, register, offset and writeback."""
     if row.tag not in SUPPORTED:
@@ -26,9 +31,9 @@ def access(row):
         raise Unsupported(f"{row.tag} needs an ordinary base and data register")
     if off is None:
         rm, opt, shift = row.fields[-5:-2]
-        if row.tag == "ldrReg":
+        if row.tag in ("ldrReg", "ldrbReg"):
             if rm == 31 or opt not in (2, 3, 6, 7):
-                raise Unsupported("ldrReg needs a GPR and a valid extension")
+                raise Unsupported(f"{row.tag} needs a GPR and a valid extension")
         elif rm == 31 or opt != 3 or shift:
             raise Unsupported(f"{row.tag} needs an unscaled full-width GPR index")
     return rn, size, rt, off, wb
@@ -46,7 +51,7 @@ def effective(row, pre):
     base = f"baseOf ({pre}).g ({pre}).sp {rn}"
     if wb is not None:
         return f"({base})"
-    if row.tag == "ldrReg" or row.tag in EXTENDED:
+    if row.tag == "ldrReg" or _extended(row):
         rm, opt, shift = _index(row)
         return f"({base} + regOffsetG {rm} {opt} {shift} ({pre}).g)"
     delta = (f"KitL1.rd64G {row.fields[0]} ({pre}).g" if off is None else
@@ -101,7 +106,7 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
     al = "(Table.alignedByte _)" if size == 1 else f"(beq_iff_eq.mpr ({span}).aligned)"
     permission = f"({perm}).toWriteOK" if write else f"({perm})"
     record = "recordAt"
-    if row.tag == "ldrReg" or row.tag in EXTENDED:
+    if row.tag == "ldrReg" or _extended(row):
         rm, opt, shift = _index(row)
         record = "recordIndexed"
         ix = f"some (.extended {rm} {opt} {shift})"
@@ -109,7 +114,7 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
             side = ["(by decide) (by decide) (by decide) (by decide)", f"({addr_eq})"]
         else:
             side = ["(by decide)", hsp, f"({addr_eq})"]
-            if row.tag in INDEX_LOAD:
+            if row.tag in INDEX_LOAD or row.tag == "ldrbReg":
                 method = "IndexedLoad"
                 fields = f"(IndexedRead.{row.tag} {fields})"
         side += [width, al, permission]
