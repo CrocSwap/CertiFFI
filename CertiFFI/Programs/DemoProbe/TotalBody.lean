@@ -1,9 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Example.TotalEntry
+public import CertiFFI.Programs.DemoProbe.TotalEntry
 
 @[expose] public noncomputable section
-namespace CertiFFI.Programs.Example.Demo.total
+namespace CertiFFI.Programs.DemoProbe.Demo.total
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
@@ -82,5 +82,5 @@ theorem iteration (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
   · simp [t,g2,g1,Transfer.postG,Vector.getElem_setIfInBounds,b,addr,Nat.mul_add,
       BitVec.ofNat_add,BitVec.add_assoc]
 
-end CertiFFI.Programs.Example.Demo.total
+end CertiFFI.Programs.DemoProbe.Demo.total
 end

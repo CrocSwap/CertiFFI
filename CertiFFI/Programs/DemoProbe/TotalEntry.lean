@@ -1,9 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Example.Gen.ArrayHead
+public import CertiFFI.Programs.DemoProbe.Gen.ArrayHead
 
 @[expose] public noncomputable section
-namespace CertiFFI.Programs.Example.Demo.total
+namespace CertiFFI.Programs.DemoProbe.Demo.total
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
@@ -67,5 +67,5 @@ theorem beginLoop (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
   · simp [t,Vector.getElem_setIfInBounds]
   · simp [t,g,addr,Vector.getElem_setIfInBounds]
 
-end CertiFFI.Programs.Example.Demo.total
+end CertiFFI.Programs.DemoProbe.Demo.total
 end

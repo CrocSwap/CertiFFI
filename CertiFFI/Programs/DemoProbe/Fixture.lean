@@ -1,11 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Example.Gen.ArrayHead
+public import CertiFFI.Programs.DemoProbe.Gen.ArrayHead
 public import CertiFFI.Card.Entry.CallSafety.PlatformDefs
 public import CertiFFI.Card.Entry.CallSafety.Static
 
 @[expose] public noncomputable section
-namespace CertiFFI.Programs.Example.Fixture
+namespace CertiFFI.Programs.DemoProbe.Fixture
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.CalleeFrame
 open CertiFFI.Card.Rules.Release.Export
@@ -41,5 +41,5 @@ theorem arrayStatic (n : BitVec 64) : ∀ i < 8, LineCert.WordStatic (Platform.w
   change ∀ i < 8, LineCert.WordStatic (Platform.word (array 0) i)
   exact Static.static_of_symbolStatic (by decide +kernel)
 
-end CertiFFI.Programs.Example.Fixture
+end CertiFFI.Programs.DemoProbe.Fixture
 end

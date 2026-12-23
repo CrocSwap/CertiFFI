@@ -13,7 +13,7 @@ from walk_gen.safety.array_instance import emit, head
 
 WORDS = (0xaa0003e3, 0xd2800000, 0xb40000a1, 0xf8408462,
          0x8b020000, 0xf1000421, 0x54ffffa1, 0xd65f03c0)
-PREFIX = "CertiFFI.Programs.Example"
+PREFIX = "CertiFFI.Programs.DemoProbe"
 NS = PREFIX + ".Demo.total"
 
 

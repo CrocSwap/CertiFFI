@@ -1,9 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Programs.Example.Gen.ArrayFold
+public import CertiFFI.Programs.DemoProbe.Gen.ArrayFold
 
 @[expose] public noncomputable section
-namespace CertiFFI.Programs.Example.Demo.total
+namespace CertiFFI.Programs.DemoProbe.Demo.total
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
@@ -45,9 +45,9 @@ theorem prove (img : Image) (shape : Certify.Shape) (f : List (BitVec 64) → Bi
   rw [show 4 + 4 * xs.length = 3 + xs.length * 4 + 1 by omega]
   exact ⟨dst,run.append ret,log.append trace,stop,g,out,preserved,value⟩
 
-end CertiFFI.Programs.Example.Demo.total
+end CertiFFI.Programs.DemoProbe.Demo.total
 
-namespace CertiFFI.Programs.Example
+namespace CertiFFI.Programs.DemoProbe
 open CertiFFI
 
 def total (xs : List U) : U := xs.foldl (· + ·) 0
@@ -55,5 +55,5 @@ certify Demo.total (xs : roArray U @ x0 length x1) returns x0 frame 0 keeps abi
   loop xs.prefix p => total p
   models total by all_goals simp [total, List.foldl_append]
 
-end CertiFFI.Programs.Example
+end CertiFFI.Programs.DemoProbe
 end
