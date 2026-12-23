@@ -61,7 +61,7 @@ theorem hi (fl : BitVec 4) :
 def operand (g : Vector (BitVec 64) 31) (r : BitVec 5) : BitVec 64 :=
   if h : r.toNat < 31 then g[r.toNat] else 0
 
-private theorem readX (g : Vector (BitVec 64) 31) (r : BitVec 5) :
+theorem readX (g : Vector (BitVec 64) 31) (r : BitVec 5) :
     KitL1.rd64G r g = operand g r := by
   unfold operand
   split
@@ -69,7 +69,7 @@ private theorem readX (g : Vector (BitVec 64) 31) (r : BitVec 5) :
   · have := r.isLt
     simp [KitL1.rd64G, show r.toNat = 31 by omega]
 
-private theorem readW (g : Vector (BitVec 64) 31) (r : BitVec 5) :
+theorem readW (g : Vector (BitVec 64) 31) (r : BitVec 5) :
     KitL1.rd32G r g = WordResult.low (operand g r) := by
   unfold operand
   split

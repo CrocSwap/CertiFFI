@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from textwrap import indent
 
 from .compose import Gap, compose
-from . import loop_condition
+from . import compare_value, loop_condition
 from .transfer import writes_flags
 from .loop_paths import zero_registers
 from .loop_join import Arm, Split, select
@@ -115,6 +115,10 @@ def _propagate(p, path, start, view, comparisons):
     element = Value("{d}" if width == 8 else "({d}.setWidth 64)")
     g = dict(start)
     flags = None
+
+    def data():
+        return {reg: f"({v.expr})" if " " in v.expr else v.expr
+                for reg, v in g.items() if isinstance(v, Value)}
     condition = field = None
     edges = dict(path.edges)
     for i in path.words[:path.before_ret]:
@@ -149,6 +153,15 @@ def _propagate(p, path, start, view, comparisons):
             _need(p, i, condition is None and f[-1] in (0, 1), "ambiguous field condition")
             condition = (edges[i] == r.targets[0]) != bool(f[-1])
             field, flags = flags.field, None
+        elif (t in loop_condition.DATA and i not in (p.skeleton.comparison, p.skeleton.guard)
+              and not view.record and not loop_condition.uses_sp(r)
+              and all(reg == 31 or isinstance(g.get(reg), Value) for reg in loop_condition.operands(r))
+              and (loop_condition.discards(r) or t != "subsImm")):
+            # Both operands are data. The flags compare them, independently of the loop count.
+            values = data()
+            flags = compare_value.producer(i, r, values)
+            if not loop_condition.discards(r):
+                g[f[1] if t == "addsImm" else f[-1]] = Value(operation(i, r, "g", values)[0])
         elif t == "condBranch":
             zero = path.kind in ("skip", "exit")
             _need(p, i, flags in ("remaining", "equal", "ordered") and
@@ -218,27 +231,21 @@ def _propagate(p, path, start, view, comparisons):
             g[f[1]] = "advanced"
         elif t == "addImm" and f[0] and f[3:] == (1, 0) and g.get(f[2]) == "index":
             g[f[1]] = "next"
-        elif t == "subsImm" and f[0] and f[1] == 31 and i != p.skeleton.comparison:
-            x = g.get(f[2])
-            _need(p, i, isinstance(x, Value), "expected a data comparison operand")
-            flags = loop_condition.ImmediateTest(i, f"({x.expr})", f[3] << (12*f[4]))
-        elif t in ("csel", "csinc"):
-            sf, rm, cond, rn, rd = f
-            _need(p, i, sf and cond in (0, 1) and isinstance(flags, loop_condition.ImmediateTest)
+        elif t in compare_value.SELECTS:
+            _need(p, i, isinstance(flags, compare_value.Flags)
                   and flags.word == loop_condition.producer(p.rows, path, i),
                   "unsupported select condition or missing comparison")
-            operands = [Value("0#64") if reg == 31 else g.get(reg) for reg in (rn, rm)]
-            _need(p, i, all(isinstance(v, Value) for v in operands), "unknown select operands")
+            rm, rn, rd = f[1], f[3], f[4]
+            _need(p, i, all(reg == 31 or isinstance(g.get(reg), Value) for reg in (rn, rm)),
+                  "unknown select operands")
             if rd != 31:
-                g[rd] = Value(loop_condition.select(r, flags.predicate(cond),
-                                                     *(f"({v.expr})" for v in operands)))
+                g[rd] = Value("(" + compare_value.use(i, r, data(), flags).expr + ")")
         elif t == "subsImm" and i == p.skeleton.comparison and f[0] and f[3:] == (1, 0) and g.get(f[2]) == "count":
             flags = g[f[1]] = "remaining"
         else:
-            _need(p, i, not writes_flags(r) and r.tag not in ("adc", "sbc", "csinv", "csneg"),
+            _need(p, i, not writes_flags(r) and r.tag not in ("adc", "sbc"),
                   "unproved NZCV transfer in fold")
-            values = {reg: f"({v.expr})" if " " in v.expr else v.expr
-                      for reg, v in g.items() if isinstance(v, Value)}
+            values = data()
             try:
                 expr, _ = operation(i, r, "g", values)
             except KeyError as missing:
@@ -436,7 +443,7 @@ def _update(r, i, prev, nxt, data="d", *, decrement=False):
     g = f"{prev}.g"
     if r.flow != "next" or t == "nop":
         value, proof = g, "rfl"
-    elif t == "subsShift" or (t == "subsImm" and f[1] == 31):
+    elif loop_condition.discards(r):
         return f"""have eq{i} : {nxt}.g = {g} := by
   change {g}.setIfInBounds 31 _ = _
   exact Vector.setIfInBounds_eq_of_size_le (by decide)"""
@@ -451,7 +458,7 @@ def _update(r, i, prev, nxt, data="d", *, decrement=False):
         lemma = f"Transfer.loadX {data}" if size == 8 else f"Transfer.loadW {data} (by decide)"
         proof = f"congrArg (fun z => {load('z')}) ({lemma})"
     else:
-        rd = f[1] if t in ("addImm", "subImm", "subsImm") else f[-1]
+        rd = f[1] if t in ("addImm", "subImm", "addsImm", "subsImm") else f[-1]
         if t == "subsImm" or decrement:
             rhs, lemma = "(BitVec.ofNat 64 (xs.length - (i+1)))", "dec"
         else:
@@ -731,11 +738,11 @@ def _edge(plan, path, guard):
             lines.append("  rw [test]; simp [edge]")
         nxt = f"v{j}"
         lines.append(f"let {nxt} := {ns}.after{j} img t{args}")
-        if tag in ("csel", "csinc"):
+        if tag in compare_value.SELECTS:
             k = loop_condition.producer(p.rows, path, j)
             pos = path.words.index(k)
             source = f"v{path.words[pos-1]}" if pos else "t"
-            lines.append(loop_condition.select_step(r, j, prev, nxt, k, source, p.rows[k].fields))
+            lines.append(loop_condition.select_step(r, j, prev, nxt, k, p.rows[k], source))
         else:
             lines.append(_update(r, j, prev, nxt, data, decrement=_decrements(p, r)))
         names.append(f"eq{j}")

@@ -200,6 +200,16 @@ def interfaces(source: str, *, strict=False) -> tuple[str, dict[str, Interface]]
     return layout, result
 
 
+def words(source, symbol):
+    """Names of the 32-bit scalar arguments of one declaration."""
+    m, = (m for m in _ABI.finditer(_headers(source)) if m["symbol"] == symbol)
+    if m["length"]:
+        return []
+    more = re.findall(_MORE, m["more"])
+    return [name for name, ty in [(m["name"], m["element"]), *((n, ty) for n, ty, _ in more)]
+            if _bits(ty) == 32]
+
+
 def preserve_from(rows):
     """First register of the preserved suffix, including platform X18 and LR."""
     changed = frozenset().union(*(writes(row) for row in rows))
@@ -315,7 +325,7 @@ def emit(rows, interface: Interface, *, steps=None):
     src, dst = interface.input, interface.result
     if interface.length is None:
         if isinstance(steps, BranchCost):
-            require(any(r.tag == "condBranch" for r in rows), "missing scalar branch")
+            require(any(r.tag in ("condBranch", "cbz", "cbnz") for r in rows), "missing scalar branch")
             cost = steps.prelude + f"\n\nabbrev steps (s : State) : Nat := {steps.expr}"
             cycles = "(steps s)"
         else:

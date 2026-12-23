@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Entry.CallSafety.FlagValue
+public import CertiFFI.Card.Entry.CallSafety.CompareValue
 public import CertiFFI.Card.Entry.CallSafety.LoopBitfield
 public import CertiFFI.Card.Entry.CallSafety.TransferOps
 public import CertiFFI.Card.Rules.Release.Export.KitL1BitfieldVal
