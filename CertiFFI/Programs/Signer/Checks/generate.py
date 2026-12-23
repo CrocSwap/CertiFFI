@@ -204,6 +204,8 @@ def _render(raw, stage):
             (out / (stem + ".lean")).write_text(src, encoding="utf-8")
         from joint import emit_families
         emit_families(data, img, stage)
+        from call_safety import emit_family
+        emit_family(img, stage)
 
 
 def check(stage, expected):

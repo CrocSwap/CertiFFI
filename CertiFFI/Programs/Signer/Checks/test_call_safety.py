@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise the trial inventory against the pinned signer image."""
 import argparse
+import hashlib
+import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -18,11 +20,44 @@ def rejects(fn, reason):
     raise AssertionError(f"expected {reason}")
 
 
+def owner_parity(elf, root):
+    from generate import INPUTS, PROGRAM
+    from call_safety import emit_family, image
+
+    expected = {}
+    for line in (INPUTS / "regen.tsv").read_text().splitlines()[1:]:
+        _, path, sha = line.split("\t")
+        if path.startswith(GEN):
+            expected[path] = sha
+    recipe = json.loads((INPUTS / "recipe.json").read_bytes())
+    require(list(expected) == [p for p in recipe["outputs"] if p.startswith(GEN)],
+            "call-safety recipe drift")
+    out = root / "owner"
+    out.mkdir()
+    marker = out / "other"
+    marker.write_bytes(b"preserve")
+    img = image(elf)
+    with PROGRAM.rendering():
+        emit_family(img, out)
+        try:
+            emit_family(img, out)
+        except FileExistsError:
+            pass
+        else:
+            raise AssertionError("reused a populated family directory")
+    actual = {str(p.relative_to(out)): hashlib.sha256(p.read_bytes()).hexdigest()
+              for p in out.rglob("*") if p.is_file() and p != marker}
+    require(marker.read_bytes() == b"preserve" and actual == expected, "owner source drift")
+    require({GEN + name + ".lean" for name in ("Trial", "ReturnChecks")} <= actual.keys(),
+            "missing trial or controls")
+
+
 def check(elf):
     functions, specs = load(elf)
     data = inventory(functions, specs)
     with TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
+        owner_parity(elf, root)
         name = GEN + "Context.lean"
         files = {name: emit_context(specs)}
         a = stage(root / "a", files)

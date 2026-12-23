@@ -83,3 +83,21 @@ def emit(functions, specs, census):
                             bindings="hc a", good=f"({ENV}).Safe") for i, k in calls]
         out[base+f"Edge{j}.lean"] = _module(imports, pieces)
     return out
+
+
+def return_checks(specs, census):
+    """Instantiate both return controls from the same selected edges."""
+    chosen = census["selected"]
+    deps = [GENERIC + ".ReturnChecks"]
+    pieces = []
+    for caller, i in sorted(chosen):
+        target = census["edges"][caller, i]
+        source = _pc(_listing(specs[caller]), i)
+        text = _listing(specs[target])
+        deps.append(NS + f".Edge{caller}")
+        pieces.append(f"""theorem mutations{caller}_{i} {ARGS} (good : ({ENV}).Safe) :
+    Return.Mutations ({PLAN}) ({ENV}) ({source}) (Shared.base {text} + {text}.entry) :=
+  (call{caller}_{i} hc a good).1.mutations
+""")
+    return {NS.replace(".", "/") + "/ReturnChecks.lean":
+            _module(dict.fromkeys(deps), pieces)}
