@@ -149,9 +149,20 @@ def author(text, ns, attempt):
         # Failed grind reports a contradiction goal. Backtrack so the author
         # sees the simplified value equality instead. Lean still checks closure.
         finish = "" if arr else " <;> first | rfl | grind only | skip"
+        if kind == "record":
+            # Compare steps pointwise. Unfold both sets of projections before
+            # orienting commutative products, so field names cannot affect order.
+            fn = f"{layout}.{name}"
+            a = interfaces[name]
+            projections = [f"{fn}.Record.f{off}, {a.row}.{label}"
+                           for (off, _), (label, _) in zip(a.fields, a.labels, strict=True)]
+            steps = ", ".join([f"{fn}.update", *projections, "BitVec.mul_comm", "BitVec.add_comm"])
+            rules = f"{fn}.model, {match[1]}"
+            finish = f" <;> congr 1 <;> funext acc d <;> simp only [{steps}]"
         if kind == "overlap":
             finish = " <;> congr 1 <;> funext acc pair <;> rcases pair with ⟨v | j, i⟩ <;> rfl"
-        rendered += f"\n    by all_goals {start}simp [{rules}]{finish}\n"
+        simplify = "simp only" if kind == "record" else "simp"
+        rendered += f"\n    by all_goals {start}{simplify} [{rules}]{finish}\n"
     else:
         require(re.search(r"\bmodels\s+[A-Za-z_][A-Za-z_0-9.]*\s+by\b", masked),
                 "pass 2 requires models NAME by ...")
