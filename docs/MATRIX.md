@@ -185,7 +185,7 @@ The examples show that the assumptions can hold together. They run one scalar in
 
 Exit code zero is the only sign of success. `result.json` then has status `pass` and an `accepted` entry with the theorem, the model and the axioms. After any failure there is no such entry, even if Lean had already built the author file.
 
-The last step does not rely on the author file's own Lean session. A separate program reads the compiled modules of this run and sends every definition and proof in them to a new Lean kernel. It writes down the expected statement with your model's name in it and asks the kernel whether the certificate proves exactly that. It collects the axioms from the same data and allows only `propext`, `Classical.choice` and `Quot.sound`. This step proves everything again, so allow one to three minutes and about 8 GB of memory. If the run ends without a message, look for an out-of-memory stop.
+The last step does not rely on the author file's own Lean session. A separate program reads the compiled modules of this run and sends every definition and proof in them to a new Lean kernel. It writes down the expected statement with your model's name in it and asks the kernel whether the certificate proves exactly that. It collects the axioms from the same data and allows only `propext`, `Classical.choice` and `Quot.sound`. This step proves everything again, so allow one to three minutes. It maps several GB of library files and needs about 3 GB of memory of its own. If the run ends without a message, look for an out-of-memory stop.
 
 | Where it stopped | Meaning and next step |
 | --- | --- |
@@ -198,4 +198,5 @@ The last step does not rely on the author file's own Lean session. A separate pr
 | Toolchain | Check the pinned versions using `lake --version` and `lean --version`. |
 | Gen.Paths or Gen.Image | Check the log for a build problem or a generated proof gap. Save the log and generated Lean for the tool owner. |
 | Author | Read the compact error or `Author.log`. Check the model first. For a true residual equality try a pure pass-2 proof. |
+| Model | The message names an instance in the model that is not the library's. Remove the local instance, or define the operation as a function and call it by name. |
 | Gen.Witnesses or acceptance | No certificate was accepted. Read `reason`. If it names your model, remove what the model takes from the generated program. Otherwise keep the output directory and report the failing command. |
