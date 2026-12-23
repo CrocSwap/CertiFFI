@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Framed scalar proofs. The model must not mention SP, a slot or a saved register."""
+import unittest
+
+from ..compose_cases import listing
+from .compose import compose
+from .scalar import emit
+from .scalar_frame import compose_inputs
+from .typed_spec import Interface
+from .typed_spec import emit as spec
+
+ret = ("ret", 30)
+save = ("stpPre", 1, -2, 19, 31, 30)
+restore = ("ldpPost", 1, 2, 19, 31, 30)
+down, up = ("subImm", 1, 31, 31, 16, 0), ("addImm", 1, 31, 31, 16, 0)
+
+
+def proof(size, *ops, regs=(0,)):
+    rows = listing(*ops)
+    abi = Interface(regs[0], 0, frame=size, extra_inputs=regs[1:])
+    return emit(rows, abi, compose(rows, inputs=compose_inputs(rows, abi)))
+
+
+def model(text):
+    return text.split("theorem prove")[0]
+
+
+class FramedScalarTests(unittest.TestCase):
+    def test_saved_pair(self):
+        text = proof(16, save, restore, ret)
+        self.assertEqual(model(text), "def scalarValue (x : BitVec 64) : BitVec 64 :=\n  x\n\n")
+        self.assertIn("path0.body l good det s (stackScope s) (initial s) (s.regs.gpr[30]) "
+                      "(s.regs.gpr[19]) span0 stack0 perm0 span1 stack1 perm1 s start", text)
+        self.assertIn("grantAt grant 0 16 16", text)
+        self.assertIn("by_cases e19", text)
+        self.assertIn("by_cases e30", text)
+        # The pair sets X19 after X30.
+        self.assertIn("exact by simp (disch := decide +kernel) only [write1, "
+                      "Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self]", text)
+
+    def test_computed_spill(self):
+        # The sum goes through a slot, while its register is overwritten.
+        text = proof(16, down, ("addShift", 1, 0, 1, 0, 0, 0), ("strU", 1, 1, 31, 0),
+                     ("movz", 1, 0, 7, 0), ("ldrU", 1, 1, 31, 0), up, ret, regs=(0, 1))
+        self.assertIn("let v1 : BitVec 64 :=", model(text))
+        self.assertTrue(model(text).rstrip().endswith("v1"))
+        self.assertIn("(Transfer.loadX _)", text)
+        self.assertIn("FrameSlots.lower sp0", text)
+        self.assertIn("FrameSlots.move sp5", text)
+
+    def test_overwritten_slot(self):
+        text = proof(16, down, ("strU", 1, 0, 31, 0), ("strU", 1, 1, 31, 0), ("strU", 1, 0, 31, 1),
+                     ("ldrU", 1, 0, 31, 0), up, ret, regs=(0, 1))
+        self.assertTrue(model(text).rstrip().endswith("x1"))
+        self.assertIn("FrameSlots.keep slot2_0", text)
+        self.assertNotIn("FrameSlots.keep slot3_0", text)
+
+    def test_zero_register(self):
+        text = proof(16, down, ("strU", 1, 0, 31, 31), ("ldrU", 1, 0, 31, 0), up, ret)
+        self.assertTrue(model(text).rstrip().endswith("0#64"))
+
+    def test_each_branch_reads_its_own_slot(self):
+        text = proof(16, down, ("strU", 1, 0, 31, 1), ("cbz", 1, 2, 0), ("strU", 1, 0, 31, 0),
+                     ("ldrU", 1, 0, 31, 0), up, ret, regs=(0, 1))
+        defs = model(text)
+        self.assertIn("def onFall (x0 _x1 : BitVec 64) : BitVec 64 :=\n  x0", defs)
+        self.assertIn("def onTaken (_x0 x1 : BitVec 64) : BitVec 64 :=\n  x1", defs)
+        self.assertEqual(text.count("have spEnd"), 2)
+
+    def test_reject(self):
+        for why, size, ops in [
+                ("inferred 16 bytes, declared 32", 32, (save, restore, ret)),
+                ("exceeds frame", 16, (("stpPre", 1, -4, 19, 31, 30), ("ldpPost", 1, 4, 19, 31, 30), ret)),
+                ("uninitialized", 16, (down, ("ldrU", 1, 0, 31, 0), up, ret)),
+                ("x19", 16, (down, ("strU", 1, 0, 31, 19), ("movz", 1, 0, 1, 19), up, ret)),
+                ("external access", 16, (down, ("ldrU", 1, 0, 0, 0), up, ret)),
+                # A saved register is not an argument.
+                ("undeclared operands", 16, (save, ("addImm", 1, 0, 19, 1, 0), restore, ret))]:
+            with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):
+                proof(size, *ops)
+
+    def test_contract(self):
+        text = spec(listing(save, restore, ret), Interface(0, 0, frame=16))
+        for part in ("⟨0, none, 0, 16⟩", "ByteBudget E s (bottom s) abi.frame →",
+                     "abi.frame ≤ s.regs.SP_EL0.toNat ∧ s.regs.SP_EL0.toNat ≤ 2^55",
+                     "Recorded plan E (stackScope s) steps s dst",
+                     "Versions.Effect (initial s).V V (bottom s) abi.frame",
+                     "atState s g s.regs.SP_EL0 none V u"):
+            self.assertIn(part, text)
+        for bad in (8, -16, 16.0):
+            with self.assertRaises(ValueError):
+                Interface(0, 0, frame=bad)
+        with self.assertRaisesRegex(ValueError, "scalar interface"):
+            Interface(0, 0, 1, frame=16)
+
+    def test_frameless_text_is_unchanged(self):
+        rows = listing(("addImm", 1, 0, 0, 1, 0), ret)
+        text = spec(rows, Interface(0, 0))
+        self.assertNotIn("bottom", text)
+        self.assertNotIn("ByteBudget", text)
+        self.assertNotIn("FrameSlots", proof(0, ("addImm", 1, 0, 0, 1, 0), ret))

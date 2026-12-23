@@ -30,7 +30,9 @@ def access(row):
     if row.tag == "ldrhPost":
         return rn, size, rt, off, wb
     zero = rt == 31 and row.tag in ("strPost", "strU", "strbU", "strbPost")
-    if (rn == 31 and row.tag != "ldrReg") or (rt == 31 and not zero):
+    # A frame access at a fixed offset. Its caller supplies the SP alignment.
+    slot = size == 8 and row.tag in ("ldrU", "strU", "ldur", "stur")
+    if (rn == 31 and row.tag != "ldrReg" and not slot) or (rt == 31 and not zero):
         raise Unsupported(f"{row.tag} needs an ordinary base and data register")
     if off is None:
         rm, opt, shift = row.fields[-5:-2]

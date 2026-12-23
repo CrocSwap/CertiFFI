@@ -348,6 +348,14 @@ def _summary(report):
                 "fixed": ("one four-word update", "four initialized read/write words"),
             }[report["abi"]]
             grant = f" The entry requires {grant}, with the alignment and bounds in the input contract."
+        size = report.get("frame", 0)
+        if size:
+            # The frame field of the accepted declaration fixes every number here.
+            grant = (f" The {size} bytes below SP must be ordinary readable and writable memory, separate "
+                     "from code. SP must be a multiple of 16, at least "
+                     f"{size} and at most 2^55. Nothing is assumed about the contents of those bytes. "
+                     "The function restores SP and X18 through X30 and changes no byte outside them. "
+                     "Their contents on return are open.")
         count = ("Run and Recorded share a step count. This gives no formula or timing guarantee.\n"
                  if report["abi"] == "values" else "")
         return (f"PASS  {theorem}\n"
@@ -488,6 +496,10 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
                 decision((out / (key+".log")).read_text(errors="replace"))
                 raise
             return decision(log)
+
+        if kind is None and not arr:
+            _, interfaces = interfaces_for(text, kind)
+            result["frame"] = interfaces[name].frame
 
         # Both the conditional proof and its concrete uses must be generatable
         # before we ask Lake for the first dependency, even on a cold checkout.

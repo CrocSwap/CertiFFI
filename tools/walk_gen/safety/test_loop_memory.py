@@ -58,7 +58,7 @@ class MemoryTests(unittest.TestCase):
             self.assertIn(part, text)
 
     def test_reject_inapplicable_forms(self):
-        for row in (op("ldrbReg", 3, 1, 0, 4, 5), op("ldrU", 1, 3, 31, 6),
+        for row in (op("ldrbReg", 3, 1, 0, 4, 5), op("ldrU", 0, 3, 31, 6), op("ldrPost", 1, 8, 31, 6),
                     op("strPost", 0, 4, 3, 3), op("ldrbReg", 31, 3, 0, 4, 5),
                     op("ldrbReg", 7, 0, 1, 4, 5), op("movz", 1, 0, 1, 3)):
             with self.subTest(row=row), self.assertRaises(ValueError):

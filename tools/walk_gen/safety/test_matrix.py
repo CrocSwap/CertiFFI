@@ -91,7 +91,7 @@ certify Unit.f (a : U32 @ x3) (b : U32 @ x2) returns U32 @ x1 frame 0 keeps abi
                        "  models plusOne\n")
         cases = (
             (declaration.replace("from image", "from wrong"), "declaration", "layout Demo"),
-            (declaration.replace("frame 0", "frame 8"), "declaration", "frameless"),
+            (declaration.replace("frame 0", "frame 8"), "declaration", "multiples of 16"),
             (declaration.replace("x : U @ x0", "xs : roArray Mystery @ x0 length x1"),
              "declaration", "unknown array element 'Mystery'"),
             # Without a loop clause this is a search. With a wrong one it is a bad reduction.

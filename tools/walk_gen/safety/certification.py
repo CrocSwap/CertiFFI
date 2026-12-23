@@ -3,6 +3,7 @@
 from . import (array_fold, exit_spec, linked, record_spec, scalar, table_lookup, table_spec,
                typed_spec, value_loop, witnesses, write_spec)
 from .compose import Gap, compose, scalar_imports
+from .scalar_frame import compose_inputs
 
 
 def plan(fn, interface):
@@ -21,7 +22,7 @@ def plan(fn, interface):
         return compose(fn.rows, inputs={ptr: "ptr", bound: "n", interface.selector: "key"},
                        count_reg=bound)
     if bound is None:
-        return compose(fn.rows, inputs=interface.scalar_inputs)
+        return compose(fn.rows, inputs=compose_inputs(fn.rows, interface))
     # An end pointer remains an address term in the access window.
     inputs = {ptr: "ptr", bound: "limit" if interface.end else "n"}
     inputs.update({r: f"arg{r}" for r in interface.parameters})
@@ -79,6 +80,8 @@ def _paths(namespace, layout, functions, programs, *, finish=False):
         extra.append("CertiFFI.Card.Walk.OpStepBranch")
     if finish:
         extra.append("CertiFFI.Card.Entry.CallSafety.LoopJoin")
+    if any(row.tag == "stpPre" for fn in functions.values() for row in fn.rows):
+        extra.append("CertiFFI.Card.Entry.CallSafety.SavePair")
     return module([*imports, *extra], "\n".join(blocks))
 
 
@@ -163,6 +166,8 @@ def generate(elf, source, namespace, *, author_module=None, author_namespace="")
                "CertiFFI.Card.Entry.CallSafety.LoopFold"]
     if record:
         imports.append("CertiFFI.Card.Entry.CallSafety.LoopCompare")
+    if any(getattr(abi, "frame", 0) for abi in interfaces.values()):
+        imports.append("CertiFFI.Card.Entry.CallSafety.FrameSlots")
     if any(w.index is not None for p in programs.values() for w in p.windows.values()):
         imports.append("CertiFFI.Card.Walk.Uxtx")
     image = module(imports,
