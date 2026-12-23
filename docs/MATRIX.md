@@ -377,7 +377,18 @@ The value goal compares your model with `List.replicate count c`, `xs.map f` or 
 
 Each relation compares one source with the destination. The two sources may overlap each other. A source may share the destination's base under `disjointOrSame` if the loop reads each original element before writing it. Neither relation allows a partial overlap with the destination.
 
-For a descending byte fill, the generator can record an unscaled byte store with `ByteAccess.recordSturb`. The address must select the current destination element. For example, if the cursor is the destination plus the remaining count, the store uses offset −1. A loop that tests the old count with `B.HI` must compare it with one. Lean validation of this case is pending.
+This example fills X2 bytes at the address in X0 with the low byte of X1. It returns the original address in X0.
+
+```lean
+abbrev U8 := BitVec 8
+def fillBytes (n : Nat) (value : U8) := List.replicate n value
+layout Demo from image using AAPCS64
+certify Demo.o02 (dst : woArray U8 @ x0 length x2) (value : U8 @ x1)
+  returns ptr dst @ x0 frame 0 keeps abi
+  models fillBytes
+```
+
+In this descending loop, the cursor is the destination plus the remaining count. The unscaled byte store (`STURB`) uses offset −1 from that cursor. Here `B.HI` continues when the old count exceeds one. For a count of three, the loop writes offsets 2, 1 and 0 in that order. A zero count skips the store.
 
 This form excludes vector instructions, 16-bit post-indexed stores, two stores in one visit and values carried from one element to the next.
 
