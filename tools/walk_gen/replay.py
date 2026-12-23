@@ -201,6 +201,29 @@ variable {{E : Env}} {{P : VA → Prop}} {{plan : AccessPlan}}
 def Covered (op : Listing.Op) (align : Nat) : Prop :=
   BranchWord op.encode ∨ (align = 8 ∧ ∃ j < {n}, op = operands j)
 
+private theorem notNop {{w : BitVec 32}} (br : BranchWord w) :
+    w ≠ Listing.Op.nop.encode := by
+  cases br with
+  | comparator => decide +kernel
+  | jump enc | link enc | ret enc | compare enc | cond enc =>
+    intro eq
+    rw [eq] at enc
+    revert enc
+    decide +kernel
+
+private theorem ordinary {{p : RunStep}} {{op : Listing.Op}} {{d : Nat}}
+    (covered : Covered op d) (r : Retired E P p op d) :
+    CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord op.encode = true := by
+  rcases covered with br | ⟨_,j,lt,rfl⟩
+  · apply r.nr.ordinary
+    intro eq
+    subst op
+    exact notNop br rfl
+  · have checked : ∀ i ∈ List.range {n},
+        CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord (operands i).encode = true :=
+      by decide +kernel
+    exact checked j (List.mem_range.mpr lt)
+
 theorem project (p : RunStep) (op : Listing.Op) (align : Nat)
     (covered : Covered op align) (rec : Retired E P p op align) :
     BranchWord op.encode ∨ SiteProof P p op.encode := by
@@ -234,7 +257,8 @@ theorem bodyRows{signature} (main : Nat) (k : LinuxK) :
   refine ⟨inside,?_⟩
   intro w cur
   rw [cursorWordEq (E := E) cur r.cursor]
-  exact ⟨r.plain,r.nr,project p _ _ (.inr ⟨rfl,j,lt,rfl⟩) r⟩
+  have cov : Covered (operands j) 8 := .inr ⟨rfl,j,lt,rfl⟩
+  exact ⟨r.plain,ordinary cov r,project p _ _ cov r⟩
 
 /-- Close the leaf at the first return, recovering rows on every returning path. -/
 theorem leafRows{signature} (main : Nat) (k : LinuxK)
@@ -304,7 +328,8 @@ theorem returningRows {{n : Nat}} {{s t : State}}
       (∀ p ∈ xs, Within E p) →
       ∀ p ∈ xs.tail, ∀ w, Cursor E.code p.pre p.pre.regs._PC w → OrdinaryRow P p w :=
   recordedReturningRows log main k
-    (fun p op align h => project p op align (cover _ _ _ h)) stop
+    (fun p op align h r => ⟨r.plain,ordinary (cover _ _ _ h) r,
+      project p op align (cover _ _ _ h) r⟩) stop
 
 end {program().gen}.{_pilot()}Replay
 end"""]
