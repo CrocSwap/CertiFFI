@@ -246,9 +246,6 @@ def sources(functions, specs, census, first_row):
         add(f"Visit{c}_{word}", call_visit.emit(rows[c, word], schedules, specs))
         nxt = plan.blocks[1].end
         if (c, nxt) in census["prefix"]:
-            if any(x.access for x in data.steps[plan.blocks[1].start:nxt]):
-                print(f"unresolved interior {c}/{nxt}: intermediate memory access", file=sys.stderr)
-                continue
             child = schedules[specs[census["edges"][c, word]].symbol]
             add(f"To{c}_{nxt}", call_interior.emit(c, data, rows[c, nxt], child))
     return files
