@@ -8,6 +8,7 @@ proof. The memory argument is StoreLoop.Mapped, the value argument StoreLoop.Low
 import re
 from textwrap import indent
 
+from . import flag_value, loop_condition
 from .array_fold import _update
 from .loop_join import Arm, emit as join
 from .loop_memory import access, effective
@@ -221,7 +222,8 @@ class _Walk:
         address, loc = effective(row, self.prev), f"StoreLoop.lane ({root}) {size} {self.index}"
         base, at = self.read(w.base, f"base{j}"), self.state[w.base].raw
         if w.index is None:
-            tail = "" if access(row)[4] is not None else " + 0#64"
+            _, _, _, off, wb = access(row)
+            tail = "" if wb is not None else f" + BitVec.ofInt 64 ({off})" if off else " + 0#64"
             self.add(f"have loc{j} : {address} = {loc} := by", f"  change {g}[{w.base}]{tail} = _",
                      f"  rw [{base}]; exact {self.ring(_atom(at) + tail, loc)}")
         else:
@@ -298,6 +300,33 @@ class _Walk:
                 f"    have size := congrArg BitVec.toNat {zero}",
                 "    rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat] at size", "    omega"]
 
+    def remaining(self, i):
+        """Recover the old count at the instruction that actually set NZCV."""
+        prev, names, state = self.before[i]
+        r = self.p.skeleton.counter
+        name = self.read(r, f"operand{i}", prev, names, state)
+        src = f"{prev}.g[{r}]"
+        rhs = f"BitVec.ofNat 64 (1 + {self.left})"
+        self.add(f"have count{i} : {src}.toNat = xs.count - i := by",
+                 f"  have val : {src} = {rhs} := {name}.trans {self.ring(state[r].raw, rhs)}",
+                 "  rw [val, BitVec.toNat_ofNat] <;> omega")
+        return src
+
+    def unit(self, j, nxt):
+        """A positive count makes CSET NE one at either register width."""
+        i = loop_condition.producer(self.p.rows, self.path, j)
+        src = self.remaining(i)
+        row = self.p.rows[j]
+        wide = "true" if row.fields[0] else "false"
+        flags = f"({self.prev}.fl.getD 0#4)"
+        _, lemma = flag_value.operation(j, row, f"{self.prev}.g", {}, flags=flags, sp=f"{self.prev}.sp")
+        rd = row.fields[-1]
+        self.add(f"have unit{j} : FlagValue.choose {wide} true false 0#4 {flags} 0#64 0#64 = 1#64 := by",
+                 f"  exact FlagValue.nonzeroUnit {wide} {src} (by rw [count{i}]; omega)",
+                 f"have eq{j} : {nxt}.g = {self.prev}.g.setIfInBounds {rd} 1#64 := by",
+                 f"  have step := {lemma}",
+                 f"  exact congrArg (fun z => {self.prev}.g.setIfInBounds {rd} z) (step.trans unit{j})")
+
     def guard(self, j):
         """Decide a loop test from the terms at the instruction that set the flags."""
         p, row, prev, self.j = self.p, self.p.rows[j], self.prev, j
@@ -322,6 +351,13 @@ class _Walk:
         i = _tests(p, self.path)[j]
         src, names, state = self.before[i]
         f, tag, step = p.rows[i].fields, row.fields[-1], abs(p.skeleton.step)
+        if tag == 8:
+            operand = self.remaining(i)
+            self.add(f"have guard{j} : ∃ fl, {prev}.fl = some fl ∧ condHolds 8#4 fl = {truth} := by",
+                     f"  refine ⟨FlagValue.arithmetic true {operand} 1#64, rfl, ?_⟩",
+                     f"  rw [FlagValue.moreThanOne (i := i) (n := xs.count) _ count{i}]",
+                     "  simp [edge]")
+            return
         flag = ("eqFlag", "neFlag", "hsFlag", "loFlag")[tag]
         g = f"{src}.g"
         self.add(f"have guard{j} : ∃ fl, {prev}.fl = some fl ∧ condHolds {tag}#4 fl = {truth} := by")
@@ -384,6 +420,8 @@ class _Walk:
             self.add(f"let {nxt} := {ns}.after{j} img t{''.join(' ' + x for x in self.loads)}")
             if w and w.write:
                 self.store(j, nxt)
+            elif row.tag == "csinc":
+                self.unit(j, nxt)
             elif row.tag == "subsImm" and row.fields[1] != 31:
                 rhs, lemma_ = operation(j, row, f"{self.prev}.g", {r: f"{self.prev}.g[{r}]" for r in range(31)},
                                         sp=f"{self.prev}.sp")

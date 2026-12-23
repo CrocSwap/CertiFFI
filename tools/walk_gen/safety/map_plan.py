@@ -9,6 +9,7 @@ refusals. map_fold emits the equations and Lean checks them.
 from dataclasses import dataclass
 
 from .compose import Gap, compose
+from .loop_condition import producer
 from .loop_memory import access
 from .loop_skeleton import _reg, _walk
 from .map_value import Node, constant, element, follow
@@ -96,6 +97,9 @@ def _transfer(i, row, state):
     rd = _dest(row)
     if rd == 31:
         return None
+    if t == "csinc":
+        # _visit checks the reaching compare. Only the counter may use this unit.
+        return rd, Value("1#64")
     try:
         raw, _ = operation(i, row, "g", _values(state), sp="s.regs.SP_EL0")
     except KeyError as missing:
@@ -140,6 +144,13 @@ def _visit(p, a, path, heads):
                 raise Gap(i, row.tag, "array map", why, paths=(path,))
         w = p.windows.get(i)
         if w is None:
+            if row.tag == "csinc":
+                k = producer(p.rows, path, i)
+                test = p.rows[k]
+                need(p.skeleton.kind == "countdown" and p.skeleton.counter == a.bound
+                     and not a.end and row.fields[1:4] == (31, 0, 31) and row.fields[-1] < 31
+                     and test.tag == "subsImm" and test.fields == (1, 31, a.bound, 0, 0),
+                     "conditional unit needs a zero test of the remaining count")
             need(not any(s.access for b in p.blocks for s in b.steps if s.word == i),
                  "memory access outside the declared arrays")
             if (out := _transfer(i, row, state)):
@@ -237,6 +248,12 @@ def analyze(p, a):
         for i, producer in _tests(p, path).items():
             row, tag = p.rows[i], p.rows[i].fields[-1]
             src = p.rows[producer] if producer is not None else None
+            if tag == 8:
+                need(path.kind in ("back", "exit") and sk.kind == "countdown" and not a.end
+                     and sk.counter == a.bound and src and src.tag == "subsImm"
+                     and src.fields == (1, 31, sk.counter, 1, 0) and producer == sk.comparison,
+                     "expected B.HI after comparing the old count to one", i, path)
+                continue
             full = src and (src.tag == "subsImm" and src.fields[0] or
                             src.tag == "subsShift" and src.fields[:2] == (1, 0) and src.fields[3] == 0
                             and src.fields[-1] == 31)

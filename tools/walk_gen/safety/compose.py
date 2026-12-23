@@ -131,8 +131,6 @@ def _step(i, row):
     entry = TABLE.get(t)
     if entry is None:
         raise ValueError(f"no recorded step theorem for {t}")
-    if t == "sturb":
-        raise ValueError("STURB recorded proof exceeds kernel memory budget")
     if entry.mode == "system":
         raise ValueError("system step requires DIT/SSBS envelope")
     if entry.mode == "call":
