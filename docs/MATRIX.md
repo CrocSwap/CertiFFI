@@ -2,7 +2,9 @@
 
 Use Python 3 and the pinned Lake toolchain at the clean, frozen CertiFFI root. Each linked little-endian ELF64 needs a named, sized function in executable text. Keep inputs outside the checkout.
 
-Page one excludes system instructions (SB, MRS, MSR and immediate MSR) that require a DIT/SSBS envelope. BL needs a callee contract. BR and BLR need a proven target set. Pre-indexed LDP currently lacks a step theorem. A reachable NOP fails the recorded non-raiser check. The checker also rejects reachable STURB instructions because a recorded proof exceeded the kernel memory budget. Unreachable padding is allowed.
+Page one excludes system instructions (SB, MRS, MSR and immediate MSR) that require a DIT/SSBS envelope. BL needs a callee contract. BR and BLR need a proven target set. Pre-indexed LDP currently lacks a step theorem. A reachable NOP fails the recorded non-raiser check. The checker also rejects reachable STURB instructions because a recorded proof exceeded the kernel memory budget.
+
+The checker decodes every word in the declared function extent, including unreachable padding. All branch and fallthrough targets must stay within that extent. For example, a trailing NOP after RET fails because its fallthrough leaves the function. The interface check rejects stores anywhere in the listing and allows loads only for array inputs. Scalar functions must have one path that visits every word in order through RET.
 
 ## Author file
 
