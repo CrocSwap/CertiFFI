@@ -43,7 +43,7 @@ theorem tableInput [d : SynCore.Input] (m : Mapping) (entry : BitVec 64)
   simp only [Table.addr, ← BitVec.ofNat_add, tableValues, List.getElem_ofFn]
   apply readElement m entry _ _ _ ro (rangeSlice ok _ _ fit)
   intro j
-  exact (Versions.pack_byte _ j.isLt).symm
+  exact (Versions.pack_byte (fun k => d.pageByte (base + size * i + k)) j.isLt).symm
 
 end CertiFFI.Card.Entry.CallSafety.Platform.Linked
 end
