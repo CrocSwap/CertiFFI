@@ -130,7 +130,7 @@ def emit(c, data, row):
         require(eq.local(word, j) == f"g[{j}]", "loop carrier overwritten before BL")
         if j == counter.reg and dynamic:
             require(counter.width == 32 and counter.step == -1, "expected W countdown")
-            fields.append(f"  r{j} : (BitVec.setWidth 32 t.g[{j}]).toNat = n-i")
+            fields.append(f"  r{j} : (BitVec.setWidth 32 t.g[{j}]).toNat = n - i")
             preserve.append(f"by rw [show t.g[{j}] = g[{j}] from {eq.local_eq(word,j)}]; exact regs.r{j}")
             continue
         if j == counter.reg:
@@ -140,7 +140,7 @@ def emit(c, data, row):
         elif e.root in data.roots and e.root > 31:
             a, = [a for a in row["args"] if a["root"] == e.root]
             require(e.off == a["off"] == 0 and a["stride"] > 0, "expected indexed base")
-            value = f"{data.roots[e.root]['base']} + BitVec.ofNat 64 ({a['stride']}*i)"
+            value = f"{data.roots[e.root]['base']} + BitVec.ofNat 64 ({a['stride']} * i)"
         else:
             require(e.source == "root" and e.width == 64 and e.root in (1,2) and not e.off,
                     "unsupported preserved root")
@@ -164,14 +164,14 @@ def emit(c, data, row):
             values = "if BitVec.ofNat 64 (i+1) == idx then 1#64 else 0#64"
             proof, _ = emit_value(plan.rows, data.snapshots[b.idx], j, inputs=inputs)
             terms += proof + f"""
-  have eqX{j} : t.g[{j}] = ({values.replace('idx','z.x1')}) + BitVec.ofInt 64 (0 + 0*(i : Int)) := by
+  have eqX{j} : t.g[{j}] = ({values.replace('idx','z.x1')}) + BitVec.ofInt 64 (0 + 0 * (i : Int)) := by
     rw [Int.zero_mul, Int.zero_add, show BitVec.ofInt 64 0 = 0#64 by rfl, BitVec.add_zero]
     have bound := h.domain1
     exact scalar.trans (Scalar.equalityBit _ _ (by rw [BitVec.toNat_ofNat]; omega) (by omega))
 """
         elif a["source"] == "root" and a["root"] == 0:
             require(not a["stride"], "expected stationary stack")
-            terms += f"""  have eqX{j} : t.g[{j}] = s.regs.SP_EL0 + BitVec.ofInt 64 ({a['off']} + 0*(i : Int)) := by
+            terms += f"""  have eqX{j} : t.g[{j}] = s.regs.SP_EL0 + BitVec.ofInt 64 ({a['off']} + 0 * (i : Int)) := by
     rw [Int.zero_mul, Int.add_zero]
     exact {stack_arg(eq, word, j, 'regs.sp')}
 """
@@ -179,9 +179,9 @@ def emit(c, data, row):
             src, = [r for r, e in carried.items() if e.root == a["root"]]
             require(a["source"] == "root" and a["root"] > 31 and eq.local(word,j) == f"g[{src}]",
                     "expected cursor copy")
-            terms += f"""  have eqX{j} : t.g[{j}] = {data.roots[a['root']]['base']} + BitVec.ofInt 64 (0 + {a['stride']}*(i : Int)) := by
+            terms += f"""  have eqX{j} : t.g[{j}] = {data.roots[a['root']]['base']} + BitVec.ofInt 64 (0 + {a['stride']} * (i : Int)) := by
     rw [Int.zero_add]
-    change t.g[{j}] = firstRow + BitVec.ofInt 64 (({a['stride']}*i : Nat) : Int)
+    change t.g[{j}] = firstRow + BitVec.ofInt 64 (({a['stride']} * i : Nat) : Int)
     rw [BitVec.ofInt_natCast]
     exact {eq.local_eq(word,j)}.trans regs.r{src}
 """
