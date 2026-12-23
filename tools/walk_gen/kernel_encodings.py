@@ -79,6 +79,7 @@ KERNEL_RULES = (
     ("blr", 0xD63F0000, [RN]),
     ("nop", 0xD503201F, []),
     ("strPost", 0xB8000400, UNSCALED),
+    ("strPre", 0xB8000C00, UNSCALED),
     ("ldur", 0xB8400000, UNSCALED),
     ("ldrsbU", 0x39800000, [(22, 1), *SMALL]),
     ("ldrshU", 0x79800000, [(22, 1), *SMALL]),

@@ -97,6 +97,9 @@ class Coverage(unittest.TestCase):
                 if tag in ("stpPre", "ldpPost"):
                     # These timed lemmas require a 64-bit pair with SP as base.
                     row = decode("stack", 0, row.word | (31 << 5), ALL_ENCODINGS)
+                if tag == "strPre":
+                    # Only the prologue store of X30 is accepted, inside a frame.
+                    row = decode("stack", 0, 0xf81f0ffe, ALL_ENCODINGS)
                 if entry.mode == "system":
                     info = scalar(0, row, "t")
                     self.assertIn(info["step"]("ok", 1).split()[0], entry.rules)
@@ -106,11 +109,13 @@ class Coverage(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "callee contract"):
                         _step(0, row)
                 else:
-                    step = _step(0, row)
+                    framed = tag == "strPre"
+                    step = _step(0, row, frame=framed)
                     self.assertTrue(step.rule)
                     # A rule name alone does not exercise the path renderer.
                     tail = 0 if tag == "ret" else max(row.targets)
-                    program = compose([row] + [example("ret")] * tail)
+                    program = compose([row] + [example("ret")] * tail,
+                                      inputs={30: "lr", 31: "sp"} if framed else None)
                     source = emit(program, "Coverage")
                     self.assertNotIn(".nop ⟨", source)
                     self.assertNotIn(".jump ⟨", source)
