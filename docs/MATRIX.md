@@ -14,6 +14,7 @@ Each row shows the arguments and return clause after `certify Demo.symbol`. Use 
 | Read-only array | `(xs : roArray U @ x0 length x1) returns x0` or use `endAt x1` | `loop xs.prefix p => f p` |
 | Read-only array with word arguments | `(xs : roArray U @ x0 length x1) (v : U @ x2) returns x0` | `loop xs.prefix p => f p v` |
 | [Value-dependent loop](#value-dependent-loops) | Scalar arguments, optionally preceded by one counted read-only array, then `returns x0` | `loop (lo hi) invariant (…)` followed by `decreases (…)` |
+| [Fixed table](#fixed-read-only-tables) | `(t : roTable U8 @ x1 fixed 16) (x : U @ x0) returns x0` | None |
 | Records with selector | `(rows : roArray Row @ x0 length x1) (k : U32 @ x2) returns x0` | Declare Row in the layout |
 | Compare or search, may stop early | `(a : roArray U8 @ x0 length x2) (b : roArray U8 @ x1 length x2) returns U32 @ x0`. One or two arrays, then scalars. See [Searches that stop early](#searches-that-stop-early) | None. Leave out the `loop` clause |
 | [Element-wise write](#element-by-element) | `(dst : rwArray U8 @ x0 length x2) (src : roArray U8 @ x1 length x2) returns void disjointOrSame dst src` | None |
@@ -58,6 +59,92 @@ Run one command at a time per checkout. If Git rewrites a pinned dependency URL 
 | Control flow | The checker decodes every word, including unreachable padding. Branch and fallthrough targets stay inside the declared symbol. A trailing NOP after RET can therefore fail. |
 
 A valid header alone does not guarantee that the instructions are supported. Common gaps include a value kept in a register across a whole loop, such as the constant in a saturating sum, a second conditional branch in a scalar and an unsupported loop guard. Even a recognized load can leave a generated proof gap, as seen with one byte XOR loop. Stores outside the supported array forms, stack frames and calls need additional contracts. BR and BLR require a proven target set. The checker excludes SB, MRS, MSR and immediate MSR without a DIT/SSBS envelope. Pre-indexed LDP lacks a recorded step. For unscaled byte stores (`STURB`), see [Element by element](#element-by-element). Each executed NOP (HINT #0) costs one step and preserves the flags. A branch that skips padding incurs no steps for the skipped words. The overlapping add and fixed four-word emitters do not support executed NOPs.
+
+## Fixed read-only tables
+
+Use `roTable` for straight-line lookups in a caller-supplied list. The number
+after `fixed` counts elements and takes no register. Put all tables first,
+followed by scalar arguments. The model receives them in that order. Give
+each input a distinct register in X0 through X7. Return a word or the low
+32 bits in X0 through X17.
+
+Each table must start at an address aligned to its element width and end
+at or below 2^55. The caller supplies a readable span for the full table.
+Tables may overlap if the values agree on shared bytes.
+
+### Hex digit
+
+Suppose the assembly masks X0 with 15, loads one byte from X1 at that index, and returns the zero-extended byte in X0. For an ELF symbol named `hex_digit`, use this author file.
+
+```lean
+abbrev U := BitVec 64
+abbrev U8 := BitVec 8
+layout Demo from image using AAPCS64
+
+def hexDigit (t : List U8) (x : U) : U :=
+  (t[(x &&& 15#64).toNat]?.getD 0).setWidth 64
+
+certify Demo.hex_digit (t : roTable U8 @ x1 fixed 16) (x : U @ x0)
+  returns x0 frame 0 keeps abi
+  models hexDigit
+```
+
+For the ASCII bytes of `0123456789ABCDEF`, input `0x2a` reads entry 10 and returns `0x41`. The certificate covers every supplied list of length 16. To guarantee ASCII output, the caller must provide those bytes.
+
+The value proof reduces to the following equality, shown here with the length and index proofs made explicit.
+
+```lean
+example (t : List U8) (x : U) (len : t.length = 16) :
+    (t[(x &&& 15#64).toNat]'(by
+      rw [len]
+      exact CertiFFI.Card.Entry.CallSafety.Table.mask_lt _ _ (by decide))).setWidth 64 =
+    hexDigit t x := by
+  have hi : (x &&& 15#64).toNat < t.length := by
+    rw [len]
+    exact CertiFFI.Card.Entry.CallSafety.Table.mask_lt _ _ (by decide)
+  simp only [hexDigit, List.getElem?_eq_getElem hi, Option.getD_some]
+```
+
+The optional lookup makes the model total on shorter lists. The generated lookup uses `t[i]` with a proof that `i < t.length`. The fallback is unreachable. A mask of 31 with a 16-element table fails the bound check even if the model uses a fallback.
+
+### Byte classification
+
+A byte already has a strict upper bound of 256. The model can express that bound with a dependent conditional. Here X0 supplies the low eight bits of the index.
+
+```lean
+abbrev U := BitVec 64
+abbrev U8 := BitVec 8
+layout Demo from image using AAPCS64
+
+def byteClass (t : List U8) (x : U8) : U :=
+  if h : x.toNat < t.length then t[x.toNat].setWidth 64 else 0
+
+certify Demo.classify (t : roTable U8 @ x1 fixed 256) (x : U8 @ x0)
+  returns x0 frame 0 keeps abi
+  models byteClass
+```
+
+The instructions must also establish the index bound. For example, masking X0 by 255 discards all untrusted upper bits. A full-register load index taken straight from X0 can exceed 255 even when the scalar declaration uses U8.
+
+### Reading from two regions
+
+For an aligned little-endian word in X0's input region and a byte table at X1, the first load supplies the index for the second. With source word `0x0102` and entry 2 equal to 7, the result is `0x0105`.
+
+```lean
+abbrev U := BitVec 64
+abbrev U8 := BitVec 8
+layout Demo from image using AAPCS64
+
+def combine (src : List U) (t : List U8) : U :=
+  let x := src[0]?.getD 0
+  x ^^^ (t[(x &&& 255#64).toNat]?.getD 0).setWidth 64
+
+certify Demo.combine (src : roTable U @ x0 fixed 1) (t : roTable U8 @ x1 fixed 256)
+  returns x0 frame 0 keeps abi
+  models combine
+```
+
+The concrete witness constructs both lists from one memory image. It checks each full range and applies the certificate to that initial state.
 
 ## Read-only arrays of records
 
@@ -501,6 +588,7 @@ The pass message names three conditions on the loaded code.
 - **Entry state.** No interrupt is pending and BTYPE = 0, as after a direct call. An indirect call with a different BTYPE is outside this guarantee.
 - **User mode with ordinary memory.** The processor is at EL0 with a well-formed address translation. The code is loaded at the ELF's link address with exactly the checked bytes, ends at or below 2^55, does not contain the return address and is not writable, including through tagged addresses. The return address is below 2^55.
 - **Arrays.** For a variable-length array the bound register holds the element count, or the end address with `endAt`. The pointer is aligned to the element size (the largest field size for records), even for an empty array. The array ends at or below 2^55. For an element-wise write, the source bound applies per element. An empty source has no such bound, but its alignment and the destination bound still apply. For an array with read permission, every declared element is readable, including elements after an early exit. For records every declared field must be readable and the low-address bound includes padding.
+- **Fixed tables.** Each list has the declared number of elements. Every element must be readable, the base aligned to the element width and the exclusive end at most 2^55. Overlapping tables must agree on the shared bytes.
 - **Written arrays.** Every declared element of the destination is writable, and holds the listed values under `rwArray`. Each source is readable, holds its listed values and is placed as its `disjoint` or `disjointOrSame` clause says. The pointers are aligned to the element size. For an overlapping add both arrays are initialized and four-byte aligned, and the model receives a source word that lies inside the destination as an index. Any overlap is allowed, forward or backward. For `fixed 4` the 16 bytes are initialized and four-byte aligned.
 - **Arithmetic and widths.** Addition on `BitVec w` wraps modulo 2^w. For example, a `BitVec 32` sum wraps modulo 2^32. The model sees only the low bits declared for each scalar input. The proof covers every possible value of the remaining upper bits. The result guarantee likewise covers the declared width.
 - **Libraries.** The CertiFFI, IsaWitness and OSWitness modules in this checkout are taken as built by Lake.
