@@ -18,6 +18,11 @@ class Gap:
     word: int
     reason: str
     kind: str = "unsupported form"
+    # Local observations only. No recurrence or reachability is assumed.
+    head: int | None = None
+    latch: int | None = None
+    # (word, base register, memory width in bytes, signed writeback, write)
+    accesses: tuple[tuple[int, int, int, int | None, bool], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -64,9 +69,15 @@ def _reduction(rows, head, latch):
     # The zero-trip and nonempty paths must enter their respective destinations
     # at equal cost, so no setup may be skipped between CBZ and the head.
     for i, row in enumerate(rows):
+        if row.tag in ("movz", "movn"):
+            _check(row.fields[1] < (2 << row.fields[0]), i, "reserved move-wide shift")
         if row.flow == "call":
             raise LoopGap(i, "child effects needed inside array path")
         if row.flow in ("branch", "jump") and i not in (head-1, latch):
+            if head <= i < latch:
+                raise LoopGap(i, "conditional body needs an early-exit or split-path invariant")
+            if i < head and row.tag == "cbz" and row.targets[0] == latch+1:
+                raise LoopGap(i, "zero-trip path skips setup and has a different entry cost")
             raise LoopGap(i, "additional entry, exit or conditional path")
     _check(head > 0 and rows[head-1].tag == "cbz", head,
            "missing immediate zero-trip guard or unequal entry costs")
@@ -96,7 +107,7 @@ def _reduction(rows, head, latch):
     loads = [i for i in body[:-1] if steps[i].access is not None]
     _check(len(loads) == 1, head, "need one scalar element load")
     load, = loads
-    cursor, size, lanes, displacement, wb = memory(rows[load])
+    cursor, size, lanes, displacement, _ = memory(rows[load])
     _check(len(lanes) == 1 and displacement == 0 and cursor < 31 and lanes[0] < 31,
            load, "need one element at the incoming cursor")
     element, = lanes
@@ -136,6 +147,29 @@ def _reduction(rows, head, latch):
                      size, loop.guard_source, _last(rows, guard, cursor), body, c.step, c.limit)
 
 
+def _gap(rows, head, latch, word, reason, kind="unsupported form"):
+    accesses = []
+    for i in range(head, latch):
+        try:
+            mem = memory(rows[i])
+        except ValueError:
+            continue
+        if mem:
+            reg, size, lanes, _, wb = mem
+            accesses.append((i, reg, size*len(lanes), wb, rows[i].tag.startswith("st")))
+    return Gap(word, reason, kind, head, latch, tuple(accesses))
+
+
+def _comparison_guard(rows, head):
+    # B.EQ on a full register compare is distinct from a length-zero test.
+    for i in range(1, head):
+        row = rows[i]
+        if (row.tag == "condBranch" and row.fields[1] == 0
+                and rows[i-1].tag == "subsShift" and rows[i-1].fields[-1] == 31):
+            return i
+    return None
+
+
 def recognize(rows):
     """Return one binding or explicit diagnostics, including absent backedges."""
     rows = tuple(rows)
@@ -143,12 +177,16 @@ def recognize(rows):
     if not edges:
         return (Gap(0, "no local backedge"),)
     if len(edges) != 1:
-        return tuple(Gap(latch, "multiple backedges need separate path contracts")
-                     for _, latch in edges)
+        return tuple(_gap(rows, head, latch, latch, "multiple backedges need separate path contracts")
+                     for head, latch in edges)
     head, latch = edges[0]
+    comparison = _comparison_guard(rows, head)
+    if comparison is not None:
+        return (_gap(rows, head, latch, comparison,
+                     "register equality guard needs an end or count relation"),)
     try:
         return (_reduction(rows, head, latch),)
     except LoopGap as error:
-        return (Gap(error.word, error.reason, error.kind),)
+        return (_gap(rows, head, latch, error.word, error.reason, error.kind),)
     except ValueError as error:
-        return (Gap(head, str(error)),)
+        return (_gap(rows, head, latch, head, str(error)),)
