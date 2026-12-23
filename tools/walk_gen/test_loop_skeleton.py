@@ -99,3 +99,19 @@ class SkeletonTest(unittest.TestCase):
         rows[4] = None
         with self.assertRaisesRegex(Unsupported, "missing decode"):
             discover(rows)
+
+    def test_exit_before_load_does_not_count_an_element(self):
+        ops = [("cbz", 1, 7, 4), ("movz", 1, 0, 1, 5), compare(5, 4),
+               ("condBranch", 4, 2), ("ldrPost", 1, 8, 2, 3),
+               ("addImm", 1, 5, 5, 1, 0), ("jump", -4), ("ret", 30)]
+        with self.assertRaisesRegex(Unsupported, "before the body|precedes"):
+            discover(listing(*ops))
+
+    def test_conditional_unit_cannot_initialize_counter(self):
+        ops = [("cbz", 1, 9, 4), ("movz", 1, 0, 0, 5),
+               ("subsImm", 1, 31, 5, 0, 0), ("csinc", 1, 31, 0, 31, 6),
+               ("addShift", 1, 0, 6, 0, 5, 5), ("ldrPost", 1, 8, 2, 8),
+               compare(5, 4), ("addImm", 1, 5, 5, 1, 0),
+               ("condBranch", -3, 3), ("ret", 30)]
+        with self.assertRaisesRegex(Unsupported, "conditional setup"):
+            discover(listing(*ops))

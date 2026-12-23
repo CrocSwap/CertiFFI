@@ -263,6 +263,10 @@ def _bound(rows, paths, exits, steps, fixed):
 def discover(rows, entry=0):
     """Infer a conditional scalar skeleton. No ABI, model or symbol inputs."""
     head, setup, paths, guards, exits = _region(rows, entry)
+    # A conditional unit is justified only on a positive iteration path.
+    # It cannot seed the count or participate in the bypass predicate.
+    _need(all(rows[i].tag != "csinc" for i in setup),
+          "conditional setup value needs an independent proof")
     initial, _ = _walk(rows, setup)
     walks = [_walk(rows, path) for path in paths]
     fixed, steps = set(), {}
@@ -276,6 +280,16 @@ def discover(rows, entry=0):
                 else:
                     fixed.add(r)
     test, done, cmp, r, bound, cond = _bound(rows, paths, exits, steps, fixed)
+    # A bottom test can describe completed elements only when all their
+    # accesses have already occurred. A header CBZ instead counts positive
+    # body entries and is visited once more on termination.
+    if test == head:
+        _need(rows[test].tag == "cbz" and bound is None and test == guards[0][0],
+              "unsupported test before the body")
+    else:
+        for path, (_, accesses) in zip(paths, walks):
+            _need(all(path.index(i) < path.index(test) for i, *_ in accesses),
+                  "termination test precedes a body access")
     cursors = {}
     for _, accesses in walks:
         for i, rn, idx, size, write, (d, terms) in accesses:
