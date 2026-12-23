@@ -73,7 +73,9 @@ class LoaderTests(unittest.TestCase):
         near = (4, 0x1000, base+0x1000, 16, 16, 0x1000)
         with self.assertRaisesRegex(ValueError, "permissions.*16384-byte"):
             self.load(image(second=near))
-        apart = (4, 0x1000, base+0x11000, 16, 16, 0x1000)
+        # Move the same segment one 64 KiB page away, preserving its page offset.
+        flags, offset, va, filesz, memsz, align = near
+        apart = (flags, offset, va + 64 * 1024, filesz, memsz, align)
         self.assertEqual(self.load(image(second=apart)), (ADD1, RET))
 
 
