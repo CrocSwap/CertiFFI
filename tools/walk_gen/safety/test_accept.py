@@ -111,15 +111,19 @@ class AcceptTests(unittest.TestCase):
         return subprocess.run(["lean", "-j1", *args], env=self.env, cwd=ROOT, text=True,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
-    def read(self, text, attempt=1):
+    def readings(self, text, attempt=1):
+        """The models of all certify lines, in file order."""
         file = self.dir / "read.lean"
         source = author(text, self.NS, attempt)[0]
         file.write_text(source)
         reading = decision(self.lean("--run", str(ACCEPT), "syntax", str(file), str(offset(source, text)),
                                      READERS.get(form(text), CERTIFY)).stdout)
         check_reading(text, reading)
-        self.assertEqual(len(reading["models"]), 1)
-        return reading["models"][0]
+        return reading["models"]
+
+    def read(self, text, attempt=1):
+        model, = self.readings(text, attempt)
+        return model
 
     def compile(self, module, text, *flags):
         file = self.dir / self.NS / (module.replace(".", "/") + ".lean")
@@ -270,8 +274,9 @@ end {kind}Case
             text = block if "layout" in block else HEAD + block
             with self.subTest(text.split("certify ")[1].split(" ")[0]):
                 attempt = 2 if re.search(r"models \w+ by", text) else 1
-                model = re.search(r"models (\w+)", text)[1]
-                self.assertEqual(self.read(text, attempt), model)
+                models = re.findall(r"models (\w+)", text)
+                self.assertEqual(len(models), len(re.findall(r"(?m)^certify ", text)))
+                self.assertEqual(self.readings(text, attempt), models)
         named = (HEAD + "namespace Mine\n/-- Doc. -/\nnoncomputable def f (x : U) := x + 1\n"
                  "theorem same (x : U) : f x = x + 1 := by\n  unfold f; rfl\nend Mine\n")
         self.assertEqual(self.read(named + cert("Mine.f")), "Mine.f")
