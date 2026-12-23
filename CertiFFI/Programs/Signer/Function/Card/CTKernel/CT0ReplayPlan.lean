@@ -27,7 +27,29 @@ theorem Replayable.ofWord {op : Listing.Op} {d : Nat}
     (nr : CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord op.encode = true)
     (route : ∀ {E : Env} {P : VA → Prop} {p : RunStep}, Retired E P p op d →
       BranchWord op.encode ∨ SiteProof P p op.encode) : Replayable op d :=
-  fun r => ⟨r.plain, nr, route r⟩
+  fun r => ⟨r.plain, .inl nr, route r⟩
+
+/-- The hint form lists the user system call. HINT #0 never makes it. -/
+def nopLimits : CertiFFI.Card.Interrupt.Limits :=
+  ⟨decoderReads,[.branchTargetException,.userSys],[]⟩
+
+open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Replay IsaWitness.Forms.Impl.Forms in
+theorem nopReplayable {d : Nat} : Replayable .nop d := by
+  intro E P p r
+  refine ⟨r.plain,.inr rfl,.inr ?_⟩
+  intro m a rel stop R ok h _
+  apply Site.atInput _ h.kit a
+  have st : Static nopLimits System.Hint.data := Limits.ofTest (by decide +kernel)
+  refine ⟨_,System.Hint.data,nopLimits,⟨0#4,0#3,by decide +kernel⟩,rfl,st,h.reads,rfl,
+    by decide +kernel,by decide +kernel,?_⟩
+  intro c hc
+  have kit := h.kit.restrict (S := System.Hint.data.reads) fun l hl => h.reads (st.reads l hl)
+  refine Ready.single kit h.bt (see := System.Hint.form.seeIndex) (ks := [4018]) ?_ Direct.done.ready
+  rcases List.mem_cons.1 hc with rfl | hc
+  · exact ⟨false,rfl⟩
+  rcases List.mem_cons.1 hc with rfl | hc
+  · exact ⟨true,rfl⟩
+  cases hc
 
 def Prefix (l : Listing.Text) (n : Nat) (align : Nat → Nat := fun _ => 8) :=
   ∀ k < n, Replayable (l.op k) (align k)
@@ -56,18 +78,25 @@ open Lean Meta Elab Tactic
 elab "replay_row" : tactic => withMainContext do
   let_expr Replayable op _ := (← getMainTarget) | throwError "expected Replayable"
   let tag := (← withTransparency .all (whnf op)).getAppFn.constName?.getD .anonymous
+  if tag == ``Listing.Op.nop then
+    evalTactic (← `(tactic| exact nopReplayable))
+    return
   evalTactic (← `(tactic| refine Replayable.ofWord (by decide +kernel) ?_))
   match tag with
-  | ``Listing.Op.csinc | ``Listing.Op.csel | ``Listing.Op.csinv =>
-    let sel := tag == ``Listing.Op.csel
-    let inv := tag == ``Listing.Op.csinv
-    let root := if sel then ``Csel.data else if inv then ``Csinv.data else ``Csinc.data
+  | ``Listing.Op.csinc | ``Listing.Op.csel | ``Listing.Op.csinv | ``Listing.Op.csneg
+  | ``Listing.Op.ccmpReg | ``Listing.Op.ccmpImm | ``Listing.Op.ccmnImm =>
+    let (root,operation) ← match tag with
+      | ``Listing.Op.csel => pure (``Csel.data,← `(term| .select false false))
+      | ``Listing.Op.csinc => pure (``Csinc.data,← `(term| .select true false))
+      | ``Listing.Op.csinv => pure (``Csinv.data,← `(term| .select false true))
+      | ``Listing.Op.csneg => pure (``Csneg.data,← `(term| .select true true))
+      | ``Listing.Op.ccmpReg => pure (``CcmpReg.data,← `(term| .compareReg true))
+      | ``Listing.Op.ccmpImm => pure (``CcmpImm.data,← `(term| .compareImm true))
+      | _ => pure (``CcmnImm.data,← `(term| .compareImm false))
     let data := mkIdent root
     let ty := mkIdent (root.getPrefix.str "Fields")
     let form := mkIdent (root.getPrefix.str "form")
     let operands := mkIdent (root.getPrefix.str "operands")
-    let inc ← if sel || inv then `(term| false) else `(term| true)
-    let invert ← if inv then `(term| true) else `(term| false)
     let x ← PrettyPrinter.delab (← withTransparency .all (whnf op)).appArg!
     evalTactic (← `(tactic| (
       intro E P p _
@@ -79,7 +108,7 @@ elab "replay_row" : tactic => withMainContext do
       intro c hc
       have kit := h.kit.restrict (S := ($data).reads) fun l hl => h.reads (st.reads l hl)
       refine ReadyAt.single kit h.bt (see := ($form).seeIndex) (ks := [])
-        (q := execProg (.select $inc $invert) ($operands $x)) ?_ ?_
+        (q := execProg $operation ($operands $x)) ?_ ?_
       · cases hc with
         | head => exact ⟨false,rfl⟩
         | tail _ rest =>
@@ -91,6 +120,9 @@ elab "replay_row" : tactic => withMainContext do
       all_goals apply ReadyAt.idleSample kit
       all_goals first | decide +kernel | exact idle)))
   | ``Listing.Op.cbz => evalTactic (← `(tactic| exact fun _ => .inl (.compare (by decide +kernel))))
+  | ``Listing.Op.cbnz => evalTactic (← `(tactic| exact fun _ => .inl (.compareNonzero (by decide +kernel))))
+  | ``Listing.Op.tbz => evalTactic (← `(tactic| exact fun _ => .inl (.bitZero (by decide +kernel))))
+  | ``Listing.Op.tbnz => evalTactic (← `(tactic| exact fun _ => .inl (.bitNonzero (by decide +kernel))))
   | ``Listing.Op.jump => evalTactic (← `(tactic| exact fun _ => .inl (.jump (by decide +kernel))))
   | ``Listing.Op.bl => evalTactic (← `(tactic| exact fun _ => .inl (.link (by decide +kernel))))
   | ``Listing.Op.ret => evalTactic (← `(tactic| exact fun _ => .inl (.ret (by decide +kernel))))

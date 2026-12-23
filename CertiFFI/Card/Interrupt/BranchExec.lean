@@ -69,6 +69,20 @@ theorem ReadyAt.compare (x : CBZ.Fields) :
     exact fun _ => ReadyAt.taken kit calls ref act brbe
   · exact ReadyAt.notTaken kit calls ref act
 
+theorem ReadyAt.compareNonzero (x : CBNZ.Fields) :
+    ReadyAt Rel Stop R am ar mem r (CBNZ.exec.prog x) := by
+  apply ReadyAt.test kit
+  · apply ReadyAt.peek kit
+    exact fun _ => ReadyAt.taken kit calls ref act brbe
+  · exact ReadyAt.notTaken kit calls ref act
+
+theorem ReadyAt.bitTest (value b5 : BitVec 1) (b40 rt : BitVec 5) (imm : BitVec 14) :
+    ReadyAt Rel Stop R am ar mem r (BitTest.program value b5 b40 rt imm) := by
+  apply ReadyAt.test kit
+  · apply ReadyAt.peek kit
+    exact fun _ => ReadyAt.taken kit calls ref act brbe
+  · exact ReadyAt.notTaken kit calls ref act
+
 theorem ReadyAt.cond (x : BCond.Fields) :
     ReadyAt Rel Stop R am ar mem r (BCond.exec.prog x) := by
   unfold BCond.exec

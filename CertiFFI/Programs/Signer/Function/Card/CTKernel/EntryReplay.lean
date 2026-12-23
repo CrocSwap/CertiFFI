@@ -44,7 +44,7 @@ theorem entryForms_of_sites (core : OnCore s) (dis : CtSignDisjoint L a)
     (sites : ∀ xs ks os t, PathOf (cycleEdge r.main) k s xs ks os k t →
       (∀ p ∈ xs, Within E p) → ∀ p ∈ xs, cycleEdge r.main k p .user k →
       ∀ word, Cursor E.code p.pre p.pre.regs._PC word →
-      CardNoRetry.NonRaiserWord word = true ∧ word.extractLsb' 12 20 ≠ 0xD69F0#20 ∧
+      CertiFFI.Card.Entry.NoRetryWord word ∧ word.extractLsb' 12 20 ≠ 0xD69F0#20 ∧
         FullResidue s (ctFullScope L a) p word) :
     EntryForms r L a E k s := by
   intro xs ks os t path each p hp edge

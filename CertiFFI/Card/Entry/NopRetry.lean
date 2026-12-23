@@ -2,6 +2,9 @@
 module
 public import CertiFFI.Card.Entry.Site
 public import CertiFFI.Card.Walk.Listing
+public import CertiFFI.Card.Walk.Inverted
+import CertiFFI.Card.Interrupt.DecoderReady
+import CertiFFI.Card.Rules.Release.Export.SvebRegForm
 import CertiFFI.Card.Rules.Release.Export.Nop
 
 /-! HINT #0 cannot finish a visit through a targetless SEE retry. -/
@@ -53,6 +56,57 @@ theorem nopNoRetry {s : State} {code : Text}
     exact bt)
   rw [run] at err
   cases err
+
+attribute [local instance] SveV1Closed.missingSysValid
+
+open Sail ArmFull ArmFull.Functions in
+/-- HINT #0 decodes successfully at every input reached from a ready state
+with BTYPE zero. Other encodings of the form are not covered. -/
+theorem nopDecodes {s : State} {pc : BitVec 64} (r : Ready s pc Listing.Op.nop.encode)
+    (bt : s.regs.PSTATE.BTYPE = 0#2) :
+    ∀ f a drawn, ReachExec (seeReset s) f a drawn Listing.Op.nop.encode →
+      ∃ b, (__DecodeA64 (real := Rat) a.regs._PC.toNat Listing.Op.nop.encode : SailM Unit) a =
+        .ok () b := by
+  intro f a drawn reach
+  obtain ⟨_,_,_,start⟩ := r.start
+  have ready := CertiFFI.Card.Interrupt.decoderReady (reachFetchHyp start.H) reach
+    System.Hint.form (by decide +kernel) (by decide +kernel)
+  have valid := (IsaWitness.Forms.Export.Inventory.fullInstance SveV1Closed.I0 SveV1Closed.hI0).valid
+    System.Hint.form System.Hint.data rfl
+  obtain ⟨c,hc,ctx⟩ := valid.covers a ready
+  have step := valid.step
+  simp only [FormData.Step,show System.Hint.data.lawful = false from rfl,
+    Bool.false_eq_true,↓reduceIte] at step
+  have shape : BtiShape System.Hint.form.seeIndex [4018] .done
+      (c.prog Rat (⟨0#4,0#3,by decide +kernel⟩ : System.Hint.Fields)) := by
+    rcases List.mem_cons.1 hc with rfl | hc
+    · exact ⟨false,rfl⟩
+    rcases List.mem_cons.1 hc with rfl | hc
+    · exact ⟨true,rfl⟩
+    cases hc
+  have off := site_bti IsaWitness.Export.S4.s4_fetchInstr System.Hint.form.seeIndex start.H reach bt
+  obtain ⟨b,run,_⟩ := btiShape_run _ _ _ _ shape a (fun q h => by
+    unfold btiFault at off ⊢
+    rw [h]
+    exact off)
+  exact ⟨b,(step c hc Rat _ _ a ready ctx).trans run⟩
+
+/-- The form-wide no-retry check, or exactly HINT #0. -/
+def NoRetryWord (w : BitVec 32) : Prop :=
+  CardNoRetry.NonRaiserWord w = true ∨ w = Listing.Op.nop.encode
+
+open Sail ArmFull ArmFull.Functions OSWitness.Machine in
+/-- Both kinds of word give the same end of the reference decode. -/
+theorem NoRetryWord.ended {s t : State} {pc : BitVec 64} {w : BitVec 32} (nr : NoRetryWord w)
+    (r : Ready s pc w) (bt : s.regs.PSTATE.BTYPE = 0#2)
+    (cycle : SailCycleV42 Rat s t) (el : t.regs.PSTATE.EL = 0#2) :
+    ∃ a b, ∃ d : DecodedForm fullInventory, Decoded s t w a b d ∧
+      ((__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a = .ok () b →
+        (∀ l : Loc, (∀ y ∈ IsaWitness.Std.Cycle.InstrFrame.endFp, y.overlaps l = false) →
+          Agree [l] b.regs t.regs) ∧ BttNotReset b.regs) := by
+  rcases nr with nr | rfl
+  · exact r.ended nr cycle el
+  · exact r.endedOfSuccess (nopDecodes r bt) cycle el
 
 end CertiFFI.Card.Entry
 end

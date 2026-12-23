@@ -92,6 +92,36 @@ private theorem compare {w : BitVec 32}
   intro small
   exact ReadyAt.compare small h.calls (.see _) (.see _) h.brbe x
 
+private theorem compareNonzero {w : BitVec 32}
+    (enc : CBNZ.encode (⟨w.extractLsb' 31 1,w.extractLsb' 5 19,w.extractLsb' 0 5⟩) = w) :
+    SiteAt Rat Rel Stop R @okCall m a w := by
+  let x : CBNZ.Fields := ⟨w.extractLsb' 31 1,w.extractLsb' 5 19,w.extractLsb' 0 5⟩
+  conv => rhs; rw [← enc]
+  refine h.via CBNZ.data CBNZ.exec x (ks := []) rfl
+    (Limits.ofTest (by decide +kernel)) (by decide +kernel) (by decide +kernel) rfl ?_
+  intro small
+  exact ReadyAt.compareNonzero small h.calls (.see _) (.see _) h.brbe x
+
+private theorem bitZero {w : BitVec 32}
+    (enc : TBZ.encode (⟨w.extractLsb' 31 1,w.extractLsb' 19 5,w.extractLsb' 5 14,w.extractLsb' 0 5⟩) = w) :
+    SiteAt Rat Rel Stop R @okCall m a w := by
+  let x : TBZ.Fields := ⟨w.extractLsb' 31 1,w.extractLsb' 19 5,w.extractLsb' 5 14,w.extractLsb' 0 5⟩
+  conv => rhs; rw [← enc]
+  refine h.via TBZ.data TBZ.exec x (ks := []) rfl
+    (Limits.ofTest (by decide +kernel)) (by decide +kernel) (by decide +kernel) rfl ?_
+  intro small
+  exact ReadyAt.bitTest small h.calls (.see _) (.see _) h.brbe _ _ _ _ _
+
+private theorem bitNonzero {w : BitVec 32}
+    (enc : TBNZ.encode (⟨w.extractLsb' 31 1,w.extractLsb' 19 5,w.extractLsb' 5 14,w.extractLsb' 0 5⟩) = w) :
+    SiteAt Rat Rel Stop R @okCall m a w := by
+  let x : TBNZ.Fields := ⟨w.extractLsb' 31 1,w.extractLsb' 19 5,w.extractLsb' 5 14,w.extractLsb' 0 5⟩
+  conv => rhs; rw [← enc]
+  refine h.via TBNZ.data TBNZ.exec x (ks := []) rfl
+    (Limits.ofTest (by decide +kernel)) (by decide +kernel) (by decide +kernel) rfl ?_
+  intro small
+  exact ReadyAt.bitTest small h.calls (.see _) (.see _) h.brbe _ _ _ _ _
+
 private theorem cond {w : BitVec 32}
     (enc : BCond.encode (⟨w.extractLsb' 5 19,w.extractLsb' 0 4⟩) = w) :
     SiteAt Rat Rel Stop R @okCall m a w := by
@@ -109,6 +139,9 @@ theorem site {w : BitVec 32} (row : BranchWord w) : SiteAt Rat Rel Stop R @okCal
   | link enc => exact h.link enc
   | ret enc => exact h.ret enc
   | compare enc => exact h.compare enc
+  | compareNonzero enc => exact h.compareNonzero enc
+  | bitZero enc => exact h.bitZero enc
+  | bitNonzero enc => exact h.bitNonzero enc
   | cond enc => exact h.cond enc
 
 end BranchInputs
