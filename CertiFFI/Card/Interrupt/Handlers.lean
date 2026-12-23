@@ -119,7 +119,9 @@ theorem CallPair.calls (h : CallPair P k p l s m b c d) (see : Int) (op : MemOp)
       rw [sp.scalarAligned size] at abort
       exact liftFault i (Fault.first abort)
   | load4 sp clean =>
-    exact h.unaligned sp clean _ (fun f => f.word sp) tc dr da
+    exact h.unaligned sp clean _ (fun f => f.single (.inl rfl) sp) tc dr da
+  | load8 sp clean =>
+    exact h.unaligned sp clean _ (fun f => f.single (.inr rfl) sp) tc dr da
   | @loadPairAny va _ sp clean =>
     by_cases eq : va.toNat % 8 = 0
     · exact h.loadPair (.inr rfl) ⟨sp.low,eq,sp.covers⟩ clean tc dr da

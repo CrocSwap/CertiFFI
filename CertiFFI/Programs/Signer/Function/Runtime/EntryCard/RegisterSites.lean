@@ -29,16 +29,33 @@ private def operands (w : Nat) : TacticM (Name × List (Nat × Nat) × Bool) := 
   | 0x3a000000 => return (`AddSubCarry.Adcs,carry,false)
   | 0x5a000000 => return (`AddSubCarry.Sbc,carry,false)
   | 0x7a000000 => return (`AddSubCarry.Sbcs,carry,false)
+  | 0x1ac02000 => return (`VariableShift.Lslv,carry,false)
   | 0x1ac02400 => return (`VariableShift.Lsrv,carry,false)
+  | 0x1ac02800 => return (`VariableShift.Asrv,carry,false)
+  | 0x1ac02c00 => return (`VariableShift.Rorv,carry,false)
   | _ => pure ()
   if w &&& 0x7fe08000 == 0x1b000000 then
     return (`Multiply.Madd,[(31,1),(16,5),(10,5),(5,5),(0,5)],false)
+  if w &&& 0x7fe08000 == 0x1b008000 then
+    return (`Multiply.Msub,[(31,1),(16,5),(10,5),(5,5),(0,5)],false)
+  if w &&& 0xffe08000 == 0x9ba00000 then
+    return (`Multiply.Umaddl,[(16,5),(10,5),(5,5),(0,5)],false)
+  if w &&& 0xffe08000 == 0x9b200000 then
+    return (`Multiply.Smaddl,[(16,5),(10,5),(5,5),(0,5)],false)
   if w &&& 0xffe0fc00 == 0x9bc07c00 then
     return (`Multiply.Umulh,[(16,5),(5,5),(0,5)],false)
   if w &&& 0x7fa00000 == 0x13800000 then
     return (`Extract.Extr,[(31,1),(22,1),(16,5),(10,6),(5,5),(0,5)],false)
+  if w &&& 0x7ffffc00 == 0x5ac00000 then
+    return (`Reversal.Rbit,[(31,1),(5,5),(0,5)],false)
   if w &&& 0x7ffff800 == 0x5ac00800 then
     return (`Reversal.Rev,[(31,1),(10,1),(5,5),(0,5)],false)
+  let extend := [(31,1),(16,5),(13,3),(10,3),(5,5),(0,5)]
+  match w &&& 0x7fe00000 with
+  | 0x0b200000 => return (`AddSubExtend.Add,extend,false)
+  | 0x2b200000 => return (`AddSubExtend.Adds,extend,false)
+  | 0x6b200000 => return (`AddSubExtend.Subs,extend,false)
+  | _ => pure ()
   match w &&& 0x7f800000 with
   | 0x11000000 => return (`AddSubImm.Add,imm,false)
   | 0x31000000 => return (`AddSubImm.Adds,imm,false)
@@ -57,6 +74,8 @@ private def operands (w : Nat) : TacticM (Name × List (Nat × Nat) × Bool) := 
   | _ =>
     if w &&& 0x9f000000 == 0x90000000 then
       return (`AddressRelative.Adrp,[(29,2),(5,19),(0,5)],false)
+    if w &&& 0x9f000000 == 0x10000000 then
+      return (`AddressRelative.Adr,[(29,2),(5,19),(0,5)],false)
     let name ← match w &&& 0x7f200000 with
       | 0x0b000000 => pure `AddSubShift.Add
       | 0x2b000000 => pure `AddSubShift.Adds
@@ -65,6 +84,7 @@ private def operands (w : Nat) : TacticM (Name × List (Nat × Nat) × Bool) := 
       | 0x0a000000 => pure `LogicalShift.And
       | 0x6a000000 => pure `LogicalShift.Ands
       | 0x0a200000 => pure `LogicalShift.Bic
+      | 0x6a200000 => pure `LogicalShift.Bics
       | 0x4a000000 => pure `LogicalShift.Eor
       | 0x2a000000 => pure `LogicalShift.Orr
       | 0x2a200000 => pure `LogicalShift.Orn
@@ -94,6 +114,15 @@ elab "register_site " kit:ident ", " sub:ident ", " bt:ident : tactic => withMai
           IsaWitness.Forms.Impl.Forms.LogicalImm.execProg]
         split
         · exact Ready.fault
+        split
+        · exact Ready.fault
+        apply Direct.ready))
+    else if name.getPrefix == `AddSubExtend then
+      -- The encoded shift is checked before the first register is read.
+      `(tactic| (
+        apply Ready.atCases small $bt _ hc (x := $x)
+        simp only [IsaWitness.Forms.Impl.Forms.AddSubExtend.execSpec,
+          IsaWitness.Forms.Impl.Forms.AddSubExtend.execProg]
         split
         · exact Ready.fault
         apply Direct.ready))

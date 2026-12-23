@@ -143,9 +143,9 @@ theorem followTail (kit : Kit Rel Stop R replayWrites okCall)
     rw [step]
     exact ih _ (rk _) (fk _) r a r' trivial rel h
 
-theorem gpr (kit : Kit Rel Stop R replayWrites okCall) (calls : GprCalls Rel Stop rm am rr ar op @allow)
+theorem gpr (kit : Kit Rel Stop shortReads replayWrites okCall) (calls : GprCalls Rel Stop rm am rr ar op @allow)
     {tc : Bool} {k : AccessDescriptor → Prog} (shape : DescriptorBody (fun x => x = rr) @allow AccessTail k)
-    (rd : (accGPRProg op false false tc k).Reads R)
+    (rd : ∀ D, (k D).Reads shortReads)
     (fr : (accGPRProg op false false tc k).FramesOK)
     (wr : (accGPRProg op false false tc k).Writes accessWrites)
     (safe : (accGPRProg op false false tc k).DrawsSafe) :
@@ -162,19 +162,18 @@ theorem gpr (kit : Kit Rel Stop R replayWrites okCall) (calls : GprCalls Rel Sto
   obtain ⟨v,hv⟩ := pureDraw l s
   obtain ⟨w,hw⟩ := pureDraw la b
   rw [bindEq hv] at run
-  cases rd with | choose rd =>
   cases fr with | choose fr =>
   cases wr with | choose wr =>
-  cases rd w with | skip agree rd =>
   cases fr w with | skip fr =>
   cases wr w with | skip wr =>
-  cases rd with | peek _ rd =>
   cases fr with | peek fr =>
   cases wr with | peek wr =>
   obtain ⟨_,x,sk,run⟩ := bindOk (x := skipSites (accSites s.regs))
     (f := fun _ => (Prog.peek (accGPR0 op false false tc v) k).run) run
-  obtain ⟨y,skA,rel2⟩ := skips kit _ s b x rel1 sk
-  rw [agree _ _ (kit.agree _ _ rel1)] at skA
+  -- The MPAM setting selects the skipped sites, so each side skips its own list.
+  obtain ⟨y,skA⟩ := skipRun (accSites b.regs) b
+  have rel2 := kit.counters s b x y rel1 (skipRegs _ sk) (skipMemory _ sk)
+    (skipRegs _ skA) (skipMemory _ skA)
   have gx : x.regs = rr := by rw [skipRegs _ sk,occRegs occ]; exact good
   have actual : (accGPRProg op false false tc k).run a =
       (k (accGPR0 op false false tc w y.regs)).run y := by
@@ -203,31 +202,29 @@ theorem FromInputs.bump (kit : Kit Rel Stop R W okCall) {site : Nat} {p : Prog}
   rw [step,← occMemory eqa]
   exact h s a1 t ((occRegs eq).trans g) (inp.occ eq eqa) rel1 run
 
-theorem fitsAccess (kit : Kit Rel Stop R replayWrites okCall) (calls : GprCalls Rel Stop rm am rr ar op @allow)
+theorem fitsAccess (kit : Kit Rel Stop shortReads replayWrites okCall) (calls : GprCalls Rel Stop rm am rr ar op @allow)
     {p : Prog} (shape : AccessProgram (fun x => x = rr) @allow op p) :
-    p.Reads R → p.FramesOK → p.Writes accessWrites → p.DrawsSafe →
+    p.FramesOK → p.Writes accessWrites → p.DrawsSafe →
     FromInputs Rel Stop rm am rr ar p := by
   induction shape with
   | bump _ ih =>
-    intro rd fr wr safe
-    cases rd with | bump rd =>
+    intro fr wr safe
     cases fr with | bump fr =>
     cases wr with | bump wr =>
-    exact FromInputs.bump kit (ih rd fr wr safe)
-  | @peek α f k _ ih =>
-    intro rd fr wr safe
-    cases rd with | peek hf rd =>
+    exact FromInputs.bump kit (ih fr wr safe)
+  | @peek α f k same _ ih =>
+    intro fr wr safe
     cases fr with | peek fr =>
     cases wr with | peek wr =>
     intro r a t g inp rel run
     have step : (Prog.peek f k).run a = (k (f r.regs)).run a := by
       change (k (f a.regs)).run a = _
-      rw [hf _ _ (kit.agree r a rel)]
+      rw [same _ _ (kit.agree r a rel)]
     unfold Ends
     rw [step]
-    exact ih r.regs g (rd _) (fr _) (wr _) (safe _) r a t g inp rel run
-  | descriptor shape =>
-    intro rd fr wr safe
+    exact ih r.regs g (fr _) (wr _) (safe _) r a t g inp rel run
+  | descriptor shape rd =>
+    intro fr wr safe
     exact gpr kit calls shape rd fr wr safe
 
 end CertiFFI.Card.Interrupt.Replay

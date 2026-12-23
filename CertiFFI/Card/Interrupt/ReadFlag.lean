@@ -51,13 +51,14 @@ theorem loadLanesAt (cfg : cfgAt s v = some c) (qty : inQuantity16 v n) (width :
 
 variable [IsaWitness.ModelIface.Arch.UserEntryFlags.Facts]
 
-theorem CallFacts.load4 (h : CallFacts P s c) (sp : SpanAt P v 4 al)
-    (q : inQuantity16 v 4) (tc : Bool) (D : ArmFull.AccessDescriptor) :
-    Profile s v 4 (accGPR0 .MemOp_LOAD false false tc D s.regs) c ∧
-      RamRead s c (accGPR0 .MemOp_LOAD false false tc D s.regs) v 4 := by
-  have cfg := h.cfg v (sp.lowBase (by decide))
-  exact ⟨profile h.controls cfg (h.walk v (sp.lowBase (by decide))) (by decide) q _ tc D,
-    loadLanesAt cfg q (by decide) (by decide) (accGPR0_gpr _ false tc D s.regs)
+/-- A single load of 4 or 8 bytes inside one 16-byte quantity, at any alignment. -/
+theorem CallFacts.loadInside (h : CallFacts P s c) (w : n = 4 ∨ n = 8) (sp : SpanAt P v n al)
+    (q : inQuantity16 v n) (tc : Bool) (D : ArmFull.AccessDescriptor) :
+    Profile s v n (accGPR0 .MemOp_LOAD false false tc D s.regs) c ∧
+      RamRead s c (accGPR0 .MemOp_LOAD false false tc D s.regs) v n := by
+  have cfg := h.cfg v (sp.lowBase (by omega))
+  exact ⟨profile h.controls cfg (h.walk v (sp.lowBase (by omega))) (by omega) q _ tc D,
+    loadLanesAt cfg q (by omega) (by omega) (accGPR0_gpr _ false tc D s.regs)
       (accGPR0_load false tc D s.regs) (h.reads sp) _⟩
 
 end CertiFFI.Card.Interrupt

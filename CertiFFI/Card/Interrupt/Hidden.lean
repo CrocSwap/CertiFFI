@@ -19,7 +19,7 @@ set_option maxRecDepth 20000
 def SplitReads (reads : List Loc) : Prop :=
   ∀ l ∈ reads, l ∈ updatedReads ∨ ∀ w ∈ reachFp, w.overlaps l = false
 
-theorem loadStoreSplit : SplitReads LdstKit.ldstReads := by
+theorem loadStoreSplit : SplitReads shortReads := by
   unfold SplitReads
   decide +kernel
 

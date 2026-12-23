@@ -28,7 +28,7 @@ open IsaWitness.Forms.Impl.EodCases (eodW)
 theorem accessSingle {real : Type} [Sail.SailReal real] {r a₀ : State}
     {f : IsaWitness.Std.Form} (d : FormData f) (x : d.Fields) (lim : Limits)
     (data : Export.data f = some d) (st : Static lim d)
-    (sub : lim.reads ⊆ R) (floor : f.seeFloor = none) (pos : 0 < f.seeIndex)
+    (sub : shortReads ⊆ R) (floor : f.seeFloor = none) (pos : 0 < f.seeIndex)
     (kit : Kit Rel Stop R replayWrites @okCall) (bt : r.regs.PSTATE.BTYPE = 0#2)
     (wr : ∀ l ∈ d.writes, l ∈ accessWrites)
     {ks : List Nat} {q : Prog}
@@ -39,10 +39,10 @@ theorem accessSingle {real : Type} [Sail.SailReal real] {r a₀ : State}
     (late : LateCalls (fun s => s = Register.SEE.set f.seeIndex r.regs) r.mem op @allow)
     (shape : AccessProgram (fun s => s = Register.SEE.set f.seeIndex r.regs) @allow op q) :
     SiteAt real Rel Stop R @okCall r a₀ (d.encode x) := by
-  refine ⟨f,d,lim,x,data,st,sub,rfl,floor,pos,?_⟩
+  refine ⟨f,d,lim,x,data,st,rfl,floor,pos,?_⟩
   intro c hc
-  have small := kit.restrict (S := d.reads) fun l hl => sub (st.reads l hl)
-  apply ReadyAt.single small bt (eq c hc)
+  have small := kit.restrict (S := shortReads) fun _ hl => sub hl
+  refine ReadyAt.single small bt (eq c hc) ?_ fun _ hl => shortBti hl
   have w : q.Writes accessWrites := by
     have v := I0.valid f d (by rw [hI0]; exact data)
     have bound := IsaWitness.ModelIface.Core.Export.CardProg.writes_mono wr (v.writes_ok c hc real x)
@@ -53,12 +53,12 @@ theorem accessSingle {real : Type} [Sail.SailReal real] {r a₀ : State}
       cases b
       · exact h
       · cases h with | test _ tail => exact tail
-  exact ⟨(fun rd fr safe => fitsAccess small calls shape rd fr w safe),lateAccess late shape⟩
+  exact ⟨(fun _ fr safe => fitsAccess small calls shape fr w safe),lateAccess late shape⟩
 
 theorem accessSite {real : Type} [Sail.SailReal real] {r a₀ : State}
     {f : IsaWitness.Std.Form} (d : FormData f) (x : d.Fields) (lim : Limits)
     (data : Export.data f = some d) (st : Static lim d)
-    (sub : lim.reads ⊆ R) (floor : f.seeFloor = none) (pos : 0 < f.seeIndex)
+    (sub : shortReads ⊆ R) (floor : f.seeFloor = none) (pos : 0 < f.seeIndex)
     (kit : Kit Rel Stop R replayWrites @okCall) (bt : r.regs.PSTATE.BTYPE = 0#2)
     (wr : ∀ l ∈ d.writes, l ∈ accessWrites)
     {ks : List Nat} {E : IsaWitness.Forms.Impl.BtiStep.ExecSpec d.Fields}

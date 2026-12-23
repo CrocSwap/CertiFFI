@@ -108,11 +108,11 @@ theorem lateAccess {r : Regs} {p : Prog}
     intro safe s t g same run
     rw [IsaWitness.Std.Prog.run_bump] at run
     exact ih safe (bumpState site s) _ g same run
-  | peek _ ih =>
+  | peek _ _ ih =>
     intro safe s t g same run
     rw [IsaWitness.Std.Prog.run_peek] at run
     exact ih s.regs g (safe _) _ _ g same run
-  | @descriptor tc k body =>
+  | @descriptor tc k body _ =>
     intro safe s t g same run
     let u := Undef.model ModelGen.AccessDescriptor
     have pureDraw : u.Pure := safe.1
