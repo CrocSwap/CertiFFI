@@ -6,12 +6,12 @@ from . import table_spec, table_witnesses
 from .test_witnesses import symbol
 
 
-def render(header, pc=4096, *, byte_bases=frozenset()):
+def render(header, pc=4096):
     source = f"""layout Unit from image using AAPCS64
 certify Unit.lookup {header} frame 0 keeps abi models f"""
     layout, roles = table_spec.interfaces(source)
     return table_witnesses.emit(symbol("lookup", pc), roles["lookup"], "Example", layout,
-                                author_namespace="Author", byte_bases=byte_bases)
+                                author_namespace="Author")
 
 
 class TableWitnessTests(unittest.TestCase):
@@ -32,14 +32,6 @@ class TableWitnessTests(unittest.TestCase):
         self.assertIn("start xs0 xs1 loadedHere", text)
         self.assertIn("Done start (model xs0 xs1) dst", text)
         self.assertIn("imageEnv page sites stopPC", text)
-
-    def test_crossing_read_preserves_page_origin(self):
-        text = render("(s : roTable U @ x0 fixed 1) (t : roTable U8 @ x1 fixed 256) returns x0",
-                      byte_bases={0})
-        self.assertIn("tableValues page 8207 8 1", text)
-        self.assertIn("tableValues page 8216 1 256", text)
-        self.assertIn("fun j => 8192 + 4096 * j)) 8192", text)
-        self.assertIn("if 8192 ≤ i ∧ i < 12288", text)
 
     def test_alignment_and_full_pages(self):
         text = render("(t : roTable U8 @ x7 fixed 3) (u : roTable U32 @ x6 fixed 1024) "

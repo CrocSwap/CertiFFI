@@ -99,13 +99,7 @@ def footprint(tables):
 TABLE = "CertiFFI.Card.Entry.CallSafety.Table"
 
 
-def grant_type(a, byte_bases):
-    if a.reg in byte_bases:
-        return f"InputAt {{state}} {{base}} {a.size} {a.extent} 1 {a.name}"
-    return f"Input {{state}} {{base}} {a.size} {a.extent} {a.name}"
-
-
-def emit(abi, steps, keep, byte_bases=frozenset()):
+def emit(abi, steps, keep):
     """Grant reads of exactly the fixed lists. No pointer may stand for a scalar."""
     from .typed_spec import project
     args = [f".ro {a.bits} {a.reg} (.fixed {a.extent})" for a in abi.tables]
@@ -113,8 +107,8 @@ def emit(abi, steps, keep, byte_bases=frozenset()):
     scope = " ∨\n  ".join(f"{TABLE}.scope s.regs.gpr[{a.reg}] {a.size} {a.extent} p"
                           for a in abi.tables)
     binders = " ".join(f"({a.name} : {a.type})" for a in abi.tables)
-    grants = "".join(TABLE + "." + grant_type(a, byte_bases).format(
-        state="s", base=f"s.regs.gpr[{a.reg}]") + " →\n    " for a in abi.tables)
+    grants = "".join(f"{TABLE}.Input s s.regs.gpr[{a.reg}] {a.size} {a.extent} {a.name} →\n    "
+                     for a in abi.tables)
     values = [a.name for a in abi.tables]
     values.extend(project(f"s.regs.gpr[{a.reg}]", a.bits) for a in abi.scalars)
     result = project(f"g[{abi.result}]", abi.result_bits)

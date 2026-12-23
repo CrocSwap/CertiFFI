@@ -43,24 +43,6 @@ theorem bytes_of_readOK {s₀ s : State} {g : Vector (BitVec 64) 31} {sp : BitVe
   rw [BitVec.toNat_add, BitVec.toNat_ofNat]
   omega
 
-theorem loadNormalView_of_atState {code : Text} {s₀ s : State} {pc : BitVec 64} {w : BitVec 32}
-    {g : Vector (BitVec 64) 31} {sp : BitVec 64} {fl : Option (BitVec 4)} {V : Bytes}
-    {see : Int} {dsz : Nat} {rn : BitVec 5} {off b : BitVec 64}
-    {d : BitVec (dbytes dsz * 8)}
-    (cur : Cursor code s pc w) (hw : Continues w) (nr : CardNoRetry.NonRaiserWord w = true)
-    (hSt : atState s₀ g sp fl V s)
-    (addr : baseOf g sp rn + off = b) (hsp : stackOK sp rn)
-    (sz : Table.Width (dbytes dsz)) (read : ReadOK s₀ V b (dbytes dsz) d) :
-    LoadNormalView s w see dsz rn off d := by
-  refine ⟨nr, formAvoidsOkPL_append_left hw.av, ?_, cur.sep,
-    by rw [hSt.2.2.1]; exact hsp, sz,
-    by rw [baseVal_of_atState hSt, addr]; exact bytes_of_readOK hSt read,
-    by rw [baseVal_of_atState hSt, addr]; exact fun j hj => hSt.1.normal (read.normal j hj),
-    by rw [baseVal_of_atState hSt, addr]; exact read.low⟩
-  rintro u ⟨f, draw, reach⟩
-  obtain ⟨_, _, _, B⟩ := cur.ready.start
-  exact site_bti IsaWitness.Export.S4.s4_fetchInstr see B.H reach cur.bt
-
 theorem loadView_of_atState {code : Text} {s₀ s : State} {pc : BitVec 64} {w : BitVec 32}
     {g : Vector (BitVec 64) 31} {sp : BitVec 64} {fl : Option (BitVec 4)} {V : Bytes}
     {see : Int} {dsz : Nat} {rn : BitVec 5} {off b : BitVec 64}
@@ -71,9 +53,15 @@ theorem loadView_of_atState {code : Text} {s₀ s : State} {pc : BitVec 64} {w :
     (sz : Table.Width (dbytes dsz)) (read : ReadOK s₀ V b (dbytes dsz) d)
     (al : Mem.Store.isAligned b (dbytes dsz) = true) :
     LoadView s w see dsz rn off d := by
-  have h : LoadNormalView s w see dsz rn off d := loadNormalView_of_atState cur hw nr hSt addr hsp sz read
-  exact ⟨h.nr, h.av, h.bti, h.sep, h.sp, h.size, h.bytes, h.normal, h.low,
+  refine ⟨nr, formAvoidsOkPL_append_left hw.av, ?_, cur.sep,
+    by rw [hSt.2.2.1]; exact hsp, sz,
+    by rw [baseVal_of_atState hSt, addr]; exact bytes_of_readOK hSt read,
+    by rw [baseVal_of_atState hSt, addr]; exact fun j hj => hSt.1.normal (read.normal j hj),
+    by rw [baseVal_of_atState hSt, addr]; exact read.low,
     by rw [baseVal_of_atState hSt, addr]; exact al⟩
+  rintro u ⟨f, draw, reach⟩
+  obtain ⟨_, _, _, B⟩ := cur.ready.start
+  exact site_bti IsaWitness.Export.S4.s4_fetchInstr see B.H reach cur.bt
 
 theorem writeGuard_of_atState {code : Text} {s₀ s : State} {pc : BitVec 64} {w : BitVec 32}
     {g : Vector (BitVec 64) 31} {sp : BitVec 64} {fl : Option (BitVec 4)} {V : Bytes}
@@ -120,27 +108,6 @@ theorem stepLdrhUTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
   contractOfLoadTimed good det mem nextMem hw hnext fun _ _ cur hSt =>
     ldrh cur.ready x cf enc rt d (loadView_of_atState cur hw nr hSt addr hsp sz read al)
 
-theorem stepLdrUNormalTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
-    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
-    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
-    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
-    (x : LdrImmU.Fields) (d : BitVec (dbytes (LdrImmU.dsz x) * 8))
-    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
-    (hnext : pc + 4#64 = nextPC)
-    (cf : classifyForm w = some LdrImmU.form)
-    (enc : LdrImmU.encode x = w)
-    (rt : x.Rt.toNat ≠ 31)
-    (addr : baseOf g sp x.Rn + LdrImmU.offset x = b)
-    (hsp : stackOK sp x.Rn)
-    (sz : Table.Width (dbytes (LdrImmU.dsz x)))
-    (read : ReadOK s₀ V b (dbytes (LdrImmU.dsz x)) d) :
-    Timed 1 E pc nextPC (atState s₀ g sp fl V)
-      (atState s₀ (g.setIfInBounds x.Rt.toNat
-        (loadVal (LdrImmU.dsz x) (LdrImmU.regsz x) false (Sail.BitVec.castWidth d))) sp fl V) :=
-  contractOfLoadTimed good det mem nextMem hw hnext fun _ _ cur hSt =>
-    ldrNormal cur.ready x cf enc rt d (loadNormalView_of_atState cur hw nr hSt addr hsp sz read)
-
 theorem stepLdrUTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
@@ -156,11 +123,12 @@ theorem stepLdrUTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     (hsp : stackOK sp x.Rn)
     (sz : Table.Width (dbytes (LdrImmU.dsz x)))
     (read : ReadOK s₀ V b (dbytes (LdrImmU.dsz x)) d)
-    (_al : Mem.Store.isAligned b (dbytes (LdrImmU.dsz x)) = true) :
+    (al : Mem.Store.isAligned b (dbytes (LdrImmU.dsz x)) = true) :
     Timed 1 E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ (g.setIfInBounds x.Rt.toNat
         (loadVal (LdrImmU.dsz x) (LdrImmU.regsz x) false (Sail.BitVec.castWidth d))) sp fl V) :=
-  stepLdrUNormalTimed good det x d mem nextMem hw nr hnext cf enc rt addr hsp sz read
+  contractOfLoadTimed good det mem nextMem hw hnext fun _ _ cur hSt =>
+    ldr cur.ready x cf enc rt d (loadView_of_atState cur hw nr hSt addr hsp sz read al)
 
 theorem stepLdrU {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
