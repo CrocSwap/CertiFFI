@@ -68,15 +68,17 @@ followed by scalar arguments. The model receives them in that order. Give
 each input a distinct register in X0 through X7. Return a word or the low
 32 bits in X0 through X17.
 
-Each table must start at an address aligned to its element width and end
-at or below 2^55. The caller supplies a readable span for the full table.
+A 64-bit table read only by unsigned immediate-offset `LDR X` instructions
+may start at any byte address. Other tables require natural element alignment.
+Each table ends at or below 2^55. The caller supplies readable normal memory
+for the full table.
 Tables may overlap if the values agree on shared bytes.
 
 Before starting Lean, the checker reports how many bytes it will check and
 how many 4 KiB pages it will use for the concrete witness. For example, a
-4,097-byte table needs two pages. The witness packs tables at eight-byte
-boundaries in one contiguous region below 2^48, clear of the code and return
-address. The byte count excludes padding between tables. The page count
+4,097-byte table needs two pages. The witness packs tables in one contiguous
+region below 2^48, clear of the code and return address. When space permits,
+it places a byte-aligned 64-bit table so the first word crosses a 16-byte boundary. The byte count excludes padding between tables. The page count
 includes it. If no such region fits, generation stops. This placement applies
 only to the witness. The certificate uses the caller's readable spans above.
 
@@ -136,7 +138,7 @@ The instructions must also establish the index bound. For example, masking X0 by
 
 ### Reading from two regions
 
-For an aligned little-endian word in X0's input region and a byte table at X1, the first load supplies the index for the second. With source word `0x0102` and entry 2 equal to 7, the result is `0x0105`.
+For a little-endian word in X0's input region and a byte table at X1, the first load supplies the index for the second. With source word `0x0102` and entry 2 equal to 7, the result is `0x0105`.
 
 ```lean
 abbrev U := BitVec 64
