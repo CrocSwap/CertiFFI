@@ -24,8 +24,7 @@ def _rhs(row, i, sp):
     if row.tag == "ubfm" and f[:2] == (1, 1) and f[3] == 63:
         _, _, shift, _, rn, rd = f
         return ((rn,), lambda x: f"({x} >>> {shift})",
-                f"Scalar.lsrX _ {rn} {rd} {shift} _ _ "
-                "(by decide) (by rfl) (by rfl)")
+                f"Scalar.lsrX _ {rn} {rd} {shift} _ _ (by decide) ?_ ?_")
     raise LoopGap(i, f"unsupported scalar dependency {row.tag}")
 
 
@@ -71,8 +70,16 @@ def emit_value(rows, snapshots, reg, *, inputs, name="scalar"):
             expr = compute(*(v for v, _ in deps))
             local = compute(*(f"{pre[0]}[{src}]" for src in regs))
             eqs = ", ".join(dict.fromkeys(p for _, p in deps))
-            body = [f"    rw [Scalar.written _ (by decide) (by decide), {lemma}]",
-                    f"    change {local} = _", f"    rw [{eqs}]"]
+            if rows[i].tag == "ubfm":
+                # Match the actual block masks before solving either equality.
+                body = ["    rw [Scalar.written _ (by decide) (by decide)]",
+                        f"    refine ({lemma}).trans ?_",
+                        "    · apply BitVec.eq_of_toNat_eq; decide +kernel",
+                        "    · apply BitVec.eq_of_toNat_eq; decide +kernel",
+                        f"    · change {local} = _", f"      rw [{eqs}]"]
+            else:
+                body = [f"    rw [Scalar.written _ (by decide) (by decide), {lemma}]",
+                        f"    change {local} = _", f"    rw [{eqs}]"]
         else:
             expr, proof = visit(i, r)
             body = ["    rw [Scalar.kept _ (by decide) (by decide)]",
