@@ -28,6 +28,16 @@ class AssemblyTests(unittest.TestCase):
         self.assertIn("BitVec.add_zero (origin)", text)
         self.assertEqual(text.count("False.elim (bad rfl)"), 2)
 
+    def test_symbolic_count(self):
+        text = emit_segment(**dict(self.call, index="i", bound="hi", dynamic_count="n"))
+        self.assertIn("Assembly.Ready (ctx) ((row) (n)) (i)", text)
+        self.assertIn("Assembly.stack (p).site ((row) 1)", text)
+        self.assertEqual(text.count("fits_constant rfl"), 3)
+        self.assertEqual(text.count("aligned_constant rfl"), 3)
+        self.assertEqual(text.count("(count := ((row) (n)).count)"), 3)
+        with self.assertRaisesRegex(ValueError, "missing Lean"):
+            emit_segment(**self.call, dynamic_count="")
+
     def test_frame_rejections(self):
         for depth, sp in [(64, -16), (0, 16), (33, -16), (0, -4), (-1, 0)]:
             with self.subTest(depth=depth, sp=sp), self.assertRaises(ValueError):

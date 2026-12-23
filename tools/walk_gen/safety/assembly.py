@@ -39,7 +39,7 @@ def emit_ready(*, row, nargs, nwindows, sp, args, windows, aligned, frame,
     ]
     return "\n".join(lines) + "\n"
 
-def _window(row, prefix, context, index, bound, memory, roots, j, key, enabled):
+def _window(row, prefix, context, index, bound, memory, roots, j, key, enabled, shape=None):
     if type(key) is not int or key < 0 or key not in roots:
         raise ValueError(f"unbound window root {key!r}")
     src = roots[key]
@@ -57,24 +57,37 @@ def _window(row, prefix, context, index, bound, memory, roots, j, key, enabled):
         write = _term(access) + (".write" if key == 0 else "")
         grant = f"(fun _ => {write})"
     r = _term(row)
-    w = f"({r}.windows[{j}]'(by decide))"
+    w = f"({_term(shape) if shape is not None else r}.windows[{j}]'(by decide))"
+    fit, align = "(by decide)", "(by decide)"
+    if shape is not None:
+        fit = "(Range.Slice.fits_constant rfl (by decide))"
+        align = "(Range.Slice.aligned_constant rfl (by decide))"
     return (f"Assembly.window (i := {_term(index)}) (count := {r}.count) "
             f"(x := {_term(context)}.root {_term(prefix)}.site.entry {key}) "
             f"{_term(prefix)}.site {w} {bias} {_term(bound)} "
-            f"{_term(src['span'])} {root} (by decide) (by decide) (by decide) "
+            f"{_term(src['span'])} {root} {fit} {align} (by decide) "
             f"{_term(memory)}.normal (fun _ => {_term(memory)}.present) {grant}")
 
 
 def emit_segment(*, row, roots, window_roots, sp_offset, depth, sp, args,
                  memory="mem", context="ctx", index="0", prefix="p",
-                 reached="p.cursor", guard="Or.inl rfl", bound="by decide", name="ready"):
+                 reached="p.cursor", guard="Or.inl rfl", bound="by decide", name="ready",
+                 dynamic_count=None):
     """Project a snapshot and indexed allocations to live call obligations.
 
     roots maps each entry root to its span, reg equation, size and optional
     write projection. Root zero has a ByteBudget and points to the top.
     Remaining roots have subwindow permissions and point to the start.
     The kernel checks the slot, permissions, bound and each actual equation.
+    With dynamic_count, row is the uninstantiated Nat → Row. All windows
+    must be constant and bound must apply at the actual iteration.
     """
+    shape = None
+    if dynamic_count is not None:
+        # Use a closed instance for static fields. Lean checks that they
+        # match the actual indexed row and that every stride is zero.
+        shape = f"{_term(row)} 1"
+        row = f"{_term(row)} {_term(dynamic_count)}"
     stack = roots[0]
     size = stack["size"]
     if (any(type(x) is not int for x in (size, depth, sp_offset))
@@ -87,13 +100,13 @@ def emit_segment(*, row, roots, window_roots, sp_offset, depth, sp, args,
     p = _term(prefix)
     hs, hf = name + "SP", name + "Frame"
     setup = (f"  have {hs} := {p}.snap.2.2.1.trans {_term(sp)}\n"
-             f"  have {hf} := Assembly.stack {p}.site {_term(row)} {slot} "
+             f"  have {hf} := Assembly.stack {p}.site {_term(shape or row)} {slot} "
              f"{_term(stack['write'])} {_term(stack['reg'])} {hs} "
              f"(by decide) (by decide) (by decide)\n")
     return setup + emit_ready(
         row=row, nargs=len(args), nwindows=len(window_roots), sp=hs,
         args=lambda j: f"by rw [{p}.snap.2.1]; exact {_term(args[j])}",
         windows=lambda j, enabled: _window(row, prefix, context, index, bound, memory,
-                                           roots, j, window_roots[j], enabled),
+                                           roots, j, window_roots[j], enabled, shape),
         aligned=hf + ".1", frame=hf + ".2", context=context, index=index, prefix=prefix,
         reached=reached, guard=guard, bound=bound, name=name)
