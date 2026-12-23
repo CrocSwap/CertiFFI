@@ -13,7 +13,7 @@ import subprocess
 import time
 
 from . import (certification, exit_spec, linked, map_spec, map_witnesses, record_spec, table_spec,
-               typed_spec, value_loop, value_trace, write_spec)
+               typed_spec, value_loop, value_tactic, value_trace, write_spec)
 from .certification import form
 from .compose import Gap
 from ..encodings import require
@@ -145,7 +145,7 @@ def interfaces_for(text, kind):
     return typed_spec.interfaces(text, strict=True)
 
 
-def author(text, ns, attempt):
+def author(text, ns, attempt, *, short=False):
     """Keep the author's text intact between imports and the pass-one tactic."""
     visible(text)
     kind = form(text)
@@ -153,7 +153,7 @@ def author(text, ns, attempt):
     require(len(interfaces) == 1, "declare exactly one function")
     name, = interfaces
     arr = kind not in (None, "values") or interfaces[name].length is not None
-    rendered = preamble(ns, budget=kind == "fixed" and attempt == 1) + text
+    rendered = preamble(ns, budget=kind in ("fixed", "values") and attempt == 1) + text
     masked = typed_spec._headers(text).rstrip()
     require(re.search(rf"(?m)^[ \t]*layout[ \t]+{re.escape(layout)}[ \t]+from[ \t]+"
                       rf"(?:{re.escape(ns)}\.)?image[ \t]+using[ \t]+AAPCS64[ \t]*(?:\r?$|(?=record\b))", masked),
@@ -167,8 +167,7 @@ def author(text, ns, attempt):
         if kind is None and interfaces[name].parameters:
             rules += ", List.count_append, List.count_cons, BitVec.ofNat_add"
         if kind == "values":
-            rendered += ("\n    by\n      constructor\n      all_goals intros\n"
-                         f"      all_goals first | rfl | omega | (simp [{match[1]}] <;> omega) | skip\n")
+            rendered += value_tactic.tactic(text, interfaces[name], match[1], short)
             return rendered, layout, name, arr
         if kind == "table":
             table = table_spec.TABLE
@@ -370,6 +369,9 @@ def _summary(report):
                 label = ("Value goal for pass 2. Check the model or supply a pure proof."
                          if report["attempt"] == 1 else
                          "Unsolved author goal. Check the model and any value lemmas.")
+                if report.get("exhausted"):
+                    label = ("The default proof ran out of its budget. A shorter one leaves these goals.\n"
+                             + label)
                 return label + "\n" + report["value_goals"]
             return "Author check failed. See " + report.get("author_errors", "Author.log")
         if stage in ("Gen.Paths", "Gen.Image", "Gen.Witnesses"):
@@ -398,8 +400,8 @@ def record_command(out, key, args, report):
             location = rf"(?:.*/)?{path_re}:\d+:\d+:"
             report["generated_error"] = bool(re.search(
                 rf"^(?:error: {location}|{location} error:)", text, re.MULTILINE))
-        if key == "Author" and (detail := author_errors(text)):
-            note = out / "Author-errors.txt"
+        if key in ("Author", "Goals") and (detail := author_errors(text)):
+            note = out / f"{key}-errors.txt"
             note.write_text(detail + "\n", encoding="utf-8")
             report["author_errors"] = note.name
             extract = loop_goals if report.get("abi") == "values" else value_goals
@@ -447,6 +449,25 @@ def local_mirrors(out, report, root=Path(".")):
     write_json(target, {"schemaVersion": manifest["version"], "packages": entries})
     report["mirrors"] = digest(target)
     return ["lake", "--packages=" + str(target)]
+
+
+def exhausted(log):
+    """Tactic alternatives do not catch these two errors, so no goal is printed."""
+    return "(deterministic) timeout" in log or "maximum recursion depth" in log
+
+
+def show_goals(out, text, ns, lake, report):
+    """When a default proof runs out of its budget Lean prints no goals. Ask again with the short one.
+
+    The run has failed already. This elaborates a copy and only adds what is left to prove.
+    """
+    copy = out / "goals" / "Author.lean"
+    copy.parent.mkdir()
+    copy.write_text(author(text, ns, 1, short=True)[0], encoding="utf-8")
+    try:
+        record_command(out, "Goals", [*lake, "env", "lean", "-j1", str(copy.resolve())], report)
+    except RuntimeError:
+        pass
 
 
 def run_case(elf, source_file, attempt, out, ns, gen, result):
@@ -523,7 +544,14 @@ def run_case(elf, source_file, attempt, out, ns, gen, result):
         check_reading(text, reading)
         for module in ("Gen.Paths", "Gen.Image"):
             build(module)
-        build("Author")
+        try:
+            build("Author")
+        except RuntimeError:
+            if (kind == "values" and attempt == 1 and "value_goals" not in result and
+                    exhausted((out / "Author.log").read_text(errors="replace"))):
+                result["exhausted"] = True
+                show_goals(out, text, ns, lake, result)
+            raise
         # Read the words again with the library's notation, and inspect the elaborated model.
         result["stage"] = "model"
         require(ask("model", "model", rendered, start, ns) == reading,
