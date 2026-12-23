@@ -160,11 +160,17 @@ have perm{i} : ReadOK s {prev}.V ({addr}) {size} d{i} := by
                 neg = "!" if tag == "cbnz" else ""
                 if test.bits != 64:
                     raise Gap(i, tag, "projection", "narrow zero test")
+                close = f"simp [g{i}]"
+                if args:
+                    # simp would rewrite the default 0 of a loaded element, and g{i} would no longer match.
+                    fact = "beq_iff_eq.mpr" if test.taken else "beq_eq_false_iff_ne.mpr"
+                    close = f"rw [{fact} g{i}] <;> rfl"
+                facts = ", ".join([*names, *args])
                 lines.append(f"""have guard{i} : ({neg}cbzIsZero 1#1 {f[-1]} {prev}.g) = {taken} := by
   have n : {prev}.g[{f[-1]}].toNat = {x} := by
-    simp [{simp}, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow] <;> omega
+    simp [{facts}, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow] <;> omega
   rw [Loop.zero64 _ {f[-1]} (by decide) n]
-  simp [g{i}]""")
+  {close}""")
         lines.append(update(i, row, prev, nxt))
         written.update(writes(row))
         names.append(f"eq{i}")
