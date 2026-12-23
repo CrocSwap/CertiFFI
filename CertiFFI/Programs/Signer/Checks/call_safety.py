@@ -208,8 +208,6 @@ def sources(functions, specs, census, first_row):
     import call_loop_child
     import call_visit
     import call_read
-    import call_loop_ready
-    import call_loop_child
     import call_interior
     import call_guard
     from call_replay import replay
