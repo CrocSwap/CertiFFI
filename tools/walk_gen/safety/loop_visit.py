@@ -77,20 +77,23 @@ def _proof(x):
     return indent(dedent(x).strip(), "      ")
 
 
-def emit_join(rows, loop, *, child_steps, preserves, name, value, memory, facts,
+def emit_join(rows, loop, *, child_steps, preserves, name, value=None, memory=None, facts,
               row, values, active, pre, post, result, start, invoke, again, leave,
-              count=None, skip=None, counted=False, plan="plan", env="E", scope="P", entry="s", context="ctx"):
+              count=None, skip=None, counted=False, plan="plan", env="E", scope="P", entry="s", context="ctx",
+              schedule=None):
     """Emit a local tactic fragment under an open CallSafety namespace.
 
     value : Acc → Nat → Prop and memory : State → Acc → Prop connect the value
-    invariant to the reached state. facts : Nat → StateSnap → State → Prop
+    invariant to the reached state. Omit both for a pure visit trace.
+    With schedule supplied, return (definition body, tactics using that term).
+    facts : Nat → StateSnap → State → Prop
     supplies register and live-byte facts. Generated segment tactics fill
     start, invoke, again and leave. The latter three bind i, hi, t, u,
     hLoop, p and log. The tails also bind src, dst, out and visit. A guarded
     loop requires skip (tactics binding hZero) and a symbolic count requires
     count (Lean expression). The positive arm then binds hPositive.
-    In counted mode post is the relational postcondition indexed by i, the live pre-link state u,
-    and child length n. The three noninitial tactics bind spent and both
+    In counted mode post is the relational postcondition indexed by i, the pre-link
+    state u and child length n. The three noninitial tactics bind spent and both
     tails also bind n, which excludes the link step.
     """
     if not name.isidentifier():
@@ -127,16 +130,20 @@ def emit_join(rows, loop, *, child_steps, preserves, name, value, memory, facts,
 {_proof(skip)}
     intro hPositive
     refine ⟨?_, ?_, ?_, ?_⟩"""
-    return f"""  let {name}Inv := fun i t u =>
-    {_expr(facts)} i t u ∧ ∃ acc, {_expr(memory)} u acc ∧ {_expr(value)} acc i
-  let {d} : {api}.Schedule := {{
+    inv = _expr(facts)
+    if memory is not None or value is not None:
+        inv = (f"fun i t u => {inv} i t u ∧ ∃ acc, "
+               f"{_expr(memory)} u acc ∧ {_expr(value)} acc i")
+    definition = f"""{{
 {fields}
-    inv := {name}Inv
+    inv := {inv}
     first := {c.first}
     back := {c.back}
     last := {c.last}
     finish := {_expr(context)}.locate {_expr(row)}.caller + {4*loop.exit}#64
-  }}
+  }}"""
+    term = definition if schedule is None else _expr(schedule)
+    tactics = f"""  let {d} : {api}.Schedule := {term}
   have {name}Word : {d}.row.word = {c.word} := rfl
   have {name}Count : {d}.row.count = {bound} := rfl
   have {name} : {goal} := by
@@ -153,3 +160,4 @@ def emit_join(rows, loop, *, child_steps, preserves, name, value, memory, facts,
 {site}
 {_proof(leave)}
 """
+    return tactics if schedule is None else (definition, tactics)
