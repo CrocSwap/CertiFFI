@@ -203,6 +203,8 @@ def stage(out, files):
 
 def sources(functions, specs, census, first_row):
     import call_rows
+    import call_ready
+    from call_replay import replay
     from call_start import emit_start, plans, projections
     from call_layout import emit
     import call_omit
@@ -220,17 +222,24 @@ def sources(functions, specs, census, first_row):
 
     add("Context", emit_context(specs))
     schedules = plans(functions, specs, census)
+    initial = []
     for c in sorted({caller for caller, _ in census["selected"]}):
         spec = specs[c]
         projections(spec, schedules[spec.symbol].depth)
         add(f"Start{c}", emit_start(c, spec))
         if call_prologue.prologue(spec).replace(".", "/") + ".lean" in registered:
+            initial.append(c)
             add(f"Prefix{c}", call_prologue.emit(c, schedules[spec.symbol]))
     rows, gaps = call_rows.infer(functions, specs, census, schedules, first_row)
     for (caller, word), gap in sorted(gaps.items()):
         print(f"unresolved candidate {caller}/{word}: {gap}", file=sys.stderr)
     for c in sorted({caller for caller, _ in rows}):
         add(f"Rows{c}", call_rows.emit(rows, c))
+    keeps, pages = call_rows.inputs(functions, specs, census, schedules, first_row)
+    for c in initial:
+        plan = schedules[specs[c].symbol]
+        data = replay(plan, functions[c]["va"], keeps[c], pages[c])
+        add(f"Ready{c}", call_ready.emit(c, data, rows[c, plan.blocks[0].end]))
     return files
 
 
